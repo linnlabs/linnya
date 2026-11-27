@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
 import { platformBackendPlugin } from 'src/app-hosts/linnya/plugin-registry/builtin/platform.backend';
 import { slidesBackendPlugin } from '@plugin/slides/backend';
 import knowledgeBackendPlugin from '../knowledge/src/backend';
@@ -70,7 +71,7 @@ describe('Core Agent 与插件工具的边界', () => {
     backendPluginRegistry.clear();
     backendPluginRegistry.register(platformBackendPlugin);
     backendPluginRegistry.register(knowledgeBackendPlugin, trusted);
-    const call = (name: string) => ({ id: 'interrupted', function: { name, arguments: '{}' } });
+    const call = (name: string) => ({ id: ToolCallIdSchema.parse('interrupted'), type: 'function' as const, function: { name, arguments: '{}' } });
     const recover = (ids: Set<string>, name: string) => createRunToolRecoveryPort(undefined,
       toolName => backendPluginRegistry.getProductTools(ids).some(tool => tool.name === toolName && tool.recovery === 'retry-read')
     ).reconcile(call(name), {});
