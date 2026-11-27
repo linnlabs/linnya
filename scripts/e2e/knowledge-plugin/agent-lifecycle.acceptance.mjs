@@ -43,6 +43,9 @@ plans['missing-deep-model'] = [
   { kind: 'assistant_text', id: 'deep-model-unavailable-finished', content: 'deep-model-unavailable-finished',
     expectToolObservation: { id: 'missing-deep-model', includes: 'Run model unavailable' } },
 ];
+for (const id of ['never-installed', 'reinstalled']) {
+  plans[id] = [{ kind: 'assistant_text', id, content: `ready-${id}` }];
+}
 const server = await startDeterministicOpenAiChatServer({ sessions: plans });
 const embeddingFixture = await startCustomCapabilityProtocolServer();
 const test = acceptance(`knowledge-agent-lifecycle-${process.pid}`, { evidence });
@@ -129,6 +132,35 @@ async function clickUninstall(deleteData = false) {
 
 let db;
 let failed;
+const baseTools = ['list_files', 'read_file', 'grep', 'edit_file', 'write_file', 'shell', 'process', 'skill'];
+function checkDefaultTools(request, enabled) {
+  assert.ok(request);
+  for (const name of baseTools) assert.ok(request.toolNames.includes(name), name);
+  for (const name of [toolName, 'knowledge_read']) assert.equal(request.toolNames.includes(name), enabled, name);
+  for (const name of ['search_in_knowledgebase', 'list_knowledge_base', 'browse_document_by_chunk'])
+    assert.ok(!request.toolNames.includes(name), name);
+}
+async function checkNewSession(id, model, enabled) {
+  await selectModel(model);
+  await send(`Lifecycle ${id}: report readiness.`);
+  await run('wait', '--text', `ready-${id}`);
+  checkDefaultTools(server.observations().find(row => row.sessionId === id), enabled);
+  await run('shot');
+}
+let citationRunId;
+let citationTurnId;
+let citationReceipt;
+function readSavedTurn() {
+  // 用真实工具回执与当时的事件对账；重启后仍由同一会话/turn 持有这个 ref 和编号。
+  const facts = db.prepare("SELECT payload FROM events WHERE run_id=? AND type='tool_output' ORDER BY rowid").all(citationRunId)
+    .map(row => JSON.parse(row.payload)).filter(event => event.turn_id === citationTurnId);
+  const citations = facts.flatMap(event => event.data?.citations?.citations ?? []);
+  const call = facts.find(event => event.tool_name === toolName && event.status === 'success');
+  const receipt = db.prepare('SELECT tool_name, result FROM agent_tool_results WHERE run_id=? AND tool_call_id=?').get(citationRunId, call.tool_call_id);
+  assert.equal(receipt.tool_name, toolName);
+  assert.deepEqual(JSON.parse(receipt.result).data.citations.citations, citations);
+  return citations;
+}
 let busyMessages;
 let savedCitation;
 let citationConversation;
@@ -157,13 +189,19 @@ async function checkSavedCitation(deleted, label) {
 
 try {
   const up = await run('up', '--size', '1440x1000', '--mode', 'bundled');
+  const firstModel = await registerModel('never-installed');
+  await run('reload');
+  await evidence.check('首次安装前的新会话保留八个基础工具', async () => {
+    await checkNewSession('never-installed', firstModel, false);
+  });
   await installKnowledgeForScenario(run);
   db = new DatabaseSync(up.workspaceDb, { readOnly: true });
   const entries = await evaluate('return (await window.electronAPI.plugins.rendererEntries()).data;');
   assert.equal(entries.find(entry => entry.pluginId === 'knowledge')?.entryUrl, 'plugin://knowledge/dist/renderer/index.js');
   evidence.json('candidate', { gitHead: up.gitHead, mode: up.options.mode, entries });
   const modelNames = new Map();
-  for (const sessionId of Object.keys(plans)) modelNames.set(sessionId, await registerModel(sessionId));
+  for (const sessionId of Object.keys(plans).filter(id => id !== 'never-installed'))
+    modelNames.set(sessionId, await registerModel(sessionId));
   await prepareCorpus();
   await until(() => db.prepare("SELECT status FROM kb_documents WHERE filename='lifecycle.md'").get(), row => row?.status === 'completed', 'fixture ingestion', 45_000);
   await run('reload');
@@ -232,6 +270,10 @@ try {
     savedCitation = returnedSources?.find(citation => citation.docTitle === 'lifecycle.md');
     assert.ok(savedCitation, 'the in-flight search must return real citations');
     citationConversation = after.conversation_id;
+    citationRunId = after.id;
+    citationTurnId = events.find(event => event.type === 'tool_output' && event.body.tool_name === toolName).body.turn_id;
+    citationReceipt = readSavedTurn();
+    assert.equal(savedCitation.index, 1);
     assert.ok(events.some(event => event.type === 'final_answer'));
     embeddingFixture.setDelay(0);
     await checkSavedCitation(false, 'active-source');
@@ -245,7 +287,7 @@ try {
       await send(`E7 ${id}: inspect the synthetic knowledge library.`);
       const observations = await until(() => server.observations(), values => values.some(row => row.sessionId === id && row.state === 'held'), 'model hold');
       const offered = observations.find(row => row.sessionId === id && row.state === 'held');
-      assert.ok(offered.toolNames.includes(toolName), json(offered));
+      checkDefaultTools(offered, true);
       const heldRun = await until(() => readAgentRuns()[0], value => value?.id !== undefined && value.id !== previous, 'run admitted');
       assert.equal(heldRun.end_ts, null);
       const earlierEvents = readEvents(heldRun.id);
@@ -298,7 +340,7 @@ try {
       const continued = modelRequests.filter(row => row.sessionId === id).at(-1);
       assert.equal(continued.latestRole, 'tool');
       assert.ok(!continued.toolNames.some(name => [toolName, 'knowledge_read'].includes(name)), 'the old run must receive the refreshed tool list');
-      assert.ok(fresh.toolNames.includes('read_file'), 'the fresh run must retain ordinary project tools');
+      checkDefaultTools(fresh, false);
       assert.ok(!fresh.toolNames.some(name => [toolName, 'knowledge_read'].includes(name)), 'a fresh run must not expose unavailable knowledge tools');
 
       await checkSavedCitation(operation === 'uninstall-delete', `${id}-saved-source`);
@@ -326,8 +368,10 @@ try {
     await run('stop');
     const restarted = await run('up', '--size', '1440x1000', '--mode', 'bundled', '--no-build');
     assert.equal(restarted.workspaceDb, up.workspaceDb);
+    assert.deepEqual(readSavedTurn(), citationReceipt);
     await checkSavedCitation(true, 'deleted-source-after-restart');
     await installKnowledgeForScenario(run);
+    await checkNewSession('reinstalled', modelNames.get('reinstalled'), true);
     await checkSavedCitation(true, 'deleted-source-after-reinstall');
   });
 } catch (error) {
