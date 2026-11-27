@@ -149,16 +149,16 @@ async function checkNewSession(id, model, enabled) {
 }
 let citationRunId;
 let citationTurnId;
-let citationReceipt;
+let citationFacts;
 function readSavedTurn() {
-  // 用真实工具回执与当时的事件对账；重启后仍由同一会话/turn 持有这个 ref 和编号。
+  // 用 Conversation 级引用分配记录与当时的成功事件对账；重启后仍由同一会话/turn 持有这个 ref 和编号。
   const facts = db.prepare("SELECT payload FROM events WHERE run_id=? AND type='tool_output' ORDER BY rowid").all(citationRunId)
     .map(row => JSON.parse(row.payload)).filter(event => event.turn_id === citationTurnId);
   const citations = facts.flatMap(event => event.data?.citations?.citations ?? []);
-  const call = facts.find(event => event.tool_name === toolName && event.status === 'success');
-  const receipt = db.prepare('SELECT tool_name, result FROM agent_tool_results WHERE run_id=? AND tool_call_id=?').get(citationRunId, call.tool_call_id);
-  assert.equal(receipt.tool_name, toolName);
-  assert.deepEqual(JSON.parse(receipt.result).data.citations.citations, citations);
+  for (const citation of citations) {
+    const claim = db.prepare('SELECT source_identity FROM conversation_citation_ref_claims WHERE conversation_id=? AND ref=?').get(citationConversation, citation.ref);
+    assert.deepEqual(JSON.parse(claim.source_identity), ['knowledge_base', citation.docId, citation.blockId]);
+  }
   return citations;
 }
 let busyMessages;
@@ -272,7 +272,7 @@ try {
     citationConversation = after.conversation_id;
     citationRunId = after.id;
     citationTurnId = events.find(event => event.type === 'tool_output' && event.body.tool_name === toolName).body.turn_id;
-    citationReceipt = readSavedTurn();
+    citationFacts = readSavedTurn();
     assert.equal(savedCitation.index, 1);
     assert.ok(events.some(event => event.type === 'final_answer'));
     embeddingFixture.setDelay(0);
@@ -368,7 +368,9 @@ try {
     await run('stop');
     const restarted = await run('up', '--size', '1440x1000', '--mode', 'bundled', '--no-build');
     assert.equal(restarted.workspaceDb, up.workspaceDb);
-    assert.deepEqual(readSavedTurn(), citationReceipt);
+    db.close();
+    db = new DatabaseSync(restarted.workspaceDb, { readOnly: true });
+    assert.deepEqual(readSavedTurn(), citationFacts);
     await checkSavedCitation(true, 'deleted-source-after-restart');
     await installKnowledgeForScenario(run);
     await checkNewSession('reinstalled', modelNames.get('reinstalled'), true);

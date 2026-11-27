@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { platformBackendPlugin } from 'src/app-hosts/linnya/plugin-registry/builtin/platform.backend';
 import { slidesBackendPlugin } from '@plugin/slides/backend';
 import knowledgeBackendPlugin from '../knowledge/src/backend';
@@ -9,8 +9,9 @@ import { backendPluginRegistry } from 'src/app-hosts/linnya/plugin-registry/regi
 import { createRunToolRecoveryPort } from 'src/app-hosts/linnya/application/run-resumption/functions/createRunToolRecoveryPort';
 import { admitProductPluginTools } from '../productToolContracts';
 import { knowledgeManifest } from '../knowledge/src/shared';
-import { afterEach } from 'vitest';
 
+const approved = admitProductPluginTools(knowledgeManifest.id, knowledgeManifest.version, knowledgeManifest.coreAgentTools);
+const trusted = { allowPluginCli: true, allowMultipartUpload: true, trustedProductTools: approved };
 const search = 'knowledge_search';
 const shallow = 'search_in_knowledgebase';
 const list = 'list_knowledge_base';
@@ -34,7 +35,7 @@ describe('Core Agent 与插件工具的边界', () => {
     const base = backendPluginRegistry.getAgentDefinitions(hostOnly);
     for (const agent of base) expect(agent.config?.availableTools?.filter(name => pluginTools.has(name)) ?? []).toEqual([]);
     function install() {
-      backendPluginRegistry.register(knowledgeBackendPlugin, { allowPluginCli: true, allowMultipartUpload: true, trustedProductTools: admitProductPluginTools(knowledgeManifest.id, knowledgeManifest.version, knowledgeManifest.coreAgentTools) });
+      backendPluginRegistry.register(knowledgeBackendPlugin, trusted);
     }
     install();
     function checkEnabled() {
@@ -68,10 +69,13 @@ describe('Core Agent 与插件工具的边界', () => {
     expect(backendPluginRegistry.getProductTools(enabled)).toEqual([]);
     backendPluginRegistry.clear();
     backendPluginRegistry.register(platformBackendPlugin);
-    backendPluginRegistry.register(knowledgeBackendPlugin, { allowPluginCli: true, allowMultipartUpload: true, trustedProductTools: admitProductPluginTools(knowledgeManifest.id, knowledgeManifest.version, knowledgeManifest.coreAgentTools) });
+    backendPluginRegistry.register(knowledgeBackendPlugin, trusted);
+    const call = (name: string) => ({ id: 'interrupted', function: { name, arguments: '{}' } });
     const recover = (ids: Set<string>, name: string) => createRunToolRecoveryPort(undefined,
       toolName => backendPluginRegistry.getProductTools(ids).some(tool => tool.name === toolName && tool.recovery === 'retry-read')
-    ).reconcile({ id: 'interrupted', type: 'function', function: { name, arguments: '{}' } });
+    ).reconcile(call(name), {});
+    const committed = createRunToolRecoveryPort({ read: () => ({ result: 'saved', atomic_owner: 0 }) }, () => false);
+    expect(await committed.reconcile(call(read), {})).toMatchObject({ kind: 'settled', result: { result: 'saved' } });
     for (const name of [search, read]) {
       expect(await recover(enabled, name)).toMatchObject({ kind: 'retry' });
       expect(await recover(hostOnly, name)).toMatchObject({ kind: 'blocked' });
