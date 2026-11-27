@@ -25,9 +25,6 @@ const SUBAGENT_DOCUMENT_EDITOR_TOOLS = [
   'grep',
   'edit_file',
   'write_file',
-  // 知识库检索（编辑时可能需要参考资料）
-  'search_in_knowledgebase',
-  'knowledge_read',
   // Skill（渐进式能力披露：按需加载领域知识与工作流指导）
   'skill',
 ] as const;

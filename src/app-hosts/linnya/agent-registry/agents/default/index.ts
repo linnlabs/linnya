@@ -27,9 +27,6 @@ const DEFAULT_AGENT_TOOLS = [
   'edit_file',
   'write_file',
   'tool_output_read',
-
-  'knowledge_search',
-  'knowledge_read',
   'web_search',
   'web_read',
   'image_search',

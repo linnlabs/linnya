@@ -1,6 +1,6 @@
 {
   "id": "knowledge",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "name": "知识库",
   "description": "管理资料、检索知识并在项目中关联使用。",
   "developer": "Linnya",
@@ -26,6 +26,62 @@
     "rendererUi": "^3.5.0"
   },
   "applicationSurfaceSlot": "knowledge-base",
+  "coreAgentTools": [
+    {
+      "name": "knowledge_search",
+      "agents": [
+        "default",
+        "scheduled_default",
+        "research_v1",
+        "scheduled_research",
+        "research_author_v1",
+        "research_investigation_review_v1",
+        "research_argument_review_v1",
+        "research_source_review_v1",
+        "writing",
+        "table_ai_fill"
+      ],
+      "citationFormat": "knowledge-search",
+      "recovery": "retry-read"
+    },
+    {
+      "name": "search_in_knowledgebase",
+      "agents": [
+        "project_planning",
+        "subagent_general",
+        "subagent_document_editor"
+      ],
+      "citationFormat": "knowledge-search"
+    },
+    {
+      "name": "list_knowledge_base",
+      "agents": [
+        "writing",
+        "table_ai_fill",
+        "project_planning"
+      ]
+    },
+    {
+      "name": "knowledge_read",
+      "agents": [
+        "default",
+        "scheduled_default",
+        "research_v1",
+        "scheduled_research",
+        "research_author_v1",
+        "research_investigation_review_v1",
+        "research_argument_review_v1",
+        "research_source_review_v1",
+        "writing",
+        "table_ai_fill",
+        "project_planning",
+        "subagent_general",
+        "subagent_document_editor"
+      ],
+      "citationFormat": "knowledge-read",
+      "recovery": "retry-read"
+    }
+  ],
   "ownedTables": [
     "knowledge_bases",
     "kb_documents",

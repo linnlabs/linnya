@@ -1,3 +1,4 @@
+import { getProductToolCitationFormat } from '../../../../../../packages/plugins/productToolContracts';
 import {
   ConversationCitationSchema,
   EvidenceResolveToolOutputSchema,
@@ -80,13 +81,15 @@ function admitToolResult(
   toolName: string,
   result: unknown,
 ): AdmittedConversationCitations | null {
+  // 两个进程从发行时批准的公开合同读取格式；卸载后仍能按同一格式重放已落盘的结果。
+  switch (getProductToolCitationFormat(toolName)) {
+    case 'knowledge-search': return admitKnowledgeSearchResult(result);
+    case 'knowledge-read': return admitSearchCitations(KnowledgeReadResultSchema.parse(result).data.citations.citations);
+  }
   switch (toolName) {
-    case 'knowledge_search':
     case 'search_knowledge_base':
-    case 'search_in_knowledgebase':
     case 'search_in_knowledge_base':
       return admitKnowledgeSearchResult(result);
-    case 'knowledge_read':
     case 'browse_document_by_chunk':
       return admitSearchCitations(
         KnowledgeReadResultSchema.parse(result).data.citations.citations,

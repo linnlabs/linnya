@@ -1,4 +1,5 @@
 import type { PluginId } from '@app/schemas';
+import type { PluginCoreAgentTool } from '@app/schemas/plugins/manifest';
 import type {
   BackendPluginIpcContribution,
   BackendPluginIpcHandlerRegistrar,
@@ -71,6 +72,7 @@ export interface BackendPluginRegistrationTrust {
   /** 只能由验证过 artifact 来源的 Host 组合根设置，插件 contribution 不能自行声明。 */
   readonly allowPluginCli: boolean;
   readonly allowMultipartUpload?: boolean;
+  readonly trustedProductTools?: readonly PluginCoreAgentTool[];
 }
 
 export interface BackendPluginIpcRegistration {
@@ -109,6 +111,7 @@ export function toHostAgentDefinition(
 
 class BackendPluginRegistry {
   private readonly contributions = new Map<PluginId, PluginBackendContribution>();
+  private readonly productTools = new Map<PluginId, readonly PluginCoreAgentTool[]>();
   private revision = 0;
 
   clear(): void {
@@ -117,6 +120,7 @@ class BackendPluginRegistry {
         unregisterDocumentTypeBackendHook(hook.docType, hook);
       }
     }
+    this.productTools.clear();
     this.contributions.clear();
     this.revision += 1;
   }
@@ -170,8 +174,20 @@ class BackendPluginRegistry {
         throw error;
       }
     }
+    if (trust.trustedProductTools) {
+      // 旧版官方 artifact 仍可使用发行声明中自己真正提供的工具；同名第三方工具没有资格。
+      const declared = trust.trustedProductTools;
+      if (declared.length) {
+        const owned = new Set(contribution.toolClasses?.map(Tool => new Tool().name));
+        this.productTools.set(id, declared.filter(tool => owned.has(tool.name)));
+      }
+    }
     this.contributions.set(id, contribution);
     this.revision += 1;
+  }
+
+  getProductTools(enabledIds: ReadonlySet<PluginId> | null): readonly PluginCoreAgentTool[] {
+    return [...this.productTools].flatMap(([id, tools]) => !enabledIds || enabledIds.has(id) ? tools : []);
   }
 
   getRevision(): number {
@@ -367,6 +383,7 @@ class BackendPluginRegistry {
     // host 类型层面 PromptKey 只是 string，不做白名单约束，因此必须在聚合处守住全局唯一性，
     // 否则两个插件（或插件与内置）撞同名 promptKey 会被后者静默覆盖、错乱难查。
     // 校验模式与 getSubagentTypes 的 type 冲突检测保持一致（运行期 fail-fast）。
+    const productTools = this.getProductTools(enabledIds);
     const ownerByPromptKey = new Map<string, PluginId>();
     const definitions: AgentDefinition[] = [];
     for (const contribution of this.effective(enabledIds)) {
@@ -383,7 +400,13 @@ class BackendPluginRegistry {
           throw new Error(`[plugin-registry] agent promptKey 冲突: ${hostDefinition.promptKey}`);
         }
         ownerByPromptKey.set(hostDefinition.promptKey, contribution.meta.id);
-        definitions.push(hostDefinition);
+        const additions = contribution.meta.id === 'platform'
+          ? productTools.filter(tool => tool.agents.includes(hostDefinition.id)).map(tool => tool.name)
+          : [];
+        definitions.push(additions.length ? {
+          ...hostDefinition,
+          config: { ...hostDefinition.config, availableTools: [...(hostDefinition.config?.availableTools ?? []), ...additions] },
+        } : hostDefinition);
       }
     }
     return definitions;

@@ -2,6 +2,10 @@ import * as registeredContributions from '../registeredContributions';
 import { resolveEnabledIds } from '../registeredContributions';
 import { backendPluginRegistry } from '../registry';
 import { registeredBackendPluginDirectories as diskPluginDirsById } from '../registeredPluginDirectories';
+import type { PluginCoreAgentTool } from '@app/schemas/plugins/manifest';
+import { admitProductPluginTools, getProductPluginTools } from '../../../../../packages/plugins/productToolContracts';
+import { decorateCitationSequenceToolContext } from '../../adapters/tools/citationSequenceToolContextDecorator';
+import { decorateCitationRefAllocatorToolContext } from '../../adapters/tools/citationRefAllocatorToolContextDecorator';
 import { platformBackendPlugin } from './platform.backend';
 import { type PluginId, type PluginMeta } from '@app/schemas';
 import type { PluginBackendContribution } from '../types';
@@ -46,7 +50,6 @@ import {
 import {
   readBackendDirectPluginDirsFromEnv,
   readDirectPluginDirsFromEnv,
-  readPluginManifestSummary,
 } from '../../../../electron-main/plugins/loader/pluginLayout';
 import {
   hasPendingPluginDataCleanup,
@@ -71,12 +74,13 @@ export { getRegisteredBackendPluginDirectory } from '../registeredPluginDirector
 
 function registerBackendPluginIfMissing(
   contribution: PluginBackendContribution,
-  options: { readonly allowPluginCli?: boolean } = {}
+  options: { readonly allowPluginCli?: boolean; readonly trustedProductTools?: readonly PluginCoreAgentTool[] } = {}
 ): void {
   if (!backendPluginRegistry.has(contribution.meta.id)) {
     backendPluginRegistry.register(contribution, {
       allowPluginCli: options.allowPluginCli === true,
       allowMultipartUpload: options.allowPluginCli === true,
+      trustedProductTools: options.trustedProductTools,
     });
   }
 }
@@ -115,7 +119,7 @@ function registerDiskBackendPlugins(options: {
   const identity = readInstalledDistributionIdentity();
   const trustedCatalogKeys = identity ? resolveTrustedPluginCatalogKeys({ identity, env: process.env }) : null;
   for (const item of loaded) {
-    const manifest = readPluginManifestSummary(item.pluginDir);
+    const manifest = item.manifest;
     if (manifest?.applicationSurfaceSlot) {
       // 旧版迁移回滚只保留安装事实。旧 artifact 如果不能取得当前装配授权，
       // 不登记其工具、页面及资源，避免执行旧版 activate 后才拒绝并阻断整个 App。
@@ -144,7 +148,9 @@ function registerDiskBackendPlugins(options: {
         pluginDir: item.pluginDir,
         sourceKind: 'active',
       }, trustedCatalogKeys));
-    registerBackendPluginIfMissing(item.contribution, { allowPluginCli });
+    const trustedProductTools = getProductPluginTools(manifest.id).length && isTrustedBackendApplicationSurface(item.pluginDir, manifest)
+      ? admitProductPluginTools(manifest.id, manifest.version, manifest.coreAgentTools) : undefined;
+    registerBackendPluginIfMissing(item.contribution, { allowPluginCli, trustedProductTools });
     diskPluginDirsById.set(item.contribution.meta.id, item.pluginDir);
   }
 }
@@ -537,7 +543,13 @@ export function getRegisteredHostOnlyToolNames(enabledIds?: ReadonlySet<PluginId
 
 export function getRegisteredToolContextDecorators(enabledIds?: ReadonlySet<PluginId> | null) {
   ensureBuiltinBackendPluginsRegistered({ requireComplete: true });
-  return backendPluginRegistry.getToolContextDecorators(resolveEnabledIds(enabledIds));
+  const enabled = resolveEnabledIds(enabledIds);
+  const toolNames = backendPluginRegistry.getProductTools(enabled).filter(tool => tool.citationFormat).map(tool => tool.name);
+  return [
+    ...backendPluginRegistry.getToolContextDecorators(enabled),
+    { toolNames, decorate: decorateCitationSequenceToolContext },
+    { toolNames, decorate: decorateCitationRefAllocatorToolContext },
+  ];
 }
 
 export function getRegisteredToolContextBindingMigrators(

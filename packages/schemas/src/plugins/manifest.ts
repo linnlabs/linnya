@@ -311,6 +311,15 @@ export const PluginRuntimeRequirementSchema = z.object({
   }),
 }).strict();
 
+/** 产品批准的历史工具接入。声明本身不授予运行或重试资格。 */
+export const PluginCoreAgentToolSchema = z.object({
+  name: z.string().min(1),
+  agents: z.array(z.string().min(1)).min(1),
+  citationFormat: z.enum(['knowledge-search', 'knowledge-read']).optional(),
+  recovery: z.literal('retry-read').optional(),
+}).strict();
+export type PluginCoreAgentTool = z.infer<typeof PluginCoreAgentToolSchema>;
+
 export const PluginManifestSchema = z
   .object({
     id: z.string().min(1),
@@ -328,6 +337,7 @@ export const PluginManifestSchema = z
     dependsOn: z.array(z.string().min(1)).optional(),
     permissions: z.array(PluginPermissionSchema).optional(),
     compat: PluginManifestCompatSchema.optional(),
+    coreAgentTools: z.array(PluginCoreAgentToolSchema).optional(),
     applicationSurfaceSlot: PluginApplicationSurfaceSlotSchema.optional(),
     ownedFileTypes: z.array(PluginOwnedFileTypeSchema).default([]),
     ownedTables: z.array(z.string().min(1)).default([]),

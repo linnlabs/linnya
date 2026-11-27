@@ -16,9 +16,6 @@ import { WRITING_AGENT_PROMPT } from './prompt';
  * 写作 Agent 工具白名单（内聚定义）
  */
 const WRITING_AGENT_TOOLS = [
-  'knowledge_search',
-  'list_knowledge_base',
-  'knowledge_read',
   'ask',
 ] as const;
 

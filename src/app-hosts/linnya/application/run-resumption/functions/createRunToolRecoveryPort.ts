@@ -7,8 +7,6 @@ const replayableTools = new Set([
   'read_file',
   'grep',
   'tool_output_read',
-  'knowledge_search',
-  'knowledge_read',
   'web_search',
   'search_web',
   'assemble_web_sources',
@@ -20,12 +18,12 @@ const replayableTools = new Set([
   'subrun_batch',
 ]);
 
-export function createRunToolRecoveryPort(receipts?: {
+export function createRunToolRecoveryPort(receipts: {
   read(
     toolCallId: string,
     toolName: string
   ): { result: string | null; atomic_owner: number } | undefined;
-}): graph.ToolRecoveryPort {
+} | undefined, canRetryProductTool: (name: string) => boolean): graph.ToolRecoveryPort {
   return {
     async reconcile(call) {
       const receipt = receipts?.read(call.id, call.function.name);
@@ -37,7 +35,7 @@ export function createRunToolRecoveryPort(receipts?: {
       }
       // 同事务 owner 的空凭据证明 mutation 未提交；外部动作没有这项承诺。
       if (receipt?.atomic_owner === 1) return { kind: 'retry' };
-      if (replayableTools.has(call.function.name)) return { kind: 'retry' };
+      if (replayableTools.has(call.function.name) || canRetryProductTool(call.function.name)) return { kind: 'retry' };
       return {
         kind: 'blocked',
         reason: `The result of ${call.function.name} is unknown; owner reconciliation is required`,
