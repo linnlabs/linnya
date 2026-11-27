@@ -1,3 +1,4 @@
+import { getGraphEdgesCollectionName, getGraphNodesCollectionName } from '../../graph/infrastructure/qdrantCollections';
 /**
  * @file packages/plugins/knowledge/src/backend/application/search/graphEnhancedAgentSearch.ts
  *
@@ -148,9 +149,11 @@ export async function buildAgentSearchOutputWithGraph(args: {
   // --- M5 full：软图谱补漏召回（kg_edges 向量检索） ---
   let discoverySection = '';
   const additionalHits: AgentKnowledgeSearchHit[] = [];
-  if (maxDiscoveredBlocks > 0 && embeddingModelId.trim().length > 0) {
+  // 图谱 worker 有首批边才会建集合。只有正文索引的知识库仍可返回已经命中的正文。
+  if (maxDiscoveredBlocks > 0 && embeddingModelId.trim().length > 0
+    && await qdrantRepository.collectionExists(getGraphEdgesCollectionName(kbId))) {
     // --- Full V3：Entity-Driven Anchor（不触发 LLM，复用 queryVector） ---
-    if (graphBudget.maxEntityAnchors > 0) {
+    if (graphBudget.maxEntityAnchors > 0 && await qdrantRepository.collectionExists(getGraphNodesCollectionName(kbId))) {
       const nodeAnchorService = new GraphNodeAnchorService(qdrantRepository);
       const extraAnchors = await nodeAnchorService.getAnchorEntityIds({
         kbId,

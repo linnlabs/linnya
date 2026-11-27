@@ -45,7 +45,7 @@ Node Worker 不继承 Backend 主线程的 SDK 模块加载钩子，数据库、
 | `Plugins/<pluginId>/qdrant/`（扣除 `storage/`） | Qdrant 运行时文件及版本产生的根级辅助文件 | 可直接清理 |
 | 主 SQLite 的 8 张 owned 表 | 知识库、文档、项目关联、图谱等元数据，不含块正文和向量 | 不能；体量小 |
 
-每个知识库最多 3 个 Qdrant 集合：块索引 `<kbId>`，开启图谱时另有 `kg_nodes_<kbId>`、`kg_edges_<kbId>`。块正文作为 payload（`document`）随向量存入集合，因此集合体积包含正文副本。
+每个知识库最多 3 个 Qdrant 集合：块索引 `<kbId>`，开启图谱时另有 `kg_nodes_<kbId>`、`kg_edges_<kbId>`。Agent 检索只在对应图谱集合已有数据并已建好时追加图谱召回。新库仅索引正文时，仍返回正文命中及引用。块正文作为 payload（`document`）随向量存入集合，因此集合体积包含正文副本。
 
 Qdrant（随包 1.14.1）按固定大小预先占位，再按需新增：
 
