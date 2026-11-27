@@ -20,7 +20,7 @@ const read = 'knowledge_read';
 const roles = [
   { ids: ['default', 'research_v1', 'scheduled_default', 'scheduled_research', 'research_author_v1',
     'research_investigation_review_v1', 'research_argument_review_v1', 'research_source_review_v1'], tools: [search, read] },
-  { ids: ['writing', 'table_ai_fill'], tools: [search, list, read] },
+  { ids: ['table_ai_fill'], tools: [search, list, read] },
   { ids: ['project_planning'], tools: [shallow, list, read] },
   { ids: ['subagent_general', 'subagent_document_editor'], tools: [shallow, read] },
 ];
@@ -40,7 +40,10 @@ describe('Core Agent 与插件工具的边界', () => {
     }
     install();
     function checkEnabled() {
-      for (const agent of backendPluginRegistry.getAgentDefinitions(enabled)) {
+      const definitions = backendPluginRegistry.getAgentDefinitions(enabled);
+      for (const id of roles.flatMap(role => role.ids)) expect(definitions.some(agent => agent.id === id), id).toBe(true);
+      expect(definitions.find(agent => agent.id === 'writing')?.config?.availableTools).toEqual([]);
+      for (const agent of definitions) {
         const expected = roles.find(role => role.ids.includes(agent.id));
         if (agent.id === 'deep_search') continue; // 插件自己提供的 Agent 按自己的清单运行。
         expect(agent.config?.availableTools?.filter(name => pluginTools.has(name)) ?? [], agent.id).toEqual(expected?.tools ?? []);

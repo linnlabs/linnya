@@ -43,7 +43,6 @@ describe('subagent definitions', () => {
       'grep',
       'edit_file',
       'write_file',
-      'search_in_knowledgebase',
     ]));
     expect(def?.config?.availableTools).not.toContain('markdown_edit');
     expect(def?.config?.availableTools).not.toContain('sharedmemory_write');

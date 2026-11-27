@@ -174,13 +174,10 @@ class BackendPluginRegistry {
         throw error;
       }
     }
-    if (trust.trustedProductTools) {
-      // 旧版官方 artifact 仍可使用发行声明中自己真正提供的工具；同名第三方工具没有资格。
-      const declared = trust.trustedProductTools;
-      if (declared.length) {
-        const owned = new Set(contribution.toolClasses?.map(Tool => new Tool().name));
-        this.productTools.set(id, declared.filter(tool => owned.has(tool.name)));
-      }
+    if (trust.trustedProductTools?.length) {
+      // 只接纳该 artifact 自己实际提供的工具，避免停用或旧版本留下空名额。
+      const owned = new Set(contribution.toolClasses?.map(Tool => new Tool().name));
+      this.productTools.set(id, trust.trustedProductTools.filter(tool => owned.has(tool.name)));
     }
     this.contributions.set(id, contribution);
     this.revision += 1;
@@ -400,7 +397,7 @@ class BackendPluginRegistry {
           throw new Error(`[plugin-registry] agent promptKey 冲突: ${hostDefinition.promptKey}`);
         }
         ownerByPromptKey.set(hostDefinition.promptKey, contribution.meta.id);
-        const additions = contribution.meta.id === 'platform'
+        const additions = contribution.meta.id === 'platform' && hostDefinition.config?.enableTools === true
           ? productTools.filter(tool => tool.agents.includes(hostDefinition.id)).map(tool => tool.name)
           : [];
         definitions.push(additions.length ? {
