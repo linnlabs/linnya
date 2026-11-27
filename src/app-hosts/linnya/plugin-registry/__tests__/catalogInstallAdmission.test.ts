@@ -17,7 +17,7 @@ import { createPluginCatalogStateStore } from 'src/features/plugins/catalog/infr
 import { PLUGIN_INSTALL_RECEIPTS_DIRECTORY } from 'src/features/plugins/catalog/infrastructure/pluginInstallReceiptStore';
 import { createCatalogPluginReleaseSource } from 'src/features/plugins/catalog/orchestration/createCatalogPluginReleaseSource';
 import { installPluginUpdateFromRemote } from 'src/features/plugins/install/orchestration/installPluginUpdate';
-import { isTrustedPluginAssembly } from '../rendererApplicationSurfaceTrust';
+import { isTrustedPluginAssembly } from '../pluginAssemblyTrust';
 
 const NOW = new Date('2026-11-22T00:00:00.000Z');
 const CATALOG_URL = 'https://download.linnya.com/plugins/catalog/stable.json';

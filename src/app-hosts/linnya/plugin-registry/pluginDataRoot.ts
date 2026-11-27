@@ -12,6 +12,7 @@ import type { TrustedPluginCatalogKeys } from '../../../features/plugins/catalog
 import { verifyCatalogInstallReceipt } from '../../../features/plugins/catalog/functions/verifyCatalogInstallReceipt';
 import { resolveTrustedPluginCatalogKeys } from '../../../features/plugins/catalog/functions/resolvePluginCatalogSource';
 import { createPluginCatalogStateStore } from '../../../features/plugins/catalog/infrastructure/pluginCatalogStateStore';
+import { ownsKnowledgeResources } from './knowledgeResourceOwnership';
 import legacyRootOwners from './definitions/legacyPluginDataRoots.json';
 
 const LEGACY_ROOT_OWNERS = new Map<string, PluginId>(Object.entries(legacyRootOwners));
@@ -19,6 +20,7 @@ const LEGACY_ROOT_OWNERS = new Map<string, PluginId>(Object.entries(legacyRootOw
 export interface PluginCleanupDescriptor {
   readonly manifest: PluginManifest;
   readonly dataRoot: string;
+  readonly citationSourceNamespace?: 'knowledge-base';
 }
 
 export function describePluginData(options: {
@@ -72,6 +74,7 @@ export function describePluginData(options: {
 
   return {
     manifest: source.manifest,
+    citationSourceNamespace: admitted && ownsKnowledgeResources(source.manifest) ? 'knowledge-base' : undefined,
     dataRoot: resolvePluginDataRoot({
       workspaceRoot,
       pluginId,

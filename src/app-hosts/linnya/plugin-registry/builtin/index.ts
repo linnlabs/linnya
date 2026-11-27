@@ -14,8 +14,9 @@ import type Database from 'better-sqlite3';
 import path from 'node:path';
 import { getRuntimeEnabledPluginIds } from '../pluginRuntimeState';
 import { pluginDiagnostics } from '../diagnostics';
-import { isTrustedBackendApplicationSurface } from '../knowledgeResourceAdmission';
-import { matchesCatalogInstall } from '../rendererApplicationSurfaceTrust';
+import { isTrustedBackendAssembly } from '../backendAssemblyTrust';
+import { requestsKnowledgeResources } from '../knowledgeResourceOwnership';
+import { matchesCatalogInstall } from '../pluginAssemblyTrust';
 import { resolveTrustedPluginCatalogKeys } from 'src/features/plugins/catalog/functions/resolvePluginCatalogSource';
 import { readInstalledDistributionIdentity } from 'src/shared/distribution-identity';
 import { invalidateSkillCache } from '../../../../features/skills/discovery';
@@ -120,11 +121,11 @@ function registerDiskBackendPlugins(options: {
   const trustedCatalogKeys = identity ? resolveTrustedPluginCatalogKeys({ identity, env: process.env }) : null;
   for (const item of loaded) {
     const manifest = item.manifest;
-    if (manifest?.applicationSurfaceSlot) {
+    if (manifest.applicationSurfaceSlot || requestsKnowledgeResources(manifest)) {
       // 旧版迁移回滚只保留安装事实。旧 artifact 如果不能取得当前装配授权，
       // 不登记其工具、页面及资源，避免执行旧版 activate 后才拒绝并阻断整个 App。
       try {
-        if (!isTrustedBackendApplicationSurface(item.pluginDir, manifest)) {
+        if (!isTrustedBackendAssembly(item.pluginDir, manifest)) {
           throw new Error('当前装配未授予该插件受管资源访问');
         }
       } catch (error) {
@@ -148,7 +149,7 @@ function registerDiskBackendPlugins(options: {
         pluginDir: item.pluginDir,
         sourceKind: 'active',
       }, trustedCatalogKeys));
-    const trustedProductTools = getProductPluginTools(manifest.id).length && isTrustedBackendApplicationSurface(item.pluginDir, manifest)
+    const trustedProductTools = getProductPluginTools(manifest.id).length && isTrustedBackendAssembly(item.pluginDir, manifest)
       ? admitProductPluginTools(manifest.id, manifest.version, manifest.coreAgentTools) : undefined;
     registerBackendPluginIfMissing(item.contribution, { allowPluginCli, trustedProductTools });
     diskPluginDirsById.set(item.contribution.meta.id, item.pluginDir);

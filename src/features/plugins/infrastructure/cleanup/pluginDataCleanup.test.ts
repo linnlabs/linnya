@@ -111,7 +111,7 @@ describe('plugin data cleanup', () => {
     try {
       const options = {
         db, pluginId: 'demo', dataRoot: root, ownedTables,
-        applicationSurfaceSlot: 'knowledge-base' as const,
+        citationSourceNamespace: 'knowledge-base' as const,
         dataStorage: { ...storage, citationSourceTable: 'plugin_owned' },
       };
       // 在最后一条账本写入失败，让删表和来源删除记录一起回滚。

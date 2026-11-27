@@ -365,9 +365,9 @@ export const PluginManifestSchema = z
   })
   .refine(manifest => {
     const table = manifest.dataStorage.citationSourceTable;
-    return table === undefined || (manifest.applicationSurfaceSlot !== undefined && manifest.ownedTables.includes(table));
+    return table === undefined || manifest.ownedTables.includes(table);
   }, {
-    message: 'citationSourceTable must belong to the plugin and have an application surface slot',
+    message: 'citationSourceTable must belong to the plugin',
     path: ['dataStorage', 'citationSourceTable'],
   });
 

@@ -567,7 +567,7 @@ export async function registerPluginsHandlers(input: {
               dataRoot: descriptor.dataRoot,
               dataStorage: descriptor.manifest.dataStorage,
               ownedTables: descriptor.manifest.ownedTables,
-              applicationSurfaceSlot: descriptor.manifest.applicationSurfaceSlot,
+              citationSourceNamespace: descriptor.citationSourceNamespace,
               signal: controller.signal,
               onStarted: () => beginCleanup(pluginId),
               onProgress: createCleanupProgressReporter(pluginId),
@@ -1066,7 +1066,7 @@ export async function registerPluginsHandlers(input: {
                 dataRoot: cleanupDescriptor.dataRoot,
                 dataStorage: cleanupDescriptor.manifest.dataStorage,
                 ownedTables: cleanupDescriptor.manifest.ownedTables,
-                applicationSurfaceSlot: cleanupDescriptor.manifest.applicationSurfaceSlot,
+                citationSourceNamespace: cleanupDescriptor.citationSourceNamespace,
                 signal: controller.signal,
                 onStarted: () => {
                   cleanupAbortControllers.set(pluginId, controller);
