@@ -34,3 +34,5 @@ Worker 页面光栅化管线，不写会话文件。`DocumentTypeContribution.re
 Renderer 的近景详情通过 `mountDocumentPreview`
 挂到调用方 DOM 容器，使用 App 的唯一 document-preview
 workflow；接收 mode、widthPx 与 onReady，并可传 AbortSignal，返回独立 disposer。该本地能力不经 IPC，不开放可写文档会话，调用方退出或换目标必须取消并释放。Composer 与行内引用先展示真实首屏，指针或焦点进入后在原地换成全文（面板尺寸不变），文档卡使用 detail 模式直开；只有聚焦项应挂载详情。
+
+当前限制：Markdown 详情整篇一次返回，不分段。结果大小随正文增长（实测 631 段约 0.36MB，5000 段约 2.8MB），5000 段这一档在结果送进页面时会有一帧 40–70 毫秒；排版本身已分批，不受影响。分段读取要让编号、参考文献等依赖整篇的内容在片段里也算对，目前没有做，大文档出现实际卡顿再评估。以上帧耗时是 macOS 开发构建的数字，Windows 与正式产物没有测过。
