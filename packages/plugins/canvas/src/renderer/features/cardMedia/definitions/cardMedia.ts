@@ -67,6 +67,13 @@ export interface CanvasDocumentReferenceVersions {
 export type CanvasReferenceMetadataChange =
   | { readonly kind: 'resolved' | 'invalidated' }
   | { readonly kind: 'failed'; readonly error: Error };
+/** 卡片内容里来自画布以外的部分（引用的文档、文档预览）的身份。 */
+export interface CanvasCardContentIdentity {
+  /** 授权世代：引用文档的身份在本次打开期间的版本。文档有任何变动都会换代；数值只在本次打开内有意义。 */
+  readonly scope: string;
+  /** 内容版本：来自内容 owner，与哪次打开无关。同一份内容重新打开后仍相同，可以和上次记住的卡面比对。 */
+  readonly revision: string;
+}
 export interface CanvasCardContent {
   /** scale 是出图像素与卡片 CSS 像素之比；文档卡正文里的图片按它取档。 */
   create(card: CanvasCard, signal: AbortSignal, scale: number): Promise<HTMLElement>;
@@ -77,7 +84,18 @@ export interface CanvasCardContent {
   documentTitles(): ReadonlyMap<string, string>;
   /** 文档卡标签用的类型图标；预览不可用时为 null。 */
   documentIcon(card: CanvasCard): Promise<Component | null>;
-  contentKey(card: CanvasCard): string;
+  contentIdentity(card: CanvasCard): CanvasCardContentIdentity;
+  /**
+   * 这张卡引用的文档是否都已确认当前可见。true 才允许先显示上次记住的卡面；
+   * false 表示有文档已删除、移出项目或所属插件停用；null 表示还没查完。
+   */
+  referencesVisible(card: CanvasCard): boolean | null;
+  /** 这张卡引用的文档。 */
+  references(card: CanvasCard): readonly string[];
+  /** 提前查这些文档当前是否可见；画布内容还没读完时就能开始，卡片出现时结果多半已经在了。 */
+  prepareReferences(documentIds: readonly string[]): void;
+  /** 这张卡的内容还在读取（文档卡的预览尚未返回）。出图排队时先跳过它，不让同批其他卡陪它等。 */
+  loading(card: CanvasCard): boolean;
   refreshReferences(cards: readonly CanvasCard[]): Promise<void>;
   refreshVisible(cards: readonly CanvasCard[]): void;
   thumbnailCards(cards: readonly CanvasCard[]): ReadonlySet<CanvasCardId>;

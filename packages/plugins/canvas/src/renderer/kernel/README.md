@@ -76,6 +76,8 @@ CI可用 `CANVAS_PERFORMANCE_OFFSCREEN=1 node packages/plugins/canvas/dev/probes
 
 可见旧/新正文纹理在同一世界位置交叉淡入120ms，连续升级从当前混合权重继续。系统`prefers-reduced-motion`变化会立即完成当前替换并释放退休层；capture和软件GPU降级也立即替换。首图尚未显示时不为未见过的旧片制造淡入。退休层与新层共享唯一位图owner，均计入原256MiB预算；预算紧张先结束退休层，再淘汰LRU，不增加预算。alpha由任务脉冲准备，纯绘制RAF仍只绘制。
 
+外部内容身份只有授权范围（`setRasterScope`）变化才撤下已有位图；内容版本进入正文缓存键，键变了走上面的淡入替换，不先清空。`finishRasterFade(id)` 让调用方在确知新旧画面一致时立即结束替换。`readSettledRaster(id)` 只在这张卡没有替换在进行、只有一档采样且位图盖满整卡时返回当前缓存键和位图片，供卡面记忆读回；返回的位图仍归内核所有，调用方必须同步用完。`setRasterAwaited(ids)` 列出正在等上次画面的卡：这些卡只露纸面、不画身份牌，名单由出图编排随每次刷新更新，卡片不在名单里就恢复原规则。
+
 生命周期参考[MapLibre栅格淡入](https://maplibre.org/maplibre-style-spec/layers/#raster-fade-duration)及其[零时长仍保留旧瓦片的问题](https://github.com/maplibre/maplibre-gl-js/issues/2445)：禁用动效也要释放退休资源，不能只把时长设零。系统偏好使用原生[MediaQueryList变化事件](https://developer.mozilla.org/en-US/docs/Web/API/MediaQueryList)，不修改拖动等功能本身。
 
 缩放中每50ms按当前视口重排待办，指针附近的可见正文优先；采样需求继续接纳最新缩放，不等鼠标释放。复杂正文单批32张、移动时减半为16；短纯文字在同一64任务容量内按像素/DOM预算合批至64张，移动时减半至32，可见正文超过1500张或进入降级时暂停缩放中补图，停手恢复。近景不超过40张的精确采样不再额外等待100ms；手动进入编辑的单卡任务优先于远处补图。

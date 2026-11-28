@@ -120,7 +120,20 @@ export interface CanvasKernel {
     key: string,
     tiles: readonly CanvasRasterTile[]
   ): boolean;
-  setRasterContentKey(id: CanvasCardId, key: string): void;
+  /**
+   * 这张卡当前的授权世代（它引用的文档身份是否仍然可见）。世代一变立即撤掉已有位图：
+   * 旧内容不能在尚未确认仍可见的新世代里继续显示。同一世代内的内容更新不经这里，由位图键不同触发重新出图并淡入。
+   */
+  setRasterScope(id: CanvasCardId, scope: string): void;
+  /** 立即结束这张卡的位图淡入：新旧两层内容相同时直接替换，避免相同画面叠化时变淡一下。 */
+  finishRasterFade(id: CanvasCardId): void;
+  /**
+   * 当前显示的整卡位图：覆盖全卡、单一采样、不在淡入中才返回，否则为 null。
+   * 位图仍归内核所有，调用方只能在同一任务内同步读取，不得关闭或保留。
+   */
+  readSettledRaster(
+    id: CanvasCardId
+  ): { readonly key: string; readonly tiles: readonly CanvasRasterTile[] } | null;
   invalidateBitmaps(): void;
   setAppearance(appearance: CanvasAppearance): void;
   resize(width: number, height: number, resolution?: number): void;
@@ -131,6 +144,11 @@ export interface CanvasKernel {
   setHoveredCard(id: CanvasCardId | null): void;
   setDocumentTitles(titles: ReadonlyMap<string, string>): void;
   setThumbnailCards(ids: ReadonlySet<CanvasCardId>): void;
+  /**
+   * 马上会画上记住的卡面的卡：位图到之前先不显示身份牌，只露纸面。
+   * 否则会先闪一下标题再换成内容。调用方负责在位图装入、放弃或出图失败后把卡移出集合。
+   */
+  setRasterAwaited(ids: ReadonlySet<CanvasCardId>): void;
   /** 卡片上存的工作区标签 ID → 当前名称；状态印签与卡下标签按它显示。 */
   setTagNames(names: CanvasTagNames): void;
   readEdgeGeometry(id: CanvasEdgeId): CanvasEdgeGeometry | null;

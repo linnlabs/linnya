@@ -43,3 +43,19 @@ it('初开统一登记已知引用世代，分批身份返回不重新变代，�
     expect(metadata.generation()).toBeGreaterThan(generation); expect(metadata.version('target-17')).toBe(0);
   } finally { metadata.dispose(); }
 });
+
+it('引用是否可见：没查完为 null，查到可见为 true，删除、移出项目或插件停用为 false', async () => {
+  const f = fixture();
+  expect(f.metadata.visible(card)).toBeNull();
+  await f.metadata.refresh([card]);
+  expect(f.metadata.visible(card)).toBe(true);
+  for (const status of ['plugin_unavailable', 'outside_project', 'deleted'] as const) {
+    f.reference.mockResolvedValueOnce(presentation('原名', status));
+    f.rename();
+    // 文档刚有变动、结果还没回来：不能沿用上一次的“可见”。
+    expect(f.metadata.visible(card)).toBeNull();
+    await f.metadata.refresh([card]);
+    expect(f.metadata.visible(card)).toBe(false);
+  }
+  f.metadata.dispose();
+});

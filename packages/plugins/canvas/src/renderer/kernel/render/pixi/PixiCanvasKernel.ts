@@ -395,14 +395,23 @@ export class PixiCanvasKernel implements CanvasKernel {
   setDocumentTitles(titles: ReadonlyMap<string, string>): void {
     this.presentation.setDocumentTitles(titles);
   }
+  setRasterAwaited(ids: ReadonlySet<CanvasCardId>): void {
+    this.presentation.setRasterAwaited(ids);
+  }
   setThumbnailCards(ids: ReadonlySet<CanvasCardId>): void {
     this.presentation.setThumbnailCards(ids);
   }
   setTagNames(names: Parameters<CanvasKernel['setTagNames']>[0]): void {
     this.presentation.setTagNames(names);
   }
-  setRasterContentKey(id: CanvasCardId, key: string): void {
-    this.presentation.setRasterContentKey(id, key);
+  setRasterScope(id: CanvasCardId, scope: string): void {
+    this.presentation.setRasterScope(id, scope);
+  }
+  finishRasterFade(id: CanvasCardId): void {
+    this.bitmaps.finishTransitions([id]);
+  }
+  readSettledRaster(id: CanvasCardId): ReturnType<CanvasKernel['readSettledRaster']> {
+    return this.presentation.readSettledRaster(id);
   }
   readRasterReceipt(id: CanvasCardId, key: string): ReturnType<CanvasKernel['readRasterReceipt']> {
     return this.presentation.readRasterReceipt(id, key);

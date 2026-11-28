@@ -157,7 +157,14 @@ export function createCanvasCardContent(
       const result = await previews.read(card);
       return result.nodeType ? (port.typeIcon?.(result.nodeType) ?? null) : null;
     },
-    contentKey: card => `${metadata.key(card)}:${previews.key(card)}`,
+    contentIdentity: card => ({ scope: metadata.key(card), revision: previews.key(card) }),
+    referencesVisible: metadata.visible,
+    references: canvasReferencedDocuments,
+    prepareReferences(documentIds) {
+      // 这里只是抢跑；读取失败由随后正式的 refreshReferences 重读并报告。
+      for (const id of documentIds) void metadata.read(id).catch(() => undefined);
+    },
+    loading: card => card.type === 'document' && previews.loading(card),
     refreshReferences: async cards => {
       previews.setCards(cards);
       await metadata.refresh(cards);

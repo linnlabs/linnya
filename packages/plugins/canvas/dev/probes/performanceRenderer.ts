@@ -90,7 +90,7 @@ async function prepare(count: number, clustered: boolean, kind: CanvasPerformanc
   } });
   const kernelReadyMs = performance.now() - openingStarted;
   media = await canvasPerformanceMediaFixture(fixture(count, clustered), kind); const data = media.elements;
-  presentation = createCanvasRasterPresentation({ host: staging, kernel, createContent: media.content?.create, readContentKey: media.content?.contentKey, suspendWhenHidden: false, readAppearance: () => appearance, reportFailure: (message) => failures.push(message) });
+  presentation = createCanvasRasterPresentation({ host: staging, kernel, createContent: media.content?.create, readContentIdentity: media.content?.contentIdentity, suspendWhenHidden: false, readAppearance: () => appearance, reportFailure: (message) => failures.push(message) });
   elements = data; movedCards = 0;
   const cards = data.filter((element): element is CanvasCard => element.type !== 'edge');
   let scheduled = false, disposed = false;

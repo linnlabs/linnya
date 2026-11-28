@@ -19,7 +19,11 @@ export function createCanvasSurfaceRendering({
     readAppearance,
     reportFailure: report,
     createContent: ports.createContent,
-    readContentKey: ports.readContentKey,
+    readContentIdentity: ports.readContentIdentity,
+    readReferencesVisible: ports.readReferencesVisible,
+    readReferences: ports.readReferences,
+    memory: ports.rasterMemory,
+    readContentLoading: ports.readContentLoading,
   });
   const refreshView = () => {
     ports.refreshVisibleContent?.(kernel.renderableCards());

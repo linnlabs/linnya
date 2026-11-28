@@ -25,6 +25,10 @@ import { createCanvasRasterCadence } from '../functions/createCanvasRasterCadenc
 import { prioritizeCanvasRasterCards } from '../functions/prioritizeCanvasRasterCards';
 import { canvasUserMessage } from '../features/localization';
 
+const NO_EXTERNAL_CONTENT = { scope: '', revision: '' };
+/** 记住的卡面用的位图键；正式出图的键都以出图环境开头，不会与它相同，所以总会重新出图。 */
+const REMEMBERED_KEY = 'remembered';
+
 /** 可见内容的派生投影；正文/相机/主题都由各owner提供，不另存一份正文。 */
 export function createCanvasRasterPresentation(options: CanvasRasterPresentationOptions) {
   return new CanvasRasterPresentation(options);
@@ -41,6 +45,11 @@ class CanvasRasterPresentation {
   private readonly preciseCards = new Map<CanvasCardId, string>();
   private readonly preparingEdits = new Map<CanvasCardId, Promise<'ready' | 'unavailable'>>();
   private readonly failed = new Map<CanvasCardId, string>();
+  // 正显示着上次记住的卡面、还没等到正式图的卡。
+  private readonly recalled = new Map<CanvasCardId, { portable: string; scale: number }>();
+  // 记住的卡面还在读盘、解码或等确认可见的卡；内核据此先不显示身份牌。
+  private readonly awaiting = new Set<CanvasCardId>();
+  private awaited = '';
   private readonly descriptors = new WeakMap<CanvasCard, string>();
   private disposed = false;
   private pump = false;
@@ -78,6 +87,11 @@ class CanvasRasterPresentation {
       },
     });
     this.queueCapacity = this.queue.readStats().capacity;
+    options.memory?.connect({
+      readSettled: id => options.kernel.readSettledRaster(id),
+      hasCard: id => options.kernel.readCard(id) !== null,
+      changed: () => this.schedule(),
+    });
     options.host.ownerDocument.addEventListener('visibilitychange', this.visibilityChanged);
     options.kernel.canvas.addEventListener('pointermove', this.pointerChanged, true);
     options.kernel.canvas.addEventListener('wheel', this.pointerChanged, {
@@ -98,6 +112,9 @@ class CanvasRasterPresentation {
         this.queue.cancel(id);
         this.pending.delete(id);
       }
+  }
+  private scope(card: CanvasCard): string {
+    return (this.options.readContentIdentity?.(card) ?? NO_EXTERNAL_CONTENT).scope;
   }
   private descriptor(card: CanvasCard): string {
     const existing = this.descriptors.get(card);
@@ -122,8 +139,8 @@ class CanvasRasterPresentation {
     const appearance = this.options.readAppearance();
     const screenWidth = card.width * camera.zoom * pixelRatio;
     const content = this.descriptor(card),
-      externalKey = this.options.readContentKey?.(card) ?? '';
-    const baseKey =
+      external = this.options.readContentIdentity?.(card) ?? NO_EXTERNAL_CONTENT;
+    const base =
       cardRasterKey({
         revision: 0,
         theme: appearance.dark ? 'dark' : 'light',
@@ -132,10 +149,10 @@ class CanvasRasterPresentation {
         lod: 0,
         font: `${frame.font}/14/1.7`,
         uiScale: 1,
-      }) +
-      content +
-      externalKey;
-    const exactKey = baseKey + JSON.stringify(['exact', screenWidth]),
+      }) + content;
+    const baseKey = `${base}${external.scope}:${external.revision}`;
+    const exact = JSON.stringify(['exact', screenWidth]),
+      exactKey = baseKey + exact,
       focused = this.preciseCards.get(card.id);
     if (focused && focused !== exactKey) this.preciseCards.delete(card.id);
     const precise =
@@ -155,7 +172,8 @@ class CanvasRasterPresentation {
       card,
       key,
       content,
-      externalKey,
+      base,
+      portable: base + external.revision + (precise ? exact : 'bucket'),
       scale,
       precise,
       dark: appearance.dark,
@@ -163,8 +181,10 @@ class CanvasRasterPresentation {
     };
   }
   private demand(card: CanvasCard, frame: CanvasRasterFrame): CanvasRasterDemand {
-    const identity = this.identity(card, frame),
-      { key, scale, precise, physicalWidth } = identity;
+    return this.missing(this.identity(card, frame));
+  }
+  private missing(identity: CanvasRasterIdentity): CanvasRasterDemand {
+    const { card, key, scale, precise, physicalWidth } = identity;
     const regions = splitCardRasterRegions(
       this.options.kernel.readMissingBitmapRegions(
         card.id,
@@ -233,6 +253,7 @@ class CanvasRasterPresentation {
           demand.key,
           result.value.tiles
         );
+        if (installed) this.settle(demand);
       } else for (const tile of result.value.tiles) tile.bitmap.close();
     } else if (result.status === 'failed') this.fail(demand, result.error);
     else if (result.status === 'ready' && result.value.kind === 'failed')
@@ -240,14 +261,70 @@ class CanvasRasterPresentation {
     if (result.status === 'ready') this.schedule();
     return installed;
   }
+  /**
+   * 先画上次记住的卡面，正式内容照常重新出图。记住的画面只在引用的文档都确认仍可见后才给出，
+   * 所以已删除、移出项目或插件停用的文档不会闪出旧内容。
+   */
+  private recall(identity: CanvasRasterIdentity): void {
+    const { memory, kernel } = this.options,
+      card = identity.card;
+    this.awaiting.delete(card.id);
+    if (!memory?.remembers(card.id)) return;
+    const visible = this.options.readReferencesVisible?.(card) ?? null;
+    if (visible === false) {
+      memory.forget(card.id);
+      return;
+    }
+    const remembered = memory.recall(card.id, identity.base, visible === true);
+    if (remembered === 'pending') this.awaiting.add(card.id);
+    if (!remembered || remembered === 'pending') return;
+    const installed = kernel.setRasterTiles(card.id, card.revision, REMEMBERED_KEY, [
+      {
+        bitmap: remembered.bitmap,
+        x: 0,
+        y: 0,
+        width: card.width,
+        height: card.height,
+        scale: remembered.scale,
+      },
+    ]);
+    if (installed) this.recalled.set(card.id, remembered);
+  }
+  private publishAwaiting(visible: readonly CanvasCard[]): void {
+    if (!this.options.memory) return;
+    const ids = new Set(visible.map(card => card.id));
+    for (const id of this.awaiting)
+      if (!ids.has(id) || !this.options.memory.remembers(id)) this.awaiting.delete(id);
+    const next = [...this.awaiting].sort().join();
+    if (next === this.awaited) return;
+    this.awaited = next;
+    this.options.kernel.setRasterAwaited(new Set(this.awaiting));
+  }
+  private settle(demand: CanvasRasterDemand): void {
+    const id = demand.card.id,
+      recalled = this.recalled.get(id);
+    this.recalled.delete(id);
+    // 正式图与记住的卡面内容、采样都相同时直接替换：两张相同的画面叠化，中途会整体变淡一下。
+    // 内容或采样变了才保留淡入。
+    if (recalled?.portable === demand.portable && recalled.scale === demand.scale)
+      this.options.kernel.finishRasterFade(id);
+    this.options.memory?.settled(id, {
+      key: demand.key,
+      base: demand.base,
+      portable: demand.portable,
+      scale: demand.scale,
+      references: this.options.readReferences?.(demand.card) ?? [],
+    });
+  }
   private fail(demand: CanvasRasterDemand, error: unknown): void {
     this.failed.set(demand.card.id, demand.key);
+    // 出图失败的卡不再等旧画面，让身份牌回来说明这是哪张卡。
+    this.options.memory?.dismiss(demand.card.id);
     this.options.reportFailure(canvasUserMessage(error));
   }
   private reconcileInterest(visible: readonly CanvasCard[]): boolean {
     const ids = new Set(visible.map(card => card.id));
-    for (const card of visible)
-      this.options.kernel.setRasterContentKey(card.id, this.options.readContentKey?.(card) ?? '');
+    for (const card of visible) this.options.kernel.setRasterScope(card.id, this.scope(card));
     for (const id of this.pending.keys())
       if (!ids.has(id) && !this.preparingEdits.has(id)) {
         this.queue.cancel(id);
@@ -291,12 +368,18 @@ class CanvasRasterPresentation {
       prioritized = this.prioritized(visible);
     for (const card of prioritized) {
       if (this.preparingEdits.has(card.id)) continue;
-      const demand = this.demand(card, { count: visible.length, font });
+      const identity = this.identity(card, { count: visible.length, font });
+      this.recall(identity);
+      // 一批卡的DOM是串行准备的：把还在读预览的卡放进去，同批已就绪的卡都得陪它等到最慢的那张。
+      // 它读完会发内容通知再走到这里；详情/编辑要的精确图不受此限，仍直接等读取。
+      if (this.options.readContentLoading?.(card)) continue;
+      const demand = this.missing(identity);
       if (!this.accept(demand)) continue;
       // 不能把几百张可见卡反复冲入64槽队列；完成一个任务后再补下一张。
       if (this.pending.size >= this.queueCapacity) break;
       void this.enqueue(demand);
     }
+    this.publishAwaiting(visible);
     this.refreshes++;
     this.maximumRefreshMs = Math.max(this.maximumRefreshMs, performance.now() - started);
   }
@@ -319,7 +402,7 @@ class CanvasRasterPresentation {
     if (this.disposed || this.suspended()) return 'unavailable';
     const card = this.options.kernel.readCard(id);
     if (!card || !this.options.kernel.readVisibleCardRegions(id).length) return 'unavailable';
-    this.options.kernel.setRasterContentKey(id, this.options.readContentKey?.(card) ?? '');
+    this.options.kernel.setRasterScope(id, this.scope(card));
     const demand = this.demand(card, { count: 1, font: this.fontKey(), precise: true });
     if (!demand.regions.length) {
       this.preciseCards.set(id, demand.key);
@@ -426,6 +509,9 @@ class CanvasRasterPresentation {
   }
   dispose(): void {
     this.disposed = true;
+    // 趁内核还在，把还没写盘的卡面读回来。
+    this.options.memory?.disconnect();
+    this.recalled.clear();
     this.cadence.dispose();
     this.cancelPending();
     this.preciseCards.clear();

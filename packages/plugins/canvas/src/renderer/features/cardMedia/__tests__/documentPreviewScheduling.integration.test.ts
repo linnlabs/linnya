@@ -70,3 +70,37 @@ it('关闭后拒绝尚未发送的按需读取，在途结果也不发布旧内�
   expect(results.every(result => result.status === 'rejected' && result.reason instanceof DOMException && result.reason.name === 'AbortError')).toBe(true);
   expect(f.preview).toHaveBeenCalledTimes(4); expect(f.peak()).toBe(4);
 });
+
+it('排队和在途的预览都算读取中；读完或失败都会通知，不在预读范围内的卡不算', async () => {
+  const f = fixture(6);
+  try {
+    const [first, , , , , last] = f.cards;
+    if (!first || !last) throw new Error('missing card');
+    // 还没进入可见范围：没人替它读，出图时按需读取，不能算读取中。
+    expect(f.previews.loading(first)).toBe(false);
+    f.previews.refreshVisible(f.cards);
+    await vi.waitFor(() => expect(f.requests).toHaveLength(4));
+    // 4 个在途，2 个排队：都还没有内容可出图。
+    expect(f.cards.map(card => f.previews.loading(card))).toEqual(Array.from({ length: 6 }, () => true));
+    f.complete(0);
+    await vi.waitFor(() => expect(f.previews.loading(first)).toBe(false));
+    expect(f.previews.loading(last)).toBe(true);
+  } finally { f.previews.dispose(); }
+});
+
+it('预览读取失败后不再算读取中，并发出内容通知让这张卡进入出图、报出自己的失败', async () => {
+  const card = fixture(1).cards[0]; if (!card) throw new Error('missing card');
+  const changed = vi.fn<(failure: Error | null) => void>();
+  let reject!: (error: Error) => void;
+  const port: CanvasCardMediaPort = { preview: () => new Promise<DocumentPreviewResult>((_resolve, fail) => { reject = fail; }), previewImage: vi.fn(), projectId: () => 'project', reference: vi.fn(), readImage: vi.fn(),
+    subscribe: () => () => {}, subscribeAvailability: () => () => {}, openDocument: vi.fn() };
+  const previews = createCanvasDocumentPreviews(port, { version: () => 0, generation: () => 0 }, changed);
+  try {
+    previews.refreshVisible([card]);
+    await vi.waitFor(() => expect(previews.loading(card)).toBe(true));
+    reject(new Error('ipc_failed'));
+    await vi.waitFor(() => expect(previews.loading(card)).toBe(false));
+    // 一次是给出图队列的普通通知，一次是预读自己的失败报告。
+    expect(changed.mock.calls.map(([failure]) => failure?.message ?? null).sort()).toEqual(['ipc_failed', null].sort());
+  } finally { previews.dispose(); }
+});
