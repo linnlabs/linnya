@@ -371,7 +371,7 @@ AnswerMessage 等 domain 内部的同名局部 class。
 侧边栏壳层样式分工：
 
 - `app/layout/styles/components/SidebarShell.css`：只负责固定定位、尺寸和壳层背景；
-- `app/layout/styles/components/PaneDivider.css`：统一承接左、中、右 pane 的边界线、hover 强调线、拖拽热区和光标；左侧栏的分割线由 Sidebar 向上贯穿 Header，不得再单独绘制 Header 边界；
+- `app/layout/styles/components/PaneDivider.css`：统一承接左、中、右 pane 的边界线、hover 强调线、拖拽热区和光标；左侧栏的分割线由 Sidebar 向上贯穿 Header，不得再单独绘制 Header 边界。同组分割线（Header 段与工作区段）一起高亮的状态由 `usePaneDividerGroupFeedback` 写成 `body` 上的类名，不用 `body:has(...)`：根元素上的 `:has()` 会让任何节点增删都触发整页相关样式重算，样式检查已禁止这种写法；
 - `app/layout/styles/components/SidebarProjectGroup.css`：只承接 app-level 项目行与其内嵌 conversation 列表的组合样式；
 - `app/layout/styles/components/SidebarConversationList.css`：承接对话列表在外层项目列表和项目页中的宿主组合样式；
 - `domains/workspace/styles/components/WorkspaceSidebar.css`：侧边栏业务内容共享行模型与局部文字 token；

@@ -55,17 +55,11 @@
   outline: none;
 }
 
-/* Header 和 WorkspaceStage 中同一条物理分割线必须同步交互反馈。 */
-body:has(
-  .pane-divider[data-pane-divider-group='workspace-split']
-  .pane-divider__resize-hit-area:hover
-)
-  .pane-divider[data-pane-divider-group='workspace-split']
-  .pane-divider__line,
-body:has(
-  .pane-divider[data-pane-divider-group='workspace-split']
-  .pane-divider__resize-hit-area:focus-visible
-)
+/*
+ * Header 和 WorkspaceStage 中同一条物理分割线必须同步交互反馈。
+ * 状态由 usePaneDividerGroupFeedback 写在 body 的类名上；不要改成 body:has(...)，原因见该文件。
+ */
+body.workspace-split-engaged
   .pane-divider[data-pane-divider-group='workspace-split']
   .pane-divider__line,
 body.workspace-split-resizing
