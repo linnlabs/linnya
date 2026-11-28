@@ -2,7 +2,7 @@ import { compareDottedVersions } from '@app/schemas';
 import { PluginCoreAgentToolSchema, type PluginCoreAgentTool } from '@app/schemas/plugins/manifest';
 import knowledgeManifest from './knowledge/plugin.json';
 
-/** 产品发行批准的公开声明。只打包工具合同，历史回放无需加载插件代码或打开 Workspace。 */
+/** 产品发行批准的公开声明。此入口只决定当前可授予的能力。 */
 const approvedTools = PluginCoreAgentToolSchema.array().parse(knowledgeManifest.coreAgentTools);
 
 export function getProductPluginTools(pluginId: string): readonly PluginCoreAgentTool[] {
@@ -21,8 +21,4 @@ export function admitProductPluginTools(pluginId: string, version: string, reque
       citationFormat: tool.citationFormat === limit.citationFormat ? limit.citationFormat : undefined,
       recovery: tool.recovery === limit.recovery ? limit.recovery : undefined }];
   });
-}
-
-export function getProductToolCitationFormat(toolName: string) {
-  return approvedTools.find(tool => tool.name === toolName)?.citationFormat;
 }

@@ -1,0 +1,4 @@
+{
+  "knowledge-search": ["knowledge_search", "search_in_knowledgebase", "search_knowledge_base", "search_in_knowledge_base"],
+  "knowledge-read": ["knowledge_read", "browse_document_by_chunk"]
+}

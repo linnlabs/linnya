@@ -228,7 +228,7 @@ Linnya 的恒定基础面是 8 个工具：
 
 基础工具恒定，不等于所有 Agent 必须看到完全相同的工具集合，也不等于 Linnya 永远不能新增平台能力。真正的约束是：**插件扩展文档类型时，不能把新增专属工具当作唯一接入方式；领域命令必须由插件 CLI 拥有，并经通用 `shell` / `process` 执行。**
 
-**Knowledge 是唯一的历史例外，以后不再新增。** Knowledge 已经是插件，但它的 `knowledge_search`、`knowledge_read`、`search_in_knowledgebase`、`list_knowledge_base` 仍直接写在 Core 的 Agent 工具清单里（默认 Agent、子 Agent 等），引用接纳与续跑恢复也按这些工具名识别。这是插件化之前留下的形态；保留它，是因为检索是独立意图，现有引用体系也依赖这些工具的结构化结果。其他插件不得照此办理：插件工具只出现在插件自己注册的 Agent 里，Core Agent 使用插件能力一律走 CLI + Skill。否则每接入一个插件，所有 Agent 的工具都会再多几个。角色子集、引用格式、可重试读取由知识库公开 manifest 声明。产品装配批准该清单，Backend 仅将可信、启用且由该 artifact 实际提供的工具接给对应角色；历史引用按随产品保留的公开格式回放。
+**Knowledge 是 Core Agent 接纳插件工具的唯一历史例外。** 知识库的公开 manifest 声明四个既有工具的角色子集、引用格式和可重试读取。产品发行规定授权上限，Backend 仅向相应角色装配可信、已启用且由当前 artifact 提供的工具。其他插件向自己的 Agent 提供专用工具，Core Agent 通过 CLI 和 Skill 使用这些插件。Conversation 按已发布工具名的历史格式回放引用；工具退出当前授权清单后，已保存的来源仍可重建。
 
 EvidenceStore 属于对话执行空间中的引用证据事实。`[@ref]` 是 Agent 和文档可见的引用身份，bundle id 只是存储、审计与冲突定位事实，不应成为模型第一层 URI 心智。Citation 文档读取已经能提供当前正文窗口的持久化来源快照；Web 长正文则由通用 ToolOutputStore 保存本次完整 observation，并通过 `tool_output_read` 分页续读，不再把 Evidence 当作大文本分页仓库。过渡期的 `evidence_resolve` 专用加速器已于 2026-11-25 退役：Agent 不再直接读取 EvidenceStore，Evidence 只服务引用写入、来源解析与网页深搜的精确版本读取，见 [Evidence owner 文档](../src/domains/evidence/README.md)。
 

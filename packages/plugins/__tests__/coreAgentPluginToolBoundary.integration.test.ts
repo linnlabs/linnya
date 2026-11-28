@@ -9,6 +9,7 @@ import { backendPlugin as canvasBackendPlugin } from '../canvas/src/backend';
 import { backendPluginRegistry } from 'src/app-hosts/linnya/plugin-registry/registry';
 import { createRunToolRecoveryPort } from 'src/app-hosts/linnya/application/run-resumption/functions/createRunToolRecoveryPort';
 import { admitProductPluginTools } from '../productToolContracts';
+import { getHistoricalToolCitationFormat } from '../productToolCitationHistory';
 import { knowledgeManifest } from '../knowledge/src/shared';
 
 const approved = admitProductPluginTools(knowledgeManifest.id, knowledgeManifest.version, knowledgeManifest.coreAgentTools);
@@ -58,6 +59,9 @@ describe('Core Agent 与插件工具的边界', () => {
   });
 
   it('发行授权只允许收窄；旧版工具仍能装配，未知写操作不能自报恢复', () => {
+    for (const declaration of approved) {
+      if (declaration.citationFormat) expect(getHistoricalToolCitationFormat(declaration.name)).toBe(declaration.citationFormat);
+    }
     expect(admitProductPluginTools('third-party', '0.1.3', knowledgeManifest.coreAgentTools)).toEqual([]);
     expect(admitProductPluginTools('knowledge', '0.1.3')).toHaveLength(4);
     expect(admitProductPluginTools('knowledge', '0.1.4')).toEqual([]);
