@@ -21,7 +21,7 @@ it('超过结果缓存容量时，单个目标变代不重读稳定前缀，后�
   });
   const port: CanvasCardMediaPort = { preview, previewImage: vi.fn(), projectId: () => 'project', reference: vi.fn(), readImage: vi.fn(),
     subscribe: () => () => {}, subscribeAvailability: () => () => {}, openDocument: vi.fn() };
-  const previews = createCanvasDocumentPreviews(port, { version, generation: () => generation }, () => previews.refreshVisible(cards));
+  const previews = createCanvasDocumentPreviews(port, { version, authorization: version, generation: () => generation }, () => previews.refreshVisible(cards));
   try {
     previews.refreshVisible(cards);
     await vi.waitFor(() => expect(counts.size).toBe(200));

@@ -18,7 +18,7 @@ function fixture(count = 6) {
   });
   const port: CanvasCardMediaPort = { preview, previewImage: vi.fn(), projectId: () => 'project', reference: vi.fn(), readImage: vi.fn(),
     subscribe: () => () => {}, subscribeAvailability: () => () => {}, openDocument: vi.fn() };
-  const previews = createCanvasDocumentPreviews(port, { version: () => generation, generation: () => generation }, () => {});
+  const previews = createCanvasDocumentPreviews(port, { version: () => generation, authorization: () => generation, generation: () => generation }, () => {});
   return { cards, previews, requests, preview, peak: () => peak, bump: () => { generation++; },
     complete(index: number, revision = generation) {
       const request = requests[index]; if (!request) throw new Error('missing request');
@@ -94,7 +94,7 @@ it('预览读取失败后不再算读取中，并发出内容通知让这张卡�
   let reject!: (error: Error) => void;
   const port: CanvasCardMediaPort = { preview: () => new Promise<DocumentPreviewResult>((_resolve, fail) => { reject = fail; }), previewImage: vi.fn(), projectId: () => 'project', reference: vi.fn(), readImage: vi.fn(),
     subscribe: () => () => {}, subscribeAvailability: () => () => {}, openDocument: vi.fn() };
-  const previews = createCanvasDocumentPreviews(port, { version: () => 0, generation: () => 0 }, changed);
+  const previews = createCanvasDocumentPreviews(port, { version: () => 0, authorization: () => 0, generation: () => 0 }, changed);
   try {
     previews.refreshVisible([card]);
     await vi.waitFor(() => expect(previews.loading(card)).toBe(true));

@@ -20,6 +20,7 @@ function fixture() {
   return { cards, content, preview, notified,
     flush() { vi.advanceTimersToNextTimer(); },
     rename() { mutation?.({ type: 'workspace.node.renamed', nodeId: 'doc0', projectId: 'project', mutationId: 'rename', nodeType: 'markdown', parentId: null, name: '新名', oldName: 'doc0' }); },
+    edit() { mutation?.({ type: 'workspace.document.updated', documentId: 'doc0', projectId: 'project', mutationId: 'edit', nodeType: 'markdown', mutationKind: 'version' }); },
   };
 }
 
@@ -49,5 +50,43 @@ it('身份失效立即清除旧显示，资源错误也不等待成功通知工�
     f.content.refreshVisible(f.cards);
     await Promise.allSettled(f.cards.map(card => f.content.create(card, new AbortController().signal, 1)));
     expect(f.notified).toHaveBeenCalledWith(error); expect(vi.getTimerCount()).toBe(1);
+  } finally { f.content.dispose(); }
+});
+
+it('正文修改后旧卡面留到新预览读回：授权不变、标题不撤，远景缩略资格保留；改名才立即撤下', async () => {
+  const f = fixture();
+  try {
+    const [card] = f.cards; if (!card) throw new Error('missing fixture');
+    f.preview.mockImplementation(async ({ documentId }) => ({ documentId, title: documentId, nodeType: 'slides', status: 'ready', content: { revisionKey: '1', summary: '', overview: 'thumbnail', image: { dataUri: 'data:image/png;base64,AA==', widthPx: 2, heightPx: 2 } } }));
+    await f.content.refreshReferences(f.cards); f.content.refreshVisible([card]);
+    await vi.waitFor(() => expect(f.content.loading(card)).toBe(false));
+    const shown = f.content.contentIdentity(card);
+    expect(f.content.thumbnailCards([card]).has(card.id)).toBe(true);
+
+    // 改稿：新预览还在读。
+    let finish: (() => void) | undefined;
+    f.preview.mockImplementationOnce(({ documentId }) => new Promise(resolve => {
+      finish = () => resolve({ documentId, title: documentId, nodeType: 'slides', status: 'ready', content: { revisionKey: '2', summary: '', overview: 'thumbnail', image: { dataUri: 'data:image/png;base64,AA==', widthPx: 2, heightPx: 2 } } });
+    }));
+    f.edit(); f.content.refreshVisible([card]);
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    // 出图先跳过这张卡（内容在读），内核里的旧位图因授权没变而保留。
+    expect(f.content.loading(card)).toBe(true);
+    expect(f.content.contentIdentity(card)).toEqual(shown);
+    expect(f.content.referencesVisible(card)).toBe(true);
+    expect(f.content.documentTitles().get('doc0')).toBe('doc0');
+    expect(f.content.thumbnailCards([card]).has(card.id)).toBe(true);
+
+    finish?.();
+    await vi.waitFor(() => expect(f.content.loading(card)).toBe(false));
+    // 新内容到了：授权仍不变，内容版本换了，出图换上新卡面。
+    expect(f.content.contentIdentity(card).scope).toBe(shown.scope);
+    expect(f.content.contentIdentity(card).revision).not.toBe(shown.revision);
+
+    // 改名可能连带移动或失效：授权立即换代，旧卡面撤下，等重新确认。
+    f.rename();
+    expect(f.content.contentIdentity(card).scope).not.toBe(shown.scope);
+    expect(f.content.referencesVisible(card)).toBeNull();
+    expect(f.content.thumbnailCards([card]).has(card.id)).toBe(false);
   } finally { f.content.dispose(); }
 });

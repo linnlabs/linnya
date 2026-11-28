@@ -17,7 +17,7 @@ export function createCanvasDocumentPreviews(
   changed: (failure: Error | null) => void
 ) {
   const requests = createCanvasPreviewRequests(input => port.preview(input));
-  const cache = createCanvasDocumentPreviewCache(id => versions.version(id));
+  const cache = createCanvasDocumentPreviewCache(id => versions.authorization(id));
   const pending = new Map<string, Promise<DocumentPreviewResult>>(),
     failed = new Set<string>();
   let disposed = false;
@@ -53,7 +53,12 @@ export function createCanvasDocumentPreviews(
         if (disposed) throw new DOMException('Canvas previews disposed', 'AbortError');
         if (generation !== versions.version(card.data.documentId) || identity !== key(card))
           return read(card, purpose);
-        cache.remember({ identity, documentId: card.data.documentId, version: generation, result });
+        cache.remember({
+          identity,
+          documentId: card.data.documentId,
+          authorization: versions.authorization(card.data.documentId),
+          result,
+        });
         changed(null);
         return result;
       })

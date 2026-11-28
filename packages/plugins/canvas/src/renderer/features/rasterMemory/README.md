@@ -33,6 +33,6 @@
 
 - 这里不认识文档类型，也不读预览内容；可见性、内容版本都由 `cardMedia` 经表面端口提供。
 - 存储与编解码是 `adapters/createCanvasRasterMemoryStorage.ts` 的浏览器实现，本目录只依赖 `CanvasRasterMemoryStore` 与 `CanvasRasterMemoryCodec` 两个接口，流程测试用内存实现。
-- 画布显示着的时候引用的文档被修改，卡片仍会按原有规则退回占位再出新图；记忆只管“打开与切回”。
+- 记忆只管“打开与切回”。画布显示着的时候引用的文档被修改，由 `cardMedia` 的两个世代决定：正文修改保留当前卡面直到新图出好，身份变化才撤下。
 
 验证：`__tests__/rasterMemory.integration.test.ts` 与 `orchestration/__tests__/canvasRasterPresentation.integration.test.ts`；真机用 Desktop 探针录屏，切回画布标签页第一帧应已有卡面内容。

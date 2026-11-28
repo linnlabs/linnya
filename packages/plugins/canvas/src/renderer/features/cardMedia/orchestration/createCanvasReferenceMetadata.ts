@@ -6,18 +6,19 @@ import {
   canvasMutationTargets,
   canvasReferencedDocuments,
   canvasReferencesVisible,
+  canvasReferenceTitle,
 } from '../functions/canvasReferencedDocuments';
 import { createCanvasDocumentTitleState } from '../store/createCanvasDocumentTitleState';
+import { createCanvasReferenceGenerations } from '../store/createCanvasReferenceGenerations';
 
-/** 当前引用身份与失效世代。旧异步结果既不能写回标题，也不能落成新位图。 */
+/** 当前引用身份与失效世代（两个世代的含义见 createCanvasReferenceGenerations）。旧异步结果既不能写回标题，也不能落成新位图。 */
 export function createCanvasReferenceMetadata(port: CanvasCardMediaPort) {
   const titles = createCanvasDocumentTitleState(),
     values = new Map<string, DocumentReferencePresentation>(),
-    versions = new Map<string, number>();
+    generations = createCanvasReferenceGenerations();
   const pending = new Map<string, Promise<DocumentReferencePresentation>>(),
     listeners = new Set<(change: CanvasReferenceMetadataChange) => void>();
-  let disposed = false,
-    epoch = 0;
+  let disposed = false;
   const changed = (change: CanvasReferenceMetadataChange = { kind: 'resolved' }) => {
     for (const listener of listeners) listener(change);
   };
@@ -26,21 +27,16 @@ export function createCanvasReferenceMetadata(port: CanvasCardMediaPort) {
     if (cached) return cached;
     const running = pending.get(id);
     if (running) return running;
-    if (!versions.has(id)) versions.set(id, ++epoch);
-    const generation = versions.get(id);
+    if (!generations.has(id)) generations.renew(id);
+    const generation = generations.authorization(id);
     const task = port
       .reference(id)
       .then(result => {
         if (disposed) throw new DOMException('Canvas metadata disposed', 'AbortError');
-        if (!versions.has(id)) return result;
-        if (generation !== versions.get(id)) return read(id);
+        if (!generations.has(id)) return result;
+        if (generation !== generations.authorization(id)) return read(id);
         values.set(id, result);
-        titles.install(
-          id,
-          result.status === 'available' || result.status === 'plugin_unavailable'
-            ? result.title
-            : null
-        );
+        titles.install(id, canvasReferenceTitle(result));
         changed();
         return result;
       })
@@ -53,8 +49,8 @@ export function createCanvasReferenceMetadata(port: CanvasCardMediaPort) {
   const invalidate = (ids: readonly string[]) => {
     let invalidated = false;
     for (const id of ids) {
-      if (!versions.has(id)) continue;
-      versions.set(id, ++epoch);
+      if (!generations.has(id)) continue;
+      generations.renew(id);
       values.delete(id);
       pending.delete(id);
       titles.install(id, null);
@@ -69,36 +65,44 @@ export function createCanvasReferenceMetadata(port: CanvasCardMediaPort) {
     }
     if (invalidated) changed({ kind: 'invalidated' });
   };
-  const stop = port.subscribe(event =>
-    invalidate(canvasMutationTargets(event, [...versions.keys()]))
-  );
+  /** 正文变了：身份、标题和可见性都不动，只让预览重读。 */
+  const refreshContent = (ids: readonly string[]) => {
+    const known = ids.filter(generations.has);
+    known.forEach(generations.renewContent);
+    if (known.length) changed({ kind: 'invalidated' });
+  };
+  const stop = port.subscribe(event => {
+    const targets = canvasMutationTargets(event, generations.ids());
+    if (event.type === 'workspace.document.updated') refreshContent(targets);
+    else invalidate(targets);
+  });
   const stopAvailability = port.subscribeAvailability(nodeTypes =>
-    invalidate(canvasAvailabilityTargets([...versions.keys()], values, nodeTypes))
+    invalidate(canvasAvailabilityTargets(generations.ids(), values, nodeTypes))
   );
   return {
     read,
-    version: (id: string) => versions.get(id) ?? 0,
-    generation: () => epoch,
+    version: generations.version,
+    authorization: generations.authorization,
+    generation: generations.generation,
     titles: () => titles.titles.value,
     key: (card: CanvasCard) =>
       canvasReferencedDocuments(card)
-        .map(id => `${id}:${versions.get(id) ?? 0}`)
+        .map(id => `${id}:${generations.authorization(id)}`)
         .join('|'),
     visible: (card: CanvasCard) => canvasReferencesVisible(card, values),
     async refresh(cards: readonly CanvasCard[]) {
       const ids = [...new Set(cards.flatMap(canvasReferencedDocuments))];
       let index = 0;
       const retained = new Set(ids);
-      for (const id of versions.keys())
+      for (const id of generations.ids())
         if (!retained.has(id)) {
-          versions.delete(id);
-          epoch++;
+          generations.remove(id);
           values.delete(id);
           pending.delete(id);
           titles.install(id, null);
         }
       // 已知引用在启动并发读取前统一取得世代；逐项返回不应让整组兴趣反复变化。
-      for (const id of ids) if (!versions.has(id)) versions.set(id, ++epoch);
+      for (const id of ids) if (!generations.has(id)) generations.renew(id);
       await Promise.all(
         Array.from({ length: Math.min(8, ids.length) }, async () => {
           while (index < ids.length && !disposed) {
@@ -121,7 +125,7 @@ export function createCanvasReferenceMetadata(port: CanvasCardMediaPort) {
       listeners.clear();
       pending.clear();
       values.clear();
-      versions.clear();
+      generations.clear();
     },
   };
 }
