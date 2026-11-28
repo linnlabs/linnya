@@ -14,4 +14,6 @@
 
 草稿保存后的 reveal 和树创建使用延迟读取的 viewport 引用；创建能力时不会提前读取尚未装配的 viewport。依赖类型放在本层 `definitions`，通过明确返回值连接，不能用未初始化字段、断言或空对象 fallback 绕过初始化约束。各阶段的引用只用于装配，不作为新的 store。
 
+卡面记忆在页面里先于组合根打开：`openCanvasRasterMemory` 读记录并预先解码，页面等它的 `ready`（最多 40ms）之后才调用 `createCanvasSurface`。这个等待在组合根之外，组合根内部仍不允许异步等待。`canvasCardContentPorts` 把内容 owner 的身份、读取中、可见性和引用四个读取口映射成表面端口，`createCanvasRasterPresentation` 用它们决定哪张卡现在出图、能否先画上次的画面、换成正式图时要不要淡入。
+
 验证使用 Canvas 的 typecheck、lint、test、帧闭包门禁以及 renderer/render-worker 构建。表面流程测试以正式组合根验证空画布打开、初始意图回发、关闭与重开；正文保存、历史恢复、选择/打开、视口和主题投影由对应模块流程测试覆盖。真实图形像素和输入仍使用 kernel owner 文档中的 Electron probe。

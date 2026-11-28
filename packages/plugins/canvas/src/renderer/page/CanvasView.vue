@@ -224,6 +224,7 @@ import { createCanvasDocumentPort } from '../adapters/createCanvasDocumentPort';
 import { subscribeCanvasRestored } from '../adapters/subscribeCanvasRestored';
 import { createCanvasAgentReviewPort } from '../adapters/createCanvasAgentReviewPort';
 import { createCanvasCardMediaPort } from '../adapters/createCanvasCardMediaPort';
+import { openCanvasRasterMemory } from '../adapters/createCanvasRasterMemoryStorage';
 import { createCanvasCardCreationPort } from '../adapters/createCanvasCardCreationPort';
 import {
   createCanvasAgentReview,
@@ -233,6 +234,7 @@ import {
   type CanvasReviewTarget,
 } from '../features/agentReview';
 import { createCanvasCardContent, type CanvasCardContent } from '../features/cardMedia';
+import { canvasCardContentPorts } from '../orchestration/canvasCardContentPorts';
 import {
   createCanvasCardCreation,
   installCanvasMediaInput,
@@ -490,8 +492,11 @@ onMounted(async () => {
   }
   try {
     const mediaPort = createCanvasCardMediaPort(),
-      cardContent = createCanvasCardContent(session.documentId, mediaPort);
+      cardContent = createCanvasCardContent(session.documentId, mediaPort),
+      // 画布内容还在读取时就开始读上次记住的卡面，卡片一出现就能先画上。
+      rasterMemory = openCanvasRasterMemory(session.documentId, cardContent.prepareReferences);
     content = cardContent;
+    await rasterMemory.ready;
     const result = await createCanvasSurface(
       {
         host,
@@ -505,15 +510,8 @@ onMounted(async () => {
         subscribeRestored: subscribeCanvasRestored,
         arrangement: createCanvasArrangementPort(),
         createEditor: createEmbeddedMarkdownEditor,
-        createContent: cardContent.create,
-        readContentKey: cardContent.contentKey,
-        readDocumentTitles: cardContent.documentTitles,
-        refreshReferences: cardContent.refreshReferences,
-        refreshVisibleContent: cardContent.refreshVisible,
-        readThumbnailCards: cardContent.thumbnailCards,
-        retryContent: cardContent.retry,
-        subscribeContent: cardContent.subscribe,
-        resolveImageSource: cardContent.resolveImageSource,
+        ...canvasCardContentPorts(cardContent),
+        rasterMemory,
         readTags: readCanvasTags,
         prepareClipboard: ids => readCanvasClipboard(session.documentId, ids),
         pasteImages: async (files, point) => {

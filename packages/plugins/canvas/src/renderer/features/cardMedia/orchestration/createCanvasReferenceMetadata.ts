@@ -5,6 +5,7 @@ import {
   canvasAvailabilityTargets,
   canvasMutationTargets,
   canvasReferencedDocuments,
+  canvasReferencesVisible,
 } from '../functions/canvasReferencedDocuments';
 import { createCanvasDocumentTitleState } from '../store/createCanvasDocumentTitleState';
 
@@ -83,6 +84,7 @@ export function createCanvasReferenceMetadata(port: CanvasCardMediaPort) {
       canvasReferencedDocuments(card)
         .map(id => `${id}:${versions.get(id) ?? 0}`)
         .join('|'),
+    visible: (card: CanvasCard) => canvasReferencesVisible(card, values),
     async refresh(cards: readonly CanvasCard[]) {
       const ids = [...new Set(cards.flatMap(canvasReferencedDocuments))];
       let index = 0;

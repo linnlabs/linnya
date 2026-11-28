@@ -1,0 +1,222 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { CanvasCardIdSchema, type CanvasCardId } from '@plugin/canvas/shared';
+import {
+  CANVAS_RASTER_MEMORY_READY_WAIT_MS,
+  CANVAS_RASTER_MEMORY_WRITE_DELAY_MS,
+  type CanvasRasterMemoryCodec,
+  type CanvasRasterMemoryPorts,
+  type CanvasRasterMemoryRecord,
+  type CanvasRasterMemoryStore,
+} from '../definitions/rasterMemory';
+import { createCanvasRasterMemory } from '../orchestration/createCanvasRasterMemory';
+
+const id = (value: string): CanvasCardId => CanvasCardIdSchema.parse(value);
+const c1 = id('c1'),
+  c2 = id('c2');
+const bitmap = () => ({ width: 280, height: 180, close: vi.fn() });
+const record = (
+  cardId: CanvasCardId,
+  overrides: Partial<CanvasRasterMemoryRecord> = {}
+): CanvasRasterMemoryRecord => ({
+  canvasId: 'canvas',
+  cardId,
+  base: 'light/2x/doc',
+  portable: 'light/2x/doc/ready:v1/bucket',
+  scale: 1,
+  references: ['doc-a'],
+  pixels: 50_400,
+  bytes: 3,
+  savedAt: 1,
+  image: new Uint8Array([1, 2, 3]).buffer,
+  ...overrides,
+});
+const stamp = (portable: string, key = 'session-key') => ({
+  key,
+  base: 'light/2x/doc',
+  portable,
+  scale: 1,
+  references: ['doc-a'],
+});
+
+function fixture(initial: readonly CanvasRasterMemoryRecord[] | Error = []) {
+  const disk = new Map(
+    initial instanceof Error ? [] : initial.map(item => [item.cardId, item] as const)
+  );
+  const store: CanvasRasterMemoryStore = {
+    load: vi.fn(async () => {
+      if (initial instanceof Error) throw initial;
+      return [...disk.values()];
+    }),
+    save: vi.fn(async item => {
+      disk.set(item.cardId, item);
+    }),
+    remove: vi.fn(async (_canvasId, cardIds) => {
+      for (const cardId of cardIds) disk.delete(cardId);
+    }),
+    prune: vi.fn(async () => undefined),
+  };
+  const decoded: ReturnType<typeof bitmap>[] = [];
+  const settledRasters = new Map<CanvasCardId, string>();
+  const codec: CanvasRasterMemoryCodec = {
+    capture: vi.fn(tiles =>
+      tiles.length ? { pixels: 50_400, encode: async () => new Uint8Array([9, 9]).buffer } : null
+    ),
+    decode: vi.fn(async () => {
+      const next = bitmap();
+      decoded.push(next);
+      return next;
+    }),
+  };
+  const cards = new Set<CanvasCardId>([c1, c2]);
+  const tile = { bitmap: bitmap(), x: 0, y: 0, width: 280, height: 180, scale: 1 };
+  const ports: CanvasRasterMemoryPorts = {
+    readSettled: cardId => {
+      const key = settledRasters.get(cardId);
+      return key === undefined ? null : { key, tiles: key === 'too-large' ? [] : [tile] };
+    },
+    hasCard: cardId => cards.has(cardId),
+    changed: vi.fn(),
+  };
+  const prepareReferences = vi.fn();
+  const memory = createCanvasRasterMemory({ canvasId: 'canvas', store, codec, prepareReferences });
+  return { memory, store, codec, ports, disk, decoded, settledRasters, cards, prepareReferences };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+it('打开时提前确认引用并解码，确认可见后每张卡只给一次上次的画面', async () => {
+  const f = fixture([record(c1), record(c2, { references: ['doc-a', 'doc-b'] })]);
+  // 记录还没读完：不知道有没有，先当作可能有，让调用方等。
+  expect(f.memory.remembers(c1)).toBe(true);
+  expect(f.memory.recall(c1, 'light/2x/doc', true)).toBe('pending');
+  await f.memory.ready;
+  f.memory.connect(f.ports);
+  expect(f.prepareReferences).toHaveBeenCalledWith(['doc-a', 'doc-b']);
+  expect(f.decoded).toHaveLength(2);
+
+  // 还没确认引用的文档可见：只准备，不给出。
+  expect(f.memory.recall(c1, 'light/2x/doc', false)).toBe('pending');
+  const remembered = f.memory.recall(c1, 'light/2x/doc', true);
+  expect(remembered).toMatchObject({ portable: 'light/2x/doc/ready:v1/bucket', scale: 1 });
+  expect(f.memory.remembers(c1)).toBe(false);
+  expect(f.memory.recall(c1, 'light/2x/doc', true)).toBeNull();
+});
+
+it('主题或尺寸变了、引用的文档不可见时不给旧画面，并删掉记录', async () => {
+  const f = fixture([record(c1), record(c2)]);
+  await f.memory.ready;
+  f.memory.connect(f.ports);
+
+  expect(f.memory.recall(c1, 'dark/2x/doc', true)).toBeNull();
+  f.memory.forget(c2);
+  expect(f.memory.remembers(c2)).toBe(false);
+  await vi.waitFor(() => expect(f.disk.size).toBe(0));
+  // 提前解好的位图没人用了，必须关掉。
+  expect(f.decoded.every(item => item.close.mock.calls.length === 1)).toBe(true);
+});
+
+it('记录读完之前就判定不可见的卡，读完后同样删除且不再给出', async () => {
+  const f = fixture([record(c1)]);
+  f.memory.forget(c1);
+  await f.memory.ready;
+  expect(f.memory.remembers(c1)).toBe(false);
+  await vi.waitFor(() => expect(f.disk.has(c1)).toBe(false));
+});
+
+it('正式图装入并停顿后记下新画面；内容没变不重写，只露出一部分不记', async () => {
+  const f = fixture([record(c1)]);
+  await f.memory.ready;
+  f.memory.connect(f.ports);
+
+  // 内容和采样都与已记的一样：不读回、不写盘。
+  f.settledRasters.set(c1, 'session-key');
+  f.memory.settled(c1, stamp('light/2x/doc/ready:v1/bucket'));
+  // 正式图到了以后，旧画面不再给出。
+  expect(f.memory.remembers(c1)).toBe(false);
+  await vi.advanceTimersByTimeAsync(CANVAS_RASTER_MEMORY_WRITE_DELAY_MS);
+  expect(f.codec.capture).not.toHaveBeenCalled();
+
+  // 内容变了：记下新画面。
+  f.memory.settled(c1, stamp('light/2x/doc/ready:v2/bucket'));
+  // c2 只露出一部分，内核给不出整卡位图：这次不记。
+  f.memory.settled(c2, stamp('light/2x/doc/ready:v1/bucket'));
+  await vi.advanceTimersByTimeAsync(CANVAS_RASTER_MEMORY_WRITE_DELAY_MS);
+  await vi.waitFor(() => expect(f.store.save).toHaveBeenCalledTimes(1));
+  expect(f.disk.get(c1)).toMatchObject({
+    portable: 'light/2x/doc/ready:v2/bucket',
+    references: ['doc-a'],
+    pixels: 50_400,
+    bytes: 2,
+  });
+  expect(f.disk.has(c2)).toBe(false);
+  await vi.waitFor(() => expect(f.store.prune).toHaveBeenCalledTimes(1));
+});
+
+it('读回前位图已被更新的出图替换，或卡面超过像素上限时不留过期画面', async () => {
+  const f = fixture([record(c1), record(c2)]);
+  await f.memory.ready;
+  f.memory.connect(f.ports);
+
+  // c1：登记的是旧键，内核里已经是更新的图，等那一次再记。
+  f.settledRasters.set(c1, 'newer-key');
+  f.memory.settled(c1, stamp('light/2x/doc/ready:v2/bucket', 'older-key'));
+  // c2：放大后超过上限，旧记录也删掉，否则下次会先画一张过期的小图。
+  f.settledRasters.set(c2, 'too-large');
+  f.memory.settled(c2, stamp('light/2x/doc/ready:v1/exact', 'too-large'));
+  await vi.advanceTimersByTimeAsync(CANVAS_RASTER_MEMORY_WRITE_DELAY_MS);
+  expect(f.store.save).not.toHaveBeenCalled();
+  expect(f.disk.get(c1)?.portable).toBe('light/2x/doc/ready:v1/bucket');
+  await vi.waitFor(() => expect(f.disk.has(c2)).toBe(false));
+});
+
+it('关闭画布时把还没写的画面读回来，并删掉已不在画布上的卡', async () => {
+  const f = fixture([record(c2)]);
+  await f.memory.ready;
+  f.memory.connect(f.ports);
+  f.settledRasters.set(c1, 'session-key');
+  f.memory.settled(c1, stamp('light/2x/doc/ready:v1/bucket'));
+  f.cards.delete(c2);
+
+  f.memory.disconnect();
+  await vi.waitFor(() => expect(f.disk.has(c1)).toBe(true));
+  expect(f.disk.has(c2)).toBe(false);
+  // 关闭后解码才完成的位图也要关掉，不能留在内存里。
+  expect(f.decoded.every(item => item.close.mock.calls.length === 1)).toBe(true);
+});
+
+it('存储读不出时照常打开：没有旧画面可给，之后仍能记下新的', async () => {
+  const f = fixture(new Error('quota'));
+  await f.memory.ready;
+  f.memory.connect(f.ports);
+  expect(f.memory.recall(c1, 'light/2x/doc', true)).toBeNull();
+
+  f.settledRasters.set(c1, 'session-key');
+  f.memory.settled(c1, stamp('light/2x/doc/ready:v1/bucket'));
+  await vi.advanceTimersByTimeAsync(CANVAS_RASTER_MEMORY_WRITE_DELAY_MS);
+  await vi.waitFor(() => expect(f.disk.has(c1)).toBe(true));
+});
+
+it('记忆迟迟读不完时只等到上限，画布照常打开', async () => {
+  const store: CanvasRasterMemoryStore = {
+    load: () => new Promise(() => undefined),
+    save: vi.fn(),
+    remove: vi.fn(),
+    prune: vi.fn(),
+  };
+  const memory = createCanvasRasterMemory({
+    canvasId: 'canvas',
+    store,
+    codec: { capture: () => null, decode: vi.fn() },
+    prepareReferences: vi.fn(),
+  });
+  const opened = vi.fn();
+  void memory.ready.then(opened);
+  await vi.advanceTimersByTimeAsync(CANVAS_RASTER_MEMORY_READY_WAIT_MS);
+  expect(opened).toHaveBeenCalled();
+  expect(memory.recall(c1, 'light/2x/doc', true)).toBe('pending');
+});

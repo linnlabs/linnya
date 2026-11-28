@@ -1,2 +1,6 @@
 export { createCanvasCardContent } from './orchestration/createCanvasCardContent';
-export type { CanvasCardMediaPort, CanvasCardContent } from './definitions/cardMedia';
+export type {
+  CanvasCardMediaPort,
+  CanvasCardContent,
+  CanvasCardContentIdentity,
+} from './definitions/cardMedia';

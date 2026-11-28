@@ -16,7 +16,7 @@ import {
   type CanvasTagNames,
 } from '../../../../shared';
 import { createCanvasCardMarks, updateCanvasCardMarks } from './canvasCardMarks';
-import type { CanvasRasterTile } from '../../definitions/canvasKernel';
+import type { CanvasKernel, CanvasRasterTile } from '../../definitions/canvasKernel';
 import { intersectCanvasRegion } from '../../geometry/canvasVisibleRegions';
 import { canvasFitText } from '../../geometry/canvasFitText';
 import { canvasTitlePrefix } from '../../geometry/canvasTextGraphemes';
@@ -31,6 +31,7 @@ export class CanvasCardPresentation {
   private visibleRegions: ReadonlyMap<CanvasCardId, readonly CanvasRectangle[]> = new Map();
   private documentTitles: ReadonlyMap<string, string> = new Map();
   private thumbnailCards: ReadonlySet<CanvasCardId> = new Set();
+  private rasterAwaited: ReadonlySet<CanvasCardId> = new Set();
   private tagNames: CanvasTagNames = new Map();
   private readonly identityTitles = new Map<string, string>();
   private readonly textTitles = new WeakMap<CanvasCard, string>();
@@ -118,12 +119,22 @@ export class CanvasCardPresentation {
     const bounds = this.identityBounds(card);
     label.position.set(bounds.x, bounds.y);
     // 地图标题以屏幕排版框避让；卡片远景淡影不参与标题优先序。
-    view.lodAlpha =
-      this.options.context.readCamera().zoom < 0.15 && !this.options.context.selected.has(card.id)
-        ? 0.6
-        : 1;
+    view.lodAlpha = this.lodAlpha(card.id);
     this.updateMarks(view);
     this.options.applyMotion(view);
+  }
+  private lodAlpha(id: CanvasCardId): number {
+    const far = this.options.context.readCamera().zoom < 0.15;
+    return far && !this.options.context.selected.has(id) ? 0.6 : 1;
+  }
+  /** 选中变化只改远景淡化，不重投影整张卡；规则与 updateView 是同一条。 */
+  applySelectionLod(ids: readonly CanvasCardId[]): void {
+    for (const id of ids) {
+      const view = this.options.views.get(id);
+      if (!view) continue;
+      view.lodAlpha = this.lodAlpha(id);
+      this.options.applyMotion(view);
+    }
   }
   /** 卡片带状态或标签时才建标记；名称、尺寸、主题或缩放档变了才重画。 */
   private updateMarks(view: CanvasCardView): void {
@@ -155,6 +166,7 @@ export class CanvasCardPresentation {
       this.options.context.readCamera().zoom >= 0.15 &&
       this.options.context.readEditingCard() !== card.id &&
       !overview &&
+      !this.rasterAwaited.has(card.id) &&
       this.titleExposed(card) &&
       !(this.options.context.showsOldLayout(card.id) && this.options.bitmaps.has(card.id)) &&
       !this.options.bitmaps.covers(card.id, this.readVisibleCardRegions(card.id))
@@ -241,20 +253,31 @@ export class CanvasCardPresentation {
       label,
       visibleAfterRender: this.options.context.readRenders(),
       firstVisibleAfterRender: this.options.context.readRenders(),
-      rasterContentKey: undefined,
+      rasterScope: undefined,
       lodAlpha: 1,
       paperClip: null,
       marks: null,
     };
     return view;
   }
-  setRasterContentKey(id: CanvasCardId, key: string): void {
+  /** 与 createView 对应：释放身份牌和显示对象；位图与视图表由调用方处理。 */
+  destroyView(view: CanvasCardView): void {
+    this.options.identities.remove(view.label);
+    view.container.destroy({ children: true, texture: false });
+  }
+  setRasterScope(id: CanvasCardId, scope: string): void {
     const view = this.options.views.get(id);
-    if (!view || view.rasterContentKey === key) return;
-    // 内容/授权世代改变不是采样升级，旧封面和标签不能在新世代继续淡出。
-    view.rasterContentKey = key;
+    if (!view || view.rasterScope === scope) return;
+    // 授权世代改变不是采样升级，旧封面和标签不能在新世代继续淡出。
+    view.rasterScope = scope;
     this.options.bitmaps.remove(id);
     this.options.schedule();
+  }
+  readSettledRaster(id: CanvasCardId): ReturnType<CanvasKernel['readSettledRaster']> {
+    const card = this.options.cards.get(id);
+    return card
+      ? this.options.bitmaps.readSettled(id, { x: 0, y: 0, width: card.width, height: card.height })
+      : null;
   }
   readRasterReceipt(
     id: CanvasCardId,
@@ -345,6 +368,17 @@ export class CanvasCardPresentation {
       this.options.updateLabels();
     }
     if (mapChanged || sceneChanged) this.options.schedule();
+  }
+  setRasterAwaited(ids: ReadonlySet<CanvasCardId>): void {
+    const changed = [...this.rasterAwaited, ...ids].filter(
+      id => this.rasterAwaited.has(id) !== ids.has(id)
+    );
+    this.rasterAwaited = new Set(ids);
+    for (const id of changed) {
+      const view = this.options.views.get(id);
+      if (view) this.updateView(view);
+    }
+    if (changed.length) this.options.schedule();
   }
   setThumbnailCards(ids: ReadonlySet<CanvasCardId>): void {
     const changed = new Set<CanvasCardId>();

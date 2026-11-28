@@ -9,7 +9,8 @@ import {
 export function createCanvasPreviewInterest(options: CanvasPreviewInterestOptions) {
   const visited = new Set<string>();
   let latest: readonly CanvasDocumentCard[] = [],
-    visible: readonly CanvasCard[] | null = null;
+    visible: readonly CanvasCard[] | null = null,
+    wanted: ReadonlySet<string> = new Set();
   let disposed = false,
     generation = -1,
     project: string | null = null,
@@ -38,9 +39,9 @@ export function createCanvasPreviewInterest(options: CanvasPreviewInterestOption
       project = nextProject;
       cursor = 0;
       latest = cards.filter((card): card is CanvasDocumentCard => card.type === 'document');
-      const interest = new Set(latest.map(options.key));
+      wanted = new Set(latest.map(options.key));
       // 单目标失效只移除旧键，不重新预读已被128项LRU淘汰的同批前缀。
-      for (const identity of visited) if (!interest.has(identity)) visited.delete(identity);
+      for (const identity of visited) if (!wanted.has(identity)) visited.delete(identity);
     }
     pump();
   }
@@ -50,6 +51,9 @@ export function createCanvasPreviewInterest(options: CanvasPreviewInterestOption
     visit(identity: string) {
       visited.add(identity);
     },
+    /** 在可见兴趣里、还没轮到发请求。只有这种目标会由预读补上；其余（不在兴趣内、已被缓存淘汰）仍由按需读取负责。 */
+    waiting: (identity: string) =>
+      wanted.has(identity) && !visited.has(identity) && !options.has(identity),
     refresh() {
       refreshVisible(visible ?? []);
     },
@@ -63,6 +67,7 @@ export function createCanvasPreviewInterest(options: CanvasPreviewInterestOption
       visited.clear();
       latest = [];
       visible = null;
+      wanted = new Set();
     },
   };
 }

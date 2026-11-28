@@ -12,7 +12,7 @@ export interface CanvasHistoryPreviewOptions {
   readonly createRaster: (options: {
     readonly kernel: CanvasKernel;
     readonly createContent: CanvasCardContent['create'];
-    readonly readContentKey: CanvasCardContent['contentKey'];
+    readonly readContentIdentity: CanvasCardContent['contentIdentity'];
     readonly readAppearance: () => CanvasAppearance;
     readonly reportFailure: (message: string) => void;
   }) => { refresh(): void; dispose(): void };

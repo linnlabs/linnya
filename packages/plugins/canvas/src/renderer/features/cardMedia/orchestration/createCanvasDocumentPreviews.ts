@@ -59,6 +59,8 @@ export function createCanvasDocumentPreviews(
       })
       .catch(failure => {
         failed.add(identity);
+        // 等这份预览的卡没进出图队列；失败也通知一次，让它进队列报出自己的失败，而不是一直停在占位上。
+        if (!disposed) changed(null);
         throw failure;
       })
       .finally(() => {
@@ -79,6 +81,11 @@ export function createCanvasDocumentPreviews(
   });
   return {
     read: (card: CanvasDocumentCard) => read(card, 'foreground'),
+    /** 预览正在读取或排在预读队列里。出图据此先放行已就绪的卡；读取结束（成功或失败）都会发内容通知。 */
+    loading(card: CanvasDocumentCard) {
+      const identity = key(card);
+      return pending.has(identity) || interest.waiting(identity);
+    },
     setCards: cache.setCards,
     refreshVisible: interest.refreshVisible,
     refresh: interest.refresh,
