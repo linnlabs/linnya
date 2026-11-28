@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DatabaseSync } from 'node:sqlite';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { observeTree, readProcessTable, sameProcess } from '../../development/features/desktop-probe/infrastructure/processTree.mjs';
 import { acceptance } from '../../development/features/desktop-probe/acceptance/probeAcceptance.mjs';
 import { startDeterministicOpenAiChatServer } from '../shell-tool/harness/deterministicOpenAiChatServer.mjs';
 import { createEvidence } from '../../test-runner/features/acceptance-evidence/createEvidence.mjs';
@@ -36,6 +39,10 @@ const plans = Object.fromEntries(cases.flatMap(({ id, priorSearch }) => [
 plans['in-flight'] = [
   searchCall('active-search'),
   { kind: 'assistant_text', id: 'active-search-finished', content: 'active-search-finished', citeToolResult: 'active-search' },
+];
+plans.recovery = [
+  searchCall('first'), searchCall('second', 'before-second-search'),
+  { kind: 'assistant_text', id: 'resumed', content: 'recovery-completed', citeToolResult: 'second' },
 ];
 plans['missing-deep-model'] = [
   { kind: 'tool_call', id: 'missing-deep-model', name: toolName,
@@ -218,6 +225,76 @@ try {
   const readEvents = id => db.prepare('SELECT type,payload FROM events WHERE run_id=? ORDER BY rowid').all(id).map(row => ({ type: row.type, body: JSON.parse(row.payload) }));
   const readInstalled = () => db.prepare("SELECT installed FROM installed_plugins WHERE plugin_id='knowledge'").get();
   const readEnabled = () => db.prepare("SELECT 1 FROM enabled_plugins WHERE plugin_id='knowledge'").get() !== undefined;
+
+  await evidence.check('检索中断后原 run 和 turn 可继续，引用沿用同一来源并递增编号', async () => {
+    await selectModel(modelNames.get('recovery'));
+    await send('Search the orchard corpus twice.');
+    await until(() => server.observations(), rows => rows.some(row => row.sessionId === 'recovery' && row.state === 'held'), 'second search decision');
+    const held = readAgentRuns()[0];
+    const callCli = async (instance, command) => {
+      const { stdout } = await promisify(execFile)('pnpm', ['-s', 'linnya:cli', command, held.conversation_id, '--run', held.id], {
+        env: { ...process.env, LINNYA_CLI_CONNECTION_FILE: instance.connectionFile }, timeout: 30_000,
+      });
+      return JSON.parse(stdout);
+    };
+    const before = (await callCli(up, 'status')).run;
+    const requestsBeforeSecond = embeddingFixture.requests.length;
+    embeddingFixture.setDelay(10_000, '/v1/embeddings');
+    server.release('recovery', 'before-second-search');
+    await until(() => embeddingFixture.requests.slice(requestsBeforeSecond), rows => rows.some(row => row.path === '/v1/embeddings'), 'second real search');
+    const previous = readEvents(held.id);
+    assert.ok(previous.some(row => row.type === 'tool_call_decision' && row.body.tool_call_id === 'second'));
+    const outputs = previous.filter(row => row.type === 'tool_output');
+    assert.deepEqual(outputs.map(row => row.body.tool_call_id), ['first']);
+    assert.equal(outputs[0].body.status, 'success');
+    const first = outputs[0].body.data.citations.citations[0];
+    assert.equal(first.index, 1);
+    evidence.json('interrupted-search', { before, previous });
+
+    // 第一条结果已提交、第二条已到外部嵌入服务，只有此时才能模拟未知结果窗口。
+    const table = readProcessTable();
+    const backend = [...observeTree(up.electron, table).values()]
+      .find(entry => entry.parent === up.electron.pid && entry.command.endsWith('/dist/main/app-server-entry.cjs'));
+    assert.ok(backend && sameProcess(up.electron, table));
+    for (const owned of [backend, up.electron]) {
+      assert.ok(sameProcess(owned));
+      process.kill(owned.pid, 'SIGKILL');
+    }
+    db.close();
+    db = undefined;
+    await run('stop');
+    embeddingFixture.setDelay(0);
+    const restarted = await run('up', '--size', '1440x1000', '--mode', 'bundled', '--no-build');
+    assert.equal(restarted.workspaceDb, up.workspaceDb);
+    db = new DatabaseSync(restarted.workspaceDb, { readOnly: true });
+    const paused = (await callCli(restarted, 'status')).run;
+    assert.equal(paused.status, 'paused');
+    assert.equal(paused.pause.settled, true);
+    const { receipt } = await callCli(restarted, 'resume');
+    assert.equal(receipt.run_id, before.run_id);
+    assert.equal(receipt.turn_id, before.turn_id);
+    assert.notEqual(receipt.execution_id, before.execution_id);
+    const settled = await until(() => readRun(held.id), row => Boolean(row.end_ts) || row.status === 'paused', 'resumed run settled', 45_000);
+    const events = readEvents(held.id);
+    evidence.json('resumed-search', { paused, receipt, settled, events });
+    assert.equal(settled.status, 'completed');
+    const returned = events.filter(row => row.type === 'tool_output');
+    assert.deepEqual(returned.map(row => row.body.tool_call_id), ['first', 'second']);
+    assert.ok(returned.every(row => row.body.status === 'success' && row.body.turn_id === before.turn_id));
+    assert.equal(events.filter(row => row.type === 'user_input').length, 1);
+    assert.equal(events.filter(row => row.type === 'final_answer').length, 1);
+    const second = returned[1].body.data.citations.citations[0];
+    assert.equal(second.index, 2);
+    assert.equal(second.ref, first.ref);
+    assert.equal(second.docId, first.docId);
+    assert.equal(second.blockId, first.blockId);
+    const claim = db.prepare('SELECT source_identity FROM conversation_citation_ref_claims WHERE conversation_id=? AND ref=?').get(held.conversation_id, first.ref);
+    assert.deepEqual(JSON.parse(claim.source_identity), ['knowledge_base', first.docId, first.blockId]);
+    await run('open', held.conversation_id);
+    await run('wait', '--text', 'recovery-completed');
+    await run('shot');
+    await run('click', await uiRef('新对话', 'button', 'aside'));
+  });
 
   await evidence.check('未配置深搜固定模型：工具明确失败，父 Agent 仍完成', async () => {
     await selectModel(modelNames.get('missing-deep-model'));
