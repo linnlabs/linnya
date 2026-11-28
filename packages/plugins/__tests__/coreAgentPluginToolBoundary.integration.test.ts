@@ -8,6 +8,8 @@ import { backendPlugin as canvasBackendPlugin } from '../canvas/src/backend';
 
 import { backendPluginRegistry } from 'src/app-hosts/linnya/plugin-registry/registry';
 import { createRunToolRecoveryPort } from 'src/app-hosts/linnya/application/run-resumption/functions/createRunToolRecoveryPort';
+import { decideUnsettledToolRetry } from 'src/app-hosts/linnya/application/run-resumption/functions/decideUnsettledToolRetry';
+import { clearPluginRuntimeStateForTests, setPluginRuntimeStateForTests } from 'src/app-hosts/linnya/plugin-registry/pluginRuntimeState';
 import { admitProductPluginTools } from '../productToolContracts';
 import { getHistoricalToolCitationFormat } from '../productToolCitationHistory';
 import { knowledgeManifest } from '../knowledge/src/shared';
@@ -29,7 +31,10 @@ const pluginTools = new Set([knowledgeBackendPlugin, slidesBackendPlugin, decisi
   .flatMap(plugin => (plugin.toolClasses ?? []).map(Tool => new Tool().name)));
 const hostOnly = new Set(['platform']);
 const enabled = new Set(['platform', 'knowledge']);
-afterEach(() => backendPluginRegistry.clear());
+afterEach(() => {
+  backendPluginRegistry.clear();
+  clearPluginRuntimeStateForTests();
+});
 
 describe('Core Agent 与插件工具的边界', () => {
   it('首次启动、启用、停用与重装时只把实际可用的工具装入各角色', () => {
@@ -71,24 +76,38 @@ describe('Core Agent 与插件工具的边界', () => {
     ])).toEqual([{ name: shallow, agents: ['project_planning'], citationFormat: undefined, recovery: undefined }]);
   });
 
-  it('普通来源无法贡献 Core 工具；恢复只接受启用的两个已知读取或已提交凭据', async () => {
+  it('重试授权独立取自当前受信来源和启用的工具声明', () => {
     backendPluginRegistry.register(platformBackendPlugin);
     backendPluginRegistry.register(knowledgeBackendPlugin, { allowPluginCli: true, allowMultipartUpload: true });
     expect(backendPluginRegistry.getProductTools(enabled)).toEqual([]);
     backendPluginRegistry.clear();
     backendPluginRegistry.register(platformBackendPlugin);
     backendPluginRegistry.register(knowledgeBackendPlugin, trusted);
-    const call = (name: string) => ({ id: ToolCallIdSchema.parse('interrupted'), type: 'function' as const, function: { name, arguments: '{}' } });
-    const recover = (ids: Set<string>, name: string) => createRunToolRecoveryPort(undefined,
-      toolName => backendPluginRegistry.getProductTools(ids).some(tool => tool.name === toolName && tool.recovery === 'retry-read')
-    ).reconcile(call(name), {});
-    const committed = createRunToolRecoveryPort({ read: () => ({ result: 'saved', atomic_owner: 0 }) }, () => false);
-    expect(await committed.reconcile(call(read), {})).toMatchObject({ kind: 'settled', result: { result: 'saved' } });
+    function decide(ids: Set<string>, name: string) {
+      setPluginRuntimeStateForTests({ enabledPluginIds: ids });
+      return decideUnsettledToolRetry(name);
+    }
     for (const name of [search, read]) {
-      expect(await recover(enabled, name)).toMatchObject({ kind: 'retry' });
-      expect(await recover(hostOnly, name)).toMatchObject({ kind: 'blocked' });
+      expect(decide(enabled, name)).toMatchObject({ kind: 'retry' });
+      expect(decide(hostOnly, name)).toMatchObject({ kind: 'blocked' });
     }
     for (const name of [shallow, list, 'unknown_mutation', 'browse_document_by_chunk'])
-      expect(await recover(enabled, name)).toMatchObject({ kind: 'blocked' });
+      expect(decide(enabled, name)).toMatchObject({ kind: 'blocked' });
+  });
+
+  it('恢复器优先结算原凭据，仅将未知结果交给当前授权', async () => {
+    const call = { id: ToolCallIdSchema.parse('original'), type: 'function' as const, function: { name: search, arguments: '{}' } };
+    const noDecision = (): never => { throw new Error('已知结果不应申请重试'); };
+    const receipt = { read: () => ({ result: 'saved', atomic_owner: 0 }) };
+    expect(await createRunToolRecoveryPort(receipt, noDecision).reconcile(call, {})).toMatchObject({ kind: 'settled', result: { result: 'saved' } });
+    const rolledBack = { read: () => ({ result: null, atomic_owner: 1 }) };
+    expect(await createRunToolRecoveryPort(rolledBack, noDecision).reconcile(call, {})).toEqual({ kind: 'retry' });
+    for (const decision of [{ kind: 'retry' }, { kind: 'blocked', reason: 'withdrawn' }] as const) {
+      const recovery = createRunToolRecoveryPort(undefined, name => {
+        expect(name).toBe(search);
+        return decision;
+      });
+      expect(await recovery.reconcile(call, {})).toEqual(decision);
+    }
   });
 });

@@ -16,6 +16,19 @@ function listFiles(root) {
     .sort();
 }
 
+/** 供本机 catalog 对照复用与安装器一致的文件清单、ZIP 和解压大小。 */
+export function packDevPluginFixture(staged, builtZip) {
+  const checksums = listFiles(staged)
+    .filter(file => path.basename(file) !== 'SHA512SUMS')
+    .map(file => `${createHash('sha512').update(readFileSync(file)).digest('hex')}  ${path.relative(staged, file).split(path.sep).join('/')}`)
+    .join('\n');
+  writeFileSync(path.join(staged, 'SHA512SUMS'), `${checksums}\n`);
+  const unpackedSize = listFiles(staged).reduce((total, file) => total + statSync(file).size, 0);
+  execFileSync('zip', ['-q', '-X', '-r', builtZip, '.'], { cwd: staged });
+  const bytes = readFileSync(builtZip);
+  return { bytes, unpackedSize };
+}
+
 /**
  * 在本机开发 catalog 上发布同一插件的更高补丁版本：带一条合成迁移（可令其失败），重算 SHA512SUMS，
  * 重新打包并用开发密钥重签 catalog（序号 +1）。只改 dist/dev-plugin-catalog 这一构建输出；
@@ -66,14 +79,7 @@ exports.backendPlugin = {
       entry: { ...manifest.entry, backend },
       migrations: [...manifest.migrations, { version: nextMigration, description: 'Synthetic upgrade acceptance migration' }],
     }, null, 2)}\n`);
-    const checksums = listFiles(staged)
-      .filter(file => path.basename(file) !== 'SHA512SUMS')
-      .map(file => `${createHash('sha512').update(readFileSync(file)).digest('hex')}  ${path.relative(staged, file).split(path.sep).join('/')}`)
-      .join('\n');
-    writeFileSync(path.join(staged, 'SHA512SUMS'), `${checksums}\n`);
-    const unpackedSize = listFiles(staged).reduce((total, file) => total + statSync(file).size, 0);
-    execFileSync('zip', ['-q', '-X', '-r', builtZip, '.'], { cwd: staged });
-    const bytes = readFileSync(builtZip);
+    const { bytes, unpackedSize } = packDevPluginFixture(staged, builtZip);
     const published = path.join(outDir, pluginId, zipName);
 
     const nextPayload = {

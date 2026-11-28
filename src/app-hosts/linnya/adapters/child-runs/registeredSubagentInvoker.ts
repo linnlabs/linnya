@@ -29,7 +29,7 @@ import {
   stableChildSubrunId,
   type DurableChildRuntime,
 } from './durableChildInvocation';
-import { canRetryRegisteredProductTool } from '../../plugin-registry/registeredContributions';
+import { decideUnsettledToolRetry } from '../../application/run-resumption/functions/decideUnsettledToolRetry';
 import { createRunToolRecoveryPort } from '../../application/run-resumption/functions/createRunToolRecoveryPort';
 import { derivePluginAwareToolContext } from '../../plugin-registry/toolContextDerivation';
 
@@ -427,7 +427,7 @@ export class RegisteredChildRunInvoker implements RegisteredChildRunInvokerPort 
                           read: (callId, toolName) =>
                             this.recovery?.toolResults?.read(childRunId, callId, toolName),
                         },
-                        canRetryRegisteredProductTool
+                        decideUnsettledToolRetry
                       ),
                       executionCheckpointPort: {
                         commit: (key: string, state: graph.EngineState) =>

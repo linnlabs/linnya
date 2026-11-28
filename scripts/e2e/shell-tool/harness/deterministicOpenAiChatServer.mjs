@@ -32,6 +32,7 @@ const CONTROL_LINE_PREFIX = 'command_control: ';
  *   id: string,
  *   name: string,
  *   arguments: FixedToolArguments | ProcessToolArgumentsFromResult,
+ *   citeToolResult?: string,
  *   hold?: string,
  * }} ToolCallStep
  */
@@ -218,6 +219,14 @@ function sseFrame(payload) {
   return `data: ${JSON.stringify(payload)}\n\n`;
 }
 
+function citationFromTool(messages, toolCallId) {
+  const observation = readToolMessageContent(messages, toolCallId);
+  const citation = [...observation.matchAll(/\[@([a-zA-Z0-9]{6})\]/gu)]
+    .find(([, ref]) => CitationRefSchema.safeParse(ref).success)?.[0];
+  if (!citation) failContract(`工具结果 ${toolCallId} 没有可引用的真实来源`);
+  return citation;
+}
+
 function buildToolCallFrames(model, step, messages) {
   const call = resolveToolCall(step, messages);
   const encodedArguments = JSON.stringify(call.arguments);
@@ -227,7 +236,7 @@ function buildToolCallFrames(model, step, messages) {
   const id = `chatcmpl-deterministic-${step.id}`;
   const created = 1;
   const frames = [
-    sseFrame({ id, object: 'chat.completion.chunk', created, model, choices: [{ index: 0, delta: { role: 'assistant' }, finish_reason: null }] }),
+    sseFrame({ id, object: 'chat.completion.chunk', created, model, choices: [{ index: 0, delta: { role: 'assistant', ...(step.citeToolResult ? { content: `Orchard source ${citationFromTool(messages, step.citeToolResult)}` } : {}) }, finish_reason: null }] }),
     sseFrame({ id, object: 'chat.completion.chunk', created, model, choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: call.id, type: 'function', function: { name: call.name, arguments: firstArguments } }] }, finish_reason: null }] }),
   ];
   if (secondArguments.length > 0) {
@@ -263,9 +272,9 @@ function validateScript(sessionId, steps) {
     }
     if (ids.has(step.id)) failContract(`会话 ${sessionId} 的 step.id 重复: ${step.id}`);
     ids.add(step.id);
+    if (step.citeToolResult !== undefined) requireNonEmptyString(step.citeToolResult, 'citeToolResult');
     if (step.kind === 'assistant_text') {
       requireNonEmptyString(step.content, `会话 ${sessionId} 的文本响应`);
-      if (step.citeToolResult !== undefined) requireNonEmptyString(step.citeToolResult, 'citeToolResult');
       continue;
     }
     requireNonEmptyString(step.name, `会话 ${sessionId} 的工具名`);
@@ -401,10 +410,7 @@ export async function startDeterministicOpenAiChatServer(
       if (step.kind === 'tool_call') {
         frames = buildToolCallFrames(body.model, step, body.messages);
       } else if (step.citeToolResult) {
-        const observation = readToolMessageContent(body.messages, step.citeToolResult);
-        const citation = [...observation.matchAll(/\[@([a-zA-Z0-9]{6})\]/gu)]
-          .find(([, ref]) => CitationRefSchema.safeParse(ref).success)?.[0];
-        if (!citation) failContract(`工具结果 ${step.citeToolResult} 没有可引用的真实来源`);
+        const citation = citationFromTool(body.messages, step.citeToolResult);
         frames = buildTextFrames(body.model, { ...step, content: `${step.content} ${citation}` });
       } else {
         frames = buildTextFrames(body.model, step);

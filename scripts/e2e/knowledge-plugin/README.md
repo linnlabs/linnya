@@ -42,6 +42,9 @@
 
 `pnpm exec tsx scripts/e2e/knowledge-plugin/agent-lifecycle.acceptance.mjs` 在隔离 Desktop 的真实对话里发送消息，从插件商店操作启停、卸载和卸载并删除。合成模型在指定步骤等待，真实检索用随包 Qdrant。已经进入检索时要求阻止变更并显示等待提示；变更后旧响应才发来工具调用时，要求明确返回未执行、原对话完成，且新旧对话后续请求均不再看到被撤下的工具。同一轮两次检索时，夹具在第二次嵌入请求到达后中断隔离实例。原工作区重启后，CLI 恢复同一 run 和 turn，断言新的 execution、已完成调用无重复、同源引用编号递增，并核对 SQLite 的来源记录。回执包含工具名、截图、运行事实和恢复回执。
 
+同一命令追加 `--retry-policy`，会在两份相同的中断工作区上通过桌面“恢复”按钮做对照。两个隔离开发 catalog 的同版签名制品只切换 `knowledge_search` 的 `retry-read` 声明，其余角色、版本、源码和资料均相同。验收核对原调用、断点摘要、实际嵌入及模型请求数，并冷读原引用的编号和摘录。原始随包模式实例仍走既有 CLI 恢复验收。
+
+
 `pnpm exec tsx scripts/e2e/knowledge-plugin/import-uninstall.acceptance.mjs <ingestion|ocr|graph|rebuild>` 经正式上传或重建入口，在真实 Worker/检索索引任务触发模型 HTTP 后等待，从商店确认卸载。检查用户提示、请求取消、SQLite 终态及卸载后重启不再接单。发起测试数据的步骤用正式 API 或 IPC，卸载和确认从探针点击，不替代上传表单本身的验收。
 
 `pnpm exec tsx scripts/e2e/knowledge-plugin/cleanup-crash.acceptance.mjs` 点击“卸载并删除”，确认合成目录已部分删除后强制结束自己的 Backend 和 Desktop。重启后把界面状态与安装记录、激活账本和指针、卸载标记、迁移、表和残留目录逐项对账，检查 SQLite 结构，再从界面重试。这只覆盖进程崩溃时的删除目录阶段：操作系统和磁盘缓存仍在；不等同于正常关机、虚拟机强断电或物理掉电，也不代表其他写入断点或平台已验收。

@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { cpSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { installRestrictedSearchArtifact } from './retryCatalog.fixture.mjs';
+
+const digest = value => createHash('sha256').update(value).digest('hex');
+
+/** 两次探针都在同一路径冷启动同一断点，只有开发制品声明中的重试授权不同。 */
+export async function verifyInterruptedSearchRetry({ up, run, evidence, before, first, status, until, embeddings, modelCalls }) {
+  const workspace = join(up.root, 'workspace');
+  const seed = join(up.root, 'interrupted-workspace');
+  const directory = mkdtempSync(resolve('_dev_data/retry-declaration-'));
+  const installed = join(up.root, 'plugins', 'knowledge');
+  const original = join(up.root, 'interrupted-knowledge');
+  const restricted = await installRestrictedSearchArtifact(directory);
+  const version = JSON.parse(readFileSync('packages/plugins/knowledge/plugin.json')).version;
+  const approvedManifest = JSON.parse(readFileSync(join(installed, version, 'plugin.json')));
+  const narrowedManifest = JSON.parse(readFileSync(join(restricted, version, 'plugin.json')));
+  const expected = structuredClone(approvedManifest);
+  delete expected.coreAgentTools.find(tool => tool.name === 'knowledge_search').recovery;
+  assert.deepEqual(narrowedManifest, expected);
+  let initialCheckpoint;
+  let originalEvent;
+  renameSync(workspace, seed);
+  renameSync(installed, original);
+  try {
+    for (const authorized of [false, true]) {
+      const label = authorized ? 'granted' : 'revoked';
+      cpSync(authorized ? original : restricted, installed, { recursive: true });
+      cpSync(seed, workspace, { recursive: true });
+      let db;
+      try {
+        const instance = await run('up', '--size', '1440x1000', '--mode', 'bundled', '--no-build');
+        db = new DatabaseSync(instance.workspaceDb, { readOnly: true });
+        const checkpoint = db.prepare('SELECT state_json FROM engine_checkpoints WHERE conversation_id=?').get(before.run_id);
+        const checkpointHash = digest(checkpoint.state_json);
+        initialCheckpoint ??= checkpointHash;
+        assert.equal(checkpointHash, initialCheckpoint);
+        const outputs = () => db.prepare("SELECT payload FROM events WHERE run_id=? AND type='tool_output' ORDER BY rowid").all(before.run_id).map(row => JSON.parse(row.payload));
+        const firstEvent = outputs()[0];
+        originalEvent ??= firstEvent;
+        assert.deepEqual(outputs(), [originalEvent]);
+        const paused = await status(instance);
+        assert.equal(paused.status, 'paused');
+        assert.equal(paused.execution_id, before.execution_id);
+        await run('open', before.conversation_id);
+        const resume = '.ai-assistant-input button[aria-label="恢复"]';
+        await run('wait', '--selector', resume);
+        await run('shot', '--selector', '.ai-assistant-input');
+        const requests = embeddings();
+        const calls = modelCalls();
+        await run('click', '--selector', resume);
+        const settled = await until(() => status(instance), value => value.execution_id !== paused.execution_id &&
+          (value.status === 'completed' || (value.status === 'paused' && value.pause?.settled)), `${label} original run`, 45000);
+        const events = outputs();
+        const searchRequests = embeddings() - requests;
+        const continuationRequests = modelCalls() - calls;
+        evidence.json(`retry-${label}`, { checkpointHash, paused, settled, searchRequests, continuationRequests, outputs: events, retryGrant: authorized ? 'retry-read' : null });
+        await evidence.check(authorized ? '有权重试只重发未结算检索，原 run 和 turn 完成' : '只撤回重试权，原 run 明确受阻且无模型或检索请求', async () => {
+          assert.equal(settled.run_id, before.run_id);
+          assert.equal(settled.turn_id, before.turn_id);
+          assert.deepEqual(events[0], originalEvent);
+          assert.equal(searchRequests, authorized ? 1 : 0);
+          assert.equal(continuationRequests, authorized ? 1 : 0);
+          assert.deepEqual(events.map(event => event.tool_call_id), authorized ? ['first', 'second'] : ['first']);
+          if (authorized) {
+            assert.equal(settled.status, 'completed');
+            const second = events[1].data.citations.citations[0];
+            assert.deepEqual([second.ref, second.index, second.docId, second.blockId], [first.ref, 2, first.docId, first.blockId]);
+            await run('wait', '--text', 'recovery-completed');
+          } else {
+            assert.equal(settled.pause.reason, 'tool_reconciliation_required');
+            await run('wait', '--selector', resume);
+          }
+          await run('shot');
+        });
+        await evidence.check(`冷读原检索引用、编号和摘录（${label}）`, async () => {
+          await run('reload');
+          await run('open', before.conversation_id);
+          const selector = `.conversation-citation-node[data-citation-ref="${first.ref}"][data-turn-id="${before.turn_id}"][data-display-index="1"]`;
+          await run('wait', '--selector', selector);
+          await run('hover', '--selector', selector);
+          const snippet = '.citation-popover .citation-snippet';
+          await run('wait', '--selector', snippet);
+          const panel = (await run('eval', `document.querySelector(${JSON.stringify(snippet)}).innerText`)).value;
+          assert.match(panel, /Synthetic apple orchard grows apples in Taiwan/u);
+          const claim = db.prepare('SELECT source_identity FROM conversation_citation_ref_claims WHERE conversation_id=? AND ref=?').get(before.conversation_id, first.ref);
+          assert.deepEqual(JSON.parse(claim.source_identity), ['knowledge_base', first.docId, first.blockId]);
+          assert.equal(embeddings() - requests, searchRequests);
+          assert.equal(modelCalls() - calls, continuationRequests);
+          evidence.json(`history-${label}`, { ref: first.ref, index: first.index, source: JSON.parse(claim.source_identity), panel });
+          await run('shot', '--selector', '.citation-popover');
+        });
+      } finally {
+        db?.close();
+        await run('stop');
+        rmSync(workspace, { recursive: true });
+        rmSync(installed, { recursive: true });
+      }
+    }
+  } finally {
+    renameSync(original, installed);
+    renameSync(seed, workspace);
+    rmSync(directory, { recursive: true });
+  }
+}

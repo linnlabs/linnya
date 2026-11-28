@@ -7,6 +7,7 @@ import { observeTree, readProcessTable, sameProcess } from '../../development/fe
 import { acceptance } from '../../development/features/desktop-probe/acceptance/probeAcceptance.mjs';
 import { startDeterministicOpenAiChatServer } from '../shell-tool/harness/deterministicOpenAiChatServer.mjs';
 import { createEvidence } from '../../test-runner/features/acceptance-evidence/createEvidence.mjs';
+import { verifyInterruptedSearchRetry } from './interruptedSearchRetry.fixture.mjs';
 import { installKnowledgeForScenario } from './knowledgeStore.fixture.mjs';
 import { startCustomCapabilityProtocolServer } from '../../../src/app-hosts/linnya/application/custom-api-onboarding/__tests__/fixtures/customCapabilityProtocolServer.ts';
 
@@ -14,6 +15,9 @@ import { startCustomCapabilityProtocolServer } from '../../../src/app-hosts/linn
 process.env.LINNYA_PLUGIN_RENDERER_BUNDLE = 'disk';
 const evidence = createEvidence('knowledge-agent-lifecycle', { files: [
   'scripts/e2e/knowledge-plugin/agent-lifecycle.acceptance.mjs',
+  'scripts/e2e/knowledge-plugin/interruptedSearchRetry.fixture.mjs',
+  'scripts/e2e/knowledge-plugin/retryCatalog.fixture.mjs',
+  'scripts/e2e/plugin-remote/publishNewerDevPluginVersion.mjs',
   'scripts/e2e/shell-tool/harness/deterministicOpenAiChatServer.mjs',
   'src/app-hosts/linnya/application/custom-api-onboarding/__tests__/fixtures/customCapabilityProtocolServer.ts',
 ] });
@@ -40,10 +44,12 @@ plans['in-flight'] = [
   searchCall('active-search'),
   { kind: 'assistant_text', id: 'active-search-finished', content: 'active-search-finished', citeToolResult: 'active-search' },
 ];
+const compareRetry = process.argv.includes('--retry-policy');
 plans.recovery = [
-  searchCall('first'), searchCall('second', 'before-second-search'),
+  searchCall('first'), { ...searchCall('second', 'before-second-search'), ...(compareRetry ? { citeToolResult: 'first' } : {}) },
   { kind: 'assistant_text', id: 'resumed', content: 'recovery-completed', citeToolResult: 'second' },
 ];
+if (compareRetry) plans.recovery.push({ ...plans.recovery.at(-1), id: 'original-resumed' });
 plans['missing-deep-model'] = [
   { kind: 'tool_call', id: 'missing-deep-model', name: toolName,
     arguments: { kind: 'fixed', value: { query: 'apple orchard', deep_search: true } } },
@@ -264,6 +270,11 @@ try {
     db = undefined;
     await run('stop');
     embeddingFixture.setDelay(0);
+    if (compareRetry) await verifyInterruptedSearchRetry({
+      up, run, evidence, before, first, until, status: async instance => (await callCli(instance, 'status')).run,
+      embeddings: () => embeddingFixture.requests.filter(row => row.path === '/v1/embeddings').length,
+      modelCalls: () => server.observations().filter(row => row.sessionId === 'recovery').length,
+    });
     const restarted = await run('up', '--size', '1440x1000', '--mode', 'bundled', '--no-build');
     assert.equal(restarted.workspaceDb, up.workspaceDb);
     db = new DatabaseSync(restarted.workspaceDb, { readOnly: true });
@@ -282,7 +293,7 @@ try {
     assert.deepEqual(returned.map(row => row.body.tool_call_id), ['first', 'second']);
     assert.ok(returned.every(row => row.body.status === 'success' && row.body.turn_id === before.turn_id));
     assert.equal(events.filter(row => row.type === 'user_input').length, 1);
-    assert.equal(events.filter(row => row.type === 'final_answer').length, 1);
+    assert.equal(events.filter(row => row.type === 'final_answer').length, compareRetry ? 2 : 1);
     const second = returned[1].body.data.citations.citations[0];
     assert.equal(second.index, 2);
     assert.equal(second.ref, first.ref);
