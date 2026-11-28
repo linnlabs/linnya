@@ -6,6 +6,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
 
+import { desktopEsbuildTargets } from '../../build/definitions/desktopEsbuildTargets.mjs';
 import { createIsolatedRunRoot } from './harness/isolatedRunRoot.mjs';
 import {
   assertMacosProductionAgentProcessTreeExited,
@@ -159,15 +160,10 @@ async function main() {
       '--platform=node',
       '--format=cjs',
       '--target=node20',
-      '--external:electron',
-      '--external:better-sqlite3',
+      // 子进程夹具也从生产依赖目录加载原生模块，沿用 Desktop 的外部依赖清单。
+      ...desktopEsbuildTargets.main.external.map(name => `--external:${name}`),
       '--external:node-pty',
-      '--external:sharp',
       '--external:tiktoken',
-      '--external:harfbuzzjs',
-      '--external:yoga-layout',
-      '--external:pdfjs-dist',
-      '--external:@node-rs/jieba',
       '--alias:@plugin/backend=./src/plugin-sdk/backend',
       `--outfile=${path.join(projectRoot, 'main.cjs')}`,
     ]);
