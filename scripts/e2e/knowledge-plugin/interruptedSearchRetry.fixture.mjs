@@ -7,8 +7,8 @@ import { installRestrictedSearchArtifact } from './retryCatalog.fixture.mjs';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 
-/** 两次探针都在同一路径冷启动同一断点，只有开发制品声明中的重试授权不同。 */
-export async function verifyInterruptedSearchRetry({ up, run, evidence, before, first, previous, status, until, embeddings, modelCalls }) {
+/** 从同一中断现场分别改变当前重试声明和恢复入口。 */
+export async function verifyInterruptedSearchRetry({ up, run, evidence, before, first, previous, status, until, resumeFromCli, observeCatalog, embeddings, modelCalls }) {
   const workspace = join(up.root, 'workspace');
   const seed = join(up.root, 'interrupted-workspace');
   const directory = mkdtempSync(resolve('_dev_data/retry-declaration-'));
@@ -22,6 +22,7 @@ export async function verifyInterruptedSearchRetry({ up, run, evidence, before, 
   delete expected.coreAgentTools.find(tool => tool.name === 'knowledge_search').recovery;
   assert.deepEqual(narrowedManifest, expected);
   let initialCheckpoint;
+  let initialCatalog;
   const oldAnswers = previous.filter(event => event.type === 'final_answer');
   assert.equal(oldAnswers.length, 1);
   const originalAnswerId = oldAnswers[0].body.answer_id;
@@ -30,8 +31,9 @@ export async function verifyInterruptedSearchRetry({ up, run, evidence, before, 
   renameSync(workspace, seed);
   renameSync(installed, original);
   try {
-    for (const authorized of [false, true]) {
-      const label = authorized ? 'granted' : 'revoked';
+    for (const [entry, authorized] of [['desktop', false], ['desktop', true], ['cli', false], ['cli', true]]) {
+      const grant = authorized ? 'granted' : 'revoked';
+      const label = entry === 'desktop' ? grant : `${grant}-cli`;
       cpSync(authorized ? original : restricted, installed, { recursive: true });
       cpSync(seed, workspace, { recursive: true });
       let db;
@@ -42,6 +44,16 @@ export async function verifyInterruptedSearchRetry({ up, run, evidence, before, 
         const checkpointHash = digest(checkpoint.state_json);
         initialCheckpoint ??= checkpointHash;
         assert.equal(checkpointHash, initialCheckpoint);
+        const oldFacts = db.prepare('SELECT type,payload FROM events WHERE run_id=? ORDER BY rowid LIMIT ?');
+        const readOriginalFacts = () => oldFacts.all(before.run_id, previous.length).map(row => ({ type: row.type, body: JSON.parse(row.payload) }));
+        assert.deepEqual(readOriginalFacts(), previous);
+        if (entry === 'desktop') {
+          const { project_id } = db.prepare('SELECT project_id FROM conversations WHERE conversation_id=?').get(before.conversation_id);
+          const catalog = await observeCatalog(instance, project_id);
+          initialCatalog ??= catalog;
+          assert.deepEqual(catalog, initialCatalog);
+          evidence.json(`catalog-${grant}`, { projectId: project_id, agent: 'default', toolNames: catalog });
+        }
         const outputs = () => db.prepare("SELECT payload FROM events WHERE run_id=? AND type='tool_output' ORDER BY rowid").all(before.run_id).map(row => JSON.parse(row.payload));
         assert.deepEqual(outputs(), [originalEvent]);
         const paused = await status(instance);
@@ -53,14 +65,21 @@ export async function verifyInterruptedSearchRetry({ up, run, evidence, before, 
         await run('shot', '--selector', '.ai-assistant-input');
         const requests = embeddings();
         const calls = modelCalls();
-        await run('click', '--selector', resume);
+        if (entry === 'desktop') await run('click', '--selector', resume);
+        else {
+          const { receipt } = await resumeFromCli(instance);
+          assert.equal(receipt.run_id, paused.run_id);
+          assert.equal(receipt.turn_id, paused.turn_id);
+        }
         const settled = await until(() => status(instance), value => value.execution_id !== paused.execution_id &&
           (value.status === 'completed' || (value.status === 'paused' && value.pause?.settled)), `${label} original run`, 45000);
         const events = outputs();
         const searchRequests = embeddings() - requests;
         const continuationRequests = modelCalls() - calls;
-        evidence.json(`retry-${label}`, { checkpointHash, paused, settled, searchRequests, continuationRequests, outputs: events, retryGrant: authorized ? 'retry-read' : null });
-        await evidence.check(authorized ? '有权重试只重发未结算检索，原 run 和 turn 完成' : '只撤回重试权，原 run 明确受阻且无模型或检索请求', async () => {
+        evidence.json(`retry-${label}`, { checkpointHash, paused, settled, searchRequests, continuationRequests, outputs: events, entry, originalFacts: previous.length, retryGrant: authorized ? 'retry-read' : null });
+        const checkName = authorized ? '有权重试只重发未结算检索，原 run 和 turn 完成' : '只撤回重试权，原 run 明确受阻且无模型或检索请求';
+        await evidence.check(entry === 'desktop' ? checkName : `${checkName}（CLI）`, async () => {
+          assert.deepEqual(readOriginalFacts(), previous);
           assert.equal(settled.run_id, before.run_id);
           assert.equal(settled.turn_id, before.turn_id);
           assert.deepEqual(events[0], originalEvent);

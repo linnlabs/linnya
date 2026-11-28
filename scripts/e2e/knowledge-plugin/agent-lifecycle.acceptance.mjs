@@ -51,7 +51,10 @@ plans.recovery = [
   searchCall('first'), { ...searchCall('second', 'before-second-search'), ...(compareRetry ? { citeToolResult: 'first' } : {}) },
   { kind: 'assistant_text', id: 'resumed', content: 'recovery-completed', citeToolResult: 'second' },
 ];
-if (compareRetry) plans.recovery.push({ ...plans.recovery.at(-1), id: 'original-resumed' });
+if (compareRetry) {
+  plans.recovery.push(...['cli-resumed', 'original-resumed'].map(id => ({ ...plans.recovery.at(-1), id })));
+  plans['retry-catalog'] = ['revoked', 'granted'].map(id => ({ kind: 'assistant_text', id, content: 'catalog observed' }));
+}
 plans['missing-deep-model'] = [
   { kind: 'tool_call', id: 'missing-deep-model', name: toolName,
     arguments: { kind: 'fixed', value: { query: 'apple orchard', deep_search: true } } },
@@ -111,8 +114,8 @@ async function registerModel(action) {
     api_key: 'fixture-key', endpoint_model_id: name, display_name: name,
     context_window_tokens: 32000, max_output_tokens: 2048, supports_image_input: false,
   };
-  await prepareJson('/api/v1/custom-api-onboarding/models', payload);
-  return name;
+  const created = await prepareJson('/api/v1/custom-api-onboarding/models', payload);
+  return { name, id: created.model_id };
 }
 
 const prepareJson = (route, payload) => evaluate(`const session=await window.electronAPI.invoke('api:get-port');const r=await fetch('http://127.0.0.1:'+session.port+${json(route)},{method:'POST',headers:{'content-type':'application/json','x-api-token':session.token},body:${json(json(payload))}});const data=await r.json();if(!r.ok)throw new Error(JSON.stringify(data));return data;`);
@@ -207,7 +210,7 @@ try {
   const firstModel = await registerModel('never-installed');
   await run('reload');
   await evidence.check('首次安装前的新会话保留八个基础工具', async () => {
-    await checkNewSession('never-installed', firstModel, false);
+    await checkNewSession('never-installed', firstModel.name, false);
   });
   await installKnowledgeForScenario(run);
   if (compareRetry) await installCompatibilitySkill(up.root, prepareJson);
@@ -216,8 +219,9 @@ try {
   assert.equal(entries.find(entry => entry.pluginId === 'knowledge')?.entryUrl, 'plugin://knowledge/dist/renderer/index.js');
   evidence.json('candidate', { gitHead: up.gitHead, mode: up.options.mode, entries });
   const modelNames = new Map();
-  for (const sessionId of Object.keys(plans).filter(id => id !== 'never-installed'))
-    modelNames.set(sessionId, await registerModel(sessionId));
+  const catalogModel = compareRetry ? await registerModel('retry-catalog') : undefined;
+  for (const sessionId of Object.keys(plans).filter(id => id !== 'never-installed' && id !== 'retry-catalog'))
+    modelNames.set(sessionId, (await registerModel(sessionId)).name);
   await prepareCorpus();
   await until(() => db.prepare("SELECT status FROM kb_documents WHERE filename='lifecycle.md'").get(), row => row?.status === 'completed', 'fixture ingestion', 45_000);
   await run('reload');
@@ -240,12 +244,13 @@ try {
     await send('Search the orchard corpus twice.');
     await until(() => server.observations(), rows => rows.some(row => row.sessionId === 'recovery' && row.state === 'held'), 'second search decision');
     const held = readAgentRuns()[0];
-    const callCli = async (instance, command) => {
-      const { stdout } = await promisify(execFile)('pnpm', ['-s', 'linnya:cli', command, held.conversation_id, '--run', held.id], {
+    const cli = async (instance, ...args) => {
+      const { stdout } = await promisify(execFile)('pnpm', ['-s', 'linnya:cli', ...args], {
         env: { ...process.env, LINNYA_CLI_CONNECTION_FILE: instance.connectionFile }, timeout: 30_000,
       });
       return JSON.parse(stdout);
     };
+    const callCli = (instance, command) => cli(instance, command, held.conversation_id, '--run', held.id);
     const before = (await callCli(up, 'status')).run;
     const requestsBeforeSecond = embeddingFixture.requests.length;
     embeddingFixture.setDelay(10_000, '/v1/embeddings');
@@ -275,6 +280,18 @@ try {
     embeddingFixture.setDelay(0);
     if (compareRetry) await verifyInterruptedSearchRetry({
       up, run, evidence, before, first, previous, until, status: async instance => (await callCli(instance, 'status')).run,
+      resumeFromCli: instance => callCli(instance, 'resume'),
+      observeCatalog: async (instance, projectId) => {
+        // 另开会话让默认 Agent 把真实工具清单发给本地模型，避免向待恢复的 run 写入任何事实。
+        const { receipt } = await cli(instance, 'send', 'Report readiness.', '--project', projectId, '--agent', 'default', '--model', catalogModel.id);
+        assert.notEqual(receipt.conversation_id, before.conversation_id);
+        const completed = await until(async () => (await cli(instance, 'status', receipt.conversation_id, '--run', receipt.run_id)).run,
+          value => value.status === 'completed', 'tool catalog request completed');
+        assert.equal(completed.run_id, receipt.run_id);
+        const request = server.observations().filter(row => row.sessionId === 'retry-catalog').at(-1);
+        checkDefaultTools(request, true);
+        return [...request.toolNames].sort();
+      },
       embeddings: () => embeddingFixture.requests.filter(row => row.path === '/v1/embeddings').length,
       modelCalls: () => server.observations().filter(row => row.sessionId === 'recovery').length,
     });
