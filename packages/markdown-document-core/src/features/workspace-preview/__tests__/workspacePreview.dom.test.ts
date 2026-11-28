@@ -138,7 +138,7 @@ describe('正式 Workspace 用户预览', () => {
         if ('src' in request.source && request.source.src.endsWith('bottom')) throw new Error('image gone');
         return { url: pixels, release: lazy.release };
       });
-      const full = await createWorkspaceMarkdownPreview({ content, document, widthPx: 320, theme: 'light', signal: new AbortController().signal, loadImage: lazy.load, lazyImagesBelowPx: 600 });
+      const full = await createWorkspaceMarkdownPreview({ content, document, widthPx: 320, theme: 'light', signal: new AbortController().signal, loadImage: lazy.load, deliverAtPx: 600 });
       // 交付时只有一开始看得见的那张有字节，其余按清单尺寸占位。
       expect(lazy.sources()).toEqual([{ src: 'media://load/doc-image/top' }]);
       const [top, middle, bottom] = Array.from(full.element.querySelectorAll('img'));
@@ -202,10 +202,68 @@ describe('正式 Workspace 用户预览', () => {
       const first = await createWorkspaceMarkdownPreview({ content, document, widthPx: 320, maxHeight: 200, theme: 'light', signal: new AbortController().signal });
       const rendered = first.element.querySelectorAll('.workspace-preview-block').length;
       expect(rendered).toBe(4);
-      expect(reads).toBe(rendered + 1);
+      expect(reads).toBe(rendered);
       first.dispose();
     } finally {
       Reflect.deleteProperty(document, 'fonts');
+    }
+  });
+
+  it('长文排到可见范围就交付，其余交付后分批续排；续排失败明确告知，释放后不再续排', async () => {
+    const cell = { type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'tableCellContentBlock', content: [text('格')] }] }] };
+    const paragraphs = (count: number) => Array.from({ length: count }, (_, index) => root(`p-${index}`, 'baseBlock', {}, [text(`第 ${index} 段`)]));
+    const long = (tail: unknown[], images: Record<string, unknown> = {}) => WorkspaceMarkdownPreviewSchema.parse({ format: 'workspace-markdown',
+      document: { type: 'doc', content: [...paragraphs(120), ...tail] }, images, references: {} });
+    // jsdom 不做布局：正文高度按已排出的块数算，每块 60；图片在自己所在块的位置。
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const block = this.closest('.workspace-preview-block');
+      const top = block?.parentElement ? Array.from(block.parentElement.children).indexOf(block) * 60 : 0;
+      const height = this.classList.contains('workspace-markdown-preview') ? this.childElementCount * 60 : 60;
+      return { width: 320, height, x: 0, y: top, top, left: 0, bottom: top + height, right: 320, toJSON: () => ({}) };
+    });
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(320);
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(900);
+    const observed: Element[] = [];
+    vi.stubGlobal('IntersectionObserver', class {
+      observe(element: Element) { observed.push(element); }
+      unobserve() {}
+      disconnect() {}
+    });
+    try {
+      const images = imageLoader();
+      const content = long(
+        [root('late-image', 'imageBlock', { src: 'media://load/doc-image/late', alt: 'late' }), root('table', 'table', {}, [cell])],
+        { 'late-image-body': { source: { src: 'media://load/doc-image/late' }, widthPx: 800, heightPx: 600 } },
+      );
+      const full = await createWorkspaceMarkdownPreview({ content, document, widthPx: 320, theme: 'light', signal: new AbortController().signal, loadImage: images.load, deliverAtPx: 600 });
+      document.body.append(full.element);
+      // 交付时已排过交付高度，但远没有排完；后面的表格和图片还不在正文里。
+      const delivered = full.element.childElementCount;
+      expect(delivered).toBeGreaterThanOrEqual(10);
+      expect(delivered).toBeLessThan(122);
+      expect(full.element.querySelector('table.table-block')).toBeNull();
+      await full.completed;
+      // 续排接在已交付的块后面，原来的块不替换。
+      expect(full.element.childElementCount).toBe(122);
+      expect(full.element.firstElementChild?.textContent).toBe('第 0 段');
+      // 续排出来的表格同样定级；续排出来的图片不立即取，滚到附近才取。
+      expect(full.element.querySelector('table.table-block')?.getAttribute('data-table-fit')).toBe('scroll');
+      expect(images.load).not.toHaveBeenCalled();
+      expect(observed).toEqual([full.element.querySelector('img')]);
+      full.dispose();
+
+      // 释放后不再续排，也不算失败。
+      const released = await createWorkspaceMarkdownPreview({ content, document, widthPx: 320, theme: 'light', signal: new AbortController().signal, loadImage: images.load, deliverAtPx: 600 });
+      released.dispose();
+      await expect(released.completed).resolves.toBeUndefined();
+      expect(released.element.childElementCount).toBe(0);
+
+      // 续排到清单里没有的图片：已交付的开头不能冒充全文，明确报告。
+      const broken = await createWorkspaceMarkdownPreview({ content: long([root('missing', 'imageBlock', { assetId: 'absent', src: 'media://missing' })]), document, widthPx: 320, theme: 'light', signal: new AbortController().signal, deliverAtPx: 600 });
+      await expect(broken.completed).rejects.toThrow('preview_image_resource_missing:absent');
+      broken.dispose();
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 

@@ -12,8 +12,6 @@ import type {
 export interface DocumentPreviewSurfaceImages {
   /** 输出像素与 CSS 像素之比：屏幕倍率；画布出图再乘出图缩放。 */
   readonly scale: number;
-  /** 只对全文有意义：首个窗口高度以下的图片等接近可见范围再取；出图等需要一次画全的消费方不设。 */
-  readonly lazy?: boolean;
   acquire(request: {
     readonly source: DocumentPreviewImageSource;
     readonly maxEdgePx: DocumentPreviewImageTier;
@@ -27,6 +25,12 @@ export interface DocumentPreviewSurfaceInput {
   /** 容器的逻辑宽度，不含相机缩放或 DPR。 */
   readonly widthPx: number;
   readonly maxHeight?: number;
+  /**
+   * 只对全文（未传 maxHeight）有意义，给自己会滚动的 live 预览用：表面排到这个高度（自表面顶端起）就交付，
+   * 其余正文在交付后分批接着往下排，这个高度以下的图片接近可见范围再取。一般取“当前滚动位置 + 两屏”。
+   * 拿到表面后必须在同一个任务里接入文档。出图等需要一次画全的消费方不设。
+   */
+  readonly deliverAtPx?: number;
   /**
    * 内容不足 maxHeight 时表面按内容高度收短（悬停浮层）；缺省表面固定为 maxHeight（画布卡面按卡高铺满）。
    * 只在传了 maxHeight 时有意义。
@@ -50,6 +54,8 @@ export interface DocumentPreviewSurfaceInput {
 export interface DocumentPreviewSurface {
   readonly element: HTMLElement;
   readonly body: HTMLElement;
+  /** 全部正文都已排进表面时兑现；交付后的续排失败时拒绝，消费方必须撤下这份预览。没有续排时交付即已兑现。 */
+  readonly completed: Promise<void>;
   dispose(): void;
 }
 /** 卡壳和正文范围的计算与 CSS 同源，所有消费方只提供总宽高。 */

@@ -127,3 +127,55 @@ it('keeps the shown surface in place until a re-render for a new width is ready'
   expect(host.textContent).toContain('New layout');
   expect(host.textContent).not.toContain('Old layout');
 });
+
+it('长文先交付后续排：排完才通知完成；续排失败按预览失败撤下，已被换掉的旧表面失败与当前显示无关', async () => {
+  const host = document.createElement('div'),
+    report = vi.fn(),
+    completed = vi.fn();
+  const preview = (text: string) =>
+    ({
+      documentId: 'doc',
+      title: 'Title',
+      nodeType: 'document',
+      status: 'ready',
+      content: { revisionKey: text, summary: '', detail: { format: 'text', text } },
+    }) as const;
+  // 每次构建的续排由测试决定何时排完或失败，按宽度区分是哪一次。
+  const continuation = new Map<number, { finish: () => void; fail: (error: Error) => void }>();
+  const surface = createReadonlyDocumentSurface({
+    element: () => host,
+    report,
+    ready: vi.fn(),
+    completed,
+    build: async input => {
+      const result = await createDocumentPreviewSurface(input);
+      const rest = new Promise<void>((finish, fail) => {
+        continuation.set(input.widthPx, { finish, fail });
+      });
+      return { ...result, completed: rest };
+    },
+  });
+
+  await surface.render({ widthPx: 300, theme: 'light', preview: preview('First') }, () => true);
+  expect(surface.phase.value).toBe('ready');
+  expect(completed).not.toHaveBeenCalled();
+  continuation.get(300)?.finish();
+  await vi.waitFor(() => expect(completed).toHaveBeenCalledOnce());
+
+  await surface.render({ widthPx: 200, theme: 'light', preview: preview('Second') }, () => true);
+  await surface.render({ widthPx: 100, theme: 'light', preview: preview('Third') }, () => true);
+  continuation.get(200)?.fail(new Error('stale continuation'));
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(surface.phase.value).toBe('ready');
+  expect(host.textContent).toContain('Third');
+  expect(report).not.toHaveBeenCalled();
+
+  const failure = new Error('preview_image_resource_missing:absent');
+  continuation.get(100)?.fail(failure);
+  await vi.waitFor(() => expect(surface.phase.value).toBe('failed'));
+  expect(host.textContent).not.toContain('Third');
+  expect(surface.body.value).toBeNull();
+  expect(report).toHaveBeenCalledWith(failure);
+  expect(completed).toHaveBeenCalledOnce();
+});

@@ -124,7 +124,7 @@ describe('document reference interaction', () => {
     expect(f.value.mountPreview).not.toHaveBeenCalled();
     view.destroy();
   });
-  it('mounts the shared preview on hover and releases it on target invalidation', async () => {
+  it('keeps the shared preview mounted when the target changes and releases it on destruction', async () => {
     vi.useFakeTimers();
     const f = port(),
       dispose = vi.fn();
@@ -139,10 +139,40 @@ describe('document reference interaction', () => {
       expect.any(AbortSignal),
       expect.any(Function)
     );
+    const panel = document.querySelector('.document-reference-preview');
+    // 目标被修改或改名：标签跟着刷新，正在看的浮层留在原处，由共用预览自己换内容。
+    vi.mocked(f.value.resolve).mockResolvedValue({ ...presentation, title: 'Renamed' });
     f.changed.current();
-    await Promise.resolve();
+    await vi.waitFor(() => expect(view.dom.textContent).toBe('Renamed'));
+    expect(dispose).not.toHaveBeenCalled();
+    expect(document.querySelector('.document-reference-preview')).toBe(panel);
+    expect(f.value.mountPreview).toHaveBeenCalledOnce();
+    view.destroy();
     expect(dispose).toHaveBeenCalledOnce();
     expect(document.querySelector('.document-reference-preview')).toBeNull();
+  });
+  it('still opens the preview when the target changes while it is being read', async () => {
+    vi.useFakeTimers();
+    const f = port();
+    const reads: ((value: DocumentReferencePresentation) => void)[] = [];
+    const view = createDocumentReferenceNodeView('target', 'ref', f.value);
+    document.body.append(view.dom);
+    await vi.waitFor(() => expect(view.dom.textContent).toBe('Target'));
+    vi.mocked(f.value.resolve).mockImplementation(
+      () =>
+        new Promise(done => {
+          reads.push(done);
+        })
+    );
+    view.dom.dispatchEvent(new MouseEvent('mouseenter'));
+    await vi.advanceTimersByTimeAsync(150);
+    expect(reads).toHaveLength(1);
+    // 悬停的那次读取还没回来，目标又变了一次。
+    f.changed.current();
+    for (const done of reads.splice(0)) done(presentation);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.value.mountPreview).toHaveBeenCalledOnce();
+    expect(document.querySelector('.document-reference-preview')).not.toBeNull();
     view.destroy();
   });
   it('shows contributed type icons and releases old icon trees as candidates change or close', () => {

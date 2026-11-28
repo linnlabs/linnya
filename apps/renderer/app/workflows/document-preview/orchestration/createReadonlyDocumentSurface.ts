@@ -14,6 +14,8 @@ export function createReadonlyDocumentSurface(input: {
   element: () => HTMLElement | null;
   report: (error: unknown) => void;
   ready: () => void;
+  /** 长文交付后接着往下排的部分也排完了（没有续排时紧跟 ready）。 */
+  completed?: () => void;
   build?: typeof createDocumentPreviewSurface;
 }) {
   const state = createDocumentPreviewDetailState();
@@ -23,6 +25,15 @@ export function createReadonlyDocumentSurface(input: {
   const firstScreen = shallowRef(false),
     clipped = shallowRef(false);
   let active: AbortController | undefined, release: (() => void) | undefined;
+  function fail(failure: unknown) {
+    release?.();
+    release = undefined;
+    body.value = null;
+    firstScreen.value = false;
+    clipped.value = false;
+    state.set('failed');
+    input.report(failure);
+  }
   function clear() {
     active?.abort();
     active = undefined;
@@ -69,16 +80,19 @@ export function createReadonlyDocumentSurface(input: {
         clipped.value = result.element.classList.contains('document-preview-clipped');
         state.set('ready');
         input.ready();
+        // 长文先交付开头、其余接着排：续排失败时只排出一半的正文不能当作全文，和构建失败同样处理。
+        // 这份表面已被换掉或释放时，它的结果与当前显示无关。
+        const displayed = () => release === result.dispose;
+        result.completed.then(
+          () => {
+            if (displayed()) input.completed?.();
+          },
+          (failure: unknown) => {
+            if (displayed()) fail(failure);
+          }
+        );
       } catch (failure) {
-        if (!cancellation.signal.aborted && isCurrent()) {
-          release?.();
-          release = undefined;
-          body.value = null;
-          firstScreen.value = false;
-          clipped.value = false;
-          state.set('failed');
-          input.report(failure);
-        }
+        if (!cancellation.signal.aborted && isCurrent()) fail(failure);
       }
     },
   };

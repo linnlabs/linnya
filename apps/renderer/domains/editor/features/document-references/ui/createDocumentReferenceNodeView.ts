@@ -93,8 +93,10 @@ export function createDocumentReferenceNodeView(
   async function prepare() {
     const active = new AbortController();
     cancellation = active;
-    const info = await refresh();
-    if (!info || destroyed || active.signal.aborted) return;
+    // 这里只借 refresh 更新标签；它被目标变化触发的另一次刷新顶替（返回 null）时浮层照常准备，
+    // 否则正好在读目标的瞬间收到变更，这次悬停就什么也不显示。
+    await refresh();
+    if (destroyed || active.signal.aborted) return;
     const panel = document.createElement('section');
     panel.className = 'document-reference-preview';
     panel.setAttribute('aria-label', resolveCurrentEditorMessage('editor.documentReference.preview.label'));
@@ -168,8 +170,9 @@ export function createDocumentReferenceNodeView(
       open();
     }
   });
+  // 目标被修改、改名、删除或类型插件停用时只刷新标签，不关闭正在看的浮层：
+  // 共用预览自己订阅同一批变更，读到新内容后原地替换（已删除等状态也在原处显示）。
   const unsubscribe = port.subscribe(documentId, () => {
-    hover.close();
     void refresh().catch(port.report);
   });
   paintLabel();

@@ -19,24 +19,17 @@ export function disposeDocumentPreviewSurface(element: HTMLElement): void {
 async function renderBody(detail: DocumentPreviewDetail, input: DocumentPreviewSurfaceInput) {
   const widthPx = Math.max(1, input.widthPx - layout.paddingInline * 2);
   // 首屏正文一直排到表面底边，由淡出收尾；底部留白只属于读到文末的详情，否则正文会在留白上方被切开。
+  const bodyTop = layout.paddingTop + layout.titleHeight + layout.titleGap;
   const maxHeight =
     input.maxHeight === undefined
       ? undefined
-      : Math.max(
-          1,
-          input.maxHeight -
-            layout.paddingTop -
-            layout.titleHeight -
-            layout.titleGap -
-            (input.visibleInsetPx ?? 0)
-        );
+      : Math.max(1, input.maxHeight - bodyTop - (input.visibleInsetPx ?? 0));
   if (detail.format === 'workspace-markdown') {
     const { createWorkspaceMarkdownPreview } = await import(
       '@linnya/markdown-document-core/workspace-preview'
     );
     input.signal.throwIfAborted();
-    const images = input.images,
-      windowHeight = input.document.defaultView?.innerHeight;
+    const images = input.images;
     return createWorkspaceMarkdownPreview({
       content: detail,
       document: input.document,
@@ -57,7 +50,9 @@ async function renderBody(detail: DocumentPreviewDetail, input: DocumentPreviewS
               }),
           }
         : {}),
-      ...(images?.lazy && windowHeight !== undefined ? { lazyImagesBelowPx: windowHeight } : {}),
+      ...(input.deliverAtPx === undefined
+        ? {}
+        : { deliverAtPx: Math.max(1, input.deliverAtPx - bodyTop) }),
       referenceIcon: nodeType =>
         createDocumentPreviewIcon(
           input.document,
@@ -80,7 +75,7 @@ async function renderBody(detail: DocumentPreviewDetail, input: DocumentPreviewS
     element.classList.add('document-preview-plain');
     element.textContent = detail.text;
   }
-  return { element, dispose: () => element.remove() };
+  return { element, completed: Promise.resolve(), dispose: () => element.remove() };
 }
 
 /** 行内引用、对话引用、画布位图和 live 详情的唯一用户预览呈现，不处理持久化或导航授权。 */
@@ -123,6 +118,7 @@ export async function createDocumentPreviewSurface(
   body.className = 'document-preview-body';
   element.append(title, body);
   let releaseBody: (() => void) | undefined;
+  let completed = Promise.resolve();
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
@@ -140,6 +136,7 @@ export async function createDocumentPreviewSurface(
     ) {
       const rendered = await renderBody(preview.content.detail, input);
       releaseBody = rendered.dispose;
+      completed = rendered.completed;
       body.append(rendered.element);
       element.classList.toggle(
         'document-preview-clipped',
@@ -175,7 +172,7 @@ export async function createDocumentPreviewSurface(
     }
     input.signal.throwIfAborted();
     releases.set(element, dispose);
-    return { element, body, dispose };
+    return { element, body, completed, dispose };
   } catch (error) {
     dispose();
     throw error;

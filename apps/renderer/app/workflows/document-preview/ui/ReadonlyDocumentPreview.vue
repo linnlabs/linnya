@@ -117,6 +117,13 @@ function readMoreBelow() {
     element.scrollHeight - element.clientHeight - element.scrollTop >
     DOCUMENT_PREVIEW_LAYOUT.paddingBottom + 1;
 }
+// 全文排到当前滚动位置之下两屏就换上，其余的换上之后接着排：长文不必等整篇排完才出现；
+// 读到一半内容更新时，原地换上的新全文也已排过当前位置，滚动位置不会被截回顶部。
+function readDeliverAt() {
+  const element = viewport.value;
+  const screen = Math.max(element?.clientHeight ?? 0, DOCUMENT_PREVIEW_LAYOUT.firstScreenHeight);
+  return (element?.scrollTop ?? 0) + screen * 2;
+}
 const controller = createDocumentPreviewController(props.readTarget, () => scope.currentProjectId),
   current = controller.result;
 const surface = createReadonlyDocumentSurface({
@@ -125,6 +132,7 @@ const surface = createReadonlyDocumentSurface({
     readMoreBelow();
     emit('ready');
   },
+  completed: readMoreBelow,
   report: failure => console.warn('[document-preview] presentation failed', failure),
 });
 const recovery = computed(() => {
@@ -216,6 +224,7 @@ watch(
         preview: identity.preview,
         widthPx: width,
         maxHeight: full.value ? undefined : DOCUMENT_PREVIEW_LAYOUT.firstScreenHeight,
+        deliverAtPx: full.value ? readDeliverAt() : undefined,
         // 短文按内容高度，不留一截空白；长文仍停在首屏高度。
         fitContentHeight: true,
         theme: theme.value,
@@ -224,10 +233,9 @@ watch(
           ? readDocumentTypeIcon(identity.presentation.nodeType)
           : null,
         referenceTypeIcon: readDocumentTypeIcon,
-        // 首屏只取首屏里的图片；全文里屏下的图片滚到附近才取。
+        // 首屏只取首屏里的图片；全文里交付高度以下的图片滚到附近才取。
         images: {
           scale: devicePixelRatio,
-          lazy: true,
           acquire: request =>
             documentPreviewImageStore.acquire({
               ...identity.target,
