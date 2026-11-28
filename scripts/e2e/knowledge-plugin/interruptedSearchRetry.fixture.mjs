@@ -79,7 +79,21 @@ export async function verifyInterruptedSearchRetry({ up, run, evidence, before, 
         await evidence.check(`冷读原检索引用、编号和摘录（${label}）`, async () => {
           await run('reload');
           await run('open', before.conversation_id);
-          const selector = `.conversation-citation-node[data-citation-ref="${first.ref}"][data-turn-id="${before.turn_id}"][data-display-index="1"]`;
+          // 同一来源在最终回答也显示 [1]。展开过程并定位中断前的那条叙述，避免误点最终回答。
+          if (authorized) {
+            const folded = '[data-turn-work-fold][aria-expanded="false"]';
+            await run('wait', '--selector', '[data-turn-work-fold]');
+            if ((await run('eval', `Boolean(document.querySelector(${JSON.stringify(folded)}))`)).value)
+              await run('click', '--selector', folded);
+          }
+          await run('wait', '--text', 'Orchard source');
+          const messageIds = (await run('eval', `[...document.querySelectorAll('.ai-message')]
+            .filter(node => node.innerText.startsWith('Orchard source'))
+            .map(node => node.dataset.conversationMessageId)`)).value;
+          assert.equal(messageIds.length, 1);
+          assert.ok(messageIds[0]);
+          const selector = `[data-conversation-message-id=${JSON.stringify(messageIds[0])}] ` +
+            `.conversation-citation-node[data-citation-ref="${first.ref}"][data-turn-id="${before.turn_id}"][data-display-index="1"]`;
           await run('wait', '--selector', selector);
           await run('hover', '--selector', selector);
           const snippet = '.citation-popover .citation-snippet';
@@ -90,7 +104,7 @@ export async function verifyInterruptedSearchRetry({ up, run, evidence, before, 
           assert.deepEqual(JSON.parse(claim.source_identity), ['knowledge_base', first.docId, first.blockId]);
           assert.equal(embeddings() - requests, searchRequests);
           assert.equal(modelCalls() - calls, continuationRequests);
-          evidence.json(`history-${label}`, { ref: first.ref, index: first.index, source: JSON.parse(claim.source_identity), panel });
+          evidence.json(`history-${label}`, { messageId: messageIds[0], ref: first.ref, index: first.index, source: JSON.parse(claim.source_identity), panel });
           await run('shot', '--selector', '.citation-popover');
         });
       } finally {
