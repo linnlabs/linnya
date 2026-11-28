@@ -115,9 +115,12 @@ export async function verifyInterruptedSearchRetry({ up, run, evidence, before, 
           const selector = `[data-conversation-message-id=${JSON.stringify(messageIds[0])}] ` +
             `.conversation-citation-node[data-citation-ref="${first.ref}"][data-turn-id="${before.turn_id}"][data-display-index="1"]`;
           await run('wait', '--selector', selector);
+          // 冷开会话后先等时间线布局稳定，避免引用在指针下移动触发 mouseleave。
+          await run('shot');
           await run('hover', '--selector', selector);
           const snippet = '.citation-popover .citation-snippet';
           await run('wait', '--selector', snippet);
+          await run('hover', '--selector', snippet);
           const panel = (await run('eval', `document.querySelector(${JSON.stringify(snippet)}).innerText`)).value;
           assert.match(panel, /Synthetic apple orchard grows apples in Taiwan/u);
           const claim = db.prepare('SELECT source_identity FROM conversation_citation_ref_claims WHERE conversation_id=? AND ref=?').get(before.conversation_id, first.ref);
