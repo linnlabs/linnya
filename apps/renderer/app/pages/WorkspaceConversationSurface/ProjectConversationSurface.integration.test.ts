@@ -7,7 +7,6 @@ const knowledgeSurface = ref<{ contribution: { projectAssociationComponent: obje
 
 const dependencies = vi.hoisted(() => ({
   ensureDataLoaded: vi.fn<() => Promise<void>>(async () => undefined),
-  ensureProjectTreeLoaded: vi.fn<(projectId: string) => Promise<void>>(async () => undefined),
   setInputText: vi.fn<(text: string) => void>(),
   openProjectKnowledgeBase: vi.fn(),
 }));
@@ -23,10 +22,6 @@ vi.mock('@/domains/workspace/store', () => ({
     projects: [{ id: 'project-1', name: '测试项目' }],
   }),
 }));
-vi.mock('@/domains/workspace/tree', () => ({
-  useWorkspaceTree: () => ({ ensureProjectTreeLoaded: dependencies.ensureProjectTreeLoaded }),
-}));
-
 vi.mock('@/app/plugins/composables', () => ({ useApplicationSurface: () => knowledgeSurface }));
 
 vi.mock('@/domains/conversation/store/assistantStore', () => ({
@@ -103,7 +98,6 @@ describe('ProjectConversationSurface app-level boundaries', () => {
   beforeEach(() => {
     dependencies.ensureDataLoaded.mockClear();
     knowledgeSurface.value = { contribution: { projectAssociationComponent: {} } };
-    dependencies.ensureProjectTreeLoaded.mockClear();
     dependencies.setInputText.mockClear();
     dependencies.openProjectKnowledgeBase.mockClear();
   });
@@ -121,7 +115,6 @@ describe('ProjectConversationSurface app-level boundaries', () => {
     expect(surface?.getAttribute('data-empty-composer-placement')).toBe('footer');
     expect(container.querySelector('.project-chat-suggestion-chip')).toBeNull();
     expect(dependencies.ensureDataLoaded).not.toHaveBeenCalled();
-    expect(dependencies.ensureProjectTreeLoaded).toHaveBeenCalledWith('project-1');
 
     app.unmount();
   });
@@ -139,7 +132,6 @@ describe('ProjectConversationSurface app-level boundaries', () => {
     await nextTick();
     expect(container.querySelectorAll('.project-chat-suggestion-chip')).toHaveLength(3);
     expect(container.querySelector('.project-chat-suggestion-divider')).toBeNull();
-    expect(dependencies.ensureProjectTreeLoaded).toHaveBeenCalledWith('project-1');
 
     app.unmount();
   });

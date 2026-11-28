@@ -37,10 +37,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed } from 'vue';
 import { useNavigationScope } from '@/app/navigation';
 import { useWorkspaceProjectsStore} from '@/domains/workspace/store';
-import { useWorkspaceTree } from '@/domains/workspace/tree';
 import { useApplicationSurface } from '@/app/plugins/composables';
 import { useAssistantStore } from '@/domains/conversation/store/assistantStore';
 import { LinnyaIcon } from '@linnya/renderer-ui/icons';
@@ -68,7 +67,6 @@ const props = withDefaults(defineProps<{
 
 const navigationScope = useNavigationScope();
 const projectsStore = useWorkspaceProjectsStore();
-const treeStore = useWorkspaceTree();
 const knowledgeSurface = useApplicationSurface('knowledge-base');
 const knowledgeAssociationAvailable = computed(() => Boolean(knowledgeSurface.value?.contribution.projectAssociationComponent));
 const assistantStore = useAssistantStore();
@@ -146,13 +144,4 @@ const handleSuggestionClick = (prompt: string) => {
   if (!projectId.value) return;
   assistantStore.setInputText(prompt);
 };
-
-watch(
-  projectId,
-  async (nextProjectId) => {
-    if (!nextProjectId) return;
-    await treeStore.ensureProjectTreeLoaded(nextProjectId);
-  },
-  { immediate: true },
-);
 </script>

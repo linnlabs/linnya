@@ -84,6 +84,16 @@ describe('WorkspaceTree.loadProjectTree', () => {
     expect(store.projectTree).toHaveLength(1);
   });
 
+  it('离开会话后，下一次项目树请求清除旧会话的 VFS 上下文', async () => {
+    mocks.listNodesMock.mockResolvedValue({ success: true, data: [] });
+    const tree = useWorkspaceTree();
+    tree.setVfsRuntimeContext({ conversationId: 'previous' });
+    await tree.loadProjectTree('project-1');
+    tree.setVfsRuntimeContext({ conversationId: null });
+    await tree.loadProjectTree('project-2');
+    expect(mocks.listNodesMock.mock.calls.map(([request]) => request.conversationId)).toEqual(['previous', null]);
+  });
+
   it('同一项目并发 ensure 时复用进行中的加载', async () => {
     const listRequest = createDeferred<{ success: true; data: [] }>();
     mocks.listNodesMock.mockReturnValue(listRequest.promise);

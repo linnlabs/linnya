@@ -7,6 +7,7 @@ import { observeTree, readProcessTable, sameProcess } from '../../development/fe
 import { acceptance } from '../../development/features/desktop-probe/acceptance/probeAcceptance.mjs';
 import { startDeterministicOpenAiChatServer } from '../shell-tool/harness/deterministicOpenAiChatServer.mjs';
 import { createEvidence } from '../../test-runner/features/acceptance-evidence/createEvidence.mjs';
+import { installCompatibilitySkill, verifyPluginCompatibility, verifySkillCompatibility } from './interruptedSearchCompatibility.fixture.mjs';
 import { verifyInterruptedSearchRetry } from './interruptedSearchRetry.fixture.mjs';
 import { installKnowledgeForScenario } from './knowledgeStore.fixture.mjs';
 import { startCustomCapabilityProtocolServer } from '../../../src/app-hosts/linnya/application/custom-api-onboarding/__tests__/fixtures/customCapabilityProtocolServer.ts';
@@ -16,6 +17,7 @@ process.env.LINNYA_PLUGIN_RENDERER_BUNDLE = 'disk';
 const evidence = createEvidence('knowledge-agent-lifecycle', { files: [
   'scripts/e2e/knowledge-plugin/agent-lifecycle.acceptance.mjs',
   'scripts/e2e/knowledge-plugin/interruptedSearchRetry.fixture.mjs',
+  'scripts/e2e/knowledge-plugin/interruptedSearchCompatibility.fixture.mjs',
   'scripts/e2e/knowledge-plugin/retryCatalog.fixture.mjs',
   'scripts/e2e/plugin-remote/publishNewerDevPluginVersion.mjs',
   'scripts/e2e/shell-tool/harness/deterministicOpenAiChatServer.mjs',
@@ -208,6 +210,7 @@ try {
     await checkNewSession('never-installed', firstModel, false);
   });
   await installKnowledgeForScenario(run);
+  if (compareRetry) await installCompatibilitySkill(up.root, prepareJson);
   db = new DatabaseSync(up.workspaceDb, { readOnly: true });
   const entries = await evaluate('return (await window.electronAPI.plugins.rendererEntries()).data;');
   assert.equal(entries.find(entry => entry.pluginId === 'knowledge')?.entryUrl, 'plugin://knowledge/dist/renderer/index.js');
@@ -271,16 +274,19 @@ try {
     await run('stop');
     embeddingFixture.setDelay(0);
     if (compareRetry) await verifyInterruptedSearchRetry({
-      up, run, evidence, before, first, until, status: async instance => (await callCli(instance, 'status')).run,
+      up, run, evidence, before, first, previous, until, status: async instance => (await callCli(instance, 'status')).run,
       embeddings: () => embeddingFixture.requests.filter(row => row.path === '/v1/embeddings').length,
       modelCalls: () => server.observations().filter(row => row.sessionId === 'recovery').length,
     });
+    const requests = () => [embeddingFixture.requests.length, server.observations().filter(row => row.sessionId === 'recovery').length];
+    if (compareRetry) await verifyPluginCompatibility({ up, run, evidence, evaluate, requests, status: async instance => (await callCli(instance, 'status')).run });
     const restarted = await run('up', '--size', '1440x1000', '--mode', 'bundled', '--no-build');
     assert.equal(restarted.workspaceDb, up.workspaceDb);
     db = new DatabaseSync(restarted.workspaceDb, { readOnly: true });
     const paused = (await callCli(restarted, 'status')).run;
     assert.equal(paused.status, 'paused');
     assert.equal(paused.pause.settled, true);
+    if (compareRetry) await verifySkillCompatibility({ evidence, evaluate, prepareJson, requests, status: async () => (await callCli(restarted, 'status')).run });
     const { receipt } = await callCli(restarted, 'resume');
     assert.equal(receipt.run_id, before.run_id);
     assert.equal(receipt.turn_id, before.turn_id);

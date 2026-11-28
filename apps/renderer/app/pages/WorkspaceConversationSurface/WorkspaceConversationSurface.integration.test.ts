@@ -10,16 +10,6 @@ import type {
 import { useNavigationScope } from '@/app/navigation';
 import WorkspaceConversationSurface from './WorkspaceConversationSurface.vue';
 
-const projectsStoreState = vi.hoisted(() => ({
-  activeProjectId: null as string | null,
-  markActiveProject: vi.fn<(projectId: string) => void>(),
-  clearActiveProject: vi.fn<() => void>(),
-}));
-
-vi.mock('@/domains/workspace/store/WorkspaceProjectsStore', () => ({
-  useWorkspaceProjectsStore: () => projectsStoreState,
-}));
-
 vi.mock('./ProjectConversationSurface.vue', () => ({
   default: defineComponent({
     name: 'ProjectConversationSurfaceStub',
@@ -98,9 +88,6 @@ function mountWorkspaceSurface(props: {
 describe('WorkspaceConversationSurface assembly', () => {
   beforeEach(() => {
     localStorage.clear();
-    projectsStoreState.activeProjectId = null;
-    projectsStoreState.markActiveProject.mockReset();
-    projectsStoreState.clearActiveProject.mockReset();
   });
 
   afterEach(() => {
@@ -120,7 +107,6 @@ describe('WorkspaceConversationSurface assembly', () => {
     expect(linnya?.getAttribute('data-variant')).toBe('regular');
     expect(linnya?.getAttribute('data-empty-composer-placement')).toBe('center');
     expect(linnya?.getAttribute('data-active')).toBe('true');
-    expect(projectsStoreState.clearActiveProject).toHaveBeenCalledOnce();
 
     app.unmount();
   });
@@ -139,7 +125,6 @@ describe('WorkspaceConversationSurface assembly', () => {
     expect(project?.getAttribute('data-empty-composer-placement')).toBe('footer');
     expect(project?.getAttribute('data-active')).toBe('false');
     expect(project?.getAttribute('data-show-home-actions')).toBe('false');
-    expect(projectsStoreState.markActiveProject).toHaveBeenCalledWith('project-1');
 
     app.unmount();
   });

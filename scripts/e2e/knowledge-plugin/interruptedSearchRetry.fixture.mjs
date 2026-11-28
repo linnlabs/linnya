@@ -8,7 +8,7 @@ import { installRestrictedSearchArtifact } from './retryCatalog.fixture.mjs';
 const digest = value => createHash('sha256').update(value).digest('hex');
 
 /** 两次探针都在同一路径冷启动同一断点，只有开发制品声明中的重试授权不同。 */
-export async function verifyInterruptedSearchRetry({ up, run, evidence, before, first, status, until, embeddings, modelCalls }) {
+export async function verifyInterruptedSearchRetry({ up, run, evidence, before, first, previous, status, until, embeddings, modelCalls }) {
   const workspace = join(up.root, 'workspace');
   const seed = join(up.root, 'interrupted-workspace');
   const directory = mkdtempSync(resolve('_dev_data/retry-declaration-'));
@@ -22,7 +22,11 @@ export async function verifyInterruptedSearchRetry({ up, run, evidence, before, 
   delete expected.coreAgentTools.find(tool => tool.name === 'knowledge_search').recovery;
   assert.deepEqual(narrowedManifest, expected);
   let initialCheckpoint;
-  let originalEvent;
+  const oldAnswers = previous.filter(event => event.type === 'final_answer');
+  assert.equal(oldAnswers.length, 1);
+  const originalAnswerId = oldAnswers[0].body.answer_id;
+  assert.ok(originalAnswerId);
+  const originalEvent = previous.find(event => event.type === 'tool_output').body;
   renameSync(workspace, seed);
   renameSync(installed, original);
   try {
@@ -39,8 +43,6 @@ export async function verifyInterruptedSearchRetry({ up, run, evidence, before, 
         initialCheckpoint ??= checkpointHash;
         assert.equal(checkpointHash, initialCheckpoint);
         const outputs = () => db.prepare("SELECT payload FROM events WHERE run_id=? AND type='tool_output' ORDER BY rowid").all(before.run_id).map(row => JSON.parse(row.payload));
-        const firstEvent = outputs()[0];
-        originalEvent ??= firstEvent;
         assert.deepEqual(outputs(), [originalEvent]);
         const paused = await status(instance);
         assert.equal(paused.status, 'paused');
@@ -90,8 +92,7 @@ export async function verifyInterruptedSearchRetry({ up, run, evidence, before, 
           const messageIds = (await run('eval', `[...document.querySelectorAll('.ai-message')]
             .filter(node => node.innerText.startsWith('Orchard source'))
             .map(node => node.dataset.conversationMessageId)`)).value;
-          assert.equal(messageIds.length, 1);
-          assert.ok(messageIds[0]);
+          assert.deepEqual(messageIds, [originalAnswerId]);
           const selector = `[data-conversation-message-id=${JSON.stringify(messageIds[0])}] ` +
             `.conversation-citation-node[data-citation-ref="${first.ref}"][data-turn-id="${before.turn_id}"][data-display-index="1"]`;
           await run('wait', '--selector', selector);

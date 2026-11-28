@@ -44,6 +44,8 @@
 
 同一命令追加 `--retry-policy`，会在两份相同的中断工作区上通过桌面“恢复”按钮做对照。两个隔离开发 catalog 的同版签名制品只切换 `knowledge_search` 的 `retry-read` 声明，其余角色、版本、源码和资料均相同。验收核对原调用、断点摘要、实际嵌入及模型请求数，并冷读原引用的编号和摘录。原始随包模式实例仍走既有 CLI 恢复验收。
 
+两组都把已提交的原工具输出与中断前事件逐字核对，并在重载后以原消息 ID 打开同一条引用。兼容性对照也复用该断点。停机副本缺少原已启用插件，或通过正式 Skill 接口修改原 Skill 正文时，继续请求返回 409，运行保持原 execution，且没有新增推理或检索请求。热切换插件另验现行的活跃运行取消策略。
+
 
 `pnpm exec tsx scripts/e2e/knowledge-plugin/import-uninstall.acceptance.mjs <ingestion|ocr|graph|rebuild>` 经正式上传或重建入口，在真实 Worker/检索索引任务触发模型 HTTP 后等待，从商店确认卸载。检查用户提示、请求取消、SQLite 终态及卸载后重启不再接单。发起测试数据的步骤用正式 API 或 IPC，卸载和确认从探针点击，不替代上传表单本身的验收。
 
