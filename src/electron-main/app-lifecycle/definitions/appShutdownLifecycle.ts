@@ -38,7 +38,7 @@ export interface AppShutdownLifecyclePorts {
   ) => Promise<AppShutdownPreparation>;
   readonly commitWindowClosePermission: () => void;
   readonly requestElectronQuit: () => void;
-  readonly runShutdownStages: () => Promise<void>;
+  readonly runShutdownStages: (intent: AppShutdownIntent) => Promise<void>;
   readonly drainDiagnosticLog: () => Promise<void>;
   readonly exitElectron: (exitCode: 0 | 1) => void;
   readonly updateHandoff: UpdateHandoffPort;

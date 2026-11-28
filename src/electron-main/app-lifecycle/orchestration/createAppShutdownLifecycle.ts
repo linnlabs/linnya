@@ -49,7 +49,7 @@ export function createAppShutdownLifecycle(
     shutdownCompletion = (async () => {
       let shutdownFailure: unknown;
       try {
-        await ports.runShutdownStages();
+        await ports.runShutdownStages(committedIntent);
       } catch (error: unknown) {
         shutdownFailure = error;
       }
