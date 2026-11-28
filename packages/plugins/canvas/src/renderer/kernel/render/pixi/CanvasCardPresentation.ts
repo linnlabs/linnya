@@ -119,12 +119,22 @@ export class CanvasCardPresentation {
     const bounds = this.identityBounds(card);
     label.position.set(bounds.x, bounds.y);
     // 地图标题以屏幕排版框避让；卡片远景淡影不参与标题优先序。
-    view.lodAlpha =
-      this.options.context.readCamera().zoom < 0.15 && !this.options.context.selected.has(card.id)
-        ? 0.6
-        : 1;
+    view.lodAlpha = this.lodAlpha(card.id);
     this.updateMarks(view);
     this.options.applyMotion(view);
+  }
+  private lodAlpha(id: CanvasCardId): number {
+    const far = this.options.context.readCamera().zoom < 0.15;
+    return far && !this.options.context.selected.has(id) ? 0.6 : 1;
+  }
+  /** 选中变化只改远景淡化，不重投影整张卡；规则与 updateView 是同一条。 */
+  applySelectionLod(ids: readonly CanvasCardId[]): void {
+    for (const id of ids) {
+      const view = this.options.views.get(id);
+      if (!view) continue;
+      view.lodAlpha = this.lodAlpha(id);
+      this.options.applyMotion(view);
+    }
   }
   /** 卡片带状态或标签时才建标记；名称、尺寸、主题或缩放档变了才重画。 */
   private updateMarks(view: CanvasCardView): void {
@@ -249,6 +259,11 @@ export class CanvasCardPresentation {
       marks: null,
     };
     return view;
+  }
+  /** 与 createView 对应：释放身份牌和显示对象；位图与视图表由调用方处理。 */
+  destroyView(view: CanvasCardView): void {
+    this.options.identities.remove(view.label);
+    view.container.destroy({ children: true, texture: false });
   }
   setRasterScope(id: CanvasCardId, scope: string): void {
     const view = this.options.views.get(id);

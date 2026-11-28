@@ -205,10 +205,7 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.dragOriginals.delete(id);
     this.bitmaps.remove(id);
     const view = this.views.get(id);
-    if (view) {
-      this.identities.remove(view.label);
-      view.container.destroy({ children: true, texture: false });
-    }
+    if (view) this.presentation.destroyView(view);
     this.views.delete(id);
   }
   private removeRetiringView(id: CanvasCardId): void {
@@ -218,8 +215,7 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.retiringLabels.delete(id);
     this.titleOrder.refresh();
     this.bitmaps.remove(id);
-    this.identities.remove(view.label);
-    view.container.destroy({ children: true, texture: false });
+    this.presentation.destroyView(view);
   }
   private updateLabels(): void {
     this.mapLabels.draw({
@@ -529,12 +525,7 @@ export class PixiCanvasKernel implements CanvasKernel {
     const previous = [...this.selected];
     this.selected.clear();
     ids.forEach(id => this.selected.add(id));
-    for (const id of [...previous, ...ids]) {
-      const view = this.views.get(id);
-      if (!view) continue;
-      view.lodAlpha = this.camera.zoom < 0.15 && !this.selected.has(id) ? 0.6 : 1;
-      this.scene.apply(view);
-    }
+    this.presentation.applySelectionLod([...previous, ...ids]);
     this.titleOrder.refresh();
     this.updateLabels();
     this.lines.setSelection(ids);
