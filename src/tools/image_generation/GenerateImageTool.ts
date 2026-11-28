@@ -155,6 +155,9 @@ export class GenerateImageTool extends BaseTool {
 # Note
 - The prompt should contain " No text" if you don't want to generate text in the image.
 
+# Transparent assets
+Image models cannot output real transparency; asked for it they paint a fake checkerboard. For an icon, sticker, decoration or isolated subject, ask for a flat solid #FF00FF background with no shadow on it (#00FF00 if the subject is pink, purple or magenta; several items may share one image with clear gaps). Then run \`linnya image slice <image_locator>\` in shell with requires_write_access: it writes one transparent PNG per item plus a check image to review.
+
 # Output
 Returns images on the screen.`;
   }
