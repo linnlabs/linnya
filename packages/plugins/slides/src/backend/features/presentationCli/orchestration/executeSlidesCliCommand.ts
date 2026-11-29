@@ -71,6 +71,7 @@ export async function executeSlidesCliCommand(
 function mapScreenshotExitCode(
   code: SlidesScreenshotError['code'],
 ): SlidesCliExitCode {
+  if (code === 'slides.screenshot.environment_unavailable') return SlidesCliExitCode.ENVIRONMENT_UNAVAILABLE;
   return code === 'slides.screenshot.output_conflict'
     || code === 'slides.screenshot.output_write_failed'
     ? SlidesCliExitCode.OUTPUT_FAILED

@@ -18,6 +18,9 @@ sink 消费，因为权威业务事实已经持久化；隐藏 Chromium worker�
 浏览器、系统文件管理器显示、Web Chromium renderer 与 Desktop 导出目标会返回明确不可用错误。普通 HTTP
 Web Read 仍可工作，其动态页面升级路径不会伪装为成功。
 
+插件声明的 Chromium worker 在无头启动时只登记身份。启用 Slides 等插件后，核心项目和文档仍可打开，
+插件的纯后端操作继续走同一注册表。请求实际栅格化时，宿主返回 `hidden_worker_unavailable`，由插件将其投影为具体操作的环境错误。
+
 交互式 TTY 通过独立的 pipe-authenticated Host presenter 读取 command approval projection；它与 Desktop Renderer、Conversation Control CLI 竞争同一个 pending/settlement，先到的合法回复唯一生效。CLI 不生成 Renderer page ticket 或伪造 sender。非 TTY Host 不声明 presenter capability，但鉴权控制端点可用时仍可通过 `approvals` 和 `approval-reply` 查询及拒绝；所有展示和控制通道均不可用时才拒绝请求。
 
 控制端点默认不能批准命令：批准只能来自这个终端的提示（或 Desktop 的审批卡）。`runtime start --allow-external-approval` 把 `allowExternalCommandApproval` 写进这一次启动的 bootstrap `host_capabilities.external_command_approval`，供评测和自动化由脚本代批；它不落盘，下次启动要重新给。没有 TTY 又没给这个参数时，没有任何一方能批准，待审批命令只能被拒绝或随 run 停止而结束，这是有意的默认值。普通 `awaiting_user` 仍由 Conversation Control 的 `respond` 处理。

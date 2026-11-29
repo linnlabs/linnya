@@ -5,7 +5,6 @@ import type { ExternalAuthorizationBrowserPort } from '../../application/provide
 import type {
   BackendRendererIntegrationPort,
   DesktopFileRevealPort,
-  DesktopHiddenWorkerHostPort,
   DesktopRasterPdfDocumentPort,
   DesktopTextMeasurementWorkerPort,
 } from '../../desktop-capabilities';
@@ -39,7 +38,6 @@ export function createCliRuntimeRendererIntegrationPort(): BackendRendererIntegr
 
 export function createCliRuntimeUnavailableCapabilities(): {
   readonly fileReveal: DesktopFileRevealPort;
-  readonly hiddenWorker: DesktopHiddenWorkerHostPort;
   readonly textMeasurement: DesktopTextMeasurementWorkerPort;
   readonly rasterPdf: DesktopRasterPdfDocumentPort;
   readonly externalBrowser: ExternalAuthorizationBrowserPort;
@@ -49,14 +47,6 @@ export function createCliRuntimeUnavailableCapabilities(): {
   return Object.freeze({
     fileReveal: Object.freeze({
       async revealInFileManager() { throw unavailable('系统文件管理器显示'); },
-    }),
-    hiddenWorker: Object.freeze({
-      async registerHiddenWorker() { throw unavailable('插件隐藏 Chromium worker'); },
-      async unregisterHiddenWorker() { throw unavailable('插件隐藏 Chromium worker'); },
-      async ensureHiddenWorkerReady() { throw unavailable('插件隐藏 Chromium worker'); },
-      touchHiddenWorker() { throw unavailable('插件隐藏 Chromium worker'); },
-      async invokeHiddenWorker() { throw unavailable('插件隐藏 Chromium worker'); },
-      invalidateHiddenWorker() { throw unavailable('插件隐藏 Chromium worker'); },
     }),
     textMeasurement: Object.freeze({
       availability: Object.freeze({

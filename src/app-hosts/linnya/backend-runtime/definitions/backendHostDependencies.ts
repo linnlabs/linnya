@@ -37,7 +37,7 @@ export interface BackendHostDependencies {
   readonly processRuntime: BackendProcessRuntimeDependencies;
   readonly conversationExecutionRuntimeFactory: ConversationExecutionRuntimeFactoryPort;
   readonly credentialStorage: CredentialStoragePort;
-  readonly hiddenWorkerHost: DesktopHiddenWorkerHostPort;
+  readonly hiddenWorkerHost: DesktopHiddenWorkerHostPort | null;
   readonly textMeasurement: BackendTextMeasurementRuntimeDependencies;
   readonly notifyScheduledTask?: (event: ScheduledTaskNotification) => Promise<void>;
   readonly readScheduledTaskTimezone?: () => Promise<string>;

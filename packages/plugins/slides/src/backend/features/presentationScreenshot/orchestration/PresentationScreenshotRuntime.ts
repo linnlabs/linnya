@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { HiddenWorkerUnavailableError } from '@linnya/plugin-host-contract/backend/hiddenWorkerRuntime';
 import {
   createAspectRatioSlideRasterProfile,
   isSlideRasterPixelSizeWithinBudget,
@@ -138,6 +139,13 @@ async function createScreenshotOutputSession(
 
 function normalizeScreenshotError(error: unknown): SlidesScreenshotError {
   if (error instanceof SlidesScreenshotError) return error;
+  const unavailable: HiddenWorkerUnavailableError['code'] = 'hidden_worker_unavailable';
+  if (error instanceof Error && 'code' in error && error.code === unavailable) {
+    return new SlidesScreenshotError(
+      'slides.screenshot.environment_unavailable',
+      'Slide rasterization requires Chromium in Linnya Desktop.',
+    );
+  }
   if (error instanceof SlidesPageRasterizationError) {
     switch (error.code) {
       case 'slides.page-raster.pixel_budget_exceeded':
