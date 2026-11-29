@@ -73,4 +73,8 @@ Flex 的同步文本估算复用 `@linnya/text-measurement-core`。该 portable 
 
 ## 形状文字缩字结果
 
-物化 protocol v5 必须携带按页、深度优先绘制顺序排列的 `shapeTextAutofit`。Host 在准备自包含 DTO 时复用预览 mapper 与 text finalizer，输出每个非空 freeform 形状文字的 fontScale / lineSpacingReduction；codec 校验页数、形状数量、有限值与范围。缺失或非法结果直接拒绝，不允许 Worker 用 heuristic 重算。Worker 使用 `PreparedDeckAssembler` 与 `FreeformPptxCompiler`，只把标量写入 normAutofit；Host / 测试的显式 in-process 入口继续由 DeckAssembler / FreeformCompiler 统一准备。实际包及禁止重测的回归见 `backend/__tests__/shape-text-autofit-pptx.test.ts`；backend artifact smoke 另验证真实 Worker 写出 55000 / 9000。
+物化 protocol v6 必须携带按页、深度优先绘制顺序排列的 `shapeTextAutofit`。Host 在准备自包含 DTO 时复用预览 mapper 与 text finalizer，输出每个非空 freeform 形状文字的 fontScale / lineSpacingReduction；codec 校验页数、形状数量、有限值与范围。缺失或非法结果直接拒绝，不允许 Worker 用 heuristic 重算。Worker 使用 `PreparedDeckAssembler` 与 `FreeformPptxCompiler`，只把标量写入 normAutofit；Host / 测试的显式 in-process 入口继续由 DeckAssembler / FreeformCompiler 统一准备。实际包及禁止重测的回归见 `backend/__tests__/shape-text-autofit-pptx.test.ts`；backend artifact smoke 另验证真实 Worker 写出 55000 / 9000。
+
+物化 protocol v6 起，图片字节走请求里的 `images` 图片表：Host 打包时把每个 `{ kind: 'data_uri' }` 图片来源（图片元素的 `src`、页面背景的 `image`）换成 `{ kind: 'materialized_image', index }`，同一张图只放一次；Worker 解码时换回 data URI，下游编译器不感知图片表。JSON 上限按打包后的传输形态计。切条、裁细节等手法会让同一张照片被引用很多次，逐元素内嵌曾让 10 页稿超过 64 MiB 并被误报成 `contract_invalid`。实现与说明见 `functions/materializationImageTable.ts`。
+
+不同图片的解码字节另有 40 MiB 预算（`PRESENTATION_BUILD_MATERIALIZATION_IMAGE_MAX_BYTES`）。`preparePresentationMaterialization` 在图片解析完成后检查，超出时报 `slides.asset.image_budget_exceeded`，告诉作者缩小照片或少用几张不同的图。这是作者能改的素材问题，不能落到 Host admission 的 `contract` 错误里。预算留出余量，保证打包后的 JSON 和 64 MiB 结果 ZIP 都放得下。

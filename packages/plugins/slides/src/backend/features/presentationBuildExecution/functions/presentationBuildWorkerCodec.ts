@@ -30,6 +30,7 @@ import {
   encodePresentationMaterializationInput,
   readPresentationMaterializationInput,
 } from './presentationMaterializationCodec';
+import { isMaterializationImageTable } from './materializationImageTable';
 
 const TYPECHECK_DIAGNOSTIC_CATEGORIES = new Set([
   'error',
@@ -194,6 +195,7 @@ export function createPresentationBuildWorkerMaterializeRequest(input: {
     type: 'materialize',
     requestId: requireRequestId(input.requestId),
     deckSpec: encoded.deckSpec,
+    images: encoded.images,
     shapeTextAutofit: encoded.shapeTextAutofit,
     svgAssets: encoded.svgAssets,
     svgFallbacks: encoded.svgFallbacks,
@@ -321,6 +323,7 @@ export function parsePresentationBuildWorkerRequest(
   if (
     value.type === 'materialize'
     && isSandboxJsonObject(value.deckSpec)
+    && isMaterializationImageTable(value.images)
     && Array.isArray(value.svgAssets)
     && value.svgAssets.every(isSandboxJsonObject)
     && Array.isArray(value.svgFallbacks)
@@ -328,6 +331,7 @@ export function parsePresentationBuildWorkerRequest(
     const prepared = readPresentationMaterializationInput({
       shapeTextAutofit: value.shapeTextAutofit,
       deckSpec: value.deckSpec,
+      images: value.images,
       svgAssets: value.svgAssets,
       svgFallbacks: value.svgFallbacks,
     });
@@ -336,6 +340,7 @@ export function parsePresentationBuildWorkerRequest(
       type: 'materialize',
       requestId: requireRequestId(value.requestId),
       deckSpec: value.deckSpec,
+      images: value.images,
       svgAssets: value.svgAssets,
       svgFallbacks: value.svgFallbacks,
       shapeTextAutofit: prepared.shapeTextAutofit,

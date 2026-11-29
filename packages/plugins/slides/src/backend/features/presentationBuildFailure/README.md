@@ -21,6 +21,8 @@ unresolved-draft 使用同一 code。内部 stack、绝对受管路径、数据�
 
 compose 输入或 Flex 编译结果中的作者语义错误属于 `slides.codegen.compose_contract`，并应引导修正具体 deck.js 字段。已经生成的内部 DeckSpec 若在 Host 发送前被 materialization codec 拒绝，则属于 `slides.materialization.contract_invalid`：这是模块合同失配，不可重试，也不允许提示 Agent 随机改稿。`build_executor_unavailable` 只承接 Worker 启动、协议响应、超时或 crash。
 
+`slides.asset.image_budget_exceeded` 表示整稿不同图片的字节超过物化预算。它属于 asset 阶段，允许 Agent 缩小照片或减少不同图片后重写；同一张图重复引用只计一次，所以不要因为它去删掉切条、裁剪这类复用同图的手法。
+
 公式失败直接复用 `shared/mathFormula` 的稳定 code，不从 message 猜分类。`invalid_source`、`unsupported_syntax`、资源预算、inline 宽度与精确行高问题允许 Agent 修正 source；`projection_failed` 与 `pptx_patch_failed` 表示引擎缺陷，不可通过改稿或盲目重试掩盖。公式领域失败只终止当前请求，不应终止健康的 build Worker。
 
 PPTX 物化异常会在本次操作的公开 failure 中附带安全 `referenceId`，同时由 `SlidesCodegen`

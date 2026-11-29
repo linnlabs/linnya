@@ -1,4 +1,4 @@
-import type { OverlapClassification, SpatialBox } from '@plugin/slides/shared';
+import type { OverlapClassification, Paint, SpatialBox } from '@plugin/slides/shared';
 
 export interface SpatialComparable {
   nodeId?: string;
@@ -12,6 +12,18 @@ export interface SpatialComparable {
   semanticRole?: string;
   /** 由整页关系预计算；表示小型 Shape 与明确细线相交。 */
   isLineNode?: boolean;
+  /**
+   * 形状填充自带透明度（纯色 opacity 或渐变透明色标），由 lint 输入按 Paint 预计算。
+   * inspect 的空间摘要节点不带 Paint，缺省按不透明处理，只影响关系描述，不影响 finding。
+   */
+  translucentFill?: boolean;
+}
+
+/** 填充带透明度：纯色 opacity 低于 0.95，或渐变有任一色标低于 0.95（例如照片上的渐隐压暗层）。 */
+export function hasTranslucentPaint(paint: Paint | undefined): boolean {
+  if (!paint || paint.type === 'none') return false;
+  if (paint.type === 'solid') return paint.opacity != null && paint.opacity < 0.95;
+  return paint.stops.some((stop) => (stop.opacity ?? 1) < 0.95);
 }
 
 export function intersectionBox(
@@ -139,7 +151,11 @@ function isTranslucentVisualOverlay(lower: SpatialComparable, upper: SpatialComp
   if (upper.kind !== 'shape' || (lower.kind !== 'image' && lower.kind !== 'shape')) {
     return false;
   }
-  if (upper.opacity == null || upper.opacity <= 0.05 || upper.opacity >= 0.95) {
+  if (upper.opacity != null && upper.opacity <= 0.05) {
+    return false;
+  }
+  const translucentNode = upper.opacity != null && upper.opacity < 0.95;
+  if (!translucentNode && upper.translucentFill !== true) {
     return false;
   }
   return smallerBoxCoveredRatio(lower.box, upper.box) >= 0.8;
@@ -157,9 +173,15 @@ function isBackgroundCarrier(lower: SpatialComparable, upper: SpatialComparable)
     || (lower.kind === 'image' && boxArea(lower.box) / upperArea >= 4);
 }
 
-function isChartPanelCarrier(lower: SpatialComparable, upper: SpatialComparable): boolean {
+const SHAPE_CARRIED_KINDS: ReadonlySet<string> = new Set(['chart', 'image', 'svgGraphic']);
+
+/**
+ * 卡片、圆形底座、相框承载的图表、图片和图标：下层形状完整包住上层内容。
+ * 只认下层是形状：形状压在图片上方并完整盖住它，是遮挡而不是承载。
+ */
+function isShapeCarriedContent(lower: SpatialComparable, upper: SpatialComparable): boolean {
   return lower.kind === 'shape'
-    && upper.kind === 'chart'
+    && SHAPE_CARRIED_KINDS.has(upper.kind)
     && containsWithPadding(lower.box, upper.box, -0.04);
 }
 
@@ -200,7 +222,7 @@ export function classifyOverlap(
 
   const layerOrder = orderByZIndex(left, right);
   if (layerOrder) {
-    if (isChartPanelCarrier(layerOrder.lower, layerOrder.upper)
+    if (isShapeCarriedContent(layerOrder.lower, layerOrder.upper)
       || isFrameSvgTextCarrier(layerOrder.lower, layerOrder.upper)) {
       return 'container';
     }

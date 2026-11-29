@@ -59,6 +59,13 @@ const FAILURE_POLICIES: Readonly<
     sourceFixable: true,
     nextAction: 'Replace the referenced image with a valid supported image within the size limits.',
   },
+  'slides.asset.image_budget_exceeded': {
+    phase: 'asset',
+    retryable: false,
+    sourceFixable: true,
+    nextAction:
+      'Downscale the largest photos (a long edge of about 2400 px is enough for a full-width slide) or use fewer distinct images, then write the source again. Reusing the same image several times counts once.',
+  },
   'slides.asset.ownership_denied': {
     phase: 'asset',
     retryable: false,

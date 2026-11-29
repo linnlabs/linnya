@@ -4,11 +4,17 @@ import type { SandboxJsonObject } from '@plugin/backend/sandboxRuntime';
 import type { MathFormulaErrorCode } from '@plugin/slides/shared';
 import type { PresentationComposeCompilationResult } from './presentationBuildExecution';
 
-export const PRESENTATION_BUILD_WORKER_PROTOCOL_VERSION = 5 as const;
+export const PRESENTATION_BUILD_WORKER_PROTOCOL_VERSION = 6 as const;
 export const PRESENTATION_BUILD_SOURCE_MAX_BYTES = 256 * 1024;
 export const PRESENTATION_BUILD_COMPOSE_PAYLOAD_MAX_BYTES = 2 * 1024 * 1024;
 export const PRESENTATION_BUILD_MATERIALIZATION_JSON_MAX_BYTES = 64 * 1024 * 1024;
 export const PRESENTATION_BUILD_MATERIALIZATION_BINARY_MAX_BYTES = 64 * 1024 * 1024;
+/**
+ * 一份稿里去重后的图片原始字节上限。同一张图被多个元素引用只算一次。
+ * base64 后约 53 MiB，连同版面 JSON 仍在 64 MiB 的传输上限内，生成的 PPTX 也留在 64 MiB 结果上限内；
+ * 超过时按作者可修的素材问题报告（缩图或少用几张不同的图），不能报成内部合同故障。
+ */
+export const PRESENTATION_BUILD_MATERIALIZATION_IMAGE_MAX_BYTES = 40 * 1024 * 1024;
 export const PRESENTATION_BUILD_MATERIALIZATION_RESULT_MAX_BYTES = 64 * 1024 * 1024;
 export const PRESENTATION_BUILD_MATERIALIZATION_SVG_MAX_COUNT = 512;
 export const PRESENTATION_BUILD_MATERIALIZATION_SLIDE_MAX_COUNT = 512;
@@ -49,7 +55,10 @@ export interface PresentationBuildWorkerMaterializeRequest {
   readonly protocolVersion: typeof PRESENTATION_BUILD_WORKER_PROTOCOL_VERSION;
   readonly type: 'materialize';
   readonly requestId: string;
+  /** 图片 data URI 已换成 `materialized_image` 索引；字节只在 `images` 里出现一次。 */
   readonly deckSpec: SandboxJsonObject;
+  /** 去重后的图片 data URI 表，按 deckSpec 里的索引引用。 */
+  readonly images: readonly string[];
   readonly shapeTextAutofit: ShapeTextAutofitLayouts;
   readonly svgAssets: readonly SandboxJsonObject[];
   readonly svgFallbacks: readonly PresentationBuildWorkerMaterializedSvgFallback[];

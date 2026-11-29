@@ -12,7 +12,12 @@ import { resolveSvgGraphicAssets } from '../../../engine/assets/svgGraphicAssetR
 import { rasterizeSvgGraphicPptxFallbacks } from '../../../engine/svgGraphic/pptx/svgGraphicPptxPlan';
 import { SvgGraphicMaterializationError } from '../../../engine/svgGraphic/definitions/svgGraphicMaterializationError';
 
+import {
+  createPresentationBuildFailure,
+  PresentationBuildFailureError,
+} from '../../presentationBuildFailure';
 import type { PresentationMaterializationInput } from '../definitions/presentationBuildExecution';
+import { describeImageBudgetOverflow } from '../functions/materializationImageTable';
 
 export interface PreparePresentationMaterializationPorts {
   readonly imageSourceResolver?: ImageSourceResolverPort;
@@ -38,6 +43,14 @@ export async function preparePresentationMaterialization(
     );
   }
   await prefetchPptxImages(preparedDeckSpec);
+  // 图片全部变成 data URI 之后、渲染 SVG 兜底图之前检查：超预算是作者能改的素材问题，尽早报。
+  const imageBudgetOverflow = describeImageBudgetOverflow(preparedDeckSpec);
+  if (imageBudgetOverflow !== null) {
+    throw new PresentationBuildFailureError(createPresentationBuildFailure({
+      code: 'slides.asset.image_budget_exceeded',
+      summary: imageBudgetOverflow,
+    }));
+  }
 
   const svgAssets = ports.svgGraphicAssetResolver
     ? await resolveSvgGraphicAssets(

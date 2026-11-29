@@ -22,14 +22,20 @@ export function isSandboxJsonObject(value: unknown): value is SandboxJsonObject 
  *
  * 领域对象允许可选字段以 `undefined` 表示未设置；Worker 协议不允许这种
  * JavaScript 专属值，因此在生产者出口统一按 JSON 语义移除，而不是放宽协议。
+ *
+ * `replacer` 与 `JSON.stringify` 的同名参数语义相同，供协议在序列化时就地换掉大字段
+ * （例如把重复的图片 data URI 换成图片表索引），避免先序列化出完整副本再改写。
  */
-export function projectSandboxJsonObject(value: unknown): SandboxJsonObject {
+export function projectSandboxJsonObject(
+  value: unknown,
+  replacer?: (key: string, value: unknown) => unknown,
+): SandboxJsonObject {
   if (!isJsonObjectProjectable(value, new WeakSet<object>())) {
     throw new Error('Slides build payload contains a value that JSON cannot represent.');
   }
   let serialized: string | undefined;
   try {
-    serialized = JSON.stringify(value);
+    serialized = JSON.stringify(value, replacer);
   } catch {
     throw new Error('Slides build payload cannot be serialized as JSON.');
   }

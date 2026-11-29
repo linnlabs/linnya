@@ -174,6 +174,7 @@ export class PreparedDeckAssembler {
       shapeTextPlan,
       markEastAsianRunLanguage: true,
       renumberObjectIds: true,
+      dedupeMedia: true,
       onWarning: (warning) => this.logger?.warn(`slides.pptx.${warning.code}`, {
         slideNumber: warning.slideNumber,
         shapeId: warning.shapeId,
