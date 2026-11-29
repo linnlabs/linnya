@@ -1,4 +1,5 @@
 import { computed, type ComputedRef, type Ref } from 'vue';
+import type { ConversationUiWindowLeadingTurn } from '@app/schemas';
 import { isInteractiveRunUnfinished, useInteractiveRunStore } from '../../interactive-run';
 import { useAnnotationRunExecutionStore } from '../../annotation-run';
 import type { ToolCallMessage } from '../../../types';
@@ -13,6 +14,7 @@ import { useTurnWorkFoldStore } from '../store/turnWorkFoldStore';
 export function useTurnWorkFoldRows(input: {
   readonly conversationId: () => string;
   readonly rows: Readonly<Ref<readonly ConversationMessageVisualRow[]>>;
+  readonly leadingTurn: () => ConversationUiWindowLeadingTurn | null;
   readonly foldRowEstimatedHeight: () => number;
   readonly isDeliverableTool: (message: ToolCallMessage) => boolean;
 }): {
@@ -38,6 +40,7 @@ export function useTurnWorkFoldRows(input: {
     const conversationId = input.conversationId();
     const next = projectTurnWorkFolds({
       rows: input.rows.value,
+      leadingTurn: input.leadingTurn(),
       busyRunIds: busyRunIds.value,
       isExpanded: rootUserMessageId => store.isExpanded(conversationId, rootUserMessageId),
       isDeliverableTool: input.isDeliverableTool,

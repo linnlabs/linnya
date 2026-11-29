@@ -4,6 +4,7 @@ import type {
   ConversationUiMessage,
   ConversationUiWindowUnchanged,
   ConversationContextUsageSource,
+  ConversationUiWindowLeadingTurn,
 } from '@app/schemas';
 
 export type UiMessageDto = ConversationUiMessage;
@@ -13,6 +14,7 @@ export interface UiMessagesWindowReadyDto {
   readonly conversation_id: string;
   readonly messages: readonly UiMessageDto[];
   readonly latest_context_usage: ConversationContextUsageSource | null;
+  readonly leading_turn: ConversationUiWindowLeadingTurn | null;
   readonly citation_dependencies: Readonly<Record<string, ConversationCitationDependencySnapshot>>;
   readonly has_more_before: boolean;
   readonly has_more_after: boolean;

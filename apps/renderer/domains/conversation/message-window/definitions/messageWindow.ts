@@ -1,4 +1,9 @@
-import { CONVERSATION_UI_WINDOW_MAX_ROWS, type ConversationContextUsageSource, type ConversationAnswerCompletionReason } from '@app/schemas';
+import {
+  CONVERSATION_UI_WINDOW_MAX_ROWS,
+  type ConversationAnswerCompletionReason,
+  type ConversationContextUsageSource,
+  type ConversationUiWindowLeadingTurn,
+} from '@app/schemas';
 import type { AnswerMessage, BaseMessage } from '../../types';
 import type { UiMessageDto } from './uiMessagesDto';
 import type { Raw } from 'vue';
@@ -39,6 +44,8 @@ export interface MessageWindowSnapshot {
   readonly conversationId: string;
   readonly rows: readonly WindowMessageRow[];
   readonly latestContextUsage: ConversationContextUsageSource | null;
+  /** 第一行之前最近的一轮；窗口从一轮中段开始时，开头那些行属于它。 */
+  readonly leadingTurn: ConversationUiWindowLeadingTurn | null;
   readonly hasMoreBefore: boolean;
   readonly hasMoreAfter: boolean;
   readonly prevCursor?: number;
@@ -51,6 +58,8 @@ export interface MessageWindowStateSnapshot {
   readonly status: MessageWindowStatus;
   readonly rows: readonly WindowMessageRow[];
   readonly latestContextUsage: ConversationContextUsageSource | null;
+  /** 第一行之前最近的一轮；窗口从一轮中段开始时，开头那些行属于它。 */
+  readonly leadingTurn: ConversationUiWindowLeadingTurn | null;
   readonly hasMoreBefore: boolean;
   readonly hasMoreAfter: boolean;
   readonly prevCursor?: number;
@@ -65,6 +74,7 @@ export interface MessageWindowState {
   status: MessageWindowStatus;
   rows: StoredWindowMessageRow[];
   latestContextUsage: ConversationContextUsageSource | null;
+  leadingTurn: ConversationUiWindowLeadingTurn | null;
   hasMoreBefore: boolean;
   hasMoreAfter: boolean;
   prevCursor?: number;

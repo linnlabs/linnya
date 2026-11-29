@@ -4,6 +4,7 @@ import type {
   ConversationCompleteVisualTurnId,
   ConversationUiMessage,
   ConversationContextUsageSource,
+  ConversationUiWindowLeadingTurn,
 } from '@app/schemas';
 import {
   SubRunTraceKind as RuntimeSubRunTraceKindSchema,
@@ -77,6 +78,7 @@ export type UiMessagesWindowResponse =
       readonly conversation_id: string;
       readonly messages: readonly UiMessageResponse[];
       readonly latest_context_usage: ConversationContextUsageSource | null;
+      readonly leading_turn: ConversationUiWindowLeadingTurn | null;
       readonly citation_dependencies: Readonly<Record<string, ConversationCitationDependencySnapshot>>;
       readonly has_more_before: boolean;
       readonly has_more_after: boolean;

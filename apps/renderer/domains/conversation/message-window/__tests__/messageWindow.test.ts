@@ -101,7 +101,7 @@ function createWindowDto(messages: readonly UiMessageDto[], overrides: Partial<U
     success: true,
     conversation_id: 'conv-window',
     messages,
-    latest_context_usage: null,
+    latest_context_usage: null, leading_turn: null,
     has_more_before: false,
     has_more_after: false,
     revision: 7,
@@ -1341,6 +1341,50 @@ describe('message-window DTO adapter', () => {
 });
 
 
+describe('长运行：窗口之前最近的一轮跟着窗口移动', () => {
+  beforeEach(() => setActivePinia(createPinia()));
+
+  it('打开只读尾部时记下这一轮；往前翻到用户消息、往后翻裁掉它之后都指向正确的一轮', async () => {
+    const store = useMessageWindowStore();
+    const agentWork = { duration_ms: 2_125_000, ended_at: 9, outcome: 'completed' as const };
+    const turn = { user_message_id: 'user-long', agent_work: agentWork };
+    const step = (sortSeq: number): UiMessageDto => createMessageDto({ message_id: `step-${sortSeq}`, sort_seq: sortSeq });
+    const steps = (from: number, to: number): UiMessageDto[] => (
+      Array.from({ length: to - from + 1 }, (_, index) => step(from + index))
+    );
+    // 一轮 400 步的运行：用户消息在 1，最后一步在 401。
+    const userDto = createMessageDto({
+      message_id: 'user-long', sort_seq: 1, role: 'user', message_type: 'user_input', payload: { agent_work: agentWork },
+    });
+
+    const tail = createWindowDto(steps(322, 401), { leading_turn: turn, has_more_before: true, prev_cursor: 322 });
+    await loadTail('conv-window', {}, { store, api: createApi({ tail: readUiMessagesWindowDto(tail) }), readLiveMessages: readNoLiveMessages });
+    expect(store.leadingTurn).toEqual(turn);
+    expect(() => readUiMessagesWindowDto({ ...tail, leading_turn: undefined })).toThrow();
+
+    // 直接跳到这一轮开头：窗口从用户消息开始，它之前没有别的轮次。
+    const head = createWindowDto([userDto, ...steps(2, 80)], { leading_turn: null, has_more_after: true, next_cursor: 80 });
+    await loadAround('conv-window', 'user-long', {}, { store, api: createApi({ around: head }), readLiveMessages: readNoLiveMessages });
+    expect(store.leadingTurn).toBeNull();
+
+    // 一路往后翻超过窗口容量，用户消息被从开头裁掉：窗口重新从这一轮中段开始，结算取自被裁掉的那条用户消息。
+    const after = createWindowDto(steps(81, 81 + WINDOW_MAX_ROWS - 80), { leading_turn: turn, has_more_before: true, has_more_after: true });
+    expect(await loadAfter('conv-window', 80, {}, { store, api: createApi({ after }), readLiveMessages: readNoLiveMessages }))
+      .toBe('appended');
+    expect(store.rows[0]?.messageId).toBe('step-2');
+    expect(store.leadingTurn).toEqual(turn);
+
+    // 再往前翻一页把用户消息接回来，以这一页为准。
+    const before = createWindowDto([userDto], { leading_turn: null, has_more_after: true });
+    expect(await loadBefore('conv-window', 2, {}, { store, api: createApi({ before }), readLiveMessages: readNoLiveMessages }))
+      .toBe('prepended');
+    expect(store.leadingTurn).toBeNull();
+
+    store.startLoading('other-conversation', 'tail');
+    expect(store.leadingTurn).toBeNull();
+  });
+});
+
 describe('tail navigation and its window-independent usage dependency', () => {
   beforeEach(() => setActivePinia(createPinia()));
 
@@ -1357,7 +1401,7 @@ describe('tail navigation and its window-independent usage dependency', () => {
     });
     const dto = createWindowDto(Array.from({ length: 80 }, (_, index) => createMessageDto({
       message_id: `answer-${index}`, sort_seq: index + 400,
-    })), { latest_context_usage: source, has_more_before: true });
+    })), { latest_context_usage: source, leading_turn: null, has_more_before: true });
     await loadTail('conv-window', {}, {
       store, api: createApi({ tail: readUiMessagesWindowDto(dto) }), readLiveMessages: readNoLiveMessages,
     });
@@ -1368,7 +1412,7 @@ describe('tail navigation and its window-independent usage dependency', () => {
 
     const around = createWindowDto([createMessageDto({
       message_id: 'source-user', sort_seq: 1, role: 'user', message_type: 'user_input', payload: null,
-    })], { latest_context_usage: source, has_more_after: true });
+    })], { latest_context_usage: source, leading_turn: null, has_more_after: true });
     await loadAround('conv-window', 'source-user', {}, {
       store, api: createApi({ around }), readLiveMessages: readNoLiveMessages,
     });

@@ -9,8 +9,10 @@ import type {
   WindowMessageRow,
 } from '../definitions/messageWindow';
 import { WINDOW_MAX_ROWS } from '../definitions/messageWindow';
+import type { ConversationUiWindowLeadingTurn } from '@app/schemas';
 import type { BaseMessage } from '../../types';
 import { cloneConversationMessage } from '../../functions/cloneConversationMessage';
+import { isTurnRootUserMessage } from '../../functions/isTurnRootUserMessage';
 import {
   isConversationPerfEnabled,
   publishConversationPerf,
@@ -44,6 +46,23 @@ function readFirstSortSeq(rows: readonly WindowMessageRow[]): number | undefined
 
 function readLastSortSeq(rows: readonly WindowMessageRow[]): number | undefined {
   return rows[rows.length - 1]?.sortSeq;
+}
+
+/**
+ * 窗口超出容量、从开头裁掉一段行之后，“第一行之前最近的一轮”要跟着往后挪：
+ * 裁掉的行里有用户消息时取最后一条，否则还是裁之前的那一轮。
+ */
+function resolveLeadingTurnAfterHeadTrim(
+  trimmedRows: readonly WindowMessageRow[],
+  leadingTurn: ConversationUiWindowLeadingTurn | null,
+): ConversationUiWindowLeadingTurn | null {
+  for (let index = trimmedRows.length - 1; index >= 0; index -= 1) {
+    const message = trimmedRows[index]?.message;
+    if (!message || !isTurnRootUserMessage(message)) continue;
+    const agentWork = message.metadata?.agent_work;
+    return { user_message_id: message.id, ...(agentWork ? { agent_work: agentWork } : {}) };
+  }
+  return leadingTurn;
 }
 
 function cloneRetainedTargetRow(
@@ -120,6 +139,7 @@ export const useMessageWindowStore = defineStore('messageWindow', {
     status: 'idle',
     rows: [],
     latestContextUsage: null,
+    leadingTurn: null,
     hasMoreBefore: false,
     hasMoreAfter: false,
     prevCursor: undefined,
@@ -151,6 +171,7 @@ export const useMessageWindowStore = defineStore('messageWindow', {
       if (this.conversationId !== null && this.conversationId !== conversationId) {
         this.rows = [];
         this.latestContextUsage = null;
+        this.leadingTurn = null;
         this.hasMoreBefore = false;
         this.hasMoreAfter = false;
         this.prevCursor = undefined;
@@ -177,6 +198,7 @@ export const useMessageWindowStore = defineStore('messageWindow', {
       this.error = null;
       this.rows = [];
       this.latestContextUsage = null;
+      this.leadingTurn = null;
       this.hasMoreBefore = false;
       this.hasMoreAfter = false;
       this.prevCursor = undefined;
@@ -186,7 +208,9 @@ export const useMessageWindowStore = defineStore('messageWindow', {
 
     replaceWithSnapshot(snapshot: MessageWindowSnapshot): void {
       assertWindowConversationOwnership(this.conversationId, snapshot.conversationId, 'replaceWithSnapshot');
+      const overflow = Math.max(snapshot.rows.length - WINDOW_MAX_ROWS, 0);
       const rows = cloneRows(snapshot.rows).slice(-WINDOW_MAX_ROWS);
+      this.leadingTurn = resolveLeadingTurnAfterHeadTrim(snapshot.rows.slice(0, overflow), snapshot.leadingTurn);
       this.conversationId = snapshot.conversationId;
       this.status = 'ready';
       this.loadingMode = null;
@@ -221,6 +245,8 @@ export const useMessageWindowStore = defineStore('messageWindow', {
       this.nextCursor = this.hasMoreAfter ? readLastSortSeq(rows) : snapshot.nextCursor;
       this.revision = snapshot.revision;
       this.latestContextUsage = snapshot.latestContextUsage;
+      // 更早的一页接在前面，窗口第一行就是这一页的第一行。
+      this.leadingTurn = snapshot.leadingTurn;
       publishWindowPrependMergePerf({
         beforeCount,
         incomingCount: snapshot.rows.length,
@@ -237,6 +263,7 @@ export const useMessageWindowStore = defineStore('messageWindow', {
       const trimmedCount = Math.max(mergedRows.length - WINDOW_MAX_ROWS, 0);
       const rows = trimmedCount > 0 ? mergedRows.slice(trimmedCount) : mergedRows;
 
+      this.leadingTurn = resolveLeadingTurnAfterHeadTrim(mergedRows.slice(0, trimmedCount), this.leadingTurn);
       this.conversationId = snapshot.conversationId;
       this.status = 'ready';
       this.loadingMode = null;
@@ -299,6 +326,7 @@ export const useMessageWindowStore = defineStore('messageWindow', {
       this.status = 'idle';
       this.rows = [];
       this.latestContextUsage = null;
+      this.leadingTurn = null;
       this.hasMoreBefore = false;
       this.hasMoreAfter = false;
       this.prevCursor = undefined;

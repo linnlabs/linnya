@@ -11,6 +11,7 @@ import {
   type ConversationUiMessage,
   type ConversationCompleteVisualTurnId,
   type ConversationContextUsageSource,
+  type ConversationUiWindowLeadingTurn,
 } from '@app/schemas';
 import { toUiMessageView, UI_ROWS_WITH_EVENT_SOURCES, type UiMessageSqlRow } from './sqliteUiMessageRow';
 import type { DurableSubrunTraceKind } from '../../subrun-trace-history/definitions/subrunTraceHistory';
@@ -65,6 +66,8 @@ export interface UiMessagesWindowReady {
   readonly conversation_id: string;
   readonly messages: readonly UiMessageView[];
   readonly latest_context_usage: ConversationContextUsageSource | null;
+  /** 窗口第一行之前最近的一轮；窗口从会话开头开始时为 null。 */
+  readonly leading_turn: ConversationUiWindowLeadingTurn | null;
   readonly citation_dependencies: UiMessageCitationDependencies;
   readonly has_more_before: boolean;
   readonly has_more_after: boolean;
@@ -517,6 +520,9 @@ function buildWindowResult(
     conversation_id: conversationId,
     messages,
     latest_context_usage: readLatestContextUsage(db, conversationId),
+    leading_turn: typeof firstSortSeq === 'number'
+      ? readLeadingTurn(db, conversationId, firstSortSeq)
+      : null,
     citation_dependencies: readUiMessageCitationDependencies(db, conversationId, messages),
     has_more_before: typeof firstSortSeq === 'number'
       ? hasVisibleRowsBefore(db, conversationId, firstSortSeq)
@@ -551,6 +557,33 @@ function readLatestContextUsage(
     sort_seq: message.sort_seq,
     timestamp: message.timestamp,
     usage: message.payload.context_usage,
+  };
+}
+
+/**
+ * 窗口从一轮中段开始时，这一轮的结算写在窗口外的用户消息上。只读那一条，不为它扩大窗口。
+ * 运行中途的插话不开启新一轮，与界面划分轮次的口径一致。
+ */
+function readLeadingTurn(
+  db: Database.Database,
+  conversationId: string,
+  firstSortSeq: number,
+): ConversationUiWindowLeadingTurn | null {
+  const row = db.prepare<unknown[], UiMessageSqlRow>(`
+    SELECT * FROM ${UI_ROWS_WITH_EVENT_SOURCES}
+    WHERE conversation_id = ? AND ${VISIBLE_ROW_SQL}
+      AND message_type = 'user_input' AND sort_seq < ?
+      AND json_extract(payload_json, '$.delivery') IS NULL
+    ORDER BY sort_seq DESC LIMIT 1
+  `).get(conversationId, firstSortSeq);
+  if (!row) return null;
+  const message = toUiMessageView(row);
+  if (message.message_type !== 'user_input') {
+    throw new Error('[SQLiteUiMessagesReader] leading turn query returned a non-user row');
+  }
+  return {
+    user_message_id: message.message_id,
+    ...(message.payload?.agent_work ? { agent_work: message.payload.agent_work } : {}),
   };
 }
 

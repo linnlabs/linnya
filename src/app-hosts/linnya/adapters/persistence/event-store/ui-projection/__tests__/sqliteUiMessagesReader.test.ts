@@ -574,7 +574,7 @@ describe('sqlite UI messages reader', () => {
       status: 'ready',
       conversation_id: readyConversationId,
       messages: [],
-      latest_context_usage: null,
+      latest_context_usage: null, leading_turn: null,
       citation_dependencies: {},
       has_more_before: false,
       has_more_after: false,
@@ -846,6 +846,51 @@ describe('window-independent context usage', () => {
       const empty = readTail(db, 'usage', 80);
       if (empty.status !== 'ready') throw new Error('expected ready window');
       expect(empty.latest_context_usage).toBeNull();
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe('窗口之前最近的一轮', () => {
+  it('长运行只读尾部时带回这一轮的用户消息身份与结算，插话不算新一轮', () => {
+    const db = createDb();
+    try {
+      seedConversation(db, 'long-run');
+      seedProjectionState(db, 'long-run', 'ready', 1);
+      const setPayload = (messageId: string, payload: unknown): void => {
+        db.prepare('UPDATE conversation_ui_messages SET payload_json = ? WHERE message_id = ?')
+          .run(JSON.stringify(payload), messageId);
+      };
+      // 第一轮：一问一答。第二轮：外部 Agent 发起的长运行，中途有一条插话，最后正常结束。
+      seedMessage(db, 'long-run', { messageId: 'user-1', sortSeq: 1, messageType: 'user_input' });
+      seedMessage(db, 'long-run', { messageId: 'answer-1', sortSeq: 2 });
+      seedMessage(db, 'long-run', { messageId: 'user-2', sortSeq: 3, messageType: 'user_input' });
+      const agentWork = { duration_ms: 2_125_054, ended_at: 9_000, outcome: 'completed' };
+      setPayload('user-2', { agent_work: agentWork });
+      for (let index = 4; index <= 223; index += 1) {
+        if (index !== 120) seedMessage(db, 'long-run', { messageId: `step-${index}`, sortSeq: index });
+      }
+      seedMessage(db, 'long-run', { messageId: 'steer', sortSeq: 120, messageType: 'user_input' });
+      setPayload('steer', { delivery: 'mid_run' });
+
+      const tail = readTail(db, 'long-run', 80);
+      if (tail.status !== 'ready') throw new Error('expected ready window');
+      expect(tail.messages.some(message => message.message_type === 'user_input')).toBe(false);
+      expect(tail.leading_turn).toEqual({ user_message_id: 'user-2', agent_work: agentWork });
+      // 往前翻到插话所在的一页：这一页开头仍属于第二轮，不是“插话开启的一轮”。
+      const middle = readBefore(db, 'long-run', 144, 80);
+      if (middle.status !== 'ready') throw new Error('expected ready window');
+      expect(middle.messages.some(message => message.message_id === 'steer')).toBe(true);
+      expect(middle.leading_turn).toEqual({ user_message_id: 'user-2', agent_work: agentWork });
+      // 窗口正好从第二轮的用户消息开始：它之前最近的一轮是第一轮，那一轮没有结算。
+      const fromRoot = readAfter(db, 'long-run', 2, 80);
+      if (fromRoot.status !== 'ready') throw new Error('expected ready window');
+      expect(fromRoot.leading_turn).toEqual({ user_message_id: 'user-1' });
+      // 从会话开头开始的窗口之前没有任何一轮。
+      const head = readBefore(db, 'long-run', 3, 80);
+      if (head.status !== 'ready') throw new Error('expected ready window');
+      expect(head.leading_turn).toBeNull();
     } finally {
       db.close();
     }

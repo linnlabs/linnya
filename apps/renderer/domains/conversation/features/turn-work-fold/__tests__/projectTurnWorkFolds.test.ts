@@ -99,6 +99,28 @@ describe('终态折叠投影', () => {
     expect(describeRows(rows)).toEqual(['u1^', 'fold:341000$', 'steer^', 'img', 'a1$', 'u2^', 'a2$']);
   });
 
+  it('长运行只加载了尾部：用户消息在窗口外，按随窗口带回的结算照样收起', () => {
+    // 外部 Agent 发起的运行常有几百步；打开对话只加载最后一段，开启这一轮的用户消息不在其中。
+    const tail = [tool('s8'), thought('th9'), tool('s9'), answer('a1'), rootUser('u2', 'completed'), answer('a2')];
+    const leadingTurn = { user_message_id: 'u1', agent_work: { duration_ms: 2_125_000, ended_at: 9, outcome: 'completed' as const } };
+
+    expect(describeRows(project(tail, { leadingTurn }))).toEqual(['fold:2125000^', 'a1$', 'u2^', 'a2$']);
+    const expanded = project(tail, { leadingTurn, isExpanded: id => id === 'u1' });
+    expect(describeRows(expanded)).toEqual(['fold:2125000^', 's8', 'th9', 's9', 'a1$', 'u2^', 'a2$']);
+
+    // 往前翻到用户消息进入窗口后，仍是同一个折叠（同一个 key），用户点开过的状态不丢。
+    const whole = project([rootUser('u1', 'completed'), thought('th1'), ...tail], { isExpanded: id => id === 'u1' });
+    expect(whole[1]?.key).toBe(expanded[0]?.key);
+
+    // 这一轮被停止、还没结算，或不知道是哪一轮时，开头那些行保持原样。
+    const full = ['s8^', 'th9', 's9', 'a1$', 'u2^', 'a2$'];
+    const cancelled = { user_message_id: 'u1', agent_work: { duration_ms: 1, ended_at: 9, outcome: 'cancelled' as const } };
+    expect(describeRows(project(tail, { leadingTurn: cancelled }))).toEqual(full);
+    expect(describeRows(project(tail, { leadingTurn: { user_message_id: 'u1' } }))).toEqual(full);
+    expect(describeRows(project(tail, { leadingTurn: null }))).toEqual(full);
+    expect(describeRows(project(tail, { leadingTurn, busyRunIds: new Set([RUN]) }))).toEqual(full);
+  });
+
   it('内容没变时复用上一次的行对象，流式输出不让整屏行组件重渲染', () => {
     // 增量 builder 在流式输出时保持未变行与轮次上下文的对象身份；折叠投影要把这份稳定性传下去。
     const messageRows = projectConversationVisualRows(completedTurn);

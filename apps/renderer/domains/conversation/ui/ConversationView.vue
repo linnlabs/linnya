@@ -93,11 +93,15 @@ import type { PositionInfo } from './components/timeline/composables/useTimeline
 import { hasRenderableConversationMessages } from '../functions/renderableConversationMessage';
 import { isConversationHistoryPendingPhase } from '../functions/conversationContentPhase';
 import { useConversationLocalization } from './useConversationLocalization';
-import { shouldTriggerLoadAfter, shouldTriggerLoadBefore } from './conversationView/functions/historyBackfillPolicy';
+import {
+  resolveLoadBeforeRequest,
+  shouldTriggerLoadAfter,
+  type LoadBeforeRequest,
+} from './conversationView/functions/historyBackfillPolicy';
 import { MESSAGE_ENTRY_ANIMATION_PORT_KEY } from '../definitions/messageEntryAnimation';
 import { CONVERSATION_RENDER_SCOPE_KEY } from '../definitions/conversationRenderScope';
 import { CONVERSATION_RENDER_SCHEDULING_PORT_KEY } from '../definitions/conversationRenderScheduling';
-import type { ConversationVisualTurnId } from '@app/schemas';
+import type { ConversationUiWindowLeadingTurn, ConversationVisualTurnId } from '@app/schemas';
 import { useRunStatusRow } from '../shared/execution-presentation';
 import { useTurnWorkFoldRows } from '../features/turn-work-fold';
 import { readToolMessageActivity } from './tools/registry';
@@ -119,6 +123,8 @@ interface Props {
   useOverlayScrollViewport?: boolean;
   hasMoreBefore?: boolean;
   hasMoreAfter?: boolean;
+  /** 历史窗口第一行之前最近的一轮；窗口从一轮中段开始时，折叠按它的结算收起开头那些行。 */
+  leadingTurn?: ConversationUiWindowLeadingTurn | null;
   messageWindowStatus?: MessageWindowStatus;
   messageWindowLoadingMode?: MessageWindowLoadMode | null;
   isWindowNavigating?: boolean;
@@ -132,6 +138,7 @@ const props = withDefaults(defineProps<Props>(), {
   useOverlayScrollViewport: false,
   hasMoreBefore: false,
   hasMoreAfter: false,
+  leadingTurn: null,
   messageWindowStatus: 'idle',
   messageWindowLoadingMode: null,
   isWindowNavigating: false,
@@ -140,7 +147,7 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<{
   'timeline-positions-change': [positions: PositionInfo[]];
   'scroll-to-bottom-visibility-change': [show: boolean];
-  'load-before-requested': [];
+  'load-before-requested': [request: LoadBeforeRequest];
   'load-after-requested': [];
 }>();
 
@@ -250,10 +257,16 @@ const { visualRows } = useAppendOnlyConversationVisualRows({
 const turnWorkFold = useTurnWorkFoldRows({
   conversationId: () => props.conversationId,
   rows: visualRows,
+  leadingTurn: () => props.leadingTurn,
   foldRowEstimatedHeight: () => estimationRegistry.message.min,
   isDeliverableTool: message => readToolMessageActivity(message) === 'image',
 });
 const displayRows = turnWorkFold.rows;
+// 用户消息在行里时折叠行排在它后面；第一行就是收起的折叠行，说明这一轮的用户消息还在窗口之前。
+const leadingRowsCollapsed = computed(() => {
+  const first = displayRows.value[0];
+  return first?.kind === 'turn-work-fold' && !first.fold.expanded;
+});
 
 const hasRenderableSourceMessages = computed(() => {
   return hasRenderableConversationMessages(messages.value);
@@ -421,6 +434,7 @@ watch(
     props.messageWindowStatus,
     props.messageWindowLoadingMode,
     props.isWindowNavigating,
+    leadingRowsCollapsed.value,
   ] as const,
   ([
     nextScrollTop,
@@ -432,6 +446,7 @@ watch(
     nextWindowStatus,
     nextLoadingMode,
     nextIsNavigating,
+    nextLeadingRowsCollapsed,
   ]) => {
     const baseInput = {
       scrollTop: nextScrollTop,
@@ -443,12 +458,12 @@ watch(
       isNavigating: nextIsNavigating,
     };
 
-    if (shouldTriggerLoadBefore({
+    const loadBeforeRequest = resolveLoadBeforeRequest({
       ...baseInput,
       hasMoreBefore: nextHasMoreBefore,
-    })) {
-      emit('load-before-requested');
-    }
+      leadingRowsCollapsed: nextLeadingRowsCollapsed,
+    });
+    if (loadBeforeRequest) emit('load-before-requested', loadBeforeRequest);
 
     if (shouldTriggerLoadAfter({
       ...baseInput,

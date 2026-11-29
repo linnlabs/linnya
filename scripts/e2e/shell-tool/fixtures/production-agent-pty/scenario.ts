@@ -310,6 +310,7 @@ export async function runProductionAgentPtyScenario(input: {
       ...(window.next_cursor !== undefined ? { next_cursor: window.next_cursor } : {}),
       revision: window.revision,
       latest_context_usage: window.latest_context_usage,
+      leading_turn: window.leading_turn,
     });
     const cards = rendererProjection.aggregatedMessages.filter(message => (
       message.type === 'tool_calls'

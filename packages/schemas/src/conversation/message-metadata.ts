@@ -97,6 +97,17 @@ export const ConversationContextUsageSourceSchema = z.object({
 }).strict();
 export type ConversationContextUsageSource = z.infer<typeof ConversationContextUsageSourceSchema>;
 
+/**
+ * 窗口第一行之前最近的一轮：它的用户消息身份与运行结算。
+ * 历史窗口常从一轮的中段开始（长运行只加载尾部），这一轮是否正常结束、用了多久写在窗口外的用户消息上；
+ * 随窗口带回这两项，界面不必把那条用户消息加载进来就能按整轮呈现。还没结算时没有 agent_work。
+ */
+export const ConversationUiWindowLeadingTurnSchema = z.object({
+  user_message_id: ConversationMessageIdSchema,
+  agent_work: ConversationAgentWorkSchema.optional(),
+}).strict();
+export type ConversationUiWindowLeadingTurn = z.infer<typeof ConversationUiWindowLeadingTurnSchema>;
+
 
 /** 从通用运行事实显式挑选产品 read model 字段，避免把 LinnKit 内部字段持久化到 Conversation。 */
 export function projectConversationContextUsage(
