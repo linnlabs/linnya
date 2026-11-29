@@ -27,9 +27,15 @@ import {
   measureJsonBytes,
   projectSandboxJsonObject,
 } from '../../../sandbox/sandboxJson';
+import {
+  isMaterializationImageTable,
+  packMaterializationImages,
+  unpackMaterializationImages,
+} from './materializationImageTable';
 
 interface EncodedPresentationMaterializationInput {
   readonly deckSpec: SandboxJsonObject;
+  readonly images: readonly string[];
   readonly shapeTextAutofit: ShapeTextAutofitLayouts;
   readonly svgAssets: readonly SandboxJsonObject[];
   readonly svgFallbacks: readonly PresentationBuildWorkerMaterializedSvgFallback[];
@@ -64,11 +70,12 @@ const FREEFORM_ELEMENT_TYPES = new Set([
 export function encodePresentationMaterializationInput(
   input: PresentationMaterializationInput,
 ): EncodedPresentationMaterializationInput {
-  const deckSpec = projectSandboxJsonObject(input.deckSpec);
+  const { deckSpec, images } = packMaterializationImages(input.deckSpec);
   const svgAssets = input.svgAssets.map(asset => projectSandboxJsonObject(asset));
   const svgFallbacks = input.svgFallbacks.map(encodeSvgFallback);
   return readEncodedPresentationMaterializationInput({
     deckSpec,
+    images,
     shapeTextAutofit: input.shapeTextAutofit,
     svgAssets,
     svgFallbacks,
@@ -77,14 +84,21 @@ export function encodePresentationMaterializationInput(
 
 export function readPresentationMaterializationInput(input: {
   readonly deckSpec: unknown;
+  readonly images: unknown;
   readonly shapeTextAutofit: unknown;
   readonly svgAssets: unknown;
   readonly svgFallbacks: unknown;
 }): PresentationMaterializationInput {
-  if (!isSandboxJsonObject(input.deckSpec) || !isMaterializableDeckSpec(input.deckSpec)) {
+  if (!isSandboxJsonObject(input.deckSpec) || !isMaterializationImageTable(input.images)) {
     throw new Error('Slides materialization deck spec is invalid.');
   }
-  if (!isShapeTextAutofitLayouts(input.shapeTextAutofit, input.deckSpec)) {
+  // 字节上限按传输形态计：同一张图只在图片表里算一次。
+  const wireJsonBytes = measureJsonBytes(input.deckSpec) + measureJsonBytes(input.images);
+  const deckSpec = unpackMaterializationImages(input.deckSpec, input.images);
+  if (!isMaterializableDeckSpec(deckSpec)) {
+    throw new Error('Slides materialization deck spec is invalid.');
+  }
+  if (!isShapeTextAutofitLayouts(input.shapeTextAutofit, deckSpec)) {
     throw new Error('Slides materialization shape text autofit is invalid.');
   }
   if (
@@ -95,7 +109,7 @@ export function readPresentationMaterializationInput(input: {
     throw new Error('Slides materialization SVG assets are invalid.');
   }
   if (
-    measureJsonBytes(input.deckSpec) + measureJsonBytes(input.svgAssets) + measureJsonBytes(input.shapeTextAutofit)
+    wireJsonBytes + measureJsonBytes(input.svgAssets) + measureJsonBytes(input.shapeTextAutofit)
     > PRESENTATION_BUILD_MATERIALIZATION_JSON_MAX_BYTES
   ) {
     throw new Error('Slides materialization JSON exceeds the build worker byte limit.');
@@ -118,7 +132,7 @@ export function readPresentationMaterializationInput(input: {
   assertUniqueSvgMaterializationAssets(input.svgAssets, svgFallbacks);
 
   return {
-    deckSpec: input.deckSpec,
+    deckSpec,
     shapeTextAutofit: input.shapeTextAutofit,
     svgAssets: input.svgAssets,
     svgFallbacks,

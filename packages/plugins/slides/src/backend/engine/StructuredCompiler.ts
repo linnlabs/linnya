@@ -141,6 +141,7 @@ export class StructuredCompiler {
       declaredThemeFonts: deckSpec.theme?.fonts,
       markEastAsianRunLanguage: true,
       renumberObjectIds: true,
+      dedupeMedia: true,
     });
   }
 

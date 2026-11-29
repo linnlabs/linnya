@@ -8,6 +8,7 @@ export const PRESENTATION_BUILD_FAILURE_CODES = [
   'slides.asset.external_url_not_supported',
   'slides.asset.local_source_unavailable',
   'slides.asset.invalid_media',
+  'slides.asset.image_budget_exceeded',
   'slides.asset.ownership_denied',
   'slides.asset.binding_conflict',
   'slides.asset.store_unavailable',
