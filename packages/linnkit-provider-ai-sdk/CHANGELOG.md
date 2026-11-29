@@ -9,6 +9,9 @@
 - 升级 AI SDK Core 至 `7.0.179` 与同批 Provider 补丁；Google 仍保留 `4.0.94`。新版流事件中的
   `ping` 心跳与 `steering-message` 不投影为 canonical 输出（本 Adapter 不启用这两项）。
 
+- 接入正式 Linnkit 0.49.0；peer 最低兼容系列改为 0.49。0.49 在每次请求里只附带最近的工具结果图片
+  （`toolOutput.imageRetention`），更早的换成文字说明；Provider 行为不变。
+
 - 接入正式 Linnkit 0.48.0；peer 最低兼容系列改为 0.48。0.48 让声明可并行的相邻工具调用同时执行，
   并把断点里的在途调用改为数组 `executingToolCallIds`；Provider 行为不变。
 

@@ -14,7 +14,10 @@ Workspace VFS、conversation 工作目录、Assets 和工具运行时之间的 a
   `managed-image-ingress`；模型附件继续使用 tool-call scoped claim；
 - 图片 ingress 得到内容 SHA-256 后，只查询 admitted working history 中当前 run 的正式附件事实；相同像素
   已附加时返回 `attachment_status=already_attached` 且不再签发 claim。其他 run、已被压缩移除的附件或仅同名文件
-  都不能命中；
+  都不能命中。用户输入里的图片一直留在请求中；工具结果图片还要落在 Linnkit 工具图片保留窗口
+  （`toolOutput.imageRetention`）一定保留的最新几张内（默认 17 张），更早的同一张图再读时重新附带，
+  否则模型被告知“已在上下文里”却看不到它。哪个 Agent 改了保留窗口，
+  [`hasRunImageAttachment`](./functions/hasRunImageAttachment.ts) 要改成读该 Agent 的有效策略；
 - 图片能否附带由 Host 的 `toolResultImagePolicy` 判断（结果交给 Agent 时按本 run 模型在模型目录中的工具结果图片能力，
   CLI 调用方默认接收）；判定为 `metadata_only` 时只校验图片并返回 `attachment_status=not_delivered` 与尺寸，
   不进入 ingress、不签发 claim，observation 明确告知模型没有看到像素；
