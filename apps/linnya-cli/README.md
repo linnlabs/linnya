@@ -142,7 +142,6 @@ CLI 通过本机 loopback 端口连接 App。外部 Agent 的命令沙箱默认�
 | --- | --- | --- |
 | 复制提示词 | 任何能在这台电脑上运行命令的 Agent | Desktop 设置 → 外部 Agent → 复制提示词，发给 Agent。提示词让它运行 `linnya agent-setup skill`，把输出保存成自己的技能、规则或记忆 |
 | 一键安装 | Claude Code、Codex、Antigravity | 同一页点安装，或运行 `linnya agent-setup install --agent <id>` |
-| 仓库里的技能文件 | 从 Git 仓库装技能的工具 | 仓库根的 [`skills/linnya/SKILL.md`](../../skills/linnya/SKILL.md) |
 
 一键安装只支持核对过技能目录的三家（2026-11 按各家文档与本机实际目录核对）：
 
@@ -169,13 +168,6 @@ CLI 通过本机 loopback 端口连接 App。外部 Agent 的命令沙箱默认�
 设置页的一键安装只装全局目录，规则相同；这台电脑上没有某个 Agent 的配置目录时不提供安装按钮。
 设置页同时写明信任边界：装了技能的 Agent 能读写所有项目、能让 Linnya 里的 Agent 用用户配置的模型干活，
 同一系统用户下的任何程序都能调用这条命令（见 §6）。
-
-`skills/linnya/SKILL.md` 必须与 `agent-setup skill` 的输出一字不差，测试会核对。改了技能正文后重新生成：
-
-```bash
-pnpm -s build:linnya-cli
-node apps/linnya-cli/bin/linnya.cjs agent-setup skill > skills/linnya/SKILL.md
-```
 
 ## 2. 一个最小的 PPT 真实请求
 

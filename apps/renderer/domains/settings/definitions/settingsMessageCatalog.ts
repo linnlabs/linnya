@@ -87,7 +87,7 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.agentSkill.prompt.copied':
     '已复制',
   'settings.agentSkill.prompt.text':
-    '我装了 Linnya（这台电脑上的文档、演示稿和画布应用），想让你能用它。\n\n请运行下面这条命令，把它输出的全部内容保存成你自己的技能，名字叫 linnya；你没有技能功能的话，保存成长期规则或记忆。以后我说“用 Linnya 做……”时照它来。\n\n{command}',
+    '我装了 Linnya，想让你能用它。\n\n请运行下面这条命令，把它输出的全部内容保存成你自己的技能，名字叫 linnya；你没有技能功能的话，保存成长期规则或记忆。以后我说“用 Linnya 做……”时照它来。\n\n{command}',
   'settings.agentSkill.entryUnavailable':
     '这台电脑上还没有 Linnya 的命令入口，上面的命令暂时运行不了。入口由安装版 Linnya 启动时自动创建，从源码运行时没有。',
   'settings.agentSkill.install.title':
@@ -662,7 +662,7 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.agentSkill.prompt.copied':
         'Copied',
       'settings.agentSkill.prompt.text':
-        'I have Linnya installed (an app on this computer for documents, slide decks and canvases) and I want you to be able to use it.\n\nRun the command below and save everything it prints as a skill of your own named linnya. If you have no skills feature, save it as a persistent rule or memory. Follow it whenever I ask you to make something in Linnya.\n\n{command}',
+        'I have Linnya installed and I want you to be able to use it.\n\nRun the command below and save everything it prints as a skill of your own named linnya. If you have no skills feature, save it as a persistent rule or memory. Follow it whenever I ask you to make something in Linnya.\n\n{command}',
       'settings.agentSkill.entryUnavailable':
         'This computer does not have the Linnya command entry yet, so the command above cannot run. The installed Linnya app creates it on startup; a source run does not.',
       'settings.agentSkill.install.title':

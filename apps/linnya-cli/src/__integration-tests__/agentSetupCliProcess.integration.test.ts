@@ -4,7 +4,6 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { runCliProcess } from './__test-helpers__/scriptedCliBridge';
 
-const repoRoot = path.resolve(import.meta.dirname, '../../../..');
 const temporaryHomes: string[] = [];
 
 afterEach(async () => {
@@ -59,8 +58,6 @@ describe('linnya agent-setup real process', { timeout: 60_000 }, () => {
     expect(printed.stderr).toBe('');
     expect(printed.stdout).toMatch(/^---\nname: linnya\ndescription: /u);
     expect(printed.stdout).toContain('~/.linnya/bin/linnya');
-    // 仓库里给“从 Git 仓库装技能”的工具用的那一份，必须与命令输出一字不差。
-    expect(await fs.readFile(path.join(repoRoot, 'skills', 'linnya', 'SKILL.md'), 'utf8')).toBe(printed.stdout);
 
     const skillFiles = {
       'claude-code': path.join(context.home, '.claude', 'skills', 'linnya', 'SKILL.md'),
