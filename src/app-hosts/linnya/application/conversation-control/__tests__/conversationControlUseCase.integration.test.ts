@@ -389,6 +389,7 @@ function fixture(
   let nextConversationIndex = 0;
   const cliSessions: ConversationHistoryListItem[] = [];
   const cliSessionWrites: Array<{ conversationId: string; projectId: string; title: string }> = [];
+  const sendConversationWrites: Array<{ conversationId: string; projectId: string; title: string }> = [];
 
   const ports: ConversationControlUseCasePorts = {
     ...(options.attachmentImages ? { attachmentImages: options.attachmentImages } : {}),
@@ -524,6 +525,9 @@ function fixture(
           selected_agent_id: null,
           origin: 'linnya_cli',
         });
+      },
+      async materializeCliSendConversation(input) {
+        sendConversationWrites.push({ ...input });
       },
       async readTail(conversationId) {
         return {
@@ -663,6 +667,7 @@ function fixture(
     stopRequests,
     resumeRequests,
     cliSessionWrites,
+    sendConversationWrites,
     setNow(next: number) {
       clock = next;
     },
@@ -1065,6 +1070,24 @@ describe('conversation-control use case', () => {
         research_scope: request.research_scope },
     });
     expect(test.startRequests[0]?.options?.host_tool_call).toBeUndefined();
+  });
+
+  it('send 新建的对话在运行前有标题（消息开头），接着已有对话发消息时不改标题', async () => {
+    const test = fixture();
+    const first = await test.useCase.send({
+      schema_version: 1, command: 'send', message: '做一份咖啡烘焙入门的演示稿\n5 页左右', project_id: 'project-1', executor_name: 'Codex',
+    });
+    test.setRuns([]);
+    await test.useCase.send({
+      schema_version: 1, command: 'send', message: '把第二页改短', project_id: 'project-1',
+      conversation_id: first.receipt.conversation_id, executor_name: 'Codex',
+    });
+
+    expect(test.sendConversationWrites).toEqual([
+      { conversationId: first.receipt.conversation_id, projectId: 'project-1', title: '做一份咖啡烘焙入门的演示稿' },
+    ]);
+    // 不带 Linnya CLI 入口标记：只给项目的工具调用不会续用到这段对话里。
+    expect(test.cliSessionWrites).toEqual([]);
   });
 
   it('新会话 send 持久化 Agent 选择并只返回 Host acceptance identity', async () => {

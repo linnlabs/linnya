@@ -205,6 +205,15 @@ export interface ConversationControlHistoryPort {
     readonly projectId: string;
     readonly title: string;
   }): Promise<void>;
+  /**
+   * `send` 新建的会话：运行前写入身份行与标题。不写 Linnya CLI 入口标记，
+   * 只给项目的工具调用才不会续用到这段交给 Linnya Agent 的对话里。
+   */
+  materializeCliSendConversation(input: {
+    readonly conversationId: string;
+    readonly projectId: string;
+    readonly title: string;
+  }): Promise<void>;
 }
 
 export interface ConversationControlToolCatalogPort {

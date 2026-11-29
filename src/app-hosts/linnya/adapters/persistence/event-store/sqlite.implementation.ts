@@ -905,7 +905,11 @@ export class SQLiteEventStore implements IEventStore {
       const metadata = parseConversationMetadata(input.conversationId, row.metadata);
       this.db
         .prepare('UPDATE conversations SET title = ?, metadata = ? WHERE conversation_id = ?')
-        .run(input.title, JSON.stringify({ ...metadata, origin: input.origin }), input.conversationId);
+        .run(
+          input.title,
+          JSON.stringify(input.origin ? { ...metadata, origin: input.origin } : metadata),
+          input.conversationId,
+        );
     })();
   }
 

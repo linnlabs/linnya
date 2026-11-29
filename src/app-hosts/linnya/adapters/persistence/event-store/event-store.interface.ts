@@ -99,7 +99,11 @@ export interface ConversationListItem {
 export interface OriginConversationInput {
   readonly conversationId: string;
   readonly projectId: string | null;
-  readonly origin: ConversationOrigin;
+  /**
+   * 入口标记。`send` 新建的会话不带：带了就会被“只给项目的工具调用”续用，
+   * 把零散的工具调用记进交给 Linnya Agent 的那段对话里。
+   */
+  readonly origin?: ConversationOrigin;
   readonly title: string;
 }
 
@@ -252,7 +256,7 @@ export interface IEventStore {
 
   /**
    * 原子正式化外部入口新建的会话：建身份行（已有则不改项目归属），写入标题，
-   * 并把入口标记合并进 metadata（其他字段原样保留）。
+   * 给了入口标记时把它合并进 metadata（其他字段原样保留）。
    */
   materializeOriginConversation(input: OriginConversationInput): Promise<void>;
 

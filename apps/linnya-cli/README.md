@@ -297,7 +297,7 @@ Shell 审批与 `respond --approve` 无关。控制协议自 3 起要求明确�
 | 命令                               | 作用                                                              | 主要选项                                                                                               |
 | ---------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `runtime start`                    | 不启动 Electron，前台监督当前 Workspace 的唯一 App Server Backend | `--workspace`、`--api-port`、`--qdrant-port`、`--allow-external-approval`                              |
-| `send <message>`                   | 新建会话并发送消息；或向空闲的已有会话发送下一条消息              | `--project`（必填）、`--conversation`、`--agent`、`--model`、`--image-model`、`--reasoning`、`--executor`（[调用方名称](#标出是谁在调用)） |
+| `send <message>`                   | 新建会话并发送消息（标题取消息开头）；或向空闲的已有会话发送下一条消息 | `--project`（必填）、`--conversation`、`--agent`、`--model`、`--image-model`、`--reasoning`、`--executor`（[调用方名称](#标出是谁在调用)） |
 | `models`                           | 查询可用于 `--model` 与 `--image-model` 的本地模型配置            | 无                                                                                                     |
 | `projects [list]`                  | 查询当前 Workspace 的项目 ID 与名称 | 无 |
 | `projects get <project-id>`        | 查询项目详情 | 无 |
@@ -319,7 +319,7 @@ Shell 审批与 `respond --approve` 无关。控制协议自 3 起要求明确�
 | `audit <conversation-id>`          | 只读导出统一 Audit Domain 的安全执行摘要；App 未启用审计时拒绝    | `--run`                                                                                                |
 | `tools list`                       | 列出 CLI 允许调用的 Workspace 工具名称与简介                      | 无                                                                                                     |
 | `tools describe <tool-name>`       | 查询一个 Workspace 工具的真实参数合同                             | 无                                                                                                     |
-| `tools call <tool-name>`           | 在绑定项目的 Conversation 中执行一次 Workspace 工具调用并等待结果；只给 `--project` 时续用该项目 30 分钟内最近一段 CLI 会话（输出 `conversation_reused`） | `--conversation`、`--project`、`--new-session`（只给项目时总是新建会话）、`--args-json` / `--args-file`、`--omit-args`、`--interval`、`--timeout`、`--executor` |
+| `tools call <tool-name>`           | 在绑定项目的 Conversation 中执行一次 Workspace 工具调用并等待结果；只给 `--project` 时续用该项目 30 分钟内最近一段 CLI 会话（输出 `conversation_reused`）；新建的会话标题是“调用方名称 · 时间” | `--conversation`、`--project`、`--new-session`（只给项目时总是新建会话）、`--args-json` / `--args-file`、`--omit-args`、`--interval`、`--timeout`、`--executor` |
 
 `messages` 的游标属于整个会话，所以不提供 `--run`
 过滤。按 run 精确读取结果应使用 `result --run`；客户端先分页再过滤会让
