@@ -650,6 +650,55 @@ describe('generateProviderCatalog', () => {
     expect(bindingOf('deepseek')).not.toHaveProperty('image_generation_route_profile_id');
   });
 
+  it('对话目录按上游用途分类只收能文字对话的模型，输出语音本身不是排除理由', () => {
+    const source = makeSource();
+    const voiceModalities = { input: ['text', 'image', 'audio'], output: ['text', 'audio'] };
+    source.google.models['gemini-live-test'] = sourceModel('gemini-live-test', {
+      type: 'realtime',
+      modalities: voiceModalities,
+    });
+    source.google.models['gemini-embedding-test'] = sourceModel('gemini-embedding-test', {
+      type: 'embedding',
+      tool_call: false,
+    });
+    // Lyria 没有上游 type，靠 Google policy 的显式排除。
+    source.google.models['lyria-3-pro-preview'] = sourceModel('lyria-3-pro-preview', {
+      tool_call: false,
+      modalities: { input: ['text', 'image'], output: ['text', 'audio'] },
+    });
+    source.alibaba.models['qwen-omni-test'] = sourceModel('qwen-omni-test', { modalities: voiceModalities });
+    source.alibaba.models['qwen-asr-test'] = sourceModel('qwen-asr-test', {
+      type: 'transcription',
+      tool_call: false,
+    });
+    source.openrouter.models['openrouter-audio-chat'] = sourceModel('openrouter-audio-chat', {
+      type: 'chat',
+      modalities: voiceModalities,
+    });
+    source.openrouter.models['openrouter-image-chat'] = sourceModel('openrouter-image-chat', {
+      type: 'image',
+      modalities: { input: ['text', 'image'], output: ['text', 'image'] },
+    });
+    // 上游以后新增的用途类型默认不进对话目录。
+    source.openrouter.models['openrouter-future-type'] = sourceModel('openrouter-future-type', {
+      type: 'music',
+    });
+
+    const connections = generateProviderCatalog(source, generation).publicCatalog.providers.flatMap(
+      provider => provider.connections
+    );
+    const modelIds = (id: string) =>
+      connections.find(connection => connection.id === id)?.models.map(model => model.id) ?? [];
+
+    expect(modelIds('google')).toEqual(['gemini-test']);
+    expect(modelIds('alibaba')).toEqual(expect.arrayContaining(['qwen-omni-test']));
+    expect(modelIds('alibaba')).not.toContain('qwen-asr-test');
+    expect(modelIds('openrouter')).toEqual(
+      expect.arrayContaining(['openrouter-audio-chat', 'openrouter-image-chat'])
+    );
+    expect(modelIds('openrouter')).not.toContain('openrouter-future-type');
+  });
+
   it('绑定模型被上游弃用时仍要求人工移除过期 policy', () => {
     const source = makeSource();
     source['opencode-go'].models['qwen3.8-max'].status = 'deprecated';

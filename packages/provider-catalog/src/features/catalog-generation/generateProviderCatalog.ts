@@ -17,7 +17,7 @@ import {
 import type { ProviderAdmissionPolicy } from '../catalog-admission/definitions/providerAdmissionPolicy';
 import { PROVIDER_ADMISSION_POLICIES } from '../catalog-admission/registry/providerAdmissionPolicies';
 
-export const PROVIDER_CATALOG_POLICY_VERSION = 20;
+export const PROVIDER_CATALOG_POLICY_VERSION = 21;
 export const MODELS_DEV_SOURCE_URL = 'https://models.dev/api.json';
 
 export interface GeneratedProviderCatalogProjections {

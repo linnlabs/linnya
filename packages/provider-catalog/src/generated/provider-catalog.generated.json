@@ -1,11 +1,11 @@
 {
   "schema_version": 2,
   "generation": {
-    "id": "models-dev-2026-11-28-ab39fbf1591b-p20",
+    "id": "models-dev-2026-11-29-96c53b284b0e-p21",
     "source_url": "https://models.dev/api.json",
-    "source_sha256": "ab39fbf1591b545654e2c6b9d5c153796367ff8ec21ca515850629057a9bf257",
-    "synced_at": "2026-11-28T17:33:20.999Z",
-    "policy_version": 20
+    "source_sha256": "96c53b284b0e9ea986853f578dd5066a7aa20004fb03700b389bcc82bdb2a5d5",
+    "synced_at": "2026-11-29T04:42:31.995Z",
+    "policy_version": 21
   },
   "providers": [
     {
@@ -389,51 +389,6 @@
               },
               "family": "gpt-sol",
               "release_date": "2026-11-24"
-            },
-            {
-              "id": "text-embedding-3-large",
-              "display_name": "text-embedding-3-large",
-              "release_status": "active",
-              "context_window_tokens": 8191,
-              "max_input_tokens": 8191,
-              "max_output_tokens": 3072,
-              "capabilities": {
-                "image_input": false,
-                "tool_call": false,
-                "reasoning": false
-              },
-              "family": "text-embedding",
-              "release_date": "2024-01-25"
-            },
-            {
-              "id": "text-embedding-3-small",
-              "display_name": "text-embedding-3-small",
-              "release_status": "active",
-              "context_window_tokens": 8191,
-              "max_input_tokens": 8191,
-              "max_output_tokens": 1536,
-              "capabilities": {
-                "image_input": false,
-                "tool_call": false,
-                "reasoning": false
-              },
-              "family": "text-embedding",
-              "release_date": "2024-01-25"
-            },
-            {
-              "id": "text-embedding-ada-002",
-              "display_name": "text-embedding-ada-002",
-              "release_status": "active",
-              "context_window_tokens": 8192,
-              "max_input_tokens": 8192,
-              "max_output_tokens": 1536,
-              "capabilities": {
-                "image_input": false,
-                "tool_call": false,
-                "reasoning": false
-              },
-              "family": "text-embedding",
-              "release_date": "2022-12-15"
             }
           ]
         },
@@ -1242,21 +1197,6 @@
               "release_date": "2025-12-17"
             },
             {
-              "id": "gemini-3.1-flash-live-preview",
-              "display_name": "Gemini 3.1 Flash Live Preview",
-              "release_status": "active",
-              "context_window_tokens": 131072,
-              "max_input_tokens": 131072,
-              "max_output_tokens": 65536,
-              "capabilities": {
-                "image_input": true,
-                "tool_call": true,
-                "reasoning": true
-              },
-              "family": "gemini-live",
-              "release_date": "2026-03-26"
-            },
-            {
               "id": "gemini-3.1-pro-preview",
               "display_name": "Gemini 3.1 Pro Preview",
               "release_status": "active",
@@ -1300,21 +1240,6 @@
               },
               "family": "gemini-flash-lite",
               "release_date": "2026-07-21"
-            },
-            {
-              "id": "gemini-3.5-live-translate-preview",
-              "display_name": "Gemini 3.5 Live Translate Preview",
-              "release_status": "active",
-              "context_window_tokens": 16384,
-              "max_input_tokens": 16384,
-              "max_output_tokens": 16384,
-              "capabilities": {
-                "image_input": false,
-                "tool_call": false,
-                "reasoning": false
-              },
-              "family": "gemini-live-translate",
-              "release_date": "2026-06-09"
             },
             {
               "id": "gemini-3.6-flash",
@@ -1392,21 +1317,6 @@
               "release_date": "2026-11-18"
             },
             {
-              "id": "gemini-embedding-2",
-              "display_name": "Gemini Embedding 2",
-              "release_status": "active",
-              "context_window_tokens": 8192,
-              "max_input_tokens": 8192,
-              "max_output_tokens": 1,
-              "capabilities": {
-                "image_input": true,
-                "tool_call": false,
-                "reasoning": false
-              },
-              "family": "gemini-embedding",
-              "release_date": "2026-04-22"
-            },
-            {
               "id": "gemini-flash-latest",
               "display_name": "Gemini Flash Latest",
               "release_status": "active",
@@ -1480,36 +1390,6 @@
               },
               "family": "gemma",
               "release_date": "2026-04-02"
-            },
-            {
-              "id": "lyria-3-clip-preview",
-              "display_name": "Lyria 3 Clip Preview",
-              "release_status": "active",
-              "context_window_tokens": 131072,
-              "max_input_tokens": 131072,
-              "max_output_tokens": 65536,
-              "capabilities": {
-                "image_input": true,
-                "tool_call": false,
-                "reasoning": false
-              },
-              "family": "lyria-clip",
-              "release_date": "2026-03-25"
-            },
-            {
-              "id": "lyria-3-pro-preview",
-              "display_name": "Lyria 3 Pro Preview",
-              "release_status": "active",
-              "context_window_tokens": 131072,
-              "max_input_tokens": 131072,
-              "max_output_tokens": 65536,
-              "capabilities": {
-                "image_input": true,
-                "tool_call": false,
-                "reasoning": false
-              },
-              "family": "lyria-pro",
-              "release_date": "2026-03-25"
             }
           ],
           "image_models": [
@@ -2070,21 +1950,6 @@
               },
               "family": "qwen-coder-flash",
               "release_date": "2025-07-28"
-            },
-            {
-              "id": "qwen3-asr-flash",
-              "display_name": "Qwen3-ASR Flash",
-              "release_status": "active",
-              "context_window_tokens": 53248,
-              "max_input_tokens": 53248,
-              "max_output_tokens": 4096,
-              "capabilities": {
-                "image_input": false,
-                "tool_call": false,
-                "reasoning": false
-              },
-              "family": "qwen-asr-flash",
-              "release_date": "2025-09-08"
             },
             {
               "id": "qwen3-omni-flash",
@@ -4563,7 +4428,7 @@
               "release_status": "active",
               "context_window_tokens": 131072,
               "max_input_tokens": 131072,
-              "max_output_tokens": 131072,
+              "max_output_tokens": 65536,
               "capabilities": {
                 "image_input": false,
                 "tool_call": true,
@@ -6527,7 +6392,7 @@
               "release_status": "active",
               "context_window_tokens": 262144,
               "max_input_tokens": 262144,
-              "max_output_tokens": 16384,
+              "max_output_tokens": 128000,
               "capabilities": {
                 "image_input": false,
                 "tool_call": true,
@@ -6961,14 +6826,14 @@
               "release_status": "active",
               "context_window_tokens": 262144,
               "max_input_tokens": 262144,
-              "max_output_tokens": 235929,
+              "max_output_tokens": 32768,
               "capabilities": {
                 "image_input": true,
                 "tool_call": true,
                 "reasoning": false
               },
               "family": "qwen-vl",
-              "release_date": "2025-10-14"
+              "release_date": "2025-10-15"
             },
             {
               "id": "qwen/qwen3-coder-30b-a3b-instruct",
@@ -9388,6 +9253,36 @@
               },
               "family": "qwen",
               "release_date": "2026-02-15"
+            },
+            {
+              "id": "Qwen/Qwen2.5-72B-Instruct",
+              "display_name": "Qwen2.5 72B Instruct",
+              "release_status": "active",
+              "context_window_tokens": 32768,
+              "max_input_tokens": 32768,
+              "max_output_tokens": 8192,
+              "capabilities": {
+                "image_input": false,
+                "tool_call": true,
+                "reasoning": false
+              },
+              "family": "qwen",
+              "release_date": "2024-09-19"
+            },
+            {
+              "id": "Qwen/Qwen3-14B",
+              "display_name": "Qwen3 14B",
+              "release_status": "active",
+              "context_window_tokens": 40960,
+              "max_input_tokens": 40960,
+              "max_output_tokens": 32768,
+              "capabilities": {
+                "image_input": false,
+                "tool_call": true,
+                "reasoning": true
+              },
+              "family": "qwen",
+              "release_date": "2025-04-28"
             },
             {
               "id": "Qwen/Qwen3-235B-A22B-Instruct-2507",
@@ -12051,6 +11946,21 @@
               "release_date": "2026-08-26"
             },
             {
+              "id": "moonshotai/kimi-k3.1-pro",
+              "display_name": "Kimi K3.1 Pro",
+              "release_status": "active",
+              "context_window_tokens": 1048576,
+              "max_input_tokens": 1048576,
+              "max_output_tokens": 65536,
+              "capabilities": {
+                "image_input": true,
+                "tool_call": true,
+                "reasoning": true
+              },
+              "family": "kimi-pro",
+              "release_date": "2026-10-23"
+            },
+            {
               "id": "poolside/laguna-xs-2.1",
               "display_name": "Laguna XS 2.1",
               "release_status": "active",
@@ -12079,6 +11989,21 @@
               },
               "family": "minimax-m-flash",
               "release_date": "2026-10-19"
+            },
+            {
+              "id": "mistralai/mistral-large-4-1t-a52b",
+              "display_name": "Mistral Large 4",
+              "release_status": "active",
+              "context_window_tokens": 262144,
+              "max_input_tokens": 262144,
+              "max_output_tokens": 262144,
+              "capabilities": {
+                "image_input": true,
+                "tool_call": true,
+                "reasoning": true
+              },
+              "family": "mistral-large",
+              "release_date": "2026-10-05"
             },
             {
               "id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",

@@ -8,6 +8,9 @@ const ModelsDevModelSchema = z
   .object({
     id: z.string().trim().min(1),
     name: z.string().trim().min(1),
+    // 上游的用途分类（chat、realtime、embedding、speech……），未标注即对话模型。
+    // 不收成 enum：上游新增类型不能阻断整份目录同步，是否准入由 admission 判断。
+    type: z.string().trim().min(1).optional(),
     family: z.string().trim().min(1).optional(),
     release_date: z.string().trim().min(1).optional(),
     status: z.enum(['alpha', 'beta', 'deprecated']).optional(),

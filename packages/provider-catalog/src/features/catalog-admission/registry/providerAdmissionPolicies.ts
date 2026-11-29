@@ -234,7 +234,10 @@ export const PROVIDER_ADMISSION_POLICIES: readonly ProviderAdmissionPolicy[] = [
     model_admission: {
       // 2026-10-15：Gemini 4 的正式 SDK 支持同时引入自动长输出续传。
       // 当前 adapter 保持单请求 attempt；完成该协议升级验收后再接纳原生 Gemini 4。
-      excluded_model_ids: ['gemini-4-argon'],
+      // 2026-11-29：Lyria 是音乐生成模型。models.dev 没给它标 type，输出 text|audio 与可以文字对话的
+      // 全模态模型（如 qwen3-omni-flash）同形，无法按上游结构化事实区分，只能逐个排除；
+      // 上游补上非对话 type 后删除这两项。
+      excluded_model_ids: ['gemini-4-argon', 'lyria-3-clip-preview', 'lyria-3-pro-preview'],
     },
     image_generation: { route_profile_id: 'google_image_generation', model_id_prefix: 'gemini-' },
     runtime_binding: {

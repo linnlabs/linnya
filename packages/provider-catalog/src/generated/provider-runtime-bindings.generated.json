@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
-  "generation_id": "models-dev-2026-11-28-ab39fbf1591b-p20",
-  "source_sha256": "ab39fbf1591b545654e2c6b9d5c153796367ff8ec21ca515850629057a9bf257",
+  "generation_id": "models-dev-2026-11-29-96c53b284b0e-p21",
+  "source_sha256": "96c53b284b0e9ea986853f578dd5066a7aa20004fb03700b389bcc82bdb2a5d5",
   "bindings": [
     {
       "provider_definition_id": "openai",

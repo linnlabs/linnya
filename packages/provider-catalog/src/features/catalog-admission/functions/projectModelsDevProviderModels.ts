@@ -5,8 +5,16 @@ import type {
 import type { ModelsDevModel, ModelsDevProvider } from '../definitions/modelsDevSource';
 import type { ProviderAdmissionPolicy } from '../definitions/providerAdmissionPolicy';
 
+/**
+ * 能做一轮文字对话的上游用途。`image` 留着：聚合平台经对话接口出图的模型照样文字回复；
+ * 有生图 route 的 connection 已先按输出模态把它们分走。realtime（只走 Live API）、embedding、
+ * transcription、speech 等，以及上游以后新增的类型，默认不进对话目录。
+ */
+const LANGUAGE_CATALOG_MODEL_TYPES: ReadonlySet<string> = new Set(['chat', 'image']);
+
 function projectModel(model: ModelsDevModel): ProviderModelDefinition | undefined {
   if (model.status === 'deprecated') return undefined;
+  if (model.type !== undefined && !LANGUAGE_CATALOG_MODEL_TYPES.has(model.type)) return undefined;
   if (model.modalities?.output && !model.modalities.output.includes('text')) return undefined;
   if (model.limit.context === 0 || model.limit.output === 0) return undefined;
 

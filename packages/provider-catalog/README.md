@@ -201,6 +201,12 @@ Host 在用户刷新模型时可以调用公开的 `projectLiveProviderModelMeta
 没有 models.dev 来源、目标 Provider 缺失或非法都会明确报错，不回退到旧 bundled 资料。
 
 该投影返回可用的语言模型资料：弃用、非文本输出、零容量模型会被排除。
+
+发布目录和这个投影都按 models.dev 的 `type`（上游用途分类）取对话模型：未标注、`chat`、`image` 进目录；
+`realtime`（只走 Live API）、`embedding`、`transcription`、`speech` 等，以及上游以后新增的类型都不进。
+`image` 保留，是因为聚合平台通过对话接口出图的模型照样能文字回复。输出含 `audio` 本身不算排除理由，
+全模态模型能正常文字对话。上游没标 type、又确实不是对话模型的（例如 Google 的 Lyria 音乐生成），
+在对应 policy 的 `excluded_model_ids` 里逐个排除并写明解除条件。
 实时资料查询不按 models.dev 的 `tool_call` 标记过滤；官方发现已经确认的工具能力不能被第三方目录的缺失或否定标记覆盖。
 Host 只按精确 ID 补充缺失的容量等资料，官方响应决定实际能力。发布目录仍执行原来的 `requires_tool_call` 准入，二者共用资料校验与 route 审查。
 实际可用模型 ID 必须由供应商的实时 API 决定；Host 只能按精确 ID 合并资料，不能把 models.dev 列表当作供应商当前可用模型。
