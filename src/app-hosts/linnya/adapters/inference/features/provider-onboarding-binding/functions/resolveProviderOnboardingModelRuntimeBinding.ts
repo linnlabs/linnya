@@ -1,5 +1,6 @@
 import type {
   ProviderOnboardingRuntimeBinding,
+  ResolvedProviderOnboardingImageRuntimeBinding,
   ResolvedProviderOnboardingModelRuntimeBinding,
 } from '../definitions/providerOnboardingRuntimeBinding';
 
@@ -19,5 +20,20 @@ export function resolveProviderOnboardingModelRuntimeBinding(
     auth_profile: binding.auth_profile,
     route_profile_id: modelBinding?.route_profile_id ?? binding.default_route_profile_id,
     ...(modelBinding?.input_policy ? { input_policy: modelBinding.input_policy } : {}),
+  };
+}
+
+/** connection 没声明生图 route 时返回 undefined：公开目录不会给它列生图模型。 */
+export function resolveProviderOnboardingImageRuntimeBinding(
+  binding: ProviderOnboardingRuntimeBinding
+): ResolvedProviderOnboardingImageRuntimeBinding | undefined {
+  if (!binding.image_generation_route_profile_id) return undefined;
+  return {
+    provider_definition_id: binding.provider_definition_id,
+    provider_connection_definition_id: binding.provider_connection_definition_id,
+    endpoint_id: binding.endpoint_id,
+    base_url: binding.default_base_url,
+    auth_profile: binding.auth_profile,
+    route_profile_id: binding.image_generation_route_profile_id,
   };
 }

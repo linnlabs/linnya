@@ -20,6 +20,7 @@ import type {
   ProviderOnboardingUseCase,
 } from '../definitions/providerOnboardingPorts';
 import { getLogger } from 'src/shared/logger';
+import { buildDirectProviderImageModelRegistration } from '../functions/buildDirectProviderImageModelRegistration';
 import { buildDirectProviderModelRegistration } from '../functions/buildDirectProviderModelRegistration';
 import { buildRefreshedDirectProviderModel } from '../functions/buildRefreshedDirectProviderModel';
 import { findReusableDirectProviderEndpoint } from '../functions/findReusableDirectProviderEndpoint';
@@ -37,6 +38,7 @@ import {
   resolveProviderCredentialReference,
   resolveReusableProviderCredentialPolicy,
 } from '../functions/resolveProviderCredentialBoundary';
+import { resolveDirectProviderRegistrationTarget } from '../functions/resolveDirectProviderRegistrationTarget';
 import { repairUnadmittedProviderModels } from './repairUnadmittedProviderModels';
 import { resolveProviderOnboardingModelRuntimeBinding } from 'src/app-hosts/linnya/adapters/inference';
 import type { ModelConfig } from 'src/domains/model-catalog';
@@ -107,19 +109,29 @@ export function createProviderOnboardingUseCase(
       );
     }
 
-    const providerModel =
+    const languageModel =
       discoveredProviderModel ??
       (dependencies.discoveredModels.readAvailable(connection.id) ?? connection.models).find(
         model => model.id === command.provider_model_id
       );
-    if (!providerModel) {
+    // 生图模型只来自安装包目录（在线发现与账号目录只列对话模型），同一 ID 不会同时出现在两个列表。
+    const imageModel =
+      languageModel || discoveredProviderModel
+        ? undefined
+        : connection.image_models?.find(model => model.id === command.provider_model_id);
+    const selectedModel = languageModel
+      ? ({ kind: 'language', model: languageModel } as const)
+      : imageModel
+        ? ({ kind: 'image', model: imageModel } as const)
+        : undefined;
+    if (!selectedModel) {
       throw new ProviderOnboardingError(
         'provider_onboarding.model_not_found',
         '该 Provider 中不存在所选模型',
         404
       );
     }
-    if (providerModel.id !== command.provider_model_id) {
+    if (selectedModel.model.id !== command.provider_model_id) {
       throw new ProviderOnboardingError(
         'provider_onboarding.model_not_found',
         '账号目录模型与注册命令不一致',
@@ -134,7 +146,9 @@ export function createProviderOnboardingUseCase(
         500
       );
     }
-    const modelBinding = resolveProviderOnboardingModelRuntimeBinding(binding, providerModel.id);
+    const target = resolveDirectProviderRegistrationTarget(binding, selectedModel);
+    const providerModel = target.model;
+    const modelBinding = target.binding;
 
     const authMethod = resolveProviderOnboardingAuthMethod(connection);
     if (!authMethod) {
@@ -224,11 +238,9 @@ export function createProviderOnboardingUseCase(
     const endpointResourceId = reusableEndpoint?.id ?? dependencies.idFactory.create();
     const configuredProviderId = configuredProvider?.id ?? dependencies.idFactory.create();
     const registrationIntentId = dependencies.idFactory.create();
-    const plan = buildDirectProviderModelRegistration({
+    const registrationInput = {
       modelId,
       endpointResourceId,
-      providerModel,
-      binding: modelBinding,
       displayName: command.display_name,
       credentialSecret: command.api_key,
       credentialReference: resolveProviderCredentialReference({
@@ -237,7 +249,19 @@ export function createProviderOnboardingUseCase(
         configuredProviderId,
       }),
       reusableEndpoint,
-    });
+    };
+    const plan =
+      target.kind === 'language'
+        ? buildDirectProviderModelRegistration({
+            ...registrationInput,
+            providerModel: target.model,
+            binding: target.binding,
+          })
+        : buildDirectProviderImageModelRegistration({
+            ...registrationInput,
+            imageModel: target.model,
+            binding: target.binding,
+          });
     const inferenceEndpointId =
       plan.inferenceEndpoint.kind === 'existing'
         ? plan.inferenceEndpoint.inference_endpoint_id

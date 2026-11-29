@@ -1,7 +1,7 @@
 # Image Generation Domain
 
 `image-generation`
-拥有“请求生成多少张什么尺寸的图片，以及返回的图片字节是否满足业务合同”这一独立领域边界。它不认识 Vercel
+拥有“请求生成多少张什么形状的图片、带哪些参考图，以及返回的图片字节是否满足业务合同”这一独立领域边界。它不认识 Vercel
 AI SDK、Provider HTTP 形状、Model Catalog、文件系统或 Assets。
 
 ## 目录与职责
@@ -10,7 +10,7 @@ AI SDK、Provider HTTP 形状、Model Catalog、文件系统或 Assets。
 image-generation/
 ├── features/generation/
 │   ├── definitions/       # ImageGenerationPort、请求/结果与稳定失败
-│   ├── functions/         # 尺寸 preflight、结果数量/字节不变量
+│   ├── functions/         # 形状（尺寸或宽高比）preflight、参考图与结果不变量
 │   └── index.ts           # feature 公开面
 ├── index.ts               # domain 唯一跨域入口
 └── README.md
@@ -19,8 +19,12 @@ image-generation/
 本 domain 负责：
 
 - 定义不含 SDK 类型的 `ImageGenerationPort`；
+- 画面形状二选一：`WxH`/`2K` 尺寸或 `16:9` 宽高比。模型约束声明了 `allowed_aspect_ratios`
+  的只接宽高比，否则只接尺寸；给错一种在请求前失败，不让 Provider 把它静默丢进 warnings；
 - 接纳模型目录明确列出的 `2K/4K` 等 Provider 原生尺寸；
 - 对 `WxH` 尺寸执行最小/最大像素数校验；
+- 参考图是已解码字节，最多 `IMAGE_GENERATION_MAX_REFERENCE_IMAGES` 张（与工具 schema 共用
+  `@app/schemas` 的同一常量），空字节在请求前失败；
 - 保证 Provider 返回图片数量等于业务请求、每张字节非空；
 - 向上层暴露稳定的 aborted/transport/provider/protocol 失败分类。
 
@@ -67,6 +71,10 @@ capability 中硬编码默认模型。当前聊天模型是否能看图只决定
 - Provider
   capability 必须返回字节。临时 URL 不能穿过 port，也不能绕过 Assets 的真实解码和像素/字节门禁。
 - 不支持的参数不能继续出现在工具 schema 中。新增参数时必须同时明确 route 能力、Provider 映射与业务测试。
+  `generate_image` 按当前模型只暴露 `size` 或 `aspect_ratio` 之一；`images`（参考图 locator）只在
+  Host 确认模型支持参考图时出现，传了不支持的参数直接报错，不忽略。
+- 透明底不在 Provider 侧做：多数模型不输出真实 alpha。工具描述要求纯色键控底，再用
+  `linnya image slice` 本地抠图（见 core-cli）。
 - 测试以尺寸准入、Provider 请求次数、结果数量和发布后的真实媒体事实为主，不锁实现目录或文案快照。
 
 日常修改至少运行：

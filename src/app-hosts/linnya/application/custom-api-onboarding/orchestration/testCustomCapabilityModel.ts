@@ -66,7 +66,7 @@ export async function testCustomCapabilityModel(
       }).generate({
         modelId: model.id,
         prompt: 'A small green circle on a plain white background.',
-        size: command.image_sizes?.[0] ?? '1024x1024',
+        shape: { kind: 'size', size: command.image_sizes?.[0] ?? '1024x1024' },
         count: 1,
         signal,
       });

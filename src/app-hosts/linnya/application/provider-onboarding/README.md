@@ -31,6 +31,16 @@ Go 的启动恢复不刷新 bundled 元数据，因此仅重启不会保证旧�
 在线新模型也经过相同 membership 校验、已验收 binding、endpoint/credential 复用和 durable intent。
 缺少能力资料的候选只显示在设置页，不能绕过注册准入。外部发现不能修改调用 URL、认证或协议。
 
+## 生图模型
+
+公开目录的 `image_models` 走同一条 `registerDirectProviderModel` 主链：注册命令按模型所在列表分派到对话或生图
+（`functions/resolveDirectProviderRegistrationTarget`），生图模型由 `buildDirectProviderImageModelRegistration`
+投影成 `capabilities: ['image_generation']` 的 ModelConfig，route 由 binding 的 `image_generation_route_profile_id`
+与 connection 默认 base URL/认证构造，尺寸或宽高比约束取 route profile 的协议事实。生图 route profile 与对话不同，
+所以单独建（或按 route 复用）一个 endpoint，凭据仍是 connection 的同一份 Key；首次连接自动启用的模型只从对话模型里选。
+生图模型只来自安装包目录：在线发现与账号目录只列对话模型。“刷新”只更新对话模型的元数据，停用修复也只按对话模型
+定义重建，停用的生图模型只能删除后重新启用。
+
 ## 固定流程
 
 ```text

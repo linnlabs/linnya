@@ -38,6 +38,11 @@ export function assertProviderCatalogProjectionConsistency(
         `Provider runtime binding connection 未进入公开目录: ${binding.provider_connection_definition_id}`
       );
     }
+    if (connection.image_models && !binding.image_generation_route_profile_id) {
+      throw new Error(
+        `Connection ${binding.provider_connection_definition_id} 公开了生图模型，但 runtime binding 没有生图 route`
+      );
+    }
     const publicModelIds = new Set(connection.models.map(model => model.id));
     for (const modelBinding of binding.model_route_bindings ?? []) {
       if (!publicModelIds.has(modelBinding.model_id)) {

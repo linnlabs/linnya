@@ -136,7 +136,9 @@ export function createModelPickerUseCase(
         dependencies.discoveredModels.readAvailable(
           configuredProvider.provider_connection_definition_id
         ) ?? catalogEntry?.connection.models;
-      if (!availableModels?.some(model => model.id === providerModelId)) {
+      const isImageModel =
+        catalogEntry?.connection.image_models?.some(model => model.id === providerModelId) ?? false;
+      if (!isImageModel && !availableModels?.some(model => model.id === providerModelId)) {
         throw new ModelPickerError(
           'model_picker.provider_model_not_found',
           'Provider 目录模型不存在',

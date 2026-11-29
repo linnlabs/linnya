@@ -263,6 +263,29 @@ function projectConfiguredProvider(
       },
     ];
   });
+  // 生图模型只来自安装包目录，与对话模型同一行样式；不进对话菜单（菜单只取 chat 能力）。
+  const imageCatalogModels = (connection.image_models ?? []).flatMap(
+    (definition): ModelPickerProviderModel[] => {
+      const existing = associationsByProviderModelId.get(definition.id);
+      const materialized = existing ? projectAssociatedProviderModel(existing, input) : undefined;
+      if (materialized) return [materialized];
+      if (existing && unadmittedById.has(existing.model_config_id)) return [];
+      return [
+        {
+          materialized: false,
+          provider_model_id: definition.id,
+          display_name: definition.display_name,
+          picker_enabled: false,
+          runtime_available: false,
+          capabilities: ['image_generation'],
+          image_input: false,
+        },
+      ];
+    }
+  );
+  const imageDefinitionNames = new Map(
+    (connection.image_models ?? []).map(definition => [definition.id, definition.display_name])
+  );
   // 能否修复与修复用例同一规则：connection 支持按定义重建，且当前定义里仍有这个模型。
   const repairableConnection = canRepairUnadmittedProviderModels(connection);
   const availableDefinitions = new Map(
@@ -277,16 +300,20 @@ function projectConfiguredProvider(
     return [
       projectUnadmittedModel(
         entry,
-        definition?.display_name ?? association.provider_model_id,
+        definition?.display_name ??
+          imageDefinitionNames.get(association.provider_model_id) ??
+          association.provider_model_id,
+        // 修复用例只按对话模型定义重建；停用的生图模型只能删除后重新启用。
         repairableConnection && definition !== undefined
       ),
     ];
   });
-  const knownProviderModelIds = new Set(
-    candidates.map(candidate =>
+  const knownProviderModelIds = new Set([
+    ...candidates.map(candidate =>
       candidate.status === 'available' ? candidate.definition.id : candidate.id
-    )
-  );
+    ),
+    ...imageDefinitionNames.keys(),
+  ]);
   const removedCatalogModels = provider.models
     .filter(association => !knownProviderModelIds.has(association.provider_model_id))
     .flatMap(association => projectAssociatedProviderModel(association, input) ?? []);
@@ -321,7 +348,7 @@ function projectConfiguredProvider(
     picker_enabled: providerVisible(provider, input),
     credential_available: credential.available,
     ...(credential.reason ? { credential_unavailable_reason: credential.reason } : {}),
-    models: [...catalogModels, ...removedCatalogModels, ...accountModels],
+    models: [...catalogModels, ...imageCatalogModels, ...removedCatalogModels, ...accountModels],
     unadmitted_models: unadmittedModels,
   };
 }

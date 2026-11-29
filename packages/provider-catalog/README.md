@@ -130,8 +130,28 @@ route 时同步失败，不能根据上游 `npm`、`api` 或 `shape`
 binding 指向它，同步继续报错，维护者必须核对弃用事实、显式移除 binding 并提升 policy
 version。
 
+2026-11-29 起 models.dev 给 Go 的每个模型都标注协议路径。`model_admission.default_route_override_api_urls`
+登记人工核对过、等同默认 route 的路径（目前只有 OpenAI 兼容前缀 `/inference/go/openai/v1`）：只写了这个路径、
+没有 `npm`/`shape` 的覆盖按默认 Chat 接纳，与过去未标注时相同；带 `npm` 的覆盖仍要逐个写显式 binding。
+这条规则只放宽“路径相同的重复标注”，不放宽协议判断。运行时 base URL 暂不迁到新前缀（无凭据探测新旧路径返回相同），
+迁移要带 Key 实测后单独变更。
+
 公开资产禁止出现 package、capability ID、API surface 和 auth
 profile。Renderer 不能从模型名、URL 或上游 package 建议推断协议。
+
+## 生图模型
+
+声明了 `image_generation` 的 connection 会多出 `image_models` 列表，与对话模型分列：同一模型只属于一种用途，
+进了 `image_models` 就不再出现在 `models`。名单来自 models.dev 的输出模态（输出含 `image`）且未弃用；
+`model_id_prefix` 只记录官方 package 的协议限制（`@ai-sdk/google` 的生图入口只接受 `gemini-` 模型，
+同样输出图片的 Deep Research 因此留在对话模型里）。没有声明的 connection（如聚合平台）规则不变。
+
+生图模型与对话模型共用 connection 的 Key、base URL 和认证方式；runtime binding 只多一个
+`image_generation_route_profile_id`，指向已通过受控 HTTP conformance 的官方 package route。公开目录只记身份与发布状态，
+尺寸/宽高比和参考图能力属于 Host route 与官方 SDK 声明，不进目录。
+
+当前接入 OpenAI API、Google Gemini、xAI 三个 connection。2026-11-29 同步时 models.dev 把 `openai` 下的
+gpt-image 全部标为 deprecated、2.5 系列尚未收录，所以 OpenAI 的生图名单为空；上游补齐后同步即出现，不在本地维护模型表。
 
 ## Runtime binding 消费边界
 
