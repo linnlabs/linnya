@@ -16,6 +16,19 @@ interface Fade {
   readonly target: CanvasBitmapLayer;
 }
 
+/**
+ * 旧层在替换进度 progress 时的透明度。新层画在旧层上面；正文位图是透明底上的字。
+ * - 旧层和新层一样线性变化：新旧都有的笔画合起来只剩 1 - p(1 - p)，中点少四分之一，
+ *   正文只改一处，整张卡没变的字也会一起淡一下。
+ * - 旧层一直不退：笔画边缘的半透明像素叠了两层，字会变粗变深，结束时又突然变回去。
+ * 两头的偏差方向相反，1 - p³ 落在中间：实测卡面平均亮度的偏移从线性的 3.3 降到 0.7 以内
+ *（255 级，p⁶ 是反方向的 1.8）。完全没有偏差要把两层先加权合成到离屏纹理再画，
+ * 为 120ms 的过渡给每张卡加一次离屏绘制不值得。只在旧图里有的像素仍在结束前退完。
+ */
+export function canvasRetiringBitmapAlpha(progress: number): number {
+  return 1 - progress ** 3;
+}
+
 /** 只在真实旧/新位图共存时运行；120ms任务脉冲只改alpha，不排版、不进入纯绘制RAF。 */
 export class CanvasBitmapFades {
   private readonly fades = new Map<CanvasCardId, Fade>();
@@ -46,8 +59,9 @@ export class CanvasBitmapFades {
   }
   private advance(fade: Fade, now: number): boolean {
     const progress = Math.min(1, (now - fade.started) / CANVAS_BITMAP_FADE_MS);
+    const retiring = canvasRetiringBitmapAlpha(progress);
     for (const previous of fade.previous)
-      setCanvasBitmapLayerAlpha(previous.layer, previous.from * (1 - progress));
+      setCanvasBitmapLayerAlpha(previous.layer, previous.from * retiring);
     setCanvasBitmapLayerAlpha(fade.target, progress);
     return progress === 1;
   }
