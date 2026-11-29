@@ -401,7 +401,7 @@ createTable({
 - 线性渐变优先使用 `direction`，例如 `to-bottom` 表示向下；与 `angle` 二选一。角度为 0° →、90° ↓、180° ←、270° ↑，顺时针，**不是 CSS 角度**。斜向例子 `angle: 30` 从右方向下旋转；非正方形会按 OOXML scaled 语义进一步受宽高比缩放。
 - 每页必须在顶层显式调用一次 `createSlide()`，按源码顺序传入 compose。不要在 helper、循环或条件中创建页；分页读取、搜索和源码定位依赖每页对应的源码行区间。helper 可复用页内节点。
 
-Shape/Image 可声明 `role: "background" | "decoration"` 表达构图意图，并用 `bleed` 指定允许越出画布的英寸数。角色不改变图片 `decorative` 的无障碍语义。Text 的辅助信息可用 `role: "footnote" | "source" | "page-number"`，避免占用正文的字体层级统计；图注和图上标签用 `role: "caption" | "label"`。inspect 按角色取字号下限：脚注、来源、页码最低，图注、标签其次，不写角色按正文。
+Shape/Image 可声明 `role: "background" | "decoration"` 表达构图意图，并用 `bleed` 指定允许越出画布的英寸数。角色不改变图片 `decorative` 的无障碍语义。Text 的辅助信息可用 `role: "footnote" | "source" | "page-number"`，避免占用正文的字体层级统计；图注和图上标签用 `role: "caption" | "label"`。铺在照片上的巨型序号、淡化水印字这类不供阅读的装饰字用 `role: "decoration"`：可以与照片、标题叠放，不计入字体层级、字体族与对比度检查；有意贴边出血时同样用 `bleed` 写允许越出的英寸数。inspect 按角色取字号下限：脚注、来源、页码最低，图注、标签其次，装饰字与不写角色都按正文。
 
 ### 页面身份规则
 

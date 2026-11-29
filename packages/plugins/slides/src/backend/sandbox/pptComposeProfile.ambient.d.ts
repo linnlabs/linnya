@@ -743,9 +743,13 @@ interface LayoutTextConfig extends FlexProps, LayoutAuthoringTargetConfig {
   /**
    * 文字角色，决定 inspect 用哪一档字号下限。
    * `footnote` / `source` / `page-number`：页边辅助信息，不计入正文的字体层级与字体族数量；
-   * `caption` / `label`：图注、图上标签等小字说明。不写按正文检查。
+   * `caption` / `label`：图注、图上标签等小字说明；
+   * `decoration`：不供阅读的装饰字，例如铺在照片上的巨型序号、淡化水印字。可以与其他元素叠放，
+   * 不计入字体层级、字体族与对比度检查，字号下限仍按正文。不写按正文检查。
    */
-  role?: 'footnote' | 'source' | 'page-number' | 'caption' | 'label';
+  role?: 'footnote' | 'source' | 'page-number' | 'caption' | 'label' | 'decoration';
+  /** 允许超出画布的英寸数，默认零；装饰字有意贴边出血时写。 */
+  bleed?: number;
   content?: string | LayoutTextRun[];
   fontSize?: number;
   fontWeight?: 'bold' | 'normal' | number;
