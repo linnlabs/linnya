@@ -10,7 +10,8 @@ import {
   type AgentSkillSetupView,
   type AgentSkillTargetId,
 } from '@app/schemas/agent-skill';
-import { resolveInstalledCliLauncherPath } from 'src/app-hosts/linnya/adapters/conversation-control-bridge';
+// 直接引用这个只依赖 node:path 的文件：经适配器的 index 引入会把控制桥的 HTTP 服务（express）打进主进程包。
+import { resolveInstalledCliLauncherPath } from 'src/app-hosts/linnya/adapters/conversation-control-bridge/functions/createInstalledCliLauncher';
 
 async function exists(target: string): Promise<boolean> {
   return access(target).then(() => true, () => false);
