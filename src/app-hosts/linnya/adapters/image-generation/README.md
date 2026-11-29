@@ -40,6 +40,11 @@ capability、写安全 outbound diagnostics，并把结果投影为 Provider-neu
 | `ai-sdk:google-image-generation` | `@ai-sdk/google`（只支持 `gemini-` 模型） | 宽高比 | 正式 Google Gemini |
 | `ai-sdk:xai-image-generation` | `@ai-sdk/xai` | 宽高比 | 正式 xAI |
 
+`@ai-sdk/openai`、`@ai-sdk/google`、`@ai-sdk/xai` 同时是语言 adapter package
+（`@linnlabs/linnkit-provider-ai-sdk`）的依赖；Host 只为生图在上面这张对照表里导入它们，根
+`package.json` 声明的版本必须与 adapter package 相同，升级时两边一起改（`guard:provider-package-boundary`
+检查导入位置与版本一致）。
+
 `endpoint_id` 作为本次 AI SDK 实例的 endpoint identity，但不允许反向决定 capability。
 兼容接口的原生 `2K/4K` 尺寸通过 provider options 进入 SDK codec，`WxH` 使用 AI SDK 标准 size；
 兼容接口响应必须是 `b64_json`，不接受 URL 回退。尺寸/宽高比的可选值是 route profile 的协议事实
