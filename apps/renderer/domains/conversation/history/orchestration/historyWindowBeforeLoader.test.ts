@@ -69,6 +69,7 @@ describe('loadHistoryWindowBefore', () => {
         citation_dependencies: {},
         latest_context_usage: null,
         leading_turn: { user_message_id: 'user-long' },
+        foldable_turn_ids: [],
         has_more_before: true,
         has_more_after: false,
         prev_cursor: 42,

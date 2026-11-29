@@ -68,6 +68,16 @@ export function resolveToolUiConfigWithKey(
 }
 
 /**
+ * 声明了某种活动类别的工具名。历史窗口按收起读取时，用它告诉后端哪些工具的结果要留在外面。
+ * 别名条目要看参数才知道落到哪张卡，后端判断不了，这里不算；目前没有别名落到交付成果类卡片。
+ */
+export function listToolNamesWithActivity(activity: ToolUiActivity): string[] {
+  return Object.entries(getToolUiRegistry())
+    .filter(([, entry]) => !isAliasConfig(entry) && entry.activity === activity)
+    .map(([toolName]) => toolName);
+}
+
+/**
  * 状态行与终态折叠读取工具 owner 声明的活动类别。已 admission 的消息按固定 uiKey 读取，
  * 与工具卡选择配置的方式一致；没有声明时返回 undefined，由调用方落到通用文字。
  */

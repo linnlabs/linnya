@@ -95,6 +95,7 @@ mapper 把 snapshot 绑定到不可变 message row。store 不解析 citation、
 ### 2.5 最新上下文用量依赖
 
 所有 ready 窗口响应携带 `latest_context_usage`（来源 user_message_id、sort_seq、timestamp 和正式 usage，或 null）。 同样携带 `leading_turn`（窗口第一行之前最近一轮的 `user_message_id` 与 `agent_work`，或 null），供界面在窗口从一轮中段开始时按整轮呈现。
+窗口读取还可以声明按收起的轮次读取（`collapse`、`full_turns`、`kept_tools`）：正常结束的轮次不返回过程行，窗口容量只算看得见的行，响应携带 `foldable_turn_ids`；不声明时返回全部行。规则见 UI projection README。
 它从当前 user_input read model 按序读取最近成功 Prompt，不受 messages 范围限制。SQLite 部分索引直接定位来源，
 不重放事件、不扩大窗口、不读取完整用户正文到 Renderer。Renderer 使用共享 strict schema admission，独立保存在窗口快照，
 不回写 live 槽、不计入 320 行上限。切换、preparing、clear 和编辑截断同步移除不再有效的依赖。

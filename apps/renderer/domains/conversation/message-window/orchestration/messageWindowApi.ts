@@ -3,23 +3,31 @@ import { MessageWindowRequestError, type MessageWindowApiPort } from '../definit
 import type { UiMessagesWindowDto, UiMessagesRefreshDto } from '../definitions/uiMessagesDto';
 import { readUiMessagesWindowDto, readUiMessagesRefreshDto } from '../functions/uiMessagesDtoGuards';
 import { isRecord } from '../../utils/typeGuards';
+import { readWindowCollapseQuery } from './windowCollapseScope';
 
 const DEFAULT_LIMIT = 80;
 
 export const messageWindowApi: MessageWindowApiPort = {
   readRefresh(conversationId, query) {
-    const params = new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)]));
+    const { scope_changed: scopeChanged, ...range } = query;
+    const params = new URLSearchParams({
+      ...Object.fromEntries(Object.entries(range).map(([key, value]) => [key, String(value)])),
+      ...(scopeChanged ? { scope_changed: 'true' } : {}),
+      ...readWindowCollapseQuery(conversationId),
+    });
     return requestWindow(conversationId, `ui-messages/refresh?${params.toString()}`, readUiMessagesRefreshDto);
   },
 
   readTail(conversationId, limit) {
-    return requestWindow(conversationId, `ui-messages/tail?limit=${encodeURIComponent(String(limit))}`);
+    const params = new URLSearchParams({ limit: String(limit), ...readWindowCollapseQuery(conversationId) });
+    return requestWindow(conversationId, `ui-messages/tail?${params.toString()}`);
   },
 
   readBefore(conversationId, cursor, limit) {
     const params = new URLSearchParams({
       cursor: String(cursor),
       limit: String(limit),
+      ...readWindowCollapseQuery(conversationId),
     });
     return requestWindow(conversationId, `ui-messages/before?${params.toString()}`);
   },
@@ -28,6 +36,7 @@ export const messageWindowApi: MessageWindowApiPort = {
     const params = new URLSearchParams({
       cursor: String(cursor),
       limit: String(limit),
+      ...readWindowCollapseQuery(conversationId),
     });
     return requestWindow(conversationId, `ui-messages/after?${params.toString()}`);
   },
@@ -36,6 +45,7 @@ export const messageWindowApi: MessageWindowApiPort = {
     const params = new URLSearchParams({
       anchor_message_id: anchorMessageId,
       limit: String(limit),
+      ...readWindowCollapseQuery(conversationId),
     });
     return requestWindow(conversationId, `ui-messages/around?${params.toString()}`);
   },

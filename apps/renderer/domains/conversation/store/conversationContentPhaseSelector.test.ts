@@ -117,7 +117,7 @@ describe('useConversationContentPhaseSelector', () => {
     const windowStore = useMessageWindowStore();
     windowStore.replaceWithSnapshot({
       conversationId: 'conv-window-phase', rows: [mapUiMessageDtoToWindowRow(dto, 1)],
-      latestContextUsage: null, leadingTurn: null, revision: 1, hasMoreBefore: true, hasMoreAfter: false, prevCursor: 1,
+      latestContextUsage: null, leadingTurn: null, foldableTurnIds: [], revision: 1, hasMoreBefore: true, hasMoreAfter: false, prevCursor: 1,
     });
     expect(windowStore.rows).toHaveLength(1);
     expect(windowStore.prevCursor).toBe(1);
@@ -142,7 +142,7 @@ describe('useConversationContentPhaseSelector', () => {
       windowStore.replaceWithSnapshot({
         conversationId: 'conv-window-phase',
         rows: [createWindowRow()],
-        latestContextUsage: null, leadingTurn: null,
+        latestContextUsage: null, leadingTurn: null, foldableTurnIds: [],
         hasMoreBefore: true,
         hasMoreAfter: false,
         prevCursor: 1,
@@ -166,7 +166,7 @@ describe('useConversationContentPhaseSelector', () => {
     windowStore.replaceWithSnapshot({
       conversationId: 'conv-window-phase',
       rows: [createWindowRow()],
-      latestContextUsage: null, leadingTurn: null,
+      latestContextUsage: null, leadingTurn: null, foldableTurnIds: [],
       hasMoreBefore: true,
       hasMoreAfter: false,
       prevCursor: 1,
@@ -189,7 +189,7 @@ describe('useConversationContentPhaseSelector', () => {
     windowStore.replaceWithSnapshot({
       conversationId: 'conv-window-phase',
       rows: [createWindowRow()],
-      latestContextUsage: null, leadingTurn: null,
+      latestContextUsage: null, leadingTurn: null, foldableTurnIds: [],
       hasMoreBefore: true,
       hasMoreAfter: false,
       prevCursor: 1,

@@ -140,6 +140,7 @@ export const useMessageWindowStore = defineStore('messageWindow', {
     rows: [],
     latestContextUsage: null,
     leadingTurn: null,
+    foldableTurnIds: [],
     hasMoreBefore: false,
     hasMoreAfter: false,
     prevCursor: undefined,
@@ -158,7 +159,8 @@ export const useMessageWindowStore = defineStore('messageWindow', {
       state.status === 'loading' && state.loadingMode === 'tail'
     ),
     isBackgroundPaging: state => (
-      state.status === 'loading' && (state.loadingMode === 'before' || state.loadingMode === 'after')
+      state.status === 'loading'
+      && (state.loadingMode === 'before' || state.loadingMode === 'after' || state.loadingMode === 'scope')
     ),
     isNavigationLoading: state => (
       state.status === 'loading' && state.loadingMode === 'around'
@@ -172,6 +174,7 @@ export const useMessageWindowStore = defineStore('messageWindow', {
         this.rows = [];
         this.latestContextUsage = null;
         this.leadingTurn = null;
+        this.foldableTurnIds = [];
         this.hasMoreBefore = false;
         this.hasMoreAfter = false;
         this.prevCursor = undefined;
@@ -199,6 +202,7 @@ export const useMessageWindowStore = defineStore('messageWindow', {
       this.rows = [];
       this.latestContextUsage = null;
       this.leadingTurn = null;
+      this.foldableTurnIds = [];
       this.hasMoreBefore = false;
       this.hasMoreAfter = false;
       this.prevCursor = undefined;
@@ -211,6 +215,7 @@ export const useMessageWindowStore = defineStore('messageWindow', {
       const overflow = Math.max(snapshot.rows.length - WINDOW_MAX_ROWS, 0);
       const rows = cloneRows(snapshot.rows).slice(-WINDOW_MAX_ROWS);
       this.leadingTurn = resolveLeadingTurnAfterHeadTrim(snapshot.rows.slice(0, overflow), snapshot.leadingTurn);
+      this.foldableTurnIds = snapshot.foldableTurnIds;
       this.conversationId = snapshot.conversationId;
       this.status = 'ready';
       this.loadingMode = null;
@@ -247,6 +252,7 @@ export const useMessageWindowStore = defineStore('messageWindow', {
       this.latestContextUsage = snapshot.latestContextUsage;
       // 更早的一页接在前面，窗口第一行就是这一页的第一行。
       this.leadingTurn = snapshot.leadingTurn;
+      this.foldableTurnIds = [...new Set([...snapshot.foldableTurnIds, ...this.foldableTurnIds])];
       publishWindowPrependMergePerf({
         beforeCount,
         incomingCount: snapshot.rows.length,
@@ -264,6 +270,7 @@ export const useMessageWindowStore = defineStore('messageWindow', {
       const rows = trimmedCount > 0 ? mergedRows.slice(trimmedCount) : mergedRows;
 
       this.leadingTurn = resolveLeadingTurnAfterHeadTrim(mergedRows.slice(0, trimmedCount), this.leadingTurn);
+      this.foldableTurnIds = [...new Set([...this.foldableTurnIds, ...snapshot.foldableTurnIds])];
       this.conversationId = snapshot.conversationId;
       this.status = 'ready';
       this.loadingMode = null;
@@ -327,6 +334,7 @@ export const useMessageWindowStore = defineStore('messageWindow', {
       this.rows = [];
       this.latestContextUsage = null;
       this.leadingTurn = null;
+      this.foldableTurnIds = [];
       this.hasMoreBefore = false;
       this.hasMoreAfter = false;
       this.prevCursor = undefined;

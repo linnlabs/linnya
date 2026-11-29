@@ -574,7 +574,7 @@ describe('sqlite UI messages reader', () => {
       status: 'ready',
       conversation_id: readyConversationId,
       messages: [],
-      latest_context_usage: null, leading_turn: null,
+      latest_context_usage: null, leading_turn: null, foldable_turn_ids: [],
       citation_dependencies: {},
       has_more_before: false,
       has_more_after: false,
@@ -891,6 +891,157 @@ describe('窗口之前最近的一轮', () => {
       const head = readBefore(db, 'long-run', 3, 80);
       if (head.status !== 'ready') throw new Error('expected ready window');
       expect(head.leading_turn).toBeNull();
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe('按收起的轮次读取窗口', () => {
+  /**
+   * 三轮：一问一答；一轮 400 步的长运行（中途一条插话、一张生成的图片），正常结束；一轮被用户停止的运行。
+   * 返回长运行的结算。
+   */
+  function seedLongConversation(db: Database.Database, conversationId: string): { duration_ms: number; ended_at: number; outcome: string } {
+    seedConversation(db, conversationId);
+    seedProjectionState(db, conversationId, 'ready', 1);
+    const setPayload = (messageId: string, payload: unknown): void => {
+      db.prepare('UPDATE conversation_ui_messages SET payload_json = ? WHERE message_id = ?')
+        .run(JSON.stringify(payload), messageId);
+    };
+    const seedNarration = (messageId: string, sortSeq: number): void => {
+      seedMessage(db, conversationId, { messageId, sortSeq, messageType: 'tool_preamble' });
+      setPayload(messageId, {
+        answer_id: messageId, is_complete: true, completion_reason: 'tool_call', first_token_at: sortSeq * 100,
+      });
+    };
+    const seedTool = (messageId: string, sortSeq: number, toolName: string): void => {
+      seedMessage(db, conversationId, { messageId, sortSeq, messageType: 'tool_calls' });
+      setPayload(messageId, {
+        tool_call_id: `call-${messageId}`, tool_name: toolName, status: 'success', phase: 'complete',
+        data: { ok: true }, started_at: sortSeq * 100 - 10, completed_at: sortSeq * 100,
+      });
+    };
+    seedMessage(db, conversationId, { messageId: 'user-1', sortSeq: 1, messageType: 'user_input' });
+    seedMessage(db, conversationId, { messageId: 'answer-1', sortSeq: 2 });
+    setPayload('user-1', { agent_work: { duration_ms: 900, ended_at: 300, outcome: 'completed' } });
+
+    seedMessage(db, conversationId, { messageId: 'user-2', sortSeq: 3, messageType: 'user_input' });
+    const agentWork = { duration_ms: 2_125_054, ended_at: 9_000, outcome: 'completed' };
+    setPayload('user-2', { agent_work: agentWork });
+    for (let step = 0; step < 200; step += 1) {
+      const seq = 4 + step * 2;
+      seedNarration(`say-${step}`, seq);
+      if (step === 60) {
+        seedMessage(db, conversationId, { messageId: 'steer', sortSeq: seq + 1, messageType: 'user_input' });
+        setPayload('steer', { delivery: 'mid_run' });
+      } else {
+        seedTool(`tool-${step}`, seq + 1, step === 150 ? 'generate_image' : 'shell');
+      }
+    }
+    seedMessage(db, conversationId, { messageId: 'answer-2', sortSeq: 404 });
+
+    seedMessage(db, conversationId, { messageId: 'user-3', sortSeq: 405, messageType: 'user_input' });
+    setPayload('user-3', { agent_work: { duration_ms: 4_000, ended_at: 9_900, outcome: 'cancelled' } });
+    seedNarration('say-stopped', 406);
+    seedTool('tool-stopped', 407, 'shell');
+    return agentWork;
+  }
+
+  const ids = (result: ReturnType<typeof readTail>): string[] => {
+    if (result.status !== 'ready') throw new Error('expected ready window');
+    return result.messages.map(message => message.message_id);
+  };
+  const ready = (result: ReturnType<typeof readTail>) => {
+    if (result.status !== 'ready') throw new Error('expected ready window');
+    return result;
+  };
+
+  it('400 步的一轮收起后，窗口里是完整的一问一答、插话和交付成果；没结束的一轮原样返回', () => {
+    const db = createDb();
+    try {
+      seedLongConversation(db, 'long');
+      const scope = { fullTurnIds: [], keptToolNames: ['generate_image'] };
+
+      const tail = ready(readTail(db, 'long', 80, scope));
+      expect(ids(tail)).toEqual([
+        'user-1', 'answer-1',
+        'user-2', 'steer', 'tool-150', 'answer-2',
+        'user-3', 'say-stopped', 'tool-stopped',
+      ]);
+      // 第一轮没有过程可收，不算收起；第三轮被停止，不收。
+      expect(tail.foldable_turn_ids).toEqual(['user-2']);
+      expect(tail.has_more_before).toBe(false);
+      expect(tail.has_more_after).toBe(false);
+      expect(tail.leading_turn).toBeNull();
+
+      // 不声明收起（CLI、其他读取方）时照旧返回全部行。
+      const plain = ready(readTail(db, 'long', 80));
+      expect(plain.messages).toHaveLength(80);
+      expect(plain.foldable_turn_ids).toEqual([]);
+      expect(plain.has_more_before).toBe(true);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('用户点开的那一轮完整读取，窗口放不下时可以继续往后翻', () => {
+    const db = createDb();
+    try {
+      const agentWork = seedLongConversation(db, 'long');
+      const expanded = { fullTurnIds: ['user-2'], keptToolNames: ['generate_image'] };
+
+      // 点开后界面按当前窗口的第一行重读：从第一轮开始，长运行的过程行进入窗口，装满为止。
+      const refreshed = readWindowRefresh(db, 'long', {
+        known_revision: 1, first_sort_seq: 1, last_sort_seq: 407, follow_tail: true, scope_changed: true,
+      }, expanded);
+      if (refreshed.status !== 'ready') throw new Error('expected ready window');
+      expect(refreshed.messages).toHaveLength(320);
+      expect(refreshed.messages.slice(0, 4).map(message => message.message_id))
+        .toEqual(['user-1', 'answer-1', 'user-2', 'say-0']);
+      // 点开的这一轮仍然标为可收起：窗口装不到它的最终回答，界面靠这个保留“已工作”那一行。
+      expect(refreshed.foldable_turn_ids).toEqual(['user-2']);
+      expect(refreshed.has_more_after).toBe(true);
+
+      const lastSeq = refreshed.messages[refreshed.messages.length - 1]?.sort_seq ?? 0;
+      const rest = ready(readAfter(db, 'long', lastSeq, 200, expanded));
+      expect(ids(rest).slice(-5)).toEqual(['tool-199', 'answer-2', 'user-3', 'say-stopped', 'tool-stopped']);
+      // 这一页从长运行中段开始，带回它的用户消息身份与结算。
+      expect(rest.leading_turn).toEqual({ user_message_id: 'user-2', agent_work: agentWork });
+      expect(rest.foldable_turn_ids).toEqual(['user-2']);
+
+      // 对话没有新内容、收起范围也没变时，后台刷新不重读。
+      expect(readWindowRefresh(db, 'long', {
+        known_revision: 1, first_sort_seq: 1, last_sort_seq: 407, follow_tail: true,
+      }, expanded).status).toBe('unchanged');
+    } finally {
+      db.close();
+    }
+  });
+
+  it('往前翻页和定位都按看得见的行计数，收起的轮次在窗口开头时仍被标出', () => {
+    const db = createDb();
+    try {
+      const agentWork = seedLongConversation(db, 'long');
+      const scope = { fullTurnIds: [], keptToolNames: [] };
+
+      // 只读最后 4 行：窗口从长运行的最终回答开始，它的用户消息在窗口之前。
+      const tail = ready(readTail(db, 'long', 4, scope));
+      expect(ids(tail)).toEqual(['answer-2', 'user-3', 'say-stopped', 'tool-stopped']);
+      expect(tail.has_more_before).toBe(true);
+      expect(tail.leading_turn).toEqual({ user_message_id: 'user-2', agent_work: agentWork });
+      expect(tail.foldable_turn_ids).toEqual(['user-2']);
+
+      // 再往前一页越过 400 步过程，直接拿到开启这一轮的用户消息和更早的一轮。
+      const before = ready(readBefore(db, 'long', 404, 80, scope));
+      expect(ids(before)).toEqual(['user-1', 'answer-1', 'user-2', 'steer']);
+      expect(before.has_more_before).toBe(false);
+      expect(before.foldable_turn_ids).toEqual(['user-2']);
+
+      const around = ready(readAround(db, 'long', 'answer-2', 80, scope));
+      expect(ids(around)).toEqual([
+        'user-1', 'answer-1', 'user-2', 'steer', 'answer-2', 'user-3', 'say-stopped', 'tool-stopped',
+      ]);
     } finally {
       db.close();
     }

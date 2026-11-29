@@ -84,7 +84,7 @@ function commandWindowDto(): UiMessagesWindowReadyDto {
     conversation_id: 'conversation-command-window',
     messages,
     citation_dependencies: {},
-    latest_context_usage: null, leading_turn: null,
+    latest_context_usage: null, leading_turn: null, foldable_turn_ids: [],
     has_more_before: false,
     has_more_after: false,
     prev_cursor: 1,

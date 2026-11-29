@@ -134,6 +134,21 @@ export function useConversationScrollController(params: {
   return {
     mode: computed(() => mode.value),
     showScrollToBottomBtn,
+    /**
+     * 内容不足一屏时没有可滚动的距离，也就不会再有滚动事件来更新这里的状态。
+     * 收起一轮很长的过程后内容一下子变短，“回到底部”按钮和滚动意图要在这里归位。
+     */
+    /**
+     * 用户在当前位置操作内容（点开或收起一轮过程）：之后的行数变化以他正在看的位置为准，
+     * 不再跟到底部。一问一答不足一屏时滚动意图还停在“跟随底部”，不改的话点开几百步过程会直接跳到末尾。
+     */
+    holdReadingPosition: (): void => {
+      mode.value = 'anchored';
+    },
+    settleContentFitsViewport: (): void => {
+      mode.value = 'follow-bottom';
+      showScrollToBottomBtn.value = false;
+    },
     scrollToBottomManual: scrollToBottom,
     navigateToBottom: async (signal: AbortSignal): Promise<boolean> => {
       mode.value = 'follow-bottom';

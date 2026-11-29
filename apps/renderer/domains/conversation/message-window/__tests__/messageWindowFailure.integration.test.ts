@@ -19,7 +19,7 @@ vi.mock('@shared/services/aiService/common', () => ({
 
 function readyWindow(conversationId = 'conversation-load'): UiMessagesWindowReadyDto {
   return {
-    success: true, conversation_id: conversationId, messages: [], latest_context_usage: null, leading_turn: null,
+    success: true, conversation_id: conversationId, messages: [], latest_context_usage: null, leading_turn: null, foldable_turn_ids: [],
     has_more_before: false, has_more_after: false, revision: 1, citation_dependencies: {},
   };
 }

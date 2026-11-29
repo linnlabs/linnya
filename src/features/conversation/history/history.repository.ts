@@ -51,14 +51,14 @@ import type {
   ConversationMetadata,
 } from './history.schemas';
 import type { RoutedRuntimeEvent, RuntimeEvent } from '@linnlabs/linnkit/contracts';
-import type { ConversationSelectedAgentId, ConversationUiWindowRefreshQuery } from '@app/schemas';
+import type { ConversationSelectedAgentId, ConversationUiWindowRefreshRange, ConversationUiWindowCollapseScope } from '@app/schemas';
 
 export interface UiMessagesReadRepository {
-  readWindowRefresh(conversationId: string, query: ConversationUiWindowRefreshQuery): UiMessagesRefreshResult;
-  readTail(conversationId: string, limit: number): UiMessagesWindowResult;
-  readBefore(conversationId: string, cursor: number, limit: number): UiMessagesWindowResult;
-  readAfter(conversationId: string, cursor: number, limit: number): UiMessagesWindowResult;
-  readAround(conversationId: string, anchorMessageId: string, limit: number): UiMessagesWindowResult;
+  readWindowRefresh(conversationId: string, query: ConversationUiWindowRefreshRange, scope?: ConversationUiWindowCollapseScope): UiMessagesRefreshResult;
+  readTail(conversationId: string, limit: number, scope?: ConversationUiWindowCollapseScope): UiMessagesWindowResult;
+  readBefore(conversationId: string, cursor: number, limit: number, scope?: ConversationUiWindowCollapseScope): UiMessagesWindowResult;
+  readAfter(conversationId: string, cursor: number, limit: number, scope?: ConversationUiWindowCollapseScope): UiMessagesWindowResult;
+  readAround(conversationId: string, anchorMessageId: string, limit: number, scope?: ConversationUiWindowCollapseScope): UiMessagesWindowResult;
   readRunFinalAnswer(conversationId: string, runId: string): RunFinalAnswerResult;
   readTurnIndex(conversationId: string): ConversationTurnIndexResult;
   readSubrunTrace(
@@ -188,37 +188,45 @@ export class HistoryRepository {
 
   async readUiMessagesRefresh(
     conversationId: string,
-    query: ConversationUiWindowRefreshQuery,
+    query: ConversationUiWindowRefreshRange,
+    scope?: ConversationUiWindowCollapseScope,
   ): Promise<UiMessagesRefreshResult> {
-    return this.requireUiMessagesReader().readWindowRefresh(conversationId, query);
+    return this.requireUiMessagesReader().readWindowRefresh(conversationId, query, scope);
   }
 
-  async readUiMessagesTail(conversationId: string, limit: number): Promise<UiMessagesWindowResult> {
-    return this.requireUiMessagesReader().readTail(conversationId, limit);
+  async readUiMessagesTail(
+    conversationId: string,
+    limit: number,
+    scope?: ConversationUiWindowCollapseScope,
+  ): Promise<UiMessagesWindowResult> {
+    return this.requireUiMessagesReader().readTail(conversationId, limit, scope);
   }
 
   async readUiMessagesBefore(
     conversationId: string,
     cursor: number,
     limit: number,
+    scope?: ConversationUiWindowCollapseScope,
   ): Promise<UiMessagesWindowResult> {
-    return this.requireUiMessagesReader().readBefore(conversationId, cursor, limit);
+    return this.requireUiMessagesReader().readBefore(conversationId, cursor, limit, scope);
   }
 
   async readUiMessagesAfter(
     conversationId: string,
     cursor: number,
     limit: number,
+    scope?: ConversationUiWindowCollapseScope,
   ): Promise<UiMessagesWindowResult> {
-    return this.requireUiMessagesReader().readAfter(conversationId, cursor, limit);
+    return this.requireUiMessagesReader().readAfter(conversationId, cursor, limit, scope);
   }
 
   async readUiMessagesAround(
     conversationId: string,
     anchorMessageId: string,
     limit: number,
+    scope?: ConversationUiWindowCollapseScope,
   ): Promise<UiMessagesWindowResult> {
-    return this.requireUiMessagesReader().readAround(conversationId, anchorMessageId, limit);
+    return this.requireUiMessagesReader().readAround(conversationId, anchorMessageId, limit, scope);
   }
 
   async readRunFinalAnswer(

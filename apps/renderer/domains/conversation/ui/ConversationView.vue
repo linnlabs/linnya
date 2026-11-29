@@ -52,7 +52,7 @@
               @layout-change="handleVirtualTurnLayoutChange"
               @edit-message="handleEditMessage"
               @regenerate-response="handleRegenerateResponse"
-              @toggle-work-fold="turnWorkFold.toggle"
+              @toggle-work-fold="handleToggleWorkFold"
             />
           </div>
         </div>
@@ -125,6 +125,8 @@ interface Props {
   hasMoreAfter?: boolean;
   /** 历史窗口第一行之前最近的一轮；窗口从一轮中段开始时，折叠按它的结算收起开头那些行。 */
   leadingTurn?: ConversationUiWindowLeadingTurn | null;
+  /** 后端判定可收起的轮次；没点开的那些，过程行不在历史窗口里。 */
+  foldableTurnIds?: readonly string[];
   messageWindowStatus?: MessageWindowStatus;
   messageWindowLoadingMode?: MessageWindowLoadMode | null;
   isWindowNavigating?: boolean;
@@ -139,6 +141,7 @@ const props = withDefaults(defineProps<Props>(), {
   hasMoreBefore: false,
   hasMoreAfter: false,
   leadingTurn: null,
+  foldableTurnIds: () => [],
   messageWindowStatus: 'idle',
   messageWindowLoadingMode: null,
   isWindowNavigating: false,
@@ -258,10 +261,15 @@ const turnWorkFold = useTurnWorkFoldRows({
   conversationId: () => props.conversationId,
   rows: visualRows,
   leadingTurn: () => props.leadingTurn,
+  foldableTurnIds: () => props.foldableTurnIds,
   foldRowEstimatedHeight: () => estimationRegistry.message.min,
   isDeliverableTool: message => readToolMessageActivity(message) === 'image',
 });
 const displayRows = turnWorkFold.rows;
+const handleToggleWorkFold = (rootUserMessageId: string): Promise<void> => {
+  holdReadingPosition();
+  return turnWorkFold.toggle(rootUserMessageId);
+};
 // 用户消息在行里时折叠行排在它后面；第一行就是收起的折叠行，说明这一轮的用户消息还在窗口之前。
 const leadingRowsCollapsed = computed(() => {
   const first = displayRows.value[0];
@@ -309,6 +317,8 @@ const {
   navigateToBottom,
   scrollToVisualTurn,
   isUserScrollGestureActive,
+  settleContentFitsViewport,
+  holdReadingPosition,
 } = useConversationScrollController({
   conversationRef,
   scrollContainerRef: virtualScrollElementRef,
@@ -411,6 +421,16 @@ watch(
   () => {
     syncOverlayScrollViewport();
     scheduleOverlayScrollUpdateIfNeeded();
+  },
+  { flush: 'post' },
+);
+
+watch(
+  // 窗口正在重读时行数只是过渡状态（收起后过程行先隐去、后面的轮次还没读回来），等它读完再判断。
+  () => props.messageWindowStatus === 'ready'
+    && virtualViewportHeight.value > 0 && virtualTotalHeight.value <= virtualViewportHeight.value,
+  (contentFits) => {
+    if (contentFits) settleContentFitsViewport();
   },
   { flush: 'post' },
 );

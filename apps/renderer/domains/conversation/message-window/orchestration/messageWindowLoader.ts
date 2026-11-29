@@ -127,6 +127,50 @@ export async function refreshCurrentWindow(
   return 'updated';
 }
 
+/**
+ * 收起范围变了（用户点开或收起一轮）：按新范围重读当前这一段窗口。
+ *
+ * 这是一次正式的窗口请求，不是后台刷新：收起时界面先把过程行隐去，内容一下子变短，
+ * 如果窗口仍是 ready，视图会立刻去补页，和这次重读同时改窗口。占住加载状态后，
+ * 补页等重读完成、窗口内容确定了再判断。对话没有新内容时 revision 不变，所以带 scope_changed。
+ */
+export async function reloadWindowScope(
+  conversationId: string,
+  deps: MessageWindowLoaderDeps,
+): Promise<'replaced' | 'preparing' | 'superseded'> {
+  const store = deps.store ?? useMessageWindowStore();
+  if (store.conversationId !== conversationId || store.status !== 'ready' || store.revision === null) {
+    return 'superseded';
+  }
+  const rows = store.rows;
+  const range = {
+    known_revision: store.revision,
+    first_sort_seq: rows[0]?.sortSeq ?? 0,
+    last_sort_seq: rows[rows.length - 1]?.sortSeq ?? 0,
+    // 从窗口第一行起读到装满为止，不以原来的末行为界：收起一轮后，原末行之前可能只剩一两行，
+    // 这一轮的最终回答和后面的轮次都在它之后。
+    follow_tail: true,
+    scope_changed: true,
+  };
+  const request = beginWindowRequest(store, conversationId, 'scope');
+  try {
+    const dto = await (deps.api ?? messageWindowApi).readRefresh(conversationId, range);
+    if (!isCurrentWindowRequest(request)) return 'superseded';
+    if ('status' in dto) {
+      // 重建期间保留已读窗口；用户的选择已经记下，下一次读取会按它来。
+      store.cancelLoading();
+      return 'preparing';
+    }
+    applyWindowResponse(dto, store, 'replace', deps.readLiveMessages);
+    return 'replaced';
+  } catch (error) {
+    if (isCurrentWindowRequest(request)) recordWindowFailure(request, error);
+    throw error;
+  } finally {
+    request.release();
+  }
+}
+
 export async function loadTail(
   conversationId: string,
   options: LoadMessageWindowOptions,

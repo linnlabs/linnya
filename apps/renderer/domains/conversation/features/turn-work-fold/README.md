@@ -20,23 +20,34 @@
 
 ## 与历史窗口的关系
 
-折叠只隐藏行，不改变窗口里装了哪些行，所以受窗口容量（320 行）限制：
+历史窗口按“收起的轮次”读取：收起的一轮，过程行不进窗口，窗口容量（320 行）只算看得见的行。
+一轮有几百上千步，窗口里也只占它的用户消息、“已工作”和最终回答（外加插话与交付成果），更早的轮次照常可见。
 
-- 一轮的行数不超过窗口容量：打开时只剩“已工作”和最终回答，内容不足一屏，界面自己往前补页，
-  用户消息和更早的轮次随即出现。规则见 [conversation-virtualization](../../docs/conversation-virtualization.md) §2 第 5 条。
-- 一轮的行数超过窗口容量：窗口装不下整轮。收起时显示“已工作”和最终回答，补页到窗口装满为止，
-  开启这一轮的用户消息不显示；展开后往上滚照常翻页，最终回答被淘汰出窗口后这一轮按原样显示。
-  要让这种轮次也显示完整的一问一答，需要后端按“收起的轮次”读取窗口（跳过被收起的行），目前没有做。
+- **谁来判定**：后端按与本投影相同的口径划分轮次并判定哪些可以收起（结算为 completed、有最终回答、有过程），
+  随窗口返回 `foldable_turn_ids`。界面的折叠投影以它为准：过程行或最终回答不在行里时，照样显示“已工作”那一行。
+- **界面声明什么**：每次读窗口时带上用户点开的轮次（完整读取）和结果算交付成果的工具名（留在外面）。
+  展开状态只在界面里，工具的呈现由工具注册表决定，所以这两项由界面给出；接线在
+  `registrations/ensureConversationWindowCollapseScopeRegistered.ts`。
+- **点开与收起**：`orchestration/toggleTurnWorkFold.ts` 先记下选择，再让窗口从当前第一行起按新的范围重读
+  （`reloadWindowScope`）。点开一轮很长的运行时窗口装满为止，往下滚照常翻页；收起后过程行让出窗口。
+- **正在进行、暂停、失败或停止的轮次**不收起，后端原样返回全部行。
+- 本轮刚结束时过程行还在窗口里，由投影在界面上隐去；下一次读取窗口后它们不再占窗口。
+- 不声明收起的读取方（CLI `messages` 等）照旧拿到全部行。
+
+内容不足一屏时界面自己往前补页的规则见
+[conversation-virtualization](../../docs/conversation-virtualization.md) §2 第 5 条。
 
 ## 接线
 
 - `composables/useTurnWorkFoldRows.ts` 套在增量 visual-row builder 之后，只被 `ConversationView` 使用；Subrun 详情不折叠。
 - 投影会按最终顺序重算视觉轮次首尾标记，没变的行沿用原对象，流式输出时不让整屏行组件重渲染。
 - `store/turnWorkFoldStore.ts` 只存用户点开过的轮次，不持久化。
+- 点开或收起时 `ConversationView` 先把滚动意图定在当前位置（`holdReadingPosition`）：一问一答不足一屏时意图还是“跟随底部”，
+  不改的话点开几百步过程会直接跳到末尾。
 - 折叠或展开删去视口内的行时，阅读位置由 `ui/conversationView/functions/removalViewportAnchor.ts` 锚定，
   见 [conversation-virtualization](../../docs/conversation-virtualization.md)。
 
 ## 验证
 
-`__tests__/projectTurnWorkFolds.test.ts` 覆盖收起与展开、仍在进行/失败/停止/没有结算的轮次不折叠、
-插话与图片留在外面并重算轮次边界、对象复用。真机效果用 Desktop 探针验收。
+`__tests__/projectTurnWorkFolds.test.ts` 覆盖收起与展开、过程行或最终回答不在窗口里的轮次、仍在进行/失败/停止/没有结算的轮次不折叠、
+插话与图片留在外面并重算轮次边界、对象复用。`__tests__/toggleTurnWorkFold.integration.test.ts` 覆盖点开、收起时窗口按新范围重读。真机效果用 Desktop 探针验收。

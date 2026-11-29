@@ -5,6 +5,7 @@ import { useAnnotationRunExecutionStore } from '../../annotation-run';
 import type { ToolCallMessage } from '../../../types';
 import type { ConversationMessageVisualRow, ConversationVisualRow } from '../../../ui/messageCanvas';
 import { projectTurnWorkFolds } from '../functions/projectTurnWorkFolds';
+import { toggleTurnWorkFold } from '../orchestration/toggleTurnWorkFold';
 import { useTurnWorkFoldStore } from '../store/turnWorkFoldStore';
 
 /**
@@ -15,11 +16,12 @@ export function useTurnWorkFoldRows(input: {
   readonly conversationId: () => string;
   readonly rows: Readonly<Ref<readonly ConversationMessageVisualRow[]>>;
   readonly leadingTurn: () => ConversationUiWindowLeadingTurn | null;
+  readonly foldableTurnIds: () => readonly string[];
   readonly foldRowEstimatedHeight: () => number;
   readonly isDeliverableTool: (message: ToolCallMessage) => boolean;
 }): {
   readonly rows: ComputedRef<ConversationVisualRow[]>;
-  readonly toggle: (rootUserMessageId: string) => void;
+  readonly toggle: (rootUserMessageId: string) => Promise<void>;
 } {
   const store = useTurnWorkFoldStore();
   const interactive = useInteractiveRunStore();
@@ -35,12 +37,15 @@ export function useTurnWorkFoldRows(input: {
     return ids;
   });
 
+  const foldableTurnIds = computed<ReadonlySet<string>>(() => new Set(input.foldableTurnIds()));
+
   let previousRows = new Map<string, ConversationVisualRow>();
   const rows = computed(() => {
     const conversationId = input.conversationId();
     const next = projectTurnWorkFolds({
       rows: input.rows.value,
       leadingTurn: input.leadingTurn(),
+      foldableTurnIds: foldableTurnIds.value,
       busyRunIds: busyRunIds.value,
       isExpanded: rootUserMessageId => store.isExpanded(conversationId, rootUserMessageId),
       isDeliverableTool: input.isDeliverableTool,
@@ -53,9 +58,7 @@ export function useTurnWorkFoldRows(input: {
 
   return {
     rows,
-    toggle: rootUserMessageId => {
-      const conversationId = input.conversationId();
-      store.setExpanded(conversationId, rootUserMessageId, !store.isExpanded(conversationId, rootUserMessageId));
-    },
+    // 返回 Promise：重读失败时由 Vue 的事件错误处理接住，窗口自己的错误提示已由加载器给出。
+    toggle: rootUserMessageId => toggleTurnWorkFold(input.conversationId(), rootUserMessageId),
   };
 }

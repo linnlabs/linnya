@@ -61,6 +61,8 @@ trace 写成 Runtime fact，也不创建不存在的父工具 row。首帧只保
 
 所有 ready 窗口同时携带 `latest_context_usage`，作为窗口外的历史 Prompt 快照。输入框当前用量独立估算。来源仍是当前 user_input payload，
 
+窗口读取可以声明“按收起的轮次读取”（`collapse=true`，附 `full_turns` 与 `kept_tools`）。`collapsedTurnRows.ts` 按界面折叠的同一口径划分轮次（用户消息到下一条用户消息，运行中途的插话不算），结算为 completed、有非空最终回答且有过程行的轮次算可收起；其中调用方没有要求完整读取的，思考、叙述、通知、摘要和非交付成果的工具调用不进窗口，分页与 `has_more_*` 都按看得见的行计算。相邻的收起轮次并成一个 sort_seq 区间，条件长度不随对话轮数增长。ready 窗口携带 `foldable_turn_ids`（窗口范围内可收起的轮次，含被要求完整读取的）。不声明时行为不变。`refresh` 的 `scope_changed=true` 表示收起范围变了，revision 相同也重读。
+
 所有 ready 窗口还携带 `leading_turn`：窗口第一行之前最近一条开启轮次的用户消息（运行中途的插话不算）的 `user_message_id` 与 `agent_work`，窗口从会话开头开始时为 null。长运行只读尾部时，这一轮是否正常结束写在窗口外的用户消息上；只读这一条，不为它扩大窗口。
 通过 `idx_conversation_ui_context_usage` 部分索引按 sort_seq 取最近一条成功快照；不建立第二份持久化用量表。
 它允许来源用户早于尾页甚至整个保留窗口，不改变 messages/cursors。字段使用共享 `ConversationContextUsageSourceSchema`，

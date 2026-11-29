@@ -49,6 +49,7 @@ import { ensurePluginStoreLocalizationRegistered } from '../domains/plugin-store
 import { ensureWorkspaceLocalizationRegistered } from '../domains/workspace/orchestration/ensureWorkspaceLocalizationRegistered'
 import { ensureConversationLocalizationRegistered } from '../domains/conversation/registrations/ensureConversationLocalizationRegistered'
 import { ensureConversationObservabilityRegistered } from '../domains/conversation/registrations/ensureConversationObservabilityRegistered'
+import { ensureConversationWindowCollapseScopeRegistered } from '../domains/conversation/registrations/ensureConversationWindowCollapseScopeRegistered'
 import { ensureEditorLocalizationRegistered } from '../domains/editor/orchestration/ensureEditorLocalizationRegistered'
 import { ensurePluginContributionLocalizationRegistered } from './plugins/orchestration/ensurePluginContributionLocalizationRegistered'
 import { ensureRendererPluginLoadLocalizationRegistered } from './plugins/orchestration/ensureRendererPluginLoadLocalizationRegistered'
@@ -139,6 +140,7 @@ if (conversationFixtureId === 'conversation-visual-row') {
   installConversationVisualRowFixtureHost()
 }
 ensureConversationObservabilityRegistered()
+ensureConversationWindowCollapseScopeRegistered()
 app.use(VueKonva)
 provideSharedComponentLocalization(app)
 provideHoverTooltipWindowFocus(app)

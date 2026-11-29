@@ -14,6 +14,11 @@ export interface TurnWorkFoldProjectionInput {
    * 第一行之前最近的一轮。长运行只加载尾部时，开头那些行属于这一轮，而它的用户消息（结算写在上面）不在行里。
    */
   readonly leadingTurn?: ConversationUiWindowLeadingTurn | null;
+  /**
+   * 后端按同一口径判定为可收起的轮次。历史窗口按收起读取，一轮的过程行或最终回答可能不在行里
+   * （收起时过程行不加载；点开一轮几百步的运行时窗口装不到它的最终回答），这时以它为准。
+   */
+  readonly foldableTurnIds?: ReadonlySet<string>;
   /** 仍在进行（含等回答、已暂停）的运行；它们的轮次保持透明，不折叠。 */
   readonly busyRunIds: ReadonlySet<string>;
   readonly isExpanded: (rootUserMessageId: string) => boolean;
@@ -85,7 +90,9 @@ function appendSpan(
   const hidden = span.rest.filter(row => isProcessRow(row.payload, input.isDeliverableTool));
   // 折叠行沿用本轮的轮次身份：用户消息在行里取它的，否则取本轮在行里的第一行。
   const anchor = span.root ?? span.rest[0];
-  if (durationMs === null || hidden.length === 0 || !anchor) {
+  // 过程行可能没有加载（后端按收起读取时跳过了），这时由后端告知这一轮确实有过程。
+  const hasProcess = hidden.length > 0 || input.foldableTurnIds?.has(span.rootUserMessageId) === true;
+  if (durationMs === null || !hasProcess || !anchor) {
     output.push(...rows);
     return;
   }
@@ -126,7 +133,9 @@ function resolveFoldableDuration(span: TurnSpan, input: TurnWorkFoldProjectionIn
   });
   if (busy) return null;
   // 空回答在 visual-row 投影里已被过滤，这里出现的 final_answer 都是真实回答。
-  if (!span.rest.some(row => row.payload.type === 'final_answer')) return null;
+  // 后端已判定可收起的轮次不再看行：它的最终回答可能还没加载进窗口。
+  if (!input.foldableTurnIds?.has(span.rootUserMessageId)
+    && !span.rest.some(row => row.payload.type === 'final_answer')) return null;
   return agentWork.duration_ms;
 }
 
