@@ -1,0 +1,38 @@
+/* apps/renderer/domains/settings/styles/components/AgentSkillSetupTab.css */
+/* 提示词是给用户原样复制的一段话：用浅底区分，不加边框；保留换行，命令那行可整行选中。 */
+
+.agent-skill-prompt {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-relaxed);
+  color: var(--color-text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  background-color: var(--color-bg-hover-light);
+  border-radius: var(--radius-md);
+}
+
+.agent-skill-note {
+  margin: var(--space-2) 0 0;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-normal);
+  color: var(--color-text-tertiary);
+}
+
+.agent-skill-trust {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0 0 0 var(--space-5);
+  margin: 0;
+  list-style: disc;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-relaxed);
+  color: var(--color-text-secondary);
+}
+
+.agent-skill-trust > li::marker {
+  color: var(--color-text-tertiary);
+}

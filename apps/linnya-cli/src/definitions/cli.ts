@@ -1,3 +1,4 @@
+import type { AgentSkillScope, AgentSkillTarget } from '@app/schemas/agent-skill';
 import type {
   ConversationControlCapability,
   ConversationControlConnectionContext,
@@ -79,6 +80,9 @@ export type LinnyaCliInvocation =
   | { readonly kind: 'skill-write'; readonly name: string; readonly path: string;
       readonly file: string; readonly create: boolean; readonly pretty: boolean }
   | { readonly kind: 'doctor'; readonly pretty: boolean }
+  | { readonly kind: 'agent-setup-skill' }
+  | { readonly kind: 'agent-setup-install'; readonly target: AgentSkillTarget;
+      readonly scope: AgentSkillScope; readonly pretty: boolean }
   | {
       readonly kind: 'runtime-start';
       readonly workspaceDirectory?: string;

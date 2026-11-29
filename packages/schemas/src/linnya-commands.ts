@@ -15,6 +15,7 @@ export interface LinnyaCommandEntry {
 
 export const LINNYA_COMMANDS: readonly LinnyaCommandEntry[] = [
   { name: 'doctor', environment: 'terminal', summary: 'Check the CLI build, the App connection and its capabilities' },
+  { name: 'agent-setup', environment: 'terminal', summary: 'Print or install the Linnya skill for external agents' },
   { name: 'runtime', environment: 'terminal', summary: 'Start a source Runtime without the desktop window' },
   { name: 'projects', environment: 'terminal', summary: 'List, create, update or delete projects' },
   { name: 'models', environment: 'terminal', summary: 'List the models the App can use' },

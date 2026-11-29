@@ -1,3 +1,5 @@
+import { buildLinnyaAgentSkill } from '@app/schemas/agent-skill';
+import { installAgentSkill } from './installAgentSkill';
 import { formatLinnyaCommandOverview } from '@app/schemas/linnya-commands';
 import type { ConversationControlConnectionContext } from '@app/schemas';
 import { resolveCliSourceCheckout } from '../functions/resolveCliSourceCheckout';
@@ -42,6 +44,8 @@ export function linnyaCliUsage(): string {
     '',
     'Usage:',
     '  linnya doctor [--pretty]   Check CLI build, App connection, protocol and capabilities (read-only)',
+    '  linnya agent-setup skill   Print the Linnya skill for external agents (plain Markdown; save it as your own skill or rule)',
+    '  linnya agent-setup install --agent claude-code|codex|antigravity [--scope global|project]',
     '  linnya runtime start [--workspace PATH] [--api-port PORT] [--qdrant-port PORT] [--allow-external-approval]',
     '  linnya --version          Show version and source/bundle build identity',
     '  linnya --help             Show this help (also -h or <command> --help)',
@@ -86,6 +90,9 @@ export function linnyaCliUsage(): string {
     '  projects update requires at least one field; --description="" clears the description.',
     '  projects delete --yes deletes an empty ordinary project only. Linked content, including deleted history, blocks deletion; there is no --force.',
     '  Non-empty projects must be deleted manually by the user in the Linnya desktop app; do not clear their content to retry CLI deletion.',
+    '  To author without a Linnya model: read the guide for the document type (skills list, skills read NAME), write with tools call write_file / edit_file,',
+    '  then run plugin commands with tools call plugin_cli (a slide deck: inspect for diagnostics, render for page screenshots, export for .pptx).',
+    '  agent-setup works without the App. install only creates the skill or updates a copy Linnya installed and nobody edited; an edited copy is kept (outcome kept_modified).',
     '  Save receipt.conversation_id and receipt.run_id, then status <conversation-id> --run <run-id> --watch.',
     '  send always requires --project; with --conversation it must match the saved project. The saved Agent is inherited unless --agent is supplied.',
     '  stop --run is safe to repeat and waits for tool/persistence settlement (default 60000ms).',
@@ -141,6 +148,16 @@ export async function runCli(
     }
     if (invocation.kind === 'version') {
       io.write(`${LINNYA_CLI_VERSION} (${LINNYA_CLI_BUILD_ID === 'source' ? 'source' : `bundle ${LINNYA_CLI_BUILD_ID}`})\n`);
+      return LINNYA_CLI_EXIT.success;
+    }
+    // 技能安装只读写本机文件，不需要 App 在运行。
+    if (invocation.kind === 'agent-setup-skill') {
+      io.write(buildLinnyaAgentSkill());
+      return LINNYA_CLI_EXIT.success;
+    }
+    if (invocation.kind === 'agent-setup-install') {
+      const receipt = await installAgentSkill(invocation.target, invocation.scope);
+      io.write(serialize({ schema_version: 1, ok: true, command: 'agent-setup', ...receipt }, invocation.pretty));
       return LINNYA_CLI_EXIT.success;
     }
     if (invocation.kind === 'runtime-start') {

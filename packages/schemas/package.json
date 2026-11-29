@@ -60,6 +60,12 @@
       "require": "./dist/conversation-attention.js",
       "default": "./dist/esm/conversation-attention.js"
     },
+    "./agent-skill": {
+      "types": "./dist/agent-skill.d.ts",
+      "import": "./dist/esm/agent-skill.js",
+      "require": "./dist/agent-skill.js",
+      "default": "./dist/esm/agent-skill.js"
+    },
     "./linnya-commands": {
       "types": "./dist/linnya-commands.d.ts",
       "import": "./dist/esm/linnya-commands.js",

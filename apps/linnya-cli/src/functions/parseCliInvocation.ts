@@ -1,3 +1,4 @@
+import { AGENT_SKILL_TARGETS, findAgentSkillTarget } from '@app/schemas/agent-skill';
 import { describeLinnyaCommandElsewhere, findLinnyaCommand } from '@app/schemas/linnya-commands';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -243,6 +244,23 @@ function parseCommand(
       assertAllowedOptions(tokens, []);
       if (tokens.positionals.length > 0) usageError('doctor does not accept positional arguments');
       return { kind: 'doctor', pretty };
+    }
+    case 'agent-setup': {
+      const [action, ...rest] = tokens.positionals;
+      if (rest.length > 0) usageError('agent-setup accepts one action: skill or install');
+      if (action === 'skill') {
+        assertAllowedOptions(tokens, []);
+        return { kind: 'agent-setup-skill' };
+      }
+      if (action !== 'install') usageError('agent-setup requires one of: skill, install');
+      assertAllowedOptions(tokens, ['agent', 'scope']);
+      const agents = AGENT_SKILL_TARGETS.map(candidate => candidate.id).join(', ');
+      const target = findAgentSkillTarget(readString(tokens, 'agent') ?? '');
+      // 其余 Agent 各有自己的技能或规则目录，由它们自己保存 skill 的输出。
+      if (!target) usageError(`agent-setup install requires --agent with one of: ${agents}. Any other agent can save the output of: agent-setup skill`);
+      const scope = readString(tokens, 'scope') ?? 'global';
+      if (scope !== 'global' && scope !== 'project') usageError('--scope must be global or project');
+      return { kind: 'agent-setup-install', target, scope, pretty };
     }
     case 'send': {
       assertAllowedOptions(tokens, [

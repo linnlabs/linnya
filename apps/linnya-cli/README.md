@@ -132,6 +132,51 @@ CLI 通过本机 loopback 端口连接 App。外部 Agent 的命令沙箱默认�
 显示 `source` 或 bundle 指纹；`doctor`
 只读显示 CLI 身份、所连 App 的真实源码目录、分支、当前审计默认档位、协议与能力，并在 `unavailable_capabilities` 列出握手缺席的能力及原因。源码 `off` 仍提供审计查询和切档能力，不打印连接 token 或描述文件。
 
+### 1.3 让外部 Agent 学会用 Linnya（`agent-setup`）
+
+外部 Agent 需要知道三件事：什么时候用 Linnya、命令入口在哪、完整用法去哪里取。这三件事写在一份很短的
+技能里（正文是 `@app/schemas/agent-skill` 的唯一一份）。技能不重复命令手册，只让 Agent 运行
+`linnya --help` 取当前版本的用法，所以 Linnya 升级后技能不过期。
+
+| 做法 | 适用 | 怎么做 |
+| --- | --- | --- |
+| 复制提示词 | 任何能在这台电脑上运行命令的 Agent | Desktop 设置 → 外部 Agent → 复制提示词，发给 Agent。提示词让它运行 `linnya agent-setup skill`，把输出保存成自己的技能、规则或记忆 |
+| 一键安装 | Claude Code、Codex、Antigravity | 同一页点安装，或运行 `linnya agent-setup install --agent <id>` |
+| 仓库里的技能文件 | 从 Git 仓库装技能的工具 | 仓库根的 [`skills/linnya/SKILL.md`](../../skills/linnya/SKILL.md) |
+
+一键安装只支持核对过技能目录的三家（2026-11 按各家文档与本机实际目录核对）：
+
+| `--agent` | 全局（默认，`--scope global`） | 项目（`--scope project`，相对当前目录） |
+| --- | --- | --- |
+| `claude-code` | `~/.claude/skills/linnya/SKILL.md` | `.claude/skills/linnya/SKILL.md` |
+| `codex` | `~/.codex/skills/linnya/SKILL.md` | `.agents/skills/linnya/SKILL.md` |
+| `antigravity` | `~/.gemini/config/skills/linnya/SKILL.md` | `.agents/skills/linnya/SKILL.md` |
+
+其余 Agent 各有自己的技能或规则目录，Linnya 不逐家追踪，统一走复制提示词。`agent-setup` 的两个动作都
+不连接 App，App 没开也能用。
+
+**不覆盖用户改动。** 安装写入的文件末尾有一行标记，记录正文的摘要。再次安装时：
+
+| 已有文件 | 结果（`outcome`） |
+| --- | --- |
+| 没有 | `installed`，新建 |
+| Linnya 装的，正文就是当前版本 | `up_to_date`，不写 |
+| Linnya 装的旧版本，没人改过 | `updated`，换成当前版本 |
+| 用户改过，或不是 Linnya 装的 | `kept_modified`，原样保留 |
+
+标记只用来认出“这是 Linnya 装的、之后没人改过”，不是安全校验。换行被改成 CRLF 不算改动。
+
+设置页的一键安装只装全局目录，规则相同；这台电脑上没有某个 Agent 的配置目录时不提供安装按钮。
+设置页同时写明信任边界：装了技能的 Agent 能读写所有项目、能让 Linnya 里的 Agent 用用户配置的模型干活，
+同一系统用户下的任何程序都能调用这条命令（见 §6）。
+
+`skills/linnya/SKILL.md` 必须与 `agent-setup skill` 的输出一字不差，测试会核对。改了技能正文后重新生成：
+
+```bash
+pnpm -s build:linnya-cli
+node apps/linnya-cli/bin/linnya.cjs agent-setup skill > skills/linnya/SKILL.md
+```
+
 ## 2. 一个最小的 PPT 真实请求
 
 所有 CLI `send`（包括已有会话的续写）必须显式提供非空
@@ -267,6 +312,8 @@ Shell 审批与 `respond --approve` 无关。控制协议自 3 起要求明确�
 | `projects create <name>`           | 创建普通项目 | `--description` |
 | `projects update <project-id>`     | 修改项目名称或描述 | `--name`、`--description` |
 | `projects delete <project-id>`     | 删除无持久关联的普通项目 | 必填 `--yes` |
+| `agent-setup skill`                | 输出给外部 Agent 用的 Linnya 技能正文（Markdown，不是 JSON）；不连接 App | 无 |
+| `agent-setup install`              | 把技能装进一个 Agent 的技能目录；已有副本被改过时保留（§1.3） | 必填 `--agent claude-code\|codex\|antigravity`；`--scope global\|project` |
 | `doctor`                           | 只读核验 CLI 与运行中 App 的连接、身份、能力和缺席能力的原因      | `--pretty`                                                                                             |
 | `list`                             | 查询已有会话                                                      | `--limit`、`--cursor`、`--search`、`--project`                                                         |
 | `messages <conversation-id>`       | 按会话查询 durable 消息窗口                                       | `--limit`、`--before`、`--after`                                                                       |
