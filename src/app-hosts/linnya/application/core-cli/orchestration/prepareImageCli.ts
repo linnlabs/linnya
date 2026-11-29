@@ -17,13 +17,12 @@ import {
   type ForegroundMaskPort,
   type ImageProcessingOutcome,
 } from 'src/domains/image-processing';
-import type { PhysicalFileReaderPort } from '../../file-read';
+import { readConversationImageBytes, type PhysicalFileReaderPort } from '../../file-read';
 import { formatCutout, formatGrid, formatSlice, formatTitle, formatTrim, formatWrittenImage } from '../functions/formatImage';
 import { imageUsageFor, parseImageCommand, type ImageCommand } from '../functions/parseImageCommand';
 import {
   ConversationAssetWriteError,
   readConversationFont,
-  readConversationImage,
   writeConversationAsset,
 } from './conversationImageFiles';
 
@@ -62,7 +61,7 @@ async function processOne(
   context: ImageCliContext,
   command: Exclude<ProcessingCommand, { kind: 'trim' | 'texture' | 'slice' | 'cutout' | 'title' }>,
 ): Promise<BackendPluginCliResult> {
-  const bytes = await readConversationImage(context.reader, context.root, command.image, context.signal);
+  const bytes = await readConversationImageBytes(context.reader, context.root, command.image, context.signal);
   if (!bytes) return failed('image_unreadable', `读不出 ${command.image}：不在当前对话工作目录里，或不是 JPEG、PNG、WebP`);
   let outcome: ImageProcessingOutcome<EncodedImage>;
   switch (command.kind) {
@@ -98,7 +97,7 @@ async function processOne(
 async function slice(
   context: ImageCliContext, command: Extract<ProcessingCommand, { kind: 'slice' }>,
 ): Promise<BackendPluginCliResult> {
-  const bytes = await readConversationImage(context.reader, context.root, command.image, context.signal);
+  const bytes = await readConversationImageBytes(context.reader, context.root, command.image, context.signal);
   if (!bytes) return failed('image_unreadable', `读不出 ${command.image}：不在当前对话工作目录里，或不是 JPEG、PNG、WebP`);
   const outcome = await sliceSheet({ bytes, key: command.key, ...(command.grid === undefined ? {} : { grid: command.grid }) });
   if (outcome.status === 'failed') return failed(outcome.code, outcome.message);
@@ -114,7 +113,7 @@ async function slice(
 async function cutout(
   context: ImageCliContext, command: Extract<ProcessingCommand, { kind: 'cutout' }>,
 ): Promise<BackendPluginCliResult> {
-  const bytes = await readConversationImage(context.reader, context.root, command.image, context.signal);
+  const bytes = await readConversationImageBytes(context.reader, context.root, command.image, context.signal);
   if (!bytes) return failed('image_unreadable', `读不出 ${command.image}：不在当前对话工作目录里，或不是 JPEG、PNG、WebP`);
   const outcome = await cutoutForeground({ bytes, method: command.method, foregroundMask: context.foregroundMask, signal: context.signal });
   if (outcome.status === 'failed') return failed(outcome.code, outcome.message);
@@ -155,7 +154,7 @@ async function execute(context: ImageCliContext, command: ProcessingCommand): Pr
       return { exitCode: 0, stdout: formatWrittenImage(locator, outcome.value), stderr: '' };
     }
     if (command.kind === 'trim') {
-      const bytes = await readConversationImage(context.reader, context.root, command.image, context.signal);
+      const bytes = await readConversationImageBytes(context.reader, context.root, command.image, context.signal);
       if (!bytes) return failed('image_unreadable', `读不出 ${command.image}：不在当前对话工作目录里，或不是 JPEG、PNG、WebP`);
       const outcome = await measureImageTrim({ bytes, tolerance: command.tolerance, save: command.save });
       if (outcome.status === 'failed') return failed(outcome.code, outcome.message);

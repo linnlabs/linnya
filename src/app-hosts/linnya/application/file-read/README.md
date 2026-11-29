@@ -20,6 +20,9 @@ Workspace VFS、conversation 工作目录、Assets 和工具运行时之间的 a
   不进入 ingress、不签发 claim，observation 明确告知模型没有看到像素；
 - PDF 由 Node adapter 按 `%PDF-` 签名识别（100 MiB 门禁），只返回文件身份，不读入正文；按页读取见下节；
 - Office、压缩包、数据库和可执行文件不在 generic Read 内提取，由 Shell/CLI 显式转换。
+- 需要原始字节的其他功能（`linnya palette`/`linnya image` 读素材、`generate_image` 读参考图）共用
+  [`readConversationImageBytes`](./orchestration/readConversationImageBytes.ts)：同一套位置检查（不越出对话
+  工作目录、符号链接不指出目录、必须是图片），读不到返回 null，由调用方决定跳过还是报错。
 
 ## PDF 按页读取
 

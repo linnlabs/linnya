@@ -48,4 +48,18 @@ describe('assertProviderCatalogProjectionConsistency', () => {
       })
     ).toThrow(/runtime 模型未进入公开目录/);
   });
+
+  it('公开了生图模型的 connection 必须有生图 route', () => {
+    expect(() =>
+      assertProviderCatalogProjectionConsistency(publicCatalog, {
+        ...runtimeBindings,
+        bindings: runtimeBindings.bindings.map(binding => {
+          if (binding.provider_connection_definition_id !== 'google') return binding;
+          const withoutImageRoute = { ...binding };
+          delete withoutImageRoute.image_generation_route_profile_id;
+          return withoutImageRoute;
+        }),
+      })
+    ).toThrow(/没有生图 route/);
+  });
 });

@@ -19,11 +19,33 @@ const PUBLIC_PACKAGE_IMPORTS = new Set([
   '@linnlabs/linnkit-provider-ai-sdk',
   '@linnlabs/linnkit-provider-ai-sdk/conformance',
 ]);
+const IMAGE_MODEL_REGISTRY_OWNER =
+  'src/app-hosts/linnya/adapters/image-generation/capabilities/ai-sdk/registry/createAiSdkImageModel.ts';
+const EMBEDDING_OWNER =
+  'src/app-hosts/linnya/adapters/inference/capabilities/ai-sdk/orchestration/embedWithAiSdk.ts';
+const RERANKING_OWNER =
+  'src/app-hosts/linnya/adapters/inference/capabilities/ai-sdk/orchestration/rerankWithAiSdk.ts';
+
+/**
+ * Language 推理的 Provider package 一律归 adapter package。Host 只为自己拥有的非 Language 能力
+ * （Image Generation、Embedding、Reranking；adapter package 明确不拥有它们）直接导入少数官方 package，
+ * 且只准在登记的 owner 文件里导入。这些 package 由根 package.json 声明；与 adapter package
+ * 同名时版本必须一致，否则同一 Provider 会装两份，语言与图片两条路径的协议行为悄悄分叉。
+ */
+const HOST_NON_LANGUAGE_AI_SDK_IMPORTS: ReadonlyMap<
+  string,
+  { readonly owners: readonly string[]; readonly purpose: string }
+> = new Map([
+  ['@ai-sdk/openai-compatible', { owners: [IMAGE_MODEL_REGISTRY_OWNER, EMBEDDING_OWNER], purpose: 'Image Generation/Embedding' }],
+  ['@ai-sdk/openai', { owners: [IMAGE_MODEL_REGISTRY_OWNER], purpose: 'Image Generation' }],
+  ['@ai-sdk/google', { owners: [IMAGE_MODEL_REGISTRY_OWNER], purpose: 'Image Generation' }],
+  ['@ai-sdk/xai', { owners: [IMAGE_MODEL_REGISTRY_OWNER], purpose: 'Image Generation' }],
+  ['@ai-sdk/cohere', { owners: [RERANKING_OWNER], purpose: 'Reranking' }],
+]);
 const ROOT_NON_LANGUAGE_AI_SDK_DEPENDENCIES = new Set([
   'ai',
   '@ai-sdk/provider',
-  '@ai-sdk/openai-compatible',
-  '@ai-sdk/cohere',
+  ...HOST_NON_LANGUAGE_AI_SDK_IMPORTS.keys(),
 ]);
 const EXTERNAL_LANGUAGE_PROVIDER_PACKAGES = new Set([
   '@openrouter/ai-sdk-provider',
@@ -209,29 +231,15 @@ function inspectLinnyaProviderImports(): readonly BoundaryViolation[] {
   const files = listSourceFiles('src/app-hosts/linnya').filter(file => !isTestFile(file));
   return files.flatMap(file =>
     readImports(file).flatMap(({ module: moduleName, line }) => {
-      if (moduleName === '@ai-sdk/openai-compatible') {
-        const allowed =
-          file.startsWith('src/app-hosts/linnya/adapters/image-generation/') ||
-          file ===
-            'src/app-hosts/linnya/adapters/inference/capabilities/ai-sdk/orchestration/embedWithAiSdk.ts';
-        return allowed
+      const hostOwned = HOST_NON_LANGUAGE_AI_SDK_IMPORTS.get(moduleName);
+      if (hostOwned) {
+        return hostOwned.owners.includes(file)
           ? []
           : [{
               file,
               line,
               rule: 'LINNYA-LANGUAGE-PROVIDER-IMPORT',
-              detail: `${moduleName} 只能由明确保留在 Host 的 Image Generation/Embedding owner 导入`,
-            }];
-      }
-      if (moduleName === '@ai-sdk/cohere') {
-        return file ===
-          'src/app-hosts/linnya/adapters/inference/capabilities/ai-sdk/orchestration/rerankWithAiSdk.ts'
-          ? []
-          : [{
-              file,
-              line,
-              rule: 'LINNYA-LANGUAGE-PROVIDER-IMPORT',
-              detail: `${moduleName} 只能由明确保留在 Host 的 Reranking owner 导入`,
+              detail: `${moduleName} 只能由明确保留在 Host 的 ${hostOwned.purpose} owner 导入`,
             }];
       }
       if (isLanguageProviderPackage(moduleName) && moduleName !== '@ai-sdk/provider') {
@@ -259,6 +267,15 @@ function inspectManifestDependencyOwnership(): readonly BoundaryViolation[] {
         line: 1,
         rule: 'PROVIDER-PACKAGE-DEPENDENCY-OWNER',
         detail: `Language Provider 依赖必须由 adapter package 声明：${name}`,
+      });
+    }
+    const adapterVersion = adapterDependencies[name];
+    if (adapterVersion !== undefined && adapterVersion !== rootDependencies[name]) {
+      violations.push({
+        file: 'package.json',
+        line: 1,
+        rule: 'PROVIDER-PACKAGE-VERSION-DRIFT',
+        detail: `${name} 在根目录为 ${String(rootDependencies[name])}，adapter package 为 ${String(adapterVersion)}；两边须同版本`,
       });
     }
   }

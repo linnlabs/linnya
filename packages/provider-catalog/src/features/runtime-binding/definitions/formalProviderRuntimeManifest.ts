@@ -2,6 +2,7 @@ import type {
   InferenceAuthProfile,
   LanguageInferenceImageInputPolicy,
   LanguageInferenceRouteProfileId,
+  ProviderImageGenerationRouteProfileId,
 } from '@app/schemas/model-inference';
 
 /**
@@ -19,6 +20,8 @@ export interface FormalProviderRuntimeBinding {
   readonly default_route_profile_id: LanguageInferenceRouteProfileId;
   readonly supported_route_profile_ids: readonly LanguageInferenceRouteProfileId[];
   readonly model_route_bindings?: readonly FormalProviderModelRuntimeBinding[];
+  /** 有值时该 connection 的生图模型用这条 route，base URL 与认证沿用 connection 默认值。 */
+  readonly image_generation_route_profile_id?: ProviderImageGenerationRouteProfileId;
 }
 
 export interface FormalProviderModelRuntimeBinding {

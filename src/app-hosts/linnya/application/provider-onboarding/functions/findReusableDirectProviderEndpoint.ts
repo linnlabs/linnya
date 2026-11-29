@@ -1,5 +1,8 @@
 import type { InferenceEndpointView } from 'src/domains/model-catalog';
-import type { ResolvedProviderOnboardingModelRuntimeBinding } from 'src/app-hosts/linnya/adapters/inference';
+import type {
+  ResolvedProviderOnboardingImageRuntimeBinding,
+  ResolvedProviderOnboardingModelRuntimeBinding,
+} from 'src/app-hosts/linnya/adapters/inference';
 
 export type ReusableProviderCredentialPolicy =
   | {
@@ -12,10 +15,11 @@ export type ReusableProviderCredentialPolicy =
 /**
  * 只复用同一正式 Provider binding 创建且凭据可用的 endpoint。
  * 相同 URL 的自定义 API 不会因为地址碰巧一致而被吞并为正式 Provider 配置。
+ * 对话与生图 route profile 不同，同一 Provider 的两类模型各用自己的 endpoint，凭据仍是同一份。
  */
 export function findReusableDirectProviderEndpoint(
   endpoints: readonly InferenceEndpointView[],
-  binding: ResolvedProviderOnboardingModelRuntimeBinding,
+  binding: ResolvedProviderOnboardingModelRuntimeBinding | ResolvedProviderOnboardingImageRuntimeBinding,
   credentialPolicy: ReusableProviderCredentialPolicy
 ): InferenceEndpointView | undefined {
   return endpoints.find(

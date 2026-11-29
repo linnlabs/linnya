@@ -3,7 +3,7 @@ import type { ModelConfig } from 'src/domains/model-catalog';
 import { modelCatalog as defaultCatalog } from 'src/domains/model-catalog';
 import {
   ImageGenerationFailure,
-  resolveImageGenerationSize,
+  resolveImageGenerationShape,
   type ImageGenerationPort,
   validateImageGenerationRequest,
   validateImageGenerationResult,
@@ -64,9 +64,9 @@ export function createImageGenerationPort(
           `图片生成模型 '${request.modelId}' 缺少 image_generation_route`
         );
       }
-      const size = resolveImageGenerationSize(request.size, model.image_generation);
+      const shape = resolveImageGenerationShape(request.shape, model.image_generation);
       let credential: ModelRequestCredential | undefined;
-      if (route.auth_profile === 'bearer') {
+      if (route.auth_profile !== 'none') {
         try {
           credential = await credentialResolver.resolve({
             model_id: request.modelId,
@@ -107,19 +107,15 @@ export function createImageGenerationPort(
       try {
         const result = await invoke(
           {
-            providerId: route.endpoint_id,
-            providerModelId: route.endpoint_model_id,
-            baseUrl: route.base_url,
+            route,
             ...(credential
               ? {
                   apiKey: credential.secret,
                   ...(credential.request_headers ? { headers: credential.request_headers } : {}),
                 }
               : {}),
-            responseFormat: route.response_format,
-            maxImagesPerCall: route.max_images_per_call,
           },
-          { ...request, size }
+          { ...request, shape }
         );
         validateImageGenerationResult(request.count, result);
         attempt.succeed({

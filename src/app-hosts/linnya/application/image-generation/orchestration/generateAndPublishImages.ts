@@ -4,14 +4,15 @@ import {
   type GeneratedImagePublicationPolicy,
   type SavedGeneratedImageInfo,
 } from 'src/domains/assets/features/generated-image-publication';
-import type { ImageGenerationPort } from 'src/domains/image-generation';
+import type { ImageGenerationPort, ImageGenerationShape } from 'src/domains/image-generation';
 import { createImageGenerationPort } from '../../../adapters/image-generation';
 
 export interface GenerateAndPublishImagesInput {
   readonly modelId: string;
   readonly prompt: string;
-  readonly size: string;
+  readonly shape: ImageGenerationShape;
   readonly count: number;
+  readonly referenceImages?: readonly Uint8Array[];
   readonly outputDir: string;
   readonly policy: GeneratedImagePublicationPolicy;
   readonly signal?: AbortSignal;
@@ -33,8 +34,11 @@ export async function generateAndPublishImages(
   const generated = await imageGeneration.generate({
     modelId: input.modelId,
     prompt: input.prompt,
-    size: input.size,
+    shape: input.shape,
     count: input.count,
+    ...(input.referenceImages && input.referenceImages.length > 0
+      ? { referenceImages: input.referenceImages }
+      : {}),
     ...(input.signal ? { signal: input.signal } : {}),
   });
   return Promise.all(generated.images.map(image => publishGeneratedImage({

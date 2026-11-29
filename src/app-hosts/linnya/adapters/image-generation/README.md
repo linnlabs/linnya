@@ -9,13 +9,16 @@ capability、写安全 outbound diagnostics，并把结果投影为 Provider-neu
 
 负责：
 
-- 校验模型、typed route 与 bearer credential，并透传 credential
+- 校验模型、typed route 与 route 声明的认证档（`none`/`bearer`/`api_key`），并透传 credential
   owner 的附属身份头；
-- 在 Provider 调用前执行 domain 尺寸 preflight；
-- 使用 `@ai-sdk/openai-compatible` image model 和 AI SDK `generateImage`；
-- 固定 `maxRetries: 0`，按 route 的 `max_images_per_call`
-  执行用户明确请求的批次；
-- 强制 `b64_json`，把 AI SDK `GeneratedFile` 投影为字节；
+- 在 Provider 调用前执行 domain 形状 preflight（尺寸或宽高比）；
+- 按 `capability_id` 从唯一对照表 `registry/createAiSdkImageModel.ts` 取官方 AI SDK image model，
+  再统一调用 AI SDK `generateImage`；
+- 固定 `maxRetries: 0`；单次张数由官方 package 的模型声明决定，只有通用兼容接口按 route 的
+  `max_images_per_call` 拆批；
+- 参考图统一放进 `prompt.images`，各家落到 multipart、JSON 引用还是 generateContent part 由 package 决定；
+- 通用兼容接口强制 `b64_json`；把 AI SDK `GeneratedFile` 投影为字节；
+- 通过 `describeImageGenerationModel` 告诉工具层当前模型接尺寸还是宽高比、能否带参考图；
 - 写入不含 prompt、credential、base URL、Provider body 的安全诊断快照；
 - 把 SDK/transport 错误收敛为稳定 Image Generation failure。
 
@@ -28,11 +31,29 @@ capability、写安全 outbound diagnostics，并把结果投影为 Provider-neu
 
 ## Provider 接入规则
 
-当前 capability 是严格 OpenAI-compatible `/images/generations`
-surface。`endpoint_id` 作为本次 AI SDK 实例的 endpoint
-identity，但不允许反向决定 capability；Provider 原生 `2K/4K` 尺寸通过 provider
-options 进入 SDK codec，`WxH` 使用 AI SDK 标准 size。响应必须是
-`b64_json`，不接受 URL 回退。
+对照表与语言侧 `@linnlabs/linnkit-provider-ai-sdk` 的 factory registry 同一写法，四项 capability：
+
+| capability | package | 形状 | 用在哪 |
+| --- | --- | --- | --- |
+| `ai-sdk:openai-compatible-image-generation` | `@ai-sdk/openai-compatible` | 尺寸（含原生 `2K/4K`） | 自定义 API、ChatGPT 订阅 |
+| `ai-sdk:openai-image-generation` | `@ai-sdk/openai` | 尺寸 | 正式 OpenAI API |
+| `ai-sdk:google-image-generation` | `@ai-sdk/google`（只支持 `gemini-` 模型） | 宽高比 | 正式 Google Gemini |
+| `ai-sdk:xai-image-generation` | `@ai-sdk/xai` | 宽高比 | 正式 xAI |
+
+`@ai-sdk/openai`、`@ai-sdk/google`、`@ai-sdk/xai` 同时是语言 adapter package
+（`@linnlabs/linnkit-provider-ai-sdk`）的依赖；Host 只为生图在上面这张对照表里导入它们，根
+`package.json` 声明的版本必须与 adapter package 相同，升级时两边一起改（`guard:provider-package-boundary`
+检查导入位置与版本一致）。
+
+`endpoint_id` 作为本次 AI SDK 实例的 endpoint identity，但不允许反向决定 capability。
+兼容接口的原生 `2K/4K` 尺寸通过 provider options 进入 SDK codec，`WxH` 使用 AI SDK 标准 size；
+兼容接口响应必须是 `b64_json`，不接受 URL 回退。尺寸/宽高比的可选值是 route profile 的协议事实
+（`IMAGE_GENERATION_ROUTE_PROFILE_CONSTRAINTS`），注册正式 Provider 模型时写进模型约束，不按模型维护。
+
+参考图能力只认上游 package 的明确声明：AI SDK 约定 `supportsFileInputs === true` 才算支持，
+`undefined` 是没声明，工具就不暴露 `images`。已知缺口：`@ai-sdk/google` 的参考图清单只列 preview
+ID，models.dev 收录的正式版 `gemini-3-pro-image` 等因此暂不暴露参考图；带 Key 实测通过后，用 AI SDK
+官方 `wrapImageModel` 的 `overrideSupportsFileInputs` 做最小补充，并写明来源与删除条件。
 
 图片 adapter 不直接调用
 `ModelCatalog.resolveCredential()`。环境变量、加密 secret 和 Provider account OAuth 都由共享的
@@ -46,5 +67,5 @@ body 字段、接管响应 codec 或维护厚 middleware，说明它不属于当
 
 ## 测试门禁
 
-受控 HTTP 测试必须覆盖 endpoint、认证、请求体、原生尺寸、`n`
+受控 HTTP 测试必须覆盖每个 capability 的 endpoint、认证头、请求体、尺寸或宽高比、参考图编码、`n`
 拆分、返回字节、单 attempt 零重试和错误脱敏。Port 测试必须覆盖 route/credential、尺寸准入、结果不变量和安全诊断。真实密钥 smoke 是部署补充验证，不替代离线 conformance。

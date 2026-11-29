@@ -3,6 +3,11 @@ import {
   readCustomCapabilityFormatForProfile,
   type CustomCapabilityProviderUpdateCommand,
 } from '@app/schemas/custom-api-onboarding';
+import {
+  IMAGE_GENERATION_CAPABILITY_IDS,
+  type ModelImageGenerationRoute,
+  type OpenAICompatibleImageGenerationRoute,
+} from '@app/schemas/model-inference';
 import type {
   InferenceEndpointSelection,
   ModelConfig,
@@ -130,7 +135,7 @@ export function planCustomCapabilityProviderUpdate(
       ...(model.image_generation_route
         ? {
             image_generation_route: {
-              ...model.image_generation_route,
+              ...requireCompatibleImageRoute(model.image_generation_route),
               ...connection,
               ...(command.api_key ? { auth_profile: 'bearer' as const } : {}),
             },
@@ -142,4 +147,14 @@ export function planCustomCapabilityProviderUpdate(
     };
   });
   return { models: updated, endpoint };
+}
+
+/** 自定义 API 只登记通用兼容接口；正式 Provider 的生图模型归 Provider 接入，不会出现在这里。 */
+function requireCompatibleImageRoute(
+  route: ModelImageGenerationRoute,
+): OpenAICompatibleImageGenerationRoute {
+  if (route.capability_id !== IMAGE_GENERATION_CAPABILITY_IDS.OPENAI_COMPATIBLE) {
+    throw new Error('自定义 API 分组里出现了正式 Provider 的生图模型');
+  }
+  return route;
 }
