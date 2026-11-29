@@ -8,6 +8,16 @@ describe('图片取景的作者输入', () => {
     expect(readImageCropInput({ top: 0 }, 'Image.crop')).toEqual({ value: undefined });
   });
 
+  it('按布局算出的裁剪带浮点误差时按 0 接收，真正越界仍报错', () => {
+    // 五条切片的最后一条：左边裁掉 4/5，右边裁掉 1 - 4/5 - 1/5，JS 得到 -5.6e-17 而不是 0。
+    const right = 1 - 4 / 5 - 1 / 5;
+    expect(right).toBeLessThan(0);
+    expect(readImageCropInput({ left: 4 / 5, right }, 'Image.crop'))
+      .toEqual({ value: { top: 0, right: 0, bottom: 0, left: 4 / 5 } });
+    const result = readImageCropInput({ left: 0.2, right: -0.001 }, 'Image.crop');
+    expect('error' in result && result.error).toContain('Image.crop.right 必须是 0–1 之间的比例');
+  });
+
   it.each([
     [{ x: 0.2 }, 'Image.crop 写成 { top, right, bottom, left }'],
     [{ left: 1 }, 'Image.crop.left 必须是 0–1 之间的比例'],
