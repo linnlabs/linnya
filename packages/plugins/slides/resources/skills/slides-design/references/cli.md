@@ -49,7 +49,7 @@ linnya palette suggest assets/cover.jpg assets/p3.jpg assets/p7.jpg
 pl8f2a-1 同色系·染纸·绿 bg#e8eddf sf#f4f6ee ink#1f2a1e mu#5a6656 ac#4f7a4a ch#2f5a30,#4f7a4a,#7a9a70,#a3bb98,#c8d6bf
 ```
 
-首行是取色结论和要避开的色相，之后一行一套。按内容选一套，不必选第一套；都不合适时再运行一次，每次结果不同。可选 `--color` 指定必须出现的颜色（用户指定颜色时用）、`--avoid` 排除颜色、`--base light|tint|dark` 定底色明暗、`--accents 1-6` 定强调色数量。
+首行是取色结论和要避开的色相，之后一行一套。按内容选一套，不必选第一套；都不合适时再运行一次，每次结果不同。标“染纸”的是带色相的淡底，整页用属于小众，默认选“浅底”或“深底”的那几套（见 [design.md](./design.md) 背景基调），想要更多中性候选时加 `--base light` 或 `--base dark`。可选 `--color` 指定必须出现的颜色（用户指定颜色时用）、`--avoid` 排除颜色、`--base light|tint|dark` 定底色明暗、`--accents 1-6` 定强调色数量。
 
 写进 deck.js：
 
