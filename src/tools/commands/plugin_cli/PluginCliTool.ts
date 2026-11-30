@@ -15,7 +15,12 @@ import {
   PLUGIN_CLI_MAX_ARG_COUNT,
   PLUGIN_CLI_MAX_ARG_LENGTH,
 } from 'src/app-hosts/linnya/application/plugin-cli-shell-bridge';
-import { parsePluginCliToolArguments, type PluginCliToolArguments } from './functions/parsePluginCliToolArguments';
+import {
+  PLUGIN_CLI_MAX_INPUT_FILE_CHARS,
+  PLUGIN_CLI_MAX_INPUT_FILES,
+  parsePluginCliToolArguments,
+  type PluginCliToolArguments,
+} from './functions/parsePluginCliToolArguments';
 
 function formatObservation(args: PluginCliToolArguments, data: PluginCliToolResultData): string {
   const lines = [data.stdout.trimEnd()];
@@ -40,6 +45,10 @@ and the argument list exactly as the plugin CLI expects; Linnya does not interpr
 Start with argv ["--help"] to list the plugin's commands. Example: plugin_id "slides",
 argv ["render", "--presentation", "<presentation-id>"].
 
+When the command reads an input file (for example a canvas operation batch), pass it in input_files:
+each item is written to conversation:/inputs/<name> before the command runs, replacing a file of the
+same name. Refer to it in argv by that locator, for example "--ops-file", "conversation:/inputs/batch.json".
+
 Files the command writes (screenshots, exports) are stored in this conversation's directory and
 reported as conversation:/ locators. The linnya CLI lists them as local file paths under
 conversation_files. Commands that need Linnya models are rejected here. A non-zero exit code is
@@ -59,6 +68,21 @@ reported as a tool error with the command's stderr.`;
         maxItems: PLUGIN_CLI_MAX_ARG_COUNT,
         items: { type: 'string', maxLength: PLUGIN_CLI_MAX_ARG_LENGTH, description: 'One command argument.' },
         description: 'Command arguments after linnya-<plugin>, one array item per argument.',
+      },
+      input_files: {
+        type: 'array',
+        maxItems: PLUGIN_CLI_MAX_INPUT_FILES,
+        description: 'Optional UTF-8 text files the command reads, written to conversation:/inputs/<name> first. Needs a run that is not read-only.',
+        items: {
+          type: 'object',
+          description: 'One input file.',
+          properties: {
+            name: { type: 'string', maxLength: 128, description: 'Plain file name such as "batch.json" (no folders).' },
+            text: { type: 'string', maxLength: PLUGIN_CLI_MAX_INPUT_FILE_CHARS, description: 'File content.' },
+          },
+          required: ['name', 'text'],
+          additionalProperties: false,
+        },
       },
     },
     required: ['plugin_id', 'argv'],
@@ -89,6 +113,7 @@ reported as a tool error with the command's stderr.`;
       toolCallId: CommandOriginToolCallIdSchema.parse(context.parentToolCallId),
       pluginId: request.plugin_id,
       argv: request.argv,
+      inputFiles: request.input_files ?? [],
       permission: permission.snapshot,
       ...(context.abortSignal ? { signal: context.abortSignal } : {}),
     });

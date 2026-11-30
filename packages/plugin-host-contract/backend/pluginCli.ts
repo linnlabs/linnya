@@ -1,5 +1,5 @@
 import type { BackendPluginUploadContext } from './pluginIpcRuntime';
-import type { ModelPurposeSnapshot } from '@app/schemas';
+import type { ConversationExternalSender, ModelPurposeSnapshot } from '@app/schemas';
 import type { PluginInferenceOperation, PluginInferencePort } from './inferenceRuntime';
 
 /** 只交付 Host 管理的副本，不能据此获得会话原件或任意磁盘路径。 */
@@ -33,6 +33,12 @@ export interface BackendPluginCliExecutionContext {
   readonly agentRunId?: string;
   /** Host 经 Conversation owner 解析的项目归属；不接受 CLI argv 覆盖。 */
   readonly projectId?: string;
+  /**
+   * 经外部入口（`linnya tools call plugin_cli`）直接调用时，运行登记时冻结的发件人：入口和调用方自报的名称。
+   * 插件据此在自己的改动记录里标出“是谁经命令行改的”。名称 Host 核实不了，只能用于显示，
+   * 不得参与任何权限、审批或准入判断。Linnya Agent 在 Shell 里调用时没有这一项，执行者是它自己的运行。
+   */
+  readonly externalSender?: ConversationExternalSender;
   /** 父 Agent 接纳时冻结的用途 ID；目录、密钥和端点仍在 Host。 */
   readonly modelPurposeSnapshot?: ModelPurposeSnapshot;
   /** 仅声明并获准的操作可执行，随本次 invocation 取消和收口。 */

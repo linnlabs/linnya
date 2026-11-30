@@ -141,6 +141,7 @@ export async function invokePluginCliContribution(input: {
       conversationId: scope.conversationId,
       agentRunId: scope.agentRunId,
       ...(projectId ? { projectId } : {}),
+      ...(scope.externalSender ? { externalSender: scope.externalSender } : {}),
       ...(inferenceSession ? {
         inference: inferenceSession.inference,
         ...(modelPurposeSnapshot ? { modelPurposeSnapshot } : {}),

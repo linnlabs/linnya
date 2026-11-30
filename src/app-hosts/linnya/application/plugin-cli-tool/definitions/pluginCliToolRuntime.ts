@@ -1,6 +1,20 @@
+import type { ConversationExternalSender } from '@app/schemas';
 import type { CommandRunPermissionSnapshotV1 } from '@app/schemas/commands';
 
 import type { PluginCliBridgeFailureCode } from '../../plugin-cli-shell-bridge';
+
+/** 插件命令的输入文件都写在会话目录的这个子目录里，命令参数按 `conversation:/inputs/<名称>` 引用。 */
+export const PLUGIN_CLI_INPUT_DIRECTORY = 'inputs';
+
+/**
+ * 外部调用方随命令交来的一份文本输入（例如画布的操作批次）。外部 Agent 的 write_file 只写 Workspace 文档，
+ * 单个命令参数又有长度上限，插件需要读的输入文件只能这样交进会话目录。
+ */
+export interface PluginCliToolInputFile {
+  /** 只是文件名，不含目录；同名覆盖，重试同一命令时内容不变。 */
+  readonly name: string;
+  readonly text: string;
+}
 
 export interface PluginCliToolInvocationRequest {
   readonly conversationId: string;
@@ -8,6 +22,8 @@ export interface PluginCliToolInvocationRequest {
   readonly toolCallId: string;
   readonly pluginId: string;
   readonly argv: readonly string[];
+  /** 在插件命令开始前写进会话目录；写文件需要非只读档位。 */
+  readonly inputFiles: readonly PluginCliToolInputFile[];
   /** 当前根 run 启动时冻结的权限；工具入口没有审批，生效档位就是它。 */
   readonly permission: CommandRunPermissionSnapshotV1;
   readonly signal?: AbortSignal;
@@ -45,3 +61,6 @@ export interface PluginCliToolDiagnosticPort {
     readonly error: unknown;
   }): void;
 }
+
+/** 读外部入口发起这次运行时登记的发件人；不是外部发起的运行返回 null。 */
+export type PluginCliToolExternalSenderReader = (agentRunId: string) => ConversationExternalSender | null;

@@ -61,6 +61,10 @@ contribution 并取得 invocation lease，调用 `prepare`，校验 access plan 
 - [plugin_cli 工具](../plugin-cli-tool/README.md)：外部 `linnya tools call` 的无模型运行，权限来自该运行的冻结
   snapshot，Host 推理固定不可用。
 
+只有 plugin_cli 入口在 scope 里带 `externalSender`（运行登记时冻结的入口与调用方自报名称），由这里原样放进
+`execute` 的上下文，插件用它在自己的改动记录里标出执行者。本 bridge 不带：Shell 里调用插件命令的是 Linnya 自己的
+Agent，即使那次运行是外部 `send` 发起的。它只用于显示，access plan 校验与权限判断都不读它。
+
 新增入口时复用这份规则，不复制 access plan 校验或权限判断。
 
 ## 协议

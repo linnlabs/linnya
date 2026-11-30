@@ -1,4 +1,4 @@
-import type { ModelPurposeSnapshot } from '@app/schemas';
+import type { ConversationExternalSender, ModelPurposeSnapshot } from '@app/schemas';
 import type { BackendPluginCliContribution } from '@linnya/plugin-host-contract/backend';
 import type { PluginInferenceOperation, PluginInferencePort } from '@linnya/plugin-host-contract/backend/inferenceRuntime';
 
@@ -35,6 +35,12 @@ export interface PluginCliInvocationScope {
     | { readonly status: 'unavailable'; readonly reason: string };
   /** 任一信号取消都会中止本次调用：父执行结束、客户端断开、工具调用被停止等。 */
   readonly signals: readonly AbortSignal[];
+  /**
+   * 只有外部入口（plugin_cli 工具）传：运行登记时冻结的发件人，原样交给插件标出执行者。
+   * Shell 桥不传——Shell 里调用插件命令的是 Linnya 自己的 Agent，即使那次运行是外部 `send` 发起的。
+   * 显示用，权限判断不读它。
+   */
+  readonly externalSender?: ConversationExternalSender;
 }
 
 export type PluginCliInvocationTarget =

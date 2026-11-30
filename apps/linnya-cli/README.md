@@ -319,7 +319,7 @@ Shell 审批与 `respond --approve` 无关。控制协议自 3 起要求明确�
 | `audit <conversation-id>`          | 只读导出统一 Audit Domain 的安全执行摘要；App 未启用审计时拒绝    | `--run`                                                                                                |
 | `tools list`                       | 列出 CLI 允许调用的 Workspace 工具名称与简介                      | 无                                                                                                     |
 | `tools describe <tool-name>`       | 查询一个 Workspace 工具的真实参数合同                             | 无                                                                                                     |
-| `tools call <tool-name>`           | 在绑定项目的 Conversation 中执行一次 Workspace 工具调用并等待结果；只给 `--project` 时续用该项目 30 分钟内最近一段 CLI 会话（输出 `conversation_reused`）；新建的会话标题是“调用方名称 · 时间” | `--conversation`、`--project`、`--new-session`（只给项目时总是新建会话）、`--args-json` / `--args-file`、`--omit-args`、`--interval`、`--timeout`、`--executor` |
+| `tools call <tool-name>`           | 在绑定项目的 Conversation 中执行一次 Workspace 工具调用并等待结果；只给 `--project` 时续用该项目 30 分钟内最近一段 CLI 会话（输出 `conversation_reused`）；新建的会话标题是“调用方名称 · 时间” | `--conversation`、`--project`、`--new-session`（只给项目时总是新建会话）、`--args-json` / `--args-file`、`--input-file`（仅 `plugin_cli`）、`--omit-args`、`--interval`、`--timeout`、`--executor` |
 
 `messages` 的游标属于整个会话，所以不提供 `--run`
 过滤。按 run 精确读取结果应使用 `result --run`；客户端先分页再过滤会让
@@ -443,12 +443,24 @@ Agent 使用同一工具时完全一致。CLI 会等待 run 和工具卡都完�
   （`[{locator, path}]`）：只列插件 JSON 报告里完整的 `conversation:/` 字符串值、且文件确实存在的产物，
   文件名可以带空格；`--help` 等说明文字里提到的地址不算产物。外部 Agent 直接用 `path` 查看截图或拿走导出文件。
 - 插件退出码非 0 时工具结果为 error，CLI 以退出码 `8` 结束，stderr 里有插件的错误码与说明。
+- 插件命令要读的输入文件用参数 `input_files: [{"name": "batch.json", "text": "..."}]` 交给 Linnya（最多 8 份 UTF-8 文本），
+  或用便捷写法 `--input-file PATH`：CLI 读本机这份文件，按文件名填进 `input_files`。Linnya 在命令运行前把它写到
+  会话目录 `inputs/<文件名>`（同名替换），argv 里按 `conversation:/inputs/<文件名>` 引用。写输入文件需要运行不是只读档位。
+- 插件改动记录里的执行者就是 `--executor`（或自动识别）报的名称，例如画布改动组显示“Claude Code · CLI”。
 
 Slides 的无模型交稿流程：`write_file` 写 `.slides` 源码（回执带编译诊断）→ `plugin_cli` 运行
 `inspect` 拿诊断、`render` 拿每页截图 → `edit_file` 修改后重复 → `plugin_cli` 运行 `export`
 得到可在 PowerPoint 里编辑的 `.pptx`。每次写入都是演示稿历史里的一版；`export` 导出最近一次构建成功的版本，
 源码还有未通过的草稿时拒绝并说明。Slides 子命令、报告与退出码见
 [`presentationCli/README.md`](../../packages/plugins/slides/src/backend/features/presentationCli/README.md)。
+
+画布的无模型流程：先 `skills read canvas` 读操作合同，`write_file` 新建 `.canvas`（只在新建时可用，已有画布不能整份覆盖），
+`plugin_cli` 运行 `read` / `show` / `find` 看结构，把操作数组写成本机文件后用
+`--input-file batch.json` 加 argv `["apply", "workspace:/x.canvas", "--ops-file", "conversation:/inputs/batch.json", "--request-id", "<稳定编号>"]`
+提交，`arrange` 排布，`render` 取截图（`conversation_files` 给出本机路径）。同一执行者在同一会话里的改动累计成一个改动组，
+画布里显示执行者、可整组或逐卡撤回；同一会话里换了执行者另开一组。删除 20 张以上用户的卡或大范围移动返回 `pending`，
+用户在画布里点“允许”之前不生效，CLI 没有批准入口；之后用 `groups` 或 `receipt` 查结果。子命令与合同见
+[Canvas README](../../packages/plugins/canvas/README.md#cli-与自动布局)。
 
 #### 临时开放 Web
 
