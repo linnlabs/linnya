@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ToolContext } from '@plugin/backend/toolRuntime';
 import { PptDirectionToolResultSchema, type DirectionUse } from '@plugin/slides/shared/designDirection';
+import { loadBuiltinInspirations } from '../features/designInspirations';
 import { attachPresentationCoordinatorToToolContext } from './toolContextBinding';
 import { PptDirectionTool } from './PptDirectionTool';
 
@@ -56,9 +57,13 @@ describe('PptDirectionTool', () => {
     expect(third.observation).toContain('在 rejected 里写明 id "');
   });
 
-  it('以数据为主的汇报（没说离不开图片）不给以照片为主的灵感', async () => {
-    const result = await run({ scenario: 'business', motifs: MOTIFS, seed: 'fixed-3' });
-    expect(result.data.kind).toBe('card');
+  it('以数据为主的汇报（没说离不开图片）只给不以照片为主的灵感', async () => {
+    const imageUseById = new Map((await loadBuiltinInspirations()).map(entry => [entry.meta.id, entry.meta.imageUse]));
+    for (const seed of ['fixed-3a', 'fixed-3b', 'fixed-3c', 'fixed-3d', 'fixed-3e']) {
+      const result = await run({ scenario: 'business', motifs: MOTIFS, seed });
+      if (result.data.kind !== 'inspiration') throw new Error('商业汇报已有合适的灵感');
+      expect(imageUseById.get(result.data.inspiration.id)).not.toBe('heavy');
+    }
   });
 
   it('读本机历史给封面写法降权；历史读取失败时照常给出', async () => {

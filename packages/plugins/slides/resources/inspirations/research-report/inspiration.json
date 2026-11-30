@@ -1,0 +1,19 @@
+{
+  "id": "research-report",
+  "version": 1,
+  "name": "研究报告",
+  "summary": "像一份用荧光笔划过重点的研究报告：标题直接写结论，图表只给结论那一项上色，每页写明来源。",
+  "family": "info",
+  "scenarios": {
+    "business": 3,
+    "academic": 1,
+    "product": 1
+  },
+  "boldness": 1,
+  "imageUse": "some",
+  "accent": "fixed",
+  "covers": [
+    { "id": "assertion", "name": "结论封面", "slideKey": "cover" },
+    { "id": "dark-numbers", "name": "深色数字封面", "slideKey": "cover-band" }
+  ]
+}
