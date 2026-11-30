@@ -140,6 +140,7 @@ function parseTranslatedTextToSegments(translatedText, originalSegments) {
  * @param {string} targetLanguage - 目标语言（如 'English', '日本語', '한국어'）
  * @param {Object} callbacks - 流式回调
  * @param {Function} callbacks.onTextChunk - 接收到文本块时的回调
+ * @param {Function} [callbacks.onTextReset] - 模型重试撤回了此前的分片，累积的文字要清空
  * @param {Function} callbacks.onStreamEnd - 流结束时的回调
  * @param {Function} callbacks.onError - 发生错误时的回调
  * @param {Function} callbacks.onBatchProgress - 批次进度回调 (current, total)
@@ -217,6 +218,11 @@ ${glossaryText}
         onTextChunk: (chunk) => {
           translatedText += chunk;
           callbacks.onTextChunk?.(chunk);
+        },
+        onTextReset: () => {
+          // 模型重试撤回了已发出的译文，重新累积。
+          translatedText = '';
+          callbacks.onTextReset?.();
         },
         onStreamEnd: (data) => {
           console.log('✅ [AudioContentAI] 翻译完成');
@@ -296,6 +302,10 @@ ${glossaryText}
           batchTranslatedText += chunk;
           callbacks.onTextChunk?.(chunk);
         },
+        onTextReset: () => {
+          // 只作废本批已收的译文；外层的分片回调跨批累积，表达不了“撤回一批”，所以不往外转发。
+          batchTranslatedText = '';
+        },
         onStreamEnd: () => {
           // 解析翻译结果（包含上下文部分）
           const translatedBatch = parseTranslatedTextToSegments(batchTranslatedText, batchSegments);
@@ -337,6 +347,7 @@ ${glossaryText}
  * @param {Object} transcriptContent - 转录内容对象 { segments: [...], metadata: {...} }
  * @param {Object} callbacks - 流式回调
  * @param {Function} callbacks.onTextChunk - 接收到文本块时的回调
+ * @param {Function} [callbacks.onTextReset] - 模型重试撤回了此前的分片，累积的文字要清空
  * @param {Function} callbacks.onStreamEnd - 流结束时的回调
  * @param {Function} callbacks.onError - 发生错误时的回调
  * @param {AbortSignal} [signal] - 用于取消请求的信号
@@ -391,6 +402,9 @@ ${plainTextNotes}
         onTextChunk: (chunk) => {
           callbacks.onTextChunk?.(chunk);
         },
+        onTextReset: () => {
+          callbacks.onTextReset?.();
+        },
         onStreamEnd: (data) => {
           console.log('✅ [AudioContentAI] 纪要生成完成');
           callbacks.onStreamEnd?.(data);
@@ -426,6 +440,9 @@ export async function translateTranscriptFullText(transcriptContent, targetLangu
       onTextChunk: (chunk) => {
         fullText += chunk;
       },
+      onTextReset: () => {
+        fullText = '';
+      },
       onError: (error) => {
         throw error;
       },
@@ -451,6 +468,9 @@ export async function generateAudioSummaryFullText(transcriptContent, signal = n
     {
       onTextChunk: (chunk) => {
         fullText += chunk;
+      },
+      onTextReset: () => {
+        fullText = '';
       },
       onError: (error) => {
         throw error;

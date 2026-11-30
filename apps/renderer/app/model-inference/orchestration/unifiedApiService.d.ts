@@ -48,6 +48,8 @@ export interface GenerateTextResponse {
 export interface GenerateTextStreamCallbacks {
   onOpen?: () => void;
   onTextChunk?: (chunk: string) => void;
+  /** 模型重试撤回了已发出的正文：丢掉此前收到的分片，之后的分片从头开始。 */
+  onTextReset?: () => void;
   onThought?: (eventData: unknown) => void;
   onSummarizationStart?: (eventData: unknown) => void;
   onSummarizationEnd?: (eventData: unknown) => void;
