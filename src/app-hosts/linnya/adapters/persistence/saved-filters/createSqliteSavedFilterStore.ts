@@ -127,7 +127,7 @@ export function createSqliteSavedFilterStore(
           now(), projectId, id,
         );
         return read(projectId, id);
-      })();
+      }).immediate();
     },
 
     delete(projectId: string, id: string): void {
