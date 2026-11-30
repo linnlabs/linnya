@@ -7,7 +7,8 @@ import type {
 } from '@app/schemas/commands';
 
 import type { LinnyaCliRuntimeLauncherPort } from '../definitions/cli';
-import { LINNYA_CLI_VERSION, LinnyaCliError } from '../definitions/cli';
+import { version as applicationVersion } from '../../../../package.json';
+import { LinnyaCliError } from '../definitions/cli';
 import { resolveCliRuntimeModule } from '../functions/resolveCliRuntimeModule';
 import { resolveCliSourceCheckout } from '../functions/resolveCliSourceCheckout';
 import { createTerminalCommandApprovalPrompt } from './createTerminalCommandApprovalPrompt';
@@ -55,7 +56,8 @@ export function createBundledCliRuntimeLauncher(
       try {
         await loaded.runCliRuntimeHost({
           developmentRoot: resolved.developmentRoot,
-          applicationVersion: LINNYA_CLI_VERSION,
+          // Backend 用产品版本准入插件，CLI 包版本只标识控制客户端。
+          applicationVersion,
           workspaceRootOverride: input.workspaceDirectory,
           apiPort: input.apiPort,
           qdrantPort: input.qdrantPort,

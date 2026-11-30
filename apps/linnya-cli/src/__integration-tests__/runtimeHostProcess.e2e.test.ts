@@ -13,6 +13,8 @@ import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { startApprovalModelFixture, writeApprovalModelCatalog } from './fixtures/runtimeChatModel';
+import { version as applicationVersion } from '../../../../package.json';
+import { version as cliVersion } from '../../package.json';
 
 const repoRoot = path.resolve(import.meta.dirname, '../../../..');
 const cliEntry = path.join(repoRoot, 'apps/linnya-cli/bin/linnya.cjs');
@@ -220,7 +222,8 @@ runtimeSuite('built CLI Runtime -> fixed Node App Server', () => {
     expect(doctor.code).toBe(0);
     expect(parseJson(doctor.stdout)).toMatchObject({
       ok: true,
-      app: { version: '0.0.38', source_root: repoRoot, audit_level: 'behavior' },
+      cli: { version: cliVersion },
+      app: { version: applicationVersion, source_root: repoRoot, audit_level: 'behavior' },
     });
 
     expect(parseJson((await runCli(['audit', 'level'], environment)).stdout)).toMatchObject({ level: 'behavior' });
