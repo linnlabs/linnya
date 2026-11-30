@@ -1,3 +1,11 @@
+/**
+ * 按新建时间倒序找最近文稿（发灵感时读本机历史）要走这条索引。
+ * presentation_documents 把整份 PPTX 存在行内，created_at 排在它后面：没有索引时排序要读完每份 PPTX，
+ * 1.4 GB 的库冷启动一次 8 秒且堵住 App Server；有索引后只读命中的几十行，0.2 秒。
+ */
+export const PRESENTATION_DOCUMENTS_CREATED_AT_INDEX = `CREATE INDEX IF NOT EXISTS idx_presentation_documents_created_at
+    ON presentation_documents(created_at DESC)`;
+
 /** Slides 文稿当前物化、源码 revision、草稿与模板的最终空库结构。 */
 export const PRESENTATION_DOCUMENT_SCHEMAS = [
   `CREATE TABLE IF NOT EXISTS presentation_documents (
@@ -20,6 +28,8 @@ export const PRESENTATION_DOCUMENT_SCHEMAS = [
     FOREIGN KEY (current_revision_id) REFERENCES presentation_revisions(id)
       DEFERRABLE INITIALLY DEFERRED
   )`,
+
+  PRESENTATION_DOCUMENTS_CREATED_AT_INDEX,
 
   `CREATE TABLE IF NOT EXISTS presentation_revisions (
     id TEXT PRIMARY KEY,

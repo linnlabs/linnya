@@ -66,7 +66,8 @@ designDirection/
 
 - `backend/tools/PptDirectionTool.ts` 调用 `drawDirections`，本机历史来自
   `PresentationRepository.listRecentDirectionUses`（按新建时间读最近文稿 `deck_spec_json` 里的
-  `theme.direction`）。历史读取失败按无历史处理，不阻断建稿。
+  `theme.direction`，走 `presentation_documents.created_at` 索引，不扫行内 PPTX）。历史读取失败按无历史
+  处理，不阻断建稿。
 - 内置灵感的正文在插件资源 `resources/inspirations/<id>/`（格式与要求见该目录 README），由
   `backend/features/designInspirations` 运行时读取并校验；不打进 backend 入口包。样张本身的质量由
   `backend/__tests__/builtinInspirations.test.ts` 按 Agent 的写稿链路建稿、inspect 来守。

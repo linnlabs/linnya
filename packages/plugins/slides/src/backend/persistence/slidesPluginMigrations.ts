@@ -6,7 +6,7 @@ import type {
   PluginMigrationDefinition,
 } from '@plugin/backend/pluginMigration';
 import { SLIDES_PLUGIN_ID } from '@plugin/slides/shared';
-import { PRESENTATION_DOCUMENT_SCHEMAS } from './schemas/presentation.schema.js';
+import { PRESENTATION_DOCUMENT_SCHEMAS, PRESENTATION_DOCUMENTS_CREATED_AT_INDEX } from './schemas/presentation.schema.js';
 import { PRESENTATION_IMAGE_BINDING_SCHEMAS } from './schemas/presentationImageBinding.schema.js';
 import { PRESENTATION_SVG_GRAPHIC_BINDING_SCHEMAS } from './schemas/presentationSvgGraphicBinding.schema.js';
 import { PRESENTATION_HISTORY_SCHEMAS } from '../features/presentationSourceHistory/definitions/presentationHistorySchema';
@@ -574,5 +574,11 @@ export const slidesPluginMigrations: readonly PluginMigrationDefinition[] = [
         update.run(JSON.stringify(deckSpec), row.node_id);
       }
     },
+  },
+  {
+    version: 11,
+    description: 'Index current documents by creation time',
+    // 建索引要把每行的 created_at 读一遍（同样要越过行内 PPTX），只在升级时付一次。
+    up: db => { db.exec(PRESENTATION_DOCUMENTS_CREATED_AT_INDEX); },
   },
 ] as const;
