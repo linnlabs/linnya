@@ -1,6 +1,7 @@
-// 灵感「展厅暗场」样张：5 页，可直接运行的独立 source，不与其他示例拼接。
+// 灵感「展厅暗场」样张：10 页，可直接运行的独立 source，不与其他示例拼接。
 //
-// 颜色、字体、版面骨架就是这个灵感的取值，照用；页型按本稿内容挑，不必五种都用，也可以重复用同一种。
+// 颜色、字体、版面骨架就是这个灵感的取值，照用；页型按本稿内容挑，不必每种都用，也可以重复用同一种。
+// 前三页是三种封面写法，ppt_direction 指定用哪一页，另两页不用。
 // CONTENT 里是带长度提示的占位文字，换成本稿内容；IMAGES 是占位 locator，换成本稿的真实文件，
 // 并把 *_ASPECT 改成真实原图的宽高比（像素宽 / 高）。几何函数直接复制，改参数，不改公式。
 
@@ -29,7 +30,7 @@ const NUM = "Georgia";           // 编号、年代、尺寸
 // 本稿方向声明：照抄进 deck.js，drawId、inspiration.cover 按 ppt_direction 给的写；颜色和字体都从上面的常量取。
 const direction = {
   drawId: "sample",
-  inspiration: { id: "exhibit-dark", version: 1, cover: "spotlight" },
+  inspiration: { id: "exhibit-dark", version: 2, cover: "spotlight" },
   palette: {
     backgrounds: [C.stage, C.hall],
     ink: C.ink,
@@ -52,6 +53,13 @@ const IMAGES = {
   objectPixelAspect: 1644 / 2122, // 去背图的像素宽 / 高，细节卡区域按它算
   rubbingInk: "conversation:/assets/REPLACE-rubbing-ink.png",       // 铭文页：`linnya image ink` 转成的透明墨迹
   rubbingAspect: 1.415,
+  fadePhoto: "conversation:/assets/REPLACE-fade-photo.jpg",          // 渐隐封面：暗背景的器物或局部照片，主体偏右
+  veilPhoto: "conversation:/assets/REPLACE-veil-photo.jpg",          // 压暗封面：纹样或微距照片，铺满后压暗
+  numbersCutout: "conversation:/assets/REPLACE-numbers-cutout.png",  // 器物详解（数字版）：去背的器物
+  numbersAspect: 0.767,
+  essayPhoto: "conversation:/assets/REPLACE-essay-photo.jpg",        // 图文页：一张照片占左半页，竖幅或横幅都行
+  pointsCutout: "conversation:/assets/REPLACE-points-cutout.png",    // 要点页：去背的器物
+  pointsAspect: 0.46,
 };
 // </images>
 
@@ -66,6 +74,18 @@ const CONTENT = {
     exhibitMeta: "〈年代 · 出土地 · 藏地〉",
     exhibitSize: "〈尺寸或重量〉",
     spine: "〈英文副题〉",  // 全大写
+  },
+  coverFade: {
+    kicker: "〈场合 · 第几讲〉",
+    title: "〈主题前半〉\n〈后半〉",  // 两行，每行 2–4 字
+    subtitle: "〈一句话副题〉",  // 10–16 字
+    caption: "〈封面图是什么 · 藏地〉",
+  },
+  coverVeil: {
+    kicker: "〈场合 · 第几讲〉",
+    title: "〈主题〉",  // 4–6 字
+    subtitle: "〈一句话副题〉",  // 10–16 字
+    caption: "〈封面图是什么 · 藏地〉",
   },
   chapter: {
     numeral: "壹",
@@ -88,6 +108,34 @@ const CONTENT = {
       { title: "〈细节一〉", body: "〈一句说明〉" },  // 9 字内
       { title: "〈细节二〉", body: "〈一句说明〉" },  // 9 字内
     ],
+  },
+  objectNumbers: {
+    number: "〈展品 04〉",
+    name: "〈器物名〉",
+    period: "〈年代与时期〉",
+    body: "〈两三句话：这件器物为什么重要〉",  // 60 字内
+    numbers: [
+      { value: "〈0〉", unit: "〈单位〉", label: "〈量什么〉" },  // value 6 个字符内；unit、label 4 字内
+      { value: "〈0〉", unit: "〈单位〉", label: "〈量什么〉" },
+      { value: "〈0〉", unit: "〈单位〉", label: "〈量什么〉" },
+    ],
+    keyNumber: 2,  // 用朱砂写的那个数（从 0 数）
+  },
+  essay: {
+    label: "〈第几部分 · 小标题〉",
+    title: "〈这一页的论点〉",  // 两行内，每行 9 字
+    paragraphs: ["〈第一段〉", "〈第二段〉"],  // 一到两段，每段 60 字内
+    caption: "〈左图是什么 · 年代 · 藏地〉",
+  },
+  points: {
+    title: "〈这一页讲什么〉",  // 12 字内
+    note: "〈一句话补充〉",  // 24 字内
+    items: [
+      { name: "〈要点一〉", body: "〈一句说明〉" },  // name 10 字内；body 两行内，每行 16 字
+      { name: "〈要点二〉", body: "〈一句说明〉" },
+      { name: "〈要点三〉", body: "〈一句说明〉" },
+    ],
+    caption: "〈器物名 · 年代 · 藏地〉",
   },
   process: {
     title: "〈流程名〉",  // 4–8 字
@@ -182,10 +230,7 @@ function pageNumber(n) {
   return createText({ content: String(n).padStart(2, "0"), role: "page-number", right: 0.5, y: 5.17, fontSize: 10, fontFamily: NUM, color: C.label });
 }
 
-// ======================================================================
-// 第 1 页 · 封面：聚光器物 + 器物身后的展示大字 + 展签
-// 主体去背后压住展示大字的一部分；大字只是画面，写 role: "decoration"。标题和展签放在左侧暗处。
-// ======================================================================
+// ---------- 第 1 页 · 封面写法「聚光主体」
 const HERO = { x: 5.25, y: 0.55, h: 4.55 };
 HERO.w = HERO.h * IMAGES.heroAspect;
 
@@ -203,10 +248,38 @@ cover.add(
   createText({ content: CONTENT.cover.spine, role: "label", x: 9.4, y: 0.6, fontSize: 12, fontFamily: NUM, color: C.label, letterSpacing: 4, writingMode: "vertical-rl" }),
 );
 
-// ======================================================================
-// 第 2 页 · 章节页：出血的巨型序号 + 同一张特写切成三条
-// 序号从上到下渐隐，压在章节名后面；三条共用一个画框，中间一条下移，画面仍然连续。
-// ======================================================================
+// ---------- 第 2 页 · 封面写法「暗场渐隐」
+const FADE = { x: 3.4, w: PW - 3.4 };
+const coverFade = createSlide({ slideKey: "cover-fade", background: { color: C.stage } });
+coverFade.add(
+  createImage({ src: IMAGES.fadePhoto, x: FADE.x, y: 0, w: FADE.w, h: PH, fitMode: "cover", role: "background" }),
+  createShape({
+    role: "decoration", x: FADE.x - 0.01, y: 0, w: 3.6, h: PH,
+    fill: { type: "linear", direction: "to-right", stops: [{ color: C.stage, position: 0, opacity: 1 }, { color: C.stage, position: 1, opacity: 0 }] },
+  }),
+  createText({ content: CONTENT.coverFade.kicker, role: "label", x: 0.6, y: 1.3, fontSize: 12, fontFamily: LABEL, color: C.patina, letterSpacing: 3 }),
+  createText({ content: CONTENT.coverFade.title, x: 0.6, y: 1.65, w: 4.4, fontSize: 48, fontFamily: SERIF, color: C.ink, lineHeight: 1.15 }),
+  createShape({ x: 0.7, y: 3.62, w: 0.55, h: 0.035, fill: C.patina }),
+  createText({ content: CONTENT.coverFade.subtitle, x: 0.6, y: 3.8, w: 4.2, fontSize: 16, fontFamily: SANS, color: C.inkDim }),
+  createText({ content: CONTENT.coverFade.caption, role: "caption", x: 0.6, y: 5.0, w: 4.4, fontSize: 10, fontFamily: LABEL, color: C.label }),
+);
+
+// ---------- 第 3 页 · 封面写法「满版压暗」
+const coverVeil = createSlide({ slideKey: "cover-veil", background: { color: C.stage } });
+coverVeil.add(
+  createImage({ src: IMAGES.veilPhoto, x: 0, y: 0, w: PW, h: PH, fitMode: "cover", role: "background" }),
+  createShape({
+    role: "decoration", x: 0, y: 0, w: PW, h: PH,
+    fill: { type: "radial", stops: [{ color: C.stage, position: 0, opacity: 0.66 }, { color: C.stage, position: 1, opacity: 0.92 }] },
+  }),
+  createText({ content: CONTENT.coverVeil.kicker, role: "label", x: 0.5, y: 1.5, w: PW - 1, textAlign: "center", fontSize: 12, fontFamily: LABEL, color: C.patina, letterSpacing: 4 }),
+  createText({ content: CONTENT.coverVeil.title, x: 0.5, y: 1.9, w: PW - 1, textAlign: "center", fontSize: 54, fontFamily: SERIF, color: C.ink }),
+  createShape({ x: PW / 2 - 0.28, y: 3.05, w: 0.56, h: 0.035, fill: C.patina }),
+  createText({ content: CONTENT.coverVeil.subtitle, x: 0.5, y: 3.22, w: PW - 1, textAlign: "center", fontSize: 16, fontFamily: SANS, color: C.ink }),
+  createText({ content: CONTENT.coverVeil.caption, role: "caption", x: 0.5, y: 5.0, w: PW - 1, textAlign: "center", fontSize: 10, fontFamily: LABEL, color: C.inkDim }),
+);
+
+// ---------- 第 4 页 · 章节页
 const STRIP_FRAME = { x: 5.0, y: 0.55, w: 4.45, h: 4.35 };
 const STRIP_W = 1.38;
 const STRIP_GAP = 0.15;
@@ -235,13 +308,10 @@ for (let i = 0; i < 3; i++) {
 }
 chapter.add(
   createText({ content: CONTENT.chapter.caption, role: "caption", x: 5.0, y: 4.98, w: 3.8, fontSize: 10, fontFamily: LABEL, color: C.label }),
-  pageNumber(2),
+  pageNumber(4),
 );
 
-// ======================================================================
-// 第 3 页 · 器物详解：聚光器物 + 右侧展签 + 两张细节卡引线指回器物
-// 标题就是展签里的器名，不另放页眉标题。细节卡里的小图是同一张原图的局部，引线从卡片边缘折到器物上的落点。
-// ======================================================================
+// ---------- 第 5 页 · 器物详解
 const OBJ = { x: 2.1, y: 0.6, h: 4.35 };
 OBJ.w = OBJ.h * IMAGES.objectAspect;
 const LABEL_X = 6.05;
@@ -285,12 +355,73 @@ DETAILS.forEach((detail, i) => {
     createShape({ x: detail.anchor[0] - 0.045, y: detail.anchor[1] - 0.045, w: 0.09, h: 0.09, geometry: "ellipse", fill: C.patina, role: "decoration" }),
   );
 });
-object.add(pageNumber(3));
+object.add(pageNumber(5));
 
-// ======================================================================
-// 第 4 页 · 工艺流程：暗场里的四步，巨大的步骤号在上，线描图标在中间，说明在下
-// 步骤号用铜绿的 Georgia，连成一条细线；图标是自己画的线描 SVG，颜色跟正文一致。
-// ======================================================================
+// ---------- 第 6 页 · 器物详解（数字版）
+const NUM_OBJ = { y: 0.55, h: 4.5 };
+NUM_OBJ.w = NUM_OBJ.h * IMAGES.numbersAspect;
+NUM_OBJ.x = 7.4 - NUM_OBJ.w / 2;
+const NUM_COL = 5.0 / CONTENT.objectNumbers.numbers.length;
+const objectNumbers = createSlide({ slideKey: "object-numbers", background: { gradient: { type: "radial", center: { x: 0.74, y: 0.5 }, radius: { x: 0.5, y: 0.8 }, stops: [{ color: C.glow, position: 0 }, { color: C.stage, position: 1 }] } } });
+objectNumbers.add(
+  floorShadow(NUM_OBJ),
+  createImage({ src: IMAGES.numbersCutout, x: NUM_OBJ.x, y: NUM_OBJ.y, w: NUM_OBJ.w, h: NUM_OBJ.h, fitMode: "contain" }),
+  createText({ content: CONTENT.objectNumbers.number, role: "label", x: 0.6, y: 0.75, fontSize: 12, fontFamily: NUM, color: C.patina, letterSpacing: 2 }),
+  createText({ content: CONTENT.objectNumbers.name, x: 0.6, y: 1.05, w: 4.8, fontSize: 34, fontFamily: SERIF, color: C.ink }),
+  createText({ content: CONTENT.objectNumbers.period, x: 0.6, y: 1.8, w: 4.8, fontSize: 14, fontFamily: SANS, color: C.inkDim }),
+  createShape({ x: 0.7, y: 2.35, w: 4.7, h: 0.012, fill: C.label, opacity: 0.45 }),
+  createText({ content: CONTENT.objectNumbers.body, x: 0.6, y: 2.5, w: 4.8, fontSize: 14, fontFamily: SANS, color: C.ink, lineHeight: 1.45 }),
+);
+CONTENT.objectNumbers.numbers.forEach((item, i) => {
+  const x = 0.6 + i * NUM_COL;
+  const color = i === CONTENT.objectNumbers.keyNumber ? C.cinnabar : C.patina;
+  objectNumbers.add(
+    createText({ content: item.value, x: x, y: 3.85, w: NUM_COL, fontSize: 30, fontFamily: NUM, color: color }),
+    createText({ content: item.label + " · " + item.unit, role: "label", x: x, y: 4.5, w: NUM_COL, fontSize: 12, fontFamily: LABEL, color: C.label }),
+  );
+});
+objectNumbers.add(pageNumber(6));
+
+// ---------- 第 7 页 · 图文说明
+const ESSAY_W = 4.7;
+const essay = createSlide({ slideKey: "essay", background: { color: C.stage } });
+essay.add(
+  createImage({ src: IMAGES.essayPhoto, x: 0, y: 0, w: ESSAY_W, h: PH, fitMode: "cover" }),
+  createShape({
+    role: "decoration", x: ESSAY_W - 1.2, y: 0, w: 1.21, h: PH,
+    fill: { type: "linear", direction: "to-right", stops: [{ color: C.stage, position: 0, opacity: 0 }, { color: C.stage, position: 1, opacity: 1 }] },
+  }),
+  createText({ content: CONTENT.essay.label, role: "label", x: 5.2, y: 0.75, fontSize: 12, fontFamily: LABEL, color: C.patina, letterSpacing: 3 }),
+  createText({ content: CONTENT.essay.title, x: 5.2, y: 1.08, w: 4.3, fontSize: 30, fontFamily: SERIF, color: C.ink, lineHeight: 1.2 }),
+  createText({ content: CONTENT.essay.paragraphs.join("\n\n"), x: 5.2, y: 2.45, w: 4.2, fontSize: 14, fontFamily: SANS, color: C.inkDim, lineHeight: 1.5 }),
+  createText({ content: CONTENT.essay.caption, role: "caption", x: 5.2, y: 5.12, w: 3.6, fontSize: 10, fontFamily: LABEL, color: C.label }),
+  pageNumber(7),
+);
+
+// ---------- 第 8 页 · 要点配主体
+const PTS_OBJ = { y: 0.6, h: 4.3 };
+PTS_OBJ.w = PTS_OBJ.h * IMAGES.pointsAspect;
+PTS_OBJ.x = 7.7 - PTS_OBJ.w / 2;
+const points = createSlide({ slideKey: "points", background: { gradient: { type: "radial", center: { x: 0.77, y: 0.55 }, radius: { x: 0.45, y: 0.8 }, stops: [{ color: C.glow, position: 0 }, { color: C.stage, position: 1 }] } } });
+points.add(
+  createText({ content: CONTENT.points.title, x: 0.6, y: 0.45, w: 5.4, fontSize: 30, fontFamily: SERIF, color: C.ink }),
+  createText({ content: CONTENT.points.note, x: 0.6, y: 1.12, w: 5.4, fontSize: 14, fontFamily: SANS, color: C.inkDim }),
+  floorShadow(PTS_OBJ),
+  createImage({ src: IMAGES.pointsCutout, x: PTS_OBJ.x, y: PTS_OBJ.y, w: PTS_OBJ.w, h: PTS_OBJ.h, fitMode: "contain" }),
+  createText({ content: CONTENT.points.caption, role: "caption", x: 6.2, y: 5.12, w: 2.6, textAlign: "center", fontSize: 10, fontFamily: LABEL, color: C.label }),
+);
+CONTENT.points.items.forEach((item, i) => {
+  const y = 1.85 + i * 1.05;
+  points.add(
+    createShape({ x: 0.7, y: y, w: 4.9, h: 0.012, fill: C.label, opacity: 0.45 }),
+    createText({ content: String(i + 1).padStart(2, "0"), role: "decoration", x: 0.6, y: y + 0.1, fontSize: 24, fontFamily: NUM, color: C.patina }),
+    createText({ content: item.name, x: 1.35, y: y + 0.1, w: 4.3, fontSize: 16, fontWeight: "bold", fontFamily: SANS, color: C.ink }),
+    createText({ content: item.body, x: 1.35, y: y + 0.45, w: 4.3, fontSize: 14, fontFamily: SANS, color: C.inkDim }),
+  );
+});
+points.add(pageNumber(8));
+
+// ---------- 第 9 页 · 工艺流程
 const STROKE = 'fill="none" stroke="' + C.ink + '" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"';
 // 四个线描图标：泥模的器形、分开的两半外范、倾倒的坩埚与浇口、器物与锉刀。
 const STEP_ICONS = [
@@ -318,12 +449,9 @@ CONTENT.process.steps.forEach((step, i) => {
     createText({ content: step.body, x: x + 0.1, y: 4.05, w: 1.95, fontSize: 14, fontFamily: SANS, color: C.inkDim, lineHeight: 1.15 }),
   );
 });
-process.add(pageNumber(4));
+process.add(pageNumber(9));
 
-// ======================================================================
-// 第 5 页 · 铭文阅读页：浅底 + 淡墨拓片 + 楷体释文 + 竖排标题 + 一枚朱砂印
-// 只有要读长文字、看拓片和表格的页才换浅底；拓片用透明墨迹，调淡后放大占左半页。
-// ======================================================================
+// ---------- 第 10 页 · 铭文阅读页
 const RUB = { x: 0.45, y: 0.5, w: 5.3 };
 RUB.h = RUB.w / IMAGES.rubbingAspect;
 
@@ -344,12 +472,12 @@ CONTENT.reading.lines.forEach((line, i) => {
 reading.add(
   createText({ content: CONTENT.reading.gloss, x: 6.15, y: 0.82 + CONTENT.reading.lines.length * LINE_PITCH, w: 2.7, fontSize: 14, fontFamily: SANS, color: C.inkDark, lineHeight: 1.2 }),
   createText({ content: CONTENT.reading.source, role: "source", x: 0.45, y: 5.12, w: 5, fontSize: 9, fontFamily: LABEL, color: C.mutedDark }),
-  createText({ content: "05", role: "page-number", right: 0.5, y: 5.17, fontSize: 10, fontFamily: NUM, color: C.mutedDark }),
+  createText({ content: "10", role: "page-number", right: 0.5, y: 5.17, fontSize: 10, fontFamily: NUM, color: C.mutedDark }),
 );
 
 compose({
   title: "灵感 · 展厅暗场",
-  slides: [cover, chapter, object, process, reading],
+  slides: [cover, coverFade, coverVeil, chapter, object, objectNumbers, essay, points, process, reading],
   theme: {
     colors: { accent1: C.patina, accent2: C.cinnabar, accent3: C.gold, background: C.stage, text: C.ink, muted: C.inkDim },
     fonts: { major: SERIF, minor: SANS },
