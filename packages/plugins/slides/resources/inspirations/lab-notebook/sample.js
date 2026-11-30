@@ -251,7 +251,6 @@ cover.add(
 );
 
 // ---------- 第 2 页 · 封面写法「半版图」
-// 左半页一张满高照片出血；右半页像书的扉页：课程标签、大标题、问句副题、一条短线和一段导语。
 const HALF_W = 4.8;
 const coverHalf = createSlide({ slideKey: "cover-half", background: { color: C.paper } });
 coverHalf.add(
@@ -286,7 +285,6 @@ CONTENT.goals.items.forEach((item, i) => {
 goals.add(pageNumber(3));
 
 // ---------- 第 4 页 · 讲解页
-// 文字较多的讲解：左边结论式标题、两段话和一个浅绿底的关键词框；右边一张照片，图号和图注写在照片下面。
 const PHOTO = { x: 5.6, y: 0.75, w: 3.85, h: 3.3 };
 const explain = createSlide({ slideKey: "explain", background: { color: C.paper } });
 explain.add(
@@ -409,7 +407,6 @@ curve.add(
 curve.add(...caption(CONTENT.curve.figure, CONTENT.curve.caption, CONTENT.curve.explain), pageNumber(6));
 
 // ---------- 第 7 页 · 对照页
-// 两样东西逐项对照：两块浅底面板，颜色照颜色含义（能量一侧用琥珀浅底，主角物质一侧用绿浅底）；面板里每行一个比较项。
 const SIDE_W = 4.3;
 const SIDE_TINT = [C.tintEnergy, C.tintMain];
 const SIDE_INK = [C.energyText, C.main];
@@ -475,7 +472,6 @@ CONTENT.experiment.rows.forEach((row, i) => {
 experiment.add(pageNumber(8));
 
 // ---------- 第 9 页 · 实验卡（步骤版）
-// 没有装置可画时用，和上一种实验卡换着用：顶上同样写实验编号、名称和人物；中间四步横排，Consolas 序号；底部浅绿底写结论。
 const STEP_W = 8.8 / CONTENT.experimentSteps.steps.length;
 const experimentSteps = createSlide({ slideKey: "experiment-steps", background: { color: C.paper } });
 experimentSteps.add(
