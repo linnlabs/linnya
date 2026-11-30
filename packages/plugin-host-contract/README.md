@@ -110,7 +110,9 @@ Host 只传递已经由 durable `tool_output.attachments` 映射出的 `ToolUiIm
 
 动态工具标题只允许通过可选 `ToolUiConfig.titleComponent` 替换标准外壳中的标题正文；图标、标签、折叠和点击仍归 Host。标题组件只接收已解析的 fallback 标题、已 admission 的 presentation、工具 lifecycle，以及该卡在 `runtime` 显式声明的能力，不能读取 Conversation store 或重新解释工具 raw payload。注册后运行态标题视觉由该组件负责，但执行判定必须消费 Host 的统一活动态，不能从工具 loading 推断；Host 在暂停等非执行阶段不显示 header 状态。普通静态标题继续由 presentation projector 提供，不应为样式差异注册组件。
 
-工具可以在 `ToolUiConfig.activity` 声明运行中的活动类别（`search` 查找、`read` 阅读、`edit` 编辑文档、`command` 运行命令、`delegate` 深入研究、`plan` 规划、`image` 生成图片）。字段可选，省略时 Conversation 底部状态行显示通用的“努力工作中”；旧插件无需修改。类别只由工具 owner 声明，Host 不维护工具名到类别的映射，也不从参数或标题推断。`image` 另有一层含义：生成的图片是交付给用户的成果，本轮结束、工作过程折叠成一行时它留在外面。该字段只影响 Conversation 的状态文字与折叠，不改变工具卡渲染、wire 或持久化。本包是 `private` 的纯类型包，没有独立版本号与 CHANGELOG；这类可选新增按向后兼容处理，消费方随同一提交更新。
+工具可以在 `ToolUiConfig.activity` 声明运行中的活动类别（`search` 查找、`read` 阅读、`edit` 编辑文档、`command` 运行命令、`delegate` 深入研究、`plan` 规划、`image` 生成图片）。字段可选，省略时 Conversation 底部状态行显示通用的“努力工作中”；旧插件无需修改。类别只由工具 owner 声明，Host 不维护工具名到类别的映射，也不从参数或标题推断。`image` 另有一层含义：生成的图片是交付给用户的成果，本轮结束、工作过程折叠成一行时它留在外面。该字段只影响 Conversation 的状态文字与折叠，不改变工具卡渲染、wire 或持久化。
+
+通用类别说不清时，工具可以再声明 `ToolUiConfig.runStatus`：`text` 是这个工具运行时状态行的专用文字（和工具卡标题一样写成延迟本地化文本，文案由插件注册）。设了 `holdUntil` 表示这个工具开始一段要调用很多次工具才做完的工作：本次运行从它开始，状态行一直显示 `text`，模型思考、调用别的工具、写回答时都不换，直到 `holdUntil` 里列出的某个工具（同一 owner 的 uiKey）开始；暂停、等回答、等批准、整理上下文和重试仍优先显示。只能按工具开始来划分这段工作：模型写工具参数的过程界面看不到，`holdUntil` 里的工具要等参数写完才算开始。本包是 `private` 的纯类型包，没有独立版本号与 CHANGELOG；这类可选新增按向后兼容处理，消费方随同一提交更新。
 
 工具默认沿用通用错误卡。`retainPresentationOnError` 是可选的 Renderer 布局能力，省略等同 `false`；不改变 wire、SQLite 或工具 API payload，旧插件无需修改。只有显式声明 `ToolUiConfig.layout.retainPresentationOnError` 的卡片，错误态才保留已 admission 的标题与专用内容；标准 `ToolErrorCard` 仍负责错误原因与修复动作。该开关不允许读取原始 payload，也不把错误结果解释为已保存产物。过程卡可继续展示正式子运行索引；单次提交卡可明确本次失败语义。未声明的工具错误展示不变。
 

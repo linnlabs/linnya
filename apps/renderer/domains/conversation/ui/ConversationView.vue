@@ -104,7 +104,7 @@ import { CONVERSATION_RENDER_SCHEDULING_PORT_KEY } from '../definitions/conversa
 import type { ConversationUiWindowLeadingTurn, ConversationVisualTurnId } from '@app/schemas';
 import { useRunStatusRow } from '../shared/execution-presentation';
 import { useTurnWorkFoldRows } from '../features/turn-work-fold';
-import { readToolMessageActivity } from './tools/registry';
+import { readToolMessageActivity, readToolMessageStatusFacts } from './tools/registry';
 
 /**
  * 功能 (What): 对话视图组件，展示AI助手的对话消息列表，支持流式传输状态管理
@@ -516,7 +516,7 @@ defineExpose({
 const runStatusRow = useRunStatusRow({
   conversationId: () => props.conversationId,
   messages: () => messages.value,
-  resolveToolActivity: readToolMessageActivity,
+  resolveToolStatus: readToolMessageStatusFacts,
 });
 
 /**

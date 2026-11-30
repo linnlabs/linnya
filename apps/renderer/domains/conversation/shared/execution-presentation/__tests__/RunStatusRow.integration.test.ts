@@ -15,7 +15,7 @@ import {
   createTestToolMessage,
   createTestUserMessage,
 } from '../../../testing/functions/createConversationTestMessage';
-import type { RunStatusRowView } from '../definitions/runStatus';
+import type { RunStatusRowView, ToolStatusFacts } from '../definitions/runStatus';
 import { useRunStatusRow } from '../composables/useRunStatusRow';
 import { resolveRunStatusSignal, resolveRunStatusText } from '../functions/resolveRunStatus';
 
@@ -23,9 +23,24 @@ const CONVERSATION_ID = 'conv-status';
 const RUN_ID = 'run-status';
 const T0 = Date.parse('2026-11-26T08:00:00.000Z');
 
-/** 测试里用工具名代表 owner 声明；真实接线读 ToolUiConfig.activity。 */
-function testToolActivity(message: ToolCallMessage) {
-  return message.metadata.tool_name === 'web_search' ? 'search' as const : undefined;
+const INSPIRATION_TEXT = { key: 'test.runStatus.inspiration', fallback: '寻找灵感中' };
+const PLAN_TEXT = { key: 'test.runStatus.plan', fallback: '正在创作计划' };
+
+/**
+ * 测试里用工具名代表 owner 声明；真实接线读 ToolUiConfig 的 activity 与 runStatus。
+ * find_inspiration / submit_plan 模拟“找灵感一直到提交计划”这类跨多次调用的一段工作。
+ */
+function testToolStatus(message: ToolCallMessage): ToolStatusFacts | null {
+  switch (message.metadata.tool_name) {
+    case 'web_search':
+      return { uiKey: 'web_search', activity: 'search' };
+    case 'find_inspiration':
+      return { uiKey: 'find_inspiration', runStatus: { text: INSPIRATION_TEXT, holdUntil: ['submit_plan'] } };
+    case 'submit_plan':
+      return { uiKey: 'submit_plan', activity: 'plan', runStatus: { text: PLAN_TEXT } };
+    default:
+      return null;
+  }
 }
 
 function thought(id: string, startedAt: number, complete: boolean): ThoughtMessage {
@@ -71,7 +86,7 @@ describe('底部运行状态行', () => {
         holder.row = useRunStatusRow({
           conversationId: () => CONVERSATION_ID,
           messages: () => messages.value,
-          resolveToolActivity: testToolActivity,
+          resolveToolStatus: testToolStatus,
         });
         return () => h('div');
       },
@@ -163,6 +178,41 @@ describe('底部运行状态行', () => {
     await advance(2_000);
     expect(read()).toMatchObject({ text: '正在写回答', motion: 'sway' });
   });
+
+  it('工具 owner 开始的一段工作：从找灵感到提交计划一直说“寻找灵感中”，提交计划时换成它自己的文字', async () => {
+    const user = createTestUserMessage({ id: 'u1', timestamp: T0, metadata: { run_id: RUN_ID } });
+    setRun('running');
+    const found = tool('d1', 'find_inspiration', 'success', T0 + 1_000);
+    const { messages, read } = mount([user, tool('d1', 'find_inspiration', 'loading', T0 + 1_000)]);
+    await nextTick();
+    expect(read()).toMatchObject({ text: '寻找灵感中', motion: 'sway' });
+
+    // 中间的思考、查找、运行命令都不换文字。
+    messages.value = [user, found, thought('th1', T0 + 3_000, false)];
+    await advance(3_000);
+    expect(read()?.text).toBe('寻找灵感中');
+    messages.value = [user, found, thought('th1', T0 + 3_000, true), tool('s1', 'web_search', 'loading', T0 + 5_000)];
+    await advance(3_000);
+    expect(read()?.text).toBe('寻找灵感中');
+    messages.value = [user, found, tool('s1', 'web_search', 'success', T0 + 5_000), tool('x1', 'some_plugin_tool', 'loading', T0 + 8_000)];
+    await advance(3_000);
+    expect(read()?.text).toBe('寻找灵感中');
+
+    // 提交计划：这段工作结束，换成计划工具自己的文字；等用户批准时说“等你回答”。
+    const planning = tool('p1', 'submit_plan', 'loading', T0 + 12_000);
+    messages.value = [user, found, tool('x1', 'some_plugin_tool', 'success', T0 + 8_000), planning];
+    await advance(2_000);
+    expect(read()?.text).toBe('正在创作计划');
+    setRun('awaiting_user');
+    await nextTick();
+    expect(read()).toMatchObject({ text: '等你回答', motion: 'still' });
+
+    // 批准后继续：不再说“寻找灵感中”，按普通规则显示。
+    setRun('running');
+    messages.value = [user, found, tool('p1', 'submit_plan', 'success', T0 + 12_000), tool('s2', 'web_search', 'loading', T0 + 20_000)];
+    await advance(2_000);
+    expect(read()?.text).toBe('正在查找');
+  });
 });
 
 describe('运行状态信号的优先级', () => {
@@ -172,11 +222,12 @@ describe('运行状态信号的优先级', () => {
     executionId: 'exec-1',
     awaitingApproval: false,
     now,
-    resolveToolActivity: testToolActivity,
+    resolveToolStatus: testToolStatus,
   };
-  const text = (input: Parameters<typeof resolveRunStatusSignal>[0]) => (
-    resolveRunStatusText(resolveRunStatusSignal(input)).labelKey
-  );
+  const text = (input: Parameters<typeof resolveRunStatusSignal>[0]) => {
+    const { label } = resolveRunStatusText(resolveRunStatusSignal(input));
+    return label.source === 'conversation' ? label.key : label.text.key;
+  };
 
   it('球在用户这边时优先说明：等回答、等批准命令', () => {
     const loading = [tool('s1', 'web_search', 'loading', T0)];
@@ -216,5 +267,21 @@ describe('运行状态信号的优先级', () => {
     expect(text({ ...base, runMessages: [searching, done] })).toBe('conversation.runStatus.search');
     expect(text({ ...base, runMessages: [tool('s1', 'web_search', 'success', T0), done] }))
       .toBe('conversation.runStatus.reviewingResults');
+  });
+
+  it('一段工作进行中，暂停、等批准、重试仍优先说明', () => {
+    const holding = [tool('d1', 'find_inspiration', 'success', T0), tool('s1', 'web_search', 'loading', T0 + 1)];
+    expect(text({ ...base, runMessages: holding })).toBe(INSPIRATION_TEXT.key);
+    expect(text({ ...base, awaitingApproval: true, runMessages: holding })).toBe('conversation.runStatus.awaitingApproval');
+    expect(text({ ...base, runStatus: 'paused', runMessages: holding })).toBe('conversation.runStatus.paused');
+    expect(text({ ...base, runMessages: [...holding, createTestSummarizationProgressMessage()] }))
+      .toBe('conversation.runStatus.compacting');
+  });
+
+  it('结束一段工作的工具开始后，后来再找灵感会重新开始这段工作', () => {
+    const afterPlan = [tool('d1', 'find_inspiration', 'success', T0), tool('p1', 'submit_plan', 'success', T0 + 1)];
+    expect(text({ ...base, runMessages: afterPlan })).toBe('conversation.runStatus.reviewingResults');
+    expect(text({ ...base, runMessages: [...afterPlan, tool('d2', 'find_inspiration', 'success', T0 + 2)] }))
+      .toBe(INSPIRATION_TEXT.key);
   });
 });
