@@ -19,7 +19,7 @@ export function useRunTaskProgress(input: {
     if (!snapshot?.runId) return null;
     return isInteractiveRunUnfinished(snapshot) ? snapshot.runId : null;
   });
-  // 先只找消息：流式输出时这条 computed 每次重算，但找到的仍是同一条消息，下面的解析不会重跑。
+  // 先只找消息：流式输出时这条 computed 每次重算，但找到的仍是同一条消息，下面的读取不会重跑。
   const latestWrite = computed(() => (
     runId.value ? findLatestRunTaskWrite(input.messages(), runId.value) : null
   ));
