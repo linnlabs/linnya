@@ -57,6 +57,7 @@ GitHub 的 macOS 测试分片（2 个 worker）比本机慢 4–5 倍，本机 1
 - **只提示**：不影响本轮通过与否，不进运行历史，回执合同不变。
 - **怎么来的**：本地 CI 给每一步设置 `LINNYA_TEST_TIME_BUDGET_DIR`（本轮运行目录下的 `test-time-budget/`）；根 `vitest.config.ts` 看到它才挂上[耗时预算报告器](../../../test-runner/features/test-time-budget/testTimeBudgetReporter.ts)，插件的 Vitest 配置继承同一段，所以合并测试和各插件测试都覆盖。报告器用 Vitest 公开接口读每条用例生效的上限（显式值或配置默认值）与实际耗时，每个 Vitest 进程结束时写一个文件。GitHub 上不设这个变量，行为不变；命令行另指定 `--reporter` 的步骤不记录。
 - **覆盖不到**：`beforeAll` / `beforeEach` 等钩子的超时、不走 Vitest 的测试、只在 Linux/Windows 上跑的任务。
+- **起假命令的用例**：macOS 对每个新建的可执行文件第一次运行都要做一次系统安全检查，实测空闲时约 0.3 秒、负载下超过 1 秒，就地改写同一个文件不会再查。同一条用例要多个假命令时，让它们链接到同一个文件。
 - **被标出后怎么办**：先减少用例的工作量（同样的结论用更少的轮次或更小的夹具得出）；确实需要这么重的，给这条用例写显式上限，并在注释里写本机与 GitHub 的实测耗时。不要调大全局默认上限，那会把别处真正变慢的问题一起盖住。阈值的依据写在 [`testTimeBudget.ts`](../../../test-runner/features/test-time-budget/definitions/testTimeBudget.ts)。
 
 ## 用法
