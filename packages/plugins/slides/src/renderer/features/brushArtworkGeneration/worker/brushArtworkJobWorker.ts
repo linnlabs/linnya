@@ -19,7 +19,6 @@ async function render(value: unknown): Promise<void> {
   try {
     const request = parseBrushArtworkRenderRequest(value);
     requestId = request.requestId;
-    warmRuntime(request.intent.backgroundColor);
     const canvas = new OffscreenCanvas(request.widthPx, request.heightPx);
     if (!canvas.getContext('webgl2')) {
       post(createBrushArtworkRenderFailure(
@@ -30,6 +29,7 @@ async function render(value: unknown): Promise<void> {
       return;
     }
     brush.load(canvas);
+    warmRuntime(request.widthPx, request.heightPx, request.intent.backgroundColor);
     renderBrushArtworkIntent(request);
     let blob: Blob;
     try {
@@ -59,14 +59,18 @@ async function render(value: unknown): Promise<void> {
   }
 }
 
-/** 上游会延迟初始化笔尖与 compositor；同一 job worker 先预热再发布真实结果。 */
-function warmRuntime(backgroundColor: string): void {
-  const canvas = new OffscreenCanvas(96, 64);
-  brush.load(canvas);
+/**
+ * 上游会延迟初始化笔尖与 compositor；同一 job worker 先在真实画布上预热一遍，再画真实结果
+ * （每次绘制先 clear，预热的笔迹不会留下）。
+ * 不能另开一张小画布预热：上游第一次用到流场时按当时的画布尺寸建网格、之后不再重建，真实画布上的点
+ * 几乎都落在网格外，带 field 的笔触和 mass 填充（内部会开 hand 流场）整段画不出来；另一张画布的
+ * framebuffer 还会被带到真实画布的 WebGL context 上（bindFramebuffer 报 object does not belong to this context）。
+ */
+function warmRuntime(widthPx: number, heightPx: number, backgroundColor: string): void {
   renderBrushArtworkIntent({
     requestId: 'brush-warmup',
-    widthPx: 96,
-    heightPx: 64,
+    widthPx,
+    heightPx,
     intent: {
       seed: 0,
       backgroundColor,
