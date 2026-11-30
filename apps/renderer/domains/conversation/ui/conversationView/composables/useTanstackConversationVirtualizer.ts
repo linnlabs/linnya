@@ -175,8 +175,8 @@ export function useTanstackConversationVirtualizer(params: {
 }) {
   const activeTimelineScrollCleanups = new Set<() => void>();
   let estimateInvalidationRevision = 0;
-  // 最近一次渲染时可见（含 overscan）行的几何。行被移除时 items 已经是新数组，
-  // 而 TanStack 的 measurementsCache 按需用当前 items 解析 key，不能再拿来读旧几何。
+  // 最近一次渲染时可见（含 overscan）行的几何。行被移除的同步 watcher 里 items 已是新数组，
+  // virtualizer 却还停在旧选项上，按新数组下标读 measurementsCache 对不上行，只能用渲染时记下的几何。
   let renderedRowGeometry: readonly ViewportRowGeometry[] = [];
   const prependTransaction = useConversationPrependRenderTransaction(
     params.items,
@@ -187,32 +187,39 @@ export function useTanstackConversationVirtualizer(params: {
     onDeferredExplicitScrollApplied: prependTransaction.complete,
     onScrollApplied: params.onScrollApplied,
   });
-  const virtualizer = useVirtualizer<HTMLElement, HTMLElement>(computed(() => ({
-    count: params.items.value.length,
-    getScrollElement: () => params.scrollElement.value ?? null,
-    initialOffset: () => params.scrollElement.value?.scrollTop ?? 0,
-    estimateSize: (index: number) => params.items.value[index]?.estimatedHeight ?? 80,
-    getItemKey: (index: number) => requireConversationVirtualItemKey(params.items.value, index),
-    enabled: params.enabled.value,
-    anchorTo: 'end',
-    // 只在产品意图是“跟随底部”时让 virtual-core 跟随追加。用户在一问一答不足一屏的对话里点开过程时，
-    // 几何上仍在底部，但他要从点开的位置往下读，不能被带到几百步之后。
-    followOnAppend: params.scrollMode.value === 'follow-bottom',
-    scrollEndThreshold: params.scrollEndThreshold.value,
-    scrollMargin: params.scrollMargin.value,
-    paddingEnd: 0,
-    rangeExtractor: range => extractConversationRange(range, params.isStreaming.value),
-    overscan: 8,
-    useAnimationFrameWithResizeObserver: false,
-    // 首测缩短画布时浏览器可能直接钳位 scrollTop；原生 scrollend 重读真实位置，
-    // 避免默认 debounce 把上一次 scroll 捕获的旧 offset 写回，导致顶部漏挂载。
-    useScrollendEvent: true,
-    scrollToFn: scrollBridge.scrollToFn,
-    onChange: instance => {
-      renderedRowGeometry = readRenderedRowGeometry(instance);
-      scrollBridge.flushAfterRender(instance);
-    },
-  })));
+  const virtualizer = useVirtualizer<HTMLElement, HTMLElement>(computed(() => {
+    // count、estimateSize、getItemKey 必须描述同一份行数组。virtual-core 的测量是惰性的：
+    // 没渲染过的行，key 在被读到时才用“当时那份选项”的 getItemKey 去算；同步新选项时它还会按旧行数
+    // 向旧选项要旧末行的 key。闭包若读实时 items，行数变少（收起过程、切换窗口）时就会越界抛错，
+    // 选项同步中断，列表停在旧几何上，直到重新挂载对话。
+    const items = params.items.value;
+    return {
+      count: items.length,
+      getScrollElement: () => params.scrollElement.value ?? null,
+      initialOffset: () => params.scrollElement.value?.scrollTop ?? 0,
+      estimateSize: (index: number) => items[index]?.estimatedHeight ?? 80,
+      getItemKey: (index: number) => requireConversationVirtualItemKey(items, index),
+      enabled: params.enabled.value,
+      anchorTo: 'end',
+      // 只在产品意图是“跟随底部”时让 virtual-core 跟随追加。用户在一问一答不足一屏的对话里点开过程时，
+      // 几何上仍在底部，但他要从点开的位置往下读，不能被带到几百步之后。
+      followOnAppend: params.scrollMode.value === 'follow-bottom',
+      scrollEndThreshold: params.scrollEndThreshold.value,
+      scrollMargin: params.scrollMargin.value,
+      paddingEnd: 0,
+      rangeExtractor: range => extractConversationRange(range, params.isStreaming.value),
+      overscan: 8,
+      useAnimationFrameWithResizeObserver: false,
+      // 首测缩短画布时浏览器可能直接钳位 scrollTop；原生 scrollend 重读真实位置，
+      // 避免默认 debounce 把上一次 scroll 捕获的旧 offset 写回，导致顶部漏挂载。
+      useScrollendEvent: true,
+      scrollToFn: scrollBridge.scrollToFn,
+      onChange: instance => {
+        renderedRowGeometry = readRenderedRowGeometry(instance);
+        scrollBridge.flushAfterRender(instance);
+      },
+    };
+  }));
 
   watch(
     params.estimationWidthPx,

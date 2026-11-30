@@ -23,10 +23,14 @@ import {
   type BrushArtworkStroke,
 } from '../definitions/brushArtwork';
 
+/**
+ * standard 对齐 inspect 的图片分辨率基准：1920 px 宽放映、默认 10 英寸宽页面即 192 ppi。
+ * 曾经是 144：默认质量的 Brush 图在 10 英寸页面上一律被判分辨率不足（P1），Agent 只能改成 high 去消告警。
+ */
 const DPI_BY_QUALITY: Readonly<Record<BrushArtworkQuality, number>> = {
   draft: 96,
-  standard: 144,
-  high: 216,
+  standard: 192,
+  high: 288,
 };
 const MAX_DIMENSION_PX = 4096;
 const MAX_PIXELS = 12_000_000;

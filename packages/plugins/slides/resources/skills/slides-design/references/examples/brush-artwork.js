@@ -1,7 +1,8 @@
 // Runnable single-slide deck.js example.
 // Brush 是不透明图片资产；文字始终使用原生 Text 覆盖。
 
-const paper = "#F2E4C7";
+// 页面底色默认用中性白，Brush 的 backgroundColor 与它一致（见 design.md 背景基调）。
+const paper = "#FFFFFF";
 const ink = "#2F2923";
 const rust = "#A7472F";
 const olive = "#66704A";
@@ -115,7 +116,7 @@ slide.add(createBrushArtwork({
   y: 0,
   width: 8.5,
   height: 11,
-  alt: "复古纸张上的水彩山丘、炭笔花茎与手绘花朵",
+  alt: "白纸上的水彩色斑、粉彩山丘、炭笔花茎与手绘花朵",
 }));
 
 slide.add(createText({

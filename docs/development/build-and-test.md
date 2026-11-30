@@ -193,6 +193,8 @@ pnpm 缓存仍由 `setup-node` 管理，缺少任意缓存时均从正式锁文�
 
 Canvas 的 Ubuntu 绘制任务从当轮 APT 索引读取 `fonts-noto-cjk` 的版本与 SHA-256，只缓存对应的 `.deb`。命中后仍核对摘要并通过 APT 安装，Xvfb、Electron 系统依赖及绘制验收照常执行。
 
+对话界面回归（Conversation Regression）只在 macOS 运行：用 Desktop 探针启动隔离的真实 Desktop，外部模型换成本机回环脚本，跑[业务验收入口](./acceptance-scenarios.md)里两篇对话同时运行的场景，全程 Renderer 不得出现异常。探针按源码新旧自动补构建，证据目录随任务上传；`ci:local` 全量运行时它在最后独占执行。
+
 连续推送只取消同一 PR 的旧运行。main 使用独立运行分组，保证每次提交都保留完整检查。
 不对 Markdown 做整体路径排除：Skill、提示词、发行说明和部分测试输入也是 Markdown。
 修改 CI 后，应比较同一产品源码的实际 job 与 step 时间，并区分冷缓存和热缓存。
