@@ -16,6 +16,10 @@ Backend 与 Renderer 都消费同一 shared 合同，不能另写一份近似 sc
 ## 构建与运行边界
 
 身份和版本以 `plugin.json` 为唯一真源；代码的 builtin 标记不是应用表面授信依据，Host 只授信正式装配来源。
+`plugin.json` 中的 `coreAgentTools` 声明既有角色的工具、引用格式及允许恢复的读取。四个专项研究角色和两种定时运行沿用对应主角色的搜索与阅读能力。只有两项读取允许在缺少结果凭据时再次执行。
+
+已持久化的工具事件按原名称和结果格式解码。已发布的引用工具须在 [历史引用格式](./citation-history.json) 保留名称，包括退役别名。这个文件只供历史解码。当前发行移除工具后，旧会话仍能重建原引用；再次执行或无凭据重试则服从当前授权。相同名称须保留可兼容解码的格式。
+
 本包需要同批实现公共 SDK 的 Host；当前 manifest 的 `0.2.1` 下限仅供开发联验，不表示已发布的 0.2.1 安装包具备新增接口。正式发行前必须提高到实际包含这些 SDK 的 App 版本。
 `pnpm --dir packages/plugins/knowledge run typecheck` 使用 vue-tsc 同时检查 TS 与 Vue 模板。
 `pnpm --dir packages/plugins/knowledge run test` 从本包的 Vitest 组合根运行领域测试；Host 与知识库的联合测试位于 `packages/plugins/__tests__`，只由全仓测试入口发现。
@@ -43,7 +47,7 @@ Node Worker 不继承 Backend 主线程的 SDK 模块加载钩子，数据库、
 | `Plugins/<pluginId>/qdrant/`（扣除 `storage/`） | Qdrant 运行时文件及版本产生的根级辅助文件 | 可直接清理 |
 | 主 SQLite 的 8 张 owned 表 | 知识库、文档、项目关联、图谱等元数据，不含块正文和向量 | 不能；体量小 |
 
-每个知识库最多 3 个 Qdrant 集合：块索引 `<kbId>`，开启图谱时另有 `kg_nodes_<kbId>`、`kg_edges_<kbId>`。块正文作为 payload（`document`）随向量存入集合，因此集合体积包含正文副本。
+每个知识库最多 3 个 Qdrant 集合：块索引 `<kbId>`，开启图谱时另有 `kg_nodes_<kbId>`、`kg_edges_<kbId>`。Agent 检索只在对应图谱集合已有数据并已建好时追加图谱召回。新库仅索引正文时，仍返回正文命中及引用。块正文作为 payload（`document`）随向量存入集合，因此集合体积包含正文副本。
 
 Qdrant（随包 1.14.1）按固定大小预先占位，再按需新增：
 

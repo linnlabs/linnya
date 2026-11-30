@@ -97,6 +97,10 @@ const contentActions = useAudioContentActions();
         onTextChunk: (chunk) => {
           summaryContent += chunk;
         },
+        onTextReset: () => {
+          // 模型重试撤回了已发出的纪要，重新累积。
+          summaryContent = '';
+        },
         onStreamEnd: () => {
           console.log('✅ [AudioPlayer] 纪要生成完成');
           

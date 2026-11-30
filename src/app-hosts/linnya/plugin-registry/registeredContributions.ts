@@ -19,6 +19,10 @@ export function getRegisteredAgentFenceDescriptors(enabledIds?: ReadonlySet<Plug
     .map(registration => registration.descriptor);
 }
 
+export function canRetryRegisteredProductTool(name: string): boolean {
+  return backendPluginRegistry.getProductTools(resolveEnabledIds()).some(tool => tool.name === name && tool.recovery === 'retry-read');
+}
+
 export function getBackendPluginRegistryRevision(): number {
   return backendPluginRegistry.getRevision();
 }

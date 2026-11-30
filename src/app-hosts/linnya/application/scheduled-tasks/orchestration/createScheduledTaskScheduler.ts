@@ -45,8 +45,11 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
       }
       const failures = anomaly ? task.consecutive_failures : outcome === 'failed' ? task.consecutive_failures + 1
         : outcome === 'completed' ? 0 : task.consecutive_failures;
+      // 一次性任务被“用掉”：到点（或补跑）的那次运行结束，或任意一次运行完成。
+      // 计划时间之前的手动试跑失败或被中断不算，任务到点仍要运行；与时钟恢复时只看已完成运行的规则一致。
       const oneShot = !anomaly && task.enabled
-        && task.schedule.kind === 'once' && run.schedule_generation === task.schedule_generation;
+        && task.schedule.kind === 'once' && run.schedule_generation === task.schedule_generation
+        && (outcome === 'completed' || run.trigger !== 'manual');
       const autoPause = outcome === 'failed' && failures >= SCHEDULED_TASK_FAILURE_PAUSE_COUNT && task.enabled && !oneShot;
       store.writeRun({ ...run, status: outcome, reason, ended_at: now, approval_pending: 0,
         unread_since_at: outcome === 'completed' && !anomaly ? now : null });

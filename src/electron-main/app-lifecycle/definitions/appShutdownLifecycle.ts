@@ -38,14 +38,15 @@ export interface AppShutdownLifecyclePorts {
   ) => Promise<AppShutdownPreparation>;
   readonly commitWindowClosePermission: () => void;
   readonly requestElectronQuit: () => void;
-  readonly runShutdownStages: () => Promise<void>;
+  readonly runShutdownStages: (intent: AppShutdownIntent) => Promise<void>;
   readonly drainDiagnosticLog: () => Promise<void>;
   readonly exitElectron: (exitCode: 0 | 1) => void;
   readonly updateHandoff: UpdateHandoffPort;
 }
 
 export interface AppShutdownLifecycle {
-  requestOrdinaryExit(): Promise<AppShutdownRequestOutcome>;
+  /** onCommitted 只在用户确认退出、退出已提交后调用；用户选择留下时不调用。 */
+  requestOrdinaryExit(onCommitted?: () => void): Promise<AppShutdownRequestOutcome>;
   requestInstallUpdate(onCommitted?: () => void): Promise<AppShutdownRequestOutcome>;
   requestStartupFailure(): void;
   completeCommittedShutdown(): Promise<AppShutdownCompletion>;

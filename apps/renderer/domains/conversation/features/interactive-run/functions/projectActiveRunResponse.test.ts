@@ -11,6 +11,7 @@ describe('projectActiveRunResponse', () => {
         execution_id: 'execution-1',
         status: 'awaiting_user',
         lane: 'foreground',
+        started_at: 1_000,
         pending_interaction: {
           interaction_id: 'interaction-1',
           run_id: 'run-1',
@@ -25,6 +26,7 @@ describe('projectActiveRunResponse', () => {
       turnId: 'turn-1',
       executionId: 'execution-1',
       status: 'awaiting_user',
+      startedAt: 1_000,
       pendingInteraction: {
         interactionId: 'interaction-1',
         runId: 'run-1',

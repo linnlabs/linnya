@@ -20,9 +20,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed } from 'vue';
 import { useNavigationScope } from '@/app/navigation';
-import { useWorkspaceProjectsStore } from '@/domains/workspace/store/WorkspaceProjectsStore';
 import LinnyaAssistantChatSurface from '@/domains/conversation/ui/LinnyaAssistantChatSurface.vue';
 import type {
   ConversationEmptyComposerPlacement,
@@ -40,7 +39,6 @@ const props = withDefaults(defineProps<{
 });
 
 const navigationScope = useNavigationScope();
-const projectsStore = useWorkspaceProjectsStore();
 
 const currentScope = computed(() => navigationScope.currentScope);
 // 主区和右侧必须共享消息列与 AiAssistantInput 的完整规格；位置不能映射成视觉密度。
@@ -48,20 +46,4 @@ const conversationVariant: ConversationSurfaceVariant = 'regular';
 const emptyComposerPlacement = computed<ConversationEmptyComposerPlacement>(() => (
   props.presentation === 'home' ? 'center' : 'footer'
 ));
-
-// 当前项目是 workspace domain 的派生活动态，只在这条统一装配链同步一次。
-watch(
-  currentScope,
-  (scope) => {
-    if (scope.kind === 'project') {
-      if (projectsStore.activeProjectId !== scope.projectId) {
-        projectsStore.markActiveProject(scope.projectId);
-      }
-      return;
-    }
-
-    projectsStore.clearActiveProject();
-  },
-  { immediate: true },
-);
 </script>

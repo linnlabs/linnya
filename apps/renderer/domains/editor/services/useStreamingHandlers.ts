@@ -15,10 +15,16 @@ import {
   finalizeStreamingParsing,
 } from '../../../shared/services/markdownService'
 import { positionTextSelectionWithHandshake } from '../features/RenderVirtualization'
+import {
+  buildStreamRevertTransaction,
+  type StreamingWriteCheckpoint,
+} from '../features/AiWriting/functions/streamingWriteCheckpoint'
 
 export interface StreamingHandlers {
   onOpen: () => void
   onTextChunk: (rawText: string) => Promise<void>
+  /** 模型重试撤回了已写入的正文：文档回到写作开始时，换新解析器接收重试后的分片。 */
+  onTextReset: (checkpoint: StreamingWriteCheckpoint) => Promise<void>
   onStreamBegin: () => void
   onStreamEnd: (success: boolean, reason?: string) => Promise<void>
   onError: (message: string, code?: string) => Promise<void>
@@ -67,6 +73,17 @@ export function useStreamingHandlers(
           console.error('[编辑器] WASM process_chunk 错误:', wasmError)
         }
       }
+    },
+
+    onTextReset: async (checkpoint: StreamingWriteCheckpoint) => {
+      const current = editor.value
+      if (!current) return
+      const revert = buildStreamRevertTransaction(current.state, checkpoint.doc)
+      if (revert) current.view.dispatch(revert)
+      // 插入位置、空块上下文和“首个事件”标记都回到开始时，重试的首个分片照样填进原来的空块。
+      current.commands.setStreamingState(checkpoint.streamingState)
+      // 旧解析器里可能还压着作废那次尝试的半个块，换一个新的从头解析。
+      await initializeParser()
     },
 
     onStreamBegin: () => {

@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import type { PluginId } from '@app/schemas';
+import type { PluginId, PluginManifest } from '@app/schemas';
 import { parsePluginManifest } from '@app/schemas';
 import type { PluginBackendContribution } from '../../../app-hosts/linnya/plugin-registry/types';
 import { pluginDiagnostics } from '../../../app-hosts/linnya/plugin-registry/diagnostics';
@@ -28,6 +28,7 @@ export interface DiskBackendPluginLoadOptions {
 }
 
 export interface LoadedDiskBackendPlugin {
+  readonly manifest: PluginManifest;
   readonly pluginDir: string;
   readonly contribution: PluginBackendContribution;
 }
@@ -108,6 +109,7 @@ function loadBackendPluginFromDir(pluginDir: string, appVersion: string): Loaded
     console.log(`[plugin-loader] Loaded backend plugin ${manifest.id}@${manifest.version} from ${backendEntry}`);
     return {
       pluginDir,
+      manifest,
       contribution,
     };
   } catch (error) {

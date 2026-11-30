@@ -60,6 +60,13 @@ describe('linnya image', () => {
     expect(second.stdout).not.toBe(first.stdout);
   });
 
+  it('assets/ 还不存在时两条命令同时写，各自写出结果，不因同时建文件夹而失败', async () => {
+    const root = await workDirectory();
+    const results = await Promise.all([run(root, ['ink', 'src/拓片.jpg']), run(root, ['ink', 'src/拓片.jpg'])]);
+    expect(results.map(result => [result.exitCode, result.stderr])).toEqual([[0, ''], [0, '']]);
+    expect(await readdir(path.join(root, 'assets'))).toHaveLength(2);
+  });
+
   it('slice 每块写一个文件，序号与检查图一致；首行写实测底色和块数', async () => {
     const root = await workDirectory();
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="100%" height="100%" fill="#ff00ff"/>'

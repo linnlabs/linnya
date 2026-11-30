@@ -12,8 +12,6 @@ export const RESEARCH_ROLE_CONFIG_V1 = {
     'edit_file',
     'grep',
     'tool_output_read',
-    'knowledge_search',
-    'knowledge_read',
     'web_search',
     'web_read',
     'skill',

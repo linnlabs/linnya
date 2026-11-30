@@ -155,6 +155,7 @@ export function initialize() {
   mainEventLoopResponsiveness.start();
   
   let appServerRuntime;
+  let appServerIdentity;
   // 数据格式升级超过 1 秒才显示的“正在升级数据”窗口；whenReady 后创建。
   let dataUpgradeWindow;
   // 此事实只由 supervisor 的真实退出通知写入，RPC 超时不能把仍存活的任务视为已结束。
@@ -169,12 +170,19 @@ export function initialize() {
     requestElectronQuit() {
       app.quit();
     },
-    async runShutdownStages() {
+    async runShutdownStages(intent) {
       logger.info('[Main Process] 开始收口 App 生命周期参与者。');
       try {
         await runAppShutdownStages([
           async () => {
             appServerHealth?.dispose();
+            // 普通退出在用户确认后保存前台运行断点，避免关闭 RPC 后模型请求仍持有 Backend。
+            // 更新安装已在确认阶段暂停；启动失败或已退出的 Backend 无法处理活动 RPC。
+            if (intent === 'ordinary_exit' && appServerIdentity && !appServerExited) {
+              await appServerRuntime.activity.pauseAgentRuns();
+            }
+          },
+          async () => {
             if (appServerRuntime) {
               logger.info('[Main Process] 正在关停 App Server 及其全部后端子进程...');
               await appServerRuntime.shutdown();
@@ -341,7 +349,6 @@ export function initialize() {
     }
     
     // 步骤 1: 在固定 Node 中启动唯一 App Server Backend owner。
-    let appServerIdentity;
     try {
       logger.info('🚀 [APP-LIFECYCLE] STEP 1 (START) | Starting App Server...');
       const mainBundleDirectory = resolveAppServerBundleDirectory({
@@ -402,12 +409,13 @@ export function initialize() {
       appServerHealth = initializeAppServerHealth({
         ping: () => appServerRuntime.process.ping(),
         readAppServerPid: () => (appServerExited ? undefined : appServerIdentity?.pid),
-        relaunchApp: () => {
-          if (process.env[APP_LAUNCHER_HANDLES_RELAUNCH_ENV] === '1') launcherRelaunchRequested = true;
-          else app.relaunch();
-          void appShutdownLifecycle.requestOrdinaryExit().catch((error) => {
-            logger.error('[App Server] 重新启动应用时退出准备失败:', error);
+        // 重开只在退出已提交后武装：用户为未保存文档选择留下时不能留下一个“下次退出就重开”的标记。
+        relaunchApp: async () => {
+          const outcome = await appShutdownLifecycle.requestOrdinaryExit(() => {
+            if (process.env[APP_LAUNCHER_HANDLES_RELAUNCH_ENV] === '1') launcherRelaunchRequested = true;
+            else app.relaunch();
           });
+          return outcome === 'shutdown_committed';
         },
       });
       const startup = appServerRuntime.start();

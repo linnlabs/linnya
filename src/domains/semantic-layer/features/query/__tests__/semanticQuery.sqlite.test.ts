@@ -137,6 +137,16 @@ describe('查询描述的语义', () => {
     expect(ids(runSemanticQuery(db, base({ sort: [{ field: '状态', direction: 'asc' }] }), definitions))).toEqual(['b', 'c', 'a', 'd']);
   });
 
+  it('全空的字段改成单选后没有任何选项，按它排序仍能查询，结果按其余排序键排', () => {
+    const { db, layer } = setup();
+    layer.defineProperty({ name: '备注', valueType: 'text' });
+    layer.changePropertyType('备注', 'select');
+    const definitions = { tags: layer.listTags(), properties: layer.listProperties() };
+    expect(definitions.properties.find(property => property.name === '备注')).toMatchObject({ valueType: 'select', options: [] });
+    expect(ids(runSemanticQuery(db, base({ sort: [{ field: '备注', direction: 'asc' }, { field: 'name', direction: 'asc' }] }), definitions)))
+      .toEqual(['a', 'b', 'd', 'c']);
+  });
+
   it('分组计数；多选的对象出现在每个选项组', () => {
     const { db, definitions, layer } = setup();
     const status = layer.listProperties().find(property => property.name === '主题');

@@ -43,7 +43,7 @@ export class SqliteRunAdmissionCommit implements RunAdmissionCommitPort {
       this.descriptors.insertInTransaction(input.descriptor);
       this.commitFacts(input.record, input.incoming);
       recordRunCommandPermission(this.db, input.descriptor);
-    })();
+    }).immediate();
   }
 
   async resume(input: Parameters<RunAdmissionCommitPort['resume']>[0]): Promise<void> {
@@ -51,7 +51,7 @@ export class SqliteRunAdmissionCommit implements RunAdmissionCommitPort {
       if (!this.runs.compareAndSwapInTransaction(input.previous, input.next))
         throw new Error('Interaction activation conflict');
       this.commitFacts(input.next, input.incoming);
-    })();
+    }).immediate();
   }
 
   private commitFacts(record: runSupervisor.RunRecord, incoming: RunAdmissionFacts): void {

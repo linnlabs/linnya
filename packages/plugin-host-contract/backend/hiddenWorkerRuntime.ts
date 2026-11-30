@@ -63,6 +63,11 @@ export interface HiddenWorkerRegistrationOptions {
   readonly replace?: boolean;
 }
 
+/** 声明存在时仍可能缺少 Chromium 宿主。执行方可按此错误码区分能力缺失与运行故障。 */
+export interface HiddenWorkerUnavailableError extends Error {
+  readonly code: 'hidden_worker_unavailable';
+}
+
 export declare function registerHiddenWorker(
   definition: HiddenWorkerDefinition,
   options?: HiddenWorkerRegistrationOptions,

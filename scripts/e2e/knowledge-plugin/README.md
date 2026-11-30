@@ -40,7 +40,12 @@
 
 两检索工具、深搜、分块读取及组装的项目范围与历史证据由插件的真实 SQLite/SoT/Host runtime 集成回归覆盖。现有产品 CLI 的基础工具白名单不包含知识库工具；本脚本不扩大该白名单，也不将集成回归写成 Desktop 上的工具执行。
 
-`pnpm exec tsx scripts/e2e/knowledge-plugin/agent-lifecycle.acceptance.mjs` 在隔离 Desktop 的真实对话里发送消息，从插件商店操作启停、卸载和卸载并删除。合成模型在指定步骤等待，真实检索用随包 Qdrant。已经进入检索时要求阻止变更并显示等待提示；变更后旧响应才发来工具调用时，要求明确返回未执行、原对话完成，且新旧对话后续请求均不再看到被撤下的工具。回执记录工具名、截图、SQLite 运行与工具结果，不把启动、深搜或其它并发场景计为已验收。
+`pnpm exec tsx scripts/e2e/knowledge-plugin/agent-lifecycle.acceptance.mjs` 在隔离 Desktop 的真实对话里发送消息，从插件商店操作启停、卸载和卸载并删除。合成模型在指定步骤等待，真实检索用随包 Qdrant。已经进入检索时要求阻止变更并显示等待提示；变更后旧响应才发来工具调用时，要求明确返回未执行、原对话完成，且新旧对话后续请求均不再看到被撤下的工具。同一轮两次检索时，夹具在第二次嵌入请求到达后中断隔离实例。原工作区重启后，CLI 恢复同一 run 和 turn，断言新的 execution、已完成调用无重复、同源引用编号递增，并核对 SQLite 的来源记录。回执包含工具名、截图、运行事实和恢复回执。
+
+同一命令追加 `--retry-policy`，会在两份相同的中断工作区上通过桌面“恢复”按钮做对照。两个隔离开发 catalog 的同版签名制品只切换 `knowledge_search` 的 `retry-read` 声明，其余角色、版本、源码和资料均相同。验收核对原调用、断点摘要、实际嵌入及模型请求数，并冷读原引用的编号和摘录。原始随包模式实例仍走既有 CLI 恢复验收。
+
+两组都把已提交的原工具输出与中断前事件逐字核对，并在重载后以原消息 ID 打开同一条引用。兼容性对照也复用该断点。停机副本缺少原已启用插件，或通过正式 Skill 接口修改原 Skill 正文时，继续请求返回 409，运行保持原 execution，且没有新增推理或检索请求。热切换插件另验现行的活跃运行取消策略。
+
 
 `pnpm exec tsx scripts/e2e/knowledge-plugin/import-uninstall.acceptance.mjs <ingestion|ocr|graph|rebuild>` 经正式上传或重建入口，在真实 Worker/检索索引任务触发模型 HTTP 后等待，从商店确认卸载。检查用户提示、请求取消、SQLite 终态及卸载后重启不再接单。发起测试数据的步骤用正式 API 或 IPC，卸载和确认从探针点击，不替代上传表单本身的验收。
 

@@ -86,6 +86,9 @@ raster smoke 不经过 App composition，因此只允许在各自构建根显式
 `standaloneHiddenWorkerRuntime`；该 composition 复用相同的 Backend codec 层和 Electron Desktop host，
 SDK 门面本身不得增加环境探测或隐式 fallback。
 
+在无头宿主中，项目打开、文档读取及字体查询使用普通 Backend。截图入口收到
+`hidden_worker_unavailable` 时返回 `slides.screenshot.environment_unavailable`，Slides CLI 使用既有环境不可用退出码 6。
+
 路径解析采用显式运行位置，而不是候选搜索：`source-development` 从 workspace
 Slides package root 计算 `dist`；`artifact-runtime` 从磁盘 backend 或 standalone
 CLI 自身 package root 计算

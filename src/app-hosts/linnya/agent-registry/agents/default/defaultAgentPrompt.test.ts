@@ -31,7 +31,6 @@ describe('default agent prompt contracts', () => {
   it('默认 agent 只通过 subagent 暴露单子 Agent 协作能力', () => {
     expect(AGENT_DEFINITION.config?.availableTools).toContain('subagent');
     expect(AGENT_DEFINITION.config?.availableTools).not.toContain('delegate');
-    expect(AGENT_DEFINITION.config?.availableTools).toContain('knowledge_read');
     expect(AGENT_DEFINITION.config?.availableTools).toContain('shell');
     expect(AGENT_DEFINITION.config?.availableTools).not.toContain('plugin_command');
     expect(AGENT_DEFINITION.config?.availableTools).not.toContain('browse_document_by_chunk');

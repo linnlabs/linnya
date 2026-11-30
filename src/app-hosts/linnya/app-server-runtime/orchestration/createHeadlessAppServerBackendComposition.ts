@@ -207,11 +207,13 @@ export function createHeadlessAppServerBackendComposition(input: {
         },
       },
       credentialStorage,
-      hiddenWorkerHost: createDesktopHiddenWorkerHostRpcClient({
-        rpc: input.rpc,
-        mailbox,
-        onAsyncFailure: input.reportAsyncFailure,
-      }),
+      hiddenWorkerHost: input.bootstrap.host_kind === 'desktop'
+        ? createDesktopHiddenWorkerHostRpcClient({
+            rpc: input.rpc,
+            mailbox,
+            onAsyncFailure: input.reportAsyncFailure,
+          })
+        : null,
       textMeasurement: Object.freeze({
         worker: createDesktopTextMeasurementWorkerRpcClient({
           rpc: input.rpc,

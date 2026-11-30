@@ -1,4 +1,7 @@
-import type { HiddenWorkerDefinition } from '@linnya/plugin-host-contract/backend/hiddenWorkerRuntime';
+import type {
+  HiddenWorkerDefinition,
+  HiddenWorkerUnavailableError,
+} from '@linnya/plugin-host-contract/backend/hiddenWorkerRuntime';
 
 import type { BackendHiddenWorkerRuntimePort } from '../definitions/backendHiddenWorkerRuntimePort';
 import type {
@@ -9,7 +12,7 @@ import type {
 
 /** Backend 保留插件 codec 和同步 registry；Desktop 只接收已经编码的 data-only envelope。 */
 export function createBackendHiddenWorkerRuntime(
-  desktopHost: DesktopHiddenWorkerHostPort,
+  desktopHost: DesktopHiddenWorkerHostPort | null,
 ): BackendHiddenWorkerRuntimePort {
   interface RegisteredDefinition {
     readonly workerId: string;
@@ -26,12 +29,22 @@ export function createBackendHiddenWorkerRuntime(
     return registered;
   };
 
-  const ensureReady = async (registered: RegisteredDefinition): Promise<void> => {
+  const requireHost = (): DesktopHiddenWorkerHostPort => {
+    if (desktopHost) return desktopHost;
+    throw Object.assign(new Error('Chromium hidden workers require Linnya Desktop.'), {
+      code: 'hidden_worker_unavailable',
+    } satisfies Pick<HiddenWorkerUnavailableError, 'code'>);
+  };
+
+  const ensureReady = async (
+    host: DesktopHiddenWorkerHostPort,
+    registered: RegisteredDefinition,
+  ): Promise<void> => {
     try {
-      const payload = await desktopHost.ensureHiddenWorkerReady(registered.workerId);
+      const payload = await host.ensureHiddenWorkerReady(registered.workerId);
       registered.definition.parseReadyPayload(payload);
     } catch (error) {
-      desktopHost.invalidateHiddenWorker(registered.workerId, errorMessage(error));
+      host.invalidateHiddenWorker(registered.workerId, errorMessage(error));
       throw error;
     }
   };
@@ -42,7 +55,10 @@ export function createBackendHiddenWorkerRuntime(
       if (definitions.has(workerId) && options.replace !== true) {
         throw new Error(`Hidden worker 已注册: ${workerId}`);
       }
-      await desktopHost.registerHiddenWorker(toDesktopDescriptor(definition, workerId), options);
+      // 无头仍登记插件声明，保留身份冲突检查与生命周期。只有 Desktop 托管 worker。
+      if (desktopHost) {
+        await desktopHost.registerHiddenWorker(toDesktopDescriptor(definition, workerId), options);
+      }
       definitions.set(workerId, { workerId, definition });
     },
 
@@ -51,7 +67,7 @@ export function createBackendHiddenWorkerRuntime(
       if (!normalized || !definitions.has(normalized)) {
         return false;
       }
-      const removed = await desktopHost.unregisterHiddenWorker(normalized);
+      const removed = desktopHost ? await desktopHost.unregisterHiddenWorker(normalized) : true;
       definitions.delete(normalized);
       return removed;
     },
@@ -66,20 +82,23 @@ export function createBackendHiddenWorkerRuntime(
     },
 
     async ensureHiddenWorkerReady(workerId) {
-      await ensureReady(readDefinition(workerId));
+      const registered = readDefinition(workerId);
+      await ensureReady(requireHost(), registered);
     },
 
     touchHiddenWorker(workerId) {
-      desktopHost.touchHiddenWorker(readDefinition(workerId).workerId);
+      const registered = readDefinition(workerId);
+      requireHost().touchHiddenWorker(registered.workerId);
     },
 
     async invokeHiddenWorker(workerId, request, options) {
       const registered = readDefinition(workerId);
       const { definition } = registered;
-      await ensureReady(registered);
+      const host = requireHost();
+      await ensureReady(host, registered);
       const envelope = definition.createRequestPayload(request);
       const invocation = toDesktopInvocation(definition, envelope.requestId, envelope.payload);
-      const rawResponse = await desktopHost.invokeHiddenWorker(
+      const rawResponse = await host.invokeHiddenWorker(
         registered.workerId,
         invocation,
         options,
@@ -87,7 +106,7 @@ export function createBackendHiddenWorkerRuntime(
       try {
         return definition.parseResponsePayload(rawResponse).response;
       } catch (error) {
-        desktopHost.invalidateHiddenWorker(registered.workerId, errorMessage(error));
+        host.invalidateHiddenWorker(registered.workerId, errorMessage(error));
         throw error;
       }
     },

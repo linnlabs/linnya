@@ -47,7 +47,7 @@ Qdrant 受管 owner 在 Backend 启动时只登记，不启动进程。首次向
 
 只有必需步骤失败才挡启动，由 Desktop 的[启动失败对话框](../../../electron-main/app-lifecycle/README.md)说明原因：
 打开数据库、版本准入与 Host 迁移；读取运行保留集（到期清理要靠它保护可恢复的运行）；受管图片目录绑定；
-插件运行资源同步（失败来自内建注册或文件系统，路由注册依赖同一份注册表，跳过它没有意义）；API server。
+插件运行资源同步（路由依赖同一注册表，注册冲突与 I/O 错误仍会中止启动）；API server。无头宿主同步 Chromium worker 的声明，执行这些 worker 时才检查桌面能力。
 受管图片、命令输出、工具输出三项启动清理各自吞下失败、下次启动再跑，仍在开放写入前结束。
 
 其余能力失败时只停掉这项能力，App 照常 ready（`ServiceInitializer` 的 `capabilityFailures`，

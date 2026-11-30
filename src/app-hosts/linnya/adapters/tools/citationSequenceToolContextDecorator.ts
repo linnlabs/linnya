@@ -7,9 +7,6 @@ import {
 
 /** 只有正式产出 canonical citations 的工具需要 Citation domain admission。 */
 export const CITATION_PRODUCER_TOOL_NAMES = [
-  'knowledge_search',
-  'search_in_knowledgebase',
-  'knowledge_read',
   'web_search', 'search_web',
   'web_read',
   'read_file',

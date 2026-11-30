@@ -12,8 +12,8 @@ import {
 
 import type { PluginUpgradeDiagnostic, PluginUpgradePlan } from '../../infrastructure/sqlite/plugin-upgrade.runner';
 import { PluginStateService } from '../../infrastructure/sqlite/plugin-state.service';
-import { clearPluginUserRemovedMarker, markPluginUserRemoved } from '../functions/pluginRemovalMarker';
-import { activatePluginVersionWithMigrations } from './activatePluginVersionWithMigrations';
+import { clearPluginUserRemovedMarker } from '../functions/pluginRemovalMarker';
+import { activateMigratedPluginVersion, migratePluginVersionForActivation } from './activatePluginVersionWithMigrations';
 import { installPluginUpdateFromRemote } from './installPluginUpdate';
 import { toPluginOperationError } from '../definitions/pluginOperationError';
 import type { InstallPluginUpdateOptions, RemotePluginReleaseSource, RemotePluginRuntimeInstaller } from '../definitions/pluginInstall';
@@ -58,16 +58,6 @@ function resolvePluginVersionDir(userPluginRoot: string, pluginId: PluginId, ver
     throw new Error(`插件版本目录不能指向插件根目录外: ${pluginId}@${version}`);
   }
   return versionDir;
-}
-
-function removeActivePointer(userPluginRoot: string, pluginId: PluginId): void {
-  const rootDir = path.resolve(userPluginRoot);
-  const activePath = path.resolve(rootDir, pluginId, 'active.json');
-  const relative = path.relative(rootDir, activePath);
-  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
-    throw new Error(`active 指针不能指向插件根目录外: ${pluginId}`);
-  }
-  fs.rmSync(activePath, { force: true });
 }
 
 function toSkippedCurrentResult(
@@ -199,8 +189,12 @@ export async function installPluginFromRemoteAndActivate(
 
   const versionToActivate = installResult.version;
   const pluginDir = resolvePluginVersionDir(options.userPluginRoot, options.pluginId, versionToActivate);
-
-  try {
+  const activation = {
+    db: options.db, userPluginRoot: options.userPluginRoot, pluginId: options.pluginId, version: versionToActivate,
+  };
+  // 与随包安装同一合同：安装状态、启用状态、迁移与 activating 账本一次提交。
+  // 以前它们分开提交，写 active.json 失败后只把 installed 改回去，账本留着，下次启动对账会把插件“复活”。
+  const commitInstallation = options.db.transaction(() => {
     stateService.setInstalled(options.pluginId, true, knownPlugins);
     const upgradePlan = options.resolveUpgradePlan({
       pluginId: options.pluginId,
@@ -208,47 +202,26 @@ export async function installPluginFromRemoteAndActivate(
       pluginDir,
       appVersion: options.appVersion,
     });
-    const activationResult = activatePluginVersionWithMigrations({
-      db: options.db,
-      userPluginRoot: options.userPluginRoot,
-      pluginId: options.pluginId,
-      version: versionToActivate,
-      appVersion: options.appVersion,
-      upgradePlan,
-      recordDiagnostic: options.recordDiagnostic,
+    const result = migratePluginVersionForActivation({
+      ...activation, appVersion: options.appVersion, upgradePlan, recordDiagnostic: options.recordDiagnostic,
     });
-
-    if (activationResult.status !== 'activated') {
-      throw toPluginOperationError(new Error(activationResult.error), {
+    if (result.status === 'failed') {
+      throw toPluginOperationError(new Error(result.error), {
         pluginId: options.pluginId,
-        fallbackCode: activationResult.errorCode,
+        fallbackCode: result.errorCode,
       });
     }
     if (previousRecord.installed && !wasEnabled) {
       stateService.setEnabled(options.pluginId, false, knownPlugins);
     }
+    return result;
+  });
 
-    clearPluginUserRemovedMarker(options.userPluginRoot, options.pluginId);
-    return {
-      status: 'installed',
-      pluginId: options.pluginId,
-      version: versionToActivate,
-      previousVersion: activationResult.previousVersion,
-      restartRequired: true,
-    };
+  let migrated: ReturnType<typeof commitInstallation>;
+  try {
+    migrated = commitInstallation();
   } catch (error) {
-    if (!previousRecord.installed) {
-      stateService.setInstalled(options.pluginId, false, knownPlugins);
-      removeActivePointer(options.userPluginRoot, options.pluginId);
-    }
-    if (previousRecord.userRemoved) {
-      stateService.setUserRemoved(options.pluginId, true);
-      markPluginUserRemoved(options.userPluginRoot, options.pluginId);
-    }
-    if (previousRecord.installed && !wasEnabled) {
-      stateService.setEnabled(options.pluginId, false, knownPlugins);
-    }
-
+    // SQLite 已回滚：安装、启用、卸载状态与 active 账本都还是旧态，卸载文件标记和 active 指针也没碰。
     const operationError = toPluginOperationError(error, { pluginId: options.pluginId });
     return toFailedResult(
       options.pluginId,
@@ -257,4 +230,23 @@ export async function installPluginFromRemoteAndActivate(
       operationError.code,
     );
   }
+
+  try {
+    const result = activateMigratedPluginVersion(activation, migrated);
+    if (result.status === 'failed') throw new Error(result.error);
+    clearPluginUserRemovedMarker(options.userPluginRoot, options.pluginId);
+  } catch (error) {
+    // 提交后不能把已迁移的数据改回“未安装”：写指针失败留给启动对账按账本续做，卸载标记也由它在对齐后清掉。
+    options.recordDiagnostic?.({
+      level: 'error', pluginId: options.pluginId, capability: 'migration',
+      message: `远程安装已提交，启动时续做激活: ${toPluginOperationError(error).message}`,
+    });
+  }
+  return {
+    status: 'installed',
+    pluginId: options.pluginId,
+    version: versionToActivate,
+    previousVersion: migrated.previousVersion,
+    restartRequired: true,
+  };
 }

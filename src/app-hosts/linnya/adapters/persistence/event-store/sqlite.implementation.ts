@@ -176,7 +176,7 @@ export class SQLiteEventStore implements IEventStore {
       this.insertRunRecord(runId, conversationId, metadata, startedAt);
     });
 
-    transaction();
+    transaction.immediate();
     notifyRunActivityChanged(this.db, conversationId);
     return { runId, conversationId, startedAt };
   }
@@ -240,7 +240,7 @@ export class SQLiteEventStore implements IEventStore {
       this.updateConversationStats(session.conversationId, Date.now(), [event]);
     });
 
-    transaction();
+    transaction.immediate();
   }
 
   async replaceUserInputEvent(
@@ -321,7 +321,7 @@ export class SQLiteEventStore implements IEventStore {
       return deleted;
     });
 
-    return transaction();
+    return transaction.immediate();
   }
 
   async completeRun(session: RunSession): Promise<void> {
@@ -329,7 +329,7 @@ export class SQLiteEventStore implements IEventStore {
       this.completeRunRecord(session.runId, Date.now());
     });
 
-    transaction();
+    transaction.immediate();
     notifyRunActivityChanged(this.db, session.conversationId);
   }
 
@@ -343,7 +343,7 @@ export class SQLiteEventStore implements IEventStore {
       this.failRunRecord(session.runId, Date.now());
     });
 
-    transaction();
+    transaction.immediate();
     notifyRunActivityChanged(this.db, session.conversationId);
   }
 
@@ -816,7 +816,7 @@ export class SQLiteEventStore implements IEventStore {
       }
       return rows.length;
     });
-    return transaction();
+    return transaction.immediate();
   }
 
   async getConversationMetadata(conversationId: string): Promise<ConversationListItem | null> {
@@ -910,7 +910,7 @@ export class SQLiteEventStore implements IEventStore {
           JSON.stringify(input.origin ? { ...metadata, origin: input.origin } : metadata),
           input.conversationId,
         );
-    })();
+    }).immediate();
   }
 
   async updateSelectedAgent(
@@ -929,7 +929,7 @@ export class SQLiteEventStore implements IEventStore {
       return this.db
         .prepare('UPDATE conversations SET selected_agent_id = ? WHERE conversation_id = ?')
         .run(selectedAgentId, conversationId);
-    })();
+    }).immediate();
 
     return result.changes > 0;
   }
@@ -942,7 +942,7 @@ export class SQLiteEventStore implements IEventStore {
         return this.deleteConversationFacts(convId);
       });
 
-      const deletedCount = transaction(conversationId);
+      const deletedCount = transaction.immediate(conversationId);
 
       if (deletedCount > 0) {
         logger.info(`Successfully deleted conversation ${conversationId}`);
@@ -983,7 +983,7 @@ export class SQLiteEventStore implements IEventStore {
       }
     );
 
-    const result = transaction(conversationId, eventId);
+    const result = transaction.immediate(conversationId, eventId);
 
     logger.info('Truncation completed', { conversationId, eventId, ...result });
     return result;

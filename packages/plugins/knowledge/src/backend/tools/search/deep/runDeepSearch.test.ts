@@ -172,8 +172,9 @@ describe('runDeepSearch', () => {
       topK: 6,
       candidateTopK: 8,
     });
+    // 外层只是 Host 的调用标签；子运行编号由 child invoker 派生后在内层审计上下文里写入。
     expect(auditContextMock).toHaveBeenCalledWith({
-      subrunId: expect.stringMatching(/^subrun_msg-[a-f0-9]{12}$/),
+      subrunId: undefined,
       parentToolCallId: 'parent_call_1',
       source: 'tool:knowledge_search:deep_search',
     });
@@ -185,9 +186,10 @@ describe('runDeepSearch', () => {
           conversationId: 'conv_deep_search',
           turnId: 'turn_deep_search',
         }),
+        // 不传子运行编号：由宿主按父运行与工具调用派生，恢复时接回同一个子运行。
         tracePolicy: {
           parentToolCallId: 'parent_call_1',
-          subrunId: expect.stringMatching(/^subrun_msg-[a-f0-9]{12}$/),
+          subrunId: undefined,
           source: 'tool:knowledge_search:deep_search',
           metadata: {},
         },
@@ -202,6 +204,7 @@ describe('runDeepSearch', () => {
     );
     expect(result.data.summary).toBe('assemble-summary');
     expect(result.data.search_strategy).toBe('deep');
+    expect(result.data.subrun_id).toBe('child-result');
     expect(result.data.search_mode).toBe('global');
     expect(result.observation).toBe('formatted observation');
     expect(captureDeepEvidenceMock).toHaveBeenCalledWith({

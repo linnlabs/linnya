@@ -14,7 +14,8 @@ async function copyDistribution(withSources = false) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'linnya-cli-bundle-'));
   roots.push(root);
   const files = ['apps/linnya-cli/bin', 'apps/linnya-cli/dist'];
-  if (withSources) files.push('apps/linnya-cli/build', 'apps/linnya-cli/src',
+  // 构建输入与 build/sourceFingerprint.cjs 的清单一致；根 package.json 提供 App Server 的应用版本。
+  if (withSources) files.push('package.json', 'apps/linnya-cli/build', 'apps/linnya-cli/src',
     'apps/linnya-cli/package.json', 'apps/linnya-cli/tsconfig.json', 'apps/linnya-cli/tsup.config.ts',
     'packages/schemas/src', 'packages/foundation/src', 'packages/foundation/package.json',
     'src/shared/runtime-paths', 'pnpm-workspace.yaml', 'pnpm-lock.yaml');

@@ -17,6 +17,10 @@ import { LOCAL_CI_KEEP_RUNS, LOCAL_CI_RECEIPT_KEEP_DAYS } from '../definitions/l
 import { formatLocalCiFailureDigest } from '../functions/summarizeLocalCiFailure';
 import { LOCAL_CI_LOAD_SAMPLE_MS } from '../definitions/localCiHistory';
 import { buildLocalCiHistoryEntry, summarizeLocalCiLoad } from '../functions/buildLocalCiHistoryEntry';
+import { TEST_TIME_BUDGET_DIR_ENV } from '../../../../test-runner/features/test-time-budget/definitions/testTimeBudget';
+import { LOCAL_CI_TEST_TIME_BUDGET_DIRECTORY } from '../definitions/localCiTestTimeBudget';
+import { formatLocalCiTestTimeBudget } from '../functions/summarizeLocalCiTestTimeBudget';
+import { readLocalCiTestTimeBudget } from '../orchestration/readLocalCiTestTimeBudget';
 import {
   appendLocalCiHistory,
   collectLocalCiEvidence,
@@ -156,6 +160,7 @@ async function main(): Promise<number> {
   const runName = timestamp();
   const logDirectory = path.join(ciDirectory, runName);
   mkdirSync(logDirectory, { recursive: true });
+  const testTimeBudgetDirectory = path.join(logDirectory, LOCAL_CI_TEST_TIME_BUDGET_DIRECTORY);
   // 本次目录已建好，算在最近 N 个之内；清理失败只提示，不影响这次运行。
   try {
     const removed = pruneLocalCiRuns(repositoryRoot, { currentTree: checkout.tree });
@@ -204,6 +209,8 @@ async function main(): Promise<number> {
         LINNYA_CI_ARTIFACT_CHECKOUT: checkout.clean && fullScope ? realpathSync(checkout.root) : '',
         // 临时检出每次路径唯一，tsx 磁盘缓存既无法跨次复用，又会让全局 $TMPDIR/tsx-* 持续膨胀成启动与内存瓶颈。
         TSX_DISABLE_CACHE: process.env.TSX_DISABLE_CACHE ?? '1',
+        // 根 Vitest 配置看到它才挂耗时预算报告器；GitHub 上不设，CI 行为不变。
+        [TEST_TIME_BUDGET_DIR_ENV]: testTimeBudgetDirectory,
       },
       signal: controller.signal,
       concurrency: parallelism.concurrency,
@@ -247,6 +254,8 @@ async function main(): Promise<number> {
       interrupted: controller.signal.aborted,
       load: summarizeLocalCiLoad(os.availableParallelism(), loadSamples),
     };
+    // 只作提示：不进 passed，也不进运行历史；回执合同（clean / fullRun / passed）不变。
+    const testTimeBudget = readLocalCiTestTimeBudget(testTimeBudgetDirectory);
     const summaryFile = writeLocalCiSummary(logDirectory, {
       ...runFacts,
       schedule: { cores: os.availableParallelism(), ...parallelism },
@@ -254,6 +263,7 @@ async function main(): Promise<number> {
       mergedTestRuns,
       skippedJobs: plan.skippedJobs,
       evidence,
+      testTimeBudget,
     });
     appendLocalCiHistory(ciDirectory, buildLocalCiHistoryEntry({ run: runName, ...runFacts, results }));
     if (!options.inPlace && !options.keep) checkout.remove();
@@ -274,6 +284,7 @@ async function main(): Promise<number> {
       const totals = [run.testFiles && `Test Files ${run.testFiles}`, run.tests && `Tests ${run.tests}`].filter(Boolean).join('；');
       console.log(`测试分片 ${run.shards.map(shard => `${shard}/${run.total}`).join('、')} 合并为一次运行（${formatDuration(run.durationMs)}）${totals ? `：${totals}` : ''}`);
     }
+    for (const line of formatLocalCiTestTimeBudget(testTimeBudget, runFacts.load)) console.log(line);
     const notLocal = [...new Set(skipped.filter(result => result.note?.startsWith('本地无法判断')).map(result => `${result.jobLabel} › ${result.name}`))];
     if (notLocal.length) console.log(`本地无法判断、未执行：\n${notLocal.map(item => `  - ${item}`).join('\n')}`);
     if (plan.skippedJobs.length) {

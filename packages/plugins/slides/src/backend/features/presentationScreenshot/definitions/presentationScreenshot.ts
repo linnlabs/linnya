@@ -74,6 +74,7 @@ export type SlidesScreenshotErrorCode =
   | 'slides.screenshot.slide_out_of_range'
   | 'slides.screenshot.output_conflict'
   | 'slides.screenshot.resource_load_failed'
+  | 'slides.screenshot.environment_unavailable'
   | 'slides.screenshot.render_failed'
   | 'slides.screenshot.invalid_png'
   | 'slides.screenshot.stale_version'

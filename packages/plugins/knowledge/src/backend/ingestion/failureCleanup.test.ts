@@ -355,8 +355,35 @@ describe('failureCleanup logging aggregation', () => {
     expect(metadata.indexState.read('default').spaceId).toBeNull();
     const summary = mocked.logEntries.find(entry => entry.message.includes('一致性检查汇总'));
     expect(summary?.data).toMatchObject({
-      anomalies: { preservedSourceNeedsRebuild: 3 },
+      anomalies: { preservedSourceNeedsRebuild: 2, preservedSourceAwaitingRetry: 1 },
       cleanupCandidateCount: 0,
     });
+  });
+
+  it('解析失败、没有 SoT 的 PDF 只保留原文等重试，不让同库健康文档的索引反复失效', async () => {
+    const metadata = createMetadataRepositoryStub([
+      createDocument('healthy', DocumentStatus.COMPLETED),
+      createDocument('failed-pdf', DocumentStatus.FAILED),
+    ]);
+    const sot = createSotRepositoryStub(['healthy']);
+    const qdrant = createQdrantRepositoryStub({ default: ['healthy'] });
+    const originals = {
+      save: async () => ({ kbId: 'default', docId: 'failed-pdf', path: '/failed.pdf', sizeBytes: 4 }),
+      getPath: async (_kbId: string, docId: string) => (docId === 'failed-pdf' ? '/failed.pdf' : null),
+      getSizeBytes: async () => 4,
+      delete: vi.fn(async () => true),
+      deleteByKnowledgeBase: async () => 0,
+    };
+
+    // 重建会跳过这篇（rebuildKnowledgeIndex 不为无 SoT 的未完成资料生成索引），所以连续两次维护都必须保持索引可用。
+    for (let round = 0; round < 2; round += 1) {
+      const stats = await runKnowledgeBaseStartupMaintenanceOnce(
+        metadata, qdrant, sot, createKnowledgeGraphRepositoryStub(), originals
+      );
+      expect(stats.totalFailed).toBe(0);
+      expect(metadata.indexState.read('default').spaceId).toBe('space');
+    }
+    expect(await metadata.getAllDocuments()).toHaveLength(2);
+    expect(originals.delete).not.toHaveBeenCalled();
   });
 });

@@ -572,6 +572,8 @@ export const ConversationActiveRun = z
     execution_id: z.string().min(1).optional(),
     status: z.enum(['pending', 'running', 'awaiting_user', 'paused']),
     lane: z.literal('foreground'),
+    /** 运行开始的时间（毫秒）。切到后台仍在运行的对话时，本轮用户消息可能还没加载，用时以它为准。 */
+    started_at: z.number().int().nonnegative(),
     pause: z
       .object({
         settled: z.boolean(),

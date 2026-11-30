@@ -16,7 +16,7 @@ import { SUBAGENT_GENERAL_PROMPT } from './prompt';
  * 子任务 SubAgent 的工具白名单（稳定收敛版）
  *
  * 说明：
- * - 子 agent 的“搜索”必须使用浅搜索等价工具 `search_in_knowledgebase`，从 schema 层面根治递归 deep_search；
+ * - 子 agent 的“搜索”必须使用已装配的浅搜索工具，从 schema 层面根治递归 deep_search；
  * - 允许子 agent 直接创建/编辑文档（产物落地），减少父 agent 的二次搬运成本；
  * - 仍保持：任务状态工具不在白名单内（父子任务语义只通过委派 prompt 交接）。
  */
@@ -28,8 +28,6 @@ const SUBAGENT_GENERAL_TOOLS = [
   'edit_file',
   'write_file',
   // 知识库搜索保持独立：搜索是独立意图，不属于文件或 Evidence 阅读。
-  'search_in_knowledgebase',
-  'knowledge_read',
   'web_search',
   'web_read',
   'image_search',

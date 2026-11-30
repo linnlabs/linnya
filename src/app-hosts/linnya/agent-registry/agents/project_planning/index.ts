@@ -16,9 +16,6 @@ const PROJECT_PLANNING_AGENT_TOOLS = [
   'list_files',
   'write_file',
   'skill',
-  'search_in_knowledgebase',
-  'list_knowledge_base',
-  'knowledge_read',
 ] as const;
 
 function buildSystemPrompt(): string {

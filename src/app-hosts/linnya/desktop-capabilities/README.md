@@ -30,6 +30,10 @@ Electron 对象。当前 Electron adapter 继续拥有隐藏 `BrowserWindow`/`ip
 注册表和插件 SDK 不再 import `electron-main`。迁移到 App Server 后由 reverse Desktop RPC 实现同一个 data-only host
 port，不新增插件接口，也不改变 Renderer 的 Slides raster 等交互。正式 RPC server 还必须对 HTML/preload artifact
 路径做 admission，不能把任意路径加载能力开放给 Backend 请求。
+App Server 在所有宿主中记录启用插件的 worker 声明并检查 ID 冲突。只有 Desktop 装配反向 RPC 和窗口托管。
+无头启动及插件同步可以保留这些声明，真正请求 ready、touch 或 invoke 时才返回 `hidden_worker_unavailable`。
+`hasHiddenWorker` 和 `listHiddenWorkerIds` 查询 Backend 中的声明，Chromium 可用性由执行端口判定。
+
 需要实际绘制的Worker可显式声明`renderViewport`，其中channel只接受该Worker当前窗口的物理像素尺寸申请，并限制长宽与总像素。Worker在自身串行任务开始时经preload等待视口调整；Host按窗口所属屏幕倍率换算content尺寸并返回实际CSS尺寸与scaleFactor。不能在Backend请求入队时调整窗口，否则排队任务会改变正在绘制任务的视口。默认Worker保持原窗口行为，销毁注册时释放申请channel。
 Hidden Worker 的 register/touch/invalidate 使用严格小 DTO；ready 与 invoke 使用带随机 operation/token 的 AppData
 私有 mailbox，因此 Slides 请求和 PNG 结果不会进入 1 MiB JSON frame。Desktop handler 由 composition 注入

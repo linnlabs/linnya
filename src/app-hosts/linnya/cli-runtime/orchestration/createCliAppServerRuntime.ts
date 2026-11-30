@@ -10,7 +10,6 @@ import type {
 import { resolveBackendRendererRequestMailboxRoot } from '../../adapters/backend-renderer-requests/functions/backendRendererRequestMailbox';
 import { createCommandApprovalHostPresenterRpcGateway } from '../../adapters/commands/host-presenter-rpc/orchestration/createCommandApprovalHostPresenterRpcGateway';
 import { createDesktopFileRevealRpcHandlers } from '../../desktop-capabilities/features/file-reveal-rpc/orchestration/createDesktopFileRevealRpcHandlers';
-import { createDesktopHiddenWorkerHostRpcHandlers } from '../../desktop-capabilities/features/hidden-worker-host-rpc/orchestration/createDesktopHiddenWorkerHostRpcHandlers';
 import { createDesktopRasterPdfDocumentRpcHandlers } from '../../desktop-capabilities/features/raster-pdf-document-rpc/orchestration/createDesktopRasterPdfDocumentRpcHandlers';
 import { createDesktopRendererIntegrationRpcHandlers } from '../../desktop-capabilities/features/renderer-integration-rpc/orchestration/createDesktopRendererIntegrationRpcHandlers';
 import { createDesktopTextMeasurementWorkerRpcHandlers } from '../../desktop-capabilities/features/text-measurement-worker-rpc/orchestration/createDesktopTextMeasurementWorkerRpcHandlers';
@@ -35,7 +34,6 @@ import type { CliAppServerRuntime, CliRuntimeHostInput } from '../definitions/cl
 import {
   createCliRuntimeRendererIntegrationPort,
   createCliRuntimeUnavailableCapabilities,
-  CliRuntimeCapabilityUnavailableError,
 } from '../functions/createCliRuntimeHostCapabilities';
 import { createCliRuntimeCommandApprovalPresenter } from './createCliRuntimeCommandApprovalPresenter';
 
@@ -102,13 +100,6 @@ export async function createCliAppServerRuntime(
     createCliRuntimeRendererIntegrationPort(),
   ));
   registerHandlers(rpcHandlers, createDesktopFileRevealRpcHandlers(unavailable.fileReveal));
-  registerHandlers(rpcHandlers, createDesktopHiddenWorkerHostRpcHandlers({
-    port: unavailable.hiddenWorker,
-    mailboxRoot,
-    assertDescriptorAllowed() {
-      throw new CliRuntimeCapabilityUnavailableError('插件隐藏 Chromium worker');
-    },
-  }));
   registerHandlers(rpcHandlers, createDesktopTextMeasurementWorkerRpcHandlers({
     port: unavailable.textMeasurement,
     mailboxRoot,

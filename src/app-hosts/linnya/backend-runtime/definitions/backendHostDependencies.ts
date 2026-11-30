@@ -38,7 +38,7 @@ export interface BackendHostDependencies {
   readonly processRuntime: BackendProcessRuntimeDependencies;
   readonly conversationExecutionRuntimeFactory: ConversationExecutionRuntimeFactoryPort;
   readonly credentialStorage: CredentialStoragePort;
-  readonly hiddenWorkerHost: DesktopHiddenWorkerHostPort;
+  readonly hiddenWorkerHost: DesktopHiddenWorkerHostPort | null;
   readonly textMeasurement: BackendTextMeasurementRuntimeDependencies;
   readonly notifyScheduledTask?: (event: ScheduledTaskNotification) => Promise<void>;
   /** 只有 Desktop 提供：外部入口发起的运行等用户处理时提醒用户。 */

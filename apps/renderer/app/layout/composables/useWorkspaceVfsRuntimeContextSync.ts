@@ -1,4 +1,5 @@
 import { watch } from 'vue';
+import { useNavigationScope } from '@/app/navigation';
 import { useLayoutStore } from '../store/layoutStore';
 import { shouldReloadProjectTreeForVfsRuntimeContextChange } from '../functions/workspaceVfsRuntimeContext';
 import { useAssistantStore } from '@/domains/conversation/store/assistantStore';
@@ -18,17 +19,28 @@ export function useWorkspaceVfsRuntimeContextSync(): void {
   const treeStore = useWorkspaceTree();
   const projectsStore = useWorkspaceProjectsStore();
   const layoutStore = useLayoutStore();
+  const navigation = useNavigationScope();
 
   watch(
-    () => assistantStore.activeConversationId,
-    async (conversationId, previousConversationId) => {
+    [() => navigation.currentProjectId, () => assistantStore.activeConversationId],
+    async ([activeProjectId, conversationId], [previousProjectId, previousConversationId]) => {
       const nextConversationId = conversationId || null;
       treeStore.setVfsRuntimeContext({
         conversationId: nextConversationId,
         instanceId: 'default',
       });
 
-      const activeProjectId = projectsStore.activeProjectId;
+      // 概览、定时任务和文档可以单独挂载；树随已提交的项目身份切换，同时作废旧项目的在途读取。
+      if (activeProjectId !== previousProjectId) {
+        treeStore.clearTree();
+        if (activeProjectId) {
+          projectsStore.markActiveProject(activeProjectId);
+          await treeStore.ensureProjectTreeLoaded(activeProjectId);
+        } else {
+          projectsStore.clearActiveProject();
+        }
+        return;
+      }
       if (!activeProjectId) return;
 
       if (!shouldReloadProjectTreeForVfsRuntimeContextChange({

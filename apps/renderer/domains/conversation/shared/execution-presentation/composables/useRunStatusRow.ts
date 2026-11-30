@@ -36,6 +36,8 @@ interface ActiveRun {
   readonly runId: string | null;
   readonly status: InteractiveRunStatus;
   readonly executionId: string | undefined;
+  /** 后端记录的开始时间；只有恢复出来的运行才有。 */
+  readonly startedAt: number | undefined;
 }
 
 /**
@@ -66,11 +68,12 @@ export function useRunStatusRow(input: {
         runId: snapshot.runId ?? null,
         status: snapshot.status,
         executionId: snapshot.executionId,
+        startedAt: snapshot.startedAt,
       };
     }
     // 批注运行没有暂停与交互，只有“在跑”这一种控制态。
     if (annotation.isStreamingFor(conversationId) && annotation.runId) {
-      return { key: annotation.runId, runId: annotation.runId, status: 'running', executionId: undefined };
+      return { key: annotation.runId, runId: annotation.runId, status: 'running', executionId: undefined, startedAt: undefined };
     }
     return null;
   });
@@ -120,14 +123,16 @@ export function useRunStatusRow(input: {
     { immediate: true },
   );
 
-  // 计时：开始时间以本轮用户消息为准；暂停期间停表，继续后接着走。
+  // 计时：开始时间先用后端记录的运行开始时间，没有时（本窗口刚发起的运行）以本轮用户消息为准；
+  // 切到后台仍在跑的对话时消息窗口可能还没加载到本轮用户消息，只看消息会从现在或中途某条消息算起。
+  // 暂停期间停表，继续后接着走。
   watch(
     () => [activeRun.value, now.value] as const,
     ([run, currentNow]) => {
       if (!run) return;
       const ticking = run.status !== 'paused' && run.status !== 'pausing' && run.status !== 'cancelling';
       if (!clock.value) {
-        const startedAt = resolveRunStartedAt(input.messages(), isRunMessage) ?? currentNow;
+        const startedAt = run.startedAt ?? resolveRunStartedAt(input.messages(), isRunMessage) ?? currentNow;
         clock.value = createRunWorkClock({ startedAt, now: currentNow, ticking });
         return;
       }

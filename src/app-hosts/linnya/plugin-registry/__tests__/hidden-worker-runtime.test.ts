@@ -72,6 +72,21 @@ describe('backend plugin hidden worker runtime', () => {
     expect(hasHiddenWorker('demo-worker')).toBe(false);
   });
 
+  it('无头宿主保留已启用 worker 的声明，具体调用才报告 Chromium 不可用', async () => {
+    clearBackendHiddenWorkerRuntimePortForTesting();
+    const runtime = createBackendHiddenWorkerRuntime(null);
+    installBackendHiddenWorkerRuntimePort(runtime);
+
+    await syncBackendPluginHiddenWorkers([{ pluginId: 'demo', worker: makeWorker('demo-worker') }]);
+    expect(runtime.listHiddenWorkerIds()).toEqual(['demo-worker']);
+    expect(hasHiddenWorker('demo-worker')).toBe(false);
+    await expect(runtime.invokeHiddenWorker('demo-worker', {}))
+      .rejects.toMatchObject({ code: 'hidden_worker_unavailable' });
+
+    await syncBackendPluginHiddenWorkers([]);
+    expect(runtime.listHiddenWorkerIds()).toEqual([]);
+  });
+
   it('拒绝两个插件声明同一个 hidden worker id', async () => {
     await expect(syncBackendPluginHiddenWorkers([
       { pluginId: 'first', worker: makeWorker('duplicate') },

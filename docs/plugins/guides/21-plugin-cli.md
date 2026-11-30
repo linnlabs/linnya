@@ -117,7 +117,8 @@ Shell authorization/reservation/start
 - bridge invocation 是父 execution 的受管子活动，不调用 `reserve`、authorization 或 approval；
 - bridge 不创建 process handle、output writer、ToolOutputStore、audit 或 terminal；
 - 父 execution stop/terminal 先撤销 token并 abort invocation，再等待 activity/lease 释放；
-- 插件 disable/upgrade 先拒绝新 invocation、abort 并等待旧 lease，再卸载 worker/runtime effect。
+- 插件 disable/upgrade 先拒绝新 invocation、abort 并等待旧 lease，再卸载 worker/runtime effect；
+  uninstall 按同一顺序收口后，才删除插件目录和 ownedTables。
 
 ## 6. 权限与地址空间
 

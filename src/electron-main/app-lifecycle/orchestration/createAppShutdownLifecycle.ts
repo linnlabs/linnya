@@ -49,7 +49,7 @@ export function createAppShutdownLifecycle(
     shutdownCompletion = (async () => {
       let shutdownFailure: unknown;
       try {
-        await ports.runShutdownStages();
+        await ports.runShutdownStages(committedIntent);
       } catch (error: unknown) {
         shutdownFailure = error;
       }
@@ -146,7 +146,7 @@ export function createAppShutdownLifecycle(
   }
 
   return Object.freeze({
-    requestOrdinaryExit: () => requestPreparedShutdown('ordinary_exit'),
+    requestOrdinaryExit: (onCommitted?: () => void) => requestPreparedShutdown('ordinary_exit', onCommitted),
     requestInstallUpdate: (onCommitted?: () => void) => (
       requestPreparedShutdown('install_update', onCommitted)
     ),

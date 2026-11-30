@@ -1,5 +1,7 @@
-import { TaskStateWriteDataSchema, type TaskState } from '@app/schemas';
+import { isObjectLike } from '@linnya/foundation';
+import type { TaskState } from '@app/schemas';
 import type { BaseMessage, ToolCallMessage } from '../../../types';
+import type { TaskStatePresentationData } from '../../../ui/tools/taskstate/definitions/taskStatePresentation';
 
 /**
  * 本轮最新一次成功的 task_write。只看 task_write：它是模型主动更新计划的事实；task_read 只是读回。
@@ -23,10 +25,22 @@ export function findLatestRunTaskWrite(
   return null;
 }
 
+type TaskWriteSnapshot = Extract<TaskStatePresentationData, { readonly kind: 'snapshot' }>;
+
+function isTaskWriteSnapshot(value: unknown): value is TaskWriteSnapshot {
+  return isObjectLike(value)
+    && value['kind'] === 'snapshot'
+    && value['operation'] === 'write'
+    && isObjectLike(value['taskstate']);
+}
+
 /**
- * 该结果在 admission 时已由 TaskState 工具卡的 presentation projector 用同一合同解析过；
- * 这里再取一次结构化类型，合同不变，所以不会在渲染期失败。
+ * 读 admission 时 TaskState 工具卡已经投影好的计划，不在这里重新 parse 原始结果：
+ * 托盘在 Vue computed 里读，渲染期抛错会打断整轮刷新（INV-54）。
+ * 投影不是写入快照时（例如结果不符合合同、投影成了错误）返回 null，托盘不显示。
  */
-export function readTaskWriteState(message: ToolCallMessage): TaskState {
-  return TaskStateWriteDataSchema.parse(message.metadata.data).taskstate;
+export function readTaskWriteState(message: ToolCallMessage): TaskState | null {
+  const presentation = message.toolPresentation;
+  if (presentation?.uiKey !== 'task_write') return null;
+  return isTaskWriteSnapshot(presentation.data) ? presentation.data.taskstate : null;
 }

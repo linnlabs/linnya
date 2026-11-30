@@ -6,6 +6,7 @@ const path = require('node:path');
 function createCliSourceFingerprint(cliRoot) {
   const repoRoot = path.resolve(cliRoot, '../..');
   const inputs = [
+    'package.json',
     'pnpm-lock.yaml',
     'packages/foundation/package.json',
     'apps/linnya-cli/package.json',

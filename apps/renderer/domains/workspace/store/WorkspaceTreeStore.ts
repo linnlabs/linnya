@@ -71,7 +71,7 @@ export const useWorkspaceTreeStateStore = defineStore('workspace-tree', () => {
 
   function setVfsRuntimeContext(context: Partial<WorkspaceVfsRuntimeContext>): void {
     vfsRuntimeContext.value = {
-      conversationId: context.conversationId ?? vfsRuntimeContext.value.conversationId,
+      conversationId: context.conversationId === undefined ? vfsRuntimeContext.value.conversationId : context.conversationId,
       instanceId: context.instanceId ?? vfsRuntimeContext.value.instanceId,
     };
   }

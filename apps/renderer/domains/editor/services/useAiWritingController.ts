@@ -10,6 +10,8 @@ import { WRITING_PROMPT_KEY } from '@app/schemas'
 import { determineModelId } from '@app/model-inference'
 import { generateTextStream } from '@app/model-inference'
 import type { StreamingHandlers } from './useStreamingHandlers'
+import type { StreamingStateSnapshot } from '../extensions/clipboard/markdown/StreamingMarkdownCommands'
+import type { StreamingWriteCheckpoint } from '../features/AiWriting/functions/streamingWriteCheckpoint'
 import type { EditorMessageResolver } from '../definitions/editorMessages'
 
 export interface AiWritingControllerOptions {
@@ -168,14 +170,17 @@ export function useAiWritingController(options: AiWritingControllerOptions) {
         // 保留 initialInsertPos 为 triggerPos
       }
 
-      // 命令 setStreamingState 由 StreamingMarkdown 扩展提供（类型声明在 StreamingMarkdownCommands.ts）
-      editor.value.commands.setStreamingState({
+      const streamingState: StreamingStateSnapshot = {
         isActiveStream: true,
         streamingError: null,
         currentInsertPos: initialInsertPos,
         initialBlockContext: initialBlockCtx,
         hasProcessedFirstEventYet: false,
-      })
+      }
+      // 模型重试撤回正文时回到这里：此刻的文档与流式状态。
+      const checkpoint: StreamingWriteCheckpoint = { doc: editor.value.state.doc, streamingState }
+      // 命令 setStreamingState 由 StreamingMarkdown 扩展提供（类型声明在 StreamingMarkdownCommands.ts）
+      editor.value.commands.setStreamingState(streamingState)
 
       // 准备上下文
       const { getWritingStructuredContext } = await import(
@@ -203,6 +208,16 @@ export function useAiWritingController(options: AiWritingControllerOptions) {
        * - 以前会借用 Conversation 的任务编排器与侧边栏事件系统；
        * - 现在 AiWriting 退化为“编辑器内的简单生成”，仅消费 `final_answer_chunk` 文本流并写入编辑器。
        */
+      // 分片、撤回与收尾按到达顺序一个接一个处理：分片要等解析完才写进文档，
+      // 撤回必须排在已到分片之后、重试分片之前，否则作废的文字会在撤回之后才落下。
+      // 某一步出错只记日志，后面的收尾照常进行，流式状态不会停在“生成中”。
+      let streamSteps: Promise<void> = Promise.resolve()
+      const inOrder = (step: () => Promise<void>): void => {
+        streamSteps = streamSteps.then(step).catch((error: unknown) => {
+          console.error(`[编辑器] AI 写作流式步骤失败: ${getErrorMessage(error, message)}`)
+        })
+      }
+
       // 直接走 unifiedApiService：只关注文本 chunk，不产生侧边栏对话/步骤。
       void generateTextStream(
         requestPayload,
@@ -212,19 +227,26 @@ export function useAiWritingController(options: AiWritingControllerOptions) {
             handlers.onStreamBegin?.()
           },
           onTextChunk: (textChunk: string) => {
-            void handlers.onTextChunk(textChunk)
+            inOrder(() => handlers.onTextChunk(textChunk))
+          },
+          onTextReset: () => {
+            inOrder(() => handlers.onTextReset(checkpoint))
           },
           onStreamEnd: () => {
             // 统一视为成功结束；失败会走 onError
-            void handlers.onStreamEnd(true)
-            void handlers.onClose()
+            inOrder(async () => {
+              await handlers.onStreamEnd(true)
+              await handlers.onClose()
+            })
           },
           onError: () => {
             // 这里把错误透传给编辑器侧的错误处理逻辑（会 finalize + 标记 error）
             const errorMessage = message('editor.aiWriting.error.streamRequestFailed')
-            void handlers.onError(errorMessage, 'api_error')
-            void handlers.onStreamEnd(false, errorMessage)
-            void handlers.onClose()
+            inOrder(async () => {
+              await handlers.onError(errorMessage, 'api_error')
+              await handlers.onStreamEnd(false, errorMessage)
+              await handlers.onClose()
+            })
           },
         }
       ).catch((error: unknown) => {

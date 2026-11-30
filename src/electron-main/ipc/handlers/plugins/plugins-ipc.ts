@@ -14,8 +14,9 @@ import {
   resetBackendPluginRegistrationForRuntimeChange,
   registerRegisteredBackendPluginIpcHandlers,
   syncRegisteredBackendPluginRuntimeResources,
+  drainBackendPluginRuntimeForRemoval,
 } from '../../../../app-hosts/linnya/plugin-registry/builtin';
-import { isPluginRuntimeDatabaseReady } from '../../../../app-hosts/linnya/plugin-registry/pluginRuntimeState';
+import { isPluginRuntimeDatabaseReady, isPluginRuntimeEnabled } from '../../../../app-hosts/linnya/plugin-registry/pluginRuntimeState';
 import { pluginDiagnostics } from '../../../../app-hosts/linnya/plugin-registry/diagnostics';
 import { toolRegistry } from '../../../../app-hosts/linnya/adapters/tools/toolRegistry';
 import { clearRegisteredAgentTaskCache } from '../../../../app-hosts/linnya/agent-registry/agentTaskResolver';
@@ -58,10 +59,8 @@ import { cancelActiveRunsForPluginRuntimeChange } from '../../../../app-hosts/li
 import {
   assertBackendPluginCanDeactivate,
   beginBackendPluginDeactivation,
-  deactivateStaleBackendPluginRuntimeEffects,
 } from '../../../../app-hosts/linnya/plugin-registry/runtimeEffectRuntime';
 import { backendPluginRegistry } from '../../../../app-hosts/linnya/plugin-registry/registry';
-import { getRuntimeEnabledPluginIds } from '../../../../app-hosts/linnya/plugin-registry/pluginRuntimeState';
 import { isTrustedKnowledgeResourceSource } from '../../../../app-hosts/linnya/plugin-registry/knowledgeResourceAdmission';
 import { RENDERER_UI_VERSION } from '@linnya/renderer-ui/version';
 import type { DistributionIdentity } from '../../../../shared/distribution-identity';
@@ -567,7 +566,7 @@ export async function registerPluginsHandlers(input: {
               dataRoot: descriptor.dataRoot,
               dataStorage: descriptor.manifest.dataStorage,
               ownedTables: descriptor.manifest.ownedTables,
-              applicationSurfaceSlot: descriptor.manifest.applicationSurfaceSlot,
+              citationSourceNamespace: descriptor.citationSourceNamespace,
               signal: controller.signal,
               onStarted: () => beginCleanup(pluginId),
               onProgress: createCleanupProgressReporter(pluginId),
@@ -1049,10 +1048,14 @@ export async function registerPluginsHandlers(input: {
             assertBackendPluginCanDeactivate(pluginId);
             beginBackendPluginDeactivation(pluginId);
             if (scopedLifecycle) toolRegistry.withdrawPluginTools(pluginId);
-            await deactivateStaleBackendPluginRuntimeEffects(
-              backendPluginRegistry.getRuntimeEffectRegistrations(getRuntimeEnabledPluginIds())
-                .filter(registration => registration.pluginId !== pluginId),
-            );
+            else
+              await cancelActiveRunsForPluginRuntimeChange({
+                pluginId,
+                operation: '卸载',
+                supervisor: getRunSupervisor(),
+              });
+            // 删目录、删表之前，在途 CLI、运行效果和 hiddenWorker 必须已经收口。
+            await drainBackendPluginRuntimeForRemoval(pluginId);
             return uninstallPluginLifecycle({
               db: getDb(), userPluginRoot, pluginId, knownPlugins: listKnownPluginMetas(),
             });
@@ -1066,7 +1069,7 @@ export async function registerPluginsHandlers(input: {
                 dataRoot: cleanupDescriptor.dataRoot,
                 dataStorage: cleanupDescriptor.manifest.dataStorage,
                 ownedTables: cleanupDescriptor.manifest.ownedTables,
-                applicationSurfaceSlot: cleanupDescriptor.manifest.applicationSurfaceSlot,
+                citationSourceNamespace: cleanupDescriptor.citationSourceNamespace,
                 signal: controller.signal,
                 onStarted: () => {
                   cleanupAbortControllers.set(pluginId, controller);
@@ -1079,22 +1082,20 @@ export async function registerPluginsHandlers(input: {
             }
           })() : await uninstallRuntime();
           if (!cleanupDescriptor) invalidatePluginDataSummary(pluginId);
-          if (result.status !== 'uninstalled') {
-            throwPluginOperationResultFailure(result);
-          }
+          // 运行资源在删除前已经收口。卸载失败时按数据库事实重新同步：卸载没提交就把插件恢复运行，
+          // 已提交只是磁盘收尾失败（下次启动补完）则保持停止。
           await transitionRuntime(async () => {
-            if (!scopedLifecycle)
-              await cancelActiveRunsForPluginRuntimeChange({
-                pluginId,
-                operation: '卸载',
-                supervisor: getRunSupervisor(),
-              });
             await syncPluginRuntimeState({
               reinitializeTools: true,
               runtimeOwner: input.runtimeOwner,
             });
+            if (result.status !== 'uninstalled' && isPluginRuntimeEnabled(pluginId))
+              toolRegistry.restorePluginTools(pluginId);
             input.rendererIntegration.publishPluginsChanged();
           });
+          if (result.status !== 'uninstalled') {
+            throwPluginOperationResultFailure(result);
+          }
           return { success: true, data: { releasedBytes: result.releasedBytes, cleanupIncomplete: result.cleanupIncomplete } };
         },
       });

@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DatabaseSync } from 'node:sqlite';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { observeTree, readProcessTable, sameProcess } from '../../development/features/desktop-probe/infrastructure/processTree.mjs';
 import { acceptance } from '../../development/features/desktop-probe/acceptance/probeAcceptance.mjs';
 import { startDeterministicOpenAiChatServer } from '../shell-tool/harness/deterministicOpenAiChatServer.mjs';
 import { createEvidence } from '../../test-runner/features/acceptance-evidence/createEvidence.mjs';
+import { installCompatibilitySkill, verifyPluginCompatibility, verifySkillCompatibility } from './interruptedSearchCompatibility.fixture.mjs';
+import { verifyInterruptedSearchRetry } from './interruptedSearchRetry.fixture.mjs';
 import { installKnowledgeForScenario } from './knowledgeStore.fixture.mjs';
 import { startCustomCapabilityProtocolServer } from '../../../src/app-hosts/linnya/application/custom-api-onboarding/__tests__/fixtures/customCapabilityProtocolServer.ts';
 
@@ -11,6 +16,10 @@ import { startCustomCapabilityProtocolServer } from '../../../src/app-hosts/linn
 process.env.LINNYA_PLUGIN_RENDERER_BUNDLE = 'disk';
 const evidence = createEvidence('knowledge-agent-lifecycle', { files: [
   'scripts/e2e/knowledge-plugin/agent-lifecycle.acceptance.mjs',
+  'scripts/e2e/knowledge-plugin/interruptedSearchRetry.fixture.mjs',
+  'scripts/e2e/knowledge-plugin/interruptedSearchCompatibility.fixture.mjs',
+  'scripts/e2e/knowledge-plugin/retryCatalog.fixture.mjs',
+  'scripts/e2e/plugin-remote/publishNewerDevPluginVersion.mjs',
   'scripts/e2e/shell-tool/harness/deterministicOpenAiChatServer.mjs',
   'src/app-hosts/linnya/application/custom-api-onboarding/__tests__/fixtures/customCapabilityProtocolServer.ts',
 ] });
@@ -37,12 +46,24 @@ plans['in-flight'] = [
   searchCall('active-search'),
   { kind: 'assistant_text', id: 'active-search-finished', content: 'active-search-finished', citeToolResult: 'active-search' },
 ];
+const compareRetry = process.argv.includes('--retry-policy');
+plans.recovery = [
+  searchCall('first'), { ...searchCall('second', 'before-second-search'), ...(compareRetry ? { citeToolResult: 'first' } : {}) },
+  { kind: 'assistant_text', id: 'resumed', content: 'recovery-completed', citeToolResult: 'second' },
+];
+if (compareRetry) {
+  plans.recovery.push(...['cli-resumed', 'original-resumed'].map(id => ({ ...plans.recovery.at(-1), id })));
+  plans['retry-catalog'] = ['revoked', 'granted'].map(id => ({ kind: 'assistant_text', id, content: 'catalog observed' }));
+}
 plans['missing-deep-model'] = [
   { kind: 'tool_call', id: 'missing-deep-model', name: toolName,
     arguments: { kind: 'fixed', value: { query: 'apple orchard', deep_search: true } } },
   { kind: 'assistant_text', id: 'deep-model-unavailable-finished', content: 'deep-model-unavailable-finished',
     expectToolObservation: { id: 'missing-deep-model', includes: 'Run model unavailable' } },
 ];
+for (const id of ['never-installed', 'reinstalled']) {
+  plans[id] = [{ kind: 'assistant_text', id, content: `ready-${id}` }];
+}
 const server = await startDeterministicOpenAiChatServer({ sessions: plans });
 const embeddingFixture = await startCustomCapabilityProtocolServer();
 const test = acceptance(`knowledge-agent-lifecycle-${process.pid}`, { evidence });
@@ -93,8 +114,8 @@ async function registerModel(action) {
     api_key: 'fixture-key', endpoint_model_id: name, display_name: name,
     context_window_tokens: 32000, max_output_tokens: 2048, supports_image_input: false,
   };
-  await prepareJson('/api/v1/custom-api-onboarding/models', payload);
-  return name;
+  const created = await prepareJson('/api/v1/custom-api-onboarding/models', payload);
+  return { name, id: created.model_id };
 }
 
 const prepareJson = (route, payload) => evaluate(`const session=await window.electronAPI.invoke('api:get-port');const r=await fetch('http://127.0.0.1:'+session.port+${json(route)},{method:'POST',headers:{'content-type':'application/json','x-api-token':session.token},body:${json(json(payload))}});const data=await r.json();if(!r.ok)throw new Error(JSON.stringify(data));return data;`);
@@ -129,6 +150,35 @@ async function clickUninstall(deleteData = false) {
 
 let db;
 let failed;
+const baseTools = ['list_files', 'read_file', 'grep', 'edit_file', 'write_file', 'shell', 'process', 'skill'];
+function checkDefaultTools(request, enabled) {
+  assert.ok(request);
+  for (const name of baseTools) assert.ok(request.toolNames.includes(name), name);
+  for (const name of [toolName, 'knowledge_read']) assert.equal(request.toolNames.includes(name), enabled, name);
+  for (const name of ['search_in_knowledgebase', 'list_knowledge_base', 'browse_document_by_chunk'])
+    assert.ok(!request.toolNames.includes(name), name);
+}
+async function checkNewSession(id, model, enabled) {
+  await selectModel(model);
+  await send(`Lifecycle ${id}: report readiness.`);
+  await run('wait', '--text', `ready-${id}`);
+  checkDefaultTools(server.observations().find(row => row.sessionId === id), enabled);
+  await run('shot');
+}
+let citationRunId;
+let citationTurnId;
+let citationFacts;
+function readSavedTurn() {
+  // 用 Conversation 级引用分配记录与当时的成功事件对账；重启后仍由同一会话/turn 持有这个 ref 和编号。
+  const facts = db.prepare("SELECT payload FROM events WHERE run_id=? AND type='tool_output' ORDER BY rowid").all(citationRunId)
+    .map(row => JSON.parse(row.payload)).filter(event => event.turn_id === citationTurnId);
+  const citations = facts.flatMap(event => event.data?.citations?.citations ?? []);
+  for (const citation of citations) {
+    const claim = db.prepare('SELECT source_identity FROM conversation_citation_ref_claims WHERE conversation_id=? AND ref=?').get(citationConversation, citation.ref);
+    assert.deepEqual(JSON.parse(claim.source_identity), ['knowledge_base', citation.docId, citation.blockId]);
+  }
+  return citations;
+}
 let busyMessages;
 let savedCitation;
 let citationConversation;
@@ -157,13 +207,21 @@ async function checkSavedCitation(deleted, label) {
 
 try {
   const up = await run('up', '--size', '1440x1000', '--mode', 'bundled');
+  const firstModel = await registerModel('never-installed');
+  await run('reload');
+  await evidence.check('首次安装前的新会话保留八个基础工具', async () => {
+    await checkNewSession('never-installed', firstModel.name, false);
+  });
   await installKnowledgeForScenario(run);
+  if (compareRetry) await installCompatibilitySkill(up.root, prepareJson);
   db = new DatabaseSync(up.workspaceDb, { readOnly: true });
   const entries = await evaluate('return (await window.electronAPI.plugins.rendererEntries()).data;');
   assert.equal(entries.find(entry => entry.pluginId === 'knowledge')?.entryUrl, 'plugin://knowledge/dist/renderer/index.js');
   evidence.json('candidate', { gitHead: up.gitHead, mode: up.options.mode, entries });
   const modelNames = new Map();
-  for (const sessionId of Object.keys(plans)) modelNames.set(sessionId, await registerModel(sessionId));
+  const catalogModel = compareRetry ? await registerModel('retry-catalog') : undefined;
+  for (const sessionId of Object.keys(plans).filter(id => id !== 'never-installed' && id !== 'retry-catalog'))
+    modelNames.set(sessionId, (await registerModel(sessionId)).name);
   await prepareCorpus();
   await until(() => db.prepare("SELECT status FROM kb_documents WHERE filename='lifecycle.md'").get(), row => row?.status === 'completed', 'fixture ingestion', 45_000);
   await run('reload');
@@ -180,6 +238,97 @@ try {
   const readEvents = id => db.prepare('SELECT type,payload FROM events WHERE run_id=? ORDER BY rowid').all(id).map(row => ({ type: row.type, body: JSON.parse(row.payload) }));
   const readInstalled = () => db.prepare("SELECT installed FROM installed_plugins WHERE plugin_id='knowledge'").get();
   const readEnabled = () => db.prepare("SELECT 1 FROM enabled_plugins WHERE plugin_id='knowledge'").get() !== undefined;
+
+  await evidence.check('检索中断后原 run 和 turn 可继续，引用沿用同一来源并递增编号', async () => {
+    await selectModel(modelNames.get('recovery'));
+    await send('Search the orchard corpus twice.');
+    await until(() => server.observations(), rows => rows.some(row => row.sessionId === 'recovery' && row.state === 'held'), 'second search decision');
+    const held = readAgentRuns()[0];
+    const cli = async (instance, ...args) => {
+      const { stdout } = await promisify(execFile)('pnpm', ['-s', 'linnya:cli', ...args], {
+        env: { ...process.env, LINNYA_CLI_CONNECTION_FILE: instance.connectionFile }, timeout: 30_000,
+      });
+      return JSON.parse(stdout);
+    };
+    const callCli = (instance, command) => cli(instance, command, held.conversation_id, '--run', held.id);
+    const before = (await callCli(up, 'status')).run;
+    const requestsBeforeSecond = embeddingFixture.requests.length;
+    embeddingFixture.setDelay(10_000, '/v1/embeddings');
+    server.release('recovery', 'before-second-search');
+    await until(() => embeddingFixture.requests.slice(requestsBeforeSecond), rows => rows.some(row => row.path === '/v1/embeddings'), 'second real search');
+    const previous = readEvents(held.id);
+    assert.ok(previous.some(row => row.type === 'tool_call_decision' && row.body.tool_call_id === 'second'));
+    const outputs = previous.filter(row => row.type === 'tool_output');
+    assert.deepEqual(outputs.map(row => row.body.tool_call_id), ['first']);
+    assert.equal(outputs[0].body.status, 'success');
+    const first = outputs[0].body.data.citations.citations[0];
+    assert.equal(first.index, 1);
+    evidence.json('interrupted-search', { before, previous });
+
+    // 第一条结果已提交、第二条已到外部嵌入服务，只有此时才能模拟未知结果窗口。
+    const table = readProcessTable();
+    const backend = [...observeTree(up.electron, table).values()]
+      .find(entry => entry.parent === up.electron.pid && entry.command.endsWith('/dist/main/app-server-entry.cjs'));
+    assert.ok(backend && sameProcess(up.electron, table));
+    for (const owned of [backend, up.electron]) {
+      assert.ok(sameProcess(owned));
+      process.kill(owned.pid, 'SIGKILL');
+    }
+    db.close();
+    db = undefined;
+    await run('stop');
+    embeddingFixture.setDelay(0);
+    if (compareRetry) await verifyInterruptedSearchRetry({
+      up, run, evidence, before, first, previous, until, status: async instance => (await callCli(instance, 'status')).run,
+      resumeFromCli: instance => callCli(instance, 'resume'),
+      observeCatalog: async (instance, projectId) => {
+        // 另开会话让默认 Agent 把真实工具清单发给本地模型，避免向待恢复的 run 写入任何事实。
+        const { receipt } = await cli(instance, 'send', 'Report readiness.', '--project', projectId, '--agent', 'default', '--model', catalogModel.id);
+        assert.notEqual(receipt.conversation_id, before.conversation_id);
+        const completed = await until(async () => (await cli(instance, 'status', receipt.conversation_id, '--run', receipt.run_id)).run,
+          value => value.status === 'completed', 'tool catalog request completed');
+        assert.equal(completed.run_id, receipt.run_id);
+        const request = server.observations().filter(row => row.sessionId === 'retry-catalog').at(-1);
+        checkDefaultTools(request, true);
+        return [...request.toolNames].sort();
+      },
+      embeddings: () => embeddingFixture.requests.filter(row => row.path === '/v1/embeddings').length,
+      modelCalls: () => server.observations().filter(row => row.sessionId === 'recovery').length,
+    });
+    const requests = () => [embeddingFixture.requests.length, server.observations().filter(row => row.sessionId === 'recovery').length];
+    if (compareRetry) await verifyPluginCompatibility({ up, run, evidence, evaluate, requests, status: async instance => (await callCli(instance, 'status')).run });
+    const restarted = await run('up', '--size', '1440x1000', '--mode', 'bundled', '--no-build');
+    assert.equal(restarted.workspaceDb, up.workspaceDb);
+    db = new DatabaseSync(restarted.workspaceDb, { readOnly: true });
+    const paused = (await callCli(restarted, 'status')).run;
+    assert.equal(paused.status, 'paused');
+    assert.equal(paused.pause.settled, true);
+    if (compareRetry) await verifySkillCompatibility({ evidence, evaluate, prepareJson, requests, status: async () => (await callCli(restarted, 'status')).run });
+    const { receipt } = await callCli(restarted, 'resume');
+    assert.equal(receipt.run_id, before.run_id);
+    assert.equal(receipt.turn_id, before.turn_id);
+    assert.notEqual(receipt.execution_id, before.execution_id);
+    const settled = await until(() => readRun(held.id), row => Boolean(row.end_ts) || row.status === 'paused', 'resumed run settled', 45_000);
+    const events = readEvents(held.id);
+    evidence.json('resumed-search', { paused, receipt, settled, events });
+    assert.equal(settled.status, 'completed');
+    const returned = events.filter(row => row.type === 'tool_output');
+    assert.deepEqual(returned.map(row => row.body.tool_call_id), ['first', 'second']);
+    assert.ok(returned.every(row => row.body.status === 'success' && row.body.turn_id === before.turn_id));
+    assert.equal(events.filter(row => row.type === 'user_input').length, 1);
+    assert.equal(events.filter(row => row.type === 'final_answer').length, compareRetry ? 2 : 1);
+    const second = returned[1].body.data.citations.citations[0];
+    assert.equal(second.index, 2);
+    assert.equal(second.ref, first.ref);
+    assert.equal(second.docId, first.docId);
+    assert.equal(second.blockId, first.blockId);
+    const claim = db.prepare('SELECT source_identity FROM conversation_citation_ref_claims WHERE conversation_id=? AND ref=?').get(held.conversation_id, first.ref);
+    assert.deepEqual(JSON.parse(claim.source_identity), ['knowledge_base', first.docId, first.blockId]);
+    await run('open', held.conversation_id);
+    await run('wait', '--text', 'recovery-completed');
+    await run('shot');
+    await run('click', await uiRef('新对话', 'button', 'aside'));
+  });
 
   await evidence.check('未配置深搜固定模型：工具明确失败，父 Agent 仍完成', async () => {
     await selectModel(modelNames.get('missing-deep-model'));
@@ -232,6 +381,10 @@ try {
     savedCitation = returnedSources?.find(citation => citation.docTitle === 'lifecycle.md');
     assert.ok(savedCitation, 'the in-flight search must return real citations');
     citationConversation = after.conversation_id;
+    citationRunId = after.id;
+    citationTurnId = events.find(event => event.type === 'tool_output' && event.body.tool_name === toolName).body.turn_id;
+    citationFacts = readSavedTurn();
+    assert.equal(savedCitation.index, 1);
     assert.ok(events.some(event => event.type === 'final_answer'));
     embeddingFixture.setDelay(0);
     await checkSavedCitation(false, 'active-source');
@@ -245,7 +398,7 @@ try {
       await send(`E7 ${id}: inspect the synthetic knowledge library.`);
       const observations = await until(() => server.observations(), values => values.some(row => row.sessionId === id && row.state === 'held'), 'model hold');
       const offered = observations.find(row => row.sessionId === id && row.state === 'held');
-      assert.ok(offered.toolNames.includes(toolName), json(offered));
+      checkDefaultTools(offered, true);
       const heldRun = await until(() => readAgentRuns()[0], value => value?.id !== undefined && value.id !== previous, 'run admitted');
       assert.equal(heldRun.end_ts, null);
       const earlierEvents = readEvents(heldRun.id);
@@ -298,7 +451,7 @@ try {
       const continued = modelRequests.filter(row => row.sessionId === id).at(-1);
       assert.equal(continued.latestRole, 'tool');
       assert.ok(!continued.toolNames.some(name => [toolName, 'knowledge_read'].includes(name)), 'the old run must receive the refreshed tool list');
-      assert.ok(fresh.toolNames.includes('read_file'), 'the fresh run must retain ordinary project tools');
+      checkDefaultTools(fresh, false);
       assert.ok(!fresh.toolNames.some(name => [toolName, 'knowledge_read'].includes(name)), 'a fresh run must not expose unavailable knowledge tools');
 
       await checkSavedCitation(operation === 'uninstall-delete', `${id}-saved-source`);
@@ -326,8 +479,12 @@ try {
     await run('stop');
     const restarted = await run('up', '--size', '1440x1000', '--mode', 'bundled', '--no-build');
     assert.equal(restarted.workspaceDb, up.workspaceDb);
+    db.close();
+    db = new DatabaseSync(restarted.workspaceDb, { readOnly: true });
+    assert.deepEqual(readSavedTurn(), citationFacts);
     await checkSavedCitation(true, 'deleted-source-after-restart');
     await installKnowledgeForScenario(run);
+    await checkNewSession('reinstalled', modelNames.get('reinstalled'), true);
     await checkSavedCitation(true, 'deleted-source-after-reinstall');
   });
 } catch (error) {

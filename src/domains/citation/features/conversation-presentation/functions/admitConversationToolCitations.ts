@@ -1,3 +1,6 @@
+// 中文说明：Knowledge 工具的历史名称由插件维护（packages/plugins/knowledge/README.md），这里只用来解码已落盘事件。
+// 这是 Core 对具体插件文件的依赖，记在 .baseline/host-plugin-id-references.txt；直接引用，插件 ID 门禁才看得见。
+import knowledgeCitationHistory from '../../../../../../packages/plugins/knowledge/citation-history.json';
 import {
   ConversationCitationSchema,
   EvidenceResolveToolOutputSchema,
@@ -14,6 +17,7 @@ import {
   type SearchResultCitation,
   type ConversationCitation,
 } from '@app/schemas';
+import type { PluginCoreAgentTool } from '@app/schemas/plugins/manifest';
 
 import type { AdmittedConversationCitations } from '../definitions/admittedConversationCitation';
 import { isRecord } from '@linnya/foundation';
@@ -76,21 +80,23 @@ function admitReadFileResult(result: unknown): AdmittedConversationCitations | n
   return toAdmission(parsed.data.citations.citations);
 }
 
+/** 旧事件只有工具名。已发布的名称保留原结果格式；读取这份历史合同不会授予调用资格。 */
+function historicalToolCitationFormat(toolName: string): PluginCoreAgentTool['citationFormat'] {
+  if (knowledgeCitationHistory['knowledge-search'].includes(toolName)) return 'knowledge-search';
+  if (knowledgeCitationHistory['knowledge-read'].includes(toolName)) return 'knowledge-read';
+  return undefined;
+}
+
 function admitToolResult(
   toolName: string,
   result: unknown,
 ): AdmittedConversationCitations | null {
+  // 使用原事件的格式；安装状态和新发行的授权清单都不能改变已持久化的来源。
+  switch (historicalToolCitationFormat(toolName)) {
+    case 'knowledge-search': return admitKnowledgeSearchResult(result);
+    case 'knowledge-read': return admitSearchCitations(KnowledgeReadResultSchema.parse(result).data.citations.citations);
+  }
   switch (toolName) {
-    case 'knowledge_search':
-    case 'search_knowledge_base':
-    case 'search_in_knowledgebase':
-    case 'search_in_knowledge_base':
-      return admitKnowledgeSearchResult(result);
-    case 'knowledge_read':
-    case 'browse_document_by_chunk':
-      return admitSearchCitations(
-        KnowledgeReadResultSchema.parse(result).data.citations.citations,
-      );
     case 'resource_read':
       return admitResourceReadResult(result);
     case 'evidence_resolve': {

@@ -29,6 +29,12 @@ export function planCustomApiGroupMutation(
     groups.set(group.name, group);
     return group;
   };
+  // 未通过准入的条目仍原样保存在 user_models.json，新增同 ID 会在文件里写出两条。
+  const assertNotHeldByUnadmitted = (id: string) => {
+    if (unadmitted.some(entry => entry.id === id)) {
+      throw new Error(`模型 ID ${id} 已被已停用的用户模型占用，请先修复或删除那一条`);
+    }
+  };
   const requireMember = (id: string, group: CustomApiGroup) => {
     const model = models.get(id);
     if (!model || !belongsToCustomApiGroup(model, group)) {
@@ -42,6 +48,7 @@ export function planCustomApiGroupMutation(
       const endpointIds = new Set(groups.get(mutation.name)?.inference_endpoint_ids ?? []);
       for (const { model, endpoint } of mutation.registrations) {
         if (models.has(model.id)) throw new Error(`注册模型 ID 重复或已存在: ${model.id}`);
+        assertNotHeldByUnadmitted(model.id);
         const selectedEndpointId =
           endpoint.kind === 'existing' ? endpoint.inference_endpoint_id : endpoint.endpoint.id;
         const preparedEndpoint = endpoints.get(selectedEndpointId);
@@ -65,6 +72,7 @@ export function planCustomApiGroupMutation(
       if (new Set(touchedIds).size !== touchedIds.length) throw new Error('模型差异包含重复 ID');
       for (const model of mutation.diff.added) {
         if (models.has(model.id)) throw new Error(`注册模型 ID 重复或已存在: ${model.id}`);
+        assertNotHeldByUnadmitted(model.id);
       }
       for (const model of mutation.diff.updated) requireMember(model.id, group);
       for (const model of [...mutation.diff.added, ...mutation.diff.updated]) {

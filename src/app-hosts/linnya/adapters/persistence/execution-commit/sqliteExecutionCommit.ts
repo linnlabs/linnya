@@ -52,7 +52,7 @@ export class SqliteExecutionCommit {
         }
         this.checkpoints.saveInTransaction(checkpointKey, checkpoint);
         this.descriptors.markCheckpointCommittedInTransaction(runId);
-      })();
+      }).immediate();
     };
   }
 }

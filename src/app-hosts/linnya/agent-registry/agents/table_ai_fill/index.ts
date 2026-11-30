@@ -12,9 +12,6 @@ import { TABLE_AI_FILL_PROMPT } from './prompt';
  * 表格 AI 填充（按行）Agent 工具白名单（内聚定义）
  */
 const TABLE_AI_FILL_AGENT_TOOLS = [
-  'knowledge_search',
-  'list_knowledge_base',
-  'knowledge_read',
   'write_to_table',
 ] as const;
 

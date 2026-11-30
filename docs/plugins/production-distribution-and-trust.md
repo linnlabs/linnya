@@ -67,7 +67,7 @@ package 在 `linnya.release.distribution` 声明 `remote` 时只通过已验签 
 4. 校验摘要、安全解压、文件白名单、manifest 身份和兼容范围；
 5. 写入可回溯 catalog digest、key ID、artifact digest 和来源类别的安装回执；
 6. 安装到不可变版本目录；
-7. 执行迁移与激活事务；
+7. 执行迁移与激活事务：安装状态、迁移与 activating 账本在同一个 SQLite 事务里提交（与随包安装相同）；提交后写 `active.json` 失败时仍按已安装返回，由启动对账按账本续做，不能把已迁移的数据改回未安装；
 8. 启动或切换前再次完成来源准入。
 
 任何失败都必须保留原 active version，不能让半安装 artifact 进入执行目录。Catalog 未完成发布方签名以前，现有 `latest.json` 与 SHA512 链路只能视为完整性机制，不能描述成完整的官方身份验证。

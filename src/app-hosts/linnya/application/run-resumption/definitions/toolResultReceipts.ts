@@ -1,3 +1,8 @@
+import type { graph } from '@linnlabs/linnkit/runtime-kernel';
+
+/** 外部结果未知时的执行授权。只有持久结果 owner 可以返回 settled。 */
+export type UnsettledToolRetryPolicy = (name: string) => Exclude<graph.ToolRecoveryDecision, { kind: 'settled' }>;
+
 /** 每个执行 attempt 绑定的原调用结果；prepare 仅允许支持同事务结果提交的 owner 使用。 */
 export interface ToolResultReceiptPort {
   prepare(toolCallId: string, toolName: string): void;

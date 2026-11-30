@@ -566,9 +566,7 @@ const handleOpenProjectOverview = async (projectId) => {
   try {
     await ensureViewSwitchSafety();
     await getWorkspaceNavigationPort().openProjectOverview(projectId);
-    projectsStore.markActiveProject(projectId);
     rememberExpandedProject(projectId);
-    await treeStore.ensureProjectTreeLoaded(projectId);
   } catch (error) {
     console.warn('[WorkspaceSidebarSurface] 打开项目概览已取消：', error);
   }

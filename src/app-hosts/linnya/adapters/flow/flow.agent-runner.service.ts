@@ -77,6 +77,7 @@ import {
   type ExecutionCheckpointBindings,
 } from '../../application/run-resumption';
 import { captureRuntimeCompatibility } from '../../application/run-resumption/functions/runtimeCompatibility';
+import { decideUnsettledToolRetry } from '../../application/run-resumption/functions/decideUnsettledToolRetry';
 import { runCompletesWithoutModel } from '../../application/run-resumption/functions/runCompletesWithoutModel';
 import { createRunToolRecoveryPort } from '../../application/run-resumption/functions/createRunToolRecoveryPort';
 import { SqliteToolResultReceipts } from '../persistence/execution-commit';
@@ -501,7 +502,8 @@ export class AgentRunnerService {
                       receipts && {
                         read: (callId, toolName) =>
                           receipts.read(runHandle.runId, callId, toolName),
-                      }
+                      },
+                      decideUnsettledToolRetry
                     )
                   : undefined,
                 // 运行中插话：一批工具结算后、回到模型前由 Linnkit 取用；暂停后继续与批准后继续同样装配。

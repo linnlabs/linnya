@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type Database from 'better-sqlite3';
-import type { PluginApplicationSurfaceSlot, PluginCleanupFailureReason, PluginDataSummary, PluginId, PluginManifestDataStorage } from '@app/schemas';
+import type { PluginCleanupFailureReason, PluginDataSummary, PluginId, PluginManifestDataStorage } from '@app/schemas';
 
 import { PLUGIN_CLEANUP_SCHEMA } from '../sqlite/plugin-state.schema';
 import { assertPluginDataDirectory, isMissingPathError } from './pluginDataPaths';
@@ -24,7 +24,7 @@ export interface PluginDataCleanupOptions {
   readonly dataStorage: PluginManifestDataStorage;
   /** Manifest 顶层 ownedTables：用于清理；dataStorage.userDataTables 只用于判断真实资料。 */
   readonly ownedTables?: readonly string[];
-  readonly applicationSurfaceSlot?: PluginApplicationSurfaceSlot;
+  readonly citationSourceNamespace?: 'knowledge-base';
   readonly stopRuntime?: () => void | Promise<void>;
   readonly signal?: AbortSignal;
   readonly onStarted?: () => void;
@@ -290,7 +290,7 @@ function dropOwnedTables(db: Database.Database, tableNames: readonly string[]): 
 
 function recordPurgedCitationSources(options: PluginDataCleanupOptions): void {
   const table = options.dataStorage.citationSourceTable;
-  if (!table || !options.applicationSurfaceSlot) return;
+  if (!table || !options.citationSourceNamespace) return;
   const tableName = validateTableName(table);
   if (!options.ownedTables?.includes(tableName)) throw new Error('引用来源表不属于本次插件清理');
   if (!pluginDataTableExists(options.db, tableName)) return;
@@ -298,10 +298,10 @@ function recordPurgedCitationSources(options: PluginDataCleanupOptions): void {
   options.db.prepare(`
     INSERT OR IGNORE INTO plugin_purged_citation_sources (source_slot, source_id)
     SELECT ?, id FROM "${tableName}" WHERE typeof(id) = 'text' AND id <> ''
-  `).run(options.applicationSurfaceSlot);
+  `).run(options.citationSourceNamespace);
 }
 
-export function hasPurgedPluginCitationSource(db: Database.Database, sourceSlot: PluginApplicationSurfaceSlot, sourceId: string): boolean {
+export function hasPurgedPluginCitationSource(db: Database.Database, sourceSlot: NonNullable<PluginDataCleanupOptions['citationSourceNamespace']>, sourceId: string): boolean {
   return db.prepare('SELECT 1 FROM plugin_purged_citation_sources WHERE source_slot = ? AND source_id = ?')
     .get(sourceSlot, sourceId) !== undefined;
 }

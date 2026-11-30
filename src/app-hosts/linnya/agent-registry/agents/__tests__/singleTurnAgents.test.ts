@@ -147,9 +147,6 @@ describe('single_turn agent configs', () => {
     expect(tableAiFillAgent.promptKey).toBe(PromptKeys.TABLE_AI_FILL);
     expect(tableAiFillAgent.config.enableTools).toBe(true);
     expect(tableAiFillAgent.config.availableTools).toEqual([
-      'knowledge_search',
-      'list_knowledge_base',
-      'knowledge_read',
       'write_to_table',
     ]);
     expect(tableAiFillAgent.config.preferredModelCapability).toBe('tool_calling');

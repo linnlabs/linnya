@@ -179,7 +179,6 @@ export function createProviderOnboardingUseCase(
         409
       );
     }
-    const inferenceEndpoints = dependencies.modelCatalog.getInferenceEndpoints();
     const configuredModels = configuredProvider
       ? listCatalogedProviderModels(configuredProvider, dependencies.modelCatalog)
       : [];
@@ -190,13 +189,17 @@ export function createProviderOnboardingUseCase(
         500
       );
     }
-    const configuredEndpointIds = new Set(
-      configuredModels.flatMap(model => model.inference_endpoint_id ?? [])
-    );
-    const configuredEndpoints = inferenceEndpoints.filter(endpoint =>
-      configuredEndpointIds.has(endpoint.id)
-    );
-    if (configuredProvider && configuredEndpoints.length !== configuredEndpointIds.size) {
+    // 停用成员的连接同属这个 Provider 的凭据边界（与换 Key 同一口径）：只剩停用成员时，
+    // 新模型要沿用它们的连接和 Key；只看已准入成员会另建一条连接，之后换 Key 因两条凭据边界而失败。
+    const configuredEndpoints = configuredProvider
+      ? listProviderMemberEndpoints(configuredProvider, dependencies.modelCatalog)
+      : [];
+    const configuredEndpointIds = new Set(configuredEndpoints.map(endpoint => endpoint.id));
+    if (
+      configuredModels.some(
+        model => model.inference_endpoint_id !== undefined && !configuredEndpointIds.has(model.inference_endpoint_id)
+      )
+    ) {
       throw new ProviderOnboardingError(
         'provider_onboarding.configuration_invalid',
         'Provider 配置引用的推理连接无效',
