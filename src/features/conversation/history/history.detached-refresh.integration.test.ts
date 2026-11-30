@@ -50,7 +50,7 @@ const conversationId = 'externally-started';
 const runId = RunIdSchema.parse('external-run');
 const callId = 'external-tool';
 const turnId = 'external-turn';
-const activeRun = { run_id: runId, turn_id: turnId, execution_id: 'cli-execution', status: 'running' as const, lane: 'foreground' as const };
+const activeRun = { run_id: runId, turn_id: turnId, execution_id: 'cli-execution', status: 'running' as const, lane: 'foreground' as const, started_at: 1 };
 const cleanups: (() => void | Promise<void>)[] = [];
 
 async function setup(toolName = 'subagent') {
