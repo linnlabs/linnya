@@ -37,7 +37,7 @@ const NUM = "Georgia";            // 年代、尺寸、页码
 // 本稿方向声明：照抄进 deck.js，drawId、inspiration.cover 按 ppt_direction 给的写；颜色和字体都从上面的常量取。
 const direction = {
   drawId: "sample",
-  inspiration: { id: "catalog-handout", version: 1, cover: "plate" },
+  inspiration: { id: "catalog-handout", version: 2, cover: "plate" },
   palette: {
     backgrounds: [C.paper],
     ink: C.ink,
@@ -181,7 +181,7 @@ function footer(n) {
   ];
 }
 
-// 图注：全稿一种格式，“图 N　名称　年代　藏地”，紧贴图片下边，与图片左边线对齐。
+// 图注：全稿一种格式，“图 N”、名称、年代、藏地之间用全角空格隔开，紧贴图片下边，与图片左边线对齐。
 function caption(text, box) {
   return createText({ content: text, role: "caption", x: box.x - 0.1, y: box.y + box.h + 0.05, w: box.w + 0.2, fontSize: 9.5, fontFamily: SANS, color: C.muted });
 }

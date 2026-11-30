@@ -31,7 +31,7 @@ const MONO = "Consolas";        // 图号、编号、坐标、页码
 // 本稿方向声明：照抄进 deck.js，drawId、inspiration.cover 按 ppt_direction 给的写；颜色和字体都从上面的常量取。
 const direction = {
   drawId: "sample",
-  inspiration: { id: "lab-notebook", version: 2, cover: "slide-strips" },
+  inspiration: { id: "lab-notebook", version: 3, cover: "slide-strips" },
   palette: {
     backgrounds: [C.paper],
     ink: C.ink,
@@ -385,7 +385,7 @@ curve.add(
   createSvgGraphic({ source: curveSvg(), x: G.x, y: G.y, w: G.w, h: G.h, decorative: true }),
   createShape({ x: G.x + SPLIT_U / 100 - 0.006, y: G.y, w: 0.012, h: G.h, fill: C.rule, role: "decoration" }),
 );
-KEY_POINTS.forEach((pt, i) => {
+KEY_POINTS.forEach((pt) => {
   const p = figurePoint(G, pt[0], pt[1]);
   curve.add(createShape({ x: p.x - 0.06, y: p.y - 0.06, w: 0.12, h: 0.12, geometry: "ellipse", fill: C.paper, border: { color: C.main, width: 2 }, role: "decoration" }));
 });

@@ -6,7 +6,6 @@
 // 曲线、阶段、泳道的数据换成本稿的概念，坐标换算函数照用。
 
 const PW = 10;
-const PH = 5.625;
 const L = 0.6;
 const R = 9.4;
 const CW = R - L;
@@ -31,7 +30,7 @@ const NUM = "Arial";
 // 本稿方向声明：照抄进 deck.js，drawId、inspiration.cover 按 ppt_direction 给的写；颜色和字体都从上面的常量取。
 const direction = {
   drawId: "sample",
-  inspiration: { id: "model-cards", version: 1, cover: "deck" },
+  inspiration: { id: "model-cards", version: 2, cover: "deck" },
   palette: {
     backgrounds: [C.paper],
     ink: C.ink,

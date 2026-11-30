@@ -1,6 +1,6 @@
 {
   "id": "model-cards",
-  "version": 1,
+  "version": 2,
   "name": "模型图卡",
   "summary": "一页一张概念卡：超大淡色编号压在标题后，曲线、阶段列、泳道、层级和循环都用代码画，白底配一个青绿色系的深浅。",
   "family": "info",

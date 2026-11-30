@@ -2,13 +2,13 @@
   width: 100%;
   display: flex;
   flex-direction: column;
-  padding: 10px 12px 12px;
+  padding: var(--space-2-5) var(--space-3) var(--space-3);
 }
 
 .presentation-direction-card .error-state,
 .presentation-direction-card .inspiration-summary {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-normal);
   color: var(--color-text-secondary);
 }

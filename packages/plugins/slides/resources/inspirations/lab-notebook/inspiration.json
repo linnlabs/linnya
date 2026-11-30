@@ -1,6 +1,6 @@
 {
   "id": "lab-notebook",
-  "version": 2,
+  "version": 3,
   "name": "实验手记",
   "summary": "像一本干净的实验记录：白底浅网格，颜色各有固定含义，图解讲清过程和机理。",
   "family": "science",

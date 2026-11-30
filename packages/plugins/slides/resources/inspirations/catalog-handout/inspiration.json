@@ -1,6 +1,6 @@
 {
   "id": "catalog-handout",
-  "version": 1,
+  "version": 2,
   "name": "图录讲义",
   "summary": "像一本展览图录：白底、宋体标题、一种铜褐，每页一个图版，图注统一写“图几 名称 年代 藏地”，靠栅格和留白成立。",
   "family": "archive",

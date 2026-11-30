@@ -6,7 +6,6 @@
 // 并把 *Aspect 改成真实原图的宽高比（像素宽 / 高）。坐标照用，只改参数。
 
 const PW = 10;
-const PH = 5.625;
 const L = 0.6;          // 左边距：报头、标题、各栏的左边缘都落在这条线上
 const R = 9.4;          // 右边缘
 const CW = R - L;
@@ -30,7 +29,7 @@ const NUM = "Georgia";           // 年份、数字
 // 本稿方向声明：照抄进 deck.js，drawId、inspiration.cover 按 ppt_direction 给的写；颜色和字体都从上面的常量取。
 const direction = {
   drawId: "sample",
-  inspiration: { id: "front-page", version: 1, cover: "lede" },
+  inspiration: { id: "front-page", version: 2, cover: "lede" },
   palette: {
     backgrounds: [C.paper],
     ink: C.ink,

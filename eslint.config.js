@@ -70,8 +70,12 @@ export default [
     },
   },
   {
-    // Slides 示例在沙箱里运行，createSlide 等 DSL 全局由 slides-skill 门禁按沙箱声明做类型检查。
-    files: ['packages/plugins/slides/resources/skills/slides-design/references/examples/**/*.js'],
+    // Slides 示例与内置灵感样张在沙箱里运行，createSlide 等 DSL 全局由 slides-skill 门禁、
+    // builtinInspirations 测试按沙箱声明编译检查。
+    files: [
+      'packages/plugins/slides/resources/skills/slides-design/references/examples/**/*.js',
+      'packages/plugins/slides/resources/inspirations/*/sample.js',
+    ],
     rules: { 'no-undef': 'off' },
   },
   {

@@ -130,6 +130,10 @@
     {
       "version": 10,
       "description": "Preserve flattened Frame authoring ancestry in current DeckSpec"
+    },
+    {
+      "version": 11,
+      "description": "Index current documents by creation time"
     }
   ],
   "ownedFileTypes": [
