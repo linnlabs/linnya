@@ -9,7 +9,6 @@ import { KnowledgeSearchResultSchema, PromptKeys, type KnowledgeSearchResult } f
 import type { ToolContext } from '@plugin/backend/toolRuntime';
 import type { StructuredToolResult } from '@plugin/backend/toolRuntime';
 import { runRegisteredSubagent } from '@plugin/backend/toolRuntime';
-import { randomUUID } from 'node:crypto';
 import { buildDeepSearchTaskMessage } from './taskMessageBuilder';
 import {
   parseAssembleToolOutputSummary,
@@ -75,8 +74,6 @@ export async function runDeepSearch(params: {
       ? params.candidateTopK
       : DEEP_SEARCH_CONFIG.CANDIDATE_TOP_K;
 
-  const subrunId = `subrun_msg-${randomUUID().replace(/-/g, '').slice(0, 12)}`;
-
   const originalUserRequest = context.userQuery;
   const taskMessage = buildDeepSearchTaskMessage({
     query,
@@ -100,7 +97,8 @@ export async function runDeepSearch(params: {
     userMessage: taskMessage,
     inheritTurns: 0,
     maxSteps: effectiveMaxSteps,
-    subrunId,
+    // 不自己生成子运行编号：宿主按父运行与工具调用派生稳定编号，父运行暂停或崩溃后重进本工具，
+    // 仍接回同一个子运行，不会另起一个新的去撞每次父运行的子运行限额，也不会把 subrun_trace 拆成两份。
     subrunSource: 'tool:knowledge_search:deep_search',
     subrunMetadata: {},
   });
@@ -191,7 +189,7 @@ export async function runDeepSearch(params: {
     data: {
       query,
       search_strategy: 'deep',
-      subrun_id: subrunId,
+      subrun_id: result.subrunId,
       search_mode: searchMode,
       doc_name: docName,
       summary,
