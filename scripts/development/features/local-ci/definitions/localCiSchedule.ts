@@ -62,6 +62,13 @@ export const LOCAL_CI_STEP_SCHEDULE: LocalCiSchedule = {
       'Verify isolated Canvas artifact on macOS and Windows': 'loadSensitive',
     },
   },
+  'conversation-regression.yml': {
+    'live-run': {
+      'Install dependencies': 'build',
+      // 探针启动真实 Electron 并按源码新旧自动补构建；回到底部、切换限时与 Renderer 异常都对负载敏感，独占执行。
+      'Run conversation live-run regression': 'loadSensitive',
+    },
+  },
   'ci.yml': {
     architecture: {
       'Install dependencies': 'build',

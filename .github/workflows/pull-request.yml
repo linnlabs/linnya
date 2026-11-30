@@ -48,6 +48,11 @@ jobs:
     with:
       public-lint: ${{ needs.plan.outputs.scope != 'full' }}
 
+  conversation-regression:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobs), 'conversation-regression')
+    uses: ./.github/workflows/conversation-regression.yml
+
   owner:
     name: Plugin checks (${{ needs.plan.outputs.scope }})
     needs: plan
@@ -70,7 +75,7 @@ jobs:
   tests:
     name: Public test suite
     if: always()
-    needs: [plan, owner, public, platform, canvas-regression]
+    needs: [plan, owner, public, platform, canvas-regression, conversation-regression]
     runs-on: ubuntu-latest
     steps:
       - name: Require every selected job to pass

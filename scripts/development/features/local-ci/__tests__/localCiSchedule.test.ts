@@ -99,9 +99,9 @@ describe('仓库工作流的调度声明', () => {
     expect(stale.filter(key => !existing.has(key))).toEqual([]);
   });
 
-  it('全量直接执行架构、包、分片、平台和 Canvas，跳过 PR 路由', () => {
+  it('全量直接执行架构、包、分片、平台、Canvas 和对话回归，跳过 PR 路由', () => {
     const jobs = new Set(buildLocalCiPlan(workflows).steps.filter(step => step.command).map(step => step.job));
-    expect([...jobs].sort()).toEqual(['architecture', 'deterministic', 'packages', 'source-build', 'test-shards']);
+    expect([...jobs].sort()).toEqual(['architecture', 'deterministic', 'live-run', 'packages', 'source-build', 'test-shards']);
   });
 
   it('公共架构任务覆盖插件 PR 委托给它的源码 lint 和边界门禁', () => {

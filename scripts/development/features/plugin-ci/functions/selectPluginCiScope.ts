@@ -37,7 +37,7 @@ export function selectPluginCiScope(root: string, baseRef: string) {
   const scoped = plugin && affected.length === 1 && affected[0] === `@plugin/${plugin}`;
   const scope = scoped ? plugin : 'full';
   const regression = pluginCiTargets.get(scope)?.regressionWorkflow;
-  const jobs = scope === 'full' ? ['public', 'platform', 'canvas-regression'] : ['public', 'owner'];
+  const jobs = scope === 'full' ? ['public', 'platform', 'canvas-regression', 'conversation-regression'] : ['public', 'owner'];
   if (regression) jobs.push(regression);
   const reason = scoped ? '改动仅涉及该插件的源码或资源，包图中没有其他消费者'
     : !paths.size ? '比较范围为空，执行全量' : '改动涉及插件专属源码与资源以外的范围，或存在其他消费者';

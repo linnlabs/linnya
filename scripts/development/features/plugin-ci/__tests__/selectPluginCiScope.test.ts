@@ -66,7 +66,7 @@ it('按真实 Git 差异和 pnpm 反向依赖选择插件、共享合同与跨�
     expect(scope().scope).toBe('full');
     git('restore', 'packages/plugins/decision/src/source.ts');
     git('mv', 'packages/schemas/shared.ts', 'packages/plugins/slides/src/moved.ts');
-    expect(scope()).toMatchObject({ scope: 'full', jobs: ['public', 'platform', 'canvas-regression'], affectedPackages: [
+    expect(scope()).toMatchObject({ scope: 'full', jobs: ['public', 'platform', 'canvas-regression', 'conversation-regression'], affectedPackages: [
       '@app/schemas', '@plugin/canvas', '@plugin/decision', '@plugin/knowledge', '@plugin/slides',
     ] });
     git('commit', '-qm', 'move');
