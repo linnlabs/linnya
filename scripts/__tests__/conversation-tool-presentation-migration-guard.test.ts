@@ -3,6 +3,7 @@ import {
   analyzeMigratedHeaderOnlyToolConfig,
   analyzeMigratedToolCard,
   compareToolPresentationMigrationBaseline,
+  findUnlistedPresentationCards,
   parseToolPresentationMigrationBaseline,
   runConversationToolPresentationMigrationGuard,
   runHeaderOnlyToolPresentationBaselineRatchet,
@@ -14,6 +15,40 @@ describe('conversation tool presentation migration guard', () => {
     expect(runConversationToolPresentationMigrationGuard()).toEqual([]);
     expect(runToolPresentationMigrationBaselineRatchet()).toEqual({ removed: [], added: [] });
     expect(runHeaderOnlyToolPresentationBaselineRatchet()).toEqual({ removed: [], added: [] });
+  });
+
+  it('登记了 presentation 的工具卡必须在清单里；经功能目录 index 导出的卡片也能认出', () => {
+    const files: Record<string, string> = {
+      'feature/index.ts': "export { default as FeatureCard } from './ui/FeatureCard.vue';\n",
+    };
+    const registry = `import { defineAsyncComponent } from 'vue';
+import DirectCard from './DirectCard.vue';
+const LazyCard = defineAsyncComponent(() => import('./LazyCard.vue'));
+const FeatureCard = defineAsyncComponent(async () => (await import('./feature')).FeatureCard);
+const NoopToolContent = defineAsyncComponent(() => import('./NoopToolContent.vue'));
+export const configs = {
+  direct: { component: DirectCard, presentation: projectDirect },
+  lazy: { component: LazyCard, presentation: projectLazy },
+  feature: { component: FeatureCard, presentation: projectFeature },
+  headerOnly: { component: NoopToolContent, presentation: projectHeader, layout: { hideContent: true } },
+  legacy: { component: LazyCard },
+};`;
+    const read = (file: string) => files[file] ?? null;
+
+    expect(findUnlistedPresentationCards([{ file: 'configs.ts', content: registry }], [
+      'DirectCard.vue', 'LazyCard.vue', 'feature/ui/FeatureCard.vue',
+    ], read)).toEqual([]);
+    // 新卡片忘了进清单：门禁指到登记它的那一行。
+    expect(findUnlistedPresentationCards([{ file: 'configs.ts', content: registry }], [
+      'DirectCard.vue', 'feature/ui/FeatureCard.vue',
+    ], read)).toEqual([{ file: 'configs.ts', line: 8, rule: 'unlisted-presentation-card' }]);
+  });
+
+  it('认不出组件来自哪个文件时报错，不默认放行', () => {
+    const registry = `const Card = createCard();
+export const configs = { card: { component: Card, presentation: projectCard } };`;
+    expect(findUnlistedPresentationCards([{ file: 'configs.ts', content: registry }], [], () => null))
+      .toEqual([{ file: 'configs.ts', line: 2, rule: 'unresolved-presentation-card' }]);
   });
 
   it('未同步 baseline 时应识别迁移清单中的删除', () => {

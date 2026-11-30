@@ -46,6 +46,11 @@ export const MIGRATED_TOOL_CARD_PATHS = [
   'apps/renderer/domains/conversation/features/subrun-card/ui/SubrunCard.vue',
   'apps/renderer/domains/conversation/features/subrun-card/ui/SubrunProgressCard.vue',
   'apps/renderer/domains/conversation/features/subrun-collection/ui/SubrunBatchCollection.vue',
+  'apps/renderer/domains/conversation/features/research-run-presentation/ui/ResearchCompletionCard.vue',
+  'apps/renderer/domains/conversation/features/research-run-presentation/ui/ResearchRunCard.vue',
+  'apps/renderer/domains/conversation/features/command-execution-presentation/ui/CommandExecutionCard.vue',
+  'apps/renderer/domains/conversation/ui/tools/pluginCli/PluginCliCard.vue',
+  'apps/renderer/app/workflows/table-fill/ui/tool-card/WriteToTableCard.vue',
 ] as const;
 
 interface MigratedHeaderOnlyToolConfig {
@@ -109,7 +114,9 @@ export type ToolPresentationMigrationRule =
   | 'schema-parse'
   | 'throw'
   | 'missing-presentation-config'
-  | 'legacy-title-config';
+  | 'legacy-title-config'
+  | 'unlisted-presentation-card'
+  | 'unresolved-presentation-card';
 
 export interface ToolPresentationMigrationViolation {
   readonly file: string;
@@ -232,6 +239,178 @@ export function analyzeMigratedToolCard(
   return violations;
 }
 
+/** Renderer 里登记工具卡的范围；插件自带的卡片由各插件自己负责，不在这里。 */
+const TOOL_CARD_REGISTRATION_ROOT = 'apps/renderer';
+
+/** 读仓库内源码；不存在时返回 null。测试可以换成内存里的文件。 */
+export type ReadRepositorySource = (relativePath: string) => string | null;
+
+function readRepositorySource(relativePath: string): string | null {
+  const absolutePath = path.join(REPO_ROOT, relativePath);
+  return fs.existsSync(absolutePath) ? fs.readFileSync(absolutePath, 'utf8') : null;
+}
+
+/** 组件标识符的来源：模块路径，以及按名字取出的成员（`(await import('x')).Card`）。 */
+interface ComponentImport {
+  readonly specifier: string;
+  readonly member: string | null;
+}
+
+function findComponentImport(sourceFile: ts.SourceFile, identifier: string): ComponentImport | null {
+  let found: ComponentImport | null = null;
+  const isImportCall = (node: ts.Node): node is ts.CallExpression => (
+    ts.isCallExpression(node)
+    && node.expression.kind === ts.SyntaxKind.ImportKeyword
+    && node.arguments[0] !== undefined
+    && ts.isStringLiteral(node.arguments[0])
+  );
+  const importSpecifier = (call: ts.CallExpression): string => {
+    const argument = call.arguments[0];
+    return argument && ts.isStringLiteral(argument) ? argument.text : '';
+  };
+  const findInLoader = (node: ts.Node): void => {
+    if (found) return;
+    // (await import('../feature')).Card
+    if (ts.isPropertyAccessExpression(node)) {
+      const target = unwrapExpression(node.expression);
+      const call = ts.isAwaitExpression(target) ? unwrapExpression(target.expression) : null;
+      if (call && isImportCall(call)) {
+        found = { specifier: importSpecifier(call), member: node.name.text };
+        return;
+      }
+    }
+    if (isImportCall(node)) {
+      found = { specifier: importSpecifier(node), member: null };
+      return;
+    }
+    ts.forEachChild(node, findInLoader);
+  };
+  const visit = (node: ts.Node): void => {
+    if (found) return;
+    if (
+      ts.isImportDeclaration(node)
+      && node.importClause?.name?.text === identifier
+      && ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      found = { specifier: node.moduleSpecifier.text, member: null };
+      return;
+    }
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === identifier && node.initializer) {
+      findInLoader(node.initializer);
+      return;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return found;
+}
+
+/** 在功能目录的 index.ts 里找 `export { default as Card } from './ui/Card.vue'`。 */
+function resolveBarrelMember(barrelFile: string, member: string, readSource: ReadRepositorySource): string | null {
+  const content = readSource(barrelFile);
+  if (content === null) return null;
+  const barrel = ts.createSourceFile(barrelFile, content, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  for (const statement of barrel.statements) {
+    if (
+      !ts.isExportDeclaration(statement)
+      || !statement.moduleSpecifier
+      || !ts.isStringLiteral(statement.moduleSpecifier)
+      || !statement.exportClause
+      || !ts.isNamedExports(statement.exportClause)
+    ) continue;
+    const exported = statement.exportClause.elements.find(element => element.name.text === member);
+    if (exported && (exported.propertyName?.text ?? exported.name.text) === 'default' && statement.moduleSpecifier.text.endsWith('.vue')) {
+      return path.posix.normalize(path.posix.join(path.posix.dirname(barrelFile), statement.moduleSpecifier.text));
+    }
+  }
+  return null;
+}
+
+/** 找出组件标识符指向的 .vue 文件；找不到时返回 null，由调用方报“无法解析”，不默认放行。 */
+function resolveComponentFile(
+  sourceFile: ts.SourceFile,
+  identifier: string,
+  readSource: ReadRepositorySource,
+): string | null {
+  const componentImport = findComponentImport(sourceFile, identifier);
+  if (!componentImport || !componentImport.specifier.startsWith('.')) return null;
+  const target = path.posix.normalize(path.posix.join(path.posix.dirname(sourceFile.fileName), componentImport.specifier));
+  if (componentImport.member === null) return target.endsWith('.vue') ? target : null;
+  return resolveBarrelMember(path.posix.join(target, 'index.ts'), componentImport.member, readSource);
+}
+
+/** 只有标题行、不渲染正文的注册（layout.hideContent: true）归 header-only 清单管，不算卡片。 */
+function declaresHiddenContent(layout: ts.ObjectLiteralElementLike | undefined): boolean {
+  if (!layout || !ts.isPropertyAssignment(layout)) return false;
+  const value = unwrapExpression(layout.initializer);
+  if (!ts.isObjectLiteralExpression(value)) return false;
+  return value.properties.some(property => (
+    ts.isPropertyAssignment(property)
+    && propertyNameText(property.name) === 'hideContent'
+    && property.initializer.kind === ts.SyntaxKind.TrueKeyword
+  ));
+}
+
+/**
+ * 同一个注册对象里同时声明 component 与 presentation 的工具卡，就是只吃 presentation 的卡片，必须进清单受检。
+ * 只靠手写清单时，新卡片忘了登记就整张绕开门禁（plugin_cli 卡片就是这样漏掉的）。
+ */
+export function findPresentationCardRegistrations(
+  relativePath: string,
+  content: string,
+  readSource: ReadRepositorySource,
+): Array<{ readonly line: number; readonly card: string | null }> {
+  const sourceFile = ts.createSourceFile(relativePath, content, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const registrations: Array<{ readonly line: number; readonly card: string | null }> = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isObjectLiteralExpression(node)) {
+      const properties = new Map(node.properties.map(property => [propertyNameText(property.name), property]));
+      const component = properties.get('component');
+      if (component && properties.has('presentation') && !declaresHiddenContent(properties.get('layout'))) {
+        const line = sourceFile.getLineAndCharacterOfPosition(component.getStart(sourceFile)).line + 1;
+        const initializer = ts.isPropertyAssignment(component)
+          ? unwrapExpression(component.initializer)
+          : ts.isShorthandPropertyAssignment(component) ? component.name : null;
+        registrations.push({
+          line,
+          card: initializer && ts.isIdentifier(initializer)
+            ? resolveComponentFile(sourceFile, initializer.text, readSource)
+            : null,
+        });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return registrations;
+}
+
+function listRegistrationSources(directory: string): string[] {
+  return fs.readdirSync(path.join(REPO_ROOT, directory), { withFileTypes: true }).flatMap((entry) => {
+    const relativePath = path.posix.join(directory, entry.name);
+    if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : listRegistrationSources(relativePath);
+    return entry.name.endsWith('.ts') && !/\.(test|spec)\.ts$/u.test(entry.name) && !entry.name.endsWith('.d.ts')
+      ? [relativePath]
+      : [];
+  });
+}
+
+export function findUnlistedPresentationCards(
+  sources: ReadonlyArray<{ readonly file: string; readonly content: string }>,
+  listed: readonly string[],
+  readSource: ReadRepositorySource,
+): ToolPresentationMigrationViolation[] {
+  const listedSet = new Set(listed);
+  return sources.flatMap(({ file, content }) => (
+    content.includes('presentation')
+      ? findPresentationCardRegistrations(file, content, readSource).flatMap(({ line, card }) => {
+        if (card === null) return [{ file, line, rule: 'unresolved-presentation-card' as const }];
+        return listedSet.has(card) ? [] : [{ file, line, rule: 'unlisted-presentation-card' as const }];
+      })
+      : []
+  ));
+}
+
 export function runConversationToolPresentationMigrationGuard(): ToolPresentationMigrationViolation[] {
   const cardViolations = MIGRATED_TOOL_CARD_PATHS.flatMap((relativePath) => {
     const absolutePath = path.join(REPO_ROOT, relativePath);
@@ -240,6 +419,14 @@ export function runConversationToolPresentationMigrationGuard(): ToolPresentatio
     }
     return analyzeMigratedToolCard(relativePath, fs.readFileSync(absolutePath, 'utf8'));
   });
+  const registrationViolations = findUnlistedPresentationCards(
+    listRegistrationSources(TOOL_CARD_REGISTRATION_ROOT).map(file => ({
+      file,
+      content: fs.readFileSync(path.join(REPO_ROOT, file), 'utf8'),
+    })),
+    MIGRATED_TOOL_CARD_PATHS,
+    readRepositorySource,
+  );
   const configViolations = MIGRATED_HEADER_ONLY_TOOL_CONFIGS.flatMap((target) => {
     const absolutePath = path.join(REPO_ROOT, target.file);
     if (!fs.existsSync(absolutePath)) {
@@ -251,7 +438,7 @@ export function runConversationToolPresentationMigrationGuard(): ToolPresentatio
     }
     return analyzeMigratedHeaderOnlyToolConfig(target, fs.readFileSync(absolutePath, 'utf8'));
   });
-  return [...cardViolations, ...configViolations];
+  return [...cardViolations, ...registrationViolations, ...configViolations];
 }
 
 export function analyzeMigratedHeaderOnlyToolConfig(
