@@ -25,6 +25,7 @@ export type ConsistencyScanReport = {
   scannedDocs: number;
   completedHealthy: number;
   sourcePreserved: DocIdBucket;
+  sourcePreservedAwaitingRetry: DocIdBucket;
   pendingCorrectedToCompleted: DocIdBucket;
   pendingCorrectedToFailed: DocIdBucket;
   pendingPartialData: DocIdBucket;
@@ -73,6 +74,7 @@ function createConsistencyScanReport(scannedDocs: number): ConsistencyScanReport
     scannedDocs,
     completedHealthy: 0,
     sourcePreserved: createDocIdBucket(),
+    sourcePreservedAwaitingRetry: createDocIdBucket(),
     pendingCorrectedToCompleted: createDocIdBucket(),
     pendingCorrectedToFailed: createDocIdBucket(),
     pendingPartialData: createDocIdBucket(),
@@ -135,6 +137,7 @@ export function emitConsistencyScanLogs(params: {
     },
     anomalies: {
       preservedSourceNeedsRebuild: report.sourcePreserved.count,
+      preservedSourceAwaitingRetry: report.sourcePreservedAwaitingRetry.count,
       pendingPartialData: report.pendingPartialData.count,
       completedMissingData: report.completedMissingData.count,
       failedWithResidualData: report.failedWithResidualData.count,
@@ -147,6 +150,11 @@ export function emitConsistencyScanLogs(params: {
   });
 
   emitDocBucketLog('warn', '[FailureCleanup] 原文已保留，索引需要重建', report.sourcePreserved);
+  emitDocBucketLog(
+    'warn',
+    '[FailureCleanup] 原文已保留，解析未成功，等待用户重新导入',
+    report.sourcePreservedAwaitingRetry
+  );
   emitDocBucketLog(
     'info',
     '[FailureCleanup] 🔁 状态纠偏汇总: pending/processing -> completed',
@@ -300,8 +308,16 @@ export async function analyzeDocumentConsistency(params: {
         const hasOriginal =
           inSot || Boolean(await params.originalDocumentRepository?.getPath(meta.kbId, docId));
         if (hasOriginal && (!inQdrant || isFailed || !inSot)) {
-          metadataRepository.indexState.invalidateForRebuild(meta.kbId);
-          recordDocId(report.sourcePreserved, docId);
+          // 只有重建补得上的才让整库索引失效：有 SoT（重建会重新写向量并改回 completed），
+          // 或 completed 却丢了 SoT（重建会明确报出需先恢复该资料）。
+          // 没有 SoT 的失败/未完成原文，重建会跳过；若也让整库失效，重建完下次扫描又会失效，
+          // 同库健康文档永远处在待重建。这类只保留原文和记录，等用户重新导入。
+          if (inSot || isCompleted) {
+            metadataRepository.indexState.invalidateForRebuild(meta.kbId);
+            recordDocId(report.sourcePreserved, docId);
+          } else {
+            recordDocId(report.sourcePreservedAwaitingRetry, docId);
+          }
           continue;
         }
 
