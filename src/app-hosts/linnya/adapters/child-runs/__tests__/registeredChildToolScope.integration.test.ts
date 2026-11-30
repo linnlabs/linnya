@@ -66,6 +66,61 @@ function parentContext(): ToolContext {
   };
 }
 
+/** 已落盘的父运行描述、监管器与子运行生命周期：持久子运行的中断与续跑都从这里起。调用方负责关闭数据库。 */
+async function openDurableChildScope() {
+  const database = new DatabaseService(':memory:');
+  database.initialize();
+  const db = database.getDb();
+  const parent = parentContext();
+  const eventStore = new SQLiteEventStore(db);
+  await eventStore.ensureConversation('conversation-child-scope', [], undefined, 'agent');
+  await eventStore.beginRunSession('conversation-child-scope', 'parent-child-scope', {
+    kind: 'agent',
+  });
+  const descriptors = new SqliteRunDescriptorStore(db);
+  await descriptors.insert(
+    RunDescriptorSchema.parse({
+      schemaVersion: 1,
+      runId: parent.runId,
+      conversationId: parent.conversationId,
+      turnId: 'turn-parent-scope',
+      createdAt: 1,
+      agentSpec: runnableDefinitionToAgentSpec(
+        resolved(PromptKeys.DEFAULT, undefined).agentDefinition
+      ),
+      request: {
+        query: 'Parent',
+        promptKey: PromptKeys.DEFAULT,
+        model_id: parent.modelId,
+        frozenSystemPrompt: 'Frozen parent',
+      },
+      historyEventIds: [],
+      incomingEventIds: [],
+      runContext: { runId: parent.runId, traceId: 'trace-child-scope', tags: {} },
+      toolContextPatch: {},
+      executorLocal: {},
+      commandPermission: {
+        status: 'unavailable',
+        code: 'permission_settings_unavailable',
+        reason: 'run_snapshot_missing',
+      },
+      compatibility: captureRuntimeCompatibility(PromptKeys.DEFAULT, 'scripted-test-model'),
+    })
+  );
+  const supervisor = new runSupervisor.DefaultRunSupervisor<AgentInvocationRequest>({
+    registryStore: new SQLiteRunRegistryStore(db),
+  });
+  const lifecycle = new LinnyaRegisteredChildRunLifecycle({
+    audit: { level: 'off', levelForRun: async () => 'off' },
+    supervisor,
+    eventStore: new LinnyaEventStoreAdapter(db, eventStore),
+    nextEventStoreId: graph.createMonotonicEventStoreIdFactory(),
+    costCollector: { snapshot: () => ({ tokensInput: 0, tokensOutput: 0, latencyMs: 0 }) },
+    runAdmissionCommit: new SqliteRunAdmissionCommit(db),
+  });
+  return { database, parent, descriptors, supervisor, lifecycle };
+}
+
 describe('registered child tool scope ownership', () => {
   it('并行兄弟不互改名单，嵌套 worker 使用自己的能力，undefined 清除父限制', async () => {
     const parent = parentContext();
@@ -173,59 +228,10 @@ describe('registered child tool scope ownership', () => {
     registeredDefinitionSpy.mockReturnValue({
       ...registeredDefinition,
     });
-    const database = new DatabaseService(':memory:');
-    database.initialize();
+    const { database, parent, descriptors, supervisor, lifecycle } = await openDurableChildScope();
     try {
-      const db = database.getDb();
-      const parent = parentContext();
-      const eventStore = new SQLiteEventStore(db);
-      await eventStore.ensureConversation('conversation-child-scope', [], undefined, 'agent');
-      await eventStore.beginRunSession('conversation-child-scope', 'parent-child-scope', {
-        kind: 'agent',
-      });
-      const descriptors = new SqliteRunDescriptorStore(db);
-      await descriptors.insert(
-        RunDescriptorSchema.parse({
-          schemaVersion: 1,
-          runId: parent.runId,
-          conversationId: parent.conversationId,
-          turnId: 'turn-parent-scope',
-          createdAt: 1,
-          agentSpec: runnableDefinitionToAgentSpec(
-            resolved(PromptKeys.DEFAULT, undefined).agentDefinition
-          ),
-          request: {
-            query: 'Parent',
-            promptKey: PromptKeys.DEFAULT,
-            model_id: parent.modelId,
-            frozenSystemPrompt: 'Frozen parent',
-          },
-          historyEventIds: [],
-          incomingEventIds: [],
-          runContext: { runId: parent.runId, traceId: 'trace-child-scope', tags: {} },
-          toolContextPatch: {},
-          executorLocal: {},
-          commandPermission: {
-            status: 'unavailable',
-            code: 'permission_settings_unavailable',
-            reason: 'run_snapshot_missing',
-          },
-          compatibility: captureRuntimeCompatibility(PromptKeys.DEFAULT, 'scripted-test-model'),
-        })
-      );
-      const supervisor = new runSupervisor.DefaultRunSupervisor<AgentInvocationRequest>({
-        registryStore: new SQLiteRunRegistryStore(db),
-      });
       let allowedTools = ['read_file'];
       const calls: childRuns.ChildRunInvokeConfig[] = [];
-      const lifecycle = new LinnyaRegisteredChildRunLifecycle({
-        audit: { level: 'off', levelForRun: async () => 'off' },
-        supervisor,
-        eventStore: new LinnyaEventStoreAdapter(db, eventStore),
-        nextEventStoreId: graph.createMonotonicEventStoreIdFactory(),
-        costCollector: { snapshot: () => ({ tokensInput: 0, tokensOutput: 0, latencyMs: 0 }) },
-        runAdmissionCommit: new SqliteRunAdmissionCommit(db),
-      });
       const invoker = new RegisteredChildRunInvoker({
         agentResolver: {
           resolveByPromptKey: key => {
@@ -294,6 +300,48 @@ describe('registered child tool scope ownership', () => {
         });
         expect(call.initialInput?.request.availableTools).toEqual(['read_file']);
       }
+    } finally {
+      database.close();
+    }
+  });
+
+  it.each([
+    ['失败', { success: false, error: 'Synthetic failure' }, 'failed'],
+    ['取消', { success: false, cancelled: true, error: 'Synthetic cancel' }, 'cancelled'],
+  ] as const)('持久子运行续跑后%s：运行记录保留整个子运行累计的步数，不只算最后一段', async (_label, outcome, status) => {
+    installRecoveryModelFixture();
+    const { database, parent, descriptors, supervisor, lifecycle } = await openDurableChildScope();
+    try {
+      const checkpointer = new graph.MemoryCheckpointer();
+      let calls = 0;
+      const invoker = new RegisteredChildRunInvoker({
+        agentResolver: { resolveByPromptKey: key => resolved(key, ['read_file']) },
+        lifecycle,
+        recovery: { supervisor, runDescriptors: descriptors, recoveryCheckpointer: checkpointer },
+        childRunInvoker: {
+          async invoke(config) {
+            calls += 1;
+            if (calls === 1) throw new Error('Synthetic interruption before first checkpoint');
+            // 第一段已走 4 步、续跑这一段又走 1 步：Linnkit 的检查点记累计 5，本次结果只报 1。
+            await checkpointer.save(String(config.runId), {
+              nodeId: 'llm',
+              schemaVersion: 1,
+              local: { executorLocal: { stepCount: 5 } },
+            });
+            return { subrunId: 'step-count-child', events: [], stepCount: 1, ...outcome };
+          },
+        },
+      });
+      const request = {
+        promptKey: PromptKeys.DEFAULT,
+        userMessage: 'Count steps',
+        parentToolContext: parent,
+        tracePolicy: { subrunId: 'step-count-child' },
+      };
+      await expect(invoker.invoke(request)).rejects.toMatchObject({ code: 'RUN_RECOVERY_BLOCKED' });
+      await invoker.invoke(request);
+      const children = (await supervisor.list({ parentRunId: parent.runId })).runs;
+      expect(children).toMatchObject([{ status, iterationsUsed: 5 }]);
     } finally {
       database.close();
     }

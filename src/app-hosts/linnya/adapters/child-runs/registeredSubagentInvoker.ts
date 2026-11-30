@@ -490,7 +490,7 @@ export class RegisteredChildRunInvoker implements RegisteredChildRunInvokerPort 
       }
 
       lifecycleRun.persistence.finishCheckpointWrites();
-      // invoke 返回本 attempt 的步数；持久生命周期必须保留整个 child 的累计预算。
+      // invoke 返回本 attempt 的步数；持久生命周期必须保留整个 child 的累计预算，完成、失败、取消三种终态都写这个值。
       const iterationsUsed = durable
         ? ((await durable.checkpointer.load(childRunId))?.local?.executorLocal?.stepCount ??
           result.stepCount)
@@ -505,7 +505,7 @@ export class RegisteredChildRunInvoker implements RegisteredChildRunInvokerPort 
               'Child result is committed but command cleanup is pending'
             );
           }
-          await lifecycle.markFailed(lifecycleRun, cleanupError, result.stepCount);
+          await lifecycle.markFailed(lifecycleRun, cleanupError, iterationsUsed);
           throw cleanupError;
         }
       } else {
@@ -521,7 +521,7 @@ export class RegisteredChildRunInvoker implements RegisteredChildRunInvokerPort 
         await lifecycle.markCancelled(
           lifecycleRun,
           result.error ?? 'child-run cancelled',
-          result.stepCount
+          iterationsUsed
         );
       } else if (result.success) {
         await lifecycle.markCompleted(lifecycleRun, iterationsUsed);
@@ -529,7 +529,7 @@ export class RegisteredChildRunInvoker implements RegisteredChildRunInvokerPort 
         await lifecycle.markFailed(
           lifecycleRun,
           result.error ?? 'child-run failed',
-          result.stepCount
+          iterationsUsed
         );
       }
     } finally {
