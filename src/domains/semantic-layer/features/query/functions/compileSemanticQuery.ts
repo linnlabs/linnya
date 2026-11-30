@@ -264,8 +264,11 @@ export function compileSemanticQuery(query: SemanticQuery, definitions: Semantic
     if (property.valueType === 'datetime') expression = `unixepoch(${expression}, 'subsec')`;
     if (property.valueType === 'text' || property.valueType === 'url') expression = `semantic_fold(${expression})`;
     if (property.valueType === 'select') {
-      // 单选按选项顺序排，不按选项 ID。
-      expression = `CASE ${expression} ${property.options.map(() => 'WHEN ? THEN ?').join(' ')} END`;
+      // 单选按选项顺序排，不按选项 ID。没有选项时（例如全空的字段改成单选）任何值都对不上选项，
+      // 排序键就是空；SQLite 不接受没有 WHEN 的 CASE，所以直接写 NULL。
+      expression = property.options.length === 0
+        ? 'NULL'
+        : `CASE ${expression} ${property.options.map(() => 'WHEN ? THEN ?').join(' ')} END`;
       for (const [index, option] of property.options.entries()) expressionParams.push(option.id, index);
     }
     // 没有值的排在最后，与方向无关。
