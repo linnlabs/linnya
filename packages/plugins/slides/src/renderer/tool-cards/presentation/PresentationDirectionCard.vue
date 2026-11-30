@@ -7,6 +7,7 @@
     <div v-else-if="presentation.status === 'error'" class="error-state">
       <span>{{ slidesToolCardMessage('slides.tool.direction.error') }}</span>
     </div>
+    <p v-else-if="presentation.data.summary" class="inspiration-summary">{{ presentation.data.summary }}</p>
   </div>
 </template>
 

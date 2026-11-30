@@ -4,6 +4,7 @@ import type {
   ToolTitleDescriptor,
 } from '@linnya/plugin-host-contract/renderer/toolUi';
 import { PptInspectToolMessageResultSchema } from '@plugin/slides/shared/pptInspectToolContract';
+import { PptDirectionToolDataSchema } from '@plugin/slides/shared/designDirection/definitions/directionToolContract';
 import {
   PptPlanDataSchema,
   type PptPlanData,
@@ -160,12 +161,20 @@ function exportTitle(fileName: string | null): ToolTitleDescriptor {
 }
 
 export function projectSlidesDirectionPresentation(
-  _input: ToolPresentationProjectorInput,
+  input: ToolPresentationProjectorInput,
 ): ToolPresentationProjection<SlidesDirectionPresentationData> {
-  return {
-    data: { kind: 'direction' },
-    title: { text: localizedText('slides.tool.title.direction') },
-  };
+  if (input.status !== 'success') {
+    return { data: { kind: 'direction', summary: null }, title: { text: localizedText('slides.tool.title.direction') } };
+  }
+  // 历史对话里还留着改版前的结果（没有 kind），只显示“发现灵感”，不报错。
+  const parsed = PptDirectionToolDataSchema.safeParse(requireResultData(input.result, 'ppt_direction'));
+  if (parsed.success && parsed.data.kind === 'inspiration') {
+    return {
+      data: { kind: 'direction', summary: parsed.data.inspiration.summary },
+      title: { text: localizedText('slides.tool.title.directionFoundNamed', { name: parsed.data.inspiration.name }) },
+    };
+  }
+  return { data: { kind: 'direction', summary: null }, title: { text: localizedText('slides.tool.title.directionFound') } };
 }
 
 export function projectSlidesExportPresentation(

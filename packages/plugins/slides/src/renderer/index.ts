@@ -34,6 +34,7 @@ import slidesStatusStateStylesheet from './ui/shared/SlidesStatusState.css?url';
 import presentationExportModalStylesheet from './features/presentationExport/ui/PresentationExportModal.css?url';
 import templateListStylesheet from './ui/templates/TemplateList.css?url';
 import presentationActionCardStylesheet from './tool-cards/styles/PresentationActionCard.css?url';
+import presentationDirectionCardStylesheet from './tool-cards/styles/PresentationDirectionCard.css?url';
 import presentationInspectCardStylesheet from './tool-cards/styles/PresentationInspectCard.css?url';
 import pptPlanApprovalCardStylesheet from './tool-cards/styles/PptPlanApprovalCard.css?url';
 import slidesShellStylesheet from './styles/index.css?url';
@@ -86,6 +87,7 @@ const slidesStylesheets = [
   presentationExportModalStylesheet,
   templateListStylesheet,
   presentationActionCardStylesheet,
+  presentationDirectionCardStylesheet,
   presentationInspectCardStylesheet,
   pptPlanApprovalCardStylesheet,
 ] as const;

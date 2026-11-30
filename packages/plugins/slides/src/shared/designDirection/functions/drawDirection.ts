@@ -36,12 +36,23 @@ const OPPOSITE_HUE_TO_DEG = 210;
 
 export const DIRECTION_POOL_VERSION = '2026-11-10.1';
 
-/** 本机最近用过的方向，用来降权，避免同一个人连续拿到同一种手法。 */
+/** 本机最近用过的方向，用来降权，避免同一个人连续拿到同一种手法或同一个灵感。 */
 export interface DirectionHistory {
   /** 由近到远。 */
   readonly cardIds: readonly string[];
   readonly hueBins: readonly number[];
+  /** 由近到远用过的灵感编号。 */
+  readonly inspirationIds: readonly string[];
+  /** 由近到远用过的灵感封面写法，写成“灵感编号:封面编号”。 */
+  readonly inspirationCovers: readonly string[];
 }
+
+export const EMPTY_DIRECTION_HISTORY: DirectionHistory = {
+  cardIds: [],
+  hueBins: [],
+  inspirationIds: [],
+  inspirationCovers: [],
+};
 
 export interface DrawDirectionInput {
   readonly scenario: DirectionScenario;
@@ -75,7 +86,7 @@ export function drawDirections(input: DrawDirectionInput): DirectionDraw[] {
   const random = createSeededRandom(input.seed);
   const boldness = input.boldness ?? DEFAULT_BOLDNESS_BY_SCENARIO[input.scenario];
   const cards = input.cards ?? TECHNIQUE_CARDS;
-  const history = input.history ?? { cardIds: [], hueBins: [] };
+  const history = input.history ?? EMPTY_DIRECTION_HISTORY;
   const draws: DirectionDraw[] = [];
   const usedMotifs = new Set<string>();
 
@@ -113,7 +124,7 @@ function drawOne(
     if (!candidate.imageStrategies.some((id) => isImageStrategyAllowed(id, input))) return 0;
     return scenarioWeight
       * BOLDNESS_WEIGHTS[boldness][candidate.boldness - 1]!
-      * historyFactor(candidate.id, history.cardIds);
+      * recentUseFactor(candidate.id, history.cardIds);
   });
   if (card == null) return null;
 
@@ -161,8 +172,9 @@ function isImageStrategyAllowed(id: ImageStrategyId, input: DrawDirectionInput):
   return true;
 }
 
-function historyFactor(cardId: string, recent: readonly string[]): number {
-  const position = recent.indexOf(cardId);
+/** 最近 5 份用过的乘 0.15，6–15 份乘 0.5；手法卡与灵感同一套窗口。 */
+export function recentUseFactor(id: string, recent: readonly string[]): number {
+  const position = recent.indexOf(id);
   if (position < 0) return 1;
   if (position < RECENT_CARD_WINDOW) return RECENT_CARD_FACTOR;
   if (position < OLDER_CARD_WINDOW) return OLDER_CARD_FACTOR;
@@ -199,7 +211,7 @@ function isDistinctFromBatch(candidate: DirectionDraw, batch: readonly Direction
   });
 }
 
-function pickWeighted<T>(random: () => number, items: readonly T[], weight: (item: T) => number): T | null {
+export function pickWeighted<T>(random: () => number, items: readonly T[], weight: (item: T) => number): T | null {
   let total = 0;
   const weights = items.map((item) => {
     const value = Math.max(0, weight(item));

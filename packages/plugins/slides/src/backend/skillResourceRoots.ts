@@ -1,19 +1,5 @@
-import { isRecord } from '@plugin/slides/shared/valueRecord';
-import fs from 'node:fs';
 import path from 'node:path';
-
-const SLIDES_PACKAGE_NAME = '@plugin/slides';
-
-
-function readPackageName(directory: string): string | null {
-  try {
-    const raw = fs.readFileSync(path.join(directory, 'package.json'), 'utf8');
-    const parsed: unknown = JSON.parse(raw);
-    return isRecord(parsed) && typeof parsed.name === 'string' ? parsed.name : null;
-  } catch {
-    return null;
-  }
-}
+import { isSlidesPackageDirectory } from './slidesPackageRoot';
 
 /**
  * Slides 自带 Skill 资源根目录候选。
@@ -37,7 +23,7 @@ export function resolveSlidesSkillResourceRoots(): readonly string[] {
     path.resolve(cwd, 'packages/plugins/slides/resources/skills'),
   ];
 
-  if (readPackageName(cwd) === SLIDES_PACKAGE_NAME) {
+  if (isSlidesPackageDirectory(cwd)) {
     roots.push(path.resolve(cwd, 'resources/skills'));
   }
 

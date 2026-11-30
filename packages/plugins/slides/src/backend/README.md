@@ -14,6 +14,7 @@ backend/
 ├── index.ts                 # backend contribution 装配入口
 ├── README.md                # 本说明
 ├── skillResourceRoots.ts    # Slides skill 资源根目录解析
+├── slidesPackageRoot.ts     # 插件包根目录解析（源码与制品两种运行方式），读 resources/ 用
 ├── toolManifest.ts          # Slides 工具类、工具名和 agent 工具白名单
 ├── agents/                  # slides_agent 定义与 prompt
 ├── capabilities/            # backend 域内跨 feature 的窄技术能力
@@ -22,7 +23,7 @@ backend/
 ├── coordinator/             # PptCoordinator 与 codegen、查询、恢复 runtime
 ├── documentHook/            # presentation 文档类型 hook、VFS 当前源码 reader 与 runtime
 ├── engine/                  # PPTX 编译、解析、布局、质量诊断纯业务引擎
-├── features/                # 独立业务能力（build execution、source history、图片/SVG 归属、worker、screenshot、inspection、CLI）
+├── features/                # 独立业务能力（build execution、source history、图片/SVG 归属、worker、screenshot、inspection、CLI、内置灵感读取）
 ├── ipc/                     # Slides IPC 合同、payload 校验、handler 注册
 ├── persistence/             # presentation / draft repository、schema、migrations
 ├── sandbox/                 # ppt_compose profile、代码插桩、codegen typecheck
