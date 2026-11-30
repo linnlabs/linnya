@@ -46,7 +46,7 @@ const direction = {
 
 // <images>
 const IMAGES = {
-  cover: "conversation:/assets/REPLACE-cover.jpg",   // 照片红带封面：一张横幅现场照片，主体在画面中上部
+  cover: "conversation:/assets/REPLACE-cover.jpg",   // 封面：一张现场照片，两种封面写法共用；主体放在画面中部
   coverAspect: 1.5,
   photos: [
     { src: "conversation:/assets/REPLACE-photo-1.jpg", aspect: 1.5 },  // 现场页大图
@@ -62,11 +62,11 @@ const CONTENT = {
   org: "〈单位名称〉",  // 内页页脚左侧
   cover: {
     org: "〈单位名称〉",  // 20 字内
-    title: "〈汇报主题：一句话说清这一年〉",  // 两行，每行 10 字内
-    subtitle: "〈汇报类型与范围〉",  // 26 字内
-    year: "〈2026〉",  // 年份或期次，4–6 个字符
-    yearNote: "〈年度工作汇报〉",  // 6 字内
-    meta: [["汇报单位", "〈部门〉"], ["汇报人", "〈姓名 · 职务〉"], ["日期", "〈2026 年 12 月〉"]],  // 每格 14 字内
+    title: "〈汇报主题：一句话说清这一年〉",  // 两行，每行 9 字内
+    subtitle: "〈汇报类型与范围〉",  // 22 字内
+    year: "〈2026〉",  // 年份或期次，4 个字符内
+    yearNote: "〈年度汇报〉",  // 4 字内
+    meta: [["汇报单位", "〈部门〉"], ["汇报人", "〈姓名〉"], ["日期", "〈2026 年 12 月〉"]],  // 每格 8 字内
   },
   coverPhoto: {
     kicker: "〈单位 · 年度工作汇报〉",  // 24 字内
@@ -185,26 +185,29 @@ function figure(value, unit, size, color) {
 }
 
 // ======================================================================
-// 第 1 页 · 封面写法「朱印封面」：白底；左边单位、两行标题、汇报类型；右上一方朱红印块写年份；
-// 下面一道朱线，线下三格写汇报单位、汇报人和日期。
+// 第 1 页 · 封面写法「朱印封面」：右边一栏满高现场照片；左栏白底，左上一方朱红印块写年份，
+// 下面单位、两行标题、汇报类型，再一道朱线，线下三格写汇报单位、汇报人和日期。
 // ======================================================================
+const COVER_COL = 5.5;   // 左栏右边缘：照片从 5.9 开始
 const cover = createSlide({ slideKey: "cover", background: { color: C.paper } });
 cover.add(
-  createText({ content: CONTENT.cover.org, x: L - 0.1, y: 0.62, fontSize: 12, fontWeight: "bold", fontFamily: SANS, color: C.zhu, letterSpacing: 2 }),
-  createText({ content: CONTENT.cover.title, x: L - 0.1, y: 1.0, w: 5.9, fontSize: 34, fontWeight: "bold", fontFamily: SANS, color: C.ink, lineHeight: 1.2 }),
-  createText({ content: CONTENT.cover.subtitle, x: L - 0.1, y: 2.5, w: 5.9, fontSize: 14, fontFamily: SANS, color: C.muted }),
-  // 印块：正方形，年份居中；字都落在块内。
-  createShape({ x: 7.0, y: 0.62, w: 2.4, h: 2.4, fill: C.zhu }),
-  createText({ content: CONTENT.cover.year, x: 7.0, y: 1.05, w: 2.4, textAlign: "center", fontSize: 54, fontWeight: "bold", fontFamily: NUM, color: C.onZhu }),
-  createText({ content: CONTENT.cover.yearNote, x: 7.0, y: 2.15, w: 2.4, textAlign: "center", fontSize: 14, fontWeight: "bold", fontFamily: SANS, color: C.onZhu, letterSpacing: 3 }),
-  createShape({ x: L, y: 3.5, w: 1.6, h: 0.05, fill: C.zhu }),
-  createShape({ x: L + 1.6, y: 3.52, w: CW - 1.6, h: 0.01, fill: C.rule }),
+  createImage({ src: IMAGES.cover, x: 5.9, y: 0, w: PW - 5.9, h: PH, fitMode: "cover" }),
+  // 印块：正方形，年份和期次居中；字都落在块内。
+  createShape({ x: L, y: 0.6, w: 1.4, h: 1.4, fill: C.zhu }),
+  createText({ content: CONTENT.cover.year, x: L, y: 0.82, w: 1.4, textAlign: "center", fontSize: 30, fontWeight: "bold", fontFamily: NUM, color: C.onZhu }),
+  createText({ content: CONTENT.cover.yearNote, x: L, y: 1.45, w: 1.4, textAlign: "center", fontSize: 12, fontWeight: "bold", fontFamily: SANS, color: C.onZhu, letterSpacing: 2 }),
+  createText({ content: CONTENT.cover.org, x: L - 0.1, y: 2.22, w: COVER_COL - L + 0.2, fontSize: 12, fontWeight: "bold", fontFamily: SANS, color: C.zhu, letterSpacing: 2 }),
+  createText({ content: CONTENT.cover.title, x: L - 0.1, y: 2.5, w: COVER_COL - L + 0.2, fontSize: 30, fontWeight: "bold", fontFamily: SANS, color: C.ink, lineHeight: 1.2 }),
+  createText({ content: CONTENT.cover.subtitle, x: L - 0.1, y: 3.92, w: COVER_COL - L + 0.2, fontSize: 14, fontFamily: SANS, color: C.muted }),
+  createShape({ x: L, y: 4.42, w: 1.2, h: 0.05, fill: C.zhu }),
+  createShape({ x: L + 1.2, y: 4.44, w: COVER_COL - L - 1.2, h: 0.01, fill: C.rule }),
 );
 CONTENT.cover.meta.forEach(function (cell, i) {
-  const x = L + i * (CW / 3);
+  const w = (COVER_COL - L) / 3;
+  const x = L + i * w;
   cover.add(
-    createText({ content: cell[0], role: "label", x: x - 0.1, y: 3.8, w: CW / 3 - 0.2, fontSize: 12, fontWeight: "bold", fontFamily: SANS, color: C.muted }),
-    createText({ content: cell[1], x: x - 0.1, y: 4.12, w: CW / 3 - 0.2, fontSize: 14, fontFamily: SANS, color: C.ink }),
+    createText({ content: cell[0], role: "label", x: x - 0.1, y: 4.6, w: w - 0.1, fontSize: 12, fontWeight: "bold", fontFamily: SANS, color: C.muted }),
+    createText({ content: cell[1], x: x - 0.1, y: 4.88, w: w - 0.1, fontSize: 12, fontFamily: SANS, color: C.ink }),
   );
 });
 

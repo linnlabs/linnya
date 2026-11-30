@@ -49,6 +49,8 @@ const direction = {
 
 // <images>
 const IMAGES = {
+  cover: "conversation:/assets/REPLACE-cover.jpg",   // 封面：研究对象的现场或实物，两种封面写法共用
+  coverAspect: 1.5,
   field: "conversation:/assets/REPLACE-field.jpg",   // 说明页：一张现场或实物照片，能说明论点
   fieldAspect: 1.333,
 };
@@ -59,12 +61,12 @@ const CONTENT = {
   report: "〈报告简称〉",  // 内页页眉左侧，12 字内
   cover: {
     kicker: "〈行业 · 报告类型 · 日期〉",
-    title: "〈一句话结论：读者只读这一句也知道答案〉",  // 两行，每行 12 字内
-    subtitle: "〈怎么得出这个结论：口径与方法〉",  // 28 字内
+    title: "〈一句话结论：读者只读这一句也知道答案〉",  // 两行，每行 11 字内
+    subtitle: "〈怎么得出这个结论：口径与方法〉",  // 26 字内
     keyNumber: "〈38%〉",  // 最想让读者记住的一个数，6 个字符内
-    keyNote: "〈这个数是什么：指标、期间、口径〉",  // 24 字内
+    keyNote: "〈这个数是什么：指标、期间、口径〉",  // 一行，28 字内
     meta: [
-      ["研究对象", "〈研究什么〉"],  // 每格两行内，每行约 10 字；断行别只剩一个字
+      ["研究对象", "〈研究什么〉"],  // 每格一行，14 字内
       ["读者", "〈写给谁〉"],
       ["核心建议", "〈建议做什么〉"],
       ["依据", "〈数据来源与样本〉"],
@@ -204,36 +206,43 @@ function arrowBand(x, y, w, h, fill) {
 }
 
 // ======================================================================
-// 第 1 页 · 封面写法「结论封面」：白底，论断式标题；右边一个要记住的数，压在一道荧光笔色块上；
-// 底部四格写清研究对象、读者、建议和依据。
+// 第 1 页 · 封面写法「结论封面」：右边一栏满高照片；左边论断式标题，下面一个要记住的数，
+// 压在一道荧光笔色块上；底部四格写清研究对象、读者、建议和依据。
 // ======================================================================
+const COVER_TEXT_W = 5.3;   // 左栏宽：照片从 6.15 开始
 const cover = createSlide({ slideKey: "cover", background: { color: C.paper } });
 cover.add(
-  createText({ content: CONTENT.cover.kicker, role: "label", x: L - 0.1, y: 0.55, fontSize: 10, fontWeight: "bold", fontFamily: SANS, color: C.amberText, letterSpacing: 1.5 }),
-  createText({ content: CONTENT.cover.title, x: L - 0.1, y: 0.95, w: 5.5, fontSize: 30, fontWeight: "bold", fontFamily: SANS, color: C.ink, lineHeight: 1.25 }),
-  createText({ content: CONTENT.cover.subtitle, x: L - 0.1, y: 2.35, w: 5.4, fontSize: 12, fontFamily: SANS, color: C.muted }),
-  // 荧光笔只划数字的下半截：色块比数字矮，数字压在它上面。色块宽度跟数字长度走（64pt 时每个字符约 0.45in）。
-  createShape({ role: "decoration", x: 6.5, y: 1.55, w: 2.9, h: 0.62, fill: C.amber }),
-  createText({ content: CONTENT.cover.keyNumber, x: 6.4, y: 0.95, w: 3.1, fontSize: 64, fontWeight: "bold", fontFamily: NUM, color: C.ink }),
-  createText({ content: CONTENT.cover.keyNote, x: 6.4, y: 2.35, w: 3.1, fontSize: 12, fontFamily: SANS, color: C.ink }),
-  createShape({ x: L, y: 3.45, w: CW, h: 0.014, fill: C.ink }),
+  createImage({ src: IMAGES.cover, x: 6.15, y: 0, w: PW - 6.15, h: PH, fitMode: "cover" }),
+  createText({ content: CONTENT.cover.kicker, role: "label", x: L - 0.1, y: 0.5, w: COVER_TEXT_W + 0.2, fontSize: 10, fontWeight: "bold", fontFamily: SANS, color: C.amberText, letterSpacing: 1.5 }),
+  createText({ content: CONTENT.cover.title, x: L - 0.1, y: 0.85, w: COVER_TEXT_W + 0.2, fontSize: 28, fontWeight: "bold", fontFamily: SANS, color: C.ink, lineHeight: 1.2 }),
+  createText({ content: CONTENT.cover.subtitle, x: L - 0.1, y: 2.15, w: COVER_TEXT_W + 0.2, fontSize: 12, fontFamily: SANS, color: C.muted }),
+  // 荧光笔只划数字的下半截：色块比数字矮，数字压在它上面。色块宽度跟数字长度走（48pt 时每个字符约 0.35in）。
+  createShape({ role: "decoration", x: L, y: 3.0, w: 2.0, h: 0.36, fill: C.amber }),
+  createText({ content: CONTENT.cover.keyNumber, x: L - 0.1, y: 2.5, w: COVER_TEXT_W + 0.2, fontSize: 48, fontWeight: "bold", fontFamily: NUM, color: C.ink }),
+  createText({ content: CONTENT.cover.keyNote, x: L - 0.1, y: 3.4, w: COVER_TEXT_W + 0.2, fontSize: 12, fontFamily: SANS, color: C.ink }),
+  createShape({ x: L, y: 3.82, w: COVER_TEXT_W, h: 0.014, fill: C.ink }),
 );
 CONTENT.cover.meta.forEach(function (cell, i) {
-  const x = L + i * (CW / 4);
-  if (i > 0) cover.add(createShape({ x: x - 0.12, y: 3.65, w: 0.01, h: 1.0, fill: C.rule }));
+  const x = L + (i % 2) * (COVER_TEXT_W / 2);
+  const y = 3.93 + Math.floor(i / 2) * 0.6;
   cover.add(
-    createText({ content: cell[0], role: "label", x: x - 0.1, y: 3.62, w: CW / 4 - 0.15, fontSize: 9.5, fontWeight: "bold", fontFamily: SANS, color: C.amberText }),
-    createText({ content: cell[1], x: x - 0.1, y: 3.92, w: CW / 4 - 0.2, fontSize: 12, fontFamily: SANS, color: C.ink, lineHeight: 1.35 }),
+    createText({ content: cell[0], role: "label", x: x - 0.1, y: y, w: COVER_TEXT_W / 2 - 0.1, fontSize: 9.5, fontWeight: "bold", fontFamily: SANS, color: C.amberText }),
+    createText({ content: cell[1], x: x - 0.1, y: y + 0.24, w: COVER_TEXT_W / 2 - 0.1, fontSize: 12, fontFamily: SANS, color: C.ink }),
   );
 });
-cover.add(createText({ content: CONTENT.cover.footer, role: "footnote", x: L - 0.1, y: 5.1, fontSize: 9, fontFamily: SANS, color: C.muted }));
+cover.add(createText({ content: CONTENT.cover.footer, role: "footnote", x: L - 0.1, y: 5.2, fontSize: 9, fontFamily: SANS, color: C.muted }));
 
 // ======================================================================
-// 第 2 页 · 封面写法「深色数字封面」：整页深底，白色论断标题；底部三个数，琥珀色。
-// 深底只用在封面，内页回到白底。
+// 第 2 页 · 封面写法「深色数字封面」：满版照片压暗，白色论断标题；底部三个数，琥珀色。
+// 压暗层上浅下深，数字带落在最暗的地方；深色只用在封面，内页回到白底。
 // ======================================================================
 const coverBand = createSlide({ slideKey: "cover-band", background: { color: C.night } });
 coverBand.add(
+  createImage({ src: IMAGES.cover, x: 0, y: 0, w: PW, h: PH, fitMode: "cover", role: "background" }),
+  createShape({
+    x: 0, y: 0, w: PW, h: PH,
+    fill: { type: "linear", direction: "to-bottom", stops: [{ color: C.night, position: 0, opacity: 0.72 }, { color: C.night, position: 0.55, opacity: 0.84 }, { color: C.night, position: 1, opacity: 0.94 }] },
+  }),
   createShape({ x: L, y: 0.6, w: 0.6, h: 0.06, fill: C.amber }),
   createText({ content: CONTENT.coverBand.kicker, role: "label", x: L - 0.1, y: 0.8, fontSize: 10, fontFamily: SANS, color: C.nightMuted, letterSpacing: 1.5 }),
   createText({ content: CONTENT.coverBand.title, x: L - 0.1, y: 1.15, w: 6.6, fontSize: 32, fontWeight: "bold", fontFamily: SANS, color: C.nightInk, lineHeight: 1.25 }),
