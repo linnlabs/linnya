@@ -1,6 +1,6 @@
 {
   "id": "photo-feature",
-  "version": 1,
+  "version": 2,
   "name": "纪实特刊",
   "summary": "像一本纪实杂志的专题：照片满版做主角，深色渐隐压字，强调色从封面照片里取。",
   "family": "print",
@@ -14,10 +14,7 @@
   "imageUse": "heavy",
   "accent": "photo",
   "covers": [
-    {
-      "id": "bottom-fade",
-      "name": "满版渐隐压题",
-      "slideKey": "cover"
-    }
+    { "id": "bottom-fade", "name": "满版渐隐压题", "slideKey": "cover" },
+    { "id": "veil", "name": "满版压暗居中", "slideKey": "cover-veil" }
   ]
 }

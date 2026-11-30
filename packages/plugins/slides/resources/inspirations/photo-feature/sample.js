@@ -1,7 +1,7 @@
-// 灵感「纪实特刊」样张：5 页，可直接运行的独立 source，不与其他示例拼接。
+// 灵感「纪实特刊」样张：9 页，可直接运行的独立 source，不与其他示例拼接。
 //
 // 颜色、字体、版面骨架就是这个灵感的取值；强调色 C.accent 换成从封面照片取的颜色（命令见 photo-feature.md 的“可变项”），
-// 其余不动。页型按本稿内容挑，不必五种都用，也可以重复用同一种。
+// 其余不动。页型按本稿内容挑，不必每种都用，也可以重复用同一种。前两页是两种封面写法，ppt_direction 指定用哪一页。
 // CONTENT 里是带长度提示的占位文字，换成本稿内容；IMAGES 是占位 locator，换成本稿的真实文件，
 // 并把 *_ASPECT 改成真实原图的宽高比（像素宽 / 高）。几何函数直接复制，改参数，不改公式。
 
@@ -27,7 +27,7 @@ const LATIN = "Georgia";         // 数字、刊头小字
 // C.accent 从封面照片取色后，imagePalette 换成选中那一套的 { id, excludedHues }。
 const direction = {
   drawId: "sample",
-  inspiration: { id: "photo-feature", version: 1, cover: "bottom-fade" },
+  inspiration: { id: "photo-feature", version: 2, cover: "bottom-fade" },
   palette: {
     backgrounds: [C.paper, C.night],
     ink: C.ink,
@@ -51,6 +51,9 @@ const IMAGES = {
     { src: "conversation:/assets/REPLACE-case-3.jpg", focusX: 0.5 },
   ],
   backdrop: "conversation:/assets/REPLACE-backdrop.jpg", // 时间线页：整页铺底的照片
+  veil: "conversation:/assets/REPLACE-veil.jpg",         // 压暗封面：主体居中、四周不太亮的照片
+  chapterPhoto: "conversation:/assets/REPLACE-chapter.jpg", // 单图章节页：左边留得出暗部的照片
+  essay: "conversation:/assets/REPLACE-essay.jpg",       // 图文页：占右边 55% 的照片
 };
 // </images>
 
@@ -63,12 +66,24 @@ const CONTENT = {
     spine: "〈竖排小字〉",  // 场合或日期
     credit: "〈封面照片来源与许可〉",
   },
+  coverVeil: {
+    kicker: "〈刊头小字〉",
+    title: "〈标题〉",  // 4–8 字
+    subtitle: "〈副题〉",  // 12–20 字
+    credit: "〈封面照片来源与许可〉",
+  },
   chapter: {
     bands: [
       { title: "〈分节一〉", body: "〈一句话〉" },  // 2–4 字；14 字内
       { title: "〈分节二〉", body: "〈一句话〉" },  // 2–4 字；14 字内
       { title: "〈分节三〉", body: "〈一句话〉" },  // 2–4 字；14 字内
     ],
+  },
+  chapterPhoto: {
+    number: "02",  // 章节序号
+    title: "〈章节名〉",  // 4–8 字
+    body: "〈这一章讲什么〉",  // 24 字内
+    credit: "〈照片来源与许可〉",
   },
   cases: {
     kicker: "〈刊头小字〉",
@@ -79,6 +94,20 @@ const CONTENT = {
       { name: "〈案例三〉", fact: "〈一句事实〉" },  // 4–6 字；12 字内
     ],
     credit: "〈三张照片的来源与许可〉",
+  },
+  essay: {
+    kicker: "〈刊头小字〉",
+    title: "〈这一页的标题〉",  // 两行内，每行 7 字
+    paragraphs: ["〈第一段〉", "〈第二段〉"],  // 一到三段，合计 100 字内
+    credit: "〈照片来源与许可〉",
+  },
+  article: {
+    kicker: "〈刊头小字〉",
+    title: "〈文章标题〉",  // 18 字内
+    dek: "〈一句导语〉",  // 30 字内
+    columns: ["〈第一栏正文〉", "〈第二栏正文〉"],  // 每栏 110 字内，第二栏接着第一栏往下写
+    quote: "〈从正文里摘一句〉",  // 30 字内
+    who: "〈出处〉",
   },
   timeline: {
     title: "〈时间线标题〉",  // 8–14 字
@@ -153,10 +182,7 @@ function credit(text, onDark) {
   return createText({ content: text, role: "source", right: 0.4, y: 5.3, fontSize: 8, fontFamily: SANS, color: onDark ? C.onDarkDim : C.muted });
 }
 
-// ======================================================================
-// 第 1 页 · 封面：满版照片 + 下方渐隐压暗 + 底部压题
-// 照片是背景；标题、副题压在下方的暗部里。右上角一列竖排小字，像杂志书脊。
-// ======================================================================
+// ---------- 第 1 页 · 封面写法「满版渐隐压题」
 const cover = createSlide({ slideKey: "cover", background: { color: C.night } });
 cover.add(
   createImage({ src: IMAGES.cover, x: 0, y: 0, w: PW, h: PH, fitMode: "cover", role: "background" }),
@@ -178,10 +204,23 @@ cover.add(
   credit(CONTENT.cover.credit, true),
 );
 
-// ======================================================================
-// 第 2 页 · 章节页：同一张全景横切三条 + 每条一个出血的巨型序号
-// 三条共用一个满页画框，画面连续；文字一侧压渐隐的深色层，另一侧是从白到透明的巨型序号。
-// ======================================================================
+// ---------- 第 2 页 · 封面写法「满版压暗居中」
+// 照片铺满，压一层中间浅、四周深的暗色；刊头小字、标题、强调色短线和副题都居中。
+const coverVeil = createSlide({ slideKey: "cover-veil", background: { color: C.night } });
+coverVeil.add(
+  createImage({ src: IMAGES.veil, x: 0, y: 0, w: PW, h: PH, fitMode: "cover", role: "background" }),
+  createShape({
+    role: "decoration", x: 0, y: 0, w: PW, h: PH,
+    fill: { type: "radial", stops: [{ color: C.night, position: 0, opacity: 0.5 }, { color: C.night, position: 1, opacity: 0.86 }] },
+  }),
+  createText({ content: CONTENT.coverVeil.kicker, role: "label", x: 0.5, y: 1.55, w: PW - 1, textAlign: "center", fontSize: 12, fontFamily: LATIN, color: C.onDarkDim, letterSpacing: 3 }),
+  createText({ content: CONTENT.coverVeil.title, x: 0.5, y: 1.92, w: PW - 1, textAlign: "center", fontSize: 52, fontFamily: SERIF, color: C.onDark }),
+  createShape({ x: PW / 2 - 0.3, y: 3.08, w: 0.6, h: 0.04, fill: C.accent }),
+  createText({ content: CONTENT.coverVeil.subtitle, x: 0.5, y: 3.25, w: PW - 1, textAlign: "center", fontSize: 16, fontFamily: SANS, color: C.onDark }),
+  credit(CONTENT.coverVeil.credit, true),
+);
+
+// ---------- 第 3 页 · 横切章节页
 const PAGE_FRAME = { x: 0, y: 0, w: PW, h: PH };
 const BAND_GAP = 0.06;
 const BAND_H = (PH - BAND_GAP * 2) / 3;
@@ -220,10 +259,27 @@ CONTENT.chapter.bands.forEach((band, i) => {
   );
 });
 
-// ======================================================================
-// 第 3 页 · 斜切照片面板：三张来源不同的照片用同一个平行四边形遮罩拼满下半页
-// 两端面板出血；压一层统一色调把色温拉齐，色调层也出血。标签按页内可见部分居中。
-// ======================================================================
+// ---------- 第 4 页 · 单图章节页
+// 没有全景可切时用：一张照片铺满，左侧压深色渐变，放出血的巨型序号、章节名和一句话。和横切章节页可以换着用。
+const chapterPhoto = createSlide({ slideKey: "chapter-photo", background: { color: C.night } });
+chapterPhoto.add(
+  createImage({ src: IMAGES.chapterPhoto, x: 0, y: 0, w: PW, h: PH, fitMode: "cover", role: "background" }),
+  createShape({
+    role: "decoration", x: 0, y: 0, w: PW, h: PH,
+    fill: { type: "linear", direction: "to-right", stops: [{ color: C.night, position: 0, opacity: 0.92 }, { color: C.night, position: 0.45, opacity: 0.7 }, { color: C.night, position: 1, opacity: 0.1 }] },
+  }),
+  createText({
+    content: CONTENT.chapterPhoto.number, role: "decoration", bleed: 0.4,
+    x: 0.35, y: 0.3, fontSize: 160, fontWeight: "bold", fontFamily: LATIN, lineHeight: 1,
+    fill: { type: "linear", direction: "to-bottom", stops: [{ color: "#FFFFFF", position: 0, opacity: 0.95 }, { color: "#FFFFFF", position: 1, opacity: 0.05 }] },
+  }),
+  createShape({ x: 0.7, y: 3.05, w: 0.6, h: 0.04, fill: C.accent }),
+  createText({ content: CONTENT.chapterPhoto.title, x: 0.6, y: 3.25, w: 5, fontSize: 36, fontFamily: SERIF, color: C.onDark }),
+  createText({ content: CONTENT.chapterPhoto.body, x: 0.6, y: 4.05, w: 5.6, fontSize: 16, fontFamily: SANS, color: C.onDarkDim }),
+  credit(CONTENT.chapterPhoto.credit, true),
+);
+
+// ---------- 第 5 页 · 斜切案例页
 const SLANT = 0.9;
 const PANEL_TOP = 1.45;
 const PANEL_H = PH - PANEL_TOP;
@@ -263,10 +319,41 @@ CONTENT.cases.items.forEach((item, i) => {
 });
 cases.add(credit(CONTENT.cases.credit, true));
 
-// ======================================================================
-// 第 4 页 · 整图铺底 + 渐隐压暗 + 时间线
-// 下半页压一层从透明到深色的渐变，时间线和说明都放在压暗层里；年份用 Georgia，节点用强调色。
-// ======================================================================
+// ---------- 第 6 页 · 图文说明
+// 照片占右边 55%，出血到页边，底部压一条浅渐变托住署名；左边白底写刊头小字、标题和一到三段话。
+const ESSAY_X = 4.5;
+const essay = createSlide({ slideKey: "essay", background: { color: C.paper } });
+essay.add(
+  createImage({ src: IMAGES.essay, x: ESSAY_X, y: 0, w: PW - ESSAY_X, h: PH, fitMode: "cover" }),
+  createShape({
+    role: "decoration", x: ESSAY_X, y: PH - 0.9, w: PW - ESSAY_X, h: 0.9,
+    fill: { type: "linear", direction: "to-bottom", stops: [{ color: C.night, position: 0, opacity: 0 }, { color: C.night, position: 1, opacity: 0.7 }] },
+  }),
+  createText({ content: CONTENT.essay.kicker, role: "label", x: 0.6, y: 0.5, fontSize: 12, fontFamily: LATIN, color: C.accent, letterSpacing: 3 }),
+  createText({ content: CONTENT.essay.title, x: 0.6, y: 0.82, w: 3.6, fontSize: 30, fontFamily: SERIF, color: C.ink, lineHeight: 1.2 }),
+  createText({ content: CONTENT.essay.paragraphs.join("\n\n"), x: 0.6, y: 2.2, w: 3.5, fontSize: 14, fontFamily: SANS, color: C.ink, lineHeight: 1.55 }),
+  credit(CONTENT.essay.credit, true),
+);
+
+// ---------- 第 7 页 · 专栏文字页
+// 白底，像杂志正文页：标题、导语，下面两栏正文；右边一栏抽出一句引语，上方一条强调色粗线。
+const COL_W = 2.75;
+const article = createSlide({ slideKey: "article", background: { color: C.paper } });
+article.add(
+  createText({ content: CONTENT.article.kicker, role: "label", x: 0.6, y: 0.45, fontSize: 12, fontFamily: LATIN, color: C.accent, letterSpacing: 3 }),
+  createText({ content: CONTENT.article.title, x: 0.6, y: 0.72, w: 8.6, fontSize: 30, fontFamily: SERIF, color: C.ink }),
+  createText({ content: CONTENT.article.dek, x: 0.6, y: 1.42, w: 8.6, fontSize: 14, fontFamily: SANS, color: C.muted }),
+  createShape({ x: 0.7, y: 1.98, w: 8.7, h: 0.012, fill: C.rule }),
+  createShape({ x: 0.7 + COL_W + 0.15, y: 2.2, w: 0.012, h: 2.75, fill: C.rule }),
+  createShape({ x: 7.1, y: 2.2, w: 2.3, h: 0.06, fill: C.accent }),
+  createText({ content: CONTENT.article.quote, x: 7.0, y: 2.38, w: 2.5, fontSize: 20, fontFamily: SERIF, color: C.ink, lineHeight: 1.3 }),
+  createText({ content: CONTENT.article.who, x: 7.0, y: 4.0, w: 2.5, fontSize: 14, fontFamily: SANS, color: C.muted }),
+);
+CONTENT.article.columns.forEach((text, i) => {
+  article.add(createText({ content: text, x: 0.6 + i * (COL_W + 0.3), y: 2.15, w: COL_W, fontSize: 14, fontFamily: SANS, color: C.ink, lineHeight: 1.55 }));
+});
+
+// ---------- 第 8 页 · 整图时间线
 const TL_Y = 4.25;
 
 const timeline = createSlide({ slideKey: "timeline", background: { color: C.night } });
@@ -297,10 +384,7 @@ CONTENT.timeline.milestones.forEach((m, i) => {
 });
 timeline.add(credit(CONTENT.timeline.credit, true));
 
-// ======================================================================
-// 第 5 页 · 大数字 + 引语：白底文字页，左边两个大数字，右边一段引语
-// 数字和单位是同一个 Text 里的两段 run；引语前一个淡淡的大引号做装饰。
-// ======================================================================
+// ---------- 第 9 页 · 大数字 + 引语
 const numbers = createSlide({ slideKey: "numbers", background: { color: C.paper } });
 numbers.add(
   createText({ content: CONTENT.numbers.kicker, role: "label", x: 0.6, y: 0.45, fontSize: 12, fontFamily: LATIN, color: C.accent, letterSpacing: 3 }),
@@ -328,7 +412,7 @@ numbers.add(
 
 compose({
   title: "灵感 · 纪实特刊",
-  slides: [cover, chapter, cases, timeline, numbers],
+  slides: [cover, coverVeil, chapter, chapterPhoto, cases, essay, article, timeline, numbers],
   theme: {
     colors: { accent1: C.accent, accent2: C.muted, background: C.paper, text: C.ink, muted: C.muted },
     fonts: { major: SERIF, minor: SANS },
