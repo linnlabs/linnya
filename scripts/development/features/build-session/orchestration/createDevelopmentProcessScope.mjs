@@ -22,6 +22,7 @@ export function createDevelopmentProcessScope({ env = process.env } = {}) {
     const entry = { child, done: done.promise, watch: task.watch };
     processes.add(entry);
     let isReady = false;
+    let released = false;
     function completeInitialBuild() {
       if (isReady) return;
       isReady = true;
@@ -46,7 +47,7 @@ export function createDevelopmentProcessScope({ env = process.env } = {}) {
     });
     child.once('exit', (code, signal) => {
       processes.delete(entry);
-      if (stopping) {
+      if (stopping || released) {
         ready.reject(new Error(`${task.id} 已停止`));
         done.resolve();
       } else if (task.relaunchExitCode !== undefined && code === task.relaunchExitCode) {
@@ -70,7 +71,16 @@ export function createDevelopmentProcessScope({ env = process.env } = {}) {
     // 长期 watcher 的完成失败交给会话 owner；ready 由依赖图调用者接收。
     void done.promise.catch(() => {});
     void ready.promise.catch(() => {});
-    return { ready: ready.promise, done: done.promise };
+    /**
+     * 首轮成功后提前结束这个进程，退出不算失败。只构建不运行时不会再有编辑，
+     * 留着 watcher 只是占内存：整套 watcher 常驻约 12 GB。单次任务在 ready 时已经退出。
+     */
+    function release() {
+      released = true;
+      if (task.watch) child.send({ type: 'stop' });
+      return done.promise;
+    }
+    return { ready: ready.promise, done: done.promise, release };
   }
 
   async function stop() {

@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { startRendererDevelopmentServer } from './startRendererDevelopmentServer.mjs';
@@ -40,10 +41,14 @@ export async function runElectronDevelopment({ buildOnly = false } = {}) {
   try {
     const outcome = await Promise.race([
       runDevelopmentBuildGraph(tasks, task => {
-        if (task.id !== 'renderer') return scope.start(task);
+        if (task.id !== 'renderer') {
+          const build = scope.start(task);
+          // 只构建时首轮成功就让 watcher 退出交还内存；进程退出后名额才让给下一个构建。
+          return buildOnly ? { ready: build.ready.then(build.release) } : build;
+        }
         rendererStartup = startRendererDevelopmentServer();
         return { ready: rendererStartup };
-      }).then(() => 'ready'),
+      }, { concurrency: os.availableParallelism() }).then(() => 'ready'),
       failed,
       requestedStop.promise,
     ]);
