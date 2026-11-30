@@ -27,7 +27,7 @@ const LATIN = "Georgia";         // 编号、年份、西文大字
 // C.accent 从照片取色后，imagePalette 换成选中那一套的 { id, excludedHues }。
 const direction = {
   drawId: "sample",
-  inspiration: { id: "cultural-display", version: 1, cover: "calligraphy" },
+  inspiration: { id: "cultural-display", version: 2, cover: "calligraphy" },
   palette: {
     backgrounds: [C.paper, C.field],
     ink: C.ink,

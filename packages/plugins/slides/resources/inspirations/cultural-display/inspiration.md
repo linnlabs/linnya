@@ -28,7 +28,7 @@
 ## 可变项
 
 - 强调色：在 Shell 运行 `linnya palette suggest <主器物图> <其他主要照片> --base light`，从选中那套的 `ac` 里取第一个颜色作为 `C.accent`；其余颜色不动。“排除”里的色相不要用。选定后运行 `linnya palette use <编号>`。器物颜色太淡（白瓷、玉器）取不出像样的颜色时，保留样张的钴蓝。
-- 书法字体：按 Slides 技能 `references/style-cultural-imagery.md` 的字体表选，封面两到四个字。
+- 书法字体：按 Slides 技能 `references/cli.md` 的“书法标题字”选，封面两到四个字。
 
 ## 页型
 
