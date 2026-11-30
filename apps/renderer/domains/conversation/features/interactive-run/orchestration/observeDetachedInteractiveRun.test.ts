@@ -59,6 +59,7 @@ describe('脱离 SSE 的运行观察', () => {
           execution_id: 'old',
           status: 'paused',
           lane: 'foreground',
+          started_at: 1_000,
           pause: { settled: true, updated_at: 20 },
         },
       });
@@ -107,6 +108,7 @@ describe('脱离 SSE 的运行观察', () => {
         execution_id: 'exec-cli',
         status: 'running',
         lane: 'foreground',
+        started_at: 1_000,
       },
     });
     await observeDetachedInteractiveRun('conversation-1', VISIBLE);

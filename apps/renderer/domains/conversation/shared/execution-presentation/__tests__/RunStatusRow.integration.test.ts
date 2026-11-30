@@ -3,12 +3,17 @@
 import { createPinia, setActivePinia, type Pinia } from 'pinia';
 import { createApp, defineComponent, h, nextTick, shallowRef, type App, type ComputedRef } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RunIdSchema } from '@linnlabs/linnkit/contracts';
 import {
   ConversationExecutionNoticeMetadataSchema,
   ConversationThoughtMessageMetadataSchema,
 } from '@app/schemas';
 import type { BaseMessage, ThoughtMessage, ToolCallMessage } from '../../../types';
-import { useInteractiveRunStore, type InteractiveRunStatus } from '../../../features/interactive-run';
+import {
+  restoreInteractiveRun,
+  useInteractiveRunStore,
+  type InteractiveRunStatus,
+} from '../../../features/interactive-run';
 import {
   createTestAnswerMessage,
   createTestSummarizationProgressMessage,
@@ -18,6 +23,13 @@ import {
 import type { RunStatusRowView } from '../definitions/runStatus';
 import { useRunStatusRow } from '../composables/useRunStatusRow';
 import { resolveRunStatusSignal, resolveRunStatusText } from '../functions/resolveRunStatus';
+
+// 只替换网络这一层：切到后台对话时真实走“查活动运行 → 投影快照”。
+const fetchActiveForegroundRun = vi.hoisted(() => vi.fn());
+vi.mock('../../../features/interactive-run/orchestration/interactiveRunApi', async importOriginal => ({
+  ...await importOriginal<typeof import('../../../features/interactive-run/orchestration/interactiveRunApi')>(),
+  fetchActiveForegroundRun,
+}));
 
 const CONVERSATION_ID = 'conv-status';
 const RUN_ID = 'run-status';
@@ -146,6 +158,44 @@ describe('底部运行状态行', () => {
     setRun('completed');
     await nextTick();
     expect(read()).toBeNull();
+  });
+
+  it('切到后台已经跑了 5 分钟的对话、本轮用户消息还没加载：用时按运行真实开始时间算，消息晚到也不改', async () => {
+    fetchActiveForegroundRun.mockResolvedValue({
+      conversation_id: CONVERSATION_ID,
+      run: {
+        run_id: RUN_ID,
+        turn_id: 'turn-1',
+        execution_id: 'exec-1',
+        status: 'running',
+        lane: 'foreground',
+        started_at: T0 - 5 * 60_000,
+      },
+    });
+    const { messages, read } = mount([]);
+    await restoreInteractiveRun(CONVERSATION_ID);
+    await nextTick();
+    expect(read()?.elapsedText).toBe('5分钟2秒');
+
+    // 同一运行后续的进度事件不能把开始时间丢掉。
+    useInteractiveRunStore().observeEvent({
+      type: 'run_status',
+      id: 'status-1',
+      timestamp: T0 + 2_000,
+      lane: 'foreground',
+      visibility: 'conversation',
+      conversation_id: CONVERSATION_ID,
+      run_id: RunIdSchema.parse(RUN_ID),
+      turn_id: 'turn-1',
+      execution_id: 'exec-1',
+      status: 'running',
+    });
+    expect(useInteractiveRunStore().snapshotFor(CONVERSATION_ID)?.startedAt).toBe(T0 - 5 * 60_000);
+
+    // 消息窗口晚到，只加载到本轮中途的一条工具消息：仍按真实开始时间。
+    messages.value = [tool('s1', 'web_search', 'loading', T0)];
+    await advance(1_000);
+    expect(read()?.elapsedText).toBe('5分钟3秒');
   });
 
   it('没有声明类别的工具说“努力工作中”，回答流式时说“正在写回答”', async () => {

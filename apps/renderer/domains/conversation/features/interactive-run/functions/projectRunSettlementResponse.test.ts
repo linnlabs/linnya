@@ -45,6 +45,7 @@ describe('projectRunSettlementResponse', () => {
         execution_id: 'execution-new',
         status: 'running',
         lane: 'foreground',
+        started_at: 1_000,
       },
     }, current)).toMatchObject({
       runId: 'run-1',

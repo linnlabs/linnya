@@ -78,6 +78,7 @@ export function projectActiveForegroundRun(
       execution_id: executionId,
       status: run.status,
       lane: 'foreground',
+      started_at: run.startedAt,
       ...(run.status === 'paused'
         ? {
             pause: {

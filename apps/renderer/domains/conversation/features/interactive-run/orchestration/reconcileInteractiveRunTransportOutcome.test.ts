@@ -79,6 +79,7 @@ describe('reconcileInteractiveRunTransportOutcome', () => {
         execution_id: 'execution-original',
         status: 'awaiting_user',
         lane: 'foreground',
+        started_at: 1_000,
         pending_interaction: {
           interaction_id: 'interaction-1',
           run_id: 'run-1',
@@ -173,6 +174,7 @@ describe('reconcileInteractiveRunTransportOutcome', () => {
         execution_id: 'execution-1',
         status: 'paused',
         lane: 'foreground',
+        started_at: 1_000,
         pause: { settled: true, updated_at: 4, reason: 'user_pause' },
       },
     });
@@ -198,6 +200,7 @@ describe('reconcileInteractiveRunTransportOutcome', () => {
         execution_id: 'old-execution',
         status: 'paused',
         lane: 'foreground',
+        started_at: 1_000,
         pause: { settled: true, updated_at: 4 },
       },
     });
