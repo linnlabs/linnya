@@ -34,6 +34,9 @@ jobs:
       - name: Prepare Rust build tools
         # 探针启动前按源码新旧自动构建，其中包括 parser WASM。
         uses: ./.github/actions/setup-rust-build
+      - name: Build schemas for the loopback model service
+        # 回环模型服务在探针启动前就加载 @app/schemas 的编译产物；GitHub 上每个任务都是新机器，要先编好。
+        run: pnpm run build:schemas
       - name: Run conversation live-run regression
         env:
           ACCEPTANCE_EVIDENCE_DIR: _dev_data/conversation-regression/live-run
