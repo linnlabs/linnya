@@ -55,14 +55,16 @@ export async function writeConversationAsset(input: {
   readonly signal: AbortSignal;
 }): Promise<string> {
   const directory = path.join(input.root, ASSET_DIRECTORY);
+  // 先建再查：并行写图时两次调用都可能看到“不存在”，后建的一方会遇到 EEXIST。
+  // 已存在不算错，建完统一 lstat，预先放好的符号链接或同名文件照样拒绝。
   try {
-    const stat = await lstat(directory);
-    if (stat.isSymbolicLink() || !stat.isDirectory()) {
-      throw new ConversationAssetWriteError(`${ASSET_DIRECTORY}/ 不是工作目录里的普通文件夹`);
-    }
-  } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
     await mkdir(directory);
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
+  }
+  const stat = await lstat(directory);
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    throw new ConversationAssetWriteError(`${ASSET_DIRECTORY}/ 不是工作目录里的普通文件夹`);
   }
   const name = assetFileName(input.stem, input.operation, input.extension);
   await writeFile(path.join(directory, name), input.bytes, { flag: 'wx', mode: 0o600, signal: input.signal });
