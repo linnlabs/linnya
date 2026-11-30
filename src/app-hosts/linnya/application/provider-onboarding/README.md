@@ -90,7 +90,7 @@ credential，重复执行只跳过已经关联的目录模型；若某一项只�
 Provider 归属可能指向 Model Catalog 启动时停用（未通过准入）的用户模型：它保留归属，等待修复或删除，但不在运行目录里。
 `functions/resolveConfiguredProviderMember` 是这里唯一的判定：成员要么在目录里，要么是停用条目；两者都不是说明归属与目录
 失去一致，按 `configuration_invalid` 失败。添加模型只用目录里的成员确定 credential boundary 与可复用 endpoint；
-换 Key 用 `functions/listProviderMemberEndpoints` 把停用成员仍存在的连接也算进凭据边界（Provider 只剩停用成员时它们是唯一的 Key）。
+换 Key 和添加模型都用 `functions/listProviderMemberEndpoints` 把停用成员仍存在的连接也算进凭据边界（Provider 只剩停用成员时它们是唯一的 Key；添加模型沿用这条连接，不另建第二条）。
 普通刷新与账号同步跳过停用成员、不改写它，也不把它当未注册再建一条；账号目录不再列出它时，同步不交给删除用例，
 日志以 `skipped_unadmitted_model_count` 记下跳过数。重新添加同一个停用模型仍返回 `model_already_registered`。
 
