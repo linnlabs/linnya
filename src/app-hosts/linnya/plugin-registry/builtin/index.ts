@@ -645,6 +645,17 @@ export async function syncRegisteredBackendPluginRuntimeResources(
   activateDesiredBackendPluginClis(pluginCliRegistrations);
 }
 
+/**
+ * 卸载删除目录和表之前，先把这个插件的运行资源收口，顺序与停用相同：停接单 → 等在途 CLI 收口 →
+ * 停运行效果 → 撤 hiddenWorker。在途 CLI 和 worker 可能还在读写插件目录与表，先删会让它们撞上
+ * 缺文件、no such table，Windows 上还会因文件占用删不干净。
+ * 卸载尚未提交，数据库里它仍是启用状态，所以按“去掉它之后的启用集合”同步，其他插件保持原样。
+ */
+export async function drainBackendPluginRuntimeForRemoval(pluginId: PluginId): Promise<void> {
+  const remaining = new Set([...getRuntimeEnabledPluginIds()].filter(id => id !== pluginId));
+  await syncRegisteredBackendPluginRuntimeResources(remaining);
+}
+
 export function getRegisteredBackendPluginCli(
   pluginId: PluginId
 ): import('../registry').BackendPluginCliRegistration | undefined {
