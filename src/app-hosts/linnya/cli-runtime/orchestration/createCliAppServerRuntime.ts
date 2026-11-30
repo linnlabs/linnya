@@ -34,7 +34,6 @@ import type { CliAppServerRuntime, CliRuntimeHostInput } from '../definitions/cl
 import {
   createCliRuntimeRendererIntegrationPort,
   createCliRuntimeUnavailableCapabilities,
-  CliRuntimeCapabilityUnavailableError,
 } from '../functions/createCliRuntimeHostCapabilities';
 import { createCliRuntimeCommandApprovalPresenter } from './createCliRuntimeCommandApprovalPresenter';
 
