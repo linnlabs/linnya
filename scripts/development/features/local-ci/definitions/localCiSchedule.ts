@@ -66,6 +66,7 @@ export const LOCAL_CI_STEP_SCHEDULE: LocalCiSchedule = {
     'live-run': {
       'Install dependencies': 'build',
       'Build schemas for the loopback model service': 'build',
+      'Build the development Desktop': 'build',
       // 探针启动真实 Electron 并按源码新旧自动补构建；回到底部、切换限时与 Renderer 异常都对负载敏感，独占执行。
       'Run conversation live-run regression': 'loadSensitive',
     },

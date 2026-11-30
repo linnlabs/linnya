@@ -4,9 +4,14 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { ProbeError, repoRoot } from '../definitions/probeContract.mjs';
 import { observeTree, readProcessTable, sameProcess } from '../infrastructure/processTree.mjs';
+import { buildTimeoutMs } from '../orchestration/probeBuild.mjs';
 
 const exec = promisify(execFile);
 const bin = fileURLToPath(new URL('../bin/probe.mjs', import.meta.url));
+// up / restart 遇到过期产物会先在锁内构建（最长 buildTimeoutMs），再等实例启动（45 秒），两段都有探针自己的
+// 结构化超时。干净的 CI 机器上首次 up 必然要构建，进程上限按这两段留足；其他命令仍是 75 秒，只防探针卡死。
+const PROBE_COMMAND_TIMEOUT_MS = 75_000;
+const PROBE_START_TIMEOUT_MS = buildTimeoutMs + 2 * 60_000;
 
 function frontPid() {
   const app = execFileSync('/usr/bin/lsappinfo', ['front'], { encoding: 'utf8' }).trim();
@@ -19,7 +24,8 @@ export function acceptance(name, { sampleInterval = 150, evidence } = {}) {
   const owned = new Map();
   const steps = [];
   const probe = async (command, ...args) => {
-    const options = { cwd: repoRoot, timeout: 75_000, maxBuffer: 4 * 1024 * 1024 };
+    const timeout = ['up', 'restart'].includes(command) ? PROBE_START_TIMEOUT_MS : PROBE_COMMAND_TIMEOUT_MS;
+    const options = { cwd: repoRoot, timeout, maxBuffer: 4 * 1024 * 1024 };
     let raw;
     try {
       ({ stdout: raw } = await exec(process.execPath, [bin, command, '--name', name, ...args], options));
