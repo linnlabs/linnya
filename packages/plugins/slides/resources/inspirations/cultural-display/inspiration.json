@@ -1,0 +1,20 @@
+{
+  "id": "cultural-display",
+  "version": 1,
+  "name": "人文展示",
+  "summary": "像一本器物与书画图录：白底上一块冷灰色块托住去背器物，书法大字做标题，局部放大配展签。",
+  "family": "art",
+  "scenarios": {
+    "culture": 3,
+    "teaching": 1,
+    "product": 1,
+    "personal": 1
+  },
+  "boldness": 2,
+  "imageUse": "heavy",
+  "accent": "photo",
+  "covers": [
+    { "id": "calligraphy", "name": "书法大字 + 去背器物", "slideKey": "cover" },
+    { "id": "painting", "name": "画作渐隐", "slideKey": "cover-painting" }
+  ]
+}

@@ -41,8 +41,9 @@ describe('PptDirectionTool', () => {
     expect(first.observation).not.toMatch(/抽签|签池/u);
   });
 
-  it('退回的灵感不再给出；同场景的灵感都退回后改给一套手法', async () => {
-    const base = { scenario: 'culture', motifs: MOTIFS, requireImages: true, seed: 'fixed-2' };
+  it('退回的灵感不再给出；同场景可发的灵感都退回后改给一套手法', async () => {
+    // rejected 最多 5 条：要图的文化稿灵感已超过 5 个，退不完，这里用没说离不开图片的文化稿（可发的灵感少）。
+    const base = { scenario: 'culture', motifs: MOTIFS, seed: 'fixed-2' };
     const poolSize = (await loadBuiltinInspirations()).length;
     const rejected: { id: string; reason: string }[] = [];
     // 内置灵感会陆续增加，这里逐个退回直到改发手法，不写死文化场景有几个灵感。
