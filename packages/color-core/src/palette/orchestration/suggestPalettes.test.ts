@@ -177,6 +177,7 @@ describe('出配色', () => {
     { pinnedColors: ['#fecb38'] },
   ]
 
+  // 1000 次出配色：本机约 6 秒，GitHub macOS 分片（2 个 worker）慢 4–5 倍，约 26 秒，30 秒上限太紧。
   it('随机 1000 次：任何有彩颜色都不落入排除区，对比度都达标，图表按明度单调', () => {
     const random = createRandom(42)
     for (let run = 0; run < 1000; run += 1) {
@@ -199,7 +200,7 @@ describe('出配色', () => {
         expect(steps.every(step => step * direction > 0), `${rng} ${palette.id} ${palette.chart.join(',')}`).toBe(true)
       }
     }
-  }, 30_000)
+  }, 60_000)
 
   it('同一次的 3 套是一眼看得出的不同搭配：色系组合各不相同', () => {
     for (const input of [{ images: BRONZE_IMAGES }, { seedColors: ['#77a5c4'] }]) {
@@ -439,6 +440,7 @@ describe('最近用过', () => {
     expect(after, keyOf(used.combination)).toBeLessThanOrEqual(used.count / 3)
   })
 
+  // 220 次出配色：本机约 1 秒，GitHub macOS 分片约 5 秒，默认 5 秒上限会偶发超时。
   it('只降权不排除：组合少的用图仍会再出现，全部组合都刚用过时照样出满 3 套', () => {
     const input = { seedColors: ['#77a5c4'] }
     const runs = Array.from({ length: 100 }, (_, index) => encodeRngId(index * 7 + 3))
@@ -452,7 +454,7 @@ describe('最近用过', () => {
     for (const rng of runs.slice(0, 20)) {
       expect(palettesOf(suggestPalettes({ ...input, rng, recentCombinations: everything })).palettes).toHaveLength(3)
     }
-  })
+  }, 30_000)
 
   it('更早用过的降得少，再早的不降；同一组合色系先后不同也认得出', () => {
     const combination = { base: 'light', families: ['绿', '褐'] } as const
