@@ -1,0 +1,18 @@
+{
+  "id": "vermilion-report",
+  "version": 1,
+  "name": "朱线汇报",
+  "summary": "像一份白底朱红的工作汇报：每页同一个页眉和一道朱线，大数字配小单位，最重要的那一项换成红底，版面跟着汇报的逻辑走。",
+  "family": "archive",
+  "scenarios": {
+    "business": 3,
+    "personal": 2
+  },
+  "boldness": 2,
+  "imageUse": "some",
+  "accent": "fixed",
+  "covers": [
+    { "id": "seal", "name": "朱印封面", "slideKey": "cover" },
+    { "id": "photo-band", "name": "照片红带封面", "slideKey": "cover-photo" }
+  ]
+}

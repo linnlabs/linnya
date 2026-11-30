@@ -152,9 +152,9 @@ export const DirectionDrawRequestSchema = z.object({
   requireImages: z.boolean().optional(),
   /** 基准与复现专用；正常调用不传，由程序取随机种子。 */
   seed: z.string().trim().min(1).max(64).optional(),
-  /** 上一次发出的手法确实不适合这份内容时，写明理由退回，程序换一张。 */
+  /** 上一次给出的灵感或手法确实不适合这份内容时，写明理由退回，程序换一个。id 是灵感编号或 cardId。 */
   rejected: z.array(z.object({
-    cardId: z.string().trim().min(1).max(80),
+    id: z.string().trim().min(1).max(80),
     reason: z.string().trim().min(4).max(200),
   }).strict()).max(5).optional(),
 }).strict();
@@ -179,7 +179,8 @@ const DirectionHueSchema = z.number().min(0).max(360);
 
 /**
  * 全稿配色的来源：取自 `linnya palette suggest` 时写套的编号和排除色相（OKLCH 度数，起止可跨 0°）；
- * 图里取不出颜色或本稿最后没用照片时写明原因。inspect 用它检查排除色相，并找出有照片却没取色的稿子。
+ * 图里取不出颜色或本稿最后没用照片时写明原因；照用灵感的固定配色时写 `{ source: 'inspiration' }`。
+ * inspect 用它检查排除色相，并找出有照片却没取色的稿子。
  */
 export const DirectionImagePaletteSchema = z.union([
   z.object({
@@ -187,22 +188,45 @@ export const DirectionImagePaletteSchema = z.union([
     excludedHues: z.array(z.tuple([DirectionHueSchema, DirectionHueSchema])).max(12),
   }).strict(),
   z.object({ unavailable: z.enum(['no_subject_color', 'no_photos']) }).strict(),
+  z.object({ source: z.literal('inspiration') }).strict(),
 ]);
 export type DirectionImagePalette = z.infer<typeof DirectionImagePaletteSchema>;
 
 /** 全稿允许出现的字体族（PPTX 中可见的字体名）。 */
 export const DirectionFontsSchema = z.array(z.string().trim().min(1)).min(1).max(6);
 
+/** 用了哪个灵感、第几版、哪种封面写法；本机历史按它降权，基准按它对账。 */
+export const DirectionInspirationRefSchema = z.object({
+  id: z.string().trim().min(1).max(48),
+  version: z.number().int().positive(),
+  cover: z.string().trim().min(1).max(48).optional(),
+}).strict();
+export type DirectionInspirationRef = z.infer<typeof DirectionInspirationRefSchema>;
+
 /**
  * deck.js 在 `compose({ theme: { direction } })` 里声明的方向。
  *
  * 它是可检查的声明，不替代 theme 的颜色与字体；inspect 用它逐页对照背景、字体与颜色。
+ * 方向来自手法卡时写 `cardId`，来自灵感时写 `inspiration`，两者只写一个。
  */
 export const DirectionDeclarationSchema = z.object({
   drawId: z.string().trim().min(1).max(80),
-  cardId: z.string().trim().min(1).max(80),
+  cardId: z.string().trim().min(1).max(80).optional(),
+  inspiration: DirectionInspirationRefSchema.optional(),
   palette: DirectionPaletteSchema,
   imagePalette: DirectionImagePaletteSchema.optional(),
   fonts: DirectionFontsSchema,
-}).strict();
+}).strict().superRefine((declaration, context) => {
+  if ((declaration.cardId == null) === (declaration.inspiration == null)) {
+    context.addIssue({ code: 'custom', path: ['cardId'], message: 'cardId 与 inspiration 只写一个：用了灵感写 inspiration，用了手法写 cardId' });
+  }
+});
 export type DirectionDeclaration = z.infer<typeof DirectionDeclarationSchema>;
+
+/** 声明里的方向编号：手法卡的 cardId 或灵感的 id；inspect 证据用它。 */
+export function directionSourceId(declaration: DirectionDeclaration): string {
+  const id = declaration.inspiration?.id ?? declaration.cardId;
+  // schema 已保证二者恰好有一个；走到这里说明声明没有经过 DirectionDeclarationSchema。
+  if (id == null) throw new Error('theme.direction 既没有 cardId 也没有 inspiration');
+  return id;
+}

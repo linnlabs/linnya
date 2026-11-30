@@ -1,6 +1,6 @@
 import fs from 'node:fs';
-import path from 'node:path';
 
+import { resolveSlidesPackageRoot } from '../../../slidesPackageRoot';
 import type { PresentationBuildExecutionPort } from '../definitions/presentationBuildExecution';
 import { resolvePresentationBuildWorkerPath } from '../functions/resolvePresentationBuildWorkerPath';
 import { createWorkerPresentationBuildExecution } from './createWorkerPresentationBuildExecution';
@@ -31,12 +31,4 @@ export function getSharedPresentationBuildExecution(): PresentationBuildExecutio
     runtime = createWorkerPresentationBuildExecution({ workerPath });
   }
   return runtime;
-}
-
-function resolveSlidesPackageRoot(): string {
-  const loadingMode = process.env.LINNYA_PLUGIN_BACKEND_LOADING;
-  if (loadingMode === 'disk' || loadingMode === 'disk-only') {
-    return path.resolve(__dirname, '../..');
-  }
-  return path.resolve(process.cwd(), 'packages/plugins/slides');
 }

@@ -21,6 +21,10 @@ function compactStep(key: SlidesToolCardMessageKey): ToolCompactStepProjector {
   });
 }
 
+function messageText(key: SlidesToolCardMessageKey) {
+  return { key, fallback: SLIDES_TOOL_CARD_MESSAGE_FALLBACKS[key] };
+}
+
 const PresentationDirectionCard = defineAsyncComponent(() => import('./presentation/PresentationDirectionCard.vue'));
 const PresentationActionCard = defineAsyncComponent(() => import('./presentation/PresentationActionCard.vue'));
 const PresentationInspectCard = defineAsyncComponent(() => import('./presentation/PresentationInspectCard.vue'));
@@ -32,12 +36,16 @@ export const presentationToolConfigs: Record<string, ToolUiConfig> = {
     icon: ReadIcon,
     presentation: projectSlidesDirectionPresentation,
     compactStep: compactStep('slides.tool.compact.direction'),
+    // 从第一次找灵感到提交计划之间，Agent 要找图、取色、写封面、渲染检查，状态行都说“寻找灵感中”
+    // （用户 2026-11-30 定），不随中间每一步换成“正在运行命令”“正在编辑文档”。
+    runStatus: { text: messageText('slides.tool.runStatus.direction'), holdUntil: ['ppt_plan'] },
     layout: { fullWidth: true },
   },
 
   'ppt_plan': {
     component: PptPlanApprovalCard,
     activity: 'plan',
+    runStatus: { text: messageText('slides.tool.runStatus.plan') },
     presentation: projectSlidesPlanPresentation,
     compactStep: compactStep('slides.tool.compact.plan'),
     layout: {

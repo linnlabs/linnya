@@ -5,7 +5,11 @@ import type {
 
 export type SlidesToolCardMessageKey =
   | 'slides.tool.title.direction'
+  | 'slides.tool.title.directionFound'
+  | 'slides.tool.title.directionFoundNamed'
   | 'slides.tool.compact.direction'
+  | 'slides.tool.runStatus.direction'
+  | 'slides.tool.runStatus.plan'
   | 'slides.tool.direction.loading'
   | 'slides.tool.direction.error'
   | 'slides.tool.title.inspect'
@@ -86,10 +90,14 @@ export type SlidesToolCardMessageResolver = (
 ) => string;
 
 export const SLIDES_TOOL_CARD_MESSAGE_FALLBACKS = {
-  'slides.tool.title.direction': '找灵感',
-  'slides.tool.compact.direction': '找灵感',
-  'slides.tool.direction.loading': '正在找灵感...',
-  'slides.tool.direction.error': '视觉方向没有生成，Agent 会按常规方式继续。',
+  'slides.tool.title.direction': '寻找灵感',
+  'slides.tool.title.directionFound': '发现灵感',
+  'slides.tool.title.directionFoundNamed': '发现灵感 · {name}',
+  'slides.tool.compact.direction': '寻找灵感',
+  'slides.tool.runStatus.direction': '寻找灵感中',
+  'slides.tool.runStatus.plan': '正在创作计划',
+  'slides.tool.direction.loading': '寻找灵感中……',
+  'slides.tool.direction.error': '这次没找到合适的灵感，Agent 会按常规方式继续。',
   'slides.tool.title.inspect': '检查演示文稿',
   'slides.tool.title.inspectNamed': '检查演示文稿 · {title}',
   'slides.tool.title.export': '导出 PPTX',
@@ -169,9 +177,13 @@ export const SLIDES_TOOL_CARD_MESSAGE_CATALOG: MessageCatalogContribution = {
     'zh-CN': SLIDES_TOOL_CARD_MESSAGE_FALLBACKS,
     'en-US': {
       'slides.tool.title.direction': 'Finding inspiration',
+      'slides.tool.title.directionFound': 'Inspiration found',
+      'slides.tool.title.directionFoundNamed': 'Inspiration found · {name}',
       'slides.tool.compact.direction': 'Find inspiration',
-      'slides.tool.direction.loading': 'Finding inspiration...',
-      'slides.tool.direction.error': 'No visual direction was produced. The Agent will continue as usual.',
+      'slides.tool.runStatus.direction': 'Finding inspiration',
+      'slides.tool.runStatus.plan': 'Drafting the plan',
+      'slides.tool.direction.loading': 'Finding inspiration…',
+      'slides.tool.direction.error': 'No fitting inspiration this time. The Agent will continue as usual.',
       'slides.tool.title.inspect': 'Inspect presentation',
       'slides.tool.title.inspectNamed': 'Inspect presentation · {title}',
       'slides.tool.title.export': 'Export PPTX',

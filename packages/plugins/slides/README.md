@@ -74,6 +74,7 @@ packages/plugins/slides/
 │   ├── backend/                 # 后端 contribution、coordinator、engine、tools、sandbox、persistence
 │   └── renderer/                # 前端 contribution、页面、store、services、Konva 预览、tool cards
 ├── resources/
+│   ├── inspirations/            # 内置灵感：说明、占位样张与元数据，ppt_direction 运行时读取
 │   └── skills/                  # 随插件分发的 Slides 模型技能资源
 ├── dev/
 │   └── tools/                   # 本地开发辅助脚本，不进入生产运行路径
@@ -152,7 +153,8 @@ plugin 或已打包 App 副本。
   `external_url` 仅保留为兼容输入识别，运行时会明确拒绝，不会暗中下载。Markdown 的 `doc-image`
   locator 是源文档私有身份，不属于 Slides 图片合同；跨文档复用必须先经过未来正式 workflow，不能由插件按 asset
   id 直查 host 本地路径。裸相对路径按 conversation 工作目录解析。
-- `resources/skills/` 是模型可读取资源，不承载生产 TypeScript 逻辑。
+- `resources/skills/` 是模型可读取资源，不承载生产 TypeScript 逻辑。`resources/inspirations/` 同理，
+  只放灵感正文与元数据，读取和发放规则在 `src/`。
 - `dev/tools/` 允许使用本地开发需要的 host DB/workspace 能力，但不能被 `src/`
   生产代码 import。
 
@@ -246,6 +248,7 @@ host 不复制 presentation 字段。
   统一写入 theme 的 `latin/ea/cs/Hans` 槽位，不能只依赖 PptxGenJS 的 Latin 输出，也不能在
   structured/freeform compiler 各自修补。
 - 设计技能和质量检查不给固定版式：不提供版式函数、坐标模板、灰稿或版式编号，也不规定“几成页面要有图”“必须有呼吸页”这类配额；骨架分布等多样性指标只观察，不设门槛。构图由每页要表达的关系和视觉主角推出，放不下就换构图或拆页，不为凑构图增删内容。原因是固定版式会让 Agent 为填版式而删改内容，早期自动布局链正因此退役（见 [backend/engine](./src/backend/engine/README.md)）。版式与图片手法只写成文字参考并注明“仅供参考，不是约束”，进技能前先做有无对照实验。同理不内置纹样库或装饰素材包，技能只教按题材从实物找图形。
+  内置灵感是经过对照实验后的例外：它是一整套视觉系统，附一份占位样张，Agent 照用颜色、字体和版面骨架，但页型按内容挑，样张没有的页按灵感说明搭，仍不为填满样张的格子增删内容；样张只放占位文字和占位图片，不带素材。
 - 仓库里的样例、测试数据和对外展示案例只用可商用图片；用户文稿的署名引用规则由技能 [`references/assets.md`](./resources/skills/slides-design/references/assets.md) 负责。
 - 直接 PPTX 文档导入目前没有对外 IPC 入口；`slides:template-import`
   只服务模板上传。重新接入文档导入前，需要先补 imported deck 到 Konva

@@ -1,0 +1,20 @@
+{
+  "id": "exhibit-dark",
+  "version": 2,
+  "name": "展厅暗场",
+  "summary": "像走进博物馆的暗展厅：灯光只打在去背的器物上，旁边是展签式的文字。",
+  "family": "spatial",
+  "scenarios": {
+    "culture": 3,
+    "product": 1,
+    "personal": 1
+  },
+  "boldness": 2,
+  "imageUse": "heavy",
+  "accent": "fixed",
+  "covers": [
+    { "id": "spotlight", "name": "聚光主体", "slideKey": "cover" },
+    { "id": "fade", "name": "暗场渐隐", "slideKey": "cover-fade" },
+    { "id": "veil", "name": "满版压暗", "slideKey": "cover-veil" }
+  ]
+}

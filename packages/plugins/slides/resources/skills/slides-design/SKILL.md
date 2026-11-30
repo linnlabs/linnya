@@ -4,7 +4,7 @@ description: Plan, create, edit, inspect, and visually verify Linnya Slides thro
 metadata:
   author: linnya
   pluginId: slides
-  version: "7.20"
+  version: "7.21"
 ---
 
 # Slides Design
@@ -24,10 +24,10 @@ Slides 是“代码及文件”：Workspace 中的 `.slides` 是正式文档，`
 1. 根据需要，深入研究/搜索相关信息。
 2. 新建整份文稿，且用户没有指定风格、品牌、模板或参考稿时，先确定本稿的视觉方向：
    - 从研究材料里提炼 3–12 个具体视觉母题，每个附 0–1 的常见度（同类稿子人人都会用的接近 1）。母题要具体到能画出来，例如“饕餮纹的对称展开”“电芯的卷绕截面”，不要写“科技感”“高级感”。
-   - 若你有 `ppt_direction` 工具：传入场景和母题调用一次，按返回的手法、配色逻辑、主色相、字体与图片策略设计。用户要求配图，或内容离不开图片（器物、人物、现场、实验装置）时传 `requireImages: true`。手法明显不适合内容时，带 `rejected`（cardId 与一句理由）再调用一次；不要因为不熟悉就退回。
-   - 若无 `ppt_direction` 工具：按 [`styles.md`](./references/styles.md) 自行判断方向。
+   - 若你有 `ppt_direction` 工具：传入场景和母题调用一次，按返回的灵感或手法设计，用法见返回内容。用户要求配图，或内容离不开图片（器物、人物、现场、实验装置）时传 `requireImages: true`。明显不适合内容或缺它要的素材时，带 `rejected`（id 与一句理由）再调用一次；不要因为不熟悉就退回。
+   - 若无 `ppt_direction` 工具：按 [`design.md`](./references/design.md#风格方向) 的“风格方向”自行判断方向。
    - 编辑已有文稿、用户指定了风格或给了参考稿时，不调用 `ppt_direction`。
-3. 方向要求用图时，先找齐封面和主要内页的图（找图见 [`assets.md`](./references/assets.md)），在 Shell 运行 `linnya palette suggest <图片...>`，第一张放主图。从返回的几套里按内容选一套作为全稿配色；用法、角色和计划卡见 [`cli.md`](./references/cli.md#配色linnya-palette)。
+3. 方向要求用图时，先找齐封面和主要内页的图（找图见 [`assets.md`](./references/assets.md)）。灵感配色固定时不取色，否则在 Shell 运行 `linnya palette suggest <图片...>`，第一张放主图。从返回的几套里按内容选一套作为全稿配色；用法、角色和计划卡见 [`cli.md`](./references/cli.md#配色linnya-palette)。
 4. 新建整份文稿时，先只做封面给用户看效果：定下全稿配色、字体和阅读方式（按场合定，见 design.md 视觉系统第 5 项）并写进 `compose({ theme })`（调用过 `ppt_direction` 时同时写进 deck.js 顶部的 `direction` 对象，见“创建与编辑”第 4 步），用 `write_file` 写好封面这一页并构建成功，render 封面确认像素。封面就是正式稿的第 1 页，按正式质量做，批准后不重做。
 5. 向用户提交一份计划，明确目的、受众、标题、视觉方向、样子和逐页主要内容。视觉方向回答三件事：`concept` 说明整稿遵循什么设计理念以及为什么，`composition` 说明构图、信息密度与页面节奏，`signature` 只声明一个整稿核心视觉记忆点。逐页内容里用一句话写明这一页的视觉主角，例如“何尊内底铭文拓片”“三条限制因素曲线并排”；并列的一组页各写各的看点，不写成同一句。
 - 拿到了 `ppt_direction` 的方向时，用自己的话把它写进这三项，不提方向是怎么来的。
@@ -42,7 +42,7 @@ Slides 是“代码及文件”：Workspace 中的 `.slides` 是正式文档，`
 2. 按任务读取下表中的最少资源，了解Slides的语法。不要一次加载全部 reference。
 3. deck.js 用 plain JavaScript；顶层逐页 `createSlide()`，最终一次 `compose()`。系统分配编辑身份；保留已有源码标记、key 与 `manualEdits`。见 [`syntax.md`](./references/syntax.md)。
 4. 新建文稿或整体改版时，把用户已批准的 `visualDirection` 落实为页面设计，再确定颜色、字体和图表调色板并写进 `compose({ theme })`。`visualDirection` 约束方向，`theme` 保存实际视觉常量；后者是跨页一致性的唯一运行时依据，也是后续编辑读到的 `DECK_DESIGN` 的来源。判断依据见 [`design.md`](./references/design.md)。
-   调用过 `ppt_direction` 时，在 deck.js 顶部写一个 `direction` 对象：`drawId`、`cardId` 照抄返回值，`palette: { backgrounds, ink, muted, accents, chart }` 写全稿用到的颜色，`imagePalette` 写配色来源（见 [`cli.md`](./references/cli.md#配色linnya-palette)），`fonts` 写全稿用到的字体，二者与用户批准的计划 `look` 一致。颜色、字体和图表调色板都从它取值，并在 `compose({ theme: { ..., direction } })` 里声明。inspect 会按它逐页对照底色、字体和颜色（`direction_*`）；确实要加颜色或字体，先补进 `direction` 再用。
+   调用过 `ppt_direction` 时，在 deck.js 顶部写一个 `direction` 对象：`drawId` 与 `inspiration`（或 `cardId`）照抄返回值，`palette: { backgrounds, ink, muted, accents, chart }` 写全稿用到的颜色，`imagePalette` 写配色来源（见 [`cli.md`](./references/cli.md#配色linnya-palette)），`fonts` 写全稿用到的字体，二者与用户批准的计划 `look` 一致。颜色、字体和图表调色板都从它取值，并在 `compose({ theme: { ..., direction } })` 里声明。inspect 会按它逐页对照底色、字体和颜色（`direction_*`）；确实要加颜色或字体，先补进 `direction` 再用。
 5. 新建文稿使用 `write_file`，只传 `locator="workspace:/.../*.slides"`，不传 inode。计划前已经写好封面时，批准后用 `edit_file` 加入其余页面，封面保留为第 1 页。
 6. 局部替换优先 `edit_file`；整体重写才用 `write_file`。示例文件都是独立 source 起点，不能直接互相拼接。同一份 Slides 的写操作必须串行。修改声明与引用时先用 `grep` 找全关联处；删除按“先移除引用、后删除声明”，新增按“先增加声明、后增加引用”，保证每次写入都是可编译状态。能由一段更大且唯一的 `old_string` 覆盖时，优先一次完成关联修改。
    长文稿不要在一次工具调用中生成全部页面：预计达到 10 页，或包含较多图表、SVG、Brush、图片等复杂页面时，按章节每批创建 3–5 页；复杂批次缩小到 1–2 页。第一批用 `write_file` 写入共享 theme、共享常量、首批完整页面和唯一的 `compose()`；后续用 `edit_file` 原子加入一批完整的顶层页面声明，并同步更新同一个 `compose({ slides })`。每批写入后先处理 observation 中的编译与文档诊断，恢复到可编译状态后才能继续下一批；不要逐页制造无谓版本，也不要在最后一次性重写已经成功的页面。最终仍按第 9–10 步做整稿验收。
@@ -89,7 +89,6 @@ presentation-owned 资产。
 | 做叙事、视觉系统、页面节奏判断 | [`design.md`](./references/design.md) | 设计建议，不是 lint 合同 |
 | 确认某个能力具体怎么写 | [`examples/`](./references/examples/) 中覆盖该能力的 `.js` | 能力示范 |
 | 调用 CLI、读 JSON/图片 locator | [`cli.md`](./references/cli.md) | Agent CLI 合同 |
-| 看某类稿子的页型与机械做法（研究咨询、图录阅读、人文展示等） | [`styles.md`](./references/styles.md) | 场景索引，按场景指向指南与页型示例；颜色和字体来自本稿的视觉方向，不从指南或示例取 |
 | 确定要什么图和素材、去哪找、怎么记许可 | [`assets.md`](./references/assets.md) | 原件来源、许可三档、生成图边界 |
 
 示例按能力而非页面类型划分：结构与节奏看

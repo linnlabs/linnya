@@ -1,0 +1,19 @@
+{
+  "id": "front-page",
+  "version": 2,
+  "name": "号外头版",
+  "summary": "像一张白报纸的头版：报头双线、超大黑色标题配一行报头红副题，正文用宋体分栏，页码写成“第几版”。",
+  "family": "print",
+  "scenarios": {
+    "culture": 3,
+    "teaching": 2,
+    "personal": 1
+  },
+  "boldness": 2,
+  "imageUse": "some",
+  "accent": "fixed",
+  "covers": [
+    { "id": "lede", "name": "导语头版", "slideKey": "cover" },
+    { "id": "photo-lead", "name": "大图头版", "slideKey": "cover-photo" }
+  ]
+}

@@ -61,7 +61,7 @@ pl8f2a-1 同色系·染纸·绿 bg#e8eddf sf#f4f6ee ink#1f2a1e mu#5a6656 ac#4f7a
 | `ac` | `accents` | `accent1`–`accent6` |
 | `ch` | `chart` | `chart.palette` |
 
-配色来源写 `direction.imagePalette`：用了取色结果写 `{ id: "pl8f2a-1", excludedHues: [[315, 15]] }`，度数照抄“排除”那一项，没有排除项写 `[]`；报 `no_subject_color` 时写 `{ unavailable: "no_subject_color" }`，按方向里的配色逻辑配色；最后没用照片时写 `{ unavailable: "no_photos" }`。排除色相里的颜色不要用，inspect 会报 `direction_color_excluded_hue`。
+配色来源写 `direction.imagePalette`：用了取色结果写 `{ id: "pl8f2a-1", excludedHues: [[315, 15]] }`，度数照抄“排除”那一项，没有排除项写 `[]`；报 `no_subject_color` 时写 `{ unavailable: "no_subject_color" }`，按方向里的配色逻辑配色；最后没用照片时写 `{ unavailable: "no_photos" }`；灵感配色固定、没有取色时写 `{ source: "inspiration" }`。排除色相里的颜色不要用，inspect 会报 `direction_color_excluded_hue`。
 
 提交计划时把选定那套的编号写进 `ppt_plan` 的 `look.paletteId`，没选的几套按同样的角色写进 `look.alternatives`（各带 `id`）。用户在卡上换了一套时，修改结果带 `paletteChanged: true`，按新的 `look.palette` 改 `direction` 与 `theme`，`imagePalette.id` 换成 `look.paletteId`，重做封面后再提交计划。
 
@@ -87,13 +87,29 @@ pl8f2a-1 同色系·染纸·绿 bg#e8eddf sf#f4f6ee ink#1f2a1e mu#5a6656 ac#4f7a
 - perspective 的四个角按左上、右上、右下、左下给出，是画布上的位置；画布默认和原图一样大，`--size` 可改。
 - 报 `background_not_light` 说明这张不是白纸上的墨迹，照片不要用 `ink`。
 - cutout 用之前读一遍检查图（左原图、右边结果叠在品红底上）：看背景有没有去干净、主体有没有缺一块。首行写了用的方法，`边缘抠图` 时多半留着投影或背景，Windows 上只有这一种；抠不干净就换一张背景简单的图，或不去背、用 `crop` 取景。版面图（字和器物在同一页）用 Vision 只会留下器物。
-- title 输出的第一行是字体里写的许可，先确认能用；报 `missing_glyphs` 时按列出的字改写法或换字体。字体选择与加粗分寸见 [文化意象风格](./style-cultural-imagery.md#书法字)。
+- title 输出的第一行是字体里写的许可，先确认能用；报 `missing_glyphs` 时按列出的字改写法或换字体。字体选择与加粗分寸见下文“书法标题字”。
 - slice 输出的第一行是实测底色和块数，最后一行是检查图：所有块排在灰色棋盘格上、带同样的序号。用之前读一遍检查图，看有没有缺块、残边或被抠掉的主体。报 `background_not_uniform` 说明底不是纯色（常见是模型画了假的棋盘格），要重新生成；块数不对或元素粘连时改用 `--grid 列x行`。
+
+### 书法标题字
+
+字体只用来生成图片：观众的电脑没有这些字体，原生 Text 打开就会被替换。把字体文件下载到 `assets/fonts/`，用 `linnya image title` 渲染。命令输出的第一行是字体自己 name 表里写的许可，和下表或来源仓库的声明对上再用；聚合站标注的“免费商用”不算证据。没有内置许可、也找不到作者原始声明的字体不用，用户明确提供授权时除外。
+
+| 字体 | 许可 | 特点 |
+|---|---|---|
+| Ma Shan Zheng（Google Fonts） | OFL 1.1 | 简体；笔画本身够粗，不要加粗 |
+| Zhi Mang Xing、Liu Jian Mao Cao、Long Cang（Google Fonts） | OFL 1.1 | 简体；笔画偏细，大字可少量加粗 |
+| Bakudai 莫大毛筆（max32002/bakudaifont） | OFL 1.1 | 笔画粗；以繁体和日文字形为主 |
+
+- 粗笔字库常缺简体（如 录、风、盏），这时改写繁体形式，或整份换字体，不要一页混两种书体。
+- 封面主字用 `--size 1000` 以上。SVG 放大不糊，段数超过 2048 或超过 64KB（书法字约十来个字）就用 PNG。竖写大字用 `--vertical`，逐字从上到下排；竖排标题不加标点，很多书法字体没有竖排标点的字形。
+- 默认不加粗。只有细笔字体压不住版面时才加 `--thicken`，不超过 0.012（字号的 1.2%）。先把不加粗和加粗的结果并排看一次：字内的小空隙被糊上、笔画变成圆润的墨团，就退回不加粗或换字体。不要自己叠加噪点假装飞白。
+- 做完放在实际背景上读图：笔画有没有糊成一团、缺字、字义是否对。
 
 ## Shell 与输出
 
 - `fonts check` 同时给出本机安装事实 `installed` 和 PowerPoint 交付事实 `office.status`：`core` 两端都有，`cloud` 需要 Microsoft 365 或 Office 2021 及以上联网下载，`unavailable` 会被替换，`office.alternatives` 是替换方向。`fonts list` 默认列 Office 通用字体，`installedHere=false` 表示本机预览用替代字体，放映端仍是原字体。
 - `inspect` 是只读命令。stdout 是一个紧凑 JSON report，运行日志在 stderr。
+- 有意的压叠（去背主体压过色块或大字、文字压在磨砂卡或渐变上）也会报 `element_overlap`，确认是有意的就不用改；真溢出和越界照常修。
 - `inspect` 返回 `buildStatus + findingSummary + rootGroups + findings`，可选源码范围查询另返回 `focus`；不返回综合分、passed 或美学 blocker，也不复制 `read_file` 已能提供的页面结构。`focus` 只给匹配节点和每页、每对范围最近节点的横纵 `gap/overlap`，不输出全页距离矩阵。先处理 P0 确定性问题，再复核 P1；P2 要结合 render 判断。`shared_source` 根因组表示多条 finding 指向同一作者源码控制点，可优先一次修正，不代表视觉规则替用户决定设计。
 - `render` 会向当前 Conversation 工作目录写 JPEG 检查图，因此调用 Shell 时传 `requires_write_access: true`。Agent 模式不要传 `--output`、`--overwrite` 或 `--database`。
 - Shell 返回 `completed` 只表示进程已结束；仍要确认真实 process exit code 为 0。长任务若返回 process handle，用 `process` 跟进到终态。

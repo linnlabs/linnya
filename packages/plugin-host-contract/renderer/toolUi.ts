@@ -167,11 +167,29 @@ export type ToolUiActivity =
   | 'plan'
   | 'image';
 
+/**
+ * 工具 owner 给 Conversation 底部状态行写的专用文字，代替 activity 的通用说法。
+ *
+ * 只给通用类别说不清的工具用（例如“寻找灵感中”）；activity 仍决定终态折叠。
+ */
+export interface ToolRunStatusConfig {
+  /** 这个工具运行时显示的文字。 */
+  readonly text: ToolLocalizedTextDescriptor;
+  /**
+   * 设了就表示这个工具开始一段要调用很多次工具才做完的工作：本次运行里从它开始，状态行一直显示
+   * `text`，模型思考、调用别的工具、写回答时都是，直到这里列出的某个工具开始（写工具的 uiKey，
+   * 只写同一 owner 的工具）。暂停、等回答、等批准、整理上下文、重试仍优先显示。
+   */
+  readonly holdUntil?: readonly string[];
+}
+
 export interface ToolUiConfig {
   /** 专用渲染组件；正式工具卡只接收 admission 后的 presentation，不得读取 raw payload。 */
   readonly component: Component;
   /** 运行中的活动类别；只影响状态文字与终态折叠，不改变工具卡渲染。 */
   readonly activity?: ToolUiActivity;
+  /** 状态行的专用文字；声明后状态行不再用 activity 的通用说法。 */
+  readonly runStatus?: ToolRunStatusConfig;
   /**
    * 标准工具卡标题正文的可选专用组件。
    *

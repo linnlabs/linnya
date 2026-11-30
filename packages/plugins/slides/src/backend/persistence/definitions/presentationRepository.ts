@@ -47,8 +47,11 @@ export interface PresentationCommitResult {
   readonly revision: number;
 }
 
+/** 一份文稿在 theme.direction 里声明的来源：手法卡（cardId）或灵感（编号与封面写法），二选一。 */
 export interface PresentationDirectionUse {
-  readonly cardId: string;
+  readonly cardId?: string;
+  readonly inspirationId?: string;
+  readonly inspirationCover?: string;
   /** 声明的第一个强调色，用来推算色相区间。 */
   readonly accent?: string;
 }

@@ -127,6 +127,29 @@ describe('PresentationRepository current materialization and source revisions', 
       { cardId: 'risograph', accent: '#E8442E' },
     ]);
     await expect(repo.listRecentDirectionUses(1)).resolves.toHaveLength(1);
+
+    // 用灵感做的稿子记下灵感编号和封面写法，和手法卡的稿子按同一时间线排。
+    insertWorkspaceNode(db, 'deck-inspired');
+    const inspired = makeDeckSpec('deck-inspired');
+    inspired.theme = {
+      direction: {
+        drawId: 'deck-inspired-1',
+        inspiration: { id: 'exhibit-dark', version: 1, cover: 'spotlight' },
+        palette: { backgrounds: ['#111916'], ink: '#ECE7DC', accents: ['#6AA58F'] },
+        imagePalette: { source: 'inspiration' },
+        fonts: ['SimSun'],
+      },
+    };
+    await repo.createPresentation('deck-inspired', inspired, {
+      pptxBuffer: Buffer.from('pptx'),
+      deckSource: SOURCE_V1,
+      origin: 'codegen',
+    });
+    db.prepare('UPDATE presentation_documents SET created_at = ? WHERE node_id = ?').run(400, 'deck-inspired');
+    await expect(repo.listRecentDirectionUses(2)).resolves.toEqual([
+      { inspirationId: 'exhibit-dark', inspirationCover: 'spotlight', accent: '#6AA58F' },
+      { cardId: 'museum-label', accent: '#E8442E' },
+    ]);
   });
 
   it('原子创建 current document、首个 checkpoint 与源码文本快照', async () => {

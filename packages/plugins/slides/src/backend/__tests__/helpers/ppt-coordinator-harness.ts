@@ -1,0 +1,104 @@
+import fs from 'node:fs';
+import type Database from 'better-sqlite3';
+import sharp from 'sharp';
+import { createPptCoordinator } from '@plugin/slides/backend-coordinator';
+import type { PluginDocumentImageAsset, PluginDocumentImageAssetRuntimePort } from '@plugin/backend/documentImageAsset';
+import type { PluginDocumentSvgAsset, PluginDocumentSvgAssetRuntimePort } from '@plugin/backend/documentSvgAsset';
+import { PRESENTATION_DOCUMENT_SCHEMAS } from '../../persistence/schemas/presentation.schema';
+import { PRESENTATION_HISTORY_SCHEMAS } from '../../features/presentationSourceHistory/definitions/presentationHistorySchema';
+import { PRESENTATION_IMAGE_BINDING_SCHEMAS } from '../../persistence/schemas/presentationImageBinding.schema';
+import { PRESENTATION_SVG_GRAPHIC_BINDING_SCHEMAS } from '../../persistence/schemas/presentationSvgGraphicBinding.schema';
+import { CORE_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/core.schema.js';
+import { ASSET_LEDGER_SCHEMAS } from 'src/domains/assets/features/asset-ledger/infrastructure/sqlite/schemas/assetLedger.schema.js';
+import { WORKSPACE_NODE_TEXT_SNAPSHOT_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/node-text-snapshot.schema.js';
+import { createInProcessPresentationBuildExecution } from '../../features/presentationBuildExecution';
+
+/** 1×1 透明 PNG：图片字节只用来走通接管流程，检查看的是几何、文字与颜色。 */
+export const ONE_BY_ONE_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+P+/HgAFeAL+zE9p4QAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+/** 建稿、改稿、回读和版本历史用到的全部表。 */
+export function installPresentationSchemas(db: Database.Database): void {
+  for (const ddl of [
+    ...CORE_SCHEMAS,
+    ...ASSET_LEDGER_SCHEMAS,
+    ...WORKSPACE_NODE_TEXT_SNAPSHOT_SCHEMAS,
+    ...PRESENTATION_DOCUMENT_SCHEMAS,
+    ...PRESENTATION_IMAGE_BINDING_SCHEMAS,
+    ...PRESENTATION_SVG_GRAPHIC_BINDING_SCHEMAS,
+    ...PRESENTATION_HISTORY_SCHEMAS,
+  ]) {
+    db.exec(ddl);
+  }
+}
+
+/**
+ * 走 Agent 写稿的真实链路（write → 编译 → 接管图片与 SVG → 入库 → inspect），只把文件与资产存储换成内存实现：
+ * 对话目录里的任何图片都解析到同一张占位 PNG，SVG 接管后原样保存。
+ */
+export function createAgentPathCoordinator(db: Database.Database, placeholderImagePath: string) {
+  const images = new Map<string, PluginDocumentImageAsset>();
+  const svgs = new Map<string, PluginDocumentSvgAsset>();
+  const documentImageAssetRuntime: PluginDocumentImageAssetRuntimePort = {
+    async adoptLocalImage(input) {
+      return remember(images, await imageAsset(`image-${images.size + 1}`, fs.readFileSync(input.sourcePath)));
+    },
+    async adoptImageBytes(input) {
+      return remember(images, await imageAsset(`image-${images.size + 1}`, Buffer.from(input.bytes)));
+    },
+    async readOwnedImage(input) {
+      const asset = images.get(input.assetId);
+      if (!asset) throw new Error(`test image not found: ${input.assetId}`);
+      return asset;
+    },
+  };
+  const documentSvgAssetRuntime: PluginDocumentSvgAssetRuntimePort = {
+    async adoptCanonicalSvg(input) {
+      return remember(svgs, {
+        assetId: `svg-${svgs.size + 1}`,
+        mediaType: 'image/svg+xml',
+        byteLength: Buffer.byteLength(input.canonicalSvg, 'utf8'),
+        sha256: input.contentHash,
+        canonicalSvg: input.canonicalSvg,
+      });
+    },
+    async readOwnedSvg(input) {
+      const asset = svgs.get(input.assetId);
+      if (!asset) throw new Error(`test svg not found: ${input.assetId}`);
+      return asset;
+    },
+  };
+  return createPptCoordinator(db, {
+    buildExecution: createInProcessPresentationBuildExecution(),
+    documentImageAssetRuntime,
+    documentSvgAssetRuntime,
+    conversationFilePathResolver: { resolveRelativePath: async () => placeholderImagePath },
+    svgGraphicFallbackRasterizer: {
+      async rasterizeSvgGraphic() {
+        return { pngBytes: ONE_BY_ONE_PNG, widthPx: 1, heightPx: 1 };
+      },
+    },
+  });
+}
+
+function remember<T extends { readonly assetId: string }>(store: Map<string, T>, asset: T): T {
+  store.set(asset.assetId, asset);
+  return asset;
+}
+
+/** 接管后的资产带真实像素尺寸，清晰度等检查按它计算。 */
+async function imageAsset(assetId: string, bytes: Buffer): Promise<PluginDocumentImageAsset> {
+  const { width, height } = await sharp(bytes).metadata();
+  if (width == null || height == null) throw new Error(`test image ${assetId} 读不出尺寸`);
+  return {
+    assetId,
+    mediaType: 'image/png',
+    byteLength: bytes.byteLength,
+    width,
+    height,
+    sha256: 'test-sha256',
+    dataUri: `data:image/png;base64,${bytes.toString('base64')}`,
+  };
+}
