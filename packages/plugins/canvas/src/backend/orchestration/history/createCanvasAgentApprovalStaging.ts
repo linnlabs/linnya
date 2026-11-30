@@ -63,8 +63,7 @@ export function createCanvasAgentApprovalStaging(
         const approval = evaluateCanvasApproval(state, plan, previous);
         if (!approval.reason) return { kind: 'ready' };
         const group =
-          previous ??
-          createCanvasAgentGroup(request.documentId, input.actor.source.conversationId, input.now);
+          previous ?? createCanvasAgentGroup(request.documentId, input.actor, input.now);
         saveCanvasAgentGroup(options.database, group);
         if (!previous)
           options.groupStarted?.({ documentId: request.documentId, before: state, now: input.now });

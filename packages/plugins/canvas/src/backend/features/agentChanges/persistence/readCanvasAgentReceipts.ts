@@ -6,7 +6,6 @@ import {
   readCanvasRequestReceipt,
   readCanvasPendingReceipt,
   listCanvasApprovalReceipts,
-  canvasAgentSourceKey,
 } from '../../canvasCommit/queries';
 import type { CanvasAgentReceiptDatabase as ReadDatabase } from '../definitions/canvasAgentChanges';
 export function readCanvasAgentReceipt(
@@ -41,19 +40,18 @@ export function readCanvasAgentRequestStatus(
       })
     : null;
 }
+/** 按 Agent 来源键（对话加外部执行者）列最近的审批结果，只看调用方自己的请求。 */
 export function readCanvasAgentRequestStatuses(
   database: ReadDatabase,
   documentId: string,
-  conversationId: string | null
+  sourceKey: string
 ) {
-  return listCanvasApprovalReceipts(database, documentId, canvasAgentSourceKey(conversationId)).map(
-    row => ({
-      requestId: row.requestId,
-      status: row.status,
-      pendingId: row.pendingId,
-      commit: row.commit,
-    })
-  );
+  return listCanvasApprovalReceipts(database, documentId, sourceKey).map(row => ({
+    requestId: row.requestId,
+    status: row.status,
+    pendingId: row.pendingId,
+    commit: row.commit,
+  }));
 }
 /** Agent侧身份使用正式VFS路径；其余字段保留同一持久回执，不从当前快照重建。 */
 export function projectCanvasAgentReceiptQuery(

@@ -1,9 +1,18 @@
 import { z } from 'zod';
+import { ConversationExternalSenderSchema } from '@app/schemas';
 import { CanvasElementIdSchema, CanvasCardSchema } from '../../model/definitions/canvasElement';
 import {
   CanvasCommitResultSchema,
   CanvasOperationResultSchema,
 } from '../../changeset/definitions/canvasCommands';
+
+/**
+ * 经外部命令行（`linnya tools call plugin_cli`）改画布的执行者：Host 在运行登记时冻结的入口与调用方自报名称。
+ * 名称 Host 核实不了，只用于在改动组上标出“是谁改的”，任何批准、撤回或准入判断都不读它。
+ * Linnya 自己的 Agent（含在 Shell 里运行 linnya-canvas）没有这一项。
+ */
+export const CanvasAgentExecutorSchema = ConversationExternalSenderSchema;
+export type CanvasAgentExecutor = z.infer<typeof CanvasAgentExecutorSchema>;
 
 export const CanvasAgentCardChangeSchema = z
   .object({
@@ -60,6 +69,8 @@ export const CanvasAgentGroupSchema = z
     id: z.string().min(1),
     documentId: z.string().min(1),
     conversationId: z.string().nullable(),
+    /** 外部命令行写入的组才有；null 是 Linnya 自己的 Agent。 */
+    executor: CanvasAgentExecutorSchema.nullable(),
     runIds: z.array(z.string()),
     createdAt: z.number().int().nonnegative(),
     lastWriteAt: z.number().int().nonnegative(),

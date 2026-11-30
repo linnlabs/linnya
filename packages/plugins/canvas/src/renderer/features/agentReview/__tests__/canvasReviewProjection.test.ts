@@ -4,14 +4,37 @@ import { projectCanvasReviewMarkers, projectCanvasReviewDirections } from '../fu
 import { chooseCanvasReviewGroup, projectCanvasReviewTargets } from '../functions/projectCanvasReviewTargets';
 import { canvasReviewReason, projectCanvasWithdrawalSummary } from '../functions/projectCanvasReviewOutcome';
 import { selectCanvasReviewTarget } from '../functions/selectCanvasReviewTarget';
+import {
+  describeCanvasAgentApproval,
+  describeCanvasAgentGroupHeading,
+  describeCanvasAgentGroupSummary,
+  describeCanvasAgentGroupTitle,
+} from '../functions/describeCanvasAgentGroup';
 
 function card(id: string, x: number, y = 0) {
   return CanvasTextCardSchema.parse({ id, schemaVersion: 1, createdAt: 1, updatedAt: 1, type: 'text', x, y, width: 100, height: 80, color: 'white', locked: false, order: id, parentId: null, revision: 1, createdBy: { kind: 'agent', conversationId: 'chat', runId: 'run' }, updatedBy: { kind: 'agent', conversationId: 'chat', runId: 'run' }, data: { contentVersion: 1, heightMode: 'auto', content: createCanvasPlainTextDocument(`正文 ${id === 'c3' ? '已删除标题' : '内容'}`) } });
 }
 function group(patch: Partial<CanvasAgentGroup> = {}) {
-  return CanvasAgentGroupSchema.parse({ id: 'group', documentId: 'doc', conversationId: 'chat', runIds: ['run'], createdAt: 1, lastWriteAt: 2, writing: false, reviewedElementIds: [], added: ['c1'], updated: ['c2'], deleted: ['c3'], deletedCards: [card('c3', 300)], visibleDeletedCards: [card('c3', 300)], changes: [{ id: 'c1', kind: 'added', fields: ['$entity'] }, { id: 'c2', kind: 'updated', fields: ['color', 'data', 'x'] }, { id: 'c3', kind: 'deleted', fields: ['$entity'] }], outcomes: { complete: true, skippedWrites: [] }, pendingApproval: null, ...patch });
+  return CanvasAgentGroupSchema.parse({ id: 'group', documentId: 'doc', conversationId: 'chat', executor: null, runIds: ['run'], createdAt: 1, lastWriteAt: 2, writing: false, reviewedElementIds: [], added: ['c1'], updated: ['c2'], deleted: ['c3'], deletedCards: [card('c3', 300)], visibleDeletedCards: [card('c3', 300)], changes: [{ id: 'c1', kind: 'added', fields: ['$entity'] }, { id: 'c2', kind: 'updated', fields: ['color', 'data', 'x'] }, { id: 'c3', kind: 'deleted', fields: ['$entity'] }], outcomes: { complete: true, skippedWrites: [] }, pendingApproval: null, ...patch });
 }
 describe('Agent 逐卡审阅投影', () => {
+  it('外部命令行改的组标出执行者，没报名称显示入口名，Linnya 自己的 Agent 仍叫 Agent', () => {
+    const now = new Date(2026, 10, 30, 15, 0).getTime(), at = new Date(2026, 10, 30, 14, 5).getTime();
+    const named = group({ executor: { entry: 'linnya_cli', name: 'Claude Code' }, lastWriteAt: at });
+    const unnamed = group({ executor: { entry: 'linnya_cli' }, lastWriteAt: at });
+    const own = group({ lastWriteAt: at });
+    expect(describeCanvasAgentGroupTitle(named)).toBe('Claude Code · CLI 的改动');
+    expect(describeCanvasAgentGroupSummary(named)).toBe('Claude Code · CLI 新增 1、修改 1、删除 1 张');
+    expect(describeCanvasAgentGroupHeading(named, now)).toMatch(/^Claude Code · CLI · 14:05$/u);
+    expect(describeCanvasAgentGroupTitle(unnamed)).toBe('Linnya CLI 的改动');
+    expect(describeCanvasAgentGroupTitle(own)).toBe('Agent 改动');
+    expect(describeCanvasAgentGroupSummary(own)).toBe('Agent 新增 1、修改 1、删除 1 张');
+    expect(describeCanvasAgentGroupHeading(own, now)).toMatch(/^Agent 改动 · 14:05$/u);
+    const approval = { id: 'p', groupId: 'group', requestId: 'r', reason: 'delete_threshold' as const, operationCount: 20, elementIds: [], baseSequence: 1, expectedRevisions: [], deletedUserCardCount: 20, movedUserCardCount: 0, createdAt: 1 };
+    expect(describeCanvasAgentApproval({ ...named, pendingApproval: approval })).toBe('Claude Code · CLI 要批量删除，待确认（20 项）');
+    expect(describeCanvasAgentApproval({ ...own, pendingApproval: approval })).toBe('批量删除待确认（20 项）');
+    expect(describeCanvasAgentApproval(named)).toBeNull();
+  });
   it('按从左到右再从上到下导航，已查看只隐藏角标，不删除顺序及撤回目标', () => {
     const elements = [card('c1', 100, 100), card('c2', 100, 0)]; const value = group({ reviewedElementIds: [elements[0]!.id] });
     const targets = projectCanvasReviewTargets(value, elements);

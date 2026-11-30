@@ -1,4 +1,9 @@
-import type { CanvasElement, CanvasElementId, CanvasSource } from '../../../../shared';
+import type {
+  CanvasAgentExecutor,
+  CanvasElement,
+  CanvasElementId,
+  CanvasSource,
+} from '../../../../shared';
 import type { CanvasOperationResult } from '../../../../shared/changeset/definitions/canvasCommands';
 
 export const CANVAS_CHANGE_LOG_LIMIT = 512;
@@ -42,6 +47,11 @@ export interface CanvasCommitActor {
   readonly projectId?: string;
   readonly source: CanvasSource;
   readonly viewId: string;
+  /**
+   * 只有外部命令行的 Agent 写入才有。它是改动组与请求回执身份的一部分（同一对话里换了执行者另开一组），
+   * 但不写进元素的来源字段：元素格式不随显示标签变化。
+   */
+  readonly executor?: CanvasAgentExecutor;
 }
 export interface CanvasCommitParticipant {
   /** 使用调用方当前事务；不能提交、await 或发送事件。失败抛出以回滚整批。 */

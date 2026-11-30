@@ -71,6 +71,8 @@ export async function executeCanvasCliCommand(
         .map((group, index) => ({
           group: index + 1,
           currentConversation: group.conversationId === context.conversationId,
+          // 谁改的这一组：外部执行者的入口与自报名称；null 是 Linnya 自己的 Agent。
+          executor: group.executor,
           writing: group.writing,
           added: group.added,
           updated: group.updated,
@@ -86,7 +88,7 @@ export async function executeCanvasCliCommand(
       approvals: readCanvasAgentRequestStatuses(
         scope.database,
         scope.documentId,
-        context.conversationId ?? null
+        canvasSourceKey(scope.actor)
       ).map(({ requestId, status, commit }) => ({ requestId, status, sequence: commit?.sequence })),
     };
   if (command.kind === 'render') {
@@ -178,6 +180,8 @@ function resolveScope(
       projectId: context.projectId,
       source: { kind: 'agent', conversationId: context.conversationId, runId: context.agentRunId },
       viewId: `cli:${readerId}`,
+      // 外部命令行直接调用时 Host 才给；Shell 里的 Linnya Agent 没有，组与回执身份保持原样。
+      ...(context.externalSender ? { executor: context.externalSender } : {}),
     },
   };
 }

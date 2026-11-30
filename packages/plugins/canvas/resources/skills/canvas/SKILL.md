@@ -23,6 +23,16 @@ metadata:
 - stdout 只有 JSON。长命令若返回 process handle，用 process 等待；不要重复发新写请求。
 - apply、arrange及其dry-run的完整JSON响应是逐项判断与修正的依据。不要先用管道过滤stdout；需要摘要时先保留完整响应，再解释结果。失败响应也要保留，不能只记录成功回执。
 
+## 从外部命令行调用
+
+本节只适用于不在 Linnya 里、经 `linnya tools call plugin_cli` 操作画布的外部 Agent；Linnya 自己的 Agent 照上文用 Shell。
+
+- 子命令、参数和 JSON 结果与 `linnya-canvas` 完全相同，参数写成 `{"plugin_id":"canvas","argv":[...]}`。不调用 Linnya 的模型。
+- 新建画布用 `write_file` 写一个新的 `.canvas` 路径；已有画布只能经 apply/arrange 修改。
+- 操作数组写成本机文件，加 `--input-file batch.json`：它先被写到 `conversation:/inputs/batch.json`，argv 里用 `--ops-file conversation:/inputs/batch.json` 引用。没有 Shell 与 `requires_write_access`，写入权限取这次运行的权限档位。
+- render 的图像在 CLI 回执的 `conversation_files` 里给出本机路径，直接打开查看。
+- 你的改动在画布里标为“你的名称 · CLI”的改动组，用户可整组或逐卡撤回；pending 同样要等用户在画布里点允许，不能自行批准。
+
 ## 推荐流程
 
 1. read_file 读取画布概览；或 `linnya-canvas read workspace:/讨论.canvas`。
