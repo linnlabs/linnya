@@ -3,7 +3,7 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { createApp, defineComponent, h, nextTick, shallowRef, type App } from 'vue';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { TaskState } from '@app/schemas';
+import type { JsonValue, TaskState } from '@app/schemas';
 import type { BaseMessage, ToolCallMessage } from '../../../types';
 import { useInteractiveRunStore, type InteractiveRunStatus } from '../../interactive-run';
 import { createTestToolMessage } from '../../../testing/functions/createConversationTestMessage';
@@ -31,7 +31,7 @@ function taskState(phase: TaskState['current_phase'], next: string): TaskState {
 
 /** 和真实消息一样经 admission 入口投影 presentation：托盘只读投影结果，不再解析原始数据。 */
 function taskWrite(id: string, state: TaskState, runId = RUN_ID, toolName = 'task_write'): ToolCallMessage {
-  const data = toolName === 'task_read'
+  const data: JsonValue = toolName === 'task_read'
     ? { exists: true, version: 2, taskstate: state }
     : { operation: 'update', version: 2, taskstate: state };
   const message = createTestToolMessage({ id, metadata: { tool_name: toolName, run_id: runId } });
