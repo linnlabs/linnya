@@ -198,8 +198,13 @@ describe('底部运行状态行', () => {
     await advance(3_000);
     expect(read()?.text).toBe('寻找灵感中');
 
-    // 提交计划：这段工作结束，换成计划工具自己的文字；等用户批准时说“等你回答”。
-    const planning = tool('p1', 'submit_plan', 'loading', T0 + 12_000);
+    // 模型刚开始写计划：声明了流式占位的工具，一拿到工具名就有这条 loading 消息（参数还是空的），
+    // 这段工作就此结束，换成计划工具自己的文字；等用户批准时说“等你回答”。
+    const planning = createTestToolMessage({
+      id: 'p1',
+      timestamp: T0 + 12_000,
+      metadata: { tool_name: 'submit_plan', status: 'loading', phase: 'start', args: {}, run_id: RUN_ID },
+    });
     messages.value = [user, found, tool('x1', 'some_plugin_tool', 'success', T0 + 8_000), planning];
     await advance(2_000);
     expect(read()?.text).toBe('正在创作计划');

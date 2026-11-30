@@ -129,6 +129,8 @@ function paletteParameter(description: string, extra: Record<string, ToolParamet
 
 export class PptPlanTool extends BaseTool {
   readonly name = 'ppt_plan';
+  // 计划参数很长，模型要写十几秒到半分钟。占位让卡片和底部状态行在模型一开始写时就出现：
+  // 状态行靠这条占位把“寻找灵感中”及时换成“正在创作计划”，去掉占位就只剩参数写完后的一瞬间。
   readonly streaming = {
     emitPlaceholder: true,
     emitArgumentSnapshots: true,
