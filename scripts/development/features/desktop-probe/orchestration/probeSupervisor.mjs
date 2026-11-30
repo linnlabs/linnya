@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { discoverWorkspaceDiskBackendPlugins } from '../../plugin-backend-composition/functions/discoverWorkspaceDiskBackendPlugins.mjs';
 import { resolveDevelopmentBackendDirectories } from '../../plugin-backend-composition/functions/resolveDevelopmentBackendDirectories.mjs';
 import { readDesktopCdpPort, readDesktopReady } from '../functions/desktopLaunchMarkers.mjs';
-import { idleMs, ProbeError, repoRoot } from '../definitions/probeContract.mjs';
+import { idleMs, probeStartupStageMs, ProbeError, repoRoot } from '../definitions/probeContract.mjs';
 import { connectCdp, evaluate, findPage, waitFor } from '../infrastructure/cdpClient.mjs';
 import { readOptional, readSession, writeSession } from '../infrastructure/instanceStore.mjs';
 import { startIsolatedRenderer } from '../infrastructure/rendererProcess.mjs';
@@ -159,16 +159,16 @@ async function launchDesktop() {
   const identity = await waitFor(() => {
     checkStarting();
     return readProcessTable().get(electron.pid);
-  }, 'Electron 进程身份', 2_000);
+  }, 'Electron 进程身份', probeStartupStageMs.electronIdentity);
   save({ electron: identity });
   observeChildren();
   const port = await waitFor(() => {
     checkStarting();
     // dev 模式把 Chromium sessionData 放到 profile/session，端口以本次 Electron 输出为准。
     return readDesktopCdpPort(readOptional(logs.desktop));
-  }, 'Electron 调试端口', 15_000);
+  }, 'Electron 调试端口', probeStartupStageMs.cdpPort);
   save({ cdpPort: port });
-  await waitFor(() => { checkStarting(); return connectRenderer(); }, '专用 Renderer', 25_000);
+  await waitFor(() => { checkStarting(); return connectRenderer(); }, '专用 Renderer', probeStartupStageMs.renderer);
   const ready = await waitFor(async () => {
     checkStarting();
     const log = readOptional(logs.desktop);
@@ -187,7 +187,7 @@ async function launchDesktop() {
       ({ viewport: { width: innerWidth, height: innerHeight }, plugins: ${plugins} })`);
     if (!facts || (!toy && !['success', 'failed'].includes(facts.plugins))) return false;
     return { ...marker, viewport: facts.viewport, plugins: facts.plugins };
-  }, 'Desktop 就绪', 25_000);
+  }, 'Desktop 就绪', probeStartupStageMs.desktopReady);
   if (!toy && (
     new URL(ready.rendererUrl).origin !== session.viteUrl ||
     realpathSync(ready.profile) !== realpathSync(join(root, 'user-data'))

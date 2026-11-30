@@ -6,7 +6,7 @@
 
 ## 从快照到回归
 
-1. `pnpm -s probe up --size 1400x900` 启动或复用当前 worktree 的 `default` 实例。就绪以首屏出现且 Renderer 插件加载结束为准，加载失败时结果带 `pluginLoad: "failed"`。用 `--name <实例>` 并行验证其他场景。结果中的 `viewport` 是启动时实测的内容区尺寸。如果窗口最小尺寸等约束调整了请求值，`sizeAdjusted` 为 `true`，原请求保存在 `options`。
+1. `pnpm -s probe up --size 1400x900` 启动或复用当前 worktree 的 `default` 实例。就绪以首屏出现且 Renderer 插件加载结束为准，加载失败时结果带 `pluginLoad: "failed"`。启动按阶段计时：Vite、Electron 进程、调试端口、Renderer 连接与 Desktop 就绪各有上限（`definitions/probeContract.mjs` 的 `probeStartupStageMs`），超时报出是哪一步；`up` 的总等待由这些上限相加，不会比看管进程先放弃。用 `--name <实例>` 并行验证其他场景。结果中的 `viewport` 是启动时实测的内容区尺寸。如果窗口最小尺寸等约束调整了请求值，`sizeAdjusted` 为 `true`，原请求保存在 `options`。
 2. 已知 ID 时用 `pnpm -s probe open <ID>` 直接打开对话、文档或项目，省去在界面里逐层寻找。`pnpm -s probe snapshot --grep 设置` 只看相关几行；知道文字时目标直接写 `text=设置`。按返回的 `@n…` 执行 `click`、`hover`，或用 `shot @n… --pad 8` 截取局部。页面刷新后重新取引用。
 3. `pnpm -s probe wait --selector '.project-overview' --state visible` 等业务条件成立。看动画结束画面用 `wait --settle`，看过程用 `record`。
 4. 拖动验收用 `drag --by 80,0 --steps 8 --sample '<求值表达式>' --expect-follow x`。表达式返回分隔线或目标的 CSS 像素坐标，探针比较每一步的值与指针位移。

@@ -2,7 +2,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, openSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defaultOptions, ProbeError, repoRoot } from '../definitions/probeContract.mjs';
+import { defaultOptions, probeStartupMs, ProbeError, repoRoot } from '../definitions/probeContract.mjs';
 import { waitFor } from '../infrastructure/cdpClient.mjs';
 import { cloneWorkspaceData } from '../infrastructure/workspaceClone.mjs';
 import { buildFreshness, ensureFreshBuild } from './probeBuild.mjs';
@@ -121,7 +121,7 @@ async function start(root, options, { fresh = false, noBuild = false, cloneData 
         throw new ProbeError('START_FAILED', launchError ?? '看管进程提前退出', logs.supervisor);
       }
       return current.state === 'ready' && { ...sessionSummary(current), reused: false };
-    }, '探针启动', 45_000);
+    }, '探针启动', probeStartupMs);
   } catch (error) {
     const owner = readSession(root)?.supervisor;
     if (owner?.pid === child.pid) signalOwner(owner, 'SIGTERM');
