@@ -41,20 +41,21 @@ describe('PptDirectionTool', () => {
     expect(first.observation).not.toMatch(/抽签|签池/u);
   });
 
-  it('退回的灵感不再给出；同场景没有别的灵感时改给一套手法', async () => {
+  it('退回的灵感不再给出；同场景的灵感都退回后改给一套手法', async () => {
     const base = { scenario: 'culture', motifs: MOTIFS, requireImages: true, seed: 'fixed-2' };
-    const first = await run(base);
-    if (first.data.kind !== 'inspiration') throw new Error('文化讲座应当给灵感');
-    const rejectedOnce = [{ id: first.data.inspiration.id, reason: '找不到能去背的实物照片' }];
-    const second = await run({ ...base, rejected: rejectedOnce });
-    if (second.data.kind !== 'inspiration') throw new Error('文化讲座还有别的灵感');
-    expect(second.data.inspiration.id).not.toBe(first.data.inspiration.id);
-    expect(second.data.rejectedIds).toEqual([first.data.inspiration.id]);
-
-    const rejectedAll = [...rejectedOnce, { id: second.data.inspiration.id, reason: '照片不够撑起整份稿子' }];
-    const third = await run({ ...base, rejected: rejectedAll });
-    expect(third.data.kind).toBe('card');
-    expect(third.observation).toContain('在 rejected 里写明 id "');
+    const poolSize = (await loadBuiltinInspirations()).length;
+    const rejected: { id: string; reason: string }[] = [];
+    // 内置灵感会陆续增加，这里逐个退回直到改发手法，不写死文化场景有几个灵感。
+    let result = await run(base);
+    while (result.data.kind === 'inspiration') {
+      expect(rejected.map(entry => entry.id)).not.toContain(result.data.inspiration.id);
+      expect(result.data.rejectedIds).toEqual(rejected.map(entry => entry.id));
+      rejected.push({ id: result.data.inspiration.id, reason: '找不到合适的照片' });
+      if (rejected.length > poolSize) throw new Error('退回的灵感又被给了出来');
+      result = await run({ ...base, rejected });
+    }
+    expect(rejected.length).toBeGreaterThan(1);
+    expect(result.observation).toContain('在 rejected 里写明 id "');
   });
 
   it('以数据为主的汇报（没说离不开图片）只给不以照片为主的灵感', async () => {
