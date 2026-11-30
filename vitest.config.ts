@@ -8,12 +8,15 @@ import {
 import {
   projectRendererViteAliases,
 } from './scripts/build/renderer-module-resolution/functions/projectRendererViteAliases.js';
+import { TEST_TIME_BUDGET_DIR_ENV } from './scripts/test-runner/features/test-time-budget/definitions/testTimeBudget.js';
+import { TestTimeBudgetReporter } from './scripts/test-runner/features/test-time-budget/testTimeBudgetReporter.js';
 
 const rendererAliases = projectRendererViteAliases(
   RENDERER_MODULE_RESOLUTION_CATALOG,
   import.meta.dirname,
   'vitest',
 );
+const testTimeBudgetDirectory = process.env[TEST_TIME_BUDGET_DIR_ENV];
 const publicPluginAliases = projectRendererViteAliases(
   RENDERER_MODULE_RESOLUTION_CATALOG.filter(entry => entry.category === 'plugin-renderer-entry'),
   import.meta.dirname,
@@ -25,6 +28,16 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    // 只有本地 CI 设了目录时才挂：记下耗时贴近超时上限的用例。插件配置继承这一段，一起覆盖。
+    // 平时开发与 GitHub 上不设，保持 Vitest 默认报告器。
+    ...(testTimeBudgetDirectory
+      ? {
+          reporters: [
+            'default',
+            new TestTimeBudgetReporter({ directory: testTimeBudgetDirectory, repositoryRoot: import.meta.dirname }),
+          ],
+        }
+      : {}),
     // 测试只从正式源码根发现；开发数据与冻结 checkout 不是当前源码的测试 owner。
     include: ['{src,apps,packages,scripts}/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
     exclude: [
