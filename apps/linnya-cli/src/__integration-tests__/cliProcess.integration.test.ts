@@ -126,6 +126,8 @@ describe('linnya CLI real process -> scripted bridge', { timeout: 30_000 }, () =
     expect(bridge.receivedCommands.filter(request => request.command === 'status')).toHaveLength(explicitRun ? 0 : 1);
   });
 
+  // 上限沿用本组的 30 秒：后端故意拖 5.2 秒，超过客户端给只读请求的默认 5 秒，才能证明 stop 按自己的 --timeout 等待；
+  // 再加真实子进程和 tsx 的启动。曾单独设过 10 秒，比只有启动开销的兄弟用例还紧。
   it('stop 等待超过旧 5 秒限制的后端收尾', async () => {
     const bridge = await createScriptedBridge(async request => {
       if (request.command !== 'stop') throw new Error('expected exact stop');
@@ -137,7 +139,7 @@ describe('linnya CLI real process -> scripted bridge', { timeout: 30_000 }, () =
     expect(result.exitCode).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({ outcome: 'cancelled' });
     expect(bridge.receivedCommands).toHaveLength(1);
-  }, 10_000);
+  });
 
   it.each([['--help'], ['-h'], ['--', '--help']])('帮助可离线使用：%j', async (...args) => {
     const result = await runCliProcess(args, '/missing/connection.json');
