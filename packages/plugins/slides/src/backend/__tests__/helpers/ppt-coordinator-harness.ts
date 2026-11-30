@@ -80,6 +80,16 @@ export function createAgentPathCoordinator(db: Database.Database, placeholderIma
         return { pngBytes: ONE_BY_ONE_PNG, widthPx: 1, heightPx: 1 };
       },
     },
+    // 真实 Brush 在 Renderer 的 WebGL Worker 里画，测试进程里没有：生成一张同像素尺寸的背景色 PNG，
+    // 接管、binding 和清晰度检查照常按真实尺寸走。
+    brushArtworkGenerator: {
+      async generateBrushArtwork(request) {
+        const png = await sharp({
+          create: { width: request.widthPx, height: request.heightPx, channels: 3, background: request.intent.backgroundColor },
+        }).png().toBuffer();
+        return { bytes: new Uint8Array(png), widthPx: request.widthPx, heightPx: request.heightPx };
+      },
+    },
   });
 }
 

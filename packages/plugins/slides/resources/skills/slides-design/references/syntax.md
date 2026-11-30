@@ -291,7 +291,10 @@ inspect 将同一可识别 Frame 内、较低层且完整包住 Text 的未旋�
 arc radius 和 flowLine length 按元素短边百分比解释。需要重复花瓣、树叶或波纹时，用普通 deck.js 循环
 构造 marks 数组，不要寻找 recipe，也不要把循环或 JavaScript 字符串写进 Brush 输入。对象 mark 存入变量
 数组时，JavaScript 会把 `type: "ellipse"` 这类字面量放宽为 `string`；应像示例一样用 JSDoc 标明该数组的
-具体 mark 形状，或直接在 layer 的 `marks` 中写对象字面量，不要用 TypeScript `as` 断言。精确字段、范围、
+具体 mark 形状，或直接在 layer 的 `marks` 中写对象字面量，不要用 TypeScript `as` 断言。`arc` 的角度以度计，
+0° 朝右、逆时针增大（90° 朝上），`startAngle: 0, endAngle: 180` 是上半圆。`watercolor` 默认叠一层散点色斑
+（`scatter`），它从轮廓上抽少数几个顶点连成多边形再晕开：圆、椭圆这类凸形色斑效果自然；山脊、海岸、波浪带
+这类凹形轮廓会在凹口外漏出淡色三角，要写 `scatter: false`。精确字段、范围、
 联合类型和默认值以生成的 [`layoutPrimitives.d.ts`](./layoutPrimitives.d.ts) 为准；完整可执行写法见
 [`brush-artwork.js`](./examples/brush-artwork.js)。
 
