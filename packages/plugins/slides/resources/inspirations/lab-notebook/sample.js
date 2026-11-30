@@ -1,6 +1,7 @@
-// 灵感「实验手记」样张：5 页，可直接运行的独立 source，不与其他示例拼接。
+// 灵感「实验手记」样张：9 页，可直接运行的独立 source，不与其他示例拼接。
 //
-// 颜色、字体、版面骨架就是这个灵感的取值，照用；页型按本稿内容挑，不必五种都用，也可以重复用同一种。
+// 颜色、字体、版面骨架就是这个灵感的取值，照用；页型按本稿内容挑，不必每种都用，也可以重复用同一种。
+// 前两页是两种封面写法，ppt_direction 指定用哪一页，另一页不用。
 // CONTENT 里是带长度提示的占位文字，换成本稿内容；IMAGES 是占位 locator，换成本稿的真实文件，
 // 并把 *_ASPECT 改成真实原图的宽高比（像素宽 / 高）。图解按本稿的机理重画，坐标换算函数照用。
 
@@ -30,7 +31,7 @@ const MONO = "Consolas";        // 图号、编号、坐标、页码
 // 本稿方向声明：照抄进 deck.js，drawId、inspiration.cover 按 ppt_direction 给的写；颜色和字体都从上面的常量取。
 const direction = {
   drawId: "sample",
-  inspiration: { id: "lab-notebook", version: 1, cover: "slide-strips" },
+  inspiration: { id: "lab-notebook", version: 2, cover: "slide-strips" },
   palette: {
     backgrounds: [C.paper],
     ink: C.ink,
@@ -48,6 +49,8 @@ const IMAGES = {
   macroAspect: 1.372,
   detail: "conversation:/assets/REPLACE-detail.jpg",      // 目标页：一张局部特写，放进圆形视野
   detailAspect: 1.641,
+  half: "conversation:/assets/REPLACE-half.jpg",          // 半版图封面：一张满高照片占左半页，竖幅或横幅都行
+  explain: "conversation:/assets/REPLACE-explain.jpg",    // 讲解页：一张能看清结构的照片
 };
 // </images>
 
@@ -63,10 +66,28 @@ const CONTENT = {
     footer: "〈课时 · 用途〉",
     credit: "〈照片来源与许可〉",
   },
+  coverHalf: {
+    course: "〈学科 · 年级 · 章节〉",
+    title: "〈课题〉",  // 2–6 字
+    question: "〈用一个问句点出核心问题〉",  // 16 字内
+    intro: "〈两三句导语：这节课从哪里看起〉",  // 60 字内
+    footer: "〈课时 · 用途〉",
+    credit: "〈照片来源与许可〉",
+  },
   goals: {
     title: "〈这节课的目标〉",
     items: ["〈目标一：动词开头〉", "〈目标二：动词开头〉", "〈目标三：动词开头〉"],  // 24 字内
     lens: "〈圆里放大的是什么〉",  // 12 字内
+    credit: "〈照片来源与许可〉",
+  },
+  explain: {
+    header: "〈课题 · 小节〉",
+    figure: "图 2",
+    title: "〈这一页的结论〉",  // 14 字内
+    paragraphs: ["〈第一段〉", "〈第二段〉"],  // 合计 90 字内
+    term: "〈关键词〉",  // 6 字内
+    termNote: "〈关键词的一句解释〉",  // 24 字内
+    caption: "〈照片是什么〉",  // 16 字内
     credit: "〈照片来源与许可〉",
   },
   stages: {
@@ -95,6 +116,20 @@ const CONTENT = {
     caption: "〈一句结论〉",  // 18 字内
     explain: "〈补充一句〉",  // 24 字内
   },
+  compare: {
+    header: "〈课题 · 小节〉",
+    title: "〈两样东西差在哪〉",  // 14 字内
+    sides: [
+      { name: "〈甲〉", place: "〈一句定位〉" },  // name 8 字内；place 14 字内
+      { name: "〈乙〉", place: "〈一句定位〉" },
+    ],
+    rows: [
+      ["〈比较项〉", "〈甲的情况〉", "〈乙的情况〉"],  // 比较项 4 字内；情况 14 字内
+      ["〈比较项〉", "〈甲的情况〉", "〈乙的情况〉"],
+      ["〈比较项〉", "〈甲的情况〉", "〈乙的情况〉"],
+    ],
+    link: "〈一句话：两者怎样连起来〉",  // 30 字内
+  },
   experiment: {
     number: "实验 01",
     title: "〈实验名〉",  // 10 字内
@@ -107,6 +142,19 @@ const CONTENT = {
       ["结论", "〈说明了什么〉"],  // 24 字内
     ],
     figureNote: "〈装置示意的说明〉",  // 16 字内
+  },
+  experimentSteps: {
+    number: "实验 02",
+    title: "〈实验名〉",  // 10 字内
+    who: "〈人物 · 年份 · 国家〉",
+    year: "〈年份〉",
+    steps: [
+      { name: "〈第一步〉", body: "〈做了什么〉" },  // name 6 字内；body 三行内，每行 8 字
+      { name: "〈第二步〉", body: "〈做了什么〉" },
+      { name: "〈第三步〉", body: "〈做了什么〉" },
+      { name: "〈第四步〉", body: "〈做了什么〉" },
+    ],
+    result: "〈结论：说明了什么〉",  // 36 字内
   },
 };
 // </content>
@@ -181,10 +229,7 @@ function pageNumber(n) {
   return createText({ content: String(n).padStart(2, "0"), role: "page-number", right: 0.45, y: 5.22, fontSize: 10, fontFamily: MONO, color: C.muted });
 }
 
-// ======================================================================
-// 第 1 页 · 封面：一张微距照片切成错落的四条“切片”，左边课题、副题和一条原生公式
-// 四条共用一个画框，画面连续；错落的上下边让它像四张并排的玻片。
-// ======================================================================
+// ---------- 第 1 页 · 封面写法「错落玻片」
 const SLICE_FRAME = { x: 5.1, y: 0.45, w: 4.5, h: 4.75 };
 const SLICE_W = 1.02;
 const SLICE_GAP = 0.14;
@@ -205,10 +250,22 @@ cover.add(
   createText({ content: CONTENT.cover.credit, role: "source", right: 0.4, y: 5.3, fontSize: 8, fontFamily: SANS, color: C.muted }),
 );
 
-// ======================================================================
-// 第 2 页 · 目标页：左边三条编号目标，右边一张特写放进圆形“视野”
-// 编号用等宽字和主色；圆形视野外再套一圈细环，像显微镜里看到的画面。
-// ======================================================================
+// ---------- 第 2 页 · 封面写法「半版图」
+// 左半页一张满高照片出血；右半页像书的扉页：课程标签、大标题、问句副题、一条短线和一段导语。
+const HALF_W = 4.8;
+const coverHalf = createSlide({ slideKey: "cover-half", background: { color: C.paper } });
+coverHalf.add(
+  createImage({ src: IMAGES.half, x: 0, y: 0, w: HALF_W, h: PH, fitMode: "cover" }),
+  createText({ content: CONTENT.coverHalf.course, role: "label", x: 5.3, y: 0.95, fontSize: 12, fontFamily: SANS, color: C.main, letterSpacing: 2 }),
+  createText({ content: CONTENT.coverHalf.title, x: 5.3, y: 1.3, w: 4.3, fontSize: 48, fontWeight: "bold", fontFamily: SANS, color: C.ink }),
+  createText({ content: CONTENT.coverHalf.question, x: 5.3, y: 2.3, w: 4.2, fontSize: 18, fontFamily: SANS, color: C.main }),
+  createShape({ x: 5.4, y: 2.95, w: 0.5, h: 0.035, fill: C.main }),
+  createText({ content: CONTENT.coverHalf.intro, x: 5.3, y: 3.12, w: 4.1, fontSize: 14, fontFamily: SANS, color: C.muted, lineHeight: 1.5 }),
+  createText({ content: CONTENT.coverHalf.footer, role: "label", x: 5.3, y: 4.75, fontSize: 12, fontFamily: SANS, color: C.muted }),
+  createText({ content: CONTENT.coverHalf.credit, role: "source", right: 0.4, y: 5.3, fontSize: 8, fontFamily: SANS, color: C.muted }),
+);
+
+// ---------- 第 3 页 · 目标页
 const LENS = { x: 5.95, y: 0.7, d: 3.55 };
 
 const goals = createSlide({ slideKey: "goals", background: { color: C.paper } });
@@ -226,12 +283,28 @@ CONTENT.goals.items.forEach((item, i) => {
     createText({ content: item, x: 1.45, y: y, w: 3.9, fontSize: 18, fontFamily: SANS, color: C.ink, lineHeight: 1.15 }),
   );
 });
-goals.add(pageNumber(2));
+goals.add(pageNumber(3));
 
-// ======================================================================
-// 第 3 页 · 机理图版：两个阶段的分区 + 输入输出箭头 + 编号标注，结论写成图下的图注
-// 图解是一张装饰 SVG（分区、结构示意、箭头），所有文字都用原生 Text 按同一套图区坐标放上去。
-// ======================================================================
+// ---------- 第 4 页 · 讲解页
+// 文字较多的讲解：左边结论式标题、两段话和一个浅绿底的关键词框；右边一张照片，图号和图注写在照片下面。
+const PHOTO = { x: 5.6, y: 0.75, w: 3.85, h: 3.3 };
+const explain = createSlide({ slideKey: "explain", background: { color: C.paper } });
+explain.add(
+  ...header(CONTENT.explain.header, CONTENT.explain.figure),
+  createText({ content: CONTENT.explain.title, x: 0.6, y: 0.7, w: 4.7, fontSize: 28, fontWeight: "bold", fontFamily: SANS, color: C.ink }),
+  createText({ content: CONTENT.explain.paragraphs.join("\n\n"), x: 0.6, y: 1.45, w: 4.6, fontSize: 14, fontFamily: SANS, color: C.ink, lineHeight: 1.55 }),
+  createShape({ x: 0.7, y: 3.95, w: 4.5, h: 0.85, fill: C.tintMain }),
+  createShape({ x: 0.7, y: 3.95, w: 0.05, h: 0.85, fill: C.main }),
+  createText({ content: CONTENT.explain.term, role: "label", x: 0.85, y: 4.03, fontSize: 12, fontWeight: "bold", fontFamily: SANS, color: C.main }),
+  createText({ content: CONTENT.explain.termNote, x: 0.85, y: 4.32, w: 4.3, fontSize: 14, fontFamily: SANS, color: C.ink }),
+  createImage({ src: IMAGES.explain, x: PHOTO.x, y: PHOTO.y, w: PHOTO.w, h: PHOTO.h, fitMode: "cover" }),
+  createText({ content: CONTENT.explain.figure, role: "label", x: PHOTO.x - 0.1, y: PHOTO.y + PHOTO.h + 0.12, fontSize: 12, fontFamily: MONO, color: C.main }),
+  createText({ content: CONTENT.explain.caption, role: "caption", x: PHOTO.x + 0.45, y: PHOTO.y + PHOTO.h + 0.12, w: PHOTO.w - 0.45, fontSize: 12, fontFamily: SANS, color: C.ink }),
+  createText({ content: CONTENT.explain.credit, role: "source", x: PHOTO.x + 0.45, y: PHOTO.y + PHOTO.h + 0.42, w: PHOTO.w - 0.45, fontSize: 8, fontFamily: SANS, color: C.muted }),
+  pageNumber(4),
+);
+
+// ---------- 第 5 页 · 机理图版
 const F = { x: 0.45, y: 0.6, w: 9.1, h: 3.5 };
 const ZONE_A = { u: 70, v: 70, w: 320, h: 245 };
 const ZONE_B = { u: 530, v: 70, w: 320, h: 245 };
@@ -292,10 +365,7 @@ CONTENT.stages.legend.forEach((text, i) => {
   );
 });
 
-// ======================================================================
-// 第 4 页 · 概念曲线 + 分区底色：先画曲线，再按曲线上的转折点定分区；标注都在各自分区里，不压曲线和轴
-// 曲线、轴和分区线是装饰，文字用原生 Text。关键点用小圆点加一段短引线。
-// ======================================================================
+// ---------- 第 6 页 · 概念曲线 + 分区底色
 const G = { x: 0.9, y: 0.7, w: 8.2, h: 3.2 };
 const ZERO_V = 230;          // 纵轴的零点在图区里的位置（单位 0.01 英寸）
 const SPLIT_U = 426;         // 曲线进入平台的位置，分区就从这里分开
@@ -336,12 +406,40 @@ curve.add(
     createText({ content: z.zone.body, role: "label", x: p.x, y: p.y + 0.27, w: 3.0, fontSize: 12, fontFamily: SANS, color: C.muted }),
   );
 });
-curve.add(...caption(CONTENT.curve.figure, CONTENT.curve.caption, CONTENT.curve.explain), pageNumber(4));
+curve.add(...caption(CONTENT.curve.figure, CONTENT.curve.caption, CONTENT.curve.explain), pageNumber(6));
 
-// ======================================================================
-// 第 5 页 · 实验卡：左边装置示意，右边“问题 / 做法 / 现象 / 结论”四行记录，背后一个淡淡的大年份
-// 这一页标题放在顶上：它是一张记录卡，先说做的是哪个实验。
-// ======================================================================
+// ---------- 第 7 页 · 对照页
+// 两样东西逐项对照：两块浅底面板，颜色照颜色含义（能量一侧用琥珀浅底，主角物质一侧用绿浅底）；面板里每行一个比较项。
+const SIDE_W = 4.3;
+const SIDE_TINT = [C.tintEnergy, C.tintMain];
+const SIDE_INK = [C.energyText, C.main];
+const compare = createSlide({ slideKey: "compare", background: { color: C.paper } });
+compare.add(
+  ...header(CONTENT.compare.header),
+  createText({ content: CONTENT.compare.title, x: 0.6, y: 0.55, w: 8.8, fontSize: 28, fontWeight: "bold", fontFamily: SANS, color: C.ink }),
+);
+CONTENT.compare.sides.forEach((side, i) => {
+  const x = 0.6 + i * (SIDE_W + 0.2);
+  compare.add(
+    createShape({ x: x, y: 1.35, w: SIDE_W, h: 3.3, fill: SIDE_TINT[i] }),
+    createText({ content: side.name, x: x + 0.15, y: 1.5, w: SIDE_W - 0.3, fontSize: 20, fontWeight: "bold", fontFamily: SANS, color: SIDE_INK[i] }),
+    createText({ content: side.place, role: "label", x: x + 0.15, y: 1.95, w: SIDE_W - 0.3, fontSize: 11, fontFamily: SANS, color: C.muted }),
+  );
+  CONTENT.compare.rows.forEach((row, r) => {
+    const y = 2.45 + r * 0.7;
+    compare.add(
+      createShape({ x: x + 0.25, y: y - 0.06, w: SIDE_W - 0.5, h: 0.012, fill: C.rule }),
+      createText({ content: row[0], role: "label", x: x + 0.15, y: y + 0.04, fontSize: 11, fontWeight: "bold", fontFamily: SANS, color: C.muted }),
+      createText({ content: row[i + 1], x: x + 1.0, y: y, w: SIDE_W - 1.1, fontSize: 14, fontFamily: SANS, color: C.ink }),
+    );
+  });
+});
+compare.add(
+  createText({ content: CONTENT.compare.link, x: 0.6, y: 4.78, w: 8.8, fontSize: 14, fontFamily: SANS, color: C.ink }),
+  pageNumber(7),
+);
+
+// ---------- 第 8 页 · 实验卡
 const RIG = { x: 0.6, y: 1.75, w: 3.9, h: 3.2 };
 
 function rigSvg() {
@@ -374,11 +472,38 @@ CONTENT.experiment.rows.forEach((row, i) => {
     createText({ content: row[1], x: 5.75, y: y - 0.03, w: 3.8, fontSize: 14, fontFamily: SANS, color: C.ink, lineHeight: 1.15 }),
   );
 });
-experiment.add(pageNumber(5));
+experiment.add(pageNumber(8));
+
+// ---------- 第 9 页 · 实验卡（步骤版）
+// 没有装置可画时用，和上一种实验卡换着用：顶上同样写实验编号、名称和人物；中间四步横排，Consolas 序号；底部浅绿底写结论。
+const STEP_W = 8.8 / CONTENT.experimentSteps.steps.length;
+const experimentSteps = createSlide({ slideKey: "experiment-steps", background: { color: C.paper } });
+experimentSteps.add(
+  createText({ content: CONTENT.experimentSteps.year, role: "decoration", right: 0.4, y: 0.12, fontSize: 90, fontFamily: "Georgia", color: C.main, opacity: 0.1, lineHeight: 1 }),
+  createText({ content: CONTENT.experimentSteps.number, role: "label", x: 0.6, y: 0.42, fontSize: 12, fontFamily: MONO, color: C.main }),
+  createText({ content: CONTENT.experimentSteps.title, x: 0.6, y: 0.68, w: 6.5, fontSize: 28, fontWeight: "bold", fontFamily: SANS, color: C.ink }),
+  createText({ content: CONTENT.experimentSteps.who, x: 0.6, y: 1.25, w: 6.5, fontSize: 14, fontFamily: SANS, color: C.muted }),
+  createShape({ x: 0.7, y: 2.55, w: 8.7, h: 0.012, fill: C.rule }),
+);
+CONTENT.experimentSteps.steps.forEach((step, i) => {
+  const x = 0.6 + i * STEP_W;
+  experimentSteps.add(
+    createText({ content: "0" + (i + 1), role: "label", x: x, y: 1.95, fontSize: 26, fontFamily: MONO, color: C.main }),
+    createShape({ x: x + 0.1, y: 2.5, w: 0.12, h: 0.12, geometry: "ellipse", fill: C.main }),
+    createText({ content: step.name, x: x, y: 2.75, w: STEP_W - 0.2, fontSize: 14, fontWeight: "bold", fontFamily: SANS, color: C.ink }),
+    createText({ content: step.body, x: x, y: 3.08, w: STEP_W - 0.25, fontSize: 14, fontFamily: SANS, color: C.muted, lineHeight: 1.3 }),
+  );
+});
+experimentSteps.add(
+  createShape({ x: 0.7, y: 4.25, w: 8.7, h: 0.72, fill: C.tintMain }),
+  createText({ content: "结论", role: "label", x: 0.85, y: 4.47, fontSize: 12, fontWeight: "bold", fontFamily: SANS, color: C.main, letterSpacing: 2 }),
+  createText({ content: CONTENT.experimentSteps.result, x: 1.55, y: 4.41, w: 7.7, fontSize: 14, fontFamily: SANS, color: C.ink }),
+  pageNumber(9),
+);
 
 compose({
   title: "灵感 · 实验手记",
-  slides: [cover, goals, stages, curve, experiment],
+  slides: [cover, coverHalf, goals, explain, stages, curve, compare, experiment, experimentSteps],
   theme: {
     colors: { accent1: C.main, accent2: C.energy, accent3: C.water, background: C.paper, text: C.ink, muted: C.muted },
     fonts: { major: SANS, minor: SANS },

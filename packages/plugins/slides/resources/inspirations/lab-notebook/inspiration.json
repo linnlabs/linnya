@@ -1,6 +1,6 @@
 {
   "id": "lab-notebook",
-  "version": 1,
+  "version": 2,
   "name": "实验手记",
   "summary": "像一本干净的实验记录：白底浅网格，颜色各有固定含义，图解讲清过程和机理。",
   "family": "science",
@@ -13,10 +13,7 @@
   "imageUse": "some",
   "accent": "fixed",
   "covers": [
-    {
-      "id": "slide-strips",
-      "name": "错落玻片",
-      "slideKey": "cover"
-    }
+    { "id": "slide-strips", "name": "错落玻片", "slideKey": "cover" },
+    { "id": "half", "name": "半版图", "slideKey": "cover-half" }
   ]
 }
