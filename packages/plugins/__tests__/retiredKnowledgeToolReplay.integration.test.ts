@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { admitProductPluginTools } from '../productToolContracts';
+import { admitProductPluginTools } from 'src/app-hosts/linnya/plugin-registry/productPluginTools';
 import {
   admitCitationsFromConversationSubrunOutput,
   admitCitationsFromConversationToolOutput,

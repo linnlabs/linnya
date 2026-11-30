@@ -1,6 +1,9 @@
 import { compareDottedVersions } from '@app/schemas';
 import { PluginCoreAgentToolSchema, type PluginCoreAgentTool } from '@app/schemas/plugins/manifest';
-import knowledgeManifest from './knowledge/plugin.json';
+// 中文说明：Knowledge 是 Core Agent 接纳插件工具的唯一历史例外（docs/product-model-overview.md）。
+// 这是 Host 对具体插件清单的依赖，记在 .baseline/host-plugin-id-references.txt；其他插件不照此接入。
+// 直接从这里引用，不经插件目录里的中转文件：中转会让插件 ID 门禁看不到这条依赖。
+import knowledgeManifest from '../../../../packages/plugins/knowledge/plugin.json';
 
 /** 产品发行批准的公开声明。此入口只决定当前可授予的能力。 */
 const approvedTools = PluginCoreAgentToolSchema.array().parse(knowledgeManifest.coreAgentTools);

@@ -3,7 +3,7 @@ import { resolveEnabledIds } from '../registeredContributions';
 import { backendPluginRegistry } from '../registry';
 import { registeredBackendPluginDirectories as diskPluginDirsById } from '../registeredPluginDirectories';
 import type { PluginCoreAgentTool } from '@app/schemas/plugins/manifest';
-import { admitProductPluginTools, getProductPluginTools } from '../../../../../packages/plugins/productToolContracts';
+import { admitProductPluginTools, getProductPluginTools } from '../productPluginTools';
 import { decorateCitationSequenceToolContext } from '../../adapters/tools/citationSequenceToolContextDecorator';
 import { decorateCitationRefAllocatorToolContext } from '../../adapters/tools/citationRefAllocatorToolContextDecorator';
 import { platformBackendPlugin } from './platform.backend';

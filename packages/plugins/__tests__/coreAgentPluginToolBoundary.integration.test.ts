@@ -10,8 +10,8 @@ import { backendPluginRegistry } from 'src/app-hosts/linnya/plugin-registry/regi
 import { createRunToolRecoveryPort } from 'src/app-hosts/linnya/application/run-resumption/functions/createRunToolRecoveryPort';
 import { decideUnsettledToolRetry } from 'src/app-hosts/linnya/application/run-resumption/functions/decideUnsettledToolRetry';
 import { clearPluginRuntimeStateForTests, setPluginRuntimeStateForTests } from 'src/app-hosts/linnya/plugin-registry/pluginRuntimeState';
-import { admitProductPluginTools } from '../productToolContracts';
-import { getHistoricalToolCitationFormat } from '../productToolCitationHistory';
+import { admitProductPluginTools } from 'src/app-hosts/linnya/plugin-registry/productPluginTools';
+import knowledgeCitationHistory from '../knowledge/citation-history.json';
 import { knowledgeManifest } from '../knowledge/src/shared';
 
 const approved = admitProductPluginTools(knowledgeManifest.id, knowledgeManifest.version, knowledgeManifest.coreAgentTools);
@@ -65,7 +65,8 @@ describe('Core Agent 与插件工具的边界', () => {
 
   it('发行授权只允许收窄；旧版工具仍能装配，未知写操作不能自报恢复', () => {
     for (const declaration of approved) {
-      if (declaration.citationFormat) expect(getHistoricalToolCitationFormat(declaration.name)).toBe(declaration.citationFormat);
+      // 当前发行的引用工具必须已记进历史名称，工具日后退出授权时旧会话才能按原格式解码。
+      if (declaration.citationFormat) expect(knowledgeCitationHistory[declaration.citationFormat]).toContain(declaration.name);
     }
     expect(admitProductPluginTools('third-party', '0.1.3', knowledgeManifest.coreAgentTools)).toEqual([]);
     expect(admitProductPluginTools('knowledge', '0.1.3')).toHaveLength(4);
