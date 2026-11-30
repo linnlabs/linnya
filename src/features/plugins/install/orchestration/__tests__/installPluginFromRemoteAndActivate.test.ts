@@ -4,12 +4,14 @@ import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import JSZip from 'jszip';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PluginMeta } from '@app/schemas';
 
 import { PluginStateService } from '../../../infrastructure/sqlite/plugin-state.service';
 import { isPluginUserRemoved, markPluginUserRemoved } from '../../functions/pluginRemovalMarker';
 import { installPluginFromRemoteAndActivate } from '../installPluginFromRemoteAndActivate';
+import { reconcilePluginActiveVersions } from '../reconcilePluginActiveVersions';
+import { PluginActiveVersionService } from '../../../infrastructure/sqlite/plugin-active-version.service';
 
 const latestUrl = 'https://download.linnya.com/plugins/mindmap/latest.json';
 const artifactUrl = 'https://download.linnya.com/plugins/mindmap/mindmap-1.1.0.zip';
@@ -387,6 +389,37 @@ describe('installPluginFromRemoteAndActivate', () => {
     expect(new PluginStateService(db).getEnabledIds()).not.toContain('mindmap');
   });
 
+  it('迁移已提交但写 active.json 失败：按已安装返回，下次启动对账续做激活，不会出现“未安装却被加载”', async () => {
+    const zipBuffer = await createPluginZip('1.1.0');
+    // 只让最后一步写指针失败（磁盘满、权限等），前面的检查与迁移照常。
+    const realRename = fs.renameSync;
+    const rename = vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+      if (String(to).endsWith(path.join('mindmap', 'active.json'))) throw new Error('disk full');
+      realRename(from, to);
+    });
+
+    const result = await installPluginFromRemoteAndActivate({
+      db, userPluginRoot, pluginId: 'mindmap', latestManifestUrl: latestUrl,
+      appVersion: '0.0.36', rendererUiVersion: '1.0.0', knownPlugins: [platformMeta, mindmapMeta],
+      fetch: createFetch(zipBuffer),
+      resolveUpgradePlan: ({ pluginId, version }) => ({
+        pluginId, targetVersion: version, ownedTables: ['plugin_owned'],
+        migrations: [{ version: 1, description: 'already applied', up: () => {} }],
+      }),
+    });
+
+    expect(result).toMatchObject({ status: 'installed', version: '1.1.0', restartRequired: true });
+    // 安装状态与 active 账本一致：已安装、账本待续做；卸载标记留到对齐后再清。
+    expect(new PluginStateService(db).getInstalledRecord('mindmap')).toMatchObject({ installed: true, userRemoved: false });
+    expect(new PluginActiveVersionService(db).getRecord('mindmap')).toMatchObject({ activeVersion: '1.1.0' });
+    expect(isPluginUserRemoved(userPluginRoot, 'mindmap')).toBe(true);
+
+    rename.mockRestore();
+    expect(reconcilePluginActiveVersions({ db, userPluginRoot })).toMatchObject([{ pluginId: 'mindmap', status: 'synced' }]);
+    expect(readActivePointer(userPluginRoot)).toEqual({ version: '1.1.0' });
+    expect(isPluginUserRemoved(userPluginRoot, 'mindmap')).toBe(false);
+  });
+
   it('restores missing state and removal marker when activation fails', async () => {
     const zipBuffer = await createPluginZip('1.1.0');
 
@@ -436,5 +469,8 @@ describe('installPluginFromRemoteAndActivate', () => {
     expect(db.prepare("SELECT value FROM plugin_owned WHERE id = 'row-1'").get()).toEqual({
       value: 'before',
     });
+    // 整次安装回滚，active 账本里没有留下能让启动对账写回指针的记录。
+    expect(new PluginActiveVersionService(db).getRecord('mindmap')).toBeNull();
+    expect(reconcilePluginActiveVersions({ db, userPluginRoot })).toEqual([]);
   });
 });
