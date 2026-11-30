@@ -161,7 +161,7 @@ describe('ConversationChatSurface content assembly', () => {
       expect(container.querySelector('.message-window-error')?.textContent?.trim()).toBe('加载对话失败，请求超时，请稍后重试。');
       expect(useClientNoticeStore().entries).toHaveLength(0);
       windowStore.replaceWithSnapshot({
-        conversationId: 'conversation-load', rows: [], latestContextUsage: null,
+        conversationId: 'conversation-load', rows: [], latestContextUsage: null, leadingTurn: null, foldableTurnIds: [],
         revision: 1, hasMoreBefore: false, hasMoreAfter: false,
       });
       await nextTick();

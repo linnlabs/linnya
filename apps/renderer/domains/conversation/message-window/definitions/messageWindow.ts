@@ -1,11 +1,17 @@
-import { CONVERSATION_UI_WINDOW_MAX_ROWS, type ConversationContextUsageSource, type ConversationAnswerCompletionReason } from '@app/schemas';
+import {
+  CONVERSATION_UI_WINDOW_MAX_ROWS,
+  type ConversationAnswerCompletionReason,
+  type ConversationContextUsageSource,
+  type ConversationUiWindowLeadingTurn,
+} from '@app/schemas';
 import type { AnswerMessage, BaseMessage } from '../../types';
 import type { UiMessageDto } from './uiMessagesDto';
 import type { Raw } from 'vue';
 
 export const WINDOW_MAX_ROWS = CONVERSATION_UI_WINDOW_MAX_ROWS;
 
-export type MessageWindowLoadMode = 'tail' | 'before' | 'after' | 'around';
+/** scope：收起范围变了，按新范围重读当前这一段；和翻页一样保留已读的行。 */
+export type MessageWindowLoadMode = 'tail' | 'before' | 'after' | 'around' | 'scope';
 
 /** 只描述当前读取失败；成功接纳或开始新请求时清除，不进入对话历史。 */
 export interface MessageWindowFailure {
@@ -39,6 +45,10 @@ export interface MessageWindowSnapshot {
   readonly conversationId: string;
   readonly rows: readonly WindowMessageRow[];
   readonly latestContextUsage: ConversationContextUsageSource | null;
+  /** 第一行之前最近的一轮；窗口从一轮中段开始时，开头那些行属于它。 */
+  readonly leadingTurn: ConversationUiWindowLeadingTurn | null;
+  /** 后端判定可收起的轮次；没点开的那些，过程行不在窗口里。 */
+  readonly foldableTurnIds: readonly string[];
   readonly hasMoreBefore: boolean;
   readonly hasMoreAfter: boolean;
   readonly prevCursor?: number;
@@ -51,6 +61,10 @@ export interface MessageWindowStateSnapshot {
   readonly status: MessageWindowStatus;
   readonly rows: readonly WindowMessageRow[];
   readonly latestContextUsage: ConversationContextUsageSource | null;
+  /** 第一行之前最近的一轮；窗口从一轮中段开始时，开头那些行属于它。 */
+  readonly leadingTurn: ConversationUiWindowLeadingTurn | null;
+  /** 后端判定可收起的轮次；没点开的那些，过程行不在窗口里。 */
+  readonly foldableTurnIds: readonly string[];
   readonly hasMoreBefore: boolean;
   readonly hasMoreAfter: boolean;
   readonly prevCursor?: number;
@@ -65,6 +79,8 @@ export interface MessageWindowState {
   status: MessageWindowStatus;
   rows: StoredWindowMessageRow[];
   latestContextUsage: ConversationContextUsageSource | null;
+  leadingTurn: ConversationUiWindowLeadingTurn | null;
+  foldableTurnIds: readonly string[];
   hasMoreBefore: boolean;
   hasMoreAfter: boolean;
   prevCursor?: number;

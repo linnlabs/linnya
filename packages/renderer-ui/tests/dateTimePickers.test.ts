@@ -20,9 +20,14 @@ function mountPicker(render: () => VNode): HTMLDivElement {
   return host;
 }
 
-async function waitForLeaveTransition(): Promise<void> {
-  await new Promise<void>(resolve => window.setTimeout(resolve, 200));
-  await nextTick();
+/**
+ * 等面板离场结束、从页面上移除。离场过渡要走几帧，机器忙时帧来得慢：
+ * 固定等一段时间会偶发失败，所以等的是“面板已移除”这个结果本身。
+ */
+async function waitForPanelClosed(selector: string): Promise<void> {
+  await vi.waitFor(() => {
+    expect(document.querySelector(selector)).toBeNull();
+  }, { timeout: 5_000 });
 }
 
 function require$<T extends Element>(type: new () => T, root: ParentNode, selector: string): T {
@@ -141,7 +146,7 @@ describe('SimpleDatePicker', () => {
     expect(document.activeElement?.getAttribute('data-date')).toBe('2026-09-10');
 
     require$(HTMLButtonElement, panel, '[data-date="2026-09-15"]').click();
-    await waitForLeaveTransition();
+    await waitForPanelClosed('.sdp-panel');
 
     expect(modelValue.value).toEqual(new Date(2026, 8, 15, 14, 27, 45, 321));
     expect(document.querySelector('.sdp-panel')).toBeNull();
@@ -159,7 +164,7 @@ describe('SimpleDatePicker', () => {
     expect(document.querySelector('.sdp-panel')).not.toBeNull();
 
     document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-    await waitForLeaveTransition();
+    await waitForPanelClosed('.sdp-panel');
     expect(document.querySelector('.sdp-panel')).toBeNull();
   });
 
@@ -173,7 +178,7 @@ describe('SimpleDatePicker', () => {
     await nextTick();
 
     pressEscape();
-    await waitForLeaveTransition();
+    await waitForPanelClosed('.sdp-panel');
     expect(document.querySelector('.sdp-panel')).toBeNull();
     expect(closeModal).not.toHaveBeenCalled();
     expect(onUpdate).not.toHaveBeenCalled();
@@ -254,7 +259,7 @@ describe('TimePicker', () => {
     expect(options.find(option => option.getAttribute('aria-selected') === 'true')?.textContent).toBe('09:00');
 
     options.find(option => option.textContent === '21:30')?.click();
-    await waitForLeaveTransition();
+    await waitForPanelClosed('.linnya-time-picker__panel');
     expect(picker.updates).toEqual([new Date(2026, 8, 10, 21, 30)]);
     expect(picker.input.value).toBe('21:30');
     expect(document.querySelector('.linnya-time-picker__panel')).toBeNull();
@@ -285,7 +290,7 @@ describe('TimePicker', () => {
     await nextTick();
 
     pressEscape();
-    await waitForLeaveTransition();
+    await waitForPanelClosed('.linnya-time-picker__panel');
     expect(input.value).toBe('09:00');
     expect(document.querySelector('.linnya-time-picker__panel')).toBeNull();
     expect(onUpdate).not.toHaveBeenCalled();
@@ -300,7 +305,7 @@ describe('TimePicker', () => {
     expect(document.querySelector('.linnya-time-picker__panel')).not.toBeNull();
 
     document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-    await waitForLeaveTransition();
+    await waitForPanelClosed('.linnya-time-picker__panel');
     expect(document.querySelector('.linnya-time-picker__panel')).toBeNull();
     expect(picker.updates).toEqual([]);
   });

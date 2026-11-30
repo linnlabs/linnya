@@ -15,6 +15,8 @@ import type {
   CanvasTagsResult,
 } from '@plugin/canvas/shared';
 import type { CanvasDocumentPort } from '../features/canvasDocument';
+import type { CanvasCardContentIdentity } from '../features/cardMedia';
+import type { CanvasRasterMemory } from '../features/rasterMemory';
 import type { CanvasArrangementPort } from '../features/layoutCommands';
 import type { CanvasRestoredMessage } from './canvasHistoryRestoration';
 export type CanvasViewportSize = Pick<CanvasRectangle, 'width' | 'height'>;
@@ -32,8 +34,16 @@ export interface CanvasSurfacePorts {
   createEditor(options: EmbeddedMarkdownEditorOptions): EmbeddedMarkdownEditor;
   markDirty(dirty: boolean): void;
   subscribeRestored(listener: (message: CanvasRestoredMessage) => void): () => void;
-  createContent?(card: CanvasCard, signal: AbortSignal): Promise<HTMLElement>;
-  readContentKey?(card: CanvasCard): string;
+  /** scale 是出图像素与卡片 CSS 像素之比，文档卡据此取够清晰的图片。 */
+  createContent?(card: CanvasCard, signal: AbortSignal, scale: number): Promise<HTMLElement>;
+  readContentIdentity?(card: CanvasCard): CanvasCardContentIdentity;
+  /** 见 CanvasCardContent.referencesVisible。 */
+  readReferencesVisible?(card: CanvasCard): boolean | null;
+  readReferences?(card: CanvasCard): readonly string[];
+  /** 上次打开时记住的卡面；不提供时每次打开都从占位开始。 */
+  readonly rasterMemory?: CanvasRasterMemory;
+  /** 内容还在读取的卡；读完会经 subscribeContent 通知。 */
+  readContentLoading?(card: CanvasCard): boolean;
   readDocumentTitles?(): ReadonlyMap<string, string>;
   readThumbnailCards?(cards: readonly CanvasCard[]): ReadonlySet<CanvasCardId>;
   refreshVisibleContent?(cards: readonly CanvasCard[]): void;

@@ -98,6 +98,44 @@ describe('runImageSearch', () => {
     expect(result.observation).toContain('BEGIN_UNTRUSTED_WEB_CONTENT');
   });
 
+  it('原图不超过下载档的 Commons 候选也有界面缩略图：宽于 330 拼标准 330 档，更小用原图', async () => {
+    // 照 Commons API 的真实返回：原图不超过 1920 宽时 thumburl 是带跟踪参数的原图地址，
+    // thumbwidth 仍报请求的 1920，原图宽度只在 width 里。
+    const original = (title: string, width: number, extra: Partial<CommonsImageItem> = {}) => commons(title, {
+      imageUrl: `https://upload.wikimedia.org/wikipedia/commons/a/ab/${title}.jpg?utm_source=commons.wikimedia.org&utm_content=original`,
+      thumbUrl: `https://upload.wikimedia.org/wikipedia/commons/a/ab/${title}.jpg?utm_source=commons.wikimedia.org&utm_content=thumbnail_unscaled`,
+      thumbWidth: 1920,
+      width,
+      height: Math.round(width * 0.75),
+      ...extra,
+    });
+    const output = await runImageSearch({ query: 'bronze', max_results: 4 }, { conversationId: 'conversation-1' }, {
+      imageSources: new ImageSourceRegistry(),
+      searchCommons: async () => ({
+        tookMs: 1,
+        items: [
+          original('Medium', 1200),
+          original('Tiny', 300),
+          original('Elsewhere', 800, {
+            imageUrl: 'https://upload.wikimedia.org/wikipedia/en/a/ab/Elsewhere.jpg',
+            thumbUrl: 'https://upload.wikimedia.org/wikipedia/en/a/ab/Elsewhere.jpg',
+          }),
+        ],
+      }),
+      searchOpenverse: async () => ({ tookMs: 1, items: [] }),
+    });
+    const candidates = ImageSearchResultSchema.parse(JSON.parse(output)).data.candidates;
+    const byTitle = new Map(candidates.map(candidate => [candidate.title, candidate]));
+
+    expect(byTitle.get('Medium')).toMatchObject({
+      download_url: 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Medium.jpg',
+      thumbnail_url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Medium.jpg/330px-Medium.jpg',
+    });
+    expect(byTitle.get('Tiny')?.thumbnail_url).toBe('https://upload.wikimedia.org/wikipedia/commons/a/ab/Tiny.jpg');
+    // 不是 Commons 标准原图路径时认不出缩略图位置，不猜。
+    expect(byTitle.get('Elsewhere')?.thumbnail_url).toBeUndefined();
+  });
+
   it('commercial_only 去掉非商用许可；一个来源失败时照常返回另一个并标出失败', async () => {
     // 没有对话身份（独立基准）时不记来源：记录只属于某个对话。
     const registry = new ImageSourceRegistry();

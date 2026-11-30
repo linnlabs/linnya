@@ -71,7 +71,7 @@ onMounted(async () => {
     const document = createCanvasDocumentPort();
     const value = await createCanvasSurface({ host, editorHost, stagingHost, documentId: props.documentId }, {
       document: { ...document, async changes(documentId, afterSequence) { const update = await document.changes(documentId, afterSequence); if (!disposed) emit('synchronized', update); return update; } }, arrangement: createCanvasArrangementPort(), createEditor: createEmbeddedMarkdownEditor, subscribeRestored: subscribeCanvasRestored,
-      createContent: cards.create, readContentKey: cards.contentKey, readDocumentTitles: cards.documentTitles, refreshVisibleContent: cards.refreshVisible, readThumbnailCards: cards.thumbnailCards,
+      createContent: cards.create, readContentIdentity: cards.contentIdentity, readDocumentTitles: cards.documentTitles, refreshVisibleContent: cards.refreshVisible, readThumbnailCards: cards.thumbnailCards,
       refreshReferences: cards.refreshReferences, subscribeContent: cards.subscribe, resolveImageSource: cards.resolveImageSource, retryContent: cards.retry, markDirty: value => { dirty.value = value; },
     });
     if (disposed) { value.destroy(); cards.dispose(); return; }

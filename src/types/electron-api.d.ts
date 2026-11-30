@@ -120,6 +120,9 @@ declare global {
       'document-preview:read': (
         request: import('@app/schemas').DocumentPreviewRequest
       ) => Promise<unknown>;
+      'document-preview:read-image': (
+        request: import('@app/schemas').DocumentPreviewImageRequest
+      ) => Promise<unknown>;
       'document-history:list': (request: { documentId: string }) => Promise<unknown>;
       'document-history:restore': (
         request: import('@app/schemas').DocumentVersionRestoreRequest
@@ -270,6 +273,8 @@ declare global {
         } & SystemOperationFailureFields
       >;
       scheduledTasks: ReturnType<typeof import('../electron-main/preload/modules/scheduled-tasks-preload').buildScheduledTasksPreloadApi>;
+      conversationAttention: ReturnType<typeof import('../electron-main/preload/modules/conversation-attention-preload').buildConversationAttentionPreloadApi>;
+      agentSkillSetup: ReturnType<typeof import('../electron-main/preload/modules/agent-skill-setup-preload').buildAgentSkillSetupPreloadApi>;
       listConversationRunDocumentChanges: (
         request: import('@app/schemas').ConversationRunDocumentChangesRequest
       ) => Promise<unknown>;

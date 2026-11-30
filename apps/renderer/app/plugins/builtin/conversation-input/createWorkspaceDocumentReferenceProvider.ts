@@ -3,13 +3,7 @@ import type {
   ConversationReferenceCandidate,
   ConversationReferenceProviderContribution,
 } from '@linnya/plugin-host-contract/renderer';
-import type {
-  OperationResult,
-  RecentDocumentDTO,
-} from '@/shared/ipc/workspaceGateway';
-import type { WorkspaceNode } from '@/domains/workspace/store';
-import { filterProjectTreeByName } from '@/domains/workspace/functions/filterProjectTreeByName';
-import { resolveWorkspaceNodeDisplayName } from '@/domains/workspace/functions/resolveWorkspaceNodeDisplayName';
+import type { DocumentReferenceCandidate } from '@app/schemas';
 
 export const WORKSPACE_DOCUMENT_REFERENCE_PROVIDER_ID = 'workspace-document';
 export const WORKSPACE_DOCUMENT_REFERENCE_KIND = 'workspace-document';
@@ -21,14 +15,16 @@ interface WorkspaceDocumentTypePresentation {
 
 export interface WorkspaceDocumentReferenceProviderPorts {
   readonly getCurrentProjectId: () => string | null;
-  readonly getLoadedProjectTree: () => {
-    readonly projectId: string | null;
-    readonly nodes: WorkspaceNode[];
-  };
-  readonly getRecentDocuments: (args: {
+  /**
+   * 当前项目里按名称查文档；关键字为空时按最近打开的顺序返回。
+   * 用的是与正文行内 @ 相同的后端查询，覆盖整个项目。不能改回读侧栏的文件树：
+   * 文件树按展开懒加载，没展开过的文件夹里的文档不在里面，会搜不到。
+   */
+  readonly searchDocuments: (input: {
     readonly projectId: string;
+    readonly keyword: string;
     readonly limit: number;
-  }) => Promise<OperationResult<RecentDocumentDTO[]>>;
+  }) => Promise<readonly DocumentReferenceCandidate[]>;
   readonly resolveDocumentType: (nodeType: string) => WorkspaceDocumentTypePresentation | null;
 }
 
@@ -49,7 +45,7 @@ function normalizeSearchText(value: string): string {
   return value.trim().toLocaleLowerCase();
 }
 
-function scoreTreeCandidate(label: string, keyword: string): number {
+function scoreNameMatch(label: string, keyword: string): number {
   const normalizedLabel = normalizeSearchText(label);
   const normalizedKeyword = normalizeSearchText(keyword);
   if (!normalizedKeyword) return 0;
@@ -57,15 +53,6 @@ function scoreTreeCandidate(label: string, keyword: string): number {
   if (normalizedLabel.startsWith(normalizedKeyword)) return 200;
   if (normalizedLabel.includes(normalizedKeyword)) return 100;
   return 0;
-}
-
-function flattenDocumentNodes(nodes: readonly WorkspaceNode[]): WorkspaceNode[] {
-  const documents: WorkspaceNode[] = [];
-  for (const node of nodes) {
-    if (node.type !== 'folder') documents.push(node);
-    if (node.children) documents.push(...flattenDocumentNodes(node.children));
-  }
-  return documents;
 }
 
 function toCandidate(
@@ -83,54 +70,6 @@ function toCandidate(
     documentType: source.nodeType,
     score: source.score,
   };
-}
-
-function createTreeCandidates(
-  tree: WorkspaceNode[],
-  projectId: string,
-  keyword: string,
-  ports: WorkspaceDocumentReferenceProviderPorts,
-): ConversationReferenceCandidate[] {
-  return flattenDocumentNodes(filterProjectTreeByName(tree, keyword))
-    .map((node) => {
-      const label = resolveWorkspaceNodeDisplayName(node, node.id);
-      return toCandidate({
-        id: node.id,
-        name: label,
-        nodeType: node.type,
-        projectId,
-        score: scoreTreeCandidate(label, keyword),
-      }, ports);
-    })
-    .filter((candidate): candidate is WorkspaceDocumentReferenceCandidate => candidate !== null);
-}
-
-function createRecentCandidates(
-  documents: readonly RecentDocumentDTO[],
-  projectId: string,
-  ports: WorkspaceDocumentReferenceProviderPorts,
-): ConversationReferenceCandidate[] {
-  return documents
-    .map((document, index) => toCandidate({
-      id: document.id,
-      name: document.name,
-      nodeType: document.type,
-      projectId,
-      score: 1_000 - index,
-    }, ports))
-    .filter((candidate): candidate is WorkspaceDocumentReferenceCandidate => candidate !== null);
-}
-
-function mergeCandidates(
-  primary: readonly ConversationReferenceCandidate[],
-  secondary: readonly ConversationReferenceCandidate[],
-  limit: number,
-): ConversationReferenceCandidate[] {
-  const candidatesById = new Map<string, ConversationReferenceCandidate>();
-  for (const candidate of [...primary, ...secondary]) {
-    if (!candidatesById.has(candidate.id)) candidatesById.set(candidate.id, candidate);
-  }
-  return Array.from(candidatesById.values()).slice(0, limit);
 }
 
 function buildWorkspaceDocumentReferenceText(label: string, inode: string): string {
@@ -168,26 +107,19 @@ export function createWorkspaceDocumentReferenceProvider(
       const projectId = ports.getCurrentProjectId();
       if (!projectId) return [];
 
-      const loadedTree = ports.getLoadedProjectTree();
-      const treeCandidates = loadedTree.projectId === projectId
-        ? createTreeCandidates(loadedTree.nodes, projectId, keyword, ports)
-        : [];
-      if (keyword.trim()) return treeCandidates.slice(0, limit);
-
-      const recentResult = await ports.getRecentDocuments({ projectId, limit });
-      if (!recentResult.success) {
-        console.warn('[workspaceDocumentReferenceProvider] 最近文档读取失败', {
+      const documents = await ports.searchDocuments({ projectId, keyword: keyword.trim(), limit });
+      // 查询期间切了项目：旧项目的候选不能出现在新项目的列表里。
+      if (ports.getCurrentProjectId() !== projectId) return [];
+      return documents
+        .map(document => toCandidate({
+          id: document.documentId,
+          name: document.title,
+          nodeType: document.nodeType,
           projectId,
-          error: recentResult.error,
-        });
-        return treeCandidates.slice(0, limit);
-      }
-
-      return mergeCandidates(
-        createRecentCandidates(recentResult.data, projectId, ports),
-        treeCandidates,
-        limit,
-      );
+          // 完全匹配、开头匹配排前；同档保持后端给的最近打开顺序。
+          score: scoreNameMatch(document.title, keyword),
+        }, ports))
+        .filter((candidate): candidate is WorkspaceDocumentReferenceCandidate => candidate !== null);
     },
     resolveReference: (candidate) => {
       const workspaceCandidate = readWorkspaceDocumentCandidate(candidate);

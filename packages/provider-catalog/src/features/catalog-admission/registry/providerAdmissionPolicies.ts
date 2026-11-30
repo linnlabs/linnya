@@ -99,6 +99,9 @@ export const PROVIDER_ADMISSION_POLICIES: readonly ProviderAdmissionPolicy[] = [
     setup_fields: [API_KEY_FIELD],
     model_discovery: 'bundled',
     online_model_discovery: { protocol: 'openai' },
+    // 2026-11-29：models.dev 把 openai 下的 gpt-image 全标为 deprecated，2.5 系列尚未收录，
+    // 所以当前同步出的生图名单为空；上游补齐后自动出现，不在本地维护模型表。
+    image_generation: { route_profile_id: 'openai_image_generation' },
     runtime_binding: {
       endpoint_id: 'openai',
       default_base_url: 'https://api.openai.com/v1',
@@ -145,7 +148,13 @@ export const PROVIDER_ADMISSION_POLICIES: readonly ProviderAdmissionPolicy[] = [
       requires_provider_override_review: true,
       // 2026-10-15：Go 新增原生 Google surface，但当前连接只有 bearer auth，
       // Google factory 要求 api_key；完成模型级认证合同及长输出验收后才能解除排除。
-      excluded_model_ids: ['gemini-4-argon-contributor'],
+      // 2026-11-29：正式版 gemini-4-argon 同理。
+      excluded_model_ids: ['gemini-4-argon-contributor', 'gemini-4-argon'],
+      // 2026-11-29：models.dev 开始给 Go 的每个模型标注协议路径。官方文档（/docs/go、/docs/console/harnesses）
+      // 列出 /openai/v1 为 OpenAI 兼容前缀，且说明所有文本模型都能经其他协议调用；只写这个路径的模型
+      // 与过去未标注时一样走默认 openai_compatible_chat。无凭据探测旧 /go/v1 与新前缀返回相同，
+      // 运行时 base URL 暂不迁移；改用新前缀需带 Key 实测后单独变更。
+      default_route_override_api_urls: ['https://opencode.ai/inference/go/openai/v1'],
     },
     runtime_binding: {
       endpoint_id: 'opencode-go',
@@ -170,7 +179,6 @@ export const PROVIDER_ADMISSION_POLICIES: readonly ProviderAdmissionPolicy[] = [
         // https://opencode.ai/docs/go/#endpoints；弃用模型必须显式移除，不能自动忽略失效绑定。
         ...[
           'grok-4.7',
-          'grok-4.6',
           'gpt-6-luna',
           'gpt-5.6-luna',
           'muse-spark-1.3-contributor',
@@ -180,10 +188,12 @@ export const PROVIDER_ADMISSION_POLICIES: readonly ProviderAdmissionPolicy[] = [
           base_url: 'https://opencode.ai/inference/go/v1',
           route_profile_id: 'openai_responses' as const,
         })),
+        // 2026-11-29：grok-4.6、minimax-m2.7 已被上游弃用，按规则显式移除；qwen4-max 与 qwen3.8 同族，
+        // 上游标注原生 Anthropic surface，沿用同一 route。
         ...[
           'claude-haiku-5-5',
           'minimax-m3',
-          'minimax-m2.7',
+          'qwen4-max',
           'qwen3.8-max',
           'qwen3.8-flash',
           'qwen3.7-plus',
@@ -224,8 +234,12 @@ export const PROVIDER_ADMISSION_POLICIES: readonly ProviderAdmissionPolicy[] = [
     model_admission: {
       // 2026-10-15：Gemini 4 的正式 SDK 支持同时引入自动长输出续传。
       // 当前 adapter 保持单请求 attempt；完成该协议升级验收后再接纳原生 Gemini 4。
-      excluded_model_ids: ['gemini-4-argon'],
+      // 2026-11-29：Lyria 是音乐生成模型。models.dev 没给它标 type，输出 text|audio 与可以文字对话的
+      // 全模态模型（如 qwen3-omni-flash）同形，无法按上游结构化事实区分，只能逐个排除；
+      // 上游补上非对话 type 后删除这两项。
+      excluded_model_ids: ['gemini-4-argon', 'lyria-3-clip-preview', 'lyria-3-pro-preview'],
     },
+    image_generation: { route_profile_id: 'google_image_generation', model_id_prefix: 'gemini-' },
     runtime_binding: {
       endpoint_id: 'google',
       default_base_url: 'https://generativelanguage.googleapis.com/v1beta',
@@ -379,6 +393,7 @@ export const PROVIDER_ADMISSION_POLICIES: readonly ProviderAdmissionPolicy[] = [
     setup_fields: [API_KEY_FIELD],
     model_discovery: 'bundled',
     model_admission: { requires_tool_call: true },
+    image_generation: { route_profile_id: 'xai_image_generation' },
     runtime_binding: {
       endpoint_id: 'xai',
       default_base_url: 'https://api.x.ai/v1',

@@ -52,6 +52,17 @@ module.exports = {
     'value-keyword-case': null,
     'value-no-vendor-prefix': null,
     'linnya/no-legacy-style-tokens': true,
+    // 以 html/body/:root 为锚点的 :has 会让页面里任何一次节点增删都重算所有 :has 规则涉及的后代样式，
+    // 长文档下每次几十毫秒。全局状态用根元素上的类名或属性表达。
+    'selector-disallowed-list': [
+      [/^\s*(?:html\s+)?(?:html|body|:root)(?![\w-])[^\s>+~]*:has\(/],
+      {
+        splitList: true,
+        severity: 'error',
+        message:
+          '不要在 html/body/:root 上使用 :has()：任何节点增删都会触发整页相关样式重算；改用根元素上的类名或属性',
+      },
+    ],
     'scale-unlimited/declaration-strict-value': [
       [
         'color',

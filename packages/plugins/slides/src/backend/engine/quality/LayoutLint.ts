@@ -15,6 +15,7 @@ import type { TextMeasureInput } from '@plugin/backend/textMeasurement';
 import {
   annotateLineNodeSemantics,
   hasDecorativeRole,
+  hasTranslucentPaint,
   classifyOverlap,
   intersectionBox,
   isThinDecorativeShape,
@@ -239,6 +240,7 @@ export class LayoutLint {
       zIndex: element.zIndex,
       opacity: element.opacity,
       semanticRole: element.semanticRole,
+      translucentFill: hasTranslucentPaint(element.shapeVisual?.paint),
     })));
     for (let i = 0; i < elements.length; i++) {
       for (let j = i + 1; j < elements.length; j++) {

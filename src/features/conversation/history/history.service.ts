@@ -48,7 +48,7 @@ import type { RunFinalAnswerResult } from '../../../app-hosts/linnya/adapters/pe
 import { Logger } from '../../../shared/logger';
 import { decodeConversationListCursor } from '../../../app-hosts/linnya/adapters/persistence/event-store/conversation-list-cursor';
 import { RUNTIME_EVENT_TYPES_NEVER_REPLAYED_TO_UI } from '@linnlabs/linnkit/runtime-kernel/events';
-import type { ConversationContextUsage, ConversationSelectedAgentId, ConversationUiWindowRefreshQuery } from '@app/schemas';
+import type { ConversationContextUsage, ConversationSelectedAgentId, ConversationUiWindowRefreshRange, ConversationUiWindowCollapseScope } from '@app/schemas';
 import type { ConversationDeletionPort } from './definitions/conversationDeletionPort';
 import type { ConversationCleanupStatusPort } from './definitions/conversationCleanupStatusPort';
 import type { ConversationCleanupRetryOutcome } from '@app/schemas';
@@ -211,42 +211,50 @@ export class HistoryService {
 
   async readUiMessagesRefresh(
     conversationId: string,
-    query: ConversationUiWindowRefreshQuery,
+    query: ConversationUiWindowRefreshRange,
+    scope?: ConversationUiWindowCollapseScope,
   ): Promise<UiMessagesRefreshResponse> {
     assertConversationId(conversationId);
-    return this.repository.readUiMessagesRefresh(conversationId, query);
+    return this.repository.readUiMessagesRefresh(conversationId, query, scope);
   }
 
-  async readUiMessagesTail(conversationId: string, limit: number): Promise<UiMessagesWindowResponse> {
+  async readUiMessagesTail(
+    conversationId: string,
+    limit: number,
+    scope?: ConversationUiWindowCollapseScope,
+  ): Promise<UiMessagesWindowResponse> {
     assertConversationId(conversationId);
-    return this.repository.readUiMessagesTail(conversationId, limit);
+    return this.repository.readUiMessagesTail(conversationId, limit, scope);
   }
 
   async readUiMessagesBefore(
     conversationId: string,
     cursor: number,
     limit: number,
+    scope?: ConversationUiWindowCollapseScope,
   ): Promise<UiMessagesWindowResponse> {
     assertConversationId(conversationId);
-    return this.repository.readUiMessagesBefore(conversationId, cursor, limit);
+    return this.repository.readUiMessagesBefore(conversationId, cursor, limit, scope);
   }
 
   async readUiMessagesAfter(
     conversationId: string,
     cursor: number,
     limit: number,
+    scope?: ConversationUiWindowCollapseScope,
   ): Promise<UiMessagesWindowResponse> {
     assertConversationId(conversationId);
-    return this.repository.readUiMessagesAfter(conversationId, cursor, limit);
+    return this.repository.readUiMessagesAfter(conversationId, cursor, limit, scope);
   }
 
   async readUiMessagesAround(
     conversationId: string,
     anchorMessageId: string,
     limit: number,
+    scope?: ConversationUiWindowCollapseScope,
   ): Promise<UiMessagesWindowResponse> {
     assertConversationId(conversationId);
-    return this.repository.readUiMessagesAround(conversationId, anchorMessageId, limit);
+    return this.repository.readUiMessagesAround(conversationId, anchorMessageId, limit, scope);
   }
 
   async readRunFinalAnswer(

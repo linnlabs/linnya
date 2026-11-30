@@ -8,7 +8,8 @@ import { GenerateImageTool } from '../GenerateImageTool';
 import { ImageGenerationModelNotConfiguredError } from '../definitions/imageGenerationToolFailure';
 import type { ToolContext } from '../../types';
 
-vi.mock('src/app-hosts/linnya/application/image-generation', () => ({
+vi.mock('src/app-hosts/linnya/application/image-generation', async importOriginal => ({
+  ...(await importOriginal<typeof import('src/app-hosts/linnya/application/image-generation')>()),
   generateAndPublishImages: vi.fn(),
 }));
 

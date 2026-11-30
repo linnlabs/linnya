@@ -1,4 +1,4 @@
-import type { ConversationUiWindowRefreshQuery } from '@app/schemas';
+import type { ConversationUiWindowRefreshRange } from '@app/schemas';
 import type { UiMessagesWindowDto, UiMessagesRefreshDto } from './uiMessagesDto';
 
 export type MessageWindowRequestStage = 'request' | 'http' | 'response-json' | 'response-contract';
@@ -16,7 +16,7 @@ export class MessageWindowRequestError extends Error {
 }
 
 export interface MessageWindowApiPort {
-  readRefresh(conversationId: string, query: ConversationUiWindowRefreshQuery): Promise<UiMessagesRefreshDto>;
+  readRefresh(conversationId: string, query: ConversationUiWindowRefreshRange): Promise<UiMessagesRefreshDto>;
   readTail(conversationId: string, limit: number): Promise<UiMessagesWindowDto>;
   readBefore(conversationId: string, cursor: number, limit: number): Promise<UiMessagesWindowDto>;
   readAfter(conversationId: string, cursor: number, limit: number): Promise<UiMessagesWindowDto>;

@@ -19,6 +19,7 @@
 - **并行但不放松**：任务之间按声明的调度类别并行，任务内部仍按工作流顺序执行；测试分片合并为一次多 worker 运行。见下文“并行与串行”。
 - **证据**：失败任务的 `upload-artifact` 路径会从干净检出复制到日志目录。
 - **失败摘要**：每个真正执行并失败的步骤，在回执里带一份有长度上限的 `failureDigest`，终端也打印它，代替整段日志末尾。内容是失败用例、断言消息和报错位置（只读 vitest 在全部用例跑完后输出的失败段落，测试自己打印的错误与警告不会混进来）、步骤日志末尾若干行，以及两个诊断信号：`networkFailure`（构建脚本重试用尽后写下的 `[network-failure]` 标记，见[构建与测试](../../../../docs/development/build-and-test.md)）和隔离重跑结果。失败类别直接看步骤的调度类别 `kind`，不另做日志分类。
+- **用例耗时预算（只做提示）**：见下文“用例耗时预算”。
 - **失败用例隔离重跑（只做诊断）**：合并测试失败、且解析出的失败文件不超过 10 个时，等所有步骤结束、机器上没有其他步骤在跑，再用同一条 vitest 命令、1 个 worker 把这些文件串行跑一次，结果记在该步骤摘要的 `isolatedRerun`。本轮结论不变，仍判失败：重跑通过说明多半是负载下的偶发，反复出现就把它改为独占执行；仍失败说明是确定性失败。
 
 ## 平台怎么取舍
@@ -47,6 +48,16 @@
 **回执**：`summary.json` 的 `results` 仍为计划里的每一步（含每个分片）各记一条：合并分片的每一条都带 `mergedRun`，非主分片带 `reusedFrom`；`mergedTestRuns` 记录覆盖的分片、各分片原命令、实际命令、worker 数和 vitest 汇总行。失败按真正执行的那一步只算一次。`schedule` 记录核数、并行上限和 worker 数。
 
 **进程回收**：每一步在自己的进程组里运行；命令退出后回收组里残留的子进程，中断时整组 SIGTERM，宽限期后 SIGKILL，等所有组退出再回收检出。
+
+## 用例耗时预算
+
+GitHub 的 macOS 测试分片（2 个 worker）比本机慢 4–5 倍，本机 1 秒多的用例到那边会贴着 5 秒的默认上限、时过时不过。本地 CI 在汇总末尾列出耗时贴近自己超时上限的用例，推送前就能看到：
+
+- **高风险**：耗时达到上限的 50% 以上；**注意**：25%–50%。终端列出全部高风险和前 10 条注意，完整清单在 `summary.json` 的 `testTimeBudget`，旁边写着本轮负载均值（负载高时所有用例都变慢，比例跟着偏高）。
+- **只提示**：不影响本轮通过与否，不进运行历史，回执合同不变。
+- **怎么来的**：本地 CI 给每一步设置 `LINNYA_TEST_TIME_BUDGET_DIR`（本轮运行目录下的 `test-time-budget/`）；根 `vitest.config.ts` 看到它才挂上[耗时预算报告器](../../../test-runner/features/test-time-budget/testTimeBudgetReporter.ts)，插件的 Vitest 配置继承同一段，所以合并测试和各插件测试都覆盖。报告器用 Vitest 公开接口读每条用例生效的上限（显式值或配置默认值）与实际耗时，每个 Vitest 进程结束时写一个文件。GitHub 上不设这个变量，行为不变；命令行另指定 `--reporter` 的步骤不记录。
+- **覆盖不到**：`beforeAll` / `beforeEach` 等钩子的超时、不走 Vitest 的测试、只在 Linux/Windows 上跑的任务。
+- **被标出后怎么办**：先减少用例的工作量（同样的结论用更少的轮次或更小的夹具得出）；确实需要这么重的，给这条用例写显式上限，并在注释里写本机与 GitHub 的实测耗时。不要调大全局默认上限，那会把别处真正变慢的问题一起盖住。阈值的依据写在 [`testTimeBudget.ts`](../../../test-runner/features/test-time-budget/definitions/testTimeBudget.ts)。
 
 ## 用法
 
@@ -88,4 +99,5 @@ pnpm run ci:local --test-workers 8       # 合并测试的 vitest worker 数
 - `definitions/localCiFailureDigest.ts`、`functions/summarizeLocalCiFailure.ts`：失败摘要的结构、长度上限，以及从步骤日志生成摘要的纯函数。
 - `definitions/localCiHistory.ts`、`functions/buildLocalCiHistoryEntry.ts`：运行历史的行格式、负载汇总与从步骤结果生成历史行的纯函数。
 - `orchestration/runLocalCiPlan.ts`：并行执行、日志、去重、进程回收、证据复制、失败摘要、隔离重跑，以及回执与历史的写入。
+- `definitions/localCiTestTimeBudget.ts`、`functions/summarizeLocalCiTestTimeBudget.ts`、`orchestration/readLocalCiTestTimeBudget.ts`：用例耗时预算的回执结构、分档与终端输出的纯函数，以及读取本轮记录文件。
 - `bin/local-ci.ts`：命令入口与汇总输出。

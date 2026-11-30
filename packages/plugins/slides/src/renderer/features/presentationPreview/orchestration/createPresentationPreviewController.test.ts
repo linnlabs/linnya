@@ -140,3 +140,64 @@ it('关闭时尚未返回的后端模型不触发栅格化', async () => {
   await loading;
   expect(render).not.toHaveBeenCalled();
 });
+
+it('文稿更新后留在原来那一页并沿用旧画面到新页画好；那一页被删就留在原位置，读取失败撤下画面', async () => {
+  const images: ImageBitmap[] = [];
+  const pending: (() => void)[] = [];
+  let hold = false;
+  const render = vi.fn(async (): Promise<ImageBitmap> => {
+    const image = { width: 1, height: 1, close: vi.fn() };
+    images.push(image);
+    if (hold) await new Promise<void>(resolve => pending.push(resolve));
+    return image;
+  });
+  const publish = vi.fn();
+  let current = model;
+  let failing = false;
+  const controller = createPresentationPreviewController({
+    read: async () => {
+      if (failing) throw new Error('moved');
+      return current;
+    },
+    render,
+    publish,
+    report: vi.fn(),
+  });
+  await controller.load();
+  await controller.select(2);
+  // 前面插入一页：原来的第 3 页现在是第 4 页，预览跟着它走。
+  current = {
+    ...model,
+    slides: [{ ...model.slides[0], slideId: 'new' }, ...model.slides].map((slide, index) => ({
+      ...slide,
+      index,
+    })),
+  };
+  hold = true;
+  const refreshing = controller.refresh();
+  await vi.waitFor(() => expect(render).toHaveBeenCalledTimes(3));
+  // 新页还没画好：旧画面留着，不退回“正在生成”。
+  expect(publish).toHaveBeenLastCalledWith(
+    expect.objectContaining({ pageIndex: 3, bitmap: images[1], phase: 'ready' })
+  );
+  expect(images[1].close).not.toHaveBeenCalled();
+  pending.splice(0).forEach(done => done());
+  await refreshing;
+  expect(images[1].close).toHaveBeenCalledOnce();
+  expect(publish).toHaveBeenLastCalledWith(
+    expect.objectContaining({ pageIndex: 3, bitmap: images[2], phase: 'ready' })
+  );
+  hold = false;
+  // 正在看的那一页和它后面的都被删了：退到最后一页。
+  current = { ...model, slides: model.slides.slice(0, 2) };
+  await controller.refresh();
+  expect(publish).toHaveBeenLastCalledWith(
+    expect.objectContaining({ pageIndex: 1, phase: 'ready' })
+  );
+  failing = true;
+  await controller.refresh();
+  expect(publish).toHaveBeenLastCalledWith(
+    expect.objectContaining({ bitmap: null, phase: 'failed' })
+  );
+  controller.dispose();
+});

@@ -1,6 +1,7 @@
 import {
   ImageGenerationFailure,
   type ImageGenerationConstraints,
+  type ImageGenerationShape,
 } from '../definitions/imageGeneration';
 
 interface PixelSize {
@@ -71,6 +72,51 @@ export function resolveImageGenerationSize(
     );
   }
   return size;
+}
+
+/**
+ * 按模型约束准入画面形状：声明了宽高比列表的模型只接宽高比，其余只接尺寸。
+ * 形状与模型不符时请求前失败，不替 Agent 换算（16:9 换成哪个 WxH 由 Provider 决定，换算等于猜）。
+ */
+export function resolveImageGenerationShape(
+  shape: ImageGenerationShape,
+  constraints: ImageGenerationConstraints | undefined,
+): ImageGenerationShape {
+  const aspectRatios = constraints?.allowed_aspect_ratios;
+  if (aspectRatios && aspectRatios.length > 0) {
+    if (shape.kind !== 'aspect_ratio') {
+      throw new ImageGenerationFailure(
+        'protocol',
+        'image_shape_mismatch',
+        false,
+        '当前模型只接受宽高比，不接受 WxH 尺寸',
+      );
+    }
+    const aspectRatio = shape.aspectRatio.trim();
+    if (!aspectRatios.includes(aspectRatio)) {
+      throw new ImageGenerationFailure(
+        'protocol',
+        'image_aspect_ratio_not_allowed',
+        false,
+        `宽高比 '${aspectRatio}' 不在当前模型允许范围内`,
+      );
+    }
+    return { kind: 'aspect_ratio', aspectRatio };
+  }
+  if (shape.kind !== 'size') {
+    throw new ImageGenerationFailure(
+      'protocol',
+      'image_shape_mismatch',
+      false,
+      '当前模型只接受 WxH 尺寸，不接受宽高比',
+    );
+  }
+  return { kind: 'size', size: resolveImageGenerationSize(shape.size, constraints) };
+}
+
+export function toAiSdkAspectRatio(aspectRatio: string): `${number}:${number}` | undefined {
+  const match = /^(\d{1,3}):(\d{1,3})$/.exec(aspectRatio);
+  return match ? `${Number(match[1])}:${Number(match[2])}` : undefined;
 }
 
 export function toAiSdkPixelSize(size: string): `${number}x${number}` | undefined {

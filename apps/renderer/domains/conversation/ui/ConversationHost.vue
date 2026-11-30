@@ -28,6 +28,8 @@
           :use-overlay-scroll-viewport="!useOwnScrollViewport"
           :has-more-before="messageWindowHasMoreBefore"
           :has-more-after="messageWindowHasMoreAfter"
+          :leading-turn="messageWindowLeadingTurn"
+          :foldable-turn-ids="messageWindowFoldableTurnIds"
           :message-window-status="messageWindowStatus"
           :message-window-loading-mode="messageWindowLoadingMode"
           :is-window-navigating="isWindowNavigating"
@@ -101,6 +103,7 @@ import { useAssistantStore } from '../store/assistantStore';
 import { useConversationContentPhaseSelector } from '../store/conversationContentPhaseSelector';
 import { useMessageWindowStore } from '../message-window';
 import { loadHistoryWindowBefore } from '../history/orchestration/historyWindowBeforeLoader';
+import type { LoadBeforeRequest } from './conversationView/functions/historyBackfillPolicy';
 import { loadHistoryWindowAfter } from '../history/orchestration/historyWindowAfterLoader';
 import { ensureHistoryWindowTailForBottom } from '../history';
 import ConversationView from './ConversationView.vue';
@@ -270,6 +273,12 @@ const isConversationViewActive = computed(() => props.isActive);
 const messageWindowHasMoreBefore = computed(() => (
   messageWindowStore.conversationId === assistantStore.activeConversationId && messageWindowStore.hasMoreBefore
 ));
+const messageWindowLeadingTurn = computed(() => (
+  messageWindowStore.conversationId === assistantStore.activeConversationId ? messageWindowStore.leadingTurn : null
+));
+const messageWindowFoldableTurnIds = computed(() => (
+  messageWindowStore.conversationId === assistantStore.activeConversationId ? messageWindowStore.foldableTurnIds : []
+));
 const messageWindowHasMoreAfter = computed(() => (
   messageWindowStore.conversationId === assistantStore.activeConversationId && messageWindowStore.hasMoreAfter
 ));
@@ -356,10 +365,10 @@ const handleUserMessageCommitted = (): void => {
   conversationViewRef.value?.scrollToBottomManual();
 };
 
-const handleLoadBeforeRequested = async () => {
+const handleLoadBeforeRequested = async (request: LoadBeforeRequest) => {
   const conversationId = assistantStore.activeConversationId;
   if (!conversationId || isWindowNavigating.value) return;
-  await loadHistoryWindowBefore(conversationId);
+  await loadHistoryWindowBefore(conversationId, request);
 };
 
 const handleLoadAfterRequested = async () => {

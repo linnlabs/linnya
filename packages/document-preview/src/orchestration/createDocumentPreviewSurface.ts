@@ -8,6 +8,7 @@ import {
   createDocumentPreviewIcon,
   documentPreviewText,
 } from '../functions/documentPreviewPresentation';
+import { selectDocumentPreviewImageTier } from '../functions/selectDocumentPreviewImageTier';
 
 const releases = new WeakMap<HTMLElement, () => void>();
 /** 光栅消费方在 paint 完成/失败后和 live 预览在卸载时走同一释放口。 */
@@ -18,22 +19,17 @@ export function disposeDocumentPreviewSurface(element: HTMLElement): void {
 async function renderBody(detail: DocumentPreviewDetail, input: DocumentPreviewSurfaceInput) {
   const widthPx = Math.max(1, input.widthPx - layout.paddingInline * 2);
   // 首屏正文一直排到表面底边，由淡出收尾；底部留白只属于读到文末的详情，否则正文会在留白上方被切开。
+  const bodyTop = layout.paddingTop + layout.titleHeight + layout.titleGap;
   const maxHeight =
     input.maxHeight === undefined
       ? undefined
-      : Math.max(
-          1,
-          input.maxHeight -
-            layout.paddingTop -
-            layout.titleHeight -
-            layout.titleGap -
-            (input.visibleInsetPx ?? 0)
-        );
+      : Math.max(1, input.maxHeight - bodyTop - (input.visibleInsetPx ?? 0));
   if (detail.format === 'workspace-markdown') {
     const { createWorkspaceMarkdownPreview } = await import(
       '@linnya/markdown-document-core/workspace-preview'
     );
     input.signal.throwIfAborted();
+    const images = input.images;
     return createWorkspaceMarkdownPreview({
       content: detail,
       document: input.document,
@@ -42,6 +38,21 @@ async function renderBody(detail: DocumentPreviewDetail, input: DocumentPreviewS
       theme: input.theme,
       signal: input.signal,
       ...(input.locale ? { locale: input.locale } : {}),
+      ...(images
+        ? {
+            loadImage: request =>
+              images.acquire({
+                source: request.source,
+                maxEdgePx: selectDocumentPreviewImageTier(
+                  Math.max(request.widthPx, request.heightPx) * images.scale
+                ),
+                signal: request.signal,
+              }),
+          }
+        : {}),
+      ...(input.deliverAtPx === undefined
+        ? {}
+        : { deliverAtPx: Math.max(1, input.deliverAtPx - bodyTop) }),
       referenceIcon: nodeType =>
         createDocumentPreviewIcon(
           input.document,
@@ -64,7 +75,7 @@ async function renderBody(detail: DocumentPreviewDetail, input: DocumentPreviewS
     element.classList.add('document-preview-plain');
     element.textContent = detail.text;
   }
-  return { element, dispose: () => element.remove() };
+  return { element, completed: Promise.resolve(), dispose: () => element.remove() };
 }
 
 /** 行内引用、对话引用、画布位图和 live 详情的唯一用户预览呈现，不处理持久化或导航授权。 */
@@ -84,7 +95,7 @@ export async function createDocumentPreviewSurface(
   if (input.visibleInsetPx)
     element.style.setProperty('--document-preview-fade-inset', `${input.visibleInsetPx}px`);
   if (input.maxHeight !== undefined) {
-    element.style.height = `${input.maxHeight}px`;
+    element.style[input.fitContentHeight ? 'maxHeight' : 'height'] = `${input.maxHeight}px`;
     element.classList.add('document-preview-first-screen');
   }
   const title = document.createElement(input.onOpen ? 'button' : 'div');
@@ -107,6 +118,7 @@ export async function createDocumentPreviewSurface(
   body.className = 'document-preview-body';
   element.append(title, body);
   let releaseBody: (() => void) | undefined;
+  let completed = Promise.resolve();
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
@@ -124,14 +136,20 @@ export async function createDocumentPreviewSurface(
     ) {
       const rendered = await renderBody(preview.content.detail, input);
       releaseBody = rendered.dispose;
+      completed = rendered.completed;
       body.append(rendered.element);
       element.classList.toggle(
         'document-preview-clipped',
         rendered.element.getAttribute('data-preview-clipped') === 'true'
       );
-    } else if (!input.externalBody && preview.status === 'ready' && preview.content?.image) {
+    } else if (preview.status === 'ready' && preview.content?.image) {
+      // externalBody 时封面也先放着：类型自己的详情组件挂进来之前（首次还要加载代码）正文容器不留空，
+      // 详情的根元素一出现，样式就让封面让位（style.css）。
       const image = document.createElement('img');
       image.className = 'document-preview-cover';
+      // 先给出像素尺寸，图片解码前就按真实比例占位；否则封面解码完成时表面高度会再变一次。
+      image.width = preview.content.image.widthPx;
+      image.height = preview.content.image.heightPx;
       image.src = preview.content.image.dataUri;
       image.alt = preview.title ?? '';
       body.append(image);
@@ -154,7 +172,7 @@ export async function createDocumentPreviewSurface(
     }
     input.signal.throwIfAborted();
     releases.set(element, dispose);
-    return { element, body, dispose };
+    return { element, body, completed, dispose };
   } catch (error) {
     dispose();
     throw error;

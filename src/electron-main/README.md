@@ -49,6 +49,7 @@ Main 不允许加载 `app-server-backend.cjs`、打开 `workspace.sqlite`，也�
 | Renderer 的 Preload API 与 IPC 白名单 | `preload/`、`ipc/index.js`、`ipc/handlers/index.ts` | 页面只见稳定 DTO；新增业务 handler 应注册到 App Server request registry |
 | App Server 业务请求转发 | `app-server-runtime/orchestration/registerBackendRendererRequestIpcHandlers.ts` | 只转发 App Server 已登记 channel，完整合同见 [Backend Renderer Requests](../app-hosts/linnya/adapters/backend-renderer-requests/README.md) |
 | OAuth browser、文件定位、PDF、隐藏窗口等 | `desktop-capabilities/`、`hidden-worker/`、`measurement/`、`web-render/` | 对外只实现 [Desktop capability ports](../app-hosts/linnya/desktop-capabilities/README.md) |
+| 外部 Agent 技能的读取与安装 | `desktop-capabilities/agent-skill-setup/`、`ipc/handlers/system/agent-skill-setup-ipc.ts` | 读写的是用户主目录下各家 Agent 的技能目录，不属于 Workspace，所以留在 Main，不经 App Server；能否覆盖的规则在 `@app/schemas/agent-skill` |
 | 自定义协议与受管媒体 | `protocols/`、`plugins/loader/pluginProtocol.ts` | scheme 必须在 `app.ready` 前登记；文件路径必须经过准入 |
 | Command 审批/权限的页面身份与 RPC | [`commands/`](./commands/README.md)、`ipc/handlers/commands/` | 命令 owner 在 App Server；Main 不处理 stdout、PTY 或命令状态 |
 | 发行身份 | [`distribution`](./distribution/README.md) | 未打包固定为 `source`；未通过发行清单验签的包固定为 `community` |

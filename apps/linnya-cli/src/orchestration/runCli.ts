@@ -1,3 +1,6 @@
+import { buildLinnyaAgentSkill } from '@app/schemas/agent-skill';
+import { installAgentSkill } from './installAgentSkill';
+import { formatLinnyaCommandOverview } from '@app/schemas/linnya-commands';
 import type { ConversationControlConnectionContext } from '@app/schemas';
 import { resolveCliSourceCheckout } from '../functions/resolveCliSourceCheckout';
 import { readFile } from 'node:fs/promises';
@@ -15,9 +18,11 @@ import {
   type LinnyaCliRuntimeLauncherPort,
 } from '../definitions/cli';
 import { createBundledCliRuntimeLauncher } from '../adapters/bundledCliRuntimeLauncher';
+import { detectCliExecutor } from '../functions/detectCliExecutor';
 import { parseCliInvocation } from '../functions/parseCliInvocation';
 import { exitCodeForError, projectCliError } from '../functions/projectCliError';
 import { createConversationControlConnection } from './createConversationControlConnection';
+import { reportApprovalNeedingUser } from './reportApprovalNeedingUser';
 import { watchConversationStatus } from './watchConversationStatus';
 import { executeToolCall } from './executeToolCall';
 import { stopConversationRun } from './stopConversationRun';
@@ -29,6 +34,8 @@ interface RunCliOptions {
   readonly now?: () => number;
   readonly sleep?: (durationMs: number) => Promise<void>;
   readonly runtimeLauncher?: LinnyaCliRuntimeLauncherPort;
+  /** 用来认出是哪个外部 Agent 在调用；默认读当前进程环境。 */
+  readonly env?: Readonly<Record<string, string | undefined>>;
 }
 
 export function linnyaCliUsage(): string {
@@ -37,10 +44,12 @@ export function linnyaCliUsage(): string {
     '',
     'Usage:',
     '  linnya doctor [--pretty]   Check CLI build, App connection, protocol and capabilities (read-only)',
+    '  linnya agent-setup skill   Print the Linnya skill for external agents (plain Markdown; save it as your own skill or rule)',
+    '  linnya agent-setup install --agent claude-code|codex|antigravity [--scope global|project]',
     '  linnya runtime start [--workspace PATH] [--api-port PORT] [--qdrant-port PORT] [--allow-external-approval]',
     '  linnya --version          Show version and source/bundle build identity',
     '  linnya --help             Show this help (also -h or <command> --help)',
-    '  linnya send <message> --project ID [--conversation ID] [--agent ID] [--model ID] [--image-model ID] [--reasoning LEVEL]',
+    '  linnya send <message> --project ID [--conversation ID] [--agent ID] [--model ID] [--image-model ID] [--reasoning LEVEL] [--executor NAME]',
     '    Research: --agent research_v1; optional --research-scope-json JSON | --research-scope-file PATH for explicit material scope (question, reader, task_type, materials, optional time_range)',
     '  linnya skills list | read NAME [PATH] | validate DIRECTORY',
     '  linnya skills install|update NAME --from DIRECTORY',
@@ -68,7 +77,7 @@ export function linnyaCliUsage(): string {
     '  linnya tools list',
     '  linnya tools web <on|off|status>',
     '  linnya tools describe <tool-name>',
-    '  linnya tools call <tool-name> (--conversation ID | --project ID [--new-session]) [--args-json JSON | --args-file PATH] [--omit-args] [--interval MS] [--timeout MS]',
+    '  linnya tools call <tool-name> (--conversation ID | --project ID [--new-session]) [--args-json JSON | --args-file PATH] [--omit-args] [--interval MS] [--timeout MS] [--executor NAME]',
     '',
     'Output:',
     '  Single commands write one JSON value to stdout. status --watch writes JSONL frames.',
@@ -81,17 +90,23 @@ export function linnyaCliUsage(): string {
     '  projects update requires at least one field; --description="" clears the description.',
     '  projects delete --yes deletes an empty ordinary project only. Linked content, including deleted history, blocks deletion; there is no --force.',
     '  Non-empty projects must be deleted manually by the user in the Linnya desktop app; do not clear their content to retry CLI deletion.',
+    '  To author without a Linnya model: read the guide for the document type (skills list, skills read NAME), write with tools call write_file / edit_file,',
+    '  then run plugin commands with tools call plugin_cli (a slide deck: inspect for diagnostics, render for page screenshots, export for .pptx).',
+    '  agent-setup works without the App. install only creates the skill or updates a copy Linnya installed and nobody edited; an edited copy is kept (outcome kept_modified).',
     '  Save receipt.conversation_id and receipt.run_id, then status <conversation-id> --run <run-id> --watch.',
     '  send always requires --project; with --conversation it must match the saved project. The saved Agent is inherited unless --agent is supplied.',
     '  stop --run is safe to repeat and waits for tool/persistence settlement (default 60000ms).',
     '  resume requires an exact settled paused run; awaiting_user must use respond.',
     '  Shell approval is separate from respond: use approvals to inspect exact run/subtree requests, then approval-reply with the pending agent_run_id.',
     '  Only the user approves commands by default. approvals reports external_approval.permitted; when false, an allow reply fails with approval_requires_user (exit 9): tell the user what the message says instead of retrying. deny always works, and --reason is passed to the agent that proposed the command.',
-    '  status --watch returns when command_approvals contains awaiting_reply; it never auto-approves commands.',
+    '  status --watch returns when command_approvals contains awaiting_reply; it never auto-approves commands. When only the user may approve, it exits 9 with approval_requires_user: tell the user and stop, do not poll.',
+    '  send and tools call label who is calling, so the user can tell agents apart in the conversation and in change records. Claude Code and Codex are recognised from their environment; other agents pass --executor NAME (up to 40 characters). The name is a self-reported display label and grants nothing.',
     '  A watch timeout only ends observation; it does not stop the App-owned run.',
     '  audit level changes the connected source Host default for new runs; restart resets it to startup configuration. Packaged builds never provide audit.',
     '  Source CLI connects only to its own checkout; doctor reports its directory, branch and current default audit level.',
     '  Every --*-json option has a --*-file PATH form that reads UTF-8 JSON. Use the file form in Windows PowerShell, which strips the double quotes inside inline JSON.',
+    '',
+    formatLinnyaCommandOverview('terminal'),
     '',
   ].join('\n');
 }
@@ -115,7 +130,7 @@ export async function runCli(
     connectionContext = { ...connectionContext, source_root: sourceCheckout?.root ?? null, branch: sourceCheckout?.branch ?? null };
     let invocation;
     try {
-      invocation = parseCliInvocation(argv);
+      invocation = parseCliInvocation(argv, undefined, detectCliExecutor(options.env ?? process.env));
     } catch (error: unknown) {
       if (error instanceof LinnyaCliError) throw error;
       if (error instanceof ZodError) {
@@ -133,6 +148,16 @@ export async function runCli(
     }
     if (invocation.kind === 'version') {
       io.write(`${LINNYA_CLI_VERSION} (${LINNYA_CLI_BUILD_ID === 'source' ? 'source' : `bundle ${LINNYA_CLI_BUILD_ID}`})\n`);
+      return LINNYA_CLI_EXIT.success;
+    }
+    // 技能安装只读写本机文件，不需要 App 在运行。
+    if (invocation.kind === 'agent-setup-skill') {
+      io.write(buildLinnyaAgentSkill());
+      return LINNYA_CLI_EXIT.success;
+    }
+    if (invocation.kind === 'agent-setup-install') {
+      const receipt = await installAgentSkill(invocation.target, invocation.scope);
+      io.write(serialize({ schema_version: 1, ok: true, command: 'agent-setup', ...receipt }, invocation.pretty));
       return LINNYA_CLI_EXIT.success;
     }
     if (invocation.kind === 'runtime-start') {
@@ -233,7 +258,7 @@ export async function runCli(
       return LINNYA_CLI_EXIT.internal;
     }
     if (invocation.kind === 'status' && invocation.watch) {
-      await watchConversationStatus({
+      const settled = await watchConversationStatus({
         client,
         request: invocation.request,
         intervalMs: invocation.intervalMs,
@@ -242,6 +267,7 @@ export async function runCli(
         now: options.now,
         sleep: options.sleep,
       });
+      await reportApprovalNeedingUser(client, settled);
       return LINNYA_CLI_EXIT.success;
     }
 

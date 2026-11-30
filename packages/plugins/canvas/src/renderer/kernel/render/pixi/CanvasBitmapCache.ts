@@ -216,6 +216,26 @@ export class CanvasBitmapCache {
     this.options.changed(id);
     return true;
   }
+  /** 覆盖整卡、单一采样且不在淡入中的当前层；位图仍归本缓存，调用方只能同步读取。 */
+  readSettled(
+    id: CanvasCardId,
+    frame: CanvasRectangle
+  ): { readonly key: string; readonly tiles: readonly CanvasRasterTile[] } | null {
+    const entry = this.entries.get(id),
+      scale = entry?.regions[0]?.scale;
+    if (!entry || scale === undefined || this.fades.has(id)) return null;
+    if (
+      entry.regions.some(region => region.scale !== scale) ||
+      subtractCanvasRegions([frame], entry.regions).length
+    )
+      return null;
+    // 同键同采样下各片内容一致；按owner整片给出，重叠处先后覆盖结果相同。
+    const owners = new Set(entry.regions.map(region => region.owner));
+    return {
+      key: entry.key,
+      tiles: Array.from(owners, owner => ({ bitmap: owner.bitmap, ...owner.frame, scale })),
+    };
+  }
   readReceipt(
     id: CanvasCardId,
     key: string

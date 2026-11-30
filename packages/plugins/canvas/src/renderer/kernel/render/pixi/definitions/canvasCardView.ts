@@ -12,7 +12,7 @@ export interface CanvasCardView extends CanvasMotionView {
   paperClip: Graphics | null;
   visibleAfterRender: number;
   firstVisibleAfterRender: number;
-  rasterContentKey: string | undefined;
+  rasterScope: string | undefined;
   /** 状态印签与卡下标签；卡片带标签时才创建。 */
   marks: CanvasCardMarks | null;
 }

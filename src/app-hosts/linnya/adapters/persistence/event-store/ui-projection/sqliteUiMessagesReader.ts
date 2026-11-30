@@ -6,12 +6,15 @@ import {
 } from '@linnlabs/linnkit/contracts';
 import {
   CONVERSATION_UI_WINDOW_MAX_ROWS,
-  type ConversationUiWindowRefreshQuery,
+  type ConversationUiWindowRefreshRange,
   conversationVisualTurnIdFromUserMessageId,
   type ConversationUiMessage,
   type ConversationCompleteVisualTurnId,
   type ConversationContextUsageSource,
+  type ConversationUiWindowCollapseScope,
+  type ConversationUiWindowLeadingTurn,
 } from '@app/schemas';
+import { buildWindowRowFilter, type WindowRowFilter } from './collapsedTurnRows';
 import { toUiMessageView, UI_ROWS_WITH_EVENT_SOURCES, type UiMessageSqlRow } from './sqliteUiMessageRow';
 import type { DurableSubrunTraceKind } from '../../subrun-trace-history/definitions/subrunTraceHistory';
 import { decodeSubrunTraceHistoryEvent } from '../../subrun-trace-history/functions/subrunTraceHistoryPayload';
@@ -65,6 +68,10 @@ export interface UiMessagesWindowReady {
   readonly conversation_id: string;
   readonly messages: readonly UiMessageView[];
   readonly latest_context_usage: ConversationContextUsageSource | null;
+  /** 窗口第一行之前最近的一轮；窗口从会话开头开始时为 null。 */
+  readonly leading_turn: ConversationUiWindowLeadingTurn | null;
+  /** 按收起读取时，与这个窗口有关的被收起轮次（开启它的用户消息 ID）；它们的过程行不在 messages 里。 */
+  readonly foldable_turn_ids: readonly string[];
   readonly citation_dependencies: UiMessageCitationDependencies;
   readonly has_more_before: boolean;
   readonly has_more_after: boolean;
@@ -139,26 +146,28 @@ export type UiMessagesRefreshResult = UiMessagesWindowResult | {
 export function readWindowRefresh(
   db: Database.Database,
   conversationId: string,
-  query: ConversationUiWindowRefreshQuery,
+  query: ConversationUiWindowRefreshRange,
+  scope?: ConversationUiWindowCollapseScope,
 ): UiMessagesRefreshResult {
   // revision、行与分页/citation 元数据必须来自同一读取快照，不能混合并发 writer 的代次。
   return db.transaction((): UiMessagesRefreshResult => {
     const state = readReadyProjectionState(db, conversationId);
     if (!state) return { status: 'preparing', conversation_id: conversationId };
-    if (state.revision === query.known_revision) {
+    if (state.revision === query.known_revision && !query.scope_changed) {
       return { status: 'unchanged', conversation_id: conversationId, revision: state.revision };
     }
+    const filter = buildWindowRowFilter(db, conversationId, scope);
     // 保留窗口首行；到达容量上限后交回正式分页，不能在后台裁掉用户的阅读锚点。
     const rows = db.prepare<unknown[], UiMessageSqlRow>(`
       SELECT * FROM ${UI_ROWS_WITH_EVENT_SOURCES}
-      WHERE conversation_id = ? AND ${VISIBLE_ROW_SQL}
+      WHERE conversation_id = ? AND ${filter.sql}
         AND sort_seq >= ? AND (? OR sort_seq <= ?)
       ORDER BY sort_seq ASC LIMIT ?
     `).all(
-      conversationId, query.first_sort_seq, query.follow_tail ? 1 : 0,
+      conversationId, ...filter.params, query.first_sort_seq, query.follow_tail ? 1 : 0,
       query.last_sort_seq, CONVERSATION_UI_WINDOW_MAX_ROWS,
     );
-    return buildWindowResult(db, conversationId, state.revision, rows);
+    return buildWindowResult(db, conversationId, state.revision, rows, filter);
   })();
 }
 
@@ -166,25 +175,27 @@ export function readTail(
   db: Database.Database,
   conversationId: string,
   limit: number,
+  scope?: ConversationUiWindowCollapseScope,
 ): UiMessagesWindowResult {
   const state = readReadyProjectionState(db, conversationId);
   if (!state) {
     return { status: 'preparing', conversation_id: conversationId };
   }
+  const filter = buildWindowRowFilter(db, conversationId, scope);
 
   const rows = db
     .prepare<unknown[], UiMessageSqlRow>(`
       SELECT *
       FROM ${UI_ROWS_WITH_EVENT_SOURCES}
       WHERE conversation_id = ?
-        AND ${VISIBLE_ROW_SQL}
+        AND ${filter.sql}
       ORDER BY sort_seq DESC
       LIMIT ?
     `)
-    .all(conversationId, limit)
+    .all(conversationId, ...filter.params, limit)
     .reverse();
 
-  return buildWindowResult(db, conversationId, state.revision, rows);
+  return buildWindowResult(db, conversationId, state.revision, rows, filter);
 }
 
 export function readBefore(
@@ -192,26 +203,28 @@ export function readBefore(
   conversationId: string,
   cursor: number,
   limit: number,
+  scope?: ConversationUiWindowCollapseScope,
 ): UiMessagesWindowResult {
   const state = readReadyProjectionState(db, conversationId);
   if (!state) {
     return { status: 'preparing', conversation_id: conversationId };
   }
+  const filter = buildWindowRowFilter(db, conversationId, scope);
 
   const rows = db
     .prepare<unknown[], UiMessageSqlRow>(`
       SELECT *
       FROM ${UI_ROWS_WITH_EVENT_SOURCES}
       WHERE conversation_id = ?
-        AND ${VISIBLE_ROW_SQL}
+        AND ${filter.sql}
         AND sort_seq < ?
       ORDER BY sort_seq DESC
       LIMIT ?
     `)
-    .all(conversationId, cursor, limit)
+    .all(conversationId, ...filter.params, cursor, limit)
     .reverse();
 
-  return buildWindowResult(db, conversationId, state.revision, rows);
+  return buildWindowResult(db, conversationId, state.revision, rows, filter);
 }
 
 export function readAfter(
@@ -219,25 +232,27 @@ export function readAfter(
   conversationId: string,
   cursor: number,
   limit: number,
+  scope?: ConversationUiWindowCollapseScope,
 ): UiMessagesWindowResult {
   const state = readReadyProjectionState(db, conversationId);
   if (!state) {
     return { status: 'preparing', conversation_id: conversationId };
   }
+  const filter = buildWindowRowFilter(db, conversationId, scope);
 
   const rows = db
     .prepare<unknown[], UiMessageSqlRow>(`
       SELECT *
       FROM ${UI_ROWS_WITH_EVENT_SOURCES}
       WHERE conversation_id = ?
-        AND ${VISIBLE_ROW_SQL}
+        AND ${filter.sql}
         AND sort_seq > ?
       ORDER BY sort_seq ASC
       LIMIT ?
     `)
-    .all(conversationId, cursor, limit);
+    .all(conversationId, ...filter.params, cursor, limit);
 
-  return buildWindowResult(db, conversationId, state.revision, rows);
+  return buildWindowResult(db, conversationId, state.revision, rows, filter);
 }
 
 /**
@@ -281,6 +296,7 @@ export function readAround(
   conversationId: string,
   anchorMessageId: string,
   limit: number,
+  scope?: ConversationUiWindowCollapseScope,
 ): UiMessagesWindowResult {
   const state = readReadyProjectionState(db, conversationId);
   if (!state) {
@@ -306,6 +322,7 @@ export function readAround(
     };
   }
 
+  const filter = buildWindowRowFilter(db, conversationId, scope);
   const beforeLimit = Math.floor((limit - 1) / 2);
   const afterLimit = limit - 1 - beforeLimit;
   const beforeRows = db
@@ -313,12 +330,12 @@ export function readAround(
       SELECT *
       FROM ${UI_ROWS_WITH_EVENT_SOURCES}
       WHERE conversation_id = ?
-        AND ${VISIBLE_ROW_SQL}
+        AND ${filter.sql}
         AND sort_seq < ?
       ORDER BY sort_seq DESC
       LIMIT ?
     `)
-    .all(conversationId, anchor.sort_seq, beforeLimit)
+    .all(conversationId, ...filter.params, anchor.sort_seq, beforeLimit)
     .reverse();
   const anchorRow = db
     .prepare<unknown[], UiMessageSqlRow>(`
@@ -333,18 +350,19 @@ export function readAround(
       SELECT *
       FROM ${UI_ROWS_WITH_EVENT_SOURCES}
       WHERE conversation_id = ?
-        AND ${VISIBLE_ROW_SQL}
+        AND ${filter.sql}
         AND sort_seq > ?
       ORDER BY sort_seq ASC
       LIMIT ?
     `)
-    .all(conversationId, anchor.sort_seq, afterLimit);
+    .all(conversationId, ...filter.params, anchor.sort_seq, afterLimit);
 
   return buildWindowResult(
     db,
     conversationId,
     state.revision,
     anchorRow ? [...beforeRows, anchorRow, ...afterRows] : [...beforeRows, ...afterRows],
+    filter,
   );
 }
 
@@ -507,22 +525,34 @@ function buildWindowResult(
   conversationId: string,
   revision: number,
   rows: readonly UiMessageSqlRow[],
+  filter: WindowRowFilter,
 ): UiMessagesWindowReady {
   const messages = rows.map(toUiMessageView);
   const firstSortSeq = messages[0]?.sort_seq;
   const lastSortSeq = messages[messages.length - 1]?.sort_seq;
+  const leadingTurn = typeof firstSortSeq === 'number'
+    ? readLeadingTurn(db, conversationId, firstSortSeq)
+    : null;
 
   return {
     status: 'ready',
     conversation_id: conversationId,
     messages,
     latest_context_usage: readLatestContextUsage(db, conversationId),
+    leading_turn: leadingTurn,
+    // 只列与这个窗口有关的：用户消息在窗口里的轮次，以及窗口开头所属的那一轮。
+    foldable_turn_ids: [...filter.foldableTurns].flatMap(([userMessageId, sortSeq]) => (
+      userMessageId === leadingTurn?.user_message_id
+      || (typeof firstSortSeq === 'number' && typeof lastSortSeq === 'number'
+        && sortSeq >= firstSortSeq && sortSeq <= lastSortSeq)
+        ? [userMessageId] : []
+    )),
     citation_dependencies: readUiMessageCitationDependencies(db, conversationId, messages),
     has_more_before: typeof firstSortSeq === 'number'
-      ? hasVisibleRowsBefore(db, conversationId, firstSortSeq)
+      ? hasVisibleRowsBefore(db, conversationId, firstSortSeq, filter)
       : false,
     has_more_after: typeof lastSortSeq === 'number'
-      ? hasVisibleRowsAfter(db, conversationId, lastSortSeq)
+      ? hasVisibleRowsAfter(db, conversationId, lastSortSeq, filter)
       : false,
     ...(typeof firstSortSeq === 'number' ? { prev_cursor: firstSortSeq } : {}),
     ...(typeof lastSortSeq === 'number' ? { next_cursor: lastSortSeq } : {}),
@@ -554,31 +584,68 @@ function readLatestContextUsage(
   };
 }
 
-function hasVisibleRowsBefore(db: Database.Database, conversationId: string, sortSeq: number): boolean {
+/**
+ * 窗口从一轮中段开始时，这一轮的结算写在窗口外的用户消息上。只读那一条，不为它扩大窗口。
+ * 运行中途的插话不开启新一轮，与界面划分轮次的口径一致。
+ */
+function readLeadingTurn(
+  db: Database.Database,
+  conversationId: string,
+  firstSortSeq: number,
+): ConversationUiWindowLeadingTurn | null {
+  const row = db.prepare<unknown[], UiMessageSqlRow>(`
+    SELECT * FROM ${UI_ROWS_WITH_EVENT_SOURCES}
+    WHERE conversation_id = ? AND ${VISIBLE_ROW_SQL}
+      AND message_type = 'user_input' AND sort_seq < ?
+      AND json_extract(payload_json, '$.delivery') IS NULL
+    ORDER BY sort_seq DESC LIMIT 1
+  `).get(conversationId, firstSortSeq);
+  if (!row) return null;
+  const message = toUiMessageView(row);
+  if (message.message_type !== 'user_input') {
+    throw new Error('[SQLiteUiMessagesReader] leading turn query returned a non-user row');
+  }
+  return {
+    user_message_id: message.message_id,
+    ...(message.payload?.agent_work ? { agent_work: message.payload.agent_work } : {}),
+  };
+}
+
+function hasVisibleRowsBefore(
+  db: Database.Database,
+  conversationId: string,
+  sortSeq: number,
+  filter: WindowRowFilter,
+): boolean {
   const row = db
     .prepare<unknown[], ExistsRow>(`
       SELECT 1 AS exists_flag
       FROM conversation_ui_messages
       WHERE conversation_id = ?
-        AND ${VISIBLE_ROW_SQL}
+        AND ${filter.sql}
         AND sort_seq < ?
       LIMIT 1
     `)
-    .get(conversationId, sortSeq);
+    .get(conversationId, ...filter.params, sortSeq);
   return Boolean(row);
 }
 
-function hasVisibleRowsAfter(db: Database.Database, conversationId: string, sortSeq: number): boolean {
+function hasVisibleRowsAfter(
+  db: Database.Database,
+  conversationId: string,
+  sortSeq: number,
+  filter: WindowRowFilter,
+): boolean {
   const row = db
     .prepare<unknown[], ExistsRow>(`
       SELECT 1 AS exists_flag
       FROM conversation_ui_messages
       WHERE conversation_id = ?
-        AND ${VISIBLE_ROW_SQL}
+        AND ${filter.sql}
         AND sort_seq > ?
       LIMIT 1
     `)
-    .get(conversationId, sortSeq);
+    .get(conversationId, ...filter.params, sortSeq);
   return Boolean(row);
 }
 

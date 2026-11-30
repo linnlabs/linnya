@@ -42,14 +42,13 @@ function makeSource() {
         [
           'grok-4.7',
           'deepseek-v4.1-flash',
-          'grok-4.6',
           'gpt-6-luna',
           'gpt-5.6-luna',
           'muse-spark-1.3-contributor',
           'muse-spark-1.2-contributor',
           'claude-haiku-5-5',
           'minimax-m3',
-          'minimax-m2.7',
+          'qwen4-max',
           'qwen3.8-max',
           'qwen3.8-flash',
           'qwen3.7-plus',
@@ -568,6 +567,136 @@ describe('generateProviderCatalog', () => {
         }),
       ])
     );
+  });
+
+  it('只写已登记 OpenAI 兼容路径的 Go 覆盖按默认 route 接纳，其他覆盖仍要逐个审查', () => {
+    const source = makeSource();
+    source['opencode-go'].models['glm-5.3'].provider = { api: 'https://opencode.ai/inference/go/openai/v1' };
+    const projections = generateProviderCatalog(source, generation);
+    const connection = projections.publicCatalog.providers
+      .find(provider => provider.id === 'opencode-go')
+      ?.connections.find(candidate => candidate.id === 'opencode-go');
+    const binding = projections.runtimeBindings.bindings.find(
+      candidate => candidate.provider_connection_definition_id === 'opencode-go'
+    );
+    expect(connection?.models.map(model => model.id)).toContain('glm-5.3');
+    // 没有显式 binding，运行时走默认 openai_compatible_chat。
+    expect(binding?.model_route_bindings?.map(model => model.model_id)).not.toContain('glm-5.3');
+
+    for (const provider of [
+      { api: 'https://opencode.ai/inference/go/anthropic/v1' },
+      { api: 'https://opencode.ai/inference/go/openai/v1', npm: '@ai-sdk/openai' },
+      { api: 'https://opencode.ai/inference/go/openai/v1', shape: 'responses' },
+    ]) {
+      source['opencode-go'].models['glm-5.3'].provider = provider;
+      expect(() => generateProviderCatalog(source, generation)).toThrow(
+        /provider 覆盖缺少已审查 route: glm-5.3/
+      );
+    }
+  });
+
+  it('声明生图 route 的 connection 把输出图片的模型单列为 image_models，并写进运行绑定', () => {
+    const source = makeSource();
+    const imageModalities = { input: ['text', 'image'], output: ['text', 'image'] };
+    source.google.models['gemini-image-test'] = sourceModel('gemini-image-test', {
+      name: 'Nano Banana Test',
+      tool_call: false,
+      modalities: imageModalities,
+      release_date: '2026-11-01',
+    });
+    source.google.models['gemini-image-old'] = sourceModel('gemini-image-old', {
+      modalities: imageModalities,
+      status: 'deprecated',
+    });
+    // 同样输出图片的 Deep Research 不在 Gemini 生图入口内，留在对话模型里。
+    source.google.models['deep-research-test'] = sourceModel('deep-research-test', {
+      modalities: imageModalities,
+    });
+    source.xai.models['grok-imagine-test'] = sourceModel('grok-imagine-test', {
+      tool_call: false,
+      modalities: { input: ['text', 'image'], output: ['image'] },
+      limit: { context: 16_000, output: 0 },
+      status: 'beta',
+    });
+    // 没有声明生图 route 的聚合平台不改变原规则。
+    source.openrouter.models['openrouter-gemini-image'] = sourceModel('openrouter-gemini-image', {
+      modalities: imageModalities,
+    });
+
+    const projections = generateProviderCatalog(source, generation);
+    const connections = projections.publicCatalog.providers.flatMap(provider => provider.connections);
+    const find = (id: string) => connections.find(connection => connection.id === id);
+    const bindingOf = (id: string) => projections.runtimeBindings.bindings.find(
+      binding => binding.provider_connection_definition_id === id
+    );
+
+    expect(find('google')?.image_models).toEqual([
+      { id: 'gemini-image-test', display_name: 'Nano Banana Test', release_status: 'active', release_date: '2026-11-01' },
+    ]);
+    expect(find('google')?.models.map(model => model.id)).toEqual(['deep-research-test', 'gemini-test']);
+    expect(find('xai')?.image_models).toEqual([
+      { id: 'grok-imagine-test', display_name: 'grok-imagine-test', release_status: 'preview' },
+    ]);
+    expect(find('openai-api')?.image_models?.map(model => model.id)).toEqual(['gpt-image']);
+    expect(find('openai-api')?.models.map(model => model.id)).toEqual(['gpt-test']);
+    expect(find('openrouter')?.image_models).toBeUndefined();
+    expect(find('openrouter')?.models.map(model => model.id)).toContain('openrouter-gemini-image');
+    // 不声明生图 route 的 connection 没有生图模型，也不产生空列表。
+    expect(find('deepseek')).not.toHaveProperty('image_models');
+
+    expect(bindingOf('google')?.image_generation_route_profile_id).toBe('google_image_generation');
+    expect(bindingOf('xai')?.image_generation_route_profile_id).toBe('xai_image_generation');
+    expect(bindingOf('openai-api')?.image_generation_route_profile_id).toBe('openai_image_generation');
+    expect(bindingOf('deepseek')).not.toHaveProperty('image_generation_route_profile_id');
+  });
+
+  it('对话目录按上游用途分类只收能文字对话的模型，输出语音本身不是排除理由', () => {
+    const source = makeSource();
+    const voiceModalities = { input: ['text', 'image', 'audio'], output: ['text', 'audio'] };
+    source.google.models['gemini-live-test'] = sourceModel('gemini-live-test', {
+      type: 'realtime',
+      modalities: voiceModalities,
+    });
+    source.google.models['gemini-embedding-test'] = sourceModel('gemini-embedding-test', {
+      type: 'embedding',
+      tool_call: false,
+    });
+    // Lyria 没有上游 type，靠 Google policy 的显式排除。
+    source.google.models['lyria-3-pro-preview'] = sourceModel('lyria-3-pro-preview', {
+      tool_call: false,
+      modalities: { input: ['text', 'image'], output: ['text', 'audio'] },
+    });
+    source.alibaba.models['qwen-omni-test'] = sourceModel('qwen-omni-test', { modalities: voiceModalities });
+    source.alibaba.models['qwen-asr-test'] = sourceModel('qwen-asr-test', {
+      type: 'transcription',
+      tool_call: false,
+    });
+    source.openrouter.models['openrouter-audio-chat'] = sourceModel('openrouter-audio-chat', {
+      type: 'chat',
+      modalities: voiceModalities,
+    });
+    source.openrouter.models['openrouter-image-chat'] = sourceModel('openrouter-image-chat', {
+      type: 'image',
+      modalities: { input: ['text', 'image'], output: ['text', 'image'] },
+    });
+    // 上游以后新增的用途类型默认不进对话目录。
+    source.openrouter.models['openrouter-future-type'] = sourceModel('openrouter-future-type', {
+      type: 'music',
+    });
+
+    const connections = generateProviderCatalog(source, generation).publicCatalog.providers.flatMap(
+      provider => provider.connections
+    );
+    const modelIds = (id: string) =>
+      connections.find(connection => connection.id === id)?.models.map(model => model.id) ?? [];
+
+    expect(modelIds('google')).toEqual(['gemini-test']);
+    expect(modelIds('alibaba')).toEqual(expect.arrayContaining(['qwen-omni-test']));
+    expect(modelIds('alibaba')).not.toContain('qwen-asr-test');
+    expect(modelIds('openrouter')).toEqual(
+      expect.arrayContaining(['openrouter-audio-chat', 'openrouter-image-chat'])
+    );
+    expect(modelIds('openrouter')).not.toContain('openrouter-future-type');
   });
 
   it('绑定模型被上游弃用时仍要求人工移除过期 policy', () => {

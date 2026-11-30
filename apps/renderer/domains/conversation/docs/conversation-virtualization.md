@@ -60,7 +60,10 @@ flowchart TB
 2. **滑窗有界**：`WINDOW_MAX_ROWS=320`，双向分页 + 反向淘汰，每页成本 O(cap)。
 3. **加载相位三分**：`tail`=初始加载（整窗占位）；`before/after`=背景分页（不改相位）；`around`=导航加载（`isNavigationLoading`，ready 态内原地换窗、画布不卸载）。`around` 是 ready 态内的导航换窗，不是初次加载，已有画布不能因此卸载。
 4. **edit/regenerate 双槽语义**：canonical messageId 始终存续；window 槽 `truncateAfterMessage` + live 槽 `truncateProjectionStateAfterMessage` 必须显式同步（SSE 不回流编辑消息）。
-5. **假底补页**：`hasMoreAfter=true` 的窗口底部是假底，即使 `follow-bottom` 也放行 `loadAfter` 链式补到权威尾部；`loadBefore` 仍禁止在 follow-bottom 下触发。
+5. **假底补页**：`hasMoreAfter=true` 的窗口底部是假底，即使 `follow-bottom` 也放行 `loadAfter` 链式补到权威尾部；`loadBefore` 在 follow-bottom 下只有一种情况放行：内容不足一屏（过程收起后常见）。这时用户没法滚动，由界面自己往前补，补到够一屏、没有更早的消息或窗口装满为止。规则在 `resolveLoadBeforeRequest`。
+   - **收起的过程不裁尾部**：内容不足一屏，或窗口开头就是一轮收起的过程时，往前补页带 `keepTail`，窗口装满（320 行）就停。此时最终回答紧贴在顶部下面，照常从尾部淘汰会把用户正在看的回答裁掉。用户展开过程后再往上滚，按平常方式翻页。
+   - **按收起的轮次读取**：窗口请求带上收起范围（用户点开的轮次、算交付成果的工具名），后端跳过收起轮次的过程行，容量只算看得见的行；ready 窗口带 `foldable_turn_ids`。点开或收起一轮用 `reloadWindowScope`（加载相位 `scope`，和翻页一样保留已读的行）从窗口第一行起重读；重读期间不触发补页，也不判定“内容不足一屏”。此时滚动意图定在用户点击的位置，virtual-core 的追加跟随只在 `follow-bottom` 下开启。细节见 [turn-work-fold](../features/turn-work-fold/README.md)。
+   - **窗口之前最近的一轮**：每个 ready 窗口带 `leading_turn`（第一行之前最近一条开启轮次的用户消息的身份与结算）。长运行只加载尾部时，折叠靠它判断开头那些行所属的一轮是否正常结束。`messageWindowStore.leadingTurn` 随翻页移动：往前接页取那一页的值；往后翻裁掉开头时，从被裁掉的行里取最后一条用户消息。
 6. **落底是显式编排意图**：普通发送先 `ensureHistoryWindowTailForBottom` 回真实尾窗再落底；编辑 / 重新生成先截断为新逻辑尾部再落底。禁止用「末条消息 role」等列表形态启发式反推用户意图。
 7. **加载竞态防线**：loader 按 store 实例维护请求世代，所有 `await` 后校验所有权（`store.conversationId === conversationId && generation 未变`）再 apply；store action 内另做 conversation 归属断言作底线。切换 conversationId 开始加载时立即清空旧窗口 rows / cursor / revision。
 8. **响应式边界**：window rows 是不可变历史快照，单行用 `markRaw` 阻止 Vue 深代理递归 JSON payload，外层 rows 数组仍响应替换。分页、truncate 和 revision 更新必须替换行/数组，禁止原地修改 raw row。live `conversation.messages` 仍保持深层响应式；metadata 合同收紧没有改变 message ID、visual row key、估高或滚动补偿。

@@ -113,4 +113,6 @@ PresentationRenderModel
 - SVG 标签约定：`backend/codegen/__tests__/SvgGraphicExample.integration.test.ts`，验证真实示例在 lint 与空间分析两条链路的承载关系，以及反向层叠、跨 Frame 和标签碰撞等边界。
 - 插件全量：`pnpm run test:plugin:slides`
 
-Shape/Image 的 `role: background | decoration` 经 compiled 元数据进入空间诊断：越界保留 info 证据，边距与装饰碰撞不再要求修正；`bleed` 是节点级非负英寸授权，仅超出授权才产生越界 finding。未声明角色的细线只有在低透明度、位于文字后方时才豁免碰撞，前景相交继续报告。Text 的 `footnote/source/page-number` 角色不参与正文字号档位和字体族数量统计；`caption/label` 只影响字号下限的档位。CLI finding 的 `action` 与 inspect observation 共用处置短语。
+Shape/Image 的 `role: background | decoration` 经 compiled 元数据进入空间诊断：越界保留 info 证据，边距与装饰碰撞不再要求修正；`bleed` 是节点级非负英寸授权，仅超出授权才产生越界 finding。未声明角色的细线只有在低透明度、位于文字后方时才豁免碰撞，前景相交继续报告。Text 的 `footnote/source/page-number` 角色不参与正文字号档位和字体族数量统计；`caption/label` 只影响字号下限的档位；`decoration` 与 Shape/Image 的装饰角色同一口径（空间诊断、越界、`bleed`），并且不参与字号档位、字体族和对比度统计，字号下限仍按正文，避免把正文标成装饰来绕过下限。
+
+重叠分类里，下层形状完整承载上层图表、图片或 SVG 图标（卡片、圆形底座、相框）算承载关系；形状压在上层完整盖住图片不算。形状填充自带透明度（纯色 opacity 或渐变透明色标）与节点 opacity 一样算半透明叠层，覆盖下层图片或形状 80% 以上时按叠层处理。CLI finding 的 `action` 与 inspect observation 共用处置短语。

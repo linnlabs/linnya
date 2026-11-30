@@ -4,7 +4,7 @@ import process from 'node:process';
 import { clearTimeout, setTimeout } from 'node:timers';
 import JSZip from 'jszip';
 
-const PROTOCOL_VERSION = 5;
+const PROTOCOL_VERSION = 6;
 
 const workerPath = path.resolve(process.argv[2] ?? '');
 if (!process.argv[2]) {
@@ -89,6 +89,8 @@ async function materialize(deckSpec, shapeTextAutofit = deckSpec.slides.map(() =
     type: 'materialize',
     requestId,
     deckSpec,
+    // 冒烟用例不含图片；图片表为空即可。
+    images: [],
     svgAssets: [],
     svgFallbacks: [],
     shapeTextAutofit,

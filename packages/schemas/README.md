@@ -113,6 +113,8 @@ Protocol 7 要求每个请求和响应都有 `list / get / create / update / del
 | `src/conversation-control/` | CLI ↔ App 的版本化 command、response、status frame、handshake 与私有连接描述合同；不含业务编排和 HTTP 实现 |
 | `src/conversation/ui-message.ts` | Host → HTTP → Renderer 共用的 Conversation timeline message 判别联合 |
 | `src/conversation/message-metadata.ts` | user/thought/answer metadata、answer seal 状态联合与插件 message extension |
+| `src/conversation/external-sender.ts` | 经外部入口送达的消息的发件人：Host 确认的入口加调用方自报的名称（最多 40 字符、单行、无控制或格式字符）。只用于显示，不是权限依据 |
+| `src/conversation-attention.ts` | 子路径 `@app/schemas/conversation-attention`（不进包根，理由同 `scheduled-tasks`）：外部入口发起的运行停下来等用户时，Desktop Main 交给 Renderer 的提醒事件与 IPC channel：等的是批准命令还是回答、对话与项目、对话标题、发件人。只用于提示和打开对话，不携带审批内容。 |
 | `src/conversation/attachment-ref.ts` | 会话图片附件引用、单项与整批准入预算；独立 runtime 使用公开窄入口 |
 | `src/conversation/tool-message.ts` | Conversation 工具消息 lifecycle、payload 与 Renderer metadata 合同 |
 | `src/conversation/presentation.ts` | durable message presentation 与请求 UI spec |
@@ -134,6 +136,8 @@ Protocol 7 要求每个请求和响应都有 `list / get / create / update / del
 | `src/file-locator.ts` | `workspace:`、`conversation:`、`file:` 的 browser-safe canonical locator 合同 |
 | `src/tools/workspace-file.ts` | Workspace 文件工具 live locator、节点、分页与检索结果合同 |
 | `src/tools/workspace-file-history.ts` | 旧 path 事件的严格 replay-only 合同；禁止用于 live 工具执行 |
+| `src/agent-skill.ts` | 子路径 `@app/schemas/agent-skill`：给外部 Agent 的 Linnya 技能正文、核对过技能目录的 Agent 清单、判断已有副本能否覆盖的规则（只新建或更新没被改过的副本），以及设置页读取与安装的 IPC 合同。命令行 `linnya agent-setup` 与 Desktop 设置页共用这一份。 |
+| `src/linnya-commands.ts` | 子路径 `@app/schemas/linnya-commands`：`linnya` 的命令目录（每条命令的可用环境与一句说明）、两处 `--help` 共用的总览文本，以及在错误环境调用时的指引。外部命令行与对话 Shell 的内建命令共用这一份。 |
 | `src/scheduled-tasks.ts` | 子路径 `@app/schemas/scheduled-tasks`（不进包根，避免插件 CLI 等全量引用方变大）：定时任务的时间表、任务与运行记录、Renderer 请求与推送 channel、回答末尾卡片、对话列表折叠与通知合同；定时器与名额判断只在 App Server |
 | `src/user-facing-message.ts` | 可本地化用户消息与通用操作结果 |
 | `src/json-value.ts` | 跨进程和插件扩展允许的递归纯 JSON 值 |

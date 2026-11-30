@@ -74,7 +74,9 @@ CI可用 `CANVAS_PERFORMANCE_OFFSCREEN=1 node packages/plugins/canvas/dev/probes
 
 `CANVAS_PERFORMANCE_CPU_PROFILE=1`可生成拖动CPU profile辅助定位；带Profiler的输出明确不计真实硬件基线，不能用它的时延作为性能验收结论。
 
-可见旧/新正文纹理在同一世界位置交叉淡入120ms，连续升级从当前混合权重继续。系统`prefers-reduced-motion`变化会立即完成当前替换并释放退休层；capture和软件GPU降级也立即替换。首图尚未显示时不为未见过的旧片制造淡入。退休层与新层共享唯一位图owner，均计入原256MiB预算；预算紧张先结束退休层，再淘汰LRU，不增加预算。alpha由任务脉冲准备，纯绘制RAF仍只绘制。
+可见旧/新正文纹理在同一世界位置交叉淡入120ms，连续升级从当前混合权重继续。新层线性淡入并画在旧层上面，旧层按 `1 - p³` 退出（`canvasRetiringBitmapAlpha`）：正文位图是透明底上的字，旧层也线性退出时没变的字中点会淡四分之一，旧层不退则笔画边缘叠深，三次曲线落在两者之间。系统`prefers-reduced-motion`变化会立即完成当前替换并释放退休层；capture和软件GPU降级也立即替换。首图尚未显示时不为未见过的旧片制造淡入。退休层与新层共享唯一位图owner，均计入原256MiB预算；预算紧张先结束退休层，再淘汰LRU，不增加预算。alpha由任务脉冲准备，纯绘制RAF仍只绘制。
+
+外部内容身份只有授权范围（`setRasterScope`）变化才撤下已有位图；内容版本进入正文缓存键，键变了走上面的淡入替换，不先清空。`finishRasterFade(id)` 让调用方在确知新旧画面一致时立即结束替换。`readSettledRaster(id)` 只在这张卡没有替换在进行、只有一档采样且位图盖满整卡时返回当前缓存键和位图片，供卡面记忆读回；返回的位图仍归内核所有，调用方必须同步用完。`setRasterAwaited(ids)` 列出正在等上次画面的卡：这些卡只露纸面、不画身份牌，名单由出图编排随每次刷新更新，卡片不在名单里就恢复原规则。
 
 生命周期参考[MapLibre栅格淡入](https://maplibre.org/maplibre-style-spec/layers/#raster-fade-duration)及其[零时长仍保留旧瓦片的问题](https://github.com/maplibre/maplibre-gl-js/issues/2445)：禁用动效也要释放退休资源，不能只把时长设零。系统偏好使用原生[MediaQueryList变化事件](https://developer.mozilla.org/en-US/docs/Web/API/MediaQueryList)，不修改拖动等功能本身。
 

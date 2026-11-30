@@ -27,6 +27,20 @@ export const ProviderModelDefinitionSchema = z
     }
   });
 
+/**
+ * 正式 Provider 的生图模型。只记选型需要的身份与发布状态：生图模型没有对话意义上的上下文窗口，
+ * 尺寸/宽高比、参考图等调用能力属于 Host 的 route 与官方 SDK 声明，不进公开目录。
+ */
+export const ProviderImageModelDefinitionSchema = z
+  .object({
+    id: NonEmptyStringSchema,
+    display_name: NonEmptyStringSchema,
+    release_status: z.enum(['active', 'preview']),
+    family: NonEmptyStringSchema.optional(),
+    release_date: NonEmptyStringSchema.optional(),
+  })
+  .strict();
+
 export const ProviderSetupFieldSchema = z.discriminatedUnion('kind', [
   z
     .object({
@@ -67,6 +81,8 @@ export const ProviderConnectionDefinitionSchema = z
     setup_fields: z.array(ProviderSetupFieldSchema),
     model_discovery: z.enum(['bundled', 'account_catalog', 'local_runtime']),
     models: z.array(ProviderModelDefinitionSchema),
+    /** 与对话模型分列：同一模型只属于一种用途，生图模型不出现在 `models` 里。 */
+    image_models: z.array(ProviderImageModelDefinitionSchema).min(1).optional(),
   })
   .strict();
 
@@ -120,6 +136,7 @@ export const ProviderCatalogGetResponseSchema = z
   .strict();
 
 export type ProviderModelDefinition = z.infer<typeof ProviderModelDefinitionSchema>;
+export type ProviderImageModelDefinition = z.infer<typeof ProviderImageModelDefinitionSchema>;
 export type ProviderModelCapabilities = ProviderModelDefinition['capabilities'];
 export type ProviderModelReleaseStatus = ProviderModelDefinition['release_status'];
 export type ProviderSetupField = z.infer<typeof ProviderSetupFieldSchema>;

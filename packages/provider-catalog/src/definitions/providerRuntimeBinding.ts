@@ -2,6 +2,7 @@ import type {
   InferenceAuthProfile,
   LanguageInferenceImageInputPolicy,
   LanguageInferenceRouteProfileId,
+  ProviderImageGenerationRouteProfileId,
 } from '@app/schemas/model-inference';
 
 /**
@@ -17,6 +18,8 @@ export interface ProviderRuntimeBinding {
   readonly default_route_profile_id: LanguageInferenceRouteProfileId;
   readonly supported_route_profile_ids: readonly LanguageInferenceRouteProfileId[];
   readonly model_route_bindings?: readonly ProviderModelRuntimeBinding[];
+  /** 公开目录 `image_models` 的调用 route；与对话 route 共用 endpoint 凭据边界和 base URL。 */
+  readonly image_generation_route_profile_id?: ProviderImageGenerationRouteProfileId;
   /** 仅供同步 diff 审阅；运行时不得据此选择 package 或 URL。 */
   readonly source_catalog_observation: {
     readonly package_name: string;

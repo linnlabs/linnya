@@ -1,8 +1,11 @@
 <template>
   <PresentationReadonlyPreview
-    :key="`${projectId}:${documentId}:${revision}`"
+    :key="`${projectId}:${documentId}:${scope}`"
+    class="slides-document-preview"
     :read="read"
+    :revision="revision"
     :labels="labels"
+    :cover="cover"
   />
 </template>
 <script setup lang="ts">
@@ -15,21 +18,32 @@ import { readDocumentReference } from '@plugin/renderer/documentReferences';
 import { SLIDES_IPC, SLIDES_PLUGIN_ID } from '@plugin/slides/shared/ipc';
 import type { PresentationRenderModel } from '@plugin/slides/shared/renderModel';
 import { SLIDES_PREVIEW_FALLBACKS } from '../definitions/previewMessages';
+import type { PresentationPreviewCover } from '../definitions/presentationPreview';
 import PresentationReadonlyPreview from './PresentationReadonlyPreview.vue';
-const props = defineProps<{ documentId: string; projectId: string }>();
+const props = defineProps<{
+  documentId: string;
+  projectId: string;
+  /** Host 已显示的封面图（见 DocumentTypeContribution.readonlyPreviewComponent）。 */
+  cover?: PresentationPreviewCover;
+}>();
 const revision = ref(0);
+const scope = ref(0);
 let unsubscribe: (() => void) | undefined;
 onMounted(() => {
   unsubscribe = subscribeWorkspaceMutations(event => {
-    const affectsDocument =
-      event.type === 'workspace.document.updated'
-        ? event.documentId === props.documentId
-        : event.type === 'workspace.node.deleted'
-          ? event.deletedNodeIds.includes(props.documentId)
-          : event.type === 'workspace.node.transferred'
-            ? event.movedNodeIds.includes(props.documentId)
-            : event.type === 'project.deleted' && event.projectId === props.projectId;
-    if (affectsDocument) revision.value++;
+    // 正文更新：文稿还是这一份，原地重读并留在当前页。
+    if (event.type === 'workspace.document.updated') {
+      if (event.documentId === props.documentId) revision.value++;
+      return;
+    }
+    // 删除、移走：可能已经不该看到，立刻撤下重新装入，由读取前的核对决定显示什么。
+    const leftScope =
+      event.type === 'workspace.node.deleted'
+        ? event.deletedNodeIds.includes(props.documentId)
+        : event.type === 'workspace.node.transferred'
+          ? event.movedNodeIds.includes(props.documentId)
+          : event.type === 'project.deleted' && event.projectId === props.projectId;
+    if (leftScope) scope.value++;
   });
 });
 onBeforeUnmount(() => unsubscribe?.());

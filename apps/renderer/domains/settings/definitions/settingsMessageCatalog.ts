@@ -70,6 +70,56 @@ export const SETTINGS_MESSAGE_FALLBACKS = {
   'settings.tabs.webSearch': '网络搜索',
   'settings.tabs.commandPermission': '命令权限',
   'settings.tabs.storageSpace': '存储空间',
+  'settings.tabs.externalAgents':
+    '外部 Agent',
+  'settings.agentSkill.loading':
+    '正在读取安装情况...',
+  'settings.agentSkill.unavailable':
+    '暂时读不到安装情况，请稍后重试。',
+  'settings.agentSkill.retry':
+    '重试',
+  'settings.agentSkill.prompt.title':
+    '让你的 Agent 使用 Linnya',
+  'settings.agentSkill.prompt.description':
+    '把下面这段话发给你的 Agent（Claude Code、Codex 或其他能在这台电脑上运行命令的 Agent），它会自己把 Linnya 技能存好。之后对它说“用 Linnya 做一份……”即可。',
+  'settings.agentSkill.prompt.copy':
+    '复制提示词',
+  'settings.agentSkill.prompt.copied':
+    '已复制',
+  'settings.agentSkill.prompt.text':
+    '我装了 Linnya，想让你能用它。\n\n请运行下面这条命令，把它输出的全部内容保存成你自己的技能，名字叫 linnya；你没有技能功能的话，保存成长期规则或记忆。以后我说“用 Linnya 做……”时照它来。\n\n{command}',
+  'settings.agentSkill.entryUnavailable':
+    '这台电脑上还没有 Linnya 的命令入口，上面的命令暂时运行不了。入口由安装版 Linnya 启动时自动创建，从源码运行时没有。',
+  'settings.agentSkill.install.title':
+    '一键安装',
+  'settings.agentSkill.install.description':
+    '直接装进下面这些 Agent 的技能目录，效果与发提示词相同。Linnya 升级后这里会提示更新。',
+  'settings.agentSkill.state.missing':
+    '未安装',
+  'settings.agentSkill.state.notDetected':
+    '这台电脑上没有找到 {agent}',
+  'settings.agentSkill.state.current':
+    '已安装',
+  'settings.agentSkill.state.outdated':
+    '有新版本',
+  'settings.agentSkill.state.modified':
+    '你改过这份技能，Linnya 不会覆盖它',
+  'settings.agentSkill.action.install':
+    '安装',
+  'settings.agentSkill.action.update':
+    '更新',
+  'settings.agentSkill.installFailed':
+    '没能装进 {agent}：写不了 {path}。',
+  'settings.agentSkill.trust.title':
+    '装之前要知道的',
+  'settings.agentSkill.trust.access':
+    '装了技能的 Agent 通过这台电脑上的 linnya 命令操作 Linnya，能读写你所有项目里的内容，也能让 Linnya 里的 Agent 干活（会用你在 Linnya 配置的模型）。',
+  'settings.agentSkill.trust.review':
+    '它改文档正文时，改动先列为待确认，由你逐处接受或拒绝；演示稿的改动直接生效，可以在历史里退回。',
+  'settings.agentSkill.trust.approval':
+    '它在 Linnya 里运行命令需要批准时，默认只有你能批准，可在“命令权限”里调整。',
+  'settings.agentSkill.trust.sameUser':
+    '以你的账号在这台电脑上运行的任何程序都能调用这条命令，Linnya 分不出是哪一个。只把它交给你信任的 Agent。',
   'settings.tabs.skills': 'Skill',
   'settings.commandPermission.title': '命令权限',
   'settings.commandPermission.loading': '正在读取命令权限...',
@@ -595,6 +645,56 @@ export const SETTINGS_MESSAGE_CATALOG: MessageCatalogContribution = {
       'settings.tabs.webSearch': 'Web search',
       'settings.tabs.commandPermission': 'Command permissions',
       'settings.tabs.storageSpace': 'Storage',
+      'settings.tabs.externalAgents':
+        'External agents',
+      'settings.agentSkill.loading':
+        'Reading install status...',
+      'settings.agentSkill.unavailable':
+        'Install status is unavailable right now. Try again later.',
+      'settings.agentSkill.retry':
+        'Retry',
+      'settings.agentSkill.prompt.title':
+        'Let your agent use Linnya',
+      'settings.agentSkill.prompt.description':
+        'Send the text below to your agent (Claude Code, Codex, or any agent that can run commands on this computer). It saves the Linnya skill by itself. After that, just ask it to "make ... in Linnya".',
+      'settings.agentSkill.prompt.copy':
+        'Copy prompt',
+      'settings.agentSkill.prompt.copied':
+        'Copied',
+      'settings.agentSkill.prompt.text':
+        'I have Linnya installed and I want you to be able to use it.\n\nRun the command below and save everything it prints as a skill of your own named linnya. If you have no skills feature, save it as a persistent rule or memory. Follow it whenever I ask you to make something in Linnya.\n\n{command}',
+      'settings.agentSkill.entryUnavailable':
+        'This computer does not have the Linnya command entry yet, so the command above cannot run. The installed Linnya app creates it on startup; a source run does not.',
+      'settings.agentSkill.install.title':
+        'One-click install',
+      'settings.agentSkill.install.description':
+        'Installs straight into the skill folders of these agents. Same result as sending the prompt. After Linnya is upgraded, an update is offered here.',
+      'settings.agentSkill.state.missing':
+        'Not installed',
+      'settings.agentSkill.state.notDetected':
+        '{agent} was not found on this computer',
+      'settings.agentSkill.state.current':
+        'Installed',
+      'settings.agentSkill.state.outdated':
+        'Update available',
+      'settings.agentSkill.state.modified':
+        'You edited this skill, so Linnya will not overwrite it',
+      'settings.agentSkill.action.install':
+        'Install',
+      'settings.agentSkill.action.update':
+        'Update',
+      'settings.agentSkill.installFailed':
+        'Could not install into {agent}: {path} is not writable.',
+      'settings.agentSkill.trust.title':
+        'Before you install',
+      'settings.agentSkill.trust.access':
+        'An agent with the skill works in Linnya through the linnya command on this computer. It can read and write everything in all your projects, and it can put Linnya agents to work (using the models you configured in Linnya).',
+      'settings.agentSkill.trust.review':
+        'Its edits to document text are listed as pending changes for you to accept or reject one by one. Edits to slide decks take effect at once and can be rolled back from history.',
+      'settings.agentSkill.trust.approval':
+        'When a command it runs in Linnya needs approval, only you can approve it by default. You can change that under Command permissions.',
+      'settings.agentSkill.trust.sameUser':
+        'Any program running under your account on this computer can call this command, and Linnya cannot tell them apart. Only hand it to agents you trust.',
       'settings.tabs.skills': 'Skills',
       'settings.commandPermission.title': 'Command permissions',
       'settings.commandPermission.loading': 'Loading command permissions...',

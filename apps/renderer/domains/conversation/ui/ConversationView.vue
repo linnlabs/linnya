@@ -52,7 +52,7 @@
               @layout-change="handleVirtualTurnLayoutChange"
               @edit-message="handleEditMessage"
               @regenerate-response="handleRegenerateResponse"
-              @toggle-work-fold="turnWorkFold.toggle"
+              @toggle-work-fold="handleToggleWorkFold"
             />
           </div>
         </div>
@@ -93,11 +93,15 @@ import type { PositionInfo } from './components/timeline/composables/useTimeline
 import { hasRenderableConversationMessages } from '../functions/renderableConversationMessage';
 import { isConversationHistoryPendingPhase } from '../functions/conversationContentPhase';
 import { useConversationLocalization } from './useConversationLocalization';
-import { shouldTriggerLoadAfter, shouldTriggerLoadBefore } from './conversationView/functions/historyBackfillPolicy';
+import {
+  resolveLoadBeforeRequest,
+  shouldTriggerLoadAfter,
+  type LoadBeforeRequest,
+} from './conversationView/functions/historyBackfillPolicy';
 import { MESSAGE_ENTRY_ANIMATION_PORT_KEY } from '../definitions/messageEntryAnimation';
 import { CONVERSATION_RENDER_SCOPE_KEY } from '../definitions/conversationRenderScope';
 import { CONVERSATION_RENDER_SCHEDULING_PORT_KEY } from '../definitions/conversationRenderScheduling';
-import type { ConversationVisualTurnId } from '@app/schemas';
+import type { ConversationUiWindowLeadingTurn, ConversationVisualTurnId } from '@app/schemas';
 import { useRunStatusRow } from '../shared/execution-presentation';
 import { useTurnWorkFoldRows } from '../features/turn-work-fold';
 import { readToolMessageActivity } from './tools/registry';
@@ -119,6 +123,10 @@ interface Props {
   useOverlayScrollViewport?: boolean;
   hasMoreBefore?: boolean;
   hasMoreAfter?: boolean;
+  /** 历史窗口第一行之前最近的一轮；窗口从一轮中段开始时，折叠按它的结算收起开头那些行。 */
+  leadingTurn?: ConversationUiWindowLeadingTurn | null;
+  /** 后端判定可收起的轮次；没点开的那些，过程行不在历史窗口里。 */
+  foldableTurnIds?: readonly string[];
   messageWindowStatus?: MessageWindowStatus;
   messageWindowLoadingMode?: MessageWindowLoadMode | null;
   isWindowNavigating?: boolean;
@@ -132,6 +140,8 @@ const props = withDefaults(defineProps<Props>(), {
   useOverlayScrollViewport: false,
   hasMoreBefore: false,
   hasMoreAfter: false,
+  leadingTurn: null,
+  foldableTurnIds: () => [],
   messageWindowStatus: 'idle',
   messageWindowLoadingMode: null,
   isWindowNavigating: false,
@@ -140,7 +150,7 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<{
   'timeline-positions-change': [positions: PositionInfo[]];
   'scroll-to-bottom-visibility-change': [show: boolean];
-  'load-before-requested': [];
+  'load-before-requested': [request: LoadBeforeRequest];
   'load-after-requested': [];
 }>();
 
@@ -250,10 +260,21 @@ const { visualRows } = useAppendOnlyConversationVisualRows({
 const turnWorkFold = useTurnWorkFoldRows({
   conversationId: () => props.conversationId,
   rows: visualRows,
+  leadingTurn: () => props.leadingTurn,
+  foldableTurnIds: () => props.foldableTurnIds,
   foldRowEstimatedHeight: () => estimationRegistry.message.min,
   isDeliverableTool: message => readToolMessageActivity(message) === 'image',
 });
 const displayRows = turnWorkFold.rows;
+const handleToggleWorkFold = (rootUserMessageId: string): Promise<void> => {
+  holdReadingPosition();
+  return turnWorkFold.toggle(rootUserMessageId);
+};
+// 用户消息在行里时折叠行排在它后面；第一行就是收起的折叠行，说明这一轮的用户消息还在窗口之前。
+const leadingRowsCollapsed = computed(() => {
+  const first = displayRows.value[0];
+  return first?.kind === 'turn-work-fold' && !first.fold.expanded;
+});
 
 const hasRenderableSourceMessages = computed(() => {
   return hasRenderableConversationMessages(messages.value);
@@ -296,6 +317,8 @@ const {
   navigateToBottom,
   scrollToVisualTurn,
   isUserScrollGestureActive,
+  settleContentFitsViewport,
+  holdReadingPosition,
 } = useConversationScrollController({
   conversationRef,
   scrollContainerRef: virtualScrollElementRef,
@@ -403,6 +426,16 @@ watch(
 );
 
 watch(
+  // 窗口正在重读时行数只是过渡状态（收起后过程行先隐去、后面的轮次还没读回来），等它读完再判断。
+  () => props.messageWindowStatus === 'ready'
+    && virtualViewportHeight.value > 0 && virtualTotalHeight.value <= virtualViewportHeight.value,
+  (contentFits) => {
+    if (contentFits) settleContentFitsViewport();
+  },
+  { flush: 'post' },
+);
+
+watch(
   showScrollToBottomBtn,
   (show) => {
     emit('scroll-to-bottom-visibility-change', show);
@@ -421,6 +454,7 @@ watch(
     props.messageWindowStatus,
     props.messageWindowLoadingMode,
     props.isWindowNavigating,
+    leadingRowsCollapsed.value,
   ] as const,
   ([
     nextScrollTop,
@@ -432,6 +466,7 @@ watch(
     nextWindowStatus,
     nextLoadingMode,
     nextIsNavigating,
+    nextLeadingRowsCollapsed,
   ]) => {
     const baseInput = {
       scrollTop: nextScrollTop,
@@ -443,12 +478,12 @@ watch(
       isNavigating: nextIsNavigating,
     };
 
-    if (shouldTriggerLoadBefore({
+    const loadBeforeRequest = resolveLoadBeforeRequest({
       ...baseInput,
       hasMoreBefore: nextHasMoreBefore,
-    })) {
-      emit('load-before-requested');
-    }
+      leadingRowsCollapsed: nextLeadingRowsCollapsed,
+    });
+    if (loadBeforeRequest) emit('load-before-requested', loadBeforeRequest);
 
     if (shouldTriggerLoadAfter({
       ...baseInput,

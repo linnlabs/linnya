@@ -51,3 +51,24 @@ export function canvasAvailabilityTargets(
     );
   });
 }
+
+/** 引用的文档都已查到且当前可见为 true；有一个已删除、移出项目或插件停用为 false；还有没查完的为 null。 */
+export function canvasReferencesVisible(
+  card: CanvasCard,
+  values: ReadonlyMap<string, DocumentReferencePresentation>
+): boolean | null {
+  let resolved = true;
+  for (const id of canvasReferencedDocuments(card)) {
+    const value = values.get(id);
+    if (!value) resolved = false;
+    else if (value.status !== 'available') return false;
+  }
+  return resolved ? true : null;
+}
+
+/** 可供搜索与卡面显示的标题：类型插件停用时文档仍在本项目，标题照常可用；已删除或跨项目的不留标题。 */
+export function canvasReferenceTitle(presentation: DocumentReferencePresentation): string | null {
+  return presentation.status === 'available' || presentation.status === 'plugin_unavailable'
+    ? presentation.title
+    : null;
+}

@@ -21,3 +21,7 @@ export { decodePhysicalFileText } from './functions/decodePhysicalFileText';
 export { hasRunImageAttachment } from './functions/hasRunImageAttachment';
 export { readPhysicalFileForTool } from './orchestration/readPhysicalFileForTool';
 export { readFileForTool } from './orchestration/readFileForTool';
+export {
+  readConversationImageBytes,
+  resolveConversationFilePath,
+} from './orchestration/readConversationImageBytes';

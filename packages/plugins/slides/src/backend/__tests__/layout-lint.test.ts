@@ -819,6 +819,25 @@ describe('LayoutLint', () => {
     expect(report.issues.some((issue) => issue.code === 'element_overlap')).toBe(false);
   });
 
+  it('does NOT report an icon on its lower-z badge, but still reports an opaque shape covering a photo', () => {
+    const report = lint.lint(makeInfo({
+      slides: [{
+        number: 1,
+        elements: [
+          { name: 'Badge', elementId: 'badge', type: 'shape', zIndex: 1, position: { x: 1, y: 1, w: 0.6, h: 0.6 } },
+          { name: 'Icon', elementId: 'icon', type: 'svgGraphic', zIndex: 2, position: { x: 1.15, y: 1.15, w: 0.3, h: 0.3 } },
+          { name: 'Photo', elementId: 'photo', type: 'image', zIndex: 3, position: { x: 4, y: 1, w: 2, h: 1.5 } },
+          { name: 'Cover', elementId: 'cover', type: 'shape', zIndex: 4, position: { x: 3.9, y: 0.9, w: 2.2, h: 1.7 } },
+        ],
+      }],
+    }));
+
+    const overlaps = report.issues.filter((issue) => issue.code === 'element_overlap');
+    expect(overlaps.map((issue) => (
+      issue.evidence.kind === 'node_overlap' ? issue.evidence.nodes.map((node) => node.kind).sort().join('+') : ''
+    ))).toEqual(['image+shape']);
+  });
+
   it('does NOT report a lower-z full-slide image carrying foreground text', () => {
     const report = lint.lint(makeInfo({
       slides: [{

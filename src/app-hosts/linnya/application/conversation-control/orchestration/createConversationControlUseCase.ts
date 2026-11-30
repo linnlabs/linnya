@@ -31,6 +31,7 @@ import {
   selectStatusRun,
   selectStopRun,
 } from '../functions/selectForegroundRun';
+import { externalSender } from '../functions/externalSender';
 import { readPendingInteraction } from '../functions/readPendingInteraction';
 import { projectRunStatus } from '../functions/projectRunStatus';
 import { projectInteractionResponse } from '../functions/projectInteractionResponse';
@@ -42,6 +43,7 @@ import { createConversationControlToolAccess } from '../store/conversationContro
 import { assertCliToolAvailable, assertCliToolCallAllowed, selectCliTools } from '../functions/cliToolAccess';
 import {
   CLI_TOOL_SESSION_LOOKUP_LIMIT,
+  formatCliSendTitle,
   formatCliToolSessionTitle,
   selectReusableCliToolSession,
 } from '../functions/cliToolSession';
@@ -88,6 +90,7 @@ function buildSendRequest(
         timestamp,
         content: request.message,
         source: 'user',
+        metadata: { sender: externalSender(request.executor_name) },
       },
     ],
     options: {
@@ -186,6 +189,7 @@ function buildToolRequest(input: {
         timestamp: input.timestamp,
         content: `CLI 调用工具：${input.request.tool_name}`,
         source: 'user',
+        metadata: { sender: externalSender(input.request.executor_name) },
       },
     ],
     options: {
@@ -386,6 +390,13 @@ export function createConversationControlUseCase(
         );
       }
       const projectId = await resolveConversationProjectId(ports, request);
+      if (!request.conversation_id && projectId) {
+        await ports.history.materializeCliSendConversation({
+          conversationId,
+          projectId,
+          title: formatCliSendTitle(request.message),
+        });
+      }
       const selectedAgentId = request.selected_agent_id
         ?? (request.conversation_id
           ? await ports.history.readSelectedAgent(request.conversation_id) ?? undefined
@@ -713,7 +724,7 @@ export function createConversationControlUseCase(
         await ports.history.materializeCliToolSession({
           conversationId,
           projectId,
-          title: formatCliToolSessionTitle(ports.now()),
+          title: formatCliToolSessionTitle(ports.now(), request.executor_name),
         });
       }
       const acceptance = await ports.flow.start(

@@ -132,6 +132,43 @@ CLI 通过本机 loopback 端口连接 App。外部 Agent 的命令沙箱默认�
 显示 `source` 或 bundle 指纹；`doctor`
 只读显示 CLI 身份、所连 App 的真实源码目录、分支、当前审计默认档位、协议与能力，并在 `unavailable_capabilities` 列出握手缺席的能力及原因。源码 `off` 仍提供审计查询和切档能力，不打印连接 token 或描述文件。
 
+### 1.3 让外部 Agent 学会用 Linnya（`agent-setup`）
+
+外部 Agent 需要知道三件事：什么时候用 Linnya、命令入口在哪、完整用法去哪里取。这三件事写在一份很短的
+技能里（正文是 `@app/schemas/agent-skill` 的唯一一份）。技能不重复命令手册，只让 Agent 运行
+`linnya --help` 取当前版本的用法，所以 Linnya 升级后技能不过期。
+
+| 做法 | 适用 | 怎么做 |
+| --- | --- | --- |
+| 复制提示词 | 任何能在这台电脑上运行命令的 Agent | Desktop 设置 → 外部 Agent → 复制提示词，发给 Agent。提示词让它运行 `linnya agent-setup skill`，把输出保存成自己的技能、规则或记忆 |
+| 一键安装 | Claude Code、Codex、Antigravity | 同一页点安装，或运行 `linnya agent-setup install --agent <id>` |
+
+一键安装只支持核对过技能目录的三家（2026-11 按各家文档与本机实际目录核对）：
+
+| `--agent` | 全局（默认，`--scope global`） | 项目（`--scope project`，相对当前目录） |
+| --- | --- | --- |
+| `claude-code` | `~/.claude/skills/linnya/SKILL.md` | `.claude/skills/linnya/SKILL.md` |
+| `codex` | `~/.codex/skills/linnya/SKILL.md` | `.agents/skills/linnya/SKILL.md` |
+| `antigravity` | `~/.gemini/config/skills/linnya/SKILL.md` | `.agents/skills/linnya/SKILL.md` |
+
+其余 Agent 各有自己的技能或规则目录，Linnya 不逐家追踪，统一走复制提示词。`agent-setup` 的两个动作都
+不连接 App，App 没开也能用。
+
+**不覆盖用户改动。** 安装写入的文件末尾有一行标记，记录正文的摘要。再次安装时：
+
+| 已有文件 | 结果（`outcome`） |
+| --- | --- |
+| 没有 | `installed`，新建 |
+| Linnya 装的，正文就是当前版本 | `up_to_date`，不写 |
+| Linnya 装的旧版本，没人改过 | `updated`，换成当前版本 |
+| 用户改过，或不是 Linnya 装的 | `kept_modified`，原样保留 |
+
+标记只用来认出“这是 Linnya 装的、之后没人改过”，不是安全校验。换行被改成 CRLF 不算改动。
+
+设置页的一键安装只装全局目录，规则相同；这台电脑上没有某个 Agent 的配置目录时不提供安装按钮。
+设置页同时写明信任边界：装了技能的 Agent 能读写所有项目、能让 Linnya 里的 Agent 用用户配置的模型干活，
+同一系统用户下的任何程序都能调用这条命令（见 §6）。
+
 ## 2. 一个最小的 PPT 真实请求
 
 所有 CLI `send`（包括已有会话的续写）必须显式提供非空
@@ -177,7 +214,10 @@ pnpm linnya:cli status <conversation-id> --run <run-id> --watch
 
 `--watch` 输出 JSONL，只在状态快照变化时写一行。发现 `command_approvals`
 中待回复请求、到达已收口 `paused`、`awaiting_user`
-或任一终态后退出；仍在收口的暂停继续观察。恢复已收口暂停必须指定 exact run：
+或任一终态后退出；仍在收口的暂停继续观察。因待回复的命令审批而返回、且当前只有用户本人能批准时，
+`--watch` 以 `approval_requires_user`（退出码 9）结束，stderr 的 `message` 说明该请用户做什么：
+这时调用方应转告用户并停下，不要轮询；允许代批时照常以 0 结束，由调用方用 `approvals` 与 `approval-reply` 处理。
+恢复已收口暂停必须指定 exact run：
 
 ```bash
 pnpm linnya:cli resume <conversation-id> --run <run-id>
@@ -231,6 +271,9 @@ pnpm linnya:cli approval-reply <conversation-id> \
   为什么不能代批、该请用户做什么。外部 Agent 应把它转告用户，然后等用户处理，不要反复提交。
 - 这时提交 `allow_once` 或 `allow_for_conversation` 返回 `approval_requires_user`（退出码 9），`message` 与上面相同。
   请求不会被结算，仍然等用户决定；`status --watch` 照常能观察到它被处理。
+- 外部发起的运行停下来等用户（批准命令，或回答提问）时，Desktop 会叫用户一声：窗口不在前台发系统通知，
+  点通知打开那段对话；在前台则给一条应用内提示。侧栏该对话同时带“待审批 / 待回答”标记。
+  源码 Runtime（`linnya runtime start`）没有桌面，不发通知，审批在启动它的终端里处理。
 - `deny` 始终可以提交。`--reason`（最多 500 字符）会写进被拒命令交还给 Agent 的结果里，让它知道该换什么做法；
   理由只能跟 `deny` 一起给，不进入审计记录。
 - 放开代批有两处，都由人决定：Desktop 的“设置 › 命令权限 › 允许命令行代为批准命令”（默认关，改动立即生效），
@@ -254,13 +297,15 @@ Shell 审批与 `respond --approve` 无关。控制协议自 3 起要求明确�
 | 命令                               | 作用                                                              | 主要选项                                                                                               |
 | ---------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `runtime start`                    | 不启动 Electron，前台监督当前 Workspace 的唯一 App Server Backend | `--workspace`、`--api-port`、`--qdrant-port`、`--allow-external-approval`                              |
-| `send <message>`                   | 新建会话并发送消息；或向空闲的已有会话发送下一条消息              | `--project`（必填）、`--conversation`、`--agent`、`--model`、`--image-model`、`--reasoning`            |
+| `send <message>`                   | 新建会话并发送消息（标题取消息开头）；或向空闲的已有会话发送下一条消息 | `--project`（必填）、`--conversation`、`--agent`、`--model`、`--image-model`、`--reasoning`、`--executor`（[调用方名称](#标出是谁在调用)） |
 | `models`                           | 查询可用于 `--model` 与 `--image-model` 的本地模型配置            | 无                                                                                                     |
 | `projects [list]`                  | 查询当前 Workspace 的项目 ID 与名称 | 无 |
 | `projects get <project-id>`        | 查询项目详情 | 无 |
 | `projects create <name>`           | 创建普通项目 | `--description` |
 | `projects update <project-id>`     | 修改项目名称或描述 | `--name`、`--description` |
 | `projects delete <project-id>`     | 删除无持久关联的普通项目 | 必填 `--yes` |
+| `agent-setup skill`                | 输出给外部 Agent 用的 Linnya 技能正文（Markdown，不是 JSON）；不连接 App | 无 |
+| `agent-setup install`              | 把技能装进一个 Agent 的技能目录；已有副本被改过时保留（§1.3） | 必填 `--agent claude-code\|codex\|antigravity`；`--scope global\|project` |
 | `doctor`                           | 只读核验 CLI 与运行中 App 的连接、身份、能力和缺席能力的原因      | `--pretty`                                                                                             |
 | `list`                             | 查询已有会话                                                      | `--limit`、`--cursor`、`--search`、`--project`                                                         |
 | `messages <conversation-id>`       | 按会话查询 durable 消息窗口                                       | `--limit`、`--before`、`--after`                                                                       |
@@ -274,7 +319,7 @@ Shell 审批与 `respond --approve` 无关。控制协议自 3 起要求明确�
 | `audit <conversation-id>`          | 只读导出统一 Audit Domain 的安全执行摘要；App 未启用审计时拒绝    | `--run`                                                                                                |
 | `tools list`                       | 列出 CLI 允许调用的 Workspace 工具名称与简介                      | 无                                                                                                     |
 | `tools describe <tool-name>`       | 查询一个 Workspace 工具的真实参数合同                             | 无                                                                                                     |
-| `tools call <tool-name>`           | 在绑定项目的 Conversation 中执行一次 Workspace 工具调用并等待结果；只给 `--project` 时续用该项目 30 分钟内最近一段 CLI 会话（输出 `conversation_reused`） | `--conversation`、`--project`、`--new-session`（只给项目时总是新建会话）、`--args-json` / `--args-file`、`--omit-args`、`--interval`、`--timeout` |
+| `tools call <tool-name>`           | 在绑定项目的 Conversation 中执行一次 Workspace 工具调用并等待结果；只给 `--project` 时续用该项目 30 分钟内最近一段 CLI 会话（输出 `conversation_reused`）；新建的会话标题是“调用方名称 · 时间” | `--conversation`、`--project`、`--new-session`（只给项目时总是新建会话）、`--args-json` / `--args-file`、`--omit-args`、`--interval`、`--timeout`、`--executor` |
 
 `messages` 的游标属于整个会话，所以不提供 `--run`
 过滤。按 run 精确读取结果应使用 `result --run`；客户端先分页再过滤会让
@@ -336,6 +381,19 @@ pnpm linnya:cli tools call write_file \
   --project <project-id> \
   --args-json '{"locator":"workspace:/notes.md","content":"# Notes"}'
 ```
+
+#### 标出是谁在调用
+
+`send` 和 `tools call` 会带上调用方的名称，用户在对话里能看到这条消息“来自 Claude Code · CLI”，在项目概览的“来源”“最近修改”里能分清同一份文档是哪个 Agent 改的。
+
+- Claude Code 和 Codex 由运行环境自动识别（分别是它们给子进程设置的 `CLAUDECODE`、`CODEX_THREAD_ID`），不用传参数。
+- 其他 Agent 或脚本用 `--executor <名称>` 自己报，例如 `--executor "夜间整理脚本"`。显式指定优先于自动识别。
+- 名称最多 40 个字符，单行，不能含控制字符或不可见的格式字符；不合规在连接前按用法错误拒绝（退出码 2）。
+- 一个 Agent 在另一个 Agent 里运行时（例如 Claude Code 启动的 Codex）两边的标记都在，CLI 分不清是谁，不猜；需要区分就显式传 `--executor`。
+- 识别不出也没有指定时不带名称，界面沿用“Linnya CLI”。
+- 名称是调用方自报的显示标签，Linnya 核实不了，也不据此给任何权限：报成别的名字，能做的事和不报完全一样。
+
+`approval-reply`、`respond`、`stop` 等控制命令不带名称，它们不产生消息或文档改动。
 
 `read_file` 的普通文本参数遵循 1-based 行窗口：`offset` 是起始行，`limit`
 是最大行数；输出中的 `行号 |` 仅用于定位，编辑时不属于 `old_string`。结构化
@@ -420,7 +478,7 @@ CLI 的 `web_search` 只允许普通搜索，`deep_search=true` 明确拒绝，�
 保存带引用的 Markdown 同样沿用该会话；只能引用工具实际返回的 `[@ref]`，不能自造来源编号。
 这里只记录 Linnya 工具执行与产物，不会自动导入外部 Agent 的推理、模型 token 或评审记录。
 
-工具命令自 wire protocol 5 起统一为 `tools`，当前控制协议为 9（项目管理形态沿用 protocol 7；协议 9 改的是命令审批）。
+工具命令自 wire protocol 5 起统一为 `tools`，当前控制协议为 10（项目管理形态沿用 protocol 7；协议 9 改的是命令审批，协议 10 给 `send` 和 `tools call` 加了调用方名称 `executor_name`）。
 CLI 与 Host 都要升级并重启 Host；旧协议会明确拒绝，不做双协议猜测。
 
 外部 Agent 的 Skill 安装由该产品管理。可将内置 `deep-research` 及其 `references/` 原样复制到
@@ -431,6 +489,15 @@ CLI 与 Host 都要升级并重启 Host；旧协议会明确拒绝，不做双�
 不要用 `send` 代替外部推理：`send` 会启动 Linnya 的 Agent 和模型，`tools call` 才是无模型工具入口。
 `tools call` 不要求 Linnya 配置任何模型：新安装不预置模型，`linnya models` 为空时照样能读写文档。
 这时 `send` 会以 `capability_unavailable`（退出码 7）拒绝，并提示改用 `tools call` 或请用户在设置里添加模型。
+
+### 与对话 Shell 里的 `linnya` 是同一棵命令树
+
+Linnya Agent 在对话的 Shell 里也有 `linnya`：`changes`、`conversations`、`schema`、`props`、`query`、`links`、`palette`、`image`、`schedules`
+（见 [Agent Shell 内建 CLI](../../src/app-hosts/linnya/application/core-cli/README.md)）。两边命令集不同，但共用一份命令目录
+（`@app/schemas/linnya-commands`）：`linnya --help` 末尾的 “All linnya commands” 在两种环境一字不差，写明每条命令在哪里可用。
+
+在终端里调用 Shell 里的命令（例如 `linnya changes`）返回用法错误（退出码 2），`message` 说明它只在 Linnya 对话里可用，
+并提示用 `linnya send` 请 Linnya Agent 去做；这些命令目前没有外部直达的入口。
 
 ### 3.2 与 Slides CLI 的区别
 

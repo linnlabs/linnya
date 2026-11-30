@@ -26,6 +26,26 @@ describe('readFormalProviderRuntimeManifestSnapshot', () => {
     }
   });
 
+  it('生图 route 随绑定保留，认证与 route profile 不一致时拒绝', () => {
+    const snapshot = readFormalProviderRuntimeManifestSnapshot(runtimeBindings);
+    const routes = Object.fromEntries(
+      snapshot.bindings
+        .filter(binding => binding.image_generation_route_profile_id)
+        .map(binding => [binding.provider_connection_definition_id, binding.image_generation_route_profile_id])
+    );
+    expect(routes).toEqual({
+      'openai-api': 'openai_image_generation',
+      google: 'google_image_generation',
+      xai: 'xai_image_generation',
+    });
+    const google = runtimeBindings.bindings.find(binding => binding.provider_connection_definition_id === 'google');
+    expect(() => readFormalProviderRuntimeManifestSnapshot({
+      ...runtimeBindings,
+      // Google 生图 route 只接受 api_key；bearer 连接不能借用它。
+      bindings: [{ ...google, auth_profile: 'bearer', supported_route_profile_ids: ['openai_compatible_chat'], default_route_profile_id: 'openai_compatible_chat' }],
+    })).toThrow(/生图 route profile 不一致/);
+  });
+
   it('保留全部已准入 route profile，并删除上游 package 观察值', () => {
     const snapshot = readFormalProviderRuntimeManifestSnapshot({
       schema_version: 2,

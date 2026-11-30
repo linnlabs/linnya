@@ -583,7 +583,8 @@ export function lintFontSizeTiers(
 ): AestheticLintIssue[] {
   const sizes: number[] = [];
   for (const element of elements) {
-    if (element.type !== 'text' || isChromeTextRole(element.semanticRole)) continue;
+    // 页边辅助信息与装饰字都不是正文层级。
+    if (element.type !== 'text' || isChromeTextRole(element.semanticRole) || hasDecorativeRole(element.semanticRole)) continue;
     const size = element.fontSize;
     if (typeof size === 'number' && Number.isFinite(size) && size > 0) {
       sizes.push(size);
@@ -709,7 +710,7 @@ export function lintFontFamilyConsistency(info: PresentationInfo): AestheticLint
   const unresolved = new Map<string, AggregatedFontUsage>();
   for (const slide of info.slides) {
     for (const element of flattenSlideElements(slide.elements)) {
-      if (element.paragraphs == null || isChromeTextRole(element.semanticRole)) continue;
+      if (element.paragraphs == null || isChromeTextRole(element.semanticRole) || hasDecorativeRole(element.semanticRole)) continue;
       for (const run of element.paragraphs.flatMap((paragraph) => paragraph.runs)) {
         collectResolvedFontUsage(run, slide.number, familiesByScript, unresolved);
       }
@@ -1136,7 +1137,8 @@ export function lintTextContrast(
     (e) => e.type === 'shape' && e.fill && e.position,
   );
   for (const text of elements) {
-    if (text.type !== 'text') continue;
+    // 淡化水印、压暗的巨型序号本来就不追求可读对比度。
+    if (text.type !== 'text' || hasDecorativeRole(text.semanticRole)) continue;
     if (!text.position || !text.textColor) continue;
 
     const textRgb = parseHex(text.textColor);

@@ -61,7 +61,7 @@ Windows 整机卸载复用 NSIS 升级卸载的暂存与恢复：普通卸载必
 
 macOS 的 `test:shell-tool:production-command-approval-dom` 使用真实 Renderer/Preload，覆盖可见凭据路径的三档权限、本次批准与保存规则。两类 E2E 都会重建 command runner，须顺序运行，不能共享 `dist/main/commands` 并发构建。
 
-产品及官方插件使用正式 npm Linnkit 0.48.0 与 Zod 4.6.7。Zod 主版本升级必须同时检查
+产品及官方插件使用正式 npm Linnkit 0.49.0 与 Zod 4.6.7。Zod 主版本升级必须同时检查
 模型列表的缺省字段、工具错误路径、图表诊断与递归 JSON 输入类型，并重建 schemas 的 CJS/ESM
 产物和生产锁。不能只通过依赖覆盖声明兼容；运行合同与独立打包消费门禁都必须通过。
 
@@ -266,7 +266,7 @@ Sharp 的公开入口可能是 JavaScript loader；PE 架构校验通过共享
 - 已运行与风险相称的 owner gate 和必要集成测试。
 - 没有提交 secret、绝对本机路径、生成物、临时调试输出或私有源码依赖。
 - 文档和稳定合同与实现保持一致。
-- 推送公共 `main` 前，用 `pnpm run ci:local` 在本机干净检出里跑 CI 的 macOS 步骤，失败不停、一次汇总；Linux/Windows 组合仍由 GitHub 验证。说明见[本地 CI](../../scripts/development/features/local-ci/README.md)。
+- 推送公共 `main` 前，用 `pnpm run ci:local` 在本机干净检出里跑 CI 的 macOS 步骤，失败不停、一次汇总；Linux/Windows 组合仍由 GitHub 验证。说明见[本地 CI](../../scripts/development/features/local-ci/README.md)。汇总末尾列出耗时贴近超时上限的用例，它们可能在更慢的 GitHub 测试机上超时，见[用例耗时预算](../../scripts/development/features/local-ci/README.md#用例耗时预算)。
 
 ## Agent 运行场景
 

@@ -6,6 +6,7 @@ import { SEMANTIC_LAYER_SCHEMAS } from 'src/domains/semantic-layer/infrastructur
 import { PROJECT_SAVED_FILTER_SCHEMAS } from 'src/app-hosts/linnya/adapters/persistence/saved-filters';
 import { parseQueryFilter } from '../functions/parseSemanticCommands';
 import { createCoreCli } from '../orchestration/createCoreCli';
+import { createVisionForegroundMask } from '../../../adapters/foreground-mask';
 
 const databases: Database.Database[] = [];
 afterEach(() => {
@@ -25,10 +26,10 @@ function setup() {
     );
     CREATE INDEX idx_workspace_nodes_project ON workspace_nodes(project_id, deleted_at);
     CREATE TABLE conversations (conversation_id TEXT PRIMARY KEY, title TEXT, project_id TEXT);
-    CREATE TABLE runs (id TEXT PRIMARY KEY, parent_run_id TEXT, agent_spec_id TEXT);
+    CREATE TABLE runs (id TEXT PRIMARY KEY, parent_run_id TEXT, agent_spec_id TEXT, metadata_json TEXT);
     INSERT INTO projects VALUES ('p1', '读书'), ('p2', '机密项目');
     INSERT INTO conversations VALUES ('conv', '整理资料', 'p1'), ('conv2', '机密对话', 'p2');
-    INSERT INTO runs VALUES ('root', NULL, 'default'), ('child', 'root', 'research_v1');
+    INSERT INTO runs (id, parent_run_id, agent_spec_id) VALUES ('root', NULL, 'default'), ('child', 'root', 'research_v1');
   `);
   for (const statement of [...ACTION_LEDGER_SCHEMAS, ...SEMANTIC_LAYER_SCHEMAS, ...DOCUMENT_REFERENCE_SCHEMAS, ...PROJECT_SAVED_FILTER_SCHEMAS]) db.exec(statement);
   const insert = db.prepare('INSERT INTO workspace_nodes (id, project_id, parent_id, type, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
@@ -39,7 +40,7 @@ function setup() {
   insert.run('x', 'p2', null, 'document', '机密报告', 5, 5);
   db.prepare('INSERT INTO document_references VALUES (?, ?, ?, ?)').run('c', 'r1', 'a', 'inline');
   db.prepare('INSERT INTO document_references VALUES (?, ?, ?, ?)').run('c', 'r2', 'a', 'inline');
-  const cli = createCoreCli(db, 4000, { readFile: async () => { throw new Error('unused'); } }, { runs: { readCandidates: async () => { throw new Error('unused'); } }, approvals: { readControlPending: () => { throw new Error('unused'); } } });
+  const cli = createCoreCli(db, 4000, { readFile: async () => { throw new Error('unused'); } }, createVisionForegroundMask(), { runs: { readCandidates: async () => { throw new Error('unused'); } }, approvals: { readControlPending: () => { throw new Error('unused'); } } });
   const run = async (
     argv: string[],
     context: { agentRunId?: string; readOnly?: boolean; projectId?: string; conversationId?: string } = {},

@@ -1,13 +1,24 @@
+import type { ConversationAgentWork, ConversationUiWindowLeadingTurn } from '@app/schemas';
 import type { BaseMessage, ToolCallMessage } from '../../../types';
 import type {
   ConversationMessageVisualRow,
   ConversationTurnWorkFoldVisualRow,
   ConversationVisualRow,
 } from '../../../ui/messageCanvas';
+import { isTurnRootUserMessage } from '../../../functions/isTurnRootUserMessage';
 import { readConversationMessageRunId } from '../../../functions/readConversationMessageRunId';
 
 export interface TurnWorkFoldProjectionInput {
   readonly rows: readonly ConversationMessageVisualRow[];
+  /**
+   * 第一行之前最近的一轮。长运行只加载尾部时，开头那些行属于这一轮，而它的用户消息（结算写在上面）不在行里。
+   */
+  readonly leadingTurn?: ConversationUiWindowLeadingTurn | null;
+  /**
+   * 后端按同一口径判定为可收起的轮次。历史窗口按收起读取，一轮的过程行或最终回答可能不在行里
+   * （收起时过程行不加载；点开一轮几百步的运行时窗口装不到它的最终回答），这时以它为准。
+   */
+  readonly foldableTurnIds?: ReadonlySet<string>;
   /** 仍在进行（含等回答、已暂停）的运行；它们的轮次保持透明，不折叠。 */
   readonly busyRunIds: ReadonlySet<string>;
   readonly isExpanded: (rootUserMessageId: string) => boolean;
@@ -16,6 +27,14 @@ export interface TurnWorkFoldProjectionInput {
   readonly foldRowEstimatedHeight: number;
   /** 上一次的结果；内容没变的行原样复用，避免流式输出时整屏行组件重渲染。 */
   readonly previousRows?: ReadonlyMap<string, ConversationVisualRow>;
+}
+
+/** 一轮在当前行里的那一段。用户消息可能在窗口之外，这时只有身份与结算，没有那一行。 */
+interface TurnSpan {
+  readonly rootUserMessageId: string;
+  readonly agentWork: ConversationAgentWork | undefined;
+  readonly root: ConversationMessageVisualRow | null;
+  readonly rest: readonly ConversationMessageVisualRow[];
 }
 
 /**
@@ -27,22 +46,35 @@ export interface TurnWorkFoldProjectionInput {
  */
 export function projectTurnWorkFolds(input: TurnWorkFoldProjectionInput): ConversationVisualRow[] {
   const output: ConversationVisualRow[] = [];
-  let index = 0;
+  const firstRootIndex = input.rows.findIndex(isRootUserRow);
+  let index = firstRootIndex < 0 ? input.rows.length : firstRootIndex;
+  // 第一条用户消息之前的行属于窗口外那条用户消息开启的一轮；不知道是哪一轮时原样输出。
+  const leadingRows = input.rows.slice(0, index);
+  if (input.leadingTurn) {
+    appendSpan(output, {
+      rootUserMessageId: input.leadingTurn.user_message_id,
+      agentWork: input.leadingTurn.agent_work,
+      root: null,
+      rest: leadingRows,
+    }, input);
+  } else {
+    output.push(...leadingRows);
+  }
   while (index < input.rows.length) {
-    const row = input.rows[index];
-    if (!row) break;
-    if (!isRootUserRow(row)) {
-      output.push(row);
-      index += 1;
-      continue;
-    }
+    const root = input.rows[index];
+    if (!root || root.payload.type !== 'user_input') break;
     let end = index + 1;
     while (end < input.rows.length) {
       const next = input.rows[end];
       if (!next || isRootUserRow(next)) break;
       end += 1;
     }
-    appendSpan(output, input.rows.slice(index, end), input);
+    appendSpan(output, {
+      rootUserMessageId: root.payload.id,
+      agentWork: root.payload.metadata?.agent_work,
+      root,
+      rest: input.rows.slice(index + 1, end),
+    }, input);
     index = end;
   }
   return settleTurnBoundaries(output, input.previousRows);
@@ -50,60 +82,60 @@ export function projectTurnWorkFolds(input: TurnWorkFoldProjectionInput): Conver
 
 function appendSpan(
   output: ConversationVisualRow[],
-  span: readonly ConversationMessageVisualRow[],
+  span: TurnSpan,
   input: TurnWorkFoldProjectionInput,
 ): void {
-  const [root, ...rest] = span;
-  if (!root || root.payload.type !== 'user_input') {
-    output.push(...span);
+  const rows = span.root ? [span.root, ...span.rest] : span.rest;
+  const durationMs = resolveFoldableDuration(span, input);
+  const hidden = span.rest.filter(row => isProcessRow(row.payload, input.isDeliverableTool));
+  // 折叠行沿用本轮的轮次身份：用户消息在行里取它的，否则取本轮在行里的第一行。
+  const anchor = span.root ?? span.rest[0];
+  // 过程行可能没有加载（后端按收起读取时跳过了），这时由后端告知这一轮确实有过程。
+  const hasProcess = hidden.length > 0 || input.foldableTurnIds?.has(span.rootUserMessageId) === true;
+  if (durationMs === null || !hasProcess || !anchor) {
+    output.push(...rows);
     return;
   }
-  const durationMs = resolveFoldableDuration(root.payload, span, input);
-  const hidden = rest.filter(row => isProcessRow(row.payload, input.isDeliverableTool));
-  if (durationMs === null || hidden.length === 0) {
-    output.push(...span);
-    return;
-  }
-  const expanded = input.isExpanded(root.payload.id);
+  const expanded = input.isExpanded(span.rootUserMessageId);
   const fold: ConversationTurnWorkFoldVisualRow = {
-    key: `work-fold_${root.payload.id}`,
+    key: `work-fold_${span.rootUserMessageId}`,
     kind: 'turn-work-fold',
     // 折叠行跟在用户消息后面，属于同一视觉轮次；时间线导航与行间距都按这一轮计算。
     estimatedHeight: input.foldRowEstimatedHeight,
-    visualTurnId: root.visualTurnId,
-    turnContext: root.turnContext,
+    visualTurnId: anchor.visualTurnId,
+    turnContext: anchor.turnContext,
     isTurnStart: false,
     isTurnEnd: false,
     bounded: false,
-    fold: { rootUserMessageId: root.payload.id, durationMs, expanded },
+    fold: { rootUserMessageId: span.rootUserMessageId, durationMs, expanded },
   };
-  output.push(root, fold);
+  if (span.root) output.push(span.root);
+  output.push(fold);
   const hiddenKeys = new Set(hidden.map(row => row.key));
-  for (const row of rest) {
+  for (const row of span.rest) {
     if (expanded || !hiddenKeys.has(row.key)) output.push(row);
   }
 }
 
 function isRootUserRow(row: ConversationMessageVisualRow): boolean {
-  return row.payload.type === 'user_input' && row.payload.metadata?.delivery !== 'mid_run';
+  return isTurnRootUserMessage(row.payload);
 }
 
 /** 只有正常结束、有最终回答、已经结算出时长的轮次才折叠；返回 null 表示保持原样。 */
-function resolveFoldableDuration(
-  root: Extract<BaseMessage, { type: 'user_input' }>,
-  span: readonly ConversationMessageVisualRow[],
-  input: TurnWorkFoldProjectionInput,
-): number | null {
-  const agentWork = root.metadata?.agent_work;
+function resolveFoldableDuration(span: TurnSpan, input: TurnWorkFoldProjectionInput): number | null {
+  const agentWork = span.agentWork;
   // agent_work 是运行结算事实；没有它就不知道这一轮是否正常结束，也写不出时长。
   if (!agentWork || agentWork.outcome !== 'completed') return null;
-  const busy = span.some(row => {
+  const rows = span.root ? [span.root, ...span.rest] : span.rest;
+  const busy = rows.some(row => {
     const runId = readConversationMessageRunId(row.payload);
     return runId !== null && input.busyRunIds.has(runId);
   });
   if (busy) return null;
   // 空回答在 visual-row 投影里已被过滤，这里出现的 final_answer 都是真实回答。
-  if (!span.some(row => row.payload.type === 'final_answer')) return null;
+  // 后端已判定可收起的轮次不再看行：它的最终回答可能还没加载进窗口。
+  if (!input.foldableTurnIds?.has(span.rootUserMessageId)
+    && !span.rest.some(row => row.payload.type === 'final_answer')) return null;
   return agentWork.duration_ms;
 }
 

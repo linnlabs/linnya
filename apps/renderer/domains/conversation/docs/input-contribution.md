@@ -202,7 +202,7 @@ startConversationSubruns({
 | 列引用形态 | 保留 `ColumnReferenceNode` inline token，不并入 Reference chip。它是 prompt 模板占位符（有位置、可重复），Reference 是不参与句法的外置上下文。通用文本读取用 TipTap schema serializer（`getText({ blockSeparator:'\n' })`），host 不写 `if (node.type.name === 'columnReference')` |
 | 执行态接口粒度 | 窄接口 `idle | running` + `cancel`；更细状态属扩展私有，不进宿主契约 |
 | table 扩展适配器归属 | app 层（唯一能合法聚合 conversation 扩展契约 + editor `table-ai-mode` + app `table-fill` workflow 的交汇点） |
-| @ provider 形态 | 注册式多 provider，首版单 `platform:workspace-document`，registry 骨架一次到位 |
+| @ provider 形态 | 注册式多 provider，首版单 `platform:workspace-document`，registry 骨架一次到位。它的候选来自与正文行内 @ 相同的后端查询（`queryDocumentReferences`）：覆盖整个当前项目，空关键字按最近打开排序；不读侧栏文件树（按展开懒加载，没展开的文件夹里的文档会搜不到） |
 | @ 文件送达 | `reference.text` 内嵌稳定 VFS inode，Agent 通过 `read_file(inode=..., view="document")` 按需读取（见 §4） |
 | 结构化多引用 wire | 全局统一 `items[]`，删除旧顶层字段，无兼容 |
 

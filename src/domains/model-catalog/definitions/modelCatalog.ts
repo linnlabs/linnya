@@ -160,6 +160,11 @@ export interface ModelConfig {
      * - 若配置，只有列表中的尺寸可以进入 Provider capability
      */
     allowed_sizes?: string[];
+    /**
+     * 只接宽高比的协议（Gemini、xAI）写这一项，形如 "16:9"。
+     * - 有它时生图工具只暴露宽高比参数，请求不能再带 WxH 尺寸
+     */
+    allowed_aspect_ratios?: string[];
   };
 
   /**

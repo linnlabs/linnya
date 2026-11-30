@@ -60,7 +60,7 @@ export function createCanvasHistoryPreview(options: CanvasHistoryPreviewOptions)
         const raster = options.createRaster({
           kernel: current,
           createContent: content.create,
-          readContentKey: content.contentKey,
+          readContentIdentity: content.contentIdentity,
           readAppearance: options.readAppearance,
           reportFailure: message => state.fail(message),
         });

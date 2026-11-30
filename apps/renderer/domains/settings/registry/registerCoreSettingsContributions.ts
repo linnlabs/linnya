@@ -16,6 +16,7 @@ const ConversationTab = defineAsyncComponent(() => import('../ui/tabs/Conversati
 const KitGalleryTab = defineAsyncComponent(() => import('../ui/tabs/KitGalleryTab.vue'));
 const WebSearchTab = defineAsyncComponent(() => import('../ui/tabs/WebSearchTab.vue'));
 const CommandPermissionSettingsTab = defineAsyncComponent(() => import('../features/command-permission-settings/ui/CommandPermissionSettingsTab.vue'));
+const AgentSkillSetupTab = defineAsyncComponent(() => import('../features/agent-skill-setup/ui/AgentSkillSetupTab.vue'));
 const StorageSpaceSettingsTab = defineAsyncComponent(() => import('../features/storage-space/ui/StorageSpaceSettingsTab.vue'));
 
 let registered = false;
@@ -48,6 +49,14 @@ export function ensureCoreSettingsContributionsRegistered(): void {
     group: 'general',
     order: 30,
     component: CommandPermissionSettingsTab,
+  });
+  registerSettingsContribution({
+    id: 'external-agents',
+    title: SETTINGS_MESSAGE_FALLBACKS['settings.tabs.externalAgents'],
+    titleMessageKey: 'settings.tabs.externalAgents',
+    group: 'general',
+    order: 35,
+    component: AgentSkillSetupTab,
   });
   registerSettingsContribution({
     id: 'storage-space',

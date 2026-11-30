@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import {
+  findImageGenerationRouteProfile,
   findLanguageInferenceRouteProfile,
   LanguageInferenceRouteProfileIdSchema,
+  ProviderImageGenerationRouteProfileIdSchema,
 } from '@app/schemas/model-inference';
 
 import type {
@@ -30,6 +32,7 @@ const RawBindingSchema = z
           .strict()
       )
       .optional(),
+    image_generation_route_profile_id: ProviderImageGenerationRouteProfileIdSchema.optional(),
     source_catalog_observation: z
       .object({
         package_name: z.string().trim().min(1),
@@ -83,6 +86,15 @@ export function readFormalProviderRuntimeManifestSnapshot(
       }
     }
 
+    if (binding.image_generation_route_profile_id) {
+      const profile = findImageGenerationRouteProfile(binding.image_generation_route_profile_id);
+      if (!(profile.auth_profiles as readonly string[]).includes(binding.auth_profile)) {
+        throw new Error(
+          `Provider ${binding.provider_definition_id} 的 auth profile 与 ${profile.id} 生图 route profile 不一致`
+        );
+      }
+    }
+
     const modelIds = new Set<string>();
     for (const modelBinding of binding.model_route_bindings ?? []) {
       if (modelIds.has(modelBinding.model_id)) {
@@ -117,6 +129,9 @@ export function readFormalProviderRuntimeManifestSnapshot(
               )
             ),
           }
+        : {}),
+      ...(binding.image_generation_route_profile_id
+        ? { image_generation_route_profile_id: binding.image_generation_route_profile_id }
         : {}),
     });
   });

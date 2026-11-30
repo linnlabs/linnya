@@ -32,6 +32,7 @@ import { registerAppServerHealthHandlers } from './system/app-server-health-ipc.
 import { registerApiPortHandlers } from './system/api-port-ipc.js';
 import { registerQuotaHandlers } from './system/quota-ipc.js';
 import { registerProcessMemoryHandlers } from './system/process-memory-ipc.js';
+import { registerAgentSkillSetupHandlers } from './system/agent-skill-setup-ipc.js';
 import type { ApiPortProvider } from './system/api-port-ipc.js';
 
 /**
@@ -65,4 +66,7 @@ export function registerAllHandlers(apiPortProvider: ApiPortProvider): void {
 
   // 5. Electron 进程级内存诊断
   registerProcessMemoryHandlers();
+
+  // 6. 外部 Agent 的 Linnya 技能安装
+  registerAgentSkillSetupHandlers();
 }

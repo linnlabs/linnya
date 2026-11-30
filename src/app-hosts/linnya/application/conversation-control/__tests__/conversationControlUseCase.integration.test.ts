@@ -389,6 +389,7 @@ function fixture(
   let nextConversationIndex = 0;
   const cliSessions: ConversationHistoryListItem[] = [];
   const cliSessionWrites: Array<{ conversationId: string; projectId: string; title: string }> = [];
+  const sendConversationWrites: Array<{ conversationId: string; projectId: string; title: string }> = [];
 
   const ports: ConversationControlUseCasePorts = {
     ...(options.attachmentImages ? { attachmentImages: options.attachmentImages } : {}),
@@ -524,6 +525,9 @@ function fixture(
           selected_agent_id: null,
           origin: 'linnya_cli',
         });
+      },
+      async materializeCliSendConversation(input) {
+        sendConversationWrites.push({ ...input });
       },
       async readTail(conversationId) {
         return {
@@ -663,6 +667,7 @@ function fixture(
     stopRequests,
     resumeRequests,
     cliSessionWrites,
+    sendConversationWrites,
     setNow(next: number) {
       clock = next;
     },
@@ -873,6 +878,26 @@ describe('conversation-control use case', () => {
     expect(test.cliSessionWrites.map(write => write.conversationId)).toEqual(['cli-a', 'cli-b', 'cli-c', 'cli-d']);
   });
 
+  it('发消息和直接调用工具都把“经命令行进来、调用方自报是谁”记在这条用户消息上；没报名称时只记入口', async () => {
+    const test = fixture([], { conversationIds: ['cli-a', 'cli-b'] });
+    const call = { schema_version: 1, command: 'tools', action: 'call', tool_name: 'write_file',
+      args: { locator: 'workspace:/notes.md', content: '# Notes' }, project_id: 'project-1', new_session: true } as const;
+    await test.useCase.tools({ ...call, executor_name: 'Claude Code' });
+    test.setRuns([]);
+    await test.useCase.tools(call);
+    test.setRuns([]);
+    await test.useCase.send({ schema_version: 1, command: 'send', message: '把第二页改短', executor_name: 'Codex' });
+    test.setRuns([]);
+    await test.useCase.send({ schema_version: 1, command: 'send', message: '再检查一遍' });
+
+    expect(test.startRequests.map(request => request.new_events?.[0]?.metadata)).toEqual([
+      { sender: { entry: 'linnya_cli', name: 'Claude Code' } },
+      { sender: { entry: 'linnya_cli' } },
+      { sender: { entry: 'linnya_cli', name: 'Codex' } },
+      { sender: { entry: 'linnya_cli' } },
+    ]);
+  });
+
   it('一个聊天模型都没配置时：直接读写文档照常接纳，发消息给 Linnya 的 Agent 说明原因和出路', async () => {
     const test = fixture([], { noChatModels: true });
     await test.useCase.tools({ schema_version: 1, command: 'tools', action: 'call', tool_name: 'write_file',
@@ -1045,6 +1070,24 @@ describe('conversation-control use case', () => {
         research_scope: request.research_scope },
     });
     expect(test.startRequests[0]?.options?.host_tool_call).toBeUndefined();
+  });
+
+  it('send 新建的对话在运行前有标题（消息开头），接着已有对话发消息时不改标题', async () => {
+    const test = fixture();
+    const first = await test.useCase.send({
+      schema_version: 1, command: 'send', message: '做一份咖啡烘焙入门的演示稿\n5 页左右', project_id: 'project-1', executor_name: 'Codex',
+    });
+    test.setRuns([]);
+    await test.useCase.send({
+      schema_version: 1, command: 'send', message: '把第二页改短', project_id: 'project-1',
+      conversation_id: first.receipt.conversation_id, executor_name: 'Codex',
+    });
+
+    expect(test.sendConversationWrites).toEqual([
+      { conversationId: first.receipt.conversation_id, projectId: 'project-1', title: '做一份咖啡烘焙入门的演示稿' },
+    ]);
+    // 不带 Linnya CLI 入口标记：只给项目的工具调用不会续用到这段对话里。
+    expect(test.cliSessionWrites).toEqual([]);
   });
 
   it('新会话 send 持久化 Agent 选择并只返回 Host acceptance identity', async () => {

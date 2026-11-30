@@ -213,6 +213,8 @@ export function createLinnyaConversationControlUseCase(
           title,
           origin: 'linnya_cli',
         }),
+      materializeCliSendConversation: ({ conversationId, projectId, title }) =>
+        owners.history.materializeOriginConversation({ conversationId, projectId, title }),
     },
     tools: {
       describe(toolNames) {

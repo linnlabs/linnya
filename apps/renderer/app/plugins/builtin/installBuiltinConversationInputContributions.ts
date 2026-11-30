@@ -9,15 +9,13 @@ import {
   useTableFillWorkflow,
 } from '@/app/workflows/table-fill';
 import { useNavigationScope } from '@/app/navigation';
-import { workspaceGateway } from '@/shared/ipc/workspaceGateway';
-import { useWorkspaceTree } from '@/domains/workspace/tree';
 import { getDocumentTypeByNodeType } from '@/app/plugins/registry';
 import { readDocumentTypeIcon } from '@/app/plugins/documentTypePresentation';
 import { DocumentIcon } from '@linnya/renderer-ui/icons';
 import { useLocalization } from '@/app/localization';
 import { resolveDocumentTypeTextPresentation } from '@/app/plugins/functions/pluginContributionPresentation';
 import { createWorkspaceDocumentReferenceKind } from './conversation-input/createWorkspaceDocumentReferenceKind';
-import { readDocumentReference } from '@plugin/renderer/documentReferences';
+import { queryDocumentReferences, readDocumentReference } from '@plugin/renderer/documentReferences';
 import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
 import {
   createWorkspaceDocumentReferenceProvider,
@@ -31,7 +29,6 @@ import {
  */
 export function installBuiltinConversationInputContributions(): void {
   const navigationScope = useNavigationScope();
-  const workspaceTreeStore = useWorkspaceTree();
   const { t } = useLocalization();
 
   registerConversationReferenceKind({
@@ -51,11 +48,7 @@ export function installBuiltinConversationInputContributions(): void {
 
   registerConversationReferenceProvider(createWorkspaceDocumentReferenceProvider({
     getCurrentProjectId: () => navigationScope.currentProjectId,
-    getLoadedProjectTree: () => ({
-      projectId: workspaceTreeStore.loadedProjectId,
-      nodes: workspaceTreeStore.projectTree,
-    }),
-    getRecentDocuments: args => workspaceGateway['get-recent-documents'](args),
+    searchDocuments: queryDocumentReferences,
     resolveDocumentType: (nodeType) => {
       const documentType = getDocumentTypeByNodeType(nodeType);
       if (!documentType) return null;

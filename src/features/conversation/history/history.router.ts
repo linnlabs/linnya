@@ -49,6 +49,7 @@ import {
   ConversationCleanupRetryResponseSchema,
   ConversationUiWindowRefreshQuerySchema,
   UpdateConversationSelectedAgentRequestSchema,
+  readConversationUiWindowCollapseScope,
 } from '@app/schemas';
 
 const logger = new Logger('HistoryRouter');
@@ -137,7 +138,9 @@ export function createHistoryRouter(service: HistoryService): Router {
       if (!conversationId) return sendMissingConversationId(res);
       const parsed = ConversationUiWindowRefreshQuerySchema.safeParse(req.query);
       if (!parsed.success) return sendInvalidQuery(res, parsed.error.message);
-      const result = await service.readUiMessagesRefresh(conversationId, parsed.data);
+      const result = await service.readUiMessagesRefresh(
+        conversationId, parsed.data, readConversationUiWindowCollapseScope(parsed.data),
+      );
       if (result.status === 'unchanged') return res.json({ success: true, ...result });
       return sendUiMessagesWindow(res, result);
     } catch (error: unknown) {
@@ -157,7 +160,9 @@ export function createHistoryRouter(service: HistoryService): Router {
         return sendInvalidQuery(res, parsed.error.message);
       }
 
-      const result = await service.readUiMessagesTail(conversationId, parsed.data.limit);
+      const result = await service.readUiMessagesTail(
+        conversationId, parsed.data.limit, readConversationUiWindowCollapseScope(parsed.data),
+      );
       return sendUiMessagesWindow(res, result);
     } catch (error: unknown) {
       return sendRouteError(res, 'Failed to read UI messages tail', error);
@@ -180,6 +185,7 @@ export function createHistoryRouter(service: HistoryService): Router {
         conversationId,
         parsed.data.cursor,
         parsed.data.limit,
+        readConversationUiWindowCollapseScope(parsed.data),
       );
       return sendUiMessagesWindow(res, result);
     } catch (error: unknown) {
@@ -203,6 +209,7 @@ export function createHistoryRouter(service: HistoryService): Router {
         conversationId,
         parsed.data.cursor,
         parsed.data.limit,
+        readConversationUiWindowCollapseScope(parsed.data),
       );
       return sendUiMessagesWindow(res, result);
     } catch (error: unknown) {
@@ -226,6 +233,7 @@ export function createHistoryRouter(service: HistoryService): Router {
         conversationId,
         parsed.data.anchor_message_id,
         parsed.data.limit,
+        readConversationUiWindowCollapseScope(parsed.data),
       );
       return sendUiMessagesWindow(res, result);
     } catch (error: unknown) {
@@ -669,6 +677,8 @@ function sendUiMessagesWindow(res: Response, result: UiMessagesWindowResponse): 
     messages: result.messages,
     citation_dependencies: result.citation_dependencies,
     latest_context_usage: result.latest_context_usage,
+    leading_turn: result.leading_turn,
+    foldable_turn_ids: result.foldable_turn_ids,
     has_more_before: result.has_more_before,
     has_more_after: result.has_more_after,
     prev_cursor: result.prev_cursor,

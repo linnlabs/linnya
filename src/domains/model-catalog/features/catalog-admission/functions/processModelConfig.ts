@@ -161,10 +161,14 @@ export function processModelConfig(args: {
     const allowedSizes = Array.isArray(raw.allowed_sizes)
       ? raw.allowed_sizes.filter((value): value is string => typeof value === 'string')
       : undefined;
+    const allowedAspectRatios = Array.isArray(raw.allowed_aspect_ratios)
+      ? raw.allowed_aspect_ratios.filter((value): value is string => typeof value === 'string')
+      : undefined;
     return {
       min_pixels: minPixels,
       max_pixels: maxPixels,
       allowed_sizes: allowedSizes,
+      ...(allowedAspectRatios ? { allowed_aspect_ratios: allowedAspectRatios } : {}),
     };
   })();
 

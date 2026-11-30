@@ -4,6 +4,7 @@ import { JsonRecordSchema } from '../json-value';
 import { ConversationUiSpecSchema } from './presentation';
 import { UserQuoteSchema } from './user-quote';
 import { ConversationMessageIdSchema } from './message-identity';
+import { ConversationExternalSenderSchema } from './external-sender';
 
 /** 外部活动只表达运行归属，不参与消息 identity 或视觉轮次分组。 */
 export const ConversationActivityBindingSchema = z.object({
@@ -96,6 +97,17 @@ export const ConversationContextUsageSourceSchema = z.object({
 }).strict();
 export type ConversationContextUsageSource = z.infer<typeof ConversationContextUsageSourceSchema>;
 
+/**
+ * 窗口第一行之前最近的一轮：它的用户消息身份与运行结算。
+ * 历史窗口常从一轮的中段开始（长运行只加载尾部），这一轮是否正常结束、用了多久写在窗口外的用户消息上；
+ * 随窗口带回这两项，界面不必把那条用户消息加载进来就能按整轮呈现。还没结算时没有 agent_work。
+ */
+export const ConversationUiWindowLeadingTurnSchema = z.object({
+  user_message_id: ConversationMessageIdSchema,
+  agent_work: ConversationAgentWorkSchema.optional(),
+}).strict();
+export type ConversationUiWindowLeadingTurn = z.infer<typeof ConversationUiWindowLeadingTurnSchema>;
+
 
 /** 从通用运行事实显式挑选产品 read model 字段，避免把 LinnKit 内部字段持久化到 Conversation。 */
 export function projectConversationContextUsage(
@@ -120,6 +132,11 @@ export const ConversationUserInputMetadataSchema = z.object({
   ui: ConversationUiSpecSchema.optional(),
   activity: ConversationActivityBindingSchema.optional(),
   extension: ConversationMessageExtensionSchema.optional(),
+  /**
+   * 这条消息不是用户本人在界面里输入的：由外部入口代为送达。只由外部控制入口填写，界面据此标出发件人。
+   * 仅用于显示，不参与任何权限判断。
+   */
+  sender: ConversationExternalSenderSchema.optional(),
 }).strict();
 export type ConversationUserInputMetadata = z.infer<typeof ConversationUserInputMetadataSchema>;
 
@@ -128,6 +145,8 @@ export const ConversationUserMessagePayloadSchema = z.object({
   user_quote: UserQuoteSchema.optional(),
   activity: ConversationActivityBindingSchema.optional(),
   extension: ConversationMessageExtensionSchema.optional(),
+  /** 经外部入口送达时的发件人；没有即用户本人输入。 */
+  sender: ConversationExternalSenderSchema.optional(),
   agent_work: ConversationAgentWorkSchema.optional(),
   context_usage: ConversationContextUsageSchema.optional(),
   /** 运行中途送达的插话；它属于一次运行的中间，编辑或重新生成会连同整次运行一起删掉，所以不提供。 */

@@ -18,6 +18,7 @@ import type { ChartPptxPatch } from '../chart/chartPptx';
 import { applyChartPptxStyles } from '../chart/applyChartPptxStyles';
 import { applyEastAsianRunLanguage } from '../text/eastAsianRunLanguagePptx';
 import { renumberObjectIds, resolveObjectIdConflicts } from './objectIds';
+import { dedupePptxMedia } from './dedupePptxMedia';
 
 export interface PptxPackageSanitizeOptions {
   readonly shapeTextPlan?: ShapeTextAutofitPlan;
@@ -38,6 +39,12 @@ export interface PptxPackageSanitizeOptions {
    * 缺省时只给同一 part 内冲突或缺失的编号分配不冲突的新编号。
    */
   readonly renumberObjectIds?: boolean;
+  /**
+   * 合并字节相同的媒体文件。只给本插件生成的稿子打开：生成稿每个图片元素各写一份媒体，
+   * 同图多次引用会成倍放大包体。导入稿由 PowerPoint 等工具保存，本来就共享媒体，
+   * 导出时不改动作者的包结构。
+   */
+  readonly dedupeMedia?: boolean;
   /** 补丁无法完整落地但不影响导出时的报告出口；缺省不报告。 */
   readonly onWarning?: (warning: PptxPaintWarning) => void;
 }
@@ -133,6 +140,11 @@ export class PptxPackageSanitizer {
     if (options.markEastAsianRunLanguage) {
       const languageMutated = await applyEastAsianRunLanguage(zip);
       mutated = mutated || languageMutated;
+    }
+    // 放在最后：前面的补丁（SVG 兜底图）会替换媒体字节，合并要按最终字节判断。
+    if (options.dedupeMedia) {
+      const mediaMutated = await dedupePptxMedia(zip);
+      mutated = mutated || mediaMutated;
     }
 
     if (!mutated) {

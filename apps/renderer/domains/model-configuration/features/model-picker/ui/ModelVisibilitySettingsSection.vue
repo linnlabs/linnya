@@ -422,10 +422,18 @@ function modelKey(model: ModelPickerProviderModel): string {
 }
 
 function modelStateLabel(model: ModelPickerProviderModel): string {
-  if (!model.materialized) return model.activation_unavailable_reason ?? model.provider_model_id;
+  if (!model.materialized) {
+    if (model.activation_unavailable_reason) return model.activation_unavailable_reason;
+    // 未启用时也标出生图模型：启用后它进的是“生图模型”用途，不在对话选择器里。
+    return model.capabilities.includes('image_generation')
+      ? `${settingsMessage('settings.modelPicker.imageGeneration')} · ${model.provider_model_id}`
+      : model.provider_model_id;
+  }
   if (!model.runtime_available) return settingsMessage('settings.modelPicker.runtimeUnavailable');
   if (model.capabilities.includes('image_generation')) {
-    return settingsMessage('settings.modelPicker.imageGeneration');
+    // 正式 Provider 的行启用前后都带模型 ID；自定义 API 的生图模型没有目录 ID。
+    const label = settingsMessage('settings.modelPicker.imageGeneration');
+    return model.provider_model_id ? `${label} · ${model.provider_model_id}` : label;
   }
   return model.provider_model_id ?? '';
 }

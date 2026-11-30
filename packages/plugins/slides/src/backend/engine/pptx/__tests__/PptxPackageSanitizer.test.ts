@@ -246,3 +246,49 @@ describe('PptxPackageSanitizer paint warnings', () => {
     expect(warnings).toEqual([expect.objectContaining({ code: 'text_opacity_not_written', slideNumber: 1 })]);
   });
 });
+
+async function makePptxWithDuplicateMedia(): Promise<Buffer> {
+  const photo = Buffer.from('same photo bytes');
+  const zip = new JSZip();
+  zip.file('[Content_Types].xml', [
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
+    '<Default Extension="xml" ContentType="application/xml"/>',
+    '<Default Extension="jpeg" ContentType="image/jpeg"/>',
+    '<Override PartName="/ppt/slides/slide1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>',
+    '</Types>',
+  ].join(''));
+  zip.file('ppt/slides/slide1.xml', `<p:sld ${SLIDE_NS}><p:cSld><p:spTree/></p:cSld></p:sld>`);
+  zip.file('ppt/media/image-1-1.jpeg', photo);
+  zip.file('ppt/media/image-1-2.jpeg', photo);
+  zip.file('ppt/media/image-2-1.jpeg', photo);
+  zip.file('ppt/media/image-3-1.jpeg', Buffer.from('another photo'));
+  const relationships = (entries: string) => `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${entries}</Relationships>`;
+  const image = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image';
+  zip.file('ppt/slides/_rels/slide1.xml.rels', relationships([
+    `<Relationship Id="rId1" Type="${image}" Target="../media/image-1-1.jpeg"/>`,
+    `<Relationship Id="rId2" Type="${image}" Target="../media/image-1-2.jpeg"/>`,
+    `<Relationship Id="rId3" Type="${image}" Target="../media/image-3-1.jpeg"/>`,
+    '<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com/a.jpeg" TargetMode="External"/>',
+  ].join('')));
+  zip.file('ppt/slideLayouts/_rels/slideLayout1.xml.rels', relationships(
+    `<Relationship Id="rId1" Type="${image}" Target="/ppt/media/image-2-1.jpeg"/>`,
+  ));
+  return zip.generateAsync({ type: 'nodebuffer' });
+}
+
+describe('PptxPackageSanitizer media of generated decks', () => {
+  it('keeps imported packages as authored and merges identical media only when the generated-deck option is on', async () => {
+    const source = await makePptxWithDuplicateMedia();
+    expect((await new PptxPackageSanitizer().sanitize(source)).equals(source)).toBe(true);
+
+    const zip = await JSZip.loadAsync(await new PptxPackageSanitizer().sanitize(source, { dedupeMedia: true }));
+    expect(Object.keys(zip.files).filter(path => path.startsWith('ppt/media/') && !zip.files[path].dir).sort())
+      .toEqual(['ppt/media/image-1-1.jpeg', 'ppt/media/image-3-1.jpeg']);
+    const slideRels = await zip.file('ppt/slides/_rels/slide1.xml.rels')!.async('text');
+    expect(slideRels).toContain('Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image-1-1.jpeg"');
+    expect(slideRels).toContain('Target="../media/image-3-1.jpeg"');
+    expect(slideRels).toContain('Target="https://example.com/a.jpeg" TargetMode="External"');
+    const layoutRels = await zip.file('ppt/slideLayouts/_rels/slideLayout1.xml.rels')!.async('text');
+    expect(layoutRels).toContain('Target="../media/image-1-1.jpeg"');
+  });
+});

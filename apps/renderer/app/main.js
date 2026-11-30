@@ -49,6 +49,7 @@ import { ensurePluginStoreLocalizationRegistered } from '../domains/plugin-store
 import { ensureWorkspaceLocalizationRegistered } from '../domains/workspace/orchestration/ensureWorkspaceLocalizationRegistered'
 import { ensureConversationLocalizationRegistered } from '../domains/conversation/registrations/ensureConversationLocalizationRegistered'
 import { ensureConversationObservabilityRegistered } from '../domains/conversation/registrations/ensureConversationObservabilityRegistered'
+import { ensureConversationWindowCollapseScopeRegistered } from '../domains/conversation/registrations/ensureConversationWindowCollapseScopeRegistered'
 import { ensureEditorLocalizationRegistered } from '../domains/editor/orchestration/ensureEditorLocalizationRegistered'
 import { ensurePluginContributionLocalizationRegistered } from './plugins/orchestration/ensurePluginContributionLocalizationRegistered'
 import { ensureRendererPluginLoadLocalizationRegistered } from './plugins/orchestration/ensureRendererPluginLoadLocalizationRegistered'
@@ -63,6 +64,7 @@ import {
 } from '../domains/model-configuration'
 import { syncScheduledDefaultModel } from './model-inference/orchestration/syncScheduledDefaultModel'
 import { startScheduledNotificationNavigation } from './workflows/scheduled-tasks/orchestration/startScheduledNotificationNavigation'
+import { startConversationAttentionNotifications } from './workflows/conversation-attention/orchestration/startConversationAttentionNotifications'
 import { startScheduledConversationViewedReporting } from './workflows/scheduled-tasks/orchestration/startScheduledConversationViewedReporting'
 import { startScheduledConversationHistorySync } from './workflows/scheduled-tasks/orchestration/startScheduledConversationHistorySync'
 import { startConversationActivityLifecycle } from '../domains/conversation/features/conversation-activity'
@@ -138,6 +140,7 @@ if (conversationFixtureId === 'conversation-visual-row') {
   installConversationVisualRowFixtureHost()
 }
 ensureConversationObservabilityRegistered()
+ensureConversationWindowCollapseScopeRegistered()
 app.use(VueKonva)
 provideSharedComponentLocalization(app)
 provideHoverTooltipWindowFocus(app)
@@ -195,6 +198,11 @@ app.mount('#app')
 if (!isConversationFixture) {
   const dispose = startScheduledNotificationNavigation()
   if (dispose) app.onUnmount(dispose)
+  // 外部入口发起的运行等用户处理：前台用应用内提示，点系统通知打开对应对话。
+  const disposeAttention = startConversationAttentionNotifications((text, durationMs) => {
+    useNotificationStore().show(text, 'warning', durationMs)
+  })
+  if (disposeAttention) app.onUnmount(disposeAttention)
   app.onUnmount(startScheduledConversationViewedReporting())
   app.onUnmount(startScheduledConversationHistorySync())
 }

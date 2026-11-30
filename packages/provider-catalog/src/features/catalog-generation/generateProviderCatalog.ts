@@ -9,11 +9,15 @@ import type {
   ProviderRuntimeBindingSnapshot,
 } from '../../definitions/providerRuntimeBinding';
 import type { ModelsDevSource } from '../catalog-admission/definitions/modelsDevSource';
-import { projectModelsDevProviderModels, readModelsDevProvider } from '../catalog-admission';
+import {
+  projectModelsDevProviderImageModels,
+  projectModelsDevProviderModels,
+  readModelsDevProvider,
+} from '../catalog-admission';
 import type { ProviderAdmissionPolicy } from '../catalog-admission/definitions/providerAdmissionPolicy';
 import { PROVIDER_ADMISSION_POLICIES } from '../catalog-admission/registry/providerAdmissionPolicies';
 
-export const PROVIDER_CATALOG_POLICY_VERSION = 19;
+export const PROVIDER_CATALOG_POLICY_VERSION = 21;
 export const MODELS_DEV_SOURCE_URL = 'https://models.dev/api.json';
 
 export interface GeneratedProviderCatalogProjections {
@@ -109,6 +113,19 @@ export function generateProviderCatalog(
       }
     }
 
+    if (policy.image_generation && (!policy.runtime_binding || !policy.source_provider_id)) {
+      // 生图模型名单只来自 models.dev，调用沿用 connection 的 Key 与 base URL，两者缺一不可。
+      throw new Error(
+        `Provider ${policy.provider_definition_id} 声明生图 route 但缺少 models.dev 来源或 runtime binding`
+      );
+    }
+    const imageModels = policy.image_generation && policy.source_provider_id
+      ? projectModelsDevProviderImageModels(
+          readModelsDevProvider(source[policy.source_provider_id], policy.source_provider_id),
+          policy
+        )
+      : [];
+
     provider.connections.push({
       id: connectionDefinitionId,
       display_name: policy.connection_display_name ?? policy.display_name,
@@ -120,6 +137,7 @@ export function generateProviderCatalog(
       setup_fields: [...policy.setup_fields],
       model_discovery: policy.model_discovery,
       models,
+      ...(imageModels.length > 0 ? { image_models: imageModels } : {}),
     });
 
     if (policy.runtime_binding) {
@@ -139,6 +157,9 @@ export function generateProviderCatalog(
         provider_definition_id: policy.provider_definition_id,
         provider_connection_definition_id: connectionDefinitionId,
         ...policy.runtime_binding,
+        ...(policy.image_generation
+          ? { image_generation_route_profile_id: policy.image_generation.route_profile_id }
+          : {}),
         source_catalog_observation: sourceCatalogObservation,
       });
     }

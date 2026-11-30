@@ -52,6 +52,7 @@ export class FreeformCompiler extends FreeformPptxCompiler {
       declaredThemeFonts: deckSpec.theme?.fonts,
       markEastAsianRunLanguage: true,
       renumberObjectIds: true,
+      dedupeMedia: true,
     });
   }
 }

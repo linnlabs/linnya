@@ -6,9 +6,12 @@ import {
   type CanvasDocumentPreviewPresentation,
   type CanvasDocumentPreviewCacheWrite,
 } from '../definitions/cardMedia';
+import { estimateCanvasPreviewBytes } from '../functions/estimateCanvasPreviewBytes';
 
 /** 预览载荷有界缓存与缩略资格共用一份正式结果；重试只清载荷，不猜测新资格。 */
-export function createCanvasDocumentPreviewCache(readVersion: (documentId: string) => number) {
+export function createCanvasDocumentPreviewCache(
+  readAuthorization: (documentId: string) => number
+) {
   const cache = new Map<string, CanvasDocumentPreviewCacheEntry>();
   const presentations = new Map<string, CanvasDocumentPreviewPresentation>();
   let bytes = 0;
@@ -26,14 +29,14 @@ export function createCanvasDocumentPreviewCache(readVersion: (documentId: strin
       return cached.result;
     },
     remember(input: CanvasDocumentPreviewCacheWrite) {
-      const { identity, documentId, version, result } = input;
+      const { identity, documentId, authorization, result } = input;
       presentations.set(documentId, {
-        version,
+        authorization,
         keep: result.status === 'ready' && result.content?.overview === 'thumbnail',
         revision: `${result.status}:${result.content?.revisionKey ?? ''}`,
       });
       // DTO 携带正式正文及内联图片；预算计算整个载荷，不能只计封面和摘要。
-      const size = JSON.stringify(result).length * 2;
+      const size = estimateCanvasPreviewBytes(result);
       if (size > CANVAS_DOCUMENT_PREVIEW_CACHE_BYTES) return;
       while (
         cache.size &&
@@ -64,7 +67,9 @@ export function createCanvasDocumentPreviewCache(readVersion: (documentId: strin
         cards.flatMap(card => {
           if (card.type !== 'document') return [];
           const presentation = presentations.get(card.data.documentId);
-          return presentation?.keep && presentation.version === readVersion(card.data.documentId)
+          // 正文修改不换授权世代：改稿后新封面出来之前，远景仍保留原来的缩略图。
+          return presentation?.keep &&
+            presentation.authorization === readAuthorization(card.data.documentId)
             ? [card.id]
             : [];
         })

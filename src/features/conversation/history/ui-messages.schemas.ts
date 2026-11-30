@@ -4,7 +4,9 @@ import type {
   ConversationCompleteVisualTurnId,
   ConversationUiMessage,
   ConversationContextUsageSource,
+  ConversationUiWindowLeadingTurn,
 } from '@app/schemas';
+import { ConversationUiWindowCollapseQueryShape } from '@app/schemas';
 import {
   SubRunTraceKind as RuntimeSubRunTraceKindSchema,
   type SubRunTraceEvent,
@@ -33,6 +35,7 @@ function parseSubrunTraceKinds(value: unknown): string[] | undefined {
 }
 
 export const UiMessagesLimitQuerySchema = z.object({
+  ...ConversationUiWindowCollapseQueryShape,
   limit: z.coerce.number()
     .int()
     .min(MIN_LIMIT)
@@ -77,6 +80,8 @@ export type UiMessagesWindowResponse =
       readonly conversation_id: string;
       readonly messages: readonly UiMessageResponse[];
       readonly latest_context_usage: ConversationContextUsageSource | null;
+      readonly leading_turn: ConversationUiWindowLeadingTurn | null;
+      readonly foldable_turn_ids: readonly string[];
       readonly citation_dependencies: Readonly<Record<string, ConversationCitationDependencySnapshot>>;
       readonly has_more_before: boolean;
       readonly has_more_after: boolean;

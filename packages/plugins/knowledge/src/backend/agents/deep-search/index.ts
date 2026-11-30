@@ -62,16 +62,13 @@ export const DEEP_SEARCH_AGENT_DEFINITION: AgentDefinition = {
     enableTools: true,
     availableTools: DEEP_SEARCH_AGENT_TOOLS,
     /**
-     * 🔥 工具内部 Deep Search 的默认驱动模型（后端指定）
+     * 深度搜索沿用发起它的那次运行的模型（与网页深度搜索、通用子任务相同）。
      *
-     * 说明：
-     * - deep_search 是工具内部拉起的子 Agent，要求“稳定可工具调用 + 成本可控”；
-     * - 因此默认固定为云端 DeepSeek 非思考模型（`cloud-deepseek-chat`）；
-     * - 工具内部调用不会继承父 Agent 模型，也不会在底层自动切到其它模型；
-     * - 只有调用方通过 child-run executionPolicy 显式传入 modelId 时，才允许覆盖。
+     * 这里曾固定为 Linnya Cloud 的一个模型；Cloud 模型移除后，固定的模型不存在，
+     * 每次深度搜索都在子运行接纳时被拒。现在只有用户自己配置的模型可用，
+     * 而父运行正在用的那个一定存在且能调用工具。代价是深度搜索按用户当前模型计费。
      */
-    // ✅ deep_search 是工具内部子 Agent：必须固定模型（避免用户主模型影响成本与工具能力）
-    modelPolicy: { kind: 'fixed', modelId: 'cloud-deepseek-chat' },
+    modelPolicy: { kind: 'inherit_parent' },
     // 不需要知识库 ID，由父 Agent 传递上下文
     preferredModelCapability: 'tool_calling',
     /**

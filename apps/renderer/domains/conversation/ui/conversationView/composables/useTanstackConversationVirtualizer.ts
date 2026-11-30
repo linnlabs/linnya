@@ -195,7 +195,9 @@ export function useTanstackConversationVirtualizer(params: {
     getItemKey: (index: number) => requireConversationVirtualItemKey(params.items.value, index),
     enabled: params.enabled.value,
     anchorTo: 'end',
-    followOnAppend: true,
+    // 只在产品意图是“跟随底部”时让 virtual-core 跟随追加。用户在一问一答不足一屏的对话里点开过程时，
+    // 几何上仍在底部，但他要从点开的位置往下读，不能被带到几百步之后。
+    followOnAppend: params.scrollMode.value === 'follow-bottom',
     scrollEndThreshold: params.scrollEndThreshold.value,
     scrollMargin: params.scrollMargin.value,
     paddingEnd: 0,

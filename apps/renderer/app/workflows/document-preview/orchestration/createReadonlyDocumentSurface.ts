@@ -14,22 +14,41 @@ export function createReadonlyDocumentSurface(input: {
   element: () => HTMLElement | null;
   report: (error: unknown) => void;
   ready: () => void;
+  /** 长文交付后接着往下排的部分也排完了（没有续排时紧跟 ready）。 */
+  completed?: () => void;
   build?: typeof createDocumentPreviewSurface;
 }) {
   const state = createDocumentPreviewDetailState();
   const body = shallowRef<HTMLElement | null>(null);
+  // 当前显示的表面是不是首屏，以及首屏是否被最大高度截断（没截断说明全文已在眼前，不必再换全文）。
+  // 都随已显示的表面更新，而不是随请求更新：全文请求发出到排好之间，界面仍按首屏呈现。
+  const firstScreen = shallowRef(false),
+    clipped = shallowRef(false);
   let active: AbortController | undefined, release: (() => void) | undefined;
+  function fail(failure: unknown) {
+    release?.();
+    release = undefined;
+    body.value = null;
+    firstScreen.value = false;
+    clipped.value = false;
+    state.set('failed');
+    input.report(failure);
+  }
   function clear() {
     active?.abort();
     active = undefined;
     release?.();
     release = undefined;
     body.value = null;
+    firstScreen.value = false;
+    clipped.value = false;
     state.set('idle');
   }
   return {
     phase: state.phase,
     body,
+    firstScreen,
+    clipped,
     clear,
     async render(
       options: Omit<DocumentPreviewSurfaceInput, 'document' | 'signal'>,
@@ -57,16 +76,23 @@ export function createReadonlyDocumentSurface(input: {
         release = result.dispose;
         if (active === cancellation) active = undefined;
         body.value = result.body;
+        firstScreen.value = result.element.classList.contains('document-preview-first-screen');
+        clipped.value = result.element.classList.contains('document-preview-clipped');
         state.set('ready');
         input.ready();
+        // 长文先交付开头、其余接着排：续排失败时只排出一半的正文不能当作全文，和构建失败同样处理。
+        // 这份表面已被换掉或释放时，它的结果与当前显示无关。
+        const displayed = () => release === result.dispose;
+        result.completed.then(
+          () => {
+            if (displayed()) input.completed?.();
+          },
+          (failure: unknown) => {
+            if (displayed()) fail(failure);
+          }
+        );
       } catch (failure) {
-        if (!cancellation.signal.aborted && isCurrent()) {
-          release?.();
-          release = undefined;
-          body.value = null;
-          state.set('failed');
-          input.report(failure);
-        }
+        if (!cancellation.signal.aborted && isCurrent()) fail(failure);
       }
     },
   };

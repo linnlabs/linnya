@@ -218,7 +218,7 @@ absolute 节点按父容器内的添加顺序形成层级。需要让装饰位�
 
 Workspace 虚拟路径不是图片二进制地址。不要捏造 locator；图片首次成功编译时会自动复制为 presentation-owned 受控资产，之后不依赖原文件。
 
-**图片来源与预处理**：图片可以来自 `generate_image` 工具的产出、用户提供的素材，或用命令行处理后的结果。只用一张图的局部、调整取景时，直接在 Image 上写 `crop` / `focus`，不要另存裁过的图：原图保留在文稿里，导出 PPTX 后仍是 PowerPoint 里可以再调的裁剪。缩放、导出特定尺寸、转格式、去背这类改变像素的处理，才在写 deck.js 之前用命令行完成，再引用处理后的产物。量白边、拓片和书法转透明、磨砂卡背后的模糊、透视、纸纹和颗粒用内置的 `linnya image`，见 [`cli.md`](./cli.md#素材处理linnya-image)。macOS 自带 `sips`；处理前用 `sips -g pixelWidth -g pixelHeight` 读取原始尺寸，不要凭猜测传参。产生新文件的命令遵循上面的 conversation 落盘合同，并用产物的真实 locator 引用它。
+**图片来源与预处理**：图片可以来自 `generate_image` 工具的产出、用户提供的素材，或用命令行处理后的结果。只用一张图的局部、调整取景时，直接在 Image 上写 `crop` / `focus`，不要另存裁过的图：原图保留在文稿里，导出 PPTX 后仍是 PowerPoint 里可以再调的裁剪。缩放、导出特定尺寸、转格式、去背这类改变像素的处理，才在写 deck.js 之前用命令行完成，再引用处理后的产物。量白边、照片去背、拓片和书法转透明、磨砂卡背后的模糊、透视、纸纹和颗粒、书法标题字、生成宫格切图用内置的 `linnya image`，见 [`cli.md`](./cli.md#素材处理linnya-image)。macOS 自带 `sips`；处理前用 `sips -g pixelWidth -g pixelHeight` 读取原始尺寸，不要凭猜测传参。产生新文件的命令遵循上面的 conversation 落盘合同，并用产物的真实 locator 引用它。
 
 **图片视觉字段**：
 
@@ -401,7 +401,7 @@ createTable({
 - 线性渐变优先使用 `direction`，例如 `to-bottom` 表示向下；与 `angle` 二选一。角度为 0° →、90° ↓、180° ←、270° ↑，顺时针，**不是 CSS 角度**。斜向例子 `angle: 30` 从右方向下旋转；非正方形会按 OOXML scaled 语义进一步受宽高比缩放。
 - 每页必须在顶层显式调用一次 `createSlide()`，按源码顺序传入 compose。不要在 helper、循环或条件中创建页；分页读取、搜索和源码定位依赖每页对应的源码行区间。helper 可复用页内节点。
 
-Shape/Image 可声明 `role: "background" | "decoration"` 表达构图意图，并用 `bleed` 指定允许越出画布的英寸数。角色不改变图片 `decorative` 的无障碍语义。Text 的辅助信息可用 `role: "footnote" | "source" | "page-number"`，避免占用正文的字体层级统计；图注和图上标签用 `role: "caption" | "label"`。inspect 按角色取字号下限：脚注、来源、页码最低，图注、标签其次，不写角色按正文。
+Shape/Image 可声明 `role: "background" | "decoration"` 表达构图意图，并用 `bleed` 指定允许越出画布的英寸数。角色不改变图片 `decorative` 的无障碍语义。Text 的辅助信息可用 `role: "footnote" | "source" | "page-number"`，避免占用正文的字体层级统计；图注和图上标签用 `role: "caption" | "label"`。铺在照片上的巨型序号、淡化水印字这类不供阅读的装饰字用 `role: "decoration"`：可以与照片、标题叠放，不计入字体层级、字体族与对比度检查；有意贴边出血时同样用 `bleed` 写允许越出的英寸数。inspect 按角色取字号下限：脚注、来源、页码最低，图注、标签其次，装饰字与不写角色都按正文。
 
 ### 页面身份规则
 

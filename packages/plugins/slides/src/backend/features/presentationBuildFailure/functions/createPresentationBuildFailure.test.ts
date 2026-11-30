@@ -12,6 +12,12 @@ describe('createPresentationBuildFailure', () => {
     ).toMatchObject({ phase: 'asset', retryable: false, sourceFixable: true });
     expect(
       createPresentationBuildFailure({
+        code: 'slides.asset.image_budget_exceeded',
+        summary: 'Distinct images exceed the deck budget.',
+      })
+    ).toMatchObject({ phase: 'asset', retryable: false, sourceFixable: true });
+    expect(
+      createPresentationBuildFailure({
         code: 'slides.asset.store_unavailable',
         summary: 'Managed image store is unavailable.',
       })

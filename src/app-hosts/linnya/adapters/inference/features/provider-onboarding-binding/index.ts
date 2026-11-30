@@ -2,7 +2,11 @@ export type {
   ProviderOnboardingRuntimeBinding,
   ProviderOnboardingModelRuntimeBinding,
   ResolvedProviderOnboardingModelRuntimeBinding,
+  ResolvedProviderOnboardingImageRuntimeBinding,
   ProviderOnboardingRuntimeBindingRegistry,
 } from './definitions/providerOnboardingRuntimeBinding';
 export { providerOnboardingRuntimeBindingRegistry } from './registry/providerOnboardingRuntimeBindingRegistry';
-export { resolveProviderOnboardingModelRuntimeBinding } from './functions/resolveProviderOnboardingModelRuntimeBinding';
+export {
+  resolveProviderOnboardingImageRuntimeBinding,
+  resolveProviderOnboardingModelRuntimeBinding,
+} from './functions/resolveProviderOnboardingModelRuntimeBinding';

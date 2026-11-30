@@ -11,6 +11,7 @@ export type {
   ProviderConnectionKind,
   ProviderConnectionReleaseStatus,
   ProviderDefinition,
+  ProviderImageModelDefinition,
   ProviderKind,
   ProviderModelCapabilities,
   ProviderModelDefinition,

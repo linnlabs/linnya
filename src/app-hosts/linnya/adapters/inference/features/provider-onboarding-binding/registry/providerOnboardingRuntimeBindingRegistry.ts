@@ -24,6 +24,9 @@ function projectOnboardingBinding(
           })),
         }
       : {}),
+    ...(binding.image_generation_route_profile_id
+      ? { image_generation_route_profile_id: binding.image_generation_route_profile_id }
+      : {}),
   });
 }
 

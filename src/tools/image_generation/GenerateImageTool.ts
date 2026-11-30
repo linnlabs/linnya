@@ -10,12 +10,14 @@
 
 import {
   CONVERSATION_IMAGE_MAX_BYTES,
+  IMAGE_GENERATION_MAX_REFERENCE_IMAGES,
   ImageGenerationArgsSchema,
   ImageGenerationResultSchema,
   type ImageGenerationMedia,
 } from '@app/schemas';
 import {
   BaseTool,
+  type ToolParameterProperty,
   ToolParameterSchema,
   type ToolArgs,
   type ToolContext,
@@ -24,34 +26,23 @@ import {
 } from '../types';
 import { ASSET_IMAGE_MAX_PIXELS } from '../../domains/assets/definitions/imageAssetPolicy';
 import type { SavedGeneratedImageInfo } from '../../domains/assets/features/generated-image-publication';
-import { modelCatalog } from 'src/domains/model-catalog';
-import { generateAndPublishImages } from 'src/app-hosts/linnya/application/image-generation';
+import { modelCatalog, type ModelConfig } from 'src/domains/model-catalog';
+import type { ImageGenerationShape } from 'src/domains/image-generation';
+import {
+  describeImageGenerationModel,
+  generateAndPublishImages,
+} from 'src/app-hosts/linnya/application/image-generation';
+import { readConversationImageBytes } from 'src/app-hosts/linnya/application/file-read';
 import { ImageGenerationModelNotConfiguredError } from './definitions/imageGenerationToolFailure';
+import {
+  IMAGE_GENERATION_SUPPORTED_SIZES,
+  defaultImageGenerationToolAspectRatio,
+  defaultImageGenerationToolSize,
+  listImageGenerationToolAspectRatios,
+  listImageGenerationToolSizes,
+  resolveImageGenerationToolShape,
+} from './functions/resolveImageGenerationToolShape';
 import path from 'node:path';
-
-/**
- * 工具层暴露的常用尺寸选项（用于引导 LLM/前端选择）
- *
- * 中文备注：
- * - 某些图片生成模型会要求更大的最小像素数（例如 >= 3686400），因此这里补充了常见的大尺寸；
- * - Provider 调用前会按模型目录约束做严格准入，不会静默改写尺寸或根据上游报错重试。
- */
-const IMAGE_GENERATION_SUPPORTED_SIZES = [
-  '256x256',
-  '512x512',
-  '768x768',
-  '1024x1024',
-  '1152x1152',
-  '1536x1536',
-  '1920x1920',
-  '2048x2048',
-  '1024x1792',
-  '1792x1024',
-  '1080x1920',
-  '1920x1080',
-  '1440x2560',
-  '2560x1440',
-] as const;
 
 function buildImageMedia(savedImages: readonly SavedGeneratedImageInfo[]): ImageGenerationMedia[] {
   return savedImages.map(image => ({
@@ -106,11 +97,42 @@ async function issueGeneratedImageClaims(
   };
 }
 
+/**
+ * 参考图在会话目录 admission 内读取：与生成写入同一把目录锁，读到的就是本次运行能看到的文件。
+ * 读不到直接报错，不跳过——少一张参考图生成的结果会和 Agent 以为的不一样。
+ */
+async function readReferenceImages(
+  context: ToolContext,
+  rootPath: string,
+  locators: readonly string[],
+): Promise<readonly Uint8Array[]> {
+  if (locators.length === 0) return [];
+  const reader = context.physicalFileReader;
+  if (!reader) {
+    throw new Error('generate_image requires the host physical file reader for reference images.');
+  }
+  const images: Uint8Array[] = [];
+  for (const locator of locators) {
+    const bytes = await readConversationImageBytes(reader, rootPath, locator, context.abortSignal);
+    if (!bytes) {
+      throw new Error(
+        `参考图读不到：${locator}。只能用当前对话工作目录里的图片，例如之前生成结果的 image_locator。`
+      );
+    }
+    images.push(bytes);
+  }
+  return images;
+}
+
 async function generateImagesInConversationWorkspace(
   context: ToolContext,
   modelId: string,
   prompt: string,
-  options: { readonly size: string; readonly n: number }
+  options: {
+    readonly shape: ImageGenerationShape;
+    readonly n: number;
+    readonly referenceLocators: readonly string[];
+  }
 ): Promise<{ readonly rootPath: string; readonly images: readonly SavedGeneratedImageInfo[] }> {
   const conversationId = context.conversationId?.trim();
   const admission = context.conversationWorkDirectoryAdmission;
@@ -122,16 +144,67 @@ async function generateImagesInConversationWorkspace(
     images: await generateAndPublishImages({
       modelId,
       prompt,
-      size: options.size,
+      shape: options.shape,
       count: options.n,
+      referenceImages: await readReferenceImages(
+        context,
+        directory.absolutePath,
+        options.referenceLocators
+      ),
       outputDir: path.join(directory.absolutePath, 'generated-images'),
       policy: {
         maxImageBytes: CONVERSATION_IMAGE_MAX_BYTES,
         maxImagePixels: ASSET_IMAGE_MAX_PIXELS,
       },
+      ...(context.abortSignal ? { signal: context.abortSignal } : {}),
     }),
   }));
 }
+
+function buildSizeParameter(modelId: string | undefined, model: ModelConfig | undefined): ToolParameterProperty {
+  const constraints = model?.image_generation;
+  const sizes = listImageGenerationToolSizes(constraints);
+  const defaultSize = defaultImageGenerationToolSize(sizes);
+  const minPixels = constraints?.min_pixels;
+  const maxPixels = constraints?.max_pixels;
+  const lines: string[] = [
+    modelId
+      ? `Image size. Options are model-specific (current model: ${modelId}).`
+      : 'Image size. A configured image generation model is required at execution time.',
+    `Common preset options: ${sizes.join(', ')}.`,
+    `Default: ${defaultSize}.`,
+  ];
+  if (typeof minPixels === 'number' || typeof maxPixels === 'number') {
+    const parts = [
+      ...(typeof minPixels === 'number' ? [`min_pixels=${minPixels}`] : []),
+      ...(typeof maxPixels === 'number' ? [`max_pixels=${maxPixels}`] : []),
+    ];
+    lines.push(`Model constraints: ${parts.join(', ')}.`);
+  }
+  lines.push('The selected size must satisfy the current model constraints.');
+  return { type: 'string', description: lines.join('\n'), enum: [...sizes], default: defaultSize };
+}
+
+function buildAspectRatioParameter(model: ModelConfig | undefined): ToolParameterProperty {
+  const ratios = listImageGenerationToolAspectRatios(model?.image_generation);
+  const defaultRatio = defaultImageGenerationToolAspectRatio(ratios);
+  return {
+    type: 'string',
+    description: `Aspect ratio of the image (width:height). The model picks the pixel size. Default: ${defaultRatio}.`,
+    enum: [...ratios],
+    default: defaultRatio,
+  };
+}
+
+const REFERENCE_IMAGES_PARAMETER: ToolParameterProperty = {
+  type: 'array',
+  description:
+    `Optional reference images, up to ${IMAGE_GENERATION_MAX_REFERENCE_IMAGES}: image_locator values from earlier results or other images in the conversation work directory. ` +
+    'Use them to keep a subject, character, product, style or layout consistent, or to edit an image; say in the prompt what to take from each one.',
+  items: { type: 'string', description: 'Conversation image locator, e.g. conversation:/generated-images/xxx.png.' },
+  minItems: 1,
+  maxItems: IMAGE_GENERATION_MAX_REFERENCE_IMAGES,
+};
 
 /**
  * 文本生成图片工具
@@ -155,6 +228,9 @@ export class GenerateImageTool extends BaseTool {
 # Note
 - The prompt should contain " No text" if you don't want to generate text in the image.
 
+# Transparent assets
+Image models cannot output real transparency; asked for it they paint a fake checkerboard. For an icon, sticker, decoration or isolated subject, ask for a flat solid #FF00FF background with no shadow on it (#00FF00 if the subject is pink, purple or magenta; several items may share one image with clear gaps). Then run \`linnya image slice <image_locator>\` in shell with requires_write_access: it writes one transparent PNG per item plus a check image to review.
+
 # Output
 Returns images on the screen.`;
   }
@@ -163,47 +239,14 @@ Returns images on the screen.`;
    * 根据本次 Host 调用中的图片生成模型绑定动态生成参数 schema
    *
    * 中文备注：
-   * - 目标是：只要在模型配置里写 `image_generation.allowed_sizes`，
-   *   tool 的 `size.enum` 就能自动变成该模型允许/推荐的尺寸集合；
-   * - 这样无需在工具里为每个模型硬编码尺寸列表。
+   * - 尺寸枚举来自模型配置的 `image_generation.allowed_sizes`，无需在工具里为每个模型硬编码；
+   * - 只接宽高比的模型（Gemini、xAI）只给 aspect_ratio，不给 size：同时给两个时 Provider 会静默丢掉一个；
+   * - 参考图只在上游 package 确认模型支持时出现，不让 Agent 传了却被忽略。
    */
   getParametersForContext(context: LinnyaToolSchemaContext): ToolParameterSchema {
     const modelId = context.imageGenerationModelId;
-
-    const cfg = modelId ? modelCatalog.getModel(modelId) : undefined;
-    const imageGenCfg = cfg?.image_generation;
-    const normalizedAllowedSizes = imageGenCfg?.allowed_sizes
-      ?.map(value => value.trim())
-      .filter(value => value.length > 0);
-    const allowedSizes =
-      normalizedAllowedSizes && normalizedAllowedSizes.length > 0
-        ? normalizedAllowedSizes
-        : undefined;
-    const minPixels = imageGenCfg?.min_pixels;
-    const maxPixels = imageGenCfg?.max_pixels;
-
-    const sizeEnum = allowedSizes ?? [...IMAGE_GENERATION_SUPPORTED_SIZES];
-
-    const defaultSize = (() => {
-      // Doubao 文档默认 2048x2048
-      if (sizeEnum.includes('2048x2048')) return '2048x2048';
-      if (sizeEnum.includes('1024x1024')) return '1024x1024';
-      return sizeEnum[0] || '1024x1024';
-    })();
-
-    const sizeDescLines: string[] = [
-      modelId
-        ? `Image size. Options are model-specific (current model: ${modelId}).`
-        : 'Image size. A configured image generation model is required at execution time.',
-      `Common preset options: ${sizeEnum.join(', ')}.`,
-      `Default: ${defaultSize}.`,
-    ];
-    if (typeof minPixels === 'number' || typeof maxPixels === 'number') {
-      sizeDescLines.push(
-        `Model constraints: ${typeof minPixels === 'number' ? `min_pixels=${minPixels}` : ''}${typeof minPixels === 'number' && typeof maxPixels === 'number' ? ', ' : ''}${typeof maxPixels === 'number' ? `max_pixels=${maxPixels}` : ''}.`
-      );
-    }
-    sizeDescLines.push('The selected size must satisfy the current model constraints.');
+    const model = modelId ? modelCatalog.getModel(modelId) : undefined;
+    const abilities = describeImageGenerationModel(model);
 
     return {
       type: 'object',
@@ -213,12 +256,10 @@ Returns images on the screen.`;
           description:
             'Detailed description of the image to generate. Be specific and descriptive for better results.',
         },
-        size: {
-          type: 'string',
-          description: sizeDescLines.join('\n'),
-          enum: sizeEnum,
-          default: defaultSize,
-        },
+        ...(abilities.shape === 'aspect_ratio'
+          ? { aspect_ratio: buildAspectRatioParameter(model) }
+          : { size: buildSizeParameter(modelId, model) }),
+        ...(abilities.referenceImages ? { images: REFERENCE_IMAGES_PARAMETER } : {}),
         n: {
           type: 'integer',
           description: 'Number of images to generate (1-4). Default: 1.',
@@ -285,11 +326,20 @@ Note: The selected size must satisfy the current model constraints.`,
    */
   async run(rawArgs: ToolArgs, context: ToolContext): Promise<string> {
     const args = ImageGenerationArgsSchema.parse(rawArgs);
-    const { prompt, size, n } = args;
+    const { prompt, n } = args;
 
     const imageGenerationModelId = context.imageGenerationModelId?.trim();
     if (!imageGenerationModelId) {
       throw new ImageGenerationModelNotConfiguredError();
+    }
+
+    // 与 getParametersForContext 读同一份已加载目录：Agent 看到哪些参数，执行时就按哪些参数解释。
+    // 目录初始化和模型存在性由生图端口负责，这里不重复。
+    const model = modelCatalog.getModel(imageGenerationModelId);
+    const abilities = describeImageGenerationModel(model);
+    const referenceLocators = args.images ?? [];
+    if (referenceLocators.length > 0 && !abilities.referenceImages) {
+      throw new Error('当前图片生成模型不支持参考图，请去掉 images，只用 prompt 描述。');
     }
 
     const generated = await generateImagesInConversationWorkspace(
@@ -297,8 +347,9 @@ Note: The selected size must satisfy the current model constraints.`,
       imageGenerationModelId,
       prompt,
       {
-        size,
+        shape: resolveImageGenerationToolShape(args, model?.image_generation, abilities),
         n,
+        referenceLocators,
       }
     );
     const savedImages = generated.images;

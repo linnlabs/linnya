@@ -16,10 +16,9 @@ import {
   useColorPalette,
 } from 'src/domains/color-palette';
 import { encodeRgbaPng } from 'src/shared/media/image-pixels';
-import type { PhysicalFileReaderPort } from '../../file-read';
+import { readConversationImageBytes, type PhysicalFileReaderPort } from '../../file-read';
 import { formatPaletteCheck, formatPaletteSuggestion, formatPaletteUse } from '../functions/formatPalette';
 import { PALETTE_USAGE, parsePaletteCommand, type PaletteCommand } from '../functions/parsePaletteCommand';
-import { readConversationImage } from './conversationImageFiles';
 
 /** 读不出的图片交回空 bytes，由 domain 统一按跳过处理并判断是否全军覆没。 */
 const UNREADABLE = new Uint8Array();
@@ -54,7 +53,7 @@ async function executeSuggest(
   signal: AbortSignal,
 ): Promise<BackendPluginCliResult> {
   const images: Uint8Array[] = [];
-  for (const reference of command.images) images.push(await readConversationImage(reader, root, reference, signal) ?? UNREADABLE);
+  for (const reference of command.images) images.push(await readConversationImageBytes(reader, root, reference, signal) ?? UNREADABLE);
   const outcome = await suggestColorPalettes({ ...command.options, images, signal }, createSqliteColorPaletteHistory(db));
   if (outcome.status === 'failed') return { exitCode: 1, stdout: '', stderr: `${outcome.code} ${outcome.message}\n` };
   const preview = command.preview ? await writePreview(root, outcome.suggestion, signal) : null;

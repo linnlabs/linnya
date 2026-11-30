@@ -29,7 +29,7 @@ describe('generateAndPublishImages', () => {
     const published = await generateAndPublishImages({
       modelId: 'image-model',
       prompt: '蓝色封面',
-      size: '2048x2048',
+      shape: { kind: 'size', size: '2048x2048' },
       count: 1,
       outputDir,
       policy: { maxImageBytes: 1_000_000, maxImagePixels: 1_000_000 },

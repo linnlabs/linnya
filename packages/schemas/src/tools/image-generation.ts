@@ -9,12 +9,28 @@ export const IMAGE_GENERATION_TOOL_ERROR_CODES = Object.freeze({
   modelNotConfigured: 'image_generation.model_not_configured',
 });
 
+/**
+ * 单次生图最多带几张参考图。这是产品约束：各家上限不同（Gemini 14、gpt-image 16），
+ * Agent 一次给 4 张已够用，也不让请求体过大；工具 schema 与 image-generation domain 的请求校验共用这一处。
+ */
+export const IMAGE_GENERATION_MAX_REFERENCE_IMAGES = 4;
+
 export const ImageGenerationArgsSchema = z.object({
   prompt: NonEmptyStringSchema,
-  /** `2K/4K` 与 `WxH` 都是正式 provider 尺寸；具体枚举由当前模型配置约束。 */
-  size: z.string().trim().min(1).default('1024x1024'),
+  /**
+   * `2K/4K` 与 `WxH` 都是正式 provider 尺寸；具体枚举由当前模型配置约束。
+   * 只接宽高比的模型不暴露它，所以这里不给默认值，缺省由工具按模型补。
+   */
+  size: z.string().trim().min(1).optional(),
+  /** 形如 `16:9`；只有只接宽高比的模型（Gemini、xAI）才出现在工具 schema 里。 */
+  aspect_ratio: z.string().trim().min(1).optional(),
+  /** 对话工作目录里的参考图 locator；只有模型声明支持参考图时才出现在工具 schema 里。 */
+  images: z.array(NonEmptyStringSchema).min(1).max(IMAGE_GENERATION_MAX_REFERENCE_IMAGES).optional(),
   n: z.number().int().min(1).max(4).default(1),
-}).strict();
+}).strict().refine(
+  args => args.size === undefined || args.aspect_ratio === undefined,
+  { message: 'size 与 aspect_ratio 只能给一个', path: ['aspect_ratio'] },
+);
 
 /** 流式工具名刚确定、完整参数尚未到达时的唯一合法占位参数。 */
 export const ImageGenerationPlaceholderArgsSchema = z.object({}).strict();

@@ -18,12 +18,18 @@
       :title="label"
       tabindex="0"
       @pointerdown="emit('resize-start', $event)"
+      @pointerenter="feedback.setHovered(true)"
+      @pointerleave="feedback.setHovered(false)"
+      @focus="handleFocus"
+      @blur="feedback.setFocused(false)"
       @keydown="handleKeydown"
     />
   </div>
 </template>
 
 <script setup lang="ts">
+import { usePaneDividerGroupFeedback } from '../composables/usePaneDividerGroupFeedback';
+
 const props = withDefaults(defineProps<{
   side: 'left' | 'right';
   interactionGroup?: 'workspace-split';
@@ -46,6 +52,14 @@ const emit = defineEmits<{
 }>();
 
 const KEYBOARD_RESIZE_STEP = 16;
+
+const feedback = usePaneDividerGroupFeedback(() => props.interactionGroup);
+// 只有键盘聚焦才高亮，鼠标点一下留下的焦点不算；判断交给浏览器的 :focus-visible。
+const handleFocus = (event: FocusEvent) => {
+  feedback.setFocused(
+    event.currentTarget instanceof Element && event.currentTarget.matches(':focus-visible')
+  );
+};
 
 const handleKeydown = (event: KeyboardEvent) => {
   let width: number | null = null;
