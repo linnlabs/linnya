@@ -146,7 +146,7 @@ export function createAppShutdownLifecycle(
   }
 
   return Object.freeze({
-    requestOrdinaryExit: () => requestPreparedShutdown('ordinary_exit'),
+    requestOrdinaryExit: (onCommitted?: () => void) => requestPreparedShutdown('ordinary_exit', onCommitted),
     requestInstallUpdate: (onCommitted?: () => void) => (
       requestPreparedShutdown('install_update', onCommitted)
     ),

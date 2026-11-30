@@ -7,7 +7,7 @@ import {
   createAppServerHealthController,
 } from './createAppServerHealthController';
 
-function setup(options: { crashes?: number[]; recovered?: boolean } = {}) {
+function setup(options: { crashes?: number[]; recovered?: boolean; relaunching?: boolean } = {}) {
   let history = [...(options.crashes ?? [])];
   let notice = options.recovered ?? false;
   let alive = true;
@@ -17,7 +17,7 @@ function setup(options: { crashes?: number[]; recovered?: boolean } = {}) {
     ping: vi.fn(() => (respond ? Promise.resolve() : new Promise<void>(() => undefined))),
     isAppServerAlive: () => alive,
     killAppServer: vi.fn(() => { alive = false; }),
-    relaunchApp: vi.fn(),
+    relaunchApp: vi.fn(() => Promise.resolve(options.relaunching ?? true)),
     crashHistory: { read: () => history, write: (next: readonly number[]) => { history = [...next]; } },
     recoveredNotice: { take: () => { const value = notice; notice = false; return value; }, set: () => { notice = true; } },
     publish: (state: { status: AppServerHealthStatus }) => { published.push(state.status); },
@@ -112,6 +112,21 @@ describe('createAppServerHealthController', () => {
     expect(t.ports.relaunchApp).toHaveBeenCalledOnce();
     expect(t.history()).toEqual([]);
     expect(t.published).toEqual(['restarting']);
+  });
+
+  it('重开时用户为未保存文档选择留下：回到已停止、撤回恢复提示，用户可以再点重新启动', async () => {
+    const t = setup({ relaunching: false });
+    t.controller.start();
+    t.controller.handleExit({ expected: false });
+    await vi.advanceTimersByTimeAsync(APP_SERVER_RELAUNCH_DELAY_MS);
+    expect(t.ports.relaunchApp).toHaveBeenCalledOnce();
+    expect(t.published).toEqual(['restarting', 'stopped']);
+    expect(t.notice()).toBe(false);
+    // 后台已经停了，再点重新启动要真的再走一次重开，不能被“已经在重启”挡掉。
+    t.ports.isAppServerAlive = () => false;
+    t.controller.restart();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.ports.relaunchApp).toHaveBeenCalledTimes(2);
   });
 
   it('重开后的第一次启动显示已恢复，几秒后回到正常', async () => {

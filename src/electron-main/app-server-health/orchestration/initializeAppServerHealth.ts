@@ -19,8 +19,8 @@ export interface InitializeAppServerHealthOptions {
   readonly ping: () => Promise<void>;
   /** 当前 App Server 进程；未启动或已退出时返回 undefined。 */
   readonly readAppServerPid: () => number | undefined;
-  /** 关闭并重新打开应用；由 App owner 决定自己重开还是交给启动器。 */
-  readonly relaunchApp: () => void;
+  /** 关闭并重新打开应用；由 App owner 决定自己重开还是交给启动器。返回是否真的开始退出重开。 */
+  readonly relaunchApp: () => Promise<boolean>;
 }
 
 export function initializeAppServerHealth(options: InitializeAppServerHealthOptions): AppServerHealthController {
@@ -39,7 +39,7 @@ export function initializeAppServerHealth(options: InitializeAppServerHealthOpti
     },
     relaunchApp: () => {
       logger.info('重新启动应用以恢复后台服务');
-      options.relaunchApp();
+      return options.relaunchApp();
     },
     crashHistory: {
       read: () => {

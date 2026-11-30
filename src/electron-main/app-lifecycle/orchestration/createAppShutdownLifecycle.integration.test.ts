@@ -54,6 +54,19 @@ describe('createAppShutdownLifecycle', () => {
     expect(fixture.events).toEqual([]);
   });
 
+  it('普通退出的提交回调只在确认退出后、请求 Electron 退出前调用；用户留下时不调用', async () => {
+    const keptOpen = createFixture({ prepare: async () => 'kept_open' });
+    const notCommitted = vi.fn();
+    await expect(keptOpen.lifecycle.requestOrdinaryExit(notCommitted)).resolves.toBe('kept_open');
+    expect(notCommitted).not.toHaveBeenCalled();
+
+    const committed = createFixture();
+    const onCommitted = vi.fn(() => { committed.events.push('relaunch_armed'); });
+    await expect(committed.lifecycle.requestOrdinaryExit(onCommitted)).resolves.toBe('shutdown_committed');
+    expect(onCommitted).toHaveBeenCalledOnce();
+    expect(committed.events).toEqual(['window_close_committed', 'relaunch_armed', 'electron_quit']);
+  });
+
   it('并发普通退出只准备一次，准备期间拒绝新窗口，提交后状态不可逆', async () => {
     let finishPreparation: ((value: AppShutdownPreparation) => void) | undefined;
     const prepare = vi.fn(() => new Promise<AppShutdownPreparation>(resolve => {
