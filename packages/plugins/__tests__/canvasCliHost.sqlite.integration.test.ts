@@ -27,9 +27,12 @@ import { deriveConversationWorkDirectoryIdentity } from 'src/domains/conversatio
 import { createProjectLifecycle } from 'src/domains/projects';
 import { CONVERSATION_SCHEMAS } from 'src/app-hosts/linnya/adapters/persistence/event-store/conversation.schema';
 import { createRunExternalSenderReader } from 'src/app-hosts/linnya/adapters/persistence/run-registry';
+import { createConversationFileInputSession } from 'src/app-hosts/linnya/adapters/plugin-file-input';
 import {
   invokePluginCliContribution,
+  PluginCliBridgeFailure,
   type PluginCliInvocationDependencies,
+  type PluginCliInvocationScope,
 } from 'src/app-hosts/linnya/application/plugin-cli-shell-bridge';
 import { createPluginCliToolRuntime } from 'src/app-hosts/linnya/application/plugin-cli-tool';
 import {
@@ -47,7 +50,8 @@ import { PluginCliTool } from 'src/tools/commands/plugin_cli';
 import type { ToolContext } from 'src/tools/types';
 
 /**
- * 画布经命令行的改动进 Host 行动账本：外部 Agent 用 `linnya tools call plugin_cli` 改画布记为“外部入口 + 运行”，
+ * 画布命令经 Host 执行的两件事：权限按命令实际做的事申报（写画布表、读会话文件、写截图），输入文件经 Host 暂存读取；
+ * 改动进 Host 行动账本：外部 Agent 用 `linnya tools call plugin_cli` 改画布记为“外部入口 + 运行”，
  * 项目概览据此显示“Claude Code · CLI”；Linnya 自己的 Agent 在 Shell 里改画布记为它的运行。
  * 走真实链路：plugin_cli 工具 → 工具运行时 → 共用执行规则 → 画布命令 → 账本；只有排版测量换成固定高度。
  */
@@ -62,8 +66,11 @@ let projectId: string;
 let canvasId: string;
 let canvasCli: BackendPluginCliRegistration;
 const roots: string[] = [];
+/** 经 Host 暂存读取过的定位符，证明画布没有自己打开会话目录。 */
+const stagedLocators: string[] = [];
 
 beforeEach(() => {
+  stagedLocators.length = 0;
   db = new Database(':memory:');
   db.pragma('foreign_keys = ON');
   for (const ddl of [
@@ -127,15 +134,33 @@ afterEach(async () => {
 async function conversationRoot(): Promise<string> {
   const root = await fsp.mkdtemp(path.join(os.tmpdir(), 'canvas-action-ledger-'));
   roots.push(root);
+  await fsp.mkdir(path.join(root, '.staging'));
   return root;
 }
 
-/** 与生产组合根相同的依赖：真实账本、按运行记录得出 Shell 里的执行者。 */
-function dependencies(): PluginCliInvocationDependencies {
+/** 与生产组合根相同的依赖：真实账本、按运行记录得出 Shell 里的执行者，输入文件经 Host 暂存读取。 */
+function dependencies(root: string, conversationId: string): PluginCliInvocationDependencies {
   return {
     resolveCli: pluginId => (pluginId === 'canvas' ? canvasCli : undefined),
     internalDataContext: Object.freeze({ databaseService: Object.freeze({ getDb: () => db }) }),
     readConversationProjectId: async () => projectId,
+    createConversationInput: ({ signal }) => {
+      const session = createConversationFileInputSession({
+        conversationId, signal, temporaryDirectory: path.join(root, '.staging'),
+        admission: {
+          withAdmission: async (_request, admitted) => admitted({
+            identity: deriveConversationWorkDirectoryIdentity(conversationId), absolutePath: root, status: 'existing',
+          }),
+        },
+      });
+      return {
+        stage: locator => {
+          stagedLocators.push(locator);
+          return session.stage(locator);
+        },
+        close: () => session.close(),
+      };
+    },
     actionLedger: {
       actorForRun: (agentRunId, conversationId) => readStoredCommandActor(db, agentRunId, conversationId),
       record: (actor, entry) => createSqliteActionLedger(db).recorderFor(actor, 'fine').record(entry),
@@ -148,7 +173,7 @@ function dependencies(): PluginCliInvocationDependencies {
 async function callFromExternalCli(argv: readonly string[], inputFiles: readonly { name: string; text: string }[] = []) {
   const root = await conversationRoot();
   const toolRuntime = createPluginCliToolRuntime({
-    dependencies: dependencies(),
+    dependencies: dependencies(root, CLI_CONVERSATION),
     conversationAdmission: {
       async withAdmission(_request, admitted) {
         return admitted({ identity: deriveConversationWorkDirectoryIdentity(CLI_CONVERSATION), absolutePath: root, status: 'existing' });
@@ -183,10 +208,16 @@ async function callFromExternalCli(argv: readonly string[], inputFiles: readonly
   ));
 }
 
-/** Linnya 自己的 Agent 在 Shell 里运行 `linnya canvas`：桥只给 Host 冻结的运行编号，不带执行者。 */
-async function callFromShell(argv: readonly string[], files: Record<string, string>) {
-  const root = await conversationRoot();
-  for (const [name, text] of Object.entries(files)) await fsp.writeFile(path.join(root, name), text);
+const STANDARD_SHELL: PluginCliInvocationScope['permission'] = { internalDataAccess: 'allowed', effectiveLevel: 'standard' };
+
+/** Linnya 自己的 Agent 在 Shell 里运行 `linnya canvas`：桥只给 Host 冻结的运行编号，不带执行者，权限是父 Shell 冻结的。 */
+async function callFromShell(argv: readonly string[], options: {
+  readonly files?: Record<string, string>;
+  readonly permission?: PluginCliInvocationScope['permission'];
+  readonly root?: string;
+} = {}) {
+  const root = options.root ?? await conversationRoot();
+  for (const [name, text] of Object.entries(options.files ?? {})) await fsp.writeFile(path.join(root, name), text);
   return invokePluginCliContribution({
     target: { kind: 'plugin', pluginId: 'canvas' },
     argv,
@@ -195,12 +226,12 @@ async function callFromShell(argv: readonly string[], files: Record<string, stri
       agentRunId: SHELL_RUN,
       conversationRoot: root,
       invocationIdPrefix: 'shell_execution',
-      permission: { internalDataAccess: 'allowed', effectiveLevel: 'standard' },
+      permission: options.permission ?? STANDARD_SHELL,
       permissionSubject: 'this Shell execution',
       hostInference: { status: 'available' },
       signals: [],
     },
-    dependencies: dependencies(),
+    dependencies: dependencies(root, SHELL_CONVERSATION),
   });
 }
 
@@ -247,7 +278,7 @@ describe('画布经命令行的改动进行动账本', () => {
   it('Linnya Agent 在 Shell 里改画布记为它的运行', async () => {
     const result = await callFromShell(
       ['apply', 'workspace:/板.canvas', '--ops-file', 'ops.json', '--request-id', 's1'],
-      { 'ops.json': addCards('通勤时间') },
+      { files: { 'ops.json': addCards('通勤时间') } },
     );
     expect(result.exitCode, result.stdout).toBe(0);
     expect(changesOf(SHELL_RUN)).toEqual([expect.objectContaining({
@@ -264,9 +295,66 @@ describe('画布经命令行的改动进行动账本', () => {
     db.exec('DROP TABLE action_ledger_entries');
     const result = await callFromShell(
       ['apply', 'workspace:/板.canvas', '--ops-file', 'ops.json', '--request-id', 's1'],
-      { 'ops.json': addCards('写不进账本') },
+      { files: { 'ops.json': addCards('写不进账本') } },
     );
     expect(result.exitCode).not.toBe(0);
     expect(runtime.read(canvasId).elements).toHaveLength(0);
+  });
+});
+
+describe('画布命令按实际读写申报权限，输入文件经 Host 暂存读取', () => {
+  const canvas = 'workspace:/板.canvas';
+  const commands = {
+    read: ['read', canvas],
+    apply: ['apply', canvas, '--ops-file', 'ops.json', '--request-id', 'p1'],
+    dryRun: ['apply', canvas, '--ops-file', 'ops.json', '--request-id', 'p2', '--dry-run'],
+    arrange: ['arrange', canvas, '--request-id', 'p3', '--algorithm', 'grid'],
+    render: ['render', canvas],
+  } as const;
+  const outcome = (argv: readonly string[], permission: PluginCliInvocationScope['permission']) =>
+    callFromShell(argv, { files: { 'ops.json': addCards('权限检查') }, permission })
+      .then(() => 'allowed', (error: unknown) => (error instanceof PluginCliBridgeFailure ? error.code : 'unexpected'));
+
+  it('只读档与关闭内部数据时的拒绝与以前相同：改画布、写截图都要写权限，读画布只要内部数据', async () => {
+    const readOnly = { internalDataAccess: 'allowed', effectiveLevel: 'read_only' } as const;
+    const noInternalData = { internalDataAccess: 'denied', effectiveLevel: 'standard' } as const;
+    const results: Record<string, string> = {};
+    for (const [name, argv] of Object.entries(commands)) {
+      results[`read_only:${name}`] = await outcome(argv, readOnly);
+      results[`no_internal_data:${name}`] = await outcome(argv, noInternalData);
+    }
+    expect(results).toEqual({
+      'read_only:read': 'allowed',
+      'read_only:apply': 'permission_denied',
+      'read_only:dryRun': 'permission_denied',
+      'read_only:arrange': 'permission_denied',
+      'read_only:render': 'permission_denied',
+      'no_internal_data:read': 'permission_denied',
+      'no_internal_data:apply': 'permission_denied',
+      'no_internal_data:dryRun': 'permission_denied',
+      'no_internal_data:arrange': 'permission_denied',
+      'no_internal_data:render': 'permission_denied',
+    });
+    // 被拒绝的调用在接触画布之前就停下了。
+    expect(runtime.read(canvasId).elements).toHaveLength(0);
+  });
+
+  it('操作批次经暂存副本读取，用完由 Host 删除；指向会话目录外的链接在复制前拒绝，画布不变', async () => {
+    const root = await conversationRoot();
+    const applied = await callFromShell(commands.apply, { root, files: { 'ops.json': addCards('经暂存读取') } });
+    expect(applied.exitCode, applied.stdout).toBe(0);
+    expect(runtime.read(canvasId).elements).toHaveLength(1);
+    expect(await fsp.readdir(path.join(root, '.staging'))).toEqual([]);
+    // 相对路径按会话目录交给 Host 暂存。
+    expect(stagedLocators).toEqual(['conversation:/ops.json']);
+
+    const outside = await conversationRoot();
+    await fsp.writeFile(path.join(outside, 'ops.json'), addCards('会话外的批次'));
+    await fsp.symlink(path.join(outside, 'ops.json'), path.join(root, 'linked.json'));
+    const linked = await callFromShell(['apply', canvas, '--ops-file', 'linked.json', '--request-id', 'p4'], { root });
+    expect(linked.exitCode).not.toBe(0);
+    expect(stagedLocators).toEqual(['conversation:/ops.json', 'conversation:/linked.json']);
+    expect(runtime.read(canvasId).elements).toHaveLength(1);
+    expect(await fsp.readdir(path.join(root, '.staging'))).toEqual([]);
   });
 });

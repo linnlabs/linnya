@@ -14,6 +14,8 @@ Usage:
   slides render --presentation <id> --output <directory> [options]
   slides inspect --presentation <id> [options]
   slides export --presentation <id>        (inside Linnya only)
+  slides history --presentation <id> [--limit <number>]        (inside Linnya only)
+  slides diff --presentation <id> [--from-version <n>] [--to-version <n>] [--context <lines>] [--include-markers]   (inside Linnya only)
   slides fonts list --script <latin|eastAsian|complex> [--target <office|local>] [--limit <number>] [--offset <number>]
   slides fonts check --family <name>
 
@@ -40,6 +42,22 @@ Export:
   (slides-exports/). Available through linnya-slides in Linnya's shell or the plugin_cli tool of
   the linnya command; the standalone CLI reads the database read-only and cannot export.
 
+History and diff:
+  Every successful save is a version. history lists them newest first with their origin:
+  codegen (deck.js written with write_file/edit_file or by an Agent), edit (changed directly in the
+  Slides editor: moves, text, colors, sizes, deletions) or restore (restored from history).
+  --limit <number>        Versions to list (default: 20, maximum: 200)
+  diff compares the deck.js of two versions and writes the full unified diff into the conversation
+  directory (slides-diffs/); the report lists the net changes to compose.manualEdits per slide and object.
+  --from-version <n>      Older version (default: the version before --to-version)
+  --to-version <n>        Newer version (default: the current version)
+  --context <lines>       Unchanged lines around each change (default: 3, maximum: 50)
+  --include-markers       Keep the /*@slides-id:...*/ identity comments the editor adds on its first
+                          save; by default they are left out so the diff shows content changes only
+                          (line numbers are unchanged). Never remove these comments when editing deck.js.
+  To see what changed in the editor since your last write, run history, take the newest codegen
+  version as --from-version and diff it against the current version.
+
 Inspect options:
   --max-slides <number>   Limit returned pages and mark the report truncated
   --heuristics            Include Tier-2 low-confidence hints
@@ -57,6 +75,7 @@ Automation contract:
   tail/|| true when checking whether rendering succeeded.
   inspect: stdout is one compact JSON report; operational logs go to stderr.
   export: stdout is one compact JSON report with the version number and the .pptx locator.
+  history / diff: stdout is one compact JSON report; diff gives the .diff locator.
   Linux execution requires DISPLAY or WAYLAND_DISPLAY (for CI, run under Xvfb).
 `;
 
@@ -72,6 +91,11 @@ export function parseSlidesCliArgs(
       readonly root: string;
       readonly directoryReference: ConversationFileLocator;
     };
+    /** 同上：history / diff 读 App 里的版本链，缺省时不可用。 */
+    readonly resolveManagedDiffOutput?: (presentationId: string) => {
+      readonly root: string;
+      readonly directoryReference: ConversationFileLocator;
+    };
   } = {},
 ): SlidesCliInvocation {
   const commandName = argv[0];
@@ -84,8 +108,11 @@ export function parseSlidesCliArgs(
   if (commandName === 'export') {
     return parseExportCommand(argv.slice(1), options.resolveManagedExportOutput);
   }
+  if (commandName === 'history' || commandName === 'diff') {
+    return parseHistoryCommand(commandName, argv.slice(1), options.resolveManagedDiffOutput);
+  }
   if (commandName !== 'render' && commandName !== 'inspect') {
-    throw usageError('Expected one of: render, inspect, export, fonts');
+    throw usageError('Expected one of: render, inspect, export, history, diff, fonts');
   }
 
   const parsed = parseCommandOptionsOrUsageError(argv.slice(1), 'Invalid command options');
@@ -101,6 +128,14 @@ export function parseSlidesCliArgs(
     || parsed.values.offset !== undefined
   ) {
     throw usageError('--family, --script, --target, --limit and --offset are fonts options');
+  }
+  if (
+    parsed.values['from-version'] !== undefined
+    || parsed.values['to-version'] !== undefined
+    || parsed.values.context !== undefined
+    || parsed.values['include-markers'] === true
+  ) {
+    throw usageError('--from-version, --to-version, --context and --include-markers are diff options');
   }
   const presentationId = requireNonEmpty(parsed.values.presentation, '--presentation');
   const databasePath = readOptionalNonEmpty(parsed.values.database, '--database');
@@ -193,7 +228,7 @@ function parseExportCommand(
     return { kind: 'help', text: HELP };
   }
   const { presentation, format, ...others } = parsed.values;
-  // help 已在上面处理；其余选项都属于 render、inspect 或 fonts。
+  // help 已在上面处理；其余选项都属于 render、inspect、history、diff 或 fonts。
   if (Object.entries(others).some(([name, value]) => name !== 'help' && value !== undefined)) {
     throw usageError('export accepts only --presentation and --format');
   }
@@ -208,6 +243,64 @@ function parseExportCommand(
       format: readOutputFormat(format),
       presentationId,
       output: resolveManagedExportOutput(presentationId),
+    },
+  };
+}
+
+// 和 export 一样按允许清单收选项：多给一个别的命令的选项就报错，而不是悄悄忽略。
+function parseHistoryCommand(
+  commandName: 'history' | 'diff',
+  args: readonly string[],
+  resolveManagedDiffOutput: ((presentationId: string) => {
+    readonly root: string;
+    readonly directoryReference: ConversationFileLocator;
+  }) | undefined,
+): SlidesCliInvocation {
+  const parsed = parseCommandOptionsOrUsageError(args, `Invalid ${commandName} options`);
+  if (parsed.values.help === true) {
+    return { kind: 'help', text: HELP };
+  }
+  const allowed = commandName === 'history'
+    ? ['presentation', 'format', 'limit']
+    : ['presentation', 'format', 'from-version', 'to-version', 'context', 'include-markers'];
+  const extra = Object.entries(parsed.values)
+    .filter(([name, value]) => name !== 'help' && value !== undefined && !allowed.includes(name))
+    .map(([name]) => `--${name}`);
+  if (extra.length > 0) {
+    throw usageError(`${commandName} accepts only ${allowed.map(name => `--${name}`).join(', ')} (got ${extra.join(', ')})`);
+  }
+  if (!resolveManagedDiffOutput) {
+    throw usageError(`${commandName} is available only inside Linnya (linnya-slides, or the plugin_cli tool of the linnya command)`);
+  }
+  const presentationId = requireNonEmpty(parsed.values.presentation, '--presentation');
+  const format = readOutputFormat(parsed.values.format);
+  if (commandName === 'history') {
+    return {
+      kind: 'command',
+      command: {
+        kind: 'history',
+        format,
+        presentationId,
+        limit: readBoundedPositiveInteger(parsed.values.limit, '--limit', 20, 200),
+      },
+    };
+  }
+  const fromVersion = readOptionalPositiveInteger(parsed.values['from-version'], '--from-version');
+  const toVersion = readOptionalPositiveInteger(parsed.values['to-version'], '--to-version');
+  if (fromVersion !== undefined && toVersion !== undefined && fromVersion >= toVersion) {
+    throw usageError('--from-version must be older (smaller) than --to-version');
+  }
+  return {
+    kind: 'command',
+    command: {
+      kind: 'diff',
+      format,
+      presentationId,
+      ...(fromVersion === undefined ? {} : { fromVersion }),
+      ...(toVersion === undefined ? {} : { toVersion }),
+      contextLines: readBoundedNonNegativeInteger(parsed.values.context, '--context', 3, 50),
+      includeIdentityMarkers: parsed.values['include-markers'] === true,
+      output: resolveManagedDiffOutput(presentationId),
     },
   };
 }
@@ -300,6 +393,10 @@ function parseCommandOptions(args: readonly string[]) {
       target: { type: 'string' },
       limit: { type: 'string' },
       offset: { type: 'string' },
+      'from-version': { type: 'string' },
+      'to-version': { type: 'string' },
+      context: { type: 'string' },
+      'include-markers': { type: 'boolean' },
     },
   });
 }
@@ -342,6 +439,10 @@ function assertOnlyFontOptions(
     values['pixel-ratio'],
     values['max-slides'],
     values['source-range'],
+    values['from-version'],
+    values['to-version'],
+    values.context,
+    values['include-markers'],
   ];
   if (presentationOptions.some((value) => value !== undefined)
     || values.overwrite === true
@@ -460,6 +561,19 @@ function readNonNegativeInteger(
   const number = Number(value);
   if (!Number.isInteger(number) || number < 0) {
     throw usageError(`${option} must be a non-negative integer`);
+  }
+  return number;
+}
+
+function readBoundedNonNegativeInteger(
+  value: string | undefined,
+  option: string,
+  fallback: number,
+  maximum: number,
+): number {
+  const number = readNonNegativeInteger(value, option, fallback);
+  if (number > maximum) {
+    throw usageError(`${option} must not exceed ${maximum}`);
   }
   return number;
 }

@@ -10,6 +10,7 @@ import type {
 import { SlidesScreenshotError } from '../../presentationScreenshot/definitions/presentationScreenshot';
 import {
   SlidesCliError,
+  SLIDES_CLI_VERSION,
   SlidesCliExitCode,
   type SlidesCliExecutionPort,
 } from '../definitions/slidesCli';
@@ -149,7 +150,7 @@ describe('executeSlidesCliCommand', () => {
     expect(JSON.parse(result.stdout)).toEqual({
       kind: 'linnya.slides.render-report',
       schemaVersion: 1,
-      cliVersion: '1.11.0',
+      cliVersion: SLIDES_CLI_VERSION,
       presentation: {
         id: 'deck-1',
         versionId: 'version-uuid-7',

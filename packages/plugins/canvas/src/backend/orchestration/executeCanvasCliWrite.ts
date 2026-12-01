@@ -25,7 +25,11 @@ export async function executeCanvasCliWrite(
       : CanvasCliBatchSchema.parse(
           JSON.parse(
             new TextDecoder('utf-8', { fatal: true }).decode(
-              await readCanvasInputFile(scope.conversationRoot, command.file, scope.context.signal)
+              await readCanvasInputFile(
+                scope.context.stageConversationFile,
+                command.file,
+                scope.context.signal
+              )
             )
           )
         );

@@ -91,7 +91,7 @@ describe('parseSlidesCliArgs', () => {
     expect(() => parseSlidesCliArgs([
       'diagnose',
       '--presentation', 'deck-1',
-    ])).toThrow('Expected one of: render, inspect, export, fonts');
+    ])).toThrow('Expected one of: render, inspect, export, history, diff, fonts');
   });
 
   it('拒绝互相冲突的页选择参数并返回稳定 usage exit code', () => {
@@ -238,5 +238,35 @@ describe('parseSlidesCliArgs', () => {
       }));
     expect(() => parseSlidesCliArgs(['fonts', 'check', '--family']))
       .toThrow(/^Invalid font command options: Option '--family <value>' argument missing/u);
+  });
+
+  it('history / diff 只在 App 内可用，选项按命令收，版本必须旧在前', () => {
+    const managed = {
+      resolveManagedDiffOutput: (presentationId: string) => ({
+        root: `/conversation/slides-diffs/${presentationId}`,
+        directoryReference: formatConversationFileLocator(`slides-diffs/${presentationId}`),
+      }),
+    };
+    expect(() => parseSlidesCliArgs(['diff', '--presentation', 'deck-1']))
+      .toThrow(/diff is available only inside Linnya/u);
+    expect(parseSlidesCliArgs(['history', '--presentation', 'deck-1'], managed)).toEqual({
+      kind: 'command', command: { kind: 'history', format: undefined, presentationId: 'deck-1', limit: 20 },
+    });
+    expect(parseSlidesCliArgs(['diff', '--presentation', 'deck-1', '--from-version', '6'], managed)).toEqual({
+      kind: 'command',
+      command: {
+        kind: 'diff', format: undefined, presentationId: 'deck-1', fromVersion: 6, contextLines: 3, includeIdentityMarkers: false,
+        output: { root: '/conversation/slides-diffs/deck-1', directoryReference: 'conversation:/slides-diffs/deck-1' },
+      },
+    });
+    // --from / --to 是页码范围，不能被当成版本号悄悄接受。
+    expect(() => parseSlidesCliArgs(['diff', '--presentation', 'deck-1', '--from', '6'], managed))
+      .toThrow('diff accepts only --presentation, --format, --from-version, --to-version, --context, --include-markers (got --from)');
+    expect(() => parseSlidesCliArgs(['history', '--presentation', 'deck-1', '--context', '2'], managed))
+      .toThrow(/history accepts only --presentation, --format, --limit \(got --context\)/u);
+    expect(() => parseSlidesCliArgs(['diff', '--presentation', 'deck-1', '--from-version', '9', '--to-version', '4'], managed))
+      .toThrow('--from-version must be older (smaller) than --to-version');
+    expect(() => parseSlidesCliArgs(['render', '--presentation', 'deck-1', '--output', '/tmp/out', '--from-version', '2']))
+      .toThrow('--from-version, --to-version, --context and --include-markers are diff options');
   });
 });

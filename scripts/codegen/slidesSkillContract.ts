@@ -432,6 +432,10 @@ function checkCliExamples(
           root: '/managed/slides-render',
           directoryReference: formatConversationFileLocator('slides-renders/example'),
         }),
+        resolveManagedDiffOutput: () => ({
+          root: '/managed/slides-diffs',
+          directoryReference: formatConversationFileLocator('slides-diffs/example'),
+        }),
       });
     } catch (error) {
       problems.push({

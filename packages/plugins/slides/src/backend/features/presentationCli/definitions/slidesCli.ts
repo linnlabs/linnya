@@ -17,6 +17,8 @@ import type {
   DiagnosticScope,
 } from '../../../engine/quality/definitions';
 import type { PresentationInspectionResult } from '../../presentationInspection';
+import type { PresentationRevisionOrigin, PresentationRevisionRecord } from '../../../persistence/definitions/presentationRepository';
+import type { SlidesManualEditChange } from '../../presentationManualEditing';
 import type {
   PluginFontFamilyCheckResult,
   PluginFontFamilyListRequest,
@@ -37,7 +39,11 @@ export const SLIDES_CLI_RENDER_REPORT_KIND = 'linnya.slides.render-report' as co
 export const SLIDES_CLI_RENDER_REPORT_VERSION = 1 as const;
 export const SLIDES_CLI_EXPORT_REPORT_KIND = 'linnya.slides.export-report' as const;
 export const SLIDES_CLI_EXPORT_REPORT_VERSION = 1 as const;
-export const SLIDES_CLI_VERSION = '1.11.0' as const;
+export const SLIDES_CLI_HISTORY_REPORT_KIND = 'linnya.slides.history-report' as const;
+export const SLIDES_CLI_HISTORY_REPORT_VERSION = 1 as const;
+export const SLIDES_CLI_DIFF_REPORT_KIND = 'linnya.slides.diff-report' as const;
+export const SLIDES_CLI_DIFF_REPORT_VERSION = 1 as const;
+export const SLIDES_CLI_VERSION = '1.12.0' as const;
 
 export const SlidesCliExitCode = {
   SUCCESS: 0,
@@ -107,7 +113,41 @@ export interface SlidesCliExportCommand {
   };
 }
 
-export type SlidesCliCommand = SlidesCliPresentationCommand | SlidesCliFontCommand | SlidesCliExportCommand;
+/** 列出已保存的成功版本（新的在前），带来源，供 Agent 找到自己上次写入之后别人改过的版本。 */
+export interface SlidesCliHistoryCommand {
+  readonly kind: 'history';
+  readonly format?: 'json' | 'pretty';
+  readonly presentationId: string;
+  readonly limit: number;
+}
+
+/**
+ * 对比两个成功版本的 deck.js。完整 diff 写进会话目录，报告里只放统计和人工值块的逐项变化，
+ * 避免大段 diff 超出工具结果窗口被截断。
+ */
+export interface SlidesCliDiffCommand {
+  readonly kind: 'diff';
+  readonly format?: 'json' | 'pretty';
+  readonly presentationId: string;
+  /** 缺省是 toVersion 的前一个保存版本。 */
+  readonly fromVersion?: number;
+  /** 缺省是当前版本。 */
+  readonly toVersion?: number;
+  readonly contextLines: number;
+  /** 默认去掉编辑器加的系统身份标记再比；需要逐字核对时才包含。 */
+  readonly includeIdentityMarkers: boolean;
+  readonly output: {
+    readonly root: string;
+    readonly directoryReference: ConversationFileLocator;
+  };
+}
+
+export type SlidesCliCommand =
+  | SlidesCliPresentationCommand
+  | SlidesCliFontCommand
+  | SlidesCliExportCommand
+  | SlidesCliHistoryCommand
+  | SlidesCliDiffCommand;
 
 export type SlidesCliInvocation =
   | { readonly kind: 'help'; readonly text: string }
@@ -129,7 +169,14 @@ export interface SlidesCliExportPort {
   readonly exportPptx: (presentationId: string) => Promise<{ readonly fileName: string; readonly buffer: Buffer }>;
 }
 
-export type WriteManagedSlidesExportFile = (input: {
+export interface SlidesCliHistoryPort {
+  /** 当前版本以它为准；有未通过的草稿时，草稿源码不在历史里。 */
+  readonly getDocumentBuildState: (presentationId: string) => Promise<SlidesDocumentBuildState>;
+  readonly listRevisions: (presentationId: string) => Promise<readonly PresentationRevisionRecord[]>;
+  readonly readVersionSource: (presentationId: string, versionNumber: number) => Promise<string>;
+}
+
+export type WriteManagedSlidesFile = (input: {
   readonly root: string;
   readonly fileName: string;
   readonly bytes: Buffer;
@@ -153,6 +200,7 @@ export type SlidesCliErrorCode =
   | 'slides.cli.database_unavailable'
   | 'slides.cli.presentation_unavailable'
   | 'slides.cli.unresolved_draft'
+  | 'slides.cli.version_unavailable'
   | 'slides.cli.font_catalog_unavailable'
   | 'slides.cli.output_write_failed'
   | SlidesScreenshotErrorCode
@@ -286,3 +334,58 @@ export interface SlidesCliOfficeFontListReport {
 }
 
 export type SlidesCliFontListReport = SlidesCliLocalFontListReport | SlidesCliOfficeFontListReport;
+
+export interface SlidesCliVersionReference {
+  readonly versionId: string;
+  readonly versionNumber: number;
+  /** codegen：源码写入（write_file / edit_file 或 Agent）；edit：编辑器里的直接修改；restore：从历史恢复。 */
+  readonly origin: PresentationRevisionOrigin;
+  readonly createdAt: string;
+}
+
+export interface SlidesCliHistoryReport {
+  readonly kind: typeof SLIDES_CLI_HISTORY_REPORT_KIND;
+  readonly schemaVersion: typeof SLIDES_CLI_HISTORY_REPORT_VERSION;
+  readonly cliVersion: typeof SLIDES_CLI_VERSION;
+  readonly presentation: {
+    readonly id: string;
+    readonly currentVersionNumber: number;
+    /** 最近一次写入没通过构建；草稿源码只能用 read_file 读，不在下面的版本里。 */
+    readonly hasUnresolvedDraft: boolean;
+  };
+  readonly totalVersionCount: number;
+  readonly truncated: boolean;
+  readonly versions: readonly (SlidesCliVersionReference & { readonly current: boolean })[];
+}
+
+export interface SlidesCliDiffReport {
+  readonly kind: typeof SLIDES_CLI_DIFF_REPORT_KIND;
+  readonly schemaVersion: typeof SLIDES_CLI_DIFF_REPORT_VERSION;
+  readonly cliVersion: typeof SLIDES_CLI_VERSION;
+  readonly presentation: { readonly id: string };
+  readonly from: SlidesCliVersionReference;
+  readonly to: SlidesCliVersionReference;
+  /**
+   * omitted：比较前去掉了 /*@slides-id:…*\/ 这类身份标记（行号不变，内容与文件差这些注释）；
+   * included：逐字比较。编辑器第一次保存会给几百个调用点加标记，逐字比较时它们占满 diff。
+   */
+  readonly identityMarkers: 'omitted' | 'included';
+  readonly changed: boolean;
+  readonly addedLines: number;
+  readonly removedLines: number;
+  readonly hunkCount: number;
+  /**
+   * compose.manualEdits 的净变化；编辑器里的拖动、改字、改色、删对象都只落在这里。
+   * 源码不是编辑器能改的形状（没有唯一的 compose({...})、人工值块不是 JSON 字面量）时读不出，
+   * 如实给出原因，此时只看 diff 文件。
+   */
+  readonly manualEdits:
+    | { readonly readable: true; readonly changes: readonly SlidesManualEditChange[] }
+    | { readonly readable: false; readonly reason: string };
+  /** 两版相同时没有文件。 */
+  readonly file: {
+    readonly fileName: string;
+    readonly sizeBytes: number;
+    readonly locator: ConversationFileLocator;
+  } | null;
+}

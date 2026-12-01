@@ -12,7 +12,7 @@ import {
   type SlidesCliExportCommand,
   type SlidesCliExportPort,
   type SlidesCliExportReport,
-  type WriteManagedSlidesExportFile,
+  type WriteManagedSlidesFile,
 } from '../definitions/slidesCli';
 import { buildSlidesExportFileName } from '../functions/buildSlidesExportFileName';
 
@@ -23,7 +23,7 @@ import { buildSlidesExportFileName } from '../functions/buildSlidesExportFileNam
 export async function executeSlidesCliExportCommand(
   command: SlidesCliExportCommand,
   port: SlidesCliExportPort,
-  writeFile: WriteManagedSlidesExportFile,
+  writeFile: WriteManagedSlidesFile,
   signal?: AbortSignal,
 ): Promise<SlidesCliExecutionResult> {
   try {

@@ -69,12 +69,12 @@ async function main(): Promise<number> {
     await writeResult(result);
     return result.exitCode;
   }
-  if (invocation.command.kind === 'export') {
-    // 解析器只在 App 提供受管导出目录时产出 export；独立 CLI 只读数据库，不能导出。
+  if (invocation.command.kind === 'export' || invocation.command.kind === 'history' || invocation.command.kind === 'diff') {
+    // 解析器只在 App 提供受管目录时产出这几个命令；独立 CLI 只读数据库，不导出也不读版本链。
     const result = resultFromStartupError(new SlidesCliError(
       'slides.cli.invalid_arguments',
       SlidesCliExitCode.INVALID_ARGUMENTS,
-      'export is available only inside Linnya',
+      `${invocation.command.kind} is available only inside Linnya`,
     ));
     await writeResult(result);
     return result.exitCode;
