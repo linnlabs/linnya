@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -50,7 +51,7 @@ export class MarkdownDocumentVersionRepository extends MarkdownDocumentVersionRe
     })));
     const plan = planDocumentVersionRetention(versions);
     const remove = this.db.prepare('DELETE FROM document_versions WHERE node_id = ? AND id = ?');
-    this.db.transaction(() => {
+    createWorkspaceWriteTransaction(this.db, () => {
       for (const versionId of plan.removeVersionIds) remove.run(input.nodeId, versionId);
     })();
 

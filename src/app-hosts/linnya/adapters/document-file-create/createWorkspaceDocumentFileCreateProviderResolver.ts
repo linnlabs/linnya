@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import { JsonValueSchema } from '@app/schemas';
 import { getMarkdownDocumentReferences, projectMarkdownReferenceContent } from '../../../../domains/markdown/features/document-references';
 import { createMarkdownDocumentStore } from '../../application/markdown-image-assets';
@@ -119,8 +120,7 @@ function createMarkdownFileCreateProvider(params: {
         resolveCitationSourcesByUrl: urls =>
           requireCitationSourceResolver(params.context).resolveSourcesByUrl(urls),
       });
-      return params.db
-        .transaction(() => {
+      return createWorkspaceWriteTransaction(params.db, () => {
           const parent = ensureWorkspaceFileParentFolders({
             projectId: request.projectId,
             parentPath: request.parentPath,
@@ -163,8 +163,7 @@ function createMarkdownFileCreateProvider(params: {
           };
           params.resultCommit?.commit(result);
           return result;
-        })
-        .immediate();
+        })();
     },
   };
 }
@@ -186,8 +185,7 @@ function createPluginFileCreateProvider(params: {
       const createDocument = params.enabledHook?.createDocument;
       if (!createDocument) throw new Error(unavailableMessage);
       // 插件 hook 是异步边界；目录用独立短事务，不把 Promise 塞进 SQLite 事务。
-      const parent = params.db
-        .transaction(() =>
+      const parent = createWorkspaceWriteTransaction(params.db, () =>
           ensureWorkspaceFileParentFolders({
             projectId: request.projectId,
             parentPath: request.parentPath,
@@ -199,8 +197,7 @@ function createPluginFileCreateProvider(params: {
                 params.workspaceService.createFolder(projectId, name, parentId),
             },
           })
-        )
-        .immediate();
+        )();
       let result: Awaited<ReturnType<typeof createDocument>>;
       try {
         result = await createDocument({

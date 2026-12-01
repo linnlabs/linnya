@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import fs from 'node:fs';
 import path from 'node:path';
 import type Database from 'better-sqlite3';
@@ -194,7 +195,7 @@ export async function installPluginFromRemoteAndActivate(
   };
   // 与随包安装同一合同：安装状态、启用状态、迁移与 activating 账本一次提交。
   // 以前它们分开提交，写 active.json 失败后只把 installed 改回去，账本留着，下次启动对账会把插件“复活”。
-  const commitInstallation = options.db.transaction(() => {
+  const commitInstallation = createWorkspaceWriteTransaction(options.db, () => {
     stateService.setInstalled(options.pluginId, true, knownPlugins);
     const upgradePlan = options.resolveUpgradePlan({
       pluginId: options.pluginId,

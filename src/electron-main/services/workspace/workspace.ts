@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../infra/sqlite/workspaceWriteTransaction';
 import { readActiveWorkspaceSubtreeNodeIds } from '../../../features/workspace/node-deletion';
 /**
  * @file workspace.ts
@@ -312,7 +313,7 @@ export class WorkspaceService {
 
     // 中文说明：文件夹删除必须是完整子树语义。只标记文件夹会留下不可见但仍可
     // 被“最近文档”和 Agent 工具读取的孤儿 page，前端也无法可靠判断 active page 是否已删除。
-    const deleteSubtree = this.db.transaction(() => {
+    const deleteSubtree = createWorkspaceWriteTransaction(this.db, () => {
       const deletedNodeIds = readActiveWorkspaceSubtreeNodeIds(this.db, [id]);
       if (deletedNodeIds.length === 0) {
         throw new WorkspaceNodeNotFoundError(id);

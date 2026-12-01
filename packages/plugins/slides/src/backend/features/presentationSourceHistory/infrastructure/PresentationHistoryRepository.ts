@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceRuntime';
 import type Database from 'better-sqlite3';
 import { DocumentVersionListSchema, type DocumentVersionSummary } from '@app/schemas';
 import { DocumentHistoryError } from '@plugin/backend/documentHistory';
@@ -47,7 +48,7 @@ export class PresentationHistoryRepository {
         'SELECT base_revision_id AS base, source_hash AS hash FROM presentation_drafts WHERE node_id = ?',
       ).get(nodeId);
       return { versions, sources, draftBaseId: draft?.base ?? null, draftKey: draft ? `${draft.base}:${draft.hash}` : null };
-    })();
+    }).deferred();
   }
 
   readContext(versionId: string): { themeJson: string } | undefined {
@@ -83,7 +84,7 @@ export class PresentationHistoryRepository {
   }
 
   compact(nodeId: string, snapshot: PresentationHistorySnapshot, plan: PresentationSourceCompactionPlan, backfill: ReadonlyMap<string, { sourceTheme: DeckSpec['theme']; assets: readonly PresentationRevisionAsset[] }>): void {
-    this.db.transaction(() => {
+    createWorkspaceWriteTransaction(this.db, () => {
       const current = this.snapshot(nodeId);
       if (current.draftKey !== snapshot.draftKey || current.versions.length !== snapshot.versions.length
         || current.versions.some((version, index) => version.versionId !== snapshot.versions[index]?.versionId)) {
@@ -116,11 +117,11 @@ export class PresentationHistoryRepository {
           SELECT asset_id FROM presentation_asset_releases WHERE node_id = ?
         )`).run(nodeId, nodeId);
       }
-    }).immediate();
+    })();
   }
 
   releasePending(nodeId: string, release: (assetIds: readonly string[]) => void): void {
-    this.db.transaction(() => {
+    createWorkspaceWriteTransaction(this.db, () => {
       if (this.snapshot(nodeId).draftBaseId) return;
       const pending = this.db.prepare<[string], { assetId: string }>(
         'SELECT asset_id AS assetId FROM presentation_asset_releases WHERE node_id = ?',
@@ -131,6 +132,6 @@ export class PresentationHistoryRepository {
       const releasable = pending.filter(row => !referenced.get(nodeId, row.assetId));
       release(releasable.map(row => row.assetId));
       this.db.prepare('DELETE FROM presentation_asset_releases WHERE node_id = ?').run(nodeId);
-    }).immediate();
+    })();
   }
 }

@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import {
   ConversationClientNoticeCommandSchema,
@@ -61,7 +62,7 @@ export function createSqliteClientNoticeAdmission(params: {
       const command = ConversationClientNoticeCommandSchema.parse(input);
       const payload = ConversationClientNoticePayloadSchema.parse({ ...command, origin: 'client' });
       const encoded = JSON.stringify(payload);
-      return db.transaction((): ConversationClientNoticeAdmissionResult => {
+      return createWorkspaceWriteTransaction(db, (): ConversationClientNoticeAdmissionResult => {
         const exists = db.prepare<[string], { found: number }>(
           'SELECT 1 AS found FROM conversations WHERE conversation_id = ?'
         ).get(conversationId);
@@ -93,7 +94,7 @@ export function createSqliteClientNoticeAdmission(params: {
         `).run(command.notice_id, conversationId, command.observed_at, fact.acceptedAt, fact.anchorEventRowId, encoded);
         params.project(fact);
         return { status: 'accepted', receipt: receipt(fact) };
-      }).immediate();
+      })();
     },
   };
 }

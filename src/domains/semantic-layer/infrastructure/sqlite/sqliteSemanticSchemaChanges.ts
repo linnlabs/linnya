@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 
 import {
@@ -284,7 +285,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
   }
 
   function rename(kind: 'tag' | 'property', idOrName: string, rawName: string, allowSimilar: boolean): SemanticSchemaChange {
-    return db.transaction((): SemanticSchemaChange => {
+    return createWorkspaceWriteTransaction(db, (): SemanticSchemaChange => {
       const name = cleanSemanticName(rawName);
       const table = kind === 'tag' ? 'semantic_tags' : 'semantic_properties';
       const target = kind === 'tag' ? context.resolveTag(context.tags(), idOrName) : editableProperty(idOrName);
@@ -302,7 +303,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
       return kind === 'tag'
         ? record({ kind: 'rename_tag', from: target.name, to: name }, { kind: 'rename_tag', tagId: target.id, from: target.name, to: name }, at)
         : record({ kind: 'rename_property', from: target.name, to: name }, { kind: 'rename_property', propertyId: target.id, from: target.name, to: name }, at);
-    }).immediate();
+    })();
   }
 
   function tagImpact(sourceIdOrName: string, targetIdOrName?: string): SemanticTagImpact & { readonly rows: readonly TaggedRow[] } {
@@ -481,7 +482,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
      * 来源标签软删除。对象的字段值不动。
      */
     mergeTags(sourceIdOrName: string, targetIdOrName: string): SemanticSchemaChange {
-      return db.transaction((): SemanticSchemaChange => {
+      return createWorkspaceWriteTransaction(db, (): SemanticSchemaChange => {
         const all = context.tags();
         const source = context.resolveTag(all, sourceIdOrName);
         const target = context.resolveTag(all, targetIdOrName);
@@ -510,12 +511,12 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
           { kind: 'merge_tags', sourceId: source.id, targetId: target.id, objects, addedFields: addedFields.map(field => field.propertyId) },
           at,
         );
-      }).immediate();
+      })();
     },
 
     /** 删除标签：从对象上去掉、标签软删除。它带来的字段值保留，撤回后标签和字段一起回来。 */
     deleteTag(idOrName: string): SemanticSchemaChange {
-      return db.transaction((): SemanticSchemaChange => {
+      return createWorkspaceWriteTransaction(db, (): SemanticSchemaChange => {
         const impact = tagImpact(idOrName);
         const at = now();
         const objects = impact.rows.map(row => ({ kind: row.object_kind, id: row.object_id, createdAt: row.created_at }));
@@ -529,17 +530,17 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
           { kind: 'delete_tag', tagId: impact.tag.id, objects },
           at,
         );
-      }).immediate();
+      })();
     },
 
     /** 删除字段：软删除，从各标签的字段里消失；已存的值不动，撤回后原样显示。 */
     deleteProperty(idOrName: string): SemanticSchemaChange {
-      return db.transaction((): SemanticSchemaChange => {
+      return createWorkspaceWriteTransaction(db, (): SemanticSchemaChange => {
         const property = editableProperty(idOrName);
         const at = now();
         db.prepare('UPDATE semantic_properties SET deleted_at = ? WHERE id = ?').run(at, property.id);
         return record({ kind: 'delete_property', property: property.name }, { kind: 'delete_property', propertyId: property.id }, at);
-      }).immediate();
+      })();
     },
 
     previewPropertyType(idOrName: string, toType: SemanticValueType): SemanticTypeChangePreview {
@@ -548,7 +549,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
 
     /** 改类型：能转的换成新类型的值，转不了与变空的清除；原值全部记进这批改动，撤回时恢复。 */
     changePropertyType(idOrName: string, toType: SemanticValueType): SemanticSchemaChange {
-      return db.transaction((): SemanticSchemaChange => {
+      return createWorkspaceWriteTransaction(db, (): SemanticSchemaChange => {
         const { property, preview, outcomes } = typePreview(idOrName, toType);
         const at = now();
         writeOptions(property.id, toType, preview.toOptions);
@@ -575,7 +576,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
           },
           at,
         );
-      }).immediate();
+      })();
     },
 
     /**
@@ -583,7 +584,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
      * 用到被删选项的值随之清除（多选只去掉那一项），原值记进这批改动。
      */
     updatePropertyOptions(idOrName: string, input: readonly SemanticOptionInput[]): SemanticSchemaChange {
-      return db.transaction((): SemanticSchemaChange => {
+      return createWorkspaceWriteTransaction(db, (): SemanticSchemaChange => {
         const property = editableProperty(idOrName);
         if (property.valueType !== 'select' && property.valueType !== 'multi_select') {
           throw new SemanticLayerError('invalid_definition', `“${property.name}”不是单选或多选，没有选项`);
@@ -639,7 +640,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
           { kind: 'update_options', propertyId: property.id, before: property.options, after, values, defaults },
           at,
         );
-      }).immediate();
+      })();
     },
 
     /** 最近的改动，新的在前。 */
@@ -661,7 +662,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
 
     /** 整批撤回；返回改动与附件，调用方据附件恢复自己的部分。已撤回的报错。 */
     undoChange(id: string): SemanticUndoResult {
-      return db.transaction((): SemanticUndoResult => {
+      return createWorkspaceWriteTransaction(db, (): SemanticUndoResult => {
         const row = readChangeRow(id);
         if (row.undone_at !== null) throw new SemanticLayerError('already_undone', '这批改动已经撤回过了');
         const at = now();
@@ -673,7 +674,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
         db.prepare('UPDATE semantic_schema_changes SET undone_at = ? WHERE id = ?').run(at, id);
         const change = toChange({ ...row, undone_at: at });
         return { change, attachments: change.attachments };
-      }).immediate();
+      })();
     },
 
     /** 每个标签带着它的对象数；给管理界面列表用，范围由调用方再按自己的规则筛。 */

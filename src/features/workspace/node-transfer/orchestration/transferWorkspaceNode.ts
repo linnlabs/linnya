@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import type { WorkspaceNodeTransferResult } from '@app/schemas';
 import type { WorkspaceMutationPublisher } from '../../definitions/workspaceMutationPublisher';
@@ -33,7 +34,7 @@ export function transferWorkspaceNode(params: {
   readonly targetProjectId: string;
   readonly mutationPublisher?: WorkspaceMutationPublisher;
 }): WorkspaceNodeTransferResult {
-  const transaction = params.db.transaction(() => {
+  const transaction = createWorkspaceWriteTransaction(params.db, () => {
     // 中文说明：预检只能服务 Renderer 的“先保存再移动”；真正写入前必须在同一事务内重验。
     const result = inspectWorkspaceNodeTransfer(params);
     const now = Date.now();
@@ -62,7 +63,7 @@ export function transferWorkspaceNode(params: {
     return result;
   });
 
-  const result = transaction.immediate();
+  const result = transaction();
   enqueueCommittedTransferEvent({
     db: params.db,
     result,

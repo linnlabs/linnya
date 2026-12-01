@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 
 import {
@@ -100,7 +101,7 @@ export function createSqliteActionLedger(
       const run = actor.kind === 'run' || actor.kind === 'subrun'
         ? actor
         : actor.kind === 'external' ? actor.run ?? null : null;
-      const record = db.transaction((entry: ActionLedgerEntryInput): void => {
+      const record = createWorkspaceWriteTransaction(db, (entry: ActionLedgerEntryInput): void => {
         assertOneOf(entry.action, ACTIONS, 'action');
         // owner 细账在自己的事务里先写；同一调用同一文档已有细账时，Host 粗账不再重复。
         if (
@@ -136,7 +137,7 @@ export function createSqliteActionLedger(
         );
         pruneDocumentActions(db, entry.documentId);
       });
-      return { record: record.immediate };
+      return { record: record };
     },
 
     listDocumentChanges(query) {

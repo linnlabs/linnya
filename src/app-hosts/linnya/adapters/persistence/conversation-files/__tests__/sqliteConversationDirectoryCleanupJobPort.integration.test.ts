@@ -1,3 +1,4 @@
+import { withContendingWorkspaceWriter } from '../../../../../../infra/sqlite/testkit/withContendingWorkspaceWriter';
 import Database from 'better-sqlite3';
 import { promises as fsp } from 'node:fs';
 import os from 'node:os';
@@ -52,6 +53,17 @@ afterEach(async () => {
 });
 
 describe('SQLite conversation directory cleanup job persistence', () => {
+  it('Worker 写库时，清理任务登记后仍可读取同一任务', async () => {
+    await withContendingWorkspaceWriter(async (db, arm) => {
+      for (const ddl of CONVERSATION_DIRECTORY_CLEANUP_JOB_SCHEMA) db.exec(ddl);
+      const port = new SqliteConversationDirectoryCleanupJobPort(db);
+      const job = createJob({ jobSequence: 7, conversationId: 'cleanup-wal', operation: 'delete_conversation', requestedAt: 1000 });
+      arm(/INSERT INTO conversation_directory_cleanup_jobs/iu);
+      await port.begin(job);
+      expect(await port.read(job.conversationId)).toEqual(job);
+    });
+  });
+
   it('跨数据库重启恢复任务，且不被 conversation 外键级联删除', async () => {
     const databasePath = await createDatabasePath('restart');
     const firstDb = openDatabase(databasePath);

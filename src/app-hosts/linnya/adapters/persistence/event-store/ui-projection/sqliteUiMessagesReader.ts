@@ -168,7 +168,7 @@ export function readWindowRefresh(
       query.last_sort_seq, CONVERSATION_UI_WINDOW_MAX_ROWS,
     );
     return buildWindowResult(db, conversationId, state.revision, rows, filter);
-  })();
+  }).deferred();
 }
 
 export function readTail(

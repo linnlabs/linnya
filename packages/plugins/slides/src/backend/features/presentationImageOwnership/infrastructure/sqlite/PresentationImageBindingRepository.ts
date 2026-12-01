@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceRuntime';
 import type Database from 'better-sqlite3';
 import type {
   PresentationImageBinding,
@@ -27,8 +28,7 @@ export class PresentationImageBindingRepository
     readonly createdAt?: number;
   }): PresentationImageBinding {
     const createdAt = input.createdAt ?? Date.now();
-    return this.db
-      .transaction((): PresentationImageBinding => {
+    return createWorkspaceWriteTransaction(this.db, (): PresentationImageBinding => {
         this.insertStatement.run(
           input.presentationId,
           input.sourceIdentity,
@@ -42,7 +42,6 @@ export class PresentationImageBindingRepository
           );
         }
         return binding;
-      })
-      .immediate();
+      })();
   }
 }

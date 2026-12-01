@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import type { CommandPermissionLevel } from '@app/schemas';
 import { ScheduledTaskScheduleSchema, type ScheduledTaskSchedule } from '@app/schemas/scheduled-tasks';
@@ -20,7 +21,7 @@ function toTaskRecord({ schedule_json, cron_expr, one_shot_at, enabled, ...row }
 /** 任务的写入、补跑高水位和运行快照由同一个 SQLite owner 提交。 */
 export function createSqliteScheduledTasks(db: Database.Database): ScheduledTaskStore {
   return {
-    transaction<T>(work: () => T): T { return db.transaction(work).immediate(); },
+    transaction<T>(work: () => T): T { return createWorkspaceWriteTransaction(db, work)(); },
     list(projectId?: string): ScheduledTaskRecord[] {
       if (projectId === undefined) {
         return db.prepare<[], TaskRow>('SELECT * FROM scheduled_tasks WHERE deleted_at IS NULL').all().map(toTaskRecord);

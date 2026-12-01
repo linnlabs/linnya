@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import { deleteConversationCommandPermissions } from '../conversation-command-permissions/deleteConversationCommandPermissions';
 import { materializeConversation } from './functions/materializeConversation';
 /**
@@ -172,11 +173,11 @@ export class SQLiteEventStore implements IEventStore {
       throw new Error('[SQLiteEventStore] beginRunSession requires an explicit runId');
     }
     const startedAt = Date.now();
-    const transaction = this.db.transaction(() => {
+    const transaction = createWorkspaceWriteTransaction(this.db, () => {
       this.insertRunRecord(runId, conversationId, metadata, startedAt);
     });
 
-    transaction.immediate();
+    transaction();
     notifyRunActivityChanged(this.db, conversationId);
     return { runId, conversationId, startedAt };
   }
@@ -223,7 +224,7 @@ export class SQLiteEventStore implements IEventStore {
     opts: AppendEventToRunOptions = {}
   ): void {
     this.assertEventScope(session, event);
-    const transaction = this.db.transaction(() => {
+    const transaction = createWorkspaceWriteTransaction(this.db, () => {
       const totalEventsBeforeAppend = readConversationTotalEvents(this.db, session.conversationId);
       this.insertEventRecord(session.runId, session.conversationId, event, opts.eventStoreId);
       this.eventAssetLinks.persistForEvent({
@@ -240,7 +241,7 @@ export class SQLiteEventStore implements IEventStore {
       this.updateConversationStats(session.conversationId, Date.now(), [event]);
     });
 
-    transaction.immediate();
+    transaction();
   }
 
   async replaceUserInputEvent(
@@ -266,7 +267,7 @@ export class SQLiteEventStore implements IEventStore {
     }
     this.assertEventScope(session, replacement);
 
-    const transaction = this.db.transaction((): ReplaceUserInputEventResult => {
+    const transaction = createWorkspaceWriteTransaction(this.db, (): ReplaceUserInputEventResult => {
       const destinationRun = this.db
         .prepare(
           `
@@ -321,15 +322,15 @@ export class SQLiteEventStore implements IEventStore {
       return deleted;
     });
 
-    return transaction.immediate();
+    return transaction();
   }
 
   async completeRun(session: RunSession): Promise<void> {
-    const transaction = this.db.transaction(() => {
+    const transaction = createWorkspaceWriteTransaction(this.db, () => {
       this.completeRunRecord(session.runId, Date.now());
     });
 
-    transaction.immediate();
+    transaction();
     notifyRunActivityChanged(this.db, session.conversationId);
   }
 
@@ -339,11 +340,11 @@ export class SQLiteEventStore implements IEventStore {
       conversationId: session.conversationId,
       error,
     });
-    const transaction = this.db.transaction(() => {
+    const transaction = createWorkspaceWriteTransaction(this.db, () => {
       this.failRunRecord(session.runId, Date.now());
     });
 
-    transaction.immediate();
+    transaction();
     notifyRunActivityChanged(this.db, session.conversationId);
   }
 
@@ -807,7 +808,7 @@ export class SQLiteEventStore implements IEventStore {
      *
      * conversation event asset links 即使在 FK 关闭的维护连接中也必须显式删除。
      */
-    const transaction = this.db.transaction(() => {
+    const transaction = createWorkspaceWriteTransaction(this.db, () => {
       const rows = this.db
         .prepare('SELECT conversation_id FROM conversations WHERE project_id IS NULL')
         .all() as Array<{ conversation_id: string }>;
@@ -816,7 +817,7 @@ export class SQLiteEventStore implements IEventStore {
       }
       return rows.length;
     });
-    return transaction.immediate();
+    return transaction();
   }
 
   async getConversationMetadata(conversationId: string): Promise<ConversationListItem | null> {
@@ -890,7 +891,7 @@ export class SQLiteEventStore implements IEventStore {
   }
 
   async materializeOriginConversation(input: OriginConversationInput): Promise<void> {
-    this.db.transaction(() => {
+    createWorkspaceWriteTransaction(this.db, () => {
       materializeConversation(this.db, {
         conversationId: input.conversationId,
         projectId: input.projectId,
@@ -910,7 +911,7 @@ export class SQLiteEventStore implements IEventStore {
           JSON.stringify(input.origin ? { ...metadata, origin: input.origin } : metadata),
           input.conversationId,
         );
-    }).immediate();
+    })();
   }
 
   async updateSelectedAgent(
@@ -924,12 +925,12 @@ export class SQLiteEventStore implements IEventStore {
       projectId,
     });
 
-    const result = this.db.transaction(() => {
+    const result = createWorkspaceWriteTransaction(this.db, () => {
       materializeConversation(this.db, { conversationId, projectId, at: Date.now() });
       return this.db
         .prepare('UPDATE conversations SET selected_agent_id = ? WHERE conversation_id = ?')
         .run(selectedAgentId, conversationId);
-    }).immediate();
+    })();
 
     return result.changes > 0;
   }
@@ -938,11 +939,11 @@ export class SQLiteEventStore implements IEventStore {
     logger.info(`Deleting conversation ${conversationId}`);
 
     try {
-      const transaction = this.db.transaction((convId: string) => {
+      const transaction = createWorkspaceWriteTransaction(this.db, (convId: string) => {
         return this.deleteConversationFacts(convId);
       });
 
-      const deletedCount = transaction.immediate(conversationId);
+      const deletedCount = transaction(conversationId);
 
       if (deletedCount > 0) {
         logger.info(`Successfully deleted conversation ${conversationId}`);
@@ -963,7 +964,7 @@ export class SQLiteEventStore implements IEventStore {
   ): Promise<TruncateHistoryFromEventResult> {
     logger.info(`Truncating conversation ${conversationId} from event ${eventId}`);
 
-    const transaction = this.db.transaction(
+    const transaction = createWorkspaceWriteTransaction(this.db,
       (convId: string, targetEventId: string): TruncateHistoryFromEventResult => {
         const target = readStoredEventTarget(this.db, convId, targetEventId);
         if (!target) {
@@ -983,7 +984,7 @@ export class SQLiteEventStore implements IEventStore {
       }
     );
 
-    const result = transaction.immediate(conversationId, eventId);
+    const result = transaction(conversationId, eventId);
 
     logger.info('Truncation completed', { conversationId, eventId, ...result });
     return result;

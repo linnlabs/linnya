@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import { graph } from '@linnlabs/linnkit/runtime-kernel';
 import { SQLiteRunRegistryStore } from '../run-registry';
@@ -83,7 +84,7 @@ export class SqliteToolResultReceipts {
       commit: (callId, toolName, result) => save(callId, toolName, result, true),
       returned: (callId, toolName, result) => {
         try {
-          this.db.transaction(() => save(callId, toolName, result, false))();
+          createWorkspaceWriteTransaction(this.db, () => save(callId, toolName, result, false))();
         } catch (cause) {
           throw new graph.RunRecoveryBlockedError(
             `Tool result could not be committed: ${cause instanceof Error ? cause.message : 'storage error'}`
