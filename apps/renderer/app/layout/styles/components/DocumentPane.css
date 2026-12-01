@@ -36,8 +36,18 @@
   );
 }
 
-.document-pane__character-count {
+.document-pane__footer-end {
   position: absolute;
   right: 16px;
   bottom: var(--document-pane-dock-inset);
+  z-index: var(--linnya-ui-layer-status);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.document-pane__footer-end .document-pane__character-count {
+  position: static;
+  right: auto;
+  bottom: auto;
 }

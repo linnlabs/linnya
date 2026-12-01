@@ -12,6 +12,8 @@ export type EditorMessageKey =
   | 'editor.shortcuts.save.saving'
   | 'editor.shortcuts.save.unexpectedError'
   | 'editor.menu.label'
+  | 'editor.menu.expand'
+  | 'editor.menu.collapse'
   | 'editor.menu.list'
   | 'editor.menu.moreInserts'
   | 'editor.menu.headingLevel'

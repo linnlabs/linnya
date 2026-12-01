@@ -7,12 +7,18 @@
       <OutlineSidebar v-if="activeDocument?.type === 'editor'" />
       <OutlineToggleButton v-if="activeDocument?.type === 'editor'" />
       <DocumentSurface />
-      <CharacterCount
-        v-if="activeDocument?.type === 'editor' && editorDocumentSettings.characterCountVisible"
-        class="document-pane__character-count"
-        :count="editorDocumentSettings.characterCount"
-        @width-change="editorDocumentSettings.setCharacterCountActualWidth"
-      />
+      <div
+        v-if="activeDocument?.type === 'editor'"
+        class="document-pane__footer-end"
+      >
+        <CharacterCount
+          v-if="editorDocumentSettings.characterCountVisible"
+          class="document-pane__character-count"
+          :count="editorDocumentSettings.characterCount"
+          @width-change="editorDocumentSettings.setCharacterCountActualWidth"
+        />
+        <EditorCommandBarToggle v-if="!editorDocumentSettings.menuBarVisible" />
+      </div>
     </div>
   </section>
 </template>
@@ -22,6 +28,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useLayoutStore } from '@/app/layout/store/layoutStore';
 import { useEditorDocumentSettingsStore } from '@/domains/editor/features/DocumentSettings';
 import EditorCommandBar from '@/domains/editor/ui/EditorCommandBar.vue';
+import EditorCommandBarToggle from '@/domains/editor/ui/EditorCommandBarToggle.vue';
 import OutlineSidebar from '@/domains/editor/features/outline/OutlineSidebar.vue';
 import OutlineToggleButton from '@/domains/editor/features/outline/OutlineToggleButton.vue';
 import { CharacterCount } from '@linnya/renderer-ui';

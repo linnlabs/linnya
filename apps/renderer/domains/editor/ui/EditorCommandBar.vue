@@ -129,6 +129,16 @@
         </transition>
       </div>
     </ToolbarGroup>
+
+    <ToolbarGroup>
+      <ToolbarButton
+        :label="editorMessage('editor.menu.collapse')"
+        :data-linnya-tooltip="editorMessage('editor.menu.collapse')"
+        @click="collapseMenuBar"
+      >
+        <ChevronIcon direction="down" />
+      </ToolbarButton>
+    </ToolbarGroup>
   </CommandBar>
 </template>
 
@@ -147,6 +157,7 @@ import {
 } from '@linnya/renderer-ui/icons';
 import { useUIStore } from '../../../shared/stores/ui';
 import { useNotificationStore } from '@/app/notification';
+import { useEditorDocumentSettingsStore } from '../features/DocumentSettings';
 import { convertToListItem, convertToQuoteBlock, isInsideTable, setBaseBlock } from '../extensions/core/commands/ConversionCommands';
 import { applyHeadingLevel } from '../orchestration/applyHeadingLevel';
 import { readFloatingToolbarHeadingOptions } from '../features/floating-toolbar/functions/floatingToolbarPresentation';
@@ -165,6 +176,7 @@ const ITEMS_ON_BAR = new Set(['heading1', 'heading2', 'bulletList', 'orderedList
 
 const uiStore = useUIStore();
 const notificationStore = useNotificationStore();
+const editorDocumentSettings = useEditorDocumentSettingsStore();
 const { editorMessage } = useEditorLocalization();
 
 const editor = computed(() => uiStore.getEditor());
@@ -212,6 +224,11 @@ function toggleMenu(menu) {
 
 function closeMenu() {
   openMenu.value = null;
+}
+
+function collapseMenuBar() {
+  closeMenu();
+  editorDocumentSettings.setMenuBarVisible(false);
 }
 
 function dispatchConversion(command) {
