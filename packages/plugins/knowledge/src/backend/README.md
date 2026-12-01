@@ -66,7 +66,7 @@ knowledge-base/
 │       ├── DocumentService.ts              # 文档 CRUD 与状态管理
 │       ├── IngestionService.ts             # 摄入任务触发
 │       ├── KnowledgeBaseMgmtService.ts     # ✅ KB 元数据/集合级联管理
-│       └── TaskService.ts                  # 任务状态查询
+│       └── TaskService.ts                  # 取消摄入任务及删除前停止后台任务
 ├── graph/                                  # ✅ Soft Knowledge Graph 核心引擎
 │   ├── application/
 │   │   ├── anchor/
@@ -241,3 +241,7 @@ pnpm run test:knowledge-search -- qdrant-info
 *   `qdrant-info` 现会输出 `points_count`、`segments_count` 与 `target_segment_number`，可用于观察动态段数策略是否生效。
 
 维护命令通过 Electron ABI 下的 `better-sqlite3` 参数绑定事务修改 SQLite；不依赖宿主系统的 `sqlite3` CLI，也不拼接外部值。需要删除不兼容的历史 Qdrant collection 时，使用 `kb:delete-vector-collection`，并以同名 `--confirm` 明确确认不可恢复的目标。
+
+首次上传只完成排队、还在处理或已经失败时，检索返回空结果。已有向量空间的资料继续正常检索；已有完成资料却缺少索引身份时，检索提示重建。
+
+协调器向 CLI 和宿主保留知识库服务接口。单次资料查询、知识库列表和设置直接使用所属服务的方法；删除资料时仍按停止后台任务、删除资料、刷新图谱进度的次序执行。

@@ -360,7 +360,9 @@ describe('knowledge activation persistence and drain', () => {
     const search = handlers.get('search');
     if (!search) throw new Error('Missing search handler');
     // 有资料、但还没有可用的检索索引身份（早期版本的库或重建中断）。
-    await new BetterSqliteMetadataRepository(database).addDocument(createDocument('doc-unindexed', 'default', 'notes.md', 7));
+    await new BetterSqliteMetadataRepository(database).addDocument({
+      ...createDocument('doc-unindexed', 'default', 'notes.md', 7), status: DocumentStatus.COMPLETED,
+    });
 
     const response = await search(undefined, { kbId: 'default', request: { query: '知识', embeddingModelId: 'embedding', useReranking: false } });
     expect(response).toMatchObject({ success: false, userMessage: { key: 'knowledgeBase.index.error.rebuildRequired' } });

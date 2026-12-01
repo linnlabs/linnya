@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -10,7 +10,9 @@ import { QdrantRepositoryImpl } from '../../infrastructure/QdrantRepositoryImpl'
 import { QdrantAdapter } from '../../infrastructure/vector-store';
 import type { SearchParams, SearchResult } from '../../infrastructure/vector-store/types';
 import { FileSotRepository } from '../../infrastructure/sotRepository';
-import { createDocument } from '../../domain/document';
+import { IngestionService } from '../services/IngestionService';
+import { FileOriginalDocumentRepository } from '../../infrastructure/fileOriginalDocumentRepository';
+import { createDocument, DocumentStatus } from '../../domain/document';
 import { KnowledgeBaseNotFoundError } from '../../definitions/knowledgeBaseErrors';
 import { KnowledgeIndexRebuildRequiredError } from '../../index-rebuild/definitions/knowledgeIndex';
 import { DefaultSearchService } from './defaultSearchService';
@@ -65,6 +67,7 @@ afterEach(async () => {
 async function addKnowledgeBase(id: string, name: string, indexed: boolean): Promise<void> {
   await metadata.createKnowledgeBase({ id, name });
   await metadata.addDocument(createDocument(`${id}-doc`, id, '季度报告.md', 20));
+  await metadata.updateDocumentStatus(`${id}-doc`, DocumentStatus.COMPLETED);
   if (indexed) metadata.indexState.publishRebuilt(id, { modelId: 'embedding-model', spaceId: 'fixture-space' });
 }
 
@@ -86,6 +89,28 @@ function searchAcross(kbIds: string[]) {
 }
 
 describe('知识库检索的其余失败不再吞成空结果', () => {
+  it('首份上传排队、处理或失败时返回空；已有向量空间的处理中资料仍可检索', async () => {
+    await metadata.createKnowledgeBase({ id: 'fresh', name: '首份上传' });
+    const file = path.join(root, '首稿.md');
+    await writeFile(file, 'first');
+    const ingestion = new IngestionService({
+      metadataRepository: metadata,
+      originalDocumentRepository: new FileOriginalDocumentRepository(path.join(root, 'originals')),
+      queues: { addIngestionTask: async job => job.taskId },
+    });
+    const { document } = await ingestion.addDocument('fresh', file, '首稿.md', 5, 'embedding-model');
+    for (const status of [DocumentStatus.PENDING, DocumentStatus.PROCESSING, DocumentStatus.FAILED]) {
+      await metadata.updateDocumentStatus(document.id, status);
+      expect((await search.search({ kbId: 'fresh', query: '首稿' })).results).toEqual([]);
+      expect((await searchAcross(['fresh'])).hits).toEqual([]);
+    }
+    // 摄入先写向量并认领空间，最后才登记 completed；这个很短的窗口仍沿用正式检索。
+    await metadata.updateDocumentStatus(document.id, DocumentStatus.PROCESSING);
+    metadata.indexState.claimForAppend('fresh', { modelId: 'embedding-model', spaceId: 'fixture-space' }, true);
+    adapter.failures.set('fresh', new Error('向量查询已到达'));
+    await expect(search.search({ kbId: 'fresh', query: '首稿' })).rejects.toThrow('向量查询已到达');
+  });
+
   it('向量库检索报错：原样上抛，不当成“没有匹配”', async () => {
     await addKnowledgeBase('kb', '资料', true);
     adapter.failures.set('kb', new Error('Qdrant 返回 500'));
