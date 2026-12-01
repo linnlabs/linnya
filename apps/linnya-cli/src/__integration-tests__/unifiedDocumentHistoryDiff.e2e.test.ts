@@ -7,7 +7,6 @@ import path from 'node:path';
 import {
   ConversationControlProjectsResponseSchema,
   CoreCliToolResultDataSchema,
-  PluginCliToolResultDataSchema,
 } from '@app/schemas';
 import {
   DocumentVersionDiffReportSchema,
@@ -218,15 +217,21 @@ runtimeSuite('Unified Document History & Diff -> Real Runtime Process E2E', () =
     ], environment);
     expect(blockedSubcommand.code).not.toBe(0);
 
-    // 6. Legacy Slides plugin_cli history still works during transition (retired in follow-up phase).
-    const legacySlidesHistory = await runCli([
-      'tools', 'call', 'plugin_cli', '--project', projectId, '--timeout', '30000',
-      '--args-json', JSON.stringify({ plugin_id: 'slides', argv: ['history', '--presentation', slidesNodeId] }),
-    ], environment);
-    expect(legacySlidesHistory.code, legacySlidesHistory.stderr).toBe(0);
-    const legacyPayload = parseJson(legacySlidesHistory.stdout) as { tool: { payload: { data: unknown } } };
-    const parsedLegacy = PluginCliToolResultDataSchema.parse(legacyPayload.tool.payload.data);
-    expect(parsedLegacy.exit_code).toBe(0);
+    // 6. Legacy Slides plugin_cli history / diff are retired and must exit with code 2.
+    for (const legacySubcommand of ['history', 'diff'] as const) {
+      const retiredCall = await runCli([
+        'tools', 'call', 'plugin_cli', '--project', projectId, '--timeout', '30000',
+        '--args-json', JSON.stringify({ plugin_id: 'slides', argv: [legacySubcommand, '--presentation', slidesNodeId] }),
+      ], environment);
+      expect(retiredCall.code, retiredCall.stdout).toBe(8);
+      const retiredEnvelope = parseJson(retiredCall.stderr) as {
+        ok: boolean;
+        tool: { payload: { error?: string } };
+      };
+      expect(retiredEnvelope.ok).toBe(false);
+      expect(retiredEnvelope.tool.payload.error).toContain('exited with code 2');
+      expect(retiredEnvelope.tool.payload.error).toContain('Expected one of: render, inspect, export, fonts');
+    }
 
     // 7. In-app Agent Shell parity: linnya history & linnya diff inside real Shell run equal external core_cli output.
     const runShellAndExtractStdout = async (command: string): Promise<string> => {

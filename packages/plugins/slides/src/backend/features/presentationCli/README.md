@@ -2,13 +2,13 @@
 
 跨插件的 CLI 所有权、active artifact、宿主执行、启停和验收规范见 [插件 CLI 与宿主受控执行](../../../../../../../docs/plugins/guides/21-plugin-cli.md)。本文件只描述 Slides 自己的 parser、领域操作、JSON 报告和截图产物。
 
-`presentationCli` 是 Slides CLI 领域 feature。它提供 `render`、`inspect`、`export`、`history`、`diff` 和 `fonts` 子命令；`export`、`history`、`diff` 只在 App 内可用。
+`presentationCli` 是 Slides CLI 领域 feature。它提供 `render`、`inspect`、`export` 和 `fonts` 子命令；`export` 只在 App 内可用。跨文档类型的版本历史与对比（`history`、`diff`）已统一迁至宿主 Core CLI（`linnya history` / `linnya diff` 及外部 `core_cli` 工具）。
 
 ## 与 Linnya CLI 的区别
 
 | 入口 | 调用方 | 作用域与能力 |
 | --- | --- | --- |
-| `linnya tools ...` | 外部 Agent、脚本、人 | 连接正在运行的 Linnya，在 Conversation/项目作用域内调用五个 Workspace 工具与 `plugin_cli`；用 `write_file/edit_file` 修改 `.slides` 源码，经 `plugin_cli` 运行本 CLI 的 `inspect/render/export/history/diff/fonts`，与 `linnya-slides` 是同一份 App 内执行 |
+| `linnya tools ...` | 外部 Agent、脚本、人 | 连接正在运行的 Linnya，在 Conversation/项目作用域内调用五个 Workspace 工具、`core_cli`（`history/diff`）与 `plugin_cli`；用 `write_file/edit_file` 修改 `.slides` 源码，经 `plugin_cli` 运行本 CLI 的 `inspect/render/export/fonts`，与 `linnya-slides` 是同一份 App 内执行 |
 | `linnya-slides ...` | Linnya Agent 的受管 Shell | 使用本次 Shell execution 的临时 bridge，复用当前 App 的数据库、Coordinator、权限和 raster worker |
 | Standalone Slides CLI | 外部 Agent、人、CI | 独立 Electron command，直接只读打开指定 Workspace 数据库；只提供 `render/inspect/fonts`，不修改文稿，也不能导出 |
 
@@ -55,7 +55,6 @@ CLI 将 `sharp`、`better-sqlite3`、`fontkit`、Yoga、HarfBuzz、jieba 和 PDF
 - `fonts check --family <name>` 做不受候选分页影响的精确字体族检查。结果保留请求名称，并在命中时返回规范 family、脚本候选、regular/bold/italic 与 monospace；另带 `office`，按 `shared/fontDelivery` 字体表给出 Windows 与 Mac 版 PowerPoint 的交付状态（`core/cloud/unavailable`）和替换方向。本机已安装不代表可交付。
 - `fonts list --script <latin|eastAsian|complex>` 默认 `--target office`，列 Office 通用字体表并逐项标 `installedHere`，不分页。`--target local` 按脚本发现本机候选，默认 30 项、最多 100 项，以 `--offset` 继续分页；结果稳定排序、按 family 去重，并过滤点号前缀的系统内部 UI 字体。
 - `fonts` 输出不包含字体文件路径、PostScript name、face index、缓存位置或替代算法；OS/2 脚本元数据只代表候选，不代表完整覆盖某个自然语言。
-- `history --presentation <id> [--limit N]` 新的在前列出保存的成功版本：版本号、ID、时间和来源（`codegen` 写源码，`edit` 编辑器里直接改，`restore` 从历史恢复），标出当前版；默认 20 条、最多 200 条。`diff --presentation <id> [--from-version N] [--to-version N] [--context N] [--include-markers]` 对比两版 deck.js：缺省 `--to-version` 是当前版，缺省 `--from-version` 是列表里实际保留的上一版（版本号有空洞，不用号码减一）；点名的版本已被清理时报 `slides.cli.version_unavailable`（exit 3）并列出还在的版本，不就近替换。两者经 [source history](../presentationSourceHistory/README.md) 的运行时在文稿作用域里读，避开后台重链。完整 unified diff 写进会话目录 `slides-diffs/presentation-<presentation ID 哈希>/deck-v<旧>-v<新>.diff`，两版相同时不写文件；报告只放统计与 `compose.manualEdits` 的逐项净变化（按 `slideKey`/`editKey` 对齐，见 [manual editing](../presentationManualEditing/README.md)），避免大 diff 超出工具结果窗口。编辑器第一次保存会给调用点加身份标记注释，默认比较前去掉（行号不变，文件头注明），`--include-markers` 逐字比较。源码不是编辑器能改的形状时，人工值块报告 `readable: false` 和原因，只看 diff 文件。access plan：`history` 只读内部数据，`diff` 另写会话文件；Standalone CLI 以参数错误拒绝这两个命令。外部 Agent 的用法是：用户说在编辑器里调过之后，`history` 找最近一条 `codegen` 当 `--from-version`，`diff` 到当前版，而不是重渲染整份比像素。
 - `export --presentation <id>` 把最近一次构建成功的版本导出为可编辑的 `.pptx`，复用 App 的 `PptCoordinator.export`，与界面导出同一份文件。它只在 App 内可用（`linnya-slides` 或 `plugin_cli`），文件写进会话目录 `slides-exports/presentation-<presentation ID 哈希>/`，文件名取演示稿标题加 `-v<版本号>.pptx`，同名覆盖；先写临时文件再改名，失败不留半个文件。access plan 声明读取内部数据、写会话文件，只读档位拒绝。Standalone CLI 只读打开数据库，`export` 以参数错误拒绝。
 - standalone CLI 的 `--database` 可显式指定 workspace SQLite；省略时使用 CLI host 注入路径。它始终以只读连接打开数据库，不执行迁移或表写入。Agent bridge 明确拒绝该参数。
 
@@ -66,7 +65,6 @@ CLI 将 `sharp`、`better-sqlite3`、`fontkit`、Yoga、HarfBuzz、jieba 和 PDF
 - `render` stdout 是单行 `linnya.slides.render-report` JSON。报告只含 schema/CLI 版本、presentation 的 `id/versionId/versionNumber`，以及每页的 `slideNumber + locator`；Agent bridge 返回 `conversation:`，standalone CLI 返回 `file:`。
 - Agent 调用是否成功看 Shell 的真实 `data.terminal.process_exit.exit_code`；只有 exit code 0 的完整 stdout 才是可消费报告，长任务可用父 Shell 返回的 process handle 跟进。
 - Agent 直接把 `slides[].locator` 交给 `read_file(locator=...)`，不要自行拼接路径。
-- `history` stdout 是单行 `linnya.slides.history-report` JSON：presentation 的 `id/currentVersionNumber/hasUnresolvedDraft`、`totalVersionCount`、`truncated` 与 `versions[]`。`diff` stdout 是单行 `linnya.slides.diff-report` JSON：`from/to`（版本号、ID、来源、时间）、`identityMarkers`、`changed/addedLines/removedLines/hunkCount`、`manualEdits` 与 `file`（无变化时为 null）。
 - `export` stdout 是单行 `linnya.slides.export-report` JSON：schema/CLI 版本、presentation 的 `id/versionId/versionNumber`，以及 `file` 的 `format/fileName/sizeBytes/locator`（`conversation:` 定位符）。外部调用方经 `plugin_cli` 调用时，`linnya` CLI 回执的 `conversation_files` 给出本机路径。
 - 经 `plugin_cli` 调用时成功与否看工具结果：插件退出码非 0 时工具为 error，`linnya` CLI 以退出码 8 结束，stderr 带本 CLI 的错误码与说明。
 - `inspect` 的 stdout 是单行紧凑 JSON 文档；运行日志全部写 stderr。
@@ -93,7 +91,7 @@ CLI 将 `sharp`、`better-sqlite3`、`fontkit`、Yoga、HarfBuzz、jieba 和 PDF
 | 6 | Electron/display 或系统字体目录运行环境不可用 |
 | 10 | 未分类的 CLI 启动错误 |
 
-stderr 的稳定错误前缀来自 `slides.cli.*` 或 `slides.screenshot.*` code；数据库启动失败使用 `slides.cli.database_unavailable`，unresolved draft 使用 `slides.cli.unresolved_draft`，输出目录创建、检查、清理和写入失败均使用 `slides.screenshot.output_write_failed`；`export` 与 `diff` 写文件失败使用 `slides.cli.output_write_failed`（exit 5），只带系统错误码。底层 SQLite path、文件系统 path、stack 和 worker payload 不回显。
+stderr 的稳定错误前缀来自 `slides.cli.*` 或 `slides.screenshot.*` code；数据库启动失败使用 `slides.cli.database_unavailable`，unresolved draft 使用 `slides.cli.unresolved_draft`，输出目录创建、检查、清理和写入失败均使用 `slides.screenshot.output_write_failed`；`export` 写文件失败使用 `slides.cli.output_write_failed`（exit 5），只带系统错误码。底层 SQLite path、文件系统 path、stack 和 worker payload 不回显。
 无法识别的内部 inspection/quality 合同故障使用 `slides.cli.internal_error` 与 exit code 10；不得伪装成 presentation 不存在或查询不可用。
 
 ## Headless Linux
