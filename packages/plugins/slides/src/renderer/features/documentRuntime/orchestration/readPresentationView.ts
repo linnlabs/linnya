@@ -1,7 +1,7 @@
 import type { SlideRenderModel } from '@plugin/slides/shared/renderModel';
 import { invokeRendererPluginIpc } from '@plugin/renderer/pluginIpcClient';
 import { SLIDES_IPC, SLIDES_PLUGIN_ID } from '@plugin/slides/shared/ipc';
-import { restoreSlideContent, type InstalledPresentationView,
+import { readViewImageBlock, restoreSlideContent, viewImageHashes, type InstalledPresentationView,
   type ViewJsonRecord, type ViewReadResponse, type ViewHeader, type ViewManifest } from '@plugin/slides/shared/presentationViewSnapshot';
 import { logSlidesVerbose } from '../../../shared/diagnosticLogging';
 import { readViewSnapshotResponse } from '../functions/readViewSnapshotResponse';
@@ -42,6 +42,12 @@ export async function readPresentationView(nodeId: string, cached: ReadonlyMap<s
   const pages = new Map<string, SlideRenderModel>();
   if (header.buildState.presentationId !== nodeId) throw new Error('Slides view build identity mismatch');
   const retained = new Map<string, ViewJsonRecord>();
+  const readImage = (hash: string): string => {
+    const image = blocks.get(hash);
+    if (!image) throw new Error('Slides view image block is missing');
+    retained.set(hash, image);
+    return readViewImageBlock(image);
+  };
   const slides = manifest.map((entry, index) => {
     const content = blocks.get(entry.contentHash);
     const binding = blocks.get(entry.bindingHash);
@@ -50,8 +56,10 @@ export async function readPresentationView(nodeId: string, cached: ReadonlyMap<s
     }
     retained.set(entry.contentHash, content);
     retained.set(entry.bindingHash, binding);
+    // 复用旧页对象时也要保留它引用的图片块，下次读取才能凭已持有的 hash 跳过这些图片。
+    for (const hash of viewImageHashes(content)) readImage(hash);
     const key = `${entry.contentHash}:${entry.bindingHash}:${entry.slideId}:${index}`;
-    const slide = cachedPages.get(key) ?? restoreSlideContent(content, binding, entry.slideId, index);
+    const slide = cachedPages.get(key) ?? restoreSlideContent(content, binding, entry.slideId, index, readImage);
     pages.set(key, slide);
     return slide;
   });

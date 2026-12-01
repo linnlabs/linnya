@@ -13,6 +13,8 @@ import { projectEditingPreviewSlide, type EditingVisualPreview } from '../../../
 let yoga: Yoga;
 beforeAll(async () => { await initYoga(); yoga = await readYogaRuntimeLoader().loadYoga(); });
 afterEach(() => defaultTextMeasureService.resetAdapters());
+// 文字流宽夹具没有图片；切分或还原时碰到图片说明夹具变了，直接失败。
+const noImage = (): never => { throw new Error('Unexpected image in the flow fixture'); };
 const advances: RunAdvanceProvider = { getClusterAdvances(clusters, style) {
   const fontUnits = { unitsPerEm: 1000, advances: clusters.map((_, index) => index % 3 === 0 ? 721 : 439) };
   return { source: 'harfbuzz', fontUnits, advances: projectFontUnitAdvances(fontUnits, style.fontSizePt, style.letterSpacingPt) };
@@ -47,8 +49,8 @@ function render(targets: SlidesManualTargetEdit[], centered = false) {
   const wire: unknown = JSON.parse(JSON.stringify(model.slides[0]));
   if (!isSlideRenderModel(wire)) throw new Error('Layout replay failed strict wire admission');
   // 生产界面经过内容/定位分块，而非直接接收 RenderModel；新增编辑事实也必须无损到达。
-  const parts = splitSlideContent(wire);
-  const result = restoreSlideContent(viewRecord(JSON.parse(JSON.stringify(parts.content))), viewRecord(JSON.parse(JSON.stringify(parts.binding))), wire.slideId, wire.index);
+  const parts = splitSlideContent(wire, noImage);
+  const result = restoreSlideContent(viewRecord(JSON.parse(JSON.stringify(parts.content))), viewRecord(JSON.parse(JSON.stringify(parts.binding))), wire.slideId, wire.index, noImage);
   expect(result).toEqual(wire);
   return result;
 }
@@ -83,10 +85,10 @@ it('inserting or copying a page changes replay identities without resending layo
   if (!replay) throw new Error('Missing flow replay');
   const copied = { ...initial, slideId: 's2', index: 1,
     layoutReplay: { nodes: replay.nodes.map(node => ({ ...node, id: node.id.replace('layout:s1:', 'layout:s2:') })) } };
-  const before = splitSlideContent(initial), after = splitSlideContent(copied);
+  const before = splitSlideContent(initial, noImage), after = splitSlideContent(copied, noImage);
   expect(after.content).toEqual(before.content);
   expect(after.binding).not.toEqual(before.binding);
-  expect(restoreSlideContent(before.content, after.binding, copied.slideId, copied.index)).toEqual(copied);
+  expect(restoreSlideContent(before.content, after.binding, copied.slideId, copied.index, noImage)).toEqual(copied);
 });
 
 function compare(actual: RenderNode | undefined, expected: RenderNode): void {

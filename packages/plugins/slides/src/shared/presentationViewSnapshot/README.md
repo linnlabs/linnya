@@ -1,10 +1,12 @@
 # Presentation view snapshot contract
 
-`slides:view-snapshot` 是 Renderer 的正式文稿读取入口。请求包含文稿 ID 与客户端实际持有的 hash；续读再携带 snapshotId/offset。响应以 formatVersion 2 返回同一修订的 build state、导航摘要、渲染头、完整页序清单及缺失块。后续批次只返回块和游标。
+`slides:view-snapshot` 是 Renderer 的正式文稿读取入口。请求包含文稿 ID 与客户端实际持有的 hash；续读再携带 snapshotId/offset。响应以 formatVersion 3 返回同一修订的 build state、导航摘要、渲染头、完整页序清单及缺失块。后续批次只返回块和游标。
 
 compiled revision ID/number、source hash 来自同一次数据库读取。draftSourceHash 与错误状态参与快照身份；同一 compiled base 下的草稿变化不能按版本号相等过滤。draft 分支没有 ready preview/model。导航保留作者摘要、元素身份、颜色和字体；图表主题的正式使用者继续读取原 preview 合同，Renderer 导航不消费 chart theme。
 
 页面内容块保留样式、几何、文字排版、资产和编辑值；定位块保留元素/作者身份、editableTarget、源码行号及布局追踪定位，并引用对应 contentHash。清单的出现位置与页内容 hash 不同：相同画面的两页可共享内容，但编辑身份独立。切分同时覆盖 Group.children 和 Shape.innerText，不递归删掉任意业务对象的 id。
+
+图片字节单独成块：图片节点 `assetRef` 与背景 `imageSrc` 中的 data URI 写成 `{dataUri}` 图片块，页内容块只留 `{type:'viewImage', hash}` 引用；URL 背景不变。同一张照片在多页或同一页多处出现只传一次，只改一页文字也不重传这页照片。不同图片的总量已受 PPTX 物化预算（解码 40 MiB）约束，base64 后仍在 64 MiB 快照预算内。Renderer 恢复时把引用换回原 data URI，图片块缺失或不是 data URI 直接失败。
 
 页面 layoutReplay 的节点样式、父子关系、布局顺序和测量输入进入内容块，节点身份进入定位块；插入或复制改变页码时复用布局内容。没有该字段的历史修订保持可读。
 

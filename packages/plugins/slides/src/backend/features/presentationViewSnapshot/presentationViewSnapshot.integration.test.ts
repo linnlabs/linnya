@@ -101,3 +101,61 @@ it('rejects an old running backend without changing the installed caches, then r
   expect(recovered.installed.renderModel).toEqual(view.renderModel);
   expect(recovered.installed.snapshotId).toBe(installed.installed.snapshotId);
 });
+
+// 照片稿：每页把同一张照片放两次（满版 + 放大镜细节），再铺一张纸纹背景。
+// 按出现次数内联时 24 页 × 2 × 3 MiB 远超 64 MiB 预算；按不同图片计只有约 4 MiB。
+const PHOTO = `data:image/jpeg;base64,${'A'.repeat(3 * 1024 * 1024)}`;
+const PAPER = `data:image/png;base64,${'B'.repeat(1024 * 1024)}`;
+function photoDeck(revision: number): InstalledPresentationView {
+  const base = makePresentationView('deck', revision, 24);
+  const model = base.renderModel;
+  if (!model) throw new Error('Missing fixture');
+  const slides = model.slides.map(slide => ({ ...slide,
+    background: { ...slide.background, imageSrc: PAPER, imageFit: 'tile' as const },
+    elements: [...slide.elements,
+      { id: `${slide.slideId}-photo`, kind: 'image' as const, box: { x: 0, y: 0, w: 10, h: 5.625, unit: 'in' as const },
+        zIndex: 1, assetRef: { type: 'data' as const, dataUri: PHOTO }, fitMode: 'cover' as const },
+      { id: `${slide.slideId}-detail`, kind: 'image' as const, box: { x: 7, y: 3, w: 2, h: 2, unit: 'in' as const },
+        zIndex: 2, assetRef: { type: 'data' as const, dataUri: PHOTO }, maskShape: 'circle' as const,
+        crop: { top: 0.3, right: 0.4, bottom: 0.4, left: 0.3 } },
+    ] }));
+  return { ...base, renderModel: { ...model, slides } };
+}
+const imageBlocks = (response: ViewReadResponse | undefined) => (response?.blocks ?? []).filter(block => 'dataUri' in block.value);
+
+it('sends each photo once however many pages reuse it, so a photo-heavy deck opens within the snapshot budget', async () => {
+  view = photoDeck(1); connect();
+  const result = await readPresentationView('deck', new Map(), new Map());
+  expect(result.installed.renderModel).toEqual(view.renderModel);
+  const sent = responses.flatMap(response => imageBlocks(response).map(block => block.value.dataUri));
+  expect(sent).toHaveLength(2);
+  expect(new Set(sent)).toEqual(new Set([PHOTO, PAPER]));
+  const transferred = responses.reduce((sum, response) => sum + JSON.stringify(response).length, 0);
+  expect(transferred).toBeLessThan(6 * 1024 * 1024);
+});
+
+it('editing the text on one photo page resends only that page, never the photos', async () => {
+  view = photoDeck(1); connect();
+  const first = await readPresentationView('deck', new Map(), new Map());
+  const next = photoDeck(2);
+  const text = next.renderModel?.slides[0].elements[0];
+  if (text?.kind !== 'text') throw new Error('Missing fixture text');
+  text.paragraphs[0].runs[0].text = 'Edited caption';
+  view = next;
+  const second = await readPresentationView('deck', first.blocks, first.pages);
+  expect(second.installed.renderModel).toEqual(view.renderModel);
+  expect(imageBlocks(responses.at(-1))).toHaveLength(0);
+  expect(responses.at(-1)?.blocks).toHaveLength(2);
+  expect(second.installed.renderModel?.slides[1]).toBe(first.installed.renderModel?.slides[1]);
+});
+
+it('rejects a page whose photo block is missing instead of installing it without the photo', async () => {
+  view = photoDeck(1); connect();
+  const original = invoke.getMockImplementation(); if (!original) throw new Error('Missing transport');
+  invoke.mockImplementation(async (...args) => {
+    const response = await original(...args);
+    const data = responses.at(-1); if (!data) throw new Error('Missing response');
+    return { ...response, data: { ...data, blocks: data.blocks.filter(block => block.value.dataUri !== PHOTO) } };
+  });
+  await expect(readPresentationView('deck', new Map(), new Map())).rejects.toThrow('image block is missing');
+});
