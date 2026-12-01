@@ -8,4 +8,5 @@ export { imageFileExtensionForMediaType } from './functions/imageFileExtensionFo
 export {
   detectSupportedImageMediaType,
   inspectImageBytes,
+  inspectStoredImageIdentity,
 } from './functions/inspectImageBytes';

@@ -128,6 +128,45 @@ describe('resolveImageSources', () => {
     // no error thrown
   });
 
+  it('同次构建复用背景与组内的同图，下次重新检查归属', async () => {
+    const image = { kind: 'document_asset', assetId: 'photo' };
+    const makeDeck = () => makeDeckSpec([
+      { type: 'group', children: [{ type: 'image', src: image }] },
+    ], { image });
+    let reads = 0;
+    const resolver = makeResolver({
+      async resolveImageSource() {
+        reads += 1;
+        return { kind: 'data_uri', dataUri: 'data:image/png;base64,AA' };
+      },
+    });
+    for (const documentId of ['first', 'second']) {
+      const deck = makeDeck();
+      await resolveImageSources(deck, resolver, { documentId });
+      expect(deck.slides[0].spec.elements[0]).toMatchObject({
+        children: [{ src: deck.slides[0].spec.background?.image }],
+      });
+    }
+    expect(reads).toBe(2);
+  });
+
+  it('同一 Brush 意图在背景和元素上按各自尺寸解析', async () => {
+    const brush = {
+      kind: 'brush_artwork', seed: 42, backgroundColor: '#ffffff',
+      layers: [{ stroke: { brush: 'HB', color: '#223344' },
+        marks: [{ type: 'ellipse', center: [50, 50], radiusX: 24, radiusY: 18 }] }],
+    };
+    const deck = makeDeckSpec([{ type: 'image', src: brush }], { image: brush });
+    const widths: number[] = [];
+    await resolveImageSources(deck, makeResolver({
+      async resolveImageSource(source, context) {
+        if (context?.targetSizeInches) widths.push(context.targetSizeInches.width);
+        return source;
+      },
+    }));
+    expect(new Set(widths).size).toBe(2);
+  });
+
   it('resolves images inside groups', async () => {
     const deck = makeDeckSpec([
       {

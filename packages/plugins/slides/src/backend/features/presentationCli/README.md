@@ -77,6 +77,7 @@ CLI 将 `sharp`、`better-sqlite3`、`fontkit`、Yoga、HarfBuzz、jieba 和 PDF
 - render report 与 inspection report 都不保存数据库路径、output root、图片 source、data URI、图片 bytes、asset ID、字体文件路径或 conversation ID。render report 不含 `deck.js` 源码或 inspection finding；inspection report 保留文稿身份、页选择、buildStatus 与标准 finding/projection。字体替换通过 `font_family_substituted` finding 明确表达。
 - CLI 只生产普通 JPEG 检查图，不写 `assets`、`project_asset_links` 或 `conversation_event_asset_links`。调用方只消费成功 stdout 已给出的 locator，图片使用 `read_file(locator=...)`；reader 按真实内容识别媒体类型，图片不传 inode 或字符窗口。`read_file` 选中的 JPEG 会按原字节进入受管附件、模型输入和 Conversation 历史。
 - `export` 遇到未解决的 current draft 时返回 `slides.cli.unresolved_draft`（exit 3），说明最近一次构建成功的版本号和 `read_file` → `edit_file/write_file` 的恢复动作，不导出旧版本冒充最新稿。
+- App 和独立命令检查缺失文稿时，返回 `slides.cli.presentation_unavailable`（exit 3）；查询失败与缺稿分别处理。
 - current draft 存在时，inspect/render 继续严格拒绝旧 compiled checkpoint，并返回 `slides.cli.unresolved_draft`（exit 3）。stderr 同时携带 draft 的稳定 `build_failure_code` 和 `read_file` → `edit_file/write_file` 恢复动作；旧短 error kind 只在只读 adapter 中映射，不能继续写入。
 
 ## Exit Code
@@ -91,7 +92,7 @@ CLI 将 `sharp`、`better-sqlite3`、`fontkit`、Yoga、HarfBuzz、jieba 和 PDF
 | 6 | Electron/display 或系统字体目录运行环境不可用 |
 | 10 | 未分类的 CLI 启动错误 |
 
-stderr 的稳定错误前缀来自 `slides.cli.*` 或 `slides.screenshot.*` code；数据库启动失败使用 `slides.cli.database_unavailable`，unresolved draft 使用 `slides.cli.unresolved_draft`，输出目录创建、检查、清理和写入失败均使用 `slides.screenshot.output_write_failed`；`export` 写文件失败使用 `slides.cli.output_write_failed`（exit 5），只带系统错误码。底层 SQLite path、文件系统 path、stack 和 worker payload 不回显。
+stderr 的稳定错误前缀来自 `slides.cli.*` 或 `slides.screenshot.*` code；数据库启动失败使用 `slides.cli.database_unavailable`，unresolved draft 使用 `slides.cli.unresolved_draft`，输出目录创建、检查、清理和写入失败均使用 `slides.screenshot.output_write_failed`；`export` 写文件失败使用 `slides.cli.output_write_failed`（exit 5），只带系统错误码。App 内 inspect/render 的未知错误以 invocationId、命令和文稿 ID 写宿主日志。底层 SQLite path、文件系统 path、stack 和 worker payload 不回显。
 无法识别的内部 inspection/quality 合同故障使用 `slides.cli.internal_error` 与 exit code 10；不得伪装成 presentation 不存在或查询不可用。
 
 ## Headless Linux

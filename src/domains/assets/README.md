@@ -211,8 +211,10 @@ materialization 前都必须经过 verified-image loader：
 2. `local_path` 按当前 AppData Root 解析，realpath 必须位于当前 store 的 `content/`；无法解析的持久路径按越界处理；
 3. 路径和 content root 都不能通过符号链接逃逸；
 4. 文件必须是普通文件；
-5. 从同一 buffer 重新核对长度、hash、magic、尺寸和完整解码；
+5. 从同一 buffer 重新核对长度、SHA-256、签名、格式、尺寸与像素预算；
 6. 任一图片失败时整批失败，不返回部分结果或本地路径。
+
+会话附件在发送时经 image ingress 完整解码后随事件登记；文档图片和工具结果图经 managed image ingress 完整解码后登记。生成图片发布时也校验原始字节。后续读取以匹配的账本摘要确认仍是入库时通过完整解码的字节，只读取头部来核对格式、编码尺寸和显示方向。新增位图入库入口必须遵循相同约束。SVG 有独立的登记和读取合同。
 
 loader 由 app assembly 注入 AppData Root 与数据库绑定 store 的 `content/`，后者必须位于前者之内。新增物理存储根时必须在 app
 assembly 显式注入，不能让 loader 接受整个 Workspace Root 或任意绝对路径。

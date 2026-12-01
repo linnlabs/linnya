@@ -1,3 +1,4 @@
+import { executeSlidesCliCommand } from '../features/presentationCli/orchestration/executeSlidesCliCommand';
 import { PresentationDraftRepository } from '../persistence';
 import { PresentationRevisionScope } from '../features/presentationSourceHistory';
 import { readFileSync } from 'node:fs';
@@ -143,6 +144,12 @@ describe('Phase 2 integration', () => {
     const { coordinator } = createStack(db);
 
     await expect(coordinator.inspect('no-such-id')).rejects.toThrow('Presentation not found');
+    await expect(executeSlidesCliCommand({
+      kind: 'inspect', presentationId: 'no-such-id',
+      request: { selection: { kind: 'all' }, includeHeuristics: false },
+    }, coordinator)).resolves.toEqual({
+      exitCode: 3, stdout: '', stderr: 'slides.cli.presentation_unavailable: Presentation could not be found.\n',
+    });
   });
 
   it('imports a PPTX as a template without mixing it into presentation history', async () => {

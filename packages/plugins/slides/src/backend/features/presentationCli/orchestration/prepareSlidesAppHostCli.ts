@@ -5,6 +5,8 @@ import type {
   BackendPluginCliContribution,
   BackendPluginCliResult,
 } from '@linnya/plugin-host-contract/backend';
+import { Logger } from '@plugin/backend/workspaceRuntime';
+import { projectInternalError } from '../../presentationBuildFailure';
 import { checkFontFamily, listFontFamilies } from '@plugin/backend/fontResolution';
 import type { Database } from 'better-sqlite3';
 
@@ -129,7 +131,12 @@ export const slidesPluginCli: BackendPluginCliContribution = {
           context.signal.throwIfAborted();
           const hostContext = readSlidesCliHostContext(context.hostContext);
           const coordinator = getSharedPptCoordinator(hostContext.databaseService.getDb());
-          const result = await executeSlidesCliCommand(command, coordinator, context.signal);
+          const result = await executeSlidesCliCommand(command, coordinator, context.signal, error => {
+            new Logger('SlidesCli').error('slides.cli.internal_error', {
+              invocationId: input.invocationId, operation: command.kind, presentationId: command.presentationId,
+              error: projectInternalError(error),
+            });
+          });
           context.signal.throwIfAborted();
           return result;
         },
