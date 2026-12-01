@@ -110,6 +110,7 @@ describe('slidesPluginCli', () => {
       }),
       mocks.coordinator,
       expect.any(AbortSignal),
+      expect.any(Function),
     );
   });
 

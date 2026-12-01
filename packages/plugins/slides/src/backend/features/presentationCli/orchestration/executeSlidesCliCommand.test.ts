@@ -233,6 +233,7 @@ describe('executeSlidesCliCommand', () => {
   });
 
   it('未知 inspection 故障使用 internal error，不伪装成 presentation unavailable', async () => {
+    const reportUnexpected = vi.fn();
     const port = createPort();
     port.inspectPresentation = vi.fn(async () => {
       throw new Error('SQLITE_ERROR at /private/workspace.sqlite');
@@ -241,8 +242,9 @@ describe('executeSlidesCliCommand', () => {
       kind: 'inspect',
       presentationId: 'missing',
       request: { selection: { kind: 'all' }, includeHeuristics: false },
-    }, port);
+    }, port, undefined, reportUnexpected);
 
+    expect(reportUnexpected).toHaveBeenCalledWith(expect.objectContaining({ message: 'SQLITE_ERROR at /private/workspace.sqlite' }));
     expect(result.exitCode).toBe(SlidesCliExitCode.INTERNAL_ERROR);
     expect(result.stderr).toBe(
       'slides.cli.internal_error: Slides command failed unexpectedly\n',

@@ -167,6 +167,13 @@ export class PresentationNotFoundError extends Error {
   }
 }
 
+export class PresentationUnresolvedDraftError extends Error {
+  constructor(readonly operation: string, readonly lastErrorKind: PresentationDraftErrorKind | undefined) {
+    super(`${operation} cannot use the latest compiled checkpoint because this deck has an unresolved deck.js draft. Use read_file and edit_file to fix it; successful compilation will clear the draft.`);
+    this.name = 'PresentationUnresolvedDraftError';
+  }
+}
+
 export class PresentationStaleBaseError extends Error {
   readonly code = 'PRESENTATION_STALE_BASE';
 

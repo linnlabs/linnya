@@ -13,6 +13,7 @@ export async function executeSlidesCliCommand(
   command: SlidesCliPresentationCommand,
   execution: SlidesCliExecutionPort,
   signal?: AbortSignal,
+  reportUnexpected?: (error: unknown) => void,
 ): Promise<SlidesCliExecutionResult> {
   try {
     signal?.throwIfAborted();
@@ -58,6 +59,7 @@ export async function executeSlidesCliCommand(
         stderr: formatError(error.code, error.message),
       };
     }
+    reportUnexpected?.(error);
     return {
       exitCode: SlidesCliExitCode.INTERNAL_ERROR,
       stdout: '',

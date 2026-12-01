@@ -8,7 +8,7 @@ import type {
   PresentationRenderModel,
   SlidesDocumentBuildState,
 } from '@plugin/slides/shared';
-import { PresentationNotFoundError, toSlidesDraftStatus } from '../persistence';
+import { PresentationNotFoundError, PresentationUnresolvedDraftError, toSlidesDraftStatus } from '../persistence';
 import type {
   DeckAssembleOptions,
   ExportedPresentationFile,
@@ -274,13 +274,8 @@ export class PresentationQueryRuntime {
   }
 
   private assertNoPendingCodegenDraft(nodeId: string, operation: string): void {
-    if (!this.deps.draftRepo?.has(nodeId)) {
-      return;
-    }
-    throw new Error(
-      `${operation} cannot use the latest compiled checkpoint because this deck has an unresolved deck.js draft. ` +
-        'Use read_file and edit_file to fix it; successful compilation will clear the draft.'
-    );
+    const draft = this.deps.draftRepo?.get(nodeId);
+    if (draft) throw new PresentationUnresolvedDraftError(operation, draft.lastErrorKind);
   }
 
   private async resolveRenderModelDeckSpec(

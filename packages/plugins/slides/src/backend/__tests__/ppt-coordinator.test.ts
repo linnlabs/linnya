@@ -160,7 +160,17 @@ describe('PptCoordinator', () => {
   });
 
   it('rejects compiled document operations while a codegen draft is pending', async () => {
-    vi.mocked(draftRepo.has).mockReturnValue(true);
+    vi.mocked(draftRepo.get).mockReturnValue({
+      nodeId: 'node-1',
+      deckSource: 'broken source',
+      sourceHash: 'draft-hash',
+      baseRevisionId: 'revision-7',
+      baseRevision: 7,
+      lastErrorSummary: 'TS8006 at line 1',
+      lastErrorKind: 'slides.codegen.typecheck',
+      createdAt: 8,
+      updatedAt: 9,
+    });
 
     await expect(coordinator.inspect('node-1')).rejects.toThrow('unresolved deck.js draft');
     await expect(coordinator.export('node-1')).rejects.toThrow('unresolved deck.js draft');

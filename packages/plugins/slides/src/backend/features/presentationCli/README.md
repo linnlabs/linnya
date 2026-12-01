@@ -92,7 +92,7 @@ CLI 将 `sharp`、`better-sqlite3`、`fontkit`、Yoga、HarfBuzz、jieba 和 PDF
 | 6 | Electron/display 或系统字体目录运行环境不可用 |
 | 10 | 未分类的 CLI 启动错误 |
 
-stderr 的稳定错误前缀来自 `slides.cli.*` 或 `slides.screenshot.*` code；数据库启动失败使用 `slides.cli.database_unavailable`，unresolved draft 使用 `slides.cli.unresolved_draft`，输出目录创建、检查、清理和写入失败均使用 `slides.screenshot.output_write_failed`；`export` 写文件失败使用 `slides.cli.output_write_failed`（exit 5），只带系统错误码。底层 SQLite path、文件系统 path、stack 和 worker payload 不回显。
+stderr 的稳定错误前缀来自 `slides.cli.*` 或 `slides.screenshot.*` code；数据库启动失败使用 `slides.cli.database_unavailable`，unresolved draft 使用 `slides.cli.unresolved_draft`，输出目录创建、检查、清理和写入失败均使用 `slides.screenshot.output_write_failed`；`export` 写文件失败使用 `slides.cli.output_write_failed`（exit 5），只带系统错误码。App 内 inspect/render 的未知错误以 invocationId、命令和文稿 ID 写宿主日志。底层 SQLite path、文件系统 path、stack 和 worker payload 不回显。
 无法识别的内部 inspection/quality 合同故障使用 `slides.cli.internal_error` 与 exit code 10；不得伪装成 presentation 不存在或查询不可用。
 
 ## Headless Linux
