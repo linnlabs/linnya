@@ -74,7 +74,7 @@ describe('ProcessTool ToolNode admission', () => {
     }
   });
 
-  it('协议错误不发布 start，并在连续四次错误后触发 protocol fuse', async () => {
+  it('协议错误不发布 start；同一轮里的四个协议错误只算一轮，回到模型而不熔断', async () => {
     const harness = createToolRuntimeHarness([new ProcessTool()]);
     const state: EngineState = {
       nodeId: 'tool',
@@ -98,15 +98,13 @@ describe('ProcessTool ToolNode admission', () => {
     };
 
     try {
-      await expect(
-        new ToolNode({
-          toolRuntime: harness.toolRuntime,
-          observationPreview: defaultObservationPreviewPort,
-        }).run(state),
-      ).rejects.toMatchObject({
-        name: 'ToolProtocolFuseError',
-        errorCode: 'tool.protocol_fuse',
-      });
+      // Linnkit 按轮次计数协议熔断：模型一次回复里的坏调用只算一轮，先让它看到这些报错再决定。
+      const result = await new ToolNode({
+        toolRuntime: harness.toolRuntime,
+        observationPreview: defaultObservationPreviewPort,
+      }).run(state);
+      expect(result).toMatchObject({ kind: 'route', nextNodeId: 'llm' });
+      expect(state.local?._consecutiveToolProtocolErrors).toBe(1);
 
       const history = state.local?.history ?? [];
       expect(history.filter(event => event.type === 'tool_process')).toHaveLength(0);
