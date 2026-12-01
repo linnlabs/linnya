@@ -6,6 +6,7 @@ import {
   SLIDES_BRUSH_WORKER_RESPONSE_CHANNEL,
   createBrushArtworkRenderFailure,
   createBrushArtworkWorkerReadyPayload,
+  formatBrushArtworkFailureReason,
   createBrushArtworkWorkerResponsePayload,
   extractBrushArtworkRequestId,
   parseBrushArtworkWorkerCancelPayload,
@@ -63,12 +64,12 @@ ipcRenderer.on(SLIDES_BRUSH_WORKER_REQUEST_CHANNEL, async (_event, payload: unkn
   try {
     const result = await renderHandler(request);
     if (!cancelledRequestIds.has(request.requestId)) send(result);
-  } catch {
+  } catch (error) {
     if (!cancelledRequestIds.has(request.requestId)) {
       send(createBrushArtworkRenderFailure(
         request.requestId,
         'slides.brush.render_failed',
-        'Brush artwork rendering failed.',
+        `Brush artwork rendering failed: ${formatBrushArtworkFailureReason(error)}`,
       ));
     }
   } finally {

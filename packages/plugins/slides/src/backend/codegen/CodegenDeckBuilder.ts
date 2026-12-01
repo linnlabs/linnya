@@ -27,6 +27,7 @@ import {
 import {
   createPresentationBuildFailure,
   PresentationBuildFailureError,
+  projectInternalError,
   type PresentationBuildFailureCode,
 } from '../features/presentationBuildFailure';
 import { readPptComposeRawPayload } from '../sandbox';
@@ -652,27 +653,6 @@ function failBuildExecution(error: unknown): never {
     'slides.environment.build_executor_unavailable',
     'The Slides build executor is unavailable.',
   );
-}
-
-function projectInternalError(error: unknown): Readonly<Record<string, unknown>> {
-  if (!(error instanceof Error)) {
-    return { type: typeof error, value: String(error) };
-  }
-  const cause = Reflect.get(error, 'cause');
-  return {
-    name: error.name,
-    message: error.message,
-    ...(error.stack ? { stack: error.stack } : {}),
-    ...(cause instanceof Error
-      ? {
-          cause: {
-            name: cause.name,
-            message: cause.message,
-            ...(cause.stack ? { stack: cause.stack } : {}),
-          },
-        }
-      : {}),
-  };
 }
 
 function safeSourceFailureSummary(error: unknown): string {

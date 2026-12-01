@@ -87,6 +87,8 @@ describe('resolveImageSources', () => {
       conversationId: 'conversation-1',
       projectId: 'project-1',
       targetSizeInches: { width: 4, height: 2 },
+      // 报错用的位置：第 1 页的第 1 个同类来源。
+      location: { slideNumber: 1, ordinalOfKind: 1 },
     });
   });
 

@@ -13,3 +13,5 @@ export {
 export { createPresentationBuildFailure } from './functions/createPresentationBuildFailure';
 export { formatPresentationWriteFailure } from './functions/formatPresentationWriteFailure';
 export { readPresentationBuildFailureCode } from './functions/readPresentationBuildFailureCode';
+export { projectInternalError } from './functions/projectInternalError';
+export type { PresentationFailureLogger } from './definitions/presentationBuildFailure';

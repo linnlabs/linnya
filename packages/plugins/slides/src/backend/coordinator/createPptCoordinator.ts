@@ -87,6 +87,7 @@ export function createPptCoordinator(
   const imageSourceResolver = createPresentationImageSourceResolver({
     bindingRepository: imageBindings,
     documentImageAssets: imageAssets,
+    failureLogger: codegenFailureLogger,
     ...(options.brushArtworkGenerator
       ? { brushArtworkGenerator: options.brushArtworkGenerator }
       : {}),

@@ -51,6 +51,7 @@ export type {
 } from './definitions/brushArtworkWorkerProtocol';
 export {
   createBrushArtworkRenderFailure,
+  formatBrushArtworkFailureReason,
   normalizeBrushArtworkIntent,
   normalizeBrushArtworkSourceRef,
   parseBrushArtworkRenderRequest,
