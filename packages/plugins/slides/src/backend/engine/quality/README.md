@@ -86,7 +86,7 @@ PresentationRenderModel
 - generated 约束规则只消费 compiler 提供的
   [`layoutConstraintEvidence`](../../../shared/generatedLayoutConstraints/README.md)：显式 flow 尺寸低于声明值
   80% 时报告 `layout_constraint_compressed`；absolute 内容越出非 slide computed 父盒超过 0.01 英寸时报告
-  `descendant_outside_computed_parent`。纯装饰 shape 不参与后者；两条规则只诊断，不改变 Yoga 默认值。
+  `descendant_outside_computed_parent`。固定高度 Frame 里的流式正文则按最终字行占位检查上下边界；命中时同一条诊断定位父 Frame 和文字源码。纯装饰 shape 不参与后者；两条规则只诊断，不改变 Yoga 默认值。
 - `findings` 的 severity 只有 `warning | info`，并携带置信度、设计意图上下文、节点/源码位置证据和 remediation。裁剪、越界、重叠都不得仅凭几何规则升级成构建错误。
 - `P0 / P1 / P2` 不由 lint rule 生产，而由 inspection 根据 registry 中的 remediation 与 finding 的 severity/confidence 统一派生；规则不得硬编码 Agent 展示顺序。
 - benchmark/harness 只记录可复算 metrics 与 finding 数量，不按视觉规则判定 pass/fail。PPTX 构建、解析和校验各自维持明确的技术验收合同。
