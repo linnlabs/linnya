@@ -3,6 +3,12 @@ import type { MetadataRepository } from '../../infrastructure/metadataRepository
 import type { OriginalDocumentRepository } from '../../infrastructure/originalDocumentRepository';
 import type { SotRepository } from '../../infrastructure/sotRepository';
 
+const INTERRUPTED_IMPORT_RECOVERY =
+  '已保存的内容仍保留，可重建检索索引；尚未保存内容的文件可重新上传。';
+
+export const KNOWLEDGE_HOST_SHUTDOWN_IMPORT_MESSAGE =
+  '应用退出，中断了知识库文档处理。' + INTERRUPTED_IMPORT_RECOVERY;
+
 export const ORPHANED_UNSAVED_DOCUMENT_MESSAGE =
   '上次处理没有完成，文件内容也没有保存（应用关闭、崩溃或早期版本的后台故障）。请删除后重新上传该文件。';
 
@@ -10,7 +16,7 @@ export const ORPHANED_UNSAVED_DOCUMENT_MESSAGE =
 export async function markInterruptedKnowledgeDocuments(
   metadata: MetadataRepository,
   tasks: readonly { docId: string; kbId: string }[],
-  message = '知识库停用，中断了文档处理。已保存的内容仍保留，可重建检索索引；尚未保存内容的文件可重新上传。'
+  message = '知识库停用，中断了文档处理。' + INTERRUPTED_IMPORT_RECOVERY
 ): Promise<void> {
   for (const task of tasks) {
     const document = await metadata.getDocumentById(task.docId);

@@ -49,8 +49,8 @@ const contribution: PluginBackendContribution = {
         enterTool: () => requireRuntime().toolRuntime.enterTool(),
       });
     },
-    async deactivate() {
-      await runtime?.stop();
+    async deactivate(reason) {
+      await runtime?.stop(reason);
       // 收尾失败保留 owner，下一次操作可以继续等待，不能遗失仍活跃的资源。
       runtime = undefined;
       preparationFailure = undefined;
