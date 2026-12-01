@@ -26,9 +26,8 @@ export function createDocumentPreviewImageResources(
   );
   const limits = readDocumentImageAssetLimits();
   /**
-   * 受管资产按内容寻址，同一 assetId 的字节不变，所以尺寸和缩图都可以按 assetId 记住。
-   * 方向校正后的尺寸没有存进账本，首次读取需要验证原图文件头；
-   * 它只在第一次遇到某张图时走一次，之后的清单和缩图命中都只做归属检查。
+   * 账本保存编码尺寸，清单需要按 EXIF 转正后的显示尺寸。同一资产的字节不会改变，
+   * 因此按 assetId 复用首次校验读取获得的尺寸。每份文档仍须单独检查归属。
    */
   const assetSizes = new Map<string, Promise<{ widthPx: number; heightPx: number }>>();
   const encoding = new Map<string, Promise<DocumentPreviewImageResult>>();
