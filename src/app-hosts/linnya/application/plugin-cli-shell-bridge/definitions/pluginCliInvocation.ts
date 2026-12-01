@@ -1,5 +1,6 @@
 import type { ConversationExternalSender, ModelPurposeSnapshot } from '@app/schemas';
 import type { BackendPluginCliContribution } from '@linnya/plugin-host-contract/backend';
+import type { ActionActor, ActionLedgerEntryInput } from 'src/domains/action-ledger';
 import type { PluginInferenceOperation, PluginInferencePort } from '@linnya/plugin-host-contract/backend/inferenceRuntime';
 
 import type { BackendPluginCliRegistration } from '../../../plugin-registry/registry';
@@ -41,11 +42,25 @@ export interface PluginCliInvocationScope {
    * 显示用，权限判断不读它。
    */
   readonly externalSender?: ConversationExternalSender;
+  /**
+   * 插件命令改用户文档时记到谁名下（行动账本的执行者），只用于登记，不参与准入。
+   * plugin_cli 工具按工具上下文给出：外部命令行接纳的那次 Host 工具调用记为 external，带运行身份。
+   * Shell 桥不给，执行规则按 Host 冻结的运行编号查运行记录，与 Shell 里的内建命令相同。
+   */
+  readonly actionActor?: ActionActor;
 }
 
 export type PluginCliInvocationTarget =
   | { readonly kind: 'core' }
   | { readonly kind: 'plugin'; readonly pluginId: string };
+
+/** 插件命令改用户文档时的行动账本登记口；数据库连接由 Host 装配时绑定。 */
+export interface PluginCliActionLedgerPort {
+  /** 只拿到运行编号的入口（Shell 桥）按运行记录得出执行者，见 `readStoredCommandActor`。 */
+  actorForRun(agentRunId: string, conversationId: string): ActionActor;
+  /** 细账：与插件写入同一个数据库连接、同步写入，在插件事务里调用时随它提交或回滚。 */
+  record(actor: ActionActor, entry: ActionLedgerEntryInput): void;
+}
 
 export interface PluginCliInvocationDependencies {
   readonly coreCli?: BackendPluginCliContribution;
@@ -60,6 +75,8 @@ export interface PluginCliInvocationDependencies {
     readonly signal: AbortSignal;
   }) => PluginCliConversationInputSession;
   readonly readConversationProjectId?: (conversationId: string) => Promise<string | null | undefined>;
+  /** 没有行动账本的装配（只在测试里）不给，插件的改动不入账。 */
+  readonly actionLedger?: PluginCliActionLedgerPort;
   readonly createInvocationId: () => string;
 }
 

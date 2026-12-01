@@ -5,7 +5,7 @@ import type {
   BackendPluginCliPreparation,
   BackendPluginCliResult,
 } from '@linnya/plugin-host-contract/backend';
-import { readStoredRunActor, withActionActor, type ActionActor } from 'src/domains/action-ledger';
+import { readStoredCommandActor, withActionActor, type ActionActor } from 'src/domains/action-ledger';
 import { createDocumentReferenceOperations } from 'src/domains/document-references';
 import {
   createSqliteSemanticLayer,
@@ -117,8 +117,9 @@ function resolveDocument(db: Database.Database, projectId: string, path: string)
 
 /** 写入身份由 Host 冻结的运行编号确定；找不到运行记录时按外部入口记账。 */
 function actorFor(db: Database.Database, context: BackendPluginCliExecutionContext): ActionActor {
-  const run = context.agentRunId ? readStoredRunActor(db, context.agentRunId, context.conversationId ?? null) : undefined;
-  return run ?? { kind: 'external' };
+  return context.agentRunId
+    ? readStoredCommandActor(db, context.agentRunId, context.conversationId ?? null)
+    : { kind: 'external' };
 }
 
 function tagFields(raw: readonly RawTagField[], properties: readonly SemanticPropertyDefinition[]): SemanticTagField[] {

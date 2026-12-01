@@ -5,6 +5,7 @@ import {
   CommandOriginToolCallIdSchema,
 } from '@app/schemas/commands';
 
+import { currentActionActor, resolveToolWriteActor } from 'src/domains/action-ledger';
 import {
   BaseTool,
   type StructuredToolResult,
@@ -107,6 +108,12 @@ reported as a tool error with the command's stderr.`;
     const parsed = parsePluginCliToolArguments(args);
     if (!parsed.success) throw new Error(parsed.error);
     const request = parsed.value;
+    // 插件改用户文档时记到谁名下：与文件工具同一条规则，外部命令行接纳的那次调用记为 external。
+    const actionActor = resolveToolWriteActor({
+      identity: context,
+      entry: currentActionActor(),
+      entryHostToolCallId: context.authorizedHostToolCall?.toolCallId,
+    });
     const result = await runtime.invoke({
       conversationId: CommandConversationIdSchema.parse(context.conversationId),
       agentRunId: CommandAgentRunIdSchema.parse(context.runId),
@@ -115,6 +122,7 @@ reported as a tool error with the command's stderr.`;
       argv: request.argv,
       inputFiles: request.input_files ?? [],
       permission: permission.snapshot,
+      ...(actionActor ? { actionActor } : {}),
       ...(context.abortSignal ? { signal: context.abortSignal } : {}),
     });
     if (result.status === 'rejected') {

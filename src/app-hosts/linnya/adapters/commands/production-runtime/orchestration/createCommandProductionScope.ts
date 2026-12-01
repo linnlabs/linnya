@@ -15,6 +15,12 @@ import { createFileCommandOutputArtifactPort } from 'src/infra/adapters/command-
 import { createNodeShellWorkingDirectoryFileSystemPort } from 'src/infra/adapters/command-runtime/working-directory';
 import type { CommandRunnerProcessPort } from 'src/domains/commands';
 import type { CommandExecutionAuditPort } from 'src/domains/audit';
+import {
+  createSqliteActionLedger,
+  readStoredCommandActor,
+  type ActionActor,
+  type ActionLedgerEntryInput,
+} from 'src/domains/action-ledger';
 import type {
   ConversationWorkDirectoryAdmissionPort,
 } from 'src/app-hosts/linnya/application/conversation-lifecycle';
@@ -112,6 +118,13 @@ export async function createCommandProductionScope(input: {
         temporaryDirectory: path.join(pathManager.getUploadsPath(), 'temp'),
       })
     ),
+    // 插件命令改了用户文档时由插件在自己的提交事务里登记细账；执行者由入口确定，插件不能自报。
+    actionLedger: Object.freeze({
+      actorForRun: (agentRunId: string, conversationId: string) =>
+        readStoredCommandActor(input.db, agentRunId, conversationId),
+      record: (actor: ActionActor, entry: ActionLedgerEntryInput) =>
+        createSqliteActionLedger(input.db).recorderFor(actor, 'fine').record(entry),
+    }),
   });
   const pluginCliToolRuntime = createPluginCliToolRuntime({
     dependencies: pluginCliInvocationDependencies,
