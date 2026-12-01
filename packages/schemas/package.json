@@ -84,6 +84,12 @@
       "require": "./dist/document-view.js",
       "default": "./dist/esm/document-view.js"
     },
+    "./document-version-diff": {
+      "types": "./dist/document-version-diff.d.ts",
+      "import": "./dist/esm/document-version-diff.js",
+      "require": "./dist/document-version-diff.js",
+      "default": "./dist/esm/document-version-diff.js"
+    },
     "./chart-number-format": {
       "types": "./dist/chart-number-format.d.ts",
       "import": "./dist/esm/chart-number-format.js",

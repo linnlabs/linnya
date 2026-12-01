@@ -1,0 +1,198 @@
+import type {
+  DocumentDiffLineEndingPolicy,
+  DocumentDiffMode,
+} from '@app/schemas/document-version-diff';
+import type { DocumentVersionTarget } from '@linnya/plugin-host-contract/backend/documentVersionDiff';
+
+export const HISTORY_USAGE = `Usage:
+  linnya history <workspace:/path> [--limit <1..200>] [--json]`;
+
+export const DIFF_USAGE = `Usage:
+  linnya diff <workspace:/path> [--from <order|versionId|current>] [--to <order|versionId|current>] [--mode normalized|raw | --raw] [--line-endings normalize|preserve] [--context <0..20>] [--out] [--json]`;
+
+export type HistoryCliCommand =
+  | { readonly kind: 'help' }
+  | { readonly kind: 'run'; readonly documentPath: string; readonly limit: number };
+
+export type DiffCliCommand =
+  | { readonly kind: 'help' }
+  | {
+      readonly kind: 'run';
+      readonly documentPath: string;
+      readonly from?: DocumentVersionTarget;
+      readonly to?: DocumentVersionTarget;
+      readonly mode: DocumentDiffMode;
+      readonly lineEndingPolicy?: DocumentDiffLineEndingPolicy;
+      readonly contextLines: number;
+      readonly out: boolean;
+    };
+
+function requireValue(argv: readonly string[], index: number, flag: string): string {
+  const value = argv[index + 1];
+  if (value === undefined || value.startsWith('--')) {
+    throw new Error(`${flag} requires a value`);
+  }
+  return value;
+}
+
+function parseBoundedInt(raw: string, flag: string, min: number, max: number): number {
+  if (!/^\d+$/u.test(raw)) {
+    throw new Error(`${flag} must be an integer between ${min} and ${max}`);
+  }
+  const value = Number.parseInt(raw, 10);
+  if (value < min || value > max) {
+    throw new Error(`${flag} must be between ${min} and ${max}`);
+  }
+  return value;
+}
+
+function parseVersionTargetToken(raw: string, flag: string): DocumentVersionTarget {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    throw new Error(`${flag} cannot be empty`);
+  }
+  const lowered = trimmed.toLowerCase();
+  if (lowered === 'current' || lowered === 'latest') {
+    return { kind: 'current' };
+  }
+  const orderMatch = /^v?(\d+)$/iu.exec(trimmed);
+  if (orderMatch) {
+    const order = Number.parseInt(orderMatch[1]!, 10);
+    if (!Number.isSafeInteger(order) || order < 1) {
+      throw new Error(`${flag} version order must be a positive integer`);
+    }
+    return { kind: 'order', order };
+  }
+  return { kind: 'version_id', versionId: trimmed };
+}
+
+function normalizeDocumentPath(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    throw new Error('Missing <workspace:/path>');
+  }
+  return trimmed;
+}
+
+export function parseHistoryCommand(argv: readonly string[]): HistoryCliCommand {
+  if (argv.includes('--help') || argv.includes('-h')) {
+    return { kind: 'help' };
+  }
+  let documentPath: string | undefined;
+  let limit = 50;
+
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index]!;
+    if (token === '--limit') {
+      limit = parseBoundedInt(requireValue(argv, index, '--limit'), '--limit', 1, 200);
+      index += 1;
+      continue;
+    }
+    if (token === '--json') {
+      continue;
+    }
+    if (token.startsWith('-')) {
+      throw new Error(`Unknown option: ${token}`);
+    }
+    if (documentPath !== undefined) {
+      throw new Error(`Unexpected extra argument: ${token}`);
+    }
+    documentPath = normalizeDocumentPath(token);
+  }
+
+  if (!documentPath) {
+    throw new Error('Missing <workspace:/path>');
+  }
+  return { kind: 'run', documentPath, limit };
+}
+
+export function parseDiffCommand(argv: readonly string[]): DiffCliCommand {
+  if (argv.includes('--help') || argv.includes('-h')) {
+    return { kind: 'help' };
+  }
+  let documentPath: string | undefined;
+  let from: DocumentVersionTarget | undefined;
+  let to: DocumentVersionTarget | undefined;
+  let mode: DocumentDiffMode = 'normalized';
+  let explicitMode: DocumentDiffMode | undefined;
+  let lineEndingPolicy: DocumentDiffLineEndingPolicy | undefined;
+  let contextLines = 3;
+  let out = false;
+
+  const setMode = (next: DocumentDiffMode, sourceFlag: string): void => {
+    if (explicitMode !== undefined && explicitMode !== next) {
+      throw new Error(`Conflicting mode option: ${sourceFlag}`);
+    }
+    explicitMode = next;
+    mode = next;
+  };
+
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index]!;
+    if (token === '--from' || token === '--from-version') {
+      from = parseVersionTargetToken(requireValue(argv, index, token), token);
+      index += 1;
+      continue;
+    }
+    if (token === '--to' || token === '--to-version') {
+      to = parseVersionTargetToken(requireValue(argv, index, token), token);
+      index += 1;
+      continue;
+    }
+    if (token === '--mode') {
+      const value = requireValue(argv, index, '--mode');
+      if (value !== 'normalized' && value !== 'raw') {
+        throw new Error(`--mode must be normalized or raw (got "${value}")`);
+      }
+      setMode(value, '--mode');
+      index += 1;
+      continue;
+    }
+    if (token === '--raw') {
+      setMode('raw', '--raw');
+      continue;
+    }
+    if (token === '--line-endings') {
+      const value = requireValue(argv, index, '--line-endings');
+      if (value !== 'normalize' && value !== 'preserve') {
+        throw new Error(`--line-endings must be normalize or preserve (got "${value}")`);
+      }
+      lineEndingPolicy = value;
+      index += 1;
+      continue;
+    }
+    if (token === '--context') {
+      contextLines = parseBoundedInt(requireValue(argv, index, '--context'), '--context', 0, 20);
+      index += 1;
+      continue;
+    }
+    if (token === '--out') {
+      out = true;
+      continue;
+    }
+    if (token === '--json') {
+      continue;
+    }
+    if (token.startsWith('-')) {
+      throw new Error(`Unknown option: ${token}`);
+    }
+    if (documentPath !== undefined) {
+      throw new Error(`Unexpected extra argument: ${token}`);
+    }
+    documentPath = normalizeDocumentPath(token);
+  }
+
+  if (!documentPath) {
+    throw new Error('Missing <workspace:/path>');
+  }
+  return {
+    kind: 'run',
+    documentPath,
+    ...(from ? { from } : {}),
+    ...(to ? { to } : {}),
+    mode,
+    ...(lineEndingPolicy ? { lineEndingPolicy } : {}),
+    contextLines,
+    out,
+  };
+}

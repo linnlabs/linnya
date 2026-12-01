@@ -14,6 +14,13 @@ import { createAspectRatioSlideRasterProfile } from '@plugin/slides/shared/slide
 import { PresentationPageRasterizationRuntime } from '../features/presentationPageRasterization';
 import { DocumentHistoryError, type DocumentHistoryCapability } from '@plugin/backend/documentHistory';
 import {
+  DocumentVersionDiffError,
+  type DocumentVersionDiffCapability,
+} from '@plugin/backend/documentVersionDiff';
+import type { DocumentDiffDomainSummary } from '@app/schemas/document-version-diff';
+import { diffManualEdits, readManualEditsFromDeckSource, SlidesManualEditSourceError } from '../features/presentationManualEditing';
+import { stripAuthoringMarkers } from '../sandbox/authoringIdentity';
+import {
   createConversationFilePathResolver,
   createWorkspaceService,
   type PluginWorkspaceServicePort,
@@ -146,16 +153,106 @@ export const createSlidesDocumentHookRuntime: SlidesDocumentHookRuntimeFactory =
   };
 };
 
+function requireSlidesHistory(contextValue: unknown, forDiff = false) {
+  const coordinator = getSharedPptCoordinator(readDatabaseService(readToolContext(contextValue)).getDb());
+  if (!coordinator.history) {
+    throw forDiff
+      ? new DocumentVersionDiffError('diff_unsupported', 'Presentation history runtime is unavailable.')
+      : new DocumentHistoryError('history_unavailable');
+  }
+  return coordinator.history;
+}
+
 export const slidesDocumentHistoryCapability: DocumentHistoryCapability = {
   list(input) {
-    const coordinator = getSharedPptCoordinator(readDatabaseService(readToolContext(input.context)).getDb());
-    if (!coordinator.history) throw new DocumentHistoryError('history_unavailable');
-    return coordinator.history.list(input.documentId);
+    return requireSlidesHistory(input.context).list(input.documentId);
   },
   async restore(input) {
-    const coordinator = getSharedPptCoordinator(readDatabaseService(readToolContext(input.context)).getDb());
-    if (!coordinator.history) throw new DocumentHistoryError('history_unavailable');
-    return coordinator.history.restore(input);
+    return requireSlidesHistory(input.context).restore(input);
+  },
+};
+
+const SLIDES_DIFF_EQUIVALENCE_NOTICE =
+  'Compares committed deck.js source and manual-edit blocks; excludes independent historical theme inputs and pixel re-rendering differences.';
+
+const SLIDES_SUMMARY_JSON_SAFE_BYTES = 56 * 1024;
+
+function formatSlidesSummaryEnvelope(
+  totalItemCount: number,
+  payload: DocumentDiffDomainSummary['payload'],
+  keptCount: number,
+): DocumentDiffDomainSummary {
+  return {
+    kind: 'slides.manual_edits.v1',
+    schemaVersion: 1,
+    truncated: keptCount < totalItemCount,
+    totalItemCount,
+    omittedItemCount: totalItemCount - keptCount,
+    payload,
+  };
+}
+
+function buildSlidesManualEditsSummary(
+  beforeSource: string,
+  afterSource: string,
+  hasUnresolvedDraft: boolean,
+): DocumentDiffDomainSummary {
+  try {
+    const changes = diffManualEdits(
+      readManualEditsFromDeckSource(beforeSource),
+      readManualEditsFromDeckSource(afterSource),
+    );
+    const kept: unknown[] = [];
+    const buildOk = () => formatSlidesSummaryEnvelope(
+      changes.length,
+      { readable: true, hasUnresolvedDraft, changes: kept } as DocumentDiffDomainSummary['payload'],
+      kept.length,
+    );
+    for (const change of changes) {
+      kept.push(change);
+      if (Buffer.byteLength(JSON.stringify(buildOk()), 'utf8') > SLIDES_SUMMARY_JSON_SAFE_BYTES) {
+        kept.pop();
+        break;
+      }
+    }
+    return buildOk();
+  } catch (error) {
+    if (error instanceof SlidesManualEditSourceError) {
+      return formatSlidesSummaryEnvelope(
+        0,
+        { readable: false, reason: error.message, hasUnresolvedDraft, changes: [] },
+        0,
+      );
+    }
+    throw error;
+  }
+}
+
+export const slidesDocumentVersionDiffCapability: DocumentVersionDiffCapability = {
+  supportedModes: ['normalized', 'raw'],
+  listRetained(input) {
+    return requireSlidesHistory(input.context, true).listRetainedForDiff(input.documentId);
+  },
+  async resolveAndReadDiffPair(input) {
+    const pair = await requireSlidesHistory(input.context, true).resolveAndReadDiffPair({
+      documentId: input.documentId,
+      from: input.from,
+      to: input.to,
+    });
+    const projectSource = (source: string) => (input.mode === 'raw' ? source : stripAuthoringMarkers(source));
+    const markerNote = input.mode === 'raw' ? '' : ', identity markers omitted';
+    return {
+      from: pair.from,
+      to: pair.to,
+      beforeText: projectSource(pair.beforeSource),
+      afterText: projectSource(pair.afterSource),
+      fromLabel: `deck.js (v${pair.from.order}, ${pair.from.revisionKind ?? 'unknown'}, ${new Date(pair.from.createdAt).toISOString()}${markerNote})`,
+      toLabel: `deck.js (v${pair.to.order}, ${pair.to.revisionKind ?? 'unknown'}, ${new Date(pair.to.createdAt).toISOString()}${markerNote})`,
+      comparedScope: 'deck_source',
+      equivalenceNotice: SLIDES_DIFF_EQUIVALENCE_NOTICE,
+      hasPendingChanges: pair.hasUnresolvedDraft,
+      domainSummary: buildSlidesManualEditsSummary(pair.beforeSource, pair.afterSource, pair.hasUnresolvedDraft),
+    };
   },
 };
 

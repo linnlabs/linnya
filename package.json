@@ -106,7 +106,7 @@
     "test:linnya-cli": "pnpm --dir apps/linnya-cli run test",
     "test:linnya-cli:bundle": "pnpm build:linnya-cli && cross-env LINNYA_CLI_TEST_ENTRY=bundle vitest run apps/linnya-cli/src/__integration-tests__ src/app-hosts/linnya/adapters/conversation-control-bridge/__tests__/installedCliLauncher.integration.test.ts",
     "test:linnya-runtime:e2e": "pnpm build:linnya-runtime && pnpm run test:linnya-runtime:e2e:prepared",
-    "test:linnya-runtime:e2e:prepared": "cross-env LINNYA_CLI_RUNTIME_E2E=1 vitest run apps/linnya-cli/src/__integration-tests__/runtimeHostProcess.e2e.test.ts",
+    "test:linnya-runtime:e2e:prepared": "cross-env LINNYA_CLI_RUNTIME_E2E=1 vitest run apps/linnya-cli/src/__integration-tests__/runtimeHostProcess.e2e.test.ts apps/linnya-cli/src/__integration-tests__/unifiedDocumentHistoryDiff.e2e.test.ts",
     "typecheck:linnya-benchmark": "pnpm --dir apps/linnya-benchmark run typecheck",
     "typecheck:linnya-cli": "pnpm --dir apps/linnya-cli run typecheck",
     "package:plugin:slides": "pnpm --dir packages/plugins/slides run package:artifact",

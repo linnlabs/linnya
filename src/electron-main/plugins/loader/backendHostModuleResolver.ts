@@ -8,6 +8,7 @@ import path from 'node:path';
 import * as appSchemas from '@app/schemas';
 import * as appFileLocator from '@app/schemas/file-locator';
 import * as appDocumentView from '@app/schemas/document-view';
+import * as appDocumentVersionDiff from '@app/schemas/document-version-diff';
 import * as appPluginManifest from '@app/schemas/plugins/manifest';
 import * as appSelectedAgent from '@app/schemas/conversation/selected-agent';
 import * as agentRegistry from '../../../plugin-sdk/backend/agentRegistry';
@@ -16,6 +17,7 @@ import * as citationSourceRuntime from '../../../plugin-sdk/backend/citationSour
 import * as documentTypeBackendHook from '../../../plugin-sdk/backend/documentTypeBackendHook';
 import * as documentImageAsset from '../../../plugin-sdk/backend/documentImageAsset';
 import * as documentHistory from '../../../plugin-sdk/backend/documentHistory';
+import * as documentVersionDiff from '../../../plugin-sdk/backend/documentVersionDiff';
 import * as conversationProjection from '../../../plugin-sdk/backend/conversationProjection';
 import * as documentReferences from '../../../plugin-sdk/backend/documentReferences';
 import * as documentPreview from '../../../plugin-sdk/backend/documentPreview';
@@ -63,6 +65,7 @@ const backendHostModules = new Map<string, unknown>([
   ['@app/schemas/file-locator', appFileLocator],
   // 与 artifact 允许的 external 合同一致；磁盘插件不能依赖开发仓 node_modules 才能加载。
   ['@app/schemas/document-view', appDocumentView],
+  ['@app/schemas/document-version-diff', appDocumentVersionDiff],
   ['@app/schemas/plugins/manifest', appPluginManifest],
   ['@app/schemas/conversation/selected-agent', appSelectedAgent],
   ['@plugin/backend/agentRegistry', agentRegistry],
@@ -75,6 +78,7 @@ const backendHostModules = new Map<string, unknown>([
   ['@plugin/backend/documentTypeBackendHook', documentTypeBackendHook],
   ['@plugin/backend/documentImageAsset', documentImageAsset],
   ['@plugin/backend/documentHistory', documentHistory],
+  ['@plugin/backend/documentVersionDiff', documentVersionDiff],
   ['@plugin/backend/conversationProjection', conversationProjection],
   ['@plugin/backend/documentReferences', documentReferences],
   ['@plugin/backend/documentPreview', documentPreview],
