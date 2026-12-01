@@ -9,9 +9,11 @@
 import { AssembleDocumentsToolOutputSchema } from '@app/schemas';
 import type { KnowledgeSearchDocument } from '../types';
 
+// 子运行从持久 tool_output 回传业务事实。执行层已消费用于终止子运行的 control。
+const AssembleDocumentsChildFactSchema = AssembleDocumentsToolOutputSchema.omit({ control: true });
+
 export function parseAssembleToolOutputToDocuments(toolOutput: string): KnowledgeSearchDocument[] {
-  const parsed = JSON.parse(toolOutput) as unknown;
-  const output = AssembleDocumentsToolOutputSchema.parse(parsed);
+  const output = AssembleDocumentsChildFactSchema.parse(JSON.parse(toolOutput));
   return output.data.kept.map(item => ({
     doc_id: item.doc_id,
     block_id: item.block_id,
@@ -28,6 +30,5 @@ export function parseAssembleToolOutputToDocuments(toolOutput: string): Knowledg
  * - 这里不做“猜测式兜底”：结构不符合预期时直接返回 undefined，由上层决定是否降级摘要
  */
 export function parseAssembleToolOutputSummary(toolOutput: string): string | undefined {
-  const parsed = JSON.parse(toolOutput) as unknown;
-  return AssembleDocumentsToolOutputSchema.parse(parsed).data.summary;
+  return AssembleDocumentsChildFactSchema.parse(JSON.parse(toolOutput)).data.summary;
 }

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { parseAssembleToolOutputToDocuments } from './parseAssembleToolOutput';
+import { parseAssembleToolOutputSummary, parseAssembleToolOutputToDocuments } from './parseAssembleToolOutput';
 
 describe('parseAssembleToolOutputToDocuments', () => {
-  it('解析 assemble 工具已经 admission 的业务证据', () => {
+  it('从子运行已提交的 assemble 事件还原证据与摘要', () => {
     const output = JSON.stringify({
       data: {
         query: 'revenue',
+        summary: 'Found revenue evidence.',
         kept: [
           {
             doc_id: 'doc-1',
@@ -18,7 +19,6 @@ describe('parseAssembleToolOutputToDocuments', () => {
         stats: { total_input: 1, kept_count: 1, dropped_count: 0 },
       },
       observation: 'Assembled.',
-      control: { terminateRun: true, reason: 'completed' },
     });
 
     expect(parseAssembleToolOutputToDocuments(output)).toEqual([
@@ -29,6 +29,7 @@ describe('parseAssembleToolOutputToDocuments', () => {
         snippet: 'Revenue increased.',
       },
     ]);
+    expect(parseAssembleToolOutputSummary(output)).toBe('Found revenue evidence.');
   });
 
   it('缺少文档名时失败，不得在 deep 链路内猜标题', () => {
@@ -46,7 +47,6 @@ describe('parseAssembleToolOutputToDocuments', () => {
         stats: { total_input: 1, kept_count: 1, dropped_count: 0 },
       },
       observation: 'Assembled.',
-      control: { terminateRun: true, reason: 'completed' },
     });
 
     expect(() => parseAssembleToolOutputToDocuments(output)).toThrow(/doc_name/);
