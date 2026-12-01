@@ -172,7 +172,7 @@ import { useEditorLocalization } from './useEditorLocalization';
  */
 
 /** 命令条上已有直接入口的斜杠条目，不在“…”里重复。 */
-const ITEMS_ON_BAR = new Set(['heading1', 'heading2', 'bulletList', 'orderedList', 'quoteBlock', 'tableBlock', 'imageBlock']);
+const ITEMS_ON_BAR = new Set(['heading1', 'heading2', 'heading3', 'heading4', 'bulletList', 'orderedList', 'quoteBlock', 'tableBlock', 'imageBlock']);
 
 const uiStore = useUIStore();
 const notificationStore = useNotificationStore();
@@ -211,9 +211,15 @@ const moreOptions = computed(() => {
   for (const group of groupOrder) {
     const groupItems = items.filter(item => item.group === group && !ITEMS_ON_BAR.has(item.id));
     if (!groupItems.length) continue;
-    if (options.length) options.push({ isSeparator: true, value: null, text: '' });
     options.push({ isGroup: true, label: group });
-    for (const item of groupItems) options.push({ value: item.id ?? item.title, text: item.title });
+    for (const item of groupItems) {
+      options.push({
+        value: item.id ?? item.title,
+        text: item.title,
+        iconComponent: item.iconComponent,
+        shortcut: item.shortcut,
+      });
+    }
   }
   return options;
 });

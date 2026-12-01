@@ -48,6 +48,8 @@ export type EditorMessageKey =
   | 'editor.slash.group.ai'
   | 'editor.slash.item.heading1'
   | 'editor.slash.item.heading2'
+  | 'editor.slash.item.heading3'
+  | 'editor.slash.item.heading4'
   | 'editor.slash.item.bulletList'
   | 'editor.slash.item.orderedList'
   | 'editor.slash.item.quoteBlock'

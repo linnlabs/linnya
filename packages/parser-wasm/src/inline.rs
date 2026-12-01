@@ -33,6 +33,10 @@ fn project_active_marks(mark_stack: &[Mark]) -> Vec<Mark> {
 /// 这里只处理行内级元素（粗体、斜体、链接、删除线、代码、行内公式等），
 /// 块级结构（表格、标题、列表等）由外层块解析器负责。
 pub(crate) fn parse_inline_markdown_to_fragments(markdown_text: &str) -> Vec<ContentFragment> {
+    if markdown_text.is_empty() {
+        return Vec::new();
+    }
+
     let mut fragments = Vec::new();
     // 不能在入栈时去重：内层结束后，外层相同样式仍应继续生效。
     let mut current_marks: Vec<Mark> = Vec::new();
@@ -42,7 +46,13 @@ pub(crate) fn parse_inline_markdown_to_fragments(markdown_text: &str) -> Vec<Con
     options.insert(PulldownOptions::ENABLE_TASKLISTS); // Task lists are also inline
     options.insert(PulldownOptions::ENABLE_MATH); // RESTORED: Confirmed ENABLE_MATH is correct for 0.13.0
 
-    let parser = PulldownParser::new_ext(markdown_text, options);
+    // 在行内片段前放置不参与任何 CommonMark 语法的私有区哨兵 + 空格，
+    // 防止行首的 `1. `、`- `、`> `、`# ` 等块级前缀在标题/表格单元/引用等行内解析中被吞掉。
+    const INLINE_SENTINEL: &str = "\u{E000} ";
+    let guarded_markdown = format!("{INLINE_SENTINEL}{markdown_text}");
+    let mut sentinel_remaining = INLINE_SENTINEL;
+
+    let parser = PulldownParser::new_ext(&guarded_markdown, options);
     let mut image: Option<(String, String, String, usize)> = None;
 
     for event in parser {
@@ -71,10 +81,22 @@ pub(crate) fn parse_inline_markdown_to_fragments(markdown_text: &str) -> Vec<Con
         }
         match event {
             PulldownEvent::Text(text_cow) => {
-                if !text_cow.is_empty() {
+                let mut text = text_cow.into_string();
+                if !sentinel_remaining.is_empty() {
+                    if let Some(rest) = text.strip_prefix(sentinel_remaining) {
+                        text = rest.to_string();
+                        sentinel_remaining = "";
+                    } else if sentinel_remaining.starts_with(&text) {
+                        sentinel_remaining = &sentinel_remaining[text.len()..];
+                        text.clear();
+                    } else {
+                        sentinel_remaining = "";
+                    }
+                }
+                if !text.is_empty() {
                     fragments.push(ContentFragment {
                         r#type: "text".to_string(),
-                        text: Some(text_cow.into_string()),
+                        text: Some(text),
                         marks: project_active_marks(&current_marks),
                         attrs: None,
                     });
@@ -388,5 +410,33 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn inline_parser_preserves_leading_block_like_prefixes_inside_headings_and_cells() {
+        for markdown in [
+            "1. 核心结论与关键发现",
+            "2) 第二条编号",
+            "- 破折号文本",
+            "> 引用前缀",
+            "# 井号前缀",
+            "---",
+            "   1. 带缩进的编号",
+        ] {
+            let fragments = parse_inline_markdown_to_fragments(markdown);
+            let combined: String = fragments
+                .iter()
+                .filter_map(|f| f.text.as_deref())
+                .collect();
+            assert_eq!(combined, markdown, "{markdown}");
+        }
+
+        let formatted = parse_inline_markdown_to_fragments("1. **加粗**与`代码`");
+        assert_eq!(
+            formatted.iter().filter_map(|f| f.text.as_deref()).collect::<Vec<_>>(),
+            vec!["1. ", "加粗", "与", "代码"]
+        );
+        assert_eq!(formatted[1].marks[0].r#type, "bold");
+        assert_eq!(formatted[3].marks[0].r#type, "code");
     }
 }

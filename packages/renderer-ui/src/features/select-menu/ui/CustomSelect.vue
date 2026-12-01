@@ -293,6 +293,8 @@ interface CustomSelectProps {
   usePortalToBody?: boolean;
   onSelect?: ((value: Value) => void) | null;
   parentIsOpen?: boolean;
+  /** 面板打开或挂载（manualMode）时是否自动把 DOM 焦点移入首项；编辑器内联补全（如 SlashMenu）需保持焦点在正文，应设为 false。 */
+  autoFocusOption?: boolean;
   classNames?: CustomSelectClassNames;
 }
 
@@ -321,6 +323,7 @@ const props = withDefaults(defineProps<CustomSelectProps>(), {
   usePortalToBody: false,
   onSelect: null,
   parentIsOpen: true,
+  autoFocusOption: true,
   classNames: () => ({}),
 });
 
@@ -634,7 +637,7 @@ function confirmInlineNumber(option: CustomSelectOption<Value>) {
 
 // 监听 isOpen 变化，关闭时清理子菜单
 watch(computedIsOpen, (newValue, oldValue) => {
-  if (newValue && !oldValue && !props.manualMode) {
+  if (newValue && !oldValue && !props.manualMode && props.autoFocusOption) {
     void nextTick(focusCurrentOption);
   }
   if (oldValue && !newValue) {
@@ -654,7 +657,7 @@ watch(submenuPosition, repositionNestedSubmenu, { flush: 'post' });
 watch(() => props.parentIsOpen, (newValue) => {
   if (!props.manualMode) return;
   if (newValue) {
-    void nextTick(focusCurrentOption);
+    if (props.autoFocusOption) void nextTick(focusCurrentOption);
   } else {
     forceCloseNestedSubmenu();
     forceCloseSubmenu();

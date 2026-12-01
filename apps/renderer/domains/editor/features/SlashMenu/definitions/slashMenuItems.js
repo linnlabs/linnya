@@ -1,3 +1,16 @@
+import {
+  BookIcon,
+  BulletListIcon,
+  EditIcon,
+  HeadingIcon,
+  ImageIcon,
+  LinnyaIcon,
+  NumberedListIcon,
+  QuoteIcon,
+  SubtractIcon,
+  TableIcon,
+  TerminalIcon,
+} from '@linnya/renderer-ui/icons'
 import { PositionUtils } from '../../../extensions/position/PositionUtils'
 import { useUIStore } from '../../../../../shared/stores/ui'
 import { pickEmbedAndInsertImage } from '../../../blocks/ImageBlock/orchestration/embedAndInsertImage'
@@ -17,18 +30,21 @@ export function createSlashMenuItems(editorMessage) {
   const aiGroup = editorMessage('editor.slash.group.ai');
 
   const items = [
-    // --- 转换为 --- 
-    { id: 'heading1', title: editorMessage('editor.slash.item.heading1'), aliases: ['一级标题', 'h1'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).setNode('headingBlock', { level: 1 }).run() },
-    { id: 'heading2', title: editorMessage('editor.slash.item.heading2'), aliases: ['二级标题', 'h2'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).setNode('headingBlock', { level: 2 }).run() },
-    // { title: '三级标题', group: '转换为', command: ({ editor, range }) => editor.chain().focus().deleteRange(range).setNode('headingBlock', { level: 3 }).run() }, // 更多标题
-    { id: 'bulletList', title: editorMessage('editor.slash.item.bulletList'), aliases: ['无序列表', 'bullet'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).convertToListItem('bullet').run() },
+    // --- 转换为 ---
+    { id: 'heading1', title: editorMessage('editor.slash.item.heading1'), iconComponent: HeadingIcon, shortcut: '#', aliases: ['一级标题', 'h1'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).setNode('headingBlock', { level: 1 }).run() },
+    { id: 'heading2', title: editorMessage('editor.slash.item.heading2'), iconComponent: HeadingIcon, shortcut: '##', aliases: ['二级标题', 'h2'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).setNode('headingBlock', { level: 2 }).run() },
+    { id: 'heading3', title: editorMessage('editor.slash.item.heading3'), iconComponent: HeadingIcon, shortcut: '###', aliases: ['三级标题', 'h3'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).setNode('headingBlock', { level: 3 }).run() },
+    { id: 'heading4', title: editorMessage('editor.slash.item.heading4'), iconComponent: HeadingIcon, shortcut: '####', aliases: ['四级标题', 'h4'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).setNode('headingBlock', { level: 4 }).run() },
+    { id: 'bulletList', title: editorMessage('editor.slash.item.bulletList'), iconComponent: BulletListIcon, shortcut: '-', aliases: ['无序列表', 'bullet'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).convertToListItem('bullet').run() },
     // 参考 MenuBar：有序列表也是一个“块级结构”，这里用 convertToListItem('ordered') 进行转换
-    { id: 'orderedList', title: editorMessage('editor.slash.item.orderedList'), aliases: ['有序列表', 'ordered'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).convertToListItem('ordered').run() },
-    // { title: '有序列表', group: '转换为', command: ({ editor, range }) => editor.chain().focus().deleteRange(range).toggleOrderedList().run() },
-    { id: 'quoteBlock', title: editorMessage('editor.slash.item.quoteBlock'), aliases: ['引用块', 'quote'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).convertToQuoteBlock().run() },
-    { id: 'codeBlock', title: editorMessage('editor.slash.item.codeBlock'), aliases: ['代码块', 'code'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).setCodeBlock().run() },
+    { id: 'orderedList', title: editorMessage('editor.slash.item.orderedList'), iconComponent: NumberedListIcon, shortcut: '1.', aliases: ['有序列表', 'ordered'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).convertToListItem('ordered').run() },
+    { id: 'quoteBlock', title: editorMessage('editor.slash.item.quoteBlock'), iconComponent: QuoteIcon, shortcut: '>', aliases: ['引用块', 'quote'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).convertToQuoteBlock().run() },
+    { id: 'codeBlock', title: editorMessage('editor.slash.item.codeBlock'), iconComponent: TerminalIcon, shortcut: '```', aliases: ['代码块', 'code'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).setCodeBlock().run() },
     {
       id: 'latexBlock', title: editorMessage('editor.slash.item.latexBlock'),
+      // 临时替代 FormulaIcon；待设计补齐后替换
+      iconComponent: EditIcon,
+      shortcut: '$$',
       aliases: ['LaTeX 公式', 'latex'],
       group: convertToGroup,
       command: ({ editor, range }) => {
@@ -39,6 +55,9 @@ export function createSlashMenuItems(editorMessage) {
     },
     {
       id: 'horizontalRule', title: editorMessage('editor.slash.item.horizontalRule'),
+      // 临时替代 DividerIcon；待设计补齐后替换
+      iconComponent: SubtractIcon,
+      shortcut: '---',
       aliases: ['水平分割线', 'divider', 'hr'],
       group: convertToGroup,
       command: ({ editor, range }) => {
@@ -48,6 +67,7 @@ export function createSlashMenuItems(editorMessage) {
     // --- 插入 ---（参考 MenuBar 的“Insertions”）
     {
       id: 'tableBlock', title: editorMessage('editor.slash.item.tableBlock'),
+      iconComponent: TableIcon,
       aliases: ['表格块', 'table'],
       group: insertGroup,
       command: ({ editor, range }) => {
@@ -62,6 +82,7 @@ export function createSlashMenuItems(editorMessage) {
     },
     {
       id: 'imageBlock', title: editorMessage('editor.slash.item.imageBlock'),
+      iconComponent: ImageIcon,
       aliases: ['图片块', 'image'],
       group: insertGroup,
       command: async ({ editor, range }) => {
@@ -83,8 +104,9 @@ export function createSlashMenuItems(editorMessage) {
     ...createChartSlashItems(editorMessage, chartGroup),
 
     // AI 类
-    { 
+    {
       id: 'aiWriting', title: editorMessage('editor.slash.item.aiWriting'),
+      iconComponent: LinnyaIcon,
       aliases: ['AI 写作', 'ai'],
       group: aiGroup,
       command: ({ editor, range }) => {
@@ -133,6 +155,7 @@ export function createSlashMenuItems(editorMessage) {
     // 插入引用（Phase 2 新增）
     {
       id: 'citation', title: editorMessage('editor.slash.item.citation'),
+      iconComponent: BookIcon,
       aliases: ['cite', 'citation', '引用', 'yinyong'],  // 支持多种匹配关键词
       group: insertGroup,
       command: async ({ editor, range }) => {

@@ -49,16 +49,24 @@
 .document-reference-suggestions {
   display: flex;
   flex-direction: column;
+  gap: var(--space-0-5);
+  padding: var(--space-1);
 }
 .document-reference-suggestions button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
   text-align: start;
   border: 0;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: inherit;
-  padding: var(--space-1-5);
+  padding: var(--space-1-5) var(--space-2);
+  cursor: pointer;
 }
 .document-reference-suggestions [aria-selected='true'] {
-  background: var(--color-bg-subtle);
+  background: var(--color-bg-hover);
 }
 
 .document-reference-candidate-icon {
@@ -66,9 +74,30 @@
   width: 16px;
   height: 16px;
   flex: none;
-  margin-inline-end: var(--space-1-5);
+  color: var(--color-text-secondary);
 }
 .document-reference-candidate-icon svg {
   width: 100%;
   height: 100%;
+}
+.document-reference-candidate-content {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+}
+.document-reference-candidate-title {
+  overflow: hidden;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.document-reference-candidate-path {
+  overflow: hidden;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

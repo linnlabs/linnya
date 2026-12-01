@@ -5,8 +5,9 @@
         :model-value="null"
         :options="selectOptions"
         :manual-mode="true"
+        :auto-focus-option="false"
         :enable-keyboard-nav="true"
-        min-width="200px"
+        min-width="240px"
         ref="customSelectRef"
         :on-select="handleSelect"
       />
@@ -53,6 +54,8 @@ const selectOptions = computed(() => {
     return {
       value: item.id || item.title,
       text: item.title,
+      iconComponent: item.iconComponent,
+      shortcut: item.shortcut,
     };
   });
 });
