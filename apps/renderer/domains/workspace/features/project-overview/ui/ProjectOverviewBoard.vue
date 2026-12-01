@@ -132,6 +132,7 @@ import {
   IconButton,
   TagChip,
   useAnchoredPosition,
+  useFrameLoop,
   useTimer,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
@@ -270,7 +271,6 @@ const canScrollLeft = ref(false);
 const canScrollRight = ref(false);
 let scrollHostElement: HTMLElement | null = null;
 let scrollHostObserver: ResizeObserver | null = null;
-let autoScrollRafId: number | null = null;
 
 function resolveBoardScrollHost(): HTMLElement | null {
   return boardRef.value?.closest<HTMLElement>('.os-viewport, .project-overview__scroll') ?? null;
@@ -287,17 +287,10 @@ function updateScrollFades(): void {
   canScrollRight.value = host.scrollWidth - host.clientWidth - host.scrollLeft > 2;
 }
 
-function stopEdgeAutoScroll(): void {
-  if (autoScrollRafId === null) return;
-  cancelAnimationFrame(autoScrollRafId);
-  autoScrollRafId = null;
-}
-
-function tickEdgeAutoScroll(): void {
-  autoScrollRafId = null;
+const edgeScrollLoop = useFrameLoop(() => {
   const state = drag.value;
   const host = scrollHostElement ?? resolveBoardScrollHost();
-  if (!state?.active || !host) return;
+  if (!state?.active || !host) return false;
   const rect = host.getBoundingClientRect();
   let delta = 0;
   if (state.x < rect.left + EDGE_AUTOSCROLL_ZONE_PX && host.scrollLeft > 0) {
@@ -310,11 +303,14 @@ function tickEdgeAutoScroll(): void {
     const ratio = Math.min(1, (state.x - (rect.right - EDGE_AUTOSCROLL_ZONE_PX)) / EDGE_AUTOSCROLL_ZONE_PX);
     delta = Math.ceil(ratio * EDGE_AUTOSCROLL_MAX_STEP_PX);
   }
-  if (delta === 0) return;
+  if (delta === 0) return false;
   host.scrollLeft += delta;
   state.dropKey = laneAt(state.x);
   updateScrollFades();
-  autoScrollRafId = requestAnimationFrame(tickEdgeAutoScroll);
+});
+
+function stopEdgeAutoScroll(): void {
+  edgeScrollLoop.stop();
 }
 
 function updateEdgeAutoScroll(): void {
@@ -327,9 +323,9 @@ function updateEdgeAutoScroll(): void {
   const rect = host.getBoundingClientRect();
   const nearLeft = state.x < rect.left + EDGE_AUTOSCROLL_ZONE_PX && host.scrollLeft > 0;
   const nearRight = state.x > rect.right - EDGE_AUTOSCROLL_ZONE_PX && host.scrollLeft < host.scrollWidth - host.clientWidth;
-  if ((nearLeft || nearRight) && autoScrollRafId === null) {
-    autoScrollRafId = requestAnimationFrame(tickEdgeAutoScroll);
-  } else if (!nearLeft && !nearRight) {
+  if (nearLeft || nearRight) {
+    edgeScrollLoop.start();
+  } else {
     stopEdgeAutoScroll();
   }
 }
