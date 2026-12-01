@@ -20,6 +20,7 @@ import { createMarkdownDocumentStore } from '../../../application/markdown-image
 import { embedImageBytes } from 'src/electron-main/services/mediaService';
 import * as pathManager from 'src/shared/utils/pathManager';
 import { createFileImageVariantCache } from 'src/domains/document-preview';
+import { createDocumentPreviewImageResources } from '../createDocumentPreviewImageResources';
 import { createMarkdownPreviewResources } from '../createMarkdownPreviewResources';
 
 const request = { documentId: 'doc', context: {}, widthPx: 640, pixelRatio: 2 };
@@ -58,7 +59,7 @@ describe('canonical Markdown preview through Host resources', () => {
   });
   const changes = () => db.prepare('SELECT total_changes() AS count').get();
   const variantDirectory = () => path.join(root, 'preview-images');
-  const createResources = () => createMarkdownPreviewResources(db, createFileImageVariantCache(variantDirectory()));
+  const createResources = () => createMarkdownPreviewResources(db, createDocumentPreviewImageResources(db, createFileImageVariantCache(variantDirectory())));
 
   it('keeps formal rich structure, lists manual and managed images without their bytes, and serves each tier once from bounded pixels', async () => {
     const bytes = await sharp({ create: { width: 3000, height: 100, channels: 4, background: '#ff000080' } }).png().toBuffer();
@@ -98,6 +99,18 @@ describe('canonical Markdown preview through Host resources', () => {
       expect((await sharp((await read(source, 512))?.bytes).metadata()).width).toBe(512);
     }
     expect((await fs.readdir(variantDirectory())).filter(name => name.endsWith('.img'))).toHaveLength(4);
+    const resources = createDocumentPreviewImageResources(db, createFileImageVariantCache(variantDirectory()));
+    const source = { assetId: managed.assetId };
+    for (const maxEdgePx of [2048, 4096] as const) {
+      const image = await resources.readImageVariant({ documentId: 'doc', source, maxEdgePx });
+      if (!image) throw new Error('Expected managed display image');
+      expect(await sharp(image.bytes).metadata()).toMatchObject({ width: Math.min(3000, maxEdgePx), hasAlpha: true });
+    }
+    const original = await resources.readImageVariant({ documentId: 'doc', source, maxEdgePx: 'original' });
+    expect(Buffer.from(original!.bytes)).toEqual(bytes);
+    const low = await read(source, 512);
+    await fs.rm(variantDirectory(), { recursive: true });
+    expect((await read(source, 512))?.bytes).toEqual(low?.bytes);
     expect(changes()).toEqual(before);
   });
 

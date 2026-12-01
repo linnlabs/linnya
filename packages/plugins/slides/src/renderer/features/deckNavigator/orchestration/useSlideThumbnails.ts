@@ -4,6 +4,7 @@ import { useSlidesRenderStore } from '../../../store/slidesRenderStore';
 import { useSlidesStore } from '../../documentRuntime';
 import { resolveFilmstripThumbnailSize } from '../../../shared/thumbnailGeometry';
 import { logSlidesVerbose, warnSlides } from '../../../shared/diagnosticLogging';
+import { collectSlideImageResourceTargets, loadImageResourceTargets } from '../../renderImageResources';
 import { renderSlideRasterToImageBitmap } from '../../slideRasterization';
 import { createSlideThumbnailSources } from '../functions/createSlideThumbnailSources';
 import { useSlidesThumbnailStore } from '../store/slidesThumbnailStore';
@@ -18,6 +19,13 @@ export function useSlideThumbnails(): void {
   const thumbnails = useSlidesThumbnailStore();
   let sources: readonly SlideThumbnailSource[] = [];
   const renderer = createSlideThumbnailRenderer({
+    prewarmImages(slide, signal) {
+      const managed = collectSlideImageResourceTargets(slide).filter(target => target.tier !== undefined);
+      if (!managed.length) return;
+      void loadImageResourceTargets(managed, { failureMode: 'omit', signal }).catch((error: unknown) => {
+        if (!signal.aborted) warnSlides('Thumbnail', '预读下一页照片失败', { slideId: slide.slideId, error });
+      });
+    },
     render: async (request, signal) => {
       const startedAt = performance.now();
       const bitmap = await renderSlideRasterToImageBitmap(request, signal);

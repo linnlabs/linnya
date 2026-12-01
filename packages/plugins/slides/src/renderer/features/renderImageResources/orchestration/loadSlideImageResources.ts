@@ -7,6 +7,7 @@ import {
   RenderImageResourceError,
   type ImageResourceFailureMode,
   type LoadedRenderImage,
+  type SlideImageDisplay,
   type SlideImageResourceMap,
   type SlideImageResourceTarget,
 } from '../definitions/renderImageResource';
@@ -18,6 +19,7 @@ import {
 import { summarizeRenderableImageSource } from '../../../services/renderAssetSource';
 
 export interface LoadSlideImageResourcesOptions {
+  display?: SlideImageDisplay;
   failureMode?: ImageResourceFailureMode;
   signal?: AbortSignal;
   registry?: RenderImageResourceRegistry;
@@ -28,7 +30,7 @@ export async function loadSlideImageResources(
   options: LoadSlideImageResourcesOptions = {},
 ): Promise<SlideImageResourceMap> {
   return await loadImageResourceTargets(
-    collectSlideImageResourceTargets(slide),
+    collectSlideImageResourceTargets(slide, options.display),
     options,
   );
 }
@@ -65,7 +67,7 @@ async function loadTarget(
       key: target.key,
       source: summarizeRenderableImageSource(target.source),
     });
-    const image = await registry.load(target.source, signal);
+    const image = await registry.load(target.source, signal, target.tier);
     return { key: target.key, image };
   } catch (error) {
     if (signal?.aborted) {

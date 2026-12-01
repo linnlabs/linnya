@@ -153,6 +153,8 @@ export interface TemplateRepositoryPort {
  * 不暴露 workspace / DB / asset service 实现，避免未来引擎进程化时重新拆边界。
  */
 export interface ImageSourceResolverPort {
+  /** 编辑器可从已绑定来源读取资产事实。未绑定或独立 CLI 继续走原来的物化链。 */
+  describeImageSource?(source: ImageSourceRef, context: ImageSourceResolveContext): Promise<import('@app/schemas').DocumentImageIdentity | null>;
   /** 将 authoring source 解析成 engine 可消费且不依赖原始外部位置的图片内容。 */
   resolveImageSource(
     source: ImageSourceRef,
@@ -195,6 +197,7 @@ export interface SlidesPresentationQueryPort {
 }
 
 export interface SlidesEngineRenderModelOptions {
+  readonly displayImages?: boolean;
   /** 只读 CLI 不需要随模型携带人工编辑的测量事实。 */
   readonly prepareEditingMeasurements?: boolean;
   /**

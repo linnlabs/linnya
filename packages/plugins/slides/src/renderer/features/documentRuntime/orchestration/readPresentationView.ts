@@ -4,6 +4,7 @@ import { SLIDES_IPC, SLIDES_PLUGIN_ID } from '@plugin/slides/shared/ipc';
 import { readViewImageBlock, restoreSlideContent, viewImageHashes, type InstalledPresentationView,
   type ViewJsonRecord, type ViewReadResponse, type ViewHeader, type ViewManifest } from '@plugin/slides/shared/presentationViewSnapshot';
 import { logSlidesVerbose } from '../../../shared/diagnosticLogging';
+import { unpackViewBlock } from '../functions/unpackViewBlock';
 import { readViewSnapshotResponse } from '../functions/readViewSnapshotResponse';
 
 /** 块在完整候选拼装前由本次读取持有；不会因缓存驱逐缺失后续批次的基线。 */
@@ -36,7 +37,9 @@ export async function readPresentationView(nodeId: string, cached: ReadonlyMap<s
     snapshotId = response.snapshotId;
     if (response.nextOffset !== null && response.nextOffset <= (offset ?? -1)) throw new Error('Slides view cursor did not advance');
     offset = response.nextOffset ?? undefined;
-    for (const block of response.blocks) blocks.set(block.hash, block.value);
+    await Promise.all(response.blocks.map(async block => {
+      blocks.set(block.hash, await unpackViewBlock(block.value));
+    }));
   } while (response.nextOffset !== null);
   if (!header) throw new Error('Slides view header is missing');
   const pages = new Map<string, SlideRenderModel>();

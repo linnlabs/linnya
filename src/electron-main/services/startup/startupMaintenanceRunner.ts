@@ -9,6 +9,7 @@
  * - 日志只输出必要的 summary（不泄漏内容/算法细节，避免日志膨胀）
  */
 
+import { createWorkspaceDisplayImageCache } from 'src/app-hosts/linnya/adapters/document-preview/workspaceDisplayImageCache';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { Logger } from '../../../shared/logger';
@@ -72,6 +73,7 @@ export async function runManagedImageStartupMaintenance(
       appDataRoot: getAppDataPath(),
       storeId,
       logger,
+      onContentCollected: createWorkspaceDisplayImageCache().removeManagedVariants,
       createdBeforeMs: Date.now() - process.uptime() * 1_000,
     });
     const pendingStats = await recoverPendingManagedImagePublishesFromLedger({

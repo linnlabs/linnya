@@ -15,11 +15,13 @@ export function toViewJson(value: unknown): JsonValue {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (Array.isArray(value)) return value.map(toViewJson);
   if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
-    const result: ViewJsonRecord = {};
-    for (const [key, item] of Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
-      if (item !== undefined) Object.defineProperty(result, key, { value: toViewJson(item), enumerable: true, writable: true, configurable: true });
+    // fromEntries 会把 __proto__ 也写成普通自有字段；JSON 键序由排序统一。
+    const entries: [string, JsonValue][] = [];
+    for (const key of Object.keys(value).sort()) {
+      const item: unknown = Reflect.get(value, key);
+      if (item !== undefined) entries.push([key, toViewJson(item)]);
     }
-    return result;
+    return Object.fromEntries(entries);
   }
   throw new Error('Slides view contains a non-JSON value');
 }

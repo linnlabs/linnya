@@ -86,9 +86,11 @@ function findNodeFailurePath(nodes: readonly unknown[], path: string): string | 
 
 function isSlideBackground(value: unknown): boolean {
   return isRecord(value)
-    && hasOnlyKeys(value, ['paint', 'imageSrc', 'imageFit'])
+    && hasOnlyKeys(value, ['paint', 'imageSrc', 'imageFit', 'managedImage'])
     && isPaint(value.paint)
+    && isOptional(value.managedImage, isManagedRenderImage)
     && isOptional(value.imageSrc, isString)
+    && !(value.imageSrc && value.managedImage)
     && isOptional(value.imageFit, imageFit => isOneOf(imageFit, ['cover', 'contain', 'stretch', 'tile']));
 }
 
@@ -725,8 +727,19 @@ function isSvgGraphicViewBox(value: unknown): boolean {
     && value.height > 0;
 }
 
+function isManagedRenderImage(value: unknown): boolean {
+  return isRecord(value) && value.type === 'managed'
+    && hasOnlyKeys(value, ['type', 'projectId', 'documentId', 'assetId', 'mediaType', 'width', 'height', 'sha256'])
+    && isNonEmptyString(value.projectId) && isNonEmptyString(value.documentId) && isNonEmptyString(value.assetId)
+    && isOneOf(value.mediaType, ['image/jpeg', 'image/png', 'image/webp'])
+    && isFiniteNumber(value.width) && Number.isSafeInteger(value.width) && value.width > 0
+    && isFiniteNumber(value.height) && Number.isSafeInteger(value.height) && value.height > 0
+    && typeof value.sha256 === 'string' && /^[a-f0-9]{64}$/u.test(value.sha256);
+}
+
 function isRenderAssetRef(value: unknown): boolean {
   if (!isRecord(value)) return false;
+  if (value.type === 'managed') return isManagedRenderImage(value);
   if (value.type === 'data') {
     return hasOnlyKeys(value, ['type', 'dataUri']) && isNonEmptyString(value.dataUri);
   }

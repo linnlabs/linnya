@@ -1,3 +1,4 @@
+import type { DocumentImageIdentity } from '@app/schemas';
 import type { LayoutReplay } from '../generatedLayoutReplay';
 import type { PreparedTextLayout } from '../textLayout/definitions/preparedTextLayout';
 /**
@@ -95,6 +96,8 @@ export interface SlideBackgroundModel {
   paint: Paint;
   /** 背景图片 URL / data URI */
   imageSrc?: string;
+  /** 编辑器快照中的受管背景；原图在导出链路中单独物化。 */
+  managedImage?: ManagedRenderImage;
   /** 背景图片适应模式 */
   imageFit?: 'cover' | 'contain' | 'stretch' | 'tile';
 }
@@ -400,8 +403,15 @@ export interface MathFormulaRenderNode extends RenderNodeBase {
   align: 'left' | 'center' | 'right';
 }
 
+export interface ManagedRenderImage extends DocumentImageIdentity {
+  readonly type: 'managed';
+  readonly projectId: string;
+  readonly documentId: string;
+}
+
 /** 统一资产引用 */
 export type RenderAssetRef =
+  | ManagedRenderImage
   | { type: 'embedded'; partPath: string }
   | { type: 'data'; dataUri: string }
   | { type: 'external'; url: string };

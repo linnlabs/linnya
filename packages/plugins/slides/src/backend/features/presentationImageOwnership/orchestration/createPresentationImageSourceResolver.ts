@@ -214,6 +214,36 @@ function resolveGeneratedCandidate(
   };
 }
 
+type ImageCandidate =
+  | ({ kind: 'file' } & LocalImageCandidate)
+  | ({ kind: 'bytes' } & DataUriImageCandidate)
+  | ({ kind: 'brush' } & BrushArtworkCandidate)
+  | { kind: 'owned'; sourceIdentity: string };
+
+/** 同一来源在编辑视图、导出与历史重放中必须命中同一归属。此处只识别来源，不打开文件。 */
+function identifyImage(source: ImageSourceRef, context?: ImageSourceResolveContext,
+  resolver?: PluginConversationFilePathResolverPort): ImageCandidate {
+  switch (source.kind) {
+    case 'external_url':
+      failImageResolution('slides.asset.external_url_not_supported', 'Slides does not use remote image URLs.');
+    case 'document_asset':
+      return { kind: 'owned', sourceIdentity: `document_asset:${source.assetId}` };
+    case 'data_uri':
+      return { kind: 'bytes', ...decodeImageDataUri(source.dataUri) };
+    case 'brush_artwork':
+      return { kind: 'brush', ...resolveBrushArtworkCandidate(source, context) };
+    case 'local_path': {
+      if (!path.isAbsolute(source.path)) {
+        failImageResolution('slides.asset.local_source_unavailable', 'Slides local_path image references must use an absolute path.');
+      }
+      const sourcePath = path.resolve(source.path);
+      return { kind: 'file', sourceIdentity: `local_path:${sourcePath}`, resolveSourcePath: async () => sourcePath };
+    }
+    case 'generated_asset':
+      return { kind: 'file', ...resolveGeneratedCandidate(source.assetId, context, resolver) };
+  }
+}
+
 async function readBoundImage(
   dependencies: {
     readonly bindingReader: PresentationImageBindingReaderPort;
@@ -224,15 +254,7 @@ async function readBoundImage(
     readonly sourceIdentity: string;
   }
 ): Promise<PluginDocumentImageAsset | null> {
-  let binding: PresentationImageBinding | null;
-  try {
-    binding = dependencies.bindingReader.find(input);
-  } catch {
-    failImageResolution(
-      'slides.asset.binding_conflict',
-      'The presentation image binding could not be read.'
-    );
-  }
+  const binding = findBinding(dependencies.bindingReader, input);
   if (!binding) return null;
   return runDocumentImageOperation(() =>
     dependencies.documentImageAssets.readOwnedImage({
@@ -240,6 +262,20 @@ async function readBoundImage(
       assetId: binding.assetId,
     })
   );
+}
+
+function findBinding(
+  reader: PresentationImageBindingReaderPort,
+  input: { readonly presentationId: string; readonly sourceIdentity: string },
+): PresentationImageBinding | null {
+  try {
+    return reader.find(input);
+  } catch {
+    failImageResolution(
+      'slides.asset.binding_conflict',
+      'The presentation image binding could not be read.'
+    );
+  }
 }
 
 export function createPresentationImageSourceResolver(
@@ -274,21 +310,7 @@ export function createPresentationImageSourceResolver(
     );
   }
 
-  async function resolveLocalCandidate(
-    presentationId: string,
-    candidate: LocalImageCandidate
-  ): Promise<ImageSourceRef> {
-    const bound = await readBoundImage(
-      {
-        bindingReader: dependencies.bindingRepository,
-        documentImageAssets: dependencies.documentImageAssets,
-      },
-      {
-        presentationId,
-        sourceIdentity: candidate.sourceIdentity,
-      }
-    );
-    if (bound) return toDataUriRef(bound);
+  async function adoptLocalCandidate(documentId: string, candidate: LocalImageCandidate) {
     let sourcePath: string;
     try {
       sourcePath = await candidate.resolveSourcePath();
@@ -301,65 +323,14 @@ export function createPresentationImageSourceResolver(
         'The referenced local image could not be resolved.'
       );
     }
-    const adopted = await runDocumentImageOperation(() =>
-      dependencies.documentImageAssets.adoptLocalImage({
-        documentId: presentationId,
-        sourcePath,
-        usageHint: SLIDES_IMAGE_USAGE_HINT,
-      })
-    );
-    return toDataUriRef(
-      await bindAdoptedImage({
-        presentationId,
-        sourceIdentity: candidate.sourceIdentity,
-        adopted,
-      })
-    );
+    return runDocumentImageOperation(() => dependencies.documentImageAssets.adoptLocalImage({
+      documentId, sourcePath, usageHint: SLIDES_IMAGE_USAGE_HINT,
+    }));
   }
 
-  async function resolveDataUri(presentationId: string, dataUri: string): Promise<ImageSourceRef> {
-    const candidate = decodeImageDataUri(dataUri);
-    const bound = await readBoundImage(
-      {
-        bindingReader: dependencies.bindingRepository,
-        documentImageAssets: dependencies.documentImageAssets,
-      },
-      {
-        presentationId,
-        sourceIdentity: candidate.sourceIdentity,
-      }
-    );
-    if (bound) return toDataUriRef(bound);
-    const adopted = await runDocumentImageOperation(() =>
-      dependencies.documentImageAssets.adoptImageBytes({
-        documentId: presentationId,
-        bytes: candidate.bytes,
-        usageHint: SLIDES_IMAGE_USAGE_HINT,
-      })
-    );
-    return toDataUriRef(
-      await bindAdoptedImage({
-        presentationId,
-        sourceIdentity: candidate.sourceIdentity,
-        adopted,
-      })
-    );
-  }
-
-  async function resolveBrushArtwork(
-    presentationId: string,
-    source: BrushArtworkSourceRef,
-    context: ImageSourceResolveContext | undefined,
-  ): Promise<ImageSourceRef> {
-    const candidate = resolveBrushArtworkCandidate(source, context);
-    const bound = await readBoundImage(
-      {
-        bindingReader: dependencies.bindingRepository,
-        documentImageAssets: dependencies.documentImageAssets,
-      },
-      { presentationId, sourceIdentity: candidate.sourceIdentity },
-    );
-    if (bound) return toDataUriRef(bound);
+  async function generateBrushBytes(
+    presentationId: string, candidate: BrushArtworkCandidate, context?: ImageSourceResolveContext,
+  ) {
     if (!dependencies.brushArtworkGenerator) {
       failImageResolution(
         'slides.brush.render_failed',
@@ -393,60 +364,43 @@ export function createPresentationImageSourceResolver(
         referenceId,
       );
     }
-    const adopted = await runDocumentImageOperation(() =>
-      dependencies.documentImageAssets.adoptImageBytes({
-        documentId: presentationId,
-        bytes: generated.bytes,
-        usageHint: SLIDES_IMAGE_USAGE_HINT,
-      })
-    );
-    return toDataUriRef(await bindAdoptedImage({
-      presentationId,
-      sourceIdentity: candidate.sourceIdentity,
-      adopted,
-    }));
+    return generated.bytes;
   }
 
   return {
+    async describeImageSource(source, context) {
+      const { sourceIdentity } = identifyImage(source, context, conversationFilePathResolver);
+      const presentationId = requireDocumentId(context);
+      const binding = findBinding(dependencies.bindingRepository, { presentationId, sourceIdentity });
+      if (!binding) return null;
+      return runDocumentImageOperation(() => dependencies.documentImageAssets.describeOwnedImage({
+        documentId: presentationId, assetId: binding.assetId,
+      }));
+    },
     bindConversationFilePathResolver(resolver): void {
       conversationFilePathResolver = resolver;
     },
     async resolveImageSource(source, context): Promise<ImageSourceRef> {
-      if (source.kind === 'external_url') {
-        failImageResolution(
-          'slides.asset.external_url_not_supported',
-          'Slides does not use remote image URLs.'
-        );
-      }
+      const candidate = identifyImage(source, context, conversationFilePathResolver);
       const presentationId = requireDocumentId(context);
-      if (source.kind === 'document_asset') {
-        const asset = await readBoundImage({ bindingReader: dependencies.bindingRepository, documentImageAssets: dependencies.documentImageAssets }, { presentationId, sourceIdentity: `document_asset:${source.assetId}` });
-        if (!asset) failImageResolution('slides.asset.local_source_unavailable', 'The inserted image is no longer owned by this document.');
-        return toDataUriRef(asset);
+      const { sourceIdentity } = candidate;
+      const bound = await readBoundImage({
+        bindingReader: dependencies.bindingRepository, documentImageAssets: dependencies.documentImageAssets,
+      }, { presentationId, sourceIdentity });
+      if (bound) return toDataUriRef(bound);
+      if (candidate.kind === 'owned') {
+        failImageResolution('slides.asset.local_source_unavailable', 'The inserted image is no longer owned by this document.');
       }
-      if (source.kind === 'data_uri') {
-        return resolveDataUri(presentationId, source.dataUri);
+      let adopted: PluginDocumentImageAsset;
+      if (candidate.kind === 'file') {
+        adopted = await adoptLocalCandidate(presentationId, candidate);
+      } else {
+        const bytes = candidate.kind === 'bytes' ? candidate.bytes : await generateBrushBytes(presentationId, candidate, context);
+        adopted = await runDocumentImageOperation(() => dependencies.documentImageAssets.adoptImageBytes({
+          documentId: presentationId, bytes, usageHint: SLIDES_IMAGE_USAGE_HINT,
+        }));
       }
-      if (source.kind === 'local_path') {
-        if (!path.isAbsolute(source.path)) {
-          failImageResolution(
-            'slides.asset.local_source_unavailable',
-            'Slides local_path image references must use an absolute path.'
-          );
-        }
-        const sourcePath = path.resolve(source.path);
-        return resolveLocalCandidate(presentationId, {
-          sourceIdentity: `local_path:${sourcePath}`,
-          resolveSourcePath: async () => sourcePath,
-        });
-      }
-      if (source.kind === 'brush_artwork') {
-        return resolveBrushArtwork(presentationId, source, context);
-      }
-      return resolveLocalCandidate(
-        presentationId,
-        resolveGeneratedCandidate(source.assetId, context, conversationFilePathResolver)
-      );
+      return toDataUriRef(await bindAdoptedImage({ presentationId, sourceIdentity, adopted }));
     },
   };
 }
@@ -460,57 +414,15 @@ export function createPresentationImageSourceResolver(
 export function createReadOnlyPresentationImageSourceResolver(
   dependencies: ReadOnlyPresentationImageSourceResolverDependencies
 ): ImageSourceResolverPort {
-  async function requireBoundImage(
-    presentationId: string,
-    sourceIdentity: string
-  ): Promise<ImageSourceRef> {
-    const bound = await readBoundImage(dependencies, {
-      presentationId,
-      sourceIdentity,
-    });
-    if (bound) return toDataUriRef(bound);
-    failImageResolution(
-      'slides.asset.local_source_unavailable',
-      'This historical image depends on a local source that has not been adopted by the presentation.'
-    );
-  }
-
   return {
     async resolveImageSource(source, context): Promise<ImageSourceRef> {
-      if (source.kind === 'external_url') {
-        failImageResolution(
-          'slides.asset.external_url_not_supported',
-          'Slides does not use remote image URLs.'
-        );
-      }
+      const { sourceIdentity } = identifyImage(source, context);
       const presentationId = requireDocumentId(context);
-      if (source.kind === 'document_asset') return requireBoundImage(presentationId, `document_asset:${source.assetId}`);
-      if (source.kind === 'data_uri') {
-        const candidate = decodeImageDataUri(source.dataUri);
-        const bound = await readBoundImage(dependencies, {
-          presentationId,
-          sourceIdentity: candidate.sourceIdentity,
-        });
-        return bound ? toDataUriRef(bound) : source;
-      }
-      if (source.kind === 'local_path') {
-        if (!path.isAbsolute(source.path)) {
-          failImageResolution(
-            'slides.asset.local_source_unavailable',
-            'Slides local_path image references must use an absolute path.'
-          );
-        }
-        return requireBoundImage(presentationId, `local_path:${path.resolve(source.path)}`);
-      }
-      if (source.kind === 'brush_artwork') {
-        const candidate = resolveBrushArtworkCandidate(source, context);
-        return requireBoundImage(
-          presentationId,
-          candidate.sourceIdentity,
-        );
-      }
-      const candidate = resolveGeneratedCandidate(source.assetId, context, undefined);
-      return requireBoundImage(presentationId, candidate.sourceIdentity);
+      const bound = await readBoundImage(dependencies, { presentationId, sourceIdentity });
+      if (bound) return toDataUriRef(bound);
+      if (source.kind === 'data_uri') return source;
+      failImageResolution('slides.asset.local_source_unavailable',
+        'This historical image depends on a local source that has not been adopted by the presentation.');
     },
   };
 }

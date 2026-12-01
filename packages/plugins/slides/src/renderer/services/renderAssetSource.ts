@@ -81,6 +81,9 @@ function extractRawSource(source: RenderAssetRef | string | undefined): string |
   if (typeof source === 'string') return source;
 
   switch (source.type) {
+    case 'managed':
+      // 受管图片由资源 registry 按档向宿主取，仅在持有期间获得 blob URL。
+      return null;
     case 'data':
       return source.dataUri;
     case 'external':

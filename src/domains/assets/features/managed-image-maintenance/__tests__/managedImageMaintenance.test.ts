@@ -49,6 +49,7 @@ function createLifecycleDatabase(): Database.Database {
     CREATE TABLE assets (
       id TEXT PRIMARY KEY,
       uri TEXT NOT NULL UNIQUE,
+      sha256 TEXT,
       local_path TEXT,
       created_at INTEGER NOT NULL
     );
@@ -149,7 +150,7 @@ describe('managed image maintenance', () => {
     await fsp.mkdir(path.dirname(localPath), { recursive: true });
     await fsp.writeFile(localPath, 'managed-content');
     const db = createLifecycleDatabase();
-    db.prepare('INSERT INTO assets VALUES (?, ?, ?, ?)').run(
+    db.prepare('INSERT INTO assets (id, uri, local_path, created_at) VALUES (?, ?, ?, ?)').run(
       'asset-linked',
       `/Resources/Attachments/aa/${'a'.repeat(64)}.png`,
       toStoragePath(appDataRoot, localPath),
@@ -191,7 +192,7 @@ describe('managed image maintenance', () => {
     const pending = await createPendingPublish({ paths, publishId: 'current', bytes: 'current-process-content' });
     const localPath = pending.finalPath;
     const db = createLifecycleDatabase();
-    db.prepare('INSERT INTO assets VALUES (?, ?, ?, ?)').run(
+    db.prepare('INSERT INTO assets (id, uri, local_path, created_at) VALUES (?, ?, ?, ?)').run(
       'asset-current',
       `/Resources/Attachments/cc/${'c'.repeat(64)}.jpg`,
       toStoragePath(appDataRoot, localPath),
@@ -234,18 +235,20 @@ describe('managed image maintenance', () => {
     await fsp.mkdir(path.dirname(localPath), { recursive: true });
     await fsp.writeFile(localPath, 'reused-content');
     const db = createLifecycleDatabase();
-    db.prepare('INSERT INTO assets VALUES (?, ?, ?, ?)').run(
+    db.prepare('INSERT INTO assets (id, uri, local_path, created_at) VALUES (?, ?, ?, ?)').run(
       'asset-old-orphan',
       `/Resources/Attachments/dd/${'d'.repeat(64)}.png`,
       toStoragePath(appDataRoot, localPath),
       1,
     );
-    db.prepare('INSERT INTO assets VALUES (?, ?, ?, ?)').run(
+    db.prepare('INSERT INTO assets (id, uri, local_path, created_at) VALUES (?, ?, ?, ?)').run(
       'asset-current-owner',
       `/Resources/Attachments/dd/${'e'.repeat(64)}.png`,
       toStoragePath(appDataRoot, localPath),
       2,
     );
+    db.prepare('UPDATE assets SET sha256 = ?').run('shared-content');
+    const onContentCollected = vi.fn(async () => {});
     db.prepare('INSERT INTO conversation_event_asset_links VALUES (?)').run('asset-current-owner');
     const logger = { warn: vi.fn() };
     try {
@@ -255,9 +258,14 @@ describe('managed image maintenance', () => {
         storeId: STORE_ID,
         logger,
         createdBeforeMs: 3,
+        onContentCollected,
       })).toEqual({ deletedAssets: 1, deletedFiles: 0, failedFiles: 0 });
       expect(db.prepare('SELECT id FROM assets').all()).toEqual([{ id: 'asset-current-owner' }]);
       await expect(fsp.readFile(localPath, 'utf8')).resolves.toBe('reused-content');
+      expect(onContentCollected).not.toHaveBeenCalled();
+      db.exec('DELETE FROM conversation_event_asset_links');
+      await collectOrphanManagedImageAssets({ db, appDataRoot, storeId: STORE_ID, logger, createdBeforeMs: 3, onContentCollected });
+      expect(onContentCollected).toHaveBeenCalledWith('shared-content');
       expect(logger.warn).not.toHaveBeenCalled();
     } finally {
       db.close();
@@ -333,13 +341,13 @@ describe('managed image maintenance', () => {
       fsp.writeFile(absolutePath, 'absolute-preserved'),
     ]);
     const db = createLifecycleDatabase();
-    db.prepare('INSERT INTO assets VALUES (?, ?, ?, ?)').run(
+    db.prepare('INSERT INTO assets (id, uri, local_path, created_at) VALUES (?, ?, ?, ?)').run(
       'foreign-orphan',
       `/Resources/Attachments/aa/${'a'.repeat(64)}.png`,
       toStoragePath(appDataRoot, foreignPath),
       1,
     );
-    db.prepare('INSERT INTO assets VALUES (?, ?, ?, ?)').run(
+    db.prepare('INSERT INTO assets (id, uri, local_path, created_at) VALUES (?, ?, ?, ?)').run(
       'absolute-orphan',
       `/Resources/Attachments/bb/${'b'.repeat(64)}.png`,
       absolutePath,

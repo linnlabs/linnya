@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { acquireDocumentPreviewImage } from '@plugin/renderer/documentPreview';
+import type { ManagedRenderImage } from '@plugin/slides/shared/renderModel';
 import type { SlideRenderModel } from '../../../types/render';
 import {
   createRenderImageResourceRegistry,
 } from './renderImageResourceRegistry';
 import { loadSlideImageResources } from './loadSlideImageResources';
+
+vi.mock('@plugin/renderer/documentPreview', () => ({ acquireDocumentPreviewImage: vi.fn() }));
 
 interface DecodeLatch {
   resolve: () => void;
@@ -62,6 +66,27 @@ describe('renderImageResourceRegistry', () => {
     ControlledImage.instances.length = 0;
     ControlledImage.decodeLatches.length = 0;
     vi.stubGlobal('Image', ControlledImage);
+  });
+
+  it('scopes managed photos by document and tier, retaining the handle through decode', async () => {
+    const registry = createRenderImageResourceRegistry();
+    const release = vi.fn();
+    vi.mocked(acquireDocumentPreviewImage).mockResolvedValue({ url: 'blob:test', release });
+    const photo: ManagedRenderImage = {
+      type: 'managed', projectId: 'p', documentId: 'doc', assetId: 'photo',
+      mediaType: 'image/png', sha256: 'a'.repeat(64), width: 4000, height: 2000,
+    };
+    const blank = createImageSlide('s1', 'image', '');
+    const slide = { ...blank, elements: [], background: { ...blank.background, managedImage: photo } };
+    const low = loadSlideImageResources(slide, { registry });
+    const same = loadSlideImageResources(slide, { registry });
+    const high = loadSlideImageResources(slide, { registry, display: { slideWidth: 12, slideHeight: 6, pixelsPerInch: 96 } });
+    await waitForDecodeCount(2);
+    expect(vi.mocked(acquireDocumentPreviewImage).mock.calls.map(([request]) => request.maxEdgePx)).toEqual([512, 2048]);
+    expect(release).not.toHaveBeenCalled();
+    for (const latch of ControlledImage.decodeLatches) latch.resolve();
+    await Promise.all([low, same, high]);
+    expect(release).toHaveBeenCalledTimes(2);
   });
 
   it('deduplicates in-flight decode work across slide consumers', async () => {

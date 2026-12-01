@@ -67,7 +67,7 @@ export function mapGeneratedSlide(
     ...(entry.spec.layoutReplay ? { layoutReplay: entry.spec.layoutReplay } : {}),
     index,
     layoutKey: resolveGeneratedLayoutKey(entry.spec),
-    background: resolveBackground(entry.spec),
+    background: resolveBackground(entry.spec, defaults.displayAssets),
     elements: mapGeneratedElements(
       entry.slideNumber,
       entry.spec,
@@ -191,7 +191,7 @@ function mapStructuredElement(
       return {
         ...base,
         kind: 'image',
-        assetRef: resolveAssetRef(element.src),
+        assetRef: resolveAssetRef(element.src, defaults.displayAssets),
         fitMode: resolveImageFitMode(element.fitMode),
         ...(element.crop ? { crop: { ...element.crop } } : {}),
         ...(element.focus ? { focus: { ...element.focus } } : {}),
@@ -273,7 +273,7 @@ function mapFreeformElement(
       return [{
         ...base,
         kind: 'image',
-        assetRef: resolveAssetRef(element.src),
+        assetRef: resolveAssetRef(element.src, defaults.displayAssets),
         fitMode: resolveImageFitMode(element.fitMode),
         ...(element.crop ? { crop: { ...element.crop } } : {}),
         ...(element.focus ? { focus: { ...element.focus } } : {}),

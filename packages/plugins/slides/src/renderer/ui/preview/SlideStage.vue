@@ -178,6 +178,8 @@
 </template>
 
 <script setup lang="ts">
+import { useSlidesUiStore } from '../../store/slidesUiStore';
+import { INCHES_TO_PX } from '../../shared/constants';
 import { useStagePointerRouting } from '../../page/orchestration/useStagePointerRouting';
 import { useStageAiPrompt } from '../../page/orchestration/useStageAiPrompt';
 import { useStageToolbarVisibility } from '../../page/orchestration/useStageToolbarVisibility';
@@ -236,6 +238,13 @@ const manualEditingEnabled = useManualEditingEnabled();
 const { manualEditingMessage } = useManualEditingLocalization();
 const { slidesPreviewMessage } = useSlidesPreviewLocalization();
 const { currentSlideRender, renderModel } = storeToRefs(renderStore);
+const zoom = useSlidesUiStore();
+const imageDisplay = computed(() => {
+  const size = renderModel.value?.slideSize;
+  if (!size) return undefined;
+  const scale = zoom.isFitZoom ? zoom.fitZoomLevel : zoom.zoomLevel;
+  return { slideWidth: size.width, slideHeight: size.height, pixelsPerInch: INCHES_TO_PX * scale * window.devicePixelRatio };
+});
 const allRenderSlides = computed(() => renderModel.value?.slides ?? []);
 const {
   displayedSlide,
@@ -245,6 +254,7 @@ const {
   preparationFailed: visualResourcePreparationFailed,
 } = useReadySlideVisualResources({
   targetSlide: currentSlideRender,
+  display: imageDisplay,
   allSlides: allRenderSlides,
 });
 const manualPendingInsertions = computed(() => manualEditingEnabled.value && displayedSlide.value

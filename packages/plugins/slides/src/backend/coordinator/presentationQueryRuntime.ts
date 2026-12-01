@@ -86,7 +86,7 @@ export class PresentationQueryRuntime {
     const [preview, renderModel] = await Promise.all([
       this.deps.engine.buildPreview({ nodeId, version: toSlidesEnginePreviewSnapshot(resolved),
         context: this.createEngineContext('buildPreview', { nodeId, versionId: version.id }) }),
-      this.buildRenderModel(nodeId, { ...version, deckSpec: resolution.deckSpec }, resolution.canEditSourceSelection),
+      this.buildRenderModel(nodeId, { ...version, deckSpec: resolution.deckSpec }, resolution.canEditSourceSelection, true),
     ]);
     const render = { presentationId: renderModel.presentationId, title: renderModel.title, version: renderModel.version,
       sourceKind: renderModel.sourceKind, slideSize: renderModel.slideSize, capabilities: renderModel.capabilities };
@@ -239,6 +239,7 @@ export class PresentationQueryRuntime {
     nodeId: string,
     version: SlidesEngineRenderModelSnapshot,
     canEditSourceSelection: boolean,
+    displayImages = false,
   ): Promise<PresentationRenderModel> {
     const projectId = await this.resolvePresentationProjectId(nodeId);
     return await this.deps.engine.buildRenderModel({
@@ -249,7 +250,7 @@ export class PresentationQueryRuntime {
         nodeId,
         versionId: version.id,
       }),
-      renderModelOptions: { canEditSourceSelection },
+      renderModelOptions: { canEditSourceSelection, ...(displayImages ? { displayImages: true } : {}) },
     });
   }
 
