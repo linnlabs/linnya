@@ -8,7 +8,7 @@ import { acceptance } from '../../development/features/desktop-probe/acceptance/
 import { startDeterministicOpenAiChatServer } from '../shell-tool/harness/deterministicOpenAiChatServer.mjs';
 import { createEvidence } from '../../test-runner/features/acceptance-evidence/createEvidence.mjs';
 import { installCompatibilitySkill, verifyPluginCompatibility, verifySkillCompatibility } from './interruptedSearchCompatibility.fixture.mjs';
-import { verifyInterruptedSearchRetry } from './interruptedSearchRetry.fixture.mjs';
+import { openCitationUsingKeyboard, verifyInterruptedSearchRetry } from './interruptedSearchRetry.fixture.mjs';
 import { installKnowledgeForScenario } from './knowledgeStore.fixture.mjs';
 import { startCustomCapabilityProtocolServer } from '../../../src/app-hosts/linnya/application/custom-api-onboarding/__tests__/fixtures/customCapabilityProtocolServer.ts';
 
@@ -55,11 +55,12 @@ if (compareRetry) {
   plans.recovery.push(...['cli-resumed', 'original-resumed'].map(id => ({ ...plans.recovery.at(-1), id })));
   plans['retry-catalog'] = ['revoked', 'granted'].map(id => ({ kind: 'assistant_text', id, content: 'catalog observed' }));
 }
-plans['missing-deep-model'] = [
-  { kind: 'tool_call', id: 'missing-deep-model', name: toolName,
-    arguments: { kind: 'fixed', value: { query: 'apple orchard', deep_search: true } } },
-  { kind: 'assistant_text', id: 'deep-model-unavailable-finished', content: 'deep-model-unavailable-finished',
-    expectToolObservation: { id: 'missing-deep-model', includes: 'Run model unavailable' } },
+plans['deep-model-inheritance'] = [
+  { kind: 'tool_call', id: 'deep-search', name: toolName,
+    arguments: { kind: 'fixed', value: { query: 'no matching document', deep_search: true } } },
+  { kind: 'tool_call', id: 'deep-search-assembly', name: 'assemble_documents',
+    arguments: { kind: 'fixed', value: { query: 'no matching document', selected_blocks: [] } } },
+  { kind: 'assistant_text', id: 'deep-search-finished', content: 'deep-search-finished' },
 ];
 for (const id of ['never-installed', 'reinstalled']) {
   plans[id] = [{ kind: 'assistant_text', id, content: `ready-${id}` }];
@@ -187,9 +188,8 @@ async function checkSavedCitation(deleted, label) {
   await run('open', citationConversation);
   const selector = `.conversation-citation-node[data-citation-ref=${JSON.stringify(savedCitation.ref)}]`;
   await run('wait', '--selector', selector);
-  // 插件重装会同步刷新工具卡。等探针截取稳定画面，避免在消息布局换位前发鼠标事件。
   await run('shot');
-  await run('hover', '--selector', selector);
+  await openCitationUsingKeyboard(run, selector);
   await run('wait', '--selector', '.citation-popover .citation-snippet');
   if (deleted) await run('wait', '--selector', '.citation-popover .citation-source-deleted');
   const state = await evaluate(`
@@ -330,16 +330,28 @@ try {
     await run('click', await uiRef('新对话', 'button', 'aside'));
   });
 
-  await evidence.check('未配置深搜固定模型：工具明确失败，父 Agent 仍完成', async () => {
-    await selectModel(modelNames.get('missing-deep-model'));
-    await send('Search the synthetic library with the unconfigured deep model.');
-    await run('wait', '--text', 'deep-model-unavailable-finished');
+  await evidence.check('深搜使用原运行的模型，子运行与父工具均完成', async () => {
+    await selectModel(modelNames.get('deep-model-inheritance'));
+    await send('Use deep search to look for a document with no match.');
+    await run('wait', '--text', 'deep-search-finished');
     const finished = await until(() => readAgentRuns()[0], value => Boolean(value?.end_ts), 'parent completed');
     assert.equal(finished.status, 'completed');
     const events = readEvents(finished.id);
-    assert.ok(events.some(event => event.type === 'tool_output' && event.body.tool_name === toolName &&
-      event.body.status === 'error' && event.body.observation.includes('Run model unavailable')));
-    evidence.json('missing-deep-model', { finished, events });
+    const output = events.find(event => event.type === 'tool_output' && event.body.tool_name === toolName);
+    assert.equal(output?.body.status, 'success');
+    assert.equal(output.body.data.search_strategy, 'deep');
+    const child = db.prepare('SELECT id,status,parent_run_id FROM runs WHERE id=?')
+      .get(output.body.data.subrun_id);
+    assert.equal(child.status, 'completed');
+    assert.equal(child.parent_run_id, finished.id);
+    // 父子都调用同一模型端点，子 Agent 只看到组装等内部工具。
+    const requests = server.observations().filter(row => row.sessionId === 'deep-model-inheritance');
+    assert.equal(requests.length, 3);
+    checkDefaultTools(requests[0], true);
+    assert.ok(requests[1].toolNames.includes('assemble_documents'));
+    assert.ok(!requests[1].toolNames.includes(toolName));
+    checkDefaultTools(requests[2], true);
+    evidence.json('deep-model-inheritance', { finished, child, events, requests });
     await run('shot');
     await run('click', await uiRef('新对话', 'button', 'aside'));
   });
