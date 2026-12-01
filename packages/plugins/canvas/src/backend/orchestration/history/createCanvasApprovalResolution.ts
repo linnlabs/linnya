@@ -9,12 +9,16 @@ import {
   clearCanvasPendingApproval,
   completeCanvasApproval,
 } from '../../features/agentChanges';
+import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
 import type { CanvasAgentApprovalOptions } from '../definitions/canvasAgentApprovals';
+import { createCanvasLedgerCommit } from '../../adapters/createCanvasLedgerCommit';
 /** 批准/拒绝只对可信Renderer公开，重试先读原审批回执。 */
 export function createCanvasApprovalResolution(options: CanvasAgentApprovalOptions) {
+  /** `record` 是界面请求入口给的行动账本登记口：批准后落地的改动执行者是用户、作者是发起这批改动的运行。 */
   function resolveApproval(
     value: CanvasResolveApprovalRequest,
-    now: number
+    now: number,
+    record?: BackendPluginDocumentChangeRecorder
   ): CanvasApprovalResolution {
     const request = CanvasResolveApprovalRequestSchema.parse(value);
     const batch = readCanvasPendingApproval(
@@ -56,12 +60,14 @@ export function createCanvasApprovalResolution(options: CanvasAgentApprovalOptio
         ? { ...operation, baseRevision: expected.get(operation.id) ?? operation.baseRevision }
         : operation
     );
+    const recordLedger = createCanvasLedgerCommit(record, batch.actor.source.runId ?? undefined);
     const commit = options.commit({
       request: { ...batch.request, operations },
       actor: batch.actor,
       now,
-      onCommit() {
+      onCommit(history) {
         completeCanvasApproval(options.database, batch);
+        recordLedger?.(history);
       },
     });
     const result: CanvasApprovalResolution = { kind: 'committed', commit };

@@ -1,6 +1,6 @@
 import type {
   BackendPluginCliContribution,
-  BackendPluginDocumentChange,
+  BackendPluginDocumentChangeRecorder,
 } from '@linnya/plugin-host-contract/backend';
 
 import { acquireBackendPluginCliInvocation } from '../../../plugin-registry/pluginCliInvocationRuntime';
@@ -140,7 +140,7 @@ export async function invokePluginCliContribution(input: {
     // 只有申报写内部数据、且属于某个项目的调用能登记改动：只读命令不该有改动，没有项目也就没有项目文档。
     // 执行者由入口给出，Shell 桥没给就按运行记录得出；项目由这里绑定，插件只给文档与计数。
     const actionLedger = dependencies.actionLedger;
-    let recordDocumentChange: ((change: BackendPluginDocumentChange) => void) | undefined;
+    let recordDocumentChange: BackendPluginDocumentChangeRecorder | undefined;
     if (access.internalDataAccess === 'write' && projectId && actionLedger) {
       const actor = scope.actionActor ?? actionLedger.actorForRun(scope.agentRunId, scope.conversationId);
       recordDocumentChange = change => actionLedger.record(actor, { ...change, projectId });

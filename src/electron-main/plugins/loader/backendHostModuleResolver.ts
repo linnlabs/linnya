@@ -17,6 +17,7 @@ import * as citationSourceRuntime from '../../../plugin-sdk/backend/citationSour
 import * as documentTypeBackendHook from '../../../plugin-sdk/backend/documentTypeBackendHook';
 import * as documentImageAsset from '../../../plugin-sdk/backend/documentImageAsset';
 import * as documentHistory from '../../../plugin-sdk/backend/documentHistory';
+import * as documentChange from '../../../plugin-sdk/backend/documentChange';
 import * as documentVersionDiff from '../../../plugin-sdk/backend/documentVersionDiff';
 import * as conversationProjection from '../../../plugin-sdk/backend/conversationProjection';
 import * as documentReferences from '../../../plugin-sdk/backend/documentReferences';
@@ -79,6 +80,7 @@ const backendHostModules = new Map<string, unknown>([
   ['@plugin/backend/documentTypeBackendHook', documentTypeBackendHook],
   ['@plugin/backend/documentImageAsset', documentImageAsset],
   ['@plugin/backend/documentHistory', documentHistory],
+  ['@plugin/backend/documentChange', documentChange],
   ['@plugin/backend/documentVersionDiff', documentVersionDiff],
   ['@plugin/backend/conversationProjection', conversationProjection],
   ['@plugin/backend/documentReferences', documentReferences],

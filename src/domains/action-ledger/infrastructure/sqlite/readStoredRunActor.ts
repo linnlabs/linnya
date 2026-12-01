@@ -39,3 +39,17 @@ export function readStoredRunActor(db: Database.Database, runId: string, convers
 export function readStoredCommandActor(db: Database.Database, runId: string, conversationId: string | null): ActionActor {
   return readStoredRunActor(db, runId, conversationId) ?? { kind: 'external' };
 }
+
+/**
+ * 作者运行所在的根运行与对话（用户批准某次运行留下的待确认改动时用），按运行记录查出。
+ * 运行记录已随对话删除时返回空：改动仍记作者运行编号，只是按运行和对话查不到这一条。
+ */
+export function readStoredRunScope(
+  db: Database.Database,
+  runId: string,
+): { readonly rootRunId: string; readonly conversationId: string | null } | undefined {
+  const actor = readStoredRunActor(db, runId, null);
+  if (!actor) return undefined;
+  const row = db.prepare<[string], { conversation_id: string }>('SELECT conversation_id FROM runs WHERE id = ?').get(runId);
+  return { rootRunId: actor.rootRunId, conversationId: row?.conversation_id ?? null };
+}

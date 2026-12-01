@@ -6,6 +6,7 @@ import {
   type CanvasSnapshot,
   type CanvasLayoutComputation,
 } from '../../shared';
+import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
 import type { CanvasDatabase } from '../definitions/canvasDatabase';
 import type { CanvasBackendCapabilities } from '../definitions/canvasBackendCapabilities';
 import {
@@ -38,7 +39,11 @@ export function createCanvasArrangementRuntime(
 ) {
   const pending = new Map<string, ArrangementJob>();
   const release = document.onViewClosed(close);
-  function arrange(value: unknown): Promise<ArrangementResult> {
+  /** 计算在事务外；`record` 随最终提交一起入账，计算期间被取消就不登记。 */
+  function arrange(
+    value: unknown,
+    record?: BackendPluginDocumentChangeRecorder
+  ): Promise<ArrangementResult> {
     const input = CanvasArrangeRequestSchema.parse(value);
     document.read(input.documentId);
     const key = JSON.stringify([input.documentId, input.viewId, input.requestId]);
@@ -107,7 +112,8 @@ export function createCanvasArrangementRuntime(
           layoutGroups: bound.layoutGroups,
         },
         input.viewId,
-        input.historyGroupId
+        input.historyGroupId,
+        record
       );
       return {
         commit,

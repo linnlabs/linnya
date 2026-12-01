@@ -51,7 +51,7 @@ inspection、quality、截图等窄领域能力；数据库 projection 仍须沿
   标出执行者；Shell 里的 Linnya Agent 调用时没有它。它是显示标签，插件不得据此放宽或收紧任何能力；
 - 申报 `internalDataAccess: write` 的命令，`execute` 上下文另有 `recordDocumentChange`：改了用户文档时在自己的
   提交事务里调用，登记进 Host 的[行动账本](../../../src/domains/action-ledger/README.md)，项目概览与按运行查改动
-  据此说出是谁改的。只给文档 ID、文档类型、`create` / `update` 与可选的部分、版本引用、计数；执行者和项目由 Host
+  据此说出是谁改的（界面请求入口给的是同一种登记口，见 [10 IPC](./10-ipc.md)）。只给文档 ID、文档类型、`create` / `update` 与可选的部分、版本引用、计数；执行者和项目由 Host
   按入口绑定，插件不能自报。它同步写入 `hostContext` 给的同一个数据库连接，随插件事务提交或回滚；只在确有改动时调用，
   重试命中旧回执、试运行都不登记。没有行动账本的宿主（standalone 等）不提供；
 - result 只包含有界 `exitCode/stdout/stderr`，业务错误仍使用插件自己的稳定 code。

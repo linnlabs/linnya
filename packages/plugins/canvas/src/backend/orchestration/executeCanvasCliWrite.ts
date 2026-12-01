@@ -2,16 +2,15 @@ import { prepareCanvasCliArrangement } from './prepareCanvasCliArrangement';
 import { JsonValueSchema } from '@app/schemas';
 import { CanvasCliBatchSchema, CANVAS_CLI_VERSION } from '../../shared/cli/definitions/canvasCli';
 import {
-  CANVAS_DOCUMENT_TYPE,
   CanvasCommitRequestSchema,
   type CanvasLayoutDiagnostic,
   type CanvasLayoutComputation,
 } from '../../shared';
 import { readCanvasInputFile, type CanvasCliCommand } from '../features/canvasCli';
 import { prepareCanvasWrite } from '../features/canvasWrite';
-import type { CanvasHistoryCommitInput } from '../features/canvasCommit';
 import { findCanvasSectionOverlaps } from '../features/canvasQuery';
 import { createCanvasWritePreparationPorts } from '../adapters/createCanvasWritePreparationPorts';
+import { createCanvasLedgerCommit } from '../adapters/createCanvasLedgerCommit';
 import type { CanvasCliScope, CanvasCliServices } from './definitions/canvasCliExecution';
 
 export async function executeCanvasCliWrite(
@@ -115,7 +114,7 @@ export async function executeCanvasCliWrite(
     now: Date.now(),
     intent: prepared.arrange ? 'arrange' : 'apply',
     payloadIdentity,
-    onCommit: recordCanvasCliChange(scope),
+    onCommit: createCanvasLedgerCommit(scope.context.recordDocumentChange),
   });
   // 分区长大压到邻区时提醒 Agent 只整理分区；提交本身不自动推开。
   const overlaps =
@@ -130,23 +129,6 @@ export async function executeCanvasCliWrite(
     diagnostics: [...diagnostics, ...overlaps],
     computation,
     replayed: false,
-  };
-}
-/**
- * 与画布内容同一事务登记进 Host 的行动账本，项目概览与按运行查改动才说得出是谁改了这张画布；
- * 执行者由 Host 按入口绑定，账本写不进去时整批回滚。撤回与审阅仍按画布自己的改动组，账本只记身份与计数。
- */
-function recordCanvasCliChange(scope: CanvasCliScope) {
-  return (history: CanvasHistoryCommitInput) => {
-    if (!history.plan.changes.length) return;
-    scope.context.recordDocumentChange?.({
-      documentId: scope.documentId,
-      documentType: CANVAS_DOCUMENT_TYPE,
-      action: 'update',
-      beforeRef: String(history.before.sequence),
-      afterRef: String(history.plan.state.sequence),
-      summary: { elements: new Set(history.plan.changes.map(change => change.id)).size },
-    });
   };
 }
 /** dry-run 只回本批改动到的元素：卡给出预测的位置与大小，连线只给身份。 */
