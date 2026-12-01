@@ -165,6 +165,15 @@ try {
       infiniteHasWarning: true,
       infiniteTruncatedFalse: true,
     },
+    // 页面本身不滚动、正文在嵌套面板里：从视口中线找到面板并滚动；前端渲染的短页渲染完成后返回正文与链接，并提示页面本身就短。
+    sparseAndNestedPages: {
+      nestedHasMore: true,
+      nestedWarnings: [],
+      csrShortKind: 'read',
+      csrShortHasText: true,
+      csrShortHasLinks: true,
+      csrShortWarnings: ['content_too_short', 'sparse_rendered_page'],
+    },
     heavyBlockingAndOnerror: {
       heavyRequestsZero: true,
       onerrorPreservedImage: true,

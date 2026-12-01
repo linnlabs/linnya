@@ -195,6 +195,10 @@ export function buildWebReadObservation(params: BuildWebReadObservationParams): 
           ...(params.warnings.includes('lazy_content_incomplete') || params.warnings.includes('capture_truncated')
             ? ['The page had more content than was captured (items changed while scrolling, more content was loading, or the capture size limit was reached). Treat lists and tables here as partial; do not conclude that something is absent from the page.']
             : []),
+          // 渲染完成且请求都已安静：页面本身就短。说清这一点，模型才不会反复重读同一页等它“加载完”。
+          ...(params.warnings.includes('sparse_rendered_page')
+            ? ['The page finished rendering and its requests went quiet, but it has very little main text: the page itself is short, not still loading. Reading it again will not add more. If you need more, follow the listed links or look for another source.']
+            : []),
         ]
       : []),
     '',

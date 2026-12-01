@@ -3,6 +3,7 @@ import {
   RENDER_DATA_QUIET_MS,
   RENDER_MAIN_QUIET_MS,
   RENDER_PAGE_LOAD_QUIET_MS,
+  RENDER_SPARSE_PAGE_MIN_MAIN_CHARS,
   assessRenderReadiness,
   assessRenderReadinessDetailed,
   type RenderReadinessFacts,
@@ -64,6 +65,19 @@ describe('渲染就绪判断', () => {
     expect(assessRenderReadiness(facts({ sample: APP_SHELL, sawDataRequest: true, dataQuietMs: RENDER_DATA_QUIET_MS - 1 })))
       .toBe('wait');
     expect(assessRenderReadiness(facts({ sample: APP_SHELL, deadlineReached: true, dataRequestsInFlight: 2 })))
+      .toBe('app_shell_not_rendered');
+  });
+
+  it('应用渲染完、请求都已安静，主区只有几十个字：当作本来就短的页面返回，不报未渲染；还在等数据或预算耗尽时不这样判', () => {
+    const sparse = { ...APP_SHELL, textLength: RENDER_SPARSE_PAGE_MIN_MAIN_CHARS, mainTextLength: RENDER_SPARSE_PAGE_MIN_MAIN_CHARS };
+    expect(assessRenderReadinessDetailed(facts({ sample: sparse, sawDataRequest: true })))
+      .toEqual({ decision: 'ready', reason: 'app_shell_settled_sparse' });
+    const loading = { ...sparse, mainTextLength: RENDER_SPARSE_PAGE_MIN_MAIN_CHARS - 1 };
+    expect(assessRenderReadinessDetailed(facts({ sample: loading, sawDataRequest: true })))
+      .toEqual({ decision: 'app_shell_not_rendered', reason: 'app_shell_settled_blank' });
+    expect(assessRenderReadiness(facts({ sample: sparse, sawDataRequest: true, dataRequestsInFlight: 1, dataQuietMs: 0 })))
+      .toBe('wait');
+    expect(assessRenderReadiness(facts({ sample: sparse, sawDataRequest: true, deadlineReached: true })))
       .toBe('app_shell_not_rendered');
   });
 
