@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import type { DocumentTypeBackendDatabase } from '@plugin/backend/documentTypeBackendHook';
 
@@ -24,12 +25,8 @@ export function adaptDocumentTypeBackendDatabase(
       };
     },
     transaction(fn) {
-      const transaction = db.transaction(fn);
-      return {
-        immediate() {
-          transaction.immediate();
-        },
-      };
+      const immediate = createWorkspaceWriteTransaction(db, fn);
+      return { immediate };
     },
   };
 }

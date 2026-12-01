@@ -3,6 +3,9 @@ import type { DeckSpec, RunAdvanceProvider } from '@plugin/slides/shared';
 import { RenderModelMapper } from '../engine/parser/RenderModelMapper';
 import { applyTextLayoutToRenderModel } from '../engine/text/renderModelTextLayout';
 import { applyFreeformTransform, toLocalFreeformBox } from '../engine/shared/freeformTransform';
+import { compileFlexInput } from '../codegen/compose/flex-layout/FlexLayoutCompiler';
+import { initYoga } from '../codegen/compose/flex-layout/YogaAdapter';
+import { buildDeckSpecFromDirectInput } from '../codegen/compose/presentationComposeInput';
 import { SpatialAnalyzer } from '../engine/quality/SpatialAnalyzer';
 import { classifyOverlap } from '../engine/quality/SpatialSemantics';
 import { buildToolFeedbackPayload } from '../tools/inspectFeedback/feedbackPayload';
@@ -28,6 +31,31 @@ async function inspect(deck: DeckSpec) {
 }
 
 describe('quality geometry provenance', () => {
+  it('locates finalized flow text crossing a fixed card and clears it when the card grows', async () => {
+    await initYoga();
+    const compiled = compileFlexInput({
+      title: 'Fixed card',
+      slides: [2.2, 2.9].map(height => ({
+        _type: 'Slide',
+        children: [{
+          _type: 'View', flexDirection: 'column', width: 4.4, height, padding: 0.08,
+          children: [
+            { _type: 'Text', content: '工作卡', fontSize: 18, height: 1.38 },
+            { _type: 'Text', content: '第一行记录进度\n第二行说明工作\n第三行确认交付', fontSize: 14, lineHeight: 1.4, flex: 1 },
+          ],
+        }],
+      })),
+    });
+    if (!compiled.input) throw new Error(compiled.error);
+    const { feedback } = await inspect(buildDeckSpecFromDirectInput(compiled.input));
+    const outside = feedback.findings.filter(finding => finding.code === 'descendant_outside_computed_parent');
+    expect(outside).toHaveLength(1);
+    expect(outside[0]).toMatchObject({
+      slides: [1],
+      evidence: { parent: { kind: 'layout_container' }, descendants: [{ label: expect.stringContaining('第三行') }], overflowSides: ['bottom'] },
+    });
+  });
+
   it('preserves intrinsic freeform width without suppressing genuine small overflow', async () => {
     const content = 'Reproducible label';
     const measuredWidth = content.length * advance + 0.2;

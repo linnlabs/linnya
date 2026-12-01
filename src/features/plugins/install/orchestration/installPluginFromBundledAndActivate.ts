@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import fs from 'node:fs';
 import type Database from 'better-sqlite3';
 import type { PluginId, PluginMeta, PluginOperationErrorCode } from '@app/schemas';
@@ -108,7 +109,7 @@ export function installPluginFromBundledAndActivate(
   const activation = {
     db: options.db, userPluginRoot: options.userPluginRoot, pluginId: candidate.pluginId, version: candidate.version,
   };
-  const commitInstallation = options.db.transaction(() => {
+  const commitInstallation = createWorkspaceWriteTransaction(options.db, () => {
     // 先前的三张表彼此独立提交；现在 SIGKILL 也只能看见完整旧态或可恢复的新态。
     stateService.setInstalled(options.pluginId, true, options.knownPlugins);
     const upgradePlan = options.resolveUpgradePlan({

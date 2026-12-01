@@ -37,6 +37,13 @@ const GIT_LS_FILES_MESSAGE = [
   '只要工作区实际存在的自有文件时用 listWorkingTreePaths。',
 ].join('');
 
+// 只读快照显式选 deferred。插件历史窄端口只开放 immediate，宿主在实现端统一取得写锁。
+const sqliteTransactionCall = 'CallExpression[callee.property.name="transaction"]';
+const readSnapshot = ':not(MemberExpression[property.name="deferred"] > CallExpression.object)';
+const explicitWrite = ':not(MemberExpression[property.name="immediate"] > CallExpression.object)';
+const transactionTestFiles = ['**/__tests__/**', '**/testkit/**', '**/test-utils/**', '**/testing/**', '**/fixtures/**', '**/*.test.*', '**/*.spec.*'];
+const sqliteWriteMessage = '工作区写事务使用 createWorkspaceWriteTransaction；只读快照显式使用 deferred。';
+
 export default [
   {
     ignores: [
@@ -199,6 +206,34 @@ export default [
           ],
         },
       ],
+    },
+  },
+  {
+    files: ['src/**/*.ts'],
+    ignores: [...transactionTestFiles, 'src/infra/sqlite/workspaceWriteTransaction.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: sqliteTransactionCall + readSnapshot,
+        message: sqliteWriteMessage,
+      }],
+    },
+  },
+  {
+    // 定时任务调用的是领域端口；只有对应的 SQLite adapter 能决定取锁方式。
+    files: ['src/app-hosts/linnya/application/scheduled-tasks/orchestration/createScheduledTask{Scheduler,s}.ts'],
+    rules: { 'no-restricted-syntax': ['error', {
+      selector: sqliteTransactionCall + readSnapshot + ':not([callee.object.name="store"])',
+      message: sqliteWriteMessage,
+    }] },
+  },
+  {
+    files: ['packages/plugins/*/src/backend/**/*.ts'],
+    ignores: transactionTestFiles,
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: sqliteTransactionCall + readSnapshot + explicitWrite,
+        message: '插件写事务使用宿主写事务入口或公开数据库端口的 immediate；只读快照使用 deferred。',
+      }],
     },
   },
   {

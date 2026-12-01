@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import type { ProjectMutationPublisher } from '../../../definitions/projectMutationPublisher';
 import { v4 as uuidv4 } from 'uuid';
@@ -27,7 +28,7 @@ import {
 
 /** 绑定当前 Backend 的数据库；Project 不解析路径，也不创建新的数据库连接。 */
 export function createProjectLifecycle(db: Database.Database, publisher?: ProjectMutationPublisher): ProjectLifecyclePort {
-  const insert = db.transaction(
+  const insert = createWorkspaceWriteTransaction(db,
     (name: string, description: string | undefined, systemRole: ProjectSystemRole | null) => {
       const existing = readProjectByName(db, name);
       assertProjectNameAvailable(existing?.deleted_at === null ? existing : undefined);
@@ -68,7 +69,7 @@ export function createProjectLifecycle(db: Database.Database, publisher?: Projec
     list: () => readProjects(db).map(toProjectRecord),
     update(projectId, input) {
       const parsed = ProjectUpdateInputSchema.parse(input);
-      db.transaction(() => {
+      createWorkspaceWriteTransaction(db, () => {
         const current = readProject(db, projectId);
         const named = parsed.name === undefined ? undefined : readProjectByName(db, parsed.name);
         assertProjectNameAvailable(named, projectId);
@@ -82,14 +83,14 @@ export function createProjectLifecycle(db: Database.Database, publisher?: Projec
       publisher?.publish({ type: 'project.updated', mutationId: uuidv4(), projectId });
     },
     deleteEmpty(projectId) {
-      db.transaction(() => {
+      createWorkspaceWriteTransaction(db, () => {
         assertProjectDeletable(toProjectRecord(readProject(db, projectId)));
         deleteEmptyProjectRecord(db, projectId);
       })();
       publisher?.publish({ type: 'project.deleted', mutationId: uuidv4(), projectId });
     },
     delete(projectId) {
-      db.transaction(() => {
+      createWorkspaceWriteTransaction(db, () => {
         const project = toProjectRecord(readProject(db, projectId));
         assertProjectDeletable(project);
         // 保留现有物理删除合同。Conversation 的解除关联由其 FK 持有，不能宣称完整删除会话。

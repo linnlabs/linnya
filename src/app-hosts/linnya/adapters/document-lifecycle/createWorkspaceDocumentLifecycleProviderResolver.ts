@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import { recordScopedDocumentAction } from 'src/domains/action-ledger';
 import { createMarkdownDocumentStore } from '../../application/markdown-image-assets';
 import type Database from 'better-sqlite3';
@@ -53,7 +54,7 @@ function createMarkdownLifecycleProvider(params: {
     disabledMessage: 'Markdown 是永久启用的内建文档类型。',
     create: async request => {
       let documentId = '';
-      params.db.transaction(() => {
+      createWorkspaceWriteTransaction(params.db, () => {
         documentId = params.workspaceService.createDocument(
           request.projectId,
           request.name,
@@ -62,12 +63,12 @@ function createMarkdownLifecycleProvider(params: {
         );
         documentStore.createDocument(documentId, createDefaultMarkdownDocument());
         recordScopedDocumentAction(params.db, { projectId: request.projectId, documentId, documentType: 'document', action: 'create' });
-      }).immediate();
+      })();
       return { documentId };
     },
     duplicate: async request => {
       let documentId = '';
-      params.db.transaction(() => {
+      createWorkspaceWriteTransaction(params.db, () => {
         const content = documentStore.getDocument(request.sourceDocumentId);
         documentId = params.workspaceService.createDocument(
           request.projectId,
@@ -77,7 +78,7 @@ function createMarkdownLifecycleProvider(params: {
         );
         documentStore.createDocument(documentId, content);
         recordScopedDocumentAction(params.db, { projectId: request.projectId, documentId, documentType: 'document', action: 'create' });
-      }).immediate();
+      })();
       return { documentId };
     },
   };

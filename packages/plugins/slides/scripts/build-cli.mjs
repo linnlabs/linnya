@@ -27,6 +27,7 @@ const hostBackendAliases = [
   'toolRuntime',
   'workspaceRuntime',
   'workspaceDatabasePath',
+  'workspaceWriteTransaction',
   'workspaceDocumentProjection',
 ].map(
   moduleName =>

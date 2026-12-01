@@ -1,3 +1,4 @@
+import { withContendingWorkspaceWriter } from '../../../../infra/sqlite/testkit/withContendingWorkspaceWriter';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import type { WorkspaceMutationEvent } from '@app/schemas';
@@ -43,6 +44,18 @@ function lastEvent(events: readonly WorkspaceMutationEvent[]): WorkspaceMutation
 }
 
 describe('WorkspaceService mutation events', () => {
+  it('索引 Worker 写库时，文件夹与子文档在同一事务中删除', async () => {
+    await withContendingWorkspaceWriter((db, arm) => {
+      createWorkspaceSchema(db);
+      const service = new WorkspaceService(db);
+      const folder = service.createFolder('project-1', '资料');
+      const page = service.createDocument('project-1', '记录.md', folder);
+      arm(/UPDATE workspace_nodes SET deleted_at/iu);
+      expect(new Set(service.deleteNode(folder))).toEqual(new Set([folder, page]));
+      expect(db.prepare('SELECT COUNT(*) AS n FROM workspace_nodes WHERE deleted_at IS NOT NULL').get()).toEqual({ n: 2 });
+    });
+  });
+
   it('publishes node structure mutations after the final database state is visible', async () => {
     const db = new Database(':memory:');
     createWorkspaceSchema(db);

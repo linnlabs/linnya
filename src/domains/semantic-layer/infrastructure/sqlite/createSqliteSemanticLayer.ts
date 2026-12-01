@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 
@@ -277,7 +278,7 @@ export function createSqliteSemanticLayer(
     action: ActionLedgerAction,
     change: (current: ObjectDraft) => ObjectDraft
   ): SemanticObjectState {
-    return db.transaction((): SemanticObjectState => {
+    return createWorkspaceWriteTransaction(db, (): SemanticObjectState => {
       const document = admitDocument(write.projectId, write.ref, true);
       const current = readDraft(write.ref);
       if (current.revision !== write.expectedRevision) {
@@ -326,7 +327,7 @@ export function createSqliteSemanticLayer(
         });
       }
       return project(write.ref, revision, next);
-    }).immediate();
+    })();
   }
 
   const schemaChanges = createSqliteSemanticSchemaChanges({
@@ -397,7 +398,7 @@ export function createSqliteSemanticLayer(
     },
 
     defineProperty(input: DefineSemanticPropertyInput): SemanticPropertyDefinition {
-      return db.transaction((): SemanticPropertyDefinition => {
+      return createWorkspaceWriteTransaction(db, (): SemanticPropertyDefinition => {
         const name = cleanSemanticName(input.name);
         // 带点的名称留给插件字段（`slides.pageCount`），用户和 Agent 新建的字段不能占用。
         if (name.includes('.')) {
@@ -431,11 +432,11 @@ export function createSqliteSemanticLayer(
           VALUES (?, ?, ?, ?, ?, NULL, ?)
         `).run(property.id, name, semanticNameKey(name), property.valueType, JSON.stringify(property.options), property.createdAt);
         return property;
-      }).immediate();
+      })();
     },
 
     defineTag(input: DefineSemanticTagInput): SemanticTagDefinition {
-      return db.transaction((): SemanticTagDefinition => {
+      return createWorkspaceWriteTransaction(db, (): SemanticTagDefinition => {
         const name = cleanSemanticName(input.name);
         assertNewName('tag', name, tags(), input.allowSimilar === true);
         const fields = normalizeFields(input.fields ?? [], properties());
@@ -448,16 +449,16 @@ export function createSqliteSemanticLayer(
         `).run(tag.id, name, semanticNameKey(name), tag.createdAt, by.kind, by.conversationId, by.agentId, by.rootAgentId);
         writeTagFields(tag.id, fields);
         return tags().find(item => item.id === tag.id) ?? { ...tag, fields: [] };
-      }).immediate();
+      })();
     },
 
     /** 替换标签带的字段。对象的字段随之实时变化；已存的值不动，字段移回来时恢复显示。 */
     setTagFields(tagIdOrName: string, fields: readonly SemanticTagField[]): SemanticTagDefinition {
-      return db.transaction((): SemanticTagDefinition => {
+      return createWorkspaceWriteTransaction(db, (): SemanticTagDefinition => {
         const tag = resolveTag(tags(), tagIdOrName);
         writeTagFields(tag.id, normalizeFields(fields, properties()));
         return resolveTag(tags(), tag.id);
-      }).immediate();
+      })();
     },
 
     readObject(projectId: string, ref: SemanticObjectRef): SemanticObjectState {

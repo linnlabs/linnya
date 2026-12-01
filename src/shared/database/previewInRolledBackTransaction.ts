@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 
 const ROLLBACK = Symbol('preview rollback');
@@ -11,10 +12,10 @@ const ROLLBACK = Symbol('preview rollback');
 export function previewInRolledBackTransaction<T>(db: Database.Database, run: () => T): T {
   const holder: { result?: { readonly value: T } } = {};
   try {
-    db.transaction(() => {
+    createWorkspaceWriteTransaction(db, () => {
       holder.result = { value: run() };
       throw ROLLBACK;
-    }).immediate();
+    })();
   } catch (error) {
     if (error !== ROLLBACK) throw error;
   }

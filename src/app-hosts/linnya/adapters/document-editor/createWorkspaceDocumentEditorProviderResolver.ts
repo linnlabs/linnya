@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import { recordScopedDocumentAction } from 'src/domains/action-ledger';
 import { createMarkdownDocumentStore } from '../../application/markdown-image-assets';
 import type Database from 'better-sqlite3';
@@ -54,7 +55,7 @@ export function createWorkspaceDocumentEditorProviderResolver(params: {
       ...(registeredHook.writeEditorDocument
         ? {
             write: async (identity, content) => {
-              return params.db.transaction(() => {
+              return createWorkspaceWriteTransaction(params.db, () => {
                 const result = enabledHook?.writeEditorDocument?.({
                   db: hookDb,
                   documentId: identity.documentId,
@@ -69,7 +70,7 @@ export function createWorkspaceDocumentEditorProviderResolver(params: {
                   ...(result.versionNumber === undefined ? {} : { afterRef: String(result.versionNumber) }),
                 });
                 return result;
-              }).immediate();
+              })();
             },
           }
         : {}),

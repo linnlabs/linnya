@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import {
   SemanticSchemaChangeSummarySchema,
@@ -295,7 +296,7 @@ export function previewSemanticSchemaOperation(db: Database.Database, operation:
 /** 执行一次改动：语义层的改动和保存的筛选的改写在同一事务里；筛选改写前后的定义附在这批改动上。 */
 export function applySemanticSchemaOperation(db: Database.Database, operation: SemanticSchemaOperation): SemanticSchemaChangeItem {
   const layer = layerOf(db);
-  const change = db.transaction((): SemanticSchemaChange => {
+  const change = createWorkspaceWriteTransaction(db, (): SemanticSchemaChange => {
     const rewrite = rewriteFor(layer, operation);
     const result = runOperation(layer, operation);
     if (rewrite === null) return result;
@@ -309,14 +310,14 @@ export function applySemanticSchemaOperation(db: Database.Database, operation: S
     }
     if (records.length) layer.attachToChange(result.id, SAVED_FILTERS_KEY, records);
     return layer.readChange(result.id);
-  }).immediate();
+  })();
   return changeItem(change, conversationTitles(db, [change.actor.conversationId]));
 }
 
 /** 整批撤回；保存的筛选之后又被改过的不恢复，返回跳过的个数。 */
 export function undoSemanticSchemaChange(db: Database.Database, changeId: string): { change: SemanticSchemaChangeItem; savedFiltersSkipped: number } {
   const layer = layerOf(db);
-  return db.transaction(() => {
+  return createWorkspaceWriteTransaction(db, () => {
     const { change } = layer.undoChange(changeId);
     const store = createSqliteSavedFilterStore(db);
     const current = new Map(store.listAll().map(item => [item.filter.id, item.filter.definition]));
@@ -330,7 +331,7 @@ export function undoSemanticSchemaChange(db: Database.Database, changeId: string
       store.replaceDefinition(record.project_id, record.id, record.before);
     }
     return { change: changeItem(change, conversationTitles(db, [change.actor.conversationId])), savedFiltersSkipped: skipped };
-  }).immediate();
+  })();
 }
 
 function failure(error: SemanticLayerError): SemanticSchemaManageResult {

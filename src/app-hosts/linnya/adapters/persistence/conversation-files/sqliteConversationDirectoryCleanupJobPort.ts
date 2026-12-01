@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 
 import {
@@ -83,7 +84,7 @@ implements ConversationDirectoryCleanupJobPort {
     requested: ConversationDirectoryCleanupJob,
   ): Promise<ConversationDirectoryCleanupJobBeginResult> {
     try {
-      const transaction = this.db.transaction(() => {
+      const transaction = createWorkspaceWriteTransaction(this.db, () => {
         // 读取与合并必须在同一事务内完成，否则并发的清理/删除请求可能丢失较强的删除意图。
         const existing = this.readStored(requested.conversationId, 'begin');
         const resolution = resolveConversationDirectoryCleanupJobBegin({
@@ -165,7 +166,7 @@ implements ConversationDirectoryCleanupJobPort {
     readonly failure: ConversationDirectoryCleanupFailure;
   }): Promise<ConversationDirectoryCleanupJob | null> {
     try {
-      const transaction = this.db.transaction(() => {
+      const transaction = createWorkspaceWriteTransaction(this.db, () => {
         // jobId 区分同一对话的前后两代任务；operation 再隔离同一代任务升级前的旧 worker。
         const existing = this.readStored(input.conversationId, 'record_failure');
         const updated = advanceConversationDirectoryCleanupFailure({

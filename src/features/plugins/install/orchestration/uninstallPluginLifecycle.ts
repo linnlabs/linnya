@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import fs from 'node:fs';
 import path from 'node:path';
 import type Database from 'better-sqlite3';
@@ -109,7 +110,7 @@ export function uninstallPluginLifecycle(
     const activeService = new PluginActiveVersionService(options.db);
     const pluginInstallDir = resolvePluginInstallDir(options.userPluginRoot, options.pluginId);
     // SQLite 卸载事实一次提交。提交后磁盘收尾可重入，绝不因进程中断丢失主动卸载意图。
-    options.db.transaction(() => {
+    createWorkspaceWriteTransaction(options.db, () => {
       stateService.setInstalled(options.pluginId, false, options.knownPlugins);
       stateService.setUserRemoved(options.pluginId, true);
       activeService.removeRecord(options.pluginId);

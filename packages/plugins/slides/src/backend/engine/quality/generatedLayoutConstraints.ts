@@ -3,12 +3,15 @@ import type {
   GeneratedLayoutComputedRatios,
   GeneratedLayoutConstraintNode,
   GeneratedLayoutDeclaredConstraints,
+  GeneratedLayoutConstraintEvidence,
   SlideElementInfo,
 } from '@plugin/slides/shared';
 import type {
   DiagnosticNodeRef,
   QualityDiagnosticDraft,
 } from './definitions';
+import { hasDecorativeRole } from './SpatialSemantics';
+import { buildFinalTextLineOccupancies } from './functions/buildTextLineOccupancy';
 import { buildDiagnosticNodeRef } from './functions/buildDiagnosticNodeRef';
 
 type PositionedElement = SlideElementInfo & {
@@ -161,14 +164,12 @@ function lintComputedParentOverflow(
 
   for (const element of elements) {
     const trace = element.layoutConstraintEvidence;
-    if (!trace || trace.positionMode !== 'absolute' || trace.parent.kind === 'slide') continue;
+    if (!trace || trace.parent.kind === 'slide') continue;
     if (element.type === 'shape' && !element.text) continue;
 
-    const overflowSides = computedParentOverflowSides(
-      trace.finalBox,
-      trace.parent.finalBox,
-      PARENT_OVERFLOW_TOLERANCE_INCHES,
-    );
+    const overflowSides = trace.positionMode === 'absolute'
+      ? computedParentOverflowSides(trace.finalBox, trace.parent.finalBox, PARENT_OVERFLOW_TOLERANCE_INCHES)
+      : fixedParentTextOverflowSides(element, trace);
     if (overflowSides.length === 0) continue;
 
     const candidateGroups = [
@@ -213,6 +214,22 @@ function lintComputedParentOverflow(
       clipSemantics: 'visible',
     },
   }));
+}
+
+function fixedParentTextOverflowSides(
+  element: PositionedElement,
+  trace: GeneratedLayoutConstraintEvidence,
+): Array<'top' | 'bottom'> {
+  if (element.type !== 'text' || trace.parentConstraint?.declared.heightInches === undefined
+    || element.rotation || hasDecorativeRole(element.semanticRole)) return [];
+
+  // Yoga 分配的文字框仍可能完全在父框内。排版会按内容增高，只比较实际字行占位，避免把空白外框报成正文越界。
+  const lines = buildFinalTextLineOccupancies(element);
+  const parent = trace.parent.finalBox;
+  const sides: Array<'top' | 'bottom'> = [];
+  if (lines.some(({ box }) => box.y < parent.y - PARENT_OVERFLOW_TOLERANCE_INCHES)) sides.push('top');
+  if (lines.some(({ box }) => box.y + box.h > parent.y + parent.h + PARENT_OVERFLOW_TOLERANCE_INCHES)) sides.push('bottom');
+  return sides;
 }
 
 function findRootCauseKey(
