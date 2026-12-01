@@ -84,7 +84,6 @@ function unitFor(plan: LocalCiPlan, options: LaneOptions, steps: readonly number
  * 分片步骤合并为一次覆盖全部分片的 vitest 运行。任何其他差异都不合并，各组合照常独立执行。
  */
 function mergeShardLanes(plan: LocalCiPlan, lanes: readonly RawLane[], options: LaneOptions): LocalCiLane | null {
-  const { testWorkers } = options;
   if (lanes.length < 2) return null;
   const length = lanes[0]!.steps.length;
   if (lanes.some(lane => lane.steps.length !== length)) return null;
@@ -111,6 +110,8 @@ function mergeShardLanes(plan: LocalCiPlan, lanes: readonly RawLane[], options: 
     const shardIndices = shards.map(shard => shard!.index);
     if (!sameRun || !coversEveryShard(shardIndices, total)) return null;
     const order = indices.map((index, at) => ({ index, shard: shardIndices[at]! })).sort((left, right) => left.shard - right.shard);
+    // 对负载敏感的分片合并后既独占步骤，也在 Vitest 内逐个文件执行。
+    const testWorkers = classifyLocalCiStep(first, options.schedule).kind === 'loadSensitive' ? 1 : options.testWorkers;
     const shardMerge: LocalCiShardMerge = {
       shards: order.map(item => item.shard),
       total,

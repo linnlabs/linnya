@@ -117,9 +117,9 @@ knowledge-base/
 └── SOFT_KNOWLEDGE_GRAPH.md                 # 📘 软知识图谱架构与实现细节 (Deep Dive)
 ```
 
-`document-read` 只拥有 Knowledge 阅读事实和 canonical citation 组装，不依赖 Evidence 存储。Linnya Tool
+`document-read` 只拥有 Knowledge 阅读事实和 canonical citation 组装，不依赖 Evidence 存储。知识库工具
 adapter 在 owner result 通过 strict schema 后负责把 Agent 实际看到的 glance/full 内容投影为
-Knowledge 自有 capture DTO；只有 `src/tools/knowledgebase/evidence/knowledgeEvidenceBundleAdapter.ts`
+Knowledge 自有 capture DTO；只有 [知识库 Evidence adapter](tools/evidence/knowledgeEvidenceBundleAdapter.ts)
 可以再映射为 Evidence write command。这是跨 domain 的 app-level 组合，不应下沉进本 feature。
 
 `shared/agent-observation` 是 Knowledge domain 内搜索与阅读共同使用的模型安全边界：owner 生成的 canonical

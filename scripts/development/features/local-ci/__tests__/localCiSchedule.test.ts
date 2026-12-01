@@ -120,17 +120,22 @@ describe('仓库工作流的调度声明', () => {
     expect(fingerprints[0]).toBe(fingerprints[1]);
   });
 
-  it('公共测试的全部分片合并为一次运行，覆盖每个分片', () => {
+  it('常规与真实 CLI 两组各合并全部分片，真实进程独占且仅用一个 worker', () => {
     const plan = buildLocalCiPlan(workflows);
     const merged = buildLocalCiLanes(plan, { testWorkers: 12 })
       .flatMap(lane => lane.units)
       .filter(unit => unit.shardMerge);
-    expect(merged).toHaveLength(1);
-    const [unit] = merged;
-    expect(coversEveryShard(unit!.shardMerge!.shards, unit!.shardMerge!.total)).toBe(true);
+    expect(merged.map(unit => [unit.kind, unit.shardMerge?.testWorkers])).toEqual([
+      ['test', 12], ['loadSensitive', 1],
+    ]);
+    for (const unit of merged) {
+      const merge = unit.shardMerge!;
+      expect(coversEveryShard(merge.shards, merge.total)).toBe(true);
+      expect(unit.command).not.toContain('--shard');
+      expect(unit.command).toContain(`--maxWorkers=${merge.testWorkers}`);
+    }
     const shardSteps = plan.steps.filter(step => step.job === 'test-shards' && step.command?.includes('--shard='));
-    expect(unit!.steps.map(index => plan.steps[index]!.key).sort()).toEqual(shardSteps.map(step => step.key).sort());
-    expect(unit!.command).not.toContain('--shard');
+    expect(merged.flatMap(unit => unit.steps.map(i => plan.steps[i]!.key)).sort()).toEqual(shardSteps.map(step => step.key).sort());
   });
 });
 

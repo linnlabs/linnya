@@ -255,7 +255,7 @@ table (顶级表格节点)
                 └── inline* (文本和行内格式)
 ```
 
-**横向滚动实现**：通过纯 CSS 方案实现，利用 RootBlock 的 `.root-block > .content` 容器作为滚动容器，无需额外的包装节点。详见 `apps/renderer/app/styles/layout/block-layout.css`。
+**横向滚动实现**：通过纯 CSS 方案实现，利用 RootBlock 的 `.root-block > .content` 容器作为滚动容器，无需额外的包装节点。详见 [编辑器块布局样式](../../styles/layout/block-layout.css)。
 
 ### 核心节点特性
 

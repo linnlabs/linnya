@@ -7,7 +7,7 @@ Provider Catalog、Host 私有 runtime binding 与 Model Catalog，但不替任�
 
 `configureDirectProvider` 是 Renderer 的首次接入口，只接收 connection ID 和 API Key，并按“稳定优先、发布日期倒序”启用最多三个近期模型。第一项失败代表连接失败；后续默认激活失败不会否定已经可用的 Provider，其余模型留在模型管理中按需调用内部
 `registerDirectProviderModel` 激活，不再次索要 Key。账号型 Provider 先由自己的授权 use case 建立
-ProviderAccount，注册 command 不携带 token。`synchronizeConnectedProviderModels` 在账号授权完成或
+ProviderAccount，注册 command 不携带 token。[账号模型同步](./orchestration/synchronizeConnectedProviderModels.ts)在账号授权完成或
 应用启动恢复时读取账户级模型目录，把新模型逐个交给同一注册主链，原位刷新已有 ModelConfig 的容量和能力，并通过统一 durable 删除用例退出已不在账号目录中的历史模型，不另写批量持久化或删除旁路。Renderer
 不提交 URL、auth profile、API surface、package、route capability、容量或视觉能力；这些字段分别来自
 版本化 Provider Catalog 与 Host 私有 binding。

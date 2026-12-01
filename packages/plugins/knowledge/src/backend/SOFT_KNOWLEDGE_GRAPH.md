@@ -94,7 +94,7 @@ type RelationEdge = {
 
 #### 3.1.2 抽取 Worker：Graph Extraction（SoT → LLM → SQLite）
 
-文件：`src/infra/task-queue/workers/graph-extraction.worker.ts`
+[图谱抽取 Worker 源码](workers/graphExtraction.worker.ts)
 
 核心目标：从 SoT 文本块（block/chunk）中抽取实体与关系，并写入 SQLite 图谱表。
 
@@ -131,7 +131,7 @@ type RelationEdge = {
 
 #### 3.1.3 索引 Worker：Graph Indexing（SQLite → Embedding → Qdrant）
 
-文件：`src/infra/task-queue/workers/graph-indexing.worker.ts`
+[图谱索引 Worker 源码](workers/graphIndexing.worker.ts)
 
 核心目标：把已抽取的 nodes/edges 生成向量并写入 Qdrant，实现 Full 模式的 `kg_nodes/kg_edges` 语义检索。
 

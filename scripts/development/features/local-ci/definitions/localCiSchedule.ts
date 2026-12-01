@@ -96,6 +96,7 @@ export const LOCAL_CI_STEP_SCHEDULE: LocalCiSchedule = {
       'Build Electron Main': 'build',
       // 本地把全部分片合并为一次运行（见 buildLocalCiLanes），合并后的运行不与其他测试重叠。
       'Run tests without external credentials': 'test',
+      'Run real CLI process scenarios': 'loadSensitive',
     },
     tests: {
       'Require every test shard to pass': 'test',
