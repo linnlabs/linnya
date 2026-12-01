@@ -15,7 +15,7 @@ import {
 
 /**
  * 外部 Agent 经 `linnya tools call plugin_cli` 改画布：执行者由 Host 冻结在运行上交给画布。
- * 两个外部 Agent 可能续用同一段 CLI 会话，改动组必须仍能分清是谁改的、各自单独撤回，
+ * 两个外部 Agent 可能进同一段 CLI 会话（用 `--conversation` 接着别人的会话），改动组必须仍能分清是谁改的、各自单独撤回，
  * 大范围删除在用户批准前不生效，批准后落回发起它的那一组。
  */
 const CLAUDE: CanvasAgentExecutor = { entry: 'linnya_cli', name: 'Claude Code' };

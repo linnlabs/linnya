@@ -147,7 +147,8 @@ export interface ActionLedgerDocumentSummary {
  */
 /**
  * 运行登记元数据里保存外部发件人的键（`{ entry, name? }`）。外部控制入口发起运行时由对话流程写入，
- * 账本登记时读根运行的这一项，把调用方自报的名称存进 `external_executor`。
+ * 账本登记时读根运行的这一项，把调用方自报的名称存进 `external_executor`；只给项目的 CLI 工具调用找可续用的会话时，
+ * 也读会话里最早一次根运行的这一项，按创建者把各家的调用分进各自的会话。
  * 名称只用于显示“是谁经命令行改的”，Host 核实不了，任何权限判断都不读它。
  */
 export const RUN_EXTERNAL_SENDER_METADATA_KEY = 'externalSender';
