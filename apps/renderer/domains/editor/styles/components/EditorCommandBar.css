@@ -61,7 +61,7 @@
 .editor-command-bar-toggle.linnya-ui-icon-button {
   width: 32px;
   height: 32px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background-color: var(--color-bg-default);
   box-shadow: var(--shadow-command-bar);
   color: var(--color-text-secondary);

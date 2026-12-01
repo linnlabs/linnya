@@ -15,7 +15,7 @@ Markdown 底部格式栏可以收起成右下角字数左侧的胶囊，再从�
 
 - 时长与缓动直接读设计令牌（`--duration-long`、`--ease-standard` 等）。系统开启“减少动态效果”时令牌变成 0.01ms，这里据此跳过变形，直接切换。
 - 胶囊与格式栏必须使用同一组表面令牌（`--color-bg-default`、`--shadow-command-bar`），否则移除表面的那一帧会跳。
-- 圆角按元素实际能显示的最大值插值：胶囊写的是 999px，直接插值会让宽条一开始就变成两端全圆。
+- 圆角按元素实际能显示的最大值插值：胶囊用的是 `--radius-full`（9999px），直接插值会让宽条一开始就变成两端全圆。
 - 动画进行中再次切换，先让上一次立即落定再开始新的一次，不会留下表面或被藏起的元素。
 
 实测入口：Desktop 探针 `record curve --target '.command-bar-dock-morph' --props width,transform` 配合点击收起/胶囊。

@@ -55,7 +55,7 @@ export function shouldRunDockMorph(timing: DockMorphTiming): boolean {
 }
 
 /**
- * 胶囊的圆角写成很大的值（999px）表示“两端全圆”。直接从 10px 插值到 999px 时，
+ * 胶囊的圆角用 `--radius-full`（9999px）表示“两端全圆”。直接从 10px 插值到 9999px 时，
  * 一开始就会被浏览器截到高度的一半，宽条立刻变成两端圆的样子；所以按实际能显示的最大圆角插值。
  */
 export function visibleRadius(radius: number, rect: DockRect): number {

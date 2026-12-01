@@ -4,7 +4,7 @@
 
 ## 状态与流程
 
-每次打开生成独立会话身份，绑定 documentId、最后安装的正文/Pending 快照、正文基线和 UI 通知端口。其他 feature 只通过 `readMarkdownDocumentSessionId(editor)` 只读当前文档身份（例如 `@` 文档引用候选去掉自己）。即使 A→B→A 复用同一个 Editor，旧 A 的异步响应也不属于新的 A。关闭首先解除身份，再通过同一个串行队列清理投影。
+每次打开生成独立会话身份，绑定 documentId、最后安装的正文/Pending 快照、正文基线和 UI 通知端口。其他模块只通过 `readMarkdownDocumentSessionId(editor)` 只读当前文档身份；编辑器装配处把它注入文档引用扩展，`@` 候选据此去掉当前文档（文档引用不直接依赖本模块，避免把 Electron 网关带进内嵌编辑器）。即使 A→B→A 复用同一个 Editor，旧 A 的异步响应也不属于新的 A。关闭首先解除身份，再通过同一个串行队列清理投影。
 
 打开、刷新、保存、决策及按需投影共用 Editor 域的 `serializeEditorMutation`。每次异步读取后都验证会话归属，首开、刷新和提交结果共用同一个基线安装端口，确保大文档虚拟化准备不会只在首开执行。完整打开流程可被调用方等待；禁止使用未等待的 nextTick 异步任务完成正文安装。
 

@@ -17,9 +17,6 @@ import { createDocumentReferenceSuggestionView } from '../ui/createDocumentRefer
 import type { DocumentReferenceUiPort } from '../definitions/documentReferenceUi';
 import { createEditorFocusBoundary } from '@/domains/editor/shared/focus';
 
-// 候选过滤只读文档会话的当前文档身份；会话模块加载时会实例化 Electron 网关，这里不走 IPC，用空端口隔离。
-vi.mock('@/shared/ipc/workspaceGateway', () => ({ workspaceGateway: {} }));
-
 beforeEach(() => setActivePinia(createPinia()));
 afterEach(() => {
   vi.useRealTimers();
