@@ -295,6 +295,8 @@ interface CustomSelectProps {
   parentIsOpen?: boolean;
   /** 面板打开或挂载（manualMode）时是否自动把 DOM 焦点移入首项；编辑器内联补全（如 SlashMenu）需保持焦点在正文，应设为 false。 */
   autoFocusOption?: boolean;
+  /** 关闭或选择后是否将焦点归还给触发器；默认 true。块操作菜单等由编辑器接管焦点的场景可设为 false。 */
+  restoreFocusOnClose?: boolean;
   classNames?: CustomSelectClassNames;
 }
 
@@ -324,6 +326,7 @@ const props = withDefaults(defineProps<CustomSelectProps>(), {
   onSelect: null,
   parentIsOpen: true,
   autoFocusOption: true,
+  restoreFocusOnClose: true,
   classNames: () => ({}),
 });
 
@@ -422,6 +425,7 @@ const {
   submenuRef,
   nestedSubmenuRef,
   externalTriggerRef: externalTriggerRefProp,
+  restoreFocusOnClose: toRef(() => props.restoreFocusOnClose),
   submenuPanelId,
   nestedSubmenuPanelId,
   toggle,

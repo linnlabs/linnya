@@ -1,5 +1,5 @@
 import { computePosition, flip, offset, shift, size } from '@floating-ui/dom';
-import type { Middleware } from '@floating-ui/dom';
+import type { Boundary, Middleware } from '@floating-ui/dom';
 import type { AnchoredAnchor, AnchoredPosition, AnchoredPositionOptions } from '../definitions/anchoredPosition';
 import { fromFloatingPlacement, toFloatingPlacement } from './anchoredPlacement';
 
@@ -26,10 +26,20 @@ export async function computeAnchoredPosition(
   let width: number | undefined;
   let maxHeight: number | undefined;
 
+  let resolvedBoundary: Boundary | undefined;
+  if (typeof Element !== 'undefined' && options.boundary instanceof Element) {
+    const rect = options.boundary.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      resolvedBoundary = { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
+    }
+  } else if (options.boundary !== undefined) {
+    resolvedBoundary = options.boundary;
+  }
+  const boundaryOption = resolvedBoundary !== undefined ? { boundary: resolvedBoundary } : {};
   const middleware: Middleware[] = [offset({ mainAxis: options.gap ?? DEFAULT_GAP, alignmentAxis: options.alignOffset ?? 0 })];
-  if (options.flip !== false) middleware.push(flip({ padding: margin }));
+  if (options.flip !== false) middleware.push(flip({ padding: margin, ...boundaryOption }));
   // crossAxis：两侧都放不下时（菜单比上下剩余空间都高）整体推回视口，宁可压住锚点也不出屏。
-  middleware.push(shift({ padding: margin, crossAxis: true }));
+  middleware.push(shift({ padding: margin, crossAxis: true, ...boundaryOption }));
   if (options.matchAnchorWidth || options.fitViewportHeight) {
     middleware.push(size({
       padding: margin,

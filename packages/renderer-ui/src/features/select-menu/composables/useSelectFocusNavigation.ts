@@ -13,6 +13,7 @@ interface UseSelectFocusNavigationOptions {
   submenuRef: Ref<HTMLElement | null>;
   nestedSubmenuRef: Ref<HTMLElement | null>;
   externalTriggerRef: Readonly<Ref<DropdownElementReference>>;
+  restoreFocusOnClose?: Readonly<Ref<boolean>>;
   submenuPanelId: string;
   nestedSubmenuPanelId: string;
   toggle: () => void;
@@ -58,6 +59,7 @@ export function useSelectFocusNavigation({
   submenuRef,
   nestedSubmenuRef,
   externalTriggerRef,
+  restoreFocusOnClose,
   submenuPanelId,
   nestedSubmenuPanelId,
   toggle,
@@ -79,6 +81,7 @@ export function useSelectFocusNavigation({
   }
 
   function focusTrigger() {
+    if (restoreFocusOnClose && !unref(restoreFocusOnClose)) return;
     resolveTriggerElement()?.focus();
   }
 
