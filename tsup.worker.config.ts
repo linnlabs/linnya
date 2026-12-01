@@ -1,6 +1,7 @@
 import { defineConfig } from 'tsup';
 
 import { createTsupBundleTrace } from './scripts/build/bundle-trace/adapters/tsupBundleTracePlugin.mjs';
+import { DESKTOP_TASK_WORKER_NAMES, desktopTaskWorkerEntry } from './scripts/build/definitions/desktopDistOutputs.mjs';
 
 const bundleTrace = createTsupBundleTrace({
   buildTarget: 'desktop/task-workers',
@@ -8,11 +9,8 @@ const bundleTrace = createTsupBundleTrace({
 });
 
 export default defineConfig({
-  // 业务 Worker 随插件 artifact；Host 仅构建音频与受限插件 bootstrap。
-  entry: [
-    'src/infra/task-queue/workers/audio-processing.worker.ts',
-    'src/infra/task-queue/workers/plugin-runtime.worker.ts',
-  ],
+  // 业务 Worker 随插件 artifact；Host 仅构建音频与受限插件 bootstrap。打包按同一份清单收产物。
+  entry: DESKTOP_TASK_WORKER_NAMES.map(desktopTaskWorkerEntry),
   format: ['cjs'],
   platform: 'node',
   target: 'node24',
