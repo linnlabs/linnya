@@ -118,6 +118,15 @@ function getSuggestionMatchText(state: { doc: { textBetween: (from: number, to: 
   return state.doc.textBetween(range.from, range.to, '\n', '\0')
 }
 
+/**
+ * "[@" 与 "[^" 只在触发字符前面真的是 "[" 时才算。
+ * Suggestion 的 allowedPrefixes 把“没有前一个字符”（行首）也当作允许的前缀，
+ * 于是空行开头单敲 "@" 会同时弹出文献引用和文档引用两个菜单、单敲 "^" 会弹出脚注菜单。
+ */
+function hasOpeningBracketBefore(state: { doc: { textBetween: (from: number, to: number, blockSeparator?: string, leafText?: string) => string } }, range: { from: number }) {
+  return range.from > 0 && state.doc.textBetween(range.from - 1, range.from, '\n', '\0') === '['
+}
+
 export const CitationInlineTriggerExtension = Extension.create({
   name: 'citationInlineTrigger',
 
@@ -167,7 +176,7 @@ export const CitationInlineTriggerExtension = Extension.create({
           // 中文说明：仅在刚输入 "[@" 且 query 为空时允许弹一次菜单。
           // 用户继续输入后（query 非空）应立即退出，避免持续悬浮干扰。
           const text = getSuggestionMatchText(state, range)
-          return text.length === 1
+          return text.length === 1 && hasOpeningBracketBefore(state, range)
         },
         items: ({ query }: { query: string }) => {
           // 中文说明：仅在刚输入 "[@"
@@ -198,7 +207,7 @@ export const CitationInlineTriggerExtension = Extension.create({
           // 中文说明：同 "[@"：仅在刚输入 "[^" 且 query 为空时允许弹一次菜单；
           // 用户继续输入后应立即退出，避免空态文案出现。
           const text = getSuggestionMatchText(state, range)
-          return text.length === 1
+          return text.length === 1 && hasOpeningBracketBefore(state, range)
         },
         items: ({ query }: { query: string }) => {
           // 中文说明：同 "[@"：仅在刚输入 "[^" 且 query 为空时弹一次菜单；

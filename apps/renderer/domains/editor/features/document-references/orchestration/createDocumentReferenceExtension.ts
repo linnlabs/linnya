@@ -9,6 +9,7 @@ import { formatDocumentReferenceMarkdown, readDocumentReferenceAttrs } from '../
 import { createDocumentReferenceNodeView } from '../ui/createDocumentReferenceNodeView';
 import { createDocumentReferenceSuggestionView } from '../ui/createDocumentReferenceSuggestionView';
 import type { RegisterEditorFocusPortal } from '@/domains/editor/shared/focus';
+import { readMarkdownDocumentSessionId } from '@/domains/editor/features/document-session';
 import '@linnya/markdown-document-core/style.css';
 import '../ui/documentReferences.css';
 
@@ -39,7 +40,11 @@ export function createDocumentReferenceExtension(port: DocumentReferenceUiPort =
         Suggestion<DocumentReferenceCandidate>({
           editor: this.editor, pluginKey: suggestionKey, char: '@', allowedPrefixes: [' ', '\n', '\t'], startOfLine: false,
           allow: ({ state, range }) => { const position = state.doc.resolve(range.from); if (!port.getProjectId()) return false; for (let depth = position.depth; depth > 0; depth -= 1) { const name = position.node(depth).type.name; if (position.node(depth).type.spec.code || name.toLowerCase().includes('latex')) return false; } return true; },
-          items: async ({ query }) => [...await port.query(query)],
+          // 引用自己没有意义，候选里去掉当前打开的文档。
+          items: async ({ query, editor }) => {
+            const ownDocumentId = readMarkdownDocumentSessionId(editor);
+            return (await port.query(query)).filter(candidate => candidate.documentId !== ownDocumentId);
+          },
           command: ({ editor, range, props }) => { editor.chain().focus().insertContentAt(range, [{ type: 'documentReference', attrs: { documentId: props.documentId, referenceId: crypto.randomUUID() } }, { type: 'text', text: ' ' }]).run(); },
           render: () => createDocumentReferenceSuggestionView(port),
         }),
