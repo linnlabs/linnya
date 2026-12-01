@@ -1,6 +1,30 @@
 import type { ProjectOverviewField } from '@app/schemas';
 import type { ProjectOverviewRow } from '../definitions/projectOverview';
 
+export type BoardLaneStage = 'unset' | 'todo' | 'in-progress' | 'done';
+
+const DONE_STAGE_RE = /已完成|完成|已完|已读|归档|通过|已解决|\b(done|complete|completed|finished|closed|resolved|archived|read)\b/i;
+const IN_PROGRESS_STAGE_RE = /进行中|处理中|在读|审核中|开发中|草稿|\b(doing|in[ _-]?progress|active|wip|review|working|reading)\b/i;
+const TODO_STAGE_RE = /待办|待处理|待读|未开始|计划|\b(todo|backlog|queued|planned|pending|open)\b/i;
+
+/** 按列标识与名称推断进度阶段图标语义：未填列恒为 unset；优先匹配常见中英文状态词，否则按列位置退让。 */
+export function resolveBoardLaneStage(
+  lane: Pick<ProjectOverviewBoardLane, 'key' | 'name'>,
+  index: number,
+  totalSelectable: number,
+): BoardLaneStage {
+  if (lane.key === null) return 'unset';
+  const name = lane.name.trim();
+  if (DONE_STAGE_RE.test(name)) return 'done';
+  if (IN_PROGRESS_STAGE_RE.test(name)) return 'in-progress';
+  if (TODO_STAGE_RE.test(name)) return 'todo';
+  if (totalSelectable >= 2) {
+    if (index === totalSelectable - 1) return 'done';
+    if (index > 0) return 'in-progress';
+  }
+  return 'todo';
+}
+
 export interface ProjectOverviewBoardLane {
   /** 选项 ID；没填的一列为 null。 */
   readonly key: string | null;

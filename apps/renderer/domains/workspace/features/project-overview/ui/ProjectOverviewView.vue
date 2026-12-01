@@ -181,9 +181,19 @@
           <p v-else-if="status === 'error'" class="project-overview__state project-overview__state--text">
             {{ workspaceMessage('workspace.projectOverview.loadFailed') }}
           </p>
-          <p v-else-if="boardField === null" class="project-overview__state project-overview__state--text">
-            {{ workspaceMessage('workspace.projectOverview.board.noSelectField') }}
-          </p>
+          <div v-else-if="boardField === null" class="project-overview__board-empty">
+            <p class="project-overview__board-empty-text">
+              {{ workspaceMessage('workspace.projectOverview.board.noSelectField') }}
+            </p>
+            <div class="project-overview__board-empty-actions">
+              <BaseButton variant="tint" size="md" @click="openSchemaModal">
+                {{ workspaceMessage('workspace.projectOverview.board.manageSchema') }}
+              </BaseButton>
+              <BaseButton variant="plain" size="md" @click="setViewKind('table')">
+                {{ workspaceMessage('workspace.projectOverview.board.backToTable') }}
+              </BaseButton>
+            </div>
+          </div>
           <template v-else>
             <ProjectOverviewBoard
               :lanes="board.lanes"
@@ -192,6 +202,7 @@
               :readonly="boardField.readonly"
               :when-text="boardWhenText"
               @open="openRow"
+              @peek="openPeek"
               @move="moveCard"
             />
             <p v-if="board.excluded > 0" class="project-overview__board-note">
@@ -389,6 +400,49 @@
       @changed="handleSchemaChanged"
       @open-document="openSchemaDocument"
     />
+
+    <Transition name="project-overview-peek-slide">
+      <aside
+        v-if="peekRow !== null"
+        class="project-overview__peek"
+        :aria-label="peekRow.title"
+      >
+        <header class="project-overview__peek-head">
+          <h2 class="project-overview__peek-title" :title="peekRow.title">{{ peekRow.title }}</h2>
+          <div class="project-overview__peek-actions">
+            <ProjectOverviewFilterMenu
+              v-if="boardField !== null && !boardField.readonly && peekFieldOptions.length > 0"
+              :label="boardField.name"
+              :value-text="peekFieldValueLabel"
+              :active-text="peekFieldValueLabel ?? boardField.name"
+              :clear-label="workspaceMessage('workspace.projectOverview.board.unset')"
+              :model-value="peekFieldOptionId ?? UNSET_BOARD_VALUE"
+              :options="peekFieldOptions"
+              @update:model-value="setPeekFieldValue"
+              @clear="setPeekFieldValue(UNSET_BOARD_VALUE)"
+            />
+            <BaseButton variant="tint" size="sm" @click="openRow(peekRow)">
+              {{ workspaceMessage('workspace.projectOverview.board.openFull') }}
+            </BaseButton>
+            <IconButton
+              size="sm"
+              variant="ghost"
+              :label="workspaceMessage('workspace.projectOverview.peek.close')"
+              @click="closePeek"
+            >
+              <CloseIcon />
+            </IconButton>
+          </div>
+        </header>
+        <div class="project-overview__peek-body">
+          <slot
+            name="peek-preview"
+            :target="{ documentId: peekRow.documentId, projectId }"
+            :row="peekRow"
+          />
+        </div>
+      </aside>
+    </Transition>
   </section>
 </template>
 
@@ -401,10 +455,10 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, toRef,
 import { useHistoryTime } from '@app/localization';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import { useOverlayScrollViewport } from '@linnya/renderer-ui/scroll';
-import { BaseButton, SegmentedTabs, SkeletonRows, TagChip, useTimer } from '@linnya/renderer-ui';
+import { BaseButton, IconButton, SegmentedTabs, SkeletonRows, TagChip, useEscapeLayer, useTimer } from '@linnya/renderer-ui';
 import type { CustomSelectOption, SegmentedTabItem } from '@linnya/renderer-ui';
 import type { SemanticSchemaOverview } from '@app/schemas';
-import { ChatIcon, ChevronIcon, LibraryIcon, SaveIcon, SearchIcon } from '@linnya/renderer-ui/icons';
+import { ChatIcon, ChevronIcon, CloseIcon, LibraryIcon, SaveIcon, SearchIcon } from '@linnya/renderer-ui/icons';
 import type { ProjectFieldCondition, ProjectSavedFilter } from '@app/schemas';
 import type { WorkspaceMessageKey } from '@/domains/workspace/definitions/workspaceMessages';
 import { useWorkspaceLocalization } from '@/domains/workspace/ui/useWorkspaceLocalization';
@@ -764,6 +818,66 @@ function boardWhenText(row: ProjectOverviewRow): string {
   return actor ? `${actor} · ${time}` : time;
 }
 
+// 侧边预览抽屉：点开卡片时只读预览正文，可就地改分列字段、Esc 退回或打开完整编辑器。
+const UNSET_BOARD_VALUE = '__unset__';
+const peekDocumentId = ref<string | null>(null);
+const peekRow = computed(() => (
+  peekDocumentId.value === null ? null : rows.value.get(peekDocumentId.value) ?? null
+));
+const peekFieldOptionId = computed<string | null>(() => {
+  const row = peekRow.value;
+  const field = boardField.value;
+  if (!row || !field) return null;
+  const raw = boardOverrides.value.has(row.documentId)
+    ? boardOverrides.value.get(row.documentId)
+    : row.fieldValues[field.id];
+  return typeof raw === 'string' && field.options.some(option => option.id === raw) ? raw : null;
+});
+const peekFieldValueLabel = computed(() => {
+  const id = peekFieldOptionId.value;
+  if (id === null || boardField.value === null) return null;
+  return boardField.value.options.find(option => option.id === id)?.name ?? null;
+});
+const peekFieldOptions = computed<CustomSelectOption<string>[]>(() => {
+  const field = boardField.value;
+  if (!field) return [];
+  return [
+    ...field.options.map(option => ({ value: option.id, text: option.name })),
+    { isSeparator: true },
+    { value: UNSET_BOARD_VALUE, text: workspaceMessage('workspace.projectOverview.board.unset') },
+  ];
+});
+
+function openPeek(row: ProjectOverviewRow): void {
+  peekDocumentId.value = row.documentId;
+}
+
+function closePeek(): void {
+  peekDocumentId.value = null;
+}
+
+function setPeekFieldValue(value: string): void {
+  const row = peekRow.value;
+  if (!row) return;
+  void moveCard(row, value === UNSET_BOARD_VALUE ? null : value);
+}
+
+watch([projectIdRef, page, () => view.value.kind], ([, nextPage, nextKind]) => {
+  if (nextPage !== 'files' || nextKind !== 'board') {
+    peekDocumentId.value = null;
+    return;
+  }
+  peekDocumentId.value = null;
+});
+
+useEscapeLayer({
+  active: computed(() => peekRow.value !== null && !schemaModalOpen.value),
+  onEscape: (event) => {
+    event.preventDefault();
+    closePeek();
+  },
+});
+
 function filterText(labelKey: WorkspaceMessageKey, value: string | null): string {
   return workspaceMessage('workspace.projectOverview.filterValue', {
     label: workspaceMessage(labelKey),
@@ -829,22 +943,27 @@ function setLocationFilter(value: string): void {
 
 const projectTags = computed(() => listProjectOverviewTags(allRows.value));
 const MANAGE_TAGS = '__manage_tags__';
-const tagOptions = computed<CustomSelectOption<string>[]>(() => projectTags.value.length === 0 ? [] : [
-  { value: ALL, text: workspaceMessage('workspace.projectOverview.filter.tagAll') },
-  { isSeparator: true },
-  ...projectTags.value.map(tag => ({ value: tag.id, text: tag.name })),
-  { isSeparator: true },
-  { value: MANAGE_TAGS, text: workspaceMessage('workspace.projectOverview.filter.manageTags') },
-]);
+const tagOptions = computed<CustomSelectOption<string>[]>(() => projectTags.value.length === 0
+  ? [{ value: MANAGE_TAGS, text: workspaceMessage('workspace.projectOverview.filter.manageTags') }]
+  : [
+      { value: ALL, text: workspaceMessage('workspace.projectOverview.filter.tagAll') },
+      { isSeparator: true },
+      ...projectTags.value.map(tag => ({ value: tag.id, text: tag.name })),
+      { isSeparator: true },
+      { value: MANAGE_TAGS, text: workspaceMessage('workspace.projectOverview.filter.manageTags') },
+    ]);
 const tagFilterText = computed(() => {
   if (filters.value.tags.length === 0) return null;
   // 保存的筛选可能同时要求几个标签（Agent 用 CLI 建的）。
   return filters.value.tags.map(id => projectTags.value.find(tag => tag.id === id)?.name ?? id).join('、');
 });
+function openSchemaModal(): void {
+  schemaModalMounted.value = true;
+  schemaModalOpen.value = true;
+}
 function setTagFilter(value: string): void {
   if (value === MANAGE_TAGS) {
-    schemaModalMounted.value = true;
-    schemaModalOpen.value = true;
+    openSchemaModal();
     return;
   }
   filters.value = { ...filters.value, tags: value === ALL ? [] : [value] };
