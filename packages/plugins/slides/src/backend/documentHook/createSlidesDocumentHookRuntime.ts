@@ -228,33 +228,45 @@ function buildSlidesManualEditsSummary(
   }
 }
 
-export const slidesDocumentVersionDiffCapability: DocumentVersionDiffCapability = {
-  supportedModes: ['normalized', 'raw'],
-  listRetained(input) {
-    return requireSlidesHistory(input.context, true).listRetainedForDiff(input.documentId);
-  },
-  async resolveAndReadDiffPair(input) {
-    const pair = await requireSlidesHistory(input.context, true).resolveAndReadDiffPair({
-      documentId: input.documentId,
-      from: input.from,
-      to: input.to,
-    });
-    const projectSource = (source: string) => (input.mode === 'raw' ? source : stripAuthoringMarkers(source));
-    const markerNote = input.mode === 'raw' ? '' : ', identity markers omitted';
-    return {
-      from: pair.from,
-      to: pair.to,
-      beforeText: projectSource(pair.beforeSource),
-      afterText: projectSource(pair.afterSource),
-      fromLabel: `deck.js (v${pair.from.order}, ${pair.from.revisionKind ?? 'unknown'}, ${new Date(pair.from.createdAt).toISOString()}${markerNote})`,
-      toLabel: `deck.js (v${pair.to.order}, ${pair.to.revisionKind ?? 'unknown'}, ${new Date(pair.to.createdAt).toISOString()}${markerNote})`,
-      comparedScope: 'deck_source',
-      equivalenceNotice: SLIDES_DIFF_EQUIVALENCE_NOTICE,
-      hasPendingChanges: pair.hasUnresolvedDraft,
-      domainSummary: buildSlidesManualEditsSummary(pair.beforeSource, pair.afterSource, pair.hasUnresolvedDraft),
-    };
-  },
-};
+type SlidesVersionDiffHistoryPort = Pick<
+  ReturnType<typeof requireSlidesHistory>,
+  'listRetainedForDiff' | 'resolveAndReadDiffPair'
+>;
+
+export function createSlidesDocumentVersionDiffCapability(
+  resolveHistory: (context: unknown) => SlidesVersionDiffHistoryPort,
+): DocumentVersionDiffCapability {
+  return {
+    supportedModes: ['normalized', 'raw'],
+    listRetained(input) {
+      return resolveHistory(input.context).listRetainedForDiff(input.documentId);
+    },
+    async resolveAndReadDiffPair(input) {
+      const pair = await resolveHistory(input.context).resolveAndReadDiffPair({
+        documentId: input.documentId,
+        from: input.from,
+        to: input.to,
+      });
+      const projectSource = (source: string) => (input.mode === 'raw' ? source : stripAuthoringMarkers(source));
+      const markerNote = input.mode === 'raw' ? '' : ', identity markers omitted';
+      return {
+        from: pair.from,
+        to: pair.to,
+        beforeText: projectSource(pair.beforeSource),
+        afterText: projectSource(pair.afterSource),
+        fromLabel: `deck.js (v${pair.from.order}, ${pair.from.revisionKind ?? 'unknown'}, ${new Date(pair.from.createdAt).toISOString()}${markerNote})`,
+        toLabel: `deck.js (v${pair.to.order}, ${pair.to.revisionKind ?? 'unknown'}, ${new Date(pair.to.createdAt).toISOString()}${markerNote})`,
+        comparedScope: 'deck_source',
+        equivalenceNotice: SLIDES_DIFF_EQUIVALENCE_NOTICE,
+        hasPendingChanges: pair.hasUnresolvedDraft,
+        domainSummary: buildSlidesManualEditsSummary(pair.beforeSource, pair.afterSource, pair.hasUnresolvedDraft),
+      };
+    },
+  };
+}
+
+export const slidesDocumentVersionDiffCapability: DocumentVersionDiffCapability =
+  createSlidesDocumentVersionDiffCapability(context => requireSlidesHistory(context, true));
 
 /** 第一页封面复用正式页面光栅化管线，不写会话目录，也不影响保存事务。 */
 export const slidesDocumentPreviewCapability: import('@plugin/backend/documentPreview').DocumentPreviewCapability = {

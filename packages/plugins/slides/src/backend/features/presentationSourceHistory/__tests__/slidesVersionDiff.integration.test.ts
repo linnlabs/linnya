@@ -4,12 +4,11 @@ import type { DeckSpec } from '@plugin/slides/shared';
 import { DocumentVersionDiffError } from 'src/domains/document-history';
 import { CORE_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/core.schema';
 import { WORKSPACE_NODE_TEXT_SNAPSHOT_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/node-text-snapshot.schema';
-import { installWorkspaceMutationPublisher } from 'src/features/workspace/orchestration/workspaceMutationPublisherRegistry';
 import {
-  activateSharedPptCoordinatorRuntime,
-  deactivateSharedPptCoordinatorRuntime,
-} from '../../../coordinator/sharedPptCoordinator';
-import { slidesDocumentVersionDiffCapability } from '../../../documentHook/createSlidesDocumentHookRuntime';
+  clearWorkspaceMutationPublisherForTesting,
+  installWorkspaceMutationPublisher,
+} from 'src/features/workspace/orchestration/workspaceMutationPublisherRegistry';
+import { createSlidesDocumentVersionDiffCapability } from '../../../documentHook/createSlidesDocumentHookRuntime';
 import { PresentationRepository } from '../../../persistence/repositories/PresentationRepository';
 import { PRESENTATION_DOCUMENT_SCHEMAS } from '../../../persistence/schemas/presentation.schema';
 import { PRESENTATION_IMAGE_BINDING_SCHEMAS } from '../../../persistence/schemas/presentationImageBinding.schema';
@@ -54,7 +53,6 @@ describe('slidesDocumentVersionDiffCapability (real SQLite + RevisionScope)', ()
       db.exec(sql);
     }
     installWorkspaceMutationPublisher(noopMutationPublisher);
-    activateSharedPptCoordinatorRuntime();
     db.prepare('INSERT INTO projects(id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
       .run('p', 'Test', 1, 1);
     db.prepare(`INSERT INTO workspace_nodes(id, project_id, type, name, created_at, updated_at)
@@ -97,7 +95,7 @@ describe('slidesDocumentVersionDiffCapability (real SQLite + RevisionScope)', ()
   });
 
   afterEach(async () => {
-    await deactivateSharedPptCoordinatorRuntime();
+    clearWorkspaceMutationPublisherForTesting();
     await runtime.dispose();
     db.close();
   });
@@ -120,6 +118,7 @@ describe('slidesDocumentVersionDiffCapability (real SQLite + RevisionScope)', ()
 
   it('preserves raw revisionKind, strips markers in normalized mode, and summarizes manual edits atomically', async () => {
     const context = { databaseService: { getDb: () => db } };
+    const capability = createSlidesDocumentVersionDiffCapability(() => runtime);
     const listSnapshot = await runtime.listRetainedForDiff('deck');
     expect(listSnapshot.versions.map(v => [v.order, v.revisionKind, v.isCurrent])).toEqual([
       [3, 'edit', true],
@@ -127,7 +126,7 @@ describe('slidesDocumentVersionDiffCapability (real SQLite + RevisionScope)', ()
       [1, 'codegen', false],
     ]);
 
-    const capList = await slidesDocumentVersionDiffCapability.listRetained({
+    const capList = await capability.listRetained({
       documentId: 'deck',
       context,
     });
@@ -149,7 +148,7 @@ describe('slidesDocumentVersionDiffCapability (real SQLite + RevisionScope)', ()
     expect(scopedPair.from.revisionKind).toBe('codegen');
     expect(scopedPair.to.revisionKind).toBe('edit');
 
-    const pairResult = await slidesDocumentVersionDiffCapability.resolveAndReadDiffPair({
+    const pairResult = await capability.resolveAndReadDiffPair({
       documentId: 'deck',
       from: { kind: 'order', order: 2 },
       to: { kind: 'current' },
@@ -167,7 +166,7 @@ describe('slidesDocumentVersionDiffCapability (real SQLite + RevisionScope)', ()
       changes: [{ section: 'targets', slideKey: 'overview', editKey: 'headline', change: 'added' }],
     });
 
-    const rawPair = await slidesDocumentVersionDiffCapability.resolveAndReadDiffPair({
+    const rawPair = await capability.resolveAndReadDiffPair({
       documentId: 'deck',
       from: { kind: 'order', order: 2 },
       to: { kind: 'order', order: 3 },
