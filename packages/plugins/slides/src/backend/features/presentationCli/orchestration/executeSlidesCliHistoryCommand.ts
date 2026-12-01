@@ -1,10 +1,10 @@
 import path from 'node:path';
 
+import { computeUnifiedLineDiff } from '@linnya/text-diff-core';
 import { formatConversationFileLocator, parseFileLocator } from '@app/schemas/file-locator';
 import { DocumentHistoryError } from '@plugin/backend/documentHistory';
 
 import { stripAuthoringMarkers } from '../../../sandbox/authoringIdentity';
-import { diffPresentationSources } from '../../presentationSourceHistory';
 import {
   SLIDES_CLI_DIFF_REPORT_KIND,
   SLIDES_CLI_DIFF_REPORT_VERSION,
@@ -59,16 +59,16 @@ export async function executeSlidesCliDiffCommand(
     const toReference = toSlidesCliVersionReference(to);
     const shown = (source: string) => (command.includeIdentityMarkers ? source : stripAuthoringMarkers(source));
     const markerNote = command.includeIdentityMarkers ? '' : ', identity markers omitted';
-    const diff = diffPresentationSources({
-      before: shown(before), after: shown(after), contextLines: command.contextLines,
+    const diff = computeUnifiedLineDiff(shown(before), shown(after), {
+      contextLines: command.contextLines,
       // 文件头写明去掉了标记：这份 diff 的内容与磁盘上的 deck.js 差这些注释，不能直接拿去打补丁。
-      beforeLabel: `deck.js (version ${from.revision}, ${from.origin}, ${fromReference.createdAt}${markerNote})`,
-      afterLabel: `deck.js (version ${to.revision}, ${to.origin}, ${toReference.createdAt}${markerNote})`,
+      fromLabel: `deck.js (version ${from.revision}, ${from.origin}, ${fromReference.createdAt}${markerNote})`,
+      toLabel: `deck.js (version ${to.revision}, ${to.origin}, ${toReference.createdAt}${markerNote})`,
     });
     let file: SlidesCliDiffReport['file'] = null;
     if (diff.hunkCount > 0) {
       const fileName = `deck-v${from.revision}-v${to.revision}.diff`;
-      const bytes = Buffer.from(diff.unified, 'utf8');
+      const bytes = Buffer.from(diff.unifiedDiff, 'utf8');
       await writeFile({ root: command.output.root, fileName, bytes });
       const directory = parseFileLocator(command.output.directoryReference);
       if (directory.kind !== 'conversation') {

@@ -6,7 +6,12 @@
  * 用于 AI Edit 场景下，让新插入的文本能够带上 Markdown 中指定的格式。
  */
 
-import { computeTextDiff, computeDiffStats, type DiffSegment, type DiffStats } from './diffUtils'
+import {
+  computePlainTextDiff,
+  computeDiffStats,
+  type PlainTextDiffSegment,
+  type TextDiffStats,
+} from '@linnya/text-diff-core'
 import type {
   CitationInlineMeta,
   InlineAtom,
@@ -37,7 +42,7 @@ export interface RichDiffResult {
   /** Diff 片段序列 */
   segments: RichDiffSegment[]
   /** Diff 统计信息 */
-  stats: DiffStats
+  stats: TextDiffStats
 }
 
 type ComparableUnit = {
@@ -323,7 +328,7 @@ function appendGroupedInsertUnits(target: RichDiffSegment[], units: ComparableUn
 }
 
 function buildRichSegmentsFromComparableUnits(
-  basicSegments: DiffSegment[],
+  basicSegments: readonly PlainTextDiffSegment[],
   originalUnits: ComparableUnit[],
   newUnits: ComparableUnit[]
 ): RichDiffSegment[] {
@@ -467,7 +472,7 @@ export function computeRichDiff(originalSpans: TextSpan[], newSpans: TextSpan[])
   const originalUnits = buildComparableUnits(originalSpans)
   const newUnits = buildComparableUnits(newSpans)
   const { originalEncoded, newEncoded } = encodeComparableUnits(originalUnits, newUnits)
-  const basicSegments = computeTextDiff(originalEncoded, newEncoded)
+  const basicSegments = computePlainTextDiff(originalEncoded, newEncoded)
   const richSegments = buildRichSegmentsFromComparableUnits(basicSegments, originalUnits, newUnits)
   const finalStats = computeDiffStats(richSegments)
 

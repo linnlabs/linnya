@@ -196,4 +196,10 @@ export const SHARED_IMPLEMENTATION_RULES: readonly SharedImplementationRule[] = 
     owners: ['packages/color-core/'],
     use: '色差用 @linnya/color-core 的 deltaEOK（OKLab 欧氏距离，与色相、中性判断同一口径）；不要另写 ΔE76 / ΔE2000 或自己的 Lab 距离。',
   },
+  {
+    id: 'TEXT-diff-core',
+    pattern: /\b(?:function|const)\s+(?:computePlainTextDiff|computeTextDiff|computeDiffStats|diffPresentationSources)\b|\.diff_linesToChars_\(/u,
+    owners: ['packages/text-diff-core/'],
+    use: '纯文本与行级 unified diff 使用 @linnya/text-diff-core（computeUnifiedLineDiff、computePlainTextDiff、computeDiffStats）；不要在本包外重复实现 diffPresentationSources、computeTextDiff 或 diff_linesToChars_ 行切分。',
+  },
 ];

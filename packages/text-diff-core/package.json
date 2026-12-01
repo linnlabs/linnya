@@ -1,0 +1,23 @@
+{
+  "name": "@linnya/text-diff-core",
+  "version": "0.0.0",
+  "type": "module",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Deterministic plain-text and unified line diff primitives shared across hosts, renderers, and plugins.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "types": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "diff-match-patch": "^1.0.5"
+  },
+  "devDependencies": {
+    "@types/diff-match-patch": "^1.0.36",
+    "typescript": "^5.0.0",
+    "vitest": "^4.1.12"
+  }
+}

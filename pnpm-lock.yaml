@@ -1007,6 +1007,9 @@ importers:
       '@linnya/color-core':
         specifier: workspace:*
         version: link:../../color-core
+      '@linnya/text-diff-core':
+        specifier: workspace:*
+        version: link:../../text-diff-core
       '@linnya/text-measurement-core':
         specifier: workspace:*
         version: link:../../text-measurement-core
@@ -1246,6 +1249,22 @@ importers:
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@types/node@22.19.3)(@vitest/coverage-v8@4.1.12)(jsdom@27.4.0)(vite@6.4.5(@types/node@22.19.3)(jiti@2.6.1)(tsx@4.20.6)(yaml@2.8.3))
+
+  packages/text-diff-core:
+    dependencies:
+      diff-match-patch:
+        specifier: ^1.0.5
+        version: 1.0.5
+    devDependencies:
+      '@types/diff-match-patch':
+        specifier: ^1.0.36
+        version: 1.0.36
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@24.9.1)(@vitest/coverage-v8@4.1.12)(jsdom@27.4.0)(vite@6.4.5(@types/node@24.9.1)(jiti@2.6.1)(tsx@4.20.6)(yaml@2.8.3))
 
   packages/text-measurement-core: {}
 
