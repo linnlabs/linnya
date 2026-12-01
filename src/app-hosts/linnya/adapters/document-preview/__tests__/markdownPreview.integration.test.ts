@@ -114,6 +114,20 @@ describe('canonical Markdown preview through Host resources', () => {
     expect(changes()).toEqual(before);
   });
 
+  it('keeps the encoded identity of a portrait, serves upright tiers and exports the original JPEG', async () => {
+    const bytes = await sharp({ create: { width: 2000, height: 1000, channels: 3, background: '#404040' } })
+      .withMetadata({ orientation: 6 }).jpeg().toBuffer();
+    const runtime = createDocumentImageAssetRuntime(db);
+    const asset = await runtime.adoptImageBytes({ documentId: 'doc', bytes, usageHint: 'portrait' });
+    const source = { assetId: asset.assetId };
+    expect(await runtime.describeOwnedImage({ documentId: 'doc', ...source })).toMatchObject({ width: 2000, height: 1000 });
+    const resources = createDocumentPreviewImageResources(db, createFileImageVariantCache(variantDirectory()));
+    const low = await resources.readImageVariant({ documentId: 'doc', source, maxEdgePx: 512 });
+    expect(await sharp(low!.bytes).metadata()).toMatchObject({ width: 256, height: 512 });
+    const original = await resources.readImageVariant({ documentId: 'doc', source, maxEdgePx: 'original' });
+    expect(Buffer.from(original!.bytes)).toEqual(bytes);
+  });
+
   it('shows saved Pending without accepting it, and follows reject, accept and empty-document decisions', async () => {
     const store = createMarkdownDocumentStore(db); store.createDocument('doc', { type: 'doc', content: [paragraph('旧正文')] });
     const preview = createMarkdownPreviewCapability(db, createResources());

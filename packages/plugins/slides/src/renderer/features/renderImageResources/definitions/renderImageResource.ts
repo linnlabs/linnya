@@ -17,6 +17,8 @@ export interface SlideImageDisplay {
 
 export interface SlideImageResourceTarget {
   tier?: DocumentDisplayImageTier;
+  /** EXIF 转正后横竖轴互换，原先按编码长宽计算的档位可能不够。 */
+  rotatedUpgrade?: DocumentDisplayImageTier;
   key: string;
   source: RenderAssetRef | string;
 }

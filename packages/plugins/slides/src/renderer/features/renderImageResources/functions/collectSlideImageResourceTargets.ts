@@ -19,8 +19,8 @@ export function collectSlideImageResourceTargets(
   const targets: SlideImageResourceTarget[] = [];
   const background = slide.background.managedImage;
   if (background) {
-    targets.push({ key: SLIDE_BACKGROUND_IMAGE_RESOURCE_KEY, source: background,
-      tier: selectTier(background, display, display?.slideWidth ?? 0, display?.slideHeight ?? 0) });
+    targets.push(managedTarget(SLIDE_BACKGROUND_IMAGE_RESOURCE_KEY, background, display,
+      display?.slideWidth ?? 0, display?.slideHeight ?? 0));
   } else if (slide.background.imageSrc) {
     targets.push({
       key: SLIDE_BACKGROUND_IMAGE_RESOURCE_KEY,
@@ -43,13 +43,9 @@ function collectNodeImageTargets(
     }
 
     if (node.kind === 'image') {
-      targets.push({
-        key: node.id,
-        source: node.assetRef,
-        ...(node.assetRef.type === 'managed' ? {
-          tier: selectTier(node.assetRef, display, node.box.w, node.box.h, node),
-        } : {}),
-      });
+      targets.push(node.assetRef.type === 'managed'
+        ? managedTarget(node.id, node.assetRef, display, node.box.w, node.box.h, node)
+        : { key: node.id, source: node.assetRef });
       continue;
     }
 
@@ -84,17 +80,28 @@ function collectNodeImageTargets(
 }
 
 /** 缩略图用最低档；舞台按实际可见的原图区域计算像素，裁剪与 cover 仍能放大看清。 */
-function selectTier(image: ManagedRenderImage, display: SlideImageDisplay | undefined,
+function managedTarget(key: string, image: ManagedRenderImage, display: SlideImageDisplay | undefined,
+  width: number, height: number, node?: ImageRenderNode): SlideImageResourceTarget {
+  if (!display) return { key, source: image, tier: 512 };
+  const tier = selectTier(image.width, image.height, display, width, height, node);
+  const target: SlideImageResourceTarget = { key, source: image, tier };
+  if (tier !== 'original' && image.width !== image.height) {
+    const rotated = selectTier(image.height, image.width, display, width, height, node);
+    if (rotated === 'original' || rotated > tier) target.rotatedUpgrade = rotated;
+  }
+  return target;
+}
+
+function selectTier(naturalWidth: number, naturalHeight: number, display: SlideImageDisplay,
   width: number, height: number, node?: ImageRenderNode): DocumentDisplayImageTier {
-  if (!display) return 512;
   const { source, destination } = resolveImageFitGeometry({
-    naturalWidth: image.width, naturalHeight: image.height, boxWidth: width, boxHeight: height,
+    naturalWidth, naturalHeight, boxWidth: width, boxHeight: height,
     fitMode: node?.fitMode ?? 'stretch', crop: node?.crop, focus: node?.focus,
   });
-  const longEdge = Math.max(image.width, image.height);
+  const longEdge = Math.max(naturalWidth, naturalHeight);
   const needed = longEdge * display.pixelsPerInch * Math.max(
-    width * destination.width / (source.width * image.width),
-    height * destination.height / (source.height * image.height),
+    width * destination.width / (source.width * naturalWidth),
+    height * destination.height / (source.height * naturalHeight),
   );
   const tier = ([512, 1024, 2048, 4096] as const).find(edge => edge >= needed);
   return tier && tier < longEdge ? tier : 'original';
