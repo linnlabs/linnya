@@ -4,7 +4,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import Database from 'better-sqlite3';
 import sharp from 'sharp';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DocumentImageAssetSchema } from '@app/schemas';
 import { inspectImageBytes } from 'src/shared/media/image-inspection';
 import { ASSET_LEDGER_SCHEMAS } from 'src/domains/assets/features/asset-ledger/infrastructure/sqlite/schemas/assetLedger.schema';
@@ -254,6 +254,35 @@ describe('document image asset runtime', () => {
     ).toMatchObject({ ...expected, displayWidth: 80, displayHeight: 120 });
     expect(db.prepare('SELECT * FROM assets WHERE id=?').get(legacy.assetId)).toEqual(before);
     await expect(fsp.readFile(identity.localPath)).resolves.toEqual(bytes);
+  });
+
+  it('完整解码后接管，重读免重复解码，拒绝后续等长改写和截断', async () => {
+    const runtime = createRuntime();
+    const bytes = await fsp.readFile(sourcePath);
+    const stats = vi.spyOn(sharp.prototype, 'stats');
+    try {
+      const adopted = await runtime.adoptImageBytes({
+        documentId: 'slides-1', bytes, usageHint: 'slides:image',
+      });
+      expect(stats).toHaveBeenCalled();
+      stats.mockClear();
+      const request = { documentId: 'slides-1', assetId: adopted.assetId };
+      await expect(runtime.readOwnedImage(request)).resolves.toEqual(adopted);
+      expect(stats).not.toHaveBeenCalled();
+
+      const { localPath } = createManagedImageContentIdentity({
+        paths: createManagedImageStoragePaths(appDataRoot, STORE_ID),
+        sha256: adopted.sha256, mediaType: 'image/png',
+      });
+      const changed = Buffer.from(bytes);
+      changed[changed.length - 1] ^= 1;
+      await fsp.writeFile(localPath, changed);
+      await expect(createImageLoader().loadImages([request])).rejects.toMatchObject({ failure: 'hash_mismatch' });
+      await fsp.truncate(localPath, bytes.length - 1);
+      await expect(createImageLoader().loadImages([request])).rejects.toMatchObject({ failure: 'byte_length_mismatch' });
+    } finally {
+      stats.mockRestore();
+    }
   });
 
   it('没有文档 ownership 的 asset 不允许借 durable id 读取', async () => {

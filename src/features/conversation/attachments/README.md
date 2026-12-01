@@ -96,7 +96,7 @@ Renderer 不接触 `local_path`，provider 请求也不能收到 asset ID、dura
 1. 收集最终消息中的用户图片引用；
 2. 通过 asset 账本取得 host-only 的真实路径；
 3. 校验允许的存储根、realpath 与符号链接边界；
-4. 对同一 buffer 复核长度、SHA-256、真实 MIME、尺寸和可解码性；
+4. 对同一 buffer 复核长度、SHA-256、真实 MIME、尺寸和像素上限，摘要必须匹配入库完整解码的字节；
 5. 整批成功后生成短生命周期的 provider-neutral resolved attachments；
 6. 当前 provider adapter 再转换成该 API surface 所需的图片 content parts。
 

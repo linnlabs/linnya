@@ -10,7 +10,7 @@ import {
   type WorkspaceVerifiedImageStorage,
 } from '../definitions/workspaceVerifiedImage';
 import {
-  inspectImageBytes,
+  inspectStoredImageIdentity,
   ImageInspectionError,
   type SupportedImageMediaType,
 } from 'src/shared/media/image-inspection';
@@ -153,7 +153,7 @@ async function loadImage(params: {
 
   let inspected;
   try {
-    inspected = await inspectImageBytes({
+    inspected = await inspectStoredImageIdentity({
       bytes,
       maxImagePixels: params.maxImagePixels,
     });
