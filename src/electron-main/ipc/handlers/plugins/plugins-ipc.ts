@@ -475,7 +475,7 @@ export async function registerPluginsHandlers(input: {
   }
   async function reconcileRunsForPluginChange(
     pluginId: string, operation: string,
-    options: { preserveUnscoped: boolean; removing?: boolean; registrationKnown?: boolean },
+    options: { preserveUnscoped: boolean; removing?: boolean; registration?: 'unavailable' | 'pending-restart' },
   ): Promise<void> {
     const enabled = new Set(getRuntimeEnabledPluginIds());
     if (options.removing) enabled.delete(pluginId);
@@ -484,7 +484,10 @@ export async function registerPluginsHandlers(input: {
       preservesRun: async runId => {
         const descriptor = await getRunDescriptorStore()?.load(runId);
         if (!descriptor?.compatibility.scope) return options.preserveUnscoped;
-        return options.registrationKnown !== false && retainsScopedRunAfterPluginChange(descriptor, enabled);
+        if (options.registration === 'unavailable') return false;
+        // 旧代码仍在服务。原调用若用到了待换版插件，其磁盘数据可能已迁移，不能继续使用旧能力。
+        if (options.registration === 'pending-restart' && descriptor.compatibility.plugins.some(p => p.id === pluginId)) return false;
+        return retainsScopedRunAfterPluginChange(descriptor, enabled);
       },
     });
   }
@@ -918,17 +921,22 @@ export async function registerPluginsHandlers(input: {
             try {
               resetBackendPluginRegistrationForRuntimeChange();
               ensureBuiltinBackendPluginsRegistered({ applicationVersion: input.applicationVersion, requireComplete: true });
-              registeredNow = listRegisteredBackendPluginMetas().some(meta => meta.id === pluginId);
+              registeredNow = listRegisteredBackendPluginMetas().some(meta => meta.id === pluginId && meta.version === result.version);
             } catch (error) {
               // 安装已经提交；登记失败只意味着需要重启，下次启动会从 active artifact 注册。
               logger.error('[plugins:installFromRemote] installed but registration refresh failed:', error);
             }
           }
           if (result.status === 'installed') {
-            // 只用实际运行的装配判断。不能用旧 registry 证明待重启的新版本与原调用无关。
+            // 下载期间其它插件可能刷新共享注册表。在运行态队列内读取实际版本，冷启动恢复会重新核对新贡献。
+            const serving = backendPluginRegistry.listMeta().find(meta => meta.id === pluginId);
+            let registration: 'unavailable' | 'pending-restart' | undefined;
+            if (isPluginRuntimeEnabled(pluginId)) {
+              if (!serving || (firstLoad && !registeredNow)) registration = 'unavailable';
+              else if (serving.version !== result.version) registration = 'pending-restart';
+            }
             await reconcileRunsForPluginChange(pluginId, '安装/升级', {
-              preserveUnscoped: scopedLifecycle,
-              registrationKnown: registeredNow || registeredVersion === result.version || !isPluginRuntimeEnabled(pluginId),
+              preserveUnscoped: scopedLifecycle, registration,
             });
           }
           await syncPluginRuntimeState({
