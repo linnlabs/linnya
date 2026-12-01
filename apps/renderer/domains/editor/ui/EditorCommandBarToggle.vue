@@ -7,14 +7,13 @@
     :aria-expanded="false"
     @click="expandMenuBar"
   >
-    <!-- 临时替代 FormatBarIcon；待设计补齐后替换 -->
-    <OptionsIcon />
+    <!-- 临时用文字“Aa”代替 FormatBarIcon（W-0753 待设计）；滑杆图标像“设置”，不再使用。 -->
+    <span class="editor-command-bar-toggle__glyph" aria-hidden="true">Aa</span>
   </IconButton>
 </template>
 
 <script setup lang="ts">
 import { IconButton } from '@linnya/renderer-ui';
-import { OptionsIcon } from '@linnya/renderer-ui/icons';
 import { useEditorDocumentSettingsStore } from '../features/DocumentSettings';
 import { useEditorLocalization } from './useEditorLocalization';
 
