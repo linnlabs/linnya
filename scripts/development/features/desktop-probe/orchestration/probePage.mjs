@@ -1,5 +1,5 @@
 import { ProbeError } from '../definitions/probeContract.mjs';
-import { evaluate, unwrapCdpResult } from '../infrastructure/cdpClient.mjs';
+import { evaluate, evaluatePromise, unwrapCdpResult } from '../infrastructure/cdpClient.mjs';
 
 export const pageFacts = cdp => evaluate(cdp, `({
   path: location.pathname + location.hash,
@@ -29,7 +29,7 @@ export const settleExpression = `new Promise(resolve => {
   })`;
 
 export async function settlePage(cdp) {
-  return evaluate(cdp, settleExpression, 2600);
+  return evaluatePromise(cdp, settleExpression, 2600);
 }
 
 /**

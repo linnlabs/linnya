@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'vitest';
+import { connectCdp, evaluatePromise } from '../infrastructure/cdpClient.mjs';
 import { repoRoot } from '../definitions/probeContract.mjs';
 import { buildFreshness, ensureFreshBuild } from '../orchestration/probeBuild.mjs';
 import { dependencyInstallMarkers, feedsDesktopBundle, judgeBuildFreshness } from '../functions/desktopBundleSources.mjs';
@@ -400,4 +402,36 @@ test('标题栏不变量报出重叠、热区、遮挡、拖动区、截断与�
     'divider:update-entry+侧栏分隔线', 'drag-region:settings', 'hit:update-entry',
     'overlap:right:新对话+right:历史对话', 'text:title:main', 'text:update-entry', 'traffic-lights:settings',
   ]);
+});
+
+test('等待页面异步操作时 V8 回收也能取得原操作结果', async () => {
+  // 单独启动一个 V8 目标，主动回收只影响该进程；与导航时偶发的回收使用同一条 CDP 路径。
+  const child = spawn(process.execPath, ['--inspect=127.0.0.1:0', '-e', 'setInterval(() => {}, 60_000)'], {
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  const exited = once(child, 'exit');
+  let cdp;
+  try {
+    const [banner] = await once(child.stderr, 'data');
+    const endpoint = /ws:\/\/\S+/u.exec(String(banner));
+    assert.ok(endpoint, '本地 V8 调试端点已就绪');
+    cdp = await connectCdp(endpoint[0]);
+    const pending = evaluatePromise(cdp, `(() => {
+      const { promise, resolve } = Promise.withResolvers();
+      promise.complete = resolve;
+      globalThis.pendingNavigation = new WeakRef(promise);
+      return promise;
+    })()`).catch(error => {
+      if (error.message === 'Promise was collected') return '操作结果已被回收';
+      throw error;
+    });
+    // 消息按发送顺序到达。仅通过弱引用触发完成，避免夹具替调试器持有原操作。
+    await cdp.send('HeapProfiler.collectGarbage');
+    await cdp.send('Runtime.evaluate', { expression: "pendingNavigation.deref()?.complete('已进入目标对话')" });
+    assert.equal(await pending, '已进入目标对话');
+  } finally {
+    cdp?.close();
+    child.kill();
+    await exited;
+  }
 });

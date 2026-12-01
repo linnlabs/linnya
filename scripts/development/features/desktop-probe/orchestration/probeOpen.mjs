@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { ProbeError } from '../definitions/probeContract.mjs';
-import { evaluate } from '../infrastructure/cdpClient.mjs';
+import { evaluate, evaluatePromise } from '../infrastructure/cdpClient.mjs';
 import { instanceWorkspaceDb } from '../infrastructure/instanceStore.mjs';
 import { pageFacts, settlePage } from './probePage.mjs';
 
@@ -42,7 +42,7 @@ export async function openWorkspaceObject(cdp, session, id, { overview = false }
   const target = await resolveWorkspaceObject(session, id);
   const [method, request] = navigationCall(target, id, overview);
   // 从 Vite 取 Renderer 正在用的同一个导航端口：保存旧文档、切换范围与插件检查都与用户点击一致，产品代码无需为探针留入口。
-  const call = () => evaluate(cdp, `(async () => {
+  const call = () => evaluatePromise(cdp, `(async () => {
     let port;
     try {
       port = (await import('/apps/renderer/shared/ports/workspaceNavigationPort.ts')).getWorkspaceNavigationPort();
