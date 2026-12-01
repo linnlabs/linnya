@@ -77,6 +77,7 @@ CLI 将 `sharp`、`better-sqlite3`、`fontkit`、Yoga、HarfBuzz、jieba 和 PDF
 - render report 与 inspection report 都不保存数据库路径、output root、图片 source、data URI、图片 bytes、asset ID、字体文件路径或 conversation ID。render report 不含 `deck.js` 源码或 inspection finding；inspection report 保留文稿身份、页选择、buildStatus 与标准 finding/projection。字体替换通过 `font_family_substituted` finding 明确表达。
 - CLI 只生产普通 JPEG 检查图，不写 `assets`、`project_asset_links` 或 `conversation_event_asset_links`。调用方只消费成功 stdout 已给出的 locator，图片使用 `read_file(locator=...)`；reader 按真实内容识别媒体类型，图片不传 inode 或字符窗口。`read_file` 选中的 JPEG 会按原字节进入受管附件、模型输入和 Conversation 历史。
 - `export` 遇到未解决的 current draft 时返回 `slides.cli.unresolved_draft`（exit 3），说明最近一次构建成功的版本号和 `read_file` → `edit_file/write_file` 的恢复动作，不导出旧版本冒充最新稿。
+- App 和独立命令检查缺失文稿时，返回 `slides.cli.presentation_unavailable`（exit 3）；查询失败与缺稿分别处理。
 - current draft 存在时，inspect/render 继续严格拒绝旧 compiled checkpoint，并返回 `slides.cli.unresolved_draft`（exit 3）。stderr 同时携带 draft 的稳定 `build_failure_code` 和 `read_file` → `edit_file/write_file` 恢复动作；旧短 error kind 只在只读 adapter 中映射，不能继续写入。
 
 ## Exit Code

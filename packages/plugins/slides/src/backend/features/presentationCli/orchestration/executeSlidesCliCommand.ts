@@ -1,12 +1,12 @@
 import { SlidesScreenshotError } from '../../presentationScreenshot/definitions/presentationScreenshot';
 import {
-  SlidesCliError,
   SlidesCliExitCode,
   type SlidesCliExecutionPort,
   type SlidesCliExecutionResult,
   type SlidesCliPresentationCommand,
 } from '../definitions/slidesCli';
 import { buildSlidesCliInspectionReport } from '../functions/buildSlidesCliInspectionReport';
+import { toSlidesCliError } from '../functions/toSlidesCliError';
 import { buildSlidesCliRenderReport } from '../functions/buildSlidesCliRenderReport';
 
 export async function executeSlidesCliCommand(
@@ -43,11 +43,12 @@ export async function executeSlidesCliCommand(
     };
   } catch (error) {
     if (signal?.aborted) throw error;
-    if (error instanceof SlidesCliError) {
+    const cliError = toSlidesCliError(error);
+    if (cliError) {
       return {
-        exitCode: error.exitCode,
+        exitCode: cliError.exitCode,
         stdout: '',
-        stderr: formatError(error.code, error.message),
+        stderr: formatError(cliError.code, cliError.message),
       };
     }
     if (error instanceof SlidesScreenshotError) {

@@ -8,7 +8,7 @@ import type {
   PresentationRenderModel,
   SlidesDocumentBuildState,
 } from '@plugin/slides/shared';
-import { toSlidesDraftStatus } from '../persistence';
+import { PresentationNotFoundError, toSlidesDraftStatus } from '../persistence';
 import type {
   DeckAssembleOptions,
   ExportedPresentationFile,
@@ -75,7 +75,7 @@ export class PresentationQueryRuntime {
   private async captureView(nodeId: string) {
     await this.deps.layoutRefresh.ensureCurrent(nodeId);
     const source = await this.deps.presentationRepo.getPresentationViewSource(nodeId);
-    if (!source) throw new Error(`Presentation not found: ${nodeId}`);
+    if (!source) throw new PresentationNotFoundError(nodeId);
     const { buildState, draftSourceHash } = source;
     if (buildState.state === 'draft') {
       return { header: { buildState, draftSourceHash, preview: null, render: null }, renderModel: null };
@@ -210,7 +210,7 @@ export class PresentationQueryRuntime {
   private async requirePresentationIdentity(nodeId: string): Promise<PresentationDocumentIdentity> {
     const identity = await this.deps.presentationRepo.getPresentationIdentity(nodeId);
     if (!identity) {
-      throw new Error(`Presentation not found: ${nodeId}`);
+      throw new PresentationNotFoundError(nodeId);
     }
     return identity;
   }
@@ -220,7 +220,7 @@ export class PresentationQueryRuntime {
   ): Promise<PresentationPreviewSourceRecord> {
     const source = await this.deps.presentationRepo.getPresentationPreviewSource(nodeId);
     if (!source) {
-      throw new Error(`Presentation not found: ${nodeId}`);
+      throw new PresentationNotFoundError(nodeId);
     }
     return source;
   }
@@ -230,7 +230,7 @@ export class PresentationQueryRuntime {
   ): Promise<PresentationRenderSourceRecord> {
     const source = await this.deps.presentationRepo.getPresentationRenderSource(nodeId);
     if (!source) {
-      throw new Error(`Presentation not found: ${nodeId}`);
+      throw new PresentationNotFoundError(nodeId);
     }
     return source;
   }

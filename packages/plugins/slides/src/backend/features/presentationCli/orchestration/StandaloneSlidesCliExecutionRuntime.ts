@@ -1,3 +1,4 @@
+import { PresentationNotFoundError } from '../../../persistence/definitions/presentationRepository';
 import type { Database } from 'better-sqlite3';
 import { createDocumentImageAssetRuntime } from '@plugin/backend/documentImageAsset';
 import { createDocumentSvgAssetRuntime } from '@plugin/backend/documentSvgAsset';
@@ -164,11 +165,7 @@ export class StandaloneSlidesCliExecutionRuntime implements SlidesCliExecutionPo
   ): Promise<StandalonePresentationSnapshot> {
     const snapshot = this.snapshotReader.read(presentationId);
     if (!snapshot) {
-      throw new SlidesCliError(
-        'slides.cli.presentation_unavailable',
-        SlidesCliExitCode.PRESENTATION_UNAVAILABLE,
-        'Presentation could not be found.'
-      );
+      throw new PresentationNotFoundError(presentationId);
     }
     if (snapshot.hasCurrentDraft) {
       const buildFailureCode = normalizeDraftFailureCode(

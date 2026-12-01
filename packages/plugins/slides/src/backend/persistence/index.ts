@@ -2,6 +2,7 @@ export { PresentationDraftRepository } from './repositories/PresentationDraftRep
 export { PresentationRepository } from './repositories/PresentationRepository';
 export { toSlidesDraftStatus } from './functions/toSlidesDraftStatus';
 export {
+  PresentationNotFoundError,
   PresentationDraftConflictError,
   PresentationDraftStaleBaseError,
   PresentationManualEditCommandConflictError,

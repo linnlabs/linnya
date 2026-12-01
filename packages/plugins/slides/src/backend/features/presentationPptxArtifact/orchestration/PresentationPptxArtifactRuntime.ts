@@ -1,4 +1,4 @@
-import type { PresentationPptxArtifactSourceRecord } from '../../../persistence/index.js';
+import { PresentationNotFoundError, type PresentationPptxArtifactSourceRecord } from '../../../persistence/index.js';
 import type {
   PresentationPptxArtifactPort,
   PresentationPptxArtifactSnapshot,
@@ -27,7 +27,7 @@ export class PresentationPptxArtifactRuntime implements PresentationPptxArtifact
   async loadCurrent(nodeId: string): Promise<PresentationPptxArtifactSnapshot> {
     const source = await this.deps.repository.getPresentationPptxArtifactSource(nodeId);
     if (!source) {
-      throw new Error(`Presentation not found: ${nodeId}`);
+      throw new PresentationNotFoundError(nodeId);
     }
     if (source.artifact.state === 'ready') {
       return this.toSnapshot(source, source.artifact.buffer);

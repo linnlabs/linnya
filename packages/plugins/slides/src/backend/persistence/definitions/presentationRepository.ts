@@ -159,6 +159,14 @@ export interface PresentationDraftRecord {
   readonly updatedAt: number;
 }
 
+/** 当前文稿不存在是可预期的查询结果，调用方可与数据库故障区分。 */
+export class PresentationNotFoundError extends Error {
+  constructor(nodeId: string) {
+    super(`Presentation not found: ${nodeId}`);
+    this.name = 'PresentationNotFoundError';
+  }
+}
+
 export class PresentationStaleBaseError extends Error {
   readonly code = 'PRESENTATION_STALE_BASE';
 

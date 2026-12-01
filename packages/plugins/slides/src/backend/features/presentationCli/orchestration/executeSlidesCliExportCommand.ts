@@ -14,6 +14,7 @@ import {
   type SlidesCliExportReport,
   type WriteManagedSlidesFile,
 } from '../definitions/slidesCli';
+import { toSlidesCliError } from '../functions/toSlidesCliError';
 import { buildSlidesExportFileName } from '../functions/buildSlidesExportFileName';
 
 /**
@@ -68,8 +69,9 @@ export async function executeSlidesCliExportCommand(
       stderr: '',
     };
   } catch (error) {
-    if (error instanceof SlidesCliError && !signal?.aborted) {
-      return { exitCode: error.exitCode, stdout: '', stderr: `${error.code}: ${error.message}\n` };
+    const cliError = toSlidesCliError(error);
+    if (cliError && !signal?.aborted) {
+      return { exitCode: cliError.exitCode, stdout: '', stderr: `${cliError.code}: ${cliError.message}\n` };
     }
     // 未知异常交给宿主的插件命令诊断：宿主日志记下真实原因，命令输出只给关联号。
     throw error;
