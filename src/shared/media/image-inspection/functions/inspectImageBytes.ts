@@ -44,10 +44,21 @@ export function detectSupportedImageMediaType(bytes: Buffer): SupportedImageMedi
   return identifyMagicBytes(bytes)?.mediaType ?? null;
 }
 
-export async function inspectImageBytes(params: {
+interface ImageInspectionInput {
   readonly bytes: Buffer;
   readonly maxImagePixels: number;
-}): Promise<ImageInspectionResult> {
+}
+
+export function inspectImageBytes(params: ImageInspectionInput): Promise<ImageInspectionResult> {
+  return inspect(params, 'full');
+}
+
+/** 仅用于受管图片重读：调用方必须把返回的摘要与完整入库校验写下的摘要核对。 */
+export function inspectStoredImageIdentity(params: ImageInspectionInput): Promise<ImageInspectionResult> {
+  return inspect(params, 'identity');
+}
+
+async function inspect(params: ImageInspectionInput, mode: 'full' | 'identity'): Promise<ImageInspectionResult> {
   const signature = identifyMagicBytes(params.bytes);
   if (!signature) {
     throw new ImageInspectionError(
@@ -81,8 +92,8 @@ export async function inspectImageBytes(params: {
       );
     }
 
-    // metadata 只读取头部；stats 会遍历像素，确保截断主体也无法通过复核。
-    await pipeline.stats();
+    // 首次入库须遍历像素以拒绝截断主体。重读时同一份字节由账本 SHA-256 确认。
+    if (mode === 'full') await pipeline.stats();
 
     return {
       mediaType: signature.mediaType,

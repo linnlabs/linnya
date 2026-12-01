@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import { isDeepStrictEqual } from 'node:util';
 import type { runSupervisor } from '@linnlabs/linnkit/runtime-kernel';
@@ -138,14 +139,14 @@ export class SQLiteRunRegistryStore implements RunRegistryStore {
   }
 
   compareAndSwapInTransaction(previous: RunRecord, next: RunRecord): boolean {
-    return this.db.transaction(() => {
+    return createWorkspaceWriteTransaction(this.db, () => {
       // SQLite JSON 不保存 undefined；比较持久形态，不能把省略可选字段误判成并发写入。
       const current: unknown = JSON.parse(JSON.stringify(this.loadRecord(previous.runId)));
       const expected: unknown = JSON.parse(JSON.stringify(previous));
       if (previous.runId !== next.runId || !isDeepStrictEqual(current, expected)) return false;
       this.saveInTransaction(next);
       return true;
-    }).immediate();
+    })();
   }
 
   /** 同一 SQLite 提交事务内校验 activation；暂停收口期间仍允许原执行保存安全边界。 */

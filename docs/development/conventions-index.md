@@ -42,6 +42,7 @@ Conversation 和插件各有更细的二级导航：[Conversation Platform 按�
 | 改 `shell` / `process` 工具的模型可见合同 | Shell tool、Process tool | [Shell](../../src/tools/commands/shell/README.md)、[Process](../../src/tools/commands/process/README.md) |
 | Agent 通过 Shell 调插件命令 | Plugin CLI bridge、`linnya-<plugin>` 薄 client、`entry.command` | [Plugin CLI bridge](../../src/app-hosts/linnya/application/plugin-cli-shell-bridge/README.md)、[插件 CLI 接入](../plugins/guides/21-plugin-cli.md) |
 | 从命令行发消息、观察运行、处理等待用户 | `linnya` CLI | [Linnya CLI](../../apps/linnya-cli/README.md) |
+| 跨文档类型查询保留版本与做文本 Diff | `linnya history` / `linnya diff`、`DocumentVersionDiffCapability`、`@linnya/text-diff-core` | [文档历史](../../src/domains/document-history/README.md)、[Text Diff Core](../../packages/text-diff-core/README.md) |
 
 ## 4. Conversation：事件、持久化与展示
 

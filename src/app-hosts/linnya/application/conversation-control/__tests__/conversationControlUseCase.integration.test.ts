@@ -796,6 +796,7 @@ describe('conversation-control use case', () => {
         { name: 'write_file', description: 'write_file description' },
         { name: 'edit_file', description: 'edit_file description' },
         { name: 'plugin_cli', description: 'plugin_cli description' },
+        { name: 'core_cli', description: 'core_cli description' },
       ],
     });
   });
@@ -830,6 +831,21 @@ describe('conversation-control use case', () => {
       new_session: true,
     });
     expect(fileCall).not.toHaveProperty('conversation_directory');
+    test.setRuns([run('completed')]);
+    const coreCall = await test.useCase.tools({
+      schema_version: 1,
+      command: 'tools',
+      action: 'call',
+      tool_name: 'core_cli',
+      args: { argv: ['history', 'workspace:/notes.md'] },
+      project_id: 'project-1',
+      new_session: true,
+    });
+    expect(coreCall).toMatchObject({
+      action: 'call',
+      tool_name: 'core_cli',
+      conversation_directory: '/linnya-data/conversations/conversation-1',
+    });
   });
 
   it('按项目创建可见工具会话，并要求 ToolNode 在批次后直接结算', async () => {

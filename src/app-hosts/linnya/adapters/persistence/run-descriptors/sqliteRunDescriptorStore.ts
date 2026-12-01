@@ -86,6 +86,6 @@ export class SqliteRunDescriptorStore implements RunDescriptorStore {
         descriptor.conversationId,
         descriptor.incomingEventIds
       ),
-    }))();
+    })).deferred();
   }
 }

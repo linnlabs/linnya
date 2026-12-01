@@ -21,7 +21,7 @@ export class StandalonePresentationSnapshotReader {
   constructor(private readonly db: Database) {}
 
   read(nodeId: string): StandalonePresentationSnapshot | null {
-    return this.db.transaction(() => this.readSnapshot(nodeId))();
+    return this.db.transaction(() => this.readSnapshot(nodeId)).deferred();
   }
 
   private readSnapshot(nodeId: string): StandalonePresentationSnapshot | null {

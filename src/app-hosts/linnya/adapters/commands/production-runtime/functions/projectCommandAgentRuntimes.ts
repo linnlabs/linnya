@@ -10,6 +10,7 @@ export function projectCommandAgentRuntimes(scope: CommandProductionScope) {
     ...child,
     shellToolRuntime: scope.shellToolRuntime,
     pluginCliToolRuntime: scope.pluginCliToolRuntime,
+    coreCliToolRuntime: scope.coreCliToolRuntime,
   });
   return Object.freeze({ root, child });
 }

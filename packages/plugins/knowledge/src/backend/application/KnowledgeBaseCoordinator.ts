@@ -15,15 +15,12 @@ import { createKnowledgeIndexRebuildOwner } from '../index-rebuild/orchestration
  */
 
 import { Document } from '../domain/document';
-import { KnowledgeBase } from '../domain/knowledgeBase';
 import {
   KnowledgeBaseService,
-  TaskStatusView,
   SearchResponse,
   KnowledgeBaseSearchRequest,
   DocumentSearchRequest,
   ResolvedKnowledgeBaseSearchRequest,
-  KnowledgeBaseWithDocumentCount,
 } from './knowledgeBaseService';
 
 // 导入所有子服务
@@ -107,6 +104,16 @@ export class KnowledgeBaseCoordinator implements KnowledgeBaseService {
   private readonly knowledgeGraphRepository: KnowledgeGraphRepository;
   private readonly ingestionCapabilities?: KnowledgeBaseCoordinatorDeps['ingestionCapabilities'];
 
+  // 简单查询和管理操作直接绑定到各自的 owner，只有跨服务流程才经过协调器。
+  readonly getDocumentsInKnowledgeBase: KnowledgeBaseService['getDocumentsInKnowledgeBase'];
+  readonly getDocumentById: KnowledgeBaseService['getDocumentById'];
+  readonly getTasksStatus: KnowledgeBaseService['getTasksStatus'];
+  readonly createKnowledgeBase: KnowledgeBaseService['createKnowledgeBase'];
+  readonly getAllKnowledgeBases: KnowledgeBaseService['getAllKnowledgeBases'];
+  readonly getOrCreateDefaultKnowledgeBase: KnowledgeBaseService['getOrCreateDefaultKnowledgeBase'];
+  readonly getKnowledgeBaseById: KnowledgeBaseMgmtService['getKnowledgeBaseById'];
+  readonly updateKnowledgeBaseSettings: KnowledgeBaseService['updateKnowledgeBaseSettings'];
+
   // 子服务实例
   private readonly documentService: DocumentService;
   private readonly taskService: TaskService;
@@ -144,6 +151,9 @@ export class KnowledgeBaseCoordinator implements KnowledgeBaseService {
       knowledgeGraphRepository: this.knowledgeGraphRepository,
     };
     this.documentService = new DocumentService(documentServiceDeps);
+    this.getDocumentsInKnowledgeBase = this.documentService.getDocumentsInKnowledgeBase.bind(this.documentService);
+    this.getDocumentById = this.documentService.getDocumentById.bind(this.documentService);
+    this.getTasksStatus = this.documentService.getTasksStatus.bind(this.documentService);
 
     this.taskService = new TaskService({
       metadataRepository: this.metadataRepository,
@@ -166,43 +176,13 @@ export class KnowledgeBaseCoordinator implements KnowledgeBaseService {
       originalDocumentRepository: this.originalDocumentRepository,
     };
     this.knowledgeBaseMgmtService = new KnowledgeBaseMgmtService(knowledgeBaseMgmtServiceDeps);
+    this.createKnowledgeBase = this.knowledgeBaseMgmtService.createKnowledgeBase.bind(this.knowledgeBaseMgmtService);
+    this.getAllKnowledgeBases = this.knowledgeBaseMgmtService.getAllKnowledgeBases.bind(this.knowledgeBaseMgmtService);
+    this.getOrCreateDefaultKnowledgeBase = this.knowledgeBaseMgmtService.getOrCreateDefaultKnowledgeBase.bind(this.knowledgeBaseMgmtService);
+    this.getKnowledgeBaseById = this.knowledgeBaseMgmtService.getKnowledgeBaseById.bind(this.knowledgeBaseMgmtService);
+    this.updateKnowledgeBaseSettings = this.knowledgeBaseMgmtService.updateKnowledgeBaseSettings.bind(this.knowledgeBaseMgmtService);
 
     logger.info('[KnowledgeBaseCoordinator] 知识库协调器已初始化');
-  }
-
-  /**
-   * **功能 (What):** 创建新的知识库
-   * **输入 (Input):** 知识库名称和可选描述
-   * **输出 (Output):** 创建的知识库对象
-   * **副作用 (Side-effects):** 在元数据数据库中创建知识库记录，在向量数据库中创建对应集合
-   */
-  async createKnowledgeBase(name: string, description?: string): Promise<KnowledgeBase> {
-    // 说明：Coordinator 只负责编排，具体 KB 创建逻辑下沉到 KnowledgeBaseMgmtService
-    return this.knowledgeBaseMgmtService.createKnowledgeBase(name, description);
-  }
-
-  /**
-   * **功能 (What):** 获取所有知识库列表
-   * **输入 (Input):** 无
-   * **输出 (Output):** 知识库数组
-   * **副作用 (Side-effects):** 查询元数据数据库
-   */
-  async getAllKnowledgeBases(): Promise<KnowledgeBaseWithDocumentCount[]> {
-    return this.knowledgeBaseMgmtService.getAllKnowledgeBases();
-  }
-
-  /**
-   * **功能 (What):** 获取或创建默认知识库
-   * **输入 (Input):** 无
-   * **输出 (Output):** 默认知识库对象
-   * **副作用 (Side-effects):** 如果默认知识库不存在则创建它
-   */
-  async getOrCreateDefaultKnowledgeBase(): Promise<KnowledgeBase> {
-    return this.knowledgeBaseMgmtService.getOrCreateDefaultKnowledgeBase();
-  }
-
-  async getKnowledgeBaseById(kbId: string): Promise<KnowledgeBase | undefined> {
-    return this.knowledgeBaseMgmtService.getKnowledgeBaseById(kbId);
   }
 
   // 文档相关操作 - 委托给DocumentService
@@ -239,14 +219,6 @@ export class KnowledgeBaseCoordinator implements KnowledgeBaseService {
     }
   }
 
-  async getDocumentsInKnowledgeBase(kbId: string): Promise<Document[]> {
-    return this.documentService.getDocumentsInKnowledgeBase(kbId);
-  }
-
-  async getDocumentById(docId: string): Promise<Document | undefined> {
-    return this.documentService.getDocumentById(docId);
-  }
-
   hasActiveTasks(): boolean {
     return this.activity.hasActivity();
   }
@@ -265,10 +237,6 @@ export class KnowledgeBaseCoordinator implements KnowledgeBaseService {
     return this.rebuildOwner?.get(kbId) ?? null;
   }
 
-  async getTasksStatus(docIds: string[]): Promise<Record<string, TaskStatusView>> {
-    return this.documentService.getTasksStatus(docIds);
-  }
-
   async deleteDocument(kbId: string, docId: string): Promise<void> {
     if (this.rebuildOwner?.get(kbId)?.status === 'running')
       throw new KnowledgeActivityBusyError(kbId);
@@ -281,7 +249,7 @@ export class KnowledgeBaseCoordinator implements KnowledgeBaseService {
     const lease = this.activity.begin(kbId, 'delete');
     try {
       await this.documentService.deleteDocument(kbId, docId);
-      await this.taskService.refreshKbGraphProgress(kbId);
+      this.deps.graphTasks.refreshKbGraphProgress(kbId);
     } finally {
       lease.release();
     }
@@ -352,26 +320,6 @@ export class KnowledgeBaseCoordinator implements KnowledgeBaseService {
     } finally {
       lease.release();
     }
-  }
-
-  /**
-   * 更新知识库的基础信息 / 模型配置 / 标签
-   */
-  async updateKnowledgeBaseSettings(
-    kbId: string,
-    payload: {
-      name?: string;
-      description?: string | null;
-      embeddingModelId?: string | null;
-      rerankModelId?: string | null;
-      pdfOcrModelId?: string | null;
-      imageVisionModelId?: string | null;
-      visionModelId?: string | null;
-      tags?: string[];
-      enableGraphIndexing?: boolean;
-    }
-  ): Promise<KnowledgeBase> {
-    return this.knowledgeBaseMgmtService.updateKnowledgeBaseSettings(kbId, payload);
   }
 
   // 搜索相关操作 - 委托给SearchService

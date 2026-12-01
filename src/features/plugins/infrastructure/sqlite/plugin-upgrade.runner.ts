@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import { errorToString as toErrorMessage } from '@linnya/foundation';
 import type Database from 'better-sqlite3';
 import type { PluginDiagnosticLevel, PluginId } from '@app/schemas';
@@ -192,7 +193,7 @@ export class PluginUpgradeRunner {
       }
       let migrationResult: PluginMigrationRunResult;
       try {
-        migrationResult = this.db.transaction(() => {
+        migrationResult = createWorkspaceWriteTransaction(this.db, () => {
           const result = this.migrations.run(plan.pluginId, plan.migrations);
           runOptions.beforeCommit?.({
             pluginId: plan.pluginId,
@@ -223,7 +224,7 @@ export class PluginUpgradeRunner {
     }
 
     let migrationResult: PluginMigrationRunResult | null = null;
-    const upgrade = this.db.transaction(() => {
+    const upgrade = createWorkspaceWriteTransaction(this.db, () => {
       // 中文说明：只能快照“升级前已经存在”的表。插件 manifest 的 ownedTables
       // 描述的是目标版本全集，pending migration 合法地可以新增 owned table；
       // 若在迁移前按目标全集 fail-fast，会把“即将由 migration 创建的新表”

@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import type {
   BackendPluginCliAccessPlan,
@@ -257,7 +258,7 @@ function executeWrite(
     }
   });
   if (revisions) {
-    const outcomes = withActionActor(actor(), () => db.transaction(run).immediate());
+    const outcomes = withActionActor(actor(), () => createWorkspaceWriteTransaction(db, run)());
     const lines = outcomes.map(({ path, before, after }) =>
       `${path}  版本 ${before.revision} → ${after.revision}  ${describeChange(before, after)}`);
     return ok(fitLines([`已写入 ${outcomes.length} 份文档：`, ...lines], runtime.maxOutputCharacters, TRUNCATED));

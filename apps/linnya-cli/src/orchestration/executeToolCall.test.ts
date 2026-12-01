@@ -182,4 +182,79 @@ describe('executeToolCall：plugin_cli 的产物换成本机路径', () => {
       await rm(conversationDirectory, { recursive: true, force: true });
     }
   });
+
+  it('core_cli 带回执 conversation_directory 时同样解析 conversation_files', async () => {
+    const conversationDirectory = await mkdtemp(path.join(os.tmpdir(), 'linnya-cli-core-files-'));
+    try {
+      await mkdir(path.join(conversationDirectory, 'document-diffs'), { recursive: true });
+      await writeFile(path.join(conversationDirectory, 'document-diffs', 'notes-v1-v2.diff'), '--- a\n+++ b\n');
+      const stdout = `${JSON.stringify({
+        output: { mode: 'file', filePath: 'conversation:/document-diffs/notes-v1-v2.diff' },
+      })}\n`;
+      const execute: ConversationControlClient['execute'] = async request => {
+        if (request.command === 'tools' && request.action === 'call') {
+          return {
+            schema_version: 1, ok: true, command: 'tools', action: 'call', tool_name: 'core_cli',
+            conversation_reused: false, conversation_directory: conversationDirectory,
+            receipt: {
+              conversation_id: conversationId, user_message_id: 'message-1', turn_id: 'turn-1', run_id: 'run-2',
+              execution_id: 'execution-2', agent_id: 'default', accepted_at: 1,
+            },
+          };
+        }
+        if (request.command === 'status') {
+          return {
+            schema_version: 1, ok: true, command: 'status', conversation_id: conversationId,
+            run: {
+              conversation_id: conversationId, run_id: 'run-2', turn_id: 'turn-1', execution_id: 'execution-2',
+              agent_id: 'default', status: 'completed', started_at: 1, updated_at: 2, terminal_at: 2,
+              command_approvals: [], result_available: false,
+            },
+          };
+        }
+        if (request.command === 'messages') {
+          return {
+            schema_version: 1, ok: true, command: 'messages', status: 'ready', conversation_id: conversationId,
+            messages: [{
+              message_id: 'tool-message-2', conversation_id: conversationId, turn_id: 'turn-1', sort_seq: 2,
+              timestamp: 2, content: 'rendered', merge_key: 'tool:run-2:call-2',
+              presentation: null, run_id: 'run-2', role: 'assistant', message_type: 'tool_calls',
+              payload: {
+                tool_call_id: 'call-2', tool_name: 'core_cli', status: 'success', phase: 'complete',
+                args: { argv: ['diff', 'workspace:/notes.md', '--out'] },
+                data: { argv: ['diff', 'workspace:/notes.md', '--out'], exit_code: 0, stdout, stderr: '' },
+                started_at: 1, completed_at: 2,
+              },
+            }],
+            has_more_before: false, has_more_after: false, revision: 2,
+          };
+        }
+        throw new Error(`unexpected command ${request.command}`);
+      };
+
+      const result = await executeToolCall({
+        client: {
+          descriptor: {} as ConversationControlClient['descriptor'],
+          handshake: { limits: { min_watch_interval_ms: 1, max_watch_timeout_ms: 60_000 } },
+          execute,
+        } as unknown as ConversationControlClient,
+        request: {
+          schema_version: 1, command: 'tools', action: 'call', tool_name: 'core_cli', project_id: 'project-1',
+          args: { argv: ['diff', 'workspace:/notes.md', '--out'] },
+        },
+        intervalMs: 1,
+        timeoutMs: 1000,
+        sleep: async () => undefined,
+      });
+
+      expect(result.ok).toBe(true);
+      expect(result.conversation_directory).toBe(conversationDirectory);
+      expect(result.conversation_files).toEqual([{
+        locator: 'conversation:/document-diffs/notes-v1-v2.diff',
+        path: path.join(conversationDirectory, 'document-diffs', 'notes-v1-v2.diff'),
+      }]);
+    } finally {
+      await rm(conversationDirectory, { recursive: true, force: true });
+    }
+  });
 });

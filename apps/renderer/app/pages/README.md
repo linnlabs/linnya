@@ -14,11 +14,11 @@
 
 - **app/pages/\***（页面 / 场景壳）
   - **关注点**：在「某个应用场景」下，如何组合/摆放各个领域 UI。
-  - 例子：`ChatCentricPage`、`MarkdownEditorPage`；Sheet / Slides 这类插件文档 surface 由 renderer contribution 注册。
+  - 例子：`ChatCentricPage`、`MarkdownEditorPage`；Slides 等插件文档 surface 由 renderer contribution 注册。
   - 未来会负责：跨领域组合、路由参数解析、权限/守卫、场景级 Header / 操作条等。
   - **不实现具体领域业务逻辑**，只做「装配」。
 
-这与 `apps/renderer/docs/DIRECTORY-STRUCTURE-PLAN.md` 中的设计是一致的：
+页面装配和领域能力的分工见[Renderer 领域地图](../../domains/README.md)。
 
 - `domains/*` = 领域能力（Editor / Workspace / Conversation / KnowledgeBase / Settings）。
 - `app/pages/*` = 场景页面（编辑模式、项目对话等）。
@@ -74,10 +74,10 @@
 - 中央对话面板统一复用 `domains/conversation/ui/ConversationChatSurface.vue`，项目概览、知识库关联与统计保留在 workspace domain。
 - 项目对话容器 `WorkspaceConversationSurface/ProjectConversationSurface.vue` 只负责 app-level 装配：conversation 提供对话表面，workspace 提供项目与项目概览。知识库管理入口仅在相应应用表面可用时显示，首页不预热知识库数据；关联组件挂载后自己加载。
 
-### 插件文档 surface（Sheet / Slides 等）
+### 插件文档 surface
 
 - **作用**：由插件 renderer contribution 向 `DocumentSurface` 注册具体页面组件、file handler、图标、外壳 class 与文档动作。
-- 当前实现：Sheet 的 surface 位于 `packages/plugins/sheet/src/renderer/page/SheetPage.vue`，工作台在插件自己的 `src/renderer/domain/ui/SheetWorkbench.vue`。
+- 演示稿的文档页面由 Slides 插件提供。[Slides 文档页面](../../../../packages/plugins/slides/src/renderer/page/SlidesPage.vue)
 - 设计意图：
   - `app/pages` 不再保存具体插件文档页面壳，host 只通过 document type registry 挂载 surface。
   - 插件 surface 的 CSS、page context、header action 和 file lifecycle 都跟随插件启停收缩。
@@ -98,7 +98,6 @@
 它们仍然有几个重要价值：
 
 - **保持目录结构与设计文档一致**
-  - 以后看目录就能直接对应到 `DIRECTORY-STRUCTURE-PLAN.md` 里的那张结构图。
   - App.vue 只和 `app/pages/*` 打交道，形成稳定的心智模型。
 
 - **为未来扩展留出清晰位置**
@@ -107,7 +106,6 @@
 
 - **方便迁移到路由 / 其他壳（例如 React 侧）**
   - Vue Router 接入时，直接把 `app/pages/*` 映射到路由即可。
-  - 未来如果在 `apps/ide-react` 里重用逻辑，`domains/*` 可以直接共用，而 `pages/*` 形态上也一一对应。
 
 ---
 

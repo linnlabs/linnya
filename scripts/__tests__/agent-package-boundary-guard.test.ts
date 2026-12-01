@@ -1279,6 +1279,7 @@ describe('PLUGIN-GUARD-17/18/19 plugin contract source', () => {
       writeFixturePlugin({
         '@linnya/color-core': ['packages/color-core/src/index.ts'],
         '@linnya/color-core/palette': ['packages/color-core/src/palette/index.ts'],
+        '@linnya/text-diff-core': ['packages/text-diff-core/src/index.ts'],
       });
 
       const violations = collectPluginContractGuardViolations().filter(

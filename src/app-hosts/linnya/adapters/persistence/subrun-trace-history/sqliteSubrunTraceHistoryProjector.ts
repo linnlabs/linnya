@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import type { SubRunTraceEvent } from '@linnlabs/linnkit/contracts';
 import type { SubrunTraceHistoryProjectorPort } from './definitions/subrunTraceHistory';
@@ -39,7 +40,7 @@ export class SqliteSubrunTraceHistoryProjector implements SubrunTraceHistoryProj
       if (!durable) return;
     }
 
-    const transaction = this.db.transaction(() => {
+    const transaction = createWorkspaceWriteTransaction(this.db, () => {
       if (!binding) {
         this.db
         .prepare(

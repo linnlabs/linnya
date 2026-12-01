@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import { recordRunCommandPermission } from '../conversation-command-permissions/recordRunCommandPermission';
 import { assertChildRunAdmissionLimit } from '../../../application/run-resumption';
 import type Database from 'better-sqlite3';
@@ -21,7 +22,7 @@ export class SqliteRunAdmissionCommit implements RunAdmissionCommitPort {
   }
 
   async start(input: Parameters<RunAdmissionCommitPort['start']>[0]): Promise<void> {
-    this.db.transaction(() => {
+    createWorkspaceWriteTransaction(this.db, () => {
       if (input.maxCallsPerParentRun !== undefined) {
         const child = input.descriptor.child;
         if (!child) throw new Error('Child admission limit requires parent identity');
@@ -43,15 +44,15 @@ export class SqliteRunAdmissionCommit implements RunAdmissionCommitPort {
       this.descriptors.insertInTransaction(input.descriptor);
       this.commitFacts(input.record, input.incoming);
       recordRunCommandPermission(this.db, input.descriptor);
-    }).immediate();
+    })();
   }
 
   async resume(input: Parameters<RunAdmissionCommitPort['resume']>[0]): Promise<void> {
-    this.db.transaction(() => {
+    createWorkspaceWriteTransaction(this.db, () => {
       if (!this.runs.compareAndSwapInTransaction(input.previous, input.next))
         throw new Error('Interaction activation conflict');
       this.commitFacts(input.next, input.incoming);
-    }).immediate();
+    })();
   }
 
   private commitFacts(record: runSupervisor.RunRecord, incoming: RunAdmissionFacts): void {

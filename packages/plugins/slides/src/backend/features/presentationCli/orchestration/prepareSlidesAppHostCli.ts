@@ -5,24 +5,23 @@ import type {
   BackendPluginCliContribution,
   BackendPluginCliResult,
 } from '@linnya/plugin-host-contract/backend';
+import { Logger } from '@plugin/backend/workspaceRuntime';
+import { projectInternalError } from '../../presentationBuildFailure';
 import { checkFontFamily, listFontFamilies } from '@plugin/backend/fontResolution';
 import type { Database } from 'better-sqlite3';
 
-import { getSharedPptCoordinator, type PptCoordinator } from '../../../coordinator';
+import { getSharedPptCoordinator } from '../../../coordinator';
 import {
   SlidesCliError,
   SlidesCliExitCode,
-  type SlidesCliHistoryPort,
 } from '../definitions/slidesCli';
 import { parseSlidesCliArgs } from '../functions/parseSlidesCliArgs';
 import { createManagedSlidesRenderDirectory } from '../functions/createManagedSlidesRenderDirectory';
 import { createManagedSlidesExportDirectory } from '../functions/createManagedSlidesExportDirectory';
-import { createManagedSlidesDiffDirectory } from '../functions/createManagedSlidesDiffDirectory';
 import { writeManagedSlidesFile } from '../infrastructure/writeManagedSlidesFile';
 import { executeSlidesCliCommand } from './executeSlidesCliCommand';
 import { executeSlidesCliExportCommand } from './executeSlidesCliExportCommand';
 import { executeSlidesCliFontCommand } from './executeSlidesCliFontCommand';
-import { executeSlidesCliDiffCommand, executeSlidesCliHistoryCommand } from './executeSlidesCliHistoryCommand';
 
 interface SlidesCliHostContext {
   readonly databaseService: {
@@ -45,13 +44,6 @@ export const slidesPluginCli: BackendPluginCliContribution = {
         },
         resolveManagedExportOutput(presentationId) {
           const relativeRoot = createManagedSlidesExportDirectory(presentationId);
-          return {
-            root: path.join(input.conversationRoot, ...relativeRoot.split('/')),
-            directoryReference: formatConversationFileLocator(relativeRoot),
-          };
-        },
-        resolveManagedDiffOutput(presentationId) {
-          const relativeRoot = createManagedSlidesDiffDirectory(presentationId);
           return {
             root: path.join(input.conversationRoot, ...relativeRoot.split('/')),
             directoryReference: formatConversationFileLocator(relativeRoot),
@@ -117,29 +109,6 @@ export const slidesPluginCli: BackendPluginCliContribution = {
         },
       };
     }
-    if (command.kind === 'history' || command.kind === 'diff') {
-      return {
-        status: 'ready',
-        plan: {
-          access: {
-            internalDataAccess: 'required',
-            conversationFiles: command.kind === 'diff' ? 'write' : 'none',
-            externalFiles: 'denied',
-            network: 'denied',
-            guiControl: 'denied',
-            localIpcControl: 'denied',
-          },
-          async execute(context) {
-            context.signal.throwIfAborted();
-            const hostContext = readSlidesCliHostContext(context.hostContext);
-            const port = createHistoryPort(getSharedPptCoordinator(hostContext.databaseService.getDb()));
-            return command.kind === 'history'
-              ? executeSlidesCliHistoryCommand(command, port, context.signal)
-              : executeSlidesCliDiffCommand(command, port, writeManagedSlidesFile, context.signal);
-          },
-        },
-      };
-    }
     if (command.databasePath !== undefined) {
       return {
         status: 'completed',
@@ -162,7 +131,12 @@ export const slidesPluginCli: BackendPluginCliContribution = {
           context.signal.throwIfAborted();
           const hostContext = readSlidesCliHostContext(context.hostContext);
           const coordinator = getSharedPptCoordinator(hostContext.databaseService.getDb());
-          const result = await executeSlidesCliCommand(command, coordinator, context.signal);
+          const result = await executeSlidesCliCommand(command, coordinator, context.signal, error => {
+            new Logger('SlidesCli').error('slides.cli.internal_error', {
+              invocationId: input.invocationId, operation: command.kind, presentationId: command.presentationId,
+              error: projectInternalError(error),
+            });
+          });
           context.signal.throwIfAborted();
           return result;
         },
@@ -170,17 +144,6 @@ export const slidesPluginCli: BackendPluginCliContribution = {
     };
   },
 };
-
-function createHistoryPort(coordinator: PptCoordinator): SlidesCliHistoryPort {
-  const history = coordinator.history;
-  // 生产装配总会给 coordinator 历史运行时；缺了是装配错误，不是用户能处理的状态。
-  if (!history) throw new Error('Slides CLI requires the presentation history runtime.');
-  return {
-    getDocumentBuildState: presentationId => coordinator.getDocumentBuildState(presentationId),
-    listRevisions: presentationId => history.listRevisions(presentationId),
-    readVersionSource: (presentationId, versionNumber) => history.readVersionSource(presentationId, versionNumber),
-  };
-}
 
 function readSlidesCliHostContext(value: unknown): SlidesCliHostContext {
   if (typeof value !== 'object' || value === null) {

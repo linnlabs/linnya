@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import { promises as fsp } from 'node:fs';
 import { isPathInsideRoot } from 'src/shared/filesystem/managedPath';
@@ -56,7 +57,7 @@ export async function collectOrphanManagedImageAssets(params: {
       ${absenceClauses.length > 0 ? `AND ${absenceClauses.join('\n      AND ')}` : ''}
   `).all(params.createdBeforeMs);
 
-  const deletedRows = params.db.transaction((): readonly OrphanAssetRow[] => {
+  const deletedRows = createWorkspaceWriteTransaction(params.db, (): readonly OrphanAssetRow[] => {
     const deleted: OrphanAssetRow[] = [];
     const remove = params.db.prepare('DELETE FROM assets WHERE id = ?');
     for (const candidate of candidates) {

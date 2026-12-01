@@ -29,7 +29,7 @@ export const KNOWLEDGE_BASE_SCHEMAS = [
     -- 兼容历史字段：保留旧列，避免老代码/旧数据在迁移窗口期失效
     vision_model_id TEXT,
     -- 是否启用“软知识图谱构建”（抽取 + 向量化）：
-    -- - 1: 启用（默认）
+    -- - 1: 启用（历史 v1 默认值；v2 将新库默认改为 0）
     -- - 0: 关闭（不再对新文档入队抽取/索引；已存在图谱不受影响）
     enable_graph_indexing INTEGER NOT NULL DEFAULT 1,
     created_at REAL NOT NULL,

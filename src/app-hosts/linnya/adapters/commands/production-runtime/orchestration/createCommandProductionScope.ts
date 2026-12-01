@@ -57,6 +57,7 @@ import {
   startPluginCliShellBridgeRuntime,
 } from 'src/app-hosts/linnya/application/plugin-cli-shell-bridge';
 import { createPluginCliToolRuntime } from 'src/app-hosts/linnya/application/plugin-cli-tool';
+import { createCoreCliToolRuntime } from 'src/app-hosts/linnya/application/core-cli-tool';
 import { createVisionForegroundMask } from '../../../foreground-mask';
 
 const COMMAND_TEXT_PROJECTION_LIMITS = Object.freeze({
@@ -112,10 +113,21 @@ export async function createCommandProductionScope(input: {
         getDb: () => input.db,
       }),
     }),
-    createConversationInput: ({ conversationId, signal }: { readonly conversationId: string; readonly signal: AbortSignal }) => (
+    createConversationInput: ({
+      conversationId,
+      signal,
+      admittedRoot,
+    }: {
+      readonly conversationId: string;
+      readonly signal: AbortSignal;
+      readonly admittedRoot?: string;
+    }) => (
       createConversationFileInputSession({
-        conversationId, signal, admission: input.conversationAdmission,
+        conversationId,
+        signal,
+        admission: input.conversationAdmission,
         temporaryDirectory: path.join(pathManager.getUploadsPath(), 'temp'),
+        ...(admittedRoot !== undefined ? { admittedRoot } : {}),
       })
     ),
     // 插件命令改了用户文档时由插件在自己的提交事务里登记细账；执行者由入口确定，插件不能自报。
@@ -126,10 +138,19 @@ export async function createCommandProductionScope(input: {
         createSqliteActionLedger(input.db).recorderFor(actor, 'fine').record(entry),
     }),
   });
+  const externalSenderReader = createRunExternalSenderReader(input.db);
+  const coreCli = createCoreCli(
+    input.db,
+    COMMAND_TEXT_PROJECTION_LIMITS.maxCharactersPerStream,
+    createNodePhysicalFileReader(),
+    createVisionForegroundMask(),
+    createConversationActivityPorts(input.db, input.approvalHost),
+    input.readScheduledTasks,
+  );
   const pluginCliToolRuntime = createPluginCliToolRuntime({
     dependencies: pluginCliInvocationDependencies,
     conversationAdmission: input.conversationAdmission,
-    readExternalSender: createRunExternalSenderReader(input.db),
+    readExternalSender: externalSenderReader,
     diagnostics: {
       recordUnexpectedFailure({ correlationId, stage, conversationId, agentRunId, toolCallId, pluginId, invocationId, error }) {
         logger.error('plugin_cli 工具发生未知异常', {
@@ -147,10 +168,32 @@ export async function createCommandProductionScope(input: {
       },
     },
   });
+  const coreCliToolRuntime = createCoreCliToolRuntime({
+    dependencies: {
+      ...pluginCliInvocationDependencies,
+      coreCli,
+    },
+    conversationAdmission: input.conversationAdmission,
+    readExternalSender: externalSenderReader,
+    diagnostics: {
+      recordUnexpectedFailure({ correlationId, stage, conversationId, agentRunId, toolCallId, invocationId, error }) {
+        logger.error('core_cli 工具发生未知异常', {
+          correlationId,
+          stage,
+          conversationId,
+          agentRunId,
+          toolCallId,
+          invocationId,
+          errorName: error instanceof Error ? error.name : typeof error,
+          errorMessage: error instanceof Error ? error.message : 'Non-Error failure',
+          errorStack: error instanceof Error ? error.stack : undefined,
+        });
+      },
+    },
+  });
   const pluginCliBridge = await startPluginCliShellBridgeRuntime({
     ...pluginCliInvocationDependencies,
-    coreCli: createCoreCli(input.db, COMMAND_TEXT_PROJECTION_LIMITS.maxCharactersPerStream, createNodePhysicalFileReader(), createVisionForegroundMask(),
-      createConversationActivityPorts(input.db, input.approvalHost), input.readScheduledTasks),
+    coreCli,
     createInferenceSession: ({ operations, signal }) => createPluginCliInferenceSession({
       operations, signal, inference: createPluginInferencePort(),
     }),
@@ -267,6 +310,7 @@ export async function createCommandProductionScope(input: {
   return Object.freeze({
     shellToolRuntime,
     pluginCliToolRuntime,
+    coreCliToolRuntime,
     agentRunLifecycle,
     conversationCleanupCommands: owner,
     conversationApprovalDeletion: approvals,

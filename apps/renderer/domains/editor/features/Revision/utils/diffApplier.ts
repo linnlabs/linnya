@@ -19,7 +19,12 @@ import {
   type Schema,
 } from 'prosemirror-model'
 import { generateBlockId } from '../../../../../shared/utils/idUtils'
-import { computeTextDiff, computeDiffStats, type DiffSegment, type DiffStats } from './diffUtils'
+import {
+  computePlainTextDiff,
+  computeDiffStats,
+  type PlainTextDiffSegment,
+  type TextDiffStats,
+} from '@linnya/text-diff-core'
 import type { RichDiffSegment, RichDiffResult } from './richDiff'
 import type {
   CitationInlineMeta,
@@ -64,7 +69,7 @@ export interface ApplyDiffResult {
   /** 错误信息 */
   error?: string
   /** Diff 统计 */
-  diffStats?: DiffStats
+  diffStats?: TextDiffStats
 }
 
 /** 应用 Rich Diff 的参数（Phase 2 新增） */
@@ -266,7 +271,7 @@ export function applyDiffToDocument(params: ApplyDiffParams): ApplyDiffResult {
     }
 
     // 3. 计算 diff
-    const diffSegments = computeTextDiff(originalText, newText)
+    const diffSegments = computePlainTextDiff(originalText, newText)
 
     if (import.meta.env.DEV && shouldLogRevisionDebug()) {
       logRevisionDebug('[diffApplier] 计算出的 diffSegments:', diffSegments)
@@ -486,7 +491,7 @@ function getBlockTextInfo(
  */
 function applyDiffSegmentsToTransaction(
   tr: Transaction,
-  segments: DiffSegment[],
+  segments: readonly PlainTextDiffSegment[],
   basePos: number,
   revisionMarkType: ReturnType<
     (typeof tr.doc.type.schema.marks)['revisionMark']['create']

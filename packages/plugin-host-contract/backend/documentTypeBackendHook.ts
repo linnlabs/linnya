@@ -157,6 +157,7 @@ export interface DocumentTypeBackendWriteObservationParams {
 export interface DocumentTypeBackendHook {
   readonly preview?: import('@linnya/plugin-host-contract/backend/documentPreview').DocumentPreviewCapability;
   readonly history?: import('./documentHistory').DocumentHistoryCapability;
+  readonly versionDiff?: import('./documentVersionDiff').DocumentVersionDiffCapability;
   readonly docType: string;
   readonly displayName: string;
   readonly fileExtension?: string;

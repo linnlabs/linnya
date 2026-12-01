@@ -1,4 +1,5 @@
 import {
+  CONVERSATION_CONTROL_CORE_CLI_TOOL_NAME,
   CONVERSATION_CONTROL_PLUGIN_CLI_TOOL_NAME,
   CONVERSATION_CONTROL_WORKSPACE_TOOL_NAMES,
   type ConversationControlToolName,
@@ -9,6 +10,7 @@ import { ConversationControlError } from '../definitions/conversationControlErro
 const CLI_DEFAULT_TOOLS: readonly ConversationControlToolName[] = [
   ...CONVERSATION_CONTROL_WORKSPACE_TOOL_NAMES,
   CONVERSATION_CONTROL_PLUGIN_CLI_TOOL_NAME,
+  CONVERSATION_CONTROL_CORE_CLI_TOOL_NAME,
 ];
 
 export function selectCliTools(webEnabled: boolean): readonly ConversationControlToolName[] {

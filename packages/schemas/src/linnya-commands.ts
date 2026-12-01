@@ -33,6 +33,8 @@ export const LINNYA_COMMANDS: readonly LinnyaCommandEntry[] = [
   { name: 'skills', environment: 'terminal', summary: 'Manage the skills Linnya agents can load' },
   { name: 'audit', environment: 'terminal', summary: 'Export or configure the execution audit (source builds)' },
   { name: 'changes', environment: 'agent_shell', summary: 'List document changes kept for the current project' },
+  { name: 'history', environment: 'agent_shell', summary: 'List retained committed versions of a document' },
+  { name: 'diff', environment: 'agent_shell', summary: 'Diff two committed versions of a document' },
   { name: 'conversations', environment: 'agent_shell', summary: 'Read other conversations of the current project' },
   { name: 'schema', environment: 'agent_shell', summary: 'Read or change tags and their fields' },
   { name: 'props', environment: 'agent_shell', summary: 'Read or set the tags and field values of a document' },
@@ -67,6 +69,7 @@ export function formatLinnyaCommandOverview(current: LinnyaCommandEnvironment): 
     ...sections,
     "  Plugin commands (linnya-<plugin>, for example linnya-slides) run in the agent's shell;",
     '  from a terminal, run them with: linnya tools call plugin_cli',
+    '  From a terminal, run history and diff with: linnya tools call core_cli --project ID --args-json \'{"argv":["history","workspace:/..."]}\'',
   ].join('\n');
 }
 

@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../infra/sqlite/workspaceWriteTransaction';
 /**
  * @file src/electron-main/services/database/migrations.ts
  * @description 数据库迁移执行器
@@ -54,7 +55,7 @@ export function runMigrationStep(db: Database.Database, version: number): number
   console.log(`[Migration] Executing migration: v${version} -> v${version + 1}`);
   const startedAt = performance.now();
   try {
-    const transaction = db.transaction(() => {
+    const transaction = createWorkspaceWriteTransaction(db, () => {
       migration.migrate(db);
       db.pragma(`user_version = ${version + 1}`);
     });

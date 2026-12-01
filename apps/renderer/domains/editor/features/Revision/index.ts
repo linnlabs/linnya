@@ -15,12 +15,12 @@ export type {
 
 // Utils - Diff 计算
 export {
-  computeTextDiff,
-  computeTextDiffWithPositions,
+  computePlainTextDiff,
   computeDiffStats,
-  detectStructuralChange,
-} from './utils/diffUtils'
-export type { DiffType, DiffSegment, DiffResult, DiffStats } from './utils/diffUtils'
+  type PlainTextDiffOperation,
+  type PlainTextDiffSegment,
+  type TextDiffStats,
+} from '@linnya/text-diff-core'
 
 // Utils - Diff 应用
 export {

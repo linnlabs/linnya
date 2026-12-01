@@ -2,6 +2,7 @@ import path from 'node:path';
 
 import {
   ConversationFileLocatorSchema,
+  CoreCliToolResultDataSchema,
   PluginCliToolResultDataSchema,
   parseFileLocator,
 } from '@app/schemas';
@@ -24,9 +25,15 @@ export function collectConversationFileLocators(input: {
   readonly conversationDirectory: string;
 }): readonly ConversationFileCandidate[] {
   // 工具报错时没有结果数据，也就没有产物。
-  const data = PluginCliToolResultDataSchema.safeParse(input.toolData);
-  if (!data.success) return [];
-  const report = parseJsonReport(data.data.stdout);
+  const pluginData = PluginCliToolResultDataSchema.safeParse(input.toolData);
+  const coreData = pluginData.success ? null : CoreCliToolResultDataSchema.safeParse(input.toolData);
+  const stdout = pluginData.success
+    ? pluginData.data.stdout
+    : coreData?.success
+      ? coreData.data.stdout
+      : null;
+  if (stdout === null) return [];
+  const report = parseJsonReport(stdout);
   if (report === undefined) return [];
 
   const seen = new Set<string>();

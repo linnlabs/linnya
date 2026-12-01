@@ -28,6 +28,7 @@ const PUBLIC_OWNER_ROOTS = [
   'packages/renderer-ui',
   'packages/schemas',
   'packages/stream-markdown-parser',
+  'packages/text-diff-core',
   'packages/text-measurement-core',
 ] as const;
 

@@ -692,8 +692,7 @@ composition 必须显式传同一 `cacheRuntime`。`WebReadTool` 原样传递读
 - `apps/renderer/domains/conversation/ui/tools/webread/functions/projectWebReadPresentation.test.ts`（仅历史 Resource Web 事件回放）
 - `scripts/benchmark/web-reliability/statistics.test.ts`
 - `scripts/benchmark/web-reliability/read-evaluation.test.ts`
-- `apps/renderer/domains/conversation/services/messageProjection/helpers/knowledgeCitations.spec.ts`
-- `apps/renderer/domains/conversation/ui/tools/knowledge/clipboard/hydrateKnowledgeCitationsToEditorCitationMarks.spec.ts`
+- [会话中的网页与知识库引用复制到编辑器的回归测试](../../../apps/renderer/domains/conversation/features/citation-presentation/__tests__/projectConversationCitationsToEditorHtml.spec.ts)
 
 不纳入本次验收：浏览器交互式检索、用户侧独立“深度研究”入口、旧 Deep Research 的恢复。
 
@@ -741,6 +740,6 @@ pnpm -s benchmark:web-acquisition analyze --batch <批次目录>
 - **Conversation 引用投影**：`src/domains/citation/conversation-presentation.ts`
 - **Renderer message snapshot**：`apps/renderer/domains/conversation/features/citation-presentation/`
 - **Popover**：`apps/renderer/domains/conversation/ui/message/components/citation/ConversationCitationPopover.vue`
-- **编辑器 CitationMark**：`apps/renderer/domains/editor/features/citation/marks/CitationMark.ts`
+- [编辑器 CitationNode](../../../apps/renderer/domains/editor/features/citation/nodes/CitationNode.ts)
 
 网页可靠性基准按可见正文核对字数、关键词和正文断言，链接目的地单独核对。公告列表的定向检查要求日期和详情链接出现在同一条目。Chromium 报告同时列出逐次结果及按去重 URL 统计的稳定覆盖（同一地址的各次读取全部通过）。

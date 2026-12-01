@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import type { PluginId, PluginMeta, PluginSource, PluginStateView } from '@app/schemas';
 
@@ -77,7 +78,7 @@ export class PluginStateService {
       this.assertNoEnabledDependents(pluginId, knownPlugins, '卸载');
     }
 
-    const tx = this.db.transaction(() => {
+    const tx = createWorkspaceWriteTransaction(this.db, () => {
       this.db
         .prepare(`
           UPDATE installed_plugins
@@ -154,7 +155,7 @@ export class PluginStateService {
     );
 
     const now = Date.now();
-    const tx = this.db.transaction(() => {
+    const tx = createWorkspaceWriteTransaction(this.db, () => {
       for (const builtin of builtins) {
         const required = builtin.required ? 1 : 0;
         const compatMin = builtin.compatMin ?? null;

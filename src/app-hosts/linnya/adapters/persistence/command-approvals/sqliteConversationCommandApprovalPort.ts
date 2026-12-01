@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 
 import {
@@ -111,7 +112,7 @@ implements ConversationCommandApprovalPort, ConversationCommandApprovalDeletionP
   ): Promise<ConversationCommandApprovalSaveResult> {
     const approval = parseApprovalInput(input);
     try {
-      const transaction = this.db.transaction(() => {
+      const transaction = createWorkspaceWriteTransaction(this.db, () => {
         const context = approval.candidate.matching_context;
         const tokenPrefixJson = serializeTokenPrefix(approval.candidate);
         const result = this.db.prepare<[

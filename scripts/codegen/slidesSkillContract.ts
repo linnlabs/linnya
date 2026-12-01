@@ -39,6 +39,7 @@ const BANNED_LIVE_CONTRACTS = [
   { label: '未向 Agent 暴露的 ppt_export 工具', pattern: /\bppt_export\b/u },
   // export 子命令只给外部 Agent 经 linnya 命令行取文件；Linnya 里的 Agent 引导用户走界面导出，技能不教它自行导出。
   { label: 'Linnya Agent 自行导出的 Slides CLI export 用法', pattern: /\blinnya-slides\s+export\b/u },
+  { label: '已退役的 linnya-slides history/diff 子命令', pattern: /\blinnya-slides\s+(?:history|diff)\b/u },
   { label: '已删除的 Quality Gate 口径', pattern: /Quality Gate/u },
   { label: '已删除的 passed/blockers 验收口径', pattern: /passed[\s\S]{0,80}blockers/u },
   { label: '已删除的 blockers 质量字段', pattern: /\bblockers\b/u },
@@ -431,10 +432,6 @@ function checkCliExamples(
         resolveManagedRenderOutput: () => ({
           root: '/managed/slides-render',
           directoryReference: formatConversationFileLocator('slides-renders/example'),
-        }),
-        resolveManagedDiffOutput: () => ({
-          root: '/managed/slides-diffs',
-          directoryReference: formatConversationFileLocator('slides-diffs/example'),
         }),
       });
     } catch (error) {

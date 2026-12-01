@@ -97,6 +97,9 @@
       "@linnya/foundation": [
         "packages/foundation/src/index.ts"
       ],
+      "@linnya/text-diff-core": [
+        "packages/text-diff-core/src/index.ts"
+      ],
       "@linnya/text-measurement-core": [
         "packages/text-measurement-core/src/index.ts"
       ],

@@ -10,6 +10,7 @@ import { readCanvasSnapshot } from '../features/canvasCommit';
 import { CanvasDocumentFailure, readCanvasProjectionContext } from '../features/canvasDocument';
 import { projectCanvasDocument } from '../features/canvasProjection';
 import { createCanvasHistoryCapability } from './createCanvasHistoryCapability';
+import { createCanvasVersionDiffCapability } from './createCanvasVersionDiffCapability';
 
 export function createCanvasDocumentHook(
   runtimeFor: (database: CanvasDatabase) => CanvasDocumentRuntime,
@@ -18,6 +19,7 @@ export function createCanvasDocumentHook(
   return {
     preview,
     history: createCanvasHistoryCapability(runtimeFor),
+    versionDiff: createCanvasVersionDiffCapability(runtimeFor),
     docType: CANVAS_DOCUMENT_TYPE,
     displayName: '画布',
     fileExtension: CANVAS_FILE_EXTENSION,

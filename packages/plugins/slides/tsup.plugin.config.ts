@@ -134,6 +134,7 @@ export default defineConfig({
     '@xmldom/xmldom',
     '@linnya/foundation',
     '@linnya/color-core',
+    '@linnya/text-diff-core',
     '@linnya/text-measurement-core',
     'acorn',
     'diff-match-patch',

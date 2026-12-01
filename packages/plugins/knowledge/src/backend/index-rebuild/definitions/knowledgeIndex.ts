@@ -35,6 +35,7 @@ export class KnowledgeIndexSpaceMismatchError extends Error {
 
 /** 元数据与 Worker 共用同一 SQLite 原子认领；不向调用者暴露连接。 */
 export interface KnowledgeIndexStatePort {
+  hasSearchableDocuments(kbId: string): boolean;
   read(kbId: string): KnowledgeIndexState;
   requireReady(kbId: string): KnowledgeIndexIdentity;
   claimForAppend(kbId: string, identity: KnowledgeIndexIdentity, emptyIndexVerified: boolean): void;

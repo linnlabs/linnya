@@ -102,6 +102,9 @@ export interface ToolContext extends ToolExecutionContext {
   /** 由 Linnya host 注入的插件命令入口；plugin_cli 工具只能经它调用已启用插件的命令。 */
   pluginCliToolRuntime?: import('../app-hosts/linnya/application/plugin-cli-tool').PluginCliToolRuntimePort;
 
+  /** 由 Linnya host 注入的安全无模型 Core CLI 入口；仅供外部 core_cli 工具使用。 */
+  coreCliToolRuntime?: import('../app-hosts/linnya/application/core-cli-tool').CoreCliToolRuntimePort;
+
   /**
    * 🔥 Deep Research 上下文（Phase 3 / Milestone 4）
    *

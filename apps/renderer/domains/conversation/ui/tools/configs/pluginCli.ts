@@ -1,12 +1,14 @@
 /**
- * plugin_cli 工具卡：外部 linnya 命令行运行已启用插件自己的命令（与 Linnya Shell 里的 linnya-<插件> 同一合同）。
- * 插件可以任意，卡片只按工具合同显示命令行与输出，不解释某个插件的报告字段。
+ * plugin_cli / core_cli 工具卡：外部 linnya 命令行运行插件命令或安全 Core 子集，
+ * 共享同一套命令行与结构化输出展示卡片。
  */
 
 import { defineAsyncComponent } from 'vue';
 import { TerminalIcon } from '@linnya/renderer-ui/icons';
 import type { ToolUiConfig } from '../types';
 import {
+  projectCoreCliCompactStep,
+  projectCoreCliPresentation,
   projectPluginCliCompactStep,
   projectPluginCliPresentation,
 } from '../pluginCli/functions/projectPluginCliPresentation';
@@ -20,6 +22,14 @@ export const pluginCliToolConfigs: Record<string, ToolUiConfig> = {
     icon: TerminalIcon,
     presentation: projectPluginCliPresentation,
     compactStep: projectPluginCliCompactStep,
+    layout: { fullWidth: true, defaultCollapsed: true },
+  },
+  core_cli: {
+    component: PluginCliCard,
+    activity: 'command',
+    icon: TerminalIcon,
+    presentation: projectCoreCliPresentation,
+    compactStep: projectCoreCliCompactStep,
     layout: { fullWidth: true, defaultCollapsed: true },
   },
 };
