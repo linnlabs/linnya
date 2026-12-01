@@ -7,6 +7,7 @@ import path from 'node:path';
 import {
   ConversationControlProjectsResponseSchema,
   CoreCliToolResultDataSchema,
+  PluginCliToolResultDataSchema,
 } from '@app/schemas';
 import {
   DocumentVersionDiffReportSchema,
@@ -20,6 +21,7 @@ import { AGENT_ENVIRONMENT_VARIABLES } from '../functions/detectCliExecutor';
 const repoRoot = path.resolve(import.meta.dirname, '../../../..');
 const cliEntry = path.join(repoRoot, 'apps/linnya-cli/bin/linnya.cjs');
 const slidesBackendEntry = path.join(repoRoot, 'packages/plugins/slides/dist/backend/index.cjs');
+const canvasBackendEntry = path.join(repoRoot, 'packages/plugins/canvas/dist/backend/index.cjs');
 const runtimeSuite = process.env.LINNYA_CLI_RUNTIME_E2E === '1' ? describe : describe.skip;
 
 const temporaryRoots: string[] = [];
@@ -57,11 +59,18 @@ compose({
 
 runtimeSuite('Unified Document History & Diff -> Real Runtime Process E2E', () => {
   it('enforces dual-entry parity, safe --out conversation artifacts, pending revision isolation, and Slides marker projection', async () => {
-    await fs.access(slidesBackendEntry).catch(() => {
-      throw new Error(
-        `Missing built Slides backend artifact at ${slidesBackendEntry}. Run pnpm run smoke:plugin:slides:artifact first.`,
-      );
-    });
+    await Promise.all([
+      fs.access(slidesBackendEntry).catch(() => {
+        throw new Error(
+          `Missing built Slides backend artifact at ${slidesBackendEntry}. Run pnpm run smoke:plugin:slides:artifact first.`,
+        );
+      }),
+      fs.access(canvasBackendEntry).catch(() => {
+        throw new Error(
+          `Missing built Canvas backend artifact at ${canvasBackendEntry}. Run pnpm --dir packages/plugins/canvas run package:artifact first.`,
+        );
+      }),
+    ]);
 
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'linnya-unified-history-diff-e2e-'));
     temporaryRoots.push(root);
@@ -76,7 +85,10 @@ runtimeSuite('Unified Document History & Diff -> Real Runtime Process E2E', () =
     const environment = await createRuntimeEnvironment({
       connectionFile,
       modelCatalog,
-      backendPluginDirs: [path.join(repoRoot, 'packages/plugins/slides')],
+      backendPluginDirs: [
+        path.join(repoRoot, 'packages/plugins/slides'),
+        path.join(repoRoot, 'packages/plugins/canvas'),
+      ],
     });
     const runtime = await startRuntime({ workspace, environment });
 
@@ -291,6 +303,175 @@ runtimeSuite('Unified Document History & Diff -> Real Runtime Process E2E', () =
 
     const shellMdDiff = JSON.parse(await runShellAndExtractStdout('linnya diff workspace:/notes.md'));
     expect(shellMdDiff).toEqual(mdDiff);
+
+    // 8. Canvas unified history & diff: initial single version fails cleanly, agent edits + layout-only move across conversations.
+    const canvasCreate = await runCli([
+      'tools', 'call', 'write_file', '--project', projectId, '--timeout', '30000',
+      '--args-json', JSON.stringify({
+        locator: 'workspace:/Board.canvas',
+        content: '',
+      }),
+    ], environment);
+    expect(canvasCreate.code, canvasCreate.stderr).toBe(0);
+
+    const canvasSingleDiff = await runCli([
+      'tools', 'call', 'core_cli', '--project', projectId, '--timeout', '30000',
+      '--args-json', JSON.stringify({ argv: ['diff', 'workspace:/Board.canvas'] }),
+    ], environment);
+    expect(canvasSingleDiff.code).not.toBe(0);
+    expect(canvasSingleDiff.stderr).toContain('no_previous_version');
+
+    const callCanvasApply = async (opsFileName: string, ops: unknown[], requestId: string) => {
+      const opsPath = path.join(root, opsFileName);
+      await fs.writeFile(opsPath, JSON.stringify(ops), 'utf8');
+      const applyResult = await runCli([
+        'tools', 'call', 'plugin_cli', '--project', projectId, '--new-session', '--timeout', '30000',
+        '--input-file', opsPath,
+        '--args-json', JSON.stringify({
+          plugin_id: 'canvas',
+          argv: [
+            'apply',
+            'workspace:/Board.canvas',
+            '--ops-file',
+            `conversation:/inputs/${opsFileName}`,
+            '--request-id',
+            requestId,
+          ],
+        }),
+      ], environment);
+      expect(applyResult.code, `${applyResult.stderr}\n${applyResult.stdout}`).toBe(0);
+      const envelope = parseJson(applyResult.stdout) as {
+        conversation_id: string;
+        tool: { payload: { data: unknown } };
+      };
+      const cliData = PluginCliToolResultDataSchema.parse(envelope.tool.payload.data);
+      expect(cliData.exit_code, cliData.stderr).toBe(0);
+      return { conversationId: envelope.conversation_id, receipt: parseJson(cliData.stdout) };
+    };
+
+    // Conversation A adds a section + document card (creates checkpoint seq 0 -> order 1, live head seq 1 -> order 2).
+    const convA = await callCanvasApply(
+      'canvas-add.json',
+      [
+        {
+          op: 'add',
+          type: 'section',
+          ref: '$sec',
+          title: 'Architecture Overview',
+          width: 480,
+        },
+        {
+          op: 'add',
+          type: 'document',
+          document: 'workspace:/notes.md',
+          near: '$sec',
+          side: 'right',
+          width: 260,
+        },
+      ],
+      'canvas-e2e-add-1',
+    );
+
+    const canvasHistoryAfterAddCall = await callCoreCli(
+      projectId,
+      ['history', 'workspace:/Board.canvas'],
+      environment,
+    );
+    const canvasHistoryAfterAdd = DocumentVersionHistoryReportSchema.parse(
+      JSON.parse(canvasHistoryAfterAddCall.data.stdout),
+    );
+    expect(canvasHistoryAfterAdd.docType).toBe('canvas');
+    expect(canvasHistoryAfterAdd.versions.map(v => v.order)).toEqual([2, 1]);
+    expect(canvasHistoryAfterAdd.versions[0]?.isCurrent).toBe(true);
+
+    const canvasDiffAddCall = await callCoreCli(
+      projectId,
+      ['diff', 'workspace:/Board.canvas'],
+      environment,
+    );
+    const canvasDiffAdd = DocumentVersionDiffReportSchema.parse(JSON.parse(canvasDiffAddCall.data.stdout));
+    expect(canvasDiffAdd.output.inlineText).toContain('Architecture Overview');
+    expect(canvasDiffAdd.output.inlineText).toContain('workspace:/notes.md');
+
+    // Read card revision via Canvas show so Conversation B can perform a valid layout-only resize.
+    const canvasReadResult = await runCli([
+      'tools', 'call', 'plugin_cli', '--project', projectId, '--timeout', '30000',
+      '--args-json', JSON.stringify({ plugin_id: 'canvas', argv: ['show', 'workspace:/Board.canvas', 'c1'] }),
+    ], environment);
+    expect(canvasReadResult.code, canvasReadResult.stderr).toBe(0);
+    const canvasShowEnvelope = parseJson(canvasReadResult.stdout) as {
+      tool: { payload: { data: unknown } };
+    };
+    const canvasShowData = PluginCliToolResultDataSchema.parse(canvasShowEnvelope.tool.payload.data);
+    expect(canvasShowData.exit_code, canvasShowData.stderr).toBe(0);
+    const cardDetails = parseJson(canvasShowData.stdout) as { elements: Array<{ id: string; revision: number }> };
+    const c1Revision = cardDetails.elements[0]?.revision;
+    if (typeof c1Revision !== 'number') {
+      throw new Error(`Expected c1 revision from canvas show: ${canvasShowData.stdout}`);
+    }
+
+    // Conversation B performs a layout-only resize (checkpoints seq 1 -> order 2, live head seq 2 -> order 3).
+    const convB = await callCanvasApply(
+      'canvas-layout.json',
+      [
+        {
+          op: 'update',
+          id: 'c1',
+          revision: c1Revision,
+          width: 640,
+        },
+      ],
+      'canvas-e2e-move-2',
+    );
+    expect(convB.conversationId).not.toBe(convA.conversationId);
+
+    const canvasHistoryFinalCall = await callCoreCli(
+      projectId,
+      ['history', 'workspace:/Board.canvas'],
+      environment,
+    );
+    const canvasHistoryFinal = DocumentVersionHistoryReportSchema.parse(
+      JSON.parse(canvasHistoryFinalCall.data.stdout),
+    );
+    expect(canvasHistoryFinal.versions.map(v => v.order)).toEqual([3, 2, 1]);
+
+    const canvasLayoutNormCall = await callCoreCli(
+      projectId,
+      ['diff', 'workspace:/Board.canvas'],
+      environment,
+    );
+    const canvasLayoutNorm = DocumentVersionDiffReportSchema.parse(
+      JSON.parse(canvasLayoutNormCall.data.stdout),
+    );
+    expect(canvasLayoutNorm.from.order).toBe(2);
+    expect(canvasLayoutNorm.to.order).toBe(3);
+    expect(canvasLayoutNorm.stats.changed).toBe(false);
+    expect(canvasLayoutNorm.domainSummary?.payload).toMatchObject({
+      added: 0,
+      removed: 0,
+      contentChanged: 0,
+      layoutOnlyMoved: 1,
+    });
+
+    const canvasLayoutRawCall = await callCoreCli(
+      projectId,
+      ['diff', 'workspace:/Board.canvas', '--raw'],
+      environment,
+    );
+    const canvasLayoutRaw = DocumentVersionDiffReportSchema.parse(
+      JSON.parse(canvasLayoutRawCall.data.stdout),
+    );
+    expect(canvasLayoutRaw.stats.changed).toBe(true);
+    expect(canvasLayoutRaw.output.inlineText).toContain('640');
+    for (const leaked of [convA.conversationId, convB.conversationId]) {
+      expect(canvasLayoutRaw.output.inlineText).not.toContain(leaked);
+      expect(JSON.stringify(canvasLayoutRaw)).not.toContain(leaked);
+    }
+
+    const shellCanvasHistory = JSON.parse(await runShellAndExtractStdout('linnya history workspace:/Board.canvas'));
+    expect(shellCanvasHistory).toEqual(canvasHistoryFinal);
+    const shellCanvasDiff = JSON.parse(await runShellAndExtractStdout('linnya diff workspace:/Board.canvas'));
+    expect(shellCanvasDiff).toEqual(canvasLayoutNorm);
 
     runtime.child.kill('SIGTERM');
     expect(await waitForClose(runtime.child), runtime.stderr).toBe(0);

@@ -44,6 +44,15 @@ Core 面板管理列表、实际时间、恢复确认和冲突刷新，插件组
 来源快照不参与排序、时间锚点或保留计算，也不要求来源永久保留；普通修改不继承标注。
 Slides 是首个完整接入者。Markdown 本轮只迁移保留规则，不额外开放历史 UI。
 
+## 跨类型版本 Diff 与纯文本投影
+
+- **共享 Diff 内核与分发边界**：纯文本与 GNU unified line diff 内核位于 `@linnya/text-diff-core`（[Text Diff Core](../../../packages/text-diff-core/README.md)），内置 `2 MiB` / `40,000` 行输入预算、超时控制与可区分的 `\ No newline at end of file` / 换行归一化策略；Core 只拥有策略解析、统一报告包装（`@app/schemas/document-version-diff`）与字节预算，不读取任何文档私有存储或增量编解码格式。
+- **独立 capability 合同**：`DocumentTypeBackendHook.versionDiff`（`DocumentVersionDiffCapability`，见 `@plugin/backend/documentVersionDiff`）与历史面板 `history` 正交，绝不改变 `DocumentVersionSummarySchema`。所有文档类型在单次事务或并发安全作用域内完成“列全量保留版本 -> 选定 `from`/`to` -> 投影两版文本”，并用专用 `DocumentVersionDiffError` 区分未实现、无可比较前序版本、版本已清理/越界/损坏与预算超限。
+- **已接入文档类型**：
+  - **Markdown（内建）**：只读比较 `document_versions` 已提交块投影与 JSON，保留 `pending_revisions` 与历史隔离（通过 `hasPendingChanges` 显式提示而不混入未提交草稿）。
+  - **Slides（插件）**：通过 `@plugin/backend/documentVersionDiff` 复用 `RevisionScope` 单作用域重建源码，`normalized` 剥离 authoring markers（如 `/*@slides-id:...*/`），`raw` 保留原始源码，并保留既有 `manualEdits` 摘要与旧 `linnya-slides history/diff` 退场。
+  - **Canvas（插件）**：复用反向增量/锚点重建快照，`order = sequence + 1`，在 `normalized` 与 `raw` 中均对创建/修改者做跨会话脱敏，详见 [Canvas](../../../packages/plugins/canvas/README.md)。
+
 前端实现见 [历史面板](../../../apps/renderer/domains/document-history/README.md)，
 Slides 存储与恢复见 [source history](../../../packages/plugins/slides/src/backend/features/presentationSourceHistory/README.md)。
 
