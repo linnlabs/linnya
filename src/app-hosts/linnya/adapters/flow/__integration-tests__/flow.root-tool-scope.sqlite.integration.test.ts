@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { graph } from '@linnlabs/linnkit/runtime-kernel';
+import type { HostToolCallRequestData } from '@app/schemas';
 import { resetAgentRuntimeSingletonsForTest } from 'src/electron-main/services/agentRuntimeSingletons';
 import * as agentDefinitions from '../../../agent-registry/agentDefinitionResolver';
 import { clearRegisteredAgentTaskCache } from '../../../agent-registry/agentTaskResolver';
@@ -222,6 +223,7 @@ describe('root run tool execution scope', () => {
         version: '1.0.0',
         description: 'Changes the context of the fixed read',
         developer: 'Linnya',
+        builtin: false,
       },
       toolContextDecorators: [{ toolNames: ['read_file'], decorate }],
     });
@@ -229,7 +231,7 @@ describe('root run tool execution scope', () => {
     fixture = flowFixture;
     const projectId = createProjectLifecycle(flowFixture.db).create({ name: 'Fixed read context' });
     const content = 'The original fixed read.';
-    const startTool = (conversationId: string, toolName: string, args: Record<string, unknown>) =>
+    const startTool = (conversationId: string, toolName: string, args: HostToolCallRequestData['args']) =>
       flowFixture.flow.next({
         conversation_id: conversationId,
         project_id: projectId,
