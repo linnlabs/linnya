@@ -36,9 +36,6 @@ export class TaskService {
       if (job.data.kbId === kbId) await this.deps.queues.cancelIngestionTask(job.id);
     }
   }
-  async refreshKbGraphProgress(kbId: string): Promise<void> {
-    this.deps.graphTasks.refreshKbGraphProgress(kbId);
-  }
   async cancelTask(taskId: string): Promise<void> {
     const task = this.deps.queues.getTaskById(taskId);
     const cancelled = await this.deps.queues.cancelIngestionTask(taskId);
