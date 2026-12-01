@@ -13,6 +13,16 @@
   transform: var(--popup-enter-down);
 }
 
+/* 下方放不下翻到上方时，入场从下沿展开，方向与菜单实际位置一致。 */
+.block-action-menu-wrapper--above.block-action-menu-fade-enter-active,
+.block-action-menu-wrapper--above.block-action-menu-fade-leave-active {
+  transform-origin: bottom left;
+}
+
+.block-action-menu-wrapper--above.block-action-menu-fade-enter-from {
+  transform: var(--popup-enter-up);
+}
+
 .block-action-menu-fade-leave-to {
   opacity: 0;
   transform: var(--popup-leave);
@@ -28,4 +38,9 @@
 
 .block-action-color-palette {
   padding: 0;
+}
+
+/* 块菜单按内容自适应高度，只在窗口放不下时按可用高度限高（由 BlockActionMenu 的定位写入）。 */
+.block-action-menu-wrapper .custom-select__options {
+  max-height: var(--block-action-menu-available-height, none);
 }

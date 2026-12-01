@@ -165,6 +165,12 @@ interface CustomSelectOptionListProps {
   optionLabelOverflow?: CustomSelectOptionLabelOverflow;
   showOptionLabelTooltip?: boolean;
   showSelectedCheckmark?: boolean;
+  /**
+   * 子项选中时是否把父项也标成选中。选值下拉框里父项借此标出“当前值在这个分支里”；
+   * 操作菜单（块菜单、右键菜单）的父项只是打开子菜单的入口，标成选中会出现两处高亮，键盘焦点也会先落到它上面。
+   * 由 CustomSelect 按根菜单的语义统一决定，子菜单列表不能按自己的 role 判断（它们一律是 menu）。
+   */
+  markSelectedBranches?: boolean;
 }
 
 const props = withDefaults(defineProps<CustomSelectOptionListProps>(), {
@@ -178,6 +184,7 @@ const props = withDefaults(defineProps<CustomSelectOptionListProps>(), {
   classNames: () => ({}),
   optionLabelOverflow: 'visible',
   showOptionLabelTooltip: true,
+  markSelectedBranches: true,
   showSelectedCheckmark: false,
 });
 
@@ -255,7 +262,7 @@ function optionSemanticRole(option: CustomSelectOption<Value>): 'group' | 'menui
 function isOptionSelected(option: CustomSelectOption<Value>): boolean {
   return option.selected === true
     || option.value === props.modelValue
-    || option.children?.some(isOptionSelected) === true;
+    || (props.markSelectedBranches && option.children?.some(isOptionSelected) === true);
 }
 
 /**

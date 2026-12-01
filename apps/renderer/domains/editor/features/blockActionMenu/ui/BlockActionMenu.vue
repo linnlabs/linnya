@@ -15,6 +15,7 @@
         v-if="isOpen"
         ref="menuWrapperRef"
         class="block-action-menu-wrapper"
+        :class="{ 'block-action-menu-wrapper--above': anchored.side.value === 'top' }"
         :style="menuPosition"
         @click.stop
         @contextmenu.prevent.stop
@@ -125,12 +126,14 @@ const selectOptions = computed(() => {
   return items.value.map(item => convertMenuItem(item));
 });
 
-// 菜单在拖拽柄左侧、顶部对齐，并约束在文档窗格内避免越过左侧栏；左侧放不下自动翻到右侧。
+// 菜单从拖拽柄下方展开、左沿对齐，正在操作的那一块始终看得见；约束在文档窗格内，不越过左侧栏。
+// 下方放不下时翻到上方；上下都放不下才按可用高度限高、列表内滚动。
 const documentPaneBoundary = computed(() => anchorElement.value?.closest?.('.document-pane') ?? undefined);
 const anchoredPlacement = computed(() => ({
-  side: 'left',
+  side: 'bottom',
   align: 'start',
-  gap: 6,
+  gap: 4,
+  fitViewportHeight: true,
   ...(documentPaneBoundary.value ? { boundary: documentPaneBoundary.value } : {}),
 }));
 const anchored = useAnchoredPosition({
@@ -139,10 +142,15 @@ const anchored = useAnchoredPosition({
   open: isOpen,
   placement: anchoredPlacement,
 });
-const menuPosition = computed(() => ({
-  ...anchored.style.value,
-  zIndex: 'var(--linnya-ui-layer-popover)',
-}));
+// 可用高度交给内部列表：选项列表默认限高 240px，块菜单按内容自适应，只在放不下时才限高。
+const menuPosition = computed(() => {
+  const { maxHeight, ...position } = anchored.style.value;
+  return {
+    ...position,
+    ...(maxHeight ? { '--block-action-menu-available-height': maxHeight } : {}),
+    zIndex: 'var(--linnya-ui-layer-popover)',
+  };
+});
 
 const FOCUS_HANDLED_EXTERNALLY = new Set(['add-annotation', 'view-history']);
 

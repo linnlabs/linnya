@@ -303,7 +303,7 @@ CustomNumberInput 同样把普通 `class` / `style` 留给根节点，原生 num
 
 ## 选择菜单与浮层
 
-CustomSelect 统一拥有普通选择器、动作菜单、手动触发、Portal 定位、最多两级标准子菜单、行内数字输入和两种键盘所有权。`CustomSelectOption<Value>` 是唯一选项合同：组标题与分隔符不可选择；有 children 的父项默认只展开；确实需要父项同时可选时才使用 `allowDirectSelect`。动作菜单必须显式声明 `semanticRole="menu"`，编辑器持有焦点的场景通过组件公开的 `onKeyDown` 委托按键。
+CustomSelect 统一拥有普通选择器、动作菜单、手动触发、Portal 定位、最多两级标准子菜单、行内数字输入和两种键盘所有权。`CustomSelectOption<Value>` 是唯一选项合同：组标题与分隔符不可选择；有 children 的父项默认只展开；确实需要父项同时可选时才使用 `allowDirectSelect`。动作菜单必须显式声明 `semanticRole="menu"`，编辑器持有焦点的场景通过组件公开的 `onKeyDown` 委托按键。选值列表（listbox）里子项选中时父项也标成选中，表示当前值在这个分支；动作菜单的父项只是子菜单入口，不随子项标选中，键盘焦点从第一项开始。
 
 两级普通子菜单由组件限制在可用视口内并原生滚动；键盘展开在显示完成后进入子项，hover 不转移焦点。父菜单滚动或窗口 resize 时同步锚点，父项离开可见区域后关闭该子层。面板和颜色控件保持自己的内容尺寸与滚动所有权；manual 根菜单的定位仍归调用方。此实现修复不新增公开 API，也不改变 option 值或选择事件。
 
