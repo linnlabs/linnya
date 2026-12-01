@@ -241,3 +241,5 @@ pnpm run test:knowledge-search -- qdrant-info
 *   `qdrant-info` 现会输出 `points_count`、`segments_count` 与 `target_segment_number`，可用于观察动态段数策略是否生效。
 
 维护命令通过 Electron ABI 下的 `better-sqlite3` 参数绑定事务修改 SQLite；不依赖宿主系统的 `sqlite3` CLI，也不拼接外部值。需要删除不兼容的历史 Qdrant collection 时，使用 `kb:delete-vector-collection`，并以同名 `--confirm` 明确确认不可恢复的目标。
+
+首次上传只完成排队、还在处理或已经失败时，检索返回空结果。已有向量空间的资料继续正常检索；已有完成资料却缺少索引身份时，检索提示重建。
