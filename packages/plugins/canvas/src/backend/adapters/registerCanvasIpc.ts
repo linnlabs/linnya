@@ -24,6 +24,7 @@ import {
 } from '../../shared';
 import { Logger } from '@plugin/backend/workspaceRuntime';
 import { projectCanvasBusinessFailure } from './projectCanvasCliFailure';
+import { createCanvasLedgerCommit } from './createCanvasLedgerCommit';
 import {
   readCanvasClipboard,
   readCanvasSelectionContext,
@@ -56,19 +57,16 @@ export const CANVAS_IPC_CHANNELS = [
   'canvas:tags',
 ] as const;
 
-export function registerCanvasIpc(input: {
-  readonly database: CanvasDatabase;
-  readonly services: () => CanvasIpcServices;
-  readonly register: BackendPluginIpcHandlerRegistrar;
-}): void {
-  const { database, register, services } = input;
-  const logger = new Logger('CanvasIpc');
-  const handlers = {
+/** 每个 channel 的业务处理；外层统一做启用检查、取消与失败投影。 */
+function createCanvasIpcHandlers(database: CanvasDatabase, services: () => CanvasIpcServices) {
+  return {
     'canvas:read': (payload: unknown, context?: BackendPluginRendererContext) => {
       const input = CanvasReadRequestSchema.parse(payload);
       return services().runtime.read(input.documentId, undefined, input.viewId, context);
     },
-    'canvas:commit': (payload: unknown) => services().runtime.commit(payload),
+    // 改内容的请求把入口给的行动账本登记口传进提交事务，执行者是用户。
+    'canvas:commit': (payload: unknown, context?: BackendPluginRendererContext) =>
+      services().runtime.commit(payload, context?.recordDocumentChange),
     'canvas:changes': (payload: unknown) => {
       const input = CanvasChangesRequestSchema.parse(payload);
       return services().runtime.changes(input.documentId, input.afterSequence);
@@ -77,8 +75,11 @@ export function registerCanvasIpc(input: {
       services().runtime.protect(CanvasEditingRequestSchema.parse(payload));
       return null;
     },
-    'canvas:undo': (payload: unknown) =>
-      services().runtime.undo(CanvasUndoRequestSchema.parse(payload)),
+    'canvas:undo': (payload: unknown, context?: BackendPluginRendererContext) =>
+      services().runtime.undo(
+        CanvasUndoRequestSchema.parse(payload),
+        context?.recordDocumentChange
+      ),
     'canvas:close': (payload: unknown) => {
       const input = CanvasCloseRequestSchema.parse(payload);
       services().arrangement.close(input.documentId, input.viewId);
@@ -102,23 +103,31 @@ export function registerCanvasIpc(input: {
       services().runtime.editing.reviewElement(input);
       return null;
     },
-    'canvas:withdraw': (payload: unknown) => {
+    'canvas:withdraw': (payload: unknown, context?: BackendPluginRendererContext) => {
       const input = CanvasWithdrawGroupRequestSchema.parse(payload);
       services().runtime.assertDocument(input.documentId);
-      return services().runtime.editing.withdraw(input, Date.now());
+      return services().runtime.editing.withdraw(
+        input,
+        Date.now(),
+        createCanvasLedgerCommit(context?.recordDocumentChange)
+      );
     },
-    'canvas:approval': (payload: unknown) => {
+    'canvas:approval': (payload: unknown, context?: BackendPluginRendererContext) => {
       const input = CanvasResolveApprovalRequestSchema.parse(payload);
       services().runtime.assertDocument(input.documentId);
-      return services().runtime.editing.resolveApproval(input, Date.now());
+      return services().runtime.editing.resolveApproval(
+        input,
+        Date.now(),
+        context?.recordDocumentChange
+      );
     },
-    'canvas:import-image': (payload: unknown) => services().images.importImage(payload),
+    'canvas:import-image': (payload: unknown, context?: BackendPluginRendererContext) =>
+      services().images.importImage(payload, context?.recordDocumentChange),
     'canvas:prepare-image': (payload: unknown) => services().images.prepareImage(payload),
     'canvas:read-image': (payload: unknown) =>
       services().images.readImage(CanvasReadImageRequestSchema.parse(payload)),
-    'canvas:arrange': (payload: unknown) => {
-      return services().arrangement.arrange(payload);
-    },
+    'canvas:arrange': (payload: unknown, context?: BackendPluginRendererContext) =>
+      services().arrangement.arrange(payload, context?.recordDocumentChange),
     'canvas:cancel-arrange': (payload: unknown) => {
       services().arrangement.cancel(payload);
       return null;
@@ -135,6 +144,16 @@ export function registerCanvasIpc(input: {
     'canvas:context': (payload: unknown) => readCanvasSelectionContext(database, payload),
     'canvas:tags': (payload: unknown) => readCanvasTagCatalog(database, payload),
   };
+}
+
+export function registerCanvasIpc(input: {
+  readonly database: CanvasDatabase;
+  readonly services: () => CanvasIpcServices;
+  readonly register: BackendPluginIpcHandlerRegistrar;
+}): void {
+  const { database, register, services } = input;
+  const logger = new Logger('CanvasIpc');
+  const handlers = createCanvasIpcHandlers(database, services);
   for (const channel of CANVAS_IPC_CHANNELS) {
     register(CANVAS_PLUGIN_ID, channel, async (event, payload) => {
       assertPluginRuntimeEnabled({

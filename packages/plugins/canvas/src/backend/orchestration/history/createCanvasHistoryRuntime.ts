@@ -115,8 +115,12 @@ export function createCanvasHistoryRuntime(options: CanvasHistoryRuntimeOptions)
       notifyGroups(request.documentId, 'write');
       return result;
     },
-    resolveApproval(input: Parameters<typeof approvals.resolveApproval>[0], now: number) {
-      const result = approvals.resolveApproval(input, now);
+    resolveApproval(
+      input: Parameters<typeof approvals.resolveApproval>[0],
+      now: number,
+      record?: Parameters<typeof approvals.resolveApproval>[2]
+    ) {
+      const result = approvals.resolveApproval(input, now, record);
       notifyGroups(input.documentId, 'release');
       return result;
     },

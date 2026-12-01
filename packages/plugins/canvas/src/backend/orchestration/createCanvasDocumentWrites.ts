@@ -1,4 +1,5 @@
 import { createWorkspaceService } from '@plugin/backend/workspaceRuntime';
+import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
 import {
   CANVAS_DOCUMENT_TYPE,
   CanvasRendererCommitRequestSchema,
@@ -12,6 +13,7 @@ import {
 } from '../features/canvasCommit';
 import { readCanvasDocumentIdentity, CanvasDocumentFailure } from '../features/canvasDocument';
 import type { CanvasDocumentWriteDependencies } from '../definitions/canvasDocumentCommands';
+import { createCanvasLedgerCommit } from '../adapters/createCanvasLedgerCommit';
 /** 用户文档动作与视图写准入共用正式提交链；Agent提交仍由独立历史入口接纳。 */
 export function createCanvasDocumentWrites(options: CanvasDocumentWriteDependencies) {
   const { database, assertActive, views, editing, versions, textSnapshots } = options;
@@ -45,11 +47,17 @@ export function createCanvasDocumentWrites(options: CanvasDocumentWriteDependenc
       .immediate();
     return documentId;
   }
-  function commit(payload: unknown) {
+  /** `record` 是界面请求入口给的行动账本登记口：用户自己的编辑与画布内容同事务入账。 */
+  function commit(payload: unknown, record?: BackendPluginDocumentChangeRecorder) {
     const { viewId, historyGroupId, ...request } = CanvasRendererCommitRequestSchema.parse(payload);
-    return commitUser(request, viewId, historyGroupId);
+    return commitUser(request, viewId, historyGroupId, record);
   }
-  function commitUser(request: CanvasCommitRequest, viewId: string, historyGroupId?: string) {
+  function commitUser(
+    request: CanvasCommitRequest,
+    viewId: string,
+    historyGroupId?: string,
+    record?: BackendPluginDocumentChangeRecorder
+  ) {
     assertActive();
     readCanvasDocumentIdentity(database, request.documentId);
     if (!views.has(request.documentId, viewId))
@@ -59,12 +67,13 @@ export function createCanvasDocumentWrites(options: CanvasDocumentWriteDependenc
       actor: { source: { kind: 'user', conversationId: null, runId: null }, viewId },
       historyGroupId,
       now: Date.now(),
+      onCommit: createCanvasLedgerCommit(record),
     });
   }
-  function undo(request: CanvasUndoRequest) {
+  function undo(request: CanvasUndoRequest, record?: BackendPluginDocumentChangeRecorder) {
     assertActive();
     readCanvasDocumentIdentity(database, request.documentId);
-    return editing.undo(request, Date.now());
+    return editing.undo(request, Date.now(), createCanvasLedgerCommit(record));
   }
   function protect(input: {
     documentId: string;

@@ -37,6 +37,11 @@ Core 统一历史列表/恢复使用 Host 的 `document-history:list`、`documen
 - `ipc.register` 只注册 channel handler，**不得夹带全局副作用**（worker 拉起、adapter 装配等放 `runtimeEffects`，见 [03](./03-backend-contribution.md)）。
 - 插件业务 channel 不会被直接挂到 Electron `ipcMain.handle`；Electron 只暴露统一 `plugin:invoke`，真实 handler 存在插件 IPC runtime 的内部分发表里。
 - 插件前端 SDK 的 `OperationResult` 保留 `diagnostic` 字段；Slides/Canvas 这类官方插件也要透传，不要在包内把 typed diagnostic 抹平成纯字符串。
+- handler 的第一个参数是 Host 创建的事件，用 `readBackendPluginRendererContext(event)` 读出这次请求的会话与取消信号；
+  它还带 `recordDocumentChange`：用户在插件界面里改了用户文档时，在插件自己的提交事务里登记进 Host 的
+  [行动账本](../../../src/domains/action-ledger/README.md)，项目概览的“最近修改”据此显示用户。执行者是用户、项目按文档位置
+  由 Host 得出，插件只给文档、部分、版本引用、计数；用户批准某次运行留下的待确认改动时带上插件自己记下的发起运行
+  `authorRunId`。登记同步写同一个数据库连接，账本写不进去时整批回滚；只在确有改动时调用。
 - 迁移旧功能时，先把请求-响应 channel 移入插件 `ipc` contribution，再删 preload 专属 facade 和 raw request 白名单；renderer 只改调用路由，不要顺手把 push/listener 协议一起重写。
 
 ## 传输形态选型

@@ -82,7 +82,10 @@ export interface ActionLedgerChangeQuery {
   readonly limit: number;
 }
 
-/** 同一执行者对同一文档的改动合成一项，按最近一次改动倒序。 */
+/**
+ * 同一执行者对同一文档的改动合成一项，按最近一次改动倒序。用户批准某次运行留下的改动按那次运行的根运行另成一项，
+ * 不与用户自己的编辑合并。
+ */
 export interface ActionLedgerDocumentChange {
   readonly documentId: string;
   readonly documentType: string;

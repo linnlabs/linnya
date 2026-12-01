@@ -13,15 +13,10 @@ import { registerWebSearchConfigHandlers } from 'src/electron-main/ipc/handlers/
 import { registerWebReadConfigHandlers } from 'src/electron-main/ipc/handlers/web-read/web-read-ipc';
 import { registerPluginsHandlers } from 'src/electron-main/ipc/handlers/plugins/plugins-ipc';
 import { registerConversationFileLinkHandlers } from 'src/electron-main/ipc/handlers/conversation-files/conversation-file-link-ipc';
-import {
-  getRegisteredBackendPluginIpcChannels,
-  registerRegisteredBackendPluginIpcHandlers,
-} from '../../../plugin-registry/builtin';
-import { getPluginRuntimeState } from '../../../plugin-registry/pluginRuntimeState';
-import { invokeBackendPluginIpcHandler } from '@plugin/backend/pluginIpcRuntime';
-import { dispatchPluginInvoke } from 'src/electron-main/ipc/handlers/plugins/pluginInvokeDispatcher';
+import { registerRegisteredBackendPluginIpcHandlers } from '../../../plugin-registry/builtin';
 import type { BackendRendererRequestRegistryPort } from '../definitions/backendRendererRequest';
 import { createBackendRendererIpcStyleRegistrar } from './createBackendRendererIpcStyleRegistrar';
+import { registerPluginInvokeRequest } from './registerPluginInvokeRequest';
 import { registerDocumentHistoryRequests } from './registerDocumentHistoryRequests';
 import { registerDocumentReferenceRequests } from './registerDocumentReferenceRequests';
 import { registerDocumentPreviewRequests } from './registerDocumentPreviewRequests';
@@ -80,13 +75,7 @@ export async function registerCoreBackendRendererRequestHandlers(input: {
   registerProjectOverviewRequests(input.runtimeOwner, input.registry);
 
   registerRegisteredBackendPluginIpcHandlers(input.runtimeOwner);
-  input.registry.handleWithContext('plugin:invoke', (context, request) =>
-    dispatchPluginInvoke(context, request, {
-      getRuntimeState: getPluginRuntimeState,
-      listAllowedChannels: getRegisteredBackendPluginIpcChannels,
-      invokeHandler: invokeBackendPluginIpcHandler,
-    })
-  );
+  registerPluginInvokeRequest(input.registry, () => database.getDb());
   await registerPluginsHandlers({
     runtimeOwner: input.runtimeOwner,
     ipc,

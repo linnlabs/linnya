@@ -9,6 +9,7 @@ export type {
 } from '@linnya/plugin-host-contract/backend/pluginIpcRuntime';
 
 const uploadContexts = new WeakMap<object, BackendPluginUploadContext>();
+const rendererContexts = new WeakMap<object, BackendPluginRendererContext>();
 
 /** 仅 Host 路由使用；不在公共合同导出创建器。 */
 export function createBackendPluginUploadEvent(context: BackendPluginUploadContext): object {
@@ -23,19 +24,20 @@ export function readBackendPluginUploadContext(
   return typeof event === 'object' && event !== null ? uploadContexts.get(event) : undefined;
 }
 
+/**
+ * 仅 Host 的 Renderer 插件请求入口使用：把这次请求的会话、取消信号和行动账本登记口交给插件。
+ * 登记口是函数，不能靠结构识别，所以与上传一样按事件对象登记；不在公共合同导出创建器。
+ */
+export function createBackendPluginRendererEvent(context: BackendPluginRendererContext): object {
+  const event = Object.freeze({});
+  rendererContexts.set(event, context);
+  return event;
+}
+
 export function readBackendPluginRendererContext(
   event: unknown
 ): BackendPluginRendererContext | undefined {
-  if (
-    typeof event !== 'object' ||
-    event === null ||
-    !('rendererSessionId' in event) ||
-    typeof event.rendererSessionId !== 'string' ||
-    !('signal' in event) ||
-    !(event.signal instanceof AbortSignal)
-  )
-    return undefined;
-  return { rendererSessionId: event.rendererSessionId, signal: event.signal };
+  return typeof event === 'object' && event !== null ? rendererContexts.get(event) : undefined;
 }
 
 const handlersByPluginAndChannel = new Map<string, BackendPluginIpcHandler>();

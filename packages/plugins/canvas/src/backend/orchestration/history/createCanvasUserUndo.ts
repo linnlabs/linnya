@@ -35,7 +35,11 @@ export function createCanvasUserUndo(options: CanvasUserUndoOptions) {
       userState.install(appendCanvasUserHistory(value, entry, maxEntries));
     };
   }
-  function undo(value: CanvasUndoRequest, now: number): CanvasUndoResult {
+  function undo(
+    value: CanvasUndoRequest,
+    now: number,
+    onCommit?: (history: CanvasHistoryCommitInput) => void
+  ): CanvasUndoResult {
     const request = CanvasUndoRequestSchema.parse(value);
     const current = userState.read(request.documentId, request.viewId);
     const from = request.direction === 'undo' ? current.undo : current.redo;
@@ -56,7 +60,14 @@ export function createCanvasUserUndo(options: CanvasUserUndoOptions) {
         direction: request.direction,
         expectedActionId: request.expectedActionId ?? null,
       },
-      ports: options.ports,
+      ports: {
+        ...options.ports,
+        // 撤销与重做也是用户对内容的改动，与内容同事务交给入口的行动账本。
+        history(history) {
+          onCommit?.(history);
+          return options.ports?.history?.(history);
+        },
+      },
       buildPlan(state, claims, origin) {
         // 回执重放先于此检查；新操作只能反转用户实际指向的栈顶，不能凭内容/序号猜。
         if (request.expectedActionId !== undefined && entry.actionId !== request.expectedActionId)
