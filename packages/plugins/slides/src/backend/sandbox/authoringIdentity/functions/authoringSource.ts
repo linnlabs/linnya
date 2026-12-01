@@ -9,6 +9,17 @@ interface CallSite { readonly start: number; readonly end: number; readonly anch
 interface SourcePlan { readonly digest: string; readonly calls: readonly CallSite[] }
 const GENERATION_MARKER = /\/\*@slides-generation:([a-f0-9]{24}):([a-f0-9]{24})\*\//;
 
+const ANY_AUTHORING_MARKER = /\/\*@slides-(?:generation:[a-f0-9]{24}:[a-f0-9]{24}|id:a[a-f0-9]{16})\*\//g;
+
+/**
+ * 去掉系统身份标记，只给人看源码差别用。编辑器第一次保存会给几百个调用点加标记，
+ * 这些是机器维护的定位信息，不是谁改了内容；标记都在行内，去掉后行号不变。
+ * 不能用于写回：身份标记丢了，后续人工值就对不上对象。
+ */
+export function stripAuthoringMarkers(source: string): string {
+  return source.replace(ANY_AUTHORING_MARKER, '');
+}
+
 /** 只有已验证的系统编辑可延续实例世代；AI 改码后摘要不符，旧世代立即失效。 */
 export function preserveAuthoringGeneration(before: string, after: string): string {
   const base = planAuthoringSource(before);

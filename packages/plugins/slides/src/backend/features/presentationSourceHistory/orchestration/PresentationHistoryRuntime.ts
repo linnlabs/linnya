@@ -1,7 +1,7 @@
 import { DocumentHistoryError, planDocumentVersionRetention } from '@plugin/backend/documentHistory';
 import type { DocumentVersionRestoreRequest, DocumentVersionSummary } from '@app/schemas';
 import type { SlidesManualEditExpectedBase, DeckSpec, PresentationRenderModel } from '@plugin/slides/shared';
-import { PresentationStaleBaseError, type PresentationRepositoryPort } from '../../../persistence/definitions/presentationRepository';
+import { PresentationStaleBaseError, type PresentationRepositoryPort, type PresentationRevisionRecord } from '../../../persistence/definitions/presentationRepository';
 import { PresentationHistoryRepository } from '../infrastructure/PresentationHistoryRepository';
 import { PresentationRevisionScope, type PresentationRevisionAsset } from './PresentationRevisionScope';
 import { planPresentationSourceCompaction } from '../functions/planPresentationSourceCompaction';
@@ -28,6 +28,18 @@ export class PresentationHistoryRuntime {
   constructor(private readonly deps: PresentationHistoryRuntimeDependencies) {}
 
   list(documentId: string): DocumentVersionSummary[] { return this.deps.history.list(documentId); }
+
+  /**
+   * 带来源的版本列表与某一版源码，给 Agent 看“谁在什么时候改了什么”。
+   * 放进文稿作用域读，避开后台重链在同一时刻改写这条 checkpoint/patch 链。
+   */
+  listRevisions(documentId: string): Promise<PresentationRevisionRecord[]> {
+    return this.deps.scope.run(documentId, () => this.deps.documents.listRevisions(documentId));
+  }
+
+  readVersionSource(documentId: string, versionNumber: number): Promise<string> {
+    return this.deps.scope.run(documentId, () => this.readSource(documentId, versionNumber));
+  }
 
   preview(documentId: string, versionId: string): Promise<PresentationRenderModel> {
     return this.deps.scope.run(documentId, async () => {

@@ -1,5 +1,7 @@
+export { diffManualEdits, type SlidesManualEditChange } from './functions/diffManualEdits.js';
 export {
   SlidesManualEditSourceError,
+  readManualEditsFromDeckSource,
   writeManualEditsToDeckSource,
   type SlidesManualEditSourceErrorCode,
   type WriteManualEditsToDeckSourceResult,

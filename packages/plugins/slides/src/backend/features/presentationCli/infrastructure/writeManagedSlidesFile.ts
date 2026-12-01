@@ -5,14 +5,14 @@ import path from 'node:path';
 import {
   SlidesCliError,
   SlidesCliExitCode,
-  type WriteManagedSlidesExportFile,
+  type WriteManagedSlidesFile,
 } from '../definitions/slidesCli';
 
 /**
  * 先写临时文件再改名：外部调用方或用户在写入过程中打开同名文件时，看到的要么是旧的完整文件，
- * 要么是新的完整文件，不会是写了一半的 PPTX。
+ * 要么是新的完整文件，不会是写了一半的 PPTX 或 diff。
  */
-export const writeManagedSlidesExportFile: WriteManagedSlidesExportFile = async ({ root, fileName, bytes }) => {
+export const writeManagedSlidesFile: WriteManagedSlidesFile = async ({ root, fileName, bytes }) => {
   const target = path.join(root, fileName);
   const temporary = path.join(root, `.${fileName}.${randomUUID()}.tmp`);
   try {
@@ -26,7 +26,7 @@ export const writeManagedSlidesExportFile: WriteManagedSlidesExportFile = async 
     throw new SlidesCliError(
       'slides.cli.output_write_failed',
       SlidesCliExitCode.OUTPUT_FAILED,
-      `Could not write the exported PPTX into the conversation directory${reason}`,
+      `Could not write ${fileName} into the conversation directory${reason}`,
     );
   }
 };

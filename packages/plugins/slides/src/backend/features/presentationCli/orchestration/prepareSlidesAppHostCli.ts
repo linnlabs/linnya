@@ -8,18 +8,21 @@ import type {
 import { checkFontFamily, listFontFamilies } from '@plugin/backend/fontResolution';
 import type { Database } from 'better-sqlite3';
 
-import { getSharedPptCoordinator } from '../../../coordinator';
+import { getSharedPptCoordinator, type PptCoordinator } from '../../../coordinator';
 import {
   SlidesCliError,
   SlidesCliExitCode,
+  type SlidesCliHistoryPort,
 } from '../definitions/slidesCli';
 import { parseSlidesCliArgs } from '../functions/parseSlidesCliArgs';
 import { createManagedSlidesRenderDirectory } from '../functions/createManagedSlidesRenderDirectory';
 import { createManagedSlidesExportDirectory } from '../functions/createManagedSlidesExportDirectory';
-import { writeManagedSlidesExportFile } from '../infrastructure/writeManagedSlidesExportFile';
+import { createManagedSlidesDiffDirectory } from '../functions/createManagedSlidesDiffDirectory';
+import { writeManagedSlidesFile } from '../infrastructure/writeManagedSlidesFile';
 import { executeSlidesCliCommand } from './executeSlidesCliCommand';
 import { executeSlidesCliExportCommand } from './executeSlidesCliExportCommand';
 import { executeSlidesCliFontCommand } from './executeSlidesCliFontCommand';
+import { executeSlidesCliDiffCommand, executeSlidesCliHistoryCommand } from './executeSlidesCliHistoryCommand';
 
 interface SlidesCliHostContext {
   readonly databaseService: {
@@ -42,6 +45,13 @@ export const slidesPluginCli: BackendPluginCliContribution = {
         },
         resolveManagedExportOutput(presentationId) {
           const relativeRoot = createManagedSlidesExportDirectory(presentationId);
+          return {
+            root: path.join(input.conversationRoot, ...relativeRoot.split('/')),
+            directoryReference: formatConversationFileLocator(relativeRoot),
+          };
+        },
+        resolveManagedDiffOutput(presentationId) {
+          const relativeRoot = createManagedSlidesDiffDirectory(presentationId);
           return {
             root: path.join(input.conversationRoot, ...relativeRoot.split('/')),
             directoryReference: formatConversationFileLocator(relativeRoot),
@@ -102,7 +112,30 @@ export const slidesPluginCli: BackendPluginCliContribution = {
             return executeSlidesCliExportCommand(command, {
               getDocumentBuildState: presentationId => coordinator.getDocumentBuildState(presentationId),
               exportPptx: presentationId => coordinator.export(presentationId),
-            }, writeManagedSlidesExportFile, context.signal);
+            }, writeManagedSlidesFile, context.signal);
+          },
+        },
+      };
+    }
+    if (command.kind === 'history' || command.kind === 'diff') {
+      return {
+        status: 'ready',
+        plan: {
+          access: {
+            internalDataAccess: 'required',
+            conversationFiles: command.kind === 'diff' ? 'write' : 'none',
+            externalFiles: 'denied',
+            network: 'denied',
+            guiControl: 'denied',
+            localIpcControl: 'denied',
+          },
+          async execute(context) {
+            context.signal.throwIfAborted();
+            const hostContext = readSlidesCliHostContext(context.hostContext);
+            const port = createHistoryPort(getSharedPptCoordinator(hostContext.databaseService.getDb()));
+            return command.kind === 'history'
+              ? executeSlidesCliHistoryCommand(command, port, context.signal)
+              : executeSlidesCliDiffCommand(command, port, writeManagedSlidesFile, context.signal);
           },
         },
       };
@@ -137,6 +170,17 @@ export const slidesPluginCli: BackendPluginCliContribution = {
     };
   },
 };
+
+function createHistoryPort(coordinator: PptCoordinator): SlidesCliHistoryPort {
+  const history = coordinator.history;
+  // 生产装配总会给 coordinator 历史运行时；缺了是装配错误，不是用户能处理的状态。
+  if (!history) throw new Error('Slides CLI requires the presentation history runtime.');
+  return {
+    getDocumentBuildState: presentationId => coordinator.getDocumentBuildState(presentationId),
+    listRevisions: presentationId => history.listRevisions(presentationId),
+    readVersionSource: (presentationId, versionNumber) => history.readVersionSource(presentationId, versionNumber),
+  };
+}
 
 function readSlidesCliHostContext(value: unknown): SlidesCliHostContext {
   if (typeof value !== 'object' || value === null) {

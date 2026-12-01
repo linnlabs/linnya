@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { FontCatalogUnavailableError } from '@plugin/backend/fontResolution';
 
 import {
+  SLIDES_CLI_VERSION,
   SlidesCliExitCode,
   type SlidesCliFontExecutionPort,
 } from '../definitions/slidesCli';
@@ -44,7 +45,7 @@ describe('executeSlidesCliFontCommand', () => {
     expect(JSON.parse(result.stdout)).toEqual({
       kind: 'linnya.slides.font-check',
       schemaVersion: 2,
-      cliVersion: '1.11.0',
+      cliVersion: SLIDES_CLI_VERSION,
       requestedFamily: 'Georgia',
       installed: true,
       match: {

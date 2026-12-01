@@ -20,6 +20,7 @@ CLI 的 `--presentation` 接收 presentation ID，不接收 Workspace locator、
 | 页面内容、代码组织和源码位置 | `read_file(locator="workspace:/.../*.slides")` |
 | 构建状态、检查提示、证据和建议 | `ppt_inspect`（精简 observation）或 `linnya-slides inspect --presentation <id>`（完整机器 JSON） |
 | 指定页的 JPEG 检查图 locator | `linnya-slides render --presentation <id> --slide <number>` |
+| 用户在编辑器里改过哪里、两版源码差在哪 | `linnya-slides history --presentation <id>` 找版本，`linnya-slides diff --presentation <id> --from-version <n>` 对比 |
 | 检查某个字体族 | `linnya-slides fonts check --family <name>` |
 | 按脚本查 Office 通用字体 | `linnya-slides fonts list --script <latin\|eastAsian\|complex>` |
 | 只在本机放映时查已安装字体 | `linnya-slides fonts list --script <...> --target local` |
@@ -35,9 +36,21 @@ CLI 的 `--presentation` 接收 presentation ID，不接收 Workspace locator、
 - `linnya-slides inspect --presentation example-presentation --source-range 120:130 --source-range 210:220`
 - `linnya-slides render --presentation example-presentation --slide 1`
 - `linnya-slides render --presentation example-presentation --from 2 --to 4`
+- `linnya-slides history --presentation example-presentation --limit 10`
+- `linnya-slides diff --presentation example-presentation --from-version 6`
 - `linnya-slides fonts check --family Inter`
 - `linnya-slides fonts list --script eastAsian`
 - `linnya-slides fonts list --script eastAsian --target local --limit 20 --offset 0`
+
+## 版本与对比：history / diff
+
+每次成功保存都是一个版本。`history` 新的在前列出版本号、时间和来源：`codegen` 是写 deck.js（write_file、edit_file 或 Agent），`edit` 是用户在编辑器里直接改（拖动、改字、改色、改大小、删对象），`restore` 是从历史恢复。
+
+用户说“我调过几页”“我在编辑器里改了”时，不要重渲染整份去比像素：先 `history`，取最近一条 `codegen` 的版本号当 `--from-version`，`diff` 到当前版。报告的 `manualEdits.changes` 逐项列出页（`slideKey`）、对象（`editKey`）和改前改后的值；完整 diff 写进会话目录，读 `file.locator`。编辑器的改动只落在 `compose.manualEdits` 里，下次改稿保留这些值，除非用户要撤掉。
+
+- 不给 `--from-version` 时对比当前版和它的上一版；`--to-version` 可以指定较新的一版。版本号可能有空洞（历史会清理），以 `history` 列出的为准。
+- 编辑器第一次保存会给几百个调用点加 `/*@slides-id:…*/` 注释，`diff` 默认不算这些；改 deck.js 时这些注释原样保留，不要删。
+- 两条命令都只读，`diff` 要写会话目录，调用 Shell 时传 `requires_write_access: true`。有未通过的草稿时，草稿源码不在历史里，用 `read_file` 读。
 
 ## 配色：linnya palette
 
