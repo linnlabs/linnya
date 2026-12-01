@@ -319,7 +319,7 @@ Shell 审批与 `respond --approve` 无关。控制协议自 3 起要求明确�
 | `audit <conversation-id>`          | 只读导出统一 Audit Domain 的安全执行摘要；App 未启用审计时拒绝    | `--run`                                                                                                |
 | `tools list`                       | 列出 CLI 允许调用的 Workspace 工具名称与简介                      | 无                                                                                                     |
 | `tools describe <tool-name>`       | 查询一个 Workspace 工具的真实参数合同                             | 无                                                                                                     |
-| `tools call <tool-name>`           | 在绑定项目的 Conversation 中执行一次 Workspace 工具调用并等待结果；只给 `--project` 时续用该项目 30 分钟内最近一段 CLI 会话（输出 `conversation_reused`）；新建的会话标题是“调用方名称 · 时间” | `--conversation`、`--project`、`--new-session`（只给项目时总是新建会话）、`--args-json` / `--args-file`、`--input-file`（仅 `plugin_cli`）、`--omit-args`、`--interval`、`--timeout`、`--executor` |
+| `tools call <tool-name>`           | 在绑定项目的 Conversation 中执行一次 Workspace 工具调用并等待结果；只给 `--project` 时续用同一调用方在该项目 30 分钟内最近一段 CLI 会话（输出 `conversation_reused`）；新建的会话标题是“调用方名称 · 时间” | `--conversation`、`--project`、`--new-session`（只给项目时总是新建会话）、`--args-json` / `--args-file`、`--input-file`（仅 `plugin_cli`）、`--omit-args`、`--interval`、`--timeout`、`--executor` |
 
 `messages` 的游标属于整个会话，所以不提供 `--run`
 过滤。按 run 精确读取结果应使用 `result --run`；客户端先分页再过滤会让
@@ -392,6 +392,7 @@ pnpm linnya:cli tools call write_file \
 - 一个 Agent 在另一个 Agent 里运行时（例如 Claude Code 启动的 Codex）两边的标记都在，CLI 分不清是谁，不猜；需要区分就显式传 `--executor`。
 - 识别不出也没有指定时不带名称，界面沿用“Linnya CLI”。
 - 名称是调用方自报的显示标签，Linnya 核实不了，也不据此给任何权限：报成别的名字，能做的事和不报完全一样。
+- `tools call` 只给 `--project` 时按名称分会话：每个调用方只续用自己创建的那段 CLI 会话，Claude Code 和 Codex 先后调用同一项目会各进各的会话；报了名称和没报名称的也不混用。用 `--conversation` 显式接着别人的会话调用可以，这不改变那段会话属于谁。
 
 `approval-reply`、`respond`、`stop` 等控制命令不带名称，它们不产生消息或文档改动。
 

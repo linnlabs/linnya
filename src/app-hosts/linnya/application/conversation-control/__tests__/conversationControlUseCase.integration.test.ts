@@ -24,6 +24,7 @@ import {
 } from '..';
 import type { ExecutionAuditExport } from '../../execution-audit-export';
 import { ReadFileTool } from 'src/tools/workspace/read_file/ReadFileTool';
+import { externalSenderRunMetadata } from 'src/app-hosts/linnya/adapters/flow/functions/externalSenderRunMetadata';
 
 function shellApproval(runId = 'run-child', serial = 1) {
   const identity = {
@@ -674,6 +675,26 @@ function fixture(
     setRuns(next: ConversationControlRunRecord[]) {
       runs = [...next];
     },
+    /**
+     * 把到目前为止接纳的每次调用登记成一次根运行，像真实对话流程那样把请求里的发件人冻结进运行元数据；
+     * 最近一次可以仍在运行。CLI 会话的归属就是从这里读出来的。
+     */
+    registerStartedRuns(latestStatus: ConversationControlRunRecord['status'] = 'completed') {
+      runs = startRequests.map((request, index) => run(
+        index === startRequests.length - 1 ? latestStatus : 'completed',
+        {
+          runId: `run-${index + 1}`,
+          conversationId: request.conversation_id ?? 'missing',
+          startedAt: 100 + index,
+          metadata: {
+            lane: 'foreground',
+            turnId: `turn-${index + 1}`,
+            executionId: `execution-${index + 1}`,
+            ...externalSenderRunMetadata(request),
+          },
+        },
+      ));
+    },
     setExecutionProgress(next: typeof executionProgress) {
       executionProgress = next;
     },
@@ -851,7 +872,7 @@ describe('conversation-control use case', () => {
       args: { locator: 'workspace:/notes.md', content: '# Notes' }, project_id: 'project-1' } as const;
 
     const first = await test.useCase.tools(call);
-    test.setRuns([run('completed', { conversationId: 'cli-a' })]);
+    test.registerStartedRuns();
     test.setNow(115 + 29 * 60_000);
     const second = await test.useCase.tools(call);
     expect([first, second]).toMatchObject([
@@ -861,21 +882,68 @@ describe('conversation-control use case', () => {
     expect(test.cliSessionWrites).toHaveLength(1);
 
     // 显式要求新会话：即使上一段仍可续用也新建。
-    test.setRuns([run('completed', { conversationId: 'cli-a' })]);
+    test.registerStartedRuns();
     const fresh = await test.useCase.tools({ ...call, new_session: true });
     expect(fresh).toMatchObject({ conversation_reused: false, receipt: { conversation_id: 'cli-b' } });
 
     // 最近一段正在运行：不并进去也不排队，另起一段。
-    test.setRuns([run('running', { conversationId: 'cli-b' })]);
+    test.registerStartedRuns('running');
     const parallel = await test.useCase.tools(call);
     expect(parallel).toMatchObject({ conversation_reused: false, receipt: { conversation_id: 'cli-c' } });
 
     // 超过 30 分钟没有活动：新建。
-    test.setRuns([]);
+    test.registerStartedRuns();
     test.setNow(115 + 29 * 60_000 + 31 * 60_000);
     const later = await test.useCase.tools(call);
     expect(later).toMatchObject({ conversation_reused: false, receipt: { conversation_id: 'cli-d' } });
     expect(test.cliSessionWrites.map(write => write.conversationId)).toEqual(['cli-a', 'cli-b', 'cli-c', 'cli-d']);
+  });
+
+  it('只给项目时各执行者续用自己创建的 CLI 会话：名称不同、报与没报名称都不混用', async () => {
+    const test = fixture([], { conversationIds: ['cli-claude', 'cli-codex', 'cli-unnamed'] });
+    const call = { schema_version: 1, command: 'tools', action: 'call', tool_name: 'write_file',
+      args: { locator: 'workspace:/notes.md', content: '# Notes' }, project_id: 'project-1' } as const;
+    const callAs = async (executorName: string | undefined, conversationId?: string) => {
+      const response = await test.useCase.tools({
+        ...call,
+        ...(executorName ? { executor_name: executorName } : {}),
+        ...(conversationId ? { conversation_id: conversationId } : {}),
+      });
+      test.registerStartedRuns();
+      return response;
+    };
+
+    const created = [await callAs('Claude Code')];
+    test.setNow(115 + 60_000);
+    created.push(await callAs('Codex'), await callAs(undefined));
+    expect(created).toMatchObject([
+      { conversation_reused: false, receipt: { conversation_id: 'cli-claude' } },
+      { conversation_reused: false, receipt: { conversation_id: 'cli-codex' } },
+      { conversation_reused: false, receipt: { conversation_id: 'cli-unnamed' } },
+    ]);
+    expect(test.cliSessionWrites.map(write => write.title)).toEqual([
+      expect.stringMatching(/^Claude Code · /),
+      expect.stringMatching(/^Codex · /),
+      expect.stringMatching(/^Linnya CLI · /),
+    ]);
+
+    // 30 分钟内各自再调：都回到自己那段，Claude 不会因为别人的会话更新就进了别人的。
+    test.setNow(115 + 29 * 60_000);
+    const again = [await callAs('Claude Code'), await callAs('Codex'), await callAs(undefined)];
+    expect(again).toMatchObject([
+      { conversation_reused: true, receipt: { conversation_id: 'cli-claude' } },
+      { conversation_reused: true, receipt: { conversation_id: 'cli-codex' } },
+      { conversation_reused: true, receipt: { conversation_id: 'cli-unnamed' } },
+    ]);
+
+    // Codex 用 --conversation 显式接着 Claude 的会话调用，不改变这段会话属于谁。
+    await callAs('Codex', 'cli-claude');
+    const afterJoin = [await callAs('Codex'), await callAs('Claude Code')];
+    expect(afterJoin).toMatchObject([
+      { conversation_reused: true, receipt: { conversation_id: 'cli-codex' } },
+      { conversation_reused: true, receipt: { conversation_id: 'cli-claude' } },
+    ]);
+    expect(test.cliSessionWrites).toHaveLength(3);
   });
 
   it('发消息和直接调用工具都把“经命令行进来、调用方自报是谁”记在这条用户消息上；没报名称时只记入口', async () => {

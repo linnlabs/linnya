@@ -4,7 +4,7 @@ import {
   CLI_TOOL_SESSION_IDLE_MS,
   formatCliSendTitle,
   formatCliToolSessionTitle,
-  selectReusableCliToolSession,
+  listCliToolSessionCandidates,
 } from './cliToolSession';
 
 function conversation(
@@ -26,25 +26,25 @@ function conversation(
   };
 }
 
-describe('selectReusableCliToolSession', () => {
+describe('listCliToolSessionCandidates', () => {
   const now = 1_000 + CLI_TOOL_SESSION_IDLE_MS;
 
-  it('取同项目最近一段未超时的 CLI 会话，普通会话和其他项目不参与', () => {
-    const picked = selectReusableCliToolSession([
+  it('同项目未超时的 CLI 会话按最近活动从新到旧，普通会话和其他项目不参与', () => {
+    const candidates = listCliToolSessionCandidates([
       conversation('older', { last_event_at: 1_500 }),
       conversation('newer', { last_event_at: 2_000 }),
       conversation('ordinary', { last_event_at: 3_000, origin: undefined }),
       conversation('other-project', { last_event_at: 3_000, project_id: 'project-2' }),
     ], { projectId: 'project-1', now });
 
-    expect(picked?.conversation_id).toBe('newer');
+    expect(candidates.map(candidate => candidate.conversation_id)).toEqual(['newer', 'older']);
   });
 
-  it('刚好 30 分钟仍续用，超过就不再续用', () => {
-    expect(selectReusableCliToolSession([conversation('edge')], { projectId: 'project-1', now }))
-      .toBeDefined();
-    expect(selectReusableCliToolSession([conversation('stale')], { projectId: 'project-1', now: now + 1 }))
-      .toBeUndefined();
+  it('刚好 30 分钟仍是候选，超过就不再是', () => {
+    expect(listCliToolSessionCandidates([conversation('edge')], { projectId: 'project-1', now }))
+      .toHaveLength(1);
+    expect(listCliToolSessionCandidates([conversation('stale')], { projectId: 'project-1', now: now + 1 }))
+      .toHaveLength(0);
   });
 });
 

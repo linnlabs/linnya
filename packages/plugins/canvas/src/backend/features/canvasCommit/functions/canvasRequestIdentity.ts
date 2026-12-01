@@ -9,8 +9,8 @@ export function canvasSourceKey(actor: CanvasCommitActor): string {
     : JSON.stringify(['user', actor.viewId]);
 }
 /**
- * Agent 来源键：对话，加上外部执行者。两个外部 Agent 可能续用同一段 CLI 会话，执行者进键才能各自成组、
- * 各自查回执。Linnya 自己的 Agent 没有执行者，键与以前完全相同，已有组与回执不受影响。
+ * Agent 来源键：对话，加上外部执行者。两个外部 Agent 可能进同一段 CLI 会话（用 `--conversation`
+ * 接着别人的会话），执行者进键才能各自成组、各自查回执。Linnya 自己的 Agent 没有执行者，键与以前完全相同，已有组与回执不受影响。
  */
 export function canvasAgentSourceKey(
   conversationId: string | null,
