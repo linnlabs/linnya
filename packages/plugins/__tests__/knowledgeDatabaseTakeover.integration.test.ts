@@ -64,6 +64,32 @@ describe('knowledge database ownership transfer', () => {
   });
   afterEach(() => { service.close(); rmSync(directory, { recursive: true, force: true }); });
 
+  it('keeps existing graph choices while a new base defaults to off, including after restart', () => {
+    const db = service.getDb();
+    const state = new PluginStateService(db);
+    state.ensureBuiltinInstalled(knownPlugins);
+    const previous = new PluginUpgradeRunner(db, { appVersion: '0.2.1' }).run({
+      ...plan, migrations: knowledgePluginMigrations.filter(migration => migration.version === 1),
+    });
+    expect(previous.status).toBe('upgraded');
+    expect(state.getInstalledRecord('knowledge')).toMatchObject({ version: plan.targetVersion, schemaVersion: 1 });
+    seedFacts(db);
+    db.prepare('INSERT INTO knowledge_bases(id, name, created_at, enable_graph_indexing) VALUES (?, ?, 1, 0)').run('off', 'off');
+    db.prepare('UPDATE knowledge_bases SET embedding_space_id=? WHERE id=?').run('retained-space', 'kb-1');
+    adopt(db);
+    db.prepare('INSERT INTO knowledge_bases(id,name,created_at) VALUES (?, ?, 1)').run('new', 'new');
+    service.close();
+    service.initialize({ lifecycleBootstrap: adopt });
+    const reopened = service.getDb();
+    expect(reopened.prepare('SELECT id,enable_graph_indexing AS enabled,embedding_space_id AS space FROM knowledge_bases ORDER BY id').all()).toEqual([
+      { id: 'kb-1', enabled: 1, space: 'retained-space' },
+      { id: 'new', enabled: 0, space: null },
+      { id: 'off', enabled: 0, space: null },
+    ]);
+    expect(reopened.prepare('SELECT id FROM kb_documents WHERE kb_id=?').all('kb-1')).toEqual([{ id: 'doc-1' }]);
+    expect(reopened.pragma('foreign_key_check')).toEqual([]);
+  });
+
   it('creates all eight tables through the plugin lifecycle, with no implicit Host installation', () => {
     const db = service.getDb();
     for (const table of knowledgeManifest.ownedTables) {
@@ -74,7 +100,7 @@ describe('knowledge database ownership transfer', () => {
     expect(Object.keys(rows(db))).toHaveLength(8);
     expect(db.prepare('SELECT embedding_space_id FROM knowledge_bases').get()).toEqual({ embedding_space_id: null });
     expect(db.pragma('foreign_key_check')).toEqual([]);
-    expect(db.prepare('SELECT version FROM plugin_migrations WHERE plugin_id=?').all('knowledge')).toEqual([{ version: 1 }]);
+    expect(db.prepare('SELECT version FROM plugin_migrations WHERE plugin_id=? ORDER BY version').all('knowledge')).toEqual([{ version: 1 }, { version: 2 }]);
   });
 
   it('runs historical v80 before adoption and preserves all rows, relationships and fresh column order across reopen', () => {
@@ -100,7 +126,7 @@ describe('knowledge database ownership transfer', () => {
     service.close();
     service.initialize({ lifecycleBootstrap: adopt });
     expect(rows(service.getDb())).toEqual(after);
-    expect(service.getDb().prepare('SELECT version FROM plugin_migrations WHERE plugin_id=?').all('knowledge')).toEqual([{ version: 1 }]);
+    expect(service.getDb().prepare('SELECT version FROM plugin_migrations WHERE plugin_id=? ORDER BY version').all('knowledge')).toEqual([{ version: 1 }, { version: 2 }]);
   });
 
   it('migrates an installed disabled plugin without enabling it and retains facts across uninstall and reinstall', () => {
@@ -118,7 +144,7 @@ describe('knowledge database ownership transfer', () => {
     state.setInstalled('knowledge', true, knownPlugins);
     adopt(db);
     expect(rows(db)).toEqual(before);
-    expect(state.getInstalledRecord('knowledge')).toMatchObject({ installed: true, schemaVersion: 1 });
+    expect(state.getInstalledRecord('knowledge')).toMatchObject({ installed: true, schemaVersion: 2 });
   });
 
   it('rolls back interrupted takeover without removing existing data or recording a completed migration', () => {
