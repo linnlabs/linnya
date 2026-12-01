@@ -35,6 +35,14 @@ export interface ImageSourceResolveContext extends SlidesAssetResolveContext {
     readonly width: number;
     readonly height: number;
   };
+  /**
+   * 这张图在稿子里的位置，只用于报错时说清是哪一页的哪一幅。页码从 1 开始；
+   * `ordinalOfKind` 是本页同类来源按绘制顺序的第几个（背景在前，元素按深度优先），也从 1 开始。
+   */
+  readonly location?: {
+    readonly slideNumber: number;
+    readonly ordinalOfKind: number;
+  };
 }
 
 export interface DeckAssembleOptions {

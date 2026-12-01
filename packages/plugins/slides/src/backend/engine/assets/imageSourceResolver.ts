@@ -11,6 +11,7 @@ import type {
   DeckSpec,
   FreeformElement,
   ImageSourceInput,
+  ImageSourceRef,
   StructuredElement,
 } from '@plugin/slides/shared';
 import { resolveSlideSizeInches } from '@plugin/slides/shared/deckSpec';
@@ -27,38 +28,49 @@ export async function resolveImageSources(
 ): Promise<void> {
   const slideSize = resolveSlideSizeInches(deckSpec.layout);
   for (const entry of deckSpec.slides) {
+    // 每页各自计数，报错能说“第 3 页第 2 幅 Brush”，作者不用逐幅删掉来定位。
+    const slide: SlideTraversal = { slideNumber: entry.slideNumber, ordinals: new Map() };
     const bg = entry.spec.background;
     if (bg?.image) {
       bg.image = await resolveIfNeeded(
         bg.image,
         resolver,
+        slide,
         withTargetSize(context, slideSize.width, slideSize.height),
       );
     }
     for (const el of entry.spec.elements) {
-      await resolveElement(el, resolver, context);
+      await resolveElement(el, resolver, slide, context);
     }
   }
 }
 
 // ─── 内部辅助 ──────────────────────────────────────────────────────────
 
+/** 当前页的页码，以及本页每类来源已经数到第几个。 */
+interface SlideTraversal {
+  readonly slideNumber: number;
+  readonly ordinals: Map<ImageSourceRef['kind'], number>;
+}
+
 async function resolveElement(
   el: StructuredElement | FreeformElement,
   resolver: ImageSourceResolverPort,
+  slide: SlideTraversal,
   context?: ImageSourceResolveContext
 ): Promise<void> {
   if (el.type === 'image' && el.src) {
     el.src = await resolveIfNeeded(
       el.src,
       resolver,
+      slide,
       withTargetSize(context, el.position.w, el.position.h),
     );
     return;
   }
   if (el.type === 'group' && el.children) {
     for (const child of el.children) {
-      await resolveElement(child, resolver, context);
+      await resolveElement(child, resolver, slide, context);
     }
   }
 }
@@ -77,7 +89,14 @@ function withTargetSize(
 async function resolveIfNeeded(
   source: ImageSourceInput,
   resolver: ImageSourceResolverPort,
-  context?: ImageSourceResolveContext
+  slide: SlideTraversal,
+  context: ImageSourceResolveContext
 ): Promise<ImageSourceInput> {
-  return resolver.resolveImageSource(resolveImageSourceRef(source), context);
+  const ref = resolveImageSourceRef(source);
+  const ordinalOfKind = (slide.ordinals.get(ref.kind) ?? 0) + 1;
+  slide.ordinals.set(ref.kind, ordinalOfKind);
+  return resolver.resolveImageSource(ref, {
+    ...context,
+    location: { slideNumber: slide.slideNumber, ordinalOfKind },
+  });
 }

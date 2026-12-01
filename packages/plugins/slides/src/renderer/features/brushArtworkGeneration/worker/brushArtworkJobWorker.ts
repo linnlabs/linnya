@@ -3,6 +3,7 @@
 import * as brush from 'p5.brush/standalone';
 import {
   createBrushArtworkRenderFailure,
+  formatBrushArtworkFailureReason,
   parseBrushArtworkRenderRequest,
   type BrushArtworkRenderResult,
 } from '@plugin/slides/shared/brushArtwork';
@@ -34,11 +35,11 @@ async function render(value: unknown): Promise<void> {
     let blob: Blob;
     try {
       blob = await canvas.convertToBlob({ type: 'image/png' });
-    } catch {
+    } catch (error) {
       post(createBrushArtworkRenderFailure(
         request.requestId,
         'slides.brush.encode_failed',
-        'Brush artwork PNG encoding failed.',
+        `Brush artwork PNG encoding failed: ${formatBrushArtworkFailureReason(error)}`,
       ));
       return;
     }
@@ -50,11 +51,12 @@ async function render(value: unknown): Promise<void> {
       heightPx: request.heightPx,
       bytes,
     }, bytes.buffer);
-  } catch {
+  } catch (error) {
+    // 原因要带出去：上游 p5.brush 或 WebGL 的报错是定位哪一幅、为什么失败的唯一线索。
     post(createBrushArtworkRenderFailure(
       requestId,
       'slides.brush.render_failed',
-      'Brush artwork rendering failed.',
+      `Brush artwork rendering failed: ${formatBrushArtworkFailureReason(error)}`,
     ));
   }
 }

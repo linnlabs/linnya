@@ -60,6 +60,7 @@ export {
   BRUSH_ARTWORK_LIMITS,
   BRUSH_ARTWORK_QUALITIES,
   createBrushArtworkRenderFailure,
+  formatBrushArtworkFailureReason,
   normalizeBrushArtworkIntent,
   normalizeBrushArtworkSourceRef,
   parseBrushArtworkRenderRequest,

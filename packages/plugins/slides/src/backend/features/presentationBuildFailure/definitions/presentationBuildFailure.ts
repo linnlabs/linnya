@@ -84,6 +84,11 @@ export interface PresentationWriteFailure extends PresentationBuildFailure {
   readonly expectedRevision: PresentationExpectedRevision | null;
 }
 
+/** 构建失败的宿主日志口：完整内部原因按 `referenceId` 记在这里，公开输出只给安全摘要与关联号。 */
+export interface PresentationFailureLogger {
+  error(message: string, details?: Readonly<Record<string, unknown>>): void;
+}
+
 export class PresentationBuildFailureError extends Error {
   readonly name = 'PresentationBuildFailureError';
 

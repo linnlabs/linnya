@@ -125,7 +125,9 @@ describe('materializePresentationPptx', () => {
     expect(validation.errors).toEqual([]);
     const slide1Rels = await zip.file('ppt/slides/_rels/slide1.xml.rels')!.async('text');
     expect(slide1Rels.match(/Type="[^"]+\/image"/g)).toHaveLength(10);
-  });
+    // 这条用例要证明逐元素内嵌会超过 64MiB 传输上限，照片只能做得这么大；耗时主要是生成 PPTX 时
+    // 用纯 JS 压缩约 6MB 的图片（本机约 1.1s，整条 1.2–2.3s）。GitHub 机器慢 4–5 倍，默认 5 秒会偶发超时。
+  }, 30_000);
 
   it('拥挤布局的零高度保留到 PPTX、预览和 Inspect，不误报 worker 合同故障', async () => {
     await initYoga();

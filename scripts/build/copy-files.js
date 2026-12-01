@@ -2,6 +2,7 @@ import fs from 'fs-extra';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { copyMeasurementWorkerAssets } from './copy-measurement-worker-assets.js';
+import { copyDesktopDistOutputs } from './functions/copyDesktopDistOutputs.mjs';
 import { projectPackagedSchemasManifest, projectProductionPackageManifest } from './functions/productionPackageManifest.mjs';
 import { assertProductionPackageLock } from './functions/productionPackageLock.mjs';
 
@@ -18,8 +19,13 @@ async function copyFiles() {
     console.log(`Ensuring directory ${distBuildDir} exists...`);
     await fs.ensureDir(distBuildDir);
 
+    // dist/ 只收 Desktop 自己的构建产物；发布组件、开发插件目录（含签名私钥）和旧构建残留留在原地。
+    await copyDesktopDistOutputs({
+      distDir: path.join(rootDir, 'dist'),
+      destinationDir: path.join(distBuildDir, 'dist'),
+    });
+
     const directSources = [
-      ['dist', 'dist'],
       ['public', 'public'],
       ['release-notes.md', 'release-notes.md'],
       ['THIRD_PARTY_NOTICES.txt', 'THIRD_PARTY_NOTICES.txt'],
