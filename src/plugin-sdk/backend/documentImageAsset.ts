@@ -69,6 +69,7 @@ export function createDocumentImageAssetRuntime(
       runWithSafeFailure(() => readConcreteRuntime().adoptLocalImage(input)),
     adoptImageBytes: input =>
       runWithSafeFailure(() => readConcreteRuntime().adoptImageBytes(input)),
+    describeOwnedImage: input => runWithSafeFailure(() => readConcreteRuntime().describeOwnedImage(input)),
     readOwnedImage: input => runWithSafeFailure(() => readConcreteRuntime().readOwnedImage(input)),
   };
   runtimeByDatabase.set(database, runtime);

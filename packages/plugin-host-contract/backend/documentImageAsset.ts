@@ -1,4 +1,4 @@
-import type { DocumentImageAsset } from '@app/schemas';
+import type { DocumentImageAsset, DocumentImageIdentity } from '@app/schemas';
 export type PluginDocumentImageAsset = DocumentImageAsset;
 export type PluginDocumentImageMediaType = DocumentImageAsset['mediaType'];
 
@@ -15,6 +15,8 @@ export interface PluginDocumentImageAssetRuntimePort {
     readonly bytes: Uint8Array;
     readonly usageHint: string;
   }): Promise<PluginDocumentImageAsset>;
+  /** 只取文档已接管的不可变媒体事实。实际读取像素时仍校验字节。 */
+  describeOwnedImage(input: { readonly documentId: string; readonly assetId: string }): Promise<DocumentImageIdentity>;
   readOwnedImage(input: {
     readonly documentId: string;
     readonly assetId: string;

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import type Database from 'better-sqlite3';
 import sharp from 'sharp';
@@ -47,6 +48,11 @@ export function createAgentPathCoordinator(db: Database.Database, placeholderIma
     },
     async adoptImageBytes(input) {
       return remember(images, await imageAsset(`image-${images.size + 1}`, Buffer.from(input.bytes)));
+    },
+    async describeOwnedImage(input) {
+      const image = images.get(input.assetId);
+      if (!image) throw new Error('Missing test image');
+      return image;
     },
     async readOwnedImage(input) {
       const asset = images.get(input.assetId);
@@ -108,7 +114,8 @@ async function imageAsset(assetId: string, bytes: Buffer): Promise<PluginDocumen
     byteLength: bytes.byteLength,
     width,
     height,
-    sha256: 'test-sha256',
+    displayWidth: width, displayHeight: height,
+    sha256: createHash('sha256').update(bytes).digest('hex'),
     dataUri: `data:image/png;base64,${bytes.toString('base64')}`,
   };
 }

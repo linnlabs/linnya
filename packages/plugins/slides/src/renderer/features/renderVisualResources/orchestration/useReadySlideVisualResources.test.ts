@@ -58,6 +58,31 @@ function requireController(
 }
 
 describe('useReadySlideVisualResources', () => {
+  it('keeps the displayed frame during a zoom upgrade and after a failed decode', async () => {
+    const slide = createSlide('zoom', 0);
+    const display = ref({ pixelsPerInch: 96, slideWidth: 10, slideHeight: 6 });
+    const pending: ResourceLatch[] = [];
+    const scope = effectScope();
+    const controller = scope.run(() => useReadySlideVisualResources({
+      targetSlide: ref(slide), allSlides: ref([slide]), display, prewarmAdjacent: false,
+      loadResources: () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
+    }))!;
+    pending[0].resolve(createVisualResources('low'));
+    await nextTick();
+    display.value = { ...display.value, pixelsPerInch: 192 };
+    expect(controller.imageResources.value.has('image-low')).toBe(true);
+    pending[1].reject(new Error('image unavailable'));
+    await nextTick();
+    await nextTick();
+    expect(controller.preparationFailed.value).toBe(false);
+    expect(controller.imageResources.value.has('image-low')).toBe(true);
+    display.value = { ...display.value, pixelsPerInch: 200 };
+    pending[2].resolve(createVisualResources('high'));
+    await nextTick();
+    expect(controller.imageResources.value.has('image-high')).toBe(true);
+    scope.stop();
+  });
+
   it('keeps the previous complete frame until target images and charts are both ready', async () => {
     const first = createSlide('s1', 0);
     const second = createSlide('s2', 1);

@@ -13,4 +13,8 @@ export const DocumentImageAssetSchema = z.object({
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
   dataUri: z.string().regex(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/),
 }).strict();
+export const DocumentImageIdentitySchema = DocumentImageAssetSchema.pick({
+  assetId: true, mediaType: true, width: true, height: true, sha256: true,
+});
+export type DocumentImageIdentity = z.infer<typeof DocumentImageIdentitySchema>;
 export type DocumentImageAsset = z.infer<typeof DocumentImageAssetSchema>;

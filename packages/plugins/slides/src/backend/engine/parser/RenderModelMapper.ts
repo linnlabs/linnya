@@ -25,6 +25,7 @@ import type { SlideSize } from './render-model/RenderModelShared.js';
 
 export interface GeneratedRenderModelOptions {
   canEditSourceSelection?: boolean;
+  displayAssets?: ReadonlyMap<string, import('@plugin/slides/shared/renderModel').ManagedRenderImage>;
 }
 
 export class RenderModelMapper {
@@ -41,7 +42,7 @@ export class RenderModelMapper {
     options: GeneratedRenderModelOptions = {},
     svgAssets: ReadonlyMap<string, SvgGraphicResolvedAsset> = new Map(),
   ): PresentationRenderModel {
-    const defaults = resolveRenderDefaults(deckSpec.theme);
+    const defaults = { ...resolveRenderDefaults(deckSpec.theme), displayAssets: options.displayAssets };
     const slides = deckSpec.slides.map((entry, index) =>
       mapGeneratedSlide(entry, index, defaults, svgAssets),
     );

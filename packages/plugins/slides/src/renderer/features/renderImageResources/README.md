@@ -51,3 +51,5 @@ renderImageResources/
 - 页面原子提交与快速切换：`../renderVisualResources/orchestration/useReadySlideVisualResources.test.ts`
 - source 身份和本地文件失效：`../../services/renderAssetSource.test.ts`
 - 主舞台/缩略图共用路径：`../slideRasterization/orchestration/renderSlideRaster.test.ts`
+
+受管照片的缩略图请求 512 档。舞台根据画布缩放、屏幕像素比和照片裁剪区域选择 512、1024、2048、4096 档或原图。真机解码确认 EXIF 交换了横竖轴且原选档不足时，再按转正后的裁剪比例升级。相同文稿、资产和尺寸档合并取图与解码，完成或失败均释放 Host 句柄。放大时旧画面一直保留到高清帧就绪。

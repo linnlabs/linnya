@@ -27,6 +27,7 @@ export interface SlideThumbnailRenderJob {
 }
 
 export interface SlideThumbnailRendererPorts {
+  readonly prewarmImages?: (slide: SlideRenderModel, signal: AbortSignal) => void;
   readonly render: (request: SlideRasterRequest, signal: AbortSignal) => Promise<ImageBitmap>;
   /** 让出当前画面更新；返回取消本次调度的函数。 */
   readonly schedule: (work: () => void) => () => void;

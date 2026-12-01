@@ -1,6 +1,6 @@
 import type { ManagedImageContentIngressPort } from 'src/domains/assets/features/managed-image-ingress';
 import type { WorkspaceVerifiedImageLoaderPort } from 'src/features/workspace/assets/shared/verified-image';
-import type { DocumentImageAsset } from '@app/schemas';
+import type { DocumentImageAsset, DocumentImageIdentity } from '@app/schemas';
 import type { DocumentAssetOwnershipPort } from '../../document-assets';
 
 export type { DocumentImageAsset } from '@app/schemas';
@@ -20,6 +20,8 @@ export interface DocumentImageAssetRuntimePort {
     readonly bytes: Uint8Array;
     readonly usageHint: string;
   }): Promise<DocumentImageAsset>;
+  /** 只取文档已接管的不可变媒体事实。实际读取像素时仍校验字节。 */
+  describeOwnedImage(input: { readonly documentId: string; readonly assetId: string }): Promise<DocumentImageIdentity>;
   readOwnedImage(input: {
     readonly documentId: string;
     readonly assetId: string;
@@ -30,7 +32,7 @@ export type { DocumentAssetOwnershipPort } from '../../document-assets';
 
 export interface DocumentImageAssetRuntimeDependencies {
   readonly imageIngress: ManagedImageContentIngressPort;
-  readonly imageLoader: WorkspaceVerifiedImageLoaderPort;
+  readonly imageLoader: WorkspaceVerifiedImageLoaderPort & { describeImage(assetId: string): DocumentImageIdentity };
   readonly ownership: DocumentAssetOwnershipPort;
 }
 

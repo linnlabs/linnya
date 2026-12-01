@@ -51,6 +51,9 @@ export function createSlideThumbnailRenderer(ports: SlideThumbnailRendererPorts)
     const rasterWidth = width;
     const { source } = entry;
     try {
+      // 排版与绘制仍逐页让帧，下一页的小图可以和当前页的绘制重叠。
+      const next = [...entries.values()].find(candidate => candidate !== entry && needsRender(candidate));
+      if (next) ports.prewarmImages?.(next.source.slide, job.controller.signal);
       const bitmap = await ports.render(createThumbnailRasterRequest(
         source.slide, source.slideSize, rasterWidth, THUMBNAIL_PIXEL_RATIO,
       ), job.controller.signal);

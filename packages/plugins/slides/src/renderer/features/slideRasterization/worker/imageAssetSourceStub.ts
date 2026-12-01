@@ -25,3 +25,8 @@ export async function statRendererLocalImage(): Promise<{
     error: 'Local image stat is unavailable inside the Slides raster worker',
   };
 }
+
+/** 离屏进程只接收后端物化的原图，不装配桌面文档读取端口。 */
+export async function acquireDocumentPreviewImage(): Promise<never> {
+  throw new Error('Managed images must be materialized before entering the raster worker');
+}

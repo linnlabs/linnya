@@ -3,6 +3,7 @@ export {
   type ImageResourceFailureMode,
   type LoadedRenderImage,
   type SlideImageResourceMap,
+  type SlideImageDisplay,
   type SlideImageResourceTarget,
 } from './definitions/renderImageResource';
 export {

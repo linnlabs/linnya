@@ -7,6 +7,7 @@ import {
   RenderImageResourceError,
   type ImageResourceFailureMode,
   type LoadedRenderImage,
+  type SlideImageDisplay,
   type SlideImageResourceMap,
   type SlideImageResourceTarget,
 } from '../definitions/renderImageResource';
@@ -18,6 +19,7 @@ import {
 import { summarizeRenderableImageSource } from '../../../services/renderAssetSource';
 
 export interface LoadSlideImageResourcesOptions {
+  display?: SlideImageDisplay;
   failureMode?: ImageResourceFailureMode;
   signal?: AbortSignal;
   registry?: RenderImageResourceRegistry;
@@ -28,7 +30,7 @@ export async function loadSlideImageResources(
   options: LoadSlideImageResourcesOptions = {},
 ): Promise<SlideImageResourceMap> {
   return await loadImageResourceTargets(
-    collectSlideImageResourceTargets(slide),
+    collectSlideImageResourceTargets(slide, options.display),
     options,
   );
 }
@@ -65,7 +67,19 @@ async function loadTarget(
       key: target.key,
       source: summarizeRenderableImageSource(target.source),
     });
-    const image = await registry.load(target.source, signal);
+    let image = await registry.load(target.source, signal, target.tier);
+    const source = target.source;
+    if (target.rotatedUpgrade && typeof source !== 'string' && source.type === 'managed'
+      && (source.width > source.height) !== (image.naturalWidth > image.naturalHeight)) {
+      // 快照只需台账。实际解码证实 EXIF 交换横竖轴时，才补取裁剪所需的像素。
+      try {
+        image = await registry.load(source, signal, target.rotatedUpgrade);
+      } catch (error) {
+        signal?.throwIfAborted();
+        // 已解码的这一档仍完整可画；高档暂不可用时保留它。
+        warnSlides('RenderImageResources', '竖拍图片高清档未就绪', { key: target.key, error });
+      }
+    }
     return { key: target.key, image };
   } catch (error) {
     if (signal?.aborted) {

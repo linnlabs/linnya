@@ -214,7 +214,9 @@ export function createWorkspaceVerifiedImageLoader(params: {
   readonly db: Database.Database;
   readonly storage: WorkspaceVerifiedImageStorage;
   readonly maxImagePixels: number;
-}): WorkspaceVerifiedImageLoaderPort {
+}): WorkspaceVerifiedImageLoaderPort & {
+  describeImage(assetId: string): import('@app/schemas').DocumentImageIdentity;
+} {
   if (!Number.isSafeInteger(params.maxImagePixels) || params.maxImagePixels <= 0) {
     throw new Error('maxImagePixels must be a positive safe integer');
   }
@@ -226,6 +228,14 @@ export function createWorkspaceVerifiedImageLoader(params: {
   `);
 
   return {
+    describeImage(assetId) {
+      const request = { assetId };
+      const row = getAsset.get(assetId);
+      if (!row) fail(request, 0, 'unavailable', 'asset_not_found');
+      if (row.storage_status !== 'local') fail(request, 0, 'unavailable', 'asset_not_local');
+      const { width, height, mediaType, sha256 } = readLedgerIdentity(row, request, 0);
+      return { assetId, width, height, mediaType, sha256 };
+    },
     async loadImages(requests): Promise<readonly VerifiedWorkspaceImage[]> {
       if (requests.length === 0) return [];
 

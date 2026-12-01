@@ -8,7 +8,7 @@ import { SlideRasterizationError } from '../definitions/slideRasterizationError'
  */
 export function assertSelfContainedRasterRequest(request: SlideRasterRequest): void {
   const backgroundSource = request.slide.background.imageSrc;
-  if (backgroundSource && !isImageDataUri(backgroundSource)) {
+  if (request.slide.background.managedImage || (backgroundSource && !isImageDataUri(backgroundSource))) {
     throw resourceLoadError('slide background');
   }
 

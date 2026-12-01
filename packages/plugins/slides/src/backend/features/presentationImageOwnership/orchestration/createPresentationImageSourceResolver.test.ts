@@ -72,6 +72,7 @@ describe('createPresentationImageSourceResolver', () => {
     documentImageAssets = {
       adoptLocalImage: vi.fn(async () => makeAsset('asset-local')),
       adoptImageBytes: vi.fn(async () => makeAsset('asset-bytes')),
+      describeOwnedImage: vi.fn(async input => makeAsset(input.assetId)),
       readOwnedImage: vi.fn(async input => makeAsset(input.assetId)),
     };
   });

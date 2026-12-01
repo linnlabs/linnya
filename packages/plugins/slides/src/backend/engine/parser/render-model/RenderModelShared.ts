@@ -45,6 +45,7 @@ export interface SlideSize {
 }
 
 export interface RenderDefaultsContext {
+  displayAssets?: ReadonlyMap<string, import('@plugin/slides/shared/renderModel').ManagedRenderImage>;
   chartPalette: ThemeChartPalette;
   majorFontFamily: string;
   minorFontFamily: string;
@@ -82,7 +83,8 @@ export function resolveRenderDefaults(
 }
 
 export function resolveBackground(
-  spec: StructuredSlideSpec | FreeformSlideSpec | undefined
+  spec: StructuredSlideSpec | FreeformSlideSpec | undefined,
+  displayAssets?: RenderDefaultsContext['displayAssets'],
 ): SlideBackgroundModel {
   const background = spec?.background;
   const paint =
@@ -91,6 +93,8 @@ export function resolveBackground(
     (background?.color
       ? { type: 'solid' as const, color: background.color }
       : { type: 'solid' as const, color: '#FFFFFF' });
+  const managedImage = managedRenderImage(background?.image, displayAssets);
+  if (managedImage) return { paint, managedImage };
   return {
     paint,
     imageSrc: background?.image ? resolveBackgroundImageSrc(background.image) : undefined,
@@ -232,7 +236,13 @@ export function resolveImageVisualShadow(
   return shadow ? resolveVisualShadowOffset(shadow) : undefined;
 }
 
-export function resolveAssetRef(ref: ImageSourceInput | undefined): RenderAssetRef {
+function managedRenderImage(ref: ImageSourceInput | undefined, assets: RenderDefaultsContext['displayAssets']) {
+  return typeof ref === 'object' && ref.kind === 'document_asset' ? assets?.get(ref.assetId) : undefined;
+}
+
+export function resolveAssetRef(ref: ImageSourceInput | undefined, assets?: RenderDefaultsContext['displayAssets']): RenderAssetRef {
+  const managed = managedRenderImage(ref, assets);
+  if (managed) return managed;
   if (!ref) {
     return { type: 'external', url: '' };
   }

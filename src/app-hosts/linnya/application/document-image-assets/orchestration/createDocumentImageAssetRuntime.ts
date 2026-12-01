@@ -28,13 +28,17 @@ function toDocumentImageAsset(image: VerifiedWorkspaceImage): DocumentImageAsset
 export function createDocumentImageAssetRuntime(
   dependencies: DocumentImageAssetRuntimeDependencies
 ): DocumentImageAssetRuntimePort {
+  function requireOwnership(input: { readonly documentId: string; readonly assetId: string }) {
+    if (!dependencies.ownership.hasOwnership(input)) {
+      throw new DocumentImageAssetRuntimeError('asset_not_owned', input.documentId, input.assetId);
+    }
+  }
+
   async function materializeOwnedImage(input: {
     readonly documentId: string;
     readonly assetId: string;
   }): Promise<DocumentImageAsset> {
-    if (!dependencies.ownership.hasOwnership(input)) {
-      throw new DocumentImageAssetRuntimeError('asset_not_owned', input.documentId, input.assetId);
-    }
+    requireOwnership(input);
     const [image] = await dependencies.imageLoader.loadImages([{ assetId: input.assetId }]);
     return toDocumentImageAsset(image);
   }
@@ -91,6 +95,14 @@ export function createDocumentImageAssetRuntime(
         });
       } catch (error) {
         throw projectDocumentImageFailure(error, input.documentId, null);
+      }
+    },
+    async describeOwnedImage(input) {
+      try {
+        requireOwnership(input);
+        return dependencies.imageLoader.describeImage(input.assetId);
+      } catch (error) {
+        throw projectDocumentImageFailure(error, input.documentId, input.assetId);
       }
     },
     async readOwnedImage(input): Promise<DocumentImageAsset> {
