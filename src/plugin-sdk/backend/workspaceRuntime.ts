@@ -1,4 +1,3 @@
-export { createWorkspaceWriteTransaction } from '../../infra/sqlite/workspaceWriteTransaction';
 /**
  * @file workspaceRuntime.ts
  * @description 插件后端 workspace / database 宿主能力门面。

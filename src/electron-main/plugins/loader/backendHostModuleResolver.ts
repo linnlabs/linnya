@@ -45,6 +45,7 @@ import * as semanticTags from '../../../plugin-sdk/backend/semanticTags';
 import * as workspaceRuntime from '../../../plugin-sdk/backend/workspaceRuntime';
 import * as inferenceRuntime from '../../../plugin-sdk/backend/inferenceRuntime';
 import * as projectReadRuntime from '../../../plugin-sdk/backend/projectReadRuntime';
+import * as workspaceWriteTransaction from '../../../plugin-sdk/backend/workspaceWriteTransaction';
 import * as workspaceDatabasePath from '../../../plugin-sdk/backend/workspaceDatabasePath';
 import * as inferenceFailures from '../../../plugin-sdk/backend/inferenceFailures';
 import * as loggingRuntime from '../../../plugin-sdk/backend/loggingRuntime';
@@ -105,6 +106,7 @@ const backendHostModules = new Map<string, unknown>([
   ['@plugin/backend/workspaceDocumentProjection', workspaceDocumentProjection],
   ['@plugin/backend/inferenceRuntime', inferenceRuntime],
   ['@plugin/backend/projectReadRuntime', projectReadRuntime],
+  ['@plugin/backend/workspaceWriteTransaction', workspaceWriteTransaction],
   ['@plugin/backend/workspaceDatabasePath', workspaceDatabasePath],
   ['@plugin/backend/workerQueue', workerQueue],
   ['@plugin/backend/adoptedHostDataRuntime', adoptedHostDataRuntime],

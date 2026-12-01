@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Database } from 'better-sqlite3';
-import { createWorkspaceWriteTransaction, saveWorkspaceNodeTextSnapshot } from '@plugin/backend/workspaceRuntime';
+import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
+import { saveWorkspaceNodeTextSnapshot } from '@plugin/backend/workspaceRuntime';
 import { SLIDES_PLUGIN_ID } from '@plugin/slides/shared/pluginMeta';
 import { PresentationDraftStaleBaseError } from '../definitions/presentationRepository';
 import type {

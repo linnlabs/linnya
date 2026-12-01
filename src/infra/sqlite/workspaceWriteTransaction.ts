@@ -4,7 +4,7 @@
  * 返回可重复调用的同步事务，嵌套时沿用 better-sqlite3 的 savepoint。
  */
 export function createWorkspaceWriteTransaction<Args extends unknown[], Result>(
-  db: { transaction(fn: (...args: Args) => Result): { immediate(...args: Args): Result } },
+  db: NoInfer<{ transaction(fn: (...args: Args) => Result): { immediate(...args: Args): Result } }>,
   operation: (...args: Args) => Result,
 ): (...args: Args) => Result {
   return db.transaction(operation).immediate;
@@ -12,7 +12,7 @@ export function createWorkspaceWriteTransaction<Args extends unknown[], Result>(
 
 /** 兼容已发布的插件工作线程合同：直接调用与显式 immediate 都是写事务。 */
 export function createPluginWorkspaceWriteTransaction<Result>(
-  db: { transaction(fn: () => Result): { immediate(): Result } },
+  db: NoInfer<{ transaction(fn: () => Result): { immediate(): Result } }>,
   operation: () => Result,
 ) {
   const run = createWorkspaceWriteTransaction(db, operation);

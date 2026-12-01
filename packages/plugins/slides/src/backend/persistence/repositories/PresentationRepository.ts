@@ -10,7 +10,8 @@ import type {
   TemplateSummary,
 } from '@plugin/slides/shared';
 import { createSlideLayoutKey } from '@plugin/slides/shared';
-import { createWorkspaceWriteTransaction, saveWorkspaceNodeTextSnapshot } from '@plugin/backend/workspaceRuntime';
+import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
+import { saveWorkspaceNodeTextSnapshot } from '@plugin/backend/workspaceRuntime';
 import type { PluginWorkspaceDocumentUpdatedPayload } from '@plugin/backend/workspaceRuntime';
 import {
   buildPresentationSourceRevision,

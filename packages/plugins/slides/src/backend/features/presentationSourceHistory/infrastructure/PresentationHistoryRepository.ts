@@ -1,4 +1,4 @@
-import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceRuntime';
+import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import { DocumentVersionListSchema, type DocumentVersionSummary } from '@app/schemas';
 import { DocumentHistoryError } from '@plugin/backend/documentHistory';
