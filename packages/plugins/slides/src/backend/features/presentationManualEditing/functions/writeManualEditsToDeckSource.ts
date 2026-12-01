@@ -66,6 +66,11 @@ export function rewriteSlideManualEdits(source: string, slideKey: string, copied
   }).source;
 }
 
+/** 只读：取出源码里当前的人工值块；没有声明时是空块。与写入共用同一套定位和严格解析。 */
+export function readManualEditsFromDeckSource(source: string): SlidesManualEdits {
+  return transformManualEdits(source, current => current).manualEdits;
+}
+
 function transformManualEdits(
   source: string,
   transform: (current: SlidesManualEdits) => SlidesManualEdits,

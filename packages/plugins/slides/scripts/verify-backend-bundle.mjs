@@ -25,7 +25,10 @@ import {
 // 2026-11 灵感（内置灵感的读取与校验、按场景发放、交给 Agent 的用法说明）增加约 11 KiB，当时已无余量，
 // 故放宽到 2.34 MiB。灵感说明与样张放在 resources/inspirations、运行时读取，不进入口；过渡期并存的
 // 手法卡池（pool/techniqueCards.ts，约 64 KiB）在每类场景都有灵感后删除，届时把预算收回来。
-const MAX_BACKEND_ENTRY_BYTES = 2.34 * 1024 * 1024;
+// 2026-12 外部命令行 history / diff（版本列表、行级 diff、人工值块逐项对比、报告与帮助文本）超出预算约 10 KiB，
+// 都是正常功能代码，diff 复用已打进入口的 diff-match-patch，没有新依赖；CJS 入口不分包，动态 import 也省不下，
+// 故放宽到 2.36 MiB（2.35 只剩约 200 字节）。收回预算仍从上面的手法卡池入手。
+const MAX_BACKEND_ENTRY_BYTES = 2.36 * 1024 * 1024;
 // TypeScript/Yoga、PptxGenJS/JSZip 与原生公式装配均归同一 build Worker；预算只保留小幅
 // 依赖漂移空间，防止 parser、Host SDK 或完整 backend 被意外卷入（这类回流都是数百 KiB 起）。
 // 2026-11 图片取景（crop/focus 的作者校验、几何与 srcRect 导出）增加约 5 KiB，当时余量仅

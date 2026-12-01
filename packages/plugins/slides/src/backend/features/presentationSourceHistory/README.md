@@ -54,6 +54,14 @@ draft base 必保；存在失败草稿时仍可压缩源码，但暂停资产释
 前端仅保留一个历史 RenderModel 和选中页的一张 bitmap；切页/关闭取消栅格请求并释放 bitmap，
 后端已发出的 IPC 编译结果在关闭后丢弃。详见 [只读预览](../../../renderer/features/presentationHistory/README.md)。
 
+## 给 Agent 的版本与源码对比
+
+`PresentationHistoryRuntime.listRevisions` 返回带来源（codegen / edit / restore 等）的版本元数据，
+`readVersionSource` 按版本号重放出那一版源码；两者都在文稿作用域里读，不与后台重链交错。Core 的历史摘要不带来源，
+所以这两个只读方法是 Slides 自己的，供 [Slides CLI](../presentationCli/README.md) 的 `history` / `diff` 使用，
+不进入 Core 的 `document-history:list`。`diffPresentationSources` 生成给人看的行级 unified diff，用库默认的
+时间预算换更准的行对齐；它与存储用的补丁编码（为不卡编辑压到 10 ms）是两回事，结果不写回历史。
+
 参见 [后端总览](../../README.md)、[Core 历史规则](../../../../../../../src/domains/document-history/README.md)、
 [文档类型合同](../../../../../../../docs/plugins/guides/05-document-types.md)。
 

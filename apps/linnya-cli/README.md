@@ -451,7 +451,8 @@ Agent 使用同一工具时完全一致。CLI 会等待 run 和工具卡都完�
 
 Slides 的无模型交稿流程：`write_file` 写 `.slides` 源码（回执带编译诊断）→ `plugin_cli` 运行
 `inspect` 拿诊断、`render` 拿每页截图 → `edit_file` 修改后重复 → `plugin_cli` 运行 `export`
-得到可在 PowerPoint 里编辑的 `.pptx`。每次写入都是演示稿历史里的一版；`export` 导出最近一次构建成功的版本，
+得到可在 PowerPoint 里编辑的 `.pptx`。用户在编辑器里调过之后，`plugin_cli` 运行 `history` 找最近一次源码写入的版本，
+再用 `diff --from-version <n>` 对比到当前版，报告逐项列出编辑器改了哪页哪个对象、改前改后的值，完整 diff 在 `conversation_files` 里。每次写入都是演示稿历史里的一版；`export` 导出最近一次构建成功的版本，
 源码还有未通过的草稿时拒绝并说明。Slides 子命令、报告与退出码见
 [`presentationCli/README.md`](../../packages/plugins/slides/src/backend/features/presentationCli/README.md)。
 
@@ -516,7 +517,7 @@ Linnya Agent 在对话的 Shell 里也有 `linnya`：`changes`、`conversations`
 
 | 入口                                            | 适用调用方              | 当前职责                                                                            | 是否依赖正在运行的 Linnya                                            |
 | ----------------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `linnya ...`                                    | 外部 Agent、脚本、人    | 启动源码 Runtime、Conversation 控制、五个 Workspace 工具与 `plugin_cli`；可读写 `.slides` 源码，并经 `plugin_cli` 运行 Slides `inspect / render / export / fonts` | 普通命令依赖 Desktop 或 CLI Runtime；`runtime start` 不依赖 Electron |
+| `linnya ...`                                    | 外部 Agent、脚本、人    | 启动源码 Runtime、Conversation 控制、五个 Workspace 工具与 `plugin_cli`；可读写 `.slides` 源码，并经 `plugin_cli` 运行 Slides `inspect / render / export / history / diff / fonts` | 普通命令依赖 Desktop 或 CLI Runtime；`runtime start` 不依赖 Electron |
 | `linnya-slides ...`                             | Linnya Agent 的 `shell` | 通过当前 Shell 的临时 bridge 执行 Slides `inspect / render / export / fonts`        | 是，而且只能在受管 Shell execution 内使用                            |
 | `pnpm slides:cli -- ...` / 插件 `entry.command` | 外部 Agent、人、CI      | Standalone Slides 只读诊断、检查图与字体查询                                        | 否；自行提供数据库和输出目录                                         |
 
