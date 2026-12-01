@@ -262,19 +262,71 @@ describe('run Benchmark case', () => {
     expect(facts.errors).toMatchObject([{ stage: 'watch_retry', code: 'transport_failure', retryable: true }]);
   });
 
-  it('状态观察连续失败超过上限或不可重试时，才按 runner 失败停止 run', async () => {
+  it('连续六次状态查询超时后仍跟踪原运行并收集完成结果', async () => {
+    const fixture = benchmark();
+    const request = { benchmark: { ...fixture, definition: { ...fixture.definition, timeoutMs: 90_000 } }, projectId: 'project-1' };
+    let clock = 100;
+    let failures = 0;
+    const watchStatus = vi.fn<BenchmarkConversationCliPort['watchStatus']>(async () => {
+      if (failures < 6) {
+        failures += 1;
+        clock += 5_000;
+        throw new BenchmarkConversationCliError('transport_failure', 'status response timed out', true);
+      }
+      return { frames: [frame(0, 'completed')], timedOut: false };
+    });
+    const send = vi.fn(commonCli({}).send);
     const stop = vi.fn(commonCli({}).stop);
+    const facts = await runBenchmarkCase(request, {
+      cli: commonCli({ send, watchStatus, stop }), now: () => clock,
+      sleep: async ms => { clock += ms; },
+    });
+    expect(facts.outcome).toBe('completed');
+    expect(send).toHaveBeenCalledOnce();
+    expect(stop).not.toHaveBeenCalled();
+    expect(watchStatus).toHaveBeenCalledTimes(7);
+    for (const [call] of watchStatus.mock.calls) {
+      expect(call).toMatchObject({ conversationId: 'conversation-1', runId: 'run-1' });
+    }
+    expect(watchStatus.mock.lastCall?.[0].timeoutMs).toBe(42_000);
+    expect(facts.errors).toHaveLength(6);
+    expect(facts.errors[5]).toMatchObject({ stage: 'watch_retry', durationMs: 5_000 });
+    expect(facts.result?.outcome).toBe('completed');
+  });
+
+  it('等待重连只用剩余预算，到期停止原运行一次并保留停止失败证据', async () => {
+    let clock = 100;
     const watchStatus = vi.fn(async () => {
-      throw new BenchmarkConversationCliError('transport_failure', 'status response timed out', true);
+      clock += 800;
+      throw new BenchmarkConversationCliError('transport_failure', 'handshake timed out', true);
+    });
+    const stop = vi.fn(async () => {
+      throw new BenchmarkConversationCliError('transport_failure', 'stop timed out', true);
     });
     const facts = await runBenchmarkCase({ benchmark: benchmark(), projectId: 'project-1' }, {
-      cli: commonCli({ watchStatus, stop }),
-      now: () => 100,
-      sleep: async () => {},
+      cli: commonCli({ watchStatus, stop }), now: () => clock,
+      sleep: async ms => { clock += ms; },
     });
-    expect(watchStatus).toHaveBeenCalledTimes(6);
+    expect(clock).toBe(1100);
+    expect(watchStatus).toHaveBeenCalledOnce();
+    expect(stop).toHaveBeenCalledOnce();
+    expect(stop).toHaveBeenCalledWith({ conversationId: 'conversation-1', runId: 'run-1', reason: 'Benchmark timeout' });
+    expect(facts.outcome).toBe('runner_failed');
+    expect(facts.errors.at(-1)).toMatchObject({ stage: 'stop_after_timeout', code: 'transport_failure' });
+  });
+
+  it('不可重试的协议错误立即结束观察并清理原运行', async () => {
+    const stop = vi.fn(commonCli({}).stop);
+    const watchStatus = vi.fn(async () => {
+      throw new BenchmarkConversationCliError('protocol_incompatible', 'invalid status', false);
+    });
+    const facts = await runBenchmarkCase({ benchmark: benchmark(), projectId: 'project-1' }, {
+      cli: commonCli({ watchStatus, stop }), now: () => 100,
+    });
+    expect(watchStatus).toHaveBeenCalledOnce();
+    expect(stop).toHaveBeenCalledOnce();
     expect(stop).toHaveBeenCalledWith(expect.objectContaining({ reason: 'Benchmark runner failed' }));
-    expect(facts.errors.at(-1)).toMatchObject({ stage: 'execution', code: 'transport_failure' });
+    expect(facts.errors).toMatchObject([{ stage: 'execution', code: 'protocol_incompatible' }]);
   });
 
   it('真实流程遇到 wait_user 时按 case 批准，再收集终态、消息和审计', async () => {
