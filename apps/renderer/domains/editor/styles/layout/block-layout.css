@@ -191,6 +191,11 @@
   overflow: visible;
 }
 
+/* 单块级宽表格：仅当前包含 data-table-wide="true" 表格的根块放宽，窄栏下不缩窄，宽屏下左右各留足 48px 容纳行坐标头与批注柄。 */
+.root-block:has(table.table-block[data-table-wide='true']) {
+  max-width: max(var(--editor-content-max-width), min(1040px, calc(100% - 2 * (2 * var(--space-6)))));
+}
+
 .root-block-chrome-anchor {
   position: absolute;
   top: 0;

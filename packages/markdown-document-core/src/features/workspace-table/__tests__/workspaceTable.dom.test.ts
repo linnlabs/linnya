@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { workspaceMarkdownSchemaLite } from '../../workspace-schema';
 import {
   applyWorkspaceTableStyle,
+  applyWorkspaceTableWide,
   estimateTableTextWidthEm,
   fitStaticWorkspaceTable,
   fitWorkspaceTable,
@@ -10,10 +11,12 @@ import {
   isCompactTableCellNode,
   isCompactTableCellText,
   readWorkspaceTableStyle,
+  readWorkspaceTableWide,
   syncWorkspaceTableScroll,
   WORKSPACE_TABLE_COMPACT_CELL_CLASS,
   WORKSPACE_TABLE_STYLES,
   workspaceTableStyleAttributes,
+  workspaceTableWideAttributes,
 } from '../index';
 
 const text = (value: string) => ({ type: 'text', text: value });
@@ -188,5 +191,21 @@ describe('表格样式预设', () => {
     expect(element.getAttribute('data-table-style')).toBe('banded');
     applyWorkspaceTableStyle(element, 'default');
     expect(element.hasAttribute('data-table-style')).toBe(false);
+  });
+
+  it('宽表格缺省关闭且不写 DOM 属性，开启时同步 data-table-wide="true"', () => {
+    expect(workspaceMarkdownSchemaLite.nodeFromJSON(table({})).firstChild?.firstChild?.attrs.tableWide).toBe(false);
+    expect(workspaceMarkdownSchemaLite.nodeFromJSON(table({ tableWide: true })).firstChild?.firstChild?.attrs.tableWide).toBe(true);
+    expect(() => workspaceMarkdownSchemaLite.nodeFromJSON(table({ tableWide: 'wide' }))).toThrow('must be a boolean');
+
+    expect(readWorkspaceTableWide(undefined)).toBe(false);
+    expect(workspaceTableWideAttributes(false)).toEqual({});
+    expect(workspaceTableWideAttributes(true)).toEqual({ 'data-table-wide': 'true' });
+
+    const element = document.createElement('table');
+    applyWorkspaceTableWide(element, true);
+    expect(element.getAttribute('data-table-wide')).toBe('true');
+    applyWorkspaceTableWide(element, false);
+    expect(element.hasAttribute('data-table-wide')).toBe(false);
   });
 });

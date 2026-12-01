@@ -16,3 +16,8 @@ export const DEFAULT_WORKSPACE_TABLE_STYLE: WorkspaceTableStyle = 'default';
 
 /** 非默认样式写在 table 元素上；默认样式不写，现有表格的 DOM 与快照不变。 */
 export const WORKSPACE_TABLE_STYLE_ATTRIBUTE = 'data-table-style';
+
+/** 宽表格：单块级呈现偏好，只在为 true 时写 `data-table-wide="true"`。 */
+export const DEFAULT_WORKSPACE_TABLE_WIDE = false;
+
+export const WORKSPACE_TABLE_WIDE_ATTRIBUTE = 'data-table-wide';

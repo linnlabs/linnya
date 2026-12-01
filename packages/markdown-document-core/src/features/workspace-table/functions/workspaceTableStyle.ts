@@ -1,7 +1,9 @@
 import {
   DEFAULT_WORKSPACE_TABLE_STYLE,
+  DEFAULT_WORKSPACE_TABLE_WIDE,
   WORKSPACE_TABLE_STYLE_ATTRIBUTE,
   WORKSPACE_TABLE_STYLES,
+  WORKSPACE_TABLE_WIDE_ATTRIBUTE,
   type WorkspaceTableStyle,
 } from '../definitions/workspaceTable';
 
@@ -27,4 +29,26 @@ export function applyWorkspaceTableStyle(table: Element, value: unknown): void {
   const style = readWorkspaceTableStyle(value);
   if (style === DEFAULT_WORKSPACE_TABLE_STYLE) table.removeAttribute(WORKSPACE_TABLE_STYLE_ATTRIBUTE);
   else if (table.getAttribute(WORKSPACE_TABLE_STYLE_ATTRIBUTE) !== style) table.setAttribute(WORKSPACE_TABLE_STYLE_ATTRIBUTE, style);
+}
+
+export function isWorkspaceTableWide(value: unknown): value is boolean {
+  return typeof value === 'boolean';
+}
+
+export function readWorkspaceTableWide(value: unknown): boolean {
+  return typeof value === 'boolean' ? value : DEFAULT_WORKSPACE_TABLE_WIDE;
+}
+
+export function workspaceTableWideAttributes(value: unknown): Record<string, string> {
+  return readWorkspaceTableWide(value) ? { [WORKSPACE_TABLE_WIDE_ATTRIBUTE]: 'true' } : {};
+}
+
+export function applyWorkspaceTableWide(table: Element, value: unknown): void {
+  if (readWorkspaceTableWide(value)) {
+    if (table.getAttribute(WORKSPACE_TABLE_WIDE_ATTRIBUTE) !== 'true') {
+      table.setAttribute(WORKSPACE_TABLE_WIDE_ATTRIBUTE, 'true');
+    }
+  } else {
+    table.removeAttribute(WORKSPACE_TABLE_WIDE_ATTRIBUTE);
+  }
 }

@@ -8,7 +8,8 @@
         'is-visible': shouldShowOutlinePanel,
         'outline-collapsed': !shouldShowOutlinePanel,
         'fade-in': shouldShowOutlinePanel,
-        overlay: shouldShowOutlinePanel,
+        'outline-sidebar--margin-docked': isMarginDocked,
+        overlay: shouldShowOutlinePanel && !isMarginDocked,
         'is-large-outline': isLargeOutline
       }"
       @mouseenter="setPanelHovered(true)"
@@ -17,6 +18,18 @@
       @focusout="handlePanelFocusOut"
       @scroll.passive="handleOutlineScroll"
     >
+      <div class="outline-sidebar__header">
+        <span class="outline-sidebar__title">{{ editorMessage('editor.outline.title') }}</span>
+        <IconButton
+          class="outline-sidebar__pin"
+          size="xs"
+          :active="uiStore.outlineVisible"
+          :label="uiStore.outlineVisible ? editorMessage('editor.outline.unpin') : editorMessage('editor.outline.pin')"
+          @click="handlePinClick"
+        >
+          <PinIcon />
+        </IconButton>
+      </div>
       <!-- 小目录保留原有过渡；大目录走窗口化渲染，避免 transition-group 一次性挂载大量节点。 -->
       <transition-group
         v-if="shouldRenderAnimatedOutline"
@@ -83,13 +96,17 @@ let outlineSubscribedEditor = null;
 
 <script setup>
 import { ref, onMounted, onBeforeUnmount, watch, computed, nextTick } from 'vue';
+import { IconButton } from '@linnya/renderer-ui';
+import { PinIcon } from '@linnya/renderer-ui/icons';
 import { useUIStore } from '../../../../shared/stores/ui';
 import OutlineItem from './OutlineItem.vue';
 import { planOutlineListUpdate } from './functions/outlineUpdatePolicy';
 import {
   calculateOutlinePanelTop,
   calculateOutlineTriggerTop,
+  canDockOutlineInLeftMargin,
   estimateOutlinePanelHeight,
+  OUTLINE_LEFT_GAP,
 } from './functions/outlineFloatingGeometry';
 import { useOutlineRuntimeState } from './store/useOutlineRuntimeState';
 import { debounce } from 'lodash-es';
@@ -109,6 +126,7 @@ const {
   outlineHostLeft,
   outlineHostTop,
   outlineHostHeight,
+  outlineContentLeftOffset,
   outlineHostGeometryReady,
   setHasHeadings,
   setPanelHovered,
@@ -130,8 +148,9 @@ const lastVisibleOutlineItemCount = ref(0);
 const LARGE_OUTLINE_ITEM_THRESHOLD = 50;
 const OUTLINE_VIRTUAL_ITEM_HEIGHT = 28;
 const OUTLINE_VIRTUAL_OVERSCAN = 8;
+const OUTLINE_HEADER_HEIGHT = 36;
 const OUTLINE_LIST_TOP_PADDING = 14;
-const OUTLINE_LIST_VERTICAL_PADDING = OUTLINE_LIST_TOP_PADDING * 2;
+const OUTLINE_LIST_VERTICAL_PADDING = OUTLINE_LIST_TOP_PADDING * 2 + OUTLINE_HEADER_HEIGHT;
 const OUTLINE_FLOATING_EDGE_GAP = 16;
 const OUTLINE_TRIGGER_HEIGHT = 104;
 const OUTLINE_PANEL_MIN_HEIGHT = 100;
@@ -142,6 +161,18 @@ let fileLoadedOutlineUpdateHandle = null;
 let fileLoadedOutlineUpdateKind = null;
 
 const isOutlineRequested = computed(() => uiStore.outlineVisible || outlinePreviewVisible.value);
+const isMarginDocked = computed(() => (
+  uiStore.outlineVisible &&
+  canDockOutlineInLeftMargin({ contentLeftOffset: outlineContentLeftOffset.value })
+));
+const handlePinClick = () => {
+  const wasPinned = uiStore.outlineVisible;
+  uiStore.toggleOutline();
+  if (wasPinned) {
+    setPanelFocused(false);
+    setPanelHovered(false);
+  }
+};
 const shouldShowOutlinePanel = computed(() => (
   isOutlineRequested.value &&
   outlineHasHeadings.value &&
@@ -185,7 +216,7 @@ const outlinePanelHeight = computed(() => estimateOutlinePanelHeight({
   maxPanelHeight: outlinePanelMaxHeight.value,
 }));
 const outlineSidebarStyle = computed(() => ({
-  left: `${outlineHostLeft.value + 20}px`,
+  left: `${outlineHostLeft.value + OUTLINE_LEFT_GAP}px`,
   top: `${calculateOutlinePanelTop({
     hostTop: outlineHostTop.value,
     hostHeight: outlineHostHeight.value,

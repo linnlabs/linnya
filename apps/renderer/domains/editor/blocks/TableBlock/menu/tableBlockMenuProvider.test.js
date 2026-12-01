@@ -13,7 +13,7 @@ vi.mock('../../../features/Revision/useRevisionStore', () => ({
 import { TableBlock } from '../TableBlock'
 import { CustomTableCell, CustomTableHeader } from '../TableCell'
 import { TableCellContentBlock } from '../TableCellContentBlock'
-import { setTableStyle, tableBlockMenuProvider } from './tableBlockMenuProvider'
+import { setTableStyle, tableBlockMenuProvider, toggleTableWide } from './tableBlockMenuProvider'
 
 const TestDocument = Node.create({ name: 'doc', topNode: true, content: 'rootBlock+' })
 const TestRootBlock = Node.create({
@@ -140,6 +140,35 @@ describe('表格块菜单：表格样式', () => {
       content: html,
     })
     expect(editor.state.doc.firstChild?.firstChild?.attrs.tableStyle).toBe('grid')
+  })
+
+  it('宽表格开关仅作用于当前表格，支持撤销且 HTML 往返保留', () => {
+    editor = createEditor([tableRoot('first'), tableRoot('second')])
+    vi.spyOn(editor.view, 'focus').mockImplementation(() => undefined)
+
+    expect(toggleTableWide(context('first'))).toBe(true)
+    expect(context('first').contentBlockNode.attrs.tableWide).toBe(true)
+    expect(context('second').contentBlockNode.attrs.tableWide).toBe(false)
+
+    const tables = editor.view.dom.querySelectorAll('table')
+    expect(tables[0]?.getAttribute('data-table-wide')).toBe('true')
+    expect(tables[1]?.hasAttribute('data-table-wide')).toBe(false)
+
+    const html = editor.getHTML()
+    expect(html).toContain('data-table-wide="true"')
+
+    editor.commands.undo()
+    expect(context('first').contentBlockNode.attrs.tableWide).toBe(false)
+    expect(tables[0]?.hasAttribute('data-table-wide')).toBe(false)
+
+    editor.destroy()
+    editor = new Editor({
+      element: document.body.appendChild(document.createElement('div')),
+      extensions: editorExtensions(),
+      content: html,
+    })
+    expect(editor.state.doc.child(0).firstChild?.attrs.tableWide).toBe(true)
+    expect(editor.state.doc.child(1).firstChild?.attrs.tableWide).toBe(false)
   })
 })
 

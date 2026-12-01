@@ -1,7 +1,12 @@
 import { TableView } from '@tiptap/extension-table';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
-import { applyWorkspaceTableStyle, observeWorkspaceTableFit, WORKSPACE_TABLE_CLASS } from '@linnya/markdown-document-core/workspace-table';
+import {
+  applyWorkspaceTableStyle,
+  applyWorkspaceTableWide,
+  observeWorkspaceTableFit,
+  WORKSPACE_TABLE_CLASS,
+} from '@linnya/markdown-document-core/workspace-table';
 
 /**
  * 编辑器表格视图：在 Tiptap TableView 上接入共用表格呈现。
@@ -16,6 +21,7 @@ export class WorkspaceTableView extends TableView {
     super(node, cellMinWidth, view, HTMLAttributes);
     this.table.classList.add(WORKSPACE_TABLE_CLASS);
     applyWorkspaceTableStyle(this.table, node.attrs.tableStyle);
+    applyWorkspaceTableWide(this.table, node.attrs.tableWide);
     this.releaseFit = observeWorkspaceTableFit(this.table, this.dom, () => this.dom.parentElement);
   }
 
@@ -24,6 +30,7 @@ export class WorkspaceTableView extends TableView {
     if (updated) {
       clearStaleColumnWidths(this.colgroup, node);
       applyWorkspaceTableStyle(this.table, node.attrs.tableStyle);
+      applyWorkspaceTableWide(this.table, node.attrs.tableWide);
     }
     return updated;
   }

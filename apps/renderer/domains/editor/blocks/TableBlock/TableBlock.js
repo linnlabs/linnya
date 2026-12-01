@@ -56,7 +56,13 @@ import { KeyboardRegistry } from '../../extensions/keyboard/KeyboardRegistry';
 import { CrossBlockNavigatorRegistry } from '../../extensions/keyboard/CrossBlockNavigatorRegistry';
 import { navigateIntoTable } from './tableNavigators';
 import { WorkspaceTableView } from './view/WorkspaceTableView';
-import { readWorkspaceTableStyle, WORKSPACE_TABLE_STYLE_ATTRIBUTE, workspaceTableStyleAttributes } from '@linnya/markdown-document-core/workspace-table';
+import {
+  readWorkspaceTableStyle,
+  WORKSPACE_TABLE_STYLE_ATTRIBUTE,
+  WORKSPACE_TABLE_WIDE_ATTRIBUTE,
+  workspaceTableStyleAttributes,
+  workspaceTableWideAttributes,
+} from '@linnya/markdown-document-core/workspace-table';
 
 // 使用统一的命令注册模块，而不是直接导入命令
 import { registerAllTableCommands } from './commands/registerTableCommands';
@@ -204,6 +210,11 @@ export const TableBlock = Table.extend({
         default: 'default',
         parseHTML: element => readWorkspaceTableStyle(element.getAttribute(WORKSPACE_TABLE_STYLE_ATTRIBUTE)),
         renderHTML: attributes => workspaceTableStyleAttributes(attributes.tableStyle),
+      },
+      tableWide: {
+        default: false,
+        parseHTML: element => element.getAttribute(WORKSPACE_TABLE_WIDE_ATTRIBUTE) === 'true',
+        renderHTML: attributes => workspaceTableWideAttributes(attributes.tableWide),
       },
     };
   },

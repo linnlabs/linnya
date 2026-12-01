@@ -31,13 +31,14 @@
 }
 
 .editor-outline-item .outline-item-content.is-active {
-  background-color: var(--color-bg-surface);
+  background-color: var(--color-accent-bg);
 }
 
 .editor-outline-item .outline-item-content.is-active:hover {
-  background-color: var(--color-bg-hover);
+  background-color: var(--color-accent-bg);
 }
 
+.editor-outline-item .outline-item-content.is-active .outline-indicator,
 .editor-outline-item .outline-item-content.is-active .outline-item-text {
   color: var(--color-accent-text);
   font-weight: var(--font-weight-medium);
