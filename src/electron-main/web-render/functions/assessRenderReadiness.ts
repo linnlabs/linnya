@@ -14,6 +14,12 @@ export const RENDER_MAIN_GROWTH_MIN_CHARS = 24;
  * 只看数据请求会在 load 之后、列表数据返回之前就判定就绪（公告列表页只读到页面框架）。
  */
 export const RENDER_PAGE_LOAD_QUIET_MS = 500;
+/**
+ * 前端应用发完数据请求、脚本和数据都安静下来后，主区仍有这么多可见字，就当作已经渲染完的短页
+ * （一两句说明加几条链接的文档或目录页）：返回内容并提示页面本身就短，而不是报“未渲染”把正文和链接都丢掉。
+ * 真正的空壳在这一刻通常只剩“Loading”一类的几个字。
+ */
+export const RENDER_SPARSE_PAGE_MIN_MAIN_CHARS = 40;
 
 export interface RenderReadinessSample {
   readonly readyState: string;
@@ -53,6 +59,7 @@ export type RenderReadinessReason =
   | 'wait_main_growing'
   | 'app_shell_deadline'
   | 'app_shell_settled_blank'
+  | 'app_shell_settled_sparse'
   | 'main_substantial_quiet'
   | 'max_settle_elapsed'
   | 'complete_or_data_quiet'
@@ -87,10 +94,11 @@ export function assessRenderReadinessDetailed(facts: RenderReadinessFacts): Rend
       return { decision: 'app_shell_not_rendered', reason: 'app_shell_deadline' };
     }
     // 应用尚未发出任何数据请求时可能仍在启动，不能用“安静”推断已经渲染完。
-    const settledBlank = stable && complete && facts.sawDataRequest && dataQuiet && pageLoadQuiet;
-    return settledBlank
-      ? { decision: 'app_shell_not_rendered', reason: 'app_shell_settled_blank' }
-      : { decision: 'wait', reason: 'wait_app_shell' };
+    const settled = stable && complete && facts.sawDataRequest && dataQuiet && pageLoadQuiet;
+    if (!settled) return { decision: 'wait', reason: 'wait_app_shell' };
+    return effectiveMainLength >= RENDER_SPARSE_PAGE_MIN_MAIN_CHARS
+      ? { decision: 'ready', reason: 'app_shell_settled_sparse' }
+      : { decision: 'app_shell_not_rendered', reason: 'app_shell_settled_blank' };
   }
 
   if (facts.deadlineReached) {

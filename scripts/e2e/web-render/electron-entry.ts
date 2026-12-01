@@ -469,6 +469,51 @@ async function run(): Promise<void> {
       </body></html>`);
       return;
     }
+    if (route === '/nested-scroll') {
+      // 页面本身不滚动，正文在一个嵌套的滚动面板里，滚到后面才追加内容。
+      response.setHeader('Content-Type', 'text/html; charset=utf-8');
+      response.end(`<!doctype html><html><head><title>嵌套滚动容器</title>
+        <style>html, body { margin: 0; height: 100%; overflow: hidden; } .layout { display: flex; height: 100vh; }
+          nav { width: 200px; } .content { flex: 1; overflow-y: auto; }</style>
+      </head><body><div id="app"><div class="layout">
+        <nav><a href="/a">目录</a></nav>
+        <div class="content" id="panel">
+          <div style="min-height: 1600px"><h1>嵌套面板</h1><p>${'NESTED HEAD TEXT '.repeat(40)}</p></div>
+          <div id="more"></div>
+        </div>
+      </div></div>
+      <script>
+        const panel = document.getElementById('panel');
+        panel.addEventListener('scroll', () => {
+          if (panel.scrollTop > 200 && !document.getElementById('more').textContent) {
+            document.getElementById('more').innerHTML = '<p>' + 'NESTED MORE TEXT '.repeat(30) + '</p>';
+          }
+        });
+      </script></body></html>`);
+      return;
+    }
+    if (route === '/csr-short') {
+      // 前端渲染的短页：正文只有一两句话和几条链接，渲染完成后就是这么短。
+      response.setHeader('Content-Type', 'text/html; charset=utf-8');
+      response.end(`<!doctype html><html><body><div id="app">Loading</div>
+        <script>window.__boot = 1;</script><script>window.__config = {};</script>
+        <script>
+          fetch('/data-short').then((reply) => reply.json()).then((data) => {
+            document.querySelector('#app').innerHTML = '<main><h1>' + data.title + '</h1><p>' + data.text + '</p><ul>'
+              + data.links.map((link) => '<li><a href="' + link.href + '">' + link.label + '</a></li>').join('') + '</ul></main>';
+          });
+        </script></body></html>`);
+      return;
+    }
+    if (route === '/data-short') {
+      response.setHeader('Content-Type', 'application/json');
+      response.end(JSON.stringify({
+        title: 'CSR SHORT TITLE',
+        text: '这是一篇已经渲染完成的短文档，只有一句说明。',
+        links: [1, 2, 3, 4, 5].map((index) => ({ href: `/doc/${index}`, label: `CSR LINK ${index}` })),
+      }));
+      return;
+    }
     if (route === '/infinite-append') {
       response.setHeader('Content-Type', 'text/html; charset=utf-8');
       response.end(`<!doctype html><html><head><title>无限追加列表</title></head><body>
@@ -876,6 +921,7 @@ async function run(): Promise<void> {
       infiniteHasWarning: false,
       infiniteTruncatedFalse: false,
     };
+    let sparseAndNestedPages: Record<string, unknown> = {};
     let heavyBlockingAndOnerror = {
       heavyRequestsZero: false,
       onerrorPreservedImage: false,
@@ -1044,6 +1090,26 @@ async function run(): Promise<void> {
         infiniteTruncatedFalse: infRes.truncated === false,
       };
 
+      // 6b. 嵌套滚动面板、渲染完成的短页
+      const readOrFailure = (path: string) => phase2RenderProvider.read({ url: `${origin}${path}` }).then(
+        (read) => ({ kind: 'read', content: read.content, warnings: read.warnings }),
+        (error: unknown) => ({
+          kind: error instanceof WebFailureError ? String(error.kind) : 'error',
+          content: '',
+          warnings: [] as string[],
+        }),
+      );
+      const nested = await readOrFailure('/nested-scroll');
+      const csrShort = await readOrFailure('/csr-short');
+      sparseAndNestedPages = {
+        nestedHasMore: nested.content.includes('NESTED MORE TEXT'),
+        nestedWarnings: nested.warnings,
+        csrShortKind: csrShort.kind,
+        csrShortHasText: csrShort.content.includes('CSR SHORT TITLE'),
+        csrShortHasLinks: [1, 2, 3, 4, 5].every((index) => csrShort.content.includes(`CSR LINK ${index}`) && csrShort.content.includes(`/doc/${index}`)),
+        csrShortWarnings: csrShort.warnings,
+      };
+
       // 7. 重资源拦截（image/media/font 零服务端请求）+ onerror 删图与严格 CSP 对照
       const heavyRes = await phase2RenderProvider.read({ url: `${origin}/heavy-onerror` });
       const heavyCspRes = await phase2RenderProvider.read({ url: `${origin}/heavy-onerror-csp` });
@@ -1116,6 +1182,7 @@ async function run(): Promise<void> {
       shadowAndCss,
       slowHydrationAndPolling,
       lazyAndInfiniteScroll,
+      sparseAndNestedPages,
       heavyBlockingAndOnerror,
       popupRequests: state.popupRequests,
       downloadRequests: state.downloadRequests,
