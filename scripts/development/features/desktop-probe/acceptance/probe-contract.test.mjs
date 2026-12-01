@@ -92,19 +92,29 @@ test('写错命令或选项时给出最接近的写法', () => {
   assert.match(hintOf(['record', 'curve', '--target', 'text=菜单', '--', 'click', '@n1']), /@引用/);
 });
 
-test('克隆数据只复制用户数据，跳过缓存、锁与 shm，源目录不变', async () => {
+test('克隆数据只复制用户数据，跳过缓存、锁与 shm，受管图片放进实例 AppData 根，源目录不变', async () => {
   const temp = mkdtempSync(join(tmpdir(), 'probe-clone-'));
   try {
     const source = join(temp, 'data');
-    for (const dir of ['workspace', 'DocumentMedia', 'benchmark-results', 'logs']) mkdirSync(join(source, dir), { recursive: true });
+    const attachments = join('ConversationAttachments', 'v2', 'stores', 'store-a', 'content');
+    for (const dir of ['workspace', 'DocumentMedia', 'benchmark-results', 'logs', attachments]) mkdirSync(join(source, dir), { recursive: true });
     writeFileSync(join(source, 'workspace', 'workspace.sqlite'), 'db');
     writeFileSync(join(source, 'workspace', 'workspace.sqlite-shm'), 'shm');
     writeFileSync(join(source, 'workspace', '.runtime-owner.lock'), '');
     writeFileSync(join(source, 'DocumentMedia', 'a.png'), 'png');
     writeFileSync(join(source, 'benchmark-results', 'big.json'), '{}');
+    writeFileSync(join(source, attachments, 'photo.jpg'), 'jpg');
+    writeFileSync(join(source, '.linnya-development-data.json'), '{"epoch":2}');
     const target = join(temp, 'instance', 'workspace');
-    const clone = await cloneWorkspaceData(source, target);
-    assert.equal(clone.files, 2);
+    const appData = join(temp, 'instance', '_dev_data');
+    // 实例启动过时 AppData 根下已有自己新建的空库，克隆要整体替换它。
+    mkdirSync(join(appData, 'ConversationAttachments', 'v2', 'stores', 'fresh-empty'), { recursive: true });
+    const clone = await cloneWorkspaceData(source, target, appData);
+    assert.equal(clone.files, 4);
+    assert.ok(existsSync(join(appData, attachments, 'photo.jpg')));
+    assert.ok(existsSync(join(appData, '.linnya-development-data.json')));
+    assert.ok(!existsSync(join(appData, 'ConversationAttachments', 'v2', 'stores', 'fresh-empty')));
+    assert.ok(!existsSync(join(target, 'ConversationAttachments')));
     assert.deepEqual(clone.skipped.sort(), ['benchmark-results', 'logs']);
     assert.ok(existsSync(join(target, 'workspace', 'workspace.sqlite')));
     assert.ok(existsSync(join(target, 'DocumentMedia', 'a.png')));
@@ -112,7 +122,7 @@ test('克隆数据只复制用户数据，跳过缓存、锁与 shm，源目录�
       assert.ok(!existsSync(join(target, path)), path);
     }
     assert.ok(existsSync(join(source, 'workspace', 'workspace.sqlite-shm')));
-    await assert.rejects(cloneWorkspaceData(join(source, 'DocumentMedia'), target), { code: 'NOT_FOUND' });
+    await assert.rejects(cloneWorkspaceData(join(source, 'DocumentMedia'), target, appData), { code: 'NOT_FOUND' });
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
