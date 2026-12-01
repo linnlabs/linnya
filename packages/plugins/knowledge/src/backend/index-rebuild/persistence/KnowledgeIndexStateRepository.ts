@@ -1,3 +1,5 @@
+import { KnowledgeBaseNotFoundError } from '../../definitions/knowledgeBaseErrors';
+import { DocumentStatus } from '../../domain/document';
 import { z } from 'zod';
 import type { KnowledgeDatabase } from '../../definitions/knowledgeDatabase';
 import {
@@ -15,6 +17,20 @@ const KnowledgeIndexRowSchema = z.object({
 /** 索引身份与知识库同表；不复制模型配置、不保存密钥、不从当前目录猜旧索引的身份。 */
 export class KnowledgeIndexStateRepository {
   constructor(private readonly database: KnowledgeDatabase) {}
+
+  hasSearchableDocuments(kbId: string): boolean {
+    // 认领向量空间到资料标记 completed 之间，已经写入的块可以检索。
+    // 一份已完成的旧资料即使缺少空间身份，也必须走 requireReady 提示重建。
+    const row = this.database.prepare(`
+      SELECT EXISTS (
+        SELECT 1 FROM kb_documents d WHERE d.kb_id = k.id
+        AND (d.status = ? OR k.embedding_space_id IS NOT NULL)
+      ) AS searchable
+      FROM knowledge_bases k WHERE k.id = ?
+    `).get(DocumentStatus.COMPLETED, kbId);
+    if (!row) throw new KnowledgeBaseNotFoundError(kbId);
+    return z.object({ searchable: z.union([z.literal(0), z.literal(1)]) }).parse(row).searchable === 1;
+  }
 
   read(kbId: string): KnowledgeIndexState {
     const row = this.database

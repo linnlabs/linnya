@@ -11,7 +11,7 @@
  *   - DocumentExistenceFilter：过滤孤儿 doc_id
  *   - graphEnhancedAgentSearch：仅负责 Agent 格式化输出的软图谱增强
  *
- * 失败语义：只有“库里还没有任何资料”在业务上等于没有结果，直接返回空；
+ * 失败语义：只有“库里还没有可检索的资料”在业务上等于没有结果，直接返回空；
  * 嵌入模型、向量服务、索引身份、重排等任何一步失败都原样上抛，由 IPC / 工具按错误类型给出原因。
  * 过去这里把未列名的错误吞成 0 条结果，用户只看到“没有匹配”而看不到嵌入模型坏了，不能再加回兜底。
  */
@@ -26,7 +26,6 @@ import type { MetadataRepository } from '../../infrastructure/metadataRepository
 import type { SotRepository } from '../../infrastructure/sotRepository';
 import type { KnowledgeGraphRepository } from '../../graph/infrastructure/knowledgeGraphRepository';
 import { formatSearchResultsForLLM } from '../../utils/searchUtils';
-import { KnowledgeBaseNotFoundError } from '../../definitions/knowledgeBaseErrors';
 
 import type {
   RankedRetrievedPoint,
@@ -77,14 +76,6 @@ export class DefaultSearchService implements SearchService {
     logger.info('[SearchService] 初始化完成');
   }
 
-  private async hasDocuments(kbId: string): Promise<boolean> {
-    if (!(await this.metadataRepository.getKnowledgeBaseById(kbId))) {
-      throw new KnowledgeBaseNotFoundError(kbId);
-    }
-    const counts = await this.metadataRepository.getDocumentCountsByKnowledgeBaseIds([kbId]);
-    return (counts[kbId] ?? 0) > 0;
-  }
-
   /**
    * 处理搜索请求并返回原始结果
    */
@@ -93,7 +84,7 @@ export class DefaultSearchService implements SearchService {
     const topK = request.topK || 10;
 
     // 新库尚未摄入，没有索引和模型来源：业务上就是“没有可检索的内容”，也不能触发猜测维度建集合。
-    if (!(await this.hasDocuments(kbId))) {
+    if (!this.metadataRepository.indexState.hasSearchableDocuments(kbId)) {
       return { semanticResults: [], keywordResults: [], combinedResults: [] };
     }
     // 1) 生成查询向量（统一校验 number[]）；嵌入失败在 QueryVectorBuilder 里按原因归类后上抛
@@ -200,7 +191,7 @@ export class DefaultSearchService implements SearchService {
     citationOffset: number = 0,
     graph?: KnowledgeBaseGraphSearchOptions
   ): Promise<AgentKnowledgeSearchOutput> {
-    if (!(await this.hasDocuments(kbId))) {
+    if (!this.metadataRepository.indexState.hasSearchableDocuments(kbId)) {
       return {
         observation: await formatSearchResultsForLLM(
           [],
