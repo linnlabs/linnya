@@ -36,7 +36,8 @@ linnya tools call plugin_cli
 
 - 写输入文件要求运行不是只读档位，拒绝发生在写盘之前，与插件申报的访问无关。
 - 同名整份替换：先写同目录临时文件再改名，插件读到的是旧文件或完整新文件；`inputs/` 若被换成链接或不是文件夹，
-  不写入，按未知异常只回关联号（阶段 `write_input_files`）。
+  不写入，按未知异常只回关联号（阶段 `write_input_files`）；核对规则与 `linnya image` 的 `assets/` 共用
+  [对话工作目录的子文件夹](../../adapters/conversation-subdirectory/README.md)。
 - 输入文件留在会话目录里，随会话删除；工具参数会记进事件，所以内容在工具记录里可追溯，但界面工具卡只显示命令行。
 - `linnya` CLI 的 `--input-file PATH` 是它的便捷写法：读本机一份文本，按文件名填进 `input_files`。
 

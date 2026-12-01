@@ -63,7 +63,7 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 
 图片的读法与配色相同：工作目录里的相对路径或 `conversation:/...`，不能越出工作目录。位置和区域按宽高的 0–1 写。
 
-结果写进工作目录的 `assets/`，文件名是“原图名-操作-随机后缀”，独占创建。`assets` 是符号链接或不是文件夹时报 `output_unwritable`，不会写到工作目录外。每个结果输出一行：`conversation:/assets/… 宽×高 格式 大小`；`slice` 每块各写一个文件，`cutout` 与 `slice` 另写一张检查图，`title` 写 PNG 和 SVG 两个文件。
+结果写进工作目录的 `assets/`，文件名是“原图名-操作-随机后缀”，独占创建。`assets` 是符号链接或不是文件夹时报 `output_unwritable`，不会写到工作目录外（核对规则见[对话工作目录的子文件夹](../../adapters/conversation-subdirectory/README.md)）。每个结果输出一行：`conversation:/assets/… 宽×高 格式 大小`；`slice` 每块各写一个文件，`cutout` 与 `slice` 另写一张检查图，`title` 写 PNG 和 SVG 两个文件。
 
 权限：都不读写内部数据（`internalDataAccess: none`）。`trim` 不带 `--save` 只读工作目录，其余子命令都要写，需要给 Shell 设 `requires_write_access`。
 

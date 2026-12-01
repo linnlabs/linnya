@@ -20,11 +20,8 @@ import {
 import { readConversationImageBytes, type PhysicalFileReaderPort } from '../../file-read';
 import { formatCutout, formatGrid, formatSlice, formatTitle, formatTrim, formatWrittenImage } from '../functions/formatImage';
 import { imageUsageFor, parseImageCommand, type ImageCommand } from '../functions/parseImageCommand';
-import {
-  ConversationAssetWriteError,
-  readConversationFont,
-  writeConversationAsset,
-} from './conversationImageFiles';
+import { UnsafeConversationSubdirectoryError } from '../../../adapters/conversation-subdirectory';
+import { readConversationFont, writeConversationAsset } from './conversationImageFiles';
 
 type ProcessingCommand = Exclude<ImageCommand, { kind: 'help' }>;
 
@@ -168,7 +165,7 @@ async function execute(context: ImageCliContext, command: ProcessingCommand): Pr
     return await processOne(context, command);
   } catch (error) {
     // 写不进 assets/ 是可预期的业务失败（例如它被换成了指向别处的链接），其余异常照常抛给 Shell 桥记录。
-    if (error instanceof ConversationAssetWriteError) return failed('output_unwritable', error.message);
+    if (error instanceof UnsafeConversationSubdirectoryError) return failed('output_unwritable', error.message);
     throw error;
   }
 }
