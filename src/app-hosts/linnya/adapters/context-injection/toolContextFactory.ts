@@ -7,6 +7,7 @@ import type { RuntimeEvent } from '@linnlabs/linnkit/contracts';
 import type { RegisteredChildRunInvokerPort } from 'src/app-hosts/linnya/adapters/child-runs/registeredSubagentInvoker';
 import type { CommandRunPermissionContext } from 'src/domains/commands/features/permission-settings';
 import type { ShellToolRuntimePort } from 'src/app-hosts/linnya/adapters/commands/shell-runtime/definitions';
+import type { CoreCliToolRuntimePort } from 'src/app-hosts/linnya/application/core-cli-tool';
 import type { PluginCliToolRuntimePort } from 'src/app-hosts/linnya/application/plugin-cli-tool';
 import type { PhysicalFileReaderPort } from 'src/app-hosts/linnya/application/file-read';
 import type { ConversationWorkDirectoryAdmissionPort } from 'src/app-hosts/linnya/application/conversation-lifecycle';
@@ -25,6 +26,7 @@ export interface ToolContextHostServices {
   workspaceMutationPublisher?: WorkspaceMutationPublisher;
   shellToolRuntime?: ShellToolRuntimePort;
   pluginCliToolRuntime?: PluginCliToolRuntimePort;
+  coreCliToolRuntime?: CoreCliToolRuntimePort;
   physicalFileReader?: PhysicalFileReaderPort;
   conversationWorkDirectoryAdmission?: ConversationWorkDirectoryAdmissionPort;
   managedImageIngress?: ToolContext['managedImageIngress'];
@@ -123,6 +125,7 @@ export function createToolContext(options: ToolContextFactoryOptions): ToolConte
     workspaceMutationPublisher: options.hostServices.workspaceMutationPublisher,
     shellToolRuntime: options.hostServices.shellToolRuntime,
     pluginCliToolRuntime: options.hostServices.pluginCliToolRuntime,
+    coreCliToolRuntime: options.hostServices.coreCliToolRuntime,
     physicalFileReader: options.hostServices.physicalFileReader,
     conversationWorkDirectoryAdmission: options.hostServices.conversationWorkDirectoryAdmission,
     webFileStore: options.hostServices.conversationWorkDirectoryAdmission

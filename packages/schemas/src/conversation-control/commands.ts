@@ -173,10 +173,14 @@ export const CONVERSATION_CONTROL_WORKSPACE_TOOL_NAMES = [
 /** 调用已启用插件自己的命令（与 Linnya Shell 里的 linnya-<plugin> 同一合同），默认开放。 */
 export const CONVERSATION_CONTROL_PLUGIN_CLI_TOOL_NAME = 'plugin_cli' as const;
 
+/** 外部命令行调用安全无模型的 Linnya Core CLI 子集（默认开放白名单子命令）。 */
+export const CONVERSATION_CONTROL_CORE_CLI_TOOL_NAME = 'core_cli' as const;
+
 export const ConversationControlToolNameSchema = z.enum(
   [
     ...CONVERSATION_CONTROL_WORKSPACE_TOOL_NAMES,
     CONVERSATION_CONTROL_PLUGIN_CLI_TOOL_NAME,
+    CONVERSATION_CONTROL_CORE_CLI_TOOL_NAME,
     'web_search',
     'web_read',
     'image_search',

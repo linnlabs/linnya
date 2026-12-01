@@ -512,6 +512,8 @@ export type ConversationMessageKey =
   | 'conversation.tool.pluginCli.runningUnknown'
   | 'conversation.tool.pluginCli.completed'
   | 'conversation.tool.pluginCli.compact'
+  | 'conversation.tool.coreCli.runningUnknown'
+  | 'conversation.tool.coreCli.compact'
   | 'conversation.tool.webSearch.deepTitle'
   | 'conversation.tool.webSearch.assemble'
   | 'conversation.tool.webSearch.limit'
