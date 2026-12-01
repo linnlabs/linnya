@@ -7,7 +7,7 @@
     :aria-expanded="false"
     @click="expandMenuBar"
   >
-    <!-- 临时用文字“Aa”代替 FormatBarIcon（W-0753 待设计）；滑杆图标像“设置”，不再使用。 -->
+    <!-- 正式的格式栏图标还没设计，暂用文字“Aa”；滑杆图标看起来像“设置”，不再使用。 -->
     <span class="editor-command-bar-toggle__glyph" aria-hidden="true">Aa</span>
   </IconButton>
 </template>
