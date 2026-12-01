@@ -8,6 +8,7 @@ import type { HostToolCallRequestData } from '@app/schemas';
 import { resetAgentRuntimeSingletonsForTest } from 'src/electron-main/services/agentRuntimeSingletons';
 import * as agentDefinitions from '../../../agent-registry/agentDefinitionResolver';
 import { clearRegisteredAgentTaskCache } from '../../../agent-registry/agentTaskResolver';
+import { captureRuntimeCompatibility, requireRuntimeCompatibility, retainsScopedRunAfterPluginChange } from '../../../application/run-resumption/functions/runtimeCompatibility';
 import { backendPluginRegistry } from '../../../plugin-registry/registry';
 import {
   clearPluginRuntimeStateForTests,
@@ -40,7 +41,7 @@ afterEach(async () => {
 
 function restrictRoot(availableTools: readonly string[]) {
   const originalLookup = agentDefinitions.findRegisteredAgentDefinitionByPromptKey;
-  vi.spyOn(agentDefinitions, 'findRegisteredAgentDefinitionByPromptKey').mockImplementation(key => {
+  return vi.spyOn(agentDefinitions, 'findRegisteredAgentDefinitionByPromptKey').mockImplementation(key => {
     const definition = originalLookup(key);
     return definition?.promptKey === 'default'
       ? { ...definition, config: { ...definition.config, availableTools } }
@@ -260,6 +261,34 @@ describe('root run tool execution scope', () => {
       expected_updated_at: active.pause.updated_at,
     };
 
+    const descriptor = await flowFixture.runtime.runDescriptors?.load(active.run_id);
+    if (!descriptor) throw new Error('Expected original fixed read descriptor');
+    // 升级前已暂停的调用仍须按接纳时的绑定迁移合同处理。
+    const legacy = { ...descriptor, compatibility: captureRuntimeCompatibility('default', undefined, {
+      scope: 'fixed-markdown-read-v1',
+    }) };
+    const onlyRead = restrictRoot(['read_file']);
+    expect(() => requireRuntimeCompatibility(descriptor)).not.toThrow();
+    expect(() => requireRuntimeCompatibility(legacy)).toThrow('Original run capabilities changed');
+    onlyRead.mockRestore();
+    const noRead = restrictRoot([]);
+    expect(() => requireRuntimeCompatibility(descriptor)).toThrow('Original run capabilities changed');
+    noRead.mockRestore();
+
+    const migratorId = 'document-binding-fixture';
+    const migrate = vi.fn();
+    backendPluginRegistry.register({
+      meta: { id: migratorId, name: 'Document bindings', version: '1.0.0',
+        description: 'Transfers derived document context', developer: 'Linnya', builtin: false },
+      toolContextBindingMigrators: [{ migrate }],
+    });
+    const withMigrator = new Set(['platform', migratorId]);
+    setPluginRuntimeStateForTests({ enabledPluginIds: withMigrator });
+    expect(retainsScopedRunAfterPluginChange(descriptor, withMigrator)).toBe(true);
+    expect(retainsScopedRunAfterPluginChange(legacy, withMigrator)).toBe(false);
+    expect(() => requireRuntimeCompatibility(descriptor)).not.toThrow();
+    expect(() => requireRuntimeCompatibility(legacy)).toThrow('Original run capabilities changed');
+
     setPluginRuntimeStateForTests({ enabledPluginIds: ['platform', pluginId] });
     toolRegistry.reinitialize();
     await expect(fixture.flow.continueRun(active.run_id, command, () => {}))
@@ -268,7 +297,7 @@ describe('root run tool execution scope', () => {
     expect(decorate).not.toHaveBeenCalled();
     expect(read).toHaveBeenCalledTimes(1);
 
-    setPluginRuntimeStateForTests({ enabledPluginIds: ['platform'] });
+    setPluginRuntimeStateForTests({ enabledPluginIds: withMigrator });
     toolRegistry.reinitialize();
     await fixture.flow.continueRun(active.run_id, command, () => {});
     const events = (await fixture.eventStore.readEvents(conversationId, { limit: 100 })).events;
@@ -278,6 +307,9 @@ describe('root run tool execution scope', () => {
         tool_name: 'read_file', status: 'success', observation: expect.stringContaining(content),
       }),
     ]);
+    expect(migrate).not.toHaveBeenCalled();
+    setPluginRuntimeStateForTests({ enabledPluginIds: ['platform'] });
+    expect(() => requireRuntimeCompatibility(legacy)).not.toThrow();
     fixture.ai.assertAllTurnsConsumed();
   });
 });

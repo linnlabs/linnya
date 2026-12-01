@@ -9,7 +9,7 @@ SDK 使用 Desktop capability 时直接引用对应 `registry/*Registry.ts` 的�
 Runtime effect 的身份由已接纳 contribution 中的实际 effect 实例决定。相同 pluginId/effectId 的新 artifact 必须先等待旧实例 deactivate 完成，再 activate 新实例；关闭失败保留旧资源 owner 并中止新实例激活，不能静默把旧 Worker 留给新版使用。重复同步同一 contribution 不重启资源。
 
 停用分两步：可选、同步、幂等的 `beginDeactivation` 先关闭实例接单与对外发布，仍保留内部状态与持久化监听；然后 Host 取消并等待 CLI invocation，最后调用 `deactivate` 释放资源。该调用传入首次收尾起因 `host-shutdown` 或 `plugin-deactivation`，供插件解释本次业务中断。修改 enabled 的同一同步栈即开始前一步，同 ID artifact 替换和直接退出也执行它。不能先释放 CLI 仍使用的资源，也不能让停用后的合法终态事件继续发送 Renderer push；SDK 对未启用插件的非法发布仍报错。停用失败保留原 owner，下一次同步先完成收尾再重新启用。
-通用启停可以保留已有固定读取范围且贡献版本相同的运行。运行身份和范围保存在原 RunDescriptor，registry 只返回 Agent、工具装饰器、绑定迁移及声明依赖的装配版本。此判断与冷恢复共用，新增相关贡献也会改变范围。升级、卸载、在途工具阻断和插件资源收尾仍由各自生命周期规则处理。见[持久恢复的输入合同](../application/run-resumption/README.md#输入合同)。
+宿主在启停、卸载和实际安装的运行态切换中统一核对已记录范围的调用。以持久 inode 读取内建 Markdown 正文时，registry 按原 Agent、匹配 `read_file` 的装饰器及其声明依赖识别插件，插件作者无需编写运行取消规则。卸载按移除目标后的启用集合判断，再排空资源和删除制品。新安装以实际装配的贡献判断，尚无法核对的活跃制品保守处理。新增装饰器也属于依赖变化。后台工作能否停用由该插件的 runtime effect 决定。见[持久恢复的输入合同](../application/run-resumption/README.md#输入合同)。
 
 `registeredPluginDirectories.ts` 是已准入 Backend artifact 目录的唯一内存记录，写入/清除仍由 builtin 装配负责。Worker factory 等运行消费者只读 getter，不反向 import builtin 加载器。目录记录表示来源归属，不单独授予启用状态或高信任能力。
 Renderer 的固定应用槽只由 `rendererApplicationSurfaceTrust.ts` 产品装配映射授予，随 `plugins:renderer-entries` 的 Host 结果传递。已准入 Backend 目录只用于同源核对，不代表授信；开发源码/显式 Backend direct 与生产 resolved bundled artifact 身份分开判断，packaged 不用开发环境变量授权。artifact 身份比较复用构建后的 SHA512SUMS，不宣称发布方验签。通用 loader/registry 不持有知识库 ID 规则，普通磁盘插件自报 builtin 无效。

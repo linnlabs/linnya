@@ -15,9 +15,10 @@ import {
   toolListGrantsSkillAuthoring,
 } from 'src/features/skills/functions/canAuthorSkills';
 import { findRegisteredAgentDefinitionByPromptKey } from '../../../agent-registry/agentDefinitionResolver';
-import { getRegisteredBackendPluginVersions } from '../../../plugin-registry/builtin';
+import type { AgentDefinition } from '../../../agent-registry/types';
+import { getRegisteredAgentDefinitions, getRegisteredBackendPluginVersions } from '../../../plugin-registry/builtin';
 import { getFixedMarkdownReadPluginVersions } from '../../../plugin-registry/registeredContributions';
-import type { RunDescriptor } from '../definitions/runDescriptor';
+import { FIXED_MARKDOWN_READ_SCOPE, type RunDescriptor } from '../definitions/runDescriptor';
 import { RunRuntimeCompatibilityError } from '../definitions/runtimeCompatibilityError';
 import { runCompletesWithoutModel } from './runCompletesWithoutModel';
 
@@ -42,6 +43,23 @@ function serializeConfiguration(value: unknown): SerializableJsonRecord {
     return child;
   });
   return SerializableJsonRecord.parse(JSON.parse(encoded));
+}
+
+function agentConfiguration(definition: AgentDefinition, scope: RuntimeCompatibility['scope']) {
+  const config = definition.config ?? {};
+  // 固定批次只会调用 read_file。其它插件给同一 Agent 增减工具时，只核对原工具的准入。
+  if (scope === FIXED_MARKDOWN_READ_SCOPE && config.availableTools) {
+    return serializeConfiguration({ ...config, availableTools: config.availableTools.filter(name => name === 'read_file') });
+  }
+  return serializeConfiguration(config);
+}
+
+function scopedPluginVersions(
+  promptKey: string, scope: NonNullable<RuntimeCompatibility['scope']>, enabledIds?: ReadonlySet<string>,
+) {
+  return getFixedMarkdownReadPluginVersions(promptKey, {
+    includesBindingMigration: scope === 'fixed-markdown-read-v1', enabledIds,
+  });
 }
 
 function readModelBinding(modelId: string): SerializableJsonRecord {
@@ -113,10 +131,10 @@ export function captureRuntimeCompatibility(
     hostVersion,
     frameworkVersion: dependencies['@linnlabs/linnkit'],
     // 撤回的研究交接协议不再伪装成可执行的历史配置；差异按通用恢复合同报告。
-    agentConfiguration: serializeConfiguration(definition.config ?? {}),
+    agentConfiguration: agentConfiguration(definition, scope),
   };
   if (scope) {
-    return { ...identity, scope, plugins: [...getFixedMarkdownReadPluginVersions(promptKey)], models: {}, skills: {} };
+    return { ...identity, scope, plugins: [...scopedPluginVersions(promptKey, scope)], models: {}, skills: {} };
   }
 
   const plugins = getRegisteredBackendPluginVersions();
@@ -152,13 +170,17 @@ export function captureRuntimeCompatibility(
   };
 }
 
-/** 热切换和冷恢复用同一组贡献版本，不启用新插件对旧调用的额外装饰。 */
-export function retainsFixedMarkdownReadAfterPluginSwitch(descriptor: RunDescriptor): boolean {
-  return descriptor.compatibility.scope !== undefined &&
-    isDeepStrictEqual(
-      getFixedMarkdownReadPluginVersions(descriptor.request.promptKey),
-      descriptor.compatibility.plugins,
-    );
+/** 卸载先排空资源再改 SQLite；调用方传入本次变更真正会提供的启用集合。 */
+export function retainsScopedRunAfterPluginChange(
+  descriptor: RunDescriptor, enabledIds: ReadonlySet<string>,
+): boolean {
+  const { scope, plugins } = descriptor.compatibility;
+  if (!scope) return false;
+  const promptKey = descriptor.request.promptKey;
+  const definition = getRegisteredAgentDefinitions(enabledIds).find(agent => agent.promptKey === promptKey);
+  return definition !== undefined &&
+    isDeepStrictEqual(agentConfiguration(definition, scope), descriptor.compatibility.agentConfiguration) &&
+    isDeepStrictEqual(scopedPluginVersions(promptKey, scope, enabledIds), plugins);
 }
 
 export function requireRuntimeCompatibility(descriptor: RunDescriptor): void {

@@ -20,6 +20,8 @@ const CLI = resolve('apps/linnya-cli/bin/linnya.cjs');
 const exec = promisify(execFile);
 const body = 'Plain Markdown for the fixed read isolation probe.';
 const note = 'fixed-read-isolation.md';
+const pluginId = process.argv.find(arg => arg.startsWith('--plugin='))?.slice(9) ?? 'canvas';
+const uninstall = process.argv.includes('--uninstall');
 const coldOnly = process.argv.includes('--cold-only');
 let up;
 let projectId;
@@ -50,7 +52,8 @@ function database(read, readOnly = true) {
 const toolCall = (name, args) => [
   'tools', 'call', name, '--project', projectId, '--new-session', '--args-json', JSON.stringify(args),
 ];
-const canvasCommand = () => toolCall('plugin_cli', { plugin_id: 'canvas', argv: ['--help'] });
+const pluginArgs = { plugin_id: pluginId, argv: ['--help'] };
+const pluginCommand = () => toolCall('plugin_cli', pluginArgs);
 const decisionAndOutput = id => database(db => db.prepare(`
   SELECT type,payload FROM events
   WHERE run_id=? AND type IN ('tool_call_decision','tool_output') ORDER BY rowid
@@ -102,8 +105,8 @@ async function resume(connectionFile, paused) {
   return { original: paused, completed: done, output };
 }
 
-function signedCanvas() {
-  const root = join(up.root, 'plugins/canvas');
+function installedArtifact() {
+  const root = join(up.root, 'plugins', pluginId);
   const pointer = readFileSync(join(root, 'active.json'));
   const { version } = JSON.parse(pointer);
   const checksums = readFileSync(join(root, version, 'SHA512SUMS'));
@@ -111,15 +114,38 @@ function signedCanvas() {
 }
 
 async function toggle(enabled) {
-  const response = (await test.run('eval', `window.electronAPI.plugins.setEnabled("canvas", ${enabled})`)).value;
+  const response = (await test.run('eval', `window.electronAPI.plugins.setEnabled(${JSON.stringify(pluginId)}, ${enabled})`)).value;
   assert.equal(response.success, true, JSON.stringify(response));
   assert.equal(database(db => Boolean(db.prepare(
-    "SELECT 1 FROM enabled_plugins WHERE plugin_id='canvas'"
-  ).get())), enabled);
-  const contribution = await cli(up.connectionFile, canvasCommand());
+    'SELECT 1 FROM enabled_plugins WHERE plugin_id=?'
+  ).get(pluginId))), enabled);
+  const contribution = await cli(up.connectionFile, pluginCommand());
   assert.equal(contribution.code === 0, enabled, JSON.stringify(contribution.value));
   if (!enabled) assert.match(JSON.stringify(contribution.value), /plugin_unavailable|未启用/);
   return { enabled, contribution: contribution.value };
+}
+
+async function clickStoreRemoval(id) {
+  const listing = (await test.run('eval', 'window.electronAPI.plugins.list()')).value;
+  const plugin = listing.data.find(item => item.meta.id === id);
+  assert.equal(plugin?.state, 'enabled');
+  async function click(role, name, within) {
+    const { entries } = await test.run('snapshot', '--json', '--role', role, '--within', within);
+    const matches = entries.filter(entry => entry.name === name);
+    assert.equal(matches.length, 1, JSON.stringify(entries));
+    await test.run('click', matches[0].ref);
+  }
+  const sidebar = (await test.run('snapshot', '--json', '--role', 'button', '--within', 'aside')).entries;
+  const back = sidebar.find(entry => entry.name === '返回');
+  if (back) await test.run('click', back.ref);
+  await click('button', '插件', 'aside');
+  await test.run('wait', '--text', plugin.meta.name);
+  await click('heading', plugin.meta.name, 'main');
+  await test.run('wait', '--text', '版本更新');
+  await click('button', '卸载', 'main');
+  await test.run('wait', '--selector', '.modal-overlay--alert');
+  await click('button', '确定', '.modal-overlay--alert');
+  await test.run('wait', '--expr', `(async () => (await window.electronAPI.plugins.list()).data.some(item => item.meta.id === ${JSON.stringify(id)} && item.state === 'missing'))()`);
 }
 
 async function startHeadless() {
@@ -173,7 +199,7 @@ async function stopHeadless() {
 }
 
 try {
-  up = await test.run('up', '--mode', 'bundled', '--no-build');
+  up = await test.run('up', '--mode', 'bundled');
   ({ projectId } = await test.run('fixture', 'project-overview'));
   const written = await cli(up.connectionFile, toolCall('write_file', {
     locator: `workspace:/${note}`, content: body,
@@ -182,25 +208,25 @@ try {
   const node = database(db => db.prepare("SELECT id FROM workspace_nodes WHERE name=? AND project_id=? AND type='document'")
     .get(note, projectId));
   inode = `workspace:${node.id}`;
-  const artifact = signedCanvas();
+  const artifact = installedArtifact();
   const readArgs = { inode };
 
-  if (!coldOnly) {
+  if (!coldOnly && !uninstall) {
     await toggle(false);
     const paused = await startAtInterruptedResult('read_file', readArgs);
-    await evidence.check('桌面切换 Canvas 时原 Markdown 只读运行保持可继续', async () => {
+    await evidence.check(`桌面切换 ${pluginId} 时原 Markdown 只读运行保持可继续`, async () => {
       const enabled = await toggle(true);
       const after = await status(up.connectionFile, paused);
       assert.deepEqual(after, paused, '切换无关插件后原断点仍属于原执行');
-      const dependent = await startAtInterruptedResult('plugin_cli', { plugin_id: 'canvas', argv: ['--help'] });
+      const dependent = await startAtInterruptedResult('plugin_cli', pluginArgs);
       const disabled = await toggle(false);
       const cancelled = await status(up.connectionFile, dependent);
       assert.equal(cancelled.status, 'cancelled');
-      assert.match(cancelled.error.message, /canvas/);
+      assert.ok(cancelled.error.message.includes(pluginId), cancelled.error.message);
       assert.deepEqual(await status(up.connectionFile, paused), paused);
       const reenabled = await toggle(true);
       assert.deepEqual(await status(up.connectionFile, paused), paused);
-      assert.deepEqual(signedCanvas(), artifact);
+      assert.deepEqual(installedArtifact(), artifact);
       const resumed = await resume(up.connectionFile, paused);
       await test.run('open', node.id);
       await test.run('wait', '--expr', `document.body.innerText.includes(${JSON.stringify(body)})`);
@@ -211,11 +237,24 @@ try {
 
   const paused = await startAtInterruptedResult('read_file', readArgs);
   const broad = await startAtInterruptedResult('read_file', { locator: `workspace:/${note}` });
+  if (uninstall) {
+    await evidence.check(`卸载 ${pluginId} 保留无关原读取并撤回相关调用`, async () => {
+      const dependent = await startAtInterruptedResult('plugin_cli', pluginArgs);
+      await clickStoreRemoval(pluginId);
+      assert.deepEqual(await status(up.connectionFile, paused), paused);
+      assert.equal((await status(up.connectionFile, dependent)).status, 'cancelled');
+      const late = await cli(up.connectionFile, pluginCommand());
+      assert.notEqual(late.code, 0, JSON.stringify(late.value));
+      assert.equal(existsSync(join(up.root, 'plugins', pluginId, 'active.json')), false);
+      await test.run('shot');
+      evidence.json('removed', { pluginId, artifact, paused, dependent, late });
+    });
+  }
   await test.run('stop');
   assert.equal(existsSync(up.connectionFile), false);
   // 冷切换只改启用记录，避免热切换与恢复检查同时成为被测变量。
-  database(db => {
-    assert.equal(db.prepare("DELETE FROM enabled_plugins WHERE plugin_id='canvas'").run().changes, 1);
+  if (!uninstall) database(db => {
+    assert.equal(db.prepare("DELETE FROM enabled_plugins WHERE plugin_id=?").run(pluginId).changes, 1);
   }, false);
   const snapshot = join(temporary, 'same-checkpoint.sqlite');
   const source = new DatabaseSync(up.workspaceDb, { readOnly: true });
@@ -228,10 +267,14 @@ try {
     const resumed = await resume(connectionFile, paused);
     const rejected = await cli(connectionFile, ['resume', broad.conversation_id, '--run', broad.run_id]);
     assert.notEqual(rejected.code, 0, JSON.stringify(rejected.value));
-    assert.match(JSON.stringify(rejected.value), /Run plugin unavailable: canvas/);
-    assert.equal((await status(connectionFile, broad)).execution_id, broad.execution_id);
-    assert.equal((await status(connectionFile, broad)).status, 'paused');
-    assert.deepEqual(signedCanvas(), artifact);
+    if (uninstall) {
+      assert.equal((await status(connectionFile, broad)).status, 'cancelled');
+    } else {
+      assert.ok(JSON.stringify(rejected.value).includes(`Run plugin unavailable: ${pluginId}`), JSON.stringify(rejected.value));
+      assert.equal((await status(connectionFile, broad)).execution_id, broad.execution_id);
+      assert.equal((await status(connectionFile, broad)).status, 'paused');
+      assert.deepEqual(installedArtifact(), artifact);
+    }
     evidence.json(platform, { projectId, inode, artifact, resumed, broad, rejected: rejected.value });
   }
   await evidence.check('桌面重开后原固定只读运行可继续且原宽范围描述仍受约束', async () => {
@@ -246,6 +289,18 @@ try {
     const connectionFile = await startHeadless();
     await checkCold(connectionFile, 'cold-headless');
     await stopHeadless();
+  });
+  if (uninstall) await evidence.check(`重装同版 ${pluginId} 后新命令可用且无关原读取可继续`, async () => {
+    up = await test.run('up', '--mode', 'bundled', '--no-build');
+    const pending = await startAtInterruptedResult('read_file', readArgs);
+    const result = (await test.run('eval', `window.electronAPI.plugins.installBundled(${JSON.stringify(pluginId)})`)).value;
+    assert.equal(result.success, true, JSON.stringify(result));
+    assert.equal(result.data.restartRequired, false);
+    assert.deepEqual(installedArtifact(), artifact);
+    const command = await cli(up.connectionFile, pluginCommand());
+    assert.equal(command.code, 0, JSON.stringify(command.value));
+    assert.deepEqual(await status(up.connectionFile, pending), pending);
+    await resume(up.connectionFile, pending);
   });
 } catch (error) {
   failed = error;

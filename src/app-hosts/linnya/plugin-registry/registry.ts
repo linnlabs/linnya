@@ -379,13 +379,14 @@ class BackendPluginRegistry {
     enabledIds: ReadonlySet<PluginId> | null,
     toolName: string,
     promptKey: string,
+    includesBindingMigration: boolean,
   ): ReadonlyArray<{ readonly id: string; readonly version: string }> {
     const contributions = this.effective(enabledIds);
     const required = new Set(contributions.filter(contribution =>
       contribution.agentDefinitions?.some(definition => definition.promptKey === promptKey) ||
       contribution.toolContextDecorators?.some(decorator => decorator.toolNames.includes(toolName)) ||
-      contribution.toolContextBindingMigrators?.length ||
-      contribution.toolContextDecorators?.some(decorator => typeof decorator.copyBinding === 'function')
+      (includesBindingMigration && (contribution.toolContextBindingMigrators?.length ||
+        contribution.toolContextDecorators?.some(decorator => typeof decorator.copyBinding === 'function')))
     ).map(contribution => contribution.meta.id));
     // 闭包沿用插件已声明的依赖，已经过 effective() 的启用与存在性校验。
     const dependencies = new Map(contributions.map(({ meta }) => [meta.id, meta.dependsOn]));

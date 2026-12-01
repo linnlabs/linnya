@@ -25,11 +25,11 @@ Skill 的必要能力发生不兼容变化时，保持原运行受阻，禁止�
 
 普通运行的兼容校验包含接纳时已启用的插件、候选对话模型，以及启用 Skill 时的可调用目录。缺少原能力或原配置发生变化时，继续请求在创建下一 execution 前拒绝。CLI 会给出 `capability_unavailable` 及已识别的原能力变化原因。
 
-默认 Agent 的 Host 单次批次若不绑定模型，并以持久 inode 请求同项目内建 Markdown 的文本视图，接纳描述会记录固定读取范围。原 Agent 定义、`read_file` 装饰器、上下文绑定迁移及其声明的依赖仍受版本校验。此路径到工具批次结算即结束，无需聊天模型目录和 Skill。按路径、结构化文档视图和插件文档读取仍按普通范围接纳。既有描述没有范围标记时，沿用原版本校验。
+默认 Agent 的 Host 单次批次若不绑定模型，并以持久 inode 请求同项目内建 Markdown 的文本视图，接纳描述会记录固定读取范围。原 Agent 定义、`read_file` 装饰器及其声明依赖受版本校验。此正文路径沿用原上下文，v2 记录实际可进入的贡献，Agent 工具名单中只比对该次 `read_file` 的授权。v1 仍按接纳时的口径比较绑定迁移和完整工具名单。此路径到工具批次结算即结束，无需聊天模型目录和 Skill。按路径、结构化文档视图和插件文档读取仍按普通范围接纳。既有描述没有范围标记时，沿用原版本校验。
 
-经插件管理入口启停时，宿主按同一份版本范围判断固定读取能否保留。其余活跃运行（含暂停）按插件生命周期规则处理。范围校验通过后，依旧按下文的已提交结果凭据和当前重试权限处理原调用。
+启停、卸载与安装刷新共用原运行的贡献范围。卸载在排空资源之前核对撤下贡献后的集合，尚未登记的新制品须在实际装配后才可用于判断。其余活跃运行（含暂停）按插件生命周期规则处理。范围校验通过后，依旧按下文的已提交结果凭据和当前重试权限处理原调用。
 
-[桌面与无头验收场景](../../../../../scripts/e2e/bundled-plugins/fixed-read-run-isolation.acceptance.mjs)使用已构建的 Desktop、CLI 和官方随包插件。验收通过 `MODEL_REGISTRY_DEFAULTS_PATH` 将 [源码默认模型目录](../../../../domains/model-catalog/features/default-catalog/assets/default_models.json)传给两个隔离宿主，并通过 `LINNYA_BUNDLED_PLUGIN_ROOT` 指定源码工作区下 `extraResources/plugins` 的绝对路径，让无头宿主按同一可信来源核验从桌面接手的制品。
+[桌面与无头验收场景](../../../../../scripts/e2e/bundled-plugins/fixed-read-run-isolation.acceptance.mjs)通过 `--plugin=canvas` 或 `--plugin=slides` 选择真实制品，默认验证启停，追加 `--uninstall` 验证保留数据卸载及同版重装。两个宿主共用同一份中断快照。验收通过 `MODEL_REGISTRY_DEFAULTS_PATH` 将 [源码默认模型目录](../../../../domains/model-catalog/features/default-catalog/assets/default_models.json)传给两个隔离宿主，并通过 `LINNYA_BUNDLED_PLUGIN_ROOT` 指定源码工作区下 `extraResources/plugins` 的绝对路径，让无头宿主按同一可信来源核验从桌面接手的制品。
 
 ## 执行合同
 

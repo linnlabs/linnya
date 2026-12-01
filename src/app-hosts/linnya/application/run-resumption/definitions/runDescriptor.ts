@@ -9,7 +9,7 @@ import { ConversationOptions } from '@app/schemas';
 import { CommandRunPermissionSnapshotV1Schema } from '@app/schemas/commands';
 import { AgentInvokeRequestSchema } from '../../../context/agent/schemas';
 
-export const FIXED_MARKDOWN_READ_SCOPE = 'fixed-markdown-read-v1';
+export const FIXED_MARKDOWN_READ_SCOPE = 'fixed-markdown-read-v2';
 
 const CommandRunPermissionContextSchema = z.discriminatedUnion('status', [
   z
@@ -59,7 +59,8 @@ export const RunDescriptorSchema = z
     commandPermission: CommandRunPermissionContextSchema,
     compatibility: z
       .object({
-        scope: z.literal(FIXED_MARKDOWN_READ_SCOPE).optional(),
+        // 旧断点包含了绑定迁移贡献，按原接纳口径比较。
+        scope: z.enum(['fixed-markdown-read-v1', FIXED_MARKDOWN_READ_SCOPE]).optional(),
         hostVersion: z.string().min(1),
         frameworkVersion: z.string().min(1),
         agentConfiguration: SerializableJsonRecord,

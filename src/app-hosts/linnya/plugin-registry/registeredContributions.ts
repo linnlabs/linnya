@@ -13,9 +13,14 @@ export function getRegisteredToolContextBindingMigrators(
   return backendPluginRegistry.getToolContextBindingMigrators(resolveEnabledIds(enabledIds));
 }
 
-export function getFixedMarkdownReadPluginVersions(promptKey: string) {
-  // 固定读使用内建工具，插件不能覆盖已注册工具。只采集可进入本次调用的装配贡献。
-  return backendPluginRegistry.getFixedHostToolPluginVersions(resolveEnabledIds(), 'read_file', promptKey);
+export function getFixedMarkdownReadPluginVersions(
+  promptKey: string,
+  options: { readonly includesBindingMigration: boolean; readonly enabledIds?: ReadonlySet<PluginId> },
+) {
+  // 内建正文经持久 inode 直读。只有旧描述符把派生 ToolContext 的迁移也作为必要贡献。
+  return backendPluginRegistry.getFixedHostToolPluginVersions(
+    resolveEnabledIds(options.enabledIds), 'read_file', promptKey, options.includesBindingMigration,
+  );
 }
 
 export function getRegisteredAgentFenceDescriptors(enabledIds?: ReadonlySet<PluginId> | null) {
