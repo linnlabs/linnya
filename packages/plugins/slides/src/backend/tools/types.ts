@@ -9,6 +9,7 @@ import type {
   SlidesSourceSliceTargetInput,
 } from '@plugin/slides/shared';
 import type { PresentationInspectionResult } from '../features/presentationInspection';
+import type { DirectionUse } from '@plugin/slides/shared/designDirection';
 import type { ExportedPresentationFile } from '@plugin/slides/backend-engine-core';
 import type {
   PptEditInput as CodegenPptEditInput,
@@ -180,7 +181,7 @@ export interface PresentationToolCoordinatorPort {
   /** 查询演示文稿的来源类型（generated / imported / patched）。 */
   getSourceKind(nodeId: string): Promise<PresentationSourceKind>;
   /** 本机最近新建文稿声明过的方向，由近到远；用于新方向降权。 */
-  listRecentDirectionUses?(limit: number): Promise<readonly { readonly cardId: string; readonly accent?: string }[]>;
+  listRecentDirectionUses?(limit: number): Promise<readonly DirectionUse[]>;
   /** deck.js source-level 工具共享能力。 */
   getCodegenPresentationService(): CodegenPresentationServicePort;
 }

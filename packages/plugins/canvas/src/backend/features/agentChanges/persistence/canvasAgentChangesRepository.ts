@@ -8,6 +8,7 @@ import {
   finishCanvasPendingReceipts,
   retainCanvasRequestForGroup,
   releaseCanvasGroupReceipts,
+  type CanvasCommitActor,
   type CanvasHistoryCommitInput,
 } from '../../canvasCommit';
 import { captureCanvasHistory, mergeCanvasHistoryEntry } from '../../../shared/history';
@@ -66,19 +67,20 @@ export function saveCanvasAgentGroup(database: ReadDatabase, group: CanvasAgentG
     .run(
       group.documentId,
       group.id,
-      canvasAgentSourceKey(group.conversationId),
+      canvasAgentSourceKey(group.conversationId, group.executor),
       JSON.stringify(group)
     );
 }
 export function createCanvasAgentGroup(
   documentId: string,
-  conversationId: string | null,
+  actor: Pick<CanvasCommitActor, 'source' | 'executor'>,
   now: number
 ): CanvasAgentGroupRecord {
   return {
     id: randomUUID(),
     documentId,
-    conversationId,
+    conversationId: actor.source.conversationId,
+    ...(actor.executor ? { executor: actor.executor } : {}),
     runIds: [],
     createdAt: now,
     lastWriteAt: now,
@@ -100,7 +102,7 @@ export function recordCanvasAgentCommit(
   if (!input.plan.changes.length && !skippedWrites.length) return false;
   const { documentId, actor, now } = input.context;
   const existing = findCanvasAgentGroup(database, documentId, canvasSourceKey(actor));
-  const previous = existing ?? createCanvasAgentGroup(documentId, actor.source.conversationId, now);
+  const previous = existing ?? createCanvasAgentGroup(documentId, actor, now);
   const outcomes = previous.outcomes;
   const entry = captureCanvasHistory(input.before, input.plan);
   const deletedUser = input.plan.changes.flatMap(change =>

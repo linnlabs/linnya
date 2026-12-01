@@ -246,4 +246,22 @@ describe('slidesPluginCli', () => {
       result: { exitCode: 2, stderr: 'slides.cli.invalid_arguments: export accepts only --presentation and --format\n' },
     });
   });
+
+  it('已退役的 history / diff 子命令返回退出码 2', () => {
+    for (const subcommand of ['history', 'diff'] as const) {
+      const preparation = slidesPluginCli.prepare({
+        argv: [subcommand, '--presentation', 'deck-1'],
+        invocationId: `call_${subcommand}`,
+        conversationRoot: '/tmp/slides-conversation',
+      });
+      expect(preparation).toMatchObject({
+        status: 'completed',
+        result: {
+          exitCode: 2,
+          stdout: '',
+          stderr: 'slides.cli.invalid_arguments: Expected one of: render, inspect, export, fonts\n',
+        },
+      });
+    }
+  });
 });

@@ -3,6 +3,7 @@ import {
   COLOR_LOGIC_IDS,
   DIRECTION_SCENARIOS,
   DirectionDeclarationSchema,
+  EMPTY_DIRECTION_HISTORY,
   IMAGE_STRATEGY_IDS,
   TECHNIQUE_CARDS,
   TYPE_STRATEGY_IDS,
@@ -92,7 +93,7 @@ describe('drawDirections', () => {
         scenario: 'business',
         motifs: MOTIFS,
         seed: `h-${index}`,
-        history: { cardIds: [recent], hueBins: [] },
+        history: { ...EMPTY_DIRECTION_HISTORY, cardIds: [recent] },
       })[0]!;
       if (draw.card.id === recent) hits += 1;
     }
@@ -187,11 +188,25 @@ describe('DirectionDeclarationSchema', () => {
     expect(parse({ id: 'pl8f2a-1', excludedHues: [] })).toBe(true);
     expect(parse({ unavailable: 'no_subject_color' })).toBe(true);
     expect(parse({ unavailable: 'no_photos' })).toBe(true);
+    expect(parse({ source: 'inspiration' })).toBe(true);
     expect(parse({ id: 'pl8f2a-1' })).toBe(false);
     expect(parse({ id: 'pl8f2a-1', excludedHues: [[400, 15]] })).toBe(false);
     expect(DirectionDeclarationSchema.safeParse({
       ...base,
       palette: { ...palette, accents: [...palette.accents, '#777777'] },
     }).success).toBe(false);
+  });
+
+  it('方向来自灵感时写 inspiration，和 cardId 只写一个', () => {
+    const palette = { backgrounds: ['#111916'], ink: '#ECE7DC', accents: ['#6AA58F'] };
+    const inspiration = { id: 'exhibit-dark', version: 1, cover: 'spotlight' };
+    const parse = (value: Record<string, unknown>) =>
+      DirectionDeclarationSchema.safeParse({ drawId: 'abc-1', palette, fonts: ['SimSun'], ...value });
+    expect(parse({ inspiration, imagePalette: { source: 'inspiration' } }).success).toBe(true);
+    expect(parse({ inspiration: { id: 'exhibit-dark', version: 1 } }).success).toBe(true);
+    const both = parse({ inspiration, cardId: 'metro-map' });
+    expect(both.success).toBe(false);
+    expect(both.error?.issues[0]?.message).toContain('只写一个');
+    expect(parse({}).success).toBe(false);
   });
 });

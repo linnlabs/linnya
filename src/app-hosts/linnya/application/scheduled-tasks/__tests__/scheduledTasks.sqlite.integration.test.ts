@@ -441,6 +441,25 @@ describe('scheduled tasks with a wall clock and real SQLite', () => {
     await f.tasks.lifecycle.stop();
   });
 
+  it('keeps a one-time task scheduled after a failed or interrupted manual trial, and finishes it at its time', async () => {
+    const f = fixture();
+    const id = await f.create('trial', { schedule: { kind: 'once', date: '2026-11-01', time: '04:00' } });
+    await f.start();
+    f.setModelAvailable(false);
+    await f.tasks.runNow(id);
+    expect(f.store.readRuns(id, 5)).toMatchObject([{ trigger: 'manual', status: 'failed' }]);
+    f.setModelAvailable(true);
+    await f.tasks.runNow(id);
+    f.transition(id, 'interrupted');
+    await f.at(1_000);
+    expect(f.store.read(id)).toMatchObject({ enabled: true, paused_reason: null });
+    await f.at(4 * HOUR);
+    f.transition(id, 'completed');
+    await f.at(4 * HOUR + 1_000);
+    expect(f.store.read(id)).toMatchObject({ enabled: false, paused_reason: 'one_shot_done' });
+    await f.tasks.lifecycle.stop();
+  });
+
   it('keeps manual runs available with the development scheduler disabled and ignores paused time', async () => {
     const f = fixture();
     const id = await f.create('manual');

@@ -99,9 +99,9 @@ describe('仓库工作流的调度声明', () => {
     expect(stale.filter(key => !existing.has(key))).toEqual([]);
   });
 
-  it('全量直接执行架构、包、分片、平台和 Canvas，跳过 PR 路由', () => {
+  it('全量直接执行架构、包、分片、平台、Canvas 和对话回归，跳过 PR 路由', () => {
     const jobs = new Set(buildLocalCiPlan(workflows).steps.filter(step => step.command).map(step => step.job));
-    expect([...jobs].sort()).toEqual(['architecture', 'deterministic', 'packages', 'source-build', 'test-shards']);
+    expect([...jobs].sort()).toEqual(['architecture', 'deterministic', 'live-run', 'packages', 'source-build', 'test-shards']);
   });
 
   it('公共架构任务覆盖插件 PR 委托给它的源码 lint 和边界门禁', () => {
@@ -120,17 +120,22 @@ describe('仓库工作流的调度声明', () => {
     expect(fingerprints[0]).toBe(fingerprints[1]);
   });
 
-  it('公共测试的全部分片合并为一次运行，覆盖每个分片', () => {
+  it('常规与真实 CLI 两组各合并全部分片，真实进程独占且仅用一个 worker', () => {
     const plan = buildLocalCiPlan(workflows);
     const merged = buildLocalCiLanes(plan, { testWorkers: 12 })
       .flatMap(lane => lane.units)
       .filter(unit => unit.shardMerge);
-    expect(merged).toHaveLength(1);
-    const [unit] = merged;
-    expect(coversEveryShard(unit!.shardMerge!.shards, unit!.shardMerge!.total)).toBe(true);
+    expect(merged.map(unit => [unit.kind, unit.shardMerge?.testWorkers])).toEqual([
+      ['test', 12], ['loadSensitive', 1],
+    ]);
+    for (const unit of merged) {
+      const merge = unit.shardMerge!;
+      expect(coversEveryShard(merge.shards, merge.total)).toBe(true);
+      expect(unit.command).not.toContain('--shard');
+      expect(unit.command).toContain(`--maxWorkers=${merge.testWorkers}`);
+    }
     const shardSteps = plan.steps.filter(step => step.job === 'test-shards' && step.command?.includes('--shard='));
-    expect(unit!.steps.map(index => plan.steps[index]!.key).sort()).toEqual(shardSteps.map(step => step.key).sort());
-    expect(unit!.command).not.toContain('--shard');
+    expect(merged.flatMap(unit => unit.steps.map(i => plan.steps[i]!.key)).sort()).toEqual(shardSteps.map(step => step.key).sort());
   });
 });
 

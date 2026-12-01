@@ -45,7 +45,8 @@ export interface AppShutdownLifecyclePorts {
 }
 
 export interface AppShutdownLifecycle {
-  requestOrdinaryExit(): Promise<AppShutdownRequestOutcome>;
+  /** onCommitted 只在用户确认退出、退出已提交后调用；用户选择留下时不调用。 */
+  requestOrdinaryExit(onCommitted?: () => void): Promise<AppShutdownRequestOutcome>;
   requestInstallUpdate(onCommitted?: () => void): Promise<AppShutdownRequestOutcome>;
   requestStartupFailure(): void;
   completeCommittedShutdown(): Promise<AppShutdownCompletion>;

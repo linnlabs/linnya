@@ -23,8 +23,11 @@ export interface AppServerHealthControllerPorts {
   isAppServerAlive(): boolean;
   /** 强制结束卡住的 App Server；随后进程退出走 handleExit。 */
   killAppServer(): void;
-  /** 关闭并重新打开整个应用：启动恢复会把遗留运行标成中断。 */
-  relaunchApp(): void;
+  /**
+   * 关闭并重新打开整个应用：启动恢复会把遗留运行标成中断。
+   * 返回是否真的开始退出重开；有未保存文档、用户选择留下时为 false，应用继续开着。
+   */
+  relaunchApp(): Promise<boolean>;
   crashHistory: {
     read(): readonly number[];
     write(history: readonly number[]): void;
@@ -78,11 +81,29 @@ export function createAppServerHealthController(
     noticeTimer = undefined;
   };
 
+  // 重开没有发生（用户为未保存文档选择留下，或退出准备失败）：后台已经停了，应用还开着。
+  // 回到“已停止”，用户可以再点重新启动；跨重启的恢复提示也一并撤回。
+  const keepOpenWithoutRelaunch = (): void => {
+    if (disposed) return;
+    restartRequested = false;
+    ports.recoveredNotice.take();
+    setStatus('stopped');
+  };
+
   const scheduleRelaunch = (delayMs: number): void => {
     if (relaunchTimer !== undefined) return;
     relaunchTimer = timers.setTimeout(() => {
       relaunchTimer = undefined;
-      if (!disposed) ports.relaunchApp();
+      if (disposed) return;
+      ports.relaunchApp().then(
+        relaunching => {
+          if (!relaunching) keepOpenWithoutRelaunch();
+        },
+        (error: unknown) => {
+          ports.log('重新打开应用失败', { error: error instanceof Error ? error.message : String(error) });
+          keepOpenWithoutRelaunch();
+        },
+      );
     }, delayMs);
   };
 

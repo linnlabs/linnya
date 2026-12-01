@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  CanvasAgentExecutorSchema,
   CanvasCommitRequestSchema,
   CanvasElementIdSchema,
   CanvasPendingApprovalSchema,
@@ -27,6 +28,8 @@ export const CanvasAgentGroupRecordSchema = z
     id: z.string(),
     documentId: z.string(),
     conversationId: z.string().nullable(),
+    /** 外部命令行写入的组才有；0.4 之前的组和 Linnya 自己的 Agent 的组没有，表示不是外部执行者。 */
+    executor: CanvasAgentExecutorSchema.optional(),
     runIds: z.array(z.string()),
     createdAt: z.number(),
     lastWriteAt: z.number(),
@@ -41,8 +44,14 @@ export const CanvasPendingBatchSchema = z
   .object({
     approval: CanvasPendingApprovalSchema,
     request: CanvasCommitRequestSchema,
+    // 批准后按这里的身份正式提交，执行者要随批次保存，才会落回发起它的那一组。
     actor: z
-      .object({ source: CanvasSourceSchema, viewId: z.string(), projectId: z.string().optional() })
+      .object({
+        source: CanvasSourceSchema,
+        viewId: z.string(),
+        projectId: z.string().optional(),
+        executor: CanvasAgentExecutorSchema.optional(),
+      })
       .strict(),
     sourceKey: z.string(),
     payloadHash: z.string(),

@@ -132,11 +132,15 @@ describe('useTanstackConversationVirtualizer', () => {
     const mountPoint = document.createElement('div');
     document.body.appendChild(mountPoint);
     app = createApp(Host);
+    // 选项同步发生在 watcher 回调里；收集组件内异常，断言它们而不是依赖未处理 rejection。
+    const errors: unknown[] = [];
+    app.config.errorHandler = error => { errors.push(error); };
     app.mount(mountPoint);
     const adapter = adapterHolder.value;
     if (!adapter) throw new Error('TanStack conversation adapter was not mounted');
     return {
       adapter,
+      errors,
       items,
       scrollMode,
       estimationWidthPx,
@@ -261,6 +265,35 @@ describe('useTanstackConversationVirtualizer', () => {
     await flushEstimateInvalidation();
 
     expect(fixture.element.scrollTop).toBe(1_000);
+  });
+
+  it('syncs to the shorter list when the user collapses a long process while the list end is off screen', async () => {
+    const head = Array.from({ length: 5 }, (_, index) => createVisualRow(`row-${index}`, 100));
+    const answer = createVisualRow('final-answer', 100);
+    const summary = createVisualRow('process-summary', 40, false);
+    const collapsed = [...head, summary, answer];
+    const expanded = [
+      ...head,
+      summary,
+      ...Array.from({ length: 74 }, (_, index) => createVisualRow(`step-${index}`, 100, false)),
+      answer,
+    ];
+    const fixture = mountAdapter({ items: collapsed, viewportHeight: 600, scrollHeight: 640, scrollMode: 'anchored' });
+    await nextTick();
+
+    // 用户停在开头展开一段 74 步的过程，再原地点“收起”。展开后末行远在视口下方、从未渲染。
+    // virtual-core 同步收起后的选项时，要按旧行数向旧选项要旧末行的 key；该 key 是此刻才算的，
+    // 必须仍来自展开时的行数组，否则按新数组取第 80 行越界，选项同步中断、列表停在旧几何上。
+    fixture.items.value = expanded;
+    fixture.setScrollHeight(8_040);
+    await flushEstimateInvalidation();
+    fixture.items.value = collapsed;
+    fixture.setScrollHeight(640);
+    await flushEstimateInvalidation();
+
+    expect(fixture.errors).toEqual([]);
+    expect(fixture.adapter.totalHeight.value).toBe(640);
+    expect(fixture.adapter.visibleItems.value.map(visible => visible.item.key)).toEqual(collapsed.map(item => item.key));
   });
 
   it('keeps follow-bottom pinned across repeated width round trips', async () => {

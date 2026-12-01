@@ -42,6 +42,15 @@ Renderer 同一文档类型可贡献 `historyPreviewComponent`，接收 document
 Core Header 自动提供统一 More 入口和面板。未启用或缺少贡献时不显示，后端也必须通过 enabled hook 分派。
 完整身份、分层保留与错误合同见 [文档历史](../../../src/domains/document-history/README.md)。
 
+### 可选版本对比（versionDiff）
+
+后端 hook 还可贡献只读 `versionDiff`（`DocumentVersionDiffCapability`，合同在 `@plugin/backend/documentVersionDiff`，共享纯文本行/词差异引擎见 [Text Diff Core](../../../packages/text-diff-core/README.md)）：
+
+- **职责分离**：`versionDiff` 只服务无恢复副作用的 `linnya history` / `linnya diff` 与 `core_cli`，不读写数据库也不修改 `DocumentHistoryCapability` 面板语义；`listRetained` 返回全量仍保留的已提交版本（不经面板精选裁剪），可透传 owner 真实产生原因（`revisionKind`）和未提交草稿标记（`hasPendingChanges`）。
+- **原子双版投影**：`resolveAndReadDiffPair` 必须在文档 owner 自己的单次只读事务或并发安全作用域内解析目标版本并读取两版快照，禁止外层先 `list` 再分次读取，防止窗口期版本清理或重链造成错配；版本解析复用宿主导出的 `resolveDocumentDiffVersionPair` 与 `DocumentVersionDiffError`（区分 `no_previous_version`、`version_not_found`、`invalid_version_range`、`version_corrupt`、`mode_unsupported` 等错误码）。
+- **模式与等价声明**：支持 `normalized`（默认，只比较语义或用户可见规范字段）与可选 `raw`；每次返回必须附带 `comparedScope` 与 `equivalenceNotice`，明确说明比较对象与被忽略项（例如内部锚点、几何排布、未提交 pending 修订）。
+- **有界摘要与身份脱敏**：可选 `domainSummary` 必须服从 `DocumentDiffDomainSummarySchema`（带 `kind`/`schemaVersion`/`truncated`/`totalItemCount`/`omittedItemCount` 及纯 JSON 载荷，总长不超过 64 KiB UTF-8），且在 `normalized` 与 `raw` 模式下都遵循 owner 既定脱敏规则（绝不把内部 `conversationId` 或 `runId` 泄漏进跨文档输出）。
+
 ### 通用读写
 
 - **创建和写入必须走 enabled hook**。插件未启用或未安装时，宿主应报告「不支持/插件不可用」，不能保存错误格式。

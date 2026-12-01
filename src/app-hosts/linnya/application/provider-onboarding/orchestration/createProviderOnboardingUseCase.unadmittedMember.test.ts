@@ -188,6 +188,32 @@ describe('Provider 归属里有启动时停用的模型', () => {
     ]);
   });
 
+  it('全部成员都停用后添加模型：沿用停用成员的连接和 Key，之后换 Key 照常', async () => {
+    const { storage, useCase } = setup();
+    await useCase.configureDirectProvider({
+      provider_connection_definition_id: API_KEY_CONNECTION.id,
+      api_key: 'original-secret',
+    });
+    const [endpoint] = storage.readEndpoints();
+    if (!endpoint) throw new Error('fixture provider was not configured');
+    for (const member of requireProviderMembers(storage)) storage.disableAtRestart(member.model_config_id);
+
+    // 不填 Key：停用成员的连接就是这个 Provider 的 Key，新模型接在同一条连接上。
+    await useCase.registerDirectProviderModel({
+      provider_connection_definition_id: API_KEY_CONNECTION.id,
+      provider_model_id: 'gpt-d',
+    });
+    expect(storage.readEndpoints().map(candidate => candidate.id)).toEqual([endpoint.id]);
+    expect(storage.readModels().map(model => model.model_name)).toEqual(['gpt-d']);
+
+    // 换 Key 只看到一条凭据边界，不会因为两条连接而锁死。
+    await useCase.replaceDirectProviderCredential({
+      provider_connection_definition_id: API_KEY_CONNECTION.id,
+      api_key: 'rotated-secret',
+    });
+    expect(storage.catalog.replaceInferenceEndpointCredential).toHaveBeenCalledWith(endpoint.id, 'rotated-secret');
+  });
+
   it('账号同步跳过停用成员：不改写、不当成未注册再建一条，也不当成过期模型删除', async () => {
     const discoverModels = vi
       .fn<() => Promise<readonly ProviderAccountModelDefinition[]>>()

@@ -1,4 +1,7 @@
-import type { BackendPluginCliContribution } from '@linnya/plugin-host-contract/backend';
+import type {
+  BackendPluginCliContribution,
+  BackendPluginDocumentChange,
+} from '@linnya/plugin-host-contract/backend';
 
 import { acquireBackendPluginCliInvocation } from '../../../plugin-registry/pluginCliInvocationRuntime';
 import {
@@ -134,6 +137,14 @@ export async function invokePluginCliContribution(input: {
     if (access.conversationFiles !== 'none') {
       fileInput = dependencies.createConversationInput?.({ conversationId: scope.conversationId, signal: signals.signal });
     }
+    // 只有申报写内部数据、且属于某个项目的调用能登记改动：只读命令不该有改动，没有项目也就没有项目文档。
+    // 执行者由入口给出，Shell 桥没给就按运行记录得出；项目由这里绑定，插件只给文档与计数。
+    const actionLedger = dependencies.actionLedger;
+    let recordDocumentChange: ((change: BackendPluginDocumentChange) => void) | undefined;
+    if (access.internalDataAccess === 'write' && projectId && actionLedger) {
+      const actor = scope.actionActor ?? actionLedger.actorForRun(scope.agentRunId, scope.conversationId);
+      recordDocumentChange = change => actionLedger.record(actor, { ...change, projectId });
+    }
     const modelPurposeSnapshot = scope.hostInference.status === 'available'
       ? scope.hostInference.modelPurposeSnapshot
       : undefined;
@@ -141,6 +152,8 @@ export async function invokePluginCliContribution(input: {
       conversationId: scope.conversationId,
       agentRunId: scope.agentRunId,
       ...(projectId ? { projectId } : {}),
+      ...(scope.externalSender ? { externalSender: scope.externalSender } : {}),
+      ...(recordDocumentChange ? { recordDocumentChange } : {}),
       ...(inferenceSession ? {
         inference: inferenceSession.inference,
         ...(modelPurposeSnapshot ? { modelPurposeSnapshot } : {}),

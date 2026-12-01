@@ -39,6 +39,7 @@ it('真实审阅组件用正文呈现删除身份，只读禁恢复但仍可逐�
     id: 'group',
     documentId: 'doc',
     conversationId: 'chat',
+    executor: null,
     runIds: ['run'],
     createdAt: 1,
     lastWriteAt: 1,

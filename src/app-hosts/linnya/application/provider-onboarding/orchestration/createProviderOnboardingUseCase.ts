@@ -25,7 +25,6 @@ import { buildDirectProviderModelRegistration } from '../functions/buildDirectPr
 import { buildRefreshedDirectProviderModel } from '../functions/buildRefreshedDirectProviderModel';
 import { findReusableDirectProviderEndpoint } from '../functions/findReusableDirectProviderEndpoint';
 import { listProviderMemberEndpoints } from '../functions/listProviderMemberEndpoints';
-import { findStaleConfiguredProviderModels } from '../functions/findStaleConfiguredProviderModels';
 import { isProviderModelRegistered } from '../functions/isProviderModelRegistered';
 import {
   listCatalogedProviderModels,
@@ -40,13 +39,13 @@ import {
 } from '../functions/resolveProviderCredentialBoundary';
 import { resolveDirectProviderRegistrationTarget } from '../functions/resolveDirectProviderRegistrationTarget';
 import { repairUnadmittedProviderModels } from './repairUnadmittedProviderModels';
+import { synchronizeConnectedProviderModels } from './synchronizeConnectedProviderModels';
 import { resolveProviderOnboardingModelRuntimeBinding } from 'src/app-hosts/linnya/adapters/inference';
 import type { ModelConfig } from 'src/domains/model-catalog';
 import type {
   ProviderConnectionDefinition,
   ProviderModelDefinition,
 } from '@linnya/provider-catalog';
-import { projectProviderAccountModelDefinition } from '../functions/projectProviderAccountModelDefinition';
 import { selectInitialProviderModels } from '../functions/selectInitialProviderModels';
 
 const logger = getLogger('ProviderOnboarding');
@@ -179,7 +178,6 @@ export function createProviderOnboardingUseCase(
         409
       );
     }
-    const inferenceEndpoints = dependencies.modelCatalog.getInferenceEndpoints();
     const configuredModels = configuredProvider
       ? listCatalogedProviderModels(configuredProvider, dependencies.modelCatalog)
       : [];
@@ -190,13 +188,17 @@ export function createProviderOnboardingUseCase(
         500
       );
     }
-    const configuredEndpointIds = new Set(
-      configuredModels.flatMap(model => model.inference_endpoint_id ?? [])
-    );
-    const configuredEndpoints = inferenceEndpoints.filter(endpoint =>
-      configuredEndpointIds.has(endpoint.id)
-    );
-    if (configuredProvider && configuredEndpoints.length !== configuredEndpointIds.size) {
+    // 停用成员的连接同属这个 Provider 的凭据边界（与换 Key 同一口径）：只剩停用成员时，
+    // 新模型要沿用它们的连接和 Key；只看已准入成员会另建一条连接，之后换 Key 因两条凭据边界而失败。
+    const configuredEndpoints = configuredProvider
+      ? listProviderMemberEndpoints(configuredProvider, dependencies.modelCatalog)
+      : [];
+    const configuredEndpointIds = new Set(configuredEndpoints.map(endpoint => endpoint.id));
+    if (
+      configuredModels.some(
+        model => model.inference_endpoint_id !== undefined && !configuredEndpointIds.has(model.inference_endpoint_id)
+      )
+    ) {
       throw new ProviderOnboardingError(
         'provider_onboarding.configuration_invalid',
         'Provider 配置引用的推理连接无效',
@@ -599,126 +601,12 @@ export function createProviderOnboardingUseCase(
       return repairUnadmittedProviderModels(providerConnectionDefinitionId, dependencies, signal);
     },
 
-    async synchronizeConnectedProviderModels(
-      providerConnectionDefinitionId: string,
-      signal?: AbortSignal
-    ) {
-      signal?.throwIfAborted();
-      const catalogEntry = dependencies.providerCatalog.getConnection(
-        providerConnectionDefinitionId
-      );
-      if (!catalogEntry) {
-        throw new ProviderOnboardingError(
-          'provider_onboarding.provider_not_found',
-          'Provider 不存在',
-          404
-        );
-      }
-      const { provider, connection } = catalogEntry;
-      if (
-        connection.kind !== 'direct' ||
-        connection.model_discovery !== 'account_catalog' ||
-        resolveProviderOnboardingAuthMethod(connection) !== 'provider_account'
-      ) {
-        throw new ProviderOnboardingError(
-          'provider_onboarding.provider_not_supported',
-          '当前同步入口只接受已授权的账号型 Provider',
-          400
-        );
-      }
-      const providerAccountId = dependencies.providerAccounts.findConnectedAccountId(connection.id);
-      if (!providerAccountId) {
-        throw new ProviderOnboardingError(
-          'provider_onboarding.authorization_required',
-          `请先完成 ${connection.display_name} 登录`,
-          400
-        );
-      }
-
-      const providerModels = (
-        await dependencies.accountModels.discoverModels(connection.id, providerAccountId, signal)
-      ).map(projectProviderAccountModelDefinition);
-      signal?.throwIfAborted();
-      let registeredModelCount = 0;
-      let updatedModelCount = 0;
-      let existingModelCount = 0;
-      let skippedUnadmittedModelCount = 0;
-      logger.info('provider_model_synchronization.started', {
-        provider_definition_id: provider.id,
-        provider_connection_definition_id: connection.id,
-        discovered_model_count: providerModels.length,
-      });
-      for (const providerModel of providerModels) {
-        // 不取消进行中的 durable 提交；只在两个完整模型操作之间停止。
-        signal?.throwIfAborted();
-        const configuredProvider =
-          dependencies.providerConfigurations.getByProviderConnectionDefinitionId(connection.id);
-        const configuredModel = configuredProvider?.models.find(
-          model => model.provider_model_id === providerModel.id
-        );
-        if (configuredModel) {
-          const member = resolveConfiguredProviderMember(
-            configuredModel,
-            dependencies.modelCatalog
-          );
-          // 停用的成员保留归属：同步不改写它，也不能当成未注册再建一条重复的 ModelConfig。
-          if (member.kind === 'unadmitted') {
-            skippedUnadmittedModelCount += 1;
-            continue;
-          }
-          if (await refreshRegisteredProviderModel(connection, providerModel, member.model)) {
-            updatedModelCount += 1;
-          }
-          existingModelCount += 1;
-          continue;
-        }
-        await registerDirectProviderModel(
-          {
-            provider_connection_definition_id: connection.id,
-            provider_model_id: providerModel.id,
-          },
-          providerModel
-        );
-        // 单模型 use case 会容忍归属提交失败并留给启动恢复；批量同步不能在身份未提交时继续创建第二条 endpoint。
-        if (
-          !isProviderModelRegistered(
-            dependencies.providerConfigurations.getByProviderConnectionDefinitionId(connection.id),
-            providerModel.id
-          )
-        ) {
-          throw new ProviderOnboardingError(
-            'provider_onboarding.registration_failed',
-            'Provider 模型归属尚未完成，将在下次启动时恢复',
-            500
-          );
-        }
-        registeredModelCount += 1;
-      }
-      const staleModels = findStaleConfiguredProviderModels(
-        dependencies.providerConfigurations.getByProviderConnectionDefinitionId(connection.id),
-        providerModels
-      );
-      let removedModelCount = 0;
-      for (const staleModel of staleModels) {
-        signal?.throwIfAborted();
-        const member = resolveConfiguredProviderMember(staleModel, dependencies.modelCatalog);
-        // 停用的成员不在运行目录里，删除用例会报“模型不存在”；它由停用条目的删除入口处理，同步不替用户删。
-        if (member.kind === 'unadmitted') {
-          skippedUnadmittedModelCount += 1;
-          continue;
-        }
-        await dependencies.modelRemoval.remove(staleModel.model_config_id);
-        removedModelCount += 1;
-      }
-      logger.info('provider_model_synchronization.completed', {
-        provider_definition_id: provider.id,
-        provider_connection_definition_id: connection.id,
-        registered_model_count: registeredModelCount,
-        updated_model_count: updatedModelCount,
-        existing_model_count: existingModelCount,
-        removed_model_count: removedModelCount,
-        skipped_unadmitted_model_count: skippedUnadmittedModelCount,
-      });
+    synchronizeConnectedProviderModels(providerConnectionDefinitionId, signal) {
+      return synchronizeConnectedProviderModels(providerConnectionDefinitionId, {
+        ...dependencies,
+        registerDirectProviderModel,
+        refreshRegisteredProviderModel,
+      }, signal);
     },
   };
 

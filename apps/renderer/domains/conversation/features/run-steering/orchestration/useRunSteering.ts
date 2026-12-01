@@ -45,6 +45,11 @@ export function useRunSteering(input: {
 
   const items = computed<readonly RunSteerItem[]>(() => store.itemsFor(input.conversationId.value));
   const run = computed(() => runs.snapshotFor(input.conversationId.value));
+  /**
+   * 发新消息和写输入框都只作用于当前打开的对话。取回、撤回要等网络，期间用户可能已经切走：
+   * 这时什么都不发、不写，插话留在原对话的待送达里，切回来时再按运行状态处理。
+   */
+  const isActive = (conversationId: string): boolean => input.conversationId.value === conversationId;
 
   async function flush(conversationId: string): Promise<void> {
     if (flushing.has(conversationId)) {
@@ -87,6 +92,8 @@ export function useRunSteering(input: {
       // 运行还在启动或收口：等状态稳定后再处理。暂停要等收口完成，新消息才能替代它。
       if (isInteractiveRunBusy(snapshot)) return;
       if (snapshot?.status === 'paused' && !snapshot.pause?.settled) return;
+      // 先看还在不在这个对话，再消费“立即打断”的意图：切回来时打断仍要生效。
+      if (!isActive(conversationId)) return;
 
       const interrupt = interruptRequested.delete(conversationId);
       if (interrupt || !snapshot || snapshot.status === 'completed') {
@@ -99,6 +106,11 @@ export function useRunSteering(input: {
           awaitingNewRun.delete(conversationId);
           const rest = store.itemsFor(conversationId).filter(item => item.state === 'queued');
           store.remove(conversationId, rest.map(item => item.inputId));
+          if (!isActive(conversationId)) {
+            // 已切到别的对话：按原顺序放回原对话的待送达，不写进别的对话的输入框。
+            for (const item of [first, ...rest]) store.add(conversationId, { ...item, state: 'queued', runId: undefined });
+            return;
+          }
           input.writeDraft(appendDraft(
             input.readDraft(),
             [first, ...rest].map(item => item.content).join('\n\n'),
@@ -157,11 +169,16 @@ export function useRunSteering(input: {
 
   /** 编辑 = 撤回后放回输入框改完再发；已经送达的不能再编辑。 */
   async function edit(inputId: string): Promise<void> {
+    const conversationId = input.conversationId.value;
     const item = items.value.find(entry => entry.inputId === inputId);
-    if (!item) return;
-    if (await withdraw(inputId) === 'withdrawn') {
-      input.writeDraft(appendDraft(input.readDraft(), item.content));
+    if (!conversationId || !item) return;
+    if (await withdraw(inputId) !== 'withdrawn') return;
+    if (!isActive(conversationId)) {
+      // 撤回期间切走了：这次编辑作罢，插话放回原对话的待送达，不写进别的对话的输入框。
+      store.add(conversationId, { inputId: item.inputId, content: item.content, state: 'queued' });
+      return;
     }
+    input.writeDraft(appendDraft(input.readDraft(), item.content));
   }
 
   async function interrupt(): Promise<void> {

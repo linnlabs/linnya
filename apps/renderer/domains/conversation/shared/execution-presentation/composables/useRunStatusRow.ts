@@ -1,6 +1,6 @@
 import { computed, ref, shallowRef, watch, type ComputedRef } from 'vue';
+import { useLocalization } from '@app/localization';
 import { useRepeatingTimer } from '@linnya/renderer-ui';
-import type { ToolUiActivity } from '@linnya/plugin-host-contract/renderer/toolUi';
 import {
   isInteractiveRunUnfinished,
   useInteractiveRunStore,
@@ -12,7 +12,12 @@ import { readConversationMessageRunId } from '../../../functions/readConversatio
 import { formatConversationDuration } from '../../../functions/formatConversationDuration';
 import { useConversationLocalization } from '../../../ui/useConversationLocalization';
 import type { BaseMessage, ToolCallMessage } from '../../../types';
-import { RUN_STATUS_TICK_MS, type RunStatusRowView } from '../definitions/runStatus';
+import {
+  RUN_STATUS_TICK_MS,
+  type RunStatusLabel,
+  type RunStatusRowView,
+  type ToolStatusFacts,
+} from '../definitions/runStatus';
 import {
   advanceDisplayedRunStatus,
   createRunWorkClock,
@@ -31,6 +36,8 @@ interface ActiveRun {
   readonly runId: string | null;
   readonly status: InteractiveRunStatus;
   readonly executionId: string | undefined;
+  /** 后端记录的开始时间；只有恢复出来的运行才有。 */
+  readonly startedAt: number | undefined;
 }
 
 /**
@@ -40,12 +47,17 @@ interface ActiveRun {
 export function useRunStatusRow(input: {
   readonly conversationId: () => string;
   readonly messages: () => readonly BaseMessage[];
-  readonly resolveToolActivity: (message: ToolCallMessage) => ToolUiActivity | undefined;
+  readonly resolveToolStatus: (message: ToolCallMessage) => ToolStatusFacts | null;
 }): ComputedRef<RunStatusRowView | null> {
   const interactive = useInteractiveRunStore();
   const annotation = useAnnotationRunExecutionStore();
   const approvals = useCommandApprovalProjectionStore();
   const { conversationMessage } = useConversationLocalization();
+  const { message } = useLocalization();
+  // 工具 owner 的文字来自插件注册的文案表，和工具卡标题一样按当前语言解析。
+  const readLabel = (label: RunStatusLabel): string => (label.source === 'conversation'
+    ? conversationMessage(label.key)
+    : message(label.text.key, label.text.fallback, label.text.params));
 
   const activeRun = computed<ActiveRun | null>(() => {
     const conversationId = input.conversationId();
@@ -56,11 +68,12 @@ export function useRunStatusRow(input: {
         runId: snapshot.runId ?? null,
         status: snapshot.status,
         executionId: snapshot.executionId,
+        startedAt: snapshot.startedAt,
       };
     }
     // 批注运行没有暂停与交互，只有“在跑”这一种控制态。
     if (annotation.isStreamingFor(conversationId) && annotation.runId) {
-      return { key: annotation.runId, runId: annotation.runId, status: 'running', executionId: undefined };
+      return { key: annotation.runId, runId: annotation.runId, status: 'running', executionId: undefined, startedAt: undefined };
     }
     return null;
   });
@@ -92,7 +105,7 @@ export function useRunStatusRow(input: {
       awaitingApproval: awaitingApproval.value,
       runMessages: runMessages.value,
       now: now.value,
-      resolveToolActivity: input.resolveToolActivity,
+      resolveToolStatus: input.resolveToolStatus,
     }));
   });
 
@@ -110,14 +123,16 @@ export function useRunStatusRow(input: {
     { immediate: true },
   );
 
-  // 计时：开始时间以本轮用户消息为准；暂停期间停表，继续后接着走。
+  // 计时：开始时间先用后端记录的运行开始时间，没有时（本窗口刚发起的运行）以本轮用户消息为准；
+  // 切到后台仍在跑的对话时消息窗口可能还没加载到本轮用户消息，只看消息会从现在或中途某条消息算起。
+  // 暂停期间停表，继续后接着走。
   watch(
     () => [activeRun.value, now.value] as const,
     ([run, currentNow]) => {
       if (!run) return;
       const ticking = run.status !== 'paused' && run.status !== 'pausing' && run.status !== 'cancelling';
       if (!clock.value) {
-        const startedAt = resolveRunStartedAt(input.messages(), isRunMessage) ?? currentNow;
+        const startedAt = run.startedAt ?? resolveRunStartedAt(input.messages(), isRunMessage) ?? currentNow;
         clock.value = createRunWorkClock({ startedAt, now: currentNow, ticking });
         return;
       }
@@ -140,7 +155,7 @@ export function useRunStatusRow(input: {
     const currentClock = clock.value;
     if (!activeRun.value || !shown || !currentClock) return null;
     return {
-      text: conversationMessage(shown.text.labelKey),
+      text: readLabel(shown.text.label),
       elapsedText: formatConversationDuration(readRunWorkClock(currentClock, now.value), conversationMessage),
       motion: shown.text.motion,
     };

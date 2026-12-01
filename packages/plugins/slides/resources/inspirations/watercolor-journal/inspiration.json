@@ -1,0 +1,19 @@
+{
+  "id": "watercolor-journal",
+  "version": 1,
+  "name": "水彩手账",
+  "summary": "白纸上的水彩色斑配墨线小画，像一本旅行或读书手账；画面由几种固定画法生成，不用照片。",
+  "family": "everyday",
+  "scenarios": {
+    "personal": 3,
+    "culture": 2,
+    "teaching": 1
+  },
+  "boldness": 2,
+  "imageUse": "none",
+  "accent": "fixed",
+  "covers": [
+    { "id": "ridges", "name": "远山", "slideKey": "cover" },
+    { "id": "blot", "name": "色斑", "slideKey": "cover-blot" }
+  ]
+}

@@ -37,7 +37,7 @@ export const SLIDES_CLI_RENDER_REPORT_KIND = 'linnya.slides.render-report' as co
 export const SLIDES_CLI_RENDER_REPORT_VERSION = 1 as const;
 export const SLIDES_CLI_EXPORT_REPORT_KIND = 'linnya.slides.export-report' as const;
 export const SLIDES_CLI_EXPORT_REPORT_VERSION = 1 as const;
-export const SLIDES_CLI_VERSION = '1.11.0' as const;
+export const SLIDES_CLI_VERSION = '1.12.0' as const;
 
 export const SlidesCliExitCode = {
   SUCCESS: 0,
@@ -107,7 +107,10 @@ export interface SlidesCliExportCommand {
   };
 }
 
-export type SlidesCliCommand = SlidesCliPresentationCommand | SlidesCliFontCommand | SlidesCliExportCommand;
+export type SlidesCliCommand =
+  | SlidesCliPresentationCommand
+  | SlidesCliFontCommand
+  | SlidesCliExportCommand;
 
 export type SlidesCliInvocation =
   | { readonly kind: 'help'; readonly text: string }
@@ -129,7 +132,7 @@ export interface SlidesCliExportPort {
   readonly exportPptx: (presentationId: string) => Promise<{ readonly fileName: string; readonly buffer: Buffer }>;
 }
 
-export type WriteManagedSlidesExportFile = (input: {
+export type WriteManagedSlidesFile = (input: {
   readonly root: string;
   readonly fileName: string;
   readonly bytes: Buffer;

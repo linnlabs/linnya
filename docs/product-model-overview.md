@@ -424,7 +424,7 @@ Default Agent 和 Subagent 都应能通过基础工具、Skill 和 CLI 完成插
 |---|---|
 | Workspace / VFS 文件工具 | `src/tools/workspace/README.md` |
 | 工具开发与公开面 | `src/tools/README.md` |
-| Knowledge 工具边界 | `src/tools/knowledgebase/README.md` |
+| Knowledge 工具边界 | [知识库工具合同](../packages/plugins/knowledge/src/backend/tools/README.md) |
 | Web 工具边界 | `src/tools/web/README.md` |
 | ToolOutput 续读边界 | `src/tools/tool_output/README.md` |
 | Asset 模型输入边界 | `src/domains/assets/README.md` |
@@ -434,7 +434,6 @@ Default Agent 和 Subagent 都应能通过基础工具、Skill 和 CLI 完成插
 | Evidence 边界 | `src/domains/evidence/README.md` |
 | Deep Research | `src/app-hosts/linnya/application/research/README.md` |
 | Linnkit 语义边界 | [独立 Linnkit 仓的定位文档](https://github.com/linnlabs/linnkit/blob/main/docs/framework/00-vision-and-positioning.md) |
-| SharedMemory 退役 | `docs/shared-memory-canonical-identity-refactor.md` |
 | TaskState | `src/domains/task-state/README.md` |
 | Agent Control / Subagent | `src/tools/agent_control/README.md` |
 | 数据库架构 | [Project 与文档树边界](../src/features/workspace/README.md) |

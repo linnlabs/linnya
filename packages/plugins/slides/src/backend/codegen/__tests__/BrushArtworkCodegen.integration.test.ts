@@ -118,6 +118,7 @@ describe('Brush Artwork codegen integration', () => {
     }, {
       documentId: 'presentation-brush-1',
       targetSizeInches: { width: 4.8, height: 2.6 },
+      location: { slideNumber: 1, ordinalOfKind: 1 },
     });
     expect(deck.slides[0].spec.elements[0]).toEqual(expect.objectContaining({
       src: { kind: 'data_uri', dataUri: 'data:image/png;base64,AQ==' },

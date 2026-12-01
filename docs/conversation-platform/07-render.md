@@ -70,7 +70,7 @@ tail region，以及主时间线的运行状态行是否归属于该 region；an
 仍遵守同一 row tail 合同。
 
 运行状态行在整轮运行期间常驻（含等用户回答、等批准命令、已暂停），写“在做什么 · 已用时长”。文字由
-运行事实与工具 owner 在 `ToolUiConfig.activity` 声明的类别派生，每条至少停留 2 秒；规则见
+运行事实与工具 owner 在 `ToolUiConfig.activity` 声明的类别或 `runStatus` 写的专用文字派生，每条至少停留 2 秒；规则见
 [`shared/execution-presentation`](../../apps/renderer/domains/conversation/shared/execution-presentation/README.md)。
 
 正常结束且有最终回答的轮次，主时间线把本轮思考、叙述与工具调用收成一行“已工作 x 分 x 秒”，点击原地展开；

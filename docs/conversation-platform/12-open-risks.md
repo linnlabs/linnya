@@ -120,7 +120,7 @@
 | [INV-16](./00-invariants.md#inv-16--metadata-不是控制面) metadata 不作控制面 | **部分自动化**：`guard:conversation-agent-control-plane` 已拦 `metadata.promptKey` 与 agent-choice contribution `promptKey`；未来其它 metadata 字段是否构成控制面仍需按 owner schema 与业务语义评审 |
 | [INV-09](./00-invariants.md#inv-09--答案消息身份从首块起固定) / [INV-10](./00-invariants.md#inv-10--局部-id-必须带-scope) / [INV-11](./00-invariants.md#inv-11--tool-ui-身份不属于单个事件) 身份不可混用 | **部分自动化**：`RunId + ToolCallId` 已 brand 化且 assertion guard 禁止断言逃逸；尚未 brand 的身份继续依赖 strict schema、派生函数与业务测试，按 [INV-58](./00-invariants.md#inv-58--runtime-身份在-admission-后必须保持名义类型) 的风险停止点推进 |
 | [INV-17](./00-invariants.md#inv-17--strict-schema-必须在真实边界执行) 协议失败不能破坏 Renderer | 工具与非工具消息均已把 admission 移出 Vue reactive effect；AST guard 覆盖 Conversation 生产 `.vue + .ts` 及同步本地调用，跨文件调用仍依赖输入类型与评审 |
-| [INV-56](./00-invariants.md#inv-56--工具展示派生只有三个-admission-入口) 工具展示只在 live/reload/Subrun admission 派生 | **自动化覆盖已知注册面**：baseline 内实体卡与 header-only 注册项由 `guard:conversation-tool-presentation` 锁住；Subrun 额外用业务测试锁定 detached snapshot 原子接纳。新增工具仍须显式加入清单，未知插件工具由 registry 集成评审把守 |
+| [INV-56](./00-invariants.md#inv-56--工具展示派生只有三个-admission-入口) 工具展示只在 live/reload/Subrun admission 派生 | **自动化覆盖已知注册面**：baseline 内实体卡与 header-only 注册项由 `guard:conversation-tool-presentation` 锁住；Subrun 额外用业务测试锁定 detached snapshot 原子接纳。Renderer 内新登记的 presentation 实体卡没进清单会被门禁拦下；插件自带工具卡由 registry 集成评审把守 |
 | [INV-51](./00-invariants.md#inv-51--导航时序回归必须真机) 真机门禁必跑 | 依赖人工执行，未接入 CI 强制 |
 | 冻结区改动纪律 | 无 CODEOWNERS 级拦截 |
 

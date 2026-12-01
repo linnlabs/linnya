@@ -1,6 +1,7 @@
 import { JsonValueSchema } from '@app/schemas';
 import { CanvasCommitRequestSchema, type CanvasAgentCommitResult } from '../../../shared';
 import {
+  canvasAgentSourceKey,
   canvasPayloadHash,
   canvasSourceKey,
   canvasOperationsPayload,
@@ -60,6 +61,10 @@ export function createCanvasAgentApprovals(options: CanvasAgentApprovalOptions) 
     resolveApproval,
     replayAgentRequest,
     approvalResults: (documentId: string, conversationId: string | null) =>
-      readCanvasAgentRequestStatuses(options.database, documentId, conversationId),
+      readCanvasAgentRequestStatuses(
+        options.database,
+        documentId,
+        canvasAgentSourceKey(conversationId)
+      ),
   };
 }

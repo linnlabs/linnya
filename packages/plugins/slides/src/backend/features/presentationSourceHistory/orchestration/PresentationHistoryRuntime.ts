@@ -1,7 +1,14 @@
 import { DocumentHistoryError, planDocumentVersionRetention } from '@plugin/backend/documentHistory';
+import {
+  DocumentVersionDiffError,
+  resolveDocumentDiffVersionPair,
+  type DocumentRetainedHistorySnapshot,
+  type DocumentVersionTarget,
+} from '@plugin/backend/documentVersionDiff';
 import type { DocumentVersionRestoreRequest, DocumentVersionSummary } from '@app/schemas';
+import type { DocumentDiffVersionEntry } from '@app/schemas/document-version-diff';
 import type { SlidesManualEditExpectedBase, DeckSpec, PresentationRenderModel } from '@plugin/slides/shared';
-import { PresentationStaleBaseError, type PresentationRepositoryPort } from '../../../persistence/definitions/presentationRepository';
+import { PresentationStaleBaseError, type PresentationRepositoryPort, type PresentationRevisionRecord } from '../../../persistence/definitions/presentationRepository';
 import { PresentationHistoryRepository } from '../infrastructure/PresentationHistoryRepository';
 import { PresentationRevisionScope, type PresentationRevisionAsset } from './PresentationRevisionScope';
 import { planPresentationSourceCompaction } from '../functions/planPresentationSourceCompaction';
@@ -28,6 +35,99 @@ export class PresentationHistoryRuntime {
   constructor(private readonly deps: PresentationHistoryRuntimeDependencies) {}
 
   list(documentId: string): DocumentVersionSummary[] { return this.deps.history.list(documentId); }
+
+  /**
+   * 带来源的版本列表与某一版源码，给 Agent 看“谁在什么时候改了什么”。
+   * 放进文稿作用域读，避开后台重链在同一时刻改写这条 checkpoint/patch 链。
+   */
+  listRevisions(documentId: string): Promise<PresentationRevisionRecord[]> {
+    return this.deps.scope.run(documentId, () => this.deps.documents.listRevisions(documentId));
+  }
+
+  readVersionSource(documentId: string, versionNumber: number): Promise<string> {
+    return this.deps.scope.run(documentId, () => this.readSource(documentId, versionNumber));
+  }
+
+  private async readDiffEntries(documentId: string): Promise<{
+    readonly versions: DocumentDiffVersionEntry[];
+    readonly hasUnresolvedDraft: boolean;
+  }> {
+    const snapshot = this.deps.history.snapshot(documentId);
+    const revisions = await this.deps.documents.listRevisions(documentId);
+    const originById = new Map(revisions.map(record => [record.revisionId, record.origin]));
+    return {
+      hasUnresolvedDraft: Boolean(snapshot.draftKey),
+      versions: snapshot.versions.map(version => {
+        const origin = originById.get(version.versionId);
+        return {
+          versionId: version.versionId,
+          order: version.order,
+          createdAt: Math.max(0, Math.trunc(version.createdAt)),
+          isCurrent: version.isCurrent,
+          ...(version.restoredFrom ? {
+            restoredFrom: {
+              versionId: version.restoredFrom.versionId,
+              createdAt: Math.max(0, Math.trunc(version.restoredFrom.createdAt)),
+            },
+          } : {}),
+          ...(origin ? { revisionKind: origin } : {}),
+        };
+      }),
+    };
+  }
+
+  listRetainedForDiff(documentId: string): Promise<DocumentRetainedHistorySnapshot> {
+    return this.deps.scope.run(documentId, async () => {
+      const { versions, hasUnresolvedDraft } = await this.readDiffEntries(documentId);
+      return { versions, hasPendingChanges: hasUnresolvedDraft };
+    });
+  }
+
+  private async readDiffSource(documentId: string, order: number): Promise<string> {
+    try {
+      return await this.readSource(documentId, order);
+    } catch (error) {
+      if (error instanceof DocumentHistoryError) {
+        throw new DocumentVersionDiffError(
+          error.code === 'version_corrupt' ? 'version_corrupt' : 'version_not_found',
+          `Presentation version ${order}: ${error.code}`,
+          { cause: error },
+        );
+      }
+      throw error;
+    }
+  }
+
+  resolveAndReadDiffPair(input: {
+    readonly documentId: string;
+    readonly from: DocumentVersionTarget;
+    readonly to: DocumentVersionTarget;
+  }): Promise<{
+    readonly from: DocumentDiffVersionEntry;
+    readonly to: DocumentDiffVersionEntry;
+    readonly beforeSource: string;
+    readonly afterSource: string;
+    readonly hasUnresolvedDraft: boolean;
+  }> {
+    return this.deps.scope.run(input.documentId, async () => {
+      const { versions, hasUnresolvedDraft } = await this.readDiffEntries(input.documentId);
+      const pair = resolveDocumentDiffVersionPair(versions, {
+        from: input.from,
+        to: input.to,
+      });
+      const [beforeSource, afterSource] = await Promise.all([
+        this.readDiffSource(input.documentId, pair.from.order),
+        this.readDiffSource(input.documentId, pair.to.order),
+      ]);
+      return {
+        from: pair.from,
+        to: pair.to,
+        beforeSource,
+        afterSource,
+        hasUnresolvedDraft,
+      };
+    });
+  }
 
   preview(documentId: string, versionId: string): Promise<PresentationRenderModel> {
     return this.deps.scope.run(documentId, async () => {

@@ -39,6 +39,12 @@ function transportEnd(reason: 'complete' | 'error', reasonMessage?: string): SSE
     ...(reasonMessage ? { reason_message: reasonMessage } : {}),
   });
 }
+function answerReset(): SSEEvent {
+  return {
+    type: 'final_answer_reset', id: 'reset-1', timestamp: 1,
+    conversation_id: conversationId, turn_id: turnId, answer_id: 'answer-1',
+  };
+}
 function runError(message: string): SSEEvent {
   return createSSEErrorEvent('error-1', conversationId, turnId, message, { error_code: 'llm.auth' });
 }
@@ -101,6 +107,18 @@ describe('流式生成 generateTextStream', () => {
     expect(onStreamEnd).toHaveBeenCalledTimes(1);
     expect(onStreamEnd.mock.calls[0]?.[0]).toMatchObject({ type: 'final_answer', content: 'Hello world' });
     expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('模型重试撤回已发出的分片时通知调用方，调用方最终只留下重试后的正文', async () => {
+    respondWith([chunk(0, '作废的'), chunk(1, '半句'), answerReset(), chunk(2, '重试后的回答'), finalAnswer('重试后的回答'), transportEnd('complete')], 3);
+    let text = '';
+
+    await generateTextStream(request, {
+      onTextChunk: piece => { text += piece; },
+      onTextReset: () => { text = ''; },
+    });
+
+    expect(text).toBe('重试后的回答');
   });
 
   it('运行报错时回调 onError 并抛错，不回调 onStreamEnd', async () => {

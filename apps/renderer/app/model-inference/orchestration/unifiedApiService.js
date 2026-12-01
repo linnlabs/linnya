@@ -201,6 +201,7 @@ export async function generateText(requestParams, signal = null) {
  * @param {Object} callbacks - 事件回调函数
  * @param {Function} [callbacks.onOpen] - 连接建立时的回调
  * @param {Function} [callbacks.onTextChunk] - 接收到文本块时的回调
+ * @param {Function} [callbacks.onTextReset] - 模型重试撤回了已发出的正文：调用方丢掉此前收到的分片，之后的分片从头开始
  * @param {Function} [callbacks.onLatexChunk] - 接收到LaTeX块时的回调
  * @param {Function} [callbacks.onThought] - 接收到思考内容时的回调 (新增)
  * @param {Function} [callbacks.onStreamEnd] - 流结束时的回调
@@ -326,6 +327,9 @@ export async function generateTextStream(requestParams, callbacks = {}, signal =
         callbacks.onThought?.(event);
       } else if (event.type === 'final_answer_chunk') {
         if (event.chunk) callbacks.onTextChunk?.(event.chunk);
+      } else if (event.type === 'final_answer_reset') {
+        // 与 generateText 和对话主链路同一语义：失败那次尝试发出的分片作废，不能和重试的分片接在一起。
+        callbacks.onTextReset?.();
       } else if (event.type === 'final_answer') {
         finalAnswer = event;
       }

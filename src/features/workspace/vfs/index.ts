@@ -1,5 +1,6 @@
 export { invalidateWorkspaceVfsSearchIndexNodes } from './orchestration/invalidateWorkspaceVfsSearchIndexNodes';
 export {
+  ALLOW_ALL_WORKSPACE_VFS_NODE_TYPES,
   listWorkspaceProjectDocuments,
   readPersistedWorkspaceVfsNode,
   readWorkspaceNodeIdentityIncludingDeleted,

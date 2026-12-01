@@ -98,6 +98,7 @@ Protocol 7 要求每个请求和响应都有 `list / get / create / update / del
 | `src/api-dtos.ts` | Conversation 请求、响应、选项和 API 校验 |
 | `src/agent-config/` | 内置 `PromptKeys`、Agent 配置 schema 与相关稳定常量 |
 | `src/document-view.ts` | 文档元数据、块引用、文本视图和窗口裁剪合同 |
+| `src/document-version-diff.ts` | 子路径 `@app/schemas/document-version-diff`：跨文档类型统一版本历史与只读 Diff 报告、10 项失败码与 64 KiB 领域摘要信封合同（不进包根） |
 | `src/citation.ts` | KB/Web 等引用来源、引用元数据与上下文 DTO |
 | `src/plugins/` | 插件 manifest、能力声明、发布产物和商店共享合同 |
 | `src/project.ts` | Project 记录、输入与 Desktop 响应合同；不包含物理 Workspace 根或界面导航状态 |

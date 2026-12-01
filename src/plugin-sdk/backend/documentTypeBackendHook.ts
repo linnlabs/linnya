@@ -103,6 +103,7 @@ export interface DocumentTypeBackendToolReadParams {
 export interface DocumentTypeBackendHook {
   readonly preview?: import('@linnya/plugin-host-contract/backend/documentPreview').DocumentPreviewCapability;
   readonly history?: import('@linnya/plugin-host-contract/backend/documentHistory').DocumentHistoryCapability;
+  readonly versionDiff?: import('@linnya/plugin-host-contract/backend/documentVersionDiff').DocumentVersionDiffCapability;
   readonly docType: string;
   readonly displayName: string;
   readonly fileExtension?: string;

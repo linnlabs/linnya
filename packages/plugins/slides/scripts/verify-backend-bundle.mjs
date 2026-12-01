@@ -22,12 +22,20 @@ import {
 // 插件清单合同新增数据存储声明与应用面槽位（插件全生命周期），随 plugin-host-contract 内联约 1.4 KiB。
 // 2026-11 外部命令行导出 PPTX（export 子命令的编排、文件名、原子写入、帮助文本与参数报错原因）增加约 6.4 KiB，
 // 当时余量 4.7 KiB，故由 2.31 MiB 放宽到 2.32 MiB；导出仍复用 coordinator.export，未带入新依赖。
-const MAX_BACKEND_ENTRY_BYTES = 2.32 * 1024 * 1024;
+// 2026-11 灵感（内置灵感的读取与校验、按场景发放、交给 Agent 的用法说明）增加约 11 KiB，当时已无余量，
+// 故放宽到 2.34 MiB。灵感说明与样张放在 resources/inspirations、运行时读取，不进入口；过渡期并存的
+// 手法卡池（pool/techniqueCards.ts，约 64 KiB）在每类场景都有灵感后删除，届时把预算收回来。
+// 2026-12 外部命令行 history / diff 已退役并统一迁入 Core CLI，Slides 只保留 document hook 的
+// versionDiff 只读投影；收回约 20 KiB（当前约 2.34 MiB），故将预算从 2.36 MiB 收紧回 2.35 MiB。
+const MAX_BACKEND_ENTRY_BYTES = 2.35 * 1024 * 1024;
 // TypeScript/Yoga、PptxGenJS/JSZip 与原生公式装配均归同一 build Worker；预算只保留小幅
 // 依赖漂移空间，防止 parser、Host SDK 或完整 backend 被意外卷入（这类回流都是数百 KiB 起）。
 // 2026-11 图片取景（crop/focus 的作者校验、几何与 srcRect 导出）增加约 5 KiB，当时余量仅
 // 1.4 KiB，故由 1.6 MiB 放宽到 1.65 MiB；再放宽同样要先确认增量是正常功能代码。
-const MAX_PRESENTATION_BUILD_WORKER_BYTES = 1.65 * 1024 * 1024;
+// 2026-11 灵感声明（direction.inspiration 的身份 schema）与插件清单的 coreAgentTools 合同（随
+// @app/schemas 内联，约 0.6 KiB）合起来超出 18 字节，都是正常功能代码，故放宽到 1.66 MiB。
+// Worker 为什么要带整份插件清单 schema 还没查，收回预算时从这里入手。
+const MAX_PRESENTATION_BUILD_WORKER_BYTES = 1.66 * 1024 * 1024;
 // TypeScript compiler artifact约 6.3 MiB；MathJax/STIX2 作为 backend、build Worker 与 CLI
 // 共用的单一自包含 runtime 约 1.8 MiB。13.5 MiB 为当前完整制品保留约 10% 漂移空间，
 // 不能通过再次内联 MathJax、复制 runtime 或顺带打入新依赖来消耗。

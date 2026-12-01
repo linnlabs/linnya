@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ToolPresentationProjectorInput } from '@linnya/plugin-host-contract/renderer/toolUi';
 import {
+  projectSlidesDirectionPresentation,
   projectSlidesInspectPresentation,
   projectSlidesPlanPresentation,
 } from './projectSlidesToolPresentation';
@@ -165,5 +166,45 @@ describe('projectSlidesInspectPresentation', () => {
         slideCount: 1,
       },
     });
+  });
+});
+
+describe('projectSlidesDirectionPresentation', () => {
+  const base = { sourceToolName: 'ppt_direction', uiKey: 'ppt_direction', toolCallId: 'call-direction', args: {} } as const;
+
+  it('发出灵感时标题带灵感名称，卡片显示一句话', () => {
+    const projected = projectSlidesDirectionPresentation({
+      ...base,
+      status: 'success',
+      phase: 'complete',
+      result: {
+        data: {
+          kind: 'inspiration',
+          drawId: 'seed-1',
+          scenario: 'culture',
+          boldness: 'balanced',
+          inspiration: { id: 'exhibit-dark', version: 1, name: '展厅暗场', summary: '深色展厅，实物在聚光下。' },
+          cover: { id: 'spotlight', name: '聚光主体' },
+          alternatives: [],
+          rejectedIds: [],
+        },
+        observation: '…',
+      },
+    });
+    expect(projected.title.text).toMatchObject({ key: 'slides.tool.title.directionFoundNamed', params: { name: '展厅暗场' } });
+    expect(projected.data.summary).toBe('深色展厅，实物在聚光下。');
+  });
+
+  it('发出手法或改版前的历史结果时只显示“发现灵感”，不报错', () => {
+    for (const data of [{ kind: 'card', drawId: 'x' }, { drawId: 'old', card: { id: 'c', name: '旧卡' } }]) {
+      const projected = projectSlidesDirectionPresentation({ ...base, status: 'success', phase: 'complete', result: { data, observation: '…' } });
+      expect(projected.title.text).toMatchObject({ key: 'slides.tool.title.directionFound' });
+      expect(projected.data.summary).toBeNull();
+    }
+  });
+
+  it('进行中显示“寻找灵感”', () => {
+    const projected = projectSlidesDirectionPresentation({ ...base, status: 'loading', phase: 'start' });
+    expect(projected.title.text).toMatchObject({ key: 'slides.tool.title.direction' });
   });
 });

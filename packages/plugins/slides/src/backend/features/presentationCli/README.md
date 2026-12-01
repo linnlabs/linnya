@@ -2,13 +2,13 @@
 
 跨插件的 CLI 所有权、active artifact、宿主执行、启停和验收规范见 [插件 CLI 与宿主受控执行](../../../../../../../docs/plugins/guides/21-plugin-cli.md)。本文件只描述 Slides 自己的 parser、领域操作、JSON 报告和截图产物。
 
-`presentationCli` 是 Slides CLI 领域 feature。它提供 `render`、`inspect`、`export` 和 `fonts` 子命令；`export` 只在 App 内可用。
+`presentationCli` 是 Slides CLI 领域 feature。它提供 `render`、`inspect`、`export` 和 `fonts` 子命令；`export` 只在 App 内可用。跨文档类型的版本历史与对比（`history`、`diff`）已统一迁至宿主 Core CLI（`linnya history` / `linnya diff` 及外部 `core_cli` 工具）。
 
 ## 与 Linnya CLI 的区别
 
 | 入口 | 调用方 | 作用域与能力 |
 | --- | --- | --- |
-| `linnya tools ...` | 外部 Agent、脚本、人 | 连接正在运行的 Linnya，在 Conversation/项目作用域内调用五个 Workspace 工具与 `plugin_cli`；用 `write_file/edit_file` 修改 `.slides` 源码，经 `plugin_cli` 运行本 CLI 的 `inspect/render/export/fonts`，与 `linnya-slides` 是同一份 App 内执行 |
+| `linnya tools ...` | 外部 Agent、脚本、人 | 连接正在运行的 Linnya，在 Conversation/项目作用域内调用五个 Workspace 工具、`core_cli`（`history/diff`）与 `plugin_cli`；用 `write_file/edit_file` 修改 `.slides` 源码，经 `plugin_cli` 运行本 CLI 的 `inspect/render/export/fonts`，与 `linnya-slides` 是同一份 App 内执行 |
 | `linnya-slides ...` | Linnya Agent 的受管 Shell | 使用本次 Shell execution 的临时 bridge，复用当前 App 的数据库、Coordinator、权限和 raster worker |
 | Standalone Slides CLI | 外部 Agent、人、CI | 独立 Electron command，直接只读打开指定 Workspace 数据库；只提供 `render/inspect/fonts`，不修改文稿，也不能导出 |
 

@@ -37,6 +37,7 @@ describe('projectActiveForegroundRun', () => {
       execution_id: 'execution-1',
       status: 'running',
       lane: 'foreground',
+      started_at: 1,
       pending_interaction: undefined,
     });
   });

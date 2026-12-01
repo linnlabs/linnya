@@ -85,8 +85,8 @@ describe('Brush artwork authoring contract', () => {
       }],
     });
     expect(resolveBrushArtworkPixelSize(intent, { width: 10, height: 5 })).toEqual({
-      widthPx: 2160,
-      heightPx: 1080,
+      widthPx: 2880,
+      heightPx: 1440,
     });
     const extreme = resolveBrushArtworkPixelSize(intent, { width: 56, height: 1 });
     expect(extreme.widthPx).toBe(4096);

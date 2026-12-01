@@ -354,7 +354,7 @@ function formatEvidence(
     case 'font_delivery':
       return `target=${evidence.target} family=${evidence.requestedFamily} script=${evidence.script} alternatives=${evidence.alternatives.join(',')} runs=${evidence.runCount} firstSlide=${evidence.firstAffectedSlide}`;
     case 'direction_carry_through':
-      return `aspect=${evidence.aspect} card=${evidence.cardId} declared=${evidence.declared.join(',')} observed=${evidence.observed.join(',')} firstSlide=${evidence.firstAffectedSlide}`;
+      return `aspect=${evidence.aspect} direction=${evidence.directionId} declared=${evidence.declared.join(',')} observed=${evidence.observed.join(',')} firstSlide=${evidence.firstAffectedSlide}`;
     case 'color_palette':
       return `hueClusters=${evidence.hueClusterCount}/${evidence.limit} colors=${evidence.sampleColors.join(',')} samples=${evidence.sampleCount}`;
     case 'hue_drift':

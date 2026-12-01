@@ -22,6 +22,8 @@
 
 `DeckSpec.authoringIdentityVersion=1` 标记当前编译能力。排版合同另由 `DeckSpec.layoutVersion` 标记，旧物化的读取侧刷新见 [presentationLayoutRefresh](../../features/presentationLayoutRefresh/README.md)。旧产物由 query owner 基于捕获源码与主题只读补充编译，并最多缓存最近一次旧修订物化；编辑 owner 在同一 CAS 基线重新获得同源作者事实后才保存。读取不会创建用户修订或改写源码。首次实际编辑才持久化标记、人工值和新 DeckSpec，沿用 draft guard、回执与延迟 PPTX。
 
+`stripAuthoringMarkers` 去掉 `/*@slides-generation:…*/` 与 `/*@slides-id:…*/` 两种标记，只供源码对比显示：编辑器第一次保存会给几百个调用点加标记，逐字比较时它们淹没真正的改动。标记都在行内，去掉后行号不变。它不能用于写回，标记丢了人工值就对不上对象。
+
 失联与源码移除人工记录的诊断同时进入写入反馈及 DeckSpec 派生警告；预览将其传给 Renderer，原始人工值仍由源码或源码历史拥有。新命令的目标必须在当前快照存在，不能借失联记录的容错提交不存在的目标。
 
 ## 验证

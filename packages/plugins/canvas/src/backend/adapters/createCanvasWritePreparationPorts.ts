@@ -54,7 +54,6 @@ interface CanvasWritePreparationInput {
   readonly context: BackendPluginCliExecutionContext;
   readonly projectId: string;
   readonly readerId: string;
-  readonly conversationRoot: string;
   readonly requestId: string;
   readonly dryRun: boolean;
   readonly references: ReturnType<typeof createDocumentReferenceMarkdownRuntime>;
@@ -66,6 +65,7 @@ export function createCanvasWritePreparationPorts(input: CanvasWritePreparationI
   const images = createCanvasImagePreparation({
     ...input,
     documentId: input.snapshot.documentId,
+    stage: input.context.stageConversationFile,
     signal: input.context.signal,
   });
   let newCard = 0;

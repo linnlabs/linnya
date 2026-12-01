@@ -5,6 +5,7 @@ import type { PresentationCommitOptions, PresentationRepositoryPort } from '../.
 import type { PresentationSvgGraphicOwnerPort } from '../../features/presentationSvgGraphicOwnership/index.js';
 import type { PresentationComposeExecutionPort } from '../../features/presentationBuildExecution/index.js';
 import type { CodegenDiagnostic } from '../writeDiagnostics/index.js';
+import type { PresentationFailureLogger } from '../../features/presentationBuildFailure/index.js';
 
 export interface CodegenDeckCreateOptions {
   projectId: string;
@@ -35,9 +36,7 @@ export interface CodegenDeckBuilderDeps {
   buildExecution: PresentationComposeExecutionPort;
 }
 
-export interface CodegenDeckBuilderFailureLogger {
-  error(message: string, details?: Readonly<Record<string, unknown>>): void;
-}
+export type CodegenDeckBuilderFailureLogger = PresentationFailureLogger;
 
 export interface CodegenSandboxExecutor {
   execute(request: SandboxExecutionRequest): Promise<SandboxExecutionResult>;

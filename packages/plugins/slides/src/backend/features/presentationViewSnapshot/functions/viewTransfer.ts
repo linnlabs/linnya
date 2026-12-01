@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { JsonValue } from '@app/schemas';
-import { SLIDES_VIEW_FORMAT_VERSION, splitSlideContent, toViewJson, ViewHeaderSchema, type ViewJsonRecord, type ViewReadRequest, type ViewReadResponse } from '@plugin/slides/shared/presentationViewSnapshot';
+import { SLIDES_VIEW_FORMAT_VERSION, splitSlideContent, toViewJson, viewImageBlock, ViewHeaderSchema, type ViewJsonRecord, type ViewReadRequest, type ViewReadResponse } from '@plugin/slides/shared/presentationViewSnapshot';
 import type { CachedView, CapturedView } from '../definitions/viewSnapshotCache';
 
 export function buildViewTransfer(nodeId: string, captured: CapturedView, now: number) {
@@ -12,8 +12,17 @@ export function buildViewTransfer(nodeId: string, captured: CapturedView, now: n
     if (!blocks.has(hash)) blocks.set(hash, { hash, value, bytes: Buffer.byteLength(json), nodes: countNodes(value) });
     return hash;
   }
+  // 同一张图在快照里只序列化、求 hash 一次；大小按不同图片计，不按出现次数计。
+  const imageHashes = new Map<string, string>();
+  function image(dataUri: string): string {
+    const known = imageHashes.get(dataUri);
+    if (known !== undefined) return known;
+    const hash = block(viewImageBlock(dataUri));
+    imageHashes.set(dataUri, hash);
+    return hash;
+  }
   const manifest = (captured.renderModel?.slides ?? []).map(slide => {
-    const parts = splitSlideContent(slide);
+    const parts = splitSlideContent(slide, image);
     const contentHash = block(parts.content);
     const bindingHash = block({ ...parts.binding, contentHash });
     return { slideId: slide.slideId, index: slide.index, contentHash, bindingHash };

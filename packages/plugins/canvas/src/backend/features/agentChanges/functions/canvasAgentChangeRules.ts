@@ -119,6 +119,7 @@ export function projectCanvasAgentGroup(
     id: group.id,
     documentId: group.documentId,
     conversationId: group.conversationId,
+    executor: group.executor ?? null,
     runIds: group.runIds,
     reviewedElementIds: group.reviewedElementIds,
     createdAt: group.createdAt,

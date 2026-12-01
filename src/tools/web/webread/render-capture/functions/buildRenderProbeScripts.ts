@@ -16,6 +16,23 @@ ${READABLE_DOM_SCRIPT}
 }
 
 const SCROLL_HELPER_SCRIPT = `
+  function isScrollPanel(el, minHeight) {
+    if (!el || el.clientHeight <= minHeight || el.scrollHeight <= el.clientHeight + 24) return false;
+    var st = safeStyle(el);
+    var ov = st ? st.overflowY : '';
+    return ov === 'auto' || ov === 'scroll' || ov === 'overlay';
+  }
+
+  function panelTarget(el) {
+    return {
+      isWindow: false,
+      element: el,
+      scrollY: Math.max(0, Math.round(el.scrollTop || 0)),
+      scrollHeight: el.scrollHeight,
+      viewportHeight: Math.max(1, el.clientHeight),
+    };
+  }
+
   function findScrollTarget() {
     var root = document.scrollingElement || document.documentElement || document.body;
     var winViewport = Math.max(1, window.innerHeight || (root && root.clientHeight) || 900);
@@ -34,17 +51,17 @@ const SCROLL_HELPER_SCRIPT = `
       : [];
     for (var i = 0; i < candidates.length; i += 1) {
       var el = candidates[i];
-      if (!el || el.clientHeight <= 0 || el.scrollHeight <= el.clientHeight + 24) continue;
-      var st = safeStyle(el);
-      var ov = st ? st.overflowY : '';
-      if (ov === 'auto' || ov === 'scroll' || ov === 'overlay') {
-        return {
-          isWindow: false,
-          element: el,
-          scrollY: Math.max(0, Math.round(el.scrollTop || 0)),
-          scrollHeight: el.scrollHeight,
-          viewportHeight: Math.max(1, el.clientHeight),
-        };
+      if (isScrollPanel(el, 0)) return panelTarget(el);
+    }
+    // 应用常把滚动面板放得更深（body > #app > .layout > .content）。从视口中线上的元素往上找最近的滚动面板，
+    // 就是用户滚轮实际会滚的那个；要求占视口高度四成以上，避免滚动代码块、下拉框这类小控件。
+    if (typeof document.elementFromPoint === 'function') {
+      var fractions = [0.5, 0.35, 0.65];
+      for (var f = 0; f < fractions.length; f += 1) {
+        var hit = document.elementFromPoint((window.innerWidth || 1280) * 0.5, winViewport * fractions[f]);
+        for (var node = hit; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+          if (isScrollPanel(node, winViewport * 0.4)) return panelTarget(node);
+        }
       }
     }
     return {

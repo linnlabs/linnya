@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { controlSkills } from './controlSkills';
 import { controlProjects } from './controlProjects';
 import {
+  CONVERSATION_CONTROL_CORE_CLI_TOOL_NAME,
   CONVERSATION_CONTROL_PLUGIN_CLI_TOOL_NAME,
   CONVERSATION_CONTROL_SCHEMA_VERSION,
   type ConversationControlCommandRequest,
@@ -46,6 +47,7 @@ import {
   CLI_TOOL_SESSION_LOOKUP_LIMIT,
   formatCliSendTitle,
   formatCliToolSessionTitle,
+  listCliToolSessionCandidates,
   selectReusableCliToolSession,
 } from '../functions/cliToolSession';
 
@@ -304,19 +306,23 @@ async function projectStatusResponse(
   };
 }
 
-/** 续用候选正在运行时不排队等它，也不并进去，直接新建一段 CLI 会话。 */
+/** 只给项目的工具调用找可续用的 CLI 会话；归属和是否正在运行都要读各段候选的运行记录。 */
 async function findReusableCliToolSession(
   ports: ConversationControlUseCasePorts,
   projectId: string,
+  executorName: string | undefined,
 ): Promise<string | undefined> {
   const { conversations } = await ports.history.list({
     limit: CLI_TOOL_SESSION_LOOKUP_LIMIT,
     projectId,
   });
-  const candidate = selectReusableCliToolSession(conversations, { projectId, now: ports.now() });
-  if (!candidate) return undefined;
-  const runs = await ports.runs.findByConversation(candidate.conversation_id);
-  return runs.some(blocksForegroundAdmission) ? undefined : candidate.conversation_id;
+  const candidates = await Promise.all(
+    listCliToolSessionCandidates(conversations, { projectId, now: ports.now() }).map(async conversation => ({
+      conversation,
+      runs: await ports.runs.findByConversation(conversation.conversation_id),
+    })),
+  );
+  return selectReusableCliToolSession(candidates, executorName);
 }
 
 export function createConversationControlUseCase(
@@ -702,10 +708,10 @@ export function createConversationControlUseCase(
           'CLI tool call requires a project or a conversation bound to a Workspace project'
         );
       }
-      // 只给项目时续用该项目最近一段未超时、空闲的 CLI 会话；显式会话或 new_session 不走续用。
+      // 只给项目时续用同一执行者在该项目最近一段未超时、空闲的 CLI 会话；显式会话或 new_session 不走续用。
       const reusedConversationId = request.conversation_id || request.new_session
         ? undefined
-        : await findReusableCliToolSession(ports, projectId);
+        : await findReusableCliToolSession(ports, projectId, request.executor_name);
       const conversationId = request.conversation_id
         ?? reusedConversationId
         ?? ports.createConversationId();
@@ -741,8 +747,11 @@ export function createConversationControlUseCase(
           timestamp: ports.now(),
         })
       );
-      // 插件命令的产物写在会话目录；外部调用方要直接读截图和导出文件，回执里给出本机路径。
-      const conversationDirectory = request.tool_name === CONVERSATION_CONTROL_PLUGIN_CLI_TOOL_NAME
+      // 插件或受限 Core 命令的产物写在会话目录；外部调用方要直接读导出文件，回执里给出本机路径。
+      const conversationDirectory = (
+        request.tool_name === CONVERSATION_CONTROL_PLUGIN_CLI_TOOL_NAME
+        || request.tool_name === CONVERSATION_CONTROL_CORE_CLI_TOOL_NAME
+      )
         ? await ports.conversationDirectories.resolveLocalPath(acceptance.conversationId)
         : undefined;
       return {

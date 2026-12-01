@@ -409,12 +409,13 @@ export function initialize() {
       appServerHealth = initializeAppServerHealth({
         ping: () => appServerRuntime.process.ping(),
         readAppServerPid: () => (appServerExited ? undefined : appServerIdentity?.pid),
-        relaunchApp: () => {
-          if (process.env[APP_LAUNCHER_HANDLES_RELAUNCH_ENV] === '1') launcherRelaunchRequested = true;
-          else app.relaunch();
-          void appShutdownLifecycle.requestOrdinaryExit().catch((error) => {
-            logger.error('[App Server] 重新启动应用时退出准备失败:', error);
+        // 重开只在退出已提交后武装：用户为未保存文档选择留下时不能留下一个“下次退出就重开”的标记。
+        relaunchApp: async () => {
+          const outcome = await appShutdownLifecycle.requestOrdinaryExit(() => {
+            if (process.env[APP_LAUNCHER_HANDLES_RELAUNCH_ENV] === '1') launcherRelaunchRequested = true;
+            else app.relaunch();
           });
+          return outcome === 'shutdown_committed';
         },
       });
       const startup = appServerRuntime.start();

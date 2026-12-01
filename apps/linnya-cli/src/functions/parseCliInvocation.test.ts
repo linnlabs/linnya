@@ -138,6 +138,35 @@ describe('parseCliInvocation', () => {
     expect(() => parseCliInvocation(['respond', 'c', '--interaction', 'i', '--submit-file', 'broken.json'], read))
       .toThrow('--submit-file must contain valid JSON');
   });
+  it('plugin_cli 的 --input-file 把本机文本放进 input_files，插件按 conversation:/inputs/<文件名> 读', () => {
+    const files: Record<string, string> = {
+      'work/batch.json': '[{"op":"add","text":"新卡"}]',
+      'args.json': '{"plugin_id":"canvas","argv":["apply","workspace:/a.canvas","--ops-file","conversation:/inputs/batch.json"]}',
+    };
+    const read = (filePath: string) => {
+      const content = files[filePath];
+      if (content === undefined) throw new Error('ENOENT');
+      return content;
+    };
+    expect(parseCliInvocation(['tools', 'call', 'plugin_cli', '--project', 'p',
+      '--args-file', 'args.json', '--input-file', 'work/batch.json'], read)).toMatchObject({
+      request: {
+        args: {
+          plugin_id: 'canvas',
+          argv: ['apply', 'workspace:/a.canvas', '--ops-file', 'conversation:/inputs/batch.json'],
+          input_files: [{ name: 'batch.json', text: '[{"op":"add","text":"新卡"}]' }],
+        },
+      },
+    });
+    expect(() => parseCliInvocation(['tools', 'call', 'write_file', '--project', 'p',
+      '--args-json', '{}', '--input-file', 'work/batch.json'], read)).toThrow('--input-file only applies to tools call plugin_cli');
+    expect(() => parseCliInvocation(['tools', 'call', 'plugin_cli', '--project', 'p',
+      '--args-json', '{"plugin_id":"canvas","argv":[],"input_files":[]}', '--input-file', 'work/batch.json'], read))
+      .toThrow('mutually exclusive');
+    expect(() => parseCliInvocation(['tools', 'call', 'plugin_cli', '--project', 'p',
+      '--args-json', '{"plugin_id":"canvas","argv":[]}', '--input-file', 'missing.json'], read))
+      .toThrow('--input-file must name a readable UTF-8 text file');
+  });
   it('只接受 CLI 工具目录，并要求调用绑定项目或会话', () => {
     expect(parseCliInvocation(['tools', 'list'])).toMatchObject({
       request: { command: 'tools', action: 'list' },

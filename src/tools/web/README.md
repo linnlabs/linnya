@@ -368,7 +368,7 @@ Reader 服务地址与环境变量名由 Web Read 自己的静态服务定义拥
 - R2 已启用三层生产阶梯：本地 HTTP 合格即返回；JS 壳、没有可用正式资源的空正文、质量信号、`network_error`、单跳 `timeout` 与 DOM 规范化失败按需调用一次本地 Chromium；正文为空但已捕获正式资源的 `metadata_only` 是终态，不重复升级；渲染仍不合格或渲染能力失败才调用一次托管兜底。canonical DOM 上的 Readability 异常会跳过机械渲染，直接进入已配置的托管 Reader。整条阶梯 90 秒总预算触发的 `timeout` 仍是终态
 - `text/html` 先由 Cheerio 默认的 WHATWG `parse5` tree builder 规范化成唯一 `html/head/body`，再创建轻量 linkedom DOM；禁止用正则、站点白名单或手工移动第二个 body 修复 tag soup
 - HTML 抽取先用 Readability；失败或明显遗漏时，从 `article/main/[role=main]` 的可访问主区域补取正文，并过滤导航、侧栏、页脚和隐藏节点。Readability 抛错但语义正文已存在时保留正文并记录 warning；完全无正文且没有可用正式资源时才产生 `empty_content` 失败
-- 旧式门户没有声明主区、Readability 正文不足 200 字且没有可用数据表时，从带名称的 ARIA region 中查找公告列表。至少三个不同的详情链接分别和完整日期出现在同一条目，才按来源顺序输出标题、链接与日期。普通菜单、空列表和其他区域的页脚日期不参与补取。
+- 旧式门户和部委列表页没有声明主区、Readability 正文不足 200 字且没有可用数据表时，查找公告列表：带名称的 ARIA region 算一组；没有 region 时，同一容器下同标签、同 class 的并列列表算一组（分页拆成几个 ul 的情况）。取条目最多的一组，至少三个不同的详情链接分别和完整日期出现在同一条目，才按来源顺序输出标题、链接与日期。一行里指向同一地址的多个链接（响应式页面为不同屏宽各放一份）算一条。普通菜单、空列表、条目更少的侧栏列表和页脚日期不参与补取。没有日期的门户首页（如中国政府网首页）仍按正文过短处理。
 - 教程正文中的空自定义元素若声明了示例源文件名，会留下 `embedded_code_pending`。首跳正文已合格但缺代码块时，Desktop 可再渲染一次；同一页实际取得代码块才采用渲染正文，渲染关闭或示例未加载时保留可用的首跳正文。主区 CodeMirror 的已呈现行按顺序转成 Markdown 代码块，保留行间空白和缩进。
 - 没有语义主区域且文章抽取不足时，可选择 `tabular_dom` 窄视图：只保留清理后的叶子数据表（有表头至少两行独立数值、无表头至少三行），保留原行列、空单元格、caption/summary 和显式关联说明，再附已选正文中的表外说明。布局表、空骨架和导航不因原 HTML 表格行数多而获得正文资格；空内容与 JS 壳仍执行质量升级。Readability 残表只有全部数据行对应同一已捕获表时才去掉，不凭共同表头删掉另一张表。不回退整个 body，也不承诺恢复全页脚注或尚未加载的数据
 - 主区域选择与内容表达分离：Readability 选中的 HTML 与语义主区域共用 Turndown 转换为 Markdown，保留来源链接、代码缩进与安全代码围栏语言（仅对 `pre > code` 白名单回填语言类）、KaTeX/MathML 中显式 TeX/LaTeX `<annotation>` 源码（还原为 `$...$` / `$$...$$`，不转义 LaTeX 语法）、有序列表、删除线、图注与图片 alt。质量判定使用可见文字长度，避免链接地址和标记抬高质量信号
@@ -456,7 +456,7 @@ PDF、CSV、XLSX 通过同一安全 GET 取得，限额内自动保存到会话�
 
 Firecrawl `/scrape` 可在未来作为新的 BYOK 第三方网页解析 Provider 接入，与秘塔/Jina 同级；它不是零配置免费能力，也不改变 Linnya 默认的本地读取链路。当前不实现 `web_crawl`；若未来重新评估，多页编排仍必须与单页 `/scrape` 分开设计。
 
-Electron 本地渲染是“外网页不进入产品窗口”原则的唯一例外：隐藏窗无 preload，启用 sandbox/contextIsolation/webSecurity、禁用 Node 集成；独立 session 拒绝权限、弹窗、下载、跨注册域导航和内网/回环子请求；默认通过 `webPreferences.images = false` 关闭 Blink 图片加载（不触发 `img.onerror`），并在 `onBeforeRequest` 取消 `image`/`media`/`font` 请求作为纵深防护，减少内存与带宽消耗同时避免站点 `onerror` 删图丢失图片候选。每次任务采集完成后立即销毁远程页面，manager 只复用隔离 session，并限制并发与 idle 生命周期。浏览器就绪判断采用“主区感知就绪”：主区定义与 Node 侧共享，过滤外围导航/侧栏/弹窗及固定浮层，主区达实质长度（800 字）且高水位静默 700ms 即可提取（不受后台轮询和数字跳动拖死），未达实质长度时允许增长或数据请求在 8 秒上限内续期。就绪后按严格受控预算执行轻量增量滚动（最多 4 步、≤3 秒、主区达 15 万字即停），触发刹车停止时附带 `lazy_content_incomplete`（不复用 `truncated`）。采集触达节点或嵌套上限时附带 `capture_truncated`；这两个标记出现时，返回给模型的说明会明确“页面还有内容没有进入本次结果，列表和表格只是部分，不能据此断定某项不存在”。固定表头/固定列、满屏应用容器的归属与“浮层须真的挡住正文才算访问屏障”的规则见 `src/electron-main/web-render/README.md`。最终在只读克隆副本中按四步固定顺序采集 DOM：① 先判可见登录/人机遮罩并提前返回壁垒；② 保护明确关联的可展开折叠正文与 `<details>`；③ 按 `slot.assignedNodes({ flatten: true })` 展平开放 Shadow DOM 并内联同源正文 `iframe`（按子文档 URL 解析附件与内部相对路径，产出 `inlined_same_origin_iframe` 与有独立 HTTP 地址的 frame 资源，同站跨源 frame 仍只交付链接）；④ 执行计算样式剪枝（不按 `opacity: 0` 删除）与懒加载图片回填，异常时安全回退 `outerHTML`。该能力仅返回裁剪后 HTML、`finalUrl`、主响应事实及受控采集元数据，绝不接纳 JSON-LD `articleBody` 作为正文，不暴露浏览器动作或 IPC 桥。主文档响应头命中访问挑战时，在正文交给页面前取消该响应并以 `access_challenge` 结束，挑战脚本不执行；`LocalRenderProvider` 仍按同一 Web 规则复核并归类为 `captcha`，渲染端的停止只是安全动作，不是分类来源。
+Electron 本地渲染是“外网页不进入产品窗口”原则的唯一例外：隐藏窗无 preload，启用 sandbox/contextIsolation/webSecurity、禁用 Node 集成；独立 session 拒绝权限、弹窗、下载、跨注册域导航和内网/回环子请求；默认通过 `webPreferences.images = false` 关闭 Blink 图片加载（不触发 `img.onerror`），并在 `onBeforeRequest` 取消 `image`/`media`/`font` 请求作为纵深防护，减少内存与带宽消耗同时避免站点 `onerror` 删图丢失图片候选。每次任务采集完成后立即销毁远程页面，manager 只复用隔离 session，并限制并发与 idle 生命周期。浏览器就绪判断采用“主区感知就绪”：主区定义与 Node 侧共享，过滤外围导航/侧栏/弹窗及固定浮层，主区达实质长度（800 字）且高水位静默 700ms 即可提取（不受后台轮询和数字跳动拖死），未达实质长度时允许增长或数据请求在 8 秒上限内续期。就绪后按严格受控预算执行轻量增量滚动（最多 4 步、≤3 秒、主区达 15 万字即停），触发刹车停止时附带 `lazy_content_incomplete`（不复用 `truncated`）。前端应用发完请求后正文仍很短（渲染完成的短页）时返回正文与链接并附 `sparse_rendered_page`，返回给模型的说明会写明页面本身就短、重读不会多出内容。采集触达节点或嵌套上限时附带 `capture_truncated`；这两个标记出现时，返回给模型的说明会明确“页面还有内容没有进入本次结果，列表和表格只是部分，不能据此断定某项不存在”。固定表头/固定列、满屏应用容器的归属与“浮层须真的挡住正文才算访问屏障”的规则见 `src/electron-main/web-render/README.md`。最终在只读克隆副本中按四步固定顺序采集 DOM：① 先判可见登录/人机遮罩并提前返回壁垒；② 保护明确关联的可展开折叠正文与 `<details>`；③ 按 `slot.assignedNodes({ flatten: true })` 展平开放 Shadow DOM 并内联同源正文 `iframe`（按子文档 URL 解析附件与内部相对路径，产出 `inlined_same_origin_iframe` 与有独立 HTTP 地址的 frame 资源，同站跨源 frame 仍只交付链接）；④ 执行计算样式剪枝（不按 `opacity: 0` 删除）与懒加载图片回填，异常时安全回退 `outerHTML`。该能力仅返回裁剪后 HTML、`finalUrl`、主响应事实及受控采集元数据，绝不接纳 JSON-LD `articleBody` 作为正文，不暴露浏览器动作或 IPC 桥。主文档响应头命中访问挑战时，在正文交给页面前取消该响应并以 `access_challenge` 结束，挑战脚本不执行；`LocalRenderProvider` 仍按同一 Web 规则复核并归类为 `captcha`，渲染端的停止只是安全动作，不是分类来源。
 
 #### 5.5.1 正文抽取器合同与差分验证
 
@@ -692,8 +692,7 @@ composition 必须显式传同一 `cacheRuntime`。`WebReadTool` 原样传递读
 - `apps/renderer/domains/conversation/ui/tools/webread/functions/projectWebReadPresentation.test.ts`（仅历史 Resource Web 事件回放）
 - `scripts/benchmark/web-reliability/statistics.test.ts`
 - `scripts/benchmark/web-reliability/read-evaluation.test.ts`
-- `apps/renderer/domains/conversation/services/messageProjection/helpers/knowledgeCitations.spec.ts`
-- `apps/renderer/domains/conversation/ui/tools/knowledge/clipboard/hydrateKnowledgeCitationsToEditorCitationMarks.spec.ts`
+- [会话中的网页与知识库引用复制到编辑器的回归测试](../../../apps/renderer/domains/conversation/features/citation-presentation/__tests__/projectConversationCitationsToEditorHtml.spec.ts)
 
 不纳入本次验收：浏览器交互式检索、用户侧独立“深度研究”入口、旧 Deep Research 的恢复。
 
@@ -741,6 +740,6 @@ pnpm -s benchmark:web-acquisition analyze --batch <批次目录>
 - **Conversation 引用投影**：`src/domains/citation/conversation-presentation.ts`
 - **Renderer message snapshot**：`apps/renderer/domains/conversation/features/citation-presentation/`
 - **Popover**：`apps/renderer/domains/conversation/ui/message/components/citation/ConversationCitationPopover.vue`
-- **编辑器 CitationMark**：`apps/renderer/domains/editor/features/citation/marks/CitationMark.ts`
+- [编辑器 CitationNode](../../../apps/renderer/domains/editor/features/citation/nodes/CitationNode.ts)
 
 网页可靠性基准按可见正文核对字数、关键词和正文断言，链接目的地单独核对。公告列表的定向检查要求日期和详情链接出现在同一条目。Chromium 报告同时列出逐次结果及按去重 URL 统计的稳定覆盖（同一地址的各次读取全部通过）。

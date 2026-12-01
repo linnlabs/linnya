@@ -1,7 +1,7 @@
 import { fork } from 'node:child_process';
 import { closeSync, openSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { ProbeError, repoRoot } from '../definitions/probeContract.mjs';
+import { probeStartupStageMs, ProbeError, repoRoot } from '../definitions/probeContract.mjs';
 import { waitFor } from './cdpClient.mjs';
 
 const entry = fileURLToPath(new URL('../runtime/probeVite.mjs', import.meta.url));
@@ -26,7 +26,7 @@ export async function startIsolatedRenderer({ cacheDir, logPath, port = 5175 }) 
     if (child.connected) child.disconnect();
     await waitFor(() => child.exitCode !== null || child.signalCode !== null || !child.pid, 'Vite 退出', 3_000);
   };
-  const timer = setTimeout(() => ready.reject(new ProbeError('TIMEOUT', 'Vite 未就绪', logPath)), 15_000);
+  const timer = setTimeout(() => ready.reject(new ProbeError('TIMEOUT', 'Vite 未就绪', logPath)), probeStartupStageMs.vite);
   try {
     return { child, url: await ready.promise, close, exited: exited.promise };
   } catch (error) {

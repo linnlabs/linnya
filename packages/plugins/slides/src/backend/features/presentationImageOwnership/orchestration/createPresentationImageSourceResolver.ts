@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseFileLocator } from '@app/schemas/file-locator';
@@ -15,6 +15,7 @@ import type {
 } from '@plugin/slides/backend-engine-core';
 import { createBrushArtworkMaterializationIdentity } from '../../../engine/brushArtwork';
 import {
+  formatBrushArtworkFailureReason,
   normalizeBrushArtworkIntent,
   resolveBrushArtworkPixelSize,
   type BrushArtworkIntent,
@@ -30,7 +31,9 @@ import type {
 import {
   createPresentationBuildFailure,
   PresentationBuildFailureError,
+  projectInternalError,
   type PresentationBuildFailureCode,
+  type PresentationFailureLogger,
 } from '../../presentationBuildFailure';
 
 const CONVERSATION_ROOT_ENV = 'LINNYA_CONVERSATION_ROOT';
@@ -45,6 +48,8 @@ export interface PresentationImageSourceResolverDependencies {
   readonly documentImageAssets: PluginDocumentImageAssetRuntimePort;
   readonly conversationFilePathResolver?: PluginConversationFilePathResolverPort;
   readonly brushArtworkGenerator?: BrushArtworkGeneratorPort;
+  /** Brush 生成失败的完整原因按 referenceId 记在这里；公开报错只给第几页第几幅与关联号。 */
+  readonly failureLogger?: PresentationFailureLogger;
 }
 
 export interface ReadOnlyPresentationImageSourceResolverDependencies {
@@ -89,9 +94,20 @@ function resolveBrushArtworkCandidate(
   } catch (error) {
     failImageResolution(
       'slides.brush.invalid_intent',
-      error instanceof Error ? error.message : 'Brush artwork intent is invalid.',
+      `${describeBrushArtwork(context)} is invalid: ${formatBrushArtworkFailureReason(error)}`,
     );
   }
+}
+
+/**
+ * 报错开头说清是哪一幅：有位置时写“第几页第几幅 Brush”（遍历时按页计数），没有时只说 Brush 画。
+ * 整稿有十几幅画时，作者靠它直接定位，不用逐幅删掉来试。
+ */
+function describeBrushArtwork(context: ImageSourceResolveContext | undefined): string {
+  const location = context?.location;
+  return location
+    ? `Brush artwork ${location.ordinalOfKind} on slide ${location.slideNumber}`
+    : 'The Slides Brush artwork';
 }
 
 function requireDocumentId(context?: ImageSourceResolveContext): string {
@@ -358,10 +374,23 @@ export function createPresentationImageSourceResolver(
         widthPx: candidate.widthPx,
         heightPx: candidate.heightPx,
       });
-    } catch {
+    } catch (error) {
+      // 原因来自 Brush worker（上游报错、编码失败）或隐藏 worker（超时、未就绪），属于未知执行异常：
+      // 按 Slides 构建失败的约定，原文只进宿主日志，公开报错给第几页第几幅与同一个 referenceId。
+      const referenceId = randomUUID();
+      dependencies.failureLogger?.error('slides.brush.render_failed', {
+        referenceId,
+        presentationId,
+        slideNumber: context?.location?.slideNumber ?? null,
+        brushArtworkOrdinal: context?.location?.ordinalOfKind ?? null,
+        widthPx: candidate.widthPx,
+        heightPx: candidate.heightPx,
+        error: projectInternalError(error),
+      });
       failImageResolution(
         'slides.brush.render_failed',
-        'The Slides Brush artwork could not be rendered.',
+        `${describeBrushArtwork(context)} could not be rendered.`,
+        referenceId,
       );
     }
     const adopted = await runDocumentImageOperation(() =>
@@ -505,8 +534,10 @@ async function resolveConversationImagePath(
   );
 }
 
-function failImageResolution(code: PresentationBuildFailureCode, summary: string): never {
-  throw new PresentationBuildFailureError(createPresentationBuildFailure({ code, summary }));
+function failImageResolution(code: PresentationBuildFailureCode, summary: string, referenceId?: string): never {
+  throw new PresentationBuildFailureError(
+    createPresentationBuildFailure({ code, summary, ...(referenceId ? { referenceId } : {}) }),
+  );
 }
 
 async function runDocumentImageOperation<T>(operation: () => Promise<T>): Promise<T> {

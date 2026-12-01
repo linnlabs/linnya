@@ -54,6 +54,10 @@ draft base 必保；存在失败草稿时仍可压缩源码，但暂停资产释
 前端仅保留一个历史 RenderModel 和选中页的一张 bitmap；切页/关闭取消栅格请求并释放 bitmap，
 后端已发出的 IPC 编译结果在关闭后丢弃。详见 [只读预览](../../../renderer/features/presentationHistory/README.md)。
 
+## 给 Agent 的统一版本与源码对比
+
+`PresentationHistoryRuntime.listRetainedForDiff` 返回全量仍保留版本的元数据与 `revisionKind`（`codegen` / `edit` / `restore`），`resolveAndReadDiffPair` 在 `PresentationRevisionScope` 互斥作用域内原子选版并重放两版源码；两者经文档 hook 的 `versionDiff` 能力接入宿主统一 Core CLI（`linnya history` / `linnya diff` 及外部 `core_cli` 工具）。unified line diff 由 `@linnya/text-diff-core` 与 Core 统一计算，而 `slides.manual_edits.v1` 领域摘要由 Slides `versionDiff` 提供；存储补丁编码继续单独服务持久化重放，不耦合展示 Diff。
+
 参见 [后端总览](../../README.md)、[Core 历史规则](../../../../../../../src/domains/document-history/README.md)、
 [文档类型合同](../../../../../../../docs/plugins/guides/05-document-types.md)。
 

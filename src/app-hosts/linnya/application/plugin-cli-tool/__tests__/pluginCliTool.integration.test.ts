@@ -3,13 +3,18 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { RunIdSchema, ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
-import { PluginCliToolStructuredResultSchema, type PluginCliToolResultData } from '@app/schemas';
+import {
+  PluginCliToolStructuredResultSchema,
+  type ConversationExternalSender,
+  type PluginCliToolResultData,
+} from '@app/schemas';
 import { CommandAgentRunIdSchema } from '@app/schemas/commands';
 import type { BackendPluginCliContribution } from '@linnya/plugin-host-contract/backend';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createCommandRunPermissionSnapshot } from 'src/domains/commands/features/permission-settings';
 import { deriveConversationWorkDirectoryIdentity } from 'src/domains/conversation-files';
+import { createConversationFileInputSession } from 'src/app-hosts/linnya/adapters/plugin-file-input';
 import { PluginCliTool } from 'src/tools/commands/plugin_cli';
 import type { ToolContext } from 'src/tools/types';
 import type { ConversationWorkDirectoryAdmissionPort } from '../../conversation-lifecycle';
@@ -71,6 +76,8 @@ function createHarness(input: {
   readonly registration?: BackendPluginCliRegistration;
   readonly permission?: ReturnType<typeof permissionContext>;
   readonly abortSignal?: AbortSignal;
+  /** 运行登记时记下的外部发件人；默认是没报名称的 Linnya CLI。 */
+  readonly externalSender?: ConversationExternalSender | null;
 }) {
   const admissions: string[] = [];
   const admission: ConversationWorkDirectoryAdmissionPort = {
@@ -92,6 +99,9 @@ function createHarness(input: {
       readConversationProjectId: async conversationId => (conversationId === CONVERSATION_ID ? 'project-1' : null),
     },
     conversationAdmission: admission,
+    readExternalSender: runId => (runId === 'run_plugin_cli_tool'
+      ? input.externalSender === undefined ? { entry: 'linnya_cli' } : input.externalSender
+      : null),
     diagnostics: { recordUnexpectedFailure: failure => diagnostics.push(failure) },
     createInvocationId: () => 'invocation-1',
     createCorrelationId: () => 'correlation-1',
@@ -174,6 +184,131 @@ describe('plugin_cli 工具：外部命令行调用已启用插件的命令', ()
     // 本机绝对路径只在后端流转，不进入会落库、会进前端的工具结果。
     expect(JSON.stringify(data)).not.toContain(conversationRoot);
     await expect(fsp.readFile(path.join(conversationRoot, 'slides-renders', 'slide-01.jpg'), 'utf8')).resolves.toBe('jpeg');
+  });
+
+  it('输入文件先写进会话目录的 inputs/，插件按 conversation:/ 读到；执行者名称随调用交给插件', async () => {
+    const conversationRoot = await createConversationRoot();
+    await fsp.mkdir(path.join(conversationRoot, 'inputs'));
+    await fsp.writeFile(path.join(conversationRoot, 'inputs', 'batch.json'), '[{"old":true}]');
+    const seen: { text?: string; sender?: unknown } = {};
+    const registration = registerCli({
+      prepare(prepareInput) {
+        expect(prepareInput.argv).toEqual(['apply', '--ops-file', 'conversation:/inputs/batch.json']);
+        return {
+          status: 'ready',
+          plan: {
+            access: {
+              internalDataAccess: 'write',
+              conversationFiles: 'read',
+              externalFiles: 'denied',
+              network: 'denied',
+              guiControl: 'denied',
+              localIpcControl: 'denied',
+            },
+            execute: async context => {
+              seen.text = await fsp.readFile(path.join(conversationRoot, 'inputs', 'batch.json'), 'utf8');
+              seen.sender = context.externalSender;
+              return { exitCode: 0, stdout: '{"ok":true}\n', stderr: '' };
+            },
+          },
+        };
+      },
+    });
+    const harness = createHarness({
+      conversationRoot,
+      registration,
+      externalSender: { entry: 'linnya_cli', name: 'Claude Code' },
+    });
+
+    await harness.run({
+      plugin_id: 'slides',
+      argv: ['apply', '--ops-file', 'conversation:/inputs/batch.json'],
+      input_files: [{ name: 'batch.json', text: '[{"op":"add","text":"新卡"}]' }, { name: 'note.md', text: '# 说明' }],
+    });
+
+    // 同名整份替换，插件读到的是这次交来的内容；其他输入并排写入，不留临时文件。
+    expect(seen.text).toBe('[{"op":"add","text":"新卡"}]');
+    expect(seen.sender).toEqual({ entry: 'linnya_cli', name: 'Claude Code' });
+    expect((await fsp.readdir(path.join(conversationRoot, 'inputs'))).sort()).toEqual(['batch.json', 'note.md']);
+  });
+
+  it('只读档的运行不能交输入文件，拒绝发生在写盘与插件执行之前', async () => {
+    const conversationRoot = await createConversationRoot();
+    const execute = vi.fn();
+    const registration = registerCli({
+      prepare: () => ({
+        status: 'ready',
+        plan: {
+          access: {
+            internalDataAccess: 'required',
+            conversationFiles: 'none',
+            externalFiles: 'denied',
+            network: 'denied',
+            guiControl: 'denied',
+            localIpcControl: 'denied',
+          },
+          execute,
+        },
+      }),
+    });
+    const harness = createHarness({ conversationRoot, registration, permission: permissionContext({ level: 'read_only' }) });
+
+    await expect(harness.run({
+      plugin_id: 'slides',
+      argv: ['read'],
+      input_files: [{ name: 'batch.json', text: '[]' }],
+    })).rejects.toThrow(/permission_denied .*Writing input files requires write access/u);
+    expect(execute).not.toHaveBeenCalled();
+    await expect(fsp.access(path.join(conversationRoot, 'inputs'))).rejects.toThrow();
+  });
+
+  it('输入文件名只能是普通文件名，带目录的在进入会话目录准入前就是参数错误', async () => {
+    const conversationRoot = await createConversationRoot();
+    const prepare = vi.fn();
+    const harness = createHarness({ conversationRoot, registration: registerCli({ prepare }) });
+
+    for (const name of ['../escape.json', 'nested/batch.json', '.hidden', '..']) {
+      await expect(harness.run({ plugin_id: 'slides', argv: [], input_files: [{ name, text: '' }] }))
+        .rejects.toThrow(/plugin_cli input_files\.0\.name: input file name must be a plain file name/u);
+    }
+    await expect(harness.run({
+      plugin_id: 'slides',
+      argv: [],
+      input_files: [{ name: 'a.json', text: '' }, { name: 'a.json', text: '' }],
+    })).rejects.toThrow(/input file names must be unique/u);
+    expect(harness.admissions).toEqual([]);
+    expect(prepare).not.toHaveBeenCalled();
+    expect(await fsp.readdir(conversationRoot)).toEqual([]);
+  });
+
+  it('inputs/ 被换成指向会话目录外的链接时不写入，异常只进宿主诊断', async () => {
+    const conversationRoot = await createConversationRoot();
+    const outside = await createConversationRoot();
+    await fsp.symlink(outside, path.join(conversationRoot, 'inputs'));
+    const execute = vi.fn();
+    const registration = registerCli({
+      prepare: () => ({
+        status: 'ready',
+        plan: {
+          access: {
+            internalDataAccess: 'none',
+            conversationFiles: 'read',
+            externalFiles: 'denied',
+            network: 'denied',
+            guiControl: 'denied',
+            localIpcControl: 'denied',
+          },
+          execute,
+        },
+      }),
+    });
+    const harness = createHarness({ conversationRoot, registration });
+
+    await expect(harness.run({ plugin_id: 'slides', argv: ['apply'], input_files: [{ name: 'batch.json', text: '[]' }] }))
+      .rejects.toThrow(/runtime_failure .*Reference: correlation-1/u);
+    expect(execute).not.toHaveBeenCalled();
+    expect(await fsp.readdir(outside)).toEqual([]);
+    expect(harness.diagnostics).toEqual([expect.objectContaining({ stage: 'write_input_files' })]);
   });
 
   it('内部数据访问关闭时，在打开数据库之前拒绝', async () => {
@@ -399,5 +534,91 @@ describe('plugin_cli 工具：外部命令行调用已启用插件的命令', ()
     await expect(harness.run({ plugin_id: 'Slides', argv: [] })).rejects.toThrow(/plugin_cli plugin_id/u);
     await expect(harness.run({ plugin_id: 'slides', argv: ['a\0b'] })).rejects.toThrow(/NUL/u);
     expect(harness.admissions).toEqual([]);
+  });
+
+  it('stageConversationFile 复用外层已获取的会话目录 admission，不会在非可重入锁上死锁', async () => {
+    const conversationRoot = await createConversationRoot();
+    const temporaryDirectory = path.join(conversationRoot, 'temp-stage');
+    await fsp.mkdir(temporaryDirectory, { recursive: true });
+    let admissionCount = 0;
+    const activeConversations = new Set<string>();
+    const nonReentrantAdmission: ConversationWorkDirectoryAdmissionPort = {
+      async withAdmission(request, admitted) {
+        const key = String(request.conversationId);
+        if (activeConversations.has(key)) {
+          throw new Error(`Re-entrant admission deadlock detected for ${key}`);
+        }
+        admissionCount += 1;
+        activeConversations.add(key);
+        try {
+          return await admitted({
+            identity: deriveConversationWorkDirectoryIdentity(CONVERSATION_ID),
+            absolutePath: conversationRoot,
+            status: 'existing',
+          });
+        } finally {
+          activeConversations.delete(key);
+        }
+      },
+    };
+
+    const registration = registerCli({
+      prepare: () => ({
+        status: 'ready',
+        plan: {
+          access: {
+            internalDataAccess: 'none',
+            conversationFiles: 'read',
+            externalFiles: 'denied',
+            network: 'denied',
+            guiControl: 'denied',
+            localIpcControl: 'denied',
+          },
+          async execute(context) {
+            const staged = await context.stageConversationFile?.('conversation:/inputs/batch.json');
+            if (!staged) throw new Error('Expected stageConversationFile');
+            const body = await fsp.readFile(staged.file.path, 'utf8');
+            return { exitCode: 0, stdout: body, stderr: '' };
+          },
+        },
+      }),
+    });
+
+    const runtime = createPluginCliToolRuntime({
+      dependencies: {
+        resolveCli: pluginId => (pluginId === registration.pluginId ? registration : undefined),
+        internalDataContext: Object.freeze({}),
+        createConversationInput: ({ conversationId, signal, admittedRoot }) =>
+          createConversationFileInputSession({
+            conversationId,
+            signal,
+            admission: nonReentrantAdmission,
+            temporaryDirectory,
+            ...(admittedRoot !== undefined ? { admittedRoot } : {}),
+          }),
+      },
+      conversationAdmission: nonReentrantAdmission,
+      readExternalSender: () => ({ entry: 'linnya_cli' }),
+      diagnostics: { recordUnexpectedFailure: failure => { throw failure.error; } },
+      createInvocationId: () => 'invocation-nonreentrant',
+      createCorrelationId: () => 'correlation-nonreentrant',
+    });
+
+    const output = await new PluginCliTool().run(
+      {
+        plugin_id: 'slides',
+        argv: ['apply'],
+        input_files: [{ name: 'batch.json', text: '{"ok":true}\n' }],
+      },
+      {
+        conversationId: CONVERSATION_ID,
+        runId: RunIdSchema.parse('run_plugin_cli_tool'),
+        parentToolCallId: ToolCallIdSchema.parse('call_plugin_cli_tool'),
+        commandRunPermission: permissionContext(),
+        pluginCliToolRuntime: runtime,
+      },
+    );
+    expect(parseData(output)).toMatchObject({ exit_code: 0, stdout: '{"ok":true}\n' });
+    expect(admissionCount).toBe(1);
   });
 });

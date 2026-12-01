@@ -1,8 +1,9 @@
 import { randomBytes } from 'node:crypto';
-import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { formatConversationFileLocator } from '@app/schemas';
 import { inspectNodePhysicalRegularFile } from '../../../adapters/file-read';
+import { ensureConversationSubdirectory } from '../../../adapters/conversation-subdirectory';
 import { PhysicalFileReadError, resolveConversationFilePath } from '../../file-read';
 
 /** Core CLI 处理出的图片都放这里，和 Agent 下载素材的推荐位置一致，引用时写 `conversation:/assets/...`。 */
@@ -29,10 +30,6 @@ export async function readConversationFont(root: string, reference: string, sign
   }
 }
 
-export class ConversationAssetWriteError extends Error {
-  readonly name = 'ConversationAssetWriteError';
-}
-
 /** 文件名取原图名（只留字母、数字、下划线和连字符），加操作名和随机后缀，不会撞上已有文件。 */
 function assetFileName(stem: string, operation: string, extension: string): string {
   const base = path.basename(stem, path.extname(stem))
@@ -44,7 +41,8 @@ function assetFileName(stem: string, operation: string, extension: string): stri
 
 /**
  * 写进工作目录的 `assets/`，返回 conversation locator。
- * `assets` 若是符号链接或不是文件夹就拒绝，文件独占创建：预先放好的链接不能把写入带到工作目录外。
+ * `assets` 若是符号链接或不是文件夹就拒绝（UnsafeConversationSubdirectoryError），文件独占创建：
+ * 预先放好的链接不能把写入带到工作目录外。
  */
 export async function writeConversationAsset(input: {
   readonly root: string;
@@ -54,16 +52,7 @@ export async function writeConversationAsset(input: {
   readonly bytes: Uint8Array;
   readonly signal: AbortSignal;
 }): Promise<string> {
-  const directory = path.join(input.root, ASSET_DIRECTORY);
-  try {
-    const stat = await lstat(directory);
-    if (stat.isSymbolicLink() || !stat.isDirectory()) {
-      throw new ConversationAssetWriteError(`${ASSET_DIRECTORY}/ 不是工作目录里的普通文件夹`);
-    }
-  } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
-    await mkdir(directory);
-  }
+  const directory = await ensureConversationSubdirectory(input.root, ASSET_DIRECTORY);
   const name = assetFileName(input.stem, input.operation, input.extension);
   await writeFile(path.join(directory, name), input.bytes, { flag: 'wx', mode: 0o600, signal: input.signal });
   return formatConversationFileLocator(`${ASSET_DIRECTORY}/${name}`);

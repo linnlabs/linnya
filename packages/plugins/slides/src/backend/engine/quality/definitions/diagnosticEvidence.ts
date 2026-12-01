@@ -180,7 +180,8 @@ export const FontDeliveryEvidenceSchema = z.object({
 export const DirectionCarryThroughEvidenceSchema = z.object({
   kind: z.literal('direction_carry_through'),
   aspect: z.enum(['background', 'font', 'color', 'excluded_hue', 'image_palette']),
-  cardId: z.string().trim().min(1),
+  /** 方向来源：手法卡的 cardId 或灵感编号。 */
+  directionId: z.string().trim().min(1),
   declared: z.array(z.string().trim().min(1)).min(1),
   observed: z.array(z.string().trim().min(1)).min(1),
   firstAffectedSlide: z.number().int().positive(),

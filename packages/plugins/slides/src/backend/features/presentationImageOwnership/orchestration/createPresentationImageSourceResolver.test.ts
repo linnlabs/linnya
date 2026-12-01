@@ -16,6 +16,9 @@ import type {
   PresentationImageBinding,
   PresentationImageBindingRepositoryPort,
 } from '../definitions/presentationImageBinding';
+import type { DeckSpec, FreeformElement } from '@plugin/slides/shared';
+import { resolveImageSources } from '../../../engine/assets/imageSourceResolver';
+import { PresentationBuildFailureError, type PresentationBuildFailure } from '../../presentationBuildFailure';
 import {
   createPresentationImageSourceResolver,
   createReadOnlyPresentationImageSourceResolver,
@@ -223,6 +226,72 @@ describe('createPresentationImageSourceResolver', () => {
     expect(brushArtworkGenerator.generateBrushArtwork).toHaveBeenCalledTimes(2);
     expect(documentImageAssets.adoptImageBytes).toHaveBeenCalledTimes(2);
     expect(documentImageAssets.readOwnedImage).toHaveBeenCalledOnce();
+  });
+
+  it('整稿里一幅 Brush 生成失败时，报错说清是第几页第几幅，原始原因按关联号进宿主日志', async () => {
+    let calls = 0;
+    const brushArtworkGenerator = {
+      generateBrushArtwork: vi.fn(async (request: BrushArtworkRenderRequest) => {
+        calls += 1;
+        if (calls === 3) throw new Error('Hidden worker request timed out: slides-brush after 30000ms.');
+        return { bytes: new Uint8Array([1, 2, 3]), widthPx: request.widthPx, heightPx: request.heightPx };
+      }),
+    };
+    const failureLogger = { error: vi.fn() };
+    const resolver = createPresentationImageSourceResolver({
+      bindingRepository: createBindingRepository(),
+      documentImageAssets,
+      brushArtworkGenerator,
+      failureLogger,
+    });
+    const brush = (seed: number): BrushArtworkSourceRef => ({
+      kind: 'brush_artwork',
+      seed,
+      backgroundColor: '#FFF4DC',
+      quality: 'draft',
+      layers: [{
+        fill: { kind: 'watercolor', color: '#A63D2F' },
+        marks: [{ type: 'ellipse', center: [50, 50], radiusX: 32, radiusY: 24 }],
+      }],
+    });
+    const image = (seed: number, x: number): FreeformElement => ({
+      type: 'image',
+      position: { x, y: 1, w: 3, h: 2 },
+      src: brush(seed),
+    });
+    const deckSpec: DeckSpec = {
+      title: 'Brush deck',
+      layout: '16x9',
+      slides: [
+        { slideNumber: 1, spec: { type: 'freeform', elements: [image(1, 1)] } },
+        // 第 2 页：第一幅成功，第二幅（放在分组里）超时。
+        { slideNumber: 2, spec: { type: 'freeform', elements: [
+          image(2, 1),
+          { type: 'group', position: { x: 5, y: 1, w: 4, h: 3 }, children: [image(3, 5)] },
+        ] } },
+      ],
+    };
+
+    let failure: PresentationBuildFailure | undefined;
+    try {
+      await resolveImageSources(deckSpec, resolver, { documentId: 'presentation-1' });
+    } catch (error) {
+      if (!(error instanceof PresentationBuildFailureError)) throw error;
+      failure = error.failure;
+    }
+    // 公开报错只说是哪一幅：未知执行异常的原文不进 summary（Slides 构建失败约定），用 referenceId 关联日志。
+    expect(failure).toMatchObject({
+      code: 'slides.brush.render_failed',
+      summary: 'Brush artwork 2 on slide 2 could not be rendered.',
+      referenceId: expect.any(String),
+    });
+    expect(failureLogger.error).toHaveBeenCalledWith('slides.brush.render_failed', expect.objectContaining({
+      referenceId: failure?.referenceId,
+      presentationId: 'presentation-1',
+      slideNumber: 2,
+      brushArtworkOrdinal: 2,
+      error: expect.objectContaining({ message: 'Hidden worker request timed out: slides-brush after 30000ms.' }),
+    }));
   });
 
   it('只读重放直接使用历史自包含 data URI，且不执行接管写入', async () => {

@@ -49,7 +49,7 @@ export function formatDirectionDrawForAgent(draw: DirectionDraw): string {
       : []),
     '3. 手法要贯彻到每一页，包括图表系列色、表格表头、页眉页码；inspect 会逐页对照背景、字体与颜色，中途换回别的底色或字体会被报出来。',
     '4. 手法只决定表达方式，内容要求、数据核对、字号下限与已有设计规则不变。',
-    `5. 如果这个手法明显不适合本稿内容，再调用 ppt_direction 并在 rejected 里写明 cardId "${card.id}" 与理由；不要因为不熟悉就退回。`,
+    `5. 如果这个手法明显不适合本稿内容，再调用 ppt_direction 并在 rejected 里写明 id "${card.id}" 与理由；不要因为不熟悉就退回。`,
   ];
   return lines.join('\n');
 }

@@ -6,7 +6,7 @@
 
 ## 从快照到回归
 
-1. `pnpm -s probe up --size 1400x900` 启动或复用当前 worktree 的 `default` 实例。就绪以首屏出现且 Renderer 插件加载结束为准，加载失败时结果带 `pluginLoad: "failed"`。用 `--name <实例>` 并行验证其他场景。结果中的 `viewport` 是启动时实测的内容区尺寸。如果窗口最小尺寸等约束调整了请求值，`sizeAdjusted` 为 `true`，原请求保存在 `options`。
+1. `pnpm -s probe up --size 1400x900` 启动或复用当前 worktree 的 `default` 实例。就绪以首屏出现且 Renderer 插件加载结束为准，加载失败时结果带 `pluginLoad: "failed"`。启动按阶段计时：Vite、Electron 进程、调试端口、Renderer 连接与 Desktop 就绪各有上限（`definitions/probeContract.mjs` 的 `probeStartupStageMs`），超时报出是哪一步；`up` 的总等待由这些上限相加，不会比看管进程先放弃。用 `--name <实例>` 并行验证其他场景。结果中的 `viewport` 是启动时实测的内容区尺寸。如果窗口最小尺寸等约束调整了请求值，`sizeAdjusted` 为 `true`，原请求保存在 `options`。
 2. 已知 ID 时用 `pnpm -s probe open <ID>` 直接打开对话、文档或项目，省去在界面里逐层寻找。`pnpm -s probe snapshot --grep 设置` 只看相关几行；知道文字时目标直接写 `text=设置`。按返回的 `@n…` 执行 `click`、`hover`，或用 `shot @n… --pad 8` 截取局部。页面刷新后重新取引用。
 3. `pnpm -s probe wait --selector '.project-overview' --state visible` 等业务条件成立。看动画结束画面用 `wait --settle`，看过程用 `record`。
 4. 拖动验收用 `drag --by 80,0 --steps 8 --sample '<求值表达式>' --expect-follow x`。表达式返回分隔线或目标的 CSS 像素坐标，探针比较每一步的值与指针位移。
@@ -20,7 +20,7 @@
 | --- | --- |
 | `up` / `restart` | `--name <实例>`、`--window hidden\|inactive\|visible`、`--mode dev\|bundled`、`--size 1400x900`、`--fresh`、`--no-build`。默认 `dev` 加载当前工作区的开发插件。仅在停止后用 `up --fresh` 清空隔离数据。用 `restart` 应用新启动选项。 |
 | `LINNYA_PROBE_BUNDLED_PLUGIN_ROOT=<目录> up` | 用指定目录代替 `extraResources/plugins` 作为随包插件来源，验收不随包分发的插件（例如从插件市场远程安装）。目录结构与 `extraResources/plugins` 相同；配合 `LINNYA_DEV_PLUGIN_CATALOG_*` 与 `scripts/e2e/plugin-remote/serve-dev-plugin-catalog.mjs` 使用。 |
-| `up --clone-data <目录>` | 停止状态下把一份 Linnya 数据目录（含 `workspace/workspace.sqlite`，如 `_dev_data`）以 APFS 写时复制克隆进实例，替换实例原有 Workspace。同卷克隆瞬时完成，几乎不占空间。只读源目录，不打开源库。跳过基准结果、对话工作目录、日志、缓存与运行锁。模型凭据在 Electron profile 里，不随数据克隆，克隆实例里用户配置的模型显示缺少凭据；需要真实模型的 Agent 试跑在日常开发实例里做。源库正在写入时在副本上做 `quick_check`，不一致则报 `CLONE_INCONSISTENT`。 |
+| `up --clone-data <目录>` | 停止状态下把一份 Linnya 数据目录（含 `workspace/workspace.sqlite`，如 `_dev_data`）以 APFS 写时复制克隆进实例，替换实例原有 Workspace；归 AppData 根的会话附件与受管图片（`ConversationAttachments/`）、`config/`、`skills/` 和开发数据状态文件放进实例的 `_dev_data/`，引用图片的文稿才能打开。同卷克隆瞬时完成，几乎不占空间。只读源目录，不打开源库。跳过基准结果、对话工作目录、日志、缓存与运行锁。模型凭据在 Electron profile 里，不随数据克隆，克隆实例里用户配置的模型显示缺少凭据；需要真实模型的 Agent 试跑在日常开发实例里做。源库正在写入时在副本上做 `quick_check`，不一致则报 `CLONE_INCONSISTENT`。 |
 | `open` | `open <ID>` 只读查询实例数据库，识别对话、文档或项目，再通过 Vite 取 Renderer 正在使用的导航端口打开，与用户点击走同一条链。`open assistant` 回到 Linnya 助手，`open <ID> --overview` 打开该对象所在项目的概览。仅 `--mode dev`。 |
 | `status` / `stop` | `status --all` 列出当前 worktree 的实例。状态含 CDP、Vite、API 端口、日志位置和 `workspaceDb`（实例 Workspace 数据库，只读核对数据时用；`up` 结果里也有）。停止会先关 Desktop 再关 Vite。 |
 | `prune` | `prune [--older-than <天数>] [--dry-run]` 手动回收当前 worktree 的旧实例，规则与 `up` 的自动回收相同，默认 3 天；`--dry-run` 只列出将回收的实例、归档与锁文件，不改动。作用于整个 worktree，不接受 `--name`。输出一行 JSON：`removed`（实例、闲置天数、占用字节、归档路径）、`kept`（保留原因 `recent` / `running` / `lock-held` / `starting` / `target`）、`expiredArtifacts`、`staleLocks`、`reclaimedBytes`、`errors`。 |

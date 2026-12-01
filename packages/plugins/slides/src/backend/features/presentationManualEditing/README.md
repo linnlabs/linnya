@@ -41,6 +41,8 @@ The repository marks these revisions with no current PPTX artifact. Proven-equiv
 
 Expected validation, build and conflict outcomes return the shared `SlidesManualEditCommandResult` union; unexpected infrastructure failures still propagate to the IPC envelope. `CodegenDeckBuilder` preserves stale-base, stale-source, draft and command-receipt exceptions raised by the final repository transaction, so the runtime can map races discovered at commit time to the same explicit conflict union instead of misreporting them as persistence build failures.
 
+`readManualEditsFromDeckSource` reads the same literal through the same locator and strict codec without writing. `diffManualEdits` compares two such values by `slideKey` and `editKey` (targets, additions and paint order) and reports added, removed or changed entries with their before/after values; key order does not count as a change. Because `manualEdits` holds current values rather than an operation log, the result is the net change between two revisions, not every step the user took. The Slides CLI `diff` command uses both to tell an external Agent what was changed in the editor.
+
 The Renderer reaches this flow only through `slides:manual-edit`. The backend parser rejects unknown fields, invalid author keys, non-finite translations/sizes, invalid colors/font sizes, malformed revision snapshots and non-UUID command IDs before coordinator logic runs.
 
 ## End-to-end trace

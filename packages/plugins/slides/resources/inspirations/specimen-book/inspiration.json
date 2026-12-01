@@ -1,0 +1,20 @@
+{
+  "id": "specimen-book",
+  "version": 1,
+  "name": "博物标本册",
+  "summary": "像一本自然课的标本册：白纸、靛蓝编号和竖排标题，照片两角压着胶带，配标本签、斜体学名和引线标注。",
+  "family": "art",
+  "scenarios": {
+    "teaching": 3,
+    "culture": 1,
+    "academic": 1,
+    "personal": 1
+  },
+  "boldness": 1,
+  "imageUse": "some",
+  "accent": "fixed",
+  "covers": [
+    { "id": "label", "name": "标本签封面", "slideKey": "cover" },
+    { "id": "diagram", "name": "引线图解封面", "slideKey": "cover-diagram" }
+  ]
+}

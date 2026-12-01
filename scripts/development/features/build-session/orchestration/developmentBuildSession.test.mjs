@@ -34,12 +34,59 @@ describe('开发构建会话', () => {
     const run = runDevelopmentBuildGraph(tasks, task => {
       started.push(task.id);
       return { ready: task.id === 'schemas' ? schema.promise : Promise.resolve() };
-    });
+    }, { concurrency: Number.POSITIVE_INFINITY });
     await Promise.resolve();
     expect(started).toEqual(['schemas', 'runtime']);
     schema.resolve();
     await run;
     expect(started).toEqual(['schemas', 'runtime', 'backend', 'plugin']);
+  });
+
+  it('首轮构建不超过并行上限；就绪后名额让给下一个，等依赖的节点不占名额', async () => {
+    const builds = new Map();
+    const started = [];
+    const tasks = [
+      { id: 'schemas' }, { id: 'runtime' }, { id: 'wasm' },
+      { id: 'backend', dependencies: ['schemas'] },
+    ];
+    const run = runDevelopmentBuildGraph(tasks, task => {
+      started.push(task.id);
+      const build = Promise.withResolvers();
+      builds.set(task.id, build);
+      return { ready: build.promise };
+    }, { concurrency: 2 });
+    const settle = () => new Promise(resolve => setImmediate(resolve));
+    await settle();
+    // backend 在等 schemas，不占名额；第三个独立构建要排队。
+    expect(started).toEqual(['schemas', 'runtime']);
+    builds.get('runtime').resolve();
+    await settle();
+    expect(started).toEqual(['schemas', 'runtime', 'wasm']);
+    builds.get('schemas').resolve();
+    await settle();
+    expect(started).toEqual(['schemas', 'runtime', 'wasm', 'backend']);
+    builds.get('wasm').resolve();
+    builds.get('backend').resolve();
+    await run;
+  });
+
+  it('只构建时提前释放 watcher：首轮成功后进程退出，不算构建失败', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'linnya-dev-build-'));
+    const scope = createDevelopmentProcessScope();
+    let failure;
+    void scope.failure.then(error => { failure = error; });
+    try {
+      const script = path.join(root, 'watch.cjs');
+      await writeFile(script, "process.send({type:'build-ready'}); process.on('message', message => { if (message.type === 'stop') process.exit(0); });");
+      const build = scope.start({ id: 'watch', cwd: root, file: script, args: [], watch: true });
+      await build.ready;
+      await expect(build.release()).resolves.toBeUndefined();
+      await new Promise(resolve => setImmediate(resolve));
+      expect(failure).toBeUndefined();
+    } finally {
+      await scope.stop();
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it('编译失败不会放行消费者，也不接受磁盘上的旧文件作为 ready', async () => {
@@ -53,7 +100,7 @@ describe('开发构建会话', () => {
       await expect(runDevelopmentBuildGraph([
         { id: 'compile', cwd: root, file: script, args: [], watch: true },
         { id: 'electron', dependencies: ['compile'] },
-      ], task => { started.push(task.id); return scope.start(task); })).rejects.toThrow('首次构建失败');
+      ], task => { started.push(task.id); return scope.start(task); }, { concurrency: Number.POSITIVE_INFINITY })).rejects.toThrow('首次构建失败');
       expect(started).toEqual(['compile']);
     } finally {
       await scope.stop();

@@ -7,7 +7,7 @@
 | 题材 | 主要素材 | 注意 |
 |---|---|---|
 | 品牌、发布、营销 | 产品图、场景图、去背主体、质感背景、装饰字 | 先用用户提供的素材；不编造 logo、评价和数据 |
-| 文化、历史、博物 | 文物和书画实物、拓片、古籍书影、纹样、书法字 | 逐件署名；书法字体见 [`style-cultural-imagery.md`](./style-cultural-imagery.md) |
+| 文化、历史、博物 | 文物和书画实物、拓片、古籍书影、纹样、书法字 | 逐件署名；书法字体见 [`cli.md`](./cli.md#书法标题字) |
 | 科学、技术、课件 | 准确的图解、实验和显微照片、数据图 | 准确第一；图解用原生形状或 Path 画 |
 | 投研、咨询、汇报 | 图表、少量现场或产品照片 | 拿数据自己画，数字写清来源，不截别人的图表 |
 | 知识卡片、方法论 | 简单图标、示意图、大数字 | 一份稿只用一种线宽和风格；图标画能看出来的东西，例如灯泡，而不是“创意” |
@@ -20,7 +20,7 @@
 
 | 要什么图 | 原件在谁手里 | 注意 |
 |---|---|---|
-| 文物、书画、古籍 | 收藏它的馆 | 先查这件东西藏在哪，再去那家馆的官网或数字文物库找；海外馆见 [`style-cultural-imagery.md`](./style-cultural-imagery.md#素材) |
+| 文物、书画、古籍 | 收藏它的馆 | 先查这件东西藏在哪，再去那家馆的官网或数字文物库找；海外馆的开放接口见下文 |
 | 具体产品与设备 | 厂商的新闻中心或媒体资料包 | 一般允许介绍性使用、要注明来源；不暗示厂商背书；分清实拍和渲染图 |
 | 设施与工程 | 运营方、行业协会、政府部门 | 美国联邦机构的图多为公有领域，个别图库另有署名格式 |
 | 自然现象、天气、卫星图 | 科研与气象机构 | NASA、NOAA 多为公有领域，其他机构逐家看条款 |
@@ -35,6 +35,18 @@
 - **原件方的网站**：用 `web_search` 以原件方的语言搜，例如“馆名 + 器名”“厂商 + 型号 + 新闻图片”。再用 `web_read` 读藏品页或新闻页，结果会列出页面上的大图、图注、署名和页面版权声明。
 - **下载和看图**：图片地址交给 `web_read` 下载，回执里带着当时记下的来源；模型能看图时，用 `read_file` 读下载的文件，逐张看清楚再选。
 - 也可以在 Shell 里直接调用公开的接口（例如 NASA Image Library `https://images-api.nasa.gov/search?q=<词>&media_type=image`）。下载到 `assets/` 再引用，见 SKILL.md 的资产路径说明。
+
+### 博物馆开放接口
+
+几家海外馆和 Commons 的开放接口，图都可商用。搜不到高质量原图时换一件器物，不要硬用低清图。
+
+| 来源 | 查询 | 逐件核对字段 |
+|---|---|---|
+| Cleveland Museum of Art | `https://openaccess-api.clevelandart.org/api/artworks/?q=<词>&cc0=1&has_image=1&limit=20` | `share_license_status` 为 `CC0`；图在 `images.print.url` |
+| The Met | `https://collectionapi.metmuseum.org/public/collection/v1.1/search?hasImages=true&isPublicDomain=true&q=<词>&limit=20`，再取 `/public/collection/v1/objects/<id>` | `isPublicDomain` 为 true；图在 `primaryImage` |
+| Wikimedia Commons | `https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url\|extmetadata&titles=File:<文件名>` | `extmetadata.LicenseShortName`；`Artist`、`Credit` 写进出处。CC BY / BY-SA 必须署名，NC、ND 不用；壁画、雕塑的现代照片常被错标为公有领域，能在博物馆源找到同一件时优先用博物馆源 |
+
+博物馆照片边缘常带色卡、比例尺或编号牌，画作常带绢纸裱边，进稿前用 `crop` 裁掉（量法见 [`cli.md`](./cli.md#素材处理linnya-image) 的 `trim`、`grid`）。
 
 ### 纹样和装饰
 

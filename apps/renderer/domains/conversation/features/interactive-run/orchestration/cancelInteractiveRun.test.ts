@@ -69,6 +69,7 @@ describe('cancelInteractiveRun', () => {
           execution_id: 'execution-1',
           status: 'awaiting_user',
           lane: 'foreground',
+          started_at: 1_000,
           pending_interaction: {
             interaction_id: 'interaction-1',
             run_id: 'run-1',

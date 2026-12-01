@@ -8,7 +8,7 @@
  */
 
 import type { FlattenedBlock } from '@app/schemas';
-import { computePlainTextDiff, type TextDiffSegment } from '../../../../../shared/utils/diffUtils';
+import { computePlainTextDiff, type PlainTextDiffSegment } from '@linnya/text-diff-core';
 import { maskMarkdownCitationTokens } from '../../../../citation';
 import type { MarkdownPendingRevisionLike } from '../../pending-revisions';
 
@@ -30,7 +30,7 @@ export type BlockPendingDiff = {
   /** 新文本（pending.new_markdown；delete 时通常为空字符串） */
   newText: string;
   /** 纯文本级 diff 片段列表，仅包含 insert/delete，不包含 equal 片段 */
-  segments: TextDiffSegment[];
+  segments: PlainTextDiffSegment[];
 };
 
 /**

@@ -25,10 +25,10 @@ Agent
 | 入口 | 使用者 | 启动方式 | 数据与输出 |
 | --- | --- | --- | --- |
 | Agent facade | Agent | 父 Shell 启动极小 native client，再回到当前 App bridge | 继承父 Shell 权限；受管 conversation 输出 |
-| `plugin_cli` 工具 | 经 `linnya tools call` 的外部 Agent | 无模型 Flow 运行中的工具调用，回到同一份 App 内执行规则 | 取该运行冻结的权限；受管 conversation 输出；声明 `hostInference` 的命令拒绝 |
+| `plugin_cli` 工具 | 经 `linnya tools call` 的外部 Agent | 无模型 Flow 运行中的工具调用，回到同一份 App 内执行规则 | 取该运行冻结的权限；受管 conversation 输出；输入文件经 `input_files` 先写到 `conversation:/inputs/`；声明 `hostInference` 的命令拒绝 |
 | standalone `entry.command` | 人、开发脚本、CI | manifest command mode，可启动独立 Electron/Node host | 显式 DB/output；自己的只读 adapter |
 
-App 内的两个入口（Agent facade 与 `plugin_cli`）共用 Host 的同一份执行规则，插件不区分调用方，见 [Plugin CLI bridge](../../../src/app-hosts/linnya/application/plugin-cli-shell-bridge/README.md#共享执行规则)。插件报告产物时把 `conversation:/` 定位符作为 JSON 报告里完整的字符串值，`linnya` CLI 只据此列出本机路径。
+App 内的两个入口（Agent facade 与 `plugin_cli`）共用 Host 的同一份执行规则，插件的权限与行为不按调用方区分（`plugin_cli` 入口只多带一个供显示的执行者名称），见 [Plugin CLI bridge](../../../src/app-hosts/linnya/application/plugin-cli-shell-bridge/README.md#共享执行规则)。插件报告产物时把 `conversation:/` 定位符作为 JSON 报告里完整的字符串值，`linnya` CLI 只据此列出本机路径。
 
 App 内与 standalone 两类 adapter 共享 argv parser、领域命令类型、exit code 和核心 orchestration；数据库/coordinator/worker 装配与默认
 输出策略属于各自 adapter。不要让 Agent 直接执行 `entry.command`，也不要让 standalone CLI 依赖当前 App
@@ -47,6 +47,13 @@ inspection、quality、截图等窄领域能力；数据库 projection 仍须沿
 - prepare 阶段不得访问数据库、coordinator、worker、文件或网络；
 - `execute({ hostContext, signal })` 只在 Host 权限门禁通过后运行；
 - 插件必须用窄类型守卫读取 `hostContext: unknown`，不能用断言绕开边界；
+- `execute` 上下文的 `externalSender` 只在 `plugin_cli` 入口出现：入口与调用方自报名称，供插件在自己的改动记录里
+  标出执行者；Shell 里的 Linnya Agent 调用时没有它。它是显示标签，插件不得据此放宽或收紧任何能力；
+- 申报 `internalDataAccess: write` 的命令，`execute` 上下文另有 `recordDocumentChange`：改了用户文档时在自己的
+  提交事务里调用，登记进 Host 的[行动账本](../../../src/domains/action-ledger/README.md)，项目概览与按运行查改动
+  据此说出是谁改的。只给文档 ID、文档类型、`create` / `update` 与可选的部分、版本引用、计数；执行者和项目由 Host
+  按入口绑定，插件不能自报。它同步写入 `hostContext` 给的同一个数据库连接，随插件事务提交或回滚；只在确有改动时调用，
+  重试命中旧回执、试运行都不登记。没有行动账本的宿主（standalone 等）不提供；
 - result 只包含有界 `exitCode/stdout/stderr`，业务错误仍使用插件自己的稳定 code。
 
 v1 access plan：
@@ -117,7 +124,8 @@ Shell authorization/reservation/start
 - bridge invocation 是父 execution 的受管子活动，不调用 `reserve`、authorization 或 approval；
 - bridge 不创建 process handle、output writer、ToolOutputStore、audit 或 terminal；
 - 父 execution stop/terminal 先撤销 token并 abort invocation，再等待 activity/lease 释放；
-- 插件 disable/upgrade 先拒绝新 invocation、abort 并等待旧 lease，再卸载 worker/runtime effect。
+- 插件 disable/upgrade 先拒绝新 invocation、abort 并等待旧 lease，再卸载 worker/runtime effect；
+  uninstall 按同一顺序收口后，才删除插件目录和 ownedTables。
 
 ## 6. 权限与地址空间
 

@@ -112,6 +112,7 @@ export const RENDERER_MODULE_RESOLUTION_CATALOG = [
     'exact'
   ),
   browser('@linnya/foundation', 'packages/foundation/src/index.ts', 'exact'),
+  browser('@linnya/text-diff-core', 'packages/text-diff-core/src/index.ts', 'exact'),
   browser('@linnya/text-measurement-core', 'packages/text-measurement-core/src/index.ts', 'exact'),
   browser(
     '@linnya/citation-domain/conversation-presentation',

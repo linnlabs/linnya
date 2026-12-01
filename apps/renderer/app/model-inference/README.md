@@ -13,4 +13,6 @@
 - 收到 `error` / `transport_error`，或 `transport_end` 的原因不是 `complete`，都算失败；
 - 流关闭时没有 `transport_end` 也算失败。运行尚未接纳就出错时 Router 只记日志、直接关流，这是客户端唯一能看到的信号。
 
+模型重试会先发 `final_answer_reset` 撤回已发出的正文：`generateText` 清空已收文字，`generateTextStream` 回调 `onTextReset`，调用方必须丢掉此前收到的分片（编辑器写作把文档换回写作开始时，音频翻译和纪要清空累积的文字），与对话主链路同一语义。
+
 失败时 `generateText` 抛出带后端错误信息的 `GenerationStreamError`，不返回空文字；`generateTextStream` 先回调 `onError` 再抛出，且不回调 `onStreamEnd`，与 HTTP 失败同一合同。用户取消统一抛 `AbortError`，不回调 `onError`。对话主链路有自己的投影读取（`domains/conversation/services/conversationService.ts`），本模块只服务标题、补全、翻译、写作、审阅等生成请求。

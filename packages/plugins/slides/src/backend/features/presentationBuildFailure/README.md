@@ -28,3 +28,8 @@ compose 输入或 Flex 编译结果中的作者语义错误属于 `slides.codege
 PPTX 物化异常会在本次操作的公开 failure 中附带安全 `referenceId`，同时由 `SlidesCodegen`
 logger 用相同 identity 记录 presentation/project、页数、layout 和完整内部 cause。`referenceId`
 用于把安全输出与内部日志关联，不改变稳定 code，也不把内部 cause 持久化进 draft summary。
+
+Brush 画生成失败（`slides.brush.render_failed`）按同一约定：公开 summary 说清是第几页的第几幅 Brush（图片遍历按页、
+按绘制顺序给出位置，背景在前），附 `referenceId`；Brush worker 各层把原始错误压成一行带回 Host，由同一个
+logger 按 `referenceId` 记下页码、序号、像素尺寸和完整 cause。原始错误可能来自上游 p5.brush 或隐藏 worker
+（例如超时），属于未知执行异常，不进入 summary。`projectInternalError` 是两处共用的内部原因投影。

@@ -16,7 +16,7 @@ import {
 import { parseSlidesCliArgs } from '../functions/parseSlidesCliArgs';
 import { createManagedSlidesRenderDirectory } from '../functions/createManagedSlidesRenderDirectory';
 import { createManagedSlidesExportDirectory } from '../functions/createManagedSlidesExportDirectory';
-import { writeManagedSlidesExportFile } from '../infrastructure/writeManagedSlidesExportFile';
+import { writeManagedSlidesFile } from '../infrastructure/writeManagedSlidesFile';
 import { executeSlidesCliCommand } from './executeSlidesCliCommand';
 import { executeSlidesCliExportCommand } from './executeSlidesCliExportCommand';
 import { executeSlidesCliFontCommand } from './executeSlidesCliFontCommand';
@@ -102,7 +102,7 @@ export const slidesPluginCli: BackendPluginCliContribution = {
             return executeSlidesCliExportCommand(command, {
               getDocumentBuildState: presentationId => coordinator.getDocumentBuildState(presentationId),
               exportPptx: presentationId => coordinator.export(presentationId),
-            }, writeManagedSlidesExportFile, context.signal);
+            }, writeManagedSlidesFile, context.signal);
           },
         },
       };

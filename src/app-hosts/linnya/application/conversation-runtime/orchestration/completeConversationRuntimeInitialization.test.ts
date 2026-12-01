@@ -78,6 +78,7 @@ function createCommandScope(
   return {
     shellToolRuntime: { executeShell: vi.fn(), executeProcess: vi.fn() },
     pluginCliToolRuntime: { invoke: vi.fn() },
+    coreCliToolRuntime: { invoke: vi.fn() },
     agentRunLifecycle: {
       endAgentRun: vi.fn().mockResolvedValue({ release: vi.fn() }),
     },

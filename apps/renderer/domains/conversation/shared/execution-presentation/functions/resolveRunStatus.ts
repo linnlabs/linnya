@@ -1,11 +1,15 @@
-import type { ToolUiActivity } from '@linnya/plugin-host-contract/renderer/toolUi';
+import type { ToolLocalizedTextDescriptor, ToolUiActivity } from '@linnya/plugin-host-contract/renderer/toolUi';
+import type { ConversationMessageKey } from '../../../definitions/conversationMessages';
 import type { InteractiveRunStatus } from '../../../features/interactive-run';
 import type { BaseMessage, ToolCallMessage } from '../../../types';
 import {
   RUN_STATUS_LONG_THOUGHT_MS,
   RUN_STATUS_MIN_DWELL_MS,
+  type RunStatusLabel,
+  type RunStatusMotion,
   type RunStatusSignal,
   type RunStatusText,
+  type ToolStatusFacts,
 } from '../definitions/runStatus';
 
 export interface RunStatusSignalInput {
@@ -17,13 +21,13 @@ export interface RunStatusSignalInput {
   /** 本次运行已加载的消息，按时间线顺序；调用方已按 run_id 过滤。 */
   readonly runMessages: readonly BaseMessage[];
   readonly now: number;
-  /** 工具类别由工具 owner 在 ToolUiConfig.activity 声明，这里只读取，不维护工具名映射。 */
-  readonly resolveToolActivity: (message: ToolCallMessage) => ToolUiActivity | undefined;
+  /** 工具类别与专用文字由工具 owner 在 ToolUiConfig 声明，这里只读取，不维护工具名映射。 */
+  readonly resolveToolStatus: (message: ToolCallMessage) => ToolStatusFacts | null;
 }
 
 /**
  * 从运行事实推出状态行信号。优先级从“球在用户这边”到“正在做什么”：
- * 暂停 > 等回答 > 等批准 > 整理上下文 > 重试 > 最后一条消息说明的进展。
+ * 暂停 > 等回答 > 等批准 > 整理上下文 > 重试 > 工具 owner 开始的一段工作 > 最后一条消息说明的进展。
  */
 export function resolveRunStatusSignal(input: RunStatusSignalInput): RunStatusSignal {
   // 暂停收尾、停止收尾都已不再产生进展，和已暂停一样静止显示。
@@ -42,18 +46,18 @@ export function resolveRunStatusSignal(input: RunStatusSignalInput): RunStatusSi
   const progress = input.runMessages.filter(isRunProgressMessage);
   const last = progress[progress.length - 1];
   if (!last) return { kind: 'starting' };
+  if (isCurrentRetry(last, input.executionId)) return { kind: 'retrying' };
+
+  const heldText = resolveHeldToolText(progress, input.resolveToolStatus);
+  if (heldText) return { kind: 'tool_owned', text: heldText };
 
   switch (last.type) {
     case 'user_input':
       // 刚发出，或运行中途插话刚送达：模型正在读新的输入。
       return { kind: 'starting' };
-    case 'execution_notice': {
-      const retry = last.metadata.retry;
-      const isCurrentRetry = retry !== undefined
-        && (retry.status === 'waiting' || retry.status === 'retrying')
-        && last.metadata.execution_id === input.executionId;
-      return isCurrentRetry ? { kind: 'retrying' } : { kind: 'working' };
-    }
+    case 'execution_notice':
+      // 本次执行的重试已在上面判断；旧执行留下的重试通知不代表现在还在重试。
+      return { kind: 'working' };
     case 'thought':
       return last.metadata.is_complete
         ? { kind: 'working' }
@@ -64,7 +68,7 @@ export function resolveRunStatusSignal(input: RunStatusSignalInput): RunStatusSi
       // 回答正文流式输出时还分不清它最后是叙述还是最终回答，统一说“正在写回答”。
       return last.metadata.is_complete ? { kind: 'working' } : { kind: 'answering' };
     case 'tool_calls':
-      return resolveTrailingToolSignal(progress, input.resolveToolActivity);
+      return resolveTrailingToolSignal(progress, input.resolveToolStatus);
     case 'history_summary':
     case 'summarization_progress':
       return { kind: 'working' };
@@ -78,64 +82,112 @@ function isRunProgressMessage(message: BaseMessage): message is RunProgressMessa
   return message.type !== 'client_notice' && message.type !== 'command_permission_change';
 }
 
+/** 只有属于本次执行、还在等待或重试中的通知才算“正在重试”。 */
+function isCurrentRetry(message: RunProgressMessage, executionId: string | undefined): boolean {
+  if (message.type !== 'execution_notice') return false;
+  const retry = message.metadata.retry;
+  return retry !== undefined
+    && (retry.status === 'waiting' || retry.status === 'retrying')
+    && message.metadata.execution_id === executionId;
+}
+
+/**
+ * 工具 owner 用 `runStatus.holdUntil` 开始的一段工作（例如从找灵感到提交计划）：从该工具开始，
+ * 到 holdUntil 里的某个工具开始为止，状态行一直说这段工作，不随中间的思考和别的工具换文字。
+ * 按时间线顺序扫一遍：先看是否结束了正在进行的一段，再看是否开始新的一段。
+ * 长运行里开始这段工作的消息可能不在已加载窗口中，这时按普通规则显示。
+ */
+function resolveHeldToolText(
+  progress: readonly RunProgressMessage[],
+  resolveToolStatus: RunStatusSignalInput['resolveToolStatus'],
+): ToolLocalizedTextDescriptor | null {
+  let held: { readonly text: ToolLocalizedTextDescriptor; readonly until: readonly string[] } | null = null;
+  for (const message of progress) {
+    if (message.type !== 'tool_calls') continue;
+    const facts = resolveToolStatus(message);
+    if (!facts) continue;
+    if (held?.until.includes(facts.uiKey)) held = null;
+    const holdUntil = facts.runStatus?.holdUntil;
+    if (facts.runStatus && holdUntil) held = { text: facts.runStatus.text, until: holdUntil };
+  }
+  return held?.text ?? null;
+}
+
 /**
  * 并行工具会连续出现多条 tool_calls；只要末尾这一批里还有在跑的，就说最后开始的那个在做什么，
  * 全部返回后模型还没输出下一步时说“正在分析结果”。
  */
 function resolveTrailingToolSignal(
   progress: readonly RunProgressMessage[],
-  resolveToolActivity: RunStatusSignalInput['resolveToolActivity'],
+  resolveToolStatus: RunStatusSignalInput['resolveToolStatus'],
 ): RunStatusSignal {
   for (let index = progress.length - 1; index >= 0; index -= 1) {
     const message = progress[index];
     if (message?.type !== 'tool_calls') break;
     if (message.metadata.status === 'loading') {
-      return { kind: 'tool', activity: resolveToolActivity(message) };
+      const facts = resolveToolStatus(message);
+      return facts?.runStatus
+        ? { kind: 'tool_owned', text: facts.runStatus.text }
+        : { kind: 'tool', activity: facts?.activity };
     }
   }
   return { kind: 'after_tool' };
 }
 
+function conversationText(key: ConversationMessageKey, motion: RunStatusMotion = 'sway'): RunStatusText {
+  return { label: { source: 'conversation', key }, motion };
+}
+
 const TOOL_TEXT: Readonly<Record<ToolUiActivity, RunStatusText>> = {
-  search: { labelKey: 'conversation.runStatus.search', motion: 'sway' },
-  read: { labelKey: 'conversation.runStatus.read', motion: 'sway' },
-  edit: { labelKey: 'conversation.runStatus.edit', motion: 'sway' },
-  command: { labelKey: 'conversation.runStatus.command', motion: 'sway' },
-  delegate: { labelKey: 'conversation.runStatus.delegate', motion: 'sway' },
-  plan: { labelKey: 'conversation.runStatus.plan', motion: 'sway' },
-  image: { labelKey: 'conversation.runStatus.image', motion: 'sway' },
+  search: conversationText('conversation.runStatus.search'),
+  read: conversationText('conversation.runStatus.read'),
+  edit: conversationText('conversation.runStatus.edit'),
+  command: conversationText('conversation.runStatus.command'),
+  delegate: conversationText('conversation.runStatus.delegate'),
+  plan: conversationText('conversation.runStatus.plan'),
+  image: conversationText('conversation.runStatus.image'),
 };
 
-const WORKING_TEXT: RunStatusText = { labelKey: 'conversation.runStatus.working', motion: 'sway' };
+const WORKING_TEXT = conversationText('conversation.runStatus.working');
 
 /** 信号 → 文字与图标动态的唯一映射；没有声明类别的工具落到“努力工作中”。 */
 export function resolveRunStatusText(signal: RunStatusSignal): RunStatusText {
   switch (signal.kind) {
     case 'starting':
-      return { labelKey: 'conversation.runStatus.starting', motion: 'sway' };
+      return conversationText('conversation.runStatus.starting');
     case 'thinking':
-      return signal.thoughtMs >= RUN_STATUS_LONG_THOUGHT_MS
-        ? { labelKey: 'conversation.runStatus.thinkingHard', motion: 'sway' }
-        : { labelKey: 'conversation.runStatus.thinking', motion: 'sway' };
+      return conversationText(signal.thoughtMs >= RUN_STATUS_LONG_THOUGHT_MS
+        ? 'conversation.runStatus.thinkingHard'
+        : 'conversation.runStatus.thinking');
     case 'tool':
       return signal.activity ? TOOL_TEXT[signal.activity] : WORKING_TEXT;
+    case 'tool_owned':
+      return { label: { source: 'tool', text: signal.text }, motion: 'sway' };
     case 'after_tool':
-      return { labelKey: 'conversation.runStatus.reviewingResults', motion: 'sway' };
+      return conversationText('conversation.runStatus.reviewingResults');
     case 'answering':
-      return { labelKey: 'conversation.runStatus.answering', motion: 'sway' };
+      return conversationText('conversation.runStatus.answering');
     case 'working':
       return WORKING_TEXT;
     case 'awaiting_answer':
-      return { labelKey: 'conversation.runStatus.awaitingAnswer', motion: 'still' };
+      return conversationText('conversation.runStatus.awaitingAnswer', 'still');
     case 'awaiting_approval':
-      return { labelKey: 'conversation.runStatus.awaitingApproval', motion: 'still' };
+      return conversationText('conversation.runStatus.awaitingApproval', 'still');
     case 'compacting':
-      return { labelKey: 'conversation.runStatus.compacting', motion: 'sway' };
+      return conversationText('conversation.runStatus.compacting');
     case 'retrying':
-      return { labelKey: 'conversation.runStatus.retrying', motion: 'sway' };
+      return conversationText('conversation.runStatus.retrying');
     case 'paused':
-      return { labelKey: 'conversation.runStatus.paused', motion: 'still' };
+      return conversationText('conversation.runStatus.paused', 'still');
   }
+}
+
+/** 同一句话才算没换：工具文字按 key 与参数比较，语言切换不算换文字。 */
+function isSameRunStatusLabel(left: RunStatusLabel, right: RunStatusLabel): boolean {
+  if (left.source === 'conversation') return right.source === 'conversation' && left.key === right.key;
+  if (right.source === 'conversation') return false;
+  return left.text.key === right.text.key
+    && JSON.stringify(left.text.params ?? {}) === JSON.stringify(right.text.params ?? {});
 }
 
 export interface DisplayedRunStatus {
@@ -153,7 +205,7 @@ export function advanceDisplayedRunStatus(
   now: number,
 ): DisplayedRunStatus {
   if (!current) return { text: next, shownAt: now };
-  if (current.text.labelKey === next.labelKey) return current;
+  if (isSameRunStatusLabel(current.text.label, next.label)) return current;
   const involvesUser = current.text.motion === 'still' || next.motion === 'still';
   if (!involvesUser && now - current.shownAt < RUN_STATUS_MIN_DWELL_MS) return current;
   return { text: next, shownAt: now };

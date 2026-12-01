@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { ConversationControlSkillsRequestSchema } from '@app/schemas';
 import {
+  CONVERSATION_CONTROL_PLUGIN_CLI_TOOL_NAME,
   CONVERSATION_CONTROL_SCHEMA_VERSION,
   ConversationControlAuditRequestSchema,
   ConversationControlAuditLevelRequestSchema,
@@ -160,6 +161,28 @@ export type ReadCliTextFile = (path: string) => string;
 const readCliTextFile: ReadCliTextFile = path => readFileSync(path, 'utf8');
 
 type JsonInputName = 'args' | 'research-scope' | 'submit' | 'modify';
+
+/**
+ * `tools call plugin_cli --input-file PATH`：把本机一份 UTF-8 文本放进 plugin_cli 的 `input_files`，
+ * Linnya 先把它写到会话目录 `inputs/<文件名>`，插件命令再按 `conversation:/inputs/<文件名>` 读
+ * （例如画布的操作批次）。外部 Agent 只需写一份普通文件，不必把文件内容转义进参数 JSON。
+ * CLI 只填 plugin_cli 自己的这个参数，不解析插件 argv。
+ */
+function readToolCallArgs(tokens: ParsedTokens, toolName: string | undefined, readTextFile: ReadCliTextFile): unknown {
+  const args = readJsonInput(tokens, 'args', readTextFile) ?? {};
+  const inputFile = readString(tokens, 'input-file');
+  if (!inputFile) return args;
+  if (toolName !== CONVERSATION_CONTROL_PLUGIN_CLI_TOOL_NAME) usageError('--input-file only applies to tools call plugin_cli');
+  if (typeof args !== 'object' || args === null || Array.isArray(args)) usageError('tools call arguments must be a JSON object');
+  if ('input_files' in args) usageError('--input-file and input_files in the arguments are mutually exclusive');
+  let text: string;
+  try {
+    text = readTextFile(inputFile);
+  } catch {
+    usageError('--input-file must name a readable UTF-8 text file');
+  }
+  return { ...args, input_files: [{ name: path.basename(inputFile), text }] };
+}
 
 /**
  * `--<name>-json` 与 `--<name>-file` 二选一。Windows PowerShell 会去掉内联 JSON 参数里的双引号，
@@ -522,7 +545,7 @@ function parseCommand(
       }
       if (action === 'call') {
         assertAllowedOptions(tokens, [
-          'conversation', 'project', 'args-json', 'args-file', 'omit-args', 'new-session',
+          'conversation', 'project', 'args-json', 'args-file', 'input-file', 'omit-args', 'new-session',
           'interval', 'timeout', 'executor',
         ]);
         if (tokens.positionals.length !== 2) {
@@ -533,7 +556,7 @@ function parseCommand(
           command: 'tools',
           action: 'call',
           tool_name: tokens.positionals[1],
-          args: readJsonInput(tokens, 'args', readTextFile) ?? {},
+          args: readToolCallArgs(tokens, tokens.positionals[1], readTextFile),
           conversation_id: readString(tokens, 'conversation'),
           project_id: readString(tokens, 'project'),
           ...(tokens.options.has('new-session') ? { new_session: true } : {}),

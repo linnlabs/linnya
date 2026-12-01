@@ -64,9 +64,9 @@ Host侧集成测试会运行实际Canvas计算Worker，须先完成插件的back
 
 ## Agent 改动与确认
 
-Backend 按数据库实例持有 `createCanvasHistoryRuntime`。组合入口位于 `backend/orchestration/history`；用户栈与 Agent 组共用 `backend/shared/history` 的字段片段及逆变更规则。`agentChanges`只拥有持久组与待确认批次，请求/审批回执共用canvasCommit的唯一owner。组按对话与文档累计，子 run 共享组；没有对话的开发 CLI 使用该画布的命令行组。对话身份没有外键，删除对话不丢撤回记录。`closeGroup` 关闭当前组，后续写入创建新组。
+Backend 按数据库实例持有 `createCanvasHistoryRuntime`。组合入口位于 `backend/orchestration/history`；用户栈与 Agent 组共用 `backend/shared/history` 的字段片段及逆变更规则。`agentChanges`只拥有持久组与待确认批次，请求/审批回执共用canvasCommit的唯一owner。组按对话与文档累计，子 run 共享组；没有对话的开发 CLI 使用该画布的命令行组。外部 Agent 经 `linnya tools call plugin_cli` 写入时，Host 交来的执行者（入口与自报名称）也进组与请求回执的身份：同一对话里不同执行者各自成组，组上显示“名称 · CLI”，没报名称显示“Linnya CLI”；Linnya 自己的 Agent（含 Shell 里的 `linnya-canvas`）没有执行者，身份与以前相同，已有组不受影响。执行者不写进元素来源字段，也不参与批准、撤回或准入判断。对话身份没有外键，删除对话不丢撤回记录。`closeGroup` 关闭当前组，后续写入创建新组。
 
-`commitAgent` 返回 `committed` 或 `pending`。同一对话、请求编号的重试不受 run/工具视图变化影响；异载荷拒绝。删除用户创建的卡累计达到 20 张，或一批移动至少 20 张且覆盖当前用户卡九成时，整批保存为待确认。每组最多一批，新待确认替换旧批。只有可信 Renderer 入口调用 `resolveApproval`；CLI 不接收批准标志。批准按当前字段版本、编辑声明与预期删除修订重新验证；同意或拒绝后的重试有稳定结果。撤回或完成组使待确认过期。
+`commitAgent` 返回 `committed` 或 `pending`。待确认批次保存发起时的执行者，批准后按同一身份提交并落回原组。同一对话、请求编号的重试不受 run/工具视图变化影响；异载荷拒绝。删除用户创建的卡累计达到 20 张，或一批移动至少 20 张且覆盖当前用户卡九成时，整批保存为待确认。每组最多一批，新待确认替换旧批。只有可信 Renderer 入口调用 `resolveApproval`；CLI 不接收批准标志。批准按当前字段版本、编辑声明与预期删除修订重新验证；同意或拒绝后的重试有稳定结果。撤回或完成组使待确认过期。
 
 组记录不依赖 512 批同步日志；进程重启后仍可撤回。`withdraw` 支持整组或元素子集，撤回本身进入发起视图的用户栈。新对象一旦被其他来源使用，整体保留；恢复删除对象使用原 ID，原位置被后来卡片占用时在四个方向中选择最近可用位置，并返回 `restored_nearby`。依赖消失或同方向线已存在时跳过，保留当前图。撤回后只有暂时跳过的改动留在组里：`user_editing`（用户正在编辑）和 `element_locked`（卡片已锁定）保留记录与角标，结束编辑或解锁后可再撤回；部分字段跳过时按各字段原因只留暂时跳过的字段（及因此受阻的同组依赖字段）；其余原因永久移出组。被删用户卡计数只清掉实际已恢复的卡。
 
@@ -79,6 +79,8 @@ Backend contribution 按数据库实例拥有文档运行态，停用释放定�
 搜索纯文本快照独立于历史版本：第一批脏内容启动 30 秒刷新，持续输入不会无限延后，关闭时刷新。引用投影使用 Workspace 当前路径；跨项目和已删除引用仅展示不可访问状态。快照按 UTF-8 限制为 1 MiB。Renderer `canvas:read` 可带视图身份登记删除框基线，`canvas:close` 释放视图。
 
 历史面板经通用 documentHistory capability 读取摘要和恢复，Canvas 的 `history-preview` / `history-budget` 只传验证后的画布 DTO。恢复会话身份同时携带真实视图及该次草稿捕获编号，Backend 验证仍打开的视图，恢复推送回显完整身份；迟到的恢复结果不能清除后来的草稿。恢复前的脏内容与恢复结果均在同一内容事务形成检查点，恢复进入发起视图的用户撤销栈，保留既有 Agent 组。历史资产与当前内容、用户栈、Agent 组、待确认批次的可达集合一起登记/释放。详见 [版本历史 owner](./src/backend/features/canvasVersionHistory/README.md)。
+
+画布的 `documentHook.versionDiff`（`canvasVersionDiff`）通过 `@plugin/backend/documentVersionDiff` 向统一 `linnya history` / `linnya diff` 与 `core_cli` 提供只读版本对比（与细粒度增量日志 `linnya-canvas changes` 并存、各有用途）。选版与反放全部在单次只读 SQLite 事务内复用 `versions.list` / `versions.preview`（`order = sequence + 1`，覆盖已落盘检查点与当前 head）：`normalized` 模式按元素稳定投影正文、图片资产与裁剪、文档卡目标路径、分区标题、连线端点与样式、锁/颜色/标签/状态，忽略坐标尺寸、堆叠序与时间戳，并通过有界 `domainSummary`（`canvas.element_changes.v1`）统计 `added` / `removed` / `contentChanged` / `layoutOnlyMoved`；`raw` 模式补出几何、堆叠与修订时间，并在两种模式和摘要中均对 `createdBy` / `updatedBy` 应用与 `changes` 同等的跨会话脱敏（只给 `user` 或 `{ kind: 'agent', currentConversation }`，绝不暴露原始 `conversationId` 或 `runId`）。
 CLI 的 `payloadIdentity` 由可信编排从原始 operations/options 构造，不能由模型填写 hash。`replayAgentRequest` 在 Markdown 解析、append 归一化、测高及资产接管前查询；原始身份与成功回执在同一事务保存，正文变更不会让同次 append 重试变成第二次追加。未传身份时仍以正式 operations 为准。`approvalResults` 提供当前对话最近 50 条审批状态，CLI 读操作可主动报告已允许、拒绝或过期结果。
 
 文字卡自动高度复用 shared 的 `canvasAutomaticTextHeight`，手动缩放后持久化为 fixed；编辑器 DOM 测量和正文在同一次更新提交。正文、拖动、缩放分别持有字段保护 owner，同视图只向 Backend 发送这些 owner 的字段并集；结束其中一个动作不会清除另一个尚在进行的动作，长拖动和缩放持续续约。
@@ -95,7 +97,7 @@ Renderer只读降级同时关闭编辑器、插图锚点、拖动/缩放、菜�
 
 ## CLI 与自动布局
 
-`linnya-canvas` 通过正式 Plugin CLI bridge 注入已冻结的项目、对话及 run 身份，路径解析和最终提交均复核项目归属。`read/show/find/neighbors/region/check/groups/receipt` 不创建写运行态；`apply` 先解析受管正文、批量真实测高，再作一次字段事务。`render` 只在授权 conversation 目录创建独占图像产物，返回正式 locator。Skill 维护模型可见语义操作合同，不开放磁盘数据库、批准标志或 Agent 坐标。
+`linnya-canvas` 通过正式 Plugin CLI bridge 注入已冻结的项目、对话及 run 身份，路径解析和最终提交均复核项目归属。外部 Agent 经 `linnya tools call plugin_cli` 调用同一套子命令，不调用 Linnya 的模型；它的操作批次经 `input_files` 先写到 `conversation:/inputs/<名称>`，再用 `--ops-file` 引用。`groups` 输出每组的 `executor`（外部执行者，Linnya Agent 为 null）。`read/show/find/neighbors/region/check/groups/receipt` 不创建写运行态；`apply` 先解析受管正文、批量真实测高，再作一次字段事务。`render` 只在授权 conversation 目录创建独占图像产物，返回正式 locator。访问按命令实际做的事申报：`apply` / `arrange` 改画布表，申报写内部数据（`internalDataAccess: write`）；`apply` 读会话里的操作批次和正文图片，申报读会话文件，`render` 写截图，申报写会话文件，其余命令只读内部数据、不碰会话文件。输入文件经 Host 的 `stageConversationFile` 暂存后读取（相对路径按 `conversation:/` 解析），越界路径、链接和超过上传上限的文件由 Host 在复制前拒绝，画布不接管副本、用完由 Host 删除。`apply` / `arrange` 确有改动的提交在同一事务里用 Host 给的 `recordDocumentChange` 登记进[行动账本](../../../src/domains/action-ledger/README.md)：文档、`update`、提交前后的画布序号与改动元素数，执行者由 Host 按入口绑定（外部命令行记为“名称 · CLI”，Shell 里是 Linnya Agent 的运行）。账本写不进去时整批回滚；重试命中旧回执、试运行与等待批准的批次不登记，用户批准后执行的批次与界面上的编辑暂不入账。撤回与审阅仍按画布自己的改动组。Skill 维护模型可见语义操作合同，不开放磁盘数据库、批准标志或 Agent 坐标。
 
 布局与检查在独立 Node worker 内执行，ELK 仅进入计算 worker 制品。取消、关闭视图和停用插件会终止未提交计算；最终提交保留已完成事实。新卡预测ID在进入事务前反绑本批临时名字，因此其他来源先分配同号卡也不会改错对象。期间尺寸改变、锁定、编辑声明及新增障碍按最新内容复核；布局只平移实际成功的目标组，不移动用户新增卡。
 

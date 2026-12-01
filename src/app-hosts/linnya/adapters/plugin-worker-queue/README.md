@@ -21,6 +21,8 @@ Host 从 Backend 启动事实冻结 `plugin-runtime.worker.cjs` 路径。该随�
 
 数据库路径和 schema 版本由 Host 从当前已打开的数据库冻结，写入专用 `__linnyaWorkerHost` 字段；业务 job 同名字段不能覆盖它。Worker 的 `openPluginWorkerDatabase()` 无路径参数，只交付 prepare/transaction/close。连接与 `DatabaseService.initializeConnectionOnly()` 共用 schema 准入、foreign_keys、busy_timeout 和 WAL 初始化，不运行 migration 或插件 lifecycle。
 
+主连接与 Worker 同时写同一个 WAL 库，所以先读后写的事务要用 `.immediate()` 在开始就拿写锁。默认的 DEFERRED 事务读完再升级写锁时，如果 Worker 已经在中间提交，SQLite 直接报 `SQLITE_BUSY_SNAPSHOT`，不会按 busy_timeout 等待。
+
 插件 repository 仍只能访问自有表；这属于可信代码的 owner 边界，不是 SQL 沙箱。此改动不重写既有 Worker 业务读写方式。SoT、原件、任务临时目录等业务资源由插件 job owner 冻结，不新增任意路径 SDK。
 
 模型配置和凭据始终留在 Host。每个 job 的 operation/modelId/输入文件范围交给既有 inference Worker bridge；取消、失败投影和 OCR 文件归属沿用同一实现。

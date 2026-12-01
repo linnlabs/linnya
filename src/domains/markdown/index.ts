@@ -17,3 +17,4 @@ export * from './features/pending-revisions';
 export * from './shared';
 
 export * from './features/document-preview';
+export * from './features/document-version-diff';

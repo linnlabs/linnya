@@ -19,6 +19,7 @@ export type {
   ToolPresentationProjectorInput,
   ToolTitleConfig,
   ToolTitleDescriptor,
+  ToolRunStatusConfig,
   ToolUiActivity,
   ToolUiAliasConfig,
   ToolUiImageAttachmentRef,

@@ -31,6 +31,8 @@ export interface InteractiveRunSnapshot {
   turnId?: string;
   executionId?: string;
   status: InteractiveRunStatus;
+  /** 后端记录的运行开始时间；只有从活动运行接口恢复的快照才有，本窗口发起的运行以本轮用户消息为准。 */
+  startedAt?: number;
   pendingInteraction?: PendingRunInteraction;
   pause?: { settled: boolean; updatedAt: number; reason?: string };
   error?: string;

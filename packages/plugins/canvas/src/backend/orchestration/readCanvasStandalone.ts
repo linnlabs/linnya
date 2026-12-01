@@ -5,6 +5,7 @@ import {
   projectCanvasAgentReceiptQuery,
 } from '../features/agentChanges/queries';
 import { readCanvasSnapshot } from '../features/canvasCommit';
+import { canvasAgentSourceKey } from '../features/canvasCommit/queries';
 import {
   readCanvasProjectionContext,
   resolveCanvasQueryTags,
@@ -30,7 +31,8 @@ export function readCanvasStandalone(
           readCanvasAgentRequestStatus(
             database,
             node.id,
-            JSON.stringify(['agent', command.conversationId]),
+            // 独立命令只给人和脚本查 Linnya Agent 的回执；外部执行者的回执经 App 里的 plugin_cli 查。
+            canvasAgentSourceKey(command.conversationId),
             command.requestId
           )
         );

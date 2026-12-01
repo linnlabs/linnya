@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { PluginCliToolStructuredResult } from '@app/schemas';
-import { projectPluginCliCompactStep, projectPluginCliPresentation } from './projectPluginCliPresentation';
+import type { CoreCliToolStructuredResult, PluginCliToolStructuredResult } from '@app/schemas';
+import {
+  projectCoreCliCompactStep,
+  projectCoreCliPresentation,
+  projectPluginCliCompactStep,
+  projectPluginCliPresentation,
+} from './projectPluginCliPresentation';
 
 const argv = ['export', '--presentation', 'deck-1', '--note', '季度 复盘'];
 const result: PluginCliToolStructuredResult = {
@@ -77,5 +82,41 @@ describe('projectPluginCliPresentation：外部命令行运行插件命令的工
       status: 'error',
       phase: 'error',
     }).title.params).toEqual({ command: 'linnya-slides render' });
+  });
+
+  it('core_cli 工具卡显示 linnya 子命令、命令行与输出', () => {
+    const coreResult: CoreCliToolStructuredResult = {
+      data: {
+        argv: ['diff', 'workspace:/notes.md', '--out'],
+        exit_code: 0,
+        stdout: '{"documentPath":"workspace:/notes.md","output":{"mode":"file","filePath":"conversation:/document-diffs/notes.diff"}}\n',
+        stderr: '',
+      },
+      observation: 'diff ready',
+    };
+    const projection = projectCoreCliPresentation({
+      sourceToolName: 'core_cli',
+      uiKey: 'core_cli',
+      args: { argv: ['diff', 'workspace:/notes.md', '--out'] },
+      result: coreResult,
+      status: 'success',
+      phase: 'complete',
+    });
+    expect(projection.title).toEqual({
+      text: { key: 'conversation.tool.pluginCli.completed', fallback: '已运行 {command}', params: { command: 'linnya diff workspace:/notes.md' } },
+    });
+    expect(projection.data).toMatchObject({
+      kind: 'completed',
+      commandLine: 'linnya diff workspace:/notes.md --out',
+    });
+    expect(projectCoreCliCompactStep({
+      sourceToolName: 'core_cli',
+      uiKey: 'core_cli',
+      toolCallId: 'call-2',
+      args: { argv: ['history', 'workspace:/notes.md'] },
+      result: undefined,
+      status: 'loading',
+      phase: 'start',
+    }).title.params).toEqual({ command: 'linnya history workspace:/notes.md' });
   });
 });

@@ -58,7 +58,7 @@ describe('workspace disk backend plugin discovery', () => {
     const run = runDevelopmentBuildGraph([
       { id: 'schemas' }, { id: 'provider-catalog' }, ...tasks,
       { id: 'electron', dependencies: tasks.map(task => task.id) },
-    ], task => { started.push(task.id); return { ready: task.id === 'plugin-fixture' ? backend.promise : task.id === 'plugin-fixture-raster' ? raster.promise : Promise.resolve() }; });
+    ], task => { started.push(task.id); return { ready: task.id === 'plugin-fixture' ? backend.promise : task.id === 'plugin-fixture-raster' ? raster.promise : Promise.resolve() }; }, { concurrency: Number.POSITIVE_INFINITY });
     await new Promise(resolve => setImmediate(resolve));
     expect(started).toContain('plugin-fixture-raster'); expect(started).not.toContain('plugin-fixture-preload'); expect(started).not.toContain('electron');
     backend.resolve(); await new Promise(resolve => setImmediate(resolve));

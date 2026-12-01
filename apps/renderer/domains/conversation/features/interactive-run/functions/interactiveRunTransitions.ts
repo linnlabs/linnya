@@ -60,11 +60,14 @@ function projectInteractiveRunEvent(
   ) {
     return current;
   }
+  const runId = event.run_id ?? current?.runId;
   const identity = {
     conversationId: event.conversation_id,
-    runId: event.run_id ?? current?.runId,
+    runId,
     turnId: event.turn_id,
     executionId: event.execution_id ?? current?.executionId,
+    // 开始时间属于这次运行：同一运行的后续事件沿用，换了运行就丢掉。
+    startedAt: runId !== undefined && runId === current?.runId ? current.startedAt : undefined,
   };
 
   // 暂停/停止请求发出后，队列中的进度事件不能撤销控制意图；由正式结算或请求失败恢复。

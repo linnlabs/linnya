@@ -1,0 +1,19 @@
+{
+  "id": "frost-launch",
+  "version": 1,
+  "name": "雾面发布",
+  "summary": "像一场户外品牌的新品发布：满版风景照，文字放在磨砂玻璃卡上，数字和规格放在干净的白页上。",
+  "family": "industrial",
+  "scenarios": {
+    "product": 3,
+    "business": 2,
+    "personal": 1
+  },
+  "boldness": 2,
+  "imageUse": "heavy",
+  "accent": "photo",
+  "covers": [
+    { "id": "frost-card", "name": "磨砂卡", "slideKey": "cover" },
+    { "id": "frost-band", "name": "底部磨砂带", "slideKey": "cover-band" }
+  ]
+}

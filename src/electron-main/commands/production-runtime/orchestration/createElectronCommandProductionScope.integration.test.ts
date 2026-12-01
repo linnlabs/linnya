@@ -31,6 +31,7 @@ import type { ConversationWorkDirectoryAdmissionPort } from '../../../../app-hos
 import type { CommandExecutionAuditEvent } from 'src/domains/audit';
 import { formatShellToolModelObservation } from '../../../../domains/commands';
 import { COMMAND_APPROVAL_SCHEMAS } from '../../../../app-hosts/linnya/adapters/persistence/command-approvals';
+import { CONVERSATION_SCHEMAS } from '../../../../app-hosts/linnya/adapters/persistence/event-store/conversation.schema';
 import { COMMAND_CARD_SETTLEMENT_SCHEMAS } from '../../../../app-hosts/linnya/adapters/persistence/command-card-settlements';
 import { createCommandApprovalHost } from 'src/app-hosts/linnya/adapters/commands/approval-host';
 import { createElectronCommandProductionScope } from './createElectronCommandProductionScope';
@@ -56,10 +57,13 @@ function createDatabase(conversationId: string): Database.Database {
   const db = new Database(':memory:');
   databases.push(db);
   db.pragma('foreign_keys = ON');
-  db.exec('CREATE TABLE conversations (conversation_id TEXT PRIMARY KEY)');
+  // 用正式的对话与运行表：命令 scope 的 plugin_cli 入口要按运行编号读外部发件人。
+  // 对话表外键指向的项目与资产表只需存在，与其他用正式对话表的测试相同。
+  db.exec('CREATE TABLE projects (id TEXT PRIMARY KEY); CREATE TABLE assets (id TEXT PRIMARY KEY)');
+  for (const schema of CONVERSATION_SCHEMAS) db.exec(schema);
   for (const schema of COMMAND_APPROVAL_SCHEMAS) db.exec(schema);
   for (const schema of COMMAND_CARD_SETTLEMENT_SCHEMAS) db.exec(schema);
-  db.prepare('INSERT INTO conversations (conversation_id) VALUES (?)').run(conversationId);
+  db.prepare('INSERT INTO conversations (conversation_id, created_at, last_event_at) VALUES (?, 0, 0)').run(conversationId);
   return db;
 }
 

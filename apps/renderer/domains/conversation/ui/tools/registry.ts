@@ -11,6 +11,7 @@
 
 import type { ToolUiActivity, ToolUiConfig, ToolUiEntry } from './types';
 import type { ToolCallMessage } from '../../types';
+import type { ToolStatusFacts } from '../../shared/execution-presentation/definitions/runStatus';
 import { isAliasConfig } from './types';
 import { listToolCards } from '@/app/plugins/registry';
 import { useEnabledPluginsStore } from '@/app/plugins/enabledPluginsStore';
@@ -82,9 +83,25 @@ export function listToolNamesWithActivity(activity: ToolUiActivity): string[] {
  * 与工具卡选择配置的方式一致；没有声明时返回 undefined，由调用方落到通用文字。
  */
 export function readToolMessageActivity(message: ToolCallMessage): ToolUiActivity | undefined {
+  return readToolMessageUiConfig(message)?.config.activity;
+}
+
+/** 状态行读取工具 owner 的声明：最终 uiKey（判断一段工作在哪个工具开始时结束）、活动类别与专用文字。 */
+export function readToolMessageStatusFacts(message: ToolCallMessage): ToolStatusFacts | null {
+  const resolved = readToolMessageUiConfig(message);
+  if (!resolved) return null;
+  return {
+    uiKey: resolved.uiKey,
+    ...(resolved.config.activity ? { activity: resolved.config.activity } : {}),
+    ...(resolved.config.runStatus ? { runStatus: resolved.config.runStatus } : {}),
+  };
+}
+
+function readToolMessageUiConfig(message: ToolCallMessage): ResolvedToolUiConfig | null {
   const uiKey = message.toolPresentation?.uiKey;
-  const config = uiKey
-    ? readToolUiConfigByKey(uiKey)
-    : resolveToolUiConfig(message.metadata.tool_name, message.metadata.args ?? {}, message.metadata.data);
-  return config?.activity;
+  if (uiKey) {
+    const config = readToolUiConfigByKey(uiKey);
+    return config ? { uiKey, config } : null;
+  }
+  return resolveToolUiConfigWithKey(message.metadata.tool_name, message.metadata.args ?? {}, message.metadata.data);
 }

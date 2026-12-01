@@ -1,3 +1,4 @@
+import { errorToString } from '@linnya/foundation';
 import { isRecord } from '../../valueRecord';
 import {
   BRUSH_ARTWORK_BRUSHES,
@@ -23,10 +24,14 @@ import {
   type BrushArtworkStroke,
 } from '../definitions/brushArtwork';
 
+/**
+ * standard 对齐 inspect 的图片分辨率基准：1920 px 宽放映、默认 10 英寸宽页面即 192 ppi。
+ * 曾经是 144：默认质量的 Brush 图在 10 英寸页面上一律被判分辨率不足（P1），Agent 只能改成 high 去消告警。
+ */
 const DPI_BY_QUALITY: Readonly<Record<BrushArtworkQuality, number>> = {
   draft: 96,
-  standard: 144,
-  high: 216,
+  standard: 192,
+  high: 288,
 };
 const MAX_DIMENSION_PX = 4096;
 const MAX_PIXELS = 12_000_000;
@@ -102,6 +107,20 @@ export function parseBrushArtworkRenderResult(value: unknown): BrushArtworkRende
   if (value.status === 'success') return parseSuccess(value);
   if (value.status === 'failure') return parseFailure(value);
   throw new Error('Invalid Brush artwork render result status.');
+}
+
+/** 报错里给出的原因最多这么长；上游偶有很长的消息，截断后仍能看出是超时、越界还是上游报错。 */
+const BRUSH_ARTWORK_FAILURE_REASON_MAX_CHARS = 300;
+
+/**
+ * Brush 生成失败时把原始错误写进报错：压成一行、限长。整稿十几幅画时，只有带上原因（与 Host 补上的页码、序号），
+ * 作者才不用逐幅删掉来定位。各层捕获处都用这里，不在调用方各写一份。
+ */
+export function formatBrushArtworkFailureReason(error: unknown): string {
+  const text = errorToString(error).replace(/\s+/gu, ' ').trim();
+  return text.length > BRUSH_ARTWORK_FAILURE_REASON_MAX_CHARS
+    ? `${text.slice(0, BRUSH_ARTWORK_FAILURE_REASON_MAX_CHARS - 1)}…`
+    : text;
 }
 
 export function createBrushArtworkRenderFailure(

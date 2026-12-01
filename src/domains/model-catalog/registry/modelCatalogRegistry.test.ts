@@ -1008,6 +1008,29 @@ describe('Registry 用户模型准入隔离与初始化回滚', () => {
     ]);
   });
 
+  it('停用模型的 ID 仍被占用：单独新增和自定义分组新增都拒绝同 ID，文件里不会出现两条', async () => {
+    persisterMock.loadState.mockResolvedValue({
+      customApiGroups: [],
+      requiresMigration: false,
+      inferenceEndpoints: [buildUserEndpoint('broken-endpoint'), buildUserEndpoint('healthy-endpoint')],
+      models: [buildDualRouteUserModel('broken-user-model', 'broken-endpoint')],
+    });
+    const { ModelCatalogRegistry } = await import('./modelCatalogRegistry');
+    const registry = ModelCatalogRegistry.getInstance();
+    await registry.initialize();
+    const registration = {
+      model: buildUserModel('broken-user-model', 'healthy-endpoint'),
+      endpoint: { kind: 'existing' as const, inference_endpoint_id: 'healthy-endpoint' },
+    };
+
+    await expect(registry.registerUserModels([registration], registry.getUserRevision()))
+      .rejects.toThrow('已停用的用户模型占用');
+    await expect(registry.registerCustomApiModels('Team API', [registration], registry.getUserRevision()))
+      .rejects.toThrow('已停用的用户模型占用');
+    expect(persisterMock.saveState).not.toHaveBeenCalled();
+    expect(registry.getUnadmittedUserModels()).toEqual([expect.objectContaining({ id: 'broken-user-model' })]);
+  });
+
   it('旧文件迁移时未通过准入的条目原样进入新文件', async () => {
     const broken = buildDualRouteUserModel('broken-user-model', 'shared-endpoint');
     const healthy = buildUserModel('healthy-user-model', 'shared-endpoint');

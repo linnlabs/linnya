@@ -7,7 +7,7 @@ Provider Catalog、Host 私有 runtime binding 与 Model Catalog，但不替任�
 
 `configureDirectProvider` 是 Renderer 的首次接入口，只接收 connection ID 和 API Key，并按“稳定优先、发布日期倒序”启用最多三个近期模型。第一项失败代表连接失败；后续默认激活失败不会否定已经可用的 Provider，其余模型留在模型管理中按需调用内部
 `registerDirectProviderModel` 激活，不再次索要 Key。账号型 Provider 先由自己的授权 use case 建立
-ProviderAccount，注册 command 不携带 token。`synchronizeConnectedProviderModels` 在账号授权完成或
+ProviderAccount，注册 command 不携带 token。[账号模型同步](./orchestration/synchronizeConnectedProviderModels.ts)在账号授权完成或
 应用启动恢复时读取账户级模型目录，把新模型逐个交给同一注册主链，原位刷新已有 ModelConfig 的容量和能力，并通过统一 durable 删除用例退出已不在账号目录中的历史模型，不另写批量持久化或删除旁路。Renderer
 不提交 URL、auth profile、API surface、package、route capability、容量或视觉能力；这些字段分别来自
 版本化 Provider Catalog 与 Host 私有 binding。
@@ -90,7 +90,7 @@ credential，重复执行只跳过已经关联的目录模型；若某一项只�
 Provider 归属可能指向 Model Catalog 启动时停用（未通过准入）的用户模型：它保留归属，等待修复或删除，但不在运行目录里。
 `functions/resolveConfiguredProviderMember` 是这里唯一的判定：成员要么在目录里，要么是停用条目；两者都不是说明归属与目录
 失去一致，按 `configuration_invalid` 失败。添加模型只用目录里的成员确定 credential boundary 与可复用 endpoint；
-换 Key 用 `functions/listProviderMemberEndpoints` 把停用成员仍存在的连接也算进凭据边界（Provider 只剩停用成员时它们是唯一的 Key）。
+换 Key 和添加模型都用 `functions/listProviderMemberEndpoints` 把停用成员仍存在的连接也算进凭据边界（Provider 只剩停用成员时它们是唯一的 Key；添加模型沿用这条连接，不另建第二条）。
 普通刷新与账号同步跳过停用成员、不改写它，也不把它当未注册再建一条；账号目录不再列出它时，同步不交给删除用例，
 日志以 `skipped_unadmitted_model_count` 记下跳过数。重新添加同一个停用模型仍返回 `model_already_registered`。
 

@@ -1,0 +1,54 @@
+name: Conversation Regression
+
+on:
+  workflow_call:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: conversation-regression-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  live-run:
+    name: Conversation live-run regression (macOS)
+    # 场景用 Desktop 探针驱动真实 Electron，只把外部模型换成本机回环脚本；探针只支持 macOS。
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Setup pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Prepare Rust build tools
+        # 探针启动前按源码新旧自动构建，其中包括 parser WASM。
+        uses: ./.github/actions/setup-rust-build
+      - name: Build schemas for the loopback model service
+        # 回环模型服务在探针启动前就加载 @app/schemas 的编译产物；GitHub 上每个任务都是新机器，要先编好。
+        run: pnpm run build:schemas
+      - name: Build the development Desktop
+        # 探针 up 遇到过期产物会自己构建；单独成步，构建耗时与失败在 CI 里各自可见。
+        run: pnpm run dev:electron --build-only
+      - name: Run conversation live-run regression
+        env:
+          ACCEPTANCE_EVIDENCE_DIR: _dev_data/conversation-regression/live-run
+        run: pnpm run test:conversation-live
+      - name: Retain conversation evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: conversation-regression-evidence
+          path: _dev_data/conversation-regression/
+          if-no-files-found: warn
+          retention-days: 7

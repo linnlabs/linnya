@@ -10,7 +10,7 @@ A single installed reference contains build state, navigation, RenderModel and s
 
 `createActiveDeckRefreshCoordinator` coalesces command receipts and mutation events in the same document session epoch. Only a complete installed ready snapshot satisfies a requested revision. A→B→A visits cannot join an earlier A read. An unversioned refresh always checks current state, including draft updates on an unchanged compiled base. Concurrent version requests can share the current read and one follow-up when the target revision did not yet exist.
 
-The client retains only blocks and page objects referenced by the installed document. A read pins its reported baseline until assembly finishes; unchanged content plus bindings reuse the old page object. Opening another document or closing releases these caches. Candidates from stale session epochs are discarded. Resource loading keeps the previous complete frame until the new target page is ready; ready→draft removes the old editable view.
+The client retains only blocks and page objects referenced by the installed document. Image blocks referenced by a page count as referenced even when the old page object is reused, so the next read can skip them by hash. A read pins its reported baseline until assembly finishes; unchanged content plus bindings reuse the old page object. Opening another document or closing releases these caches. Candidates from stale session epochs are discarded. Resource loading keeps the previous complete frame until the new target page is ready; ready→draft removes the old editable view.
 
 ## Structure selection
 

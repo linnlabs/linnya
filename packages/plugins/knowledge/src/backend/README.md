@@ -29,7 +29,7 @@ App Server 启动只装配元数据、原文仓储和轻量队列，不启动 Qd
 
 ### 显式重建与故障语义
 
-文件管理工具条的“重建检索索引”按确认时冻结的模型执行，确认框展示实际模型名。空库不入队、不启动向量服务。首次真实 embedding 同时验证配置、协议和维度，成功后才清除可用身份并替换三个向量集合；不另发试调用。SoT 按文档批次读取，chunk、图谱节点和边统一使用同一空间，每批持久化后回读计数，全部成功才发布身份。保留原文字节、文档 ID、解析诊断、关联角色及图谱实体；已有有效 SoT 的失败摄入在成功重建后恢复完成状态。
+文件管理工具条的“重建检索索引”按确认时冻结的模型执行，确认框展示实际模型名。空库不入队、不启动向量服务。首次真实 embedding 同时验证配置、协议和维度，成功后才清除可用身份并替换三个向量集合；不另发试调用。SoT 按文档批次读取，chunk、图谱节点和边统一使用同一空间，每批持久化后回读计数，全部成功才发布身份。保留原文字节、文档 ID、解析诊断、关联角色及图谱实体；已有有效 SoT 的失败摄入在成功重建后恢复完成状态。启动一致性维护只在重建补得上时（文档有 SoT 却缺向量或标为失败，或已完成却丢了 SoT）清除可用身份；解析失败、没有 SoT 的原文重建会跳过，只保留原文与记录等用户重新导入，不让同库其他文档的索引反复失效。
 
 同库维护、删除与重建使用 Backend 活动 owner 独占准入，摄入/图谱 Worker 在进入队列之前取得租约，真实线程及其 Host 请求收口后才释放。不会把各 Worker 的本地 Map 锁当作跨线程互斥。其他库和元数据/原文阅读不等待该库的向量锁。运行中重建阻止冲突导入、查询和删除，任务进度与取消沿用现有 HTTP/文件管理界面；退出查询包含该活动。
 
@@ -117,9 +117,9 @@ knowledge-base/
 └── SOFT_KNOWLEDGE_GRAPH.md                 # 📘 软知识图谱架构与实现细节 (Deep Dive)
 ```
 
-`document-read` 只拥有 Knowledge 阅读事实和 canonical citation 组装，不依赖 Evidence 存储。Linnya Tool
+`document-read` 只拥有 Knowledge 阅读事实和 canonical citation 组装，不依赖 Evidence 存储。知识库工具
 adapter 在 owner result 通过 strict schema 后负责把 Agent 实际看到的 glance/full 内容投影为
-Knowledge 自有 capture DTO；只有 `src/tools/knowledgebase/evidence/knowledgeEvidenceBundleAdapter.ts`
+Knowledge 自有 capture DTO；只有 [知识库 Evidence adapter](tools/evidence/knowledgeEvidenceBundleAdapter.ts)
 可以再映射为 Evidence write command。这是跨 domain 的 app-level 组合，不应下沉进本 feature。
 
 `shared/agent-observation` 是 Knowledge domain 内搜索与阅读共同使用的模型安全边界：owner 生成的 canonical

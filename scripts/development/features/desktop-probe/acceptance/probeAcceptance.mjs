@@ -1,12 +1,21 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { ProbeError, repoRoot } from '../definitions/probeContract.mjs';
+import { probeStartupMs, ProbeError, repoRoot } from '../definitions/probeContract.mjs';
 import { observeTree, readProcessTable, sameProcess } from '../infrastructure/processTree.mjs';
+import { buildTimeoutMs } from '../orchestration/probeBuild.mjs';
 
 const exec = promisify(execFile);
 const bin = fileURLToPath(new URL('../bin/probe.mjs', import.meta.url));
+// up / restart 遇到过期产物会先在锁内构建（最长 buildTimeoutMs），再等实例按阶段启动（probeStartupMs），两段都有探针
+// 自己的结构化超时。干净的 CI 机器上首次 up 必然要构建，进程上限按这两段留足，余量给 restart 先停旧实例；
+// 其他命令仍是 75 秒，只防探针卡死。
+const PROBE_COMMAND_TIMEOUT_MS = 75_000;
+const PROBE_START_TIMEOUT_MS = buildTimeoutMs + probeStartupMs + 60_000;
+const PROBE_LOG_FILES = ['supervisor.log', 'vite.log', 'desktop.log', 'renderer.jsonl'];
 
 function frontPid() {
   const app = execFileSync('/usr/bin/lsappinfo', ['front'], { encoding: 'utf8' }).trim();
@@ -19,7 +28,8 @@ export function acceptance(name, { sampleInterval = 150, evidence } = {}) {
   const owned = new Map();
   const steps = [];
   const probe = async (command, ...args) => {
-    const options = { cwd: repoRoot, timeout: 75_000, maxBuffer: 4 * 1024 * 1024 };
+    const timeout = ['up', 'restart'].includes(command) ? PROBE_START_TIMEOUT_MS : PROBE_COMMAND_TIMEOUT_MS;
+    const options = { cwd: repoRoot, timeout, maxBuffer: 4 * 1024 * 1024 };
     let raw;
     try {
       ({ stdout: raw } = await exec(process.execPath, [bin, command, '--name', name, ...args], options));
@@ -56,6 +66,13 @@ export function acceptance(name, { sampleInterval = 150, evidence } = {}) {
     async finish({ clean = false } = {}) {
       try {
         const stop = await run('stop', ...(clean ? ['--clean'] : []));
+        // 失败时实例保留在本机，但 CI 机器随任务销毁；启动与运行日志随证据带走，才能看出慢在哪一步、错在哪里。
+        // 实例没起来时部分日志不存在，只带已写出的。
+        if (!clean && evidence) {
+          for (const file of PROBE_LOG_FILES.map(name => join(stop.root, 'logs', name)).filter(existsSync)) {
+            evidence.artifact(file, `probe-${basename(file)}`);
+          }
+        }
         const table = readProcessTable();
         assert.deepEqual([...owned.values()].filter(entry => sameProcess(entry, table)).map(entry => entry.pid), []);
         assert.deepEqual(stop.cleanup?.remaining ?? [], []);

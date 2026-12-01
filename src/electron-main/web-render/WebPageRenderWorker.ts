@@ -340,11 +340,12 @@ export class WebPageRenderWorker {
       ? await this.performBoundedScroll(renderWindow, cancellation, taskDeadline, extractReserveMs)
       : { lazyContentIncomplete: false };
 
-    const captured = await this.captureRenderedDocument(
-      renderWindow,
-      cancellation,
-      scrollOutcome.lazyContentIncomplete,
-    );
+    // Worker 自己确认的事实随采集结果一起交给 Web：滚动时还有内容在加载、应用渲染完但页面本身就短。
+    const workerWarnings: BrowserCaptureWarning[] = [
+      ...(scrollOutcome.lazyContentIncomplete ? ['lazy_content_incomplete' as const] : []),
+      ...(readiness.reason === 'app_shell_settled_sparse' ? ['sparse_rendered_page' as const] : []),
+    ];
+    const captured = await this.captureRenderedDocument(renderWindow, cancellation, workerWarnings);
 
     const htmlBytes = Buffer.byteLength(captured.html, 'utf8');
     if (htmlBytes > this.maxHtmlBytes) {
@@ -549,7 +550,7 @@ export class WebPageRenderWorker {
   private async captureRenderedDocument(
     renderWindow: WebPageRenderWindow,
     cancellation: Promise<never>,
-    lazyContentIncomplete: boolean,
+    workerWarnings: readonly BrowserCaptureWarning[],
   ): Promise<{ readonly html: string; readonly capture?: WebPageRenderCaptureMetadata }> {
     let rawCapture: unknown;
     try {
@@ -564,24 +565,24 @@ export class WebPageRenderWorker {
         throw error;
       }
       this.logger.warn('[web-render] 浏览器采集脚本执行失败，回退 outerHTML', error);
-      return this.fallbackOuterHtml(renderWindow, cancellation, lazyContentIncomplete);
+      return this.fallbackOuterHtml(renderWindow, cancellation, workerWarnings);
     }
 
     if (typeof rawCapture === 'string') {
       return {
         html: rawCapture,
-        ...(lazyContentIncomplete ? { capture: { warnings: ['lazy_content_incomplete'] } } : {}),
+        ...(workerWarnings.length > 0 ? { capture: { warnings: [...workerWarnings] } } : {}),
       };
     }
     const payload = parseBrowserCapturePayload(rawCapture);
     if (!payload) {
       this.logger.warn('[web-render] 浏览器采集结果未通过 schema 校验，回退 outerHTML');
-      return this.fallbackOuterHtml(renderWindow, cancellation, lazyContentIncomplete);
+      return this.fallbackOuterHtml(renderWindow, cancellation, workerWarnings);
     }
 
     const warnings: BrowserCaptureWarning[] = [...payload.warnings];
-    if (lazyContentIncomplete && !warnings.includes('lazy_content_incomplete')) {
-      warnings.push('lazy_content_incomplete');
+    for (const warning of workerWarnings) {
+      if (!warnings.includes(warning)) warnings.push(warning);
     }
     const capture: WebPageRenderCaptureMetadata = {
       ...(payload.accessBarrier ? { accessBarrier: payload.accessBarrier } : {}),
@@ -604,7 +605,7 @@ export class WebPageRenderWorker {
   private async fallbackOuterHtml(
     renderWindow: WebPageRenderWindow,
     cancellation: Promise<never>,
-    lazyContentIncomplete: boolean,
+    workerWarnings: readonly BrowserCaptureWarning[],
   ): Promise<{ readonly html: string; readonly capture?: WebPageRenderCaptureMetadata }> {
     let rawHtml: unknown;
     try {
@@ -623,7 +624,7 @@ export class WebPageRenderWorker {
     }
     return {
       html: rawHtml,
-      ...(lazyContentIncomplete ? { capture: { warnings: ['lazy_content_incomplete'] } } : {}),
+      ...(workerWarnings.length > 0 ? { capture: { warnings: [...workerWarnings] } } : {}),
     };
   }
 

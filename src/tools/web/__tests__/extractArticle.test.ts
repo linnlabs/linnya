@@ -23,6 +23,30 @@ describe('extractArticle 确定性正文抽取', () => {
     expect(extractArticle(`<article><p>本页独立正文</p></article>${html}`, options).text).toBe('本页独立正文');
   });
 
+  it('没有命名区域的部委列表页按同一列表还原公告，响应式重复链接只算一条', () => {
+    const nav = '<ul><li><a href="/">首页</a></li><li><a href="/sj/">数据</a></li><li><a href="/xw/">新闻</a></li></ul>';
+    const channels = '<ul><li><a href="/sj/zxfb/">数据发布</a></li><li><a href="/sj/sjjd/">数据解读</a></li></ul>';
+    // 统计局一行放三份同址链接（宽屏、窄屏、手机各显示一份），日期在 span 里。
+    const entry = (id: number) => {
+      const link = (cls: string) => `<a class="${cls}" href="./202611/t202611${id}.html" title="2026年第 ${id} 期统计数据发布">2026年第 ${id} 期统计数据发布</a>`;
+      return `<li>${link('pc_1600')}${link('pc1200')}${link('pchide')}<span>2026-11-${id}</span></li>`;
+    };
+    const hot = '<ul><li><a href="/hot/1.html">热点解读一</a> <span>2026-10-01</span></li></ul>';
+    // 财政部把一页公告分成几个并列的同类 ul，要合成一组才比得过侧栏。
+    const pages = `<ul class="listbox">${[21, 22].map(entry).join('')}</ul><ul class="listbox">${[23, 24, 25].map(entry).join('')}</ul>`;
+    const html = `<html><body><div class="header">${nav}</div><div class="left">${channels}</div>`
+      + `<div class="list-content">${pages}</div>`
+      + `<div class="right">${hot}${hot}</div><div class="footer">版权所有 2026-11-30</div></body></html>`;
+
+    // 真实门户的导航远多于正文，Readability 只抽到百来字的面包屑；这里直接模拟它抽不出正文。
+    const result = extractArticle(html, { url: 'https://stats.example/sj/zxfb/', parseReadability: () => null });
+
+    expect(result.text).toContain('[2026年第 23 期统计数据发布](https://stats.example/sj/zxfb/202611/t20261123.html) 2026-11-23');
+    expect(result.text.match(/t20261123\.html/g)).toHaveLength(1);
+    expect(result.text).toContain('t20261121.html');
+    expect(result.text).not.toMatch(/数据解读|热点解读|版权所有/);
+  });
+
   it('压缩 HTML 的段落与表格数值保留边界，空单元格不与相邻数字粘连', () => {
     const result = extractArticle('<html><head><title>Capacity report</title></head><body><main>' +
       '<p>' + 'Official capacity data and scenario assumptions. '.repeat(30) + '</p>' +

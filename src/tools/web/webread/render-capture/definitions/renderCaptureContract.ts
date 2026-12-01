@@ -35,6 +35,7 @@ export const BROWSER_CAPTURE_WARNING_VALUES = [
   'embedded_frame_blocked',
   'lazy_content_incomplete',
   'capture_truncated',
+  'sparse_rendered_page',
 ] as const;
 
 export type BrowserCaptureWarning = (typeof BROWSER_CAPTURE_WARNING_VALUES)[number];

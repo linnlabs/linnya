@@ -25,6 +25,7 @@ export function projectActiveRunResponse(
     turnId: run.turn_id,
     executionId: run.execution_id,
     status: run.status === 'pending' ? 'starting' : run.status,
+    startedAt: run.started_at,
     pendingInteraction,
     ...(run.pause
       ? {

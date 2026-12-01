@@ -145,7 +145,7 @@ export class SQLiteRunRegistryStore implements RunRegistryStore {
       if (previous.runId !== next.runId || !isDeepStrictEqual(current, expected)) return false;
       this.saveInTransaction(next);
       return true;
-    })();
+    }).immediate();
   }
 
   /** 同一 SQLite 提交事务内校验 activation；暂停收口期间仍允许原执行保存安全边界。 */

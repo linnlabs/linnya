@@ -153,6 +153,13 @@ export const SHARED_IMPLEMENTATION_RULES: readonly SharedImplementationRule[] = 
     use: '“在事务里试做一次再整体回滚”的预览用 src/shared/database/previewInRolledBackTransaction；不要再定义回滚哨兵。',
   },
   {
+    id: 'CONVERSATION-subdirectory-admission',
+    pattern: /\.isSymbolicLink\(\)\s*\|\|\s*!\w+\.isDirectory\(\)/u,
+    scope: ['src/', 'packages/plugins/'],
+    owners: ['src/app-hosts/linnya/adapters/conversation-subdirectory/'],
+    use: '往对话工作目录的子文件夹写文件前，用 src/app-hosts/linnya/adapters/conversation-subdirectory 的 ensureConversationSubdirectory 取得并核对子文件夹（拒绝链接和同名文件）；不要再写一份“建文件夹 + lstat”。',
+  },
+  {
     id: 'SEMANTIC-object-versions',
     pattern: /\bconst\s+KEPT_\w*VERSIONS\s*=|INSERT INTO semantic_object_versions\b/u,
     scope: ['src/domains/semantic-layer/'],
@@ -188,5 +195,11 @@ export const SHARED_IMPLEMENTATION_RULES: readonly SharedImplementationRule[] = 
     pattern: /\b(?:function|const)\s+(?:\w*[dD]eltaE(?:\d+|OK|Lab|Oklab)?|\w*(?:ciede|CIEDE)\w*)\b|\bdL\b.*\bda\b.*\bdb\b/u,
     owners: ['packages/color-core/'],
     use: '色差用 @linnya/color-core 的 deltaEOK（OKLab 欧氏距离，与色相、中性判断同一口径）；不要另写 ΔE76 / ΔE2000 或自己的 Lab 距离。',
+  },
+  {
+    id: 'TEXT-diff-core',
+    pattern: /\b(?:function|const)\s+(?:computePlainTextDiff|computeTextDiff|computeDiffStats|diffPresentationSources)\b|\.diff_linesToChars_\(/u,
+    owners: ['packages/text-diff-core/'],
+    use: '纯文本与行级 unified diff 使用 @linnya/text-diff-core（computeUnifiedLineDiff、computePlainTextDiff、computeDiffStats）；不要在本包外重复实现 diffPresentationSources、computeTextDiff 或 diff_linesToChars_ 行切分。',
   },
 ];

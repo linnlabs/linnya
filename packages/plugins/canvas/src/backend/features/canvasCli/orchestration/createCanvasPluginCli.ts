@@ -34,14 +34,17 @@ export function createCanvasPluginCli(
           status: 'completed',
           result: { exitCode: 0, stdout: JSON.stringify(CANVAS_CLI_HELP) + '\n', stderr: '' },
         };
-      const writes =
-        command.kind === 'apply' || command.kind === 'arrange' || command.kind === 'render';
+      // 按命令实际做的事申报：apply/arrange 改画布表，申报写内部数据（父级须有写权限，Host 才给登记改动的端口）；
+      // apply 读会话里的操作批次与图片，render 把截图写进会话目录，其余命令不碰会话文件。
+      const writesCanvas = command.kind === 'apply' || command.kind === 'arrange';
+      const conversationFiles =
+        command.kind === 'render' ? 'write' : command.kind === 'apply' ? 'read' : 'none';
       return {
         status: 'ready',
         plan: {
           access: {
-            internalDataAccess: 'required',
-            conversationFiles: writes ? 'write' : 'none',
+            internalDataAccess: writesCanvas ? 'write' : 'required',
+            conversationFiles,
             externalFiles: 'denied',
             network: 'denied',
             guiControl: 'denied',

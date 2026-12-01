@@ -402,8 +402,10 @@ type LayoutContainerNode = LayoutSlideNode | LayoutViewNode;
 interface LayoutDirectionInput {
   /** 照抄 ppt_direction 返回的 drawId。 */
   drawId: string;
-  /** 照抄 ppt_direction 返回的 cardId。 */
-  cardId: string;
+  /** ppt_direction 给的是一套手法时，照抄返回的 cardId；和 inspiration 只写一个。 */
+  cardId?: string;
+  /** ppt_direction 给的是灵感时，照抄返回里写好的 { id, version, cover }；和 cardId 只写一个。 */
+  inspiration?: { id: string; version: number; cover?: string };
   palette: {
     /** 页面背景色（#RRGGBB）；第二个起可以是封面、章节页使用的反色底。 */
     backgrounds: string[];
@@ -418,12 +420,14 @@ interface LayoutDirectionInput {
   };
   /**
    * 配色来源。取自 `linnya palette suggest` 时写这一套的 id 和排除色相（OKLCH 度数，起止可跨 0°，如 [[315, 15]]）；
-   * 图里取不出颜色写 `{ unavailable: 'no_subject_color' }`，最后没用照片写 `{ unavailable: 'no_photos' }`。
+   * 图里取不出颜色写 `{ unavailable: 'no_subject_color' }`，最后没用照片写 `{ unavailable: 'no_photos' }`；
+   * 照用灵感的固定配色写 `{ source: 'inspiration' }`。
    * direction 通常先写成顶部常量，常量里的字面量会被放宽，这里不用元组和字面量联合，取值由运行时校验。
    */
   imagePalette?:
     | { id: string; excludedHues: number[][] }
-    | { unavailable: string };
+    | { unavailable: string }
+    | { source: string };
   /** 全稿实际使用的字体族，与文字的 fontFamily 写法一致。 */
   fonts: string[];
 }

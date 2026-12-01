@@ -9,7 +9,8 @@ import { instancesRoot, withLifecycleLock } from '../infrastructure/instanceStor
 
 const outputs = ['dist/main/main.cjs', 'dist/main/preload.js', 'dist/main/app-server-backend.cjs'];
 const buildLog = join(instancesRoot, 'build.log');
-const buildTimeoutMs = 10 * 60_000;
+/** 构建锁内单次构建的上限；调用探针的脚本给 up / restart 的进程上限不能比它短。 */
+export const buildTimeoutMs = 10 * 60_000;
 const bundledPluginRefreshHint = 'pnpm run package:plugins:official && pnpm run prepare:extra-resources';
 
 function mtime(root, path) {

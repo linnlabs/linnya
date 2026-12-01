@@ -1,5 +1,6 @@
 import {
   createBrushArtworkRenderFailure,
+  formatBrushArtworkFailureReason,
   type BrushArtworkRenderRequest,
   type BrushArtworkRenderResult,
   type BrushArtworkWorkerBridge,
@@ -17,11 +18,12 @@ const runtime = new BrushArtworkJobRuntime();
 async function render(request: BrushArtworkRenderRequest): Promise<BrushArtworkRenderResult> {
   try {
     return await runtime.render(request);
-  } catch {
+  } catch (error) {
+    // job worker 崩溃（onerror）、被取消或结果不合格都到这里，原因照样带出去。
     return createBrushArtworkRenderFailure(
       request.requestId,
       'slides.brush.render_failed',
-      'Brush artwork rendering failed.',
+      `Brush artwork rendering failed: ${formatBrushArtworkFailureReason(error)}`,
     );
   }
 }

@@ -356,6 +356,11 @@ export class ModelCatalogRegistry implements ModelCatalog {
       if (new Set(ids).size !== ids.length || ids.some(id => this.models.has(id))) {
         throw new Error('注册模型 ID 重复或已存在');
       }
+      // 未通过准入的条目仍原样保存在 user_models.json，它的 ID 照样被占用；同 ID 再注册会在文件里写出两条。
+      const unadmittedId = ids.find(id => this.unadmittedUserModels.some(entry => entry.id === id));
+      if (unadmittedId) {
+        throw new Error(`模型 ID ${unadmittedId} 已被已停用的用户模型占用，请先修复或删除那一条`);
+      }
       const nextEndpoints = new Map(this.inferenceEndpoints);
       const previousModels = new Map(this.models);
       const nextModels = new Map(previousModels);

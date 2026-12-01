@@ -6,7 +6,7 @@ import type { PresentationRenderModel } from '../../renderModel';
 import type { ViewJsonRecord } from '../functions/pageContentCodec';
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/u);
-export const SLIDES_VIEW_FORMAT_VERSION = 2;
+export const SLIDES_VIEW_FORMAT_VERSION = 3;
 const identity = { presentationId: z.string().min(1), versionId: z.string().min(1),
   versionNumber: z.number().finite().int().positive(), sourceHash: hash };
 export const ViewBuildStateSchema = z.discriminatedUnion('state', [

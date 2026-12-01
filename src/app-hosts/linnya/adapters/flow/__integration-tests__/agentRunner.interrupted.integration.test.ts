@@ -35,6 +35,7 @@ function createRunner(
               executeProcess: vi.fn(),
             },
             pluginCliToolRuntime: { invoke: vi.fn() },
+            coreCliToolRuntime: { invoke: vi.fn() },
             agentRunLifecycle: commandAgentRunLifecycle,
           }
         : { kind: 'disabled' },

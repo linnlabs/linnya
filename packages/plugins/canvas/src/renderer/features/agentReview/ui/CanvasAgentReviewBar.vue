@@ -63,15 +63,13 @@
           :aria-current="activeGroup?.id === group.id ? 'true' : undefined"
           @click="activate(group)"
         >
-          <span class="canvas-panel-row-title">{{
-            t('canvas.review.groupTime', { time: describeCanvasAgentGroupTime(group) })
-          }}</span>
+          <span class="canvas-panel-row-title">{{ describeCanvasAgentGroupHeading(group) }}</span>
           <small>{{ describeGroupState(group) }}</small>
         </button>
       </div>
       <template v-if="activeGroup">
         <header v-if="groups.length === 1" class="canvas-agent-review-head">
-          <span class="canvas-agent-title">{{ t('canvas.review.title') }}</span>
+          <span class="canvas-agent-title">{{ describeCanvasAgentGroupTitle(activeGroup) }}</span>
           <span class="canvas-agent-meta">
             {{ describeCanvasAgentGroupTime(activeGroup) }} ·
             {{ t(activeGroup.writing ? 'canvas.review.writing' : 'canvas.review.written') }}
@@ -232,8 +230,12 @@ import { computed, ref, useId, watch } from 'vue';
 import { BaseButton, ToolbarButton } from '@linnya/renderer-ui';
 import { ChevronIcon, LinnyaLoadingIcon } from '@linnya/renderer-ui/icons';
 import {
+  describeCanvasAgentApproval,
   describeCanvasAgentGroupCounts,
+  describeCanvasAgentGroupHeading,
+  describeCanvasAgentGroupSummary,
   describeCanvasAgentGroupTime,
+  describeCanvasAgentGroupTitle,
 } from '../functions/describeCanvasAgentGroup';
 import type { CanvasAgentGroup, CanvasElement, CanvasElementId } from '@plugin/canvas/shared';
 import type { CanvasReviewTarget } from '../definitions/agentReview';
@@ -267,12 +269,13 @@ const activeGroup = computed(() =>
   groups.value.find(group => group.id === props.review.state.activeGroupId.value)
 );
 /** Agent 正停下等确认的批次必须在收起态直接可答，优先当前组。 */
-const approval = computed(
-  () =>
-    activeGroup.value?.pendingApproval ??
-    groups.value.find(group => group.pendingApproval)?.pendingApproval ??
-    null
+// 待确认批次属于某一组；摘要要说清是谁请求的，所以连同所属组一起取。
+const approvalGroup = computed(() =>
+  activeGroup.value?.pendingApproval
+    ? activeGroup.value
+    : (groups.value.find(group => group.pendingApproval) ?? null)
 );
+const approval = computed(() => approvalGroup.value?.pendingApproval ?? null);
 const targets = computed(() =>
   activeGroup.value
     ? projectCanvasReviewTargets(activeGroup.value, props.elements, props.documentTitles)
@@ -288,16 +291,13 @@ const busy = computed(() => props.review.state.busy.value);
 const error = computed(() => props.review.state.error.value);
 const withdrawal = computed(() => props.review.state.withdrawal.value);
 const summary = computed(() => {
-  if (approval.value)
-    return t(
-      approval.value.reason === 'delete_threshold'
-        ? 'canvas.review.approvalDelete'
-        : 'canvas.review.approvalLarge',
-      { count: approval.value.operationCount }
-    );
+  if (approvalGroup.value) {
+    const pending = describeCanvasAgentApproval(approvalGroup.value);
+    if (pending) return pending;
+  }
   if (activeGroup.value)
     return (
-      t('canvas.review.summary', { counts: describeCanvasAgentGroupCounts(activeGroup.value) }) +
+      describeCanvasAgentGroupSummary(activeGroup.value) +
       (groups.value.length > 1
         ? t('canvas.review.groupsSuffix', { count: groups.value.length })
         : '')

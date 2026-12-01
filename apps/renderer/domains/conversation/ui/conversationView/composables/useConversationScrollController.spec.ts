@@ -135,6 +135,35 @@ describe('useConversationScrollController', () => {
     expect(harness.controller.showScrollToBottomBtn.value).toBe(false);
   });
 
+  it('停在底部点开一轮长过程：内容原地变长后出现回到底部按钮，滚动意图仍停在阅读位置', async () => {
+    // DOM 变化按帧合并；同步回调的桩会让第一帧之后的变化都被当成“已有一帧在等”。
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => (
+      window.setTimeout(() => callback(performance.now()), 0)
+    ));
+    const harness = await mountHarness();
+    mountedApps.push(harness.app);
+    const growContent = async (scrollHeight: number) => {
+      // 点开过程只让内容在视口下方变长，视口不动，没有滚动事件。
+      harness.metrics.scrollHeight = scrollHeight;
+      harness.element.appendChild(document.createElement('div'));
+      await new Promise(resolve => setTimeout(resolve, 10));
+    };
+    harness.metrics.scrollTop = 700;
+    harness.element.dispatchEvent(new Event('scroll'));
+    await nextTick();
+    expect(harness.controller.showScrollToBottomBtn.value).toBe(false);
+
+    // 跟随底部时追加的内容会被带到底部，这一帧不闪出按钮。
+    await growContent(1200);
+    expect(harness.controller.showScrollToBottomBtn.value).toBe(false);
+
+    harness.metrics.scrollHeight = 1000;
+    harness.controller.holdReadingPosition();
+    await growContent(8000);
+    expect(harness.controller.showScrollToBottomBtn.value).toBe(true);
+    expect(harness.controller.mode.value).toBe('anchored');
+  });
+
   it('手动回底和 timeline 跳转只发布 virtualizer 意图', async () => {
     const harness = await mountHarness();
     mountedApps.push(harness.app);

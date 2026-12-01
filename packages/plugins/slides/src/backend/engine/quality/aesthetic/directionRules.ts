@@ -7,13 +7,14 @@
  * - 字体：文字 run 声明的字体不在 fonts 里 → 报告；Office 本地化名称归一后再比。
  * - 颜色：彩色填充或文字的色相（OKLCH）离所有声明颜色都远 → 复核；同色相的深浅不算偏离。
  * - 排除色相：底色、彩色填充或文字落进 imagePalette.excludedHues（OKLCH）→ 报告。没有取色结果时，
- *   排除区是主色（第一个看得出色相的强调色）对面的 150°–210°，只判彩度 ≥ 0.06 的颜色。
+ *   排除区是主色（第一个看得出色相的强调色）对面的 150°–210°，只判彩度 ≥ 0.06 的颜色；
+ *   照用灵感固定配色（`{ source: 'inspiration' }`）时不判。
  * - 配色来源：有照片却没声明 imagePalette → 报告。手绘图和照片在这里分不开，全是手绘时由 Agent 声明 no_photos。
  */
 
 import { hueDistance, toHex } from '@linnya/color-core';
 import { excludedHueRanges, hueName, hueRangeLabel, isColorExcluded, type HueRange } from '@linnya/color-core/palette';
-import { VISIBLE_HUE_MIN_CHROMA, type DirectionDeclaration } from '@plugin/slides/shared/designDirection';
+import { VISIBLE_HUE_MIN_CHROMA, directionSourceId, type DirectionDeclaration } from '@plugin/slides/shared/designDirection';
 import {
   assessFontDelivery,
   flattenSlideElements,
@@ -93,7 +94,7 @@ export function lintDirectionBackground(
     evidence: {
       kind: 'direction_carry_through',
       aspect: 'background',
-      cardId: direction.cardId,
+      directionId: directionSourceId(direction),
       declared: [...direction.palette.backgrounds],
       observed: [...offSlides.keys()].slice(0, MAX_OBSERVED),
       firstAffectedSlide: slides[0]!,
@@ -197,7 +198,7 @@ export function lintDirectionFonts(
     evidence: {
       kind: 'direction_carry_through',
       aspect: 'font',
-      cardId: direction.cardId,
+      directionId: directionSourceId(direction),
       declared: [...direction.fonts],
       observed: [...undeclared.values()].map((entry) => entry.family).slice(0, MAX_OBSERVED),
       firstAffectedSlide: slides[0]!,
@@ -260,7 +261,7 @@ export function lintDirectionPalette(
     evidence: {
       kind: 'direction_carry_through',
       aspect: 'color',
-      cardId: direction.cardId,
+      directionId: directionSourceId(direction),
       declared: declaredInk,
       observed: ranked.map(([hex]) => hex).slice(0, MAX_OBSERVED),
       firstAffectedSlide: slides[0]!,
@@ -332,7 +333,7 @@ export function lintDirectionExcludedHues(
     evidence: {
       kind: 'direction_carry_through',
       aspect: 'excluded_hue',
-      cardId: direction.cardId,
+      directionId: directionSourceId(direction),
       declared: label,
       observed: ranked.map(([hex]) => hex).slice(0, MAX_OBSERVED),
       firstAffectedSlide: slides[0]!,
@@ -346,6 +347,8 @@ export function lintDirectionExcludedHues(
  */
 function resolveExclusion(direction: DirectionDeclaration): { ranges: readonly HueRange[]; label: string[]; minChroma: number } | null {
   const source = direction.imagePalette;
+  // 灵感的固定配色是成套设计好的，造灵感时已用样张检查过，这里不再按“主色对面”拦它自己的颜色。
+  if (source != null && 'source' in source) return null;
   if (source != null && 'excludedHues' in source) {
     if (source.excludedHues.length === 0) return null;
     return { ranges: source.excludedHues, label: source.excludedHues.map(([from, to]) => hueRangeLabel(from, to)), minChroma: 0 };
@@ -383,7 +386,7 @@ export function lintDirectionImagePalette(
     evidence: {
       kind: 'direction_carry_through',
       aspect: 'image_palette',
-      cardId: direction.cardId,
+      directionId: directionSourceId(direction),
       declared: ['未声明 imagePalette'],
       observed: [`${slides.length} 页有照片`],
       firstAffectedSlide: slides[0]!,

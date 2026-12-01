@@ -29,6 +29,7 @@ import type {
 import {
   PluginCliBridgeFailure,
   PluginCliInvocationUnexpectedError,
+  type PluginCliActionLedgerPort,
   type PluginCliInvocationDependencies,
 } from '../definitions/pluginCliInvocation';
 import { invokePluginCliContribution } from './invokePluginCliContribution';
@@ -193,6 +194,7 @@ export async function startPluginCliShellBridgeRuntime(input: {
     readonly signal: AbortSignal;
   }) => PluginCliConversationInputSession;
   readonly readConversationProjectId?: (conversationId: string) => Promise<string | null | undefined>;
+  readonly actionLedger?: PluginCliActionLedgerPort;
   readonly diagnostics: PluginCliBridgeDiagnosticPort;
   readonly createToken?: () => string;
   readonly createInvocationId?: () => string;
@@ -210,6 +212,7 @@ export async function startPluginCliShellBridgeRuntime(input: {
     ...(input.createInferenceSession ? { createInferenceSession: input.createInferenceSession } : {}),
     ...(input.createConversationInput ? { createConversationInput: input.createConversationInput } : {}),
     ...(input.readConversationProjectId ? { readConversationProjectId: input.readConversationProjectId } : {}),
+    ...(input.actionLedger ? { actionLedger: input.actionLedger } : {}),
     createInvocationId,
   });
 

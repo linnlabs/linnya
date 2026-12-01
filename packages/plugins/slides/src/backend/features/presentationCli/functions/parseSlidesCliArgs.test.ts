@@ -239,4 +239,15 @@ describe('parseSlidesCliArgs', () => {
     expect(() => parseSlidesCliArgs(['fonts', 'check', '--family']))
       .toThrow(/^Invalid font command options: Option '--family <value>' argument missing/u);
   });
+
+  it('不再暴露私有 history / diff 子命令（已统一到 Core CLI，退出码为 2）', () => {
+    for (const subcommand of ['history', 'diff'] as const) {
+      expect(() => parseSlidesCliArgs([subcommand, '--presentation', 'deck-1']))
+        .toThrowError(expect.objectContaining<Partial<SlidesCliError>>({
+          code: 'slides.cli.invalid_arguments',
+          exitCode: SlidesCliExitCode.INVALID_ARGUMENTS,
+          message: 'Expected one of: render, inspect, export, fonts',
+        }));
+    }
+  });
 });

@@ -73,7 +73,7 @@ describe('12 档主色相', () => {
       { cardId: 'c', accent: '#6B7080' },
       { cardId: 'd', accent: 'not-a-color' },
       { cardId: 'e' },
-    ])).toEqual({ cardIds: ['a', 'b', 'c', 'd', 'e'], hueBins: [8] });
+    ])).toEqual({ cardIds: ['a', 'b', 'c', 'd', 'e'], hueBins: [8], inspirationIds: [], inspirationCovers: [] });
   });
 
   it('给 Agent 的是名称和参考色，不写度数', () => {

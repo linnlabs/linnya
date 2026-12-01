@@ -561,18 +561,30 @@ export class PresentationRepository implements PresentationRepositoryPort {
   async listRecentDirectionUses(limit: number): Promise<PresentationDirectionUse[]> {
     const rows = this.db.prepare(
       `SELECT json_extract(deck_spec_json, '$.theme.direction.cardId') AS card_id,
+              json_extract(deck_spec_json, '$.theme.direction.inspiration.id') AS inspiration_id,
+              json_extract(deck_spec_json, '$.theme.direction.inspiration.cover') AS inspiration_cover,
               json_extract(deck_spec_json, '$.theme.direction.palette.accents[0]') AS accent
          FROM presentation_documents
         WHERE json_valid(deck_spec_json)
-          AND json_extract(deck_spec_json, '$.theme.direction.cardId') IS NOT NULL
+          AND (json_extract(deck_spec_json, '$.theme.direction.cardId') IS NOT NULL
+            OR json_extract(deck_spec_json, '$.theme.direction.inspiration.id') IS NOT NULL)
         ORDER BY created_at DESC
         LIMIT ?`,
     ).all(Math.max(0, Math.floor(limit)));
     return rows.flatMap((row) => {
       if (row == null || typeof row !== 'object') return [];
-      const { card_id: cardId, accent } = row as { card_id?: unknown; accent?: unknown };
-      if (typeof cardId !== 'string' || cardId.length === 0) return [];
-      return [{ cardId, ...(typeof accent === 'string' ? { accent } : {}) }];
+      const record = row as { card_id?: unknown; inspiration_id?: unknown; inspiration_cover?: unknown; accent?: unknown };
+      const cardId = nonEmptyString(record.card_id);
+      const inspirationId = nonEmptyString(record.inspiration_id);
+      if (cardId == null && inspirationId == null) return [];
+      const inspirationCover = inspirationId == null ? undefined : nonEmptyString(record.inspiration_cover);
+      const accent = nonEmptyString(record.accent);
+      return [{
+        ...(cardId ? { cardId } : {}),
+        ...(inspirationId ? { inspirationId } : {}),
+        ...(inspirationCover ? { inspirationCover } : {}),
+        ...(accent ? { accent } : {}),
+      }];
     });
   }
 
@@ -907,4 +919,9 @@ function isPresentationRevisionOrigin(value: unknown): value is PresentationRevi
     || value === 'relayout'
     || value === 'repair'
     || value === 'restore';
+}
+
+/** SQLite json_extract 可能给出任意类型；只认非空字符串。 */
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
 }

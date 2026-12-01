@@ -34,6 +34,8 @@ export interface SlidesInspectPresentationData {
 /** 视觉方向只在 Agent 侧使用；卡片只说明这一步在做什么，不展示方向来源。 */
 export interface SlidesDirectionPresentationData {
   readonly kind: 'direction';
+  /** 发出的是灵感时，给用户看的一句话；发出的是手法（过渡期）或旧版结果时为 null。 */
+  readonly summary: string | null;
 }
 
 export interface SlidesExportPresentationData {

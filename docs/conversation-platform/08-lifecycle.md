@@ -119,6 +119,8 @@ SubrunDetailSurface（完整 child 消息）
 runId / turnId / executionId / status / pendingInteraction / 当前 transport controller
 ```
 
+`startedAt` 只在从 active-run 查询恢复时带上（后端运行记录的开始时间），同一运行的后续事件沿用，换运行即清空；底部状态行用它计时。
+
 ### 3.1 单 foreground run（[INV-31](./00-invariants.md#inv-31--请求--流实例作用域并发模型)）
 
 同一 conversation 同时最多一个 active foreground run。

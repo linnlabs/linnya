@@ -193,6 +193,8 @@ pnpm 缓存仍由 `setup-node` 管理，缺少任意缓存时均从正式锁文�
 
 Canvas 的 Ubuntu 绘制任务从当轮 APT 索引读取 `fonts-noto-cjk` 的版本与 SHA-256，只缓存对应的 `.deb`。命中后仍核对摘要并通过 APT 安装，Xvfb、Electron 系统依赖及绘制验收照常执行。
 
+对话界面回归（Conversation Regression）只在 macOS 运行：用 Desktop 探针启动隔离的真实 Desktop，外部模型换成本机回环脚本，跑[业务验收入口](./acceptance-scenarios.md)里两篇对话同时运行的场景，全程 Renderer 不得出现异常。探针按源码新旧自动补构建，证据目录随任务上传；`ci:local` 全量运行时它在最后独占执行。
+
 连续推送只取消同一 PR 的旧运行。main 使用独立运行分组，保证每次提交都保留完整检查。
 不对 Markdown 做整体路径排除：Skill、提示词、发行说明和部分测试输入也是 Markdown。
 修改 CI 后，应比较同一产品源码的实际 job 与 step 时间，并区分冷缓存和热缓存。
@@ -229,6 +231,10 @@ App Server 与后台 Worker 使用独立 Node，只能读取物理文件，不�
 新增不能内联的依赖时，同时改 bundler 的 external、这份名单，并运行
 `pnpm run release:lock:production:update`。门禁看不到运行时拼出来的加载（`createRequire`
 的返回值等），这类依赖要登记到名单的动态部分并写明加载方。
+打包时 `dist/` 只收 Desktop 自己的构建产物（`main`、`renderer` 与 Host 任务 Worker），清单在
+[`desktopDistOutputs.mjs`](../../scripts/build/definitions/desktopDistOutputs.mjs)，任务 Worker 的构建入口也从这里读。
+`dist/` 里的其他东西（发布用的 `runtime-components`、本机插件目录验收留下的 `dev-plugin-catalog` 及其开发签名私钥、
+旧构建残留）留在原地并在打包日志里列出，不进安装包；清单里的产物缺失时打包直接失败。
 已内联依赖的许可证声明由随包的 `THIRD_PARTY_NOTICES.txt` 覆盖；安全审计
 （`release:lock:production:audit`）同时审计生产 lock 和 pnpm 的生产依赖图。
 安装验收必须把完整 App 复制到仓库外再启动；仅在 `dist_build` 内运行可能借用祖先目录的

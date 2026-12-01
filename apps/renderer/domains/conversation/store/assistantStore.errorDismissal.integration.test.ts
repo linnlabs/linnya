@@ -162,7 +162,7 @@ describe('assistantStore error dismissal', () => {
     });
     const run = {
       run_id: scope.run_id, turn_id: scope.turn_id, execution_id: scope.execution_id,
-      lane: 'foreground', status: 'paused',
+      lane: 'foreground', status: 'paused', started_at: 1,
       pause: { settled: true, updated_at: 4, reason: 'execution_interrupted' },
     } as const;
     vi.mocked(fetchForegroundRunSettlement).mockResolvedValue({

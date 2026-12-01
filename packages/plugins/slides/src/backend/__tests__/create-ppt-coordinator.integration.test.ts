@@ -13,13 +13,6 @@ import type {
   PluginDocumentSvgAsset,
   PluginDocumentSvgAssetRuntimePort,
 } from '@plugin/backend/documentSvgAsset';
-import { PRESENTATION_DOCUMENT_SCHEMAS } from '../persistence/schemas/presentation.schema';
-import { PRESENTATION_HISTORY_SCHEMAS } from '../features/presentationSourceHistory/definitions/presentationHistorySchema';
-import { PRESENTATION_IMAGE_BINDING_SCHEMAS } from '../persistence/schemas/presentationImageBinding.schema';
-import { PRESENTATION_SVG_GRAPHIC_BINDING_SCHEMAS } from '../persistence/schemas/presentationSvgGraphicBinding.schema';
-import { CORE_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/core.schema.js';
-import { ASSET_LEDGER_SCHEMAS } from 'src/domains/assets/features/asset-ledger/infrastructure/sqlite/schemas/assetLedger.schema.js';
-import { WORKSPACE_NODE_TEXT_SNAPSHOT_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/node-text-snapshot.schema.js';
 import {
   getDefaultSandboxService,
   installDefaultSandboxRunner,
@@ -27,6 +20,7 @@ import {
 import { createSandboxEvaluatorTestRunner } from 'src/features/sandbox/testing/createSandboxEvaluatorTestRunner.js';
 import { pptComposeProfile } from '@plugin/slides/backend-sandbox';
 import { admitSvgGraphic } from '../engine/svgGraphic/admission/admitSvgGraphic';
+import { installPresentationSchemas as installSchemas } from './helpers/ppt-coordinator-harness';
 import { createInProcessPresentationBuildExecution } from '../features/presentationBuildExecution';
 import {
   clearWorkspaceMutationPublisherForTesting,
@@ -82,20 +76,6 @@ function readFirstElement(deckSpecJson: string): Record<string, unknown> {
     throw new Error('invalid persisted deck spec in test: missing first element');
   }
   return firstElement;
-}
-
-function installSchemas(db: Database.Database): void {
-  for (const ddl of [
-    ...CORE_SCHEMAS,
-    ...ASSET_LEDGER_SCHEMAS,
-    ...WORKSPACE_NODE_TEXT_SNAPSHOT_SCHEMAS,
-    ...PRESENTATION_DOCUMENT_SCHEMAS,
-    ...PRESENTATION_IMAGE_BINDING_SCHEMAS,
-    ...PRESENTATION_SVG_GRAPHIC_BINDING_SCHEMAS,
-    ...PRESENTATION_HISTORY_SCHEMAS,
-  ]) {
-    db.exec(ddl);
-  }
 }
 
 async function flushDeferredPublishers(): Promise<void> {

@@ -13,6 +13,7 @@ overrides:
   brace-expansion@1: 1.1.21
   brace-expansion@2: 2.1.7
   brace-expansion@5: 5.0.12
+  cross-spawn@7: 7.1.2
   defu: 6.1.7
   echarts: 6.1.0
   fast-uri: 3.1.9
@@ -96,8 +97,8 @@ importers:
         specifier: ^0.10.0
         version: 0.10.0(encoding@0.1.13)
       '@linnlabs/linnkit':
-        specifier: 0.49.0
-        version: 0.49.0(vitest@4.1.12)(zod@4.6.7)
+        specifier: 0.49.1
+        version: 0.49.1(vitest@4.1.12)(zod@4.6.7)
       '@linnlabs/linnkit-provider-ai-sdk':
         specifier: workspace:*
         version: link:packages/linnkit-provider-ai-sdk
@@ -720,8 +721,8 @@ importers:
         version: 4.5.0(ai@7.0.183(zod@4.6.7))(zod@4.6.7)
     devDependencies:
       '@linnlabs/linnkit':
-        specifier: 0.49.0
-        version: 0.49.0(vitest@4.1.12)(zod@4.6.7)
+        specifier: 0.49.1
+        version: 0.49.1(vitest@4.1.12)(zod@4.6.7)
       '@linnya/foundation':
         specifier: workspace:*
         version: link:../foundation
@@ -809,8 +810,8 @@ importers:
         specifier: workspace:*
         version: link:../schemas
       '@linnlabs/linnkit':
-        specifier: 0.49.0
-        version: 0.49.0(vitest@4.1.12)(zod@4.6.7)
+        specifier: 0.49.1
+        version: 0.49.1(vitest@4.1.12)(zod@4.6.7)
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -908,8 +909,8 @@ importers:
         version: 4.6.7
     devDependencies:
       '@linnlabs/linnkit':
-        specifier: 0.49.0
-        version: 0.49.0(vitest@4.1.12)(zod@4.6.7)
+        specifier: 0.49.1
+        version: 0.49.1(vitest@4.1.12)(zod@4.6.7)
       '@linnya/plugin-host-contract':
         specifier: workspace:*
         version: link:../../plugin-host-contract
@@ -1007,6 +1008,9 @@ importers:
       '@linnya/color-core':
         specifier: workspace:*
         version: link:../../color-core
+      '@linnya/text-diff-core':
+        specifier: workspace:*
+        version: link:../../text-diff-core
       '@linnya/text-measurement-core':
         specifier: workspace:*
         version: link:../../text-measurement-core
@@ -1066,8 +1070,8 @@ importers:
         version: 4.6.7
     devDependencies:
       '@linnlabs/linnkit':
-        specifier: 0.49.0
-        version: 0.49.0(vitest@4.1.12)(zod@4.6.7)
+        specifier: 0.49.1
+        version: 0.49.1(vitest@4.1.12)(zod@4.6.7)
       '@linnya/foundation':
         specifier: workspace:*
         version: link:../../foundation
@@ -1246,6 +1250,22 @@ importers:
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@types/node@22.19.3)(@vitest/coverage-v8@4.1.12)(jsdom@27.4.0)(vite@6.4.5(@types/node@22.19.3)(jiti@2.6.1)(tsx@4.20.6)(yaml@2.8.3))
+
+  packages/text-diff-core:
+    dependencies:
+      diff-match-patch:
+        specifier: ^1.0.5
+        version: 1.0.5
+    devDependencies:
+      '@types/diff-match-patch':
+        specifier: ^1.0.36
+        version: 1.0.36
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@24.9.1)(@vitest/coverage-v8@4.1.12)(jsdom@27.4.0)(vite@6.4.5(@types/node@24.9.1)(jiti@2.6.1)(tsx@4.20.6)(yaml@2.8.3))
 
   packages/text-measurement-core: {}
 
@@ -2195,8 +2215,8 @@ packages:
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
 
-  '@linnlabs/linnkit@0.49.0':
-    resolution: {integrity: sha512-oJ7dyZIRaUpVVR2m+Sp8ZhKzSx02W3LtYvPH03S56KIYoLdlrghukaPi+cTxdt9jKPsIhxN3D0dQr0PRGYay8Q==}
+  '@linnlabs/linnkit@0.49.1':
+    resolution: {integrity: sha512-/jZO/tM2jvlUUgm1x4EkvSUyNLDE4JWi3NWhmIXyv20QyWVs64OikF6FaXWBeoyYfBdIvV3MMzKxj9hY8OClog==}
     hasBin: true
     peerDependencies:
       vitest: ^2.0.0 || ^3.0.0 || ^4.0.0
@@ -3805,8 +3825,8 @@ packages:
     engines: {node: '>=10.14', npm: '>=6', yarn: '>=1'}
     hasBin: true
 
-  cross-spawn@7.0.6:
-    resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
+  cross-spawn@7.1.2:
+    resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
 
   css-functions-list@3.3.3:
@@ -7578,7 +7598,7 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@linnlabs/linnkit@0.49.0(vitest@4.1.12)(zod@4.6.7)':
+  '@linnlabs/linnkit@0.49.1(vitest@4.1.12)(zod@4.6.7)':
     dependencies:
       eventsource-parser: 3.1.1
       tiktoken: 1.0.22
@@ -7588,7 +7608,7 @@ snapshots:
 
   '@malept/cross-spawn-promise@2.0.0':
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
 
   '@malept/flatpak-bundler@0.4.0':
     dependencies:
@@ -8973,7 +8993,7 @@ snapshots:
       '@types/debug': 4.1.12
       builder-util-runtime: 9.7.0
       chalk: 4.1.2
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       debug: 4.4.3
       fs-extra: 10.1.0
       http-proxy-agent: 7.0.2
@@ -9200,9 +9220,9 @@ snapshots:
 
   cross-env@7.0.3:
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
 
-  cross-spawn@7.0.6:
+  cross-spawn@7.1.2:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -9729,7 +9749,7 @@ snapshots:
       '@types/estree': 1.0.8
       ajv: 6.15.0
       chalk: 4.1.2
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       debug: 4.4.3
       escape-string-regexp: 4.0.0
       eslint-scope: 8.4.0

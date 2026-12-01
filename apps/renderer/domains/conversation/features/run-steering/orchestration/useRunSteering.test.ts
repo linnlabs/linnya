@@ -41,9 +41,9 @@ describe('useRunSteering', () => {
   /** Host 侧每次运行收到、还没送达的插话。 */
   let hostPending: Record<string, { input_id: string; content: string; submitted_at: number }[]>;
 
-  function mount() {
+  function mount(conversationId = ref<string | null>(CONVERSATION)) {
     return scope.run(() => useRunSteering({
-      conversationId: ref(CONVERSATION),
+      conversationId,
       readDraft: () => draft,
       writeDraft: text => { draft = text; },
       sendAsNewMessage,
@@ -122,6 +122,54 @@ describe('useRunSteering', () => {
     expect(sendAsNewMessage).toHaveBeenCalledTimes(1);
     expect(draft).toBe('正在写的\n\n补充一\n\n补充二');
     expect(useRunSteeringStore().itemsFor(CONVERSATION)).toEqual([]);
+  });
+
+  it('取回期间切到别的对话：不往新对话发消息、不写它的输入框；切回来再发', async () => {
+    let finishDrain: (() => void) | undefined;
+    api.requestSteerDrain.mockImplementationOnce((request: { runId: string }) => new Promise(resolve => {
+      finishDrain = () => {
+        const inputs = hostPending[request.runId] ?? [];
+        delete hostPending[request.runId];
+        resolve({ success: true, inputs });
+      };
+    }));
+    const active = ref<string | null>(CONVERSATION);
+    setRun('run_0', 'running');
+    const steering = mount(active);
+    await steering.submit('补充一');
+
+    setRun('run_0', 'completed');
+    await settle();
+    active.value = 'conv_other';
+    finishDrain?.();
+    await settle();
+    expect(sendAsNewMessage).not.toHaveBeenCalled();
+    expect(draft).toBe('');
+    expect(useRunSteeringStore().itemsFor(CONVERSATION)).toMatchObject([{ content: '补充一', state: 'queued' }]);
+
+    active.value = CONVERSATION;
+    await settle();
+    expect(sendAsNewMessage).toHaveBeenCalledWith('补充一');
+  });
+
+  it('编辑时撤回期间切到别的对话：不把插话写进新对话的输入框，放回原对话的待送达', async () => {
+    let finishWithdraw: (() => void) | undefined;
+    api.requestSteerWithdraw.mockImplementationOnce(() => new Promise(resolve => {
+      finishWithdraw = () => resolve({ success: true, outcome: 'withdrawn' });
+    }));
+    const active = ref<string | null>(CONVERSATION);
+    setRun('run_0', 'running');
+    const steering = mount(active);
+    await steering.submit('补充一');
+    const [item] = useRunSteeringStore().itemsFor(CONVERSATION);
+
+    const editing = steering.edit(item!.inputId);
+    active.value = 'conv_other';
+    finishWithdraw?.();
+    await editing;
+
+    expect(draft).toBe('');
+    expect(useRunSteeringStore().itemsFor(CONVERSATION)).toMatchObject([{ content: '补充一', state: 'queued' }]);
   });
 
   it('暂停后没送达的回到输入框，不自动发出', async () => {

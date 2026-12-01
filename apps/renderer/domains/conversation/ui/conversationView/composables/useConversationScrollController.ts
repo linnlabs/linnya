@@ -36,14 +36,18 @@ export function useConversationScrollController(params: {
     params.scrollContainerRef,
   );
 
-  const syncViewport = (element: HTMLElement): void => {
-    const metrics = {
+  const syncScrollToBottomButton = (element: HTMLElement): number => {
+    const distanceFromBottom = readBottomDistance({
       scrollTop: element.scrollTop,
       scrollHeight: element.scrollHeight,
       clientHeight: element.clientHeight,
-    };
-    const distanceFromBottom = readBottomDistance(metrics);
+    });
     showScrollToBottomBtn.value = distanceFromBottom > SCROLL_TO_BOTTOM_BUTTON_THRESHOLD_PX;
+    return distanceFromBottom;
+  };
+
+  const syncViewport = (element: HTMLElement): void => {
+    const distanceFromBottom = syncScrollToBottomButton(element);
 
     if (distanceFromBottom <= params.scrollEndThreshold.value) {
       mode.value = 'follow-bottom';
@@ -80,10 +84,16 @@ export function useConversationScrollController(params: {
   };
 
   const scheduleDomMutationNotification = (): void => {
-    if (!params.onDomMutated || pendingDomMutatedFrame !== null) return;
+    if (pendingDomMutatedFrame !== null) return;
     pendingDomMutatedFrame = window.requestAnimationFrame(() => {
       pendingDomMutatedFrame = null;
       params.onDomMutated?.();
+      // 停在阅读位置时，内容可能在视口不动的情况下变长（点开一轮几百步的过程、下方轮次追加），
+      // 没有滚动事件，按钮只能在内容变化后重算。只更新按钮、不改滚动意图：点开前“不足一屏、在底部”
+      // 若被当成跟随底部，展开的过程会把视口带到末尾。跟随底部时内容会被带到底部，按钮仍由滚动事件决定，
+      // 免得追加与贴底之间的那一帧闪出按钮。
+      const element = params.scrollContainerRef.value;
+      if (element && mode.value !== 'follow-bottom') syncScrollToBottomButton(element);
     });
   };
 
@@ -96,10 +106,8 @@ export function useConversationScrollController(params: {
     syncViewport(element);
     element.addEventListener('scroll', handleScroll, { passive: true });
 
-    if (params.onDomMutated) {
-      domObserver = new MutationObserver(scheduleDomMutationNotification);
-      domObserver.observe(element, { childList: true, subtree: true, characterData: true });
-    }
+    domObserver = new MutationObserver(scheduleDomMutationNotification);
+    domObserver.observe(element, { childList: true, subtree: true, characterData: true });
 
     applyInitialEndIntentIfReady();
     void nextTick(() => params.onDomMutated?.());
@@ -135,16 +143,16 @@ export function useConversationScrollController(params: {
     mode: computed(() => mode.value),
     showScrollToBottomBtn,
     /**
-     * 内容不足一屏时没有可滚动的距离，也就不会再有滚动事件来更新这里的状态。
-     * 收起一轮很长的过程后内容一下子变短，“回到底部”按钮和滚动意图要在这里归位。
-     */
-    /**
      * 用户在当前位置操作内容（点开或收起一轮过程）：之后的行数变化以他正在看的位置为准，
      * 不再跟到底部。一问一答不足一屏时滚动意图还停在“跟随底部”，不改的话点开几百步过程会直接跳到末尾。
      */
     holdReadingPosition: (): void => {
       mode.value = 'anchored';
     },
+    /**
+     * 内容不足一屏时没有可滚动的距离，也就不会再有滚动事件来更新这里的状态。
+     * 收起一轮很长的过程后内容一下子变短，“回到底部”按钮和滚动意图要在这里归位。
+     */
     settleContentFitsViewport: (): void => {
       mode.value = 'follow-bottom';
       showScrollToBottomBtn.value = false;

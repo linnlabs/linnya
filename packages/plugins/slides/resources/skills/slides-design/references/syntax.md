@@ -216,7 +216,7 @@ absolute 节点按父容器内的添加顺序形成层级。需要让装饰位�
 不要在 deck.js 中使用 HTTP(S) URL；`external_url` 形式只为兼容常见模型输入而被识别，
 编译时会明确要求先下载。
 
-Workspace 虚拟路径不是图片二进制地址。不要捏造 locator；图片首次成功编译时会自动复制为 presentation-owned 受控资产，之后不依赖原文件。
+Workspace 虚拟路径不是图片二进制地址。不要捏造 locator；图片首次成功编译时会自动复制为 presentation-owned 受控资产，之后不依赖原文件。所以换图要换一个新文件名再改引用：覆盖同一路径的文件，文稿里仍是第一次接管的那张。
 
 **图片来源与预处理**：图片可以来自 `generate_image` 工具的产出、用户提供的素材，或用命令行处理后的结果。只用一张图的局部、调整取景时，直接在 Image 上写 `crop` / `focus`，不要另存裁过的图：原图保留在文稿里，导出 PPTX 后仍是 PowerPoint 里可以再调的裁剪。缩放、导出特定尺寸、转格式、去背这类改变像素的处理，才在写 deck.js 之前用命令行完成，再引用处理后的产物。量白边、照片去背、拓片和书法转透明、磨砂卡背后的模糊、透视、纸纹和颗粒、书法标题字、生成宫格切图用内置的 `linnya image`，见 [`cli.md`](./cli.md#素材处理linnya-image)。macOS 自带 `sips`；处理前用 `sips -g pixelWidth -g pixelHeight` 读取原始尺寸，不要凭猜测传参。产生新文件的命令遵循上面的 conversation 落盘合同，并用产物的真实 locator 引用它。
 
@@ -291,7 +291,10 @@ inspect 将同一可识别 Frame 内、较低层且完整包住 Text 的未旋�
 arc radius 和 flowLine length 按元素短边百分比解释。需要重复花瓣、树叶或波纹时，用普通 deck.js 循环
 构造 marks 数组，不要寻找 recipe，也不要把循环或 JavaScript 字符串写进 Brush 输入。对象 mark 存入变量
 数组时，JavaScript 会把 `type: "ellipse"` 这类字面量放宽为 `string`；应像示例一样用 JSDoc 标明该数组的
-具体 mark 形状，或直接在 layer 的 `marks` 中写对象字面量，不要用 TypeScript `as` 断言。精确字段、范围、
+具体 mark 形状，或直接在 layer 的 `marks` 中写对象字面量，不要用 TypeScript `as` 断言。`arc` 的角度以度计，
+0° 朝右、逆时针增大（90° 朝上），`startAngle: 0, endAngle: 180` 是上半圆。`watercolor` 默认叠一层散点色斑
+（`scatter`），它从轮廓上抽少数几个顶点连成多边形再晕开：圆、椭圆这类凸形色斑效果自然；山脊、海岸、波浪带
+这类凹形轮廓会在凹口外漏出淡色三角，要写 `scatter: false`。精确字段、范围、
 联合类型和默认值以生成的 [`layoutPrimitives.d.ts`](./layoutPrimitives.d.ts) 为准；完整可执行写法见
 [`brush-artwork.js`](./examples/brush-artwork.js)。
 

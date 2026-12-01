@@ -3,29 +3,56 @@
 import { createPinia, setActivePinia, type Pinia } from 'pinia';
 import { createApp, defineComponent, h, nextTick, shallowRef, type App, type ComputedRef } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RunIdSchema } from '@linnlabs/linnkit/contracts';
 import {
   ConversationExecutionNoticeMetadataSchema,
   ConversationThoughtMessageMetadataSchema,
 } from '@app/schemas';
 import type { BaseMessage, ThoughtMessage, ToolCallMessage } from '../../../types';
-import { useInteractiveRunStore, type InteractiveRunStatus } from '../../../features/interactive-run';
+import {
+  restoreInteractiveRun,
+  useInteractiveRunStore,
+  type InteractiveRunStatus,
+} from '../../../features/interactive-run';
 import {
   createTestAnswerMessage,
   createTestSummarizationProgressMessage,
   createTestToolMessage,
   createTestUserMessage,
 } from '../../../testing/functions/createConversationTestMessage';
-import type { RunStatusRowView } from '../definitions/runStatus';
+import type { RunStatusRowView, ToolStatusFacts } from '../definitions/runStatus';
 import { useRunStatusRow } from '../composables/useRunStatusRow';
 import { resolveRunStatusSignal, resolveRunStatusText } from '../functions/resolveRunStatus';
+
+// 只替换网络这一层：切到后台对话时真实走“查活动运行 → 投影快照”。
+const fetchActiveForegroundRun = vi.hoisted(() => vi.fn());
+vi.mock('../../../features/interactive-run/orchestration/interactiveRunApi', async importOriginal => ({
+  ...await importOriginal<typeof import('../../../features/interactive-run/orchestration/interactiveRunApi')>(),
+  fetchActiveForegroundRun,
+}));
 
 const CONVERSATION_ID = 'conv-status';
 const RUN_ID = 'run-status';
 const T0 = Date.parse('2026-11-26T08:00:00.000Z');
 
-/** 测试里用工具名代表 owner 声明；真实接线读 ToolUiConfig.activity。 */
-function testToolActivity(message: ToolCallMessage) {
-  return message.metadata.tool_name === 'web_search' ? 'search' as const : undefined;
+const INSPIRATION_TEXT = { key: 'test.runStatus.inspiration', fallback: '寻找灵感中' };
+const PLAN_TEXT = { key: 'test.runStatus.plan', fallback: '正在创作计划' };
+
+/**
+ * 测试里用工具名代表 owner 声明；真实接线读 ToolUiConfig 的 activity 与 runStatus。
+ * find_inspiration / submit_plan 模拟“找灵感一直到提交计划”这类跨多次调用的一段工作。
+ */
+function testToolStatus(message: ToolCallMessage): ToolStatusFacts | null {
+  switch (message.metadata.tool_name) {
+    case 'web_search':
+      return { uiKey: 'web_search', activity: 'search' };
+    case 'find_inspiration':
+      return { uiKey: 'find_inspiration', runStatus: { text: INSPIRATION_TEXT, holdUntil: ['submit_plan'] } };
+    case 'submit_plan':
+      return { uiKey: 'submit_plan', activity: 'plan', runStatus: { text: PLAN_TEXT } };
+    default:
+      return null;
+  }
 }
 
 function thought(id: string, startedAt: number, complete: boolean): ThoughtMessage {
@@ -71,7 +98,7 @@ describe('底部运行状态行', () => {
         holder.row = useRunStatusRow({
           conversationId: () => CONVERSATION_ID,
           messages: () => messages.value,
-          resolveToolActivity: testToolActivity,
+          resolveToolStatus: testToolStatus,
         });
         return () => h('div');
       },
@@ -148,6 +175,44 @@ describe('底部运行状态行', () => {
     expect(read()).toBeNull();
   });
 
+  it('切到后台已经跑了 5 分钟的对话、本轮用户消息还没加载：用时按运行真实开始时间算，消息晚到也不改', async () => {
+    fetchActiveForegroundRun.mockResolvedValue({
+      conversation_id: CONVERSATION_ID,
+      run: {
+        run_id: RUN_ID,
+        turn_id: 'turn-1',
+        execution_id: 'exec-1',
+        status: 'running',
+        lane: 'foreground',
+        started_at: T0 - 5 * 60_000,
+      },
+    });
+    const { messages, read } = mount([]);
+    await restoreInteractiveRun(CONVERSATION_ID);
+    await nextTick();
+    expect(read()?.elapsedText).toBe('5分钟2秒');
+
+    // 同一运行后续的进度事件不能把开始时间丢掉。
+    useInteractiveRunStore().observeEvent({
+      type: 'run_status',
+      id: 'status-1',
+      timestamp: T0 + 2_000,
+      lane: 'foreground',
+      visibility: 'conversation',
+      conversation_id: CONVERSATION_ID,
+      run_id: RunIdSchema.parse(RUN_ID),
+      turn_id: 'turn-1',
+      execution_id: 'exec-1',
+      status: 'running',
+    });
+    expect(useInteractiveRunStore().snapshotFor(CONVERSATION_ID)?.startedAt).toBe(T0 - 5 * 60_000);
+
+    // 消息窗口晚到，只加载到本轮中途的一条工具消息：仍按真实开始时间。
+    messages.value = [tool('s1', 'web_search', 'loading', T0)];
+    await advance(1_000);
+    expect(read()?.elapsedText).toBe('5分钟3秒');
+  });
+
   it('没有声明类别的工具说“努力工作中”，回答流式时说“正在写回答”', async () => {
     const user = createTestUserMessage({ id: 'u1', timestamp: T0, metadata: { run_id: RUN_ID } });
     setRun('running');
@@ -163,6 +228,46 @@ describe('底部运行状态行', () => {
     await advance(2_000);
     expect(read()).toMatchObject({ text: '正在写回答', motion: 'sway' });
   });
+
+  it('工具 owner 开始的一段工作：从找灵感到提交计划一直说“寻找灵感中”，提交计划时换成它自己的文字', async () => {
+    const user = createTestUserMessage({ id: 'u1', timestamp: T0, metadata: { run_id: RUN_ID } });
+    setRun('running');
+    const found = tool('d1', 'find_inspiration', 'success', T0 + 1_000);
+    const { messages, read } = mount([user, tool('d1', 'find_inspiration', 'loading', T0 + 1_000)]);
+    await nextTick();
+    expect(read()).toMatchObject({ text: '寻找灵感中', motion: 'sway' });
+
+    // 中间的思考、查找、运行命令都不换文字。
+    messages.value = [user, found, thought('th1', T0 + 3_000, false)];
+    await advance(3_000);
+    expect(read()?.text).toBe('寻找灵感中');
+    messages.value = [user, found, thought('th1', T0 + 3_000, true), tool('s1', 'web_search', 'loading', T0 + 5_000)];
+    await advance(3_000);
+    expect(read()?.text).toBe('寻找灵感中');
+    messages.value = [user, found, tool('s1', 'web_search', 'success', T0 + 5_000), tool('x1', 'some_plugin_tool', 'loading', T0 + 8_000)];
+    await advance(3_000);
+    expect(read()?.text).toBe('寻找灵感中');
+
+    // 模型刚开始写计划：声明了流式占位的工具，一拿到工具名就有这条 loading 消息（参数还是空的），
+    // 这段工作就此结束，换成计划工具自己的文字；等用户批准时说“等你回答”。
+    const planning = createTestToolMessage({
+      id: 'p1',
+      timestamp: T0 + 12_000,
+      metadata: { tool_name: 'submit_plan', status: 'loading', phase: 'start', args: {}, run_id: RUN_ID },
+    });
+    messages.value = [user, found, tool('x1', 'some_plugin_tool', 'success', T0 + 8_000), planning];
+    await advance(2_000);
+    expect(read()?.text).toBe('正在创作计划');
+    setRun('awaiting_user');
+    await nextTick();
+    expect(read()).toMatchObject({ text: '等你回答', motion: 'still' });
+
+    // 批准后继续：不再说“寻找灵感中”，按普通规则显示。
+    setRun('running');
+    messages.value = [user, found, tool('p1', 'submit_plan', 'success', T0 + 12_000), tool('s2', 'web_search', 'loading', T0 + 20_000)];
+    await advance(2_000);
+    expect(read()?.text).toBe('正在查找');
+  });
 });
 
 describe('运行状态信号的优先级', () => {
@@ -172,11 +277,12 @@ describe('运行状态信号的优先级', () => {
     executionId: 'exec-1',
     awaitingApproval: false,
     now,
-    resolveToolActivity: testToolActivity,
+    resolveToolStatus: testToolStatus,
   };
-  const text = (input: Parameters<typeof resolveRunStatusSignal>[0]) => (
-    resolveRunStatusText(resolveRunStatusSignal(input)).labelKey
-  );
+  const text = (input: Parameters<typeof resolveRunStatusSignal>[0]) => {
+    const { label } = resolveRunStatusText(resolveRunStatusSignal(input));
+    return label.source === 'conversation' ? label.key : label.text.key;
+  };
 
   it('球在用户这边时优先说明：等回答、等批准命令', () => {
     const loading = [tool('s1', 'web_search', 'loading', T0)];
@@ -216,5 +322,21 @@ describe('运行状态信号的优先级', () => {
     expect(text({ ...base, runMessages: [searching, done] })).toBe('conversation.runStatus.search');
     expect(text({ ...base, runMessages: [tool('s1', 'web_search', 'success', T0), done] }))
       .toBe('conversation.runStatus.reviewingResults');
+  });
+
+  it('一段工作进行中，暂停、等批准、重试仍优先说明', () => {
+    const holding = [tool('d1', 'find_inspiration', 'success', T0), tool('s1', 'web_search', 'loading', T0 + 1)];
+    expect(text({ ...base, runMessages: holding })).toBe(INSPIRATION_TEXT.key);
+    expect(text({ ...base, awaitingApproval: true, runMessages: holding })).toBe('conversation.runStatus.awaitingApproval');
+    expect(text({ ...base, runStatus: 'paused', runMessages: holding })).toBe('conversation.runStatus.paused');
+    expect(text({ ...base, runMessages: [...holding, createTestSummarizationProgressMessage()] }))
+      .toBe('conversation.runStatus.compacting');
+  });
+
+  it('结束一段工作的工具开始后，后来再找灵感会重新开始这段工作', () => {
+    const afterPlan = [tool('d1', 'find_inspiration', 'success', T0), tool('p1', 'submit_plan', 'success', T0 + 1)];
+    expect(text({ ...base, runMessages: afterPlan })).toBe('conversation.runStatus.reviewingResults');
+    expect(text({ ...base, runMessages: [...afterPlan, tool('d2', 'find_inspiration', 'success', T0 + 2)] }))
+      .toBe(INSPIRATION_TEXT.key);
   });
 });
