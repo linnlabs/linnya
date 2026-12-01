@@ -73,6 +73,8 @@ export interface PluginCliInvocationDependencies {
   readonly createConversationInput?: (input: {
     readonly conversationId: string;
     readonly signal: AbortSignal;
+    /** 仅当外层调用已按同一会话持有 `conversationAdmission.withAdmission` 时传入，避免可重入死锁。 */
+    readonly admittedRoot?: string;
   }) => PluginCliConversationInputSession;
   readonly readConversationProjectId?: (conversationId: string) => Promise<string | null | undefined>;
   /** 没有行动账本的装配（只在测试里）不给，插件的改动不入账。 */

@@ -113,10 +113,21 @@ export async function createCommandProductionScope(input: {
         getDb: () => input.db,
       }),
     }),
-    createConversationInput: ({ conversationId, signal }: { readonly conversationId: string; readonly signal: AbortSignal }) => (
+    createConversationInput: ({
+      conversationId,
+      signal,
+      admittedRoot,
+    }: {
+      readonly conversationId: string;
+      readonly signal: AbortSignal;
+      readonly admittedRoot?: string;
+    }) => (
       createConversationFileInputSession({
-        conversationId, signal, admission: input.conversationAdmission,
+        conversationId,
+        signal,
+        admission: input.conversationAdmission,
         temporaryDirectory: path.join(pathManager.getUploadsPath(), 'temp'),
+        ...(admittedRoot !== undefined ? { admittedRoot } : {}),
       })
     ),
     // 插件命令改了用户文档时由插件在自己的提交事务里登记细账；执行者由入口确定，插件不能自报。

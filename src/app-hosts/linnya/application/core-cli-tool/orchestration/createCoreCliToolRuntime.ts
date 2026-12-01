@@ -73,6 +73,14 @@ export function createCoreCliToolRuntime(input: {
         { conversationId: request.conversationId },
         async directory => {
           const externalSender = input.readExternalSender(request.agentRunId);
+          const createConversationInput = dependencies.createConversationInput;
+          const admittedDependencies: PluginCliInvocationDependencies = createConversationInput
+            ? Object.freeze({
+                ...dependencies,
+                createConversationInput: options =>
+                  createConversationInput({ ...options, admittedRoot: directory.absolutePath }),
+              })
+            : dependencies;
           const result = await invokePluginCliContribution({
             target: { kind: 'core' },
             argv: [subcommand, ...rest],
@@ -94,7 +102,7 @@ export function createCoreCliToolRuntime(input: {
               ...(externalSender ? { externalSender } : {}),
               ...(request.actionActor ? { actionActor: request.actionActor } : {}),
             },
-            dependencies,
+            dependencies: admittedDependencies,
           });
           return {
             status: 'completed' as const,

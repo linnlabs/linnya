@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createCommandRunPermissionSnapshot } from 'src/domains/commands/features/permission-settings';
 import { deriveConversationWorkDirectoryIdentity } from 'src/domains/conversation-files';
+import { createConversationFileInputSession } from 'src/app-hosts/linnya/adapters/plugin-file-input';
 import { PluginCliTool } from 'src/tools/commands/plugin_cli';
 import type { ToolContext } from 'src/tools/types';
 import type { ConversationWorkDirectoryAdmissionPort } from '../../conversation-lifecycle';
@@ -533,5 +534,91 @@ describe('plugin_cli 工具：外部命令行调用已启用插件的命令', ()
     await expect(harness.run({ plugin_id: 'Slides', argv: [] })).rejects.toThrow(/plugin_cli plugin_id/u);
     await expect(harness.run({ plugin_id: 'slides', argv: ['a\0b'] })).rejects.toThrow(/NUL/u);
     expect(harness.admissions).toEqual([]);
+  });
+
+  it('stageConversationFile 复用外层已获取的会话目录 admission，不会在非可重入锁上死锁', async () => {
+    const conversationRoot = await createConversationRoot();
+    const temporaryDirectory = path.join(conversationRoot, 'temp-stage');
+    await fsp.mkdir(temporaryDirectory, { recursive: true });
+    let admissionCount = 0;
+    const activeConversations = new Set<string>();
+    const nonReentrantAdmission: ConversationWorkDirectoryAdmissionPort = {
+      async withAdmission(request, admitted) {
+        const key = String(request.conversationId);
+        if (activeConversations.has(key)) {
+          throw new Error(`Re-entrant admission deadlock detected for ${key}`);
+        }
+        admissionCount += 1;
+        activeConversations.add(key);
+        try {
+          return await admitted({
+            identity: deriveConversationWorkDirectoryIdentity(CONVERSATION_ID),
+            absolutePath: conversationRoot,
+            status: 'existing',
+          });
+        } finally {
+          activeConversations.delete(key);
+        }
+      },
+    };
+
+    const registration = registerCli({
+      prepare: () => ({
+        status: 'ready',
+        plan: {
+          access: {
+            internalDataAccess: 'none',
+            conversationFiles: 'read',
+            externalFiles: 'denied',
+            network: 'denied',
+            guiControl: 'denied',
+            localIpcControl: 'denied',
+          },
+          async execute(context) {
+            const staged = await context.stageConversationFile?.('conversation:/inputs/batch.json');
+            if (!staged) throw new Error('Expected stageConversationFile');
+            const body = await fsp.readFile(staged.file.path, 'utf8');
+            return { exitCode: 0, stdout: body, stderr: '' };
+          },
+        },
+      }),
+    });
+
+    const runtime = createPluginCliToolRuntime({
+      dependencies: {
+        resolveCli: pluginId => (pluginId === registration.pluginId ? registration : undefined),
+        internalDataContext: Object.freeze({}),
+        createConversationInput: ({ conversationId, signal, admittedRoot }) =>
+          createConversationFileInputSession({
+            conversationId,
+            signal,
+            admission: nonReentrantAdmission,
+            temporaryDirectory,
+            ...(admittedRoot !== undefined ? { admittedRoot } : {}),
+          }),
+      },
+      conversationAdmission: nonReentrantAdmission,
+      readExternalSender: () => ({ entry: 'linnya_cli' }),
+      diagnostics: { recordUnexpectedFailure: failure => { throw failure.error; } },
+      createInvocationId: () => 'invocation-nonreentrant',
+      createCorrelationId: () => 'correlation-nonreentrant',
+    });
+
+    const output = await new PluginCliTool().run(
+      {
+        plugin_id: 'slides',
+        argv: ['apply'],
+        input_files: [{ name: 'batch.json', text: '{"ok":true}\n' }],
+      },
+      {
+        conversationId: CONVERSATION_ID,
+        runId: RunIdSchema.parse('run_plugin_cli_tool'),
+        parentToolCallId: ToolCallIdSchema.parse('call_plugin_cli_tool'),
+        commandRunPermission: permissionContext(),
+        pluginCliToolRuntime: runtime,
+      },
+    );
+    expect(parseData(output)).toMatchObject({ exit_code: 0, stdout: '{"ok":true}\n' });
+    expect(admissionCount).toBe(1);
   });
 });
