@@ -2,6 +2,11 @@
   animation: slash-menu-view-fade-in var(--duration-short) var(--ease-enter);
 }
 
+/* 斜杠菜单条目多，保留滚动；比通用列表的 240px 高一些，一屏能看到一组常用块。 */
+.slash-menu-wrapper .custom-select__options {
+  max-height: 336px;
+}
+
 .slash-menu-empty {
   min-width: 200px;
   padding: var(--space-3);

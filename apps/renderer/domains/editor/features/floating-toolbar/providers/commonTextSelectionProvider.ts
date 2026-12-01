@@ -15,8 +15,12 @@ export const commonTextSelectionProvider: ToolbarProvider = {
 
     // 只在非空的文本选区时显示
     if (selection.empty) return false;
+    if (!(selection instanceof TextSelection || selection instanceof AllSelection)) return false;
 
-    return selection instanceof TextSelection || selection instanceof AllSelection;
+    // 只选中了换行或空白（例如在行尾空白处双击）时没有可格式化的内容，不弹工具栏；
+    // 行内公式、文档引用等原子节点按一个占位字符计入，单独选中它们仍会显示。
+    const text = context.editor.state.doc.textBetween(selection.from, selection.to, '', '\uFFFC');
+    return text.trim().length > 0;
   },
 
   getItems: (context: ToolbarContext): ToolbarButton[] => {

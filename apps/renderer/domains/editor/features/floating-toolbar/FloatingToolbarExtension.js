@@ -6,8 +6,8 @@ import { TextSelection, AllSelection, Selection } from 'prosemirror-state';
 import { CellSelection } from '@tiptap/pm/tables';
 
 // 计算悬浮工具栏位置的基础逻辑
-// 文本选区：默认锚定在选区末尾下方（避免遮挡上方标题/正文），底部空间不足时自动翻转至选区上方；
-// 横向收拢在文档窗格 / 视口安全边距内。
+// 文本选区：默认放在选区首行上方，与选区起点左对齐，不挡住正在读的下一行；
+// 上方放不下（选区贴着文档区顶部）时翻到选区末行下方。横向收拢在文档窗格 / 视口安全边距内。
 // 表格选区：与单元格左侧对齐。
 const calculatePosition = (view) => {
     const { selection } = view.state;
@@ -26,26 +26,33 @@ const calculatePosition = (view) => {
         const pane = view.dom.closest?.('.document-pane');
         const paneRect = pane ? pane.getBoundingClientRect() : null;
         const paneLeft = paneRect ? paneRect.left : 0;
+        const paneTop = paneRect ? Math.max(0, paneRect.top) : 0;
         const paneRight = paneRect ? Math.min(viewportWidth, paneRect.right) : viewportWidth;
         const paneBottom = paneRect ? Math.min(viewportHeight, paneRect.bottom) : viewportHeight;
 
         const APPROX_TOOLBAR_WIDTH = 380;
-        const APPROX_TOOLBAR_HEIGHT = 44;
+        const APPROX_TOOLBAR_HEIGHT = 38;
         const GAP = 8;
         const MARGIN = 8;
         const BOTTOM_RESERVE = 56;
 
-        const isMultiLine = Math.abs(end.top - start.top) > 6;
-        const preferredLeft = isMultiLine ? Math.max(start.left, end.left - 48) : start.left;
+        // 文档区顶部是标签栏，工具栏不压上去。
+        const TOP_RESERVE = 44;
+
         const minLeft = paneLeft + MARGIN;
         const maxLeft = Math.max(minLeft, paneRight - MARGIN - APPROX_TOOLBAR_WIDTH);
-        const left = Math.min(Math.max(preferredLeft, minLeft), maxLeft);
+        const left = Math.min(Math.max(start.left, minLeft), maxLeft);
 
+        const aboveTop = start.top - GAP - APPROX_TOOLBAR_HEIGHT;
+        const fitsAbove = aboveTop >= paneTop + TOP_RESERVE;
         const belowTop = end.bottom + GAP;
         const fitsBelow = !viewportHeight || belowTop + APPROX_TOOLBAR_HEIGHT <= paneBottom - BOTTOM_RESERVE;
-        const top = fitsBelow
-          ? belowTop
-          : Math.max(MARGIN, start.top - APPROX_TOOLBAR_HEIGHT);
+        // 上下都放不下（选区比可视区还高）时贴着文档区顶部放，宁可压住选区也不出屏。
+        const top = fitsAbove
+          ? aboveTop
+          : fitsBelow
+            ? belowTop
+            : paneTop + TOP_RESERVE;
 
         return { top, left };
     }

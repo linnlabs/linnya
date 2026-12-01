@@ -43,7 +43,8 @@ export const EDITOR_MESSAGE_FALLBACKS = {
   'editor.menu.imageDialog.title': '选择图片',
   'editor.menu.imageDialog.filterName': '图片文件',
   'editor.slash.empty': '没有匹配的结果',
-  'editor.slash.group.convertTo': '转换为',
+  // 这组在空行里是插入、在有字的段落里是转换整段；叫“基础块”两种情况都说得通。
+  'editor.slash.group.convertTo': '基础块',
   'editor.slash.group.insert': '插入',
   'editor.slash.group.ai': 'AI',
   'editor.slash.item.heading1': '一级标题',
@@ -829,7 +830,7 @@ export const EDITOR_MESSAGE_CATALOG: MessageCatalogContribution = {
       'editor.menu.toast.imageFlowFailed': 'Image insertion failed. Please try again.',
       'editor.menu.toast.imageDialogUnavailable': 'Unable to open the image picker. System features are not initialized.',
       'editor.slash.empty': 'No matching results',
-      'editor.slash.group.convertTo': 'Convert to',
+      'editor.slash.group.convertTo': 'Basic blocks',
       'editor.slash.group.insert': 'Insert',
       'editor.slash.group.ai': 'AI',
       'editor.slash.item.heading1': 'Heading 1',
