@@ -15,7 +15,22 @@ import { platformBackendPlugin } from 'src/app-hosts/linnya/plugin-registry/buil
 import { installBackendRendererIntegrationPort, clearBackendRendererIntegrationPortForTesting } from 'src/app-hosts/linnya/desktop-capabilities';
 import { ASSET_LEDGER_SCHEMAS } from 'src/domains/assets/features/asset-ledger/infrastructure/sqlite/schemas/assetLedger.schema';
 import { CONVERSATION_SCHEMAS } from 'src/app-hosts/linnya/adapters/persistence/event-store/conversation.schema';
+import { createConversationFileInputSession } from 'src/app-hosts/linnya/adapters/plugin-file-input';
+import { deriveConversationWorkDirectoryIdentity } from 'src/domains/conversation-files';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 
+/** 画布命令的执行上下文；输入文件与 Host 一样经会话文件暂存读取（暂存目录放在本次测试的会话目录里）。 */
+function cliContext(root: string) {
+  const temporaryDirectory = join(root, '.staging');
+  mkdirSync(temporaryDirectory, { recursive: true });
+  const signal = new AbortController().signal;
+  const input = createConversationFileInputSession({
+    conversationId: 'chat', temporaryDirectory, signal,
+    admission: { withAdmission: async (_request, admitted) => admitted({ identity: deriveConversationWorkDirectoryIdentity('chat'), absolutePath: root, status: 'existing' }) },
+  });
+  return { hostContext: { databaseService: { getDb: () => db } }, projectId, conversationId: 'chat', agentRunId: 'run', signal, stageConversationFile: input.stage };
+}
 let db: Database.Database;
 let runtime: ReturnType<typeof createCanvasDocumentRuntime>;
 let projectId: string;
@@ -142,7 +157,7 @@ it('runs the real semantic CLI against Host SQLite with frozen scope, idempotent
     capabilities: { computation, measurement: { async measureBatch(request) { measureCalls++; return request.cards.map(card => ({ ref: card.ref, width: card.width, height: 120 })); },
       async measure(request) { return { width: request.width, height: 120 }; } }, rendering: { async render() { throw new Error('not a render test'); } } } };
   // 正式Plugin CLI只保证冻结identity与数据能力，不能伪装完整文件工具上下文让测试误过。
-  const context = { hostContext: { databaseService: { getDb: () => db } }, projectId, conversationId: 'chat', agentRunId: 'run', signal: new AbortController().signal };
+  const context = cliContext(root);
   const cli = createCanvasPluginCli((command, execution, directory) => executeCanvasCliCommand(command, execution, directory, services), formatCanvasCliInputError);
   const run = async (argv: string[]) => {
     const prepared = cli.prepare({ argv, invocationId: 'invocation', conversationRoot: root });
@@ -153,7 +168,7 @@ it('runs the real semantic CLI against Host SQLite with frozen scope, idempotent
     await writeFile(path.join(root, 'batch.json'), JSON.stringify([{ op: 'add', ref: '$a', text: '## 原文' }, { op: 'add', ref: '$b', text: '第二张' }, { op: 'connect', from: '$a', to: '$b' }, { op: 'arrange', algorithm: 'tree', elementIds: ['$a', '$b'] }]));
     const argv = ['apply', 'workspace:/命令.canvas', '--ops-file', 'batch.json', '--request-id', 'create'];
     const planned = cli.prepare({ argv, invocationId: 'scope', conversationRoot: root });
-    expect(planned.status === 'ready' && planned.plan.access.conversationFiles).toBe('write');
+    expect(planned.status === 'ready' && planned.plan.access).toMatchObject({ internalDataAccess: 'write', conversationFiles: 'read' });
     const created = await run(argv); expect(created.exitCode, created.stdout).toBe(0); expect(created.stdout).toContain('committed'); expect(created.stdout).not.toContain(id);
     expect(runtime.read(id).elements).toHaveLength(3); expect(measureCalls).toBe(1);
     const beforeReceipt = runtime.read(id);
@@ -337,7 +352,7 @@ it('reports who changed what since a sequence or time, with last-modified source
     capabilities: { computation: { async check() { throw new Error('not used'); }, async layout() { throw new Error('not used'); }, async dispose() {} } as never,
       measurement: { async measureBatch(request) { return request.cards.map(card => ({ ref: card.ref, width: card.width, height: 120 })); }, async measure(request) { return { width: request.width, height: 120 }; } },
       rendering: { async render() { throw new Error('not used'); } } } };
-  const context = { hostContext: { databaseService: { getDb: () => db } }, projectId, conversationId: 'chat', agentRunId: 'run', signal: new AbortController().signal };
+  const context = cliContext(root);
   const cli = createCanvasPluginCli((command, execution, directory) => executeCanvasCliCommand(command, execution, directory, services), formatCanvasCliInputError);
   const run = async (argv: string[]) => {
     const prepared = cli.prepare({ argv, invocationId: 'invocation', conversationRoot: root });
@@ -385,7 +400,7 @@ it('keeps named sections as one-level containers that fit their members through 
     capabilities: { computation: { async check() { throw new Error('not used'); }, async layout() { throw new Error('not used'); }, async dispose() {} } as never,
       measurement: { async measureBatch(request) { return request.cards.map(card => ({ ref: card.ref, width: card.width, height: 120 })); }, async measure(request) { return { width: request.width, height: 120 }; } },
       rendering: { async render() { throw new Error('not used'); } } } };
-  const context = { hostContext: { databaseService: { getDb: () => db } }, projectId, conversationId: 'chat', agentRunId: 'run', signal: new AbortController().signal };
+  const context = cliContext(root);
   const cli = createCanvasPluginCli((command, execution, directory) => executeCanvasCliCommand(command, execution, directory, services), formatCanvasCliInputError);
   let request = 0;
   const apply = async (operations: unknown[]) => {
@@ -450,7 +465,7 @@ it('stores workspace tag ids on cards and reads, filters and follows merges thro
     capabilities: { computation: { async check() { throw new Error('not used'); }, async layout() { throw new Error('not used'); }, async dispose() {} } as never,
       measurement: { async measureBatch(request) { return request.cards.map(card => ({ ref: card.ref, width: card.width, height: 120 })); }, async measure(request) { return { width: request.width, height: 120 }; } },
       rendering: { async render() { throw new Error('not used'); } } } };
-  const context = { hostContext: { databaseService: { getDb: () => db } }, projectId, conversationId: 'chat', agentRunId: 'run', signal: new AbortController().signal };
+  const context = cliContext(root);
   const cli = createCanvasPluginCli((command, execution, directory) => executeCanvasCliCommand(command, execution, directory, services), formatCanvasCliInputError);
   let request = 0;
   const run = async (argv: string[]) => {
@@ -505,7 +520,7 @@ it('keeps cards added to a section inside it and tells the Agent to arrange sect
     capabilities: { computation: { async check() { throw new Error('not used'); }, async layout() { throw new Error('not used'); }, async dispose() {} } as never,
       measurement: { async measureBatch(request) { return request.cards.map(card => ({ ref: card.ref, width: card.width, height: 120 })); }, async measure(request) { return { width: request.width, height: 120 }; } },
       rendering: { async render() { throw new Error('not used'); } } } };
-  const context = { hostContext: { databaseService: { getDb: () => db } }, projectId, conversationId: 'chat', agentRunId: 'run', signal: new AbortController().signal };
+  const context = cliContext(root);
   const cli = createCanvasPluginCli((command, execution, directory) => executeCanvasCliCommand(command, execution, directory, services), formatCanvasCliInputError);
   let request = 0;
   const apply = async (operations: unknown[], dryRun = false) => {

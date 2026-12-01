@@ -4,6 +4,7 @@ import {
   type PluginDocumentImageAsset,
 } from '@plugin/backend/documentImageAsset';
 import { inspectImageBytes } from '@plugin/backend/imageInspection';
+import type { BackendPluginCliExecutionContext } from '@plugin/backend/pluginCli';
 import { CanvasPrepareImageRequestSchema } from '../../shared';
 import type { CanvasDatabase } from '../definitions/canvasDatabase';
 import { readCanvasInputFile } from '../features/canvasCli';
@@ -13,7 +14,8 @@ import { CanvasWriteFailure } from '../features/canvasWrite';
 export function createCanvasImagePreparation(input: {
   readonly database: CanvasDatabase;
   readonly documentId: string;
-  readonly conversationRoot: string;
+  /** Host 的会话文件暂存；图片文件经它读取，见 readCanvasInputFile。 */
+  readonly stage: BackendPluginCliExecutionContext['stageConversationFile'];
   readonly signal: AbortSignal;
 }) {
   const runtime = createDocumentImageAssetRuntime(input.database);
@@ -57,10 +59,7 @@ export function createCanvasImagePreparation(input: {
           'image_unavailable',
           'CLI不直接下载远程图片。先将图片放入conversation:/文件，再引用该文件。'
         );
-      return fromBytes(
-        await readCanvasInputFile(input.conversationRoot, source, input.signal),
-        dryRun
-      );
+      return fromBytes(await readCanvasInputFile(input.stage, source, input.signal), dryRun);
     } catch (error) {
       if (error instanceof CanvasWriteFailure) throw error;
       input.signal.throwIfAborted();
