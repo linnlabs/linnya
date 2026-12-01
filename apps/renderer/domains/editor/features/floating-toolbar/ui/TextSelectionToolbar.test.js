@@ -5,6 +5,9 @@ import { createPinia } from 'pinia';
 import { afterEach, expect, it } from 'vitest';
 import { createApp, h, nextTick, shallowRef } from 'vue';
 import { FloatingToolbar } from '@linnya/renderer-ui';
+import InlineLatexNode from '../../../blocks/LatexBlock/InlineLatexNode';
+import InlineCodeMark from '../../../marks/InlineCode';
+import LinkMark from '../../../marks/Link';
 import TextColorMark from '../../../marks/TextColor';
 import TextHighlightMark from '../../../marks/TextHighlight';
 import TextSelectionToolbar from './TextSelectionToolbar.vue';
@@ -62,4 +65,78 @@ it('生产颜色工具条保存真实文字选区，应用颜色与高亮，Esca
   editor.commands.setTextSelection({ from: 7, to: 12 }); await nextTick();
   expect(text.getAttribute('aria-expanded')).toBe('true');
 
+});
+
+it('支持行内代码、链接增删、转为行内公式与清除格式', async () => {
+  const host = document.createElement('div');
+  const editorHost = document.createElement('div');
+  document.body.append(host, editorHost);
+  const editor = new Editor({
+    element: editorHost,
+    extensions: [StarterKit.configure({ link: false, code: false }), TextColorMark, TextHighlightMark, InlineCodeMark, LinkMark, InlineLatexNode],
+    content: '<p>alpha beta gamma</p>',
+    editorProps: { handleScrollToSelection: () => true },
+  });
+  editor.commands.setTextSelection({ from: 1, to: 6 }); // "alpha"
+  const app = createApp({
+    render: () => h(FloatingToolbar, {
+      show: true, position: { top: 0, left: 0 }, onMousedown: (event) => event.preventDefault(),
+    }, { default: () => h(TextSelectionToolbar, { editor }) }),
+  });
+  app.use(createPinia());
+  app.mount(host);
+  dispose = () => { app.unmount(); editor.destroy(); host.remove(); editorHost.remove(); };
+
+  const codeBtn = host.querySelector('button[aria-label="行内代码"]');
+  if (!(codeBtn instanceof HTMLButtonElement)) throw new Error('Missing inline code button');
+  codeBtn.click();
+  await nextTick();
+  expect(editor.isActive('code')).toBe(true);
+  // Tiptap code mark 默认 excludes: "_"，取消后再测链接与复合格式
+  codeBtn.click();
+  await nextTick();
+  expect(editor.isActive('code')).toBe(false);
+
+  const linkBtn = host.querySelector('button[aria-label="链接"]');
+  if (!(linkBtn instanceof HTMLButtonElement)) throw new Error('Missing link button');
+  linkBtn.click();
+  await nextTick();
+  const linkInput = host.querySelector('.text-selection-link-form input');
+  if (!(linkInput instanceof HTMLInputElement)) throw new Error('Missing link input');
+  linkInput.value = 'linnya.com';
+  linkInput.dispatchEvent(new Event('input', { bubbles: true }));
+  await nextTick();
+  const submitBtn = host.querySelector('.text-selection-link-form .linnya-ui-button');
+  if (!(submitBtn instanceof HTMLButtonElement)) throw new Error('Missing link submit button');
+  submitBtn.click();
+  await nextTick();
+  expect(editor.isActive('link')).toBe(true);
+  expect(editor.getAttributes('link').href).toBe('https://linnya.com');
+
+  const moreBtn = host.querySelector('button[aria-label="更多格式"]');
+  if (!(moreBtn instanceof HTMLButtonElement)) throw new Error('Missing more button');
+  moreBtn.click();
+  await nextTick();
+  const clearBtn = Array.from(host.querySelectorAll('.more-format-select-wrapper .select-option'))
+    .find((el) => el.textContent?.includes('清除格式'));
+  if (!(clearBtn instanceof HTMLButtonElement)) throw new Error('Missing clear format option');
+  clearBtn.click();
+  await nextTick();
+  expect(editor.isActive('code')).toBe(false);
+  expect(editor.isActive('link')).toBe(false);
+
+  editor.commands.setTextSelection({ from: 7, to: 11 }); // "beta"
+  await nextTick();
+  moreBtn.click();
+  await nextTick();
+  const mathBtn = Array.from(host.querySelectorAll('.more-format-select-wrapper .select-option'))
+    .find((el) => el.textContent?.includes('转为行内公式'));
+  if (!(mathBtn instanceof HTMLButtonElement)) throw new Error('Missing inline math option');
+  mathBtn.click();
+  await nextTick();
+  let foundMath = '';
+  editor.state.doc.descendants((node) => {
+    if (node.type.name === 'inlineLatex') foundMath = node.attrs.latexSource;
+  });
+  expect(foundMath).toBe('beta');
 });

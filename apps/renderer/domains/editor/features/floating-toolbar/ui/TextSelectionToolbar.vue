@@ -87,6 +87,75 @@
         <StrikethroughIcon class="format-icon" />
       </ToolbarButton>
 
+      <!-- 行内代码按钮（临时替代 InlineCodeIcon；待设计补齐后替换） -->
+      <ToolbarButton
+        :active="isCodeActive"
+        :label="editorMessage('editor.floatingToolbar.inlineCode')"
+        @click="toggleInlineCode"
+      >
+        <TerminalIcon class="format-icon" />
+      </ToolbarButton>
+
+      <!-- 链接输入弹出层 -->
+      <BaseDropdown
+        :manual-mode="true"
+        :is-open="showLinkPanel"
+        @open="toggleLinkPanel"
+        @close="closeLinkPanel"
+      >
+        <template #trigger="{ toggle }">
+          <ToolbarButton
+            :active="isLinkActive || showLinkPanel"
+            :aria-expanded="showLinkPanel"
+            :label="editorMessage('editor.floatingToolbar.link')"
+            @click="toggle"
+          >
+            <LinkIcon class="format-icon" />
+          </ToolbarButton>
+        </template>
+        <template #content>
+          <DropdownPanel
+            :show="showLinkPanel"
+            class="text-selection-link-panel"
+            @mousedown.stop
+          >
+            <form
+              class="text-selection-link-form"
+              @submit.prevent="applyLink"
+            >
+              <CustomTextInput
+                ref="linkInputRef"
+                v-model="linkDraft"
+                type="url"
+                size="compact"
+                clearable
+                :placeholder="editorMessage('editor.floatingToolbar.linkPlaceholder')"
+                @keydown.enter.stop.prevent="applyLink"
+                @keydown.esc.stop.prevent="closeLinkPanel"
+              />
+              <BaseButton
+                type="button"
+                variant="tint"
+                size="sm"
+                @click="applyLink"
+              >
+                {{ editorMessage('editor.floatingToolbar.linkApply') }}
+              </BaseButton>
+              <IconButton
+                v-if="isLinkActive"
+                size="sm"
+                variant="ghost"
+                tone="danger"
+                :label="editorMessage('editor.floatingToolbar.linkRemove')"
+                @click="removeLink"
+              >
+                <DeleteIcon />
+              </IconButton>
+            </form>
+          </DropdownPanel>
+        </template>
+      </BaseDropdown>
+
       <BaseDropdown
         :manual-mode="true"
         :is-open="showColorPanel"
@@ -153,25 +222,72 @@
           </DropdownPanel>
         </template>
       </BaseDropdown>
+
+      <!-- 溢出更多格式菜单：行内公式 + 清除格式 -->
+      <div class="more-format-button-container">
+        <ToolbarButton
+          :active="showMoreMenu"
+          :aria-expanded="showMoreMenu"
+          :label="editorMessage('editor.floatingToolbar.more')"
+          @click="toggleMoreMenu"
+        >
+          <MoreIcon class="format-icon" direction="horizontal" />
+        </ToolbarButton>
+        <transition name="heading-menu-fade">
+          <div
+            v-if="showMoreMenu"
+            class="more-format-select-wrapper"
+          >
+            <CustomSelect
+              :model-value="null"
+              :options="moreFormatOptions"
+              :manual-mode="true"
+              variant="minimal"
+              :bordered="false"
+              :parent-is-open="showMoreMenu"
+              @update:model-value="handleMoreFormatSelect"
+              @close="closeMoreMenu"
+            />
+          </div>
+        </transition>
+      </div>
     </div>
   </ToolbarGroup>
 </template>
 
 <script setup>
-import { BaseDropdown, DropdownPanel, ToolbarColorButton, ToolbarButton, ToolbarGroup } from '@linnya/renderer-ui';
-import { computed, ref, watch, onBeforeUnmount } from 'vue';
-import { LinnyaIcon } from '@linnya/renderer-ui/icons';
-import { BoldIcon } from '@linnya/renderer-ui/icons';
-import { ItalicIcon } from '@linnya/renderer-ui/icons';
-import { StrikethroughIcon } from '@linnya/renderer-ui/icons';
-import { HeadingIcon } from '@linnya/renderer-ui/icons';
-import { ChevronIcon } from '@linnya/renderer-ui/icons';
-import { CustomSelect } from '@linnya/renderer-ui';
+import {
+  BaseButton,
+  BaseDropdown,
+  CustomSelect,
+  CustomTextInput,
+  DropdownPanel,
+  IconButton,
+  ToolbarColorButton,
+  ToolbarButton,
+  ToolbarGroup,
+} from '@linnya/renderer-ui';
+import { computed, nextTick, ref, watch, onBeforeUnmount } from 'vue';
+import {
+  BoldIcon,
+  ChevronIcon,
+  DeleteIcon,
+  EditIcon,
+  FormatPainterIcon,
+  HeadingIcon,
+  ItalicIcon,
+  LinkIcon,
+  LinnyaIcon,
+  MoreIcon,
+  StrikethroughIcon,
+  TerminalIcon,
+} from '@linnya/renderer-ui/icons';
 import InlineTextColorPicker from './InlineTextColorPicker.vue';
 import InlineTextHighlightPicker from './InlineTextHighlightPicker.vue';
 import { addComposerReference } from '@plugin/renderer/composerCommandPort';
 import { useNotificationStore } from '@/app/notification';
 import { applyHeadingLevel } from '../../../orchestration/applyHeadingLevel';
+import { generateBlockId } from '../../../../../shared/utils/idUtils';
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
 import {
   readFloatingToolbarHeadingOptions,
@@ -203,6 +319,18 @@ const currentTextHighlight = ref(null);
 // 当前选区是否包含任意文字高亮标记，用于控制「清除高亮」按钮可用状态
 const selectionHasTextHighlight = ref(false);
 
+const showLinkPanel = ref(false);
+const linkDraft = ref('');
+const linkInputRef = ref(null);
+let savedLinkSelection = null;
+
+const showMoreMenu = ref(false);
+const moreFormatOptions = computed(() => [
+  // 临时替代 FormulaIcon / ClearFormatIcon；待设计补齐后替换
+  { value: 'inlineMath', text: editorMessage('editor.floatingToolbar.inlineMath'), iconComponent: EditIcon },
+  { value: 'clearFormat', text: editorMessage('editor.floatingToolbar.clearFormat'), iconComponent: FormatPainterIcon },
+]);
+
 const headingOptions = computed(() => readFloatingToolbarHeadingOptions(editorMessage));
 
 const textColors = computed(() => readFloatingToolbarTextColors(editorMessage));
@@ -223,6 +351,16 @@ const isItalicActive = computed(() => {
 // 检查删除线是否激活
 const isStrikethroughActive = computed(() => {
   return editor.value?.isActive('strike') ?? false;
+});
+
+// 检查行内代码是否激活
+const isCodeActive = computed(() => {
+  return editor.value?.isActive('code') ?? false;
+});
+
+// 检查链接是否激活
+const isLinkActive = computed(() => {
+  return editor.value?.isActive('link') ?? false;
 });
 
 // 检查是否有任意级别的标题激活
@@ -267,6 +405,107 @@ const toggleItalic = () => {
 const toggleStrikethrough = () => {
   if (editor.value) {
     editor.value.chain().focus().toggleStrike().run();
+  }
+};
+
+// 切换行内代码
+const toggleInlineCode = () => {
+  if (editor.value) {
+    editor.value.chain().focus().toggleMark('code').run();
+  }
+};
+
+function normalizeLinkUrl(rawUrl) {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  if (/^(javascript|vbscript|data):/i.test(trimmed)) return null;
+  if (/^(https?:|mailto:|\/|#)/i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+
+const closeLinkPanel = () => {
+  showLinkPanel.value = false;
+  savedLinkSelection = null;
+};
+
+const toggleLinkPanel = () => {
+  showLinkPanel.value = !showLinkPanel.value;
+  if (showLinkPanel.value && editor.value) {
+    showColorPanel.value = false;
+    showHighlightPanel.value = false;
+    showHeadingDropdown.value = false;
+    showMoreMenu.value = false;
+    const { from, to } = editor.value.state.selection;
+    savedLinkSelection = { from, to };
+    linkDraft.value = editor.value.getAttributes('link')?.href ?? '';
+    void nextTick(() => {
+      linkInputRef.value?.focus?.();
+    });
+  } else {
+    savedLinkSelection = null;
+  }
+};
+
+const applyLink = () => {
+  if (!editor.value) return;
+  const normalized = normalizeLinkUrl(linkDraft.value);
+  if (normalized === null) {
+    notificationStore.show(editorMessage('editor.floatingToolbar.toast.invalidLink'), 'warning', 2500);
+    return;
+  }
+  const targetRange = savedLinkSelection ?? {
+    from: editor.value.state.selection.from,
+    to: editor.value.state.selection.to,
+  };
+  if (!normalized) {
+    editor.value.chain().focus().setTextSelection(targetRange).unsetLink().run();
+  } else {
+    editor.value.chain().focus().setTextSelection(targetRange).setLink({ href: normalized }).run();
+  }
+  closeLinkPanel();
+};
+
+const removeLink = () => {
+  if (!editor.value) return;
+  const chain = editor.value.chain().focus();
+  if (savedLinkSelection) chain.setTextSelection(savedLinkSelection);
+  chain.unsetLink().run();
+  closeLinkPanel();
+};
+
+const toggleMoreMenu = () => {
+  showMoreMenu.value = !showMoreMenu.value;
+  if (showMoreMenu.value) {
+    showColorPanel.value = false;
+    showHighlightPanel.value = false;
+    showHeadingDropdown.value = false;
+    closeLinkPanel();
+  }
+};
+
+const closeMoreMenu = () => {
+  showMoreMenu.value = false;
+};
+
+const handleMoreFormatSelect = (value) => {
+  closeMoreMenu();
+  const ed = editor.value;
+  if (!ed) return;
+  if (value === 'clearFormat') {
+    ed.chain().focus().unsetAllMarks().run();
+    return;
+  }
+  if (value === 'inlineMath') {
+    const { state, view } = ed;
+    const inlineLatexType = state.schema.nodes.inlineLatex;
+    if (!inlineLatexType) return;
+    const { from, to, empty } = state.selection;
+    const selectedText = empty ? '' : state.doc.textBetween(from, to).trim();
+    const latexSource = selectedText || 'x';
+    const node = inlineLatexType.create({ id: generateBlockId(), latexSource });
+    const tr = state.tr.replaceSelectionWith(node);
+    view.dispatch(tr);
+    ed.commands.focus();
   }
 };
 
@@ -544,6 +783,8 @@ const setupEditorSelectionListener = () => {
     syncCurrentTextHighlight();
     closeInlineColorPicker();
     closeInlineHighlightPicker();
+    closeLinkPanel();
+    closeMoreMenu();
   };
   currentEditor.on('selectionUpdate', handleSelectionUpdate);
   // Tiptap on 返回 Editor 本身；必须用同一 callback 解除旧文稿订阅。
