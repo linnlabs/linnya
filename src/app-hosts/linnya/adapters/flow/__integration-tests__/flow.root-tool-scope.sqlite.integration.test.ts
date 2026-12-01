@@ -7,6 +7,7 @@ import { graph } from '@linnlabs/linnkit/runtime-kernel';
 import { resetAgentRuntimeSingletonsForTest } from 'src/electron-main/services/agentRuntimeSingletons';
 import * as agentDefinitions from '../../../agent-registry/agentDefinitionResolver';
 import { clearRegisteredAgentTaskCache } from '../../../agent-registry/agentTaskResolver';
+import { backendPluginRegistry } from '../../../plugin-registry/registry';
 import {
   clearPluginRuntimeStateForTests,
   setPluginRuntimeStateForTests,
@@ -208,6 +209,73 @@ describe('root run tool execution scope', () => {
     ]);
     expect(run).toHaveBeenCalledTimes(2);
     expect((await fixture.flow.getActiveForegroundRun(conversationId)).run).toBeNull();
+    fixture.ai.assertAllTurnsConsumed();
+  });
+
+  it('新增 read_file 装饰器会拒绝继续原固定读取，撤回该装饰器后原调用可继续', async () => {
+    const pluginId = 'fixed-read-decorator-fixture';
+    const decorate = vi.fn();
+    backendPluginRegistry.register({
+      meta: {
+        id: pluginId,
+        name: 'Fixed read context fixture',
+        version: '1.0.0',
+        description: 'Changes the context of the fixed read',
+        developer: 'Linnya',
+      },
+      toolContextDecorators: [{ toolNames: ['read_file'], decorate }],
+    });
+    const flowFixture = await createDurableFlowHarness(join(directory, 'workspace.sqlite'), []);
+    fixture = flowFixture;
+    const projectId = createProjectLifecycle(flowFixture.db).create({ name: 'Fixed read context' });
+    const content = 'The original fixed read.';
+    const startTool = (conversationId: string, toolName: string, args: Record<string, unknown>) =>
+      flowFixture.flow.next({
+        conversation_id: conversationId,
+        project_id: projectId,
+        new_events: [{ type: 'user_input', source: 'user', content: toolName, timestamp: 1 }],
+        options: {
+          project_metadata: { id: projectId },
+          host_tool_call: { tool_name: toolName, args, completion_mode: 'yield_after_batch' },
+        },
+      }, () => {});
+    await startTool('fixed-note-write', 'write_file', { locator: 'workspace:/note.md', content });
+    const note = fixture.db.prepare<[string], { id: string }>(
+      "SELECT id FROM workspace_nodes WHERE project_id = ? AND type = 'document' AND name = 'note.md'"
+    ).get(projectId);
+    const tool = toolRegistry.getTool('read_file');
+    if (!note || !tool) throw new Error('Fixed read fixture unavailable');
+    const read = vi.spyOn(tool, 'run')
+      .mockRejectedValueOnce(new graph.RunRecoveryBlockedError('Interrupted fixed read'));
+    const conversationId = 'fixed-note-read';
+    await startTool(conversationId, 'read_file', { inode: `workspace:${note.id}` });
+    const active = (await fixture.flow.getActiveForegroundRun(conversationId)).run;
+    if (active?.status !== 'paused' || !active.pause?.settled || !active.execution_id)
+      throw new Error('Expected settled pause');
+    const command = {
+      conversation_id: conversationId,
+      expected_execution_id: active.execution_id,
+      expected_updated_at: active.pause.updated_at,
+    };
+
+    setPluginRuntimeStateForTests({ enabledPluginIds: ['platform', pluginId] });
+    toolRegistry.reinitialize();
+    await expect(fixture.flow.continueRun(active.run_id, command, () => {}))
+      .rejects.toThrow('Original run capabilities changed');
+    expect((await fixture.flow.getActiveForegroundRun(conversationId)).run).toEqual(active);
+    expect(decorate).not.toHaveBeenCalled();
+    expect(read).toHaveBeenCalledTimes(1);
+
+    setPluginRuntimeStateForTests({ enabledPluginIds: ['platform'] });
+    toolRegistry.reinitialize();
+    await fixture.flow.continueRun(active.run_id, command, () => {});
+    const events = (await fixture.eventStore.readEvents(conversationId, { limit: 100 })).events;
+    expect(events.filter(event => event.type === 'tool_call_decision')).toHaveLength(1);
+    expect(events.filter(event => event.type === 'tool_output')).toEqual([
+      expect.objectContaining({
+        tool_name: 'read_file', status: 'success', observation: expect.stringContaining(content),
+      }),
+    ]);
     fixture.ai.assertAllTurnsConsumed();
   });
 });

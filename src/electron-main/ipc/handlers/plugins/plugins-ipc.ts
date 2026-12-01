@@ -53,7 +53,8 @@ import { resolveCatalogPlatform } from '../../../../features/plugins/catalog/fun
 import { fetchVerifiedPluginCatalog } from '../../../../features/plugins/catalog/orchestration/fetchVerifiedPluginCatalog';
 import { runPluginLifecycleOperationSerially } from '../../../../features/plugins/install/orchestration/pluginLifecycleSerialExecutor';
 import { resolveDiskPluginUpgradePlan } from '../../../plugins/install/diskPluginUpgradePlan';
-import { getRunSupervisor } from '../../../services/agentRuntimeSingletons';
+import { getRunDescriptorStore, getRunSupervisor } from '../../../services/agentRuntimeSingletons';
+import { retainsFixedMarkdownReadAfterPluginSwitch } from '../../../../app-hosts/linnya/application/run-resumption/functions/runtimeCompatibility';
 import { cancelActiveRunsForPluginRuntimeChange } from '../../../../app-hosts/linnya/plugin-registry/pluginRuntimeRunInvalidation';
 import {
   assertBackendPluginCanDeactivate,
@@ -793,6 +794,10 @@ export async function registerPluginsHandlers(input: {
                 pluginId,
                 operation: enabled ? '启用' : '禁用',
                 supervisor: getRunSupervisor(),
+                preservesRun: async runId => {
+                  const descriptor = await getRunDescriptorStore()?.load(runId);
+                  return descriptor ? retainsFixedMarkdownReadAfterPluginSwitch(descriptor) : false;
+                },
               });
             await syncPluginRuntimeState({
               reinitializeTools: true,

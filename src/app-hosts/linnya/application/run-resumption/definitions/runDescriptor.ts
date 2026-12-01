@@ -9,6 +9,8 @@ import { ConversationOptions } from '@app/schemas';
 import { CommandRunPermissionSnapshotV1Schema } from '@app/schemas/commands';
 import { AgentInvokeRequestSchema } from '../../../context/agent/schemas';
 
+export const FIXED_MARKDOWN_READ_SCOPE = 'fixed-markdown-read-v1';
+
 const CommandRunPermissionContextSchema = z.discriminatedUnion('status', [
   z
     .object({ status: z.literal('available'), snapshot: CommandRunPermissionSnapshotV1Schema })
@@ -57,6 +59,7 @@ export const RunDescriptorSchema = z
     commandPermission: CommandRunPermissionContextSchema,
     compatibility: z
       .object({
+        scope: z.literal(FIXED_MARKDOWN_READ_SCOPE).optional(),
         hostVersion: z.string().min(1),
         frameworkVersion: z.string().min(1),
         agentConfiguration: SerializableJsonRecord,

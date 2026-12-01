@@ -13,6 +13,11 @@ export function getRegisteredToolContextBindingMigrators(
   return backendPluginRegistry.getToolContextBindingMigrators(resolveEnabledIds(enabledIds));
 }
 
+export function getFixedMarkdownReadPluginVersions(promptKey: string) {
+  // 固定读使用内建工具，插件不能覆盖已注册工具。只采集可进入本次调用的装配贡献。
+  return backendPluginRegistry.getFixedHostToolPluginVersions(resolveEnabledIds(), 'read_file', promptKey);
+}
+
 export function getRegisteredAgentFenceDescriptors(enabledIds?: ReadonlySet<PluginId> | null) {
   return backendPluginRegistry
     .getAgentFenceRegistrations(resolveEnabledIds(enabledIds))
