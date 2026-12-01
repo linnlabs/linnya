@@ -75,6 +75,10 @@ outlineVisible=true 或 outlinePreviewVisible=true
 
 触发条和面板都通过 `<Teleport to="body">` 挂到浮层，但位置必须由当前文档 pane 的 `getBoundingClientRect()` 测量得到。触发条应保持类似滚动条 thumb 的短灰色竖条：视觉上窄、短、低存在感，交互热区可以比视觉条稍宽。不要再把目录 left 偏移绑定到 `sidebarWidth`，也不要写死成整个 app 的 `left: 0`：工作区文档可能位于主区域、右侧文档栏或中间区域，目录应该稳定贴当前文件窗口左侧。
 
+固定只在当前文档窗口的左侧留白放得下面板时常驻（停靠在留白里，正文不动）。文档区太窄时，固定的目录退回悬停预览，不长期压住正文；窗口变宽后自动常驻，触发条的提示会说明这一点。是否放得下由 `useOutlineRuntimeState().outlineMarginDockable` 统一给出，面板和触发条读同一个值。
+
+当前章节高亮有两个来源：光标移动时按光标位置；目录显示期间正文滚动时按阅读线（滚动容器顶部往下 64px 那一行，滚到底时改用可视区底部）换算出的文档位置，见 `orchestration/useOutlineReadingPosition.ts`。“位置属于哪一节”的规则在 `functions/outlineActiveHeading.ts`。目录关闭时不监听滚动。
+
 触发条的展开态和固定态必须分开表达：`aria-expanded` 可以由 hover 预览或点击固定共同驱动，但 `is-active` / `is-pinned` 只能表示点击后的固定目录。hover 只是临时预览，颜色应保持灰色，不能拿固定态的绿色。
 
 垂直位置也不能写死。触发条按当前文件窗口的可用高度放在约 30% 的中偏上位置；目录面板根据 `visibleOutlineList.length` 估算自然高度，短目录围绕触发条展开，长目录向可用区域上方扩展并受当前文件窗口边界约束。相关规则在 `functions/outlineFloatingGeometry.ts`，不要把新的 top 计算散落回 Vue/CSS。

@@ -84,6 +84,7 @@ export type EditorMessageKey =
   | 'editor.outline.title'
   | 'editor.outline.pin'
   | 'editor.outline.unpin'
+  | 'editor.outline.togglePinnedNarrow'
   | 'editor.outline.emptyHeading'
   | 'editor.blockMenu.duplicate'
   | 'editor.blockMenu.turnInto'

@@ -104,11 +104,12 @@ import { planOutlineListUpdate } from './functions/outlineUpdatePolicy';
 import {
   calculateOutlinePanelTop,
   calculateOutlineTriggerTop,
-  canDockOutlineInLeftMargin,
   estimateOutlinePanelHeight,
   OUTLINE_LEFT_GAP,
 } from './functions/outlineFloatingGeometry';
 import { useOutlineRuntimeState } from './store/useOutlineRuntimeState';
+import { findOutlineHeadingAt } from './functions/outlineActiveHeading';
+import { useOutlineReadingPosition } from './orchestration/useOutlineReadingPosition';
 import { debounce } from 'lodash-es';
 // 使用 PositionResolver 将 heading.pos 映射到对应的 rootBlock，确保块级选中生效
 import { PositionResolver } from '../../extensions/position/PositionResolver';
@@ -126,8 +127,8 @@ const {
   outlineHostLeft,
   outlineHostTop,
   outlineHostHeight,
-  outlineContentLeftOffset,
   outlineHostGeometryReady,
+  outlineMarginDockable,
   setHasHeadings,
   setPanelHovered,
   setPanelFocused,
@@ -160,11 +161,10 @@ const OUTLINE_PANEL_RESERVED_VIEWPORT_HEIGHT = 128;
 let fileLoadedOutlineUpdateHandle = null;
 let fileLoadedOutlineUpdateKind = null;
 
-const isOutlineRequested = computed(() => uiStore.outlineVisible || outlinePreviewVisible.value);
-const isMarginDocked = computed(() => (
-  uiStore.outlineVisible &&
-  canDockOutlineInLeftMargin({ contentLeftOffset: outlineContentLeftOffset.value })
-));
+// 固定的目录只在左侧留白放得下时常驻（停靠在留白里，不压正文）；
+// 文档区太窄时退回悬停预览，等窗口变宽再自动常驻，固定的意图仍保留。
+const isMarginDocked = computed(() => uiStore.outlineVisible && outlineMarginDockable.value);
+const isOutlineRequested = computed(() => isMarginDocked.value || outlinePreviewVisible.value);
 const handlePinClick = () => {
   const wasPinned = uiStore.outlineVisible;
   uiStore.toggleOutline();
@@ -665,28 +665,17 @@ const onAfterEnter = () => batchEndCheck();
 
 // --- 活动标题跟踪 --- 
 // 查找给定位置所在的标题块或其最近的父标题块
-const findHeadingAtPosition = (position) => {
-  if (!flatOutlineList.value.length) return null;
-  
-  // 首先按照位置排序所有标题
-  const sortedHeadings = [...flatOutlineList.value].sort((a, b) => a.pos - b.pos);
-  
-  // 找到光标后面的第一个标题的索引
-  let nextHeadingIndex = sortedHeadings.findIndex(h => h.pos > position);
-  
-  // 如果光标在所有标题之后或者没有找到，则返回最后一个标题
-  if (nextHeadingIndex === -1) {
-    return sortedHeadings[sortedHeadings.length - 1].id;
-  }
-  
-  // 如果光标在第一个标题之前，则返回第一个标题
-  if (nextHeadingIndex === 0) {
-    return sortedHeadings[0].id;
-  }
-  
-  // 否则返回光标前面的最后一个标题
-  return sortedHeadings[nextHeadingIndex - 1].id;
-};
+const findHeadingAtPosition = (position) => findOutlineHeadingAt(flatOutlineList.value, position);
+
+// 正文滚动时按阅读线跟随当前章节（光标不动、只滚动阅读也会更新）；光标移动时仍按光标位置更新。
+useOutlineReadingPosition({
+  editor: getCurrentEditor,
+  active: () => shouldShowOutlinePanel.value,
+  onPosition: (position) => {
+    const headingId = findHeadingAtPosition(position);
+    if (headingId !== activeHeadingId.value) activeHeadingId.value = headingId;
+  },
+});
 
 // 监听光标位置并更新活动标题
 const updateActiveHeading = debounce(() => {

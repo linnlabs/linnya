@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue';
+import { canDockOutlineInLeftMargin } from '../functions/outlineFloatingGeometry';
 
 const hasHeadings = ref(false);
 const outlineReady = ref(false);
@@ -12,6 +13,8 @@ const outlineHostWidth = ref(0);
 const outlineHostHeight = ref(0);
 const outlineContentLeftOffset = ref(0);
 const outlineHostGeometryReady = ref(false);
+/** 当前文档窗口左侧留白是否放得下目录面板；放不下时固定的目录也不常驻，免得长期压住正文。 */
+const outlineMarginDockable = computed(() => canDockOutlineInLeftMargin({ contentLeftOffset: outlineContentLeftOffset.value }));
 
 export interface OutlineHostGeometry {
   left: number;
@@ -97,6 +100,7 @@ export function useOutlineRuntimeState() {
     outlineHostHeight,
     outlineContentLeftOffset,
     outlineHostGeometryReady,
+    outlineMarginDockable,
     setHasHeadings: setOutlineHasHeadings,
     setHandleHovered: setOutlineHandleHovered,
     setHandleFocused: setOutlineHandleFocused,

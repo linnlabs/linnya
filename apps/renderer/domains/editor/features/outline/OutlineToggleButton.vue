@@ -49,6 +49,7 @@ const {
   outlineHostTop,
   outlineHostHeight,
   outlineHostGeometryReady,
+  outlineMarginDockable,
   setHandleHovered,
   setHandleFocused,
   setHostGeometry,
@@ -75,11 +76,12 @@ const toggleStyle = computed(() => ({
   })}px`,
 }));
 
-const outlineHandleLabel = computed(() => (
-  uiStore.outlineVisible
+const outlineHandleLabel = computed(() => {
+  if (!uiStore.outlineVisible) return editorMessage('editor.outline.togglePreview');
+  return outlineMarginDockable.value
     ? editorMessage('editor.outline.togglePinned')
-    : editorMessage('editor.outline.togglePreview')
-));
+    : editorMessage('editor.outline.togglePinnedNarrow');
+});
 
 const resolveOutlineHostElement = () => {
   const anchor = hostAnchorRef.value;
