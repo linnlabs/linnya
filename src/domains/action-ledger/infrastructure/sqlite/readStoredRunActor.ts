@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import type { ActionRunActor } from '../../definitions/actionLedger';
+import type { ActionActor, ActionRunActor } from '../../definitions/actionLedger';
 import { resolveToolRunActor } from '../../functions/resolveToolRunActor';
 
 const MAX_DEPTH = 64;
@@ -30,4 +30,12 @@ export function readStoredRunActor(db: Database.Database, runId: string, convers
     ...(first.parent_run_id ? { parentRunId: first.parent_run_id } : {}),
     ...(conversationId ? { conversationId } : {}),
   });
+}
+
+/**
+ * Shell 里的 `linnya` 命令（内建命令与插件命令）写入记到谁名下：按 Host 冻结的运行编号找出的运行；
+ * 没有运行表或找不到运行记录时按外部入口记。
+ */
+export function readStoredCommandActor(db: Database.Database, runId: string, conversationId: string | null): ActionActor {
+  return readStoredRunActor(db, runId, conversationId) ?? { kind: 'external' };
 }

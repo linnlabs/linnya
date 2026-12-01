@@ -32,7 +32,9 @@ RunContext 写入 `rootRunId`，子运行沿父上下文继承。子运行缺少
 
 作者与执行者不同时另记 `author_run_id`，例如用户接受运行 R 的建议：执行者是用户，作者是 R。
 
-Renderer IPC、产品 HTTP 请求、外部控制桥以及已注册插件的后台 effect 分别绑定入口身份。经 Conversation 接纳的 CLI 工具调用由一次无模型运行执行：那次原始 Host 工具调用记为 `external`，同时写入运行、根运行、对话和工具调用编号；CLI `send` 启动的模型运行里，模型自己的工具调用仍记为运行；界面发起的 Host 工具调用（表格填充等）入口身份是用户，也仍记为运行。Host 的编辑器保存、修订决定、新建与复制，以及文件工具的写入使用该身份。插件绕过这些入口直接写自己的表，仍须由对应 owner 接入细账。Shell 里的 `linnya props` 只拿到 Host 冻结的运行编号，由 `readStoredRunActor` 按运行记录找出父运行与根运行后记为运行；链条中断时报错，不按父运行猜，找不到运行记录时记为外部入口。
+Renderer IPC、产品 HTTP 请求、外部控制桥以及已注册插件的后台 effect 分别绑定入口身份。经 Conversation 接纳的 CLI 工具调用由一次无模型运行执行：那次原始 Host 工具调用记为 `external`，同时写入运行、根运行、对话和工具调用编号；CLI `send` 启动的模型运行里，模型自己的工具调用仍记为运行；界面发起的 Host 工具调用（表格填充等）入口身份是用户，也仍记为运行。Host 的编辑器保存、修订决定、新建与复制，以及文件工具的写入使用该身份。插件绕过这些入口直接写自己的表，仍须由对应 owner 接入细账。Shell 里的 `linnya` 命令（内建命令如 `linnya props`，以及插件命令）只拿到 Host 冻结的运行编号，由 `readStoredCommandActor` 按运行记录找出父运行与根运行后记为运行；链条中断时报错，不按父运行猜，找不到运行记录时记为外部入口。文件工具与 `plugin_cli` 工具按同一条规则 `resolveToolWriteActor` 得出执行者。
+
+插件命令（[插件命令指南](../../../docs/plugins/guides/21-plugin-cli.md#3-backend-contribution)）申报写内部数据时，`execute` 上下文带 `recordDocumentChange`：插件在自己的提交事务里登记改了哪份文档，同步写入同一个数据库连接，随插件事务提交或回滚。执行者由入口确定（`plugin_cli` 工具按工具上下文，Shell 桥按运行记录），项目按这次调用解析出的项目绑定，插件只给文档、部分、版本引用与计数，因此记为细账。当前接入的是画布的 `apply` / `arrange`；画布在界面上的编辑和用户批准的待确认批次还没有入账。
 
 ## 记什么
 

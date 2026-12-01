@@ -1,4 +1,4 @@
-import type { ActionRunActor } from '../definitions/actionLedger';
+import type { ActionActor, ActionRunActor } from '../definitions/actionLedger';
 
 /** 工具执行时由 Host 注入的运行身份；模型参数和 owner 都不能提供这些值。 */
 export interface ToolRunIdentity {
@@ -27,4 +27,26 @@ export function resolveToolRunActor(identity: ToolRunIdentity): ActionRunActor |
   if (!rootRunId) throw new Error(`子运行 ${runId} 缺少根运行身份，不能记入行动账本`);
   if (rootRunId === runId) throw new Error(`子运行 ${runId} 不能以自己为根运行`);
   return { kind: 'subrun', runId, rootRunId, parentRunId, conversationId, toolCallId };
+}
+
+/**
+ * 工具写入记到谁名下。运行里的写入记为运行，只有一种例外：外部控制桥（Linnya CLI）接纳的那次原始 Host 工具调用。
+ * 那次运行没有模型，写入的是 CLI 的调用方，记为 external 并带上运行身份。
+ * 同一入口发起的模型运行（CLI send）里，模型自己的工具调用仍记为运行；
+ * 界面发起的 Host 工具调用（表格填充等）入口身份是 user，也仍记为运行。
+ * 文件工具与 plugin_cli 工具共用这一条规则。
+ */
+export function resolveToolWriteActor(input: {
+  readonly identity: ToolRunIdentity;
+  /** Host 入口绑定的执行者；没有运行编号的上下文（只在测试装配里）按它记。 */
+  readonly entry: ActionActor | undefined;
+  /** 入口接纳的那次原始 Host 工具调用；不是 Host 入口发起的运行没有。 */
+  readonly entryHostToolCallId: string | undefined;
+}): ActionActor | undefined {
+  const run = resolveToolRunActor(input.identity);
+  if (!run) return input.entry;
+  const isEntryHostCall = run.kind === 'run'
+    && input.entryHostToolCallId !== undefined
+    && input.entryHostToolCallId === input.identity.parentToolCallId;
+  return input.entry?.kind === 'external' && isEntryHostCall ? { kind: 'external', run } : run;
 }

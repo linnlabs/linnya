@@ -95,6 +95,7 @@ export function createPluginCliToolRuntime(input: {
               },
               signals: request.signal ? [request.signal] : [],
               ...(externalSender ? { externalSender } : {}),
+              ...(request.actionActor ? { actionActor: request.actionActor } : {}),
             },
             dependencies,
           });

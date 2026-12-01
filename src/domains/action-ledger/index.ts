@@ -14,8 +14,8 @@ export type {
   ActionRunAgents,
 } from './definitions/actionLedger';
 export { ACTION_LEDGER_MAX_QUERY_LIMIT, RUN_EXTERNAL_SENDER_METADATA_KEY } from './definitions/actionLedger';
-export { resolveToolRunActor, type ToolRunIdentity } from './functions/resolveToolRunActor';
+export { resolveToolRunActor, resolveToolWriteActor, type ToolRunIdentity } from './functions/resolveToolRunActor';
 export { createRunAgentsReader, createSqliteActionLedger, type SqliteActionLedger } from './infrastructure/sqlite/createSqliteActionLedger';
-export { readStoredRunActor } from './infrastructure/sqlite/readStoredRunActor';
+export { readStoredCommandActor, readStoredRunActor } from './infrastructure/sqlite/readStoredRunActor';
 export { getActionLedgerSchemaProviders } from './infrastructure/sqlite/schemaProviders';
 export { currentActionActor, recordScopedDocumentAction, withActionActor } from './infrastructure/actionActorScope';

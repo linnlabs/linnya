@@ -1,5 +1,6 @@
 import type { ConversationExternalSender } from '@app/schemas';
 import type { CommandRunPermissionSnapshotV1 } from '@app/schemas/commands';
+import type { ActionActor } from 'src/domains/action-ledger';
 
 import type { PluginCliBridgeFailureCode } from '../../plugin-cli-shell-bridge';
 
@@ -26,6 +27,11 @@ export interface PluginCliToolInvocationRequest {
   readonly inputFiles: readonly PluginCliToolInputFile[];
   /** 当前根 run 启动时冻结的权限；工具入口没有审批，生效档位就是它。 */
   readonly permission: CommandRunPermissionSnapshotV1;
+  /**
+   * 插件改用户文档时记到谁名下，由工具按 ToolContext 得出（规则同文件工具）：外部命令行接纳的那次调用记为 external，
+   * 带运行身份。没有运行编号的工具上下文（只在测试装配里）没有，改动不入账。
+   */
+  readonly actionActor?: ActionActor;
   readonly signal?: AbortSignal;
 }
 

@@ -20,6 +20,8 @@ export interface CanvasAgentWriteInput {
   readonly now: number;
   readonly intent?: 'apply' | 'arrange';
   readonly payloadIdentity?: unknown;
+  /** 直接提交时在画布事务内调用；等用户批准的批次此刻不提交，不调用。 */
+  readonly onCommit?: (input: CanvasHistoryCommitInput) => void;
 }
 export interface CanvasAgentReplayInput {
   readonly documentId: string;

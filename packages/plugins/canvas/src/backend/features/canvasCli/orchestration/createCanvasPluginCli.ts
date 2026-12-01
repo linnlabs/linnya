@@ -34,13 +34,14 @@ export function createCanvasPluginCli(
           status: 'completed',
           result: { exitCode: 0, stdout: JSON.stringify(CANVAS_CLI_HELP) + '\n', stderr: '' },
         };
-      const writes =
-        command.kind === 'apply' || command.kind === 'arrange' || command.kind === 'render';
+      // apply/arrange 改画布表，申报写内部数据：父级须有写权限，Host 才给登记改动的端口。
+      const writesCanvas = command.kind === 'apply' || command.kind === 'arrange';
+      const writes = writesCanvas || command.kind === 'render';
       return {
         status: 'ready',
         plan: {
           access: {
-            internalDataAccess: 'required',
+            internalDataAccess: writesCanvas ? 'write' : 'required',
             conversationFiles: writes ? 'write' : 'none',
             externalFiles: 'denied',
             network: 'denied',

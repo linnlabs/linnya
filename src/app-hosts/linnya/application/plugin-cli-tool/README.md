@@ -24,6 +24,9 @@ linnya tools call plugin_cli
 - 执行者：按运行编号读运行登记时冻结的外部发件人（`createRunExternalSenderReader`，入口加调用方自报名称），
   经共享执行规则交给插件的 `execute` 上下文（`externalSender`）。插件用它标出改动是谁经命令行做的，例如画布的
   改动组；名称 Host 核实不了，任何权限判断都不读它。
+- 改动记到谁名下：工具按 ToolContext 得出（`resolveToolWriteActor`，与文件工具同一条规则），外部命令行接纳的这次调用
+  记为 external 并带运行身份，经 scope 的 `actionActor` 交给共享执行规则；插件申报写内部数据时据此登记进行动账本，
+  项目概览的“最近修改”显示“名称 · CLI”。
 
 ## 输入文件
 
