@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, mkdirSync, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,6 +12,7 @@ import {
 } from '../definitions/localCiSchedule';
 import { buildLocalCiLanes } from '../functions/buildLocalCiLanes';
 import { buildLocalCiPlan, type ParsedWorkflow } from '../functions/buildLocalCiPlan';
+import { buildLocalCiPreflightPlan, LOCAL_CI_PREFLIGHT_JOBS } from '../functions/buildLocalCiPreflightPlan';
 import { resolveLocalCiParallelism, type LocalCiParallelism } from '../functions/pickLocalCiStarts';
 import { prepareLocalCiCheckout, pruneOrphanedLocalCiCheckouts } from '../orchestration/prepareLocalCiCheckout';
 import { pruneLocalCiRuns } from '../orchestration/pruneLocalCiRuns';
@@ -37,6 +39,8 @@ const USAGE = `用法：pnpm run ci:local [选项]
   --workflow <文件>     只跑这个工作流（可重复，如 ci.yml 或 ci）
   --job <任务 id>       只跑这个任务（可重复，如 architecture）
   --working-copy        把 Git 可见的未提交改动带入临时检出，用于开发期快速检查
+  --changed <ref>       预检：只跑 lint、架构门禁、包检查和受改动影响的公共测试（与 <ref> 的共同祖先比较），
+                        跳过负载敏感与端到端步骤；不产生合入回执
   --in-place            直接在当前目录跑（含未提交改动，但会受本地残留影响）
   --keep                保留临时干净检出，便于排查
   --concurrency <n>     同时运行的步骤上限（默认 ${LOCAL_CI_DEFAULT_CONCURRENCY}；1 为逐步执行）
@@ -55,6 +59,7 @@ interface Options {
   readonly keep: boolean;
   readonly workflows: string[];
   readonly jobs: string[];
+  readonly changed?: string;
   readonly concurrency?: string;
   readonly testWorkers?: string;
   readonly loadSensitiveConcurrency?: string;
@@ -72,6 +77,9 @@ function parseArgs(argv: readonly string[]): Options | null {
     else if (arg === '--keep') mutable.keep = true;
     else if ((arg === '--concurrency' || arg === '--test-workers') && argv[index + 1]) {
       mutable[arg === '--concurrency' ? 'concurrency' : 'testWorkers'] = argv[index + 1]!;
+      index += 1;
+    } else if (arg === '--changed' && argv[index + 1]) {
+      mutable.changed = argv[index + 1]!;
       index += 1;
     } else if (arg === '--load-sensitive-concurrency' && argv[index + 1]) {
       mutable.loadSensitiveConcurrency = argv[index + 1]!;
@@ -143,7 +151,15 @@ async function main(): Promise<number> {
     return 0;
   }
   const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
-  const plan = buildLocalCiPlan(readWorkflows(repositoryRoot), { workflows: options.workflows, jobs: options.jobs });
+  const preflightBase = options.changed
+    ? execFileSync('git', ['merge-base', '--', options.changed, 'HEAD'], { cwd: repositoryRoot, encoding: 'utf8' }).trim()
+    : undefined;
+  const fullPlan = buildLocalCiPlan(readWorkflows(repositoryRoot), {
+    workflows: options.workflows,
+    jobs: preflightBase && options.jobs.length === 0 ? [...LOCAL_CI_PREFLIGHT_JOBS] : options.jobs,
+  });
+  const plan = preflightBase ? buildLocalCiPreflightPlan(fullPlan, preflightBase) : fullPlan;
+  if (preflightBase) console.log(`预检：与 ${options.changed} 的共同祖先 ${preflightBase.slice(0, 9)} 比较，只跑受影响的公共测试；合入 main 仍需全量 ci:local`);
   const parallelism = resolveLocalCiParallelism({
     cores: os.availableParallelism(),
     headroom: LOCAL_CI_TEST_WORKER_HEADROOM,
@@ -165,7 +181,7 @@ async function main(): Promise<number> {
   const pruned = pruneOrphanedLocalCiCheckouts(repositoryRoot);
   if (pruned.length) console.log(`已回收 ${pruned.length} 份被强制结束的运行留下的检出`);
   const checkout = prepareLocalCiCheckout(repositoryRoot, { inPlace: options.inPlace, keep: options.keep, workingCopy: options.workingCopy });
-  const fullScope = !options.workingCopy && options.workflows.length === 0 && options.jobs.length === 0;
+  const fullScope = !options.workingCopy && !preflightBase && options.workflows.length === 0 && options.jobs.length === 0;
   const ciDirectory = path.join(repositoryRoot, '_dev_data/ci-local');
   const runName = timestamp();
   const logDirectory = path.join(ciDirectory, runName);

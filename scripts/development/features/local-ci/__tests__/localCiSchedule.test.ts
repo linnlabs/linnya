@@ -13,6 +13,11 @@ import {
 } from '../functions/buildLocalCiLanes';
 import { buildLocalCiPlan, isLocalCiWorkflow, type ParsedWorkflow } from '../functions/buildLocalCiPlan';
 import {
+  buildLocalCiPreflightPlan,
+  LOCAL_CI_PREFLIGHT_JOBS,
+  LOCAL_CI_PREFLIGHT_LOAD_SENSITIVE_SKIP,
+} from '../functions/buildLocalCiPreflightPlan';
+import {
   pickLocalCiStarts,
   resolveLocalCiParallelism,
   type LocalCiSchedulingState,
@@ -123,6 +128,23 @@ describe('仓库工作流的调度声明', () => {
       return localCiStepFingerprint(cases[0]!);
     });
     expect(fingerprints[0]).toBe(fingerprints[1]);
+  });
+
+  it('预检只跑静态门禁、包检查和受影响的公共测试，端到端步骤留给全量', () => {
+    const base = '0123456789abcdef0123456789abcdef01234567';
+    const plan = buildLocalCiPreflightPlan(buildLocalCiPlan(workflows, { jobs: [...LOCAL_CI_PREFLIGHT_JOBS] }), base);
+    const executed = plan.steps.filter(step => step.command && !step.localSkip);
+    expect(new Set(executed.map(step => step.job))).toEqual(new Set(['architecture', 'packages', 'test-shards']));
+    expect(executed.map(step => step.name)).toEqual(expect.arrayContaining(['Lint code', 'Run public architecture gates']));
+    // 真实 CLI 进程用例对负载敏感，预检不跑；公共测试三个分片都只选受影响的文件，合并后仍是一次运行。
+    const realCli = plan.steps.filter(step => step.name === 'Run real CLI process scenarios');
+    expect(realCli.length).toBeGreaterThan(0);
+    expect(realCli.every(step => step.localSkip === LOCAL_CI_PREFLIGHT_LOAD_SENSITIVE_SKIP)).toBe(true);
+    const merged = buildLocalCiLanes(plan, { testWorkers: 12 }).flatMap(lane => lane.units).filter(unit => unit.shardMerge);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]!.command).toContain(`--changed ${base}`);
+    // 插件自己的测试脚本不改写。
+    expect(executed.filter(step => step.command?.includes('--changed')).every(step => step.name === 'Run tests without external credentials')).toBe(true);
   });
 
   it('常规与真实 CLI 两组各合并全部分片，真实进程独占且仅用一个 worker', () => {

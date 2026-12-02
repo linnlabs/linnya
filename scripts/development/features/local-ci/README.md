@@ -2,7 +2,7 @@
 
 `pnpm run ci:local` 在本机按 `.github/workflows` 跑 CI 步骤，推送前一次看全所有失败，不用靠 GitHub 一轮一轮试。
 
-开发分支可用 `pnpm run ci:quick` 选择受影响的插件；自动回退全量时，`--working-copy` 将 Git 可见的未提交改动带入临时检出。快速入口的运行不会生成合入回执。见[插件增量 CI](../plugin-ci/README.md)。
+开发分支可用 `pnpm run ci:quick` 选择受影响的插件；改动落在公共代码时回退为下面的[预检](#预检)，`--working-copy` 将 Git 可见的未提交改动带入临时检出。快速入口的运行不会生成合入回执。见[插件增量 CI](../plugin-ci/README.md)。
 
 ## 做什么
 
@@ -62,6 +62,16 @@ GitHub 的 macOS 测试分片（2 个 worker）比本机慢 4–5 倍，本机 1
 - **起假命令的用例**：macOS 对每个新建的可执行文件第一次运行都要做一次系统安全检查，实测空闲时约 0.3 秒、负载下超过 1 秒，就地改写同一个文件不会再查。同一条用例要多个假命令时，让它们链接到同一个文件。
 - **被标出后怎么办**：先减少用例的工作量（同样的结论用更少的轮次或更小的夹具得出）；确实需要这么重的，给这条用例写显式上限，并在注释里写本机与 GitHub 的实测耗时。不要调大全局默认上限，那会把别处真正变慢的问题一起盖住。阈值的依据写在 [`testTimeBudget.ts`](../../../test-runner/features/test-time-budget/definitions/testTimeBudget.ts)。
 
+## 预检
+
+`--changed <ref>` 是开发期的快速检查，不是全量的替代：
+
+- 只跑 `ci.yml` 的 `architecture`、`packages`、`test-shards` 三个任务：全仓 lint 与架构门禁、公共包和插件检查、公共测试。
+- 公共测试加 `--changed <共同祖先>`，由 Vitest 按模块依赖图只选依赖了改动文件的测试；改动文件按当前提交与 `<ref>` 的共同祖先比较，含未提交和未跟踪文件。
+- 负载敏感步骤（真实 CLI 进程等）、Canvas 回归、对话实跑和平台构建不跑。
+
+Vitest 的依赖图看不到子进程里加载的代码、按路径运行时读取的文件，所以预检可能漏掉这类测试。它的运行 `fullScope` 为假，不满足 main 门禁；合入前仍要跑一轮全量。计划改写见 `functions/buildLocalCiPreflightPlan.ts`。
+
 ## 用法
 
 ```bash
@@ -72,11 +82,12 @@ pnpm run ci:local --job architecture     # 只跑一个任务
 pnpm run ci:local --in-place --job architecture
 pnpm run ci:local --concurrency 1        # 一次只跑一步（排查并行问题）
 pnpm run ci:local --test-workers 8       # 合并测试的 vitest worker 数
+pnpm run ci:local --working-copy --changed origin/main   # 预检：静态门禁加受影响的公共测试
 ```
 
 默认并行上限 4，合并测试的 worker 数为“核数 - 6”（至少 2），给并行的源码检查和系统留出余量；也可用环境变量 `LINNYA_CI_LOCAL_CONCURRENCY`、`LINNYA_CI_LOCAL_TEST_WORKERS` 设置，命令行参数优先。
 
-日志在 `_dev_data/ci-local/<时间>/`：每个执行步骤一个日志文件，`summary.json` 记录全部结果；失败时终端打印失败摘要。有失败或中断时退出码为 1。`summary.json` 的 `tree` 按代码内容标识被测提交，`fullRun` 表示没有用 `--workflow` / `--job` 缩小范围且计划里每一步都有结果，`passed` 表示没有失败也没有中断；`clean`、`fullRun`、`passed` 同时为真，才说明全部本地 CI 在这份代码上通过。`summary.json` 还记录起止时间 `startedAt` / `finishedAt`、`fullScope`（没有用 `--workflow` / `--job` / `--working-copy` 缩小范围；被中断的全量运行仍为真，而 `fullRun` 为假）和 `load`（运行期间每 30 秒采一次 1 分钟负载：核数、样本数、均值、最大值）。`Ctrl+C` 会停掉所有正在运行的步骤并回收临时检出。运行被强制结束（`SIGKILL`、agent 停掉后台任务）时来不及回收；下一次启动会先回收进程已退出、又没用 `--keep` 保留的检出（每份约 1.6 GB）。
+日志在 `_dev_data/ci-local/<时间>/`：每个执行步骤一个日志文件，`summary.json` 记录全部结果；失败时终端打印失败摘要。有失败或中断时退出码为 1。`summary.json` 的 `tree` 按代码内容标识被测提交，`fullRun` 表示没有用 `--workflow` / `--job` 缩小范围且计划里每一步都有结果，`passed` 表示没有失败也没有中断；`clean`、`fullRun`、`passed` 同时为真，才说明全部本地 CI 在这份代码上通过。`summary.json` 还记录起止时间 `startedAt` / `finishedAt`、`fullScope`（没有用 `--workflow` / `--job` / `--working-copy` / `--changed` 缩小范围；被中断的全量运行仍为真，而 `fullRun` 为假）和 `load`（运行期间每 30 秒采一次 1 分钟负载：核数、样本数、均值、最大值）。`Ctrl+C` 会停掉所有正在运行的步骤并回收临时检出。运行被强制结束（`SIGKILL`、agent 停掉后台任务）时来不及回收；下一次启动会先回收进程已退出、又没用 `--keep` 保留的检出（每份约 1.6 GB）。
 
 ## 结果保留
 
@@ -97,6 +108,7 @@ pnpm run ci:local --test-workers 8       # 合并测试的 vitest worker 数
 - `definitions/localCiSchedule.ts`：每个步骤的调度类别与默认并行参数。
 - `functions/buildLocalCiLanes.ts`：计划 → 执行线；分类、去重指纹、测试分片合并与覆盖检查。
 - `functions/pickLocalCiStarts.ts`：按类别决定下一批启动哪些步骤；worker 数与并行上限的取值。
+- `functions/buildLocalCiPreflightPlan.ts`：预检的任务范围与计划改写。
 - `orchestration/prepareLocalCiCheckout.ts`：临时干净检出。
 - `definitions/localCiRetention.ts`、`functions/selectLocalCiRunsToPrune.ts`、`orchestration/pruneLocalCiRuns.ts`：运行结果保留规则、纯函数判定与实际清理。
 - `definitions/localCiFailureDigest.ts`、`functions/summarizeLocalCiFailure.ts`：失败摘要的结构、长度上限，以及从步骤日志生成摘要的纯函数。
