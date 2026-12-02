@@ -3,22 +3,25 @@ import JSZip from 'jszip';
 import {
   DOMParser,
   XMLSerializer,
+  type Document as XmlDocument,
   type Element as XmlElement,
 } from '@xmldom/xmldom';
-import { applyPptxGradientFills } from '../visual/pptxGradientPostProcessor';
-import { applyPptxPaintPatches, type PptxPaintWarning } from '../visual/pptxPaintPostProcessor';
+import { applyGradientFillsToSlideDocument, mayContainGradientMarker } from '../visual/pptxGradientPostProcessor';
+import { applySlidePaintPatches, type PptxPaintWarning } from '../visual/pptxPaintPostProcessor';
 import type { PptxPaintPatchPlan } from '../visual/pptxPaintPatchPlan';
 import type { ThemeSpec } from '@plugin/slides/shared';
 import { applyDeclaredThemeFonts } from './applyDeclaredThemeFonts';
-import { applySvgGraphicPptxFallbacks } from '../svgGraphic/pptx/applySvgGraphicPptxFallbacks';
+import { applySvgGraphicPptxFallback, assertPngAndSvgContentTypes } from '../svgGraphic/pptx/applySvgGraphicPptxFallbacks';
 import type { SvgGraphicPptxFallbackPlanEntry } from '../svgGraphic/pptx/svgGraphicPptxPlan';
 import { applyFormulaPptxPatches } from '../mathFormula/pptx/applyFormulaPptxPatches';
 import type { FormulaPptxPatchPlan } from '../mathFormula/pptx/formulaPptxPlan';
 import type { ChartPptxPatch } from '../chart/chartPptx';
-import { applyChartPptxStyles } from '../chart/applyChartPptxStyles';
+import { applyChartPptxStyle } from '../chart/applyChartPptxStyles';
 import { applyEastAsianRunLanguage } from '../text/eastAsianRunLanguagePptx';
 import { renumberObjectIds, resolveObjectIdConflicts } from './objectIds';
 import { dedupePptxMedia } from './dedupePptxMedia';
+import { SvgGraphicMaterializationError } from '../svgGraphic/definitions/svgGraphicMaterializationError';
+import { MathFormulaCompileError } from '../mathFormula/definitions/MathFormulaCompileError';
 
 export interface PptxPackageSanitizeOptions {
   readonly shapeTextPlan?: ShapeTextAutofitPlan;
@@ -127,30 +130,10 @@ export class PptxPackageSanitizer {
       zip.file('[Content_Types].xml', this.serializer.serializeToString(doc));
     }
 
-    const idMutated = await this.normalizePartObjectIds(zip, options.renumberObjectIds === true);
-    mutated = mutated || idMutated;
-    const textMutated = await applyShapeTextAutofit(zip, options.shapeTextPlan);
-    mutated = mutated || textMutated;
-    const paintMutated = await applyPptxPaintPatches(zip, options.paintPlan, options.onWarning);
-    mutated = mutated || paintMutated;
-    // 兼容尚未迁移的历史 marker 文件；新编译链只走内存 Paint plan。
-    const gradientMutated = await applyPptxGradientFills(zip);
-    mutated = mutated || gradientMutated;
-    const themeFontMutated = await applyDeclaredThemeFonts(zip, options.declaredThemeFonts);
-    mutated = mutated || themeFontMutated;
-    const svgFallbackMutated = await applySvgGraphicPptxFallbacks(
-      zip,
-      options.svgGraphicFallbacks,
-    );
-    mutated = mutated || svgFallbackMutated;
-    const formulaMutated = await applyFormulaPptxPatches(zip, options.formulaPlan);
-    mutated = mutated || formulaMutated;
-    const chartMutated = await applyChartPptxStyles(zip, options.chartPlan);
-    mutated = mutated || chartMutated;
-    if (options.markEastAsianRunLanguage) {
-      const languageMutated = await applyEastAsianRunLanguage(zip);
-      mutated = mutated || languageMutated;
-    }
+    if (options.svgGraphicFallbacks?.length) assertPngAndSvgContentTypes(doc);
+    const partsChanged = await this.patchPresentationParts(zip, options);
+    const themeChanged = await applyDeclaredThemeFonts(zip, options.declaredThemeFonts);
+    mutated = mutated || partsChanged || themeChanged;
     // 放在最后：前面的补丁（SVG 兜底图）会替换媒体字节，合并要按最终字节判断。
     if (options.dedupeMedia) {
       const mediaMutated = await dedupePptxMedia(zip);
@@ -160,33 +143,95 @@ export class PptxPackageSanitizer {
     return mutated;
   }
 
-  private async normalizePartObjectIds(zip: JSZip, renumber: boolean): Promise<boolean> {
-    const partFiles = Object.keys(zip.files).filter((file) => (
-      /^ppt\/slides\/slide\d+\.xml$/.test(file)
-      || /^ppt\/notesSlides\/notesSlide\d+\.xml$/.test(file)
-      || /^ppt\/slideLayouts\/slideLayout\d+\.xml$/.test(file)
-      || /^ppt\/slideMasters\/slideMaster\d+\.xml$/.test(file)
-      || /^ppt\/notesMasters\/notesMaster\d+\.xml$/.test(file)
-    ));
+  /** 各补丁在同一页 DOM 上依序可见；处理完即释放，不缓存整份文稿。 */
+  private async patchPresentationParts(zip: JSZip, options: PptxPackageSanitizeOptions): Promise<boolean> {
+    const text = options.shapeTextPlan?.slides;
+    const paint = groupByPage(options.paintPlan?.slides, p => p.slideIndex + 1);
+    const formulas = groupByPage(options.formulaPlan?.entries, p => p.slideIndex + 1);
+    const charts = groupByPage(options.chartPlan, p => p.slideIndex + 1);
+    const svgs = groupByPage(options.svgGraphicFallbacks, p => p.slideNumber);
+    const assignedFallbackHashes = new Map<string, string>();
+    const paths = new Set(Object.keys(zip.files).filter(path => OBJECT_PART.test(path)));
+    // 计划里的缺页仍要触发对应的领域错误，不能在遍历现有文件时悄悄跳过。
+    for (const page of [...paint.keys(), ...formulas.keys(), ...charts.keys(), ...svgs.keys()]) {
+      paths.add(`ppt/slides/slide${page}.xml`);
+    }
+    for (const index of text?.keys() ?? []) paths.add(`ppt/slides/slide${index + 1}.xml`);
 
     let mutated = false;
-    for (const path of partFiles) {
+    for (const path of paths) {
+      const pageMatch = SLIDE_PART.exec(path);
+      const page = pageMatch ? Number(pageMatch[1]) : 0;
+      const svg = svgs.get(page);
+      const formula = formulas.get(page);
+      const chart = charts.get(page);
+      const autofit = text?.get(page - 1);
+      const paints = paint.get(page);
       const file = zip.file(path);
-      if (!file) continue;
-
+      if (!file) {
+        if (formula) throw new MathFormulaCompileError('slides.formula.pptx_patch_failed', `公式所在页面不存在：${page}。`);
+        if (svg) throw new SvgGraphicMaterializationError('slides.svg.pptx_embedding_failed', `Missing SVG slide ${path}.`);
+        throw new Error(`PPTX materialization: missing ${path}`);
+      }
       const xml = await file.async('text');
+      const ids = xml.includes('cNvPr') || xml.includes('<!DOCTYPE');
+      const gradient = page > 0 && (mayContainGradientMarker(xml) || autofit?.some(entry => entry.originalName && mayContainGradientMarker(entry.originalName)));
+      const language = options.markEastAsianRunLanguage && (page > 0 || path.startsWith('ppt/notesSlides/'));
+      if (!ids && !gradient && !language && !autofit && !paints && !svg && !formula && !chart) continue;
       const doc = this.parser.parseFromString(xml, 'application/xml');
-      const changed = renumber ? renumberObjectIds(doc) : resolveObjectIdConflicts(doc);
-      if (!changed) continue;
-
-      mutated = true;
-      zip.file(path, this.serializer.serializeToString(doc));
+      let dirty = ids && (options.renumberObjectIds ? renumberObjectIds(doc) : resolveObjectIdConflicts(doc));
+      if (autofit?.length) {
+        applyShapeTextAutofit(doc, autofit);
+        dirty = true;
+      }
+      for (const patch of paints ?? []) dirty = applySlidePaintPatches(doc, patch, options.onWarning) || dirty;
+      if (gradient) dirty = applyGradientFillsToSlideDocument(doc) || dirty;
+      let rels: XmlDocument | undefined;
+      if (svg || chart) {
+        const relsPath = `ppt/slides/_rels/slide${page}.xml.rels`;
+        const relsFile = zip.file(relsPath);
+        if (!relsFile) {
+          if (svg) throw new SvgGraphicMaterializationError('slides.svg.pptx_embedding_failed', `Missing SVG relationship part ${relsPath}.`);
+          throw new Error(`Chart materialization: missing ${relsPath}`);
+        }
+        rels = this.parser.parseFromString(await relsFile.async('text'), 'application/xml');
+      }
+      if (svg && rels) {
+        for (const entry of svg) await applySvgGraphicPptxFallback(zip, path, doc, rels, entry, assignedFallbackHashes);
+        mutated = true;
+      }
+      if (formula) {
+        applyFormulaPptxPatches(doc, formula);
+        dirty = true;
+      }
+      if (chart && rels) {
+        for (const entry of chart) await applyChartPptxStyle(zip, path, doc, rels, entry);
+        dirty = true;
+      }
+      if (language) dirty = applyEastAsianRunLanguage(doc) || dirty;
+      if (dirty) {
+        zip.file(path, this.serializer.serializeToString(doc));
+        mutated = true;
+      }
     }
-
     return mutated;
   }
 }
 
 function normalizePartName(partName: string): string {
   return partName.startsWith('/') ? partName.slice(1) : partName;
+}
+
+const SLIDE_PART = /^ppt\/slides\/slide(\d+)\.xml$/;
+const OBJECT_PART = /^ppt\/(slides\/slide|notesSlides\/notesSlide|slideLayouts\/slideLayout|slideMasters\/slideMaster|notesMasters\/notesMaster)\d+\.xml$/;
+
+function groupByPage<T>(entries: readonly T[] | undefined, pageOf: (entry: T) => number): Map<number, T[]> {
+  const pages = new Map<number, T[]>();
+  for (const entry of entries ?? []) {
+    const number = pageOf(entry);
+    const group = pages.get(number);
+    if (group) group.push(entry);
+    else pages.set(number, [entry]);
+  }
+  return pages;
 }

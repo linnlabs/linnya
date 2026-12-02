@@ -321,3 +321,20 @@ it('shares raster parts across slides before archiving and preserves subsequent 
     }
   }
 });
+
+it('repairs generated IDs and language on the same page without altering attribute text', async () => {
+  const zip = new JSZip();
+  zip.file('[Content_Types].xml', '<Types/>');
+  const path = 'ppt/slides/slide1.xml';
+  const xml = `<sld xmlns='http://schemas.openxmlformats.org/presentationml/2006/main'>
+    <cNvPr id='6'/><cNvPr id='6'/><r xmlns='http://schemas.openxmlformats.org/drawingml/2006/main'>
+    <rPr lang='en-US' altLang='fr-FR' note='x > y lang="en-US"'/><t>&#x4e2d;</t></r></sld>`;
+  zip.file(path, xml);
+  const saved = await JSZip.loadAsync(await new PptxPackageSanitizer().finishGeneratedPackage(zip, {
+    markEastAsianRunLanguage: true, renumberObjectIds: true,
+  }));
+  const doc = new DOMParser().parseFromString(await saved.file(path)!.async('text'), 'application/xml');
+  expect(Array.from(doc.getElementsByTagName('cNvPr'), el => el.getAttribute('id'))).toEqual(['1', '2']);
+  const run = doc.getElementsByTagName('rPr')[0];
+  expect(['lang', 'altLang', 'note'].map(attr => run.getAttribute(attr))).toEqual(['zh-CN', 'fr-FR', 'x > y lang="en-US"']);
+});

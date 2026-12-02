@@ -1,7 +1,4 @@
-import JSZip from 'jszip';
 import {
-  DOMParser,
-  XMLSerializer,
   type Document as XmlDocument,
   type Element as XmlElement,
 } from '@xmldom/xmldom';
@@ -9,7 +6,7 @@ import type { GradientStop, ImageAdjust, Paint, ResolvedShapeGeometry, StrokePai
 import { createOuterShadowEffectList } from './outerShadow';
 import { presetShapeNameToPptxName } from '../shape/shapeNameRegistry';
 import type {
-  PptxPaintPatchPlan,
+  PptxSlidePaintPatch,
   PptxPicturePatch,
   PptxShapePaintPatch,
   PptxTextEffectsPatch,
@@ -24,9 +21,6 @@ const SOLID_COLOR_TAGS = ['srgbClr', 'schemeClr', 'sysClr', 'prstClr', 'scrgbClr
 /** custGeom 路径坐标系：viewBox 映射到 0..PATH_UNIT，再由 PowerPoint 拉伸到图片框。 */
 const PATH_UNIT = 100_000;
 
-const parser = new DOMParser();
-const serializer = new XMLSerializer();
-
 /** 补丁无法完整落地、但不影响导出的情况；由调用方决定记到哪里。 */
 export interface PptxPaintWarning {
   readonly code: 'text_opacity_not_written';
@@ -37,45 +31,29 @@ export interface PptxPaintWarning {
   readonly message: string;
 }
 
-export async function applyPptxPaintPatches(
-  zip: JSZip,
-  plan: PptxPaintPatchPlan | undefined,
+export function applySlidePaintPatches(
+  doc: XmlDocument,
+  slidePatch: PptxSlidePaintPatch,
   onWarning?: (warning: PptxPaintWarning) => void,
-): Promise<boolean> {
-  if (!plan || plan.slides.length === 0) return false;
-
-  let mutated = false;
-  for (const slidePatch of plan.slides) {
-    const path = `ppt/slides/slide${slidePatch.slideIndex + 1}.xml`;
-    const file = zip.file(path);
-    if (!file) {
-      throw new Error(`PPTX Paint adapter 找不到 ${path}。`);
-    }
-
-    const doc = parser.parseFromString(await file.async('text'), 'application/xml');
-    let slideMutated = false;
-    if (slidePatch.background) {
-      replaceSlideBackgroundPaint(doc, slidePatch.background);
-      slideMutated = true;
-    }
-    for (const shapePatch of slidePatch.shapes) {
-      replaceMarkedShapePaint(doc, shapePatch);
-      slideMutated = true;
-    }
-    for (const picturePatch of slidePatch.pictures) {
-      applyMarkedPicturePatch(doc, picturePatch);
-      slideMutated = true;
-    }
-    for (const textPatch of slidePatch.texts) {
-      applyMarkedTextEffects(doc, textPatch, slidePatch.slideIndex + 1, onWarning);
-      slideMutated = true;
-    }
-    if (slideMutated) {
-      zip.file(path, serializer.serializeToString(doc));
-      mutated = true;
-    }
+): boolean {
+  let slideMutated = false;
+  if (slidePatch.background) {
+    replaceSlideBackgroundPaint(doc, slidePatch.background);
+    slideMutated = true;
   }
-  return mutated;
+  for (const shapePatch of slidePatch.shapes) {
+    replaceMarkedShapePaint(doc, shapePatch);
+    slideMutated = true;
+  }
+  for (const picturePatch of slidePatch.pictures) {
+    applyMarkedPicturePatch(doc, picturePatch);
+    slideMutated = true;
+  }
+  for (const textPatch of slidePatch.texts) {
+    applyMarkedTextEffects(doc, textPatch, slidePatch.slideIndex + 1, onWarning);
+    slideMutated = true;
+  }
+  return slideMutated;
 }
 
 function replaceSlideBackgroundPaint(doc: XmlDocument, paint: Paint): void {

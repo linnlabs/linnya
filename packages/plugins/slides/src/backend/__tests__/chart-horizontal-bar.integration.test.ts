@@ -5,7 +5,7 @@ import PptxGenJS from 'pptxgenjs';
 import { describe, expect, it } from 'vitest';
 import type { StructuredElement } from '@plugin/slides/shared';
 import { addNativeChart, type ChartPptxPatch } from '../engine/chart/chartPptx';
-import { applyChartPptxStyles } from '../engine/chart/applyChartPptxStyles';
+import { PptxPackageSanitizer } from '../engine/pptx/PptxPackageSanitizer';
 import { StructuredCompiler } from '../engine/StructuredCompiler';
 import { directChildren, getElementByTag, getElements } from '../engine/parser/xml/XmlNode';
 import { mapChartNodeToEChartsOption } from '../../renderer/features/konvaPreview/functions/echartsMapper';
@@ -104,8 +104,8 @@ describe('横向条形的作者阅读顺序', () => {
     const plan: ChartPptxPatch[] = [];
     addNativeChart(pptx.addSlide(), element, undefined, { plan, slideIndex: 0 });
     const zip = await JSZip.loadAsync(await pptx.write({ outputType: 'nodebuffer' }));
-    await applyChartPptxStyles(zip, plan);
-    const value = required(parse(await zip.file(/ppt\/charts\/chart\d+\.xml$/)[0].async('text')), 'c:valAx');
+    const saved = await JSZip.loadAsync(await new PptxPackageSanitizer().finishGeneratedPackage(zip, { chartPlan: plan }));
+    const value = required(parse(await saved.file(/ppt\/charts\/chart\d+\.xml$/)[0].async('text')), 'c:valAx');
     expect(getElements(value, 'c:crossesAt')).toHaveLength(0);
     expect(getElements(value, 'c:crosses').map(node => node.getAttribute('val'))).toEqual(['max']);
   });
@@ -125,8 +125,8 @@ describe('横向条形的作者阅读顺序', () => {
     const serializer = new XMLSerializer();
     const axes = (doc: typeof before) => [...getElements(doc, 'c:catAx'), ...getElements(doc, 'c:valAx')]
       .map(axis => serializer.serializeToString(axis));
-    await applyChartPptxStyles(zip, plan);
-    const after = parse(await zip.file(file.name)!.async('text'));
+    const saved = await JSZip.loadAsync(await new PptxPackageSanitizer().finishGeneratedPackage(zip, { chartPlan: plan }));
+    const after = parse(await saved.file(file.name)!.async('text'));
     expect(axes(after)).toEqual(axes(before));
     const node = renderSlide([element]).elements[0];
     if (node.kind !== 'chart' || !node.layout) throw new Error('Expected chart layout');

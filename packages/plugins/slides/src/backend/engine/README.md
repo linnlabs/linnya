@@ -90,6 +90,7 @@ PresentationInfo 或 RenderModel
 
 - structured、freeform、mixed 三条导出路径共同调用 `pptx/initializePptxDocument.ts`，统一写入 layout、title 和声明主题字体。
 - `PptxPackageSanitizer` 对导入稿保持作者原样：run 语言标记（`markEastAsianRunLanguage`）只由生成稿路径（`StructuredCompiler`、`FreeformCompiler`、`PreparedDeckAssembler`）打开，`PatchCompiler` 不打开；新增生成稿入口时同步打开，导入稿路径不得为了统一而打开。
+- 清理器逐个处理 slide、notes、layout 和 master。编号、缩字、填充、公式、图表和东亚语言在同一棵页面 DOM 上按顺序更新，脏页最后写回一次。每页的图表和 SVG 共享该页的关系表，兜底图写完才按最终字节合并媒体。
 - 新稿的渐变通过 Paint plan 写入。旧渐变兼容步骤仅对可能含旧标记的页面解析 XML。带数字字符引用或文档类型声明的页面交由原解析器识别，保留历史形状的原生渐变。
 - 对象编号（`cNvPr/@id`）同样分两路，实现在 `pptx/objectIds.ts`：生成稿路径（同上三个入口）打开 `renumberObjectIds`，把每个 part 重排成 1..n；`PatchCompiler` 不打开，导入稿保持作者原有编号，只给同一 part 内冲突或缺失的对象分配最大编号之后的新编号（`mc:Fallback` 与 `mc:Choice` 同号合法，不算冲突）。连接线（`a:stCxn`/`a:endCxn`）、动画（`p:spTgt`/`p:bldP` 的 `spid`）和批注锚点都按编号引用形状，导入稿重排会让它们指向别的形状。被改号的对象若属于同一整块（如粘贴来的组），块内连接线端点随之改写；块外引用（含 `p:timing`）无法判断指向哪个同号对象，不改。新增生成稿入口时同步打开，导入稿路径不得为了统一而打开。
 - 三个生成稿入口通过 CJS 写入器取得内存中的 JSZip，完成补丁后归档一次。写入器按扩展名与图片数据共享普通位图，保留各张图片的 relationship、裁切和位置。SVG 的 PNG 占位须分别保留到兜底图替换完成，再由 `pptx/dedupePptxMedia.ts` 按最终字节与扩展名合并。导入稿由 `PatchCompiler` 读取已有归档，保持作者媒体结构。
