@@ -15,11 +15,14 @@ import type {
 export function createCanvasComputationRuntime(options: {
   readonly workerPath: string;
   readonly timeoutMs?: number;
+  readonly idleTimeoutMs?: number;
 }): CanvasComputationRuntime {
   const pending: CanvasComputationJob[] = [];
   let running: { readonly worker: Worker; readonly cancel: () => void } | null = null;
   let reusable: Worker | null = null;
   let disposed = false;
+  let idleTimeout: NodeJS.Timeout | undefined;
+  let retiring: Promise<void> | undefined;
   const logger = new Logger('CanvasComputation');
   function createWorker(): Worker {
     const worker = new Worker(options.workerPath);
@@ -33,10 +36,24 @@ export function createCanvasComputationRuntime(options: {
     });
     return worker;
   }
-  const drain = () => {
-    if (disposed || running) return;
+  function retire(worker: Worker): void {
+    reusable = null;
+    retiring = worker.terminate().then(() => {
+      retiring = undefined;
+      drain();
+    });
+  }
+  function drain(): void {
+    if (disposed || running || retiring) return;
+    clearTimeout(idleTimeout);
     const job = pending.shift();
-    if (!job) return;
+    if (!job) {
+      const idleWorker = reusable;
+      if (idleWorker) {
+        idleTimeout = setTimeout(() => retire(idleWorker), options.idleTimeoutMs ?? 5 * 60_000).unref();
+      }
+      return;
+    }
     // 正常任务复用已装入 ELK 的线程；取消/超时仍等旧线程终止后才接纳下一任务。
     const worker = reusable ?? createWorker();
     reusable = worker;
@@ -46,22 +63,18 @@ export function createCanvasComputationRuntime(options: {
       job,
       timeoutMs: options.timeoutMs ?? CANVAS_COMPUTATION_TIMEOUT_MS,
       finished(reuse) {
+        running = null;
         if (reuse) {
           worker.unref();
-          running = null;
           drain();
         } else {
-          reusable = null;
-          void worker.terminate().finally(() => {
-            running = null;
-            drain();
-          });
+          retire(worker);
         }
       },
     });
     running = { worker, cancel: execution.cancel };
     execution.start();
-  };
+  }
   const invoke = (
     request: CanvasComputationRequest,
     signal?: AbortSignal
@@ -104,15 +117,14 @@ export function createCanvasComputationRuntime(options: {
     },
     async dispose() {
       disposed = true;
+      clearTimeout(idleTimeout);
       for (const job of pending.splice(0)) {
         job.removeAbort();
         job.reject(new Error('canvas_layout_disposed'));
       }
-      const current = running;
-      current?.cancel();
-      const worker = current?.worker ?? reusable;
-      reusable = null;
-      if (worker) await worker.terminate();
+      if (running) running.cancel();
+      else if (reusable) retire(reusable);
+      await retiring;
     },
   };
 }

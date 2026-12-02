@@ -106,6 +106,19 @@ it('连续任务复用真实线程；运行中取消终止旧线程再执行下�
     expect(await readStarts()).toBe(first + 1);
   } finally { await runtime.dispose(); }
 }, 15_000);
+it('空闲退出后重新加载计算线程，关停后不再接单', async () => {
+  const runtime = createCanvasComputationRuntime({ workerPath, idleTimeoutMs: 30 });
+  const snapshot = fixture(4);
+  try {
+    const result = await runtime.layout({ requestId: 'before-idle', snapshot, algorithm: 'layered', direction: 'right' });
+    const firstStarts = await readFile(workerStarts, 'utf8');
+    await new Promise(resolve => setTimeout(resolve, 65));
+    const next = await runtime.layout({ requestId: 'after-idle', snapshot, algorithm: 'layered', direction: 'right' });
+    expect(next.operations).toEqual(result.operations);
+    expect(await readFile(workerStarts, 'utf8')).toBe(firstStarts + 'started\n');
+  } finally { await runtime.dispose(); }
+  await expect(runtime.check(snapshot)).rejects.toThrow('canvas_layout_disposed');
+});
 it('按分区排布：区内连线卡成行、无连线卡成格，分区收紧后按阅读顺序紧挨着，区外卡避开分区', async () => {
   const section = (index: number, x: number, y: number) => CanvasCardSchema.parse({ ...identity, id: `c${index}`, type: 'section', order: String(index).padStart(6, '0'),
     x, y, width: 360, height: 240, parentId: null, data: { title: `区${index}` } });
