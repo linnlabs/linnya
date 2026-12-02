@@ -12,7 +12,7 @@
 | `chartBlockSchema.ts` | 两个节点共用的属性、HTML 解析与渲染规则 |
 | `functions/` | 纯规则：figure HTML 往返、转换/更新事务构造、被删除块 id 收集、Pending 展示模型 |
 | `orchestration/useChartRevisionView.ts` | 只读取 Revision 的 canonical 会话与投影账本，整理成 NodeView 的显示模型 |
-| `menu/` | 块菜单“编辑图表”与 Slash 菜单“图表”分组（八种类型） |
+| `menu/` | 块菜单“编辑图表”与 Slash 菜单“图表”分组（八种类型，各用 renderer-ui 的 `Chart*Icon`，类型与图标一一对应） |
 | `ui/` | `ChartBlockView.vue`（可交互）、`ChartReadonlyView.vue`（只读） |
 
 ## 命令
