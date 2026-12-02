@@ -6,7 +6,7 @@ import {
   type CanvasLayoutDiagnostic,
   type CanvasLayoutComputation,
 } from '../../shared';
-import { canvasCliSuccess, readCanvasInputFile, type CanvasCliCommand } from '../features/canvasCli';
+import { readCanvasInputFile, type CanvasCliCommand } from '../features/canvasCli';
 import { prepareCanvasWrite } from '../features/canvasWrite';
 import { findCanvasSectionOverlaps } from '../features/canvasQuery';
 import { createCanvasWritePreparationPorts } from '../adapters/createCanvasWritePreparationPorts';
@@ -45,17 +45,13 @@ export async function executeCanvasCliWrite(
     payloadIdentity,
   });
   // 诊断属于本次计算窗口；正式提交回执在重试时逐字段复用，绝不重算布局。
-  if (replay) {
-    const output = {
+  if (replay)
+    return {
       ...projectCanvasAgentReceipt(replay),
       diagnostics: [],
       computation: null,
       replayed: true,
     };
-    if (replay.kind === 'committed')
-      scope.context.deliverCommittedResult?.(canvasCliSuccess(output));
-    return output;
-  }
   const snapshot = document.read(scope.documentId, scope.projectId);
   const preparation = createCanvasWritePreparationPorts({
     ...scope,
@@ -128,16 +124,12 @@ export async function executeCanvasCliWrite(
           document.read(scope.documentId, scope.projectId).elements
         )
       : [];
-  const output = {
+  return {
     ...projectCanvasAgentReceipt(result),
     diagnostics: [...diagnostics, ...overlaps],
     computation,
     replayed: false,
   };
-  // pending、dry-run 都不拥有已提交的成功回执。提交与最后的业务读取结束后才允许 Host 交付。
-  if (result.kind === 'committed')
-    scope.context.deliverCommittedResult?.(canvasCliSuccess(output));
-  return output;
 }
 /** dry-run 只回本批改动到的元素：卡给出预测的位置与大小，连线只给身份。 */
 function projectCanvasPlannedElements(
