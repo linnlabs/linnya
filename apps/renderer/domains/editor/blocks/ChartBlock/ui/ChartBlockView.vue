@@ -81,12 +81,15 @@
     </p>
 
     <ChartEditModal
-      v-if="editing && spec"
+      v-if="editorShown !== null && spec"
+      :key="editorShown"
+      :is-visible="editorVisible"
       :spec="spec"
       :is-sample="editingSample"
       :blocked="!revision.editable"
       @confirm="onConfirm"
       @cancel="closeEditor"
+      @after-leave="onEditorAfterLeave"
     />
   </node-view-wrapper>
 </template>
@@ -94,7 +97,7 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3'
-import { BaseButton } from '@linnya/renderer-ui'
+import { BaseButton, useModalPresence } from '@linnya/renderer-ui'
 import { MarkdownChartSpecSchema, type MarkdownChartSpec } from '@app/schemas'
 import { useCurrentBlockActivation } from '../../../ui/composables/useCurrentBlockActivation'
 import { useEditorLocalization } from '../../../ui/useEditorLocalization'
@@ -116,6 +119,11 @@ const editingStore = useChartEditingStore()
 const wrapperRef = ref<{ $el?: HTMLElement } | null>(null)
 const editing = ref(false)
 const editingSample = ref(false)
+// 每次打开换一个编号：草稿只在打开时从规格初始化，离场途中再次打开也要换一份新草稿。
+const editorSession = ref(0)
+// 关闭后弹窗保留到离场动画结束再卸载，否则 Teleport 的内容会被立即移除、看不到离场。
+const { retained: editorShown, visible: editorVisible, onAfterLeave: onEditorAfterLeave }
+  = useModalPresence(() => (editing.value ? editorSession.value : null))
 const titleField = ref<{ begin: () => Promise<void> } | null>(null)
 const captionOpening = ref(false)
 const captionActive = ref(false)
@@ -189,6 +197,7 @@ function setKeepAlive(active: boolean): void {
 function openEditor(sample: boolean): void {
   if (!props.editor.isEditable || !revision.value.editable || !spec.value) return
   editingSample.value = sample
+  editorSession.value += 1
   editing.value = true
   setKeepAlive(true)
 }

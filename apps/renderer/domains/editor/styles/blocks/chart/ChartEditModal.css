@@ -1,9 +1,16 @@
-/* 图表源码编辑面板：左侧源码与诊断，右侧实时预览。 */
+/*
+ * 图表编辑面板：左侧数据（表格 / 源码两个页签）与问题清单，右侧实时预览。
+ * Modal 用 internal 滚动：面板占满弹窗高度，表格、源码与问题清单各自在自己的区域里滚动，表头因此能固定。
+ */
 .chart-edit-modal {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-  gap: var(--space-4);
+  gap: var(--space-5);
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  width: 100%;
   min-height: 0;
+  padding: 0 var(--modal-inset);
 }
 
 @media (max-width: 880px) {
@@ -15,8 +22,22 @@
 .chart-edit-modal__pane {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-2-5);
   min-width: 0;
+  min-height: 0;
+}
+
+/* 表格按内容收放，行多时在表格框内滚动；“添加一行”与问题清单始终露在下面。 */
+.chart-edit-modal__grid {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.chart-edit-modal__source-host {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .chart-edit-modal__pane-header {
@@ -62,7 +83,8 @@
 }
 
 .chart-edit-modal .chart-edit-modal__source {
-  min-height: 20rem;
+  height: 100%;
+  min-height: 12rem;
   font-family: var(--font-family-mono);
   font-size: var(--font-size-footnote);
   line-height: var(--line-height-prose);
@@ -73,6 +95,7 @@
 
 .chart-edit-modal__diagnostics {
   display: flex;
+  flex-shrink: 0;
   flex-direction: column;
   gap: var(--space-1);
   max-height: 9rem;
@@ -82,6 +105,17 @@
   border-radius: var(--radius-md);
   background: var(--color-error-bg);
   list-style: none;
+}
+
+.chart-edit-modal__issue {
+  color: var(--color-error-text);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  overflow-wrap: anywhere;
+}
+
+.chart-edit-modal__series-type {
+  flex-shrink: 0;
 }
 
 .chart-edit-modal__diagnostic {

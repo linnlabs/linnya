@@ -1,12 +1,13 @@
 <template>
   <Modal
-    :is-visible="true"
+    :is-visible="isVisible"
     :title="settingsMessage('settings.modelPicker.editCustomProvider.title')"
     width="460px"
     scroll-mode="content"
     :close-on-overlay-click="!isSubmitting"
     :close-on-esc="!isSubmitting"
     @close="handleClose"
+    @after-leave="emit('after-leave')"
   >
     <div class="provider-connection-edit-content">
       <p class="provider-connection-edit-description">
@@ -126,12 +127,15 @@ import './ProviderConnectionEditModal.css';
 
 /** 父组件只在编辑期间挂载本弹窗；草稿与未提交的 Key 随卸载一起丢弃。 */
 const props = defineProps<{
+  /** 关闭时先变为 false 播放离场，after-leave 后由宿主卸载（useModalPresence）。 */
+  readonly isVisible: boolean;
   readonly provider: CustomApiProviderConnection;
 }>();
 
 const emit = defineEmits<{
   close: [];
   saved: [];
+  'after-leave': [];
 }>();
 
 const { settingsMessage } = useSettingsLocalization();
