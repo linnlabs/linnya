@@ -20,7 +20,6 @@ import {
   HeadingIcon,
   HistoryAddIcon,
   HistoryIcon,
-  LinkIcon,
   NumberedListIcon,
   QuoteIcon,
   SwapPaneIcon,
@@ -269,28 +268,6 @@ const turnIntoBlock = (ctx: BlockMenuContext, target: TurnIntoTarget) => {
     editor.commands.focus(undefined, { scrollIntoView: false });
   } catch (error) {
     console.error('[CommonProvider] 块类型转换失败:', error);
-  }
-};
-
-const copyBlockLink = async (ctx: BlockMenuContext) => {
-  const notificationStore = useNotificationStore();
-  const fileStore = useFileStore();
-  const editorMessage = resolveCurrentEditorMessage;
-  const blockId = ctx.rootBlockNode.attrs.id as string | undefined;
-  if (!blockId || typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
-    notificationStore.show(editorMessage('editor.blockMenu.toast.copyBlockLinkFailed'), 'error', 2200);
-    return;
-  }
-
-  const filePath = fileStore.currentFilePath || '';
-  const cleanFile = filePath.replace(/^workspace:\/*/i, '');
-  const link = cleanFile ? `${cleanFile}#${blockId}` : `#${blockId}`;
-  try {
-    await navigator.clipboard.writeText(link);
-    notificationStore.show(editorMessage('editor.blockMenu.toast.blockLinkCopied'), 'success', 2000);
-  } catch (error) {
-    console.error('[CommonProvider] 复制块链接失败:', error);
-    notificationStore.show(editorMessage('editor.blockMenu.toast.copyBlockLinkFailed'), 'error', 2200);
   }
 };
 
@@ -641,13 +618,6 @@ export const commonProvider: BlockMenuProvider = {
             action: (menuCtx) => turnIntoBlock(menuCtx, { type: 'codeBlock' }),
           },
         ],
-      },
-      {
-        id: 'copy-block-link',
-        label: editorMessage('editor.blockMenu.copyBlockLink'),
-        iconComponent: LinkIcon,
-        action: copyBlockLink,
-        visible: typeof blockId === 'string' && blockId.length > 0,
       },
       {
         id: 'color',
