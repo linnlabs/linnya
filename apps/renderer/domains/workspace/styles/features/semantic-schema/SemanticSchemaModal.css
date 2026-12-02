@@ -43,72 +43,20 @@
   min-height: 0;
 }
 
-/*
- * 左侧列表按应用侧栏的条目来排（WorkspaceSidebar.css 的 .sidebar-entry）：行高 32px、条目之间留 4px、
- * 次级文字色，悬停用 hover 底色，选中用导航高亮底色配主文字色。组件库里还没有侧栏列表组件，
- * 这里与侧栏、设置窗导航各写了一份；要收成组件时三处一起换。
- */
+/* 左侧列表用组件包的 NavList / NavListItem（与应用侧栏入口同一种行）；这里只管列的滚动、右侧竖线和空状态。 */
 .semantic-schema-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin: 0;
   padding: 0 var(--space-2-5) var(--space-2) 0;
   overflow: auto;
-  list-style: none;
-  border-right: 1px solid var(--color-border-light);
-}
-
-.semantic-schema-list__item {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--space-2);
-  height: 32px;
-  padding: 0 var(--space-2);
   font-size: var(--font-size-body);
-  color: var(--color-text-secondary);
-  border-radius: var(--radius-md);
-  cursor: default;
-}
-
-.semantic-schema-list__item:hover {
-  background-color: var(--color-bg-hover);
-}
-
-/* 条目贴着滚动区边缘，焦点环画在条目里面才不会被裁掉。 */
-.semantic-schema-list__item:focus-visible {
-  outline: var(--focus-ring-width) solid var(--color-focus-ring);
-  outline-offset: calc(var(--focus-ring-width) * -1);
-}
-
-.semantic-schema-list__item.is-selected {
-  color: var(--color-text-primary);
-  background-color: var(--color-bg-navigation-highlight);
-}
-
-.semantic-schema-list__name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  border-right: 1px solid var(--color-border-light);
 }
 
 .semantic-schema-list__hint {
   font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-regular);
-  color: var(--color-text-tertiary);
-}
-
-.semantic-schema-list__meta {
-  font-size: var(--font-size-footnote);
-  font-weight: var(--font-weight-regular);
-  font-variant-numeric: tabular-nums;
-  color: var(--color-text-tertiary);
 }
 
 .semantic-schema-list__empty {
+  margin: 0;
   padding: var(--space-2);
   font-size: var(--font-size-footnote);
   color: var(--color-text-tertiary);

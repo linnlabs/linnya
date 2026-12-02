@@ -7,6 +7,15 @@
    */
   --linnya-ui-icon-button-hover-bg: var(--color-bg-hover);
   --linnya-ui-icon-button-hover-bg-raised: var(--color-bg-active-control-hover);
+  /*
+   * NavListItem 选中底色，保持不透明：浅色、深色用主文字色 6% 压在侧栏底上，再带一点品牌色；
+   * 月白蓝用淡蓝灰的固定一档。Host 的导航高亮（--color-bg-navigation-highlight）引用它，侧栏其他选中行与之一致。
+   */
+  --linnya-ui-nav-item-selected-bg: color-mix(
+    in srgb,
+    var(--color-brand-200) 4%,
+    color-mix(in srgb, var(--color-text-primary) 6%, var(--color-bg-sidebar))
+  );
   /* 骨架占位：底色比所在表面高一层（浅色取 hover-strong，与暗色的可辨度相当），微光是半透明白的扫过。 */
   --linnya-ui-skeleton-bg: var(--color-bg-hover-strong);
   --linnya-ui-skeleton-highlight: color-mix(in srgb, var(--color-white) 60%, transparent);
@@ -23,6 +32,11 @@
   --linnya-ui-icon-button-hover-bg: var(--color-bg-hover);
   /* 暗色 hover-strong 只比行 hover 亮 1.8 L*，几乎不可见，这里单独取更亮一档。 */
   --linnya-ui-icon-button-hover-bg-raised: var(--color-gray-675);
+  --linnya-ui-nav-item-selected-bg: color-mix(
+    in srgb,
+    var(--color-brand-200) 4%,
+    color-mix(in srgb, var(--color-text-primary) 6%, var(--color-bg-sidebar))
+  );
   --linnya-ui-skeleton-bg: var(--color-bg-hover);
   --linnya-ui-skeleton-highlight: color-mix(in srgb, var(--color-white) 6%, transparent);
   --code-block-bg: var(--color-gray-825);
@@ -37,6 +51,7 @@
 [data-linnya-ui-theme='moon-blue'] {
   --linnya-ui-icon-button-hover-bg: var(--color-bg-hover);
   --linnya-ui-icon-button-hover-bg-raised: var(--color-bg-active-control-hover);
+  --linnya-ui-nav-item-selected-bg: var(--color-moon-130);
   --linnya-ui-skeleton-bg: var(--color-bg-hover-strong);
   --linnya-ui-skeleton-highlight: color-mix(in srgb, var(--color-white) 60%, transparent);
   --code-block-bg: var(--color-moon-90);

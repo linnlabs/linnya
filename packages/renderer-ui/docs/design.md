@@ -408,6 +408,7 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 
 ### 9.6 列表行
 
+- 侧栏入口、设置窗左侧导航、主从界面左侧的条目列表用 `NavList` + `NavListItem`：行高 32px（`--control-height-md`），条目之间 4px，左右内边距 8px，圆角 `--radius-md`；静止次级文字色，悬停 `--color-bg-hover`，选中用 `--linnya-ui-nav-item-selected-bg`（不透明的导航高亮，Host 的 `--color-bg-navigation-highlight` 引用它）配主文字色，不加粗；行首图标 18px、与文字相距 10px；行尾的数量、类型等次要信息靠右、`footnote`、等宽数字。字号继承所在区域（侧栏 14px，弹窗 13px）。
 - 侧栏与列表行的名称默认占满整行，溢出用省略号；行内操作（打开、更多）只在悬停、键盘聚焦或其菜单打开时出现，名称也只在这时让出操作区宽度，不为隐藏的按钮常驻留白。
 - 行内操作按钮比行 hover 再高一层底色，保证二次悬停有反馈；菜单打开期间保持行的悬停外观，直到菜单关闭。
 - 次要信息（时间、数量）靠右并使用 `tabular-nums`，悬停时可由行内操作替换。

@@ -1,35 +1,34 @@
 <template>
   <div class="semantic-schema-split">
-    <ul
+    <NavList
       class="semantic-schema-list"
       role="listbox"
       :aria-label="message('workspace.semanticSchema.tab.tagsLabel')"
     >
-      <li
+      <NavListItem
         v-for="tag in tags"
         :key="tag.id"
-        class="semantic-schema-list__item"
-        :class="{ 'is-selected': tag.id === selected?.id }"
+        :selected="tag.id === selected?.id"
         role="option"
         :aria-selected="tag.id === selected?.id"
-        tabindex="0"
         @click="emit('select', tag.id)"
-        @keydown.enter="emit('select', tag.id)"
       >
-        <span class="semantic-schema-list__name">{{ tag.name }}</span>
-        <span
-          v-if="tag.similar.length"
-          class="semantic-schema-list__hint"
-        >{{ message('workspace.semanticSchema.list.similar') }}</span>
-        <span class="semantic-schema-list__meta">{{ tag.document_count }}</span>
-      </li>
-      <li
+        {{ tag.name }}
+        <template #trailing>
+          <span
+            v-if="tag.similar.length"
+            class="semantic-schema-list__hint"
+          >{{ message('workspace.semanticSchema.list.similar') }}</span>
+          <span>{{ tag.document_count }}</span>
+        </template>
+      </NavListItem>
+      <p
         v-if="tags.length === 0"
         class="semantic-schema-list__empty"
       >
         {{ emptyText }}
-      </li>
-    </ul>
+      </p>
+    </NavList>
 
     <div
       v-if="selected"
@@ -177,7 +176,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { SemanticSchemaPropertyItem, SemanticSchemaTagItem, SemanticSchemaUsage } from '@app/schemas';
-import { ActionButtons, BaseButton, CustomTextInput } from '@linnya/renderer-ui';
+import { ActionButtons, BaseButton, CustomTextInput, NavList, NavListItem } from '@linnya/renderer-ui';
 import { DeleteIcon, EditIcon } from '@linnya/renderer-ui/icons';
 import type { WorkspaceMessageResolver } from '@/domains/workspace/definitions/workspaceMessages';
 import { tagOriginText, type SemanticSchemaTextContext } from '../functions/semanticSchemaText';

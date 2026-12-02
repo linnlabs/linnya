@@ -1,31 +1,30 @@
 <template>
   <div class="semantic-schema-split">
-    <ul
+    <NavList
       class="semantic-schema-list"
       role="listbox"
       :aria-label="message('workspace.semanticSchema.tab.fieldsLabel')"
     >
-      <li
+      <NavListItem
         v-for="property in properties"
         :key="property.id"
-        class="semantic-schema-list__item"
-        :class="{ 'is-selected': property.id === selected?.id }"
+        :selected="property.id === selected?.id"
         role="option"
         :aria-selected="property.id === selected?.id"
-        tabindex="0"
         @click="emit('select', property.id)"
-        @keydown.enter="emit('select', property.id)"
       >
-        <span class="semantic-schema-list__name">{{ property.name }}</span>
-        <span class="semantic-schema-list__meta">{{ valueTypeLabel(property.value_type, message) }}</span>
-      </li>
-      <li
+        {{ property.name }}
+        <template #trailing>
+          {{ valueTypeLabel(property.value_type, message) }}
+        </template>
+      </NavListItem>
+      <p
         v-if="properties.length === 0"
         class="semantic-schema-list__empty"
       >
         {{ emptyText }}
-      </li>
-    </ul>
+      </p>
+    </NavList>
 
     <div
       v-if="selected"
@@ -254,7 +253,7 @@ import type {
   SemanticSchemaUsage,
   SemanticValueTypeValue,
 } from '@app/schemas';
-import { ActionButtons, BaseButton, CustomSelect, CustomTextInput, IconButton } from '@linnya/renderer-ui';
+import { ActionButtons, BaseButton, CustomSelect, CustomTextInput, IconButton, NavList, NavListItem } from '@linnya/renderer-ui';
 import { AddIcon, ChevronIcon, CloseIcon, DeleteIcon } from '@linnya/renderer-ui/icons';
 import type { WorkspaceMessageResolver } from '@/domains/workspace/definitions/workspaceMessages';
 import {

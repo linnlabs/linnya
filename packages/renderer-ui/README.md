@@ -18,7 +18,7 @@ deep import，或重新建立 Host 级通用组件杂物目录。完整消费示
 
 ## 公开入口
 
-- 包根：BaseButton、IconButton、`resolveIconButtonElement`、Skeleton、SkeletonBlock、SkeletonRows、CommandBar、FloatingToolbar、ToolbarGroup、ToolbarButton、ToolbarColorButton、DropdownPanel、ActionButtons、CharacterCount、CustomCheckbox、CustomRadio、Switch、TagChip、SegmentedTabs、PageSectionHeader、ScrollToBottomButton、CustomTextInput、InlineTextInput、SecretInput、CustomTextarea、CustomNumberInput、CustomSlider、CustomSelect、BaseDropdown、TextPopover、Modal、AlertDialog、ImagePreviewModal、DataGrid（及纯函数 `parseTabularText`）、`useModalPresence`、MonthCalendar、SimpleDatePicker、TimePicker、ColorPickerPanel、DraggablePanel、HoverTooltip、NotificationBar、`applyTextareaAutoResize`、锚定浮层定位（`useAnchoredPosition` 等，见“锚定浮层定位”）、颜色/面板/Tooltip 定位纯函数、Tooltip 窗口焦点 port、`useHoverTooltipService`、浮层栈（`useModalOverlay`、`useEscapeLayer`，弃用的 `useModalFocus`，见“浮层栈”）、`useImagePreviewSource`、界面调度函数（见“界面时序”）、Renderer UI overlay layer 常量/纯函数，以及对应公开 props/value/variant/option/section/geometry/notification/classNames 类型。`CustomSelect` 可通过 `optionLabelOverflow` 为受宽度约束的选项启用省略或 hover 滚动，通过 `showOptionLabelTooltip` 控制被截断的长选项是否使用浏览器原生 tooltip（只在悬停时标签确实被截断才出现，文字完整可见的选项没有提示；信息面板的值也不拿值本身当提示），并通过 `optionsMotionDirection` 表达上下展开动效；`showSelectedCheckmark` 在可直接选中的选项右侧为选中项显示对勾（预留定宽槽位，默认关闭）。`usePortalToBody` 时面板默认与触发器同宽，以像素给出的 `minWidth` 可以撑宽（不超过视口），翻转与收边都按这个宽度计算。选项可用 `description` 在标签下方加一行说明；`variant` 除 `danger` 外还有 `warning`，用警示色加粗标签，表达需要留意但不是破坏性的选项。`selected-value` 插槽可把触发器内容换成图标等；`triggerTooltip` 让触发器改用共享提示服务的悬停提示（不再有原生 `title`），没有 `triggerAriaLabel` 时它也是可访问名称。默认值保持既有菜单行为。新增导出必须属于跨业务稳定 UI 能力，并同步 runtime entry catalog。
+- 包根：BaseButton、IconButton、`resolveIconButtonElement`、Skeleton、SkeletonBlock、SkeletonRows、CommandBar、FloatingToolbar、ToolbarGroup、ToolbarButton、ToolbarColorButton、DropdownPanel、ActionButtons、CharacterCount、CustomCheckbox、CustomRadio、Switch、TagChip、SegmentedTabs、PageSectionHeader、ScrollToBottomButton、CustomTextInput、InlineTextInput、SecretInput、CustomTextarea、CustomNumberInput、CustomSlider、CustomSelect、BaseDropdown、TextPopover、Modal、AlertDialog、ImagePreviewModal、DataGrid（及纯函数 `parseTabularText`）、NavList、NavListItem、`useModalPresence`、MonthCalendar、SimpleDatePicker、TimePicker、ColorPickerPanel、DraggablePanel、HoverTooltip、NotificationBar、`applyTextareaAutoResize`、锚定浮层定位（`useAnchoredPosition` 等，见“锚定浮层定位”）、颜色/面板/Tooltip 定位纯函数、Tooltip 窗口焦点 port、`useHoverTooltipService`、浮层栈（`useModalOverlay`、`useEscapeLayer`，弃用的 `useModalFocus`，见“浮层栈”）、`useImagePreviewSource`、界面调度函数（见“界面时序”）、Renderer UI overlay layer 常量/纯函数，以及对应公开 props/value/variant/option/section/geometry/notification/classNames 类型。`CustomSelect` 可通过 `optionLabelOverflow` 为受宽度约束的选项启用省略或 hover 滚动，通过 `showOptionLabelTooltip` 控制被截断的长选项是否使用浏览器原生 tooltip（只在悬停时标签确实被截断才出现，文字完整可见的选项没有提示；信息面板的值也不拿值本身当提示），并通过 `optionsMotionDirection` 表达上下展开动效；`showSelectedCheckmark` 在可直接选中的选项右侧为选中项显示对勾（预留定宽槽位，默认关闭）。`usePortalToBody` 时面板默认与触发器同宽，以像素给出的 `minWidth` 可以撑宽（不超过视口），翻转与收边都按这个宽度计算。选项可用 `description` 在标签下方加一行说明；`variant` 除 `danger` 外还有 `warning`，用警示色加粗标签，表达需要留意但不是破坏性的选项。`selected-value` 插槽可把触发器内容换成图标等；`triggerTooltip` 让触发器改用共享提示服务的悬停提示（不再有原生 `title`），没有 `triggerAriaLabel` 时它也是可访问名称。默认值保持既有菜单行为。新增导出必须属于跨业务稳定 UI 能力，并同步 runtime entry catalog。
 - `/font-stack`：Office/CJK/Latin 候选字体栈、CSS `font-family` 格式化与公开结果类型；这是无 Vue、DOM、CSS、Host 状态的纯叶子入口。
 - `/icons`：无业务语义的平台图标。
 - `/localization`：组件 message、fallback、resolver 与注入合同。
@@ -300,6 +300,14 @@ Host notification feature 负责当前通知状态、自动关闭 orchestration 
 文本输入控件把传入的普通 `class` / `style` 应用在组件根节点。业务 owner 如需在保持控件行为与结构不变的前提下调整原生 `input` / `textarea`，只能通过 `control-class` 传入自己的命名空间 class；`.tt-text-field__*` 等 package 内部 selector 不是扩展 API。`applyTextareaAutoResize` 供确实不能使用 `CustomTextarea` 的原生 textarea 场景复用，不包含业务状态和滚动策略之外的编排。
 
 CustomNumberInput 同样把普通 `class` / `style` 留给根节点，原生 number input 只通过 `input-class` 扩展。`variant="panel"` 保留浮动面板外观；`inline-menu` 只服务 Renderer UI 内部的 CustomSelect 行内数字项，不应被业务页面用来表达新的视觉语义。
+
+## 导航列表
+
+`NavList` / `NavListItem`（自 3.23.0）拥有侧栏入口、设置窗导航与主从列表条目这一种行的通用外观：行高、间距、
+悬停、选中、键盘焦点环、行首图标与行尾次要信息。行是原生按钮，调用方传的 `role`、`aria-*`、`tabindex` 与事件
+原样落在按钮上，所以同一种行可以是导航按钮、页签或列表选项，语义与键盘编排都归调用方。选中底色是组件 token
+`--linnya-ui-nav-item-selected-bg`（不透明），Host 的导航高亮 `--color-bg-navigation-highlight` 引用它。规格见
+[设计规范 9.6](./docs/design.md#96-列表行)，用法见[使用指南](./docs/usage-guide.md#导航列表)。
 
 ## 数据表格
 

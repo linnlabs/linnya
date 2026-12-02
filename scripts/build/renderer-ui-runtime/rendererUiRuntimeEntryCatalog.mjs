@@ -31,6 +31,8 @@ export const rendererUiRuntimeEntries = Object.freeze([
     'InlineTextInput',
     'Modal',
     'MonthCalendar',
+    'NavList',
+    'NavListItem',
     'NotificationBar',
     'PageSectionHeader',
     'RENDERER_UI_OVERLAY_LAYER_TOKENS',

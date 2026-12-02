@@ -61,33 +61,11 @@
   padding: var(--space-2) var(--space-2-5);
 }
 
-.workspace-sidebar .sidebar-entry,
-.workspace-sidebar .project-nav-tab {
-  font: inherit;
-}
-
-.workspace-sidebar .sidebar-entry {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  height: var(--workspace-sidebar-row-height);
-  padding: 0 var(--space-2);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  text-align: left;
-}
-
-.workspace-sidebar .sidebar-entry:hover {
-  background-color: var(--color-bg-hover);
-}
-
-.workspace-sidebar .sidebar-entry.is-selected {
-  background-color: var(--workspace-sidebar-active-bg);
-  color: var(--color-text-primary);
-}
+/*
+ * 侧栏入口（新对话、新项目、知识库、插件、定时任务、项目概览、项目里的新对话 / 新建）是组件包的
+ * NavListItem：行高、间距、悬停与选中都由组件给；这里只保留侧栏自己的文字色与未读数徽标。
+ * .sidebar-entry / .project-nav-create-button 仍挂在条目上，供端到端脚本定位。
+ */
 
 .workspace-sidebar .sidebar-empty-state {
   padding: var(--space-3) var(--space-2);
@@ -197,6 +175,7 @@
 }
 
 .workspace-sidebar .project-nav-tab {
+  font: inherit;
   position: relative;
   z-index: 1;
   width: 22px;
@@ -219,26 +198,6 @@
   width: 18px;
   height: 18px;
   flex-shrink: 0;
-}
-
-.workspace-sidebar .project-nav-create-button {
-  display: flex;
-  align-items: center;
-  box-sizing: border-box;
-  width: 100%;
-  height: var(--workspace-sidebar-row-height);
-  padding: 0 var(--space-2);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  font: inherit;
-  text-align: left;
-}
-
-.workspace-sidebar .project-nav-create-button:hover {
-  background-color: var(--color-bg-hover);
 }
 
 .workspace-sidebar .project-nav-search {
@@ -507,24 +466,12 @@
   --linnya-ui-icon-button-hover-bg: var(--linnya-ui-icon-button-hover-bg-raised);
 }
 
-.workspace-sidebar .nav-icon {
-  width: 18px;
-  height: 18px;
-  margin-right: var(--space-2-5);
-  flex-shrink: 0;
-  color: var(--color-text-secondary);
-}
-
-.workspace-sidebar .nav-icon svg {
-  color: var(--color-text-secondary);
-}
-
 .workspace-sidebar .nav-label {
   font-size: var(--font-size-prose);
   color: var(--workspace-sidebar-label-color);
 }
 
-/* 侧栏入口右侧的未读数：定时任务完成后还没打开过的运行。 */
+/* 侧栏入口右侧的未读数：定时任务完成后还没打开过的运行。放在 NavListItem 的行尾插槽里。 */
 .workspace-sidebar .nav-badge {
   display: inline-flex;
   flex: none;
@@ -532,7 +479,6 @@
   justify-content: center;
   min-width: 18px;
   height: 18px;
-  margin-left: auto;
   padding: 0 var(--space-1-5);
   border-radius: var(--radius-full);
   background: var(--color-accent-bg-hover);

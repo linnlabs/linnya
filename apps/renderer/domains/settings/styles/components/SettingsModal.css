@@ -67,6 +67,8 @@
   min-height: 0;
   padding: 0 var(--space-2-5) var(--space-5);
   overflow-y: auto;
+  /* 导航条目是组件包的 NavListItem（与应用侧栏入口同一种行），字号从这里继承。 */
+  font-size: var(--font-size-sm);
 }
 
 .settings-modal-nav-group + .settings-modal-nav-group {
@@ -87,46 +89,6 @@
   font-weight: var(--font-weight-medium);
   letter-spacing: 0.04em;
   color: var(--color-text-heading-meta);
-}
-
-.settings-modal-nav-item {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  min-height: 30px;
-  padding: var(--space-1-5) var(--space-2);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-regular);
-  line-height: var(--line-height-tight);
-  color: var(--color-text-secondary);
-  text-align: left;
-  cursor: pointer;
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-md);
-  transition:
-    color var(--duration-micro) var(--ease-standard),
-    background-color var(--duration-micro) var(--ease-standard);
-}
-
-.settings-modal-nav-item + .settings-modal-nav-item {
-  margin-top: var(--space-0-5);
-}
-
-.settings-modal-nav-item:hover {
-  color: var(--color-text-primary);
-  background-color: var(--color-bg-navigation-highlight);
-}
-
-.settings-modal-nav-item.is-active {
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text-primary);
-  background-color: var(--color-bg-navigation-highlight);
-}
-
-.settings-modal-nav-item:focus-visible {
-  outline: 1px solid var(--color-accent);
-  outline-offset: -1px;
 }
 
 /* --- 右侧面板 --- */

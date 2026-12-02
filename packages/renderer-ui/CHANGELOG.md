@@ -2,6 +2,12 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.23.0 - 2026-12-02
+
+- 新增 `NavList` 与 `NavListItem`：侧栏入口、设置窗左侧导航、主从界面左侧的条目列表共用的一种行（行高 32px、条目间距 4px、悬停与选中、行内焦点环、18px 行首图标、行尾等宽次要信息）。行是原生按钮，`role`、`aria-*` 与事件由调用方给；`NavListItem` 暴露原生按钮 `element` 供浮层锚定。新增类型 `NavListItemProps`、`NavListItemSlots`、`NavListItemExposed`、`NavListSlots`。
+- 新增组件 token `--linnya-ui-nav-item-selected-bg`：不透明的导航选中底（浅色、深色为侧栏底上压主文字色 6% 加一点品牌色，月白蓝为固定一档）。原先由 Host 应用 token 持有的同一配方移到这里，Host 的 `--color-bg-navigation-highlight` 改为引用它，外观不变。
+- 现有 `^3.0.0` 插件保持兼容，无需改动。
+
 ## 3.22.0 - 2026-12-02
 
 - `CustomTextInput` 新增 `icon` 插槽：框内左侧放一个图标（例如搜索的放大镜），尺寸随 `size`（默认 16px、紧凑 14px），文字自动让到图标之后；图标对辅助技术隐藏、不接收指针。没给图标时外观不变。
