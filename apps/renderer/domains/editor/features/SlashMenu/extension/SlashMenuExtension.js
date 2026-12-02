@@ -1,7 +1,6 @@
 import { Extension, findParentNode } from '@tiptap/core'
 import Suggestion, { exitSuggestion } from '@tiptap/suggestion'
 import { VueRenderer } from '@tiptap/vue-3'
-import tippy from 'tippy.js'
 import { TextSelection, NodeSelection } from 'prosemirror-state'
 import { generateBlockId, generateRootBlockId } from '../../../../../shared/utils/idUtils'
 import { createSlashMenuKeepAliveController } from './slashMenuVirtualizationKeepAlive'
@@ -84,7 +83,6 @@ export const SlashMenuExtension = Extension.create({
 
     const render = () => {
       let component;
-      let popup;
       let keepAliveController;
       
       return {
@@ -92,40 +90,20 @@ export const SlashMenuExtension = Extension.create({
           keepAliveController = createSlashMenuKeepAliveController(props.editor);
           keepAliveController.pinForRange(props.range);
 
+          // 菜单自己定位（共享的 SuggestionPopup），这里只挂到 body 上。
           component = new VueRenderer(SlashMenuView, {
-            props: props, 
+            props: props,
             editor: props.editor, // Suggestion 会提供 editor
           });
-          
-          if (!props.clientRect) { 
-            return; 
-          }
-          popup = tippy('body', {
-            getReferenceClientRect: props.clientRect, 
-            appendTo: () => document.body,
-            content: component.element,
-            showOnCreate: true,
-            interactive: true,
-            trigger: 'manual',
-            placement: 'bottom-start',
-            duration: 150, // 过渡时间，配合 CSS animation
-          });
+          if (component.element) document.body.append(component.element);
         },
         onUpdate(props) {
           keepAliveController?.pinForRange(props.range);
           component?.updateProps(props);
-          
-          if (!props.clientRect) { 
-             return; 
-          }
-          popup?.[0]?.setProps({
-            getReferenceClientRect: props.clientRect,
-          });
         },
         onKeyDown(props) {
           if (props.event.key === 'Escape') {
             exitSuggestion(props.view);
-            popup?.[0]?.hide();
             return true;
           }
           const handledByComponent = component?.ref?.onKeyDown(props);
@@ -133,9 +111,8 @@ export const SlashMenuExtension = Extension.create({
         },
         onExit() {
           keepAliveController?.release();
-          popup?.[0]?.destroy();
+          component?.element?.remove();
           component?.destroy();
-          popup = null;
           component = null;
           keepAliveController = null;
         },

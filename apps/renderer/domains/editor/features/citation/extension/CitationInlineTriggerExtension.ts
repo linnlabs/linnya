@@ -8,7 +8,7 @@
  * - [^      （footnote 风格）
  *
  * 设计说明：
- * - 复用 Tiptap Suggestion + tippy + VueRenderer（与 SlashMenu 一致）
+ * - 复用 Tiptap Suggestion + VueRenderer + SlashMenuView（定位与动效来自共享的 SuggestionPopup，与 SlashMenu 一致）
  * - 菜单项极简：只有“引用”一项，默认选中第一个
  * - 触发后删除用户输入的触发文本，再打开 CitationPanel
  */
@@ -16,7 +16,6 @@
 import { Extension } from '@tiptap/core'
 import Suggestion from '@tiptap/suggestion'
 import { VueRenderer } from '@tiptap/vue-3'
-import tippy from 'tippy.js'
 import { PluginKey } from '@tiptap/pm/state'
 
 // 复用 SlashMenu 的视图组件，保证菜单样式/键盘交互完全一致
@@ -54,43 +53,30 @@ function createSingleItem(triggerKind: TriggerKind) {
 function createRenderer() {
   return () => {
     let component: VueRenderer | null = null
-    let popup: any = null
+
+    function remove() {
+      component?.element?.remove()
+      component?.destroy()
+      component = null
+    }
 
     return {
       onStart: (props: any) => {
         if (!props.clientRect) return
 
-        // 复用 SlashMenuView：样式/键盘交互与 /c 完全一致
+        // 复用 SlashMenuView：样式、键盘交互、定位与进场动效都与斜杠菜单一致（共享的 SuggestionPopup）
         component = new VueRenderer(SlashMenuView, {
           props,
           editor: props.editor,
         })
-
-        const contentEl = component.element
-        if (!contentEl) return
-
-        // 使用 document.body 作为 target，避免 TS 对 string target 的重载不匹配
-        popup = tippy(document.body as Element, {
-          getReferenceClientRect: props.clientRect,
-          appendTo: () => document.body,
-          content: contentEl,
-          showOnCreate: true,
-          interactive: true,
-          trigger: 'manual',
-          placement: 'bottom-start',
-          duration: 120,
-        })
+        if (component.element) document.body.append(component.element)
       },
       onUpdate(props: any) {
         component?.updateProps(props)
-        if (!props.clientRect) return
-        popup?.[0]?.setProps({
-          getReferenceClientRect: props.clientRect,
-        })
       },
       onKeyDown(props: any) {
         if (props.event.key === 'Escape') {
-          popup?.[0]?.hide()
+          remove()
           return true
         }
 
@@ -98,10 +84,7 @@ function createRenderer() {
         return handled ?? false
       },
       onExit() {
-        popup?.[0]?.destroy()
-        component?.destroy()
-        popup = null
-        component = null
+        remove()
       },
     }
   }

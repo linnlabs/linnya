@@ -1,26 +1,29 @@
 <template>
-  <div class="slash-menu-wrapper">
-    <div v-if="items.length > 0">
-      <CustomSelect
-        :model-value="null"
-        :options="selectOptions"
-        :manual-mode="true"
-        :auto-focus-option="false"
-        :enable-keyboard-nav="true"
-        min-width="240px"
-        ref="customSelectRef"
-        :on-select="handleSelect"
-      />
-    </div>
+  <!-- 定位与展开方向来自共享的 SuggestionPopup；进场动效由 CustomSelect 自带的 DropdownTransition 负责。 -->
+  <SuggestionPopup v-slot="{ motionDirection }" class="slash-menu-wrapper" :client-rect="clientRect">
+    <CustomSelect
+      v-if="items.length > 0"
+      ref="customSelectRef"
+      :model-value="null"
+      :options="selectOptions"
+      :manual-mode="true"
+      :auto-focus-option="false"
+      :enable-keyboard-nav="true"
+      :options-motion-direction="motionDirection"
+      option-label-overflow="ellipsis"
+      min-width="240px"
+      :on-select="handleSelect"
+    />
     <div v-else class="slash-menu-empty">
       {{ editorMessage('editor.slash.empty') }}
     </div>
-  </div>
+  </SuggestionPopup>
 </template>
 
 <script setup>
 import { ref, computed } from 'vue';
 import { CustomSelect } from '@linnya/renderer-ui';
+import { SuggestionPopup } from '@/domains/editor/shared/suggestion-popup';
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
 
 const props = defineProps({
@@ -32,6 +35,11 @@ const props = defineProps({
   command: {
     type: Function,
     required: true,
+  },
+  // Suggestion 给的光标矩形读取函数，交给 SuggestionPopup 做锚点。
+  clientRect: {
+    type: Function,
+    default: null,
   },
 });
 

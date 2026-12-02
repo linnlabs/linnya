@@ -1,3 +1,4 @@
+import type { Component } from 'vue';
 import type { DocumentReferenceCandidate, DocumentReferencePresentation } from '@app/schemas';
 export interface DocumentReferenceUiPort {
   getProjectId(): string | null;
@@ -13,6 +14,8 @@ export interface DocumentReferenceUiPort {
     onReady: () => void
   ): Promise<() => void>;
   renderIcon(nodeType: string, element: HTMLElement): () => void;
+  /** 文档类型图标组件，给 @ 候选菜单（共享菜单组件按组件渲染图标）。 */
+  readIcon(nodeType: string): Component;
   open(presentation: DocumentReferencePresentation): Promise<void>;
   dispose(): void;
   report(error: unknown): void;

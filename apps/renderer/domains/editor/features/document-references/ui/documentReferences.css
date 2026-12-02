@@ -10,8 +10,7 @@
   outline: var(--focus-ring-width) solid var(--color-focus-ring);
   outline-offset: 1px;
 }
-.document-reference-preview,
-.document-reference-suggestions {
+.document-reference-preview {
   position: fixed;
   z-index: var(--linnya-ui-layer-popover);
   width: 22rem;
@@ -46,73 +45,14 @@
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
 }
-.document-reference-suggestions {
-  /* 外观与行高跟共享菜单（斜杠菜单、块菜单）一致：无描边、同一表面与阴影、28px 行。 */
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-0-5);
-  width: 20rem;
-  max-height: 336px;
-  padding: var(--space-1);
-  border: none;
-  background: var(--color-bg-surface);
-  transform-origin: top left;
-  animation: editor-suggestion-popup-in-down var(--duration-short) var(--ease-enter);
-}
-.document-reference-suggestions[data-side='top'] {
-  transform-origin: bottom left;
-  animation-name: editor-suggestion-popup-in-up;
-}
-.document-reference-suggestions button {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-  height: 28px;
-  padding: var(--space-1-5) var(--space-2-5);
-  text-align: start;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: var(--font-size-body);
-  cursor: pointer;
-  transition: background-color var(--duration-micro) var(--ease-standard);
-}
-.document-reference-suggestions [aria-selected='true'] {
-  background: var(--color-bg-hover);
-}
-
-.document-reference-candidate-icon {
-  display: inline-flex;
-  width: 16px;
-  height: 16px;
-  flex: none;
-  color: var(--color-text-secondary);
-}
-.document-reference-candidate-icon svg {
-  width: 100%;
-  height: 100%;
-}
-/* 名字优先占位；文件夹在右侧淡色显示，空间不够时先截断文件夹。 */
-.document-reference-candidate-title {
+/* 所在文件夹放在名字右侧的淡色位置；空间不够时先截断文件夹，名字留得更多。 */
+.document-reference-menu .option-shortcut.document-reference-menu__folder {
   flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--color-text-primary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.document-reference-candidate-path {
-  flex: 1 1 0;
-  min-width: 3em;
+  min-width: 2em;
+  max-width: 50%;
   margin-left: auto;
+  padding-left: var(--space-2);
   overflow: hidden;
-  font-size: var(--font-size-xs);
-  color: var(--color-text-tertiary);
-  text-align: end;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

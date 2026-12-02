@@ -56,3 +56,10 @@ src/
                 ├── SlashMenuGroup.css     # 分组样式
                 ├── SlashMenuSearch.css    # 搜索框样式
                 └── animations.css         # 动画效果样式
+
+## 定位与动效（当前实现）
+
+斜杠菜单、@ 文档引用菜单和文献引用（`[@`、`[^`、`\cite`）的小菜单共用 `editor/shared/suggestion-popup` 的 `SuggestionPopup`：
+以光标矩形为虚拟锚点，经 renderer-ui 的 `useAnchoredPosition` 定位（下方优先、放不下翻上方、跟随滚动），把实际展开方向交给菜单里的
+`CustomSelect`（`optionsMotionDirection`），进场动效由 `CustomSelect` 自带的 `DropdownTransition` 负责。不再使用 tippy，也不在菜单外层另写动画。
+共同的宽度与列表高度在 `styles/components/SuggestionPopup.css`。

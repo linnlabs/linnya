@@ -3,7 +3,7 @@
 /* 导入编辑器菜单栏样式 */
 @import './EditorCommandBar.css';
 
-/* 斜杠菜单与 @ 文档引用共用的建议浮层进场动画 */
+/* 编辑器建议菜单（斜杠、@ 文档引用、文献引用）的共同尺寸 */
 @import './SuggestionPopup.css';
 @import './EditorMenuBar.css';
 

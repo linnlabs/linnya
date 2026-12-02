@@ -1,28 +1,11 @@
 /*
- * 编辑器里随输入弹出的建议浮层（斜杠菜单、@ 文档引用）共用的进场动画。
- * 与块菜单等小浮层用同一组令牌：从触发边缩放淡入（--popup-enter-*、--duration-short、--ease-enter）；
- * 浮层在光标上方展开时从下沿展开。减少动态效果时时长令牌为 0.01ms，动画随之消失。
+ * 编辑器建议菜单（斜杠菜单、@ 文档引用、文献引用）的共同尺寸：同宽，列表比通用下拉的 240px 高一些，
+ * 一屏能看到更多候选，超出仍可滚动。定位与进场动效来自 renderer-ui（见 shared/suggestion-popup）。
  */
-@keyframes editor-suggestion-popup-in-down {
-  from {
-    opacity: 0;
-    transform: var(--popup-enter-down);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
+.editor-suggestion-popup {
+  width: 240px;
 }
 
-@keyframes editor-suggestion-popup-in-up {
-  from {
-    opacity: 0;
-    transform: var(--popup-enter-up);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
+.editor-suggestion-popup .custom-select__options {
+  max-height: 336px;
 }

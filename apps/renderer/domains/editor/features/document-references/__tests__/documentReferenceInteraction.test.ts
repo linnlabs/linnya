@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createPinia, setActivePinia } from 'pinia';
-import { nextTick } from 'vue';
+import { defineComponent, h, nextTick } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Editor } from '@tiptap/core';
 import {
@@ -46,6 +46,7 @@ function port() {
     },
     mountPreview: vi.fn(async () => () => {}),
     renderIcon: () => () => {},
+    readIcon: () => defineComponent({ render: () => null }),
     open: vi.fn(async () => {}),
     dispose: vi.fn(),
     report: vi.fn(),
@@ -175,30 +176,24 @@ describe('document reference interaction', () => {
     expect(document.querySelector('.document-reference-preview')).not.toBeNull();
     view.destroy();
   });
-  it('shows contributed type icons and releases old icon trees as candidates change or close', () => {
-    const renderIcon = vi.fn((_type: string, element: HTMLElement) => {
-      element.textContent = 'icon';
-      return vi.fn();
-    });
-    const view = createDocumentReferenceSuggestionView({ renderIcon });
+  it('@ 候选用共享菜单显示：类型图标、根目录只显示名字、子目录显示所在文件夹，回车选中，关闭后移除', async () => {
+    const readIcon = vi.fn(() => defineComponent({ render: () => h('svg', { 'data-test-icon': 'slides' }) }));
+    const view = createDocumentReferenceSuggestionView({ readIcon });
     const command = vi.fn();
-    const candidate = {
-      documentId: 'slide',
-      title: 'Slides',
-      nodeType: 'slides',
-      path: 'workspace:/Slides.slides',
-      projectId: 'project',
-    };
-    view.onStart({ items: [candidate], command });
-    expect(renderIcon).toHaveBeenCalledWith('slides', expect.any(HTMLElement));
+    const atRoot = { documentId: 'slide', title: 'Slides.slides', nodeType: 'slides', path: 'workspace:/Slides.slides', projectId: 'project' };
+    const nested = { documentId: 'notes', title: '纪要.md', nodeType: 'document', path: 'workspace:/资料/访谈/纪要.md', projectId: 'project' };
+    view.onStart({ items: [atRoot, nested], command });
+    await nextTick();
+    const rows = [...document.querySelectorAll('.document-reference-menu .select-option')];
+    expect(rows.map(row => row.querySelector('.option-label')?.textContent)).toEqual(['Slides.slides', '纪要.md']);
+    expect(rows.map(row => row.querySelector('.option-shortcut')?.textContent ?? null)).toEqual([null, '资料/访谈']);
+    expect(readIcon).toHaveBeenCalledWith('slides');
+    expect(document.querySelector('[data-test-icon=slides]')).not.toBeNull();
     view.onKeyDown({ event: new KeyboardEvent('keydown', { key: 'Enter' }) });
-    expect(command).toHaveBeenCalledWith(candidate);
-    view.onUpdate({ items: [], command });
-    expect(renderIcon.mock.results[0]?.value).toHaveBeenCalledOnce();
+    expect(command).toHaveBeenCalledWith(atRoot);
     view.onExit();
-    expect(document.querySelector('[role=listbox]')).toBeNull();
+    expect(document.querySelector('.document-reference-menu')).toBeNull();
   });
-
   it('shared preview controls remain in the editor focus boundary and close releases the mount', async () => {
     vi.useFakeTimers();
     const f = port(),

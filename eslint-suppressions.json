@@ -936,7 +936,7 @@
   },
   "apps/renderer/domains/editor/features/citation/extension/CitationInlineTriggerExtension.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 10
+      "count": 9
     }
   },
   "apps/renderer/domains/editor/features/citation/plugins/bibliographyAutoMaintain.ts": {
