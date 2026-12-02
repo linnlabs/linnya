@@ -18,11 +18,18 @@ import { CANVAS_CLI_FROZEN_PRODUCER_SOURCE, readSealedCanvasCliObservation } fro
 import { createSealedObservationFixture } from '../../cli-observation/__tests__/sealedObservation.fixture';
 import { admitCanvasObservedCliMeasurements } from '../functions/admitCanvasObservedCliMeasurements';
 
-async function fixture(sourceRevision = 'a'.repeat(40)) {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'canvas-t13-metrics-'));
-  const run = path.join(root, 'run'), collectionDirectory = path.join(run, 'final'), observer = path.join(root, 'observer');
-  await mkdir(collectionDirectory, { recursive: true }); await mkdir(observer);
-  const scope = { sourceRevision, batchId: 'batch', documentId: 'doc', conversationId: 'conv', runId: 'run' };
+/**
+ * 2000 张用户卡加两批各 150 张新卡的规划与用例无关，整份文件只算一次：两批规划单次约 0.55 秒，
+ * 每个用例各算一遍时 11 条都在 0.65–0.9 秒，机器忙时会顶到 5 秒的默认上限。
+ * planCanvasCommit 不改传入的 state，用例只读这些结果（改动时先展开复制），共用是安全的。
+ */
+let plannedBatches: ReturnType<typeof planT13Batches> | undefined;
+function plannedT13Batches() {
+  plannedBatches ??= planT13Batches();
+  return plannedBatches;
+}
+
+function planT13Batches() {
   const actor = { viewId: 'test', source: { kind: 'user', conversationId: null, runId: null } } as const;
   let state = planCanvasCommit({ state: { sequence: 0, maximumRevision: 0, nextCard: 1, nextEdge: 1, elements: [], deletedOrigins: {} },
     actor, operations: [], claims: [], origin: 'seed', now: 1 }).state;
@@ -53,6 +60,15 @@ async function fixture(sourceRevision = 'a'.repeat(40)) {
         ? [{ id: change.after.id, revision: change.after.revision }] : []), deletedCardIds: [] } });
   }
   const after = snapshot();
+  return { commitState: state, before, after, rows, outputs, commands };
+}
+
+async function fixture(sourceRevision = 'a'.repeat(40)) {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'canvas-t13-metrics-'));
+  const run = path.join(root, 'run'), collectionDirectory = path.join(run, 'final'), observer = path.join(root, 'observer');
+  await mkdir(collectionDirectory, { recursive: true }); await mkdir(observer);
+  const scope = { sourceRevision, batchId: 'batch', documentId: 'doc', conversationId: 'conv', runId: 'run' };
+  const { commitState: state, before, after, rows, outputs, commands } = plannedT13Batches();
   const runnerState = { config: { repositoryRoot: '/source', sourceRevision: scope.sourceRevision, batchId: 'batch', taskId: 'T13',
     modelConfigId: 'configured', model: { provider: 'test', model: 'test', version: 'test' }, imageCapability: 'no-vision', repetition: 1, evidenceMode: 'not-applicable' },
     projectId: 'project', documentId: 'doc', documentIds: {}, phase: 'started', startedAt: 900,
