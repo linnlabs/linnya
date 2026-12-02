@@ -164,36 +164,31 @@
               :disabled="busy || readonly"
               @update:model-value="option.name = $event"
             />
-            <button
-              type="button"
-              class="semantic-schema-icon-button"
-              :aria-label="message('workspace.semanticSchema.options.moveUp')"
-              :data-linnya-tooltip="message('workspace.semanticSchema.options.moveUp')"
+            <IconButton
+              size="sm"
+              :label="message('workspace.semanticSchema.options.moveUp')"
               :disabled="busy || readonly || index === 0"
               @click="move(index, -1)"
             >
-              <ChevronIcon class="semantic-schema-icon-button__up" />
-            </button>
-            <button
-              type="button"
-              class="semantic-schema-icon-button"
-              :aria-label="message('workspace.semanticSchema.options.moveDown')"
-              :data-linnya-tooltip="message('workspace.semanticSchema.options.moveDown')"
+              <ChevronIcon direction="up" />
+            </IconButton>
+            <IconButton
+              size="sm"
+              :label="message('workspace.semanticSchema.options.moveDown')"
               :disabled="busy || readonly || index === draftOptions.length - 1"
               @click="move(index, 1)"
             >
-              <ChevronIcon />
-            </button>
-            <button
-              type="button"
-              class="semantic-schema-icon-button"
-              :aria-label="message('workspace.semanticSchema.options.remove')"
-              :data-linnya-tooltip="message('workspace.semanticSchema.options.remove')"
+              <ChevronIcon direction="down" />
+            </IconButton>
+            <IconButton
+              size="sm"
+              tone="danger"
+              :label="message('workspace.semanticSchema.options.remove')"
               :disabled="busy || readonly || draftOptions.length === 1"
               @click="draftOptions.splice(index, 1)"
             >
               <CloseIcon />
-            </button>
+            </IconButton>
           </div>
           <div class="semantic-schema-options__footer">
             <BaseButton
@@ -235,9 +230,9 @@
 
       <div class="semantic-schema-detail__actions">
         <BaseButton
-          variant="plain"
+          variant="ghost"
+          tone="danger"
           size="sm"
-          class="semantic-schema-danger"
           :disabled="busy || readonly"
           @click="emit('delete')"
         >
@@ -259,7 +254,7 @@ import type {
   SemanticSchemaUsage,
   SemanticValueTypeValue,
 } from '@app/schemas';
-import { ActionButtons, BaseButton, CustomSelect, CustomTextInput } from '@linnya/renderer-ui';
+import { ActionButtons, BaseButton, CustomSelect, CustomTextInput, IconButton } from '@linnya/renderer-ui';
 import { AddIcon, ChevronIcon, CloseIcon, DeleteIcon } from '@linnya/renderer-ui/icons';
 import type { WorkspaceMessageResolver } from '@/domains/workspace/definitions/workspaceMessages';
 import {

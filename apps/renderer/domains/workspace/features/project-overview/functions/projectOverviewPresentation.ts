@@ -35,7 +35,8 @@ export function resolveProjectConversationActorName(
  * 名字由调用方查好：插件从插件注册表查，查不到时统称“插件”；主运行的 Agent 见 `resolveProjectOverviewAgentName`。
  * 子运行显示为发起它的 Agent 的子任务（`rootAgentName`，同样按 Agent 显示名规则查）：子 Agent 是 Agent 内部的协作，
  * 没有面向用户的名字。查不回发起者的历史记录为 null，只显示“子任务”。
- * 经命令行的改动：调用方报了名称就显示“名称 · CLI”，没报沿用入口名 Linnya CLI。
+ * 经命令行的改动：调用方报了名称就显示这个名称（例如 Claude Code），没报沿用入口名 Linnya CLI。
+ * 名称是调用方自报的，这里不再追加“· CLI”：同一行的“生成于”已经指向那次命令行会话。
  */
 export function formatProjectOverviewActor(
   actor: ProjectOverviewActor,
@@ -51,12 +52,26 @@ export function formatProjectOverviewActor(
     case 'run': return names.agentName;
     case 'subrun': return formatSubrunActorLabel(names.rootAgentName, message);
     case 'user': return message('workspace.projectOverview.actor.user');
-    // 名称是调用方自报的，后面带上入口，免得被当成 Linnya 自己的 Agent。
-    case 'external': return names.externalExecutor
-      ? message('workspace.projectOverview.actor.externalNamed', { name: names.externalExecutor })
-      : message('workspace.projectOverview.actor.external');
+    case 'external': return names.externalExecutor ?? message('workspace.projectOverview.actor.external');
     case 'plugin': return names.pluginName ?? message('workspace.projectOverview.actor.plugin');
   }
+}
+
+/**
+ * “生成于”里显示的对话标题。经命令行新建的工具会话，标题是“调用方 · 时间”
+ * （Backend 的 `formatCliToolSessionTitle`），开头的调用方和同一行“来源”是同一个名字；
+ * 来源列显示着的时候去掉这一段，只留后面的时间。
+ * 只处理经命令行新建的文档：其他对话的标题是用户或 Agent 起的，即使恰好以来源名开头也原样显示。
+ * 依赖上面那个标题格式；格式变了这里不再命中，退回显示完整标题。
+ */
+export function formatProjectOverviewConversationTitle(
+  title: string,
+  creator: { readonly actor: ProjectOverviewActor | null; readonly sourceText: string },
+  sourceShown: boolean,
+): string {
+  const prefix = `${creator.sourceText} · `;
+  if (!sourceShown || creator.actor !== 'external' || !title.startsWith(prefix)) return title;
+  return title.slice(prefix.length);
 }
 
 export function formatProjectOverviewCharacters(count: number, locale: LinnyaLocale): string {

@@ -159,9 +159,9 @@
           @pick="emit('merge', $event)"
         />
         <BaseButton
-          variant="plain"
+          variant="ghost"
+          tone="danger"
           size="sm"
-          class="semantic-schema-danger"
           :disabled="busy"
           @click="emit('delete')"
         >

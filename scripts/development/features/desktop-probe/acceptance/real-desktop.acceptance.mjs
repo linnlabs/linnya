@@ -51,13 +51,18 @@ try {
   assert.match(overview.snapshot, /行业报告/);
   assert.match(overview.snapshot, /演示稿/);
   copyFileSync(overview.artifacts[0].path, join(evidence, 'overview.txt'));
-  const menu = '.project-overview-filter__menu';
+  const menu = '.project-overview-filter__options';
   const frames = await run('record', 'frames', '--target', menu, '--at', '20,75,130', '--',
     'click', '--selector', '.project-overview-filter__trigger');
   assert.equal(new Set(frames.frames.map(frame => frame.sha256)).size, 3, '真实菜单的三个定格时刻应呈现不同画面');
   copyFileSync(frames.artifacts[0].path, join(evidence, 'overview-filter-frames.png'));
   await run('press', 'Escape');
   await run('wait', '--selector', menu, '--state', 'detached');
+  // 位置列默认不显示：先在列设置里打开，表格里才有下面要用的两行“资料”。
+  await run('click', '--selector', '.project-overview-columns button');
+  await run('eval', `[...document.querySelectorAll('.project-overview-columns__item')].find(item => item.textContent.trim() === '位置').click()`);
+  await run('click', '--selector', '.project-overview-columns button');
+  await run('wait', '--selector', '.project-overview__cell--location', '--state', 'visible');
   // 两行的“位置”都是“资料”：分不出时报歧义并给出 @引用；位置菜单打开时，菜单项优先于表格里的同名文字。
   const ambiguous = await probe('click', 'text=资料');
   assert.equal(ambiguous.error?.code, 'AMBIGUOUS_TARGET', JSON.stringify(ambiguous));

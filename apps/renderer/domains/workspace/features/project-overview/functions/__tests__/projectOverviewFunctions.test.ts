@@ -14,6 +14,7 @@ import {
 } from '../projectOverviewLayout';
 import {
   formatProjectOverviewActor,
+  formatProjectOverviewConversationTitle,
   resolveProjectConversationActorName,
   resolveProjectOverviewAgentName,
 } from '../projectOverviewPresentation';
@@ -61,9 +62,10 @@ const row = (overrides: Partial<ProjectOverviewRow> & { readonly documentId: str
 describe('列配置', () => {
   it('格式坏了或版本不对时用默认；认不出的列丢掉，缺的列按默认位置补上', () => {
     expect(normalizeProjectOverviewLayout(null)).toBe(DEFAULT_PROJECT_OVERVIEW_LAYOUT);
-    expect(normalizeProjectOverviewLayout({ version: 2, columns: [] })).toBe(DEFAULT_PROJECT_OVERVIEW_LAYOUT);
+    // 版本 1 是名称列更宽、位置列默认显示的旧默认，不再读取。
+    expect(normalizeProjectOverviewLayout({ version: 1, columns: [] })).toBe(DEFAULT_PROJECT_OVERVIEW_LAYOUT);
     const layout = normalizeProjectOverviewLayout({
-      version: 1,
+      version: 2,
       columns: [
         { id: 'modified', visible: false, width: 9999 },
         { id: 'unknown', visible: true, width: 100 },
@@ -90,8 +92,8 @@ describe('列配置', () => {
 
 describe('名称列宽', () => {
   it('旧配置没有名称列宽时用默认；保存的宽度按上下限收紧', () => {
-    expect(normalizeProjectOverviewLayout({ version: 1, columns: [] }).nameWidth).toBe(DEFAULT_PROJECT_OVERVIEW_LAYOUT.nameWidth);
-    expect(normalizeProjectOverviewLayout({ version: 1, nameWidth: 20, columns: [] }).nameWidth).toBe(PROJECT_OVERVIEW_MIN_NAME_WIDTH);
+    expect(normalizeProjectOverviewLayout({ version: 2, columns: [] }).nameWidth).toBe(DEFAULT_PROJECT_OVERVIEW_LAYOUT.nameWidth);
+    expect(normalizeProjectOverviewLayout({ version: 2, nameWidth: 20, columns: [] }).nameWidth).toBe(PROJECT_OVERVIEW_MIN_NAME_WIDTH);
     expect(resizeProjectOverviewName(DEFAULT_PROJECT_OVERVIEW_LAYOUT, 333).nameWidth).toBe(333);
   });
 });
@@ -199,6 +201,16 @@ describe('展示文案', () => {
     expect(resolveProjectConversationActorName('research_v1', agentName, message)).toBe('Research');
   });
 
+  it('生成于：命令行会话的标题去掉与来源重复的调用方，只留时间；其他标题和来源列隐藏时原样显示', () => {
+    const cli = { actor: 'external' as const, sourceText: 'Claude Code' };
+    expect(formatProjectOverviewConversationTitle('Claude Code · 2026-12-02 19:30', cli, true)).toBe('2026-12-02 19:30');
+    expect(formatProjectOverviewConversationTitle('Claude Code · 2026-12-02 19:30', cli, false)).toBe('Claude Code · 2026-12-02 19:30');
+    // 用户把对话改了名：不再是“调用方 · 时间”，原样显示。
+    expect(formatProjectOverviewConversationTitle('竞品调研', cli, true)).toBe('竞品调研');
+    // 不是经命令行新建的文档：标题恰好以来源名开头也不动。
+    expect(formatProjectOverviewConversationTitle('Research · 储能', { actor: 'run', sourceText: 'Research' }, true)).toBe('Research · 储能');
+  });
+
   it('来源：主运行显示具体 Agent，子运行显示发起它的 Agent 的子任务；用户、Linnya CLI（报了名称的外部 Agent 显示名称）；插件用插件名', () => {
     const names = { pluginName: null, agentName: '', rootAgentName: null, externalExecutor: null };
     expect(formatProjectOverviewActor('run', { ...names, agentName: 'Linnya Agent' }, message)).toBe('Linnya Agent');
@@ -209,8 +221,8 @@ describe('展示文案', () => {
     expect(formatProjectOverviewActor('subrun', { ...names, agentName: 'subagent_document_editor' }, message)).toBe('子任务');
     expect(formatProjectOverviewActor('user', names, message)).toBe('用户');
     expect(formatProjectOverviewActor('external', names, message)).toBe('Linnya CLI');
-    // 调用方报了名称：显示名称并带上入口，和 Linnya 自己的 Agent 区分开。
-    expect(formatProjectOverviewActor('external', { ...names, externalExecutor: 'Claude Code' }, message)).toBe('Claude Code · CLI');
+    // 调用方报了名称：只显示这个名称。
+    expect(formatProjectOverviewActor('external', { ...names, externalExecutor: 'Claude Code' }, message)).toBe('Claude Code');
     expect(formatProjectOverviewActor('plugin', { ...names, pluginName: 'Slides' }, message)).toBe('Slides');
     expect(formatProjectOverviewActor('plugin', names, message)).toBe('插件');
   });

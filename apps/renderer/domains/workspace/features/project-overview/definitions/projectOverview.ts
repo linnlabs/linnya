@@ -17,8 +17,10 @@ export type ProjectOverviewColumnId = (typeof PROJECT_OVERVIEW_COLUMN_IDS)[numbe
 
 /**
  * 列配置：带版本号，只记列的显示、顺序和宽度，所有项目共用本机偏好；不进保存的筛选。
+ * 版本 2：名称列默认收窄、位置列默认不显示。本机存下的旧版本偏好不再读取，回到新的默认，
+ * 否则已经保存过偏好的人看不到新默认。
  */
-export const PROJECT_OVERVIEW_LAYOUT_VERSION = 1;
+export const PROJECT_OVERVIEW_LAYOUT_VERSION = 2;
 
 export interface ProjectOverviewColumnLayout {
   readonly id: ProjectOverviewColumnId;

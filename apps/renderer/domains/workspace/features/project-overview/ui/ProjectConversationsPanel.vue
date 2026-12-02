@@ -104,9 +104,9 @@
             </p>
             <div v-else-if="sortedRows.length === 0" class="project-overview__state project-overview__state--text">
               <span>{{ message('workspace.projectOverview.conversations.noMatch') }}</span>
-              <button type="button" class="project-overview__clear-all" @click="clearFilters">
+              <BaseButton variant="plain" size="sm" class="project-overview__clear-all" @click="clearFilters">
                 {{ message('workspace.projectOverview.clearFilter') }}
-              </button>
+              </BaseButton>
             </div>
 
             <div v-else role="rowgroup">
@@ -325,7 +325,7 @@
 import { computed, nextTick, onMounted, ref, toRef, watch } from 'vue';
 import { useHistoryTime } from '@app/localization';
 import { useOverlayScrollViewport } from '@linnya/renderer-ui/scroll';
-import { InlineTextInput, SkeletonRows, type CustomSelectOption } from '@linnya/renderer-ui';
+import { BaseButton, InlineTextInput, SkeletonRows, type CustomSelectOption } from '@linnya/renderer-ui';
 import { ChatIcon, ChevronIcon, PinIcon, SearchIcon } from '@linnya/renderer-ui/icons';
 import {
   PROJECT_CONVERSATIONS_SEARCH_LIMIT,

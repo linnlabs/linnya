@@ -57,29 +57,9 @@
   color: var(--color-text-tertiary);
 }
 
+/* 知识库入口是组件库的 BaseButton，这里只管它在页头里的位置。 */
 .project-overview__knowledge-base {
-  display: inline-flex;
   flex-shrink: 0;
-  align-items: center;
-  gap: var(--space-1-5);
-  height: var(--control-height-md);
-  padding: 0 var(--space-2-5);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  font: inherit;
-  font-size: var(--font-size-body);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-}
-
-.project-overview__knowledge-base:hover {
-  background-color: var(--color-bg-hover);
-}
-
-.project-overview__knowledge-base svg {
-  width: 18px;
-  height: 18px;
 }
 
 .project-overview__knowledge-base-count {
@@ -153,9 +133,13 @@
   color: var(--color-text-tertiary);
 }
 
-/* 筛选按钮：未筛选时是文字加箭头，筛选后变成带清除按钮的浅底标签。 */
+/*
+ * 筛选按钮。触发器是组件库 CustomSelect 的 minimal 触发器，这里只给两种状态的外观：
+ * - 未筛选：安静的文字按钮；悬停或菜单打开时出现 hover 底色，文字提到主文字色。
+ * - 已筛选：中性浅底的标签配主文字色（不用强调色，免得工具条上一片绿）；文字段和清除按钮各自悬停时加深一档。
+ * 悬停规则带 :not(:disabled)，与组件库触发器的悬停规则同权重，靠本文件后加载生效；改选择器时保持权重。
+ */
 .project-overview-filter {
-  position: relative;
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
@@ -165,70 +149,58 @@
 
 .project-overview-filter.is-active {
   background-color: var(--color-bg-subtle);
+  /* 清除按钮叠在有底色的标签上，悬停用高一档的底色才看得出来。 */
+  --linnya-ui-icon-button-hover-bg: var(--linnya-ui-icon-button-hover-bg-raised);
 }
 
-.project-overview-filter__trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  height: 100%;
-  padding: 0 var(--space-2);
-  border: 0;
+.project-overview-filter .project-overview-filter__trigger {
+  height: var(--control-height-md);
+  /* 右侧给组件库的箭头留位：箭头距边 10px、宽 14px，再留 4px 与文字的间隙，共 28px。 */
+  padding: 0 calc(var(--space-6) + var(--space-1)) 0 var(--space-2-5);
   border-radius: var(--radius-md);
-  background: transparent;
-  font: inherit;
-  font-size: var(--font-size-body);
   color: var(--color-text-secondary);
-  cursor: pointer;
+  transition:
+    color var(--duration-micro) var(--ease-standard),
+    background-color var(--duration-micro) var(--ease-standard);
 }
 
-.project-overview-filter__trigger:hover {
+.project-overview-filter .project-overview-filter__trigger:hover:not(:disabled),
+.project-overview-filter .project-overview-filter__trigger[aria-expanded='true'] {
+  color: var(--color-text-primary);
   background-color: var(--color-bg-hover);
 }
 
+/* 组件库的触发器关掉了默认焦点环，minimal 又没有边框可变色，这里补回键盘焦点环。 */
+.project-overview-filter .project-overview-filter__trigger:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
 .project-overview-filter.is-active .project-overview-filter__trigger {
-  padding-right: var(--space-1);
+  padding: 0 var(--space-1-5) 0 var(--space-2-5);
   color: var(--color-text-primary);
 }
 
 .project-overview-filter__text {
   max-width: 220px;
+}
+
+.project-overview-filter__clear {
+  margin-right: var(--space-1-5);
+}
+
+/* 只能清除的字段条件：与已筛选的标签同一外观，文字不可点。 */
+.project-overview-condition__text {
+  max-width: 220px;
+  padding: 0 var(--space-1-5) 0 var(--space-2-5);
   overflow: hidden;
+  font-size: var(--font-size-body);
+  color: var(--color-text-primary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.project-overview-filter__chevron {
-  width: 12px;
-  height: 12px;
-  color: var(--color-text-tertiary);
-}
-
-.project-overview-filter__clear {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  margin-right: var(--space-1);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text-tertiary);
-  cursor: pointer;
-}
-
-.project-overview-filter__clear:hover {
-  background-color: var(--color-bg-hover-strong);
-  color: var(--color-text-primary);
-}
-
-.project-overview-filter__clear svg {
-  width: 14px;
-  height: 14px;
-}
-
+/* 保存的筛选“更多”菜单、合并目标菜单等手动定位的菜单外壳。 */
 .project-overview-filter__menu {
   position: fixed;
   z-index: var(--linnya-ui-layer-popover);
@@ -254,6 +226,10 @@
   transform: var(--popup-leave);
 }
 
+/*
+ * 手动定位的菜单（套在上面的外壳里）按内容在这个范围内伸缩。
+ * 工具条筛选菜单由组件库挂到 body，宽度由 ProjectOverviewFilterMenu 的 menuWidth 定，不受这里影响。
+ */
 .project-overview-filter__menu .project-overview-filter__options {
   min-width: 180px;
   max-width: 320px;
@@ -600,9 +576,13 @@ body.project-overview-is-resizing {
   opacity: 1;
 }
 
-.project-overview__actor {
+/* 最近修改：时间在前、完整显示；修改人在后，放不下时截断。 */
+.project-overview__cell > .project-overview__modified-time {
   flex-shrink: 0;
-  margin-right: var(--space-1-5);
+}
+
+.project-overview__actor {
+  margin-left: var(--space-1-5);
   color: var(--color-text-tertiary);
 }
 
@@ -636,21 +616,6 @@ body.project-overview-is-resizing {
   padding-top: var(--space-6);
   font-size: var(--font-size-body);
   color: var(--color-text-tertiary);
-}
-
-.project-overview__clear-all {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  color: var(--color-text-secondary);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-
-.project-overview__clear-all:hover {
-  color: var(--color-text-primary);
 }
 
 /* 页签：文件 / 对话。下划线标出当前页，数量是浅色小字。 */
@@ -873,10 +838,6 @@ body.project-overview-is-resizing {
 .project-overview__layout {
   flex: none;
   margin: 0 var(--space-1);
-}
-
-.project-overview-condition__text {
-  cursor: default;
 }
 
 .project-overview__hint--error {

@@ -1,4 +1,4 @@
-/* 标签管理弹窗：左边列表，右边详情；“纸”的做法，无边框淡底说明块，不用色条。 */
+/* 标签管理弹窗：左边列表，右边详情，中间只留一条竖分隔线；“纸”的做法，无边框淡底说明块，不用色条和横线。 */
 .semantic-schema-scope {
   font-size: var(--font-size-footnote);
   color: var(--color-text-tertiary);
@@ -41,12 +41,19 @@
   flex: 1;
   grid-template-columns: 220px minmax(0, 1fr);
   min-height: 0;
-  border-top: 1px solid var(--color-border-light);
 }
 
+/*
+ * 左侧列表按应用侧栏的条目来排（WorkspaceSidebar.css 的 .sidebar-entry）：行高 32px、条目之间留 4px、
+ * 次级文字色，悬停用 hover 底色，选中用导航高亮底色配主文字色。组件库里还没有侧栏列表组件，
+ * 这里与侧栏、设置窗导航各写了一份；要收成组件时三处一起换。
+ */
 .semantic-schema-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   margin: 0;
-  padding: var(--space-2) var(--space-2) var(--space-2) 0;
+  padding: 0 var(--space-2-5) var(--space-2) 0;
   overflow: auto;
   list-style: none;
   border-right: 1px solid var(--color-border-light);
@@ -54,27 +61,30 @@
 
 .semantic-schema-list__item {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--space-2);
   height: 32px;
   padding: 0 var(--space-2);
   font-size: var(--font-size-body);
+  color: var(--color-text-secondary);
   border-radius: var(--radius-md);
-  outline: none;
   cursor: default;
 }
 
 .semantic-schema-list__item:hover {
-  background: var(--color-bg-hover);
+  background-color: var(--color-bg-hover);
 }
 
+/* 条目贴着滚动区边缘，焦点环画在条目里面才不会被裁掉。 */
 .semantic-schema-list__item:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--color-focus-ring);
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(var(--focus-ring-width) * -1);
 }
 
 .semantic-schema-list__item.is-selected {
-  font-weight: var(--font-weight-medium);
-  background: var(--color-bg-active);
+  color: var(--color-text-primary);
+  background-color: var(--color-bg-navigation-highlight);
 }
 
 .semantic-schema-list__name {
@@ -108,7 +118,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: var(--space-3) 0 var(--space-2) var(--space-5);
+  padding: 0 0 var(--space-2) var(--space-5);
   overflow: auto;
 }
 
@@ -136,10 +146,6 @@
   gap: var(--space-1);
   margin-top: auto;
   padding-top: var(--space-4);
-}
-
-.semantic-schema-danger {
-  color: var(--color-error-text);
 }
 
 .semantic-schema-muted {
@@ -373,44 +379,10 @@
   margin-top: var(--space-1);
 }
 
-.semantic-schema-icon-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  color: var(--color-text-tertiary);
-  background: none;
-  border: 0;
-  border-radius: var(--radius-sm);
-  cursor: default;
-}
-
-.semantic-schema-icon-button:hover:not(:disabled) {
-  color: var(--color-text-primary);
-  background: var(--color-bg-hover);
-}
-
-.semantic-schema-icon-button:disabled {
-  opacity: 0.35;
-}
-
-.semantic-schema-icon-button svg {
-  width: 14px;
-  height: 14px;
-}
-
-.semantic-schema-icon-button__up {
-  transform: rotate(180deg);
-}
-
 .semantic-schema-history {
   flex: 1;
   min-height: 0;
-  padding-top: var(--space-3);
   overflow: auto;
-  border-top: 1px solid var(--color-border-light);
 }
 
 .semantic-schema-history__lead {
@@ -424,7 +396,6 @@
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-2-5) 0;
-  border-bottom: 1px solid var(--color-border-light);
 }
 
 .semantic-schema-history__main {
