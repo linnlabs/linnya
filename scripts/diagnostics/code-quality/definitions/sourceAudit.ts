@@ -18,6 +18,7 @@ export interface AuditFunction extends AuditLocation {
   readonly tokens: number;
   readonly bodyHash: string;
   readonly async: boolean;
+  readonly braced: boolean;
 }
 
 export interface AuditSignal extends AuditLocation {

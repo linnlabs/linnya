@@ -196,7 +196,161 @@ describe('reuse-candidates diagnostic CLI', () => {
       const textRun = runCliCapture([baseSha, headSha], tempRepo);
       expect(textRun.exitCode).toBe(0);
       expect(textRun.stdout).toContain('前端组件成对采用计数');
+      expect(textRun.stdout).toContain('后端与跨端原语内联写法');
       expect(git('status', '--porcelain')).toBe('');
+    } finally {
+      fs.rmSync(tempRepo, { recursive: true, force: true });
+    }
+  });
+
+  it('reports inline primitive net increases, exact >=25-token duplicate growth, and ignores pure file moves', () => {
+    const tempRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'linnya-backend-candidates-test-'));
+    try {
+      const git = (...args: string[]) =>
+        execFileSync('git', args, { cwd: tempRepo, encoding: 'utf8' }).trim();
+      const writeRepoFile = (relPath: string, content: string) => {
+        const fullPath = path.join(tempRepo, relPath);
+        fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+        fs.writeFileSync(fullPath, content, 'utf8');
+      };
+
+      git('init');
+      git('config', 'user.name', 'Test Runner');
+      git('config', 'user.email', 'test@example.com');
+
+      const exactDuplicatedFnBody = [
+        'export function computeMedianValue(values: readonly number[]): number {',
+        '  const sorted = [...values].sort((left, right) => left - right);',
+        '  const middle = Math.floor(sorted.length / 2);',
+        '  return sorted.length % 2 === 0 ? (sorted[middle - 1]! + sorted[middle]!) / 2 : sorted[middle]!;',
+        '}',
+      ].join('\n');
+
+      const movedCrossFileFnBody = [
+        'export function normalizeSlugTokens(raw: string): string {',
+        '  const trimmed = raw.trim().toLowerCase();',
+        '  const segments = trimmed.split(/[^a-z0-9]+/u).filter(Boolean);',
+        '  return segments.slice(0, 6).join("-");',
+        '}',
+      ].join('\n');
+
+      writeRepoFile('src/domains/alpha/existingMedian.ts', `${exactDuplicatedFnBody}\n`);
+      writeRepoFile('src/domains/move/one.ts', `${movedCrossFileFnBody}\n`);
+      writeRepoFile('src/domains/move/two.ts', `${movedCrossFileFnBody}\n`);
+      writeRepoFile(
+        'src/domains/inline/reduced.ts',
+        [
+          'export function formatPair(a: unknown, b: unknown): string {',
+          '  const first = a instanceof Error ? a.message : String(a);',
+          '  const second = b instanceof Error ? b.message : String(b);',
+          '  return `${first}:${second}`;',
+          '}',
+          '',
+        ].join('\n'),
+      );
+
+      git('add', '.');
+      git('commit', '-m', 'base commit');
+      const baseSha = git('rev-parse', 'HEAD');
+
+      // 1. 纯文件搬家（跨文件组文件数 2 -> 2）不应计为新增重复组
+      fs.mkdirSync(path.join(tempRepo, 'src/domains/relocated'), { recursive: true });
+      git('mv', 'src/domains/move/two.ts', 'src/domains/relocated/twoRenamed.ts');
+
+      // 2. 复制已有 >=25-token 函数到第二个生产文件（1 -> 2）应报告
+      writeRepoFile('src/domains/beta/copiedMedian.ts', `${exactDuplicatedFnBody}\n`);
+
+      // 3. Slides 灵感样张重复应单独归入 inspiration-sample 桶
+      const sampleFn = [
+        'function buildCoverCrop(width, height) {',
+        '  const ratio = width / Math.max(height, 1);',
+        '  const scale = ratio > 1.5 ? ratio / 1.5 : 1.5 / Math.max(ratio, 0.1);',
+        '  return { ratio, scale, padded: Math.round(scale * 100) };',
+        '}',
+      ].join('\n');
+      writeRepoFile(
+        'packages/plugins/slides/resources/inspirations/deck-a/sample.js',
+        `${sampleFn}\n`,
+      );
+      writeRepoFile(
+        'packages/plugins/slides/resources/inspirations/deck-b/sample.js',
+        `${sampleFn}\n`,
+      );
+
+      // 4. 内联原语净增（含 isRecord 与 errorToString），反向 min/max 与 foundation 自身不计入
+      writeRepoFile(
+        'src/domains/inline/added.ts',
+        [
+          'export function inspect(input: unknown, lo: number, hi: number, v: number): string {',
+          '  const reverse = Math.min(hi, Math.max(lo, v));',
+          '  if (typeof input === "object" && input !== null && !Array.isArray(input)) {',
+          '    return String(reverse);',
+          '  }',
+          '  return input instanceof Error ? input.message : String(input);',
+          '}',
+          '',
+        ].join('\n'),
+      );
+      writeRepoFile(
+        'packages/foundation/src/errorToString.ts',
+        'export function errorToString(e: unknown): string { return e instanceof Error ? e.message : String(e); }\n',
+      );
+      writeRepoFile(
+        'src/domains/inline/reduced.ts',
+        'export function formatPair(a: unknown): string { return a instanceof Error ? a.message : String(a); }\n',
+      );
+      // 5. 空壳损坏 .vue 应记录 parseErrors 而非静默忽略
+      writeRepoFile('apps/renderer/domains/broken/BrokenView.vue', '');
+
+      git('add', '.');
+      git('commit', '-m', 'head commit');
+      const headSha = git('rev-parse', 'HEAD');
+
+      const report = generateReuseCandidatesReport(tempRepo, baseSha, headSha);
+      expect(report.backend.status).toBe('ready');
+      expect(report.backend.inlinePrimitives).toEqual([
+        expect.objectContaining({
+          file: 'src/domains/inline/added.ts',
+          status: 'added',
+          kind: 'isRecord',
+          netIncrease: 1,
+        }),
+        expect.objectContaining({
+          file: 'src/domains/inline/added.ts',
+          status: 'added',
+          kind: 'errorToString',
+          netIncrease: 1,
+        }),
+      ]);
+
+      expect(report.backend.wholeFunctionSummary).toEqual({
+        totalGrownGroups: 2,
+        productionCount: 1,
+        inspirationSampleCount: 1,
+        toolingCount: 0,
+      });
+      expect(report.backend.wholeFunctionGrowth).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            bucket: 'production',
+            growthKind: 'copied-existing',
+            oldFileCount: 1,
+            newFileCount: 2,
+            addedFiles: ['src/domains/beta/copiedMedian.ts'],
+          }),
+          expect.objectContaining({
+            bucket: 'inspiration-sample',
+            growthKind: 'both-new',
+            oldFileCount: 0,
+            newFileCount: 2,
+          }),
+        ]),
+      );
+      expect(
+        report.backend.parseErrors.some(
+          err => err.rev === 'head' && err.file === 'apps/renderer/domains/broken/BrokenView.vue',
+        ),
+      ).toBe(true);
     } finally {
       fs.rmSync(tempRepo, { recursive: true, force: true });
     }
@@ -230,11 +384,70 @@ describe('reuse-candidates diagnostic CLI', () => {
       expect(addedVueFiles.select.native.count).toBe(0);
       expect(addedVueFiles.select.shared.count).toBe(18);
 
+      // 后端整函数新增清单（>= 25 tokens）：覆盖两周回放的全部 9 组精确重复（3 组样张 + 1 组维护脚本 + 5+ 组生产函数）
+      expect(report.backend.status).toBe('ready');
+      expect(report.backend.parseErrors).toEqual([]);
+      expect(report.backend.wholeFunctionSummary.inspirationSampleCount).toBe(3);
+      expect(report.backend.wholeFunctionSummary.toolingCount).toBe(1);
+      expect(report.backend.wholeFunctionSummary.productionCount).toBeGreaterThanOrEqual(5);
+
+      const hasGroupMatchingFiles = (expectedSubstrings: readonly string[]): boolean =>
+        report.backend.wholeFunctionGrowth.some(group =>
+          expectedSubstrings.every(sub =>
+            group.headLocations.some(loc => loc.file.includes(sub)),
+          ),
+        );
+
+      expect(
+        hasGroupMatchingFiles([
+          'inspirations/cultural-display/sample.js',
+          'inspirations/exhibit-dark/sample.js',
+        ]),
+      ).toBe(true);
+      expect(
+        hasGroupMatchingFiles([
+          'inspirations/cultural-display/sample.js',
+          'inspirations/frost-launch/sample.js',
+        ]),
+      ).toBe(true);
+      expect(
+        hasGroupMatchingFiles([
+          'inspirations/catalog-handout/sample.js',
+          'inspirations/specimen-book/sample.js',
+        ]),
+      ).toBe(true);
+      expect(
+        hasGroupMatchingFiles([
+          'knowledge/dev/maintenance/delete-vector-collection.ts',
+          'knowledge/dev/maintenance/knowledge-graph-reset-runtime.ts',
+        ]),
+      ).toBe(true);
+      expect(
+        hasGroupMatchingFiles([
+          'DirectProviderOnboardingForm.vue',
+          'OllamaModelRegistrationForm.vue',
+        ]),
+      ).toBe(true);
+      expect(
+        hasGroupMatchingFiles(['KnowledgeSearchTool.ts', 'SearchInKnowledgeBaseTool.ts']),
+      ).toBe(true);
+      expect(
+        hasGroupMatchingFiles([
+          'verifyDesktopDistributionManifest.ts',
+          'verifyPluginCatalog.ts',
+        ]),
+      ).toBe(true);
+      expect(hasGroupMatchingFiles(['edgeMatte.ts', 'sheetBackground.ts'])).toBe(true);
+      expect(
+        hasGroupMatchingFiles(['plugins/catalog.ts', 'plugins/renderer-ui-compatibility.ts']),
+      ).toBe(true);
+
       const statusAfter = execFileSync('git', ['status', '--porcelain'], {
         cwd: repositoryRoot,
         encoding: 'utf8',
       });
       expect(statusAfter).toBe(statusBefore);
     },
+    30_000,
   );
 });

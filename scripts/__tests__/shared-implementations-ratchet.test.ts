@@ -1,4 +1,7 @@
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import path from 'node:path';
+import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
 import {
   collectSharedImplementationEntries,
@@ -7,6 +10,7 @@ import {
   formatSharedImplementationBaseline,
   parseSharedImplementationBaseline,
 } from '../guards/shared-implementations-ratchet';
+import { SHARED_IMPLEMENTATION_RULES } from '../guards/shared-implementations/definitions/sharedImplementationRules';
 
 describe('共享实现棘轮', () => {
   it.each([
@@ -159,4 +163,237 @@ describe('颜色公式只放在 @linnya/color-core', () => {
     const diff = compareSharedImplementations(collectSharedImplementationEntries(), baseline);
     expect(diff.expanded.filter(entry => entry.ruleId.startsWith('COLOR-'))).toEqual([]);
   }, 30_000);
+});
+
+describe('Foundation 原语结构门禁与历史回归', () => {
+  const outsideTs = 'src/domains/example/functions/helper.ts';
+  const outsideVue = 'apps/renderer/domains/example/ui/HelperView.vue';
+  const useByRuleId = new Map(SHARED_IMPLEMENTATION_RULES.map(rule => [rule.id, rule.use]));
+
+  it.each([
+    [
+      '换名 isRecord',
+      outsideTs,
+      'function isJsonRecord(value: unknown): value is Record<string, unknown> {\n  return typeof value === "object" && value !== null && !Array.isArray(value);\n}',
+      'FOUNDATION-is-record',
+      '@linnya/foundation',
+    ],
+    [
+      '换名 isObjectLike（含收窄类型谓词）',
+      outsideTs,
+      'function isToolExecutionContext(value: unknown): value is { id: string } {\n  return typeof value === "object" && value !== null;\n}',
+      'FOUNDATION-object-like',
+      '@linnya/foundation',
+    ],
+    [
+      'Vue script setup 内换名对象判断',
+      outsideVue,
+      '<template><div /></template>\n<script setup lang="ts">\nconst isObjectRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;\n</script>\n',
+      'FOUNDATION-object-like',
+      'isObjectLike',
+    ],
+    [
+      '换名 clamp（外层 Math.max）',
+      outsideTs,
+      'export function clampStageZoom(percent: number): number {\n  return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, percent));\n}',
+      'FOUNDATION-clamp',
+      'clamp(value, min, max)',
+    ],
+    [
+      '换名 clamp（字面量有序上下界）',
+      outsideTs,
+      'function clampRatio(v: number): number {\n  return Math.min(1, Math.max(0, v));\n}',
+      'FOUNDATION-clamp',
+      'clamp(value, min, max)',
+    ],
+    [
+      '换名 sleep（带参数）',
+      outsideTs,
+      'const waitMilliseconds = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));',
+      'FOUNDATION-sleep',
+      'sleep(milliseconds)',
+    ],
+    [
+      '换名 sleep（固定业务时长）',
+      outsideTs,
+      'function waitDefaultDelay(): Promise<void> {\n  return new Promise(resolve => { globalThis.setTimeout(resolve, DEFAULT_DELAY_MS); });\n}',
+      'FOUNDATION-sleep',
+      'sleep(milliseconds)',
+    ],
+    [
+      '换名 errorToString',
+      outsideTs,
+      'function toFailureText(err: unknown): string {\n  return err instanceof Error ? err.message : String(err);\n}',
+      'FOUNDATION-error-to-string',
+      'errorToString',
+    ],
+  ])('拦截%s并给出可执行的委托替换指引', (_label, file, source, expectedRuleId, expectedHint) => {
+    expect(countSharedImplementationHits(file, source)).toEqual([
+      { ruleId: expectedRuleId, file, count: 1 },
+    ]);
+    expect(useByRuleId.get(expectedRuleId)).toContain(expectedHint);
+  });
+
+  it('带更窄领域类型谓词或业务常量但委托调用 Foundation 原语的外层包装通过', () => {
+    const delegatedSource = [
+      "import { clamp, errorToString, isObjectLike, isRecord, sleep } from '@linnya/foundation';",
+      'interface ToolExecutionContext { readonly runId: string }',
+      'function isToolExecutionContext(value: unknown): value is ToolExecutionContext {',
+      '  return isObjectLike(value);',
+      '}',
+      'function isPayloadRecord(value: unknown): value is { readonly ok: boolean } {',
+      '  return isRecord(value);',
+      '}',
+      'function clampSidebarWidth(width: number): number {',
+      '  return clamp(width, 180, 480);',
+      '}',
+      'function waitRetryBackoff(): Promise<void> {',
+      '  return sleep(250);',
+      '}',
+      'function formatDiagnosticError(error: unknown): string {',
+      '  return errorToString(error);',
+      '}',
+    ].join('\n');
+    expect(countSharedImplementationHits(outsideTs, delegatedSource)).toEqual([]);
+  });
+
+  it('反向区间 min/max、可取消等待、返回 Error 的 toError、属性字段检查与兜底文案不误报', () => {
+    const validDistinctSemantics = [
+      // 反向嵌套：当 min > max 时返回 max，与 clamp(value, min, max) 返回 min 不同
+      'function clampLegacyOrder(v: number, min: number, max: number): number {',
+      '  return Math.min(max, Math.max(min, v));',
+      '}',
+      'function reversedBoundsLiteral(v: number): number {',
+      '  return Math.min(2, Math.max(10, v));',
+      '}',
+      // 可取消等待（AbortSignal + clearTimeout）
+      'function cancellableWait(ms: number, signal: AbortSignal): Promise<void> {',
+      '  return new Promise((resolve, reject) => {',
+      '    const timer = setTimeout(resolve, ms);',
+      '    signal.addEventListener("abort", () => { clearTimeout(timer); reject(signal.reason); }, { once: true });',
+      '  });',
+      '}',
+      // 返回 Error 实例而非字符串
+      'function toError(err: unknown): Error {',
+      '  return err instanceof Error ? err : new Error(String(err));',
+      '}',
+      // 带默认文案兜底
+      'function describeUserError(err: unknown): string {',
+      '  return err instanceof Error && err.message ? err.message : "操作失败";',
+      '}',
+      // 检查入参子属性而非入参本身
+      'const hasBlockObject = (entry: { block?: unknown }): boolean => typeof entry.block === "object" && entry.block !== null;',
+    ].join('\n');
+    expect(countSharedImplementationHits(outsideTs, validDistinctSemantics)).toEqual([]);
+  });
+
+  it('同一函数定义同时命中名字规则与结构规则时只计一次（含同名异体 isRecord）', () => {
+    expect(
+      countSharedImplementationHits(
+        outsideTs,
+        'function isRecord(value: unknown): value is Record<string, unknown> {\n  return typeof value === "object" && value !== null && !Array.isArray(value);\n}',
+      ),
+    ).toEqual([{ ruleId: 'FOUNDATION-is-record', file: outsideTs, count: 1 }]);
+
+    // 同名异体（名字为 isRecord 但函数体接受数组）只算一条，不重复叠加 FOUNDATION-object-like
+    expect(
+      countSharedImplementationHits(
+        outsideTs,
+        'function isRecord(value: unknown): value is Record<string, unknown> {\n  return typeof value === "object" && value !== null;\n}',
+      ),
+    ).toEqual([{ ruleId: 'FOUNDATION-is-record', file: outsideTs, count: 1 }]);
+
+    expect(
+      countSharedImplementationHits(
+        outsideTs,
+        'const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(max, v));',
+      ),
+    ).toEqual([{ ruleId: 'FOUNDATION-clamp', file: outsideTs, count: 1 }]);
+
+    expect(
+      countSharedImplementationHits(
+        outsideTs,
+        'const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));',
+      ),
+    ).toEqual([{ ruleId: 'FOUNDATION-sleep', file: outsideTs, count: 1 }]);
+  });
+
+  it('全仓共享实现基线精确对齐且 Foundation 原语存量不超过 47 处', () => {
+    const baseline = parseSharedImplementationBaseline(
+      fs.readFileSync('.baseline/shared-implementations.txt', 'utf8'),
+    );
+    const current = collectSharedImplementationEntries();
+    const diff = compareSharedImplementations(current, baseline);
+    expect(diff.expanded).toEqual([]);
+    expect(diff.reduced).toEqual([]);
+
+    const foundationTotal = baseline
+      .filter(entry => entry.ruleId.startsWith('FOUNDATION-'))
+      .reduce((sum, entry) => sum + entry.count, 0);
+    expect(foundationTotal).toBeGreaterThan(0);
+    expect(foundationTotal).toBeLessThanOrEqual(47);
+  }, 30_000);
+
+  it('历史会话子目录准入重复样本（c57587bc5 前后）由专项规则精确检出 1+1 与 0+0', () => {
+    const hasCommit =
+      spawnSync('git', ['rev-parse', '--verify', 'c57587bc5^{commit}'], { stdio: 'ignore' })
+        .status === 0;
+    if (!hasCommit) return;
+
+    const imageFile =
+      'src/app-hosts/linnya/application/core-cli/orchestration/conversationImageFiles.ts';
+    const pluginInputFile =
+      'src/app-hosts/linnya/application/plugin-cli-tool/orchestration/writePluginCliInputFiles.ts';
+
+    for (const targetFile of [imageFile, pluginInputFile]) {
+      const beforeFix = execFileSync('git', ['show', `c57587bc5^:${targetFile}`], {
+        encoding: 'utf8',
+      });
+      const afterFix = execFileSync('git', ['show', `c57587bc5:${targetFile}`], {
+        encoding: 'utf8',
+      });
+      expect(
+        countSharedImplementationHits(targetFile, beforeFix).filter(
+          hit => hit.ruleId === 'CONVERSATION-subdirectory-admission',
+        ),
+      ).toEqual([{ ruleId: 'CONVERSATION-subdirectory-admission', file: targetFile, count: 1 }]);
+      expect(
+        countSharedImplementationHits(targetFile, afterFix).filter(
+          hit => hit.ruleId === 'CONVERSATION-subdirectory-admission',
+        ),
+      ).toEqual([]);
+    }
+  });
+
+  it('工作区裸写事务报错提示 createWorkspaceWriteTransaction，显式 .deferred() 只读快照通过', async () => {
+    const eslint = new ESLint({ cwd: process.cwd() });
+    const hostFilePath = path.join(process.cwd(), 'src/domains/workspace/repository.ts');
+
+    const [bareWriteTx] = await eslint.lintText(
+      [
+        'export function writeRecords(db: { transaction: (fn: () => void) => () => void }): void {',
+        '  const execute = db.transaction(() => {});',
+        '  execute();',
+        '}',
+        '',
+      ].join('\n'),
+      { filePath: hostFilePath },
+    );
+    expect(
+      bareWriteTx.messages.some(message =>
+        message.message.includes('createWorkspaceWriteTransaction'),
+      ),
+    ).toBe(true);
+
+    const [deferredSnapshotTx] = await eslint.lintText(
+      [
+        'export function readConsistentSnapshot(db: { transaction: (fn: () => void) => { deferred: () => void } }): void {',
+        '  db.transaction(() => {}).deferred();',
+        '}',
+        '',
+      ].join('\n'),
+      { filePath: hostFilePath },
+    );
+    expect(deferredSnapshotTx.messages).toEqual([]);
+  }, 20_000);
 });
