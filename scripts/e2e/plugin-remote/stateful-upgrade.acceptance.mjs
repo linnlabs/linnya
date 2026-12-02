@@ -52,6 +52,8 @@ function success(reply) {
 }
 
 async function scenario(mode, original) {
+  const compatible = mode !== 'rename';
+  rmSync(releaseFile, { force: true });
   const test = acceptance('canvas-migration-' + mode + '-' + process.pid, { evidence });
   let release, failed;
   try {
@@ -109,7 +111,7 @@ async function scenario(mode, original) {
     const seed = facts(original);
     assert.equal(seed.installed.schema_version, 1);
     assert.equal(seed.ledger.length, 1);
-    release = publish(mode);
+    release = publish(compatible ? 'add' : 'rename');
     const buttons = (await test.run('snapshot', '--json', '--role', 'button', '--within', 'aside')).entries;
     const back = buttons.find(item => item.name === '返回');
     if (back) await test.run('click', back.ref);
@@ -133,6 +135,13 @@ async function scenario(mode, original) {
     assert.deepEqual(committed.ledger.map(r => r.request_id), ['in-flight', 'seed']);
     assert.equal(committed.elements.length, seed.elements.length + 1);
     assert.deepEqual(fixture.decisionAndOutput(run.run_id).map(e => e.type), ['tool_call_decision']);
+    // 对照组先交付同一笔原写入，再点同一个更新按钮；两组在重开前均处于相同版本。
+    if (mode === 'control') {
+      writeFileSync(releaseFile, '');
+      success(await inflight);
+      assert.equal((await fixture.status(up.connectionFile, run)).status, 'completed');
+      assert.deepEqual(effects(facts(original)), effects(committed));
+    }
     await test.run('click', '--selector', update);
     const listing = async () => (await test.run('eval', 'window.electronAPI.plugins.list().then(r=>r.data.find(p=>p.meta.id==="canvas"))')).value;
     let hot;
@@ -172,18 +181,25 @@ async function scenario(mode, original) {
     } else {
       await test.run('wait', '--text', '重启后完全生效');
       await test.run('shot');
+      writeFileSync(releaseFile, '');
       const terminal = await inflight;
       const after = await marker();
       const status = await fixture.status(up.connectionFile, run);
       const migrated = facts(release);
       const shop = await listing();
-      await evidence.check('兼容迁移保留旧版读写及原有运行结算', async () => {
+      await evidence.check(mode === 'control' ? '升级前交付原请求，原运行只完成一次' : '兼容升级期间已提交的原调用交付一次成功结果', async () => {
         assert.deepEqual([after.desktop, after.pid, after.version], [before.desktop, before.pid, original.version]);
         assert.equal(shop.pendingRestartVersion, release.version);
-        assert.deepEqual(after.settled, { runId: run.run_id, aborted: true });
-        assert.equal(status.status, 'cancelled');
-        assert.match(status.error.message, /安装\/升级/);
-        assert.notEqual(terminal.code, 0);
+        assert.equal(status.status, 'completed');
+        assert.deepEqual(after.settled, { runId: run.run_id, aborted: false });
+        const originalResult = success(terminal);
+        assert.equal(originalResult.sequence, 2);
+        assert.deepEqual(originalResult.results, active.waiting.result.results);
+        const events = fixture.decisionAndOutput(run.run_id);
+        assert.deepEqual(events.map(event => event.type), ['tool_call_decision', 'tool_output']);
+        const [decision, output] = events.map(event => JSON.parse(event.payload));
+        assert.equal(output.tool_call_id, decision.tool_call_id);
+        assert.equal(output.status, 'success');
         assert.equal(migrated.installed.schema_version, 2);
         assert.deepEqual(effects(migrated), effects(committed));
         assert.deepEqual(success(await receipt('seed')), seedReceipt);
@@ -193,7 +209,7 @@ async function scenario(mode, original) {
         assert.equal(hot.ledger.length, migrated.ledger.length + 1);
         assert.equal(hot.elements.length, migrated.elements.length + 1);
         assert.equal(hot.changes.length, migrated.changes.length + 1);
-        evidence.json('compatible-serving', { before, after, terminal, shop, status, migrated, hot });
+        evidence.json(mode + '-serving', { before, after, run, events, originalResult, shop, status, migrated, hot });
       });
     }
     up = await test.run('restart', '--mode', 'bundled', '--no-build');
@@ -201,8 +217,8 @@ async function scenario(mode, original) {
     const opening = facts(release);
     assert.deepEqual(effects(opening), effects(hot));
     assert.equal(opening.installed.schema_version, 2);
-    assert.ok(opening.columns.includes(mode === 'add' ? 'upgrade_generation' : 'operation_hash'));
-    assert.equal(opening.columns.includes('payload_hash'), mode === 'add');
+    assert.ok(opening.columns.includes(compatible ? 'upgrade_generation' : 'operation_hash'));
+    assert.equal(opening.columns.includes('payload_hash'), compatible);
     const retrieved = success(await receipt('in-flight'));
     const retry = success(await apply('in-flight'));
     const replayed = facts(release);
@@ -213,7 +229,7 @@ async function scenario(mode, original) {
     const visible = (await test.run('eval', `window.electronAPI['plugin:invoke']('canvas','canvas:read',{documentId:${JSON.stringify(id)}}).then(r=>({ok:r.success,text:JSON.stringify(r.data)}))`)).value;
     assert.equal(visible.ok, true);
     for (const { request_id } of final.ledger) assert.ok(visible.text.includes('migration ' + request_id), request_id);
-    assert.equal(visible.text.includes('migration after-update'), mode === 'add');
+    assert.equal(visible.text.includes('migration after-update'), compatible);
     await test.run('shot');
     evidence.json(mode + '-reopened', { reopened, retrieved, retry, newWrite, replayed, final });
     await evidence.check(mode + '：重启后新版查回原结果，同身份重试一次不重复，新写生效', () => {
@@ -241,7 +257,7 @@ async function scenario(mode, original) {
 let original;
 try {
   original = publish('original');
-  for (const mode of ['add', 'rename']) await scenario(mode, original);
+  for (const mode of ['control', 'add', 'rename']) await scenario(mode, original);
 } catch (error) {
   if (!evidence.data.checks.some(check => check.status === 'failed')) evidence.error(error);
   throw error;
