@@ -93,7 +93,7 @@ export function readPresentationMaterializationInput(input: {
     throw new Error('Slides materialization deck spec is invalid.');
   }
   // 字节上限按传输形态计：同一张图只在图片表里算一次。
-  const wireJsonBytes = measureJsonBytes(input.deckSpec) + measureJsonBytes(input.images);
+  const wireJsonBytes = measureJsonBytes(input.deckSpec) + measureImageTableBytes(input.images);
   const deckSpec = unpackMaterializationImages(input.deckSpec, input.images);
   if (!isMaterializableDeckSpec(deckSpec)) {
     throw new Error('Slides materialization deck spec is invalid.');
@@ -137,6 +137,17 @@ export function readPresentationMaterializationInput(input: {
     svgAssets: input.svgAssets,
     svgFallbacks,
   };
+}
+
+/** 正常 data URI 无需转义，按 JSON 数组中引号和逗号的确切字节计费，避免复制整张图片表。 */
+function measureImageTableBytes(images: readonly string[]): number {
+  let bytes = 2 + Math.max(0, images.length - 1);
+  for (const image of images) {
+    bytes += /["\\\u0000-\u001f\ud800-\udfff]/u.test(image)
+      ? measureJsonBytes(image)
+      : 2 + Buffer.byteLength(image, 'utf8');
+  }
+  return bytes;
 }
 
 function readEncodedPresentationMaterializationInput(

@@ -162,10 +162,11 @@
                 <div class="panel-item-label">
                   {{ item.label }}
                 </div>
+                <!-- 值会换行完整显示，不再用值本身当 title；只有调用方给出的补充说明（如“打开所在位置”）才有提示。 -->
                 <div
                   class="panel-item-value"
                   :class="{ 'is-clickable': item.clickable }"
-                  :title="item.title || String(item.value ?? '')"
+                  :title="item.title || undefined"
                   @click="item.onClick ? item.onClick() : null"
                 >
                   {{ item.value }}

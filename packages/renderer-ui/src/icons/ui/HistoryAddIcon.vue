@@ -1,6 +1,6 @@
 <!--
  * packages/renderer-ui/src/icons/ui/HistoryAddIcon.vue
- * “记录一个版本”图标组件：历史图标加新增徽标，与“查看历史版本”的 HistoryIcon 成对。
+ * “记录一个版本”图标组件。
 -->
 <template>
   <svg

@@ -43,6 +43,7 @@ export function createWorkerPresentationBuildExecution(input: {
   readonly workerPath: string;
   readonly maxQueuedRequests?: number;
   readonly startupTimeoutMs?: number;
+  readonly idleTimeoutMs?: number;
   readonly requestTimeoutMs?: number;
   readonly materializationTimeoutMs?: number;
   readonly createTransport?: PresentationBuildWorkerTransportFactory;
@@ -60,6 +61,8 @@ export function createWorkerPresentationBuildExecution(input: {
   let rejectStarting: ((error: PresentationBuildExecutionError) => void) | undefined;
   let active: QueuedBuildRequest | undefined;
   let activeTimeout: NodeJS.Timeout | undefined;
+  let idleTimeout: NodeJS.Timeout | undefined;
+  let retiring: Promise<void> | undefined;
   let closed = false;
   let workerGeneration = 0;
 
@@ -83,6 +86,7 @@ export function createWorkerPresentationBuildExecution(input: {
   ): void => {
     if (generation !== workerGeneration) return;
     workerGeneration += 1;
+    clearTimeout(idleTimeout);
     const failedTransport = transport;
     transport = undefined;
     starting = undefined;
@@ -258,7 +262,23 @@ export function createWorkerPresentationBuildExecution(input: {
   };
 
   async function pump(): Promise<void> {
-    if (closed || active || queue.length === 0) return;
+    if (closed || active || retiring) return;
+    clearTimeout(idleTimeout);
+    if (!queue.length) {
+      const idleWorker = transport;
+      if (idleWorker) {
+        idleTimeout = setTimeout(() => {
+          // 先撤销旧线程的响应资格。退出期间到达的请求留在原队列。
+          workerGeneration += 1;
+          transport = undefined;
+          retiring = idleWorker.terminate().then(() => {
+            retiring = undefined;
+            void pump();
+          });
+        }, input.idleTimeoutMs ?? 5 * 60_000).unref();
+      }
+      return;
+    }
     active = queue.shift();
     if (!active) return;
     let worker: PresentationBuildWorkerTransport;
@@ -425,6 +445,7 @@ export function createWorkerPresentationBuildExecution(input: {
     async close(): Promise<void> {
       if (closed) return;
       closed = true;
+      clearTimeout(idleTimeout);
       workerGeneration += 1;
       rejectAll(new PresentationBuildExecutionError(
         'closed',
@@ -442,6 +463,7 @@ export function createWorkerPresentationBuildExecution(input: {
         'Slides build execution runtime was stopped during startup.',
       ));
       await Promise.all([
+        retiring,
         ...(runningTransport ? [runningTransport.terminate()] : []),
         ...(bootingTransport && bootingTransport !== runningTransport
           ? [bootingTransport.terminate()]

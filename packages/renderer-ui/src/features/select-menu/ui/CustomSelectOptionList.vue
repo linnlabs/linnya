@@ -96,9 +96,7 @@
             option.labelClassName,
             classNames.optionLabel,
           ]"
-          :title="showOptionLabelTooltip && optionLabelOverflow !== 'visible'
-            ? optionLabelText(option)
-            : undefined"
+          :title="overflowingLabelKey === optionKey(option, index) ? optionLabelText(option) : undefined"
         >
           <span class="linnya-ui-select-menu-option-label-text">{{ optionLabelText(option) }}</span>
         </span>
@@ -140,6 +138,7 @@
 </template>
 
 <script setup lang="ts" generic="Value extends CustomSelectOptionValue = CustomSelectOptionValue">
+import { ref } from 'vue';
 import type {
   CustomSelectClassNames,
   CustomSelectOption,
@@ -149,7 +148,7 @@ import type {
 } from '../definitions/selectMenu';
 import { CustomNumberInput } from '../../number-entry';
 import type { NumberInputValue } from '../../number-entry';
-import { resolveOptionLabelMarquee } from '../functions/resolveOptionLabelMarquee';
+import { isOptionLabelOverflowing, resolveOptionLabelMarquee } from '../functions/resolveOptionLabelMarquee';
 import { CheckmarkIcon, ChevronIcon } from '../../../icons';
 
 interface CustomSelectOptionListProps {
@@ -206,13 +205,30 @@ function optionLabelText(option: CustomSelectOption<Value>): string {
   return option.text ?? option.label ?? '';
 }
 
+/**
+ * 当前悬停且文字被截断的选项。原生 title 只给它：标签完整可见时再弹一遍同样的字只是干扰
+ * （设计规范“原生 title 只留给截断文字的完整内容”）。每次悬停时现量宽度，
+ * 菜单宽度、字体或语言变化后不沿用旧结论。
+ */
+const overflowingLabelKey = ref<string | number | null>(null);
+
 function handleOptionMouseEnter(
   option: CustomSelectOption<Value>,
   event: MouseEvent,
   index: number
 ): void {
+  overflowingLabelKey.value = shouldShowLabelTooltip(event) ? optionKey(option, index) : null;
   if (props.optionLabelOverflow === 'marquee-on-hover') startOptionLabelMarquee(event);
   emit('hover', option, event, index);
+}
+
+function shouldShowLabelTooltip(event: MouseEvent): boolean {
+  if (!props.showOptionLabelTooltip || props.optionLabelOverflow === 'visible') return false;
+  const optionElement = event.currentTarget;
+  if (!(optionElement instanceof HTMLElement)) return false;
+  const labelText = optionElement.querySelector('.linnya-ui-select-menu-option-label-text');
+  return labelText instanceof HTMLElement
+    && isOptionLabelOverflowing(labelText.scrollWidth, labelText.clientWidth);
 }
 
 function startOptionLabelMarquee(event: MouseEvent): void {

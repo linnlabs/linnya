@@ -3,8 +3,10 @@ import JSZip from 'jszip';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createGradientFillMarker,
-  applyPptxGradientFills,
+
 } from '../pptxGradientPostProcessor.js';
+
+import { PptxPackageSanitizer } from '../../pptx/PptxPackageSanitizer';
 
 function makeZip(markerPrefix: string): JSZip {
   const marker = createGradientFillMarker({
@@ -31,11 +33,8 @@ describe('pptxGradientPostProcessor', () => {
   it.each(['linnya-gradient:', 'linnya-gradient&#58;', '&#x6c;innya-gradient:'])(
     'restores native OOXML gradient fills for the marker %s',
     async markerPrefix => {
-      const zip = makeZip(markerPrefix);
-
-      const mutated = await applyPptxGradientFills(zip);
-
-      expect(mutated).toBe(true);
+      const output = await new PptxPackageSanitizer().finishGeneratedPackage(makeZip(markerPrefix), {});
+      const zip = await JSZip.loadAsync(output);
       const xml = await zip.file('ppt/slides/slide1.xml')!.async('text');
       expect(xml).toContain('<a:gradFill rotWithShape="1">');
       expect(xml).toContain('<a:srgbClr val="101820"/>');
@@ -55,9 +54,10 @@ describe('pptxGradientPostProcessor', () => {
     zip.file('ppt/slides/slide2.xml', plainPage);
     const parse = vi.spyOn(DOMParser.prototype, 'parseFromString');
     try {
-      expect(await applyPptxGradientFills(zip)).toBe(true);
+      const output = await new PptxPackageSanitizer().finishGeneratedPackage(zip, {});
+      const saved = await JSZip.loadAsync(output);
       expect(parse).not.toHaveBeenCalledWith(plainPage, 'application/xml');
-      expect(await zip.file('ppt/slides/slide2.xml')!.async('text')).toBe(plainPage);
+      expect(await saved.file('ppt/slides/slide2.xml')!.async('text')).toBe(plainPage);
     } finally {
       parse.mockRestore();
     }

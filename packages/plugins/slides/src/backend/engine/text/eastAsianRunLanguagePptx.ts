@@ -1,7 +1,6 @@
-import type JSZip from 'jszip';
-import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
+import type { Document } from '@xmldom/xmldom';
 
-const SLIDE_PART = /^ppt\/(slides\/slide|notesSlides\/notesSlide)\d+\.xml$/;
+const DRAWING_NS = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/u;
 const KANA = /[぀-ヿㇰ-ㇿｦ-ﾟ]/u;
 // 汉字（含扩展 A、兼容汉字、扩展 B 以后）与全角标点、CJK 标点。
@@ -14,30 +13,19 @@ const HAN_OR_CJK_PUNCTUATION = /[　-〿㐀-䶿一-鿿豈-﫿︰-﹏＀-･\u{20
  * 保留 `altLang="en-US"` 给其中的西文；只改 PptxGenJS 写的默认值，不覆盖其他语言。
  * 只能用于本插件生成的稿子（sanitizer 的 `markEastAsianRunLanguage`）；导入稿里的 `en-US` 是作者写的，导出不得改写。
  */
-export async function applyEastAsianRunLanguage(zip: JSZip): Promise<boolean> {
-  let mutated = false;
-  for (const path of Object.keys(zip.files).filter((file) => SLIDE_PART.test(file))) {
-    const file = zip.file(path);
-    if (!file) continue;
-    const xml = await file.async('text');
-    if (!HAN_OR_CJK_PUNCTUATION.test(xml) && !HANGUL.test(xml) && !KANA.test(xml)) continue;
-    const doc = new DOMParser().parseFromString(xml, 'application/xml');
-    let changed = false;
-    for (const run of Array.from(doc.getElementsByTagName('a:r'))) {
-      const properties = run.getElementsByTagName('a:rPr')[0];
-      if (!properties || properties.getAttribute('lang') !== 'en-US') continue;
-      const text = Array.from(run.getElementsByTagName('a:t')).map((node) => node.textContent ?? '').join('');
-      const language = resolveEastAsianLanguage(text);
-      if (!language) continue;
-      properties.setAttribute('lang', language);
-      if (!properties.hasAttribute('altLang')) properties.setAttribute('altLang', 'en-US');
-      changed = true;
-    }
-    if (!changed) continue;
-    zip.file(path, new XMLSerializer().serializeToString(doc));
-    mutated = true;
+export function applyEastAsianRunLanguage(doc: Document): boolean {
+  let changed = false;
+  for (const run of Array.from(doc.getElementsByTagNameNS(DRAWING_NS, 'r'))) {
+    const properties = run.getElementsByTagNameNS(DRAWING_NS, 'rPr')[0];
+    if (!properties || properties.getAttribute('lang') !== 'en-US') continue;
+    const text = Array.from(run.getElementsByTagNameNS(DRAWING_NS, 't')).map((node) => node.textContent ?? '').join('');
+    const language = resolveEastAsianLanguage(text);
+    if (!language) continue;
+    properties.setAttribute('lang', language);
+    if (!properties.hasAttribute('altLang')) properties.setAttribute('altLang', 'en-US');
+    changed = true;
   }
-  return mutated;
+  return changed;
 }
 
 export function resolveEastAsianLanguage(text: string): 'zh-CN' | 'ja-JP' | 'ko-KR' | undefined {

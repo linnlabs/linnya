@@ -1,5 +1,5 @@
 diff --git a/dist/pptxgen.cjs.js b/dist/pptxgen.cjs.js
-index 55ae0b9eb49b1c87dc2ac2ec9d7c1fa215ddab8d..ccfb8b2c7d81f4808b56b991a313569122cb95d9 100644
+index 55ae0b9eb49b1c87dc2ac2ec9d7c1fa215ddab8d..2c625575fe153050700ce56557fa914c86524e4d 100644
 --- a/dist/pptxgen.cjs.js
 +++ b/dist/pptxgen.cjs.js
 @@ -4838,16 +4838,14 @@ function encodeSlideMediaRels(layout) {
@@ -57,7 +57,80 @@ index 55ae0b9eb49b1c87dc2ac2ec9d7c1fa215ddab8d..ccfb8b2c7d81f4808b56b991a3135691
                      slideItemObj.options.shadow.color = slideItemObj.options.shadow.color || DEF_TEXT_SHADOW.color;
                      strSlideXml += '<a:effectLst>';
                      strSlideXml += `<a:${slideItemObj.options.shadow.type}Shdw ${slideItemObj.options.shadow.type === 'outer' ? 'sx="100000" sy="100000" kx="0" ky="0" algn="bl" rotWithShape="0"' : ''} blurRad="${slideItemObj.options.shadow.blur}" dist="${slideItemObj.options.shadow.offset}" dir="${slideItemObj.options.shadow.angle}">`;
-@@ -7204,7 +7202,7 @@ class PptxGenJS {
+@@ -6950,9 +6948,10 @@ class PptxGenJS {
+          * @param {JSZip} zip - JSZip instance
+          * @param {Promise<string>[]} chartPromises - promise array
+          */
+-        this.createChartMediaRels = (slide, zip, chartPromises) => {
++        this.createChartMediaRels = (slide, zip, chartPromises, sharedImages) => {
+             slide._relsChart.forEach(rel => chartPromises.push(createExcelWorksheet(rel, zip)));
+             slide._relsMedia.forEach(rel => {
++                if (sharedImages && sharedImages.has(rel)) return;
+                 if (rel.type !== 'online' && rel.type !== 'hyperlink') {
+                     // A: Loop vars
+                     let data = rel.data && typeof rel.data === 'string' ? rel.data : '';
+@@ -6964,7 +6963,9 @@ class PptxGenJS {
+                     else if (!data.includes(';'))
+                         data = 'image/png;' + data;
+                     // C: Add media
+-                    zip.file(rel.Target.replace('..', 'ppt'), data.split(',').pop(), { base64: true });
++                    const payload = data.slice(data.lastIndexOf(',') + 1);
++                    if (sharedImages) zip.file(rel.Target.replace('..', 'ppt'), Buffer.from(payload, 'base64'));
++                    else zip.file(rel.Target.replace('..', 'ppt'), payload, { base64: true });
+                 }
+             });
+         };
+@@ -7020,6 +7021,27 @@ class PptxGenJS {
+                     if (slide._slideLayout)
+                         addPlaceholdersToSlideLayouts(slide);
+                 });
++                // Only the Node package writer shares raster parts. SVG preview bytes will be
++                // replaced after this step, so every preview keeps its original target.
++                const sharedImages = props.outputType === 'jszip' ? new Map() : null;
++                if (sharedImages) {
++                    const byExtension = new Map();
++                    for (const owner of [...this.slideLayouts, ...this.slides, this.masterSlide]) {
++                        for (const rel of owner._relsMedia) {
++                            if (rel.isSvgPng || !rel.data || !['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(rel.extn)) continue;
++                            if (rel.type !== 'image' && !rel.type.startsWith('image/')) continue;
++                            let byData = byExtension.get(rel.extn);
++                            if (!byData) byExtension.set(rel.extn, byData = new Map());
++                            const target = byData.get(rel.data);
++                            if (target === undefined) byData.set(rel.data, rel.Target);
++                            else {
++                                sharedImages.set(rel, rel.Target);
++                                rel.Target = target;
++                            }
++                        }
++                    }
++                }
++                try {
+                 // B: Add all required folders and files
+                 zip.folder('_rels');
+                 zip.folder('docProps');
+@@ -7061,14 +7083,18 @@ class PptxGenJS {
+                 zip.file('ppt/notesMasters/_rels/notesMaster1.xml.rels', makeXmlNotesMasterRel());
+                 // D: Create all Rels (images, media, chart data)
+                 this.slideLayouts.forEach(layout => {
+-                    this.createChartMediaRels(layout, zip, arrChartPromises);
++                    this.createChartMediaRels(layout, zip, arrChartPromises, sharedImages);
+                 });
+                 this.slides.forEach(slide => {
+-                    this.createChartMediaRels(slide, zip, arrChartPromises);
++                    this.createChartMediaRels(slide, zip, arrChartPromises, sharedImages);
+                 });
+-                this.createChartMediaRels(this.masterSlide, zip, arrChartPromises);
++                this.createChartMediaRels(this.masterSlide, zip, arrChartPromises, sharedImages);
++                } finally {
++                    if (sharedImages) for (const [rel, original] of sharedImages) rel.Target = original;
++                }
+                 // E: Wait for Promises (if any) then generate the PPTX file
+                 return yield Promise.all(arrChartPromises).then(() => __awaiter(this, void 0, void 0, function* () {
++                    if (sharedImages) return zip;
+                     if (props.outputType === 'STREAM') {
+                         // A: stream file
+                         return yield zip.generateAsync({ type: 'nodebuffer', compression: props.compression ? 'DEFLATE' : 'STORE' });
+@@ -7204,7 +7230,7 @@ class PptxGenJS {
              // STEP 4: Write the file out
              if (isNode) {
                  // Dynamically import to avoid bundling fs in the browser build

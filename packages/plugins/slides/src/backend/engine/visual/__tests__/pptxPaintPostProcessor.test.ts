@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
+import { PptxPackageSanitizer } from '../../pptx/PptxPackageSanitizer';
 import { describe, expect, it } from 'vitest';
-import { applyPptxPaintPatches, type PptxPaintWarning } from '../pptxPaintPostProcessor';
+import type { PptxPaintWarning } from '../pptxPaintPostProcessor';
 import { requiresNativePptxPaintPatch } from '../pptxPaintCompileAdapter';
 import {
   createPptxPaintCompileContext,
@@ -20,6 +21,7 @@ async function applyTextEffects(
   const plan = createPptxPaintPatchPlan();
   const marker = registerPptxTextEffects(createPptxPaintCompileContext(plan, 0), effects);
   const zip = new JSZip();
+  zip.file('[Content_Types].xml', '<Types/>');
   zip.file('ppt/slides/slide1.xml', [
     '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">',
     '<p:cSld><p:spTree>',
@@ -28,8 +30,8 @@ async function applyTextEffects(
     '</p:txBody></p:sp>',
     '</p:spTree></p:cSld></p:sld>',
   ].join(''));
-  await applyPptxPaintPatches(zip, plan, (warning) => warnings.push(warning));
-  const xml = await zip.file('ppt/slides/slide1.xml')!.async('text');
+  const saved = await JSZip.loadAsync(await new PptxPackageSanitizer().finishGeneratedPackage(zip, { paintPlan: plan, onWarning: w => warnings.push(w) }));
+  const xml = await saved.file('ppt/slides/slide1.xml')!.async('text');
   return /<a:p>([\s\S]*)<\/a:p>/.exec(xml)![1];
 }
 
@@ -84,6 +86,7 @@ describe('PPTX native Paint adapter', () => {
     });
 
     const zip = new JSZip();
+  zip.file('[Content_Types].xml', '<Types/>');
     zip.file('ppt/slides/slide1.xml', [
       '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">',
       '<p:cSld><p:spTree>',
@@ -94,8 +97,8 @@ describe('PPTX native Paint adapter', () => {
       '</p:spTree></p:cSld></p:sld>',
     ].join(''));
 
-    await expect(applyPptxPaintPatches(zip, plan)).resolves.toBe(true);
-    const xml = await zip.file('ppt/slides/slide1.xml')!.async('text');
+    const saved = await JSZip.loadAsync(await new PptxPackageSanitizer().finishGeneratedPackage(zip, { paintPlan: plan }));
+    const xml = await saved.file('ppt/slides/slide1.xml')!.async('text');
 
     expect(xml).toContain('<p:bg><p:bgPr><a:gradFill rotWithShape="1">');
     expect(xml).toContain('<a:path path="circle"><a:fillToRect l="50000" t="50000" r="50000" b="50000"/></a:path>');
