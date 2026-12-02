@@ -32,10 +32,9 @@ export interface PptxImageFitOptions extends Box {
  * worker 可以在没有浏览器的情况下复用与前端相同的 fit 几何。
  */
 export function readImageDimensions(asset: ResolvedImageAsset): ImageDimensions {
-  const bytesOrText = asset.kind === 'data_uri'
-    ? decodeDataUri(asset.dataUri)
-    : readFileSync(asset.path);
-  const dimensions = readImageDimensionsFromBytes(bytesOrText);
+  const dimensions = asset.kind === 'data_uri'
+    ? readDataUriDimensions(asset.dataUri)
+    : readImageDimensionsFromBytes(readFileSync(asset.path));
   if (!dimensions) {
     throw new Error('Slides image dimensions could not be resolved from the image bytes.');
   }
@@ -104,12 +103,7 @@ function withSourceCrop(box: Box, source: NormalizedImageRect): PptxImageFitOpti
   };
 }
 
-interface DecodedDataUri {
-  readonly mediaType: string;
-  readonly payload: Buffer | string;
-}
-
-function decodeDataUri(dataUri: string): DecodedDataUri {
+function readDataUriDimensions(dataUri: string): ImageDimensions | null {
   if (!dataUri.startsWith('data:')) throw new Error('Slides image data URI is invalid.');
   const comma = dataUri.indexOf(',');
   if (comma <= 5) throw new Error('Slides image data URI is invalid.');
@@ -117,26 +111,24 @@ function decodeDataUri(dataUri: string): DecodedDataUri {
   const mediaType = header[0]?.toLowerCase() ?? '';
   const payload = dataUri.slice(comma + 1);
   if (header.slice(1).some((part) => part.toLowerCase() === 'base64')) {
-    const bytes = Buffer.from(payload.replace(/\s/gu, ''), 'base64');
-    return {
-      mediaType,
-      payload: mediaType === 'image/svg+xml' ? bytes.toString('utf8') : bytes,
-    };
+    // 常见照片的尺寸在文件头。先解码 3 KiB；带长 EXIF/ICC 的 JPEG 仍读取完整标记链。
+    if (mediaType !== 'image/svg+xml' && payload.length > 4096) {
+      const prefix = Buffer.from(payload.slice(0, 4096), 'base64');
+      const dimensions = readRasterImageDimensions(prefix);
+      if (dimensions) return dimensions;
+    }
+    const bytes = Buffer.from(payload, 'base64');
+    return mediaType === 'image/svg+xml' ? readSvgDimensions(bytes.toString('utf8')) : readImageDimensionsFromBytes(bytes);
   }
-  return { mediaType, payload: decodeURIComponent(payload) };
+  return readSvgDimensions(decodeURIComponent(payload));
 }
 
-function readImageDimensionsFromBytes(bytesOrText: DecodedDataUri | Buffer): ImageDimensions | null {
-  if (typeof bytesOrText === 'object' && 'payload' in bytesOrText) {
-    return typeof bytesOrText.payload === 'string'
-      ? readSvgDimensions(bytesOrText.payload)
-      : readImageDimensionsFromBytes(bytesOrText.payload);
-  }
-  const text = bytesOrText.subarray(0, 512).toString('utf8').trimStart();
-  if (text.startsWith('<svg')) return readSvgDimensions(bytesOrText.toString('utf8'));
-  return readPngDimensions(bytesOrText)
-    ?? readJpegDimensions(bytesOrText)
-    ?? readWebpDimensions(bytesOrText);
+function readImageDimensionsFromBytes(bytes: Buffer): ImageDimensions | null {
+  const text = bytes.subarray(0, 512).toString('utf8').trimStart();
+  if (text.startsWith('<svg')) return readSvgDimensions(bytes.toString('utf8'));
+  return readPngDimensions(bytes)
+    ?? readJpegDimensions(bytes)
+    ?? readWebpDimensions(bytes);
 }
 
 /** 只认 PNG/JPEG/WebP 位图头；SVG 是矢量，不参与像素清晰度判断。截断的字节读不到尺寸时返回 null。 */

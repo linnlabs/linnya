@@ -1,5 +1,4 @@
-import type JSZip from 'jszip';
-import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
+import type { Document } from '@xmldom/xmldom';
 
 interface ShapeTextAutofitEntry {
   readonly marker: string;
@@ -42,36 +41,24 @@ export function registerShapeTextAutofit(
 }
 
 /** PptxGenJS 仅输出空 normAutofit；Office 首次打开不会代为计算缩字结果。 */
-export async function applyShapeTextAutofit(
-  zip: JSZip,
-  plan: ShapeTextAutofitPlan | undefined
-): Promise<boolean> {
-  if (!plan || plan.slides.size === 0) return false;
-  for (const [index, entries] of plan.slides) {
-    const path = `ppt/slides/slide${index + 1}.xml`;
-    const file = zip.file(path);
-    if (!file) throw new Error(`Shape text autofit 缺少 ${path}`);
-    const doc = new DOMParser().parseFromString(await file.async('text'), 'application/xml');
-    const shapes = Array.from(doc.getElementsByTagName('p:sp'));
-    for (const entry of entries) {
-      const shape = shapes.find(
-        shape => shape.getElementsByTagName('p:cNvPr')[0]?.getAttribute('name') === entry.marker
+export function applyShapeTextAutofit(doc: Document, entries: readonly ShapeTextAutofitEntry[]): void {
+  const shapes = Array.from(doc.getElementsByTagName('p:sp'));
+  for (const entry of entries) {
+    const shape = shapes.find(
+      shape => shape.getElementsByTagName('p:cNvPr')[0]?.getAttribute('name') === entry.marker
+    );
+    const nonVisual = shape?.getElementsByTagName('p:cNvPr')[0];
+    const autofit = shape?.getElementsByTagName('a:normAutofit')[0];
+    const layout = entry.layout;
+    if (!nonVisual || !autofit) throw new Error(`Shape text autofit 无法匹配 ${entry.marker}`);
+    if (layout.fontScale < 1)
+      autofit.setAttribute('fontScale', String(Math.round(layout.fontScale * 100_000)));
+    if (layout.lineSpacingReduction > 0)
+      autofit.setAttribute(
+        'lnSpcReduction',
+        String(Math.round(layout.lineSpacingReduction * 100_000))
       );
-      const nonVisual = shape?.getElementsByTagName('p:cNvPr')[0];
-      const autofit = shape?.getElementsByTagName('a:normAutofit')[0];
-      const layout = entry.layout;
-      if (!nonVisual || !autofit) throw new Error(`Shape text autofit 无法匹配 ${entry.marker}`);
-      if (layout.fontScale < 1)
-        autofit.setAttribute('fontScale', String(Math.round(layout.fontScale * 100_000)));
-      if (layout.lineSpacingReduction > 0)
-        autofit.setAttribute(
-          'lnSpcReduction',
-          String(Math.round(layout.lineSpacingReduction * 100_000))
-        );
-      // Paint 后处理还需要原 marker；没有 Paint 的对象恢复常规名称。
-      nonVisual.setAttribute('name', entry.originalName ?? `Shape ${nonVisual.getAttribute('id')}`);
-    }
-    zip.file(path, new XMLSerializer().serializeToString(doc));
+    // Paint 后处理还需要原 marker；没有 Paint 的对象恢复常规名称。
+    nonVisual.setAttribute('name', entry.originalName ?? `Shape ${nonVisual.getAttribute('id')}`);
   }
-  return true;
 }

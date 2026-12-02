@@ -4,7 +4,7 @@
 
 ## 当前范围
 
-当前已把 `deck.js` TypeScript typecheck、Flex/Yoga compose/layout 与 PptxGenJS PPTX 物化从 App Server / Electron Main 调用线程迁入单一长期 `worker_threads` Worker。生产 coordinator 只能通过 `PresentationBuildExecutionPort` 请求可信构建；CLI 和直接构造的测试 coordinator 可显式使用 in-process adapter，因为它们不和桌面 UI 共用事件循环。App Server 的 PPTX 回读仍使用 JSZip/XML parser，这是查询能力的独立依赖，不代表物化逻辑回到入口。
+当前已把 `deck.js` TypeScript typecheck、Flex/Yoga compose/layout 与 PptxGenJS PPTX 物化从 App Server / Electron Main 调用线程迁入按需复用的单一 `worker_threads` Worker。生产 coordinator 只能通过 `PresentationBuildExecutionPort` 请求可信构建；CLI 和直接构造的测试 coordinator 可显式使用 in-process adapter，因为它们不和桌面 UI 共用事件循环。App Server 的 PPTX 回读仍使用 JSZip/XML parser，这是查询能力的独立依赖，不代表物化逻辑回到入口。
 
 作者 `deck.js` 仍由 Profiled Code Sandbox 执行；它产生的严格 JSON compose DTO 才进入可信构建 Worker。Worker 不执行作者代码。Direct compose 在 Worker 校验后保持公开输入形态；Flex compose 在 Worker 完成 Yoga 编译，App Server 通过专用可信结果读取器复验并保留 text wrap、SVG 中间态和 generated layout constraint evidence。普通 deck.js 输入不能伪造这些内部编译事实。
 
@@ -19,7 +19,7 @@ PPTX 物化前的数据库、Workspace、图片授权、本地图片读取与 SV
 
 ## 生命周期与容量
 
-- Worker 在第一次 typecheck、compose/layout 或 PPTX materialize 时惰性启动；同一 Slides runtime 只创建一个。
+- Worker 在第一次 typecheck、compose/layout 或 PPTX materialize 时惰性启动；队列清空后计时，空闲 5 分钟即销毁线程。退出期间到达的请求等待旧线程结束再冷启动，运行中的请求不计入空闲时间。
 - 同时只执行 1 个请求，最多等待 2 个；满额立即产生 `slides.environment.build_executor_busy`，不建立全局队列。
 - startup deadline 为 10 秒；typecheck 与 compose/layout deadline 为 15 秒，PPTX materialize deadline 为 60 秒。超时或 crash 会失败当前和已接纳的等待请求，不透明重放；之后新的用户请求可创建新 generation。
 - 插件停用和 App shutdown 必须等待 `close()` 终止 Worker。Worker 不打开数据库、不写 Workspace，也不创建 GUI、BrowserWindow 或 App identity。

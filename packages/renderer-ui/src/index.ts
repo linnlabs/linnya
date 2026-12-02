@@ -100,6 +100,7 @@ export {
   useImagePreviewSource,
   useModalFocus,
   useModalOverlay,
+  useModalPresence,
 } from './features/overlays';
 export type {
   AlertDialogProps,
@@ -112,11 +113,23 @@ export type {
   ModalLayer,
   ModalOverlayControls,
   ModalOverlayOptions,
+  ModalPresence,
   ModalProps,
   ModalScrollMode,
   ModalSlots,
   RendererUiOverlayLayer,
 } from './features/overlays';
+export { DataGrid, parseTabularText } from './features/data-grid';
+export type {
+  DataGridCellAddress,
+  DataGridColumn,
+  DataGridExposed,
+  DataGridPasteBlock,
+  DataGridProps,
+  DataGridRow,
+  DataGridSlots,
+  DataGridValueKind,
+} from './features/data-grid';
 export type {
   CustomSelectClassNames,
   CustomSelectInlineNumberConfirm,

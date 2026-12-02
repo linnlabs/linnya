@@ -1,7 +1,4 @@
-import JSZip from 'jszip';
 import {
-  DOMParser,
-  XMLSerializer,
   type Document as XmlDocument,
   type Element as XmlElement,
 } from '@xmldom/xmldom';
@@ -11,36 +8,16 @@ const GRADIENT_MARKER_PREFIX = 'linnya-gradient:';
 const GRADIENT_SHAPE_NAME = 'Linnya Gradient Shape';
 const OOXML_ANGLE_UNIT = 60_000;
 
-const parser = new DOMParser();
-const serializer = new XMLSerializer();
-
 export function createGradientFillMarker(gradient: SlideBackgroundGradient): string {
   return `${GRADIENT_MARKER_PREFIX}${encodeURIComponent(JSON.stringify(gradient))}`;
 }
 
-export async function applyPptxGradientFills(zip: JSZip): Promise<boolean> {
-  const slideFiles = Object.keys(zip.files).filter((file) => /^ppt\/slides\/slide\d+\.xml$/.test(file));
-  let mutated = false;
-
-  for (const path of slideFiles) {
-    const file = zip.file(path);
-    if (!file) continue;
-
-    const xml = await file.async('text');
-    // 新稿通过 Paint plan 写渐变。旧稿可能把标记写成字符引用（如 &#58;），需由 XML 解析器还原。
-    if (!xml.includes(GRADIENT_MARKER_PREFIX) && !xml.includes('&#') && !xml.includes('<!DOCTYPE')) continue;
-    const doc = parser.parseFromString(xml, 'application/xml');
-    const changed = applyGradientFillsToSlideDocument(doc);
-    if (!changed) continue;
-
-    zip.file(path, serializer.serializeToString(doc));
-    mutated = true;
-  }
-
-  return mutated;
+/** 旧稿可能用字符引用或实体拼写 marker，需交给 XML 解析器识别。 */
+export function mayContainGradientMarker(xml: string): boolean {
+  return xml.includes(GRADIENT_MARKER_PREFIX) || xml.includes('&#') || xml.includes('<!DOCTYPE');
 }
 
-function applyGradientFillsToSlideDocument(doc: XmlDocument): boolean {
+export function applyGradientFillsToSlideDocument(doc: XmlDocument): boolean {
   const shapes = [
     ...Array.from(doc.getElementsByTagName('p:sp')),
     ...Array.from(doc.getElementsByTagName('sp')),

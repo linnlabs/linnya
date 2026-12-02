@@ -141,6 +141,45 @@ describe('createWorkerPresentationBuildExecution', () => {
     expect(transport.terminate).toHaveBeenCalledOnce();
   });
 
+  it('waits for the idle worker to exit before starting queued work on a fresh generation', async () => {
+    vi.useFakeTimers();
+    const first = new FakeBuildWorkerTransport();
+    const second = new FakeBuildWorkerTransport();
+    const exit = Promise.withResolvers<number>();
+    first.terminate.mockReturnValue(exit.promise);
+    const factory = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(second);
+    const runtime = createWorkerPresentationBuildExecution({ workerPath: 'test', idleTimeoutMs: 300, createTransport: factory });
+    try {
+      const cold = runtime.typecheckCodegenSource('cold');
+      first.emitReady();
+      await vi.advanceTimersByTimeAsync(0);
+      first.completeNext();
+      await cold;
+      await vi.advanceTimersByTimeAsync(299);
+      const warm = runtime.typecheckCodegenSource('warm');
+      await vi.advanceTimersByTimeAsync(301);
+      expect(first.terminate).not.toHaveBeenCalled();
+      first.completeNext();
+      await warm;
+      await vi.advanceTimersByTimeAsync(300);
+      expect(first.terminate).toHaveBeenCalledOnce();
+      const restarted = runtime.typecheckCodegenSource('restart');
+      expect(factory).toHaveBeenCalledTimes(1);
+      first.crash();
+      exit.resolve(0);
+      await vi.advanceTimersByTimeAsync(0);
+      second.emitReady();
+      await vi.advanceTimersByTimeAsync(0);
+      second.completeNext();
+      await expect(restarted).resolves.toMatchObject({ ok: true });
+    } finally {
+      exit.resolve(0);
+      await runtime.close();
+      vi.useRealTimers();
+    }
+    await expect(runtime.typecheckCodegenSource('closed')).rejects.toMatchObject({ kind: 'closed' });
+  });
+
   it('dispatches compose/layout work through the same bounded worker owner', async () => {
     const transport = new FakeBuildWorkerTransport();
     const runtime = createWorkerPresentationBuildExecution({

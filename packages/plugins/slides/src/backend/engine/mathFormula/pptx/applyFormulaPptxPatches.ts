@@ -1,12 +1,10 @@
-import JSZip from 'jszip';
 import {
   DOMParser,
-  XMLSerializer,
   type Document as XmlDocument,
   type Element as XmlElement,
 } from '@xmldom/xmldom';
 import { MathFormulaCompileError } from '../definitions/MathFormulaCompileError';
-import type { FormulaPptxPatchPlan, FormulaPptxPatchPlanEntry } from './formulaPptxPlan';
+import type { FormulaPptxPatchPlanEntry } from './formulaPptxPlan';
 
 const PRESENTATION_NS = 'http://schemas.openxmlformats.org/presentationml/2006/main';
 const DRAWING_NS = 'http://schemas.openxmlformats.org/drawingml/2006/main';
@@ -15,29 +13,15 @@ const A14_NS = 'http://schemas.microsoft.com/office/drawing/2010/main';
 const MC_NS = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
 
 const parser = new DOMParser();
-const serializer = new XMLSerializer();
 
-export async function applyFormulaPptxPatches(
-  zip: JSZip,
-  plan: FormulaPptxPatchPlan | undefined,
-): Promise<boolean> {
-  if (!plan || plan.entries.length === 0) return false;
-  const bySlide = groupBySlide(plan.entries);
-  for (const [slideIndex, entries] of bySlide) {
-    const path = `ppt/slides/slide${slideIndex + 1}.xml`;
-    const file = zip.file(path);
-    if (!file) fail(`公式所在页面不存在：${slideIndex + 1}。`);
-    const doc = parser.parseFromString(await file.async('text'), 'application/xml');
-    for (const markerEntries of groupByObjectName(entries).values()) {
-      const first = markerEntries[0];
-      if (!first) continue;
-      if (first.mode === 'block') applyBlockEntry(doc, first);
-      else applyInlineEntries(doc, markerEntries);
-    }
-    validateSlideFormulaProjection(doc, entries);
-    zip.file(path, serializer.serializeToString(doc));
+export function applyFormulaPptxPatches(doc: XmlDocument, entries: readonly FormulaPptxPatchPlanEntry[]): void {
+  for (const markerEntries of groupByObjectName(entries).values()) {
+    const first = markerEntries[0];
+    if (!first) continue;
+    if (first.mode === 'block') applyBlockEntry(doc, first);
+    else applyInlineEntries(doc, markerEntries);
   }
-  return true;
+  validateSlideFormulaProjection(doc, entries);
 }
 
 function applyBlockEntry(doc: XmlDocument, entry: FormulaPptxPatchPlanEntry): void {
@@ -218,16 +202,6 @@ function directChildren(parent: XmlElement, tagName: string): XmlElement[] {
 
 function firstDescendant(root: XmlDocument | XmlElement, tagName: string): XmlElement | null {
   return root.getElementsByTagName(tagName).item(0);
-}
-
-function groupBySlide(entries: readonly FormulaPptxPatchPlanEntry[]): Map<number, FormulaPptxPatchPlanEntry[]> {
-  const result = new Map<number, FormulaPptxPatchPlanEntry[]>();
-  for (const entry of entries) {
-    const group = result.get(entry.slideIndex) ?? [];
-    group.push(entry);
-    result.set(entry.slideIndex, group);
-  }
-  return result;
 }
 
 function groupByObjectName(

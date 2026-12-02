@@ -2,6 +2,12 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.20.0 - 2026-12-02
+
+- 新增 `DataGrid`：可直接编辑的行列数据表格（表头、第一列与数据格都是输入框；Enter / 方向键在格子间移动；从表格软件粘贴整块）。受控组件，增删行列与粘贴以事件交给调用方；新增纯函数 `parseTabularText` 与类型 `DataGridCellAddress`、`DataGridColumn`、`DataGridExposed`、`DataGridPasteBlock`、`DataGridProps`、`DataGridRow`、`DataGridSlots`、`DataGridValueKind`，以及共享文案 `shared.dataGrid.*`。
+- `Modal` 挂载时已可见也播放进场（此前只有 `isVisible` 从 false 变 true 才有），离场结束发出新事件 `after-leave`。新增 `useModalPresence(source)` 与类型 `ModalPresence`：按某个值挂载的弹窗关闭后把值保留到离场结束，离场动画因此能播放。
+- 现有 `^3.0.0` 插件保持兼容；一直以可见状态挂载 `Modal` 的插件会多出进场动画。
+
 ## 3.19.0 - 2026-12-02
 
 - 新增图标 `HistoryAddIcon`（记录一个版本），以及八种图表类型各自的图标：`ChartBarIcon`、`ChartLineIcon`、`ChartAreaIcon`、`ChartPieIcon`、`ChartDoughnutIcon`、`ChartScatterIcon`、`ChartRadarIcon`、`ChartComboIcon`。母版都在设计库，规格与既有图标相同。

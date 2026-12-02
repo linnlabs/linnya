@@ -225,7 +225,8 @@ describe('ModelVisibilitySettingsSection 供应商编辑与删除', () => {
       api_key: 'rotated-key',
     });
     expect(mocks.loadModelPicker).toHaveBeenCalled();
-    expect(document.querySelector('.direct-provider-credential-content')).toBeNull();
+    // 弹窗关闭后先播放离场动画，结束才卸载内容。
+    await vi.waitFor(() => expect(document.querySelector('.direct-provider-credential-content')).toBeNull());
   });
 
   it('凭据失效时把更新 Key 作为首选恢复操作，同时保留删除', async () => {
@@ -288,7 +289,7 @@ describe('ModelVisibilitySettingsSection 供应商编辑与删除', () => {
       base_url: 'https://relay-2.example.com/v1',
     });
     expect(mocks.refreshModelCatalog).toHaveBeenCalledOnce();
-    expect(document.querySelector('.provider-connection-edit-content')).toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('.provider-connection-edit-content')).toBeNull());
   });
 
   it('自定义供应商编辑失败时保留弹窗并展示 Host 错误', async () => {

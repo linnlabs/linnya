@@ -133,8 +133,8 @@ export class StructuredCompiler {
       );
     }
 
-    const result = await pptx.write({ outputType: 'nodebuffer' });
-    return this.sanitizer.sanitize(Buffer.from(result as ArrayBuffer), {
+    const zip = await pptx.write({ outputType: 'jszip' });
+    return this.sanitizer.finishGeneratedPackage(zip, {
       paintPlan,
       formulaPlan,
       chartPlan,

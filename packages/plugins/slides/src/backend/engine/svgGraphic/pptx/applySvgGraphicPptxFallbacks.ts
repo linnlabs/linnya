@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import type JSZip from 'jszip';
 import {
-  DOMParser,
   type Document as XmlDocument,
   type Element as XmlElement,
 } from '@xmldom/xmldom';
@@ -9,38 +8,15 @@ import { SvgGraphicMaterializationError } from '../definitions/svgGraphicMateria
 import type { SvgGraphicPptxFallbackPlanEntry } from './svgGraphicPptxPlan';
 import { resolvePptxPartTarget } from '../../pptx/pptxPartPath';
 
-const parser = new DOMParser();
-
-/** 用真实透明 PNG 替换 PptxGenJS 的固定占位图，并验证 SVG/PNG 双 relationship。 */
-export async function applySvgGraphicPptxFallbacks(
+/** 保留每个占位的身份，跨页相同目标只能接收相同的 PNG。 */
+export async function applySvgGraphicPptxFallback(
   zip: JSZip,
-  entries: readonly SvgGraphicPptxFallbackPlanEntry[] | undefined,
-): Promise<boolean> {
-  if (!entries || entries.length === 0) return false;
-
-  await assertPngAndSvgContentTypes(zip);
-  const assignedFallbackHashes = new Map<string, string>();
-  for (const entry of entries) {
-    await applyEntry(zip, entry, assignedFallbackHashes);
-  }
-  return true;
-}
-
-async function applyEntry(
-  zip: JSZip,
+  slidePath: string,
+  slideDoc: XmlDocument,
+  relsDoc: XmlDocument,
   entry: SvgGraphicPptxFallbackPlanEntry,
   assignedFallbackHashes: Map<string, string>,
 ): Promise<void> {
-  const slidePath = `ppt/slides/slide${entry.slideNumber}.xml`;
-  const slideFile = zip.file(slidePath);
-  const relsFile = zip.file(
-    `ppt/slides/_rels/slide${entry.slideNumber}.xml.rels`,
-  );
-  if (!slideFile || !relsFile) {
-    failEmbedding(`Missing slide package parts for ${entry.objectName}.`);
-  }
-
-  const slideDoc = parser.parseFromString(await slideFile.async('text'), 'application/xml');
   const picture = findPictureByName(slideDoc, entry.objectName);
   if (!picture) {
     failEmbedding(`Missing SVG picture ${entry.objectName}.`);
@@ -55,7 +31,6 @@ async function applyEntry(
     failEmbedding(`SVG picture ${entry.objectName} does not contain distinct SVG and PNG relationships.`);
   }
 
-  const relsDoc = parser.parseFromString(await relsFile.async('text'), 'application/xml');
   const relationships = readRelationshipTargets(relsDoc);
   const fallbackTarget = relationships.get(fallbackRelationshipId);
   const svgTarget = relationships.get(svgRelationshipId);
@@ -86,10 +61,7 @@ async function applyEntry(
   zip.file(fallbackPath, entry.fallbackPngBytes);
 }
 
-async function assertPngAndSvgContentTypes(zip: JSZip): Promise<void> {
-  const file = zip.file('[Content_Types].xml');
-  if (!file) failEmbedding('PPTX package is missing [Content_Types].xml.');
-  const doc = parser.parseFromString(await file.async('text'), 'application/xml');
+export function assertPngAndSvgContentTypes(doc: XmlDocument): void {
   const defaults = elementsByLocalName(doc, 'Default');
   const mediaTypes = new Map<string, string>();
   for (const element of defaults) {

@@ -92,7 +92,8 @@
         />
       </div>
     </div>
-    <SkillDetailModal v-if="detail" />
+    <!-- 弹窗自己按 detail 决定显示与离场，常驻挂载才能播放离场动画。 -->
+    <SkillDetailModal />
   </SettingsPage>
 </template>
 <script setup lang="ts">

@@ -59,6 +59,12 @@ export class PreparedDeckAssembler {
         options?.assetContext
       );
     }
+    await prefetchPptxImages(materializedDeckSpec);
+    return this.assemblePrepared(materializedDeckSpec, options);
+  }
+
+  /** Worker 已收到经过预算与来源校验的内联稿，可直接读取图片表里的字符串。 */
+  async assemblePrepared(materializedDeckSpec: DeckSpec, options: DeckAssembleOptions & { readonly shapeTextAutofit: ShapeTextAutofitLayouts }): Promise<Buffer> {
     const svgAssets = this.svgGraphicAssetResolver
       ? await resolveSvgGraphicAssets(
         materializedDeckSpec,
@@ -66,7 +72,6 @@ export class PreparedDeckAssembler {
         options?.assetContext,
       )
       : new Map();
-    await prefetchPptxImages(materializedDeckSpec);
 
     const hasFreeform = materializedDeckSpec.slides.some(s => s.spec.type === 'freeform');
     const hasSvgGraphic = svgAssets.size > 0;
@@ -152,20 +157,12 @@ export class PreparedDeckAssembler {
       structuredSlideCount,
       freeformSlideCount,
     });
-    const result = await pptx.write({ outputType: 'nodebuffer' });
-    const rawBuffer = Buffer.isBuffer(result) ? result : Buffer.from(result as ArrayBuffer);
+    const zip = await pptx.write({ outputType: 'jszip' });
     this.logger?.debug('slides.assembly.write_completed', {
       title: materializedDeckSpec.title,
-      resultType: Buffer.isBuffer(result)
-        ? 'Buffer'
-        : result instanceof Uint8Array
-          ? 'Uint8Array'
-          : result instanceof ArrayBuffer
-            ? 'ArrayBuffer'
-            : typeof result,
-      rawBufferBytes: rawBuffer.length,
+      packagePartCount: Object.keys(zip.files).length,
     });
-    const sanitizedBuffer = await this.sanitizer.sanitize(rawBuffer, {
+    const sanitizedBuffer = await this.sanitizer.finishGeneratedPackage(zip, {
       paintPlan,
       declaredThemeFonts: materializedDeckSpec.theme?.fonts,
       svgGraphicFallbacks: svgGraphicPptxPlan?.fallbackEntries,

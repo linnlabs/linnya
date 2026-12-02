@@ -27,6 +27,8 @@ pnpm run dev:electron
 
 `pnpm-lock.yaml` 是根工作区唯一依赖锁文件。不要在根目录或 workspace package 中运行 `npm install`，也不要提交 `node_modules`、WASM 生成目录、构建产物或本地凭据文件。
 
+Windows CI 在安装依赖前设置 `npm_config_package_import_method=copy`。这保留 pnpm store 缓存，同时让工作目录中的依赖拥有独立文件身份。Canvas 类型检查和 Vite 制品测试读取真实路径时，可以保留包内的文件名和扩展名。该设置也适用于同一作业中的隔离制品安装。
+
 合并或拉取改了依赖的提交后要在该工作目录重新 `pnpm install --frozen-lockfile`。`pnpm-workspace.yaml` 设了
 `verifyDepsBeforeRun: error`：依赖与 lockfile 不一致时，`pnpm run` / `pnpm exec` 直接以
 `ERR_PNPM_VERIFY_DEPS_BEFORE_RUN` 失败。加 `-s` 时 pnpm 会连这条提示一起吞掉，只剩退出码 1，

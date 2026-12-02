@@ -1,4 +1,7 @@
 import JSZip from 'jszip';
+import { DOMParser } from '@xmldom/xmldom';
+import { createPptxDocument } from '../createPptxDocument.cjs';
+import { resolvePptxPartTarget } from '../pptxPartPath';
 import { describe, expect, it } from 'vitest';
 import { PptxPackageSanitizer } from '../PptxPackageSanitizer';
 import type { PptxPaintWarning } from '../../visual/pptxPaintPostProcessor';
@@ -291,4 +294,47 @@ describe('PptxPackageSanitizer media of generated decks', () => {
     const layoutRels = await zip.file('ppt/slideLayouts/_rels/slideLayout1.xml.rels')!.async('text');
     expect(layoutRels).toContain('Target="../media/image-1-1.jpeg"');
   });
+});
+
+// 同一份作者文稿可反复导出；首次写入的关系和再次写出的关系必须都能解析到原图。
+it('shares raster parts across slides before archiving and preserves subsequent exports', async () => {
+  const pptx = createPptxDocument();
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==';
+  for (let page = 0; page < 2; page++) {
+    const slide = pptx.addSlide();
+    for (let i = 0; i < 2; i++) slide.addImage({ data: `data:image/png;base64,${png}`, x: i, y: page, w: 1, h: 1 });
+  }
+  const sanitizer = new PptxPackageSanitizer();
+  for (let save = 0; save < 2; save++) {
+    const parts = await pptx.write({ outputType: 'jszip' });
+    expect(parts.file(/^ppt\/media\/[^/]+$/)).toHaveLength(1);
+    const saved = await JSZip.loadAsync(await sanitizer.finishGeneratedPackage(parts, { dedupeMedia: true }));
+    for (let page = 1; page <= 2; page++) {
+      const xml = await saved.file(`ppt/slides/_rels/slide${page}.xml.rels`)!.async('text');
+      const rels = Array.from(new DOMParser().parseFromString(xml, 'application/xml').getElementsByTagName('Relationship'));
+      const images = rels.filter(r => r.getAttribute('Type')?.endsWith('/image'));
+      expect(images).toHaveLength(2);
+      for (const rel of images) {
+        const path = resolvePptxPartTarget(`ppt/slides/slide${page}.xml`, rel.getAttribute('Target')!);
+        expect(await saved.file(path)?.async('base64')).toBe(png);
+      }
+    }
+  }
+});
+
+it('repairs generated IDs and language on the same page without altering attribute text', async () => {
+  const zip = new JSZip();
+  zip.file('[Content_Types].xml', '<Types/>');
+  const path = 'ppt/slides/slide1.xml';
+  const xml = `<sld xmlns='http://schemas.openxmlformats.org/presentationml/2006/main'>
+    <cNvPr id='6'/><cNvPr id='6'/><r xmlns='http://schemas.openxmlformats.org/drawingml/2006/main'>
+    <rPr lang='en-US' altLang='fr-FR' note='x > y lang="en-US"'/><t>&#x4e2d;</t></r></sld>`;
+  zip.file(path, xml);
+  const saved = await JSZip.loadAsync(await new PptxPackageSanitizer().finishGeneratedPackage(zip, {
+    markEastAsianRunLanguage: true, renumberObjectIds: true,
+  }));
+  const doc = new DOMParser().parseFromString(await saved.file(path)!.async('text'), 'application/xml');
+  expect(Array.from(doc.getElementsByTagName('cNvPr'), el => el.getAttribute('id'))).toEqual(['1', '2']);
+  const run = doc.getElementsByTagName('rPr')[0];
+  expect(['lang', 'altLang', 'note'].map(attr => run.getAttribute(attr))).toEqual(['zh-CN', 'fr-FR', 'x > y lang="en-US"']);
 });

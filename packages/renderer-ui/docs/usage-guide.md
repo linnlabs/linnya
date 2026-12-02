@@ -55,7 +55,8 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 | 开关 | `@linnya/renderer-ui` 的 `Switch` | 二元受控开关，发出请求后继续显示 `modelValue`，由业务层确认是否切换。 |
 | 分段标签页 | `@linnya/renderer-ui` 的 `SegmentedTabs` | 轻量模式切换、筛选 tab。 |
 | 标签/实体 chip | `@linnya/renderer-ui` 的 `TagChip` | 支持图标、关闭按钮、可选颜色和明确节点的 `classNames`。 |
-| 模态框 | `@linnya/renderer-ui` 的 `Modal` | 标准居中弹窗，支持明确的滚动职责、固定 footer、尺寸和关闭行为配置。 |
+| 模态框 | `@linnya/renderer-ui` 的 `Modal` | 标准居中弹窗，支持明确的滚动职责、固定 footer、尺寸和关闭行为配置。按某个值挂载的弹窗用 `useModalPresence`（见“模态框的显示与卸载”）。 |
+| 数据表格 | `@linnya/renderer-ui` 的 `DataGrid` | 可直接编辑的行列数据（图表数据、简单数值表）：表头与第一列可编辑，键盘移动，整块粘贴；受控，增删与粘贴以事件交给调用方。 |
 | 确认/提醒对话框 | `@linnya/renderer-ui` 的 `AlertDialog` | 基于 `Modal` 和 `ActionButtons` 的通用确认框。 |
 | 图片预览 | `@linnya/renderer-ui` 的 `ImagePreviewModal` | 全屏图片预览；业务占位内容走 slot，节点样式扩展走 `classNames`；传入 `sourceElement`（用 `useImagePreviewSource()` 在点击处记录缩略图）时从缩略图展开。 |
 | 可拖拽面板 | `@linnya/renderer-ui` 的 `DraggablePanel` | 编辑器/画布内浮层，支持拖拽和可选 resize；业务内部节点样式通过 `classNames` 扩展。 |
@@ -419,6 +420,21 @@ textarea、下拉列表、代码块、小型面板内容等局部滚动区域，
 `AlertDialog`；它会通过 `Modal` 的 `layer="alert"` 稳定显示在发起方之上，不能依赖
 Teleport 到 `body` 后的 DOM 顺序。普通业务代码不要自行设置弹窗 `z-index`；跨 owner 层级由
 `@linnya/renderer-ui` 的 `--linnya-ui-layer-*` token 与 `rendererUiOverlayLayer()` 共同拥有。
+
+## 模态框的显示与卸载
+
+`Modal` 的进场与离场都由 `isVisible` 的变化驱动：挂载时已可见会播放进场（`appear`），`isVisible` 变为
+`false` 时播放离场，结束后发出 `after-leave`。**不要**写成 `:is-visible="true"` 再由外层 `v-if` 挂载与卸载：
+卸载会把 Teleport 里的内容立即移除，离场动画没有机会播放。
+
+弹窗由一个“可能为空”的值驱动时（正在编辑的条目、正在看的文档），用 `useModalPresence(source)`：
+
+- `retained`：作为挂载条件与弹窗数据（`v-if="retained"`），值变空后保留到离场结束；
+- `visible`：传给弹窗的 `isVisible`；
+- `onAfterLeave`：绑到弹窗的 `after-leave`，离场结束才放下保留的值。
+
+弹窗内部草稿只在打开时初始化的，给每次打开一个新编号并作为 `key`，离场途中再次打开会换一份新草稿。
+内容来自共享 store、关闭时会被清空的弹窗，在弹窗内部对 store 里的值调用 `useModalPresence`，渲染保留的值。
 
 ## 模态框内容与滚动
 
