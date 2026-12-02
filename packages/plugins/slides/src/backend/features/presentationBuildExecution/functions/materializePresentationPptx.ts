@@ -60,7 +60,7 @@ export async function materializePresentationPptx(
     logger,
     svgAssetResolver,
     svgFallbackRasterizer,
-  ).assemble(input.deckSpec, { shapeTextAutofit: input.shapeTextAutofit });
+  ).assemblePrepared(input.deckSpec, { shapeTextAutofit: input.shapeTextAutofit });
   return toExactArrayBuffer(buffer);
 }
 

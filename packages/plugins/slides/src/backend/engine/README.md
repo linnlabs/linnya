@@ -93,7 +93,7 @@ PresentationInfo 或 RenderModel
 - 清理器逐个处理 slide、notes、layout 和 master。编号、缩字、填充、公式、图表和东亚语言在同一棵页面 DOM 上按顺序更新，脏页最后写回一次。每页的图表和 SVG 共享该页的关系表，兜底图写完才按最终字节合并媒体。
 - 新稿的渐变通过 Paint plan 写入。旧渐变兼容步骤仅对可能含旧标记的页面解析 XML。带数字字符引用或文档类型声明的页面交由原解析器识别，保留历史形状的原生渐变。
 - 对象编号（`cNvPr/@id`）同样分两路，实现在 `pptx/objectIds.ts`：生成稿路径（同上三个入口）打开 `renumberObjectIds`，把每个 part 重排成 1..n；`PatchCompiler` 不打开，导入稿保持作者原有编号，只给同一 part 内冲突或缺失的对象分配最大编号之后的新编号（`mc:Fallback` 与 `mc:Choice` 同号合法，不算冲突）。连接线（`a:stCxn`/`a:endCxn`）、动画（`p:spTgt`/`p:bldP` 的 `spid`）和批注锚点都按编号引用形状，导入稿重排会让它们指向别的形状。被改号的对象若属于同一整块（如粘贴来的组），块内连接线端点随之改写；块外引用（含 `p:timing`）无法判断指向哪个同号对象，不改。新增生成稿入口时同步打开，导入稿路径不得为了统一而打开。
-- 三个生成稿入口通过 CJS 写入器取得内存中的 JSZip，完成补丁后归档一次。写入器按扩展名与图片数据共享普通位图，保留各张图片的 relationship、裁切和位置。SVG 的 PNG 占位须分别保留到兜底图替换完成，再由 `pptx/dedupePptxMedia.ts` 按最终字节与扩展名合并。导入稿由 `PatchCompiler` 读取已有归档，保持作者媒体结构。
+- 三个生成稿入口通过 CJS 写入器取得内存中的 JSZip，完成补丁后归档一次。写入器按扩展名与图片数据共享普通位图，保留各张图片的 relationship、裁切和位置。Worker 直接读取已校验的物化 DTO；普通位图优先读取 3 KiB 文件头，尺寸标记较晚（例如长 EXIF）时再读取完整数据。SVG 的 PNG 占位须分别保留到兜底图替换完成，再由 `pptx/dedupePptxMedia.ts` 按最终字节与扩展名合并。导入稿由 `PatchCompiler` 读取已有归档，保持作者媒体结构。
 - 外阴影的 pt 直角偏移 → 极坐标、dist/dir/alpha 缺省与 `a:outerShdw` 构造只有 `visual/outerShadow.ts` 一份：PptxGenJS 属性（`mapShapeShadowToProps`）、导入稿 patch（`PatchXmlEditor`）和文字效果补丁（`pptxPaintPostProcessor`）都从这里取值，不在调用点各算一遍。
 - 文字效果只写 `opacity` 时，`pptxPaintPostProcessor` 保留 run 原有的纯色（sRGB 或主题色）并写 alpha。run 没有显式纯色填充时，颜色可能继承自段落、lstStyle、占位符或形状样式（如深色形状上的 `lt1`），不猜颜色：填充原样保留、不写 alpha，并经 `onWarning` 报告 `text_opacity_not_written`（`PreparedDeckAssembler` 转给 `logger.warn`；Worker 写内部 stderr，进程内走 `Logger`）。生成链路的 run 总带 sRGB，这条分支只在异常输入时出现。
 - PPTX 页面尺寸只消费 shared 已规范化的 `SlideLayout`。preset 保持原生 layout 名称；自定义尺寸按 EMU

@@ -59,6 +59,12 @@ export class PreparedDeckAssembler {
         options?.assetContext
       );
     }
+    await prefetchPptxImages(materializedDeckSpec);
+    return this.assemblePrepared(materializedDeckSpec, options);
+  }
+
+  /** Worker 已收到经过预算与来源校验的内联稿，可直接读取图片表里的字符串。 */
+  async assemblePrepared(materializedDeckSpec: DeckSpec, options: DeckAssembleOptions & { readonly shapeTextAutofit: ShapeTextAutofitLayouts }): Promise<Buffer> {
     const svgAssets = this.svgGraphicAssetResolver
       ? await resolveSvgGraphicAssets(
         materializedDeckSpec,
@@ -66,7 +72,6 @@ export class PreparedDeckAssembler {
         options?.assetContext,
       )
       : new Map();
-    await prefetchPptxImages(materializedDeckSpec);
 
     const hasFreeform = materializedDeckSpec.slides.some(s => s.spec.type === 'freeform');
     const hasSvgGraphic = svgAssets.size > 0;
