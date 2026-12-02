@@ -58,6 +58,7 @@
 - **`pnpm run guard:shared-implementations`**：名单里的本地重复定义只能出现在它的共享位置。每统一一样东西，就把对应写法加进[名单](../../scripts/guards/shared-implementations/definitions/sharedImplementationRules.ts)；存量记在基线里，只许减少。除按明确符号、公式常量或专项语句匹配的规则外，`@linnya/foundation` 的五个原语（`isRecord`、`isObjectLike`、`clamp`、`sleep`、`errorToString`）同时按 AST 函数体结构识别换名同构的本地函数定义（同一函数同时命中名字与结构规则时只计一次）。需要保留更窄领域类型谓词或业务固定上下界/时长时，保留外层函数并将函数体改为委托调用对应原语；边界顺序无保证的反向 `Math.min(max, Math.max(min, v))`、可取消等待、翻译兜底错误文案不在此列。清掉存量后运行 `pnpm run guard:shared-implementations:update` 收紧基线。
 - 颜色公式也在这份名单里（`COLOR-*` 规则）：sRGB 传递函数常量、明度系数、OKLab / XYZ / CIELab / 色觉异常矩阵、HSL / HSV / OKLCH 互转、色相圆形平均和 ΔE 只能出现在 `packages/color-core/`。注释里写公式出处不算；需要的运算 color-core 没有时，加进 color-core 再用。
 - **前端组件与写事务 ESLint 门禁**：界面与插件渲染端绕开共享定位、下拉与选择器的已知模式（见 [Renderer UI 复用检查](../../packages/renderer-ui/README.md#消费端复用检查与例外)）以及工作区裸写事务（只读快照显式用 `.deferred()`）由 `pnpm run lint:code` 直接阻断；`pnpm run lint:style` 覆盖宿主与插件渲染端样式。
+- **`pnpm run guard:shared-capability-table`**：校验根目录 [AGENTS.md](../../AGENTS.md#8-常用共享能力要做什么--用哪个入口) 常驻短表中的模块路径、公开导出符号、CSS token 与文档锚点在源码真源和 `rendererUiRuntimeEntryCatalog.mjs` 中真实存在，控制 `AGENTS.md` 行数与单文件预算，并核对 [Renderer UI 组件家族对照表](../../packages/renderer-ui/docs/usage-guide.md#组件家族与防绕行对照表) 覆盖全部公开组件。
 - **`pnpm run diagnostic:reuse-candidates <baseRev> <headRev>`**：只读对比两个 Git 提交，列出改动文件里净增的原生控件、角色、动效特征与内联原语一行写法，附前端控件成对采用计数以及带花括号函数体（≥ 25 tokens）的跨文件完全相同新增清单（排除纯文件搬家，沙箱样张与开发脚本分列）。命令始终只读且正常退出，用于开发自查与定期审计，不写入本地 CI 回执。
 - 模块边界继续由现有各 `guard:*-boundary` 负责。
 

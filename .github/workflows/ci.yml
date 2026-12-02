@@ -56,6 +56,7 @@ jobs:
             guard:github-actions-pinned \
             guard:markdown-domain-boundary \
             guard:shared-implementations \
+            guard:shared-capability-table \
             guard:provider-package-boundary \
             guard:tool-directory-boundary \
             guard:dependency-license-evidence:public \
