@@ -210,19 +210,23 @@
         @update-success="handleModelDetailsSuccess"
       />
       <CustomApiProviderEditModal
-        v-if="editingCustomProvider"
-        :provider="editingCustomProvider"
+        v-if="customProviderShown"
+        :is-visible="customProviderVisible"
+        :provider="customProviderShown"
         @close="editingCustomProvider = null"
         @saved="handleCustomProviderSaved"
+        @after-leave="onCustomProviderAfterLeave"
       />
       <DirectProviderCredentialModal
-        v-if="replacingCredentialProvider"
+        v-if="credentialProviderShown"
+        :is-visible="credentialProviderVisible"
         :provider-connection-definition-id="
-          replacingCredentialProvider.providerConnectionDefinitionId
+          credentialProviderShown.providerConnectionDefinitionId
         "
-        :provider-name="replacingCredentialProvider.displayName"
+        :provider-name="credentialProviderShown.displayName"
         @close="replacingCredentialProvider = null"
         @saved="handleCredentialReplaced"
+        @after-leave="onCredentialProviderAfterLeave"
       />
     </template>
   </SettingsSection>
@@ -245,6 +249,7 @@ import {
   HoverTooltip,
   IconButton,
   Switch,
+  useModalPresence,
 } from '@linnya/renderer-ui';
 import { DeleteIcon, EditIcon, RefreshIcon } from '@linnya/renderer-ui/icons';
 import { confirm } from '@shared/composables/confirmDialog';
@@ -308,6 +313,17 @@ const replacingCredentialProvider = ref<{
   readonly providerConnectionDefinitionId: string;
   readonly displayName: string;
 } | null>(null);
+// 两个弹窗关闭后保留到离场动画结束再卸载。
+const {
+  retained: customProviderShown,
+  visible: customProviderVisible,
+  onAfterLeave: onCustomProviderAfterLeave,
+} = useModalPresence(editingCustomProvider);
+const {
+  retained: credentialProviderShown,
+  visible: credentialProviderVisible,
+  onAfterLeave: onCredentialProviderAfterLeave,
+} = useModalPresence(replacingCredentialProvider);
 
 const sources = computed(() =>
   modelPicker.snapshot.value

@@ -184,7 +184,8 @@ describe('Skill 设置页', () => {
     expect(document.body.querySelector('.text-file-editor')).not.toBeNull();
     mocks.confirm.mockResolvedValueOnce(true);
     button('关闭').click(); await flush();
-    expect(document.body.querySelector('.text-file-editor')).toBeNull();
+    // 弹窗关闭后先播放离场动画，结束才卸载内容。
+    await vi.waitFor(() => expect(document.body.querySelector('.text-file-editor')).toBeNull());
     expect(container.querySelector('.skills-preview-card')?.textContent).toContain('original');
   });
 
@@ -199,7 +200,8 @@ describe('Skill 设置页', () => {
     expect(document.body.querySelectorAll('.skills-detail-footer button')).toHaveLength(0);
     expect(document.body.textContent).toContain('内置和插件skill处于只读状态。');
     button('关闭').click(); await flush();
-    expect(document.body.querySelector('.skills-detail')).toBeNull();
+    // 弹窗关闭后先播放离场动画，结束才卸载内容。
+    await vi.waitFor(() => expect(document.body.querySelector('.skills-detail')).toBeNull());
   });
 
   it('从文件夹安装：校验后确认，用文件夹里的名称安装；已存在同名 Skill 时按升级处理', async () => {
@@ -258,7 +260,8 @@ describe('Skill 设置页', () => {
     expect(writes()).toEqual([]);
     button('卸载').click(); await flush();
     expect(writes()).toEqual([{ action: 'remove', name: 'weekly-report' }]);
-    expect(document.body.querySelector('.text-file-editor')).toBeNull();
+    // 弹窗关闭后先播放离场动画，结束才卸载内容。
+    await vi.waitFor(() => expect(document.body.querySelector('.text-file-editor')).toBeNull());
     expect([...container.querySelectorAll('.skills-row-name')].map(item => item.textContent)).toEqual(['deep-research']);
   });
 
@@ -273,7 +276,8 @@ describe('Skill 设置页', () => {
     expect(fileText()).toBe('my draft');
     state.skills = [bundled]; type('edited externally'); await flush();
     window.dispatchEvent(new Event('focus')); await flush();
-    expect(document.body.querySelector('.text-file-editor')).toBeNull();
+    // 弹窗关闭后先播放离场动画，结束才卸载内容。
+    await vi.waitFor(() => expect(document.body.querySelector('.text-file-editor')).toBeNull());
     expect([...container.querySelectorAll('.skills-row-name')].map(item => item.textContent)).toEqual(['deep-research']);
   });
 });

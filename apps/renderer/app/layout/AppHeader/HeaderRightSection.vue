@@ -311,21 +311,25 @@
     </Teleport>
 
     <DocumentHistoryPanel
-      v-if="showDocumentHistory && activeDocumentId && historyPreviewComponent"
-      :key="activeDocumentId"
-      :document-id="activeDocumentId"
-      :preview-component="historyPreviewComponent"
-      :client-session-id="historyClientSessionId"
+      v-if="historyPanelShown"
+      :key="historyPanelShown.documentId"
+      :is-visible="historyPanelVisible"
+      :document-id="historyPanelShown.documentId"
+      :preview-component="historyPanelShown.previewComponent"
+      :client-session-id="historyPanelShown.clientSessionId"
       @close="closeDocumentHistory"
+      @after-leave="onHistoryPanelAfterLeave"
     />
 
     <DocumentBacklinksPanel
-      v-if="showDocumentBacklinks && activeDocumentId && navigationScope.currentProjectId"
-      :key="`${navigationScope.currentProjectId}:${activeDocumentId}`"
-      :document-id="activeDocumentId"
-      :project-id="navigationScope.currentProjectId"
+      v-if="backlinksPanelShown"
+      :key="`${backlinksPanelShown.projectId}:${backlinksPanelShown.documentId}`"
+      :is-visible="backlinksPanelVisible"
+      :document-id="backlinksPanelShown.documentId"
+      :project-id="backlinksPanelShown.projectId"
       :read-icon="readDocumentTypeIcon"
       @close="showDocumentBacklinks = false"
+      @after-leave="onBacklinksPanelAfterLeave"
     />
 
     <!-- Windows 窗口控制按钮 -->
@@ -377,7 +381,7 @@ import { readDocumentTypeIcon } from '@/app/plugins/documentTypePresentation';
 import { DocumentHistoryPanel, useHistoryMessages } from '@/domains/document-history';
 import { getDocumentTypeByActiveType, getDocumentTypeByNodeType } from '@/app/plugins/registry';
 import type { DocumentActionMenuOptionValue } from '@/app/plugins/types';
-import { CustomSelect, HoverTooltip, IconButton, useAnchoredPosition, type CustomSelectOption, type IconButtonExposed } from '@linnya/renderer-ui';
+import { CustomSelect, HoverTooltip, IconButton, useAnchoredPosition, useModalPresence, type CustomSelectOption, type IconButtonExposed } from '@linnya/renderer-ui';
 import { resolveWorkspaceNodeDisplayName } from '@/domains/workspace/functions/resolveWorkspaceNodeDisplayName';
 import { WindowActionIcon } from '@linnya/renderer-ui/icons';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
@@ -450,6 +454,31 @@ const {
   onOpen: () => { showDocMenu.value = false; },
 });
 const { message: historyMessage } = useHistoryMessages();
+// 历史与反向链接面板关闭后保留到离场动画结束再卸载；切换文档时离场的仍是原文档的面板。
+const historyPanelTarget = computed(() => (
+  showDocumentHistory.value && activeDocumentId.value && historyPreviewComponent.value
+    ? {
+        documentId: activeDocumentId.value,
+        previewComponent: historyPreviewComponent.value,
+        clientSessionId: historyClientSessionId.value,
+      }
+    : null
+));
+const {
+  retained: historyPanelShown,
+  visible: historyPanelVisible,
+  onAfterLeave: onHistoryPanelAfterLeave,
+} = useModalPresence(historyPanelTarget);
+const backlinksPanelTarget = computed(() => (
+  showDocumentBacklinks.value && activeDocumentId.value && navigationScope.currentProjectId
+    ? { documentId: activeDocumentId.value, projectId: navigationScope.currentProjectId }
+    : null
+));
+const {
+  retained: backlinksPanelShown,
+  visible: backlinksPanelVisible,
+  onAfterLeave: onBacklinksPanelAfterLeave,
+} = useModalPresence(backlinksPanelTarget);
 const pluginDocumentActionMenu = useDocumentActionMenu(activeDocumentType);
 watch([activeDocumentId, historyPreviewComponent], () => { showDocumentBacklinks.value = false; showDocMenu.value = false; });
 const canShowProjectConversationHistory = computed(() => {

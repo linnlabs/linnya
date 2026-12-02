@@ -1,6 +1,6 @@
 <template>
   <Modal
-    :is-visible="true"
+    :is-visible="isVisible"
     :title="message('history.title')"
     width="1100px"
     max-width="94vw"
@@ -8,6 +8,7 @@
     scroll-mode="content"
     :close-on-esc="!confirming"
     @close="emit('close')"
+    @after-leave="emit('after-leave')"
   >
     <div class="document-history-content">
       <div class="document-history-toolbar">
@@ -124,8 +125,14 @@ import { createHistoryPanelController } from '../orchestration/createHistoryPane
 import { historyPanelIpc } from '../infrastructure/historyPanelIpc';
 import { useHistoryMessages } from '../locales/historyMessages';
 
-const props = defineProps<{ documentId: string; previewComponent: Component; clientSessionId?: string }>();
-const emit = defineEmits<{ close: [] }>();
+const props = withDefaults(defineProps<{
+  /** 默认显示；宿主用 useModalPresence 挂载时传入，关闭时先变为 false 播放离场，after-leave 后再卸载。 */
+  isVisible?: boolean;
+  documentId: string;
+  previewComponent: Component;
+  clientSessionId?: string;
+}>(), { isVisible: true });
+const emit = defineEmits<{ close: []; 'after-leave': [] }>();
 const { message, locale } = useHistoryMessages();
 const store = createHistoryPanelState();
 const { state } = store;
