@@ -1,20 +1,21 @@
 <template>
   <Modal
-    v-if="detail"
-    :is-visible="true"
-    :title="detail.skill.name"
+    v-if="shownDetail"
+    :is-visible="detailVisible"
+    :title="shownDetail.skill.name"
     width="960px"
     height="680px"
     scroll-mode="internal"
     :close-on-overlay-click="false"
     @close="closeDetail"
+    @after-leave="onDetailAfterLeave"
   >
     <template #title-extra>
-      <span class="skills-tag">{{ message(sourceTagKeys[detail.skill.source]) }}</span>
+      <span class="skills-tag">{{ message(sourceTagKeys[shownDetail.skill.source]) }}</span>
     </template>
     <div class="skills-detail">
       <p class="skills-detail-summary">
-        {{ detail.skill.error || detail.skill.description }}
+        {{ shownDetail.skill.error || shownDetail.skill.description }}
       </p>
       <div class="skills-detail-body">
         <SkillDetailScroll class="skills-files-scroll">
@@ -23,7 +24,7 @@
             :aria-label="message('files')"
           >
             <template
-              v-for="row in fileRows"
+              v-for="row in shownFileRows"
               :key="`${row.kind}:${row.path}`"
             >
               <span
@@ -35,15 +36,15 @@
                 v-else
                 type="button"
                 class="skills-file"
-                :class="{ 'is-active': row.path === detail.file }"
+                :class="{ 'is-active': row.path === shownDetail.file }"
                 :style="{ '--skills-file-depth': row.depth }"
-                :aria-current="row.path === detail.file ? 'true' : undefined"
+                :aria-current="row.path === shownDetail.file ? 'true' : undefined"
                 :disabled="state.busy"
                 @click="selectFile(row.path)"
               >
                 <span class="skills-file-name">{{ row.label }}</span>
                 <span
-                  v-if="row.path === detail.file && dirty"
+                  v-if="row.path === shownDetail.file && dirty"
                   class="skills-file-dirty"
                   role="img"
                   :aria-label="message('unsaved')"
@@ -54,24 +55,24 @@
         </SkillDetailScroll>
         <div class="skills-editor-panel">
           <div class="skills-editor-toolbar">
-            <span class="skills-editor-path">{{ detail.file }}</span>
+            <span class="skills-editor-path">{{ shownDetail.file }}</span>
           </div>
           <MarkdownFileEditor
             v-if="isMarkdown"
-            :key="`${detail.skill.source}:${detail.skill.name}:${detail.file}`"
-            v-model="draft"
+            :key="`${shownDetail.skill.source}:${shownDetail.skill.name}:${shownDetail.file}`"
+            v-model="editorText"
             class="skills-editor"
-            :readonly="!editable || state.busy || detail.original === null"
-            :label="detail.file"
+            :readonly="!editable || state.busy || shownDetail.original === null"
+            :label="shownDetail.file"
           />
           <TextFileEditor
             v-else
-            :key="`${detail.skill.source}:${detail.skill.name}:${detail.file}`"
-            v-model="draft"
+            :key="`${shownDetail.skill.source}:${shownDetail.skill.name}:${shownDetail.file}`"
+            v-model="editorText"
             class="skills-editor"
             :language="fileLanguage"
-            :readonly="!editable || state.busy || detail.original === null"
-            :label="detail.file"
+            :readonly="!editable || state.busy || shownDetail.original === null"
+            :label="shownDetail.file"
           />
         </div>
       </div>
@@ -118,18 +119,27 @@
 </template>
 <script setup lang="ts">
 import { computed } from 'vue';
-import { ActionButtons, BaseButton, Modal } from '@linnya/renderer-ui';
+import { ActionButtons, BaseButton, Modal, useModalPresence } from '@linnya/renderer-ui';
+import { buildFileTree } from '../functions/buildFileTree';
 import { MarkdownFileEditor, TextFileEditor, resolveCodeFileLanguage } from '@/domains/editor/text-file';
 import { useSkillManagement } from '../orchestration/useSkillManagement';
 import type { SkillMessageKey } from '../definitions/messages';
 import SkillDetailScroll from './SkillDetailScroll.vue';
 
-const { state, detail, fileRows, editable, dirty, draft, message, closeDetail, selectFile, upgrade, remove, save } = useSkillManagement();
+const { state, detail, editable, dirty, draft, message, closeDetail, selectFile, upgrade, remove, save } = useSkillManagement();
+// 关闭时 store 里的 detail 立即清空；弹窗要把关闭前的内容保留到离场动画结束，否则动画中途变成空白。
+const { retained: shownDetail, visible: detailVisible, onAfterLeave: onDetailAfterLeave } = useModalPresence(detail);
+const shownFileRows = computed(() => buildFileTree(shownDetail.value?.skill.files ?? []));
+// 打开期间 shownDetail 跟随 store 同步更新，读它与读 draft 等价；写入仍走 store。
+const editorText = computed({
+  get: () => shownDetail.value?.draft ?? '',
+  set: (value: string) => { draft.value = value; },
+});
 const sourceTagKeys: Record<'user' | 'builtin' | 'plugin', SkillMessageKey> = {
   user: 'tagUser', builtin: 'tagBuiltin', plugin: 'tagPlugin',
 };
-const isMarkdown = computed(() => /\.(md|markdown)$/i.test(detail.value?.file ?? ''));
-const fileLanguage = computed(() => resolveCodeFileLanguage(detail.value?.file ?? ''));
+const isMarkdown = computed(() => /\.(md|markdown)$/i.test(shownDetail.value?.file ?? ''));
+const fileLanguage = computed(() => resolveCodeFileLanguage(shownDetail.value?.file ?? ''));
 /** 底部状态行：反馈优先；没有反馈时，只读 Skill 说明原因，可编辑 Skill 提示何时生效。 */
 const statusText = computed(() => state.value.feedback?.message
   ?? (editable.value ? (dirty.value ? message('saveHint') : '') : message('readonly')));

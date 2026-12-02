@@ -6,6 +6,7 @@ export { isModalOverlayOpen } from './registry/overlayStack';
 export { useEscapeLayer } from './vue/useEscapeLayer';
 export { useModalFocus, useModalOverlay } from './vue/useModalOverlay';
 export { useImagePreviewSource } from './vue/useImagePreviewSource';
+export { useModalPresence } from './vue/useModalPresence';
 export {
   RENDERER_UI_OVERLAY_LAYER_TOKENS,
   RENDERER_UI_OVERLAY_LAYER_VALUES,
@@ -25,4 +26,5 @@ export type {
   ModalOverlayOptions,
 } from './definitions/modalOverlay';
 export type { ModalLayer, ModalProps, ModalScrollMode, ModalSlots } from './definitions/modal';
+export type { ModalPresence } from './definitions/modalPresence';
 export type { RendererUiOverlayLayer } from './definitions/overlayLayer';
