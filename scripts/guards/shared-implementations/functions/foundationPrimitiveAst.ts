@@ -99,6 +99,12 @@ export function unwrapExpression(node: ts.Expression): ts.Expression {
   return current;
 }
 
+/** 去掉括号与类型断言后如果是标识符，返回它的名字。 */
+function identifierName(node: ts.Expression): string | null {
+  const expr = unwrapExpression(node);
+  return ts.isIdentifier(expr) ? expr.text : null;
+}
+
 function collectConjuncts(node: ts.Expression, out: ts.Expression[] = []): ts.Expression[] {
   const expr = unwrapExpression(node);
   if (
@@ -154,20 +160,15 @@ function isNonNullGuardForSubject(
 ): boolean {
   const expr = unwrapExpression(node);
   if (subjectText(expr, source) === subject) return true;
-  if (
-    ts.isPrefixUnaryExpression(expr) &&
-    expr.operator === ts.SyntaxKind.ExclamationToken &&
-    ts.isPrefixUnaryExpression(unwrapExpression(expr.operand))
-  ) {
-    const inner = unwrapExpression(expr.operand) as ts.PrefixUnaryExpression;
-    if (inner.operator === ts.SyntaxKind.ExclamationToken) {
+  if (ts.isPrefixUnaryExpression(expr) && expr.operator === ts.SyntaxKind.ExclamationToken) {
+    const inner = unwrapExpression(expr.operand);
+    if (ts.isPrefixUnaryExpression(inner) && inner.operator === ts.SyntaxKind.ExclamationToken) {
       return subjectText(inner.operand, source) === subject;
     }
   }
   if (
     ts.isCallExpression(expr) &&
-    ts.isIdentifier(unwrapExpression(expr.expression)) &&
-    (unwrapExpression(expr.expression) as ts.Identifier).text === 'Boolean' &&
+    identifierName(expr.expression) === 'Boolean' &&
     expr.arguments.length === 1
   ) {
     return subjectText(expr.arguments[0]!, source) === subject;
@@ -204,8 +205,7 @@ function isNotArrayGuardForSubject(
     if (
       !ts.isPropertyAccessExpression(callee) ||
       callee.questionDotToken ||
-      !ts.isIdentifier(unwrapExpression(callee.expression)) ||
-      (unwrapExpression(callee.expression) as ts.Identifier).text !== 'Array' ||
+      identifierName(callee.expression) !== 'Array' ||
       callee.name.text !== 'isArray'
     ) {
       return false;
@@ -297,8 +297,7 @@ export function matchErrorToStringExpression(
     (ts.isIdentifier(callee) && callee.text === 'String') ||
     (ts.isPropertyAccessExpression(callee) &&
       !callee.questionDotToken &&
-      ts.isIdentifier(unwrapExpression(callee.expression)) &&
-      (unwrapExpression(callee.expression) as ts.Identifier).text === 'globalThis' &&
+      identifierName(callee.expression) === 'globalThis' &&
       callee.name.text === 'String');
   if (!isStringCallee) return null;
   if (subjectText(whenFalse.arguments[0]!, source) !== subject) return null;
@@ -310,11 +309,13 @@ function readNumericLiteral(node: ts.Expression): number | null {
   if (ts.isNumericLiteral(expr)) return Number(expr.text);
   if (
     ts.isPrefixUnaryExpression(expr) &&
-    (expr.operator === ts.SyntaxKind.MinusToken || expr.operator === ts.SyntaxKind.PlusToken) &&
-    ts.isNumericLiteral(unwrapExpression(expr.operand))
+    (expr.operator === ts.SyntaxKind.MinusToken || expr.operator === ts.SyntaxKind.PlusToken)
   ) {
-    const value = Number((unwrapExpression(expr.operand) as ts.NumericLiteral).text);
-    return expr.operator === ts.SyntaxKind.MinusToken ? -value : value;
+    const operand = unwrapExpression(expr.operand);
+    if (ts.isNumericLiteral(operand)) {
+      const value = Number(operand.text);
+      return expr.operator === ts.SyntaxKind.MinusToken ? -value : value;
+    }
   }
   return null;
 }
@@ -339,8 +340,7 @@ function matchMathMinMaxCall(
   if (
     !ts.isPropertyAccessExpression(callee) ||
     callee.questionDotToken ||
-    !ts.isIdentifier(unwrapExpression(callee.expression)) ||
-    (unwrapExpression(callee.expression) as ts.Identifier).text !== 'Math' ||
+    identifierName(callee.expression) !== 'Math' ||
     callee.name.text !== method
   ) {
     return null;
@@ -498,9 +498,8 @@ export function matchSleepExpression(
     (ts.isIdentifier(callee) && callee.text === 'setTimeout') ||
     (ts.isPropertyAccessExpression(callee) &&
       !callee.questionDotToken &&
-      ts.isIdentifier(unwrapExpression(callee.expression)) &&
-      ((unwrapExpression(callee.expression) as ts.Identifier).text === 'window' ||
-        (unwrapExpression(callee.expression) as ts.Identifier).text === 'globalThis') &&
+      (identifierName(callee.expression) === 'window' ||
+        identifierName(callee.expression) === 'globalThis') &&
       callee.name.text === 'setTimeout');
   if (!isSetTimeout) return null;
 

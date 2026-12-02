@@ -1,10 +1,7 @@
-import { Linter } from 'eslint';
-import typescriptEslint from '@typescript-eslint/eslint-plugin';
+import { builtinRules } from 'eslint/use-at-your-own-risk';
 import vuePlugin from 'eslint-plugin-vue';
 
-const builtinRules = new Linter({ configType: 'eslintrc' }).getRules();
 const coreRestrictedSyntaxRule = builtinRules.get('no-restricted-syntax');
-const tsRestrictedImportsRule = typescriptEslint.rules['no-restricted-imports'];
 const vueRestrictedHtmlElementsRule = vuePlugin.rules['no-restricted-html-elements'];
 const vueRestrictedStaticAttributeRule = vuePlugin.rules['no-restricted-static-attribute'];
 const vueRestrictedSyntaxRule = vuePlugin.rules['no-restricted-syntax'];
@@ -29,8 +26,8 @@ export const linnyaReusePlugin = Object.freeze({
   },
   rules: Object.freeze({
     // 第一天阻断规则（进入 lint:code）
-    'no-tippy-import': tsRestrictedImportsRule,
-    'no-floating-ui-import': tsRestrictedImportsRule,
+    'no-tippy-import': coreRestrictedSyntaxRule,
+    'no-floating-ui-import': coreRestrictedSyntaxRule,
     'no-script-menu-roles': coreRestrictedSyntaxRule,
     'no-compute-anchored-position': coreRestrictedSyntaxRule,
     'no-native-select': vueRestrictedHtmlElementsRule,
@@ -72,23 +69,35 @@ export const COMPUTE_ANCHORED_POSITION_MESSAGE = [
 export const NATIVE_SELECT_MESSAGE =
   '模板中禁止使用原生 <select>：请改用 @linnya/renderer-ui 的 CustomSelect。';
 
+/**
+ * 拦住一个模块的全部引入方式：静态导入（含 type-only）、再导出、动态 import()、require() 与 import = require()。
+ * no-restricted-imports 不看动态 import()，懒加载就能绕开，所以按语法节点匹配模块来源。
+ *
+ * @param {string} sourcePattern 模块来源的正则；esquery 的正则字面量里不能出现斜杠，路径分隔符写成 \x2F。
+ * @param {string} message
+ */
+function restrictedModuleSource(sourcePattern, message) {
+  const source = `/${sourcePattern}/`;
+  return [
+    {
+      selector: `:matches(ImportDeclaration, ImportExpression, ExportNamedDeclaration, ExportAllDeclaration)[source.value=${source}]`,
+      message,
+    },
+    {
+      selector: `CallExpression[callee.name='require'][arguments.0.value=${source}]`,
+      message,
+    },
+    {
+      selector: `TSExternalModuleReference[expression.value=${source}]`,
+      message,
+    },
+  ];
+}
+
 export const FRONTEND_BLOCKING_SCRIPT_RULES = Object.freeze({
   'linnya-reuse/no-tippy-import': [
     'error',
-    {
-      paths: [
-        {
-          name: 'tippy.js',
-          message: TIPPY_IMPORT_MESSAGE,
-        },
-      ],
-      patterns: [
-        {
-          regex: '^tippy\\.js/',
-          message: TIPPY_IMPORT_MESSAGE,
-        },
-      ],
-    },
+    ...restrictedModuleSource('^tippy\\.js(\\x2F|$)', TIPPY_IMPORT_MESSAGE),
   ],
   'linnya-reuse/no-script-menu-roles': [
     'error',
@@ -121,14 +130,7 @@ export const FRONTEND_BLOCKING_SCRIPT_RULES = Object.freeze({
 export const FRONTEND_BLOCKING_FLOATING_UI_RULES = Object.freeze({
   'linnya-reuse/no-floating-ui-import': [
     'error',
-    {
-      patterns: [
-        {
-          regex: '^@floating-ui/',
-          message: FLOATING_UI_IMPORT_MESSAGE,
-        },
-      ],
-    },
+    ...restrictedModuleSource('^@floating-ui\\x2F', FLOATING_UI_IMPORT_MESSAGE),
   ],
 });
 

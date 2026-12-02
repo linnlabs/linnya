@@ -194,6 +194,17 @@ export function formatSharedImplementationBaseline(entries: readonly SharedImple
   return `${[...BASELINE_HEADER, ...lines].join('\n')}\n`;
 }
 
+/** 按结构命中的定义没有固定名字可搜，失败时把这个文件里同体定义的行号一并给出。 */
+function structuralHitLocations(entry: SharedImplementationEntry): string {
+  const kind = SHARED_IMPLEMENTATION_RULES.find(rule => rule.id === entry.ruleId)?.structuralPrimitive;
+  if (kind === undefined) return '';
+  const source = fs.readFileSync(path.join(REPO_ROOT, entry.file), 'utf8');
+  const lines = collectStructuralPrimitiveFunctionHits(entry.file, source)
+    .filter(hit => hit.kind === kind)
+    .map(hit => hit.line);
+  return lines.length > 0 ? ` | 同体定义在第 ${lines.join('、')} 行` : '';
+}
+
 function stageBaseline(): void {
   const result = spawnSync('git', ['add', '--', BASELINE_PATH], { cwd: REPO_ROOT, encoding: 'utf8' });
   if (result.status !== 0) throw new Error(`baseline 已收紧，但 git add 失败：${result.stderr || result.stdout}`);
@@ -211,7 +222,9 @@ function main(): void {
 
   if (diff.expanded.length > 0 && !args.has('--init-baseline')) {
     console.error('✗ 新增了已有共享实现的本地写法：');
-    for (const entry of diff.expanded) console.error(`  + ${entry.file} | ${entry.ruleId} | count=${entry.count}`);
+    for (const entry of diff.expanded) {
+      console.error(`  + ${entry.file} | ${entry.ruleId} | count=${entry.count}${structuralHitLocations(entry)}`);
+    }
     console.error('');
     for (const ruleId of new Set(diff.expanded.map(entry => entry.ruleId))) {
       console.error(`  ${ruleId}：${useByRule.get(ruleId)}`);

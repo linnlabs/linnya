@@ -329,7 +329,7 @@ DropdownPanel 与 CustomSelect 主菜单复用包内唯一的 DropdownTransition
 
 Host（`apps/renderer/**`）与官方插件（`packages/plugins/*/src/renderer/**`，不含测试与已退役目录）由静态门禁保护共享组件的唯一入口，完整家族映射见 [使用指南：组件家族与防绕行对照表](./docs/usage-guide.md#组件家族与防绕行对照表)：
 
-- **五条阻断 ESLint 规则**（定义于 `scripts/eslint/linnyaReusePlugin.mjs`，每条拥有独立 rule id）：
+- **五条阻断 ESLint 规则**（定义于 `scripts/eslint/linnyaReusePlugin.mjs`，每条拥有独立 rule id；前两条的“导入”包括静态导入、type-only 导入、再导出、动态 `import()` 和 `require()`）：
   1. `linnya-reuse/no-tippy-import`：禁止导入 `tippy.js`，改用 `useAnchoredPosition`（编辑器内随光标弹出的建议菜单复用 [`SuggestionPopup`](../../apps/renderer/domains/editor/shared/suggestion-popup/ui/SuggestionPopup.vue) 组合 `CustomSelect`）。当前仅冻结 `ConversationReferenceSuggestionExtension.ts` 1 处历史存量于 `eslint-suppressions.json`，只减不增。
   2. `linnya-reuse/no-floating-ui-import`：禁止在本包之外导入 `@floating-ui/*`，改用 `useAnchoredPosition`（坐标虚拟锚点配合 `createPointAnchor`）。仅两处真实非覆盖场景在 `eslint.config.js` 显式豁免：带箭头的对话引用卡片 `ConversationCitationPopover.vue`（需 Floating UI `arrow` 几何）与 ProseMirror NodeView 文档引用预览 `positionDocumentReferencePreview.ts`（不在 Vue 组件 setup 生命周期内，且需按帧消费 `size` 可用宽高）。
   3. `linnya-reuse/no-script-menu-roles`：禁止脚本通过 `setAttribute('role', ...)` 或 `.role = ...` 手写 `listbox`、`option`、`menu`、`menuitem`，改用 `CustomSelect` 或 `DropdownPanel`（存量 0）。

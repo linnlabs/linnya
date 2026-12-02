@@ -162,6 +162,28 @@ describe('frontend shared-component reuse gates', () => {
     },
   );
 
+  it('blocks every way of pulling in a restricted module, not only static imports', async () => {
+    const bypasses: ReadonlyArray<readonly [string, string, string]> = [
+      ['lazyTippy.ts', "export const loadTippy = () => import('tippy.js');", 'linnya-reuse/no-tippy-import'],
+      ['tippyTypes.ts', "export type { Instance } from 'tippy.js';", 'linnya-reuse/no-tippy-import'],
+      ['tippyStyles.ts', "import 'tippy.js/dist/tippy.css';", 'linnya-reuse/no-tippy-import'],
+      ['requireTippy.cjs', "module.exports = require('tippy.js');", 'linnya-reuse/no-tippy-import'],
+      ['lazyFloating.ts', "export const loadFloating = () => import('@floating-ui/dom');", 'linnya-reuse/no-floating-ui-import'],
+      ['floatingBarrel.ts', "export * from '@floating-ui/vue';", 'linnya-reuse/no-floating-ui-import'],
+    ];
+    for (const [fileName, code, ruleId] of bypasses) {
+      const messages = await lintVirtualFile(`packages/plugins/slides/src/renderer/ui/${fileName}`, `${code}\n`);
+      expect(messages.map(m => m.ruleId), fileName).toEqual([ruleId]);
+    }
+
+    // 名字相近的其他模块和本地文件不算。
+    const lookalikes = await lintVirtualFile(
+      'apps/renderer/domains/editor/ui/lookalikeSources.ts',
+      "export * from './tippy.js';\nexport * from './floating-ui/position';\n",
+    );
+    expect(lookalikes.filter(m => m.ruleId?.startsWith('linnya-reuse/'))).toEqual([]);
+  });
+
   it('preserves core process-boundary no-restricted-imports alongside reuse import rules', async () => {
     const code = [
       '<template><div class="probe-box" /></template>',
@@ -316,24 +338,21 @@ describe('frontend shared-component reuse gates', () => {
     expect(`${stylelintRun.stdout}\n${stylelintRun.stderr}`).toContain('selector-disallowed-list');
   });
 
-  it('keeps eslint-suppressions.json limited to the single legacy tippy consumer across all linnya-reuse rules', () => {
+  it('allows no linnya-reuse suppression beyond the single legacy tippy consumer', () => {
     const suppressions = JSON.parse(
       fs.readFileSync(path.join(repositoryRoot, 'eslint-suppressions.json'), 'utf8'),
     ) as Readonly<Record<string, Readonly<Record<string, { readonly count: number }>>>>;
+    const legacyTippyConsumer =
+      'apps/renderer/domains/conversation/features/reference-mention/extension/ConversationReferenceSuggestionExtension.ts';
 
-    const reuseSuppressedEntries: Array<{ readonly file: string; readonly rules: string[] }> = [];
-    for (const [file, rulesObj] of Object.entries(suppressions)) {
-      const reuseRules = Object.keys(rulesObj).filter(ruleId => ruleId.startsWith('linnya-reuse/'));
-      if (reuseRules.length > 0) {
-        reuseSuppressedEntries.push({ file, rules: reuseRules });
-      }
-    }
+    // 只查“没有多出来的”：这处存量清掉、条目被 prune 之后，本测试照样通过。
+    const unexpected = Object.entries(suppressions).flatMap(([file, rules]) =>
+      Object.entries(rules)
+        .filter(([ruleId]) => ruleId.startsWith('linnya-reuse/'))
+        .filter(([ruleId, { count }]) =>
+          !(file === legacyTippyConsumer && ruleId === 'linnya-reuse/no-tippy-import' && count <= 2))
+        .map(([ruleId, { count }]) => `${file} ${ruleId} ×${count}`));
 
-    expect(reuseSuppressedEntries).toEqual([
-      {
-        file: 'apps/renderer/domains/conversation/features/reference-mention/extension/ConversationReferenceSuggestionExtension.ts',
-        rules: ['linnya-reuse/no-tippy-import'],
-      },
-    ]);
+    expect(unexpected).toEqual([]);
   });
 });
