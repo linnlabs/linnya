@@ -161,6 +161,9 @@ try {
     lazyAndInfiniteScroll: {
       lazyHasAll3Screens: true,
       lazyNoIncompleteWarning: true,
+      // 进入视口才取数的后段：第一步滚动没有增长也继续往下滚，取回后段且不标不完整。
+      viewportLazyHasTail: true,
+      viewportLazyNoIncompleteWarning: true,
       infiniteCapturedBatch: true,
       infiniteHasWarning: true,
       infiniteTruncatedFalse: true,

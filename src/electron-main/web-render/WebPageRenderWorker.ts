@@ -540,7 +540,9 @@ export class WebPageRenderWorker {
       if (current.mainTextLength >= this.maxScrollTextChars) {
         return { lazyContentIncomplete: anyGrowth || !current.atBottom };
       }
-      if (!lastStepGrew && (current.atBottom || !anyGrowth) && this.activeDataRequests.size === 0) {
+      // 这一步没有新内容不代表后面没有：进入视口才加载的区块可能在更下面。没到底就继续往下滚，
+      // 仍受步数、时长与字数三重上限；到底且这一步没有新内容才结束。
+      if (!lastStepGrew && current.atBottom && this.activeDataRequests.size === 0) {
         return { lazyContentIncomplete: false };
       }
     }
