@@ -152,9 +152,9 @@ async function scenario(mode, original) {
         const denied = await cli(up.connectionFile, fixture.toolCall('plugin_cli', { plugin_id: 'canvas', argv: ['receipt', canvas, 'seed'] }));
         assert.notEqual(denied.code, 0);
         assert.match(JSON.stringify(denied.value), /plugin_unavailable|not accepting|等待重启/);
-        const slides = await cli(up.connectionFile, fixture.toolCall('plugin_cli', { plugin_id: 'slides', argv: ['help'] }));
+        const slides = await cli(up.connectionFile, fixture.toolCall('plugin_cli', { plugin_id: 'slides', argv: ['fonts', 'list', '--script', 'latin', '--target', 'local', '--limit', '2', '--format', 'json'] }));
         assert.equal(slides.code, 0, JSON.stringify(slides.value));
-        assert.ok(slides.value.tool.payload.data.stdout.length);
+        assert.equal(success(slides).target, 'local');
         assert.equal((await fixture.status(up.connectionFile, run)).status, 'running');
         writeFileSync(releaseFile, '');
         const result = success(await inflight);
