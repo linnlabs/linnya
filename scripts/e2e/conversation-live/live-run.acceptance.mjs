@@ -106,7 +106,10 @@ async function send(text) {
 
 async function startNewConversation() {
   await run('click', '--selector', '.sidebar-fixed-top .sidebar-entry, .project-nav-create-button');
-  await run('wait', '--selector', '.ai-assistant-input .ProseMirror[contenteditable="true"]');
+  // 编辑框在旧对话里也在。另一篇正在运行时，要等到换成新对话（发送按钮不在运行态）再往下走，
+  // 否则机器忙时会对着仍在运行的旧对话点模型选择器，菜单打不开。
+  await run('wait', '--expr', `Boolean(document.querySelector('.ai-assistant-input .ProseMirror[contenteditable="true"]'))
+    && Boolean(document.querySelector('.ai-assistant-input .send-button:not(.is-running)'))`);
 }
 
 const readView = () => evaluate(`
