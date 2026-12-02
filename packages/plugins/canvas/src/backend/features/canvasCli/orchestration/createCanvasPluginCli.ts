@@ -1,9 +1,10 @@
 import type {
   BackendPluginCliContribution,
   BackendPluginCliExecutionContext,
+  BackendPluginCliResult,
 } from '@plugin/backend/pluginCli';
+import { isRecord } from '@linnya/foundation';
 import { ZodError } from 'zod';
-import { canvasCliSuccess } from '../functions/canvasCliSuccess';
 import { CanvasCliFailure, type CanvasCliCommand } from '../definitions/canvasCliCommand';
 import { parseCanvasCli, CANVAS_CLI_HELP } from '../functions/parseCanvasCli';
 
@@ -52,10 +53,12 @@ export function createCanvasPluginCli(
             localIpcControl: 'denied',
           },
           async execute(context) {
+            let result: unknown;
+            let reply: BackendPluginCliResult;
             try {
               context.signal.throwIfAborted();
-              const result = await execute(command, context, conversationRoot);
-              return canvasCliSuccess(result);
+              result = await execute(command, context, conversationRoot);
+              reply = { exitCode: 0, stdout: JSON.stringify(result) + '\n', stderr: '' };
             } catch (error) {
               return {
                 exitCode: 8,
@@ -63,6 +66,10 @@ export function createCanvasPluginCli(
                 stderr: '',
               };
             }
+            // 领域已经交付原事务回执，编码一次给两个出口。宿主写凭据失败时仍由宿主报告错误。
+            if (writesCanvas && !command.dryRun && isRecord(result) && result.status === 'committed')
+              context.deliverCommittedResult?.(reply);
+            return reply;
           },
         },
       };

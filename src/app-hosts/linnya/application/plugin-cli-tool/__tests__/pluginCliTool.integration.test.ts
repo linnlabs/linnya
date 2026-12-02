@@ -115,6 +115,7 @@ function createHarness(input: {
     ...(input.abortSignal ? { abortSignal: input.abortSignal } : {}),
   };
   return {
+    context,
     admissions,
     diagnostics,
     internalDataContext,
@@ -128,6 +129,46 @@ function parseData(output: string): PluginCliToolResultData {
 }
 
 describe('plugin_cli 工具：外部命令行调用已启用插件的命令', () => {
+  it('只有原 Host 单次写调用能提前交付最终输出，命令本身不会因此被重试', async () => {
+    const returned = vi.fn();
+    const offered: boolean[] = [];
+    const reply = { exitCode: 0, stdout: 'original durable receipt', stderr: '' };
+    const registration = registerCli({
+      prepare: () => ({
+        status: 'ready',
+        plan: {
+          access: {
+            internalDataAccess: 'write', conversationFiles: 'none', externalFiles: 'denied',
+            network: 'denied', guiControl: 'denied', localIpcControl: 'denied',
+          },
+          async execute(context) {
+            offered.push(Boolean(context.deliverCommittedResult));
+            context.deliverCommittedResult?.(reply);
+            return reply;
+          },
+        },
+      }),
+    });
+    const harness = createHarness({ conversationRoot: await createConversationRoot(), registration });
+    const args = { plugin_id: registration.pluginId, argv: ['save'] };
+    const callId = ToolCallIdSchema.parse('call_plugin_cli_tool');
+    const receipts = { prepare: vi.fn(), commit: vi.fn(), returned };
+    harness.context.toolResultReceipts = receipts;
+
+    harness.context.authorizedHostToolCall = { toolName: 'plugin_cli', toolCallId: callId };
+    await harness.run(args);
+    harness.context.authorizedHostToolCall = {
+      toolName: 'plugin_cli', toolCallId: ToolCallIdSchema.parse('other-call'), resultReceiver: 'host_caller',
+    };
+    await harness.run(args);
+    harness.context.authorizedHostToolCall = { toolName: 'plugin_cli', toolCallId: callId, resultReceiver: 'host_caller' };
+    const output = await harness.run(args);
+    expect(offered).toEqual([false, false, true]);
+    expect(returned.mock.calls).toEqual([[callId, 'plugin_cli', output]]);
+    expect(receipts.prepare).not.toHaveBeenCalled();
+    expect(receipts.commit).not.toHaveBeenCalled();
+  });
+
   it('在会话工作目录内执行插件命令，结果只带 conversation: 定位符', async () => {
     const conversationRoot = await createConversationRoot();
     const execute = vi.fn();

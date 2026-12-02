@@ -149,10 +149,11 @@ export async function invokePluginCliContribution(input: {
       ? scope.hostInference.modelPurposeSnapshot
       : undefined;
     const deliver = scope.deliverCommittedResult;
+    const executionSignal = signals.signal;
     const result = await preparation.plan.execute({
       ...(deliver && access.internalDataAccess === 'write' ? {
         deliverCommittedResult(raw) {
-          signals?.signal.throwIfAborted();
+          executionSignal.throwIfAborted();
           const receipt = parsePluginCliExecutionResult(raw);
           if (receipt.exitCode !== 0) throw new Error('A committed CLI result must be successful');
           deliver(receipt);
@@ -170,7 +171,7 @@ export async function invokePluginCliContribution(input: {
       hostContext: needsInternalData
         ? dependencies.internalDataContext
         : Object.freeze({}),
-      signal: signals.signal,
+      signal: executionSignal,
       ...(fileInput ? { stageConversationFile: fileInput.stage } : {}),
     });
     signals.signal.throwIfAborted();
