@@ -341,7 +341,7 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 | --- | --- | --- |
 | `primary` | 强调色实底（`--color-accent-solid`）、反色文字 | 当前区域唯一的主操作：保存、发送、插入、创建确认 |
 | `secondary` | `--color-bg-field` 浅底、无描边 | 与主操作并列的次操作：取消、返回 |
-| `ghost` | 透明底、无描边，悬停出现 `--color-bg-field-hover` | 已有容器内的次要操作：重置、更多选项 |
+| `ghost` | 透明底、无描边，悬停出现 `--color-bg-field-hover`；`tone` 只认 danger（错误色文字常显，悬停出现错误色浅底） | 已有容器内的次要操作：重置、更多选项；danger 用于面板里单独一个的删除入口（详情面板底部的“删除”），需要一眼认出但不该用实底 |
 | `plain` | 无底无描边，次级文字色；`tone` 可选 accent / info / danger | 工具栏、标题行、列表行与浮层里的轻操作；accent 用于面板内的确认，danger 用于行内删除、清理（静止中性、悬停显红） |
 | `danger` | 错误色实底 | 删除、清空等不可撤销操作；需要二次确认的放在确认对话框里 |
 | `tint` | 品牌色平涂浅底（`--color-accent-bg`）、深色文字（`--color-accent-text`） | 占满宽度（`block`）或位于大片留白里的主操作：设置表单底部整条的“添加”“开始分析”；也用于与 `primary` 并列、推荐但不抢主操作的动作，例如新建项目里的“AI 辅助创建”。同一个主操作用 `primary` 实底，面积一大视觉重量会失衡。`soft` 自 3.6.0 起按 `tint` 渲染，新代码不要使用 |

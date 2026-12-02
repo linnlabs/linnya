@@ -95,7 +95,18 @@ describe('BaseButton', () => {
     ]);
   });
 
-  it('tone 只作用于 outline 与 plain', () => {
+  it('ghost 只有 danger 带 tone：其余 tone 不改变它的类名', () => {
+    const ghostDanger = mountButton({ variant: 'ghost', tone: 'danger' });
+    expect(ghostDanger.classList.contains('linnya-ui-button--tone-danger')).toBe(true);
+
+    const ghostDefault = mountButton({ variant: 'ghost' });
+    expect([...ghostDefault.classList].some(name => name.startsWith('linnya-ui-button--tone-'))).toBe(false);
+
+    const ghostInfo = mountButton({ variant: 'ghost', tone: 'info' });
+    expect([...ghostInfo.classList].some(name => name.startsWith('linnya-ui-button--tone-'))).toBe(false);
+  });
+
+  it('outline 与 plain 的 tone 都输出类名；primary 等其余 variant 不带 tone', () => {
     const primary = mountButton({ variant: 'primary', tone: 'info' });
     expect(primary.classList.contains('linnya-ui-button--tone-info')).toBe(false);
 

@@ -2,6 +2,11 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.21.0 - 2026-12-02
+
+- `BaseButton` 的 `ghost` 接受 `tone="danger"`：错误色文字常显，悬停出现错误色浅底，用于面板里单独一个、需要一眼认出但不该用实底的删除入口。此前只有 `plain` 的 danger（静止中性、悬停才显红）和实底的 `danger`，业务只能给按钮另写红字，悬停却仍是中性灰。`ghost` 配其余 tone 外观不变，也不输出 tone 类名。
+- 现有 `^3.0.0` 插件保持兼容，无需改动。
+
 ## 3.20.0 - 2026-12-02
 
 - 新增 `DataGrid`：可直接编辑的行列数据表格（表头、第一列与数据格都是输入框；Enter / 方向键在格子间移动；从表格软件粘贴整块）。受控组件，增删行列与粘贴以事件交给调用方；新增纯函数 `parseTabularText` 与类型 `DataGridCellAddress`、`DataGridColumn`、`DataGridExposed`、`DataGridPasteBlock`、`DataGridProps`、`DataGridRow`、`DataGridSlots`、`DataGridValueKind`，以及共享文案 `shared.dataGrid.*`。
