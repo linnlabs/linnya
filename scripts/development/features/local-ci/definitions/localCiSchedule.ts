@@ -8,8 +8,9 @@
  *   运行期间不跑任何 `test`，避免测试读到写了一半的文件。
  * - `test`：运行时读取构建产物（Host 集成测试加载真实 Worker、CLI 对 bridge 验证）。构建都完成后才开始，
  *   彼此可以并行；合并后的测试分片单独占用测试资源（见 heavy）。
- * - `loadSensitive`：测量绘制计数、像素、帧或真实进程生命周期的步骤，必须在没有其他步骤运行时单独执行。
- *   负载下偶发失败比慢更糟。
+ * - `loadSensitive`：测量绘制计数、像素、帧或真实进程生命周期的步骤。其他类别全部结束后才开始，不与它们重叠；
+ *   彼此之间按 LOCAL_CI_DEFAULT_LOAD_SENSITIVE_CONCURRENCY 同时运行。负载下偶发失败比慢更糟。
+ *   它们不能写共享产物：同时运行的负载敏感步骤会读到写了一半的 dist，需要构建的拆成单独的 build 步骤。
  */
 export type LocalCiStepKind = 'static' | 'build' | 'test' | 'loadSensitive';
 
@@ -67,7 +68,8 @@ export const LOCAL_CI_STEP_SCHEDULE: LocalCiSchedule = {
       'Install dependencies': 'build',
       'Build schemas for the loopback model service': 'build',
       'Build the development Desktop': 'build',
-      // 探针启动真实 Electron 并按源码新旧自动补构建；回到底部、切换限时与 Renderer 异常都对负载敏感，独占执行。
+      // 探针启动真实 Electron；回到底部、切换限时与 Renderer 异常都对负载敏感。CI 里探针用 --no-build 只读，
+      // 不会再补构建改写共享 dist（以前会，和同时运行的 Runtime 用例冲突过）。
       'Run conversation live-run regression': 'loadSensitive',
     },
   },
@@ -126,5 +128,10 @@ export const LOCAL_CI_STEP_SCHEDULE: LocalCiSchedule = {
 export const LOCAL_CI_TEST_WORKER_HEADROOM = 6;
 /** 同时运行的步骤上限（含合并后的测试运行）。 */
 export const LOCAL_CI_DEFAULT_CONCURRENCY = 4;
-/** 负载敏感步骤之间的并行上限；1 表示逐个独占执行。 */
-export const LOCAL_CI_DEFAULT_LOAD_SENSITIVE_CONCURRENCY = 1;
+/**
+ * 负载敏感步骤之间的并行上限；1 表示逐个独占执行。尾段正好是四条互不依赖的线：Canvas 探针链、真实 CLI 进程、
+ * 对话实跑、Runtime 生命周期。2026-12-02 在 18 核机器上实测：逐个执行时尾段 197s、全量 494s；四条同时跑尾段
+ * 67s、全量 343s，各步结果不变（运行期负载均值约 16）。之后若历史里出现只在并行时失败的负载敏感步骤，
+ * 先把这个值调回 1 复现，再决定是否让那一步改回独占。
+ */
+export const LOCAL_CI_DEFAULT_LOAD_SENSITIVE_CONCURRENCY = 4;

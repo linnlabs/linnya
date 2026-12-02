@@ -39,9 +39,9 @@
 | `static` | 只读受 Git 跟踪的源码：lint、typecheck、架构门禁、Canvas 结构门禁、`renderer-ui` 及只读包检查、脚本单元测试。在 GitHub 上它们都排在本任务任何构建之前，不可能依赖未准备好的源码导出 | 随时填空位，可以和构建同时跑 |
 | `build` | 写共享产物：装依赖、WASM/Backend/Main/Renderer/CLI 构建、Canvas Worker、官方插件打包、`schemas` 与 `provider` 包构建/pack-smoke（需重建各自 dist，Canvas Backend 运行时从 dist 解析 `@app/schemas`） | 一次一个；运行时不跑任何 `test`；有构建在等时不启动新测试 |
 | `test` | 运行时读产物：合并后的公共测试、除 Canvas 外的仓内插件测试、Canvas 业务与 Host 持久化用例、CLI 对 bridge 验证 | 构建全部完成后并行；合并后的公共测试单独占用测试资源，不与其他测试重叠 |
-| `loadSensitive` | 测量绘制计数、DOM/位图与像素、帧，或真实进程生命周期：Canvas 绘制计数探针及其计数校验、DOM/位图比对、身份牌像素、隔离产物冒烟，真实 Runtime 生命周期与审批 | 没有任何其他步骤运行、也没有其他步骤可启动时单独执行，所以排在最后 |
+| `loadSensitive` | 测量绘制计数、DOM/位图与像素、帧，或真实进程生命周期：Canvas 绘制计数探针及其计数校验、DOM/位图比对、身份牌像素、隔离产物冒烟，真实 Runtime 生命周期与审批 | 其他类别的步骤全部结束后才开始，所以排在最后；彼此之间最多同时运行 4 个（`--load-sensitive-concurrency 1` 恢复逐个独占）。不能写共享产物：需要构建的拆成单独的 `build` 步骤，对话实跑在 CI 里用 `--no-build` 启动探针 |
 
-负载下偶发失败比慢更糟：某一步在并行下不稳定时把它改成 `loadSensitive` 或 `build`，不要加长超时。工作流新增的 `run` 步骤没有声明时按 `loadSensitive` 单独执行并在开头提示；`__tests__/localCiSchedule.test.ts` 对照真实工作流检查声明没有遗漏或过期。
+负载下偶发失败比慢更糟：某一步在并行下不稳定时把它改成 `loadSensitive` 或 `build`，不要加长超时。负载敏感步骤只在彼此并行时出问题的，先用 `--load-sensitive-concurrency 1` 复现，再决定是否调低默认值（取值依据写在 `definitions/localCiSchedule.ts`）。工作流新增的 `run` 步骤没有声明时按 `loadSensitive` 单独执行并在开头提示；`__tests__/localCiSchedule.test.ts` 对照真实工作流检查声明没有遗漏或过期。
 
 **测试分片合并**：同一任务的矩阵组合除 `vitest run ... --shard=K/N` 外完全一致、且分片正好覆盖 1..N 时，本地合并为一条执行线：相同的构建步骤只跑一次，分片步骤合并为去掉 `--shard`、`--maxWorkers` 换成本地 worker 数的一次运行（vitest 分片按文件划分，全部分片的并集就是不带 `--shard` 的同一条命令）。缺分片或其他步骤有差异时不合并，各组合照常执行。
 
@@ -96,7 +96,7 @@ pnpm run ci:local --working-copy --changed origin/main   # 预检：静态门禁
 pnpm run ci:local --no-reuse             # 不沿用之前的通过结果，全部重新执行
 ```
 
-默认并行上限 4，合并测试的 worker 数为“核数 - 6”（至少 2），给并行的源码检查和系统留出余量；也可用环境变量 `LINNYA_CI_LOCAL_CONCURRENCY`、`LINNYA_CI_LOCAL_TEST_WORKERS` 设置，命令行参数优先。
+默认并行上限 4，合并测试的 worker 数为“核数 - 6”（至少 2），给并行的源码检查和系统留出余量，负载敏感步骤之间最多同时 4 个；也可用环境变量 `LINNYA_CI_LOCAL_CONCURRENCY`、`LINNYA_CI_LOCAL_TEST_WORKERS`、`LINNYA_CI_LOCAL_LOAD_SENSITIVE_CONCURRENCY` 设置，命令行参数优先。
 
 日志在 `_dev_data/ci-local/<时间>/`：每个执行步骤一个日志文件，`summary.json` 记录全部结果；失败时终端打印失败摘要。有失败或中断时退出码为 1。`summary.json` 的 `tree` 按代码内容标识被测提交，`fullRun` 表示没有用 `--workflow` / `--job` 缩小范围且计划里每一步都有结果，`passed` 表示没有失败也没有中断；`clean`、`fullRun`、`passed` 同时为真，才说明全部本地 CI 在这份代码上通过。`summary.json` 还记录起止时间 `startedAt` / `finishedAt`、`fullScope`（没有用 `--workflow` / `--job` / `--working-copy` / `--changed` 缩小范围；被中断的全量运行仍为真，而 `fullRun` 为假）和 `load`（运行期间每 30 秒采一次 1 分钟负载：核数、样本数、均值、最大值）。`Ctrl+C` 会停掉所有正在运行的步骤并回收临时检出。运行被强制结束（`SIGKILL`、agent 停掉后台任务）时来不及回收；下一次启动会先回收进程已退出、又没用 `--keep` 保留的检出（每份约 1.6 GB）。
 
