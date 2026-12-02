@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { acceptance } from '../../development/features/desktop-probe/acceptance/probeAcceptance.mjs';
@@ -9,13 +10,15 @@ import { cli, createToolCheckpoint } from '../bundled-plugins/toolCheckpoint.fix
 import { startDevPluginCatalog } from './devPluginCatalog.fixture.mjs';
 import { publishDevPluginVersion } from './publishNewerDevPluginVersion.mjs';
 
-// 两个独立工作区从同一份旧制品开始。rename 记录当前可复现的故障，不能当作未来升级策略的通过条件。
+// 两个独立工作区从同一份旧制品开始。通过外部屏障精确释放原命令的业务回执。
 process.env.LINNYA_PLUGIN_RENDERER_BUNDLE = 'disk';
 const evidence = createEvidence('stateful-canvas-upgrade', { files: [
   ...['stateful-upgrade.acceptance.mjs', 'statefulCanvasRelease.fixture.cjs', 'publishNewerDevPluginVersion.mjs', 'devPluginCatalog.fixture.mjs'].map(f => 'scripts/e2e/plugin-remote/' + f),
   'scripts/e2e/bundled-plugins/toolCheckpoint.fixture.mjs',
 ] });
 const catalog = await startDevPluginCatalog({ plugin: 'canvas' });
+const barrier = mkdtempSync(join(tmpdir(), 'canvas-upgrade-drain-'));
+const releaseFile = join(barrier, 'settle');
 const canvas = 'workspace:/transition.canvas';
 const json = path => JSON.parse(readFileSync(path, 'utf8'));
 function publish(mode) {
@@ -23,6 +26,7 @@ function publish(mode) {
     const backend = './dist/backend/stateful-probe.cjs';
     const directory = join(staged, 'dist/backend');
     const migration = mode === 'original' ? null : { version: 2, description: 'Canvas receipt migration ' + mode,
+      ...(mode === 'add' ? { compatibleFromBackendVersion: manifest.version } : {}),
       sql: mode === 'add' ? 'ALTER TABLE canvas_requests ADD COLUMN upgrade_generation INTEGER NOT NULL DEFAULT 2'
         : 'ALTER TABLE canvas_requests RENAME COLUMN payload_hash TO operation_hash' };
     if (mode === 'rename') {
@@ -34,7 +38,7 @@ function publish(mode) {
       writeFileSync(file, code.replace(/\bpayload_hash\b(?! TEXT NOT NULL)/g, 'operation_hash'));
     }
     copyFileSync(new URL('./statefulCanvasRelease.fixture.cjs', import.meta.url), join(directory, 'statefulCanvas.cjs'));
-    writeFileSync(join(staged, backend), "exports.backendPlugin = require('./statefulCanvas.cjs')(require('./index.cjs').backendPlugin, " + JSON.stringify(newer) + ', ' + JSON.stringify(migration) + ');\n');
+    writeFileSync(join(staged, backend), "exports.backendPlugin = require('./statefulCanvas.cjs')(require('./index.cjs').backendPlugin, " + JSON.stringify(newer) + ', ' + JSON.stringify(migration) + ', ' + JSON.stringify(releaseFile) + ');\n');
     const migrations = [...manifest.migrations];
     if (migration) migrations.push({ version: migration.version, description: migration.description });
     writeFileSync(join(staged, 'plugin.json'), JSON.stringify({ ...manifest, version: newer, entry: { ...manifest.entry, backend }, migrations }));
@@ -130,71 +134,75 @@ async function scenario(mode, original) {
     assert.equal(committed.elements.length, seed.elements.length + 1);
     assert.deepEqual(fixture.decisionAndOutput(run.run_id).map(e => e.type), ['tool_call_decision']);
     await test.run('click', '--selector', update);
-    await test.run('wait', '--text', '重启后完全生效');
-    await test.run('shot');
-    const terminal = await inflight;
-    const after = await marker();
-    const status = await fixture.status(up.connectionFile, run);
-    const migrated = facts(release);
-    const events = fixture.decisionAndOutput(run.run_id);
-    const shop = (await test.run('eval', 'window.electronAPI.plugins.list().then(r=>r.data.find(p=>p.meta.id==="canvas"))')).value;
-    evidence.json(mode + '-transition', { projectId, id, conversation, before, active, after, running, terminal, status, events, shop, seed, committed, migrated });
-    await evidence.check(mode + '：迁移完成、旧进程仍服务，已提交的在途写入收到取消', () => {
-      assert.deepEqual([after.desktop, after.pid, after.version], [before.desktop, before.pid, original.version]);
-      assert.equal(shop.pendingRestartVersion, release.version);
-      assert.equal(shop.meta.version, original.version);
-      assert.deepEqual(after.settled, { runId: run.run_id, aborted: true });
-      assert.equal(status.status, 'cancelled');
-      assert.match(status.error.message, /安装\/升级/);
-      assert.notEqual(terminal.code, 0);
-      assert.deepEqual(events.map(e => e.type), ['tool_call_decision', 'tool_output']);
-      const [decision, output] = events.map(e => JSON.parse(e.payload));
-      assert.equal(output.tool_call_id, decision.tool_call_id);
-      assert.equal(output.status, 'error');
-      assert.equal(migrated.installed.schema_version, 2);
-      assert.ok(migrated.columns.includes(mode === 'add' ? 'upgrade_generation' : 'operation_hash'));
-      assert.equal(migrated.columns.includes('payload_hash'), mode === 'add');
-      assert.deepEqual(migrated.generations, mode === 'add' ? [2] : []);
-      assert.deepEqual(effects(migrated), effects(committed));
-    });
-    // 对外只投影业务错误。按每次调用的日志增量核实具体失败点，避免将另一条请求的错误归给本次。
-    const diagnostics = [];
-    let logOffset = readFileSync(up.logs.desktop, 'utf8').length;
-    function captureFailure() {
-      const log = readFileSync(up.logs.desktop, 'utf8');
-      const errors = log.slice(logOffset).split('\n').filter(line => line.includes('Canvas CLI执行失败'));
-      logOffset = log.length;
-      diagnostics.push(errors);
-    }
-    const read = await receipt('seed');
-    captureFailure();
-    const write = await apply('after-update');
-    captureFailure();
-    const hot = facts(release);
-    evidence.json(mode + '-old-commands', { read, write, diagnostics, hot });
-    await evidence.check(mode + '：原对话的旧命令实际查询回执并尝试新增画布卡，对账回执、变更和正文', () => {
-      if (mode === 'add') {
-        assert.deepEqual(success(read), seedReceipt);
+    const listing = async () => (await test.run('eval', 'window.electronAPI.plugins.list().then(r=>r.data.find(p=>p.meta.id==="canvas"))')).value;
+    let hot;
+    if (mode === 'rename') {
+      await evidence.check('改名迁移先停接目标命令，旧调用在原表上结算，其他插件继续服务', async () => {
+        let shop;
+        for (const deadline = Date.now() + 12_000; Date.now() < deadline;) {
+          shop = await listing();
+          if (shop.pendingRestartVersion === release.version) break;
+          await delay(100);
+        }
+        assert.equal(shop.pendingRestartVersion, release.version);
+        assert.equal(shop.meta.version, original.version);
+        const schema = fixture.database(db => db.prepare("SELECT version,schema_version FROM installed_plugins WHERE plugin_id='canvas'").get());
+        assert.equal(schema.schema_version, 1, '旧运行未结算时不能执行改名迁移');
+        assert.deepEqual(effects(facts(original)), effects(committed));
+        const denied = await cli(up.connectionFile, fixture.toolCall('plugin_cli', { plugin_id: 'canvas', argv: ['receipt', canvas, 'seed'] }));
+        assert.notEqual(denied.code, 0);
+        assert.match(JSON.stringify(denied.value), /plugin_unavailable|not accepting|等待重启/);
+        const slides = await cli(up.connectionFile, fixture.toolCall('plugin_cli', { plugin_id: 'slides', argv: ['help'] }));
+        assert.equal(slides.code, 0, JSON.stringify(slides.value));
+        assert.ok(slides.value.tool.payload.data.stdout.length);
+        assert.equal((await fixture.status(up.connectionFile, run)).status, 'running');
+        writeFileSync(releaseFile, '');
+        const result = success(await inflight);
+        assert.equal(result.sequence, active.waiting.result.sequence);
+        assert.equal((await fixture.status(up.connectionFile, run)).status, 'completed');
+        await test.run('wait', '--text', '重启后迁移');
+        await test.run('shot');
+        const events = fixture.decisionAndOutput(run.run_id);
+        assert.deepEqual(events.map(e=>e.type), ['tool_call_decision','tool_output']);
+        assert.equal(JSON.parse(events[1].payload).status,'success');
+        hot = facts(original);
+        assert.deepEqual(effects(hot), effects(committed));
+        evidence.json('drained-before-migration', { before, active, run, result, events, denied, slides, shop, hot });
+      });
+    } else {
+      await test.run('wait', '--text', '重启后完全生效');
+      await test.run('shot');
+      const terminal = await inflight;
+      const after = await marker();
+      const status = await fixture.status(up.connectionFile, run);
+      const migrated = facts(release);
+      const shop = await listing();
+      await evidence.check('兼容迁移保留旧版读写及原有运行结算', async () => {
+        assert.deepEqual([after.desktop, after.pid, after.version], [before.desktop, before.pid, original.version]);
+        assert.equal(shop.pendingRestartVersion, release.version);
+        assert.deepEqual(after.settled, { runId: run.run_id, aborted: true });
+        assert.equal(status.status, 'cancelled');
+        assert.match(status.error.message, /安装\/升级/);
+        assert.notEqual(terminal.code, 0);
+        assert.equal(migrated.installed.schema_version, 2);
+        assert.deepEqual(effects(migrated), effects(committed));
+        assert.deepEqual(success(await receipt('seed')), seedReceipt);
+        success(await apply('after-update'));
+        hot = facts(release);
         assert.deepEqual(hot.generations, [2]);
-        success(write);
-        assert.ok(hot.ledger.some(r => r.request_id === 'after-update' && r.status === 'committed'));
+        assert.equal(hot.ledger.length, migrated.ledger.length + 1);
         assert.equal(hot.elements.length, migrated.elements.length + 1);
         assert.equal(hot.changes.length, migrated.changes.length + 1);
-      } else {
-        for (const [index, reply] of [read, write].entries()) {
-          assert.equal(reply.code, 8);
-          assert.match(reply.value.tool.payload.error, /operation_failed/);
-          assert.equal(diagnostics[index].length, 1);
-          assert.match(diagnostics[index][0], /no such column: payload_hash/);
-          assert.match(diagnostics[index][0], index === 0 ? /readCanvasAgentRequestStatus/ : /executeCanvasCliWrite/);
-        }
-        assert.deepEqual(effects(hot), effects(migrated));
-      }
-    });
+        evidence.json('compatible-serving', { before, after, terminal, shop, status, migrated, hot });
+      });
+    }
     up = await test.run('restart', '--mode', 'bundled', '--no-build');
     const reopened = await marker();
     const opening = facts(release);
     assert.deepEqual(effects(opening), effects(hot));
+    assert.equal(opening.installed.schema_version, 2);
+    assert.ok(opening.columns.includes(mode === 'add' ? 'upgrade_generation' : 'operation_hash'));
+    assert.equal(opening.columns.includes('payload_hash'), mode === 'add');
     const retrieved = success(await receipt('in-flight'));
     const retry = success(await apply('in-flight'));
     const replayed = facts(release);
@@ -234,9 +242,13 @@ let original;
 try {
   original = publish('original');
   for (const mode of ['add', 'rename']) await scenario(mode, original);
-} catch (error) { evidence.error(error); throw error; }
+} catch (error) {
+  if (!evidence.data.checks.some(check => check.status === 'failed')) evidence.error(error);
+  throw error;
+}
 finally {
   original?.restore();
   catalog.stop();
+  rmSync(barrier, { recursive: true, force: true });
   console.log(JSON.stringify(evidence.finish()));
 }

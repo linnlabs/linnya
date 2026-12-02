@@ -49,6 +49,7 @@ exports.backendPlugin = {
   pluginMigrations: [...original.pluginMigrations, {
     version: ${nextMigration},
     description: 'Synthetic upgrade acceptance migration',
+    compatibleFromBackendVersion: ${JSON.stringify(manifest.version)},
     up(db) {
       db.exec('ALTER TABLE knowledge_bases ADD COLUMN upgrade_acceptance INTEGER NOT NULL DEFAULT 1');
       ${rejectMigration ? "throw new Error('Upgrade acceptance deliberately rejected migration');" : ''}
