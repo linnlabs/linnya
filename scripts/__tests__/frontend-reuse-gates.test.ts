@@ -336,7 +336,8 @@ describe('frontend shared-component reuse gates', () => {
     );
     expect(stylelintRun.status).not.toBe(0);
     expect(`${stylelintRun.stdout}\n${stylelintRun.stderr}`).toContain('selector-disallowed-list');
-  });
+    // 先后冷启动真实的 ESLint 与 Stylelint 两个 CLI：单独跑约 1 秒，CI 上与几百个测试文件并行时超过过默认的 5 秒。
+  }, 30_000);
 
   it('allows no linnya-reuse suppression beyond the single legacy tippy consumer', () => {
     const suppressions = JSON.parse(
