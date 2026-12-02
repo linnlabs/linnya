@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../../../infra/sqlite/workspaceWriteTransaction';
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import {
@@ -25,7 +26,7 @@ export function ensureManagedImageStoreBinding(params: {
   readonly createStoreId?: () => string;
   readonly createdAt?: number;
 }): ManagedImageStoreBinding {
-  return params.db.transaction((): ManagedImageStoreBinding => {
+  return createWorkspaceWriteTransaction(params.db, (): ManagedImageStoreBinding => {
     const existing = params.db.prepare<[string], StorageBindingRow>(`
       SELECT storage_id
       FROM asset_storage_bindings

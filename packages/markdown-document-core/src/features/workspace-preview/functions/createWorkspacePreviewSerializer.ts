@@ -3,7 +3,13 @@ import type { WorkspaceMarkdownPreview } from '@app/schemas';
 import { renderWorkspaceLatex } from './workspaceLatexPresentation';
 import { deriveCitations, getBibliographyStyleId, formatBibliographyAuthors, formatCitationDate, type CitationDerivationResult } from '../../workspace-citations';
 import { renderWorkspaceImageBlock, renderWorkspaceRootBlock, renderWorkspaceTextBlock } from './workspaceBlockPresentation';
-import { isCompactTableCellNode, WORKSPACE_TABLE_CLASS, WORKSPACE_TABLE_COMPACT_CELL_CLASS, workspaceTableStyleAttributes } from '../../workspace-table';
+import {
+  isCompactTableCellNode,
+  WORKSPACE_TABLE_CLASS,
+  WORKSPACE_TABLE_COMPACT_CELL_CLASS,
+  workspaceTableStyleAttributes,
+  workspaceTableWideAttributes,
+} from '../../workspace-table';
 import { documentReferenceLabel } from '../../../references';
 
 function string(node: ProseMirrorNode, key: string): string {
@@ -114,7 +120,7 @@ export function createWorkspacePreviewSerializer(input: {
       if (string(node, 'src') && !size) throw new Error(`preview_image_resource_missing:${id || string(node, 'id')}`);
       return renderWorkspaceImageBlock(node, document, { imageSource: '', pendingImage: size, emptyImageLabel: locale.startsWith('zh') ? '未添加图片' : 'No image' });
     },
-    table: node => ['div', { class: 'workspace-preview-table' }, ['table', { class: WORKSPACE_TABLE_CLASS, ...workspaceTableStyleAttributes(node.attrs.tableStyle) }, ['tbody', 0]]],
+    table: node => ['div', { class: 'workspace-preview-table' }, ['table', { class: WORKSPACE_TABLE_CLASS, ...workspaceTableStyleAttributes(node.attrs.tableStyle), ...workspaceTableWideAttributes(node.attrs.tableWide) }, ['tbody', 0]]],
     tableRow: () => ['tr', 0], tableCell: node => tableCell(node, document), tableHeader: node => tableCell(node, document),
     tableCellContentBlock: () => ['p', { class: 'table-cell-content-block' }, 0],
     documentReference: node => documentReference(node, content, document, locale, referenceIcon),

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   calculateOutlinePanelTop,
   calculateOutlineTriggerTop,
+  canDockOutlineInLeftMargin,
   estimateOutlinePanelHeight,
 } from './outlineFloatingGeometry';
 
@@ -108,5 +109,13 @@ describe('outlineFloatingGeometry', () => {
         maxPanelHeight: 560,
       })
     ).toBe(228);
+  });
+
+  it('仅当正文左留白足够容纳目录与安全间距时才允许停靠在左留白', () => {
+    expect(canDockOutlineInLeftMargin({ contentLeftOffset: 0 })).toBe(false);
+    expect(canDockOutlineInLeftMargin({ contentLeftOffset: 315 })).toBe(false);
+    expect(canDockOutlineInLeftMargin({ contentLeftOffset: 316 })).toBe(true);
+    expect(canDockOutlineInLeftMargin({ contentLeftOffset: 420 })).toBe(true);
+    expect(canDockOutlineInLeftMargin({ contentLeftOffset: 290, safeClearance: 30 })).toBe(true);
   });
 });

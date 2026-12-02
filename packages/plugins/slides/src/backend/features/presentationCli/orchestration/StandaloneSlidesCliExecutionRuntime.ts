@@ -1,3 +1,4 @@
+import { PresentationNotFoundError } from '../../../persistence/definitions/presentationRepository';
 import type { Database } from 'better-sqlite3';
 import { createDocumentImageAssetRuntime } from '@plugin/backend/documentImageAsset';
 import { createDocumentSvgAssetRuntime } from '@plugin/backend/documentSvgAsset';
@@ -30,11 +31,7 @@ import {
   type PresentationScreenshotResult,
 } from '../../presentationScreenshot';
 import type { SlidesCliExecutionPort } from '../definitions/slidesCli';
-import { SlidesCliError, SlidesCliExitCode } from '../definitions/slidesCli';
-import {
-  readPresentationBuildFailureCode,
-  type PresentationBuildFailureCode,
-} from '../../presentationBuildFailure';
+import { unresolvedDraftCliError } from '../functions/toSlidesCliError';
 import {
   StandalonePresentationSnapshotReader,
   type StandalonePresentationSnapshot,
@@ -164,42 +161,12 @@ export class StandaloneSlidesCliExecutionRuntime implements SlidesCliExecutionPo
   ): Promise<StandalonePresentationSnapshot> {
     const snapshot = this.snapshotReader.read(presentationId);
     if (!snapshot) {
-      throw new SlidesCliError(
-        'slides.cli.presentation_unavailable',
-        SlidesCliExitCode.PRESENTATION_UNAVAILABLE,
-        'Presentation could not be found.'
-      );
+      throw new PresentationNotFoundError(presentationId);
     }
     if (snapshot.hasCurrentDraft) {
-      const buildFailureCode = normalizeDraftFailureCode(
-        snapshot.currentDraft?.lastErrorKind ?? null
-      );
-      throw new SlidesCliError(
-        'slides.cli.unresolved_draft',
-        SlidesCliExitCode.PRESENTATION_UNAVAILABLE,
-        `${operation} refused the old compiled checkpoint because this deck has an unresolved deck.js draft; build_failure_code=${buildFailureCode}. Use read_file to inspect the pending source, then edit_file or write_file according to that failure.`
-      );
+      throw unresolvedDraftCliError(operation, snapshot.currentDraft?.lastErrorKind);
     }
     return snapshot;
-  }
-}
-
-function normalizeDraftFailureCode(value: string | null): PresentationBuildFailureCode {
-  const current = readPresentationBuildFailureCode(value);
-  if (current) return current;
-  switch (value) {
-    case 'typecheck':
-      return 'slides.codegen.typecheck';
-    case 'sandbox':
-      return 'slides.codegen.sandbox';
-    case 'compose_parse':
-      return 'slides.codegen.compose_contract';
-    case 'assemble':
-      return 'slides.materialization.pptx_failed';
-    case 'count_mismatch':
-      return 'slides.codegen.slide_count_mismatch';
-    default:
-      return 'slides.codegen.unknown';
   }
 }
 

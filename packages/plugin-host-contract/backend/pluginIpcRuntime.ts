@@ -1,3 +1,5 @@
+import type { BackendPluginDocumentChangeRecorder } from './documentChange';
+
 /**
  * 插件后端 IPC handler 的结构契约；handler 注册表仍由 host SDK 门面持有。
  */
@@ -10,6 +12,12 @@ export type BackendPluginIpcHandler = (
 export interface BackendPluginRendererContext {
   readonly rendererSessionId: string;
   readonly signal: AbortSignal;
+  /**
+   * 用户在插件界面里改了用户文档时，在插件自己的提交事务里登记（细账）。执行者是这次界面请求的用户，
+   * 项目由 Host 按文档所在位置得出；用户批准某次运行留下的待确认改动时带上 `authorRunId`。
+   * 没有行动账本的宿主不提供，此时改动不入账。
+   */
+  readonly recordDocumentChange?: BackendPluginDocumentChangeRecorder;
 }
 
 export declare function readBackendPluginRendererContext(

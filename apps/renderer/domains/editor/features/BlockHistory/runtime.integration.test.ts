@@ -75,4 +75,17 @@ describe('块历史共享状态和异步流程', () => {
     expect((await runtime.restoreVersion('doc', 'block', 'v3'))?.id).toBe('restored');
     expect(runtime.getVersions('block')[0].id).toBe('restored');
   });
+  it('删掉最后一个版本后退出历史视图，块回到普通状态', async () => {
+    const runtime = useBlockHistory();
+    gateway.listVersions.mockResolvedValue({ success: true, data: [version('only')] });
+    await runtime.loadBlockHistory('doc', 'block');
+    runtime.setViewMode('block', 'side-by-side');
+    runtime.selectVersion('block', 'only');
+    expect(runtime.isInHistoryMode('block')).toBe(true);
+    gateway.deleteVersion.mockResolvedValue({ success: true });
+    await runtime.deleteVersion('only');
+    expect(runtime.getVersions('block')).toEqual([]);
+    expect(runtime.isInHistoryMode('block')).toBe(false);
+    expect(runtime.getUiState('block').selectedVersionId).toBeUndefined();
+  });
 });

@@ -48,6 +48,11 @@ body:not([data-suppress-handle-hover]) .root-block-outer:hover .drag-handle {
   opacity: 1; /* 固定: 完全不透明 */
 }
 
+/* 表格内部悬停时由 TableStructureChrome 提供行列六点柄，退让根块拖拽柄避免左侧出现双重六点重叠。 */
+body:not([data-suppress-handle-hover]) .root-block-outer:not(.handle-selected):has(table.table-block:hover) .drag-handle:not(:hover, :focus-visible) {
+  opacity: 0;
+}
+
 /* 键盘到达真实菜单按钮时必须可见，焦点环由应用基线统一提供。 */
 .drag-handle:focus-visible {
   opacity: 1;

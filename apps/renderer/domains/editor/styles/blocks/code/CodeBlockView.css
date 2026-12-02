@@ -5,28 +5,80 @@
   overflow: visible;
 }
 
-.code-block-outer .code-block-controls {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  z-index: 10;
+.code-block-outer .code-block {
+  border: var(--border-width-hairline) solid var(--color-border-light);
+  border-radius: var(--radius-md);
+  background-color: var(--code-block-bg);
+}
+
+.code-block-outer[data-word-wrap='true'] .code-block pre {
+  width: 100%;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.code-block-outer[data-word-wrap='true'] .code-block pre code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.code-block-outer[data-collapsed='true'] .code-block pre {
+  display: none;
+}
+
+.code-block-outer .code-block-collapsed-summary {
   display: flex;
   align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-8) var(--space-4) var(--space-2-5);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-tertiary);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-footnote);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration-medium) var(--ease-standard), color var(--duration-medium) var(--ease-standard);
+}
+
+.code-block-outer .code-block-collapsed-summary:hover {
+  background-color: var(--color-bg-hover);
+  color: var(--color-text-secondary);
+}
+
+.code-block-outer .code-block-controls {
+  position: absolute;
+  top: var(--space-1-5);
+  right: var(--space-1-5);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--space-0-5);
   opacity: 0;
   visibility: hidden;
   transition: opacity var(--duration-medium) var(--ease-standard), visibility 0s var(--ease-standard) var(--duration-medium);
 }
 
-/* 代码块底色已是浅灰，复制按钮的 hover 底色再高一层。 */
-.code-block-outer .copy-button {
+.code-block-outer[data-collapsed='true'] .code-block-controls {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* 代码块底色已是浅灰，操作按钮的 hover 底色再高一层。 */
+.code-block-outer .copy-button,
+.code-block-outer .wrap-button,
+.code-block-outer .collapse-button {
   --linnya-ui-icon-button-hover-bg: var(--color-bg-hover-strong);
 }
 
 .code-block-outer .language-display {
   position: absolute;
-  top: 6px;
-  left: 6px;
-  z-index: 9;
+  top: var(--space-1-5);
+  left: var(--space-1-5);
+  z-index: 1;
   padding: var(--space-0-5) var(--space-2);
   border-radius: var(--radius-sm);
   background-color: transparent;
@@ -39,9 +91,9 @@
 
 .code-block-outer .language-selector-container {
   position: absolute;
-  top: 6px;
-  left: 6px;
-  z-index: 10;
+  top: var(--space-1-5);
+  left: var(--space-1-5);
+  z-index: 2;
   opacity: 0;
   visibility: hidden;
   transition: opacity var(--duration-medium) var(--ease-standard), visibility 0s var(--ease-standard) var(--duration-medium);
@@ -54,15 +106,18 @@
   transition-delay: 0s;
 }
 
+.code-block-outer:hover .language-display {
+  opacity: 0;
+}
+
 .code-block-outer .language-selector {
   position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: var(--space-1);
   box-sizing: border-box;
   width: auto;
-  min-width: 84px;
-  height: 24px;
+  height: var(--space-6);
   padding: var(--space-0-5) var(--space-2);
   border: none;
   border-radius: var(--radius-sm);

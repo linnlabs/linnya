@@ -87,7 +87,7 @@ export function createMarkdownVersionDiffCapability(
     }));
   };
 
-  const readInTransaction = <T>(fn: () => T): T => db.transaction(fn)();
+  const readInTransaction = <T>(fn: () => T): T => db.transaction(fn).deferred();
 
   return {
     supportedModes: ['normalized', 'raw'],

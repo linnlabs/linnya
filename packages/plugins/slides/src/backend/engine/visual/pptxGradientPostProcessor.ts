@@ -27,6 +27,8 @@ export async function applyPptxGradientFills(zip: JSZip): Promise<boolean> {
     if (!file) continue;
 
     const xml = await file.async('text');
+    // 新稿通过 Paint plan 写渐变。旧稿可能把标记写成字符引用（如 &#58;），需由 XML 解析器还原。
+    if (!xml.includes(GRADIENT_MARKER_PREFIX) && !xml.includes('&#') && !xml.includes('<!DOCTYPE')) continue;
     const doc = parser.parseFromString(xml, 'application/xml');
     const changed = applyGradientFillsToSlideDocument(doc);
     if (!changed) continue;

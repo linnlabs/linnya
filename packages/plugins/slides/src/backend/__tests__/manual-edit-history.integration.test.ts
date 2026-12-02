@@ -44,6 +44,7 @@ it('30 页连续编辑、批量与源码撤销在历史压缩后仍保持一致'
     documentImageAssets: {
       adoptLocalImage: async () => { throw new Error('Already imported asset must not be readopted'); },
       adoptImageBytes: async () => { throw new Error('Already imported asset must not be readopted'); },
+      describeOwnedImage: async ({ assetId }) => ({ assetId, width: 1, height: 1, mediaType: 'image/png', sha256: '0'.repeat(64) }),
       readOwnedImage: async ({ assetId }) => ({ assetId, mediaType: 'image/png', width: 1, height: 1, byteLength: 1,
         sha256: 'fixture', dataUri: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==' }),
     },

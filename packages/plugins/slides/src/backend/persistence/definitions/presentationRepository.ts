@@ -159,6 +159,21 @@ export interface PresentationDraftRecord {
   readonly updatedAt: number;
 }
 
+/** 当前文稿不存在是可预期的查询结果，调用方可与数据库故障区分。 */
+export class PresentationNotFoundError extends Error {
+  constructor(nodeId: string) {
+    super(`Presentation not found: ${nodeId}`);
+    this.name = 'PresentationNotFoundError';
+  }
+}
+
+export class PresentationUnresolvedDraftError extends Error {
+  constructor(readonly operation: string, readonly lastErrorKind: PresentationDraftErrorKind | undefined) {
+    super(`${operation} cannot use the latest compiled checkpoint because this deck has an unresolved deck.js draft. Use read_file and edit_file to fix it; successful compilation will clear the draft.`);
+    this.name = 'PresentationUnresolvedDraftError';
+  }
+}
+
 export class PresentationStaleBaseError extends Error {
   readonly code = 'PRESENTATION_STALE_BASE';
 

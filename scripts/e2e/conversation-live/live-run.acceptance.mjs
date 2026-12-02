@@ -116,9 +116,9 @@ const readView = () => evaluate(`
     elapsed,
   };`);
 
-/** 状态行用时：“N秒”或“M分N秒”。 */
+/** 状态行用时：“N秒”或“M分钟N秒”。 */
 function elapsedSeconds(text) {
-  const match = /^(?:(\d+)分)?(\d+)秒$/u.exec(text ?? '');
+  const match = /^(?:(\d+)分钟)?(\d+)秒$/u.exec(text ?? '');
   assert.ok(match, `状态行用时格式: ${text}`);
   return Number(match[1] ?? 0) * 60 + Number(match[2]);
 }
@@ -147,7 +147,20 @@ async function switchTo(conversationId, label) {
 
 let failed;
 try {
-  await run('up', '--size', '1440x1000');
+  // CI 在上一步专门构建了开发版 Desktop。这里再判定过期，说明期间有步骤改了源码（例如测试改写受跟踪的文件），
+  // 静默重建会改写共享的 dist、和同时运行的步骤冲突，所以 CI 里只读、直接报 BUILD_STALE。本机手动运行仍自动构建。
+  await run('up', '--size', '1440x1000', ...(process.env.CI ? ['--no-build'] : []));
+  await evidence.check('状态行跨分钟的用时可按真实秒数核对', async () => {
+    // 走状态行实际使用的格式化与语言目录；快机器也覆盖跨分钟，不额外等待一分钟。
+    const labels = await evaluate(`
+      const { formatConversationDuration } = await import('/apps/renderer/domains/conversation/functions/formatConversationDuration.ts');
+      const { useConversationLocalization } = await import('/apps/renderer/domains/conversation/ui/useConversationLocalization.ts');
+      const { conversationMessage } = useConversationLocalization();
+      return [59, 60, 61].map(seconds => formatConversationDuration(seconds * 1000, conversationMessage));
+    `);
+    assert.deepEqual(labels.map(elapsedSeconds), [59, 60, 61]);
+    evidence.json('elapsed-minute-boundary', labels);
+  });
   const [modelA, modelB, modelC] = [await registerModel('live-a'), await registerModel('live-b'), await registerModel('live-c')];
   // 自动标题会用同一个模型另发一次请求，回环脚本按会话严格计步，不能应答；本场景不验标题，关掉这项用户设置。
   await evaluate(`const { useConversationTitleSettingsStore } = await import('/apps/renderer/domains/conversation/features/conversation-title/store/conversationTitleSettingsStore.ts');

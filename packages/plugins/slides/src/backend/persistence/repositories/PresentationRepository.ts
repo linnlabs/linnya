@@ -10,6 +10,7 @@ import type {
   TemplateSummary,
 } from '@plugin/slides/shared';
 import { createSlideLayoutKey } from '@plugin/slides/shared';
+import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import { saveWorkspaceNodeTextSnapshot } from '@plugin/backend/workspaceRuntime';
 import type { PluginWorkspaceDocumentUpdatedPayload } from '@plugin/backend/workspaceRuntime';
 import {
@@ -140,7 +141,7 @@ export class PresentationRepository implements PresentationRepositoryPort {
       accumulatedPatchBytes: 0,
     });
 
-    const createTx = this.db.transaction(() => {
+    const createTx = createWorkspaceWriteTransaction(this.db, () => {
       this.db.prepare(`
         INSERT INTO presentation_documents (
           node_id, current_revision_id, current_revision,
@@ -175,7 +176,7 @@ export class PresentationRepository implements PresentationRepositoryPort {
       this.commitWorkspaceProjection(nodeId, normalizedSource, now);
       this.options.recordRevisionContext?.(nodeId, revisionId);
     });
-    createTx.immediate();
+    createTx();
     this.enqueueDocumentUpdated(nodeId, 1);
     this.options.requestHistoryMaintenance?.(nodeId);
 
@@ -183,10 +184,10 @@ export class PresentationRepository implements PresentationRepositoryPort {
   }
 
   async discardCreatedPresentation(nodeId: string): Promise<void> {
-    this.db.transaction(() => {
+    createWorkspaceWriteTransaction(this.db, () => {
       // presentation_documents 是 Slides 聚合根；revision/draft 由外键级联清理。
       this.db.prepare('DELETE FROM presentation_documents WHERE node_id = ?').run(nodeId);
-    }).immediate();
+    })();
   }
 
   async commitPresentation(
@@ -199,7 +200,7 @@ export class PresentationRepository implements PresentationRepositoryPort {
     const revisionId = uuidv4();
     const now = Date.now();
 
-    const commitTx = this.db.transaction((): CommitTransactionResult => {
+    const commitTx = createWorkspaceWriteTransaction(this.db, (): CommitTransactionResult => {
       const existingReceipt = options.manualEditReceipt
         ? this.readManualEditReceipt(options.manualEditReceipt.commandId)
         : null;
@@ -330,7 +331,7 @@ export class PresentationRepository implements PresentationRepositoryPort {
       return { revisionId, revision: nextRevision, reusedReceipt: false };
     });
 
-    const result = commitTx.immediate();
+    const result = commitTx();
     if (!result.reusedReceipt) {
       this.enqueueDocumentUpdated(nodeId, result.revision);
       this.options.requestHistoryMaintenance?.(nodeId);

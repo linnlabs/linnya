@@ -30,9 +30,12 @@ if (owner !== undefined) {
     if (plan.scope !== 'full') {
       for (const args of pluginOwnerCommands(plan.scope)) run(args);
     }
-    if (plan.scope === 'full' || plan.regression) {
-      const filter = plan.regression ? ['--workflow', plan.regression] : [];
-      run(['run', 'ci:local', '--working-copy', ...filter]);
+    if (plan.scope === 'full') {
+      // 开发期快速检查不再跑完整本地 CI：静态门禁、包检查加上依赖了改动文件的公共测试。
+      // 端到端回归和平台构建留给合入 main 前的全量 ci:local，GitHub 推送后再跑完整矩阵。
+      run(['run', 'ci:local', '--working-copy', '--changed', values.base]);
+    } else if (plan.regression) {
+      run(['run', 'ci:local', '--working-copy', '--workflow', plan.regression]);
     }
   }
 }

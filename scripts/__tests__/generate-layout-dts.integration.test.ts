@@ -24,8 +24,8 @@ import {
  * - The drift-checker (`runCheck`) is exercised in two states: in-sync
  *   (must report ok), and tampered-on-disk (must report a mismatch).
  *
- * The tampering test snapshots the file beforehand and restores it in
- * `afterEach` so the suite is hermetic and safe to run in any order.
+ * The tampered and missing states are produced on temporary copies; the
+ * committed outputs are only read, never written.
  */
 
 const ABS_OUTPUTS = resolveOutputPaths();
@@ -190,67 +190,56 @@ describe('generate-layout-dts (integration)', () => {
   });
 
   describe('runCheck', () => {
+    // 只在临时副本上制造“被改动”“缺失”：真实输出是受 Git 跟踪的源码，测试改写它们会刷新修改时间、
+    // 让并行运行的 Slides 用例读到被改坏的内容。
+    const scratchDirectories: string[] = [];
     afterEach(() => {
-      // Ensure on-disk file matches generator output again, even when a
-      // test threw mid-tamper. We re-write only when content differs to
-      // avoid touching mtime unnecessarily.
-      const { content, outputPaths } = buildLayoutDts();
-      for (const p of outputPaths) {
-        if (!fs.existsSync(p) || fs.readFileSync(p, 'utf-8') !== content) {
-          fs.mkdirSync(path.dirname(p), { recursive: true });
-          fs.writeFileSync(p, content, 'utf-8');
-        }
-      }
+      for (const directory of scratchDirectories.splice(0)) fs.rmSync(directory, { recursive: true, force: true });
     });
 
-    it('reports ok=true when on-disk file matches generator output', () => {
-      // Sanity-write first so the test doesn't depend on prior CI state.
-      const { content, outputPaths } = buildLayoutDts();
-      for (const p of outputPaths) {
-        fs.mkdirSync(path.dirname(p), { recursive: true });
-        fs.writeFileSync(p, content, 'utf-8');
-      }
+    function scratchCopies(): string[] {
+      const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'layout-dts-check-'));
+      scratchDirectories.push(directory);
+      const { content } = buildLayoutDts();
+      return LAYOUT_DTS_OUTPUT_PATHS_RELATIVE.map((relative) => {
+        const target = path.join(directory, relative);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, content, 'utf-8');
+        return target;
+      });
+    }
 
+    it('reports ok=true for the committed outputs (they must match generator output byte for byte)', () => {
+      // 只读真实文件：漂移时提示运行 `pnpm run codegen-first:dts` 重新生成。
       const result = runCheck();
-      expect(result.ok).toBe(true);
       expect(result.diffs).toEqual([]);
+      expect(result.ok).toBe(true);
     });
 
-    it('reports ok=false with `mismatch` when on-disk file is stale', () => {
-      const { content, outputPaths } = buildLayoutDts();
-      const target = outputPaths[0];
+    it('reports ok=false with `mismatch` when an output is stale', () => {
+      const outputs = scratchCopies();
+      const target = outputs[0];
+      const { content } = buildLayoutDts();
 
-      // Mutate the on-disk content (insert a marker line so we can pin
-      // the diff position deterministically).
-      const tampered = `// drift-injected marker — should never land in source control\n${content}`;
-      fs.writeFileSync(target, tampered, 'utf-8');
+      // Insert a marker line so we can pin the diff position deterministically.
+      fs.writeFileSync(target, `// drift-injected marker — should never land in source control\n${content}`, 'utf-8');
 
-      const result = runCheck();
+      const result = runCheck(outputs);
       expect(result.ok).toBe(false);
-      expect(result.diffs.length).toBeGreaterThan(0);
+      expect(result.diffs.length).toBe(1);
       expect(result.diffs[0].path).toBe(target);
       expect(result.diffs[0].reason).toBe('mismatch');
       expect(result.diffs[0].firstDiffLine).toBe(0);
       expect(result.diffs[0].preview ?? '').toContain('drift-injected marker');
     });
 
-    it('reports ok=false with `missing` when on-disk file is absent', async () => {
-      const target = resolveOutputPaths()[0];
+    it('reports ok=false with `missing` when an output is absent', () => {
+      const outputs = scratchCopies();
+      fs.rmSync(outputs[0]);
 
-      // Move the file aside instead of deleting, so afterEach can restore.
-      const tmp = path.join(os.tmpdir(), `layoutDts-${Date.now()}.bak`);
-      fs.renameSync(target, tmp);
-      try {
-        const result = runCheck();
-        expect(result.ok).toBe(false);
-        expect(result.diffs.length).toBeGreaterThan(0);
-        expect(result.diffs[0].reason).toBe('missing');
-      } finally {
-        if (fs.existsSync(tmp) && !fs.existsSync(target)) {
-          fs.mkdirSync(path.dirname(target), { recursive: true });
-          fs.renameSync(tmp, target);
-        }
-      }
+      const result = runCheck(outputs);
+      expect(result.ok).toBe(false);
+      expect(result.diffs).toEqual([{ path: outputs[0], reason: 'missing' }]);
     });
 
     it('outputs paths under the repo root (no absolute paths leaking out as relative)', () => {

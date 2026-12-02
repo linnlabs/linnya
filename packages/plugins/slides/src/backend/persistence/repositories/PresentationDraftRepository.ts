@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Database } from 'better-sqlite3';
+import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import { saveWorkspaceNodeTextSnapshot } from '@plugin/backend/workspaceRuntime';
 import { SLIDES_PLUGIN_ID } from '@plugin/slides/shared/pluginMeta';
 import { PresentationDraftStaleBaseError } from '../definitions/presentationRepository';
@@ -42,7 +43,7 @@ export class PresentationDraftRepository implements PresentationDraftRepositoryP
     const sourceHash = hashSource(normalizedSource);
     const now = Date.now();
 
-    return this.db.transaction(() => {
+    return createWorkspaceWriteTransaction(this.db, () => {
       this.assertBaseRevisionIsCurrent(nodeId, baseDocument);
 
       // `created_at` 保留第一份 draft 的时间；重复写错只刷新源码、错误和 updated_at。

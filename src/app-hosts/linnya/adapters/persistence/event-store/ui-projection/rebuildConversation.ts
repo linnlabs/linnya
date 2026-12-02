@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import { readConversationClientNotices } from '../../conversation-client-notices/sqliteClientNoticeAdmission';
 import { projectClientNoticeToUiRow } from '../../conversation-client-notices/projectClientNotice';
@@ -154,7 +155,7 @@ export function rebuildConversationUiProjection(
   const nextRevision = previousRevision + 1;
   const lastEventRowId = readLastEventRowId(db, conversationId);
 
-  const writeSnapshot = db.transaction(() => {
+  const writeSnapshot = createWorkspaceWriteTransaction(db, () => {
     const citationFactIndex = new SqliteConversationCitationFactIndex(db);
     citationFactIndex.deleteForConversation(conversationId);
     db.prepare('DELETE FROM conversation_ui_messages WHERE conversation_id = ?').run(

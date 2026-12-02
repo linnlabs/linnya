@@ -1,11 +1,12 @@
 import type { SlideRenderModel } from '../../../types/render';
 import { loadSlideChartResources } from '../../renderChartResources';
-import { loadSlideImageResources } from '../../renderImageResources';
+import { loadSlideImageResources, type SlideImageDisplay } from '../../renderImageResources';
 import type { SlideVisualResources } from '../definitions/slideVisualResources';
 
 export type VisualResourceFailureMode = 'omit' | 'reject';
 
 export interface LoadSlideVisualResourcesOptions {
+  display?: SlideImageDisplay;
   failureMode?: VisualResourceFailureMode;
   chartPixelRatio?: number;
   signal?: AbortSignal;
@@ -19,6 +20,7 @@ export async function loadSlideVisualResources(
   const failureMode = options.failureMode ?? 'omit';
   const [imageResources, chartResources] = await Promise.all([
     loadSlideImageResources(slide, {
+      display: options.display,
       failureMode,
       ...(options.signal ? { signal: options.signal } : {}),
     }),

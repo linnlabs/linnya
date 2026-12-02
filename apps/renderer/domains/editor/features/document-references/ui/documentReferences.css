@@ -10,8 +10,7 @@
   outline: var(--focus-ring-width) solid var(--color-focus-ring);
   outline-offset: 1px;
 }
-.document-reference-preview,
-.document-reference-suggestions {
+.document-reference-preview {
   position: fixed;
   z-index: var(--linnya-ui-layer-popover);
   width: 22rem;
@@ -46,29 +45,14 @@
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
 }
-.document-reference-suggestions {
-  display: flex;
-  flex-direction: column;
-}
-.document-reference-suggestions button {
-  text-align: start;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  padding: var(--space-1-5);
-}
-.document-reference-suggestions [aria-selected='true'] {
-  background: var(--color-bg-subtle);
-}
-
-.document-reference-candidate-icon {
-  display: inline-flex;
-  width: 16px;
-  height: 16px;
-  flex: none;
-  margin-inline-end: var(--space-1-5);
-}
-.document-reference-candidate-icon svg {
-  width: 100%;
-  height: 100%;
+/* 所在文件夹放在名字右侧的淡色位置；空间不够时先截断文件夹，名字留得更多。 */
+.document-reference-menu .option-shortcut.document-reference-menu__folder {
+  flex: 0 1 auto;
+  min-width: 2em;
+  max-width: 50%;
+  margin-left: auto;
+  padding-left: var(--space-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

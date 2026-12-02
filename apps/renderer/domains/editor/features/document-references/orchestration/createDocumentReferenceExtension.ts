@@ -9,6 +9,7 @@ import { formatDocumentReferenceMarkdown, readDocumentReferenceAttrs } from '../
 import { createDocumentReferenceNodeView } from '../ui/createDocumentReferenceNodeView';
 import { createDocumentReferenceSuggestionView } from '../ui/createDocumentReferenceSuggestionView';
 import type { RegisterEditorFocusPortal } from '@/domains/editor/shared/focus';
+import type { Editor } from '@tiptap/core';
 import '@linnya/markdown-document-core/style.css';
 import '../ui/documentReferences.css';
 
@@ -19,7 +20,19 @@ function remapCopiedNode(node: ProseMirrorNode): ProseMirrorNode {
   const children: ProseMirrorNode[] = []; node.content.forEach(child => children.push(remapCopiedNode(child)));
   return node.copy(Fragment.fromArray(children));
 }
-export function createDocumentReferenceExtension(port: DocumentReferenceUiPort = createDocumentReferenceUiPort(), registerFocusPortal?: RegisterEditorFocusPortal) {
+export interface DocumentReferenceExtensionOptions {
+  /**
+   * 这个编辑器当前打开的是哪篇文档，候选里去掉它（引用自己没有意义）。由编辑器装配处注入，
+   * 文档引用不直接依赖文档会话；内嵌编辑器不打开独立文档，不传。
+   */
+  readonly readOwnDocumentId?: (editor: Editor) => string | null;
+}
+
+export function createDocumentReferenceExtension(
+  port: DocumentReferenceUiPort = createDocumentReferenceUiPort(),
+  registerFocusPortal?: RegisterEditorFocusPortal,
+  options: DocumentReferenceExtensionOptions = {},
+) {
   return DocumentReferenceNode.extend({
     extendNodeSchema(extension) {
       if (extension.name !== 'documentReference') return {};
@@ -39,7 +52,10 @@ export function createDocumentReferenceExtension(port: DocumentReferenceUiPort =
         Suggestion<DocumentReferenceCandidate>({
           editor: this.editor, pluginKey: suggestionKey, char: '@', allowedPrefixes: [' ', '\n', '\t'], startOfLine: false,
           allow: ({ state, range }) => { const position = state.doc.resolve(range.from); if (!port.getProjectId()) return false; for (let depth = position.depth; depth > 0; depth -= 1) { const name = position.node(depth).type.name; if (position.node(depth).type.spec.code || name.toLowerCase().includes('latex')) return false; } return true; },
-          items: async ({ query }) => [...await port.query(query)],
+          items: async ({ query, editor }) => {
+            const ownDocumentId = options.readOwnDocumentId?.(editor) ?? null;
+            return (await port.query(query)).filter(candidate => candidate.documentId !== ownDocumentId);
+          },
           command: ({ editor, range, props }) => { editor.chain().focus().insertContentAt(range, [{ type: 'documentReference', attrs: { documentId: props.documentId, referenceId: crypto.randomUUID() } }, { type: 'text', text: ' ' }]).run(); },
           render: () => createDocumentReferenceSuggestionView(port),
         }),

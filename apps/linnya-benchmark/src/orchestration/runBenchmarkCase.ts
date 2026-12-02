@@ -19,7 +19,6 @@ interface RunBenchmarkCaseOptions {
 }
 
 /** 状态观察是只读的；App 短暂卡顿导致的可重试错误不应当把仍在运行的试跑停掉。 */
-const WATCH_RETRY_LIMIT = 5;
 const WATCH_RETRY_DELAY_MS = 3000;
 
 function isRetryableCliError(error: unknown): boolean {
@@ -61,6 +60,7 @@ export async function runBenchmarkCase(
   let messages: BenchmarkRunFacts['messages'];
   let audit: BenchmarkRunFacts['audit'] = { status: 'not_requested' };
   let outcome: BenchmarkRunOutcome = 'runner_failed';
+  let stopReason: 'Benchmark timeout' | 'Benchmark runner failed' | undefined;
   let lastSnapshot: ConversationControlRunStatusSnapshot | null | undefined;
 
   try {
@@ -73,17 +73,12 @@ export async function runBenchmarkCase(
     });
     const deadline = startedAt + request.benchmark.definition.timeoutMs;
     let responseCount = 0;
-    let watchFailures = 0;
 
     while (true) {
-      const remainingMs = deadline - now();
+      const watchStartedAt = now();
+      const remainingMs = deadline - watchStartedAt;
       if (remainingMs <= 0) {
-        stop = await options.cli.stop({
-          conversationId: receipt.conversation_id,
-          runId: receipt.run_id,
-          reason: 'Benchmark timeout',
-        });
-        outcome = stop.outcome;
+        stopReason = 'Benchmark timeout';
         break;
       }
       let watched: Awaited<ReturnType<typeof options.cli.watchStatus>>;
@@ -93,23 +88,19 @@ export async function runBenchmarkCase(
           runId: receipt.run_id,
           timeoutMs: remainingMs,
         });
-        watchFailures = 0;
       } catch (error: unknown) {
-        if (!isRetryableCliError(error) || watchFailures >= WATCH_RETRY_LIMIT) throw error;
-        watchFailures += 1;
-        errors.push(projectError('watch_retry', error));
-        await sleep(WATCH_RETRY_DELAY_MS);
+        if (!isRetryableCliError(error)) throw error;
+        const failedAt = now();
+        errors.push({ ...projectError('watch_retry', error), durationMs: failedAt - watchStartedAt });
+        // 查询断线只消耗当前题的原预算；下一次观察沿用同一收据，不重发题目。
+        const retryInMs = Math.min(WATCH_RETRY_DELAY_MS, deadline - failedAt);
+        if (retryInMs > 0) await sleep(retryInMs);
         continue;
       }
       statusFrames.push(...watched.frames);
       lastSnapshot = watched.frames.at(-1)?.snapshot;
       if (watched.timedOut) {
-        stop = await options.cli.stop({
-          conversationId: receipt.conversation_id,
-          runId: receipt.run_id,
-          reason: 'Benchmark timeout',
-        });
-        outcome = stop.outcome;
+        stopReason = 'Benchmark timeout';
         break;
       }
       if (!lastSnapshot) {
@@ -139,17 +130,20 @@ export async function runBenchmarkCase(
     }
   } catch (error: unknown) {
     errors.push(projectError(receipt ? 'execution' : 'send', error));
-    if (receipt && outcome === 'runner_failed') {
-      try {
-        stop = await options.cli.stop({
-          conversationId: receipt.conversation_id,
-          runId: receipt.run_id,
-          reason: 'Benchmark runner failed',
-        });
-        outcome = stop.outcome;
-      } catch (stopError: unknown) {
-        errors.push(projectError('stop_after_failure', stopError));
-      }
+    stopReason = 'Benchmark runner failed';
+  }
+
+  // stop 的应答也可能断线；保留原停止原因和错误，避免再次向同一 run 发停止命令。
+  if (receipt && stopReason) {
+    try {
+      stop = await options.cli.stop({
+        conversationId: receipt.conversation_id,
+        runId: receipt.run_id,
+        reason: stopReason,
+      });
+      outcome = stop.outcome;
+    } catch (error: unknown) {
+      errors.push(projectError(stopReason === 'Benchmark timeout' ? 'stop_after_timeout' : 'stop_after_failure', error));
     }
   }
 

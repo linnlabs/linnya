@@ -1,3 +1,6 @@
+import type { DocumentDisplayImageTier } from '@app/schemas';
+import { acquireDocumentPreviewImage } from '@plugin/renderer/documentPreview';
+import type { ManagedRenderImage } from '@plugin/slides/shared/renderModel';
 import { evictSettledRenderResources, waitForResourceConsumer } from '../../../shared/renderResourceCache';
 import type { RenderAssetRef } from '../../../types/render';
 import {
@@ -28,6 +31,7 @@ export interface RenderImageResourceRegistry {
   load(
     source: RenderAssetRef | string,
     signal?: AbortSignal,
+    tier?: DocumentDisplayImageTier,
   ): Promise<LoadedRenderImage>;
   clear(): void;
   readonly size: number;
@@ -68,9 +72,13 @@ export function createRenderImageResourceRegistry(
   async function load(
     source: RenderAssetRef | string,
     signal?: AbortSignal,
+    tier?: DocumentDisplayImageTier,
   ): Promise<LoadedRenderImage> {
     signal?.throwIfAborted();
-    const resolved = await resolveRenderableImageResource(source);
+    const managed = typeof source !== 'string' && source.type === 'managed' ? source : null;
+    const edge = tier ?? 512;
+    const managedKey = managed && JSON.stringify([managed.projectId, managed.documentId, managed.assetId, managed.sha256, edge]);
+    const resolved = managedKey ? { cacheKey: managedKey, source: managedKey } : await resolveRenderableImageResource(source);
     signal?.throwIfAborted();
     if (!resolved) {
       throw new Error('Image source resolved to an empty value.');
@@ -88,7 +96,7 @@ export function createRenderImageResourceRegistry(
     }
 
     let entry: RenderImageResourceEntry;
-    const pending = decodeImage(resolved.source)
+    const pending = (managed ? decodeManagedImage(managed, edge) : decodeImage(resolved.source))
       .then((loaded) => {
         entry.loaded = loaded;
         entry.decodedBytes = estimateDecodedBytes(loaded);
@@ -98,6 +106,7 @@ export function createRenderImageResourceRegistry(
           evictSettledEntries(entry.cacheKey);
         }
         logSlidesVerbose('RenderImageResources', 'decode success', {
+          tier: managed ? edge : undefined,
           cacheKey: entry.cacheKey,
           source: summarizeRenderableImageSource(source),
           resolved: summarizeResolvedImageSource(resolved.source),
@@ -143,6 +152,18 @@ export function createRenderImageResourceRegistry(
       return decodedBytes;
     },
   };
+}
+
+async function decodeManagedImage(image: ManagedRenderImage, maxEdgePx: DocumentDisplayImageTier): Promise<LoadedRenderImage> {
+  const handle = await acquireDocumentPreviewImage({
+    projectId: image.projectId, documentId: image.documentId, source: { assetId: image.assetId }, maxEdgePx,
+  });
+  try {
+    return await decodeImage(handle.url);
+  } finally {
+    // 解码后的 HTMLImageElement 由画布与 LRU 持有，临时编码字节不必一起常驻。
+    handle.release();
+  }
 }
 
 async function decodeImage(source: string): Promise<LoadedRenderImage> {

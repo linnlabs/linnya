@@ -140,7 +140,7 @@ case 禁止启动进程、访问数据库、实现评分器或复制执行流程
    `requires_command_approval`
    并结束观察；即使 case 允许普通 HITL 自动批准，也绝不自动批准 Shell。
    这时 CLI 的 watch 可能以退出码 9（只有用户本人能批准）结束，适配器把它当作正常结束的观察。
-4. 达到 case 超时时终止 exact root run，并等待真实 terminal settlement。
+4. 状态查询或握手遇到可重试错误时，记下该次 CLI 观察的耗时，间隔最多 3 秒重连同一运行。每次查询和等待都使用原 case 的剩余时间。达到 case 超时时只向原 root run 发一次停止请求；收不到停止回执时保留错误供核对。
 5. 仅对 completed/failed/cancelled 收集 final
    result；所有已接纳运行均收集消息数量摘要和 `audit` 安全执行摘要。
 6. 原子写入 `facts.json` 与 `report.md`。

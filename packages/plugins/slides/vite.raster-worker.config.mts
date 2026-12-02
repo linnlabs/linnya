@@ -43,7 +43,7 @@ export default defineConfig({
         replacement: path.resolve(packageDir, '../../renderer-ui/src/features/font-stack/index.ts'),
       },
       {
-        find: '@plugin/renderer/imageAssetSource',
+        find: /^@plugin\/renderer\/(imageAssetSource|documentPreview)$/,
         replacement: path.resolve(workerRoot, 'imageAssetSourceStub.ts'),
       },
     ],

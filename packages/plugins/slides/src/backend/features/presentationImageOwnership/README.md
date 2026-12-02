@@ -18,6 +18,8 @@ pinned 上游 commit 与 adapter version 形成 source identity，再由隔离 g
 同一个 Host image asset workflow 接管。只读 CLI 只读取已经存在的 binding，不启动 GPU，也不根据当前
 runtime 重算历史图片。同一 intent 在不同尺寸下必须拥有不同 identity，不能发生 first-write-wins 串图。
 
+单次图片遍历在背景、各页和组内共享同一来源的成功解析结果；Brush 还按目标尺寸区分。下一次构建重新解析，以当前文档归属为准。
+
 独立 CLI 使用只读 reader 和只读图片解析器，不执行接管或绑定写入。为了兼容接管机制上线前的历史 revision，源码中已经自包含的合法 data
 URI 可以直接重放；未绑定的本地路径、file locator 和 conversation
 locator 不能在只读流程中临时读取，必须先由可写的应用流程接管。远程 URL 在两条流程中都不受支持。

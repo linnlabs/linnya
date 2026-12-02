@@ -6,6 +6,7 @@ import { handleEnter, handleBackspace, handleDeleteOnEmptyBlock } from './handle
 import { handleTab, handleShiftTab } from './handlers/Indentation';
 import { handleMoveBlockUp, handleMoveBlockDown } from './handlers/BlockMove';
 import { handleBlockArrowUp, handleBlockArrowDown, handleBlockArrowLeft, handleBlockArrowRight } from './handlers/BlockNavigation';
+import { handleProgressiveSelectAll } from './handlers/SelectAll';
 
 // 使用具有描述性前缀的ID，便于管理和调试
 const ID_PREFIX = {
@@ -13,6 +14,7 @@ const ID_PREFIX = {
   INDENTATION: 'indentation',
   BLOCK_MOVE: 'block-move',
   BLOCK_NAVIGATION: 'block-navigation',
+  SELECT_ALL: 'select-all',
 };
 
 /**
@@ -128,6 +130,15 @@ export const CoreShortcutExtension = Extension.create({
       id: `${ID_PREFIX.BLOCK_NAVIGATION}-right`,
     });
 
+    // ========== 渐进全选快捷键 ==========
+    editor.storage.keyboardRegistry.register({
+      keys: 'Mod-A',
+      handler: handleProgressiveSelectAll,
+      phase: 'normal',
+      priority: 95,
+      id: `${ID_PREFIX.SELECT_ALL}-progressive`,
+    });
+
     console.log('[CoreShortcutExtension] All core keyboard handlers registered.');
   },
 
@@ -156,6 +167,7 @@ export const CoreShortcutExtension = Extension.create({
     editor.storage.keyboardRegistry.unregister(`${ID_PREFIX.BLOCK_NAVIGATION}-down`);
     editor.storage.keyboardRegistry.unregister(`${ID_PREFIX.BLOCK_NAVIGATION}-left`);
     editor.storage.keyboardRegistry.unregister(`${ID_PREFIX.BLOCK_NAVIGATION}-right`);
+    editor.storage.keyboardRegistry.unregister(`${ID_PREFIX.SELECT_ALL}-progressive`);
     
     console.log('[CoreShortcutExtension] All core keyboard handlers unregistered.');
   },

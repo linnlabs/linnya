@@ -108,7 +108,12 @@ export function createDocumentPreviewOperations(deps: DocumentPreviewDependencie
         : null;
     };
     const provider = readable();
-    if (!provider?.readImage) return null;
+    if (!provider) return null;
+    if (provider.usesManagedDocumentImages && 'assetId' in input.source && deps.readManagedImage) {
+      const image = await deps.readManagedImage(input);
+      return readable() === provider ? image : null;
+    }
+    if (!provider.readImage) return null;
     const image = await provider.readImage({
       context: deps.context,
       documentId: input.documentId,

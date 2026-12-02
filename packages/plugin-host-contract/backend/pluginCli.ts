@@ -1,6 +1,7 @@
 import type { BackendPluginUploadContext } from './pluginIpcRuntime';
 import type { ConversationExternalSender, ModelPurposeSnapshot } from '@app/schemas';
 import type { PluginInferenceOperation, PluginInferencePort } from './inferenceRuntime';
+import type { BackendPluginDocumentChangeRecorder } from './documentChange';
 
 /** 只交付 Host 管理的副本，不能据此获得会话原件或任意磁盘路径。 */
 export type BackendPluginCliStagedFile = Pick<BackendPluginUploadContext, 'file' | 'acceptFile'>;
@@ -24,24 +25,6 @@ export interface BackendPluginCliAccessPlan {
   readonly hostInference?: readonly PluginInferenceOperation[];
 }
 
-/**
- * 插件命令改了一份用户文档：登记进 Host 的行动账本（细账），项目概览的“最近修改”和按运行查改动据此说出是谁改的。
- * 只给文档、部分、版本引用与计数，执行者和项目由 Host 按入口绑定，插件不能自报；账本不做撤回与审阅，它们仍归插件。
- */
-export interface BackendPluginDocumentChange {
-  readonly documentId: string;
-  /** 文档类型（工作区节点的类型），读取方据此把改动交回对应 owner 的审阅或历史。 */
-  readonly documentType: string;
-  readonly action: 'create' | 'update';
-  /** 插件定义的文档内部分身份，例如某一页；整份文档时省略。 */
-  readonly part?: string;
-  /** 插件自己的版本引用。 */
-  readonly beforeRef?: string;
-  readonly afterRef?: string;
-  /** 少量计数，例如加了几张卡；不放正文片段。 */
-  readonly summary?: Readonly<Record<string, number>>;
-}
-
 export interface BackendPluginCliExecutionContext {
   /** 只有父 Shell 权限门禁通过后才提供；插件必须在 execute 内按自身窄类型读取。 */
   readonly hostContext: unknown;
@@ -62,7 +45,7 @@ export interface BackendPluginCliExecutionContext {
    * 同步写入 `hostContext` 给的同一个数据库连接，随插件事务提交或回滚，所以要在事务内、确有改动时调用。
    * 独立命令模式等没有行动账本的宿主不提供，此时改动不入账。
    */
-  readonly recordDocumentChange?: (change: BackendPluginDocumentChange) => void;
+  readonly recordDocumentChange?: BackendPluginDocumentChangeRecorder;
   /** 父 Agent 接纳时冻结的用途 ID；目录、密钥和端点仍在 Host。 */
   readonly modelPurposeSnapshot?: ModelPurposeSnapshot;
   /** 仅声明并获准的操作可执行，随本次 invocation 取消和收口。 */

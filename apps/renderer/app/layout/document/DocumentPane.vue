@@ -1,18 +1,26 @@
 <template>
   <section class="document-pane" :class="`document-pane--${layoutState.layoutMode}`">
-    <div class="document-pane__body" :style="bodyStyle">
+    <div ref="paneBody" class="document-pane__body" :style="bodyStyle">
       <div v-if="showCommandBar" ref="commandBarDock" class="document-pane__command-bar">
         <EditorCommandBar />
       </div>
       <OutlineSidebar v-if="activeDocument?.type === 'editor'" />
       <OutlineToggleButton v-if="activeDocument?.type === 'editor'" />
       <DocumentSurface />
-      <CharacterCount
-        v-if="activeDocument?.type === 'editor' && editorDocumentSettings.characterCountVisible"
-        class="document-pane__character-count"
-        :count="editorDocumentSettings.characterCount"
-        @width-change="editorDocumentSettings.setCharacterCountActualWidth"
-      />
+      <!-- 收起后的胶囊在字数左侧：字数始终贴右，不随格式栏收起展开移动。 -->
+      <div
+        v-if="activeDocument?.type === 'editor'"
+        ref="footerEnd"
+        class="document-pane__footer-end"
+      >
+        <EditorCommandBarToggle v-if="!editorDocumentSettings.menuBarVisible" />
+        <CharacterCount
+          v-if="editorDocumentSettings.characterCountVisible"
+          class="document-pane__character-count"
+          :count="editorDocumentSettings.characterCount"
+          @width-change="editorDocumentSettings.setCharacterCountActualWidth"
+        />
+      </div>
     </div>
   </section>
 </template>
@@ -22,8 +30,10 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useLayoutStore } from '@/app/layout/store/layoutStore';
 import { useEditorDocumentSettingsStore } from '@/domains/editor/features/DocumentSettings';
 import EditorCommandBar from '@/domains/editor/ui/EditorCommandBar.vue';
+import EditorCommandBarToggle from '@/domains/editor/ui/EditorCommandBarToggle.vue';
 import OutlineSidebar from '@/domains/editor/features/outline/OutlineSidebar.vue';
 import OutlineToggleButton from '@/domains/editor/features/outline/OutlineToggleButton.vue';
+import { useCommandBarDockMorph } from '@/domains/editor/features/command-bar-dock';
 import { CharacterCount } from '@linnya/renderer-ui';
 import DocumentSurface from './DocumentSurface.vue';
 
@@ -58,6 +68,16 @@ watch(commandBarDock, (element) => {
 });
 
 onBeforeUnmount(() => commandBarObserver?.disconnect());
+
+/** 格式栏收起成右下角胶囊、胶囊展开回格式栏时的变形动画；切换来源不限于按钮（设置页开关同样生效）。 */
+const paneBody = ref<HTMLElement | null>(null);
+const footerEnd = ref<HTMLElement | null>(null);
+useCommandBarDockMorph({
+  container: paneBody,
+  bar: () => commandBarDock.value?.querySelector<HTMLElement>('.linnya-command-bar') ?? null,
+  pill: () => footerEnd.value?.querySelector<HTMLElement>('.editor-command-bar-toggle') ?? null,
+  expanded: () => editorDocumentSettings.menuBarVisible,
+});
 
 const bodyStyle = computed(() => ({
   '--document-pane-command-bar-height': `${commandBarHeight.value}px`,

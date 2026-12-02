@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, unlink, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, unlink, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type {
   PreviewImageVariant,
@@ -20,6 +20,9 @@ export function createFileImageVariantCache(
 ): PreviewImageVariantCache {
   const fileName = (key: string) => createHash('sha256').update(key).digest('hex') + '.img';
   return {
+    async delete(key) {
+      await rm(path.join(directory, fileName(key)), { force: true });
+    },
     async read(key) {
       const location = path.join(directory, fileName(key));
       let file: Buffer;

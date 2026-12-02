@@ -43,7 +43,11 @@ export function createCanvasGroupReview(options: {
       )
     );
   }
-  function withdraw(value: CanvasWithdrawGroupRequest, now: number): CanvasUndoResult {
+  function withdraw(
+    value: CanvasWithdrawGroupRequest,
+    now: number,
+    onCommit?: (history: CanvasHistoryCommitInput) => void
+  ): CanvasUndoResult {
     const request = CanvasWithdrawGroupRequestSchema.parse(value);
     const actor: CanvasCommitActor = {
       source: { kind: 'user', conversationId: null, runId: null },
@@ -100,6 +104,8 @@ export function createCanvasGroupReview(options: {
             },
             deletedUserCardIds: group.deletedUserCardIds.filter(id => !split.restoredIds.has(id)),
           });
+          // 撤回是用户把 Agent 的改动退回去，执行者是用户，与内容同事务入账。
+          onCommit?.(history);
           const updateOwn = options.recordUserHistory(history);
           const updateOuter = options.ports?.history?.(history);
           return () => {

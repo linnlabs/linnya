@@ -1,9 +1,10 @@
+import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import type { ISchemaProvider } from 'src/shared/database/schema-provider';
 import type Database from 'better-sqlite3';
 
 /** 早期开发库已有任务表，当前版本号下的发行库没有这两张表。旧计划的时区无法从 UTC 反推。 */
 export function completeScheduledTaskSchema(db: Database.Database): void {
-  db.transaction(() => {
+  createWorkspaceWriteTransaction(db, () => {
     const tasks = new Set(db.prepare<[], { name: string }>('PRAGMA table_info(scheduled_tasks)').all().map(column => column.name));
     if (!tasks.has('checked_timezone')) {
       db.exec('ALTER TABLE scheduled_tasks ADD COLUMN checked_timezone TEXT; ALTER TABLE scheduled_tasks ADD COLUMN checked_timezone_offset INTEGER');
@@ -24,7 +25,7 @@ export function completeScheduledTaskSchema(db: Database.Database): void {
       db.exec(`ALTER TABLE scheduled_task_runs ADD COLUMN approval_pending INTEGER NOT NULL DEFAULT 0;
         UPDATE scheduled_task_runs SET approval_pending = 1 WHERE status = 'admitted' AND approval_notified_at IS NOT NULL`);
     }
-  }).immediate();
+  })();
 }
 
 export function getScheduledTaskSchemaProviders(): ISchemaProvider[] {

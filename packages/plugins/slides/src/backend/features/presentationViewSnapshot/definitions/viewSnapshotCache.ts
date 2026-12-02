@@ -5,7 +5,7 @@ export interface CachedView {
   readonly nodeId: string;
   readonly header: ViewHeader;
   readonly manifest: ViewManifest;
-  readonly blocks: readonly { hash: string; value: ViewJsonRecord; bytes: number; nodes: number }[];
+  readonly blocks: readonly { hash: string; value: ViewJsonRecord; rawBytes: number; bytes: number; nodes: number }[];
   readonly bytes: number;
   readonly createdAt: number;
 }

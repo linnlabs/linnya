@@ -56,3 +56,37 @@
   opacity: 0;
   transform: var(--popup-leave);
 }
+
+/* 收起后的胶囊：与命令条同一表面（底色、阴影），两端全圆；变形动画在两种形态之间过渡外框，所以外观令牌必须一致。
+   尺寸与 DocumentPane 底部右侧容器的固定高度同一个令牌，字数才不会随胶囊出现消失上下移动。 */
+.editor-command-bar-toggle.linnya-ui-icon-button {
+  width: var(--control-height-md);
+  height: var(--control-height-md);
+  border-radius: var(--radius-full);
+  background-color: var(--color-bg-default);
+  box-shadow: var(--shadow-command-bar);
+  color: var(--color-text-secondary);
+}
+
+.editor-command-bar-toggle.linnya-ui-icon-button:hover {
+  background-color: var(--color-bg-hover-light);
+  color: var(--color-text-primary);
+}
+
+.editor-command-bar-toggle__glyph {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.01em;
+  line-height: 1;
+}
+
+/* 变形表面：由 useCommandBarDockMorph 临时插入文档区，位置和尺寸全部由动画给出。 */
+.command-bar-dock-morph {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: var(--linnya-ui-layer-status);
+  overflow: hidden;
+  pointer-events: none;
+  will-change: transform, width, height;
+}

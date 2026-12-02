@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import {
@@ -109,7 +110,7 @@ export function createSqliteSavedFilterStore(
     },
 
     update(projectId: string, id: string, patch: SavedFilterPatch): ProjectSavedFilter {
-      return db.transaction(() => {
+      return createWorkspaceWriteTransaction(db, () => {
         const current = read(projectId, id);
         const pinning = patch.pinned === true && !current.pinned;
         db.prepare(`
@@ -127,7 +128,7 @@ export function createSqliteSavedFilterStore(
           now(), projectId, id,
         );
         return read(projectId, id);
-      }).immediate();
+      })();
     },
 
     delete(projectId: string, id: string): void {

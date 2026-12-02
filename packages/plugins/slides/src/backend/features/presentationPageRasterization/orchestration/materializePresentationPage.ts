@@ -79,6 +79,8 @@ async function materializeAssetRef(
         type: 'data',
         dataUri: await materializeRawSource(assetRef.partPath, packageReader),
       };
+    case 'managed':
+      throw resourceError('Editor image references require the self-contained render model for rasterization');
     case 'external':
       throw resourceError('External image URLs are not allowed in page rasterization');
   }

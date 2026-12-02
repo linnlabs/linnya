@@ -167,6 +167,7 @@ apps/renderer/domains/editor/
 │   ├── SlashMenu/
 │   ├── blockActionMenu/
 │   ├── citation/               # 引用与参考文献
+│   ├── command-bar-dock/       # 底部格式栏与右下角胶囊之间的收起/展开变形动画
 │   ├── floating-toolbar/
 │   ├── outline/
 │   └── table-fill-write/       # 表格批量填充的稳定 unit 写入 port 与 FIFO session

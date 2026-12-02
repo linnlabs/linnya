@@ -6,7 +6,12 @@ import {
   EMPTY_PROJECT_OVERVIEW_FILTERS,
   type ProjectOverviewRow,
 } from '../../definitions/projectOverview';
-import { boardCardFieldsText, groupProjectOverviewBoard, isBoardGroupField } from '../projectOverviewBoard';
+import {
+  boardCardFieldsText,
+  groupProjectOverviewBoard,
+  isBoardGroupField,
+  resolveBoardLaneStage,
+} from '../projectOverviewBoard';
 import {
   allFilesView,
   arrangeSavedFilters,
@@ -118,5 +123,15 @@ describe('看板', () => {
     const fields = [status, author, read];
     expect(boardCardFieldsText(row('a', { status: 'done', author: 'Chen', read: true }), fields, 'status')).toBe('作者 Chen · 已读');
     expect(boardCardFieldsText(row('a', { author: 'Chen', read: false }), fields, 'status')).toBe('作者 Chen');
+  });
+
+  it('为看板列头解析语义阶段图标，未填列固定为 unset', () => {
+    expect(resolveBoardLaneStage({ key: null, name: '未填' }, 3, 3)).toBe('unset');
+    expect(resolveBoardLaneStage({ key: '1', name: '待办' }, 0, 3)).toBe('todo');
+    expect(resolveBoardLaneStage({ key: '2', name: '进行中' }, 1, 3)).toBe('in-progress');
+    expect(resolveBoardLaneStage({ key: '3', name: '已完成' }, 2, 3)).toBe('done');
+    expect(resolveBoardLaneStage({ key: 'a', name: '初稿' }, 0, 3)).toBe('todo');
+    expect(resolveBoardLaneStage({ key: 'b', name: '复核' }, 1, 3)).toBe('in-progress');
+    expect(resolveBoardLaneStage({ key: 'c', name: '定稿' }, 2, 3)).toBe('done');
   });
 });

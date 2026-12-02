@@ -15,6 +15,7 @@
         v-if="isOpen"
         ref="menuWrapperRef"
         class="block-action-menu-wrapper"
+        :class="{ 'block-action-menu-wrapper--above': anchored.side.value === 'top' }"
         :style="menuPosition"
         @click.stop
         @contextmenu.prevent.stop
@@ -25,6 +26,7 @@
           :manual-mode="true"
           :parent-is-open="isOpen"
           :external-trigger-ref="anchorElement"
+          :restore-focus-on-close="false"
           semantic-role="menu"
           :class-names="selectClassNames"
           variant="default"
@@ -53,7 +55,7 @@
 <script setup>
 import { ref, computed, watch, onBeforeUnmount } from 'vue';
 import { blockActionMenuService } from '../service';
-import { CustomSelect, useAnchoredPosition } from '@linnya/renderer-ui';
+import { CustomSelect, onNextFrame, useAnchoredPosition } from '@linnya/renderer-ui';
 import BlockColorPicker from './BlockColorPicker.vue';
 import { PositionUtils } from '../../../extensions/position/PositionUtils';
 
@@ -124,21 +126,53 @@ const selectOptions = computed(() => {
   return items.value.map(item => convertMenuItem(item));
 });
 
-// 菜单在拖拽柄左侧、顶部对齐；左侧放不下翻到右侧，下方放不下改为底部对齐。
+// 菜单从拖拽柄下方展开、左沿对齐，正在操作的那一块始终看得见；约束在文档窗格内，不越过左侧栏。
+// 下方放不下时翻到上方；上下都放不下才按可用高度限高、列表内滚动。
+const documentPaneBoundary = computed(() => anchorElement.value?.closest?.('.document-pane') ?? undefined);
+const anchoredPlacement = computed(() => ({
+  side: 'bottom',
+  align: 'start',
+  gap: 4,
+  fitViewportHeight: true,
+  ...(documentPaneBoundary.value ? { boundary: documentPaneBoundary.value } : {}),
+}));
 const anchored = useAnchoredPosition({
   anchor: anchorElement,
   floating: menuWrapperRef,
   open: isOpen,
-  placement: { side: 'left', align: 'start', gap: 6 },
+  placement: anchoredPlacement,
 });
-const menuPosition = computed(() => ({ ...anchored.style.value, zIndex: 9999 }));
+// 可用高度交给内部列表：选项列表默认限高 240px，块菜单按内容自适应，只在放不下时才限高。
+const menuPosition = computed(() => {
+  const { maxHeight, ...position } = anchored.style.value;
+  return {
+    ...position,
+    ...(maxHeight ? { '--block-action-menu-available-height': maxHeight } : {}),
+    zIndex: 'var(--linnya-ui-layer-popover)',
+  };
+});
+
+const FOCUS_HANDLED_EXTERNALLY = new Set(['add-annotation', 'view-history']);
+
+function restoreEditorFocus(editor, triggerEl) {
+  if (triggerEl instanceof HTMLElement && document.activeElement === triggerEl) {
+    triggerEl.blur();
+  }
+  onNextFrame(() => {
+    editor?.commands?.focus?.(undefined, { scrollIntoView: false });
+  });
+}
 
 /**
  * 处理选项选择
  */
-const handleSelect = (value) => {
-  if (value) {
-    blockActionMenuService.executeAction(value);
+const handleSelect = async (value) => {
+  if (!value) return;
+  const activeEditor = blockActionMenuService.state.context?.editor ?? null;
+  const triggerEl = anchorElement.value;
+  await blockActionMenuService.executeAction(value);
+  if (!blockActionMenuService.state.isOpen && !FOCUS_HANDLED_EXTERNALLY.has(value)) {
+    restoreEditorFocus(activeEditor, triggerEl);
   }
 };
 
@@ -146,7 +180,10 @@ const handleSelect = (value) => {
  * 处理关闭
  */
 const handleClose = () => {
+  const activeEditor = blockActionMenuService.state.context?.editor ?? null;
+  const triggerEl = anchorElement.value;
   blockActionMenuService.close();
+  restoreEditorFocus(activeEditor, triggerEl);
 };
 
 // 在菜单打开时，监听键盘事件

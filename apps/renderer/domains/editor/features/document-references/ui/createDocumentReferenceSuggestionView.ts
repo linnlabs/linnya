@@ -1,30 +1,61 @@
-import type { DocumentReferenceUiPort } from '../definitions/documentReferenceUi';
+import { createVNode, render } from 'vue';
+import type { CustomSelectKeyboardNavigationInput } from '@linnya/renderer-ui';
 import type { DocumentReferenceCandidate } from '@app/schemas';
+import type { DocumentReferenceUiPort } from '../definitions/documentReferenceUi';
+import DocumentReferenceSuggestionMenu from './DocumentReferenceSuggestionMenu.vue';
 
-export function createDocumentReferenceSuggestionView(port: Pick<DocumentReferenceUiPort, 'renderIcon'>) {
-  let panel: HTMLElement | null = null;
-  let selected = 0;
-  let choose: ((candidate: DocumentReferenceCandidate) => void) | null = null;
-  let candidates: readonly DocumentReferenceCandidate[] = [];
-  let disposeIcons: (() => void)[] = [];
-  function clearIcons() { for (const dispose of disposeIcons) dispose(); disposeIcons = []; }
-  function update(input: { readonly items: readonly DocumentReferenceCandidate[]; readonly command: (item: DocumentReferenceCandidate) => void; readonly clientRect?: (() => DOMRect | null) | null }) {
-    candidates = input.items; choose = input.command; selected = Math.min(selected, Math.max(0, candidates.length - 1));
-    panel ??= document.createElement('div'); panel.className = 'document-reference-suggestions'; panel.setAttribute('role', 'listbox'); clearIcons(); panel.replaceChildren();
-    candidates.forEach((candidate, index) => { const option = document.createElement('button'); option.type = 'button'; option.setAttribute('role', 'option'); option.setAttribute('aria-selected', String(index === selected)); const icon = document.createElement('span'); icon.className = 'document-reference-candidate-icon'; icon.setAttribute('aria-hidden', 'true'); disposeIcons.push(port.renderIcon(candidate.nodeType, icon)); const label = document.createElement('span'); label.textContent = `${candidate.title} · ${candidate.path}`; option.append(icon, label); option.addEventListener('mousedown', event => { event.preventDefault(); choose?.(candidate); }); panel?.append(option); });
-    const bounds = input.clientRect?.();
-    if (bounds) { panel.style.left = `${bounds.left}px`; panel.style.top = `${bounds.bottom + 6}px`; }
-    if (!panel.isConnected) document.body.append(panel);
+interface SuggestionInput {
+  readonly items: readonly DocumentReferenceCandidate[];
+  readonly command: (item: DocumentReferenceCandidate) => void;
+  readonly clientRect?: (() => DOMRect | null) | null;
+}
+
+interface MenuHandle {
+  onKeyDown(input: CustomSelectKeyboardNavigationInput): boolean;
+}
+
+function isMenuHandle(value: unknown): value is MenuHandle {
+  return typeof value === 'object' && value !== null && 'onKeyDown' in value && typeof value.onKeyDown === 'function';
+}
+
+/**
+ * @ 文档引用的 Suggestion 渲染器：只负责把菜单组件挂到 body 上、更新与卸载。
+ * 定位、展开方向与进场动效都在组件里（共享的 SuggestionPopup + CustomSelect），这里不再计算位置。
+ */
+export function createDocumentReferenceSuggestionView(port: Pick<DocumentReferenceUiPort, 'readIcon'>) {
+  let host: HTMLElement | null = null;
+  let menu: MenuHandle | null = null;
+
+  function renderMenu(input: SuggestionInput): void {
+    host ??= document.createElement('div');
+    const vnode = createVNode(DocumentReferenceSuggestionMenu, {
+      items: input.items,
+      command: input.command,
+      readIcon: port.readIcon,
+      clientRect: input.clientRect ?? null,
+    });
+    render(vnode, host);
+    // 在组件外用 render() 挂载时 vnode 上的函数 ref 没有所属组件、不会回调；直接读组件公开的键盘入口。
+    const exposed = vnode.component?.exposed;
+    menu = isMenuHandle(exposed) ? exposed : null;
+    if (!host.isConnected) document.body.append(host);
   }
-  function close() { clearIcons(); panel?.remove(); panel = null; selected = 0; }
+
+  function close(): void {
+    if (host) render(null, host);
+    host?.remove();
+    host = null;
+    menu = null;
+  }
+
   return {
-    onStart: update, onUpdate: update, onExit: close,
-    onKeyDown({ event }: { readonly event: KeyboardEvent }) {
+    onStart: renderMenu,
+    onUpdate: renderMenu,
+    onExit: close,
+    onKeyDown({ event }: { readonly event: KeyboardEvent }): boolean {
       if (event.isComposing) return false;
       if (event.key === 'Escape') { close(); return true; }
-      if (event.key === 'Enter') { const candidate = candidates[selected]; if (!candidate) return false; choose?.(candidate); return true; }
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { selected = (selected + (event.key === 'ArrowDown' ? 1 : -1) + candidates.length) % Math.max(1, candidates.length); panel?.querySelectorAll('[role=option]').forEach((option, index) => option.setAttribute('aria-selected', String(index === selected))); return true; }
-      return false;
+      return menu?.onKeyDown({ event }) ?? false;
     },
   };
 }

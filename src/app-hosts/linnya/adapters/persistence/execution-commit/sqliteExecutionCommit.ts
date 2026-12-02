@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import type { execution } from '@linnlabs/linnkit/runtime-kernel';
 import { graph } from '@linnlabs/linnkit/runtime-kernel';
@@ -26,7 +27,7 @@ export class SqliteExecutionCommit {
 
   forExecution(runId: string, executionId: string): CheckpointWriter {
     return async ({ checkpointKey, checkpoint, events }) => {
-      this.db.transaction(() => {
+      createWorkspaceWriteTransaction(this.db, () => {
         if (checkpointKey !== runId)
           throw new Error('Execution checkpoint key differs from run identity');
         const run = this.runs.requireCheckpointExecutionOwner(runId, executionId);
@@ -52,7 +53,7 @@ export class SqliteExecutionCommit {
         }
         this.checkpoints.saveInTransaction(checkpointKey, checkpoint);
         this.descriptors.markCheckpointCommittedInTransaction(runId);
-      }).immediate();
+      })();
     };
   }
 }

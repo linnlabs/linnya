@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import {
   CommandPermissionSettingsUpdateV1Schema,
@@ -85,6 +86,6 @@ export class SqliteConversationCommandPermissions implements ConversationCommand
   }
 
   transact<T>(write: () => T): T {
-    return this.db.transaction(write)();
+    return createWorkspaceWriteTransaction(this.db, write)();
   }
 }

@@ -23,9 +23,10 @@ import { resolveImageSourceRef } from './imageAssetResolver';
  */
 export async function resolveImageSources(
   deckSpec: DeckSpec,
-  resolver: ImageSourceResolverPort,
+  sourceResolver: ImageSourceResolverPort,
   context?: ImageSourceResolveContext
 ): Promise<void> {
+  const resolver = createBuildImageResolver(sourceResolver);
   const slideSize = resolveSlideSizeInches(deckSpec.layout);
   for (const entry of deckSpec.slides) {
     // 每页各自计数，报错能说“第 3 页第 2 幅 Brush”，作者不用逐幅删掉来定位。
@@ -45,7 +46,25 @@ export async function resolveImageSources(
   }
 }
 
-// ─── 内部辅助 ──────────────────────────────────────────────────────────
+/** 单次构建共享同一文档及访问上下文；下一次打开、编辑或历史重放必须重新检查归属。 */
+function createBuildImageResolver(sourceResolver: ImageSourceResolverPort): ImageSourceResolverPort {
+  const resolved = new Map<string, ImageSourceRef>();
+  return {
+    async resolveImageSource(source, context) {
+      // Brush 的输出还取决于布局后的尺寸；普通照片在不同盒子里使用相同原图。
+      const key = source.kind === 'brush_artwork'
+        ? JSON.stringify([source, context?.targetSizeInches])
+        : source.kind === 'data_uri'
+          ? 'data_uri:' + source.dataUri
+          : JSON.stringify(source);
+      const previous = resolved.get(key);
+      if (previous) return previous;
+      const image = await sourceResolver.resolveImageSource(source, context);
+      resolved.set(key, image);
+      return image;
+    },
+  };
+}
 
 /** 当前页的页码，以及本页每类来源已经数到第几个。 */
 interface SlideTraversal {

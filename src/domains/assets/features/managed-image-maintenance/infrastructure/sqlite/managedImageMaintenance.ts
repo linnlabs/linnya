@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import { promises as fsp } from 'node:fs';
 import { isPathInsideRoot } from 'src/shared/filesystem/managedPath';
@@ -16,6 +17,7 @@ interface AssetLocalPathRow {
 
 interface OrphanAssetRow {
   readonly id: string;
+  readonly sha256: string | null;
   readonly local_path: string | null;
 }
 
@@ -37,6 +39,7 @@ export async function collectOrphanManagedImageAssets(params: {
   readonly logger: ManagedImageMaintenanceLogger;
   /** 只回收本进程启动前登记的 asset，避开 ingress → event transaction 窗口。 */
   readonly createdBeforeMs: number;
+  readonly onContentCollected?: (sha256: string) => Promise<void>;
 }): Promise<OrphanManagedImageAssetStats> {
   const referenceTables = [
     'conversation_event_asset_links',
@@ -49,14 +52,14 @@ export async function collectOrphanManagedImageAssets(params: {
     tableName => `NOT EXISTS (SELECT 1 FROM ${tableName} ref WHERE ref.asset_id = assets.id)`,
   );
   const candidates = params.db.prepare<[number], OrphanAssetRow>(`
-    SELECT id, local_path
+    SELECT id, local_path, sha256
     FROM assets
     WHERE uri LIKE '/Resources/Attachments/%'
       AND created_at < ?
       ${absenceClauses.length > 0 ? `AND ${absenceClauses.join('\n      AND ')}` : ''}
   `).all(params.createdBeforeMs);
 
-  const deletedRows = params.db.transaction((): readonly OrphanAssetRow[] => {
+  const deletedRows = createWorkspaceWriteTransaction(params.db, (): readonly OrphanAssetRow[] => {
     const deleted: OrphanAssetRow[] = [];
     const remove = params.db.prepare('DELETE FROM assets WHERE id = ?');
     for (const candidate of candidates) {
@@ -103,6 +106,14 @@ export async function collectOrphanManagedImageAssets(params: {
       params.logger.warn(
         `受管图片文件回收失败: assetId=${row.id}, err=${error instanceof Error ? error.message : String(error)}`,
       );
+    }
+  }
+
+  if (params.onContentCollected) {
+    const currentOwner = params.db.prepare<[string], { found: number }>('SELECT 1 AS found FROM assets WHERE sha256 = ? LIMIT 1');
+    const hashes = new Set(deletedRows.map(row => row.sha256));
+    for (const hash of hashes) {
+      if (hash && !currentOwner.get(hash)) await params.onContentCollected(hash);
     }
   }
 

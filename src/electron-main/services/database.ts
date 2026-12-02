@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../infra/sqlite/workspaceWriteTransaction';
 /**
  * @file database.ts
  * @description DatabaseService - 统一的数据库连接和 Schema 管理服务。
@@ -225,7 +226,7 @@ export class DatabaseService {
     if (isFreshDatabase) {
       // 新库只建立“当前事实”，不能重放包含已暂停/退役能力的历史演进。
       // 表结构与版本戳放在同一事务中；若进程中断，下次不会把半成品误认成当前库。
-      const bootstrapCurrentSchema = db.transaction(() => {
+      const bootstrapCurrentSchema = createWorkspaceWriteTransaction(db, () => {
         this.createTables();
         db.pragma(`user_version = ${SCHEMA_VERSION}`);
       });
@@ -310,7 +311,7 @@ export class DatabaseService {
     console.log(`[DatabaseService] Creating ${options.label}...`);
 
     // 在事务中执行所有 DDL 语句
-    const transaction = this.db.transaction(() => {
+    const transaction = createWorkspaceWriteTransaction(this.db, () => {
       for (const provider of this.providers) {
         console.log(`[DatabaseService] Applying schema from provider: ${provider.name}`);
         const schemas = provider.getSchema();

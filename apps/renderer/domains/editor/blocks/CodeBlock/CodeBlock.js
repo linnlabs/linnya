@@ -26,6 +26,8 @@ export const CodeBlock = CodeBlockLowlight.extend({
   addOptions() {
     return {
       ...this.parent?.(), // 继承父类的选项 (如 lowlight 实例)
+      // 没写语言的代码块按纯文本显示，与语言标签“纯文本”一致；否则 lowlight 会自动猜语言着色，标签和颜色对不上。
+      defaultLanguage: 'plaintext',
       // 独立文件的语言来自文件名，不能像文档中的围栏块一样由菜单改写。
       allowLanguageSelection: true,
       // 文档围栏由块内滚动；独立文件把双轴滚动交给整个编辑视口。

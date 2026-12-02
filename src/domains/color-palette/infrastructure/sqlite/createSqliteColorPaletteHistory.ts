@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import * as z from 'zod';
 import { ColorPaletteBaseSchema } from '@app/schemas/color-palette';
@@ -50,11 +51,11 @@ export function createSqliteColorPaletteHistory(db: Database.Database): ColorPal
     'DELETE FROM color_palette_uses WHERE seq NOT IN (SELECT seq FROM color_palette_uses ORDER BY seq DESC LIMIT ?)',
   );
 
-  const recordSuggestion = db.transaction((suggestionId: string, recent: string, palettes: string) => {
+  const recordSuggestion = createWorkspaceWriteTransaction(db, (suggestionId: string, recent: string, palettes: string) => {
     insertSuggestion.run(suggestionId, Date.now(), recent, palettes);
     pruneSuggestions.run(ISSUED_SUGGESTION_LIMIT);
   });
-  const recordUse = db.transaction((palette: IssuedPalette) => {
+  const recordUse = createWorkspaceWriteTransaction(db, (palette: IssuedPalette) => {
     insertUse.run(palette.id, palette.base, JSON.stringify(palette.families), Date.now());
     pruneUses.run(PALETTE_RECENT_USE_LIMIT);
   });

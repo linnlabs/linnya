@@ -367,18 +367,21 @@ export function useTableCoordinateHeaderController(
       remeasureNextFrame(observerSessionId);
     });
 
-    // 列宽拖动改 col 的 style；共用表格呈现的分级退让改 table 的 data-table-fit（内边距、长文本最小宽度随之变化）。
+    // 列宽拖动改 col 的 style；共用表格呈现的分级退让改 table 的 data-table-fit（内边距、长文本最小宽度随之变化）；宽表格切换改 data-table-wide。
     domObserver.observe(tableDom, {
       attributes: true,
-      attributeFilter: ['style', 'data-table-fit'],
+      attributeFilter: ['style', 'data-table-fit', 'data-table-wide'],
       subtree: true,
     });
 
-    // 表格尺寸变化（换行、行高、按内容分列后的重新分配）不一定伴随属性变化，用尺寸观察兜底。
+    // 表格尺寸变化（换行、行高、按内容分列后的重新分配、宽表格改变根块可用宽度）不一定伴随属性变化，用尺寸观察兜底。
     if (typeof ResizeObserver !== 'undefined') {
       const table = tableDom.querySelector('table') ?? tableDom;
       sizeObserver = new ResizeObserver(() => remeasureNextFrame(observerSessionId));
       sizeObserver.observe(table);
+      if (tableScrollContainer.value && tableScrollContainer.value !== table) {
+        sizeObserver.observe(tableScrollContainer.value);
+      }
     }
   };
 

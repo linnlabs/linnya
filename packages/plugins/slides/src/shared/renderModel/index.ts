@@ -16,6 +16,7 @@ export type {
   ImageRenderNode,
   PresentationRenderModel,
   RelayoutCapability,
+  ManagedRenderImage,
   RenderAssetRef,
   RenderBox,
   RenderBullet,

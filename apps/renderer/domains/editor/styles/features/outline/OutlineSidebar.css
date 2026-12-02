@@ -55,7 +55,7 @@
 
 .outline-sidebar {
   position: fixed;
-  z-index: 1300;
+  z-index: var(--linnya-ui-layer-floating-panel);
   box-sizing: border-box;
   contain: layout style;
   width: 240px;
@@ -101,8 +101,29 @@
     0 0 0 1px color-mix(in srgb, var(--color-text-primary) 8%, transparent);
 }
 
+.outline-sidebar__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-1);
+}
+
+.outline-sidebar__title {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: 0.02em;
+}
+
+.outline-sidebar.outline-sidebar--margin-docked.is-visible {
+  background-color: color-mix(in srgb, var(--color-bg-surface) 72%, transparent);
+  box-shadow: none;
+  border: var(--border-width-hairline) solid color-mix(in srgb, var(--color-border-light) 65%, transparent);
+}
+
 @media (max-width: 1250px) {
-  .outline-sidebar.is-visible {
+  .outline-sidebar.overlay.is-visible {
     height: auto;
     max-height: min(70vh, calc(100vh - 128px));
     border-radius: var(--radius-lg);

@@ -190,6 +190,15 @@
   transition: background-color var(--duration-micro) var(--ease-standard);
 }
 
+/*
+ * 带图标的行：图标的图形在 16px 槽位里左右各留约 3px，行首仍按 10px 内边距时，图形离面板边比纯文字行的文字远约 3px，
+ * 行首显得空。把带图标行的行首内边距收到 6px，图形的可见左边与纯文字行（含分组标题）的文字起点对齐。
+ */
+.custom-select__options .select-option:has(> .select-option__main > .option-icon),
+.custom-select__submenu .select-option:has(> .select-option__main > .option-icon) {
+  padding-inline-start: var(--space-1-5);
+}
+
 .custom-select__options .select-option__main,
 .custom-select__submenu .select-option__main {
   display: flex;
@@ -265,8 +274,9 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
+  /* 菜单行是图标与 13px 正文同一行：取 16 档。14 档时 24 格画布里的图形只剩 8–9px，比中文小一号。 */
+  width: 16px;
+  height: 16px;
   margin-right: var(--space-2);
   color: inherit;
 }

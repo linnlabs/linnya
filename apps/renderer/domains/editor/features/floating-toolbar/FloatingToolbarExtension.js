@@ -6,36 +6,55 @@ import { TextSelection, AllSelection, Selection } from 'prosemirror-state';
 import { CellSelection } from '@tiptap/pm/tables';
 
 // 计算悬浮工具栏位置的基础逻辑
-// 文本选区：尽量与选区起始位置左对齐；若右侧空间不足，则向左收缩，避免溢出视口。
+// 文本选区：默认放在选区首行上方，与选区起点左对齐，不挡住正在读的下一行；
+// 上方放不下（选区贴着文档区顶部）时翻到选区末行下方。横向收拢在文档窗格 / 视口安全边距内。
 // 表格选区：与单元格左侧对齐。
 const calculatePosition = (view) => {
     const { selection } = view.state;
-    
+
     if (selection.empty) return null;
 
     if (selection instanceof TextSelection || selection instanceof AllSelection) {
-        // 注意：Cmd+A 触发的 AllSelection 的 from 往往是 0（文档边界位置）。
-        // coordsAtPos(0) 取到的是“容器边界”的坐标，视觉上会比第一个字符更靠左，从而导致工具栏左偏。
-        // 这里使用 Selection.atStart(doc) 找到文档中“真正可落点”的起始位置，保证与手动从开头拖选一致。
-        const anchorPos =
+        const startPos =
           selection instanceof AllSelection ? Selection.atStart(view.state.doc).from : selection.from;
-        const start = view.coordsAtPos(anchorPos);
+        const endPos =
+          selection instanceof AllSelection ? startPos : selection.to;
+        const start = view.coordsAtPos(startPos);
+        const end = view.coordsAtPos(endPos);
         const viewportWidth = window.innerWidth || document.documentElement.clientWidth || 0;
-        const APPROX_TOOLBAR_WIDTH = 260; // 经验值：工具栏大致宽度，用于避免超出右侧视口
-        const MARGIN = 8; // 与视口边缘预留的安全间距
+        const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
+        const pane = view.dom.closest?.('.document-pane');
+        const paneRect = pane ? pane.getBoundingClientRect() : null;
+        const paneLeft = paneRect ? paneRect.left : 0;
+        const paneTop = paneRect ? Math.max(0, paneRect.top) : 0;
+        const paneRight = paneRect ? Math.min(viewportWidth, paneRect.right) : viewportWidth;
+        const paneBottom = paneRect ? Math.min(viewportHeight, paneRect.bottom) : viewportHeight;
 
-        // 优先与选区开头左对齐
-        let left = start.left;
+        const APPROX_TOOLBAR_WIDTH = 380;
+        const APPROX_TOOLBAR_HEIGHT = 38;
+        const GAP = 8;
+        const MARGIN = 8;
+        const BOTTOM_RESERVE = 56;
 
-        // 如果右侧空间不够，则向左收缩
-        if (left + APPROX_TOOLBAR_WIDTH > viewportWidth - MARGIN) {
-          left = Math.max(MARGIN, viewportWidth - MARGIN - APPROX_TOOLBAR_WIDTH);
-        }
+        // 文档区顶部是标签栏，工具栏不压上去。
+        const TOP_RESERVE = 44;
 
-        return {
-          top: start.top - 40,
-          left: left,
-        };
+        const minLeft = paneLeft + MARGIN;
+        const maxLeft = Math.max(minLeft, paneRight - MARGIN - APPROX_TOOLBAR_WIDTH);
+        const left = Math.min(Math.max(start.left, minLeft), maxLeft);
+
+        const aboveTop = start.top - GAP - APPROX_TOOLBAR_HEIGHT;
+        const fitsAbove = aboveTop >= paneTop + TOP_RESERVE;
+        const belowTop = end.bottom + GAP;
+        const fitsBelow = !viewportHeight || belowTop + APPROX_TOOLBAR_HEIGHT <= paneBottom - BOTTOM_RESERVE;
+        // 上下都放不下（选区比可视区还高）时贴着文档区顶部放，宁可压住选区也不出屏。
+        const top = fitsAbove
+          ? aboveTop
+          : fitsBelow
+            ? belowTop
+            : paneTop + TOP_RESERVE;
+
+        return { top, left };
     }
     
     if (selection instanceof CellSelection) {

@@ -270,6 +270,7 @@ export const slidesDocumentVersionDiffCapability: DocumentVersionDiffCapability 
 
 /** 第一页封面复用正式页面光栅化管线，不写会话目录，也不影响保存事务。 */
 export const slidesDocumentPreviewCapability: import('@plugin/backend/documentPreview').DocumentPreviewCapability = {
+  usesManagedDocumentImages: true,
   async getRevision(input) {
     const coordinator = getSharedPptCoordinator(readDatabaseService(readToolContext(input.context)).getDb());
     return (await coordinator.getDocumentBuildState(input.documentId)).versionId;

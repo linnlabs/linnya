@@ -88,7 +88,7 @@ BlockHistory/
 - **调用入口示例**
   - 块操作菜单（`commonProvider`）中：
     - `openBlockHistory`：点击「查看历史版本」时，调用 `loadBlockHistory` 后进入 `side-by-side` 视图。
-    - `createBlockVersion`：点击「创建为新版本」时，将当前 `RootBlock` JSON 序列化为 `contentJson` 并写入后端。
+    - `createBlockVersion`：点击块菜单「记录一个版本」时，将当前 `RootBlock` JSON 序列化为 `contentJson` 并写入后端。
 
 ## UI 视图职责划分
 
@@ -206,7 +206,7 @@ Host 不直接理解版本恢复规则：
 ## 使用建议
 
 - **在块菜单中集成**
-  - 「创建为新版本」：在用户觉得当前内容值得存档时手动触发，类型标记为 `'manual'`。
+  - 「记录一个版本」：在用户觉得当前内容值得存档时手动触发，类型标记为 `'manual'`。
   - 「AI 润色后自动保存版本」：可选，将 AI 结果写入 BlockHistory 并在 `originType` / `originMetadata` 中携带模型与 diff 统计信息。
   - 「查看历史版本」：只在该块存在历史版本时保持可用；无历史时在菜单层面直接禁用，避免空视图。
 

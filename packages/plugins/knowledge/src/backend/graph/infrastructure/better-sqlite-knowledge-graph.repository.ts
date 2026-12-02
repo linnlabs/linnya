@@ -97,7 +97,7 @@ export class BetterSqliteKnowledgeGraphRepository implements KnowledgeGraphRepos
           updatedAtSeconds: nowSeconds,
         });
       }
-    });
+    }).immediate;
 
     transaction();
   }
@@ -169,7 +169,7 @@ export class BetterSqliteKnowledgeGraphRepository implements KnowledgeGraphRepos
           updatedAtSeconds: nowSeconds,
         });
       }
-    });
+    }).immediate;
 
     transaction();
   }
@@ -705,7 +705,7 @@ export class BetterSqliteKnowledgeGraphRepository implements KnowledgeGraphRepos
       const deletedOrphanNodes = deleteOrphanNodesStmt.run(kbId, kbId, kbId).changes;
 
       return { deletedEdges, deletedDocStatus, deletedOrphanNodes };
-    });
+    }).immediate;
 
     return tx();
   }
@@ -772,7 +772,7 @@ export class BetterSqliteKnowledgeGraphRepository implements KnowledgeGraphRepos
         deletedVectorDocStatus,
         deletedIndexStatus,
       };
-    });
+    }).immediate;
 
     return tx();
   }

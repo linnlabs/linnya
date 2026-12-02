@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue';
+import { canDockOutlineInLeftMargin } from '../functions/outlineFloatingGeometry';
 
 const hasHeadings = ref(false);
 const outlineReady = ref(false);
@@ -8,13 +9,19 @@ const outlinePanelHovered = ref(false);
 const outlinePanelFocused = ref(false);
 const outlineHostLeft = ref(0);
 const outlineHostTop = ref(0);
+const outlineHostWidth = ref(0);
 const outlineHostHeight = ref(0);
+const outlineContentLeftOffset = ref(0);
 const outlineHostGeometryReady = ref(false);
+/** 当前文档窗口左侧留白是否放得下目录面板；放不下时固定的目录也不常驻，免得长期压住正文。 */
+const outlineMarginDockable = computed(() => canDockOutlineInLeftMargin({ contentLeftOffset: outlineContentLeftOffset.value }));
 
 export interface OutlineHostGeometry {
   left: number;
   top: number;
+  width: number;
   height: number;
+  contentLeftOffset: number;
 }
 
 const outlinePreviewVisible = computed(() => (
@@ -67,14 +74,18 @@ export function resetOutlineInteractionState(): void {
 export function setOutlineHostGeometry(value: OutlineHostGeometry): void {
   outlineHostLeft.value = value.left;
   outlineHostTop.value = value.top;
+  outlineHostWidth.value = value.width;
   outlineHostHeight.value = value.height;
+  outlineContentLeftOffset.value = value.contentLeftOffset;
   outlineHostGeometryReady.value = true;
 }
 
 export function resetOutlineHostGeometry(): void {
   outlineHostLeft.value = 0;
   outlineHostTop.value = 0;
+  outlineHostWidth.value = 0;
   outlineHostHeight.value = 0;
+  outlineContentLeftOffset.value = 0;
   outlineHostGeometryReady.value = false;
 }
 
@@ -85,8 +96,11 @@ export function useOutlineRuntimeState() {
     outlinePreviewVisible,
     outlineHostLeft,
     outlineHostTop,
+    outlineHostWidth,
     outlineHostHeight,
+    outlineContentLeftOffset,
     outlineHostGeometryReady,
+    outlineMarginDockable,
     setHasHeadings: setOutlineHasHeadings,
     setHandleHovered: setOutlineHandleHovered,
     setHandleFocused: setOutlineHandleFocused,

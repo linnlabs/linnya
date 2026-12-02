@@ -137,6 +137,7 @@ export const rendererUiRuntimeEntries = Object.freeze([
     'FullscreenIcon',
     'GlanceIcon',
     'HeadingIcon',
+    'HistoryAddIcon',
     'HistoryIcon',
     'HomeIcon',
     'ImageIcon',

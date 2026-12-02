@@ -1,3 +1,4 @@
+import { withContendingWorkspaceWriter } from '../../../infra/sqlite/testkit/withContendingWorkspaceWriter';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -15,6 +16,11 @@ afterEach(() => {
 function createDb(): Database.Database {
   const db = new Database(':memory:');
   databases.push(db);
+  initializeLedgerDatabase(db);
+  return db;
+}
+
+function initializeLedgerDatabase(db: Database.Database): void {
   db.pragma('foreign_keys = ON');
   db.exec(`
     CREATE TABLE projects (id TEXT PRIMARY KEY);
@@ -26,7 +32,6 @@ function createDb(): Database.Database {
     INSERT INTO workspace_nodes (id, project_id) VALUES ('doc-a', 'p1'), ('doc-b', 'p1'), ('doc-c', 'p2');
   `);
   for (const statement of ACTION_LEDGER_SCHEMAS) db.exec(statement);
-  return db;
 }
 
 function clock(start = 1_000): () => number {
@@ -45,6 +50,19 @@ const grandchildRun: ActionRunActor = {
 };
 
 describe('行动账本', () => {
+  it('Worker 并发提交时，工具先查细账再登记粗账仍原子完成', async () => {
+    await withContendingWorkspaceWriter((db, arm) => {
+      initializeLedgerDatabase(db);
+      db.exec("CREATE TABLE runs (id TEXT PRIMARY KEY, agent_spec_id TEXT, metadata_json TEXT); INSERT INTO runs VALUES ('run-1','research',NULL)");
+      const ledger = createSqliteActionLedger(db);
+      arm(/INSERT INTO action_ledger_entries/iu);
+      ledger.recorderFor(rootRun, 'coarse').record({
+        projectId: 'p1', documentId: 'doc-a', documentType: 'document', action: 'update',
+      });
+      expect(db.prepare('SELECT COUNT(*) AS n FROM action_ledger_entries').get()).toEqual({ n: 1 });
+    });
+  });
+
   it('运行执行者的 Agent 由账本从运行记录查出；运行被删除后账本仍保留 Agent', () => {
     const db = createDb();
     db.exec(`ALTER TABLE workspace_nodes ADD COLUMN deleted_at INTEGER;

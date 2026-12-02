@@ -247,6 +247,12 @@ const nodes: Record<string, NodeSpec> = {
           if (!isWorkspaceTableStyle(value)) throw new RangeError(`table tableStyle "${String(value)}" is not a known preset`);
         },
       },
+      tableWide: {
+        default: false,
+        validate: (value: unknown) => {
+          if (typeof value !== 'boolean') throw new RangeError(`table tableWide "${String(value)}" must be a boolean`);
+        },
+      },
     },
   },
   tableRow: {

@@ -1,7 +1,7 @@
 import type {
   DocumentPreviewImageResult,
   DocumentPreviewImageSource,
-  DocumentPreviewImageTier,
+  DocumentDisplayImageTier,
   MarkdownImageAttrs,
   WorkspaceMarkdownPreview,
 } from '@app/schemas';
@@ -18,7 +18,7 @@ export interface MarkdownPreviewResources {
   readImageVariant(input: {
     readonly documentId: string;
     readonly source: DocumentPreviewImageSource;
-    readonly maxEdgePx: DocumentPreviewImageTier;
+    readonly maxEdgePx: DocumentDisplayImageTier;
     readonly signal?: AbortSignal;
   }): Promise<DocumentPreviewImageResult>;
   readReference(input: {

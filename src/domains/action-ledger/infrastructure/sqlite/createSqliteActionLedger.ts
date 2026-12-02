@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 
 import {
@@ -18,6 +19,7 @@ import {
 } from '../../definitions/actionLedger';
 
 import { pruneDocumentActions } from './pruneDocumentActions';
+import { readStoredRunScope } from './readStoredRunActor';
 
 const ACTIONS: readonly ActionLedgerAction[] = ['create', 'update', 'tag', 'untag', 'set_props'];
 const ACTOR_KINDS: readonly ActionActorKind[] = ['user', 'run', 'subrun', 'plugin', 'external'];
@@ -100,7 +102,7 @@ export function createSqliteActionLedger(
       const run = actor.kind === 'run' || actor.kind === 'subrun'
         ? actor
         : actor.kind === 'external' ? actor.run ?? null : null;
-      const record = db.transaction((entry: ActionLedgerEntryInput): void => {
+      const record = createWorkspaceWriteTransaction(db, (entry: ActionLedgerEntryInput): void => {
         assertOneOf(entry.action, ACTIONS, 'action');
         // owner 细账在自己的事务里先写；同一调用同一文档已有细账时，Host 粗账不再重复。
         if (
@@ -111,6 +113,9 @@ export function createSqliteActionLedger(
         }
         // 每次登记时查：端口可能早于运行记录写入就已绑定。
         const agents = run ? readRunAgents(run) : { agentId: null, rootAgentId: null };
+        // 执行者自己没有运行、改动却出自另一次运行（用户批准运行 R 留下的待确认改动）时，对话与根运行记作者的：
+        // 按运行、按对话都能查到这批改动最终落地；运行编号仍为空，执行者仍是用户。
+        const authored = !run && entry.authorRunId ? readStoredRunScope(db, entry.authorRunId) : undefined;
         insert.run(
           now(),
           entry.projectId,
@@ -125,9 +130,9 @@ export function createSqliteActionLedger(
           actor.kind,
           actor.kind === 'plugin' ? actor.pluginId : null,
           entry.authorRunId ?? null,
-          run?.conversationId ?? null,
+          run?.conversationId ?? authored?.conversationId ?? null,
           run?.runId ?? null,
-          run?.rootRunId ?? null,
+          run?.rootRunId ?? authored?.rootRunId ?? null,
           run?.parentRunId ?? null,
           run?.toolCallId ?? null,
           agents.agentId,
@@ -136,7 +141,7 @@ export function createSqliteActionLedger(
         );
         pruneDocumentActions(db, entry.documentId);
       });
-      return { record: record.immediate };
+      return { record: record };
     },
 
     listDocumentChanges(query) {
@@ -180,7 +185,7 @@ export function createSqliteActionLedger(
           MIN(granularity) AS min_granularity, MAX(granularity) AS max_granularity,
           MIN(recorded_at) AS first_recorded_at, MAX(recorded_at) AS last_recorded_at
         FROM visible
-        GROUP BY document_id, actor_kind, actor_plugin_id, run_id
+        GROUP BY document_id, actor_kind, actor_plugin_id, run_id, root_run_id
         ORDER BY last_recorded_at DESC, document_id, run_id
         LIMIT ?
       `).all(...args, query.limit + 1) as ChangeRow[];

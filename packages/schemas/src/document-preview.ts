@@ -61,12 +61,17 @@ export type WorkspaceMarkdownPreview = z.infer<typeof WorkspaceMarkdownPreviewSc
 /** 图片按长边分档提供，呈现方取“不小于实际显示像素”的最小一档；档位固定，缩好的图才能跨入口复用。 */
 export const DOCUMENT_PREVIEW_IMAGE_TIERS = [512, 1024, 2048] as const;
 export type DocumentPreviewImageTier = (typeof DOCUMENT_PREVIEW_IMAGE_TIERS)[number];
+// 普通文档预览仍按三个预览档选图，细节编辑才显式请求高清或原尺寸。
+export const DocumentDisplayImageTierSchema = z.union([
+  z.literal(512), z.literal(1024), z.literal(2048), z.literal(4096), z.literal('original'),
+]);
+export type DocumentDisplayImageTier = z.infer<typeof DocumentDisplayImageTierSchema>;
 export const DocumentPreviewImageRequestSchema = z
   .object({
     documentId: z.string().min(1),
     projectId: z.string().min(1),
     source: DocumentPreviewImageSourceSchema,
-    maxEdgePx: z.union([z.literal(512), z.literal(1024), z.literal(2048)]),
+    maxEdgePx: DocumentDisplayImageTierSchema,
   })
   .strict();
 export type DocumentPreviewImageRequest = z.infer<typeof DocumentPreviewImageRequestSchema>;

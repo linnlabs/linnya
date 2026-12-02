@@ -1,0 +1,11 @@
+/*
+ * 编辑器建议菜单（斜杠菜单、@ 文档引用、文献引用）的共同尺寸：同宽，列表比通用下拉的 240px 高一些，
+ * 一屏能看到更多候选，超出仍可滚动。定位与进场动效来自 renderer-ui（见 shared/suggestion-popup）。
+ */
+.editor-suggestion-popup {
+  width: 240px;
+}
+
+.editor-suggestion-popup .custom-select__options {
+  max-height: 336px;
+}

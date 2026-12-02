@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import fs from 'node:fs';
 import path from 'node:path';
 import type Database from 'better-sqlite3';
@@ -369,7 +370,7 @@ export async function cleanupPluginData(options: PluginDataCleanupOptions): Prom
       writeProgress(options.db, options.pluginId, completedPaths, now());
     }
     assertNotAborted(options.signal);
-    const finish = options.db.transaction(() => {
+    const finish = createWorkspaceWriteTransaction(options.db, () => {
       recordPurgedCitationSources(options);
       dropOwnedTables(options.db, options.ownedTables ?? []);
       options.db.prepare('DELETE FROM plugin_migrations WHERE plugin_id = ?').run(options.pluginId);

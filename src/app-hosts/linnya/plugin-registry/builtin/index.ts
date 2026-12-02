@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import * as registeredContributions from '../registeredContributions';
 import { resolveEnabledIds } from '../registeredContributions';
 import { backendPluginRegistry } from '../registry';
@@ -286,7 +287,7 @@ function applyRegisteredPluginSchemas(
   console.log(
     `[PluginLifecycleBootstrap] Applying ${providers.length} plugin schema provider(s)...`
   );
-  const transaction = db.transaction(() => {
+  const transaction = createWorkspaceWriteTransaction(db, () => {
     for (const provider of providers) {
       console.log(
         `[PluginLifecycleBootstrap] Applying schema from plugin provider: ${provider.name}`
@@ -427,7 +428,7 @@ function activateStagedBundledPluginVersions(
       db, userPluginRoot, pluginId: contribution.meta.id, version: contribution.meta.version,
     };
     try {
-      const migrated = db.transaction(() => {
+      const migrated = createWorkspaceWriteTransaction(db, () => {
         // 安装、启用、迁移及激活账本同一提交。不能先用新版 meta 改写 installed.version，
         // 否则迁移失败后只能靠加载旧代码碰巧把版本写回来。
         stateService.ensureKnownPluginRegistered(contribution.meta);

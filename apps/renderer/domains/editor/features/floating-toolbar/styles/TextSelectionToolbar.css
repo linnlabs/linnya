@@ -5,6 +5,40 @@
   width: 220px;
 }
 
+.text-selection-toolbar .text-selection-link-panel {
+  top: calc(100% + 8px);
+  left: 0;
+  width: 260px;
+  padding: var(--space-2);
+}
+
+.text-selection-toolbar .text-selection-link-form {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.text-selection-toolbar .text-selection-link-form .tt-text-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.text-selection-toolbar .more-format-button-container {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.text-selection-toolbar .more-format-select-wrapper {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: var(--linnya-ui-layer-popover);
+  display: inline-block;
+  width: max-content;
+  min-width: unset;
+}
+
 .text-selection-toolbar .heading-menu-fade-enter-active {
   transform-origin: top left;
   transition: var(--popup-transition-enter);

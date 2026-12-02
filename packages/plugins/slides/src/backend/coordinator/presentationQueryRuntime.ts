@@ -8,7 +8,7 @@ import type {
   PresentationRenderModel,
   SlidesDocumentBuildState,
 } from '@plugin/slides/shared';
-import { toSlidesDraftStatus } from '../persistence';
+import { PresentationNotFoundError, PresentationUnresolvedDraftError, toSlidesDraftStatus } from '../persistence';
 import type {
   DeckAssembleOptions,
   ExportedPresentationFile,
@@ -75,7 +75,7 @@ export class PresentationQueryRuntime {
   private async captureView(nodeId: string) {
     await this.deps.layoutRefresh.ensureCurrent(nodeId);
     const source = await this.deps.presentationRepo.getPresentationViewSource(nodeId);
-    if (!source) throw new Error(`Presentation not found: ${nodeId}`);
+    if (!source) throw new PresentationNotFoundError(nodeId);
     const { buildState, draftSourceHash } = source;
     if (buildState.state === 'draft') {
       return { header: { buildState, draftSourceHash, preview: null, render: null }, renderModel: null };
@@ -86,7 +86,7 @@ export class PresentationQueryRuntime {
     const [preview, renderModel] = await Promise.all([
       this.deps.engine.buildPreview({ nodeId, version: toSlidesEnginePreviewSnapshot(resolved),
         context: this.createEngineContext('buildPreview', { nodeId, versionId: version.id }) }),
-      this.buildRenderModel(nodeId, { ...version, deckSpec: resolution.deckSpec }, resolution.canEditSourceSelection),
+      this.buildRenderModel(nodeId, { ...version, deckSpec: resolution.deckSpec }, resolution.canEditSourceSelection, true),
     ]);
     const render = { presentationId: renderModel.presentationId, title: renderModel.title, version: renderModel.version,
       sourceKind: renderModel.sourceKind, slideSize: renderModel.slideSize, capabilities: renderModel.capabilities };
@@ -210,7 +210,7 @@ export class PresentationQueryRuntime {
   private async requirePresentationIdentity(nodeId: string): Promise<PresentationDocumentIdentity> {
     const identity = await this.deps.presentationRepo.getPresentationIdentity(nodeId);
     if (!identity) {
-      throw new Error(`Presentation not found: ${nodeId}`);
+      throw new PresentationNotFoundError(nodeId);
     }
     return identity;
   }
@@ -220,7 +220,7 @@ export class PresentationQueryRuntime {
   ): Promise<PresentationPreviewSourceRecord> {
     const source = await this.deps.presentationRepo.getPresentationPreviewSource(nodeId);
     if (!source) {
-      throw new Error(`Presentation not found: ${nodeId}`);
+      throw new PresentationNotFoundError(nodeId);
     }
     return source;
   }
@@ -230,7 +230,7 @@ export class PresentationQueryRuntime {
   ): Promise<PresentationRenderSourceRecord> {
     const source = await this.deps.presentationRepo.getPresentationRenderSource(nodeId);
     if (!source) {
-      throw new Error(`Presentation not found: ${nodeId}`);
+      throw new PresentationNotFoundError(nodeId);
     }
     return source;
   }
@@ -239,6 +239,7 @@ export class PresentationQueryRuntime {
     nodeId: string,
     version: SlidesEngineRenderModelSnapshot,
     canEditSourceSelection: boolean,
+    displayImages = false,
   ): Promise<PresentationRenderModel> {
     const projectId = await this.resolvePresentationProjectId(nodeId);
     return await this.deps.engine.buildRenderModel({
@@ -249,7 +250,7 @@ export class PresentationQueryRuntime {
         nodeId,
         versionId: version.id,
       }),
-      renderModelOptions: { canEditSourceSelection },
+      renderModelOptions: { canEditSourceSelection, ...(displayImages ? { displayImages: true } : {}) },
     });
   }
 
@@ -274,13 +275,8 @@ export class PresentationQueryRuntime {
   }
 
   private assertNoPendingCodegenDraft(nodeId: string, operation: string): void {
-    if (!this.deps.draftRepo?.has(nodeId)) {
-      return;
-    }
-    throw new Error(
-      `${operation} cannot use the latest compiled checkpoint because this deck has an unresolved deck.js draft. ` +
-        'Use read_file and edit_file to fix it; successful compilation will clear the draft.'
-    );
+    const draft = this.deps.draftRepo?.get(nodeId);
+    if (draft) throw new PresentationUnresolvedDraftError(operation, draft.lastErrorKind);
   }
 
   private async resolveRenderModelDeckSpec(

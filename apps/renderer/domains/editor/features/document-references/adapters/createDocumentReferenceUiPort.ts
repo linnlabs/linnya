@@ -111,6 +111,7 @@ export function createDocumentReferenceUiPort(): DocumentReferenceUiPort {
       pending.set(requestKey, request);
       return request;
     },
+    readIcon: nodeType => getDocumentTypePresentationPort().readIcon(nodeType),
     renderIcon(nodeType, element) {
       render(createVNode(getDocumentTypePresentationPort().readIcon(nodeType)), element);
       return () => render(null, element);

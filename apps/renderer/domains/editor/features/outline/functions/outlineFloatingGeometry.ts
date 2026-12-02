@@ -42,6 +42,26 @@ function resolveSafeVerticalRange(input: OutlineFloatingBounds): { safeTop: numb
 }
 
 export const OUTLINE_DEFAULT_TRIGGER_ANCHOR_RATIO = 0.3;
+export const OUTLINE_PANEL_WIDTH = 240;
+export const OUTLINE_LEFT_GAP = 20;
+/** 左侧正文需要预留 40px 表格行坐标头 + 16px 安全呼吸间距，避免固定目录时压住表格行标或拖拽手柄。 */
+export const OUTLINE_MARGIN_SAFE_CLEARANCE = 56;
+
+export interface OutlineDockMarginInput {
+  contentLeftOffset: number;
+  panelWidth?: number;
+  leftGap?: number;
+  safeClearance?: number;
+}
+
+export function canDockOutlineInLeftMargin(input: OutlineDockMarginInput): boolean {
+  const contentLeftOffset = Math.max(0, normalizeFiniteNumber(input.contentLeftOffset, 0));
+  const panelWidth = Math.max(0, normalizeFiniteNumber(input.panelWidth ?? OUTLINE_PANEL_WIDTH, OUTLINE_PANEL_WIDTH));
+  const leftGap = Math.max(0, normalizeFiniteNumber(input.leftGap ?? OUTLINE_LEFT_GAP, OUTLINE_LEFT_GAP));
+  const safeClearance = Math.max(0, normalizeFiniteNumber(input.safeClearance ?? OUTLINE_MARGIN_SAFE_CLEARANCE, OUTLINE_MARGIN_SAFE_CLEARANCE));
+
+  return contentLeftOffset >= leftGap + panelWidth + safeClearance;
+}
 
 export function calculateOutlineTriggerTop(input: OutlineTriggerTopInput): number {
   const { safeTop, safeBottom } = resolveSafeVerticalRange(input);

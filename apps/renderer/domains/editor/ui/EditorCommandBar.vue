@@ -129,6 +129,16 @@
         </transition>
       </div>
     </ToolbarGroup>
+
+    <ToolbarGroup>
+      <ToolbarButton
+        :label="editorMessage('editor.menu.collapse')"
+        :data-linnya-tooltip="editorMessage('editor.menu.collapse')"
+        @click="collapseMenuBar"
+      >
+        <ChevronIcon direction="down" />
+      </ToolbarButton>
+    </ToolbarGroup>
   </CommandBar>
 </template>
 
@@ -147,6 +157,7 @@ import {
 } from '@linnya/renderer-ui/icons';
 import { useUIStore } from '../../../shared/stores/ui';
 import { useNotificationStore } from '@/app/notification';
+import { useEditorDocumentSettingsStore } from '../features/DocumentSettings';
 import { convertToListItem, convertToQuoteBlock, isInsideTable, setBaseBlock } from '../extensions/core/commands/ConversionCommands';
 import { applyHeadingLevel } from '../orchestration/applyHeadingLevel';
 import { readFloatingToolbarHeadingOptions } from '../features/floating-toolbar/functions/floatingToolbarPresentation';
@@ -161,10 +172,11 @@ import { useEditorLocalization } from './useEditorLocalization';
  */
 
 /** 命令条上已有直接入口的斜杠条目，不在“…”里重复。 */
-const ITEMS_ON_BAR = new Set(['heading1', 'heading2', 'bulletList', 'orderedList', 'quoteBlock', 'tableBlock', 'imageBlock']);
+const ITEMS_ON_BAR = new Set(['heading1', 'heading2', 'heading3', 'heading4', 'bulletList', 'orderedList', 'quoteBlock', 'tableBlock', 'imageBlock']);
 
 const uiStore = useUIStore();
 const notificationStore = useNotificationStore();
+const editorDocumentSettings = useEditorDocumentSettingsStore();
 const { editorMessage } = useEditorLocalization();
 
 const editor = computed(() => uiStore.getEditor());
@@ -199,9 +211,15 @@ const moreOptions = computed(() => {
   for (const group of groupOrder) {
     const groupItems = items.filter(item => item.group === group && !ITEMS_ON_BAR.has(item.id));
     if (!groupItems.length) continue;
-    if (options.length) options.push({ isSeparator: true, value: null, text: '' });
     options.push({ isGroup: true, label: group });
-    for (const item of groupItems) options.push({ value: item.id ?? item.title, text: item.title });
+    for (const item of groupItems) {
+      options.push({
+        value: item.id ?? item.title,
+        text: item.title,
+        iconComponent: item.iconComponent,
+        shortcut: item.shortcut,
+      });
+    }
   }
   return options;
 });
@@ -212,6 +230,11 @@ function toggleMenu(menu) {
 
 function closeMenu() {
   openMenu.value = null;
+}
+
+function collapseMenuBar() {
+  closeMenu();
+  editorDocumentSettings.setMenuBarVisible(false);
 }
 
 function dispatchConversion(command) {

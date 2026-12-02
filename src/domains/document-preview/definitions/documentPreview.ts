@@ -1,4 +1,4 @@
-import type { DocumentPreviewContent } from '@app/schemas';
+import type { DocumentPreviewContent, DocumentPreviewImageRequest, DocumentPreviewImageResult } from '@app/schemas';
 import type { DocumentPreviewCapability } from '@linnya/plugin-host-contract/backend/documentPreview';
 export interface PreviewNode {
   readonly id: string;
@@ -18,6 +18,7 @@ export interface PreviewImageVariant {
 }
 export interface PreviewImageVariantCache {
   read(key: string): Promise<PreviewImageVariant | null>;
+  delete(key: string): Promise<void>;
   write(key: string, variant: PreviewImageVariant): Promise<void>;
 }
 export interface DocumentPreviewDependencies {
@@ -25,5 +26,6 @@ export interface DocumentPreviewDependencies {
   readonly readNode: (id: string) => PreviewNode | null;
   readonly readTextSnapshot: (id: string) => string | null;
   readonly resolveProvider: (nodeType: string) => DocumentPreviewCapability | null;
+  readonly readManagedImage?: (request: DocumentPreviewImageRequest) => Promise<DocumentPreviewImageResult>;
   readonly cache: DocumentPreviewCache;
 }

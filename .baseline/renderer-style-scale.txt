@@ -52,7 +52,6 @@
 2	SCALE-05-spacing	apps/renderer/domains/editor/styles/blocks/audio/RecordingControls.css
 3	SCALE-05-spacing	apps/renderer/domains/editor/styles/blocks/audio/TranscriptSegmentView.css
 1	SCALE-06-z-index	apps/renderer/domains/editor/styles/blocks/audio/TranscriptTab.css
-2	SCALE-06-z-index	apps/renderer/domains/editor/styles/blocks/code/CodeBlockView.css
 1	SCALE-05-spacing	apps/renderer/domains/editor/styles/blocks/image/ImageBlockView.css
 2	SCALE-06-z-index	apps/renderer/domains/editor/styles/blocks/image/ImageBlockView.css
 2	SCALE-05-spacing	apps/renderer/domains/editor/styles/blocks/latex/InlineLatexView.css
@@ -66,7 +65,6 @@
 1	SCALE-05-spacing	apps/renderer/domains/editor/styles/features/block-history/BlockHistoryLayout.css
 1	SCALE-06-z-index	apps/renderer/domains/editor/styles/features/block-history/HistoryOverlay.css
 1	SCALE-05-spacing	apps/renderer/domains/editor/styles/features/document-settings/EditorAiInteractionSettingsSection.css
-1	SCALE-06-z-index	apps/renderer/domains/editor/styles/features/outline/OutlineSidebar.css
 1	SCALE-06-z-index	apps/renderer/domains/editor/styles/features/outline/OutlineToggleButton.css
 2	SCALE-05-spacing	apps/renderer/domains/editor/styles/features/review/ReviewDashboard.css
 1	SCALE-05-spacing	apps/renderer/domains/editor/styles/features/review/ReviewSetup.css

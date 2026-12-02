@@ -321,11 +321,6 @@
       "count": 2
     }
   },
-  "apps/renderer/domains/editor/blocks/CodeBlock/ui/CodeBlockView.vue": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
   "apps/renderer/domains/editor/blocks/HeadingBlock.js": {
     "no-unused-vars": {
       "count": 2
@@ -863,11 +858,6 @@
       "count": 1
     }
   },
-  "apps/renderer/domains/editor/features/Revision/utils/diffUtils.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "apps/renderer/domains/editor/features/Revision/utils/linearizeBlock.spec.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 6
@@ -946,7 +936,7 @@
   },
   "apps/renderer/domains/editor/features/citation/extension/CitationInlineTriggerExtension.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 10
+      "count": 9
     }
   },
   "apps/renderer/domains/editor/features/citation/plugins/bibliographyAutoMaintain.ts": {

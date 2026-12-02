@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import type {
   CitationRefClaim,
@@ -48,8 +49,7 @@ export class SqliteCitationRefClaimStore implements CitationRefClaimStorePort {
     `);
 
     // IMMEDIATE 在读取空位前取得写锁，避免两个连接同时为不同来源占用同一短 ref。
-    return this.db
-      .transaction(() =>
+    return createWorkspaceWriteTransaction(this.db, () =>
         operation({
           findClaimBySourceIdentity: sourceIdentity =>
             projectClaim(findBySource.get(conversationId, sourceIdentity)),
@@ -58,7 +58,6 @@ export class SqliteCitationRefClaimStore implements CitationRefClaimStorePort {
             insert.run(conversationId, claim.sourceIdentity, claim.ref, claim.attempt, Date.now());
           },
         })
-      )
-      .immediate();
+      )();
   }
 }

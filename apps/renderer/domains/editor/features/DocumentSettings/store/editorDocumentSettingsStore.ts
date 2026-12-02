@@ -41,7 +41,7 @@ export function migrateLegacyEditorDocumentSettings(): void {
     }
 
     const nextSettings: PersistedEditorDocumentSettings = {
-      menuBarVisible: readBoolean(legacySettings, 'menuBarVisible', true),
+      menuBarVisible: readBoolean(legacySettings, 'menuBarVisible', false),
       characterCountVisible: readBoolean(legacySettings, 'characterCountVisible', true),
       blockHoverEnabled: readBoolean(legacySettings, 'blockHoverEnabled', false),
       spellcheckEnabled: readBoolean(legacySettings, 'spellcheckEnabled', true),
@@ -54,7 +54,7 @@ export function migrateLegacyEditorDocumentSettings(): void {
 
 export const useEditorDocumentSettingsStore = defineStore('editorDocumentSettings', {
   state: () => ({
-    menuBarVisible: true,
+    menuBarVisible: false,
     characterCountVisible: true,
     characterCount: 0,
     characterCountActualWidth: 0,

@@ -1,5 +1,5 @@
 import { resolveSlideSizeInches } from '@plugin/slides/shared/deckSpec';
-import type { PresentationRenderModel } from '@plugin/slides/shared/renderModel';
+import type { ManagedRenderImage, PresentationRenderModel } from '@plugin/slides/shared/renderModel';
 import { attachImageNaturalSizes } from '../assets/imageNaturalSize';
 import { resolveImageSources } from '../assets/imageSourceResolver';
 import { resolveSvgGraphicAssets } from '../assets/svgGraphicAssetResolver';
@@ -41,10 +41,26 @@ export class GeneratedPresentationRenderModelBuilder {
     }
     // render-model 物化不得改写 repository 返回的版本快照。
     const materializedDeckSpec = structuredClone(version.deckSpec);
-    if (this.imageSourceResolver) {
+    const displayAssets = new Map<string, ManagedRenderImage>();
+    const imageResolver = this.imageSourceResolver;
+    if (imageResolver) {
       await resolveImageSources(
         materializedDeckSpec,
-        this.imageSourceResolver,
+        options.displayImages && imageResolver.describeImageSource ? {
+          async resolveImageSource(source, context) {
+            if (context?.documentId && context.projectId) {
+              const asset = await imageResolver.describeImageSource?.(source, context);
+              if (asset) {
+                displayAssets.set(asset.assetId, {
+                  type: 'managed', documentId: context.documentId, projectId: context.projectId,
+                  assetId: asset.assetId, mediaType: asset.mediaType, sha256: asset.sha256, width: asset.width, height: asset.height,
+                });
+                return { kind: 'document_asset', assetId: asset.assetId };
+              }
+            }
+            return imageResolver.resolveImageSource(source, context);
+          },
+        } : imageResolver,
         assembleOptions?.assetContext
       );
     }
@@ -61,7 +77,7 @@ export class GeneratedPresentationRenderModelBuilder {
       version.title,
       materializedDeckSpec,
       resolveSlideSizeInches(materializedDeckSpec.layout),
-      { canEditSourceSelection: options.canEditSourceSelection === true },
+      { canEditSourceSelection: options.canEditSourceSelection === true, displayAssets },
       svgAssets,
     );
     await attachImageNaturalSizes(renderModel);

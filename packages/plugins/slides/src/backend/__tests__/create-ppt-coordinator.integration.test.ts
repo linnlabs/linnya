@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import JSZip from 'jszip';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { unpackViewBlock } from '../../renderer/features/documentRuntime/functions/unpackViewBlock';
 import { createPptCoordinator } from '@plugin/slides/backend-coordinator';
 import type {
   PluginDocumentImageAsset,
@@ -140,6 +142,11 @@ describe('createPptCoordinator — image source resolver integration', () => {
         managedAssets.set(asset.assetId, asset);
         return asset;
       },
+      async describeOwnedImage(input) {
+        const image = managedAssets.get(input.assetId);
+        if (!image) throw new Error('Missing test image');
+        return image;
+      },
       async readOwnedImage(input) {
         ownedReadCount += 1;
         const asset = managedAssets.get(input.assetId);
@@ -210,6 +217,17 @@ describe('createPptCoordinator — image source resolver integration', () => {
     );
     expect(localAdoptionCount).toBe(1);
     expect(ownedReadCount).toBe(1);
+
+    // 编辑器只读取绑定与身份；同一修订的 PPTX 导出仍保留原始编码字节。
+    const view = await coordinator.readViewSnapshot({ nodeId: result.presentationId, knownHashes: [] });
+    expect(view.formatVersion).toBe(4);
+    const contents = await Promise.all(view.blocks.map(block => unpackViewBlock(block.value)));
+    expect(JSON.stringify(contents)).toContain('"type":"managed"');
+    expect(JSON.stringify(contents)).not.toContain('base64,');
+    expect(ownedReadCount).toBe(1);
+    const archive = await JSZip.loadAsync((await coordinator.export(result.presentationId)).buffer);
+    const media = await Promise.all(archive.file(/^ppt\/media\/.*\.png$/).map(file => file.async('nodebuffer')));
+    expect(media.some(bytes => bytes.equals(ONE_BY_ONE_PNG))).toBe(true);
 
     const history = coordinator.history;
     if (!history) throw new Error('Production coordinator must expose history');
@@ -468,7 +486,8 @@ function createTestDocumentImageAsset(assetId: string, bytes: Buffer): PluginDoc
     byteLength: bytes.byteLength,
     width: 1,
     height: 1,
-    sha256: 'test-sha256',
+    displayWidth: 1, displayHeight: 1,
+    sha256: createHash('sha256').update(bytes).digest('hex'),
     dataUri: `data:image/png;base64,${bytes.toString('base64')}`,
   };
 }

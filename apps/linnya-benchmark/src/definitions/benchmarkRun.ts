@@ -22,6 +22,8 @@ export interface BenchmarkRunError {
   readonly code: string;
   readonly message: string;
   readonly retryable: boolean;
+  /** 观察 CLI 从启动到报告可重试错误的耗时，包含握手。 */
+  readonly durationMs?: number;
 }
 
 export interface BenchmarkMessageSummary {

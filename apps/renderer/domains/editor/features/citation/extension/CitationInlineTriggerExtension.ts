@@ -8,7 +8,7 @@
  * - [^      （footnote 风格）
  *
  * 设计说明：
- * - 复用 Tiptap Suggestion + tippy + VueRenderer（与 SlashMenu 一致）
+ * - 复用 Tiptap Suggestion + VueRenderer + SlashMenuView（定位与动效来自共享的 SuggestionPopup，与 SlashMenu 一致）
  * - 菜单项极简：只有“引用”一项，默认选中第一个
  * - 触发后删除用户输入的触发文本，再打开 CitationPanel
  */
@@ -16,7 +16,6 @@
 import { Extension } from '@tiptap/core'
 import Suggestion from '@tiptap/suggestion'
 import { VueRenderer } from '@tiptap/vue-3'
-import tippy from 'tippy.js'
 import { PluginKey } from '@tiptap/pm/state'
 
 // 复用 SlashMenu 的视图组件，保证菜单样式/键盘交互完全一致
@@ -54,43 +53,30 @@ function createSingleItem(triggerKind: TriggerKind) {
 function createRenderer() {
   return () => {
     let component: VueRenderer | null = null
-    let popup: any = null
+
+    function remove() {
+      component?.element?.remove()
+      component?.destroy()
+      component = null
+    }
 
     return {
       onStart: (props: any) => {
         if (!props.clientRect) return
 
-        // 复用 SlashMenuView：样式/键盘交互与 /c 完全一致
+        // 复用 SlashMenuView：样式、键盘交互、定位与进场动效都与斜杠菜单一致（共享的 SuggestionPopup）
         component = new VueRenderer(SlashMenuView, {
           props,
           editor: props.editor,
         })
-
-        const contentEl = component.element
-        if (!contentEl) return
-
-        // 使用 document.body 作为 target，避免 TS 对 string target 的重载不匹配
-        popup = tippy(document.body as Element, {
-          getReferenceClientRect: props.clientRect,
-          appendTo: () => document.body,
-          content: contentEl,
-          showOnCreate: true,
-          interactive: true,
-          trigger: 'manual',
-          placement: 'bottom-start',
-          duration: 120,
-        })
+        if (component.element) document.body.append(component.element)
       },
       onUpdate(props: any) {
         component?.updateProps(props)
-        if (!props.clientRect) return
-        popup?.[0]?.setProps({
-          getReferenceClientRect: props.clientRect,
-        })
       },
       onKeyDown(props: any) {
         if (props.event.key === 'Escape') {
-          popup?.[0]?.hide()
+          remove()
           return true
         }
 
@@ -98,10 +84,7 @@ function createRenderer() {
         return handled ?? false
       },
       onExit() {
-        popup?.[0]?.destroy()
-        component?.destroy()
-        popup = null
-        component = null
+        remove()
       },
     }
   }
@@ -116,6 +99,15 @@ function getSuggestionMatchText(state: { doc: { textBetween: (from: number, to: 
   //   - "[@":     text="@"（query 为空时）
   //   - "[^":     text="^"（query 为空时）
   return state.doc.textBetween(range.from, range.to, '\n', '\0')
+}
+
+/**
+ * "[@" 与 "[^" 只在触发字符前面真的是 "[" 时才算。
+ * Suggestion 的 allowedPrefixes 把“没有前一个字符”（行首）也当作允许的前缀，
+ * 于是空行开头单敲 "@" 会同时弹出文献引用和文档引用两个菜单、单敲 "^" 会弹出脚注菜单。
+ */
+function hasOpeningBracketBefore(state: { doc: { textBetween: (from: number, to: number, blockSeparator?: string, leafText?: string) => string } }, range: { from: number }) {
+  return range.from > 0 && state.doc.textBetween(range.from - 1, range.from, '\n', '\0') === '['
 }
 
 export const CitationInlineTriggerExtension = Extension.create({
@@ -167,7 +159,7 @@ export const CitationInlineTriggerExtension = Extension.create({
           // 中文说明：仅在刚输入 "[@" 且 query 为空时允许弹一次菜单。
           // 用户继续输入后（query 非空）应立即退出，避免持续悬浮干扰。
           const text = getSuggestionMatchText(state, range)
-          return text.length === 1
+          return text.length === 1 && hasOpeningBracketBefore(state, range)
         },
         items: ({ query }: { query: string }) => {
           // 中文说明：仅在刚输入 "[@"
@@ -198,7 +190,7 @@ export const CitationInlineTriggerExtension = Extension.create({
           // 中文说明：同 "[@"：仅在刚输入 "[^" 且 query 为空时允许弹一次菜单；
           // 用户继续输入后应立即退出，避免空态文案出现。
           const text = getSuggestionMatchText(state, range)
-          return text.length === 1
+          return text.length === 1 && hasOpeningBracketBefore(state, range)
         },
         items: ({ query }: { query: string }) => {
           // 中文说明：同 "[@"：仅在刚输入 "[^" 且 query 为空时弹一次菜单；

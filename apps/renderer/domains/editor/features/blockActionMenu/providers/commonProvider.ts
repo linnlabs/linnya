@@ -10,12 +10,29 @@
  */
 
 import type { BlockMenuProvider, BlockMenuContext } from '../types';
+import { TextSelection } from 'prosemirror-state';
+import {
+  BulletListIcon,
+  CommentAddIcon,
+  DeleteIcon,
+  DuplicateIcon,
+  FormatPainterIcon,
+  HeadingIcon,
+  HistoryAddIcon,
+  HistoryIcon,
+  NumberedListIcon,
+  QuoteIcon,
+  SwapPaneIcon,
+  TerminalIcon,
+  TextIcon,
+} from '@linnya/renderer-ui/icons';
 import { useNotificationStore } from '@/app/notification';
 import { useFileStore } from '@/app/active-document';
 import { useBlockHistory } from '../../BlockHistory';
 import { PositionUtils } from '../../../extensions/position/PositionUtils';
 import { positionTextSelectionWithHandshake } from '../../RenderVirtualization';
 import { resolveCurrentEditorMessage } from '../../../functions/resolveCurrentEditorMessage';
+import { generateBlockId } from '../../../../../shared/utils/idUtils';
 
 /**
  * 用于安全访问批注创建能力的类型声明（避免 any 断言）
@@ -166,6 +183,91 @@ const addAnnotation = (ctx: BlockMenuContext) => {
     
   } catch (error) {
     console.error('[CommonProvider] 添加批注失败:', error);
+  }
+};
+
+// 定义可“转换为”的文本与结构块类型
+const CONVERTIBLE_BLOCK_TYPES = new Set([
+  'baseBlock',
+  'headingBlock',
+  'listItemBlock',
+  'quoteBlock',
+  'codeBlock',
+]);
+
+type TurnIntoTarget =
+  | { type: 'baseBlock' }
+  | { type: 'headingBlock'; level: 1 | 2 | 3 }
+  | { type: 'listItemBlock'; listType: 'bullet' | 'ordered' }
+  | { type: 'quoteBlock' }
+  | { type: 'codeBlock' };
+
+const turnIntoBlock = (ctx: BlockMenuContext, target: TurnIntoTarget) => {
+  try {
+    const { editor, rootBlockNode } = ctx;
+    const blockId = rootBlockNode.attrs.id as string | undefined;
+    if (!blockId) return;
+
+    const posUtils = new PositionUtils(editor);
+    const rootInfo = posUtils.findRootBlockById(blockId);
+    if (!rootInfo) return;
+
+    const contentBlock = rootInfo.node.firstChild;
+    if (!contentBlock) return;
+
+    const contentPos = rootInfo.pos + 1;
+    const { state, view } = editor;
+    const schema = state.schema;
+    const contentId = (contentBlock.attrs?.id as string | undefined) || generateBlockId();
+
+    const extractInlineContent = () => {
+      if (contentBlock.type.name === 'codeBlock') {
+        const text = contentBlock.textContent;
+        return text ? schema.text(text) : undefined;
+      }
+      return contentBlock.content;
+    };
+
+    let newNode = null;
+    if (target.type === 'baseBlock' && schema.nodes.baseBlock) {
+      newNode = schema.nodes.baseBlock.create({ id: contentId }, extractInlineContent());
+    } else if (target.type === 'headingBlock' && schema.nodes.headingBlock) {
+      newNode = schema.nodes.headingBlock.create(
+        {
+          id: contentId,
+          level: target.level,
+          placeholder: resolveCurrentEditorMessage('editor.placeholder.heading', { level: target.level }),
+        },
+        extractInlineContent()
+      );
+    } else if (target.type === 'listItemBlock' && schema.nodes.listItemBlock) {
+      newNode = schema.nodes.listItemBlock.create(
+        {
+          id: contentId,
+          listType: target.listType,
+          level: 0,
+          start: target.listType === 'ordered' ? 1 : null,
+        },
+        extractInlineContent()
+      );
+    } else if (target.type === 'quoteBlock' && schema.nodes.quoteBlock) {
+      newNode = schema.nodes.quoteBlock.create({ id: contentId }, extractInlineContent());
+    } else if (target.type === 'codeBlock' && schema.nodes.codeBlock) {
+      const text = contentBlock.textContent;
+      newNode = schema.nodes.codeBlock.create(
+        { id: contentId, language: 'plaintext' },
+        text ? schema.text(text) : undefined
+      );
+    }
+
+    if (!newNode) return;
+    const tr = state.tr.replaceWith(contentPos, contentPos + contentBlock.nodeSize, newNode);
+    const endCursor = Math.min(contentPos + 1 + newNode.content.size, tr.doc.content.size);
+    tr.setSelection(TextSelection.near(tr.doc.resolve(endCursor)));
+    view.dispatch(tr);
+    editor.commands.focus(undefined, { scrollIntoView: false });
+  } catch (error) {
+    console.error('[CommonProvider] 块类型转换失败:', error);
   }
 };
 
@@ -441,15 +543,86 @@ export const commonProvider: BlockMenuProvider = {
       }
     }
     
+    const currentHeadingLevel = contentBlockType === 'headingBlock' ? Number(contentBlockNode?.attrs?.level ?? 0) : 0;
+    const currentListType = contentBlockType === 'listItemBlock' ? String(contentBlockNode?.attrs?.listType ?? '') : '';
+    const isConvertible = CONVERTIBLE_BLOCK_TYPES.has(contentBlockType);
+
     return [
       {
         id: 'duplicate',
         label: editorMessage('editor.blockMenu.duplicate'),
+        iconComponent: DuplicateIcon,
         action: duplicateBlock,
+      },
+      {
+        id: 'turn-into',
+        label: editorMessage('editor.blockMenu.turnInto'),
+        // 临时替代 ConvertBlockIcon；待设计补齐后替换
+        iconComponent: SwapPaneIcon,
+        visible: isConvertible,
+        children: [
+          {
+            id: 'turn-into-paragraph',
+            label: editorMessage('editor.blockMenu.turnInto.paragraph'),
+            iconComponent: TextIcon,
+            selected: contentBlockType === 'baseBlock',
+            action: (menuCtx) => turnIntoBlock(menuCtx, { type: 'baseBlock' }),
+          },
+          {
+            id: 'turn-into-h1',
+            label: editorMessage('editor.blockMenu.turnInto.heading1'),
+            iconComponent: HeadingIcon,
+            selected: currentHeadingLevel === 1,
+            action: (menuCtx) => turnIntoBlock(menuCtx, { type: 'headingBlock', level: 1 }),
+          },
+          {
+            id: 'turn-into-h2',
+            label: editorMessage('editor.blockMenu.turnInto.heading2'),
+            iconComponent: HeadingIcon,
+            selected: currentHeadingLevel === 2,
+            action: (menuCtx) => turnIntoBlock(menuCtx, { type: 'headingBlock', level: 2 }),
+          },
+          {
+            id: 'turn-into-h3',
+            label: editorMessage('editor.blockMenu.turnInto.heading3'),
+            iconComponent: HeadingIcon,
+            selected: currentHeadingLevel === 3,
+            action: (menuCtx) => turnIntoBlock(menuCtx, { type: 'headingBlock', level: 3 }),
+          },
+          {
+            id: 'turn-into-bullet',
+            label: editorMessage('editor.blockMenu.turnInto.bulletList'),
+            iconComponent: BulletListIcon,
+            selected: currentListType === 'bullet',
+            action: (menuCtx) => turnIntoBlock(menuCtx, { type: 'listItemBlock', listType: 'bullet' }),
+          },
+          {
+            id: 'turn-into-ordered',
+            label: editorMessage('editor.blockMenu.turnInto.orderedList'),
+            iconComponent: NumberedListIcon,
+            selected: currentListType === 'ordered',
+            action: (menuCtx) => turnIntoBlock(menuCtx, { type: 'listItemBlock', listType: 'ordered' }),
+          },
+          {
+            id: 'turn-into-quote',
+            label: editorMessage('editor.blockMenu.turnInto.quoteBlock'),
+            iconComponent: QuoteIcon,
+            selected: contentBlockType === 'quoteBlock',
+            action: (menuCtx) => turnIntoBlock(menuCtx, { type: 'quoteBlock' }),
+          },
+          {
+            id: 'turn-into-code',
+            label: editorMessage('editor.blockMenu.turnInto.codeBlock'),
+            iconComponent: TerminalIcon,
+            selected: contentBlockType === 'codeBlock',
+            action: (menuCtx) => turnIntoBlock(menuCtx, { type: 'codeBlock' }),
+          },
+        ],
       },
       {
         id: 'color',
         label: editorMessage('editor.blockMenu.color'),
+        iconComponent: FormatPainterIcon,
         isColorPicker: true,
         currentBackgroundColor,
         currentTextColor,
@@ -459,6 +632,7 @@ export const commonProvider: BlockMenuProvider = {
       {
         id: 'delete',
         label: editorMessage('editor.blockMenu.delete'),
+        iconComponent: DeleteIcon,
         shortcut: isMacOS ? 'Delete' : 'Delete',
         action: deleteBlock,
         variant: 'danger',
@@ -471,6 +645,7 @@ export const commonProvider: BlockMenuProvider = {
       {
         id: 'add-annotation',
         label: editorMessage('editor.blockMenu.addAnnotation'),
+        iconComponent: CommentAddIcon,
         shortcut: isMacOS ? '⌘⌥M' : 'Ctrl+Alt+M',
         action: addAnnotation,
         disabled: hasAnnotations,
@@ -483,14 +658,17 @@ export const commonProvider: BlockMenuProvider = {
       {
         id: 'create-version',
         label: editorMessage('editor.blockMenu.createVersion'),
+        // 与下面“查看历史版本”的历史图标成对；不用保存图标——正文自动保存，软盘会让人以为不点就没存住。
+        iconComponent: HistoryAddIcon,
         action: createBlockVersion,
-        // 对于原子块（image/audio/hr）和系统块（bibliographyBlock）不展示「创建为新版本」
+        // 对于原子块（image/audio/hr）和系统块（bibliographyBlock）不展示「记录一个版本」
         // 系统块由功能模块自动维护，不应进入 BlockHistory 体系
         visible: !isAtomic && !isSystemBlock,
       },
       {
         id: 'view-history',
         label: editorMessage('editor.blockMenu.viewHistory'),
+        iconComponent: HistoryIcon,
         action: openBlockHistory,
         // 对于原子块（image/audio/hr）和系统块（bibliographyBlock）不展示「查看历史版本」
         // 系统块由功能模块自动维护，不应进入 BlockHistory 体系

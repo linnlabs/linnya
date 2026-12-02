@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import type { PluginId } from '@app/schemas';
 import type {
@@ -58,7 +59,7 @@ export class PluginMigrationRunner {
     let toVersion = fromVersion;
     const migrationDb = this.createMigrationDatabase();
 
-    const runPending = this.db.transaction(() => {
+    const runPending = createWorkspaceWriteTransaction(this.db, () => {
       for (const migration of pending) {
         migration.up(migrationDb);
         this.db

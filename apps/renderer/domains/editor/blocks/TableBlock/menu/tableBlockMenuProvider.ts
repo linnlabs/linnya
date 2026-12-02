@@ -6,9 +6,10 @@
  */
 
 import { onNextFrame } from '@linnya/renderer-ui'
-import { CheckmarkIcon } from '@linnya/renderer-ui/icons'
+import { CheckmarkIcon, ResizeIcon } from '@linnya/renderer-ui/icons'
 import {
   readWorkspaceTableStyle,
+  readWorkspaceTableWide,
   WORKSPACE_TABLE_STYLES,
   type WorkspaceTableStyle,
 } from '@linnya/markdown-document-core/workspace-table'
@@ -65,6 +66,23 @@ export function setTableStyle(ctx: BlockMenuContext, style: WorkspaceTableStyle)
     .run()
 }
 
+export function toggleTableWide(ctx: BlockMenuContext): boolean {
+  const rootBlockId: unknown = ctx.rootBlockNode.attrs['id']
+  if (typeof rootBlockId !== 'string') return false
+  const rootBlock = findRootBlock(ctx, rootBlockId)
+  const table = rootBlock?.node.firstChild
+  if (!rootBlock || table?.type.name !== 'table') return false
+  returnFocusToEditor(ctx.editor)
+  const nextWide = !readWorkspaceTableWide(table.attrs['tableWide'])
+  const tablePos = rootBlock.pos + 1
+  return ctx.editor.chain()
+    .command(({ tr }) => {
+      tr.setNodeMarkup(tablePos, undefined, { ...table.attrs, tableWide: nextWide })
+      return true
+    })
+    .run()
+}
+
 export const tableBlockMenuProvider: BlockMenuProvider = {
   name: 'table-block-actions',
   weight: 110,
@@ -84,9 +102,18 @@ export const tableBlockMenuProvider: BlockMenuProvider = {
       rightIconComponent: style === current ? CheckmarkIcon : undefined,
       action: menuContext => { setTableStyle(menuContext, style) },
     }))
+    const isWide = readWorkspaceTableWide(ctx.contentBlockNode.attrs['tableWide'])
     return [
       { id: 'separator-table-1', type: 'separator', label: '' },
       { id: 'table-style', label: resolveCurrentEditorMessage('editor.tableBlock.style.menu'), children: styles },
+      {
+        id: 'table-wide',
+        label: resolveCurrentEditorMessage('editor.tableBlock.wide.toggle'),
+        iconComponent: ResizeIcon,
+        selected: isWide,
+        rightIconComponent: isWide ? CheckmarkIcon : undefined,
+        action: menuContext => { toggleTableWide(menuContext) },
+      },
     ]
   },
 }

@@ -7,6 +7,8 @@
     :data-node-type="'codeBlockOuter'"
     :data-block-id="node.attrs.id"
     :data-scroll-mode="extension.options.scrollMode"
+    :data-word-wrap="isWrapped ? 'true' : undefined"
+    :data-collapsed="isCollapsed ? 'true' : undefined"
   >
     <!-- 始终显示的语言名称 -->
     <div class="language-display" contenteditable="false">{{ displayLanguage }}</div>
@@ -44,7 +46,7 @@
             top: menuPosition.top + 'px',
             left: menuPosition.left + 'px',
             width: 'auto', /* 覆盖组件内部的 width: 100% */
-            zIndex: 9999
+            zIndex: 'var(--linnya-ui-layer-popover)'
           }"
         />
       </transition>
@@ -52,11 +54,27 @@
 
     <div v-if="blockActivation.isUiActive.value" class="code-block-controls" contenteditable="false">
       <IconButton
-        :label="editorMessage('editor.codeBlock.action.copy')"
+        :label="isWrapped ? editorMessage('editor.codeBlock.action.unwrap') : editorMessage('editor.codeBlock.action.wrap')"
+        :active="isWrapped"
+        class="wrap-button"
+        @click="toggleWordWrap"
+      >
+        <TextAlignIcon alignment="left" />
+      </IconButton>
+      <IconButton
+        :label="isCollapsed ? editorMessage('editor.codeBlock.action.expand') : editorMessage('editor.codeBlock.action.collapse')"
+        :active="isCollapsed"
+        class="collapse-button"
+        @click="toggleCollapse"
+      >
+        <ChevronIcon :direction="isCollapsed ? 'right' : 'down'" />
+      </IconButton>
+      <IconButton
+        :label="isCopied ? editorMessage('editor.codeBlock.action.copied') : editorMessage('editor.codeBlock.action.copy')"
         class="copy-button"
         @click="copyCode"
       >
-        <CopyIcon />
+        <CopyIcon :copied="isCopied" />
       </IconButton>
     </div>
     <div
@@ -68,6 +86,15 @@
       :data-is-empty="isEmpty ? 'true' : 'false'"
     >
       <pre :data-language="node.attrs.language || 'plaintext'" spellcheck="false"><code :class="`language-${node.attrs.language || 'plaintext'}`"><node-view-content /></code></pre>
+      <button
+        v-if="isCollapsed"
+        type="button"
+        contenteditable="false"
+        class="code-block-collapsed-summary"
+        @click.stop.prevent="toggleCollapse"
+      >
+        {{ editorMessage('editor.codeBlock.collapsedLines', { count: lineCount }) }}
+      </button>
     </div>
   </node-view-wrapper>
 </template>
@@ -75,9 +102,8 @@
 <script setup>
 import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3';
 import { computed, ref, watch, onMounted, onBeforeUnmount, inject } from 'vue';
-import { CustomSelect, IconButton } from '@linnya/renderer-ui';
-import { ChevronIcon } from '@linnya/renderer-ui/icons';
-import { CopyIcon } from '@linnya/renderer-ui/icons';
+import { CustomSelect, IconButton, useTimer } from '@linnya/renderer-ui';
+import { ChevronIcon, CopyIcon, TextAlignIcon } from '@linnya/renderer-ui/icons';
 import { useCurrentBlockActivation } from '../../../ui/composables/useCurrentBlockActivation';
 import {
   dispatchNodeViewRenderVirtualizationKeepAlive,
@@ -99,6 +125,10 @@ const languageSelectorRef = ref(null);
 const selectorContainerRef = ref(null);
 const isCustomMenuOpen = ref(false);
 const menuPosition = ref({ top: 0, left: 0, width: 0 });
+const isCopied = ref(false);
+const isWrapped = ref(false);
+const isCollapsed = ref(false);
+const copiedResetTimer = useTimer();
 
 // 定义语言选项数组，供 CustomSelect 使用
 const languageOptions = computed(() => readCodeBlockLanguageOptions(editorMessage));
@@ -107,6 +137,19 @@ const languageOptions = computed(() => readCodeBlockLanguageOptions(editorMessag
 const isEmpty = computed(() => {
   return props.node.textContent.length === 0;
 });
+
+const lineCount = computed(() => {
+  const text = props.node.textContent;
+  return text ? text.split('\n').length : 1;
+});
+
+const toggleWordWrap = () => {
+  isWrapped.value = !isWrapped.value;
+};
+
+const toggleCollapse = () => {
+  isCollapsed.value = !isCollapsed.value;
+};
 
 // 打开/切换自定义菜单
 const openCustomMenu = (event) => {
@@ -189,28 +232,20 @@ const handleLanguageUpdate = (newLangValue) => {
   closeCustomMenu();
 };
 
-// 复制代码
-const copyCode = (event) => {
+// 复制代码（仅图标变化为对勾，不改变按钮尺寸或追加文字）
+const copyCode = () => {
   const code = props.node.textContent;
-  if (code) {
-    navigator.clipboard.writeText(code)
-      .then(() => {
-        // 可以显示一个临时复制成功提示
-        const button = event.target.closest('.copy-button');
-        if (button) {
-        const originalTitle = button.getAttribute('title');
-        button.setAttribute('title', editorMessage('editor.codeBlock.action.copied'));
-        setTimeout(() => {
-            if (button && button.isConnected) {
-          button.setAttribute('title', originalTitle);
-            }
-        }, 2000);
-        }
-      })
-      .catch(err => {
-        console.error('复制失败:', err);
-      });
-  }
+  if (!code) return;
+  navigator.clipboard.writeText(code)
+    .then(() => {
+      isCopied.value = true;
+      copiedResetTimer.start(() => {
+        isCopied.value = false;
+      }, 1500);
+    })
+    .catch(err => {
+      console.error('复制失败:', err);
+    });
 };
 
 // 计算属性，用于显示更友好的语言名称

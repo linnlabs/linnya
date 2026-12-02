@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../../../infra/sqlite/workspaceWriteTransaction';
 import { getMarkdownDocumentReferences, assertMarkdownDocumentReferenceIdentities, collectMarkdownDocumentReferences, pendingDocumentReferenceBindings, hydratePendingDocumentReferences, prepareRemainingReferenceRevision } from '../../../document-references';
 /**
  * @file markdownDocumentService.ts
@@ -89,7 +90,7 @@ export class MarkdownDocumentService {
     if (this.db.inTransaction) {
       return fn();
     }
-    const tx = this.db.transaction(fn);
+    const tx = createWorkspaceWriteTransaction(this.db, fn);
     return tx();
   }
 

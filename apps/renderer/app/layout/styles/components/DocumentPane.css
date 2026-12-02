@@ -36,8 +36,20 @@
   );
 }
 
-.document-pane__character-count {
+.document-pane__footer-end {
   position: absolute;
   right: 16px;
   bottom: var(--document-pane-dock-inset);
+  z-index: var(--linnya-ui-layer-status);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  /* 高度固定为胶囊的高度：胶囊出现或消失时字数都在同一条中线上，不会上下跳动。 */
+  height: var(--control-height-md);
+}
+
+.document-pane__footer-end .document-pane__character-count {
+  position: static;
+  right: auto;
+  bottom: auto;
 }

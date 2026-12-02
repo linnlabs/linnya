@@ -91,6 +91,21 @@ export async function evaluate(cdp, expression, timeoutMs) {
   }, timeoutMs));
 }
 
+// 导航和动画跨帧完成。先取远端句柄，避免 V8 在 CDP 等待期间回收唯一的 Promise。
+export async function evaluatePromise(cdp, expression, timeoutMs = 10_000) {
+  const deadline = Date.now() + timeoutMs;
+  const response = await cdp.send('Runtime.evaluate', { expression, awaitPromise: false }, timeoutMs);
+  unwrapCdpResult(response);
+  const promiseObjectId = response.result.objectId;
+  try {
+    return unwrapCdpResult(await cdp.send('Runtime.awaitPromise', {
+      promiseObjectId, returnByValue: true,
+    }, Math.max(1, deadline - Date.now())));
+  } finally {
+    await cdp.send('Runtime.releaseObject', { objectId: promiseObjectId });
+  }
+}
+
 export async function findPage(port, origin) {
   const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(1000) });
   const targets = await response.json();

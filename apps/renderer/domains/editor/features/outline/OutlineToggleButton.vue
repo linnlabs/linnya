@@ -33,7 +33,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useUIStore } from '../../../../shared/stores/ui';
 import { useOutlineRuntimeState } from './store/useOutlineRuntimeState';
 import { calculateOutlineTriggerTop } from './functions/outlineFloatingGeometry';
@@ -49,6 +49,7 @@ const {
   outlineHostTop,
   outlineHostHeight,
   outlineHostGeometryReady,
+  outlineMarginDockable,
   setHandleHovered,
   setHandleFocused,
   setHostGeometry,
@@ -75,11 +76,12 @@ const toggleStyle = computed(() => ({
   })}px`,
 }));
 
-const outlineHandleLabel = computed(() => (
-  uiStore.outlineVisible
+const outlineHandleLabel = computed(() => {
+  if (!uiStore.outlineVisible) return editorMessage('editor.outline.togglePreview');
+  return outlineMarginDockable.value
     ? editorMessage('editor.outline.togglePinned')
-    : editorMessage('editor.outline.togglePreview')
-));
+    : editorMessage('editor.outline.togglePinnedNarrow');
+});
 
 const resolveOutlineHostElement = () => {
   const anchor = hostAnchorRef.value;
@@ -141,13 +143,26 @@ const updateHostGeometry = () => {
     }
 
     const rect = hostElement.getBoundingClientRect();
+    const rootBlocks = Array.from(hostElement.querySelectorAll('.ProseMirror .root-block'));
+    const sampleBlock = rootBlocks.find(block => !block.querySelector('table[data-table-wide="true"]')) ?? rootBlocks[0] ?? null;
+    const contentLeftOffset = sampleBlock
+      ? Math.max(0, Math.round(sampleBlock.getBoundingClientRect().left - rect.left))
+      : 0;
     setHostGeometry({
       left: Math.max(0, Math.round(rect.left)),
       top: Math.max(0, Math.round(rect.top)),
+      width: Math.max(0, Math.round(rect.width)),
       height: Math.max(0, Math.round(rect.height)),
+      contentLeftOffset,
     });
   });
 };
+
+watch(outlineReady, (ready) => {
+  if (ready) {
+    void nextTick(updateHostGeometry);
+  }
+});
 
 onMounted(async () => {
   await nextTick();

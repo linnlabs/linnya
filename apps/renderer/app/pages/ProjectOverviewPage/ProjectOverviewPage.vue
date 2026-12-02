@@ -17,7 +17,15 @@
     @open-document="handleOpenDocument"
     @open-conversation="handleOpenConversation"
     @open-knowledge-base="handleOpenKnowledgeBase"
-  />
+  >
+    <template #peek-preview="{ target }">
+      <ReadonlyDocumentPreview
+        :key="`${target.projectId}:${target.documentId}`"
+        :read-target="() => target"
+        detail-only
+      />
+    </template>
+  </ProjectOverviewView>
 </template>
 
 <script setup lang="ts">
@@ -38,6 +46,7 @@ import { useProjectKnowledgeBaseModalStore } from '@/domains/workspace/features/
 import { useWorkspaceProjectsStore } from '@/domains/workspace/store';
 import { useWorkspaceLocalization } from '@/domains/workspace/ui/useWorkspaceLocalization';
 import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
+import ReadonlyDocumentPreview from '@/app/workflows/document-preview/ui/ReadonlyDocumentPreview.vue';
 import { useProjectOverviewConversations } from './orchestration/useProjectOverviewConversations';
 import { useProjectOverviewDocumentNavigation } from './orchestration/useProjectOverviewDocumentNavigation';
 import type {

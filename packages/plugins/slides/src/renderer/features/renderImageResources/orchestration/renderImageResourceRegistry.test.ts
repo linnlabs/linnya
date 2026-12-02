@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { acquireDocumentPreviewImage } from '@plugin/renderer/documentPreview';
+import type { ManagedRenderImage } from '@plugin/slides/shared/renderModel';
 import type { SlideRenderModel } from '../../../types/render';
 import {
   createRenderImageResourceRegistry,
 } from './renderImageResourceRegistry';
 import { loadSlideImageResources } from './loadSlideImageResources';
+
+vi.mock('@plugin/renderer/documentPreview', () => ({ acquireDocumentPreviewImage: vi.fn() }));
 
 interface DecodeLatch {
   resolve: () => void;
@@ -62,6 +66,47 @@ describe('renderImageResourceRegistry', () => {
     ControlledImage.instances.length = 0;
     ControlledImage.decodeLatches.length = 0;
     vi.stubGlobal('Image', ControlledImage);
+  });
+
+  it('scopes managed photos by document and tier, retaining the handle through decode', async () => {
+    const registry = createRenderImageResourceRegistry();
+    const release = vi.fn();
+    vi.mocked(acquireDocumentPreviewImage).mockResolvedValue({ url: 'blob:test', release });
+    const photo: ManagedRenderImage = {
+      type: 'managed', projectId: 'p', documentId: 'doc', assetId: 'photo',
+      mediaType: 'image/png', sha256: 'a'.repeat(64), width: 4000, height: 2000,
+    };
+    const blank = createImageSlide('s1', 'image', '');
+    const slide = { ...blank, elements: [], background: { ...blank.background, managedImage: photo } };
+    const low = loadSlideImageResources(slide, { registry });
+    const same = loadSlideImageResources(slide, { registry });
+    const high = loadSlideImageResources(slide, { registry, display: { slideWidth: 12, slideHeight: 6, pixelsPerInch: 96 } });
+    await waitForDecodeCount(2);
+    expect(vi.mocked(acquireDocumentPreviewImage).mock.calls.map(([request]) => request.maxEdgePx)).toEqual([512, 2048]);
+    expect(release).not.toHaveBeenCalled();
+    for (const latch of ControlledImage.decodeLatches) latch.resolve();
+    await Promise.all([low, same, high]);
+    expect(release).toHaveBeenCalledTimes(2);
+  });
+
+  it('upgrades a rotated portrait when its short displayed edge fills a wide frame', async () => {
+    const registry = createRenderImageResourceRegistry();
+    vi.mocked(acquireDocumentPreviewImage).mockClear().mockResolvedValue({ url: 'blob:portrait', release: vi.fn() });
+    const photo: ManagedRenderImage = { type: 'managed', projectId: 'p', documentId: 'd', assetId: 'photo',
+      mediaType: 'image/jpeg', sha256: 'a'.repeat(64), width: 4000, height: 2000 };
+    const slide: SlideRenderModel = { ...createImageSlide('s1', 'i', ''), elements: [{
+      id: 'i', kind: 'image', box: { x: 0, y: 0, w: 12, h: 6, unit: 'in' },
+      zIndex: 0, assetRef: photo, fitMode: 'cover',
+    }] };
+    const pending = loadSlideImageResources(slide, { registry, display: { slideWidth: 12, slideHeight: 6, pixelsPerInch: 80 } });
+    await waitForDecodeCount(1);
+    Object.assign(ControlledImage.instances[0], { naturalWidth: 512, naturalHeight: 1024 });
+    ControlledImage.decodeLatches[0].resolve();
+    await waitForDecodeCount(2);
+    Object.assign(ControlledImage.instances[1], { naturalWidth: 1024, naturalHeight: 2048 });
+    ControlledImage.decodeLatches[1].resolve();
+    expect((await pending).get('i')?.naturalWidth).toBe(1024);
+    expect(vi.mocked(acquireDocumentPreviewImage).mock.calls.map(([request]) => request.maxEdgePx)).toEqual([1024, 2048]);
   });
 
   it('deduplicates in-flight decode work across slide consumers', async () => {

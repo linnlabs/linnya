@@ -31,6 +31,8 @@ export interface AnchoredPositionOptions {
   readonly viewportMargin?: number;
   /** 默认 true。 */
   readonly flip?: boolean;
+  /** 约束翻转与平移的边界元素；省略时按 Floating UI 默认裁剪祖先。 */
+  readonly boundary?: Element | 'clippingAncestors';
   /** 宽度跟锚点一样宽（下拉框面板）。 */
   readonly matchAnchorWidth?: boolean;
   /** 高度不超过所在一侧的可用空间，超出部分由浮层内容自己滚动。 */

@@ -7,7 +7,9 @@ const notice = '结果超过条数或输出上限，只列出最近的一部分�
 function projectChange(change: ActionLedgerDocumentChange, path: string | null) {
   return {
     path, documentId: change.documentId, actions: change.actions, actor: change.actorKind,
-    ...(change.runId ? { runId: change.runId, rootRunId: change.rootRunId } : {}),
+    ...(change.runId ? { runId: change.runId } : {}),
+    // 执行者是用户却带根运行：用户批准了该运行留下的待确认改动。
+    ...(change.rootRunId ? { rootRunId: change.rootRunId } : {}),
     ...(change.agentId ? { agent: change.agentId } : {}),
     ...(change.pluginId ? { pluginId: change.pluginId } : {}),
     // 外部调用方自报的名称，Linnya 核实不了；只标在它自己的写入上。

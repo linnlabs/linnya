@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import type {
   PresentationSvgGraphicBinding,
@@ -75,8 +76,7 @@ export class PresentationSvgGraphicBindingRepository
     readonly viewBox: { readonly width: number; readonly height: number };
     readonly createdAt?: number;
   }): PresentationSvgGraphicBinding {
-    return this.db
-      .transaction((): PresentationSvgGraphicBinding => {
+    return createWorkspaceWriteTransaction(this.db, (): PresentationSvgGraphicBinding => {
         this.insertStatement.run(
           input.presentationId,
           input.sourceIdentity,
@@ -90,7 +90,6 @@ export class PresentationSvgGraphicBindingRepository
         const binding = this.find(input);
         if (!binding) throw new Error('Slides SVG Graphic binding could not be committed.');
         return binding;
-      })
-      .immediate();
+      })();
   }
 }

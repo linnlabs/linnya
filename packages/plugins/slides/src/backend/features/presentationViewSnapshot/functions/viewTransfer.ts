@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import type { JsonValue } from '@app/schemas';
 import { SLIDES_VIEW_FORMAT_VERSION, splitSlideContent, toViewJson, viewImageBlock, ViewHeaderSchema, type ViewJsonRecord, type ViewReadRequest, type ViewReadResponse } from '@plugin/slides/shared/presentationViewSnapshot';
 import type { CachedView, CapturedView } from '../definitions/viewSnapshotCache';
@@ -9,7 +10,15 @@ export function buildViewTransfer(nodeId: string, captured: CapturedView, now: n
   function block(value: ViewJsonRecord): string {
     const json = JSON.stringify(toViewJson(value));
     const hash = digest(json);
-    if (!blocks.has(hash)) blocks.set(hash, { hash, value, bytes: Buffer.byteLength(json), nodes: countNodes(value) });
+    if (!blocks.has(hash)) {
+      const rawBytes = Buffer.byteLength(json);
+      // 文字排版与定位中有大量重复字段。按页压缩后，照片稿不再为这些字段反复穿越 IPC。
+      // 内联图片本来就是编码过的媒体，保留单独的原始图片块。
+      const wire = rawBytes >= 16 * 1024 && !('dataUri' in value)
+        ? { gzipJson: gzipSync(json, { level: 1 }).toString('base64') } : value;
+      const bytes = wire === value ? rawBytes : Buffer.byteLength(JSON.stringify(wire));
+      blocks.set(hash, { hash, value: wire, rawBytes, bytes, nodes: countNodes(wire) });
+    }
     return hash;
   }
   // 同一张图在快照里只序列化、求 hash 一次；大小按不同图片计，不按出现次数计。
@@ -28,7 +37,7 @@ export function buildViewTransfer(nodeId: string, captured: CapturedView, now: n
     return { slideId: slide.slideId, index: slide.index, contentHash, bindingHash };
   });
   const snapshotId = digest(JSON.stringify(toViewJson({ formatVersion: SLIDES_VIEW_FORMAT_VERSION, header, manifest })));
-  const bytes = [...blocks.values()].reduce((sum, entry) => sum + entry.bytes, Buffer.byteLength(JSON.stringify(header)));
+  const bytes = [...blocks.values()].reduce((sum, entry) => sum + entry.rawBytes, Buffer.byteLength(JSON.stringify(header)));
   const snapshot: CachedView = { nodeId, header, manifest, blocks: [...blocks.values()], bytes, createdAt: now };
   return { snapshotId, snapshot };
 }
