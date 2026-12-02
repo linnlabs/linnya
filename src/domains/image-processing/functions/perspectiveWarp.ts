@@ -83,7 +83,6 @@ export function warpIntoQuad(source: RgbaPixels, quad: ImageQuad, width: number,
   const m = solveHomography(canvas, corners);
   const out = new Uint8Array(width * height * 4);
   const src = source.data;
-  const sample = (x: number, y: number, channel: number): number => src[(y * sw + x) * 4 + channel];
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       // 取像素中心
@@ -101,21 +100,23 @@ export function warpIntoQuad(source: RgbaPixels, quad: ImageQuad, width: number,
       const y1 = Math.min(y0 + 1, sh - 1);
       const fx = cx - x0;
       const fy = cy - y0;
-      const weights = [(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy] as const;
-      const taps = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]] as const;
-      let alpha = 0;
-      const color = [0, 0, 0];
-      for (let t = 0; t < 4; t += 1) {
-        const [tx, ty] = taps[t];
-        const a = sample(tx, ty, 3) * weights[t];
-        alpha += a;
-        for (let c = 0; c < 3; c += 1) color[c] = color[c] + sample(tx, ty, c) * a;
-      }
+      // 用四个偏移量复用预乘权重，避免为每个像素分配坐标与通道数组。
+      const topLeft = (y0 * sw + x0) * 4;
+      const topRight = (y0 * sw + x1) * 4;
+      const bottomLeft = (y1 * sw + x0) * 4;
+      const bottomRight = (y1 * sw + x1) * 4;
+      const a00 = src[topLeft + 3] * ((1 - fx) * (1 - fy));
+      const a10 = src[topRight + 3] * (fx * (1 - fy));
+      const a01 = src[bottomLeft + 3] * ((1 - fx) * fy);
+      const a11 = src[bottomRight + 3] * (fx * fy);
+      const alpha = a00 + a10 + a01 + a11;
       if (alpha <= 0) continue;
       const o = (y * width + x) * 4;
-      out[o] = Math.round(color[0] / alpha);
-      out[o + 1] = Math.round(color[1] / alpha);
-      out[o + 2] = Math.round(color[2] / alpha);
+      for (let c = 0; c < 3; c += 1) {
+        const color = src[topLeft + c] * a00 + src[topRight + c] * a10
+          + src[bottomLeft + c] * a01 + src[bottomRight + c] * a11;
+        out[o + c] = Math.round(color / alpha);
+      }
       out[o + 3] = Math.round(alpha);
     }
   }
