@@ -31,8 +31,13 @@ export interface RunCheckResult {
   diffs: CheckDiff[];
 }
 
-export function runCheck(): RunCheckResult {
-  const { content, outputPaths } = buildLayoutDts();
+/**
+ * 默认检查仓库里的真实输出文件。测试传入临时副本的路径：检查“缺失”“被改动”时不能动真实源码，
+ * 否则会刷新它们的修改时间（Desktop 探针据此判定开发产物过期并整套重建），也会让并行运行、
+ * 读取这两个文件的 Slides 用例读到被改坏的内容。
+ */
+export function runCheck(outputPaths: readonly string[] = buildLayoutDts().outputPaths): RunCheckResult {
+  const { content } = buildLayoutDts();
   const diffs: CheckDiff[] = [];
 
   for (const absPath of outputPaths) {

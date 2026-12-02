@@ -30,6 +30,7 @@ export type {
   BackendPluginMeta,
   BackendPluginRendererPushContribution,
   BackendPluginRendererPushGatewayContribution,
+  BackendPluginRuntimeDeactivationReason,
   BackendPluginRuntimeEffect,
   BackendPluginRuntimeEffectContribution,
   BackendPluginSandboxProfile,

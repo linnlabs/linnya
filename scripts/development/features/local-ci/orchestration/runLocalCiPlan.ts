@@ -16,6 +16,7 @@ import {
   type LocalCiIsolatedRerun,
 } from '../definitions/localCiFailureDigest';
 import { LOCAL_CI_HISTORY_FILE, type LocalCiHistoryEntry } from '../definitions/localCiHistory';
+import type { LocalCiLaneReuse } from '../definitions/localCiReuse';
 import type { LocalCiSchedule, LocalCiStepKind } from '../definitions/localCiSchedule';
 import { buildLocalCiLanes, isHeavyUnit, isolatedVitestCommand, localCiStepFingerprint } from '../functions/buildLocalCiLanes';
 import { evaluateWorkflowCondition } from '../functions/evaluateWorkflowCondition';
@@ -31,8 +32,10 @@ export interface LocalCiStepResult {
   readonly kind: LocalCiStepKind;
   /** 距本次运行开始的毫秒数；只有真正执行的步骤有值。 */
   readonly startedAtMs?: number;
-  /** 结果来自另一个步骤的执行（相同步骤去重、或被合并进同一次测试运行）。 */
+  /** 结果来自另一个步骤的执行（相同步骤去重、或被合并进同一次测试运行）；有 reusedRun 时是那次运行里的步骤 key。 */
   readonly reusedFrom?: string;
+  /** 整条执行线输入相同，直接沿用了这次运行（运行目录名）的结果，本轮没有执行。 */
+  readonly reusedRun?: string;
   /** 属于哪次合并测试运行（值为该运行主步骤的 key）。 */
   readonly mergedRun?: string;
   readonly note?: string;
@@ -76,6 +79,8 @@ interface RunOptions {
   readonly logDirectory: string;
   readonly env?: Readonly<Record<string, string>>;
   readonly concurrency: number;
+  /** 负载敏感步骤之间的并行上限，见 pickLocalCiStarts。 */
+  readonly loadSensitiveConcurrency: number;
   readonly testWorkers: number;
   readonly onStep: (result: LocalCiStepResult, step: LocalCiStep) => void;
   readonly onStart: (event: LocalCiStartEvent) => void;
@@ -86,6 +91,8 @@ interface RunOptions {
   readonly killGraceMs?: number;
   /** 调度表；默认是仓库声明（definitions/localCiSchedule.ts）。 */
   readonly schedule?: LocalCiSchedule;
+  /** 按执行线标签给出的复用结果（见 definitions/localCiReuse.ts）；这些线本轮不执行。 */
+  readonly reusedLanes?: ReadonlyMap<string, LocalCiLaneReuse>;
 }
 
 function shellCommand(shell: string | undefined, command: string): readonly [string, readonly string[]] | null {
@@ -251,6 +258,28 @@ export async function runLocalCiPlan(plan: LocalCiPlan, options: RunOptions): Pr
     });
   };
 
+  // 整条线沿用上次在相同输入上通过的结果：每一步照抄来源里的结果，耗时记 0，不进入调度。
+  // 其他线照常执行自己的前置步骤（装依赖、构建），不依赖被复用的线留下产物。
+  for (const state of states) {
+    const reuse = options.reusedLanes?.get(state.lane.label);
+    if (!reuse) continue;
+    for (const unit of state.lane.units) {
+      for (const index of unit.steps) {
+        const step = plan.steps[index]!;
+        const source = reuse.results.get(step.key);
+        if (!source) throw new Error(`复用 ${reuse.run} 的 ${state.lane.label} 时缺少步骤 ${step.key} 的结果`);
+        const note = source.outcome === 'skipped' ? source.note : `输入与 ${reuse.run} 相同，沿用其通过结果`;
+        const result: LocalCiStepResult = {
+          key: step.key, jobLabel: step.jobLabel, name: step.name, outcome: source.outcome, kind: unit.kind, durationMs: 0,
+          reusedFrom: step.key, reusedRun: reuse.run, ...(note === undefined ? {} : { note }),
+        };
+        results[index] = result;
+        options.onStep(result, step);
+      }
+    }
+    state.position = state.lane.units.length;
+  }
+
   /** 不需要执行的单元（跳过、条件不成立、复用已完成结果）当场记下；返回 true 表示这条线停在一个需要执行或等待的单元上。 */
   const settle = (state: LaneState): void => {
     while (state.position < state.lane.units.length) {
@@ -355,6 +384,7 @@ export async function runLocalCiPlan(plan: LocalCiPlan, options: RunOptions): Pr
       }),
       running: [...running.values()].map(item => ({ kind: item.unit.kind, heavy: isHeavyUnit(item.unit) })),
       concurrency: options.concurrency,
+      loadSensitiveConcurrency: options.loadSensitiveConcurrency,
     });
     for (const pick of picks) launch(ready[pick]!);
     if (running.size === 0) {

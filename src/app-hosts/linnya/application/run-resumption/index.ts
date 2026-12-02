@@ -16,3 +16,4 @@ export {
   selectRunRecoveryRetention,
 } from './functions/runRecoveryRetention';
 export { releaseTerminalRunRecovery } from './orchestration/releaseTerminalRunRecovery';
+export { RunRuntimeCompatibilityError } from './definitions/runtimeCompatibilityError';

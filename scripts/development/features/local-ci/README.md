@@ -2,7 +2,7 @@
 
 `pnpm run ci:local` 在本机按 `.github/workflows` 跑 CI 步骤，推送前一次看全所有失败，不用靠 GitHub 一轮一轮试。
 
-开发分支可用 `pnpm run ci:quick` 选择受影响的插件；自动回退全量时，`--working-copy` 将 Git 可见的未提交改动带入临时检出。快速入口的运行不会生成合入回执。见[插件增量 CI](../plugin-ci/README.md)。
+开发分支可用 `pnpm run ci:quick` 选择受影响的插件；改动落在公共代码时回退为下面的[预检](#预检)，`--working-copy` 将 Git 可见的未提交改动带入临时检出。快速入口的运行不会生成合入回执。见[插件增量 CI](../plugin-ci/README.md)。
 
 ## 做什么
 
@@ -39,9 +39,9 @@
 | `static` | 只读受 Git 跟踪的源码：lint、typecheck、架构门禁、Canvas 结构门禁、`renderer-ui` 及只读包检查、脚本单元测试。在 GitHub 上它们都排在本任务任何构建之前，不可能依赖未准备好的源码导出 | 随时填空位，可以和构建同时跑 |
 | `build` | 写共享产物：装依赖、WASM/Backend/Main/Renderer/CLI 构建、Canvas Worker、官方插件打包、`schemas` 与 `provider` 包构建/pack-smoke（需重建各自 dist，Canvas Backend 运行时从 dist 解析 `@app/schemas`） | 一次一个；运行时不跑任何 `test`；有构建在等时不启动新测试 |
 | `test` | 运行时读产物：合并后的公共测试、除 Canvas 外的仓内插件测试、Canvas 业务与 Host 持久化用例、CLI 对 bridge 验证 | 构建全部完成后并行；合并后的公共测试单独占用测试资源，不与其他测试重叠 |
-| `loadSensitive` | 测量绘制计数、DOM/位图与像素、帧，或真实进程生命周期：Canvas 绘制计数探针及其计数校验、DOM/位图比对、身份牌像素、隔离产物冒烟，真实 Runtime 生命周期与审批 | 没有任何其他步骤运行、也没有其他步骤可启动时单独执行，所以排在最后 |
+| `loadSensitive` | 测量绘制计数、DOM/位图与像素、帧，或真实进程生命周期：Canvas 绘制计数探针及其计数校验、DOM/位图比对、身份牌像素、隔离产物冒烟，真实 Runtime 生命周期与审批 | 其他类别的步骤全部结束后才开始，所以排在最后；彼此之间最多同时运行 4 个（`--load-sensitive-concurrency 1` 恢复逐个独占）。不能写共享产物：需要构建的拆成单独的 `build` 步骤，对话实跑在 CI 里用 `--no-build` 启动探针 |
 
-负载下偶发失败比慢更糟：某一步在并行下不稳定时把它改成 `loadSensitive` 或 `build`，不要加长超时。工作流新增的 `run` 步骤没有声明时按 `loadSensitive` 单独执行并在开头提示；`__tests__/localCiSchedule.test.ts` 对照真实工作流检查声明没有遗漏或过期。
+负载下偶发失败比慢更糟：某一步在并行下不稳定时把它改成 `loadSensitive` 或 `build`，不要加长超时。负载敏感步骤只在彼此并行时出问题的，先用 `--load-sensitive-concurrency 1` 复现，再决定是否调低默认值（取值依据写在 `definitions/localCiSchedule.ts`）。工作流新增的 `run` 步骤没有声明时按 `loadSensitive` 单独执行并在开头提示；`__tests__/localCiSchedule.test.ts` 对照真实工作流检查声明没有遗漏或过期。
 
 **测试分片合并**：同一任务的矩阵组合除 `vitest run ... --shard=K/N` 外完全一致、且分片正好覆盖 1..N 时，本地合并为一条执行线：相同的构建步骤只跑一次，分片步骤合并为去掉 `--shard`、`--maxWorkers` 换成本地 worker 数的一次运行（vitest 分片按文件划分，全部分片的并集就是不带 `--shard` 的同一条命令）。缺分片或其他步骤有差异时不合并，各组合照常执行。
 
@@ -62,6 +62,26 @@ GitHub 的 macOS 测试分片（2 个 worker）比本机慢 4–5 倍，本机 1
 - **起假命令的用例**：macOS 对每个新建的可执行文件第一次运行都要做一次系统安全检查，实测空闲时约 0.3 秒、负载下超过 1 秒，就地改写同一个文件不会再查。同一条用例要多个假命令时，让它们链接到同一个文件。
 - **被标出后怎么办**：先减少用例的工作量（同样的结论用更少的轮次或更小的夹具得出）；确实需要这么重的，给这条用例写显式上限，并在注释里写本机与 GitHub 的实测耗时。不要调大全局默认上限，那会把别处真正变慢的问题一起盖住。阈值的依据写在 [`testTimeBudget.ts`](../../../test-runner/features/test-time-budget/definitions/testTimeBudget.ts)。
 
+## 预检
+
+`--changed <ref>` 是开发期的快速检查，不是全量的替代：
+
+- 只跑 `ci.yml` 的 `architecture`、`packages`、`test-shards` 三个任务：全仓 lint 与架构门禁、公共包和插件检查、公共测试。
+- 公共测试加 `--changed <共同祖先>`，由 Vitest 按模块依赖图只选依赖了改动文件的测试；改动文件按当前提交与 `<ref>` 的共同祖先比较，含未提交和未跟踪文件。
+- 负载敏感步骤（真实 CLI 进程等）、Canvas 回归、对话实跑和平台构建不跑。
+
+Vitest 的依赖图看不到子进程里加载的代码、按路径运行时读取的文件，所以预检可能漏掉这类测试。它的运行 `fullScope` 为假，不满足 main 门禁；合入前仍要跑一轮全量。计划改写见 `functions/buildLocalCiPreflightPlan.ts`。
+
+## 相同输入不重跑
+
+同一份代码（同一个 `tree`）重跑时，上次整条通过的执行线直接沿用结果，只执行没通过或没跑过的线。常见场景是一轮里某个任务偶发失败或被网络卡住：重跑只花失败那条线的时间，不再从头跑八分钟。
+
+- **复用的单位是执行线**（一个 GitHub 任务）。本地所有任务共用一份检出，后面的步骤依赖前面步骤留下的依赖与构建产物；GitHub 上每个任务也是在新机器上自带全部前置步骤。所以一条线要么全部沿用，要么带着自己的装依赖、构建从头执行，不会缺前置产物。跨线共用的 schemas 编译、Canvas 制品只认本轮写下的凭据，被沿用的线没有执行，消费者会自己构建。
+- **输入键**：被测代码的 `tree`（整个仓库，含工作流、CI 脚本和锁文件），加上这条线的步骤定义（命令、环境、条件、合并方式），加上 Node 版本、系统版本和 CPU 架构。任何文件变化都让所有线重跑；改了 `--test-workers` 等参数的线也重跑。计算见 `functions/localCiLaneReuse.ts`。
+- **来源**：只看本工作区 `_dev_data/ci-local/` 里同一 `tree` 的干净检出运行，取最近一次整条通过的。`--working-copy`、`--in-place` 的运行不作为来源，自己也不复用。保留规则决定能往回找多远。
+- **回执**：沿用的步骤 `outcome` 照抄来源，带 `reusedRun`（来源运行目录）和 `reusedFrom`（来源里的步骤 key），耗时记 0。`summary.json` 的 `lanes` 记每条线的输入键、结果和沿用来源，`toolchain` 记工具链；`clean`、`fullRun`、`passed` 的判定不变，所以合入门禁不用改。门禁含义从“这一轮里每一步都通过”变为“每一步都在这份代码上通过过”。
+- **兜底**：`--no-reuse` 跑一轮全部重新执行的全量；GitHub 推送后的完整矩阵不复用。
+
 ## 用法
 
 ```bash
@@ -72,11 +92,13 @@ pnpm run ci:local --job architecture     # 只跑一个任务
 pnpm run ci:local --in-place --job architecture
 pnpm run ci:local --concurrency 1        # 一次只跑一步（排查并行问题）
 pnpm run ci:local --test-workers 8       # 合并测试的 vitest worker 数
+pnpm run ci:local --working-copy --changed origin/main   # 预检：静态门禁加受影响的公共测试
+pnpm run ci:local --no-reuse             # 不沿用之前的通过结果，全部重新执行
 ```
 
-默认并行上限 4，合并测试的 worker 数为“核数 - 6”（至少 2），给并行的源码检查和系统留出余量；也可用环境变量 `LINNYA_CI_LOCAL_CONCURRENCY`、`LINNYA_CI_LOCAL_TEST_WORKERS` 设置，命令行参数优先。
+默认并行上限 4，合并测试的 worker 数为“核数 - 6”（至少 2），给并行的源码检查和系统留出余量，负载敏感步骤之间最多同时 4 个；也可用环境变量 `LINNYA_CI_LOCAL_CONCURRENCY`、`LINNYA_CI_LOCAL_TEST_WORKERS`、`LINNYA_CI_LOCAL_LOAD_SENSITIVE_CONCURRENCY` 设置，命令行参数优先。
 
-日志在 `_dev_data/ci-local/<时间>/`：每个执行步骤一个日志文件，`summary.json` 记录全部结果；失败时终端打印失败摘要。有失败或中断时退出码为 1。`summary.json` 的 `tree` 按代码内容标识被测提交，`fullRun` 表示没有用 `--workflow` / `--job` 缩小范围且计划里每一步都有结果，`passed` 表示没有失败也没有中断；`clean`、`fullRun`、`passed` 同时为真，才说明全部本地 CI 在这份代码上通过。`summary.json` 还记录起止时间 `startedAt` / `finishedAt`、`fullScope`（没有用 `--workflow` / `--job` / `--working-copy` 缩小范围；被中断的全量运行仍为真，而 `fullRun` 为假）和 `load`（运行期间每 30 秒采一次 1 分钟负载：核数、样本数、均值、最大值）。`Ctrl+C` 会停掉所有正在运行的步骤并回收临时检出。运行被强制结束（`SIGKILL`、agent 停掉后台任务）时来不及回收；下一次启动会先回收进程已退出、又没用 `--keep` 保留的检出（每份约 1.6 GB）。
+日志在 `_dev_data/ci-local/<时间>/`：每个执行步骤一个日志文件，`summary.json` 记录全部结果；失败时终端打印失败摘要。有失败或中断时退出码为 1。`summary.json` 的 `tree` 按代码内容标识被测提交，`fullRun` 表示没有用 `--workflow` / `--job` 缩小范围且计划里每一步都有结果，`passed` 表示没有失败也没有中断；`clean`、`fullRun`、`passed` 同时为真，才说明全部本地 CI 在这份代码上通过。`summary.json` 还记录起止时间 `startedAt` / `finishedAt`、`fullScope`（没有用 `--workflow` / `--job` / `--working-copy` / `--changed` 缩小范围；被中断的全量运行仍为真，而 `fullRun` 为假）和 `load`（运行期间每 30 秒采一次 1 分钟负载：核数、样本数、均值、最大值）。`Ctrl+C` 会停掉所有正在运行的步骤并回收临时检出。运行被强制结束（`SIGKILL`、agent 停掉后台任务）时来不及回收；下一次启动会先回收进程已退出、又没用 `--keep` 保留的检出（每份约 1.6 GB）。
 
 ## 结果保留
 
@@ -88,7 +110,7 @@ pnpm run ci:local --test-workers 8       # 合并测试的 vitest worker 数
 
 上面“通过的完整回执”的条件是对外的回执合同：本机工具可以按代码内容 `tree` 在各 worktree 的 `_dev_data/ci-local/*/summary.json` 里查找通过的完整回执，例如合入或推送主分支前确认这份代码跑过完整本地 CI。规则 2、3 保证这类查找还可能用到的回执不会被清理：待合入分支顶端、本地 main 顶端的回执属于某个 worktree 的 HEAD；分支继续前进后，旧回执仍在 7 天窗口里。失败、中断、只跑了部分任务或读不出回执的旧运行只受规则 1 保护，超出就删除。名字不是运行时间戳（如 `2026-11-19T10-30-55`）的条目不动。清理失败只提示，不影响本次运行。判定是 `functions/selectLocalCiRunsToPrune.ts` 的纯函数；修改通过条件就是修改回执合同，依赖它的本机工具要随之更新。
 
-**运行历史**：每次运行（`--list` 除外）结束时，向 `_dev_data/ci-local/history.jsonl` 追加一行：运行目录名、起止时间、提交与 `tree`、`clean`、`fullScope`、`fullRun`、`passed`、`interrupted`、用时、负载，以及失败步骤（`任务 › 步骤`、调度类别、是否网络原因、隔离重跑结果；复用别的步骤结果的失败只算一次）。它不是运行目录，上面的清理不会删它，所以运行目录只留最近一批时，仍能看几周的通过率、用时和偶发失败趋势。本机工具按行里的版本号 `v` 读取，改字段含义时把版本加一；格式定义在 `definitions/localCiHistory.ts`。
+**运行历史**：每次运行（`--list` 除外）结束时，向 `_dev_data/ci-local/history.jsonl` 追加一行：运行目录名、起止时间、提交与 `tree`、`clean`、`fullScope`、`fullRun`、`passed`、`interrupted`、用时、负载、沿用上次结果的执行线数 `reusedLanes`（大于 0 时用时只含重新执行的线，统计用时趋势时应排除），以及失败步骤（`任务 › 步骤`、调度类别、是否网络原因、隔离重跑结果；复用别的步骤结果的失败只算一次）。它不是运行目录，上面的清理不会删它，所以运行目录只留最近一批时，仍能看几周的通过率、用时和偶发失败趋势。本机工具按行里的版本号 `v` 读取，改字段含义时把版本加一；格式定义在 `definitions/localCiHistory.ts`。
 
 ## 结构
 
@@ -97,6 +119,8 @@ pnpm run ci:local --test-workers 8       # 合并测试的 vitest worker 数
 - `definitions/localCiSchedule.ts`：每个步骤的调度类别与默认并行参数。
 - `functions/buildLocalCiLanes.ts`：计划 → 执行线；分类、去重指纹、测试分片合并与覆盖检查。
 - `functions/pickLocalCiStarts.ts`：按类别决定下一批启动哪些步骤；worker 数与并行上限的取值。
+- `functions/buildLocalCiPreflightPlan.ts`：预检的任务范围与计划改写。
+- `definitions/localCiReuse.ts`、`functions/localCiLaneReuse.ts`、`orchestration/readLocalCiReuseSources.ts`：相同输入不重跑的输入键、来源选择、线回执与读取来源。
 - `orchestration/prepareLocalCiCheckout.ts`：临时干净检出。
 - `definitions/localCiRetention.ts`、`functions/selectLocalCiRunsToPrune.ts`、`orchestration/pruneLocalCiRuns.ts`：运行结果保留规则、纯函数判定与实际清理。
 - `definitions/localCiFailureDigest.ts`、`functions/summarizeLocalCiFailure.ts`：失败摘要的结构、长度上限，以及从步骤日志生成摘要的纯函数。

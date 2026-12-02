@@ -16,7 +16,7 @@ import {
   syncRegisteredBackendPluginRuntimeResources,
   drainBackendPluginRuntimeForRemoval,
 } from '../../../../app-hosts/linnya/plugin-registry/builtin';
-import { isPluginRuntimeDatabaseReady, isPluginRuntimeEnabled } from '../../../../app-hosts/linnya/plugin-registry/pluginRuntimeState';
+import { getRuntimeEnabledPluginIds, isPluginRuntimeDatabaseReady, isPluginRuntimeEnabled } from '../../../../app-hosts/linnya/plugin-registry/pluginRuntimeState';
 import { pluginDiagnostics } from '../../../../app-hosts/linnya/plugin-registry/diagnostics';
 import { toolRegistry } from '../../../../app-hosts/linnya/adapters/tools/toolRegistry';
 import { clearRegisteredAgentTaskCache } from '../../../../app-hosts/linnya/agent-registry/agentTaskResolver';
@@ -54,7 +54,8 @@ import { resolveCatalogPlatform } from '../../../../features/plugins/catalog/fun
 import { fetchVerifiedPluginCatalog } from '../../../../features/plugins/catalog/orchestration/fetchVerifiedPluginCatalog';
 import { runPluginLifecycleOperationSerially } from '../../../../features/plugins/install/orchestration/pluginLifecycleSerialExecutor';
 import { resolveDiskPluginUpgradePlan } from '../../../plugins/install/diskPluginUpgradePlan';
-import { getRunSupervisor } from '../../../services/agentRuntimeSingletons';
+import { getRunDescriptorStore, getRunSupervisor } from '../../../services/agentRuntimeSingletons';
+import { retainsScopedRunAfterPluginChange } from '../../../../app-hosts/linnya/application/run-resumption/functions/runtimeCompatibility';
 import { cancelActiveRunsForPluginRuntimeChange } from '../../../../app-hosts/linnya/plugin-registry/pluginRuntimeRunInvalidation';
 import {
   assertBackendPluginCanDeactivate,
@@ -472,6 +473,24 @@ export async function registerPluginsHandlers(input: {
     runtimeTransitionTail = result.then(() => {}, () => {});
     return result;
   }
+  async function reconcileRunsForPluginChange(
+    pluginId: string, operation: string,
+    options: { preserveUnscoped: boolean; removing?: boolean; registration?: 'unavailable' | 'pending-restart' },
+  ): Promise<void> {
+    const enabled = new Set(getRuntimeEnabledPluginIds());
+    if (options.removing) enabled.delete(pluginId);
+    await cancelActiveRunsForPluginRuntimeChange({
+      pluginId, operation, supervisor: getRunSupervisor(),
+      preservesRun: async runId => {
+        const descriptor = await getRunDescriptorStore()?.load(runId);
+        if (!descriptor?.compatibility.scope) return options.preserveUnscoped;
+        if (options.registration === 'unavailable') return false;
+        // 旧代码仍在服务。原调用若用到了待换版插件，其磁盘数据可能已迁移，不能继续使用旧能力。
+        if (options.registration === 'pending-restart' && descriptor.compatibility.plugins.some(p => p.id === pluginId)) return false;
+        return retainsScopedRunAfterPluginChange(descriptor, enabled);
+      },
+    });
+  }
   const cleanupAbortControllers = new Map<string, AbortController>();
   const remoteWork = createPluginRemoteWork();
   input.runtimeOwner.registerPluginRemoteWork(remoteWork);
@@ -787,12 +806,9 @@ export async function registerPluginsHandlers(input: {
               beginBackendPluginDeactivation(pluginId);
               if (scopedLifecycle) toolRegistry.withdrawPluginTools(pluginId);
             }
-            if (!scopedLifecycle)
-              await cancelActiveRunsForPluginRuntimeChange({
-                pluginId,
-                operation: enabled ? '启用' : '禁用',
-                supervisor: getRunSupervisor(),
-              });
+            await reconcileRunsForPluginChange(pluginId, enabled ? '启用' : '禁用', {
+              preserveUnscoped: scopedLifecycle,
+            });
             await syncPluginRuntimeState({
               reinitializeTools: true,
               runtimeOwner: input.runtimeOwner,
@@ -900,22 +916,28 @@ export async function registerPluginsHandlers(input: {
         const firstLoad = result.status === 'installed'
           && (registeredVersion === undefined || (!wasInstalled && registeredVersion !== result.version));
         return transitionRuntime(async () => {
-          if (!scopedLifecycle)
-            await cancelActiveRunsForPluginRuntimeChange({
-              pluginId,
-              operation: '安装/升级',
-              supervisor: getRunSupervisor(),
-            });
           let registeredNow = false;
           if (firstLoad) {
             try {
               resetBackendPluginRegistrationForRuntimeChange();
               ensureBuiltinBackendPluginsRegistered({ applicationVersion: input.applicationVersion, requireComplete: true });
-              registeredNow = listRegisteredBackendPluginMetas().some(meta => meta.id === pluginId);
+              registeredNow = listRegisteredBackendPluginMetas().some(meta => meta.id === pluginId && meta.version === result.version);
             } catch (error) {
               // 安装已经提交；登记失败只意味着需要重启，下次启动会从 active artifact 注册。
               logger.error('[plugins:installFromRemote] installed but registration refresh failed:', error);
             }
+          }
+          if (result.status === 'installed') {
+            // 下载期间其它插件可能刷新共享注册表。在运行态队列内读取实际版本，冷启动恢复会重新核对新贡献。
+            const serving = backendPluginRegistry.listMeta().find(meta => meta.id === pluginId);
+            let registration: 'unavailable' | 'pending-restart' | undefined;
+            if (isPluginRuntimeEnabled(pluginId)) {
+              if (!serving || (firstLoad && !registeredNow)) registration = 'unavailable';
+              else if (serving.version !== result.version) registration = 'pending-restart';
+            }
+            await reconcileRunsForPluginChange(pluginId, '安装/升级', {
+              preserveUnscoped: scopedLifecycle, registration,
+            });
           }
           await syncPluginRuntimeState({
             reinitializeTools: true,
@@ -994,6 +1016,7 @@ export async function registerPluginsHandlers(input: {
               applicationVersion: input.applicationVersion,
               requireComplete: true,
             });
+            await reconcileRunsForPluginChange(pluginId, '安装', { preserveUnscoped: true });
             await syncPluginRuntimeState({
               reinitializeTools: true,
               runtimeOwner: input.runtimeOwner,
@@ -1048,12 +1071,9 @@ export async function registerPluginsHandlers(input: {
             assertBackendPluginCanDeactivate(pluginId);
             beginBackendPluginDeactivation(pluginId);
             if (scopedLifecycle) toolRegistry.withdrawPluginTools(pluginId);
-            else
-              await cancelActiveRunsForPluginRuntimeChange({
-                pluginId,
-                operation: '卸载',
-                supervisor: getRunSupervisor(),
-              });
+            await reconcileRunsForPluginChange(pluginId, '卸载', {
+              preserveUnscoped: scopedLifecycle, removing: true,
+            });
             // 删目录、删表之前，在途 CLI、运行效果和 hiddenWorker 必须已经收口。
             await drainBackendPluginRuntimeForRemoval(pluginId);
             return uninstallPluginLifecycle({

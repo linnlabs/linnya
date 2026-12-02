@@ -7,6 +7,18 @@ import { installRestrictedSearchArtifact } from './retryCatalog.fixture.mjs';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 
+export async function openCitationUsingKeyboard(run, selector) {
+  // 避免指针跨过引用与浮层时触发 mouseleave，键盘直接走引用按钮的可访问入口。
+  await run('hover', '--at', '10,10');
+  const { value: focused } = await run('eval', `(() => {
+    const node = document.querySelector(${JSON.stringify(selector)});
+    node.focus();
+    return document.activeElement === node;
+  })()`);
+  assert.equal(focused, true);
+  await run('press', 'Enter');
+}
+
 /** 从同一中断现场分别改变当前重试声明和恢复入口。 */
 export async function verifyInterruptedSearchRetry({ up, run, evidence, before, first, previous, status, until, resumeFromCli, observeCatalog, embeddings, modelCalls }) {
   const workspace = join(up.root, 'workspace');
@@ -115,12 +127,10 @@ export async function verifyInterruptedSearchRetry({ up, run, evidence, before, 
           const selector = `[data-conversation-message-id=${JSON.stringify(messageIds[0])}] ` +
             `.conversation-citation-node[data-citation-ref="${first.ref}"][data-turn-id="${before.turn_id}"][data-display-index="1"]`;
           await run('wait', '--selector', selector);
-          // 冷开会话后先等时间线布局稳定，避免引用在指针下移动触发 mouseleave。
           await run('shot');
-          await run('hover', '--selector', selector);
+          await openCitationUsingKeyboard(run, selector);
           const snippet = '.citation-popover .citation-snippet';
           await run('wait', '--selector', snippet);
-          await run('hover', '--selector', snippet);
           const panel = (await run('eval', `document.querySelector(${JSON.stringify(snippet)}).innerText`)).value;
           assert.match(panel, /Synthetic apple orchard grows apples in Taiwan/u);
           const claim = db.prepare('SELECT source_identity FROM conversation_citation_ref_claims WHERE conversation_id=? AND ref=?').get(before.conversation_id, first.ref);

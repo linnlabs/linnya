@@ -33,14 +33,14 @@ it('历史行只记趋势要用的事实：失败步骤带类别、网络原因�
   const entry = buildLocalCiHistoryEntry({
     run: '2026-11-27T01-00-00', startedAt: '2026-11-27T01:00:00.000Z', finishedAt: '2026-11-27T01:07:00.000Z',
     commit: 'abc', tree: 'def', clean: true, fullScope: true, fullRun: true, passed: false, interrupted: false, durationMs: 420_000,
-    load: summarizeLocalCiLoad(14, [6.2, 11.4, 8.9]),
+    load: summarizeLocalCiLoad(14, [6.2, 11.4, 8.9]), reusedLanes: 0,
     results,
   });
 
   expect(entry).toEqual({
     v: 1, run: '2026-11-27T01-00-00', startedAt: '2026-11-27T01:00:00.000Z', finishedAt: '2026-11-27T01:07:00.000Z',
     commit: 'abc', tree: 'def', clean: true, fullScope: true, fullRun: true, passed: false, interrupted: false, durationMs: 420_000,
-    load: { cores: 14, samples: 3, mean: 8.83, max: 11.4 },
+    load: { cores: 14, samples: 3, mean: 8.83, max: 11.4 }, reusedLanes: 0,
     failedSteps: [
       { step: 'Public Required / Public tests (1/3) 等 3 个分片 › Run tests', kind: 'test', networkFailure: false, isolatedRerun: 'success' },
       { step: 'Public Required / Architecture › Audit', kind: 'static', networkFailure: true },
@@ -60,7 +60,7 @@ it('历史文件逐轮追加，运行目录按保留规则清理后历史仍在'
   }
   const entry = (run: string) => buildLocalCiHistoryEntry({
     run, startedAt: '2026-11-27T01:00:00.000Z', finishedAt: '2026-11-27T01:07:00.000Z', commit: 'c', tree: 't', clean: true,
-    fullScope: true, fullRun: true, passed: true, interrupted: false, durationMs: 1, load: summarizeLocalCiLoad(14, []), results: [],
+    fullScope: true, fullRun: true, passed: true, interrupted: false, durationMs: 1, load: summarizeLocalCiLoad(14, []), reusedLanes: 0, results: [],
   });
   appendLocalCiHistory(ciDirectory, entry('2026-11-26T01-00-00'));
   appendLocalCiHistory(ciDirectory, entry('2026-11-27T01-00-00'));

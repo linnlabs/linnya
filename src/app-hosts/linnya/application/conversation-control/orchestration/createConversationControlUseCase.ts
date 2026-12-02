@@ -20,6 +20,7 @@ import {
   type ConversationNextRequest,
 } from '@app/schemas';
 import { ConversationControlError } from '../definitions/conversationControlError';
+import { RunRuntimeCompatibilityError } from '../../run-resumption';
 import type {
   ConversationControlFlowAcceptance,
   ConversationControlMessageWindow,
@@ -494,6 +495,11 @@ export function createConversationControlUseCase(
         conversation_id: request.conversation_id,
         expected_execution_id: request.expected_execution_id,
         expected_updated_at: request.expected_updated_at,
+      }).catch((error: unknown) => {
+        if (error instanceof RunRuntimeCompatibilityError) {
+          throw new ConversationControlError('capability_unavailable', error.message);
+        }
+        throw error;
       });
       if (
         acceptance.conversationId !== request.conversation_id

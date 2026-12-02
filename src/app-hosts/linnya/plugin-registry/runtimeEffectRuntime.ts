@@ -1,6 +1,7 @@
 import { withActionActor } from 'src/domains/action-ledger';
 import { PluginOperationError } from 'src/features/plugins/install/definitions/pluginOperationError';
 import type { PluginId } from '@app/schemas';
+import type { BackendPluginRuntimeDeactivationReason } from '@plugin/backend/pluginContribution';
 import { pluginDiagnostics } from './diagnostics';
 import type { BackendPluginRuntimeEffectRegistration } from './registry';
 
@@ -8,8 +9,7 @@ interface ActiveRuntimeEffect {
   readonly pluginId: PluginId;
   readonly effectId: string;
   readonly effect: BackendPluginRuntimeEffectRegistration['effect'];
-  readonly deactivate: () => void | Promise<void>;
-  deactivationPending?: boolean;
+  deactivationReason?: BackendPluginRuntimeDeactivationReason;
 }
 
 const activeEffects = new Map<string, ActiveRuntimeEffect>();
@@ -26,13 +26,13 @@ export function assertBackendPluginCanDeactivate(pluginId: string): void {
 /** enabled 改变的同一同步栈封闭发布，后续 CLI 仍可用原资源完成取消与持久化。 */
 export function beginBackendPluginDeactivation(pluginId: string): void {
   for (const active of activeEffects.values())
-    if (active.pluginId === pluginId) beginEffectDeactivation(active);
+    if (active.pluginId === pluginId) beginEffectDeactivation(active, 'plugin-deactivation');
 }
 
 export function beginStaleBackendPluginRuntimeEffects(
   registrations: readonly BackendPluginRuntimeEffectRegistration[]
 ): void {
-  beginStaleEffects(buildDesiredEffectMap(registrations));
+  beginStaleEffects(buildDesiredEffectMap(registrations), 'plugin-deactivation');
 }
 
 export function hasActiveBackendPluginWork(): boolean {
@@ -41,7 +41,7 @@ export function hasActiveBackendPluginWork(): boolean {
 
 /** App 正常退出已经停止 ingress；不再要求用户等待插件工具结束，直接交 owner 取消收尾。 */
 export async function stopBackendPluginRuntimeEffects(): Promise<void> {
-  await deactivateStaleRuntimeEffects(new Map());
+  await deactivateStaleRuntimeEffects(new Map(), 'host-shutdown');
 }
 
 export async function syncBackendPluginRuntimeEffects(
@@ -67,29 +67,38 @@ export async function activateDesiredBackendPluginRuntimeEffects(
 }
 
 async function deactivateStaleRuntimeEffects(
-  desired: ReadonlyMap<string, BackendPluginRuntimeEffectRegistration>
+  desired: ReadonlyMap<string, BackendPluginRuntimeEffectRegistration>,
+  reason: BackendPluginRuntimeDeactivationReason = 'plugin-deactivation',
 ): Promise<void> {
-  beginStaleEffects(desired);
+  beginStaleEffects(desired, reason);
   for (const [effectKey, active] of activeEffects) {
-    // 同 ID 的新版 artifact 仍是新的 contribution 实例；先等待旧资源完全停止，
-    // 才能激活新实例。仅按 ID 判等会把旧 Worker/闭包永久留到下一次重启。
-    if (active.deactivationPending || desired.get(effectKey)?.effect !== active.effect) {
-      // 半停实例不能在重新启用时复用；失败仍保留 owner，下一次同步先完成旧清理。
-      await runEffectStep(active.pluginId, active.effectId, 'deactivate', active.deactivate);
-      activeEffects.delete(effectKey);
-    }
+    const deactivationReason = active.deactivationReason;
+    if (!deactivationReason) continue;
+    // 半停实例不能在重新启用时复用；失败仍保留 owner，下一次同步先完成旧清理。
+    await runEffectStep(active.pluginId, active.effectId, 'deactivate', () =>
+      active.effect.deactivate(deactivationReason)
+    );
+    activeEffects.delete(effectKey);
   }
 }
 
-function beginEffectDeactivation(active: ActiveRuntimeEffect): void {
+function beginEffectDeactivation(
+  active: ActiveRuntimeEffect,
+  reason: BackendPluginRuntimeDeactivationReason,
+): void {
   active.effect.beginDeactivation?.();
-  active.deactivationPending = true;
+  // 停用开始后的宿主退出仍在收尾同一批任务，保留首次触发的原因。
+  active.deactivationReason ??= reason;
 }
 
-function beginStaleEffects(desired: ReadonlyMap<string, BackendPluginRuntimeEffectRegistration>): void {
+function beginStaleEffects(
+  desired: ReadonlyMap<string, BackendPluginRuntimeEffectRegistration>,
+  reason: BackendPluginRuntimeDeactivationReason,
+): void {
   for (const [key, active] of activeEffects)
-    if (active.deactivationPending || desired.get(key)?.effect !== active.effect)
-      beginEffectDeactivation(active);
+    // 同 ID 的新版 artifact 也须先收尾旧实例，再让新实例取得资源。
+    if (active.deactivationReason || desired.get(key)?.effect !== active.effect)
+      beginEffectDeactivation(active, reason);
 }
 
 async function activateDesiredRuntimeEffects(
@@ -109,7 +118,6 @@ async function activateDesiredRuntimeEffects(
       pluginId: registration.pluginId,
       effectId: registration.effect.id,
       effect: registration.effect,
-      deactivate: registration.effect.deactivate,
     });
   }
 }

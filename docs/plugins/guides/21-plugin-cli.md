@@ -124,8 +124,7 @@ Shell authorization/reservation/start
 - bridge invocation 是父 execution 的受管子活动，不调用 `reserve`、authorization 或 approval；
 - bridge 不创建 process handle、output writer、ToolOutputStore、audit 或 terminal；
 - 父 execution stop/terminal 先撤销 token并 abort invocation，再等待 activity/lease 释放；
-- 插件 disable/upgrade 先拒绝新 invocation、abort 并等待旧 lease，再卸载 worker/runtime effect；
-  uninstall 按同一顺序收口后，才删除插件目录和 ownedTables。
+- 撤下正在服务的 CLI 时，宿主先拒绝新 invocation、abort 并等待旧 lease，再卸载 worker/runtime effect。卸载按此顺序收口后才删除插件目录和 ownedTables。已安装后端的远程升级可以只切换下次启动的制品，待重启期间新调用仍进入当前服务版本，见[远程安装和更新](14-lifecycle.md#远程安装和更新)。
 
 ## 6. 权限与地址空间
 

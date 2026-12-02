@@ -37,24 +37,7 @@ export function packDevPluginFixture(staged, builtZip) {
  * fault 模拟下载面故障：missing（服务器上没有新包）、digest-mismatch（同长度但内容被改）、truncated（少了尾部字节）。
  */
 export function publishNewerDevPluginVersion({ pluginId, origin, rejectMigration = false, fault = null }) {
-  assert.ok(['missing', 'digest-mismatch', 'truncated', null].includes(fault));
-  const catalogPath = path.join(outDir, 'catalog', 'stable.json');
-  const originalCatalog = readFileSync(catalogPath, 'utf8');
-  const envelope = JSON.parse(originalCatalog);
-  const payload = JSON.parse(Buffer.from(envelope.payload, 'base64').toString('utf8'));
-  const entry = payload.plugins.find(item => item.id === pluginId);
-  assert.ok(entry, `${pluginId} must be in the dev catalog`);
-  const [major, minor, patch] = entry.version.split('.').map(Number);
-  const newer = `${major}.${minor}.${patch + 1}`;
-
-  const work = mkdtempSync(path.join(tmpdir(), `linnya-${pluginId}-newer-`));
-  const staged = path.join(work, 'plugin');
-  const zipName = `${pluginId}-${newer}.zip`;
-  const builtZip = path.join(work, zipName);
-  try {
-    execFileSync('unzip', ['-q', path.join(outDir, pluginId, `${pluginId}-${entry.version}.zip`), '-d', staged]);
-    const manifest = JSON.parse(readFileSync(path.join(staged, 'plugin.json'), 'utf8'));
-    assert.equal(manifest.version, entry.version);
+  return publishDevPluginVersion({ pluginId, origin, fault, stageVersion({ staged, manifest, newer }) {
     assert.equal(manifest.entry.backend, './dist/backend/index.cjs');
     const nextMigration = Math.max(...manifest.migrations.map(item => item.version)) + 1;
     const backend = './dist/backend/upgrade-acceptance.cjs';
@@ -79,6 +62,31 @@ exports.backendPlugin = {
       entry: { ...manifest.entry, backend },
       migrations: [...manifest.migrations, { version: nextMigration, description: 'Synthetic upgrade acceptance migration' }],
     }, null, 2)}\n`);
+    return { migrationVersion: nextMigration };
+  } });
+}
+
+/** 使用同一签名和安装路径发布不同验收制品，差异由制品自身提供。 */
+export function publishDevPluginVersion({ pluginId, origin, fault = null, stageVersion }) {
+  assert.ok(['missing', 'digest-mismatch', 'truncated', null].includes(fault));
+  const catalogPath = path.join(outDir, 'catalog', 'stable.json');
+  const originalCatalog = readFileSync(catalogPath, 'utf8');
+  const envelope = JSON.parse(originalCatalog);
+  const payload = JSON.parse(Buffer.from(envelope.payload, 'base64').toString('utf8'));
+  const entry = payload.plugins.find(item => item.id === pluginId);
+  assert.ok(entry, `${pluginId} must be in the dev catalog`);
+  const [major, minor, patch] = entry.version.split('.').map(Number);
+  const newer = `${major}.${minor}.${patch + 1}`;
+
+  const work = mkdtempSync(path.join(tmpdir(), `linnya-${pluginId}-newer-`));
+  const staged = path.join(work, 'plugin');
+  const zipName = `${pluginId}-${newer}.zip`;
+  const builtZip = path.join(work, zipName);
+  try {
+    execFileSync('unzip', ['-q', path.join(outDir, pluginId, `${pluginId}-${entry.version}.zip`), '-d', staged]);
+    const manifest = JSON.parse(readFileSync(path.join(staged, 'plugin.json'), 'utf8'));
+    assert.equal(manifest.version, entry.version);
+    const stagedFacts = stageVersion({ staged, manifest, newer });
     const { bytes, unpackedSize } = packDevPluginFixture(staged, builtZip);
     const published = path.join(outDir, pluginId, zipName);
 
@@ -111,7 +119,8 @@ exports.backendPlugin = {
     copyFileSync(builtZip, `${keep}.zip`);
     return {
       version: newer,
-      migrationVersion: nextMigration,
+      ...stagedFacts,
+      sha512: createHash('sha512').update(bytes).digest('hex'),
       /** 修好服务器上的新包（故障场景的“发布方修复后重试”）。 */
       repairArtifact() { copyFileSync(`${keep}.zip`, published); },
       restore() {

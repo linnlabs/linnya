@@ -83,6 +83,7 @@ import { runCompletesWithoutModel } from '../../application/run-resumption/funct
 import { createRunToolRecoveryPort } from '../../application/run-resumption/functions/createRunToolRecoveryPort';
 import { SqliteToolResultReceipts } from '../persistence/execution-commit';
 import { resolveAuthorizedHostToolCall } from '../context-injection/resolveAuthorizedHostToolCall';
+import { resolveFixedMarkdownReadScope } from './agent-runner/resolveFixedMarkdownReadScope';
 
 const logger = new Logger('AgentRunnerService');
 type GraphExecutor = graph.GraphExecutor;
@@ -205,6 +206,11 @@ export class AgentRunnerService {
       readConversation: this.runtime.readConversationCommandPermission?.bind(undefined, input.conversationId),
     });
     const toolContextPatch = SerializableJsonRecord.parse(bootstrap.toolContextPatch);
+    const scope = resolveFixedMarkdownReadScope({
+      request,
+      options: input.options,
+      db: this.databaseService.getDb(),
+    });
     return RunDescriptorSchema.parse({
       schemaVersion: 1,
       runId: input.runId,
@@ -223,7 +229,7 @@ export class AgentRunnerService {
       toolContextPatch,
       executorLocal: policy.executorLocal,
       commandPermission,
-      compatibility: captureRuntimeCompatibility(request.promptKey, modelId),
+      compatibility: captureRuntimeCompatibility(request.promptKey, modelId, { scope }),
     });
   }
 

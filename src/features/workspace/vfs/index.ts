@@ -13,3 +13,4 @@ export { resolveWorkspaceVfsNode } from './orchestration/resolveWorkspaceVfsNode
 export { splitNormalizedVfsPath } from './functions/pathSegments';
 export type { WorkspaceVfsReadResult } from './definitions/workspaceVfsRead';
 export type { WorkspaceVfsStatement } from './orchestration/listWorkspaceVfsNodes';
+export type { WorkspaceVfsDatabase } from './definitions/workspaceVfsDatabase';

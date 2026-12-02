@@ -156,13 +156,17 @@ const selection = (id: string) => ({
 
 // 子运行端口只替代模型选择；项目SQL、元数据/SoT、组装、deep格式化和Evidence均为真实实现。
 function connectChild(context: ToolContext, output: () => Promise<string>) {
-  const invoke = vi.fn(async () => ({
-    success: true,
-    subrunId: 'scope-child',
-    events: [],
-    stepCount: 1,
-    judgeToolOutput: await output(),
-  }));
+  const invoke = vi.fn(async () => {
+    const { data, observation } = AssembleDocumentsToolOutputSchema.parse(JSON.parse(await output()));
+    return {
+      success: true,
+      subrunId: 'scope-child',
+      events: [],
+      stepCount: 1,
+      // 与真实 child invoker 一致，只回传已提交的事实。
+      judgeToolOutput: JSON.stringify({ data, observation }),
+    };
+  });
   context.registeredChildRunInvoker = { invoke };
   return invoke;
 }

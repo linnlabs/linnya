@@ -56,4 +56,6 @@ export interface LocalCiHistoryEntry {
   readonly durationMs: number;
   readonly failedSteps: readonly LocalCiHistoryFailedStep[];
   readonly load: LocalCiLoadSummary;
+  /** 直接沿用上次在相同输入上通过结果的执行线数。大于 0 时用时只含重新执行的线，统计用时趋势时应排除。 */
+  readonly reusedLanes: number;
 }

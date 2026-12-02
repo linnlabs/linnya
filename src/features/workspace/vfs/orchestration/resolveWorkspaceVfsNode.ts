@@ -73,12 +73,14 @@ async function resolveByInode(params: ResolveWorkspaceVfsNodeParams, inode: stri
   }
 
   const maxVisitedNodes = params.maxVisitedNodes ?? 10000;
+  // 持久 inode 属于 workspace:，系统视图有独立的 vfs: 身份。读取实际节点不需要遍历插件视图。
+  const includeSystemNodes = !normalizedInode.startsWith('workspace:') && params.includeSystemNodes;
   const queue: Array<string | null> = [null];
   let visited = 0;
 
   while (queue.length > 0) {
     const parentId = queue.shift() ?? null;
-    const children = await listWorkspaceVfsNodes({ ...params, parentId });
+    const children = await listWorkspaceVfsNodes({ ...params, parentId, includeSystemNodes });
     for (const child of children) {
       visited += 1;
       if (visited > maxVisitedNodes) {

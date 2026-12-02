@@ -46,6 +46,8 @@ export interface BackendPluginToolContextBindingMigrator {
   migrate(source: unknown, target: unknown): void;
 }
 
+export type BackendPluginRuntimeDeactivationReason = 'host-shutdown' | 'plugin-deactivation';
+
 export interface BackendPluginRuntimeEffect {
   readonly id: string;
   /** 同步准入检查，必须在 enabled/active artifact 状态改变前执行。 */
@@ -55,7 +57,8 @@ export interface BackendPluginRuntimeEffect {
   /** 同步、幂等关闭接单与对外发布；不释放资源。Host 在取消 CLI 之前调用。 */
   beginDeactivation?(): void;
   activate(): void | Promise<void>;
-  deactivate(): void | Promise<void>;
+  /** Host 传入收尾起因；旧 Host 可能省略此参数。 */
+  deactivate(reason?: BackendPluginRuntimeDeactivationReason): void | Promise<void>;
 }
 
 export type BackendPluginAgentFenceCategory =

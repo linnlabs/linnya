@@ -375,6 +375,30 @@ class BackendPluginRegistry {
     }));
   }
 
+  getFixedHostToolPluginVersions(
+    enabledIds: ReadonlySet<PluginId> | null,
+    toolName: string,
+    promptKey: string,
+    includesBindingMigration: boolean,
+  ): ReadonlyArray<{ readonly id: string; readonly version: string }> {
+    const contributions = this.effective(enabledIds);
+    const required = new Set(contributions.filter(contribution =>
+      contribution.agentDefinitions?.some(definition => definition.promptKey === promptKey) ||
+      contribution.toolContextDecorators?.some(decorator => decorator.toolNames.includes(toolName)) ||
+      (includesBindingMigration && (contribution.toolContextBindingMigrators?.length ||
+        contribution.toolContextDecorators?.some(decorator => typeof decorator.copyBinding === 'function')))
+    ).map(contribution => contribution.meta.id));
+    // 闭包沿用插件已声明的依赖，已经过 effective() 的启用与存在性校验。
+    const dependencies = new Map(contributions.map(({ meta }) => [meta.id, meta.dependsOn]));
+    for (const id of required) {
+      for (const dependency of dependencies.get(id) ?? []) required.add(dependency);
+    }
+    return contributions
+      .filter(({ meta }) => required.has(meta.id))
+      .map(({ meta }) => ({ id: meta.id, version: meta.version }))
+      .sort((a, b) => a.id.localeCompare(b.id));
+  }
+
   getAgentDefinitions(enabledIds: ReadonlySet<PluginId> | null): AgentDefinition[] {
     // 中文说明：promptKey 是 agent 的运行期路由键（childRunHarness 等用 promptKey→definition 的 Map 解析），
     // host 类型层面 PromptKey 只是 string，不做白名单约束，因此必须在聚合处守住全局唯一性，

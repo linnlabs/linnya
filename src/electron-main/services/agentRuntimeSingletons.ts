@@ -276,6 +276,10 @@ export function getRunSupervisor(): LinnyaAgentRuntimeScope['supervisor'] {
   return requireAgentRuntimeSingletons().supervisor;
 }
 
+export function getRunDescriptorStore(): LinnyaAgentRuntimeScope['runDescriptors'] {
+  return requireAgentRuntimeSingletons().runDescriptors;
+}
+
 export function resetAgentRuntimeSingletonsForTest(): void {
   singletons = null;
   fallbackEventStore = null;

@@ -6,6 +6,7 @@ import { getPluginProjectReadPort } from '@plugin/backend/projectReadRuntime';
 import { getPluginModelConfigurationPort } from '@plugin/backend/modelConfiguration';
 import { broadcastRendererPluginMessage } from '@plugin/backend/pluginRendererPush';
 import { Logger } from '@plugin/backend/loggingRuntime';
+import type { BackendPluginRuntimeDeactivationReason } from '@plugin/backend/pluginContribution';
 import { QdrantAdapter } from '../../infrastructure/vector-store/QdrantAdapter';
 import { KnowledgeVectorStartupError } from '../../infrastructure/vector-store/errors';
 import { QdrantRepositoryImpl } from '../../infrastructure/QdrantRepositoryImpl';
@@ -19,7 +20,11 @@ import { connectKnowledgeProgress } from './connectKnowledgeProgress';
 import { scheduleKnowledgeMaintenance } from './scheduleKnowledgeMaintenance';
 import { ingestionProgressStore } from '../../ingestion/store/ingestionProgressStore';
 import { scopeKnowledgeInference } from './scopeKnowledgeInference';
-import { markInterruptedKnowledgeDocuments, markOrphanedUnsavedKnowledgeDocuments } from './markInterruptedKnowledgeDocuments';
+import {
+  KNOWLEDGE_HOST_SHUTDOWN_IMPORT_MESSAGE,
+  markInterruptedKnowledgeDocuments,
+  markOrphanedUnsavedKnowledgeDocuments,
+} from './markInterruptedKnowledgeDocuments';
 import { releaseStaleEmptyKnowledgeCollections } from './releaseStaleEmptyKnowledgeCollections';
 import type { KnowledgeToolRuntime } from '../../tools/runtime/knowledgeToolRuntime';
 import { prepareKnowledgeData } from './prepareKnowledgeData';
@@ -190,7 +195,7 @@ export async function createKnowledgeRuntime() {
       return activeTools > 0 ? 'active-tool' as const : undefined;
     },
     beginDeactivation,
-    async stop() {
+    async stop(reason?: BackendPluginRuntimeDeactivationReason) {
       // 同步封闭接单之后才让出执行权；失败时仍由 effect 持有当前 owner，允许再次收尾。
       const interrupted = beginDeactivation();
       controller.abort();
@@ -200,7 +205,11 @@ export async function createKnowledgeRuntime() {
       await queues.shutdown();
       await draining;
       await graphStopped;
-      await markInterruptedKnowledgeDocuments(metadata, interrupted);
+      await markInterruptedKnowledgeDocuments(
+        metadata,
+        interrupted,
+        reason === 'host-shutdown' ? KNOWLEDGE_HOST_SHUTDOWN_IMPORT_MESSAGE : undefined,
+      );
       interruptedTasks = [];
       await maintenanceStopped;
       await vector.stop();

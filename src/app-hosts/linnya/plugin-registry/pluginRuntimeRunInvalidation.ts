@@ -1,4 +1,5 @@
 import type { runSupervisor } from '@linnlabs/linnkit/runtime-kernel';
+import type { RunId } from '@linnlabs/linnkit/contracts';
 import { Logger } from '../../../shared/logger';
 
 const logger = new Logger('PluginRuntimeRunInvalidation');
@@ -7,6 +8,7 @@ export interface CancelActiveRunsForPluginRuntimeChangeOptions {
   readonly pluginId: string;
   readonly operation: string;
   readonly supervisor: Pick<runSupervisor.RunSupervisor, 'list' | 'cancel'>;
+  readonly preservesRun?: (runId: RunId) => Promise<boolean>;
 }
 
 export interface CancelActiveRunsForPluginRuntimeChangeResult {
@@ -19,7 +21,7 @@ export async function cancelActiveRunsForPluginRuntimeChange(
 ): Promise<CancelActiveRunsForPluginRuntimeChangeResult> {
   // 插件启停/卸载/升级会改变模型可见工具、agent、Skill 与 ToolContext decorator。
   // 已经开始的 run 持有旧请求与旧上下文，继续执行会把“旧世界观”带到新运行态里；
-  // 因此这里统一取消当前活跃 run，让用户下一轮请求拿到最新插件状态。
+  // 普通运行沿用取消策略。只有调用方证明原运行的能力范围未变才允许保留。
   const activeRuns = await options.supervisor.list({
     status: ['pending', 'running', 'awaiting_user', 'paused'],
   });
@@ -35,6 +37,14 @@ export async function cancelActiveRunsForPluginRuntimeChange(
   const reason = `[plugin-runtime] 插件 ${options.pluginId} 正在执行 ${options.operation}，当前 agent run 已取消，请重新发起请求以使用最新插件状态。`;
 
   for (const run of activeRuns.runs) {
+    if (options.preservesRun) {
+      try {
+        if (await options.preservesRun(run.runId)) continue;
+      } catch (error) {
+        // 损坏的恢复描述无法证明无关，仍按普通运行处理，让插件切换正常收尾。
+        logger.warn('[plugin-runtime] 无法核对原运行的插件依赖，继续取消运行', { runId: run.runId, error });
+      }
+    }
     try {
       await options.supervisor.cancel(run.runId, {
         reason,

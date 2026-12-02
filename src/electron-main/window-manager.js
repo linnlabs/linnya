@@ -122,9 +122,9 @@ async function requestClosePreparationFailureDecision({ stage, intent, error }) 
 }
 
 function prepareRendererForClose() {
-  const targetWindow = readLiveMainWindow();
-  if (!targetWindow || targetWindow.webContents.isDestroyed()) {
-    // renderer 已经消失时没有可保存的页面状态；继续走 App owner 收口，不能留下无窗口命令。
+  const contents = readLiveMainWindow()?.webContents;
+  if (!contents || contents.isDestroyed() || contents.isCrashed()) {
+    // 崩溃会留下 WebContents 对象，但已结束的页面无法回应保存握手。
     return Promise.resolve();
   }
 
