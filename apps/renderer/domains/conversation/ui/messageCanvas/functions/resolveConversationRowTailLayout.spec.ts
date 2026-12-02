@@ -11,6 +11,7 @@ describe('resolveConversationRowTailLayout', () => {
     })).toEqual({
       ownsTailRegion: true,
       ownsTrailingStatus: true,
+      ownsRunDocumentChanges: false,
     });
   });
 
@@ -23,6 +24,7 @@ describe('resolveConversationRowTailLayout', () => {
     })).toEqual({
       ownsTailRegion: false,
       ownsTrailingStatus: false,
+      ownsRunDocumentChanges: false,
     });
   });
 
@@ -35,6 +37,7 @@ describe('resolveConversationRowTailLayout', () => {
     })).toEqual({
       ownsTailRegion: false,
       ownsTrailingStatus: false,
+      ownsRunDocumentChanges: false,
     });
   });
 
@@ -48,6 +51,7 @@ describe('resolveConversationRowTailLayout', () => {
     })).toEqual({
       ownsTailRegion: true,
       ownsTrailingStatus: false,
+      ownsRunDocumentChanges: true,
     });
     expect(resolveConversationRowTailLayout({
       isTurnEnd: false,
@@ -56,5 +60,27 @@ describe('resolveConversationRowTailLayout', () => {
       trailingStatusActive: false,
       hasRunDocumentChanges: true,
     }).ownsTailRegion).toBe(false);
+  });
+
+  it('运行暂停（状态行还在）时只显示状态行，运行结束后改动尾注才出现', () => {
+    const paused = {
+      isTurnEnd: true,
+      isLastRow: true,
+      hasAnswerActions: true,
+      trailingStatusActive: true,
+      hasRunDocumentChanges: true,
+    };
+    expect(resolveConversationRowTailLayout(paused)).toEqual({
+      ownsTailRegion: true,
+      ownsTrailingStatus: true,
+      ownsRunDocumentChanges: false,
+    });
+    expect(resolveConversationRowTailLayout({ ...paused, trailingStatusActive: false })).toEqual({
+      ownsTailRegion: true,
+      ownsTrailingStatus: false,
+      ownsRunDocumentChanges: true,
+    });
+    // 更早轮次不拥有状态行，照常列出自己的改动。
+    expect(resolveConversationRowTailLayout({ ...paused, isLastRow: false }).ownsRunDocumentChanges).toBe(true);
   });
 });

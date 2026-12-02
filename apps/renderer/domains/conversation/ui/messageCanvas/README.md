@@ -28,7 +28,7 @@ ConversationMessageCanvas
 trailing status，不能从 foreground store 反向推断生成态。
 
 tail 首行固定 42px。主时间线（`showsRunDocumentChanges`）在本轮结束后还会列出这轮运行改过的文档：
-尾注占首行左侧，展开的清单排在首行下方。没有回答的轮次（停止、失败）只要改过文档，也由 turn-end row 承载 tail。
+尾注占首行左侧，展开的清单排在首行下方。状态行还在（运行已暂停、等回答或等批准）时运行没有结束，尾注和清单等状态行释放后才出现，两者不在同一行叠放。没有回答的轮次（停止、失败）只要改过文档，也由 turn-end row 承载 tail。
 本轮用时不再写在 tail 里，而是由主时间线的终态折叠行“已工作 x 分 x 秒”承载，见
 [`features/turn-work-fold`](../../features/turn-work-fold/README.md)。画布只按 `kind` 渲染折叠行并转发
 `toggle-work-fold`，折叠规则与展开状态不属于画布。清单的数据、

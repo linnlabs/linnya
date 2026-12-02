@@ -35,7 +35,7 @@
       />
       <div class="conversation-visual-row__tail-line">
         <RunDocumentChangesNote
-          v-if="runChangesNote"
+          v-if="runChangesNote && tailLayout.ownsRunDocumentChanges"
           :note="runChangesNote"
           :expanded="runChanges.expanded.value"
           @toggle="runChanges.setExpanded(!runChanges.expanded.value)"
@@ -53,7 +53,7 @@
         />
       </div>
       <RunDocumentChangesList
-        v-if="runChangesNote && !runChangesNote.single && runChanges.expanded.value"
+        v-if="runChangesNote && tailLayout.ownsRunDocumentChanges && !runChangesNote.single && runChanges.expanded.value"
         :items="runChangesNote.items"
         :show-all="runChanges.showAll.value"
         :truncated="runChanges.list.value?.truncated ?? false"

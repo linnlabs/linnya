@@ -55,6 +55,8 @@
  * tail region 是最后一轮 actions / 运行状态行 / 改动清单的唯一几何 owner。
  * 首行固定 42px，子元素全部绝对定位，状态文字变化和 disabled actions 都不能改变虚拟行高度。
  * 本轮改了文档时，尾注占首行左侧，展开的清单排在首行下方。
+ * 尾注和运行状态行都贴左，不会同时出现：状态行还在时运行没结束，尾注要等它释放
+ * （规则在 resolveConversationRowTailLayout）。
  */
 .conversation-visual-row__tail {
   position: relative;
