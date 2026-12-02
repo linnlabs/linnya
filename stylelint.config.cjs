@@ -5,7 +5,7 @@ module.exports = {
     './scripts/stylelint/no-legacy-style-tokens.cjs',
   ],
   defaultSeverity: 'warning',
-  ignoreFiles: ['node_modules/**', 'dist/**', 'dist_build/**'],
+  ignoreFiles: ['**/node_modules/**', '**/dist/**', '**/dist_build/**', 'packages/plugins/mindmap/**'],
   overrides: [
     {
       files: ['**/*.vue'],

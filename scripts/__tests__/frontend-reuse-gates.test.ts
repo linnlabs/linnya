@@ -1,0 +1,339 @@
+import { execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ESLint } from 'eslint';
+import { describe, expect, it } from 'vitest';
+import baseConfig from '../../eslint.config.js';
+import {
+  FRONTEND_CANDIDATE_SCRIPT_RULES,
+  FRONTEND_CANDIDATE_TEMPLATE_RULES,
+  linnyaReusePlugin,
+} from '../eslint/linnyaReusePlugin.mjs';
+
+const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+
+function hasGitCommit(rev: string): boolean {
+  const res = spawnSync('git', ['rev-parse', '--verify', `${rev}^{commit}`], {
+    cwd: repositoryRoot,
+    stdio: 'ignore',
+  });
+  return res.status === 0;
+}
+
+function readGitBlob(rev: string, filePath: string): string {
+  return execFileSync('git', ['show', `${rev}:${filePath}`], {
+    cwd: repositoryRoot,
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+  });
+}
+
+describe('frontend shared-component reuse gates', () => {
+  const eslint = new ESLint({ cwd: repositoryRoot });
+
+  async function lintVirtualFile(relativePath: string, code: string) {
+    const [result] = await eslint.lintText(code, {
+      filePath: path.join(repositoryRoot, relativePath),
+    });
+    return result.messages;
+  }
+
+  it('catches hand-built listbox/option DOM, tippy imports, floating-ui imports, computeAnchoredPosition, and raw <select> in both Host and plugin renderer paths', async () => {
+    const handBuiltMenuCode = [
+      'export function mountCustomMenu(anchor: DOMRect): HTMLElement {',
+      "  const panel = document.createElement('div');",
+      "  panel.setAttribute('role', 'listbox');",
+      "  const option = document.createElement('button');",
+      "  option.setAttribute('role', 'option');",
+      '  panel.append(option);',
+      '  panel.style.top = `${anchor.bottom}px`;',
+      '  return panel;',
+      '}',
+      '',
+    ].join('\n');
+
+    for (const targetPath of [
+      'apps/renderer/domains/editor/features/document-references/ui/legacySuggestionMenuView.ts',
+      'packages/plugins/slides/src/renderer/ui/legacySuggestionMenuView.ts',
+    ]) {
+      const messages = await lintVirtualFile(targetPath, handBuiltMenuCode);
+      const roleErrors = messages.filter(m => m.ruleId === 'linnya-reuse/no-script-menu-roles');
+      expect(roleErrors).toHaveLength(2);
+      expect(roleErrors[0]?.message).toContain('CustomSelect');
+      expect(roleErrors[0]?.message).toContain('DropdownPanel');
+    }
+
+    const directRoleAssignmentCode = [
+      'export function assignMenuRole(node: HTMLElement): void {',
+      "  node.role = 'menu';",
+      '}',
+      '',
+    ].join('\n');
+    const assignmentMessages = await lintVirtualFile(
+      'packages/plugins/knowledge/src/renderer/ui/manualMenuRole.ts',
+      directRoleAssignmentCode,
+    );
+    expect(
+      assignmentMessages.some(
+        m => m.ruleId === 'linnya-reuse/no-script-menu-roles' && m.message.includes('CustomSelect'),
+      ),
+    ).toBe(true);
+
+    const tippyAndLowLevelPositionVue = [
+      '<template>',
+      '  <div class="menu-shell">',
+      '    <select v-model="selectedValue">',
+      '      <option value="a">A</option>',
+      '    </select>',
+      '  </div>',
+      '</template>',
+      '<script setup lang="ts">',
+      "import { ref } from 'vue';",
+      "import tippy from 'tippy.js';",
+      "import { computePosition } from '@floating-ui/dom';",
+      "import { computeAnchoredPosition } from '@linnya/renderer-ui';",
+      "const selectedValue = ref('a');",
+      'void tippy;',
+      'void computePosition;',
+      'void computeAnchoredPosition;',
+      '</script>',
+      '',
+    ].join('\n');
+
+    for (const targetPath of [
+      'apps/renderer/domains/editor/ui/LegacyMenuSurface.vue',
+      'packages/plugins/slides/src/renderer/ui/LegacyMenuSurface.vue',
+    ]) {
+      const messages = await lintVirtualFile(targetPath, tippyAndLowLevelPositionVue);
+      const ruleIds = new Set(messages.map(m => m.ruleId));
+
+      expect(ruleIds.has('linnya-reuse/no-tippy-import')).toBe(true);
+      expect(ruleIds.has('linnya-reuse/no-floating-ui-import')).toBe(true);
+      expect(ruleIds.has('linnya-reuse/no-compute-anchored-position')).toBe(true);
+      expect(ruleIds.has('linnya-reuse/no-native-select')).toBe(true);
+
+      const tippyMsg = messages.find(m => m.ruleId === 'linnya-reuse/no-tippy-import')?.message;
+      expect(tippyMsg).toContain('useAnchoredPosition');
+      expect(tippyMsg).toContain('SuggestionPopup');
+
+      const floatingMsg = messages.find(
+        m => m.ruleId === 'linnya-reuse/no-floating-ui-import',
+      )?.message;
+      expect(floatingMsg).toContain('useAnchoredPosition');
+
+      const anchoredMsg = messages.find(
+        m => m.ruleId === 'linnya-reuse/no-compute-anchored-position',
+      )?.message;
+      expect(anchoredMsg).toContain('useAnchoredPosition');
+
+      const selectMsg = messages.find(m => m.ruleId === 'linnya-reuse/no-native-select')?.message;
+      expect(selectMsg).toContain('CustomSelect');
+    }
+  });
+
+  it.skipIf(!hasGitCommit('a650745ba^'))(
+    'replays historical pre-fix suggestion menu implementations from git history and flags every bypass',
+    async () => {
+      const oldDocRefMenu = readGitBlob(
+        'a650745ba^',
+        'apps/renderer/domains/editor/features/document-references/ui/createDocumentReferenceSuggestionView.ts',
+      );
+      const docRefMessages = await lintVirtualFile(
+        'apps/renderer/domains/editor/features/document-references/ui/createDocumentReferenceSuggestionView.ts',
+        oldDocRefMenu,
+      );
+      const roleHits = docRefMessages.filter(m => m.ruleId === 'linnya-reuse/no-script-menu-roles');
+      expect(roleHits.length).toBeGreaterThanOrEqual(2);
+      expect(roleHits[0]?.message).toContain('CustomSelect');
+
+      const oldSlashMenu = readGitBlob(
+        'a650745ba^',
+        'apps/renderer/domains/editor/features/SlashMenu/extension/SlashMenuExtension.js',
+      );
+      const slashMessages = await lintVirtualFile(
+        'apps/renderer/domains/editor/features/SlashMenu/extension/SlashMenuExtension.js',
+        oldSlashMenu,
+      );
+      const tippyHits = slashMessages.filter(m => m.ruleId === 'linnya-reuse/no-tippy-import');
+      expect(tippyHits.length).toBeGreaterThanOrEqual(1);
+      expect(tippyHits[0]?.message).toContain('useAnchoredPosition');
+      expect(tippyHits[0]?.message).toContain('SuggestionPopup');
+    },
+  );
+
+  it('preserves core process-boundary no-restricted-imports alongside reuse import rules', async () => {
+    const code = [
+      '<template><div class="probe-box" /></template>',
+      '<script setup lang="ts">',
+      "import { spawn } from 'node:child_process';",
+      "import tippy from 'tippy.js';",
+      'void spawn;',
+      'void tippy;',
+      '</script>',
+      '',
+    ].join('\n');
+
+    const messages = await lintVirtualFile('apps/renderer/domains/editor/ui/ProcessProbe.vue', code);
+    expect(
+      messages.some(
+        m => m.ruleId === 'no-restricted-imports' && m.message.includes('preload/IPC'),
+      ),
+    ).toBe(true);
+    expect(messages.some(m => m.ruleId === 'linnya-reuse/no-tippy-import')).toBe(true);
+  });
+
+  it('allows documented @floating-ui/dom exceptions, SuggestionPopup, file/hidden inputs, component title props, and iframe title', async () => {
+    const realFilesToPass = [
+      'apps/renderer/domains/conversation/ui/message/components/citation/ConversationCitationPopover.vue',
+      'apps/renderer/domains/editor/features/document-references/ui/positionDocumentReferencePreview.ts',
+      'apps/renderer/domains/editor/shared/suggestion-popup/ui/SuggestionPopup.vue',
+      'apps/renderer/domains/editor/features/document-references/ui/DocumentReferenceSuggestionMenu.vue',
+      'packages/renderer-ui/src/features/anchored-position/composables/useAnchoredPosition.ts',
+    ];
+
+    const results = await eslint.lintFiles(
+      realFilesToPass.map(rel => path.join(repositoryRoot, rel)),
+    );
+    for (const res of results) {
+      expect(res.errorCount, `Unexpected ESLint error in ${res.filePath}`).toBe(0);
+      expect(res.warningCount, `Unexpected ESLint warning in ${res.filePath}`).toBe(0);
+    }
+
+    const legitimateControlsVue = [
+      '<template>',
+      '  <div class="legitimate-controls">',
+      '    <input type="file" accept=".pdf" />',
+      '    <input type="hidden" name="token" value="1" />',
+      '    <Modal :is-visible="open" title="模型设置" @close="open = false">',
+      '      <iframe title="内嵌文档预览" src="about:blank" />',
+      '    </Modal>',
+      '    <AlertDialog :is-visible="confirmOpen" :title="dialogTitle" message="确认删除？" />',
+      '  </div>',
+      '</template>',
+      '<script setup lang="ts">',
+      "import { ref } from 'vue';",
+      "import { AlertDialog, Modal } from '@linnya/renderer-ui';",
+      'const open = ref(false);',
+      'const confirmOpen = ref(false);',
+      "const dialogTitle = ref('删除确认');",
+      "const anchorNode = document.createElement('span');",
+      "anchorNode.setAttribute('role', 'link');",
+      'void anchorNode;',
+      '</script>',
+      '',
+    ].join('\n');
+
+    const defaultMessages = await lintVirtualFile(
+      'apps/renderer/domains/workspace/ui/LegitimateControlsSample.vue',
+      legitimateControlsVue,
+    );
+    expect(defaultMessages).toEqual([]);
+
+    // 即使启用观察期候选规则，文件上传框、隐藏域、组件 title prop 与 iframe title 也必须零误报。
+    const candidateEslint = new ESLint({
+      cwd: repositoryRoot,
+      overrideConfigFile: true,
+      overrideConfig: [
+        ...baseConfig,
+        {
+          files: ['apps/renderer/**/*.vue', 'packages/plugins/*/src/renderer/**/*.vue'],
+          plugins: { 'linnya-reuse': linnyaReusePlugin },
+          rules: {
+            ...FRONTEND_CANDIDATE_TEMPLATE_RULES,
+            ...FRONTEND_CANDIDATE_SCRIPT_RULES,
+          },
+        },
+      ],
+    });
+    const [candidateRes] = await candidateEslint.lintText(legitimateControlsVue, {
+      filePath: path.join(
+        repositoryRoot,
+        'apps/renderer/domains/workspace/ui/LegitimateControlsSample.vue',
+      ),
+    });
+    expect(candidateRes.messages).toEqual([]);
+  });
+
+  it('exits non-zero when running the real ESLint CLI or Stylelint CLI against a plugin renderer violation', () => {
+    const eslintBin = path.join(repositoryRoot, 'node_modules/eslint/bin/eslint.js');
+    const pluginViolationCode = [
+      '<template>',
+      '  <select><option value="1">One</option></select>',
+      '</template>',
+      '<script setup lang="ts">',
+      "import tippy from 'tippy.js';",
+      'void tippy;',
+      '</script>',
+      '',
+    ].join('\n');
+
+    const eslintRun = spawnSync(
+      process.execPath,
+      [
+        eslintBin,
+        '--max-warnings',
+        '0',
+        '--stdin',
+        '--stdin-filename',
+        'packages/plugins/slides/src/renderer/ui/PluginCliViolationProbe.vue',
+      ],
+      {
+        cwd: repositoryRoot,
+        input: pluginViolationCode,
+        encoding: 'utf8',
+      },
+    );
+    expect(eslintRun.status).toBe(1);
+    const eslintOutput = `${eslintRun.stdout}\n${eslintRun.stderr}`;
+    expect(eslintOutput).toContain('linnya-reuse/no-native-select');
+    expect(eslintOutput).toContain('CustomSelect');
+    expect(eslintOutput).toContain('linnya-reuse/no-tippy-import');
+    expect(eslintOutput).toContain('useAnchoredPosition');
+
+    const packageJson = JSON.parse(
+      fs.readFileSync(path.join(repositoryRoot, 'package.json'), 'utf8'),
+    ) as { readonly scripts?: Readonly<Record<string, string>> };
+    expect(packageJson.scripts?.['lint:style']).toContain(
+      'packages/plugins/*/src/renderer/**/*.{css,vue}',
+    );
+
+    const stylelintBin = path.join(repositoryRoot, 'node_modules/stylelint/bin/stylelint.mjs');
+    const stylelintRun = spawnSync(
+      process.execPath,
+      [
+        stylelintBin,
+        '--stdin-filename',
+        'packages/plugins/slides/src/renderer/ui/PluginRootHasViolation.css',
+      ],
+      {
+        cwd: repositoryRoot,
+        input: 'body:has(.slide-item) { color: var(--color-text-primary); }\n',
+        encoding: 'utf8',
+      },
+    );
+    expect(stylelintRun.status).not.toBe(0);
+    expect(`${stylelintRun.stdout}\n${stylelintRun.stderr}`).toContain('selector-disallowed-list');
+  });
+
+  it('keeps eslint-suppressions.json limited to the single legacy tippy consumer across all linnya-reuse rules', () => {
+    const suppressions = JSON.parse(
+      fs.readFileSync(path.join(repositoryRoot, 'eslint-suppressions.json'), 'utf8'),
+    ) as Readonly<Record<string, Readonly<Record<string, { readonly count: number }>>>>;
+
+    const reuseSuppressedEntries: Array<{ readonly file: string; readonly rules: string[] }> = [];
+    for (const [file, rulesObj] of Object.entries(suppressions)) {
+      const reuseRules = Object.keys(rulesObj).filter(ruleId => ruleId.startsWith('linnya-reuse/'));
+      if (reuseRules.length > 0) {
+        reuseSuppressedEntries.push({ file, rules: reuseRules });
+      }
+    }
+
+    expect(reuseSuppressedEntries).toEqual([
+      {
+        file: 'apps/renderer/domains/conversation/features/reference-mention/extension/ConversationReferenceSuggestionExtension.ts',
+        rules: ['linnya-reuse/no-tippy-import'],
+      },
+    ]);
+  });
+});

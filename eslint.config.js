@@ -4,6 +4,12 @@ import typescriptParser from '@typescript-eslint/parser';
 import vuePlugin from 'eslint-plugin-vue';
 import vueParser from 'vue-eslint-parser';
 import globals from 'globals';
+import {
+  FRONTEND_BLOCKING_FLOATING_UI_RULES,
+  FRONTEND_BLOCKING_SCRIPT_RULES,
+  FRONTEND_BLOCKING_TEMPLATE_RULES,
+  linnyaReusePlugin,
+} from './scripts/eslint/linnyaReusePlugin.mjs';
 
 const nodeGlobals = {
   ...globals.node,
@@ -43,6 +49,23 @@ const readSnapshot = ':not(MemberExpression[property.name="deferred"] > CallExpr
 const explicitWrite = ':not(MemberExpression[property.name="immediate"] > CallExpression.object)';
 const transactionTestFiles = ['**/__tests__/**', '**/testkit/**', '**/test-utils/**', '**/testing/**', '**/fixtures/**', '**/*.test.*', '**/*.spec.*'];
 const sqliteWriteMessage = '工作区写事务使用 createWorkspaceWriteTransaction；只读快照显式使用 deferred。';
+
+const rendererReuseConsumerFiles = [
+  'apps/renderer/**/*.{cjs,cts,js,mjs,mts,ts,tsx,vue}',
+  'packages/plugins/*/src/renderer/**/*.{cjs,cts,js,mjs,mts,ts,tsx,vue}',
+];
+const rendererReuseTestIgnores = [
+  'packages/plugins/mindmap/**',
+  '**/__tests__/**',
+  '**/__test__/**',
+  '**/__test-helpers__/**',
+  '**/test-utils/**',
+  '**/testkit/**',
+  '**/testing/**',
+  '**/fixtures/**',
+  '**/*.test.*',
+  '**/*.spec.*',
+];
 
 export default [
   {
@@ -191,6 +214,30 @@ export default [
         }))),
       ],
     },
+  },
+  {
+    files: rendererReuseConsumerFiles,
+    ignores: rendererReuseTestIgnores,
+    plugins: { 'linnya-reuse': linnyaReusePlugin },
+    rules: FRONTEND_BLOCKING_SCRIPT_RULES,
+  },
+  {
+    files: rendererReuseConsumerFiles,
+    ignores: [
+      ...rendererReuseTestIgnores,
+      // 带箭头的引用卡片需要 Floating UI arrow 中间件计算的箭头坐标，useAnchoredPosition 不覆盖箭头几何。
+      'apps/renderer/domains/conversation/ui/message/components/citation/ConversationCitationPopover.vue',
+      // ProseMirror NodeView 内的文档引用预览是命令式 DOM 浮层（不在 Vue 组件 setup 生命周期内），且需按帧读取 size 中间件的可用宽高。
+      'apps/renderer/domains/editor/features/document-references/ui/positionDocumentReferencePreview.ts',
+    ],
+    plugins: { 'linnya-reuse': linnyaReusePlugin },
+    rules: FRONTEND_BLOCKING_FLOATING_UI_RULES,
+  },
+  {
+    files: ['apps/renderer/**/*.vue', 'packages/plugins/*/src/renderer/**/*.vue'],
+    ignores: rendererReuseTestIgnores,
+    plugins: { 'linnya-reuse': linnyaReusePlugin },
+    rules: FRONTEND_BLOCKING_TEMPLATE_RULES,
   },
   {
     files: ['src/domains/**/*.{cjs,cts,js,mjs,mts,ts,tsx}'],

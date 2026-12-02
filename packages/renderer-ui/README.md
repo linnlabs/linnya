@@ -325,6 +325,19 @@ DropdownPanel 与 CustomSelect 主菜单复用包内唯一的 DropdownTransition
 
 不适用：悬浮提示走 `HoverTooltip` / `useHoverTooltipService`；子菜单由 `CustomSelect` 自己摆放；带箭头的引用卡片和 ProseMirror NodeView 里按帧跟随的文档引用预览直接使用 Floating UI，前者要箭头坐标，后者不在 Vue 组件里。新代码不要再手写“放在按钮下方、放不下翻上去、左右收进视口”。几何行为由 `pnpm run test:browser` 在真实 Chromium 里验证（jsdom 没有布局）。
 
+## 消费端复用检查与例外
+
+Host（`apps/renderer/**`）与官方插件（`packages/plugins/*/src/renderer/**`，不含测试与已退役目录）由静态门禁保护共享组件的唯一入口，完整家族映射见 [使用指南：组件家族与防绕行对照表](./docs/usage-guide.md#组件家族与防绕行对照表)：
+
+- **五条阻断 ESLint 规则**（定义于 `scripts/eslint/linnyaReusePlugin.mjs`，每条拥有独立 rule id）：
+  1. `linnya-reuse/no-tippy-import`：禁止导入 `tippy.js`，改用 `useAnchoredPosition`（编辑器内随光标弹出的建议菜单复用 [`SuggestionPopup`](../../apps/renderer/domains/editor/shared/suggestion-popup/ui/SuggestionPopup.vue) 组合 `CustomSelect`）。当前仅冻结 `ConversationReferenceSuggestionExtension.ts` 1 处历史存量于 `eslint-suppressions.json`，只减不增。
+  2. `linnya-reuse/no-floating-ui-import`：禁止在本包之外导入 `@floating-ui/*`，改用 `useAnchoredPosition`（坐标虚拟锚点配合 `createPointAnchor`）。仅两处真实非覆盖场景在 `eslint.config.js` 显式豁免：带箭头的对话引用卡片 `ConversationCitationPopover.vue`（需 Floating UI `arrow` 几何）与 ProseMirror NodeView 文档引用预览 `positionDocumentReferencePreview.ts`（不在 Vue 组件 setup 生命周期内，且需按帧消费 `size` 可用宽高）。
+  3. `linnya-reuse/no-script-menu-roles`：禁止脚本通过 `setAttribute('role', ...)` 或 `.role = ...` 手写 `listbox`、`option`、`menu`、`menuitem`，改用 `CustomSelect` 或 `DropdownPanel`（存量 0）。
+  4. `linnya-reuse/no-compute-anchored-position`：禁止在本包之外导入或调用底层 `computeAnchoredPosition`，统一使用 `useAnchoredPosition`（存量 0）。
+  5. `linnya-reuse/no-native-select`：禁止在 Vue `<template>` 中使用原生 `<select>`，改用 `CustomSelect`（存量 0）。
+- **插件样式覆盖**：`pnpm run lint:style` 的 Stylelint 检查同时覆盖 `apps/renderer/**/*.{css,vue}` 与 `packages/plugins/*/src/renderer/**/*.{css,vue}`，与 `guard:renderer-style-scale` 保持同一插件范围。
+- **只读候选清单诊断**：原生 `button` / `input`（排除 `type="file"` 与 `type="hidden"`） / `textarea`、静态 ARIA 角色、`Teleport`、视口尺寸读取、全局按键/指针监听、内联 `<svg>` 与新增 `@keyframes` 通过只读命令 `pnpm run diagnostic:reuse-candidates <baseRev> <headRev>` 统计全仓及新增 `.vue` 成对采用度与改动文件净增候选，不在补齐无视觉可交互热区出口前粗暴阻断合法原生用法。
+
 ## 边界
 
 包根和 UI feature 允许依赖 Vue public API、DOM/browser API、包内稳定切片和经审核的 browser-safe UI 依赖。
