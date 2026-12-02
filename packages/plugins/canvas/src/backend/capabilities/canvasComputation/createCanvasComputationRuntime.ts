@@ -50,7 +50,10 @@ export function createCanvasComputationRuntime(options: {
     if (!job) {
       const idleWorker = reusable;
       if (idleWorker) {
-        idleTimeout = setTimeout(() => retire(idleWorker), options.idleTimeoutMs ?? 5 * 60_000).unref();
+        idleTimeout = setTimeout(
+          () => retire(idleWorker),
+          options.idleTimeoutMs ?? 5 * 60_000
+        ).unref();
       }
       return;
     }
