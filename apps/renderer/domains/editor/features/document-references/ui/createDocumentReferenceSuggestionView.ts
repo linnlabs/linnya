@@ -1,10 +1,6 @@
 import type { DocumentReferenceUiPort } from '../definitions/documentReferenceUi';
 import type { DocumentReferenceCandidate } from '@app/schemas';
-
-function formatCandidatePath(rawPath: string): string {
-  const cleaned = rawPath.replace(/^workspace:\/*/i, '').trim();
-  return cleaned || rawPath;
-}
+import { readDocumentReferenceCandidateFolder } from '../functions/documentReferenceCandidatePresentation';
 
 export function createDocumentReferenceSuggestionView(port: Pick<DocumentReferenceUiPort, 'renderIcon'>) {
   let panel: HTMLElement | null = null;
@@ -31,16 +27,17 @@ export function createDocumentReferenceSuggestionView(port: Pick<DocumentReferen
       icon.className = 'document-reference-candidate-icon';
       icon.setAttribute('aria-hidden', 'true');
       disposeIcons.push(port.renderIcon(candidate.nodeType, icon));
-      const content = document.createElement('span');
-      content.className = 'document-reference-candidate-content';
       const title = document.createElement('span');
       title.className = 'document-reference-candidate-title';
       title.textContent = candidate.title;
-      const path = document.createElement('span');
-      path.className = 'document-reference-candidate-path';
-      path.textContent = formatCandidatePath(candidate.path);
-      content.append(title, path);
-      option.append(icon, content);
+      option.append(icon, title);
+      const folder = readDocumentReferenceCandidateFolder(candidate.path);
+      if (folder) {
+        const path = document.createElement('span');
+        path.className = 'document-reference-candidate-path';
+        path.textContent = folder;
+        option.append(path);
+      }
       option.addEventListener('mouseenter', () => {
         selected = index;
         syncSelected();
@@ -62,6 +59,8 @@ export function createDocumentReferenceSuggestionView(port: Pick<DocumentReferen
         : Math.max(margin, bounds.top - panelHeight - 6);
       panel.style.left = `${left}px`;
       panel.style.top = `${top}px`;
+      // 进场动画按实际展开方向：在光标上方时从下沿展开（与斜杠菜单同一套动画）。
+      panel.dataset.side = fitsBelow ? 'bottom' : 'top';
     }
   }
   function close() { clearIcons(); panel?.remove(); panel = null; selected = 0; }

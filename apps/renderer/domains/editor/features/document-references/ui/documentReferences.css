@@ -47,23 +47,39 @@
   font-size: var(--font-size-sm);
 }
 .document-reference-suggestions {
+  /* 外观与行高跟共享菜单（斜杠菜单、块菜单）一致：无描边、同一表面与阴影、28px 行。 */
   display: flex;
   flex-direction: column;
   gap: var(--space-0-5);
+  width: 20rem;
+  max-height: 336px;
   padding: var(--space-1);
+  border: none;
+  background: var(--color-bg-surface);
+  transform-origin: top left;
+  animation: editor-suggestion-popup-in-down var(--duration-short) var(--ease-enter);
+}
+.document-reference-suggestions[data-side='top'] {
+  transform-origin: bottom left;
+  animation-name: editor-suggestion-popup-in-up;
 }
 .document-reference-suggestions button {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: var(--space-2);
   width: 100%;
+  height: 28px;
+  padding: var(--space-1-5) var(--space-2-5);
   text-align: start;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: inherit;
-  padding: var(--space-1-5) var(--space-2);
+  font: inherit;
+  font-size: var(--font-size-body);
   cursor: pointer;
+  transition: background-color var(--duration-micro) var(--ease-standard);
 }
 .document-reference-suggestions [aria-selected='true'] {
   background: var(--color-bg-hover);
@@ -80,24 +96,23 @@
   width: 100%;
   height: 100%;
 }
-.document-reference-candidate-content {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-direction: column;
-}
+/* 名字优先占位；文件夹在右侧淡色显示，空间不够时先截断文件夹。 */
 .document-reference-candidate-title {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
-  font-size: var(--font-size-body);
-  font-weight: var(--font-weight-medium);
   color: var(--color-text-primary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .document-reference-candidate-path {
+  flex: 1 1 0;
+  min-width: 3em;
+  margin-left: auto;
   overflow: hidden;
   font-size: var(--font-size-xs);
   color: var(--color-text-tertiary);
+  text-align: end;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -1,5 +1,11 @@
 .slash-menu-wrapper {
-  animation: slash-menu-view-fade-in var(--duration-short) var(--ease-enter);
+  transform-origin: top left;
+  animation: editor-suggestion-popup-in-down var(--duration-short) var(--ease-enter);
+}
+
+.tippy-box[data-placement^='top'] .slash-menu-wrapper {
+  transform-origin: bottom left;
+  animation-name: editor-suggestion-popup-in-up;
 }
 
 /* 斜杠菜单条目多，保留滚动；比通用列表的 240px 高一些，一屏能看到一组常用块。 */
@@ -18,16 +24,4 @@
   color: var(--color-text-tertiary);
   font-size: var(--font-size-body);
   text-align: center;
-}
-
-@keyframes slash-menu-view-fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(-8px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
