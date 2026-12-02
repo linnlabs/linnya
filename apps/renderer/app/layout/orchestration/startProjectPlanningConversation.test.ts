@@ -45,6 +45,7 @@ describe('startProjectPlanningConversation', () => {
     expect(send).toHaveBeenCalledWith(
       'layout.projectPlanning.initialMessageWithDescription:{"projectName":"Demo","projectDescription":"Reduce churn"}',
       { id: 'project-1', name: 'Demo', description: 'Reduce churn' },
+      expect.any(Function),
     );
   });
 
@@ -63,5 +64,30 @@ describe('startProjectPlanningConversation', () => {
     await expect(startProjectPlanningConversation(input)).rejects.toThrow('persist failed');
 
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('reports planning as started once the first message is accepted, without waiting for the reply to finish', async () => {
+    const { input, send } = createInput('');
+    // 回复一直没写完：发送的返回值迟迟不来。
+    send.mockImplementationOnce((_text, _project, onAccepted) => {
+      onAccepted();
+      return new Promise<boolean>(() => undefined);
+    });
+
+    await expect(startProjectPlanningConversation(input)).resolves.toBe(true);
+  });
+
+  it('reports planning as not started when the turn ends without the message being accepted', async () => {
+    const { input, send } = createInput('');
+    send.mockResolvedValueOnce(false);
+
+    await expect(startProjectPlanningConversation(input)).resolves.toBe(false);
+  });
+
+  it('passes a send failure on to the caller', async () => {
+    const { input, send } = createInput('');
+    send.mockRejectedValueOnce(new Error('send failed'));
+
+    await expect(startProjectPlanningConversation(input)).rejects.toThrow('send failed');
   });
 });

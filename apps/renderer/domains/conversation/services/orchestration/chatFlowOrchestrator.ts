@@ -166,6 +166,11 @@ export function useChatFlowOrchestrator(orchestratorOptions: {
     userMessage: UserMessageContent,
     options: ChatFlowSendMessageOptions = {},
     imageSubmission?: ConversationImageDraftSubmissionSnapshot,
+    /**
+     * 本次发送的回调。返回值要等整轮回复结束才有；只关心“消息发出去了没有”的调用方
+     * （例如项目初始化的开始提示）用 onUserMessageCommitted，在用户消息被接受时就能得到通知。
+     */
+    hooks: { readonly onUserMessageCommitted?: () => void } = {},
   ) => {
     console.log('[ChatFlowOrchestrator] sendChatMessage invoked', {
       promptLength: userMessage.text.length,
@@ -233,6 +238,7 @@ export function useChatFlowOrchestrator(orchestratorOptions: {
         });
         touchConversationHistoryTimestamp(conversationId, committedMessage.timestamp);
         orchestratorOptions.onUserMessageCommitted?.();
+        hooks.onUserMessageCommitted?.();
       },
     });
 
