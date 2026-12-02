@@ -2,6 +2,15 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.19.0 - 2026-12-02
+
+- 新增图标 `HistoryAddIcon`（记录一个版本），以及八种图表类型各自的图标：`ChartBarIcon`、`ChartLineIcon`、`ChartAreaIcon`、`ChartPieIcon`、`ChartDoughnutIcon`、`ChartScatterIcon`、`ChartRadarIcon`、`ChartComboIcon`。母版都在设计库，规格与既有图标相同。
+- `CustomSelect` 选项标签的原生 `title` 只在悬停时标签确实被省略号截断才出现。此前开启省略（`optionLabelOverflow` 不为 `visible`）后，每个选项悬停一会儿都会再弹一遍同样的名字。`showOptionLabelTooltip` 的含义不变，关掉后截断的选项也没有提示。信息面板（`isPanel`）的值会换行完整显示，不再拿值本身当 `title`，只保留调用方给出的 `title` 补充说明。
+- 菜单与下拉选项前的图标从 14px 改为 16px，带图标的行收窄行首内边距，图形与纯文字行的文字起点对齐。
+- 新增可选属性：`CustomSelect` 的 `autoFocusOption`（打开时是否把焦点移入首项，默认 `true`）与 `restoreFocusOnClose`（关闭后是否把焦点还给触发器，默认 `true`）；`useAnchoredPosition` / `computeAnchoredPosition` 的 `boundary`（约束翻转与平移的边界元素）。
+- 动作菜单（`semanticRole="menu"`）的父项不再因子项被选中而标成选中；选值列表的行为不变。
+- 现有 `^3.0.0` 插件保持兼容。
+
 ## 3.18.0 - 2026-11-27
 
 - `LinnyaLoadingIcon` 删除“光流”动态：`activity="processing"` 弃用，显示与 `thinking` 相同的摇曳（根节点 `data-state` 为 `thinking`），下一个 major 删除这个取值；默认 `activity` 从 `processing` 改为 `thinking`，不传时显示摇曳。转写、翻译、审阅等处理已有材料的位置随之改为摇曳。光流专用的 30% 浅色底、亮带遮罩与 `linnya-ui-icon-flow` 关键帧一并删除；减少动态效果时直接停住部件，仍是完整实色标识。摇曳、生长的每一帧不变。

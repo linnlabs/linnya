@@ -354,7 +354,7 @@ describe('CustomSelect 子菜单交互与定位', () => {
       .toContain('linnya-dropdown-up-enter-active');
   });
 
-  it('长选项默认省略，并仅在真实溢出时于 hover 中滚动到末尾', async () => {
+  it('长选项默认省略，仅在真实溢出时于 hover 中滚动到末尾并给出完整文字提示', async () => {
     const mounted = mountOverflowingLabelSelect();
     mountedSelects.push(mounted);
 
@@ -377,16 +377,20 @@ describe('CustomSelect 子菜单交互与定位', () => {
       throw new Error('Model option label not found');
     }
     expect(label.classList).toContain('linnya-ui-select-menu-option-label--ellipsis');
-    expect(label.title).toBe('这是一个长度明显超过子菜单可用宽度的模型名称');
+    // 文字完整可见：悬停既不滚动，也不弹出一遍同样的字。
     modelOption.dispatchEvent(new MouseEvent('mouseenter'));
+    await flushRendering();
     expect(label.classList).not.toContain('linnya-ui-select-menu-option-label--scrolling');
+    expect(label.title).toBe('');
 
     Object.defineProperties(labelText, {
       scrollWidth: { configurable: true, value: 300 },
       clientWidth: { configurable: true, value: 120 },
     });
     modelOption.dispatchEvent(new MouseEvent('mouseenter'));
+    await flushRendering();
 
+    expect(label.title).toBe('这是一个长度明显超过子菜单可用宽度的模型名称');
     expect(label.classList).toContain('linnya-ui-select-menu-option-label--scrolling');
     expect(label.style.getPropertyValue('--linnya-ui-select-menu-label-scroll-distance'))
       .toBe('180px');
@@ -409,8 +413,21 @@ describe('CustomSelect 子菜单交互与定位', () => {
     provider.dispatchEvent(new MouseEvent('mouseenter'));
     await flushRendering();
 
-    const label = document.body.querySelector('.custom-select__submenu .option-label');
-    if (!(label instanceof HTMLElement)) throw new Error('Model option label not found');
+    const modelOption = document.body.querySelector('.custom-select__submenu .select-option');
+    const label = modelOption?.querySelector('.option-label');
+    const labelText = modelOption?.querySelector('.linnya-ui-select-menu-option-label-text');
+    if (!(modelOption instanceof HTMLButtonElement)) throw new Error('Model option not found');
+    if (!(label instanceof HTMLElement) || !(labelText instanceof HTMLElement)) {
+      throw new Error('Model option label not found');
+    }
+    Object.defineProperties(labelText, {
+      scrollWidth: { configurable: true, value: 300 },
+      clientWidth: { configurable: true, value: 120 },
+    });
+    modelOption.dispatchEvent(new MouseEvent('mouseenter'));
+    await flushRendering();
+
+    expect(label.classList).toContain('linnya-ui-select-menu-option-label--scrolling');
     expect(label.title).toBe('');
   });
 
