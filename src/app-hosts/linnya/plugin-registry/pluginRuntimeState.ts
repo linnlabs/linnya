@@ -1,3 +1,4 @@
+import { PLUGIN_PENDING_UPGRADE_SCHEMA } from '../../../features/plugins/infrastructure/sqlite/plugin-state.schema';
 import type Database from 'better-sqlite3';
 import type { PluginId } from '@app/schemas';
 
@@ -55,7 +56,8 @@ function getDatabaseRuntimeState(pluginId: PluginId): PluginRuntimeState {
     }
 
     const enabledRow = db
-      .prepare('SELECT plugin_id FROM enabled_plugins WHERE plugin_id = ?')
+      .prepare(`SELECT plugin_id FROM enabled_plugins WHERE plugin_id = ?
+        AND plugin_id NOT IN (SELECT plugin_id FROM plugin_pending_upgrades)`)
       .get(pluginId) as { readonly plugin_id: string } | undefined;
     return enabledRow ? 'enabled' : 'disabled';
   } catch (error) {
@@ -74,6 +76,7 @@ function listDatabaseEnabledPluginIds(): ReadonlySet<PluginId> {
         INNER JOIN installed_plugins
           ON installed_plugins.plugin_id = enabled_plugins.plugin_id
         WHERE installed_plugins.installed = 1
+          AND enabled_plugins.plugin_id NOT IN (SELECT plugin_id FROM plugin_pending_upgrades)
       `)
       .all() as Array<{ readonly plugin_id: string }>;
     return new Set(rows.map((row) => row.plugin_id));
@@ -86,7 +89,14 @@ export function setPluginRuntimeDatabase(db: Database.Database): void {
   if (runtimeDatabase && runtimeDatabase !== db) {
     throw new Error('[plugin-runtime-state] 插件运行态数据库已注入，不能被另一个 Database 实例覆盖');
   }
+  db.exec(PLUGIN_PENDING_UPGRADE_SCHEMA);
   runtimeDatabase = db;
+}
+
+/** 注册表重建时也应跳过暂存期间的旧代码。数据库注入前由启动编排传入已对账的集合。 */
+export function listRuntimePendingPluginUpgrades(): ReadonlySet<PluginId> {
+  const pending = runtimeDatabase?.prepare<[], { plugin_id: string }>('SELECT plugin_id FROM plugin_pending_upgrades').all() ?? [];
+  return new Set(pending.map(row => row.plugin_id));
 }
 
 export function isPluginRuntimeDatabaseReady(): boolean {

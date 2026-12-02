@@ -27,6 +27,13 @@ export const PLUGIN_INSTALLATION_STATE_SCHEMA = `
   );
 `;
 
+export const PLUGIN_PENDING_UPGRADE_SCHEMA = `
+  CREATE TABLE IF NOT EXISTS plugin_pending_upgrades (
+    plugin_id TEXT PRIMARY KEY REFERENCES installed_plugins(plugin_id) ON DELETE CASCADE,
+    version TEXT NOT NULL
+  );
+`;
+
 export const PLUGIN_ACTIVE_VERSION_SCHEMA = `
   CREATE TABLE IF NOT EXISTS plugin_active_versions (
     plugin_id        TEXT PRIMARY KEY,
@@ -58,6 +65,7 @@ export const PLUGIN_CLEANUP_SCHEMA = `
 export const PLUGIN_PLATFORM_STATE_SCHEMAS = [
   PLUGIN_INSTALLATION_STATE_SCHEMA,
   PLUGIN_ACTIVE_VERSION_SCHEMA,
+  PLUGIN_PENDING_UPGRADE_SCHEMA,
   PLUGIN_CLEANUP_SCHEMA,
   `CREATE TABLE IF NOT EXISTS plugin_purged_citation_sources (
     source_slot TEXT NOT NULL,

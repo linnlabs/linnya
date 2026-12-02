@@ -47,6 +47,7 @@ export interface ActivatePluginVersionOptions {
   readonly userPluginRoot: string;
   readonly pluginId: PluginId;
   readonly version: string;
+  readonly retainRollbackVersion?: boolean;
   readonly expectedPreviousVersion?: string | null;
 }
 
@@ -182,18 +183,19 @@ export function activatePluginVersion(options: ActivatePluginVersionOptions): Ac
     }
     const previousVersion = prepared.previousVersion;
     assertExpectedPreviousVersion(options.expectedPreviousVersion, previousVersion);
+    const rollbackVersion = options.retainRollbackVersion === false ? null : previousVersion;
     syncActivePluginPointer({
       userPluginRoot: options.userPluginRoot,
       pluginId: options.pluginId,
       version: options.version,
-      previousVersion,
+      previousVersion: rollbackVersion,
     });
     pruneInactivePluginVersions(options.userPluginRoot, options.pluginId, [options.version, ...(previousVersion ? [previousVersion] : [])]);
     return {
       status: 'activated',
       pluginId: options.pluginId,
       version: options.version,
-      previousVersion,
+      previousVersion: rollbackVersion,
     };
   } catch (error) {
     return {

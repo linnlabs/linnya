@@ -7,13 +7,14 @@ import type { PluginCoreAgentTool } from '@app/schemas/plugins/manifest';
 import { admitProductPluginTools, getProductPluginTools } from '../productPluginTools';
 import { decorateCitationSequenceToolContext } from '../../adapters/tools/citationSequenceToolContextDecorator';
 import { decorateCitationRefAllocatorToolContext } from '../../adapters/tools/citationRefAllocatorToolContextDecorator';
+import { activatePendingRemoteUpgrades } from './activatePendingRemoteUpgrades';
 import { platformBackendPlugin } from './platform.backend';
 import { type PluginId, type PluginMeta } from '@app/schemas';
 import type { PluginBackendContribution } from '../types';
 import type { BackendPluginSkillResourceRootRegistration } from '../registry';
 import type Database from 'better-sqlite3';
 import path from 'node:path';
-import { getRuntimeEnabledPluginIds } from '../pluginRuntimeState';
+import { getRuntimeEnabledPluginIds, listRuntimePendingPluginUpgrades } from '../pluginRuntimeState';
 import { pluginDiagnostics } from '../diagnostics';
 import { isTrustedBackendAssembly } from '../backendAssemblyTrust';
 import { requestsKnowledgeResources } from '../knowledgeResourceOwnership';
@@ -102,6 +103,7 @@ function registerDiskBackendPlugins(options: {
   readonly directPluginDirs?: readonly string[];
   readonly trustedDirectPluginDirs?: readonly string[];
   readonly trustedBundledPluginIds?: ReadonlySet<PluginId>;
+  readonly withheld: ReadonlySet<PluginId>;
   readonly onActiveRollback?: (params: {
     readonly pluginId: PluginId;
     readonly failedVersion: string;
@@ -112,6 +114,7 @@ function registerDiskBackendPlugins(options: {
     pluginRoot: process.env.LINNYA_PLUGIN_ROOT,
     directPluginDirs: options.directPluginDirs ?? readDirectPluginDirsFromEnv(),
     appVersion: options.applicationVersion,
+    excludedActiveIds: options.withheld,
     onActiveRollback: options.onActiveRollback,
   });
 
@@ -122,6 +125,7 @@ function registerDiskBackendPlugins(options: {
   const trustedCatalogKeys = identity ? resolveTrustedPluginCatalogKeys({ identity, env: process.env }) : null;
   for (const item of loaded) {
     const manifest = item.manifest;
+    if (options.withheld.has(manifest.id)) continue;
     if (manifest.applicationSurfaceSlot || requestsKnowledgeResources(manifest)) {
       // 旧版迁移回滚只保留安装事实。旧 artifact 如果不能取得当前装配授权，
       // 不登记其工具、页面及资源，避免执行旧版 activate 后才拒绝并阻断整个 App。
@@ -212,6 +216,7 @@ export function ensureBuiltinBackendPluginsRegistered(
   options: {
     readonly applicationVersion?: string;
     readonly requireComplete?: boolean;
+    readonly withheld?: ReadonlySet<PluginId>;
     readonly onActiveRollback?: (params: {
       readonly pluginId: PluginId;
       readonly failedVersion: string;
@@ -254,6 +259,7 @@ export function ensureBuiltinBackendPluginsRegistered(
     directPluginDirs,
     trustedDirectPluginDirs: backendDirectPluginDirs,
     trustedBundledPluginIds,
+    withheld: options.withheld ?? listRuntimePendingPluginUpgrades(),
     onActiveRollback: options.onActiveRollback,
   });
   registrationPhase = 'complete';
@@ -367,7 +373,8 @@ function latestMigrationVersion(migrations: readonly { readonly version: number 
 
 function activateStagedBundledPluginVersions(
   db: Database.Database,
-  applicationVersion: string
+  applicationVersion: string,
+  withheld: ReadonlySet<PluginId>
 ): void {
   const bundledPluginRoot =
     process.env.LINNYA_RESOLVED_BUNDLED_PLUGIN_ROOT ?? process.env.LINNYA_BUNDLED_PLUGIN_ROOT;
@@ -405,6 +412,7 @@ function activateStagedBundledPluginVersions(
   stateService.ensureBuiltinInstalled([platformBackendPlugin.meta]);
   let activatedAny = false;
   for (const candidate of candidates) {
+    if (withheld.has(candidate.pluginId)) continue;
     const previousRecord = stateService.getInstalledRecord(candidate.pluginId);
     const wasEnabled = new Set(stateService.getEnabledIds()).has(candidate.pluginId);
     const loaded = loadBackendPluginsFromDisk({
@@ -482,6 +490,7 @@ export function bootstrapBuiltinPluginLifecycle(
 ): void {
   // 先续做已提交的激活，再选择本次启动的更新；不能让较新的随包版本跳过未收尾的上一笔安装。
   const userPluginRoot = process.env.LINNYA_PLUGIN_ROOT;
+  let withheld = new Set<PluginId>();
   if (userPluginRoot) {
     // 卸载的 SQLite 意图已提交但文件尚未收尾时，必须先清除残留版本，不能让 loader 装回。
     if (reconcileCommittedPluginUninstalls({
@@ -491,6 +500,9 @@ export function bootstrapBuiltinPluginLifecycle(
         level: 'error', pluginId, capability: null, message: `插件卸载启动收尾失败: ${message}`,
       }),
     })) resetBackendPluginRegistrationForRuntimeChange();
+    const resumed = activatePendingRemoteUpgrades(db, userPluginRoot, applicationVersion);
+    withheld = resumed.withheld;
+    if (resumed.attempted) resetBackendPluginRegistrationForRuntimeChange();
     reconcilePluginActiveVersions({
       db,
       userPluginRoot,
@@ -504,10 +516,11 @@ export function bootstrapBuiltinPluginLifecycle(
     });
   }
   // 随包 seed 只复制版本目录；写 active.json 前必须先通过迁移。
-  activateStagedBundledPluginVersions(db, applicationVersion);
+  activateStagedBundledPluginVersions(db, applicationVersion, withheld);
   ensureBuiltinBackendPluginsRegistered({
     applicationVersion,
     requireComplete: true,
+    withheld,
     onActiveRollback: ({ pluginId, toVersion }) => {
       new PluginActiveVersionService(db).markActive({
         pluginId,

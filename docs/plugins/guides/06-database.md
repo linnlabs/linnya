@@ -23,6 +23,7 @@
 - manifest 的 `migrations` 字段只声明版本和说明；真正的 `up` 实现在 backend contribution 的 `pluginMigrations`。
 - `PluginMigrationRunner` 在一个事务里执行所有 pending migrations，并更新 `plugin_migrations` 与 `installed_plugins.schema_version`。
 - `PluginUpgradeRunner` 在插件版本变化或存在 pending migration 时，按 `ownedTables` 创建同库数据快照；事务成功后丢弃快照，失败回滚。
+- 只有旧后端真实查询、写入及重放均通过对照，才在迁移定义中填写最低兼容服务版本 `compatibleFromBackendVersion`。省略时，正在服务的插件等重启后执行该迁移。跳版本升级按每一步及实际驻留版本判断。
 - 迁移 `up` 应尽量幂等，覆盖老库收养、新库首建和重启恢复。
 - 事后插件化迁移允许使用 `CREATE TABLE IF NOT EXISTS` 同时覆盖缺表建表和老库收养；确认插件 lifecycle 在首次业务访问前执行后，必须退役对应 host schema provider，避免双真源漂移。
 - `ownedTables` 声明必须与迁移真实建出的表一致，并有契约测试比对；声明表不存在时升级备份会 fail-fast，防止数据归属契约漂移被静默跳过。

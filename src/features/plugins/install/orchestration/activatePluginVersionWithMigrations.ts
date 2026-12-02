@@ -152,12 +152,13 @@ export function migratePluginVersionForActivation(
 export function activateMigratedPluginVersion(
   options: Pick<ActivatePluginVersionWithMigrationsOptions, 'db' | 'userPluginRoot' | 'pluginId' | 'version'>,
   migrated: MigratedPluginVersion,
+  retainRollbackVersion = true,
 ): ActivatePluginVersionWithMigrationsResult {
   const { db, userPluginRoot, pluginId, version } = options;
   const { previousVersion, migrationResult } = migrated;
   const activeVersionService = new PluginActiveVersionService(db);
   const activationResult = activatePluginVersion({
-    userPluginRoot, pluginId, version, expectedPreviousVersion: previousVersion,
+    userPluginRoot, pluginId, version, expectedPreviousVersion: previousVersion, retainRollbackVersion,
   });
   if (activationResult.status === 'failed') {
     activeVersionService.markFailed({ pluginId, activeVersion: version, previousVersion, error: activationResult.error });

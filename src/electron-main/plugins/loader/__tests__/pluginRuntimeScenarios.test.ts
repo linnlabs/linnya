@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import JSZip from 'jszip';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { activatePluginVersionWithMigrations } from '../../../../features/plugins/install/orchestration/activatePluginVersionWithMigrations';
 import { installPluginUpdateFromRemote } from '../../../../features/plugins/install/orchestration/installPluginUpdate';
@@ -28,6 +28,11 @@ import { loadBackendPluginsFromDisk } from '../diskPluginLoader';
 import { listRendererPluginEntriesFromLayout } from '../rendererPluginEntries';
 import { seedBundledPlugins } from '../pluginRuntimeBootstrap';
 import { listOfficialPluginReleaseTargetIds } from '../../../../../scripts/release/plugin-release-targets.mjs';
+
+import { activatePendingRemoteUpgrades } from '../../../../app-hosts/linnya/plugin-registry/builtin/activatePendingRemoteUpgrades';
+import * as trust from '../../../../app-hosts/linnya/plugin-registry/pluginAssemblyTrust';
+import * as identity from '../../../../shared/distribution-identity';
+import { PluginActiveVersionService } from '../../../../features/plugins/infrastructure/sqlite/plugin-active-version.service';
 
 const latestUrl = 'https://download.linnya.com/plugins/mindmap/latest.json';
 const artifactUrl = 'https://download.linnya.com/plugins/mindmap/mindmap-1.1.0.zip';
@@ -265,6 +270,55 @@ afterEach(() => {
 });
 
 describe('plugin runtime loading scenarios', () => {
+  it.each(['migration', 'pointer'] as const)('待重启升级在 %s 失败时保留配套的代码与数据，指针可在下次启动续做', fault => {
+    const root = makeTempRoot();
+    const db = createPluginStateDatabase();
+    const versions = new PluginActiveVersionService(db);
+    const next = '1.1.0';
+    writePluginArtifact(path.join(root, 'mindmap/1.0.0'), 'mindmap', '1.0.0');
+    const source = createBackendContributionSource('mindmap', next).replace(
+      "{ version: 1, description: 'baseline', up: function () {} },",
+      `{ version: 1, description: 'baseline', up() {} },
+       { version: 2, description: 'rename', up(db) {
+          db.exec('ALTER TABLE plugin_owned RENAME COLUMN value TO renamed');
+          ${fault === 'migration' ? "throw new Error('fixture migration rejected')" : ''}
+       } },`
+    );
+    writePluginArtifact(path.join(root, 'mindmap', next), 'mindmap', next, source);
+    writeJson(path.join(root, 'mindmap/active.json'), { version: '1.0.0' });
+    versions.stageUpgrade('mindmap', next);
+    db.prepare("INSERT INTO plugin_owned (id,value) VALUES ('original','preserved')").run();
+    // 本例隔离签名准入，只注入本地制品与落盘故障。签名链由桌面商店端到端覆盖。
+    vi.spyOn(identity, 'readInstalledDistributionIdentity').mockReturnValue(identity.createSourceDistributionIdentity());
+    vi.spyOn(trust, 'matchesCatalogInstall').mockReturnValue(true);
+    const rename = fs.renameSync;
+    const pointer = vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+      if (fault === 'pointer' && to === path.join(root, 'mindmap/active.json')) throw new Error('fixture pointer unavailable');
+      rename(from, to);
+    });
+    try {
+      const result = activatePendingRemoteUpgrades(db, root, '0.0.38');
+      expect(JSON.parse(fs.readFileSync(path.join(root, 'mindmap/active.json'), 'utf8')).version).toBe('1.0.0');
+      if (fault === 'migration') {
+        expect(result.withheld.size).toBe(0);
+        expect(versions.listPendingUpgrades()).toEqual([]);
+        expect(db.prepare("SELECT value FROM plugin_owned WHERE id='original'").pluck().get()).toBe('preserved');
+        expect(db.prepare("SELECT version FROM installed_plugins WHERE plugin_id='mindmap'").pluck().get()).toBe('1.0.0');
+      } else {
+        expect(result.withheld.has('mindmap')).toBe(true);
+        expect(db.prepare("SELECT renamed FROM plugin_owned WHERE id='original'").pluck().get()).toBe('preserved');
+        pointer.mockRestore();
+        expect(activatePendingRemoteUpgrades(db, root, '0.0.38').withheld.size).toBe(0);
+        expect(versions.listPendingUpgrades()).toEqual([]);
+        expect(JSON.parse(fs.readFileSync(path.join(root, 'mindmap/active.json'), 'utf8'))).toEqual({ version: next });
+        expect(db.prepare("SELECT count(*) FROM plugin_migrations WHERE plugin_id='mindmap' AND version=2").pluck().get()).toBe(1);
+      }
+    } finally {
+      vi.restoreAllMocks();
+      db.close();
+    }
+  });
+
   it('预置 seed 覆盖所有官方插件 release target，避免某个插件只进 known meta 不进 artifact 生命周期', () => {
     const tempRoot = makeTempRoot();
     const bundledPluginRoot = path.join(tempRoot, 'bundled');

@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 import type { PluginId } from '@app/schemas';
-import { PLUGIN_ACTIVE_VERSION_SCHEMA } from './plugin-state.schema';
+import { PLUGIN_ACTIVE_VERSION_SCHEMA, PLUGIN_PENDING_UPGRADE_SCHEMA } from './plugin-state.schema';
 
 export type PluginActiveVersionStatus = 'activating' | 'active' | 'failed';
 
@@ -24,6 +24,7 @@ export interface PluginActiveVersionRecord {
 
 export function ensurePluginActiveVersionTable(db: Database.Database): void {
   db.exec(PLUGIN_ACTIVE_VERSION_SCHEMA);
+  db.exec(PLUGIN_PENDING_UPGRADE_SCHEMA);
 }
 
 export class PluginActiveVersionService {
@@ -53,7 +54,22 @@ export class PluginActiveVersionService {
     return rows.map(toRecord);
   }
 
+  listPendingUpgrades() {
+    return this.db.prepare<[], { pluginId: PluginId; version: string }>(
+      'SELECT plugin_id AS pluginId, version FROM plugin_pending_upgrades ORDER BY plugin_id'
+    ).all();
+  }
+
+  stageUpgrade(pluginId: PluginId, version: string): void {
+    this.db.prepare('INSERT INTO plugin_pending_upgrades (plugin_id, version) VALUES (?, ?)').run(pluginId, version);
+  }
+
+  clearPendingUpgrade(pluginId: PluginId): void {
+    this.db.prepare('DELETE FROM plugin_pending_upgrades WHERE plugin_id = ?').run(pluginId);
+  }
+
   removeRecord(pluginId: PluginId): void {
+    this.clearPendingUpgrade(pluginId);
     this.db.prepare('DELETE FROM plugin_active_versions WHERE plugin_id = ?').run(pluginId);
   }
 

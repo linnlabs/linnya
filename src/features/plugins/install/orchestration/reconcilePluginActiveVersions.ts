@@ -36,7 +36,10 @@ export function reconcilePluginActiveVersions(
   const state = new PluginStateService(options.db);
   const results: ReconcilePluginActiveVersionResult[] = [];
 
+  const pending = new Set(service.listPendingUpgrades().map(row => row.pluginId));
   for (const record of service.listRecords()) {
+    // 跨不兼容 schema 的指针由其启动迁移续做，普通对账不能把旧版写回。
+    if (pending.has(record.pluginId)) continue;
     try {
       const activePointer = readActivePluginPointer(options.userPluginRoot, record.pluginId);
       if (

@@ -17,5 +17,7 @@ export interface PluginMigrationDatabase {
 export interface PluginMigrationDefinition {
   readonly version: number;
   readonly description: string;
+  /** 已验证可读写迁移后数据的最低旧后端版本；省略表示只可在旧后端退出后迁移。 */
+  readonly compatibleFromBackendVersion?: string;
   readonly up: (db: PluginMigrationDatabase) => void;
 }

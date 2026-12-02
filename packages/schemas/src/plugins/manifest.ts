@@ -103,6 +103,7 @@ export interface PluginStateView {
   runtimeUnavailable?: true;
   /** 已安装并激活、但当前进程仍运行旧版本（更新后需重启才完全生效）时的已安装版本；meta.version 仍是运行中的版本。 */
   pendingRestartVersion?: string;
+  awaitingMigration?: boolean;
   /** disabled/missing 或操作失败时给设置页展示的人类可读原因；missing 时用于区分从未安装与用户主动卸载。 */
   reason?: string;
   data?: PluginDataSummary;
@@ -165,6 +166,7 @@ export type PluginRemoteUpdateCheckResult =
     };
 
 export type PluginRemoteInstallResult =
+  | { status: 'awaiting-restart'; pluginId: PluginId; version: string; restartRequired: true }
   | {
       status: 'installed';
       pluginId: PluginId;

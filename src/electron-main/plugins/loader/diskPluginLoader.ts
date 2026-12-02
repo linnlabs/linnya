@@ -17,6 +17,7 @@ import {
 import { isRecord, errorToString as readErrorMessage } from '@linnya/foundation';
 
 export interface DiskBackendPluginLoadOptions {
+  readonly excludedActiveIds?: ReadonlySet<PluginId>;
   readonly pluginRoot?: string;
   readonly directPluginDirs?: readonly string[];
   readonly appVersion: string;
@@ -180,6 +181,8 @@ export function loadBackendPluginsFromDisk(options: DiskBackendPluginLoadOptions
   const loaded: LoadedDiskBackendPlugin[] = [];
   const seen = new Set<PluginId>();
   for (const pluginDir of pluginDirs) {
+    const active = resolveActiveLayoutPluginDir(options.pluginRoot, pluginDir);
+    if (active && options.excludedActiveIds?.has(active.pluginId)) continue;
     let result = loadBackendPluginFromDir(pluginDir, options.appVersion);
     if (!result) {
       const rollbackDir = rollbackActivePluginAfterLoadFailure(options.pluginRoot, pluginDir, {

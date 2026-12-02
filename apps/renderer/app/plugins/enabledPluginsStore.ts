@@ -164,6 +164,9 @@ function isPluginStoreDetail(value: unknown): value is PluginStoreDetail {
 
 function isPluginRemoteInstallResult(value: unknown): value is PluginRemoteInstallResult {
   if (!isObjectLike(value)) return false;
+  if (value.status === 'awaiting-restart') {
+    return typeof value.pluginId === 'string' && typeof value.version === 'string' && value.restartRequired === true;
+  }
   if (value.status === 'installed') {
     return (
       typeof value.pluginId === 'string' &&

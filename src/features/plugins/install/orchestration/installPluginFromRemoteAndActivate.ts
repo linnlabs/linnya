@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type Database from 'better-sqlite3';
 import {
+  compareDottedVersions,
   parsePluginManifest,
   pluginMetaFromManifest,
   type PluginId,
@@ -12,6 +13,8 @@ import {
 } from '@app/schemas';
 
 import type { PluginUpgradeDiagnostic, PluginUpgradePlan } from '../../infrastructure/sqlite/plugin-upgrade.runner';
+import { PluginActiveVersionService } from '../../infrastructure/sqlite/plugin-active-version.service';
+import { PluginMigrationRunner } from '../../infrastructure/sqlite/plugin-migration.runner';
 import { PluginStateService } from '../../infrastructure/sqlite/plugin-state.service';
 import { clearPluginUserRemovedMarker } from '../functions/pluginRemovalMarker';
 import { activateMigratedPluginVersion, migratePluginVersionForActivation } from './activatePluginVersionWithMigrations';
@@ -43,6 +46,8 @@ export interface InstallPluginFromRemoteAndActivateOptions {
   readonly allowCatalogListedPlugins?: boolean;
   readonly appVersion: string;
   readonly rendererUiVersion: string;
+  /** 实际登记的旧后端，可能早于磁盘 active 版本。 */
+  readonly readRegisteredBackendVersion?: () => string | undefined;
   readonly knownPlugins: readonly PluginMeta[];
   readonly resolveUpgradePlan: PluginUpgradePlanResolver;
   readonly fetch?: typeof fetch;
@@ -106,6 +111,9 @@ export async function installPluginFromRemoteAndActivate(
   const stateService = new PluginStateService(options.db);
   const knownPlugin = options.knownPlugins.find((plugin) => plugin.id === options.pluginId);
   let previousRecord = stateService.getInstalledRecord(options.pluginId);
+  const activationState = new PluginActiveVersionService(options.db);
+  const pending = activationState.listPendingUpgrades().find(row => row.pluginId === options.pluginId);
+  if (pending) return { status: 'awaiting-restart', ...pending, restartRequired: true };
   const wasEnabled = new Set(stateService.getEnabledIds()).has(options.pluginId);
 
   if (!previousRecord && knownPlugin) {
@@ -193,16 +201,34 @@ export async function installPluginFromRemoteAndActivate(
   const activation = {
     db: options.db, userPluginRoot: options.userPluginRoot, pluginId: options.pluginId, version: versionToActivate,
   };
+  let upgradePlan: PluginUpgradePlan;
+  try {
+    upgradePlan = options.resolveUpgradePlan({
+      pluginId: options.pluginId, version: versionToActivate, pluginDir, appVersion: options.appVersion,
+    });
+    const serving = options.readRegisteredBackendVersion?.();
+    if (previousRecord.installed && serving) {
+      const currentSchema = new PluginMigrationRunner(options.db).getCurrentVersion(options.pluginId);
+      // 跨多版升级时每个 pending migration 都必须允许正在服务的实际版本。
+      const requiresRestart = upgradePlan.migrations.some(migration => {
+        if (migration.version <= currentSchema) return false;
+        const comparison = migration.compatibleFromBackendVersion
+          ? compareDottedVersions(serving, migration.compatibleFromBackendVersion) : null;
+        return comparison !== 0 && comparison !== 1;
+      });
+      if (requiresRestart) {
+        activationState.stageUpgrade(options.pluginId, versionToActivate);
+        return { status: 'awaiting-restart', pluginId: options.pluginId, version: versionToActivate, restartRequired: true };
+      }
+    }
+  } catch (error) {
+    const failure = toPluginOperationError(error, { pluginId: options.pluginId });
+    return toFailedResult(options.pluginId, versionToActivate, failure.message, failure.code);
+  }
   // 与随包安装同一合同：安装状态、启用状态、迁移与 activating 账本一次提交。
   // 以前它们分开提交，写 active.json 失败后只把 installed 改回去，账本留着，下次启动对账会把插件“复活”。
   const commitInstallation = createWorkspaceWriteTransaction(options.db, () => {
     stateService.setInstalled(options.pluginId, true, knownPlugins);
-    const upgradePlan = options.resolveUpgradePlan({
-      pluginId: options.pluginId,
-      version: versionToActivate,
-      pluginDir,
-      appVersion: options.appVersion,
-    });
     const result = migratePluginVersionForActivation({
       ...activation, appVersion: options.appVersion, upgradePlan, recordDiagnostic: options.recordDiagnostic,
     });

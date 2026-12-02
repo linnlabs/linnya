@@ -7,6 +7,7 @@ import {
   activateDesiredBackendPluginClis,
   clearBackendPluginClisForTests,
   deactivateStaleBackendPluginClis,
+  settlePluginCliBeforeRestart,
 } from '../pluginCliInvocationRuntime';
 
 const cli: BackendPluginCliContribution = {
@@ -43,6 +44,32 @@ describe('plugin CLI invocation runtime', () => {
     lease.release();
     await draining;
     expect(drainingSettled).toBe(true);
+  });
+
+  it('暂存只停止该插件接单，正常等待原回执，宿主退出可以取消剩余调用', async () => {
+    const other = { ...registration, pluginId: 'another' };
+    activateDesiredBackendPluginClis([registration, other]);
+    const old = acquireBackendPluginCliInvocation(registration);
+    const unaffected = acquireBackendPluginCliInvocation(other);
+    if (!old || !unaffected) throw new Error('old and unrelated commands must both be running');
+    const shutdown = new AbortController();
+    let finished = false;
+    const waiting = settlePluginCliBeforeRestart(registration.pluginId, shutdown.signal).then(() => { finished = true; });
+    expect(acquireBackendPluginCliInvocation(registration)).toBeUndefined();
+    const later = acquireBackendPluginCliInvocation(other);
+    expect(later).toBeDefined();
+    later?.release();
+    await Promise.resolve();
+    expect(finished).toBe(false);
+    expect(old.signal.aborted).toBe(false);
+    expect(unaffected.signal.aborted).toBe(false);
+    shutdown.abort();
+    expect(old.signal.aborted).toBe(true);
+    expect(unaffected.signal.aborted).toBe(false);
+    old.release();
+    await waiting;
+    unaffected.release();
+    expect(finished).toBe(true);
   });
 
   it('多个 stale 插件先同时停止接单并收到 abort，再等待各自 settlement', async () => {

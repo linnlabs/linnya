@@ -61,6 +61,8 @@ import {
   assertBackendPluginCanDeactivate,
   beginBackendPluginDeactivation,
 } from '../../../../app-hosts/linnya/plugin-registry/runtimeEffectRuntime';
+import { settlePluginCliBeforeRestart } from '../../../../app-hosts/linnya/plugin-registry/pluginCliInvocationRuntime';
+import { PluginActiveVersionService } from '../../../../features/plugins/infrastructure/sqlite/plugin-active-version.service';
 import { backendPluginRegistry } from '../../../../app-hosts/linnya/plugin-registry/registry';
 import { isTrustedKnowledgeResourceSource } from '../../../../app-hosts/linnya/plugin-registry/knowledgeResourceAdmission';
 import { RENDERER_UI_VERSION } from '@linnya/renderer-ui/version';
@@ -424,9 +426,11 @@ function listKnownPluginMetas(): PluginMeta[] {
   return metas;
 }
 
-function listDisplayPluginStates(service: PluginStateService): ReturnType<PluginStateService['listStates']> {
+function listDisplayPluginStates(service: PluginStateService, pendingUpgrades: ReturnType<PluginActiveVersionService['listPendingUpgrades']>): ReturnType<PluginStateService['listStates']> {
   return service.listStates(listKnownPluginMetas()).map(state => {
     if (state.state === 'missing') return state;
+    const pending = pendingUpgrades.find(row => row.pluginId === state.meta.id);
+    if (pending) return { ...state, pendingRestartVersion: pending.version, awaitingMigration: true };
     const installed = service.getInstalledRecord(state.meta.id);
     if (backendPluginRegistry.has(state.meta.id)) {
       // 远程更新已激活但后端仍是旧版本：商店按已安装版本判断是否还有更新，避免重启前一直显示“更新”。
@@ -465,6 +469,8 @@ export async function registerPluginsHandlers(input: {
   }
   const getService = () => new PluginStateService(databaseService.getDb());
   const getDb = () => databaseService.getDb();
+  const activeVersions = new PluginActiveVersionService(getDb());
+  const displayPluginStates = () => listDisplayPluginStates(getService(), activeVersions.listPendingUpgrades());
   let runtimeTransitionTail = Promise.resolve();
   function transitionRuntime<T>(operation: () => Promise<T>): Promise<T> {
     // 按插件排队不保护共享注册表。状态提交和运行态同步必须使用同一条队列，
@@ -637,7 +643,7 @@ export async function registerPluginsHandlers(input: {
     try {
       return {
         success: true,
-        data: listDisplayPluginStates(getService()),
+        data: displayPluginStates(),
       };
     } catch (error) {
       logger.error('[plugins:list] failed:', error);
@@ -648,7 +654,7 @@ export async function registerPluginsHandlers(input: {
   input.ipc.handle('plugins:store-list', async () => {
     try {
       const states = enrichPluginStates(
-        listDisplayPluginStates(getService()),
+        displayPluginStates(),
         resolveBundledPluginRoot(),
           state => schedulePluginDataSummary(state, databaseService.getDb(), publishPluginDataChanged),
       );
@@ -688,7 +694,7 @@ export async function registerPluginsHandlers(input: {
         ...new Set([...readBackendDirectPluginDirsFromEnv(), ...readDirectPluginDirsFromEnv()]),
       ];
       const states = enrichPluginStates(
-        listDisplayPluginStates(getService()).filter(item => item.meta.id === pluginId),
+        displayPluginStates().filter(item => item.meta.id === pluginId),
         resolveBundledPluginRoot(),
         state => schedulePluginDataSummary(state, databaseService.getDb(), publishPluginDataChanged),
       );
@@ -893,6 +899,7 @@ export async function registerPluginsHandlers(input: {
             installRuntimes: createOfficialRuntimeInstaller(pluginId, userPluginRoot, source),
             // 官方来源只有已验签 catalog；不随包的官方插件首次安装时按下载内容登记。
             allowCatalogListedPlugins: true,
+            readRegisteredBackendVersion: () => backendPluginRegistry.listMeta().find(meta => meta.id === pluginId)?.version,
             appVersion: input.applicationVersion,
             rendererUiVersion: RENDERER_UI_VERSION,
             knownPlugins,
@@ -906,6 +913,12 @@ export async function registerPluginsHandlers(input: {
         }
         if (result.status === 'failed') {
           throwPluginOperationResultFailure(result);
+        }
+        if (result.status === 'awaiting-restart') {
+          // SQLite 暂存意图先封闭目标入口；其它插件的 CLI/运行维持原装配。
+          input.rendererIntegration.publishPluginsChanged();
+          await settlePluginCliBeforeRestart(pluginId, stopSignal);
+          return result;
         }
         // App 正在退出：安装已提交，不再启动插件运行资源，下次启动加载。
         if (remoteWork.stopped) return result;

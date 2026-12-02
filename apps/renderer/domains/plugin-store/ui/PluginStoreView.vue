@@ -739,7 +739,7 @@ function resolvePluginChip(item: PluginStoreListItem): { readonly label: string;
     return { label: pluginStoreMessage('pluginStore.state.installFailed'), tone: 'error' };
   }
   if (hasPluginRemoteUpdate(item)) return { label: pluginStoreMessage('pluginStore.state.updateAvailable'), tone: 'warning' };
-  return { label: resolvePluginStateLabel(item), tone: item.runtimeUnavailable ? 'warning' : getPluginStateTone(item.state) };
+  return { label: resolvePluginStateLabel(item), tone: item.awaitingMigration || item.runtimeUnavailable ? 'warning' : getPluginStateTone(item.state) };
 }
 
 function resolveCardMeta(item: PluginStoreListItem): string[] {
@@ -904,6 +904,7 @@ function resolveDeactivationFailure(caught: unknown, fallback: 'pluginStore.erro
 }
 
 function resolvePluginStateLabel(item: PluginStoreListItem): string {
+  if (item.awaitingMigration) return pluginStoreMessage('pluginStore.state.awaitingMigration');
   if (item.runtimeUnavailable) return pluginStoreMessage('pluginStore.state.runtimeUnavailable');
   if (item.data?.status === 'cleaning') return pluginStoreMessage('pluginStore.data.status.cleaning');
   if (item.data?.status === 'failed') return pluginStoreMessage('pluginStore.data.status.failed');
@@ -1008,6 +1009,11 @@ async function runRemotePluginInstall(
   try {
     const result = await installRemotePlugin(item.meta.id);
 
+    if (result.status === 'awaiting-restart') {
+      await refreshSelectedPluginDetail(item.meta.id);
+      notificationStore.show(pluginStoreMessage('pluginStore.toast.migrationRestart', { pluginName: item.meta.name }), 'warning', 5000);
+      return;
+    }
     if (result.status === 'installed') {
       if (item.state !== 'disabled') {
         await loadRuntimeRendererPlugins();
