@@ -38,14 +38,15 @@ export function createCanvasPluginCli(
         };
       // 按命令实际做的事申报：apply/arrange 改画布表，申报写内部数据（父级须有写权限，Host 才给登记改动的端口）；
       // apply 读会话里的操作批次与图片，render 把截图写进会话目录，其余命令不碰会话文件。
-      const writesCanvas = command.kind === 'apply' || command.kind === 'arrange';
+      const writeCommand =
+        command.kind === 'apply' || command.kind === 'arrange' ? command : undefined;
       const conversationFiles =
         command.kind === 'render' ? 'write' : command.kind === 'apply' ? 'read' : 'none';
       return {
         status: 'ready',
         plan: {
           access: {
-            internalDataAccess: writesCanvas ? 'write' : 'required',
+            internalDataAccess: writeCommand ? 'write' : 'required',
             conversationFiles,
             externalFiles: 'denied',
             network: 'denied',
@@ -67,7 +68,12 @@ export function createCanvasPluginCli(
               };
             }
             // 领域已经交付原事务回执，编码一次给两个出口。宿主写凭据失败时仍由宿主报告错误。
-            if (writesCanvas && !command.dryRun && isRecord(result) && result.status === 'committed')
+            if (
+              writeCommand &&
+              !writeCommand.dryRun &&
+              isRecord(result) &&
+              result.status === 'committed'
+            )
               context.deliverCommittedResult?.(reply);
             return reply;
           },
