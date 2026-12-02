@@ -126,3 +126,5 @@ export const LOCAL_CI_STEP_SCHEDULE: LocalCiSchedule = {
 export const LOCAL_CI_TEST_WORKER_HEADROOM = 6;
 /** 同时运行的步骤上限（含合并后的测试运行）。 */
 export const LOCAL_CI_DEFAULT_CONCURRENCY = 4;
+/** 负载敏感步骤之间的并行上限；1 表示逐个独占执行。 */
+export const LOCAL_CI_DEFAULT_LOAD_SENSITIVE_CONCURRENCY = 1;

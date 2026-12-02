@@ -12,7 +12,12 @@ import {
   readVitestShard,
 } from '../functions/buildLocalCiLanes';
 import { buildLocalCiPlan, isLocalCiWorkflow, type ParsedWorkflow } from '../functions/buildLocalCiPlan';
-import { pickLocalCiStarts, resolveLocalCiParallelism, type LocalCiSchedulingUnit } from '../functions/pickLocalCiStarts';
+import {
+  pickLocalCiStarts,
+  resolveLocalCiParallelism,
+  type LocalCiSchedulingState,
+  type LocalCiSchedulingUnit,
+} from '../functions/pickLocalCiStarts';
 
 describe('测试分片合并', () => {
   it('去掉分片参数并换成本地 worker 数', () => {
@@ -141,40 +146,57 @@ describe('仓库工作流的调度声明', () => {
 
 describe('pickLocalCiStarts', () => {
   const unit = (kind: LocalCiSchedulingUnit['kind'], heavy = false): LocalCiSchedulingUnit => ({ kind, heavy });
+  const pick = (state: Omit<LocalCiSchedulingState, 'loadSensitiveConcurrency'>, loadSensitiveConcurrency = 1) =>
+    pickLocalCiStarts({ ...state, loadSensitiveConcurrency });
 
   it('构建一次一个，源码检查填空位，构建在等或在跑时不启动测试', () => {
-    expect(pickLocalCiStarts({ ready: [unit('static'), unit('build'), unit('build'), unit('test'), unit('static')], running: [], concurrency: 4 })).toEqual([1, 0, 4]);
-    expect(pickLocalCiStarts({ ready: [unit('test'), unit('static')], running: [unit('build')], concurrency: 4 })).toEqual([1]);
+    expect(pick({ ready: [unit('static'), unit('build'), unit('build'), unit('test'), unit('static')], running: [], concurrency: 4 })).toEqual([1, 0, 4]);
+    expect(pick({ ready: [unit('test'), unit('static')], running: [unit('build')], concurrency: 4 })).toEqual([1]);
     // 有测试在跑时构建等待，也不再插入新测试，让构建尽快开始。
-    expect(pickLocalCiStarts({ ready: [unit('build'), unit('test')], running: [unit('test')], concurrency: 4 })).toEqual([]);
+    expect(pick({ ready: [unit('build'), unit('test')], running: [unit('test')], concurrency: 4 })).toEqual([]);
   });
 
   it('测试在构建让路后并行；合并测试运行不与其他测试重叠', () => {
-    expect(pickLocalCiStarts({ ready: [unit('test'), unit('test'), unit('static')], running: [], concurrency: 4 })).toEqual([0, 1, 2]);
-    expect(pickLocalCiStarts({ ready: [unit('test'), unit('test', true)], running: [], concurrency: 4 })).toEqual([1]);
-    expect(pickLocalCiStarts({ ready: [unit('test', true), unit('static')], running: [unit('test')], concurrency: 4 })).toEqual([1]);
-    expect(pickLocalCiStarts({ ready: [unit('test'), unit('static')], running: [unit('test', true)], concurrency: 4 })).toEqual([1]);
+    expect(pick({ ready: [unit('test'), unit('test'), unit('static')], running: [], concurrency: 4 })).toEqual([0, 1, 2]);
+    expect(pick({ ready: [unit('test'), unit('test', true)], running: [], concurrency: 4 })).toEqual([1]);
+    expect(pick({ ready: [unit('test', true), unit('static')], running: [unit('test')], concurrency: 4 })).toEqual([1]);
+    expect(pick({ ready: [unit('test'), unit('static')], running: [unit('test', true)], concurrency: 4 })).toEqual([1]);
   });
 
   it('负载敏感步骤只在完全空闲且没有其他可启动步骤时单独执行', () => {
-    expect(pickLocalCiStarts({ ready: [unit('loadSensitive'), unit('static')], running: [], concurrency: 4 })).toEqual([1]);
-    expect(pickLocalCiStarts({ ready: [unit('loadSensitive')], running: [unit('static')], concurrency: 4 })).toEqual([]);
-    expect(pickLocalCiStarts({ ready: [unit('loadSensitive'), unit('loadSensitive')], running: [], concurrency: 4 })).toEqual([0]);
-    expect(pickLocalCiStarts({ ready: [unit('static'), unit('build')], running: [unit('loadSensitive')], concurrency: 4 })).toEqual([]);
+    expect(pick({ ready: [unit('loadSensitive'), unit('static')], running: [], concurrency: 4 })).toEqual([1]);
+    expect(pick({ ready: [unit('loadSensitive')], running: [unit('static')], concurrency: 4 })).toEqual([]);
+    expect(pick({ ready: [unit('loadSensitive'), unit('loadSensitive')], running: [], concurrency: 4 })).toEqual([0]);
+    expect(pick({ ready: [unit('static'), unit('build')], running: [unit('loadSensitive')], concurrency: 4 })).toEqual([]);
+  });
+
+  it('负载敏感步骤之间可按上限同时运行，但仍不与其他类别重叠', () => {
+    const ready = [unit('loadSensitive'), unit('loadSensitive'), unit('loadSensitive')];
+    expect(pick({ ready, running: [], concurrency: 4 }, 2)).toEqual([0, 1]);
+    expect(pick({ ready, running: [unit('loadSensitive')], concurrency: 4 }, 2)).toEqual([0]);
+    expect(pick({ ready, running: [unit('loadSensitive'), unit('loadSensitive')], concurrency: 4 }, 2)).toEqual([]);
+    // 其他类别还能启动时负载敏感步骤照样等待；负载敏感步骤在跑时也不放行其他类别。
+    expect(pick({ ready: [unit('loadSensitive'), unit('static')], running: [], concurrency: 4 }, 4)).toEqual([1]);
+    expect(pick({ ready: [unit('static'), unit('loadSensitive')], running: [unit('loadSensitive')], concurrency: 4 }, 4)).toEqual([1]);
+    // 总并行上限同样约束负载敏感步骤。
+    expect(pick({ ready, running: [], concurrency: 2 }, 4)).toEqual([0, 1]);
   });
 
   it('遵守并行上限；上限为 1 时逐步执行', () => {
-    expect(pickLocalCiStarts({ ready: [unit('static'), unit('static'), unit('static')], running: [unit('build')], concurrency: 3 })).toEqual([0, 1]);
-    expect(pickLocalCiStarts({ ready: [unit('build'), unit('static')], running: [], concurrency: 1 })).toEqual([0]);
+    expect(pick({ ready: [unit('static'), unit('static'), unit('static')], running: [unit('build')], concurrency: 3 })).toEqual([0, 1]);
+    expect(pick({ ready: [unit('build'), unit('static')], running: [], concurrency: 1 })).toEqual([0]);
   });
 });
 
 describe('resolveLocalCiParallelism', () => {
-  const base = { headroom: 6, defaultConcurrency: 4 };
+  const base = { headroom: 6, defaultConcurrency: 4, defaultLoadSensitiveConcurrency: 1 };
   it('worker 数默认按核数留出余量，至少 2；参数可覆盖', () => {
-    expect(resolveLocalCiParallelism({ ...base, cores: 18 })).toEqual({ testWorkers: 12, concurrency: 4 });
-    expect(resolveLocalCiParallelism({ ...base, cores: 4 })).toEqual({ testWorkers: 2, concurrency: 4 });
-    expect(resolveLocalCiParallelism({ ...base, cores: 18, testWorkers: '8', concurrency: 1 })).toEqual({ testWorkers: 8, concurrency: 1 });
+    expect(resolveLocalCiParallelism({ ...base, cores: 18 })).toEqual({ testWorkers: 12, concurrency: 4, loadSensitiveConcurrency: 1 });
+    expect(resolveLocalCiParallelism({ ...base, cores: 4 })).toEqual({ testWorkers: 2, concurrency: 4, loadSensitiveConcurrency: 1 });
+    expect(
+      resolveLocalCiParallelism({ ...base, cores: 18, testWorkers: '8', concurrency: 1, loadSensitiveConcurrency: '3' }),
+    ).toEqual({ testWorkers: 8, concurrency: 1, loadSensitiveConcurrency: 3 });
     expect(() => resolveLocalCiParallelism({ ...base, cores: 18, concurrency: '0' })).toThrow('正整数');
+    expect(() => resolveLocalCiParallelism({ ...base, cores: 18, loadSensitiveConcurrency: '0' })).toThrow('正整数');
   });
 });

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
 import {
   LOCAL_CI_DEFAULT_CONCURRENCY,
+  LOCAL_CI_DEFAULT_LOAD_SENSITIVE_CONCURRENCY,
   LOCAL_CI_STEP_KIND_REASON,
   LOCAL_CI_TEST_WORKER_HEADROOM,
 } from '../definitions/localCiSchedule';
@@ -42,6 +43,9 @@ const USAGE = `用法：pnpm run ci:local [选项]
                         环境变量 LINNYA_CI_LOCAL_CONCURRENCY
   --test-workers <n>    合并后测试运行的 vitest worker 数（默认 核数-${LOCAL_CI_TEST_WORKER_HEADROOM}，至少 2）
                         环境变量 LINNYA_CI_LOCAL_TEST_WORKERS
+  --load-sensitive-concurrency <n>
+                        负载敏感步骤之间的并行上限（默认 ${LOCAL_CI_DEFAULT_LOAD_SENSITIVE_CONCURRENCY}；它们始终不与其他步骤重叠）
+                        环境变量 LINNYA_CI_LOCAL_LOAD_SENSITIVE_CONCURRENCY
   --help                显示本说明`;
 
 interface Options {
@@ -53,6 +57,7 @@ interface Options {
   readonly jobs: string[];
   readonly concurrency?: string;
   readonly testWorkers?: string;
+  readonly loadSensitiveConcurrency?: string;
 }
 
 function parseArgs(argv: readonly string[]): Options | null {
@@ -67,6 +72,9 @@ function parseArgs(argv: readonly string[]): Options | null {
     else if (arg === '--keep') mutable.keep = true;
     else if ((arg === '--concurrency' || arg === '--test-workers') && argv[index + 1]) {
       mutable[arg === '--concurrency' ? 'concurrency' : 'testWorkers'] = argv[index + 1]!;
+      index += 1;
+    } else if (arg === '--load-sensitive-concurrency' && argv[index + 1]) {
+      mutable.loadSensitiveConcurrency = argv[index + 1]!;
       index += 1;
     } else if ((arg === '--workflow' || arg === '--job') && argv[index + 1]) {
       (arg === '--workflow' ? options.workflows : options.jobs).push(argv[index + 1]!);
@@ -101,7 +109,7 @@ function formatClock(ms: number): string {
 }
 
 function printPlan(plan: ReturnType<typeof buildLocalCiPlan>, parallelism: LocalCiParallelism): void {
-  console.log(`并行上限 ${parallelism.concurrency}，合并测试 worker ${parallelism.testWorkers}`);
+  console.log(`并行上限 ${parallelism.concurrency}，合并测试 worker ${parallelism.testWorkers}，负载敏感步骤并行 ${parallelism.loadSensitiveConcurrency}`);
   for (const lane of buildLocalCiLanes(plan, parallelism)) {
     console.log(`\n${lane.label}`);
     for (const unit of lane.units) {
@@ -140,8 +148,10 @@ async function main(): Promise<number> {
     cores: os.availableParallelism(),
     headroom: LOCAL_CI_TEST_WORKER_HEADROOM,
     defaultConcurrency: LOCAL_CI_DEFAULT_CONCURRENCY,
+    defaultLoadSensitiveConcurrency: LOCAL_CI_DEFAULT_LOAD_SENSITIVE_CONCURRENCY,
     concurrency: options.concurrency ?? process.env.LINNYA_CI_LOCAL_CONCURRENCY,
     testWorkers: options.testWorkers ?? process.env.LINNYA_CI_LOCAL_TEST_WORKERS,
+    loadSensitiveConcurrency: options.loadSensitiveConcurrency ?? process.env.LINNYA_CI_LOCAL_LOAD_SENSITIVE_CONCURRENCY,
   });
   if (options.list) {
     printPlan(plan, parallelism);
@@ -174,7 +184,10 @@ async function main(): Promise<number> {
   if (checkout.clean && checkout.uncommitted.length) {
     console.log(`注意：有 ${checkout.uncommitted.length} 个未提交改动，干净检出不包含它们（CI 也只看提交）；要带上请先提交或用 --in-place。`);
   }
-  console.log(`并行上限 ${parallelism.concurrency}，合并测试 worker ${parallelism.testWorkers}（--concurrency / --test-workers 可调）`);
+  console.log(
+    `并行上限 ${parallelism.concurrency}，合并测试 worker ${parallelism.testWorkers}，负载敏感步骤并行 ${parallelism.loadSensitiveConcurrency}` +
+      '（--concurrency / --test-workers / --load-sensitive-concurrency 可调）',
+  );
   const undeclared = undeclaredSteps(plan, parallelism);
   if (undeclared.length) {
     console.log(`以下步骤没有声明调度类别，按${LOCAL_CI_STEP_KIND_REASON.loadSensitive}（请补到 definitions/localCiSchedule.ts）：`);
@@ -214,6 +227,7 @@ async function main(): Promise<number> {
       },
       signal: controller.signal,
       concurrency: parallelism.concurrency,
+      loadSensitiveConcurrency: parallelism.loadSensitiveConcurrency,
       testWorkers: parallelism.testWorkers,
       onStart: event => console.log(`… [${formatClock(event.elapsedMs)}] ${event.label} › ${event.step.name}  (${event.unit.kind})`),
       onStep: (result, step) => {

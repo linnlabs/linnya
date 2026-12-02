@@ -76,6 +76,8 @@ interface RunOptions {
   readonly logDirectory: string;
   readonly env?: Readonly<Record<string, string>>;
   readonly concurrency: number;
+  /** 负载敏感步骤之间的并行上限，见 pickLocalCiStarts。 */
+  readonly loadSensitiveConcurrency: number;
   readonly testWorkers: number;
   readonly onStep: (result: LocalCiStepResult, step: LocalCiStep) => void;
   readonly onStart: (event: LocalCiStartEvent) => void;
@@ -355,6 +357,7 @@ export async function runLocalCiPlan(plan: LocalCiPlan, options: RunOptions): Pr
       }),
       running: [...running.values()].map(item => ({ kind: item.unit.kind, heavy: isHeavyUnit(item.unit) })),
       concurrency: options.concurrency,
+      loadSensitiveConcurrency: options.loadSensitiveConcurrency,
     });
     for (const pick of picks) launch(ready[pick]!);
     if (running.size === 0) {
