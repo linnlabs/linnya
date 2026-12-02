@@ -18,11 +18,11 @@ import {
   DuplicateIcon,
   FormatPainterIcon,
   HeadingIcon,
+  HistoryAddIcon,
   HistoryIcon,
   LinkIcon,
   NumberedListIcon,
   QuoteIcon,
-  SaveIcon,
   SwapPaneIcon,
   TerminalIcon,
   TextIcon,
@@ -688,9 +688,10 @@ export const commonProvider: BlockMenuProvider = {
       {
         id: 'create-version',
         label: editorMessage('editor.blockMenu.createVersion'),
-        iconComponent: SaveIcon,
+        // 与下面“查看历史版本”的历史图标成对；不用保存图标——正文自动保存，软盘会让人以为不点就没存住。
+        iconComponent: HistoryAddIcon,
         action: createBlockVersion,
-        // 对于原子块（image/audio/hr）和系统块（bibliographyBlock）不展示「创建为新版本」
+        // 对于原子块（image/audio/hr）和系统块（bibliographyBlock）不展示「记录一个版本」
         // 系统块由功能模块自动维护，不应进入 BlockHistory 体系
         visible: !isAtomic && !isSystemBlock,
       },

@@ -49,6 +49,7 @@ export { default as FormatPainterIcon } from './ui/FormatPainterIcon.vue';
 export { default as FullscreenIcon } from './ui/FullscreenIcon.vue';
 export { default as GlanceIcon } from './ui/GlanceIcon.vue';
 export { default as HeadingIcon } from './ui/HeadingIcon.vue';
+export { default as HistoryAddIcon } from './ui/HistoryAddIcon.vue';
 export { default as HistoryIcon } from './ui/HistoryIcon.vue';
 export { default as HomeIcon } from './ui/HomeIcon.vue';
 export { default as ImageIcon } from './ui/ImageIcon.vue';
