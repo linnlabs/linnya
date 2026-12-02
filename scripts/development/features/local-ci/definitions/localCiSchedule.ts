@@ -34,6 +34,7 @@ export type LocalCiSchedule = Readonly<Record<string, Readonly<Record<string, Re
 export const LOCAL_CI_STEP_SCHEDULE: LocalCiSchedule = {
   'canvas-regression.yml': {
     deterministic: {
+      'Use workspace copies for Windows dependencies': 'build',
       'Install dependencies': 'build',
       // 以下 Linux 步骤在 macOS 上按条件跳过；声明只为表格完整。
       'Resolve Linux drawing font': 'build',
@@ -106,6 +107,7 @@ export const LOCAL_CI_STEP_SCHEDULE: LocalCiSchedule = {
   },
   'platform-build.yml': {
     'source-build': {
+      'Use workspace copies for Windows dependencies': 'build',
       'Install dependencies': 'build',
       'Verify native packaging command entry': 'static',
       'Verify artifact evidence on the target platform': 'static',
