@@ -51,7 +51,7 @@ function success(reply) {
   return JSON.parse(data.stdout);
 }
 
-async function scenario(mode, original) {
+async function scenario(mode, original, sharedRelease) {
   const compatible = mode !== 'rename';
   rmSync(releaseFile, { force: true });
   const test = acceptance('canvas-migration-' + mode + '-' + process.pid, { evidence });
@@ -111,7 +111,8 @@ async function scenario(mode, original) {
     const seed = facts(original);
     assert.equal(seed.installed.schema_version, 1);
     assert.equal(seed.ledger.length, 1);
-    release = publish(compatible ? 'add' : 'rename');
+    release = sharedRelease ?? publish('rename');
+    sharedRelease?.setCatalogVisible(true);
     const buttons = (await test.run('snapshot', '--json', '--role', 'button', '--within', 'aside')).entries;
     const back = buttons.find(item => item.name === '返回');
     if (back) await test.run('click', back.ref);
@@ -251,18 +252,26 @@ async function scenario(mode, original) {
   } catch (error) { failed = error; throw error; }
   finally {
     try { evidence.json(mode + '-teardown', await test.finish({ clean: !failed })); }
-    finally { release?.restore(); }
+    finally {
+      if (sharedRelease) sharedRelease.setCatalogVisible(false);
+      else release?.restore();
+    }
   }
 }
-let original;
+let original, compatibleRelease;
 try {
   original = publish('original');
-  for (const mode of ['control', 'add', 'rename']) await scenario(mode, original);
+  compatibleRelease = publish('add');
+  compatibleRelease.setCatalogVisible(false);
+  for (const mode of ['control', 'add', 'rename']) {
+    await scenario(mode, original, mode === 'rename' ? undefined : compatibleRelease);
+  }
 } catch (error) {
   if (!evidence.data.checks.some(check => check.status === 'failed')) evidence.error(error);
   throw error;
 }
 finally {
+  compatibleRelease?.restore();
   original?.restore();
   catalog.stop();
   rmSync(barrier, { recursive: true, force: true });

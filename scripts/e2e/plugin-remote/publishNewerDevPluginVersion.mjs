@@ -102,9 +102,10 @@ export function publishDevPluginVersion({ pluginId, origin, fault = null, patchI
     };
     const payloadBytes = Buffer.from(JSON.stringify(nextPayload), 'utf8');
     const privateKey = createPrivateKey(readFileSync(path.join(outDir, 'dev-signing-key.pem'), 'utf8'));
-    writeFileSync(catalogPath, JSON.stringify({
+    const updatedCatalog = JSON.stringify({
       ...envelope, payload: payloadBytes.toString('base64'), signature: sign(null, payloadBytes, privateKey).toString('base64'),
-    }));
+    });
+    writeFileSync(catalogPath, updatedCatalog);
 
     const placeArtifact = () => copyFileSync(builtZip, published);
     if (fault === null) placeArtifact();
@@ -124,6 +125,8 @@ export function publishDevPluginVersion({ pluginId, origin, fault = null, patchI
       sha512: createHash('sha512').update(bytes).digest('hex'),
       /** 修好服务器上的新包（故障场景的“发布方修复后重试”）。 */
       repairArtifact() { copyFileSync(`${keep}.zip`, published); },
+      /** 隔离的工作区可先安装同一旧版，再看到字节相同的新制品与签名目录。 */
+      setCatalogVisible(visible) { writeFileSync(catalogPath, visible ? updatedCatalog : originalCatalog); },
       restore() {
         writeFileSync(catalogPath, originalCatalog);
         rmSync(published, { force: true });
