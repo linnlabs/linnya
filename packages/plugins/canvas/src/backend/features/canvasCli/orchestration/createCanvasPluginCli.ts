@@ -3,6 +3,7 @@ import type {
   BackendPluginCliExecutionContext,
 } from '@plugin/backend/pluginCli';
 import { ZodError } from 'zod';
+import { canvasCliSuccess } from '../functions/canvasCliSuccess';
 import { CanvasCliFailure, type CanvasCliCommand } from '../definitions/canvasCliCommand';
 import { parseCanvasCli, CANVAS_CLI_HELP } from '../functions/parseCanvasCli';
 
@@ -54,7 +55,7 @@ export function createCanvasPluginCli(
             try {
               context.signal.throwIfAborted();
               const result = await execute(command, context, conversationRoot);
-              return { exitCode: 0, stdout: JSON.stringify(result) + '\n', stderr: '' };
+              return canvasCliSuccess(result);
             } catch (error) {
               return {
                 exitCode: 8,

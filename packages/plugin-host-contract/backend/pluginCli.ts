@@ -52,6 +52,9 @@ export interface BackendPluginCliExecutionContext {
   readonly inference?: PluginInferencePort;
   /** 权限接纳后在当前会话内读取；副本复用上传上限和任务接纳后的文件所有权。 */
   readonly stageConversationFile?: (locator: string) => Promise<BackendPluginCliStagedFile>;
+  /** 仅在本次业务回执已持久化、所有业务动作结束后交付最终成功输出。旧宿主或 Shell 可以省略。
+   * 返回值须与 execute 最终交给宿主的结果完全相同。该回执不授予执行或重试权限。 */
+  readonly deliverCommittedResult?: (result: BackendPluginCliResult) => void;
   readonly signal: AbortSignal;
 }
 
