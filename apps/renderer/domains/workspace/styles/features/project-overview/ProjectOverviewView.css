@@ -74,46 +74,14 @@
   margin-top: var(--space-5);
 }
 
+/* 搜索框是组件库的 CustomTextInput（放大镜在前置图标位、清除用共享按钮），这里只管它在工具条里的宽度。 */
 .project-overview__search {
-  display: flex;
   flex-shrink: 1;
-  align-items: center;
-  box-sizing: border-box;
   width: 280px;
   min-width: 160px;
-  height: var(--control-height-md);
   margin-right: var(--space-2);
-  padding: 0 var(--space-2-5);
-  border-radius: var(--radius-md);
-  background-color: var(--color-bg-search);
-  color: var(--color-text-tertiary);
-}
-
-.project-overview__search-icon {
-  flex-shrink: 0;
-  width: 16px;
-  height: 16px;
-  margin-right: var(--space-1-5);
-}
-
-.project-overview__search-input {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  outline: none;
-  background: transparent;
-  font: inherit;
+  /* 输入框字号继承外层；工具条控件统一用 body 字号，与筛选按钮同一行对齐。 */
   font-size: var(--font-size-body);
-  color: var(--color-text-primary);
-}
-
-.project-overview__search-input::placeholder {
-  color: var(--color-text-tertiary);
-}
-
-.project-overview__search-input::-webkit-search-cancel-button {
-  cursor: pointer;
 }
 
 .project-overview__spacer {

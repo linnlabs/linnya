@@ -4,7 +4,8 @@
   min-width: 0;
 }
 
-.tt-text-field--clearable {
+.tt-text-field--clearable,
+.tt-text-field--with-icon {
   position: relative;
 }
 
@@ -85,6 +86,42 @@
 /* 浏览器给 type="search" 自带的清除 × 与设计不一致；要清除按钮就用 clearable 的 IconButton。 */
 .tt-text-field__control::-webkit-search-cancel-button {
   appearance: none;
+}
+
+/*
+ * 前置图标：文字起点（边框 1px + 内边距）之前放一个图标，文字顺延到图标之后。
+ * 默认 16px、紧凑 14px；颜色与占位文字一致，不随聚焦变化，也不接收指针（点在图标上照样聚焦输入框）。
+ */
+.tt-text-field--with-icon {
+  --tt-text-field-icon-size: 16px;
+  --tt-text-field-icon-inset: var(--space-2-5);
+}
+
+.tt-text-field--with-icon.tt-text-field--compact {
+  --tt-text-field-icon-size: 14px;
+  --tt-text-field-icon-inset: var(--space-2);
+}
+
+.tt-text-field__icon {
+  position: absolute;
+  top: 50%;
+  left: var(--tt-text-field-icon-inset);
+  display: inline-flex;
+  width: var(--tt-text-field-icon-size);
+  height: var(--tt-text-field-icon-size);
+  color: var(--color-text-tertiary);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.tt-text-field__icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tt-text-field--with-icon:not(.tt-text-field--textarea) .tt-text-field__control {
+  padding-left: calc(var(--tt-text-field-icon-inset) + var(--tt-text-field-icon-size) + var(--space-1-5));
 }
 
 /* 清除按钮的外观由 IconButton 提供，这里只负责在输入框内的定位。 */

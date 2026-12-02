@@ -5,10 +5,19 @@
       `tt-text-field--${size}`,
       { 'tt-text-field--borderless': !bordered },
       { 'tt-text-field--clearable': clearable },
+      { 'tt-text-field--with-icon': Boolean($slots.icon) },
       rootClass,
     ]"
     :style="rootStyle"
   >
+    <!-- 前置图标只辅助识别（如搜索的放大镜），输入框的可访问名称仍由 placeholder 或 aria-label 提供。 -->
+    <span
+      v-if="$slots.icon"
+      class="tt-text-field__icon"
+      aria-hidden="true"
+    >
+      <slot name="icon" />
+    </span>
     <input
       ref="inputRef"
       class="tt-text-field__control"
@@ -43,6 +52,11 @@ import { useSharedComponentLocalization } from '@linnya/renderer-ui/localization
 defineOptions({
   inheritAttrs: false,
 });
+
+defineSlots<{
+  /** 输入框内左侧的单个图标（例如搜索的放大镜）；尺寸由 size 决定，调用方不写宽高。 */
+  icon?: () => unknown;
+}>();
 
 const props = withDefaults(
   defineProps<{

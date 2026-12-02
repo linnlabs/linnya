@@ -277,6 +277,14 @@ domain/feature 命名空间；`.tt-tag-chip*`、`.checkbox-*` 与 `.radio-*` 都
 
 搜索框需要显式清除入口时使用 `type="search"` 和 `clearable`。组件会隐藏浏览器原生清除按钮，统一使用共享 `CloseIcon`，并在清除时同步发出 `update:modelValue` 与 `change-value`。
 
+需要在框内左侧放图标（例如搜索的放大镜）时用 `icon` 插槽（自 3.22.0）：图标尺寸随 `size`（默认 16px、紧凑 14px），文字自动让到图标之后；图标对辅助技术隐藏，输入框仍要有 `placeholder` 或 `aria-label`。不要再用 `<label>` 包原生 `<input>` 自己拼搜索框。
+
+```vue
+<CustomTextInput v-model="query" type="search" clearable placeholder="搜索文件名和正文">
+  <template #icon><SearchIcon /></template>
+</CustomTextInput>
+```
+
 ### `InlineTextInput`
 
 用于“点一下才出现、改完就消失”的短文本编辑：文件与对话重命名、画布连线标签。常驻的属性字段仍用

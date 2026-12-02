@@ -8,7 +8,7 @@ import {
   InlineTextInput,
   SecretInput,
 } from '@linnya/renderer-ui';
-import { DocumentIcon } from '@linnya/renderer-ui/icons';
+import { DocumentIcon, SearchIcon } from '@linnya/renderer-ui/icons';
 import GalleryBlock from '../ui/GalleryBlock.vue';
 import GalleryRow from '../ui/GalleryRow.vue';
 
@@ -39,6 +39,14 @@ const labelDraft = ref('依赖');
       </GalleryRow>
       <GalleryRow label="可清除搜索">
         <CustomTextInput v-model="search" class="gallery-field" type="search" clearable placeholder="搜索文件名和正文" />
+      </GalleryRow>
+      <GalleryRow label="前置图标">
+        <CustomTextInput v-model="search" class="gallery-field" type="search" clearable placeholder="搜索文件名和正文">
+          <template #icon><SearchIcon /></template>
+        </CustomTextInput>
+        <CustomTextInput v-model="empty" class="gallery-field" size="compact" type="search" placeholder="搜索对话">
+          <template #icon><SearchIcon /></template>
+        </CustomTextInput>
       </GalleryRow>
       <GalleryRow label="无边框">
         <CustomTextInput v-model="location" class="gallery-field" size="compact" :bordered="false" placeholder="+ 所在地" />

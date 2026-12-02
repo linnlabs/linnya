@@ -56,16 +56,17 @@
       />
 
       <div v-show="page === 'files'" class="project-overview__toolbar">
-        <label class="project-overview__search">
-          <SearchIcon class="project-overview__search-icon" />
-          <input
-            v-model="query"
-            type="search"
-            class="project-overview__search-input"
-            :placeholder="workspaceMessage('workspace.projectOverview.searchPlaceholder')"
-            :aria-label="workspaceMessage('workspace.projectOverview.searchPlaceholder')"
-          />
-        </label>
+        <CustomTextInput
+          v-model="query"
+          type="search"
+          clearable
+          class="project-overview__search"
+          control-class="project-overview__search-input"
+          :placeholder="workspaceMessage('workspace.projectOverview.searchPlaceholder')"
+          :aria-label="workspaceMessage('workspace.projectOverview.searchPlaceholder')"
+        >
+          <template #icon><SearchIcon /></template>
+        </CustomTextInput>
         <ProjectOverviewFilterMenu
           :label="workspaceMessage('workspace.projectOverview.filter.type')"
           :value-text="typeFilterText"
@@ -462,7 +463,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, toRef,
 import { useHistoryTime } from '@app/localization';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import { useOverlayScrollViewport } from '@linnya/renderer-ui/scroll';
-import { BaseButton, IconButton, SegmentedTabs, SkeletonRows, TagChip, useEscapeLayer, useTimer } from '@linnya/renderer-ui';
+import { BaseButton, CustomTextInput, IconButton, SegmentedTabs, SkeletonRows, TagChip, useEscapeLayer, useTimer } from '@linnya/renderer-ui';
 import type { CustomSelectOption, SegmentedTabItem } from '@linnya/renderer-ui';
 import type { SemanticSchemaOverview } from '@app/schemas';
 import { ChatIcon, ChevronIcon, CloseIcon, LibraryIcon, SaveIcon, SearchIcon } from '@linnya/renderer-ui/icons';
