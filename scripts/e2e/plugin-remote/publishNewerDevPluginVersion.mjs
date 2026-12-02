@@ -67,7 +67,7 @@ exports.backendPlugin = {
 }
 
 /** 使用同一签名和安装路径发布不同验收制品，差异由制品自身提供。 */
-export function publishDevPluginVersion({ pluginId, origin, fault = null, stageVersion }) {
+export function publishDevPluginVersion({ pluginId, origin, fault = null, patchIncrement = 1, stageVersion }) {
   assert.ok(['missing', 'digest-mismatch', 'truncated', null].includes(fault));
   const catalogPath = path.join(outDir, 'catalog', 'stable.json');
   const originalCatalog = readFileSync(catalogPath, 'utf8');
@@ -76,7 +76,7 @@ export function publishDevPluginVersion({ pluginId, origin, fault = null, stageV
   const entry = payload.plugins.find(item => item.id === pluginId);
   assert.ok(entry, `${pluginId} must be in the dev catalog`);
   const [major, minor, patch] = entry.version.split('.').map(Number);
-  const newer = `${major}.${minor}.${patch + 1}`;
+  const newer = `${major}.${minor}.${patch + patchIncrement}`;
 
   const work = mkdtempSync(path.join(tmpdir(), `linnya-${pluginId}-newer-`));
   const staged = path.join(work, 'plugin');
