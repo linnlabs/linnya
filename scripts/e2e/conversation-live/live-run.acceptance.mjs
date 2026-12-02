@@ -147,7 +147,9 @@ async function switchTo(conversationId, label) {
 
 let failed;
 try {
-  await run('up', '--size', '1440x1000');
+  // CI 在上一步专门构建了开发版 Desktop。这里再判定过期，说明期间有步骤改了源码（例如测试改写受跟踪的文件），
+  // 静默重建会改写共享的 dist、和同时运行的步骤冲突，所以 CI 里只读、直接报 BUILD_STALE。本机手动运行仍自动构建。
+  await run('up', '--size', '1440x1000', ...(process.env.CI ? ['--no-build'] : []));
   await evidence.check('状态行跨分钟的用时可按真实秒数核对', async () => {
     // 走状态行实际使用的格式化与语言目录；快机器也覆盖跨分钟，不额外等待一分钟。
     const labels = await evaluate(`
