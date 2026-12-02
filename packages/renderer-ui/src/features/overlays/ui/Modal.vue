@@ -1,6 +1,11 @@
 <template>
   <Teleport to="body">
-    <Transition name="app-modal-fade">
+    <!-- appear：挂载时已可见也播放进场。离场结束发出 after-leave，供调用方在动画后再卸载内容。 -->
+    <Transition
+      name="app-modal-fade"
+      appear
+      @after-leave="emit('after-leave')"
+    >
       <div
         v-if="isVisible"
         class="modal-overlay"
@@ -81,6 +86,8 @@ const props = withDefaults(defineProps<ModalProps>(), {
 
 const emit = defineEmits<{
   close: [];
+  /** 离场动画结束；调用方据此卸载弹窗内容（见 useModalPresence）。 */
+  'after-leave': [];
 }>();
 
 defineSlots<ModalSlots>();

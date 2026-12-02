@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApp, h, nextTick, ref, type App } from 'vue';
-import { Modal } from '@linnya/renderer-ui';
+import { Modal, useModalPresence } from '@linnya/renderer-ui';
 
 const mountedApps: Array<{ readonly app: App; readonly host: HTMLDivElement }> = [];
 
@@ -95,5 +95,45 @@ describe('Modal', () => {
 
     document.body.querySelector<HTMLButtonElement>('.modal-close')?.click();
     expect(closeCount).toBe(1);
+  });
+
+  it('挂载时已可见也播放进场；隐藏后等离场结束才发出 after-leave', async () => {
+    const visible = ref(true);
+    let afterLeave = 0;
+    mountModal(() => h(Modal, { isVisible: visible.value, title: '进出场', onAfterLeave: () => { afterLeave += 1; } }, {
+      default: () => h('p', '内容'),
+    }));
+    await nextTick();
+    expect(document.body.querySelector('.modal-overlay')?.classList.contains('app-modal-fade-enter-active')).toBe(true);
+
+    visible.value = false;
+    await nextTick();
+    expect(document.body.querySelector('.modal-overlay')?.classList.contains('app-modal-fade-leave-active')).toBe(true);
+    expect(afterLeave).toBe(0);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(afterLeave).toBe(1);
+    expect(document.body.querySelector('.modal-overlay')).toBeNull();
+  });
+});
+
+describe('useModalPresence', () => {
+  it('来源变空后保留最后的值到离场结束；离场途中重新打开换成新值', () => {
+    const source = ref<string | null>('第一份');
+    let presence: ReturnType<typeof useModalPresence<string>> | undefined;
+    mountModal(() => {
+      presence ??= useModalPresence(source);
+      return h('div');
+    });
+    if (!presence) throw new Error('not mounted');
+    expect(presence.visible.value).toBe(true);
+    source.value = null;
+    expect(presence.visible.value).toBe(false);
+    expect(presence.retained.value).toBe('第一份');
+    source.value = '第二份';
+    presence.onAfterLeave();
+    expect(presence.retained.value).toBe('第二份');
+    source.value = null;
+    presence.onAfterLeave();
+    expect(presence.retained.value).toBeNull();
   });
 });

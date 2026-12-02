@@ -1,11 +1,12 @@
 <template>
   <Modal
-    :is-visible="true"
+    :is-visible="isVisible"
     :title="message('backlinks.title')"
     width="560px"
     max-width="92vw"
     scroll-mode="content"
     @close="emit('close')"
+    @after-leave="emit('after-leave')"
   >
     <div class="document-backlinks-panel">
       <div class="document-backlinks-toolbar">
@@ -74,12 +75,14 @@ import { createBacklinksPanelController } from '../orchestration/createBacklinks
 import { createBacklinksPanelPort } from '../adapters/createBacklinksPanelPort';
 import { useBacklinksMessages } from '../locales/backlinksMessages';
 import './documentBacklinksPanel.css';
-const props = defineProps<{
+const props = withDefaults(defineProps<{
+  /** 默认显示；宿主用 useModalPresence 挂载时传入，关闭时先变为 false 播放离场，after-leave 后再卸载。 */
+  isVisible?: boolean;
   documentId: string;
   projectId: string;
   readIcon: (nodeType: string) => Component;
-}>();
-const emit = defineEmits<{ close: [] }>();
+}>(), { isVisible: true });
+const emit = defineEmits<{ close: []; 'after-leave': [] }>();
 const { message } = useBacklinksMessages();
 const store = createBacklinksPanelState();
 const state = store.state;
