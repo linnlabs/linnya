@@ -61,16 +61,26 @@ export class PptxPackageSanitizer {
 
   async sanitize(buffer: Buffer, options: PptxPackageSanitizeOptions = {}): Promise<Buffer> {
     const zip = await JSZip.loadAsync(buffer);
+    return await this.patchPackage(zip, options) ? zip.generateAsync({ type: 'nodebuffer' }) : buffer;
+  }
+
+  /** 生成稿直接修补尚未归档的部件，保留导入稿无变化时返回原字节的合同。 */
+  async finishGeneratedPackage(zip: JSZip, options: PptxPackageSanitizeOptions): Promise<Buffer> {
+    await this.patchPackage(zip, options);
+    return zip.generateAsync({ type: 'nodebuffer' });
+  }
+
+  private async patchPackage(zip: JSZip, options: PptxPackageSanitizeOptions): Promise<boolean> {
     const contentTypesFile = zip.file('[Content_Types].xml');
     if (!contentTypesFile) {
-      return buffer;
+      return false;
     }
 
     const xml = await contentTypesFile.async('text');
     const doc = this.parser.parseFromString(xml, 'application/xml');
     const types = doc.documentElement;
     if (!types) {
-      return buffer;
+      return false;
     }
 
     const existingParts = new Set(Object.keys(zip.files));
@@ -147,11 +157,7 @@ export class PptxPackageSanitizer {
       mutated = mutated || mediaMutated;
     }
 
-    if (!mutated) {
-      return buffer;
-    }
-
-    return zip.generateAsync({ type: 'nodebuffer' });
+    return mutated;
   }
 
   private async normalizePartObjectIds(zip: JSZip, renumber: boolean): Promise<boolean> {

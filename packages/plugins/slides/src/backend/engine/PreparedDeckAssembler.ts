@@ -152,20 +152,12 @@ export class PreparedDeckAssembler {
       structuredSlideCount,
       freeformSlideCount,
     });
-    const result = await pptx.write({ outputType: 'nodebuffer' });
-    const rawBuffer = Buffer.isBuffer(result) ? result : Buffer.from(result as ArrayBuffer);
+    const zip = await pptx.write({ outputType: 'jszip' });
     this.logger?.debug('slides.assembly.write_completed', {
       title: materializedDeckSpec.title,
-      resultType: Buffer.isBuffer(result)
-        ? 'Buffer'
-        : result instanceof Uint8Array
-          ? 'Uint8Array'
-          : result instanceof ArrayBuffer
-            ? 'ArrayBuffer'
-            : typeof result,
-      rawBufferBytes: rawBuffer.length,
+      packagePartCount: Object.keys(zip.files).length,
     });
-    const sanitizedBuffer = await this.sanitizer.sanitize(rawBuffer, {
+    const sanitizedBuffer = await this.sanitizer.finishGeneratedPackage(zip, {
       paintPlan,
       declaredThemeFonts: materializedDeckSpec.theme?.fonts,
       svgGraphicFallbacks: svgGraphicPptxPlan?.fallbackEntries,

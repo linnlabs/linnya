@@ -60,7 +60,7 @@ overrides:
 
 patchedDependencies:
   pptxgenjs@4.0.1:
-    hash: 9c65e3bf9a653aacaadd7d1f4adefb6e6f8e09c240022adcbccf6cb38b0dac74
+    hash: 082752344d45d94da1b4fbfcbff2f52e18ff473bda868489df61b082975a145b
     path: patches/pptxgenjs@4.0.1.patch
 
 importers:
@@ -532,7 +532,7 @@ importers:
         version: 1.8.1
       pptxgenjs:
         specifier: ^4.0.1
-        version: 4.0.1(patch_hash=9c65e3bf9a653aacaadd7d1f4adefb6e6f8e09c240022adcbccf6cb38b0dac74)
+        version: 4.0.1(patch_hash=082752344d45d94da1b4fbfcbff2f52e18ff473bda868489df61b082975a145b)
       prettier:
         specifier: ^3.6.2
         version: 3.6.2
@@ -1056,7 +1056,7 @@ importers:
         version: 0.9.3
       pptxgenjs:
         specifier: ^4.0.1
-        version: 4.0.1(patch_hash=9c65e3bf9a653aacaadd7d1f4adefb6e6f8e09c240022adcbccf6cb38b0dac74)
+        version: 4.0.1(patch_hash=082752344d45d94da1b4fbfcbff2f52e18ff473bda868489df61b082975a145b)
       typescript:
         specifier: ^5.5.4
         version: 5.9.3
@@ -11156,7 +11156,7 @@ snapshots:
       https: 1.0.0
       jszip: 3.10.1
 
-  pptxgenjs@4.0.1(patch_hash=9c65e3bf9a653aacaadd7d1f4adefb6e6f8e09c240022adcbccf6cb38b0dac74):
+  pptxgenjs@4.0.1(patch_hash=082752344d45d94da1b4fbfcbff2f52e18ff473bda868489df61b082975a145b):
     dependencies:
       '@types/node': 22.19.3
       https: 1.0.0
