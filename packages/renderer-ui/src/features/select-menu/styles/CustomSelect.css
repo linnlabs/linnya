@@ -265,8 +265,9 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
+  /* 菜单行是图标与 13px 正文同一行：取 16 档。14 档时 24 格画布里的图形只剩 8–9px，比中文小一号。 */
+  width: 16px;
+  height: 16px;
   margin-right: var(--space-2);
   color: inherit;
 }

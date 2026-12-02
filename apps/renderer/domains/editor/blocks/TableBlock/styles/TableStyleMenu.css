@@ -1,4 +1,4 @@
-/* 块菜单“表格样式”子菜单：缩略图比默认 14px 图标大，才看得出线的区别；当前项的对勾跟随强调色。 */
+/* 块菜单“表格样式”子菜单：缩略图比默认 16px 图标大，才看得出线的区别；当前项的对勾跟随强调色。 */
 .block-action-menu-submenu .table-style-option .option-icon.table-style-swatch {
   width: 24px;
   height: 18px;
