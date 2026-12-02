@@ -55,6 +55,8 @@ import { fetchVerifiedPluginCatalog } from '../../../../features/plugins/catalog
 import { runPluginLifecycleOperationSerially } from '../../../../features/plugins/install/orchestration/pluginLifecycleSerialExecutor';
 import { resolveDiskPluginUpgradePlan } from '../../../plugins/install/diskPluginUpgradePlan';
 import { getRunDescriptorStore, getRunSupervisor } from '../../../services/agentRuntimeSingletons';
+import { SqliteToolResultReceipts } from '../../../../app-hosts/linnya/adapters/persistence/execution-commit';
+import { runCompletesWithoutModel } from '../../../../app-hosts/linnya/application/run-resumption/functions/runCompletesWithoutModel';
 import { retainsScopedRunAfterPluginChange } from '../../../../app-hosts/linnya/application/run-resumption/functions/runtimeCompatibility';
 import { cancelActiveRunsForPluginRuntimeChange } from '../../../../app-hosts/linnya/plugin-registry/pluginRuntimeRunInvalidation';
 import {
@@ -487,8 +489,14 @@ export async function registerPluginsHandlers(input: {
     if (options.removing) enabled.delete(pluginId);
     await cancelActiveRunsForPluginRuntimeChange({
       pluginId, operation, supervisor: getRunSupervisor(),
-      preservesRun: async runId => {
+      preservesRun: async (runId, status) => {
         const descriptor = await getRunDescriptorStore()?.load(runId);
+        const call = descriptor?.options?.host_tool_call;
+        // 旧后端仍服务且当前调用只剩交付。停用、卸载、暂停后的重试仍走各自的准入规则。
+        if (options.registration === 'pending-restart' && status === 'running'
+          && runCompletesWithoutModel(descriptor?.options) && call?.tool_name === 'plugin_cli'
+          && call.args.plugin_id === pluginId && new SqliteToolResultReceipts(getDb()).hasReturnedHostCall(runId, call.tool_name))
+          return true;
         if (!descriptor?.compatibility.scope) return options.preserveUnscoped;
         if (options.registration === 'unavailable') return false;
         // 旧代码仍在服务。原调用若用到了待换版插件，其磁盘数据可能已迁移，不能继续使用旧能力。

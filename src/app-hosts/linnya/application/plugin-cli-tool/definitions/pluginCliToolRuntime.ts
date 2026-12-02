@@ -1,5 +1,6 @@
 import type { ConversationExternalSender } from '@app/schemas';
 import type { CommandRunPermissionSnapshotV1 } from '@app/schemas/commands';
+import type { BackendPluginCliExecutionContext } from '@linnya/plugin-host-contract/backend';
 import type { ActionActor } from 'src/domains/action-ledger';
 
 import type { PluginCliBridgeFailureCode } from '../../plugin-cli-shell-bridge';
@@ -32,6 +33,7 @@ export interface PluginCliToolInvocationRequest {
    * 带运行身份。没有运行编号的工具上下文（只在测试装配里）没有，改动不入账。
    */
   readonly actionActor?: ActionActor;
+  readonly deliverCommittedResult?: BackendPluginCliExecutionContext['deliverCommittedResult'];
   readonly signal?: AbortSignal;
 }
 

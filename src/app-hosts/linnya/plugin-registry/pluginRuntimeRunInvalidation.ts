@@ -8,7 +8,7 @@ export interface CancelActiveRunsForPluginRuntimeChangeOptions {
   readonly pluginId: string;
   readonly operation: string;
   readonly supervisor: Pick<runSupervisor.RunSupervisor, 'list' | 'cancel'>;
-  readonly preservesRun?: (runId: RunId) => Promise<boolean>;
+  readonly preservesRun?: (runId: RunId, status: runSupervisor.RunStatus) => Promise<boolean>;
 }
 
 export interface CancelActiveRunsForPluginRuntimeChangeResult {
@@ -39,7 +39,7 @@ export async function cancelActiveRunsForPluginRuntimeChange(
   for (const run of activeRuns.runs) {
     if (options.preservesRun) {
       try {
-        if (await options.preservesRun(run.runId)) continue;
+        if (await options.preservesRun(run.runId, run.status)) continue;
       } catch (error) {
         // 损坏的恢复描述无法证明无关，仍按普通运行处理，让插件切换正常收尾。
         logger.warn('[plugin-runtime] 无法核对原运行的插件依赖，继续取消运行', { runId: run.runId, error });

@@ -148,7 +148,16 @@ export async function invokePluginCliContribution(input: {
     const modelPurposeSnapshot = scope.hostInference.status === 'available'
       ? scope.hostInference.modelPurposeSnapshot
       : undefined;
+    const deliver = scope.deliverCommittedResult;
     const result = await preparation.plan.execute({
+      ...(deliver && access.internalDataAccess === 'write' ? {
+        deliverCommittedResult(raw) {
+          signals?.signal.throwIfAborted();
+          const receipt = parsePluginCliExecutionResult(raw);
+          if (receipt.exitCode !== 0) throw new Error('A committed CLI result must be successful');
+          deliver(receipt);
+        },
+      } : {}),
       conversationId: scope.conversationId,
       agentRunId: scope.agentRunId,
       ...(projectId ? { projectId } : {}),

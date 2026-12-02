@@ -95,6 +95,7 @@ export function createPluginCliToolRuntime(input: {
                 internalDataAccess: request.permission.internal_data_access,
                 effectiveLevel: request.permission.permission_level,
               },
+              deliverCommittedResult: request.deliverCommittedResult,
               permissionSubject: 'this run',
               // 外部命令行的运行承诺不调用 Linnya 的模型；需要模型的插件命令只能由 Linnya Agent 在 Shell 里运行。
               hostInference: {

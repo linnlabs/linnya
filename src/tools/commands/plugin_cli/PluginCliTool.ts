@@ -1,3 +1,4 @@
+import type { BackendPluginCliResult } from '@linnya/plugin-host-contract/backend';
 import type { PluginCliToolResultData } from '@app/schemas';
 import {
   CommandAgentRunIdSchema,
@@ -27,6 +28,24 @@ function formatObservation(args: PluginCliToolArguments, data: PluginCliToolResu
   const lines = [data.stdout.trimEnd()];
   if (data.stderr.trim()) lines.push(`stderr:\n${data.stderr.trimEnd()}`);
   return lines.filter(line => line.length > 0).join('\n\n') || `linnya-${args.plugin_id} exited with code 0.`;
+}
+
+function serializePluginCliResult(
+  request: PluginCliToolArguments,
+  result: BackendPluginCliResult
+): string {
+  const data: PluginCliToolResultData = {
+    plugin_id: request.plugin_id,
+    argv: request.argv,
+    exit_code: result.exitCode,
+    stdout: result.stdout,
+    stderr: result.stderr,
+  };
+  const structured: StructuredToolResult<PluginCliToolResultData> = {
+    data,
+    observation: formatObservation(request, data),
+  };
+  return JSON.stringify(structured);
 }
 
 /**
@@ -114,7 +133,16 @@ reported as a tool error with the command's stderr.`;
       entry: currentActionActor(),
       entryHostToolCallId: context.authorizedHostToolCall?.toolCallId,
     });
+    // 只在原 Host 单次调用上提前交付。沿用执行凭据的原 call / execution 校验，禁止把空凭据当作可重试标记。
+    const hostCall = context.authorizedHostToolCall;
+    const receipts = context.toolResultReceipts;
+    const deliverCommittedResult = receipts && hostCall?.resultReceiver === 'host_caller'
+      && hostCall.toolName === this.name && hostCall.toolCallId === context.parentToolCallId
+      ? (reply: BackendPluginCliResult) =>
+          receipts.returned(hostCall.toolCallId, this.name, serializePluginCliResult(request, reply))
+      : undefined;
     const result = await runtime.invoke({
+      deliverCommittedResult,
       conversationId: CommandConversationIdSchema.parse(context.conversationId),
       agentRunId: CommandAgentRunIdSchema.parse(context.runId),
       toolCallId: CommandOriginToolCallIdSchema.parse(context.parentToolCallId),
@@ -132,17 +160,6 @@ reported as a tool error with the command's stderr.`;
       const detail = [result.stderr.trimEnd(), result.stdout.trimEnd()].filter(text => text.length > 0).join('\n');
       throw new Error(`linnya-${request.plugin_id} exited with code ${result.exitCode}${detail ? `:\n${detail}` : '.'}`);
     }
-    const data: PluginCliToolResultData = {
-      plugin_id: request.plugin_id,
-      argv: request.argv,
-      exit_code: result.exitCode,
-      stdout: result.stdout,
-      stderr: result.stderr,
-    };
-    const structured: StructuredToolResult<PluginCliToolResultData> = {
-      data,
-      observation: formatObservation(request, data),
-    };
-    return JSON.stringify(structured);
+    return serializePluginCliResult(request, result);
   }
 }

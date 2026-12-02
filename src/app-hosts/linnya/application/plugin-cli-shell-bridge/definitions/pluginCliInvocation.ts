@@ -1,5 +1,5 @@
 import type { ConversationExternalSender, ModelPurposeSnapshot } from '@app/schemas';
-import type { BackendPluginCliContribution } from '@linnya/plugin-host-contract/backend';
+import type { BackendPluginCliContribution, BackendPluginCliExecutionContext } from '@linnya/plugin-host-contract/backend';
 import type { ActionActor, ActionLedgerEntryInput } from 'src/domains/action-ledger';
 import type { PluginInferenceOperation, PluginInferencePort } from '@linnya/plugin-host-contract/backend/inferenceRuntime';
 
@@ -27,6 +27,7 @@ export interface PluginCliInvocationScope {
   };
   /** 错误文案里的权限主体，例如 “this Shell execution”。 */
   readonly permissionSubject: string;
+  readonly deliverCommittedResult?: BackendPluginCliExecutionContext['deliverCommittedResult'];
   /**
    * 是否允许插件申报模型操作。外部命令行发起的运行承诺不调用 Linnya 的模型，
    * 所以该入口传 unavailable，申报了 hostInference 的命令在执行前被拒绝。

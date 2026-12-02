@@ -26,6 +26,18 @@ export class SqliteToolResultReceipts {
     return row;
   }
 
+  /** Host 单次调用的第一条正式决定绑定唯一 call。只有已交付的结果可通过，预留的空凭据不能通过。 */
+  hasReturnedHostCall(runId: string, toolName: string): boolean {
+    return Boolean(this.db.prepare<[string, string, string]>(`
+      SELECT 1 FROM agent_tool_results
+      WHERE run_id = ? AND tool_name = ? AND result IS NOT NULL
+        AND tool_call_id = (
+          SELECT json_extract(payload, '$.tool_call_id') FROM events
+          WHERE run_id = ? AND type = 'tool_call_decision' ORDER BY rowid LIMIT 1
+        )
+    `).get(runId, toolName, runId));
+  }
+
   forExecution(runId: string, executionId: string): ToolResultReceiptPort {
     const runs = new SQLiteRunRegistryStore(this.db);
     const requireCommittedCall = (callId: string, toolName: string) => {
