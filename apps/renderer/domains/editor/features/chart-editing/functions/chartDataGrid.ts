@@ -7,6 +7,7 @@
  * 表格交出的只是候选规格，是否有效仍由与文档相同的准入判断，这里不重复那些规则。
  */
 
+import { isRecord } from '@linnya/foundation'
 import {
   MARKDOWN_CHART_LIMITS,
   type MarkdownChartDiagnostic,
@@ -51,10 +52,6 @@ export interface ChartGridLimits {
   readonly canRemoveRow: boolean
   readonly canAddSeries: boolean
   readonly canRemoveSeries: boolean
-}
-
-function isRecord(value: unknown): value is JsonRecord {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function readArray(record: JsonRecord, key: string): readonly unknown[] {

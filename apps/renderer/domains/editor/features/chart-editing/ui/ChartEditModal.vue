@@ -204,13 +204,13 @@ import { useChartEditDraft } from '../orchestration/useChartEditDraft'
 import { useChartGridEditing } from '../orchestration/useChartGridEditing'
 
 const props = withDefaults(defineProps<{
-  /** 由宿主按 useModalPresence 控制：关闭时先变为 false 播放离场，after-leave 后再卸载。 */
-  isVisible: boolean
+  /** 默认显示；宿主用 useModalPresence 挂载时传入，关闭时先变为 false 播放离场，after-leave 后再卸载。 */
+  isVisible?: boolean
   spec: MarkdownChartSpec
   /** 刚插入的示例图表：保存按钮旁提示“数据是示例”。 */
   isSample?: boolean
   blocked?: boolean
-}>(), { isSample: false })
+}>(), { isVisible: true, isSample: false })
 
 const emit = defineEmits<{
   confirm: [spec: MarkdownChartSpec]

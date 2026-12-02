@@ -75,13 +75,13 @@ import { createBacklinksPanelController } from '../orchestration/createBacklinks
 import { createBacklinksPanelPort } from '../adapters/createBacklinksPanelPort';
 import { useBacklinksMessages } from '../locales/backlinksMessages';
 import './documentBacklinksPanel.css';
-const props = defineProps<{
-  /** 关闭时先变为 false 播放离场，after-leave 后由宿主卸载（useModalPresence）。 */
-  isVisible: boolean;
+const props = withDefaults(defineProps<{
+  /** 默认显示；宿主用 useModalPresence 挂载时传入，关闭时先变为 false 播放离场，after-leave 后再卸载。 */
+  isVisible?: boolean;
   documentId: string;
   projectId: string;
   readIcon: (nodeType: string) => Component;
-}>();
+}>(), { isVisible: true });
 const emit = defineEmits<{ close: []; 'after-leave': [] }>();
 const { message } = useBacklinksMessages();
 const store = createBacklinksPanelState();

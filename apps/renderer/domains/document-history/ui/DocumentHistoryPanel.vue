@@ -125,13 +125,13 @@ import { createHistoryPanelController } from '../orchestration/createHistoryPane
 import { historyPanelIpc } from '../infrastructure/historyPanelIpc';
 import { useHistoryMessages } from '../locales/historyMessages';
 
-const props = defineProps<{
-  /** 关闭时先变为 false 播放离场，after-leave 后由宿主卸载（useModalPresence）。 */
-  isVisible: boolean;
+const props = withDefaults(defineProps<{
+  /** 默认显示；宿主用 useModalPresence 挂载时传入，关闭时先变为 false 播放离场，after-leave 后再卸载。 */
+  isVisible?: boolean;
   documentId: string;
   previewComponent: Component;
   clientSessionId?: string;
-}>();
+}>(), { isVisible: true });
 const emit = defineEmits<{ close: []; 'after-leave': [] }>();
 const { message, locale } = useHistoryMessages();
 const store = createHistoryPanelState();

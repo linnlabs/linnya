@@ -51,12 +51,12 @@ import { replaceDirectProviderCredential } from '../orchestration/replaceDirectP
 import './DirectProviderCredentialModal.css';
 
 /** 父组件只在更换期间挂载本弹窗；未提交的 Key 随卸载一起丢弃。 */
-const props = defineProps<{
-  /** 关闭时先变为 false 播放离场，after-leave 后由宿主卸载（useModalPresence）。 */
-  readonly isVisible: boolean;
+const props = withDefaults(defineProps<{
+  /** 默认显示；宿主用 useModalPresence 挂载时传入，关闭时先变为 false 播放离场，after-leave 后再卸载。 */
+  readonly isVisible?: boolean;
   readonly providerConnectionDefinitionId: string;
   readonly providerName: string;
-}>();
+}>(), { isVisible: true });
 
 const emit = defineEmits<{
   close: [];
