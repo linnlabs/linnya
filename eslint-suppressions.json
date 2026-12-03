@@ -1104,21 +1104,6 @@
       "count": 1
     }
   },
-  "apps/renderer/domains/workspace/features/project-overview/ui/ProjectConversationsPanel.vue": {
-    "no-restricted-properties": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/workspace/features/project-overview/ui/ProjectSaveFilterPopover.vue": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/workspace/ui/sidebar/file-tree/TreeItem.vue": {
-    "no-restricted-properties": {
-      "count": 1
-    }
-  },
   "apps/renderer/env.d.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 4

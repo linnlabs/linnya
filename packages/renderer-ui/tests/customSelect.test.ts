@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp, h, markRaw, nextTick, ref } from 'vue';
-import { CustomSelect, Modal } from '../src';
+import { createApp, h, markRaw, nextTick, ref, Transition } from 'vue';
+import { CustomSelect, InlineTextInput, Modal } from '../src';
 import type { CustomSelectValue } from '../src';
 
 interface MountedCustomSelect {
@@ -1050,5 +1050,105 @@ describe('CustomSelect 触发器箭头间距', () => {
     mountedSelects.push(mounted);
 
     expect(mounted.host.querySelector('.custom-select > .select-trigger > .arrow-icon')).not.toBeNull();
+  });
+});
+
+describe('CustomSelect 收起后的焦点归还', () => {
+  interface MountedRenameMenu extends MountedCustomSelect {
+    readonly trigger: HTMLButtonElement;
+    readonly commitRename: ReturnType<typeof vi.fn>;
+  }
+
+  // 与项目概览“更多”菜单、文件树 More 菜单同一种用法：外部按钮触发、父组件控制显隐并带退场过渡，
+  // 选中“重命名”时父组件挂出改名框（默认挂载即聚焦、失焦即提交）。退场期间面板还在、焦点仍停在
+  // 淡出的选项上，归还判断不能把它当成“焦点已移走”。
+  function mountRenameMenu(): MountedRenameMenu {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const triggerRef = ref<HTMLElement | null>(null);
+    const open = ref(true);
+    const renaming = ref(false);
+    const commitRename = vi.fn();
+    const app = createApp({
+      setup() {
+        return () => h('div', [
+          h('button', { ref: triggerRef, type: 'button', class: 'rename-menu-trigger' }, '更多'),
+          renaming.value
+            ? h(InlineTextInput, { modelValue: '旧名称', onCommit: commitRename })
+            : null,
+          h(Transition, { name: 'rename-menu-fade' }, () => (open.value
+            ? h(CustomSelect, {
+              modelValue: null,
+              manualMode: true,
+              parentIsOpen: true,
+              semanticRole: 'menu',
+              externalTriggerRef: triggerRef,
+              options: [{ value: 'rename', text: '重命名' }, { value: 'pin', text: '置顶' }],
+              'onUpdate:modelValue': (value: CustomSelectValue) => {
+                open.value = false;
+                if (value === 'rename') renaming.value = true;
+              },
+              onClose: () => {
+                open.value = false;
+              },
+            })
+            : null)),
+        ]);
+      },
+    });
+    app.mount(host);
+    const trigger = host.querySelector('.rename-menu-trigger');
+    if (!(trigger instanceof HTMLButtonElement)) throw new Error('menu trigger not found');
+    return { host, trigger, commitRename, unmount: () => { app.unmount(); host.remove(); } };
+  }
+
+  function menuOption(host: HTMLElement, text: string): HTMLButtonElement {
+    const option = [...host.querySelectorAll<HTMLButtonElement>('button.select-option')]
+      .find(button => button.textContent?.includes(text));
+    if (!option) throw new Error(`menu option not found: ${text}`);
+    return option;
+  }
+
+  // 手动模式在下一个宏任务才收起菜单并归还焦点，断言要等它跑完。
+  async function settleDeferredClose(): Promise<void> {
+    await flushRendering();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await flushRendering();
+  }
+
+  it('选中“重命名”后焦点留在改名框，不会被还给触发器而立刻提交', async () => {
+    const mounted = mountRenameMenu();
+    mountedSelects.push(mounted);
+    await flushRendering();
+
+    const rename = menuOption(mounted.host, '重命名');
+    rename.focus();
+    rename.click();
+    await settleDeferredClose();
+
+    const input = mounted.host.querySelector('input');
+    expect(input).not.toBeNull();
+    expect(document.activeElement).toBe(input);
+    expect(mounted.host.querySelector('button.select-option')).toBeNull();
+    expect(mounted.commitRename).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['选中不移动焦点的动作', (option: HTMLButtonElement) => option.click()],
+    ['按 Escape 收起', (option: HTMLButtonElement) => option.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    )],
+  ] as const)('%s时焦点回到触发器', async (_name, act) => {
+    const mounted = mountRenameMenu();
+    mountedSelects.push(mounted);
+    await flushRendering();
+
+    const pin = menuOption(mounted.host, '置顶');
+    pin.focus();
+    act(pin);
+    await settleDeferredClose();
+
+    expect(mounted.host.querySelector('button.select-option')).toBeNull();
+    expect(document.activeElement).toBe(mounted.trigger);
   });
 });

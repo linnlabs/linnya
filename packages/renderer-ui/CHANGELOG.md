@@ -2,6 +2,12 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.23.1 - 2026-12-03
+
+- `CustomSelect` 收起后只在焦点丢失（随被移除的选项落回页面）时才把焦点还给触发器。选项动作已把焦点交给菜单外的元素（就地改名框、弹出的输入框、对话框）时不再抢回来。此前手动模式在下一个宏任务才关闭并归还焦点，调用方只能用定时器把自己的聚焦排在它后面，否则改名框一失焦就提交。
+- `InlineTextInput` 从菜单的“重命名”打开时可以直接用默认的挂载即聚焦，不必再关掉 `autofocus` 等菜单收起。
+- 现有 `^3.0.0` 插件保持兼容，无需改动。
+
 ## 3.23.0 - 2026-12-02
 
 - 新增 `NavList` 与 `NavListItem`：侧栏入口、设置窗左侧导航、主从界面左侧的条目列表共用的一种行（行高 32px、条目间距 4px、悬停与选中、行内焦点环、18px 行首图标、行尾等宽次要信息）。行是原生按钮，`role`、`aria-*` 与事件由调用方给；`NavListItem` 暴露原生按钮 `element` 供浮层锚定。新增类型 `NavListItemProps`、`NavListItemSlots`、`NavListItemExposed`、`NavListSlots`。
