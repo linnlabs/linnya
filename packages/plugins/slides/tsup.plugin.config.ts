@@ -110,6 +110,10 @@ export default defineConfig({
   treeshake: true,
   // 保留标识符和行结构供运行时诊断，只约简可证明等价的表达式。
   minifySyntax: true,
+  esbuildOptions(options) {
+    // Node 按 UTF-8 读取 CJS；中文清单和设计说明直接写入，避免每个汉字展开成六字节转义。
+    options.charset = 'utf8';
+  },
   metafile: true,
   esbuildPlugins: [
     externalMathFormulaRuntimePlugin(),

@@ -12,7 +12,10 @@ export function createCanvasHistoryCapability(
       return runtimeFor(readCanvasHostDatabase(input.context)).history.list(input.documentId);
     },
     restore({ context, ...request }, recordDocumentChange) {
-      return runtimeFor(readCanvasHostDatabase(context)).history.restore(request, recordDocumentChange);
+      return runtimeFor(readCanvasHostDatabase(context)).history.restore(
+        request,
+        recordDocumentChange
+      );
     },
   };
 }

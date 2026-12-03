@@ -15,7 +15,10 @@ import type { CanvasVersionRestorationActionOptions } from '../definitions/canva
 /** 恢复流程独占异步资产准入和最终事务复核，查询入口不承担这些副作用。 */
 export function createCanvasVersionRestorationAction(input: CanvasVersionRestorationActionOptions) {
   const { list } = input;
-  async function restore(value: unknown, recordDocumentChange?: BackendPluginDocumentChangeRecorder): Promise<DocumentVersionSummary> {
+  async function restore(
+    value: unknown,
+    recordDocumentChange?: BackendPluginDocumentChangeRecorder
+  ): Promise<DocumentVersionSummary> {
     const request = DocumentVersionRestoreRequestSchema.parse(value);
     const clientSessionId = request.clientSessionId;
     const session = clientSessionId ? decodeCanvasHistorySession(clientSessionId) : null;
