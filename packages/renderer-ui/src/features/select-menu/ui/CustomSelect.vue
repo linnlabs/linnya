@@ -299,7 +299,10 @@ interface CustomSelectProps {
   parentIsOpen?: boolean;
   /** 面板打开或挂载（manualMode）时是否自动把 DOM 焦点移入首项；编辑器内联补全（如 SlashMenu）需保持焦点在正文，应设为 false。 */
   autoFocusOption?: boolean;
-  /** 关闭或选择后是否将焦点归还给触发器；默认 true。块操作菜单等由编辑器接管焦点的场景可设为 false。 */
+  /**
+   * 关闭或选择后是否将焦点归还给触发器；默认 true。选项动作已把焦点移到菜单之外（改名框、弹出的输入框）时本来就不归还；
+   * 接管焦点晚于菜单收起的场景（块操作菜单由编辑器下一帧才聚焦）设为 false。
+   */
   restoreFocusOnClose?: boolean;
   classNames?: CustomSelectClassNames;
 }
@@ -430,6 +433,7 @@ const {
   nestedSubmenuRef,
   externalTriggerRef: externalTriggerRefProp,
   restoreFocusOnClose: toRef(() => props.restoreFocusOnClose),
+  optionsPanelId,
   submenuPanelId,
   nestedSubmenuPanelId,
   toggle,

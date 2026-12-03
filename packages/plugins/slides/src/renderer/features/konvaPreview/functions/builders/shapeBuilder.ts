@@ -254,7 +254,7 @@ function pathPointsInstruction(
  * 默认 roundRect（无 cornerRadius）回退到 OOXML preset 默认 adj = 16667/100000，
  * 即 short_side × 1/6，避免与 PowerPoint 默认效果不一致。
  */
-function resolveCornerRadius(
+export function resolveCornerRadius(
   node: ShapeRenderNode,
   width: number,
   height: number,

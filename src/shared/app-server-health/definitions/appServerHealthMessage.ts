@@ -17,9 +17,7 @@ export type AppServerHealthStatus =
   /** 后台已停止，应用即将重新启动。 */
   | 'restarting'
   /** 后台已停止且不会自动重启，等用户处理：短时间内反复停止，或重开时用户为未保存文档选择留下。 */
-  | 'stopped'
-  /** 本次启动是从后台停止后自动恢复的；几秒后回到 ok。 */
-  | 'recovered';
+  | 'stopped';
 
 export interface AppServerHealthState {
   readonly status: AppServerHealthStatus;

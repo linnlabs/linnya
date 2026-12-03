@@ -83,13 +83,13 @@ try {
   assert.equal(result.signal, null, result.stderr);
   assert.equal(result.status, 0, result.stderr);
   const report = JSON.parse(result.stdout.trim());
-  assert.deepEqual(report, {
-    kind: 'linnya.slides.font-check',
-    schemaVersion: 1,
-    cliVersion: '1.9.0',
-    requestedFamily: 'LinnyaDefinitelyMissingFont',
-    installed: false,
-  });
+  assert.equal(report.kind, 'linnya.slides.font-check');
+  assert.equal(report.schemaVersion, 2);
+  assert.match(report.cliVersion, /^\d+\.\d+\.\d+$/);
+  assert.equal(report.requestedFamily, 'LinnyaDefinitelyMissingFont');
+  assert.equal(report.installed, false);
+  assert.equal(report.office.status, 'unavailable');
+  assert.ok(report.office.alternatives.length > 0);
   process.stdout.write('[slides-cli-command-mode] external font runtime smoke passed\n');
 } finally {
   await rm(temporaryRoot, { recursive: true, force: true });

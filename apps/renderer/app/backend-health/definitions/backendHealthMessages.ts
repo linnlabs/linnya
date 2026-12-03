@@ -1,6 +1,5 @@
 export type BackendHealthMessageKey =
   | 'backendHealth.restarting'
-  | 'backendHealth.recovered'
   | 'backendHealth.stopped'
   | 'backendHealth.unresponsive'
   | 'backendHealth.actions.restart'

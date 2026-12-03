@@ -1,4 +1,5 @@
 import { isRecord } from '../../valueRecord';
+import { isTextBoxInsets } from '../../textLayout/definitions/contract';
 import type {
   GeneratedLayoutBox,
   GeneratedLayoutConstraintEvidence,
@@ -30,7 +31,8 @@ export function isGeneratedLayoutConstraintEvidence(
       'clipSemantics',
     ])
     && (value.textHeightMeasurement === undefined || (isRecord(value.textHeightMeasurement)
-      && hasOnlyKeys(value.textHeightMeasurement, ['source', 'fontSizePt', 'lineSpacingMultiple', 'letterSpacingPt'])
+      && hasOnlyKeys(value.textHeightMeasurement, ['source', 'fontSizePt', 'lineSpacingMultiple', 'letterSpacingPt', 'padding'])
+      && (value.textHeightMeasurement.padding === undefined || isTextBoxInsets(value.textHeightMeasurement.padding))
       && value.textHeightMeasurement.source === 'heuristic'
       && isFiniteNumber(value.textHeightMeasurement.fontSizePt) && value.textHeightMeasurement.fontSizePt > 0
       && isFiniteNumber(value.textHeightMeasurement.lineSpacingMultiple) && value.textHeightMeasurement.lineSpacingMultiple > 0

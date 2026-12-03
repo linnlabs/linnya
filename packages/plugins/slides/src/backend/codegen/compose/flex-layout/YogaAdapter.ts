@@ -48,7 +48,7 @@ import type {
 import { DEFAULT_TEXT_LINE_SPACING_MULTIPLE } from '@plugin/slides/shared';
 import { isContainerNode } from './LayoutTypes.js';
 import { estimateTextHeight, measureIntrinsicTextBox, measureVerticalTextBox } from './TextMeasurer.js';
-import { resolveLayoutTextWrapPolicy } from './TextBoxSizing.js';
+import { readLayoutTextPadding, resolveLayoutTextWrapPolicy } from './TextBoxSizing.js';
 import { readLayoutTableData } from './TableLayoutInput.js';
 import { resolveGeneratedTableLayout } from '../../../engine/table';
 import {
@@ -329,6 +329,7 @@ function applyTextMeasure(
       : '';
 
   const intrinsicSize = measureIntrinsicTextBox(node);
+  const padding = readLayoutTextPadding(node.padding);
   yogaNode.setMeasureFunc((widthPt, widthMode, _heightPt, _heightMode) => {
     const availWidth = widthMode === yoga.MEASURE_MODE_UNDEFINED
       ? intrinsicSize.widthInches
@@ -336,7 +337,7 @@ function applyTextMeasure(
         ? toIn(widthPt)
         : Math.min(intrinsicSize.widthInches, toIn(widthPt));
 
-    const estHeight = estimateTextHeight(content, availWidth, fontSize, lineSpacing, node.letterSpacing);
+    const estHeight = estimateTextHeight(content, availWidth, fontSize, lineSpacing, node.letterSpacing, padding);
     return {
       width: toPt(availWidth),
       height: toPt(estHeight),

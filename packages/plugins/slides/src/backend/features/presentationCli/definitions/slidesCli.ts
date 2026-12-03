@@ -37,7 +37,7 @@ export const SLIDES_CLI_RENDER_REPORT_KIND = 'linnya.slides.render-report' as co
 export const SLIDES_CLI_RENDER_REPORT_VERSION = 1 as const;
 export const SLIDES_CLI_EXPORT_REPORT_KIND = 'linnya.slides.export-report' as const;
 export const SLIDES_CLI_EXPORT_REPORT_VERSION = 1 as const;
-export const SLIDES_CLI_VERSION = '1.12.0' as const;
+export const SLIDES_CLI_VERSION = '1.13.0' as const;
 
 export const SlidesCliExitCode = {
   SUCCESS: 0,
@@ -225,6 +225,7 @@ export interface SlidesCliInspectionReport {
 }
 
 export interface SlidesCliRenderReport {
+  readonly contactSheet?: FileLocator;
   readonly kind: typeof SLIDES_CLI_RENDER_REPORT_KIND;
   readonly schemaVersion: typeof SLIDES_CLI_RENDER_REPORT_VERSION;
   readonly cliVersion: typeof SLIDES_CLI_VERSION;

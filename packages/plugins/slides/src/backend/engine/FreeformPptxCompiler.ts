@@ -178,7 +178,7 @@ export class FreeformPptxCompiler {
           el.position,
           'resize-shape',
           'plain-textbox',
-          { wrap: el.textWrap, verticalAlign: el.style?.valign },
+          { padding: el.textPadding, wrap: el.textWrap, verticalAlign: el.style?.valign },
         ),
         ...(effectsObjectName ? { objectName: effectsObjectName } : {}),
       } as PptxGenJS.TextPropsOptions);
@@ -218,7 +218,7 @@ export class FreeformPptxCompiler {
           el.position,
           'resize-shape',
           'plain-textbox',
-          { wrap: el.textWrap, verticalAlign: el.style?.valign },
+          { padding: el.textPadding, wrap: el.textWrap, verticalAlign: el.style?.valign },
         ),
         ...(textBox ? { objectName: textBox.objectName } : {}),
         ...(effectsObjectName ? { objectName: effectsObjectName } : {}),

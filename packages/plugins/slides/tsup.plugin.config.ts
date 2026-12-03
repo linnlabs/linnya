@@ -110,6 +110,10 @@ export default defineConfig({
   treeshake: true,
   // 保留标识符和行结构供运行时诊断，只约简可证明等价的表达式。
   minifySyntax: true,
+  esbuildOptions(options) {
+    // Node 以 UTF-8 读取 CJS，保留中文原文可减少写稿提示和诊断在制品中的字节数。
+    options.charset = 'utf8';
+  },
   metafile: true,
   esbuildPlugins: [
     externalMathFormulaRuntimePlugin(),
@@ -129,6 +133,7 @@ export default defineConfig({
     // shared barrel 的身份校验也被独立 Worker 引用；Worker 没有 Host resolver，纯 schema 必须自包含。
     '@app/schemas/plugins/manifest',
     '@app/schemas/conversation/selected-agent',
+    '@app/schemas/conversation/attachment-ref',
     // 数字格式是插件自带的纯计算；宿主没有提供这个 schemas 子入口，Backend 与 Worker 都必须内联。
     '@app/schemas/chart-number-format',
     '@xmldom/xmldom',

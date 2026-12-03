@@ -4,6 +4,7 @@ import {
   type OverlayScrollbars as OverlayScrollbarsInstance,
   type PartialOptions,
 } from 'overlayscrollbars';
+import { onNextFrame, useFrameBatch, useFrameLoop, useTimer } from '../features/scheduling';
 
 /**
  * 标准绑定对象：
@@ -109,11 +110,22 @@ export function useOverlayScrollViewport(
   const { bindings, options } = params;
   const { hostRef, viewportMountRef, viewportRef } = bindings;
   let overlayInstance: OverlayScrollbarsInstance | null = null;
-  let pendingUpdateRafId: number | null = null;
   let structureTransitionSnapshots: ScrollbarMetricSnapshot[] = [];
   let structureTransitionScrollRangeSnapshot: StructureTransitionScrollRangeSnapshot | null = null;
-  let structureTransitionFreezeRafId: number | null = null;
-  let structureTransitionCleanupTimeoutId: number | null = null;
+  // 补间开始帧也要能取消：结构动画结束后马上又开始下一段（或组件卸载）时，旧补间不能在之后的一帧里再套上去。
+  let cancelStructureTweenStart: (() => void) | null = null;
+  /*
+   * 中文说明：流式输出、虚拟列表重算、容器尺寸变化，都可能在极短时间内高频请求刷新；
+   * 合并为“每帧最多一次更新”，这是后续页面推广时的默认策略。
+   */
+  const updateFrame = useFrameBatch(() => {
+    update();
+  });
+  // 结构动画期间每帧把滚动条压回动画开始前的 metrics，直到 finishStructureTransition 停下。
+  const structureFreezeLoop = useFrameLoop(() => {
+    freezeStructureMetrics();
+  });
+  const structureTweenCleanupTimer = useTimer();
 
   const structureMetricTransition = [
     'opacity 0.15s',
@@ -260,17 +272,20 @@ export function useOverlayScrollViewport(
     }
   };
 
+  const freezeStructureMetrics = (): void => {
+    applyScrollbarMetricSnapshots(structureTransitionSnapshots, 'none');
+    /*
+     * 中文说明：折叠内容跨过“有滚动条 / 无滚动条”临界点时，浏览器会夹紧 scrollTop。
+     * 临时保住旧滚动范围，可以避免视口中途跳动，让高度动画自然跑完。
+     */
+    applyStructureTransitionScrollRangeReserve();
+  };
+
   const cancelStructureTransitionFreeze = (): void => {
-    if (structureTransitionFreezeRafId !== null) {
-      cancelAnimationFrame(structureTransitionFreezeRafId);
-      structureTransitionFreezeRafId = null;
-    }
-
-    if (structureTransitionCleanupTimeoutId !== null) {
-      window.clearTimeout(structureTransitionCleanupTimeoutId);
-      structureTransitionCleanupTimeoutId = null;
-    }
-
+    structureFreezeLoop.stop();
+    cancelStructureTweenStart?.();
+    cancelStructureTweenStart = null;
+    structureTweenCleanupTimer.cancel();
     restoreStructureTransitionScrollRangeReserve();
   };
 
@@ -286,17 +301,8 @@ export function useOverlayScrollViewport(
     structureTransitionScrollRangeSnapshot = collectStructureTransitionScrollRangeSnapshot();
     if (structureTransitionSnapshots.length === 0 && !structureTransitionScrollRangeSnapshot) return;
 
-    const freeze = (): void => {
-      applyScrollbarMetricSnapshots(structureTransitionSnapshots, 'none');
-      /*
-       * 中文说明：折叠内容跨过“有滚动条 / 无滚动条”临界点时，浏览器会夹紧 scrollTop。
-       * 临时保住旧滚动范围，可以避免视口中途跳动，让高度动画自然跑完。
-       */
-      applyStructureTransitionScrollRangeReserve();
-      structureTransitionFreezeRafId = requestAnimationFrame(freeze);
-    };
-
-    freeze();
+    freezeStructureMetrics();
+    structureFreezeLoop.start();
   };
 
   const finishStructureTransition = (): void => {
@@ -320,7 +326,8 @@ export function useOverlayScrollViewport(
       snapshot.scrollbar.getBoundingClientRect();
     }
 
-    requestAnimationFrame(() => {
+    cancelStructureTweenStart = onNextFrame(() => {
+      cancelStructureTweenStart = null;
       for (const fromSnapshot of fromSnapshots) {
         const toSnapshot = toSnapshotByElement.get(fromSnapshot.scrollbar);
         if (!toSnapshot || !fromSnapshot.scrollbar.isConnected) continue;
@@ -328,39 +335,25 @@ export function useOverlayScrollViewport(
         applyScrollbarMetricSnapshots([toSnapshot], structureMetricTransition);
       }
 
-      structureTransitionCleanupTimeoutId = window.setTimeout(() => {
+      // 补间跑完后撤掉临时 transition，再按真实 metrics 同步一次。
+      structureTweenCleanupTimer.start(() => {
         for (const snapshot of fromSnapshots) {
           snapshot.scrollbar.style.removeProperty('transition');
         }
         structureTransitionSnapshots = [];
-        structureTransitionCleanupTimeoutId = null;
         scheduleUpdate();
       }, STRUCTURE_METRIC_TRANSITION_MS + STRUCTURE_METRIC_CLEANUP_BUFFER_MS);
     });
   };
 
-  /**
-   * 中文说明：
-   * - 流式输出、虚拟列表重算、容器尺寸变化，都可能在极短时间内高频请求刷新；
-   * - 统一合并到 rAF，可将多次请求压缩为“每帧最多一次更新”，这是后续页面推广时的默认策略。
-   */
   const scheduleUpdate = (): void => {
-    if (pendingUpdateRafId !== null) return;
-
-    pendingUpdateRafId = requestAnimationFrame(() => {
-      pendingUpdateRafId = null;
-      update();
-    });
+    updateFrame.request();
   };
 
   const destroy = (): void => {
     cancelStructureTransitionFreeze();
     structureTransitionSnapshots = [];
-
-    if (pendingUpdateRafId !== null) {
-      cancelAnimationFrame(pendingUpdateRafId);
-      pendingUpdateRafId = null;
-    }
+    updateFrame.cancel();
 
     if (overlayInstance && OverlayScrollbars.valid(overlayInstance)) {
       overlayInstance.destroy();

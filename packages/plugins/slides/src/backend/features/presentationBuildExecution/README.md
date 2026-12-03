@@ -53,6 +53,7 @@ Host 发送前发现的 materialization DTO admission 失败属于确定性的 `
 发布制品固定为 `dist/backend/presentation-build-worker.cjs`。backend build 会用真实 Worker 验证合法/非法 TypeScript、从发布目录加载 Yoga 完成一次 Flex 编译，先确认不支持的 LaTeX 返回稳定公式 code，再实际生成、解压一份包含 block/inline 原生公式的 PPTX，确认同一 Worker 可继续工作、OMML 存在且 placeholder 已清零；同时把 Worker 限制在 1.6 MiB、App Server 入口限制在 2.15 MiB、完整 backend 限制在 13.5 MiB。metafile 门禁还会拒绝入口引用 PptxGenJS、Pptx Automizer、DeckAssembler、Structured/FreeformCompiler、PatchCompiler 或 materialize 函数，防止公共 barrel 把 Worker 私有构建图重新卷入启动制品。生产缺少 Worker、Yoga helper、PptxGenJS/JSZip 或 runtime 制品时 fail closed，不回退到 App Server 内执行。
 
 backend 的四个 CJS entry 统一启用 esbuild syntax minification，只约简等价表达式；identifier 和 whitespace minification 保持关闭，继续保留运行时标识符与行结构。不能为追求体积打开 identifier minification，除非先证明错误分类、日志和第三方运行时不依赖名称语义。
+Node 加载的 CJS 使用 UTF-8 编码，中文清单、帮助和设计说明以原文字节打包。
 
 Zod 4 使用直接 namespace import（`import * as z from 'zod'`）。esbuild 无法裁剪经重导出的
 `{ z }` namespace，会把未使用的语言包与 API 一起内联；直接 import 保留所需验证能力和默认英文诊断。
@@ -78,3 +79,5 @@ Flex 的同步文本估算复用 `@linnya/text-measurement-core`。该 portable 
 物化 protocol v6 起，图片字节走请求里的 `images` 图片表：Host 打包时把每个 `{ kind: 'data_uri' }` 图片来源（图片元素的 `src`、页面背景的 `image`）换成 `{ kind: 'materialized_image', index }`，同一张图只放一次；Worker 解码时换回 data URI，下游编译器不感知图片表。JSON 上限按打包后的传输形态计。切条、裁细节等手法会让同一张照片被引用很多次，逐元素内嵌曾让 10 页稿超过 64 MiB 并被误报成 `contract_invalid`。实现与说明见 `functions/materializationImageTable.ts`。
 
 不同图片的解码字节另有 40 MiB 预算（`PRESENTATION_BUILD_MATERIALIZATION_IMAGE_MAX_BYTES`）。`preparePresentationMaterialization` 在图片解析完成后检查，超出时报 `slides.asset.image_budget_exceeded`，告诉作者缩小照片或少用几张不同的图。这是作者能改的素材问题，不能落到 Host admission 的 `contract` 错误里。预算留出余量，保证打包后的 JSON 和 64 MiB 结果 ZIP 都放得下。
+
+含背景磨砂的页面在 Host 侧按实际绘制顺序取得下层 RenderModel。Chromium 与编辑器共享卡片采样、半径与圆角算法，返回仅覆盖卡片的透明 PNG；导出副本将其插入原形状下方，并与其他素材一并核对字节预算。普通页面无需唤醒栅格 Worker。

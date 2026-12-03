@@ -68,6 +68,19 @@ describe('Slides history retention transactions', () => {
   }
   const bindings = () => db.prepare<[], { asset_id: string }>('SELECT asset_id FROM presentation_image_bindings ORDER BY asset_id').all().map(row => row.asset_id);
 
+  it('恢复与记账同一事务，只登记真正提交的两个版本', async () => {
+    const before = history.list('doc');
+    const request = { documentId: 'doc', versionId: before[1].versionId, expectedCurrentVersionId: before[0].versionId };
+    const record = vi.fn().mockImplementationOnce(() => { throw new Error('ledger unavailable'); });
+    await expect(runtime.restore(request, record)).rejects.toThrow('ledger unavailable');
+    expect(history.list('doc')).toEqual(before);
+    record.mockClear();
+    const after = await runtime.restore(request, record);
+    await expect(runtime.restore(request, record)).rejects.toMatchObject({ code: 'version_conflict' });
+    expect(record.mock.calls).toEqual([[{ documentId: 'doc', documentType: 'presentation', action: 'update',
+      beforeRef: before[0].versionId, afterRef: after.versionId }]]);
+  });
+
   it('提交回执先返回；静默后合并维护连续提交，停用取消尚未开始的维护', async () => {
     vi.useFakeTimers();
     const compact = vi.spyOn(history, 'compact');

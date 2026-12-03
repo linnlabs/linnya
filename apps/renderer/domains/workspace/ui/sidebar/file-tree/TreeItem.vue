@@ -45,12 +45,10 @@
         {{ workspaceMessage('workspace.sidebar.fileTree.newBadge') }}
       </span>
 
-      <!-- 从右键菜单打开：菜单收起会归还焦点，所以关掉自动聚焦，由 startRename 稍后聚焦全选。 -->
+      <!-- 挂载即聚焦并全选；从右键或 More 菜单打开时，菜单收起也不会把焦点抢回去。 -->
       <InlineTextInput
         v-if="isRenaming"
-        ref="renameInputRef"
         v-model="renameValue"
-        :autofocus="false"
         @commit="commitRename"
         @cancel="cancelRename"
       />
@@ -116,7 +114,7 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted, onUnmounted, nextTick, watch, inject } from 'vue';
+import { computed, ref, onMounted, onUnmounted, watch, inject } from 'vue';
 // import TreeItem from './TreeItem.vue'; 
 import { useWorkspaceSelectionStore } from '../../../store/index.js';
 import { useWorkspaceTree} from '../../../tree';
@@ -160,7 +158,6 @@ const workspaceHandleMenuSelect = inject('workspaceHandleMenuSelect', null);
 // --- State for Renaming --- 
 const isRenaming = ref(false);
 const renameValue = ref('');
-const renameInputRef = ref(null);
 const isSubmittingRename = ref(false);
 const isConfirmingRename = ref(false); // 新增：防止重复调用 confirmRename
 
@@ -247,20 +244,6 @@ const {
 const toggleExpansion = () => {
   if (props.node.type === 'folder') {
     treeStore.toggleExpand(props.node.id);
-  }
-};
-
-// 聚焦到重命名输入框
-const focusRenameInput = () => {
-  if (!renameInputRef.value) {
-    console.warn("[TreeItem] 重命名输入引用不存在");
-    return;
-  }
-  
-  try {
-    renameInputRef.value.focus();
-  } catch (e) {
-    console.error("[TreeItem] 聚焦输入框时出错:", e);
   }
 };
 
@@ -368,19 +351,9 @@ const handleClickOutsideForMoreMenu = (event) => {
 const startRename = () => {
     if (!props.node) return;
     
+    // 编辑框挂载即聚焦并全选名称。
     isRenaming.value = true;
     renameValue.value = props.node.name;
-    
-    nextTick(() => {
-        // 使用 setTimeout 确保 DOM 已更新
-        window.setTimeout(() => {
-            focusRenameInput();
-            // 全选文本以便用户可以直接替换
-            if (renameInputRef.value && typeof renameInputRef.value.select === 'function') {
-                renameInputRef.value.select();
-            }
-        }, 50);
-    });
 };
 
 // 回车与失焦都由就地编辑框发出 commit；正在确认时不重复提交。

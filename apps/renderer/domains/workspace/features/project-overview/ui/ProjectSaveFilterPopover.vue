@@ -40,7 +40,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue';
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { PROJECT_SAVED_FILTER_NAME_MAX_LENGTH } from '@app/schemas';
 import { ActionButtons, CustomTextInput, DROPDOWN_SURFACE_CLASSES, useAnchoredPosition } from '@linnya/renderer-ui';
 
@@ -76,14 +76,14 @@ const { style: panelStyle } = useAnchoredPosition({
   placement: () => ({ align: props.align, gap: 4 }),
 });
 
-watch(() => props.open, open => {
+watch(() => props.open, async open => {
   if (!open) return;
   name.value = props.initialName;
-  // 从右键菜单打开时，菜单关闭会把焦点还给页签；等它收尾后再聚焦输入框并全选名称。
-  requestAnimationFrame(() => {
-    inputRef.value?.focus();
-    panelRef.value?.querySelector('input')?.select();
-  });
+  // 名称要到下一次渲染才写进输入框，写进去之后再聚焦并全选，否则全选的是空框、光标停在末尾。
+  // 从页签右键菜单打开时，菜单稍后收起也不会把焦点还给页签。
+  await nextTick();
+  inputRef.value?.focus();
+  panelRef.value?.querySelector('input')?.select();
 }, { flush: 'post' });
 
 function submit(): void {

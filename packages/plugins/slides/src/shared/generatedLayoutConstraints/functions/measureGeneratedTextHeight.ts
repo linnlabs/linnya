@@ -9,6 +9,6 @@ export function measureGeneratedTextHeight(content: string, width: number, input
   if (!content || width <= 0) return 0;
   return adapter.measure(normalizeTextMeasureInput({ paragraphs: [{ text: content }],
     style: { fontSizePt: input.fontSizePt, lineHeightMultiplier: multipleLineHeightEm(input.lineSpacingMultiple), letterSpacingPt: input.letterSpacingPt },
-    box: { widthInches: width, wrap: 'word' }, sourceKind: 'generated',
+    box: { widthInches: width, wrap: 'word', padding: input.padding }, sourceKind: 'generated',
   })).totalHeightInches;
 }

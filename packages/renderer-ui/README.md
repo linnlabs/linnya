@@ -330,7 +330,7 @@ CustomSelect 统一拥有普通选择器、动作菜单、手动触发、Portal 
 
 普通 `class` / `style` 只控制组件根节点。业务 owner 若需要保持组件行为不变并调整指定节点，只能通过 `classNames` 映射注入自己的命名空间 class；支持 trigger、selectedValue、arrowIcon、options、optionsHeader、submenu、nestedSubmenu、option、optionLabel、optionIcon、optionShortcut 和 optionArrow。`.select-*`、`.option-*`、`.custom-select__*` 都是包内实现，不是 CSS API。单个选项确有独立业务语义时，可使用 option 的 `className`、`labelClassName`、`iconClassName` 或 `shortcutClassName`。
 
-`BaseDropdown` 只管理开关、点击外部关闭、Escape 和焦点归还，不接管业务面板内容。其触发器和面板同属已挂载容器，受控模式也立即监听外部点击，不继承临时手动菜单的延迟。公开 `DropdownActions` 提供 open、close 和 closeAndFocus；Apply 或局部 Escape 需要显式归还焦点时调用 closeAndFocus，外部点击关闭不抢焦点。Teleport 内容必须通过 `externalContentRef` 告知组件。独立业务面板需要复用标准浮层外观时，使用 `DROPDOWN_SURFACE_CLASSES` 提供的公开 surface 类，禁止借用 CustomSelect 内部面板类。
+`BaseDropdown` 只管理开关、点击外部关闭、Escape 和焦点归还，不接管业务面板内容。外部点击与 `CustomSelect`、`TextPopover` 共用同一条规则：只认浮层出现之后才开始的按压（`pointerdown` 或 `keydown`），打开它的那次点击、回车或空格冒泡到 document 时不会把它关掉，不靠延迟挂监听；因此挂载后没有任何按压、由代码直接调用的 `element.click()` 不会关闭浮层。公开 `DropdownActions` 提供 open、close 和 closeAndFocus；Apply 或局部 Escape 需要显式归还焦点时调用 closeAndFocus，外部点击关闭不抢焦点。Teleport 内容必须通过 `externalContentRef` 告知组件。独立业务面板需要复用标准浮层外观时，使用 `DROPDOWN_SURFACE_CLASSES` 提供的公开 surface 类，禁止借用 CustomSelect 内部面板类。
 
 `DropdownPanel`（自 2.5.0）为自定义表单面板提供受控 show、up/down 动效和标准下拉表面，Editor 与 Slides 共同消费。它不伪装成选项列表，不管理业务草稿，也不决定位置：class/style/aria/data 与事件映射到真实面板，公开 element 供实际测量。业务只定制根节点外围位置、宽高与内容内边距，不覆盖内部 selector。需要开关／外部点击／Escape 时组合 BaseDropdown；内容只需普通文本时使用 TextPopover。
 

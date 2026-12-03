@@ -54,7 +54,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, isRef, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, isRef, ref, watch } from 'vue';
 import type { CSSProperties } from 'vue';
 import type {
   DropdownElementReference,
@@ -63,6 +63,8 @@ import type {
 } from '../definitions/selectMenu';
 import { CloseIcon } from '../../../icons';
 import { useAnchoredPosition } from '../../anchored-position';
+import { useTimer } from '../../scheduling';
+import { useOutsideClick } from '../composables/useOutsideClick';
 import { useSharedComponentLocalization } from '../../../localization';
 
 interface TextPopoverProps {
@@ -108,8 +110,9 @@ const { sharedComponentMessage } = useSharedComponentLocalization();
 const containerRef = ref<HTMLElement | null>(null);
 const popoverRef = ref<HTMLElement | null>(null);
 const internalIsOpen = ref(false);
-let closeTimer: number | null = null;
-let delayedListenerTimer: number | null = null;
+/** hover 模式下指针离开触发器后保留面板的时间，留给指针移到面板上。 */
+const HOVER_CLOSE_DELAY_MS = 120;
+const hoverCloseTimer = useTimer();
 
 const isHoverMode = computed(() => props.triggerMode === 'hover');
 // 说明：hover 模式下避免浏览器原生 title tooltip 与弹出卡片叠加冲突
@@ -180,10 +183,7 @@ const closePopover = () => {
 };
 
 const clearCloseTimer = () => {
-  if (closeTimer !== null) {
-    window.clearTimeout(closeTimer);
-    closeTimer = null;
-  }
+  hoverCloseTimer.cancel();
 };
 
 /**
@@ -205,11 +205,7 @@ const handleTriggerMouseEnter = () => {
 
 const handleTriggerMouseLeave = () => {
   if (!isHoverMode.value) return;
-  clearCloseTimer();
-  // 留一点时间给鼠标移动到面板，避免“闪关”
-  closeTimer = window.setTimeout(() => {
-    closePopover();
-  }, 120);
+  hoverCloseTimer.start(closePopover, HOVER_CLOSE_DELAY_MS);
 };
 
 /**
@@ -226,25 +222,17 @@ const handlePanelMouseLeave = () => {
   closePopover();
 };
 
-/**
- * 计算弹窗位置
- */
-/**
- * 处理点击外部关闭
- */
-const handleClickOutside = (event: MouseEvent) => {
-  const container = containerRef.value;
-  const triggerReference = props.externalTriggerRef;
-  const trigger = isRef(triggerReference) ? triggerReference.value : triggerReference;
-  const target = event.target;
-  
-  if (container && target instanceof Node && !container.contains(target)) {
-    if (trigger instanceof HTMLElement && trigger.contains(target)) {
-      return; // 点击的是外部触发器，不关闭
-    }
-    closePopover();
-  }
-};
+// 点击组件外部关闭；打开它的那次点击不算（见 useOutsideClick）。外部触发器上的点击由触发器自己切换。
+useOutsideClick({
+  isInside: target => {
+    const container = containerRef.value;
+    if (!container || container.contains(target)) return true;
+    const triggerReference = props.externalTriggerRef;
+    const trigger = isRef(triggerReference) ? triggerReference.value : triggerReference;
+    return trigger instanceof HTMLElement && trigger.contains(target);
+  },
+  onOutside: closePopover,
+});
 
 // 监听打开状态变化，计算位置
 watch(computedIsOpen, (newValue) => {
@@ -253,20 +241,6 @@ watch(computedIsOpen, (newValue) => {
   } else {
     emit('close');
   }
-});
-
-onMounted(() => {
-  // 延迟添加监听器，避免当前点击事件触发关闭
-  delayedListenerTimer = window.setTimeout(() => {
-    document.addEventListener('click', handleClickOutside);
-    delayedListenerTimer = null;
-  }, 150);
-});
-
-onBeforeUnmount(() => {
-  if (delayedListenerTimer !== null) window.clearTimeout(delayedListenerTimer);
-  document.removeEventListener('click', handleClickOutside);
-  clearCloseTimer();
 });
 
 // 暴露方法

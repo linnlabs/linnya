@@ -227,7 +227,7 @@ export class StructuredCompiler {
         el.position,
         'resize-shape',
         'title-textbox',
-        { wrap: el.textWrap, verticalAlign: el.style?.valign },
+        { padding: el.textPadding, wrap: el.textWrap, verticalAlign: el.style?.valign },
       ),
     };
     // title 默认加粗、字号 24
@@ -250,7 +250,7 @@ export class StructuredCompiler {
         el.position,
         'resize-shape',
         'plain-textbox',
-        { wrap: el.textWrap, verticalAlign: el.style?.valign },
+        { padding: el.textPadding, wrap: el.textWrap, verticalAlign: el.style?.valign },
       ),
       ...(effectsObjectName ? { objectName: effectsObjectName } : {}),
     };
