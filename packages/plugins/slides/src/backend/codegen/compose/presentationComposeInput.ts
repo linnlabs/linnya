@@ -53,6 +53,7 @@ import {
   normalizeShapeStyleColors,
   normalizeTextStyleColors,
   normalizeSlideLayout,
+  resolveSlideSizeInches,
   parseShapeGeometrySpec,
   parseImageMaskShape,
   ShapeGeometryError,
@@ -254,7 +255,21 @@ function readComposeInput(
   for (let i = 0; i < args.slides.length; i++) {
     const slideResult = parseSlideInput(args.slides[i], i, acceptCompiledFields, ctx);
     if (slideResult.error) return { error: slideResult.error };
-    slides.push(slideResult.slide!);
+    const slide = slideResult.slide!;
+    const cards = slide.elements.filter(element => element.style?.backdrop);
+    if (cards.length > 1) return { error: `slides[${i}] 每页只支持一张背景磨砂卡片。` };
+    if (cards.length) {
+      const card = cards[0];
+      const size = resolveSlideSizeInches(layout);
+      const preset = typeof card.geometry === 'object' && card.geometry.type === 'preset' ? card.geometry.name : card.geometry;
+      if (card.type !== 'shape' || (preset && preset !== 'rect' && preset !== 'roundRect') || card.style?.rotate) {
+        return { error: `slides[${i}] 背景磨砂只支持未旋转的矩形或圆角矩形。` };
+      }
+      if (card.position.w <= 0 || card.position.h <= 0 || card.position.w > size.width || card.position.h > size.height) {
+        return { error: `slides[${i}] 背景磨砂卡片尺寸必须为正且不能超过页面尺寸。` };
+      }
+    }
+    slides.push(slide);
   }
 
   const collected = ctx.collected();
@@ -431,6 +446,9 @@ function parseElementInput(
 
   const textStyle = value.style != null ? parseTextStyle(value.style) : null;
   const shapeStyle = value.style != null ? parseShapeStyle(value.style) : null;
+  if (isRecord(value.style) && value.style.backdrop !== undefined && !shapeStyle?.backdrop) {
+    return { error: `${prefix}.style.backdrop 只接受 blur（单位 pt，范围大于 0 且不超过 72）。` };
+  }
   let normalizedTextStyle: TextStyle | undefined;
   if (textStyle) {
     const normalized = normalizeTextStyleColors(textStyle, `${prefix}.style`);

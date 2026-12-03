@@ -78,6 +78,7 @@ export interface ShapeShadow {
 
 /** 形状样式 */
 export interface ShapeStyle {
+  backdrop?: import('../flexComposeContract').LayoutShapeConfig['backdrop'];
   /** 当前统一填充合同。 */
   paint?: Paint;
   /** @deprecated 仅供旧 DeckSpec admission；新 deck.js 使用 shape.fill 输入后会归一化为 paint。 */

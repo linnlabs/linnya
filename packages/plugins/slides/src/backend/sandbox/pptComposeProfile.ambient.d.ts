@@ -597,6 +597,8 @@ interface LayoutShapeConfig extends FlexProps, LayoutAuthoringTargetConfig {
   /** 允许超出画布的英寸数，默认零。 */
   bleed?: number;
   geometry?: ShapeGeometrySpec;
+  /** 对卡片下方已经绘制的页面内容进行高斯模糊，半径单位为 pt。 */
+  backdrop?: { blur: number };
   fill?: LayoutShapeFillInput;
   border?: LayoutShapeStroke;
   borderRadius?: number;

@@ -1,3 +1,4 @@
+import { isShapeBackdrop } from '../visual/shapeBackdrop';
 import { isRecord } from '../valueRecord';
 import { resolvedChartLayoutSchema } from '../chartLayout/definitions/chartLayout';
 import { layoutReplaySchema } from '../generatedLayoutReplay';
@@ -547,6 +548,7 @@ function isShapeRenderNode(value: Record<string, unknown>): boolean {
       'fill',
       'stroke',
       'cornerRadius',
+      'backdrop',
       'shadow',
       'innerText',
     ])
@@ -554,6 +556,7 @@ function isShapeRenderNode(value: Record<string, unknown>): boolean {
     && isOptional(value.fill, isRenderFill)
     && isOptional(value.stroke, isRenderStroke)
     && isOptional(value.cornerRadius, isFiniteNumber)
+    && isOptional(value.backdrop, isShapeBackdrop)
     && isOptional(value.shadow, isRenderShadow)
     && isOptional(value.innerText, innerText => isRecord(innerText) && isTextRenderNode(innerText));
 }

@@ -553,6 +553,7 @@ function buildShapeElement(node: LayoutShapeNode, position: Box): DirectElementI
     geometry: node.geometry ?? 'rect',
     content: node.content,
     style: {
+      ...(node.backdrop !== undefined && { backdrop: node.backdrop }),
       paint: readOptionalShapePaint(node.fill, 'Shape.fill'),
       border: readOptionalShapeStroke(node.border, 'Shape.border'),
       borderRadius: node.borderRadius,

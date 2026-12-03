@@ -53,6 +53,15 @@ describe('compilePresentationComposePayload', () => {
     }
   });
 
+  it('单卡磨砂随形状进入编译结果，非法半径、几何和多卡整页报错', async () => {
+    const card = { _type: 'Shape', geometry: 'roundRect', position: { x: 1, y: 1, w: 2, h: 1 }, backdrop: { blur: 6 } };
+    const compile = (children: typeof card[]) => compilePresentationComposePayload({ title: 'Glass', slides: [{ _type: 'Slide', children }] });
+    expect(await compile([card])).toMatchObject({ ok: true, input: { slides: [{ elements: [{ style: { backdrop: { blur: 6 } } }] }] } });
+    for (const children of [[card, card], [{ ...card, geometry: 'ellipse' }], [{ ...card, backdrop: { blur: 0 } }]]) {
+      expect(await compile(children)).toMatchObject({ ok: false, kind: 'compose_contract' });
+    }
+  });
+
   it('通过可信 Worker admission 应用文本与位移人工值', async () => {
     const result = await compilePresentationComposePayload({
       title: 'Manual edit projection',

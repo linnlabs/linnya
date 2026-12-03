@@ -172,6 +172,7 @@ function mapStructuredElement(
         geometry: resolveShapeGeometry(element.geometry),
         fill: resolveFill(element.style?.paint, element.style?.fill, element.style?.gradient),
         stroke: resolveStroke(element.style?.border),
+        ...(element.style?.backdrop && { backdrop: element.style.backdrop }),
         cornerRadius: element.style?.borderRadius,
         shadow: resolveShadow(element.style?.shadow),
         opacity: element.style?.opacity,
@@ -517,6 +518,7 @@ function mapFreeformShapeNode(
     // 必须把 ShapeStyle.borderRadius 透传到 ShapeRenderNode.cornerRadius，
     // 否则 shapeBuilder 会回退到 OOXML 默认 adj = 16667/100000 ≈ 短边/6 的小圆角，
     // 导致同一份 spec 在 freeform 和 structured 两条线上 pill 视觉不一致。
+    ...(element.style?.backdrop && { backdrop: element.style.backdrop }),
     cornerRadius: element.style?.borderRadius,
     shadow: resolveShadow(element.style?.shadow),
     opacity: element.style?.opacity,
