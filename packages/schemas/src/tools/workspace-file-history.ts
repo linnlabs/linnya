@@ -4,12 +4,18 @@ import {
   WorkspaceFileNodeSourceSchema,
   WorkspaceFileNodeTypeSchema,
   WorkspaceReadFileCitationMetadataSchema,
-  WORKSPACE_READ_FILE_MAX_LIMIT,
 } from './workspace-file';
 import {
   WorkspaceDocumentCitationDiagnosticSchema,
   WorkspaceDocumentReadDataSchema,
 } from './workspace-document-read';
+
+/**
+ * 这批事件写入时 read_file 的上限（默认 20000、最多 120000）。历史合同必须冻结当时的值：
+ * 现行上限后来改成按行的 2000，若沿用现行常量，旧事件会被新规则拒绝。
+ */
+const HISTORICAL_READ_FILE_DEFAULT_LIMIT = 20_000;
+const HISTORICAL_READ_FILE_MAX_LIMIT = 120_000;
 
 const NonEmptyStringSchema = z.string().trim().min(1);
 const NonEmptyPreservedStringSchema = z.string()
@@ -92,7 +98,7 @@ const HistoricalWorkspaceReadFileArgsInputSchema = z.object({
   path: NonEmptyStringSchema.optional(),
   inode: NonEmptyStringSchema.optional(),
   offset: NonNegativeIntegerSchema.optional(),
-  limit: PositiveIntegerSchema.max(WORKSPACE_READ_FILE_MAX_LIMIT).optional(),
+  limit: PositiveIntegerSchema.max(HISTORICAL_READ_FILE_MAX_LIMIT).optional(),
   view: z.enum(['text', 'document']).default('text'),
 }).strict().superRefine((args, context) => {
   if (!args.path && !args.inode) {
@@ -110,7 +116,7 @@ export const HistoricalWorkspaceReadFileArgsSchema = HistoricalWorkspaceReadFile
     path: args.path,
     inode: args.inode,
     offset: args.offset ?? 0,
-    limit: args.limit ?? 20_000,
+    limit: args.limit ?? HISTORICAL_READ_FILE_DEFAULT_LIMIT,
   }));
 
 export const HistoricalWorkspaceReadFileLifecycleArgsSchema = z.object({
@@ -171,7 +177,7 @@ const HistoricalWorkspaceReadFileVfsResultSchema = z.object({
     content_type: HistoricalWorkspaceReadFileContentTypeSchema,
     node: HistoricalWorkspaceFileEntrySchema,
     offset: NonNegativeIntegerSchema,
-    limit: PositiveIntegerSchema.max(WORKSPACE_READ_FILE_MAX_LIMIT),
+    limit: PositiveIntegerSchema.max(HISTORICAL_READ_FILE_MAX_LIMIT),
     truncated: z.boolean(),
     has_more: z.boolean(),
     next_offset: NonNegativeIntegerSchema.optional(),
@@ -205,7 +211,7 @@ const HistoricalWorkspaceReadFileConversationTextResultSchema = z.object({
     file_name: NonEmptyStringSchema,
     content_type: z.enum(['text/plain', 'text/markdown', 'application/json']),
     offset: NonNegativeIntegerSchema,
-    limit: PositiveIntegerSchema.max(WORKSPACE_READ_FILE_MAX_LIMIT),
+    limit: PositiveIntegerSchema.max(HISTORICAL_READ_FILE_MAX_LIMIT),
     truncated: z.boolean(),
     has_more: z.boolean(),
     next_offset: NonNegativeIntegerSchema.optional(),
