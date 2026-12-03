@@ -21,6 +21,8 @@ export async function prepareCanvasWrite(input: CanvasWritePreparation, ports: C
           elementIds: operation.elementIds,
           columns: operation.columns,
           groups: operation.groups,
+          sectionsPerLine: operation.sectionsPerLine,
+          followSectionLinks: operation.followSectionLinks,
         };
         continue;
       }

@@ -89,6 +89,8 @@ metadata:
 - 不带布局的大批新增可能沿默认空位搜索形成长横排；“显示全部”受最小缩放约束，未必能同时展示全部卡。新增与局部布局同批提交可避免这种暂态长横排。
 - groups是二维ID/ref数组，每组直接是一个数组，例如`[["$a","$b"],["$c"]]`，不是带elementIds或columns的对象数组；columns对整次grid生效。groups只把多个集合分开排，不建立二阶段的分组实体。锁定/编辑中的位置不会被挪动。
 - 排布范围含分区或分区成员时按分区排：每个区内有连线的卡按所选算法排，零散卡排在下方，分区收紧到刚好包住成员，各区按阅读顺序紧挨着摆。要整理分区，把分区本身放进elementIds；只列分区不列成员时，成员原样随分区平移，分区不收紧。区内有锁定或正在编辑的卡时，该分区留在原地。
+- 分区默认按面积自动折行。要排成沿一个方向读的流程，用`--sections-per-line N`指定每行最多几个分区（`--direction down`时是每列），N不小于分区数就是一行排完；留在原地的分区不计数。
+- `--follow-section-links`让区内没有区内连线的卡（grid下是全部成员）按它们连到其他分区的卡定先后，跨区连线少交叉；没有跨区连线的卡留在原格，区内有连线的卡仍由所选算法排在区内上方。它只调先后：配`--columns 1`使每区排成一列，上下次序才对着相邻分区，例如`linnya-canvas arrange workspace:/流程.canvas --request-id flow-001 --algorithm layered --columns 1 --sections-per-line 7 --follow-section-links`。apply末尾的arrange用字段`sectionsPerLine`、`followSectionLinks`。
 
 ## 用户确认与撤回
 

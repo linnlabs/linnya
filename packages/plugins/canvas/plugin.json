@@ -1,6 +1,6 @@
 {
   "id": "canvas",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "name": "Canvas",
   "description": "用文字、文档、图片和连线组织思考的自由画布。",
   "developer": "Linnya",
@@ -9,6 +9,11 @@
     "用户与 Agent 可以交错编辑；改动可以按来源查看和撤回。"
   ],
   "releaseNotes": [
+    {
+      "version": "0.1.4",
+      "title": "按分区排布可指定每行几个分区",
+      "description": "自动排布按分区整理时，可以指定每行排几个分区，也可以让区内卡片的先后跟随连到其他分区的连线。"
+    },
     {
       "version": "0.1.3",
       "title": "交付已提交的画布命令结果",

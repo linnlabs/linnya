@@ -182,3 +182,111 @@ it('只整理分区时成员随框整体平移，区内摆放与分区大小不�
     expect(still('c5').y - still('c4').y).toBe(before('c5').y - before('c4').y);
   } finally { await runtime.dispose(); }
 });
+
+/** 七个分区、每区四张卡，初始位置是一条拉得很开的横排；区 k 的 ID 是 c{k}0，成员 c{k}1–c{k}4。 */
+function sectionFlow(links: readonly (readonly [number, number])[], locked: readonly number[] = []): CanvasSnapshot {
+  const elements: unknown[] = [];
+  for (let k = 1; k <= 7; k++) {
+    elements.push({ ...identity, id: `c${k}0`, type: 'section', order: String(k * 10).padStart(6, '0'), x: (k - 1) * 3000, y: 0, width: 360, height: 240, parentId: null, data: { title: `区${k}` } });
+    for (let i = 1; i <= 4; i++) elements.push({ ...card(k * 10 + i), x: (k - 1) * 3000 + 40, y: 80 + i * 400, parentId: `c${k}0`, locked: locked.includes(k * 10 + i) });
+  }
+  links.forEach(([from, to], index) => elements.push({ ...identity, id: `e${index + 1}`, type: 'edge', lineStyle: 'curve', direction: 'forward', label: '',
+    from: { kind: 'card', cardId: `c${from}`, side: 'auto' }, to: { kind: 'card', cardId: `c${to}`, side: 'auto' } }));
+  return CanvasSnapshotSchema.parse({ schemaVersion: 1, documentId: 'section-flow', sequence: 8, elements });
+}
+const flowSections = ['c10', 'c20', 'c30', 'c40', 'c50', 'c60', 'c70'];
+/** 分区按排布后的位置归成行（direction=down 时归成列），每行里是阅读顺序上的分区 ID。 */
+function sectionLines(after: readonly CanvasCard[], direction: 'right' | 'down' = 'right'): string[][] {
+  const lines = new Map<number, CanvasCard[]>();
+  for (const section of after.filter(element => element.type === 'section')) {
+    const key = direction === 'right' ? section.y : section.x;
+    lines.set(key, [...(lines.get(key) ?? []), section]);
+  }
+  return [...lines].sort(([a], [b]) => a - b).map(([, line]) => line.sort((a, b) => (direction === 'right' ? a.x - b.x : a.y - b.y)).map(section => section.id));
+}
+it('调用方指定每行几个分区：七个区一行排完、每行三个、向下时一列排完；不指定时仍按面积折行', async () => {
+  const snapshot = sectionFlow([]), runtime = createCanvasComputationRuntime({ workerPath });
+  const arrange = async (options: { direction?: 'right' | 'down'; sectionsPerLine?: number }) =>
+    applyPositions(snapshot, await runtime.layout({ requestId: `flow-${JSON.stringify(options)}`, snapshot, algorithm: 'layered', direction: 'right', ...options }));
+  try {
+    const oneLine = await arrange({ sectionsPerLine: 7 });
+    expect(sectionLines(oneLine)).toEqual([flowSections]);
+    // 一行里仍然紧挨着：相邻两区之间只有一道窄缝，成员都在各自的区里。
+    const at = (id: string) => oneLine.find(element => element.id === id)!;
+    for (let index = 1; index < flowSections.length; index++) expect(at(flowSections[index]).x - (at(flowSections[index - 1]).x + at(flowSections[index - 1]).width)).toBeCloseTo(24);
+    for (const member of oneLine.filter(element => element.parentId)) {
+      const section = at(member.parentId!);
+      expect(member.x >= section.x + 24 && member.y >= section.y + 48 && member.x + member.width <= section.x + section.width - 24 + 0.5 && member.y + member.height <= section.y + section.height - 24 + 0.5, member.id).toBe(true);
+    }
+    // 给的个数不小于分区数也是一行排完；给 3 就每行三个，最后一行放剩下的。
+    expect(sectionLines(await arrange({ sectionsPerLine: 100 }))).toEqual([flowSections]);
+    expect(sectionLines(await arrange({ sectionsPerLine: 3 }))).toEqual([['c10', 'c20', 'c30'], ['c40', 'c50', 'c60'], ['c70']]);
+    // direction=down 时数的是每列。
+    expect(sectionLines(await arrange({ direction: 'down', sectionsPerLine: 7 }), 'down')).toEqual([flowSections]);
+    expect(sectionLines(await arrange({ direction: 'down', sectionsPerLine: 4 }), 'down')).toEqual([['c10', 'c20', 'c30', 'c40'], ['c50', 'c60', 'c70']]);
+    // 不指定：这份夹具按面积规则折成 4 + 3，与加这个选项之前相同。
+    expect(sectionLines(await arrange({}))).toEqual([['c10', 'c20', 'c30', 'c40'], ['c50', 'c60', 'c70']]);
+  } finally { await runtime.dispose(); }
+});
+it('区内网格卡的先后跟随跨区连线：连线不再交叉，没有跨区连线的卡留在原格；不要求时仍按卡片顺序', async () => {
+  // 跨区连线故意与卡片顺序相反；c14、c24 没有连线；区 3 里 c31→c32 是区内连线。
+  const links = [[11, 23], [12, 22], [13, 21], [21, 34], [22, 33], [41, 52], [42, 51], [31, 32]] as const;
+  const snapshot = sectionFlow(links), runtime = createCanvasComputationRuntime({ workerPath });
+  const options = { snapshot, algorithm: 'layered', direction: 'right', columns: 1, sectionsPerLine: 7 } as const;
+  /** 两条都连着同一对分区的线，两端的上下次序相反就是交叉。 */
+  const crossings = (after: readonly CanvasCard[]) => {
+    const at = (id: number) => after.find(element => element.id === `c${id}`)!;
+    const between = links.filter(([from, to]) => at(from).parentId !== at(to).parentId);
+    let count = 0;
+    for (let i = 0; i < between.length; i++) for (let j = i + 1; j < between.length; j++) {
+      const [a, b] = between[i], [c, d] = between[j];
+      if (at(a).parentId === at(c).parentId && at(b).parentId === at(d).parentId && (at(a).y - at(c).y) * (at(b).y - at(d).y) < 0) count++;
+    }
+    return count;
+  };
+  const column = (after: readonly CanvasCard[], section: string, ids: readonly number[]) => after.filter(element => element.parentId === section && ids.includes(Number(element.id.slice(1)))).sort((a, b) => a.y - b.y).map(element => element.id);
+  try {
+    const plain = applyPositions(snapshot, await runtime.layout({ ...options, requestId: 'links-plain' }));
+    expect(column(plain, 'c20', [21, 22, 23, 24])).toEqual(['c21', 'c22', 'c23', 'c24']);
+    expect(crossings(plain)).toBeGreaterThan(0);
+
+    const result = await runtime.layout({ ...options, requestId: 'links-follow', followSectionLinks: true });
+    const followed = applyPositions(snapshot, result);
+    expect(crossings(followed)).toBe(0);
+    // 区 2 的三张卡倒过来贴着区 1 里连到的卡；没有连线的 c24 仍在第四格。
+    expect(column(followed, 'c20', [21, 22, 23, 24])).toEqual(['c23', 'c22', 'c21', 'c24']);
+    // 区 3 里有区内连线的两张卡仍由所选算法排成一行；其余两张在下方跟着区 2 调换。
+    expect(followed.find(element => element.id === 'c31')!.x).toBeLessThan(followed.find(element => element.id === 'c32')!.x);
+    expect(column(followed, 'c30', [33, 34])).toEqual(['c33', 'c34']);
+    expect(column(followed, 'c50', [51, 52])).toEqual(['c52', 'c51']);
+    // 没有跨区连线的分区与不要求时完全一样。
+    for (const id of ['c61', 'c62', 'c63', 'c64', 'c71', 'c72', 'c73', 'c74']) {
+      const before = plain.find(element => element.id === id)!, after = followed.find(element => element.id === id)!;
+      expect([after.y - followed.find(element => element.id === after.parentId)!.y, after.x - followed.find(element => element.id === after.parentId)!.x], id)
+        .toEqual([before.y - plain.find(element => element.id === before.parentId)!.y, before.x - plain.find(element => element.id === before.parentId)!.x]);
+    }
+    // 结果仍只有位置，分区另带收紧后的宽高。
+    for (const operation of result.operations) {
+      const section = snapshot.elements.find(element => element.id === operation.id)!.type === 'section';
+      expect(Object.keys(operation.patch).every(key => key === 'x' || key === 'y' || (section && (key === 'width' || key === 'height'))), operation.id).toBe(true);
+    }
+    expect(followed.map(element => element.data)).toEqual(snapshot.elements.filter(element => element.type !== 'edge').map(element => element.data));
+  } finally { await runtime.dispose(); }
+});
+it('一行排完并跟随连线时，区内有锁定成员的分区仍留在原地，其余分区绕开它，锁定的卡照样给别的区当参照', async () => {
+  // 区 2 的 c22 锁定；区 3 的 c31、c32 分别连到区 2 的 c23、c22。
+  const snapshot = sectionFlow([[23, 31], [22, 32]], [22]), runtime = createCanvasComputationRuntime({ workerPath });
+  const before = (id: string) => snapshot.elements.find(element => element.id === id) as CanvasCard;
+  try {
+    const result = await runtime.layout({ requestId: 'flow-pinned', snapshot, algorithm: 'layered', direction: 'right', columns: 1, sectionsPerLine: 7, followSectionLinks: true });
+    const after = applyPositions(snapshot, result), at = (id: string) => after.find(element => element.id === id)!;
+    for (const id of ['c20', 'c22']) expect(at(id)).toEqual(before(id));
+    expect(result.diagnostics.map(diagnostic => diagnostic.code)).toContain('locked');
+    // 其余六个区仍排成一行，都不压在留在原地的区 2 上。
+    expect(sectionLines(after.filter(element => element.id !== 'c20'))).toEqual([flowSections.filter(id => id !== 'c20')]);
+    for (const id of flowSections.filter(id => id !== 'c20')) expect(canvasRectanglesOverlap(at(id), at('c20')), id).toBe(false);
+    // 区 2 里锁定的 c22 留在上方原位，可移动的 c23 重排在它下方：区 3 跟着把 c32 排到 c31 上面。
+    expect(at('c22').y).toBeLessThan(at('c23').y);
+    expect(at('c32').y).toBeLessThan(at('c31').y);
+  } finally { await runtime.dispose(); }
+});
