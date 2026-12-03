@@ -140,6 +140,11 @@ diff。正式构建不会重新解析依赖，而是把经过合同校验的 loc
 两份 lock 中的同名依赖可能版本不同；更新生产 lock 时，须同时核对新增版本的随包许可文本，
 在 `dependencyLegalPolicy.ts` 登记需要选择的精确版本，不能只用 pnpm Source BOM 代替成品验证。
 安全修复也必须覆盖两棵依赖图：`pnpm.overrides` 只约束源码安装，生产投影使用根 `overrides`。
+只出现在开发与打包工具链里的依赖（不进生产投影）只写在 `pnpm.overrides`，例如
+`app-builder-lib>tar` 升到 8 系；`node-gyp>tar` 暂停在 7 系最新版，因为 node-gyp（含 13.x）下载 Electron
+头文件时以流的方式调用 `tar.extract()`，tar 8 不再支持这种用法，强制升级会让“没有预编译包、需要从源码编译原生模块”
+这条路径直接失败。node-gyp 上游支持 tar 8 之后再去掉这条定向覆盖；在此之前完整 `pnpm audit` 会继续报这一处 tar，
+生产审计（`release:lock:production:audit`）不受影响。
 `release:lock:production:audit` 先复核受跟踪的冻结 npm lock，再只读审计实际生产依赖；公共 CI 必须通过这道门禁，不能只凭 pnpm 审计结果放行安装包。
 正式打包通过当前 Node 直接启动已安装的 electron-builder CLI，两端平台 CI 验证该真实入口，
 避免 Windows 的命令脚本启动失败被推迟到构建末尾。
