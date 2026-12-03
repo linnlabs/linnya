@@ -264,6 +264,41 @@ describe('Windows app-local VC runtime contract', () => {
     ]);
   });
 
+  it('官方插件声明的专属运行时（requiresRuntimes）不随 Host 安装包分发', async () => {
+    // 插件开发标准 T8：只服务插件的载荷随插件或远程运行时组件分发。名单从插件 manifest 派生，
+    // 新插件声明新的运行时后自动纳入，这里不写具体插件或运行时的名字。
+    const { officialPluginReleaseTargets, resolvePluginPackageDir } = await import('../../../release/plugin-release-targets.mjs');
+    const runtimeIds = new Set();
+    for (const target of officialPluginReleaseTargets) {
+      const manifest = JSON.parse(await fsp.readFile(
+        path.join(resolvePluginPackageDir(target.id), 'plugin.json'),
+        'utf8',
+      ));
+      for (const requirement of manifest.requiresRuntimes ?? []) runtimeIds.add(requirement.id);
+    }
+    // 至少要有一个声明，否则这条守卫会在清单读取出错时静默通过。
+    expect(runtimeIds.size).toBeGreaterThan(0);
+
+    const packageConfig = JSON.parse(await fsp.readFile(
+      path.resolve(import.meta.dirname, '..', '..', '..', '..', 'package.json'),
+      'utf8',
+    ));
+    const packagedResources = [
+      ...(packageConfig.build.extraResources ?? []),
+      ...(packageConfig.build.extraFiles ?? []),
+      ...(packageConfig.build.win?.extraResources ?? []),
+      ...(packageConfig.build.win?.extraFiles ?? []),
+      ...(packageConfig.build.mac?.extraResources ?? []),
+      ...(packageConfig.build.mac?.extraFiles ?? []),
+    ];
+    const describeEntry = entry => (typeof entry === 'string' ? entry : `${entry.from ?? ''} ${entry.to ?? ''}`);
+    for (const runtimeId of runtimeIds) {
+      const escaped = runtimeId.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+      const pathSegment = new RegExp(`(^|[\\s/\\\\])${escaped}([\\s/\\\\.]|$)`, 'iu');
+      expect(packagedResources.map(describeEntry).filter(entry => pathSegment.test(entry)), runtimeId).toEqual([]);
+    }
+  });
+
   it('发布配置只允许当前用户安装，并把运行库放到每个独立加载位置', async () => {
     const packageConfig = JSON.parse(await fsp.readFile(
       path.resolve(import.meta.dirname, '..', '..', '..', '..', 'package.json'),
