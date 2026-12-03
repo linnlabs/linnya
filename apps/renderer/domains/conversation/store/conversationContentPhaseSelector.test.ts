@@ -216,4 +216,30 @@ describe('useConversationContentPhaseSelector', () => {
     expect(windowStore.isPreparing).toBe(true);
     expect(phase.value).toBe('history-loading');
   });
+
+  it('projection 重建失败时进入 history-unavailable，不再显示加载骨架', async () => {
+    const assistantStore = useAssistantStore();
+    const windowStore = useMessageWindowStore();
+    const phase = useConversationContentPhaseSelector();
+
+    activateConversation();
+    assistantStore.setSelectedConversation('conv-window-phase');
+    windowStore.setUnavailable('conv-window-phase');
+    await nextTick();
+
+    expect(phase.value).toBe('history-unavailable');
+  });
+
+  it('其他对话的 unavailable 窗口不影响当前对话', async () => {
+    const assistantStore = useAssistantStore();
+    const windowStore = useMessageWindowStore();
+    const phase = useConversationContentPhaseSelector();
+
+    windowStore.setUnavailable('conv-other');
+    activateConversation();
+    assistantStore.setSelectedConversation('conv-window-phase');
+    await nextTick();
+
+    expect(phase.value).toBe('ready-empty');
+  });
 });

@@ -9,7 +9,7 @@ const fetchMetadataMock = vi.hoisted(() =>
 );
 
 const loadHistoryWindowTailMock = vi.hoisted(() =>
-  vi.fn<(conversationId: string, limit: number) => Promise<'ready' | 'preparing'>>()
+  vi.fn<(conversationId: string, limit: number) => Promise<'ready' | 'preparing' | 'unavailable'>>()
 );
 
 const restoreInteractiveRunMock = vi.hoisted(() =>
@@ -473,6 +473,29 @@ describe('historyLoaderStore loading shell handoff', () => {
       expect.any(Number),
       'window-preparing'
     );
+  });
+
+  it('历史无法显示时同样丢弃缓冲，且不记为已加载，重新打开会再读窗口', async () => {
+    loadHistoryWindowTailMock.mockResolvedValue('unavailable');
+    const loaderStore = useHistoryLoader();
+    useAssistantStore();
+    const discardBufferSpy = vi.spyOn(useConversationProjectionActions(), 'discardHistoryLoadingSseBuffer');
+    const conversationId = 'conversation-unavailable';
+    const initialConversation = {
+      title: '无法显示的会话',
+      created_at: 1,
+      last_event_at: 2,
+      project_id: null,
+    };
+
+    await expect(loaderStore.loadConversation(conversationId, { initialConversation }))
+      .resolves.toEqual({ status: 'committed', conversationId });
+    expect(discardBufferSpy).toHaveBeenCalledWith(conversationId, expect.any(Number), 'window-unavailable');
+    expect(loaderStore.isLoading).toBe(false);
+
+    loadHistoryWindowTailMock.mockClear();
+    await loaderStore.loadConversation(conversationId, { initialConversation });
+    expect(loadHistoryWindowTailMock).toHaveBeenCalledTimes(1);
   });
 
   it('删除失效只清理 Loader 自身世代，并把跨 store 清理责任返回给编排层', () => {

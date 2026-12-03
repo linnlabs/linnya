@@ -4,7 +4,7 @@ import { WINDOW_MAX_ROWS } from '../../message-window/definitions/messageWindow'
 import { useMessageWindowStore } from '../../message-window/store/messageWindowStore';
 import { readConversationLiveMessages } from '../../message-window/orchestration/readConversationLiveMessages';
 
-export type HistoryWindowBeforeStatus = 'prepended' | 'reloaded' | 'preparing' | 'skipped';
+export type HistoryWindowBeforeStatus = 'prepended' | 'reloaded' | 'preparing' | 'unavailable' | 'skipped';
 
 type MessageWindowStore = ReturnType<typeof useMessageWindowStore>;
 
@@ -53,5 +53,5 @@ export async function loadHistoryWindowBefore(
   if (result === 'superseded') return 'skipped';
   if (result === 'prepended') return 'prepended';
   if (result === 'replaced') return 'reloaded';
-  return 'preparing';
+  return result;
 }

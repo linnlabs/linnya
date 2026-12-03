@@ -3,7 +3,7 @@ import { loadTail } from '../../message-window/orchestration/messageWindowLoader
 import { useMessageWindowStore } from '../../message-window/store/messageWindowStore';
 import { readConversationLiveMessages } from '../../message-window/orchestration/readConversationLiveMessages';
 
-export type HistoryWindowTailStatus = 'ready' | 'preparing';
+export type HistoryWindowTailStatus = 'ready' | 'preparing' | 'unavailable';
 
 export async function loadHistoryWindowTail(
   conversationId: string,
@@ -17,5 +17,6 @@ export async function loadHistoryWindowTail(
     && windowStore.revision !== previousRevision) {
     useSubrunTraceInvalidationStore().invalidateConversation(conversationId);
   }
-  return windowStore.status === 'preparing' ? 'preparing' : 'ready';
+  if (windowStore.status === 'preparing' || windowStore.status === 'unavailable') return windowStore.status;
+  return 'ready';
 }

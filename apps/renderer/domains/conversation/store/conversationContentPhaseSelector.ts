@@ -38,6 +38,9 @@ export function useConversationContentPhaseSelector(
       && (messageWindowStore.isInitialWindowLoading || messageWindowStore.status === 'preparing')
     )
   ));
+  const isHistoryUnavailable = computed(() => (
+    isCurrentWindowConversation.value && messageWindowStore.status === 'unavailable'
+  ));
   const hasRenderableSourceMessages = options.hasRenderableSourceMessages ?? computed(() => (
     assistantStore.hasRenderableMessages
     || (
@@ -56,6 +59,7 @@ export function useConversationContentPhaseSelector(
     activeConversationId: assistantStore.activeConversationId,
     selectedConversationId: assistantStore.selectedConversationId,
     isHistoryReplayLoading: isHistoryReplayLoading.value,
+    isHistoryUnavailable: isHistoryUnavailable.value,
     hasRenderableSourceMessages: hasRenderableSourceMessages.value,
     hasRenderableItems: hasRenderableItems.value,
   }));

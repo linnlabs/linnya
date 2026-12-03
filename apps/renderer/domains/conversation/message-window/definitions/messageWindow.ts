@@ -19,11 +19,16 @@ export interface MessageWindowFailure {
   readonly http_status?: number;
 }
 
+/**
+ * preparing：后端还在重建这段对话的历史，重建完再读即可。
+ * unavailable：启动维护重建失败，本次运行读不到，等下次启动重试；不是加载中，也不是读取出错。
+ */
 export type MessageWindowStatus =
   | 'idle'
   | 'loading'
   | 'ready'
   | 'preparing'
+  | 'unavailable'
   | 'error';
 
 export interface WindowMessageRow {

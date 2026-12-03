@@ -1,0 +1,27 @@
+/* 占住骨架原来的正文区域并居中；字号与颜色沿用对话空态，说明不是错误提示，不用错误色。 */
+.message-window-unavailable {
+  flex: 1;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-10) var(--space-5);
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.message-window-unavailable__title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-subtitle);
+  line-height: var(--line-height-subtitle);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+}
+
+.message-window-unavailable__description {
+  margin: var(--space-1) 0;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-normal);
+  color: var(--color-text-tertiary);
+}

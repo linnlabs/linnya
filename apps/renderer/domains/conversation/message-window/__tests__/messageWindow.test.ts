@@ -2,12 +2,25 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import type { MessageWindowApiPort } from '../definitions/messageWindowApi';
 import { WINDOW_MAX_ROWS } from '../definitions/messageWindow';
-import type { UiMessageDto, UiMessagesWindowDto, UiMessagesWindowReadyDto } from '../definitions/uiMessagesDto';
+import type {
+  UiMessageDto,
+  UiMessagesRefreshDto,
+  UiMessagesUnavailableDto,
+  UiMessagesWindowDto,
+  UiMessagesWindowReadyDto,
+} from '../definitions/uiMessagesDto';
 import { mapUiMessageDtoToConversationMessage, mapUiMessagesWindowDtoToRows } from '../functions/mapUiMessageDto';
 import { readUiMessagesWindowDto } from '../functions/uiMessagesDtoGuards';
 import { mergeWindowAndLiveMessages } from '../functions/mergeWindowAndLiveMessages';
 import { createMessageWindowSnapshot } from '../functions/windowSnapshot';
-import { loadAfter, loadAround, loadBefore, loadTail } from '../orchestration/messageWindowLoader';
+import {
+  loadAfter,
+  loadAround,
+  loadBefore,
+  loadTail,
+  refreshCurrentWindow,
+  reloadWindowScope,
+} from '../orchestration/messageWindowLoader';
 import { useMessageWindowStore } from '../store/messageWindowStore';
 import type { BaseMessage, ToolCallMessage } from '../../types';
 import {
@@ -22,6 +35,11 @@ import {
 } from '../../testing/functions/createConversationTestMessage';
 
 const readNoLiveMessages = (): readonly BaseMessage[] => [];
+const UNAVAILABLE_DTO: UiMessagesUnavailableDto = {
+  success: false,
+  status: 'unavailable',
+  conversation_id: 'conv-window',
+};
 
 function createMessageDto(overrides: Partial<UiMessageDto> = {}): UiMessageDto {
   const messageId = overrides.message_id ?? 'msg-1';
@@ -111,13 +129,17 @@ function createWindowDto(messages: readonly UiMessageDto[], overrides: Partial<U
 }
 
 function createApi(responses: {
+  refresh?: UiMessagesRefreshDto;
   tail?: UiMessagesWindowDto | Promise<UiMessagesWindowDto>;
   before?: UiMessagesWindowDto | Promise<UiMessagesWindowDto>;
   after?: UiMessagesWindowDto | Promise<UiMessagesWindowDto>;
   around?: UiMessagesWindowDto | Promise<UiMessagesWindowDto>;
 }): MessageWindowApiPort {
   return {
-    async readRefresh() { throw new Error('refresh response not configured'); },
+    async readRefresh() {
+      if (!responses.refresh) throw new Error('refresh response not configured');
+      return responses.refresh;
+    },
     async readTail() {
       if (!responses.tail) throw new Error('tail response not configured');
       return await responses.tail;
@@ -1241,6 +1263,64 @@ describe('message-window DTO adapter', () => {
 
     expect(store.status).toBe('preparing');
     expect(store.conversationId).toBe('conv-window');
+    expect(store.rows).toEqual([]);
+  });
+
+  it('accepts the unavailable DTO only with its conversation identity', () => {
+    const unavailable: UiMessagesUnavailableDto = {
+      success: false,
+      status: 'unavailable',
+      conversation_id: 'conv-window',
+    };
+
+    expect(readUiMessagesWindowDto(unavailable)).toBe(unavailable);
+    expect(() => readUiMessagesWindowDto({ success: false, status: 'unavailable' })).toThrow(/window DTO contract/);
+  });
+
+  it('maps 409 unavailable to a terminal store state that is not preparing', async () => {
+    const store = useMessageWindowStore();
+
+    await loadTail('conv-window', { limit: 80 }, {
+      store,
+      readLiveMessages: readNoLiveMessages,
+      api: createApi({ tail: UNAVAILABLE_DTO }),
+    });
+
+    expect(store.status).toBe('unavailable');
+    expect(store.isUnavailable).toBe(true);
+    expect(store.isPreparing).toBe(false);
+    expect(store.loadingMode).toBeNull();
+    expect(store.error).toBeNull();
+    expect(store.rows).toEqual([]);
+  });
+
+  it.each(['before', 'after', 'around'] as const)('%s reports unavailable instead of preparing', async mode => {
+    const store = useMessageWindowStore();
+    const deps = {
+      store,
+      readLiveMessages: readNoLiveMessages,
+      api: createApi({ before: UNAVAILABLE_DTO, after: UNAVAILABLE_DTO, around: UNAVAILABLE_DTO }),
+    };
+    const load = mode === 'before' ? loadBefore('conv-window', 10, {}, deps)
+      : mode === 'after' ? loadAfter('conv-window', 10, {}, deps)
+        : loadAround('conv-window', 'message-10', {}, deps);
+
+    await expect(load).resolves.toBe('unavailable');
+    expect(store.status).toBe('unavailable');
+  });
+
+  it.each(['refresh', 'scope'] as const)('%s reload stops keeping the old window once history is unavailable', async mode => {
+    const store = useMessageWindowStore();
+    const ready = createWindowDto([createMessageDto({ message_id: 'm1', sort_seq: 1 })]);
+    store.replaceWithSnapshot(createMessageWindowSnapshot(ready, mapUiMessagesWindowDtoToRows(ready)));
+    const deps = { store, readLiveMessages: readNoLiveMessages, api: createApi({ refresh: UNAVAILABLE_DTO }) };
+
+    const result = mode === 'refresh'
+      ? refreshCurrentWindow('conv-window', deps)
+      : reloadWindowScope('conv-window', deps);
+
+    await expect(result).resolves.toBe('unavailable');
+    expect(store.status).toBe('unavailable');
     expect(store.rows).toEqual([]);
   });
 

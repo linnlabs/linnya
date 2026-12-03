@@ -44,6 +44,9 @@ export async function navigateToTimelineVisualTurn(
   if (loadResult === 'preparing') {
     throw new Error(`timeline read model is still preparing: ${conversationId}`);
   }
+  if (loadResult === 'unavailable') {
+    throw new Error(`timeline read model is unavailable: ${conversationId}`);
+  }
   await deps.waitForVisualTurnMounted(marker.visualTurnId);
 
   if (!await deps.scrollToVisualTurn(marker.visualTurnId)) {

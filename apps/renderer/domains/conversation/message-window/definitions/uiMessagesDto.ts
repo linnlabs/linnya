@@ -31,6 +31,13 @@ export interface UiMessagesPreparingDto {
   readonly conversation_id: string;
 }
 
+/** 启动维护没能重建这段对话的历史；本次运行不会变成 ready，界面不再等待。 */
+export interface UiMessagesUnavailableDto {
+  readonly success: false;
+  readonly status: 'unavailable';
+  readonly conversation_id: string;
+}
+
 export interface UiMessagesAnchorNotFoundDto {
   readonly success: false;
   readonly error: string;
@@ -41,6 +48,7 @@ export interface UiMessagesAnchorNotFoundDto {
 export type UiMessagesWindowDto =
   | UiMessagesWindowReadyDto
   | UiMessagesPreparingDto
+  | UiMessagesUnavailableDto
   | UiMessagesAnchorNotFoundDto;
 
 export type UiMessagesRefreshDto = UiMessagesWindowDto | ConversationUiWindowUnchanged;

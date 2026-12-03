@@ -3,7 +3,7 @@ import { readDefaultMessageWindowLimit } from '../../message-window/orchestratio
 import { useMessageWindowStore } from '../../message-window/store/messageWindowStore';
 import { readConversationLiveMessages } from '../../message-window/orchestration/readConversationLiveMessages';
 
-export type HistoryWindowAfterStatus = 'appended' | 'reloaded' | 'preparing' | 'skipped';
+export type HistoryWindowAfterStatus = 'appended' | 'reloaded' | 'preparing' | 'unavailable' | 'skipped';
 
 type MessageWindowStore = ReturnType<typeof useMessageWindowStore>;
 
@@ -41,5 +41,5 @@ export async function loadHistoryWindowAfter(
   if (result === 'superseded') return 'skipped';
   if (result === 'appended') return 'appended';
   if (result === 'replaced') return 'reloaded';
-  return 'preparing';
+  return result;
 }
