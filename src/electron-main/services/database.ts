@@ -417,7 +417,8 @@ export class DatabaseService {
     if (this.db) {
       console.log('[DatabaseService] Closing database connection...');
       try {
-        // 仅在关闭前增量更新查询规划统计信息，不阻塞启动，也不影响只读/异常连接关闭。
+        // 仅在关闭前增量更新查询规划统计信息；设 analysis_limit=400 保证大库关闭耗时严格有界。
+        this.db.pragma('analysis_limit = 400');
         this.db.pragma('optimize');
       } catch (error) {
         console.warn('[DatabaseService] PRAGMA optimize skipped during close:', error);
