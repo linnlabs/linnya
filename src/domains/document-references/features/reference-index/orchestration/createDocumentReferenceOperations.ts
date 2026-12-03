@@ -42,8 +42,13 @@ export function createDocumentReferenceOperations(db: ReferenceDatabase, nodes: 
       if (!target || target.deletedAt !== null || !target.projectId) return [];
       const rows = z.array(rowSchema).parse(db.prepare('SELECT * FROM document_references WHERE target_document_id = ? ORDER BY source_document_id, reference_id').all(targetDocumentId));
       const result: DocumentBacklink[] = [];
+      const sourcesById = new Map<string, ReferenceNode | null>();
       for (const row of rows) {
-        const source = nodes.read(row.source_document_id);
+        let source = sourcesById.get(row.source_document_id);
+        if (source === undefined) {
+          source = nodes.read(row.source_document_id);
+          sourcesById.set(row.source_document_id, source);
+        }
         if (!source || source.deletedAt !== null || source.projectId !== target.projectId) continue;
         result.push({ sourceDocumentId: source.id, sourceTitle: source.name, sourceNodeType: source.nodeType, referenceId: row.reference_id, targetDocumentId: row.target_document_id, kind: row.kind });
       }

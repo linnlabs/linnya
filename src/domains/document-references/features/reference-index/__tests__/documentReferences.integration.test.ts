@@ -119,4 +119,29 @@ describe('document reference business lifecycle', () => {
     expect(() => db.transaction(() => operations().replace({ sourceDocumentId: 'folder', references: [] })).immediate()).toThrow('source_not_found');
   });
 
+  it('deduplicates repeated source node reads within a single listBacklinks call', () => {
+    db.transaction(() => {
+      operations().replace({
+        sourceDocumentId: 'source',
+        references: [
+          { referenceId: 'r-1', targetDocumentId: 'target', kind: 'inline' },
+          { referenceId: 'r-2', targetDocumentId: 'target', kind: 'inline' },
+          { referenceId: 'r-3', targetDocumentId: 'target', kind: 'inline' },
+          { referenceId: 'r-4', targetDocumentId: 'target', kind: 'card' },
+        ],
+      });
+    }).immediate();
+
+    const readIds: string[] = [];
+    const countedOps = createDocumentReferenceOperations(db, {
+      read: id => {
+        readIds.push(id);
+        return readWorkspaceDocumentIdentity(db, id);
+      },
+    });
+    const backlinks = countedOps.listBacklinks('target');
+    expect(backlinks).toHaveLength(4);
+    expect(readIds).toEqual(['target', 'source']);
+  });
+
 });
