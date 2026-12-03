@@ -141,4 +141,34 @@ describe('bounded pipe command output observation', () => {
       observation: { textProjection: 'failed', nextCursor: 1 },
     });
   });
+
+  it('大量连续淘汰触发队列压缩后仍保持 cursor 连续与尾窗内容准确', () => {
+    const observation = createBoundedPipeCommandOutputObservation({
+      maxEvents: 16,
+      maxCharacters: 200,
+    });
+    for (let i = 0; i < 150; i += 1) {
+      observation.accept({
+        channel: i % 2 === 0 ? 'stdout' : 'stderr',
+        stableText: `line-${i}\n`,
+        currentLogicalLines: EMPTY_LINES,
+      });
+    }
+    const fromStart = observation.read(cursor(0));
+    expect(fromStart.status).toBe('observed');
+    if (fromStart.status !== 'observed' || fromStart.observation.mode !== 'pipe') {
+      throw new Error('expected observed pipe');
+    }
+    expect(fromStart.observation.coverage).toBe('omitted');
+    expect(fromStart.observation.nextCursor).toBe(300);
+    expect(fromStart.observation.availableAfterCursor).toBeGreaterThan(250);
+    expect(fromStart.observation.stdout).toContain('line-148\n');
+    expect(fromStart.observation.stderr).toContain('line-149\n');
+
+    const latest = observation.read(fromStart.observation.nextCursor);
+    expect(latest).toMatchObject({
+      status: 'observed',
+      observation: { coverage: 'complete', stdout: '', stderr: '' },
+    });
+  });
 });

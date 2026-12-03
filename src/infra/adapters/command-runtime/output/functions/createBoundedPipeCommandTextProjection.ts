@@ -64,8 +64,8 @@ function createBudgets(limits: CommandTextProjectionLimits): StreamBudgets {
 
 function countNewlines(text: string): number {
   let count = 0;
-  for (const character of text) {
-    if (character === '\n') count += 1;
+  for (let index = 0; index < text.length; index += 1) {
+    if (text.charCodeAt(index) === 0x0a) count += 1;
   }
   return count;
 }
@@ -81,7 +81,7 @@ function prefixEndWithinLineBudget(text: string, remainingLines: number): number
   }
   let completedLines = 0;
   for (let index = 0; index < text.length; index += 1) {
-    if (text[index] !== '\n') continue;
+    if (text.charCodeAt(index) !== 0x0a) continue;
     completedLines += 1;
     if (completedLines > remainingLines) return index;
   }
@@ -91,7 +91,7 @@ function prefixEndWithinLineBudget(text: string, remainingLines: number): number
 function suffixStartWithinLineBudget(text: string, maximumLines: number): number {
   let encounteredNewlines = 0;
   for (let index = text.length - 1; index >= 0; index -= 1) {
-    if (text[index] !== '\n') continue;
+    if (text.charCodeAt(index) !== 0x0a) continue;
     encounteredNewlines += 1;
     if (encounteredNewlines === maximumLines) return index + 1;
   }
@@ -111,19 +111,20 @@ function appendTail(
   limits: CommandTextProjectionLimits,
 ): void {
   const maximumTailCharacters = limits.maxCharactersPerStream - stream.head.length;
+  const headLines = stream.head.length === 0 ? 0 : stream.headNewlines + 1;
   const maximumTailLines = Math.max(
     1,
-    limits.maxLinesPerStream - countLines(stream.head),
+    limits.maxLinesPerStream - headLines,
   );
 
   if (stream.tailConnected) {
-    // 尚未真正省略内容时，head/tail 分界处的换行仍属于原文。先按完整连接文本判断，
-    // 否则刚好命中行数阈值也会被错误截断一个字符。
+    // 尚未真正省略内容时，head/tail 分界处的换行仍属于原文。此时 totalChars/totalNewlines
+    // 恰好等于 head + tail + tailInput 的完整计数，O(1) 即可判断是否命中行数/字符阈值。
     const connectedCharacterCount = stream.head.length + stream.tail.length + tailInput.length;
     if (connectedCharacterCount <= limits.maxCharactersPerStream) {
-      const connectedCandidate = stream.tail + tailInput;
-      if (countLines(stream.head + connectedCandidate) <= limits.maxLinesPerStream) {
-        stream.tail = connectedCandidate;
+      const connectedLines = stream.totalChars === 0 ? 0 : stream.totalNewlines + 1;
+      if (connectedLines <= limits.maxLinesPerStream) {
+        stream.tail += tailInput;
         return;
       }
     }
@@ -174,7 +175,7 @@ function finalizeStream(stream: MutableTextStreamProjection): CommandOutputTextP
   if (omittedChars === 0) {
     return Object.freeze({
       status: 'complete',
-      text: stream.head + stream.tail,
+      text: stream.tail.length === 0 ? stream.head : stream.head + stream.tail,
       total_chars: stream.totalChars,
       total_lines: totalLines,
     });
@@ -232,14 +233,18 @@ export function createBoundedCommandTextProjection(
   const budgets = createBudgets(limits);
   const stream = createStream();
   let settled: CommandOutputTextPreview | undefined;
+  let cachedSnapshot: CommandOutputTextPreview | undefined;
 
   const projection: BoundedCommandTextProjection = {
     append(stableText) {
       if (settled) throw new Error('cannot append command text after projection finalization');
+      if (stableText.length > 0) cachedSnapshot = undefined;
       appendText(stream, stableText, limits, budgets);
     },
     snapshot() {
-      return settled ?? finalizeStream(stream);
+      if (settled) return settled;
+      cachedSnapshot ??= finalizeStream(stream);
+      return cachedSnapshot;
     },
     finalize() {
       settled ??= projection.snapshot();

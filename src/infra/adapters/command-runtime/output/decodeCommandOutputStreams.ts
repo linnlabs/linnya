@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer';
+import { StringDecoder } from 'node:string_decoder';
 
 import type {
   CommandOutputTextEncoding,
@@ -6,8 +7,13 @@ import type {
 } from '@app/schemas/commands';
 import iconv, { type DecoderStream } from 'iconv-lite';
 
+interface StreamDecoderBackend {
+  write(buffer: Buffer): string;
+  end(): string | undefined;
+}
+
 interface MutableCommandOutputDecoder {
-  readonly decoder: DecoderStream;
+  readonly decoder: StreamDecoderBackend;
   finalized: boolean;
 }
 
@@ -32,14 +38,27 @@ function resolveIconvEncoding(encoding: CommandOutputTextEncoding): string {
 }
 
 function createDecoder(encoding: string): MutableCommandOutputDecoder {
+  if (encoding === 'utf8') {
+    const nativeDecoder = new StringDecoder('utf8');
+    return {
+      decoder: {
+        write: (buffer) => nativeDecoder.write(buffer),
+        end: () => nativeDecoder.end(),
+      },
+      finalized: false,
+    };
+  }
+  const iconvDecoder: DecoderStream = iconv.getDecoder(encoding);
   return {
-    decoder: iconv.getDecoder(encoding),
+    decoder: iconvDecoder,
     finalized: false,
   };
 }
 
 function asBuffer(bytes: Uint8Array): Buffer {
-  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return Buffer.isBuffer(bytes)
+    ? bytes
+    : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 }
 
 /**
