@@ -1,3 +1,5 @@
+import type { TextBoxInsets } from '../../textLayout/definitions/contract';
+
 /**
  * Flex/Yoga 编译后供质量诊断与等价人工编辑投影消费的窄布局事实。
  *
@@ -54,6 +56,7 @@ export interface GeneratedParentLayoutConstraintFacts {
 
 /** Yoga 自动文本高度的确定性输入；仅标记实际使用 portable heuristic 的编译。 */
 export interface GeneratedTextHeightMeasurement {
+  readonly padding?: TextBoxInsets;
   readonly source: 'heuristic';
   readonly fontSizePt: number;
   readonly lineSpacingMultiple: number;

@@ -597,6 +597,8 @@ interface LayoutShapeConfig extends FlexProps, LayoutAuthoringTargetConfig {
   /** 允许超出画布的英寸数，默认零。 */
   bleed?: number;
   geometry?: ShapeGeometrySpec;
+  /** 对卡片下方已经绘制的页面内容进行高斯模糊，半径单位为 pt。 */
+  backdrop?: { blur: number };
   fill?: LayoutShapeFillInput;
   border?: LayoutShapeStroke;
   borderRadius?: number;
@@ -744,6 +746,8 @@ type LayoutTextAlign = 'left' | 'center' | 'right';
  * 使用固定盒宽并自动换行；绝对定位且没有横向约束时，盒宽跟随内容，只响应显式换行符。
  */
 interface LayoutTextConfig extends FlexProps, LayoutAuthoringTargetConfig {
+  /** 文本框内边距（英寸）。数字设四边；对象只覆盖指定边。默认横向各 0.1、纵向各 0.05，窄标签可设 0。 */
+  padding?: number | EdgeInsets;
   /**
    * 文字角色，决定 inspect 用哪一档字号下限。
    * `footnote` / `source` / `page-number`：页边辅助信息，不计入正文的字体层级与字体族数量；

@@ -1,6 +1,6 @@
 {
   "id": "slides",
-  "version": "1.1.6",
+  "version": "1.2.0",
   "name": "Slides",
   "description": "用 AI 规划、生成、编辑和检查演示文稿，并让 agents 沿源码协作。",
   "developer": "Linnya",
@@ -11,9 +11,9 @@
   ],
   "releaseNotes": [
     {
-      "version": "1.1.6",
-      "title": "记录从历史恢复的文档改动",
-      "description": "在支持恢复记账的宿主上，项目概览会将恢复记录为用户修改，行动账本保留恢复前后的版本。"
+      "version": "1.2.0",
+      "title": "磨砂卡片、笔刷与文字排版",
+      "description": "笔刷升级至 p5.brush 3.3.0。重新生成时水彩笔触和排线纹理会变化，已导出的图片保留原画面。文字框可调整四边内边距，窄标签可用零边距避免提前折行。render 可生成选页总览并叠加英寸网格。单张磨砂卡会随位置及下层图文更新，PPTX 仅栅格化效果区。 在支持恢复记账的宿主上，项目概览会将恢复记录为用户修改，行动账本保留恢复前后的版本。"
     },
     {
       "version": "1.1.5",
@@ -83,7 +83,9 @@
     "renderer": "./dist/renderer/index.js",
     "command": "./dist/cli/slides-cli.cjs"
   },
-  "dependsOn": ["platform"],
+  "dependsOn": [
+    "platform"
+  ],
   "compat": {
     "minApp": "0.0.38",
     "rendererUi": "^3.15.0"

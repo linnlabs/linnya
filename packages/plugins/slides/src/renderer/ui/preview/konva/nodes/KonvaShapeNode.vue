@@ -3,6 +3,7 @@
     :__use-strict-mode="true"
     :config="groupConfig"
   >
+    <v-rect v-if="backdropConfig" :__use-strict-mode="true" :config="backdropConfig" />
     <component
       :is="primitiveComponent"
       :__use-strict-mode="true"
@@ -21,6 +22,7 @@ import { computed } from 'vue';
 import type { ShapeRenderNode, TextRenderNode } from '../../../../types/render';
 import KonvaTextNode from './KonvaTextNode.vue';
 import {
+  buildShapeBackdropConfig,
   buildInnerTextNode,
   buildShapeGroupConfig,
   buildShapeRenderInstruction,
@@ -34,6 +36,7 @@ const props = defineProps<{
 
 const groupConfig = computed(() => buildShapeGroupConfig(props.node));
 
+const backdropConfig = computed(() => props.node.backdrop ? buildShapeBackdropConfig(props.node) : undefined);
 const instruction = computed(() => buildShapeRenderInstruction(props.node));
 
 const PRIMITIVE_TO_VUE_COMPONENT: Record<KonvaShapePrimitive, string> = {

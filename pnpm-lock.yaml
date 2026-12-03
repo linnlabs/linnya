@@ -1051,8 +1051,8 @@ importers:
         specifier: ^10.2.3
         version: 10.2.3
       p5.brush:
-        specifier: github:acamposuribe/p5.brush#fc37da3da3fa07e58edf880fb2788c5529a51ebe
-        version: https://codeload.github.com/acamposuribe/p5.brush/tar.gz/fc37da3da3fa07e58edf880fb2788c5529a51ebe
+        specifier: 3.3.0
+        version: 3.3.0
       pptx-automizer:
         specifier: ^0.9.3
         version: 0.9.3
@@ -5361,9 +5361,8 @@ packages:
     resolution: {integrity: sha512-LaNjtRWUBY++zB5nE/NwcaoMylSPk+S+ZHNB1TzdbMJMny6dynpAGt7X/tl/QYq3TIeE6nxHppbo2LGymrG5Pw==}
     engines: {node: '>=10'}
 
-  p5.brush@https://codeload.github.com/acamposuribe/p5.brush/tar.gz/fc37da3da3fa07e58edf880fb2788c5529a51ebe:
-    resolution: {tarball: https://codeload.github.com/acamposuribe/p5.brush/tar.gz/fc37da3da3fa07e58edf880fb2788c5529a51ebe}
-    version: 2.2.2
+  p5.brush@3.3.0:
+    resolution: {integrity: sha512-qR8F2Oi6CUSjw9eF0y67S5skf4YHarqH5pi9TY8JBWzI1yIeBeJrIka3aCQ6vTgOlhwOB+0GfLhnE1rqvB3ENQ==}
 
   package-json-from-dist@1.0.1:
     resolution: {integrity: sha512-UEZIS3/by4OC8vL3P2dTXRETpebLI2NiI5vIrjaD/5UtrkFX/tNbwjTSRAGC/+7CAo2pIcBaRgWmcBBHcsaCIw==}
@@ -10968,7 +10967,7 @@ snapshots:
     dependencies:
       p-limit: 3.1.0
 
-  p5.brush@https://codeload.github.com/acamposuribe/p5.brush/tar.gz/fc37da3da3fa07e58edf880fb2788c5529a51ebe:
+  p5.brush@3.3.0:
     dependencies:
       simplex-noise: 4.0.3
 

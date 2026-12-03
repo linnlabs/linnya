@@ -79,3 +79,5 @@ Flex 的同步文本估算复用 `@linnya/text-measurement-core`。该 portable 
 物化 protocol v6 起，图片字节走请求里的 `images` 图片表：Host 打包时把每个 `{ kind: 'data_uri' }` 图片来源（图片元素的 `src`、页面背景的 `image`）换成 `{ kind: 'materialized_image', index }`，同一张图只放一次；Worker 解码时换回 data URI，下游编译器不感知图片表。JSON 上限按打包后的传输形态计。切条、裁细节等手法会让同一张照片被引用很多次，逐元素内嵌曾让 10 页稿超过 64 MiB 并被误报成 `contract_invalid`。实现与说明见 `functions/materializationImageTable.ts`。
 
 不同图片的解码字节另有 40 MiB 预算（`PRESENTATION_BUILD_MATERIALIZATION_IMAGE_MAX_BYTES`）。`preparePresentationMaterialization` 在图片解析完成后检查，超出时报 `slides.asset.image_budget_exceeded`，告诉作者缩小照片或少用几张不同的图。这是作者能改的素材问题，不能落到 Host admission 的 `contract` 错误里。预算留出余量，保证打包后的 JSON 和 64 MiB 结果 ZIP 都放得下。
+
+含背景磨砂的页面在 Host 侧按实际绘制顺序取得下层 RenderModel。Chromium 与编辑器共享卡片采样、半径与圆角算法，返回仅覆盖卡片的透明 PNG；导出副本将其插入原形状下方，并与其他素材一并核对字节预算。普通页面无需唤醒栅格 Worker。

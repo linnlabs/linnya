@@ -1,6 +1,6 @@
 {
   "name": "@plugin/slides",
-  "version": "1.1.6",
+  "version": "1.2.0",
   "type": "module",
   "private": true,
   "license": "Apache-2.0",
@@ -79,7 +79,7 @@
     "echarts": "^6.0.0",
     "jszip": "^3.10.1",
     "konva": "^10.2.3",
-    "p5.brush": "github:acamposuribe/p5.brush#fc37da3da3fa07e58edf880fb2788c5529a51ebe",
+    "p5.brush": "3.3.0",
     "pptx-automizer": "^0.9.3",
     "pptxgenjs": "^4.0.1",
     "typescript": "^5.5.4",
