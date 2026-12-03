@@ -22,6 +22,10 @@
   有契约测试防漂移；agent 的 `config.skill.requiredSkills`
   必须能在插件随包 skill 资源中找到。
 - **停用/卸载后**：创建、写入、打开入口正确收缩；工具/agent/skill 从模型可见面消失；已有文件不丢失、read/grep 走快照可读。
+  Host 侧的通用合同由 `src/app-hosts/linnya/plugin-registry/__tests__/plugin-uninstall-surface.integration.test.ts`
+  覆盖（真实插件状态表和真实卸载流程：工具、Agent、子代理类型、随包 skill 与专属运行效果在卸载后收起、
+  重启不复活、卸载残留的启用记录不生效、重装后恢复），卸载前的运行资源收口见 `plugin-removal-drain.test.ts`；
+  插件自己的入口、在途调用与历史对话由下面“极端情况验收”的 A、C 两类负责。
 - `read_file(view="document")` / 普通 read/grep/VFS / workspace
   metadata 至少用一个 fake plugin doc
   type 验证：Host 不在 hook 前用核心类型白名单拦截。
@@ -38,6 +42,26 @@
   contribution 图标、manifest 声明的展示资源，以及有序 renderer stylesheet 清单与 disk/zip/checksum
   中 CSS 文件集合完全一致。
 - R2 smoke 或等价外部安装测试覆盖真实下载、解包、激活、迁移和状态写回。
+- 插件专属的二进制或运行时（manifest `requiresRuntimes`）不随 Host 安装包分发：
+  `scripts/build/functions/__tests__/productionPackageContract.test.mjs` 从全部官方插件 manifest 派生运行时名单，
+  断言 electron-builder 的 extraResources/extraFiles 里没有它们。
+
+## 合入前的极端情况验收
+
+单元和契约测试证明规则，真人会遇到的是规则之间的缝。每个官方插件合入 main 前，用 Desktop 探针在隔离实例里
+模拟真人操作跑完下面八类；跑不到的类别要在工作项里写明理由（例如插件没有后台任务，C 类只验工具在途）。
+“通用”是全插件共用、已进入 CI 的测试；“参考”是知识库插件的同类验收脚本，新插件照着为自己的入口和数据写一份。
+
+| 类别 | 要证明的事 | 通用测试 | 参考（知识库，`scripts/e2e/knowledge-plugin/`） |
+| --- | --- | --- | --- |
+| A 界面联动 | 安装、卸载、启停后，侧边栏、商店、文档入口、对话里的工具与 skill 同步出现或消失 | `plugin-uninstall-surface.integration.test.ts`、`enabled-runtime.test.ts`、`pluginStorePresentation.test.ts` | `surfaces.acceptance.mjs`、`agent-lifecycle.acceptance.mjs` |
+| B 中途杀进程 | 安装、迁移、卸载、清理的每个写入点被强杀后重启，安装记录、激活指针、迁移账本、表与目录对得上，并能从界面重试 | `pluginLifecycleContract.test.ts`、`activatePluginVersionWithMigrations.test.ts`、`reconcilePluginActiveVersions.test.ts` | `reinstall-crash`、`lifecycle-checkpoint`、`cleanup-crash`、`upgrade-checkpoint` |
+| C 运行中变更 | Agent 运行中、后台任务进行中停用或卸载：在途调用的去留有明确提示，旧对话可继续，新旧请求都不再看到被撤下的工具 | `plugin-removal-drain.test.ts`、`enabled-runtime.test.ts`（撤回在途调用） | `agent-lifecycle.acceptance.mjs`、`import-uninstall.acceptance.mjs` |
+| D 大数据量 | 真实规模的资料下，清理、统计、取消与续做可用且对账一致 | — | `large-cleanup.acceptance.mjs`、`usage-cancellation.acceptance.mjs` |
+| E 依赖失败与恢复 | 依赖进程起不来、权限或占用、磁盘满、坏包、反复失败重试，提示可理解且恢复后能继续 | `pluginDataCleanup.test.ts` | `qdrant-startup-fault.acceptance.mjs`、`windows.acceptance.mjs`（占用与满盘） |
+| F 并发 | 多插件、同插件的重复或交错操作不互相覆盖状态 | `pluginLifecycleSerialExecutor.test.ts` | `store-concurrency.acceptance.mjs` |
+| G 升级与回滚 | 随应用或远程升级、迁移失败回滚、卸载后手动重装，旧资料与账本保留 | `pluginLifecycleContract.test.ts`；`smoke:plugins:official:artifact`（安装包级安装、启停、卸载、阻止自动装回、重装） | `upgrade-checkpoint.acceptance.mjs`、`legacy-upgrade.acceptance.mjs`、`quit-during-install.acceptance.mjs` |
+| H 乱序探索 | 把 A–G 的操作打乱顺序再走一遍，确认没有只在固定顺序下成立的假设 | — | 知识库按 A–G 分组乱序留证 |
 
 ## 守卫与 smoke（命名约定）
 
