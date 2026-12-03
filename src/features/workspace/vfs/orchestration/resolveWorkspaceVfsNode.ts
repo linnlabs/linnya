@@ -5,7 +5,27 @@
 
 import type { WorkspaceVfsNode } from '../definitions/workspaceVfsNode';
 import { normalizeVfsPath, splitNormalizedVfsPath } from '../functions/pathSegments';
-import { listWorkspaceVfsNodes, type ListWorkspaceVfsNodesParams } from './listWorkspaceVfsNodes';
+import {
+  buildSystemInodeEntryNode,
+  buildSystemRootNode,
+  isSystemDocumentNodeType,
+  listSystemInodeFiles,
+  listSystemRootNodes,
+  listSystemViewsNodes,
+} from '../functions/systemViewNodes';
+import {
+  buildSystemInodeEntryFolderId,
+  isSystemByInodeFolderId,
+  isSystemRootFolderId,
+  tryParseSystemInodeEntryFolderId,
+  tryParseSystemInodeFileId,
+} from '../functions/virtualNodeIds';
+import { getWorkspaceVfsNodeRow } from '../persistence/workspaceVfsNodeRows';
+import {
+  listWorkspaceVfsNodes,
+  resolveVisiblePersistedWorkspaceVfsNode,
+  type ListWorkspaceVfsNodesParams,
+} from './listWorkspaceVfsNodes';
 
 export interface ResolveWorkspaceVfsNodeParams extends ListWorkspaceVfsNodesParams {
   readonly path?: string;
@@ -17,8 +37,37 @@ export type ResolveWorkspaceVfsNodeResult =
   | { readonly ok: true; readonly node: WorkspaceVfsNode }
   | { readonly ok: false; readonly message: string; readonly hint?: string };
 
-function matchesInode(node: WorkspaceVfsNode, inode: string): boolean {
-  return node.inode === inode || node.id === inode;
+function resolveSystemInode(params: ResolveWorkspaceVfsNodeParams, normalizedInode: string): WorkspaceVfsNode | null {
+  const projectId = params.projectId.trim();
+  if (!projectId) return null;
+  const timestamp = Date.now();
+
+  if (isSystemRootFolderId(projectId, normalizedInode)) {
+    return buildSystemRootNode(projectId, timestamp);
+  }
+  const rootChild = listSystemRootNodes(projectId, timestamp).find((node) => node.id === normalizedInode);
+  if (rootChild) return rootChild;
+  if (isSystemByInodeFolderId(projectId, normalizedInode)) {
+    return listSystemViewsNodes(projectId, timestamp).find((node) => node.id === normalizedInode) ?? null;
+  }
+
+  const entryNodeId = tryParseSystemInodeEntryFolderId(projectId, normalizedInode);
+  if (entryNodeId) {
+    const row = getWorkspaceVfsNodeRow(params.db, entryNodeId);
+    if (!row || row.project_id !== projectId || !isSystemDocumentNodeType(row.type)) return null;
+    return buildSystemInodeEntryNode({ projectId, row });
+  }
+
+  const fileParts = tryParseSystemInodeFileId(projectId, normalizedInode);
+  if (fileParts) {
+    const row = getWorkspaceVfsNodeRow(params.db, fileParts.workspaceNodeId);
+    if (!row || row.project_id !== projectId || !isSystemDocumentNodeType(row.type)) return null;
+    const parentId = buildSystemInodeEntryFolderId({ projectId, workspaceNodeId: row.id });
+    return listSystemInodeFiles({ projectId, parentId, workspaceRow: row })
+      .find((node) => node.id === normalizedInode) ?? null;
+  }
+
+  return null;
 }
 
 async function resolveByPath(params: ResolveWorkspaceVfsNodeParams, pathValue: string): Promise<ResolveWorkspaceVfsNodeResult> {
@@ -72,31 +121,30 @@ async function resolveByInode(params: ResolveWorkspaceVfsNodeParams, inode: stri
     return { ok: false, message: 'inode is required.' };
   }
 
-  const maxVisitedNodes = params.maxVisitedNodes ?? 10000;
-  // 持久 inode 属于 workspace:，系统视图有独立的 vfs: 身份。读取实际节点不需要遍历插件视图。
-  const includeSystemNodes = !normalizedInode.startsWith('workspace:') && params.includeSystemNodes;
-  const queue: Array<string | null> = [null];
-  let visited = 0;
+  // 显式持久 inode（workspace:<id>）直接按主键 + 可见祖先链点查，
+  // 避免全树 BFS 在大目录中执行 O(N) 次查询或在超过 10,000 节点时误报超限。
+  if (normalizedInode.startsWith('workspace:')) {
+    const nodeId = normalizedInode.slice('workspace:'.length);
+    const node = nodeId
+      ? resolveVisiblePersistedWorkspaceVfsNode(params.db, params.projectId, nodeId)
+      : null;
+    return node
+      ? { ok: true, node }
+      : { ok: false, message: `Inode not found: ${normalizedInode}` };
+  }
 
-  while (queue.length > 0) {
-    const parentId = queue.shift() ?? null;
-    const children = await listWorkspaceVfsNodes({ ...params, parentId, includeSystemNodes });
-    for (const child of children) {
-      visited += 1;
-      if (visited > maxVisitedNodes) {
-        return {
-          ok: false,
-          message: 'VFS inode resolution visited too many nodes.',
-          hint: 'Use a direct path or narrow the folder.',
-        };
-      }
-      if (matchesInode(child, normalizedInode)) {
-        return { ok: true, node: child };
-      }
-      if (child.type === 'folder') {
-        queue.push(child.id);
-      }
+  // 虚拟系统节点 ID 以 vfs:workspace: 开头；允许访问系统视图时先走 O(1) 系统解析，避免无效持久点查。
+  if (params.includeSystemNodes && normalizedInode.startsWith('vfs:workspace:')) {
+    const systemNode = resolveSystemInode(params, normalizedInode);
+    if (systemNode) {
+      return { ok: true, node: systemNode };
     }
+  }
+
+  // 裸持久 ID（node.id === inode）同样走 O(depth) 点查。
+  const persistedNode = resolveVisiblePersistedWorkspaceVfsNode(params.db, params.projectId, normalizedInode);
+  if (persistedNode) {
+    return { ok: true, node: persistedNode };
   }
 
   return {
