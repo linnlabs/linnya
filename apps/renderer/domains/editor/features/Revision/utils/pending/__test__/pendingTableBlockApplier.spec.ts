@@ -127,7 +127,8 @@ describe('pendingTableBlockApplier', () => {
 
     expect(result.success).toBe(true)
     expect(result.newTableBlockPos).toBeTypeOf('number')
-    expect(result.diffStats).toEqual({ insertCount: 4, deleteCount: 0 })
+    // 历史块保留的 `old content`（11 个字符）全部画了删除线，计入删除数。
+    expect(result.diffStats).toEqual({ insertCount: 4, deleteCount: 11 })
     expect(editor.state.doc.childCount).toBe(2)
 
     const json = editor.state.doc.toJSON()
@@ -158,7 +159,7 @@ describe('pendingTableBlockApplier', () => {
     expect(result).toEqual({
       success: true,
       newTableBlockPos: expect.any(Number),
-      diffStats: { insertCount: 4, deleteCount: 0 },
+      diffStats: { insertCount: 4, deleteCount: 11 },
     })
 
     const json = tr.doc.toJSON()

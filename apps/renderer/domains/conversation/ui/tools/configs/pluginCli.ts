@@ -15,6 +15,13 @@ import {
 
 const PluginCliCard = defineAsyncComponent(() => import('../pluginCli/PluginCliCard.vue'));
 
+// 失败时保留投影出的标题：通用失败标题只有工具名，看不出失败的是哪条命令。错误原因仍由通用错误卡显示。
+const commandCardLayout: ToolUiConfig['layout'] = {
+  fullWidth: true,
+  defaultCollapsed: true,
+  retainPresentationOnError: true,
+};
+
 export const pluginCliToolConfigs: Record<string, ToolUiConfig> = {
   plugin_cli: {
     component: PluginCliCard,
@@ -22,7 +29,7 @@ export const pluginCliToolConfigs: Record<string, ToolUiConfig> = {
     icon: TerminalIcon,
     presentation: projectPluginCliPresentation,
     compactStep: projectPluginCliCompactStep,
-    layout: { fullWidth: true, defaultCollapsed: true },
+    layout: commandCardLayout,
   },
   core_cli: {
     component: PluginCliCard,
@@ -30,6 +37,6 @@ export const pluginCliToolConfigs: Record<string, ToolUiConfig> = {
     icon: TerminalIcon,
     presentation: projectCoreCliPresentation,
     compactStep: projectCoreCliCompactStep,
-    layout: { fullWidth: true, defaultCollapsed: true },
+    layout: commandCardLayout,
   },
 };

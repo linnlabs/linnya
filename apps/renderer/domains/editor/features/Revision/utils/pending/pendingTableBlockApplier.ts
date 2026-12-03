@@ -2,7 +2,7 @@ import type { Editor } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from 'prosemirror-model'
 import type { Transaction } from 'prosemirror-state'
 
-import { cloneNodeWithRevisionMark } from '../revisionInlineNodes'
+import { cloneNodeWithRevisionMark, countInlineRevisionUnits } from '../revisionInlineNodes'
 import { markWholeBlockAsInsert, markWholeBlockAsInsertInTr } from './pendingRevisionHelpers'
 import { markPendingRevisionProjectionTransaction } from '../../../../core/transactions/editorTransactionMeta'
 
@@ -212,11 +212,12 @@ export function applyTableUpdateWithHistory(
   markPendingRevisionProjectionTransaction(tr)
   view.dispatch(tr)
 
-  const diffStats = markWholeBlockAsInsert(editor, newTableBlockPos, revisionId)
+  const { insertCount } = markWholeBlockAsInsert(editor, newTableBlockPos, revisionId)
   return {
     success: true,
     newTableBlockPos,
-    diffStats,
+    // 与下方 InTr 版本同一口径：历史块画了删除线的旧内容计入删除数。
+    diffStats: { insertCount, deleteCount: countInlineRevisionUnits(historyBlock) },
   }
 }
 
@@ -275,10 +276,13 @@ export function applyTableUpdateWithHistoryInTr(
     newRootBlock
   )
 
+  const { insertCount } = markWholeBlockAsInsertInTr(tr, newTableBlockPos, revisionId)
   return {
     success: true,
     newTableBlockPos,
-    diffStats: markWholeBlockAsInsertInTr(tr, newTableBlockPos, revisionId),
+    // 历史块里的旧内容全部画了删除线，要和新表的新增用同一种单位（行内单元）计入删除数；
+    // 否则块头与文档合计只有“+”，读者看不出这次改写同时去掉了多少旧内容。原块为空时自然为 0。
+    diffStats: { insertCount, deleteCount: countInlineRevisionUnits(historyBlock) },
   }
 }
 

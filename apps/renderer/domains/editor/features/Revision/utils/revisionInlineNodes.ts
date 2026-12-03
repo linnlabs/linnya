@@ -20,6 +20,15 @@ export function getInlineRevisionUnitCount(node: ProseMirrorNode): number {
   return node.isText ? (node.text?.length ?? 0) : 1
 }
 
+/** 节点内可打修订标记的行内单元总数（文字按字符，公式、引用等原子节点各算 1）。 */
+export function countInlineRevisionUnits(node: ProseMirrorNode): number {
+  let units = getInlineRevisionUnitCount(node)
+  node.descendants((child) => {
+    units += getInlineRevisionUnitCount(child)
+  })
+  return units
+}
+
 export function findRevisionMarkOnNode(
   node: ProseMirrorNode,
   revisionMarkType: MarkType,

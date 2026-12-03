@@ -84,6 +84,49 @@ describe('projectPluginCliPresentation：外部命令行运行插件命令的工
     }).title.params).toEqual({ command: 'linnya-slides render' });
   });
 
+  it('失败时标题写出是哪条命令，内容区在错误原因后显示完整命令行；参数读不出时保持通用失败标题并收起内容区', () => {
+    const failed = projectPluginCliPresentation({
+      sourceToolName: 'plugin_cli',
+      uiKey: 'plugin_cli',
+      args: { plugin_id: 'slides', argv: ['export', '--presentation', 'deck-1'] },
+      result: undefined,
+      status: 'error',
+      phase: 'error',
+    });
+    expect(failed.title).toEqual({
+      text: {
+        key: 'conversation.tool.pluginCli.failed',
+        fallback: '{command} · 执行失败',
+        params: { command: 'linnya-slides export' },
+      },
+    });
+    // 失败卡在错误原因之后显示完整命令行，内容区不收起。
+    expect(failed.hideContent).toBeUndefined();
+    expect(failed.data).toMatchObject({ kind: 'lifecycle', commandLine: expect.stringContaining('linnya-slides export') });
+
+    expect(projectCoreCliPresentation({
+      sourceToolName: 'core_cli',
+      uiKey: 'core_cli',
+      args: { argv: ['history', 'workspace:/notes.md', '--limit', '5'] },
+      result: undefined,
+      status: 'error',
+      phase: 'error',
+    }).title?.text.params).toEqual({ command: 'linnya history workspace:/notes.md' });
+
+    const unreadable = projectPluginCliPresentation({
+      sourceToolName: 'plugin_cli',
+      uiKey: 'plugin_cli',
+      args: {},
+      result: undefined,
+      status: 'error',
+      phase: 'error',
+    });
+    expect(unreadable.title).toEqual({
+      text: { key: 'conversation.tool.error.title', fallback: '{toolName} · 执行失败', params: { toolName: 'plugin_cli' } },
+    });
+    expect(unreadable.hideContent).toBe(true);
+  });
+
   it('core_cli 工具卡显示 linnya 子命令、命令行与输出', () => {
     const coreResult: CoreCliToolStructuredResult = {
       data: {

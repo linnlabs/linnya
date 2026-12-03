@@ -3,6 +3,7 @@ import {
   CoreCliToolStructuredResultSchema,
   PluginCliToolDisplayArgsSchema,
   PluginCliToolStructuredResultSchema,
+  formatCliCommandName,
   type PluginCliToolDisplayArgs,
 } from '@app/schemas';
 
@@ -10,6 +11,7 @@ import type {
   ToolCompactStepProjector,
   ToolPresentationProjection,
   ToolPresentationProjectorInput,
+  ToolTitleDescriptor,
 } from '../../types';
 import {
   createConversationToolLocalizedTextDescriptor,
@@ -19,6 +21,7 @@ import type { PluginCliPresentationData } from '../definitions/pluginCliPresenta
 
 function projectCommandPresentation(input: {
   readonly status: ToolPresentationProjectorInput['status'];
+  readonly sourceToolName: string;
   readonly executable: string | undefined;
   readonly argv: readonly string[] | undefined;
   readonly runningUnknownKey:
@@ -32,10 +35,20 @@ function projectCommandPresentation(input: {
   };
 }): ToolPresentationProjection<PluginCliPresentationData> {
   if (input.status !== 'success' || !input.completedOutput) {
-    const command = input.executable && input.argv ? formatCommandName(input.executable, input.argv) : undefined;
+    const command = input.executable && input.argv ? formatCliCommandName(input.executable, input.argv) : undefined;
     const commandLine = input.executable && input.argv ? formatCommandLine(input.executable, input.argv) : undefined;
+    const data: PluginCliPresentationData = { kind: 'lifecycle', ...(commandLine ? { commandLine } : {}) };
+    if (input.status === 'error') {
+      // 失败时最需要看的是带参数的完整命令（例如是哪个演示稿），所以内容区在通用错误原因之后接着显示命令行；
+      // 参数读不出时没有命令行可显示，内容区收起，免得错误原因下面多出一块空白。
+      return {
+        data,
+        title: projectFailedTitle(command, input.sourceToolName),
+        ...(commandLine ? {} : { hideContent: true }),
+      };
+    }
     return {
-      data: { kind: 'lifecycle', ...(commandLine ? { commandLine } : {}) },
+      data,
       title: command
         ? createConversationToolTitleDescriptor('conversation.tool.pluginCli.running', { command })
         : createConversationToolTitleDescriptor(input.runningUnknownKey),
@@ -49,9 +62,19 @@ function projectCommandPresentation(input: {
       output: formatOutput(stdout, stderr),
     },
     title: createConversationToolTitleDescriptor('conversation.tool.pluginCli.completed', {
-      command: formatCommandName(executable, argv),
+      command: formatCliCommandName(executable, argv),
     }),
   };
+}
+
+/**
+ * 失败卡默认标题写的是工具名（plugin_cli · 执行失败），一串失败里分不出哪条是 render、哪条是 export，
+ * 所以换成和成功卡一样的命令短名。参数读不出时没有命令可写，保持通用失败标题原样。
+ */
+function projectFailedTitle(command: string | undefined, sourceToolName: string): ToolTitleDescriptor {
+  return command
+    ? createConversationToolTitleDescriptor('conversation.tool.pluginCli.failed', { command })
+    : createConversationToolTitleDescriptor('conversation.tool.error.title', { toolName: sourceToolName });
 }
 
 export function projectPluginCliPresentation(
@@ -61,6 +84,7 @@ export function projectPluginCliPresentation(
   if (input.status !== 'success') {
     return projectCommandPresentation({
       status: input.status,
+      sourceToolName: input.sourceToolName,
       executable: args ? `linnya-${args.plugin_id}` : undefined,
       argv: args?.argv,
       runningUnknownKey: 'conversation.tool.pluginCli.runningUnknown',
@@ -69,6 +93,7 @@ export function projectPluginCliPresentation(
   const { data } = PluginCliToolStructuredResultSchema.parse(input.result);
   return projectCommandPresentation({
     status: input.status,
+    sourceToolName: input.sourceToolName,
     executable: `linnya-${data.plugin_id}`,
     argv: data.argv,
     runningUnknownKey: 'conversation.tool.pluginCli.runningUnknown',
@@ -86,7 +111,7 @@ export const projectPluginCliCompactStep: ToolCompactStepProjector = input => {
   return {
     title: args
       ? createConversationToolLocalizedTextDescriptor('conversation.tool.pluginCli.compact', {
-          command: formatCommandName(`linnya-${args.plugin_id}`, args.argv),
+          command: formatCliCommandName(`linnya-${args.plugin_id}`, args.argv),
         })
       : createConversationToolLocalizedTextDescriptor('conversation.tool.pluginCli.runningUnknown'),
   };
@@ -100,6 +125,7 @@ export function projectCoreCliPresentation(
   if (input.status !== 'success') {
     return projectCommandPresentation({
       status: input.status,
+      sourceToolName: input.sourceToolName,
       executable: 'linnya',
       argv,
       runningUnknownKey: 'conversation.tool.coreCli.runningUnknown',
@@ -108,6 +134,7 @@ export function projectCoreCliPresentation(
   const { data } = CoreCliToolStructuredResultSchema.parse(input.result);
   return projectCommandPresentation({
     status: input.status,
+    sourceToolName: input.sourceToolName,
     executable: 'linnya',
     argv: data.argv,
     runningUnknownKey: 'conversation.tool.coreCli.runningUnknown',
@@ -125,7 +152,7 @@ export const projectCoreCliCompactStep: ToolCompactStepProjector = input => {
   return {
     title: parsedArgs.success
       ? createConversationToolLocalizedTextDescriptor('conversation.tool.coreCli.compact', {
-          command: formatCommandName('linnya', parsedArgs.data.argv),
+          command: formatCliCommandName('linnya', parsedArgs.data.argv),
         })
       : createConversationToolLocalizedTextDescriptor('conversation.tool.coreCli.runningUnknown'),
   };
@@ -134,13 +161,6 @@ export const projectCoreCliCompactStep: ToolCompactStepProjector = input => {
 function readPluginDisplayArgs(value: unknown): PluginCliToolDisplayArgs | undefined {
   const parsed = PluginCliToolDisplayArgsSchema.safeParse(value);
   return parsed.success ? parsed.data : undefined;
-}
-
-/** 标题只放命令与子命令（遇到第一个选项为止），完整参数在卡片内容里，避免长 ID 挤掉标题。 */
-function formatCommandName(executable: string, argv: readonly string[]): string {
-  const firstOption = argv.findIndex(token => token.startsWith('-'));
-  const subcommand = firstOption === -1 ? argv : argv.slice(0, firstOption);
-  return [executable, ...subcommand].join(' ');
 }
 
 function formatCommandLine(executable: string, argv: readonly string[]): string {

@@ -15,6 +15,11 @@ export const CanvasArrangementOptionsSchema = z
     elementIds: z.array(CanvasLayoutTargetSchema).min(1).optional(),
     columns: z.number().int().min(1).max(100).optional(),
     groups: z.array(z.array(CanvasLayoutTargetSchema).min(1)).optional(),
+    // 两个分区选项都只能省略、不能带默认值：选项进请求身份的哈希，补默认值会让旧请求的重试对不上。
+    /** 每行最多几个分区（direction=down 时是每列）；不小于分区数就是一行排完。省略时按面积折行。 */
+    sectionsPerLine: z.number().int().min(1).max(100).optional(),
+    /** 区内按网格排的卡，先后跟随它们连到其他分区的卡。省略时按卡片顺序。 */
+    followSectionLinks: z.boolean().optional(),
   })
   .strict();
 export const CanvasLayoutOptionsSchema = CanvasArrangementOptionsSchema.extend({
