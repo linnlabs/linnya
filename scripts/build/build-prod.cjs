@@ -17,6 +17,7 @@ const {
   buildElectronBuilderArguments,
   inspectNativeBinaryTarget,
   resolveWindowsReleaseCommandRuntimeEnvironment,
+  resolveOpusNodePrebuildDirectory,
   selectCompatibleNapiArtifact,
 } = require('./functions/production-package-contract.cjs');
 const { prunePackagedNodeModules } = require('./functions/prunePackagedNodeModules.cjs');
@@ -50,7 +51,6 @@ const distBuildDir = path.join(rootDir, 'dist_build');
 const defaultElectronMirror = 'https://npmmirror.com/mirrors/electron/';
 const electronMirror = process.env.ELECTRON_MIRROR || defaultElectronMirror;
 const builderMirror = process.env.ELECTRON_BUILDER_BINARIES_MIRROR || '';
-const electronVersion = require(path.join(rootDir, 'node_modules/electron/package.json')).version;
 
 // 解析命令行参数以确定目标平台（必须在任何平台分支逻辑之前）
 const args = process.argv.slice(2);
@@ -211,27 +211,14 @@ exec('pnpm run guard:production-runtime-dependencies', rootDir);
  * 产出的原生模块（`.node` 文件），从而加快生产构建速度。
  *
  * `@discordjs/opus` 是 N-API v3 模块，来源制品按 N-API、目标系统、目标架构选择，
- * 不能要求它已经位于 Electron ABI 目录。复制目标仍使用 Electron ABI 目录，因为
- * node-pre-gyp 的运行时加载器需要从该路径找到已经验真的兼容制品。
+ * 复制到独立 App Server 的 Node 加载目录；安装包裁剪时只保留这个目录。
  */
 console.log('\n📦 步骤 5/8: 复制预编译的原生模块...');
 let opusTargetPrebuildDirName;
 try {
-  const nodeAbi = require('node-abi');
-
-  let electronAbi;
-  try {
-    electronAbi = nodeAbi.getAbi(electronVersion, 'electron');
-  } catch (e) {
-    console.error('❌ 无法从 node-abi 推导 Electron ABI，无法确定 opus.node 预编译目录名');
-    console.error(`   Electron version: ${electronVersion}`);
-    console.error(`   错误信息: ${e && e.message ? e.message : String(e)}`);
-    process.exit(1);
-  }
-
   const targetPlatform = isMac ? 'darwin' : 'win32';
   const targetArchitecture = isMac ? 'arm64' : 'x64';
-  const prebuildDirName = `electron-v${electronAbi}-napi-v3-${targetPlatform}-${targetArchitecture}-unknown-unknown`;
+  const prebuildDirName = resolveOpusNodePrebuildDirectory(targetPlatform, targetArchitecture);
   opusTargetPrebuildDirName = prebuildDirName;
   const sourceFile = selectCompatibleNapiArtifact({
     prebuildDirectory: path.join(rootDir, 'node_modules/@discordjs/opus/prebuild'),

@@ -12,9 +12,9 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const detectLibc = require('detect-libc');
-const nodeAbi = require('node-abi');
 const {
   inspectNativeBinaryTarget,
+  resolveOpusNodePrebuildDirectory,
   selectCompatibleNapiArtifact,
 } = require('../build/functions/production-package-contract.cjs');
 
@@ -30,26 +30,6 @@ execFileSync(process.execPath, [electronRebuildRunner, '@discordjs/opus'], {
   cwd: rootDir,
 });
 console.log('✅ 编译完成\n');
-
-// 2. 获取 Electron 版本
-const electronVersion = require('electron/package.json').version;
-/**
- * 重要：这里不能用 Electron 的“版本号”（例如 35.7）去拼 `electron-v35.7-*` 目录名。
- *
- * `@discordjs/opus` 使用 `@discordjs/node-pre-gyp`，其 `{node_abi}` 规则来自 `node-abi`：
- * - Node.js: `node-v127`（示例）
- * - Electron: `electron-v${ABI}-${platform}-${arch}-${libc}`
- *
- * 也就是说目录名里的 `electron-vXXX` 是 ABI，不是 Electron 的版本号。
- */
-let electronAbi;
-try {
-  electronAbi = nodeAbi.getAbi(electronVersion, 'electron');
-} catch (e) {
-  throw new Error(
-    `node-abi 无法解析 Electron ${electronVersion}：${e && e.message ? e.message : String(e)}`,
-  );
-}
 
 /**
  * 确定 libc / libc_version（仅 Linux 有意义）。
@@ -67,8 +47,6 @@ if (process.platform === 'linux') {
 }
 
 console.log('🧩 原生模块重编译目标信息：');
-console.log(`   - Electron 版本: ${electronVersion}`);
-console.log(`   - Electron ABI: electron-v${electronAbi}`);
 console.log(`   - 平台/架构: ${process.platform}/${process.arch}`);
 console.log(`   - libc: ${libc} (${libcVersion})\n`);
 
@@ -80,8 +58,7 @@ const arch = process.arch;
 const buildDir = path.join(rootDir, 'node_modules/@discordjs/opus/build-tmp-napi-v3/Release');
 const legacySourceFile = path.join(buildDir, 'opus.node');
 const prebuildRoot = path.join(rootDir, 'node_modules/@discordjs/opus/prebuild');
-const expectedDirPrefix = `electron-v${electronAbi}-napi-v3-${platform}-${arch}-`;
-const expectedDirName = `${expectedDirPrefix}${libc}-${libcVersion}`;
+const expectedDirName = resolveOpusNodePrebuildDirectory(platform, arch, libc, libcVersion);
 const expectedDir = path.join(prebuildRoot, expectedDirName);
 const expectedFile = path.join(expectedDir, 'opus.node');
 
@@ -114,7 +91,7 @@ if (fs.existsSync(sourceFile)) {
 
 if (!fs.existsSync(sourceFile)) {
   console.error('❌ 编译后的文件不存在:', sourceFile);
-  console.log(`🔎 调试信息：Electron=${electronVersion}, ABI=electron-v${electronAbi}, platform=${platform}, arch=${arch}, libc=${libc}, libc_version=${libcVersion}`);
+  console.log(`🔎 调试信息：platform=${platform}, arch=${arch}, libc=${libc}, libc_version=${libcVersion}`);
   if (fs.existsSync(prebuildRoot)) {
     const entries = fs.readdirSync(prebuildRoot, { withFileTypes: true })
       .filter((e) => e.isDirectory())
@@ -136,18 +113,6 @@ fs.mkdirSync(expectedDir, { recursive: true });
 console.log('📋 复制 opus.node 到预编译目录...');
 if (path.resolve(sourceFile) !== path.resolve(expectedFile)) {
   fs.copyFileSync(sourceFile, expectedFile);
-}
-
-for (const entry of fs.readdirSync(prebuildRoot, { withFileTypes: true })) {
-  if (
-    entry.isDirectory()
-    && entry.name.startsWith('electron-v')
-    && entry.name.includes(`-${platform}-${arch}-`)
-    && entry.name !== expectedDirName
-  ) {
-    fs.rmSync(path.join(prebuildRoot, entry.name), { recursive: true, force: true });
-    console.log(`🧹 删除旧 Electron ABI 目录: ${entry.name}`);
-  }
 }
 
 /**
