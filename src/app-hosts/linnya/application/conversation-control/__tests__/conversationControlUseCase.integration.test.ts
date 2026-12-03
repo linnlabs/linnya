@@ -816,10 +816,14 @@ describe('conversation-control use case', () => {
       tool_name: 'plugin_cli',
       conversation_directory: '/linnya-data/conversations/conversation-1',
     });
-    // 插件命令同样走无模型的工具批次：参数原样交给工具，不由控制面解析。
+    // 插件命令同样走无模型的工具批次：参数原样交给工具，控制面不改写也不据此做准入。
     expect(test.startRequests[test.startRequests.length - 1]?.options).toMatchObject({
       host_tool_call: { tool_name: 'plugin_cli', args: { plugin_id: 'slides', argv: ['render', '--presentation', 'deck-1'] } },
     });
+    // 对话里留下的那条消息写实际运行的命令与子命令，不写通道工具名；选项之后的长 ID 不进消息。
+    expect(test.startRequests[test.startRequests.length - 1]?.new_events).toMatchObject([
+      { content: 'CLI 运行命令：linnya-slides render' },
+    ]);
     test.setRuns([run('completed')]);
     const fileCall = await test.useCase.tools({
       schema_version: 1,
@@ -846,6 +850,9 @@ describe('conversation-control use case', () => {
       tool_name: 'core_cli',
       conversation_directory: '/linnya-data/conversations/conversation-1',
     });
+    expect(test.startRequests[test.startRequests.length - 1]?.new_events).toMatchObject([
+      { content: 'CLI 运行命令：linnya history workspace:/notes.md' },
+    ]);
   });
 
   it('按项目创建可见工具会话，并要求 ToolNode 在批次后直接结算', async () => {
