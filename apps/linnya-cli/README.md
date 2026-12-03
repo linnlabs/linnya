@@ -426,7 +426,9 @@ Windows PowerShell 会去掉内联 JSON 参数里的双引号，在那里一律�
 revision 和 Conversation
 UI 投影执行，因此前端能看到这次工具调用的历史，写入行为也与 Linnya
 Agent 使用同一工具时完全一致。CLI 会等待 run 和工具卡都完成：工具成功时把完整工具消息写到 stdout；工具自身返回 error 时把同一消息写到 stderr，并以退出码
-`8` 结束。
+`8` 结束。run 被取消（用户在界面停止、`linnya stop`，或插件正在安装/升级而取消了在途运行）时返回
+`run_cancelled`（退出码 6），`message` 是取消原因，`retryable` 沿用 Host 对这次取消的判断；
+插件升级取消的原因会说明可以重新发起。run 失败仍是 `internal_error`（退出码 8）。
 
 #### 调用插件命令（plugin_cli）
 
@@ -637,7 +639,7 @@ contract，也不借此调整全局工具权限。
 | `3` | App 未运行、目录不一致、连接描述过期、本地传输失败或连接被 Agent 沙箱拦截 |
 | `4` | CLI 与 App 协议不兼容                           |
 | `5` | 未授权                                          |
-| `6` | 目标或状态冲突，例如项目重名、不存在、busy、run/interaction 不匹配 |
+| `6` | 目标或状态冲突，例如项目重名、不存在、busy、run/interaction 不匹配、`tools call` 等待的 run 被取消 |
 | `7` | 当前 App 版本未提供请求的能力                   |
 | `8` | Host 或 CLI 内部错误                            |
 | `9` | 这一步只有用户本人能做（目前是批准命令）；转告用户，不要重试 |

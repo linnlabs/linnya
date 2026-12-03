@@ -52,6 +52,7 @@ export function exitCodeForError(code: ConversationControlErrorCode): number {
     case 'interaction_mismatch':
     case 'result_unavailable':
     case 'unsupported_runtime_state':
+    case 'run_cancelled':
       return LINNYA_CLI_EXIT.conflict;
     case 'approval_requires_user': return LINNYA_CLI_EXIT.needsUser;
     case 'capability_unavailable': return LINNYA_CLI_EXIT.unavailable;
