@@ -18,6 +18,7 @@ import { clearPluginRuntimeStateForTests, setPluginRuntimeStateForTests } from '
 import { CONVERSATION_SCHEMAS } from '../../../app-hosts/linnya/adapters/persistence/event-store/conversation.schema';
 import { SQLiteEventStore } from '../../../app-hosts/linnya/adapters/persistence/event-store/sqlite.implementation';
 import * as reader from '../../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/sqliteUiMessagesReader';
+import { hasConversationUiProjectionRebuildFailure } from '../../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/projectionRebuildFailures';
 import { SqliteSubrunTraceHistoryProjector } from '../../../app-hosts/linnya/adapters/persistence/subrun-trace-history/sqliteSubrunTraceHistoryProjector';
 import { HistoryRepository } from './history.repository';
 import { HistoryService } from './history.service';
@@ -83,6 +84,7 @@ async function setup(toolName = 'subagent') {
     readRunFinalAnswer: (id, run) => reader.readRunFinalAnswer(db, id, run),
     readTurnIndex: id => reader.readTurnIndex(db, id),
     readSubrunTrace: (id, parent, child, options) => reader.readSubrunTrace(db, id, parent, child, options),
+    hasProjectionRebuildFailure: id => hasConversationUiProjectionRebuildFailure(db, id),
   });
   const readHistory = vi.fn(async (id: string) => (await repository.readForegroundFrom(id)).events);
   const service = new HistoryService(repository,

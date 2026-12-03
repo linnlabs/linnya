@@ -6,6 +6,7 @@ import { runConversationMaintenanceOnce } from '../../../../../../electron-main/
 import { uiProjectionFixtures } from '../ui-projection/__fixtures__/uiProjectionFixtures';
 import { isRecord } from '../ui-projection/json';
 import { readTail } from '../ui-projection/sqliteUiMessagesReader';
+import { hasConversationUiProjectionRebuildFailure } from '../ui-projection/projectionRebuildFailures';
 import { SQLiteEventStore } from '../sqlite.implementation';
 
 describe('工具卡读取产生各字段的 Runtime 事实', () => {
@@ -84,10 +85,14 @@ describe('工具卡读取产生各字段的 Runtime 事实', () => {
       update.run('{}');
       await runConversationMaintenanceOnce(service);
       expect(readTail(db, 'broken', 1).status).toBe('preparing');
+      // 失败被记下，窗口接口据此告诉界面“无法显示”；健康会话不受影响。
+      expect(hasConversationUiProjectionRebuildFailure(db, 'broken')).toBe(true);
+      expect(hasConversationUiProjectionRebuildFailure(db, 'healthy')).toBe(false);
       expect(readTail(db, 'healthy', 1)).toMatchObject({ messages: [{ content: '文件内容' }] });
       update.run(saved.payload);
       await runConversationMaintenanceOnce(service);
       expect(readTail(db, 'broken', 1)).toMatchObject({ messages: [{ content: '文件内容' }] });
+      expect(hasConversationUiProjectionRebuildFailure(db, 'broken')).toBe(false);
     } finally {
       service.close();
     }

@@ -53,6 +53,7 @@ import {
   readTail,
   readTurnIndex,
 } from '../../../../../src/app-hosts/linnya/adapters/persistence/event-store/ui-projection/sqliteUiMessagesReader';
+import { hasConversationUiProjectionRebuildFailure } from '../../../../../src/app-hosts/linnya/adapters/persistence/event-store/ui-projection/projectionRebuildFailures';
 import {
   parseCommandOutputArtifactManifest,
 } from '../../../../../src/domains/commands/definitions/commandOutputArtifact';
@@ -403,6 +404,7 @@ export async function runProductionAgentCommandScenario(input: {
     readSubrunTrace: (conversationId, parentToolCallId, subrunId, options) => (
       readSubrunTrace(db, conversationId, parentToolCallId, subrunId, options)
     ),
+    hasProjectionRebuildFailure: conversationId => hasConversationUiProjectionRebuildFailure(db, conversationId),
   });
   const runner = new AgentRunnerService(
     executor,

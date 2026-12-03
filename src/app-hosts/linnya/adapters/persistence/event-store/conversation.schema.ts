@@ -126,6 +126,15 @@ export const CONVERSATION_SCHEMAS = [
     FOREIGN KEY(conversation_id) REFERENCES conversations(conversation_id) ON DELETE CASCADE
   )`,
 
+  // 启动维护重建 UI read model 失败的记录。投影仍为 pending 且有此记录时，窗口接口答“无法显示”而不是“准备中”，
+  // 让界面停止等待；下次重建成功即删除。reason 只供诊断，不直接展示给用户。
+  `CREATE TABLE IF NOT EXISTS conversation_ui_projection_failures (
+    conversation_id TEXT PRIMARY KEY,
+    failed_at INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    FOREIGN KEY(conversation_id) REFERENCES conversations(conversation_id) ON DELETE CASCADE
+  )`,
+
   // Conversation UI 引用事实索引：从 durable tool/subrun facts 重建，避免窗口读取重扫完整历史。
   `CREATE TABLE IF NOT EXISTS conversation_ui_citation_facts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

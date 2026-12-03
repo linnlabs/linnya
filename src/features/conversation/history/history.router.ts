@@ -43,7 +43,7 @@ import {
 import type {
   ConversationSubrunTraceResponse,
   ConversationTurnIndexResponse,
-  UiMessagesWindowResponse,
+  UiMessagesWindowHttpResponse,
 } from './ui-messages.schemas';
 import {
   ConversationCleanupRetryResponseSchema,
@@ -138,9 +138,9 @@ export function createHistoryRouter(service: HistoryService): Router {
       if (!conversationId) return sendMissingConversationId(res);
       const parsed = ConversationUiWindowRefreshQuerySchema.safeParse(req.query);
       if (!parsed.success) return sendInvalidQuery(res, parsed.error.message);
-      const result = await service.readUiMessagesRefresh(
+      const result = await service.resolveUiProjectionAvailability(await service.readUiMessagesRefresh(
         conversationId, parsed.data, readConversationUiWindowCollapseScope(parsed.data),
-      );
+      ));
       if (result.status === 'unchanged') return res.json({ success: true, ...result });
       return sendUiMessagesWindow(res, result);
     } catch (error: unknown) {
@@ -163,7 +163,7 @@ export function createHistoryRouter(service: HistoryService): Router {
       const result = await service.readUiMessagesTail(
         conversationId, parsed.data.limit, readConversationUiWindowCollapseScope(parsed.data),
       );
-      return sendUiMessagesWindow(res, result);
+      return sendUiMessagesWindow(res, await service.resolveUiProjectionAvailability(result));
     } catch (error: unknown) {
       return sendRouteError(res, 'Failed to read UI messages tail', error);
     }
@@ -187,7 +187,7 @@ export function createHistoryRouter(service: HistoryService): Router {
         parsed.data.limit,
         readConversationUiWindowCollapseScope(parsed.data),
       );
-      return sendUiMessagesWindow(res, result);
+      return sendUiMessagesWindow(res, await service.resolveUiProjectionAvailability(result));
     } catch (error: unknown) {
       return sendRouteError(res, 'Failed to read UI messages before cursor', error);
     }
@@ -211,7 +211,7 @@ export function createHistoryRouter(service: HistoryService): Router {
         parsed.data.limit,
         readConversationUiWindowCollapseScope(parsed.data),
       );
-      return sendUiMessagesWindow(res, result);
+      return sendUiMessagesWindow(res, await service.resolveUiProjectionAvailability(result));
     } catch (error: unknown) {
       return sendRouteError(res, 'Failed to read UI messages after cursor', error);
     }
@@ -235,7 +235,7 @@ export function createHistoryRouter(service: HistoryService): Router {
         parsed.data.limit,
         readConversationUiWindowCollapseScope(parsed.data),
       );
-      return sendUiMessagesWindow(res, result);
+      return sendUiMessagesWindow(res, await service.resolveUiProjectionAvailability(result));
     } catch (error: unknown) {
       return sendRouteError(res, 'Failed to read UI messages around anchor', error);
     }
@@ -653,11 +653,12 @@ function sendInvalidQuery(res: Response, details: string): Response {
   });
 }
 
-function sendUiMessagesWindow(res: Response, result: UiMessagesWindowResponse): Response {
-  if (result.status === 'preparing') {
+function sendUiMessagesWindow(res: Response, result: UiMessagesWindowHttpResponse): Response {
+  // preparing 会在重建后变成 ready；unavailable 要等下次启动重试，界面不应继续等待。
+  if (result.status === 'preparing' || result.status === 'unavailable') {
     return res.status(409).json({
       success: false,
-      status: 'preparing',
+      status: result.status,
       conversation_id: result.conversation_id,
     });
   }

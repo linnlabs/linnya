@@ -67,6 +67,8 @@ export interface UiMessagesReadRepository {
     subrunId: string,
     options?: SubrunTraceReadOptions,
   ): SubrunTraceResult;
+  /** 启动维护上次重建该会话 read model 是否失败；只用于区分 HTTP 窗口的“准备中”与“无法显示”。 */
+  hasProjectionRebuildFailure(conversationId: string): boolean;
 }
 
 /**
@@ -252,6 +254,10 @@ export class HistoryRepository {
       subrunId,
       options,
     );
+  }
+
+  async hasUiProjectionRebuildFailure(conversationId: string): Promise<boolean> {
+    return this.requireUiMessagesReader().hasProjectionRebuildFailure(conversationId);
   }
 
   /**

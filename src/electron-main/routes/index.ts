@@ -116,6 +116,7 @@ import {
   readTail,
   readTurnIndex,
 } from '../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/sqliteUiMessagesReader';
+import { hasConversationUiProjectionRebuildFailure } from '../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/projectionRebuildFailures';
 import { HistoryRepository } from '../../features/conversation/history/history.repository';
 import { HistoryService } from '../../features/conversation/history/history.service';
 import { createConversationClientNoticeRouter } from '../../features/conversation/client-notices/clientNoticeRouter';
@@ -742,6 +743,7 @@ export async function configureRoutes(
       readTurnIndex: conversationId => readTurnIndex(db, conversationId),
       readSubrunTrace: (conversationId, parentToolCallId, subrunId, options) =>
         readSubrunTrace(db, conversationId, parentToolCallId, subrunId, options),
+      hasProjectionRebuildFailure: conversationId => hasConversationUiProjectionRebuildFailure(db, conversationId),
     });
     // 2. 流程协调模块 - 创建各个服务
     const historyHandler = new HistoryHandlerService(

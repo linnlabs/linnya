@@ -37,6 +37,8 @@ v80→v81 给行动账本加 `root_agent_id`、语义层改动批次加 `root_ag
 
 v81→v82 给行动账本加可空的 `external_executor`，存外部调用方自报的名称（见[行动账本](../../../../domains/action-ledger/README.md#执行者与作者)）。只加列，不回填：升级前的记录没有名称，界面照旧显示 Linnya CLI。
 
+UI read model 重建失败记录 `conversation_ui_projection_failures`（见 [UI projection](../../../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/README.md#重建失败)）由 conversation schema provider 在 v82 内创建，已有库启动时补建空表，不提升版本、没有迁移步骤。
+
 配色的“最近用过”（`color_palette_suggestions`、`color_palette_uses`，见 [color-palette domain](../../../../domains/color-palette/README.md#最近用过)）由 schema provider 创建，已有库启动时补建空表，不提升版本、没有迁移步骤。
 
 ## 升级耗时与启动进度

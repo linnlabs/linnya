@@ -43,6 +43,7 @@ import type {
   ConversationTurnIndexResponse,
   UiMessagesWindowResponse,
   UiMessagesRefreshResponse,
+  UiMessagesUnavailableResponse,
 } from './ui-messages.schemas';
 import type { RunFinalAnswerResult } from '../../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/sqliteUiMessagesReader';
 import { Logger } from '../../../shared/logger';
@@ -255,6 +256,19 @@ export class HistoryService {
   ): Promise<UiMessagesWindowResponse> {
     assertConversationId(conversationId);
     return this.repository.readUiMessagesAround(conversationId, anchorMessageId, limit, scope);
+  }
+
+  /**
+   * HTTP 窗口端点专用：投影仍是 pending、而启动维护上次重建这段对话失败时改答 unavailable，
+   * 界面据此停止等待并说明无法显示。CLI 直接使用上面的读取方法，合同里没有这个状态。
+   */
+  async resolveUiProjectionAvailability<T extends { readonly status: string; readonly conversation_id: string }>(
+    result: T,
+  ): Promise<T | UiMessagesUnavailableResponse> {
+    if (result.status !== 'preparing') return result;
+    return await this.repository.hasUiProjectionRebuildFailure(result.conversation_id)
+      ? { status: 'unavailable', conversation_id: result.conversation_id }
+      : result;
   }
 
   async readRunFinalAnswer(

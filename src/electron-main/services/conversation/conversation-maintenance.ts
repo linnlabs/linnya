@@ -11,12 +11,14 @@
  * - UI read model rebuild 是同步 SQLite 工作；会话之间必须让出事件循环，避免启动期长时间占住主进程。
  */
 
+import { errorToString } from '@linnya/foundation';
 import type { DatabaseService } from '../database';
 import { Logger } from '../../../shared/logger';
 import {
   findConversationsNeedingUiProjectionRebuild,
   rebuildConversationUiProjection,
 } from '../../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/rebuildConversation';
+import { recordConversationUiProjectionRebuildFailure } from '../../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/projectionRebuildFailures';
 import { purgeStaleAuditEvents } from '../../../app-hosts/linnya/adapters/persistence/event-store';
 import {
   AGENT_RUN_AUDIT_RETENTION_DAYS,
@@ -66,7 +68,15 @@ export async function runConversationMaintenanceOnce(databaseService: DatabaseSe
         }
       } catch (error) {
         failed += 1;
-        logger.error(`UI read model 重建失败: conversationId=${candidate.conversationId}, reason=${error instanceof Error ? error.message : String(error)}`);
+        const reason = errorToString(error);
+        logger.error(`UI read model 重建失败: conversationId=${candidate.conversationId}, reason=${reason}`);
+        // 记下失败，窗口接口才能告诉界面“无法显示”而不是一直“准备中”；下次启动仍会重试。
+        // 记录本身写不进去也只影响这一个会话的提示，不能中断后面会话的重建。
+        try {
+          recordConversationUiProjectionRebuildFailure(db, candidate.conversationId, reason);
+        } catch (recordError) {
+          logger.error(`UI read model 失败记录写入失败: conversationId=${candidate.conversationId}, reason=${errorToString(recordError)}`);
+        }
       }
       await yieldToEventLoop();
     }
