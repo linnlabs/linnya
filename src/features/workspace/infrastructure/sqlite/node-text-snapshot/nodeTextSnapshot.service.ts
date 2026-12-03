@@ -126,5 +126,15 @@ export function hasWorkspaceNodeTextSnapshot(
   db: WorkspaceNodeTextSnapshotDatabase,
   nodeId: string
 ): boolean {
-  return readWorkspaceNodeTextSnapshot(db, nodeId) !== null;
+  const statement = db.prepare(`
+    SELECT 1
+    FROM workspace_node_text_snapshots
+    WHERE node_id = ?
+    LIMIT 1
+  `);
+  if (!isReadStatement(statement)) {
+    throw new Error('Workspace 节点文本快照读取语句缺少 get 能力。');
+  }
+  const row = statement.get(nodeId);
+  return row !== undefined && row !== null;
 }

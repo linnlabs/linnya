@@ -610,6 +610,125 @@ export class MarkdownDocumentService {
   }
 
   /**
+   * 编辑器修订批量提交入口：在单次 SQLite 事务内原子完成正文更新（至多 1 次）、
+   * 待审修订清理/重写与 insert 占位块升级，并在事务末尾统一执行一次引用与图片归属对账。
+   */
+  commitEditorRevisionBatch(params: {
+    readonly documentId: string;
+    readonly updatedDocument?: MarkdownDocJson;
+    readonly currentDocument?: MarkdownDocJson;
+    readonly clearBlockIds?: readonly string[];
+    readonly setRevisions?: readonly {
+      readonly blockId: string;
+      readonly newMarkdown: string;
+      readonly source: PendingRevisionSource;
+      readonly meta?: PendingRevisionMetadata;
+    }[];
+    readonly resolvePromotedInserts?: (
+      committedDoc: MarkdownDocJson,
+      remainingPendings: readonly PendingRevision[],
+    ) => readonly {
+      readonly blockId: string;
+      readonly newMarkdown: string;
+      readonly source: PendingRevisionSource;
+      readonly meta?: PendingRevisionMetadata;
+    }[];
+  }): {
+    readonly documentContent: MarkdownDocJson;
+    readonly pendingRevisions: PendingRevision[];
+    readonly latestVersion: MarkdownDocumentVersion | null;
+  } {
+    const { documentId } = params;
+    return this.runInTransaction(() => {
+      let committedDoc: MarkdownDocJson;
+      let latestVersion: MarkdownDocumentVersion | null = null;
+      let retainedReferences: readonly import('@app/schemas').DocumentReferenceInput[] = [];
+      let anyIncomingImageAssets = false;
+      let docMutated = false;
+
+      if (params.updatedDocument) {
+        const updated = this.updateDocumentInternal(documentId, params.updatedDocument, {
+          deferReconcile: true,
+        });
+        committedDoc = updated.documentContent;
+        latestVersion = updated.version;
+        retainedReferences = updated.retainedReferences;
+        anyIncomingImageAssets = updated.hasIncomingImageAssets;
+        docMutated = true;
+      } else {
+        committedDoc = params.currentDocument ?? this.getDocument(documentId);
+      }
+
+      let pendingMutated = false;
+      if (params.clearBlockIds && params.clearBlockIds.length > 0) {
+        const removed = this.pendingRevisionsService.clearPendingRevisionsForBlocks(
+          documentId,
+          params.clearBlockIds,
+        );
+        if (removed > 0) pendingMutated = true;
+      }
+
+      let liveBlockIds: Set<string> | null = null;
+      const applySetRevisions = (
+        items: readonly {
+          readonly blockId: string;
+          readonly newMarkdown: string;
+          readonly source: PendingRevisionSource;
+          readonly meta?: PendingRevisionMetadata;
+        }[],
+      ): void => {
+        if (items.length === 0) return;
+        liveBlockIds ??= getCurrentRootBlockIdSetFromDoc(committedDoc);
+        for (const item of items) {
+          if (!liveBlockIds.has(item.blockId)) {
+            throw new Error(
+              `[MarkdownDocumentService] 目标块不存在，禁止写入附加数据: documentId=${documentId}, blockId=${item.blockId}`,
+            );
+          }
+          if (collectImageAssetIds(item.meta).length > 0) {
+            if (!getMarkdownImageOwnership(this.db)) {
+              throw new Error('Markdown image ownership port is not bound to this database.');
+            }
+            anyIncomingImageAssets = true;
+          }
+          this.pendingRevisionsService.setPendingRevision({
+            documentId,
+            blockId: item.blockId,
+            newMarkdown: item.newMarkdown,
+            source: item.source,
+            meta: item.meta,
+          });
+          pendingMutated = true;
+        }
+      };
+
+      if (params.setRevisions && params.setRevisions.length > 0) {
+        applySetRevisions(params.setRevisions);
+      }
+
+      let finalPendings = this.pendingRevisionsService.getPendingRevisions(documentId);
+      if (params.resolvePromotedInserts && finalPendings.length > 0) {
+        const promoted = params.resolvePromotedInserts(committedDoc, finalPendings);
+        if (promoted.length > 0) {
+          applySetRevisions(promoted);
+          finalPendings = this.pendingRevisionsService.getPendingRevisions(documentId);
+        }
+      }
+
+      if (docMutated || pendingMutated) {
+        this.reconcileDocumentReferences(documentId, retainedReferences, committedDoc, finalPendings);
+        this.reconcileImageOwnership(documentId, anyIncomingImageAssets);
+      }
+
+      return {
+        documentContent: committedDoc,
+        pendingRevisions: finalPendings,
+        latestVersion,
+      };
+    });
+  }
+
+  /**
    * 获取文档下所有 pending revisions
    *
    * @param documentId 文档节点 ID
@@ -678,10 +797,13 @@ export class MarkdownDocumentService {
     documentId: string,
     retained: readonly import('@app/schemas').DocumentReferenceInput[] = [],
     preloadedDoc?: MarkdownDocJson,
+    preloadedPendings?: readonly PendingRevision[],
   ): void {
     const port = getMarkdownDocumentReferences(this.db); if (!port) return;
     const current = collectMarkdownDocumentReferences(preloadedDoc ?? this.getDocument(documentId));
-    const pending = pendingDocumentReferenceBindings(this.getPendingRevisions(documentId)).map(binding => ({ referenceId: binding.referenceId, targetDocumentId: binding.targetDocumentId, kind: 'inline' as const }));
+    const pending = pendingDocumentReferenceBindings(
+      preloadedPendings ? [...preloadedPendings] : this.getPendingRevisions(documentId),
+    ).map(binding => ({ referenceId: binding.referenceId, targetDocumentId: binding.targetDocumentId, kind: 'inline' as const }));
     const references = [...new Map([...current, ...pending].map(reference => [reference.referenceId, reference])).values()];
     port.replace(documentId, references, retained);
   }

@@ -26,7 +26,7 @@ import {
   validateMarkdownDocJson,
 } from '../../normalization/runtime';
 import type { MarkdownDocumentService } from '../../document-storage';
-import type { PendingRevisionMetadata } from '../definitions/pendingRevision';
+import type { PendingRevision, PendingRevisionMetadata } from '../definitions/pendingRevision';
 import type {
   MarkdownImporter,
   PreparedPendingReplacement,
@@ -52,9 +52,10 @@ export class PendingRevisionApplyService {
     const initialVersion = this.markdownService.getLatestVersion(request.documentId);
     if (!initialVersion) throw new Error('Document version missing');
     assertMarkdownRevisionExpectation(request, initialVersion.version_number, initialPendings);
+    const initialDoc = this.readMarkdownDoc(request.documentId);
     const { baseline, selected, decision } = prepareEditorRevisionCommit(
       request,
-      this.readMarkdownDoc(request.documentId),
+      initialDoc,
       initialPendings
     );
     const prepared =
@@ -104,52 +105,61 @@ export class PendingRevisionApplyService {
       // Markdown 必须保留一个可编辑空块；最后一块被删除时生成新的正文身份。
       const applied = merged.content.length > 0 ? merged : createDefaultMarkdownDocument();
       validateMarkdownDocJson(applied);
-      if (JSON.stringify(applied) !== JSON.stringify(this.readMarkdownDoc(request.documentId))) {
-        this.markdownService.updateDocument(request.documentId, applied);
-      }
+      const currentDoc =
+        version.content_json === initialVersion.content_json
+          ? initialDoc
+          : this.readMarkdownDoc(request.documentId);
+      const needsDocumentUpdate = JSON.stringify(applied) !== JSON.stringify(currentDoc);
+
+      const clearBlockIds: string[] = [];
+      const setRevisions: Array<{
+        readonly blockId: string;
+        readonly newMarkdown: string;
+        readonly source: PendingRevision['source'];
+        readonly meta?: PendingRevisionMetadata;
+      }> = [];
       for (const pending of selected) {
         if (decision?.mode === 'resolve' && decision.remainingMarkdown !== null) {
           const preparedRemaining = remaining.get(pending.id);
           if (!preparedRemaining) throw new Error('Remaining revision was not prepared.');
-          this.markdownService.setPendingRevision(
-            request.documentId,
-            pending.target_block_id,
-            preparedRemaining.markdown,
-            pending.source,
-            {
+          setRevisions.push({
+            blockId: pending.target_block_id,
+            newMarkdown: preparedRemaining.markdown,
+            source: pending.source,
+            meta: {
               ...preparedRemaining.metadata,
               operation: remainingRevisionMetadata(pending, baseline, preparedRemaining.markdown)
                 .operation,
-            }
-          );
+            },
+          });
         } else {
-          this.markdownService.clearPendingRevision(request.documentId, pending.target_block_id);
+          clearBlockIds.push(pending.target_block_id);
         }
       }
-      for (const { pending, metadata } of promotePendingInserts(
-        applied,
-        this.markdownService.getPendingRevisions(request.documentId)
-      )) {
-        this.markdownService.setPendingRevision(
-          request.documentId,
-          pending.target_block_id,
-          pending.new_markdown,
-          pending.source,
-          metadata
-        );
-      }
-      const latestVersion = this.markdownService.getLatestVersion(request.documentId);
-      if (!latestVersion) throw new Error('Document version missing after commit');
+
+      const committed = this.markdownService.commitEditorRevisionBatch({
+        documentId: request.documentId,
+        ...(needsDocumentUpdate ? { updatedDocument: applied } : { currentDocument: currentDoc }),
+        clearBlockIds,
+        setRevisions,
+        resolvePromotedInserts: (committedDoc, remainingPendings) =>
+          promotePendingInserts(committedDoc, remainingPendings).map(({ pending, metadata }) => ({
+            blockId: pending.target_block_id,
+            newMarkdown: pending.new_markdown,
+            source: pending.source,
+            meta: metadata,
+          })),
+      });
+
+      const latestVersionNumber = committed.latestVersion?.version_number ?? version.version_number;
       // 用户接受或拒绝也会改变提议，正文版本可能保持原值。
-      if (latestVersion.version_number !== version.version_number || selected.length > 0) {
-        onChange?.(version.version_number, latestVersion.version_number);
+      if (latestVersionNumber !== version.version_number || selected.length > 0) {
+        onChange?.(version.version_number, latestVersionNumber);
       }
       return {
-        content: this.readMarkdownDoc(request.documentId),
-        pendingRevisions: projectMarkdownEditorPendingRevisions(
-          this.markdownService.getPendingRevisions(request.documentId)
-        ),
-        versionNumber: latestVersion.version_number,
+        content: committed.documentContent,
+        pendingRevisions: projectMarkdownEditorPendingRevisions(committed.pendingRevisions),
+        versionNumber: latestVersionNumber,
       };
     });
   }
