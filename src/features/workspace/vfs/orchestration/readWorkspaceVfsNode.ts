@@ -274,14 +274,12 @@ function readSystemFile(params: {
   return error('EINVAL', `System view ${viewKind ?? '(unknown)'} is not valid for workspace node type ${workspaceRow.type}.`);
 }
 
-export async function readWorkspaceVfsNode(params: ReadWorkspaceVfsNodeParams): Promise<WorkspaceVfsReadResult> {
+/** 直接按已解析节点读取正文，供搜索与索引复用，避免对已定位节点重复解析。 */
+export async function readResolvedWorkspaceVfsNode(
+  params: Omit<ReadWorkspaceVfsNodeParams, 'path' | 'inode'>,
+  node: WorkspaceVfsNode,
+): Promise<WorkspaceVfsReadResult> {
   const maxChars = readPositiveInteger(params.maxChars) ?? 120000;
-  const resolved = await resolveWorkspaceVfsNode({ ...params, includeSystemNodes: true });
-  if (!resolved.ok) {
-    return error('ENOENT', resolved.message, resolved.hint);
-  }
-
-  const node = resolved.node;
   if (node.type === 'folder') {
     return readFolder(params, node, maxChars);
   }
@@ -296,4 +294,13 @@ export async function readWorkspaceVfsNode(params: ReadWorkspaceVfsNodeParams): 
   }
 
   return readWorkspaceDocument(params, node, maxChars);
+}
+
+export async function readWorkspaceVfsNode(params: ReadWorkspaceVfsNodeParams): Promise<WorkspaceVfsReadResult> {
+  const resolved = await resolveWorkspaceVfsNode({ ...params, includeSystemNodes: true });
+  if (!resolved.ok) {
+    return error('ENOENT', resolved.message, resolved.hint);
+  }
+
+  return readResolvedWorkspaceVfsNode(params, resolved.node);
 }

@@ -21,7 +21,7 @@ import {
 import { normalizeVfsPath } from '../functions/pathSegments';
 import type { ListWorkspaceVfsNodesParams, WorkspaceVfsDatabase } from './listWorkspaceVfsNodes';
 import { collectWorkspaceVfsSearchFiles } from './collectWorkspaceVfsSearchFiles';
-import { readWorkspaceVfsNode } from './readWorkspaceVfsNode';
+import { readResolvedWorkspaceVfsNode } from './readWorkspaceVfsNode';
 import { resolveWorkspaceVfsNode } from './resolveWorkspaceVfsNode';
 import { hasWorkspaceNodeTextSnapshot } from '../../infrastructure/sqlite/node-text-snapshot/nodeTextSnapshot.service';
 
@@ -44,6 +44,8 @@ interface SearchIndexInodeRow {
 export interface WorkspaceVfsIndexedGrepParams extends ListWorkspaceVfsNodesParams {
   readonly path?: string;
   readonly inode?: string;
+  /** 调用方已解析好的起点节点；传入时跳过重复解析（null 表示显式根目录）。 */
+  readonly resolvedStartNode?: WorkspaceVfsNode | null;
   readonly pattern: string;
   readonly caseSensitive?: boolean;
   readonly maxResults?: number;
@@ -108,13 +110,31 @@ function runInSearchIndexSavepoint<T>(db: WorkspaceVfsDatabase, name: string, wr
   }
 }
 
-function readFreshness(db: WorkspaceVfsDatabase, projectId: string, inode: string): SearchIndexFreshnessRow | null {
-  const row = db.prepare(`
-    SELECT node_updated_at, path, index_version, max_file_chars, truncated
-    FROM workspace_vfs_search_index_files
-    WHERE project_id = ? AND inode = ?
-  `).get(projectId, inode);
-  return row === undefined ? null : SearchIndexFreshnessSchema.parse(row);
+const FreshnessBatchRowSchema = SearchIndexFreshnessSchema.extend({
+  inode: SearchIndexFreshnessSchema.shape.path,
+});
+
+function readFreshnessMap(
+  db: WorkspaceVfsDatabase,
+  projectId: string,
+  inodes: readonly string[],
+): Map<string, SearchIndexFreshnessRow> {
+  const result = new Map<string, SearchIndexFreshnessRow>();
+  if (inodes.length === 0) return result;
+  for (let offset = 0; offset < inodes.length; offset += MAX_DELETE_BATCH_SIZE) {
+    const batch = inodes.slice(offset, offset + MAX_DELETE_BATCH_SIZE);
+    const placeholders = batch.map(() => '?').join(', ');
+    const rows = db.prepare(`
+      SELECT inode, node_updated_at, path, index_version, max_file_chars, truncated
+      FROM workspace_vfs_search_index_files
+      WHERE project_id = ? AND inode IN (${placeholders})
+    `).all(projectId, ...batch);
+    for (const raw of rows) {
+      const parsed = FreshnessBatchRowSchema.parse(raw);
+      result.set(parsed.inode, parsed);
+    }
+  }
+  return result;
 }
 
 function updateIndexedPath(db: WorkspaceVfsDatabase, node: WorkspaceVfsNode): void {
@@ -122,6 +142,28 @@ function updateIndexedPath(db: WorkspaceVfsDatabase, node: WorkspaceVfsNode): vo
     UPDATE workspace_vfs_search_index_files SET path = ?
     WHERE project_id = ? AND inode = ?
   `).run(node.path, node.project_id, node.inode);
+}
+
+function deleteIndexedEntriesInCurrentTransaction(params: {
+  readonly db: WorkspaceVfsDatabase;
+  readonly projectId: string;
+  readonly inodes: readonly string[];
+}): void {
+  for (let offset = 0; offset < params.inodes.length; offset += MAX_DELETE_BATCH_SIZE) {
+    const inodes = params.inodes.slice(offset, offset + MAX_DELETE_BATCH_SIZE);
+    const placeholders = inodes.map(() => '?').join(', ');
+    params.db.prepare(`
+      DELETE FROM workspace_vfs_search_index_lines
+      WHERE file_id IN (
+        SELECT id FROM workspace_vfs_search_index_files
+        WHERE project_id = ? AND inode IN (${placeholders})
+      )
+    `).run(params.projectId, ...inodes);
+    params.db.prepare(`
+      DELETE FROM workspace_vfs_search_index_files
+      WHERE project_id = ? AND inode IN (${placeholders})
+    `).run(params.projectId, ...inodes);
+  }
 }
 
 /**
@@ -135,21 +177,7 @@ export function deleteWorkspaceVfsSearchIndexEntries(params: {
 }): void {
   if (params.inodes.length === 0) return;
   runInSearchIndexSavepoint(params.db, 'workspace_vfs_search_delete', () => {
-    for (let offset = 0; offset < params.inodes.length; offset += MAX_DELETE_BATCH_SIZE) {
-      const inodes = params.inodes.slice(offset, offset + MAX_DELETE_BATCH_SIZE);
-      const placeholders = inodes.map(() => '?').join(', ');
-      params.db.prepare(`
-        DELETE FROM workspace_vfs_search_index_lines
-        WHERE file_id IN (
-          SELECT id FROM workspace_vfs_search_index_files
-          WHERE project_id = ? AND inode IN (${placeholders})
-        )
-      `).run(params.projectId, ...inodes);
-      params.db.prepare(`
-        DELETE FROM workspace_vfs_search_index_files
-        WHERE project_id = ? AND inode IN (${placeholders})
-      `).run(params.projectId, ...inodes);
-    }
+    deleteIndexedEntriesInCurrentTransaction(params);
   });
 }
 
@@ -228,7 +256,7 @@ function replaceIndexedNode(params: {
 }): void {
   const { db, projectId, read } = params;
   runInSearchIndexSavepoint(db, 'workspace_vfs_search_rebuild', () => {
-    deleteWorkspaceVfsSearchIndexEntries({ db, projectId, inodes: [read.node.inode] });
+    deleteIndexedEntriesInCurrentTransaction({ db, projectId, inodes: [read.node.inode] });
     const fileId = insertIndexedFile({ db, projectId, read, maxFileChars: params.maxFileChars });
     insertIndexedLines({ db, fileId, text: read.text });
   });
@@ -237,12 +265,13 @@ function replaceIndexedNode(params: {
 async function ensureNodeIndexed(params: {
   readonly base: ListWorkspaceVfsNodesParams;
   readonly node: WorkspaceVfsNode;
+  readonly existing: SearchIndexFreshnessRow | undefined;
   readonly maxFileChars: number;
 }): Promise<{ readonly indexed: boolean; readonly skippedFresh: boolean; readonly truncatedFile: boolean; readonly incomplete: boolean }> {
   const projectId = params.node.project_id;
   if (!projectId) return { indexed: false, skippedFresh: false, truncatedFile: false, incomplete: true };
 
-  const existing = readFreshness(params.base.db, projectId, params.node.inode);
+  const existing = params.existing;
   if (existing && existing.index_version === SEARCH_INDEX_VERSION &&
     existing.max_file_chars === params.maxFileChars &&
     existing.node_updated_at === params.node.updated_at) {
@@ -255,13 +284,14 @@ async function ensureNodeIndexed(params: {
     };
   }
 
-  const read = await readWorkspaceVfsNode({
+  const read = await readResolvedWorkspaceVfsNode({
     ...params.base,
-    inode: params.node.inode,
     maxChars: params.maxFileChars,
-  });
+  }, params.node);
   if (!read.ok) {
-    deleteWorkspaceVfsSearchIndexEntries({ db: params.base.db, projectId, inodes: [params.node.inode] });
+    if (existing) {
+      deleteWorkspaceVfsSearchIndexEntries({ db: params.base.db, projectId, inodes: [params.node.inode] });
+    }
     return { indexed: false, skippedFresh: false, truncatedFile: false, incomplete: true };
   }
 
@@ -358,19 +388,24 @@ export async function grepWorkspaceVfsSearchIndex(params: WorkspaceVfsIndexedGre
   });
 
   let startNode: WorkspaceVfsNode | null = null;
-  const isRootPath = params.path ? normalizeVfsPath(params.path) === '/' : false;
-  if (params.inode || (params.path && !isRootPath)) {
-    const resolved = await resolveWorkspaceVfsNode({ ...params, includeSystemNodes: true });
-    if (resolved.ok) {
-      startNode = resolved.node;
-    } else {
-      throw new Error(resolved.hint ? `${resolved.message} ${resolved.hint}` : resolved.message);
+  if (params.resolvedStartNode !== undefined) {
+    startNode = params.resolvedStartNode;
+  } else {
+    const isRootPath = params.path ? normalizeVfsPath(params.path) === '/' : false;
+    if (params.inode || (params.path && !isRootPath)) {
+      const resolved = await resolveWorkspaceVfsNode({ ...params, includeSystemNodes: true });
+      if (resolved.ok) {
+        startNode = resolved.node;
+      } else {
+        throw new Error(resolved.hint ? `${resolved.message} ${resolved.hint}` : resolved.message);
+      }
     }
   }
 
   const collected = await collectWorkspaceVfsSearchFiles(params, startNode, maxIndexedNodes);
   const liveNodes = new Map(collected.files.map((node) => [node.inode, node]));
   const liveInodes = new Set(liveNodes.keys());
+  const freshnessByInode = readFreshnessMap(params.db, params.projectId, Array.from(liveInodes));
   let indexedNodes = 0;
   let skippedFreshNodes = 0;
   let truncatedFiles = 0;
@@ -380,6 +415,7 @@ export async function grepWorkspaceVfsSearchIndex(params: WorkspaceVfsIndexedGre
     const result = await ensureNodeIndexed({
       base: params,
       node,
+      existing: freshnessByInode.get(node.inode),
       maxFileChars,
     });
     if (result.indexed) indexedNodes += 1;
