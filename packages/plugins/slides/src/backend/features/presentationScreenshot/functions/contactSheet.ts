@@ -21,7 +21,7 @@ export function planContactSheet(slides: readonly number[], size: RenderSlideSiz
     throw new SlidesScreenshotError('slides.screenshot.pixel_budget_exceeded', 'Contact sheet is too large. Select fewer slides or reduce --width.');
   }
   return { width, height, sheetWidth, sheetHeight, columns: count, grid, size,
-    fileName: `sheet-${slides[0]}-${slides.at(-1)}-${count}col${grid ? '-inch-grid' : ''}.jpg` };
+    fileName: `sheet-${slides[0]}-${slides[slides.length - 1]}-${count}col${grid ? '-inch-grid' : ''}.jpg` };
 }
 
 type Plan = ReturnType<typeof planContactSheet>;
