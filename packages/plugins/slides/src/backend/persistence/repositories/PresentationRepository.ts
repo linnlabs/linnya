@@ -3,7 +3,7 @@ import { readWorkspaceDocumentMetadata, touchWorkspaceDocument } from '@plugin/b
 import { readPresentationViewSource } from '../functions/readPresentationViewSource';
 import type { Database } from 'better-sqlite3';
 import { v4 as uuidv4 } from 'uuid';
-import { SLIDES_PLUGIN_ID } from '@plugin/slides/shared/pluginMeta';
+import { SLIDES_DOCUMENT_TYPE, SLIDES_PLUGIN_ID } from '@plugin/slides/shared/pluginMeta';
 import type {
   DeckSpec,
   TemplateSpec,
@@ -328,6 +328,13 @@ export class PresentationRepository implements PresentationRepositoryPort {
       }
       // 成功恢复和普通提交都替代当前草稿，不能让旧失败状态遮住新文稿。
       this.db.prepare('DELETE FROM presentation_drafts WHERE node_id = ?').run(nodeId);
+      options.recordDocumentChange?.({
+        documentId: nodeId,
+        documentType: SLIDES_DOCUMENT_TYPE,
+        action: 'update',
+        beforeRef: current.current_revision_id,
+        afterRef: revisionId,
+      });
       return { revisionId, revision: nextRevision, reusedReceipt: false };
     });
 

@@ -54,7 +54,7 @@ export async function registerCoreBackendRendererRequestHandlers(input: {
     input.runtimeOwner.getProjectDeletion()
   );
   registerWorkspaceHandlers(input.runtimeOwner, ipc);
-  registerDocumentHistoryRequests(input.runtimeOwner, input.registry);
+  registerDocumentHistoryRequests(database, input.registry);
   registerDocumentPreviewRequests(input.runtimeOwner, input.registry);
   registerDocumentReferenceRequests(input.runtimeOwner, input.registry);
   registerAgentsHandlers(input.runtimeOwner, ipc);

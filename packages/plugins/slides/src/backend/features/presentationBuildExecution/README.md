@@ -53,6 +53,7 @@ Host 发送前发现的 materialization DTO admission 失败属于确定性的 `
 发布制品固定为 `dist/backend/presentation-build-worker.cjs`。backend build 会用真实 Worker 验证合法/非法 TypeScript、从发布目录加载 Yoga 完成一次 Flex 编译，先确认不支持的 LaTeX 返回稳定公式 code，再实际生成、解压一份包含 block/inline 原生公式的 PPTX，确认同一 Worker 可继续工作、OMML 存在且 placeholder 已清零；同时把 Worker 限制在 1.6 MiB、App Server 入口限制在 2.15 MiB、完整 backend 限制在 13.5 MiB。metafile 门禁还会拒绝入口引用 PptxGenJS、Pptx Automizer、DeckAssembler、Structured/FreeformCompiler、PatchCompiler 或 materialize 函数，防止公共 barrel 把 Worker 私有构建图重新卷入启动制品。生产缺少 Worker、Yoga helper、PptxGenJS/JSZip 或 runtime 制品时 fail closed，不回退到 App Server 内执行。
 
 backend 的四个 CJS entry 统一启用 esbuild syntax minification，只约简等价表达式；identifier 和 whitespace minification 保持关闭，继续保留运行时标识符与行结构。不能为追求体积打开 identifier minification，除非先证明错误分类、日志和第三方运行时不依赖名称语义。
+Node 加载的 CJS 使用 UTF-8 编码，中文清单、帮助和设计说明以原文字节打包。
 
 Zod 4 使用直接 namespace import（`import * as z from 'zod'`）。esbuild 无法裁剪经重导出的
 `{ z }` namespace，会把未使用的语言包与 API 一起内联；直接 import 保留所需验证能力和默认英文诊断。
