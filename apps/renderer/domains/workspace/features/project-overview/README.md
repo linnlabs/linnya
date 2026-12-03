@@ -33,6 +33,7 @@ Agent 筛选按这一列的值匹配：回复过的 Agent，以及“Linnya CLI�
 正文搜索复用 VFS 行索引，最多返回 500 处命中，达到上限时提示；搜索失败不展示上一次查询的结果。根目录筛选只含根目录文件，其他文件夹筛选包含其子文件夹。
 
 验收入口：相关 Vitest 测试，以及 `scripts/e2e/conversation-navigation/run-electron-conversation-navigation-e2e.mjs` 的 `project-overview` 场景（通过 `LINNYA_CONVERSATION_E2E_SCENARIO` 选择）。真实 Desktop 场景使用隔离临时数据库，验证导航、筛选、列设置、知识库关联、变更刷新及大量文档的虚拟渲染。
+场景从本机签名目录安装知识库插件，加载安装目录中的界面后关联默认知识库，并在验收回执中保留截图。
 
 最近修改先写时间、再写修改人（看板卡片同序）。经命令行的改动，调用方报了名称就只显示这个名称（例如 Claude Code），没报显示 Linnya CLI；这类文档“生成于”的会话标题是“调用方 · 时间”，来源列显示着时去掉与来源重复的调用方，只留时间（规则在 `formatProjectOverviewConversationTitle`，依赖 Backend `formatCliToolSessionTitle` 的标题格式）。
 

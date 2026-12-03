@@ -2,13 +2,16 @@ import { dragTarget, clickTarget } from '../../development/features/desktop-prob
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmpdir } from 'node:os';
 
 /** 在隔离 Desktop 上验证真实 preload/Backend、导航与表格，不操作开发者数据。 */
-export async function runProjectOverviewScenario({ cdp, evaluate, waitFor, projectId, openNodeDatabase }) {
+export async function runProjectOverviewScenario({ cdp, evaluate, waitFor, projectId, openNodeDatabase, evidence, tempRoot }) {
   // 与其他真实交互场景一致：后台遮挡会暂停动画，不能让离场弹窗拦住鼠标手势。
   await cdp.send('Page.bringToFront');
   await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  const installation = await evaluate(cdp, `window.electronAPI.plugins.installFromRemote('knowledge')`);
+  assert.equal(installation.success, true, JSON.stringify(installation));
+  const entries = await evaluate(cdp, `window.electronAPI.plugins.rendererEntries()`);
+  assert.equal(entries.data.find(entry => entry.pluginId === 'knowledge')?.sourceKind, 'active');
   const value = JSON.stringify(projectId);
   const fixtures = await evaluate(cdp, `(async () => {
     const { workspaceGateway: gateway } = await import('/apps/renderer/shared/ipc/workspaceGateway.ts');
@@ -46,9 +49,9 @@ export async function runProjectOverviewScenario({ cdp, evaluate, waitFor, proje
   assert.equal(await evaluate(cdp, `document.querySelector('.project-nav-overview-entry')?.getAttribute('aria-current')`), 'page');
   const screenshot = async name => {
     const result = await cdp.send('Page.captureScreenshot', { format: 'png' });
-    const target = join(tmpdir(), `linnya-project-overview-${name}.png`);
+    const target = join(tempRoot, `linnya-project-overview-${name}.png`);
     writeFileSync(target, Buffer.from(result.data, 'base64'));
-    console.log(`[project-overview] screenshot: ${target}`);
+    evidence.artifact(target);
   };
   await screenshot('light');
   await evaluate(cdp, `(async () => {
@@ -86,11 +89,12 @@ export async function runProjectOverviewScenario({ cdp, evaluate, waitFor, proje
   await evaluate(cdp, `Array.from(document.querySelectorAll('.project-overview-filter__options [role="menuitem"]')).find(el=>el.textContent.includes('根目录'))?.click()`);
   await waitFor(() => evaluate(cdp, `document.querySelectorAll('.project-overview__row').length === 1 && document.querySelector('.project-overview__row').textContent.includes('访谈纪要')`), '根目录筛选');
   await evaluate(cdp, `document.querySelector('.project-overview-filter__clear').click()`);
-  await evaluate(cdp, `document.querySelector('.project-overview__knowledge-base').click()`);
+  await clickTarget(cdp, { selector: '.project-overview__knowledge-base' });
   await waitFor(() => evaluate(cdp, `Array.from(document.querySelectorAll('.project-knowledge-base-modal-body .kb-item button')).some(el=>el.textContent.trim()==='关联')`), '知识库弹窗加载');
   await evaluate(cdp, `Array.from(document.querySelectorAll('.project-knowledge-base-modal-body .kb-item button')).find(el=>el.textContent.trim()==='关联').click()`);
   await evaluate(cdp, `document.querySelector('.project-knowledge-base-modal-body .project-kb-footer button').click()`);
   await waitFor(() => evaluate(cdp, `document.querySelector('.project-overview__knowledge-base-count').textContent.trim()==='1'`), '保存知识库关联后数量刷新');
+  await screenshot('knowledge-linked');
 
   await evaluate(cdp, `(async () => {
     const { workspaceGateway: gateway } = await import('/apps/renderer/shared/ipc/workspaceGateway.ts');

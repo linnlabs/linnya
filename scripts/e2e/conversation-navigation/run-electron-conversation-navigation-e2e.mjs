@@ -3,6 +3,8 @@ import { startIsolatedRenderer } from '../../development/features/desktop-probe/
 import { connectCdp, evaluate, findPage, waitFor } from '../../development/features/desktop-probe/infrastructure/cdpClient.mjs';
 import { readDesktopCdpPort, readDesktopReady } from '../../development/features/desktop-probe/functions/desktopLaunchMarkers.mjs';
 import { runProjectOverviewScenario } from './project-overview-scenario.mjs';
+import { startDevPluginCatalog } from '../plugin-remote/devPluginCatalog.fixture.mjs';
+import { createEvidence } from '../../test-runner/features/acceptance-evidence/createEvidence.mjs';
 import { seedBottomReturnHistory, runBottomReturnScenario } from './bottom-return-scenario.mjs';
 import { runHistoryLoadFailureScenario } from './history-load-failure-scenario.mjs';
 import { runSidebarResizeScenario } from './sidebar-resize-scenario.mjs';
@@ -1248,6 +1250,12 @@ async function run() {
   mkdirSync(pluginRoot, { recursive: true });
   await restoreSourceDatabaseSnapshot();
 
+  // 项目概览覆盖远程分发的知识库插件。仅此场景需要在启动 Desktop 前准备本机签名目录。
+  let knowledgeCatalog;
+  if (scenario === 'project-overview') {
+    process.env.LINNYA_PLUGIN_RENDERER_BUNDLE = 'disk';
+    knowledgeCatalog = await startDevPluginCatalog({ plugin: 'knowledge' });
+  }
   const renderer = await startIsolatedRenderer({ cacheDir: join(tempRoot, 'vite-cache') });
   const viteUrl = renderer.url;
   let electronOutputTail = '';
@@ -1288,6 +1296,7 @@ async function run() {
   });
 
   const cleanup = async () => {
+    knowledgeCatalog?.stop();
     await Promise.all([
       stopProcessTree(electronProcess, 'SIGINT'),
       renderer.close(),
@@ -1410,11 +1419,22 @@ async function run() {
 
     if (scenario === 'project-overview') {
       if (sourceDatabasePath) throw new Error('项目概览门禁只使用隔离测试数据');
-      await runProjectOverviewScenario({ cdp, evaluate, waitFor, projectId, openNodeDatabase });
-      await assertRendererHealthy(cdp, rendererErrors, '项目概览');
-      await evaluate(cdp, "window.electronAPI.windowAction('close')");
-      cdp.close();
-      assert.equal(await waitForProcessExit(electronProcess, 10_000), true, '项目概览场景未正常退出');
+      const evidence = createEvidence('project-overview', { files: [
+        'scripts/e2e/conversation-navigation/project-overview-scenario.mjs',
+        'scripts/e2e/conversation-navigation/run-electron-conversation-navigation-e2e.mjs',
+        'scripts/e2e/plugin-remote/devPluginCatalog.fixture.mjs',
+      ] });
+      try {
+        await evidence.check('项目概览交互、知识库关联与大量文档虚拟渲染', async () => {
+          await runProjectOverviewScenario({ cdp, evaluate, waitFor, projectId, openNodeDatabase, evidence, tempRoot });
+          await assertRendererHealthy(cdp, rendererErrors, '项目概览');
+          await evaluate(cdp, "window.electronAPI.windowAction('close')");
+          cdp.close();
+          assert.equal(await waitForProcessExit(electronProcess, 10_000), true, '项目概览场景未正常退出');
+        });
+      } finally {
+        console.log('[project-overview]', evidence.finish().manifest);
+      }
       return;
     }
 
