@@ -3,8 +3,10 @@ import { defaultTextMeasureService } from '@linnya/text-measurement-core';
 import {
   DEFAULT_TEXT_LINE_SPACING_MULTIPLE,
   PPTX_DEFAULT_TEXT_INSET,
+  type TextBoxInsets,
   multipleLineHeightEm,
 } from '@plugin/slides/shared';
+import { readLayoutTextPadding } from './TextBoxSizing';
 import type { LayoutTextNode } from './LayoutTypes.js';
 
 const DEFAULT_FONT_SIZE = 10;
@@ -17,9 +19,10 @@ export interface IntrinsicTextBoxSize {
 /**
  * 为 Yoga 暂估没有横向约束的 Text。Worker 不访问系统字体，wrap:none 下探测
  * 宽度不参与断行；Backend 落库前由 engine/text/materializeIntrinsicTextBoxes
- * 用最终排版同源的字形测量物化外框。本结果必须包含默认 inset，但不是持久化宽度。
+ * 用最终排版同源的字形测量物化外框。本结果必须包含实际 inset，但不是持久化宽度。
  */
 export function measureIntrinsicTextBox(node: LayoutTextNode): IntrinsicTextBoxSize {
+  const padding = readLayoutTextPadding(node.padding) ?? PPTX_DEFAULT_TEXT_INSET;
   const fontSize = node.fontSize ?? DEFAULT_FONT_SIZE;
   const lineSpacing = node.lineHeight
     ?? node.lineSpacing
@@ -45,15 +48,15 @@ export function measureIntrinsicTextBox(node: LayoutTextNode): IntrinsicTextBoxS
       // wrap:none 时 adapter 只使用该值计算 fitsWidth，不会据此断行。
       widthInches: 1,
       wrap: 'none',
-      padding: PPTX_DEFAULT_TEXT_INSET,
+      padding,
     },
     sourceKind: 'generated',
   });
 
   return {
     widthInches: measurement.maxLineWidthInches
-      + PPTX_DEFAULT_TEXT_INSET.left
-      + PPTX_DEFAULT_TEXT_INSET.right,
+      + padding.left
+      + padding.right,
     heightInches: measurement.totalHeightInches,
   };
 }
@@ -63,7 +66,7 @@ export function measureIntrinsicTextBox(node: LayoutTextNode): IntrinsicTextBoxS
  * 与横排一样只是 Yoga 输入；绝对定位无约束的竖排 Text 由 materializeIntrinsicTextBoxes 物化最终外框。
  */
 export function measureVerticalTextBox(node: LayoutTextNode, inlineLimitInches?: number): IntrinsicTextBoxSize {
-  const { top, right, bottom, left } = PPTX_DEFAULT_TEXT_INSET;
+  const { top, right, bottom, left } = readLayoutTextPadding(node.padding) ?? PPTX_DEFAULT_TEXT_INSET;
   const content = typeof node.content === 'string'
     ? node.content
     : Array.isArray(node.content)
@@ -104,13 +107,14 @@ export function estimateTextHeight(
   fontSize: number = DEFAULT_FONT_SIZE,
   lineSpacing: number = DEFAULT_TEXT_LINE_SPACING_MULTIPLE,
   letterSpacing?: number,
+  padding?: TextBoxInsets,
 ): number {
   if (!content || widthIn <= 0) {
     return 0;
   }
 
   if (defaultTextMeasureService.getPrimaryAdapter().kind === 'heuristic') {
-    return measureGeneratedTextHeight(content, widthIn, { source: 'heuristic', fontSizePt: fontSize, lineSpacingMultiple: lineSpacing, letterSpacingPt: letterSpacing });
+    return measureGeneratedTextHeight(content, widthIn, { source: 'heuristic', fontSizePt: fontSize, lineSpacingMultiple: lineSpacing, letterSpacingPt: letterSpacing, padding });
   }
   return defaultTextMeasureService.measure({
     paragraphs: [{ text: content }],
@@ -121,6 +125,7 @@ export function estimateTextHeight(
     },
     box: {
       widthInches: widthIn,
+      padding,
       wrap: 'word',
     },
     sourceKind: 'generated',
@@ -132,6 +137,7 @@ export function readGeneratedTextHeightMeasurement(node: LayoutTextNode): Genera
   if (defaultTextMeasureService.getPrimaryAdapter().kind !== 'heuristic') return undefined;
   return { source: 'heuristic', fontSizePt: node.fontSize ?? DEFAULT_FONT_SIZE,
     lineSpacingMultiple: node.lineHeight ?? node.lineSpacing ?? DEFAULT_TEXT_LINE_SPACING_MULTIPLE,
+    padding: readLayoutTextPadding(node.padding),
     ...(node.letterSpacing !== undefined ? { letterSpacingPt: node.letterSpacing } : {}),
   };
 }

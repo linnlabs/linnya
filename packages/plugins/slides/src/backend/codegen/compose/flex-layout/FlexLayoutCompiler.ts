@@ -66,7 +66,7 @@ import type {
   SlidesManualSlideEdits,
   SourceSpan,
 } from '@plugin/slides/shared';
-import { resolveLayoutTextWrapPolicy } from './TextBoxSizing.js';
+import { readLayoutTextPadding, resolveLayoutTextWrapPolicy } from './TextBoxSizing.js';
 import { buildGeneratedLayoutConstraintEvidence } from './LayoutConstraintFacts.js';
 import { FlexComposeContractError } from './FlexComposeContractError.js';
 import { readLayoutTableData } from './TableLayoutInput.js';
@@ -441,6 +441,7 @@ function buildTextElement(node: LayoutTextNode, position: Box): DirectElementInp
     position,
     content: normalizeLayoutTextContent(node.content, node),
     textWrap: resolveLayoutTextWrapPolicy(node),
+    textPadding: readLayoutTextPadding(node.padding),
     style: {
       fontSize: node.fontSize,
       fontFamily: node.fontFamily,

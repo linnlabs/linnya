@@ -1,5 +1,17 @@
-import type { TextWrapPolicy } from '@plugin/slides/shared';
+import { PPTX_DEFAULT_TEXT_INSET, type TextBoxInsets, type TextWrapPolicy } from '@plugin/slides/shared';
 import type { FlexProps, LayoutTextNode } from './LayoutTypes.js';
+
+/** 将作者的简写在编译边界归一化；省略的边沿用 PowerPoint 默认值。 */
+export function readLayoutTextPadding(padding: LayoutTextNode['padding']): TextBoxInsets | undefined {
+  if (padding === undefined) return undefined;
+  const insets = typeof padding === 'number'
+    ? { top: padding, right: padding, bottom: padding, left: padding }
+    : { ...PPTX_DEFAULT_TEXT_INSET, ...padding };
+  if (!Object.values(insets).every(value => Number.isFinite(value) && value >= 0)) {
+    throw new Error('Text.padding 的各边必须是非负有限英寸数。');
+  }
+  return insets;
+}
 
 /**
  * 没有横向约束的绝对定位 Text 对应 PowerPoint 的点击输入文本框：

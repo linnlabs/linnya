@@ -1,3 +1,4 @@
+import { isTextBoxInsets } from '../../../shared/textLayout/definitions/contract';
 import { layoutReplaySchema, type LayoutReplay } from '@plugin/slides/shared/generatedLayoutReplay';
 /**
  * presentationComposeInput — 直接建稿输入解析
@@ -39,6 +40,7 @@ import type {
   TableCell,
   TableCellPadding,
   TextStyle,
+  TextBoxInsets,
   TextWrapPolicy,
   ThemeSpec,
 } from '@plugin/slides/shared';
@@ -121,6 +123,7 @@ export interface DirectElementInput extends LayoutChartControls {
   content?: string | FreeformInlineRun[];
   /** Flex Text 解析后的文本框换行语义；不属于 deck.js 可写字段。 */
   textWrap?: TextWrapPolicy;
+  textPadding?: TextBoxInsets;
   style?: Partial<ShapeStyle & TextStyle>;
   /* shape 专用 */
   geometry?: ShapeGeometrySpec;
@@ -579,6 +582,10 @@ function parseElementInput(
     throw error;
   }
 
+  const textPadding = acceptCompiledFields ? value.textPadding : undefined;
+  if (textPadding !== undefined && !isTextBoxInsets(textPadding)) {
+    return { error: `${prefix}.textPadding 必须是四边非负的文本框内边距。` };
+  }
   const rawTextWrap = acceptCompiledFields ? value.textWrap : undefined;
   if (
     rawTextWrap !== undefined
@@ -644,6 +651,7 @@ function parseElementInput(
     position,
     content: content.value,
     textWrap: rawTextWrap,
+    textPadding,
     style: mergedStyle,
     geometry,
     src: imageSource.source,
@@ -832,6 +840,7 @@ function buildStructuredElement(el: DirectElementInput): StructuredElement {
         content: el.content ?? '',
         position: el.position,
         textWrap: el.textWrap,
+        textPadding: el.textPadding,
         style: el.style,
         ...sourceTracking,
       };
@@ -928,6 +937,7 @@ function buildFreeformElement(el: DirectElementInput): FreeformElement {
         position: el.position,
         content: el.content,
         textWrap: el.textWrap,
+        textPadding: el.textPadding,
         style: el.style,
         ...sourceTracking,
       };

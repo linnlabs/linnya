@@ -16,7 +16,7 @@ import type { SvgGraphicElementSpec } from '../svgGraphic';
 import type { BrushArtworkSourceRef } from '../brushArtwork';
 import type { SlidesAuthoringObjectRef } from '../authoringEditing';
 import type { TextLineSpacing } from '../textLayout/definitions/lineSpacing';
-import type { TextWrapPolicy } from '../textLayout/definitions/contract';
+import type { TextBoxInsets, TextWrapPolicy } from '../textLayout/definitions/contract';
 import type { LayoutChartControls, LayoutChartSeriesInput, LayoutChartStyle, LayoutChartType } from '../flexComposeContract';
 import type {
   GradientPaint,
@@ -173,6 +173,7 @@ export type StructuredElement =
       type: 'title';
       content: string;
       textWrap?: TextWrapPolicy;
+      textPadding?: TextBoxInsets;
       style?: TextStyle;
       position: Box;
       _semanticNodeId?: string;
@@ -187,6 +188,7 @@ export type StructuredElement =
       type: 'text';
       content: string | FreeformInlineRun[];
       textWrap?: TextWrapPolicy;
+      textPadding?: TextBoxInsets;
       style?: TextStyle;
       position: Box;
       _semanticNodeId?: string;
@@ -374,6 +376,7 @@ export interface FreeformTextElement extends FreeformElementBase {
   type: 'text';
   content?: string | FreeformInlineRun[];
   textWrap?: TextWrapPolicy;
+  textPadding?: TextBoxInsets;
 }
 
 export interface FreeformShapeElement extends FreeformElementBase {

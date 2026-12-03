@@ -141,7 +141,7 @@ function mapStructuredElement(
         paragraphs,
         resolveTextVerticalAlign(element.style?.valign),
         {
-          padding: PPTX_DEFAULT_TEXT_INSET,
+          padding: element.textPadding ?? PPTX_DEFAULT_TEXT_INSET,
           autoFitPolicy: 'resize-shape',
           wrap: element.textWrap,
           writingMode: element.style?.writingMode,
@@ -494,7 +494,7 @@ function mapFreeformTextNode(
     paragraphs,
     resolveTextVerticalAlign(style.valign),
     {
-      padding: PPTX_DEFAULT_TEXT_INSET,
+      padding: element.textPadding ?? PPTX_DEFAULT_TEXT_INSET,
       autoFitPolicy: 'resize-shape',
       wrap: element.textWrap,
       writingMode: style.writingMode,
