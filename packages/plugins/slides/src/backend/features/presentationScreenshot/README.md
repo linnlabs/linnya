@@ -61,6 +61,8 @@ render model 与 `versionId/versionNumber/sourceKind` 必须来自同一次 quer
 - `latest_version` 输出按 `version-<number>-<id-hash>/profile-<profile-hash>/` 发布。同版本同 profile 的局部 render 只替换所选页；新版本整批成功后淘汰所有更低版本，哪怕新批次只选了一页。更高版本已经成功时，晚到的旧版本明确返回 `slides.screenshot.stale_version`。
 - version 目录首次出现时通过目录 rename 整体发布；staging 目录不符合 version 命名，不会被并发任务误认为成功版本。不使用 manifest、数据库行或“当前版本”指针文件。
 
+可选总览在同一个 staging 和版本门内写入，输入取自本次渲染的选页列表。每页按原比例缩到 480 × 480 px 以内再拼图，独立页保留原始尺寸。网格以原稿英寸定位；大页面的刻线按整数英寸倍数降密度。分配画布前先核对 4000 万像素预算。
+
 ## 测试
 
 - 页选择与文件名：`functions/resolveScreenshotSlideNumbers.test.ts`

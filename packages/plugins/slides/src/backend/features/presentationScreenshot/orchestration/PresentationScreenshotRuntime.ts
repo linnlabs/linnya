@@ -28,6 +28,7 @@ import {
   type PresentationScreenshotOutputSession,
 } from '../infrastructure/presentationScreenshotOutput';
 import { resolveManagedScreenshotIdentity } from '../functions/resolveManagedScreenshotIdentity';
+import { planContactSheet, encodeContactSheet } from '../functions/contactSheet';
 import { encodeScreenshotPage } from '../functions/encodeScreenshotPage';
 
 export interface PresentationScreenshotRuntimeDeps {
@@ -78,6 +79,10 @@ export class PresentationScreenshotRuntime {
         'Screenshot output exceeds the pixel limit',
       );
     }
+    const sheet = request.contactSheet && planContactSheet(slideNumbers, source.renderModel.slideSize,
+      pixelSize.widthPx, request.contactSheet.columns, request.contactSheet.grid);
+    if (sheet) fileNames.push(sheet.fileName);
+    const reviewPages: { slideNumber: number; jpeg: Uint8Array }[] = [];
     const output = await createScreenshotOutputSession(request, source, fileNames);
     const slides: PresentationScreenshotSlide[] = [];
     try {
@@ -89,6 +94,11 @@ export class PresentationScreenshotRuntime {
         const fileName = createScreenshotFileName(page.slideNumber, request.encoding);
         const bytes = await encodeScreenshotPage(page.bytes, request.encoding);
         await output.writeSlide(fileName, bytes);
+        if (sheet) {
+          // 整稿只保留小图。全尺寸 JPEG 嵌入 SVG 会产生大字符串，且高分辨率照片可超过 XML 属性限制。
+          const jpeg = pixelSize.widthPx <= sheet.width ? bytes : await encodeScreenshotPage(page.bytes, request.encoding, sheet.width);
+          reviewPages.push({ slideNumber: page.slideNumber, jpeg });
+        }
         slides.push({
           slideNumber: page.slideNumber,
           relativePath: output.relativeRoot
@@ -98,9 +108,11 @@ export class PresentationScreenshotRuntime {
       }
 
       options.signal?.throwIfAborted();
+      if (sheet) await output.writeSlide(sheet.fileName, await encodeContactSheet(sheet, reviewPages));
       await output.commit(options.signal ? { signal: options.signal } : undefined);
       return {
         presentation: source.identity,
+        ...(sheet && { contactSheetPath: path.posix.join(output.relativeRoot, sheet.fileName) }),
         requestedSlideNumbers: [...slideNumbers],
         slides,
       };
@@ -187,6 +199,9 @@ function normalizeScreenshotError(error: unknown): SlidesScreenshotError {
 }
 
 function assertScreenshotRequest(request: PresentationScreenshotRequest): void {
+  if (request.contactSheet && request.encoding.kind !== 'agent_review_jpeg') {
+    throw new SlidesScreenshotError('slides.screenshot.invalid_request', 'Contact sheet requires JPEG review images');
+  }
   if (!request.presentationId.trim() || !request.profile.id.trim()) {
     throw new SlidesScreenshotError(
       'slides.screenshot.invalid_request',

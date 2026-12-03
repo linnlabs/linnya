@@ -4,6 +4,8 @@ export interface JpegTranscodingOptions {
   readonly quality: number;
   readonly chromaSubsampling: JpegChromaSubsampling;
   readonly maxInputPixels: number;
+  /** 可选输出宽度上限，按原比例缩小。输入预算仍按原始像素核验。 */
+  readonly maxWidthPx?: number;
 }
 
 export type ImageTranscodingErrorCode =

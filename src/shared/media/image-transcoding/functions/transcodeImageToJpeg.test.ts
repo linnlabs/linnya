@@ -31,6 +31,14 @@ describe('transcodeImageToJpeg', () => {
     expect(pixels[5]).toBeGreaterThan(245);
   });
 
+  it('缩略图按比例缩小，原图仍受输入像素预算限制', async () => {
+    const png = await sharp({ create: { width: 10, height: 8, channels: 3, background: 'white' } }).png().toBuffer();
+    const jpeg = await transcodeImageToJpeg({ bytes: png, options: { ...options, maxWidthPx: 5 } });
+    expect(await sharp(jpeg).metadata()).toMatchObject({ width: 5, height: 4 });
+    await expect(transcodeImageToJpeg({ bytes: png, options: { ...options, maxWidthPx: 5, maxInputPixels: 25 } }))
+      .rejects.toMatchObject({ code: 'invalid_image' });
+  });
+
   it('拒绝用隐式底色掩盖页面透明像素', async () => {
     const png = await sharp(Buffer.from([
       255, 0, 0, 255,
