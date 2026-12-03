@@ -101,16 +101,50 @@ const ollamaProvider = {
   ],
 } satisfies ProviderDefinition;
 
+const deepseekProvider = {
+  id: 'deepseek',
+  display_name: 'DeepSeek',
+  connections: [
+    {
+      id: 'deepseek',
+      display_name: 'DeepSeek',
+      kind: 'direct',
+      release_status: 'stable',
+      setup_fields: [{ id: 'api_key', kind: 'secret', required: true, label: 'API Key' }],
+      model_discovery: 'bundled',
+      models: [providerModel],
+    },
+  ],
+} satisfies ProviderDefinition;
+
+const zaiProvider = {
+  id: 'zai',
+  display_name: '智谱 AI（GLM）',
+  connections: [
+    {
+      id: 'zai',
+      display_name: '智谱 AI（GLM）',
+      kind: 'direct',
+      release_status: 'stable',
+      setup_fields: [{ id: 'api_key', kind: 'secret', required: true, label: 'API Key' }],
+      model_discovery: 'bundled',
+      models: [providerModel],
+    },
+  ],
+} satisfies ProviderDefinition;
+
 describe('model registration Provider options', () => {
-  it('首屏优先展示常用 Provider，并让 Ollama Cloud 直达对应接入方式', () => {
+  it('首屏优先展示常用 Provider（含 DeepSeek），并让 Ollama Cloud 直达对应接入方式', () => {
     expect(
       buildModelRegistrationCommonProviderOptions([
         openAiProvider,
         ollamaProvider,
         anthropicProvider,
+        deepseekProvider,
       ])
     ).toEqual([
       { value: 'provider:openai', text: 'OpenAI' },
+      { value: 'provider:deepseek', text: 'DeepSeek' },
       {
         value: 'provider:ollama',
         text: 'Ollama Cloud',
@@ -130,30 +164,15 @@ describe('model registration Provider options', () => {
   });
 
   it('其他供应商下拉保留完整目录但不重复首屏品牌', () => {
-    const deepseekProvider = {
-      id: 'deepseek',
-      display_name: 'DeepSeek',
-      connections: [
-        {
-          id: 'deepseek',
-          display_name: 'DeepSeek',
-          kind: 'direct',
-          release_status: 'stable',
-          setup_fields: [{ id: 'api_key', kind: 'secret', required: true, label: 'API Key' }],
-          model_discovery: 'bundled',
-          models: [providerModel],
-        },
-      ],
-    } satisfies ProviderDefinition;
-
     expect(
       buildModelRegistrationOtherProviderOptions([
         openAiProvider,
         anthropicProvider,
         deepseekProvider,
+        zaiProvider,
         ollamaProvider,
       ])
-    ).toEqual([{ value: 'provider:deepseek', text: 'DeepSeek' }]);
+    ).toEqual([{ value: 'provider:zai', text: '智谱 AI（GLM）' }]);
   });
 
   it('品牌只出现一次，并在第二步列出同品牌的 API 与订阅接入方式', () => {

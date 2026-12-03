@@ -8,3 +8,7 @@ export { default as CustomApiModelRegistrationForm } from './ui/CustomApiModelRe
 
 export type { CustomApiProviderRemovalGateway } from './definitions/customApiProviderRemoval';
 export { removeCustomApiProvider } from './orchestration/removeCustomApiProvider';
+export {
+  requestCustomCapabilityModelRegistration,
+  takeRequestedCustomCapabilityModelKind,
+} from './orchestration/customModelRegistrationEntry';

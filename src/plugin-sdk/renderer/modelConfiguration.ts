@@ -34,6 +34,9 @@ export function subscribeModelConfigurationChanges(listener: () => void): () => 
 export function openModelConfiguration(): void {
   port().openModelConfiguration();
 }
+export function openEmbeddingModelRegistration(): void {
+  port().openEmbeddingModelRegistration();
+}
 export function registerEmbeddingIndexChangeImpactPort(impactPort: EmbeddingIndexChangeImpactPort): () => void {
   return port().registerEmbeddingImpact(impactPort);
 }

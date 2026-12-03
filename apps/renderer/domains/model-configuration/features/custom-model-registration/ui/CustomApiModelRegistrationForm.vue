@@ -26,17 +26,20 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import type { CustomCapabilityModelKind } from '@app/schemas/custom-api-onboarding';
 import { CustomSelect } from '@linnya/renderer-ui';
 import { SettingsRow, useSettingsLocalization } from '@/domains/settings/public';
 import CustomLanguageModelRegistrationForm from './CustomLanguageModelRegistrationForm.vue';
 import CustomCapabilityModelRegistrationForm from './CustomCapabilityModelRegistrationForm.vue';
 
-defineProps<{ readonly refreshModelCatalog: () => Promise<void> }>();
+const props = defineProps<{
+  readonly refreshModelCatalog: () => Promise<void>;
+  readonly initialModelKind?: 'chat' | CustomCapabilityModelKind;
+}>();
 const { settingsMessage } = useSettingsLocalization();
 const isBusy = ref(false);
-const modelKind = ref<
-  'chat' | import('@app/schemas/custom-api-onboarding').CustomCapabilityModelKind
->('chat');
+// 只取挂载时的初始值：之后由用户在下拉里切换，父组件不再接管。
+const modelKind = ref<'chat' | CustomCapabilityModelKind>(props.initialModelKind ?? 'chat');
 const modelKindOptions = computed(() => [
   { value: 'chat', text: settingsMessage('settings.addModel.modelKind.chat') },
   { value: 'embedding', text: settingsMessage('settings.addModel.modelKind.embedding') },

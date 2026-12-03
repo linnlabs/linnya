@@ -6,6 +6,7 @@ import {
   readEffectiveAuxiliaryModelPurposeBinding,
   useModelCatalogReadModel,
   registerEmbeddingModelChangeImpactPort,
+  openEmbeddingModelRegistration,
 } from '@/domains/model-configuration';
 import { useUIStore } from '@/shared/stores/ui';
 
@@ -30,6 +31,7 @@ export function createRendererModelConfigurationPort(): RendererModelConfigurati
       ], listener, { deep: true });
     },
     openModelConfiguration: () => useUIStore().openSettingsModal('model-config'),
+    openEmbeddingModelRegistration,
     registerEmbeddingImpact: port => registerEmbeddingModelChangeImpactPort({
       findImpactedKnowledgeBases: modelId => port.findImpactedIndexes(modelId),
       findKnowledgeBasesUsingModel: modelId => port.findIndexesUsingModel(modelId),

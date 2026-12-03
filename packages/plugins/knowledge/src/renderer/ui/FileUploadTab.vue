@@ -5,8 +5,24 @@
   <div 
     class="upload-tab"
   >
+    <!-- 没有嵌入模型时文件无法建索引：上传区换成添加入口，和对话输入框缺模型时的做法一致 -->
+    <button
+      v-if="embeddingModelMissing"
+      type="button"
+      class="upload-drop-zone upload-drop-zone--setup"
+      @click="openEmbeddingModelRegistration"
+    >
+      <span class="drop-zone-icons" aria-hidden="true">
+        <span class="drop-zone-icon-circle">
+          <AddIcon class="drop-zone-icon" />
+        </span>
+      </span>
+      <span class="drop-zone-title">{{ knowledgeBaseMessage('knowledgeBase.upload.embeddingSetup.title') }}</span>
+      <span class="drop-zone-subtitle">{{ knowledgeBaseMessage('knowledgeBase.upload.embeddingSetup.description') }}</span>
+    </button>
     <!-- 顶部拖拽 / 点击 上传区域：承载原先的拖拽上传能力 -->
     <div
+      v-else
       class="upload-drop-zone"
       :class="{ 'is-dragging': isDragging }"
       @dragover.prevent="handleDragOver"
@@ -134,9 +150,10 @@ import { useKnowledgeBase } from '../runtime.js'
 import { SUPPORTED_FILE_TYPES } from '../constants'
 import { showWorkspaceNotification } from '@plugin/renderer/workspaceRuntime'
 import { ActionButtons } from '@linnya/renderer-ui';
-import { UploadIcon } from '@linnya/renderer-ui/icons';
+import { AddIcon, UploadIcon } from '@linnya/renderer-ui/icons';
 import { useKnowledgeBaseLocalization } from './useKnowledgeBaseLocalization';
 import { useGraphExtractionModelNotice } from '../orchestration/useGraphExtractionModelNotice';
+import { useEmbeddingModelSetupPrompt } from '../orchestration/useEmbeddingModelSetupPrompt';
 import {
   resolveUploadTaskErrorText,
   resolveUploadTaskStatusText,
@@ -163,6 +180,7 @@ const selectedKbGraphEnabled = computed(() => {
   return kb?.enableGraphIndexing === true
 })
 const { showGraphExtractionModelNotice, openModelConfiguration } = useGraphExtractionModelNotice(selectedKbGraphEnabled)
+const { embeddingModelMissing, openEmbeddingModelRegistration } = useEmbeddingModelSetupPrompt()
 
 // 支持的文件类型提示文案，基于后端/配置常量实时生成，避免文案与实际支持列表不一致
 const supportedFileTypesText = computed(() => {

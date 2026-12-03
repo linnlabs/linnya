@@ -27,6 +27,8 @@ export interface RendererModelConfigurationPort {
   readModelDisplayName(modelId: string): string | null;
   subscribeChanges(listener: () => void): () => void;
   openModelConfiguration(): void;
+  /** 打开“添加模型”并直达嵌入模型表单；用于缺少嵌入模型时的引导。 */
+  openEmbeddingModelRegistration(): void;
   registerEmbeddingImpact(port: EmbeddingIndexChangeImpactPort): () => void;
 }
 
@@ -35,4 +37,5 @@ export declare function readAuxiliaryModelId(purpose: PluginAuxiliaryModelPurpos
 export declare function readModelDisplayName(modelId: string): string | null;
 export declare function subscribeModelConfigurationChanges(listener: () => void): () => void;
 export declare function openModelConfiguration(): void;
+export declare function openEmbeddingModelRegistration(): void;
 export declare function registerEmbeddingIndexChangeImpactPort(port: EmbeddingIndexChangeImpactPort): () => void;

@@ -118,6 +118,8 @@ export type KnowledgeBaseMessageKey =
   | 'knowledgeBase.create.error.createFailed'
   | 'knowledgeBase.upload.dropTitle'
   | 'knowledgeBase.upload.dropSubtitle'
+  | 'knowledgeBase.upload.embeddingSetup.title'
+  | 'knowledgeBase.upload.embeddingSetup.description'
   | 'knowledgeBase.upload.supportedFileTypes'
   | 'knowledgeBase.upload.controlHint'
   | 'knowledgeBase.upload.scopeHint.beforeLink'

@@ -71,7 +71,7 @@ Renderer 文档保存 handler 拥有本类型的 dirty 状态：只在确认当�
 磁盘插件自报 `builtin` 不能获得应用槽位，详见 [Renderer plugin owner](../../apps/renderer/app/plugins/README.md)。
 
 应用表面的跨域能力保持窄接口：`renderer/modelConfiguration` 只读取有效用途模型 ID、单个模型的名称和
-变化通知，或打开模型配置；不交付目录 store、Provider route 或凭据。`graph_extraction` 由 Host 映射到
+变化通知，或打开模型配置、直达“添加嵌入模型”表单；不交付目录 store、Provider route 或凭据。`graph_extraction` 由 Host 映射到
 正式辅助用途，插件不能传任意 PromptKey。`ModelBindingSlot` 为设置和插件共用的唯一纯类型声明。
 
 `renderer/pluginMultipartUpload` 仅发送 multipart POST。Host 组合根显式登记插件 ID、route 和固定本地
