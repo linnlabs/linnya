@@ -286,4 +286,18 @@ describe('SQLiteRunRegistryStore', () => {
     await expect(store.load('turn-registry-1')).resolves.not.toBeNull();
     db.close();
   });
+
+  it('requireCheckpointExecutionOwner validates running and cancelled owners cleanly in a single load', async () => {
+    const { db, store } = createStore();
+    await store.save(makeRecord({ status: 'running', metadata: { executionId: 'exec-1' } }));
+    expect(store.requireCheckpointExecutionOwner('turn-registry-1', 'exec-1').status).toBe('running');
+    expect(() => store.requireCheckpointExecutionOwner('turn-registry-1', 'exec-other')).toThrow(
+      'no longer owns run',
+    );
+
+    await store.save(makeRecord({ status: 'cancelled', metadata: { executionId: 'exec-1' } }));
+    expect(store.requireCheckpointExecutionOwner('turn-registry-1', 'exec-1').status).toBe('cancelled');
+    expect(() => store.requireExecutionOwner('turn-registry-1', 'exec-1')).toThrow('no longer owns run');
+    db.close();
+  });
 });

@@ -30,6 +30,27 @@ export function readMarkdownVfsContent(params: {
     content: references.content,
     pendings: references.pendings,
     viewMode: 'preview',
+    skipBlockRefs: true,
+  });
+
+  // sourceKey 仅在文件写入/引用登记时消费；惰性计算并缓存结果，避免只读 grep 建索引时对每篇文档重复全量序列化和 SHA-256。
+  const documentReferences: MarkdownVfsContent['metadata']['documentReferences'] = {
+    sourceKey: '',
+    bindings: references.bindings,
+    unprojectableReferenceIds: references.unprojectableReferenceIds,
+  };
+  let cachedSourceKey: string | undefined;
+  Object.defineProperty(documentReferences, 'sourceKey', {
+    enumerable: true,
+    configurable: true,
+    get() {
+      cachedSourceKey ??= createMarkdownFileWriteSourceKey({
+        content,
+        pendings,
+        versionNumber: version.version_number,
+      });
+      return cachedSourceKey;
+    },
   });
 
   return {
@@ -40,7 +61,7 @@ export function readMarkdownVfsContent(params: {
       versionId: version.id,
       view: 'current',
       pendingCount: pendings.length,
-      documentReferences: { sourceKey: createMarkdownFileWriteSourceKey({ content, pendings, versionNumber: version.version_number }), bindings: references.bindings, unprojectableReferenceIds: references.unprojectableReferenceIds },
+      documentReferences,
     },
     citationProjection: currentView.citationProjection,
   };

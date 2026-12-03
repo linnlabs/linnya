@@ -94,22 +94,29 @@ export function generateRefMapWithCollisionCheck(
   options: RefIdOptions = {}
 ): Map<string, string> {
   const refMap = new Map<string, string>();
-  const refToBlockIds = new Map<string, string[]>();
+  const refToFirstBlockId = new Map<string, string>();
+  let collisions: Map<string, string[]> | undefined;
 
-  // 生成所有 ref
   for (const blockId of blockIds) {
     const ref = generateRefId(blockId, options);
     refMap.set(blockId, ref);
 
-    // 记录 ref -> blockIds 的反向映射（用于检测碰撞）
-    const existing = refToBlockIds.get(ref) || [];
-    existing.push(blockId);
-    refToBlockIds.set(ref, existing);
+    const firstBlockId = refToFirstBlockId.get(ref);
+    if (firstBlockId === undefined) {
+      refToFirstBlockId.set(ref, blockId);
+    } else {
+      collisions ??= new Map<string, string[]>();
+      const list = collisions.get(ref);
+      if (list) {
+        list.push(blockId);
+      } else {
+        collisions.set(ref, [firstBlockId, blockId]);
+      }
+    }
   }
 
-  // 检测碰撞
-  for (const [ref, blockIdsForRef] of refToBlockIds.entries()) {
-    if (blockIdsForRef.length > 1) {
+  if (collisions) {
+    for (const [ref, blockIdsForRef] of collisions.entries()) {
       throw new Error(
         `[refIdGenerator] 检测到 ref 碰撞: ${ref} 对应了 ${blockIdsForRef.length} 个不同的 blockId: ${blockIdsForRef.join(', ')}。这是极低概率事件，请重新读取文档或联系开发者。`
       );

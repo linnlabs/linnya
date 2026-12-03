@@ -22,13 +22,16 @@ interface CheckpointToolIntentRow {
 
 /** 与领域 mutation 共用当前 SQLite 连接。不是按参数去重，key 是原 run + 原 tool call。 */
 export class SqliteToolResultReceipts {
+  private readonly runs: SQLiteRunRegistryStore;
   private readStmt?: Database.Statement<[string, string], ReceiptRow>;
   private hasReturnedHostCallStmt?: Database.Statement<[string, string, string]>;
   private checkpointIntentStmt?: Database.Statement<[string], CheckpointToolIntentRow>;
   private prepareStmt?: Database.Statement<[string, string, string]>;
   private saveStmt?: Database.Statement<[string, string, string, string, number]>;
 
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: Database.Database) {
+    this.runs = new SQLiteRunRegistryStore(db);
+  }
 
   private getReadStmt(): Database.Statement<[string, string], ReceiptRow> {
     this.readStmt ??= this.db.prepare<[string, string], ReceiptRow>(
@@ -93,7 +96,7 @@ export class SqliteToolResultReceipts {
   }
 
   forExecution(runId: string, executionId: string): ToolResultReceiptPort {
-    const runs = new SQLiteRunRegistryStore(this.db);
+    const runs = this.runs;
     const requireCommittedCall = (callId: string, toolName: string) => {
       // 仅提取在途工具调用意图字段，避免每次工具 prepare/commit 全量反序列化与校验整段对话历史。
       const intent = this.getCheckpointIntentStmt().get(runId);

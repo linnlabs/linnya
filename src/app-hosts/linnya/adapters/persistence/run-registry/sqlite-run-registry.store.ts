@@ -128,71 +128,55 @@ function matchesStatus(candidate: RunStatus, filter: ListRunsFilter['status']): 
 }
 
 export class SQLiteRunRegistryStore implements RunRegistryStore {
+  private loadRecordStmt?: Database.Statement<[string], RunRow>;
+  private existingOwnerStmt?: Database.Statement<[string], ExistingRunOwnerRow>;
+  private saveRunStmt?: Database.Statement;
+  private deleteFactsCheckStmt?: Database.Statement<[string, string], RunFactsRow>;
+  private deleteRunStmt?: Database.Statement<[string], { conversation_id: string }>;
+
   constructor(private readonly db: Database.Database) {}
 
-  async save(record: RunRecord): Promise<void> {
-    this.saveInTransaction(record);
+  private getLoadRecordStmt(): Database.Statement<[string], RunRow> {
+    this.loadRecordStmt ??= this.db.prepare<[string], RunRow>(
+      `
+      SELECT
+        id,
+        conversation_id,
+        parent_run_id,
+        agent_spec_id,
+        status,
+        current_node,
+        start_ts,
+        updated_ts,
+        paused_ts,
+        pause_reason,
+        iterations_used,
+        iteration_budget_json,
+        error_json,
+        metadata_json
+      FROM runs
+      WHERE id = ?
+      LIMIT 1
+    `
+    );
+    return this.loadRecordStmt;
   }
 
-  async compareAndSwap(previous: RunRecord, next: RunRecord): Promise<boolean> {
-    return this.compareAndSwapInTransaction(previous, next);
-  }
-
-  compareAndSwapInTransaction(previous: RunRecord, next: RunRecord): boolean {
-    return createWorkspaceWriteTransaction(this.db, () => {
-      // SQLite JSON 不保存 undefined；比较持久形态，不能把省略可选字段误判成并发写入。
-      const current: unknown = JSON.parse(JSON.stringify(this.loadRecord(previous.runId)));
-      const expected: unknown = JSON.parse(JSON.stringify(previous));
-      if (previous.runId !== next.runId || !isDeepStrictEqual(current, expected)) return false;
-      this.saveInTransaction(next);
-      return true;
-    })();
-  }
-
-  /** 同一 SQLite 提交事务内校验 activation；暂停收口期间仍允许原执行保存安全边界。 */
-  requireExecutionOwner(runId: string, executionId: string): RunRecord {
-    const record = this.loadRecord(runId);
-    const canCommit =
-      record?.status === 'running' ||
-      (record?.status === 'paused' && record.pausedAt === undefined);
-    if (!record || !canCommit || record.metadata?.executionId !== executionId) {
-      throw new Error(
-        `[SQLiteRunRegistryStore] execution ${executionId} no longer owns run ${runId}`
-      );
-    }
-    return record;
-  }
-
-  /** 取消后由 execution-commit 核验原执行的收尾链；工具效果写入仍走严格 owner 检查。 */
-  requireCheckpointExecutionOwner(runId: string, executionId: string): RunRecord {
-    const record = this.loadRecord(runId);
-    if (record?.status === 'cancelled' && record.metadata?.executionId === executionId) {
-      return record;
-    }
-    return this.requireExecutionOwner(runId, executionId);
-  }
-
-  saveInTransaction(record: RunRecord): void {
-    const existingOwner = this.db
-      .prepare(
-        `
+  private getExistingOwnerStmt(): Database.Statement<[string], ExistingRunOwnerRow> {
+    this.existingOwnerStmt ??= this.db.prepare<[string], ExistingRunOwnerRow>(
+      `
       SELECT conversation_id, status, paused_ts
       FROM runs
       WHERE id = ?
       LIMIT 1
     `
-      )
-      .get(record.runId) as ExistingRunOwnerRow | undefined;
+    );
+    return this.existingOwnerStmt;
+  }
 
-    if (existingOwner && existingOwner.conversation_id !== record.conversationId) {
-      throw new Error(
-        `[SQLiteRunRegistryStore] run ${record.runId} belongs to conversation ${existingOwner.conversation_id}, cannot save it for ${record.conversationId}`
-      );
-    }
-
-    this.db
-      .prepare(
-        `
+  private getSaveRunStmt(): Database.Statement {
+    this.saveRunStmt ??= this.db.prepare(
+      `
       INSERT INTO runs (
         id,
         conversation_id,
@@ -226,25 +210,101 @@ export class SQLiteRunRegistryStore implements RunRegistryStore {
         error_json = excluded.error_json,
         metadata_json = excluded.metadata_json
     `
-      )
-      .run(
-        record.runId,
-        record.conversationId,
-        CONVERSATION_RUN_KIND.AGENT,
-        record.status,
-        record.parentRunId ?? null,
-        record.agentSpecId ?? null,
-        record.currentNode ?? null,
-        record.startedAt,
-        record.updatedAt,
-        resolveEndTs(record),
-        record.pausedAt ?? null,
-        record.pauseReason ?? null,
-        record.iterationsUsed ?? null,
-        toJson(record.iterationBudget),
-        toJson(record.errorIfAny),
-        toJson(record.metadata)
+    );
+    return this.saveRunStmt;
+  }
+
+  private getDeleteFactsCheckStmt(): Database.Statement<[string, string], RunFactsRow> {
+    this.deleteFactsCheckStmt ??= this.db.prepare<[string, string], RunFactsRow>(
+      `
+      SELECT 'events' AS source FROM events WHERE run_id = ?
+      UNION ALL
+      SELECT 'ui_projection' AS source FROM conversation_ui_messages WHERE run_id = ?
+      LIMIT 1
+    `
+    );
+    return this.deleteFactsCheckStmt;
+  }
+
+  private getDeleteRunStmt(): Database.Statement<[string], { conversation_id: string }> {
+    this.deleteRunStmt ??= this.db.prepare<[string], { conversation_id: string }>(
+      'DELETE FROM runs WHERE id = ? RETURNING conversation_id'
+    );
+    return this.deleteRunStmt;
+  }
+
+  async save(record: RunRecord): Promise<void> {
+    this.saveInTransaction(record);
+  }
+
+  async compareAndSwap(previous: RunRecord, next: RunRecord): Promise<boolean> {
+    return this.compareAndSwapInTransaction(previous, next);
+  }
+
+  compareAndSwapInTransaction(previous: RunRecord, next: RunRecord): boolean {
+    return createWorkspaceWriteTransaction(this.db, () => {
+      // SQLite JSON 不保存 undefined；比较持久形态，不能把省略可选字段误判成并发写入。
+      const current: unknown = JSON.parse(JSON.stringify(this.loadRecord(previous.runId)));
+      const expected: unknown = JSON.parse(JSON.stringify(previous));
+      if (previous.runId !== next.runId || !isDeepStrictEqual(current, expected)) return false;
+      this.saveInTransaction(next);
+      return true;
+    })();
+  }
+
+  private assertExecutionOwner(record: RunRecord | null, runId: string, executionId: string): RunRecord {
+    const canCommit =
+      record?.status === 'running' ||
+      (record?.status === 'paused' && record.pausedAt === undefined);
+    if (!record || !canCommit || record.metadata?.executionId !== executionId) {
+      throw new Error(
+        `[SQLiteRunRegistryStore] execution ${executionId} no longer owns run ${runId}`
       );
+    }
+    return record;
+  }
+
+  /** 同一 SQLite 提交事务内校验 activation；暂停收口期间仍允许原执行保存安全边界。 */
+  requireExecutionOwner(runId: string, executionId: string): RunRecord {
+    return this.assertExecutionOwner(this.loadRecord(runId), runId, executionId);
+  }
+
+  /** 取消后由 execution-commit 核验原执行的收尾链；工具效果写入仍走严格 owner 检查。 */
+  requireCheckpointExecutionOwner(runId: string, executionId: string): RunRecord {
+    const record = this.loadRecord(runId);
+    if (record?.status === 'cancelled' && record.metadata?.executionId === executionId) {
+      return record;
+    }
+    return this.assertExecutionOwner(record, runId, executionId);
+  }
+
+  saveInTransaction(record: RunRecord): void {
+    const existingOwner = this.getExistingOwnerStmt().get(record.runId);
+
+    if (existingOwner && existingOwner.conversation_id !== record.conversationId) {
+      throw new Error(
+        `[SQLiteRunRegistryStore] run ${record.runId} belongs to conversation ${existingOwner.conversation_id}, cannot save it for ${record.conversationId}`
+      );
+    }
+
+    this.getSaveRunStmt().run(
+      record.runId,
+      record.conversationId,
+      CONVERSATION_RUN_KIND.AGENT,
+      record.status,
+      record.parentRunId ?? null,
+      record.agentSpecId ?? null,
+      record.currentNode ?? null,
+      record.startedAt,
+      record.updatedAt,
+      resolveEndTs(record),
+      record.pausedAt ?? null,
+      record.pauseReason ?? null,
+      record.iterationsUsed ?? null,
+      toJson(record.iterationBudget),
+      toJson(record.errorIfAny),
+      toJson(record.metadata)
+    );
     // 运行中会反复保存当前节点和迭代数；只有新运行、状态或暂停收口变化才影响对话的运行状态。
     if (
       !existingOwner
@@ -260,31 +320,7 @@ export class SQLiteRunRegistryStore implements RunRegistryStore {
   }
 
   private loadRecord(runId: string): RunRecord | null {
-    const row = this.db
-      .prepare(
-        `
-      SELECT
-        id,
-        conversation_id,
-        parent_run_id,
-        agent_spec_id,
-        status,
-        current_node,
-        start_ts,
-        updated_ts,
-        paused_ts,
-        pause_reason,
-        iterations_used,
-        iteration_budget_json,
-        error_json,
-        metadata_json
-      FROM runs
-      WHERE id = ?
-      LIMIT 1
-    `
-      )
-      .get(runId) as RunRow | undefined;
-
+    const row = this.getLoadRecordStmt().get(runId);
     return row ? mapRowToRunRecord(row) : null;
   }
 
@@ -357,24 +393,13 @@ export class SQLiteRunRegistryStore implements RunRegistryStore {
   }
 
   async delete(runId: string): Promise<void> {
-    const fact = this.db
-      .prepare(
-        `
-      SELECT 'events' AS source FROM events WHERE run_id = ?
-      UNION ALL
-      SELECT 'ui_projection' AS source FROM conversation_ui_messages WHERE run_id = ?
-      LIMIT 1
-    `
-      )
-      .get(runId, runId) as RunFactsRow | undefined;
+    const fact = this.getDeleteFactsCheckStmt().get(runId, runId);
     if (fact) {
       throw new Error(
         `[SQLiteRunRegistryStore] run ${runId} owns ${fact.source} facts; delete it through the EventStore history workflow`
       );
     }
-    const deleted = this.db
-      .prepare('DELETE FROM runs WHERE id = ? RETURNING conversation_id')
-      .get(runId) as { conversation_id: string } | undefined;
+    const deleted = this.getDeleteRunStmt().get(runId);
     if (deleted) notifyRunActivityChanged(this.db, deleted.conversation_id);
   }
 }
