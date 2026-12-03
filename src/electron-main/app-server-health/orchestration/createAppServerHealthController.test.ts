@@ -1,15 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppServerHealthStatus } from '../../../shared/app-server-health/definitions/appServerHealthMessage';
 import {
-  APP_SERVER_RECOVERED_NOTICE_MS,
   APP_SERVER_RELAUNCH_DELAY_MS,
   APP_SERVER_UNRESPONSIVE_AFTER_MS,
   createAppServerHealthController,
 } from './createAppServerHealthController';
 
-function setup(options: { crashes?: number[]; recovered?: boolean; relaunching?: boolean } = {}) {
+function setup(options: { crashes?: number[]; relaunching?: boolean } = {}) {
   let history = [...(options.crashes ?? [])];
-  let notice = options.recovered ?? false;
   let alive = true;
   let respond = true;
   const published: AppServerHealthStatus[] = [];
@@ -19,7 +17,6 @@ function setup(options: { crashes?: number[]; recovered?: boolean; relaunching?:
     killAppServer: vi.fn(() => { alive = false; }),
     relaunchApp: vi.fn(() => Promise.resolve(options.relaunching ?? true)),
     crashHistory: { read: () => history, write: (next: readonly number[]) => { history = [...next]; } },
-    recoveredNotice: { take: () => { const value = notice; notice = false; return value; }, set: () => { notice = true; } },
     publish: (state: { status: AppServerHealthStatus }) => { published.push(state.status); },
     timers: {
       now: () => Date.now(),
@@ -32,7 +29,6 @@ function setup(options: { crashes?: number[]; recovered?: boolean; relaunching?:
   return {
     controller, ports, published,
     history: () => history,
-    notice: () => notice,
     hang() { respond = false; },
     recover() { respond = true; },
   };
@@ -42,7 +38,7 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('createAppServerHealthController', () => {
-  it('意外停止：先显示正在重新启动，稍后重开应用，并留下恢复提示', async () => {
+  it('意外停止：先显示正在重新启动，稍后重开应用', async () => {
     const t = setup();
     t.controller.start();
     t.controller.handleExit({ expected: false });
@@ -50,7 +46,6 @@ describe('createAppServerHealthController', () => {
     expect(t.ports.relaunchApp).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(APP_SERVER_RELAUNCH_DELAY_MS);
     expect(t.ports.relaunchApp).toHaveBeenCalledOnce();
-    expect(t.notice()).toBe(true);
     expect(t.history()).toHaveLength(1);
   });
 
@@ -114,27 +109,17 @@ describe('createAppServerHealthController', () => {
     expect(t.published).toEqual(['restarting']);
   });
 
-  it('重开时用户为未保存文档选择留下：回到已停止、撤回恢复提示，用户可以再点重新启动', async () => {
+  it('重开时用户为未保存文档选择留下：回到已停止，用户可以再点重新启动', async () => {
     const t = setup({ relaunching: false });
     t.controller.start();
     t.controller.handleExit({ expected: false });
     await vi.advanceTimersByTimeAsync(APP_SERVER_RELAUNCH_DELAY_MS);
     expect(t.ports.relaunchApp).toHaveBeenCalledOnce();
     expect(t.published).toEqual(['restarting', 'stopped']);
-    expect(t.notice()).toBe(false);
     // 后台已经停了，再点重新启动要真的再走一次重开，不能被“已经在重启”挡掉。
     t.ports.isAppServerAlive = () => false;
     t.controller.restart();
     await vi.advanceTimersByTimeAsync(0);
     expect(t.ports.relaunchApp).toHaveBeenCalledTimes(2);
-  });
-
-  it('重开后的第一次启动显示已恢复，几秒后回到正常', async () => {
-    const t = setup({ recovered: true });
-    t.controller.start();
-    expect(t.controller.getState()).toEqual({ status: 'recovered' });
-    await vi.advanceTimersByTimeAsync(APP_SERVER_RECOVERED_NOTICE_MS);
-    expect(t.published).toEqual(['recovered', 'ok']);
-    expect(t.notice()).toBe(false);
   });
 });

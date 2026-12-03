@@ -5,7 +5,6 @@ import { getMainWindow } from '../../window-manager.js';
 import { type AppServerHealthController, createAppServerHealthController } from './createAppServerHealthController';
 
 const CRASH_HISTORY_KEY = 'appServerHealth.crashTimestamps';
-const RECOVERED_NOTICE_KEY = 'appServerHealth.recoveredNotice';
 const logger = new Logger('app-server-health');
 
 let controller: AppServerHealthController | undefined;
@@ -50,14 +49,6 @@ export function initializeAppServerHealth(options: InitializeAppServerHealthOpti
         if (history.length === 0) store.delete(CRASH_HISTORY_KEY);
         else store.set(CRASH_HISTORY_KEY, [...history]);
       },
-    },
-    recoveredNotice: {
-      take: () => {
-        const value = store.get(RECOVERED_NOTICE_KEY) === true;
-        if (value) store.delete(RECOVERED_NOTICE_KEY);
-        return value;
-      },
-      set: () => store.set(RECOVERED_NOTICE_KEY, true),
     },
     publish: state => {
       const window = getMainWindow();

@@ -26,10 +26,6 @@
   background-color: var(--color-error-bg);
 }
 
-.backend-health-strip.is-success {
-  background-color: var(--color-success-bg);
-}
-
 .backend-health-strip__icon {
   display: inline-flex;
   flex-shrink: 0;
@@ -49,10 +45,6 @@
 
 .backend-health-strip.is-error .backend-health-strip__icon {
   color: var(--color-error-text);
-}
-
-.backend-health-strip.is-success .backend-health-strip__icon {
-  color: var(--color-success-text);
 }
 
 .backend-health-strip__text {
