@@ -7,7 +7,7 @@
  * 支持配置节流和变化阈值
  */
 
-import { throttle } from 'lodash';
+import { throttle } from 'lodash-es';
 
 export class ResizeWatcher {
   /**

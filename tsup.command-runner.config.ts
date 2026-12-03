@@ -32,6 +32,8 @@ export default defineConfig({
     // SRT 的平台辅助模块会在加载时读取 import.meta.url。CJS 没有该元数据，
     // 但 __filename 表达同一个“当前 bundle 文件”事实；显式注入避免 packaged
     // utility 在真正接收命令前因 undefined URL 崩溃。
+    options.minifyWhitespace = true;
+    options.minifySyntax = true;
     options.define = {
       ...options.define,
       'import.meta.url': '__linnyaCommandRunnerModuleUrl',

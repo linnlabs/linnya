@@ -12,7 +12,7 @@ const cliRuntime = fs.readFileSync(cliRuntimePath, 'utf8');
 if (Buffer.byteLength(entry, 'utf8') > 64 * 1024) {
   throw new Error('App Server tiny entry 超过 64 KiB，可能在 console 重定向前加载了 Backend');
 }
-const consoleBoundary = entry.indexOf('Object.defineProperty(globalThis, "console"');
+const consoleBoundary = entry.search(/Object\.defineProperty\(\s*globalThis\s*,\s*["']console["']/u);
 const backendLoad = entry.indexOf('app-server-backend.cjs');
 if (consoleBoundary < 0 || backendLoad < 0 || consoleBoundary > backendLoad) {
   throw new Error('App Server tiny entry 必须先固定 stderr console，再加载 Backend bundle');

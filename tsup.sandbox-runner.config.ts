@@ -25,4 +25,8 @@ export default defineConfig({
   noExternal: ['zod'],
   esbuildPlugins: bundleTrace.esbuildPlugins,
   plugins: bundleTrace.plugins,
+  esbuildOptions(options) {
+    options.minifyWhitespace = true;
+    options.minifySyntax = true;
+  },
 });

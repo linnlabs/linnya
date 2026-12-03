@@ -136,6 +136,6 @@ export const useAiSettingsStore = defineStore('aiSettings', () => {
     key: 'ai-settings',
     storage: getRendererPersistStorage(),
     // isProgrammaticallyDisabled 是临时状态，不需要持久化
-    paths: ['isAutocompleteEnabled', 'isIntraParagraphCompletionEnabled', 'delayLevel', 'frequencyLevel', 'completionLengthLevel'],
+    pick: ['isAutocompleteEnabled', 'isIntraParagraphCompletionEnabled', 'delayLevel', 'frequencyLevel', 'completionLengthLevel'],
   }
 }); 
