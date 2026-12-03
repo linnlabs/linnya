@@ -335,6 +335,7 @@ export interface RenderBullet {
 // ─── 形状节点 ──────────────────────────────────────────────────────────────
 
 export interface ShapeRenderNode extends RenderNodeBase {
+  backdrop?: import('../flexComposeContract').LayoutShapeConfig['backdrop'];
   kind: 'shape';
   geometry: ResolvedShapeGeometry;
   fill?: RenderFill;

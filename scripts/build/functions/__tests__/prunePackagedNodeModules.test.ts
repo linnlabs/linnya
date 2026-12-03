@@ -73,7 +73,7 @@ async function createMinimalPackagedNodeModules(opusTarget: string): Promise<str
     '@discordjs/opus/README.md',
     '@discordjs/opus/lib/index.js',
     `@discordjs/opus/prebuild/${opusTarget}/opus.node`,
-    '@discordjs/opus/prebuild/node-v137-napi-v3-darwin-arm64-unknown-unknown/opus.node',
+    '@discordjs/opus/prebuild/electron-v148-napi-v3-darwin-arm64-unknown-unknown/opus.node',
     '@discordjs/opus/deps/opus/configure',
     '@discordjs/opus/src/node-opus.cc',
   ]) {
@@ -134,7 +134,7 @@ async function createMinimalPackagedNodeModules(opusTarget: string): Promise<str
 
 describe('prunePackagedNodeModules', () => {
   it('移除编译源码与未使用制品，同时保留全部运行时入口与许可证证据', async () => {
-    const opusTarget = 'electron-v148-napi-v3-darwin-arm64-unknown-unknown';
+    const opusTarget = 'node-v137-napi-v3-darwin-arm64-unknown-unknown';
     const projectDirectory = await createMinimalPackagedNodeModules(opusTarget);
     const nm = path.join(projectDirectory, 'node_modules');
 
@@ -154,7 +154,7 @@ describe('prunePackagedNodeModules', () => {
       'better-sqlite3/deps',
       'better-sqlite3/src',
       '@discordjs/opus/deps',
-      '@discordjs/opus/prebuild/node-v137-napi-v3-darwin-arm64-unknown-unknown',
+      '@discordjs/opus/prebuild/electron-v148-napi-v3-darwin-arm64-unknown-unknown',
       'pdfjs-dist/build',
       'pdfjs-dist/web',
       'pdfjs-dist/legacy/build/pdf.min.mjs',
@@ -176,7 +176,7 @@ describe('prunePackagedNodeModules', () => {
   });
 
   it('关键运行时文件缺失时立即抛错，不静默放行损坏包', async () => {
-    const opusTarget = 'electron-v148-napi-v3-darwin-arm64-unknown-unknown';
+    const opusTarget = 'node-v137-napi-v3-darwin-arm64-unknown-unknown';
     const projectDirectory = await createMinimalPackagedNodeModules(opusTarget);
     await rm(path.join(projectDirectory, 'node_modules/tiktoken/tiktoken_bg.wasm'));
 

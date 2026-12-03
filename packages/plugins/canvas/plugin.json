@@ -1,6 +1,6 @@
 {
   "id": "canvas",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "name": "Canvas",
   "description": "用文字、文档、图片和连线组织思考的自由画布。",
   "developer": "Linnya",
@@ -9,6 +9,11 @@
     "用户与 Agent 可以交错编辑；改动可以按来源查看和撤回。"
   ],
   "releaseNotes": [
+    {
+      "version": "0.1.4",
+      "title": "记录从历史恢复的文档改动",
+      "description": "在支持恢复记账的宿主上，项目概览会将恢复记录为用户修改，行动账本保留恢复前后的版本。"
+    },
     {
       "version": "0.1.3",
       "title": "交付已提交的画布命令结果",

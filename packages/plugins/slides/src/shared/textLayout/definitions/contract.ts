@@ -25,6 +25,16 @@ export interface TextBoxInsets {
   left: number;
 }
 
+function isInset(value: unknown): boolean {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+export function isTextBoxInsets(value: unknown): value is TextBoxInsets {
+  return typeof value === 'object' && value !== null
+    && 'top' in value && isInset(value.top) && 'right' in value && isInset(value.right)
+    && 'bottom' in value && isInset(value.bottom) && 'left' in value && isInset(value.left);
+}
+
 export interface TextFontResolutionContract {
   /** 原始声明，PPTX 导出必须保留。 */
   declaredFontFamily?: string;

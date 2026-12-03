@@ -9,7 +9,6 @@ export const APP_SERVER_PING_INTERVAL_MS = 5_000;
 export const APP_SERVER_UNRESPONSIVE_AFTER_MS = 15_000;
 /** 先让窗口显示“正在重新启动”，再关闭重开。 */
 export const APP_SERVER_RELAUNCH_DELAY_MS = 1_500;
-export const APP_SERVER_RECOVERED_NOTICE_MS = 8_000;
 
 export interface AppServerHealthTimers {
   now(): number;
@@ -32,11 +31,6 @@ export interface AppServerHealthControllerPorts {
     read(): readonly number[];
     write(history: readonly number[]): void;
   };
-  /** 跨一次重启保留的“刚刚恢复”标记。 */
-  recoveredNotice: {
-    take(): boolean;
-    set(): void;
-  };
   publish(state: AppServerHealthState): void;
   timers: AppServerHealthTimers;
   log(message: string, details?: Record<string, unknown>): void;
@@ -44,7 +38,7 @@ export interface AppServerHealthControllerPorts {
 
 export interface AppServerHealthController {
   getState(): AppServerHealthState;
-  /** App Server ready 后调用：开始探测，并处理上一次留下的恢复提示。 */
+  /** App Server ready 后调用：开始探测。 */
   start(): void;
   /** App Server 进程退出；expected 表示由宿主正常关闭发起。 */
   handleExit(exit: { readonly expected: boolean }): void;
@@ -61,7 +55,6 @@ export function createAppServerHealthController(
   let started = false;
   let disposed = false;
   let pingTimer: unknown;
-  let noticeTimer: unknown;
   let relaunchTimer: unknown;
   let pingInFlight = false;
   let lastResponsiveAt = timers.now();
@@ -77,16 +70,13 @@ export function createAppServerHealthController(
   const stopProbing = (): void => {
     if (pingTimer !== undefined) timers.clearTimeout(pingTimer);
     pingTimer = undefined;
-    if (noticeTimer !== undefined) timers.clearTimeout(noticeTimer);
-    noticeTimer = undefined;
   };
 
   // 重开没有发生（用户为未保存文档选择留下，或退出准备失败）：后台已经停了，应用还开着。
-  // 回到“已停止”，用户可以再点重新启动；跨重启的恢复提示也一并撤回。
+  // 回到“已停止”，用户可以再点重新启动。
   const keepOpenWithoutRelaunch = (): void => {
     if (disposed) return;
     restartRequested = false;
-    ports.recoveredNotice.take();
     setStatus('stopped');
   };
 
@@ -110,7 +100,7 @@ export function createAppServerHealthController(
   const probe = (): void => {
     pingTimer = timers.setTimeout(() => {
       pingTimer = undefined;
-      if (disposed || (status !== 'ok' && status !== 'unresponsive' && status !== 'recovered')) return;
+      if (disposed || (status !== 'ok' && status !== 'unresponsive')) return;
       if (!pingInFlight) {
         pingInFlight = true;
         // 不依赖 ping 自带超时：一次不回的 ping 不能卡住后续探测。
@@ -143,13 +133,6 @@ export function createAppServerHealthController(
       if (started || disposed) return;
       started = true;
       lastResponsiveAt = timers.now();
-      if (ports.recoveredNotice.take()) {
-        setStatus('recovered');
-        noticeTimer = timers.setTimeout(() => {
-          noticeTimer = undefined;
-          if (status === 'recovered') setStatus('ok');
-        }, APP_SERVER_RECOVERED_NOTICE_MS);
-      }
       probe();
     },
 
@@ -168,7 +151,6 @@ export function createAppServerHealthController(
         setStatus('stopped');
         return;
       }
-      ports.recoveredNotice.set();
       setStatus('restarting');
       scheduleRelaunch(APP_SERVER_RELAUNCH_DELAY_MS);
     },
@@ -179,7 +161,6 @@ export function createAppServerHealthController(
       stopProbing();
       // 用户明确要求重启，之前的意外停止不再计入自动重启的限额。
       ports.crashHistory.write([]);
-      ports.recoveredNotice.set();
       setStatus('restarting');
       if (ports.isAppServerAlive()) ports.killAppServer();
       else scheduleRelaunch(0);

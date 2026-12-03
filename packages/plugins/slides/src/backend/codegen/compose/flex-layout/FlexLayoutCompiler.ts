@@ -66,7 +66,7 @@ import type {
   SlidesManualSlideEdits,
   SourceSpan,
 } from '@plugin/slides/shared';
-import { resolveLayoutTextWrapPolicy } from './TextBoxSizing.js';
+import { readLayoutTextPadding, resolveLayoutTextWrapPolicy } from './TextBoxSizing.js';
 import { buildGeneratedLayoutConstraintEvidence } from './LayoutConstraintFacts.js';
 import { FlexComposeContractError } from './FlexComposeContractError.js';
 import { readLayoutTableData } from './TableLayoutInput.js';
@@ -441,6 +441,7 @@ function buildTextElement(node: LayoutTextNode, position: Box): DirectElementInp
     position,
     content: normalizeLayoutTextContent(node.content, node),
     textWrap: resolveLayoutTextWrapPolicy(node),
+    textPadding: readLayoutTextPadding(node.padding),
     style: {
       fontSize: node.fontSize,
       fontFamily: node.fontFamily,
@@ -552,6 +553,7 @@ function buildShapeElement(node: LayoutShapeNode, position: Box): DirectElementI
     geometry: node.geometry ?? 'rect',
     content: node.content,
     style: {
+      ...(node.backdrop !== undefined && { backdrop: node.backdrop }),
       paint: readOptionalShapePaint(node.fill, 'Shape.fill'),
       border: readOptionalShapeStroke(node.border, 'Shape.border'),
       borderRadius: node.borderRadius,

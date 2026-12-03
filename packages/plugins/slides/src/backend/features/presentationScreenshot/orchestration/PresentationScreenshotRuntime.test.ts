@@ -176,7 +176,7 @@ describe('PresentationScreenshotRuntime', () => {
       .toBe(false);
   });
 
-  it('任一页返回坏 PNG 时拒绝整个批次且不发布成功页子集', async () => {
+  it('任一页返回坏 PNG 时不发布总览和成功页子集', async () => {
     const outputRoot = await createOutputRoot();
     const runtime = createRuntime({
       raster: (slideNumber) => slideNumber === 2
@@ -184,7 +184,9 @@ describe('PresentationScreenshotRuntime', () => {
         : successResult(slideNumber),
     });
 
-    await expect(runtime.render(directoryRequest(outputRoot))).rejects.toMatchObject({
+    await expect(runtime.render({ ...directoryRequest(outputRoot),
+      encoding: { kind: 'agent_review_jpeg' }, contactSheet: { columns: 2, grid: true },
+    })).rejects.toMatchObject({
       code: 'slides.screenshot.invalid_png',
       slideNumber: 2,
     });

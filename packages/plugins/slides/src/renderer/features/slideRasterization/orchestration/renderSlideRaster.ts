@@ -9,6 +9,7 @@ import {
 import { RenderChartResourceError } from '../../renderChartResources';
 import { loadSlideVisualResources } from '../../renderVisualResources';
 import { SlideRasterizationError } from '../definitions/slideRasterizationError';
+import { rasterizeShapeBackdrop } from '../../konvaPreview';
 import { createKonvaRasterCanvas } from '../functions/createKonvaRasterCanvas';
 
 export async function renderSlideRasterToCanvas(
@@ -19,21 +20,28 @@ export async function renderSlideRasterToCanvas(
 
   try {
     signal?.throwIfAborted();
-    const resources = await loadSlideVisualResources(request.slide, {
+    const card = request.backdropOnlyId ? request.slide.elements.find(node => node.id === request.backdropOnlyId) : undefined;
+    const slide = card ? { ...request.slide, elements: request.slide.elements.filter(node => node.zIndex < card.zIndex) } : request.slide;
+    const resources = await loadSlideVisualResources(slide, {
       failureMode: 'reject',
       chartPixelRatio: request.profile.pixelRatio,
       ...(signal ? { signal } : {}),
     });
     signal?.throwIfAborted();
 
-    return createKonvaRasterCanvas({
-      slide: request.slide,
+    const canvas = createKonvaRasterCanvas({
+      slide,
       slideSize: request.slideSize,
       pixelSize,
       images: resources.imageResources,
       chartResources: resources.chartResources,
       transparentBackground: request.profile.transparentBackground,
     });
+    if (card?.kind === 'shape' && card.backdrop) {
+      const scale = canvas.width / request.slideSize.width;
+      return rasterizeShapeBackdrop(canvas, card, card.box.x * scale, card.box.y * canvas.height / request.slideSize.height, scale);
+    }
+    return canvas;
   } catch (error) {
     if (error instanceof SlideRasterizationError) {
       throw error;
@@ -74,13 +82,12 @@ export async function renderSlideRasterToPng(
   const canvas = await renderSlideRasterToCanvas(request, signal);
   signal?.throwIfAborted();
   const bytes = encodeCanvasAsPng(canvas);
-  const pixelSize = resolveSlideRasterPixelSize(request.profile);
   return {
     status: 'success',
     requestId: request.requestId,
     format: request.profile.format,
-    widthPx: pixelSize.widthPx,
-    heightPx: pixelSize.heightPx,
+    widthPx: canvas.width,
+    heightPx: canvas.height,
     bytes,
   };
 }

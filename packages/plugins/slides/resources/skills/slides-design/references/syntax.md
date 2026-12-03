@@ -101,13 +101,13 @@ Flex 子项可以使用 `flex`、`width`、`height`、margin 与父容器的 gap
 | 兼容 | `chartData`、`tableData`、`datasets`、`xLabels`、Text 的 `bold/italic/underline/align/valign/lineSpacing` 旧别名 | 只用于理解和维护旧 source；不要主动生成 |
 | 稳定编辑身份 | Slide 使用 `slideKey`；作者对象使用 `editKey` | 新文稿必须显式、稳定、唯一；不要使用随机值或执行序号 |
 | 内部/不支持 | `_type`、`children`、`_sourceSpan`、`_authoringRef`、`styleDecision`、`chartOptions`、`tableOptions`、`editPresentation` | 不要写；工厂 config 不接受，部分字段也不可赋值 |
-| 猜测式语法 | `style`、`style.gradient`、`shapeType`、`zIndex`、Text 的 `padding/transparency`、任意 CSS/PptxGenJS 字段 | 不支持；改用本文对应的正式字段 |
+| 猜测式语法 | `style`、`style.gradient`、`shapeType`、`zIndex`、Text 的 `transparency`、任意 CSS/PptxGenJS 字段 | 不支持；改用本文对应的正式字段 |
 
 工厂返回节点上的 `_type` 与 `children` 由运行时创建，`_sourceSpan` 与 `_authoringRef` 由源码定位及编译链维护。它们出现在 node 类型中是为了让编译器理解运行时对象，不是 authoring 输入。`Layout*Config` 才是可传给工厂的字段全集。
 
 ## 6. Text
 
-Text 的核心语义是内容、排版和盒子。常用字段包括字体族、字号、粗细、字体样式、颜色、对齐、行高、字间距（`letterSpacing`，单位 pt）与尺寸。Text 没有 `padding` 或 `transparency`；需要内边距或底色时，用 Frame/Shape 承载。字形的渐变、空心、投影与透明度见下文“字形效果”。
+Text 的核心语义是内容、排版和盒子。常用字段包括字体族、字号、粗细、字体样式、颜色、对齐、行高、字间距（`letterSpacing`，单位 pt）与尺寸。`padding` 按英寸设置文本框内边距。单个数字设置四边，对象可独立设置 `top/right/bottom/left`；未指定的边保留默认值（左右各 0.1，上下各 0.05）。窄标签可写 `createText({ content: "中文", width: 0.68, fontSize: 22, padding: 0 })`。字形的渐变、空心、投影与透明度见下文“字形效果”。
 
 Text 的宽度语义与 PowerPoint 一致：
 
@@ -121,7 +121,7 @@ Text 的宽度语义与 PowerPoint 一致：
 
 行距是段落属性，对整个 Text 生效，富文本 run 没有行距：Text 节点使用 `lineHeight: 1.2`，数字是 PowerPoint 的行距倍数，不是 CSS line-height：1 为单倍行距，行高已是字号的 1.2 倍（旧 source 的 `lineSpacing: 1.2` 只是同义别名）。不要给 run 写 `style.lineSpacing`（旧稿里残留的会被忽略并提示），也不要把带 `kind` 的对象赋给 Text 节点；需要调整行距就改整个 Text 的 `lineHeight`。
 
-Text 可以用 `backgroundColor` 和纯色 `border: { color, width, dash? }` 装饰自己的盒子，但仍没有 padding。需要可靠的文字内边距、圆角底或卡片阴影时，使用 Frame 包住 Text。
+Text 可以用 `backgroundColor` 和纯色 `border: { color, width, dash? }` 装饰自己的盒子。圆角底或卡片阴影可用 Frame 包住 Text，Frame 的 `padding` 控制子元素布局。
 
 ### 字形效果
 
@@ -199,6 +199,8 @@ Shape 可表达填充、边框、透明度、旋转和几何类型。
 - 未提供 geometry 时默认为 `rect`。写错的 preset 名不会降级成矩形，会直接失败。
 
 absolute 节点按父容器内的添加顺序形成层级。需要让装饰位于内容后方时，先添加装饰，再添加正文；不要依赖未声明的 z-index 字段。
+
+每页可用一张原生磨砂卡片。给未旋转的矩形或圆角矩形设置 `backdrop: { blur: 6 }`，模糊半径以 pt 计，大于 0 且不超过 72。用 `fill` 和 `opacity` 设置卡面色调；不透明填充会遮住磨砂。移动卡片或修改下方图文后会重算。导出 PPTX 时只有效果区转成图片，原照片、文字和卡片形状仍可编辑。
 
 ## 8. Image
 

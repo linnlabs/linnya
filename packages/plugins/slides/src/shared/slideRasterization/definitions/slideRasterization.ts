@@ -20,6 +20,8 @@ export interface SlideRasterProfile {
 
 /** worker 只接收单页 render model，不查询 presentation 或 workspace。 */
 export interface SlideRasterRequest {
+  /** 导出卡片时只返回该形状背后的磨砂像素，保持其他形状和文字可编辑。 */
+  backdropOnlyId?: string;
   requestId: string;
   slide: SlideRenderModel;
   slideSize: RenderSlideSize;

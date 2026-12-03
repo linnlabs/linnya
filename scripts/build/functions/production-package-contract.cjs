@@ -1,5 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { getAbi } = require('node-abi');
+const { readHeadlessNodeRuntimeCatalog } = require('../headless-node-runtime/definitions/headless-node-runtime-catalog.cjs');
 const { isMicrosoftVcRuntimePublisher } = require('../../../build/windows-vc-runtime-trust.cjs');
 
 const SUPPORTED_NATIVE_TARGETS = new Set([
@@ -190,6 +192,14 @@ function assertWindowsVcRuntimeAuthenticode({ filePath, status, subject }) {
   }
 }
 
+// 音频 Worker 在随包的独立 Node 中运行。N-API v3 二进制可复用，
+// 但 node-pre-gyp 用运行者的 Node ABI 查找文件，目标不随打包机的 Electron 变化。
+function resolveOpusNodePrebuildDirectory(platform, architecture, libc = 'unknown', libcVersion = 'unknown') {
+  const { nodeVersion } = readHeadlessNodeRuntimeCatalog();
+  const abi = getAbi(nodeVersion, 'node');
+  return `node-v${abi}-napi-v3-${platform}-${architecture}-${libc}-${libcVersion}`;
+}
+
 function parseNapiPrebuildDirectoryName(directoryName) {
   const match = /^((?:node|electron)-v\d+)-napi-v(\d+)-(darwin|win32|linux)-(arm64|x64)-([^-]+)-(.+)$/.exec(directoryName);
   if (!match) return null;
@@ -297,6 +307,7 @@ module.exports = {
   buildElectronBuilderArguments,
   inspectNativeBinaryTarget,
   parseNapiPrebuildDirectoryName,
+  resolveOpusNodePrebuildDirectory,
   prepareWindowsAppLocalRuntime,
   resolveWindowsReleaseCommandRuntimeEnvironment,
   resolveWindowsVcRuntimeSource,

@@ -121,7 +121,7 @@ export function parseSlideRasterWorkerReadyPayload(
 }
 
 export function parseSlideRasterRequest(payload: unknown): SlideRasterRequest {
-  if (!isRecord(payload) || !hasOnlyKeys(payload, ['requestId', 'slide', 'slideSize', 'profile'])) {
+  if (!isRecord(payload) || !hasOnlyKeys(payload, ['requestId', 'slide', 'slideSize', 'profile', 'backdropOnlyId'])) {
     throw new SlideRasterRequestError('request');
   }
   if (!isNonEmptyString(payload.requestId)) {
@@ -133,6 +133,10 @@ export function parseSlideRasterRequest(payload: unknown): SlideRasterRequest {
       `request.${findSlideRenderModelFailurePath(payload.slide)}`,
       'Invalid slide raster request slide',
     );
+  }
+  if (payload.backdropOnlyId !== undefined && (!isNonEmptyString(payload.backdropOnlyId)
+    || !payload.slide.elements.some(node => node.id === payload.backdropOnlyId && node.kind === 'shape' && node.backdrop))) {
+    throw new SlideRasterRequestError('request.backdropOnlyId');
   }
   if (!isRenderSlideSize(payload.slideSize)) {
     throw new SlideRasterRequestError('request.slideSize');
@@ -162,6 +166,7 @@ export function parseSlideRasterRequest(payload: unknown): SlideRasterRequest {
   }
   return {
     requestId,
+    ...(typeof payload.backdropOnlyId === 'string' && { backdropOnlyId: payload.backdropOnlyId }),
     slide: payload.slide,
     slideSize: payload.slideSize,
     profile: {
