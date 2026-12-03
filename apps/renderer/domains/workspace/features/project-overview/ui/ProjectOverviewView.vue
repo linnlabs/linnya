@@ -202,7 +202,7 @@
               </BaseButton>
             </div>
           </div>
-          <template v-else>
+          <div v-else class="project-overview__board-area" :class="{ 'is-empty': boardIsEmpty }">
             <ProjectOverviewBoard
               :lanes="board.lanes"
               :field="boardField"
@@ -213,10 +213,11 @@
               @peek="openPeek"
               @move="moveCard"
             />
+            <!-- 有卡片时是看板下方的脚注；一张卡片都没有时它就是看板为空的原因，放到各列中间。 -->
             <p v-if="board.excluded > 0" class="project-overview__board-note">
               {{ workspaceMessage('workspace.projectOverview.board.excluded', { count: board.excluded, field: boardField.name }) }}
             </p>
-          </template>
+          </div>
         </div>
         <div v-else class="project-overview__table" role="table" :style="tableStyle">
           <div class="project-overview__header" role="row">
@@ -459,7 +460,7 @@ const lastPageByProject = new Map<string, 'files' | 'conversations'>();
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, toRef, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, shallowRef, toRef, watch } from 'vue';
 import { useHistoryTime } from '@app/localization';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import { useOverlayScrollViewport } from '@linnya/renderer-ui/scroll';
@@ -486,7 +487,7 @@ import {
   type ProjectOverviewView,
   type ProjectOverviewViewKind,
 } from '../definitions/projectOverview';
-import { groupProjectOverviewBoard, isBoardGroupField } from '../functions/projectOverviewBoard';
+import { groupProjectOverviewBoard, isBoardGroupField, isProjectOverviewBoardEmpty } from '../functions/projectOverviewBoard';
 import { defaultSavedFilterName, fieldConditionText, type FieldConditionLabels } from '../functions/projectSavedFilters';
 import { setProjectField } from '../infrastructure/projectOverviewGateway';
 import { useProjectFieldMatches } from '../orchestration/useProjectFieldMatches';
@@ -495,7 +496,12 @@ import ProjectOverviewBoard from './ProjectOverviewBoard.vue';
 import ProjectOverviewConditionChip from './ProjectOverviewConditionChip.vue';
 import ProjectSaveFilterPopover from './ProjectSaveFilterPopover.vue';
 import ProjectSavedFiltersBar, { type ProjectSavedFiltersBarLabels } from './ProjectSavedFiltersBar.vue';
-import { DEFAULT_PROJECT_OVERVIEW_LAYOUT, clampColumnWidth, clampNameWidth } from '../functions/projectOverviewLayout';
+import {
+  DEFAULT_PROJECT_OVERVIEW_LAYOUT,
+  PROJECT_OVERVIEW_COLUMN_GAP,
+  clampColumnWidth,
+  clampNameWidth,
+} from '../functions/projectOverviewLayout';
 import {
   defaultProjectOverviewSortDirection,
   formatProjectOverviewActor,
@@ -510,6 +516,7 @@ import {
   sortProjectOverviewRows,
 } from '../functions/projectOverviewRows';
 import { useProjectOverviewBoardOverrides } from '../orchestration/useProjectOverviewBoardOverrides';
+import { useProjectOverviewColumnResize } from '../orchestration/useProjectOverviewColumnResize';
 import { useProjectOverviewData } from '../orchestration/useProjectOverviewData';
 import {
   PROJECT_OVERVIEW_CONTENT_SEARCH_MAX_MATCHES,
@@ -546,7 +553,6 @@ const emit = defineEmits<{
 
 const ALL = '__all__';
 const ROW_HEIGHT = 36;
-const COLUMN_GAP = 16;
 const CONTENT_SEARCH_LIMIT = PROJECT_OVERVIEW_CONTENT_SEARCH_MAX_MATCHES;
 
 const { workspaceMessage, currentLocale } = useWorkspaceLocalization();
@@ -789,6 +795,7 @@ const board = computed(() => (boardField.value === null
       workspaceMessage('workspace.projectOverview.board.unset'),
       boardOverrides.value,
     )));
+const boardIsEmpty = computed(() => isProjectOverviewBoardEmpty(board.value.lanes));
 async function moveCard(row: ProjectOverviewRow, optionId: string | null): Promise<void> {
   const field = boardField.value;
   if (!field) return;
@@ -1014,7 +1021,16 @@ function openSchemaDocument(documentId: string): void {
 }
 
 // 列：名称固定在最前；其余按列配置。拖动列宽时先改草稿，松手再保存。
-const draftWidths = ref<Partial<Record<ProjectOverviewSortKey, number>>>({});
+const columnResize = useProjectOverviewColumnResize<ProjectOverviewSortKey>({
+  width: id => (id === 'name' ? layoutStore.layout.nameWidth : layoutStore.layout.columns.find(item => item.id === id)?.width),
+  clamp: (id, width) => (id === 'name' ? clampNameWidth(width) : clampColumnWidth(width)),
+  commit: (id, width) => {
+    if (id === 'name') layoutStore.resizeName(width);
+    else layoutStore.resizeColumn(id, width);
+  },
+});
+const startResize = columnResize.start;
+const draftWidths = columnResize.draftWidths;
 const nameWidth = computed(() => draftWidths.value.name ?? layoutStore.layout.nameWidth);
 const visibleColumns = computed(() => layoutStore.layout.columns
   .filter(column => column.visible)
@@ -1025,52 +1041,12 @@ const headerColumns = computed<{ readonly id: ProjectOverviewSortKey }[]>(() => 
 ]);
 const tableStyle = computed(() => {
   const widths = [nameWidth.value, ...visibleColumns.value.map(column => column.width)];
-  const contentWidth = widths.reduce((sum, width) => sum + width, 0) + COLUMN_GAP * (widths.length - 1);
+  const contentWidth = widths.reduce((sum, width) => sum + width, 0) + PROJECT_OVERVIEW_COLUMN_GAP * (widths.length - 1);
   return {
     '--project-overview-columns': widths.map(width => `${width}px`).join(' '),
     '--project-overview-table-min-width': `${contentWidth}px`,
   };
 });
-
-/*
- * 与 Excel 一致：每列（含名称列）都是固定宽度，从左往右排；拖某列右边界只改这一列，
- * 右边的列整体跟着平移，分隔线始终在指针下。总宽超过可视区时出现水平滚动。
- */
-let resizeCleanup: (() => void) | null = null;
-function startResize(event: PointerEvent, id: ProjectOverviewSortKey): void {
-  if (event.button !== 0) return;
-  const startWidth = id === 'name' ? nameWidth.value : visibleColumns.value.find(item => item.id === id)?.width;
-  if (startWidth === undefined) return;
-  event.preventDefault();
-  const handle = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-  handle?.setPointerCapture(event.pointerId);
-  const startX = event.clientX;
-  const clamp = id === 'name' ? clampNameWidth : clampColumnWidth;
-  const onMove = (moveEvent: PointerEvent) => {
-    draftWidths.value = { [id]: clamp(startWidth + moveEvent.clientX - startX) };
-  };
-  const onUp = () => {
-    const width = draftWidths.value[id];
-    if (width !== undefined) {
-      if (id === 'name') layoutStore.resizeName(width);
-      else layoutStore.resizeColumn(id, width);
-    }
-    draftWidths.value = {};
-    resizeCleanup?.();
-  };
-  window.addEventListener('pointermove', onMove);
-  window.addEventListener('pointerup', onUp);
-  window.addEventListener('pointercancel', onUp);
-  document.body.classList.add('project-overview-is-resizing');
-  resizeCleanup = () => {
-    window.removeEventListener('pointermove', onMove);
-    window.removeEventListener('pointerup', onUp);
-    window.removeEventListener('pointercancel', onUp);
-    document.body.classList.remove('project-overview-is-resizing');
-    resizeCleanup = null;
-  };
-}
-onBeforeUnmount(() => resizeCleanup?.());
 
 function resetColumnWidth(id: ProjectOverviewSortKey): void {
   if (id === 'name') {

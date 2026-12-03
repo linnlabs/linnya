@@ -6,6 +6,8 @@ import {
   type ProjectOverviewLayout,
 } from '../definitions/projectOverview';
 
+/** 列间距，须与样式变量 --project-overview-column-gap（--space-4）一致；用来算表格最小总宽。 */
+export const PROJECT_OVERVIEW_COLUMN_GAP = 16;
 export const PROJECT_OVERVIEW_MIN_COLUMN_WIDTH = 72;
 export const PROJECT_OVERVIEW_MAX_COLUMN_WIDTH = 480;
 export const PROJECT_OVERVIEW_MIN_NAME_WIDTH = 160;

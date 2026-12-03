@@ -14,8 +14,15 @@ interface ModelRegistrationProviderOptionLabels {
   readonly custom: string;
 }
 
-const COMMON_PROVIDER_DEFINITION_IDS = ['openai', 'opencode-go', 'moonshot', 'anthropic'] as const;
-const COMMON_PROVIDER_DISPLAY_ORDER = ['openai', 'opencode-go'] as const;
+const COMMON_PROVIDER_DEFINITION_IDS = [
+  'openai',
+  'opencode-go',
+  'deepseek',
+  'moonshot',
+  'anthropic',
+] as const;
+// DeepSeek 是国内用户最常接入的第一家 Provider，放进首屏常用入口，不必再打开“其他供应商”下拉。
+const COMMON_PROVIDER_DISPLAY_ORDER = ['openai', 'opencode-go', 'deepseek'] as const;
 const KIMI_PROVIDER_DEFINITION_ID = 'moonshot';
 const CLAUDE_PROVIDER_DEFINITION_ID = 'anthropic';
 const OLLAMA_PROVIDER_DEFINITION_ID = 'ollama';

@@ -1,0 +1,101 @@
+// @vitest-environment jsdom
+
+import { effectScope, ref, type EffectScope } from 'vue';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ProjectSavedFilter, ProjectSavedFiltersRequest } from '@app/schemas';
+import {
+  DEFAULT_PROJECT_OVERVIEW_SORT,
+  DEFAULT_PROJECT_OVERVIEW_VIEW,
+  EMPTY_PROJECT_OVERVIEW_FILTERS,
+  type ProjectOverviewFilters,
+  type ProjectOverviewSort,
+  type ProjectOverviewView,
+} from '../definitions/projectOverview';
+import { ALL_FILES_FILTER_ID } from '../functions/projectSavedFilters';
+
+const gateway = vi.hoisted(() => ({ request: vi.fn() }));
+vi.mock('../infrastructure/projectOverviewGateway', () => ({ requestProjectSavedFilters: gateway.request }));
+import { useProjectOverviewSavedFilterState } from './useProjectOverviewSavedFilterState';
+
+/** 内存里的 Host：按请求维护整份列表，回复与真实接口同形。 */
+function fakeHost() {
+  let list: ProjectSavedFilter[] = [];
+  let next = 0;
+  gateway.request.mockImplementation(async (request: ProjectSavedFiltersRequest) => {
+    let savedId: string | null = null;
+    if (request.action === 'create') {
+      next += 1;
+      savedId = `f${next}`;
+      list = [...list, {
+        id: savedId, name: request.name, origin: 'user', pinned: true, conversation_id: null,
+        definition: request.definition, created_at: 0, updated_at: 0, last_opened_at: 0,
+      }];
+    }
+    if (request.action === 'delete') list = list.filter(filter => filter.id !== request.id);
+    return { filters: list, saved_id: savedId };
+  });
+}
+
+const settle = async () => { for (let i = 0; i < 8; i += 1) await Promise.resolve(); };
+let scope: EffectScope;
+beforeEach(() => { vi.resetAllMocks(); fakeHost(); scope = effectScope(); });
+afterEach(() => { scope.stop(); });
+
+function setup() {
+  const filters = ref<ProjectOverviewFilters>({ ...EMPTY_PROJECT_OVERVIEW_FILTERS });
+  const sort = ref<ProjectOverviewSort>(DEFAULT_PROJECT_OVERVIEW_SORT);
+  const view = ref<ProjectOverviewView>(DEFAULT_PROJECT_OVERVIEW_VIEW);
+  const state = scope.run(() => useProjectOverviewSavedFilterState({
+    projectId: ref('p'), filters, sort, view, reportError: vi.fn(), saveFailedMessage: () => '',
+  }))!;
+  return { filters, sort, view, state };
+}
+
+/** 在全部文件上加条件、换成看板并保存，此时正在看这项新筛选。 */
+async function saveRecentWeekBoard(ui: ReturnType<typeof setup>, name: string): Promise<string> {
+  ui.filters.value = { ...ui.filters.value, modified: 'week' };
+  ui.sort.value = { key: 'name', direction: 'asc' };
+  ui.view.value = { kind: 'board', groupBy: 'status' };
+  ui.state.startSave(document.createElement('button'), name);
+  await ui.state.submitSaveDialog(name);
+  await settle();
+  return ui.state.activeFilterId.value;
+}
+
+describe('删除保存的筛选', () => {
+  it('删掉正在看的那项后回到全部文件的原样，不出现“保存筛选”', async () => {
+    const ui = setup();
+    await settle();
+    const id = await saveRecentWeekBoard(ui, '最近七天');
+    ui.filters.value = { ...ui.filters.value, query: '周报' };
+    expect(ui.state.saveState.value).toBe('none');
+
+    await ui.state.remove(id);
+    await settle();
+
+    expect(ui.state.activeFilterId.value).toBe(ALL_FILES_FILTER_ID);
+    expect(ui.filters.value).toEqual({ ...EMPTY_PROJECT_OVERVIEW_FILTERS, query: '周报' });
+    expect(ui.sort.value).toEqual(DEFAULT_PROJECT_OVERVIEW_SORT);
+    expect(ui.view.value).toEqual(DEFAULT_PROJECT_OVERVIEW_VIEW);
+    expect(ui.state.saveState.value).toBe('none');
+  });
+
+  it('删掉别的那项时不动正在看的筛选', async () => {
+    const ui = setup();
+    await settle();
+    const other = await saveRecentWeekBoard(ui, '最近七天');
+    ui.state.select(ALL_FILES_FILTER_ID);
+    ui.filters.value = { ...ui.filters.value, nodeType: 'markdown' };
+    ui.state.startSave(document.createElement('button'), 'Markdown');
+    await ui.state.submitSaveDialog('Markdown');
+    await settle();
+    const active = ui.state.activeFilterId.value;
+
+    await ui.state.remove(other);
+    await settle();
+
+    expect(ui.state.activeFilterId.value).toBe(active);
+    expect(ui.filters.value.nodeType).toBe('markdown');
+    expect(ui.state.saveState.value).toBe('none');
+  });
+});

@@ -21,6 +21,7 @@
 知识库场景使用官方 `applicationSurface` 固定槽。Header、Sidebar、项目首页与概览只投影当前可用贡献，
 不加载知识库数据。导航保存后调用贡献准备口，停用/换导航撤销旧准备；全局弹层卸载并返回原项目工作区。
 `GlobalModals` 只冻结引用身份后委派 `openSource`，不得列举知识库或把关联读取失败解释成默认库。
+设置弹窗在 `GlobalModals` 里单独 Teleport、只在打开期间挂载，每次打开追加到 body 末尾；它常从插件弹窗里打开，同为 modal 层时前后只看 DOM 顺序，不能并回公共 Teleport。
 文件树与 Header 菜单冻结实际目标；Markdown 快照由 Host 文档 owner 读取，插件只接收目标内容。
 
 ## 当前目录

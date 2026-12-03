@@ -894,7 +894,7 @@ export const CONVERSATION_MESSAGE_CATALOG: MessageCatalogContribution = {
       'conversation.input.modelGroup.provider': 'Model providers',
       'conversation.input.modelGroup.current': 'Current model',
       'conversation.input.model.manage': 'Manage models…',
-      'conversation.input.model.configure': 'Configure your model',
+      'conversation.input.model.configure': 'Add your first model',
       'conversation.input.model.imageUnsupported': 'Images unsupported',
       'conversation.input.model.unavailable': 'Currently unavailable',
       'conversation.input.reasoning.placeholder': 'Reasoning effort',

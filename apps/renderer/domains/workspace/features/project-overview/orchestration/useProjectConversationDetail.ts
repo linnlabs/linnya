@@ -3,8 +3,10 @@ import type { ProjectConversationDetail, ProjectConversationDetailRequest } from
 import { readProjectConversationDetail } from '../infrastructure/projectConversationsGateway';
 
 /**
- * 选中对话的详情：第一个问题、最后的答复、改过的文档。列表重读（revision）时一起重读；
- * 重读期间保留旧内容，不闪空。
+ * 选中对话的详情：第一个问题、最后的答复、改过的文档。列表重读（revision）时一起重读。
+ * 改选同项目的另一个对话时也保留上一份详情，新详情到达再原地替换：先清空会让详情栏
+ * 先塌掉再撑开，看起来是闪一下。详情带 conversation_id，界面据此判断显示的是不是当前选中的。
+ * 只有换项目时才清空，旧项目的内容不能留在新项目里。
  */
 export function useProjectConversationDetail(
   selection: Readonly<Ref<ProjectConversationDetailRequest | null>>,
@@ -35,10 +37,8 @@ export function useProjectConversationDetail(
       status.value = 'idle';
       return;
     }
-    if (previous?.[0]?.conversation_id !== target.conversation_id || previous[0]?.project_id !== target.project_id) {
-      detail.value = null;
-      status.value = 'loading';
-    }
+    if (previous?.[0]?.project_id !== target.project_id) detail.value = null;
+    if (previous?.[0]?.conversation_id !== target.conversation_id) status.value = 'loading';
     void load(target.project_id, target.conversation_id, generation);
   }, { immediate: true });
 

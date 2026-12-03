@@ -7,12 +7,25 @@
   - 包含查找替换面板和 Citation 浮层
 -->
 <template>
-  <Teleport to="body">
-    <!-- 设置模态框 -->
-    <Transition name="settings-modal-fade">
+  <!--
+    设置弹窗单独 Teleport，且只在打开期间挂载：每次打开都追加到 body 末尾。
+    设置常从别的弹窗里打开（知识库上传缺嵌入模型、解析设置选图谱模型），两者同为 modal 层，
+    视觉前后只看 DOM 顺序；若和下面的全局容器共用一个 Teleport，设置会永远排在插件弹窗之前被盖住。
+  -->
+  <Teleport
+    v-if="settingsModalPresence.retained.value"
+    to="body"
+  >
+    <Transition
+      name="settings-modal-fade"
+      appear
+      @after-leave="settingsModalPresence.onAfterLeave"
+    >
       <SettingsModal v-if="uiStore.settingsModalVisible" />
     </Transition>
-    
+  </Teleport>
+
+  <Teleport to="body">
 
     <!-- 导出设置模态框 -->
     <ExportSettingsModal />
@@ -112,7 +125,7 @@ import CitationPopover from '@/domains/editor/features/citation/ui/CitationPopov
 import CitationEditPanel from '@/domains/editor/features/citation/ui/CitationEditPanel.vue';
 import { useCitationPanelStore } from '@/domains/editor/features/citation/store/useCitationPanelStore';
 import { getCitationByCitationId } from '@/domains/editor/features/citation/services/citationUpdateService';
-import { AlertDialog } from '@linnya/renderer-ui';
+import { AlertDialog, useModalPresence } from '@linnya/renderer-ui';
 import {
   cancelConfirmDialog,
   confirmDialogState,
@@ -120,6 +133,8 @@ import {
 } from '@/shared/composables/confirmDialog';
 
 const uiStore = useUIStore();
+// 离场动画结束前保持 Teleport 挂载，关闭仍有淡出。
+const settingsModalPresence = useModalPresence(() => (uiStore.settingsModalVisible ? true : null));
 const citationStore = useCitationPanelStore();
 const projectKnowledgeBaseModalStore = useProjectKnowledgeBaseModalStore();
 const navigationScope = useNavigationScope();

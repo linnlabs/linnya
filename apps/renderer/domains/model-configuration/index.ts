@@ -75,6 +75,7 @@ export type {
 } from './features/purpose-model-bindings';
 export { deleteConfiguredModel } from './orchestration/deleteConfiguredModel';
 export { shouldPromptForModelSetup } from './functions/shouldPromptForModelSetup';
+export { openEmbeddingModelRegistration } from './orchestration/openEmbeddingModelRegistration';
 export { removeModelSource } from './orchestration/removeModelSource';
 export {
   getEmbeddingModelChangeImpactPort,

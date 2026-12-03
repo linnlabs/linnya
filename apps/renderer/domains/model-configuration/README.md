@@ -41,6 +41,7 @@ definitions 路径仅 re-export。索引影响查询注册返回 disposer，停�
 | 正式账号型 Provider 授权与模型注册            | `features/provider-account-model-registration/`；授权 Host use case 位于 `src/app-hosts/linnya/application/provider-account-authorization/` |
 | 已有模型的容量解析与 route 编辑               | `features/inference-endpoints/`                                                                                                             |
 | 自定义 API 新增模型与分组连接编辑             | `features/custom-model-registration/`；Host use case 位于 `src/app-hosts/linnya/application/custom-api-onboarding/`                         |
+| 从别处直达“添加模型 › 自定义 API › 某类能力” | `orchestration/openEmbeddingModelRegistration.ts`；一次性导航意图由 `features/custom-model-registration/store/customModelRegistrationEntryStore.ts` 持有，“添加模型”页挂载时读走并清空 |
 | Ollama 本地模型发现与注册                     | `features/ollama-model-registration/`；Host use case 位于 `src/app-hosts/linnya/application/ollama-onboarding/`                             |
 | 统一 Provider 选择与三条注册路径组合          | `ui/ModelRegistrationSettingsPage.vue`；具体表单归各 feature 的 `ui/` 所有                                                                  |
 | 主模型、辅助用途、Embedding/OCR/图片/转录绑定 | `features/purpose-model-bindings/`                                                                                                          |

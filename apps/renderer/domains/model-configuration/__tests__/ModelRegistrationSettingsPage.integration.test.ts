@@ -81,6 +81,7 @@ vi.mock('@/domains/settings/public', async importOriginal => {
 });
 
 import ModelRegistrationSettingsPage from '../ui/ModelRegistrationSettingsPage.vue';
+import { openEmbeddingModelRegistration } from '../orchestration/openEmbeddingModelRegistration';
 
 async function flushUi(): Promise<void> {
   await Promise.resolve();
@@ -303,6 +304,32 @@ describe('ModelRegistrationSettingsPage', () => {
           ],
         },
         {
+          id: 'zai',
+          display_name: '智谱 AI（GLM）',
+          connections: [
+            {
+              id: 'zai',
+              display_name: '智谱 AI（GLM）',
+              setup_help_url: 'https://open.bigmodel.cn/usercenter/apikeys',
+              kind: 'direct',
+              release_status: 'stable',
+              setup_fields: [{ id: 'api_key', kind: 'secret', required: true, label: 'API Key' }],
+              model_discovery: 'bundled',
+              models: [
+                {
+                  id: 'glm-test',
+                  display_name: 'GLM Test',
+                  release_status: 'active',
+                  context_window_tokens: 128000,
+                  max_input_tokens: 120000,
+                  max_output_tokens: 8192,
+                  capabilities: { image_input: false, tool_call: true, reasoning: false },
+                },
+              ],
+            },
+          ],
+        },
+        {
           id: 'ollama',
           display_name: 'Ollama',
           connections: [
@@ -369,6 +396,7 @@ describe('ModelRegistrationSettingsPage', () => {
     expect(sections[0]?.textContent).toContain('settings.addModel.quick.title');
     expect(sections[0]?.textContent).toContain('OpenAI');
     expect(sections[0]?.textContent).toContain('Claude');
+    expect(sections[0]?.textContent).toContain('DeepSeek');
     expect(sections[0]?.textContent).toContain('Ollama Cloud');
     expect(sections[0]?.textContent).toContain('settings.addModel.quick.other');
     expect(sections[0]?.textContent).toContain('settings.addModel.quick.customApi');
@@ -397,6 +425,7 @@ describe('ModelRegistrationSettingsPage', () => {
       'OpenAI',
       'Anthropic',
       'DeepSeek',
+      '智谱 AI（GLM）',
       'Ollama',
     ]);
     expect(document.body.textContent).not.toContain('xiaoxiao.work.gd');
@@ -408,9 +437,9 @@ describe('ModelRegistrationSettingsPage', () => {
     app.mount(container);
     await flushUi();
 
-    await selectOtherProvider(container, 'DeepSeek');
+    await selectOtherProvider(container, '智谱 AI（GLM）');
 
-    expect(providerTrigger(container).textContent).toContain('DeepSeek');
+    expect(providerTrigger(container).textContent).toContain('智谱 AI（GLM）');
     expect(container.querySelector('[data-registration-kind="direct-provider"]')).not.toBeNull();
     expect(container.querySelector('.model-registration-quick-options')).toBeNull();
     expect(container.querySelector('.settings-external-link-icon')).not.toBeNull();
@@ -419,7 +448,8 @@ describe('ModelRegistrationSettingsPage', () => {
   it.each([
     { entry: 'quick', optionText: 'Claude', kind: 'direct-provider' },
     { entry: 'quick', optionText: 'Ollama Cloud', kind: 'direct-provider' },
-    { entry: 'other', optionText: 'DeepSeek', kind: 'direct-provider' },
+    { entry: 'quick', optionText: 'DeepSeek', kind: 'direct-provider' },
+    { entry: 'other', optionText: '智谱 AI（GLM）', kind: 'direct-provider' },
   ] as const)(
     '返回供应商选择后再次进入同一 $optionText，仍显示接入表单',
     async ({ entry, optionText, kind }) => {
@@ -446,7 +476,7 @@ describe('ModelRegistrationSettingsPage', () => {
     }
   );
 
-  it.each(['opencode-go', 'deepseek'])(
+  it.each(['opencode-go', 'zai'])(
     '已连接 %s 入口仍可找到，并导航到相应管理页',
     async connectionId => {
       if (connectionId === 'opencode-go') {
@@ -515,7 +545,7 @@ describe('ModelRegistrationSettingsPage', () => {
         button?.click();
         await flushUi();
       } else {
-        await selectOtherProvider(container, `DeepSeek · ${connectedLabel}`);
+        await selectOtherProvider(container, `智谱 AI（GLM） · ${connectedLabel}`);
       }
       expect(useUIStore().settingsInitialTabId).toBe('model-management');
       expect(useModelPickerStore().managementProviderId).toBe('configured-target');
@@ -684,6 +714,53 @@ describe('ModelRegistrationSettingsPage', () => {
     expect(section.textContent).toContain('settings.addModel.apiKey.label');
     expect(inputValues(section)).not.toContain('32768');
     expect(inputValues(section)).not.toContain('4096');
+  });
+
+  it('缺嵌入模型的引导直达自定义 API 嵌入表单；返回后再进自定义仍从对话模型开始', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    openEmbeddingModelRegistration();
+    expect(useUIStore().settingsModalVisible).toBe(true);
+    expect(useUIStore().settingsInitialTabId).toBe('model');
+
+    app = createApp(ModelRegistrationSettingsPage);
+    app.use(pinia);
+    app.mount(container);
+    await flushUi();
+
+    const modelKindTrigger = (): HTMLButtonElement | null | undefined =>
+      Array.from(container.querySelectorAll('.settings-row'))
+        .find(row => row.textContent?.includes('settings.addModel.modelKind.label'))
+        ?.querySelector<HTMLButtonElement>('.select-trigger');
+    expect(container.querySelector('.model-registration-quick-options')).toBeNull();
+    expect(providerTrigger(container).textContent).toContain(
+      'settings.addModel.provider.customOption'
+    );
+    expect(modelKindTrigger()?.textContent).toContain('settings.addModel.modelKind.embedding');
+    expect(container.querySelector('[data-registration-kind="custom-capability"]')).not.toBeNull();
+
+    container.querySelector<HTMLButtonElement>('.model-registration-back-button')?.click();
+    await flushUi();
+    await selectQuickOption(container, 'settings.addModel.quick.customApi');
+    expect(modelKindTrigger()?.textContent).toContain('settings.addModel.modelKind.chat');
+    expect(container.querySelector('[data-registration-kind="custom-provider"]')).not.toBeNull();
+  });
+
+  it('设置页手动打开“添加模型”时不受上一次引导影响，仍显示首屏入口', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    openEmbeddingModelRegistration();
+    app = createApp(ModelRegistrationSettingsPage);
+    app.use(pinia);
+    app.mount(container);
+    await flushUi();
+    app.unmount();
+
+    app = createApp(ModelRegistrationSettingsPage);
+    app.use(pinia);
+    app.mount(container);
+    await flushUi();
+    expect(container.querySelector('.model-registration-quick-options')).not.toBeNull();
   });
 
   it('自定义 Provider 内部仍单独选择兼容格式', async () => {

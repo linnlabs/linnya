@@ -125,6 +125,7 @@
 
         <CustomApiModelRegistrationForm
           v-if="selectedProvider === CUSTOM_PROVIDER_SELECTION"
+          :initial-model-kind="customInitialModelKind"
           :refresh-model-catalog="refreshModelCatalogAfterRegistration"
         />
         <OllamaModelRegistrationForm
@@ -152,6 +153,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import type { CustomCapabilityModelKind } from '@app/schemas/custom-api-onboarding';
 import type { CustomSelectClassNames, CustomSelectOption } from '@linnya/renderer-ui';
 import { CustomSelect } from '@linnya/renderer-ui';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
@@ -165,7 +167,10 @@ import {
   useSettingsLocalization,
 } from '@/domains/settings/public';
 import { DirectProviderOnboardingPanel } from '../features/direct-provider-onboarding';
-import { CustomApiModelRegistrationForm } from '../features/custom-model-registration';
+import {
+  CustomApiModelRegistrationForm,
+  takeRequestedCustomCapabilityModelKind,
+} from '../features/custom-model-registration';
 import { OllamaModelRegistrationForm } from '../features/ollama-model-registration';
 import { ProviderAccountModelRegistrationPanel } from '../features/provider-account-model-registration';
 import { loadProviderCatalog, useProviderCatalogReadModel } from '../features/provider-catalog';
@@ -196,6 +201,7 @@ const selectedProvider = ref<ModelRegistrationProviderSelection>(CUSTOM_PROVIDER
 const selectedConnection = ref('');
 const selectedOtherProvider = ref<ModelRegistrationProviderSelection | null>(null);
 const preferredConnectionDefinitionId = ref<string | null>(null);
+const customInitialModelKind = ref<'chat' | CustomCapabilityModelKind>('chat');
 const otherProviderSelectClassNames: CustomSelectClassNames = {
   trigger: 'model-registration-quick-option',
   selectedValue: 'model-registration-quick-option-label',
@@ -310,6 +316,7 @@ function handleOtherProviderSelection(value: string | number | boolean | null): 
 
 function returnToQuickStart(): void {
   showQuickStart.value = true;
+  customInitialModelKind.value = 'chat';
   selectedOtherProvider.value = null;
   preferredConnectionDefinitionId.value = null;
 }
@@ -334,6 +341,13 @@ watch([selectedProvider, providerOptions, connectionOptions], syncConnectionSele
 watch(selectedOtherProvider, value => {
   if (value) handleOtherProviderSelection(value);
 });
+
+// 别处请求直达某类自定义能力（如知识库缺嵌入模型）时，首帧就显示目标表单，不先闪出首屏入口。
+const requestedCustomModelKind = takeRequestedCustomCapabilityModelKind();
+if (requestedCustomModelKind) {
+  customInitialModelKind.value = requestedCustomModelKind;
+  enterCustomProvider();
+}
 
 onMounted(async () => {
   try {

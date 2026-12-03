@@ -98,6 +98,18 @@
   border-color: var(--color-accent);
 }
 
+/* 缺嵌入模型时整块是按钮：重置原生按钮的字体与宽度，保持和拖拽区同一外观。 */
+.upload-tab button.upload-drop-zone {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+}
+
+.upload-tab .upload-drop-zone--setup:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
 .upload-tab .drop-zone-icons {
   display: flex;
   align-items: center;
