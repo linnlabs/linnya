@@ -32,3 +32,14 @@ it('changes 只接受一个范围：read 给出的提交序号，或 read/show �
   for (const argv of [[], ['--after', '1', '--since', '2026-11-11 19:20'], ['--after', '-1'], ['--after', '1.5'], ['--since', '昨天']])
     expect(() => parseCanvasCli(['changes', 'workspace:/讨论.canvas', ...argv])).toThrow();
 });
+it('passes the section options of arrange only when given and rejects a per-line count outside 1–100', () => {
+  const arrange = (...flags: string[]) => parseCanvasCli(['arrange', 'workspace:/讨论.canvas', '--request-id', 'a', ...flags]);
+  expect(arrange('--sections-per-line', '7', '--follow-section-links')).toMatchObject({ options: { sectionsPerLine: 7, followSectionLinks: true } });
+  // 没给的选项不出现在请求里：选项参与请求身份，既有调用的重试必须算出同一个身份。
+  expect(arrange('--algorithm', 'layered')).toEqual({ kind: 'arrange', path: 'workspace:/讨论.canvas', requestId: 'a', dryRun: false, options: { algorithm: 'layered', direction: 'right' } });
+  for (const value of ['0', '101', '2.5', 'all']) expect(() => arrange('--sections-per-line', value), value).toThrow();
+  expect(() => arrange('--sections-per-line')).toThrow();
+  // apply 末尾的 arrange 用同一份选项合同。
+  expect(CanvasCliBatchSchema.parse([{ op: 'arrange', algorithm: 'layered', sectionsPerLine: 7, followSectionLinks: true }])[0]).toMatchObject({ sectionsPerLine: 7, followSectionLinks: true });
+  expect(() => CanvasCliBatchSchema.parse([{ op: 'arrange', sectionsPerLine: 0 }])).toThrow();
+});

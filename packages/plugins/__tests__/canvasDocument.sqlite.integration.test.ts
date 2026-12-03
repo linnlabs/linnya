@@ -551,3 +551,60 @@ it('keeps cards added to a section inside it and tells the Agent to arrange sect
     expect((await apply([{ op: 'update', id: 'c2', revision: element('c2').revision, text: '第一条（改）' }])).value.diagnostics).toEqual([]);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+it('arranges sections on one line with members following cross-section links, both as the last step of apply and through arrange', async () => {
+  const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os'); const path = await import('node:path');
+  const { executeCanvasCliCommand, createCanvasComputationRuntime, createCanvasPluginCli, formatCanvasCliInputError } = await import('@plugin/canvas/backend-test-support');
+  const root = await mkdtemp(path.join(tmpdir(), 'canvas-section-flow-test-'));
+  const computation = createCanvasComputationRuntime({ workerPath: path.resolve('packages/plugins/canvas/dist/backend/canvas-computation-worker.cjs') });
+  const id = runtime.create({ projectId, parentId: null, name: '流程.canvas' });
+  const services: import('@plugin/canvas/backend-test-support').CanvasCliServices = { runtimeFor: () => runtime, referencesFor: () => runtime.references,
+    capabilities: { computation, measurement: { async measureBatch(request) { return request.cards.map(card => ({ ref: card.ref, width: card.width, height: 120 })); }, async measure(request) { return { width: request.width, height: 120 }; } },
+      rendering: { async render() { throw new Error('not used'); } } } };
+  const context = cliContext(root);
+  const cli = createCanvasPluginCli((command, execution, directory) => executeCanvasCliCommand(command, execution, directory, services), formatCanvasCliInputError);
+  const run = async (argv: string[]) => {
+    const prepared = cli.prepare({ argv, invocationId: 'invocation', conversationRoot: root });
+    const result = prepared.status === 'completed' ? prepared.result : await prepared.plan.execute(context);
+    return { exitCode: result.exitCode, value: JSON.parse(result.stdout) };
+  };
+  type Card = import('@plugin/canvas/shared').CanvasCard;
+  const cards = () => runtime.read(id).elements.filter((element): element is Card => element.type !== 'edge');
+  const sections = () => cards().flatMap(card => (card.type === 'section' ? [card] : [])).sort((a, b) => a.y - b.y || a.x - b.x);
+  /** 一个区里的文字卡自上而下的正文。 */
+  const column = (section: Card) => cards().filter(card => card.type === 'text' && card.parentId === section.id).sort((a, b) => a.y - b.y)
+    .map(card => JSON.stringify(card.data).match(/"text":"([^"]+)"/)?.[1]);
+  try {
+    // 五个区各两张卡；每个区的第一张连到下一个区的第二张，卡片顺序与连线方向相反。
+    const names = ['采集', '清洗', '分析', '结论', '跟进'];
+    const batch: unknown[] = names.map((title, index) => ({ op: 'add', type: 'section', title, ref: `$s${index}` }));
+    names.forEach((title, index) => { for (const [part, ref] of [['甲', 'a'], ['乙', 'b']]) batch.push({ op: 'add', text: `${title}${part}`, section: `$s${index}`, ref: `$${ref}${index}` }); });
+    for (let index = 0; index < names.length - 1; index++) batch.push({ op: 'connect', from: `$a${index}`, to: `$b${index + 1}` }, { op: 'connect', from: `$b${index}`, to: `$a${index + 1}` });
+    const refs = ['s', 'a', 'b'].flatMap(prefix => names.map((_, index) => `$${prefix}${index}`));
+    await writeFile(path.join(root, 'flow.json'), JSON.stringify([...batch, { op: 'arrange', algorithm: 'layered', elementIds: refs, columns: 1, sectionsPerLine: 5, followSectionLinks: true }]));
+    const created = await run(['apply', 'workspace:/流程.canvas', '--ops-file', 'flow.json', '--request-id', 'flow']);
+    expect(created.exitCode, JSON.stringify(created.value)).toBe(0);
+    expect(created.value).toMatchObject({ status: 'committed', computation: { origin: 'node-worker', algorithm: 'layered' } });
+    // 五个区同一行，按创建顺序从左到右；区内上下次序每过一个区颠倒一次，连线两端始终同高低。
+    expect(sections().map(section => section.data.title)).toEqual(names);
+    expect(new Set(sections().map(section => section.y)).size).toBe(1);
+    expect(sections().map(column)).toEqual([['采集甲', '采集乙'], ['清洗乙', '清洗甲'], ['分析甲', '分析乙'], ['结论乙', '结论甲'], ['跟进甲', '跟进乙']]);
+
+    // 单独的 arrange：预演不写入；每行两个区时折成三行。
+    const before = runtime.read(id);
+    const wrap = ['arrange', 'workspace:/流程.canvas', '--algorithm', 'layered', '--columns', '1', '--sections-per-line', '2', '--follow-section-links'];
+    const preview = await run([...wrap, '--request-id', 'wrap-preview', '--dry-run']);
+    expect(preview.value).toMatchObject({ status: 'dry-run', computation: { algorithm: 'layered' } });
+    expect(runtime.read(id)).toEqual(before);
+    const wrapped = await run([...wrap, '--request-id', 'wrap']);
+    expect(wrapped.exitCode, JSON.stringify(wrapped.value)).toBe(0);
+    const lines = new Map<number, string[]>();
+    for (const section of sections()) lines.set(section.y, [...(lines.get(section.y) ?? []), section.data.title]);
+    expect([...lines.values()]).toEqual([['采集', '清洗'], ['分析', '结论'], ['跟进']]);
+    // 越界的每行个数在解析时拒绝，画布不变。
+    const sequence = runtime.read(id).sequence;
+    const rejected = await run(['arrange', 'workspace:/流程.canvas', '--request-id', 'bad', '--sections-per-line', '0']);
+    expect(rejected.exitCode).toBe(8);
+    expect(runtime.read(id).sequence).toBe(sequence);
+  } finally { await computation.dispose(); await rm(root, { recursive: true, force: true }); }
+});

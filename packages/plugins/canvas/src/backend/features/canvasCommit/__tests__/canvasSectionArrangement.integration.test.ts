@@ -107,4 +107,32 @@ describe('arranging sections created in the same batch', () => {
       expectMembersInsideSections(readCanvasSnapshot(database, 'canvas').elements);
     } finally { database.close(); }
   });
+
+  it('puts the sections of the creating batch on one line and orders their members by the links between sections', async () => {
+    const database = fixture();
+    try {
+      // 每个区的第 j 张卡连到下一个区的倒数第 j 张：按卡片顺序排，相邻两区之间的线全部交叉。
+      const links: (readonly [number, number])[] = [];
+      for (let section = 0; section < 6; section++) for (let j = 0; j < 4; j++) links.push([section + 7 * j, section + 1 + 7 * (3 - j)]);
+      const operations: CanvasCommand[] = [...seedOperations(), ...links.map(([from, to]): CanvasCommand => ({ op: 'connect', from: `$card${from}`, to: `$card${to}`, label: '', direction: 'forward', lineStyle: 'curve' }))];
+      const preview = planCanvasCommit({ state: readCanvasCommitState(database, 'canvas'), operations, actor: agent, origin: 'preview', claims: [], now: 1 });
+      const planned = snapshotOf(preview.state.elements.map(row => row.element), preview.state.sequence);
+      const options = resolveCanvasLayoutOptions({ algorithm: 'layered', direction: 'right', columns: 1, sectionsPerLine: 7, followSectionLinks: true }, preview.refs);
+      const layout = await planCanvasLayout({ ...options, requestId: 'flow', snapshot: planned }, layered);
+      const bound = bindCanvasLayout(layout, preview.refs);
+      const committed = commitCanvasOperations({ database, actor: agent, now: 1, request: { documentId: 'canvas', requestId: 'flow', operations: [...operations, ...bound.operations], layoutGroups: bound.layoutGroups } });
+      const after = readCanvasSnapshot(database, 'canvas').elements;
+      expectMembersInsideSections(after);
+      // 七个区在提交后的画布上同一行、从左到右互不重叠。
+      const sections = after.filter((element): element is CanvasCard => element.type === 'section').sort((a, b) => a.x - b.x);
+      expect(sections).toHaveLength(7);
+      expect(new Set(sections.map(section => section.y)).size).toBe(1);
+      for (let index = 1; index < sections.length; index++) expect(sections[index].x).toBeGreaterThanOrEqual(sections[index - 1].x + sections[index - 1].width);
+      // 每条跨区连线两端在各自区里的上下名次相同：线与线不交叉。
+      const id = (index: number) => committed.refs[`$card${index}`];
+      const rank = (index: number) => { const card = after.find(element => element.id === id(index)) as CanvasCard;
+        return after.filter((element): element is CanvasCard => element.type === 'text' && element.parentId === card.parentId && links.some(link => link.some(end => id(end) === element.id)) && element.y < card.y).length; };
+      for (const [from, to] of links) expect(rank(to), `card${from}→card${to}`).toBe(rank(from));
+    } finally { database.close(); }
+  });
 });
