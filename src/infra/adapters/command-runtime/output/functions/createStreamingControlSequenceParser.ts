@@ -53,10 +53,13 @@ function visibleControl(code: number): string {
   return `\\x${code.toString(16).padStart(2, '0')}`;
 }
 
+function isPassthroughGroundCode(code: number): boolean {
+  return (code >= 0x20 && code <= 0x7e) || code > 0x9f || code === 0x09 || code === 0x0a || code === 0x0d;
+}
+
 function containsTerminalControl(text: string): boolean {
   for (let index = 0; index < text.length; index += 1) {
-    const code = text.charCodeAt(index);
-    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) return true;
+    if (!isPassthroughGroundCode(text.charCodeAt(index))) return true;
   }
   return false;
 }
@@ -126,12 +129,22 @@ export function createStreamingControlSequenceParser(): StreamingControlSequence
         const code = decodedText.charCodeAt(index);
 
         if (state === 'ground') {
+          if (isPassthroughGroundCode(code)) {
+            const runStart = index;
+            index += 1;
+            while (
+              index < decodedText.length
+              && isPassthroughGroundCode(decodedText.charCodeAt(index))
+            ) {
+              index += 1;
+            }
+            output.push(decodedText.slice(runStart, index));
+            continue;
+          }
           if (code === 0x1b) {
             state = 'escape';
           } else if (!enterC1Sequence(code)) {
-            output.push(isC0OrDelete(code) || isC1(code)
-              ? visibleControl(code)
-              : decodedText.charAt(index));
+            output.push(visibleControl(code));
           }
           index += 1;
           continue;

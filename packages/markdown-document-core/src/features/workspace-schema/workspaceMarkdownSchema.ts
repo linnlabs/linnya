@@ -346,7 +346,6 @@ export const workspaceMarkdownSchemaContract = createWorkspaceMarkdownSchemaCont
  * 使用轻量 Schema 校验并规范化 doc JSON。
  */
 export function validateMarkdownDocJson(docJson: MarkdownDocJson): MarkdownDocJson {
-  assertProseMirrorJsonMatchesSchema(docJson, workspaceMarkdownSchemaLite);
-  const node = workspaceMarkdownSchemaLite.nodeFromJSON(docJson);
+  const node = assertProseMirrorJsonMatchesSchema(docJson, workspaceMarkdownSchemaLite);
   return node.toJSON() as MarkdownDocJson;
 }
