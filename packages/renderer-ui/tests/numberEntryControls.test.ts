@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, type App } from 'vue';
 import { CustomNumberInput, type NumberInputValue } from '@linnya/renderer-ui';
 
@@ -93,5 +93,42 @@ describe('CustomNumberInput', () => {
     down.click();
     expect(stepUpCount).toBe(0);
     expect(stepDownCount).toBe(1);
+  });
+
+  it('按住步进按钮 300ms 后每 50ms 连续步进，松开即停；按住时被卸载也不留下计时', () => {
+    vi.useFakeTimers();
+    try {
+      let stepUpCount = 0;
+      const host = mountNumberInput({
+        modelValue: 1,
+        min: 0,
+        max: 10,
+        showSpinButtons: true,
+        onStepUp: () => { stepUpCount += 1; },
+      });
+      const up = host.querySelector('.spin-btn.up');
+      if (!(up instanceof HTMLButtonElement)) throw new Error('CustomNumberInput spin buttons not found');
+
+      up.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+      vi.advanceTimersByTime(299);
+      expect(stepUpCount).toBe(0);
+      vi.advanceTimersByTime(1 + 50 * 3);
+      expect(stepUpCount).toBe(3);
+
+      up.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }));
+      vi.advanceTimersByTime(500);
+      expect(stepUpCount).toBe(3);
+
+      // 再次按住时所在面板被关掉：组件卸载后计时随之取消。
+      up.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+      vi.advanceTimersByTime(300 + 50);
+      expect(stepUpCount).toBe(4);
+      const mounted = mountedApps.pop();
+      mounted?.app.unmount();
+      mounted?.host.remove();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

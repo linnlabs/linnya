@@ -32,6 +32,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useSharedComponentLocalization } from '@linnya/renderer-ui/localization';
 import type { SegmentedTabItem } from '../definitions/segmentedTabItem';
+import { onNextPaint } from '../../scheduling';
 
 const props = withDefaults(defineProps<{
   modelValue: string;
@@ -79,10 +80,18 @@ function observeButtons(): void {
   listRef.value?.querySelectorAll('.segmented-tabs__button').forEach(button => resizeObserver?.observe(button));
 }
 
+let cancelIndicatorReady: (() => void) | null = null;
+
 onMounted(() => {
   measureIndicator();
-  // 下一帧再开启滑动，让首次位置直接落定。
-  void nextTick(() => requestAnimationFrame(() => { isIndicatorReady.value = true; }));
+  // 首次位置画到屏幕上之后才开启滑动，让它直接落定。只等一帧时，位置和过渡可能在同一次样式计算里
+  // 一起生效，会不会从 0 滑过来取决于此前碰巧有没有别处读过布局；等画完再开，不靠这种巧合。
+  void nextTick(() => {
+    cancelIndicatorReady = onNextPaint(() => {
+      cancelIndicatorReady = null;
+      isIndicatorReady.value = true;
+    });
+  });
   if (typeof ResizeObserver === 'function') {
     resizeObserver = new ResizeObserver(measureIndicator);
     observeButtons();
@@ -90,6 +99,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  cancelIndicatorReady?.();
   resizeObserver?.disconnect();
   resizeObserver = null;
 });

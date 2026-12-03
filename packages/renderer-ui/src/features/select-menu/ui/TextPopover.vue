@@ -63,6 +63,7 @@ import type {
 } from '../definitions/selectMenu';
 import { CloseIcon } from '../../../icons';
 import { useAnchoredPosition } from '../../anchored-position';
+import { useTimer } from '../../scheduling';
 import { useSharedComponentLocalization } from '../../../localization';
 
 interface TextPopoverProps {
@@ -108,7 +109,9 @@ const { sharedComponentMessage } = useSharedComponentLocalization();
 const containerRef = ref<HTMLElement | null>(null);
 const popoverRef = ref<HTMLElement | null>(null);
 const internalIsOpen = ref(false);
-let closeTimer: number | null = null;
+/** hover 模式下指针离开触发器后保留面板的时间，留给指针移到面板上。 */
+const HOVER_CLOSE_DELAY_MS = 120;
+const hoverCloseTimer = useTimer();
 let delayedListenerTimer: number | null = null;
 
 const isHoverMode = computed(() => props.triggerMode === 'hover');
@@ -180,10 +183,7 @@ const closePopover = () => {
 };
 
 const clearCloseTimer = () => {
-  if (closeTimer !== null) {
-    window.clearTimeout(closeTimer);
-    closeTimer = null;
-  }
+  hoverCloseTimer.cancel();
 };
 
 /**
@@ -205,11 +205,7 @@ const handleTriggerMouseEnter = () => {
 
 const handleTriggerMouseLeave = () => {
   if (!isHoverMode.value) return;
-  clearCloseTimer();
-  // 留一点时间给鼠标移动到面板，避免“闪关”
-  closeTimer = window.setTimeout(() => {
-    closePopover();
-  }, 120);
+  hoverCloseTimer.start(closePopover, HOVER_CLOSE_DELAY_MS);
 };
 
 /**
@@ -266,7 +262,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (delayedListenerTimer !== null) window.clearTimeout(delayedListenerTimer);
   document.removeEventListener('click', handleClickOutside);
-  clearCloseTimer();
 });
 
 // 暴露方法

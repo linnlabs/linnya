@@ -13,6 +13,10 @@ import {
   submenuViewportSize,
 } from '../functions/submenuGeometry';
 import { RENDERER_UI_OVERLAY_LAYER_VALUES } from '../../overlays';
+import { useFrameBatch, useTimer } from '../../scheduling';
+
+/** 指针离开主菜单后保留子菜单的时间，让斜着移向子菜单的指针短暂越过空隙也不会关掉它。 */
+const SUBMENU_CLOSE_DELAY_MS = 200;
 
 interface UseSubmenuOptions {
   optionsRef: Ref<HTMLElement | null>;
@@ -46,24 +50,21 @@ export function useSubmenu<Value extends CustomSelectOptionValue>({
 }: UseSubmenuOptions) {
   const hoveredOptionWithChildren = shallowRef<CustomSelectOption<Value> | null>(null);
   const submenuPosition = ref<DropdownPanelPositionStyle>({ top: '0px', left: '0px' });
-  let submenuCloseTimer: number | null = null;
-  let positionAnimationFrame: number | null = null;
+  const submenuCloseTimer = useTimer();
+  // 打开、滚动、窗口缩放都会请求定位，同一帧只量一次。
+  const positionFrame = useFrameBatch(positionAndHandOff);
   let opening = 0;
   let anchor: HTMLElement | null = null;
   let onVisible: (() => void) | undefined;
 
   function clearSubmenuCloseTimer() {
-    if (submenuCloseTimer !== null) {
-      clearTimeout(submenuCloseTimer);
-      submenuCloseTimer = null;
-    }
+    submenuCloseTimer.cancel();
   }
 
   function cancelPositioning() {
     opening += 1;
     onVisible = undefined;
-    if (positionAnimationFrame !== null) cancelAnimationFrame(positionAnimationFrame);
-    positionAnimationFrame = null;
+    positionFrame.cancel();
     window.removeEventListener('scroll', handleAncestorScroll, true);
     window.removeEventListener('resize', repositionSubmenu);
   }
@@ -135,20 +136,22 @@ export function useSubmenu<Value extends CustomSelectOptionValue>({
     return true;
   }
 
-  function schedulePosition() {
-    if (!anchor || positionAnimationFrame !== null) return;
+  function positionAndHandOff() {
+    // 每次关闭／切换都会先 cancelPositioning 取消这一帧，所以此刻的 opening 就是发起定位时那一次打开。
     const currentOpening = opening;
-    positionAnimationFrame = requestAnimationFrame(() => {
-      positionAnimationFrame = null;
-      if (!positionSubmenu()) return;
-      // reactive style 提交后才移焦点，且关闭／切换／卸载不能被旧回调重新抢焦点。
-      void nextTick(() => {
-        if (opening !== currentOpening) return;
-        const ready = onVisible;
-        onVisible = undefined;
-        ready?.();
-      });
+    if (!positionSubmenu()) return;
+    // reactive style 提交后才移焦点，且关闭／切换／卸载不能被旧回调重新抢焦点。
+    void nextTick(() => {
+      if (opening !== currentOpening) return;
+      const ready = onVisible;
+      onVisible = undefined;
+      ready?.();
     });
+  }
+
+  function schedulePosition() {
+    if (!anchor) return;
+    positionFrame.request();
   }
 
   function repositionSubmenu() {
@@ -208,14 +211,11 @@ export function useSubmenu<Value extends CustomSelectOptionValue>({
   }
 
   function handleMainMenuLeave() {
-    clearSubmenuCloseTimer();
-    submenuCloseTimer = window.setTimeout(closeSubmenu, 200);
+    submenuCloseTimer.start(closeSubmenu, SUBMENU_CLOSE_DELAY_MS);
   }
 
-  onBeforeUnmount(() => {
-    cancelPositioning();
-    clearSubmenuCloseTimer();
-  });
+  // 定位帧与关闭计时随组件卸载自动取消；滚动与缩放监听挂在 window 上，要自己摘掉。
+  onBeforeUnmount(cancelPositioning);
 
   return {
     hoveredOptionWithChildren,

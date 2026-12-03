@@ -1315,30 +1315,7 @@
       "count": 1
     }
   },
-  "packages/renderer-ui/src/features/feedback/vue/hoverTooltipService.ts": {
-    "no-restricted-properties": {
-      "count": 3
-    }
-  },
-  "packages/renderer-ui/src/features/floating-panels/ui/DraggablePanel.vue": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/renderer-ui/src/features/number-entry/ui/NumberSpinButtons.vue": {
-    "no-restricted-globals": {
-      "count": 2
-    }
-  },
   "packages/renderer-ui/src/features/select-menu/composables/useDropdown.ts": {
-    "no-restricted-properties": {
-      "count": 1
-    }
-  },
-  "packages/renderer-ui/src/features/select-menu/composables/useSubmenu.ts": {
-    "no-restricted-globals": {
-      "count": 1
-    },
     "no-restricted-properties": {
       "count": 1
     }
@@ -1355,27 +1332,14 @@
   },
   "packages/renderer-ui/src/features/select-menu/ui/TextPopover.vue": {
     "no-restricted-properties": {
-      "count": 2
+      "count": 1
     },
     "vue/no-v-html": {
       "count": 1
     }
   },
-  "packages/renderer-ui/src/features/selection/ui/SegmentedTabs.vue": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
   "packages/renderer-ui/src/features/selection/ui/Switch.vue": {
     "vue/multi-word-component-names": {
-      "count": 1
-    }
-  },
-  "packages/renderer-ui/src/scroll/useOverlayScrollViewport.ts": {
-    "no-restricted-globals": {
-      "count": 3
-    },
-    "no-restricted-properties": {
       "count": 1
     }
   },
