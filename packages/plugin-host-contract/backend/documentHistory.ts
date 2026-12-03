@@ -1,10 +1,12 @@
 import type { DocumentHistoryFailureCode, DocumentVersionRestoreRequest, DocumentVersionSummary } from '@app/schemas';
+import type { BackendPluginDocumentChangeRecorder } from './documentChange';
 import type { PluginToolContext } from './toolRuntime';
 
 /** 列表必须是同一个数据库快照；版本载荷不跨越此边界。 */
 export interface DocumentHistoryCapability {
   list(input: { readonly documentId: string; readonly context: PluginToolContext }): readonly DocumentVersionSummary[] | Promise<readonly DocumentVersionSummary[]>;
-  restore(input: DocumentVersionRestoreRequest & { readonly context: PluginToolContext }): Promise<DocumentVersionSummary>;
+  /** 新版本提交时在同一事务里登记；重复确认和无改动恢复不产生行动。 */
+  restore(input: DocumentVersionRestoreRequest & { readonly context: PluginToolContext }, recordDocumentChange?: BackendPluginDocumentChangeRecorder): Promise<DocumentVersionSummary>;
 }
 
 export declare class DocumentHistoryError extends Error {

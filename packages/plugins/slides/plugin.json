@@ -1,6 +1,6 @@
 {
   "id": "slides",
-  "version": "1.1.5",
+  "version": "1.1.6",
   "name": "Slides",
   "description": "用 AI 规划、生成、编辑和检查演示文稿，并让 agents 沿源码协作。",
   "developer": "Linnya",
@@ -10,6 +10,11 @@
     "Slides 作为独立 runtime 插件分发、升级和卸载，主应用只保留通用平台能力。"
   ],
   "releaseNotes": [
+    {
+      "version": "1.1.6",
+      "title": "记录从历史恢复的文档改动",
+      "description": "在支持恢复记账的宿主上，项目概览会将恢复记录为用户修改，行动账本保留恢复前后的版本。"
+    },
     {
       "version": "1.1.5",
       "title": "加快照片稿和中文稿的 PPTX 导出",

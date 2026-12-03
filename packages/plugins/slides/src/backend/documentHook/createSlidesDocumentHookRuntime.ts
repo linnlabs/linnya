@@ -167,8 +167,8 @@ export const slidesDocumentHistoryCapability: DocumentHistoryCapability = {
   list(input) {
     return requireSlidesHistory(input.context).list(input.documentId);
   },
-  async restore(input) {
-    return requireSlidesHistory(input.context).restore(input);
+  async restore(input, recordDocumentChange) {
+    return requireSlidesHistory(input.context).restore(input, recordDocumentChange);
   },
 };
 

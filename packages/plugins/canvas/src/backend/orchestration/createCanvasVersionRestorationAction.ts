@@ -9,12 +9,13 @@ import {
 } from '../features/canvasCommit';
 import { collectCanvasAssetIds, readCanvasDocumentIdentity } from '../features/canvasDocument';
 import { planCanvasVersionRestoration } from '../features/canvasVersionRestore';
-import { decodeCanvasHistorySession } from '../../shared';
+import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
+import { CANVAS_DOCUMENT_TYPE, decodeCanvasHistorySession } from '../../shared';
 import type { CanvasVersionRestorationActionOptions } from '../definitions/canvasVersionActions';
 /** 恢复流程独占异步资产准入和最终事务复核，查询入口不承担这些副作用。 */
 export function createCanvasVersionRestorationAction(input: CanvasVersionRestorationActionOptions) {
   const { list } = input;
-  async function restore(value: unknown): Promise<DocumentVersionSummary> {
+  async function restore(value: unknown, recordDocumentChange?: BackendPluginDocumentChangeRecorder): Promise<DocumentVersionSummary> {
     const request = DocumentVersionRestoreRequestSchema.parse(value);
     const clientSessionId = request.clientSessionId;
     const session = clientSessionId ? decodeCanvasHistorySession(clientSessionId) : null;
@@ -101,7 +102,16 @@ export function createCanvasVersionRestorationAction(input: CanvasVersionRestora
             createdAt: prepared.target.createdAt,
           },
         });
-        if (checkpoint) currentSummary = checkpoint;
+        if (checkpoint) {
+          currentSummary = checkpoint;
+          recordDocumentChange?.({
+            documentId: request.documentId,
+            documentType: CANVAS_DOCUMENT_TYPE,
+            action: 'update',
+            beforeRef: request.expectedCurrentVersionId,
+            afterRef: checkpoint.versionId,
+          });
+        }
       },
     });
     input.restored({ documentId: request.documentId, clientSessionId, sequence: commit.sequence });
