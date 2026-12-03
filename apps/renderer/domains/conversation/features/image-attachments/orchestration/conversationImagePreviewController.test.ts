@@ -65,9 +65,9 @@ describe('conversation image preview controller', () => {
     expect(revoke).toHaveBeenCalledTimes(2);
   });
 
-  it('错误只影响对应图片，retry 复用同一 durable attachment', async () => {
+  it('加载失败只影响对应图片，retry 复用同一 durable attachment', async () => {
     loadImage
-      .mockRejectedValueOnce(new ConversationImagePreviewApiError('conversation.image.asset_not_found'))
+      .mockRejectedValueOnce(new ConversationImagePreviewApiError('conversation.image.preview_failed'))
       .mockResolvedValueOnce(new Blob(['retry']));
     const controller = createConversationImagePreviewController({
       api: { loadImage },
@@ -80,7 +80,7 @@ describe('conversation image preview controller', () => {
 
     expect(replace.mock.calls[replace.mock.calls.length - 1]?.[0]?.[0]).toMatchObject({
       status: 'error',
-      errorCode: 'conversation.image.asset_not_found',
+      errorCode: 'conversation.image.preview_failed',
     });
     controller.retry('attachment-1');
     await Promise.resolve();
@@ -89,6 +89,27 @@ describe('conversation image preview controller', () => {
     expect(loadImage).toHaveBeenCalledTimes(2);
     expect(loadImage).toHaveBeenLastCalledWith('asset-1', expect.any(AbortSignal));
     expect(replace.mock.calls[replace.mock.calls.length - 1]?.[0]?.[0]).toMatchObject({ status: 'ready' });
+  });
+
+  it.each([
+    'conversation.image.asset_not_found',
+    'conversation.image.asset_integrity_failed',
+  ] as const)('%s 是持久状态，retry 不再重复请求', async errorCode => {
+    loadImage.mockRejectedValueOnce(new ConversationImagePreviewApiError(errorCode));
+    const controller = createConversationImagePreviewController({
+      api: { loadImage },
+      state: { replace },
+      objectUrls: { create, revoke },
+    });
+    controller.setAttachments([attachment('attachment-1', 'asset-1')]);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    controller.retry('attachment-1');
+    await Promise.resolve();
+
+    expect(loadImage).toHaveBeenCalledTimes(1);
+    expect(replace.mock.calls[replace.mock.calls.length - 1]?.[0]?.[0]).toMatchObject({ status: 'error', errorCode });
   });
 
   it('附件移除后忽略晚到响应，不创建新的 object URL', async () => {

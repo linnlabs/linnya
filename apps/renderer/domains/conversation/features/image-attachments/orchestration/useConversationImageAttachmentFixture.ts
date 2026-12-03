@@ -55,6 +55,17 @@ const FIXTURE_ERROR_ATTACHMENTS = [
     sha256: '4'.repeat(64),
     fileName: 'corrupt-image.png',
   },
+  {
+    id: 'fixture-attachment-unreachable',
+    kind: 'image',
+    assetId: 'fixture-asset-unreachable',
+    mediaType: 'image/png',
+    byteLength: 1024,
+    width: 480,
+    height: 300,
+    sha256: '5'.repeat(64),
+    fileName: 'unreachable-image.png',
+  },
 ] satisfies readonly ConversationAttachmentRef[];
 
 export function useConversationImageAttachmentFixture() {

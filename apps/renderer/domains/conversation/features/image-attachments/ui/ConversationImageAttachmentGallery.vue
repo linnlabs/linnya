@@ -36,9 +36,9 @@
         {{ conversationMessage('conversation.userMessage.image.loading') }}
       </div>
       <button
-        v-else
+        v-else-if="isRetryableImagePreviewError(item.errorCode)"
         type="button"
-        class="conversation-image-gallery__status is-error"
+        class="conversation-image-gallery__status is-error is-retryable"
         :title="conversationMessage('conversation.userMessage.image.retryNamed', {
           name: attachmentName(item),
         })"
@@ -47,6 +47,14 @@
         <RefreshIcon />
         <span>{{ conversationMessage(resolveImageAttachmentErrorMessage(item.errorCode)) }}</span>
       </button>
+      <!-- 文件不在或已损坏时重试必然再失败，只给静态说明。 -->
+      <div
+        v-else
+        class="conversation-image-gallery__status is-error"
+        :title="attachmentName(item)"
+      >
+        <span>{{ conversationMessage(resolveImageAttachmentErrorMessage(item.errorCode)) }}</span>
+      </div>
     </article>
   </section>
 
@@ -65,6 +73,7 @@ import type { ConversationAttachmentRef } from '@app/schemas';
 import { ImagePreviewModal, useImagePreviewSource } from '@linnya/renderer-ui';
 import { RefreshIcon } from '@linnya/renderer-ui/icons';
 import type { ConversationImagePreviewItem } from '../definitions/conversationImagePreview';
+import { isRetryableImagePreviewError } from '../functions/isRetryableImagePreviewError';
 import { resolveImageAttachmentErrorMessage } from '../functions/resolveImageAttachmentErrorMessage';
 import { useConversationImagePreviews } from '../orchestration/useConversationImagePreviews';
 import { useConversationLocalization } from '../../../ui/useConversationLocalization';

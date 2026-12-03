@@ -272,10 +272,14 @@
   flex-direction: column;
   gap: var(--space-1);
   color: var(--color-error-text);
+}
+
+/* 只有可能恢复的失败才是可点的重试按钮。 */
+.conversation-image-gallery__status.is-retryable {
   cursor: pointer;
 }
 
-.conversation-image-gallery__status.is-error:hover {
+.conversation-image-gallery__status.is-retryable:hover {
   background: color-mix(in srgb, var(--color-error-bg) 72%, transparent);
 }
 

@@ -90,7 +90,10 @@ async function fixtureFetch(
       return jsonResponse({ code: 'conversation.image.asset_not_found' }, 404);
     }
     if (assetId === 'fixture-asset-corrupt') {
-      return jsonResponse({ code: 'conversation.image.asset_integrity_failed' }, 409);
+      return jsonResponse({ code: 'conversation.image.asset_integrity_failed' }, 422);
+    }
+    if (assetId === 'fixture-asset-unreachable') {
+      return jsonResponse({ code: 'conversation.image.preview_failed' }, 500);
     }
     const blob = await createFixtureImageBlob(assetId);
     return new Response(blob, { headers: { 'Content-Type': 'image/png' } });

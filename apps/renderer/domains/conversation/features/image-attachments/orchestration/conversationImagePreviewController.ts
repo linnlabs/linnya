@@ -4,6 +4,7 @@ import {
   type ConversationImagePreviewErrorCode,
   type ConversationImagePreviewItem,
 } from '../definitions/conversationImagePreview';
+import { isRetryableImagePreviewError } from '../functions/isRetryableImagePreviewError';
 import type { ConversationImagePreviewApiPort } from './conversationImagePreviewApi';
 
 export interface ConversationImagePreviewStatePort {
@@ -116,7 +117,7 @@ export function createConversationImagePreviewController(dependencies: {
     setAttachments,
     retry(attachmentId) {
       const item = itemsById.get(attachmentId);
-      if (item?.status === 'error') load(item.attachment);
+      if (item?.status === 'error' && isRetryableImagePreviewError(item.errorCode)) load(item.attachment);
     },
     dispose,
   };
