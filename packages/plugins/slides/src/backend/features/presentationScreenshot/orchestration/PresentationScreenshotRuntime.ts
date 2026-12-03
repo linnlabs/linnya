@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { CONVERSATION_IMAGE_MAX_BYTES } from '@app/schemas/conversation/attachment-ref';
 import type { HiddenWorkerUnavailableError } from '@linnya/plugin-host-contract/backend/hiddenWorkerRuntime';
 import {
   createAspectRatioSlideRasterProfile,
@@ -108,7 +109,15 @@ export class PresentationScreenshotRuntime {
       }
 
       options.signal?.throwIfAborted();
-      if (sheet) await output.writeSlide(sheet.fileName, await encodeContactSheet(sheet, reviewPages));
+      if (sheet) {
+        const jpeg = await encodeContactSheet(sheet, reviewPages);
+        // conversation: 定位符交给 read_file 消费，发布前按同一字节预算验收整批。
+        if (request.output.kind === 'latest_version' && jpeg.byteLength > CONVERSATION_IMAGE_MAX_BYTES) {
+          throw new SlidesScreenshotError('slides.screenshot.invalid_request',
+            'Contact sheet exceeds the conversation image limit. Select fewer slides or reduce --width.');
+        }
+        await output.writeSlide(sheet.fileName, jpeg);
+      }
       await output.commit(options.signal ? { signal: options.signal } : undefined);
       return {
         presentation: source.identity,

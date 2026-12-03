@@ -11,8 +11,9 @@ export function planContactSheet(slides: readonly number[], size: RenderSlideSiz
     throw new SlidesScreenshotError('slides.screenshot.invalid_request', 'Contact sheet columns must be between 1 and 12');
   }
   const count = Math.min(columns, slides.length);
-  const width = Math.max(1, Math.min(480, widthPx, Math.round(480 * size.width / size.height)));
-  const height = Math.max(1, Math.round(width * size.height / size.width));
+  const pixelsPerInch = Math.min(widthPx / size.width, 480 / Math.max(size.width, size.height));
+  const width = Math.max(1, Math.round(size.width * pixelsPerInch));
+  const height = Math.max(1, Math.round(size.height * pixelsPerInch));
   const sheetWidth = GAP + count * (width + GAP);
   const sheetHeight = GAP + Math.ceil(slides.length / count) * (CAPTION + height + GAP);
   // JPEG 及 SVG 栅格器也有单边限制；极窄的长图不能只用总像素判定。
