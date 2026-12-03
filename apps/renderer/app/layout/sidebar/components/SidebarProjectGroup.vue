@@ -38,10 +38,14 @@
       </span>
     </div>
 
-    <Teleport to="body">
-      <Transition name="sidebar-project-menu-fade">
+    <Teleport v-if="projectMenuPresence.retained.value" to="body">
+      <Transition
+        name="sidebar-project-menu-fade"
+        appear
+        @after-leave="projectMenuPresence.onAfterLeave"
+      >
         <div
-          v-if="isProjectMenuOpen"
+          v-if="projectMenuPresence.visible.value"
           ref="dropdownRef"
           class="sidebar-project-menu-wrapper"
           :style="dropdownStyle"
@@ -92,7 +96,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { FolderIcon } from '@linnya/renderer-ui/icons';
 import { MoreIcon } from '@linnya/renderer-ui/icons';
 import { FolderOpenIcon } from '@linnya/renderer-ui/icons';
-import { CustomSelect, IconButton, onNextFrame, useAnchoredPosition, type IconButtonExposed } from '@linnya/renderer-ui';
+import { CustomSelect, IconButton, onNextFrame, useAnchoredPosition, useModalPresence, type IconButtonExposed } from '@linnya/renderer-ui';
 import SidebarChatList from '@/domains/conversation/ui/SidebarChatList.vue';
 import {
   ConversationRunStatusIndicator,
@@ -125,7 +129,10 @@ const emit = defineEmits<{
   'collapse-transition-end': [];
 }>();
 
+const PROJECT_MENU_PLACEMENT = { gap: 4 } as const;
+
 const isProjectMenuOpen = ref(false);
+const projectMenuPresence = useModalPresence(() => (isProjectMenuOpen.value ? true : null));
 const moreButton = ref<IconButtonExposed | null>(null);
 const moreButtonRef = computed<HTMLButtonElement | null>(() => moreButton.value?.element ?? null);
 const hasMountedConversations = ref(props.isExpanded === true);
@@ -136,10 +143,10 @@ const collapsedRunSummary = computed(() => (props.isExpanded ? null : runStatus.
 const projectMenuOptions = computed<ProjectMenuOption[]>(() => buildProjectMenuOptions(props.project, workspaceMessage));
 const dropdownRef = ref<HTMLElement | null>(null);
 const { style: dropdownStyle } = useAnchoredPosition({
-  anchor: moreButtonRef,
+  anchor: () => (isProjectMenuOpen.value ? moreButtonRef.value : null),
   floating: dropdownRef,
   open: isProjectMenuOpen,
-  placement: { gap: 4 },
+  placement: PROJECT_MENU_PLACEMENT,
 });
 
 function toggleProjectMenu(): void {

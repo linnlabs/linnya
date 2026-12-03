@@ -13,7 +13,7 @@
     ]"
   >
     <SidebarListNav
-      v-if="effectiveSidebarNav === 'list'"
+      v-show="effectiveSidebarNav === 'list'"
       :active-scene="activeScene"
       :is-plugin-store-active="isPluginStoreActive()"
       :is-scheduled-tasks-active="activeScene === 'scheduled-tasks'"
@@ -26,7 +26,8 @@
     />
 
     <SidebarProjectNav
-      v-else
+      v-if="hasRenderedProjectNav"
+      v-show="effectiveSidebarNav !== 'list'"
       :project-name="projectNavProjectName"
       :sidebar-mode="sidebarMode"
       :overview-selected="activeScene === 'project-overview'"
@@ -370,6 +371,10 @@ const effectiveSidebarNav = computed(() => {
 
   return 'list';
 });
+const hasRenderedProjectNav = ref(effectiveSidebarNav.value === 'project');
+watch(effectiveSidebarNav, (nav) => {
+  if (nav === 'project') hasRenderedProjectNav.value = true;
+}, { flush: 'sync' });
 const isWorkspaceScene = computed(() => props.activeScene === 'workspace');
 const hasScrollableSidebarContent = computed(() => !projectsStore.isLoading && !projectsStore.error);
 
@@ -440,6 +445,7 @@ const {
 
 const {
   init: initSidebarOverlayScroll,
+  getInstance: getSidebarOverlayScrollInstance,
   scheduleUpdate: scheduleSidebarOverlayScrollUpdate,
   beginStructureTransition: beginSidebarOverlayScrollStructureTransition,
   finishStructureTransition: finishSidebarOverlayScrollStructureTransition,
@@ -666,7 +672,9 @@ watch(
       destroySidebarOverlayScroll();
       return;
     }
-    await ensureSidebarOverlayScroll();
+    if (!getSidebarOverlayScrollInstance()) {
+      await ensureSidebarOverlayScroll();
+    }
     scheduleSidebarOverlayScrollUpdate();
   },
   { flush: 'post' },

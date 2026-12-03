@@ -34,6 +34,14 @@ export function useWorkspacePaneGeometry() {
     || layoutStore.state.documentPane.emptyStateVisible
   ));
 
+  const effectiveSidebarOccupiedWidth = computed(() => {
+    const measuredStageWidth = layoutStore.workspaceStageWidth;
+    if (measuredStageWidth > 0 && viewportWidth.value > 0) {
+      return Math.max(0, Math.round(viewportWidth.value - measuredStageWidth));
+    }
+    return sidebarOccupiedWidth.value;
+  });
+
   const geometry = computed(() => {
     const measuredStageWidth = layoutStore.workspaceStageWidth;
     const availableWidth = measuredStageWidth > 0
@@ -45,5 +53,6 @@ export function useWorkspacePaneGeometry() {
   return {
     geometry,
     hasWorkspaceFileSurface,
+    effectiveSidebarOccupiedWidth,
   };
 }

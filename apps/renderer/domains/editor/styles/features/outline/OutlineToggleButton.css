@@ -1,7 +1,8 @@
-/* 目录开关由 outline feature 控制显隐；组件 Teleport 到 body 后由当前文档窗口测量 left。 */
+/* 目录开关由 outline feature 控制显隐，直接挂在当前文档窗口（.document-pane__body）左侧边缘。 */
 .outline-toggle-button {
-  position: fixed;
-  z-index: 1301;
+  position: absolute;
+  left: 0;
+  z-index: var(--linnya-ui-layer-floating-panel);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -16,14 +17,6 @@
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--duration-short) var(--ease-standard);
-}
-
-.outline-geometry-anchor {
-  position: absolute;
-  width: 0;
-  height: 0;
-  overflow: hidden;
-  pointer-events: none;
 }
 
 .outline-toggle-button .outline-rail-trigger__thumb {

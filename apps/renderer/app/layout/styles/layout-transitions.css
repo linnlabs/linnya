@@ -61,3 +61,11 @@ body.workspace-pane-placement-swapping .workspace-stage__document--right,
 body.workspace-pane-placement-swapping .workspace-stage__conversation-side {
   transition: none !important;
 }
+
+/* 左侧栏展开/收起期间，.content-area 的 margin-left 已提供唯一 300ms 过渡，
+ * WorkspaceStage 与 Header 逐帧消费 ResizeObserver 实测宽度；禁用右栏与 Header 的二次 width/right/left 过渡，避免滞后回弹。 */
+.app-layout.app-layout--sidebar-animating.app-layout--workspace-stage .app-header .header-pane,
+.app-layout.app-layout--sidebar-animating.app-layout--workspace-stage .workspace-stage__document-frame--right.workspace-stage__pane-frame--visible,
+.app-layout.app-layout--sidebar-animating.app-layout--workspace-stage .workspace-stage__right-pane-frame.workspace-stage__pane-frame--visible {
+  transition: none;
+}

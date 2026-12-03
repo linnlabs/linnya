@@ -65,7 +65,6 @@
 1	SCALE-05-spacing	apps/renderer/domains/editor/styles/features/block-history/BlockHistoryLayout.css
 1	SCALE-06-z-index	apps/renderer/domains/editor/styles/features/block-history/HistoryOverlay.css
 1	SCALE-05-spacing	apps/renderer/domains/editor/styles/features/document-settings/EditorAiInteractionSettingsSection.css
-1	SCALE-06-z-index	apps/renderer/domains/editor/styles/features/outline/OutlineToggleButton.css
 2	SCALE-05-spacing	apps/renderer/domains/editor/styles/features/review/ReviewDashboard.css
 1	SCALE-05-spacing	apps/renderer/domains/editor/styles/features/review/ReviewSetup.css
 1	SCALE-06-z-index	apps/renderer/domains/editor/styles/features/revision/BlockChromeHostRevisionToolbar.css

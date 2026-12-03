@@ -313,14 +313,18 @@
 }
 
 .workspace-sidebar--project .sidebar-content-viewport {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 自定义属性只挂在项目态面板上，避免返回主列表时让整棵项目列表继承重算样式。 */
+.workspace-sidebar--project .project-chat-panel,
+.workspace-sidebar--project .project-files-panel {
   --workspace-project-row-icon-color: var(--color-text-secondary);
   --workspace-project-row-text-color: var(--workspace-sidebar-label-color);
   --workspace-project-row-active-color: var(--color-text-primary);
   --workspace-project-row-bg-hover: var(--color-bg-hover);
   --workspace-project-row-bg-active: var(--workspace-sidebar-active-bg);
-
-  display: flex;
-  flex-direction: column;
 }
 
 .workspace-sidebar .project-files-panel {

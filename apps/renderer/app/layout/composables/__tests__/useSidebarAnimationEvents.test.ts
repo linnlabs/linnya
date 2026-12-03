@@ -16,6 +16,7 @@ describe('useSidebarAnimationEvents', () => {
   let app: App<Element>;
   let container: HTMLElement;
   let events: string[];
+  let isSidebarAnimating: { readonly value: boolean };
   let emitSidebarTransitionEnd: (event: TransitionEvent) => void;
 
   const recordStart = () => events.push('start');
@@ -30,7 +31,7 @@ describe('useSidebarAnimationEvents', () => {
     document.body.appendChild(container);
     app = createApp(defineComponent({
       setup() {
-        ({ emitSidebarTransitionEnd } = useSidebarAnimationEvents());
+        ({ isSidebarAnimating, emitSidebarTransitionEnd } = useSidebarAnimationEvents());
         return () => h('div');
       },
     }));
@@ -46,14 +47,29 @@ describe('useSidebarAnimationEvents', () => {
     window.removeEventListener('sidebar-anim-end', recordEnd);
   });
 
-  it('等待真实 margin transitionend', async () => {
+  it('等待真实 margin transitionend，并同步维护 CSS 过渡标记', async () => {
+    expect(isSidebarAnimating.value).toBe(false);
     useUIStore().setSidebarVisible(false);
+    expect(isSidebarAnimating.value).toBe(true);
     await nextTick();
 
     expect(events).toEqual(['start']);
 
     emitSidebarTransitionEnd({ propertyName: 'margin-left' } as TransitionEvent);
+    expect(isSidebarAnimating.value).toBe(false);
     expect(events).toEqual(['start', 'end']);
+  });
+
+  it('侧边栏收起期间修改偏好宽度不会虚开过渡标记', async () => {
+    useUIStore().setSidebarVisible(false);
+    emitSidebarTransitionEnd({ propertyName: 'margin-left' } as TransitionEvent);
+    events = [];
+
+    useUIStore().setSidebarWidth(320);
+    await nextTick();
+
+    expect(isSidebarAnimating.value).toBe(false);
+    expect(events).toEqual([]);
   });
 
   it('拖拽宽度禁用 CSS transition 时不会留下未结束的布局事务', async () => {

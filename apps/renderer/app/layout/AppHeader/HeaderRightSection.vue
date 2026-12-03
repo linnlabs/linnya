@@ -369,7 +369,6 @@ import { useLayoutStore } from '@/app/layout/store/layoutStore';
 import { useNavigationScope } from '@/app/navigation';
 import { useFileStore } from '@/app/active-document';
 import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
-import { useSidebarLayoutWidth } from '@/app/layout/composables/useSidebarLayoutWidth';
 import { useWorkspacePaneGeometry } from '@/app/layout/composables/useWorkspacePaneGeometry';
 import { useWorkspaceTree } from '@/domains/workspace/tree';
 import { freezeWorkspaceDocumentActionContext } from '@/app/plugins/orchestration/workspaceDocumentActionContext';
@@ -420,10 +419,10 @@ const assistantStore = useAssistantStore();
 const subrunDetailScope = useSubrunDetailSurfaceScope();
 const navigation = getWorkspaceNavigationPort();
 const navigationScope = useNavigationScope();
-const { sidebarOccupiedWidth } = useSidebarLayoutWidth();
 const {
   geometry: workspacePaneGeometry,
   hasWorkspaceFileSurface,
+  effectiveSidebarOccupiedWidth,
 } = useWorkspacePaneGeometry();
 const { layoutMessage } = useLayoutLocalization();
 const { conversationMessage } = useConversationLocalization();
@@ -542,7 +541,7 @@ const shouldShowRightHeaderPane = computed(() => rightPaneFrameWidth.value > 0);
 const headerPaneGeometry = computed(() => computeHeaderPaneGeometry({
   isMac: props.isMac,
   isWindowMaximized: props.isWindowMaximized,
-  sidebarOccupiedWidth: sidebarOccupiedWidth.value,
+  sidebarOccupiedWidth: effectiveSidebarOccupiedWidth.value,
   updateEntryWidth: props.updateEntryWidth,
   rightPaneWidth: rightPaneFrameWidth.value,
 }));

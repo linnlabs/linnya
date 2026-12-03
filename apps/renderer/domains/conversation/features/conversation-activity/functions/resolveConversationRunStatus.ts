@@ -54,6 +54,41 @@ export function summarizeConversationRunStatuses(
 }
 
 /**
+ * 一次遍历所有非空闲对话，按项目聚合成侧栏折叠行的状态摘要。
+ * 项目数量较多（数百项）时避免每个项目组件重复扫描整张活动表。
+ */
+export function summarizeProjectConversationRunStatuses(
+  entries: ReadonlyMap<string, { readonly projectId: string | null; readonly activity: ConversationActivity }>,
+  seen: ConversationInterruptionSeenRecord,
+  activeConversationId: string | null,
+): ReadonlyMap<string, ConversationRunStatusSummary> {
+  if (entries.size === 0) return new Map();
+
+  const statusesByProjectId = new Map<string, ConversationRunStatus[]>();
+  for (const [conversationId, entry] of entries) {
+    if (!entry.projectId) continue;
+    const rawStatus = resolveConversationRunStatus(conversationId, entry.activity, seen);
+    const status = rawStatus === 'interrupted' && conversationId === activeConversationId
+      ? null
+      : rawStatus;
+    if (!status) continue;
+    let projectStatuses = statusesByProjectId.get(entry.projectId);
+    if (!projectStatuses) {
+      projectStatuses = [];
+      statusesByProjectId.set(entry.projectId, projectStatuses);
+    }
+    projectStatuses.push(status);
+  }
+
+  const summaries = new Map<string, ConversationRunStatusSummary>();
+  for (const [projectId, projectStatuses] of statusesByProjectId) {
+    const summary = summarizeConversationRunStatuses(projectStatuses);
+    if (summary) summaries.set(projectId, summary);
+  }
+  return summaries;
+}
+
+/**
  * 只保留仍然有效的记录：对话还在列表里，且当前运行就是记下的那次。新运行开始或对话
  * 回到空闲后删除；本窗口先记下、尚未收口的暂停与取消因为运行编号相同而保留。
  */

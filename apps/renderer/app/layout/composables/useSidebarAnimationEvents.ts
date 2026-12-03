@@ -6,7 +6,8 @@
  * - 发送动画开始/结束事件
  */
 
-import { nextTick, onUnmounted, watch } from 'vue';
+import { nextTick, onUnmounted, readonly, ref, watch } from 'vue';
+import { useTimer } from '@linnya/renderer-ui';
 import { useUIStore } from '@/shared/stores/ui';
 
 /** 侧边栏动画开始事件详情 */
@@ -19,6 +20,9 @@ interface SidebarAnimEndDetail {
   propertyName: string;
 }
 
+/** 极端情况下（元素隐藏或零时长未派发 transitionend）的兜底收尾时间，略长于 --duration-long(300ms)。 */
+const SIDEBAR_TRANSITION_FALLBACK_MS = 450;
+
 /**
  * 侧边栏动画事件 composable
  * 
@@ -26,10 +30,14 @@ interface SidebarAnimEndDetail {
  */
 export function useSidebarAnimationEvents() {
   const uiStore = useUIStore();
+  const isSidebarAnimating = ref(false);
+  const fallbackEndTimer = useTimer();
   let transitionActive = false;
   let scheduledEndRevision = 0;
 
   const dispatchSidebarAnimEnd = () => {
+    fallbackEndTimer.cancel();
+    isSidebarAnimating.value = false;
     if (!transitionActive) return;
     transitionActive = false;
     window.dispatchEvent(
@@ -42,7 +50,19 @@ export function useSidebarAnimationEvents() {
   /**
    * 发送侧边栏动画开始事件
    */
-  const dispatchSidebarAnimStart = (reason: SidebarAnimStartDetail['reason']) => {
+  const dispatchSidebarAnimStart = (
+    reason: SidebarAnimStartDetail['reason'],
+    options: { cssTransition: boolean },
+  ) => {
+    if (options.cssTransition) {
+      isSidebarAnimating.value = true;
+      const revision = ++scheduledEndRevision;
+      fallbackEndTimer.start(() => {
+        if (revision === scheduledEndRevision) {
+          dispatchSidebarAnimEnd();
+        }
+      }, SIDEBAR_TRANSITION_FALLBACK_MS);
+    }
     // 一次连续拖动只有一轮布局事务；逐帧结束会让 Editor 反复执行最终测量。
     if (transitionActive) return;
     transitionActive = true;
@@ -68,7 +88,9 @@ export function useSidebarAnimationEvents() {
     [() => uiStore.sidebarVisible, () => uiStore.sidebarWidth, () => uiStore.sidebarResizing],
     ([visible, width, resizing], [previousVisible, previousWidth, wasResizing]) => {
       if (resizing) {
-        if (!wasResizing) dispatchSidebarAnimStart('sidebar-width');
+        fallbackEndTimer.cancel();
+        isSidebarAnimating.value = false;
+        if (!wasResizing) dispatchSidebarAnimStart('sidebar-width', { cssTransition: false });
         return;
       }
       if (wasResizing) {
@@ -79,18 +101,31 @@ export function useSidebarAnimationEvents() {
         });
         return;
       }
-      if (visible !== previousVisible) dispatchSidebarAnimStart('sidebar-visible');
-      else if (width !== previousWidth) dispatchSidebarAnimStart('sidebar-width');
+      const occupiedWidth = visible ? width : 0;
+      const previousOccupiedWidth = previousVisible ? previousWidth : 0;
+      if (occupiedWidth === previousOccupiedWidth) return;
+
+      if (visible !== previousVisible) {
+        dispatchSidebarAnimStart('sidebar-visible', { cssTransition: true });
+      } else if (width !== previousWidth) {
+        dispatchSidebarAnimStart('sidebar-width', { cssTransition: true });
+      }
     },
+    { flush: 'sync' },
   );
 
   onUnmounted(() => {
+    fallbackEndTimer.cancel();
     scheduledEndRevision += 1;
+    isSidebarAnimating.value = false;
     transitionActive = false;
   });
 
   return {
-    dispatchSidebarAnimStart,
+    isSidebarAnimating: readonly(isSidebarAnimating),
+    dispatchSidebarAnimStart: (reason: SidebarAnimStartDetail['reason']) => (
+      dispatchSidebarAnimStart(reason, { cssTransition: false })
+    ),
     emitSidebarTransitionEnd,
   };
 }

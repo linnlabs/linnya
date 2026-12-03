@@ -73,7 +73,7 @@ outlineVisible=true 或 outlinePreviewVisible=true
 -> 大目录使用窗口化渲染
 ```
 
-触发条和面板都通过 `<Teleport to="body">` 挂到浮层，但位置必须由当前文档 pane 的 `getBoundingClientRect()` 测量得到。触发条应保持类似滚动条 thumb 的短灰色竖条：视觉上窄、短、低存在感，交互热区可以比视觉条稍宽。不要再把目录 left 偏移绑定到 `sidebarWidth`，也不要写死成整个 app 的 `left: 0`：工作区文档可能位于主区域、右侧文档栏或中间区域，目录应该稳定贴当前文件窗口左侧。
+触发条和面板与底部命令条一样直接挂载在当前文档窗格（`.document-pane__body`）内，通过 `position: absolute` 原地贴在文档窗格左边界（触发条 `left: 0`，面板 `left: 20px`），在左侧栏开闭、中右分栏拖动或右侧文档栏抽屉展开收起时跟随窗格原生丝滑移动；垂直安全范围和正文左留白由当前文档 pane 的 `getBoundingClientRect()` 测量得到。触发条应保持类似滚动条 thumb 的短灰色竖条：视觉上窄、短、低存在感，交互热区可以比视觉条稍宽。不要再把目录 left 偏移绑定到 `sidebarWidth`，也不要写死成整个 app 的 `left: 0`：工作区文档可能位于主区域、右侧文档栏或中间区域，目录应该稳定贴当前文件窗口左侧。
 
 固定只在当前文档窗口的左侧留白放得下面板时常驻（停靠在留白里，正文不动）。文档区太窄时，固定的目录退回悬停预览，不长期压住正文；窗口变宽后自动常驻，触发条的提示会说明这一点。是否放得下由 `useOutlineRuntimeState().outlineMarginDockable` 统一给出，面板和触发条读同一个值。
 

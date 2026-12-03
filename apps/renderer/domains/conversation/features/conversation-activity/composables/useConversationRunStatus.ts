@@ -1,15 +1,25 @@
-import { storeToRefs } from 'pinia';
+import { computed, type ComputedRef } from 'vue';
+import { getActivePinia, type Pinia } from 'pinia';
 import { useBackendHealthStore } from '@app/backend-health';
 import { useAssistantStore } from '../../../store/assistantStore';
 import { useConversationLocalization } from '../../../ui/useConversationLocalization';
 import type { ConversationMessageKey } from '../../../definitions/conversationMessages';
-import type { ConversationRunStatus } from '../definitions/conversationRunStatus';
+import type {
+  ConversationRunStatus,
+  ConversationRunStatusSummary,
+} from '../definitions/conversationRunStatus';
 import {
   resolveConversationRunStatus,
-  summarizeConversationRunStatuses,
+  summarizeProjectConversationRunStatuses,
 } from '../functions/resolveConversationRunStatus';
 import { useConversationActivityStore } from '../store/conversationActivityStore';
 import { useConversationActivitySeenStore } from '../store/conversationActivitySeenStore';
+
+const EMPTY_PROJECT_SUMMARIES: ReadonlyMap<string, ConversationRunStatusSummary> = new Map();
+const projectSummariesByPinia = new WeakMap<
+  Pinia,
+  ComputedRef<ReadonlyMap<string, ConversationRunStatusSummary>>
+>();
 
 const STATUS_LABEL_KEYS: Readonly<Record<ConversationRunStatus, ConversationMessageKey>> = {
   running: 'conversation.sidebar.runStatus.running',
@@ -37,16 +47,32 @@ export interface ConversationRunStatusPresentation {
 
 /** 侧栏读取运行状态记号的唯一入口；正在看的对话不显示中断。 */
 export function useConversationRunStatus() {
-  const { entries } = storeToRefs(useConversationActivityStore());
+  const activityStore = useConversationActivityStore();
   const seenStore = useConversationActivitySeenStore();
   const assistantStore = useAssistantStore();
   const { conversationMessage } = useConversationLocalization();
   const backendHealth = useBackendHealthStore();
+  const pinia = getActivePinia();
+
+  const cachedSummaries = pinia ? projectSummariesByPinia.get(pinia) : undefined;
+  const projectSummaries = cachedSummaries ?? computed(() => {
+    if (backendHealth.isUnavailable || activityStore.entries.size === 0) {
+      return EMPTY_PROJECT_SUMMARIES;
+    }
+    return summarizeProjectConversationRunStatuses(
+      activityStore.entries,
+      seenStore.$state,
+      assistantStore.activeConversationId,
+    );
+  });
+  if (pinia && !cachedSummaries) {
+    projectSummariesByPinia.set(pinia, projectSummaries);
+  }
 
   function statusOf(conversationId: string): ConversationRunStatus | null {
     // 后台停了，记录里的“运行中”已经不是事实；重启后由启动恢复给出真实状态。
     if (backendHealth.isUnavailable) return null;
-    const status = resolveConversationRunStatus(conversationId, entries.value.get(conversationId)?.activity, seenStore.$state);
+    const status = resolveConversationRunStatus(conversationId, activityStore.entries.get(conversationId)?.activity, seenStore.$state);
     return status === 'interrupted' && conversationId === assistantStore.activeConversationId ? null : status;
   }
 
@@ -63,11 +89,7 @@ export function useConversationRunStatus() {
   }
 
   function projectSummaryOf(projectId: string): ConversationRunStatusPresentation | null {
-    const statuses: (ConversationRunStatus | null)[] = [];
-    for (const [conversationId, entry] of entries.value) {
-      if (entry.projectId === projectId) statuses.push(statusOf(conversationId));
-    }
-    const summary = summarizeConversationRunStatuses(statuses);
+    const summary = projectSummaries.value.get(projectId);
     return summary
       ? { status: summary.status, label: conversationMessage(PROJECT_LABEL_KEYS[summary.status], { count: summary.count }) }
       : null;

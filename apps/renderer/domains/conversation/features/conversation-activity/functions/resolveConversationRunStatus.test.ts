@@ -4,6 +4,7 @@ import {
   resolveConversationRunStatus,
   retainSeenRunIds,
   summarizeConversationRunStatuses,
+  summarizeProjectConversationRunStatuses,
 } from './resolveConversationRunStatus';
 
 function activity(state: ConversationActivity['state'], runId = 'run-1', updatedAt = 100): ConversationActivity {
@@ -44,5 +45,22 @@ describe('retainSeenRunIds', () => {
   it('只保留当前运行仍是记下那次的条目', () => {
     const activities = new Map([['same', activity('running', 'r1')], ['newer', activity('running', 'r3')]]);
     expect(retainSeenRunIds({ same: 'r1', newer: 'r2', idle: 'r4' }, activities)).toEqual({ same: 'r1' });
+  });
+});
+
+describe('summarizeProjectConversationRunStatuses', () => {
+  it('单次按项目聚合运行态，并排除当前正在查看的中断对话', () => {
+    const entries = new Map([
+      ['c-run', { projectId: 'p1', activity: activity('running', 'r1') }],
+      ['c-approval', { projectId: 'p1', activity: activity('awaiting_approval', 'r2') }],
+      ['c-active-int', { projectId: 'p2', activity: activity('interrupted', 'r3') }],
+      ['c-other-int', { projectId: 'p3', activity: activity('interrupted', 'r4') }],
+      ['c-assistant', { projectId: null, activity: activity('running', 'r5') }],
+    ]);
+
+    const summaries = summarizeProjectConversationRunStatuses(entries, fresh, 'c-active-int');
+    expect(summaries.get('p1')).toEqual({ status: 'awaiting-approval', count: 1 });
+    expect(summaries.has('p2')).toBe(false);
+    expect(summaries.get('p3')).toEqual({ status: 'interrupted', count: 1 });
   });
 });

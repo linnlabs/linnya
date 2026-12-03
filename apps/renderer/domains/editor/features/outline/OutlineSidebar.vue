@@ -1,90 +1,88 @@
 <template>
-  <Teleport to="body">
-    <aside
-      ref="asideRef"
-      class="outline-sidebar"
-      :style="outlineSidebarStyle"
-      :class="{
-        'is-visible': shouldShowOutlinePanel,
-        'outline-collapsed': !shouldShowOutlinePanel,
-        'fade-in': shouldShowOutlinePanel,
-        'outline-sidebar--margin-docked': isMarginDocked,
-        overlay: shouldShowOutlinePanel && !isMarginDocked,
-        'is-large-outline': isLargeOutline
-      }"
-      @mouseenter="setPanelHovered(true)"
-      @mouseleave="setPanelHovered(false)"
-      @focusin="setPanelFocused(true)"
-      @focusout="handlePanelFocusOut"
-      @scroll.passive="handleOutlineScroll"
+  <aside
+    ref="asideRef"
+    class="outline-sidebar"
+    :style="outlineSidebarStyle"
+    :class="{
+      'is-visible': shouldShowOutlinePanel,
+      'outline-collapsed': !shouldShowOutlinePanel,
+      'fade-in': shouldShowOutlinePanel,
+      'outline-sidebar--margin-docked': isMarginDocked,
+      overlay: shouldShowOutlinePanel && !isMarginDocked,
+      'is-large-outline': isLargeOutline
+    }"
+    @mouseenter="setPanelHovered(true)"
+    @mouseleave="setPanelHovered(false)"
+    @focusin="setPanelFocused(true)"
+    @focusout="handlePanelFocusOut"
+    @scroll.passive="handleOutlineScroll"
+  >
+    <div class="outline-sidebar__header">
+      <span class="outline-sidebar__title">{{ editorMessage('editor.outline.title') }}</span>
+      <IconButton
+        class="outline-sidebar__pin"
+        size="xs"
+        :active="uiStore.outlineVisible"
+        :label="uiStore.outlineVisible ? editorMessage('editor.outline.unpin') : editorMessage('editor.outline.pin')"
+        @click="handlePinClick"
+      >
+        <PinIcon />
+      </IconButton>
+    </div>
+    <!-- 小目录保留原有过渡；大目录走窗口化渲染，避免 transition-group 一次性挂载大量节点。 -->
+    <transition-group
+      v-if="shouldRenderAnimatedOutline"
+      name="fade"
+      tag="ul"
+      class="outline-list"
+      appear
+      @before-leave="onBeforeLeave"
+      @after-leave="onAfterLeave"
+      @before-enter="onBeforeEnter"
+      @after-enter="onAfterEnter"
     >
-      <div class="outline-sidebar__header">
-        <span class="outline-sidebar__title">{{ editorMessage('editor.outline.title') }}</span>
-        <IconButton
-          class="outline-sidebar__pin"
-          size="xs"
-          :active="uiStore.outlineVisible"
-          :label="uiStore.outlineVisible ? editorMessage('editor.outline.unpin') : editorMessage('editor.outline.pin')"
-          @click="handlePinClick"
-        >
-          <PinIcon />
-        </IconButton>
-      </div>
-      <!-- 小目录保留原有过渡；大目录走窗口化渲染，避免 transition-group 一次性挂载大量节点。 -->
-      <transition-group
-        v-if="shouldRenderAnimatedOutline"
-        name="fade"
-        tag="ul"
-        class="outline-list"
-        appear
-        @before-leave="onBeforeLeave"
-        @after-leave="onAfterLeave"
-        @before-enter="onBeforeEnter"
-        @after-enter="onAfterEnter"
-      >
-        <OutlineItem
-          v-for="item in visibleOutlineList"
-          :key="item.id"
-          :item="item"
-          :navigate-to-heading="navigateToHeading"
-          :handle-toggle-collapse="handleToggleCollapse"
-          :is-collapsed="collapsedItems.has(item.id)"
-          :has-actual-children="item.hasActualChildren"
-          :is-active="item.id === activeHeadingId"
-          :data-id="item.id"
-        />
-      </transition-group>
+      <OutlineItem
+        v-for="item in visibleOutlineList"
+        :key="item.id"
+        :item="item"
+        :navigate-to-heading="navigateToHeading"
+        :handle-toggle-collapse="handleToggleCollapse"
+        :is-collapsed="collapsedItems.has(item.id)"
+        :has-actual-children="item.hasActualChildren"
+        :is-active="item.id === activeHeadingId"
+        :data-id="item.id"
+      />
+    </transition-group>
 
-      <ul
-        v-else-if="shouldRenderVirtualOutline"
-        class="outline-list outline-list-virtual"
-      >
-        <li
-          v-if="virtualOutlineWindow.beforeHeight > 0"
-          class="outline-virtual-spacer"
-          :style="{ height: `${virtualOutlineWindow.beforeHeight}px` }"
-          aria-hidden="true"
-        />
-        <OutlineItem
-          v-for="item in virtualOutlineWindow.items"
-          :key="item.id"
-          :item="item"
-          :navigate-to-heading="navigateToHeading"
-          :handle-toggle-collapse="handleToggleCollapse"
-          :is-collapsed="collapsedItems.has(item.id)"
-          :has-actual-children="item.hasActualChildren"
-          :is-active="item.id === activeHeadingId"
-          :data-id="item.id"
-        />
-        <li
-          v-if="virtualOutlineWindow.afterHeight > 0"
-          class="outline-virtual-spacer"
-          :style="{ height: `${virtualOutlineWindow.afterHeight}px` }"
-          aria-hidden="true"
-        />
-      </ul>
-    </aside>
-  </Teleport>
+    <ul
+      v-else-if="shouldRenderVirtualOutline"
+      class="outline-list outline-list-virtual"
+    >
+      <li
+        v-if="virtualOutlineWindow.beforeHeight > 0"
+        class="outline-virtual-spacer"
+        :style="{ height: `${virtualOutlineWindow.beforeHeight}px` }"
+        aria-hidden="true"
+      />
+      <OutlineItem
+        v-for="item in virtualOutlineWindow.items"
+        :key="item.id"
+        :item="item"
+        :navigate-to-heading="navigateToHeading"
+        :handle-toggle-collapse="handleToggleCollapse"
+        :is-collapsed="collapsedItems.has(item.id)"
+        :has-actual-children="item.hasActualChildren"
+        :is-active="item.id === activeHeadingId"
+        :data-id="item.id"
+      />
+      <li
+        v-if="virtualOutlineWindow.afterHeight > 0"
+        class="outline-virtual-spacer"
+        :style="{ height: `${virtualOutlineWindow.afterHeight}px` }"
+        aria-hidden="true"
+      />
+    </ul>
+  </aside>
 </template>
 
 <script>
@@ -124,7 +122,6 @@ const { editorMessage } = useEditorLocalization();
 const {
   hasHeadings: outlineHasHeadings,
   outlinePreviewVisible,
-  outlineHostLeft,
   outlineHostTop,
   outlineHostHeight,
   outlineHostGeometryReady,
@@ -216,20 +213,23 @@ const outlinePanelHeight = computed(() => estimateOutlinePanelHeight({
   maxPanelHeight: outlinePanelMaxHeight.value,
 }));
 const outlineSidebarStyle = computed(() => ({
-  left: `${outlineHostLeft.value + OUTLINE_LEFT_GAP}px`,
-  top: `${calculateOutlinePanelTop({
-    hostTop: outlineHostTop.value,
-    hostHeight: outlineHostHeight.value,
-    viewportHeight: outlineFloatingViewportHeight.value,
-    edgeGap: OUTLINE_FLOATING_EDGE_GAP,
-    anchorTop: outlineTriggerTop.value,
-    anchorHeight: OUTLINE_TRIGGER_HEIGHT,
-    itemCount: outlinePanelGeometryItemCount.value,
-    itemHeight: OUTLINE_VIRTUAL_ITEM_HEIGHT,
-    listVerticalPadding: OUTLINE_LIST_VERTICAL_PADDING,
-    minPanelHeight: OUTLINE_PANEL_MIN_HEIGHT,
-    maxPanelHeight: outlinePanelMaxHeight.value,
-  })}px`,
+  left: `${OUTLINE_LEFT_GAP}px`,
+  top: `${Math.max(
+    0,
+    calculateOutlinePanelTop({
+      hostTop: outlineHostTop.value,
+      hostHeight: outlineHostHeight.value,
+      viewportHeight: outlineFloatingViewportHeight.value,
+      edgeGap: OUTLINE_FLOATING_EDGE_GAP,
+      anchorTop: outlineTriggerTop.value,
+      anchorHeight: OUTLINE_TRIGGER_HEIGHT,
+      itemCount: outlinePanelGeometryItemCount.value,
+      itemHeight: OUTLINE_VIRTUAL_ITEM_HEIGHT,
+      listVerticalPadding: OUTLINE_LIST_VERTICAL_PADDING,
+      minPanelHeight: OUTLINE_PANEL_MIN_HEIGHT,
+      maxPanelHeight: outlinePanelMaxHeight.value,
+    }) - outlineHostTop.value,
+  )}px`,
   // 中文说明：关闭时列表会立刻清空，max-height 只能限制上限，不能阻止外壳掉回 min-height。
   // 因此淡出阶段要临时锁住实际 height，避免出现 100px 矮面板闪一下。
   height: shouldShowOutlinePanel.value || lastVisibleOutlineItemCount.value === 0

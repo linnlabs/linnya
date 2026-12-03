@@ -20,6 +20,8 @@
     :class="{
       'file-dropdown-is-open': uiStore.isFileDropdownOpen,
       'block-hover-enabled': editorDocumentSettings.blockHoverEnabled,
+      'app-layout--sidebar-animating': isSidebarAnimating,
+      'app-layout--workspace-stage': isWorkspaceStageActive,
     }"
   >
     <!-- 头部导航栏 -->
@@ -37,6 +39,7 @@
         class="content-area" 
         :style="contentAreaStyle" 
         @transitionend="emitSidebarTransitionEnd"
+        @transitioncancel="emitSidebarTransitionEnd"
       >
         <!-- 后台服务停止、重启或卡住时的全局说明 -->
         <BackendHealthStrip />
@@ -185,7 +188,7 @@ useThemeManager();
 useFontSmoothingManager();
 useStartupNavigationScope();
 useSidebarSelectionVisibility();
-const { emitSidebarTransitionEnd } = useSidebarAnimationEvents();
+const { isSidebarAnimating, emitSidebarTransitionEnd } = useSidebarAnimationEvents();
 const { contentAreaStyle } = useContentAreaStyle();
 
 // 启动时初始化逻辑

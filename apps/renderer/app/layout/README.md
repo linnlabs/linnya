@@ -277,7 +277,7 @@ surface 或 DOM；返回行为仍归 `ConversationHost` 的精确消息锚点导
 
 对话 pane 的最小宽度为 `360px`，文档 pane 的最小宽度为 `480px`。两者都没有固定最大宽度；右 pane 在当前窗口里的动态上限，只用于给主 pane 留出对应的最小宽度。窗口无法同时容纳两个最小 pane 时，右 pane 保持挂载但暂不占位，窗口恢复后自动重新出现。
 
-几何计算优先使用 `WorkspaceStage` 的 `ResizeObserver` 实测宽度。侧栏展开、收起和拖拽过程中，Header 与内容 pane 必须逐帧消费这一个测量结果，不能分别使用目标 sidebar 宽度推算。
+几何计算优先使用 `WorkspaceStage` 的 `ResizeObserver` 实测宽度。侧栏展开、收起和拖拽过程中，Header 与内容 pane 必须逐帧消费这一个测量结果，不能分别使用目标 sidebar 宽度推算；左侧栏过渡期间由 `.content-area` 的 `margin-left` 提供唯一过渡源，右栏外框与 Header 不叠加二次宽度过渡。
 
 `DocumentPane` 拥有文档窗格底部这块区域。Markdown 命令条贴底居中；命令条显示时，`DocumentPane` 实测它的高度，在 `.document-pane__body` 上给出 `--document-pane-bottom-reserve`（贴底距离 + 命令条高度 + 间隔）。其它悬浮在窗格底部的条（如编辑器的文档级修订工具条）至少离底这么多，叠在命令条上方，不能各自写死离底距离而互相遮挡按钮；不在文档窗格里时这个变量不存在，按各自默认距离。
 

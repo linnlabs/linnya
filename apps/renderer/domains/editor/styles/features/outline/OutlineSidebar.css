@@ -54,7 +54,7 @@
 }
 
 .outline-sidebar {
-  position: fixed;
+  position: absolute;
   z-index: var(--linnya-ui-layer-floating-panel);
   box-sizing: border-box;
   contain: layout style;

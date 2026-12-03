@@ -19,6 +19,12 @@
   flex-direction: column;
 }
 
+.workspace-sidebar .sidebar-project-virtual-spacer {
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+}
+
 .workspace-sidebar .sidebar-project-group .project-row {
   --workspace-sidebar-row-margin-left: 0px;
   --workspace-sidebar-row-margin-right: 0px;

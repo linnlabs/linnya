@@ -972,11 +972,6 @@
       "count": 2
     }
   },
-  "apps/renderer/domains/editor/features/outline/OutlineToggleButton.vue": {
-    "no-restricted-properties": {
-      "count": 2
-    }
-  },
   "apps/renderer/domains/editor/features/table-ai-mode/functions/waitForTableDocumentChange.ts": {
     "no-restricted-globals": {
       "count": 1

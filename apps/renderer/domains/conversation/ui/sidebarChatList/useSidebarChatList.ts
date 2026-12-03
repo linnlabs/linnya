@@ -12,6 +12,7 @@ import {
   createPointAnchor,
   resolveIconButtonElement,
   useAnchoredPosition,
+  useModalPresence,
   type AnchoredAnchor,
 } from '@linnya/renderer-ui';
 import { useAssistantStore } from '../../store/assistantStore';
@@ -363,12 +364,16 @@ export function useSidebarChatList(
     );
   };
 
+  const MORE_MENU_PLACEMENT = { gap: 4 } as const;
+  const CONTEXT_MENU_PLACEMENT = { gap: 0 } as const;
+
   const activeMenuConversation = computed(() => {
     if (!activeMenuConversationId.value) return null;
     return conversations.value.find(conversation => (
       conversation.conversation_id === activeMenuConversationId.value
     )) ?? null;
   });
+  const moreMenuPresence = useModalPresence(activeMenuConversation);
 
   const activeMenuButtonRef = computed(() => {
     if (!activeMenuConversationId.value) return null;
@@ -379,17 +384,17 @@ export function useSidebarChatList(
     anchor: activeMenuButtonRef,
     floating: menuDropdownRef,
     open: () => activeMenuConversationId.value !== null,
-    placement: { gap: 4 },
+    placement: MORE_MENU_PLACEMENT,
   });
   const { style: contextMenuDropdownStyle } = useAnchoredPosition({
     anchor: contextMenuAnchor,
     floating: contextMenuDropdownRef,
     open: () => contextMenuConversationId.value !== null,
-    placement: { gap: 0 },
+    placement: CONTEXT_MENU_PLACEMENT,
   });
 
   const activeMenuOptions = computed(() => (
-    buildChatMenuOptions(activeMenuConversation.value, conversationMessage)
+    buildChatMenuOptions(activeMenuConversation.value ?? moreMenuPresence.retained.value, conversationMessage)
   ));
 
   const formatListTime = (timestamp: number | null | undefined): string => historyTime(timestamp);

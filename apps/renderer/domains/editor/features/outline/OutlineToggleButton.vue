@@ -1,39 +1,34 @@
 <template>
-  <span
-    ref="hostAnchorRef"
-    class="outline-geometry-anchor"
-    aria-hidden="true"
-  />
-  <Teleport to="body">
-    <button
-      v-show="outlineHasHeadings && outlineHostGeometryReady"
-      class="outline-toggle-button"
-      type="button"
-      :aria-expanded="isOutlineExpanded"
-      :aria-label="outlineHandleLabel"
-      :style="toggleStyle"
-      :class="{
-        'fade-in': outlineReady,
-        'is-previewed': isOutlineExpanded,
-        'is-active': uiStore.outlineVisible,
-        'is-pinned': uiStore.outlineVisible,
-      }"
-      @mouseenter="handleTriggerMouseEnter"
-      @mouseleave="scheduleTriggerMouseLeave"
-      @focus="setHandleFocused(true)"
-      @blur="setHandleFocused(false)"
-      @click="handleTriggerClick"
-    >
-      <span
-        class="outline-rail-trigger__thumb"
-        aria-hidden="true"
-      />
-    </button>
-  </Teleport>
+  <button
+    ref="toggleButtonRef"
+    v-show="outlineHasHeadings && outlineHostGeometryReady"
+    class="outline-toggle-button"
+    type="button"
+    :aria-expanded="isOutlineExpanded"
+    :aria-label="outlineHandleLabel"
+    :style="toggleStyle"
+    :class="{
+      'fade-in': outlineReady,
+      'is-previewed': isOutlineExpanded,
+      'is-active': uiStore.outlineVisible,
+      'is-pinned': uiStore.outlineVisible,
+    }"
+    @mouseenter="handleTriggerMouseEnter"
+    @mouseleave="scheduleTriggerMouseLeave"
+    @focus="setHandleFocused(true)"
+    @blur="setHandleFocused(false)"
+    @click="handleTriggerClick"
+  >
+    <span
+      class="outline-rail-trigger__thumb"
+      aria-hidden="true"
+    />
+  </button>
 </template>
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useFrameBatch, useTimer } from '@linnya/renderer-ui';
 import { useUIStore } from '../../../../shared/stores/ui';
 import { useOutlineRuntimeState } from './store/useOutlineRuntimeState';
 import { calculateOutlineTriggerTop } from './functions/outlineFloatingGeometry';
@@ -45,7 +40,6 @@ const {
   hasHeadings: outlineHasHeadings,
   outlineReady,
   outlinePreviewVisible,
-  outlineHostLeft,
   outlineHostTop,
   outlineHostHeight,
   outlineHostGeometryReady,
@@ -59,21 +53,22 @@ const {
 const OUTLINE_TRIGGER_HEIGHT = 104;
 const OUTLINE_FLOATING_EDGE_GAP = 16;
 
-const hostAnchorRef = ref(null);
+const toggleButtonRef = ref(null);
 const isOutlineExpanded = computed(() => uiStore.outlineVisible || outlinePreviewVisible.value);
+const triggerLeaveTimer = useTimer();
 let hostResizeObserver = null;
-let geometryRafId = 0;
-let triggerLeaveTimeoutId = 0;
 
 const toggleStyle = computed(() => ({
-  left: `${outlineHostLeft.value}px`,
-  top: `${calculateOutlineTriggerTop({
-    hostTop: outlineHostTop.value,
-    hostHeight: outlineHostHeight.value,
-    viewportHeight: globalThis.innerHeight,
-    edgeGap: OUTLINE_FLOATING_EDGE_GAP,
-    triggerHeight: OUTLINE_TRIGGER_HEIGHT,
-  })}px`,
+  top: `${Math.max(
+    0,
+    calculateOutlineTriggerTop({
+      hostTop: outlineHostTop.value,
+      hostHeight: outlineHostHeight.value,
+      viewportHeight: globalThis.innerHeight,
+      edgeGap: OUTLINE_FLOATING_EDGE_GAP,
+      triggerHeight: OUTLINE_TRIGGER_HEIGHT,
+    }) - outlineHostTop.value,
+  )}px`,
 }));
 
 const outlineHandleLabel = computed(() => {
@@ -84,35 +79,26 @@ const outlineHandleLabel = computed(() => {
 });
 
 const resolveOutlineHostElement = () => {
-  const anchor = hostAnchorRef.value;
-  if (!anchor) return null;
+  const button = toggleButtonRef.value;
+  if (!button) return null;
 
-  // 中文说明：这里的“窗口”指当前文档 pane，不是整个 Electron app。
-  // 目录视觉层 Teleport 到 body 以避开 transform/fixed 的浏览器定位陷阱，
-  // 但坐标必须回读当前文件窗口的左边界。
+  // 中文说明：目录竖条与面板直接挂在当前文档 pane（.document-pane__body）内，
+  // 水平坐标由原生 CSS left: 0 跟随文档窗格丝滑移动；这里测量窗格高度与正文左留白。
   return (
-    anchor.closest('.document-pane__body') ||
-    anchor.closest('.document-pane') ||
-    anchor.parentElement
+    button.closest('.document-pane__body') ||
+    button.closest('.document-pane') ||
+    button.parentElement
   );
 };
 
-const clearTriggerLeaveTimeout = () => {
-  if (triggerLeaveTimeoutId === 0) return;
-  globalThis.clearTimeout(triggerLeaveTimeoutId);
-  triggerLeaveTimeoutId = 0;
-};
-
 const handleTriggerMouseEnter = () => {
-  clearTriggerLeaveTimeout();
+  triggerLeaveTimer.cancel();
   setHandleHovered(true);
 };
 
 const scheduleTriggerMouseLeave = () => {
-  clearTriggerLeaveTimeout();
   // 中文说明：给鼠标从竖条移动到目录面板留一点时间，避免预览层在边界处闪关。
-  triggerLeaveTimeoutId = globalThis.setTimeout(() => {
-    triggerLeaveTimeoutId = 0;
+  triggerLeaveTimer.start(() => {
     setHandleHovered(false);
   }, 140);
 };
@@ -129,44 +115,42 @@ const handleTriggerClick = () => {
   }
 };
 
-const updateHostGeometry = () => {
-  if (geometryRafId !== 0) {
-    globalThis.cancelAnimationFrame(geometryRafId);
+const measureHostGeometryNow = () => {
+  const hostElement = resolveOutlineHostElement();
+  if (!hostElement) {
+    resetHostGeometry();
+    return;
   }
 
-  geometryRafId = globalThis.requestAnimationFrame(() => {
-    geometryRafId = 0;
-    const hostElement = resolveOutlineHostElement();
-    if (!hostElement) {
-      resetHostGeometry();
-      return;
-    }
-
-    const rect = hostElement.getBoundingClientRect();
-    const rootBlocks = Array.from(hostElement.querySelectorAll('.ProseMirror .root-block'));
-    const sampleBlock = rootBlocks.find(block => !block.querySelector('table[data-table-wide="true"]')) ?? rootBlocks[0] ?? null;
-    const contentLeftOffset = sampleBlock
-      ? Math.max(0, Math.round(sampleBlock.getBoundingClientRect().left - rect.left))
-      : 0;
-    setHostGeometry({
-      left: Math.max(0, Math.round(rect.left)),
-      top: Math.max(0, Math.round(rect.top)),
-      width: Math.max(0, Math.round(rect.width)),
-      height: Math.max(0, Math.round(rect.height)),
-      contentLeftOffset,
-    });
+  const rect = hostElement.getBoundingClientRect();
+  const rootBlocks = Array.from(hostElement.querySelectorAll('.ProseMirror .root-block'));
+  const sampleBlock = rootBlocks.find(block => !block.querySelector('table[data-table-wide="true"]')) ?? rootBlocks[0] ?? null;
+  const contentLeftOffset = sampleBlock
+    ? Math.max(0, Math.round(sampleBlock.getBoundingClientRect().left - rect.left))
+    : 0;
+  setHostGeometry({
+    left: Math.max(0, Math.round(rect.left)),
+    top: Math.max(0, Math.round(rect.top)),
+    width: Math.max(0, Math.round(rect.width)),
+    height: Math.max(0, Math.round(rect.height)),
+    contentLeftOffset,
   });
+};
+
+const hostGeometryBatch = useFrameBatch(measureHostGeometryNow);
+const updateHostGeometry = () => {
+  hostGeometryBatch.request();
 };
 
 watch(outlineReady, (ready) => {
   if (ready) {
-    void nextTick(updateHostGeometry);
+    void nextTick(measureHostGeometryNow);
   }
 });
 
 onMounted(async () => {
   await nextTick();
-  updateHostGeometry();
+  measureHostGeometryNow();
 
   const hostElement = resolveOutlineHostElement();
   if (hostElement && typeof globalThis.ResizeObserver !== 'undefined') {
@@ -180,18 +164,14 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
-  clearTriggerLeaveTimeout();
-  if (geometryRafId !== 0) {
-    globalThis.cancelAnimationFrame(geometryRafId);
-    geometryRafId = 0;
-  }
+  triggerLeaveTimer.cancel();
+  hostGeometryBatch.cancel();
   hostResizeObserver?.disconnect();
   globalThis.removeEventListener('resize', updateHostGeometry);
   globalThis.removeEventListener('pointerup', updateHostGeometry);
-  globalThis.document?.removeEventListener('transitionend', updateHostGeometry, true);
+  globalThis.document?.addEventListener('transitionend', updateHostGeometry, true);
   setHandleHovered(false);
   setHandleFocused(false);
   resetHostGeometry();
 });
-
 </script>
