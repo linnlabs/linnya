@@ -1,5 +1,5 @@
 <template>
-  <v-layer
+  <component :is="props.embedded ? 'v-group' : 'v-layer'"
     :__use-strict-mode="true"
     :config="layerConfig"
   >
@@ -20,7 +20,7 @@
         :config="bgImageConfig"
       />
     </v-group>
-  </v-layer>
+  </component>
 </template>
 
 <script setup lang="ts">
@@ -33,6 +33,7 @@ import {
 } from '../../../../features/konvaPreview';
 
 const props = defineProps<{
+  embedded?: boolean;
   background: SlideBackgroundModel;
   imageResource: LoadedRenderImage | null;
   logicalSize: { width: number; height: number };

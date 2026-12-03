@@ -14,6 +14,7 @@ import {
   buildInnerTextNode,
   buildMaskedImageShapeConfig,
   resolveRenderImageMask,
+  buildShapeBackdropConfig,
   buildShapeGroupConfig,
   buildShapeRenderInstruction,
   buildTableBackgroundConfig,
@@ -249,6 +250,7 @@ function createTextNode(
 
 function createShapeNode(node: ShapeRenderNode): KonvaGroupNode {
   const group = new Group(buildShapeGroupConfig(node));
+  if (node.backdrop) group.add(new Rect(buildShapeBackdropConfig(node)));
   group.add(createShapePrimitiveNode(buildShapeRenderInstruction(node)));
 
   if (node.innerText) {

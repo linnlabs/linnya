@@ -6,7 +6,7 @@
       :config="stageConfig"
     >
       <!-- 背景层：不接受交互 -->
-      <SlideBackgroundLayer
+      <SlideBackgroundLayer v-if="!hasBackdrop"
         :background="props.slideRender.background"
         :image-resource="backgroundImageResource"
         :logical-size="logicalSize"
@@ -23,7 +23,11 @@
         :preview-translations="props.previewTranslations"
         :hidden-text-element-ids="props.hiddenTextElementIds"
         :manual-visual-previews="props.manualVisualPreviews"
-      />
+      >
+        <SlideBackgroundLayer v-if="hasBackdrop" embedded
+          :background="props.slideRender.background" :image-resource="backgroundImageResource"
+          :logical-size="logicalSize" :transform="contentTransform" />
+      </SlideContentLayer>
 
       <PendingInsertionLayer
         :insertions="props.pendingInsertions ?? []"
@@ -88,6 +92,8 @@ const props = defineProps<{
   manualVisualPreviews?: readonly ManualEditingVisualPreview[];
 }>();
 
+// 卡片读取已绘制的同层像素；异步背景图更新也会触发该层整页重绘。
+const hasBackdrop = computed(() => props.slideRender.elements.some(node => node.kind === 'shape' && node.backdrop));
 const backgroundImageResource = computed(() => (
   props.imageResources.get(SLIDE_BACKGROUND_IMAGE_RESOURCE_KEY) ?? null
 ));

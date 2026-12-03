@@ -1,3 +1,4 @@
+import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
 import type { DeckSpec, TemplateSpec, TemplateSummary } from '@plugin/slides/shared';
 import type { SlidesDocumentBuildState } from '@plugin/slides/shared/documentSource';
 import type { DocumentVersionSummary } from '@app/schemas';
@@ -25,6 +26,7 @@ interface PresentationCommitBaseOptions {
   readonly baseRevision: number;
   readonly authorId?: string;
   readonly origin: Exclude<PresentationRevisionOrigin, 'create'>;
+  readonly recordDocumentChange?: BackendPluginDocumentChangeRecorder;
   readonly restoredFrom?: DocumentVersionSummary['restoredFrom'];
   /** 人工编辑必须在最终提交事务确认没有绑定当前 base 的 draft。 */
   readonly expectedDraftState?: 'absent';

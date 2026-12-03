@@ -5,6 +5,7 @@ import {
   type DocumentRetainedHistorySnapshot,
   type DocumentVersionTarget,
 } from '@plugin/backend/documentVersionDiff';
+import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
 import type { DocumentVersionRestoreRequest, DocumentVersionSummary } from '@app/schemas';
 import type { DocumentDiffVersionEntry } from '@app/schemas/document-version-diff';
 import type { SlidesManualEditExpectedBase, DeckSpec, PresentationRenderModel } from '@plugin/slides/shared';
@@ -137,7 +138,7 @@ export class PresentationHistoryRuntime {
     });
   }
 
-  restore(request: DocumentVersionRestoreRequest): Promise<DocumentVersionSummary> {
+  restore(request: DocumentVersionRestoreRequest, recordDocumentChange?: BackendPluginDocumentChangeRecorder): Promise<DocumentVersionSummary> {
     return this.deps.scope.run(request.documentId, async () => {
       const current = await this.deps.documents.getPresentation(request.documentId);
       if (!current) throw new DocumentHistoryError('document_not_found');
@@ -149,7 +150,7 @@ export class PresentationHistoryRuntime {
       try {
         const result = await this.deps.documents.commitPresentation(request.documentId, deck, {
           pptxBuffer, deckSource: source, baseRevisionId: current.currentRevisionId,
-          baseRevision: current.currentRevision, origin: 'restore',
+          baseRevision: current.currentRevision, origin: 'restore', recordDocumentChange,
           restoredFrom: { versionId: version.versionId, createdAt: version.createdAt },
         });
         return this.requireVersion(request.documentId, result.revisionId);

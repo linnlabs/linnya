@@ -2,6 +2,7 @@ import {
   DocumentVersionListSchema, DocumentVersionSummarySchema,
   type DocumentVersionRestoreRequest, type DocumentHistoryListResponse, type DocumentHistoryRestoreResponse,
 } from '@app/schemas';
+import type { BackendPluginDocumentChangeRecorder } from '@linnya/plugin-host-contract/backend/documentChange';
 import type { DocumentHistoryCapability } from '@linnya/plugin-host-contract/backend/documentHistory';
 import { DocumentHistoryError } from '../definitions/documentHistoryError';
 import type { PluginToolContext } from '@linnya/plugin-host-contract/backend/toolRuntime';
@@ -24,9 +25,9 @@ export function createDocumentHistoryOperations(dependencies: {
         return { success: true, recent: [...selection.recent], earlier: [...selection.earlier] };
       } catch (error) { return failure(error, 'history_unavailable'); }
     },
-    async restore(request: DocumentVersionRestoreRequest): Promise<DocumentHistoryRestoreResponse> {
+    async restore(request: DocumentVersionRestoreRequest, recordDocumentChange?: BackendPluginDocumentChangeRecorder): Promise<DocumentHistoryRestoreResponse> {
       try {
-        const current = await dependencies.resolve(request.documentId).restore({ ...request, context: dependencies.context });
+        const current = await dependencies.resolve(request.documentId).restore({ ...request, context: dependencies.context }, recordDocumentChange);
         return { success: true, current: DocumentVersionSummarySchema.parse(current) };
       } catch (error) { return failure(error, 'restore_failed'); }
     },

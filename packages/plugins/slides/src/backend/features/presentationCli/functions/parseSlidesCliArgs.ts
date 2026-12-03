@@ -33,6 +33,9 @@ Render options:
   --output <directory>    Standalone output root for JPEG review images
   --width <pixels>        CSS viewport width (default: 1600)
   --pixel-ratio <number>  Raster pixel ratio (default: 1)
+  --sheet                  Include a contact sheet of the selected pages
+  --columns <1-12>        Sheet columns (default: 3); implies --sheet
+  --grid                  Add inch rulers and grid lines to the sheet; implies --sheet
   --overwrite             Replace selected files in a standalone output directory
 
 Export:
@@ -128,6 +131,8 @@ export function parseSlidesCliArgs(
     if (!isSlideRasterSquareEnvelopeWithinBudget({ viewportWidthPx, pixelRatio })) {
       throw usageError('--width and --pixel-ratio exceed the screenshot pixel budget');
     }
+    const columns = readBoundedPositiveInteger(parsed.values.columns, '--columns', 3, 12);
+    const withSheet = parsed.values.sheet || parsed.values.grid || parsed.values.columns !== undefined;
     const command: SlidesCliCommand = {
       kind: 'render',
       format: readOutputFormat(parsed.values.format),
@@ -138,6 +143,7 @@ export function parseSlidesCliArgs(
       presentationId,
       request: {
         selection,
+        ...(withSheet && { contactSheet: { columns, grid: parsed.values.grid === true } }),
         profile: {
           id: 'slides-cli-agent-review-v1',
           viewportWidthPx,
@@ -160,9 +166,9 @@ export function parseSlidesCliArgs(
     parsed.values.output !== undefined
     || parsed.values.width !== undefined
     || parsed.values['pixel-ratio'] !== undefined
-    || parsed.values.overwrite === true
+    || parsed.values.overwrite === true || parsed.values.sheet || parsed.values.grid || parsed.values.columns !== undefined
   ) {
-    throw usageError('--output, --width, --pixel-ratio and --overwrite are render options');
+    throw usageError('--output, --width, --pixel-ratio, --overwrite, --sheet, --columns and --grid are render options');
   }
   const maxSlides = readOptionalPositiveInteger(parsed.values['max-slides'], '--max-slides');
   const focus = parseSourceRanges(parsed.values['source-range']);
@@ -292,6 +298,9 @@ function parseCommandOptions(args: readonly string[]) {
       width: { type: 'string' },
       'pixel-ratio': { type: 'string' },
       overwrite: { type: 'boolean' },
+      sheet: { type: 'boolean' },
+      grid: { type: 'boolean' },
+      columns: { type: 'string' },
       'max-slides': { type: 'string' },
       'source-range': { type: 'string', multiple: true },
       heuristics: { type: 'boolean' },
@@ -338,6 +347,9 @@ function assertOnlyFontOptions(
     values.from,
     values.to,
     values.output,
+    values.columns,
+    values.sheet,
+    values.grid,
     values.width,
     values['pixel-ratio'],
     values['max-slides'],

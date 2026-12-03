@@ -1,3 +1,4 @@
+import { materializeShapeBackdrops } from './materializeShapeBackdrops';
 import { prepareShapeTextAutofit } from '../../../engine/text/prepareShapeTextAutofit';
 import type { DeckSpec } from '@plugin/slides/shared';
 import type {
@@ -44,13 +45,7 @@ export async function preparePresentationMaterialization(
   }
   await prefetchPptxImages(preparedDeckSpec);
   // 图片全部变成 data URI 之后、渲染 SVG 兜底图之前检查：超预算是作者能改的素材问题，尽早报。
-  const imageBudgetOverflow = describeImageBudgetOverflow(preparedDeckSpec);
-  if (imageBudgetOverflow !== null) {
-    throw new PresentationBuildFailureError(createPresentationBuildFailure({
-      code: 'slides.asset.image_budget_exceeded',
-      summary: imageBudgetOverflow,
-    }));
-  }
+  assertImageBudget(preparedDeckSpec);
 
   const svgAssets = ports.svgGraphicAssetResolver
     ? await resolveSvgGraphicAssets(
@@ -72,10 +67,22 @@ export async function preparePresentationMaterialization(
     )
     : [];
 
+  if (await materializeShapeBackdrops(preparedDeckSpec, svgAssets)) assertImageBudget(preparedDeckSpec);
+
   return {
     deckSpec: preparedDeckSpec,
     shapeTextAutofit: await prepareShapeTextAutofit(preparedDeckSpec),
     svgAssets: [...svgAssets.values()],
     svgFallbacks,
   };
+}
+
+function assertImageBudget(deck: DeckSpec): void {
+  const imageBudgetOverflow = describeImageBudgetOverflow(deck);
+  if (imageBudgetOverflow !== null) {
+    throw new PresentationBuildFailureError(createPresentationBuildFailure({
+      code: 'slides.asset.image_budget_exceeded',
+      summary: imageBudgetOverflow,
+    }));
+  }
 }

@@ -80,6 +80,8 @@ CLI 将 `sharp`、`better-sqlite3`、`fontkit`、Yoga、HarfBuzz、jieba 和 PDF
 - App 和独立命令检查缺失文稿时，返回 `slides.cli.presentation_unavailable`（exit 3）；查询失败与缺稿分别处理。
 - current draft 存在时，inspect/render 继续严格拒绝旧 compiled checkpoint，并返回 `slides.cli.unresolved_draft`（exit 3）。stderr 同时携带 draft 的稳定 `build_failure_code` 和 `read_file` → `edit_file/write_file` 恢复动作；旧短 error kind 只在只读 adapter 中映射，不能继续写入。
 
+`render --sheet` 同时返回 `contactSheet` JPEG 定位符，涵盖本次选中的页。`--columns 2` 设置列数（1–12，默认 3），`--grid` 在拼图页内标出真实英寸；两者均可单独开启拼图。页码沿用原稿，逐页 JPEG 不叠加网格。尺寸超出总像素预算时用 `--from/--to` 分批生成。
+
 ## Exit Code
 
 | code | 含义 |

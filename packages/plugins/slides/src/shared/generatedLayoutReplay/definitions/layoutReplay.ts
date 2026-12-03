@@ -1,3 +1,4 @@
+import { isTextBoxInsets, type TextBoxInsets } from '../../textLayout/definitions/contract';
 import * as z from 'zod';
 
 const finite = z.number().finite();
@@ -17,7 +18,7 @@ export const layoutReplayStyleSchema = z.object({
 }).strict();
 
 export const layoutReplayMeasurementSchema = z.object({ kind: z.literal('text'), content: z.string(), fontSizePt: finite,
-    lineSpacingMultiple: finite, letterSpacingPt: finite.optional(), intrinsicWidth: finite,
+    padding: z.custom<TextBoxInsets>(isTextBoxInsets).optional(), lineSpacingMultiple: finite, letterSpacingPt: finite.optional(), intrinsicWidth: finite,
     // 固有宽度 Text 在原编译中没有 measureFunc；手动设宽后才改为 word 测量。
     wrap: z.enum(['none', 'word']), explicitHeight: z.boolean(),
   }).strict();

@@ -36,6 +36,7 @@ export type PresentationScreenshotOutputTarget =
 
 export interface PresentationScreenshotRequest {
   readonly presentationId: string;
+  readonly contactSheet?: { readonly columns: number; readonly grid: boolean };
   readonly selection: PresentationScreenshotSelection;
   readonly profile: PresentationScreenshotProfileInput;
   readonly encoding: PresentationScreenshotEncoding;
@@ -64,6 +65,7 @@ export interface PresentationScreenshotSlide {
 
 export interface PresentationScreenshotResult {
   readonly presentation: PresentationScreenshotSourceIdentity;
+  readonly contactSheetPath?: string;
   readonly requestedSlideNumbers: readonly number[];
   readonly slides: readonly PresentationScreenshotSlide[];
 }

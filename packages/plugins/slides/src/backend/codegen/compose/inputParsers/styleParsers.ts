@@ -3,6 +3,7 @@
  * 依赖 typeGuards，不依赖 dataParsers / contentParsers。
  */
 
+import { isShapeBackdrop } from '@plugin/slides/shared/visual/shapeBackdrop';
 import type {
   Box,
   ImageVisualShadow,
@@ -154,6 +155,7 @@ export const KNOWN_SHAPE_STYLE_KEYS: readonly string[] = [
   'paint',
   'gradient',
   'border',
+  'backdrop',
   'borderRadius',
   'shadow',
   'opacity',
@@ -357,6 +359,10 @@ export function parseShapeStyle(value: unknown): Partial<ShapeStyle> | null {
       width: value.border.width,
       dash,
     };
+  }
+  if (value.backdrop !== undefined) {
+    if (!isShapeBackdrop(value.backdrop)) return null;
+    style.backdrop = value.backdrop;
   }
   if (value.borderRadius != null) {
     if (!isFiniteNumber(value.borderRadius)) return null;

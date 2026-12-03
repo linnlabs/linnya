@@ -3,7 +3,6 @@ import type { BackendHealthMessageKey } from './backendHealthMessages';
 
 export const BACKEND_HEALTH_MESSAGE_FALLBACKS = {
   'backendHealth.restarting': '后台服务意外停止，正在重新启动…',
-  'backendHealth.recovered': '已恢复。中断的对话在侧栏标了红点，可以接着做。',
   'backendHealth.stopped': '后台服务反复停止，已暂停自动重启。',
   'backendHealth.unresponsive': '后台服务 15 秒没有响应，可能正在处理大量内容。',
   'backendHealth.actions.restart': '重新启动',
@@ -20,7 +19,6 @@ export const BACKEND_HEALTH_MESSAGE_CATALOG: MessageCatalogContribution = {
     'zh-CN': BACKEND_HEALTH_MESSAGE_FALLBACKS,
     'en-US': {
       'backendHealth.restarting': 'The background service stopped unexpectedly. Restarting…',
-      'backendHealth.recovered': 'Recovered. Interrupted conversations are marked with a red dot in the sidebar and can be continued.',
       'backendHealth.stopped': 'The background service keeps stopping, so automatic restart is paused.',
       'backendHealth.unresponsive': 'The background service has not responded for 15 seconds. It may be busy with a lot of content.',
       'backendHealth.actions.restart': 'Restart',

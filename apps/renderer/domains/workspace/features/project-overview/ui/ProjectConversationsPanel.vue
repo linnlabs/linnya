@@ -186,9 +186,7 @@
         <div class="project-conversations__detail-head">
           <InlineTextInput
             v-if="renamingId === selectedRow.conversation_id"
-            ref="renameInputRef"
             v-model="renameDraft"
-            :autofocus="false"
             class="project-conversations__rename"
             :aria-label="message('workspace.projectOverview.conversations.rename.label')"
             @commit="commitRename(selectedRow)"
@@ -641,7 +639,6 @@ const menuOptions = computed<CustomSelectOption<MenuAction>[]>(() => {
 });
 
 const renamingId = ref<string | null>(null);
-const renameInputRef = ref<InstanceType<typeof InlineTextInput> | null>(null);
 const renameDraft = ref('');
 const clearingId = ref<string | null>(null);
 
@@ -670,14 +667,9 @@ async function handleMenu(action: MenuAction): Promise<void> {
     case 'open': props.actions.open(row.conversation_id); return;
     case 'pin': await props.actions.setPinned(row.conversation_id, !row.is_pinned); return;
     case 'rename':
+      // 编辑框挂载即聚焦并全选；菜单收起时焦点已在框里，不会再还给“更多”按钮。
       renameDraft.value = titleText(row);
       renamingId.value = row.conversation_id;
-      // 菜单选中后在下一个宏任务里把焦点还给“更多”按钮；排在它之后再聚焦编辑框，否则编辑框一失焦就提交了。
-      await nextTick();
-      window.setTimeout(() => {
-        renameInputRef.value?.focus();
-        renameInputRef.value?.select();
-      }, 0);
       return;
     case 'clear': await clearWorkFiles(row); return;
     case 'delete': await props.actions.remove(row.conversation_id, titleText(row)); return;

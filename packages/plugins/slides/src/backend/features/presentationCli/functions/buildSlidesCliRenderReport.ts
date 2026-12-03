@@ -27,6 +27,7 @@ export function buildSlidesCliRenderReport(
       versionId: result.presentation.versionId,
       versionNumber: result.presentation.versionNumber,
     },
+    ...(result.contactSheetPath && { contactSheet: resolveSlideLocator(command, result.contactSheetPath) }),
     slides: result.slides.map((slide) => ({
       slideNumber: slide.slideNumber,
       locator: resolveSlideLocator(command, slide.relativePath),

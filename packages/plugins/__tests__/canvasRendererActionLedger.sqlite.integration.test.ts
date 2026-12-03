@@ -6,7 +6,9 @@ import {
   createCanvasDocumentRuntime,
   readCanvasSnapshot,
 } from '@plugin/canvas/backend-test-support';
-import { createCanvasPlainTextDocument, type CanvasAgentCommitResult } from '@plugin/canvas/shared';
+import { randomUUID } from 'node:crypto';
+import { DocumentHistoryListResponseSchema } from '@app/schemas';
+import { createCanvasPlainTextDocument, encodeCanvasHistorySession, type CanvasAgentCommitResult } from '@plugin/canvas/shared';
 import { CORE_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/core.schema';
 import { WORKSPACE_NODE_TEXT_SNAPSHOT_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/node-text-snapshot.schema';
 import { DOCUMENT_REFERENCE_SCHEMAS } from 'src/domains/document-references';
@@ -16,6 +18,7 @@ import { createSqliteActionLedger } from 'src/domains/action-ledger';
 import { createProjectLifecycle } from 'src/domains/projects';
 import { CONVERSATION_SCHEMAS } from 'src/app-hosts/linnya/adapters/persistence/event-store/conversation.schema';
 import { createBackendRendererRequestRegistry } from 'src/app-hosts/linnya/adapters/backend-renderer-requests';
+import { registerDocumentHistoryRequests } from 'src/app-hosts/linnya/adapters/backend-renderer-requests/orchestration/registerDocumentHistoryRequests';
 import { registerPluginInvokeRequest } from 'src/app-hosts/linnya/adapters/backend-renderer-requests/orchestration/registerPluginInvokeRequest';
 import { backendPluginRegistry } from 'src/app-hosts/linnya/plugin-registry/registry';
 import { platformBackendPlugin } from 'src/app-hosts/linnya/plugin-registry/builtin/platform.backend';
@@ -48,6 +51,7 @@ let next = 0;
 const registry = () => {
   const value = createBackendRendererRequestRegistry();
   registerPluginInvokeRequest(value, () => db);
+  registerDocumentHistoryRequests({ getDb: () => db }, value);
   return value;
 };
 let requests: ReturnType<typeof registry>;
@@ -146,6 +150,39 @@ describe('canvas edits from the Renderer in the action ledger', () => {
     ]);
     const [summary] = createSqliteActionLedger(db).summarizeProjectDocuments(projectId);
     expect(summary).toMatchObject({ documentId: canvasId, last: { actorKind: 'user' } });
+  });
+
+  it('records a history restore once with its actual revisions and rolls back if the ledger fails', async () => {
+    await invoke('canvas:read', { viewId: VIEW });
+    const currentId = async () => {
+      const list = DocumentHistoryListResponseSchema.parse(await requests.invoke('document-history:list', [{ documentId: canvasId }]));
+      if (!list.success) throw new Error(list.code);
+      return list.recent[0].versionId;
+    };
+    const targetId = await currentId();
+    await invoke('canvas:commit', { viewId: VIEW, requestId: 'add', operations: addCards(1) });
+    const beforeId = await currentId();
+    const request = { documentId: canvasId, versionId: targetId, expectedCurrentVersionId: beforeId,
+      clientSessionId: encodeCanvasHistorySession(VIEW, randomUUID()) };
+    const restore = () => requests.invoke('document-history:restore', [request]);
+
+    db.exec("CREATE TRIGGER ledger_down BEFORE INSERT ON action_ledger_entries BEGIN SELECT RAISE(ABORT, 'ledger down'); END");
+    expect(await restore()).toEqual({ success: false, code: 'restore_failed' });
+    expect(await currentId()).toBe(beforeId);
+    expect(readCanvasSnapshot(db, canvasId).elements).toHaveLength(1);
+    expect(entries()).toHaveLength(1);
+    db.exec('DROP TRIGGER ledger_down');
+
+    expect(await restore()).toMatchObject({ success: true });
+    const afterId = await currentId();
+    expect(afterId).not.toBe(beforeId);
+    expect(readCanvasSnapshot(db, canvasId).elements).toHaveLength(0);
+    expect(await restore()).toMatchObject({ success: true });
+    const stale = { ...request, clientSessionId: encodeCanvasHistorySession(VIEW, randomUUID()) };
+    expect(await requests.invoke('document-history:restore', [stale])).toEqual({ success: false, code: 'version_conflict' });
+    expect(await requests.invoke('document-history:restore', [{ ...stale, versionId: afterId, expectedCurrentVersionId: afterId }])).toMatchObject({ success: true });
+    expect(entries()).toHaveLength(2);
+    expect(entries()[1]).toMatchObject({ actor_kind: 'user', granularity: 'fine', document_type: 'canvas', before_ref: beforeId, after_ref: afterId });
   });
 
   it('records an approved Agent batch as executed by the user and authored by the run that staged it', async () => {

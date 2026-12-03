@@ -1,5 +1,6 @@
 <template>
   <v-layer :__use-strict-mode="true">
+    <slot />
     <v-group
       :__use-strict-mode="true"
       :config="transform"

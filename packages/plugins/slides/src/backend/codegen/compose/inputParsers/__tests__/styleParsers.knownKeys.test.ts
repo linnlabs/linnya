@@ -40,6 +40,7 @@ describe('styleParsers / 已知字段集与 parser 实际识别字段同步', ()
 
   it('parseShapeStyle 必须识别 KNOWN_SHAPE_STYLE_KEYS 列出的全部字段', () => {
     const probe: Record<string, unknown> = {
+      backdrop: { blur: 6 },
       fill: '#000000',
       paint: { type: 'solid', color: '#123456' },
       gradient: {

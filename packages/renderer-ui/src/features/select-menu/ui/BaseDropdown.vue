@@ -73,8 +73,6 @@ const {
   close: closeInternal,
 } = useDropdown({
   manualMode: props.manualMode,
-  // BaseDropdown 从一开始就拥有触发器和容器；无需沿用临时挂载的手动菜单延迟。
-  deferOutsideListener: false,
   containerRef,
   externalTriggerRef,
   dropdownRef: externalContentRef,

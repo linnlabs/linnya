@@ -16,7 +16,7 @@ import type { SvgGraphicElementSpec } from '../svgGraphic';
 import type { BrushArtworkSourceRef } from '../brushArtwork';
 import type { SlidesAuthoringObjectRef } from '../authoringEditing';
 import type { TextLineSpacing } from '../textLayout/definitions/lineSpacing';
-import type { TextWrapPolicy } from '../textLayout/definitions/contract';
+import type { TextBoxInsets, TextWrapPolicy } from '../textLayout/definitions/contract';
 import type { LayoutChartControls, LayoutChartSeriesInput, LayoutChartStyle, LayoutChartType } from '../flexComposeContract';
 import type {
   GradientPaint,
@@ -78,6 +78,7 @@ export interface ShapeShadow {
 
 /** 形状样式 */
 export interface ShapeStyle {
+  backdrop?: import('../flexComposeContract').LayoutShapeConfig['backdrop'];
   /** 当前统一填充合同。 */
   paint?: Paint;
   /** @deprecated 仅供旧 DeckSpec admission；新 deck.js 使用 shape.fill 输入后会归一化为 paint。 */
@@ -173,6 +174,7 @@ export type StructuredElement =
       type: 'title';
       content: string;
       textWrap?: TextWrapPolicy;
+      textPadding?: TextBoxInsets;
       style?: TextStyle;
       position: Box;
       _semanticNodeId?: string;
@@ -187,6 +189,7 @@ export type StructuredElement =
       type: 'text';
       content: string | FreeformInlineRun[];
       textWrap?: TextWrapPolicy;
+      textPadding?: TextBoxInsets;
       style?: TextStyle;
       position: Box;
       _semanticNodeId?: string;
@@ -374,6 +377,7 @@ export interface FreeformTextElement extends FreeformElementBase {
   type: 'text';
   content?: string | FreeformInlineRun[];
   textWrap?: TextWrapPolicy;
+  textPadding?: TextBoxInsets;
 }
 
 export interface FreeformShapeElement extends FreeformElementBase {

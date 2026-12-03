@@ -13,6 +13,7 @@ import {
   resolveHoverTooltipPosition,
 } from '../functions/hoverTooltipInteraction';
 import type { HoverTooltipWindowFocusPort } from '../ports/hoverTooltipWindowFocusPort';
+import { createRepeatingTimer, createTimer } from '../../scheduling';
 import {
   acquireHoverTooltipInteractionEnvironment,
   hoverTooltipInteractionEnvironment,
@@ -61,19 +62,18 @@ function createHoverTooltipService(windowFocusPort: HoverTooltipWindowFocusPort 
   /** 被点击或 Esc 关闭的目标：指针离开它之前不再弹出。 */
   let suppressedTarget: HTMLElement | null = null;
   let lastHiddenAt = Number.NEGATIVE_INFINITY;
-  let openTimer: number | undefined;
-  let closeTimer: number | undefined;
-  let syncTimer: number | undefined;
+  // 服务由最后一个持有者释放时销毁，不随某个组件卸载；所以用 create… 版本，由 hide/destroy 自己取消。
+  const openTimer = createTimer();
+  const closeTimer = createTimer();
+  const syncTimer = createRepeatingTimer();
 
   function cancelPendingOpen(): void {
-    window.clearTimeout(openTimer);
-    openTimer = undefined;
+    openTimer.cancel();
     pendingTarget = null;
   }
 
   function cancelPendingClose(): void {
-    window.clearTimeout(closeTimer);
-    closeTimer = undefined;
+    closeTimer.cancel();
   }
 
   function render(target: HTMLElement, text: string): void {
@@ -107,8 +107,7 @@ function createHoverTooltipService(windowFocusPort: HoverTooltipWindowFocusPort 
     shownTarget = null;
     lastHiddenAt = Date.now();
     tooltip.classList.remove('is-open');
-    window.clearInterval(syncTimer);
-    syncTimer = undefined;
+    syncTimer.stop();
   }
 
   function syncShownTarget(): void {
@@ -134,13 +133,14 @@ function createHoverTooltipService(windowFocusPort: HoverTooltipWindowFocusPort 
     shownTarget = target;
     render(target, text);
     tooltip.classList.add('is-open');
-    if (syncTimer === undefined) syncTimer = window.setInterval(syncShownTarget, SYNC_INTERVAL_MS);
+    if (!syncTimer.running) syncTimer.start(syncShownTarget, SYNC_INTERVAL_MS);
   }
 
   function scheduleHide(): void {
     cancelPendingOpen();
-    if (shownTarget === null || closeTimer !== undefined) return;
-    closeTimer = window.setTimeout(hide, HOVER_TOOLTIP_CLOSE_DELAY_MS);
+    if (shownTarget === null) return;
+    // 已在等待收起时不重新计时，指针在空白处移动不能把收起一直往后推。
+    closeTimer.startIfIdle(hide, HOVER_TOOLTIP_CLOSE_DELAY_MS);
   }
 
   /** 由“指针悬停且来源为指针”或“键盘焦点且来源为键盘”决定应当提示哪个目标。 */
@@ -175,7 +175,7 @@ function createHoverTooltipService(windowFocusPort: HoverTooltipWindowFocusPort 
       return;
     }
     pendingTarget = wanted;
-    openTimer = window.setTimeout(() => present(wanted), delay);
+    openTimer.start(() => present(wanted), delay);
   }
 
   function setHoverTarget(target: HTMLElement | null): void {

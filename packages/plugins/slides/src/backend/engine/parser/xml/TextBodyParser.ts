@@ -53,7 +53,6 @@ export function extractTextBodyInfo(txBody: XmlElement): SlideElementTextBodyInf
     bottom: emuToInches(Number(getAttr(bodyPr, 'bIns') ?? '45720')),
     left: emuToInches(Number(getAttr(bodyPr, 'lIns') ?? '91440')),
   };
-  const hasPadding = Object.values(padding).some((value) => value > 0);
   const wrapAttr = getAttr(bodyPr, 'wrap');
   const anchorAttr = getAttr(bodyPr, 'anchor');
 
@@ -76,7 +75,8 @@ export function extractTextBodyInfo(txBody: XmlElement): SlideElementTextBodyInf
         : anchorAttr != null
           ? 'top'
           : undefined,
-    padding: hasPadding ? padding : undefined,
+    // 四边均为零也是有效内边距，丢弃后导入预览会重新加上默认边距。
+    padding,
     // 其余 vert 值（整体旋转、WordArt 堆叠）不是东亚竖排，语义不同，仍按横排排版。
     writingMode: getAttr(bodyPr, 'vert') === 'eaVert' ? 'vertical-rl' : undefined,
   };
