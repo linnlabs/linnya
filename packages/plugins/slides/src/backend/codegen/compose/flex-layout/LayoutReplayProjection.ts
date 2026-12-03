@@ -12,7 +12,7 @@ export function readLayoutReplayMeasurement(node: LayoutNode): LayoutReplayMeasu
   if (!measurement) return undefined;
   return { kind: 'text', content: typeof node.content === 'string' ? node.content : (node.content ?? []).map(run => 'text' in run ? run.text : '').join(''),
     fontSizePt: measurement.fontSizePt, lineSpacingMultiple: measurement.lineSpacingMultiple,
-    letterSpacingPt: measurement.letterSpacingPt, intrinsicWidth: measureIntrinsicTextBox(node).widthInches,
+    padding: measurement.padding, letterSpacingPt: measurement.letterSpacingPt, intrinsicWidth: measureIntrinsicTextBox(node).widthInches,
     wrap: resolveLayoutTextWrapPolicy(node) === 'none' ? 'none' : 'word', explicitHeight: (node.height ?? node.h) !== undefined };
 }
 

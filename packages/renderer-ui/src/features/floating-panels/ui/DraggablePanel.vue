@@ -75,6 +75,7 @@ import {
   resizeDraggablePanelGeometry,
   resolveDraggablePanelPosition,
 } from '../functions/draggablePanelGeometry';
+import { onNextFrame } from '../../scheduling';
 
 defineOptions({ inheritAttrs: false });
 
@@ -120,7 +121,7 @@ const dragging = ref(false);
 const dragOffset = ref({ x: 0, y: 0 });
 const resizing = ref(false);
 const resizeState = ref<DraggablePanelResizeState | null>(null);
-let autoPositionTimer: ReturnType<typeof setTimeout> | null = null;
+let cancelAutoPosition: (() => void) | null = null;
 
 const isAutoHeight = computed(() => props.height === 'auto');
 const isAutoWidth = computed(() => props.width === 'auto');
@@ -284,10 +285,16 @@ function onResizeStart(event: MouseEvent, direction: DraggablePanelResizeDirecti
   document.addEventListener('mouseup', onMouseUp);
 }
 
+function cancelPendingAutoPosition(): void {
+  cancelAutoPosition?.();
+  cancelAutoPosition = null;
+}
+
 function scheduleAutoPosition(): void {
-  if (autoPositionTimer !== null) clearTimeout(autoPositionTimer);
-  autoPositionTimer = setTimeout(() => {
-    autoPositionTimer = null;
+  cancelPendingAutoPosition();
+  // 自适应尺寸要等内容排好版才量得准：插槽里的组件可能在自己的 nextTick 里再改一次内容，所以到下一帧再读。
+  cancelAutoPosition = onNextFrame(() => {
+    cancelAutoPosition = null;
     const position = resolveDraggablePanelPosition(
       getContainerBounds(),
       getActualSize(),
@@ -296,7 +303,7 @@ function scheduleAutoPosition(): void {
     );
     x.value = position.x;
     y.value = position.y;
-  }, 10);
+  });
 }
 
 onMounted(positionInitially);
@@ -312,6 +319,6 @@ watch(() => props.visible, async (isVisible) => {
 
 onBeforeUnmount(() => {
   onMouseUp();
-  if (autoPositionTimer !== null) clearTimeout(autoPositionTimer);
+  cancelPendingAutoPosition();
 });
 </script>

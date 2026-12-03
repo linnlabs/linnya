@@ -17,6 +17,9 @@ export async function transcodeImageToJpeg(input: {
     });
     await assertOpaqueImage(image);
 
+    if (input.options.maxWidthPx !== undefined) {
+      image.resize({ width: input.options.maxWidthPx, withoutEnlargement: true });
+    }
     const { data, info } = await image
       .removeAlpha()
       .jpeg({
@@ -42,6 +45,9 @@ export async function transcodeImageToJpeg(input: {
 }
 
 function assertOptions(options: JpegTranscodingOptions): void {
+  if (options.maxWidthPx !== undefined && (!Number.isSafeInteger(options.maxWidthPx) || options.maxWidthPx <= 0)) {
+    throw new ImageTranscodingError('invalid_options', 'JPEG 输出宽度上限必须是正整数');
+  }
   if (!Number.isInteger(options.quality) || options.quality < 1 || options.quality > 100) {
     throw new ImageTranscodingError('invalid_options', 'JPEG quality 必须是 1 到 100 的整数');
   }

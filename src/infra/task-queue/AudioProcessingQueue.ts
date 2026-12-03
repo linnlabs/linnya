@@ -106,7 +106,10 @@ export class AudioProcessingQueue extends EventEmitter {
     readonly emitter: EventEmitter;
   }): void {
     try {
-      const worker = new Worker(input.workerScript);
+      // App Server 的 stdout 专用于控制协议。解码器及其依赖的输出必须走诊断流。
+      const worker = new Worker(input.workerScript, { stdout: true, stderr: true });
+      worker.stdout?.pipe(process.stderr, { end: false });
+      worker.stderr?.pipe(process.stderr, { end: false });
       const owned: OwnedAudioWorker = {
         id: input.taskId,
         worker,

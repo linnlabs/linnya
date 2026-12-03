@@ -8,7 +8,6 @@
   >
     <span class="backend-health-strip__icon" aria-hidden="true">
       <LoadingIcon v-if="tone === 'progress'" />
-      <CheckmarkIcon v-else-if="tone === 'success'" />
       <InfoIcon v-else />
     </span>
     <span class="backend-health-strip__text">{{ text }}</span>
@@ -38,7 +37,7 @@
 import { computed, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { AlertDialog, BaseButton } from '@linnya/renderer-ui';
-import { CheckmarkIcon, InfoIcon, LoadingIcon } from '@linnya/renderer-ui/icons';
+import { InfoIcon, LoadingIcon } from '@linnya/renderer-ui/icons';
 import { useLocalization } from '@app/localization';
 import { useNotificationStore } from '@app/notification';
 import type { BackendHealthMessageKey } from '../definitions/backendHealthMessages';
@@ -55,7 +54,6 @@ const message = (key: BackendHealthMessageKey): string => localize(key, BACKEND_
 const tone = computed(() => {
   switch (status.value) {
     case 'restarting': return 'progress';
-    case 'recovered': return 'success';
     case 'unresponsive': return 'warning';
     default: return 'error';
   }
@@ -64,7 +62,6 @@ const tone = computed(() => {
 const text = computed(() => {
   switch (status.value) {
     case 'restarting': return message('backendHealth.restarting');
-    case 'recovered': return message('backendHealth.recovered');
     case 'unresponsive': return message('backendHealth.unresponsive');
     default: return message('backendHealth.stopped');
   }

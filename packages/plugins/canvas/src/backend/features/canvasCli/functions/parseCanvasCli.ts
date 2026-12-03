@@ -17,7 +17,7 @@ export const CANVAS_CLI_HELP = {
     'changes <workspace:path> --after <提交序号> | --since "2026-11-11 19:20"',
     'receipt <workspace:path> <request-id>',
     'apply <workspace:path> --ops-file batch.json --request-id stable-id [--dry-run]',
-    'arrange <workspace:path> --request-id stable-id [--algorithm tree|grid|layered] [--scope c1,c2] [--direction right|down] [--columns 3] [--dry-run]',
+    'arrange <workspace:path> --request-id stable-id [--algorithm tree|grid|layered] [--scope c1,c2] [--direction right|down] [--columns 3] [--sections-per-line 4] [--follow-section-links] [--dry-run]',
     'render <workspace:path> [--format png|jpeg] [--width 1440] [--height 900] [--theme light|dark] [--scope c1,c2 | --region 方位]',
   ],
   note: '不是 JSON Canvas。先读取 Skill canvas；修改命令需要 requires_write_access。',
@@ -89,6 +89,8 @@ const commands: Readonly<Record<string, CommandParser>> = {
       groups: { type: 'string' },
       direction: { type: 'string' },
       columns: { type: 'string' },
+      'sections-per-line': { type: 'string' },
+      'follow-section-links': { type: 'boolean' },
     },
     parse: parseArrangement,
   },
@@ -184,6 +186,11 @@ function parseArrangement({ path, flags }: CliArguments): CanvasCliCommand {
       direction: stringFlag(flags, 'direction', 'right'),
       ...(typeof flags.scope === 'string' ? { elementIds: flags.scope.split(',') } : {}),
       ...(typeof flags.columns === 'string' ? { columns: Number(flags.columns) } : {}),
+      // 没给的分区选项不写进请求：选项参与请求身份，补默认值会改变既有调用的身份。
+      ...(typeof flags['sections-per-line'] === 'string'
+        ? { sectionsPerLine: Number(flags['sections-per-line']) }
+        : {}),
+      ...(flags['follow-section-links'] === true ? { followSectionLinks: true } : {}),
       ...(typeof flags.groups === 'string'
         ? { groups: flags.groups.split(';').map(group => group.split(',')) }
         : {}),

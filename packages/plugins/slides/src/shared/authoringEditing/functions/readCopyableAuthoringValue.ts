@@ -12,7 +12,7 @@ export type SlidesCopyableAuthoringValue = InsertedObjectValue<SlidesInsertedObj
 export function readCopyableAuthoringValue(element: FreeformElement | StructuredElement): SlidesCopyableAuthoringValue | null {
   const textStyle = Object.fromEntries(Object.entries('style' in element ? element.style ?? {} : {}).filter(([, value]) => value !== undefined));
   if ((element.type === 'text' || element.type === 'title') && (!('textWrap' in element) || element.textWrap === undefined || element.textWrap === 'word')
-    && isEditableTextContent(element.content) && isAuthorTextStyle(textStyle)) {
+    && element.textPadding === undefined && isEditableTextContent(element.content) && isAuthorTextStyle(textStyle)) {
     return { kind: 'text', content: element.content, style: textStyle, heightMode: 'minimum' };
   }
   if (element.type === 'shape') {
@@ -21,7 +21,7 @@ export function readCopyableAuthoringValue(element: FreeformElement | Structured
     const style = element.style;
     const content = 'content' in element ? element.content : 'text' in element ? element.text : '';
     if ((preset === 'rect' || preset === 'ellipse') && (content === undefined || isEditableTextContent(content))
-      && !style?.border && !style?.shadow && !style?.rotate && !style?.borderRadius && (style?.opacity === undefined || style.opacity === 1)
+      && !style?.border && !style?.backdrop && !style?.shadow && !style?.rotate && !style?.borderRadius && (style?.opacity === undefined || style.opacity === 1)
       && style?.paint?.type === 'solid' && (style.paint.opacity === undefined || style.paint.opacity === 1)) {
       return { kind: 'shape', geometry: preset, content: content ?? '', fill: style.paint.color };
     }

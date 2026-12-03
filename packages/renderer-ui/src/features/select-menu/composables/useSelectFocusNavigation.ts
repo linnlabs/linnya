@@ -14,6 +14,7 @@ interface UseSelectFocusNavigationOptions {
   nestedSubmenuRef: Ref<HTMLElement | null>;
   externalTriggerRef: Readonly<Ref<DropdownElementReference>>;
   restoreFocusOnClose?: Readonly<Ref<boolean>>;
+  optionsPanelId: string;
   submenuPanelId: string;
   nestedSubmenuPanelId: string;
   toggle: () => void;
@@ -60,6 +61,7 @@ export function useSelectFocusNavigation({
   nestedSubmenuRef,
   externalTriggerRef,
   restoreFocusOnClose,
+  optionsPanelId,
   submenuPanelId,
   nestedSubmenuPanelId,
   toggle,
@@ -80,8 +82,30 @@ export function useSelectFocusNavigation({
     return trigger instanceof HTMLElement ? trigger : null;
   }
 
+  /**
+   * 焦点此刻是否落在菜单以外的具体元素上。菜单收起时被聚焦的选项随之移除，焦点会落回 body；
+   * 不在 body、也不在菜单自己的触发器与面板里，说明选项动作已把焦点交给了别处（就地改名框、
+   * 弹出的输入框、对话框）。
+   *
+   * 面板按 id 在文档里找，不用模板 ref：收起时 ref 立即清空，面板却还在退场动画里、焦点仍停在
+   * 淡出的选项上，用 ref 判断会误以为焦点已经移走而不归还。
+   */
+  function focusMovedOutside(): boolean {
+    const active = document.activeElement;
+    if (!(active instanceof Element) || active === document.body) return false;
+    if (resolveTriggerElement()?.contains(active)) return false;
+    return ![optionsPanelId, submenuPanelId, nestedSubmenuPanelId]
+      .some(id => document.getElementById(id)?.contains(active));
+  }
+
+  /**
+   * 归还焦点只为了不让焦点丢在 body 上，不能抢走选项动作交出去的焦点。手动模式在下一个宏任务才关闭
+   * （见 CustomSelect 的 selectOption），调用方的输入框往往已经先聚焦，若照样还给触发器，
+   * 输入框一失焦就提交，编辑随即结束。
+   */
   function focusTrigger() {
     if (restoreFocusOnClose && !unref(restoreFocusOnClose)) return;
+    if (focusMovedOutside()) return;
     resolveTriggerElement()?.focus();
   }
 

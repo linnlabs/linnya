@@ -1,3 +1,4 @@
+export { buildShapeBackdropConfig, rasterizeShapeBackdrop } from './functions/builders/shapeBackdrop';
 export {
   clampKonvaRasterScale,
   resolveKonvaMaxRasterScale,

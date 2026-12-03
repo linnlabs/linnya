@@ -4,12 +4,11 @@ import { getDocumentTypeBackendHook } from '@plugin/backend/documentTypeBackendH
 import { createDocumentHistoryOperations } from 'src/domains/document-history';
 import { WorkspaceService } from 'src/electron-main/services/workspace/workspace';
 import { Logger } from 'src/shared/logger';
-import type { BackendRuntimeOwner } from '../../../backend-runtime/orchestration/backendRuntimeOwner';
+import type { DatabaseService } from 'src/electron-main/services/database';
 import type { BackendRendererRequestRegistryPort } from '../definitions/backendRendererRequest';
+import { createRendererDocumentChangeRecorder } from './createPluginRendererEvent';
 
-export function registerDocumentHistoryRequests(runtimeOwner: BackendRuntimeOwner, registry: BackendRendererRequestRegistryPort): void {
-  const databaseService = runtimeOwner.getServices().databaseService;
-  if (!databaseService) throw new Error('Document history requires database service');
+export function registerDocumentHistoryRequests(databaseService: Pick<DatabaseService, 'getDb'>, registry: BackendRendererRequestRegistryPort): void {
   const workspaceService = new WorkspaceService(databaseService.getDb());
   const logger = new Logger('DocumentHistory');
   const operations = createDocumentHistoryOperations({
@@ -24,5 +23,7 @@ export function registerDocumentHistoryRequests(runtimeOwner: BackendRuntimeOwne
     reportFailure: error => logger.error('Document history operation failed', error),
   });
   registry.handle('document-history:list', request => operations.list(DocumentHistoryListRequestSchema.parse(request).documentId));
-  registry.handle('document-history:restore', request => operations.restore(DocumentVersionRestoreRequestSchema.parse(request)));
+  registry.handle('document-history:restore', request => operations.restore(
+    DocumentVersionRestoreRequestSchema.parse(request), createRendererDocumentChangeRecorder(() => databaseService.getDb()),
+  ));
 }

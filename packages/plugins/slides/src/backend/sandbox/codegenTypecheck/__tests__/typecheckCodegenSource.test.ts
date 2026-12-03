@@ -112,13 +112,13 @@ compose({ title: "position box", slides: [slide] });
     expect(r.records).toEqual([]);
   });
 
-  it('accepts letterSpacing on Text nodes', () => {
+  it('accepts letterSpacing and text box padding on Text nodes', () => {
     const r = typecheckCodegenSource(`
 const slide = createSlide();
 const tag = createText("SECTION");
 tag.fontSize = 10;
 tag.letterSpacing = 1.5;
-slide.add(tag);
+slide.add(tag, createText({ content: "42", padding: 0.2 }), createText({ content: "中文", padding: { left: 0, right: 0 } }));
 compose({ title: "text tracking", slides: [slide] });
 `);
     expect(r.ok).toBe(true);
@@ -336,7 +336,6 @@ describe('typecheckCodegenSource — rejects semantic errors against ambient.d.t
     ['rich-text style at run top level', 'createText([{ text: "x", bold: true }]);'],
     ['Text transparency', 'createText({ content: "x", transparency: 50 });'],
     ['Text radial fill', 'createText({ content: "x", fill: { type: "radial", stops: [{ color: "#000000", position: 0 }, { color: "#FFFFFF", position: 1 }] } });'],
-    ['Text padding', 'createText({ content: "x", padding: 0.2 });'],
     ['unknown chart preset', 'createChart({ preset: "executive-mega-chart", categories: ["A"], series: [{ name: "S", values: [1] }] });'],
     ['unknown legend position', 'createChart({ categories: ["A"], series: [{ name: "S", values: [1] }], legendPosition: "center" });'],
     ['unknown chart style field', 'createChart({ categories: ["A"], series: [{ name: "S", values: [1] }], chartStyle: { arbitraryEchartsOption: 10 } });'],

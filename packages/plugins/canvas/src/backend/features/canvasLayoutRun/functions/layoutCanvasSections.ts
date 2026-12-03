@@ -17,6 +17,7 @@ import type {
   CanvasLayoutPosition,
   CanvasLayoutScope,
 } from '../definitions/canvasLayoutPlan';
+import { followCanvasSectionLinks } from './followCanvasSectionLinks';
 import { layoutCanvasGrid } from './layoutCanvasGrid';
 import { layoutCanvasTree } from './layoutCanvasTree';
 import { placeCanvasLayoutApart } from './placeCanvasLayoutApart';
@@ -50,13 +51,22 @@ interface MemberLayoutContext {
   readonly layered: CanvasLayoutAlgorithm;
   readonly diagnostics: CanvasLayoutDiagnostic[];
 }
-/** 区内：有连线的卡按所选算法排成行，没有连线的卡在下方排成网格；起点为 (0,0)。 */
-async function layoutMembers(
+interface LinkedMembers {
+  /** 区内有连线的卡按所选算法排成的一块，起点为 (0,0)。 */
+  readonly block: readonly CanvasLayoutPosition[];
+  /** 其余的卡：在连线块下方排成网格。 */
+  readonly loose: readonly CanvasCard[];
+  /** 网格相对连线块顶部的下移量。 */
+  readonly below: number;
+}
+/** 区内：有连线的卡按所选算法排成一块，没有连线的卡留给网格。 */
+async function layoutLinkedMembers(
   cards: readonly CanvasCard[],
   edges: readonly CanvasEdge[],
   { request, layered, diagnostics }: MemberLayoutContext
-): Promise<readonly CanvasLayoutPosition[]> {
-  if (request.algorithm === 'grid') return normalize(layoutCanvasGrid(cards, request.columns));
+): Promise<LinkedMembers> {
+  // grid 不看连线：全部成员都按网格排。
+  if (request.algorithm === 'grid') return { block: [], loose: cards, below: 0 };
   const linked = new Set(
     edges.flatMap(edge =>
       edge.from.kind === 'card' && edge.to.kind === 'card' ? [edge.from.cardId, edge.to.cardId] : []
@@ -70,18 +80,21 @@ async function layoutMembers(
     diagnostics.push(...tree.diagnostics);
     block = normalize(tree.positions);
   } else if (connected.length) block = normalize(await layered(connected, edges, request));
-  const top = block.length ? extent(block, connected).height + BLOCK_GAP : 0;
-  const grid = normalize(layoutCanvasGrid(loose, request.columns)).map(p => ({
-    ...p,
-    y: p.y + top,
-  }));
-  return [...block, ...grid];
+  return {
+    block,
+    loose,
+    below: block.length ? extent(block, connected).height + BLOCK_GAP : 0,
+  };
 }
 
-/** 区按阅读顺序逐行摆，一行不超过总面积开方的约 1.6 倍，区与区只隔一道窄缝。 */
+/**
+ * 区按阅读顺序逐行摆，区与区只隔一道窄缝。调用方给了每行个数就按个数换行；
+ * 没给时一行不超过总面积开方的约 1.6 倍。
+ */
 function packSections(
   sections: readonly CanvasSectionCard[],
-  direction: 'right' | 'down'
+  direction: 'right' | 'down',
+  perLine: number | undefined
 ): readonly CanvasLayoutPosition[] {
   const area = sections.reduce((sum, s) => sum + (s.width + CANVAS_SECTION_GAP) ** 2, 0);
   const along = (s: { width: number; height: number }) =>
@@ -90,12 +103,16 @@ function packSections(
   const positions: CanvasLayoutPosition[] = [];
   let main = 0,
     cross = 0,
-    line = 0;
+    line = 0,
+    count = 0;
   for (const section of sections) {
-    if (main > 0 && main + along(section) > limit) {
+    const full =
+      perLine === undefined ? main > 0 && main + along(section) > limit : count === perLine;
+    if (full) {
       cross += line + CANVAS_SECTION_GAP;
       main = 0;
       line = 0;
+      count = 0;
     }
     positions.push(
       direction === 'right'
@@ -104,6 +121,7 @@ function packSections(
     );
     main += along(section) + CANVAS_SECTION_GAP;
     line = Math.max(line, direction === 'right' ? section.height : section.width);
+    count += 1;
   }
   return positions;
 }
@@ -121,8 +139,14 @@ function collectSections(request: CanvasLayoutRequest, scope: CanvasLayoutScope)
 interface SectionMembersLayout {
   /** 这次要摆的成员：范围内重排的，加上随分区整体平移的。 */
   readonly members: readonly CanvasCard[];
-  /** 相对内容区左上角（标题下、内边距内）的位置。 */
-  readonly positions: readonly CanvasLayoutPosition[];
+  /** 随分区平移的成员在区内的原位置。以下位置都相对内容区左上角（标题下、内边距内）。 */
+  readonly kept: readonly CanvasLayoutPosition[];
+  /** 区内有连线的卡排成的一块。 */
+  readonly block: readonly CanvasLayoutPosition[];
+  /** 按网格排的卡，数组顺序就是网格里的先后。 */
+  readonly loose: readonly CanvasCard[];
+  /** 给定先后，算出网格卡的位置；返回顺序与传入一致。 */
+  readonly placeLoose: (cards: readonly CanvasCard[]) => readonly CanvasLayoutPosition[];
   /** 区内有锁定或正在编辑的成员：分区不动，免得框和卡分开。 */
   readonly pinned: boolean;
   /** 范围内有成员要重排；否则分区整体平移，大小不变。 */
@@ -160,27 +184,85 @@ async function layoutSection(
   );
   const kept = rest.map(card => offsetIn(section, card));
   const top = rest.length ? extent(kept, rest).height + BLOCK_GAP : 0;
-  const arranged = (await layoutMembers(members, edges, context)).map(p => ({
-    ...p,
-    y: p.y + top,
-  }));
+  const linked = await layoutLinkedMembers(members, edges, context);
+  const lower = (p: CanvasLayoutPosition) => ({ ...p, y: p.y + top });
   return {
     members: pinned ? members : [...rest, ...members],
-    positions: pinned ? arranged : [...kept, ...arranged],
+    kept,
+    block: linked.block.map(lower),
+    loose: linked.loose,
+    placeLoose: cards =>
+      normalize(layoutCanvasGrid(cards, context.request.columns)).map(p =>
+        lower({ ...p, y: p.y + linked.below })
+      ),
     pinned,
     arranged: members.length > 0,
   };
 }
+/** 被区内锁定成员钉住的分区不动，随区平移的成员也就不出现在结果里。 */
+const memberPositions = (layout: SectionMembersLayout): readonly CanvasLayoutPosition[] => [
+  ...(layout.pinned ? [] : layout.kept),
+  ...layout.block,
+  ...layout.placeLoose(layout.loose),
+];
 
 /** 有成员重排且可移动的分区收紧到刚好包住成员；整区平移或不可移动的保持原尺寸。 */
-function sizeSection(section: CanvasSectionCard, layout: SectionMembersLayout, movable: boolean) {
+function sizeSection(
+  section: CanvasSectionCard,
+  layout: SectionMembersLayout,
+  positions: readonly CanvasLayoutPosition[],
+  movable: boolean
+) {
   if (!layout.arranged || !movable || layout.pinned) return section;
-  const size = extent(layout.positions, layout.members);
+  const size = extent(positions, layout.members);
   return {
     ...section,
     width: size.width + CANVAS_SECTION_PADDING * 2,
     height: size.height + CANVAS_SECTION_HEADER + CANVAS_SECTION_PADDING,
   };
+}
+
+interface LaidSection {
+  readonly section: CanvasSectionCard;
+  readonly layout: SectionMembersLayout;
+}
+/**
+ * 网格卡的先后改为跟随跨区连线。各区按现在的版面阅读顺序扫描；
+ * 这个顺序只决定谁先当参照，不改后面摆放分区用的顺序。
+ */
+function followSectionLinks(
+  laid: readonly LaidSection[],
+  request: CanvasLayoutRequest
+): readonly LaidSection[] {
+  // 分区沿阅读方向排开，连线两端要对上的是垂直于它的那根轴。
+  const anchors = (positions: readonly CanvasLayoutPosition[]) =>
+    new Map(
+      positions.map(p => [
+        p.id,
+        request.direction === 'right' ? { cross: p.y, main: p.x } : { cross: p.x, main: p.y },
+      ])
+    );
+  const connections = readCanvasCardConnections(request.snapshot.elements);
+  const sequence = orderCanvasCardsForReading(
+    laid.map((item, index) => ({ ...item.section, layout: item.layout, index })),
+    connections
+  );
+  const orders = followCanvasSectionLinks(
+    sequence.map(({ layout }) => ({
+      settled: anchors([...layout.kept, ...layout.block]),
+      loose: layout.loose,
+      place: loose => anchors(layout.placeLoose(loose)),
+    })),
+    connections
+  );
+  const result = [...laid];
+  sequence.forEach(({ index, layout }, position) => {
+    result[index] = {
+      section: laid[index].section,
+      layout: { ...layout, loose: orders[position] },
+    };
+  });
+  return result;
 }
 
 /**
@@ -199,12 +281,17 @@ export async function layoutCanvasSections(
   const handled = new Set<CanvasCardId>(sections.keys());
   const local = new Map<CanvasCardId, readonly CanvasLayoutPosition[]>();
   const sized: CanvasSectionCard[] = [];
-  for (const section of sections.values()) {
-    const layout = await layoutSection(section, scope, context);
+  const laid: LaidSection[] = [];
+  for (const section of sections.values())
+    laid.push({ section, layout: await layoutSection(section, scope, context) });
+  for (const { section, layout } of request.followSectionLinks
+    ? followSectionLinks(laid, request)
+    : laid) {
+    const positions = memberPositions(layout);
     if (layout.pinned) movable.delete(section.id);
     for (const card of layout.members) handled.add(card.id);
-    local.set(section.id, layout.positions);
-    sized.push(sizeSection(section, layout, movable.has(section.id)));
+    local.set(section.id, positions);
+    sized.push(sizeSection(section, layout, positions, movable.has(section.id)));
   }
   const moving = orderCanvasCardsForReading(
     sized.filter(section => movable.has(section.id)),
@@ -218,7 +305,12 @@ export async function layoutCanvasSections(
     ...sized.filter(section => !movable.has(section.id)),
   ];
   const origin = moving.length
-    ? placeCanvasLayoutApart(packSections(moving, request.direction), moving, obstacles, 'down')
+    ? placeCanvasLayoutApart(
+        packSections(moving, request.direction, request.sectionsPerLine),
+        moving,
+        obstacles,
+        'down'
+      )
     : [];
   return {
     ...placeMembers(sized, origin, local, movable),
