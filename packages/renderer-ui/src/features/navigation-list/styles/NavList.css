@@ -1,0 +1,90 @@
+/*
+ * Renderer UI navigation-list feature：导航列表的行。规格取自应用侧栏入口：
+ * 行高 32px、条目之间 4px、左右内边距 8px、圆角 md；静止次级文字色，悬停 hover 底色，
+ * 选中底色（组件 token --linnya-ui-nav-item-selected-bg，不透明）配主文字色。字号继承外层（侧栏 14px，弹窗里 13px）。
+ */
+.linnya-ui-nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.linnya-ui-nav-item {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  height: var(--control-height-md);
+  margin: 0;
+  padding: 0 var(--space-2);
+  font: inherit;
+  color: var(--color-text-secondary);
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-md);
+  transition:
+    background-color var(--duration-micro) var(--ease-standard),
+    color var(--duration-micro) var(--ease-standard);
+}
+
+.linnya-ui-nav-item:hover:not(:disabled) {
+  background-color: var(--color-bg-hover);
+}
+
+.linnya-ui-nav-item.is-selected {
+  color: var(--color-text-primary);
+  background-color: var(--linnya-ui-nav-item-selected-bg);
+}
+
+/* 条目常贴着滚动区边缘，焦点环画在行内才不会被裁掉。 */
+.linnya-ui-nav-item:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(var(--focus-ring-width) * -1);
+}
+
+.linnya-ui-nav-item:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* 图标 18px，与文字之间共 10px（行内间距 8px 加这里的 2px），对齐侧栏入口。 */
+.linnya-ui-nav-item__icon {
+  display: inline-flex;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-right: var(--space-0-5);
+  color: var(--color-text-secondary);
+}
+
+.linnya-ui-nav-item__icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.linnya-ui-nav-item__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.linnya-ui-nav-item__trailing {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-2);
+  align-items: center;
+  font-size: var(--font-size-footnote);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+}

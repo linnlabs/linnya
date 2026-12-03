@@ -640,6 +640,9 @@ export const ConversationControlErrorCodeSchema = z.enum([
   'approval_requires_user',
   'result_unavailable',
   'unsupported_runtime_state',
+  // CLI 等待的运行以取消结束（用户停止、stop 命令、插件安装或升级取消在途运行），不是内部错误。
+  // 目前只由 CLI 在 tools call 等到 cancelled 终态时给出，Host 不返回。
+  'run_cancelled',
   'transport_failure',
   'internal_error',
 ]);

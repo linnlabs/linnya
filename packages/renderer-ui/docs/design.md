@@ -341,7 +341,7 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 | --- | --- | --- |
 | `primary` | 强调色实底（`--color-accent-solid`）、反色文字 | 当前区域唯一的主操作：保存、发送、插入、创建确认 |
 | `secondary` | `--color-bg-field` 浅底、无描边 | 与主操作并列的次操作：取消、返回 |
-| `ghost` | 透明底、无描边，悬停出现 `--color-bg-field-hover` | 已有容器内的次要操作：重置、更多选项 |
+| `ghost` | 透明底、无描边，悬停出现 `--color-bg-field-hover`；`tone` 只认 danger（错误色文字常显，悬停出现错误色浅底） | 已有容器内的次要操作：重置、更多选项；danger 用于面板里单独一个的删除入口（详情面板底部的“删除”），需要一眼认出但不该用实底 |
 | `plain` | 无底无描边，次级文字色；`tone` 可选 accent / info / danger | 工具栏、标题行、列表行与浮层里的轻操作；accent 用于面板内的确认，danger 用于行内删除、清理（静止中性、悬停显红） |
 | `danger` | 错误色实底 | 删除、清空等不可撤销操作；需要二次确认的放在确认对话框里 |
 | `tint` | 品牌色平涂浅底（`--color-accent-bg`）、深色文字（`--color-accent-text`） | 占满宽度（`block`）或位于大片留白里的主操作：设置表单底部整条的“添加”“开始分析”；也用于与 `primary` 并列、推荐但不抢主操作的动作，例如新建项目里的“AI 辅助创建”。同一个主操作用 `primary` 实底，面积一大视觉重量会失衡。`soft` 自 3.6.0 起按 `tint` 渲染，新代码不要使用 |
@@ -408,6 +408,7 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 
 ### 9.6 列表行
 
+- 侧栏入口、设置窗左侧导航、主从界面左侧的条目列表用 `NavList` + `NavListItem`：行高 32px（`--control-height-md`），条目之间 4px，左右内边距 8px，圆角 `--radius-md`；静止次级文字色，悬停 `--color-bg-hover`，选中用 `--linnya-ui-nav-item-selected-bg`（不透明的导航高亮，Host 的 `--color-bg-navigation-highlight` 引用它）配主文字色，不加粗；行首图标 18px、与文字相距 10px；行尾的数量、类型等次要信息靠右、`footnote`、等宽数字。字号继承所在区域（侧栏 14px，弹窗 13px）。
 - 侧栏与列表行的名称默认占满整行，溢出用省略号；行内操作（打开、更多）只在悬停、键盘聚焦或其菜单打开时出现，名称也只在这时让出操作区宽度，不为隐藏的按钮常驻留白。
 - 行内操作按钮比行 hover 再高一层底色，保证二次悬停有反馈；菜单打开期间保持行的悬停外观，直到菜单关闭。
 - 次要信息（时间、数量）靠右并使用 `tabular-nums`，悬停时可由行内操作替换。

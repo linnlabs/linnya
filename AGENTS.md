@@ -112,3 +112,38 @@ Host 不 deep import 插件内部实现；插件不 deep import Host 内部。�
 | 要做某件事时，已有机制和规范在哪 | [`docs/development/conventions-index.md`](./docs/development/conventions-index.md) |
 
 修改前先在[开发规范总目录](./docs/development/conventions-index.md)按要做的事查已有机制，再定位唯一 owner，阅读相邻 README、公开 index、schema 和调用链。新写函数或流程前先查是否已有共享实现；同一条规则只保留一份。跨 domain 协作只走窄 public contract、port、registry、event 或 app-level orchestration；禁止 `any`、不安全断言、旧合同双读和无业务含义的 fallback。完成后运行目标 owner 的最小真实 gate并检查 `git diff --check`，架构、目录、合同或工作流变化同步更新 owner 文档。
+
+## 8. 常用共享能力（要做什么 → 用哪个入口）
+
+写控件、浮层、动效、小工具、时间/大小展示或数据库事务前先复用下表公开入口；适用边界与例外以右列 owner 文档为准：
+
+| 要做什么 | 用哪个入口 | Owner 文档 |
+| --- | --- | --- |
+| 普通按钮、关闭/操作纯图标按钮、确认取消组、工具条按钮 | `@linnya/renderer-ui`：`BaseButton`、`IconButton`、`ActionButtons`、`ToolbarButton`、`ToolbarColorButton` | [操作按钮](./packages/renderer-ui/docs/usage-guide.md#操作按钮) · [浮动工具条](./packages/renderer-ui/README.md#浮动工具条) |
+| 单行文本、就地重命名、密文、多行输入与自动增高 | `@linnya/renderer-ui`：`CustomTextInput`、`InlineTextInput`、`SecretInput`、`CustomTextarea`、`applyTextareaAutoResize` | [输入框](./packages/renderer-ui/docs/usage-guide.md#输入框) |
+| 步进数字输入、有界数值滑块 | `@linnya/renderer-ui`：`CustomNumberInput`、`CustomSlider` | [范围滑块](./packages/renderer-ui/README.md#范围滑块) · [组件家族对照表](./packages/renderer-ui/docs/usage-guide.md#组件家族与防绕行对照表) |
+| 复选、单选、开关、分段标签页、实体标签 | `@linnya/renderer-ui`：`CustomCheckbox`、`CustomRadio`、`Switch`、`SegmentedTabs`、`TagChip` | [选择控件的节点扩展](./packages/renderer-ui/docs/usage-guide.md#选择控件的节点扩展) |
+| 选择器、动作菜单、自定义下拉面板与表面 | `@linnya/renderer-ui`：`CustomSelect`、`DropdownPanel`、`BaseDropdown`、`DROPDOWN_SURFACE_CLASSES` | [选择菜单与浮层](./packages/renderer-ui/README.md#选择菜单与浮层) |
+| 贴着元素或坐标弹出浮层、翻转收边 | `@linnya/renderer-ui`：`useAnchoredPosition`、`createPointAnchor`、`anchoredMotionDirection` | [锚定浮层定位](./packages/renderer-ui/README.md#锚定浮层定位) |
+| 编辑器光标旁显示候选（斜杠、文档引用、文献菜单） | `@/domains/editor/shared/suggestion-popup`：`SuggestionPopup`；`@linnya/renderer-ui`：`CustomSelect` | [定位与动效](./apps/renderer/domains/editor/features/SlashMenu/README.md#定位与动效当前实现) |
+| 居中弹窗、确认对话框、带关闭按钮的可拖拽面板、大图预览 | `@linnya/renderer-ui`：`Modal`、`AlertDialog`、`DraggablePanel`、`ImagePreviewModal`（自定义头部关闭钮配 `IconButton`） | [模态框内容与滚动](./packages/renderer-ui/docs/usage-guide.md#模态框内容与滚动) · [可拖拽面板](./packages/renderer-ui/README.md#可拖拽面板) |
+| 悬停/键盘提示气泡（替代图标按钮原生 title） | `@linnya/renderer-ui`：`HoverTooltip`、`useHoverTooltipService`、`data-linnya-tooltip`（须配无障碍名称） | [悬浮提示](./packages/renderer-ui/README.md#悬浮提示) |
+| 模态/临时浮层 Escape、遮罩点击、焦点栈与层级 | `@linnya/renderer-ui`：`useModalOverlay`、`useEscapeLayer`、`isModalOverlayOpen`、`rendererUiOverlayLayer` | [浮层栈](./packages/renderer-ui/README.md#浮层栈) · [Overlay 层级](./packages/renderer-ui/README.md#overlay-层级) |
+| 侧栏入口、设置窗导航、主从界面左侧的条目列表 | `@linnya/renderer-ui`：`NavList`、`NavListItem` | [导航列表](./packages/renderer-ui/README.md#导航列表) |
+| 顶部命令条、选区/属性浮动工具条与分组分隔 | `@linnya/renderer-ui`：`CommandBar`、`FloatingToolbar`、`ToolbarGroup` | [CommandBar](./packages/renderer-ui/docs/usage-guide.md#commandbar) · [FloatingToolbar](./packages/renderer-ui/docs/usage-guide.md#floatingtoolbar-与-toolbargroup) |
+| 日期/时间选择、月历、色板、轻量文本浮层 | `@linnya/renderer-ui`：`SimpleDatePicker`、`TimePicker`、`MonthCalendar`、`ColorPickerPanel`、`TextPopover` | [日期与时间](./packages/renderer-ui/README.md#日期与时间) · [颜色选择](./packages/renderer-ui/README.md#颜色选择) |
+| 通知条、加载骨架、字数、区块头、回到底部、页面滚动条 | `@linnya/renderer-ui`：`NotificationBar`、`Skeleton`、`SkeletonRows`、`SkeletonBlock`、`CharacterCount`、`PageSectionHeader`、`ScrollToBottomButton`；`@linnya/renderer-ui/scroll`：`useOverlayScrollViewport` | [通知展示](./packages/renderer-ui/README.md#通知展示) · [滚动条](./packages/renderer-ui/docs/usage-guide.md#滚动条) |
+| 浮层与对话框进出场动效（下拉直接复用组件内置过渡） | `@linnya/renderer-ui/tokens.css`：`--popup-enter-down`、`--popup-enter-up`、`--popup-transition-enter`、`--modal-hidden`、`--modal-transition-enter` | [浮层、提示与细节反馈](./packages/renderer-ui/docs/design.md#74-浮层提示与细节反馈) |
+| 渲染端延迟、轮询、按帧合并与动画循环（禁裸定时器） | `@linnya/renderer-ui`：`useTimer`、`useRepeatingTimer`、`useFrameBatch`、`useFrameLoop`、`createTimer` | [界面时序](./packages/renderer-ui/README.md#界面时序) |
+| 平台通用图标与品牌/加载图标（禁手写重复 SVG） | `@linnya/renderer-ui/icons`：`CloseIcon`、`LinnyaIcon`、`LinnyaLoadingIcon` | [公开入口](./packages/renderer-ui/README.md#公开入口) · [Linnya 品牌图标](./packages/renderer-ui/docs/usage-guide.md#linnya-品牌图标) |
+| 判断非空纯对象（排除数组）或广义对象（含数组/实例） | `@linnya/foundation`：`isRecord`、`isObjectLike` | [Foundation 已有能力](./packages/foundation/README.md#已有能力) |
+| 数值区间钳制、异步等待若干毫秒 | `@linnya/foundation`：`clamp`、`sleep` | [Foundation 已有能力](./packages/foundation/README.md#已有能力) |
+| 后端或跨端原样取错误消息（不生成业务文案） | `@linnya/foundation`：`errorToString` | [Foundation 已有能力](./packages/foundation/README.md#已有能力) |
+| 界面显示历史时间、存储字节大小与本地化文案 | `@app/localization`：`useHistoryTime`、`formatStorageBytes`、`useLocalization` | [文案规则](./apps/renderer/app/localization/README.md#文案规则) |
+| 跨端历史时间、完整时刻与带本地时区偏移的 Agent 时间戳 | `@app/schemas`：`formatHistoryTime`、`formatHistoryDateTime`、`formatAgentTimestamp` | [Schemas 模块定位](./packages/schemas/README.md#1-模块定位) |
+| 中英文词字计数截短、块短引用编码与校验 | `@app/schemas`：`countTextUnitsZhEn`、`sliceTextByUnitsZhEn`、`refIdFromDigest`、`normalizeRef` | [Markdown 图片合同](./packages/schemas/README.md#markdown-图片合同) |
+| 颜色解析、OKLCH 转换、WCAG 对比度、色差与配色生成/检查 | `@linnya/color-core`：`parseColor`、`contrastRatio`、`rgbToOklch`、`oklchToRgb`、`deltaEOK`；`@linnya/color-core/palette`：`suggestPalettes`、`checkPalette` | [Color Core 公开入口](./packages/color-core/README.md#公开入口) · [取色与配色](./packages/color-core/README.md#取色与配色linnyacolor-corepalette) |
+| 纯文本与行级 Unified Diff、差异统计 | `@linnya/text-diff-core`：`computeUnifiedLineDiff`、`computePlainTextDiff`、`computeDiffStats` | [Text Diff Core 边界](./packages/text-diff-core/README.md#边界) |
+| Markdown 严格校验、双向转换与只读正文预览 | `@linnya/markdown-document-core`：`parseMarkdownDocument`、`serializeMarkdownDocument`；`@linnya/markdown-document-core/validation`：`assertMarkdownDocument`；`@linnya/markdown-document-core/workspace-preview`：`createWorkspaceMarkdownPreview` | [Markdown Document Core](./packages/markdown-document-core/README.md#正式正文与可逆投影) · [正文预览](./packages/markdown-document-core/README.md#正式-workspace-正文预览) |
+| 后端写入对话工作目录子文件夹前创建并拒绝符号链接 | `src/app-hosts/linnya/adapters/conversation-subdirectory`：`ensureConversationSubdirectory` | [对话工作目录的子文件夹](./src/app-hosts/linnya/adapters/conversation-subdirectory/README.md#对话工作目录的子文件夹) |
+| Workspace SQLite 写事务（immediate 锁）与试做后整体回滚预览 | `src/infra/sqlite/workspaceWriteTransaction`：`createWorkspaceWriteTransaction`、`createPluginWorkspaceWriteTransaction`；`src/shared/database/previewInRolledBackTransaction`：`previewInRolledBackTransaction` | [写事务源码](./src/infra/sqlite/workspaceWriteTransaction.ts) · [回滚预览源码](./src/shared/database/previewInRolledBackTransaction.ts) · [共享实现门禁](./docs/development/code-quality.md#5-门禁) |

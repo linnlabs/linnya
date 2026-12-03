@@ -39,39 +39,38 @@
       </div>
     </div>
 
-    <button
+    <NavListItem
       class="sidebar-entry project-nav-overview-entry"
-      :class="{ 'is-selected': overviewSelected }"
-      type="button"
+      :selected="overviewSelected"
       :aria-current="overviewSelected ? 'page' : undefined"
       @click="$emit('open-overview')"
     >
-      <GlanceIcon class="nav-icon" />
+      <template #icon><GlanceIcon /></template>
       <span class="nav-label">{{ layoutMessage('layout.sidebar.project.overview') }}</span>
-    </button>
+    </NavListItem>
 
-    <button
+    <NavListItem
       class="sidebar-entry project-nav-scheduled-tasks-entry"
-      :class="{ 'is-selected': scheduledTasksSelected }"
-      type="button"
+      :selected="scheduledTasksSelected"
       data-testid="sidebar-project-scheduled-tasks"
       :aria-current="scheduledTasksSelected ? 'page' : undefined"
       @click="$emit('open-scheduled-tasks')"
     >
-      <ClockIcon class="nav-icon" />
+      <template #icon><ClockIcon /></template>
       <span class="nav-label">{{ layoutMessage('layout.sidebar.nav.scheduledTasks') }}</span>
-      <span v-if="scheduledTasksUnread > 0" class="nav-badge">{{ scheduledTasksUnread }}</span>
-    </button>
+      <template v-if="scheduledTasksUnread > 0" #trailing>
+        <span class="nav-badge">{{ scheduledTasksUnread }}</span>
+      </template>
+    </NavListItem>
 
-    <button
+    <NavListItem
       v-if="sidebarMode === 'chat'"
       class="project-nav-create-button"
-      type="button"
       @click="$emit('new-conversation')"
     >
-      <AddIcon class="nav-icon" />
+      <template #icon><AddIcon /></template>
       <span class="nav-label">{{ layoutMessage('layout.sidebar.project.newConversation') }}</span>
-    </button>
+    </NavListItem>
 
     <label
       v-if="sidebarMode === 'chat'"
@@ -88,16 +87,15 @@
       />
     </label>
 
-    <button
+    <NavListItem
       v-if="sidebarMode === 'files'"
-      ref="projectCreateButtonRef"
+      ref="projectCreateItemRef"
       class="project-nav-create-button"
-      type="button"
       @click="$emit('toggle-create-menu')"
     >
-      <AddIcon class="nav-icon" />
+      <template #icon><AddIcon /></template>
       <span class="nav-label">{{ layoutMessage('layout.sidebar.project.create') }}</span>
-    </button>
+    </NavListItem>
 
     <label
       v-if="sidebarMode === 'files'"
@@ -140,14 +138,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { AddIcon } from '@linnya/renderer-ui/icons';
 import { ChatIcon } from '@linnya/renderer-ui/icons';
 import { FolderIcon } from '@linnya/renderer-ui/icons';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import { SearchIcon } from '@linnya/renderer-ui/icons';
 import { ClockIcon, GlanceIcon } from '@linnya/renderer-ui/icons';
-import { CustomSelect, HoverTooltip, IconButton, useAnchoredPosition } from '@linnya/renderer-ui';
+import { CustomSelect, HoverTooltip, IconButton, NavListItem, useAnchoredPosition, type NavListItemExposed } from '@linnya/renderer-ui';
 import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocalization';
 
 export type WorkspaceSidebarMode = 'chat' | 'files';
@@ -186,7 +184,9 @@ const emit = defineEmits<{
 }>();
 
 const { layoutMessage } = useLayoutLocalization();
-const projectCreateButtonRef = ref<HTMLButtonElement | null>(null);
+// “新建”入口打开一个锚在它下面的菜单，锚点和外部触发器都用条目里的原生按钮。
+const projectCreateItemRef = ref<NavListItemExposed | null>(null);
+const projectCreateButtonRef = computed(() => projectCreateItemRef.value?.element ?? null);
 const projectCreateDropdownRef = ref<HTMLElement | null>(null);
 const { style: projectCreateDropdownStyle } = useAnchoredPosition({
   anchor: projectCreateButtonRef,

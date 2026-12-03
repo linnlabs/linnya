@@ -13,6 +13,10 @@ import {
   SHARED_IMPLEMENTATION_RULES,
   type SharedImplementationRule,
 } from './shared-implementations/definitions/sharedImplementationRules';
+import {
+  collectStructuralPrimitiveFunctionHits,
+  type FoundationPrimitiveKind,
+} from './shared-implementations/functions/foundationPrimitiveAst';
 
 const REPO_ROOT = process.cwd();
 const SCAN_ROOTS = ['apps', 'src', 'packages'] as const;
@@ -61,15 +65,81 @@ function ruleApplies(rule: SharedImplementationRule, file: string): boolean {
   return rule.scope === undefined || rule.scope.some(scope => file.startsWith(scope));
 }
 
-/** 一个文件里每条规则命中的行数。 */
+function computeLineStartOffsets(source: string): number[] {
+  const starts: number[] = [0];
+  for (let i = 0; i < source.length; i += 1) {
+    if (source.charCodeAt(i) === 10) {
+      starts.push(i + 1);
+    }
+  }
+  return starts;
+}
+
+/** 一个文件里每条规则命中的本地实现数量（同一函数定义同时命中名字与结构规则时只计一次）。 */
 export function countSharedImplementationHits(
   file: string, source: string, rules: readonly SharedImplementationRule[] = SHARED_IMPLEMENTATION_RULES,
 ): SharedImplementationEntry[] {
   const applicable = rules.filter(rule => ruleApplies(rule, file));
   if (applicable.length === 0) return [];
   const lines = source.split(/\r?\n/u);
+  const structuralRuleByKind = new Map<FoundationPrimitiveKind, SharedImplementationRule>();
+  for (const rule of applicable) {
+    if (rule.structuralPrimitive !== undefined) {
+      structuralRuleByKind.set(rule.structuralPrimitive, rule);
+    }
+  }
+
+  const lineStarts = structuralRuleByKind.size > 0 ? computeLineStartOffsets(source) : [];
+  const nameMatchedOffsets: number[] = [];
+  const countsByRuleId = new Map<string, number>();
+
+  for (const rule of applicable) {
+    if (rule.wholeSource) {
+      const matches = [...source.matchAll(rule.pattern)];
+      if (matches.length > 0) {
+        countsByRuleId.set(rule.id, matches.length);
+        if (rule.structuralPrimitive !== undefined) {
+          for (const match of matches) {
+            if (match.index !== undefined) nameMatchedOffsets.push(match.index);
+          }
+        }
+      }
+    } else if (rule.structuralPrimitive !== undefined) {
+      let count = 0;
+      for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
+        const matchCol = lines[lineIndex]!.search(rule.pattern);
+        if (matchCol !== -1) {
+          count += 1;
+          nameMatchedOffsets.push((lineStarts[lineIndex] ?? 0) + matchCol);
+        }
+      }
+      if (count > 0) {
+        countsByRuleId.set(rule.id, count);
+      }
+    } else {
+      const count = lines.filter(line => rule.pattern.test(line)).length;
+      if (count > 0) {
+        countsByRuleId.set(rule.id, count);
+      }
+    }
+  }
+
+  if (structuralRuleByKind.size > 0) {
+    const structuralHits = collectStructuralPrimitiveFunctionHits(file, source);
+    for (const hit of structuralHits) {
+      const targetRule = structuralRuleByKind.get(hit.kind);
+      if (!targetRule) continue;
+      const alreadyMatchedByName = nameMatchedOffsets.some(
+        offset => offset >= hit.declStart && offset < hit.bodyStart,
+      );
+      if (!alreadyMatchedByName) {
+        countsByRuleId.set(targetRule.id, (countsByRuleId.get(targetRule.id) ?? 0) + 1);
+      }
+    }
+  }
+
   return applicable
-    .map(rule => ({ ruleId: rule.id, file, count: rule.wholeSource ? [...source.matchAll(rule.pattern)].length : lines.filter(line => rule.pattern.test(line)).length }))
+    .map(rule => ({ ruleId: rule.id, file, count: countsByRuleId.get(rule.id) ?? 0 }))
     .filter(entry => entry.count > 0);
 }
 
@@ -124,6 +194,17 @@ export function formatSharedImplementationBaseline(entries: readonly SharedImple
   return `${[...BASELINE_HEADER, ...lines].join('\n')}\n`;
 }
 
+/** 按结构命中的定义没有固定名字可搜，失败时把这个文件里同体定义的行号一并给出。 */
+function structuralHitLocations(entry: SharedImplementationEntry): string {
+  const kind = SHARED_IMPLEMENTATION_RULES.find(rule => rule.id === entry.ruleId)?.structuralPrimitive;
+  if (kind === undefined) return '';
+  const source = fs.readFileSync(path.join(REPO_ROOT, entry.file), 'utf8');
+  const lines = collectStructuralPrimitiveFunctionHits(entry.file, source)
+    .filter(hit => hit.kind === kind)
+    .map(hit => hit.line);
+  return lines.length > 0 ? ` | 同体定义在第 ${lines.join('、')} 行` : '';
+}
+
 function stageBaseline(): void {
   const result = spawnSync('git', ['add', '--', BASELINE_PATH], { cwd: REPO_ROOT, encoding: 'utf8' });
   if (result.status !== 0) throw new Error(`baseline 已收紧，但 git add 失败：${result.stderr || result.stdout}`);
@@ -141,7 +222,9 @@ function main(): void {
 
   if (diff.expanded.length > 0 && !args.has('--init-baseline')) {
     console.error('✗ 新增了已有共享实现的本地写法：');
-    for (const entry of diff.expanded) console.error(`  + ${entry.file} | ${entry.ruleId} | count=${entry.count}`);
+    for (const entry of diff.expanded) {
+      console.error(`  + ${entry.file} | ${entry.ruleId} | count=${entry.count}${structuralHitLocations(entry)}`);
+    }
     console.error('');
     for (const ruleId of new Set(diff.expanded.map(entry => entry.ruleId))) {
       console.error(`  ${ruleId}：${useByRule.get(ruleId)}`);

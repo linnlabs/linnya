@@ -272,7 +272,12 @@ const startProjectPlanning = (project) => startProjectPlanningConversation({
     agentChoiceId,
     choices: conversationAgentChoices.value,
   }),
-  send: (text, projectMetadata) => chatFlowOrchestrator.sendChatMessage({ text }, { projectMetadata }),
+  send: (text, projectMetadata, onAccepted) => chatFlowOrchestrator.sendChatMessage(
+    { text },
+    { projectMetadata },
+    undefined,
+    { onUserMessageCommitted: onAccepted },
+  ),
   resolveInitialMessage: resolveCurrentLayoutMessage,
 });
 

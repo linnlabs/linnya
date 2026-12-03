@@ -3,12 +3,14 @@ import { ref } from 'vue';
 import {
   CustomCheckbox,
   CustomRadio,
+  NavList,
+  NavListItem,
   SegmentedTabs,
   Switch,
   TagChip,
   type SegmentedTabItem,
 } from '@linnya/renderer-ui';
-import { FolderIcon, TagIcon } from '@linnya/renderer-ui/icons';
+import { AddIcon, AppsIcon, ClockIcon, FolderIcon, TagIcon } from '@linnya/renderer-ui/icons';
 import GalleryBlock from '../ui/GalleryBlock.vue';
 import GalleryRow from '../ui/GalleryRow.vue';
 
@@ -21,6 +23,13 @@ const switchOff = ref(false);
 const filter = ref('all');
 const view = ref('files');
 const tags = ref(['路线图', '季度复盘', '投资人']);
+const navEntry = ref('plugins');
+const navTag = ref('research');
+const NAV_TAGS = [
+  { id: 'research', name: '调研', count: 12 },
+  { id: 'weekly', name: '周报', count: 4 },
+  { id: 'long', name: '二零二六年第四季度市场与竞争格局专题研究', count: 1 },
+];
 
 const FILTER_TABS: SegmentedTabItem[] = [
   { id: 'all', label: '全部', count: 24 },
@@ -75,6 +84,45 @@ function removeTag(tag: string) {
         <Switch v-model="switchOff" ariaLabel="关闭" />
         <Switch :model-value="true" disabled ariaLabel="开启且禁用" />
         <Switch :model-value="false" disabled ariaLabel="关闭且禁用" />
+      </GalleryRow>
+    </GalleryBlock>
+
+    <GalleryBlock title="导航列表" note="侧栏入口、设置导航与主从列表共用的一种行；语义（按钮、页签、选项）由调用方给。">
+      <GalleryRow label="侧栏入口" align="start">
+        <NavList class="gallery-field" aria-label="侧栏入口">
+          <NavListItem @click="navEntry = 'new'">
+            <template #icon><AddIcon /></template>
+            新对话
+          </NavListItem>
+          <NavListItem :selected="navEntry === 'plugins'" :aria-current="navEntry === 'plugins' ? 'page' : undefined" @click="navEntry = 'plugins'">
+            <template #icon><AppsIcon /></template>
+            插件
+          </NavListItem>
+          <NavListItem :selected="navEntry === 'tasks'" :aria-current="navEntry === 'tasks' ? 'page' : undefined" @click="navEntry = 'tasks'">
+            <template #icon><ClockIcon /></template>
+            定时任务
+            <template #trailing>3</template>
+          </NavListItem>
+          <NavListItem disabled>
+            <template #icon><FolderIcon /></template>
+            禁用
+          </NavListItem>
+        </NavList>
+      </GalleryRow>
+      <GalleryRow label="主从列表" align="start">
+        <NavList class="gallery-field" role="listbox" aria-label="标签">
+          <NavListItem
+            v-for="tag in NAV_TAGS"
+            :key="tag.id"
+            role="option"
+            :selected="navTag === tag.id"
+            :aria-selected="navTag === tag.id"
+            @click="navTag = tag.id"
+          >
+            {{ tag.name }}
+            <template #trailing>{{ tag.count }}</template>
+          </NavListItem>
+        </NavList>
       </GalleryRow>
     </GalleryBlock>
 

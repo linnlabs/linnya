@@ -2,6 +2,22 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.23.0 - 2026-12-02
+
+- 新增 `NavList` 与 `NavListItem`：侧栏入口、设置窗左侧导航、主从界面左侧的条目列表共用的一种行（行高 32px、条目间距 4px、悬停与选中、行内焦点环、18px 行首图标、行尾等宽次要信息）。行是原生按钮，`role`、`aria-*` 与事件由调用方给；`NavListItem` 暴露原生按钮 `element` 供浮层锚定。新增类型 `NavListItemProps`、`NavListItemSlots`、`NavListItemExposed`、`NavListSlots`。
+- 新增组件 token `--linnya-ui-nav-item-selected-bg`：不透明的导航选中底（浅色、深色为侧栏底上压主文字色 6% 加一点品牌色，月白蓝为固定一档）。原先由 Host 应用 token 持有的同一配方移到这里，Host 的 `--color-bg-navigation-highlight` 改为引用它，外观不变。
+- 现有 `^3.0.0` 插件保持兼容，无需改动。
+
+## 3.22.0 - 2026-12-02
+
+- `CustomTextInput` 新增 `icon` 插槽：框内左侧放一个图标（例如搜索的放大镜），尺寸随 `size`（默认 16px、紧凑 14px），文字自动让到图标之后；图标对辅助技术隐藏、不接收指针。没给图标时外观不变。
+- 现有 `^3.0.0` 插件保持兼容，无需改动。
+
+## 3.21.0 - 2026-12-02
+
+- `BaseButton` 的 `ghost` 接受 `tone="danger"`：错误色文字常显，悬停出现错误色浅底，用于面板里单独一个、需要一眼认出但不该用实底的删除入口。此前只有 `plain` 的 danger（静止中性、悬停才显红）和实底的 `danger`，业务只能给按钮另写红字，悬停却仍是中性灰。`ghost` 配其余 tone 外观不变，也不输出 tone 类名。
+- 现有 `^3.0.0` 插件保持兼容，无需改动。
+
 ## 3.20.0 - 2026-12-02
 
 - 新增 `DataGrid`：可直接编辑的行列数据表格（表头、第一列与数据格都是输入框；Enter / 方向键在格子间移动；从表格软件粘贴整块）。受控组件，增删行列与粘贴以事件交给调用方；新增纯函数 `parseTabularText` 与类型 `DataGridCellAddress`、`DataGridColumn`、`DataGridExposed`、`DataGridPasteBlock`、`DataGridProps`、`DataGridRow`、`DataGridSlots`、`DataGridValueKind`，以及共享文案 `shared.dataGrid.*`。

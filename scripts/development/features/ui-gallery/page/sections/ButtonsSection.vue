@@ -65,6 +65,11 @@ const ICON_SIZES = ['xs', 'sm', 'md', 'lg'] as const;
       <GalleryRow label="plain 色调">
         <BaseButton v-for="item in PLAIN_TONES" :key="item.tone" variant="plain" :tone="item.tone" size="sm">{{ item.text }}</BaseButton>
       </GalleryRow>
+      <GalleryRow label="ghost 的 danger · 面板里单独一个的删除入口">
+        <BaseButton variant="ghost" tone="danger" size="sm"><template #icon><DeleteIcon /></template>删除</BaseButton>
+        <BaseButton variant="ghost" tone="danger" size="md"><template #icon><DeleteIcon /></template>删除</BaseButton>
+        <BaseButton variant="ghost" tone="danger" size="md" disabled><template #icon><DeleteIcon /></template>删除</BaseButton>
+      </GalleryRow>
       <GalleryRow label="带图标">
         <BaseButton variant="primary" size="md"><template #icon><AddIcon /></template>新建对话</BaseButton>
         <BaseButton variant="secondary" size="md"><template #icon><DownloadIcon /></template>导出</BaseButton>

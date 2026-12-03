@@ -1,9 +1,13 @@
+import type { FoundationPrimitiveKind } from '../functions/foundationPrimitiveAst';
+
 /**
  * 已经有共享实现的写法名单。名单里的写法只能出现在它的共享位置；别处的存量记在
  * `.baseline/shared-implementations.txt`，只许减少。规范见 docs/development/code-quality.md。
  *
  * 每统一一样东西，就在这里加一条：写清匹配什么、共享实现在哪、该怎么用。
- * 只收“定义了一份本地实现”这类确定的写法，不做近似匹配，避免误报。
+ * 规则按明确可判定的特征拦截本地重复定义：专项规则匹配确定的函数名、公式常量或特征语句；
+ * `@linnya/foundation` 五个原语同时按 AST 函数体结构识别换名同构的本地函数定义（与名字规则对同一定义去重），
+ * 内联的一行原语写法则由只读候选清单命令报告，不计入本门禁基线。
  */
 export interface SharedImplementationRule {
   readonly id: string;
@@ -11,6 +15,8 @@ export interface SharedImplementationRule {
   readonly pattern: RegExp;
   /** 仅完整函数体这类跨行规则使用；不把同样的内联表达式算成本地实现。 */
   readonly wholeSource?: boolean;
+  /** 按 AST 函数体结构识别与对应 Foundation 原语同构的本地函数定义（与名字匹配去重）。 */
+  readonly structuralPrimitive?: FoundationPrimitiveKind;
   /** 只在这些目录下检查；省略表示全部扫描范围。 */
   readonly scope?: readonly string[];
   /** 明确不参与本条新规则的源码范围；不改动旧规则的存量口径。 */
@@ -62,9 +68,10 @@ export const SHARED_IMPLEMENTATION_RULES: readonly SharedImplementationRule[] = 
   {
     id: 'FOUNDATION-error-to-string',
     wholeSource: true,
+    structuralPrimitive: 'errorToString',
     pattern: /\bfunction\s+(?:getErrorMessage|readErrorMessage|toErrorMessage|errorToString)\s*\(\s*(\w+)\s*:\s*unknown\s*\)\s*:\s*string\s*\{\s*return\s+\1\s+instanceof\s+Error\s*\?\s*\1\.message\s*:\s*String\(\1\)\s*;?\s*\}/gu,
     owners: ['packages/foundation/'],
-    use: '原始错误转文字的同体本地函数使用 @linnya/foundation 的 errorToString；翻译、业务默认文案、DTO 错误字段读取仍归各 owner。',
+    use: '原始错误转文字的同体本地函数使用 @linnya/foundation 的 errorToString（确需保留业务函数名时将函数体改为委托调用 errorToString）；翻译、业务默认文案、DTO 错误字段读取仍归各 owner。',
   },
   {
     id: 'SLIDES-image-props',
@@ -116,27 +123,31 @@ export const SHARED_IMPLEMENTATION_RULES: readonly SharedImplementationRule[] = 
   },
   {
     id: 'FOUNDATION-object-like',
+    structuralPrimitive: 'isObjectLike',
     pattern: /\b(?:function|const)\s+isObjectLike\b/u,
     owners: ['packages/foundation/'],
-    use: '非 null 对象（包含数组和类实例）判断使用 @linnya/foundation 的 isObjectLike；不要与排除数组的 isRecord 混用同名。',
+    use: '非 null 对象（包含数组和类实例）判断使用 @linnya/foundation 的 isObjectLike；需要收窄领域类型谓词时保留外层函数并将函数体改为调用 isObjectLike，不要与排除数组的 isRecord 混用同名。',
   },
   {
     id: 'FOUNDATION-is-record',
+    structuralPrimitive: 'isRecord',
     pattern: /\b(?:function|const)\s+(?:isRecord|isPlainObject)\b/u,
     owners: ['packages/foundation/'],
-    use: '用 @linnya/foundation 的 isRecord（非 null、不是数组）。需要保留数组语义时使用 isObjectLike；具体数据形状仍由 schema 校验。',
+    use: '用 @linnya/foundation 的 isRecord（非 null、不是数组）；需要保留数组语义时使用 isObjectLike，需要收窄领域类型谓词时保留外层函数并将函数体改为调用对应原语，具体数据形状仍由 schema 校验。',
   },
   {
     id: 'FOUNDATION-clamp',
+    structuralPrimitive: 'clamp',
     pattern: /\b(?:function\s+clamp\s*\(|const\s+clamp\s*=\s*(?:function\b|(?:\([^)]*\)|[\w$]+)\s*(?::[^=]+)?=>))/u,
     owners: ['packages/foundation/'],
-    use: '用 @linnya/foundation 的 clamp(value, min, max)。',
+    use: '用 @linnya/foundation 的 clamp(value, min, max)；带业务固定上下界的函数可保留外层函数并将函数体改为调用 clamp。',
   },
   {
     id: 'FOUNDATION-sleep',
+    structuralPrimitive: 'sleep',
     pattern: /\b(?:function\s+(?:sleep|delay)\s*\(|const\s+(?:sleep|delay)\s*=\s*(?:async\s*)?\(?\s*\w+(?::\s*number)?\s*\)?\s*=>)/u,
     owners: ['packages/foundation/'],
-    use: '用 @linnya/foundation 的 sleep(milliseconds)。',
+    use: '用 @linnya/foundation 的 sleep(milliseconds)；带业务固定时长的等待函数可保留外层函数并将函数体改为调用 sleep，可取消等待仍由调用方接 AbortSignal。',
   },
   {
     id: 'LOCALIZATION-date-display',

@@ -14,9 +14,14 @@ export interface StartProjectPlanningConversationInput {
   /** 共用项目导航，包含旧文档退出、项目投影、文件树加载和新草稿。 */
   readonly openProjectWorkspace: (projectId: string) => Promise<void>;
   readonly chooseAgent: (agentChoiceId: string) => Promise<unknown>;
+  /**
+   * 发出首条消息。返回值要等整轮回复结束才有（没发出去时为 false）；
+   * 消息被对话接受时先调用 onAccepted。
+   */
   readonly send: (
     text: string,
     projectMetadata: { id: string; name: string; description: string },
+    onAccepted: () => void,
   ) => Promise<boolean>;
   readonly resolveInitialMessage: (
     key: LayoutMessageKey,
@@ -29,6 +34,9 @@ export interface StartProjectPlanningConversationInput {
  *
  * Agent 身份写在会话上，后续每一轮都走同一 Agent；用户移除后回到默认 Agent。
  * 首条消息用户可见，提问框架由 Agent 的系统提示词负责。
+ *
+ * 返回规划是否开始：首条消息被接受即为 true，不等这一轮回复写完（那可能要几十秒，
+ * 调用方拿它提示“开始规划”）；整轮结束仍没有被接受（例如没有可用模型）为 false。
  */
 export async function startProjectPlanningConversation(
   input: StartProjectPlanningConversationInput,
@@ -48,5 +56,7 @@ export async function startProjectPlanningConversation(
         projectName: project.name,
       });
 
-  return input.send(text, { id: project.id, name: project.name, description });
+  return new Promise<boolean>((resolve, reject) => {
+    input.send(text, { id: project.id, name: project.name, description }, () => resolve(true)).then(resolve, reject);
+  });
 }

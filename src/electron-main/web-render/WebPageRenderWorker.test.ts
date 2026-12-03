@@ -792,4 +792,49 @@ describe('WebPageRenderWorker', () => {
     expect(textCapResult.capture?.warnings).toContain('lazy_content_incomplete');
     await worker.dispose();
   });
+
+  it('受控滚动：第一步没有新内容但没到底时继续往下滚，到底后结束且不标不完整', async () => {
+    const runtime = new FakeRenderRuntime();
+    const lazyWindow = new FakeRenderWindow();
+    let scrollStep = 0;
+    // 四屏高的页面：进入视口才加载的区块在第三屏，前两步滚动看不到任何增长。
+    const probe = () => ({
+      scrollY: scrollStep * 900,
+      scrollHeight: 3_600,
+      viewportHeight: 900,
+      mainTextLength: scrollStep >= 2 ? 1_800 : 1_000,
+      atBottom: scrollStep >= 3,
+    });
+    lazyWindow.executeImpl = async (script) => {
+      if (script.includes('readScrollProbe') && script.includes('window.scrollTo')) {
+        scrollStep += 1;
+        return probe();
+      }
+      if (script.includes('readScrollProbe')) return probe();
+      if (script.includes('outDoc')) {
+        return {
+          html: '<html><body>viewport lazy tail</body></html>',
+          warnings: [],
+          inlinedFrameResources: [],
+          mainTextLength: 1_800,
+        };
+      }
+      return { readyState: 'complete', textLength: 1_000, mainTextLength: 1_000, scriptCount: 1 };
+    };
+    runtime.nextWindow = lazyWindow;
+
+    const worker = createWorker(runtime, {
+      maxScrollSteps: 4,
+      scrollStepDelayMs: 5,
+      maxScrollDurationMs: 2_000,
+      maxSettleDelayMs: 50,
+      renderTimeoutMs: 500,
+      totalTimeoutMs: 2_000,
+    });
+    const result = await worker.render({ url: 'https://example.com/viewport-lazy' });
+    // 旧行为在第一步没有增长时就停（scrollStep 为 1），第三屏的内容被静默漏掉；现在滚到第三步到底才停。
+    expect(scrollStep).toBe(3);
+    expect(result.capture?.warnings ?? []).not.toContain('lazy_content_incomplete');
+    await worker.dispose();
+  });
 });

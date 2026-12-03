@@ -165,6 +165,23 @@ describe('text entry controls', () => {
     expect(document.activeElement).toBe(input);
   });
 
+  it('CustomTextInput 的前置图标放在对辅助技术隐藏的槽位里，没给图标时不出现槽位', () => {
+    const withIcon = mountControl(() => h(CustomTextInput, { modelValue: '', type: 'search', placeholder: '搜索' }, {
+      icon: () => h('svg', { 'data-icon': 'search' }),
+    }));
+    const root = withIcon.querySelector('.tt-text-field');
+    const icon = withIcon.querySelector('.tt-text-field__icon');
+    expect(root?.classList.contains('tt-text-field--with-icon')).toBe(true);
+    expect(icon?.getAttribute('aria-hidden')).toBe('true');
+    expect(icon?.querySelector('[data-icon="search"]')).not.toBeNull();
+    // 图标在输入框之前，读屏和 Tab 顺序都只经过输入框本身。
+    expect(icon?.nextElementSibling?.tagName).toBe('INPUT');
+
+    const plain = mountControl(() => h(CustomTextInput, { modelValue: '' }));
+    expect(plain.querySelector('.tt-text-field__icon')).toBeNull();
+    expect(plain.querySelector('.tt-text-field')?.classList.contains('tt-text-field--with-icon')).toBe(false);
+  });
+
   it('CustomTextarea preserves native attributes, change timing and auto-grow bounds', async () => {
     const updates: string[] = [];
     const changes: string[] = [];

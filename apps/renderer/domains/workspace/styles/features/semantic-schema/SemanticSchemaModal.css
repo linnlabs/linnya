@@ -1,4 +1,4 @@
-/* 标签管理弹窗：左边列表，右边详情；“纸”的做法，无边框淡底说明块，不用色条。 */
+/* 标签管理弹窗：左边列表，右边详情，中间只留一条竖分隔线；“纸”的做法，无边框淡底说明块，不用色条和横线。 */
 .semantic-schema-scope {
   font-size: var(--font-size-footnote);
   color: var(--color-text-tertiary);
@@ -41,64 +41,22 @@
   flex: 1;
   grid-template-columns: 220px minmax(0, 1fr);
   min-height: 0;
-  border-top: 1px solid var(--color-border-light);
 }
 
+/* 左侧列表用组件包的 NavList / NavListItem（与应用侧栏入口同一种行）；这里只管列的滚动、右侧竖线和空状态。 */
 .semantic-schema-list {
-  margin: 0;
-  padding: var(--space-2) var(--space-2) var(--space-2) 0;
+  padding: 0 var(--space-2-5) var(--space-2) 0;
   overflow: auto;
-  list-style: none;
-  border-right: 1px solid var(--color-border-light);
-}
-
-.semantic-schema-list__item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  height: 32px;
-  padding: 0 var(--space-2);
   font-size: var(--font-size-body);
-  border-radius: var(--radius-md);
-  outline: none;
-  cursor: default;
-}
-
-.semantic-schema-list__item:hover {
-  background: var(--color-bg-hover);
-}
-
-.semantic-schema-list__item:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--color-focus-ring);
-}
-
-.semantic-schema-list__item.is-selected {
-  font-weight: var(--font-weight-medium);
-  background: var(--color-bg-active);
-}
-
-.semantic-schema-list__name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  border-right: 1px solid var(--color-border-light);
 }
 
 .semantic-schema-list__hint {
   font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-regular);
-  color: var(--color-text-tertiary);
-}
-
-.semantic-schema-list__meta {
-  font-size: var(--font-size-footnote);
-  font-weight: var(--font-weight-regular);
-  font-variant-numeric: tabular-nums;
-  color: var(--color-text-tertiary);
 }
 
 .semantic-schema-list__empty {
+  margin: 0;
   padding: var(--space-2);
   font-size: var(--font-size-footnote);
   color: var(--color-text-tertiary);
@@ -108,7 +66,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: var(--space-3) 0 var(--space-2) var(--space-5);
+  padding: 0 0 var(--space-2) var(--space-5);
   overflow: auto;
 }
 
@@ -136,10 +94,6 @@
   gap: var(--space-1);
   margin-top: auto;
   padding-top: var(--space-4);
-}
-
-.semantic-schema-danger {
-  color: var(--color-error-text);
 }
 
 .semantic-schema-muted {
@@ -373,44 +327,10 @@
   margin-top: var(--space-1);
 }
 
-.semantic-schema-icon-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  color: var(--color-text-tertiary);
-  background: none;
-  border: 0;
-  border-radius: var(--radius-sm);
-  cursor: default;
-}
-
-.semantic-schema-icon-button:hover:not(:disabled) {
-  color: var(--color-text-primary);
-  background: var(--color-bg-hover);
-}
-
-.semantic-schema-icon-button:disabled {
-  opacity: 0.35;
-}
-
-.semantic-schema-icon-button svg {
-  width: 14px;
-  height: 14px;
-}
-
-.semantic-schema-icon-button__up {
-  transform: rotate(180deg);
-}
-
 .semantic-schema-history {
   flex: 1;
   min-height: 0;
-  padding-top: var(--space-3);
   overflow: auto;
-  border-top: 1px solid var(--color-border-light);
 }
 
 .semantic-schema-history__lead {
@@ -424,7 +344,6 @@
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-2-5) 0;
-  border-bottom: 1px solid var(--color-border-light);
 }
 
 .semantic-schema-history__main {

@@ -11,13 +11,19 @@
           <h1 class="project-overview__title" :title="displayProjectName">{{ displayProjectName }}</h1>
           <p class="project-overview__stats">{{ page === 'files' ? statsText : conversationStatsText }}</p>
         </div>
-        <button v-if="knowledgeBaseAvailable" type="button" class="project-overview__knowledge-base" @click="emit('open-knowledge-base')">
-          <LibraryIcon />
+        <BaseButton
+          v-if="knowledgeBaseAvailable"
+          variant="plain"
+          size="md"
+          class="project-overview__knowledge-base"
+          @click="emit('open-knowledge-base')"
+        >
+          <template #icon><LibraryIcon /></template>
           <span>{{ workspaceMessage('workspace.projectOverview.knowledgeBase') }}</span>
           <span v-if="knowledgeBaseCount !== null" class="project-overview__knowledge-base-count">
             {{ knowledgeBaseCount }}
           </span>
-        </button>
+        </BaseButton>
       </div>
 
       <nav class="project-overview__pages" role="tablist" :aria-label="workspaceMessage('workspace.projectOverview.page.label')">
@@ -50,16 +56,17 @@
       />
 
       <div v-show="page === 'files'" class="project-overview__toolbar">
-        <label class="project-overview__search">
-          <SearchIcon class="project-overview__search-icon" />
-          <input
-            v-model="query"
-            type="search"
-            class="project-overview__search-input"
-            :placeholder="workspaceMessage('workspace.projectOverview.searchPlaceholder')"
-            :aria-label="workspaceMessage('workspace.projectOverview.searchPlaceholder')"
-          />
-        </label>
+        <CustomTextInput
+          v-model="query"
+          type="search"
+          clearable
+          class="project-overview__search"
+          control-class="project-overview__search-input"
+          :placeholder="workspaceMessage('workspace.projectOverview.searchPlaceholder')"
+          :aria-label="workspaceMessage('workspace.projectOverview.searchPlaceholder')"
+        >
+          <template #icon><SearchIcon /></template>
+        </CustomTextInput>
         <ProjectOverviewFilterMenu
           :label="workspaceMessage('workspace.projectOverview.filter.type')"
           :value-text="typeFilterText"
@@ -87,6 +94,7 @@
           :clear-label="workspaceMessage('workspace.projectOverview.clearFilter')"
           :model-value="filters.location === null ? ALL : locationKey(filters.location)"
           :options="locationOptions"
+          menu-width="280px"
           @update:model-value="setLocationFilter"
           @clear="setLocationFilter(ALL)"
         />
@@ -255,9 +263,9 @@
           </p>
           <div v-else-if="sortedRows.length === 0" class="project-overview__state project-overview__state--text">
             <span>{{ workspaceMessage('workspace.projectOverview.noMatch') }}</span>
-            <button type="button" class="project-overview__clear-all" @click="clearFilters">
+            <BaseButton variant="plain" size="sm" class="project-overview__clear-all" @click="clearFilters">
               {{ workspaceMessage('workspace.projectOverview.clearFilter') }}
-            </button>
+            </BaseButton>
           </div>
 
           <div
@@ -323,7 +331,7 @@
                       v-if="sortedRows[item.index]!.conversationId && sortedRows[item.index]!.conversationTitle !== null"
                       type="button"
                       class="project-overview__conversation"
-                      :aria-label="`${workspaceMessage('workspace.projectOverview.openConversation')}：${conversationText(sortedRows[item.index]!)}`"
+                      :aria-label="`${workspaceMessage('workspace.projectOverview.openConversation')}：${conversationTitle(sortedRows[item.index]!)}`"
                       @click.stop="emit('open-conversation', sortedRows[item.index]!.conversationId!)"
                     >
                       <span class="project-overview__conversation-text">{{ conversationText(sortedRows[item.index]!) }}</span>
@@ -331,10 +339,10 @@
                     </button>
                   </template>
                   <template v-else-if="column.id === 'modified'">
+                    <span class="project-overview__modified-time">{{ timeText(sortedRows[item.index]!.lastModifiedAt) }}</span>
                     <span v-if="modifiedActorText(sortedRows[item.index]!)" class="project-overview__actor">
                       {{ modifiedActorText(sortedRows[item.index]!) }}
                     </span>
-                    <span>{{ timeText(sortedRows[item.index]!.lastModifiedAt) }}</span>
                   </template>
                   <span
                     v-else-if="column.id === 'pending'"
@@ -455,7 +463,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, toRef,
 import { useHistoryTime } from '@app/localization';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import { useOverlayScrollViewport } from '@linnya/renderer-ui/scroll';
-import { BaseButton, IconButton, SegmentedTabs, SkeletonRows, TagChip, useEscapeLayer, useTimer } from '@linnya/renderer-ui';
+import { BaseButton, CustomTextInput, IconButton, SegmentedTabs, SkeletonRows, TagChip, useEscapeLayer, useTimer } from '@linnya/renderer-ui';
 import type { CustomSelectOption, SegmentedTabItem } from '@linnya/renderer-ui';
 import type { SemanticSchemaOverview } from '@app/schemas';
 import { ChatIcon, ChevronIcon, CloseIcon, LibraryIcon, SaveIcon, SearchIcon } from '@linnya/renderer-ui/icons';
@@ -492,6 +500,7 @@ import {
   defaultProjectOverviewSortDirection,
   formatProjectOverviewActor,
   formatProjectOverviewCharacters,
+  formatProjectOverviewConversationTitle,
   projectOverviewColumnMessageKey,
 } from '../functions/projectOverviewPresentation';
 import {
@@ -815,7 +824,8 @@ async function moveCard(row: ProjectOverviewRow, optionId: string | null): Promi
 function boardWhenText(row: ProjectOverviewRow): string {
   const actor = modifiedActorText(row);
   const time = timeText(row.lastModifiedAt);
-  return actor ? `${actor} · ${time}` : time;
+  // 与表格的“最近修改”同序：先时间，后修改人。
+  return actor ? `${time} · ${actor}` : time;
 }
 
 // 侧边预览抽屉：点开卡片时只读预览正文，可就地改分列字段、Esc 退回或打开完整编辑器。
@@ -1162,8 +1172,19 @@ function modifiedActorText(row: ProjectOverviewRow): string {
   );
 }
 
-function conversationText(row: ProjectOverviewRow): string {
+function conversationTitle(row: ProjectOverviewRow): string {
   return row.conversationTitle?.trim() || workspaceMessage('workspace.projectOverview.untitledConversation');
+}
+
+const sourceColumnShown = computed(() => visibleColumns.value.some(column => column.id === 'source'));
+
+/** 单元格里显示的标题：与“来源”重复的调用方名称不再写一遍；读屏与排序仍用完整标题。 */
+function conversationText(row: ProjectOverviewRow): string {
+  return formatProjectOverviewConversationTitle(
+    conversationTitle(row),
+    { actor: row.creatorActor, sourceText: creatorActorText(row) },
+    sourceColumnShown.value,
+  );
 }
 
 function pendingText(row: ProjectOverviewRow): string {

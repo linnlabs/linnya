@@ -10,11 +10,13 @@ export const PROJECT_OVERVIEW_MIN_COLUMN_WIDTH = 72;
 export const PROJECT_OVERVIEW_MAX_COLUMN_WIDTH = 480;
 export const PROJECT_OVERVIEW_MIN_NAME_WIDTH = 160;
 export const PROJECT_OVERVIEW_MAX_NAME_WIDTH = 720;
-const DEFAULT_NAME_WIDTH = 280;
+// 14px 字号下约放 13 个汉字；更长的文件名截断，需要时拖宽。
+const DEFAULT_NAME_WIDTH = 220;
 
 const DEFAULT_COLUMNS: readonly ProjectOverviewColumnLayout[] = [
   { id: 'tags', visible: true, width: 160 },
-  { id: 'location', visible: true, width: 120 },
+  // 位置默认不显示：多数项目层级浅，需要时在列设置里打开；按位置筛选不受影响。
+  { id: 'location', visible: false, width: 120 },
   // 来源要放得下“Linnya Agent 的子任务”（13px 实测 136px）与英文“Subtask of Linnya Agent”（149px）；单元格没有内边距。
   { id: 'source', visible: true, width: 152 },
   { id: 'conversation', visible: true, width: 200 },

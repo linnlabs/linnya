@@ -33,6 +33,11 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      # workspace 内保留文件路径；后续制品冒烟的嵌套 pnpm install 也使用同一导入方式。
+      - name: Use workspace copies for Windows dependencies
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Add-Content -Path $env:GITHUB_ENV -Value 'npm_config_package_import_method=copy'
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Verify native packaging command entry

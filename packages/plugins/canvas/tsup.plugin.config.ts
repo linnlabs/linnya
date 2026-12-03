@@ -23,7 +23,8 @@ export default defineConfig([
   { ...common, ...traced('preload', [canvasBundleMetadata('preload')]), entry: { 'render-worker-preload': 'src/backend/features/canvasRender/infrastructure/preload.ts' },
     external: ['electron'], noExternal: [...common.noExternal, /^@app\/schemas(?:\/|$)/] },
   { ...common, ...traced('backend', [canvasBundleMetadata('backend')]), entry: { index: 'src/backend/index.ts' } },
-  { ...common, ...traced('cli', [canvasBundleMetadata('cli')]), outDir: 'dist/cli', entry: { 'canvas-cli': 'src/cli/index.ts' }, external: ['electron', 'better-sqlite3'], esbuildOptions(options) {
+  // 独立 CLI 会内联 Markdown 与公共合同；只约简语法，保留标识符供错误栈和制品边界检查使用。
+  { ...common, ...traced('cli', [canvasBundleMetadata('cli')]), minifySyntax: true, outDir: 'dist/cli', entry: { 'canvas-cli': 'src/cli/index.ts' }, external: ['electron', 'better-sqlite3'], esbuildOptions(options) {
     // 和现有独立CLI一样，只内联公开且无App装配依赖的SDK入口；不保留虚拟Host specifier。
     options.alias = { '@plugin/backend/workspaceDatabasePath': path.resolve('../../../src/plugin-sdk/backend/workspaceDatabasePath.ts'),
       '@plugin/backend/workspaceDocumentProjection': path.resolve('../../../src/plugin-sdk/backend/workspaceDocumentProjection.ts'),

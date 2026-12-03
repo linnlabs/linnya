@@ -145,7 +145,7 @@ Agent几何动效只消费正式增量中每张卡最后一次来源；用户提
 
 `pnpm run smoke:plugin:canvas:artifact`先构建schemas和Canvas独立制品，再用临时隔离根验证checksum/content BOM、正式disk Backend加载、Skill/worker/migration发现、无数据库的CLI help、编译CLI真实只读SQLite与写入拒绝、编译Node计算worker及正式Host HiddenWorker的PNG/JPEG/取消/字体/标签/图片路径。临时制品根与数据库测试后删除。干净全量[本地 CI](../../../scripts/development/features/local-ci/README.md)复用本轮官方插件验收的打包结果；两套验收各自启动隔离环境。
 
-三个Node entry各有独立esbuild元数据，main/CLI/compute预算分别3/3.3/5 MiB（CLI内联整个公开schemas入口，会随公开合同增补变大，2026-11从3.2调到3.3）。ELK只进入计算worker；main/CLI拒绝Pixi、Renderer和Host业务装配。CLI仅内联两个公开只读SDK入口，虚拟Host specifier不得留到独立进程；native模块保留懒加载并通过正式CJS Host白名单解析。公开barrel产生的空初始化闭包可保留，但输出AST必须证明未保留可执行写函数体。Renderer、HTML worker、CSS与字体引用均验证实际zip闭包，不把开发探针、元数据或源码混进制品。独立读取使用产品提供的Electron Node ABI，help也可由普通Node运行。
+三个Node entry各有独立esbuild元数据，main/CLI/compute预算分别3/3.2/5 MiB。CLI 对内联的 Markdown、schemas 合同和 SDK 只做语法约简，保留错误栈中的函数名及制品边界检查需要的标识符。ELK只进入计算worker；main/CLI拒绝Pixi、Renderer和Host业务装配。CLI仅内联两个公开只读SDK入口，虚拟Host specifier不得留到独立进程；native模块保留懒加载并通过正式CJS Host白名单解析。公开barrel产生的空初始化闭包可保留，但输出AST必须证明未保留可执行写函数体。Renderer、HTML worker、CSS与字体引用均验证实际zip闭包，不把开发探针、元数据或源码混进制品。独立读取使用产品提供的Electron Node ABI，help也可由普通Node运行。
 
 交互显示与提交保持分离：吸附只在不超过3000个其他可见候选时开启，8屏幕像素阈值同时给出非持久参考线，Alt/取消/结束清除。连线卡身落点保存auto，16屏幕像素圆点保存固定边；开始抓手只影响临时新卡朝向，起点仍自动。上下文创建在打开选择器前冻结世界位置；文档选择和图片准备不会改成新的视口中心。对齐和等距分布跳过锁定卡，线菜单支持反转和端点导航。菜单项图标集中在 `canvasChrome` 的 `canvasMenuIcons`，浮条菜单与右键菜单的同一选项共用同一图标；连线、排布等画布专用图标放在 `renderer/icon/`，是 Linnya 图标库按同一规范生成的组件（同步时整份替换，不在这里手改），对齐、分布、层级沿用平台图标，与 Slides 一致。
 

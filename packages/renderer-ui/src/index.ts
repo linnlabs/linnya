@@ -120,6 +120,8 @@ export type {
   RendererUiOverlayLayer,
 } from './features/overlays';
 export { DataGrid, parseTabularText } from './features/data-grid';
+export { NavList, NavListItem } from './features/navigation-list';
+export type { NavListItemExposed, NavListItemProps, NavListItemSlots, NavListSlots } from './features/navigation-list';
 export type {
   DataGridCellAddress,
   DataGridColumn,

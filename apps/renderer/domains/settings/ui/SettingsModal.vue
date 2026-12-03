@@ -39,23 +39,24 @@
               {{ settingsMessage(group.titleMessageKey) }}
             </div>
 
-            <button
-              v-for="tab in group.items"
-              :id="tabButtonId(tab.id)"
-              :key="tab.id"
-              type="button"
-              role="tab"
-              class="settings-modal-nav-item"
-              :class="{ 'is-active': activeTab === tab.id }"
-              :aria-selected="activeTab === tab.id"
-              :aria-controls="tabPanelId(tab.id)"
-              :tabindex="activeTab === tab.id ? 0 : -1"
-              :data-tab-id="tab.id"
-              @click="activateTab(tab.id)"
-              @keydown="handleNavKeyDown"
-            >
-              {{ getTabTitle(tab) }}
-            </button>
+            <NavList>
+              <NavListItem
+                v-for="tab in group.items"
+                :id="tabButtonId(tab.id)"
+                :key="tab.id"
+                role="tab"
+                class="settings-modal-nav-item"
+                :selected="activeTab === tab.id"
+                :aria-selected="activeTab === tab.id"
+                :aria-controls="tabPanelId(tab.id)"
+                :tabindex="activeTab === tab.id ? 0 : -1"
+                :data-tab-id="tab.id"
+                @click="activateTab(tab.id)"
+                @keydown="handleNavKeyDown"
+              >
+                {{ getTabTitle(tab) }}
+              </NavListItem>
+            </NavList>
           </div>
         </div>
       </nav>
@@ -96,7 +97,7 @@
 </template>
 
 <script setup lang="ts">
-import { IconButton, useModalOverlay } from '@linnya/renderer-ui';
+import { IconButton, NavList, NavListItem, useModalOverlay } from '@linnya/renderer-ui';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useLocalization } from '@/app/localization';
 import { useUIStore } from '../../../shared/stores/ui';

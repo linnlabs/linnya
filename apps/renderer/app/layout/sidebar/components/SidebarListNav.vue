@@ -1,56 +1,53 @@
 <template>
   <div class="sidebar-fixed-top">
-    <button
+    <NavListItem
       class="sidebar-entry"
-      type="button"
       @click="$emit('new-conversation')"
     >
-      <AddIcon class="nav-icon" />
+      <template #icon><AddIcon /></template>
       <span class="nav-label">{{ layoutMessage('layout.sidebar.nav.newConversation') }}</span>
-    </button>
+    </NavListItem>
 
-    <button
+    <NavListItem
       class="sidebar-entry"
-      type="button"
       @click="$emit('create-project')"
     >
-      <AddCircleIcon class="nav-icon" />
+      <template #icon><AddCircleIcon /></template>
       <span class="nav-label">{{ layoutMessage('layout.sidebar.nav.newProject') }}</span>
-    </button>
+    </NavListItem>
 
-    <button
-      class="sidebar-entry"
+    <NavListItem
       v-if="applicationSurface"
-      :class="{ 'is-selected': activeScene === 'knowledge-base' }"
-      type="button"
+      class="sidebar-entry"
+      :selected="activeScene === 'knowledge-base'"
       @click="$emit('knowledge-base-click')"
     >
-      <component :is="applicationSurface.contribution.iconComponent" class="nav-icon" />
+      <template #icon><component :is="applicationSurface.contribution.iconComponent" /></template>
       <span class="nav-label">{{ t(applicationSurface.contribution.title) }}</span>
-    </button>
+    </NavListItem>
 
-    <button
+    <NavListItem
       class="sidebar-entry"
-      :class="{ 'is-selected': isPluginStoreActive }"
-      type="button"
+      :selected="isPluginStoreActive"
       @click="$emit('plugin-store-click')"
     >
-      <AppsIcon class="nav-icon" />
+      <template #icon><AppsIcon /></template>
       <span class="nav-label">{{ layoutMessage('layout.sidebar.nav.plugins') }}</span>
-    </button>
+    </NavListItem>
 
-    <button
+    <NavListItem
       class="sidebar-entry"
-      :class="{ 'is-selected': isScheduledTasksActive }"
-      type="button"
+      :selected="isScheduledTasksActive"
       data-testid="sidebar-scheduled-tasks"
       :aria-current="isScheduledTasksActive ? 'page' : undefined"
       @click="$emit('scheduled-tasks-click')"
     >
-      <ClockIcon class="nav-icon" />
+      <template #icon><ClockIcon /></template>
       <span class="nav-label">{{ layoutMessage('layout.sidebar.nav.scheduledTasks') }}</span>
-      <span v-if="scheduledTasksUnread > 0" class="nav-badge">{{ scheduledTasksUnread }}</span>
-    </button>
+      <template v-if="scheduledTasksUnread > 0" #trailing>
+        <span class="nav-badge">{{ scheduledTasksUnread }}</span>
+      </template>
+    </NavListItem>
 
     <!-- 中文说明：Linnya 助手入口的真实工作台能力还没有实现，先不在侧边栏暴露入口。 -->
   </div>
@@ -62,6 +59,7 @@ import { useLocalization } from '@/app/localization';
 import { AppsIcon, ClockIcon } from '@linnya/renderer-ui/icons';
 import { AddIcon } from '@linnya/renderer-ui/icons';
 import { AddCircleIcon } from '@linnya/renderer-ui/icons';
+import { NavListItem } from '@linnya/renderer-ui';
 import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocalization';
 
 defineProps<{

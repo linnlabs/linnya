@@ -145,6 +145,16 @@ export async function executeToolCall(options: ExecuteToolCallOptions) {
     now,
     sleep,
   });
+  if (terminal?.status === 'cancelled') {
+    // 取消是预期的结局，调用方要能和内部错误分开处理。能否重新发起沿用 Host 对这次取消给出的
+    // recoverable，消息保留取消原因（例如插件正在安装或升级，请重新发起）。
+    throw new LinnyaCliError(
+      'run_cancelled',
+      terminal.error?.message ?? 'Tool run was cancelled',
+      terminal.error?.recoverable ?? false,
+      'tools',
+    );
+  }
   if (!terminal || terminal.status !== 'completed') {
     throw new LinnyaCliError(
       'internal_error',

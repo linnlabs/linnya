@@ -12,9 +12,11 @@
 export type BaseButtonVariant = 'primary' | 'secondary' | 'ghost' | 'plain' | 'danger' | 'soft' | 'tint' | 'outline';
 
 /**
- * 只作用于 outline 与 plain：accent 表达创建与主入口，info 表达导入、上传等信息流入口，
+ * 作用于 outline 与 plain：accent 表达创建与主入口，info 表达导入、上传等信息流入口，
  * neutral 表达普通操作，danger 表达删除、清理等破坏性操作。
  * plain 的 danger 静止时保持中性、悬停才显示错误色，避免列表里成排出现红字。
+ * ghost 只认 danger（自 3.21.0）：错误色文字常显、悬停出现错误色浅底，用于面板里单独一个、
+ * 需要一眼认出但不该用实底的删除入口；其余 tone 对 ghost 没有区别。
  */
 export type BaseButtonTone = 'accent' | 'info' | 'neutral' | 'danger';
 

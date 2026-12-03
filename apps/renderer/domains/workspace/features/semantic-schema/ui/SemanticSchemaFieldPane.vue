@@ -1,31 +1,30 @@
 <template>
   <div class="semantic-schema-split">
-    <ul
+    <NavList
       class="semantic-schema-list"
       role="listbox"
       :aria-label="message('workspace.semanticSchema.tab.fieldsLabel')"
     >
-      <li
+      <NavListItem
         v-for="property in properties"
         :key="property.id"
-        class="semantic-schema-list__item"
-        :class="{ 'is-selected': property.id === selected?.id }"
+        :selected="property.id === selected?.id"
         role="option"
         :aria-selected="property.id === selected?.id"
-        tabindex="0"
         @click="emit('select', property.id)"
-        @keydown.enter="emit('select', property.id)"
       >
-        <span class="semantic-schema-list__name">{{ property.name }}</span>
-        <span class="semantic-schema-list__meta">{{ valueTypeLabel(property.value_type, message) }}</span>
-      </li>
-      <li
+        {{ property.name }}
+        <template #trailing>
+          {{ valueTypeLabel(property.value_type, message) }}
+        </template>
+      </NavListItem>
+      <p
         v-if="properties.length === 0"
         class="semantic-schema-list__empty"
       >
         {{ emptyText }}
-      </li>
-    </ul>
+      </p>
+    </NavList>
 
     <div
       v-if="selected"
@@ -164,36 +163,31 @@
               :disabled="busy || readonly"
               @update:model-value="option.name = $event"
             />
-            <button
-              type="button"
-              class="semantic-schema-icon-button"
-              :aria-label="message('workspace.semanticSchema.options.moveUp')"
-              :data-linnya-tooltip="message('workspace.semanticSchema.options.moveUp')"
+            <IconButton
+              size="sm"
+              :label="message('workspace.semanticSchema.options.moveUp')"
               :disabled="busy || readonly || index === 0"
               @click="move(index, -1)"
             >
-              <ChevronIcon class="semantic-schema-icon-button__up" />
-            </button>
-            <button
-              type="button"
-              class="semantic-schema-icon-button"
-              :aria-label="message('workspace.semanticSchema.options.moveDown')"
-              :data-linnya-tooltip="message('workspace.semanticSchema.options.moveDown')"
+              <ChevronIcon direction="up" />
+            </IconButton>
+            <IconButton
+              size="sm"
+              :label="message('workspace.semanticSchema.options.moveDown')"
               :disabled="busy || readonly || index === draftOptions.length - 1"
               @click="move(index, 1)"
             >
-              <ChevronIcon />
-            </button>
-            <button
-              type="button"
-              class="semantic-schema-icon-button"
-              :aria-label="message('workspace.semanticSchema.options.remove')"
-              :data-linnya-tooltip="message('workspace.semanticSchema.options.remove')"
+              <ChevronIcon direction="down" />
+            </IconButton>
+            <IconButton
+              size="sm"
+              tone="danger"
+              :label="message('workspace.semanticSchema.options.remove')"
               :disabled="busy || readonly || draftOptions.length === 1"
               @click="draftOptions.splice(index, 1)"
             >
               <CloseIcon />
-            </button>
+            </IconButton>
           </div>
           <div class="semantic-schema-options__footer">
             <BaseButton
@@ -235,9 +229,9 @@
 
       <div class="semantic-schema-detail__actions">
         <BaseButton
-          variant="plain"
+          variant="ghost"
+          tone="danger"
           size="sm"
-          class="semantic-schema-danger"
           :disabled="busy || readonly"
           @click="emit('delete')"
         >
@@ -259,7 +253,7 @@ import type {
   SemanticSchemaUsage,
   SemanticValueTypeValue,
 } from '@app/schemas';
-import { ActionButtons, BaseButton, CustomSelect, CustomTextInput } from '@linnya/renderer-ui';
+import { ActionButtons, BaseButton, CustomSelect, CustomTextInput, IconButton, NavList, NavListItem } from '@linnya/renderer-ui';
 import { AddIcon, ChevronIcon, CloseIcon, DeleteIcon } from '@linnya/renderer-ui/icons';
 import type { WorkspaceMessageResolver } from '@/domains/workspace/definitions/workspaceMessages';
 import {

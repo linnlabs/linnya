@@ -469,6 +469,34 @@ async function run(): Promise<void> {
       </body></html>`);
       return;
     }
+    if (route === '/viewport-lazy') {
+      // 进入视口才加载：占位块在 2.2 屏处（按视口高度算，与窗口尺寸无关），IntersectionObserver 看到它才去取数。
+      // 滚动第一步看不到任何增长，第二步才看到；放得更深会落到最后一步才加载，那时按规则应标不完整。
+      response.setHeader('Content-Type', 'text/html; charset=utf-8');
+      response.end(`<!doctype html><html><head><title>进入视口才加载</title></head><body>
+        <main>
+          <section style="min-height: 220vh"><h1>前段内容</h1><p>${'VIEWPORT LAZY HEAD '.repeat(60)}</p></section>
+          <section id="tail" style="min-height: 60vh"></section>
+        </main>
+        <script>
+          new IntersectionObserver((entries, observer) => {
+            if (!entries.some((entry) => entry.isIntersecting)) return;
+            observer.disconnect();
+            fetch('/viewport-lazy-data').then((reply) => reply.json()).then((data) => {
+              document.getElementById('tail').innerHTML = '<h2>后段内容</h2><p>' + data.text + '</p>';
+            });
+          }).observe(document.getElementById('tail'));
+        </script>
+      </body></html>`);
+      return;
+    }
+    if (route === '/viewport-lazy-data') {
+      setTimeout(() => {
+        response.setHeader('Content-Type', 'application/json');
+        response.end(JSON.stringify({ text: 'VIEWPORT LAZY TAIL '.repeat(20) }));
+      }, 300);
+      return;
+    }
     if (route === '/nested-scroll') {
       // 页面本身不滚动，正文在一个嵌套的滚动面板里，滚到后面才追加内容。
       response.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -917,6 +945,8 @@ async function run(): Promise<void> {
     let lazyAndInfiniteScroll = {
       lazyHasAll3Screens: false,
       lazyNoIncompleteWarning: false,
+      viewportLazyHasTail: false,
+      viewportLazyNoIncompleteWarning: false,
       infiniteCapturedBatch: false,
       infiniteHasWarning: false,
       infiniteTruncatedFalse: false,
@@ -1080,11 +1110,15 @@ async function run(): Promise<void> {
       assert.ok(recycled.warnings.includes('lazy_content_incomplete'));
       const lazyRes = await phase2RenderProvider.read({ url: `${origin}/lazy-3screens` });
       const infRes = await phase2RenderProvider.read({ url: `${origin}/infinite-append` });
+      const viewportLazyRes = await phase2RenderProvider.read({ url: `${origin}/viewport-lazy` });
       lazyAndInfiniteScroll = {
         lazyHasAll3Screens: lazyRes.content.includes('SCREEN ONE ITEM')
           && lazyRes.content.includes('SCREEN TWO DATA')
           && lazyRes.content.includes('SCREEN THREE DATA'),
         lazyNoIncompleteWarning: !lazyRes.warnings.includes('lazy_content_incomplete'),
+        viewportLazyHasTail: viewportLazyRes.content.includes('VIEWPORT LAZY HEAD')
+          && viewportLazyRes.content.includes('VIEWPORT LAZY TAIL'),
+        viewportLazyNoIncompleteWarning: !viewportLazyRes.warnings.includes('lazy_content_incomplete'),
         infiniteCapturedBatch: infRes.content.includes('INFINITE BATCH NO 1') && infRes.content.includes('INFINITE BATCH NO 2'),
         infiniteHasWarning: infRes.warnings.includes('lazy_content_incomplete'),
         infiniteTruncatedFalse: infRes.truncated === false,

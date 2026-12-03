@@ -7,16 +7,17 @@
   <div class="project-conversations">
     <div class="project-overview__top project-conversations__top">
       <div class="project-overview__toolbar">
-        <label class="project-overview__search">
-          <SearchIcon class="project-overview__search-icon" />
-          <input
-            v-model="query"
-            type="search"
-            class="project-overview__search-input"
-            :placeholder="message('workspace.projectOverview.conversations.searchPlaceholder')"
-            :aria-label="message('workspace.projectOverview.conversations.searchPlaceholder')"
-          />
-        </label>
+        <CustomTextInput
+          v-model="query"
+          type="search"
+          clearable
+          class="project-overview__search"
+          control-class="project-overview__search-input"
+          :placeholder="message('workspace.projectOverview.conversations.searchPlaceholder')"
+          :aria-label="message('workspace.projectOverview.conversations.searchPlaceholder')"
+        >
+          <template #icon><SearchIcon /></template>
+        </CustomTextInput>
         <ProjectOverviewFilterMenu
           :label="message('workspace.projectOverview.conversations.filter.agent')"
           :value-text="agentFilterText"
@@ -104,9 +105,9 @@
             </p>
             <div v-else-if="sortedRows.length === 0" class="project-overview__state project-overview__state--text">
               <span>{{ message('workspace.projectOverview.conversations.noMatch') }}</span>
-              <button type="button" class="project-overview__clear-all" @click="clearFilters">
+              <BaseButton variant="plain" size="sm" class="project-overview__clear-all" @click="clearFilters">
                 {{ message('workspace.projectOverview.clearFilter') }}
-              </button>
+              </BaseButton>
             </div>
 
             <div v-else role="rowgroup">
@@ -325,7 +326,7 @@
 import { computed, nextTick, onMounted, ref, toRef, watch } from 'vue';
 import { useHistoryTime } from '@app/localization';
 import { useOverlayScrollViewport } from '@linnya/renderer-ui/scroll';
-import { InlineTextInput, SkeletonRows, type CustomSelectOption } from '@linnya/renderer-ui';
+import { BaseButton, CustomTextInput, InlineTextInput, SkeletonRows, type CustomSelectOption } from '@linnya/renderer-ui';
 import { ChatIcon, ChevronIcon, PinIcon, SearchIcon } from '@linnya/renderer-ui/icons';
 import {
   PROJECT_CONVERSATIONS_SEARCH_LIMIT,

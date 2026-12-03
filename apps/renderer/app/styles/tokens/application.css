@@ -13,16 +13,12 @@
   --color-bg-inline-code: color-mix(in srgb, var(--color-text-primary) 12%, transparent);
 }
 
-/* 导航选中底保持不透明：浅色、深色用主文字色 6% 压在侧栏底上；月白蓝用淡蓝灰的固定一档。 */
+/*
+ * 导航选中底：取组件包导航列表（NavListItem）的选中底色，侧栏文件树、项目行等其他选中行与导航条目同一种高亮。
+ * 配色本身（不透明、浅色深色压在侧栏底上、月白蓝固定一档）由组件包的组件 token 持有。
+ */
 [data-linnya-ui-theme='light'],
-[data-linnya-ui-theme='dark'] {
-  --color-bg-navigation-highlight: color-mix(
-    in srgb,
-    var(--color-brand-200) 4%,
-    color-mix(in srgb, var(--color-text-primary) 6%, var(--color-bg-sidebar))
-  );
-}
-
+[data-linnya-ui-theme='dark'],
 [data-linnya-ui-theme='moon-blue'] {
-  --color-bg-navigation-highlight: var(--color-moon-130);
+  --color-bg-navigation-highlight: var(--linnya-ui-nav-item-selected-bg);
 }

@@ -18,7 +18,7 @@ export async function overviewScenario(test, evidence) {
     await run('shot', '--selector', '.project-overview');
   });
   await evidence.check('筛选菜单动效可见且关闭后恢复表格', async () => {
-    const menu = '.project-overview-filter__menu';
+    const menu = '.project-overview-filter__options';
     const frames = await run('record', 'frames', '--target', menu, '--at', '20,75,130', '--',
       'click', '--selector', '.project-overview-filter__trigger');
     assert.equal(new Set(frames.frames.map(frame => frame.sha256)).size, 3);

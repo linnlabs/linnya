@@ -99,6 +99,7 @@ export function analyzeSource(file: string, content: string): SourceAudit {
           tokens: tokens.length,
           bodyHash: createHash('sha256').update(JSON.stringify(tokens)).digest('hex'),
           async: isAsync(node),
+          braced: ts.isBlock(node.body),
         });
         if (isAsync(node) && /\/(?:store|stores)\//u.test(file)) record('async-in-store', node);
       }

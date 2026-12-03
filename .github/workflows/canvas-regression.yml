@@ -38,6 +38,11 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      # Windows 上同卷硬链接的 realpath 会落到内容存储，丢失 TS/Vite 需要的包路径和扩展名。
+      - name: Use workspace copies for Windows dependencies
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Add-Content -Path $env:GITHUB_ENV -Value 'npm_config_package_import_method=copy'
       - name: Install dependencies
         id: dependencies
         run: pnpm install --frozen-lockfile

@@ -54,6 +54,7 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 | 复选/单选 | `@linnya/renderer-ui` 的 `CustomCheckbox`、`CustomRadio` | 表单布尔、多选、单选控件；内部节点定制使用公开 `classNames`。 |
 | 开关 | `@linnya/renderer-ui` 的 `Switch` | 二元受控开关，发出请求后继续显示 `modelValue`，由业务层确认是否切换。 |
 | 分段标签页 | `@linnya/renderer-ui` 的 `SegmentedTabs` | 轻量模式切换、筛选 tab。 |
+| 导航列表 | `@linnya/renderer-ui` 的 `NavList`、`NavListItem` | 侧栏入口、设置窗左侧导航、主从界面左侧的条目列表；行是原生按钮，按钮 / 页签 / 选项语义由调用方用 `role` 与 `aria-*` 表达；`icon`、`trailing` 插槽放图标与行尾数量。 |
 | 标签/实体 chip | `@linnya/renderer-ui` 的 `TagChip` | 支持图标、关闭按钮、可选颜色和明确节点的 `classNames`。 |
 | 模态框 | `@linnya/renderer-ui` 的 `Modal` | 标准居中弹窗，支持明确的滚动职责、固定 footer、尺寸和关闭行为配置。按某个值挂载的弹窗用 `useModalPresence`（见“模态框的显示与卸载”）。 |
 | 数据表格 | `@linnya/renderer-ui` 的 `DataGrid` | 可直接编辑的行列数据（图表数据、简单数值表）：表头与第一列可编辑，键盘移动，整块粘贴；受控，增删与粘贴以事件交给调用方。 |
@@ -67,6 +68,60 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 | 字数统计 | `@linnya/renderer-ui` 的 `CharacterCount` | 表单输入限制提示。 |
 | 日期/时间 | `@linnya/renderer-ui` 的 `SimpleDatePicker`、`TimePicker`、`MonthCalendar` | 图标打开的日期面板、可直接输入的时间框、平铺在界面里的月历（选日或只标日期）；日期触发器业务样式通过 `classNames.trigger` 扩展。 |
 | 颜色选择 | `@linnya/renderer-ui` 的 `ColorPickerPanel` | 文本/背景色选择；业务 owner 提供色板定义、标题、清除文案与 `labelResolver`。 |
+
+## 组件家族与防绕行对照表
+
+下表按 `@linnya/renderer-ui` 公开入口与组件画廊目录汇总全部公开组件家族、常见绕行写法、合法原生边界与静态检查方式（供开发前检索及候选清单对照）：
+
+| 组件家族 | 公开入口 | 可识别的绕行写法 | 合法原生或业务自管用法 | 检查与门禁 |
+|---|---|---|---|---|
+| 按钮与动作组 | `BaseButton`、`IconButton`（配合 `resolveIconButtonElement`）、`ActionButtons`、`ScrollToBottomButton` | 在普通操作按钮、纯图标按钮或弹窗确认组上手写 `<button>` 并自配 hover/圆角/禁用样式 | 整行或整块无按钮视觉的可交互热区（任务行、折叠行、标签页本体、表格结构热区），须满足焦点环与键盘可达 | 候选清单统计全仓及新增 `.vue` 的原生 `<button>` 与共享按钮成对计数及净增 |
+| 工具条与紧凑控件 | `CommandBar`、`FloatingToolbar`、`ToolbarGroup`、`ToolbarButton`、`ToolbarColorButton` | 手写浮动格式条外壳、自绘组间 `1×16px` 分隔线或重复拼字色/背景色条按钮 | 编辑器选区保护（`mousedown` 策略）、画布坐标系锚点换算与业务命令分发归各自业务 owner | 组件边界门禁与样式刻度棘轮（`--shadow-command-bar`、间距与颜色 token） |
+| 单行与多行文本输入 | `CustomTextInput`、`InlineTextInput`、`SecretInput`、`CustomTextarea`、`CharacterCount`（辅助增高 `applyTextareaAutoResize`） | 手写文本 `<input>`、密码显隐框、就地重命名框或带边框 `<textarea>` 及监听高度计算 | `<input type="file">` 文件选择、`<input type="hidden">` 隐藏表单域、编辑器或特殊排版容器内确需裸 `<textarea>`（须复用 `applyTextareaAutoResize`） | 候选清单排除 `file`/`hidden` 后统计原生 `<input>` 与 `<textarea>` 净增及成对计数 |
+| 数值与布尔选择控件 | `CustomNumberInput`、`CustomSlider`、`CustomCheckbox`、`CustomRadio`、`Switch` | 手写数值步进框、`type="range"` 滑块轨道进度或用 `div` + `role="checkbox\|radio\|switch"` 拼开关 | 画布/图表内部连续拖拽手势（非表单受控数值）归各自交互内核 | 候选清单统计静态 `role="switch\|checkbox\|radio"` 与原生输入净增 |
+| 下拉菜单、列表与面板容器 | `CustomSelect`、`BaseDropdown`、`DropdownPanel`、`TextPopover`、`DROPDOWN_SURFACE_CLASSES`；编辑器光标建议菜单配合 [`SuggestionPopup`](../../../apps/renderer/domains/editor/shared/suggestion-popup/ui/SuggestionPopup.vue) | 模板里写原生 `<select>`；脚本里用 `document.createElement` + `setAttribute('role', 'listbox'\|'option'\|'menu'\|'menuitem')` 或 `.role = ...` 手写菜单；外壳重复叠加入场 `@keyframes` | 非列表复杂业务表单放在 `BaseDropdown` + `DropdownPanel` 插槽内；ProseMirror 文档节点本体使用 `role="link"` 等非菜单语义 | **阻断**：`linnya-reuse/no-native-select`、`linnya-reuse/no-script-menu-roles`；候选清单跟踪静态 `role="menu\|listbox\|option\|menuitem"` 与新增 `@keyframes` |
+| 锚定浮层定位 | `useAnchoredPosition`、`createPointAnchor`、`anchoredMotionDirection` | 界面或插件导入 `tippy.js`、在组件库外导入 `@floating-ui/*`、直接调用底层 `computeAnchoredPosition`，或用 `window.innerHeight` / `innerWidth` 手写翻转与收边 | 仅两处例外允许直接用 `@floating-ui/dom`：带箭头的引用卡片（`ConversationCitationPopover.vue`，需 `arrow` 坐标）与 ProseMirror NodeView 文档引用预览（`positionDocumentReferencePreview.ts`，非 Vue setup 且需按帧读取 `size` 可用宽高） | **阻断**：`linnya-reuse/no-tippy-import`、`linnya-reuse/no-floating-ui-import`、`linnya-reuse/no-compute-anchored-position`；候选清单跟踪视口尺寸读取 |
+| 可编辑数据表格 | `DataGrid`（配合纯函数 `parseTabularText`） | 用 `<table>` 加逐格 `<input>` 手写可编辑表格，自行处理方向键与 Enter 跨格、解析从表格软件粘贴的制表符文本 | 只读数据表（项目概览、图表阅读里的表格）；编辑器表格块是 ProseMirror 节点，归编辑器 owner | 候选清单统计原生 `<input>` 净增；无专门阻断规则 |
+| 模态弹窗、确认框、面板与浮层栈 | `Modal`、`AlertDialog`、`ImagePreviewModal`（配合 `useImagePreviewSource`）、`DraggablePanel`、`useModalOverlay`、`useEscapeLayer`、`isModalOverlayOpen`、`rendererUiOverlayLayer` | 业务手写全屏遮罩、`Teleport` 到 `body` 后自管 `z-index`、自行监听 `document` 的 Escape / Tab 循环或 `@click.self` 关窗 | 保留自有全屏布局的设置窗通过 `useModalOverlay` 接入同一浮层栈；业务组件接收 `:title` prop（如 `<Modal title="...">`、`<AlertDialog :title="...">`）与 `<iframe title="...">` 属于合法标题属性 | 样式刻度棘轮限制裸大数 `z-index`；候选清单跟踪 `<Teleport>`、`role="dialog\|alertdialog"` 与全局按键/指针监听 |
+| 悬浮提示与状态反馈 | `HoverTooltip`（及 `data-linnya-tooltip`、`useHoverTooltipService`）、`NotificationBar`、`Skeleton`、`SkeletonBlock`、`SkeletonRows` | 在图标按钮或截断控件上滥用原生 `title` 充当悬停气泡，或另建独立全局 toast 队列与加载脉冲样式 | `<iframe>` 无障碍标题使用原生 `title`；`CustomSelect` 开启 `showOptionLabelTooltip` 时仅对真实截断项按需设置原生提示 | 候选清单跟踪静态 `role="tooltip"` 与新增 `@keyframes`；全局通知统一走 Host `app/notification` |
+| 导航、标签、分区、日历与颜色 | `SegmentedTabs`、`NavList`、`NavListItem`、`TagChip`、`PageSectionHeader`、`MonthCalendar`、`SimpleDatePicker`、`TimePicker`、`ColorPickerPanel`（配合 `createColorPickerOptions`） | 手写 `role="tablist\|tab"` 分段切换条、标签胶囊关闭按钮、月历网格或颜色圆点选择面板，或给侧栏入口、导航项、主从列表条目手写行高、悬停与选中样式 | 工作区多文档主标签栏（含拖拽排序与右键菜单）及编辑器业务内容色板定义归对应业务 domain | 候选清单跟踪静态 `role="tablist\|tab"` 与原生控件净增 |
+| 图标、滚动、时序、本地化、字体栈与主题 | `/icons`（`LinnyaIcon`、`LinnyaLoadingIcon` 及平台图标）、`/scroll`（`useOverlayScrollViewport`）、界面调度（`useTimer`、`useRepeatingTimer`、`useFrameBatch`、`useFrameLoop`、`onNextFrame`、`onNextPaint` 等）、`/localization`、`/font-stack`（`resolveBrowserFontStack`、`formatCssFontFamilyStack`）、`/theme`、`/version`、`/tokens.css`、`/styles.css` | 在按钮里手写重复的平台 `<svg>`、页面滚动区裸露浏览器默认滚动条、渲染端直接调用 `setTimeout` / `requestAnimationFrame`、在插件复制字体回退表或旧样式变量 | 插件专属图形、Slides 内容绘图 SVG、局部小容器使用统一 scrollbar token 常显滚动条 | **阻断**：渲染端原生定时器/帧回调门禁、`lint:style`（覆盖 Host 与全部官方插件 renderer 目录）及 `guard:renderer-ui-boundary`；候选清单跟踪内联 `<svg>` |
+
+### 阻断规则与候选清单命令
+
+1. **第一天直接阻断的五条 ESLint 规则**（作用于 `apps/renderer/**` 与 `packages/plugins/*/src/renderer/**` 生产源码，测试夹具除外）：
+   - `linnya-reuse/no-tippy-import`：禁止导入 `tippy.js`（历史存量仅 `ConversationReferenceSuggestionExtension.ts` 1 个文件冻结在 `eslint-suppressions.json`）。
+   - `linnya-reuse/no-floating-ui-import`：禁止在 `@linnya/renderer-ui` 之外导入 `@floating-ui/*`（仅豁免上述两处非标准锚定场景）。
+   - `linnya-reuse/no-script-menu-roles`：禁止脚本通过 `setAttribute('role', ...)` 或 `.role = ...` 手写 `listbox`、`option`、`menu`、`menuitem`。
+   - `linnya-reuse/no-compute-anchored-position`：禁止在 `@linnya/renderer-ui` 之外导入或调用底层 `computeAnchoredPosition`。
+   - `linnya-reuse/no-native-select`：禁止 Vue `<template>` 中使用原生 `<select>`。
+2. **插件样式统一检查**：`pnpm run lint:style` 同时检查 `apps/renderer/**/*.{css,vue}` 与 `packages/plugins/*/src/renderer/**/*.{css,vue}`。
+3. **只读候选清单诊断**：运行 `pnpm run diagnostic:reuse-candidates <baseRev> <headRev>`（可加 `--json`），按两个 Git 提交对比输出全仓及新增 `.vue` 的原生控件与共享组件成对计数，以及改动文件中净增的原生控件、静态 ARIA 角色、`Teleport`、视口尺寸读取、全局输入监听、内联 `<svg>` 与 `@keyframes`。
+
+### 导航列表
+
+`NavList` 是竖排条目的容器（只管 4px 间距，`role` 由调用方给），`NavListItem` 是一行，渲染为原生 `button`：
+
+```vue
+<NavList role="listbox" aria-label="标签">
+  <NavListItem
+    v-for="tag in tags"
+    :key="tag.id"
+    role="option"
+    :selected="tag.id === selectedId"
+    :aria-selected="tag.id === selectedId"
+    @click="select(tag.id)"
+  >
+    {{ tag.name }}
+    <template #trailing>{{ tag.count }}</template>
+  </NavListItem>
+</NavList>
+```
+
+- `selected` 只改外观；当前页用 `aria-current="page"`，页签用 `role="tab"` 与 `aria-selected`，选项用 `role="option"` 与 `aria-selected`，都由调用方写在条目上，组件不猜。键盘在页签之间移动等交互仍归调用方。
+- `icon` 插槽放 18px 图标（对辅助技术隐藏）；`trailing` 插槽放数量、类型、未读徽标，靠右等宽。
+- 字号继承外层；选中底色是组件 token `--linnya-ui-nav-item-selected-bg`，调用方不重定义。
+- 条目本身要打开一个浮层菜单时，用组件暴露的 `element` 作锚点和外部触发器。
 
 ### 菜单与下拉
 
@@ -129,7 +184,8 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 ```
 
 - `variant`：primary / secondary / ghost / plain / danger / soft / tint / outline，选择规则见[设计规范](./design.md#92-按钮)。
-  `tone`（accent / info / neutral / danger）只对 outline 与 plain 生效；plain 的 danger 静止时保持中性、悬停才显示错误色。
+  `tone`（accent / info / neutral / danger）对 outline 与 plain 生效；plain 的 danger 静止时保持中性、悬停才显示错误色。
+  ghost 只认 `tone="danger"`：错误色文字常显、悬停出现错误色浅底，用于面板里单独一个的删除入口；列表里成排的行内删除仍用 plain 的 danger。
 - `size`：sm / md / lg，对应 `--control-height-sm/md/lg`；与同一行的输入框取同一档。
 - `shape="pill"` 只用于页面级入口；`block` 占满容器宽度，带图标时图标贴左、文字视觉居中。
 - `type` 默认 `button`，提交表单时显式传入 `submit`；`disabled` 使用原生语义。
@@ -246,6 +302,14 @@ domain/feature 命名空间；`.tt-tag-chip*`、`.checkbox-*` 与 `.radio-*` 都
 ```
 
 搜索框需要显式清除入口时使用 `type="search"` 和 `clearable`。组件会隐藏浏览器原生清除按钮，统一使用共享 `CloseIcon`，并在清除时同步发出 `update:modelValue` 与 `change-value`。
+
+需要在框内左侧放图标（例如搜索的放大镜）时用 `icon` 插槽（自 3.22.0）：图标尺寸随 `size`（默认 16px、紧凑 14px），文字自动让到图标之后；图标对辅助技术隐藏，输入框仍要有 `placeholder` 或 `aria-label`。不要再用 `<label>` 包原生 `<input>` 自己拼搜索框。
+
+```vue
+<CustomTextInput v-model="query" type="search" clearable placeholder="搜索文件名和正文">
+  <template #icon><SearchIcon /></template>
+</CustomTextInput>
+```
 
 ### `InlineTextInput`
 

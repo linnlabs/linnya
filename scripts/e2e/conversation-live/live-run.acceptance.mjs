@@ -7,7 +7,8 @@ import { createEvidence } from '../../test-runner/features/acceptance-evidence/c
 /**
  * 运行中对话的界面回归：只把外部模型换成本机回环脚本，Agent、工具、持久化、SSE 与 Renderer 全走真实链路。
  * 覆盖用户实际遇到过的几类问题：长轮次运行中切走再切回（骨架停住、用时从 0 算）、向上滚后的回到底部按钮、
- * 两篇同时运行时来回切换、本轮结束收起过程时的列表重排，以及命令等批准时切走再切回。全程 Renderer 不得出现异常。
+ * 两篇同时运行时来回切换、本轮结束收起过程时的列表重排、命令等批准时切走再切回，以及改过文档的运行被暂停时
+ * 尾部状态行与改动尾注叠在一起。全程 Renderer 不得出现异常。
  */
 const evidence = createEvidence('conversation-live-run', { files: [
   'scripts/e2e/conversation-live/live-run.acceptance.mjs',
@@ -25,6 +26,7 @@ const finish = id => ({ kind: 'assistant_text', id, content: id });
 // 第二轮的工具行要多于历史尾页（80 行），这样切回时这一轮的用户消息不在已加载窗口里。
 const LONG_TURN = 100;
 const APPROVAL_COMMAND = 'touch live-approval-source.txt && mv live-approval-source.txt live-approval-renamed.txt';
+const PAUSED_DOCUMENT = '暂停前写好的文档';
 const server = await startDeterministicOpenAiChatServer({ sessions: {
   'live-a': [
     ...listCalls('a1', 40), finish('live-a-turn-1-finished'),
@@ -36,6 +38,15 @@ const server = await startDeterministicOpenAiChatServer({ sessions: {
     ...listCalls('c1', 5),
     { kind: 'tool_call', id: 'c-approval', name: 'shell', arguments: { kind: 'fixed', value: { command: APPROVAL_COMMAND } } },
     finish('live-c-approved-finished'),
+  ],
+  // 先写一份文档，再停在下一次模型调用上等用户暂停；暂停会中断这次调用，恢复后重新请求，拿到下一步的收尾。
+  'live-d': [
+    {
+      kind: 'tool_call', id: 'd-write', name: 'write_file',
+      arguments: { kind: 'fixed', value: { locator: `workspace:/${PAUSED_DOCUMENT}.md`, content: `# ${PAUSED_DOCUMENT}\n\n暂停前写入。` } },
+    },
+    { kind: 'tool_call', id: 'd-held', name: 'list_files', arguments: { kind: 'fixed', value: { limit: 1 } }, hold: 'd-pause' },
+    finish('live-d-resumed-finished'),
   ],
 } });
 
@@ -95,7 +106,10 @@ async function send(text) {
 
 async function startNewConversation() {
   await run('click', '--selector', '.sidebar-fixed-top .sidebar-entry, .project-nav-create-button');
-  await run('wait', '--selector', '.ai-assistant-input .ProseMirror[contenteditable="true"]');
+  // 编辑框在旧对话里也在。另一篇正在运行时，要等到换成新对话（发送按钮不在运行态）再往下走，
+  // 否则机器忙时会对着仍在运行的旧对话点模型选择器，菜单打不开。
+  await run('wait', '--expr', `Boolean(document.querySelector('.ai-assistant-input .ProseMirror[contenteditable="true"]'))
+    && Boolean(document.querySelector('.ai-assistant-input .send-button:not(.is-running)'))`);
 }
 
 const readView = () => evaluate(`
@@ -161,7 +175,9 @@ try {
     assert.deepEqual(labels.map(elapsedSeconds), [59, 60, 61]);
     evidence.json('elapsed-minute-boundary', labels);
   });
-  const [modelA, modelB, modelC] = [await registerModel('live-a'), await registerModel('live-b'), await registerModel('live-c')];
+  const [modelA, modelB, modelC, modelD] = [
+    await registerModel('live-a'), await registerModel('live-b'), await registerModel('live-c'), await registerModel('live-d'),
+  ];
   // 自动标题会用同一个模型另发一次请求，回环脚本按会话严格计步，不能应答；本场景不验标题，关掉这项用户设置。
   await evaluate(`const { useConversationTitleSettingsStore } = await import('/apps/renderer/domains/conversation/features/conversation-title/store/conversationTitleSettingsStore.ts');
     useConversationTitleSettingsStore().setAutomaticTitleEnabled(false);`);
@@ -293,6 +309,36 @@ try {
     await waitForText('live-c-approved-finished', 60_000);
     await until(readApproval, command => command === null, '批准后审批卡收起', 5_000);
     await assertRendererClean('批准后');
+  });
+
+  await evidence.check('改过文档的运行被暂停：尾部只显示“已暂停”，恢复并跑完后才列出改过的文档', async () => {
+    // 改动清单只列项目里的文档，这一篇要在项目里开。
+    await run('click', await uiRef('打开项目', 'button', '.sidebar-project-list'));
+    await startNewConversation();
+    await selectModel(modelD);
+    await send('#live-d 写一份文档。');
+    await server.waitUntilHeld('live-d', 'd-pause');
+    await run('click', await uiRef('暂停', 'button', '.ai-assistant-input'));
+    const readTail = () => evaluate(`
+      const status = document.querySelector('.conversation-visual-row__run-status');
+      const note = document.querySelector('.conversation-visual-row__tail-line .run-document-changes-note');
+      return { status: status?.querySelector('[data-run-status-text]')?.textContent?.trim() ?? null, note: note?.textContent?.replace(/\\s+/gu, ' ').trim() ?? null };`);
+    await until(readTail, tail => tail.status === '已暂停', '暂停后状态行显示已暂停', 20_000);
+    // 暂停后改动清单就能读到（修复前尾注在这段时间里出现并压在状态行上）；等它足够读完再看。
+    await delay(3_000);
+    const paused = await readTail();
+    evidence.json('tail-while-paused', paused);
+    await run('shot', '--selector', '.conversation-visual-row__tail-line', '--pad', '24');
+    assert.equal(paused.status, '已暂停');
+    assert.equal(paused.note, null, `暂停时不应显示改动尾注：${paused.note}`);
+    server.release('live-d', 'd-pause');
+    await run('click', await uiRef('恢复', 'button', '.ai-assistant-input'));
+    await waitForText('live-d-resumed-finished', 60_000);
+    const finished = await until(readTail, tail => tail.status === null && tail.note !== null, '跑完后状态行释放、尾注出现', 10_000);
+    evidence.json('tail-after-finish', finished);
+    assert.match(finished.note, new RegExp(`改了《${PAUSED_DOCUMENT}`, 'u'));
+    await run('shot', '--selector', '.conversation-visual-row__tail-line', '--pad', '24');
+    await assertRendererClean('暂停后恢复');
   });
   server.assertComplete();
 } catch (error) {

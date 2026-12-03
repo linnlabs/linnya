@@ -3,7 +3,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ConversationControlClient } from '../definitions/cli';
+import { LINNYA_CLI_EXIT, type ConversationControlClient } from '../definitions/cli';
+import { exitCodeForError } from '../functions/projectCliError';
 import { executeToolCall } from './executeToolCall';
 
 const imageBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
@@ -256,5 +257,79 @@ describe('executeToolCall：plugin_cli 的产物换成本机路径', () => {
     } finally {
       await rm(conversationDirectory, { recursive: true, force: true });
     }
+  });
+});
+
+describe('executeToolCall：运行没有正常完成', () => {
+  const pluginUpgradeReason =
+    '[plugin-runtime] 插件 canvas 正在执行 安装/升级，当前 agent run 已取消，请重新发起请求以使用最新插件状态。';
+
+  function callUntilTerminal(run: { status: 'cancelled' | 'failed'; error?: { code: string; message: string; recoverable: boolean } }) {
+    const execute: ConversationControlClient['execute'] = async request => {
+      if (request.command === 'tools' && request.action === 'call') {
+        return {
+          schema_version: 1, ok: true, command: 'tools', action: 'call', tool_name: 'plugin_cli',
+          conversation_reused: false,
+          receipt: {
+            conversation_id: conversationId, user_message_id: 'message-1', turn_id: 'turn-1', run_id: 'run-3',
+            execution_id: 'execution-3', agent_id: 'default', accepted_at: 1,
+          },
+        };
+      }
+      if (request.command === 'status') {
+        return {
+          schema_version: 1, ok: true, command: 'status', conversation_id: conversationId,
+          run: {
+            conversation_id: conversationId, run_id: 'run-3', turn_id: 'turn-1', execution_id: 'execution-3',
+            agent_id: 'default', status: run.status, started_at: 1, updated_at: 2, terminal_at: 2,
+            command_approvals: [], result_available: false,
+            ...(run.error ? { error: run.error } : {}),
+          },
+        };
+      }
+      throw new Error(`unexpected command ${request.command}`);
+    };
+    return executeToolCall({
+      client: {
+        descriptor: {} as ConversationControlClient['descriptor'],
+        handshake: { limits: { min_watch_interval_ms: 1, max_watch_timeout_ms: 60_000 } },
+        execute,
+      } as unknown as ConversationControlClient,
+      request: {
+        schema_version: 1, command: 'tools', action: 'call', tool_name: 'plugin_cli', project_id: 'project-1',
+        args: { plugin_id: 'canvas', argv: ['--help'] },
+      },
+      intervalMs: 1,
+      timeoutMs: 1000,
+      sleep: async () => undefined,
+    });
+  }
+
+  it('插件安装或升级取消了运行时报 run_cancelled，保留原因，能否重试沿用 Host 的 recoverable', async () => {
+    await expect(callUntilTerminal({
+      status: 'cancelled',
+      error: { code: 'RUN_CANCELLED', message: pluginUpgradeReason, recoverable: false },
+    })).rejects.toMatchObject({
+      name: 'LinnyaCliError', code: 'run_cancelled', message: pluginUpgradeReason, retryable: false, command: 'tools',
+    });
+    await expect(callUntilTerminal({
+      status: 'cancelled',
+      error: { code: 'RUN_CANCELLED', message: 'cancelled for restart', recoverable: true },
+    })).rejects.toMatchObject({ code: 'run_cancelled', retryable: true });
+  });
+
+  it('被 stop 停下、Host 没给原因时仍报 run_cancelled，并以状态冲突退出', async () => {
+    await expect(callUntilTerminal({ status: 'cancelled' })).rejects.toMatchObject({
+      code: 'run_cancelled', message: 'Tool run was cancelled', retryable: false,
+    });
+    expect(exitCodeForError('run_cancelled')).toBe(LINNYA_CLI_EXIT.conflict);
+  });
+
+  it('运行失败仍是内部错误', async () => {
+    await expect(callUntilTerminal({
+      status: 'failed',
+      error: { code: 'TOOL_CRASHED', message: 'tool node crashed', recoverable: false },
+    })).rejects.toMatchObject({ code: 'internal_error', message: 'tool node crashed', retryable: false });
+    expect(exitCodeForError('internal_error')).toBe(LINNYA_CLI_EXIT.internal);
   });
 });

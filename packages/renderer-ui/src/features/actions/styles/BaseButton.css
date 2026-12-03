@@ -205,6 +205,19 @@
   background-color: var(--color-error-bg-subtle);
 }
 
+/*
+ * ghost 的 danger：面板里单独一个的删除入口。错误色文字常显，悬停出现错误色浅底而不是中性灰；
+ * 不用实底，实底的 danger 留给确认对话框里的最终一步。
+ */
+.linnya-ui-button--ghost.linnya-ui-button--tone-danger {
+  color: var(--color-error-text);
+}
+
+.linnya-ui-button--ghost.linnya-ui-button--tone-danger:hover:not(:disabled) {
+  color: var(--color-error-text);
+  background-color: var(--color-error-bg-subtle);
+}
+
 /* danger：破坏性主操作。 */
 .linnya-ui-button--danger {
   color: var(--color-text-on-accent);
