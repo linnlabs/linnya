@@ -1053,6 +1053,67 @@ describe('CustomSelect 触发器箭头间距', () => {
   });
 });
 
+describe('手动模式菜单的点击外部关闭', () => {
+  // 右键菜单、行内“更多”一类用法：父组件在用户按下时决定打开，菜单在这次点击还没结束时就挂载，
+  // 这次点击随后冒泡到 document。真实浏览器里两次监听之间会清空微任务，这里按同样的先后顺序派发。
+  function mountRowMenu(): MountedCustomSelect & { readonly row: HTMLElement; readonly open: () => Promise<void> } {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const isOpen = ref(false);
+    const app = createApp({
+      setup() {
+        return () => h('div', [
+          h('div', { class: 'menu-row' }, '计划.md'),
+          isOpen.value
+            ? h(CustomSelect, {
+              modelValue: null,
+              manualMode: true,
+              parentIsOpen: true,
+              semanticRole: 'menu',
+              options: [{ value: 'rename', text: '重命名' }],
+              onClose: () => {
+                isOpen.value = false;
+              },
+            })
+            : null,
+        ]);
+      },
+    });
+    app.mount(host);
+    const row = host.querySelector('.menu-row');
+    if (!(row instanceof HTMLElement)) throw new Error('menu row not found');
+    return {
+      host,
+      row,
+      open: async () => {
+        isOpen.value = true;
+        await flushRendering();
+      },
+      unmount: () => { app.unmount(); host.remove(); },
+    };
+  }
+
+  it.each([
+    ['鼠标按下', () => new PointerEvent('pointerdown', { bubbles: true })],
+    ['回车', () => new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })],
+  ] as const)('%s打开菜单的那次点击不会把它关掉，之后点外面才关闭', async (_name, press) => {
+    const mounted = mountRowMenu();
+    mountedSelects.push(mounted);
+
+    mounted.row.dispatchEvent(press());
+    await mounted.open();
+    // 打开菜单的那次点击在菜单挂载之后才到达 document；松手多晚都一样，不靠计时。
+    mounted.row.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flushRendering();
+    expect(mounted.host.querySelector('button.select-option')).not.toBeNull();
+
+    mounted.row.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    mounted.row.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flushRendering();
+    expect(mounted.host.querySelector('button.select-option')).toBeNull();
+  });
+});
+
 describe('CustomSelect 收起后的焦点归还', () => {
   interface MountedRenameMenu extends MountedCustomSelect {
     readonly trigger: HTMLButtonElement;

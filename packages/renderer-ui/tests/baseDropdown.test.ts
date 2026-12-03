@@ -71,6 +71,8 @@ describe('BaseDropdown 弹出菜单交互', () => {
     await nextTick();
     expect(document.body.querySelector('[data-testid="panel"]')).toBe(panel);
 
+    // 真实点击总是先按下再松开；只有菜单出现后开始的按压才算点了外面。
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     document.body.click();
     await nextTick();
     expect(document.body.querySelector('[data-testid="panel"]')).toBeNull();

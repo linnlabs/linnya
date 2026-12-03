@@ -50,19 +50,19 @@ function installAnimationFrameStub(): void {
 
 describe('TextPopover 触发与生命周期', () => {
   it('点击触发器显示可信内容，点击组件外部后关闭', async () => {
-    vi.useFakeTimers();
     installAnimationFrameStub();
     const mounted = mountTextPopover();
     mountedPopovers.push(mounted);
-    vi.advanceTimersByTime(150);
 
     const trigger = mounted.host.querySelector('.popover-trigger');
     if (!(trigger instanceof HTMLButtonElement)) throw new Error('TextPopover trigger not found');
+    trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     trigger.click();
     await nextTick();
 
     expect(mounted.host.querySelector('.popover-text strong')?.textContent).toBe('可信内容');
 
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await nextTick();
     expect(mounted.host.querySelector('.popover-panel')).toBeNull();
@@ -95,7 +95,7 @@ describe('TextPopover 触发与生命周期', () => {
     expect(mounted.host.querySelector('.popover-panel')).toBeNull();
   });
 
-  it('卸载时清理延迟监听和 hover 关闭计时器', async () => {
+  it('卸载时清理 hover 关闭计时器', async () => {
     vi.useFakeTimers();
     installAnimationFrameStub();
     const mounted = mountTextPopover({ triggerMode: 'hover' });

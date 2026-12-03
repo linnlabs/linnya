@@ -1315,11 +1315,6 @@
       "count": 1
     }
   },
-  "packages/renderer-ui/src/features/select-menu/composables/useDropdown.ts": {
-    "no-restricted-properties": {
-      "count": 1
-    }
-  },
   "packages/renderer-ui/src/features/select-menu/functions/selectOptionValue.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -1331,9 +1326,6 @@
     }
   },
   "packages/renderer-ui/src/features/select-menu/ui/TextPopover.vue": {
-    "no-restricted-properties": {
-      "count": 1
-    },
     "vue/no-v-html": {
       "count": 1
     }
