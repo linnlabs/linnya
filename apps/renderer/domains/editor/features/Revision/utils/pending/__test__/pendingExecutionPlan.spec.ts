@@ -111,9 +111,10 @@ describe('pendingExecutionPlan', () => {
       },
     })
 
+    // 被替换的“旧内容”三个字在历史块里画了删除线，计入删除数。
     expect(result).toEqual({
       success: true,
-      diffStats: { insertCount: 4, deleteCount: 0 },
+      diffStats: { insertCount: 4, deleteCount: 3 },
       reason: '已通过表格整块替换（保留旧表格历史）应用修订',
     })
     const json = tr.doc.toJSON()
