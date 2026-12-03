@@ -31,9 +31,12 @@ export async function scrollPointsPageImpl(
   );
 
   const withPayloadOption = options?.withPayload;
-  const withPayload: boolean | string[] = Array.isArray(withPayloadOption)
-    ? [...withPayloadOption]
-    : (withPayloadOption ?? true);
+  const withPayload: boolean | string[] =
+    typeof withPayloadOption === 'boolean'
+      ? withPayloadOption
+      : withPayloadOption === undefined
+        ? true
+        : [...withPayloadOption];
 
   const scrollParams: {
     limit: number;
