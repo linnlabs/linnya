@@ -84,6 +84,7 @@ macOS 扫描器（`scanCommandRiskLexemes`）额外认识下面几种写法，Po
 - 分隔符是整个加引号的普通单词（`'EOF'` 或 `"EOF"`），正文不做任何展开；
 - `<<` 不在命令替换、子 Shell、花括号或进程替换里，行尾也没有等下一行命令的 `|`；
 - 正文流向的命令——从带 `<<` 的命令往前沿管道到这条管道的起点，往后到行尾——去掉 wrapper 后都在封闭列表里：`python`/`python3`（含 `python3.N`）、`node`、`ruby`、`perl`、`cat`、`tee`、`jq`、`wc`、`grep`。`;`、`&&` 之前的命令拿不到正文，不参与判断。
+- 整条命令里没有出现过 `for`/`while`/`until`/`if`/`case`/`select`/`repeat`/`then`/`do`/`else`/`elif` 等复合命令关键字、函数定义（`name()`、`function`）、`alias`/`hash`/`enable`/`disable`/`autoload`、`exec`/`coproc` 或进程替换：循环与条件体的输出可能在 `done | bash` 处才交给 Shell，函数和别名能把 `cat` 换成别的程序，exec 与进程替换会改接文件描述符。
 
 不满足任何一条都照旧扫描正文：交给 `bash`/`sh`、`ssh`、`at`、`docker exec`、`sudo -s`、`source /dev/stdin`，管道或进程替换给 Shell，嵌在 `$(…)` 里（输出可能被执行），分隔符不带引号，都仍按命令审批。已知代价：先用 heredoc 写出 `.sh` 再在下一行 `bash x.sh` 执行时，脚本内容不再被扫描，与“不扫描脚本文件”的既有边界一致；`git commit -m "$(cat <<'EOF' …)"` 这类嵌在替换里的提交说明仍会扫描，说明文字里的命令词可能触发审批。这是放宽；能放宽的命令都含 `<<` 和换行，不能成为可记忆的简单命令，敏感路径精确匹配也只复用用户批准过的同一文本，因此不提升 matcher revision。
 

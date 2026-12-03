@@ -992,6 +992,12 @@ describe('zsh heredoc, keyword and stdin-script coverage', () => {
     lines("cat <<'EOF' && bash", 'shutdown -h now', 'EOF'),
     lines("cat <<E'O'F", 'shutdown -h now', 'EOF'),
     lines('python3 - <<EOF', 'shutdown -h now', 'EOF'),
+    // 循环、条件体的输出在结尾处才交给 Shell；函数、别名能把 cat 换成别的程序。
+    lines('for f in a; do', "cat <<'EOF'", 'shutdown -h now', 'EOF', 'done | bash'),
+    lines('if true; then', "cat <<'EOF'", 'shutdown -h now', 'EOF', 'fi | sh'),
+    lines("cat() { bash; }; cat <<'EOF'", 'shutdown -h now', 'EOF'),
+    lines('alias cat=bash', "cat <<'EOF'", 'shutdown -h now', 'EOF'),
+    lines('exec 3> >(bash)', "cat <<'EOF' >&3", 'shutdown -h now', 'EOF'),
     "bash <<< 'shutdown -h now'",
     "echo 'shutdown -h now' | bash",
     "printf 'shutdown -h now' | sh -s",
