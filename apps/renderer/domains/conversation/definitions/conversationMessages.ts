@@ -513,6 +513,7 @@ export type ConversationMessageKey =
   | 'conversation.tool.pluginCli.running'
   | 'conversation.tool.pluginCli.runningUnknown'
   | 'conversation.tool.pluginCli.completed'
+  | 'conversation.tool.pluginCli.failed'
   | 'conversation.tool.pluginCli.compact'
   | 'conversation.tool.coreCli.runningUnknown'
   | 'conversation.tool.coreCli.compact'

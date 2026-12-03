@@ -34,6 +34,7 @@ import {
   selectStopRun,
 } from '../functions/selectForegroundRun';
 import { externalSender } from '../functions/externalSender';
+import { formatCliToolCallMessage } from '../functions/formatCliToolCallMessage';
 import { readPendingInteraction } from '../functions/readPendingInteraction';
 import { projectRunStatus } from '../functions/projectRunStatus';
 import { projectInteractionResponse } from '../functions/projectInteractionResponse';
@@ -190,7 +191,7 @@ function buildToolRequest(input: {
       {
         type: 'user_input',
         timestamp: input.timestamp,
-        content: `CLI 调用工具：${input.request.tool_name}`,
+        content: formatCliToolCallMessage(input.request.tool_name, input.request.args),
         source: 'user',
         metadata: { sender: externalSender(input.request.executor_name) },
       },
