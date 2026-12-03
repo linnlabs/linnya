@@ -954,6 +954,12 @@ describe('zsh heredoc, keyword and stdin-script coverage', () => {
       'macos.external-upload.git-push'],
     ['command after the heredoc on the same line', lines("python3 - <<'EOF' && rm -rf same-line", "it's", 'EOF'),
       'macos.delete.rm'],
+    // zsh 不把 `EOF\r` 当结束行，正文一直延续到真正的 EOF。
+    ['a terminator look-alike with a trailing carriage return',
+      lines("cat > notes.txt <<'EOF'", 'x', 'EOF\r', "it's", 'EOF', 'rm -rf x'), 'macos.delete.rm'],
+    ['an ANSI-C quoted delimiter', lines("cat > notes.txt <<$'EOF'", "it's", 'EOF', 'rm -rf x'), 'macos.delete.rm'],
+    ['a shell body with an unbalanced quote on one line', lines("bash <<'EOF'", "echo it's", 'rm -rf x', 'EOF'),
+      'macos.delete.rm'],
   ])('a quote inside a heredoc body does not hide later commands: %s', (_label, command, ruleId) => {
     expect(ruleIds(command)).toContain(ruleId);
   });
@@ -1041,6 +1047,7 @@ describe('zsh heredoc, keyword and stdin-script coverage', () => {
   it('a shift inside arithmetic is not a heredoc', () => {
     expect(ruleIds(lines('echo $((1<<2))', 'rm -rf x'))).toContain('macos.delete.rm');
     expect(ruleIds(lines('(( x = 1 << 2 ))', 'rm -rf x'))).toContain('macos.delete.rm');
+    expect(ruleIds(lines('echo $[1<<2]', 'rm -rf x'))).toContain('macos.delete.rm');
   });
 
   it('does not read here-strings or other producers as shell scripts', () => {

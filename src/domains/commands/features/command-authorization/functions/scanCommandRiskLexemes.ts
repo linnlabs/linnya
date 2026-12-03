@@ -67,6 +67,18 @@ function findArithmeticEnd(command: string, start: number): number {
   return command.length;
 }
 
+function findBracketArithmeticEnd(command: string, start: number): number {
+  let depth = 1;
+  for (let index = start; index < command.length; index += 1) {
+    if (command[index] === '[') depth += 1;
+    if (command[index] === ']') {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+  }
+  return command.length;
+}
+
 /**
  * 读 `<<` 后面的分隔符单词。任何引号或反斜杠都让正文不再展开（与 zsh 一致）；
  * 引号不闭合时 Shell 自己会报语法错误，这里返回 undefined，按普通重定向处理。
@@ -87,7 +99,13 @@ function readHeredocDelimiter(
   let quoted = false;
   while (index < command.length) {
     const character = command[index];
-    if (/\s/u.test(character) || ';|&()<>'.includes(character)) break;
+    // zsh 只以空格、制表符、换行和元字符分词；`\r` 属于单词，`'EOF'\r` 的结束行是 `EOF\r`。
+    if (character === ' ' || character === '\t' || character === '\n' || ';|&()<>'.includes(character)) break;
+    if (character === '$' && (command[index + 1] === "'" || command[index + 1] === '"')) {
+      // `$'EOF'` / `$"EOF"` 去掉引号后同样是 EOF。
+      index += 1;
+      continue;
+    }
     if (character === "'") {
       const close = command.indexOf("'", index + 1);
       if (close < 0) return undefined;
@@ -143,8 +161,8 @@ function readHeredocBody(
     const lineEnd = newline < 0 ? command.length : newline;
     const raw = command.slice(position, lineEnd);
     const line = heredoc.stripLeadingTabs ? raw.replace(/^\t+/u, '') : raw;
-    const candidate = line.endsWith('\r') ? line.slice(0, -1) : line;
-    if (candidate === heredoc.delimiter) return { body: lines.join('\n'), end: lineEnd };
+    // 必须与 zsh 一样逐字比较：对正文在哪结束的判断一旦和 Shell 不同，后面的真实命令就可能被当成正文。
+    if (line === heredoc.delimiter) return { body: lines.join('\n'), end: lineEnd };
     lines.push(line);
     if (lineEnd >= command.length) return { body: lines.join('\n'), end: command.length };
     position = lineEnd + 1;
@@ -247,11 +265,20 @@ function scanSegments(
       const bodyIsData = lineEndsCleanly
         && heredoc.plainQuotedAtTopLevel
         && bodyReachesOnlyDataConsumers(heredoc.segmentIndex);
+      // 整体扫描之外再逐行各扫一遍：某一行里没闭合的引号只能吞掉这一行，不会吞掉后面几行的命令。
+      // 逐行扫描只会多找到命令段，不会减少已有的命中。
+      const bodyLines = read.body.split('\n');
       if (!bodyIsData) {
         appendNestedSegments(scanSegments(read.body, platform, shellSemantics, 'unquoted'));
+        if (bodyLines.length > 1) {
+          for (const line of bodyLines) appendNestedSegments(scanSegments(line, platform, shellSemantics, 'unquoted'));
+        }
       }
       if (heredoc.expandsBody) {
         appendNestedSegments(scanSegments(read.body, platform, shellSemantics, 'heredoc_text'));
+        if (bodyLines.length > 1) {
+          for (const line of bodyLines) appendNestedSegments(scanSegments(line, platform, shellSemantics, 'heredoc_text'));
+        }
       }
       lastEnd = read.end;
       position = Math.min(read.end + 1, command.length);
@@ -273,6 +300,16 @@ function scanSegments(
         index += beginSubstitution('`', 0);
       }
       continue;
+    }
+
+    if (
+      params.shellSemantics === 'zsh'
+      && (mode === 'unquoted' || mode === 'double')
+      && character === '$'
+      && next === '['
+    ) {
+      // zsh 的旧算术写法 `$[1<<2]` 里的 `<<` 同样是移位。
+      arithmeticEnd = Math.max(arithmeticEnd, findBracketArithmeticEnd(command, index + 2));
     }
 
     if (mode === 'single') {
