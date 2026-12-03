@@ -63,6 +63,7 @@ function createEmptyCost(): RunCost {
 export class LinnyaRunCostCollector implements RunCostCollector {
   private readonly buckets = new Map<string, RunCostAccumulator>();
   private readonly parentByRunId = new Map<string, string>();
+  private readonly dirtyRunIds = new Set<string>();
 
   constructor(
     private readonly resolveTokenAccounting: ModelTokenAccountingResolver = defaultResolveTokenAccounting,
@@ -95,21 +96,30 @@ export class LinnyaRunCostCollector implements RunCostCollector {
       appendLedgerEntry(bucket, ledgerEntry);
       this.recordCost(bucket, usage, metadata?.pricing);
     } else bucket.unknownActualCostCount += 1;
+    this.dirtyRunIds.add(runId);
     this.persist(runId);
   }
 
   /** Graph 提交前重试当前账本写入；观测 sink 的异常不能让下一步绕过恢复账本。 */
   persist(runId: string): void {
-    const bucket = this.buckets.get(runId);
-    if (!bucket || !this.stateStore) return;
-    this.stateStore.save(runId, {
-      ...bucket,
-      childRunIds: [...bucket.childRunIds],
-      uncertainExecutions: [...bucket.uncertainExecutions],
-      parentRunId: this.parentByRunId.get(runId),
-    });
-    const parentRunId = this.parentByRunId.get(runId);
-    if (parentRunId) this.persist(parentRunId);
+    if (!this.stateStore) return;
+    const visited = new Set<string>();
+    let currentRunId: string | undefined = runId;
+    while (currentRunId && !visited.has(currentRunId)) {
+      visited.add(currentRunId);
+      const bucket = this.buckets.get(currentRunId);
+      if (!bucket) break;
+      if (this.dirtyRunIds.has(currentRunId)) {
+        this.stateStore.save(currentRunId, {
+          ...bucket,
+          childRunIds: [...bucket.childRunIds],
+          uncertainExecutions: [...bucket.uncertainExecutions],
+          parentRunId: this.parentByRunId.get(currentRunId),
+        });
+        this.dirtyRunIds.delete(currentRunId);
+      }
+      currentRunId = this.parentByRunId.get(currentRunId);
+    }
   }
 
   markUncertainExecution(runId: string, executionId: string): void {
@@ -117,6 +127,7 @@ export class LinnyaRunCostCollector implements RunCostCollector {
     if (bucket.uncertainExecutions.has(executionId)) return;
     bucket.uncertainExecutions.add(executionId);
     bucket.unknownActualCostCount += 1;
+    this.dirtyRunIds.add(runId);
     this.persist(runId);
   }
 
@@ -144,6 +155,7 @@ export class LinnyaRunCostCollector implements RunCostCollector {
       for (const childRunId of bucket.childRunIds) {
         this.parentByRunId.delete(childRunId);
         this.buckets.delete(childRunId);
+        this.dirtyRunIds.delete(childRunId);
       }
     }
     const parentRunId = this.parentByRunId.get(runId);
@@ -152,6 +164,7 @@ export class LinnyaRunCostCollector implements RunCostCollector {
       this.parentByRunId.delete(runId);
     }
     this.buckets.delete(runId);
+    this.dirtyRunIds.delete(runId);
   }
 
   snapshot(runId: string): RunCost {
@@ -177,8 +190,16 @@ export class LinnyaRunCostCollector implements RunCostCollector {
     if (!parentRunId || parentRunId === runId) {
       return;
     }
-    this.parentByRunId.set(runId, parentRunId);
-    this.ensureBucket(parentRunId).childRunIds.add(runId);
+    const previousParent = this.parentByRunId.get(runId);
+    if (previousParent !== parentRunId) {
+      this.parentByRunId.set(runId, parentRunId);
+      this.dirtyRunIds.add(runId);
+    }
+    const parentBucket = this.ensureBucket(parentRunId);
+    if (!parentBucket.childRunIds.has(runId)) {
+      parentBucket.childRunIds.add(runId);
+      this.dirtyRunIds.add(parentRunId);
+    }
   }
 
   private snapshotChildren(childRunIds: ReadonlySet<string>): RunCost | undefined {
@@ -304,6 +325,7 @@ export class LinnyaRunCostCollector implements RunCostCollector {
       return;
     }
     appendLedgerEntry(bucket, ledgerEntry);
+    this.dirtyRunIds.add(runId);
     this.persist(runId);
   }
 
