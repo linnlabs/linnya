@@ -13,7 +13,7 @@
     ]"
   >
     <SidebarListNav
-      v-show="effectiveSidebarNav === 'list'"
+      v-if="effectiveSidebarNav === 'list'"
       :active-scene="activeScene"
       :is-plugin-store-active="isPluginStoreActive()"
       :is-scheduled-tasks-active="activeScene === 'scheduled-tasks'"
@@ -26,8 +26,7 @@
     />
 
     <SidebarProjectNav
-      v-if="hasRenderedProjectNav"
-      v-show="effectiveSidebarNav !== 'list'"
+      v-else
       :project-name="projectNavProjectName"
       :sidebar-mode="sidebarMode"
       :overview-selected="activeScene === 'project-overview'"
@@ -371,10 +370,6 @@ const effectiveSidebarNav = computed(() => {
 
   return 'list';
 });
-const hasRenderedProjectNav = ref(effectiveSidebarNav.value === 'project');
-watch(effectiveSidebarNav, (nav) => {
-  if (nav === 'project') hasRenderedProjectNav.value = true;
-}, { flush: 'sync' });
 const isWorkspaceScene = computed(() => props.activeScene === 'workspace');
 const hasScrollableSidebarContent = computed(() => !projectsStore.isLoading && !projectsStore.error);
 

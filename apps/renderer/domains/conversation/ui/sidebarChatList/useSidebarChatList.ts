@@ -437,6 +437,7 @@ export function useSidebarChatList(
       conversation.conversation_id === contextMenuConversationId.value
     )) ?? null;
   });
+  const contextMenuPresence = useModalPresence(contextMenuConversation);
 
   const contextMenuOptions = computed(() => (
     buildContextMenuOptions(conversationMessage)
@@ -725,6 +726,7 @@ export function useSidebarChatList(
     shouldShowCollapseControl,
     collapseConversationList,
     activeMenuConversation,
+    moreMenuPresence,
     menuDropdownRef,
     menuDropdownStyle,
     activeMenuOptions,
@@ -733,6 +735,7 @@ export function useSidebarChatList(
     closeMoreMenu,
     closeContextMenu,
     contextMenuConversation,
+    contextMenuPresence,
     contextMenuDropdownRef,
     contextMenuDropdownStyle,
     contextMenuOptions,

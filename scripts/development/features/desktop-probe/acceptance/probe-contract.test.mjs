@@ -435,3 +435,38 @@ test('等待页面异步操作时 V8 回收也能取得原操作结果', async (
     await exited;
   }
 });
+
+test('startRendererDevelopmentServer 支持 watch: null 关闭文件监听，默认保留监听配置', async () => {
+  const { startRendererDevelopmentServer } = await import('../../../orchestration/startRendererDevelopmentServer.mjs');
+  const root = mkdtempSync(join(tmpdir(), 'probe-vite-watch-'));
+  try {
+    writeFileSync(join(root, 'index.html'), '<!doctype html><title>probe</title>');
+    writeFileSync(join(root, 'vite.config.mjs'), 'export default { optimizeDeps: { noDiscovery: true, include: [] } };');
+    const disabled = await startRendererDevelopmentServer({
+      root,
+      port: 5297,
+      cacheDir: join(root, 'cache-disabled'),
+      watch: null,
+      log: () => {},
+    });
+    try {
+      assert.equal(disabled.viteServer.config.server.watch, null);
+    } finally {
+      await disabled.viteServer.close();
+    }
+
+    const enabled = await startRendererDevelopmentServer({
+      root,
+      port: 5298,
+      cacheDir: join(root, 'cache-enabled'),
+      log: () => {},
+    });
+    try {
+      assert.notEqual(enabled.viteServer.config.server.watch, null);
+    } finally {
+      await enabled.viteServer.close();
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

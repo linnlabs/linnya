@@ -188,7 +188,7 @@ import { useSidebarChatList } from './sidebarChatList/useSidebarChatList';
 import type { SidebarChatListEmit, SidebarChatListProps } from './sidebarChatList/definitions';
 import { ClockIcon, PinIcon } from '@linnya/renderer-ui/icons';
 import { MoreIcon } from '@linnya/renderer-ui/icons';
-import { CustomSelect, IconButton, InlineTextInput, SkeletonRows, useModalPresence } from '@linnya/renderer-ui';
+import { CustomSelect, IconButton, InlineTextInput, SkeletonRows } from '@linnya/renderer-ui';
 import { ConversationRunStatusIndicator } from '../features/conversation-activity';
 const props = defineProps<SidebarChatListProps>();
 const emit = defineEmits<SidebarChatListEmit>();
@@ -218,7 +218,7 @@ const {
   expandConversationList,
   shouldShowCollapseControl,
   collapseConversationList,
-  activeMenuConversation,
+  moreMenuPresence,
   menuDropdownRef,
   menuDropdownStyle,
   activeMenuOptions,
@@ -226,7 +226,7 @@ const {
   handleMenuSelect,
   closeMoreMenu,
   closeContextMenu,
-  contextMenuConversation,
+  contextMenuPresence,
   contextMenuDropdownRef,
   contextMenuDropdownStyle,
   contextMenuOptions,
@@ -237,9 +237,6 @@ const {
   runStatusOf,
   runTrailingTextOf,
 } = useSidebarChatList(props, emit);
-
-const moreMenuPresence = useModalPresence(activeMenuConversation);
-const contextMenuPresence = useModalPresence(contextMenuConversation);
 
 /** 定时任务折叠行的未读数；删除中、清理中或有运行状态提示（如等你批准）时让位给那段文字。 */
 function scheduledUnreadOf(conversation: { conversation_id: string; scheduled_task?: { unread_count: number }; cleanup_pending?: boolean }): number {
