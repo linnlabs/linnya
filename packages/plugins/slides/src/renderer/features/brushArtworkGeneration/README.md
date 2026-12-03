@@ -10,5 +10,5 @@
 解释器按 layer 清空全部 stroke/fill/wash/mass/hatch/field 状态，再把 0–100 局部坐标投影为目标像素。
 公开 mark 只映射到 pinned p5.brush 的固定原语；这里不接收 recipe、raw JS、自定义笔刷或 field 回调。
 
-生产 bundle 固定 p5.brush 上游 commit `fc37da3da3fa07e58edf880fb2788c5529a51ebe`。MIT 许可证随
+生产 bundle 使用 npm 精确版本 `p5.brush@3.3.0` 的 standalone 入口，对应上游 commit `2b8d8c6b8bf7d2eb740875bf08853d66d31f9dbf`。笔刷资产键包含该提交，旧稿重新生成时会使用新纹理。MIT 许可证随
 插件资源分发于 `resources/third-party/p5.brush-LICENSE.md`，升级上游时必须同步复核并更新该文件。

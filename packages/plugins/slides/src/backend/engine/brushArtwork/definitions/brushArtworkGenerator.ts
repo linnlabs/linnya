@@ -4,7 +4,7 @@ import type {
   BrushArtworkRenderRequest,
 } from '@plugin/slides/shared';
 
-export const BRUSH_ARTWORK_UPSTREAM_COMMIT = 'fc37da3da3fa07e58edf880fb2788c5529a51ebe';
+export const BRUSH_ARTWORK_UPSTREAM_COMMIT = '2b8d8c6b8bf7d2eb740875bf08853d66d31f9dbf';
 export const BRUSH_ARTWORK_ADAPTER_VERSION = 'v2';
 
 export interface BrushArtworkGeneratedAsset extends BrushArtworkPixelSize {
