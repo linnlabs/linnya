@@ -63,6 +63,7 @@ import {
   readTail,
   readTurnIndex,
 } from '../../../../../src/app-hosts/linnya/adapters/persistence/event-store/ui-projection/sqliteUiMessagesReader';
+import { hasConversationUiProjectionRebuildFailure } from '../../../../../src/app-hosts/linnya/adapters/persistence/event-store/ui-projection/projectionRebuildFailures';
 import { createProductionE2eCommandPermissionSettings } from '../../harness/createProductionE2eCommandPermissionSettings';
 import { installProductionE2eRuntimePathRoots } from '../../harness/installProductionE2eRuntimePathRoots';
 import { setPluginRuntimeDatabase } from '../../../../../src/app-hosts/linnya/plugin-registry/pluginRuntimeState';
@@ -255,6 +256,7 @@ export async function runProductionActiveConversationDeletionScenario(input: {
     readSubrunTrace: (conversationId, parentToolCallId, subrunId, options) => (
       readSubrunTrace(db, conversationId, parentToolCallId, subrunId, options)
     ),
+    hasProjectionRebuildFailure: conversationId => hasConversationUiProjectionRebuildFailure(db, conversationId),
   });
   const runner = new AgentRunnerService(executor, databaseService, {
     recovery,

@@ -25,9 +25,11 @@ export interface LoadMessageWindowOptions {
   readonly signal?: AbortSignal;
 }
 
-export type LoadBeforeResult = 'prepended' | 'replaced' | 'preparing' | 'superseded';
-export type LoadAfterResult = 'appended' | 'replaced' | 'preparing' | 'superseded';
-export type LoadAroundResult = 'replaced' | 'preparing' | 'superseded';
+/** 历史暂时读不到：preparing 在重建完成后可读；unavailable 是重建失败，本次运行不会再变。 */
+export type MessageWindowNotReadyStatus = 'preparing' | 'unavailable';
+export type LoadBeforeResult = 'prepended' | 'replaced' | MessageWindowNotReadyStatus | 'superseded';
+export type LoadAfterResult = 'appended' | 'replaced' | MessageWindowNotReadyStatus | 'superseded';
+export type LoadAroundResult = 'replaced' | MessageWindowNotReadyStatus | 'superseded';
 
 interface MessageWindowRequestToken {
   readonly conversationId: string;
@@ -100,7 +102,7 @@ export async function refreshCurrentWindow(
   conversationId: string,
   deps: MessageWindowLoaderDeps,
   isObservationCurrent: () => boolean = () => true,
-): Promise<'updated' | 'unchanged' | 'preparing' | 'superseded'> {
+): Promise<'updated' | 'unchanged' | MessageWindowNotReadyStatus | 'superseded'> {
   const store = deps.store ?? useMessageWindowStore();
   if (store.conversationId !== conversationId || store.status !== 'ready' || store.revision === null) {
     return 'superseded';
@@ -122,7 +124,10 @@ export async function refreshCurrentWindow(
     if (dto.status === 'unchanged') return 'unchanged';
     // 重建期间保留已读窗口，下一次观察继续读取，不制造 loading 闪烁或滚动跳转。
     if (dto.status === 'preparing') return 'preparing';
+    // 重建失败不会在本次运行恢复，继续保留旧窗口只会让后台观察一直重试。
+    return applyWindowFailure(dto, store);
   }
+  if (dto.success === false) return applyWindowFailure(dto, store);
   applyWindowResponse(dto, store, 'replace', deps.readLiveMessages);
   return 'updated';
 }
@@ -137,7 +142,7 @@ export async function refreshCurrentWindow(
 export async function reloadWindowScope(
   conversationId: string,
   deps: MessageWindowLoaderDeps,
-): Promise<'replaced' | 'preparing' | 'superseded'> {
+): Promise<'replaced' | MessageWindowNotReadyStatus | 'superseded'> {
   const store = deps.store ?? useMessageWindowStore();
   if (store.conversationId !== conversationId || store.status !== 'ready' || store.revision === null) {
     return 'superseded';
@@ -157,10 +162,12 @@ export async function reloadWindowScope(
     const dto = await (deps.api ?? messageWindowApi).readRefresh(conversationId, range);
     if (!isCurrentWindowRequest(request)) return 'superseded';
     if ('status' in dto) {
+      if (dto.status === 'unavailable') return applyWindowFailure(dto, store);
       // 重建期间保留已读窗口；用户的选择已经记下，下一次读取会按它来。
       store.cancelLoading();
       return 'preparing';
     }
+    if (dto.success === false) return applyWindowFailure(dto, store);
     applyWindowResponse(dto, store, 'replace', deps.readLiveMessages);
     return 'replaced';
   } catch (error) {
@@ -184,6 +191,10 @@ export async function loadTail(
   try {
     const dto = await api.readTail(conversationId, limit);
     if (!isCurrentWindowRequest(request)) return;
+    if (dto.success === false) {
+      applyWindowFailure(dto, store);
+      return;
+    }
     applyWindowResponse(dto, store, 'replace', deps.readLiveMessages);
   } catch (error) {
     options.signal?.throwIfAborted();
@@ -211,13 +222,11 @@ export async function loadBefore(
   try {
     const dto = await api.readBefore(conversationId, cursor, limit);
     if (!isCurrentWindowRequest(request)) return 'superseded';
-    if (dto.success === false) {
-      applyWindowResponse(dto, store, 'prepend', deps.readLiveMessages);
-      return 'preparing';
-    }
-    if (dto.success === true && expectedRevision !== null && dto.revision !== expectedRevision) {
+    if (dto.success === false) return applyWindowFailure(dto, store);
+    if (expectedRevision !== null && dto.revision !== expectedRevision) {
       const tailDto = await api.readTail(conversationId, limit);
       if (!isCurrentWindowRequest(request)) return 'superseded';
+      if (tailDto.success === false) return applyWindowFailure(tailDto, store);
       applyWindowResponse(tailDto, store, 'replace', deps.readLiveMessages);
       return 'replaced';
     }
@@ -249,13 +258,11 @@ export async function loadAfter(
   try {
     const dto = await api.readAfter(conversationId, cursor, limit);
     if (!isCurrentWindowRequest(request)) return 'superseded';
-    if (dto.success === false) {
-      applyWindowResponse(dto, store, 'append', deps.readLiveMessages);
-      return 'preparing';
-    }
-    if (dto.success === true && expectedRevision !== null && dto.revision !== expectedRevision) {
+    if (dto.success === false) return applyWindowFailure(dto, store);
+    if (expectedRevision !== null && dto.revision !== expectedRevision) {
       const tailDto = await api.readTail(conversationId, limit);
       if (!isCurrentWindowRequest(request)) return 'superseded';
+      if (tailDto.success === false) return applyWindowFailure(tailDto, store);
       applyWindowResponse(tailDto, store, 'replace', deps.readLiveMessages);
       return 'replaced';
     }
@@ -286,10 +293,7 @@ export async function loadAround(
   try {
     const dto = await api.readAround(conversationId, anchorMessageId, limit);
     if (!isCurrentWindowRequest(request)) return 'superseded';
-    if (dto.success === false && 'status' in dto) {
-      applyWindowResponse(dto, store, 'replace', deps.readLiveMessages);
-      return 'preparing';
-    }
+    if (dto.success === false) return applyWindowFailure(dto, store);
     applyWindowResponse(dto, store, 'replace', deps.readLiveMessages);
     return 'replaced';
   } catch (error) {
@@ -303,20 +307,29 @@ export async function loadAround(
   }
 }
 
+/**
+ * success=false 的窗口答复：历史读不到时记下状态并返回原因；unavailable 是终态，不等待 ready 事件。
+ * 其他失败（锚点不存在）照旧抛出，由加载边界记录为读取错误。
+ */
+function applyWindowFailure(
+  dto: Extract<UiMessagesWindowDto, { readonly success: false }>,
+  store: MessageWindowStore,
+): MessageWindowNotReadyStatus {
+  if (!('status' in dto)) throw new Error(dto.error);
+  if (dto.status === 'unavailable') {
+    store.setUnavailable(dto.conversation_id);
+  } else {
+    store.setPreparing(dto.conversation_id);
+  }
+  return dto.status;
+}
+
 function applyWindowResponse(
-  dto: UiMessagesWindowDto,
+  dto: UiMessagesWindowReadyDto,
   store: MessageWindowStore,
   mode: 'replace' | 'prepend' | 'append',
   readLiveMessages: MessageWindowLoaderDeps['readLiveMessages'],
 ): void {
-  if (dto.success === false) {
-    if ('status' in dto) {
-      store.setPreparing(dto.conversation_id);
-      return;
-    }
-    throw new Error(dto.error);
-  }
-
   getConversationClientNotices().acknowledgeVisible(dto.messages.flatMap(message => message.message_type === 'client_notice' ? [message.payload.notice_id] : []));
   const snapshot = buildSnapshot(dto);
   const liveMessages = readLiveMessages(snapshot.conversationId);

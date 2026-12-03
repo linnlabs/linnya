@@ -109,6 +109,28 @@ function assertWindowConversationOwnership(
   );
 }
 
+/** 两种“历史读不到”都不保留旧行：窗口只代表后端此刻能交付的历史。 */
+function resetToNotReadyWindow(
+  state: MessageWindowState,
+  conversationId: string,
+  status: 'preparing' | 'unavailable',
+): void {
+  state.conversationId = conversationId;
+  state.status = status;
+  state.loadingMode = null;
+  state.detachedRefreshGeneration = null;
+  state.error = null;
+  state.rows = [];
+  state.latestContextUsage = null;
+  state.leadingTurn = null;
+  state.foldableTurnIds = [];
+  state.hasMoreBefore = false;
+  state.hasMoreAfter = false;
+  state.prevCursor = undefined;
+  state.nextCursor = undefined;
+  state.revision = null;
+}
+
 function publishWindowPrependMergePerf(details: {
   readonly beforeCount: number;
   readonly incomingCount: number;
@@ -154,6 +176,7 @@ export const useMessageWindowStore = defineStore('messageWindow', {
   getters: {
     isReady: state => state.status === 'ready',
     isPreparing: state => state.status === 'preparing',
+    isUnavailable: state => state.status === 'unavailable',
     isLoading: state => state.status === 'loading',
     isInitialWindowLoading: state => (
       state.status === 'loading' && state.loadingMode === 'tail'
@@ -194,20 +217,13 @@ export const useMessageWindowStore = defineStore('messageWindow', {
 
     setPreparing(conversationId: string): void {
       assertWindowConversationOwnership(this.conversationId, conversationId, 'setPreparing');
-      this.conversationId = conversationId;
-      this.status = 'preparing';
-      this.loadingMode = null;
-      this.detachedRefreshGeneration = null;
-      this.error = null;
-      this.rows = [];
-      this.latestContextUsage = null;
-      this.leadingTurn = null;
-      this.foldableTurnIds = [];
-      this.hasMoreBefore = false;
-      this.hasMoreAfter = false;
-      this.prevCursor = undefined;
-      this.nextCursor = undefined;
-      this.revision = null;
+      resetToNotReadyWindow(this, conversationId, 'preparing');
+    },
+
+    /** 终态：不等待 ready 事件，重新打开这段对话时才会再读一次。 */
+    setUnavailable(conversationId: string): void {
+      assertWindowConversationOwnership(this.conversationId, conversationId, 'setUnavailable');
+      resetToNotReadyWindow(this, conversationId, 'unavailable');
     },
 
     replaceWithSnapshot(snapshot: MessageWindowSnapshot): void {

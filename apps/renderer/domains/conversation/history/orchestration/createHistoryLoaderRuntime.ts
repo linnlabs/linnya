@@ -317,16 +317,17 @@ export function createHistoryLoaderRuntime(state: ReturnType<typeof useHistoryLo
         }
         state.patchLoadingState({ loadedConversationId: conversationId });
       } else {
+        // unavailable 与 preparing 一样不记为已加载：重新打开这段对话时会再读一次窗口。
         useConversationProjectionActions().discardHistoryLoadingSseBuffer(
           conversationId,
           currentToken,
-          'window-preparing'
+          `window-${windowStatus}`
         );
       }
 
       publishHistoryLoadPerf(
         conversationId,
-        windowStatus === 'ready' ? 'complete' : 'preparing',
+        windowStatus === 'ready' ? 'complete' : windowStatus,
         loadStartedAt,
         {
           status: windowStatus,

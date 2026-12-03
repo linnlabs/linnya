@@ -105,6 +105,17 @@ export type UiMessagesRefreshResponse = UiMessagesWindowResponse | {
   readonly revision: number;
 };
 
+/**
+ * 启动维护没能重建这段对话的 read model：投影仍为 pending，但等待不会变成 ready。
+ * 只出现在 HTTP 窗口端点；CLI 的 messages 合同继续只看到 preparing，所以不并入上面的读取结果。
+ */
+export interface UiMessagesUnavailableResponse {
+  readonly status: 'unavailable';
+  readonly conversation_id: string;
+}
+
+export type UiMessagesWindowHttpResponse = UiMessagesWindowResponse | UiMessagesUnavailableResponse;
+
 export interface ConversationTurnIndexItemResponse {
   readonly visual_turn_id: ConversationCompleteVisualTurnId;
   readonly ordinal: number;

@@ -29,6 +29,9 @@
           </template>
         </Skeleton>
 
+        <!-- 后端没能重建这段对话的历史：本次运行读不到，替代骨架说明原因 -->
+        <MessageWindowUnavailable v-else-if="isHistoryUnavailableState" />
+
         <!-- 空状态 -->
         <ConversationEmptyState v-else-if="shouldShowEmptyState" />
 
@@ -71,6 +74,7 @@ import { useAssistantStore } from '../store/assistantStore';
 import { useConversationContentPhaseSelector } from '../store/conversationContentPhaseSelector';
 import { useChatFlowOrchestrator } from '../services/orchestration/chatFlowOrchestrator';
 import ConversationEmptyState from './components/ConversationEmptyState.vue';
+import MessageWindowUnavailable from '../message-window/ui/MessageWindowUnavailable.vue';
 import type { BaseMessage } from '../types';
 import type {
   EditUserMessageCommand,
@@ -288,6 +292,7 @@ const contentPhase = useConversationContentPhaseSelector({
 
 const isHistoryReplayPending = computed(() => isConversationHistoryPendingPhase(contentPhase.value));
 const isHistoryReplayLoadingState = computed(() => contentPhase.value === 'history-loading');
+const isHistoryUnavailableState = computed(() => contentPhase.value === 'history-unavailable');
 /* 历史回放骨架的固定形状：用户气泡宽度与助手回复的行宽，保持每次一致。 */
 const HISTORY_SKELETON_TURNS = [
   { user: '46%', assistant: ['94%', '88%', '91%', '58%'] },

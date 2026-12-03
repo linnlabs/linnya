@@ -14,6 +14,7 @@ import { writeUiMessageRow } from './sqliteUiMessageRow';
 import { parseStoredRuntimeEvent } from '../functions/runtimeEventStorageCodec';
 import { SqliteConversationCitationFactIndex } from './sqliteCitationFactIndex';
 import { SqliteUiProjectionApplier } from './sqliteApplier';
+import { clearConversationUiProjectionRebuildFailure } from './projectionRebuildFailures';
 import type { NewUiMessageRow } from './types';
 
 interface RebuildEventRow {
@@ -192,6 +193,7 @@ export function rebuildConversationUiProjection(
         rebuilt_at = excluded.rebuilt_at
     `
     ).run(conversationId, nextRevision, lastEventRowId, Date.now());
+    clearConversationUiProjectionRebuildFailure(db, conversationId);
   });
 
   writeSnapshot();

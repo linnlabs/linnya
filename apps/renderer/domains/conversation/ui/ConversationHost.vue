@@ -76,7 +76,7 @@
           v-if="!subrunDetailScope"
           :placeholder="inputPlaceholder"
           :variant="inputVariant"
-          :disabled="isHistoryReplayLoading"
+          :disabled="isComposerLocked"
           :on-user-message-committed="handleUserMessageCommitted"
         />
         <SubrunDetailFooterPanel
@@ -114,7 +114,10 @@ import TimelineNav from './components/timeline/TimelineNav.vue';
 import { ScrollToBottomButton } from '@linnya/renderer-ui';
 import CommandApprovalPanel from '../features/command-approval/ui/CommandApprovalPanel.vue';
 import { resolveScrollContainer } from './conversationView/utils/resolveScrollContainer';
-import { isConversationHistoryPendingPhase } from '../functions/conversationContentPhase';
+import {
+  isConversationComposerLockedPhase,
+  isConversationHistoryPendingPhase,
+} from '../functions/conversationContentPhase';
 import {
   isTimelineNavigationAbortError,
   navigateToTimelineVisualTurn,
@@ -261,6 +264,7 @@ const subrunDetailParentMessage = computed(() => {
 provide(SUBRUN_DETAIL_NAVIGATION_PORT_KEY, subrunDetailNavigation.port);
 const contentPhase = useConversationContentPhaseSelector();
 const isHistoryReplayLoading = computed(() => isConversationHistoryPendingPhase(contentPhase.value));
+const isComposerLocked = computed(() => isConversationComposerLockedPhase(contentPhase.value));
 const inputExecution = useConversationInputExecution({
   isBusy: () => assistantStore.isBusy,
   isLoading: () => assistantStore.isLoading,

@@ -2,6 +2,7 @@ import type {
   UiMessageDto,
   UiMessagesAnchorNotFoundDto,
   UiMessagesPreparingDto,
+  UiMessagesUnavailableDto,
   UiMessagesWindowDto,
   UiMessagesRefreshDto,
   UiMessagesWindowReadyDto,
@@ -29,6 +30,9 @@ export function readUiMessagesWindowDto(value: unknown): UiMessagesWindowDto {
     return value;
   }
   if (isUiMessagesPreparingDto(value)) {
+    return value;
+  }
+  if (isUiMessagesUnavailableDto(value)) {
     return value;
   }
   if (isUiMessagesAnchorNotFoundDto(value)) {
@@ -93,6 +97,13 @@ function isUiMessagesPreparingDto(value: unknown): value is UiMessagesPreparingD
   return isRecord(value)
     && value.success === false
     && value.status === 'preparing'
+    && typeof value.conversation_id === 'string';
+}
+
+function isUiMessagesUnavailableDto(value: unknown): value is UiMessagesUnavailableDto {
+  return isRecord(value)
+    && value.success === false
+    && value.status === 'unavailable'
     && typeof value.conversation_id === 'string';
 }
 

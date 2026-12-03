@@ -270,7 +270,7 @@ UI 空态 / 加载态判断**禁止各自拼 messages 信号**。`historyLoading
 
 ## 7. 一致性与假底
 
-后端 `conversation_ui_projection_state` 落后于 events 时返回 `pending`，UI 显示"正在准备窗口"，**不回退全量 replay**（见 [03 §2.3](./03-persistence.md)）。
+后端 `conversation_ui_projection_state` 落后于 events 时返回 `pending`，UI 显示"正在准备窗口"，**不回退全量 replay**（见 [03 §2.3](./03-persistence.md)）。启动维护重建失败的会话改答 `unavailable`，UI 不再等待，说明这段历史无法显示，下次启动重试。
 
 窗口分页、假底 / 换窗语义的完整实现契约见 `apps/renderer/domains/conversation/docs/conversation-virtualization.md`。
 

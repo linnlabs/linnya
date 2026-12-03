@@ -85,9 +85,10 @@ async function requestWindow(
     throw new MessageWindowRequestError('response-json', response.status, cause);
   }
 
+  // 409 只用来答“历史还不能读”：preparing 等待重建，unavailable 表示本次启动不会再变。
   if (response.status === 409) {
     const dto = readResponse(payload, response.status, conversationId, path, readUiMessagesWindowDto);
-    if (dto.success === false && 'status' in dto && dto.status === 'preparing') {
+    if (dto.success === false && 'status' in dto) {
       return dto;
     }
   }

@@ -59,6 +59,16 @@ describe('navigateToTimelineVisualTurn', () => {
     expect(waitForVisualTurnMounted).not.toHaveBeenCalled();
   });
 
+  it('does not wait for a target when the history is unavailable', async () => {
+    const waitForVisualTurnMounted = vi.fn(async () => undefined);
+    await expect(navigateToTimelineVisualTurn('conversation-1', marker, {
+      scrollToVisualTurn: async () => false,
+      loadAroundTurn: async () => 'unavailable',
+      waitForVisualTurnMounted,
+    })).rejects.toThrow('timeline read model is unavailable');
+    expect(waitForVisualTurnMounted).not.toHaveBeenCalled();
+  });
+
   it('treats a superseded window request as navigation cancellation', async () => {
     const waitForVisualTurnMounted = vi.fn(async () => undefined);
     let caught: unknown;

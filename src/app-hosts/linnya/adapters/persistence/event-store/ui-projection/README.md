@@ -67,3 +67,7 @@ trace 写成 Runtime fact，也不创建不存在的父工具 row。首帧只保
 通过 `idx_conversation_ui_context_usage` 部分索引按 sort_seq 取最近一条成功快照；不建立第二份持久化用量表。
 它允许来源用户早于尾页甚至整个保留窗口，不改变 messages/cursors。字段使用共享 `ConversationContextUsageSourceSchema`，
 不存在成功快照时返回 null；截断与 rebuild 自然改变其来源。
+
+### 重建失败
+
+启动维护重建某段对话失败时（例如旧工具结果形状被引用接纳拒绝），`projectionRebuildFailures.ts` 在 `conversation_ui_projection_failures` 记下失败时间和截短的原因，投影保持 `pending`，下次启动照常重试；任何入口重建成功都在提交 ready 的同一事务里删除该记录。读取函数仍只返回 `preparing`（CLI `messages` 合同不变）；History HTTP 的窗口端点（tail/before/after/around/refresh）在 `preparing` 且有记录时改答 `409 { success: false, status: 'unavailable', conversation_id }`，界面据此停止等待并说明这段历史无法显示。turn index 与 subrun trace 只在窗口 ready 后读取，仍答 `preparing`。

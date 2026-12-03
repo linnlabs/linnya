@@ -8,6 +8,7 @@
 @import './conversation-activity/ConversationRunStatusIndicator.css';
 @import './command-permissions/CommandPermissionChangeMessage.css';
 @import './message-window/MessageWindowError.css';
+@import './message-window/MessageWindowUnavailable.css';
 @import './ConversationStreamText.css';
 @import './run-steering/PendingSteerTray.css';
 @import './turn-work-fold/TurnWorkFoldRow.css';

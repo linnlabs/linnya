@@ -3,7 +3,7 @@ import { readDefaultMessageWindowLimit } from '../../message-window/orchestratio
 import { useMessageWindowStore } from '../../message-window/store/messageWindowStore';
 import { readConversationLiveMessages } from '../../message-window/orchestration/readConversationLiveMessages';
 
-export type HistoryWindowBottomStatus = 'reloaded' | 'current' | 'preparing' | 'skipped';
+export type HistoryWindowBottomStatus = 'reloaded' | 'current' | 'preparing' | 'unavailable' | 'skipped';
 
 type MessageWindowStore = ReturnType<typeof useMessageWindowStore>;
 
@@ -38,6 +38,6 @@ export async function ensureHistoryWindowTailForBottom(
   await loadTailFn(conversationId, { limit, signal: deps.signal });
   if (deps.signal?.aborted) return 'skipped';
   if (windowStore.conversationId !== conversationId) return 'skipped';
-  if (windowStore.status === 'preparing') return 'preparing';
+  if (windowStore.status === 'preparing' || windowStore.status === 'unavailable') return windowStore.status;
   return windowStore.status === 'ready' && !windowStore.hasMoreAfter ? 'reloaded' : 'skipped';
 }

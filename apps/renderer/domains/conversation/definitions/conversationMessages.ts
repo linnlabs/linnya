@@ -30,6 +30,8 @@ export type ConversationMessageKey =
   | 'conversation.execution.paused'
   | 'conversation.execution.finished'
   | 'conversation.view.historyLoading'
+  | 'conversation.view.historyUnavailable.title'
+  | 'conversation.view.historyUnavailable.description'
   | 'conversation.view.empty.title'
   | 'conversation.view.empty.description'
   | 'conversation.commandPermission.followOption'

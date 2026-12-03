@@ -7,6 +7,10 @@ export {
   type RebuildConversationUiProjectionOptions,
 } from './rebuildConversation';
 export {
+  hasConversationUiProjectionRebuildFailure,
+  recordConversationUiProjectionRebuildFailure,
+} from './projectionRebuildFailures';
+export {
   InMemoryUiProjectionAccess,
   projectEventsWithMemoryApplier,
   type AppliedUiProjection,

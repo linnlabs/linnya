@@ -31,6 +31,8 @@ projection runtime 的常驻只发生在 store。它不要求 `ConversationHost`
 
 ## 窗口读取失败
 
+后端重建这段对话的历史失败时，窗口端点答 409 `unavailable`（见 [UI projection 重建失败](../../../../../src/app-hosts/linnya/adapters/persistence/event-store/ui-projection/README.md#重建失败)）。它不是读取错误，也不是 `preparing`：store 进入终态 `unavailable` 并清空行，loader 不等待 ready、不回放 SSE 缓冲、不记为已加载（重新打开会再读一次）；内容相位为 `history-unavailable`，`ConversationView` 在骨架的位置显示 `MessageWindowUnavailable` 的说明，输入框与加载时一样禁用。
+
 读取失败保存在 `messageWindowStore.error` 的有限分类中，由 Surface 显示当前操作提示。重试开始、成功接纳、切换或清理窗口时清除；错误不写入 client notice/outbox，不随历史重载再次显示。旧的 load notice 保留内部事实与排序，但不参与可见消息投影和空态判断。
 
 API 保留 request、HTTP、JSON 解码和响应合同校验阶段；loader 记录 conversation、加载方向、请求代次、revision、保留行数与失败阶段。HTTP 状态和安全的响应外形用于诊断，不把响应正文或消息内容写入此日志。异步投影/窗口接纳异常仍明确失败，不能跳过非法行或用重试掩盖错误。
