@@ -54,6 +54,7 @@ echo "✅ Pre-flight checks passed. Creating final DMG with create-dmg..."
 
 DMG_OPTIONS=(
   --overwrite
+  --format ULMO
   --volname "${APP_NAME}"
   --window-pos 200 120
   --window-size 600 420

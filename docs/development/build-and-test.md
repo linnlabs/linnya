@@ -239,6 +239,7 @@ App Server 与后台 Worker 使用独立 Node，只能读取物理文件，不�
 旧构建残留）留在原地并在打包日志里列出，不进安装包；清单里的产物缺失时打包直接失败。
 已内联依赖的许可证声明由随包的 `THIRD_PARTY_NOTICES.txt` 覆盖；安全审计
 （`release:lock:production:audit`）同时审计生产 lock 和 pnpm 的生产依赖图。
+生产打包在 `npm ci` 与原生二进制收窄之后运行 [`prunePackagedNodeModules.cjs`](../../scripts/build/functions/prunePackagedNodeModules.cjs)，移除保留依赖内部的 C/C++ 编译源码、未使用编码表与浏览器重复构建，同时逐包校验运行时入口与许可证文件完整；Electron 启用 `compression: maximum` 且仅保留中（简/繁）、英系统语言包，macOS DMG 统一采用 `ULMO`（LZMA，兼容 `minimumSystemVersion: 12.0` 与公证校验，自动更新仍走独立 `.zip`）。
 安装验收必须把完整 App 复制到仓库外再启动；仅在 `dist_build` 内运行可能借用祖先目录的
 `node_modules`，掩盖安装包漏依赖。平台源码 CI 同时执行官方插件 artifact 编排，验证
 Windows 的批处理入口和 Mac 的直接进程入口均可完成构建与打包。

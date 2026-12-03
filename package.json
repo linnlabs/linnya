@@ -402,6 +402,7 @@
     "releaseInfo": {
       "releaseNotesFile": "release-notes.md"
     },
+    "compression": "maximum",
     "asar": true,
     "afterSign": "build/after-sign-runtime-assets.cjs",
     "asarUnpack": [
@@ -437,6 +438,11 @@
       "output": "dist_electron"
     },
     "win": {
+      "electronLanguages": [
+        "en-US",
+        "zh-CN",
+        "zh-TW"
+      ],
       "files": [
         "!node_modules/node-pty/**/*"
       ],
@@ -492,6 +498,11 @@
     },
     "mac": {
       "minimumSystemVersion": "12.0",
+      "electronLanguages": [
+        "en",
+        "zh_CN",
+        "zh_TW"
+      ],
       "target": [
         {
           "target": "zip",

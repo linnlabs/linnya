@@ -17,7 +17,6 @@ import { persistCanvasPreferences, CanvasSettingsPage } from './features/materia
 import { CANVAS_MESSAGE_CATALOG } from './features/localization';
 import canvasStyles from './styles/canvas.css?url';
 import documentPreviewStyles from '@linnya/document-preview/style.css?url';
-import markdownStyles from '@linnya/markdown-document-core/style.css?url';
 import cardInkStyles from './features/cardRendering/styles/canvasCardInk.css?url';
 import cardMediaStyles from './features/cardRendering/styles/canvasMediaContent.css?url';
 import { clearCanvasDisplayImageCache } from './features/cardRendering/content';
@@ -35,7 +34,6 @@ const CanvasView = defineAsyncComponent(async () => {
 export const rendererPlugin: RendererPluginContribution = {
   meta: canvasPluginMeta,
   stylesheets: [
-    markdownStyles,
     documentPreviewStyles,
     canvasStyles,
     cardInkStyles,

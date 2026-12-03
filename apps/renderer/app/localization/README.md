@@ -2,7 +2,7 @@
 
 `apps/renderer/app/localization` 是 Linnya Renderer 的本地化运行时 owner。它拥有当前语言、catalog 注册表、文案解析、参数插值和 Vue 接入；各业务模块仍拥有自己的文案与 key，不能把所有文案集中到这里。
 
-当前正式支持 `zh-CN` 和 `en-US`，默认及最终 fallback 均为 `zh-CN`。支持范围与默认值以 [`definitions/locale.ts`](./definitions/locale.ts) 为准。
+当前正式支持 `zh-CN` 和 `en-US`，默认及最终 fallback 均为 `zh-CN`。支持范围与默认值以 [`definitions/locale.ts`](./definitions/locale.ts) 为准。Desktop 安装包的 Electron 原生系统菜单与对话框语言包同步收敛为中（简/繁）、英（macOS `en` / `zh_CN` / `zh_TW`，Windows `en-US` / `zh-CN` / `zh-TW`），不随包携带其余未支持语种的 Chromium `.lproj` / `.pak`。
 
 ## 边界
 

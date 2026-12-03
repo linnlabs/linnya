@@ -13,6 +13,6 @@ distribution，但必须分别拥有 bundle entry、协议 codec、环境白名�
 hash，完整性改由 afterSign 和平台签名门禁负责；runtime resolver 仍严格检查 catalog、manifest、目标、
 LICENSE、非空普通文件和执行权限。
 
-`prepared_executable` 始终保留准备阶段事实，不承载签名后字节信息。macOS afterSign 只读验收，
+`prepared_executable` 始终保留准备阶段事实，不承载签名后字节信息；macOS 准备阶段会先对 Mach-O 可执行文件执行 `strip -x`（仅剥离非全局调试符号、保留 N-API 动态导出符号）并补齐 ad-hoc 运行签名，再计算 `size_bytes` 与 `sha256` 并标记 `symbols_stripped: true`。macOS afterSign 只读验收，
 不能为更新 size/hash 改写已被外层 App 签名封存的 manifest，否则会破坏签名。真实打包回归入口为
 `test:shell-tool:formal-electron-sandbox`；正式签名与 Windows 仍须各自在目标发行环境验收。

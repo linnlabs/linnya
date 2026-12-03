@@ -19,9 +19,48 @@ const { retryTransientNetwork } = require('../../orchestration/retryTransientNet
 
 const NODE_DISTRIBUTION_BASE_URL = 'https://nodejs.org/dist';
 const HEADLESS_NODE_RUNTIME_MANIFEST_FILE_NAME = 'runtime-manifest.json';
+const MACHO_64_MAGIC_LE = 0xfeedfacf;
 
 function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
+}
+
+function isMachO64Header(bytes) {
+  return Buffer.isBuffer(bytes)
+    && bytes.byteLength >= 8
+    && bytes.readUInt32LE(0) === MACHO_64_MAGIC_LE;
+}
+
+async function readFileHeader(filePath, byteCount = 8) {
+  const handle = await fsp.open(filePath, 'r');
+  try {
+    const buffer = Buffer.alloc(byteCount);
+    const { bytesRead } = await handle.read(buffer, 0, byteCount, 0);
+    return buffer.subarray(0, bytesRead);
+  } finally {
+    await handle.close();
+  }
+}
+
+/**
+ * 官方 macOS Node 二进制携带约 23 MiB 局部调试符号。仅剥离非全局符号（strip -x），
+ * 保留全部动态导出符号供 N-API 原生插件加载，并重新补上 Apple Silicon 运行所需的 ad-hoc 签名。
+ */
+async function stripMacOsNodeSymbolsIfMachO(executablePath) {
+  if (!isMachO64Header(await readFileHeader(executablePath))) return false;
+  for (const [command, args, label] of [
+    ['/usr/bin/codesign', ['--remove-signature', executablePath], '移除原始签名'],
+    ['/usr/bin/strip', ['-x', executablePath], '剥离局部调试符号'],
+    ['/usr/bin/codesign', ['--force', '--sign', '-', executablePath], '重签 ad-hoc 执行签名'],
+  ]) {
+    const result = spawnSync(command, args, { encoding: 'utf8' });
+    if (result.error || result.status !== 0) {
+      throw new Error(
+        `Headless Node runtime ${label}失败：${result.error?.message ?? result.stderr ?? result.stdout}`,
+      );
+    }
+  }
+  return true;
 }
 
 function resolvePreparedRuntimeDirectory(rootDir, target) {
@@ -202,6 +241,10 @@ async function prepareHeadlessNodeRuntime(input) {
     if (target.archiveKind === 'zip') await extractZipRuntime(extractionInput);
     else await extractTarGzRuntime(extractionInput);
 
+    const symbolsStripped = target.platform === 'darwin' && process.platform === 'darwin'
+      ? await stripMacOsNodeSymbolsIfMachO(executablePath)
+      : false;
+
     if (!input.allowCrossTarget) {
       verifyPreparedNodeExecutable(executablePath, catalog.nodeVersion);
     }
@@ -221,6 +264,7 @@ async function prepareHeadlessNodeRuntime(input) {
         relative_path: target.executableRelativePath.replace(/\\/g, '/'),
         size_bytes: executableBytes.byteLength,
         sha256: sha256(executableBytes),
+        ...(symbolsStripped ? { symbols_stripped: true } : {}),
       },
     };
     await fsp.writeFile(
@@ -248,13 +292,24 @@ async function prepareHeadlessNodeRuntime(input) {
 /** 复用正式 runtime 验证器；下载缓存命中不等于已经安装的可执行文件仍然完整。 */
 async function inspectPreparedHeadlessNodeRuntime({ catalog, target, targetDirectory }) {
   try {
-    return await resolveHeadlessNodeRuntime({
+    const resolved = await resolveHeadlessNodeRuntime({
       catalog,
       runtimeDirectory: targetDirectory,
       platform: target.platform,
       architecture: target.architecture,
       verifyPreparedExecutableIntegrity: true,
     });
+    if (
+      target.platform === 'darwin'
+      && process.platform === 'darwin'
+      && isMachO64Header(await readFileHeader(resolved.executablePath))
+    ) {
+      const rawManifest = JSON.parse(await fsp.readFile(resolved.manifestPath, 'utf8'));
+      if (rawManifest?.prepared_executable?.symbols_stripped !== true) {
+        return null;
+      }
+    }
+    return resolved;
   } catch (error) {
     // 权限或 I/O 错误不应触发替换；缺失、过期或损坏的制品才由准备链重建。
     if (error?.code && error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;

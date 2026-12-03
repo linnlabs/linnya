@@ -19,6 +19,7 @@ const {
   resolveWindowsReleaseCommandRuntimeEnvironment,
   selectCompatibleNapiArtifact,
 } = require('./functions/production-package-contract.cjs');
+const { prunePackagedNodeModules } = require('./functions/prunePackagedNodeModules.cjs');
 
 const rootDir = path.resolve(__dirname, '..', '..');
 
@@ -214,6 +215,7 @@ exec('pnpm run guard:production-runtime-dependencies', rootDir);
  * node-pre-gyp 的运行时加载器需要从该路径找到已经验真的兼容制品。
  */
 console.log('\n📦 步骤 5/8: 复制预编译的原生模块...');
+let opusTargetPrebuildDirName;
 try {
   const nodeAbi = require('node-abi');
 
@@ -230,6 +232,7 @@ try {
   const targetPlatform = isMac ? 'darwin' : 'win32';
   const targetArchitecture = isMac ? 'arm64' : 'x64';
   const prebuildDirName = `electron-v${electronAbi}-napi-v3-${targetPlatform}-${targetArchitecture}-unknown-unknown`;
+  opusTargetPrebuildDirName = prebuildDirName;
   const sourceFile = selectCompatibleNapiArtifact({
     prebuildDirectory: path.join(rootDir, 'node_modules/@discordjs/opus/prebuild'),
     napiVersion: 3,
@@ -335,6 +338,20 @@ exec(
   `node scripts/build/commands/prepare-node-pty-runtime.cjs --project-dir "${distBuildDir}" --platform ${isMac ? 'darwin' : 'win32'} --arch ${isMac ? 'arm64' : 'x64'}`,
   rootDir,
 );
+
+console.log('\n📦 步骤 7b/8: 清理生产依赖包内非运行时源码与冗余制品...');
+try {
+  const pruned = prunePackagedNodeModules({
+    projectDirectory: distBuildDir,
+    opusTargetPrebuildDirName,
+  });
+  console.log(
+    `✅ 已清理 ${pruned.removedFiles} 个非运行时文件（释放 ${(pruned.removedBytes / 1024 / 1024).toFixed(2)} MiB）`,
+  );
+} catch (error) {
+  console.error('❌ 清理生产依赖非运行时内容失败:', error.message);
+  process.exit(1);
+}
 
 /**
  * 步骤 8: 运行 electron-builder 打包

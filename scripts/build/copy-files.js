@@ -90,11 +90,6 @@ async function copyFiles() {
         include: ['dist']
       },
       {
-        sourceDir: path.join(rootDir, 'packages', 'parser-wasm', 'pkg'),
-        destDir: path.join(distBuildDir, 'packages', 'parser-wasm', 'pkg'),
-        include: ['package.json', 'parser_wasm.js', 'parser_wasm_bg.wasm', 'parser_wasm.d.ts']
-      },
-      {
         sourceDir: path.join(rootDir, 'packages', 'parser-wasm', 'pkg-node'),
         destDir: path.join(distBuildDir, 'packages', 'parser-wasm', 'pkg-node'),
         include: ['package.json', 'parser_wasm.js', 'parser_wasm_bg.wasm', 'parser_wasm.d.ts']

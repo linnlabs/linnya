@@ -58,4 +58,24 @@ describe('准备 Headless Node runtime', () => {
     await writeFile(input.executablePath, 'damaged node binary');
     expect(await runtimePreparation.inspectPreparedHeadlessNodeRuntime(input)).toBeNull();
   });
+
+  it('macOS 上遇到尚未剥离局部调试符号的旧 Mach-O 缓存时不复用', async () => {
+    const input = await fixture();
+    if (process.platform !== 'darwin' || input.target.platform !== 'darwin') return;
+    const machOHeader = Buffer.alloc(16);
+    machOHeader.writeUInt32LE(0xfeedfacf, 0);
+    await writeFile(input.executablePath, machOHeader, { mode: 0o755 });
+    await writeFile(
+      input.manifestPath,
+      JSON.stringify({
+        ...input.manifest,
+        prepared_executable: {
+          relative_path: input.target.executableRelativePath,
+          size_bytes: machOHeader.length,
+          sha256: runtimePreparation.sha256(machOHeader),
+        },
+      }),
+    );
+    expect(await runtimePreparation.inspectPreparedHeadlessNodeRuntime(input)).toBeNull();
+  });
 });
