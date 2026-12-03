@@ -33,3 +33,15 @@ it('固定宽标签从预览到 PPTX 保留边距、换行与可编辑内容，�
     { left: 0, right: 0.1, top: 0.05, bottom: 0.05 },
   ]);
 });
+
+
+it('省略、空对象和显式默认边距在旧稿的流布局中占用相同高度', () => {
+  const text = { _type: 'Text', content: '蓝帽', width: 0.68, fontSize: 22 } as const;
+  const compiled = compileFlexInput({ title: 'Flow', slides: [{ _type: 'Slide', children: [
+    text, { ...text, padding: {} }, { ...text, padding: { top: 0.05, bottom: 0.05, left: 0.1, right: 0.1 } },
+  ] }] });
+  if ('error' in compiled) throw new Error(compiled.error);
+  const heights = compiled.input.slides[0]!.elements.map(element => element.position.h);
+  expect(heights).toHaveLength(3);
+  expect(new Set(heights).size).toBe(1);
+});

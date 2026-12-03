@@ -10,6 +10,10 @@ export function readLayoutTextPadding(padding: LayoutTextNode['padding']): TextB
   if (!Object.values(insets).every(value => Number.isFinite(value) && value >= 0)) {
     throw new Error('Text.padding 的各边必须是非负有限英寸数。');
   }
+  // 显式重述默认值与缺省产生同一份编译结果，也保留旧稿 Flex 自动估高的行为。
+  const defaults = PPTX_DEFAULT_TEXT_INSET;
+  if (insets.top === defaults.top && insets.right === defaults.right
+    && insets.bottom === defaults.bottom && insets.left === defaults.left) return undefined;
   return insets;
 }
 
