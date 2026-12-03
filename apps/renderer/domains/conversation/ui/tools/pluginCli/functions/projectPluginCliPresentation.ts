@@ -39,8 +39,13 @@ function projectCommandPresentation(input: {
     const commandLine = input.executable && input.argv ? formatCommandLine(input.executable, input.argv) : undefined;
     const data: PluginCliPresentationData = { kind: 'lifecycle', ...(commandLine ? { commandLine } : {}) };
     if (input.status === 'error') {
-      // 失败卡的内容区仍只放通用错误原因：这里只把标题换成具体命令，不往失败卡里加新内容。
-      return { data, title: projectFailedTitle(command, input.sourceToolName), hideContent: true };
+      // 失败时最需要看的是带参数的完整命令（例如是哪个演示稿），所以内容区在通用错误原因之后接着显示命令行；
+      // 参数读不出时没有命令行可显示，内容区收起，免得错误原因下面多出一块空白。
+      return {
+        data,
+        title: projectFailedTitle(command, input.sourceToolName),
+        ...(commandLine ? {} : { hideContent: true }),
+      };
     }
     return {
       data,
