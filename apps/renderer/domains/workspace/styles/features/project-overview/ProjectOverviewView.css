@@ -1076,6 +1076,28 @@ body.project-overview-board-is-dragging {
   color: var(--color-text-tertiary);
 }
 
+.project-overview__board-area {
+  position: relative;
+}
+
+/*
+ * 各列都没有卡片时，说明盖在列头下方的空白区正中（不挡列头，也不拦拖放：没有卡片可拖）。
+ * 列头占一行 body 行高加 space-2 下边距，其余高度由列的 min-height 撑出。
+ */
+.project-overview__board-area.is-empty .project-overview__board-note {
+  position: absolute;
+  inset: calc(var(--line-height-body) + var(--space-2)) 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0 var(--space-6);
+  font-size: var(--font-size-body);
+  color: var(--color-text-secondary);
+  text-align: center;
+  pointer-events: none;
+}
+
 /* 右侧滑出侧边预览抽屉：保留看板上下文并嵌入只读文档预览。 */
 .project-overview__peek {
   position: absolute;
@@ -1186,11 +1208,16 @@ body.project-overview-board-is-dragging {
   min-width: 0;
 }
 
+/* 列宽来自本机偏好（内联变量），与文件页一样是固定宽度；总宽超出时由滚动区水平滚动。 */
 .project-conversations__table {
-  --project-overview-columns: minmax(200px, 1fr) 96px 48px 88px 104px 80px;
-  min-width: 0;
+  min-width: calc(var(--project-overview-table-min-width) + 2 * var(--space-2));
   max-width: none;
   padding: var(--space-3) 0 var(--space-8);
+}
+
+/* 最后一列的拖动手柄伸出行右缘 4px；对话表两侧没有留白，不裁掉会在列宽刚好放下时多出水平滚动。 */
+.project-conversations__table .project-overview__header {
+  overflow-x: clip;
 }
 
 .project-conversations__row {
@@ -1271,6 +1298,12 @@ body.project-overview-board-is-dragging {
 
 .project-conversations__section {
   margin-top: var(--space-5);
+}
+
+/* 改选对话后新详情还没到：快的读取直接原地替换；超过 --duration-long（300ms）才把旧内容变淡，提示它不是当前对话的。 */
+.project-conversations__detail-body.is-stale {
+  opacity: 0.45;
+  transition: opacity var(--duration-short) var(--ease-standard) var(--duration-long);
 }
 
 .project-conversations__label {

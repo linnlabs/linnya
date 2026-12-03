@@ -71,6 +71,11 @@ export function groupProjectOverviewBoard(
 }
 
 /** 卡片上的其他字段，如“作者 Chen · 2025”：最多两项，跳过分列字段、网址和未勾选。 */
+/** 每一列都没有卡片：看板整体是空的（例如筛选后的文档都没有这个字段）。 */
+export function isProjectOverviewBoardEmpty(lanes: readonly ProjectOverviewBoardLane[]): boolean {
+  return lanes.every(lane => lane.rows.length === 0);
+}
+
 export function boardCardFieldsText(
   row: ProjectOverviewRow,
   fields: readonly ProjectOverviewField[],

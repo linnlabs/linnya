@@ -22,6 +22,9 @@ export const EMPTY_PROJECT_CONVERSATION_FILTERS: ProjectConversationFilters = Ob
 export const PROJECT_CONVERSATION_COLUMN_IDS = ['title', 'agent', 'turns', 'documents', 'activity', 'storage'] as const;
 export type ProjectConversationColumnId = (typeof PROJECT_CONVERSATION_COLUMN_IDS)[number];
 
+/** 对话表各列宽度（CSS 像素）。列顺序固定，只有宽度可调；本机偏好，所有项目共用。 */
+export type ProjectConversationColumnWidths = Readonly<Record<ProjectConversationColumnId, number>>;
+
 export interface ProjectConversationSort {
   readonly key: ProjectConversationColumnId;
   readonly direction: 'asc' | 'desc';

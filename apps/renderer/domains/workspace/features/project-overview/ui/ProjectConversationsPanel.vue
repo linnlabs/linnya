@@ -68,7 +68,7 @@
         data-overlay-scroll-theme="linnya"
       >
         <div ref="scrollMountRef" class="project-overview__scroll" data-overlayscrollbars-initialize>
-          <div class="project-overview__table project-conversations__table" role="table">
+          <div class="project-overview__table project-conversations__table" role="table" :style="tableStyle">
             <div class="project-overview__header" role="row">
               <div
                 v-for="column in PROJECT_CONVERSATION_COLUMN_IDS"
@@ -91,6 +91,14 @@
                     :direction="sort.direction === 'desc' ? 'down' : 'up'"
                   />
                 </button>
+                <span
+                  class="project-overview__resize"
+                  role="separator"
+                  aria-orientation="vertical"
+                  :aria-label="message('workspace.projectOverview.columns.resize')"
+                  @pointerdown="columnResize.start($event, column)"
+                  @dblclick="layoutStore.resetColumn(column)"
+                />
               </div>
             </div>
 
@@ -222,7 +230,7 @@
           <p class="project-conversations__quote">{{ selectedExcerpt }}</p>
         </section>
 
-        <template v-if="detail">
+        <div v-if="detail" class="project-conversations__detail-body" :class="{ 'is-stale': detailIsStale }">
           <section v-if="detail.first_question" class="project-conversations__section">
             <h3 class="project-conversations__label">{{ message('workspace.projectOverview.conversations.detail.firstQuestion') }}</h3>
             <p class="project-conversations__quote">{{ detail.first_question }}</p>
@@ -266,7 +274,7 @@
               </li>
             </ul>
           </section>
-        </template>
+        </div>
 
         <section class="project-conversations__section">
           <h3 class="project-conversations__label">
@@ -358,10 +366,14 @@ import {
   sortProjectConversationsByAgentLabel,
 } from '../functions/projectConversationRows';
 import { isExcerptShown } from '../functions/projectConversationExcerpt';
+import { clampProjectConversationColumnWidth } from '../functions/projectConversationLayout';
+import { PROJECT_OVERVIEW_COLUMN_GAP } from '../functions/projectOverviewLayout';
 import { resolveProjectConversationActorName } from '../functions/projectOverviewPresentation';
 import { clearProjectConversationWorkFiles } from '../orchestration/clearProjectConversationWorkFiles';
 import { useProjectConversationDetail } from '../orchestration/useProjectConversationDetail';
 import { useProjectConversationQuery } from '../orchestration/useProjectConversationQuery';
+import { useProjectOverviewColumnResize } from '../orchestration/useProjectOverviewColumnResize';
+import { useProjectConversationLayoutStore } from '../store/projectConversationLayoutStore';
 import ProjectConversationMoreMenu from './ProjectConversationMoreMenu.vue';
 import ProjectOverviewFilterMenu from './ProjectOverviewFilterMenu.vue';
 
@@ -527,12 +539,28 @@ function ariaSort(key: ProjectConversationColumnId): 'ascending' | 'descending' 
   return sort.value.direction === 'asc' ? 'ascending' : 'descending';
 }
 
+// 列宽：与文件页同一套拖动与上下限，双击分隔线恢复默认；总宽超过可视区时水平滚动。
+const layoutStore = useProjectConversationLayoutStore();
+const columnResize = useProjectOverviewColumnResize<ProjectConversationColumnId>({
+  width: id => layoutStore.widths[id],
+  clamp: clampProjectConversationColumnWidth,
+  commit: (id, width) => layoutStore.resizeColumn(id, width),
+});
+const tableStyle = computed(() => {
+  const widths = PROJECT_CONVERSATION_COLUMN_IDS.map(id => columnResize.draftWidths.value[id] ?? layoutStore.widths[id]);
+  const gaps = PROJECT_OVERVIEW_COLUMN_GAP * (widths.length - 1);
+  return {
+    '--project-overview-columns': widths.map(width => `${width}px`).join(' '),
+    '--project-overview-table-min-width': `${widths.reduce((sum, width) => sum + width, 0) + gaps}px`,
+  };
+});
+
 const scrollHostRef = ref<HTMLElement | null>(null);
 const scrollMountRef = ref<HTMLElement | null>(null);
 const scrollRef = ref<HTMLElement | null>(null);
 const overlayScroll = useOverlayScrollViewport({
   bindings: { hostRef: scrollHostRef, viewportMountRef: scrollMountRef, viewportRef: scrollRef },
-  options: { overflow: { x: 'hidden', y: 'scroll' } },
+  options: { overflow: { x: 'scroll', y: 'scroll' } },
 });
 onMounted(() => overlayScroll.init());
 
@@ -550,6 +578,8 @@ const selectedRequest = computed(() => selectedRow.value && queryResult.value ? 
 } : null);
 const { detail, status: detailStatus } = useProjectConversationDetail(selectedRequest, revisionRef);
 const selectedStorage = computed(() => selectedRow.value?.storage ?? null);
+// 改选后新详情到达前仍显示上一个对话的详情（原地替换，不闪空）；读得慢时由样式延迟变淡，提示内容未更新。
+const detailIsStale = computed(() => detail.value !== null && detail.value.conversation_id !== selectedId.value);
 const selectedSubrunCount = computed(() => projectConversationSubrunCount(detail.value?.subagents ?? []));
 const selectedExcerpt = computed(() => {
   const excerpt = selectedId.value && filters.value.query.trim() ? matches.value?.get(selectedId.value) ?? null : null;

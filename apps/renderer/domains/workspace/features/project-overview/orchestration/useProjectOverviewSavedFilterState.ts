@@ -74,10 +74,12 @@ export function useProjectOverviewSavedFilterState(input: {
     savedFilters.markOpened(id);
   }
 
-  // 所选那项被删掉（或换了项目）时回到全部文件。
+  // 正在看的那项被删掉（在这里删，或 Agent 经 CLI 删）时回到全部文件的原样：没有条件、默认排序、表格，
+  // 只保留搜索词。不能只切选中项而留着被删筛选的条件，否则全部文件上立刻冒出“保存筛选”，
+  // 像是删掉一个又多出一个。
   watch(() => savedFilters.filters.value, list => {
     if (activeFilterId.value !== ALL_FILES_FILTER_ID && !list.some(filter => filter.id === activeFilterId.value)) {
-      activeFilterId.value = ALL_FILES_FILTER_ID;
+      select(ALL_FILES_FILTER_ID);
     }
   });
   watch(input.projectId, () => {
