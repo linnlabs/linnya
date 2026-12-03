@@ -58,5 +58,6 @@ export const AUDIO_BLOCK_SCHEMAS = [
 
   // 索引优化
   `CREATE INDEX IF NOT EXISTS idx_audio_blocks_document ON audio_blocks(document_node_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_audio_blocks_asset ON audio_blocks(asset_id)`,
 ];
 

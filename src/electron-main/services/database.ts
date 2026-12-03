@@ -416,6 +416,12 @@ export class DatabaseService {
   close(): void {
     if (this.db) {
       console.log('[DatabaseService] Closing database connection...');
+      try {
+        // 仅在关闭前增量更新查询规划统计信息，不阻塞启动，也不影响只读/异常连接关闭。
+        this.db.pragma('optimize');
+      } catch (error) {
+        console.warn('[DatabaseService] PRAGMA optimize skipped during close:', error);
+      }
       this.db.close();
       this.db = null;
       console.log('[DatabaseService] Database connection closed');
