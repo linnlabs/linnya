@@ -38,6 +38,19 @@ interface PendingHeredoc {
 const HEREDOC_DATA_CONSUMERS = /^(?:python(?:3(?:\.\d+)?)?|node|ruby|perl|cat|tee|jq|wc|grep)$/u;
 
 /**
+ * 出现在命令位置时，正文流向就无法只看当前管道判断：循环或条件体的输出可能在 `done | bash`
+ * 处才交给 Shell；函数、别名、hash 能把 cat 这样的名字换成别的程序；exec/coproc 会改接文件描述符。
+ * 整条命令里只要出现一次，就不再把任何 heredoc 正文当数据跳过。
+ */
+const HEREDOC_FLOW_CHANGING_COMMANDS = new Set([
+  'for', 'foreach', 'while', 'until', 'if', 'case', 'select', 'repeat', 'function', 'coproc',
+  'then', 'do', 'else', 'elif', 'alias', 'hash', 'enable', 'disable', 'autoload', 'exec',
+]);
+/** 可以出现在上面这些词前面、不改变其含义的前缀。 */
+const COMMAND_POSITION_PREFIXES = new Set(['!', 'time', 'noglob', 'nocorrect', 'builtin', 'command']);
+const ZSH_ASSIGNMENT_TOKEN = /^[A-Za-z_][A-Za-z0-9_]*\+?=/u;
+
+/**
  * 风险规则只需要找到字面量命令段，不需要执行或完整解释 Shell。这里故意只处理
  * 引号、常见连接符、命令替换和 heredoc；无法静态理解的展开仍交给真实 Shell，不能把本扫描
  * 器的结果宣传成安全证明。
@@ -188,6 +201,8 @@ function scanSegments(
   // 子 Shell、花括号、进程替换的嵌套层数；出现无法配对的右括号（如 case 分支）后不再认定顶层。
   let groupDepth = 0;
   let groupsUnbalanced = false;
+  /** 见 HEREDOC_FLOW_CHANGING_COMMANDS；函数定义 `name()` 与进程替换 `<(…)`/`>(…)` 同样设置。 */
+  let heredocDataSkipDisabled = false;
   /** 当前这一行第一个命令段在 segments 里的位置。 */
   let lineStart = 0;
   const atTopLevel = (): boolean => substitutions.length === 0 && groupDepth === 0 && !groupsUnbalanced;
@@ -213,6 +228,12 @@ function scanSegments(
 
   const finishToken = (): void => {
     if (!tokenStarted) return;
+    if (
+      HEREDOC_FLOW_CHANGING_COMMANDS.has(token)
+      && tokens.every(previous => COMMAND_POSITION_PREFIXES.has(previous) || ZSH_ASSIGNMENT_TOKEN.test(previous))
+    ) {
+      heredocDataSkipDisabled = true;
+    }
     tokens.push(token);
     token = '';
     tokenStarted = false;
@@ -263,6 +284,7 @@ function scanSegments(
       // 分隔符不带引号时，正文里的命令替换无论交给谁都会先执行。
       // 只有引号分隔、顶层、流向的命令都是数据程序时正文才是纯数据，例如 python3 - <<'EOF'。
       const bodyIsData = lineEndsCleanly
+        && !heredocDataSkipDisabled
         && heredoc.plainQuotedAtTopLevel
         && bodyReachesOnlyDataConsumers(heredoc.segmentIndex);
       // 整体扫描之外再逐行各扫一遍：某一行里没闭合的引号只能吞掉这一行，不会吞掉后面几行的命令。
@@ -453,6 +475,13 @@ function scanSegments(
     if (character === '(' || character === '{') {
       if (params.shellSemantics === 'zsh' && character === '(' && next === '(') {
         arithmeticEnd = Math.max(arithmeticEnd, findArithmeticEnd(command, index + 2));
+      }
+      if (character === '(') {
+        const previous = command[index - 1];
+        // `name()` / `name ()` 定义函数；`<(`、`>(` 是进程替换。
+        if (/^\s*\)/u.test(command.slice(index + 1)) || previous === '<' || previous === '>') {
+          heredocDataSkipDisabled = true;
+        }
       }
       groupDepth += 1;
       finishSegment('substitution');
