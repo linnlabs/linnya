@@ -68,6 +68,25 @@ command-authorization/
 
 任何一条不满足仍按删除审批。`rm` 段后紧跟未加引号的命令替换（`rm $(…)`、`` rm `…` ``）视为有删除目标，同样审批。这是放宽而非收紧，已记住的对话批准含义不变，因此不提升 matcher revision。
 
+### zsh 语法覆盖
+
+macOS 扫描器（`scanCommandRiskLexemes`）额外认识下面几种写法，PowerShell 与 cmd 不受影响：
+
+- **heredoc**：`<<` / `<<-` 之后的正文读到与分隔符完全相同的一行为止（`<<-` 先去行首制表符），没有结束行时延续到命令末尾。正文不再当作本行的延续去切分，否则正文里的撇号会被当成引号，吞掉结束行之后的真实命令。正文单独重新扫描后接在本行命令之后，因为它可能被 Shell 执行（`bash <<EOF`、`cat <<EOF | sh` 等）。分隔符不带引号时，Shell 会先执行正文里的 `$(…)` 和反引号，这时另按“引号是普通文字”的方式从正文里找命令替换。`$((…))` / `((…))` 里的 `<<` 是移位，不是 heredoc。
+- **保留字**：`if`、`then`、`else`、`elif`、`while`、`until`、`do`、`!` 后面的命令照常参与规则判断。保留字记作 wrapper，因此“本会话目录内的普通文件删除”这类只认裸命令的豁免对它们不成立；它们不计入已知 wrapper 的深度上限。
+- **从标准输入读脚本的 Shell**：`bash <<< '…'` 的单词、`echo …` / `printf …` 管道给没有 `-c` 也没有脚本文件参数（或带 `-s`）的 `sh`/`bash`/`zsh` 时的字面参数，都按嵌套脚本展开。其他来源（`cat script.sh | bash`、程序输出）内容无法静态得知，保持原判断，不改成扫描失败——扫描失败会直接拒绝命令。
+- **行尾管道**：行尾的 `|` 接下一行的命令，`curl … |` 换行 `sh` 与写在同一行等价。
+
+这些改动只会让原来漏判的命令新增命中，不改变已有命中，也不改变可记忆的简单命令（简单命令本来就不能含 `<`、换行或 `;`），已记住的对话批准含义不变，因此不提升 matcher revision。
+
+**作为数据的 heredoc 正文不再当命令扫描。** 同时满足以下条件时跳过正文，`python3 - <<'EOF'` 里的 `t.find('shutdown')`、写进说明文件的 “rm the old file” 不再触发审批，只读档也不再把正文里的 `a > b` 当成写入：
+
+- 分隔符是整个加引号的普通单词（`'EOF'` 或 `"EOF"`），正文不做任何展开；
+- `<<` 不在命令替换、子 Shell、花括号或进程替换里，行尾也没有等下一行命令的 `|`；
+- 正文流向的命令——从带 `<<` 的命令往前沿管道到这条管道的起点，往后到行尾——去掉 wrapper 后都在封闭列表里：`python`/`python3`（含 `python3.N`）、`node`、`ruby`、`perl`、`cat`、`tee`、`jq`、`wc`、`grep`。`;`、`&&` 之前的命令拿不到正文，不参与判断。
+
+不满足任何一条都照旧扫描正文：交给 `bash`/`sh`、`ssh`、`at`、`docker exec`、`sudo -s`、`source /dev/stdin`，管道或进程替换给 Shell，嵌在 `$(…)` 里（输出可能被执行），分隔符不带引号，都仍按命令审批。已知代价：先用 heredoc 写出 `.sh` 再在下一行 `bash x.sh` 执行时，脚本内容不再被扫描，与“不扫描脚本文件”的既有边界一致；`git commit -m "$(cat <<'EOF' …)"` 这类嵌在替换里的提交说明仍会扫描，说明文字里的命令词可能触发审批。这是放宽；能放宽的命令都含 `<<` 和换行，不能成为可记忆的简单命令，敏感路径精确匹配也只复用用户批准过的同一文本，因此不提升 matcher revision。
+
 ## 4. 关键数据
 
 ### 4.1 `CommandPermissionSnapshotV1`
@@ -134,7 +153,7 @@ macOS 使用 zsh 语义扫描，Windows 使用 PowerShell 简单命令扫描。�
 
 ## 8. 端到端测试门禁
 
-- `fixedRiskAuthorization.integration.test.ts`：五类风险和跨平台语料。
+- `fixedRiskAuthorization.integration.test.ts`：五类风险和跨平台语料；heredoc、保留字、here-string、管道给 Shell 与行尾管道的 zsh 语法覆盖。
 - `simpleCommandApprovalMatcher.integration.test.ts`：简单命令候选、前缀边界、上下文不匹配。
 - `commandApprovalContract.integration.test.ts`：Zod 结构性限制和审批选择。
 - Shell runtime integration：确认授权失败时没有 child、owner 或输出文件。

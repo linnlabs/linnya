@@ -17,6 +17,8 @@ const RISK_RELEVANT_EXECUTABLES = new Set([
   'unlink', 'uvx', 'wget', 'zsh',
 ]);
 const MAX_KNOWN_WRAPPER_DEPTH = 8;
+/** 出现在命令位置、后面紧跟真正命令的 zsh 保留字。 */
+const ZSH_RESERVED_COMMAND_PREFIXES = new Set(['if', 'then', 'else', 'elif', 'while', 'until', 'do', '!']);
 
 function isKnownWrapper(params: {
   readonly executable: string;
@@ -127,8 +129,21 @@ export function commandSegmentFacts(
   let index = 0;
   let shellSemantics = segment.shellSemantics;
   if (platform === 'macos') {
-    while (index < tokens.length && ZSH_ASSIGNMENT.test(tokens[index])) index += 1;
+    // `if …; then rm -rf x; fi` 里扫描器切出的段以 then 开头，真正执行的是后面的命令。
+    // 关键字记进 wrappers，让“裸命令”才成立的豁免（如本会话目录内删除）对它们保持关闭；
+    // 但不计入已知 wrapper 的深度上限，那个上限只约束 sudo/env 等的展开成本。
+    while (index < tokens.length) {
+      if (ZSH_ASSIGNMENT.test(tokens[index])) {
+        index += 1;
+      } else if (ZSH_RESERVED_COMMAND_PREFIXES.has(tokens[index])) {
+        wrappers.push(tokens[index]);
+        index += 1;
+      } else {
+        break;
+      }
+    }
   }
+  const reservedPrefixCount = wrappers.length;
 
   for (let depth = 0; depth < MAX_KNOWN_WRAPPER_DEPTH && index < tokens.length; depth += 1) {
     const executable = executableLookupKey(tokens[index], platform, shellSemantics);
@@ -195,7 +210,7 @@ export function commandSegmentFacts(
     : '';
   // 深度上限用于约束分析成本，不能把仍待展开的已知 wrapper 当成普通命令放行。
   // 只有封闭列表里的 wrapper 才触发失败关闭，未知 CLI 仍按自己的字面语义参与规则判断。
-  const analysisStatus = wrappers.length >= MAX_KNOWN_WRAPPER_DEPTH && isKnownWrapper({
+  const analysisStatus = wrappers.length - reservedPrefixCount >= MAX_KNOWN_WRAPPER_DEPTH && isKnownWrapper({
     executable: nextExecutable,
     platform,
     shellSemantics,
