@@ -2,6 +2,7 @@ import type {
   CommandRiskLexicalScan,
   CommandRiskLexicalSegment,
 } from '../definitions/commandRiskRule';
+import { commandSegmentFacts } from './rules/commandRiskLexicalFacts';
 
 /**
  * `heredoc_text` 用于不带引号分隔符的 heredoc 正文：Shell 不把其中的引号当引号，
@@ -21,7 +22,20 @@ interface PendingHeredoc {
   readonly stripLeadingTabs: boolean;
   /** 分隔符不带引号时，Shell 会执行正文里的 `$(…)` 和反引号。 */
   readonly expandsBody: boolean;
+  /**
+   * 分隔符是整个加引号的普通单词（`'EOF'` / `"EOF"`），且 `<<` 不在任何命令替换、子 Shell、
+   * 花括号或进程替换里。只有这时正文才可能是纯数据。
+   */
+  readonly plainQuotedAtTopLevel: boolean;
+  /** 带 `<<` 的命令段在 segments 里的位置（读到换行时它已经切出）。 */
+  readonly segmentIndex: number;
 }
+
+/**
+ * 把输入当数据、不当 Shell 命令执行的程序。封闭列表：不在表里的一律重新扫描正文，
+ * 因为 at、ssh、docker exec、sudo -s、source /dev/stdin 等都会把标准输入当命令执行。
+ */
+const HEREDOC_DATA_CONSUMERS = /^(?:python(?:3(?:\.\d+)?)?|node|ruby|perl|cat|tee|jq|wc|grep)$/u;
 
 /**
  * 风险规则只需要找到字面量命令段，不需要执行或完整解释 Shell。这里故意只处理
@@ -60,9 +74,15 @@ function findArithmeticEnd(command: string, start: number): number {
 function readHeredocDelimiter(
   command: string,
   start: number,
-): { readonly word: string; readonly quoted: boolean; readonly end: number } | undefined {
+): {
+  readonly word: string;
+  readonly quoted: boolean;
+  readonly plainQuoted: boolean;
+  readonly end: number;
+} | undefined {
   let index = start;
   while (command[index] === ' ' || command[index] === '\t') index += 1;
+  const wordStart = index;
   let word = '';
   let quoted = false;
   while (index < command.length) {
@@ -101,7 +121,10 @@ function readHeredocDelimiter(
     word += character;
     index += 1;
   }
-  return word.length > 0 ? { word, quoted, end: index } : undefined;
+  if (word.length === 0) return undefined;
+  const raw = command.slice(wordStart, index);
+  const plainQuoted = /^'[A-Za-z0-9_.-]+'$/u.test(raw) || /^"[A-Za-z0-9_.-]+"$/u.test(raw);
+  return { word, quoted, plainQuoted, end: index };
 }
 
 /**
@@ -144,6 +167,31 @@ function scanSegments(
   let mode: QuoteMode = initialMode;
   let separatorBefore: Separator = 'start';
   let arithmeticEnd = -1;
+  // 子 Shell、花括号、进程替换的嵌套层数；出现无法配对的右括号（如 case 分支）后不再认定顶层。
+  let groupDepth = 0;
+  let groupsUnbalanced = false;
+  /** 当前这一行第一个命令段在 segments 里的位置。 */
+  let lineStart = 0;
+  const atTopLevel = (): boolean => substitutions.length === 0 && groupDepth === 0 && !groupsUnbalanced;
+  /**
+   * 正文流向的命令都只把输入当数据：从带 `<<` 的命令段往前沿管道（和其中的替换）找到这条管道的起点，
+   * 往后一直到行尾（含进程替换等），每段去掉 wrapper 后都在封闭列表里。`;`、`&&` 之前的命令拿不到正文，
+   * 不参与判断；之后同一行的命令一律算进来，宁可多扫。
+   */
+  const bodyReachesOnlyDataConsumers = (segmentIndex: number): boolean => {
+    if (segmentIndex < lineStart || segmentIndex >= segments.length) return false;
+    let pipelineStart = segmentIndex;
+    while (
+      pipelineStart > lineStart
+      && (segments[pipelineStart].separatorBefore === 'pipe' || segments[pipelineStart].separatorBefore === 'substitution')
+    ) {
+      pipelineStart -= 1;
+    }
+    return segments.slice(pipelineStart).every(segment => {
+      const facts = commandSegmentFacts(segment, platform);
+      return facts.analysisStatus === 'complete' && HEREDOC_DATA_CONSUMERS.test(facts.executable);
+    });
+  };
 
   const finishToken = (): void => {
     if (!tokenStarted) return;
@@ -184,15 +232,24 @@ function scanSegments(
       segments.push(nestedIndex === 0 ? { ...segment, separatorBefore: 'substitution' } : segment);
     });
   };
-  /** 从换行后的位置读完所有待读 heredoc 正文，返回最后一个结束行末尾（换行符或命令末尾）的位置。 */
-  const consumeHeredocBodies = (start: number): number => {
+  /**
+   * 从换行后的位置读完所有待读 heredoc 正文，返回最后一个结束行末尾（换行符或命令末尾）的位置。
+   * `lineEndsCleanly`：这一行在顶层结束，行尾也没有等下一行命令的管道。
+   */
+  const consumeHeredocBodies = (start: number, lineEndsCleanly: boolean): number => {
     let position = start;
     let lastEnd = start;
     for (const heredoc of pendingHeredocs) {
       const read = readHeredocBody(command, position, heredoc);
       // 正文可能被 Shell 当作脚本执行（交给 bash、管道给 sh 等），按命令重新扫描；
       // 分隔符不带引号时，正文里的命令替换无论交给谁都会先执行。
-      appendNestedSegments(scanSegments(read.body, platform, shellSemantics, 'unquoted'));
+      // 只有引号分隔、顶层、流向的命令都是数据程序时正文才是纯数据，例如 python3 - <<'EOF'。
+      const bodyIsData = lineEndsCleanly
+        && heredoc.plainQuotedAtTopLevel
+        && bodyReachesOnlyDataConsumers(heredoc.segmentIndex);
+      if (!bodyIsData) {
+        appendNestedSegments(scanSegments(read.body, platform, shellSemantics, 'unquoted'));
+      }
       if (heredoc.expandsBody) {
         appendNestedSegments(scanSegments(read.body, platform, shellSemantics, 'heredoc_text'));
       }
@@ -324,8 +381,9 @@ function scanSegments(
         if (!pipeAwaitsCommand) finishSegment('chain');
         if (character === '\n' && pendingHeredocs.length > 0) {
           // 回到最后一个结束行末尾的换行符，由循环把它当普通换行处理。
-          index = consumeHeredocBodies(index + 1) - 1;
+          index = consumeHeredocBodies(index + 1, !pipeAwaitsCommand && atTopLevel()) - 1;
         }
+        lineStart = segments.length;
       } else {
         finishToken();
       }
@@ -359,10 +417,13 @@ function scanSegments(
       if (params.shellSemantics === 'zsh' && character === '(' && next === '(') {
         arithmeticEnd = Math.max(arithmeticEnd, findArithmeticEnd(command, index + 2));
       }
+      groupDepth += 1;
       finishSegment('substitution');
       continue;
     }
     if (character === ')' || character === '}') {
+      if (groupDepth > 0) groupDepth -= 1;
+      else groupsUnbalanced = true;
       finishSegment('chain');
       continue;
     }
@@ -388,6 +449,8 @@ function scanSegments(
         delimiter: delimiter.word,
         stripLeadingTabs,
         expandsBody: !delimiter.quoted,
+        plainQuotedAtTopLevel: delimiter.plainQuoted && atTopLevel(),
+        segmentIndex: segments.length,
       });
       index = delimiter.end - 1;
       continue;

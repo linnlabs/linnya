@@ -972,13 +972,56 @@ describe('zsh heredoc, keyword and stdin-script coverage', () => {
     lines("cat <<'EOF' | bash", 'shutdown -h now', 'EOF'),
     lines("cat <<'EOF' |", 'shutdown -h now', 'EOF', 'bash'),
     lines('bash -c "$(cat <<\'EOF\'', 'shutdown -h now', 'EOF', ')"'),
-    lines("python3 - <<'EOF'", 'unterminated', 'shutdown -h now'),
+    lines("bash <(cat <<'EOF'", 'shutdown -h now', 'EOF', ')'),
+    lines("$(cat <<'EOF'", 'shutdown -h now', 'EOF', ')'),
+    lines("{ cat <<'EOF'; } | bash", 'shutdown -h now', 'EOF'),
+    lines("tee >(bash) <<'EOF'", 'shutdown -h now', 'EOF'),
+    lines('{', 'bash', "} <<'EOF'", 'shutdown -h now', 'EOF'),
+    lines('(', 'bash', ") <<'EOF'", 'shutdown -h now', 'EOF'),
+    lines("while read l; do $l; done <<'EOF'", 'shutdown -h now', 'EOF'),
+    lines("ssh host <<'EOF'", 'shutdown -h now', 'EOF'),
+    lines("at now <<'EOF'", 'shutdown -h now', 'EOF'),
+    lines("docker exec -i c sh <<'EOF'", 'shutdown -h now', 'EOF'),
+    lines("source /dev/stdin <<'EOF'", 'shutdown -h now', 'EOF'),
+    lines("cat <<'EOF' && bash", 'shutdown -h now', 'EOF'),
+    lines("cat <<E'O'F", 'shutdown -h now', 'EOF'),
+    lines('python3 - <<EOF', 'shutdown -h now', 'EOF'),
     "bash <<< 'shutdown -h now'",
     "echo 'shutdown -h now' | bash",
     "printf 'shutdown -h now' | sh -s",
     "sh -c 'shutdown -h now'",
-  ])('a script handed to a shell is still scanned: %j', command => {
+  ])('a body that may reach a shell, or is not plainly data, is still scanned: %j', command => {
     expect(ruleIds(command)).toContain('macos.system-or-disk-impact.power');
+  });
+
+  it.each([
+    lines("python3 - <<'EOF'", "i = t.lower().find('shutdown')", 'EOF'),
+    lines("curl -sL 'https://host/shutdown-faq.htm' -o /tmp/p.html && python3 - <<'EOF'", "t.find('shutdown')", 'EOF'),
+    lines('python3.12 - <<"EOF"', "os.environ.get('reboot')", 'EOF'),
+    lines("env PYTHONPATH=. node - <<'EOF'", "console.log('shutdown')", 'EOF'),
+    lines("cat > notes.md <<'EOF'", 'rm the old file', '(sudo make install)', 'shutdown -h now', 'EOF'),
+    lines("cat <<'EOF' | grep shutdown | wc -l", 'shutdown -h now', 'EOF'),
+    lines("cat <<'EOF'", '$(shutdown -h now)', 'EOF'),
+    lines("python3 - <<'EOF'", "unterminated = 'shutdown'", 'shutdown -h now'),
+  ])('a quoted heredoc fed only to programs that treat it as data is not scanned as commands: %j', command => {
+    expect(ruleIds(command)).toEqual([]);
+  });
+
+  it('read-only mode does not treat a comparison inside a python heredoc as a write', () => {
+    expect(evaluateCommandAuthorization({
+      proposal: proposal({ command: lines("python3 - <<'EOF'", 'if a > b:', '    print(a)', 'EOF'), baseLevel: 'read_only' }),
+      permissionRequirement: permissionRequirement('selected_level'),
+      platform: 'macos',
+      shellSemanticsId: 'zsh',
+      conversationApprovals: [],
+    })).toMatchObject({ status: 'authorized' });
+  });
+
+  it('still checks the rest of the command around a data heredoc', () => {
+    expect(ruleIds(lines("python3 - <<'EOF' && rm -rf build", 'pass', 'EOF'))).toContain('macos.delete.rm');
+    expect(ruleIds(lines("python3 - <<'EOF'", 'pass', 'EOF', 'git push origin main'))).toContain('macos.external-upload.git-push');
+    expect(ruleIds(lines("sudo python3 - <<'EOF'", 'pass', 'EOF'))).toContain('macos.system-or-disk-impact.elevation');
+    expect(ruleIds(lines('python3 - <<EOF', 'print("$(rm -rf x)")', 'EOF'))).toContain('macos.delete.rm');
   });
 
   it.each([
