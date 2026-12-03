@@ -10,12 +10,18 @@ import type { Logger } from '@plugin/backend/loggingRuntime';
 import type { QdrantScrollOffset } from '../types';
 import { isQdrantScrollOffset } from '../guards';
 
+export interface ScrollPointsPageOptions {
+  /** 指定需要返回的 payload 字段；默认 true（全量），仅取 doc_id 等场景可传字段白名单避免传输正文。 */
+  readonly withPayload?: boolean | readonly string[];
+}
+
 export async function scrollPointsPageImpl(
   client: QdrantClient,
   collectionName: string,
   limit: number,
   offset: QdrantScrollOffset | undefined,
-  logger: Logger
+  logger: Logger,
+  options?: ScrollPointsPageOptions
 ): Promise<{
   points: Array<{ id: string; payload: Record<string, unknown> }>;
   nextOffset?: QdrantScrollOffset;
@@ -24,14 +30,19 @@ export async function scrollPointsPageImpl(
     `[QdrantAdapter] Scrolling collection page: ${collectionName}, limit: ${limit}, offset=${offset === undefined ? 'none' : 'present'}`
   );
 
+  const withPayloadOption = options?.withPayload;
+  const withPayload: boolean | string[] = Array.isArray(withPayloadOption)
+    ? [...withPayloadOption]
+    : (withPayloadOption ?? true);
+
   const scrollParams: {
     limit: number;
-    with_payload: true;
+    with_payload: boolean | string[];
     with_vector: false;
     offset?: QdrantScrollOffset;
   } = {
     limit,
-    with_payload: true,
+    with_payload: withPayload,
     with_vector: false
   };
 
