@@ -190,7 +190,7 @@ export function activatePluginVersion(options: ActivatePluginVersionOptions): Ac
       version: options.version,
       previousVersion: rollbackVersion,
     });
-    pruneInactivePluginVersions(options.userPluginRoot, options.pluginId, [options.version, ...(previousVersion ? [previousVersion] : [])]);
+    pruneInactivePluginVersions(options.userPluginRoot, options.pluginId, [options.version, ...(rollbackVersion ? [rollbackVersion] : [])]);
     return {
       status: 'activated',
       pluginId: options.pluginId,

@@ -193,6 +193,9 @@ function toStateView(item: PluginStoreListItem): PluginStateView {
     meta: item.meta,
     state: item.state,
     ...(item.reason ? { reason: item.reason } : {}),
+    ...(item.runtimeUnavailable ? { runtimeUnavailable: item.runtimeUnavailable } : {}),
+    ...(item.pendingRestartVersion ? { pendingRestartVersion: item.pendingRestartVersion } : {}),
+    ...(item.awaitingMigration !== undefined ? { awaitingMigration: item.awaitingMigration } : {}),
   };
 }
 
@@ -855,5 +858,39 @@ describe('PluginStoreView', () => {
     expect(api.plugins.uninstall).toHaveBeenCalledWith('mindmap');
     expect(api.plugins.getDetail).toHaveBeenCalledWith('mindmap');
     expect(readNotificationMessage(mounted.pinia)).toBe('Mindmap 已卸载，数据已保留');
+  });
+
+  it('待重启迁移的插件在前端不计入已启用能力，且卡片与详情页隐藏启用开关与更新按钮', async () => {
+    const awaitingItem: PluginStoreListItem = {
+      ...mindmapEnabledItem,
+      pendingRestartVersion: '1.1.0',
+      awaitingMigration: true,
+    };
+    const api = createTestApi(
+      [platformItem, awaitingItem, slidesEnabledItem],
+      { remoteCatalog: { status: 'available', items: [catalogItem({ version: '1.2.0' })] } },
+    );
+    const mounted = mountPluginStore(api);
+    await flushVueWork();
+
+    const store = useEnabledPluginsStore(mounted.pinia);
+    // refreshStoreItems 首轮回填与 refresh 正式列表都不得把待迁移插件放进运行期 enabledPluginIds。
+    expect(store.isPluginEnabled('mindmap')).toBe(false);
+    expect(store.isPluginEnabled('slides')).toBe(true);
+    await store.refresh();
+    expect(store.isPluginEnabled('mindmap')).toBe(false);
+
+    const card = findPluginCard(mounted.host, 'mindmap');
+    const chip = card.querySelector('.plugin-store-state-chip');
+    expect(chip?.textContent).toContain('重启后迁移');
+    expect(chip?.classList.contains('is-warning')).toBe(true);
+    expect(readSwitchInputs(card)).toHaveLength(0);
+    expect(readButtons(card)).toHaveLength(0);
+
+    card.click();
+    await flushVueWork();
+    const detailActions = mounted.host.querySelector('.plugin-store-detail-actions') as HTMLElement;
+    expect(readSwitchInputs(detailActions)).toHaveLength(0);
+    expect(readButtons(detailActions)).toHaveLength(0);
   });
 });

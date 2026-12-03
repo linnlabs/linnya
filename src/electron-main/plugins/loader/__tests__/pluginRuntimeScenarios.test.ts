@@ -286,7 +286,9 @@ describe('plugin runtime loading scenarios', () => {
     );
     writePluginArtifact(path.join(root, 'mindmap', next), 'mindmap', next, source);
     writeJson(path.join(root, 'mindmap/active.json'), { version: '1.0.0' });
+    versions.stageUpgrade('mindmap', '1.0.5');
     versions.stageUpgrade('mindmap', next);
+    expect(versions.listPendingUpgrades()).toEqual([{ pluginId: 'mindmap', version: next }]);
     db.prepare("INSERT INTO plugin_owned (id,value) VALUES ('original','preserved')").run();
     // 本例隔离签名准入，只注入本地制品与落盘故障。签名链由桌面商店端到端覆盖。
     vi.spyOn(identity, 'readInstalledDistributionIdentity').mockReturnValue(identity.createSourceDistributionIdentity());
@@ -311,6 +313,7 @@ describe('plugin runtime loading scenarios', () => {
         expect(activatePendingRemoteUpgrades(db, root, '0.0.38').withheld.size).toBe(0);
         expect(versions.listPendingUpgrades()).toEqual([]);
         expect(JSON.parse(fs.readFileSync(path.join(root, 'mindmap/active.json'), 'utf8'))).toEqual({ version: next });
+        expect(fs.existsSync(path.join(root, 'mindmap/1.0.0'))).toBe(false);
         expect(db.prepare("SELECT count(*) FROM plugin_migrations WHERE plugin_id='mindmap' AND version=2").pluck().get()).toBe(1);
       }
     } finally {

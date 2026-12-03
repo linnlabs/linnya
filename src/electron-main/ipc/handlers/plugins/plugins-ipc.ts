@@ -71,6 +71,7 @@ import { RENDERER_UI_VERSION } from '@linnya/renderer-ui/version';
 import type { DistributionIdentity } from '../../../../shared/distribution-identity';
 import {
   parsePluginManifest,
+  pluginMetaFromManifest,
   type PluginDataSummary,
   type PluginMeta,
   type PluginOperationFailure,
@@ -410,10 +411,13 @@ function resolveBundledPluginRoot(): string | null {
   );
 }
 
-function listKnownPluginMetas(): PluginMeta[] {
+function listKnownPluginMetas(
+  pendingUpgrades: ReturnType<PluginActiveVersionService['listPendingUpgrades']> = [],
+): PluginMeta[] {
   const metas = listRegisteredBackendPluginMetas();
   const seen = new Set(metas.map(meta => meta.id));
   const bundledRoot = resolveBundledPluginRoot();
+  const userPluginRoot = process.env.LINNYA_PLUGIN_ROOT;
   // 随包插件与安装包内声明的远程分发插件都是“已知插件”：未安装时也能展示、统计资料与清理。
   const candidates = [
     ...(bundledRoot ? listBundledPluginMetas(bundledRoot) : []),
@@ -425,11 +429,30 @@ function listKnownPluginMetas(): PluginMeta[] {
       metas.push(meta);
     }
   }
+  if (userPluginRoot) {
+    const resolvedRoot = path.resolve(userPluginRoot);
+    for (const pending of pendingUpgrades) {
+      if (seen.has(pending.pluginId)) continue;
+      try {
+        const versionDir = path.resolve(resolvedRoot, pending.pluginId, pending.version);
+        const relative = path.relative(resolvedRoot, versionDir);
+        if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) continue;
+        const manifestPath = path.join(versionDir, 'plugin.json');
+        if (!fs.existsSync(manifestPath)) continue;
+        const manifest = parsePluginManifest(readJsonFile(manifestPath));
+        if (manifest.id !== pending.pluginId || manifest.version !== pending.version) continue;
+        seen.add(manifest.id);
+        metas.push(pluginMetaFromManifest(manifest, { builtin: false }));
+      } catch (error) {
+        logger.warn(`[plugins:known] 读取待迁移插件 ${pending.pluginId}@${pending.version} manifest 失败`, error);
+      }
+    }
+  }
   return metas;
 }
 
 function listDisplayPluginStates(service: PluginStateService, pendingUpgrades: ReturnType<PluginActiveVersionService['listPendingUpgrades']>): ReturnType<PluginStateService['listStates']> {
-  return service.listStates(listKnownPluginMetas()).map(state => {
+  return service.listStates(listKnownPluginMetas(pendingUpgrades)).map(state => {
     if (state.state === 'missing') return state;
     const pending = pendingUpgrades.find(row => row.pluginId === state.meta.id);
     if (pending) return { ...state, pendingRestartVersion: pending.version, awaitingMigration: true };
@@ -750,9 +773,7 @@ export async function registerPluginsHandlers(input: {
     try {
       const knownPluginIds = new Set(listRegisteredBackendPluginMetas().map(meta => meta.id));
       const enabledIds = new Set(
-        getService()
-          .getEnabledIds()
-          .filter(pluginId => knownPluginIds.has(pluginId))
+        [...getRuntimeEnabledPluginIds()].filter(pluginId => knownPluginIds.has(pluginId))
       );
       const directPluginDirs = readDirectPluginDirsFromEnv();
       const officialPluginPackageDirs = [
@@ -810,6 +831,9 @@ export async function registerPluginsHandlers(input: {
           operation: 'set-enabled',
           run: () => transitionRuntime(async () => {
             const service = getService();
+            if (activeVersions.listPendingUpgrades().some(row => row.pluginId === pluginId)) {
+              throw new PluginOperationError('unknown', '插件正在等待重启迁移，请重启 Linnya 后再更改启用状态', { pluginId });
+            }
             if (enabled && !backendPluginRegistry.has(pluginId)) {
               throw new PluginOperationError('source-unavailable', '插件后端未加载，不能启用', { pluginId });
             }
@@ -847,7 +871,8 @@ export async function registerPluginsHandlers(input: {
       const source = remoteSource;
       const pluginId = parsePluginId(rawPluginId, 'plugins:checkRemoteUpdate');
       const service = getService();
-      const states = service.listStates(listRegisteredBackendPluginMetas());
+      const pendingUpgrades = activeVersions.listPendingUpgrades();
+      const states = service.listStates(listKnownPluginMetas(pendingUpgrades));
       const state = states.find(item => item.meta.id === pluginId);
       if (!state) {
         throw new Error(`未知插件: ${pluginId}`);
@@ -856,13 +881,14 @@ export async function registerPluginsHandlers(input: {
         throw new Error(`插件不在商店中: ${pluginId}`);
       }
       const installedRecord = service.getInstalledRecord(pluginId);
+      const pendingUpgrade = pendingUpgrades.find(row => row.pluginId === pluginId);
       const result = await remoteWork.run(signal => checkPluginUpdateFromRemote({
         pluginId,
         signal,
         releaseSource: createCatalogReleaseSource(pluginId, source),
         appVersion: input.applicationVersion,
         rendererUiVersion: RENDERER_UI_VERSION,
-        currentVersion: installedRecord?.installed ? installedRecord.version : null,
+        currentVersion: pendingUpgrade?.version ?? (installedRecord?.installed ? installedRecord.version : null),
       }));
       if (result.status === 'failed') throwPluginOperationResultFailure(result);
       return {
@@ -923,9 +949,19 @@ export async function registerPluginsHandlers(input: {
           throwPluginOperationResultFailure(result);
         }
         if (result.status === 'awaiting-restart') {
-          // SQLite 暂存意图先封闭目标入口；其它插件的 CLI/运行维持原装配。
+          // SQLite 暂存意图先封闭目标入口；排空该插件在途 CLI 后回收其运行态资源，其它插件的 CLI/运行维持原装配。
           input.rendererIntegration.publishPluginsChanged();
           await settlePluginCliBeforeRestart(pluginId, stopSignal);
+          if (remoteWork.stopped) return result;
+          invalidatePluginDataSummary(pluginId);
+          await transitionRuntime(async () => {
+            if (scopedLifecycle) toolRegistry.withdrawPluginTools(pluginId);
+            await syncPluginRuntimeState({
+              reinitializeTools: true,
+              runtimeOwner: input.runtimeOwner,
+            });
+            input.rendererIntegration.publishPluginsChanged();
+          });
           return result;
         }
         // App 正在退出：安装已提交，不再启动插件运行资源，下次启动加载。
@@ -1098,7 +1134,10 @@ export async function registerPluginsHandlers(input: {
             // 删目录、删表之前，在途 CLI、运行效果和 hiddenWorker 必须已经收口。
             await drainBackendPluginRuntimeForRemoval(pluginId);
             return uninstallPluginLifecycle({
-              db: getDb(), userPluginRoot, pluginId, knownPlugins: listKnownPluginMetas(),
+              db: getDb(),
+              userPluginRoot,
+              pluginId,
+              knownPlugins: listKnownPluginMetas(activeVersions.listPendingUpgrades()),
             });
           });
           const result = cleanupDescriptor ? await (async () => {

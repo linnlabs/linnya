@@ -109,4 +109,15 @@ describe('pluginStorePresentation', () => {
     expect(canCheckPluginUpdateFromRemote(installed, false)).toBe(false);
     expect(canCheckPluginUpdateFromRemote(installed, true)).toBe(true);
   });
+
+  it('prevents plugins awaiting restart migration from being toggled while still allowing uninstall', () => {
+    const item = {
+      ...createPluginItem({ id: 'mindmap', state: 'enabled' }),
+      pendingRestartVersion: '1.1.0',
+      awaitingMigration: true,
+    };
+
+    expect(canTogglePlugin(item)).toBe(false);
+    expect(canUninstallPlugin(item, true)).toBe(true);
+  });
 });

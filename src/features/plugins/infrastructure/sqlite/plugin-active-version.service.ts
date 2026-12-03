@@ -61,7 +61,11 @@ export class PluginActiveVersionService {
   }
 
   stageUpgrade(pluginId: PluginId, version: string): void {
-    this.db.prepare('INSERT INTO plugin_pending_upgrades (plugin_id, version) VALUES (?, ?)').run(pluginId, version);
+    this.db
+      .prepare(
+        'INSERT INTO plugin_pending_upgrades (plugin_id, version) VALUES (?, ?) ON CONFLICT(plugin_id) DO UPDATE SET version = excluded.version',
+      )
+      .run(pluginId, version);
   }
 
   clearPendingUpgrade(pluginId: PluginId): void {

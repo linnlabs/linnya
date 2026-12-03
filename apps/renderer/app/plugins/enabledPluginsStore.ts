@@ -92,7 +92,9 @@ function isPluginStateView(value: unknown): value is PluginStateView {
     typeof metaRecord.developer === 'string' &&
     typeof metaRecord.builtin === 'boolean' &&
     (record.state === 'enabled' || record.state === 'disabled' || record.state === 'missing') &&
-    (record.runtimeUnavailable === undefined || record.runtimeUnavailable === true)
+    (record.runtimeUnavailable === undefined || record.runtimeUnavailable === true) &&
+    (record.pendingRestartVersion === undefined || typeof record.pendingRestartVersion === 'string') &&
+    (record.awaitingMigration === undefined || typeof record.awaitingMigration === 'boolean')
   );
 }
 
@@ -414,7 +416,11 @@ export const useEnabledPluginsStore = defineStore('enabledPlugins', () => {
   );
   const enabledPluginIds = computed<ReadonlySet<PluginId>>(
     () =>
-      new Set(states.value.filter(state => state.state === 'enabled' && !state.runtimeUnavailable).map(state => state.meta.id))
+      new Set(
+        states.value
+          .filter(state => state.state === 'enabled' && !state.runtimeUnavailable && !state.awaitingMigration)
+          .map(state => state.meta.id)
+      )
   );
   const storeItems = computed<PluginStoreListItem[]>(() => states.value.map(state => {
     const presentation = storePresentationByPluginId.value.get(state.meta.id);
@@ -502,7 +508,16 @@ export const useEnabledPluginsStore = defineStore('enabledPlugins', () => {
       }
       storePresentationByPluginId.value = new Map(result.data.items.map(item => [item.meta.id, item]));
       if (!hasLoaded.value) {
-        states.value = result.data.items.map(({ meta, state, reason }) => ({ meta, state, reason }));
+        states.value = result.data.items.map(
+          ({ meta, state, reason, runtimeUnavailable, pendingRestartVersion, awaitingMigration }) => ({
+            meta,
+            state,
+            ...(reason === undefined ? {} : { reason }),
+            ...(runtimeUnavailable === undefined ? {} : { runtimeUnavailable }),
+            ...(pendingRestartVersion === undefined ? {} : { pendingRestartVersion }),
+            ...(awaitingMigration === undefined ? {} : { awaitingMigration }),
+          })
+        );
         hasLoaded.value = true;
         error.value = null;
       }

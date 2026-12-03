@@ -84,7 +84,7 @@
               />
               <template v-else>
                 <Switch
-                  v-if="!selectedDetail.runtimeUnavailable && !canInstallSelectedPlugin(selectedDetail) && !isRemoteInstallBlocked(selectedDetail)"
+                  v-if="!selectedDetail.runtimeUnavailable && !selectedDetail.awaitingMigration && !canInstallSelectedPlugin(selectedDetail) && !isRemoteInstallBlocked(selectedDetail)"
                   :model-value="selectedDetail.state === 'enabled'"
                   :disabled="!canToggleSelectedPlugin(selectedDetail) || isSelectedPluginBusy(selectedDetail)"
                   :ariaLabel="pluginToggleAriaLabel(selectedDetail.meta.name)"
@@ -364,7 +364,7 @@
               @primary-click="handleRemoteUpdate(item)"
             />
             <Switch
-              v-else-if="!item.runtimeUnavailable && !canInstallPlugin(item) && !isRemoteInstallBlocked(item)"
+              v-else-if="!item.runtimeUnavailable && !item.awaitingMigration && !canInstallPlugin(item) && !isRemoteInstallBlocked(item)"
               :model-value="item.state === 'enabled'"
               :disabled="!canTogglePlugin(item) || isPluginBusy(item.meta.id)"
               :ariaLabel="pluginToggleAriaLabel(item.meta.name)"

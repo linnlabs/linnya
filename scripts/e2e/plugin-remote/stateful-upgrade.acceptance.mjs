@@ -171,6 +171,15 @@ async function scenario(mode, original, sharedRelease) {
         assert.equal(result.sequence, active.waiting.result.sequence);
         assert.equal((await fixture.status(up.connectionFile, run)).status, 'completed');
         await test.run('wait', '--text', '重启后迁移');
+        const isolated = (await test.run('eval', `Promise.all([
+          window.electronAPI.plugins.setEnabled('canvas', true),
+          window.electronAPI.plugins.rendererEntries(),
+        ]).then(([toggle, entries]) => ({
+          toggleOk: toggle.success,
+          inRendererEntries: Array.isArray(entries.data) && entries.data.some(item => item.pluginId === 'canvas'),
+          switchesOnCanvasCard: document.querySelector('[aria-label*="Canvas"] input.switch-control-input') !== null,
+        }))`)).value;
+        assert.deepEqual(isolated, { toggleOk: false, inRendererEntries: false, switchesOnCanvasCard: false });
         await test.run('shot');
         const events = fixture.decisionAndOutput(run.run_id);
         assert.deepEqual(events.map(e=>e.type), ['tool_call_decision','tool_output']);
