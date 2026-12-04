@@ -41,7 +41,7 @@ export default defineConfig({
   external: ['node-pty'],
   // SRT 是 ESM-only；普通 CJS utility 若留下 require() 会在 packaged App 启动失败。
   // 只内联实际依赖，Windows 自有 native runtime 仍通过 manifest 的绝对路径加载。
-  noExternal: ['@app/schemas', '@anthropic-ai/sandbox-runtime', 'zod'],
+  noExternal: ['@app/schemas', '@anthropic-ai/sandbox-runtime', '@linnya/foundation', 'zod'],
   esbuildPlugins: bundleTrace.esbuildPlugins,
   plugins: bundleTrace.plugins,
   esbuildOptions(options) {

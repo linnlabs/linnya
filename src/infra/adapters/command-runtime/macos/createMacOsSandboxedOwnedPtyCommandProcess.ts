@@ -11,6 +11,7 @@ import type {
   CommandPermissionLevel,
   ProcessInteractionActionV1,
 } from '@app/schemas/commands';
+import { sleep } from '@linnya/foundation';
 import { spawn, type IPty } from 'node-pty';
 
 import type {
@@ -135,10 +136,6 @@ function createAbortError(): Error {
   return error;
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise<void>(resolve => setTimeout(resolve, ms));
-}
-
 async function waitUntilEither(promise: Promise<unknown>, timeoutMs: number): Promise<void> {
   let timer: NodeJS.Timeout | undefined;
   try {
@@ -203,7 +200,7 @@ async function openStartGateWriter(
     } catch (error) {
       if (!isErrorCode(error, 'ENXIO')) throw error;
     }
-    await delay(pollMs);
+    await sleep(pollMs);
     pollMs = Math.min(pollMs * 2, HANDSHAKE_MAX_POLL_MS);
   }
   throw new Error('macOS PTY owner did not reach its start gate');
@@ -248,7 +245,7 @@ async function readReadyWatchdogPid(
     } catch (error) {
       if (!isErrorCode(error, 'EAGAIN')) throw error;
     }
-    await delay(pollMs);
+    await sleep(pollMs);
     pollMs = Math.min(pollMs * 2, HANDSHAKE_MAX_POLL_MS);
   }
   throw new Error('macOS PTY owner did not report its watchdog readiness frame');
@@ -396,7 +393,7 @@ async function waitForOnlyWatchdogRemaining(input: {
     if (input.rootExitPromise) {
       await waitUntilEither(input.rootExitPromise, Math.min(GRACE_ROOT_EXIT_WAIT_MS, initialRemaining));
     } else {
-      await delay(Math.min(GRACE_NO_ROOT_INITIAL_WAIT_MS, initialRemaining));
+      await sleep(Math.min(GRACE_NO_ROOT_INITIAL_WAIT_MS, initialRemaining));
     }
   }
 
@@ -419,7 +416,7 @@ async function waitForOnlyWatchdogRemaining(input: {
     if (remaining <= 0) {
       return 'grace_expired';
     }
-    await delay(Math.min(pollMs, remaining));
+    await sleep(Math.min(pollMs, remaining));
     pollMs = Math.min(pollMs * 2, GRACE_POLL_MAX_MS);
   }
 }

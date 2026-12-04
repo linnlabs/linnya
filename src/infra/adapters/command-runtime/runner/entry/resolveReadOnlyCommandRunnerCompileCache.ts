@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { isRecord } from '@linnya/foundation';
+
 export const COMMAND_RUNNER_COMPILE_CACHE_DIR_NAME = 'compile-cache';
 export const COMMAND_RUNNER_COMPILE_CACHE_MANIFEST_FILE_NAME = 'compile-cache-manifest.json';
 
@@ -47,10 +49,6 @@ function isSafeSingleSegment(segment: unknown): segment is string {
 
 function sha256Hex(bytes: Buffer): string {
   return createHash('sha256').update(bytes).digest('hex');
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function parseCompileCacheManifest(value: unknown): CommandRunnerCompileCacheManifestV1 | undefined {
