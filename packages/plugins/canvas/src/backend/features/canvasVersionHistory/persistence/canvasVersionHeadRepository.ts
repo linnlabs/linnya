@@ -16,7 +16,9 @@ const headSchema = z.object({
 /** 版本头是当前提交的增量边界，与已封存版本载荷分开读写。 */
 export function createCanvasVersionHeadRepository(database: CanvasDatabase) {
   function hasHead(documentId: string): boolean {
-    return Boolean(database.prepare('SELECT 1 FROM canvas_version_heads WHERE node_id = ?').get(documentId));
+    return Boolean(
+      database.prepare('SELECT 1 FROM canvas_version_heads WHERE node_id = ?').get(documentId)
+    );
   }
   function readHead(documentId: string): CanvasVersionHead | null {
     const raw = database
