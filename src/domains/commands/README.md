@@ -63,6 +63,7 @@ src/domains/commands/
 ├── ports/
 │   ├── commandExecutionOwnerPort.ts
 │   ├── commandProcessControlPort.ts
+│   ├── commandRunnerProcessPort.ts
 │   ├── commandApprovalPort.ts
 │   ├── commandPermissionSettingsPort.ts
 │   ├── commandOutputArtifactPort.ts
@@ -222,6 +223,15 @@ AND platform resource released
 5. `discard`：terminal 先于 handle 发布时关闭 runtime，避免短命令泄漏。
 
 删除屏障建立后，Commands tombstone 立即拒绝迟到 start、control、publish。starting 期间 runtime 已挂载但未 spawn，也必须可以被 stop。
+
+### 8.1 空白预热载体合同（`CommandRunnerProcessPort`）
+
+为摊销一次性 runner 进程的 Node 与依赖冷启动，adapter 层允许在审批通过或 `claimAndStart` 之前提前 `fork` 空白载体，但必须严格遵守以下不变量：
+
+- **零请求数据前置**：`fork` 的 `argv` 与 `env` 只能携带宿主级静态事实（runner 入口路径、平台 runtime 描述、最小 helper `PATH` 与可选的宿主级 ready 握手开关）；严禁包含任何 `conversation_id`、`agent_run_id`、`origin_tool_call_id`、`command_execution_id`、`owner_generation_id`、权限快照、`cwd`、命令文本、用户环境变量或短期内部 token。
+- **先领取后送达**：全部业务与权限事实只能在审批完成、owner `claimAndStart` 之后，经单次 `command_runner_start` 请求送达；每个空白载体至多承接一次执行，绝不复用。
+- **隔离未领取异常与诊断**：空白载体在未领取期间收到的内部 `ready` 帧由预热池消费、绝不透传给 command lifecycle；未领取期间的 stderr 持续排空、不泄漏给后续命令；任意未领取退出、断连、超时或异常消息立即退役。
+- **严格不可重发边界**：仅在调用 `send(startRequest)` 之前确认备用载体已死亡时允许回退现场冷 `fork`；一旦发起 `send(startRequest)`，载体死亡必须令该次执行失败，严禁自动重发命令。
 
 ## 9. Port 设计
 

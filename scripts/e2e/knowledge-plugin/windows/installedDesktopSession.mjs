@@ -21,14 +21,18 @@ export async function launchInstalledDesktop(executable, root) {
   const workspace = path.join(root, 'workspace');
   await mkdir(profile, { recursive: true });
   await mkdir(workspace, { recursive: true });
+  // Windows 的数据库及会话受管文件由 LOCALAPPDATA 定位；同名 profile 也必须各自隔离。
+  const localAppData = path.join(root, 'localAppData');
+  await mkdir(localAppData, { recursive: true });
   const environment = { ...process.env };
   for (const key of Object.keys(environment)) {
     if (
-      /^(?:LINNYA_|VITE_|MODEL_REGISTRY_|ELECTRON_RUN_AS_NODE$|NODE_OPTIONS$|NODE_PATH$)/.test(key)
+      /^(?:LINNYA_|VITE_|MODEL_REGISTRY_|LOCALAPPDATA$|ELECTRON_RUN_AS_NODE$|NODE_OPTIONS$|NODE_PATH$)/i.test(key)
     )
       delete environment[key];
   }
   Object.assign(environment, {
+    LOCALAPPDATA: localAppData,
     NODE_ENV: 'production',
     LINNYA_DEV_MODE: 'false',
     LINNYA_DISABLE_UPDATE_CHECKS: '1',

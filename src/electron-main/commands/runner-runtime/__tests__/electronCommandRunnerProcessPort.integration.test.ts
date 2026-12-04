@@ -3,6 +3,9 @@ import { PassThrough } from 'node:stream';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CommandRunnerProcessHandlers } from '../../../../domains/commands';
+import {
+  COMMAND_RUNNER_READY_FRAME,
+} from '../../../../infra/adapters/command-runtime/runner/definitions/commandRunnerReadyFrame';
 import { parseCommandRunnerUtilityGeneration } from '../../../../infra/adapters/command-runtime/runner/definitions/commandRunnerUtilityTransport';
 import { createElectronCommandRunnerProcessPort } from '../createElectronCommandRunnerProcessPort';
 
@@ -114,5 +117,41 @@ describe('Electron command runner process factory', () => {
     });
     expect(() => port.fork(createHandlers())).toThrow('requires Electron app ready');
     expect(electron.fork).not.toHaveBeenCalled();
+  });
+
+  it('在 emitReady: true 时向预热池转发内部 ready 帧且保持干净 utility argv', () => {
+    let messageListener: ((message: unknown) => void) | undefined;
+    const child = {
+      ...createUtilityChild(),
+      on: vi.fn((event: string, listener: (message: unknown) => void) => {
+        if (event === 'message') messageListener = listener;
+      }),
+    };
+    electron.fork.mockReturnValue(child);
+    const port = createElectronCommandRunnerProcessPort({
+      runnerPath: '/Applications/Linnya.app/Contents/Resources/commandRunnerUtility.cjs',
+      helperEnvironment: { PATH: '/usr/bin:/bin' },
+      platformRuntime: { schema_version: 1, platform: 'darwin' },
+    });
+    const received: unknown[] = [];
+
+    port.fork({
+      ...createHandlers(),
+      onMessage: message => received.push(message),
+    }, { emitReady: true });
+
+    const [, argv] = electron.fork.mock.calls[0] ?? [];
+    expect(Array.isArray(argv)).toBe(true);
+    if (!Array.isArray(argv)) throw new Error('utility argv was not an array');
+    expect(argv).toHaveLength(2);
+    const generation = parseCommandRunnerUtilityGeneration(argv[0]);
+
+    messageListener?.({
+      kind: 'command_runner_utility_message',
+      generation,
+      transport_message_id: 0,
+      payload: { kind: 'command_runner_ready' },
+    });
+    expect(received).toEqual([COMMAND_RUNNER_READY_FRAME]);
   });
 });

@@ -15,6 +15,14 @@ export {
   runCommandRunnerProcess,
   type CommandRunnerProcessLaunchers,
 } from './orchestration/runCommandRunnerProcess';
+export { startNodeCommandRunnerProcess } from './orchestration/startNodeCommandRunnerProcess';
+export {
+  COMMAND_RUNNER_EMIT_READY_ARG,
+  COMMAND_RUNNER_READY_FRAME,
+  isCommandRunnerReadyFrame,
+  type CommandRunnerReadyFrameV1,
+} from './definitions/commandRunnerReadyFrame';
+export { prewarmCommandRunnerSchemas } from './functions/prewarmCommandRunnerSchemas';
 export { createNodeCommandRunnerProcessPort } from './createNodeCommandRunnerProcessPort';
 export {
   createAcknowledgedCommandRunnerUtilityTransport,

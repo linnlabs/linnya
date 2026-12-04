@@ -9,6 +9,7 @@ import {
 import { defineContextPolicy } from '@linnlabs/linnkit/contracts';
 import type { AgentSpecContextPolicy, AiMessage, RuntimeEvent, TokenRoute } from '@linnlabs/linnkit/contracts';
 import type {
+  CanonicalInferencePort,
   LlmCallOptions,
   LlmImageInputEstimatorPort,
   LlmRequestMessage,
@@ -19,6 +20,7 @@ import type { ContextTrace } from '@linnlabs/linnkit/context-manager';
 import {
   createDefaultGraphAgentExecutor,
   createDefaultGraphRuntimeDependencies,
+  createDefaultLlmCaller,
 } from './graphRuntimeFactory';
 import { createDefaultGraphExecutorContextBuilder } from 'src/app-hosts/linnya/adapters/context-injection/defaultGraphExecutorContextBuilder';
 import { LinnyaTokenCalibrationCollector } from 'src/app-hosts/linnya/adapters/token-accounting';
@@ -599,5 +601,59 @@ describe('graphRuntimeFactory tokenizer wiring', () => {
     );
     expect(calibratedDecision).toBeDefined();
     expect(enabledTrace.truncated).toBe(true);
+  });
+
+  it('模型流式输出 tool_call_start 时触发 onToolCallStart 旁路预热钩子，且钩子异常不中断推理流', async () => {
+    const startedTools: string[] = [];
+    const model: llm.ModelCatalogEntry = {
+      id: 'stream-prewarm-model',
+      enabled: true,
+      capabilities: ['chat'],
+    };
+    const modelCatalog: llm.ModelCatalogLike = {
+      getModelById: id => (id === model.id ? model : undefined),
+      getModelsByCapability: capability => (model.capabilities?.includes(capability) ? [model] : []),
+      getModelsByUIVisibility: () => [],
+    };
+    const inferencePort: CanonicalInferencePort = {
+      async *stream(request) {
+        yield {
+          type: 'start',
+          model_id: request.model_id,
+          attempt_id: request.invocation.attempt_id,
+        };
+        yield { type: 'tool_call_start', index: 0, part_index: 0, id: 'call_shell_1', name: 'shell' };
+        yield { type: 'tool_argument_delta', index: 0, json_delta: '{"command":"echo hi"}' };
+        yield {
+          type: 'tool_call_end',
+          index: 0,
+          call: { id: 'call_shell_1', name: 'shell', arguments: { command: 'echo hi' } },
+        };
+        yield { type: 'finish', reason: 'tool_use' };
+      },
+    };
+    const caller = createDefaultLlmCaller({
+      modelCatalog,
+      modelResolver: new llm.ModelResolver({ modelCatalog }),
+      inferencePort,
+      onToolCallStart(toolName) {
+        startedTools.push(toolName);
+        throw new Error('prewarm hook failure must be isolated');
+      },
+    });
+
+    const response = await caller.call(
+      model.id,
+      [{ role: 'user', content: 'run echo hi' }],
+      { tools: [] },
+    );
+
+    expect(startedTools).toEqual(['shell']);
+    expect(response.tool_calls).toEqual([
+      expect.objectContaining({
+        id: 'call_shell_1',
+        function: expect.objectContaining({ name: 'shell' }),
+      }),
+    ]);
   });
 });

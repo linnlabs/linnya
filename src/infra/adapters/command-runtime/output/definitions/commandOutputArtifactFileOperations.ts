@@ -1,3 +1,8 @@
+/**
+ * 原始命令输出与 Workspace SQLite（`WAL + synchronous = NORMAL`）保持同一持久性口径：
+ * 通过独立文件写入、`close()` 后再原子 `rename` 发布 `manifest.json` 保障进程崩溃一致，
+ * 不在每条命令收尾时触发逐文件硬件刷盘屏障（macOS `F_FULLFSYNC`）。
+ */
 export interface CommandOutputArtifactWritableFile {
   write(
     bytes: Uint8Array,
@@ -5,7 +10,6 @@ export interface CommandOutputArtifactWritableFile {
     length: number,
     position: number,
   ): Promise<{ readonly bytesWritten: number }>;
-  sync(): Promise<void>;
   close(): Promise<void>;
 }
 
