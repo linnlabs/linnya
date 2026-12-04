@@ -20,6 +20,17 @@ class CanvasPointerInteraction {
   private isReadonly(): boolean {
     return this.options.readonly === true || this.options.readReadonly?.() === true;
   }
+  private updateCursor() {
+    const target = this.surfaceRoot ?? this.canvas;
+    const draggingCard = Boolean(
+      this.active?.moved && !this.active.pan && this.active.id && !this.active.locked
+    );
+    const panning = Boolean(this.active?.pan && this.active.moved);
+    if (panning || draggingCard) target.setAttribute('data-canvas-cursor', 'grabbing');
+    else if (this.space || this.active?.pan || this.isReadonly())
+      target.setAttribute('data-canvas-cursor', 'grab');
+    else target.removeAttribute('data-canvas-cursor');
+  }
   private movement(event: PointerEvent, gesture: CanvasPointerGesture): CanvasPoint {
     const world = this.kernel.screenToWorld(this.point(event)),
       movement = { x: world.x - gesture.world.x, y: world.y - gesture.world.y };
@@ -76,6 +87,7 @@ class CanvasPointerInteraction {
     this.active = null;
     this.snapTargets = null;
     this.space = false;
+    this.updateCursor();
     this.hover(null);
     this.kernel.setBrush(null);
     this.kernel.setGuides([]);
@@ -102,6 +114,7 @@ class CanvasPointerInteraction {
       moved: false,
       origins: null,
     };
+    this.updateCursor();
     this.canvas.setPointerCapture(event.pointerId);
     this.canvas.focus({ preventScroll: true });
     this.kernel.setBrush(null);
@@ -129,7 +142,10 @@ class CanvasPointerInteraction {
       !gesture.moved
     )
       return;
-    gesture.moved = true;
+    if (!gesture.moved) {
+      gesture.moved = true;
+      this.updateCursor();
+    }
     if (gesture.pan) {
       const camera = {
         ...gesture.camera,
@@ -218,6 +234,7 @@ class CanvasPointerInteraction {
       this.canvas.releasePointerCapture(event.pointerId);
     this.kernel.setGuides([]);
     this.snapTargets = null;
+    this.updateCursor();
   };
   private wheel = (event: WheelEvent): void => {
     event.preventDefault();
@@ -233,6 +250,7 @@ class CanvasPointerInteraction {
     if (event.isComposing) return;
     if (event.code === 'Space') {
       this.space = true;
+      this.updateCursor();
       if (event.target === this.canvas) event.preventDefault();
     }
     if (event.key === 'Escape' && this.active) {
@@ -241,7 +259,10 @@ class CanvasPointerInteraction {
     }
   };
   private keyUp = (event: KeyboardEvent) => {
-    if (event.code === 'Space') this.space = false;
+    if (event.code === 'Space') {
+      this.space = false;
+      this.updateCursor();
+    }
   };
   private open = (event: MouseEvent) => {
     if (this.isReadonly()) return;
@@ -318,6 +339,8 @@ class CanvasPointerInteraction {
       this.canvas.removeEventListener('pointerleave', this.leave);
       this.surfaceRoot?.removeEventListener('pointermove', this.surfaceMove);
       this.surfaceRoot?.removeEventListener('pointerleave', this.surfaceLeave);
+      this.surfaceRoot?.removeAttribute('data-canvas-cursor');
+      this.canvas.removeAttribute('data-canvas-cursor');
       this.surfaceRoot = null;
       window.removeEventListener('keydown', this.keyDown);
       window.removeEventListener('keyup', this.keyUp);

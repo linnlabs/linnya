@@ -25,6 +25,8 @@ export interface CanvasConnectionPreview {
   readonly from: CanvasPoint;
   readonly to: CanvasPoint;
   readonly target?: CanvasCard | null;
+  readonly targetSide?: 'top' | 'right' | 'bottom' | 'left' | null;
+  readonly snapped?: boolean;
 }
 export interface CanvasEndpointGesture {
   readonly pointer: number;

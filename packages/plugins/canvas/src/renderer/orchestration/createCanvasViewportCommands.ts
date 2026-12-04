@@ -1,5 +1,7 @@
+import { shallowReadonly, shallowRef } from 'vue';
 import type { CanvasViewportCommandsOptions } from './definitions/canvasViewportCommands';
 import type {
+  CanvasCamera,
   CanvasCardId,
   CanvasElement,
   CanvasElementId,
@@ -9,6 +11,12 @@ import type {
 import { canvasFitCamera } from '../kernel/navigation';
 import { canvasRevealCardCamera } from '../functions/canvasRevealCardCamera';
 import { canvasFocusCardIds } from '../functions/canvasFocusCardIds';
+
+const MAX_CAMERA_HISTORY = 20;
+
+function camerasClose(a: CanvasCamera, b: CanvasCamera): boolean {
+  return Math.hypot(a.x - b.x, a.y - b.y) < 4 && Math.abs(a.zoom - b.zoom) < 0.005;
+}
 
 function zoomCameraAroundCenter(
   camera: { readonly x: number; readonly y: number; readonly zoom: number },
@@ -24,7 +32,44 @@ function zoomCameraAroundCenter(
   return { x: cx - (cx - camera.x) * scale, y: cy - (cy - camera.y) * scale, zoom };
 }
 
+function createCameraHistory() {
+  const stack: CanvasCamera[] = [];
+  const canGoBack = shallowRef(false);
+  return {
+    canGoBack: shallowReadonly(canGoBack),
+    push(camera: CanvasCamera) {
+      const top = stack[stack.length - 1];
+      if (top && camerasClose(top, camera)) return;
+      stack.push(camera);
+      if (stack.length > MAX_CAMERA_HISTORY) stack.shift();
+      canGoBack.value = true;
+    },
+    pop(): CanvasCamera | undefined {
+      const previous = stack.pop();
+      canGoBack.value = stack.length > 0;
+      return previous;
+    },
+  };
+}
+
+function collectLocateRectangles(
+  elements: readonly CanvasElement[],
+  ids: readonly CanvasElementId[],
+  readEdgeGeometry: CanvasViewportCommandsOptions['kernel']['readEdgeGeometry']
+): CanvasRectangle[] {
+  const selected = new Set(ids);
+  return elements
+    .filter(element => selected.has(element.id))
+    .flatMap<CanvasRectangle>(element =>
+      element.type !== 'edge'
+        ? [element]
+        : (readEdgeGeometry(element.id)?.points.map(point => ({ ...point, width: 1, height: 1 })) ??
+          [])
+    );
+}
+
 export function createCanvasViewportCommands(options: CanvasViewportCommandsOptions) {
+  const history = createCameraHistory();
   const update = () => {
     options.setCamera(options.kernel.readCamera());
     options.refresh();
@@ -40,35 +85,32 @@ export function createCanvasViewportCommands(options: CanvasViewportCommandsOpti
     );
     update();
   };
-  const fly = (rectangles: readonly CanvasRectangle[]) => {
+  const fly = (rectangles: readonly CanvasRectangle[], recordHistory = true) => {
     const camera = canvasFitCamera(rectangles, {
       width: options.kernel.canvas.clientWidth,
       height: options.kernel.canvas.clientHeight,
     });
     if (camera) {
+      if (recordHistory && !camerasClose(options.kernel.readCamera(), camera))
+        history.push(options.kernel.readCamera());
       options.kernel.animateCamera(camera, 320);
       update();
     }
   };
   const locate = (ids: readonly CanvasElementId[]) => {
     options.kernel.finishTransitions(canvasFocusCardIds(options.elements(), ids));
-    const selected = new Set(ids),
-      rectangles = options
-        .elements()
-        .filter(element => selected.has(element.id))
-        .flatMap<CanvasRectangle>(element => {
-          if (element.type !== 'edge') return [element];
-          return (
-            options.kernel
-              .readEdgeGeometry(element.id)
-              ?.points.map(point => ({ ...point, width: 1, height: 1 })) ?? []
-          );
-        });
-    fly(rectangles);
+    fly(collectLocateRectangles(options.elements(), ids, options.kernel.readEdgeGeometry));
   };
   return {
     locate,
     revealRectangle,
+    canGoBack: history.canGoBack,
+    goBack() {
+      const previous = history.pop();
+      if (!previous) return;
+      options.kernel.animateCamera(previous, 260);
+      update();
+    },
     reveal(id: CanvasCardId) {
       const card = options.cards().find(candidate => candidate.id === id);
       if (!card) return;
@@ -91,14 +133,13 @@ export function createCanvasViewportCommands(options: CanvasViewportCommandsOpti
         return;
       }
       const camera = options.kernel.readCamera();
-      options.kernel.animateCamera(
-        {
-          ...camera,
-          x: options.kernel.canvas.clientWidth / 2 - endpoint.x * camera.zoom,
-          y: options.kernel.canvas.clientHeight / 2 - endpoint.y * camera.zoom,
-        },
-        320
-      );
+      const target = {
+        ...camera,
+        x: options.kernel.canvas.clientWidth / 2 - endpoint.x * camera.zoom,
+        y: options.kernel.canvas.clientHeight / 2 - endpoint.y * camera.zoom,
+      };
+      if (!camerasClose(camera, target)) history.push(camera);
+      options.kernel.animateCamera(target, 320);
       update();
     },
     zoom(value: number) {
@@ -111,6 +152,7 @@ export function createCanvasViewportCommands(options: CanvasViewportCommandsOpti
     fit(onlySelected = false) {
       const cards = onlySelected ? options.selected() : options.cards();
       if (cards.length) {
+        history.push(options.kernel.readCamera());
         options.kernel.finishTransitions(cards.map(card => card.id));
         options.kernel.fit(cards);
         update();

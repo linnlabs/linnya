@@ -51,9 +51,12 @@ import type { CanvasIdentityAtlas } from './CanvasIdentityAtlas';
 import { CanvasFrameDrawing } from './CanvasFrameDrawing';
 import { canvasStandaloneChrome } from './canvasStandaloneChrome';
 import { createCanvasCardTextureCaches } from './createCanvasCardTextureCaches';
+import {
+  CANVAS_TEXTURE_BUDGET_BYTES,
+  clearCanvasKernelState,
+  readCanvasKernelStats,
+} from './readCanvasKernelStats';
 import * as sectionScene from './canvasSectionScene';
-
-const TEXTURE_BUDGET_BYTES = 256 * 1024 * 1024;
 
 export class PixiCanvasKernel implements CanvasKernel {
   readonly canvas: HTMLCanvasElement;
@@ -158,8 +161,8 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.app.stage.addChild(this.sectionLayer);
     this.app.stage.addChild(this.lines.below, this.world, this.lines.above, this.mapLabels.sprite);
     const caches = createCanvasCardTextureCaches({
-      textureBudgetBytes: TEXTURE_BUDGET_BYTES,
-      bitmapBudgetBytes: options.bitmapBudgetBytes ?? TEXTURE_BUDGET_BYTES,
+      textureBudgetBytes: CANVAS_TEXTURE_BUDGET_BYTES,
+      bitmapBudgetBytes: options.bitmapBudgetBytes ?? CANVAS_TEXTURE_BUDGET_BYTES,
       readRenderCount: () => this.drawing.readRenderCount(),
       requestDraw: () => this.drawing.schedule(),
       changed: id => {
@@ -661,23 +664,19 @@ export class PixiCanvasKernel implements CanvasKernel {
     return canvasWorldToScreen(point, this.camera);
   }
   readStats() {
-    const bitmaps = this.bitmaps.readStats(),
-      identities = this.identities.readStats();
-    return {
+    return readCanvasKernelStats({
       viewportCards: this.visibleCards().length,
       renderableCards: this.presentation.renderableCards().length,
       rasterCards: this.rasterCards().length,
       cards: this.cards.size,
       edges: this.edges.length,
       renders: this.drawing.readRenderCount(),
-      ...bitmaps,
-      ...identities,
-      estimatedTextureBytes: bitmaps.bitmapBytes + identities.identityBytes,
-      textureBudgetBytes: TEXTURE_BUDGET_BYTES,
-      ...this.scene.readStats(),
-      ...this.lines.readStats(),
-      ...this.spatial.readStats(),
-    };
+      bitmaps: this.bitmaps,
+      identities: this.identities,
+      scene: this.scene,
+      lines: this.lines,
+      spatial: this.spatial,
+    });
   }
   destroy(): void {
     this.drawing.stop();
@@ -685,18 +684,11 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.motionPreference.removeEventListener('change', this.motionChanged);
     this.drawing.dispose(this.removeInteraction);
     this.invalidateBitmaps();
-    this.identities.destroy();
-    this.mapLabels.destroy();
-    this.lines.destroy();
-    this.preview.destroy();
-    this.views.clear();
-    this.retiringViews.clear();
-    this.retiringLabels.clear();
-    this.presentation.clearTitles();
-    this.cards.clear();
-    this.targets.clear();
-    // HTML paint事件兑现的Promise仍在Chromium原生paint回调的微任务中。
-    // 此时WEBGL_lose_context会使Renderer进程崩溃；下一task完整释放GPU，逻辑关闭立即生效。
+    clearCanvasKernelState({
+      presentation: this.presentation,
+      destroyables: [this.identities, this.mapLabels, this.lines, this.preview],
+      collections: [this.views, this.retiringViews, this.retiringLabels, this.cards, this.targets],
+    });
     setTimeout(() => {
       this.app.destroy({ removeView: true }, { children: true, texture: false });
       this.presentation.destroyBackgrounds();

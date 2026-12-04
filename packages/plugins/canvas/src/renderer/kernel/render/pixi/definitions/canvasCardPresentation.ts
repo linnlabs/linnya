@@ -32,9 +32,14 @@ export interface CanvasCardPresentationOptions {
   >;
   readonly backgrounds: {
     readonly section: Texture;
+    readonly sectionBorderLight: Texture;
+    readonly sectionBorderDark: Texture;
     readonly paper: Texture;
     readonly card: Texture;
+    readonly cardBorderLight: Texture;
+    readonly cardBorderDark: Texture;
     readonly shadow: Texture;
+    readonly shadowDark: Texture;
   };
   readonly identityContext: CanvasRenderingContext2D;
   readonly context: CanvasCardPresentationContext;

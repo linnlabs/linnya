@@ -93,6 +93,7 @@ export class CanvasSelectionProjection {
     this.draftBackground.tint = readCanvasCardPalette('white', dark).paper;
     this.draftShadow.visible = material === 'card';
     if (this.draftShadow.visible) {
+      this.draftShadow.texture = dark ? this.backgrounds.shadowDark : this.backgrounds.shadow;
       this.draftShadow.width = draft.width + CANVAS_CARD_SHADOW_BLEED * 2;
       this.draftShadow.height = draft.height + CANVAS_CARD_SHADOW_BLEED * 2;
     }

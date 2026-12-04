@@ -6,17 +6,61 @@ import type {
   CanvasEndpointGestureOptions,
 } from '../definitions/canvasConnections';
 import { canvasEndpointAt } from '../functions/canvasConnectionAnchors';
+import {
+  resolveCanvasConnectionLanding,
+  resolveQuickCreateTarget,
+} from '../functions/canvasConnectionPreview';
+
+function readWorldPoint(
+  canvas: HTMLCanvasElement,
+  event: PointerEvent,
+  screenToWorld: (p: CanvasPoint) => CanvasPoint
+): CanvasPoint {
+  const bounds = canvas.getBoundingClientRect();
+  return screenToWorld({ x: event.clientX - bounds.left, y: event.clientY - bounds.top });
+}
+
+function toggleConnectingClass(canvas: HTMLCanvasElement, connecting: boolean): void {
+  canvas.closest('.linnya-canvas')?.classList.toggle('is-connecting', connecting);
+}
+
+function buildEndpointPreview(
+  origin: CanvasPoint,
+  point: CanvasPoint,
+  previous: ReturnType<CanvasEndpointGestureOptions['kernel']['hitTest']>,
+  options: Pick<CanvasEndpointGestureOptions, 'kernel' | 'anchorInset'>
+) {
+  const zoom = options.kernel.readCamera().zoom,
+    inset = options.anchorInset(zoom),
+    hit = options.kernel.hitTest(point);
+  const rawTarget =
+    (hit && hit.type !== 'section' ? hit : null) ??
+    (previous &&
+    previous.type !== 'section' &&
+    canvasEndpointAt(point, [previous], zoom, inset).kind === 'card'
+      ? previous
+      : null);
+  const landing = resolveCanvasConnectionLanding({ origin, point, target: rawTarget, zoom, inset });
+  return {
+    from: origin,
+    to: landing.point,
+    target: landing.target,
+    targetSide: landing.targetSide,
+    snapped: landing.snapped,
+  };
+}
 
 export function createCanvasEndpointGesture(options: CanvasEndpointGestureOptions) {
   const { session, kernel, state, report, createText, anchorInset } = options;
   let active: CanvasEndpointGesture | null = null;
   const endpointAt = (point: CanvasPoint, cards: Parameters<typeof canvasEndpointAt>[1]) => {
     const zoom = kernel.readCamera().zoom;
-    return canvasEndpointAt(point, cards, zoom, anchorInset(zoom));
-  };
-  const world = (event: PointerEvent) => {
-    const bounds = kernel.canvas.getBoundingClientRect();
-    return kernel.screenToWorld({ x: event.clientX - bounds.left, y: event.clientY - bounds.top });
+    return canvasEndpointAt(
+      point,
+      cards.filter(card => card.type !== 'section'),
+      zoom,
+      anchorInset(zoom)
+    );
   };
   const release = () => {
     if (!active) return null;
@@ -29,6 +73,7 @@ export function createCanvasEndpointGesture(options: CanvasEndpointGestureOption
     window.removeEventListener('keydown', escape, true);
     if (gesture.target.hasPointerCapture(gesture.pointer))
       gesture.target.releasePointerCapture(gesture.pointer);
+    toggleConnectingClass(kernel.canvas, false);
     state.setPreview(null);
     kernel.setHoveredCard(null);
     return gesture;
@@ -40,38 +85,38 @@ export function createCanvasEndpointGesture(options: CanvasEndpointGestureOption
     if (gesture) void unprotect(gesture).catch(report);
   };
   const move = (event: PointerEvent) => {
-    if (session.state.snapshot.value?.integrity?.readOnly) {
-      cancel();
-      return;
-    }
+    if (session.state.snapshot.value?.integrity?.readOnly) return cancel();
     if (!active || event.pointerId !== active.pointer) return;
-    const point = world(event),
-      previous = state.preview.value?.target;
-    const nearPrevious =
-      previous && endpointAt(point, [previous]).kind === 'card' ? previous : null;
-    const target = kernel.hitTest(point) ?? nearPrevious;
-    state.setPreview({ from: active.origin, to: point, target });
-    kernel.setHoveredCard(target?.id ?? null);
+    if (Math.hypot(event.clientX - active.screen.x, event.clientY - active.screen.y) >= 3)
+      toggleConnectingClass(kernel.canvas, true);
+    const point = readWorldPoint(kernel.canvas, event, kernel.screenToWorld);
+    const next = buildEndpointPreview(active.origin, point, state.preview.value?.target ?? null, {
+      kernel,
+      anchorInset,
+    });
+    state.setPreview(next);
+    kernel.setHoveredCard(next.target?.id ?? null);
   };
   const up = (event: PointerEvent) => {
     if (!active || event.pointerId !== active.pointer) return;
-    if (session.state.snapshot.value?.integrity?.readOnly) {
-      cancel();
-      return;
-    }
+    if (session.state.snapshot.value?.integrity?.readOnly) return cancel();
     const gesture = release();
     if (!gesture) return;
     if (Math.hypot(event.clientX - gesture.screen.x, event.clientY - gesture.screen.y) < 3) {
-      void unprotect(gesture).catch(report);
+      if (gesture.edge) return void unprotect(gesture).catch(report);
+      const quickPoint = resolveQuickCreateTarget(
+        gesture.from,
+        session.state.snapshot.value?.elements ?? [],
+        kernel.visibleCards()
+      );
+      if (quickPoint) void createText(quickPoint, gesture.from).catch(report);
       return;
     }
-    const point = world(event),
-      target = endpointAt(point, kernel.visibleCards());
+    const point = readWorldPoint(kernel.canvas, event, kernel.screenToWorld);
+    const target = endpointAt(point, kernel.visibleCards());
     const completed = commitCanvasEndpointGesture({ session, gesture, target, point, createText });
     if (gesture.edge)
-      void completed.catch(report).finally(() => {
-        void unprotect(gesture).catch(report);
-      });
+      void completed.catch(report).finally(() => void unprotect(gesture).catch(report));
     else void completed.catch(report);
   };
   const escape = (event: KeyboardEvent) => {

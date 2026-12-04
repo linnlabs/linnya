@@ -15,7 +15,7 @@
   right: 3px;
   bottom: 3px;
   height: 24px;
-  border-radius: 0 0 6px 6px; /* scale-exempt: 隐藏出图 worker 不加载 Renderer UI token，须与纸面几何一致 */
+  border-radius: 0 0 8px 8px; /* scale-exempt: 隐藏出图 worker 不加载 Renderer UI token，须与纸面几何一致 */
   pointer-events: none;
   background: linear-gradient(transparent, var(--canvas-card-paper-color));
 }

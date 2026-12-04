@@ -19,7 +19,7 @@ export async function createCardSurface(
 ): Promise<HTMLElement> {
   const element = await createSurfaceElement(card, request, signal, scale);
   if (card.type !== 'document') {
-    element.classList.add('markdown-document-content');
+    element.classList.add('markdown-document-content', 'canvas-card-content');
     installTypography(element, request);
   }
   if (card.type !== 'document') installCanvasCardInk(element, card.color, request.theme === 'dark');
@@ -76,15 +76,15 @@ async function createSurfaceElement(
   }
   const element = document.createElement('div');
   element.style.cssText =
-    'box-sizing:border-box;padding:16px 18px 18px;width:100%;overflow-wrap:anywhere';
+    'box-sizing:border-box;padding:16px 18px 17px;width:100%;overflow-wrap:anywhere';
   return element;
 }
 
 export function installTypography(element: HTMLElement, request: CanvasWorkerRequest): void {
   element.style.fontFamily = request.fontFamily;
   element.style.fontSize = `${request.fontSize}px`;
-  element.style.lineHeight = '1.7';
+  element.style.lineHeight = '1.58';
   element.style.color = request.theme === 'dark' ? '#e8e9e3' : '#252c27';
   element.style.setProperty('--editor-body-font-size', `${request.fontSize}px`);
-  element.style.setProperty('--editor-body-line-height', '1.7');
+  element.style.setProperty('--editor-body-line-height', '1.58');
 }

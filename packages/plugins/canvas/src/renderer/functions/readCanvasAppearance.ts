@@ -6,9 +6,13 @@ import { readCanvasChrome } from './readCanvasChrome';
 export function readCanvasIsDark(source: Document = document): boolean {
   return source.documentElement.getAttribute(RENDERER_UI_THEME_ATTRIBUTE) === 'dark';
 }
+export function readCanvasIsMoonBlue(source: Document = document): boolean {
+  return source.documentElement.getAttribute(RENDERER_UI_THEME_ATTRIBUTE) === 'moon-blue';
+}
 export function readCanvasAppearance(preferences: CanvasPreferences): CanvasAppearance {
   return {
     dark: readCanvasIsDark(),
+    moonBlue: readCanvasIsMoonBlue(),
     material: preferences.material,
     overview: preferences.overview,
     chrome: readCanvasChrome(),

@@ -3,7 +3,7 @@
     <p :id="descriptionId" class="canvas-accessible-summary" role="status" aria-live="polite">
       {{ surface?.selectionDescription.value }}
     </p>
-    <div ref="stage" class="canvas-stage" />
+    <div ref="stage" class="canvas-stage" :style="stageGridStyle" />
     <div
       ref="editorHost"
       class="canvas-editor-overlay"
@@ -23,6 +23,14 @@
       :project-id="detailProjectId"
       :port="detailPort"
       @close="dismissedDetail = detailCard.id"
+    />
+    <CanvasLockedCardReader
+      v-if="lockedReaderCard"
+      :key="lockedReaderCard.id"
+      :card="lockedReaderCard"
+      :camera="camera"
+      @visible="(id, shown) => surface?.setDetailVisible(id, shown)"
+      @close="closeLockedReader"
     />
     <CanvasReviewMarkers
       v-if="review"
@@ -94,6 +102,7 @@
         surface &&
         selection.length &&
         !draft &&
+        !lockedReaderCard &&
         !surface.sections.state.draft.value &&
         !surface.context.value &&
         !surface.resizingCard.value &&
@@ -108,6 +117,7 @@
       :image="Boolean(selectedImage)"
       :image-locked="Boolean(selectedImage?.locked)"
       :document="Boolean(selectedDocument)"
+      :locked-text="Boolean(selectedLockedText)"
       :colorable="colorable"
       @converse="addToConversation"
       @edit="run(() => surface?.edit())"
@@ -187,8 +197,10 @@
         <CanvasZoomControls
           v-if="surface"
           :zoom="camera.zoom"
+          :can-go-back="surface.canGoBack.value"
           @zoom="surface.zoom($event)"
           @fit="surface.fit()"
+          @back="surface.goBack()"
         />
       </div>
     </div>
@@ -226,7 +238,9 @@ import {
   canvasCardMenuActions,
   canvasContextMenuActions,
   canvasColorMenuOptions,
+  type CanvasSectionDeleteMode,
 } from '../functions/canvasMenuActions';
+import { CanvasLockedCardReader } from '../features/cardEditing';
 import {
   addCanvasSelectionReference,
   registerCanvasReferenceFocus,
@@ -296,7 +310,8 @@ const imagePreview = shallowRef<DocumentImageAsset | null>(null),
   failure = shallowRef<string | null>(null);
 const detailPort = shallowRef<CanvasDocumentDetailPort | null>(null),
   detailProjectId = shallowRef<string | null>(null),
-  dismissedDetail = shallowRef<CanvasCardId | null>(null);
+  dismissedDetail = shallowRef<CanvasCardId | null>(null),
+  lockedReaderId = shallowRef<CanvasCardId | null>(null);
 const descriptionId = `canvas-description-${crypto.randomUUID()}`,
   discardVisible = ref(false);
 let destroyed = false,
@@ -323,10 +338,22 @@ const detailCard = computed(() =>
     dismissed: dismissedDetail.value,
   })
 );
+const lockedReaderCard = computed(() => {
+  const id = lockedReaderId.value;
+  if (!id || draft.value) return null;
+  const card = elements.value.find(element => element.id === id);
+  return card?.type === 'text' && card.locked ? card : null;
+});
+const closeLockedReader = () => {
+  lockedReaderId.value = null;
+  surface.value?.focus();
+};
 watch(
   () => selection.value.join(','),
   () => {
     dismissedDetail.value = null;
+    if (lockedReaderId.value && !selection.value.includes(lockedReaderId.value))
+      lockedReaderId.value = null;
   }
 );
 const saving = computed(() =>
@@ -345,6 +372,20 @@ const cardFrameStyle = computed(() => ({
   '--canvas-card-radius': `${CANVAS_CARD_CORNER_RADIUS[preferences.preferences.material]}px`,
   '--canvas-card-inset': `${CANVAS_CARD_PAPER_INSET}px`,
 }));
+const stageGridStyle = computed(() => {
+  const { x, y, zoom } = camera.value;
+  if (zoom < 0.22) return { backgroundImage: 'none' };
+  let worldStep = 24;
+  while (worldStep * zoom < 16) worldStep *= 2;
+  const step = worldStep * zoom;
+  const alpha = zoom < 0.35 ? Math.max(0, (zoom - 0.22) / 0.13) : 1;
+  return {
+    '--canvas-grid-step': `${step}px`,
+    '--canvas-grid-x': `${((x % step) + step) % step}px`,
+    '--canvas-grid-y': `${((y % step) + step) % step}px`,
+    '--canvas-grid-alpha': `${Math.round(alpha * 10)}%`,
+  };
+});
 const markers = computed(() =>
   review.value
     ? projectCanvasReviewMarkers({
@@ -377,9 +418,23 @@ const selectedDocument = computed(() => {
   const selected = surface.value?.selectedCards.value;
   return selected?.length === 1 && selected[0]?.type === 'document' ? selected[0] : null;
 });
+const selectedLockedText = computed(() => {
+  const selected = surface.value?.selectedCards.value;
+  return selected?.length === 1 && selected[0]?.type === 'text' && selected[0].locked
+    ? selected[0]
+    : null;
+});
+const sectionDeleteMode = computed<CanvasSectionDeleteMode>(() => {
+  const selected = surface.value?.selectedCards.value ?? [];
+  if (!selected.some(card => card.type === 'section')) return 'none';
+  return selected.every(card => card.type === 'section') ? 'only-sections' : 'includes-section';
+});
 const moreActions = computed(() => {
   const selected = surface.value?.selectedCards.value ?? [];
-  return canvasCardMenuActions(selected.length > 0 && selected.every(card => card.locked));
+  return canvasCardMenuActions(
+    selected.length > 0 && selected.every(card => card.locked),
+    sectionDeleteMode.value
+  );
 });
 // 右键点相对画布宿主；换成视口坐标交给移到 body 的菜单。
 const contextAnchor = computed<CanvasMenuAnchor | null>(() => {
@@ -397,6 +452,7 @@ const contextActions = computed(() =>
     colorable: colorable.value,
     edge: Boolean(surface.value?.connections.selected.value),
     readonly: readonly.value,
+    sectionDeleteMode: sectionDeleteMode.value,
     tags: surface.value?.tags.menu(surface.value.selectedCards.value),
   })
 );
@@ -483,6 +539,11 @@ const addToConversation = () =>
     );
   });
 const keydown = (event: KeyboardEvent) => {
+  if (!event.isComposing && event.key === 'Escape' && lockedReaderId.value) {
+    event.preventDefault();
+    closeLockedReader();
+    return;
+  }
   if (!event.isComposing && event.key === 'Escape' && surface.value?.layout?.state.busy.value) {
     event.preventDefault();
     void run(() => surface.value?.layout?.cancel());
@@ -540,6 +601,9 @@ onMounted(async () => {
             imagePreview.value = await mediaPort.readImage(session.documentId, card.data.assetId);
             markCardViewed(card.id);
           } else await cardContent.open(card, markCardViewed);
+        },
+        openLockedText: card => {
+          lockedReaderId.value = card.id;
         },
         cardOpened: markCardViewed,
         markDirty: dirty => {

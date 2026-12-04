@@ -9,13 +9,13 @@ export type CanvasCardMaterial = CanvasAppearance['material'];
 export const CANVAS_CARD_PAPER_INSET = 3;
 export const CANVAS_CARD_CORNER_RADIUS = {
   paper: 2,
-  card: 6,
+  card: 8,
 } as const satisfies Readonly<Record<CanvasCardMaterial, number>>;
 
 /**
  * 选中描边，向外画在以 inset 内缩、radius 为圆角的圆角矩形上；inset、radius 为世界坐标，width 为屏幕 CSS px。
  * 纸：离开纸边、压在几何矩形边上的一道细线，与纸面同心。
- * 卡：主题色细线贴住卡边。只有这一道线，不加光晕或投影：选中是状态，不是把卡抬起来。
+ * 卡：主题色细线紧贴卡边。只有这一道线，不加厚重光晕：选中是清晰状态，克制不喧宾夺主。
  */
 export interface CanvasSelectionOutline {
   readonly inset: number;
@@ -31,7 +31,7 @@ export const CANVAS_SELECTION_OUTLINE = {
   card: {
     inset: CANVAS_CARD_PAPER_INSET,
     radius: CANVAS_CARD_CORNER_RADIUS.card,
-    width: 1,
+    width: 1.5,
   },
 } as const satisfies Readonly<Record<CanvasCardMaterial, CanvasSelectionOutline>>;
 

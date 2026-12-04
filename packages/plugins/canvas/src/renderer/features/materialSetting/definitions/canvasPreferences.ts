@@ -10,7 +10,7 @@ export const CanvasPreferencesSchema = z
   .strict();
 export type CanvasPreferences = z.infer<typeof CanvasPreferencesSchema>;
 export const DEFAULT_CANVAS_PREFERENCES: CanvasPreferences = {
-  material: 'paper',
+  material: 'card',
   overview: 'titles',
   wheelZoom: false,
   snapping: true,

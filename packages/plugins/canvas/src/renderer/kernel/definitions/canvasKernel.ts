@@ -69,6 +69,7 @@ export interface CanvasSelectionFrame {
 }
 export interface CanvasAppearance {
   readonly dark: boolean;
+  readonly moonBlue?: boolean;
   readonly material: 'paper' | 'card';
   readonly overview: 'titles' | 'thumbnails';
   /** 有 DOM 主题的窗口由 Renderer UI token 解析；隐藏出图 worker 与探针没有主题，用画布自带浅/深色。 */

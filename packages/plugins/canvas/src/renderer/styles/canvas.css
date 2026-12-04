@@ -17,8 +17,29 @@
 .canvas-stage {
   position: absolute;
   inset: 0;
-  /* Pixi 画布是透明的；舞台铺上画布底色，盖住下层的位图暂存区（z-index -1），否则暂存正文会透出成残影。 */
-  background: var(--color-bg-sidebar);
+  /* Pixi 画布是透明的；舞台铺上画布底色与极克制的自适应点阵，既盖住暂存区又提供空间参照。 */
+  background-color: var(--color-bg-sidebar);
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--color-text-primary) var(--canvas-grid-alpha, 10%), transparent) 1px,
+    transparent 1px
+  );
+  background-size: var(--canvas-grid-step, 24px) var(--canvas-grid-step, 24px);
+  background-position: var(--canvas-grid-x, 0px) var(--canvas-grid-y, 0px);
+}
+/* 画布交互光标状态机：按空格或只读拖移呈抓手，平移/拖卡中呈握拳，连线拖动呈十字准星。
+   Pixi 会在 canvas 上设行内 cursor: inherit，因此必须落在 .canvas-stage 上让 canvas 自然继承。 */
+.linnya-canvas[data-canvas-cursor='grab'] .canvas-stage {
+  cursor: grab;
+}
+.linnya-canvas[data-canvas-cursor='grabbing'],
+.linnya-canvas[data-canvas-cursor='grabbing'] .canvas-stage {
+  cursor: grabbing;
+}
+.linnya-canvas.is-connecting,
+.linnya-canvas.is-connecting .canvas-stage,
+.linnya-canvas.is-connecting .canvas-connection-anchor {
+  cursor: crosshair;
 }
 /* 画布本身不画焦点框：键盘操作的对象由卡片选中描边表示；整块画布描边在按过一次键后
    会一直亮着（随后的鼠标点击仍算键盘焦点），与常见白板一致不画。 */
@@ -71,6 +92,55 @@
   font-family: inherit;
   font-size: var(--canvas-card-font-size);
   line-height: var(--canvas-card-line-height);
+}
+
+/* 锁定文字卡的只读阅读与复制浮层：复用纸面内缩与圆角（选中框由 Pixi 统一绘制），支持划词、滚动与一键复制全文。 */
+.canvas-locked-reader {
+  overflow-y: auto;
+  user-select: text;
+  cursor: text;
+}
+.canvas-locked-reader .canvas-card-content {
+  padding: 0;
+}
+.canvas-locked-reader-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+  float: right;
+  margin: -6px -8px 4px 8px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--canvas-card-paper-color) 88%, transparent);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--color-border-subtle);
+}
+.canvas-locked-reader-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-micro) var(--ease-standard),
+    color var(--duration-micro) var(--ease-standard);
+}
+.canvas-locked-reader-action:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+.canvas-locked-reader-action > svg {
+  width: 13px;
+  height: 13px;
 }
 
 .canvas-document-detail {
@@ -572,14 +642,51 @@
   transform: translate(-50%, -50%);
   cursor: crosshair;
 }
-/* 常态只把描边调淡，底色保持不透明：圆点压在连线端头上时盖住线，而不是透出线来。 */
+/* 外置连线与速建圆钮：落在卡边外侧 10px，彻底避开改尺寸热区与箭头，带极轻立体感与微缩 + 符号。 */
 .canvas-connection-anchor {
-  border-color: color-mix(in srgb, var(--color-accent) 60%, var(--color-bg-default));
-  transition: border-color var(--duration-micro) var(--ease-standard);
+  width: 14px;
+  height: 14px;
+  border: 1px solid color-mix(in srgb, var(--color-accent) 45%, var(--color-border-default));
+  background: var(--color-bg-elevated);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+  color: var(--color-accent);
+  cursor: pointer;
+  transition:
+    transform var(--duration-micro) var(--ease-standard),
+    background-color var(--duration-micro) var(--ease-standard),
+    border-color var(--duration-micro) var(--ease-standard),
+    color var(--duration-micro) var(--ease-standard);
+}
+.canvas-connection-anchor::before,
+.canvas-connection-anchor::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  background: currentColor;
+  border-radius: 1px;
+  transform: translate(-50%, -50%);
+}
+.canvas-connection-anchor::before {
+  width: 6px;
+  height: 1.25px;
+}
+.canvas-connection-anchor::after {
+  width: 1.25px;
+  height: 6px;
 }
 .canvas-connection-anchor:hover,
-.canvas-connection-anchor:focus-visible {
+.canvas-connection-anchor:focus-visible,
+.canvas-connection-anchor.is-snap-target {
   border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-text-on-accent);
+  transform: translate(-50%, -50%) scale(1.18);
+}
+.canvas-connection-anchor.is-snap-target {
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--color-accent) 26%, transparent),
+    0 1px 4px rgb(0 0 0 / 0.16);
 }
 /* 选中线的两端不常驻控制点：选中已由线本身变色表示，端点上只留可拖区域，悬停时显出空心圈提示可改接。 */
 .canvas-connection-endpoint {
@@ -622,6 +729,15 @@
   stroke: var(--color-accent);
   stroke-width: 1.5;
   stroke-dasharray: 5 3;
+}
+.canvas-connection-preview line.is-snapped {
+  stroke-dasharray: none;
+  stroke-width: 1.75;
+}
+.canvas-connection-landing-dot {
+  fill: var(--color-accent);
+  stroke: var(--color-bg-default);
+  stroke-width: 2;
 }
 .canvas-file-input {
   display: none;

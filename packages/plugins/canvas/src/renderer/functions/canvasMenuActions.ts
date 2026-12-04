@@ -83,8 +83,16 @@ function layeringOptions(): readonly CustomSelectOption<string>[] {
     },
   ];
 }
+export type CanvasSectionDeleteMode = 'none' | 'only-sections' | 'includes-section';
+
+function deleteMenuText(mode: CanvasSectionDeleteMode = 'none'): string {
+  if (mode === 'only-sections') return canvasText('canvas.menu.deleteSection');
+  if (mode === 'includes-section') return canvasText('canvas.menu.deleteKeepMembers');
+  return canvasText('canvas.menu.delete');
+}
+
 /** 菜单项按当前语言现取现建，语言切换后下一次打开就是新语言。 */
-function menuGroups() {
+function menuGroups(sectionDeleteMode: CanvasSectionDeleteMode = 'none') {
   // 右键菜单的颜色子菜单与选中浮条的颜色菜单同样带纸色色块。
   const colors: CustomSelectOption<string> = {
     text: canvasText('canvas.color.menu'),
@@ -107,15 +115,18 @@ function menuGroups() {
     separator: { isSeparator: true } satisfies CustomSelectOption<string>,
     deleteItem: {
       value: 'delete',
-      text: canvasText('canvas.menu.delete'),
+      text: deleteMenuText(sectionDeleteMode),
       shortcut: '⌫',
       variant: 'danger',
     } satisfies CustomSelectOption<string>,
   };
 }
 /** 锁定是切换动作：全部已锁才显示“解锁”，与 buildLockCommands 的判定一致。 */
-export function canvasCardMenuActions(allLocked: boolean): readonly CustomSelectOption<string>[] {
-  const { align, distribute, layer, separator, deleteItem } = menuGroups();
+export function canvasCardMenuActions(
+  allLocked: boolean,
+  sectionDeleteMode: CanvasSectionDeleteMode = 'none'
+): readonly CustomSelectOption<string>[] {
+  const { align, distribute, layer, separator, deleteItem } = menuGroups(sectionDeleteMode);
   return [
     { value: 'lock', text: canvasText(allLocked ? 'canvas.menu.unlock' : 'canvas.menu.lock') },
     layer,
@@ -154,10 +165,14 @@ export function canvasContextMenuActions(input: {
   readonly colorable?: boolean;
   readonly edge: boolean;
   readonly readonly: boolean;
+  /** 选区是否包含分区，用于在删除菜单中明说是否保留内含卡片。 */
+  readonly sectionDeleteMode?: CanvasSectionDeleteMode;
   /** 选中卡片的“标签”“状态”子菜单，排在颜色后面。 */
   readonly tags?: readonly CustomSelectOption<string>[];
 }): readonly CustomSelectOption<string>[] {
-  const { colors, align, distribute, layer, separator, deleteItem } = menuGroups();
+  const { colors, align, distribute, layer, separator, deleteItem } = menuGroups(
+    input.sectionDeleteMode
+  );
   const tags = input.tags ?? [];
   const fitSelection = {
     value: 'fit-selection',

@@ -54,6 +54,8 @@ export function createCanvasSurfaceFacade({
     ...userCommands,
     fit,
     zoom,
+    canGoBack: viewport.canGoBack,
+    goBack: viewport.goBack,
     report,
     ...operations,
     clipboard,
