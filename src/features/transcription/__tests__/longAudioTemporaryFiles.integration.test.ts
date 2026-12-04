@@ -30,6 +30,15 @@ describe('长录音转写请求的文件归属', () => {
     await rm(root, { recursive: true, force: true });
   });
 
+  it('转写完成后调用方目录中的原始录音仍可读回', async () => {
+    const service = new LongAudioTranscriptionService({
+      transcribe: async () => ({ modelId: 'test', text: '录音' }),
+    });
+    await service.transcribe(original, { tempDir: root });
+    await expect(readFile(original)).resolves.toEqual(tone);
+    expect(await readdir(root)).toEqual(['recording.webm']);
+  });
+
   it('同一父目录下并发转写路径与上传，各自清理，显式保留的只有 WAV', async () => {
     const transcribe = vi.fn<TranscriptionPort['transcribe']>(async (_modelId, audio, filename) => {
       const wav = await readFile(filename);
