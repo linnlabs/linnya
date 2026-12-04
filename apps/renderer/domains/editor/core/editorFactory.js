@@ -37,12 +37,15 @@ import { scheduleInitialEditorFocus } from './initialFocusPolicy'
 import { markPerf, measurePerf } from '../ui/services/editorOpenPerf'
 // 内存采样工具：副作用导入，挂载 window.__EDITOR_MEMORY_PERF__
 import '../ui/services/editorMemoryPerf'
-// 压测工具：副作用导入，仅挂载 window.__EDITOR_PERF_BENCH__
-import '../ui/services/editorPerfBenchmark'
-// Revision 调试工具：副作用导入，挂载 window.__REVISION_TEST__
-import '../features/Revision/orchestration/devRevisionTest'
 // 虚拟化诊断工具：副作用导入，挂载 window.__EDITOR_VIRTUALIZATION_DIAG__
 import '../features/RenderVirtualization/debug/renderVirtualizationDiagnostics'
+
+// 压测与 Revision 开发调试工具仅在开发环境挂载，避免把 ~76 KB 调试代码打入生产首屏主包，
+// 也不在 Vitest 单测退出阶段触发悬空动态导入。
+if (import.meta.env.DEV && import.meta.env.MODE !== 'test') {
+  void import('../ui/services/editorPerfBenchmark')
+  void import('../features/Revision/orchestration/devRevisionTest')
+}
 
 // 中文备注：文本长度口径必须统一，禁止在各处复制粘贴不同实现。
 // 这里统一使用 @app/schemas 的文本单位合同：中文按“字”，英文/数字按“词”。
@@ -222,6 +225,7 @@ export function createEditor({
       // 注册 editor 域的 Table AI 高亮能力，不在工厂复制模式状态。
       try {
         const { setupTableAiHighlightRuntime } = await import('../blocks/TableBlock/integrations/setup');
+        if (createdEditor.isDestroyed) return;
         const cleanup = setupTableAiHighlightRuntime({
           editor: createdEditor,
           editorId: 'main'
@@ -271,6 +275,20 @@ export function createEditor({
       // 为了保持兼容性，仍然检查并调用回调
       if (typeof onReadyCallback === 'function') {
         onReadyCallback(createdEditor);
+      }
+    },
+
+    onDestroy() {
+      if (charCountTimer) {
+        clearTimeout(charCountTimer);
+        charCountTimer = null;
+      }
+      if (typeof editor._tableBlockCleanup === 'function') {
+        editor._tableBlockCleanup();
+        editor._tableBlockCleanup = null;
+      }
+      if (typeof window !== 'undefined' && window.__TIPTAP_EDITOR__ === editor) {
+        window.__TIPTAP_EDITOR__ = null;
       }
     },
     

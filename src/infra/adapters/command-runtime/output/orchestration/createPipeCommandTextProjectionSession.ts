@@ -62,6 +62,8 @@ export interface PipeCommandTextProjectionSession {
   ): StableCommandOutputTextDelta;
   /** 快照不终结 session；initial wait/process poll 后仍可继续 write。 */
   snapshot(): PipeCommandTextProjectionSnapshot;
+  /** 仅读取当前未封口逻辑行快照，避免流式 accept 每次重复构造整份 stablePreview。 */
+  snapshotCurrentLogicalLines?(): PipeCommandTextProjectionSnapshot['currentLogicalLines'];
   /** runner 确认双 pipe 均已收口后调用；重复调用返回同一结果。 */
   finalize(): PipeCommandTextProjectionFinalization;
 }
@@ -171,6 +173,12 @@ export function createPipeCommandTextProjectionSession(
           stdout: streams.stdout.logicalLine.snapshotCurrentLine(),
           stderr: streams.stderr.logicalLine.snapshotCurrentLine(),
         }),
+      });
+    },
+    snapshotCurrentLogicalLines() {
+      return Object.freeze({
+        stdout: streams.stdout.logicalLine.snapshotCurrentLine(),
+        stderr: streams.stderr.logicalLine.snapshotCurrentLine(),
       });
     },
     finalize() {

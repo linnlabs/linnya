@@ -100,7 +100,8 @@ describe('knowledge database ownership transfer', () => {
     expect(Object.keys(rows(db))).toHaveLength(8);
     expect(db.prepare('SELECT embedding_space_id FROM knowledge_bases').get()).toEqual({ embedding_space_id: null });
     expect(db.pragma('foreign_key_check')).toEqual([]);
-    expect(db.prepare('SELECT version FROM plugin_migrations WHERE plugin_id=? ORDER BY version').all('knowledge')).toEqual([{ version: 1 }, { version: 2 }]);
+    expect(db.prepare('SELECT version FROM plugin_migrations WHERE plugin_id=? ORDER BY version').all('knowledge'))
+      .toEqual(knowledgePluginMigrations.map(migration => ({ version: migration.version })));
   });
 
   it('runs historical v80 before adoption and preserves all rows, relationships and fresh column order across reopen', () => {
@@ -126,7 +127,8 @@ describe('knowledge database ownership transfer', () => {
     service.close();
     service.initialize({ lifecycleBootstrap: adopt });
     expect(rows(service.getDb())).toEqual(after);
-    expect(service.getDb().prepare('SELECT version FROM plugin_migrations WHERE plugin_id=? ORDER BY version').all('knowledge')).toEqual([{ version: 1 }, { version: 2 }]);
+    expect(service.getDb().prepare('SELECT version FROM plugin_migrations WHERE plugin_id=? ORDER BY version').all('knowledge'))
+      .toEqual(knowledgePluginMigrations.map(migration => ({ version: migration.version })));
   });
 
   it('migrates an installed disabled plugin without enabling it and retains facts across uninstall and reinstall', () => {
@@ -144,7 +146,10 @@ describe('knowledge database ownership transfer', () => {
     state.setInstalled('knowledge', true, knownPlugins);
     adopt(db);
     expect(rows(db)).toEqual(before);
-    expect(state.getInstalledRecord('knowledge')).toMatchObject({ installed: true, schemaVersion: 2 });
+    expect(state.getInstalledRecord('knowledge')).toMatchObject({
+      installed: true,
+      schemaVersion: knowledgePluginMigrations.at(-1)?.version,
+    });
   });
 
   it('rolls back interrupted takeover without removing existing data or recording a completed migration', () => {

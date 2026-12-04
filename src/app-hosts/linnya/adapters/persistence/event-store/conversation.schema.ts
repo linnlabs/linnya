@@ -202,7 +202,9 @@ export const CONVERSATION_SCHEMAS = [
   `CREATE INDEX IF NOT EXISTS idx_conversation_ui_content_event ON conversation_ui_messages(content_event_id) WHERE content_event_id IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS idx_conversation_ui_data_event ON conversation_ui_messages(data_event_id) WHERE data_event_id IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS idx_conversation_ui_messages_conv_run_id ON conversation_ui_messages(conversation_id, run_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_conversation_ui_messages_run_id ON conversation_ui_messages(run_id)`,
   `CREATE INDEX IF NOT EXISTS idx_conversation_ui_messages_conv_message_type ON conversation_ui_messages(conversation_id, message_type)`,
+  `CREATE INDEX IF NOT EXISTS idx_conversation_ui_messages_conv_type_seq ON conversation_ui_messages(conversation_id, message_type, sort_seq)`,
   // 最新用量是窗口外依赖；部分索引避免长对话每次翻页扫描/排序所有消息。
   `CREATE INDEX IF NOT EXISTS idx_conversation_ui_context_usage
     ON conversation_ui_messages(conversation_id, sort_seq)

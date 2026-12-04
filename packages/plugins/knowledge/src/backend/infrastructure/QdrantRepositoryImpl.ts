@@ -70,7 +70,10 @@ export class QdrantRepositoryImpl implements QdrantRepository {
   async scrollPointsPage(
     collectionName: string,
     limit: number,
-    offset?: unknown
+    offset?: unknown,
+    options?: {
+      readonly withPayload?: boolean | readonly string[];
+    }
   ): Promise<{
     points: Array<{ id: string; payload: Record<string, unknown> }>;
     nextOffset?: unknown;
@@ -88,7 +91,7 @@ export class QdrantRepositoryImpl implements QdrantRepository {
 
     return await (
       await this.resolveAdapter()
-    ).scrollPointsPage(collectionName, limit, normalizedOffset);
+    ).scrollPointsPage(collectionName, limit, normalizedOffset, options);
   }
 
   async getOrCreateCollection(

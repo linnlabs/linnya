@@ -436,12 +436,15 @@ test('等待页面异步操作时 V8 回收也能取得原操作结果', async (
   }
 });
 
-test('startRendererDevelopmentServer 支持 watch: null 关闭文件监听，默认保留监听配置', async () => {
+test('startRendererDevelopmentServer 支持 watch: null 覆盖 vite.config.mjs 的 watch 对象并关闭文件监听，默认保留监听配置', async () => {
   const { startRendererDevelopmentServer } = await import('../../../orchestration/startRendererDevelopmentServer.mjs');
   const root = mkdtempSync(join(tmpdir(), 'probe-vite-watch-'));
   try {
     writeFileSync(join(root, 'index.html'), '<!doctype html><title>probe</title>');
-    writeFileSync(join(root, 'vite.config.mjs'), 'export default { optimizeDeps: { noDiscovery: true, include: [] } };');
+    writeFileSync(
+      join(root, 'vite.config.mjs'),
+      "export default { server: { watch: { ignored: ['**/_dev_data/**'] } }, optimizeDeps: { noDiscovery: true, include: [] } };",
+    );
     const disabled = await startRendererDevelopmentServer({
       root,
       port: 5297,
@@ -451,6 +454,7 @@ test('startRendererDevelopmentServer 支持 watch: null 关闭文件监听，默
     });
     try {
       assert.equal(disabled.viteServer.config.server.watch, null);
+      assert.notEqual(disabled.viteServer.watcher.constructor.name, 'FSWatcher');
     } finally {
       await disabled.viteServer.close();
     }
@@ -463,6 +467,7 @@ test('startRendererDevelopmentServer 支持 watch: null 关闭文件监听，默
     });
     try {
       assert.notEqual(enabled.viteServer.config.server.watch, null);
+      assert.equal(enabled.viteServer.watcher.constructor.name, 'FSWatcher');
     } finally {
       await enabled.viteServer.close();
     }

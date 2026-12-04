@@ -96,4 +96,41 @@ describe('readMarkdownVfsContent', () => {
       documentId: 'missing-document',
     })).toBeNull();
   });
+
+  it('metadata.documentReferences.sourceKey 惰性计算且保持可枚举、可展开与幂等', () => {
+    db.prepare(`
+      INSERT INTO document_versions (
+        id, node_id, version_number, content_json, char_count, created_at, author_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      'version-1',
+      'doc-lazy',
+      1,
+      JSON.stringify({
+        type: 'doc',
+        content: [{
+          type: 'rootBlock',
+          attrs: { id: 'blk-1' },
+          content: [{ type: 'baseBlock', content: [{ type: 'text', text: '正文内容' }] }],
+        }],
+      }),
+      4,
+      1,
+      null,
+    );
+
+    const result = readMarkdownVfsContent({
+      db: createMarkdownReadDatabase(db),
+      documentId: 'doc-lazy',
+    });
+    expect(result).not.toBeNull();
+    if (!result) throw new Error('expected result');
+    expect(result.text).toBe('正文内容');
+    expect(Object.keys(result.metadata.documentReferences)).toContain('sourceKey');
+
+    const spread = { ...result.metadata.documentReferences };
+    expect(spread.sourceKey).toMatch(/^[a-f0-9]{64}$/u);
+    expect(result.metadata.documentReferences.sourceKey).toBe(spread.sourceKey);
+    expect(JSON.parse(JSON.stringify(result.metadata.documentReferences))).toEqual(spread);
+  });
 });

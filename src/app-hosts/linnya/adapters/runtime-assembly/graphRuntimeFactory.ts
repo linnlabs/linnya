@@ -19,6 +19,19 @@ import { createDefaultLinnyaTokenCounter } from 'src/app-hosts/linnya/adapters/t
 import { defaultImageInputProcessingProfileRegistry } from 'src/app-hosts/linnya/adapters/llm-input-materialization';
 import { createDefaultHostInferencePort } from 'src/app-hosts/linnya/adapters/inference';
 import { LINNYA_CONTEXT_POLICY_FALLBACK } from 'src/app-hosts/linnya/context-policies/defaultContextPolicy';
+import { createCachedTokenizerPort } from './cachedTokenizerPort';
+
+let defaultCachedTokenizer: TokenizerPort | null = null;
+
+function getDefaultCachedTokenizerPort(): TokenizerPort {
+  defaultCachedTokenizer ??= createCachedTokenizerPort(
+    llm.createDefaultTokenizerPort(
+      mergeContextPolicy({ hostFallback: LINNYA_CONTEXT_POLICY_FALLBACK }).tokenEstimation,
+    ),
+    { ignoreModelId: true },
+  );
+  return defaultCachedTokenizer;
+}
 
 export interface DefaultLlmCallerOptions {
   modelResolver?: llm.ModelResolver;
@@ -110,9 +123,7 @@ export function createDefaultGraphRuntimeDependencies(
     });
   // 显式注入会接管 Context Manager 的 tokenizer；必须继承框架与 Host 的默认配置，
   // 否则空配置会把原有 encoding 静默降为字符粗估，并提前触发历史整理。
-  const tokenizer = overrides.tokenizer ?? llm.createDefaultTokenizerPort(
-    mergeContextPolicy({ hostFallback: LINNYA_CONTEXT_POLICY_FALLBACK }).tokenEstimation,
-  );
+  const tokenizer = overrides.tokenizer ?? getDefaultCachedTokenizerPort();
   const tokenCounter = overrides.tokenCounter ?? createDefaultLinnyaTokenCounter();
   const contextBuilder: graph.GraphExecutorContextBuilder =
     overrides.contextBuilder ??

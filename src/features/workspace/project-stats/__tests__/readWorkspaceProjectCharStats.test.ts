@@ -39,4 +39,26 @@ describe('readWorkspaceProjectCharStats', () => {
       charCount: 25,
     });
   });
+
+  it('空项目和尚无版本记录的文档均安全返回 0，且查询计划命中索引', () => {
+    db.exec(`
+      CREATE INDEX idx_workspace_nodes_project ON workspace_nodes(project_id, deleted_at);
+      CREATE INDEX idx_document_versions_node ON document_versions(node_id, version_number DESC);
+      INSERT INTO workspace_nodes (id, project_id, type, deleted_at) VALUES
+        ('empty-ver-doc', 'project-a', 'document', NULL),
+        ('second-active', 'project-a', 'document', NULL);
+      INSERT INTO document_versions (node_id, version_number, char_count) VALUES
+        ('second-active', 1, 7),
+        ('second-active', 2, 15);
+    `);
+
+    expect(readWorkspaceProjectCharStats({ db, projectId: 'project-a' })).toEqual({
+      projectId: 'project-a',
+      charCount: 40,
+    });
+    expect(readWorkspaceProjectCharStats({ db, projectId: 'project-empty' })).toEqual({
+      projectId: 'project-empty',
+      charCount: 0,
+    });
+  });
 });

@@ -326,7 +326,10 @@ export interface QdrantRepository {
   scrollPointsPage(
     collectionName: string,
     limit: number,
-    offset?: unknown
+    offset?: unknown,
+    options?: {
+      readonly withPayload?: boolean | readonly string[];
+    }
   ): Promise<{
     points: Array<{ id: string; payload: Record<string, unknown> }>;
     nextOffset?: unknown;

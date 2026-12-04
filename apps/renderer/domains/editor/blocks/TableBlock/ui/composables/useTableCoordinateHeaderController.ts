@@ -522,13 +522,23 @@ export function useTableCoordinateHeaderController(
   );
 
   watch(
-    [() => options.tableInfo.value, () => options.editor.value],
+    () => options.tableInfo.value,
     () => {
-      dlog('watch table context changed');
+      dlog('watch tableInfo changed');
       if (!options.visible.value) return;
       restartSession('table-context-watch', false);
     },
     { deep: true }
+  );
+
+  // Editor 实例本身包含完整 ProseMirror view/state/doc 图，禁止 deep: true 递归遍历。
+  watch(
+    () => options.editor.value,
+    () => {
+      dlog('watch editor reference changed');
+      if (!options.visible.value) return;
+      restartSession('table-context-watch', false);
+    }
   );
 
   onUnmounted(() => {

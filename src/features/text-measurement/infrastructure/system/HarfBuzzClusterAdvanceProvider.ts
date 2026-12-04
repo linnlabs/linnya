@@ -10,6 +10,8 @@ import { projectFontUnitAdvances, type FontUnitAdvances } from '@linnya/text-mea
 import { getReadyHarfBuzzModule, isHarfBuzzReady, type HarfBuzzModule } from './harfbuzzModule.js';
 
 const DEFAULT_CLUSTER_ADVANCE_CACHE_MAX_ENTRIES = 5000;
+const DEFAULT_FILE_BLOB_CACHE_MAX_ENTRIES = 16;
+const DEFAULT_FACE_FONT_CACHE_MAX_ENTRIES = 32;
 
 interface HarfBuzzClusterAdvanceProviderOptions {
   readonly fontFileLocator: FontFileLocator;
@@ -28,8 +30,12 @@ export class HarfBuzzClusterAdvanceProvider {
   private readonly fontFileLocator: FontFileLocator;
   private readonly fallback: HeuristicMeasureAdapter;
   private readonly maxCacheEntries: number;
+  // 按字体文件路径共享单一 Blob，避免 80–120 MB 的 CJK .ttc 集合按不同 faceIndex 重复拷入 WASM 堆。
+  private readonly fileBlobCache = new Map<string, InstanceType<HarfBuzzModule['Blob']>>();
   private readonly faceFontCache = new Map<string, CachedFaceFont>();
   private readonly clusterAdvanceCache = new Map<string, FontUnitAdvances>();
+  private scratchBuffer: InstanceType<HarfBuzzModule['Buffer']> | null = null;
+  private scratchBufferModule: HarfBuzzModule | null = null;
 
   constructor(options: HarfBuzzClusterAdvanceProviderOptions) {
     this.fontFileLocator = options.fontFileLocator;
@@ -107,39 +113,79 @@ export class HarfBuzzClusterAdvanceProvider {
     const faceFont = this.getFaceFont(harfbuzz, resolvedFont);
     const joinedText = request.clusters.join('');
     const clusterStarts = collectClusterStarts(request.clusters);
-    const buffer = new harfbuzz.Buffer();
-    buffer.addText(joinedText);
-    buffer.guessSegmentProperties();
-    harfbuzz.shape(faceFont.font, buffer);
+    const buffer = this.getScratchBuffer(harfbuzz);
+    try {
+      buffer.reset();
+      buffer.addText(joinedText);
+      buffer.guessSegmentProperties();
+      harfbuzz.shape(faceFont.font, buffer);
 
-    const rawAdvances = new Array<number>(request.clusters.length).fill(0);
-    for (const glyph of buffer.getGlyphInfosAndPositions()) {
-      const clusterIndex = findClusterIndex(clusterStarts, glyph.cluster);
-      if (clusterIndex == null) {
-        continue;
+      const rawAdvances = new Array<number>(request.clusters.length).fill(0);
+      for (const glyph of buffer.getGlyphInfosAndPositions()) {
+        const clusterIndex = findClusterIndex(clusterStarts, glyph.cluster);
+        if (clusterIndex == null) {
+          continue;
+        }
+        rawAdvances[clusterIndex] += glyph.xAdvance ?? 0;
       }
-      rawAdvances[clusterIndex] += glyph.xAdvance ?? 0;
+
+      return { unitsPerEm: faceFont.face.upem, advances: rawAdvances };
+    } finally {
+      buffer.reset();
+    }
+  }
+
+  private getScratchBuffer(harfbuzz: HarfBuzzModule): InstanceType<HarfBuzzModule['Buffer']> {
+    if (this.scratchBuffer == null || this.scratchBufferModule !== harfbuzz) {
+      this.scratchBuffer = new harfbuzz.Buffer();
+      this.scratchBufferModule = harfbuzz;
+    }
+    return this.scratchBuffer;
+  }
+
+  private getFileBlob(
+    harfbuzz: HarfBuzzModule,
+    filePath: string,
+  ): InstanceType<HarfBuzzModule['Blob']> {
+    const cached = this.fileBlobCache.get(filePath);
+    if (cached != null) {
+      // LRU refresh
+      this.fileBlobCache.delete(filePath);
+      this.fileBlobCache.set(filePath, cached);
+      return cached;
     }
 
-    return { unitsPerEm: faceFont.face.upem, advances: rawAdvances };
+    const fontBytes = readFileSync(filePath);
+    const fontData = fontBytes.buffer.slice(
+      fontBytes.byteOffset,
+      fontBytes.byteOffset + fontBytes.byteLength,
+    );
+    const blob = new harfbuzz.Blob(fontData);
+    if (this.fileBlobCache.size >= DEFAULT_FILE_BLOB_CACHE_MAX_ENTRIES) {
+      const oldestKey = this.fileBlobCache.keys().next().value;
+      if (oldestKey !== undefined) this.fileBlobCache.delete(oldestKey);
+    }
+    this.fileBlobCache.set(filePath, blob);
+    return blob;
   }
 
   private getFaceFont(harfbuzz: HarfBuzzModule, resolvedFont: ResolvedFontFile): CachedFaceFont {
     const cacheKey = `${resolvedFont.filePath}#${resolvedFont.faceIndex}`;
     const cached = this.faceFontCache.get(cacheKey);
     if (cached != null) {
+      this.faceFontCache.delete(cacheKey);
+      this.faceFontCache.set(cacheKey, cached);
       return cached;
     }
 
-    const fontBytes = readFileSync(resolvedFont.filePath);
-    const fontData = fontBytes.buffer.slice(
-      fontBytes.byteOffset,
-      fontBytes.byteOffset + fontBytes.byteLength,
-    );
-    const blob = new harfbuzz.Blob(fontData);
+    const blob = this.getFileBlob(harfbuzz, resolvedFont.filePath);
     const face = new harfbuzz.Face(blob, resolvedFont.faceIndex);
     const font = new harfbuzz.Font(face);
     const next = { face, font };
+    if (this.faceFontCache.size >= DEFAULT_FACE_FONT_CACHE_MAX_ENTRIES) {
+      const oldestKey = this.faceFontCache.keys().next().value;
+      if (oldestKey !== undefined) this.faceFontCache.delete(oldestKey);
+    }
     this.faceFontCache.set(cacheKey, next);
     return next;
   }

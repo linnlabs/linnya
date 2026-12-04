@@ -38,6 +38,10 @@ import {
 import { MarkdownOrphanBlockDataCleaner } from './markdownOrphanBlockDataCleaner';
 import { MarkdownDocumentVersionRepository } from './markdownDocumentVersionRepository';
 import type { MarkdownDocumentVersion } from '../../definitions/documentVersion';
+import type {
+  MarkdownToolPendingBatchOperation,
+  MarkdownToolPendingBatchOutcome,
+} from '../../../document-write/definitions/markdownDocumentWrite';
 import { countMarkdownTextUnits } from '../../functions/countMarkdownTextUnits';
 import {
   assertMarkdownDocumentBlockIdentities,
@@ -128,18 +132,24 @@ export class MarkdownDocumentService {
     return this.versionRepository.get(nodeId, versionNumber);
   }
 
-  /**
-   * 保存文档的新版本
-   *
-   * content_json 是 Markdown 文档的持久化真相，进入版本表前必须经过完整 schema
-   * 校验和规范化；这样 Renderer、VFS 和后端工具看到的是同一份正式结构。
-   */
-  saveNewVersion(nodeId: string, contentJson: string, authorId: string | null = null): MarkdownDocumentVersion {
+  private saveNewVersionInternal(
+    nodeId: string,
+    contentInput: unknown,
+    authorId: string | null = null,
+    options?: { readonly deferReconcile?: boolean },
+  ): {
+    readonly saved: MarkdownDocumentVersion;
+    readonly documentContent: MarkdownDocJson;
+    readonly retainedReferences: readonly import('@app/schemas').DocumentReferenceInput[];
+    readonly hasIncomingImageAssets: boolean;
+  } {
     return this.runInTransaction(() => {
-      const documentContent = validateMarkdownDocJson(parseMarkdownDocJson(JSON.parse(contentJson)));
+      const parsedInput = typeof contentInput === 'string' ? JSON.parse(contentInput) : contentInput;
+      const documentContent = validateMarkdownDocJson(parseMarkdownDocJson(parsedInput));
       assertMarkdownDocumentBlockIdentities(documentContent);
       assertMarkdownImagesMaterialized(documentContent);
-      if (collectImageAssetIds(documentContent).length && !getMarkdownImageOwnership(this.db)) {
+      const hasIncomingImageAssets = collectImageAssetIds(documentContent).length > 0;
+      if (hasIncomingImageAssets && !getMarkdownImageOwnership(this.db)) {
         throw new Error('Markdown image ownership port is not bound to this database.');
       }
       assertMarkdownDocumentReferenceIdentities(documentContent);
@@ -155,11 +165,23 @@ export class MarkdownDocumentService {
         authorId,
         createdAt: now,
       });
-      this.reconcileDocumentReferences(nodeId, retainedReferences);
       this.touchWorkspaceNodeUpdatedAt(nodeId, now);
-      this.reconcileImageOwnership(nodeId, collectImageAssetIds(documentContent).length > 0);
-      return saved;
+      if (!options?.deferReconcile) {
+        this.reconcileDocumentReferences(nodeId, retainedReferences, documentContent);
+        this.reconcileImageOwnership(nodeId, hasIncomingImageAssets);
+      }
+      return { saved, documentContent, retainedReferences, hasIncomingImageAssets };
     });
+  }
+
+  /**
+   * 保存文档的新版本
+   *
+   * content_json 是 Markdown 文档的持久化真相，进入版本表前必须经过完整 schema
+   * 校验和规范化；这样 Renderer、VFS 和后端工具看到的是同一份正式结构。
+   */
+  saveNewVersion(nodeId: string, contentJson: string, authorId: string | null = null): MarkdownDocumentVersion {
+    return this.saveNewVersionInternal(nodeId, contentJson, authorId).saved;
   }
 
   // ========== 复杂块管理 ==========
@@ -170,11 +192,10 @@ export class MarkdownDocumentService {
    * 创建新文档
    */
   createDocument(documentNodeId: string, content: unknown): string {
-    const contentJson = typeof content === 'string' ? content : JSON.stringify(content);
     return this.runInTransaction(() => {
-      const version = this.saveNewVersion(documentNodeId, contentJson);
-      this.imageBlockProjection.syncDocumentProjection(documentNodeId, JSON.parse(version.content_json));
-      return version.id;
+      const { saved, documentContent } = this.saveNewVersionInternal(documentNodeId, content);
+      this.imageBlockProjection.syncDocumentProjection(documentNodeId, documentContent);
+      return saved.id;
     });
   }
 
@@ -210,17 +231,23 @@ export class MarkdownDocumentService {
    * - 这样可以把不变量收敛到后端：只要某个 blockId 不再出现在最新 content_json 中，
    *   所有挂在它上的 pending / block_versions 都会被同步移除。
    */
-  updateDocument(documentNodeId: string, content: unknown): MarkdownDocumentVersion {
-    const contentJson =
-      typeof content === 'string' ? content : JSON.stringify(content);
-
+  private updateDocumentInternal(
+    documentNodeId: string,
+    content: unknown,
+    options?: { readonly deferReconcile?: boolean },
+  ): {
+    readonly version: MarkdownDocumentVersion;
+    readonly documentContent: MarkdownDocJson;
+    readonly retainedReferences: readonly import('@app/schemas').DocumentReferenceInput[];
+    readonly hasIncomingImageAssets: boolean;
+  } {
     return this.runInTransaction(() => {
-      const version = this.saveNewVersion(documentNodeId, contentJson);
-      const documentContent = parseMarkdownDocJson(JSON.parse(version.content_json));
+      const { saved, documentContent, retainedReferences, hasIncomingImageAssets } =
+        this.saveNewVersionInternal(documentNodeId, content, null, { deferReconcile: true });
 
       const projectionResult = this.imageBlockProjection.syncDocumentProjection(
         documentNodeId,
-        documentContent
+        documentContent,
       );
       if (projectionResult.upserted > 0 || projectionResult.removed > 0) {
         console.log(
@@ -232,23 +259,29 @@ export class MarkdownDocumentService {
       // 在新版本落库后，立刻清理该文档下的幽灵块数据。
       // 这里必须和版本写入、图片投影处在同一事务里，否则会出现正文已保存但索引/卫星表未同步的半写状态。
       const cleaner = new MarkdownOrphanBlockDataCleaner(this.db, this);
-      const result = cleaner.cleanupDocumentOrphans(documentNodeId);
+      const result = cleaner.cleanupDocumentOrphans(documentNodeId, {
+        preloadedDoc: documentContent,
+        clearPending: (docId, blockId) => this.pendingRevisionsService.clearPendingRevision(docId, blockId),
+      });
 
-      if (
-        result.removedPending > 0 ||
-        result.removedBlockVersions > 0
-      ) {
-        // 删除根块可能同时移除只存在于 Pending 的图片，清理后重新核算归属。
-        this.reconcileDocumentReferences(documentNodeId);
-        this.reconcileImageOwnership(documentNodeId);
+      if (result.removedPending > 0 || result.removedBlockVersions > 0) {
         console.log(
           `[MarkdownDocumentService] updateDocument: 在保存文档 ${documentNodeId} 时清理了 ` +
             `pending=${result.removedPending}, blockVersions=${result.removedBlockVersions}`
         );
       }
 
-      return version;
+      if (!options?.deferReconcile) {
+        this.reconcileDocumentReferences(documentNodeId, retainedReferences, documentContent);
+        this.reconcileImageOwnership(documentNodeId, hasIncomingImageAssets);
+      }
+
+      return { version: saved, documentContent, retainedReferences, hasIncomingImageAssets };
     });
+  }
+
+  updateDocument(documentNodeId: string, content: unknown): MarkdownDocumentVersion {
+    return this.updateDocumentInternal(documentNodeId, content).version;
   }
 
   // ========== Block 附加数据一致性约束 ==========
@@ -419,6 +452,283 @@ export class MarkdownDocumentService {
   }
 
   /**
+   * 工具多块批写入口：将整次写入的占位块增删合并为至多 1 条文档版本快照，
+   * 以内存块集合一次校验全部目标块身份，并在事务末尾统一执行一次引用与图片归属对账。
+   */
+  applyToolPendingBatch(params: {
+    readonly documentId: string;
+    readonly operations: readonly MarkdownToolPendingBatchOperation[];
+  }): readonly MarkdownToolPendingBatchOutcome[] {
+    const { documentId, operations } = params;
+    if (operations.length === 0) return [];
+
+    return this.runInTransaction(() => {
+      let workingDoc = this.getDocument(documentId);
+      const pendingMetaByBlock = new Map<string, string | null>(
+        this.pendingRevisionsService
+          .getPendingRevisions(documentId)
+          .map(pending => [pending.target_block_id, pending.meta_json]),
+      );
+
+      let docMutated = false;
+      let anyIncomingImageAssets = false;
+      const removedPlaceholderIds = new Set<string>();
+      const pendingWrites: Array<
+        | {
+            readonly kind: 'set';
+            readonly blockId: string;
+            readonly newMarkdown: string;
+            readonly source: PendingRevisionSource;
+            readonly meta?: PendingRevisionMetadata;
+          }
+        | { readonly kind: 'clear'; readonly blockId: string }
+      > = [];
+      const outcomes: MarkdownToolPendingBatchOutcome[] = [];
+
+      for (const op of operations) {
+        if (op.kind === 'insert') {
+          const normalized = normalizeToolPendingIntent({
+            existingMetadataJson: null,
+            incomingMetadata: op.meta,
+          });
+          const resolvedMeta = normalized.action === 'cancel_insert' ? op.meta : normalized.metadata;
+          if (collectImageAssetIds(resolvedMeta).length > 0) {
+            if (!getMarkdownImageOwnership(this.db)) {
+              throw new Error('Markdown image ownership port is not bound to this database.');
+            }
+            anyIncomingImageAssets = true;
+          }
+          workingDoc = insertPendingRootBlock({
+            documentId,
+            document: workingDoc,
+            anchorBlockId: op.anchorBlockId,
+            newBlockId: op.blockId,
+            newInnerBlockId: generateEditorBlockId(),
+          });
+          docMutated = true;
+          removedPlaceholderIds.delete(op.blockId);
+          pendingWrites.push({
+            kind: 'set',
+            blockId: op.blockId,
+            newMarkdown: op.newMarkdown,
+            source: op.source ?? 'ai',
+            meta: resolvedMeta,
+          });
+          pendingMetaByBlock.set(
+            op.blockId,
+            resolvedMeta ? JSON.stringify(resolvedMeta) : null,
+          );
+          outcomes.push({ kind: 'applied' });
+          continue;
+        }
+
+        if (op.kind === 'clear') {
+          const existed = pendingMetaByBlock.delete(op.blockId);
+          pendingWrites.push({ kind: 'clear', blockId: op.blockId });
+          outcomes.push({ kind: 'cleared', removed: existed ? 1 : 0 });
+          continue;
+        }
+
+        const existingMetaJson = pendingMetaByBlock.get(op.blockId) ?? null;
+        const normalized = normalizeToolPendingIntent({
+          existingMetadataJson: existingMetaJson,
+          incomingMetadata: op.meta,
+        });
+        if (normalized.action === 'cancel_insert') {
+          workingDoc = removePendingRootBlock({
+            documentId,
+            document: workingDoc,
+            blockId: op.blockId,
+          });
+          docMutated = true;
+          removedPlaceholderIds.add(op.blockId);
+          pendingMetaByBlock.delete(op.blockId);
+          outcomes.push({ kind: 'cancelled' });
+          continue;
+        }
+
+        if (collectImageAssetIds(normalized.metadata).length > 0) {
+          if (!getMarkdownImageOwnership(this.db)) {
+            throw new Error('Markdown image ownership port is not bound to this database.');
+          }
+          anyIncomingImageAssets = true;
+        }
+        pendingWrites.push({
+          kind: 'set',
+          blockId: op.blockId,
+          newMarkdown: op.newMarkdown,
+          source: op.source ?? 'ai',
+          meta: normalized.metadata,
+        });
+        pendingMetaByBlock.set(
+          op.blockId,
+          normalized.metadata ? JSON.stringify(normalized.metadata) : null,
+        );
+        outcomes.push({ kind: 'applied' });
+      }
+
+      let retainedReferences: readonly import('@app/schemas').DocumentReferenceInput[] = [];
+      let committedDoc = workingDoc;
+      if (docMutated) {
+        const updated = this.updateDocumentInternal(documentId, workingDoc, { deferReconcile: true });
+        committedDoc = updated.documentContent;
+        retainedReferences = updated.retainedReferences;
+        if (updated.hasIncomingImageAssets) anyIncomingImageAssets = true;
+      }
+
+      const liveBlockIds = getCurrentRootBlockIdSetFromDoc(committedDoc);
+      let pendingMutated = false;
+      for (const write of pendingWrites) {
+        if (write.kind === 'clear') {
+          const removed = this.pendingRevisionsService.clearPendingRevision(documentId, write.blockId);
+          if (removed > 0) pendingMutated = true;
+          continue;
+        }
+        if (removedPlaceholderIds.has(write.blockId)) continue;
+        if (!liveBlockIds.has(write.blockId)) {
+          throw new Error(
+            `[MarkdownDocumentService] 目标块不存在，禁止写入附加数据: documentId=${documentId}, blockId=${write.blockId}`,
+          );
+        }
+        this.pendingRevisionsService.setPendingRevision({
+          documentId,
+          blockId: write.blockId,
+          newMarkdown: write.newMarkdown,
+          source: write.source,
+          meta: write.meta,
+        });
+        pendingMutated = true;
+      }
+
+      if (docMutated || pendingMutated) {
+        this.reconcileDocumentReferences(documentId, retainedReferences, committedDoc);
+        this.reconcileImageOwnership(documentId, anyIncomingImageAssets);
+      }
+
+      return outcomes;
+    });
+  }
+
+  /**
+   * 编辑器修订批量提交入口：在单次 SQLite 事务内原子完成正文更新（至多 1 次）、
+   * 待审修订清理/重写与 insert 占位块升级，并在事务末尾统一执行一次引用与图片归属对账。
+   */
+  commitEditorRevisionBatch(params: {
+    readonly documentId: string;
+    readonly updatedDocument?: MarkdownDocJson;
+    readonly currentDocument?: MarkdownDocJson;
+    readonly clearBlockIds?: readonly string[];
+    readonly setRevisions?: readonly {
+      readonly blockId: string;
+      readonly newMarkdown: string;
+      readonly source: PendingRevisionSource;
+      readonly meta?: PendingRevisionMetadata;
+    }[];
+    readonly resolvePromotedInserts?: (
+      committedDoc: MarkdownDocJson,
+      remainingPendings: readonly PendingRevision[],
+    ) => readonly {
+      readonly blockId: string;
+      readonly newMarkdown: string;
+      readonly source: PendingRevisionSource;
+      readonly meta?: PendingRevisionMetadata;
+    }[];
+  }): {
+    readonly documentContent: MarkdownDocJson;
+    readonly pendingRevisions: PendingRevision[];
+    readonly latestVersion: MarkdownDocumentVersion | null;
+  } {
+    const { documentId } = params;
+    return this.runInTransaction(() => {
+      let committedDoc: MarkdownDocJson;
+      let latestVersion: MarkdownDocumentVersion | null = null;
+      let retainedReferences: readonly import('@app/schemas').DocumentReferenceInput[] = [];
+      let anyIncomingImageAssets = false;
+      let docMutated = false;
+
+      if (params.updatedDocument) {
+        const updated = this.updateDocumentInternal(documentId, params.updatedDocument, {
+          deferReconcile: true,
+        });
+        committedDoc = updated.documentContent;
+        latestVersion = updated.version;
+        retainedReferences = updated.retainedReferences;
+        anyIncomingImageAssets = updated.hasIncomingImageAssets;
+        docMutated = true;
+      } else {
+        committedDoc = params.currentDocument ?? this.getDocument(documentId);
+      }
+
+      let pendingMutated = false;
+      if (params.clearBlockIds && params.clearBlockIds.length > 0) {
+        const removed = this.pendingRevisionsService.clearPendingRevisionsForBlocks(
+          documentId,
+          params.clearBlockIds,
+        );
+        if (removed > 0) pendingMutated = true;
+      }
+
+      let liveBlockIds: Set<string> | null = null;
+      const applySetRevisions = (
+        items: readonly {
+          readonly blockId: string;
+          readonly newMarkdown: string;
+          readonly source: PendingRevisionSource;
+          readonly meta?: PendingRevisionMetadata;
+        }[],
+      ): void => {
+        if (items.length === 0) return;
+        liveBlockIds ??= getCurrentRootBlockIdSetFromDoc(committedDoc);
+        for (const item of items) {
+          if (!liveBlockIds.has(item.blockId)) {
+            throw new Error(
+              `[MarkdownDocumentService] 目标块不存在，禁止写入附加数据: documentId=${documentId}, blockId=${item.blockId}`,
+            );
+          }
+          if (collectImageAssetIds(item.meta).length > 0) {
+            if (!getMarkdownImageOwnership(this.db)) {
+              throw new Error('Markdown image ownership port is not bound to this database.');
+            }
+            anyIncomingImageAssets = true;
+          }
+          this.pendingRevisionsService.setPendingRevision({
+            documentId,
+            blockId: item.blockId,
+            newMarkdown: item.newMarkdown,
+            source: item.source,
+            meta: item.meta,
+          });
+          pendingMutated = true;
+        }
+      };
+
+      if (params.setRevisions && params.setRevisions.length > 0) {
+        applySetRevisions(params.setRevisions);
+      }
+
+      let finalPendings = this.pendingRevisionsService.getPendingRevisions(documentId);
+      if (params.resolvePromotedInserts && finalPendings.length > 0) {
+        const promoted = params.resolvePromotedInserts(committedDoc, finalPendings);
+        if (promoted.length > 0) {
+          applySetRevisions(promoted);
+          finalPendings = this.pendingRevisionsService.getPendingRevisions(documentId);
+        }
+      }
+
+      if (docMutated || pendingMutated) {
+        this.reconcileDocumentReferences(documentId, retainedReferences, committedDoc, finalPendings);
+        this.reconcileImageOwnership(documentId, anyIncomingImageAssets);
+      }
+
+      return {
+        documentContent: committedDoc,
+        pendingRevisions: finalPendings,
+        latestVersion,
+      };
+    });
+  }
+
+  /**
    * 获取文档下所有 pending revisions
    *
    * @param documentId 文档节点 ID
@@ -483,10 +793,17 @@ export class MarkdownDocumentService {
     return snapshots.flatMap(row => collectMarkdownDocumentReferences(JSON.parse(row.json)));
   }
 
-  reconcileDocumentReferences(documentId: string, retained: readonly import('@app/schemas').DocumentReferenceInput[] = []): void {
+  reconcileDocumentReferences(
+    documentId: string,
+    retained: readonly import('@app/schemas').DocumentReferenceInput[] = [],
+    preloadedDoc?: MarkdownDocJson,
+    preloadedPendings?: readonly PendingRevision[],
+  ): void {
     const port = getMarkdownDocumentReferences(this.db); if (!port) return;
-    const current = collectMarkdownDocumentReferences(this.getDocument(documentId));
-    const pending = pendingDocumentReferenceBindings(this.getPendingRevisions(documentId)).map(binding => ({ referenceId: binding.referenceId, targetDocumentId: binding.targetDocumentId, kind: 'inline' as const }));
+    const current = collectMarkdownDocumentReferences(preloadedDoc ?? this.getDocument(documentId));
+    const pending = pendingDocumentReferenceBindings(
+      preloadedPendings ? [...preloadedPendings] : this.getPendingRevisions(documentId),
+    ).map(binding => ({ referenceId: binding.referenceId, targetDocumentId: binding.targetDocumentId, kind: 'inline' as const }));
     const references = [...new Map([...current, ...pending].map(reference => [reference.referenceId, reference])).values()];
     port.replace(documentId, references, retained);
   }

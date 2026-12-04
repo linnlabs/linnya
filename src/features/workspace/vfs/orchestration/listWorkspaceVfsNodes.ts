@@ -211,6 +211,36 @@ export function readPersistedWorkspaceVfsNode(
     : null;
 }
 
+/**
+ * 按项目与完整可见祖先链直接点查持久节点（O(depth) 次主键查询）。
+ * 与逐级列目录的可见性严格等价：节点自身及全部祖先都必须属于同一项目、未删除、无环且祖先均为 folder。
+ */
+export function resolveVisiblePersistedWorkspaceVfsNode(
+  db: WorkspaceVfsDatabase,
+  projectIdInput: string,
+  nodeId: string,
+): WorkspaceVfsNode | null {
+  const projectId = normalizeProjectId(projectIdInput);
+  const row = getNodeById(db, nodeId);
+  if (!row || row.project_id !== projectId) return null;
+
+  const segments = [row.name];
+  const visited = new Set<string>([row.id]);
+  let parentId = row.parent_id;
+  while (parentId !== null) {
+    if (visited.has(parentId)) return null;
+    visited.add(parentId);
+    const parent = getNodeById(db, parentId);
+    if (!parent || parent.project_id !== projectId || parent.type !== 'folder') {
+      return null;
+    }
+    segments.unshift(parent.name);
+    parentId = parent.parent_id;
+  }
+
+  return toVfsWorkspaceNode(row, `/${segments.join('/')}`);
+}
+
 export async function listWorkspaceVfsNodes(
   params: ListWorkspaceVfsNodesParams
 ): Promise<WorkspaceVfsNode[]> {
@@ -220,7 +250,7 @@ export async function listWorkspaceVfsNodes(
 
   if (parentId === null) {
     const rootNodes = getChildRows(params.db, projectId, null)
-      .map(row => toVfsWorkspaceNode(row, buildWorkspaceNodePath(params.db, row)));
+      .map(row => toVfsWorkspaceNode(row, `/${row.name}`));
     if (!params.includeSystemNodes) return rootNodes;
     return [...rootNodes, buildSystemRootNode(projectId, timestamp)];
   }
@@ -242,6 +272,12 @@ export async function listWorkspaceVfsNodes(
     return listSystemInodeFiles({ projectId, parentId, workspaceRow });
   }
 
-  return getChildRows(params.db, projectId, parentId)
-    .map(row => toVfsWorkspaceNode(row, buildWorkspaceNodePath(params.db, row)));
+  const childRows = getChildRows(params.db, projectId, parentId);
+  if (childRows.length === 0) return [];
+  // 同目录所有子项共享同一父链；父路径只求一次，避免对 N 个同级节点重复回溯祖先。
+  const parentRow = getNodeById(params.db, parentId);
+  const parentPrefix = parentRow ? buildWorkspaceNodePath(params.db, parentRow) : '';
+  return childRows.map(row =>
+    toVfsWorkspaceNode(row, parentPrefix ? `${parentPrefix}/${row.name}` : `/${row.name}`),
+  );
 }

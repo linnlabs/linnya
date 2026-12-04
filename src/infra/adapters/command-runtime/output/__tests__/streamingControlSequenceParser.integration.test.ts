@@ -220,4 +220,17 @@ describe('streaming command output control sequence parser', () => {
       'cannot parse command output after control sequence finalization',
     );
   });
+
+  it('多行纯文本含 tab/LF/CR 走零拷贝快路径，混合 ANSI 分段切片与逐字符结果完全一致', () => {
+    const parser = createStreamingControlSequenceParser();
+    const multilinePlain = 'line1\tcol2\r\n中文行2\nline3\r';
+    expect(parser.write(multilinePlain)).toBe(multilinePlain);
+    expect(parser.finalize()).toEqual({ incompleteSequenceOmitted: false });
+
+    const mixed = 'head\t1\n\u001b[32mgreen\nline\u001b[0m\r\n\u0007tail\t\u007fend\n';
+    expectAllChunkings(mixed, {
+      text: 'head\t1\ngreen\nline\r\n\\x07tail\t\\x7fend\n',
+      incompleteSequenceOmitted: false,
+    });
+  });
 });

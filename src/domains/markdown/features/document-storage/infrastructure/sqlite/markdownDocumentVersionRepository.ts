@@ -13,16 +13,24 @@ import { createMarkdownReadDatabase } from '../../../../infrastructure/sqlite/ma
 
 /** `document_versions` 的唯一 SQLite 访问边界。 */
 export class MarkdownDocumentVersionRepository extends MarkdownDocumentVersionReader {
+  private latestVersionNumberStmt?: Database.Statement<[string], { max_ver: number | null }>;
+  private insertStmt?: Database.Statement<[string, string, number, string, number, number, string | null]>;
+  private listVersionsStmt?: Database.Statement<[string], { versionId: string; order: number; createdAt: number }>;
+  private deleteVersionStmt?: Database.Statement<[string, string]>;
+
   constructor(private readonly db: Database.Database) {
     super(createMarkdownReadDatabase(db));
   }
 
-  save(input: SaveMarkdownDocumentVersionInput): MarkdownDocumentVersion {
-    const latest = this.getLatest(input.nodeId);
-    const versionNumber = latest ? latest.version_number + 1 : 1;
-    const id = uuidv4();
+  private getLatestVersionNumberStmt(): Database.Statement<[string], { max_ver: number | null }> {
+    this.latestVersionNumberStmt ??= this.db.prepare<[string], { max_ver: number | null }>(
+      'SELECT MAX(version_number) AS max_ver FROM document_versions WHERE node_id = ?'
+    );
+    return this.latestVersionNumberStmt;
+  }
 
-    this.db.prepare(`
+  private getInsertStmt(): Database.Statement<[string, string, number, string, number, number, string | null]> {
+    this.insertStmt ??= this.db.prepare<[string, string, number, string, number, number, string | null]>(`
       INSERT INTO document_versions (
         id,
         node_id,
@@ -32,7 +40,32 @@ export class MarkdownDocumentVersionRepository extends MarkdownDocumentVersionRe
         created_at,
         author_id
       ) VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(
+    `);
+    return this.insertStmt;
+  }
+
+  private getListVersionsStmt(): Database.Statement<[string], { versionId: string; order: number; createdAt: number }> {
+    this.listVersionsStmt ??= this.db.prepare<[string], { versionId: string; order: number; createdAt: number }>(`
+      SELECT id AS versionId, version_number AS "order", created_at AS createdAt
+      FROM document_versions WHERE node_id = ? ORDER BY version_number DESC
+    `);
+    return this.listVersionsStmt;
+  }
+
+  private getDeleteVersionStmt(): Database.Statement<[string, string]> {
+    this.deleteVersionStmt ??= this.db.prepare<[string, string]>(
+      'DELETE FROM document_versions WHERE node_id = ? AND id = ?'
+    );
+    return this.deleteVersionStmt;
+  }
+
+  save(input: SaveMarkdownDocumentVersionInput): MarkdownDocumentVersion {
+    // 仅查最大版本号，避免为递增版本号把上一版的整篇 content_json 读出内存。
+    const latestRow = this.getLatestVersionNumberStmt().get(input.nodeId);
+    const versionNumber = latestRow?.max_ver != null ? latestRow.max_ver + 1 : 1;
+    const id = uuidv4();
+
+    this.getInsertStmt().run(
       id,
       input.nodeId,
       versionNumber,
@@ -42,23 +75,26 @@ export class MarkdownDocumentVersionRepository extends MarkdownDocumentVersionRe
       input.authorId
     );
 
-    const rows = this.db.prepare<[string], { versionId: string; order: number; createdAt: number }>(`
-      SELECT id AS versionId, version_number AS "order", created_at AS createdAt
-      FROM document_versions WHERE node_id = ? ORDER BY version_number DESC
-    `).all(input.nodeId);
+    const rows = this.getListVersionsStmt().all(input.nodeId);
     const versions = DocumentVersionListSchema.parse(rows.map((row, index) => ({
       ...row, isCurrent: index === 0,
     })));
     const plan = planDocumentVersionRetention(versions);
-    const remove = this.db.prepare('DELETE FROM document_versions WHERE node_id = ? AND id = ?');
-    createWorkspaceWriteTransaction(this.db, () => {
-      for (const versionId of plan.removeVersionIds) remove.run(input.nodeId, versionId);
-    })();
-
-    const saved = this.get(input.nodeId, versionNumber);
-    if (!saved) {
-      throw new Error(`Markdown document version was not persisted: nodeId=${input.nodeId}, version=${versionNumber}`);
+    if (plan.removeVersionIds.length > 0) {
+      const remove = this.getDeleteVersionStmt();
+      createWorkspaceWriteTransaction(this.db, () => {
+        for (const versionId of plan.removeVersionIds) remove.run(input.nodeId, versionId);
+      })();
     }
-    return saved;
+
+    return {
+      id,
+      node_id: input.nodeId,
+      version_number: versionNumber,
+      content_json: input.contentJson,
+      char_count: input.charCount,
+      created_at: input.createdAt,
+      author_id: input.authorId,
+    };
   }
 }

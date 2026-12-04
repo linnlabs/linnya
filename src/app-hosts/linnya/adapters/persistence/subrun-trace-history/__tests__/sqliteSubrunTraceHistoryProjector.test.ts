@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createSubRunTraceEvent,
   RunIdSchema,
@@ -311,5 +311,28 @@ describe('SqliteSubrunTraceHistoryProjector', () => {
     });
 
     db.close();
+  });
+
+  it('首帧建档后流式非持久化 chunk 命中内存绑定缓存，零 SQL 查询且仍拦截归属冲突', () => {
+    const db = createStore();
+    try {
+      const projector = new SqliteSubrunTraceHistoryProjector(db);
+      projector.project(createTrace('first-delta', 'thought_delta'));
+
+      const prepareSpy = vi.spyOn(db, 'prepare');
+      for (let i = 0; i < 100; i += 1) {
+        projector.project(createTrace(`chunk-${i}`, 'final_answer_chunk'));
+      }
+      expect(prepareSpy).not.toHaveBeenCalled();
+
+      expect(() =>
+        projector.project(
+          createTrace('conflict-chunk', 'final_answer_chunk', { turn_id: 'turn-other' })
+        )
+      ).toThrow('不可变归属绑定冲突');
+      expect(prepareSpy).not.toHaveBeenCalled();
+    } finally {
+      db.close();
+    }
   });
 });

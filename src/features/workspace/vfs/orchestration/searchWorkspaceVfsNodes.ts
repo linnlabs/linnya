@@ -13,7 +13,7 @@ import { normalizeVfsPath } from '../functions/pathSegments';
 import { compileWorkspaceSearchPattern, findLiteralMatchesInText } from '../functions/searchPattern';
 import type { ListWorkspaceVfsNodesParams } from './listWorkspaceVfsNodes';
 import { collectWorkspaceVfsSearchFiles } from './collectWorkspaceVfsSearchFiles';
-import { readWorkspaceVfsNode } from './readWorkspaceVfsNode';
+import { readResolvedWorkspaceVfsNode } from './readWorkspaceVfsNode';
 import { resolveWorkspaceVfsNode } from './resolveWorkspaceVfsNode';
 import { grepWorkspaceVfsSearchIndex, hasWorkspaceVfsSearchIndex } from './workspaceVfsSearchIndex';
 
@@ -72,6 +72,7 @@ export async function searchWorkspaceVfsNodes(params: SearchWorkspaceVfsNodesPar
     try {
       return await grepWorkspaceVfsSearchIndex({
         ...params,
+        resolvedStartNode: startNode,
         maxResults,
         maxIndexedNodes: maxVisitedNodes,
         maxFileChars: params.maxFileChars,
@@ -94,14 +95,12 @@ export async function searchWorkspaceVfsNodes(params: SearchWorkspaceVfsNodesPar
   });
   for (const file of collected.files) {
     if (matches.length > maxResults) break;
-    const read = await readWorkspaceVfsNode({
+    const read = await readResolvedWorkspaceVfsNode({
       ...params,
-      inode: file.inode,
-      path: undefined,
       // VFS provider 本就产生完整投影；这里只避免目录索引截断，不增加读取工具参数。
       maxChars: isSingleFile ? Number.MAX_SAFE_INTEGER :
         params.maxFileChars ?? WORKSPACE_VFS_DIRECTORY_SEARCH_MAX_FILE_CHARS,
-    });
+    }, file);
     if (!read.ok) {
       if (isSingleFile) return read;
       incomplete = true;

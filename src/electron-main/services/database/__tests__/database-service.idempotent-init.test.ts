@@ -21,6 +21,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { PluginMeta } from '@app/schemas';
 
 import { DATABASE_BUSY_TIMEOUT_MS, DatabaseService } from '../../database';
+import { DATABASE_CACHE_SIZE_KIB } from '../../../../infra/sqlite/connectionOnly';
 import { HOST_SCHEMA_BASELINE_VERSION, SCHEMA_VERSION } from '../migrations';
 import { PluginStateService } from '../../../../features/plugins/infrastructure/sqlite/plugin-state.service';
 import { PluginUpgradeRunner } from '../../../../features/plugins/infrastructure/sqlite/plugin-upgrade.runner';
@@ -120,6 +121,24 @@ describe('DatabaseService.initialize() — createTables-always invariants', () =
     const userVersion = db.pragma('user_version', { simple: true }) as number;
     expect(userVersion).toBe(SCHEMA_VERSION);
     expect(db.pragma('busy_timeout', { simple: true })).toBe(DATABASE_BUSY_TIMEOUT_MS);
+    expect(db.pragma('journal_mode', { simple: true })).toBe('wal');
+    expect(db.pragma('synchronous', { simple: true })).toBe(1);
+    expect(db.pragma('cache_size', { simple: true })).toBe(-DATABASE_CACHE_SIZE_KIB);
+    expect(db.pragma('temp_store', { simple: true })).toBe(2);
+
+    const indexes = listIndexes(db);
+    expect(indexes).toEqual(
+      expect.arrayContaining([
+        'idx_assets_local_path',
+        'idx_assets_sha256',
+        'idx_document_asset_links_asset',
+        'idx_audio_blocks_asset',
+        'idx_conversation_ui_messages_run_id',
+        'idx_conversation_ui_messages_conv_type_seq',
+        'idx_engine_telemetry_run_id',
+        'idx_workspace_vfs_search_index_files_project_path',
+      ])
+    );
 
     const tables = listTables(db);
     // 抽样核心 provider 的代表性表，防止新增 provider 只注册却没有进入初始化路径。
@@ -473,6 +492,10 @@ describe('DatabaseService.initializeConnectionOnly() — worker lightweight conn
     // pragma 必须和主进程连接一致（尤其 busy_timeout，F1-03）
     expect(wdb.pragma('busy_timeout', { simple: true })).toBe(DATABASE_BUSY_TIMEOUT_MS);
     expect(wdb.pragma('foreign_keys', { simple: true })).toBe(1);
+    expect(wdb.pragma('journal_mode', { simple: true })).toBe('wal');
+    expect(wdb.pragma('synchronous', { simple: true })).toBe(1);
+    expect(wdb.pragma('cache_size', { simple: true })).toBe(-DATABASE_CACHE_SIZE_KIB);
+    expect(wdb.pragma('temp_store', { simple: true })).toBe(2);
 
     // 不得改动任何 schema / 版本 / 插件账本
     expect(listTables(wdb)).toEqual(tablesBefore);

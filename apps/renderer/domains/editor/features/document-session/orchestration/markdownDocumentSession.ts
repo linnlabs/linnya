@@ -25,8 +25,8 @@ async function readSnapshot(documentId: string): Promise<MarkdownRevisionSnapsho
   return MarkdownRevisionSnapshotSchema.parse(response.data);
 }
 async function installSnapshot(editor: Editor, session: MarkdownDocumentSession, snapshot: MarkdownRevisionSnapshot,
-  local: ProseMirrorNode): Promise<void> {
-  const baseline = parseEditorDocumentJson(snapshot.content, editor.schema);
+  local: ProseMirrorNode, preparsedBaseline?: ProseMirrorNode): Promise<void> {
+  const baseline = preparsedBaseline ?? parseEditorDocumentJson(snapshot.content, editor.schema);
   session.loadBaseline(local);
   setDocumentSnapshot(session, snapshot, baseline);
   await useRevisionStore(editor).installPendingSnapshot(snapshot.pendingRevisions);
@@ -61,7 +61,8 @@ export async function loadMarkdownDocumentSession(editor: Editor, session: Markd
     const snapshot = await readSnapshot(session.documentId);
     throwIfCancelled?.();
     if (!isCurrent(editor, session)) return false;
-    await installSnapshot(editor, session, snapshot, parseEditorDocumentJson(snapshot.content, editor.schema));
+    const parsed = parseEditorDocumentJson(snapshot.content, editor.schema);
+    await installSnapshot(editor, session, snapshot, parsed, parsed);
     return isCurrent(editor, session);
   }).catch(error => {
     if (isCurrent(editor, session)) unbindDocumentSession(editor, session.documentId);
@@ -79,7 +80,7 @@ export async function refreshMarkdownDocumentSession(editor: Editor, documentId:
     if (snapshot.versionNumber === session.snapshot.versionNumber && samePending(snapshot, session.snapshot)) return;
     const remote = parseEditorDocumentJson(snapshot.content, editor.schema);
     const local = rebaseEditorDocument(session.baseline, useRevisionStore(editor).readBaseline(), remote);
-    await installSnapshot(editor, session, snapshot, local);
+    await installSnapshot(editor, session, snapshot, local, remote);
   }).catch(error => {
     console.error('[MarkdownDocumentSession] 刷新未安装', { documentId, version: session.snapshot?.versionNumber, error });
     if (isCurrent(editor, session)) session.reportError(error);
@@ -122,7 +123,7 @@ async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentS
         // 普通自动保存只推进数据库快照，保留光标、撤销栈和请求期间的新输入。
         setDocumentSnapshot(session, committed, committedBaseline);
         session.setDirty(!currentLocal.eq(committedBaseline));
-      } else await installSnapshot(editor, session, committed, next);
+      } else await installSnapshot(editor, session, committed, next, committedBaseline);
     } catch (error) {
       console.error('[MarkdownDocumentSession] 提交未完成', { documentId: session.documentId,
         expectedVersion: expected.versionNumber, pendingCount: expected.pendingRevisions.length, mode: decision?.mode, error });

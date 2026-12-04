@@ -58,19 +58,24 @@ export class MarkdownOrphanBlockDataCleaner {
    *
    * 返回每一类被删除的记录数量；是否记录日志由调用方按实际删除决定。
    */
-  cleanupDocumentOrphans(documentNodeId: string): OrphanCleanupResult {
-    const doc = this.markdownService.getDocument(documentNodeId);
+  cleanupDocumentOrphans(
+    documentNodeId: string,
+    options?: {
+      readonly preloadedDoc?: { readonly content?: unknown };
+      readonly clearPending?: (documentId: string, blockId: string) => number;
+    },
+  ): OrphanCleanupResult {
+    const doc = options?.preloadedDoc ?? this.markdownService.getDocument(documentNodeId);
     const liveBlockIds = getCurrentRootBlockIdSetFromDoc(doc);
+    const clearPending = options?.clearPending
+      ?? ((docId: string, blockId: string) => this.markdownService.clearPendingRevision(docId, blockId));
 
     // 1. 清理 pending revisions：target_block_id 不在当前块集合中的记录
     let removedPending = 0;
     const pendings = this.markdownService.getPendingRevisions(documentNodeId);
     for (const rev of pendings) {
       if (!liveBlockIds.has(rev.target_block_id)) {
-        removedPending += this.markdownService.clearPendingRevision(
-          documentNodeId,
-          rev.target_block_id
-        );
+        removedPending += clearPending(documentNodeId, rev.target_block_id);
       }
     }
 

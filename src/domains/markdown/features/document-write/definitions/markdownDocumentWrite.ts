@@ -36,6 +36,32 @@ export interface MarkdownFileWriteResult {
   readonly deletedAnnotationIds: readonly string[];
 }
 
+export type MarkdownToolPendingBatchOperation =
+  | {
+      readonly kind: 'insert';
+      readonly blockId: string;
+      readonly anchorBlockId: string | null;
+      readonly newMarkdown: string;
+      readonly source?: 'ai' | 'user' | 'tool';
+      readonly meta?: PendingRevisionMetadata;
+    }
+  | {
+      readonly kind: 'set';
+      readonly blockId: string;
+      readonly newMarkdown: string;
+      readonly source?: 'ai' | 'user' | 'tool';
+      readonly meta?: PendingRevisionMetadata;
+    }
+  | {
+      readonly kind: 'clear';
+      readonly blockId: string;
+    };
+
+export type MarkdownToolPendingBatchOutcome =
+  | { readonly kind: 'applied' }
+  | { readonly kind: 'cancelled' }
+  | { readonly kind: 'cleared'; readonly removed: number };
+
 export interface MarkdownDocumentWriteStore {
   getDocument(documentId: string): MarkdownDocJson;
   getLatestVersion(documentId: string): DocumentVersion | null;
@@ -56,4 +82,12 @@ export interface MarkdownDocumentWriteStore {
     readonly source?: 'ai' | 'user' | 'tool';
     readonly meta?: PendingRevisionMetadata;
   }): { readonly cancelled: boolean };
+  /**
+   * 批写入口：在同一 SQLite 事务中合并全部占位块结构变更（最多写 1 条文档版本），
+   * 批量写入/撤销待审修订，并在事务末尾执行一次引用与图片归属对账。
+   */
+  applyToolPendingBatch?(params: {
+    readonly documentId: string;
+    readonly operations: readonly MarkdownToolPendingBatchOperation[];
+  }): readonly MarkdownToolPendingBatchOutcome[];
 }

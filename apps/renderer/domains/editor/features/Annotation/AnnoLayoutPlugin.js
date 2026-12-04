@@ -20,7 +20,7 @@
 
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from 'prosemirror-state';
-import { throttle } from 'lodash';
+import { throttle } from 'lodash-es';
 
 // 创建 Plugin Key
 const annotationLayoutPluginKey = new PluginKey('annotationLayoutPlugin');
