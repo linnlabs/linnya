@@ -25,6 +25,8 @@ export function readCanvasShortcut(
 ): CanvasShortcut | null {
   if (event.isComposing || isOtherControl(event)) return null;
   if (event.key === 'Escape') return 'escape';
+  // 编辑中 ⌘/Ctrl+Enter 与 Escape 一样结束编辑并保存；单独的 Enter 仍是正文里的换行。
+  if (editing && event.key === 'Enter' && (event.metaKey || event.ctrlKey)) return 'escape';
   if (editing) return null;
   return event.metaKey || event.ctrlKey ? modified(event) : ordinary(event, treeMode);
 }

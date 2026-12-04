@@ -1,5 +1,10 @@
 <template>
-  <section class="linnya-canvas" :style="cardFrameStyle" @keydown="keydown">
+  <section
+    class="linnya-canvas"
+    :style="cardFrameStyle"
+    @keydown="keydown"
+    @keydown.capture="finishEditingKeydown"
+  >
     <p :id="descriptionId" class="canvas-accessible-summary" role="status" aria-live="polite">
       {{ surface?.selectionDescription.value }}
     </p>
@@ -538,6 +543,14 @@ const addToConversation = () =>
       createCanvasSelectionReferencePort()
     );
   });
+/** 正文编辑里的 ⌘/Ctrl+Enter 结束编辑。编辑器自己会把这组键当成换行，所以在捕获阶段先接走。 */
+const finishEditingKeydown = (event: KeyboardEvent) => {
+  if (event.isComposing || event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
+  if (!(event.target instanceof HTMLElement && event.target.closest('.canvas-editor-overlay')))
+    return;
+  event.stopPropagation();
+  surface.value?.keydown(event);
+};
 const keydown = (event: KeyboardEvent) => {
   if (!event.isComposing && event.key === 'Escape' && lockedReaderId.value) {
     event.preventDefault();
