@@ -411,6 +411,7 @@ const props = defineProps<{
   isMac: boolean;
   isWindowMaximized: boolean;
   updateEntryWidth: number;
+  hasRecordingControl: boolean;
 }>();
 
 const uiStore = useUIStore();
@@ -543,6 +544,7 @@ const headerPaneGeometry = computed(() => computeHeaderPaneGeometry({
   isWindowMaximized: props.isWindowMaximized,
   sidebarOccupiedWidth: effectiveSidebarOccupiedWidth.value,
   updateEntryWidth: props.updateEntryWidth,
+  hasRecordingControl: props.hasRecordingControl,
   rightPaneWidth: rightPaneFrameWidth.value,
 }));
 

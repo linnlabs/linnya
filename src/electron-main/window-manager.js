@@ -7,7 +7,8 @@ import { app, BrowserWindow, dialog, Menu, ipcMain } from 'electron';
 import { HTML_CANVAS_BLINK_FEATURES } from './desktop-capabilities/html-canvas/definitions/htmlCanvasWindowPreferences.js';
 import { randomUUID } from 'node:crypto';
 import path from 'path';
-import { installDevelopmentRecordingShortcut } from './development/installDevelopmentRecordingShortcut.ts';
+import { developmentRecording } from '../shared/development-recording/definitions/recordingControl.ts';
+import { developmentRecordingEndpoint, installDevelopmentRecordingShortcut } from './development/installDevelopmentRecordingShortcut.ts';
 import { recordDevelopmentRendererConsole } from './development/recordDevelopmentRendererConsole.ts';
 import { getLogDirectory } from '../shared/utils/pathManager.js';
 import { createMainWindowCloseLifecycle } from './app-lifecycle/orchestration/createMainWindowCloseLifecycle.ts';
@@ -271,6 +272,7 @@ function createWindow() {
    * - Windows/Linux: 使用完全自定义的无边框窗口 (frame: false)
    *   AppHeader 包含自定义的窗口控制按钮
    */
+  const recordingEndpoint = developmentRecordingEndpoint();
   const windowConfig = {
     width: 1400,
     height: 900,
@@ -279,6 +281,7 @@ function createWindow() {
     minHeight: 300, // 设置最小高度，防止窗口过矮
     webPreferences: {
       preload: preloadPath,
+      additionalArguments: recordingEndpoint ? [developmentRecording.windowArgument] : [],
       nodeIntegration: false,
       contextIsolation: true,
       enableBlinkFeatures: HTML_CANVAS_BLINK_FEATURES,
@@ -306,7 +309,7 @@ function createWindow() {
     try {
       const logDirectory = getLogDirectory();
       recordDevelopmentRendererConsole(targetContents, logDirectory);
-      installDevelopmentRecordingShortcut(targetContents, logDirectory);
+      if (recordingEndpoint) installDevelopmentRecordingShortcut(targetContents, logDirectory, recordingEndpoint);
     } catch (error) {
       console.warn('[window-manager] 开发 Renderer 控制台落盘未启用:', error);
     }

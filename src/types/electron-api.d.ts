@@ -101,6 +101,7 @@ declare global {
     };
 
     electronAPI: {
+      developmentRecording?: import('../shared/development-recording/definitions/recordingControl').DevelopmentRecordingControl;
       'document-references:deletion-preview': (request: {
         nodeIds: readonly string[];
       }) => Promise<unknown>;

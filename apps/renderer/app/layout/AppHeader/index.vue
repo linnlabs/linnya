@@ -13,6 +13,7 @@
     <HeaderLeftSection
       :is-mac="isMac"
       :is-window-maximized="isWindowMaximized"
+      :recording-control="recordingControl"
       @update-entry-width-change="updateEntryWidth = $event"
     />
 
@@ -21,6 +22,7 @@
       :is-mac="isMac"
       :is-window-maximized="isWindowMaximized"
       :update-entry-width="updateEntryWidth"
+      :has-recording-control="!!recordingControl"
     />
   </header>
 </template>
@@ -33,6 +35,7 @@ import HeaderLeftSection from './HeaderLeftSection.vue';
 import HeaderRightSection from './HeaderRightSection.vue';
 
 const uiStore = useUIStore();
+const recordingControl = import.meta.env.DEV ? window.electronAPI?.developmentRecording : undefined;
 
 // 检测操作系统
 const isMac = ref(false);
@@ -45,6 +48,7 @@ let cleanupListener: (() => void) | null = null;
 // 侧栏最窄时也要放下收成图标的更新入口；窗口按钮占位随全屏变化，下限跟着窗口状态走。
 watchEffect(() => {
   uiStore.setSidebarMinWidth(computeHeaderSidebarMinWidth({
+    hasRecordingControl: !!recordingControl,
     isMac: isMac.value,
     isWindowMaximized: isWindowMaximized.value,
   }));

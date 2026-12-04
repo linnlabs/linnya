@@ -1,17 +1,32 @@
 import { observeDocument } from './recording-observer/observeDocument.mjs';
+import { developmentRecording as channel, type DevelopmentRecordingState } from '../../shared/development-recording/definitions/recordingControl';
 import { connect } from 'node:net';
 import { createInterface } from 'node:readline';
 import { app, type WebContents } from 'electron';
 
+export function developmentRecordingEndpoint() {
+  const port = process.env.LINNYA_DEV_RECORDING_PORT;
+  const token = process.env.LINNYA_DEV_RECORDING_TOKEN;
+  if (process.env.NODE_ENV === 'development' && !app.isPackaged && process.platform === 'darwin' && port && token)
+    return { port: Number(port), token };
+}
+
 /** 只注册到开发启动器创建的主窗口，录制时角标也只属于本 Desktop 进程。 */
 export function installDevelopmentRecordingShortcut(
   contents: WebContents,
-  logDirectory: string
+  logDirectory: string,
+  { port, token }: { port: number; token: string }
 ): void {
-  const port = process.env.LINNYA_DEV_RECORDING_PORT;
-  const token = process.env.LINNYA_DEV_RECORDING_TOKEN;
-  if (app.isPackaged || process.platform !== 'darwin' || !port || !token) return;
-  const socket = connect({ host: '127.0.0.1', port: Number(port) });
+  const socket = connect({ host: '127.0.0.1', port });
+  let state: DevelopmentRecordingState = 'idle';
+  const publish = (next: DevelopmentRecordingState, badge: string) => {
+    state = next;
+    app.dock?.setBadge(badge);
+    if (!contents.isDestroyed()) contents.send(channel.state, state);
+  };
+  contents.ipc.on(channel.subscribe, event => {
+    if (event.senderFrame === contents.mainFrame) event.reply(channel.state, state);
+  });
   const send = (message: object) => socket.write(JSON.stringify({ ...message, token }) + '\n');
   // 主窗口完成首次导航后才能从调试端口认出目标；同一窗口的普通重载由采集端自行分段。
   let announced = false;
@@ -34,7 +49,7 @@ export function installDevelopmentRecordingShortcut(
   };
   socket.on('close', () => {
     release();
-    app.dock?.setBadge('');
+    publish('disconnected', '');
   });
   contents.once('destroyed', () => socket.destroy());
   createInterface({ input: socket }).on('line', line => {
@@ -43,26 +58,23 @@ export function installDevelopmentRecordingShortcut(
     switch (message.state) {
       case 'recording':
         if ('resumed' in message && message.resumed === true) requested = true;
-        app.dock?.setBadge('REC');
+        publish('recording', 'REC');
         break;
       case 'saving':
-        app.dock?.setBadge('…');
+        publish('saving', '…');
         break;
       case 'saved':
-        app.dock?.setBadge('✓');
+        publish('saved', '✓');
         break;
       case 'failed':
         release();
-        app.dock?.setBadge('!');
+        publish('failed', '!');
         break;
     }
   });
-  contents.on('before-input-event', (event, input) => {
-    if (input.code !== 'KeyR' || !input.control || !input.meta || !input.alt || input.shift) return;
-    event.preventDefault();
-    if (input.type !== 'keyDown' || input.isAutoRepeat) return;
+  const toggle = () => {
     if (socket.destroyed) {
-      app.dock?.setBadge('!');
+      publish('disconnected', '!');
       return;
     }
     announce();
@@ -75,5 +87,15 @@ export function installDevelopmentRecordingShortcut(
         .catch(error => console.warn('[dev:recording] 首批观察', error.message));
     }
     send({ type: 'toggle', at, start: requested });
+    publish(requested ? 'starting' : 'saving', '…');
+  };
+  contents.ipc.on(channel.toggle, event => {
+    if (event.senderFrame === contents.mainFrame) toggle();
+  });
+  contents.on('before-input-event', (event, input) => {
+    if (input.code !== 'KeyR' || !input.control || !input.meta || !input.alt || input.shift) return;
+    event.preventDefault();
+    if (input.type !== 'keyDown' || input.isAutoRepeat) return;
+    toggle();
   });
 }
