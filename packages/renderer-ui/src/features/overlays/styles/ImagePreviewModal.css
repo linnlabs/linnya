@@ -6,8 +6,8 @@
   align-items: center;
   justify-content: center;
   cursor: zoom-out;
+  /* 遮罩只有暗色底，不加 backdrop-filter 毛玻璃：全窗背景模糊第一次出现时要新建模糊绘制管线，过渡会卡。 */
   background: color-mix(in srgb, var(--color-black) 50%, transparent);
-  backdrop-filter: blur(var(--space-0-5));
 }
 
 .image-preview-modal:focus {

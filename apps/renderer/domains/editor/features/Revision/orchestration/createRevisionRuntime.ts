@@ -4,7 +4,8 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import type { MarkdownRevisionCommit } from '@app/schemas';
 import { getRevisionState } from '../store/revisionState';
 import type { RevisionStore, PendingProjectionResult } from '../definitions/revision';
-import { readRevisionBaseline, stripRevisionProjection } from '../functions/revisionProjectionBaseline';
+import { readRevisionBaseline, stripRevisionRoot } from '../functions/revisionProjectionBaseline';
+import { hasTableRevisionStructureChanges, isInsideStructuralTableCell } from '../functions/tableRevisionStructure';
 import { batchPendingDispatches } from './batchPendingProjection';
 import { serializeEditorMutation } from '../../../shared/orchestration/serializeEditorMutation';
 import { applyPendingRevisionsToEditor } from '../utils/pending/applyPendingRevisions';
@@ -16,6 +17,7 @@ import { markCitationDerivationTransaction, markPendingRevisionProjectionTransac
 import { restorePendingPresentation } from '../functions/restorePendingPresentation';
 import { pendingListMayAffectCitationDerivation } from '../store/workspacePendingCitation';
 import { assertPendingDecisionPreview } from '../functions/assertPendingDecisionPreview';
+import { TABLE_REVISION_STRUCTURE_REFRESH_META } from '../extension/TableRevisionStructureExtension';
 
 /** 装载、显示与用户动作的编排门面；数据库提交能力由文档会话绑定。 */
 export function createRevisionRuntime(editor: Editor): RevisionStore {
@@ -66,6 +68,10 @@ export function createRevisionRuntime(editor: Editor): RevisionStore {
         else state.markProjectionFailed(dto.blockId);
       }
     }, { onFlush: ms => { flushMs = ms; } });
+    // 账本在投影事务之后才登记：通知表格结构插件按新账本重建行列样式与结构锁。
+    if (dtos.length > 0 && !editor.isDestroyed) {
+      editor.view.dispatch(markPendingRevisionProjectionTransaction(editor.state.tr.setMeta(TABLE_REVISION_STRUCTURE_REFRESH_META, true)));
+    }
     if (pendingListMayAffectCitationDerivation(dtos)) {
       editor.view.dispatch(markCitationDerivationTransaction(editor.state.tr));
     }
@@ -107,15 +113,20 @@ export function createRevisionRuntime(editor: Editor): RevisionStore {
     const canonical = state.canonicalPendingSessions.value[blockId];
     const mark = editor.state.doc.nodeAt(from)?.marks.find(item => item.type.name === 'revisionMark');
     if (!canonical || !mark || mark.attrs.revisionId !== canonical.revisionId) return;
+    const tableStructure = state.projections.get(blockId)?.tableStructure;
+    // 新增、删除的行列整行整列一起处理：只接受其中的文字会被结构账本整行去掉，看起来什么都没发生。
+    if (tableStructure && isInsideStructuralTableCell(editor.state.doc.resolve(from), blockId, tableStructure)) {
+      throw new Error('新增或删除的整行整列请整表接受或拒绝。');
+    }
     const remove = mark.attrs.changeType === (action === 'accept' ? 'delete' : 'insert');
     const transaction = remove ? editor.state.tr.delete(from, to) : editor.state.tr.removeMark(from, to, mark);
     const draft = transaction.doc;
     let root: ProseMirrorNode | undefined;
     draft.forEach(node => { if (node.attrs.id === blockId) root = node; });
     if (!root) return;
-    let hasRemaining = false;
+    let hasRemaining = !!tableStructure && hasTableRevisionStructureChanges(tableStructure);
     root.descendants(node => { if (node.marks.some(item => item.type.name === 'revisionMark')) hasRemaining = true; });
-    const preview = stripRevisionProjection(root, 'preview');
+    const preview = stripRevisionRoot(root, 'preview', tableStructure);
     if (!preview) throw new Error('Cannot serialize revision root');
     await commit({ mode: 'resolve', blockId,
       remainingMarkdown: hasRemaining ? markdownSerializer.serialize(preview) : null }, draft);
