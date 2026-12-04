@@ -119,6 +119,17 @@ it('文字ROI之外的黑条仍须拒绝；白底与相同文字不能掩掉非A
   expect(pixi.outsideText.differing).toBeGreaterThan(0); expect(pixi.pass).toBe(false);
 });
 
+it('连线淡影所在的行不计入Pixi的正文外差异；带外的同样差异仍被拒绝，位图比较不受影响', () => {
+  const source = fixture(), damaged = structuredClone(source.image);
+  for (let y = 30; y < 32; y++) for (let x = 39; x < 43; x++) damaged.rgba.set([0, 0, 0, 255], (y * damaged.width + x) * 4);
+  const inside = compareVisualTextPixels(source.image, damaged, source.layout, { pixi: true, ghostBand: { top: 30, bottom: 32 } });
+  const outside = compareVisualTextPixels(source.image, damaged, source.layout, { pixi: true, ghostBand: { top: 40, bottom: 42 } });
+  const raster = compareVisualTextPixels(source.image, damaged, source.layout, { ghostBand: { top: 30, bottom: 32 } });
+  expect(inside.outsideText.differing).toBe(0);
+  expect(outside.outsideText.differing).toBeGreaterThan(0); expect(outside.pass).toBe(false);
+  expect(raster.outsideText.differing).toBeGreaterThan(0); expect(raster.pass).toBe(false);
+});
+
 it.each(['swap', 'grayscale'] as const)('灰背景上的彩色字形%s质量/质心不变，也必须由非AA颜色残差拒绝', damage => {
   const glyph = createCanvas(80, 64), shape = glyph.getContext('2d');
   shape.font = '32px sans-serif'; shape.textBaseline = 'top'; shape.fillText('🖼️', 10, 8);

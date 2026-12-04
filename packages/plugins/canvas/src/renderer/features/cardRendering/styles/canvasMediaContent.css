@@ -13,33 +13,33 @@
 /* 卡片专属克制字阶（全用 600 半粗体，禁用 700 粗重字体），让 280px 卡片既有层次又透气精致。 */
 .canvas-editor-overlay .markdown-document-content h1,
 .canvas-card-content.markdown-document-content h1 {
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.35;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-title);
   letter-spacing: -0.015em;
   margin: 0.65em 0 0.38em;
 }
 .canvas-editor-overlay .markdown-document-content h2,
 .canvas-card-content.markdown-document-content h2 {
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.4;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-subtitle);
   letter-spacing: -0.012em;
   margin: 0.6em 0 0.34em;
 }
 .canvas-editor-overlay .markdown-document-content h3,
 .canvas-card-content.markdown-document-content h3 {
-  font-size: 14.5px;
-  font-weight: 600;
-  line-height: 1.45;
+  font-size: var(--font-size-subtitle);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-subtitle);
   letter-spacing: -0.008em;
   margin: 0.55em 0 0.28em;
 }
 .canvas-editor-overlay .markdown-document-content :is(h4, h5, h6),
 .canvas-card-content.markdown-document-content :is(h4, h5, h6) {
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.5;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-normal);
   margin: 0.5em 0 0.25em;
 }
 .canvas-editor-overlay .markdown-document-content p,
@@ -62,7 +62,7 @@
 .canvas-editor-overlay .markdown-document-content blockquote,
 .canvas-card-content.markdown-document-content blockquote {
   margin: 0.55em 0;
-  padding: 2px 0 2px 11px;
+  padding: var(--space-0-5) 0 var(--space-0-5) var(--space-2-5);
   border-inline-start: 2.5px solid color-mix(in srgb, currentColor 22%, transparent);
   color: var(--canvas-card-muted-color);
 }
@@ -73,18 +73,18 @@
 .canvas-editor-overlay .markdown-document-content pre,
 .canvas-card-content.markdown-document-content pre {
   margin: 0.55em 0;
-  padding: 9px 11px;
-  border-radius: 6px;
+  padding: var(--space-2) var(--space-2-5);
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, currentColor 4.5%, transparent);
   border: 1px solid color-mix(in srgb, currentColor 8%, transparent);
-  font-size: 12.5px;
-  line-height: 1.55;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-normal);
 }
 .canvas-editor-overlay .markdown-document-content :not(pre) > code,
 .canvas-card-content.markdown-document-content :not(pre) > code {
   font-size: 0.875em;
   padding: 0.12em 0.34em;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, currentColor 6.5%, transparent);
 }
 .canvas-editor-overlay .markdown-document-content :is(td, th),
@@ -94,7 +94,7 @@
 }
 .canvas-editor-overlay .markdown-document-content th,
 .canvas-card-content.markdown-document-content th {
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   background: color-mix(in srgb, currentColor 4%, transparent);
 }
 .canvas-editor-overlay .markdown-document-content hr,

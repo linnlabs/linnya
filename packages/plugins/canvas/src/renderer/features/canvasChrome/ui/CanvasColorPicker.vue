@@ -31,7 +31,6 @@
           :ref="el => setDotRef(el, index)"
           type="button"
           class="canvas-color-dot"
-          :class="{ 'is-selected': item.color === modelValue }"
           role="menuitemradio"
           :aria-checked="item.color === modelValue"
           :aria-label="item.text"

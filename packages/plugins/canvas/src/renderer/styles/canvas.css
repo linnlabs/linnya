@@ -109,10 +109,10 @@
   z-index: 1;
   display: flex;
   justify-content: flex-end;
-  gap: 2px;
+  gap: var(--space-0-5);
   float: right;
-  margin: -6px -8px 4px 8px;
-  padding: 2px;
+  margin: calc(var(--space-1-5) * -1) calc(var(--space-2) * -1) var(--space-1) var(--space-2);
+  padding: var(--space-0-5);
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--canvas-card-paper-color) 88%, transparent);
   backdrop-filter: blur(6px);
@@ -664,7 +664,7 @@
   top: 50%;
   left: 50%;
   background: currentColor;
-  border-radius: 1px;
+  border-radius: var(--radius-xs);
   transform: translate(-50%, -50%);
 }
 .canvas-connection-anchor::before {

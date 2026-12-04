@@ -107,8 +107,8 @@
 .canvas-color-popover {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 8px;
+  gap: var(--space-1-5);
+  padding: var(--space-1-5) var(--space-2);
   border-radius: var(--radius-full);
   background: var(--color-bg-elevated);
   box-shadow: var(--shadow-floating-panel);
@@ -135,7 +135,8 @@
   transform: scale(1.14);
   outline: none;
 }
-.canvas-color-dot.is-selected {
+/* 选中态取自 menuitemradio 的 aria-checked，不另挂状态类名。 */
+.canvas-color-dot[aria-checked='true'] {
   box-shadow:
     0 0 0 2px var(--color-bg-elevated),
     0 0 0 3.5px var(--color-accent);
