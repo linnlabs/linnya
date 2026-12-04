@@ -57,6 +57,9 @@ export async function verifyWindowRecording(up, name, run) {
     );
     await run('click', '#verify');
     await run('type', 'private-content', '#input');
+    for (const type of ['keyDown', 'keyUp'])
+      await cdp.send('Input.dispatchKeyEvent', { type, key: '🪶', code: 'KeyF' });
+    await run('press', 'Enter');
     await run('scroll', '#scrollbox', '--dy', '130');
     await run('reload');
     await run('click', '#animate');
@@ -72,6 +75,8 @@ export async function verifyWindowRecording(up, name, run) {
   );
   const actions = await rows(join(dir, 'actions.jsonl'));
   assert.ok(!JSON.stringify(actions).includes('private-content'));
+  assert.ok(!JSON.stringify(actions).includes('🪶'));
+  assert.ok(actions.some(a => a.kind === 'key' && a.key === 'Enter'));
   assert.equal(
     actions.filter(a => a.kind === 'click' && a.target?.selector === '#hover').length,
     1

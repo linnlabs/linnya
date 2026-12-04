@@ -116,19 +116,35 @@ export function observeDocument(early = false) {
       mode: e.deltaMode,
     })
   );
+  const operationKeys = new Set([
+    'Enter',
+    'Escape',
+    'Tab',
+    'Backspace',
+    'Delete',
+    'Insert',
+    'Home',
+    'End',
+    'PageUp',
+    'PageDown',
+    'ArrowLeft',
+    'ArrowRight',
+    'ArrowUp',
+    'ArrowDown',
+    'ContextMenu',
+  ]);
   listen('keydown', e => {
-    const modified = (e.metaKey || e.ctrlKey) && !e.getModifierState('AltGraph');
-    if (e.key.length === 1 && !modified) return;
-    if (['Meta', 'Control', 'Alt', 'Shift', 'Dead', 'Process', 'Unidentified'].includes(e.key))
-      return;
-    // 普通可打印字符由 input 按类别和长度计数。组合键也不读取夹贴板。
+    // 字符长度不能区分功能键与 emoji / 组合文字。只写已知操作名和快捷键的物理键位。
+    const named = operationKeys.has(e.key) || /^F(?:[1-9]|1[0-9]|2[0-4])$/.test(e.key);
+    const shortcut =
+      (e.metaKey || e.ctrlKey) &&
+      !e.getModifierState('AltGraph') &&
+      /^(Key[A-Z]|Digit[0-9]|Space|Comma|Period|Slash|Backslash|Semicolon|Quote|BracketLeft|BracketRight|Minus|Equal|Backquote)$/.test(
+        e.code
+      );
+    if (!named && !shortcut) return;
     action('key', e, {
-      key:
-        e.key.length === 1
-          ? modified && /^[a-z0-9]$/i.test(e.key)
-            ? e.key.toUpperCase()
-            : 'character'
-          : e.key,
+      key: named ? e.key : e.code.replace(/^(Key|Digit)/, ''),
       meta: e.metaKey,
       ctrl: e.ctrlKey,
       alt: e.altKey,
