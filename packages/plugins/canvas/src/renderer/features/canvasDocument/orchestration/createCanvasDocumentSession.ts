@@ -41,6 +41,9 @@ export function createCanvasDocumentSession(port: CanvasDocumentPort): CanvasDoc
     synchronize,
     deliveryNotice: mutations.notice,
     mutationPending: mutations.pending,
+    canUndo: mutations.canUndo,
+    canRedo: mutations.canRedo,
+    recordUndoableCommit: mutations.recordUndoableCommit,
     retryDelivery: mutations.retryDelivery,
     confirmMutation: mutations.confirmMutation,
     async open(documentId) {

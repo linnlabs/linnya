@@ -16,6 +16,7 @@ export function createCanvasSurfaceDraftEditing({
 }: CanvasSurfaceDraftEditingOptions) {
   const { session, layout, editor, selection, report, dragging } = base;
   const { kernel, navigate } = rendering;
+  let selectCreatedOnFinish = false;
   const editable = ports.createEditor({
     element: options.editorHost,
     content: JsonValueSchema.parse(createCanvasPlainTextDocument('')),
@@ -33,14 +34,16 @@ export function createCanvasSurfaceDraftEditing({
       }
     },
     onBlur: () => {
-      void save(true).then(setDirty).catch(report);
+      void save(true, false).then(setDirty).catch(report);
     },
   });
   const creation = createCanvasTextCreation(
     session,
     async (id, continueEditing, readRemaining, historyGroupId) => {
-      selection.select([id]);
-      kernel.setSelection([id]);
+      if (continueEditing || selectCreatedOnFinish) {
+        selection.select([id]);
+        kernel.setSelection([id]);
+      }
       if (creation.state.draft.value?.arrangement) readViewport().reveal(id);
       if (continueEditing) {
         await editor.open(id, historyGroupId);
@@ -63,19 +66,24 @@ export function createCanvasSurfaceDraftEditing({
       creation.hasContent() || Boolean(draft && draft.editSequence !== draft.savedSequence)
     );
   };
-  const save = async (final: boolean) => {
-    if (!(await creation.save(final))) return false;
-    const saved = await editor.save(final);
-    setDirty();
-    return saved;
+  const save = async (final: boolean, selectCreated = false) => {
+    if (selectCreated) selectCreatedOnFinish = true;
+    try {
+      if (!(await creation.save(final))) return false;
+      const saved = await editor.save(final);
+      setDirty();
+      return saved;
+    } finally {
+      if (final) selectCreatedOnFinish = false;
+    }
   };
   const movement = createCanvasCardMovement(session, async ids => {
     kernel.clearDragPreview();
     await dragging.set(ids, false);
   });
-  const finish = async () => {
+  const finish = async (selectCreated = false) => {
     await movement.flush();
-    return save(true);
+    return save(true, selectCreated);
   };
   return { editable, creation, setDirty, save, movement, finish };
 }

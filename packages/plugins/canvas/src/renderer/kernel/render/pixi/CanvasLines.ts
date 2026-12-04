@@ -1,5 +1,5 @@
 import { AlphaFilter, Container, Graphics, Rectangle } from 'pixi.js';
-import { readCanvasLinePalette } from '../../../../shared';
+import { readCanvasLinePalette, readCanvasSectionPalette } from '../../../../shared';
 import type {
   CanvasCamera,
   CanvasCard,
@@ -83,6 +83,7 @@ export class CanvasLines {
   private builds = 0;
   private visibleCount = 0;
   private farEntries: readonly Entry[] = [];
+  private sections: readonly CanvasCard[] = [];
   private maskRegions: readonly CanvasRectangle[] = [];
   /** 标签锚点只随几何与卡片遮挡变化；相机移动只重投影，不重复求交。 */
   private labelAnchors = new WeakMap<CanvasEdgeGeometry, CanvasPoint | null>();
@@ -109,6 +110,9 @@ export class CanvasLines {
   ): void {
     this.previewIds = undefined;
     this.previewState = undefined;
+    this.sections = [...cards.values()]
+      .filter(card => card.type === 'section')
+      .sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0));
     this.layout = createCanvasEdgeLayout(edges, cards, 4, this.geometries);
     this.geometries = this.layout.read();
     this.entries = edges.map(edge => {
@@ -380,6 +384,19 @@ export class CanvasLines {
         this.drawLooseEnd(geometry.to, color);
     }
   }
+  private labelHaloAt(point: CanvasPoint, fallback: number): number {
+    for (let i = this.sections.length - 1; i >= 0; i--) {
+      const section = this.sections[i];
+      if (
+        point.x >= section.x &&
+        point.x <= section.x + section.width &&
+        point.y >= section.y &&
+        point.y <= section.y + section.height
+      )
+        return readCanvasSectionPalette(section.color, this.appearance.dark).fill;
+    }
+    return fallback;
+  }
   private drawLabels(visible: readonly Entry[]): void {
     const labeled = visible.filter(entry => entry.edge.label);
     this.labels.visible = labeled.length > 0;
@@ -394,17 +411,20 @@ export class CanvasLines {
     context.textBaseline = 'middle';
     const { background, label } = this.chrome(),
       css = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
-    context.strokeStyle = css(background);
     context.fillStyle = css(label);
     context.lineWidth = 5;
     for (const entry of labeled) {
       const point = this.labelAnchor(entry.geometry);
       if (!point) continue;
-      const label = canvasFitLineLabel(entry.edge.label, text => context.measureText(text).width);
+      const labelText = canvasFitLineLabel(
+        entry.edge.label,
+        text => context.measureText(text).width
+      );
       const x = point.x * this.camera.zoom + this.camera.x,
         y = point.y * this.camera.zoom + this.camera.y;
-      context.strokeText(label, x, y);
-      context.fillText(label, x, y);
+      context.strokeStyle = css(this.labelHaloAt(point, background));
+      context.strokeText(labelText, x, y);
+      context.fillText(labelText, x, y);
     }
     this.labelLayer.commit(this.width, this.height);
   }

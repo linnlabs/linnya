@@ -74,7 +74,11 @@ export class PixiCanvasKernel implements CanvasKernel {
   private targets = new Map<CanvasCardId, CanvasCard>();
   private cameraStyleChanged = false;
   private readonly selected = new Set<CanvasCardId>();
-  private readonly selectionProjection = new CanvasSelectionProjection(this.cards, this.selected);
+  private readonly selectionProjection = new CanvasSelectionProjection(
+    this.cards,
+    this.selected,
+    this.backgrounds
+  );
   private readonly dragOriginals = new Map<CanvasCardId, CanvasCard>();
   private readonly preview = new CanvasCardPreview({
     views: this.views,
@@ -147,6 +151,7 @@ export class PixiCanvasKernel implements CanvasKernel {
     options.host.append(this.canvas);
     this.world.addChild(
       this.cardLayer,
+      this.selectionProjection.draftLayer,
       this.selectionProjection.guideLayer,
       this.selectionProjection.selectionLayer
     );
@@ -548,6 +553,7 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.drawing.schedule();
   }
   setSelectionFrame(frame: CanvasSelectionFrame | null): void {
+    this.presentation.setEditingFrame(frame);
     this.selectionProjection.setFrame(frame);
     this.repaintSelection();
   }

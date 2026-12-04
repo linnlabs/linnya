@@ -39,7 +39,10 @@ export function createCanvasSurfacePresentation({
       canvasBounds(selectedCards.value),
       camera.value,
       options.host.clientWidth,
-      { obstacles: chosen.size ? cards().filter(card => !chosen.has(card.id)) : [] }
+      {
+        viewportHeight: options.host.clientHeight,
+        obstacles: chosen.size ? cards().filter(card => !chosen.has(card.id)) : [],
+      }
     );
   });
   // 改尺寸不画手柄：沿选中描边中线铺一圈不可见的拖动区，屏幕宽度不随缩放变化。

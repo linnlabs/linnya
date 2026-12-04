@@ -1,9 +1,15 @@
-import { CanvasCardIdSchema, type CanvasCardId, type CanvasPoint } from '@plugin/canvas/shared';
+import {
+  CanvasCardIdSchema,
+  type CanvasCard,
+  type CanvasCardId,
+  type CanvasPoint,
+} from '@plugin/canvas/shared';
 import { requireWritableCanvas, type CanvasDocumentSession } from '../../canvasDocument';
 import type { CanvasCardCreationPort, CanvasPreparedImage } from '../definitions/cardCreation';
 import { createCanvasDocumentPickerState } from '../store/createCanvasDocumentPickerState';
 import { readImageFile } from '../functions/readImageFile';
 import { buildCanvasImageCards } from '../functions/buildCanvasImageCards';
+import { findCanvasInsertionPoint } from '../../../functions/findCanvasInsertionPoint';
 import { canvasText, canvasUserMessage } from '../../localization';
 export function createCanvasCardCreation(
   session: CanvasDocumentSession,
@@ -16,6 +22,11 @@ export function createCanvasCardCreation(
   let generation = 0;
   let pickerPoint: CanvasPoint | null = null;
   const documentId = () => requireWritableCanvas(session.state.snapshot.value).documentId;
+  const existingCards = () =>
+    session.state.snapshot.value?.elements.filter(
+      (element): element is CanvasCard => element.type !== 'edge'
+    ) ?? [];
+  const nextPoint = (anchor: CanvasPoint) => findCanvasInsertionPoint(anchor, existingCards());
   const query = async (keyword: string) => {
     const token = ++generation;
     picker.start();
@@ -39,14 +50,15 @@ export function createCanvasCardCreation(
       await query('');
     },
     async addDocument(targetId: string, point = pickerPoint ?? position()) {
+      const target = nextPoint(point);
       const result = await session.commit([
         {
           op: 'addDocument',
           ref: '$document',
           width: 320,
           height: 240,
-          x: point.x,
-          y: point.y,
+          x: target.x,
+          y: target.y,
           data: { documentId: targetId },
         },
       ]);
@@ -71,7 +83,7 @@ export function createCanvasCardCreation(
       if (documentId() !== sourceId)
         throw new DOMException(canvasText('canvas.input.image.sourceClosed'), 'AbortError');
       // 所有图片完成准备后一次建立卡片/归属/撤销记录；第二张失败不会留下半批。
-      const result = await session.commit(buildCanvasImageCards(images, point));
+      const result = await session.commit(buildCanvasImageCards(images, nextPoint(point)));
       const ids = images.flatMap((_image, index) => {
         const id = result.refs[`$image${index}`];
         return id ? [CanvasCardIdSchema.parse(id)] : [];

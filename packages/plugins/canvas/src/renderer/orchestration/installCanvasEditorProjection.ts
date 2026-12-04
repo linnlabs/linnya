@@ -31,7 +31,11 @@ export function installCanvasEditorProjection(options: {
   const bodyObserver = new ResizeObserver(() => {
     const body = options.host.firstElementChild;
     if (body) {
-      const height = body.getBoundingClientRect().height / options.camera.value.zoom + 34;
+      const measured = Math.max(
+        body.getBoundingClientRect().height / options.camera.value.zoom,
+        body.scrollHeight
+      );
+      const height = Math.ceil(measured + 34);
       if (options.creation.state.draft.value) options.creation.measure(height);
       else options.editor.measure(height);
     }
@@ -76,11 +80,19 @@ export function installCanvasEditorProjection(options: {
     frame => options.kernel.setSelectionFrame(frame),
     { immediate: true }
   );
+  const autoHeight = computed(() => {
+    if (options.creation.state.draft.value) return true;
+    const draft = options.editor.state.draft.value;
+    if (!draft) return false;
+    const card = options.cards().find(candidate => candidate.id === draft.elementId);
+    return card?.type === 'text' && card.data.heightMode === 'auto';
+  });
   const style = computed(() =>
     cardEditorStyle(editingFrame.value?.rectangle, options.camera.value)
   );
   return {
     style,
+    autoHeight,
     refreshInk,
     dispose() {
       stop();
