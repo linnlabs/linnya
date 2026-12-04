@@ -56,6 +56,7 @@ const measureSource = `() => {
   control('sidebar-toggle', 'left', header.querySelector('.app-header-left .sidebar-toggle'));
   control('knowledge-base', 'left', header.querySelector('.app-header-left .knowledge-base-button'));
   control('settings', 'left', header.querySelector('.app-header-left .settings-button'));
+  control('development-recording', 'left', header.querySelector('.development-recording-button'));
   const pill = header.querySelector('.app-update-entry__pill:not(.app-update-entry__measure)');
   const label = pill?.querySelector('.app-update-entry__label');
   if (pill) control('update-entry', 'update', pill, shown(label) ? [text(label)] : []);
@@ -69,6 +70,9 @@ const measureSource = `() => {
       key: title.closest('.header-pane--right') ? 'title:right' : 'title:main', group: 'title', rect: box(title),
       texts: [...title.querySelectorAll('.breadcrumb-segment')].map(text),
     });
+  }
+  for (const tab of header.querySelectorAll('.document-tab.is-active')) {
+    control('document-tab:' + describe(tab), 'tab', tab, [...tab.querySelectorAll('.document-tab__title')].map(text));
   }
   const headerBox = box(header);
   const dividers = [...document.querySelectorAll('.pane-divider__resize-hit-area')]
@@ -126,13 +130,15 @@ const evidenceShots = new Set([
 ]);
 
 async function openDocument(run) {
+  // 前一组可能留在窄窗、最宽侧栏；先给文档 pane 空间，再扫描各档布局。
+  await run('eval', `${rendererStore('ui')}.setSidebarVisible(false)`);
   const fixture = await run('fixture', 'project-overview');
   await run('open', fixture.projectId, '--overview');
   await run('wait', '--expr', `document.querySelectorAll('.project-overview__row').length === ${fixture.documents}`);
   const row = await run('eval', `[...document.querySelectorAll('.project-overview__row')].findIndex(row => row.innerText.includes('行业报告'))`);
   assert.ok(row.value >= 0, '概览里没有夹具文档');
   await run('click', `.project-overview__row:nth-child(${row.value + 1}) .project-overview__name`);
-  await run('wait', '--selector', '.app-header-right .header-pane__title');
+  await run('wait', '--selector', '.app-header-right .document-tab.is-active');
 }
 
 /**
