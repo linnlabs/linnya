@@ -29,7 +29,7 @@ Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件�
 
 ## 2. 公开入口
 
-- `@linnya/plugin-host-contract/backend`：backend contribution 与 Host runtime port。
+- `@linnya/plugin-host-contract/backend`：backend contribution 与 Host runtime port。Workspace 同步 SQLite 连接的事务支持 immediate 写入及 deferred 快照读取；同一次多步读取需在一个回调内完成。
 - `@linnya/plugin-host-contract/renderer`：renderer contribution 与 UI-side port。
 - `@linnya/plugin-host-contract/renderer/settingsContribution`：设置页注册合同。`headerMode` 默认由壳层显示标题，页面需要自带标题和操作区时显式声明 `page`；导航标题仍由原有 `title` / `titleMessageKey` 决定。
 - `@linnya/plugin-host-contract/renderer/localization`：插件可见的本地化类型门面；真实 registry、store 与解析运行时由

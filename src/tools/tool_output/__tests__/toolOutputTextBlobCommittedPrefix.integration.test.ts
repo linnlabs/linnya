@@ -3,7 +3,7 @@ import type { FileHandle } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   TOOL_OUTPUT_BLOCK_CHAR_CAPACITY,
@@ -38,10 +38,6 @@ class FailingWritableFile implements ToolOutputTextBlobWritableFile {
 
   async truncate(length: number): Promise<void> {
     await this.file.truncate(length);
-  }
-
-  async sync(): Promise<void> {
-    await this.file.sync();
   }
 
   async close(): Promise<void> {
@@ -191,5 +187,35 @@ describe('ToolOutputTextBlobWriter committed prefix', () => {
       blobsDirectory: fixture.blobsDirectory,
       blobId: prefix.blob.blobId,
     })).resolves.toBe('a'.repeat(TOOL_OUTPUT_BLOCK_CHAR_CAPACITY - 1));
+  });
+
+  it('不完整前缀封存同样不触发逐文件 FileHandle.sync', async () => {
+    const realOpen = fsp.open.bind(fsp);
+    let syncCalls = 0;
+    const openSpy = vi.spyOn(fsp, 'open').mockImplementation(async (...args) => {
+      const handle = await realOpen(...args);
+      const originalSync = handle.sync.bind(handle);
+      handle.sync = async () => {
+        syncCalls += 1;
+        return originalSync();
+      };
+      return handle;
+    });
+
+    try {
+      const fixture = await createFixture({
+        failingFileName: TOOL_OUTPUT_BODY_FILE_NAME,
+        failAtPosition: TOOL_OUTPUT_BLOCK_CHAR_CAPACITY * 2,
+      });
+      await fixture.writer.append('p'.repeat(TOOL_OUTPUT_BLOCK_CHAR_CAPACITY));
+      await expect(
+        fixture.writer.append('q'.repeat(TOOL_OUTPUT_BLOCK_CHAR_CAPACITY)),
+      ).rejects.toThrow('injected staging write failure');
+      const prefix = await fixture.writer.finalizeCommittedPrefix();
+      expect(prefix.status).toBe('published');
+      expect(syncCalls).toBe(0);
+    } finally {
+      openSpy.mockRestore();
+    }
   });
 });

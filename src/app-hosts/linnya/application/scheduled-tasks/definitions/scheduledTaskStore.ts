@@ -77,7 +77,7 @@ export interface ScheduledTaskStore {
   pendingRuns(): ScheduledRunRecord[];
   readRunAt(taskId: string, plannedAt: number): ScheduledRunRecord | undefined;
   hasLocalOccurrence(taskId: string, plannedLocal: string): boolean;
-  hasCompletedRun(taskId: string, generation: number): boolean;
+  hasConsumedOneShot(taskId: string, generation: number): boolean;
   readRunForConversation(conversationId: string): ScheduledRunRecord | undefined;
   runFacts(taskId: string): { run_count: number; unread_count: number };
   firstUnreadAt(taskId: string): number | null;

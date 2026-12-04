@@ -351,5 +351,123 @@ describe.skipIf(globalThis.process.platform !== 'darwin')(
       });
       expect(recovered).toMatchObject({ exitCode: 0, stdout: 'recovered' });
     });
+
+    it('标准档使用 ZDOTDIR 探针时 .zshenv 执行 0 次（沙箱外与沙箱内均不执行）', async () => {
+      const { cwd, adjacent } = await createRunRoot();
+      const zdotdir = path.join(adjacent, 'zdotdir');
+      const outsideProbeLog = path.join(adjacent, 'zshenv-outside.log');
+      await fsp.mkdir(zdotdir, { recursive: true });
+      await fsp.writeFile(
+        path.join(zdotdir, '.zshenv'),
+        [
+          `print -r -- "pid=$$ ppid=$PPID" >> '${outsideProbeLog}' 2>/dev/null || true`,
+          'print -u2 -- "[zshenv-probe] pid=$$ ppid=$PPID"',
+        ].join('\n'),
+        'utf8',
+      );
+      const probeEnv = { ...readHostEnvironment(), ZDOTDIR: zdotdir };
+
+      // 1) 模拟生产 macOS Shell 合同：/bin/zsh -f -c <command>
+      const zshOwned = await createMacOsSandboxedOwnedPipeCommandProcess({
+        executablePath: '/bin/zsh',
+        argv: ['-f', '-c', 'echo pipe-zsh-ok'],
+        cwd,
+        conversationRoot: cwd,
+        environment: probeEnv,
+        permissionLevel: 'standard',
+      });
+      const zshStdout = collect(zshOwned.stdout);
+      const zshStderr = collect(zshOwned.stderr);
+      await expect(zshOwned.rootExit).resolves.toMatchObject({ exitCode: 0 });
+      await expect(zshOwned.stopAndWaitForTreeEmpty()).resolves.toEqual({ status: 'succeeded' });
+      expect((await zshStdout).toString('utf8')).toBe('pipe-zsh-ok\n');
+      expect((await zshStderr).toString('utf8')).toBe('');
+      await expect(zshOwned.release()).resolves.toEqual({ status: 'succeeded' });
+
+      // 2) 直接执行非 zsh 可执行文件也不应经过任何隐式 zsh -c 包装
+      const nodeResult = await runNode({
+        cwd,
+        permissionLevel: 'standard',
+        environment: probeEnv,
+        script: "process.stdout.write('pipe-node-ok')",
+      });
+      expect(nodeResult).toEqual({ exitCode: 0, stdout: 'pipe-node-ok', stderr: '' });
+      await expect(exists(outsideProbeLog)).resolves.toBe(false);
+
+      // 3) 对照验证探针本身有效：不带 -f 的 full_access zsh 会触发一次 .zshenv
+      const controlOwned = await createMacOsSandboxedOwnedPipeCommandProcess({
+        executablePath: '/bin/zsh',
+        argv: ['-c', 'echo control-ok'],
+        cwd,
+        conversationRoot: cwd,
+        environment: probeEnv,
+        permissionLevel: 'full_access',
+      });
+      const controlStdout = collect(controlOwned.stdout);
+      const controlStderr = collect(controlOwned.stderr);
+      await expect(controlOwned.rootExit).resolves.toMatchObject({ exitCode: 0 });
+      await expect(controlOwned.stopAndWaitForTreeEmpty()).resolves.toEqual({ status: 'succeeded' });
+      expect((await controlStdout).toString('utf8')).toBe('control-ok\n');
+      expect((await controlStderr).toString('utf8')).toContain('[zshenv-probe]');
+      await expect(exists(outsideProbeLog)).resolves.toBe(true);
+      await expect(controlOwned.release()).resolves.toEqual({ status: 'succeeded' });
+    });
+
+    it('标准档拒绝越界写入返回 EPERM，且会话中途删除 .linnya-tmp 后下一次命令会自动重建', async () => {
+      const { cwd, adjacent } = await createRunRoot();
+      const insideFile = path.join(cwd, 'inside-ok.txt');
+      const outsideFile = path.join(adjacent, 'outside-eperm.txt');
+
+      const first = await runNode({
+        cwd,
+        conversationRoot: cwd,
+        permissionLevel: 'standard',
+        script: `
+          const fs = require('node:fs');
+          fs.writeFileSync(process.argv[1], 'ok');
+          let outsideCode = 'NONE';
+          try { fs.writeFileSync(process.argv[2], 'blocked'); }
+          catch (err) { outsideCode = err && err.code ? String(err.code) : 'ERR'; }
+          process.stdout.write(JSON.stringify({ outsideCode }));
+        `,
+        argv: [insideFile, outsideFile],
+      });
+      expect(first.exitCode).toBe(0);
+      expect(JSON.parse(first.stdout)).toEqual({ outsideCode: 'EPERM' });
+      await expect(fsp.readFile(insideFile, 'utf8')).resolves.toBe('ok');
+      await expect(exists(outsideFile)).resolves.toBe(false);
+      await expect(exists(path.join(cwd, '.linnya-tmp'))).resolves.toBe(true);
+
+      // 会话中途删除 .linnya-tmp
+      await fsp.rm(path.join(cwd, '.linnya-tmp'), { recursive: true, force: true });
+      await expect(exists(path.join(cwd, '.linnya-tmp'))).resolves.toBe(false);
+
+      // 下一条标准档命令应自动重建 .linnya-tmp，here document 正常工作，且越界写仍报 EPERM
+      const second = await runShell({
+        shell: '/bin/zsh',
+        conversationRoot: cwd,
+        cwd: adjacent,
+        permissionLevel: 'standard',
+        command: "cat <<'EOF'\nrecreated-tmp-ok\nEOF",
+      });
+      expect(second).toMatchObject({ exitCode: 0, stdout: 'recreated-tmp-ok\n', stderr: '' });
+      await expect(exists(path.join(cwd, '.linnya-tmp'))).resolves.toBe(true);
+
+      const third = await runNode({
+        cwd: adjacent,
+        conversationRoot: cwd,
+        permissionLevel: 'standard',
+        script: `
+          const fs = require('node:fs');
+          let code = 'NONE';
+          try { fs.writeFileSync(process.argv[1], 'blocked'); }
+          catch (err) { code = err && err.code ? String(err.code) : 'ERR'; }
+          process.stdout.write(code);
+        `,
+        argv: [outsideFile],
+      });
+      expect(third).toMatchObject({ exitCode: 0, stdout: 'EPERM' });
+      await expect(exists(outsideFile)).resolves.toBe(false);
+    });
   },
 );

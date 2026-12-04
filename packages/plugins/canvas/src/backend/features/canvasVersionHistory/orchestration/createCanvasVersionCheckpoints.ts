@@ -26,9 +26,11 @@ function initializeCanvasVersion(
   supplied?: CanvasSnapshot
 ): void {
   const { repository, budgetBytes } = options;
+  // 已有历史时只查主键；旧画布首次补建才取写锁，并复查等待期间是否已有别的连接建好。
+  if (repository.hasHead(documentId)) return;
   options.database
     .transaction(() => {
-      if (repository.readHead(documentId)) return;
+      if (repository.hasHead(documentId)) return;
       const snapshot = canvasVersionSnapshot(supplied ?? options.ports.readSnapshot(documentId));
       if (snapshot.documentId !== documentId) throw new DocumentHistoryError('version_conflict');
       const record: CanvasVersionRecord = {

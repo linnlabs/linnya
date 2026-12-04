@@ -18,7 +18,7 @@
         :placeholder="t('canvas.picker.placeholder')"
         @update:model-value="query"
       />
-      <IconButton :label="t('canvas.picker.close')" size="sm" @click="creation.picker.close()">
+      <IconButton :label="t('canvas.picker.close')" size="sm" @click="close">
         <CloseIcon />
       </IconButton>
     </div>
@@ -32,11 +32,17 @@
       {{ creation.picker.error.value }}
     </p>
     <ol class="canvas-panel-list">
-      <li v-for="candidate in creation.picker.candidates.value" :key="candidate.documentId">
+      <li
+        v-for="(candidate, index) in creation.picker.candidates.value"
+        :key="candidate.documentId"
+      >
         <button
           type="button"
           class="canvas-panel-row"
-          @click="creation.addDocument(candidate.documentId)"
+          :class="{ 'canvas-panel-row--active': activeIndex === index }"
+          :aria-current="activeIndex === index ? 'true' : undefined"
+          @mouseenter="activeIndex = index"
+          @click="choose(candidate.documentId)"
         >
           <span class="canvas-panel-row-title">{{ candidate.title }}</span>
           <small>{{ candidate.path }}</small>
@@ -52,22 +58,55 @@ import { CloseIcon } from '@linnya/renderer-ui/icons';
 import { canvasText as t } from '../../localization';
 import type { createCanvasCardCreation } from '../orchestration/createCanvasCardCreation';
 const props = defineProps<{ creation: ReturnType<typeof createCanvasCardCreation> }>();
+const emit = defineEmits<{ close: [] }>();
 const input = ref<InstanceType<typeof CustomTextInput> | null>(null),
-  text = ref('');
+  text = ref(''),
+  activeIndex = ref(0);
 watch(props.creation.picker.open, async open => {
   if (!open) return;
   text.value = '';
+  activeIndex.value = 0;
   await nextTick();
   input.value?.focus();
 });
+watch(
+  () => props.creation.picker.candidates.value.length,
+  length => {
+    activeIndex.value = length > 0 ? Math.min(activeIndex.value, length - 1) : 0;
+  }
+);
+const close = () => {
+  props.creation.picker.close();
+  emit('close');
+};
+const choose = async (documentId: string) => {
+  await props.creation.addDocument(documentId);
+  emit('close');
+};
 const query = (value: string) => {
   text.value = value;
+  activeIndex.value = 0;
   void props.creation.query(value);
 };
 const keydown = (event: KeyboardEvent) => {
-  if (!event.isComposing && event.key === 'Escape') {
+  if (event.isComposing) return;
+  if (event.key === 'Escape') {
     event.preventDefault();
-    props.creation.picker.close();
+    close();
+    return;
+  }
+  const candidates = props.creation.picker.candidates.value;
+  if (!candidates.length) return;
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    activeIndex.value = (activeIndex.value + 1) % candidates.length;
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    activeIndex.value = (activeIndex.value - 1 + candidates.length) % candidates.length;
+  } else if (event.key === 'Enter') {
+    event.preventDefault();
+    const selected = candidates[activeIndex.value];
+    if (selected) void choose(selected.documentId);
   }
 };
 </script>

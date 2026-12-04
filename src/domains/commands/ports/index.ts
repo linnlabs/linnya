@@ -20,6 +20,7 @@ export type { CommandProcessObservationPort } from './commandProcessObservationP
 export type { CommandProcessPort } from './commandProcessPort';
 export type {
   CommandRunnerProcessControl,
+  CommandRunnerProcessForkOptions,
   CommandRunnerProcessHandlers,
   CommandRunnerProcessPort,
 } from './commandRunnerProcessPort';

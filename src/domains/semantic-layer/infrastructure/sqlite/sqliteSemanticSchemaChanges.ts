@@ -32,6 +32,7 @@ import {
   optionsForConversion,
   semanticValueText,
 } from '../../features/schema-changes/functions/convertSemanticValue';
+import { assertEditedValueCanRevert, translateSchemaChangeValue } from '../../features/schema-changes/functions/revertSemanticValue';
 import { createSemanticActorReader, recordSemanticObjectVersion, semanticObjectColumns } from './semanticObjectStorage';
 
 const SAMPLE_LIMIT = 5;
@@ -58,6 +59,8 @@ interface ChangeRow {
 
 interface TaggedObject { readonly kind: SemanticObjectKind; readonly id: string; readonly createdAt: number }
 interface ValueBefore { readonly kind: SemanticObjectKind; readonly id: string; readonly before: SemanticValue }
+/** 旧批次只保存 before；新批次保存实际写入值，避免撤回时依赖当时的时区或转换规则。 */
+interface ObjectValueChange extends ValueBefore { readonly after?: SemanticValue | null }
 /** 标签字段默认值的改前、改后；`null` 表示没有默认值。撤回时只在当前仍是 after 时改回 before。 */
 interface DefaultChange { readonly tagId: string; readonly before: SemanticValue; readonly after: SemanticValue | null }
 interface DefaultRow { readonly tag_id: string; readonly default_json: string }
@@ -79,7 +82,7 @@ type UndoData =
     readonly kind: 'change_property_type'; readonly propertyId: string;
     readonly from: { readonly valueType: SemanticValueType; readonly options: readonly SemanticSelectOption[] };
     readonly to: { readonly valueType: SemanticValueType; readonly options: readonly SemanticSelectOption[] };
-    readonly values: readonly ValueBefore[];
+    readonly values: readonly ObjectValueChange[];
     /** 迁移前的改动没有这一项。 */
     readonly defaults?: readonly DefaultChange[];
     readonly reverted?: RevertAdjustments;
@@ -87,7 +90,7 @@ type UndoData =
   | {
     readonly kind: 'update_options'; readonly propertyId: string;
     readonly before: readonly SemanticSelectOption[]; readonly after: readonly SemanticSelectOption[];
-    readonly values: readonly ValueBefore[];
+    readonly values: readonly ObjectValueChange[];
     readonly defaults?: readonly DefaultChange[];
     readonly reverted?: RevertAdjustments;
   };
@@ -431,18 +434,22 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
           ? { ...property, valueType: undo.from.valueType, options: undo.from.options }
           : { ...property, options: undo.before };
         // 改动之后才写入的值与默认值是按改后的定义写的：按回退后的定义转换，放不下的清除。
-        const revert = (value: SemanticValue): SemanticValue | undefined => {
-          if (undo.kind === 'update_options') return keepExistingOptions(reverted, value);
-          const outcome = convertSemanticValue(property, value, reverted.valueType, reverted.options);
-          return outcome.kind === 'converted' ? outcome.value : undefined;
-        };
+        const revert = (value: SemanticValue) => translateSchemaChangeValue(undo.kind, value, property, reverted);
         writeOptions(property.id, reverted.valueType, reverted.options);
         const restoredDefaults = restoreDefaults(property.id, undo.defaults ?? []);
         const adjustedDefaults = rewriteDefaults(property.id, revert, restoredDefaults);
         const restoredObjects = new Set<string>();
         for (const item of undo.values) {
-          restoredObjects.add(`${item.kind}:${item.id}`);
           if (!objectExists(item.kind, item.id)) continue;
+          const row = readValues.get(item.kind, item.id);
+          const current = row ? (JSON.parse(row.property_values) as Values)[property.id] : undefined;
+          const expectedValue = item.after === undefined
+            ? translateSchemaChangeValue(undo.kind, item.before, reverted, property) : item.after ?? undefined;
+          if (JSON.stringify(current) !== JSON.stringify(expectedValue)) {
+            if (current !== undefined) assertEditedValueCanRevert(property.name, item.id, current, revert(current));
+            continue;
+          }
+          restoredObjects.add(`${item.kind}:${item.id}`);
           bumpObject(item.kind, item.id, at, values => ({ ...values, [property.id]: item.before }));
         }
         const adjustedValues: ValueBefore[] = [];
@@ -571,7 +578,10 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
             kind: 'change_property_type', propertyId: property.id,
             from: { valueType: property.valueType, options: property.options },
             to: { valueType: toType, options: preview.toOptions },
-            values: outcomes.map(({ row }) => ({ kind: row.object_kind, id: row.object_id, before: row.value })),
+            values: outcomes.map(({ row, outcome }) => ({
+              kind: row.object_kind, id: row.object_id, before: row.value,
+              after: outcome.kind === 'converted' ? outcome.value : null,
+            })),
             defaults,
           },
           at,
@@ -599,24 +609,22 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
         const keys = after.map(option => option.name.normalize('NFKC').toLowerCase());
         if (new Set(keys).size !== keys.length) throw new SemanticLayerError('invalid_definition', '选项名重复');
         const kept = new Set(after.map(option => option.id));
+        if (kept.size !== after.length) throw new SemanticLayerError('invalid_definition', '同一个已有选项不能对应多个名称');
         const removed = property.options.filter(option => !kept.has(option.id));
         const removedIds = new Set(removed.map(option => option.id));
         const at = now();
         writeOptions(property.id, property.valueType, after);
-        const values: ValueBefore[] = [];
+        const values: ObjectValueChange[] = [];
         if (removedIds.size) {
           for (const row of valuedWith.all(property.id)) {
             const before = (JSON.parse(row.property_values) as Values)[property.id];
             if (before === undefined) continue;
             const list = Array.isArray(before) ? before : [before];
             if (!list.some(id => typeof id === 'string' && removedIds.has(id))) continue;
-            values.push({ kind: row.object_kind, id: row.object_id, before });
-            const rest = list.filter(id => typeof id === 'string' && !removedIds.has(id));
-            bumpObject(row.object_kind, row.object_id, at, current => {
-              return property.valueType === 'multi_select' && rest.length
-                ? { ...current, [property.id]: rest }
-                : withoutKey(current, property.id);
-            });
+            const next = keepExistingOptions({ ...property, options: after }, before);
+            values.push({ kind: row.object_kind, id: row.object_id, before, after: next ?? null });
+            bumpObject(row.object_kind, row.object_id, at, current => next === undefined
+              ? withoutKey(current, property.id) : { ...current, [property.id]: next });
           }
         }
         const defaults = removedIds.size ? rewriteDefaults(property.id, value => {

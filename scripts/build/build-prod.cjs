@@ -21,6 +21,7 @@ const {
   selectCompatibleNapiArtifact,
 } = require('./functions/production-package-contract.cjs');
 const { prunePackagedNodeModules } = require('./functions/prunePackagedNodeModules.cjs');
+const { unlockDirectoryTreeWritable } = require('./commands/command-runner-compile-cache-utils.cjs');
 
 const rootDir = path.resolve(__dirname, '..', '..');
 
@@ -146,6 +147,9 @@ function execFile(file, fileArgs, cwd = rootDir, options = {}) {
 console.log('\n📦 步骤 1/8: 清理旧的构建目录...');
 if (fs.existsSync(distBuildDir)) {
   try {
+    // 随包 command runner 编译缓存带有只读权限（POSIX 0555/0444）；删除前先恢复写权限。
+    unlockDirectoryTreeWritable(path.join(distBuildDir, 'dist', 'main', 'commands', 'compile-cache'));
+    unlockDirectoryTreeWritable(path.join(distBuildDir, 'dist_electron'));
     fs.rmSync(distBuildDir, { recursive: true, force: true });
     console.log('✅ 清理完成');
   } catch (error) {

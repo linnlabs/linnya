@@ -36,7 +36,6 @@ export interface ToolOutputTextBlobWritableFile {
     position: number,
   ): Promise<{ readonly bytesWritten: number }>;
   truncate(length: number): Promise<void>;
-  sync(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -302,7 +301,9 @@ class FileToolOutputTextBlobWriter implements ToolOutputTextBlobWriter {
         throw new Error('[ToolOutputStore] block index 字节计量不一致');
       }
 
-      await Promise.all([this.bodyFile.sync(), this.indexFile.sync()]);
+      // 持久性级别与 Workspace SQLite（WAL + synchronous = NORMAL）对齐：
+      // 先 close staging 句柄，再按 body -> index -> manifest 顺序原子 hard-link 发布，
+      // 配合读时长度与 SHA-256 校验保障进程崩溃一致，不发出逐文件 F_FULLFSYNC 硬件刷盘屏障。
       await this.closeHandles();
 
       const manifest = this.createManifest({
@@ -329,7 +330,7 @@ class FileToolOutputTextBlobWriter implements ToolOutputTextBlobWriter {
         this.indexFile.truncate(this.indexByteCount),
       ]);
       await this.repairTrailingHighSurrogate();
-      await Promise.all([this.bodyFile.sync(), this.indexFile.sync()]);
+      // 与正常封存保持同一持久性口径：close staging 句柄后按 manifest-last 原子发布，不触发 F_FULLFSYNC。
       await this.closeHandles();
       const bodyPath = path.join(this.stagingDirectory, TOOL_OUTPUT_BODY_FILE_NAME);
       const indexPath = path.join(this.stagingDirectory, TOOL_OUTPUT_INDEX_FILE_NAME);
@@ -424,7 +425,6 @@ class FileToolOutputTextBlobWriter implements ToolOutputTextBlobWriter {
     const manifestFile = await fsp.open(stagingManifestPath, 'wx');
     try {
       await writeFully(manifestFile, manifestBytes, 0);
-      await manifestFile.sync();
     } finally {
       await manifestFile.close();
     }

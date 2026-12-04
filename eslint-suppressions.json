@@ -1645,11 +1645,6 @@
       "count": 1
     }
   },
-  "src/features/transcription/audio-preprocessing/index.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    }
-  },
   "src/features/transcription/audio-preprocessing/vadProcessor.test.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -1662,7 +1657,7 @@
   },
   "src/features/transcription/longAudioTranscriptionService.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 3
+      "count": 2
     }
   },
   "src/features/transcription/routes/transcriptionRouter.ts": {
@@ -1692,7 +1687,7 @@
   },
   "src/infra/task-queue/workers/audio-processing.worker.ts": {
     "@typescript-eslint/no-require-imports": {
-      "count": 2
+      "count": 1
     }
   },
   "src/plugin-sdk/backend/documentTypeBackendHook.ts": {

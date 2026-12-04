@@ -87,13 +87,13 @@
         <StrikethroughIcon class="format-icon" />
       </ToolbarButton>
 
-      <!-- 行内代码按钮（临时替代 InlineCodeIcon；待设计补齐后替换） -->
+      <!-- 行内代码按钮 -->
       <ToolbarButton
         :active="isCodeActive"
         :label="editorMessage('editor.floatingToolbar.inlineCode')"
         @click="toggleInlineCode"
       >
-        <TerminalIcon class="format-icon" />
+        <CodeIcon class="format-icon" />
       </ToolbarButton>
 
       <!-- 链接输入弹出层 -->
@@ -271,16 +271,16 @@ import { computed, nextTick, ref, watch, onBeforeUnmount } from 'vue';
 import {
   BoldIcon,
   ChevronIcon,
+  CodeIcon,
   DeleteIcon,
-  EditIcon,
-  FormatPainterIcon,
   HeadingIcon,
   ItalicIcon,
   LinkIcon,
   LinnyaIcon,
   MoreIcon,
+  SigmaIcon,
   StrikethroughIcon,
-  TerminalIcon,
+  TextClearFormattingIcon,
 } from '@linnya/renderer-ui/icons';
 import InlineTextColorPicker from './InlineTextColorPicker.vue';
 import InlineTextHighlightPicker from './InlineTextHighlightPicker.vue';
@@ -326,9 +326,8 @@ let savedLinkSelection = null;
 
 const showMoreMenu = ref(false);
 const moreFormatOptions = computed(() => [
-  // 临时替代 FormulaIcon / ClearFormatIcon；待设计补齐后替换
-  { value: 'inlineMath', text: editorMessage('editor.floatingToolbar.inlineMath'), iconComponent: EditIcon },
-  { value: 'clearFormat', text: editorMessage('editor.floatingToolbar.clearFormat'), iconComponent: FormatPainterIcon },
+  { value: 'inlineMath', text: editorMessage('editor.floatingToolbar.inlineMath'), iconComponent: SigmaIcon },
+  { value: 'clearFormat', text: editorMessage('editor.floatingToolbar.clearFormat'), iconComponent: TextClearFormattingIcon },
 ]);
 
 const headingOptions = computed(() => readFloatingToolbarHeadingOptions(editorMessage));

@@ -10,7 +10,7 @@
           class="canvas-toolbar-button"
           :label="t('canvas.command.undo')"
           :data-linnya-tooltip="`${t('canvas.command.undo')} (⌘Z)`"
-          :disabled="readonly"
+          :disabled="readonly || !canUndo"
           @click="emit('undo')"
         >
           <UndoIcon />
@@ -19,7 +19,7 @@
           class="canvas-toolbar-button"
           :label="t('canvas.command.redo')"
           :data-linnya-tooltip="`${t('canvas.command.redo')} (⇧⌘Z)`"
-          :disabled="readonly"
+          :disabled="readonly || !canRedo"
           @click="emit('redo')"
         >
           <RedoIcon />
@@ -97,7 +97,16 @@ import { useCanvasSaveStatus } from '../orchestration/useCanvasSaveStatus';
  * 画布顶部命令条，与 Slides 编辑命令条同一组织：撤销重做、插入、画布命令，末尾是保存状态。
  * 缩放与 Slides 一样不在顶部，见 CanvasZoomControls。只发出命令，执行与错误归页面编排。
  */
-const props = defineProps<{ readonly: boolean; saving: boolean; unsaved: boolean }>();
+const props = withDefaults(
+  defineProps<{
+    readonly: boolean;
+    saving: boolean;
+    unsaved: boolean;
+    canUndo?: boolean;
+    canRedo?: boolean;
+  }>(),
+  { canUndo: true, canRedo: true }
+);
 const saveStatus = useCanvasSaveStatus(toRef(props, 'saving'), toRef(props, 'unsaved'));
 const emit = defineEmits<{
   undo: [];

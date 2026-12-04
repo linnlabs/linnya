@@ -9,6 +9,7 @@ import { startCustomCapabilityProtocolServer } from '../../../../src/app-hosts/l
 import { MODEL_CONNECTION_TEST_PDF } from '../../../../src/app-hosts/linnya/application/custom-api-onboarding/definitions/modelConnectionTestDocument.ts';
 import { createStaticBmp } from '../../../../src/features/parsers/testkit/createStaticBmp.ts';
 import { launchInstalledDesktop, until } from './installedDesktopSession.mjs';
+import { verifyWindowsProcessWait } from './verifyWindowsProcessWait.mjs';
 import { verifyWindowsPluginData } from './windowsPluginDataScenario.mjs';
 
 assert.equal(process.platform, 'win32');
@@ -127,6 +128,9 @@ try {
     assert.deepEqual(manifest.signature_evidence, { kind: 'release_unsigned' });
     details.unsignedRuntimeManifest = manifest;
     await writeFile(path.join(evidence, 'unsigned-runtime.json'), json(manifest));
+  });
+  await check('两次 Windows 启动各自隔离，真实父 Agent 在同一轮续等至退出', async () => {
+    details.processWait = await verifyWindowsProcessWait(path.join(unpacked, 'Linnya Knowledge Acceptance.exe'), path.join(root, 'wait'));
   });
   application = await launchInstalledDesktop(
     path.join(unpacked, 'Linnya Knowledge Acceptance.exe'),

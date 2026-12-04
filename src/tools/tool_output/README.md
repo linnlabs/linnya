@@ -45,6 +45,14 @@ host 侧使用独立有界队列把系统 pipe 与可等待的文本 writer 隔�
 Command 控制首行 parser 只解释原 producer 的 observation，不穿透归档预览或续读窗口的安全边界。
 命令状态、handle 和控制能力仍由 Commands 的正式结果与运行时拥有；ToolOutputStore 不从存档正文恢复它们。
 
+## 持久性与崩溃一致性合同
+
+ToolOutputStore 的磁盘持久性级别与 Workspace SQLite（`WAL + synchronous = NORMAL`）保持一致：
+
+- **保证进程崩溃一致（process-crash consistency）**：绝不向 `tool_output_read` 暴露半截或撕裂的正文、索引或 manifest。
+- **发布顺序与原子边界**：正文（`body.utf16le`）和块索引（`body.index`）全部先写入隔离的 `.pending-*` staging 目录并在发布前 `close()`；随后按 `body.utf16le` → `body.index` → `manifest.json` 顺序通过 no-replace 原子 `link` 发布到内容寻址目录，`manifest.json` 永远最后可见；读取时强制校验 manifest schema、`blob_id`、文件字节长度与逐块 SHA-256。
+- **不发出逐文件硬件刷盘屏障**：热路径封存与发布不调用逐文件 `FileHandle.sync()`（在 macOS 上对应 `fcntl(F_FULLFSYNC)`），因为 Workspace SQLite 事务提交与父目录链接本身同样不要求硬件缓存刷盘屏障。进程崩溃或异常断电若残留未发布 `.pending-*` 或缺少 `manifest.json` 的孤儿目录，reader 不会读取它们，启动维护会按规则回收；任何已发布但字节截断或损坏的文件会在读时被长度与 SHA-256 校验拒绝。
+
 ## 维护规则
 
 - 只通过公开 reader 读取 blob，不直接拼接磁盘路径。

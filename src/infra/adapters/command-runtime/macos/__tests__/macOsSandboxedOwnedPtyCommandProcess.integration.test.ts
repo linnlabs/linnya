@@ -2,6 +2,7 @@ import { execFile, spawn } from 'node:child_process';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { performance } from 'node:perf_hooks';
 import { promisify } from 'node:util';
 
 import { SandboxManager } from '@anthropic-ai/sandbox-runtime';
@@ -458,6 +459,223 @@ describe.skipIf(globalThis.process.platform !== 'darwin')(
       } finally {
         reset.mockRestore();
       }
+    });
+
+    it('标准档 PTY 使用 ZDOTDIR 探针时 .zshenv 执行 0 次（沙箱外与沙箱内均不执行）', async () => {
+      const { cwd, adjacent } = await createRunRoot();
+      const zdotdir = path.join(adjacent, 'zdotdir');
+      const outsideProbeLog = path.join(adjacent, 'pty-zshenv-outside.log');
+      await fsp.mkdir(zdotdir, { recursive: true });
+      await fsp.writeFile(
+        path.join(zdotdir, '.zshenv'),
+        [
+          `print -r -- "pid=$$ ppid=$PPID" >> '${outsideProbeLog}' 2>/dev/null || true`,
+          'print -u2 -- "[pty-zshenv-probe] pid=$$ ppid=$PPID"',
+        ].join('\n'),
+        'utf8',
+      );
+      const probeEnv = { ...readHostEnvironment(), ZDOTDIR: zdotdir };
+
+      const zshOwned = await createMacOsSandboxedOwnedPtyCommandProcess({
+        executablePath: '/bin/zsh',
+        argv: ['-f', '-c', 'echo __PTY_ZSH_OK__'],
+        cwd,
+        conversationRoot: cwd,
+        environment: probeEnv,
+        permissionLevel: 'standard',
+        terminalSize: { columns: 80, rows: 24 },
+      });
+      const zshTranscript = observeTranscript(zshOwned.terminal).complete;
+      await expect(zshOwned.rootExit).resolves.toMatchObject({ exitCode: 0 });
+      await expect(zshOwned.treeEmpty).resolves.toEqual({ status: 'succeeded' });
+      const zshText = (await zshTranscript).toString('utf8');
+      expect(zshText).toContain('__PTY_ZSH_OK__');
+      expect(zshText).not.toContain('[pty-zshenv-probe]');
+      await expect(zshOwned.release()).resolves.toEqual({ status: 'succeeded' });
+
+      const nodeOwned = await createMacOsSandboxedOwnedPtyCommandProcess({
+        executablePath: globalThis.process.execPath,
+        argv: ['-e', 'process.stdout.write("__PTY_NODE_OK__")'],
+        cwd,
+        conversationRoot: cwd,
+        environment: probeEnv,
+        permissionLevel: 'standard',
+        terminalSize: { columns: 80, rows: 24 },
+      });
+      const nodeTranscript = observeTranscript(nodeOwned.terminal).complete;
+      await expect(nodeOwned.rootExit).resolves.toMatchObject({ exitCode: 0 });
+      await expect(nodeOwned.treeEmpty).resolves.toEqual({ status: 'succeeded' });
+      const nodeText = (await nodeTranscript).toString('utf8');
+      expect(nodeText).toContain('__PTY_NODE_OK__');
+      expect(nodeText).not.toContain('[pty-zshenv-probe]');
+      await expect(nodeOwned.release()).resolves.toEqual({ status: 'succeeded' });
+      await expect(fsp.stat(outsideProbeLog)).rejects.toMatchObject({ code: 'ENOENT' });
+    });
+
+    it('标准档 PTY 拒绝越界写入返回 EPERM，并在删除 .linnya-tmp 后自动重建', async () => {
+      const { cwd, adjacent } = await createRunRoot();
+      const insideFile = path.join(cwd, 'pty-inside.txt');
+      const outsideFile = path.join(adjacent, 'pty-outside.txt');
+      const result = await runNode({
+        cwd,
+        conversationRoot: cwd,
+        permissionLevel: 'standard',
+        script: `
+          const fs = require('node:fs');
+          fs.writeFileSync(process.argv[1], 'inside-ok');
+          let outsideCode = 'NONE';
+          try { fs.writeFileSync(process.argv[2], 'blocked'); }
+          catch (err) { outsideCode = err && err.code ? String(err.code) : 'ERR'; }
+          process.stdout.write('__CODE__' + outsideCode + '__END__');
+        `,
+        argv: [insideFile, outsideFile],
+      });
+      expect(result.exitCode).toBe(0);
+      expect(result.transcript).toContain('__CODE__EPERM__END__');
+      await expect(fsp.readFile(insideFile, 'utf8')).resolves.toBe('inside-ok');
+      await expect(fsp.stat(outsideFile)).rejects.toMatchObject({ code: 'ENOENT' });
+
+      await fsp.rm(path.join(cwd, '.linnya-tmp'), { recursive: true, force: true });
+      const owned = await createMacOsSandboxedOwnedPtyCommandProcess({
+        executablePath: '/bin/zsh',
+        argv: ['-f', '-c', "cat <<'EOF'\npty-recreated-tmp\nEOF"],
+        cwd: adjacent,
+        conversationRoot: cwd,
+        environment: readHostEnvironment(),
+        permissionLevel: 'standard',
+        terminalSize: { columns: 80, rows: 24 },
+      });
+      const transcript = observeTranscript(owned.terminal).complete;
+      await expect(owned.rootExit).resolves.toMatchObject({ exitCode: 0 });
+      await expect(owned.treeEmpty).resolves.toEqual({ status: 'succeeded' });
+      expect((await transcript).toString('utf8')).toContain('pty-recreated-tmp');
+      await expect(owned.release()).resolves.toEqual({ status: 'succeeded' });
+      await expect(fsp.readdir(path.join(cwd, '.linnya-tmp'))).resolves.toEqual([]);
+    });
+
+    it('PTY 正常退出时通过 watchdog PID 快速收口，不空等 0.4 秒宽限期', async () => {
+      const { cwd } = await createRunRoot();
+      const owned = await createMacOsSandboxedOwnedPtyCommandProcess({
+        executablePath: '/bin/zsh',
+        argv: ['-f', '-c', 'echo hi'],
+        cwd,
+        conversationRoot: cwd,
+        environment: readHostEnvironment(),
+        permissionLevel: 'standard',
+        terminalSize: { columns: 80, rows: 24 },
+      });
+      const transcript = observeTranscript(owned.terminal).complete;
+      await expect(owned.rootExit).resolves.toMatchObject({ exitCode: 0 });
+      const exitedAt = performance.now();
+      await expect(owned.treeEmpty).resolves.toEqual({ status: 'succeeded' });
+      expect(performance.now() - exitedAt).toBeLessThan(300);
+      expect((await transcript).toString('utf8')).toContain('hi');
+      await expect(owned.release()).resolves.toEqual({ status: 'succeeded' });
+    });
+
+    it('运行中取消响应 SIGTERM 的 PTY 命令时快速收口，不再无故多等 0.4 秒', async () => {
+      const { cwd } = await createRunRoot();
+      const owned = await createMacOsSandboxedOwnedPtyCommandProcess({
+        executablePath: '/bin/zsh',
+        argv: ['-f', '-c', 'echo "__LIVE__$$__"; exec /bin/sleep 10'],
+        cwd,
+        conversationRoot: cwd,
+        environment: readHostEnvironment(),
+        permissionLevel: 'standard',
+        terminalSize: { columns: 80, rows: 24 },
+      });
+      const transcript = observeTranscript(owned.terminal);
+      const liveMatch = await transcript.waitFor(/__LIVE__(\d+)__/u);
+      const childPid = Number(liveMatch[1]);
+
+      const cancelStartedAt = performance.now();
+      await expect(owned.stopAndWaitForTreeEmpty()).resolves.toEqual({ status: 'succeeded' });
+      const elapsedMs = performance.now() - cancelStartedAt;
+      expect(elapsedMs).toBeLessThan(300);
+      await expect(processIsAlive(childPid)).resolves.toBe(false);
+      await transcript.complete;
+      await expect(owned.release()).resolves.toEqual({ status: 'succeeded' });
+    });
+
+    it('PTY 下 nohup 后台后代由屏蔽 SIGHUP 的 watchdog 及时回收，不退化到 1.5 秒兜底', async () => {
+      const { cwd } = await createRunRoot();
+      const owned = await createMacOsSandboxedOwnedPtyCommandProcess({
+        executablePath: '/bin/zsh',
+        argv: ['-f', '-c', 'nohup /bin/sleep 5 >/dev/null 2>&1 & echo "__NOHUP__$!__hi__"'],
+        cwd,
+        conversationRoot: cwd,
+        environment: readHostEnvironment(),
+        permissionLevel: 'standard',
+        terminalSize: { columns: 80, rows: 24 },
+      });
+      const transcript = observeTranscript(owned.terminal);
+      const nohupMatch = await transcript.waitFor(/__NOHUP__(\d+)__hi__/u);
+      const bgPid = Number(nohupMatch[1]);
+
+      await expect(owned.rootExit).resolves.toMatchObject({ exitCode: 0 });
+      const exitedAt = performance.now();
+      await expect(owned.treeEmpty).resolves.toEqual({ status: 'succeeded' });
+      const elapsedMs = performance.now() - exitedAt;
+      // 旧实现 SIGHUP 杀死 watchdog 后必等 1500 ms WATCHDOG_TREE_DEADLINE_MS；
+      // 修复后 watchdog 屏蔽 HUP 并在收到 SIGTERM 后立即放行，远低于 1500 ms 且低于 300 ms。
+      expect(elapsedMs).toBeLessThan(300);
+      await expect(processIsAlive(bgPid)).resolves.toBe(false);
+      await transcript.complete;
+      await expect(owned.release()).resolves.toEqual({ status: 'succeeded' });
+    });
+
+    it('PTY 忽略 SIGTERM（含忽略 SIGHUP 的子孙）在宽限期后仍会被 watchdog 经 SIGKILL 强杀', async () => {
+      const { cwd } = await createRunRoot();
+      // 启动一个响应 SIGTERM 的父进程 + 一个同时忽略 SIGTERM 与 SIGHUP 的后代进程：
+      // 父进程收到 SIGTERM 退出后会触发内核 SIGHUP，但后代仍继续存活，
+      // 必须由屏蔽了 TERM/HUP 的 watchdog 在 0.4 秒宽限期满后发 SIGKILL 强杀。
+      const owned = await createMacOsSandboxedOwnedPtyCommandProcess({
+        executablePath: globalThis.process.execPath,
+        argv: [
+          '-e',
+          `
+            const { spawn } = require('node:child_process');
+            const fs = require('node:fs');
+            const path = require('node:path');
+            const root = process.argv[1];
+            const child = spawn(process.execPath, ['-e', \`
+              const fs = require('node:fs');
+              const path = require('node:path');
+              process.on('SIGTERM', () => {});
+              process.on('SIGHUP', () => {});
+              fs.writeFileSync(path.join(process.argv[1], 'stubborn.pid'), String(process.pid));
+              setInterval(() => {}, 1000);
+            \`, root], { stdio: 'ignore' });
+            process.on('SIGTERM', () => {
+              fs.writeFileSync(path.join(root, 'parent.terminated'), 'SIGTERM');
+              process.exit(0);
+            });
+            setInterval(() => {}, 1000);
+          `,
+          cwd,
+        ],
+        cwd,
+        conversationRoot: cwd,
+        environment: readHostEnvironment(),
+        permissionLevel: 'standard',
+        terminalSize: { columns: 80, rows: 24 },
+      });
+      const transcript = observeTranscript(owned.terminal).complete;
+      const stubbornPidPath = path.join(cwd, 'stubborn.pid');
+      await waitForFile(stubbornPidPath);
+      const stubbornPid = Number((await fsp.readFile(stubbornPidPath, 'utf8')).trim());
+
+      const stopStartedAt = performance.now();
+      await expect(owned.stopAndWaitForTreeEmpty()).resolves.toEqual({ status: 'succeeded' });
+      const elapsedMs = performance.now() - stopStartedAt;
+      // 保留 0.4 秒宽限期给正常响应 SIGTERM 的进程，之后再由 watchdog 经 SIGKILL 强杀忽略 TERM 的后代。
+      expect(elapsedMs).toBeGreaterThanOrEqual(350);
+      expect(elapsedMs).toBeLessThan(1_500);
+      await transcript;
+      await expect(owned.release()).resolves.toEqual({ status: 'succeeded' });
+
+      await expect(fsp.readFile(path.join(cwd, 'parent.terminated'), 'utf8')).resolves.toBe('SIGTERM');
+      await expect(processIsAlive(stubbornPid)).resolves.toBe(false);
     });
   },
 );

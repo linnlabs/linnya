@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { MetadataRepository } from '../metadataRepository';
 import type { QdrantRepository } from '../qdrantRepository';
+import { QdrantAdapter } from '../vector-store/QdrantAdapter';
+import { QdrantRepositoryImpl } from '../QdrantRepositoryImpl';
 import { runChunkCollectionStartupMaintenanceOnce } from './startupChunkCollectionMaintenance';
 
 function createMetadataRepositoryStub(): MetadataRepository {
@@ -77,7 +79,7 @@ function createQdrantRepositoryStub(): QdrantRepository {
 }
 
 describe('startupChunkCollectionMaintenance', () => {
-  it('仓储不支持收缩能力时应直接跳过', async () => {
+  it('仓储不支持空集合清理时应直接跳过', async () => {
     const stats = await runChunkCollectionStartupMaintenanceOnce(
       createMetadataRepositoryStub(),
       createQdrantRepositoryStub()
@@ -85,49 +87,40 @@ describe('startupChunkCollectionMaintenance', () => {
 
     expect(stats).toEqual({
       scannedCollections: 0,
-      recreatedCollections: 0,
       deletedEmptyCollections: 0,
       skippedCollections: 0,
       failedCollections: 0,
     });
   });
 
+  it('概要为零时以精确点数为准，仅回收确实为空的集合', async () => {
+    const adapter = new QdrantAdapter({ url: 'http://localhost:6333' });
+    vi.spyOn(adapter, 'collectionExists').mockResolvedValue(true);
+    vi.spyOn(adapter, 'getCollection').mockResolvedValue({ points_count: 0 });
+    vi.spyOn(adapter, 'countPoints').mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+    const remove = vi.spyOn(adapter, 'deleteCollection').mockResolvedValue(undefined);
+    const repository = new QdrantRepositoryImpl(async () => adapter);
+    const result = await runChunkCollectionStartupMaintenanceOnce(createMetadataRepositoryStub(), repository);
+    expect(remove.mock.calls).toEqual([['kb-2']]);
+    expect(result).toMatchObject({ skippedCollections: 1, deletedEmptyCollections: 1 });
+  });
+
   it('应遍历所有知识库并累计统计', async () => {
-    const recreateChunkCollectionIfNeeded = vi
-      .fn()
-      .mockResolvedValueOnce({
-        collectionName: 'default',
-        action: 'recreated',
-        pointsCountBefore: 100,
-        segmentsCountBefore: 6,
-        configuredTargetSegmentCountBefore: 1,
-        targetSegmentCount: 1,
-        restoredPointsCount: 100,
-      })
-      .mockResolvedValueOnce({
-        collectionName: 'kb-2',
-        action: 'deleted_empty',
-        pointsCountBefore: 0,
-        segmentsCountBefore: 4,
-        configuredTargetSegmentCountBefore: 1,
-        targetSegmentCount: 1,
-        restoredPointsCount: 0,
-      });
+    const deleteChunkCollectionIfEmpty = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
 
     const stats = await runChunkCollectionStartupMaintenanceOnce(
       createMetadataRepositoryStub(),
       {
         ...createQdrantRepositoryStub(),
-        recreateChunkCollectionIfNeeded,
+        deleteChunkCollectionIfEmpty,
       }
     );
 
-    expect(recreateChunkCollectionIfNeeded).toHaveBeenCalledTimes(2);
+    expect(deleteChunkCollectionIfEmpty).toHaveBeenCalledTimes(2);
     expect(stats).toEqual({
       scannedCollections: 2,
-      recreatedCollections: 1,
       deletedEmptyCollections: 1,
-      skippedCollections: 0,
+      skippedCollections: 1,
       failedCollections: 0,
     });
   });

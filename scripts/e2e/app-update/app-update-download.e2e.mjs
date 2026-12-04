@@ -70,6 +70,7 @@ async function main() {
     assert.equal(result.pendingInstallAfterReady, '0.2.0');
     assert.deepEqual(result.corruptState, { status: 'failed', failure: { kind: 'integrity', retryAt: null } });
     assert.equal(result.cancelState, 'available');
+    assert.deepEqual(result.overlap, { requests: ['0.5.0', '0.5.0'], readyVersion: '0.5.0', pendingInstall: '0.5.0' });
     process.stdout.write(`${JSON.stringify({ ...result, electronExitCode: run.code }, null, 2)}\n`);
   } finally {
     await isolated.cleanup();

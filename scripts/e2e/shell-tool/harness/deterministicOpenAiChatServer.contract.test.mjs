@@ -13,16 +13,13 @@ const PROCESS_CALL_ID = 'call-process';
 const servers = [];
 
 function commandToolResult() {
-  return JSON.stringify({
-    data: { status: 'running' },
-    observation: `command_control: ${JSON.stringify({
-      protocol_version: 1,
-      kind: 'shell_model_control',
-      status: 'running',
-      process_handle: PROCESS_HANDLE,
-      next_cursor: 17,
-    })}\n\noutput:\nstarted`,
-  });
+  return `command_control: ${JSON.stringify({
+    protocol_version: 1,
+    kind: 'shell_model_control',
+    status: 'running',
+    process_handle: PROCESS_HANDLE,
+    next_cursor: 17,
+  })}\n\noutput:\nstarted`;
 }
 
 function inferenceRoute(apiBase) {
@@ -204,6 +201,41 @@ describe('deterministic OpenAI-compatible full App harness', () => {
     expect(observationJson).not.toMatch(
       /SENSITIVE_USER_PROMPT|fixture-long-command|command_process_|contract-secret|started|流程完成/,
     );
+  });
+
+  it('同一会话按最新 process 游标续等，拒绝旧包装和超出预算的等待', async () => {
+    const completion = { kind: 'assistant_text', id: 'done', content: 'finished',
+      afterProcess: { sourceToolCallId: SHELL_CALL_ID, maxWaits: 2, waitTimeoutMs: 2000 } };
+    const server = await startDeterministicOpenAiChatServer({ sessions: { normal: [completion], limited: [completion] } });
+    servers.push(server);
+    const control = (fields) => `command_control: ${JSON.stringify({ protocol_version: 1, kind: 'process_model_control', process_handle: PROCESS_HANDLE, ...fields })}`;
+    const post = (id, call, content) => fetch(`${server.apiBaseFor(id)}/chat/completions`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ stream: true, model: 'm', tools: [], messages: [{ role: 'tool', tool_call_id: call, content }] }),
+    });
+    for (const id of ['normal', 'limited']) {
+      const old = await post(id, SHELL_CALL_ID, JSON.stringify({ observation: commandToolResult() }));
+      expect(old.status).toBe(400);
+      expect(await old.json()).toEqual({ error: { code: 'missing_command_control' } });
+      for (const [index, text, cursor] of [[1, commandToolResult(), 17], [2, control({ status: 'running', next_cursor: 29 }), 29]]) {
+        const previous = index === 1 ? SHELL_CALL_ID : 'done-wait-1';
+        const call = collectToolCall(await invokeCapability(server.apiBaseFor(id), [
+          { role: 'user', content: [{ type: 'text', text: 'Wait for the sample.' }] },
+          { role: 'assistant', parts: [{ type: 'tool_call', call: { id: previous, name: index === 1 ? 'shell' : 'process', arguments: {} } }] },
+          { role: 'tool', tool_call_id: previous, content: [{ type: 'text', text }] },
+        ], `wait-${index}`));
+        expect(call).toEqual({ id: `done-wait-${index}`, name: 'process', arguments: {
+          process_handle: PROCESS_HANDLE, action: { type: 'wait', cursor, wait_timeout_ms: 2000 },
+        } });
+      }
+    }
+    const exceeded = await post('limited', 'done-wait-2', control({ status: 'running', next_cursor: 31 }));
+    expect(exceeded.status).toBe(400);
+    expect(await exceeded.json()).toEqual({ error: { code: 'process_wait_limit' } });
+    const completed = control({ status: 'completed', terminal: { outcome: 'exited', exitCode: 0, signal: null } });
+    const final = await post('normal', 'done-wait-2', completed);
+    expect(final.status).toBe(200);
+    expect(await final.text()).toContain('finished');
   });
 
   it('拒绝超限请求且错误响应不回显正文', async () => {

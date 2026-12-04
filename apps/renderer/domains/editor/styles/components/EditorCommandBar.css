@@ -73,13 +73,6 @@
   color: var(--color-text-primary);
 }
 
-.editor-command-bar-toggle__glyph {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: 0.01em;
-  line-height: 1;
-}
-
 /* 变形表面：由 useCommandBarDockMorph 临时插入文档区，位置和尺寸全部由动画给出。 */
 .command-bar-dock-morph {
   position: absolute;

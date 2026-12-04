@@ -12,14 +12,28 @@
 runner-runtime/
 ├── definitions/
 │   ├── disposablePipeCommandPreparedRuntime.ts
-│   └── disposablePtyCommandPreparedRuntime.ts
+│   ├── disposablePtyCommandPreparedRuntime.ts
+│   └── prewarmedCommandRunnerProcessPort.ts
 ├── orchestration/
 │   ├── createDisposablePipeCommandPreparedRuntime.ts
-│   └── createDisposablePtyCommandPreparedRuntime.ts
-└── shared/disposableRunnerHostLifecycle.ts
+│   ├── createDisposablePtyCommandPreparedRuntime.ts
+│   └── createPrewarmedCommandRunnerProcessPort.ts
+└── shared/
+    ├── disposableRunnerHostLifecycle.ts
+    └── singleSlotWarmCarrier.ts
 ```
 
-主线是 `prepare → start → observe → request stop → close → release`。prepare 阶段只能建立内存合同和身份，不得打开平台进程或监听长期资源。
+主线是 `prepare → start → observe → request stop → close → release`。prepare 阶段只能建立内存合同和身份，不得打开业务子进程或发送命令请求；`createPrewarmedCommandRunnerProcessPort` 可在装饰器内维护至多 1 个仅含宿主级静态事实的空白 runner 载体，领取时才切换 handlers 并由 `startRunner()` 起算握手期限。
+
+### 2.1 单槽空白预热装饰器
+
+`createPrewarmedCommandRunnerProcessPort(inner)` 对 `disposableRunnerHostLifecycle` 零侵入：
+
+- 备用载体在 `fork` 时挂载中继 handlers，`claim` 时再切换为真实命令 handlers；未领取期间任何消息/退出/断连均直接退役，不透传给后续命令。
+- 预热载体收到单次内部 `command_runner_ready` 帧后转入 `ready` 并启动空闲退役定时（默认 120s）；超时未 `ready`（默认 10s）直接退役且不循环拉起。无论在 `ready` 前还是 `booting` 领取后到达，池子均消费该内部帧，绝不进入 `acceptMessage`。
+- 空闲期持续排空 `stderr`（限长旁路观察或丢弃），避免写满管道或污染下一条命令。
+- 严格不可重发边界：仅在调用 `send(startRequest)` 之前确认备用载体死亡时回退现场冷 `fork`；一旦发起 `send`，载体死亡必须失败本次执行，绝不重发。
+- 支持 `warmUp()`（如流式输出 `shell` 工具调用时提前触发）、领取后可配置补位（默认 `on_claim`），以及 `dispose()` 在关机时退役并等待全部备用载体退出。
 
 ## 3. 身份和消息
 

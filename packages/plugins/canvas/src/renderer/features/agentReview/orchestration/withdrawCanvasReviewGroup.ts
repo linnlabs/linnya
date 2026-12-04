@@ -17,5 +17,6 @@ export async function withdrawCanvasReviewGroup(input: CanvasReviewWithdrawalInp
     send: () => port.withdraw(request),
     accept: result => session.synchronize(result.commit.sequence),
   });
+  if (result.commit.results.some(item => item.status === 'applied')) session.recordUndoableCommit();
   state.withdrawn(projectCanvasWithdrawalSummary(result.commit, elements, group));
 }

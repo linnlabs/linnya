@@ -91,7 +91,7 @@ async function runKnowledgeBaseMaintenance(
         knowledgeBase.activity
       );
       logger.info(
-        `chunk collection 启动维护汇总: scanned=${chunkStats.scannedCollections}, recreated=${chunkStats.recreatedCollections}, deletedEmpty=${chunkStats.deletedEmptyCollections}, skipped=${chunkStats.skippedCollections}, failed=${chunkStats.failedCollections}`
+        `chunk collection 启动维护汇总: scanned=${chunkStats.scannedCollections}, deletedEmpty=${chunkStats.deletedEmptyCollections}, skipped=${chunkStats.skippedCollections}, failed=${chunkStats.failedCollections}`
       );
     } catch (e) {
       if (signal.aborted) return;

@@ -23,7 +23,7 @@ import type {
 import type {
   ConversationLifecycleGate,
 } from '../definitions/conversationLifecycleGate';
-import { executeConversationDirectoryCleanupJob } from './executeConversationDirectoryCleanupJob';
+import { startConversationDirectoryCleanupJob } from './executeConversationDirectoryCleanupJob';
 
 /**
  * lifecycle gate 只保护“事实检查到 job 落盘”。job 成为持久 barrier 后必须立即释放 gate，
@@ -51,7 +51,7 @@ export async function requestConversationDeletion(input: {
     requestedAt: (input.now ?? Date.now)(),
   });
 
-  const job = await input.gate.runExclusive({
+  const execution = await input.gate.runExclusive({
     scope: {
       conversationId: identity.conversationId,
       operation: 'directory_cleanup_job',
@@ -64,26 +64,13 @@ export async function requestConversationDeletion(input: {
       const begun = (await input.jobs.begin(requested)).job;
       // 与 admission 共用同一个 gate：job 先落盘，Commands tombstone 随后同步建立。
       // gate 释放后迟到审批已不能 claim start，但真正收树仍在 gate 外完成。
-      input.activity.beginStopping(identity.conversationId);
-      return begun;
+      return startConversationDirectoryCleanupJob(begun, input);
     },
   });
-  if (!job) {
+  if (!execution) {
     return false;
   }
 
-  // 必须执行 begin 返回的实际 operation；现有 delete 不能被后来的窄请求降级。
-  await executeConversationDirectoryCleanupJob({
-    job,
-    ports: {
-      activity: input.activity,
-      artifacts: input.artifacts,
-      directories: input.directories,
-      approvals: input.approvals,
-      commandCardSettlements: input.commandCardSettlements,
-      facts: input.factsDeletion,
-      jobs: input.jobs,
-    },
-  });
+  await execution.completion;
   return true;
 }

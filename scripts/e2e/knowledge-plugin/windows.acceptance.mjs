@@ -22,9 +22,11 @@ assert.ok(
 const evidence = createEvidence('windows-knowledge-plugin', {
   files: [
     'scripts/e2e/knowledge-plugin/windows.acceptance.mjs',
+    'scripts/e2e/shell-tool/harness/deterministicOpenAiChatServer.mjs',
     ...[
       'prepareWindowsCandidate.mjs',
       'installedDesktopSession.mjs',
+      'verifyWindowsProcessWait.mjs',
       'ntfsAllocation.mjs',
       'windowsPluginDataScenario.mjs',
       'windowsScenario.mjs',

@@ -93,7 +93,7 @@ export function createCanvasSurfaceCommands({
     }),
     escape: async () => {
       const wasEditing = Boolean(editor.state.draft.value || creation.state.draft.value);
-      if (await finish()) {
+      if (await finish(true)) {
         if (!wasEditing) await select([]);
         kernel.canvas.focus();
       }

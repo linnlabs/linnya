@@ -225,24 +225,11 @@ describe('createConversationRouteLifecycle', () => {
       await expect(eventStore.getConversationMetadata(recoveredConversationId)).resolves.toBeNull();
       await expect(cleanupJobs.list()).resolves.toEqual([]);
 
-      expect(commandBegins).toEqual([
-        clearedConversationId,
-        clearedConversationId,
-        requestedConversationId,
-        requestedConversationId,
-        recoveredConversationId,
-        recoveredConversationId,
-      ]);
-      expect(commandStops).toEqual([
-        clearedConversationId,
-        requestedConversationId,
-        recoveredConversationId,
-      ]);
-      expect(flowStops).toEqual([
-        clearedConversationId,
-        requestedConversationId,
-        recoveredConversationId,
-      ]);
+      // 清空、删除和恢复各有一个实际执行者，每次只建立一次停止标记。
+      const cleanedConversations = [clearedConversationId, requestedConversationId, recoveredConversationId];
+      expect(commandBegins).toEqual(cleanedConversations);
+      expect(commandStops).toEqual(cleanedConversations);
+      expect(flowStops).toEqual(cleanedConversations);
       expect(approvalDeletes).toEqual([requestedConversationId, recoveredConversationId]);
       expect(commandForgets).toEqual([requestedConversationId, recoveredConversationId]);
     } finally {

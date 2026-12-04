@@ -24,7 +24,8 @@ export async function publishCommandOutputArtifactManifest(input: {
   try {
     temporaryFile = await input.operations.openExclusive(temporaryPath);
     await writeCommandOutputArtifactFileFully(temporaryFile, bytes, 0, () => undefined);
-    await temporaryFile.sync();
+    // 与 Workspace SQLite（WAL + synchronous = NORMAL）对齐：写满临时文件并 close 后原子 rename，
+    // 保证 reader 永不看到半截 manifest，但不发出逐文件 F_FULLFSYNC 硬件刷盘屏障。
     await temporaryFile.close();
     temporaryFile = undefined;
     await input.operations.rename(temporaryPath, manifestPath);

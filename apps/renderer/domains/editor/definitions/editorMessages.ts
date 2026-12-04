@@ -768,6 +768,7 @@ export type EditorMessageKey =
   | 'editor.chart.editor.tab.source'
   | 'editor.chart.editor.tabsLabel'
   | 'editor.chart.grid.hint'
+  | 'editor.chart.grid.pasteLimit'
   | 'editor.chart.grid.label'
   | 'editor.chart.grid.addRow'
   | 'editor.chart.grid.addSeries'

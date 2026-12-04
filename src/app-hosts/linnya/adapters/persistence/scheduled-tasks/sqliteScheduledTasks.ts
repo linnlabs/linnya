@@ -137,8 +137,9 @@ export function createSqliteScheduledTasks(db: Database.Database): ScheduledTask
     hasLocalOccurrence(taskId, plannedLocal): boolean {
       return db.prepare('SELECT 1 FROM scheduled_task_runs WHERE task_id = ? AND planned_local = ?').get(taskId, plannedLocal) !== undefined;
     },
-    hasCompletedRun(taskId, generation): boolean {
-      return db.prepare(`SELECT 1 FROM scheduled_task_runs WHERE task_id = ? AND schedule_generation = ? AND status = 'completed' LIMIT 1`)
+    hasConsumedOneShot(taskId, generation): boolean {
+      return db.prepare(`SELECT 1 FROM scheduled_task_runs WHERE task_id = ? AND schedule_generation = ? AND
+        (status = 'completed' OR (trigger <> 'manual' AND status = 'skipped' AND reason IS NOT NULL)) LIMIT 1`)
         .get(taskId, generation) !== undefined;
     },
     readRunForConversation(conversationId: string): ScheduledRunRecord | undefined {

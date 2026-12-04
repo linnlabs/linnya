@@ -26,7 +26,7 @@ import type {
 import type {
   ConversationWorkDirectoryClearResult,
 } from '../definitions/conversationCleanupUseCasePort';
-import { executeConversationDirectoryCleanupJob } from './executeConversationDirectoryCleanupJob';
+import { startConversationDirectoryCleanupJob } from './executeConversationDirectoryCleanupJob';
 
 /**
  * 精准清理与删除对话共用同一个持久屏障和活动 owner。区别只由 job operation
@@ -54,7 +54,7 @@ export async function requestConversationWorkDirectoryClear(input: {
     requestedAt: (input.now ?? Date.now)(),
   });
 
-  const job = await input.gate.runExclusive({
+  const execution = await input.gate.runExclusive({
     scope: {
       conversationId: identity.conversationId,
       operation: 'directory_cleanup_job',
@@ -70,24 +70,12 @@ export async function requestConversationWorkDirectoryClear(input: {
         // 会删除聊天事实。原删除 owner 或启动恢复负责继续那份持久任务。
         return 'deletion_in_progress' as const;
       }
-      input.activity.beginStopping(identity.conversationId);
-      return begun;
+      return startConversationDirectoryCleanupJob(begun, input);
     },
   });
-  if (!job) return 'not_found';
-  if (job === 'deletion_in_progress') return job;
+  if (!execution) return 'not_found';
+  if (execution === 'deletion_in_progress') return execution;
 
-  await executeConversationDirectoryCleanupJob({
-    job,
-    ports: {
-      activity: input.activity,
-      artifacts: input.artifacts,
-      directories: input.directories,
-      approvals: input.approvals,
-      commandCardSettlements: input.commandCardSettlements,
-      facts: input.factsDeletion,
-      jobs: input.jobs,
-    },
-  });
+  await execution.completion;
   return 'cleared';
 }

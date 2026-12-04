@@ -16,5 +16,4 @@ export * from './orchestration/createConversationCleanupUseCase';
 export * from './orchestration/createConversationLifecycleApplicationScope';
 export * from './orchestration/clearConversationWorkDirectory';
 export * from './orchestration/deleteConversation';
-export * from './orchestration/executeConversationDirectoryCleanupJob';
 export * from './orchestration/recoverPendingConversationCleanupJobs';

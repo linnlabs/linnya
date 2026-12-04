@@ -8,7 +8,7 @@
  */
 
 import { computed, ref, shallowRef, type Ref, type ShallowRef } from 'vue'
-import type { MarkdownChartDiagnostic } from '@app/schemas'
+import { MARKDOWN_CHART_LIMITS, type MarkdownChartDiagnostic } from '@app/schemas'
 import type { EditorMessageResolver } from '../../../definitions/editorMessages'
 import {
   addGridRow,
@@ -44,6 +44,11 @@ export function useChartGridEditing(options: UseChartGridEditingOptions) {
   const initial = options.evaluation.value
   const grid = shallowRef<ChartGridDraft | null>(initial.kind === 'valid' ? chartGridFromSpec(initial.spec) : null)
   const gridIssues = shallowRef<readonly ChartGridIssue[]>([])
+  const rejectedPaste = shallowRef<{ rows: number; series: number } | null>(null)
+  const pasteLimitMessage = computed(() => rejectedPaste.value
+    ? editorMessage('editor.chart.grid.pasteLimit', {
+      ...rejectedPaste.value, maxRows: MARKDOWN_CHART_LIMITS.maxCategories, maxSeries: MARKDOWN_CHART_LIMITS.maxSeries,
+    }) : '')
   /** 表格当前对应的源码文字；源码被直接改过时两者不同，回到表格前要重建。 */
   const syncedText = ref(options.sourceText.value)
 
@@ -52,6 +57,7 @@ export function useChartGridEditing(options: UseChartGridEditingOptions) {
   }
 
   function commit(next: ChartGridDraft): void {
+    rejectedPaste.value = null
     grid.value = next
     const resolution = resolveChartGrid(next)
     if (resolution.kind === 'issues') {
@@ -71,6 +77,7 @@ export function useChartGridEditing(options: UseChartGridEditingOptions) {
   /** 切回表格时调用：源码在源码页签里改过且有效，就按它重建；无效则表格不可用，提示先修源码。 */
   function syncFromSource(): void {
     if (options.sourceText.value === syncedText.value) return
+    rejectedPaste.value = null
     const evaluation = options.evaluation.value
     syncedText.value = options.sourceText.value
     gridIssues.value = []
@@ -129,8 +136,13 @@ export function useChartGridEditing(options: UseChartGridEditingOptions) {
     removeRow: (row: number) => edit(draft => removeGridRow(draft, row)),
     addSeries: () => edit(draft => addGridSeries(draft, newSeriesName(draft.seriesNames.length + 1))),
     removeSeries: (column: number) => edit(draft => removeGridSeries(draft, column)),
-    paste: (at: ChartGridAddress, block: readonly (readonly string[])[]) =>
-      edit(draft => pasteGridBlock(draft, at, block, newSeriesName)),
+    pasteLimitMessage,
+    paste(at: ChartGridAddress, block: readonly (readonly string[])[]) {
+      if (!grid.value) return
+      const result = pasteGridBlock(grid.value, at, block, newSeriesName)
+      if (result.kind === 'tooLarge') rejectedPaste.value = { rows: result.rows, series: result.series }
+      else commit(result.draft)
+    },
     comboSeriesType: (column: number): ComboSeriesType => (grid.value ? readComboSeriesType(grid.value, column) : 'line'),
     setComboSeriesType: (column: number, type: ComboSeriesType) => edit(draft => setComboSeriesType(draft, column, type)),
   }

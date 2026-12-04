@@ -83,9 +83,6 @@ function createNodeFileOperations(): CommandOutputArtifactFileOperations {
           const result = await handle.write(bytes, offset, length, position);
           return { bytesWritten: result.bytesWritten };
         },
-        async sync() {
-          await handle.sync();
-        },
         async close() {
           await handle.close();
         },
@@ -449,17 +446,9 @@ class FileCommandOutputArtifactWriter implements CommandOutputArtifactWriter {
       }
     }
 
+    // 持久性级别与 Workspace SQLite（WAL + synchronous = NORMAL）对齐：
+    // 先关闭所有流句柄，再由 manifest-last 原子 rename 发布，保障进程崩溃一致而不做逐文件 F_FULLFSYNC。
     for (const stream of this.streams) {
-      try {
-        await stream.file.sync();
-      } catch (error) {
-        markStreamFailure(stream, createFailure({
-          error,
-          stage: 'finalize',
-          occurredAtMs: this.now(),
-          lastPersistedOffset: stream.persistedBytes,
-        }));
-      }
       try {
         await stream.file.close();
       } catch (error) {

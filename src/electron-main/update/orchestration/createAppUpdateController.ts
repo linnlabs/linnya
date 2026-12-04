@@ -79,7 +79,8 @@ export function createAppUpdateController(ports: AppUpdateControllerPorts): AppU
 
   let started = false;
   let disposed = false;
-  let checking: Promise<AppUpdateReleaseInfo | null> | undefined;
+  let checking: Promise<AppUpdateCheckResult> | undefined;
+  let cancelQueuedDownload: (() => void) | undefined;
   let checkTimer: unknown;
   let retryTimer: unknown;
   let activeCancellation: AppUpdateCancellation | undefined;
@@ -99,12 +100,12 @@ export function createAppUpdateController(ports: AppUpdateControllerPorts): AppU
   function snapshot(): AppUpdateState {
     return Object.freeze({
       enabled: ports.enabled,
-      status,
+      status: cancelQueuedDownload && version ? 'downloading' : status,
       currentVersion: ports.currentVersion,
       version,
       releaseNotes,
-      progress,
-      failure,
+      progress: cancelQueuedDownload ? null : progress,
+      failure: cancelQueuedDownload ? null : failure,
       installedVersion,
     });
   }
@@ -127,19 +128,21 @@ export function createAppUpdateController(ports: AppUpdateControllerPorts): AppU
     }, delayMs);
   }
 
-  function fetchRelease(): Promise<AppUpdateReleaseInfo | null> {
+  function checkRelease(): Promise<AppUpdateCheckResult> {
     // 后台与手动检查同时发生时共享一次请求，避免 electron-updater 内部状态交错。
-    checking ??= ports.updater.checkForUpdates().finally(() => { checking = undefined; });
+    checking ??= ports.updater.checkForUpdates().then(applyRelease).finally(() => { checking = undefined; });
     return checking;
   }
 
   function applyRelease(release: AppUpdateReleaseInfo | null): AppUpdateCheckResult {
     if (!release || !isNewerReleaseVersion(release.version, ports.currentVersion)) {
-      if (status === 'available') {
+      if (status === 'available' || cancelQueuedDownload) {
         // 更新源撤回了版本：入口消失，不保留已经不存在的提示。
         status = 'idle';
         version = null;
         releaseNotes = null;
+        failure = null;
+        progress = null;
         publish();
       }
       return { kind: 'up-to-date' };
@@ -167,7 +170,7 @@ export function createAppUpdateController(ports: AppUpdateControllerPorts): AppU
   }
 
   function isBusy(): boolean {
-    return status === 'downloading' || status === 'paused' || status === 'installing';
+    return Boolean(cancelQueuedDownload) || status === 'downloading' || status === 'paused' || status === 'installing';
   }
 
   async function runBackgroundCheck(): Promise<void> {
@@ -177,7 +180,7 @@ export function createAppUpdateController(ports: AppUpdateControllerPorts): AppU
       return;
     }
     try {
-      applyRelease(await fetchRelease());
+      await checkRelease();
       scheduleCheck(BACKGROUND_CHECK_INTERVAL_MS);
     } catch (error: unknown) {
       ports.log('后台检查更新失败，稍后重试', { kind: classifyUpdateError(error), error: String(error) });
@@ -237,6 +240,43 @@ export function createAppUpdateController(ports: AppUpdateControllerPorts): AppU
     }
   }
 
+  async function download(): Promise<void> {
+    if (!ports.enabled || cancelQueuedDownload || !version) return;
+    if (status !== 'available' && status !== 'paused' && status !== 'failed') return;
+    if (!ports.isInstallLocationSupported()) {
+      status = 'failed';
+      failure = { kind: 'location', retryAt: null };
+      publish();
+      return;
+    }
+    networkAttempts = status === 'paused' ? networkAttempts : 0;
+    if (checking) {
+      // 原生下载器使用最近一次检查选中的包。在同一份结果应用后再传输，等待期间仍可立即取消。
+      const pendingCheck = checking;
+      return new Promise<void>((resolve, reject) => {
+        const cancel = () => {
+          cancelQueuedDownload = undefined;
+          publish();
+          resolve();
+        };
+        cancelQueuedDownload = cancel;
+        publish();
+        const resume = () => {
+          if (cancelQueuedDownload !== cancel) return;
+          cancelQueuedDownload = undefined;
+          // 检查失败仍可使用此前确认的版本，撤回版本则已由 applyRelease 清除。
+          if (!version) {
+            resolve();
+            return;
+          }
+          startDownload().then(resolve, reject);
+        };
+        void pendingCheck.then(resume, resume);
+      });
+    }
+    await startDownload();
+  }
+
   ports.updater.onDownloadProgress(next => {
     if (status !== 'downloading') return;
     progress = toProgress(next);
@@ -259,7 +299,7 @@ export function createAppUpdateController(ports: AppUpdateControllerPorts): AppU
       if (!ports.enabled) return { kind: 'disabled' };
       if (isBusy()) return { kind: 'busy' };
       try {
-        const result = applyRelease(await fetchRelease());
+        const result = await checkRelease();
         scheduleCheck(BACKGROUND_CHECK_INTERVAL_MS);
         return result;
       } catch (error: unknown) {
@@ -269,21 +309,13 @@ export function createAppUpdateController(ports: AppUpdateControllerPorts): AppU
       }
     },
 
-    async download() {
-      if (!ports.enabled) return;
-      if (status !== 'available' && status !== 'paused' && status !== 'failed') return;
-      if (!version) return;
-      if (!ports.isInstallLocationSupported()) {
-        status = 'failed';
-        failure = { kind: 'location', retryAt: null };
-        publish();
-        return;
-      }
-      networkAttempts = status === 'paused' ? networkAttempts : 0;
-      await startDownload();
-    },
+    download,
 
     cancelDownload() {
+      if (cancelQueuedDownload) {
+        cancelQueuedDownload();
+        return;
+      }
       if (status === 'downloading') {
         // 下载 promise 以取消错误结束，由 startDownload 统一回到 available。
         if (activeCancellation) userCancelled.add(activeCancellation);
@@ -353,6 +385,7 @@ export function createAppUpdateController(ports: AppUpdateControllerPorts): AppU
 
     dispose() {
       disposed = true;
+      cancelQueuedDownload?.();
       clearRetryTimer();
       if (checkTimer !== undefined) ports.timers.clearTimeout(checkTimer);
       checkTimer = undefined;
