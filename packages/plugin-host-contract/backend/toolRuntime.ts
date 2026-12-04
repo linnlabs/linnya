@@ -42,8 +42,8 @@ export interface PluginSqliteTransactionPort<T = void> {
 export interface PluginSqliteDatabasePort {
   prepare(sql: string): PluginSqliteStatementPort;
   exec(sql: string): unknown;
-  /** 与原生同步 SQLite 事务一致，保留回调结果；不接受异步事务回调。 */
-  transaction<T>(fn: () => T): PluginSqliteTransactionPort<T>;
+  /** Workspace 同步连接：写事务用 immediate，多次关联读取用 deferred 共享一个快照。 */
+  transaction<T>(fn: () => T): PluginSqliteTransactionPort<T> & { deferred(): T };
 }
 
 export interface PluginWorkspaceProjectMetadata {

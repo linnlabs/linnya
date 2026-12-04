@@ -12,7 +12,7 @@
 
 版本身份为文档范围内的 canvas-version:sequence。未到恢复点时，列表有一个持久 current 内容对应的 live 元数据项；保存恢复点后仍是同一身份，不因 timer 导致无内容变化的恢复冲突。版本时间是实际内容提交时间，sequence 与版本身份、元素 revision 的职责分开。列表只读元数据列，不读取 BLOB。
 
-`initialize` 首次创建完整基线；既有基线不重复创建。`checkpoint`
+`initialize` 首次创建完整基线；已有基线只查主键，不申请写锁。旧画布首次打开历史面板时在独立写事务内补建基线，随后列表、预览和预算各自读取一个快照。跨类型历史与 Diff 仅读已保留版本，选版、两版正文及其引用投影共享一个读事务。`checkpoint`
 支持可信 snapshot，用于已进入 current 事务的开组前版本与恢复版本。普通恢复点为停手约三十秒、关闭、开新 Agent 组前，连续编辑最长十分钟。迁移调用 reason=migration，当前恢复点即使未变也补完整锚点；当前只实现 canonical
 format 1，不臆造更早格式转换。
 
