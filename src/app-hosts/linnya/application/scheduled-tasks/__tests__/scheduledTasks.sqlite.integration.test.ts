@@ -460,6 +460,47 @@ describe('scheduled tasks with a wall clock and real SQLite', () => {
     await f.tasks.lifecycle.stop();
   });
 
+  it.each(['failed', 'interrupted'] as const)('finishes the consumed one-time schedule when the overlapping trial is %s', async outcome => {
+    const f = fixture();
+    const id = await f.create('trial', { schedule: { kind: 'once', date: '2026-11-01', time: '04:00' } });
+    await f.start();
+    await f.at(4 * HOUR - 60_000);
+    await f.tasks.runNow(id);
+    await f.at(4 * HOUR);
+    expect((await f.tasks.list()).tasks[0].state).toBe('running');
+    f.transition(id, outcome);
+    await f.at(4 * HOUR + 60_000);
+    expect((await f.tasks.list()).tasks[0]).toMatchObject({ state: 'finished', next_run_at: null });
+    await f.at(5 * HOUR);
+    expect(f.store.readRuns(id, 5)).toMatchObject([
+      { trigger: 'schedule', status: 'skipped', reason: 'previous_still_running' },
+      { trigger: 'manual', status: outcome },
+    ]);
+    expect(f.admitted).toEqual(['trial']);
+    await f.tasks.lifecycle.stop();
+  });
+
+  it('settles an older persisted one-time skip on restart without replaying the occurrence', async () => {
+    const f = fixture();
+    const id = await f.create('restart', { schedule: { kind: 'once', date: '2026-11-01', time: '04:00' } });
+    await f.start();
+    await f.at(4 * HOUR - 60_000);
+    await f.tasks.runNow(id);
+    f.transition(id, 'awaiting_approval');
+    await f.at(4 * HOUR);
+    await f.tasks.lifecycle.stop();
+    // 旧版已经写入跳过与中断历史，但仍将这一代计划保存为启用。
+    f.db.prepare('UPDATE scheduled_tasks SET enabled = 1, paused_reason = NULL WHERE id = ?').run(id);
+    const restarted = f.owner();
+    await f.start(restarted);
+    expect((await restarted.list()).tasks[0]).toMatchObject({ state: 'finished', next_run_at: null });
+    expect(f.store.readRuns(id, 5)).toMatchObject([
+      { status: 'skipped', reason: 'previous_awaiting_approval' }, { status: 'interrupted', reason: 'app_quit' },
+    ]);
+    expect(f.admitted).toEqual(['restart']);
+    await restarted.lifecycle.stop();
+  });
+
   it('keeps manual runs available with the development scheduler disabled and ignores paused time', async () => {
     const f = fixture();
     const id = await f.create('manual');

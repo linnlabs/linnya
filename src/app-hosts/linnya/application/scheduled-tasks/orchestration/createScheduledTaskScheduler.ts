@@ -204,8 +204,8 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
           continue;
         }
         if (!task.enabled) continue;
-        // 异常期间手动完成的一次性任务等时钟可信后再停用。
-        if (task.schedule.kind === 'once' && store.hasCompletedRun(task.id, task.schedule_generation)) {
+        // 可信时钟下也要结算已有历史：异常时钟期间的完成，或旧版本漏结算的计划跳过。
+        if (task.schedule.kind === 'once' && store.hasConsumedOneShot(task.id, task.schedule_generation)) {
           store.write({ ...task, enabled: false, paused_reason: 'one_shot_done', revision: task.revision + 1, updated_at: now });
           discardAutomaticQueue(task.id);
           changed = true;
@@ -230,14 +230,13 @@ export function createScheduledTaskScheduler(ports: ScheduledTaskPorts) {
           if (enqueue(task, candidate)) {
             changed = true;
             if (candidate.status === 'queued' && candidate.trigger === 'catch_up') catchUpCount++;
+            // 跳过记录已消耗唯一的计划时刻。占用该时刻的手动运行仍按自己的结果收尾。
+            if (task.schedule.kind === 'once' && candidate.status === 'skipped') {
+              store.write({ ...task, enabled: false, paused_reason: 'one_shot_done', revision: task.revision + 1, updated_at: now });
+            }
           }
         }
         if (now > task.checked_through_at) {
-          if (task.schedule.kind === 'once' && candidates.length > 0 && !active
-            && !store.pendingRuns().some(run => run.task_id === task.id)) {
-            store.write({ ...task, enabled: false, paused_reason: 'one_shot_done', revision: task.revision + 1, updated_at: now });
-            changed = true;
-          }
           store.writeCheck(task.id, now, timezone.name, offset);
         }
       }
