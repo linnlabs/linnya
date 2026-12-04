@@ -25,8 +25,8 @@
       :aria-label="lane.name"
     >
       <p class="project-overview-board__head">
-        <component
-          :is="STAGE_ICONS[laneStage(lane, laneIndex)]"
+        <ProgressCircleIcon
+          :progress="STAGE_PROGRESS[laneStage(lane, laneIndex)]"
           class="project-overview-board__stage-icon"
           :class="`project-overview-board__stage-icon--${laneStage(lane, laneIndex)}`"
         />
@@ -125,7 +125,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { ProjectOverviewField } from '@app/schemas';
 import {
   CustomSelect,
@@ -136,7 +136,7 @@ import {
   useTimer,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
-import { CheckmarkIcon, ClockIcon, EllipseIcon, MoreIcon } from '@linnya/renderer-ui/icons';
+import { MoreIcon, ProgressCircleIcon } from '@linnya/renderer-ui/icons';
 import { useWorkspaceLocalization } from '@/domains/workspace/ui/useWorkspaceLocalization';
 import type { ProjectOverviewRow } from '../definitions/projectOverview';
 import {
@@ -162,11 +162,12 @@ const emit = defineEmits<{
 
 const { workspaceMessage } = useWorkspaceLocalization();
 
-const STAGE_ICONS: Readonly<Record<BoardLaneStage, Component>> = {
-  unset: EllipseIcon,
-  todo: EllipseIcon,
-  'in-progress': ClockIcon,
-  done: CheckmarkIcon,
+// 未设置与未开始同为空圈，两者靠列头样式的颜色区分。
+const STAGE_PROGRESS: Readonly<Record<BoardLaneStage, 'empty' | 'half' | 'complete'>> = {
+  unset: 'empty',
+  todo: 'empty',
+  'in-progress': 'half',
+  done: 'complete',
 };
 
 const selectableLanesCount = computed(() => props.lanes.filter(lane => lane.key !== null).length);

@@ -1,13 +1,13 @@
 import {
   BookIcon,
   BulletListIcon,
-  EditIcon,
+  DividerIcon,
   HeadingIcon,
   ImageIcon,
   LinnyaIcon,
   NumberedListIcon,
   QuoteIcon,
-  SubtractIcon,
+  SigmaIcon,
   TableIcon,
   TerminalIcon,
 } from '@linnya/renderer-ui/icons'
@@ -42,8 +42,7 @@ export function createSlashMenuItems(editorMessage) {
     { id: 'codeBlock', title: editorMessage('editor.slash.item.codeBlock'), iconComponent: TerminalIcon, shortcut: '```', aliases: ['代码块', 'code'], group: convertToGroup, command: ({ editor, range }) => editor.chain().focus().deleteRange(range).setCodeBlock().run() },
     {
       id: 'latexBlock', title: editorMessage('editor.slash.item.latexBlock'),
-      // 临时替代 FormulaIcon；待设计补齐后替换
-      iconComponent: EditIcon,
+      iconComponent: SigmaIcon,
       shortcut: '$$',
       aliases: ['LaTeX 公式', 'latex'],
       group: convertToGroup,
@@ -55,8 +54,7 @@ export function createSlashMenuItems(editorMessage) {
     },
     {
       id: 'horizontalRule', title: editorMessage('editor.slash.item.horizontalRule'),
-      // 临时替代 DividerIcon；待设计补齐后替换
-      iconComponent: SubtractIcon,
+      iconComponent: DividerIcon,
       shortcut: '---',
       aliases: ['水平分割线', 'divider', 'hr'],
       group: convertToGroup,

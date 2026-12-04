@@ -2,6 +2,12 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.24.0 - 2026-12-04
+
+- 新增图标 `CodeIcon`（行内代码）、`SigmaIcon`（求和符号，用于公式）、`TextClearFormattingIcon`（清除格式）、`DividerIcon`（分割线）、`ConvertIcon`（转换为）、`TextWrapIcon`（自动换行）、`AutoFitWidthIcon`（适应宽度）、`TextFontIcon`（Aa）。母版都在设计库，规格与既有图标相同。
+- 新增图标 `ProgressCircleIcon`，必填属性 `progress: 'empty' | 'half' | 'complete'`：空圈、圈内半块饼、实心圆盘加镂空对勾，用于表示未开始、进行中、已完成。
+- 现有 `^3.0.0` 插件保持兼容，无需改动。
+
 ## 3.23.1 - 2026-12-03
 
 - `CustomSelect` 收起后只在焦点丢失（随被移除的选项落回页面）时才把焦点还给触发器。选项动作已把焦点交给菜单外的元素（就地改名框、弹出的输入框、对话框）时不再抢回来。此前手动模式在下一个宏任务才关闭并归还焦点，调用方只能用定时器把自己的聚焦排在它后面，否则改名框一失焦就提交。
