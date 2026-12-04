@@ -609,6 +609,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
         const keys = after.map(option => option.name.normalize('NFKC').toLowerCase());
         if (new Set(keys).size !== keys.length) throw new SemanticLayerError('invalid_definition', '选项名重复');
         const kept = new Set(after.map(option => option.id));
+        if (kept.size !== after.length) throw new SemanticLayerError('invalid_definition', '同一个已有选项不能对应多个名称');
         const removed = property.options.filter(option => !kept.has(option.id));
         const removedIds = new Set(removed.map(option => option.id));
         const at = now();

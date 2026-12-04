@@ -67,6 +67,21 @@ async function defineReading(run: ReturnType<typeof setup>['run']) {
 }
 
 describe('linnya schema / props / query / links', () => {
+  it('选项不能由一个旧身份改成两个名称', async () => {
+    const { run } = setup();
+    await run(['schema', 'add-field', '状态', '--type', 'select', '--option', '草稿,完成']);
+    await run(['schema', 'add-tag', '任务', '--field', '状态']);
+    await run(['props', 'tag', 'workspace:/论文/Attention', '--tag', '任务', '--rev', '0']);
+    await run(['props', 'set', 'workspace:/论文/Attention', '状态=草稿', '--rev', '1']);
+    const edit = ['schema', 'set-options', '状态', '--option', '草稿=甲,草稿=乙,完成'];
+    for (const args of [edit, [...edit, '--yes']]) {
+      expect(await run(args)).toMatchObject({ exitCode: 1, stderr: expect.stringContaining('invalid_definition') });
+    }
+    expect((await run(['schema'])).stdout).toContain('草稿 / 完成');
+    const found = await run(['query', '--where', '状态=草稿', '--json']);
+    expect(JSON.parse(found.stdout)).toMatchObject({ total: 1, rows: [{ values: { 状态: '草稿' } }] });
+  });
+
   it('schema 列出定义；相近名称被拒并给出复用提示', async () => {
     const { run } = setup();
     await defineReading(run);
