@@ -9,6 +9,21 @@ import type {
 import { canvasFitCamera } from '../kernel/navigation';
 import { canvasRevealCardCamera } from '../functions/canvasRevealCardCamera';
 import { canvasFocusCardIds } from '../functions/canvasFocusCardIds';
+
+function zoomCameraAroundCenter(
+  camera: { readonly x: number; readonly y: number; readonly zoom: number },
+  value: number,
+  width: number,
+  height: number
+) {
+  const zoom = Math.max(0.02, Math.min(4, value));
+  if (width <= 0 || height <= 0 || camera.zoom <= 0) return { ...camera, zoom };
+  const cx = width / 2,
+    cy = height / 2,
+    scale = zoom / camera.zoom;
+  return { x: cx - (cx - camera.x) * scale, y: cy - (cy - camera.y) * scale, zoom };
+}
+
 export function createCanvasViewportCommands(options: CanvasViewportCommandsOptions) {
   const update = () => {
     options.setCamera(options.kernel.readCamera());
@@ -87,7 +102,10 @@ export function createCanvasViewportCommands(options: CanvasViewportCommandsOpti
       update();
     },
     zoom(value: number) {
-      options.kernel.setCamera({ ...options.kernel.readCamera(), zoom: value });
+      const { clientWidth, clientHeight } = options.kernel.canvas;
+      options.kernel.setCamera(
+        zoomCameraAroundCenter(options.kernel.readCamera(), value, clientWidth, clientHeight)
+      );
       update();
     },
     fit(onlySelected = false) {

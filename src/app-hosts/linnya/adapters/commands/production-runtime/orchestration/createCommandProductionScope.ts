@@ -38,6 +38,11 @@ import {
   createLocalCommandExecutionOwner,
 } from '../../process-owner';
 import {
+  createPrewarmedCommandRunnerProcessPort,
+  type CommandRunnerPrewarmMetricsSnapshot,
+  type PrewarmedCommandRunnerOptions,
+} from '../../runner-runtime';
+import {
   createShellCommandRuntimeBackend,
   createShellToolRuntime,
 } from '../../shell-runtime';
@@ -67,6 +72,18 @@ const COMMAND_TEXT_PROJECTION_LIMITS = Object.freeze({
   maxLinesPerStream: 500,
 });
 const logger = getLogger('CommandProductionScope');
+const DISABLED_RUNNER_PREWARM_METRICS: CommandRunnerPrewarmMetricsSnapshot = Object.freeze({
+  warmHits: 0,
+  bootingHits: 0,
+  misses: 0,
+  retiredUnused: 0,
+  retiredStartupTimeout: 0,
+  retiredIdleTimeout: 0,
+  retiredUnclaimedDeath: 0,
+  retiredOnDispose: 0,
+  warmUpTriggers: 0,
+  slotState: 'disposed',
+});
 
 /**
  * App Host 的唯一命令组合根。这里汇合业务 owner、runner、artifact、审批和展示 port；
@@ -83,6 +100,11 @@ export async function createCommandProductionScope(input: {
   readonly constructionPolicy: CommandConstructionPolicy;
   readonly runtimeFacts: CommandRuntimeFacts;
   readonly runnerProcess: CommandRunnerProcessPort;
+  /**
+   * 一次性命令 runner 的单槽空白预热配置。默认开启（空闲 120s 退役、启动期限 10s、领取时补位）；
+   * 传 `false` 可显式关闭用于冷启动对照。
+   */
+  readonly runnerPrewarm?: PrewarmedCommandRunnerOptions | false;
   readonly artifactStorageRoot: string;
   resolveToolOutputBlobsDirectory(scope: {
     readonly conversationId: string;
@@ -223,10 +245,13 @@ export async function createCommandProductionScope(input: {
       },
     },
   });
+  const prewarmedRunner = input.runnerPrewarm === false
+    ? undefined
+    : createPrewarmedCommandRunnerProcessPort(input.runnerProcess, input.runnerPrewarm);
   const backend = createShellCommandRuntimeBackend({
     owner,
     executionScopes: pluginCliBridge,
-    runnerProcess: input.runnerProcess,
+    runnerProcess: prewarmedRunner ?? input.runnerProcess,
     artifactPort,
     launchRuntimeContext: {
       shell: input.runtimeFacts.shell,
@@ -302,6 +327,7 @@ export async function createCommandProductionScope(input: {
       audit: commandExecutionAudit,
     });
   } catch (error: unknown) {
+    await prewarmedRunner?.dispose();
     await pluginCliBridge.closeAndWait();
     await owner.endAndWait();
     throw error;
@@ -322,6 +348,12 @@ export async function createCommandProductionScope(input: {
         input.presentationHost.deleteConversationSettlements(conversationId)
       ),
     },
+    warmUpRunner() {
+      prewarmedRunner?.warmUp();
+    },
+    readRunnerPrewarmMetrics() {
+      return prewarmedRunner ? prewarmedRunner.readMetrics() : DISABLED_RUNNER_PREWARM_METRICS;
+    },
     hasExecutingCommands() {
       const snapshot = owner.readActivitySnapshot();
       // reserved 包含尚待用户审批的 proposal，terminal replay 已不持有系统资源；只有以下三态
@@ -331,11 +363,14 @@ export async function createCommandProductionScope(input: {
     endOwnerAndWait() {
       if (endingPromise) return endingPromise;
       input.approvalHost.endOwner();
+      // 立即关闭预热补位并与活动命令并行退役空闲载体，避免关机阶段再拉起新进程。
+      const prewarmDisposal = prewarmedRunner?.dispose() ?? Promise.resolve();
       endingPromise = owner.endAndWait()
         .then(() => pluginCliBridge.closeAndWait())
         .then(() => input.presentationHost.drainProtectedInputs())
         .then(() => commandExecutionAudit.drain())
-        .then(() => input.presentationHost.endAndDrain());
+        .then(() => input.presentationHost.endAndDrain())
+        .finally(() => prewarmDisposal);
       return endingPromise;
     },
   });

@@ -17,11 +17,11 @@ export function canvasTextHasContent(content: CanvasTextDocument): boolean {
     Boolean(node.content?.some(meaningful));
   return content.content.some(meaningful);
 }
-/** 新卡朝向来源的边中点落在松手处；不向模型/持久层暴露临时卡片身份。 */
+/** 新卡朝向来源的边中点落在松手处；初始高度与空卡最小自动高度一致，避免首帧闪大再塌缩。 */
 export function canvasTextCreationRectangle(
   point: CanvasPoint,
   from: CanvasEndpoint | null,
-  height = 180
+  height = 64
 ): CanvasRectangle {
   const width = 280;
   const side = from?.kind === 'card' ? from.side : 'auto';

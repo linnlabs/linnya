@@ -59,7 +59,7 @@
         class="wrap-button"
         @click="toggleWordWrap"
       >
-        <TextAlignIcon alignment="left" />
+        <TextWrapIcon />
       </IconButton>
       <IconButton
         :label="isCollapsed ? editorMessage('editor.codeBlock.action.expand') : editorMessage('editor.codeBlock.action.collapse')"
@@ -103,7 +103,7 @@
 import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3';
 import { computed, ref, watch, onMounted, onBeforeUnmount, inject } from 'vue';
 import { CustomSelect, IconButton, useTimer } from '@linnya/renderer-ui';
-import { ChevronIcon, CopyIcon, TextAlignIcon } from '@linnya/renderer-ui/icons';
+import { ChevronIcon, CopyIcon, TextWrapIcon } from '@linnya/renderer-ui/icons';
 import { useCurrentBlockActivation } from '../../../ui/composables/useCurrentBlockActivation';
 import {
   dispatchNodeViewRenderVirtualizationKeepAlive,

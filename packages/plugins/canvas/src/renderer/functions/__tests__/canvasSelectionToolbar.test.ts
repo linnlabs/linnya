@@ -43,3 +43,21 @@ it('上方会压住相邻卡片且下方更空时翻到选区下方，两侧都�
   ).toBe('346px');
   expect(canvasSelectionToolbarStyle(bounds, camera, 1000, { obstacles: [] }).top).toBe('346px');
 });
+it('选区完全滚出视口时隐藏浮条，不孤立挂在空白边缘', () => {
+  expect(
+    canvasSelectionToolbarStyle(
+      { x: 1200, y: 100, width: 200, height: 100 },
+      { x: 0, y: 0, zoom: 1 },
+      1000,
+      { viewportHeight: 800 }
+    )
+  ).toEqual({ display: 'none' });
+  expect(
+    canvasSelectionToolbarStyle(
+      { x: 100, y: 900, width: 200, height: 100 },
+      { x: 0, y: 0, zoom: 1 },
+      1000,
+      { viewportHeight: 800 }
+    )
+  ).toEqual({ display: 'none' });
+});

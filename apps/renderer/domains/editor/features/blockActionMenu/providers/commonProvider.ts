@@ -14,6 +14,7 @@ import { TextSelection } from 'prosemirror-state';
 import {
   BulletListIcon,
   CommentAddIcon,
+  ConvertIcon,
   DeleteIcon,
   DuplicateIcon,
   FormatPainterIcon,
@@ -22,7 +23,6 @@ import {
   HistoryIcon,
   NumberedListIcon,
   QuoteIcon,
-  SwapPaneIcon,
   TerminalIcon,
   TextIcon,
 } from '@linnya/renderer-ui/icons';
@@ -557,8 +557,7 @@ export const commonProvider: BlockMenuProvider = {
       {
         id: 'turn-into',
         label: editorMessage('editor.blockMenu.turnInto'),
-        // 临时替代 ConvertBlockIcon；待设计补齐后替换
-        iconComponent: SwapPaneIcon,
+        iconComponent: ConvertIcon,
         visible: isConvertible,
         children: [
           {

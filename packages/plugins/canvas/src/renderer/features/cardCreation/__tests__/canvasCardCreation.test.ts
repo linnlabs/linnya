@@ -4,42 +4,167 @@ import type { DocumentImageAsset } from '@app/schemas';
 import { CanvasCardIdSchema, type CanvasCommitResult } from '@plugin/canvas/shared';
 import { createCanvasDocumentSession, type CanvasDocumentPort } from '../../canvasDocument';
 import { createCanvasCardCreation, type CanvasCardCreationPort } from '..';
-const asset: DocumentImageAsset = { assetId: 'asset', mediaType: 'image/png', byteLength: 3, width: 960, height: 480, displayWidth: 960, displayHeight: 480, sha256: 'a'.repeat(64), dataUri: 'data:image/png;base64,YWJj' };
+const asset: DocumentImageAsset = {
+  assetId: 'asset',
+  mediaType: 'image/png',
+  byteLength: 3,
+  width: 960,
+  height: 480,
+  displayWidth: 960,
+  displayHeight: 480,
+  sha256: 'a'.repeat(64),
+  dataUri: 'data:image/png;base64,YWJj',
+};
 async function fixture() {
-  const commit = vi.fn(async (input: Parameters<CanvasDocumentPort['commit']>[0]): Promise<CanvasCommitResult> => ({ documentId: 'doc', requestId: input.requestId, sequence: 0, results: [], refs: { $image0: CanvasCardIdSchema.parse('c1'), $image1: CanvasCardIdSchema.parse('c2') } }));
-  const document: CanvasDocumentPort = { read: async () => ({ schemaVersion: 1, documentId: 'doc', sequence: 0, elements: [] }), commit, changes: vi.fn(), editing: async () => {}, undo: vi.fn(), close: async () => {}, subscribe: () => () => {} };
-  const session = createCanvasDocumentSession(document); await session.open('doc');
-  const prepareImage = vi.fn(async () => asset), select = vi.fn(async () => {});
+  const commit = vi.fn(
+    async (input: Parameters<CanvasDocumentPort['commit']>[0]): Promise<CanvasCommitResult> => ({
+      documentId: 'doc',
+      requestId: input.requestId,
+      sequence: 0,
+      results: [],
+      refs: { $image0: CanvasCardIdSchema.parse('c1'), $image1: CanvasCardIdSchema.parse('c2') },
+    })
+  );
+  const document: CanvasDocumentPort = {
+    read: async () => ({ schemaVersion: 1, documentId: 'doc', sequence: 0, elements: [] }),
+    commit,
+    changes: vi.fn(),
+    editing: async () => {},
+    undo: vi.fn(),
+    close: async () => {},
+    subscribe: () => () => {},
+  };
+  const session = createCanvasDocumentSession(document);
+  await session.open('doc');
+  const prepareImage = vi.fn(async () => asset),
+    select = vi.fn(async () => {});
   const port: CanvasCardCreationPort = { prepareImage, queryDocuments: async () => [] };
   const creation = createCanvasCardCreation(session, port, () => ({ x: 0, y: 0 }), select);
   return { session, creation, commit, prepareImage, select };
 }
 it('多图准备全部成功后一次提交与选择，任何一张失败不留下半批卡片', async () => {
-  const f = await fixture(), files = [new File(['one'], 'one.png', { type: 'image/png' }), new File(['two'], 'two.png', { type: 'image/png' })];
+  const f = await fixture(),
+    files = [
+      new File(['one'], 'one.png', { type: 'image/png' }),
+      new File(['two'], 'two.png', { type: 'image/png' }),
+    ];
   f.prepareImage.mockRejectedValueOnce(new Error('invalid_image'));
-  await expect(f.creation.importFiles(files)).rejects.toThrow('invalid_image'); expect(f.commit).not.toHaveBeenCalled();
+  await expect(f.creation.importFiles(files)).rejects.toThrow('invalid_image');
+  expect(f.commit).not.toHaveBeenCalled();
   f.prepareImage.mockResolvedValueOnce(asset).mockRejectedValueOnce(new Error('second invalid'));
-  await expect(f.creation.importFiles(files)).rejects.toThrow('second invalid'); expect(f.commit).not.toHaveBeenCalled();
-  await f.creation.importFiles(files, { x: 10, y: 20 }); expect(f.commit).toHaveBeenCalledOnce();
-  expect(f.commit.mock.calls[0]?.[0].operations).toMatchObject([{ op: 'addImage', width: 480, height: 240, x: 10, y: 20 }, { op: 'addImage', x: 34, y: 44 }]);
-  expect(f.select).toHaveBeenCalledWith(['c1', 'c2']); f.creation.dispose(); await f.session.close();
+  await expect(f.creation.importFiles(files)).rejects.toThrow('second invalid');
+  expect(f.commit).not.toHaveBeenCalled();
+  await f.creation.importFiles(files, { x: 10, y: 20 });
+  expect(f.commit).toHaveBeenCalledOnce();
+  expect(f.commit.mock.calls[0]?.[0].operations).toMatchObject([
+    { op: 'addImage', width: 480, height: 240, x: 10, y: 20 },
+    { op: 'addImage', x: 34, y: 44 },
+  ]);
+  expect(f.select).toHaveBeenCalledWith(['c1', 'c2']);
+  f.creation.dispose();
+  await f.session.close();
 });
 it('文档选择器保留打开菜单时的位置，异步选文档不改成视口中心', async () => {
-  const f = await fixture(); await f.creation.showDocuments({ x: 410, y: 220 }); await f.creation.addDocument('target-document');
-  expect(f.commit.mock.calls[0]?.[0].operations).toMatchObject([{ op: 'addDocument', x: 410, y: 220 }]);
-  f.creation.dispose(); await f.session.close();
+  const f = await fixture();
+  await f.creation.showDocuments({ x: 410, y: 220 });
+  await f.creation.addDocument('target-document');
+  expect(f.commit.mock.calls[0]?.[0].operations).toMatchObject([
+    { op: 'addDocument', x: 410, y: 220 },
+  ]);
+  f.creation.dispose();
+  await f.session.close();
 });
 it('旋转照片按显示尺寸建框，编码尺寸和原资产身份保持不变', async () => {
   const f = await fixture();
-  f.prepareImage.mockResolvedValueOnce({ ...asset, mediaType: 'image/jpeg', width: 120, height: 80, displayWidth: 80, displayHeight: 120 });
+  f.prepareImage.mockResolvedValueOnce({
+    ...asset,
+    mediaType: 'image/jpeg',
+    width: 120,
+    height: 80,
+    displayWidth: 80,
+    displayHeight: 120,
+  });
   await f.creation.importFiles([new File(['jpeg'], 'portrait.jpg', { type: 'image/jpeg' })]);
-  expect(f.commit.mock.calls[0]?.[0].operations).toMatchObject([{ op: 'addImage', width: 80, height: 120, data: { assetId: asset.assetId } }]);
-  f.creation.dispose(); await f.session.close();
+  expect(f.commit.mock.calls[0]?.[0].operations).toMatchObject([
+    { op: 'addImage', width: 80, height: 120, data: { assetId: asset.assetId } },
+  ]);
+  f.creation.dispose();
+  await f.session.close();
 });
 it('文档候选不含当前画布自身', async () => {
-  const f = await fixture(), candidate = (documentId: string) => ({ documentId, title: documentId, nodeType: 'document', path: `workspace:/${documentId}`, projectId: 'project' });
-  const creation = createCanvasCardCreation(f.session, { prepareImage: f.prepareImage, queryDocuments: async () => [candidate('doc'), candidate('notes')] }, () => ({ x: 0, y: 0 }), f.select);
+  const f = await fixture(),
+    candidate = (documentId: string) => ({
+      documentId,
+      title: documentId,
+      nodeType: 'document',
+      path: `workspace:/${documentId}`,
+      projectId: 'project',
+    });
+  const creation = createCanvasCardCreation(
+    f.session,
+    {
+      prepareImage: f.prepareImage,
+      queryDocuments: async () => [candidate('doc'), candidate('notes')],
+    },
+    () => ({ x: 0, y: 0 }),
+    f.select
+  );
   await creation.showDocuments();
   expect(creation.picker.candidates.value.map(item => item.documentId)).toEqual(['notes']);
-  creation.dispose(); f.creation.dispose(); await f.session.close();
+  creation.dispose();
+  f.creation.dispose();
+  await f.session.close();
+});
+it('同落点已有卡片时，再次插入文档自动错开偏移避免完全重合覆盖', async () => {
+  const existing = {
+    schemaVersion: 1,
+    id: 'c1',
+    type: 'document',
+    revision: 1,
+    order: 'a0',
+    locked: false,
+    color: 'white',
+    x: 410,
+    y: 220,
+    width: 320,
+    height: 240,
+    parentId: null,
+    createdBy: { kind: 'user', conversationId: null, runId: null },
+    updatedBy: { kind: 'user', conversationId: null, runId: null },
+    createdAt: 0,
+    updatedAt: 0,
+    data: { documentId: 'doc-1' },
+  } as const;
+  const commit = vi.fn(
+    async (input: Parameters<CanvasDocumentPort['commit']>[0]): Promise<CanvasCommitResult> => ({
+      documentId: 'doc',
+      requestId: input.requestId,
+      sequence: 1,
+      results: [{ index: 0, status: 'applied', id: CanvasCardIdSchema.parse('c2'), reason: null }],
+      refs: { $document: CanvasCardIdSchema.parse('c2') },
+    })
+  );
+  const documentPort: CanvasDocumentPort = {
+    read: async () => ({ schemaVersion: 1, documentId: 'doc', sequence: 1, elements: [existing] }),
+    commit,
+    changes: vi.fn(),
+    editing: async () => {},
+    undo: vi.fn(),
+    close: async () => {},
+    subscribe: () => () => {},
+  };
+  const session = createCanvasDocumentSession(documentPort);
+  await session.open('doc');
+  const creation = createCanvasCardCreation(
+    session,
+    { prepareImage: vi.fn(async () => asset), queryDocuments: async () => [] },
+    () => ({ x: 410, y: 220 }),
+    vi.fn(async () => {})
+  );
+  await creation.addDocument('doc-2');
+  expect(commit.mock.calls[0]?.[0].operations).toMatchObject([
+    { op: 'addDocument', x: 438, y: 248 },
+  ]);
+  creation.dispose();
+  await session.close();
 });

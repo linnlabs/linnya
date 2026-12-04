@@ -24,21 +24,29 @@ macOS adapter 为一次命令创建独立进程组，并用系统策略和 owner
 
 owner pipe 是同组 watchdog 的生命线。关闭它（EOF）时 watchdog 对整组发送 TERM，0.4 秒后
 KILL 整组和自己；Utility 崩溃、cancel、timeout 和仍有后代的自然退出都走这条路径。根进程自然
-退出后，owner 先用 `/usr/bin/pgrep -g` 列出组成员：只剩 ready 帧报告的 watchdog 时，说明没有
-需要停止的后代，owner 向 pipe 写一行让 watchdog 直接退出，不空等宽限期；列表含其他成员或无法
-取得完整列表时保持 EOF 路径。解除 watchdog 后组内若意外出现成员，仍由 owner 的 KILL 兜底。
+退出时，owner 在 `exit` 回调当下立即发起单次 `/usr/bin/pgrep -g`（与 stdout/stderr 排空重叠；
+若 `kill(-pgid, 0)` 已返回 `ESRCH` 则直接跳过）列出组成员：只剩 ready 帧报告的 watchdog 时，
+说明没有需要停止的后代，owner 向 pipe 写一行让 watchdog 直接退出，不空等宽限期；列表含其他
+成员或无法取得完整列表时保持 EOF 路径。解除 watchdog 后组内若意外出现成员，仍由 owner 的
+KILL 兜底。
 
 进程组空不等于输出已排空，输出 reader 和 raw/text sink 仍需单独 settlement。
 
 ## 4. SRT/文件边界
 
-SRT/Seatbelt 是 macOS 的强制文件边界，策略创建和 spawn 失败时必须 fail closed。该 adapter 不根据命令字符串猜测路径，也不负责把 Workspace VFS 转成磁盘权限。
+SRT/Seatbelt 是 macOS 的强制文件边界，策略创建和 spawn 失败时必须 fail closed。受限档位按锁定版本的 SRT 策略与 env 增删规则直接以结构化 argv 调用 `/usr/bin/sandbox-exec -p <profile> -- <executable> ...`，不经过外层无 `-f` 的 shell 字符串包装或 `whichSync`。该 adapter 不根据命令字符串猜测路径，也不负责把 Workspace VFS 转成磁盘权限。
 
 权限档、内部数据开关和审批原因由 Commands domain 冻结后传入；平台 adapter 只执行已经决定的 policy。
 
 ## 5. PTY 关系
 
-显式 PTY 使用独立 `createMacOsSandboxedOwnedPtyCommandProcess` 路径，仍复用进程组/owner 的终态合同。PTY listener、Readable、native fd 和 screen parser 必须在 finalize 的 `finally` 中释放，release 失败要可重试或显式报告。PTY wrapper 没有回报 watchdog PID 的 ready 通道，停止时仍只走 EOF 路径，每次收尾包含 0.4 秒宽限。
+显式 PTY 使用独立 `createMacOsSandboxedOwnedPtyCommandProcess` 路径，仍复用进程组/owner 的终态合同。PTY listener、Readable、native fd 和 screen parser 必须在 finalize 的 `finally` 中释放，release 失败要可重试或显式报告。
+
+PTY wrapper 在隔离 stdio 并设置 `trap '' TERM HUP` 后经 `ready.fifo` 回报 `R<watchdog pid>`，主进程确认 ready 帧与 `gate.fifo` 后才 unlink 临时目录并放行用户命令。`trap '' TERM HUP` 防止 PTY 会话首领退出时的内核 `SIGHUP` 提前杀掉 watchdog，从而及时收掉 `nohup` 或忽略 `HUP` 的后台后代而不退化到 1.5 秒兜底。owner FIFO 同时承担控制通道与崩溃生命线：
+
+- 自然退出且组内只剩 watchdog 时，owner 写入 `R` 后关闭通道，watchdog 立即退出；
+- 运行中取消或根退出后仍有后代存活时，owner 保持通道打开并先写入 `T` 让 watchdog 发送 `SIGTERM`，在 0.4 秒宽限期内一旦确认只剩 watchdog 便写入 `R` 立即收口，宽限期满仍有后代存活（如忽略 `SIGTERM`）则写入 `K` 立即 `SIGKILL` 整组；
+- Utility 崩溃（内核关闭 FIFO 触发 EOF）、ready 帧尚未就绪或成员列表不可用时，仍走自主 `TERM -> 0.4 秒 -> KILL` 与 owner `SIGKILL` 兜底路径。
 
 Sandbox evaluator 使用同一个 pipe owner，但 executable 是随包签名的无界面 Node CLI，不是
 Linnya/Electron GUI Main。Node 必须成为独立 PGID root；Utility 被强杀后 owner pipe 关闭，

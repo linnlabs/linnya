@@ -717,6 +717,12 @@ export async function configureRoutes(
         auditPort,
         tokenCalibrationCollector,
         llmInputMaterializer,
+        // 模型开始流式输出 shell 工具调用时提前预热 1 个空白 runner 载体（不带任何请求或会话数据）。
+        onToolCallStart: toolName => {
+          if (toolName === 'shell') {
+            commandProductionScope?.warmUpRunner?.();
+          }
+        },
       })
     );
     executor.registerNode(

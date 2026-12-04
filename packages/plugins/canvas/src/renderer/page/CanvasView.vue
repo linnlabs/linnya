@@ -7,6 +7,7 @@
     <div
       ref="editorHost"
       class="canvas-editor-overlay"
+      :class="{ 'is-auto-height': surface?.editorAutoHeight.value }"
       :style="editorStyle"
       @compositionstart="surface?.setComposing(true)"
       @compositionend="surface?.setComposing(false)"
@@ -35,7 +36,10 @@
       v-if="surface && !draft && !readonly"
       :editing="surface.connections"
       :card="
-        camera.zoom >= 0.3 && !surface.resizingCard.value
+        camera.zoom >= 0.3 &&
+        !surface.resizingCard.value &&
+        !surface.sections.state.draft.value &&
+        selection.length <= 1
           ? (surface.hoveredCard.value ??
             (surface.selectedCards.value.length === 1
               ? (surface.selectedCards.value[0] ?? null)
@@ -67,6 +71,8 @@
       :readonly="readonly"
       :saving="saving"
       :unsaved="unsaved"
+      :can-undo="surface.session.canUndo.value"
+      :can-redo="surface.session.canRedo.value"
       @undo="run(() => surface?.undo('undo'))"
       @redo="run(() => surface?.undo('redo'))"
       @create-text="run(() => surface?.createText())"
@@ -88,8 +94,10 @@
         surface &&
         selection.length &&
         !draft &&
+        !surface.sections.state.draft.value &&
         !surface.context.value &&
-        !surface.resizingCard.value
+        !surface.resizingCard.value &&
+        surface.selectionStyle.value.display !== 'none'
       "
       :placement="surface.selectionStyle.value"
       :count="selection.length"
@@ -99,6 +107,7 @@
       :readonly="readonly"
       :image="Boolean(selectedImage)"
       :image-locked="Boolean(selectedImage?.locked)"
+      :document="Boolean(selectedDocument)"
       :colorable="colorable"
       @converse="addToConversation"
       @edit="run(() => surface?.edit())"
@@ -140,7 +149,11 @@
       @close="surface?.closeContext()"
     />
     <CanvasSearchPanel v-if="search" :search="search" @close="surface?.focus()" />
-    <CanvasDocumentPicker v-if="creation && !readonly" :creation="creation" />
+    <CanvasDocumentPicker
+      v-if="creation && !readonly"
+      :creation="creation"
+      @close="surface?.focus()"
+    />
     <input
       ref="imagePicker"
       class="canvas-file-input"
@@ -359,6 +372,10 @@ const selectedColor = computed(() => surface.value?.selectedCards.value[0]?.colo
 const selectedImage = computed(() => {
   const selected = surface.value?.selectedCards.value;
   return selected?.length === 1 && selected[0]?.type === 'image' ? selected[0] : null;
+});
+const selectedDocument = computed(() => {
+  const selected = surface.value?.selectedCards.value;
+  return selected?.length === 1 && selected[0]?.type === 'document' ? selected[0] : null;
 });
 const moreActions = computed(() => {
   const selected = surface.value?.selectedCards.value ?? [];

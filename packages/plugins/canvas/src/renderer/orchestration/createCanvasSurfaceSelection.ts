@@ -46,6 +46,10 @@ export function createCanvasSurfaceSelection({
     // 等保存回来才清掉，看起来就是先闪一下选中。收尾失败时恢复原选区，草稿仍在。
     const previous = selection.ids.value;
     const apply = (next: readonly CanvasCardId[]) => {
+      if (state.hoveredId.value && next.length === 1 && state.hoveredId.value !== next[0]) {
+        state.setHovered(null);
+        kernel.setHoveredCard(null);
+      }
       selection.select(next);
       kernel.setSelection(next);
     };

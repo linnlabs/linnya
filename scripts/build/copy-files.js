@@ -30,7 +30,15 @@ async function copyFiles() {
       ['release-notes.md', 'release-notes.md'],
       ['THIRD_PARTY_NOTICES.txt', 'THIRD_PARTY_NOTICES.txt'],
       ['config/headless-node-runtime.json', 'config/headless-node-runtime.json'],
-      ['build', 'build']
+      ['build', 'build'],
+      [
+        'scripts/build/commands/after-pack-command-runner-compile-cache.cjs',
+        'build/after-pack-command-runner-compile-cache.cjs',
+      ],
+      [
+        'scripts/build/commands/command-runner-compile-cache-utils.cjs',
+        'build/command-runner-compile-cache-utils.cjs',
+      ]
     ];
 
     for (const [src, dest] of directSources) {
