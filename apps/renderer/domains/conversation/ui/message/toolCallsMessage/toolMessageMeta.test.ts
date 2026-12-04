@@ -29,4 +29,13 @@ describe('toolMessageMeta', () => {
       fallback: '未知错误',
     })).toBe('未知错误');
   });
+
+  it('命令行失败里的 JSON 错误信封显示为“错误码: 说明”，其他行不动', () => {
+    const error = 'linnya history exited with code 1:\n'
+      + '{"ok":false,"error":{"code":"document_not_found","message":"Document not found in current project: workspace:/不存在.md"}}';
+    expect(projectToolErrorMessage({ toolResult: { error }, observation: error, fallback: '未知错误' })).toBe(
+      'linnya history exited with code 1:\ndocument_not_found: Document not found in current project: workspace:/不存在.md',
+    );
+    expect(projectToolErrorMessage({ toolResult: { error: '{"ok":true}' }, observation: '', fallback: '未知错误' })).toBe('{"ok":true}');
+  });
 });
