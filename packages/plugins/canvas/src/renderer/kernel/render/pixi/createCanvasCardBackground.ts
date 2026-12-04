@@ -36,11 +36,6 @@ function drawTexture(side: number, draw: (context: CanvasRenderingContext2D) => 
 export function createCanvasCardBackground(material: 'paper' | 'card'): Texture {
   return drawTexture(BACKGROUND_SIDE, context => {
     context.fillStyle = '#fff';
-    if (material === 'paper') {
-      context.shadowBlur = 3 * DENSITY;
-      context.shadowOffsetY = 1 * DENSITY;
-      context.shadowColor = '#0004';
-    }
     const inset = CANVAS_CARD_PAPER_INSET,
       side = BACKGROUND_SIDE - inset * 2;
     context.beginPath();
@@ -49,25 +44,25 @@ export function createCanvasCardBackground(material: 'paper' | 'card'): Texture 
   });
 }
 
-/** 独立于纸色的发丝边框贴图：浅色用微暗透明描边，深色用微亮透明描边，不随卡片底色变脏或消失。 */
-export function createCanvasCardBorder(dark: boolean): Texture {
+/** 独立于纸色的发丝边框贴图：直角与圆角共用同一发丝质感，仅四角曲率不同。 */
+export function createCanvasCardBorder(material: 'paper' | 'card', dark: boolean): Texture {
   return drawTexture(BACKGROUND_SIDE, context => {
     const inset = CANVAS_CARD_PAPER_INSET + 0.375,
       side = BACKGROUND_SIDE - inset * 2;
     context.strokeStyle = dark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(15, 23, 42, 0.085)';
     context.lineWidth = 0.75;
     context.beginPath();
-    context.roundRect(inset, inset, side, side, CANVAS_CARD_CORNER_RADIUS.card);
+    context.roundRect(inset, inset, side, side, CANVAS_CARD_CORNER_RADIUS[material]);
     context.stroke();
   });
 }
 
 /**
- * 卡片材质的两层克制物理投影：贴边微影定位轮廓 + 轻盈柔散远影提供呼吸感，无沉重脏边。
+ * 两层克制物理投影：贴边微影定位轮廓 + 轻盈柔散远影提供呼吸感，直角与圆角保持一致质感。
  */
-export function createCanvasCardShadow(dark = false): Texture {
+export function createCanvasCardShadow(material: 'paper' | 'card', dark = false): Texture {
   return drawTexture(SHADOW_SIDE, context => {
-    const radius = CANVAS_CARD_CORNER_RADIUS.card,
+    const radius = CANVAS_CARD_CORNER_RADIUS[material],
       edge = CANVAS_CARD_SHADOW_BLEED + CANVAS_CARD_PAPER_INSET,
       away = SHADOW_SIDE * 2;
     const layer = (spread: number, offsetY: number, blur: number, alpha: number) => {
@@ -119,10 +114,14 @@ export function createCanvasCardBackgrounds() {
     sectionBorderLight: createCanvasSectionBorder(false),
     sectionBorderDark: createCanvasSectionBorder(true),
     paper: createCanvasCardBackground('paper'),
+    paperBorderLight: createCanvasCardBorder('paper', false),
+    paperBorderDark: createCanvasCardBorder('paper', true),
+    paperShadow: createCanvasCardShadow('paper', false),
+    paperShadowDark: createCanvasCardShadow('paper', true),
     card: createCanvasCardBackground('card'),
-    cardBorderLight: createCanvasCardBorder(false),
-    cardBorderDark: createCanvasCardBorder(true),
-    shadow: createCanvasCardShadow(false),
-    shadowDark: createCanvasCardShadow(true),
+    cardBorderLight: createCanvasCardBorder('card', false),
+    cardBorderDark: createCanvasCardBorder('card', true),
+    shadow: createCanvasCardShadow('card', false),
+    shadowDark: createCanvasCardShadow('card', true),
   };
 }

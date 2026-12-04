@@ -72,9 +72,29 @@ class CanvasPointerInteraction {
     });
     this.snapTargets = createCanvasSnapTargets(this.kernel.visibleCards(), ids);
   }
+  /** 鼠标从悬停卡片滑向卡边外置 `+` 按钮途中保留悬停态，避免跨过 10px 缝隙时按钮瞬间消失。 */
+  private insideHoveredAnchorCorridor(world: CanvasPoint): boolean {
+    if (!this.hovered) return false;
+    const card = this.kernel.visibleCards().find(item => item.id === this.hovered);
+    if (!card || card.type === 'section') return false;
+    const zoom = Math.max(0.02, this.kernel.readCamera().zoom);
+    const reach = 22 / zoom,
+      halfBand = 16 / zoom;
+    const cx = card.x + card.width / 2,
+      cy = card.y + card.height / 2;
+    return (
+      (Math.abs(world.x - cx) <= halfBand &&
+        ((world.y >= card.y - reach && world.y <= card.y) ||
+          (world.y >= card.y + card.height && world.y <= card.y + card.height + reach))) ||
+      (Math.abs(world.y - cy) <= halfBand &&
+        ((world.x >= card.x - reach && world.x <= card.x) ||
+          (world.x >= card.x + card.width && world.x <= card.x + card.width + reach)))
+    );
+  }
   private hoverAt(event: PointerEvent) {
     const world = this.kernel.screenToWorld(this.point(event)),
       card = this.kernel.hitTest(world);
+    if (!card && this.insideHoveredAnchorCorridor(world)) return;
     this.hover(card?.id ?? null, card ? null : (this.kernel.hitTestEdge(world)?.id ?? null));
   }
   private cancel = () => {

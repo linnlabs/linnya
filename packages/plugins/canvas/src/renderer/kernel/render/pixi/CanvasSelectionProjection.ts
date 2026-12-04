@@ -91,12 +91,17 @@ export class CanvasSelectionProjection {
     this.draftBackground.width = draft.width;
     this.draftBackground.height = draft.height;
     this.draftBackground.tint = readCanvasCardPalette('white', dark).paper;
-    this.draftShadow.visible = material === 'card';
-    if (this.draftShadow.visible) {
-      this.draftShadow.texture = dark ? this.backgrounds.shadowDark : this.backgrounds.shadow;
-      this.draftShadow.width = draft.width + CANVAS_CARD_SHADOW_BLEED * 2;
-      this.draftShadow.height = draft.height + CANVAS_CARD_SHADOW_BLEED * 2;
-    }
+    this.draftShadow.visible = true;
+    this.draftShadow.texture =
+      material === 'card'
+        ? dark
+          ? this.backgrounds.shadowDark
+          : this.backgrounds.shadow
+        : dark
+          ? this.backgrounds.paperShadowDark
+          : this.backgrounds.paperShadow;
+    this.draftShadow.width = draft.width + CANVAS_CARD_SHADOW_BLEED * 2;
+    this.draftShadow.height = draft.height + CANVAS_CARD_SHADOW_BLEED * 2;
   }
   setGuides(guides: readonly CanvasGuide[]): void {
     this.guides = guides;

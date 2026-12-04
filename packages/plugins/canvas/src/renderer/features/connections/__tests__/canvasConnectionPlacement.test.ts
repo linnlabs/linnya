@@ -54,7 +54,8 @@ it('圆点压在选中描边中线上，命中判定与画出的圆点同心', (
     { side: 'bottom', x: 200, y: 197.375 },
     { side: 'left', x: 102.625, y: 150 },
   ]);
-  expect(canvasSelectionOutlineCenter('paper', 1)).toBe(-0.75);
+  expect(canvasSelectionOutlineCenter('paper', 1)).toBe(2.25);
+  expect(canvasSelectionOutlineCenter('card', 1)).toBe(2.25);
   // 放大 4 倍时圆点在几何边内 2.8125，若按几何边算会偏出 11.25 屏幕像素，退成自动端点。
   expect(
     canvasEndpointAt({ x: 297, y: 150 }, [card], 4, canvasSelectionOutlineCenter('card', 4))

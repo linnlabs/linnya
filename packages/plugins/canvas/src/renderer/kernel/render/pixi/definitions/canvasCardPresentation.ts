@@ -35,6 +35,10 @@ export interface CanvasCardPresentationOptions {
     readonly sectionBorderLight: Texture;
     readonly sectionBorderDark: Texture;
     readonly paper: Texture;
+    readonly paperBorderLight: Texture;
+    readonly paperBorderDark: Texture;
+    readonly paperShadow: Texture;
+    readonly paperShadowDark: Texture;
     readonly card: Texture;
     readonly cardBorderLight: Texture;
     readonly cardBorderDark: Texture;

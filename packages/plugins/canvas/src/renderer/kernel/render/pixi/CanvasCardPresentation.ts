@@ -112,22 +112,33 @@ export class CanvasCardPresentation {
     dark: boolean
   ): void {
     const { shadow, background, border } = view;
-    background.texture = this.options.backgrounds[material];
+    const bg = this.options.backgrounds;
+    background.texture = bg[material];
     background.width = activeRect.width;
     background.height = activeRect.height;
-    const isCard = material === 'card';
-    border.visible = isCard;
-    shadow.visible = isCard;
-    fitCanvasPaperClip(view, material);
-    if (!isCard) return;
-    border.texture = dark
-      ? this.options.backgrounds.cardBorderDark
-      : this.options.backgrounds.cardBorderLight;
+    border.visible = true;
+    border.texture =
+      material === 'card'
+        ? dark
+          ? bg.cardBorderDark
+          : bg.cardBorderLight
+        : dark
+          ? bg.paperBorderDark
+          : bg.paperBorderLight;
     border.width = activeRect.width;
     border.height = activeRect.height;
-    shadow.texture = dark ? this.options.backgrounds.shadowDark : this.options.backgrounds.shadow;
+    shadow.visible = true;
+    shadow.texture =
+      material === 'card'
+        ? dark
+          ? bg.shadowDark
+          : bg.shadow
+        : dark
+          ? bg.paperShadowDark
+          : bg.paperShadow;
     shadow.width = activeRect.width + CANVAS_CARD_SHADOW_BLEED * 2;
     shadow.height = activeRect.height + CANVAS_CARD_SHADOW_BLEED * 2;
+    fitCanvasPaperClip(view, material);
   }
 
   updateView(view: CanvasCardView): void {
@@ -568,14 +579,22 @@ export class CanvasCardPresentation {
     this.identityTitles.clear();
   }
   destroyBackgrounds(): void {
-    this.options.backgrounds.section.destroy(true);
-    this.options.backgrounds.sectionBorderLight.destroy(true);
-    this.options.backgrounds.sectionBorderDark.destroy(true);
-    this.options.backgrounds.paper.destroy(true);
-    this.options.backgrounds.card.destroy(true);
-    this.options.backgrounds.cardBorderLight.destroy(true);
-    this.options.backgrounds.cardBorderDark.destroy(true);
-    this.options.backgrounds.shadow.destroy(true);
-    this.options.backgrounds.shadowDark.destroy(true);
+    const bg = this.options.backgrounds;
+    for (const texture of [
+      bg.section,
+      bg.sectionBorderLight,
+      bg.sectionBorderDark,
+      bg.paper,
+      bg.paperBorderLight,
+      bg.paperBorderDark,
+      bg.paperShadow,
+      bg.paperShadowDark,
+      bg.card,
+      bg.cardBorderLight,
+      bg.cardBorderDark,
+      bg.shadow,
+      bg.shadowDark,
+    ])
+      texture.destroy(true);
   }
 }
