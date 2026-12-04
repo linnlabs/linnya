@@ -344,6 +344,27 @@ describe('标签字段默认值随改类型、改选项转换', () => {
 });
 
 describe('撤回与恢复按当前定义整理值', () => {
+  it('撤回改型与删选项保留同一文档后填的值与主动清空', () => {
+    const { layer, tag, set, read } = setup();
+    const number = layer.defineProperty({ name: '编号', valueType: 'text' });
+    const status = layer.defineProperty({ name: '状态', valueType: 'select', options: ['草稿', '完成'] });
+    layer.defineTag({ name: '任务', fields: [{ propertyId: number.id }, { propertyId: status.id }] });
+    for (const doc of ['a', 'b', 'c']) {
+      tag(doc, '任务');
+      set(doc, { 编号: '0012', 状态: '草稿' });
+    }
+    const change = layer.changePropertyType('编号', 'number');
+    set('a', { 编号: 47 });
+    set('b', { 编号: null });
+    layer.undoChange(change.id);
+    expect(['a', 'b', 'c'].map(doc => read(doc).values[number.id])).toEqual(['47', undefined, '0012']);
+
+    const options = layer.updatePropertyOptions('状态', [status.options[1]]);
+    set('a', { 状态: '完成' });
+    layer.undoChange(options.id);
+    expect(['a', 'b'].map(doc => read(doc).values[status.id])).toEqual([status.options[1].id, status.options[0].id]);
+  });
+
   it('撤回改类型时，改动之后写入的值按回退后的类型转换，转不了的清除', () => {
     const { layer, tag, set, read } = setup();
     const year = layer.defineProperty({ name: '年份', valueType: 'text' });

@@ -25,6 +25,29 @@ function mountEditing(source: string) {
 
 const SOURCE = '{"chartType":"bar","categories":["A","B"],"series":[{"name":"S","values":[1,2]}]}'
 
+it('超限粘贴整批拒绝，保留草稿并提示所需行列；边界内可保存', () => {
+  const { draft, grid, unmount } = mountEditing(SOURCE)
+  try {
+    grid.updateCell({ row: 1, column: 0 }, '47')
+    const before = draft.sourceText.value
+    const rows = Array.from({ length: 1001 }, (_, i) => [`项目${i + 1}`, String(i + 1)])
+    grid.paste({ row: 0, column: -1 }, rows)
+    expect(draft.sourceText.value).toBe(before)
+    expect(grid.pasteLimitMessage.value).toContain('"rows":1001')
+    grid.paste({ row: 1, column: -1 }, rows.slice(0, 1000))
+    expect(grid.pasteLimitMessage.value).toContain('"rows":1001')
+    grid.paste({ row: 0, column: 1 }, [Array<string>(20).fill('8')])
+    expect(grid.pasteLimitMessage.value).toContain('"series":21')
+    expect(draft.confirm()?.series[0]?.values).toEqual([1, 47])
+    grid.paste({ row: 0, column: -1 }, rows.slice(0, 1000))
+    expect(grid.pasteLimitMessage.value).toBe('')
+    expect(draft.confirm()?.categories[999]).toBe('项目1000')
+    grid.paste({ row: -1, column: 0 }, [Array.from({ length: 20 }, (_, i) => `系列${i + 1}`)])
+    expect(grid.columns.value).toHaveLength(20)
+    expect(grid.pasteLimitMessage.value).toBe('')
+  } finally { unmount() }
+})
+
 it('表格改动写回源码草稿，保存拿到的是表格里的数据', () => {
   const { draft, grid, unmount } = mountEditing(SOURCE)
   try {

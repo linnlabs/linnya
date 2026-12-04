@@ -58,4 +58,6 @@ export const WORKSPACE_VFS_SEARCH_INDEX_SCHEMAS = [
 
   `CREATE INDEX IF NOT EXISTS idx_workspace_vfs_search_index_lines_file
     ON workspace_vfs_search_index_lines(file_id, line_no)`,
+  `CREATE INDEX IF NOT EXISTS idx_workspace_vfs_search_index_files_project_path
+    ON workspace_vfs_search_index_files(project_id, path)`,
 ];

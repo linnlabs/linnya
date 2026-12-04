@@ -105,4 +105,26 @@ describe('WorkspaceService sibling name rules', () => {
 
     db.close();
   });
+
+  it('allows self-rename and deleted-sibling reuse while blocking duplicate names across null/root scopes', () => {
+    const db = new Database(':memory:');
+    createWorkspaceSchema(db);
+    const service = new WorkspaceService(db);
+
+    const docA = service.createDocument('project-1', 'Alpha.md', null);
+    const docB = service.createDocument('project-1', 'Beta.md', null);
+    // 重命名为自身不冲突，重命名为同级已有名称冲突
+    expect(() => service.renameNode(docA, 'Alpha.md')).not.toThrow();
+    expect(() => service.renameNode(docA, 'Beta.md')).toThrow();
+    // 删除同级后允许复用名称
+    service.deleteNode(docB);
+    expect(() => service.renameNode(docA, 'Beta.md')).not.toThrow();
+    // 全局 null project / null parent 作用域同样拦截重名
+    service.createNode({ type: 'document', name: 'Global.md', projectId: null, parentId: null });
+    expect(() =>
+      service.createNode({ type: 'document', name: 'Global.md', projectId: null, parentId: null }),
+    ).toThrow();
+
+    db.close();
+  });
 });

@@ -29,13 +29,22 @@ export function moveWorkspaceNode(params: {
     SELECT id
     FROM workspace_nodes
     WHERE
-      project_id IS ?
-      AND parent_id IS ?
+      COALESCE(project_id, '__global__') = COALESCE(?, '__global__')
+      AND COALESCE(parent_id, '__root__') = COALESCE(?, '__root__')
       AND name = ?
+      AND project_id IS ?
+      AND parent_id IS ?
       AND id <> ?
       AND deleted_at IS NULL
     LIMIT 1
-  `).get(node.project_id, params.newParentId, node.name, node.id) as { id: string } | undefined;
+  `).get(
+    node.project_id,
+    params.newParentId,
+    node.name,
+    node.project_id,
+    params.newParentId,
+    node.id,
+  ) as { id: string } | undefined;
   if (conflict) {
     throw new WorkspaceSiblingNameConflictError(node.name, node.project_id, params.newParentId);
   }

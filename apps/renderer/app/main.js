@@ -106,7 +106,7 @@ const rootComponent = conversationFixtureId === 'conversation-virtualizer-spike'
 
 const app = createApp(rootComponent)
 const pinia = createPinia()
-pinia.use(createPersistedState({ debug: true }))
+pinia.use(createPersistedState({ debug: import.meta.env.DEV }))
 
 ensureCoreSettingsContributionsRegistered()
 ensureEditorDocumentSettingsContributionRegistered()

@@ -203,7 +203,7 @@ export function setComboSeriesType(draft: ChartGridDraft, column: number, type: 
 }
 
 /**
- * 从某个格子起整块粘贴；超出现有范围时自动补行、补系列（不超过准入上限，超出部分丢弃）。
+ * 从某个格子起整块粘贴；先核对完整范围，再补行、补系列，避免提交看似有效的半份数据。
  * 起点在表头行时第一行写入系列名，起点在第一列时第一格写入类目，与表格软件的“从这里贴”一致。
  */
 export function pasteGridBlock(
@@ -211,10 +211,13 @@ export function pasteGridBlock(
   at: ChartGridAddress,
   block: readonly (readonly string[])[],
   newSeriesName: (index: number) => string,
-): ChartGridDraft {
-  const widest = Math.max(0, ...block.map(line => line.length))
-  const neededSeries = Math.min(MARKDOWN_CHART_LIMITS.maxSeries, at.column + widest)
-  const neededRows = Math.min(MARKDOWN_CHART_LIMITS.maxCategories, at.row + block.length)
+): { kind: 'pasted'; draft: ChartGridDraft } | { kind: 'tooLarge'; rows: number; series: number } {
+  const widest = block.reduce((width, line) => Math.max(width, line.length), 0)
+  const neededSeries = Math.max(draft.seriesNames.length, at.column + widest)
+  const neededRows = Math.max(draft.categories.length, at.row + block.length)
+  if (neededRows > MARKDOWN_CHART_LIMITS.maxCategories || neededSeries > MARKDOWN_CHART_LIMITS.maxSeries) {
+    return { kind: 'tooLarge', rows: neededRows, series: neededSeries }
+  }
   let next = draft
   while (next.seriesNames.length < neededSeries) next = addGridSeries(next, newSeriesName(next.seriesNames.length + 1))
   while (next.categories.length < neededRows) next = addGridRow(next)
@@ -227,7 +230,7 @@ export function pasteGridBlock(
       if (inRows && inColumns && !isCorner) next = setGridCell(next, address, text.trim())
     })
   })
-  return next
+  return { kind: 'pasted', draft: next }
 }
 
 /**

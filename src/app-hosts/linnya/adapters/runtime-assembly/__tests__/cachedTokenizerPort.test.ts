@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import type { TokenizerPort } from '@linnlabs/linnkit/ports';
+import { createCachedTokenizerPort } from '../cachedTokenizerPort';
+
+type TokenizerMessage = Parameters<TokenizerPort['estimateMessage']>[0];
+
+function createCountingTokenizer(): {
+  readonly port: TokenizerPort;
+  readonly counts: { text: number; message: number };
+} {
+  const counts = { text: 0, message: 0 };
+  const port: TokenizerPort = {
+    estimateText(text, modelId) {
+      counts.text += 1;
+      return text.length + (modelId?.length ?? 0);
+    },
+    estimateMessage(message, modelId) {
+      counts.message += 1;
+      const contentLen = typeof message.content === 'string' ? message.content.length : 0;
+      const toolCalls = (message as unknown as { tool_calls?: unknown[] }).tool_calls;
+      return 5 + contentLen + (toolCalls?.length ?? 0) * 10 + (modelId?.length ?? 0);
+    },
+  };
+  return { port, counts };
+}
+
+describe('createCachedTokenizerPort', () => {
+  it('caches repeated estimateText and estimateMessage calls while distinguishing modelId and structured fields', () => {
+    const { port, counts } = createCountingTokenizer();
+    const cached = createCachedTokenizerPort(port);
+
+    expect(cached.estimateText('hello world', 'model-a')).toBe(11 + 7);
+    expect(cached.estimateText('hello world', 'model-a')).toBe(11 + 7);
+    expect(counts.text).toBe(1);
+
+    expect(cached.estimateText('hello world', 'model-b')).toBe(11 + 7);
+    expect(counts.text).toBe(2);
+
+    const msgPlain = { role: 'user', content: 'same content' } as unknown as TokenizerMessage;
+    const msgWithTools = {
+      role: 'assistant',
+      content: 'same content',
+      tool_calls: [{ id: 'tc-1', type: 'function', function: { name: 'ls', arguments: '{}' } }],
+    } as unknown as TokenizerMessage;
+
+    expect(cached.estimateMessage(msgPlain, 'model-a')).toBe(5 + 12 + 7);
+    expect(cached.estimateMessage(msgPlain, 'model-a')).toBe(5 + 12 + 7);
+    expect(counts.message).toBe(1);
+
+    expect(cached.estimateMessage(msgWithTools, 'model-a')).toBe(5 + 12 + 10 + 7);
+    expect(cached.estimateMessage(msgWithTools, 'model-a')).toBe(5 + 12 + 10 + 7);
+    expect(counts.message).toBe(2);
+  });
+
+  it('shares cache across modelIds when ignoreModelId is true and enforces LRU bounds + oversized bypass', () => {
+    const { port, counts } = createCountingTokenizer();
+    const modelAgnosticBase: TokenizerPort = {
+      estimateText(text) {
+        counts.text += 1;
+        return text.length;
+      },
+      estimateMessage(message) {
+        counts.message += 1;
+        return typeof message.content === 'string' ? message.content.length : 0;
+      },
+    };
+    const cached = createCachedTokenizerPort(modelAgnosticBase, {
+      ignoreModelId: true,
+      maxEntries: 2,
+      maxEntryChars: 10,
+      maxCachedChars: 100,
+    });
+
+    // Cross-model sharing
+    expect(cached.estimateText('abc', 'gpt-5')).toBe(3);
+    expect(cached.estimateText('abc', 'claude-4')).toBe(3);
+    expect(counts.text).toBe(1);
+
+    // LRU eviction when maxEntries=2
+    cached.estimateText('def', 'gpt-5'); // cache: [abc, def]
+    cached.estimateText('abc', 'gpt-5'); // touch abc -> cache: [def, abc]
+    cached.estimateText('ghi', 'gpt-5'); // evicts def -> cache: [abc, ghi]
+    expect(counts.text).toBe(3);
+    cached.estimateText('abc', 'gpt-5'); // hit
+    expect(counts.text).toBe(3);
+    cached.estimateText('def', 'gpt-5'); // miss
+    expect(counts.text).toBe(4);
+
+    // Oversized string bypasses cache without evicting existing entries
+    expect(cached.estimateText('01234567890', 'gpt-5')).toBe(11);
+    expect(cached.estimateText('01234567890', 'gpt-5')).toBe(11);
+    expect(counts.text).toBe(6);
+
+    // Empty string delegates directly without throwing
+    expect(cached.estimateText('', 'gpt-5')).toBe(0);
+    expect(port.estimateText).toBeDefined();
+  });
+
+  it('falls back cleanly when message metadata contains circular references', () => {
+    const { port, counts } = createCountingTokenizer();
+    const cached = createCachedTokenizerPort(port);
+    const circular: Record<string, unknown> = {};
+    circular.self = circular;
+    const msg = { role: 'user', content: 'hi', metadata: circular } as unknown as TokenizerMessage;
+
+    expect(cached.estimateMessage(msg, 'm1')).toBe(5 + 2 + 2);
+    expect(cached.estimateMessage(msg, 'm1')).toBe(5 + 2 + 2);
+    expect(counts.message).toBe(2);
+  });
+});

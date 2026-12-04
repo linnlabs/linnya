@@ -79,6 +79,53 @@ it('SQLite 重建 collector 保留累计 usage 和 child 关系，缺失费用�
   }
 });
 
+it('仅在账本脏变更时写盘，且持久化失败后会保留脏标记等待下次 persist 重试', () => {
+  const db = new Database(':memory:');
+  try {
+    db.exec("CREATE TABLE runs (id TEXT PRIMARY KEY); INSERT INTO runs VALUES ('parent'), ('child');");
+    for (const provider of getRunCostSchemaProviders())
+      for (const ddl of provider.getSchema()) db.exec(ddl);
+    const backingStore = new SqliteRunCostStateStore(db);
+    const savedRunIds: string[] = [];
+    let failNextSaveFor: string | null = null;
+    const store = {
+      load: (id: string) => backingStore.load(id),
+      save: (id: string, state: Parameters<SqliteRunCostStateStore['save']>[1]) => {
+        if (failNextSaveFor === id) {
+          failNextSaveFor = null;
+          throw new Error('transient sqlite busy');
+        }
+        savedRunIds.push(id);
+        backingStore.save(id, state);
+      },
+    };
+    const collector = new LinnyaRunCostCollector(() => undefined, store);
+    collector.ingest('parent', llmCallEvent({ runId: 'parent', canonicalUsage: canonicalUsage() }));
+    // 首次关联 child 时保存 child 和 parent；后续 child 调用不再重复写未变化的 parent
+    collector.ingest('child', llmCallEvent({ runId: 'child', parentRunId: 'parent', canonicalUsage: canonicalUsage() }));
+    savedRunIds.length = 0;
+    collector.ingest('child', llmCallEvent({ runId: 'child', parentRunId: 'parent', canonicalUsage: canonicalUsage() }));
+    collector.persist('child');
+    collector.persist('child');
+    expect(savedRunIds).toEqual(['child']);
+
+    // 模拟一次保存失败后，下次 persist 必须重试写盘并落库
+    failNextSaveFor = 'child';
+    expect(() =>
+      collector.ingest('child', llmCallEvent({ runId: 'child', parentRunId: 'parent', canonicalUsage: canonicalUsage() }))
+    ).toThrow('transient sqlite busy');
+    savedRunIds.length = 0;
+    collector.persist('child');
+    expect(savedRunIds).toEqual(['child']);
+
+    const resumed = new LinnyaRunCostCollector(() => undefined, backingStore);
+    expect(resumed.snapshot('child').tokensInput).toBe(300);
+    expect(resumed.snapshot('parent').childrenTotal?.tokensInput).toBe(300);
+  } finally {
+    db.close();
+  }
+});
+
 it('恢复账本只保存累计合计与条目 ID，不随上下文分项增长；重建后快照不变', () => {
   const db = new Database(':memory:');
   try {

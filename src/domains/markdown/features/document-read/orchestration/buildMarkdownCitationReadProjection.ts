@@ -1,4 +1,4 @@
-import { DocumentBlockIdSchema, type FlattenedBlock } from '@app/schemas';
+import type { FlattenedBlock } from '@app/schemas';
 import {
   admitDocumentCitationNodeSnapshots,
   collectDocumentCitationNodeSnapshots,
@@ -10,7 +10,10 @@ import {
 import { buildCitationNodeAttrs, type CitationNodeHydrationData } from '../../normalization';
 import type { MarkdownInlineNodeProjector } from '../../normalization';
 import type { MarkdownPendingRevisionLike } from '../../pending-revisions';
-import { flattenMarkdownDocumentBlocks } from '../../../shared/markdownBlockProjection';
+import {
+  flattenMarkdownDocumentBlocks,
+  isValidDocumentBlockId,
+} from '../../../shared/markdownBlockProjection';
 import { buildMarkdownPreviewBlocks } from '../functions/markdownPreviewBlocks';
 import { isRecord } from '@linnya/foundation';
 
@@ -122,14 +125,13 @@ function listRootBlocks(content: unknown): ReadonlyArray<{
   for (const rawNode of content['content']) {
     if (!isRecord(rawNode) || rawNode['type'] !== 'rootBlock') continue;
     const attrs = isRecord(rawNode['attrs']) ? rawNode['attrs'] : {};
-    const parsedBlockId = DocumentBlockIdSchema.safeParse(attrs['id']);
-    if (!parsedBlockId.success) {
+    const rawBlockId = attrs['id'];
+    if (!isValidDocumentBlockId(rawBlockId)) {
       throw new Error(
         `Markdown root block ${result.length + 1} is missing its admitted block identity`
       );
     }
-    const blockId = parsedBlockId.data;
-    result.push({ blockId, node: rawNode });
+    result.push({ blockId: rawBlockId, node: rawNode });
   }
   return result;
 }
@@ -155,6 +157,7 @@ export function buildMarkdownCitationReadProjection(params: {
   readonly pendings: readonly MarkdownPendingRevisionLike[];
   readonly viewMode: 'original' | 'preview';
   readonly includeAnnotations?: boolean;
+  readonly skipBlockRefs?: boolean;
 }): MarkdownCitationReadProjection {
   const roots = listRootBlocks(params.content);
   const pendingByBlockId = new Map(
@@ -182,14 +185,17 @@ export function buildMarkdownCitationReadProjection(params: {
       .filter((citationId): citationId is string => typeof citationId === 'string')
   );
   const citationAwareBaseBlocks = flattenMarkdownDocumentBlocks(params.content, {
-    projectInlineNode: createSelectiveInlineNodeProjector({
-      projection: citationProjection,
-      visibleCitationIds,
-    }),
+    projectInlineNode: visibleCitationIds.size > 0
+      ? createSelectiveInlineNodeProjector({
+          projection: citationProjection,
+          visibleCitationIds,
+        })
+      : undefined,
     includeAnnotations: params.includeAnnotations,
+    skipBlockRefs: params.skipBlockRefs,
   });
 
-  if (params.viewMode === 'original') {
+  if (params.viewMode === 'original' || params.pendings.length === 0) {
     return {
       citationProjection,
       baseBlocks: citationAwareBaseBlocks,

@@ -207,6 +207,72 @@ describe('createAppUpdateController', () => {
     await expect(manual).resolves.toEqual({ kind: 'available', version: '0.1.1' });
   });
 
+  it('已有检查期间点击下载可以立即取消，旧结果不会重新开始传输', async () => {
+    const h = createHarness();
+    await reachAvailable(h);
+    const check = h.controller.check();
+    const download = h.controller.download();
+    expect(h.controller.getState().status).toBe('downloading');
+    h.controller.cancelDownload();
+    await download;
+    expect(h.controller.getState().status).toBe('available');
+    h.checks[1].resolve({ version: '0.1.2' });
+    await check;
+    expect(h.downloads).toHaveLength(0);
+    expect(h.controller.getState()).toMatchObject({ status: 'available', version: '0.1.2' });
+  });
+
+  it.each(['same release', 'check failed'])('保留已确认版本和传输中的取消能力（%s）', async outcome => {
+    const h = createHarness();
+    await reachAvailable(h);
+    const check = h.controller.check();
+    const download = h.controller.download();
+    if (outcome === 'same release') h.checks[1].resolve({ version: '0.1.1' });
+    else h.checks[1].reject(networkError());
+    await check;
+    await flush();
+    h.emitProgress({ percent: 25 });
+    expect(h.controller.getState()).toMatchObject({ status: 'downloading', version: '0.1.1', progress: { fraction: 0.25 } });
+    h.controller.cancelDownload();
+    await download;
+    expect(h.downloads[0].cancellation.cancelled).toBe(true);
+    expect(h.controller.getState()).toMatchObject({ status: 'available', version: '0.1.1' });
+  });
+
+  it('后台检查与下载重叠时只下载最终选中的版本，断网重试后记录同一版本', async () => {
+    const h = createHarness();
+    await reachAvailable(h);
+    await h.advance(BACKGROUND_CHECK_INTERVAL_MS);
+    const download = h.controller.download();
+    const joined = h.controller.check();
+    await expect(joined).resolves.toEqual({ kind: 'busy' });
+    h.checks[1].resolve({ version: '0.1.2' });
+    await flush();
+    expect(h.controller.getState()).toMatchObject({ status: 'downloading', version: '0.1.2' });
+    h.downloads[0].deferred.reject(networkError());
+    await download;
+    expect(h.controller.getState()).toMatchObject({ status: 'paused', failure: { kind: 'network' } });
+    await h.advance(5_000);
+    expect(h.downloads).toHaveLength(2);
+    h.downloads[1].deferred.resolve();
+    await flush();
+    expect(h.controller.getState()).toMatchObject({ status: 'ready', version: '0.1.2' });
+    expect(h.readPending()).toBe('0.1.2');
+  });
+
+  it('在途检查发现版本撤回时结束下载请求', async () => {
+    const h = createHarness();
+    await reachAvailable(h);
+    const check = h.controller.check();
+    const download = h.controller.download();
+    h.checks[1].resolve(null);
+    await check;
+    await flush();
+    expect(h.controller.getState()).toMatchObject({ status: 'idle', version: null });
+    await download;
+    expect(h.downloads).toHaveLength(0);
+  });
+
   it('更新源撤回版本后入口消失', async () => {
     const harness = createHarness();
     await reachAvailable(harness);

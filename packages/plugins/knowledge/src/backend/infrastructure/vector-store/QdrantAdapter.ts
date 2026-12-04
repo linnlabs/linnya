@@ -29,10 +29,15 @@ import type {
 import { normalizeUpsertPoints, parseUpsertResult } from './points/normalizeUpsertPoints';
 import { retrievePointsImpl } from './points/retrievePoints';
 import { searchPointsImpl } from './search/searchPoints';
-import { scrollPointsPageImpl } from './scroll/scrollPointsPage';
+import { scrollPointsPageImpl, type ScrollPointsPageOptions } from './scroll/scrollPointsPage';
 import { scrollPointsPageWithVectorImpl } from './scroll/scrollPointsPageWithVector';
 import { deletePointsImpl } from './delete/deletePoints';
 import { createCollectionImpl } from './collections/createCollection';
+import {
+  ensurePayloadIndexesImpl,
+  resolveCollectionPayloadIndexes,
+  type PayloadIndexDefinition,
+} from './collections/ensurePayloadIndexes';
 import { updateCollectionImpl } from './collections/updateCollection';
 import { getCollectionImpl } from './collections/getCollection';
 import { readCollectionWhenReady } from './collections/readCollectionWhenReady';
@@ -121,13 +126,14 @@ export class QdrantAdapter {
   async scrollPointsPage(
     collectionName: string,
     limit: number = 1000,
-    offset?: QdrantScrollOffset
+    offset?: QdrantScrollOffset,
+    options?: ScrollPointsPageOptions
   ): Promise<{
     points: Array<{ id: string; payload: Record<string, unknown> }>;
     nextOffset?: QdrantScrollOffset;
   }> {
     try {
-      return await scrollPointsPageImpl(this.client, collectionName, limit, offset, logger);
+      return await scrollPointsPageImpl(this.client, collectionName, limit, offset, logger, options);
     } catch (error) {
       logger.error(`[QdrantAdapter] Scroll failed:`, error);
       throw error;
@@ -284,7 +290,7 @@ export class QdrantAdapter {
   }
 
   /**
-   * 创建集合（支持命名向量 default 与可选 bm25 稀疏向量）
+   * 创建集合（支持命名向量 default 与可选 bm25 稀疏向量），并补充高频过滤字段 payload 索引
    */
   async createCollection(
     collectionName: string,
@@ -293,6 +299,17 @@ export class QdrantAdapter {
     options?: CreateCollectionOptions
   ): Promise<void> {
     await createCollectionImpl(this.config, collectionName, vectorConfigOrSize, distance, logger, options);
+    await this.ensurePayloadIndexes(collectionName, resolveCollectionPayloadIndexes(collectionName));
+  }
+
+  /**
+   * 为集合补建 payload 字段索引（尽力而为，不阻断主路径）
+   */
+  async ensurePayloadIndexes(
+    collectionName: string,
+    indexes: readonly PayloadIndexDefinition[]
+  ): Promise<void> {
+    await ensurePayloadIndexesImpl(this.client, collectionName, indexes, logger);
   }
 
   /**

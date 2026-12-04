@@ -1,3 +1,4 @@
+import { isSemanticCalendarDate, semanticInstantMillis } from './semanticCalendar';
 import {
   SemanticLayerError,
   type SemanticPropertyDefinition,
@@ -5,22 +6,11 @@ import {
 } from '../definitions/semanticLayer';
 
 const MAX_TEXT_LENGTH = 10_000;
-const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-// 日期时间必须带时区：Z 或 ±hh:mm。只存本地钟面时间会在换时区后变成另一天（Logseq 的教训）。
-const DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
 
 function invalid(property: SemanticPropertyDefinition, expected: string, value: unknown): never {
   throw new SemanticLayerError('invalid_value', `字段“${property.name}”需要${expected}`, {
     propertyId: property.id, valueType: property.valueType, received: typeof value,
   });
-}
-
-function isCalendarDate(value: string): boolean {
-  const match = DATE.exec(value);
-  if (!match) return false;
-  const [year, month, day] = match.slice(1).map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
 function resolveOption(property: SemanticPropertyDefinition, raw: unknown): string {
@@ -61,10 +51,10 @@ export function normalizeSemanticValue(
       if (typeof value !== 'boolean') invalid(property, 'true 或 false', value);
       return value;
     case 'date':
-      if (typeof value !== 'string' || !isCalendarDate(value)) invalid(property, 'YYYY-MM-DD 格式的日历日', value);
+      if (typeof value !== 'string' || !isSemanticCalendarDate(value)) invalid(property, 'YYYY-MM-DD 格式的日历日', value);
       return value;
     case 'datetime':
-      if (typeof value !== 'string' || !DATETIME.test(value) || !Number.isFinite(Date.parse(value))) {
+      if (typeof value !== 'string' || semanticInstantMillis(value) === null) {
         invalid(property, '带时区的时刻，如 2026-11-10T09:30:00+08:00', value);
       }
       return value;

@@ -82,10 +82,18 @@ function buildSyntheticSystemFile(params: {
   };
 }
 
-function getProjectFileRows(db: SystemViewDatabase, projectId: string): WorkspaceNodeRow[] {
+function getSystemDocumentNodeTypes(): readonly string[] {
   const pluginDocTypes = listDocumentTypeBackendHooks({ includeDisabled: true })
     .map((hook) => hook.docType);
-  const documentTypes = Array.from(new Set(['document', ...pluginDocTypes]));
+  return Array.from(new Set(['document', ...pluginDocTypes]));
+}
+
+export function isSystemDocumentNodeType(nodeType: string): boolean {
+  return getSystemDocumentNodeTypes().includes(nodeType);
+}
+
+function getProjectFileRows(db: SystemViewDatabase, projectId: string): WorkspaceNodeRow[] {
+  const documentTypes = getSystemDocumentNodeTypes();
   const placeholders = documentTypes.map(() => '?').join(', ');
   return db.prepare(`
     SELECT * FROM workspace_nodes
@@ -151,24 +159,31 @@ export function listSystemViewsNodes(projectId: string, timestamp: number): Work
   ];
 }
 
+export function buildSystemInodeEntryNode(params: {
+  readonly projectId: string;
+  readonly row: WorkspaceNodeRow;
+}): WorkspaceVfsNode {
+  return buildSyntheticSystemFolder({
+    id: buildSystemInodeEntryFolderId({ projectId: params.projectId, workspaceNodeId: params.row.id }),
+    projectId: params.projectId,
+    parentId: buildSystemByInodeFolderId(params.projectId),
+    name: `workspace:${params.row.id}`,
+    path: `/.linnya/views/by-inode/workspace:${params.row.id}`,
+    updatedAt: params.row.updated_at,
+    payload: {
+      viewKind: 'inode_entry',
+      workspaceNodeId: params.row.id,
+      workspaceNodeType: params.row.type,
+    },
+  });
+}
+
 export function listSystemByInodeEntries(params: {
   readonly db: SystemViewDatabase;
   readonly projectId: string;
 }): WorkspaceVfsNode[] {
   return getProjectFileRows(params.db, params.projectId).map((row) =>
-    buildSyntheticSystemFolder({
-      id: buildSystemInodeEntryFolderId({ projectId: params.projectId, workspaceNodeId: row.id }),
-      projectId: params.projectId,
-      parentId: buildSystemByInodeFolderId(params.projectId),
-      name: `workspace:${row.id}`,
-      path: `/.linnya/views/by-inode/workspace:${row.id}`,
-      updatedAt: row.updated_at,
-      payload: {
-        viewKind: 'inode_entry',
-        workspaceNodeId: row.id,
-        workspaceNodeType: row.type,
-      },
-    })
+    buildSystemInodeEntryNode({ projectId: params.projectId, row })
   );
 }
 

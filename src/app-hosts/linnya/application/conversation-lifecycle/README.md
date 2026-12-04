@@ -27,7 +27,7 @@ gate 只保护 admission，不在 gate 内等待进程或删除文件；否则�
 
 ## 4. 不变量
 
-- gate 按 conversation 分区，另一对话不受影响。
+- gate 按 conversation 分区，另一对话不受影响。清空、删除、重试与启动恢复在短 gate 内领取执行句柄。同一任务和操作共享结果；清空升级为删除时，完整删除等旧执行者退出后再开始。最后在短 gate 内解除持久屏障，此后准入的新文件属于下一轮。
 - cleanup job id 每代唯一且不可复用，迟到 worker 必须拒绝。
 - History repository 不能绕过 use case 直接删除事实。
 - 删除期间不允许新的 command reserve、approval claim 或目录 materialize。

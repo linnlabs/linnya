@@ -112,6 +112,27 @@ export class PendingRevisionsService extends MarkdownPendingRevisionReader {
   }
 
   /**
+   * 批量清理同一文档下多个块的 pending revisions
+   */
+  clearPendingRevisionsForBlocks(documentId: string, blockIds: readonly string[]): number {
+    if (blockIds.length === 0) return 0;
+    const uniqueBlockIds = [...new Set(blockIds)];
+    const batchSize = 400;
+    let totalRemoved = 0;
+    for (let offset = 0; offset < uniqueBlockIds.length; offset += batchSize) {
+      const batch = uniqueBlockIds.slice(offset, offset + batchSize);
+      const placeholders = batch.map(() => '?').join(', ');
+      const stmt = this.db.prepare(`
+        DELETE FROM markdown_block_pending_revisions
+        WHERE document_node_id = ? AND target_block_id IN (${placeholders})
+      `);
+      const result = stmt.run(documentId, ...batch);
+      totalRemoved += result.changes;
+    }
+    return totalRemoved;
+  }
+
+  /**
    * 清理文档下所有 pending revisions
    *
    * @param documentId 文档节点 ID

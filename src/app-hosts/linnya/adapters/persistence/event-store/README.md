@@ -123,8 +123,12 @@ Linnkit adapter 的 `PersistedEvent` 只有 `eventStoreId + event`。`eventStore
 当前不在每次启动时增加全库事实审计：写入、事实读取和 UI row 读取分别复用各自正式校验边界，
 启动维护只重建缺失或 pending 的 read model。epoch/schema 版本准入不保证当前库的每行数据均合法，
 ready 缓存也不能证明全部原始事件已重新校验；遇到当前版本坏事实，应通过失败事件身份定位写入方，不能猜测修复。
-如需全库诊断，应以实际故障样本和扫描成本单独评估。启动重建失败的用户可见状态缺口见
-[Conversation 风险 R-33](../../../../../../docs/conversation-platform/12-open-risks.md)。
+如需全库诊断，应以实际故障样本和扫描成本单独评估。
+
+启动维护按会话重建。某个会话失败时，维护任务记录该会话的失败原因，继续处理其余会话。
+历史窗口仍在准备且查到失败记录时，HTTP 接口返回 `unavailable`，界面提示这段历史无法显示。
+下次启动会重试仍待重建的会话，成功后在同一事务内清除失败记录，窗口恢复可读。
+详见[历史窗口一致性模型](../../../../../../docs/conversation-platform/03-persistence.md#23-一致性模型)。
 
 列表归属固定为：指定 `projectId` 查询该项目，未指定查询 Linnya 助手的无项目会话。
 `project_id IS NULL` 是合法产品事实，不能作为坏数据清理，也不能把缺失项目参数扩展为查询全部项目。

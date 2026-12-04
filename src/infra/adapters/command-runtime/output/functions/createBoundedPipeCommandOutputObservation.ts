@@ -69,7 +69,8 @@ export function createBoundedPipeCommandOutputObservation(
   rawLimits: PipeCommandOutputObservationLimits,
 ): PipeCommandOutputObservationController {
   const limits = validateLimits(rawLimits);
-  const events: RetainedOutputEvent[] = [];
+  const events: Array<RetainedOutputEvent | undefined> = [];
+  let eventsHead = 0;
   const waiters = new Set<PendingObservationWaiter>();
   let retainedCharacters = 0;
   let currentCursor = ProcessOutputCursorSchema.parse(0);
@@ -79,19 +80,33 @@ export function createBoundedPipeCommandOutputObservation(
   let textProjection: 'available' | 'failed' = 'available';
 
   function nextCursor(): ProcessOutputCursor {
-    currentCursor = ProcessOutputCursorSchema.parse(currentCursor + 1);
+    const next = currentCursor + 1;
+    if (!Number.isSafeInteger(next)) {
+      throw new Error('process output cursor exceeded safe integer range');
+    }
+    currentCursor = next as ProcessOutputCursor;
     return currentCursor;
   }
 
   function evictToLimits(): void {
     while (
-      events.length > limits.maxEvents
+      events.length - eventsHead > limits.maxEvents
       || retainedCharacters > limits.maxCharacters
     ) {
-      const removed = events.shift();
+      const removed = events[eventsHead];
+      events[eventsHead] = undefined;
+      eventsHead += 1;
       if (!removed) break;
       retainedCharacters -= removed.text.length;
       discardedThroughCursor = removed.cursor;
+    }
+    if (eventsHead === events.length) {
+      events.length = 0;
+      eventsHead = 0;
+    } else if (eventsHead >= 64 && eventsHead * 2 >= events.length) {
+      events.copyWithin(0, eventsHead);
+      events.length -= eventsHead;
+      eventsHead = 0;
     }
   }
 
@@ -125,8 +140,9 @@ export function createBoundedPipeCommandOutputObservation(
     const effectiveCursor = coverage === 'omitted' ? discardedThroughCursor : afterCursor;
     let stdout = '';
     let stderr = '';
-    for (const event of events) {
-      if (event.cursor <= effectiveCursor) continue;
+    for (let index = eventsHead; index < events.length; index += 1) {
+      const event = events[index];
+      if (!event || event.cursor <= effectiveCursor) continue;
       if (event.channel === 'stdout') stdout += event.text;
       else stderr += event.text;
     }
@@ -148,6 +164,7 @@ export function createBoundedPipeCommandOutputObservation(
   }
 
   function wakeWaiters(): void {
+    if (waiters.size === 0) return;
     for (const waiter of Array.from(waiters)) {
       if (outputPhase === 'open' && currentCursor <= waiter.afterCursor) continue;
       waiters.delete(waiter);

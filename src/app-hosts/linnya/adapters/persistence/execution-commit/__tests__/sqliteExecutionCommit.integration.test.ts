@@ -154,6 +154,53 @@ describe('EventBus → SQLite execution checkpoint commit', () => {
     expect(() => runtime.port.returned('call-a', 'lookup', 'result a')).not.toThrow();
   });
 
+  it('兼容旧版 executingToolCallId，同时拒绝同时携带新旧字段或损坏 JSON 的断点', async () => {
+    const runtime = await createReceiptRuntime();
+    // 写入仅包含旧字段 executingToolCallId 的历史断点
+    runtime.db.prepare('UPDATE engine_checkpoints SET state_json = ? WHERE conversation_id = ?').run(
+      JSON.stringify({
+        nodeId: 'tool',
+        revision: 3,
+        executionStatus: 'executing',
+        local: {
+          executingToolCallId: 'legacy-call',
+          pendingToolCalls: [
+            { id: 'legacy-call', type: 'function', function: { name: 'lookup', arguments: '{}' } },
+          ],
+        },
+      }),
+      runId,
+    );
+    expect(() => runtime.port.returned('legacy-call', 'lookup', 'legacy-ok')).not.toThrow();
+    expect(runtime.receipts.read(runId, 'legacy-call', 'lookup')).toMatchObject({ result: 'legacy-ok' });
+
+    // 同时存在新旧字段必须被拒绝
+    runtime.db.prepare('UPDATE engine_checkpoints SET state_json = ? WHERE conversation_id = ?').run(
+      JSON.stringify({
+        nodeId: 'tool',
+        revision: 4,
+        executionStatus: 'executing',
+        local: {
+          executingToolCallId: 'legacy-call',
+          executingToolCallIds: ['legacy-call'],
+          pendingToolCalls: [
+            { id: 'legacy-call', type: 'function', function: { name: 'lookup', arguments: '{}' } },
+          ],
+        },
+      }),
+      runId,
+    );
+    expect(() => runtime.port.returned('legacy-call', 'lookup', 'legacy-ok'))
+      .toThrow('must not carry both executingToolCallId and executingToolCallIds');
+
+    // 损坏 JSON 断点必须被拒绝
+    runtime.db.prepare('UPDATE engine_checkpoints SET state_json = ? WHERE conversation_id = ?').run(
+      '{broken json',
+      runId,
+    );
+    expect(() => runtime.port.returned('legacy-call', 'lookup', 'legacy-ok')).toThrow();
+  });
+
   it('返回结果的真实存储错误继续报告，不伪装成取消或完成', async () => {
     const runtime = await createReceiptRuntime();
     runtime.db.exec(`CREATE TRIGGER reject_returned BEFORE INSERT ON agent_tool_results

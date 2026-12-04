@@ -57,7 +57,7 @@ render model 与 `versionId/versionNumber/sourceKind` 必须来自同一次 quer
 - staging 创建使用 Node 的标准 namespace 路径转换，兼容 Windows 深层 Conversation 路径；不依赖用户启用系统长路径设置，返回的受管相对 locator 不变。
 - 全部页面完成后才按已知文件名发布；替换已有页面时先把旧文件移入本批 staging，发布途中失败或取消会删除新文件并恢复旧文件。
 - runtime 只有整批发布完成后才返回成功结果。CLI 再把结果中的相对文件名转换为 `conversation:` 或 `file:` locator 并写 stdout，因此进程成功终态就是调用方可消费这批图片的边界，不需要额外持久化提交标记。
-- 显式 `directory` 输出中，`overwrite=false` 在本次任一页文件存在时拒绝；`overwrite=true` 只替换本次确定的文件，不扫描或清理目录中的其他用户文件。
+- 显式 `directory` 输出中，`overwrite=false` 排他创建每个目标文件。两个导出同时发布同名页时，冲突方报错并只撤回自己已发布的页。`overwrite=true` 只替换本次确定的文件，不扫描或清理目录中的其他用户文件。
 - `latest_version` 输出按 `version-<number>-<id-hash>/profile-<profile-hash>/` 发布。同版本同 profile 的局部 render 只替换所选页；新版本整批成功后淘汰所有更低版本，哪怕新批次只选了一页。更高版本已经成功时，晚到的旧版本明确返回 `slides.screenshot.stale_version`。
 - version 目录首次出现时通过目录 rename 整体发布；staging 目录不符合 version 命名，不会被并发任务误认为成功版本。不使用 manifest、数据库行或“当前版本”指针文件。
 

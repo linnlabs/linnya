@@ -1,3 +1,4 @@
+import type { ConversationLifecycleGate } from '../definitions/conversationLifecycleGate';
 import type { ConversationArtifactsDeletionPort } from '../definitions/conversationArtifactsDeletionPort';
 import {
   type ConversationDirectoryCleanupJob,
@@ -30,7 +31,8 @@ interface ConversationCleanupExecutionPorts {
   readonly directories: ConversationDirectoryDeletionPort;
   readonly approvals: ConversationCommandApprovalDeletionPort;
   readonly commandCardSettlements: ConversationCommandCardSettlementDeletionPort;
-  readonly facts: ConversationFactsDeletionPort;
+  readonly factsDeletion: ConversationFactsDeletionPort;
+  readonly gate: ConversationLifecycleGate;
   readonly jobs: ConversationDirectoryCleanupJobPort;
 }
 
@@ -99,14 +101,18 @@ async function settleFailedAttempt(input: {
  * 每轮总是从头重放固定幂等步骤，不保存步骤游标。这样崩溃恢复只有一个执行合同，
  * jobId + operation 则保证升级前或上一代 worker 不能完成、改写当前任务。
  */
-export async function executeConversationDirectoryCleanupJob(input: {
+export function startConversationDirectoryCleanupJob(job: ConversationDirectoryCleanupJob, ports: ConversationCleanupExecutionPorts) {
+  return ports.gate.joinCleanup(job, () => executeConversationDirectoryCleanupJob({ job, ports }));
+}
+
+async function executeConversationDirectoryCleanupJob(input: {
   readonly job: ConversationDirectoryCleanupJob;
   readonly ports: ConversationCleanupExecutionPorts;
 }): Promise<ConversationCleanupExecutionStatus> {
   const identity = deriveConversationWorkDirectoryIdentity(input.job.conversationId);
   let stage: ConversationCleanupFailureStage = 'stop_conversation_activity';
   try {
-    // 恢复任务和直接重放也要幂等建立 tombstone；首次删除已在 lifecycle gate 内先做过。
+    // 只有实际执行者建立停止标记，否则迟到的重试会在活动收尾后重新留下标记。
     input.ports.activity.beginStopping(input.job.conversationId);
     await input.ports.activity.stopAndWait(input.job.conversationId);
 
@@ -126,7 +132,7 @@ export async function executeConversationDirectoryCleanupJob(input: {
       await input.ports.commandCardSettlements.deleteForConversationAndWait(input.job.conversationId);
 
       stage = 'delete_conversation_facts';
-      await input.ports.facts.deleteConversationFacts(input.job.conversationId);
+      await input.ports.factsDeletion.deleteConversationFacts(input.job.conversationId);
 
       stage = 'delete_identity_metadata';
       await input.ports.directories.deleteIdentityMetadata(identity);
@@ -136,7 +142,11 @@ export async function executeConversationDirectoryCleanupJob(input: {
     }
 
     stage = 'complete_cleanup_job';
-    const completed = await input.ports.jobs.complete(scopeFromJob(input.job));
+    // 领取和解除持久屏障共用短锁，读到了旧 job 的请求一定先加入旧执行者。
+    const completed = await input.ports.gate.runExclusive({
+      scope: { conversationId: input.job.conversationId, operation: 'directory_cleanup_job' },
+      run: () => input.ports.jobs.complete(scopeFromJob(input.job)),
+    });
     if (completed) {
       return 'completed';
     }

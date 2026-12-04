@@ -119,12 +119,51 @@ const ExecutionAuditTelemetryPayloadSchema = z.union([
 ]);
 
 export class SqliteTelemetryAdapter implements TelemetryPort, ExecutionAuditTelemetryPort {
+  private insertStmt?: Database.Statement;
+  private purgeStmt?: Database.Statement;
+  private listByConversationStmt?: Database.Statement;
+
   constructor(
     private readonly db: Database.Database,
     private readonly logger: TelemetryLoggerLike = NOOP_LOGGER,
     private readonly runCostCollector?: LinnyaRunCostCollector,
     private readonly tokenCalibrationCollector?: LinnyaTokenCalibrationCollector,
   ) {}
+
+  private getInsertStmt(): Database.Statement {
+    this.insertStmt ??= this.db.prepare(
+      `
+      INSERT INTO engine_telemetry (
+        event_kind,
+        conversation_id,
+        run_id,
+        parent_run_id,
+        turn_id,
+        step_id,
+        duration_ms,
+        payload,
+        emitted_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `,
+    );
+    return this.insertStmt;
+  }
+
+  private getPurgeStmt(): Database.Statement {
+    this.purgeStmt ??= this.db.prepare('DELETE FROM engine_telemetry WHERE emitted_at < ?');
+    return this.purgeStmt;
+  }
+
+  private getListByConversationStmt(): Database.Statement {
+    this.listByConversationStmt ??= this.db.prepare(`
+      SELECT event_kind, run_id, parent_run_id, duration_ms, payload, emitted_at
+      FROM engine_telemetry
+      WHERE conversation_id = ?
+        AND event_kind IN ('llm_call', 'tool_call', 'context_compaction', 'run_lifecycle')
+      ORDER BY emitted_at ASC, id ASC
+    `);
+    return this.listByConversationStmt;
+  }
 
   emit(event: TelemetryEvent): void {
     const emittedAt = Date.now();
@@ -134,33 +173,17 @@ export class SqliteTelemetryAdapter implements TelemetryPort, ExecutionAuditTele
     const durationMs = 'durationMs' in event ? event.durationMs : null;
 
     try {
-      this.db
-        .prepare(
-          `
-          INSERT INTO engine_telemetry (
-            event_kind,
-            conversation_id,
-            run_id,
-            parent_run_id,
-            turn_id,
-            step_id,
-            duration_ms,
-            payload,
-            emitted_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-          `,
-        )
-        .run(
-          event.kind,
-          scope.conversationId ?? null,
-          runId ?? null,
-          scope.parentRunId ?? null,
-          scope.turnId ?? null,
-          scope.stepId ?? null,
-          durationMs,
-          JSON.stringify(event),
-          emittedAt,
-        );
+      this.getInsertStmt().run(
+        event.kind,
+        scope.conversationId ?? null,
+        runId ?? null,
+        scope.parentRunId ?? null,
+        scope.turnId ?? null,
+        scope.stepId ?? null,
+        durationMs,
+        JSON.stringify(event),
+        emittedAt,
+      );
     } catch (err) {
       this.logger.warn('[telemetry] SQLite emit failed', {
         kind: event.kind,
@@ -188,9 +211,7 @@ export class SqliteTelemetryAdapter implements TelemetryPort, ExecutionAuditTele
     const now = opts.now ?? Date.now();
     const cutoff = now - opts.olderThanMs;
 
-    const result = this.db
-      .prepare('DELETE FROM engine_telemetry WHERE emitted_at < ?')
-      .run(cutoff);
+    const result = this.getPurgeStmt().run(cutoff);
 
     return Number(result.changes);
   }
@@ -198,13 +219,7 @@ export class SqliteTelemetryAdapter implements TelemetryPort, ExecutionAuditTele
   async listByConversation(
     conversationId: string,
   ): Promise<readonly ExecutionAuditTelemetryRecord[]> {
-    const rows = this.db.prepare(`
-      SELECT event_kind, run_id, parent_run_id, duration_ms, payload, emitted_at
-      FROM engine_telemetry
-      WHERE conversation_id = ?
-        AND event_kind IN ('llm_call', 'tool_call', 'context_compaction', 'run_lifecycle')
-      ORDER BY emitted_at ASC, id ASC
-    `).all(conversationId);
+    const rows = this.getListByConversationStmt().all(conversationId);
     const records: ExecutionAuditTelemetryRecord[] = [];
 
     for (const rawRow of rows) {

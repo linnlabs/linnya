@@ -29,4 +29,8 @@ export default defineConfig({
   ],
   esbuildPlugins: bundleTrace.esbuildPlugins,
   plugins: bundleTrace.plugins,
+  esbuildOptions(options) {
+    options.minifyWhitespace = true;
+    options.minifySyntax = true;
+  },
 });

@@ -115,6 +115,10 @@
     {
       "version": 2,
       "description": "Disable graph indexing by default for new knowledge bases"
+    },
+    {
+      "version": 3,
+      "description": "Add (kb_id, source_doc_id) index on knowledge_graph_nodes"
     }
   ],
   "requiresRuntimes": [

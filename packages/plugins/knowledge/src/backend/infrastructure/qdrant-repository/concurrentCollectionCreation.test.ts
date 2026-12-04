@@ -78,9 +78,15 @@ async function startQdrant(options: {
     };
   };
   const server = createServer((request, response) => {
-    const name = decodeURIComponent(
-      new URL(request.url ?? '/', 'http://localhost').pathname.split('/')[2] ?? ''
-    );
+    const pathname = new URL(request.url ?? '/', 'http://localhost').pathname;
+    const segments = pathname.split('/').filter(Boolean);
+    const name = decodeURIComponent(segments[1] ?? '');
+    if (request.method === 'PUT' && segments[0] === 'collections' && segments[2] === 'index') {
+      void readBody(request).then(() => {
+        send(response, 200, { result: { operation_id: 1, status: 'acknowledged' }, status: 'ok', time: 0 });
+      });
+      return;
+    }
     if (request.method === 'GET') {
       if (parked.length + 1 < options.waitForChecks && !created.has(name)) {
         parked.push(() => answerGet(name, response));

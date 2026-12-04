@@ -1,18 +1,20 @@
 import type Database from 'better-sqlite3';
 
 import type { SemanticTagDefinition } from '../../../definitions/semanticLayer';
+import { semanticInstantMillis } from '../../../functions/semanticCalendar';
 import { semanticNameKey } from '../../../functions/normalizeSemanticName';
 import { compileSemanticQuery, type SemanticQueryDefinitions } from '../functions/compileSemanticQuery';
 import type { SemanticQuery, SemanticQueryGroup, SemanticQueryResult, SemanticQueryRow } from '../definitions/semanticQuery';
 
-const folded = new WeakSet<Database.Database>();
+const registered = new WeakSet<Database.Database>();
 
-/** 与名称唯一性同一规则的折叠函数：NFKC 后大小写折叠。SQLite 的 lower() 只折叠 ASCII。 */
+/** 注册查询使用的确定性函数；文本按名称规则折叠，带偏移的时刻与写入使用同一解析。 */
 export function registerSemanticFold(db: Database.Database): void {
-  if (folded.has(db)) return;
+  if (registered.has(db)) return;
   db.function('semantic_fold', { deterministic: true }, (value: unknown) =>
     typeof value === 'string' ? value.normalize('NFKC').toLowerCase() : value);
-  folded.add(db);
+  db.function('semantic_instant_ms', { deterministic: true }, semanticInstantMillis);
+  registered.add(db);
 }
 
 interface Row {

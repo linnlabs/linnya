@@ -48,7 +48,7 @@ import type { ConversationFactsDeletionPort } from '../definitions/conversationF
 import type { ConversationFactsPort } from '../definitions/conversationFactsPort';
 import { createConversationLifecycleApplicationScope } from '../orchestration/createConversationLifecycleApplicationScope';
 import { requestConversationDeletion } from '../orchestration/deleteConversation';
-import { executeConversationDirectoryCleanupJob } from '../orchestration/executeConversationDirectoryCleanupJob';
+import { createConversationCleanupUseCase } from '../orchestration/createConversationCleanupUseCase';
 import { recoverPendingConversationCleanupJobs } from '../orchestration/recoverPendingConversationCleanupJobs';
 
 interface ConversationDeletionFixture {
@@ -285,7 +285,6 @@ describe('conversation deletion use case', () => {
     expect(observed).toEqual([
       'cleanup_job_persisted',
       'begin_stopping_activity',
-      'begin_stopping_activity',
       'stop_conversation_activity',
       'delete_work_directory',
       'delete_conversation_approvals',
@@ -514,116 +513,86 @@ describe('conversation deletion use case', () => {
     }
   });
 
-  it('只清理工作目录时保留对话事实和批准记忆', async () => {
-    const fixture = await createFixture('clear-work-directory');
-    const conversationId = 'conversation-clear-work-directory';
+  it('清空、历史重试和恢复共用一轮删除，成功后新写入的文件保留', async () => {
+    const fixture = await createFixture('clear-retry');
+    const conversationId = 'conversation-clear-retry';
     const workDirectory = await seedConversation(fixture, conversationId);
     await seedApproval(fixture, conversationId, 250);
-    const identity = deriveConversationWorkDirectoryIdentity(conversationId);
-    const clearJob = createConversationDirectoryCleanupJob({
-      jobId: 'conversation_cleanup_00000000-0000-4000-8000-000000000250',
-      identity,
-      operation: 'clear_work_directory',
-      requestedAt: 1_785_499_201_250,
+    const scope = createUseCaseScope(fixture);
+    const started = createDeferred();
+    const releaseFirst = createDeferred();
+    const releaseOthers = createDeferred();
+    let stops = 0;
+    const cleanup = createConversationCleanupUseCase({
+      ...fixture, gate: scope.gate,
+      artifacts: { deleteForConversation: async () => {} },
+      commandCardSettlements: passiveCommandCardSettlements(),
+      activity: { ...passiveActivity(), async stopAndWait() {
+        stops++;
+        started.resolve();
+        await (stops === 1 ? releaseFirst : releaseOthers).promise;
+      } },
     });
-    await fixture.jobs.begin(clearJob);
 
-    await expect(executeConversationDirectoryCleanupJob({
-      job: clearJob,
-      ports: {
-        jobs: fixture.jobs,
-        directories: fixture.directories,
-        approvals: fixture.approvals,
-        artifacts: { deleteForConversation: async () => {} },
-        commandCardSettlements: passiveCommandCardSettlements(),
-        facts: fixture.factsDeletion,
-        activity: passiveActivity(),
-      },
-    })).resolves.toBe('completed');
-
+    const clear = cleanup.requestWorkDirectoryClear(conversationId);
+    await started.promise;
+    const retry = cleanup.retryPending(conversationId);
+    const recovery = cleanup.recoverPending();
+    await expect(scope.workDirectoryAdmission.withAdmission({ conversationId }, () => {}))
+      .rejects.toMatchObject({ code: 'work_directory_cleanup_in_progress' });
+    releaseFirst.resolve();
+    await expect(clear).resolves.toBe('cleared');
     await expectMissing(workDirectory);
-    await expect(fixture.eventStore.getConversationMetadata(conversationId))
-      .resolves.not.toBeNull();
-    await expect(fixture.approvals.listForConversation(
-      CommandConversationIdSchema.parse(conversationId),
-    )).resolves.toHaveLength(1);
-    await expect(fixture.jobs.read(identity.conversationId)).resolves.toBeNull();
+    const newFile = await scope.workDirectoryAdmission.withAdmission({ conversationId }, async directory => {
+      const file = path.join(directory.absolutePath, 'new.txt');
+      await fsp.writeFile(file, 'after cleanup');
+      return file;
+    });
+    releaseOthers.resolve();
+    await expect(retry).resolves.toBe('work_directory_cleared');
+    await expect(recovery).resolves.toMatchObject({ completedCount: 1, failures: [] });
+    await expect(fsp.readFile(newFile, 'utf8')).resolves.toBe('after cleanup');
+    expect(stops).toBe(1);
+    await expect(fixture.eventStore.getConversationMetadata(conversationId)).resolves.not.toBeNull();
+    await expect(fixture.approvals.listForConversation(CommandConversationIdSchema.parse(conversationId)))
+      .resolves.toHaveLength(1);
   });
 
-  it('clear 升级为 delete 后，旧 worker 不能完成或改写更强任务', async () => {
+  it('清理升级后等待旧执行者退出，再完成更强任务并解除屏障', async () => {
     const fixture = await createFixture('upgrade');
     const conversationId = 'conversation-deletion-upgrade';
     await seedConversation(fixture, conversationId);
-    const identity = deriveConversationWorkDirectoryIdentity(conversationId);
-    const clearJob = createConversationDirectoryCleanupJob({
-      jobId: 'conversation_cleanup_00000000-0000-4000-8000-000000000301',
-      identity,
-      operation: 'clear_work_directory',
-      requestedAt: 1_785_499_202_000,
-    });
-    await fixture.jobs.begin(clearJob);
     const scope = createUseCaseScope(fixture);
-    const oldStarted = createDeferred();
-    const oldRelease = createDeferred();
-    const upgradedStarted = createDeferred();
-    const upgradedRelease = createDeferred();
-
-    const oldWorker = executeConversationDirectoryCleanupJob({
-      job: clearJob,
-      ports: {
-        jobs: fixture.jobs,
-        directories: fixture.directories,
-        approvals: fixture.approvals,
-        artifacts: { deleteForConversation: async () => {} },
-        commandCardSettlements: passiveCommandCardSettlements(),
-        facts: fixture.factsDeletion,
-        activity: {
-          beginStopping(): void {},
-          async stopAndWait(): Promise<void> {
-            oldStarted.resolve();
-            await oldRelease.promise;
-          },
-          forgetDeletedConversation(): void {},
-        },
-      },
-    });
-    await oldStarted.promise;
-
-    const upgradedWorker = requestConversationDeletion({
-      conversationId,
-      gate: scope.gate,
-      jobs: fixture.jobs,
-      directories: fixture.directories,
-      approvals: fixture.approvals,
+    const clearStarted = createDeferred();
+    const releaseClear = createDeferred();
+    const releaseDelete = createDeferred();
+    let stops = 0;
+    const cleanup = createConversationCleanupUseCase({
+      ...fixture, gate: scope.gate,
       artifacts: { deleteForConversation: async () => {} },
       commandCardSettlements: passiveCommandCardSettlements(),
-      facts: fixture.facts,
-      factsDeletion: fixture.factsDeletion,
-      activity: {
-        beginStopping(): void {},
-        async stopAndWait(): Promise<void> {
-          upgradedStarted.resolve();
-          await upgradedRelease.promise;
-        },
-        forgetDeletedConversation(): void {},
-      },
-      createJobUuid: () => '00000000-0000-4000-8000-000000000302',
-      now: () => 1_785_499_202_100,
+      activity: { ...passiveActivity(), async stopAndWait() {
+        stops++;
+        clearStarted.resolve();
+        await (stops === 1 ? releaseClear : releaseDelete).promise;
+      } },
     });
-    await upgradedStarted.promise;
-    await expect(fixture.jobs.read(identity.conversationId)).resolves.toMatchObject({
-      jobId: clearJob.jobId,
-      operation: 'delete_conversation',
-    });
-
-    oldRelease.resolve();
-    await expect(oldWorker).resolves.toBe('superseded');
-    await expect(fixture.jobs.read(identity.conversationId)).resolves.toMatchObject({
-      operation: 'delete_conversation',
-      retryCount: 0,
-    });
-    upgradedRelease.resolve();
-    await expect(upgradedWorker).resolves.toBe(true);
+    const clear = cleanup.requestWorkDirectoryClear(conversationId);
+    await clearStarted.promise;
+    const retry = cleanup.retryPending(conversationId);
+    const deletion = cleanup.requestDeletion(conversationId);
+    await expect(scope.workDirectoryAdmission.withAdmission({ conversationId }, () => {}))
+      .rejects.toMatchObject({ code: 'work_directory_cleanup_in_progress' });
+    const identity = deriveConversationWorkDirectoryIdentity(conversationId);
+    await expect(fixture.jobs.read(identity.conversationId)).resolves.toMatchObject({ operation: 'delete_conversation' });
+    expect(stops).toBe(1);
+    releaseClear.resolve();
+    await expect(retry).resolves.toBe('still_pending');
+    await clear;
+    await expect(fixture.jobs.read(identity.conversationId)).resolves.toMatchObject({ retryCount: 0 });
+    releaseDelete.resolve();
+    await expect(deletion).resolves.toBe(true);
+    expect(stops).toBe(2);
     await expect(fixture.eventStore.getConversationMetadata(conversationId)).resolves.toBeNull();
     await expect(fixture.jobs.read(identity.conversationId)).resolves.toBeNull();
   });

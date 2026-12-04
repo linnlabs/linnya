@@ -163,7 +163,6 @@ describe('createConversationCleanupUseCase', () => {
     expect(harness.events).toEqual([
       'job_begin',
       'activity_begin',
-      'activity_begin',
       'activity_stop',
       'directory_delete',
       'job_complete',
@@ -207,7 +206,6 @@ describe('createConversationCleanupUseCase', () => {
     expect(existing.events).toEqual([
       'job_begin',
       'activity_begin',
-      'activity_begin',
       'activity_stop',
       'directory_delete',
       'approvals_delete',
@@ -245,7 +243,6 @@ describe('createConversationCleanupUseCase', () => {
     });
     expect(harness.events).toEqual([
       'activity_begin',
-      'activity_begin',
       'activity_stop',
       'directory_delete',
       'approvals_delete',
@@ -277,7 +274,6 @@ describe('createConversationCleanupUseCase', () => {
       .resolves.toBe('work_directory_cleared');
 
     expect(harness.events).toEqual([
-      'activity_begin',
       'activity_begin',
       'activity_stop',
       'directory_delete',

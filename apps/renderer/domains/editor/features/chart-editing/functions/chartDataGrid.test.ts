@@ -86,13 +86,15 @@ describe('图表数据表格', () => {
   })
 
   it('整块粘贴从所在格开始，超出时补行补系列', () => {
-    const draft = pasteGridBlock(chartGridFromSpec(bar), { row: -1, column: -1 }, [
+    const result = pasteGridBlock(chartGridFromSpec(bar), { row: -1, column: -1 }, [
       ['', '华东', '华北', '西南'],
       ['2023', '1', '2', '3'],
       ['2024', '4', '5', '6'],
       ['2025E', '7', '8', '9'],
       ['2026E', '10', '11', '12'],
     ], index => `系列 ${index}`)
+    if (result.kind !== 'pasted') throw new Error('expected paste within chart limits')
+    const draft = result.draft
     expect(draft.seriesNames).toEqual(['华东', '华北', '西南'])
     expect(draft.categories).toEqual(['2023', '2024', '2025E', '2026E'])
     const admission = admitGrid(draft)

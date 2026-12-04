@@ -9,8 +9,11 @@ import {
   type MarkdownInlineNodeProjector,
   type MarkdownInlineTextProjector,
 } from '../features/normalization/markdownJsonSerializer';
-import { DocumentBlockIdSchema } from '@app/schemas';
 import { isRecord } from '@linnya/foundation';
+
+export function isValidDocumentBlockId(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.trim() === value;
+}
 
 export interface FlattenedMarkdownBlock {
   readonly index: number;
@@ -58,6 +61,8 @@ export function flattenMarkdownDocumentBlocks(
     readonly projectInlineText?: MarkdownInlineTextProjector;
     readonly projectInlineNode?: MarkdownInlineNodeProjector;
     readonly includeAnnotations?: boolean;
+    /** 仅需要正文文本（如 VFS/grep 读取）时跳过每块 SHA-256 短引用生成。 */
+    readonly skipBlockRefs?: boolean;
   } = {}
 ): FlattenedMarkdownBlock[] {
   const doc = asNode(content);
@@ -73,11 +78,11 @@ export function flattenMarkdownDocumentBlocks(
     if (!node || node.type !== 'rootBlock') continue;
 
     index += 1;
-    const parsedBlockId = DocumentBlockIdSchema.safeParse(getAttrs(node)['id']);
-    if (!parsedBlockId.success) {
+    const rawBlockId = getAttrs(node)['id'];
+    if (!isValidDocumentBlockId(rawBlockId)) {
       throw new Error(`Markdown root block ${index} is missing its admitted block identity`);
     }
-    const blockId = parsedBlockId.data;
+    const blockId = rawBlockId;
     if (admittedBlockIds.has(blockId)) {
       throw new Error(`Markdown root block ${index} repeats block identity ${blockId}`);
     }
@@ -96,6 +101,10 @@ export function flattenMarkdownDocumentBlocks(
         options.includeAnnotations,
       ),
     });
+  }
+
+  if (options.skipBlockRefs) {
+    return tempBlocks.map(block => ({ ...block, ref: '' }));
   }
 
   const refMap = generateRefMapWithCollisionCheck(blockIds);

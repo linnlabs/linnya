@@ -14,6 +14,7 @@ import type { WasmBlockEventLike } from './types';
 type StreamingParserInstance = {
   process_chunk: (chunk: string) => Promise<unknown> | unknown;
   finalize_parsing: () => Promise<unknown> | unknown;
+  free?: () => void;
 };
 
 type WasmParserApi = {
@@ -22,6 +23,7 @@ type WasmParserApi = {
 };
 
 let cachedApiPromise: Promise<WasmParserApi> | null = null;
+let cachedSyncParserCtor: (new () => StreamingParserInstance) | null = null;
 const NODE_WASM_ENTRY_RELATIVE_PATH = 'packages/parser-wasm/pkg-node/parser_wasm.js';
 
 
@@ -77,6 +79,7 @@ async function importLocalParserModule(): Promise<unknown> {
 
 export function resetNodeParserApiCacheForTests(): void {
   cachedApiPromise = null;
+  cachedSyncParserCtor = null;
 }
 
 async function loadParserApi(): Promise<WasmParserApi> {
@@ -144,23 +147,41 @@ export async function parseMarkdownToBlocksInNode(markdown: string): Promise<Was
   await api.init();
 
   const parser = new api.StreamingParser();
-  const chunkEvents = await parser.process_chunk(markdown);
-  const finalEvents = await parser.finalize_parsing();
-  return [
-    ...normalizeBlockEvents(chunkEvents),
-    ...normalizeBlockEvents(finalEvents)
-  ];
+  try {
+    const chunkEvents = await parser.process_chunk(markdown);
+    const finalEvents = await parser.finalize_parsing();
+    return [
+      ...normalizeBlockEvents(chunkEvents),
+      ...normalizeBlockEvents(finalEvents)
+    ];
+  } finally {
+    parser.free?.();
+  }
+}
+
+function loadSyncParserConstructor(): new () => StreamingParserInstance {
+  if (cachedSyncParserCtor) return cachedSyncParserCtor;
+  const modulePath = resolveNodeParserModulePath();
+  const loaded: unknown = createRequire(modulePath)(modulePath);
+  const Parser = getConstructor(loaded, 'StreamingParser');
+  if (!Parser) throw new Error('Node parser-wasm must expose a synchronous StreamingParser.');
+  cachedSyncParserCtor = Parser;
+  return Parser;
 }
 
 /** Node target 在 require 时完成初始化；VFS 同步只读投影复用同一 Rust parser。 */
 export function parseMarkdownToBlocksInNodeSync(markdown: string): WasmBlockEventLike[] {
   if (!markdown.trim()) return [];
-  const modulePath = resolveNodeParserModulePath();
-  const loaded: unknown = createRequire(modulePath)(modulePath);
-  const Parser = getConstructor(loaded, 'StreamingParser');
-  if (!Parser) throw new Error('Node parser-wasm must expose a synchronous StreamingParser.');
+  const Parser = loadSyncParserConstructor();
   const parser = new Parser();
-  const chunk = parser.process_chunk(markdown); const final = parser.finalize_parsing();
-  if (chunk instanceof Promise || final instanceof Promise) throw new Error('Node parser-wasm returned an asynchronous result to the synchronous VFS projection.');
-  return [...normalizeBlockEvents(chunk), ...normalizeBlockEvents(final)];
+  try {
+    const chunk = parser.process_chunk(markdown);
+    const final = parser.finalize_parsing();
+    if (chunk instanceof Promise || final instanceof Promise) {
+      throw new Error('Node parser-wasm returned an asynchronous result to the synchronous VFS projection.');
+    }
+    return [...normalizeBlockEvents(chunk), ...normalizeBlockEvents(final)];
+  } finally {
+    parser.free?.();
+  }
 }

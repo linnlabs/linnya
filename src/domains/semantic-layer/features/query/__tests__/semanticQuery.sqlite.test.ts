@@ -74,6 +74,20 @@ function ids(result: { rows: readonly { documentId: string }[] }) {
 describe('查询描述的语义', () => {
   const base = (query: Partial<SemanticQuery>): SemanticQuery => ({ projectId: 'p1', limit: 50, ...query });
 
+  it('已落库的越界日仍可按非空定位修正，不会被算成三月二日；旧数值偏移按毫秒比较', () => {
+    const { db, definitions } = setup();
+    const field = definitions.properties.find(item => item.name === '开会');
+    if (!field) throw new Error('fixture missing datetime field');
+    const writeOld = db.prepare("UPDATE semantic_object_values SET property_values = jsonb_set(property_values, ?, ?) WHERE object_id = ?");
+    writeOld.run(`$."${field.id}"`, '2026-02-30T09:00:00Z', 'a');
+    writeOld.run(`$."${field.id}"`, '2026-12-03T12:00:00+15:00', 'b');
+    const current = runSemanticQuery(db, base({ where: [{ field: '开会', op: 'not_empty' }] }), definitions);
+    expect(current.rows.find(row => row.documentId === 'a')?.values[field.id]).toBe('2026-02-30T09:00:00Z');
+    const at = (value: string) => ids(runSemanticQuery(db, base({ where: [{ field: '开会', op: 'eq', value }] }), definitions));
+    expect(at('2026-03-02T09:00:00Z')).toEqual([]);
+    expect(at('2026-12-02T21:00:00Z')).toEqual(['b']);
+  });
+
   it('早先建的与内建字段同名的字段：查询报错提示改名，不悄悄按内建字段过滤', () => {
     const { db, layer } = setup();
     db.prepare(`INSERT INTO semantic_properties (id, name, name_key, value_type, options_json, owner_plugin_id, created_at)

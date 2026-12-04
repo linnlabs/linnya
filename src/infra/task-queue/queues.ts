@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { AudioProcessingQueue } from './AudioProcessingQueue';
-import type { AudioPreprocessingConfig } from '../../features/transcription/audio-preprocessing/config';
+import type { AudioProcessingWorkerInput } from './definitions/audioProcessingWorkerProtocol';
 import type { QueueWorkerRuntime } from './definitions/queueWorkerRuntime';
 
 export interface QueueManagerInitializeOptions {
@@ -28,10 +28,10 @@ export class QueueManager extends EventEmitter {
       throw error;
     }
   }
-  processAudio(filePath: string, config: AudioPreprocessingConfig): EventEmitter {
+  processAudio(request: AudioProcessingWorkerInput): EventEmitter {
     if (this.initializationFailure)
       throw new Error(`音频处理队列未启动：${this.initializationFailure}`);
-    return this.audioProcessingQueue.processAudio(filePath, config);
+    return this.audioProcessingQueue.processAudio(request);
   }
   hasActiveTasks(): boolean {
     return this.audioProcessingQueue.hasActiveTasks();

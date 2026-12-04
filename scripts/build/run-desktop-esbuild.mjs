@@ -11,11 +11,14 @@ for (const flag of flags) {
   if (flag !== '--watch' && flag !== '--sourcemap=inline') throw new Error(`不支持的 Desktop build flag: ${flag}`);
 }
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
+const isWatch = flags.includes('--watch');
+const hasInlineSourcemap = flags.includes('--sourcemap=inline');
 const configuration = {
   ...options,
   ...(target === 'main' ? { define: { LINNYA_DESKTOP_BUILD_TIME: String(Date.now()) } } : {}),
   bundle: true,
-  sourcemap: flags.includes('--sourcemap=inline') ? 'inline' : false,
+  sourcemap: hasInlineSourcemap ? 'inline' : false,
+  ...(!isWatch && !hasInlineSourcemap ? { minifyWhitespace: true, minifySyntax: true } : {}),
   // 主进程包的边界检查读 metafile 的逐模块贡献，所以 main 始终生成。
   metafile: isBundleTraceEnabled() || target === 'main',
   plugins: [{

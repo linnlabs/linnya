@@ -24,8 +24,21 @@ import {
   planMarkdownFileAnnotationChanges,
 } from '../../annotations';
 
-import type { MarkdownDocumentWriteStore, MarkdownFileWriteEdit, MarkdownFileWriteOperation, MarkdownFileWriteResult } from '../definitions/markdownDocumentWrite';
-export type { MarkdownDocumentWriteStore, MarkdownFileWriteEdit, MarkdownFileWriteOperation, MarkdownFileWriteResult } from '../definitions/markdownDocumentWrite';
+import type {
+  MarkdownDocumentWriteStore,
+  MarkdownFileWriteEdit,
+  MarkdownFileWriteOperation,
+  MarkdownFileWriteResult,
+  MarkdownToolPendingBatchOperation,
+} from '../definitions/markdownDocumentWrite';
+export type {
+  MarkdownDocumentWriteStore,
+  MarkdownFileWriteEdit,
+  MarkdownFileWriteOperation,
+  MarkdownFileWriteResult,
+  MarkdownToolPendingBatchOperation,
+  MarkdownToolPendingBatchOutcome,
+} from '../definitions/markdownDocumentWrite';
 
 function buildMeta(params: {
   readonly operation: MarkdownFileWriteOperation;
@@ -206,45 +219,127 @@ export async function writeMarkdownDocumentFromText(params: {
     const executed: MarkdownFileWriteEdit[] = [];
     let cancelledCount = 0;
     let anchorBlockId: string | null = null;
-    for (const step of steps) {
-      if (step.kind === 'insert') {
-        const inserted = insertPending({
-          markdownService: params.documentStore,
-          documentId: params.documentId,
-          anchorBlockId,
-          markdown: imageWrites.get(step.targetIndex)?.markdown ?? step.markdown,
-          toolName: params.toolName,
-          extraMeta: {
+
+    if (params.documentStore.applyToolPendingBatch) {
+      const batchOps: MarkdownToolPendingBatchOperation[] = [];
+      const opMeta: Array<
+        | { readonly kind: 'insert'; readonly blockId: string; readonly ref: string }
+        | { readonly kind: 'cancel' }
+        | { readonly kind: 'set'; readonly operation: 'update' | 'delete'; readonly blockId: string; readonly ref: string }
+      > = [];
+
+      for (const step of steps) {
+        if (step.kind === 'insert') {
+          const blockId = uuidv4();
+          const markdown = imageWrites.get(step.targetIndex)?.markdown ?? step.markdown;
+          const extraMeta: PendingRevisionMetadata = {
             ...(params.pendingMetaByTargetIndex?.get(step.targetIndex) ?? params.pendingMetaByMarkdown?.get(step.markdown)),
             ...(imageWrites.has(step.targetIndex) ? { image: imageWrites.get(step.targetIndex)?.image } : {}),
             listSeparatorBefore: planned.listSeparators[step.targetIndex] ?? null,
-          },
-        });
-        executed.push(inserted);
-        anchorBlockId = inserted.blockId;
-        continue;
-      }
-      const block = step.candidate.block;
-      if (step.kind === 'cancel') {
-        cancelledCount += params.documentStore.clearPendingRevision(params.documentId, block.blockId);
-      } else if (step.kind !== 'retain') {
-        const edit = setPending({
-          markdownService: params.documentStore,
-          documentId: params.documentId,
-          block,
-          markdown: step.kind === 'delete' ? '' : imageWrites.get(step.targetIndex)?.markdown ?? step.markdown,
-          operation: step.kind,
-          toolName: params.toolName,
-          extraMeta: step.kind === 'update' ? {
+          };
+          batchOps.push({
+            kind: 'insert',
+            blockId,
+            anchorBlockId,
+            newMarkdown: markdown,
+            source: 'ai',
+            meta: buildMeta({
+              operation: 'insert',
+              toolName: params.toolName,
+              ...(anchorBlockId ? { anchorBlockId } : {}),
+              extra: extraMeta,
+            }),
+          });
+          opMeta.push({ kind: 'insert', blockId, ref: generateRefId(blockId) });
+          anchorBlockId = blockId;
+          continue;
+        }
+        const block = step.candidate.block;
+        if (step.kind === 'cancel') {
+          batchOps.push({ kind: 'clear', blockId: block.blockId });
+          opMeta.push({ kind: 'cancel' });
+        } else if (step.kind !== 'retain') {
+          const markdown = step.kind === 'delete' ? '' : imageWrites.get(step.targetIndex)?.markdown ?? step.markdown;
+          const extraMeta = step.kind === 'update' ? {
             ...(params.pendingMetaByTargetIndex?.get(step.targetIndex) ?? params.pendingMetaByMarkdown?.get(step.markdown)),
             ...(imageWrites.has(step.targetIndex) ? { image: imageWrites.get(step.targetIndex)?.image } : {}),
             listSeparatorBefore: planned.listSeparators[step.targetIndex] ?? null,
-          } : undefined,
-        });
-        if (edit) executed.push(edit);
-        else cancelledCount += 1;
+          } : undefined;
+          batchOps.push({
+            kind: 'set',
+            blockId: block.blockId,
+            newMarkdown: markdown,
+            source: 'ai',
+            meta: buildMeta({
+              operation: step.kind,
+              toolName: params.toolName,
+              extra: extraMeta,
+            }),
+          });
+          opMeta.push({ kind: 'set', operation: step.kind, blockId: block.blockId, ref: block.ref });
+        }
+        if (step.kind !== 'delete') anchorBlockId = block.blockId;
       }
-      if (step.kind !== 'delete') anchorBlockId = block.blockId;
+
+      const outcomes = params.documentStore.applyToolPendingBatch({
+        documentId: params.documentId,
+        operations: batchOps,
+      });
+      for (let index = 0; index < outcomes.length; index += 1) {
+        const outcome = outcomes[index];
+        const meta = opMeta[index];
+        if (!outcome || !meta) continue;
+        if (meta.kind === 'insert') {
+          executed.push({ operation: 'insert', blockId: meta.blockId, ref: meta.ref });
+        } else if (meta.kind === 'cancel') {
+          if (outcome.kind === 'cleared') cancelledCount += outcome.removed;
+        } else if (outcome.kind === 'cancelled') {
+          cancelledCount += 1;
+        } else {
+          executed.push({ operation: meta.operation, blockId: meta.blockId, ref: meta.ref });
+        }
+      }
+    } else {
+      for (const step of steps) {
+        if (step.kind === 'insert') {
+          const inserted = insertPending({
+            markdownService: params.documentStore,
+            documentId: params.documentId,
+            anchorBlockId,
+            markdown: imageWrites.get(step.targetIndex)?.markdown ?? step.markdown,
+            toolName: params.toolName,
+            extraMeta: {
+              ...(params.pendingMetaByTargetIndex?.get(step.targetIndex) ?? params.pendingMetaByMarkdown?.get(step.markdown)),
+              ...(imageWrites.has(step.targetIndex) ? { image: imageWrites.get(step.targetIndex)?.image } : {}),
+              listSeparatorBefore: planned.listSeparators[step.targetIndex] ?? null,
+            },
+          });
+          executed.push(inserted);
+          anchorBlockId = inserted.blockId;
+          continue;
+        }
+        const block = step.candidate.block;
+        if (step.kind === 'cancel') {
+          cancelledCount += params.documentStore.clearPendingRevision(params.documentId, block.blockId);
+        } else if (step.kind !== 'retain') {
+          const edit = setPending({
+            markdownService: params.documentStore,
+            documentId: params.documentId,
+            block,
+            markdown: step.kind === 'delete' ? '' : imageWrites.get(step.targetIndex)?.markdown ?? step.markdown,
+            operation: step.kind,
+            toolName: params.toolName,
+            extraMeta: step.kind === 'update' ? {
+              ...(params.pendingMetaByTargetIndex?.get(step.targetIndex) ?? params.pendingMetaByMarkdown?.get(step.markdown)),
+              ...(imageWrites.has(step.targetIndex) ? { image: imageWrites.get(step.targetIndex)?.image } : {}),
+              listSeparatorBefore: planned.listSeparators[step.targetIndex] ?? null,
+            } : undefined,
+          });
+          if (edit) executed.push(edit);
+          else cancelledCount += 1;
+        }
+        if (step.kind !== 'delete') anchorBlockId = block.blockId;
+      }
     }
 
     if (executed.length > 0 || cancelledCount > 0) {
@@ -252,9 +347,11 @@ export async function writeMarkdownDocumentFromText(params: {
     }
 
     // 必须统计实际提交后的 current（含 pending），不能把输入 token 或局部编辑当成全文。
+    const committedContent = params.documentStore.getDocument(params.documentId);
+    const committedPendings = params.documentStore.getPendingRevisions(params.documentId);
     const committedProjection = buildMarkdownCitationReadProjection({
-      content: params.projectContent?.(params.documentStore.getDocument(params.documentId)) ?? params.documentStore.getDocument(params.documentId),
-      pendings: params.projectPendings?.(params.documentStore.getPendingRevisions(params.documentId)) ?? params.documentStore.getPendingRevisions(params.documentId),
+      content: params.projectContent?.(committedContent) ?? committedContent,
+      pendings: params.projectPendings?.(committedPendings) ?? committedPendings,
       viewMode: 'preview',
     });
     const result: MarkdownFileWriteResult = {
@@ -263,7 +360,7 @@ export async function writeMarkdownDocumentFromText(params: {
       targetText: planned.text,
       edits: executed,
       cancelledCount,
-      pendingCount: params.documentStore.getPendingRevisions(params.documentId).length,
+      pendingCount: committedPendings.length,
       citationSourceCount: committedProjection.citationProjection.sources.length,
       textMetrics: countMarkdownTextCharacters(committedProjection.viewBlocks),
       createdAnnotationIds: annotationMutation.created.map(item => item.annotation.id),

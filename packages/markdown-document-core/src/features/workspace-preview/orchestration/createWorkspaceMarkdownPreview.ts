@@ -17,6 +17,7 @@ function nextTask(): Promise<void> {
     const channel = new MessageChannel();
     channel.port1.onmessage = () => {
       channel.port1.close();
+      channel.port2.close();
       resolve();
     };
     channel.port2.postMessage(null);
@@ -36,8 +37,9 @@ export async function createWorkspaceMarkdownPreview(input: WorkspaceMarkdownPre
   const emptyProjection = json !== null && typeof json === 'object' && !Array.isArray(json)
     && json.type === 'doc' && Array.isArray(json.content) && json.content.length === 0
     && Object.keys(json).every(key => key === 'type' || key === 'content');
-  if (!emptyProjection) assertMarkdownDocument(json, workspaceMarkdownSchemaLite);
-  const node = emptyProjection ? workspaceMarkdownSchemaLite.topNodeType.create() : workspaceMarkdownSchemaLite.nodeFromJSON(json);
+  const node = emptyProjection
+    ? workspaceMarkdownSchemaLite.topNodeType.create()
+    : assertMarkdownDocument(json, workspaceMarkdownSchemaLite);
   const element = input.document.createElement('div');
   element.className = 'workspace-markdown-preview';
   element.setAttribute('data-linnya-ui-theme', input.theme);
