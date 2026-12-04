@@ -637,7 +637,7 @@
     "croner": "11.0.0",
     "detect-libc": "^2.1.2",
     "diff-match-patch": "^1.0.5",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.1",
     "echarts": "6.1.0",
     "electron-store": "^10.0.1",
     "electron-updater": "^6.8.9",

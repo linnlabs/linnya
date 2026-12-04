@@ -1,4 +1,4 @@
-import { promises as fs } from 'node:fs';
+import { constants, promises as fs } from 'node:fs';
 import path from 'node:path';
 import { SlidesScreenshotError } from '../definitions/presentationScreenshot';
 import {
@@ -195,19 +195,22 @@ async function publishStagedFiles(input: {
     for (const fileName of input.fileNames) {
       const stagedPath = resolveOutputFile(input.stagingRoot, fileName);
       const finalPath = resolveOutputFile(input.outputRoot, fileName);
-      const exists = await pathExists(finalPath);
-      if (exists && !input.overwrite) {
-        throw new SlidesScreenshotError(
-          'slides.screenshot.output_conflict',
-          'Screenshot output already exists',
-        );
+      if (input.overwrite) {
+        if (await pathExists(finalPath)) {
+          const backupPath = resolveOutputFile(backupRoot, fileName);
+          await fs.rename(finalPath, backupPath);
+          backups.push({ finalPath, backupPath });
+        }
+        await fs.rename(stagedPath, finalPath);
+      } else {
+        // 最终名字由文件系统排他创建。并发导出只有成功的一方才能把它加入自己的回滚清单。
+        try {
+          await fs.copyFile(stagedPath, finalPath, constants.COPYFILE_EXCL);
+        } catch (error) {
+          if (!isNodeErrorCode(error, 'EEXIST')) throw error;
+          throw new SlidesScreenshotError('slides.screenshot.output_conflict', 'Screenshot output already exists');
+        }
       }
-      if (exists) {
-        const backupPath = resolveOutputFile(backupRoot, fileName);
-        await fs.rename(finalPath, backupPath);
-        backups.push({ finalPath, backupPath });
-      }
-      await fs.rename(stagedPath, finalPath);
       published.push(finalPath);
       input.signal?.throwIfAborted();
     }
