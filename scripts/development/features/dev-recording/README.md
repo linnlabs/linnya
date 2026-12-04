@@ -8,7 +8,7 @@
 
 1. 在同一 worktree 执行 `pnpm -s probe recordings list`，或 `pnpm -s probe recordings show latest` 读取最近的录制。Desktop 退出后仍可查询。
 2. 用 `pnpm -s probe recordings frames latest --around '#2' --span 240` 查看第 2 个动作附近 240 ms 的拼图。`--around 500` 定位到开始后的 500 ms，`--clip x,y,w,h` 取画面像素区域。结果包含原始帧时间、匹配数和 PNG 路径，最多均匀选 12 张。
-3. 对于已经发生的卡顿，按时间对齐动作、应用侧长帧与日志。复现时固定初始状态和节奏，在关闭录制的实例重跑。如果两边都慢，比较同一动作的配对差值。只有录制样本或画面缺帧时，无法判定录制额外开销。
+3. 对于已经发生的卡顿，按时间对齐动作、应用侧长帧与日志。复现时固定初始状态和节奏，在关闭录制的实例重跑。如果两边都慢，比较同一动作的配对差值。`show` 标出每段第一次动作（`firstInSegment`）以及在整次录制首图到达前发生的动作（`beforeFirstImageReceived`）。并发 CPU 负载下，开录后的第一次拖动实测可能多等一次刷新；单次样本无法扣除这笔开销。
 
 ## 会话目录与时间
 

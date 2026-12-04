@@ -147,6 +147,8 @@ export async function verifyWindowRecording(up, name, run) {
   const latest = await query('show', 'latest');
   assert.equal(latest.manifest.status, 'partial');
   const complete = await query('show', 'take');
+  assert.equal(complete.actions[0].firstInSegment, true);
+  assert.equal(complete.actions[0].beforeFirstImageReceived, true);
   const number = complete.actions.find(
     a => a.target?.selector === '#verify' && a.kind === 'click'
   ).number;

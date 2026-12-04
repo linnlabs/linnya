@@ -61,6 +61,10 @@ export async function readRecordings([command, id = 'latest', ...extra], options
     .map((row, i) => ({ ...row, number: i + 1 }));
   if (command === 'show') {
     const timing = await rows(directory, files.timing);
+    const firstActions = new Map();
+    for (const action of actions) {
+      if (!firstActions.has(action.segment)) firstActions.set(action.segment, action.number);
+    }
     let health;
     try {
       health = JSON.parse(await readFile(join(directory, files.health), 'utf8'));
@@ -73,6 +77,11 @@ export async function readRecordings([command, id = 'latest', ...extra], options
       health,
       actions: actions.map(a => ({
         ...a,
+        firstInSegment: firstActions.get(a.segment) === a.number,
+        // 首次输入与截图启动重叠时，只能关录重跑来区分应用耗时和采集带来的延迟。
+        beforeFirstImageReceived: Number.isFinite(manifest.firstReceivedMs)
+          ? a.ms < manifest.firstReceivedMs
+          : null,
         timing: timing.filter(
           t => a.segment === t.segment && t.ms + t.duration >= a.ms - 100 && t.ms <= a.endMs + 100
         ),
