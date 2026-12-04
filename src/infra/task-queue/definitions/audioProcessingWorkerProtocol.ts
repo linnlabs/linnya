@@ -2,6 +2,7 @@ import type { AudioPreprocessingConfig } from '../../../features/transcription/a
 
 export interface AudioProcessingWorkerInput {
   readonly filePath: string;
+  readonly outputDir: string;
   readonly config: AudioPreprocessingConfig;
 }
 

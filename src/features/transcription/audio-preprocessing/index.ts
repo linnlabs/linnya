@@ -11,7 +11,7 @@
  */
 
 import * as path from 'path';
-import { EventEmitter } from 'events';
+import { mkdir } from 'node:fs/promises';
 import { AudioLoader } from './audioLoader';
 import { VadProcessor } from './vadProcessor';
 import { AudioSaver } from './audioSaver';
@@ -84,7 +84,8 @@ export class AudioPreprocessingPipeline {
    * @returns 预处理结果
    */
   async process(options: PreprocessingPipelineOptions): Promise<PreprocessingResult> {
-    const { inputPath, outputDir, returnAudioData = false, outputPrefix = 'segment', onProgress } = options;
+    const { inputPath, outputDir, onProgress } = options;
+    await mkdir(outputDir, { recursive: true });
 
     logger.info(`开始预处理音频（流式）: ${inputPath}`);
 
@@ -94,7 +95,7 @@ export class AudioPreprocessingPipeline {
 
       try {
         // 调用流式音频处理队列
-        const emitter = queueManager.processAudio(inputPath, this.config);
+        const emitter = queueManager.processAudio({ filePath: inputPath, outputDir, config: this.config });
 
         // 监听进度事件
         emitter.on('progress', (progressData: { percent: number; stage: string }) => {
