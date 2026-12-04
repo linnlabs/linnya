@@ -57,3 +57,27 @@ it('松手后到新尺寸提交落地前一直保留预览外框，浮条、锚�
   await vi.waitFor(() => expect(display.clear).toHaveBeenCalledOnce());
   expect(resize.state.preview.value).toBeNull();
 });
+
+it('仅拖动左右边调整宽度时保留自动高度并按新宽度重算高度', async () => {
+  const commit = vi.fn(async () => ({}));
+  const session = {
+    commit,
+    protect: vi.fn(async () => {}),
+  } as unknown as CanvasDocumentSession;
+  const measure = vi.fn(() => 76);
+  const resize = createCanvasCardResize(session, vi.fn(), measure),
+    target = document.createElement('div'),
+    display = { show: vi.fn(), clear: vi.fn() };
+  Object.assign(target, { setPointerCapture: vi.fn(), hasPointerCapture: () => false });
+  resize.start(card, pointer('pointerdown', target, 0, 0), { edge: 'e', zoom: 1, display });
+  target.dispatchEvent(pointer('pointermove', target, 120, 0));
+  target.dispatchEvent(pointer('pointerup', target, 120, 0));
+  expect(measure).toHaveBeenCalledWith(card, 320);
+  expect(commit).toHaveBeenCalledWith([
+    expect.objectContaining({
+      op: 'update',
+      id: 'c1',
+      patch: { width: 320, height: 76 },
+    }),
+  ]);
+});

@@ -23,12 +23,14 @@
     </ToolbarGroup>
     <ToolbarGroup>
       <ToolbarButton
+        v-if="count === 1"
         class="canvas-toolbar-button"
         :label="t('canvas.selection.edit')"
         :data-linnya-tooltip="`${t('canvas.selection.edit')} (↩)`"
         @click="emit('edit')"
       >
-        <EditIcon />
+        <ExternalLinkIcon v-if="document" />
+        <EditIcon v-else />
       </ToolbarButton>
       <ToolbarButton
         v-if="image"
@@ -97,6 +99,7 @@ import {
 import {
   DuplicateIcon,
   EditIcon,
+  ExternalLinkIcon,
   ImageIcon,
   LinnyaIcon,
   MoreIcon,
@@ -118,6 +121,7 @@ const props = defineProps<{
   readonly: boolean;
   image: boolean;
   imageLocked: boolean;
+  document?: boolean;
   /** 选区里有可染色的卡；纯图片选区不给颜色：图片铺满纸面，纸色看不见。 */
   colorable: boolean;
 }>();

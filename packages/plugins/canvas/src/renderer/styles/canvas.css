@@ -46,10 +46,15 @@
   z-index: 2;
   box-sizing: border-box;
   overflow: auto;
+  scrollbar-width: thin;
   overscroll-behavior: contain;
   transform-origin: 0 0;
   font-size: var(--canvas-card-font-size);
   line-height: var(--canvas-card-line-height);
+}
+/* 自动高度文字卡随内容增高，不出现滚动条，避免进入/退出编辑时正文宽度跳变重排。 */
+.canvas-editor-overlay.is-auto-height {
+  overflow: hidden;
 }
 .canvas-editor-overlay .tiptap {
   min-height: 1em;

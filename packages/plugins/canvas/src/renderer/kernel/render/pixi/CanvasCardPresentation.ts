@@ -16,7 +16,11 @@ import {
   type CanvasTagNames,
 } from '../../../../shared';
 import { createCanvasCardMarks, updateCanvasCardMarks } from './canvasCardMarks';
-import type { CanvasKernel, CanvasRasterTile } from '../../definitions/canvasKernel';
+import type {
+  CanvasKernel,
+  CanvasRasterTile,
+  CanvasSelectionFrame,
+} from '../../definitions/canvasKernel';
 import { intersectCanvasRegion } from '../../geometry/canvasVisibleRegions';
 import { canvasFitText } from '../../geometry/canvasFitText';
 import { canvasTitlePrefix } from '../../geometry/canvasTextGraphemes';
@@ -33,6 +37,7 @@ export class CanvasCardPresentation {
   private thumbnailCards: ReadonlySet<CanvasCardId> = new Set();
   private rasterAwaited: ReadonlySet<CanvasCardId> = new Set();
   private tagNames: CanvasTagNames = new Map();
+  private editingFrame: CanvasSelectionFrame | null = null;
   private readonly identityTitles = new Map<string, string>();
   private readonly textTitles = new WeakMap<CanvasCard, string>();
   constructor(private readonly options: CanvasCardPresentationOptions) {}
@@ -90,14 +95,15 @@ export class CanvasCardPresentation {
     const wasVisible = container.visible && body.visible;
     container.visible = this.exposedIds.has(card.id);
     const material = this.options.context.readAppearance().material;
+    const activeRect = this.editingFrame?.id === card.id ? this.editingFrame.rectangle : card;
     background.texture = this.options.backgrounds[material];
-    background.width = card.width;
-    background.height = card.height;
+    background.width = activeRect.width;
+    background.height = activeRect.height;
     shadow.visible = material === 'card';
     fitCanvasPaperClip(view, material);
     if (shadow.visible) {
-      shadow.width = card.width + CANVAS_CARD_SHADOW_BLEED * 2;
-      shadow.height = card.height + CANVAS_CARD_SHADOW_BLEED * 2;
+      shadow.width = activeRect.width + CANVAS_CARD_SHADOW_BLEED * 2;
+      shadow.height = activeRect.height + CANVAS_CARD_SHADOW_BLEED * 2;
     }
     const palette = readCanvasCardPalette(card.color, this.options.context.readAppearance().dark);
     background.tint = palette.paper;
@@ -151,6 +157,15 @@ export class CanvasCardPresentation {
       dark: this.options.context.readAppearance().dark,
       dpr: this.options.context.readResolution(),
     });
+  }
+  setEditingFrame(frame: CanvasSelectionFrame | null): void {
+    const previousId = this.editingFrame?.id ?? null;
+    this.editingFrame = frame;
+    for (const id of new Set([previousId, frame?.id ?? null])) {
+      if (!id) continue;
+      const view = this.options.views.get(id);
+      if (view) this.updateView(view);
+    }
   }
   setTagNames(names: CanvasTagNames): void {
     this.tagNames = names;

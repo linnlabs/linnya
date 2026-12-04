@@ -4,6 +4,7 @@ import {
   type CanvasPoint,
 } from '@plugin/canvas/shared';
 import { requireWritableCanvas } from '../features/canvasDocument';
+import { findCanvasInsertionPoint } from '../functions/findCanvasInsertionPoint';
 import { createCanvasTreeCreation } from './createCanvasTreeCreation';
 
 import type { CanvasSurfaceCreationOptions } from './definitions/canvasSurfaceComposition';
@@ -18,7 +19,7 @@ export function createCanvasSurfaceCreation({
   connections,
   readViewport,
 }: CanvasSurfaceCreationOptions) {
-  const { session, layout, selection } = base;
+  const { session, layout, selection, state, cards } = base;
   const { kernel } = rendering;
   const { creation, finish, setDirty } = drafts;
   async function createText(
@@ -30,16 +31,18 @@ export function createCanvasSurfaceCreation({
     opening.cancel();
     requireWritableCanvas(session.state.snapshot.value);
     if (!(await finish()) || !(await connections.saveLabel())) return;
-    const target =
-      point ??
-      kernel.screenToWorld({
-        x: options.host.clientWidth / 2 - 140,
-        y: options.host.clientHeight / 2 - 90,
-      });
+    const defaultPoint = kernel.screenToWorld({
+      x: options.host.clientWidth / 2 - 140,
+      y: options.host.clientHeight / 2 - 32,
+    });
+    const target = point ?? findCanvasInsertionPoint(defaultPoint, cards());
+    state.setHovered(null);
+    kernel.setHoveredCard(null);
     selection.select([]);
     kernel.setSelection([]);
     await connections.select(null);
     const draft = creation.begin(target, from, text, arrangement);
+    if (from) readViewport().revealRectangle(draft);
     setDirty();
     return draft;
   }

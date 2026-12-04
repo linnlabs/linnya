@@ -11,6 +11,7 @@ import { canvasPanCamera, canvasZoomCamera } from './functions/canvasNavigationC
 /** 手势只修改显示投影并产生意图；一次松手才提交一次业务修改。 */
 class CanvasPointerInteraction {
   private readonly canvas: HTMLCanvasElement;
+  private surfaceRoot: HTMLElement | null = null;
   private space = false;
   private active: CanvasPointerGesture | null = null;
   private snapTargets: CanvasSnapTargets | null = null;
@@ -254,7 +255,22 @@ class CanvasPointerInteraction {
     this.kernel.setHoveredCard(id);
     this.onIntent({ kind: 'hover', id, edgeId });
   }
-  private leave = () => {
+  private isCardOverlayTarget(target: EventTarget | null): boolean {
+    return (
+      target instanceof Element &&
+      Boolean(target.closest('.canvas-connection-anchor, .canvas-card-resize-zone'))
+    );
+  }
+  private leave = (event: PointerEvent) => {
+    if (this.active) return;
+    if (this.isCardOverlayTarget(event.relatedTarget)) return;
+    this.hover(null);
+  };
+  private surfaceMove = (event: PointerEvent) => {
+    if (this.active || event.target === this.canvas) return;
+    if (!this.isCardOverlayTarget(event.target)) this.hover(null);
+  };
+  private surfaceLeave = () => {
     if (!this.active) this.hover(null);
   };
   private context = (event: MouseEvent) => {
@@ -277,6 +293,7 @@ class CanvasPointerInteraction {
     this.canvas = kernel.canvas;
   }
   install(): () => void {
+    this.surfaceRoot = this.canvas.closest<HTMLElement>('.linnya-canvas');
     this.canvas.addEventListener('pointerdown', this.down);
     this.canvas.addEventListener('pointermove', this.move);
     this.canvas.addEventListener('pointerup', this.up);
@@ -285,6 +302,8 @@ class CanvasPointerInteraction {
     this.canvas.addEventListener('dblclick', this.open);
     this.canvas.addEventListener('contextmenu', this.context);
     this.canvas.addEventListener('pointerleave', this.leave);
+    this.surfaceRoot?.addEventListener('pointermove', this.surfaceMove);
+    this.surfaceRoot?.addEventListener('pointerleave', this.surfaceLeave);
     window.addEventListener('keydown', this.keyDown);
     window.addEventListener('keyup', this.keyUp);
     window.addEventListener('blur', this.cancel);
@@ -297,6 +316,9 @@ class CanvasPointerInteraction {
       this.canvas.removeEventListener('dblclick', this.open);
       this.canvas.removeEventListener('contextmenu', this.context);
       this.canvas.removeEventListener('pointerleave', this.leave);
+      this.surfaceRoot?.removeEventListener('pointermove', this.surfaceMove);
+      this.surfaceRoot?.removeEventListener('pointerleave', this.surfaceLeave);
+      this.surfaceRoot = null;
       window.removeEventListener('keydown', this.keyDown);
       window.removeEventListener('keyup', this.keyUp);
       window.removeEventListener('blur', this.cancel);

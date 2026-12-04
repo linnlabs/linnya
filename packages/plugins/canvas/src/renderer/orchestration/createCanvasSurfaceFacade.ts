@@ -47,6 +47,7 @@ export function createCanvasSurfaceFacade({
     error,
     context,
     editorStyle: projection.style,
+    editorAutoHeight: projection.autoHeight,
     actions,
     createText,
     select,

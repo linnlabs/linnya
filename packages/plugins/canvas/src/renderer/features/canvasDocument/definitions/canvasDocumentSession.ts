@@ -66,8 +66,11 @@ export interface CanvasDocumentSession {
   readonly viewId: string;
   readonly deliveryNotice: Readonly<Ref<string | null>>;
   readonly mutationPending: Readonly<Ref<boolean>>;
+  readonly canUndo: Readonly<Ref<boolean>>;
+  readonly canRedo: Readonly<Ref<boolean>>;
   open(documentId: string): Promise<void>;
   synchronize(sequence: number): Promise<void>;
+  recordUndoableCommit(): void;
   commit(
     operations: readonly CanvasCommand[],
     historyGroupId?: string

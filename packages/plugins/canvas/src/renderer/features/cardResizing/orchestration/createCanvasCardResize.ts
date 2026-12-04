@@ -10,7 +10,8 @@ import { resolveCanvasResize } from '../functions/resolveCanvasResize';
 
 export function createCanvasCardResize(
   session: CanvasDocumentSession,
-  report: (error: unknown) => void
+  report: (error: unknown) => void,
+  measureAutoHeight?: (card: Extract<CanvasCard, { type: 'text' }>, width: number) => number | null
 ) {
   const state = createCanvasResizeState();
   let gesture: CanvasResizeGesture | null = null;
@@ -43,6 +44,11 @@ export function createCanvasCardResize(
     if (!gesture || event.pointerId !== gesture.pointer) return;
     const active = gesture,
       size = resolveCanvasResize(active, event);
+    const vertical = active.edge.includes('n') || active.edge.includes('s');
+    const keepAuto =
+      !vertical && active.card.type === 'text' && active.card.data.heightMode === 'auto';
+    const measured = keepAuto ? measureAutoHeight?.(active.card, size.width) : null;
+    const nextHeight = measured ?? size.height;
     // 新尺寸落地前预览框一直保留：选区浮条、连线锚点和文档详情不先跳回旧外框再跳到新外框。
     release(active, true);
     void session
@@ -55,8 +61,8 @@ export function createCanvasCardResize(
             ...(size.x !== active.card.x ? { x: size.x } : {}),
             ...(size.y !== active.card.y ? { y: size.y } : {}),
             width: size.width,
-            height: size.height,
-            ...(active.card.type === 'text'
+            height: nextHeight,
+            ...(active.card.type === 'text' && !keepAuto
               ? { data: { ...active.card.data, heightMode: 'fixed' } }
               : {}),
           },
