@@ -39,6 +39,7 @@ let mode: ServeMode = 'normal';
 let dropped = false;
 let manifest = '';
 const releases = new Map<string, Release>();
+const requestedVersions: string[] = [];
 
 function sha512(bytes: Buffer): string {
   return createHash('sha512').update(bytes).digest('base64');
@@ -76,6 +77,7 @@ const server = http.createServer((request, response) => {
     response.end();
     return;
   }
+  requestedVersions.push(release.version);
   const body = mode === 'corrupt' ? randomBytes(release.bytes.length) : release.bytes;
   response.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': body.length });
   if (mode === 'drop-once' && !dropped) {
@@ -187,6 +189,21 @@ void app.whenReady().then(async () => {
     controller.cancelDownload();
     await waitFor('cancelled', () => status() === 'available', 15_000);
     result.cancelState = status();
+
+    // 用户看到旧版本时点了下载；新的清单随后返回。首次传输和断网重试都必须拿同一份新包。
+    publishRelease('0.5.0');
+    mode = 'drop-once';
+    dropped = false;
+    const requestStart = requestedVersions.length;
+    const refreshing = controller.check();
+    const overlapping = controller.download();
+    await Promise.all([refreshing, overlapping]);
+    await waitFor('overlap ready after retry', () => status() === 'ready', 30_000);
+    result.overlap = {
+      requests: requestedVersions.slice(requestStart),
+      readyVersion: controller.getState().version,
+      pendingInstall,
+    };
 
     controller.dispose();
     result.success = true;
