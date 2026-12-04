@@ -22,7 +22,7 @@ import type {
   ConversationLifecycleGate,
 } from '../definitions/conversationLifecycleGate';
 import { projectConversationCleanupFailure } from '../functions/projectConversationCleanupFailure';
-import { executeConversationDirectoryCleanupJob } from './executeConversationDirectoryCleanupJob';
+import { startConversationDirectoryCleanupJob } from './executeConversationDirectoryCleanupJob';
 
 /**
  * 启动恢复只扫描一次 host 自己的确定性 cleanup intent，不恢复旧 Agent 命令，也不建立
@@ -51,28 +51,17 @@ export async function recoverPendingConversationCleanupJobs(input: {
       },
       run: async () => {
         const job = await input.jobs.read(listedJob.conversationId);
-        if (job) input.activity.beginStopping(job.conversationId);
-        return job;
+        if (!job || job.jobId !== listedJob.jobId) return null;
+        return startConversationDirectoryCleanupJob(job, { ...input, factsDeletion: input.facts });
       },
     });
-    if (!current || current.jobId !== listedJob.jobId) {
+    if (!current) {
       supersededCount += 1;
       continue;
     }
 
     try {
-      const status = await executeConversationDirectoryCleanupJob({
-        job: current,
-        ports: {
-          activity: input.activity,
-          artifacts: input.artifacts,
-          directories: input.directories,
-          approvals: input.approvals,
-          commandCardSettlements: input.commandCardSettlements,
-          facts: input.facts,
-          jobs: input.jobs,
-        },
-      });
+      const status = await current.completion;
       if (status === 'superseded') {
         supersededCount += 1;
       } else {
@@ -80,7 +69,7 @@ export async function recoverPendingConversationCleanupJobs(input: {
       }
     } catch (error: unknown) {
       failures.push(Object.freeze({
-        job: current,
+        job: current.job,
         failure: error instanceof ConversationCleanupUseCaseError
           ? error.failure
           : projectConversationCleanupFailure({

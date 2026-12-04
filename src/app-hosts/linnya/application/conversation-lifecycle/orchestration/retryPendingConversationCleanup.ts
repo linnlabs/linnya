@@ -20,7 +20,7 @@ import type {
 import type {
   ConversationLifecycleGate,
 } from '../definitions/conversationLifecycleGate';
-import { executeConversationDirectoryCleanupJob } from './executeConversationDirectoryCleanupJob';
+import { startConversationDirectoryCleanupJob } from './executeConversationDirectoryCleanupJob';
 
 /**
  * 用户重试必须执行持久 job 里原本的操作。不能重新走删除入口，否则一次失败的
@@ -38,33 +38,21 @@ export async function retryPendingConversationCleanup(input: {
   readonly factsDeletion: ConversationFactsDeletionPort;
 }): Promise<ConversationCleanupRetryOutcome> {
   const identity = deriveConversationWorkDirectoryIdentity(input.conversationId);
-  const job = await input.gate.runExclusive({
+  const execution = await input.gate.runExclusive({
     scope: {
       conversationId: identity.conversationId,
       operation: 'directory_cleanup_job',
     },
     run: async () => {
       const current = await input.jobs.read(identity.conversationId);
-      if (current) input.activity.beginStopping(current.conversationId);
-      return current;
+      return current ? startConversationDirectoryCleanupJob(current, input) : null;
     },
   });
-  if (!job) return 'not_found';
+  if (!execution) return 'not_found';
 
-  const status = await executeConversationDirectoryCleanupJob({
-    job,
-    ports: {
-      activity: input.activity,
-      artifacts: input.artifacts,
-      directories: input.directories,
-      approvals: input.approvals,
-      commandCardSettlements: input.commandCardSettlements,
-      facts: input.factsDeletion,
-      jobs: input.jobs,
-    },
-  });
+  const status = await execution.completion;
   if (status === 'superseded') return 'still_pending';
-  return job.operation === 'delete_conversation'
+  return execution.job.operation === 'delete_conversation'
     ? 'conversation_deleted'
     : 'work_directory_cleared';
 }
