@@ -43,6 +43,7 @@ const CONTROL_LINE_PREFIX = 'command_control: ';
  *   id: string,
  *   content: string,
  *   hold?: string,
+ *   afterProcess?: { sourceToolCallId: string, maxWaits: number, waitTimeoutMs: number },
  *   expectToolObservation?: { id: string, includes: string },
  *   citeToolResult?: string,
  * }} AssistantTextStep
@@ -155,37 +156,25 @@ function readToolMessageContent(messages, sourceToolCallId) {
   return message.content;
 }
 
+// 诊断只暴露固定原因；命令输出、handle 和用户消息不能进入 HTTP 错误或观察记录。
+function failProcessContract(code) {
+  throw Object.assign(new Error(code), { processContractCode: code });
+}
+
 function readToolResult(messages, sourceToolCallId) {
-  const content = readToolMessageContent(messages, sourceToolCallId);
-  let structured;
-  try {
-    structured = JSON.parse(content);
-  } catch {
-    failContract(`工具结果 ${sourceToolCallId} 不是结构化 JSON`);
-  }
-  if (!isRecord(structured) || typeof structured.observation !== 'string') {
-    failContract(`工具结果 ${sourceToolCallId} 缺少模型 observation`);
-  }
-  const firstLine = structured.observation.split('\n', 1)[0];
-  if (!firstLine.startsWith(CONTROL_LINE_PREFIX)) {
-    failContract(`工具结果 ${sourceToolCallId} 缺少命令控制首行`);
-  }
+  // 模型实际看到的是纯文本 observation；只采信其首行，忽略正文中可能出现的控制行形似文本。
+  const firstLine = readToolMessageContent(messages, sourceToolCallId).split('\n', 1)[0];
+  if (!firstLine.startsWith(CONTROL_LINE_PREFIX)) failProcessContract('missing_command_control');
 
   let encodedControl;
   try {
     encodedControl = JSON.parse(firstLine.slice(CONTROL_LINE_PREFIX.length));
   } catch {
-    failContract(`工具结果 ${sourceToolCallId} 的命令控制首行无效`);
+    failProcessContract('invalid_command_control');
   }
   const parsedControl = CommandAgentModelControlV1Schema.safeParse(encodedControl);
-  const control = parsedControl.success ? parsedControl.data : null;
-  if (
-    !control
-    || control.status !== 'running'
-  ) {
-    failContract(`工具结果 ${sourceToolCallId} 没有可继续控制的 opaque handle`);
-  }
-  return control;
+  if (!parsedControl.success) failProcessContract('invalid_command_control');
+  return parsedControl.data;
 }
 
 function resolveToolCall(step, messages) {
@@ -198,13 +187,9 @@ function resolveToolCall(step, messages) {
   }
 
   const control = readToolResult(messages, step.arguments.sourceToolCallId);
+  if (control.status !== 'running') failProcessContract('process_not_running');
   const action = { ...step.arguments.action };
-  if (step.arguments.useNextCursor === true) {
-    if (typeof control.next_cursor !== 'number' || !Number.isInteger(control.next_cursor)) {
-      failContract(`工具结果 ${step.arguments.sourceToolCallId} 缺少 next_cursor`);
-    }
-    action.cursor = control.next_cursor;
-  }
+  if (step.arguments.useNextCursor === true) action.cursor = control.next_cursor;
   return {
     id: step.id,
     name: 'process',
@@ -212,6 +197,23 @@ function resolveToolCall(step, messages) {
       process_handle: control.process_handle,
       action,
     },
+  };
+}
+
+// wait 收到新输出也会返回。只有最新工具结果报告成功退出时才发送脚本的最终文本。
+function resolveProcessCompletion(step, messages, waitCount) {
+  const { sourceToolCallId, maxWaits, waitTimeoutMs } = step.afterProcess;
+  const callId = waitCount === 0 ? sourceToolCallId : `${step.id}-wait-${waitCount}`;
+  const control = readToolResult(messages, callId);
+  if (control.status === 'completed' && control.terminal.outcome === 'exited' && control.terminal.exitCode === 0) return step;
+  if (control.status !== 'running') failProcessContract('process_did_not_exit_successfully');
+  if (waitCount >= maxWaits) failProcessContract('process_wait_limit');
+  return {
+    kind: 'tool_call', id: `${step.id}-wait-${waitCount + 1}`, name: 'process',
+    arguments: { kind: 'fixed', value: {
+      process_handle: control.process_handle,
+      action: { type: 'wait', cursor: control.next_cursor, wait_timeout_ms: waitTimeoutMs },
+    } },
   };
 }
 
@@ -274,6 +276,11 @@ function validateScript(sessionId, steps) {
     ids.add(step.id);
     if (step.citeToolResult !== undefined) requireNonEmptyString(step.citeToolResult, 'citeToolResult');
     if (step.kind === 'assistant_text') {
+      if (step.afterProcess) {
+        requireNonEmptyString(step.afterProcess.sourceToolCallId, 'sourceToolCallId');
+        requirePositiveSafeInteger(step.afterProcess.maxWaits, 'maxWaits');
+        requirePositiveSafeInteger(step.afterProcess.waitTimeoutMs, 'waitTimeoutMs');
+      }
       requireNonEmptyString(step.content, `会话 ${sessionId} 的文本响应`);
       continue;
     }
@@ -326,7 +333,7 @@ export async function startDeterministicOpenAiChatServer(
       failContract(`会话 ${sessionId} 的脚本必须是可复制的纯数据`);
     }
     validateScript(sessionId, scriptSnapshot);
-    sessions.set(sessionId, { steps: scriptSnapshot, cursor: 0, inFlight: false });
+    sessions.set(sessionId, { steps: scriptSnapshot, cursor: 0, inFlight: false, waitCount: 0 });
   }
   if (sessions.size === 0) failContract('至少需要一个会话脚本');
 
@@ -376,8 +383,9 @@ export async function startDeterministicOpenAiChatServer(
     try {
       const { body: rawBody, requestBytes } = await readJsonRequest(request, maxRequestBytes);
       const body = validateChatRequest(rawBody);
-      const step = session.steps[sequence];
-      if (!step) failContract(`会话 ${sessionId} 收到超出脚本的第 ${sequence + 1} 次请求`);
+      const scripted = session.steps[sequence];
+      if (!scripted) failContract(`会话 ${sessionId} 收到超出脚本的第 ${sequence + 1} 次请求`);
+      const step = scripted.afterProcess ? resolveProcessCompletion(scripted, body.messages, session.waitCount) : scripted;
       if (step.kind === 'assistant_text' && step.expectToolObservation) {
         const { id, includes } = step.expectToolObservation;
         if (!readToolMessageContent(body.messages, id).includes(includes))
@@ -418,7 +426,12 @@ export async function startDeterministicOpenAiChatServer(
       const responseBytes = Buffer.byteLength(frames.join(''), 'utf8');
       if (responseBytes > maxResponseBytes) failContract('脚本响应超过大小上限');
 
-      session.cursor += 1;
+      if (step === scripted) {
+        session.cursor += 1;
+        session.waitCount = 0;
+      } else {
+        session.waitCount += 1;
+      }
       response.writeHead(200, {
         'content-type': 'text/event-stream; charset=utf-8',
         'cache-control': 'no-cache',
@@ -429,7 +442,7 @@ export async function startDeterministicOpenAiChatServer(
     } catch (error) {
       if (response.headersSent || response.destroyed) return;
       response.writeHead(safeErrorStatus(error), { 'content-type': 'application/json' });
-      response.end(JSON.stringify({ error: { code: 'contract_violation' } }));
+      response.end(JSON.stringify({ error: { code: error.processContractCode ?? 'contract_violation' } }));
     } finally {
       session.inFlight = false;
     }
