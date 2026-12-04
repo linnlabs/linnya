@@ -35,6 +35,7 @@
             <p class="chart-edit-modal__hint">
               {{ editorMessage('editor.chart.grid.hint', { rowHeader: rowHeaderTitle }) }}
             </p>
+            <p v-if="pasteLimitMessage" class="chart-edit-modal__notice" role="alert">{{ pasteLimitMessage }}</p>
             <DataGrid
               ref="dataGrid"
               class="chart-edit-modal__grid"
@@ -224,7 +225,7 @@ const { sourceText, evaluation, previewSpec, diagnostics, canConfirm, sourceChan
   = useChartEditDraft({ initialSpec: props.spec, currentSpec: toRef(props, 'spec'), blocked: toRef(props, 'blocked') })
 const {
   grid, columns, rows, limits, isCombo, rowHeaderTitle, invalidCells, issueItems, issueCount, hasPendingGridIssues,
-  syncFromSource, updateCell, addRow, removeRow, addSeries, removeSeries, paste, comboSeriesType, setComboSeriesType,
+  syncFromSource, updateCell, addRow, removeRow, addSeries, removeSeries, paste, pasteLimitMessage, comboSeriesType, setComboSeriesType,
 } = useChartGridEditing({ sourceText, evaluation, diagnostics, setSource, editorMessage })
 
 type ChartEditTab = 'data' | 'source'
