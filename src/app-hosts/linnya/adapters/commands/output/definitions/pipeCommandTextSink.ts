@@ -93,6 +93,23 @@ export interface PipeCommandTextSink {
   readonly observation: CommandProcessOutputObservationPort;
   /** 调用方必须先把同一 byte 交给 raw artifact；这里同步完成文本投影与有界准入。 */
   accept(channel: CommandPipeOutputChannel, bytes: Uint8Array): void;
+  /**
+   * 异步背压消费已落盘的溢写原始字节块（`[inlineBytes .. persistedBytes)`）。
+   * 会先排空已入队的 inline 文本，再复用同一投影解码并直接 `await writer.append(...)`。
+   */
+  acceptSpilledChunk(channel: CommandPipeOutputChannel, bytes: Uint8Array): Promise<void>;
+  /**
+   * 若 inline 阶段因受限队列曾触发过载，从原始文件偏移 0 按背压顺序回放完整字节，
+   * 重建该流的 `ToolOutputTextBlobWriter`，同时仅将超出 `inlineBytes` 的尾部推进主投影与 observation。
+   */
+  acceptReplayChunk(
+    channel: CommandPipeOutputChannel,
+    bytes: Uint8Array,
+    inlineBytes: number,
+    chunkOffset: number,
+  ): Promise<void>;
+  /** 检查指定流在 inline 阶段是否触发过有界队列过载。 */
+  isStreamOverloaded(channel: CommandPipeOutputChannel): boolean;
   snapshot(): PipeCommandTextProjectionSnapshot;
   settle(input: {
     readonly stdoutCompletion: 'complete' | 'interrupted';

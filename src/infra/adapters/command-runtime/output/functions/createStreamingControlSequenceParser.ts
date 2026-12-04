@@ -46,11 +46,14 @@ function isFinal(code: number): boolean {
   return code >= 0x40 && code <= 0x7e;
 }
 
+const VISIBLE_CONTROL_TABLE: readonly string[] = Array.from({ length: 0xa0 }, (_, code) => (
+  code === 0x09 || code === 0x0a || code === 0x0d
+    ? String.fromCharCode(code)
+    : `\\x${code.toString(16).padStart(2, '0')}`
+));
+
 function visibleControl(code: number): string {
-  if (code === 0x09 || code === 0x0a || code === 0x0d) {
-    return String.fromCharCode(code);
-  }
-  return `\\x${code.toString(16).padStart(2, '0')}`;
+  return VISIBLE_CONTROL_TABLE[code] ?? `\\x${code.toString(16).padStart(2, '0')}`;
 }
 
 function isPassthroughGroundCode(code: number): boolean {
@@ -143,10 +146,22 @@ export function createStreamingControlSequenceParser(): StreamingControlSequence
           }
           if (code === 0x1b) {
             state = 'escape';
-          } else if (!enterC1Sequence(code)) {
-            output.push(visibleControl(code));
+            index += 1;
+            continue;
           }
+          if (enterC1Sequence(code)) {
+            index += 1;
+            continue;
+          }
+          // 连续相同的控制字节（如大块二进制 NUL 流）合并一次 repeat，避免百万级数组碎片与 GC 峰值。
+          const runStart = index;
           index += 1;
+          while (index < decodedText.length && decodedText.charCodeAt(index) === code) {
+            index += 1;
+          }
+          const runLength = index - runStart;
+          const rendered = visibleControl(code);
+          output.push(runLength === 1 ? rendered : rendered.repeat(runLength));
           continue;
         }
 
@@ -273,7 +288,7 @@ export function createStreamingControlSequenceParser(): StreamingControlSequence
         index += 1;
       }
 
-      return output.join('');
+      return output.length === 1 ? (output[0] ?? '') : output.join('');
     },
     finalize() {
       if (finalization) return finalization;

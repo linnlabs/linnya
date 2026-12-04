@@ -2,6 +2,8 @@ export {
   classifyCommandOutputArtifactStorageError,
   createFileCommandOutputArtifactPort,
   type CommandOutputArtifactFileOperations,
+  type CommandOutputArtifactFileStat,
+  type CommandOutputArtifactReadableFile,
   type CommandOutputArtifactWritableFile,
 } from './createFileCommandOutputArtifactPort';
 export {
