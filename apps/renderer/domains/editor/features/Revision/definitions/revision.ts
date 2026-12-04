@@ -15,6 +15,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { Ref, ComputedRef } from 'vue'
 import type { PendingRevisionDTO as WorkspacePendingRevisionDTO } from '../../../../../shared/ipc/workspaceGateway'
 import type { PendingOperation } from '../utils/pending/pendingMeta'
+import type { TableRevisionStructure } from './tableRevisionStructure'
 
 // ==================== Canonical Pending Session（数据库快照索引） ====================
 
@@ -158,4 +159,6 @@ export interface RevisionStore {
 export interface RevisionProjectionEntry {
   baseline: ProseMirrorNode
   projected: ProseMirrorNode
+  /** 表格在原表内显示修订时的行列账本；没有行列增删时各列表为空，整表替换显示时没有账本。 */
+  tableStructure?: TableRevisionStructure
 }

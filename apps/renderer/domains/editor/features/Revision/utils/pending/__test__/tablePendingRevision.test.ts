@@ -5,6 +5,7 @@ import { ref } from 'vue';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { MarkdownRevisionSnapshot } from '@app/schemas';
 import { importMarkdownToDocJson } from 'src/domains/markdown';
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 
 vi.hoisted(() => Object.defineProperty(window, 'electronAPI', { configurable: true, value: {} }));
 const mocks = vi.hoisted(() => ({ read: vi.fn(), commit: vi.fn() }));
@@ -19,6 +20,9 @@ import { getAllExtensions } from '../../../../../core/extensionRegistry';
 import { beginMarkdownDocumentSession, loadMarkdownDocumentSession } from '../../../../document-session';
 import { useRevisionStore } from '../../../useRevisionStore';
 import { readRevisionIndicatorSummary } from '../../../readModel';
+import { getRevisionState } from '../../../store/revisionState';
+import { stripRevisionRoot } from '../../../functions/revisionProjectionBaseline';
+import { markdownSerializer } from '../../../../../services/markdownConversion';
 
 const editors: Editor[] = [];
 const BASELINE_TABLE = [
@@ -81,22 +85,204 @@ function markedTextLength(editor: Editor, changeType: 'insert' | 'delete'): numb
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => { editors.splice(0).forEach(editor => editor.destroy()); vi.restoreAllMocks(); });
 
-it('表格被改写时，画了删除线的旧内容计入该块与全文的删除数', async () => {
+
+
+function tableRoots(editor: Editor): ProseMirrorNode[] {
+  const roots: ProseMirrorNode[] = [];
+  editor.state.doc.forEach(node => { if (node.firstChild?.type.name === 'table') roots.push(node); });
+  return roots;
+}
+
+function cellTexts(table: ProseMirrorNode): string[][] {
+  const rows: string[][] = [];
+  table.forEach(row => { const cells: string[] = []; row.forEach(cell => cells.push(cell.textContent)); rows.push(cells); });
+  return rows;
+}
+
+/** 某段文字在文档中的结束位置（落在格内文字末尾）。 */
+function positionAfterText(editor: Editor, text: string): number {
+  let found = -1;
+  editor.state.doc.descendants((node, position) => {
+    if (found < 0 && node.isText && node.text?.includes(text)) found = position + node.text.indexOf(text) + text.length;
+  });
+  if (found < 0) throw new Error(`文档里没有“${text}”`);
+  return found;
+}
+
+/** 第 row 行第 column 列内容块里的位置（空格也能定位）。 */
+function positionInCell(editor: Editor, row: number, column: number): number {
+  const root = tableRoots(editor)[0];
+  let rootPos = -1;
+  editor.state.doc.forEach((node, position) => { if (node === root) rootPos = position; });
+  const table = root.child(0);
+  let position = rootPos + 2; // rootBlock 开始 + table 开始
+  for (let index = 0; index < row; index++) position += table.child(index).nodeSize;
+  position += 1; // tableRow 开始
+  for (let index = 0; index < column; index++) position += table.child(row).child(index).nodeSize;
+  return position + 2; // cell 开始 + 内容块开始
+}
+
+async function serializeProposal(markdown: string): Promise<string> {
+  const editor = createEditor();
+  const proposed = editor.schema.nodeFromJSON(await importDocument(markdown)).firstChild;
+  if (!proposed) throw new Error('提议表格导入失败');
+  return markdownSerializer.serialize(proposed).trim();
+}
+
+/** 按账本剥离显示投影，得到“接受后”的表格 Markdown。 */
+function serializePreview(editor: Editor, blockId: string): string {
+  const root = tableRoots(editor)[0];
+  const preview = stripRevisionRoot(root, 'preview', getRevisionState(editor).projections.get(blockId)?.tableStructure);
+  if (!preview) throw new Error('预览为空');
+  return markdownSerializer.serialize(preview).trim();
+}
+
+const withColumn = (markdown: string, header: string, value: (row: number) => string) => markdown.split('\n')
+  .map((line, index) => `${line} ${index === 0 ? header : index === 1 ? '---' : value(index)} |`).join('\n');
+const withoutColumn = (markdown: string, column: number) => markdown.split('\n')
+  .map(line => { const cells = line.split('|'); cells.splice(column + 1, 1); return cells.join('|'); }).join('\n');
+
+it('只改格：只留一张表，改动的格内显示旧字删除线加新字，块头按“处”计数', async () => {
   const editor = createEditor();
   const baseline = await importDocument(BASELINE_TABLE);
   const store = await openWithTableUpdate(editor, baseline, PROPOSED_TABLE);
   const blockId = tableRootId(baseline);
 
   expect(store.getCanonicalSession(blockId)?.projection).toBe('ready');
-  const struck = markedTextLength(editor, 'delete');
-  const added = markedTextLength(editor, 'insert');
-  // 夹具确实画出了删除线与新增，否则下面的相等没有意义。
-  expect(struck).toBeGreaterThan(0);
-  expect(added).toBeGreaterThan(0);
+  const roots = tableRoots(editor);
+  expect(roots).toHaveLength(1);
+  // 表格节点沿用原表：表格 id 不变，未改的格没有任何修订标记。
+  expect(roots[0].child(0).attrs.id).toBe(baseline.content?.[0]?.content?.[0]?.attrs?.id);
+  expect(cellTexts(roots[0].child(0))[2][2]).toBe('没有统一入口侧栏已显示运行状态');
+  expect(markedTextLength(editor, 'delete')).toBeGreaterThan(0);
+  expect(markedTextLength(editor, 'insert')).toBeGreaterThan(0);
 
-  // 块头的“+X / −Y”与底部“待处理修订”的合计都必须和读者看到的标记一致。
+  const summary = readRevisionIndicatorSummary(store.getCanonicalSession(blockId));
+  expect({ insertCount: summary.insertCount, deleteCount: summary.deleteCount }).toEqual({ insertCount: 2, deleteCount: 2 });
+  expect(store.canonicalPendingStats.value).toEqual({ insertCount: 2, deleteCount: 2 });
+  // 未编辑时还原出的基线与数据库正文完全一致；预览与提议一致。
+  expect(store.readBaseline().eq(editor.schema.nodeFromJSON(baseline))).toBe(true);
+  expect(serializePreview(editor, blockId)).toBe(await serializeProposal(PROPOSED_TABLE));
+});
+
+it('修订期间未改的格、改了字的格都照常打字，保存还原出“原表加这次打字”，不报冲突', async () => {
+  const editor = createEditor();
+  const baseline = await importDocument(BASELINE_TABLE);
+  const store = await openWithTableUpdate(editor, baseline, PROPOSED_TABLE);
+
+  editor.view.dispatch(editor.state.tr.insertText('（本地）', positionAfterText(editor, 'SQLite 与文件存储')));
+  // 改了字的格：紧跟在 AI 新增的字后面打字，修订标记不延伸，打的字算本地编辑。
+  editor.view.dispatch(editor.state.tr.insertText('（待定）', positionAfterText(editor, '已有定时任务')));
+  const saved = store.readBaseline().firstChild?.child(0);
+  if (!saved) throw new Error('基线缺少表格');
+  expect(cellTexts(saved)).toEqual([
+    ['模块', '现状', '缺口'],
+    ['文档数据库', 'SQLite 与文件存储（本地）', '保持'],
+    ['审阅', '待定修订与批注', '没有统一入口'],
+    ['自动化', '没有调度器（待定）', '由外部触发'],
+  ]);
+});
+
+/** lines：[新增行, 删除行, 新增列, 删除列] 的个数。 */
+const STRUCTURE_CASES: Array<{ name: string; proposed: string; counts: { insertCount: number; deleteCount: number }; lines: [number, number, number, number] }> = [
+  { name: '中间加一行', proposed: BASELINE_TABLE.replace('| 自动化', '| 插件 | 官方目录 | 签名校验 |\n| 自动化'), counts: { insertCount: 1, deleteCount: 0 }, lines: [1, 0, 0, 0] },
+  { name: '末尾加一个空行', proposed: `${BASELINE_TABLE}\n|  |  |  |`, counts: { insertCount: 1, deleteCount: 0 }, lines: [1, 0, 0, 0] },
+  { name: '删一行', proposed: BASELINE_TABLE.replace('| 审阅 | 待定修订与批注 | 没有统一入口 |\n', ''), counts: { insertCount: 0, deleteCount: 1 }, lines: [0, 1, 0, 0] },
+  { name: '末尾加一列', proposed: withColumn(BASELINE_TABLE, '负责人', row => `甲${row}`), counts: { insertCount: 1, deleteCount: 0 }, lines: [0, 0, 1, 0] },
+  { name: '删中间一列', proposed: withoutColumn(BASELINE_TABLE, 1), counts: { insertCount: 0, deleteCount: 1 }, lines: [0, 0, 0, 1] },
+  {
+    // 被删的行紧挨着改了一格的行：后者仍要认作“同一行改了字”，不能显示成删一行加一行。
+    name: '删前一行、改后一行的一格',
+    proposed: BASELINE_TABLE.replace('| 审阅 | 待定修订与批注 | 没有统一入口 |\n', '').replace('没有调度器', '已有定时任务'),
+    counts: { insertCount: 1, deleteCount: 2 },
+    lines: [0, 1, 0, 0],
+  },
+  {
+    name: '删一行、改一格、加一行',
+    proposed: BASELINE_TABLE.replace('| 文档数据库 | SQLite 与文件存储 | 保持 |\n', '').replace('没有调度器', '已有定时任务').concat('\n| 搜索 | 向量检索 | 无 |'),
+    counts: { insertCount: 2, deleteCount: 2 },
+    lines: [1, 1, 0, 0],
+  },
+  {
+    // 删除的行与新增的列交叉处补空格占位；两个占位格的内容块 id 不能重名（见下方 id 断言）。
+    name: '删一行、加两列',
+    proposed: withColumn(withColumn(BASELINE_TABLE.replace('| 审阅 | 待定修订与批注 | 没有统一入口 |\n', ''), '负责人', row => `甲${row}`), '备注', row => `注${row}`),
+    counts: { insertCount: 2, deleteCount: 1 },
+    lines: [0, 1, 2, 0],
+  },
+];
+
+/** 文档里重名的块 id：重名会让 UniqueIds 去改只读格，被结构锁整条拦下。 */
+function duplicateIds(editor: Editor): string[] {
+  const seen = new Set<string>();
+  const duplicates: string[] = [];
+  editor.state.doc.descendants(node => {
+    const id: unknown = node.attrs.id;
+    if (typeof id !== 'string') return;
+    if (seen.has(id)) duplicates.push(id);
+    seen.add(id);
+  });
+  return duplicates;
+}
+
+it.each(STRUCTURE_CASES)('增删行列（$name）：一张表内显示，未编辑可还原原表，预览等于提议', async ({ proposed, counts, lines }) => {
+  const editor = createEditor();
+  const baseline = await importDocument(BASELINE_TABLE);
+  const store = await openWithTableUpdate(editor, baseline, proposed);
+  const blockId = tableRootId(baseline);
+
+  expect(store.getCanonicalSession(blockId)?.projection).toBe('ready');
+  expect(tableRoots(editor)).toHaveLength(1);
+  const structure = getRevisionState(editor).projections.get(blockId)?.tableStructure;
+  expect(structure && [structure.insertedRows.length, structure.deletedRows.length,
+    structure.insertedColumns.length, structure.deletedColumns.length]).toEqual(lines);
+  expect(store.canonicalPendingStats.value).toEqual(counts);
+  expect(duplicateIds(editor)).toEqual([]);
+  expect(store.readBaseline().eq(editor.schema.nodeFromJSON(baseline))).toBe(true);
+  expect(serializePreview(editor, blockId)).toBe(await serializeProposal(proposed));
+});
+
+it('结构锁：修订期间不能增删行列，新增、删除的行列只读；未改的格照常可改', async () => {
+  const editor = createEditor();
+  const baseline = await importDocument(BASELINE_TABLE);
+  // 删“审阅”一行、末尾加一行：第 2 行是删除行，第 4 行是新增行（投影表的下标，含表头）。
+  const proposed = BASELINE_TABLE.replace('| 审阅 | 待定修订与批注 | 没有统一入口 |\n', '').concat('\n| 搜索 | 向量检索 | 无 |');
+  const store = await openWithTableUpdate(editor, baseline, proposed);
+  const before = editor.state.doc;
+  expect(cellTexts(tableRoots(editor)[0].child(0)).map(row => row[0])).toEqual(['模块', '文档数据库', '审阅', '自动化', '搜索']);
+
+  // 光标在最后一格，加一行（Tab 在最后一格、行列柄、粘贴撑大表格最终都是这类事务）。
+  editor.commands.setTextSelection(positionInCell(editor, 4, 2));
+  editor.commands.addRowAfter();
+  editor.commands.setTextSelection(positionInCell(editor, 1, 0));
+  editor.commands.addColumnAfter();
+  editor.commands.deleteRow();
+  expect(editor.state.doc.eq(before)).toBe(true);
+
+  // 新增行、删除行里的格不能打字：新增行在还原原表时整行去掉，打的字会悄悄丢失。
+  editor.view.dispatch(editor.state.tr.insertText('X', positionInCell(editor, 4, 0)));
+  editor.view.dispatch(editor.state.tr.insertText('X', positionInCell(editor, 2, 1)));
+  expect(editor.state.doc.eq(before)).toBe(true);
+
+  // 未改的格可以改，保存还原出原表的行列。
+  editor.view.dispatch(editor.state.tr.insertText('！', positionAfterText(editor, '由外部触发')));
+  expect(editor.state.doc.eq(before)).toBe(false);
+  const saved = store.readBaseline().firstChild?.child(0);
+  if (!saved) throw new Error('基线缺少表格');
+  expect(cellTexts(saved).map(row => row[2])).toEqual(['缺口', '保持', '没有统一入口', '由外部触发！']);
+});
+
+it('对不准的改动（列顺序互换）退回旧表加新表，删除数按画了删除线的字数计', async () => {
+  const editor = createEditor();
+  const baseline = await importDocument(BASELINE_TABLE);
+  const swapped = BASELINE_TABLE.split('\n').map(line => { const cells = line.split('|'); [cells[2], cells[3]] = [cells[3], cells[2]]; return cells.join('|'); }).join('\n');
+  const store = await openWithTableUpdate(editor, baseline, swapped);
+  const blockId = tableRootId(baseline);
+
+  expect(store.getCanonicalSession(blockId)?.projection).toBe('ready');
+  expect(tableRoots(editor)).toHaveLength(2);
+  expect(getRevisionState(editor).projections.get(blockId)?.tableStructure).toBeUndefined();
   const summary = readRevisionIndicatorSummary(store.getCanonicalSession(blockId));
   expect({ insertCount: summary.insertCount, deleteCount: summary.deleteCount })
-    .toEqual({ insertCount: added, deleteCount: struck });
-  expect(store.canonicalPendingStats.value).toEqual({ insertCount: added, deleteCount: struck });
+    .toEqual({ insertCount: markedTextLength(editor, 'insert'), deleteCount: markedTextLength(editor, 'delete') });
 });
