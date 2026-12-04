@@ -41,7 +41,7 @@ it('超限粘贴整批拒绝，保留草稿并提示所需行列；边界内可�
     expect(draft.confirm()?.series[0]?.values).toEqual([1, 47])
     grid.paste({ row: 0, column: -1 }, rows.slice(0, 1000))
     expect(grid.pasteLimitMessage.value).toBe('')
-    expect(draft.confirm()?.categories.at(-1)).toBe('项目1000')
+    expect(draft.confirm()?.categories[999]).toBe('项目1000')
     grid.paste({ row: -1, column: 0 }, [Array.from({ length: 20 }, (_, i) => `系列${i + 1}`)])
     expect(grid.columns.value).toHaveLength(20)
     expect(grid.pasteLimitMessage.value).toBe('')
