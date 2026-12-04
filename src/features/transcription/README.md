@@ -53,7 +53,8 @@ Qwen 与 OpenAI 当前协议依据分别见[阿里云 Qwen-ASR API](https://help
 2. `LongAudioTranscriptionService` 逐片调用 `TranscriptionPort`；它不直接创建 Provider adapter。
 3. 有句子/单词时间戳时按时间合并；没有时间戳时使用文本对齐并输出低置信度片段级时间。
 4. 格式化为前端需要的完整文本、段落、模型和处理统计。
-5. 除显式调试保留外，编排结束后删除临时片段。
+5. 服务在工作区临时目录（或调用方指定的 `tempDir` 父目录）下为每次请求创建独立子目录。Worker 在其中写入 WAV 分片，上传的录音副本也放在请求目录内。
+6. 成功、解码失败或模型调用失败后，服务都只清理自己创建的请求目录。显式设置 `keepTempFiles` 时保留调试分片并删除上传副本。按路径传入的原录音由调用方管理。
 
 进度阶段由长音频编排拥有，当前依次为 preprocessing、transcribing、merging、formatting、done。Renderer 只展示事件，不能复制进度权重或合并规则。
 
