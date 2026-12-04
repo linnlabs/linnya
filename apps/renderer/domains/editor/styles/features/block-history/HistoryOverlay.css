@@ -12,7 +12,6 @@
     var(--color-bg-default) 95%,
     transparent
   );
-  backdrop-filter: blur(4px);
 }
 
 .history-overlay .overlay-header {

@@ -2,6 +2,11 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.24.1 - 2026-12-04
+
+- `ImagePreviewModal` 的遮罩去掉 2px 的 `backdrop-filter` 模糊，只留 50% 黑的底色，与 `Modal` 一致。全窗背景模糊第一次出现时 Chromium 要新建模糊绘制管线，过渡会卡一下。打开、关闭与共享元素过渡不变。
+- 现有 `^3.0.0` 插件保持兼容，无需改动。
+
 ## 3.24.0 - 2026-12-04
 
 - 新增图标 `CodeIcon`（行内代码）、`SigmaIcon`（求和符号，用于公式）、`TextClearFormattingIcon`（清除格式）、`DividerIcon`（分割线）、`ConvertIcon`（转换为）、`TextWrapIcon`（自动换行）、`AutoFitWidthIcon`（适应宽度）、`TextFontIcon`（Aa）。母版都在设计库，规格与既有图标相同。

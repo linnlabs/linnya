@@ -286,7 +286,7 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 
 **对话框的遮罩与本体分开动。** `Modal`（含基于它的 `AlertDialog`）进入时遮罩只淡底色（`--duration-medium` + `--ease-standard`），弹窗本体从 `--modal-hidden`（`scale(0.97)` 加下移 8px）缓出到位（`--modal-transition-enter`：`--duration-medium` + `--ease-enter`）；离开时遮罩 `--duration-short`，本体回到同一状态（`--modal-transition-leave`：`--duration-micro` + `--ease-standard`），比进入更快更轻。缩放以弹窗中心为原点，幅度只有 3%：1× 下读作“干净地出现”而不是弹跳。遮罩根节点必须保留一条真实的 `transition`，Vue 的 `<Transition>` 只读根节点的过渡时长来决定何时移除节点；不要把遮罩改回整体 `opacity`，那会让弹窗本体跟着一起淡掉而无法单独运动。对话框正文滚动时标题与操作区之间**不加**分隔线：这是有意的设计，不要补。应用层的设置面板不经过 `Modal`，在 `SettingsModal.css` 里按同一套 `--modal-*` token 写了等价规则；新增自带遮罩的对话框壳层时照此办理，不要退回整体 `opacity`。
 
-**`Modal` 与设置面板的遮罩都只有暗色底，不加毛玻璃。** 设置面板的遮罩曾带一层 3px 的 `backdrop-filter` 模糊，已去掉：应用启动后第一次画全窗背景模糊，Chromium 要首次建立模糊绘制管线，入场动画时不时会卡一下。别处确实需要随进出场出现的毛玻璃时，不要过渡模糊半径：半径每到一档都要新建一种管线，卡顿的机会成倍增加。把固定半径的模糊放在独立的一层上，只过渡这一层的 `opacity`。
+**弹窗的遮罩一律只有暗色底，不加毛玻璃。** 这条对 `Modal`、`ImagePreviewModal`、应用层的设置面板，以及今后任何自带遮罩的弹窗都成立。设置面板和大图预览的遮罩曾各带一层 `backdrop-filter` 模糊（3px、2px），已去掉：应用启动后第一次画全窗背景模糊，Chromium 要首次建立模糊绘制管线，入场动画时不时会卡一下。悬浮在内容上的小控件（通知条、回到底部按钮、浮动工具条等）不是弹窗，不受这条约束。小控件确实需要随进出场出现的毛玻璃时，不要过渡模糊半径：半径每到一档都要新建一种管线，卡顿的机会成倍增加。把固定半径的模糊放在独立的一层上，只过渡这一层的 `opacity`。
 
 **提示由一个共享服务绘制。** `IconButton` 的 `label` 与 `HoverTooltip` 走同一套规则，不再使用原生 `title`（出现慢、样式不可控、无法与相邻切换配合）：
 
