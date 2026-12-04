@@ -3,6 +3,7 @@ import {
   type SemanticPropertyDefinition,
   type SemanticTagDefinition,
 } from '../../../definitions/semanticLayer';
+import { isSemanticCalendarDate, semanticInstantMillis } from '../../../functions/semanticCalendar';
 import { semanticNameKey } from '../../../functions/normalizeSemanticName';
 import {
   SEMANTIC_QUERY_BUILTIN_FIELDS,
@@ -63,12 +64,6 @@ function availableFor(property: SemanticPropertyDefinition): string {
       ON available_field.tag_id = available_tag.tag_id AND available_field.property_id = '${safeId(property)}'
     WHERE available_tag.object_kind = 'document' AND available_tag.object_id = node.id
   )`;
-}
-
-function localDayStart(value: string): number {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) return Number.NaN;
-  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])).getTime();
 }
 
 function optionIds(property: SemanticPropertyDefinition, value: SemanticQueryFilter['value']): string[] {
@@ -139,16 +134,16 @@ function propertyCondition(property: SemanticPropertyDefinition, filter: Semanti
     case 'date':
       return scoped(orderedCondition(expression, filter, name, '日期', () => {
         const value = requireValue(filter, isString, 'YYYY-MM-DD 日期');
-        if (Number.isNaN(localDayStart(value))) queryError(`“${value}”不是 YYYY-MM-DD 日期`);
+        if (!isSemanticCalendarDate(value)) queryError(`“${value}”不是 YYYY-MM-DD 日期`);
         return value;
       }));
     case 'datetime':
       // 带不同时区的时刻按绝对时间比较，不按字符串。
       return scoped(orderedCondition(expression, filter, name, '日期时间', () => {
         const value = requireValue(filter, isString, '带时区的时刻');
-        if (!Number.isFinite(Date.parse(value))) queryError(`“${value}”不是有效时刻`);
+        if (semanticInstantMillis(value) === null) queryError(`“${value}”不是有效时刻`);
         return value;
-      }, sql => `unixepoch(${sql}, 'subsec')`));
+      }, sql => `semantic_instant_ms(${sql})`));
     case 'checkbox': {
       if (filter.op !== 'eq' && filter.op !== 'neq') unsupported(name, filter.op, '勾选');
       const checked = requireValue(filter, isBoolean, 'true 或 false') === (filter.op === 'eq');
@@ -188,9 +183,8 @@ function builtinCondition(name: SemanticQueryBuiltinField, filter: SemanticQuery
   return orderedCondition(column, filter, name, '时间', () => {
     if (isNumber(filter.value)) return filter.value;
     const value = requireValue(filter, isString, 'YYYY-MM-DD 日期或毫秒时间戳');
-    const start = localDayStart(value);
-    if (Number.isNaN(start)) queryError(`“${value}”不是 YYYY-MM-DD 日期`);
-    return start;
+    if (!isSemanticCalendarDate(value)) queryError(`“${value}”不是 YYYY-MM-DD 日期`);
+    return new Date(`${value}T00:00:00`).getTime();
   });
 }
 
@@ -261,7 +255,7 @@ export function compileSemanticQuery(query: SemanticQuery, definitions: Semantic
     if (property.valueType === 'multi_select') queryError(`多选字段“${property.name}”不能排序`);
     let expression = `CASE WHEN ${availableFor(property)} THEN ${valueOf(property)} END`;
     const expressionParams: unknown[] = [];
-    if (property.valueType === 'datetime') expression = `unixepoch(${expression}, 'subsec')`;
+    if (property.valueType === 'datetime') expression = `semantic_instant_ms(${expression})`;
     if (property.valueType === 'text' || property.valueType === 'url') expression = `semantic_fold(${expression})`;
     if (property.valueType === 'select') {
       // 单选按选项顺序排，不按选项 ID。没有选项时（例如全空的字段改成单选）任何值都对不上选项，

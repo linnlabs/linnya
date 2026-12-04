@@ -67,6 +67,35 @@ async function defineReading(run: ReturnType<typeof setup>['run']) {
 }
 
 describe('linnya schema / props / query / links', () => {
+  it('字段写入、改型和查询共用日历与时区，内建日期不会进位', async () => {
+    const { db, run } = setup();
+    const doc = 'workspace:/论文/Attention';
+    const query = (condition: string) => run(['query', '--where', condition, '--json']);
+    db.prepare("UPDATE workspace_nodes SET updated_at = ? WHERE id = 'a'").run(new Date(2026, 2, 2).getTime());
+    expect((await query('updated=2026-02-30')).exitCode).toBe(1);
+    expect((await query('created=2025-02-29')).exitCode).toBe(1);
+    expect((await query('created=2024-02-29')).exitCode).toBe(0);
+    expect(JSON.parse((await query('updated=2026-03-02')).stdout)).toMatchObject({ total: 1 });
+
+    await run(['schema', 'add-field', '开始', '--type', 'datetime']);
+    await run(['schema', 'add-field', '草案', '--type', 'text']);
+    await run(['schema', 'add-tag', '任务', '--field', '开始', '--field', '草案']);
+    await run(['props', 'tag', doc, '--tag', '任务', '--rev', '0']);
+    const impossible = '2026-02-30T09:00:00Z';
+    for (const value of [impossible, '2026-12-03T24:01:00Z', '2026-12-03T12:00:00+24:00', '2026-12-03T12:00']) {
+      expect((await run(['props', 'set', doc, `开始=${value}`, '--rev', '1'])).exitCode).toBe(1);
+      expect((await query(`开始=${value}`)).exitCode).toBe(1);
+    }
+    const stamp = '2026-12-03T12:00:00.001+15:00';
+    expect((await run(['props', 'set', doc, `开始=${stamp}`, `草案=${impossible}`, '--rev', '1'])).exitCode).toBe(0);
+    for (const value of [stamp, '2026-12-02T21:00:00.001Z']) {
+      expect(JSON.parse((await query(`开始=${value}`)).stdout)).toMatchObject({ total: 1, rows: [{ values: { 开始: stamp } }] });
+    }
+    expect(JSON.parse((await query('开始=2026-12-02T21:00:00.002Z')).stdout)).toMatchObject({ total: 0 });
+    const preview = await run(['schema', 'retype-field', '草案', '--type', 'datetime']);
+    expect(preview.stdout).toContain('0 个能转，1 个转不了');
+  });
+
   it('选项不能由一个旧身份改成两个名称', async () => {
     const { run } = setup();
     await run(['schema', 'add-field', '状态', '--type', 'select', '--option', '草稿,完成']);
