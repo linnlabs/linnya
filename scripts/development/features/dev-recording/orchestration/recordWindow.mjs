@@ -216,9 +216,11 @@ export async function recordWindow(
       maxGap = 0;
     const backwards = [],
       intervals = [];
+    const imagedSegments = new Set();
     await attempt(async () => {
       for await (const frame of jsonLines(join(directory, files.frames))) {
         first ??= frame;
+        imagedSegments.add(frame.segment);
         written++;
         if (last && last.segment === frame.segment) {
           const gap = (frame.sourceTime - last.sourceTime) * 1000;
@@ -236,6 +238,11 @@ export async function recordWindow(
     if (first) {
       manifest.firstFrameMs = first.ms;
       manifest.firstReceivedMs = first.receivedAt - requestedAt;
+      // 一个页面录到了图，不代表同一份录制里重载或重开后的页面也有图。
+      for (const segment of manifest.segments) {
+        if (!imagedSegments.has(segment.id))
+          recordError(new Error(`第 ${segment.id} 段未保存画面，请核对窗口可见性和采集记录`));
+      }
     } else recordError(new Error('未收到可用画面，请核对主窗口是否可见以及分段内的可见性记录'));
     const health = {
       schema_version: 1,

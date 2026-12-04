@@ -124,6 +124,7 @@ export async function verifyWindowRecording(up, name, run) {
     await run('click', '#animate');
     await waitFor(async () => (await readdir(join(partialDir, 'frames'))).length > 0, '首张录制帧');
     await rename(join(partialDir, 'frames'), join(partialDir, 'saved'));
+    await run('reload');
     await run('click', '#animate');
     await sleep(120);
   } finally {
@@ -132,6 +133,7 @@ export async function verifyWindowRecording(up, name, run) {
   }
   assert.equal(result.status, 'partial');
   assert.ok(result.errors.some(e => e.includes('ENOENT')));
+  assert.ok(result.errors.some(e => e.includes('第 2 段未保存画面')));
   for (const f of await rows(join(partialDir, 'frames.jsonl')))
     assert.equal((await readFile(join(partialDir, f.file))).length, f.bytes);
   const query = async (...args) =>
