@@ -38,8 +38,10 @@ export async function openRecordingControl(repository, target) {
       reason: result.errors.join('，'),
     });
   }
-  async function toggle(at) {
-    if (session) return finish('shortcut', at);
+  async function toggle(at, start) {
+    // 开始写盘失败后，排队中的停止请求仍然代表停止。
+    if (!start) return finish('shortcut', at);
+    if (session) return;
     await access(join(instanceRoot, '_dev_data', '.linnya-development-data.json'));
     const id = `${new Date(at).toISOString().replaceAll(':', '-')}-${randomUUID()}`;
     const git = Promise.all(
@@ -55,6 +57,7 @@ export async function openRecordingControl(repository, target) {
     session = await recordWindow(port, target, join(root, id), {
       id,
       requestedAt: at,
+      early: true,
       repository,
       instanceRoot,
       logDirectory,
@@ -90,7 +93,7 @@ export async function openRecordingControl(repository, target) {
           if (session) {
             try {
               await session.resume(port, target);
-              status('recording', { id: session.id });
+              status('recording', { id: session.id, resumed: true });
             } catch (error) {
               await finish('resume-failed', Date.now());
               throw error;
@@ -98,7 +101,7 @@ export async function openRecordingControl(repository, target) {
           }
         });
       } else if (peer === socket && msg.type === 'toggle' && Number.isFinite(msg.at))
-        queue(() => toggle(msg.at));
+        queue(() => toggle(msg.at, msg.start === true));
     });
   });
   await new Promise((ok, fail) => {

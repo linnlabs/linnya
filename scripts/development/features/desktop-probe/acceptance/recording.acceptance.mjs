@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import { readFile, mkdir, rename, symlink, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { loadImage, createCanvas } from '@napi-rs/canvas';
+import { observeDocument } from '../../../../../src/electron-main/development/recording-observer/observeDocument.mjs';
 import { recordWindow } from '../../dev-recording/orchestration/recordWindow.mjs';
 import { connectProbePage } from '../orchestration/probeClient.mjs';
 import { evaluate, waitFor } from '../infrastructure/cdpClient.mjs';
@@ -25,9 +29,26 @@ export async function verifyWindowRecording(up, name, run) {
     String(day.getDate()).padStart(2, '0'),
   ].join('-');
   await symlink(up.logs.renderer, join(logDirectory, `renderer-${stamp}.jsonl`));
-  const dir = join(root, 'take');
-  const capture = await recordWindow(up.cdpPort, up.viteUrl, dir, { logDirectory });
+  const store = join(root, '_dev_data', 'probe-recordings');
+  await mkdir(store, { recursive: true });
+  const dir = join(store, 'take');
   const { cdp } = await connectProbePage(name);
+  const requestedAt = Date.now();
+  const { frameTree } = await cdp.send('Page.getFrameTree');
+  const { executionContextId } = await cdp.send('Page.createIsolatedWorld', {
+    frameId: frameTree.frame.id,
+    worldName: 'early-test',
+  });
+  await cdp.send('Runtime.evaluate', {
+    contextId: executionContextId,
+    expression: `(${observeDocument})(true)`,
+  });
+  await run('click', '#hover'); // 此刻写盘端甚至还没连接，第一次点击必须保存一次。
+  const capture = await recordWindow(up.cdpPort, up.viteUrl, dir, {
+    logDirectory,
+    early: true,
+    requestedAt,
+  });
   let manifest;
   try {
     await evaluate(
@@ -51,6 +72,10 @@ export async function verifyWindowRecording(up, name, run) {
   );
   const actions = await rows(join(dir, 'actions.jsonl'));
   assert.ok(!JSON.stringify(actions).includes('private-content'));
+  assert.equal(
+    actions.filter(a => a.kind === 'click' && a.target?.selector === '#hover').length,
+    1
+  );
   assert.ok(actions.some(a => a.kind === 'scroll'));
   assert.ok(actions.some(a => a.kind === 'input' && a.length > 0));
   assert.ok(actions.some(a => a.target?.selector === '#animate' && a.segment === 2));
@@ -87,7 +112,7 @@ export async function verifyWindowRecording(up, name, run) {
   await run('click', '#verify');
   assert.equal(await readFile(join(dir, 'actions.jsonl'), 'utf8'), end);
   // 新建空文件并不能模拟写盘失败。实际移开图像目录，已有帧在停止后还原、逐张核实。
-  const partialDir = join(root, 'partial');
+  const partialDir = join(store, 'partial');
   const partial = await recordWindow(up.cdpPort, up.viteUrl, partialDir);
   let result;
   try {
@@ -104,6 +129,34 @@ export async function verifyWindowRecording(up, name, run) {
   assert.ok(result.errors.some(e => e.includes('ENOENT')));
   for (const f of await rows(join(partialDir, 'frames.jsonl')))
     assert.equal((await readFile(join(partialDir, f.file))).length, f.bytes);
+  const query = async (...args) =>
+    JSON.parse(
+      (
+        await promisify(execFile)(
+          process.execPath,
+          [fileURLToPath(new URL('../bin/probe.mjs', import.meta.url)), 'recordings', ...args],
+          { env: { ...process.env, LINNYA_DEV_INSTANCE_ROOT: root } }
+        )
+      ).stdout
+    );
+  const latest = await query('show', 'latest');
+  assert.equal(latest.manifest.status, 'partial');
+  const complete = await query('show', 'take');
+  const number = complete.actions.find(
+    a => a.target?.selector === '#verify' && a.kind === 'click'
+  ).number;
+  const sheet = await query(
+    'frames',
+    'take',
+    '--around',
+    `#${number}`,
+    '--span',
+    '250',
+    '--clip',
+    '0,0,80,80'
+  );
+  assert.ok(sheet.frames.some(f => f.sequence === changed.sequence) || sheet.matched > 12);
+  assert.ok((await readFile(sheet.artifacts[0].path)).length > 0);
   return {
     segments: manifest.segments.length,
     clickMs: click.ms,

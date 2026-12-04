@@ -1,6 +1,5 @@
 import { mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { basename, join } from 'node:path';
 import { connectCdp, findPage } from '../../dev-attach/cdp.mjs';
 import { capturePageFrames } from '../infrastructure/capturePageFrames.mjs';
 import { observePage } from '../infrastructure/observePage.mjs';
@@ -34,10 +33,11 @@ export async function recordWindow(
   directory,
   {
     requestedAt = Date.now(),
-    id = randomUUID(),
+    id = basename(directory),
     repository,
     instanceRoot,
     source,
+    early = false,
     logDirectory,
   } = {}
 ) {
@@ -126,6 +126,10 @@ export async function recordWindow(
     const segment = manifest.segments.findLast(s => s.origin === origin)?.id;
     if (!segment) return;
     const row = { ...entry, origin, at, ms: time - requestedAt, segment };
+    if (stream === 'visibility') {
+      const owner = manifest.segments.find(s => s.id === segment);
+      (owner.visibilityChanges ??= []).push({ ms: row.ms, state: entry.state });
+    }
     if (stream === 'action') appendAction({ ...row, endMs: origin + entry.end - requestedAt });
     if (stream === 'timing') journals.timing.append(row);
   }
@@ -134,7 +138,7 @@ export async function recordWindow(
     if (!page) throw Error('找不到本实例的主窗口页面');
     connection = await connectCdp(page.webSocketDebuggerUrl);
     firstAfterAttach = { reason, at: reason === 'start' ? requestedAt : Date.now() };
-    stopObserving = await observePage(connection, accept);
+    stopObserving = await observePage(connection, accept, early && reason === 'start');
     const sample = await clock(connection);
     const segment = manifest.segments.at(-1);
     if (!segment || firstAfterAttach) throw Error('主文档观察器未就绪');
@@ -232,7 +236,7 @@ export async function recordWindow(
     if (first) {
       manifest.firstFrameMs = first.ms;
       manifest.firstReceivedMs = first.receivedAt - requestedAt;
-    } else recordError(new Error('未收到可用画面'));
+    } else recordError(new Error('未收到可用画面，请核对主窗口是否可见以及分段内的可见性记录'));
     const health = {
       schema_version: 1,
       written,
