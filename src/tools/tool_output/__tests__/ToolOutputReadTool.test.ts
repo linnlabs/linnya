@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { createHash } from 'crypto';
 import { promises as fsp } from 'fs';
 import os from 'os';
 import path from 'path';
@@ -14,8 +15,11 @@ import {
   TOOL_OUTPUT_BLOCK_CHAR_CAPACITY,
   TOOL_OUTPUT_BODY_FILE_NAME,
   TOOL_OUTPUT_INDEX_FILE_NAME,
+  TOOL_OUTPUT_MANIFEST_FILE_NAME,
   ToolOutputBlobManifestSchema,
 } from '../definitions/toolOutputBlob';
+import { computeToolOutputBlobId } from '../functions/computeToolOutputBlobId';
+import { encodeToolOutputBlockIndexRecord } from '../functions/toolOutputBlockIndex';
 import { setWorkspaceRoot, resetWorkspaceRootToDefault } from '../../../shared/utils/pathManager';
 import { ToolOutputReadResultSchema } from '@app/schemas';
 import { ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
@@ -554,6 +558,242 @@ describe('tool_output_read (ToolOutputReadTool)', () => {
       await expect(fsp.stat(path.join(tmpRoot, 'Artifacts'))).rejects.toMatchObject({
         code: 'ENOENT',
       });
+    } finally {
+      resetWorkspaceRootToDefault();
+      await fsp.rm(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('封存发布不触发逐文件 FileHandle.sync，同时保证 6 B 与多块输出重启后可读且 sha256 一致', async () => {
+    const tmpRoot = await fsp.mkdtemp(path.join(os.tmpdir(), 'temp_tool_output_durability_'));
+    setWorkspaceRoot(tmpRoot);
+    const context = {
+      conversationId: 'conv_durability',
+      turnId: 'turn_durability',
+      research: { instanceId: 'inst_durability' },
+    };
+    const realOpen = fsp.open.bind(fsp);
+    let syncCalls = 0;
+    let closeCalls = 0;
+    const openSpy = vi.spyOn(fsp, 'open').mockImplementation(async (...args) => {
+      const handle = await realOpen(...args);
+      const originalSync = handle.sync.bind(handle);
+      const originalClose = handle.close.bind(handle);
+      handle.sync = async () => {
+        syncCalls += 1;
+        return originalSync();
+      };
+      handle.close = async () => {
+        closeCalls += 1;
+        return originalClose();
+      };
+      return handle;
+    });
+
+    try {
+      const sixByteText = 'hello\n';
+      const savedSmall = await saveToolOutputTextBlob({
+        context,
+        toolName: 'shell.stdout',
+        text: sixByteText,
+      });
+
+      const multiBlockText = `${'line-a\n'.repeat(10_000)}🙂${'line-b\n'.repeat(10_000)}`;
+      const streamWriter = await openToolOutputTextBlobWriter({
+        context,
+        toolName: 'shell.stdout',
+      });
+      await streamWriter.append(multiBlockText.slice(0, 12_345));
+      await streamWriter.append(multiBlockText.slice(12_345, 70_000));
+      await streamWriter.append(multiBlockText.slice(70_000));
+      const savedMulti = await streamWriter.finalize();
+
+      expect(syncCalls).toBe(0);
+      expect(closeCalls).toBeGreaterThanOrEqual(6);
+      openSpy.mockRestore();
+
+      // 模拟宿主重启：重置工作区状态后再重新指向同一 workspaceRoot，并用新 reader 续读。
+      resetWorkspaceRootToDefault();
+      setWorkspaceRoot(tmpRoot);
+
+      const smallDir = path.dirname(savedSmall.filePath);
+      const smallManifest = ToolOutputBlobManifestSchema.parse(
+        JSON.parse(await fsp.readFile(savedSmall.filePath, 'utf-8')),
+      );
+      const smallBodyBytes = await fsp.readFile(path.join(smallDir, TOOL_OUTPUT_BODY_FILE_NAME));
+      const smallIndexBytes = await fsp.readFile(path.join(smallDir, TOOL_OUTPUT_INDEX_FILE_NAME));
+      expect(createHash('sha256').update(smallBodyBytes).digest('hex')).toBe(smallManifest.body.sha256);
+      expect(createHash('sha256').update(smallIndexBytes).digest('hex')).toBe(smallManifest.index.sha256);
+
+      const smallRead = ToolOutputReadResultSchema.parse(JSON.parse(
+        await new ToolOutputReadTool().run({ blob_id: savedSmall.blobId }, context),
+      ));
+      expect(smallRead.data.window_text).toBe(sixByteText);
+      expect(smallRead.data.has_more).toBe(false);
+
+      const multiDir = path.dirname(savedMulti.filePath);
+      const multiManifest = ToolOutputBlobManifestSchema.parse(
+        JSON.parse(await fsp.readFile(savedMulti.filePath, 'utf-8')),
+      );
+      expect(multiManifest.body.block_count).toBeGreaterThan(1);
+      const multiBodyBytes = await fsp.readFile(path.join(multiDir, TOOL_OUTPUT_BODY_FILE_NAME));
+      const multiIndexBytes = await fsp.readFile(path.join(multiDir, TOOL_OUTPUT_INDEX_FILE_NAME));
+      expect(createHash('sha256').update(multiBodyBytes).digest('hex')).toBe(multiManifest.body.sha256);
+      expect(createHash('sha256').update(multiIndexBytes).digest('hex')).toBe(multiManifest.index.sha256);
+
+      let offset = 0;
+      const reconstructed: string[] = [];
+      const reader = new ToolOutputReadTool();
+      for (;;) {
+        const page = ToolOutputReadResultSchema.parse(JSON.parse(
+          await reader.run({ blob_id: savedMulti.blobId, offset, limit: 9_000 }, context),
+        ));
+        reconstructed.push(page.data.window_text);
+        if (page.data.next_offset === null) break;
+        offset = page.data.next_offset;
+      }
+      expect(reconstructed.join('')).toBe(multiBlockText);
+
+      // 所有权隔离：跨 conversation 或跨 instance 不可读取。
+      await expect(
+        new ToolOutputReadTool().run({ blob_id: savedSmall.blobId }, {
+          conversationId: 'other_conversation',
+          research: { instanceId: 'inst_durability' },
+        }),
+      ).rejects.toMatchObject({ code: 'ENOENT' });
+      await expect(
+        new ToolOutputReadTool().run({ blob_id: savedSmall.blobId }, {
+          conversationId: 'conv_durability',
+          research: { instanceId: 'other_instance' },
+        }),
+      ).rejects.toMatchObject({ code: 'ENOENT' });
+    } finally {
+      openSpy.mockRestore();
+      resetWorkspaceRootToDefault();
+      await fsp.rm(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('截断的正文/索引/manifest 以及缺少 manifest 的崩溃残留目录都会被拒绝读取', async () => {
+    const tmpRoot = await fsp.mkdtemp(path.join(os.tmpdir(), 'temp_tool_output_truncated_'));
+    setWorkspaceRoot(tmpRoot);
+    const context = { conversationId: 'conv_trunc', turnId: 'turn_trunc' };
+
+    try {
+      const truncBody = await saveToolOutputTextBlob({
+        context,
+        toolName: 'trunc_body',
+        text: 'truncate body content',
+      });
+      await fsp.truncate(path.join(path.dirname(truncBody.filePath), TOOL_OUTPUT_BODY_FILE_NAME), 4);
+      await expect(
+        new ToolOutputReadTool().run({ blob_id: truncBody.blobId }, context),
+      ).rejects.toThrow('形状非法');
+
+      const truncIndex = await saveToolOutputTextBlob({
+        context,
+        toolName: 'trunc_index',
+        text: 'truncate index content',
+      });
+      await fsp.truncate(path.join(path.dirname(truncIndex.filePath), TOOL_OUTPUT_INDEX_FILE_NAME), 16);
+      await expect(
+        new ToolOutputReadTool().run({ blob_id: truncIndex.blobId }, context),
+      ).rejects.toThrow('形状非法');
+
+      const truncManifest = await saveToolOutputTextBlob({
+        context,
+        toolName: 'trunc_manifest',
+        text: 'truncate manifest content',
+      });
+      await fsp.writeFile(truncManifest.filePath, '{"kind":"tool_output_text"', 'utf-8');
+      await expect(
+        new ToolOutputReadTool().run({ blob_id: truncManifest.blobId }, context),
+      ).rejects.toThrow();
+
+      // 模拟崩溃在 manifest-last 发布之前：正文与索引已存在但无 manifest.json。
+      const orphan = await saveToolOutputTextBlob({
+        context,
+        toolName: 'orphan_unsealed',
+        text: 'unsealed content',
+      });
+      await fsp.unlink(orphan.filePath);
+      await expect(
+        new ToolOutputReadTool().run({ blob_id: orphan.blobId }, context),
+      ).rejects.toMatchObject({ code: 'ENOENT' });
+    } finally {
+      resetWorkspaceRootToDefault();
+      await fsp.rm(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('保持既有 v2 manifest 磁盘布局完全兼容，可读取历史已发布 blob', async () => {
+    const tmpRoot = await fsp.mkdtemp(path.join(os.tmpdir(), 'temp_tool_output_legacy_compat_'));
+    setWorkspaceRoot(tmpRoot);
+    const context = { conversationId: 'conv_compat', turnId: 'turn_compat' };
+
+    try {
+      const text = 'existing v2 blob\nline 2';
+      const bodyBytes = Buffer.from(text, 'utf16le');
+      const bodySha256 = createHash('sha256').update(bodyBytes).digest('hex');
+      const indexBytes = encodeToolOutputBlockIndexRecord({
+        newlinesBefore: 0,
+        charCount: text.length,
+        newlineCount: 1,
+        bodySha256,
+      });
+      const indexSha256 = createHash('sha256').update(indexBytes).digest('hex');
+      const manifest = ToolOutputBlobManifestSchema.parse({
+        kind: 'tool_output_text',
+        format_version: 2,
+        conversation_id: 'conv_compat',
+        instance_id: 'default',
+        tool_name: 'shell.stdout',
+        body: {
+          file_name: TOOL_OUTPUT_BODY_FILE_NAME,
+          encoding: 'utf16le',
+          char_count: text.length,
+          byte_count: bodyBytes.byteLength,
+          newline_count: 1,
+          line_count: 2,
+          sha256: bodySha256,
+          block_char_capacity: TOOL_OUTPUT_BLOCK_CHAR_CAPACITY,
+          block_count: 1,
+        },
+        index: {
+          file_name: TOOL_OUTPUT_INDEX_FILE_NAME,
+          record_bytes: 64,
+          byte_count: indexBytes.byteLength,
+          sha256: indexSha256,
+        },
+      });
+      const blobId = computeToolOutputBlobId(manifest);
+      const blobDir = path.join(
+        tmpRoot,
+        'Artifacts',
+        'v1',
+        'conversations',
+        'conv_compat',
+        'instances',
+        'default',
+        'tool_output',
+        'blobs',
+        blobId,
+      );
+      await fsp.mkdir(blobDir, { recursive: true });
+      await fsp.writeFile(path.join(blobDir, TOOL_OUTPUT_BODY_FILE_NAME), bodyBytes);
+      await fsp.writeFile(path.join(blobDir, TOOL_OUTPUT_INDEX_FILE_NAME), indexBytes);
+      await fsp.writeFile(
+        path.join(blobDir, TOOL_OUTPUT_MANIFEST_FILE_NAME),
+        `${JSON.stringify(manifest, null, 2)}\n`,
+        'utf-8',
+      );
+
+      const read = ToolOutputReadResultSchema.parse(JSON.parse(
+        await new ToolOutputReadTool().run({ blob_id: blobId }, context),
+      ));
+      expect(read.data.window_text).toBe(text);
+      expect(read.data.total_lines).toBe(2);
+      expect(read.data.has_more).toBe(false);
     } finally {
       resetWorkspaceRootToDefault();
       await fsp.rm(tmpRoot, { recursive: true, force: true });

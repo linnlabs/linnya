@@ -52,9 +52,6 @@ function createRealFileOperations(): CommandOutputArtifactFileOperations {
           const result = await handle.write(bytes, offset, length, position);
           return { bytesWritten: result.bytesWritten };
         },
-        async sync() {
-          await handle.sync();
-        },
         async close() {
           await handle.close();
         },
