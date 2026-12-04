@@ -1,4 +1,5 @@
 import type { ShellToolRuntimePort } from '../../shell-runtime';
+import type { CommandRunnerPrewarmMetricsSnapshot } from '../../runner-runtime';
 import type { CoreCliToolRuntimePort } from 'src/app-hosts/linnya/application/core-cli-tool';
 import type { PluginCliToolRuntimePort } from 'src/app-hosts/linnya/application/plugin-cli-tool';
 import type { CommandAgentRunLifecyclePort } from '../../process-owner';
@@ -37,4 +38,11 @@ export interface CommandProductionScope extends CommandAppOwnerLifecyclePort {
     drainConversation(conversationId: string): Promise<void>;
     deleteForConversation(conversationId: string): Promise<void>;
   };
+  /**
+   * 轻量空白 runner 预热触发器（如模型开始流式输出 shell 工具调用时调用）。
+   * 幂等且不抛错；未提前触发时，首条真实命令仍会按默认策略自动补位。
+   */
+  readonly warmUpRunner?: () => void;
+  /** 读取一次性 runner 单槽预热池的只读命中/退役统计，用于诊断与验收。 */
+  readonly readRunnerPrewarmMetrics?: () => CommandRunnerPrewarmMetricsSnapshot;
 }
