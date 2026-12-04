@@ -61,11 +61,10 @@ PACKAGES
 - @img/colour@1.1.0 — MIT — https://github.com/lovell/colour — sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==
 - @img/sharp-darwin-arm64@0.35.5 — Apache-2.0 — https://github.com/lovell/sharp — sha512-QRUlFQ0WxvdWyqqG/WtI3iupfD5rBzmCHXSdPsY91sAtVtTo7Q4cb6zOccZ3gqEqkr0f1As1ehLqmEpDsRf+lg==
 - @img/sharp-libvips-darwin-arm64@1.3.4 — LGPL-3.0-or-later — https://github.com/lovell/sharp-libvips — sha512-5R89nBYiRdUlSWJxPhO+GVtaXzXSxKnRu/xqMn3KTA3L9EB9Oy/P+Nn2f2vlhPuUdy/Zusb2DarbyTpGCfEDuw==
-- @isaacs/fs-minipass@4.0.1 — ISC — https://github.com/npm/fs-minipass — sha512-wgm9Ehl2jpeqP3zw/7mo3kRHFp5MEDhqAdwy1fTGkHAwnkGOVsgpvQhL8B5n1qlb01jV3n/bI0ZfZp5lWA1k4w==
 - @jridgewell/resolve-uri@3.1.2 — MIT — https://github.com/jridgewell/resolve-uri — sha512-bRISgCIjP20/tbWSPWMEi54QVPRZExkuD9lJL+UIxUKtwVJA8wW1Trb1jMs1RFXo1CBTNZ/5hpC9QvmKWdopKw==
 - @jridgewell/sourcemap-codec@1.5.5 — MIT — https://github.com/jridgewell/sourcemaps — sha512-cYQ9310grqxueWbl+WuIUIaiUaDcj7WOq5fVhEljNVgRfOUhY9fy2zTvfoqWsnebh8Sl70VScFbICvJnLKB0Og==
 - @jridgewell/trace-mapping@0.3.31 — MIT — https://github.com/jridgewell/sourcemaps — sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==
-- @linnlabs/linnkit@0.49.0 — MIT — https://github.com/linnlabs/linnkit — sha512-oJ7dyZIRaUpVVR2m+Sp8ZhKzSx02W3LtYvPH03S56KIYoLdlrghukaPi+cTxdt9jKPsIhxN3D0dQr0PRGYay8Q==
+- @linnlabs/linnkit@0.49.1 — MIT — https://github.com/linnlabs/linnkit — sha512-/jZO/tM2jvlUUgm1x4EkvSUyNLDE4JWi3NWhmIXyv20QyWVs64OikF6FaXWBeoyYfBdIvV3MMzKxj9hY8OClog==
 - @mixmark-io/domino@2.2.0 — BSD-2-Clause — https://github.com/mixmark-io/domino — sha512-Y28PR25bHXUg88kCV7nivXrP2Nj2RueZ3/l/jdx6J9f8J4nsEGcgX0Qe6lt7Pa+J79+kPiJU3LguR6O/6zrLOw==
 - @mozilla/readability@0.6.0 — Apache-2.0 — https://github.com/mozilla/readability — sha512-juG5VWh4qAivzTAeMzvY9xs9HY5rAcr2E4I7tiSSCokRFi7XIZCAu92ZkSTsIj1OPceCifL3cpfteP3pDT9/QQ==
 - @napi-rs/canvas@1.0.8 — MIT — https://github.com/Brooooooklyn/canvas — sha512-/SaLcvlqGWdm0HSCWMgHu7cjJiQXfP8/mOY+6dUyV9flQz7sPBBZ+ed2zYtoukojPmxOaL7bm+d/G4GeWWoN7g==
@@ -197,7 +196,6 @@ PACKAGES
 - chai@6.3.0 — MIT — https://github.com/chaijs/chai — sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==
 - cheerio@1.0.0 — MIT — https://github.com/cheeriojs/cheerio — sha512-quS9HgjQpdaXOvsZz82Oz7uxtXiy6UIsIQcpBj7HRw2M63Skasm9qlDocAM7jNuaxdhpPU7c4kJN+gA5MCu4ww==
 - cheerio-select@2.1.0 — BSD-2-Clause — https://github.com/cheeriojs/cheerio-select — sha512-9v9kG0LvzrlcungtnJtpGNxY+fzECQKhK4EGJX2vByejiMX84MFNQw4UxPJl3bFbTMw+Dfs37XaIkCwTZfLh4g==
-- chownr@3.0.0 — BlueOak-1.0.0 — https://github.com/isaacs/chownr — sha512-+IxzY9BZOQd/XuYPRmrvEVjF/nqj5kgT4kEq7VofrDoM1MxoRjEWkrCC3EtLi59TVawxTAn+orJwFQcrqEN1+g==
 - clone@2.1.2 — MIT — https://github.com/pvorb/node-clone — sha512-3Pe/CF1Nn94hyhIYpjtiLhdCoEoz0DqQ+988E9gmeEdQZlojxnOb74wctFyuwWQHzqyf9X7C7MG8juUpqBJT8w==
 - color-support@1.1.3 — ISC — https://github.com/isaacs/color-support — sha512-qiBjkpbMLO/HL68y+lh4q0/O1MZFj2RX6X/KmMa3+gJD3z+WwI1ZzDHysvqHGS3mP6mznPckpXmw1nI9cJjyRg==
 - combined-stream@1.0.8 — MIT — https://github.com/felixge/node-combined-stream — sha512-FQN4MRfuJeHf7cBbBMJFXhKSDq+2kAArBlmRBvcvFE5BB1HZKXtSFASDhdlz9zOYwxh8lDdnvmMOe/+5cdoEdg==
@@ -247,7 +245,7 @@ PACKAGES
 - domelementtype@3.0.0 — BSD-2-Clause — https://github.com/fb55/domelementtype — sha512-umCQid3jKbDmVjx8jGaW7uUykm4DEUeyV21hPxNMo2nV955DhUThwqyOIDtreepP31hl84X7G5U9ZfsWvIB3Pg==
 - domhandler@5.0.3 — BSD-2-Clause — https://github.com/fb55/domhandler — sha512-cgwlv/1iFQiFnU96XXgROh8xTeetsnJiDsTc7TYCLFd9+/WNkIqPTxiM/8pSd8VIrhXGTf1Ny1q1hquVqDJB5w==
 - domhandler@6.0.1 — BSD-2-Clause — https://github.com/fb55/domhandler — sha512-gYzvtM72ZtxQO0T048kd6HWSbbGCNOUwcnfQ01cqIJ4X2IYKFFHZ5mKvrQETcFXxsRObZulDaKmy//R7TPtsBg==
-- dompurify@3.4.17 — Apache-2.0 — https://github.com/cure53/DOMPurify — sha512-B/pSlYVHQ58kqISD/yDjuJ1yfzI34m1gF4lAod2bwSRhiN4K5Cl3H8Af7hqB2PmTL911tdEudnnXn5FnhRoz0w==
+- dompurify@3.5.1 — Apache-2.0 — https://github.com/cure53/DOMPurify — sha512-9fRTM0QJhaSDzR2y4Ym59AW3J3wvNIsQrFQmDilCsExEA/Daks2t5UXh75tE38PB7v8S2/3+JP1UT89Zo9YvEg==
 - domutils@3.2.2 — BSD-2-Clause — https://github.com/fb55/domutils — sha512-6kZKyUajlDuqlHKVX1w7gyslj9MPIXzIFiz/rGu35uC1wMi+kMhQwGhl4lt9unC9Vb9INnY9Z3/ZA3+FhASLaw==
 - domutils@4.0.2 — BSD-2-Clause — https://github.com/fb55/domutils — sha512-qI4JLRKnSzqFqr7hAlS5xQDusBCjKSEG4t4+7aNrIQMHBcsC2TGEhuyABJdYkgSewL57PNLYEiibY2iPKhKpaA==
 - dot-prop@9.0.0 — MIT — https://github.com/sindresorhus/dot-prop — sha512-1gxPBJpI/pcjQhKgIU91II6Wkay+dLcN3M6rf2uwP8hRur3HtQXjVrdAK3sjC0piaEuxzMwjXChcETiJl47lAQ==
@@ -385,8 +383,6 @@ PACKAGES
 - mime-types@3.0.1 — MIT — https://github.com/jshttp/mime-types — sha512-xRc4oEhT6eaBpU1XF7AjpOFD+xQmXNB5OVKwp4tqCuBpHLS/ZbBDrc07mYTDqVMg6PfxUjjNp85O6Cd2Z/5HWA==
 - mimic-function@5.0.1 — MIT — https://github.com/sindresorhus/mimic-function — sha512-VP79XUPxV2CigYP3jWwAUFSku2aKqBH7uTAapFWCBqutsbmDo96KY5o8uh6U+/YSIn5OxJnXp73beVkpqMIGhA==
 - minimatch@3.1.4 — ISC — https://github.com/isaacs/minimatch — sha512-twmL+S8+7yIsE9wsqgzU3E8/LumN3M3QELrBZ20OdmQ9jB2JvW5oZtBEmft84k/Gs5CG9mqtWc6Y9vW+JEzGxw==
-- minipass@7.1.3 — BlueOak-1.0.0 — https://github.com/isaacs/minipass — sha512-tEBHqDnIoM/1rXME1zgka9g6Q2lcoCkxHLuc7ODJ5BxbP5d4c2Z5cGgtXAku59200Cx7diuHTOYfSBD8n6mm8A==
-- minizlib@3.1.0 — MIT — https://github.com/isaacs/minizlib — sha512-KZxYo1BUkWD2TVFLr0MQoM8vUUigWD3LlD83a/75BqC+4qE0Hb1Vo5v1FgcfaNXvfXzr+5EhQ6ing/CaBijTlw==
 - mitt@3.0.1 — MIT — https://github.com/developit/mitt — sha512-vKivATfr97l2/QBCYAkXYDbrIWPM2IIKEl7YPhjCvKlG3kE2gm+uBo6nEXK3M5/Ffh/FLpKExzOQ3JJoJGFKBw==
 - ms@2.1.3 — MIT — https://github.com/vercel/ms — sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==
 - nanoid@3.3.18 — MIT — https://github.com/ai/nanoid — sha512-DTg4MJbGMWkfi6VZFdNt2/caMbQy4Ou+Op/hJQvGEWcnVfoA1QA+xzRKAzw9jD6+GVOOeYr/mIcuDSdug6F6+w==
@@ -395,7 +391,7 @@ PACKAGES
 - node-addon-api@7.1.1 — MIT — https://github.com/nodejs/node-addon-api — sha512-5m3bsyrjFWE1xf7nz7YXdN4udnVtXK6/Yfgn5qnahL6bCkf2yKt4k3nuTKAtT4r3IG8JNR2ncsIMdZuAzJjHQQ==
 - node-addon-api@8.5.0 — MIT — https://github.com/nodejs/node-addon-api — sha512-/bRZty2mXUIFY/xU5HLvveNHlswNJej+RnxBjOMkidWfwZzgTbPG1E3K5TOxRLOR+5hX7bSofy8yf1hZevMS8A==
 - node-fetch@2.7.0 — MIT — https://github.com/bitinn/node-fetch — sha512-c4FRfUm/dbcWZ7U+1Wq0AwCyFL+3nt2bEw05wfxSz+DWpWsitgmSgYmy2dQdWyKC1694ELPqMs/YzUSNozLt8A==
-- node-forge@1.4.3 — BSD-3-Clause — https://github.com/digitalbazaar/forge — sha512-P6wzfh6t70avmV8FrVEAd/36sOPJQ+hkaJVX1Laap9J/77m7M0eyozDvc8SwnDf4P7MP94gwbAAo0rg3YVXT+g==
+- node-forge@1.4.4 — BSD-3-Clause — https://github.com/digitalbazaar/forge — sha512-T6VRRpF3+czIGcXW/LOeoD7Ej28d8CF1UMEAbJyJRUtYMvyXAgxUPW2kbUibumvV9LiUQAznJOFyeYclzSJMMg==
 - node-pty@1.2.0-beta.14 — MIT — https://github.com/microsoft/node-pty — sha512-XORU9BQgpxVgqr7WivjJ17mLenOHUgKKWzuZZNaw3NDYgHc/wPJQMSaoLDrpEgqV6aU1nNwil1o/OqYj6lWmUA==
 - nopt@5.0.0 — ISC — https://github.com/npm/nopt — sha512-Tbj67rffqceeLpcRXrT7vKAN8CwfPeIBgM7E6iBkmKLV7bEMwpGgYLGv0jACUsECaa/vuxP0IjEont6umdMgtQ==
 - npmlog@5.0.1 — ISC — https://github.com/npm/npmlog — sha512-AqZtDUWOMKs1G/8lwylVjrdYgqA4d9nu8hc+0gzRxlDb1I10+FHBGMXs6aiQHFdCUUlqH99MUMuLfzWDNDtfxw==
@@ -505,7 +501,7 @@ PACKAGES
 - superjson@2.2.3 — MIT — https://github.com/blitz-js/superjson — sha512-ay3d+LW/S6yppKoTz3Bq4mG0xrS5bFwfWEBmQfbC7lt5wmtk+Obq0TxVuA9eYRirBTQb1K3eEpBRHMQEo0WyVw==
 - supports-color@7.2.0 — MIT — https://github.com/chalk/supports-color — sha512-qpCAvRl9stuOHveKsn7HncJRvv501qIacKzQlO/+Lwxc9+0q2wLyv4Dfvt80/DPn2pqOBsJdDiogXGR9+OvwRw==
 - symbol-tree@3.2.4 — MIT — https://github.com/jsdom/js-symbol-tree — sha512-9QNk5KwDF+Bvz+PyObkmSYjI5ksVUYtjW7AU22r2NKcfLJcXp96hkDWU3+XndOsUb+AQ9QhfzfCT2O+CNWT5Tw==
-- tar@7.5.22 — BlueOak-1.0.0 — https://github.com/isaacs/node-tar — sha512-MFO/QzvtAOmJbkhOaCTvbGcFN9L9b+JunIsDwaKljSOdcLMea3NJ1k9Usz/rjdfSXTq4dfzfeS7W4p4YOAAHeA==
+- tar@8.0.5 — BlueOak-1.0.0 — https://github.com/isaacs/node-tar — sha512-iYroSHv/iVs5Bfy7uXCZVTye64oecqEETP3jvxksDcJlf8E3hreHYyhT+Qu7b+JgniditLaQbk4ZujNAnPEX9w==
 - tiktoken@1.0.22 — MIT — https://github.com/dqbd/tiktoken — sha512-PKvy1rVF1RibfF3JlXBSP0Jrcw2uq3yXdgcEXtKTYn3QJ/cBRBHDnrJ5jHky+MENZ6DIPwNUGWpkVx+7joCpNA==
 - tiny-inflate@1.0.3 — MIT — https://github.com/devongovett/tiny-inflate — sha512-pkY1fj1cKHb2seWDy0B16HeWyczlJA9/WW3u3c4z/NiWDsO3DOU5D7nhTLE9CF0yXv/QZFY7sEJmj24dK+Rrqw==
 - tiny-typed-emitter@2.1.0 — MIT — https://github.com/binier/tiny-typed-emitter — sha512-qVtvMxeXbVej0cQWKqVSSAHmKZEHAvxdF8HEUBFWts8h+xEo5m/lEiPakuyZ3BnCBjOD8i24kzNOiOLLgsSxhA==
@@ -560,14 +556,13 @@ PACKAGES
 - why-is-node-running@2.3.0 — MIT — https://github.com/mafintosh/why-is-node-running — sha512-hUrmaWBdVDcxvYqnyh09zunKzROWjbZTiNy8dBEjkS7ehEDQibXJ7XvlmtbwuTclUiIyN+CyXQD4Vmko8fNm8w==
 - wide-align@1.1.5 — ISC — https://github.com/iarna/wide-align — sha512-eDMORYaPNZ4sQIuuYPDHdQvf4gyCF9rEEV/yPxGfwPkRodwEgiMUUXTx/dex+Me0wxx53S+NgUHaP7y3MGlDmg==
 - wrappy@1.0.2 — ISC — https://github.com/npm/wrappy — sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==
-- ws@8.21.3 — MIT — https://github.com/websockets/ws — sha512-201TZ/kPWxoPr/OKWjquZR1SWKXcvxdH+e1xrx89b3YbmzLMFCLfnaG1HFIgWzJOEWZ7MvpK++odZufgYR50Rw==
+- ws@8.23.1 — MIT — https://github.com/websockets/ws — sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==
 - xlsx@0.20.3 — Apache-2.0 — https://git.sheetjs.com/SheetJS/sheetjs — sha512-oLDq3jw7AcLqKWH2AhCpVTZl8mf6X2YReP+Neh0SJUzV/BdZYjth94tG5toiMB1PPrYtxOCfaoUCkvtuH+3AJA==
 - xml-name-validator@5.0.0 — Apache-2.0 — https://github.com/jsdom/xml-name-validator — sha512-EvGK8EJ3DhaHfbRlETOWAS5pO9MZITeauHKJyb8wyajUfQUenkIg2MvLDTZ4T/TgIcm3HU0TFBgWWboAZ30UHg==
 - xml2js@0.6.2 — MIT — https://github.com/Leonidas-from-XIV/node-xml2js — sha512-T4rieHaC1EXcES0Kxxj4JWgaUQHDk+qwHcYOCFHfiwKz7tOVPLq7Hjq9dM1WCMhylqMEfP7hMcOIChvotiZegA==
 - xmlbuilder@10.1.1 — MIT — https://github.com/oozcitak/xmlbuilder-js — sha512-OyzrcFLL/nb6fMGHbiRDuPup9ljBycsdCypwuyg5AAHvyWzGfChJpCXMG88AGTIMFhGZ9RccFN1e6lhg3hkwKg==
 - xmlbuilder@11.0.1 — MIT — https://github.com/oozcitak/xmlbuilder-js — sha512-fDlsI/kFEx7gLvbecc0/ohLG50fugQp8ryHzMTuW9vSa1GJ0XYWKnhsUx7oie3G98+r56aTQIUB4kht42R3JvA==
 - xmlchars@2.2.0 — MIT — https://github.com/lddubeau/xmlchars — sha512-JZnDKK8B0RCDw84FNdDAIpZK+JuJw+s7Lz8nksI7SIuU3UXJJslUthsi+uWBUYOwPFwW7W7PRLRfUKpxjtjFCw==
-- yallist@5.0.0 — BlueOak-1.0.0 — https://github.com/isaacs/yallist — sha512-YgvUTfwqyc7UXVMrB+SImsVYSmTS8X/tSrtdNZMImM+n7+QTriRXyXim0mBrTXNeqzVF0KWGgHPeiyViFFrNDw==
 - yaml@2.8.3 — ISC — https://github.com/eemeli/yaml — sha512-AvbaCLOO2Otw/lW5bmh9d/WEdcDFdQp2Z2ZUH3pX9U2ihyUY0nvLv7J6TrWowklRGPYbB/IuIMfYgxaCPg5Bpg==
 - yauzl@3.4.0 — MIT — https://github.com/thejoshwolfe/yauzl — sha512-jIH9yLR9wqr0wOS0TpBvo/g/2UgZH5qePVbjgRliiF0BYvOZyaBknKsF+x9Iht0O6sqgnB93rCICdOZFecJuDw==
 - yoga-layout@3.2.1 — MIT — https://github.com/facebook/yoga — sha512-0LPOt3AxKqMdFBZA3HBAt/t/8vIKq7VaQYbuA8WxCgung+p9TVyKRYdpvCb80HcdTN2NkbIKbhNwKUfm3tQywQ==
@@ -4695,7 +4690,7 @@ OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 
 ----- LICENSE 2b29dcfe0d6471f7e8c92c5fb38c9f93edee10330937055440192f1832b1ecef -----
-Applies to: ws@8.21.3
+Applies to: ws@8.23.1
 Installed file names: LICENSE
 
 Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>
@@ -6316,7 +6311,7 @@ modification. This license may not be modified without the express written
 permission of its copyright owner.
 
 ----- LICENSE 4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b -----
-Applies to: @isaacs/fs-minipass@4.0.1, color-support@1.1.3, minimatch@3.1.4, nopt@5.0.0, npmlog@5.0.1, once@1.4.0, rimraf@3.0.2, semver@6.3.1, semver@7.7.3, semver@7.8.5, wrappy@1.0.2
+Applies to: color-support@1.1.3, minimatch@3.1.4, nopt@5.0.0, npmlog@5.0.1, once@1.4.0, rimraf@3.0.2, semver@6.3.1, semver@7.7.3, semver@7.8.5, wrappy@1.0.2
 Installed file names: LICENSE
 
 The ISC License
@@ -10536,7 +10531,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ----- LICENSE 8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004 -----
-Applies to: lru-cache@11.2.4, minipass@7.1.3, tar@7.5.22
+Applies to: lru-cache@11.2.4, tar@8.0.5
 Installed file names: LICENSE.md
 
 # Blue Oak Model License
@@ -10649,7 +10644,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ----- LICENSE 8c31548fa2c52289476712b65d26bd5c5e229ca68df683cecda4975311aab232 -----
-Applies to: @linnlabs/linnkit@0.49.0
+Applies to: @linnlabs/linnkit@0.49.1
 Installed file names: LICENSE
 
 MIT License
@@ -11866,74 +11861,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
------ LICENSE a49c9ba464796f65b59fca3f1e6ca40912df1e859f575383223f7ec6c5baae09 -----
-Applies to: chownr@3.0.0, yallist@5.0.0
-Installed file names: LICENSE.md
-
-All packages under `src/` are licensed according to the terms in
-their respective `LICENSE` or `LICENSE.md` files.
-
-The remainder of this project is licensed under the Blue Oak
-Model License, as follows:
-
------
-
-# Blue Oak Model License
-
-Version 1.0.0
-
-## Purpose
-
-This license gives everyone as much permission to work with
-this software as possible, while protecting contributors
-from liability.
-
-## Acceptance
-
-In order to receive this license, you must agree to its
-rules.  The rules of this license are both obligations
-under that agreement and conditions to your license.
-You must not do anything with this software that triggers
-a rule that you cannot or will not follow.
-
-## Copyright
-
-Each contributor licenses you to do everything with this
-software that would otherwise infringe that contributor's
-copyright in it.
-
-## Notices
-
-You must ensure that everyone who gets a copy of
-any part of this software from you, with or without
-changes, also gets the text of this license or a link to
-<https://blueoakcouncil.org/license/1.0.0>.
-
-## Excuse
-
-If anyone notifies you in writing that you have not
-complied with [Notices](#notices), you can keep your
-license by taking all practical steps to comply within 30
-days after the notice.  If you do not do so, your license
-ends immediately.
-
-## Patent
-
-Each contributor licenses you to do everything with this
-software that would otherwise infringe any patent claims
-they can license or become able to license.
-
-## Reliability
-
-No contributor can revoke this license.
-
-## No Liability
-
-***As far as the law allows, this software comes as is,
-without any warranty or condition, and no contributor
-will be liable to anyone for any damages related to this
-software or this license, under any kind of legal claim.***
 
 ----- LICENSE a4cdda44b5adea4731d53dcae78fb5124f8fd853e994f01e25d8c33a7daf818b -----
 Applies to: sprintf-js@1.0.3
@@ -13978,7 +13905,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----- LICENSE cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30 -----
-Applies to: dompurify@3.4.17
+Applies to: dompurify@3.5.1
 Installed file names: LICENSE
 
 Apache License
@@ -15314,37 +15241,6 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
------ LICENSE df05697a04b8997c79d423930534e59cc18828f6e22d0c8c2d62fcbea1c4f50b -----
-Applies to: minizlib@3.1.0
-Installed file names: LICENSE
-
-Minizlib was created by Isaac Z. Schlueter.
-It is a derivative work of the Node.js project.
-
-"""
-Copyright (c) 2017-2023 Isaac Z. Schlueter and Contributors
-Copyright (c) 2017-2023 Node.js contributors. All rights reserved.
-Copyright (c) 2017-2023 Joyent, Inc. and other Node contributors. All rights reserved.
-
-Permission is hereby granted, free of charge, to any person obtaining a
-copy of this software and associated documentation files (the "Software"),
-to deal in the Software without restriction, including without limitation
-the rights to use, copy, modify, merge, publish, distribute, sublicense,
-and/or sell copies of the Software, and to permit persons to whom the
-Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
-OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
-TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
-SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-"""
-
 ----- LICENSE e05b1eaf5b5f99b7ad75cd1f38858ff9a311780b97715ead67936d60bf96aa7e -----
 Applies to: signal-exit@3.0.7
 Installed file names: LICENSE.txt
@@ -15923,7 +15819,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ----- LICENSE f63ff0e4e239244aa79280da2dd4811a0469e5e201caf5cbc0d97c3a1dff8e82 -----
-Applies to: node-forge@1.4.3
+Applies to: node-forge@1.4.4
 Installed file names: LICENSE
 
 You may use the Forge project under the terms of either the BSD License or the
@@ -17068,7 +16964,7 @@ Repository: https://github.com/yargs/yargs-parser.git
 > ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ----- LICENSE fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85 -----
-Applies to: dompurify@3.4.17
+Applies to: dompurify@3.5.1
 Installed file names: LICENSE-MPL
 
 Mozilla Public License Version 2.0
