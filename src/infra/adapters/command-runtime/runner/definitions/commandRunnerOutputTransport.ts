@@ -29,8 +29,19 @@ export type CommandRunnerOutputOfferResult =
   | { readonly status: 'overloaded' }
   | { readonly status: 'unavailable' };
 
+export interface CommandRunnerOutputOfferOptions {
+  /**
+   * 调用方保证 `event.bytes` 已是独占且与 backing `ArrayBuffer` 等长的不可变副本，
+   * transport 核对边界后可直接接管所有权而无需二次拷贝。
+   */
+  readonly bytesOwned?: boolean;
+}
+
 export interface CommandRunnerEventTransport {
-  offerOutput(event: CommandRunnerOutputEventV1): CommandRunnerOutputOfferResult;
+  offerOutput(
+    event: CommandRunnerOutputEventV1,
+    options?: CommandRunnerOutputOfferOptions,
+  ): CommandRunnerOutputOfferResult;
   /** control event 与此前已接纳的 output 共用同一有序 IPC，不能越过待发送 byte。 */
   sendControl(event: CommandRunnerControlEventV1): Promise<void>;
 }

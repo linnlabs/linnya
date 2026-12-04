@@ -1,8 +1,9 @@
 import {
+  CommandRunnerEventV1Schema,
   parseCommandRunnerEvent,
   type CommandRunnerEventV1,
 } from '@app/schemas/commands';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createBoundedCommandRunnerEventTransport } from '../functions/createBoundedCommandRunnerEventTransport';
 
@@ -248,5 +249,51 @@ describe('bounded command runner event transport', () => {
       'command_runner_pty_output',
       'command_runner_started',
     ]);
+  });
+
+  it('热路径 offerOutput 零重复 Zod parse，并在调用方提供独占副本时零二次拷贝', async () => {
+    const sent: CommandRunnerEventV1[] = [];
+    const transport = createBoundedCommandRunnerEventTransport({
+      send: async (event) => {
+        sent.push(event);
+      },
+    });
+    const ownedBytes = Uint8Array.of(10, 20, 30, 40);
+    const pipeEvent = createOutput('stdout', 0, ownedBytes);
+    const ptyEvent = createPtyOutput(0, Uint8Array.of(50, 60));
+    const startedEvent = createStarted();
+
+    // 仅在构造完测试夹具后挂载 spy，确认 transport.offerOutput 本身不调用 Zod parse。
+    const parseSpy = vi.spyOn(CommandRunnerEventV1Schema, 'parse');
+    try {
+      expect(transport.offerOutput(pipeEvent, { bytesOwned: true })).toEqual({ status: 'accepted' });
+      expect(transport.offerOutput(ptyEvent)).toEqual({ status: 'accepted' });
+      expect(parseSpy).toHaveBeenCalledTimes(0);
+
+      // bytesOwned 遇到超大 backing buffer 的子 view 时仍防御性切离，避免泄漏整块内存。
+      const backing = new Uint8Array(4096);
+      backing.set([7, 8, 9], 32);
+      const subView = backing.subarray(32, 35);
+      const subViewEvent = { ...pipeEvent, bytes: subView };
+      expect(transport.offerOutput(subViewEvent, { bytesOwned: true }))
+        .toEqual({ status: 'accepted' });
+      subView.fill(0);
+      expect(parseSpy).toHaveBeenCalledTimes(0);
+
+      // control 帧仍严格走完整 Zod schema 校验。
+      await transport.sendControl(startedEvent);
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      parseSpy.mockRestore();
+    }
+
+    const first = sent[0];
+    const third = sent[2];
+    if (first?.kind !== 'command_runner_output' || third?.kind !== 'command_runner_output') {
+      throw new Error('expected output events');
+    }
+    expect(first.bytes).toBe(ownedBytes);
+    expect([...third.bytes]).toEqual([7, 8, 9]);
+    expect(third.bytes.buffer.byteLength).toBe(3);
   });
 });

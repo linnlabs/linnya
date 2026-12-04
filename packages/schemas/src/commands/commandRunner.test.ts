@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  createCommandRunnerPipeOutputEvent,
+  createCommandRunnerPtyOutputEvent,
   parseCommandRunnerEvent,
   parseCommandRunnerRequest,
 } from './commandRunner';
@@ -495,6 +497,376 @@ describe('disposable command runner wire contract', () => {
       ...request,
       process_handle: 'command_process_018f47a8-7f3c-4cc7-8b8c-aea6ce8f4d2d',
       pid: 1234,
+    })).toThrow();
+  });
+
+  it('start 仅在宿主私有字段接受 pipe direct_raw_output，并严格校验路径与模式匹配', () => {
+    const posixStart = parseCommandRunnerRequest({
+      protocol_version: 1,
+      kind: 'command_runner_start',
+      launch: createLaunch(),
+      direct_raw_output: {
+        mode: 'pipe',
+        stdout_path: '/var/tmp/linnya/run-1/stdout.bin',
+        stderr_path: '/var/tmp/linnya/run-1/stderr.bin',
+      },
+    });
+    expect(posixStart.kind).toBe('command_runner_start');
+    if (posixStart.kind !== 'command_runner_start') throw new Error('expected start request');
+    expect(posixStart.direct_raw_output).toEqual({
+      mode: 'pipe',
+      stdout_path: '/var/tmp/linnya/run-1/stdout.bin',
+      stderr_path: '/var/tmp/linnya/run-1/stderr.bin',
+    });
+
+    const windowsStart = parseCommandRunnerRequest({
+      protocol_version: 1,
+      kind: 'command_runner_start',
+      launch: createLaunch(),
+      direct_raw_output: {
+        mode: 'pipe',
+        stdout_path: 'C:\\linnya-runtime\\stdout.bin',
+        stderr_path: '\\\\fileserver\\share\\stderr.bin',
+      },
+    });
+    expect(windowsStart.kind).toBe('command_runner_start');
+
+    // 不得混入 CommandLaunchSnapshot
+    expect(() => parsePipeCommandLaunchSnapshot(createLaunch({
+      direct_raw_output: {
+        mode: 'pipe',
+        stdout_path: '/tmp/stdout.bin',
+        stderr_path: '/tmp/stderr.bin',
+      },
+    }))).toThrow();
+
+    // 模式必须与 launch 一致
+    expect(() => parseCommandRunnerRequest({
+      protocol_version: 1,
+      kind: 'command_runner_start',
+      launch: createPtyLaunch(),
+      direct_raw_output: {
+        mode: 'pipe',
+        stdout_path: '/tmp/stdout.bin',
+        stderr_path: '/tmp/stderr.bin',
+      },
+    })).toThrow('direct raw output mode must match the command launch mode');
+
+    // 拒绝相对路径、NUL、空白、超长与同路径
+    for (const badPaths of [
+      { stdout_path: 'stdout.bin', stderr_path: '/tmp/stderr.bin' },
+      { stdout_path: './stdout.bin', stderr_path: '/tmp/stderr.bin' },
+      { stdout_path: '/tmp/stdout\0.bin', stderr_path: '/tmp/stderr.bin' },
+      { stdout_path: '   ', stderr_path: '/tmp/stderr.bin' },
+      { stdout_path: `/${'a'.repeat(4_097)}`, stderr_path: '/tmp/stderr.bin' },
+      { stdout_path: '/tmp/same.bin', stderr_path: '/tmp/same.bin' },
+    ]) {
+      expect(() => parseCommandRunnerRequest({
+        protocol_version: 1,
+        kind: 'command_runner_start',
+        launch: createLaunch(),
+        direct_raw_output: { mode: 'pipe', ...badPaths },
+      })).toThrow();
+    }
+  });
+
+  it('direct_raw_write 允许溢写与存储失败保持 source_completion complete，同时锁住计数与模式不变量', () => {
+    const emptySha = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+    const dataSha = 'a'.repeat(64);
+
+    // 溢写成功：observed 16 MiB，inline 256 KiB，persisted 16 MiB，source_completion 仍为 complete
+    const spilled = parseCommandRunnerEvent({
+      protocol_version: 1,
+      kind: 'command_runner_terminal',
+      terminal: createNaturalTerminal(),
+      output_sources: {
+        mode: 'pipe',
+        stdout: {
+          source_completion: 'complete',
+          next_sequence: 4,
+          observed_bytes: 16 * 1024 * 1024,
+          direct_raw_write: {
+            status: 'persisted',
+            inline_delivered_bytes: 256 * 1024,
+            persisted_bytes: 16 * 1024 * 1024,
+            sha256: dataSha,
+          },
+        },
+        stderr: {
+          source_completion: 'complete',
+          next_sequence: 0,
+          observed_bytes: 0,
+          direct_raw_write: {
+            status: 'persisted',
+            inline_delivered_bytes: 0,
+            persisted_bytes: 0,
+            sha256: emptySha,
+          },
+        },
+      },
+    });
+    expect(spilled.kind).toBe('command_runner_terminal');
+
+    // 磁盘满失败但 pipe 排空完整：inline_delivered_bytes 可大于 persisted_bytes
+    const failedWrite = parseCommandRunnerEvent({
+      protocol_version: 1,
+      kind: 'command_runner_terminal',
+      terminal: createNaturalTerminal(),
+      output_sources: {
+        mode: 'pipe',
+        stdout: {
+          source_completion: 'complete',
+          next_sequence: 2,
+          observed_bytes: 200_000,
+          direct_raw_write: {
+            status: 'failed',
+            inline_delivered_bytes: 120_000,
+            persisted_bytes: 32_768,
+            failure: {
+              code: 'storage_full',
+              stage: 'append',
+              occurred_at_ms: 1_785_499_200_500,
+              last_persisted_offset: 32_768,
+            },
+          },
+        },
+        stderr: {
+          source_completion: 'complete',
+          next_sequence: 0,
+          observed_bytes: 0,
+          direct_raw_write: {
+            status: 'persisted',
+            inline_delivered_bytes: 0,
+            persisted_bytes: 0,
+            sha256: emptySha,
+          },
+        },
+      },
+    });
+    expect(failedWrite.kind).toBe('command_runner_terminal');
+
+    // 拒绝 PTY 带 direct_raw_write
+    expect(() => parseCommandRunnerEvent({
+      protocol_version: 1,
+      kind: 'command_runner_terminal',
+      terminal: createNaturalTerminal(),
+      output_sources: {
+        mode: 'pty',
+        terminal: {
+          source_completion: 'complete',
+          next_sequence: 1,
+          observed_bytes: 5,
+          direct_raw_write: {
+            status: 'persisted',
+            inline_delivered_bytes: 5,
+            persisted_bytes: 5,
+            sha256: dataSha,
+          },
+        },
+      },
+    })).toThrow('PTY output settlement does not support direct_raw_write');
+
+    // 拒绝仅单流携带 direct_raw_write
+    expect(() => parseCommandRunnerEvent({
+      protocol_version: 1,
+      kind: 'command_runner_terminal',
+      terminal: createNaturalTerminal(),
+      output_sources: {
+        mode: 'pipe',
+        stdout: {
+          source_completion: 'complete',
+          next_sequence: 1,
+          observed_bytes: 5,
+          direct_raw_write: {
+            status: 'persisted',
+            inline_delivered_bytes: 5,
+            persisted_bytes: 5,
+            sha256: dataSha,
+          },
+        },
+        stderr: {
+          source_completion: 'complete',
+          next_sequence: 0,
+          observed_bytes: 0,
+        },
+      },
+    })).toThrow('pipe output sources must both report direct_raw_write or both omit it');
+
+    // 拒绝 persisted 但 persisted_bytes !== observed_bytes
+    expect(() => parseCommandRunnerEvent({
+      protocol_version: 1,
+      kind: 'command_runner_terminal',
+      terminal: createNaturalTerminal(),
+      output_sources: {
+        mode: 'pipe',
+        stdout: {
+          source_completion: 'complete',
+          next_sequence: 1,
+          observed_bytes: 10,
+          direct_raw_write: {
+            status: 'persisted',
+            inline_delivered_bytes: 5,
+            persisted_bytes: 5,
+            sha256: dataSha,
+          },
+        },
+        stderr: {
+          source_completion: 'complete',
+          next_sequence: 0,
+          observed_bytes: 0,
+          direct_raw_write: {
+            status: 'persisted',
+            inline_delivered_bytes: 0,
+            persisted_bytes: 0,
+            sha256: emptySha,
+          },
+        },
+      },
+    })).toThrow('persisted direct_raw_write must persist every observed byte');
+
+    // 拒绝 failed 但 failure.last_persisted_offset !== persisted_bytes
+    expect(() => parseCommandRunnerEvent({
+      protocol_version: 1,
+      kind: 'command_runner_terminal',
+      terminal: createNaturalTerminal(),
+      output_sources: {
+        mode: 'pipe',
+        stdout: {
+          source_completion: 'complete',
+          next_sequence: 1,
+          observed_bytes: 100,
+          direct_raw_write: {
+            status: 'failed',
+            inline_delivered_bytes: 50,
+            persisted_bytes: 40,
+            failure: {
+              code: 'io_failure',
+              stage: 'append',
+              occurred_at_ms: 100,
+              last_persisted_offset: 30,
+            },
+          },
+        },
+        stderr: {
+          source_completion: 'complete',
+          next_sequence: 0,
+          observed_bytes: 0,
+          direct_raw_write: {
+            status: 'persisted',
+            inline_delivered_bytes: 0,
+            persisted_bytes: 0,
+            sha256: emptySha,
+          },
+        },
+      },
+    })).toThrow('direct raw write failure offset must match persisted_bytes');
+
+    // 拒绝 next_sequence 与 inline_delivered_bytes 矛盾
+    expect(() => parseCommandRunnerEvent({
+      protocol_version: 1,
+      kind: 'command_runner_terminal',
+      terminal: createNaturalTerminal(),
+      output_sources: {
+        mode: 'pipe',
+        stdout: {
+          source_completion: 'complete',
+          next_sequence: 0,
+          observed_bytes: 10,
+          direct_raw_write: {
+            status: 'persisted',
+            inline_delivered_bytes: 5,
+            persisted_bytes: 10,
+            sha256: dataSha,
+          },
+        },
+        stderr: {
+          source_completion: 'complete',
+          next_sequence: 0,
+          observed_bytes: 0,
+          direct_raw_write: {
+            status: 'persisted',
+            inline_delivered_bytes: 0,
+            persisted_bytes: 0,
+            sha256: emptySha,
+          },
+        },
+      },
+    })).toThrow('inline_delivered_bytes must be consistent with next_sequence chunk bounds');
+  });
+
+  it('单信任域输出事件构造器严格校验 sequence 与 bytes 边界且产物通过完整 schema', () => {
+    const parsedStart = parseCommandRunnerRequest({
+      protocol_version: 1,
+      kind: 'command_runner_start',
+      launch: createLaunch(),
+    });
+    if (parsedStart.kind !== 'command_runner_start') throw new Error('expected start');
+    const identity = parsedStart.launch.proposal.identity;
+
+    const pipeEvent = createCommandRunnerPipeOutputEvent({
+      identity,
+      channel: 'stdout',
+      sequence: 0,
+      bytes: Uint8Array.of(0x68, 0x69),
+    });
+    expect(parseCommandRunnerEvent(pipeEvent)).toEqual(pipeEvent);
+
+    const ptyEvent = createCommandRunnerPtyOutputEvent({
+      identity,
+      sequence: 1,
+      bytes: Uint8Array.of(0x1b, 0x5b, 0x41),
+    });
+    expect(parseCommandRunnerEvent(ptyEvent)).toEqual(ptyEvent);
+
+    expect(() => createCommandRunnerPipeOutputEvent({
+      identity,
+      channel: 'stdout',
+      sequence: -1,
+      bytes: Uint8Array.of(1),
+    })).toThrow('non-negative safe integer');
+    expect(() => createCommandRunnerPipeOutputEvent({
+      identity,
+      channel: 'stdout',
+      sequence: 0,
+      bytes: new Uint8Array(0),
+    })).toThrow('non-empty Uint8Array');
+    expect(() => createCommandRunnerPtyOutputEvent({
+      identity,
+      sequence: 0,
+      bytes: new Uint8Array(MAX_COMMAND_OUTPUT_EVENT_BYTES + 1),
+    })).toThrow(`no larger than ${MAX_COMMAND_OUTPUT_EVENT_BYTES} bytes`);
+  });
+
+  it('command_runner_raw_progress 仅接受 pipe 通道的正整数 persisted_bytes', () => {
+    const progress = parseCommandRunnerEvent({
+      protocol_version: 1,
+      kind: 'command_runner_raw_progress',
+      identity: createIdentity(),
+      channel: 'stdout',
+      persisted_bytes: 327_680,
+    });
+    expect(progress).toEqual({
+      protocol_version: 1,
+      kind: 'command_runner_raw_progress',
+      identity: createIdentity(),
+      channel: 'stdout',
+      persisted_bytes: 327_680,
+    });
+
+    expect(() => parseCommandRunnerEvent({
+      protocol_version: 1,
+      kind: 'command_runner_raw_progress',
+      identity: createIdentity(),
+      channel: 'stderr',
+      persisted_bytes: 0,
+    })).toThrow('raw progress persisted_bytes must be positive');
+
+    expect(() => parseCommandRunnerEvent({
+      protocol_version: 1,
+      kind: 'command_runner_raw_progress',
+      identity: createIdentity(),
+      channel: 'terminal',
+      persisted_bytes: 128,
     })).toThrow();
   });
 });
