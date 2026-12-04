@@ -11,6 +11,19 @@
   box-sizing: border-box;
   padding: var(--space-4);
   background-color: color-mix(in srgb, var(--color-black) 42%, transparent);
+}
+
+/*
+ * 毛玻璃单独一层：模糊半径固定为 3px，进出场只淡这一层的透明度（见文件末尾的进出场规则）。
+ * - 不要改成在遮罩上过渡 backdrop-filter 的半径。半径每到一档，Chromium 都要首次建立一种模糊绘制管线；
+ *   应用启动后第一次打开或关闭设置时，这些管线在动画进行中才创建，动画时不时会中途卡一下。
+ * - 也不要把固定模糊直接写在遮罩根节点上。底色还没淡入时背后就整片变糊，关闭时又在最后一帧突然变清楚。
+ * 伪元素不是独立的事件目标，点在它上面仍算点中遮罩，关闭逻辑不受影响。
+ */
+.settings-modal-overlay::before {
+  position: absolute;
+  inset: 0;
+  content: '';
   backdrop-filter: blur(3px);
 }
 
@@ -149,25 +162,35 @@
 /* --- 滚动条 --- */
 
 /*
- * 进出场：与 renderer-ui 的 Modal 同一套动效（--modal-* token）——遮罩只淡底色和模糊，设置面板本体另走缩放。
+ * 进出场：与 renderer-ui 的 Modal 同一套动效（--modal-* token）——遮罩淡底色，毛玻璃层淡透明度，设置面板本体另走缩放。
  * 遮罩根节点必须保留一条真实的 transition：Vue 的 <Transition> 只读根节点的过渡时长来决定何时移除节点。
+ * 毛玻璃层的时长与缓动必须和遮罩底色一致：伪元素的 transitionend 也在遮罩根节点上触发，Vue 会把它算作根节点的过渡结束；
+ * 毛玻璃层若更短，节点会在底色淡完之前被移除。
  */
 .settings-modal-overlay.settings-modal-fade-enter-active {
-  transition:
-    background-color var(--duration-medium) var(--ease-standard),
-    backdrop-filter var(--duration-medium) var(--ease-standard);
+  transition: background-color var(--duration-medium) var(--ease-standard);
+}
+
+.settings-modal-overlay.settings-modal-fade-enter-active::before {
+  transition: opacity var(--duration-medium) var(--ease-standard);
 }
 
 .settings-modal-overlay.settings-modal-fade-leave-active {
-  transition:
-    background-color var(--duration-short) var(--ease-standard),
-    backdrop-filter var(--duration-short) var(--ease-standard);
+  transition: background-color var(--duration-short) var(--ease-standard);
+}
+
+.settings-modal-overlay.settings-modal-fade-leave-active::before {
+  transition: opacity var(--duration-short) var(--ease-standard);
 }
 
 .settings-modal-overlay.settings-modal-fade-enter-from,
 .settings-modal-overlay.settings-modal-fade-leave-to {
   background-color: transparent;
-  backdrop-filter: blur(0);
+}
+
+.settings-modal-overlay.settings-modal-fade-enter-from::before,
+.settings-modal-overlay.settings-modal-fade-leave-to::before {
+  opacity: 0;
 }
 
 .settings-modal-fade-enter-active .settings-modal-container {

@@ -284,7 +284,9 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 
 **定位按布局尺寸算，与触发点留 8px。** 入场缩放期间 `getBoundingClientRect()` 量到的是缩小后的弹层，按它往上放会贴住触发点，动画结束重算又会跳。贴着锚点弹出的浮层一律用 `useAnchoredPosition()`：它量弹层用布局尺寸，放不下翻到对侧、收进视口，打开期间跟随滚动，默认与触发点留 8px；下拉类面板沿用 4px，菜单贴在侧面时 6px，按调用处既有的间距传 `gap`。不要再手写“放在按钮下方、放不下翻上去、左右收进视口”。
 
-**对话框的遮罩与本体分开动。** `Modal`（含基于它的 `AlertDialog`）进入时遮罩只淡底色（`--duration-medium` + `--ease-standard`），弹窗本体从 `--modal-hidden`（`scale(0.97)` 加下移 8px）缓出到位（`--modal-transition-enter`：`--duration-medium` + `--ease-enter`）；离开时遮罩 `--duration-short`，本体回到同一状态（`--modal-transition-leave`：`--duration-micro` + `--ease-standard`），比进入更快更轻。缩放以弹窗中心为原点，幅度只有 3%：1× 下读作“干净地出现”而不是弹跳。遮罩根节点必须保留一条真实的 `transition`，Vue 的 `<Transition>` 只读根节点的过渡时长来决定何时移除节点；不要把遮罩改回整体 `opacity`，那会让弹窗本体跟着一起淡掉而无法单独运动。对话框正文滚动时标题与操作区之间**不加**分隔线：这是有意的设计，不要补。应用层的设置面板不经过 `Modal`，在 `SettingsModal.css` 里按同一套 `--modal-*` token 写了等价规则（遮罩多淡一层 `backdrop-filter` 模糊，避免模糊在第 0 帧突然出现）；新增自带遮罩的对话框壳层时照此办理，不要退回整体 `opacity`。
+**对话框的遮罩与本体分开动。** `Modal`（含基于它的 `AlertDialog`）进入时遮罩只淡底色（`--duration-medium` + `--ease-standard`），弹窗本体从 `--modal-hidden`（`scale(0.97)` 加下移 8px）缓出到位（`--modal-transition-enter`：`--duration-medium` + `--ease-enter`）；离开时遮罩 `--duration-short`，本体回到同一状态（`--modal-transition-leave`：`--duration-micro` + `--ease-standard`），比进入更快更轻。缩放以弹窗中心为原点，幅度只有 3%：1× 下读作“干净地出现”而不是弹跳。遮罩根节点必须保留一条真实的 `transition`，Vue 的 `<Transition>` 只读根节点的过渡时长来决定何时移除节点；不要把遮罩改回整体 `opacity`，那会让弹窗本体跟着一起淡掉而无法单独运动。对话框正文滚动时标题与操作区之间**不加**分隔线：这是有意的设计，不要补。应用层的设置面板不经过 `Modal`，在 `SettingsModal.css` 里按同一套 `--modal-*` token 写了等价规则；新增自带遮罩的对话框壳层时照此办理，不要退回整体 `opacity`。
+
+**遮罩的毛玻璃只淡透明度，不过渡模糊半径。** 设置面板的遮罩比 `Modal` 多一层 3px 毛玻璃：它画在遮罩的 `::before` 上，半径固定，进出场只过渡这一层的 `opacity`，时长与缓动和遮罩底色相同。过渡 `backdrop-filter` 的半径时，半径每到一档 Chromium 都要首次建立一种模糊绘制管线；应用启动后第一次打开或关闭，这些管线在动画进行中才创建，动画时不时会中途卡一下；固定半径只在入场头一帧建一条，离场不再新建。把固定半径直接写在遮罩根节点上也不行：底色还没淡入背后就整片变糊，关闭时又在最后一帧突然变清楚。伪元素的 `transitionend` 也在遮罩根节点上触发并被 Vue 计入，所以这一层的时长不能比根节点的底色过渡短，否则节点会被提前移除。
 
 **提示由一个共享服务绘制。** `IconButton` 的 `label` 与 `HoverTooltip` 走同一套规则，不再使用原生 `title`（出现慢、样式不可控、无法与相邻切换配合）：
 
