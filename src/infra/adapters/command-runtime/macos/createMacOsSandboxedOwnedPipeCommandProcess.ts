@@ -11,9 +11,7 @@ import type {
   OwnedProcessResourceReleaseResult,
 } from '../../../../shared/process-runtime';
 import { createMacOsProcessGroupOwnedPipeProcess } from '../../local-process-runtime/macos';
-import { createMacOsCommandTemporaryEnvironment } from './functions/createMacOsCommandTemporaryEnvironment';
-import { createMacOsCommandFilesystemPolicy } from './functions/createMacOsCommandFilesystemPolicy';
-import { serializePosixCommandArgv } from './functions/serializePosixCommandArgv';
+import { prepareMacOsSeatbeltCommandInvocation } from './functions/createMacOsSeatbeltLaunch';
 
 export interface MacOsSandboxedOwnedPipeCommandProcessLaunch
   extends OwnedPipeProcessLaunch {
@@ -140,45 +138,28 @@ export async function createMacOsSandboxedOwnedPipeCommandProcess(
     }
   }
 
-  let descriptor: Awaited<ReturnType<typeof SandboxManager.wrapWithSandboxArgv>>;
+  let invocation: Awaited<ReturnType<typeof prepareMacOsSeatbeltCommandInvocation>>;
   try {
-    const dependencies = await SandboxManager.checkDependenciesAsync();
-    if (dependencies.errors.length > 0) {
-      throw new Error(
-        `macOS sandbox dependencies are unavailable: ${dependencies.errors.join(', ')}`,
-      );
-    }
-    descriptor = await SandboxManager.wrapWithSandboxArgv(
-      serializePosixCommandArgv(
-        launch.executablePath,
-        launch.argv,
-        await createMacOsCommandTemporaryEnvironment(launch),
-      ),
-      '/bin/zsh',
-      { filesystem: createMacOsCommandFilesystemPolicy(launch) },
-      options.abortSignal,
-      launch.cwd,
-    );
+    invocation = await prepareMacOsSeatbeltCommandInvocation({
+      executablePath: launch.executablePath,
+      argv: launch.argv,
+      environment: launch.environment,
+      permissionLevel: launch.permissionLevel,
+      conversationRoot: launch.conversationRoot,
+      abortSignal: options.abortSignal,
+    });
   } catch (error) {
     return resetSandboxAfterFailure(error, 'sandbox');
   }
 
-  const [executablePath, ...argv] = descriptor.argv;
-  if (!executablePath) {
-    return resetSandboxAfterFailure(
-      new Error('macOS sandbox returned an empty launch argv'),
-      'sandbox',
-    );
-  }
-
   try {
     const process = await createMacOsProcessGroupOwnedPipeProcess({
-      executablePath,
-      argv,
+      executablePath: invocation.executablePath,
+      argv: invocation.argv,
       cwd: launch.cwd,
-      // SRT 在 macOS 返回宿主 process.env。命令必须继续使用 Linnya 在 fork 前冻结的
-      // 用户 Shell 环境，否则权限 adapter 会悄悄改变 PATH、代理和用户自定义变量。
-      environment: launch.environment,
+      // 保留 Linnya 在 fork 前冻结的用户 Shell 环境，并叠加 SRT 的结构化 env 增量
+      // 与标准档的 `.linnya-tmp` 覆盖，不引入宿主 process.env。
+      environment: invocation.environment,
     }, options);
     return ownSandboxLifetime(process);
   } catch (error) {

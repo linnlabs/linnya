@@ -11,6 +11,7 @@ import type {
   OwnedProcessTreeStopResult,
 } from '../../../../shared/process-runtime';
 import {
+  isMacOsProcessGroupAlive,
   listMacOsProcessGroupMembers,
   signalMacOsProcessGroupIfAlive,
   waitForMacOsProcessGroupEmpty,
@@ -125,12 +126,31 @@ function requirePipeResources(child: ChildProcess): {
 function observeRoot(child: ChildProcess): {
   readonly rootExit: Promise<OwnedProcessRootExit>;
   readonly rootClose: Promise<void>;
+  readonly onRootExit: (listener: (exit: OwnedProcessRootExit) => void) => void;
 } {
   const rootExit = deferred<OwnedProcessRootExit>();
   const rootClose = deferred<void>();
-  child.once('exit', (exitCode, signal) => rootExit.resolve({ exitCode, signal }));
+  let observedExit: OwnedProcessRootExit | undefined;
+  const exitListeners = new Set<(exit: OwnedProcessRootExit) => void>();
+  child.once('exit', (exitCode, signal) => {
+    const exit: OwnedProcessRootExit = { exitCode, signal };
+    observedExit = exit;
+    rootExit.resolve(exit);
+    for (const listener of exitListeners) listener(exit);
+    exitListeners.clear();
+  });
   child.once('close', () => rootClose.resolve());
-  return { rootExit: rootExit.promise, rootClose: rootClose.promise };
+  return {
+    rootExit: rootExit.promise,
+    rootClose: rootClose.promise,
+    onRootExit(listener) {
+      if (observedExit) {
+        listener(observedExit);
+        return;
+      }
+      exitListeners.add(listener);
+    },
+  };
 }
 
 async function waitForOwnedChildSpawn(child: ChildProcess): Promise<number> {
@@ -200,19 +220,32 @@ function createOwnedProcess(input: {
   readonly ownerPipe: Writable;
   readonly rootExit: Promise<OwnedProcessRootExit>;
   readonly rootClose: Promise<void>;
+  readonly onRootExit: (listener: (exit: OwnedProcessRootExit) => void) => void;
   readonly abortSignal?: AbortSignal;
 }): OwnedPipeProcess {
   let stopPromise: Promise<OwnedProcessTreeStopResult> | undefined;
   let releasePromise: Promise<OwnedProcessResourceReleaseResult> | undefined;
   let rootExited = false;
+  let rootExitMembersPromise: Promise<readonly number[] | null> | undefined;
   const treeEmpty = deferred<OwnedProcessTreeStopResult>();
   input.ownerPipe.on('error', () => {
     // stop 会用进程组事实判断最终结果；管道错误本身不能替代 tree-empty 证明。
   });
 
+  function startRootExitMemberProbe(): Promise<readonly number[] | null> {
+    if (!rootExitMembersPromise) {
+      // 根进程在 exit 回调时已被回收，立即启动单次 pgrep 与 stdout/stderr 排空并行；
+      // 若进程组已无任何存活成员（ESRCH），则无需再起外部探测。
+      rootExitMembersPromise = isMacOsProcessGroupAlive(input.processGroupId)
+        ? listMacOsProcessGroupMembers(input.processGroupId)
+        : Promise.resolve([]);
+    }
+    return rootExitMembersPromise;
+  }
+
   async function isOnlyWatchdogLeft(): Promise<boolean> {
     if (!rootExited) return false;
-    const members = await listMacOsProcessGroupMembers(input.processGroupId);
+    const members = await startRootExitMemberProbe();
     return members !== null && members.every(pid => pid === input.watchdogPid);
   }
 
@@ -288,9 +321,12 @@ function createOwnedProcess(input: {
   input.abortSignal?.addEventListener('abort', stopAfterAbort, { once: true });
   if (input.abortSignal?.aborted) stopAfterAbort();
 
-  // 根进程退出不代表后台后代已经结束；自然退出也必须进入同一条幂等收树链。
-  void input.rootExit.then(() => {
+  // 根进程退出不代表后台后代已经结束；在 exit 回调当下同步发起 pgrep 与输出排空重叠，
+  // 并立即进入同一条幂等收树链，不等待流关闭或额外微任务。
+  input.onRootExit(() => {
     rootExited = true;
+    if (stopPromise) return;
+    void startRootExitMemberProbe();
     void stopAndWaitForTreeEmpty();
   });
 
