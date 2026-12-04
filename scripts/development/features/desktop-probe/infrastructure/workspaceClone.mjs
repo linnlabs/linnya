@@ -4,7 +4,7 @@ import { ProbeError, repoRoot } from '../definitions/probeContract.mjs';
 
 // 大体量结果、日志、缓存与运行锁不属于“用户数据”，克隆它们只会多出数万个文件。
 const skippedRoots = new Set([
-  'benchmark-results', 'ConversationWorkDirectories', 'logs', 'WebCache', 'SandboxRuns', 'branch-backups',
+  'probe-recordings', 'benchmark-results', 'ConversationWorkDirectories', 'logs', 'WebCache', 'SandboxRuns', 'branch-backups',
   'debug_images', 'app-server-renderer-requests', 'cli-runtime', 'font-resolution',
 ]);
 const skippedFiles = /(^\.DS_Store$|\.lock$|-shm$)/;

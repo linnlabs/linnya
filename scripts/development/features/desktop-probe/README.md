@@ -92,3 +92,13 @@
 `up` 和 `restart` 接受 `--scheduled-tasks-clock` 与 `--scheduled-tasks-timezone`，例如 `pnpm -s probe up --name schedule-clock --scheduled-tasks --scheduled-tasks-clock 1997-01-01T09:00:00+08:00 --scheduled-tasks-timezone Asia/Kathmandu`。时钟从指定 ISO 时刻开始随真实时间前进，也可传 `offset:+2y`。
 
 运行中用 `pnpm -s probe scheduled-clock --name schedule-clock --clock system --timezone Europe/London` 改注入值并立即检查。两项可分别设置，`system` 恢复系统来源。每个测试场景可用独立实例，避免把前跳后的记录留在下一个场景里。
+
+## 查开发窗口的手动录制
+
+日常 `dev:electron` 主窗口用 `Control + Option + Command + R` 开停。开发启动器仅在录制期间安装被动动作和性能观察器，停止时解除；`--attach` 命令继续遵循上面的只读边界。Agent 可在 Desktop 退出后使用以下命令。
+
+- `pnpm -s probe recordings list` 按时间列出当前开发实例的录制。
+- `pnpm -s probe recordings show latest` 或 `show <编号>` 查看清单、动作、相邻计时和采集健康信息。
+- `pnpm -s probe recordings frames latest --around '#1' --span 240 --clip 0,0,300,200` 生成真实画面的时间拼图。`--around` 也接受相对毫秒。既有 `record curve` 和 `record frames` 用于驱动或定格已知动画。
+
+文件格式、保留期限与卡顿归因见[开发窗口录制](../dev-recording/README.md)。

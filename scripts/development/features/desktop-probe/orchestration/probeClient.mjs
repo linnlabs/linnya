@@ -152,6 +152,7 @@ export async function runProbeCommand(parsed) {
   if (command === 'help') {
     return { commands: parsed.commands, documentation: 'scripts/development/features/desktop-probe/README.md' };
   }
+  if (command === 'recordings') return (await import('./readRecordings.mjs')).readRecordings(positionals,values);
   if (command === 'accept') {
     return (await import('./runProbeAcceptance.mjs')).runProbeAcceptance(positionals);
   }

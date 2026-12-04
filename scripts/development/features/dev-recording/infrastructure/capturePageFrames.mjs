@@ -1,3 +1,4 @@
+import { jpegDimensions } from '../functions/frameDimensions.mjs';
 import { mkdir, open, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -5,11 +6,11 @@ import { join } from 'node:path';
 // 先确认收到帧。磁盘跟不上时显式记下丢帧，不能以暂停确认来掩盖拥塞。
 const maxPendingFrames = 4;
 
-export async function capturePageFrames(cdp, directory, options) {
+export async function capturePageFrames(cdp, directory, options, session) {
   const requestedAt = performance.timeOrigin + performance.now();
   const frames = join(directory, 'frames');
-  await mkdir(frames);
-  const index = await open(join(directory, 'frames.jsonl'), 'wx');
+  await mkdir(frames, { recursive: Boolean(session) });
+  const index = await open(join(directory, 'frames.jsonl'), session ? 'a' : 'wx');
   let pending = 0;
   let peakPending = 0;
   let received = 0;
@@ -22,7 +23,7 @@ export async function capturePageFrames(cdp, directory, options) {
   const detach = cdp.onEvent(({ method, params }) => {
     if (method !== 'Page.screencastFrame') return;
     const receivedAt = performance.timeOrigin + performance.now();
-    const sequence = ++received;
+    const sequence = (session?.sequenceOffset ?? 0) + ++received;
     const sourceTime = params.metadata.timestamp;
     cdp.send('Page.screencastFrameAck', { sessionId: params.sessionId }).catch(error => {
       failure ??= error;
@@ -32,6 +33,7 @@ export async function capturePageFrames(cdp, directory, options) {
       dropped.push({ sequence, sourceTime, receivedAt });
       return;
     }
+    const context = session?.locate(sourceTime, receivedAt);
     pending++;
     peakPending = Math.max(peakPending, pending);
     writes = writes
@@ -42,7 +44,7 @@ export async function capturePageFrames(cdp, directory, options) {
         await writeFile(join(directory, file), image, { flag: 'wx' });
         // 索引中的每一行都应当指向已经写完的文件，便于保留部分现场。
         await index.writeFile(
-          `${JSON.stringify({ sequence, sourceTime, receivedAt, file, bytes: image.length })}\n`
+          `${JSON.stringify({ sequence, sourceTime, receivedAt, file, bytes: image.length, ...context, ...(session && jpegDimensions(image)) })}\n`
         );
         written++;
         bytes += image.length;
@@ -68,15 +70,14 @@ export async function capturePageFrames(cdp, directory, options) {
   }
   const startedAt = performance.timeOrigin + performance.now();
   return {
-    async stop() {
+    async stop(disconnected = false) {
       const stopAt = performance.timeOrigin + performance.now();
       try {
-        await cdp.send('Page.stopScreencast');
+        if (!disconnected) await cdp.send('Page.stopScreencast');
       } finally {
         await finish();
       }
-      if (failure) throw failure;
-      return {
+      const stats = {
         requestedAt,
         startedAt,
         stopAt,
@@ -87,6 +88,11 @@ export async function capturePageFrames(cdp, directory, options) {
         peakPending,
         dropped,
       };
+      if (failure) {
+        if (!session) throw failure;
+        stats.error = failure.message;
+      }
+      return stats;
     },
   };
 }

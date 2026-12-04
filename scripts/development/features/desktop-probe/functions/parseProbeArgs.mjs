@@ -23,13 +23,14 @@ const definitions = {
   wait: { string: ['selector', 'state', 'text', 'expr', 'timeout'], boolean: ['settle', 'attach'] },
   eval: { boolean: ['main', 'attach'] },
   logs: { string: ['source', 'level', 'since', 'grep', 'limit'], boolean: ['attach'] },
+  recordings: { string: ['around','span','clip'] },
   record: { string: ['target', 'props', 'duration', 'at'] },
   fixture: {},
   accept: {},
 };
 
 /** 这些命令作用于当前 worktree 的全部实例，不接受 --name。 */
-const worktreeWideCommands = new Set(['accept', 'prune']);
+const worktreeWideCommands = new Set(['accept', 'prune', 'recordings']);
 
 export function usage(message, hint = '运行 pnpm -s probe help 查看命令。') {
   throw new ProbeError('USAGE', message, hint);

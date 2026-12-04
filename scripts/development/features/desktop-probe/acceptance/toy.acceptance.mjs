@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { waitFor } from '../infrastructure/cdpClient.mjs';
 import { instanceRoot, readOptional, readSession } from '../infrastructure/instanceStore.mjs';
 import { sameProcess, signalOwner } from '../infrastructure/processTree.mjs';
+import { verifyWindowRecording } from './recording.acceptance.mjs';
 import { acceptance } from './probeAcceptance.mjs';
 
 const name = `toy-${process.pid}`;
@@ -83,6 +84,7 @@ try {
   const frames = await run('record', 'frames', '--target', '#animated', '--at', '0,100,100,350', '--', 'click', '#animate');
   assert.equal(frames.frames[1].sha256, frames.frames[2].sha256, '同一时刻定格必须确定');
   assert.notEqual(frames.frames[0].sha256, frames.frames[3].sha256);
+  const recording = await verifyWindowRecording(up,name,run);
   await run('reload');
   assert.equal((await probe('click', button.ref)).error?.code, 'STALE_REF');
   await run('eval', "localStorage.setItem('restart-test','kept')");
@@ -102,7 +104,7 @@ try {
   const expired = new Date(Date.now() - 31 * 60_000);
   utimesSync(join(recovered.root, 'last-used'), expired, expired);
   await waitFor(() => readSession(recovered.root)?.stopReason === 'idle', '空闲自动关闭', 10_000);
-  result = { idleExit: true, orphanRecovered: true, staleLockRecovered: true, readyMs: up.readyMs, reuseMs: reused.ms, drag: drag.samples, curve: curve.metrics, frames: frames.frames };
+  result = { recording, idleExit: true, orphanRecovered: true, staleLockRecovered: true, readyMs: up.readyMs, reuseMs: reused.ms, drag: drag.samples, curve: curve.metrics, frames: frames.frames };
 } catch (error) {
   console.error(error);
   throw error;

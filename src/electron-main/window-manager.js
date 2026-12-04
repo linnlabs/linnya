@@ -7,6 +7,7 @@ import { app, BrowserWindow, dialog, Menu, ipcMain } from 'electron';
 import { HTML_CANVAS_BLINK_FEATURES } from './desktop-capabilities/html-canvas/definitions/htmlCanvasWindowPreferences.js';
 import { randomUUID } from 'node:crypto';
 import path from 'path';
+import { installDevelopmentRecordingShortcut } from './development/installDevelopmentRecordingShortcut.ts';
 import { recordDevelopmentRendererConsole } from './development/recordDevelopmentRendererConsole.ts';
 import { getLogDirectory } from '../shared/utils/pathManager.js';
 import { createMainWindowCloseLifecycle } from './app-lifecycle/orchestration/createMainWindowCloseLifecycle.ts';
@@ -303,7 +304,9 @@ function createWindow() {
   if (process.env.NODE_ENV === 'development') {
     // 主窗口控制台落盘，agent 用探针 logs --attach 读取，不必让用户手动开 DevTools 复制。
     try {
-      recordDevelopmentRendererConsole(targetContents, getLogDirectory());
+      const logDirectory = getLogDirectory();
+      recordDevelopmentRendererConsole(targetContents, logDirectory);
+      installDevelopmentRecordingShortcut(targetContents, logDirectory);
     } catch (error) {
       console.warn('[window-manager] 开发 Renderer 控制台落盘未启用:', error);
     }

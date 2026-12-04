@@ -99,7 +99,7 @@ test('克隆数据只复制用户数据，跳过缓存、锁与 shm，受管图�
   try {
     const source = join(temp, 'data');
     const attachments = join('ConversationAttachments', 'v2', 'stores', 'store-a', 'content');
-    for (const dir of ['workspace', 'DocumentMedia', 'benchmark-results', 'logs', attachments]) mkdirSync(join(source, dir), { recursive: true });
+    for (const dir of ['workspace', 'DocumentMedia', 'benchmark-results', 'logs', 'probe-recordings', attachments]) mkdirSync(join(source, dir), { recursive: true });
     writeFileSync(join(source, 'workspace', 'workspace.sqlite'), 'db');
     writeFileSync(join(source, 'workspace', 'workspace.sqlite-shm'), 'shm');
     writeFileSync(join(source, 'workspace', '.runtime-owner.lock'), '');
@@ -117,10 +117,10 @@ test('克隆数据只复制用户数据，跳过缓存、锁与 shm，受管图�
     assert.ok(existsSync(join(appData, '.linnya-development-data.json')));
     assert.ok(!existsSync(join(appData, 'ConversationAttachments', 'v2', 'stores', 'fresh-empty')));
     assert.ok(!existsSync(join(target, 'ConversationAttachments')));
-    assert.deepEqual(clone.skipped.sort(), ['benchmark-results', 'logs']);
+    assert.deepEqual(clone.skipped.sort(), ['benchmark-results', 'logs','probe-recordings']);
     assert.ok(existsSync(join(target, 'workspace', 'workspace.sqlite')));
     assert.ok(existsSync(join(target, 'DocumentMedia', 'a.png')));
-    for (const path of ['benchmark-results', 'workspace/workspace.sqlite-shm', 'workspace/.runtime-owner.lock']) {
+    for (const path of ['benchmark-results','probe-recordings','workspace/workspace.sqlite-shm', 'workspace/.runtime-owner.lock']) {
       assert.ok(!existsSync(join(target, path)), path);
     }
     assert.ok(existsSync(join(source, 'workspace', 'workspace.sqlite-shm')));
