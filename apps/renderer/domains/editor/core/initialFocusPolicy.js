@@ -51,10 +51,41 @@ export function focusFirstEditableBlock(editor) {
   return editor.chain().focus().setTextSelection(selectionPos).run()
 }
 
+/**
+ * 焦点是否在编辑器以外的输入框里：用户正在那里打字（例如侧栏新建文档后的改名框），初始聚焦不能把它抢走，
+ * 否则改名框一失焦就按默认名提交。按钮、文件树条目等不算，从文件树点开文档照常聚焦编辑器。
+ */
+function findTextEntryOutsideEditor(editor) {
+  const active = document.activeElement
+  if (!(active instanceof HTMLElement)) return null
+  if (editor.view?.dom?.contains(active)) return null
+  if (active.isContentEditable || active instanceof HTMLTextAreaElement) return active
+  if (active instanceof HTMLInputElement && !NON_TEXT_INPUT_TYPES.has(active.type)) return active
+  return null
+}
+
+const NON_TEXT_INPUT_TYPES = new Set(['button', 'checkbox', 'radio', 'range', 'color', 'file', 'submit', 'reset', 'image'])
+
+function isFocusLost() {
+  const active = document.activeElement
+  return !active || active === document.body || active === document.documentElement
+}
+
 export function scheduleInitialEditorFocus({ editor, onComplete }) {
   return setTimeout(() => {
     try {
-      focusFirstEditableBlock(editor)
+      const textEntry = findTextEntryOutsideEditor(editor)
+      if (!textEntry) {
+        focusFirstEditableBlock(editor)
+        return
+      }
+      // 等那个输入框交出焦点：焦点随之丢到页面上（改名提交后输入框被撤下）时再补做初始聚焦，
+      // 用户点去了别处就不动。
+      textEntry.addEventListener('focusout', () => {
+        setTimeout(() => {
+          if (isFocusLost()) focusFirstEditableBlock(editor)
+        }, 0)
+      }, { once: true })
     } finally {
       onComplete?.()
     }

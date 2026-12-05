@@ -421,12 +421,13 @@ const cancelRename = () => {
     treeStore.setRenameRequestNodeId(null); // Also clear store state
 };
 
-// --- Watcher for rename requests from store --- 
+// 新建节点时，改名请求在刷新父目录之后立即写入，这一项可能晚一拍才挂载：挂载时也要认领已有的请求。
+// 请求在改名成功或取消时清掉，不会在折叠后再展开时重复触发。
 watch(() => treeStore.renameRequestNodeId, (newId) => {
     if (newId === props.node.id) {
         startRename();
     }
-});
+}, { immediate: true });
 
 // --- Lifecycle Hooks for Rename Listener ---
 onMounted(() => {

@@ -291,8 +291,10 @@ export function createEditor({
         window.__TIPTAP_EDITOR__ = null;
       }
     },
-    
-    autofocus: true,
+
+    // 不用 Tiptap 自带的 autofocus：它在挂载时无条件聚焦，会抢走侧栏新建文档的改名框，
+    // 也绕过“超长文档跳过首开聚焦”。首开聚焦只由 onCreate 里的 scheduleInitialEditorFocus 决定。
+    autofocus: false,
   });
 
   // 开发调试：绑定 editor 到 window，供控制台调试工具使用

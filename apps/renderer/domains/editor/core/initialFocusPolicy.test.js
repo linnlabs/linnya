@@ -1,4 +1,5 @@
-import { describe, expect, it, afterEach } from 'vitest'
+// @vitest-environment jsdom
+import { describe, expect, it, afterEach, vi } from 'vitest'
 import { Schema } from '@tiptap/pm/model'
 import { EditorState } from '@tiptap/pm/state'
 
@@ -6,6 +7,8 @@ import {
   countRootBlocksInEditorState,
   findFirstBaseBlockTextSelectionPos,
   focusFirstEditableBlock,
+  scheduleInitialEditorFocus,
+  INITIAL_EDITOR_FOCUS_DELAY_MS,
 } from './initialFocusPolicy'
 import {
   resetEditorShellRuntimeForOwner,
@@ -124,5 +127,66 @@ describe('initialFocusPolicy', () => {
     expect(calls.focus).toBe(1)
     expect(calls.setTextSelection).toEqual([2])
     expect(calls.run).toBe(1)
+  })
+
+  it('不抢编辑器以外正在输入的改名框，改名框交出焦点后再聚焦编辑器', () => {
+    // 侧栏新建文档：文件树的改名框先拿到焦点，编辑器约 100ms 后才做初始聚焦，抢走就会按默认名提交。
+    vi.useFakeTimers()
+    const { editor, calls } = createEditorMock(createState(3))
+    editor.view = { dom: document.createElement('div') }
+    const renameInput = document.createElement('input')
+    document.body.append(editor.view.dom, renameInput)
+    renameInput.focus()
+    const onComplete = vi.fn()
+
+    scheduleInitialEditorFocus({ editor, onComplete })
+    vi.advanceTimersByTime(INITIAL_EDITOR_FOCUS_DELAY_MS)
+    expect(calls.focus).toBe(0)
+    expect(onComplete).toHaveBeenCalledTimes(1)
+
+    // 回车提交后改名框被撤下，焦点落到页面上：这时补做初始聚焦。
+    renameInput.blur()
+    vi.advanceTimersByTime(0)
+    expect(calls.focus).toBe(1)
+    expect(calls.setTextSelection).toEqual([2])
+
+    renameInput.remove()
+    editor.view.dom.remove()
+    vi.useRealTimers()
+  })
+
+  it('改名框把焦点交给别的控件时不再补做初始聚焦', () => {
+    vi.useFakeTimers()
+    const { editor, calls } = createEditorMock(createState(3))
+    editor.view = { dom: document.createElement('div') }
+    const renameInput = document.createElement('input')
+    const searchBox = document.createElement('input')
+    document.body.append(editor.view.dom, renameInput, searchBox)
+    renameInput.focus()
+
+    scheduleInitialEditorFocus({ editor })
+    vi.advanceTimersByTime(INITIAL_EDITOR_FOCUS_DELAY_MS)
+    searchBox.focus()
+    vi.advanceTimersByTime(0)
+    expect(calls.focus).toBe(0)
+
+    renameInput.remove(); searchBox.remove(); editor.view.dom.remove()
+    vi.useRealTimers()
+  })
+
+  it('从文件树点开文档时焦点在按钮上，照常聚焦编辑器', () => {
+    vi.useFakeTimers()
+    const { editor, calls } = createEditorMock(createState(3))
+    editor.view = { dom: document.createElement('div') }
+    const treeItem = document.createElement('button')
+    document.body.append(editor.view.dom, treeItem)
+    treeItem.focus()
+
+    scheduleInitialEditorFocus({ editor })
+    vi.advanceTimersByTime(INITIAL_EDITOR_FOCUS_DELAY_MS)
+    expect(calls.focus).toBe(1)
+
+    treeItem.remove(); editor.view.dom.remove()
+    vi.useRealTimers()
   })
 })
