@@ -4,6 +4,7 @@
     :style="cardFrameStyle"
     @keydown="keydown"
     @keydown.capture="finishEditingKeydown"
+    @focusout="recoverFocus"
   >
     <p :id="descriptionId" class="canvas-accessible-summary" role="status" aria-live="polite">
       {{ surface?.selectionDescription.value }}
@@ -508,6 +509,21 @@ const finishEditingKeydown = (event: KeyboardEvent) => {
     return;
   event.stopPropagation();
   surface.value?.keydown(event);
+};
+/**
+ * 画布里拿着焦点的按钮（状态区、审阅条、浮条）在动作进行中被禁用或随结果卸载时，焦点会掉到 body，
+ * 撤销、删除等画布快捷键随之失效。只在按钮确实拿不住焦点、焦点也没去别处时还给画布：
+ * 用户点到画布外、切走窗口都不改；整个画布页卸载时不处理。挂到 body 上的菜单不经过这里，由 run() 收尾。
+ */
+const recoverFocus = (event: FocusEvent) => {
+  const target = event.target,
+    page = event.currentTarget;
+  if (event.relatedTarget || !(target instanceof Element) || !(page instanceof Element)) return;
+  void nextTick(() => {
+    const lost = !target.isConnected || target.matches(':disabled');
+    if (lost && page.isConnected && document.activeElement === document.body)
+      surface.value?.focus();
+  });
 };
 const shortcutsVisible = ref(false);
 const dropHint = shallowRef<CanvasTreeDropHint | null>(null);
