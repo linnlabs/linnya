@@ -1,3 +1,4 @@
+import { createTimer } from '@linnya/renderer-ui';
 import { watch } from 'vue';
 import type { CanvasCard } from '@plugin/canvas/shared';
 import type { CanvasKernel, CanvasAppearance } from '../kernel';
@@ -6,6 +7,9 @@ import type { useCanvasPreferencesStore } from '../features/materialSetting';
 import type { CanvasSurfacePorts, CanvasViewportSize } from '../definitions/canvasSurface';
 import { canvasProjectionMotion } from '../functions/canvasProjectionMotion';
 import { installCanvasResolutionObserver } from './installCanvasResolutionObserver';
+
+/** 尺寸停止变化这么久后，让 kernel 把绘图缓冲收回到精确尺寸。 */
+const RESIZE_SETTLE_MS = 200;
 
 /** 已提交场景、当前身份、主题与窗口尺寸共同投影到kernel；不承担用户提交。 */
 export function installCanvasDisplayProjection(options: {
@@ -67,11 +71,18 @@ export function installCanvasDisplayProjection(options: {
     options.raster.refresh();
   };
   const stopAppearance = watch(() => options.preferences.preferences, appearance);
+  const settle = createTimer();
+  const settled = () => {
+    options.kernel.resize(options.host.clientWidth, options.host.clientHeight, devicePixelRatio);
+  };
   const resized = () => {
     const size = { width: options.host.clientWidth, height: options.host.clientHeight };
-    options.kernel.resize(size.width, size.height, devicePixelRatio);
+    // 侧栏收放等布局过渡里每帧来一次：告诉 kernel 尺寸还在变，不必每帧重新分配绘图缓冲；
+    // 停下后再按精确尺寸调一次。
+    options.kernel.resize(size.width, size.height, devicePixelRatio, true);
     options.viewportChanged(size);
     options.raster.refresh();
+    settle.start(settled, RESIZE_SETTLE_MS);
   };
   const observer = new ResizeObserver(resized);
   observer.observe(options.host);
@@ -81,6 +92,7 @@ export function installCanvasDisplayProjection(options: {
   theme.observe(document.documentElement, { attributes: true });
   return () => {
     disposed = true;
+    settle.cancel();
     stopContent?.();
     stopSnapshot();
     stopAppearance();

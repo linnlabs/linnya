@@ -22,6 +22,7 @@ vi.mock('pixi.js', () => {
       readonly stage = {};
       readonly renderer = {
         resolution: 2,
+        resize: vi.fn(),
         extract: { base64: vi.fn(async () => 'data:image/png;base64,test') },
       };
       readonly render = vi.fn();
@@ -121,7 +122,7 @@ it('出图在准备后读取当前尺寸，出图期间丢失并恢复的上下�
   drawing.dispose(() => {});
 });
 
-it('改画布尺寸当场出帧：取消已排的动画帧，身份牌待准备时仍走分帧准备', () => {
+it('改画布尺寸当场出帧：取消已排的动画帧，身份牌待准备时当场准备后同样出帧', () => {
   vi.useFakeTimers();
   const frames = new Map<number, FrameRequestCallback>();
   let nextFrame = 0,
@@ -132,8 +133,11 @@ it('改画布尺寸当场出帧：取消已排的动画帧，身份牌待准备�
   });
   vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
   const app = new Application();
+  const flush = vi.fn(() => {
+    pending = false;
+  });
   const drawing = new CanvasFrameDrawing(app, {
-    readIdentities: () => ({ needsPreparation: () => pending, flush: () => undefined }),
+    readIdentities: () => ({ needsPreparation: () => pending, flush }),
     readCaptureFrame: () => ({ width: 100, height: 80, background: 0xf2f3ee }),
     software: false,
     restored() {},
@@ -143,11 +147,52 @@ it('改画布尺寸当场出帧：取消已排的动画帧，身份牌待准备�
   drawing.drawNow();
   expect(app.render).toHaveBeenCalledOnce();
   expect(frames.size).toBe(0);
-  drawing.schedule();
-  expect(frames.size).toBe(1);
+  // 画布变宽露出新标题：缓冲已被清空，不能把这一帧留给分帧准备。
   pending = true;
-  drawing.drawNow();
-  expect(app.render).toHaveBeenCalledOnce();
-  expect(frames.size).toBe(0);
+  drawing.schedule();
   expect(vi.getTimerCount()).toBe(1);
+  drawing.drawNow();
+  expect(flush).toHaveBeenCalledOnce();
+  expect(app.render).toHaveBeenCalledTimes(2);
+  expect(frames.size).toBe(0);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('改画布尺寸时身份牌准备失败：仍出一帧清掉空白，原错误按未捕获错误上报而不打断调用方', () => {
+  vi.stubGlobal('requestAnimationFrame', () => 1);
+  vi.stubGlobal('cancelAnimationFrame', () => undefined);
+  const reported = vi.fn();
+  vi.stubGlobal('reportError', reported);
+  const app = new Application();
+  const failure = new Error('identity_preparation_failed');
+  const drawing = new CanvasFrameDrawing(app, {
+    readIdentities: () => ({
+      needsPreparation: () => true,
+      flush: () => {
+        throw failure;
+      },
+    }),
+    readCaptureFrame: () => ({ width: 100, height: 80, background: 0xf2f3ee }),
+    software: false,
+    restored() {},
+  });
+  expect(() => drawing.drawNow()).not.toThrow();
+  expect(app.render).toHaveBeenCalledOnce();
+  expect(reported).toHaveBeenCalledExactlyOnceWith(failure);
+});
+
+it('改显示尺寸交给缓冲管理：连续变化时留余量，精确调用收回，尺寸不小于1', () => {
+  const app = new Application();
+  const drawing = new CanvasFrameDrawing(app, {
+    readIdentities: () => ({ needsPreparation: () => false, flush: () => undefined }),
+    readCaptureFrame: () => ({ width: 100, height: 80, background: 0xf2f3ee }),
+    software: false,
+    restored() {},
+  });
+  drawing.resize(120, 80, undefined, true);
+  expect(app.renderer.resize).toHaveBeenLastCalledWith(120 + 512, 80, 2);
+  drawing.resize(120, 80, undefined, false);
+  expect(app.renderer.resize).toHaveBeenLastCalledWith(120, 80, 2);
+  drawing.resize(0, 0, undefined, false);
+  expect(app.renderer.resize).toHaveBeenLastCalledWith(1, 1, 2);
 });

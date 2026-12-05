@@ -610,14 +610,11 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.lines.setAppearance(next);
     this.refreshCamera(true);
   }
-  resize(width: number, height: number, resolution?: number): void {
+  resize(width: number, height: number, resolution?: number, transient = false): void {
     this.width = width;
     this.height = height;
-    this.app.renderer.resize(
-      Math.max(1, width),
-      Math.max(1, height),
-      this.reduced ? Math.min(1, resolution ?? this.app.renderer.resolution) : resolution
-    );
+    const capped = this.reduced ? Math.min(1, resolution ?? this.readResolution()) : resolution;
+    this.drawing.resize(width, height, capped, transient);
     this.refreshCamera(true);
     this.drawing.drawNow();
   }
