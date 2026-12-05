@@ -11,6 +11,22 @@ export const pageFacts = cdp => evaluate(cdp, `({
     }))
 })`);
 
+/**
+ * 页面就绪：首屏出现，且插件加载已结束（成功或失败）；返回视口与加载结果，未就绪为 false。
+ * 宿主在插件加载结束后的同一轮里登记插件文件处理器，等到这里再打开插件文档不会碰到“未注册类型”。
+ * 启动与 reload 共用这一判定：只等首屏的话，紧接着的 open 会先失败一次并在日志里留下错误。
+ */
+export function readinessExpression({ toy }) {
+  const selector = toy ? 'button' : '.project-row, .project-chat-panel';
+  const plugins = toy ? 'null' : 'globalThis.__LINNYA_RENDERER_PLUGIN_LOADER_DIAGNOSTICS__?.status';
+  const settled = toy ? 'true' : "['success', 'failed'].includes(plugins)";
+  return `(() => {
+    const plugins = ${plugins};
+    return !!document.querySelector(${JSON.stringify(selector)}) && ${settled} &&
+      { viewport: { width: innerWidth, height: innerHeight }, plugins };
+  })()`;
+}
+
 /** 页面内等画面稳定：至少两帧，且没有会结束的动画仍在运行；1.5 秒仍未稳定返回 false。 */
 export const settleExpression = `new Promise(resolve => {
     let frames = 0;

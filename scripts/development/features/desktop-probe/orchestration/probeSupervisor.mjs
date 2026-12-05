@@ -9,6 +9,7 @@ import { resolveDevelopmentBackendDirectories } from '../../plugin-backend-compo
 import { readDesktopCdpPort, readDesktopReady } from '../functions/desktopLaunchMarkers.mjs';
 import { idleMs, probeStartupStageMs, ProbeError, repoRoot } from '../definitions/probeContract.mjs';
 import { connectCdp, evaluate, findPage, waitFor } from '../infrastructure/cdpClient.mjs';
+import { readinessExpression } from './probePage.mjs';
 import { readOptional, readSession, writeSession } from '../infrastructure/instanceStore.mjs';
 import { startIsolatedRenderer } from '../infrastructure/rendererProcess.mjs';
 import { observeTree, readProcessTable, sameProcess, stopOwnedTree } from '../infrastructure/processTree.mjs';
@@ -180,12 +181,8 @@ async function launchDesktop() {
     if (!log.includes('[probe-bootstrap] ok') || !log.includes(`[probe-bootstrap] window intercepted mode=${options.window} wantsShow=true`)) {
       throw new ProbeError('BOOTSTRAP_FAILED', 'Electron 窗口引导未生效');
     }
-    const selector = toy ? 'button' : '.project-row, .project-chat-panel';
-    // 首屏出现时插件可能仍在加载；等加载结束再报就绪，否则紧接着打开插件文档会碰到“未注册类型”。
-    const plugins = toy ? 'null' : 'globalThis.__LINNYA_RENDERER_PLUGIN_LOADER_DIAGNOSTICS__?.status';
-    const facts = await evaluate(cdp, `document.querySelector(${JSON.stringify(selector)}) &&
-      ({ viewport: { width: innerWidth, height: innerHeight }, plugins: ${plugins} })`);
-    if (!facts || (!toy && !['success', 'failed'].includes(facts.plugins))) return false;
+    const facts = await evaluate(cdp, readinessExpression({ toy }));
+    if (!facts) return false;
     return { ...marker, viewport: facts.viewport, plugins: facts.plugins };
   }, 'Desktop 就绪', probeStartupStageMs.desktopReady);
   if (!toy && (

@@ -52,18 +52,8 @@ export async function openWorkspaceObject(cdp, session, id, { overview = false }
     await port[${JSON.stringify(method)}](${JSON.stringify(request)});
     return { missing: false };
   })()`, 15_000);
-  // 就绪已等插件加载结束；个别插件注册文件处理器稍晚时仍会短暂失败，只对这一种失败重试，其余错误原样报出。
-  const deadline = Date.now() + 10_000;
-  let outcome;
-  for (;;) {
-    try {
-      outcome = await call();
-      break;
-    } catch (error) {
-      if (!/未注册类型|unsupported document node type/.test(error.message) || Date.now() > deadline) throw error;
-      await new Promise(resolve => setTimeout(resolve, 250));
-    }
-  }
+  // 启动与 reload 都已等到插件加载结束（见 readinessExpression），这里直接打开，失败原样报出。
+  const outcome = await call();
   if (outcome.missing) throw new ProbeError('UNSUPPORTED', '当前 Renderer 不是 Vite 开发模式，无法取得导航端口', 'open 只支持 --mode dev');
   const settled = await settlePage(cdp);
   const after = await pageFacts(cdp);

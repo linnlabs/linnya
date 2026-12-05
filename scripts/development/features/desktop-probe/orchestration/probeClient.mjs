@@ -8,7 +8,7 @@ import { readOptional } from '../infrastructure/instanceStore.mjs';
 import { performAction } from './probeActions.mjs';
 import { changeProbeInstance, listProbes, probeStatus, requireReady } from './probeInstances.mjs';
 import { probeLogs, shotPage, snapshotPage, waitForPage } from './probeObservation.mjs';
-import { pageFacts } from './probePage.mjs';
+import { pageFacts, readinessExpression } from './probePage.mjs';
 import { pruneBeforeUp, pruneProbeInstances } from './probePrune.mjs';
 
 const actionCommands = new Set(['click', 'dblclick', 'hover', 'type', 'press', 'drag', 'scroll']);
@@ -219,7 +219,10 @@ export async function runProbeCommand(parsed) {
       await cdp.send('Page.reload', { ignoreCache: true });
       await waitFor(() => evaluate(cdp, `performance.timeOrigin !== ${before} && document.readyState === 'complete'`),
         '新页面加载', 15_000);
-      return { reloaded: true };
+      // 与启动同样等到插件加载结束，之后的 open 才能直接打开插件文档。
+      const ready = await waitFor(() => evaluate(cdp, readinessExpression({ toy: session.options?.entry === 'toy' })),
+        '页面就绪', 15_000);
+      return { reloaded: true, plugins: ready.plugins };
     }
     if (command === 'open') {
       if (positionals.length !== 1) usage('open 需要一个对话、文档或项目 ID（或 assistant）');
