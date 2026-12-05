@@ -1,12 +1,15 @@
+import { CANVAS_CARD_PAPER_INSET } from '../../../shared';
 import type { CanvasAppearance } from '../definitions/canvasKernel';
+
+export { CANVAS_CARD_PAPER_INSET };
 
 export type CanvasCardMaterial = CanvasAppearance['material'];
 
 /**
  * 卡片外框的唯一真源：纸面贴图、投影、选中描边与 DOM 叠层（编辑器、文档详情）共用，编辑态与选中态在各缩放下一致。
  * 卡片几何矩形四周留出 PAPER_INSET 给纸面阴影，看得见的纸面内缩这么多、圆角为 CORNER_RADIUS。长度为世界坐标。
+ * PAPER_INSET 定义在共享几何里，因为连线端点（后端检查与导出也算）要停在同一条纸边上。
  */
-export const CANVAS_CARD_PAPER_INSET = 3;
 export const CANVAS_CARD_CORNER_RADIUS = {
   paper: 0,
   card: 8,

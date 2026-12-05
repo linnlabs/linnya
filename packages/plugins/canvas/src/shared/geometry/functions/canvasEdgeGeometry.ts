@@ -4,7 +4,7 @@ import type {
   CanvasEdgeId,
   CanvasEndpoint,
 } from '../../model/definitions/canvasElement';
-import type { CanvasPoint } from '../definitions/canvasGeometry';
+import { CANVAS_CARD_PAPER_INSET, type CanvasPoint } from '../definitions/canvasGeometry';
 import type { CanvasEdgeGeometry, CanvasEdgeSide } from '../definitions/canvasEdgeGeometry';
 import { flattenCanvasCubic } from './flattenCanvasCubic';
 export type { CanvasEdgeGeometry, CanvasEdgeSide } from '../definitions/canvasEdgeGeometry';
@@ -36,6 +36,14 @@ function cardFor(
   if (!card) throw new Error(`canvas_edge_card_missing:${endpoint.cardId}`);
   return card;
 }
+/**
+ * 端点停在看得见的纸面边上：几何框四周有 3px 留给阴影，停在几何框上会和卡边隔出一道缝，
+ * 箭头像没指到卡片。分区没有内缩的纸面，仍停在框上。
+ */
+function paperHalf(card: CanvasCard): { readonly width: number; readonly height: number } {
+  const inset = card.type === 'section' ? 0 : CANVAS_CARD_PAPER_INSET;
+  return { width: card.width / 2 - inset, height: card.height / 2 - inset };
+}
 function center(endpoint: CanvasEndpoint, cards: ReadonlyMap<string, CanvasCard>): CanvasPoint {
   const card = cardFor(endpoint, cards);
   if (card) return { x: card.x + card.width / 2, y: card.y + card.height / 2 };
@@ -65,8 +73,9 @@ function anchor(
     horizontal >= vertical ? (dx >= 0 ? 'right' : 'left') : dy >= 0 ? 'bottom' : 'top';
   if (endpoint.kind === 'card' && endpoint.side !== 'auto') side = endpoint.side;
   else if (previous && Math.abs(horizontal - vertical) < 24) side = previous;
-  const normal = normals[side];
-  const point = { x: cx + (normal.x * card.width) / 2, y: cy + (normal.y * card.height) / 2 };
+  const normal = normals[side],
+    half = paperHalf(card);
+  const point = { x: cx + normal.x * half.width, y: cy + normal.y * half.height };
   return { edgeId, origin: point, point, side, card, toward };
 }
 function anchors(
@@ -153,7 +162,8 @@ function clipStraight(endpoint: Anchor, other: CanvasPoint): CanvasPoint {
   const dx = other.x - cx,
     dy = other.y - cy;
   if (!dx && !dy) return endpoint.point;
-  const ratio = 1 / Math.max(Math.abs(dx) / (card.width / 2), Math.abs(dy) / (card.height / 2));
+  const half = paperHalf(card);
+  const ratio = 1 / Math.max(Math.abs(dx) / half.width, Math.abs(dy) / half.height);
   return { x: cx + dx * ratio, y: cy + dy * ratio };
 }
 function midpoint(points: readonly CanvasPoint[]): CanvasPoint {

@@ -27,14 +27,23 @@
   background-size: var(--canvas-grid-step, 24px) var(--canvas-grid-step, 24px);
   background-position: var(--canvas-grid-x, 0px) var(--canvas-grid-y, 0px);
 }
-/* 画布交互光标状态机：按空格或只读拖移呈抓手，平移/拖卡中呈握拳，连线拖动呈十字准星。
-   Pixi 会在 canvas 上设行内 cursor: inherit，因此必须落在 .canvas-stage 上让 canvas 自然继承。 */
+/* 画布交互光标状态机（规则见 readCanvasPointerCursor）：平移模式与悬停可拖动的卡呈抓手，平移/拖卡中呈握拳，
+   按住 Alt 拖卡呈复制，悬停连线呈手指，连线拖动呈十字准星。
+   Pixi 会在 canvas 上设行内 cursor: inherit，因此必须落在 .canvas-stage 上让 canvas 自然继承；
+   拖动中的握拳与复制也落在画布根上，指针扫过浮条、加号等叠层时不闪回箭头。 */
 .linnya-canvas[data-canvas-cursor='grab'] .canvas-stage {
   cursor: grab;
 }
 .linnya-canvas[data-canvas-cursor='grabbing'],
 .linnya-canvas[data-canvas-cursor='grabbing'] .canvas-stage {
   cursor: grabbing;
+}
+.linnya-canvas[data-canvas-cursor='copy'],
+.linnya-canvas[data-canvas-cursor='copy'] .canvas-stage {
+  cursor: copy;
+}
+.linnya-canvas[data-canvas-cursor='pointer'] .canvas-stage {
+  cursor: pointer;
 }
 .linnya-canvas.is-connecting,
 .linnya-canvas.is-connecting .canvas-stage,

@@ -48,6 +48,7 @@ import {
 } from '../../motion';
 import { canvasFitCamera } from '../../geometry/canvasFitCamera';
 import type { CanvasIdentityAtlas } from './CanvasIdentityAtlas';
+import { createCanvasIdentityTextMeasure } from './canvasIdentityTextRaster';
 import { CanvasFrameDrawing } from './CanvasFrameDrawing';
 import { canvasStandaloneChrome } from './canvasStandaloneChrome';
 import { createCanvasCardTextureCaches } from './createCanvasCardTextureCaches';
@@ -123,9 +124,6 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.text = options.text ?? DEFAULT_CANVAS_KERNEL_TEXT;
     this.mapLabels = new CanvasMapLabels(this.text.blankTitle);
     this.canvas = app.canvas;
-    const identityContext = document.createElement('canvas').getContext('2d');
-    if (!identityContext) throw new Error('canvas_2d_unavailable');
-    identityContext.font = '15px system-ui';
     // 命中由空间索引和原生DOM事件负责，Pixi只绘制，避免第二套隐式全树扫描。
     app.stage.eventMode = 'none';
     this.capture = options.renderingMode === 'capture';
@@ -177,7 +175,7 @@ export class PixiCanvasKernel implements CanvasKernel {
     });
     this.identities = caches.identities;
     this.bitmaps = caches.bitmaps;
-    this.presentation = this.createPresentation(identityContext);
+    this.presentation = this.createPresentation();
     this.titleOrder = new CanvasMapTitleOrder({
       cards: this.cards,
       selected: this.selected,
@@ -228,6 +226,7 @@ export class PixiCanvasKernel implements CanvasKernel {
   private updateLabels(): void {
     this.mapLabels.draw({
       cards: this.titleOrder.read(),
+      obstacles: this.cards.values(),
       camera: this.camera,
       width: this.width,
       height: this.height,
@@ -360,11 +359,11 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.views.set(card.id, view);
     return view;
   }
-  private createPresentation(identityContext: CanvasRenderingContext2D): CanvasCardPresentation {
+  private createPresentation(): CanvasCardPresentation {
     return new CanvasCardPresentation({
       text: this.text,
       backgrounds: this.backgrounds,
-      identityContext,
+      measureIdentity: createCanvasIdentityTextMeasure(),
       context: {
         readCamera: () => this.camera,
         readWidth: () => this.width,
@@ -650,6 +649,10 @@ export class PixiCanvasKernel implements CanvasKernel {
   }
   setHoveredCard(id: CanvasCardId | null): void {
     this.lines.setHovered(id);
+    this.drawing.schedule();
+  }
+  setHoveredEdge(id: CanvasEdgeId | null): void {
+    this.lines.setHoveredEdge(id);
     this.drawing.schedule();
   }
   readEdgeGeometry(id: CanvasEdgeId) {

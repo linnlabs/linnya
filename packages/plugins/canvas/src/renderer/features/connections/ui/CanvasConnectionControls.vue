@@ -55,6 +55,7 @@
       <CanvasColorPicker
         :label="t('canvas.connection.colorMenu')"
         :colors="paletteColors"
+        kind="line"
         :model-value="edge.color"
         :disabled="edge.locked"
         @select="setColor"

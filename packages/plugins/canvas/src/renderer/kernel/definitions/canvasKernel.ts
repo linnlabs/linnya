@@ -152,6 +152,8 @@ export interface CanvasKernel {
   hitTestEdge(point: CanvasPoint): CanvasEdge | null;
   setSelectedEdge(id: CanvasEdgeId | null): void;
   setHoveredCard(id: CanvasCardId | null): void;
+  /** 指针下的连线：按与选中卡相连的线同一种加深样式画出，提示这条线可以点选。 */
+  setHoveredEdge(id: CanvasEdgeId | null): void;
   setDocumentTitles(titles: ReadonlyMap<string, string>): void;
   setThumbnailCards(ids: ReadonlySet<CanvasCardId>): void;
   /**
@@ -215,6 +217,7 @@ export type CanvasInteractionKernel = Pick<
   | 'hitTest'
   | 'hitTestEdge'
   | 'setHoveredCard'
+  | 'setHoveredEdge'
   | 'visibleCards'
   | 'readSelection'
   | 'readDisplayPosition'

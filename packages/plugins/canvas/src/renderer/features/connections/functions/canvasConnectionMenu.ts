@@ -54,6 +54,7 @@ export function canvasConnectionContextActions(): readonly CustomSelectOption<st
     { text: canvasText('canvas.connection.shape'), children: shapes() },
     {
       text: canvasText('canvas.color.menu'),
+      isColorPicker: true,
       children: canvasChromeColorChoices(canvasColorPalette(), color => `color-${color}`),
     },
     { value: 'reverse', text: canvasText('canvas.connection.reverse') },

@@ -15,6 +15,7 @@ export type {
   CanvasCardCssPalette,
 } from './appearance/definitions/canvasCardPalette';
 export type * from './geometry/definitions/canvasGeometry';
+export { CANVAS_CARD_PAPER_INSET } from './geometry/definitions/canvasGeometry';
 export {
   canvasBounds,
   canvasRectanglesOverlap,

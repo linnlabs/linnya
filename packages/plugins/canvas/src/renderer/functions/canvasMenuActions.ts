@@ -1,6 +1,7 @@
 import type { CustomSelectOption } from '@linnya/renderer-ui';
-import type { CanvasColor } from '@plugin/canvas/shared';
+import type { CanvasCard, CanvasColor, CanvasEdge } from '@plugin/canvas/shared';
 import {
+  type CanvasMenuColorPicker,
   CANVAS_PALETTE_COLORS,
   canvasChromeColorChoices,
   canvasColorPalette,
@@ -96,6 +97,7 @@ function menuGroups(sectionDeleteMode: CanvasSectionDeleteMode = 'none') {
   // 右键菜单的颜色子菜单与选中浮条的颜色菜单同样带纸色色块。
   const colors: CustomSelectOption<string> = {
     text: canvasText('canvas.color.menu'),
+    isColorPicker: true,
     children: canvasChromeColorChoices(canvasColorPalette(), color => `color:${color}`),
   };
   return {
@@ -159,6 +161,29 @@ function emptyContextItems(): readonly CustomSelectOption<string>[] {
     { value: 'arrange', text: canvasText('canvas.menu.arrange') },
     { value: 'fit', text: canvasText('canvas.zoom.fit'), shortcut: '⌘1' },
   ];
+}
+/**
+ * 右键菜单颜色面板的内容：连线用线色并标出当前色；卡片用纸色，多选颜色一致时才标当前色。
+ * 菜单值与原来的颜色子菜单相同（卡片 color:<色>，连线 color-<色>），命令表照旧处理。
+ */
+export function canvasContextColorPicker(input: {
+  readonly edge: CanvasEdge | null;
+  readonly cards: readonly CanvasCard[];
+}): CanvasMenuColorPicker<string> {
+  if (input.edge)
+    return {
+      label: canvasText('canvas.connection.colorMenu'),
+      kind: 'line',
+      current: input.edge.color,
+      toValue: color => `color-${color}`,
+    };
+  const first = input.cards[0]?.color ?? null;
+  return {
+    label: canvasText('canvas.selection.color'),
+    kind: 'paper',
+    current: input.cards.every(card => card.color === first) ? first : null,
+    toValue: color => `color:${color}`,
+  };
 }
 export function canvasContextMenuActions(input: {
   readonly selectionCount: number;

@@ -28,6 +28,11 @@ import { canvasTitlePrefix } from '../../geometry/canvasTextGraphemes';
 import type { CanvasCardView } from './definitions/canvasCardView';
 import { fitCanvasPaperClip } from './canvasPaperClip';
 import type { CanvasCardPresentationOptions } from './definitions/canvasCardPresentation';
+import type { CanvasIdentityTextStyle } from './definitions/canvasIdentityText';
+
+function identityStyle(card: CanvasCard): CanvasIdentityTextStyle {
+  return card.type === 'section' ? 'section' : 'card';
+}
 
 /** 卡片的纸面、身份牌与采样回执；不拥有逻辑元素、相机或场景时钟。 */
 export class CanvasCardPresentation {
@@ -259,16 +264,13 @@ export class CanvasCardPresentation {
         : card.type === 'section'
           ? this.options.text.sectionTitle()
           : this.options.text.blankTitle());
-    const width = this.identityBounds(card).width,
-      key = `${width}:${source}`,
+    const style = identityStyle(card),
+      width = this.identityBounds(card).width,
+      key = `${style}:${width}:${source}`,
       existing = this.identityTitles.get(key);
     if (existing !== undefined) return existing;
     if (this.identityTitles.size >= 4096) this.identityTitles.clear();
-    const fitted = canvasFitText(
-      source,
-      text => this.options.identityContext.measureText(text).width,
-      width
-    );
+    const fitted = canvasFitText(source, text => this.options.measureIdentity(style, text), width);
     this.identityTitles.set(key, fitted);
     return fitted;
   }
@@ -316,7 +318,7 @@ export class CanvasCardPresentation {
     border.visible = false;
     const body = new Container();
     body.visible = false;
-    const label = this.options.identities.create(this.identityTitle(card));
+    const label = this.options.identities.create(this.identityTitle(card), identityStyle(card));
     container.addChild(shadow, background, body, border, label);
     (card.type === 'section' ? this.options.sectionLayer : this.options.layer).addChild(container);
     const view: CanvasCardView = {

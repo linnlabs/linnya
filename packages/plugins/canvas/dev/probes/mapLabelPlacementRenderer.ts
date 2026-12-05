@@ -45,10 +45,20 @@ async function placement(kind: string, titles: readonly string[], positions: rea
     const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
     const context = canvas.getContext('2d'); if (!context) throw new Error('map_placement_reference_context_missing');
     context.font = '13px system-ui'; context.textBaseline = 'top'; context.fillStyle = readCanvasCardCssPalette('white', false).title;
-    const candidates = cards.map((card, index) => ({ id: card.id, title: titles[index], column: index % 4,
-      bounds: { x: card.x * camera.zoom + camera.x + 2, y: card.y * camera.zoom + camera.y + 2,
-        width: context.measureText(titles[index]).width, height: 13 * 1.2 } }));
-    if (candidates.some(row => row.title.length > 18 || row.bounds.width > 140)) throw new Error('map_placement_reference_requires_known_unfitted_titles');
+    if (titles.some(title => title.length > 18 || context.measureText(title).width > 140)) throw new Error('map_placement_reference_requires_known_unfitted_titles');
+    // 独立oracle：线性扫全部纸面，取锚点右侧、与标题行上下相交的最近一张，标题截在它左边缘前4px，裁尾不加省略号、至少留一字。
+    const lineHeight = 13 * 1.2, papers = cards.map(card => ({ x: card.x * camera.zoom + camera.x, y: card.y * camera.zoom + camera.y, height: card.height * camera.zoom }));
+    const fitBefore = (title: string, limit: number) => {
+      const graphemes = Array.from(new Intl.Segmenter().segment(title), part => part.segment); let text = title;
+      while (graphemes.length > 1 && context.measureText(text).width > limit) { graphemes.pop(); text = graphemes.join(''); }
+      return text;
+    };
+    const candidates = cards.map((card, index) => {
+      const x = papers[index].x + 2, y = papers[index].y + 2;
+      const right = Math.min(Infinity, ...papers.filter(other => other.x > x && other.y < y + lineHeight && other.y + other.height > y).map(other => other.x));
+      const title = fitBefore(titles[index], Math.min(140, right - 4 - x));
+      return { id: card.id, title, column: index % 4, bounds: { x, y, width: context.measureText(title).width, height: lineHeight } };
+    });
     const accepted: typeof candidates = [];
     // 独立小夹具oracle只做逐对矩形判断，不读取production collision、fitting或Kernel私有字段。
     for (const row of candidates) if (!accepted.some(other => row.bounds.x < other.bounds.x + other.bounds.width
@@ -79,14 +89,15 @@ async function placement(kind: string, titles: readonly string[], positions: rea
   }
 }
 
-/** 固定原四列case与跨格case；合理可见数由真实字体的独立oracle产生，不预写60全显。 */
+/** 固定原四列case与跨格case；合理可见数与右邻截短都由真实字体的独立oracle产生，不预写60全显。 */
 export async function collectCanvasMapPlacementPixels() {
   const sixty = Array.from({ length: 60 }, (_, index) => `[主题${'ABCD'[index % 4]}] 条目${index + 1}`);
   const camera = { x: 40, y: 131.18644067796612, zoom: 0.2796610169491525 };
   const crossCamera = { x: 0, y: 0, zoom: 0.25 };
   const measure = document.createElement('canvas').getContext('2d'); if (!measure) throw new Error('map_placement_measure_context_missing');
   measure.font = '13px system-ui'; const firstWidth = measure.measureText('优先').width;
-  // .25是2的幂，已测文字右边缘可经世界坐标精确往返，贴边断言不引入额外epsilon。
+  // .25是2的幂，已测文字右边缘可经世界坐标精确往返，右邻截短的边界不引入额外epsilon。
+  // 第三张纸面左缘落在“优先”标题之内：首张标题被它截短，自己仍在首张截短后的标题右侧显示；贴边不算重叠由碰撞索引单测覆盖。
   return [await placement('map-placement-60', sixty, sixty.map((_, index) => ({ x: index % 4 * 320, y: Math.floor(index / 4) * 160 })), camera, 1400, 900),
     await placement('map-placement-cross', ['优先', '跨格碰撞', '贴边'],
       // 屏幕x140加原160padding恰为索引格边300；139/141分别来自相邻格。

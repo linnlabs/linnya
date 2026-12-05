@@ -61,7 +61,7 @@
       "
       :camera="camera"
       :run="run"
-      :menu-open="Boolean(contextAnchor)"
+      :menu-open="Boolean(surface.contextPoint.value)"
       @locate="surface.locateEndpoint($event)"
       @focus-canvas="surface?.focus()"
     />
@@ -154,15 +154,13 @@
         @pointerdown.stop.prevent="surface.resizeStart($event, edge)"
       />
     </div>
-    <CanvasPortalMenu
-      v-if="contextAnchor"
-      :key="`${contextAnchor.left},${contextAnchor.top}`"
-      :label="t('canvas.menu.label')"
-      :options="contextActions"
-      :anchor="contextAnchor"
-      min-width="170px"
+    <CanvasContextMenu
+      v-if="surface"
+      :surface="surface"
+      :stage="stage"
+      :colorable="colorable"
+      :section-delete-mode="sectionDeleteMode"
       @select="elementAction"
-      @close="surface?.closeContext()"
     />
     <CanvasSearchPanel v-if="search" :search="search" @close="surface?.focus()" />
     <CanvasDocumentPicker
@@ -243,7 +241,6 @@ import { createCanvasPageCommands } from '../orchestration/createCanvasPageComma
 import { canvasStageGridStyle } from '../functions/canvasStageGridStyle';
 import {
   canvasCardMenuActions,
-  canvasContextMenuActions,
   canvasColorMenuOptions,
   type CanvasSectionDeleteMode,
 } from '../functions/canvasMenuActions';
@@ -282,11 +279,9 @@ import { CanvasLayoutControls } from '../features/layoutCommands';
 import { CANVAS_RESIZE_EDGES } from '../features/cardResizing';
 import {
   CanvasCommandBar,
-  CanvasPortalMenu,
   CanvasSelectionBar,
   CanvasStatusArea,
   CanvasZoomControls,
-  type CanvasMenuAnchor,
 } from '../features/canvasChrome';
 import { canvasStatusItems } from '../functions/canvasStatusItems';
 import {
@@ -296,6 +291,7 @@ import {
 } from '../features/materialSetting';
 import { CANVAS_CARD_CORNER_RADIUS, CANVAS_CARD_PAPER_INSET } from '../kernel/cardFrame';
 import { createCanvasArrangementPort } from '../adapters/createCanvasArrangementPort';
+import CanvasContextMenu from './CanvasContextMenu.vue';
 import { readCanvasTags } from '../adapters/readCanvasTags';
 import {
   CanvasDocumentDetail,
@@ -434,26 +430,6 @@ const moreActions = computed(() => {
     sectionDeleteMode.value
   );
 });
-// 右键点相对画布宿主；换成视口坐标交给移到 body 的菜单。
-const contextAnchor = computed<CanvasMenuAnchor | null>(() => {
-  void camera.value;
-  const point = surface.value?.contextPoint.value,
-    rect = stage.value?.getBoundingClientRect();
-  if (!point || !rect) return null;
-  const left = rect.left + point.x,
-    top = rect.top + point.y;
-  return { left, top, right: left, bottom: top, align: 'start' };
-});
-const contextActions = computed(() =>
-  canvasContextMenuActions({
-    selectionCount: selection.value.length,
-    colorable: colorable.value,
-    edge: Boolean(surface.value?.connections.selected.value),
-    readonly: readonly.value,
-    sectionDeleteMode: sectionDeleteMode.value,
-    tags: surface.value?.tags.menu(surface.value.selectedCards.value),
-  })
-);
 const statusItems = computed(() =>
   canvasStatusItems({
     surface: surface.value,

@@ -76,6 +76,7 @@ export class CanvasLines {
   private selected: CanvasEdgeId | null = null;
   private selectedCards = new Set<CanvasCardId>();
   private hovered: CanvasCardId | null = null;
+  private hoveredEdge: CanvasEdgeId | null = null;
   private camera: CanvasCamera = { x: 0, y: 0, zoom: 1 };
   private appearance: CanvasAppearance = { dark: false, material: 'paper', overview: 'titles' };
   private width = 1;
@@ -250,6 +251,11 @@ export class CanvasLines {
     this.hovered = id;
     this.update();
   }
+  setHoveredEdge(id: CanvasEdgeId | null): void {
+    if (this.hoveredEdge === id) return;
+    this.hoveredEdge = id;
+    this.update();
+  }
   /** DOM 标签编辑与连线工具条按标签实际所在位置摆放，与画布上的标签同一锚点。 */
   readGeometry(id: CanvasEdgeId): CanvasEdgeGeometry | null {
     const geometry = this.far
@@ -267,6 +273,7 @@ export class CanvasLines {
     return anchor;
   }
   private emphasized(edge: CanvasEdge): boolean {
+    if (edge.id === this.hoveredEdge) return true;
     return [edge.from, edge.to].some(
       endpoint =>
         endpoint.kind === 'card' &&

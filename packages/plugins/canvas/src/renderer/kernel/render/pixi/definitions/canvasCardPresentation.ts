@@ -8,6 +8,7 @@ import type { CanvasMapLabels } from '../CanvasMapLabels';
 import type { CanvasMotionView } from '../CanvasSceneMotion';
 import type { CanvasSpatialProjection } from '../../../geometry/CanvasSpatialProjection';
 import type { CanvasCardView } from './canvasCardView';
+import type { CanvasIdentityTextStyle } from './canvasIdentityText';
 
 /** 同步投影读取的实时事实；构造时绑定一次，不为每卡/每帧创建上下文快照。 */
 export interface CanvasCardPresentationContext {
@@ -45,7 +46,8 @@ export interface CanvasCardPresentationOptions {
     readonly shadow: Texture;
     readonly shadowDark: Texture;
   };
-  readonly identityContext: CanvasRenderingContext2D;
+  /** 身份牌截短用的整串宽度，字样与图集栅格同源。 */
+  readonly measureIdentity: (style: CanvasIdentityTextStyle, text: string) => number;
   readonly context: CanvasCardPresentationContext;
   /** 软件绘图的交互模式（与 CanvasLines 同一开关）：远景卡片只画纸面，不画投影与发丝边框。 */
   readonly reduced: boolean;

@@ -68,7 +68,7 @@ const style = computed(() => {
     minWidth: `${Math.max(120, coverWidth.value * zoom)}px`,
     maxWidth: `${Math.max(120, (section.width - CANVAS_SECTION_PADDING * 2 + 8) * zoom)}px`,
     height: `${28 * zoom}px`,
-    fontSize: `${15 * zoom}px`,
+    fontSize: `${14 * zoom}px`,
     background: css(palette.fill),
     color: css(palette.title),
   };

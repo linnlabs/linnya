@@ -73,6 +73,7 @@ it('60张卡排成四组后，150px同格里的分离短标题不会整列消失
     );
   const input = {
     cards,
+    obstacles: cards,
     width: 1400,
     height: 900,
     dark: false,
@@ -94,6 +95,7 @@ it('真实相交按输入优先序保留首标签，12k重叠候选在测宽前�
     cards = Array.from({ length: 12000 }, (_, index) => card(index + 1, 0, 0, `独立标题${index}`));
   const input = {
     cards,
+    obstacles: cards,
     width: 1400,
     height: 900,
     dark: false,
@@ -130,6 +132,7 @@ it('隐藏长文档改短需要重新避让；anchor快拒的候选不额外登�
   let documentTitle = '长文档标题';
   const input = {
     cards: [priority, document, covered],
+    obstacles: [priority, document, covered],
     width: 1400,
     height: 900,
     dark: false,
@@ -149,5 +152,32 @@ it('隐藏长文档改短需要重新避让；anchor快拒的候选不额外登�
   expect(state.labels.hasLabel(priority.id)).toBe(true);
   state.labels.draw({ ...input, cards: [] });
   expect(state.labels.dependsOnTitle(document.id)).toBe(false);
+  state.labels.destroy();
+});
+
+it('概览标题伸进右侧空白时完整显示，碰到右邻卡截在它左边缘之前；框住的成员卡不截短外框的标题', () => {
+  const state = setup(text => Array.from(text).length * 13);
+  const title = '东南亚充电网络调研要点';
+  // 一行四张卡，屏幕上卡宽 60px、间距 18px：前三张的标题碰到右邻，最后一张右侧是空白。
+  const row = Array.from({ length: 4 }, (_, index) => card(index + 1, index * 312, 0, title));
+  const frame = { ...card(9, 0, 400, '证据与访谈'), width: 1200, height: 600 };
+  const member = card(10, 24, 448, '成员卡');
+  const cards = [...row, frame, member];
+  state.labels.draw({
+    cards,
+    obstacles: cards,
+    width: 1400,
+    height: 900,
+    dark: false,
+    visible: true,
+    camera: { x: 0, y: 0, zoom: 0.25 },
+  });
+  const drawn = new Map(state.fillText.mock.calls.map(([text, x, y]) => [`${x},${y}`, text]));
+  // 卡左边 160+78i，锚点再右移 2px；可用宽 = 右邻左边缘 - 4px 空隙 - 锚点 = 72px，每字 13px 放得下 5 个字。
+  for (const index of [0, 1, 2]) expect(drawn.get(`${162 + index * 78},162`)).toBe('东南亚充电');
+  // 右侧空白：按 140px 上限截，不受卡宽限制。
+  expect(drawn.get(`${162 + 3 * 78},162`)).toBe('东南亚充电网络调研要');
+  expect(drawn.get('162,262')).toBe('证据与访谈');
+  expect(row.every(item => state.labels.hasLabel(item.id))).toBe(true);
   state.labels.destroy();
 });

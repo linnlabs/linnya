@@ -31,3 +31,10 @@ export interface CanvasPageCommandSurface
   readonly tags: Pick<Surface['tags'], 'choose'>;
   readonly selection: { readonly ids: Pick<Surface['selection']['ids'], 'value'> };
 }
+/** 右键菜单读右键点、选中与标签菜单；只能关闭菜单，动作交回页面统一执行。 */
+export interface CanvasContextMenuSurface
+  extends Pick<Surface, 'contextPoint' | 'camera' | 'selectedCards' | 'readonly' | 'closeContext'> {
+  readonly selection: { readonly ids: Pick<Surface['selection']['ids'], 'value'> };
+  readonly connections: Pick<Surface['connections'], 'selected'>;
+  readonly tags: Pick<Surface['tags'], 'menu'>;
+}

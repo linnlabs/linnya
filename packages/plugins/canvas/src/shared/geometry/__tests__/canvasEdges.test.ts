@@ -12,19 +12,19 @@ const cards = new Map([a, b, c].map(item => [item.id, item]));
 const edge = (id: string, to = b.id) => CanvasEdgeSchema.parse({ ...base, id, type: 'edge', from: { kind: 'card', cardId: a.id, side: 'auto' },
   to: { kind: 'card', cardId: to, side: 'auto' }, direction: 'forward', lineStyle: 'curve', label: '' });
 
-it('长曲线端点留在卡边，控制柄收敛，直线按中心连线裁切', () => {
+it('端点停在看得见的纸面边上（几何框内缩 3px），控制柄收敛，直线按中心连线裁切到纸面', () => {
   const curved = resolveCanvasEdgeGeometry(edge('e1'), cards, 4);
-  expect(curved.from).toEqual({ x: 200, y: 50 }); expect(curved.to).toEqual({ x: 1000, y: 50 });
+  expect(curved.from).toEqual({ x: 197, y: 50 }); expect(curved.to).toEqual({ x: 1003, y: 50 });
   expect(curved.points.length).toBeLessThanOrEqual(129);
-  expect(curved.points.every(point => point.x >= 200 && point.x <= 1000 && point.y === 50)).toBe(true);
+  expect(curved.points.every(point => point.x >= 197 && point.x <= 1003 && point.y === 50)).toBe(true);
   const straight = resolveCanvasEdgeGeometry({ ...edge('e2', c.id), lineStyle: 'straight' }, cards);
-  expect(straight.from).toEqual({ x: 200, y: 100 }); expect(straight.to).toEqual({ x: 1000, y: 500 });
+  expect(straight.from).toEqual({ x: 194, y: 97 }); expect(straight.to).toEqual({ x: 1006, y: 503 });
 });
 it('同侧端点按另一端顺序排开，悬空端点保留自己的世界坐标', () => {
   const first = edge('e1'), second = edge('e2', c.id);
   const layouts = layoutCanvasEdges([first, second], cards, 1);
-  expect(layouts.get(first.id)?.from).toEqual({ x: 200, y: 42 });
-  expect(layouts.get(second.id)?.from).toEqual({ x: 200, y: 58 });
+  expect(layouts.get(first.id)?.from).toEqual({ x: 197, y: 42 });
+  expect(layouts.get(second.id)?.from).toEqual({ x: 197, y: 58 });
   const dangling = resolveCanvasEdgeGeometry({ ...first, to: { kind: 'point', x: 500, y: -100 } }, cards);
   expect(dangling.to).toEqual({ x: 500, y: -100 });
 });

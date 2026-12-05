@@ -7,6 +7,7 @@ import type {
 } from '../definitions/canvasInteraction';
 import { createCanvasSnapTargets, snapCanvasMovementWithGuides } from './functions/canvasSnapping';
 import { canvasPanCamera, canvasZoomCamera } from './functions/canvasNavigationCamera';
+import { readCanvasPointerCursor } from './functions/canvasPointerCursor';
 
 /** 手势只修改显示投影并产生意图；一次松手才提交一次业务修改。 */
 class CanvasPointerInteraction {
@@ -17,18 +18,26 @@ class CanvasPointerInteraction {
   private snapTargets: CanvasSnapTargets | null = null;
   private hovered: CanvasCardId | null = null;
   private hoveredEdge: CanvasEdgeId | null = null;
+  /** 指针正下方能拖动的卡；悬停态在去往外置“+”的通道里会保留，光标不能跟着保留。 */
+  private overMovableCard = false;
+  private alt = false;
   private isReadonly(): boolean {
     return this.options.readonly === true || this.options.readReadonly?.() === true;
   }
   private updateCursor() {
     const target = this.surfaceRoot ?? this.canvas;
-    const draggingCard = Boolean(
-      this.active?.moved && !this.active.pan && this.active.id && !this.active.locked
-    );
-    const panning = Boolean(this.active?.pan && this.active.moved);
-    if (panning || draggingCard) target.setAttribute('data-canvas-cursor', 'grabbing');
-    else if (this.space || this.active?.pan || this.isReadonly())
-      target.setAttribute('data-canvas-cursor', 'grab');
+    const cursor = readCanvasPointerCursor({
+      draggingCard: Boolean(
+        this.active?.moved && !this.active.pan && this.active.id && !this.active.locked
+      ),
+      copying: this.alt,
+      panning: Boolean(this.active?.pan && this.active.moved),
+      panMode: this.space || Boolean(this.active?.pan) || this.isReadonly(),
+      pressed: Boolean(this.active),
+      overEdge: this.hoveredEdge !== null,
+      overMovableCard: this.overMovableCard,
+    });
+    if (cursor) target.setAttribute('data-canvas-cursor', cursor);
     else target.removeAttribute('data-canvas-cursor');
   }
   private movement(event: PointerEvent, gesture: CanvasPointerGesture): CanvasPoint {
@@ -94,7 +103,11 @@ class CanvasPointerInteraction {
   private hoverAt(event: PointerEvent) {
     const world = this.kernel.screenToWorld(this.point(event)),
       card = this.kernel.hitTest(world);
-    if (!card && this.insideHoveredAnchorCorridor(world)) return;
+    this.overMovableCard = Boolean(card && !card.locked);
+    if (!card && this.insideHoveredAnchorCorridor(world)) {
+      this.updateCursor();
+      return;
+    }
     this.hover(card?.id ?? null, card ? null : (this.kernel.hitTestEdge(world)?.id ?? null));
   }
   private cancel = () => {
@@ -134,6 +147,7 @@ class CanvasPointerInteraction {
       moved: false,
       origins: null,
     };
+    this.alt = event.altKey;
     this.updateCursor();
     this.canvas.setPointerCapture(event.pointerId);
     this.canvas.focus({ preventScroll: true });
@@ -156,6 +170,10 @@ class CanvasPointerInteraction {
       return;
     }
     if (gesture.pointer !== event.pointerId) return;
+    if (event.altKey !== this.alt) {
+      this.alt = event.altKey;
+      this.updateCursor();
+    }
     const current = this.point(event);
     if (
       Math.hypot(current.x - gesture.screen.x, current.y - gesture.screen.y) < 3 &&
@@ -268,6 +286,11 @@ class CanvasPointerInteraction {
   };
   private keyDown = (event: KeyboardEvent) => {
     if (event.isComposing) return;
+    // 拖动途中按下或松开 Alt 也要马上换光标，不等下一次指针移动。
+    if (event.key === 'Alt' && this.active) {
+      this.alt = true;
+      this.updateCursor();
+    }
     if (event.code === 'Space') {
       this.space = true;
       this.updateCursor();
@@ -279,6 +302,10 @@ class CanvasPointerInteraction {
     }
   };
   private keyUp = (event: KeyboardEvent) => {
+    if (event.key === 'Alt' && this.alt) {
+      this.alt = false;
+      this.updateCursor();
+    }
     if (event.code === 'Space') {
       this.space = false;
       this.updateCursor();
@@ -290,10 +317,16 @@ class CanvasPointerInteraction {
     if (card) this.onIntent({ kind: 'open', id: card.id });
   };
   private hover(id: CanvasCardId | null, edgeId: CanvasEdgeId | null = null) {
-    if (id === this.hovered && edgeId === this.hoveredEdge) return;
+    if (id === null) this.overMovableCard = false;
+    if (id === this.hovered && edgeId === this.hoveredEdge) {
+      this.updateCursor();
+      return;
+    }
     this.hovered = id;
     this.hoveredEdge = edgeId;
+    this.updateCursor();
     this.kernel.setHoveredCard(id);
+    this.kernel.setHoveredEdge(edgeId);
     this.onIntent({ kind: 'hover', id, edgeId });
   }
   private isCardOverlayTarget(target: EventTarget | null): boolean {

@@ -74,6 +74,7 @@ function fixture(options: CanvasInteractionOptions = {}) {
     label: '',
   });
   const hover = vi.fn();
+  const hoverEdge = vi.fn();
   const displayPositions = new Map(cards.map(card => [card.id, { x: card.x, y: card.y }]));
   const displayedCards = () => cards.map(card => ({ ...card, ...displayPositions.get(card.id) }));
   const kernel: CanvasInteractionKernel = {
@@ -98,6 +99,7 @@ function fixture(options: CanvasInteractionOptions = {}) {
       ) ?? null,
     hitTestEdge: point => (Math.abs(point.y - 80) < 5 ? edge : null),
     setHoveredCard: hover,
+    setHoveredEdge: hoverEdge,
     visibleCards: displayedCards,
     setBrush: brush,
     setGuides: guides,
@@ -141,6 +143,8 @@ function fixture(options: CanvasInteractionOptions = {}) {
     selected: () => selected,
     kernel,
     hover,
+    hoverEdge,
+    cursor: () => canvas.getAttribute('data-canvas-cursor'),
     displayPositions,
   };
 }
@@ -220,7 +224,7 @@ describe('Canvas pointer gestures', () => {
     expect(f.brush.mock.calls.every(call => call[0] === null)).toBe(true);
   });
 
-  it('单选拖动按屏幕阈值吸附，Alt临时关闭且松手提交相同坐标', () => {
+  it('单选拖动按屏幕阈值吸附，Alt临时关闭且松手提交相同坐标；拖动中握拳，按住Alt换成复制光标', () => {
     const f = fixture();
     f.pointer('pointerdown', 10, 10);
     f.pointer('pointerup', 10, 10);
@@ -228,7 +232,9 @@ describe('Canvas pointer gestures', () => {
     f.pointer('pointermove', 33, 10);
     expect(f.preview).toHaveBeenLastCalledWith([f.cards[0]?.id], 20, 0);
     expect(f.guides.mock.calls.some(call => call[0].length > 0)).toBe(true);
+    expect(f.cursor()).toBe('grabbing');
     f.pointer('pointermove', 33, 10, { altKey: true });
+    expect(f.cursor()).toBe('copy');
     expect(f.preview).toHaveBeenLastCalledWith([f.cards[0]?.id], 23, 0);
     expect(f.guides).toHaveBeenLastCalledWith([]);
     f.pointer('pointerup', 33, 10, { altKey: true });
@@ -290,6 +296,8 @@ describe('Canvas pointer gestures', () => {
     expect(f.intents.filter(intent => intent.kind === 'hover')).toEqual([
       { kind: 'hover', id: 'c1', edgeId: null },
     ]);
+    // 悬停在能拖动的卡上是张开的手，按下拖动后才握拳。
+    expect(f.cursor()).toBe('grab');
     window.dispatchEvent(new Event('blur'));
     expect(f.intents).toContainEqual({ kind: 'hover', id: null, edgeId: null });
     f.canvas.dispatchEvent(
@@ -325,8 +333,13 @@ describe('Canvas pointer gestures', () => {
     const f = fixture();
     f.pointer('pointermove', 60, 80);
     expect(f.intents).toContainEqual({ kind: 'hover', id: null, edgeId: 'e1' });
+    // 悬停的连线交给内核加深，光标换成可点选的手指。
+    expect(f.hoverEdge).toHaveBeenLastCalledWith('e1');
+    expect(f.cursor()).toBe('pointer');
     f.canvas.dispatchEvent(new MouseEvent('pointerleave'));
     expect(f.intents).toContainEqual({ kind: 'hover', id: null, edgeId: null });
+    expect(f.hoverEdge).toHaveBeenLastCalledWith(null);
+    expect(f.cursor()).toBeNull();
   });
   it('鼠标从卡片移到同级连线圆点或缩放热区时不清空悬停，避免四边中点反复闪烁', () => {
     const f = fixture();
