@@ -132,6 +132,32 @@ describe('frontend shared-component reuse gates', () => {
     }
   });
 
+  it('catches hand-built toolbar dropdown arrows but leaves navigation arrows and ToolbarMenuButton alone', async () => {
+    const toolbarVue = [
+      '<template>',
+      '  <ToolbarButton label="Zoom"><span>100%</span><ChevronIcon direction="down" /></ToolbarButton>',
+      '  <ToolbarButton label="Next"><ChevronIcon direction="right" /></ToolbarButton>',
+      '  <ToolbarButton label="Fold"><ChevronIcon :direction="open ? \'down\' : \'up\'" /></ToolbarButton>',
+      '  <ToolbarMenuButton label="Zoom" :options="[]"><span>100%</span></ToolbarMenuButton>',
+      '</template>',
+      '<script setup lang="ts">',
+      "import { ToolbarButton, ToolbarMenuButton } from '@linnya/renderer-ui';",
+      "import { ChevronIcon } from '@linnya/renderer-ui/icons';",
+      'const open = false;',
+      '</script>',
+      '',
+    ].join('\n');
+    for (const targetPath of [
+      'apps/renderer/domains/editor/ui/LegacyToolbarDropdown.vue',
+      'packages/plugins/canvas/src/renderer/ui/LegacyToolbarDropdown.vue',
+    ]) {
+      const messages = await lintVirtualFile(targetPath, toolbarVue);
+      const chevrons = messages.filter(m => m.ruleId === 'linnya-reuse/no-toolbar-menu-chevron');
+      expect(chevrons.map(m => m.line)).toEqual([2]);
+      expect(chevrons[0]?.message).toContain('ToolbarMenuButton');
+    }
+  });
+
   it.skipIf(!hasGitCommit('a650745ba^'))(
     'replays historical pre-fix suggestion menu implementations from git history and flags every bypass',
     async () => {
@@ -339,19 +365,25 @@ describe('frontend shared-component reuse gates', () => {
     // 先后冷启动真实的 ESLint 与 Stylelint 两个 CLI：单独跑约 1 秒，CI 上与几百个测试文件并行时超过过默认的 5 秒。
   }, 30_000);
 
-  it('allows no linnya-reuse suppression beyond the single legacy tippy consumer', () => {
+  it('allows linnya-reuse suppressions only for the frozen legacy stock', () => {
     const suppressions = JSON.parse(
       fs.readFileSync(path.join(repositoryRoot, 'eslint-suppressions.json'), 'utf8'),
     ) as Readonly<Record<string, Readonly<Record<string, { readonly count: number }>>>>;
-    const legacyTippyConsumer =
-      'apps/renderer/domains/conversation/features/reference-mention/extension/ConversationReferenceSuggestionExtension.ts';
+    // 每处存量的上限：只减不增。工具条下拉箭头是规则上线时编辑器与 Slides 的存量，
+    // 它们各自换用 ToolbarMenuButton 后条目被 prune，这里的对应行随之删除。
+    const frozen = new Map<string, number>([
+      ['apps/renderer/domains/conversation/features/reference-mention/extension/ConversationReferenceSuggestionExtension.ts linnya-reuse/no-tippy-import', 2],
+      ['apps/renderer/domains/editor/blocks/TableBlock/ui/FloatingToolbar/ToolbarDropdown.vue linnya-reuse/no-toolbar-menu-chevron', 1],
+      ['apps/renderer/domains/editor/features/floating-toolbar/ui/TextSelectionToolbar.vue linnya-reuse/no-toolbar-menu-chevron', 1],
+      ['apps/renderer/domains/editor/ui/EditorCommandBar.vue linnya-reuse/no-toolbar-menu-chevron', 3],
+      ['packages/plugins/slides/src/renderer/features/elementProperties/ui/ElementPropertyToolbar.vue linnya-reuse/no-toolbar-menu-chevron', 2],
+    ]);
 
-    // 只查“没有多出来的”：这处存量清掉、条目被 prune 之后，本测试照样通过。
+    // 只查“没有多出来的”：存量清掉、条目被 prune 之后，本测试照样通过。
     const unexpected = Object.entries(suppressions).flatMap(([file, rules]) =>
       Object.entries(rules)
         .filter(([ruleId]) => ruleId.startsWith('linnya-reuse/'))
-        .filter(([ruleId, { count }]) =>
-          !(file === legacyTippyConsumer && ruleId === 'linnya-reuse/no-tippy-import' && count <= 2))
+        .filter(([ruleId, { count }]) => count > (frozen.get(`${file} ${ruleId}`) ?? 0))
         .map(([ruleId, { count }]) => `${file} ${ruleId} ×${count}`));
 
     expect(unexpected).toEqual([]);

@@ -2,6 +2,11 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.25.0 - 2026-12-05
+
+- 新增 `ToolbarMenuButton`：工具条上的下拉按钮。`ToolbarButton` 触发，下拉箭头展开时与 `CustomSelect` 触发器同一动效转半圈；菜单移到 body，由 `useAnchoredPosition` 贴着按钮下方 4px 弹出，`align` 取 `start`／`end`，放不下时翻到上方并同步展开动效方向。`options` 给出动作菜单（`select` 事件交出选中值）；`panel` 插槽换成自绘面板时按对话框语义打开并先聚焦面板，插槽参数 `close` 关闭并还焦点。Esc 关闭并把焦点还给按钮；点外面、菜单以外的滚轮与窗口尺寸变化只关闭。`arrow: false` 不画箭头。新增类型 `ToolbarMenuButtonProps`、`ToolbarMenuAlign`。
+- 现有 `^3.0.0` 插件保持兼容，无需改动。
+
 ## 3.24.1 - 2026-12-04
 
 - `ImagePreviewModal` 的遮罩去掉 2px 的 `backdrop-filter` 模糊，只留 50% 黑的底色，与 `Modal` 一致。全窗背景模糊第一次出现时 Chromium 要新建模糊绘制管线，过渡会卡一下。打开、关闭与共享元素过渡不变。

@@ -51,6 +51,7 @@ export const rendererUiRuntimeEntries = Object.freeze([
     'ToolbarGroup',
     'ToolbarButton',
     'ToolbarColorButton',
+    'ToolbarMenuButton',
     'anchoredMotionDirection',
     'applyTextareaAutoResize',
     'createColorPickerOptions',

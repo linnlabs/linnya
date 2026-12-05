@@ -219,8 +219,8 @@ export type {
   UseAnchoredPositionOptions,
 } from './features/anchored-position';
 
-export { CommandBar, FloatingToolbar, ToolbarGroup, ToolbarButton, ToolbarColorButton } from './features/toolbars';
-export type { FloatingToolbarPosition, FloatingToolbarProps, ToolbarButtonProps, ToolbarColorButtonProps } from './features/toolbars';
+export { CommandBar, FloatingToolbar, ToolbarGroup, ToolbarButton, ToolbarColorButton, ToolbarMenuButton } from './features/toolbars';
+export type { FloatingToolbarPosition, FloatingToolbarProps, ToolbarButtonProps, ToolbarColorButtonProps, ToolbarMenuAlign, ToolbarMenuButtonProps } from './features/toolbars';
 export {
   createFrameBatch,
   createFrameLoop,

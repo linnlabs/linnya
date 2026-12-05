@@ -16,7 +16,7 @@ if (!coreRestrictedSyntaxRule) {
  * 每类绕行使用独立的 rule id，避免聚合规则（如 no-restricted-syntax）把不同语义混入同一个
  * eslint-suppressions.json 计数桶，也避免覆盖核心 no-restricted-imports 的进程边界检查。
  *
- * 第一天启用五条阻断规则；前两周仅报告的候选规则同样登记在本插件内，待双周审计验证误报率和组件出口后，
+ * 第一天启用五条阻断规则，此后按实际绕行补充（工具条下拉箭头）；前两周仅报告的候选规则同样登记在本插件内，待双周审计验证误报率和组件出口后，
  * 可直接移入 eslint.config.js 升级为阻断，无需重写选择器逻辑。
  */
 export const linnyaReusePlugin = Object.freeze({
@@ -31,6 +31,7 @@ export const linnyaReusePlugin = Object.freeze({
     'no-script-menu-roles': coreRestrictedSyntaxRule,
     'no-compute-anchored-position': coreRestrictedSyntaxRule,
     'no-native-select': vueRestrictedHtmlElementsRule,
+    'no-toolbar-menu-chevron': vueRestrictedSyntaxRule,
 
     // 观察期候选规则（仅在候选诊断或独立回归中按需启用，暂不进入 lint:code）
     'candidate-native-button': vueRestrictedHtmlElementsRule,
@@ -68,6 +69,11 @@ export const COMPUTE_ANCHORED_POSITION_MESSAGE = [
 
 export const NATIVE_SELECT_MESSAGE =
   '模板中禁止使用原生 <select>：请改用 @linnya/renderer-ui 的 CustomSelect。';
+
+export const TOOLBAR_MENU_CHEVRON_MESSAGE = [
+  '工具条按钮里不要手写向下箭头拼下拉：请改用 @linnya/renderer-ui 的 ToolbarMenuButton，',
+  '箭头展开时的旋转、菜单弹出位置与翻转、Esc 和点外面关闭都由它统一。',
+].join('');
 
 /**
  * 拦住一个模块的全部引入方式：静态导入（含 type-only）、再导出、动态 import()、require() 与 import = require()。
@@ -140,6 +146,15 @@ export const FRONTEND_BLOCKING_TEMPLATE_RULES = Object.freeze({
     {
       element: 'select',
       message: NATIVE_SELECT_MESSAGE,
+    },
+  ],
+  // 只认静态 direction="down"：左右箭头是“上一个 / 下一个”导航，按展开状态切换方向的是折叠开关，都不是下拉。
+  'linnya-reuse/no-toolbar-menu-chevron': [
+    'error',
+    {
+      selector:
+        "VElement[rawName=/^(ToolbarButton|ToolbarColorButton)$/] VElement[rawName='ChevronIcon'] > VStartTag > VAttribute[directive=false][key.name='direction'][value.value='down']",
+      message: TOOLBAR_MENU_CHEVRON_MESSAGE,
     },
   ],
 });

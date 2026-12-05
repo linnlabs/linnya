@@ -507,6 +507,11 @@
       "count": 1
     }
   },
+  "apps/renderer/domains/editor/blocks/TableBlock/ui/FloatingToolbar/ToolbarDropdown.vue": {
+    "linnya-reuse/no-toolbar-menu-chevron": {
+      "count": 1
+    }
+  },
   "apps/renderer/domains/editor/blocks/TableBlock/ui/TableSizeSelector.vue": {
     "no-restricted-globals": {
       "count": 1
@@ -964,6 +969,11 @@
       "count": 1
     }
   },
+  "apps/renderer/domains/editor/features/floating-toolbar/ui/TextSelectionToolbar.vue": {
+    "linnya-reuse/no-toolbar-menu-chevron": {
+      "count": 1
+    }
+  },
   "apps/renderer/domains/editor/features/outline/OutlineSidebar.vue": {
     "no-restricted-globals": {
       "count": 3
@@ -1046,6 +1056,11 @@
   "apps/renderer/domains/editor/shared/utils/blockRefSnapshotSync.ts": {
     "no-restricted-globals": {
       "count": 1
+    }
+  },
+  "apps/renderer/domains/editor/ui/EditorCommandBar.vue": {
+    "linnya-reuse/no-toolbar-menu-chevron": {
+      "count": 3
     }
   },
   "apps/renderer/domains/editor/ui/EditorContent.vue": {
@@ -1278,6 +1293,11 @@
   "packages/plugins/slides/src/renderer/features/elementProperties/orchestration/useCustomColorSubmenu.ts": {
     "no-restricted-globals": {
       "count": 1
+    }
+  },
+  "packages/plugins/slides/src/renderer/features/elementProperties/ui/ElementPropertyToolbar.vue": {
+    "linnya-reuse/no-toolbar-menu-chevron": {
+      "count": 2
     }
   },
   "packages/plugins/slides/src/renderer/features/konvaPreview/orchestration/useKonvaRasterScale.ts": {

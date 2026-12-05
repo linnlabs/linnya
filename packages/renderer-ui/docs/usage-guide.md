@@ -76,7 +76,7 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 | 组件家族 | 公开入口 | 可识别的绕行写法 | 合法原生或业务自管用法 | 检查与门禁 |
 |---|---|---|---|---|
 | 按钮与动作组 | `BaseButton`、`IconButton`（配合 `resolveIconButtonElement`）、`ActionButtons`、`ScrollToBottomButton` | 在普通操作按钮、纯图标按钮或弹窗确认组上手写 `<button>` 并自配 hover/圆角/禁用样式 | 整行或整块无按钮视觉的可交互热区（任务行、折叠行、标签页本体、表格结构热区），须满足焦点环与键盘可达 | 候选清单统计全仓及新增 `.vue` 的原生 `<button>` 与共享按钮成对计数及净增 |
-| 工具条与紧凑控件 | `CommandBar`、`FloatingToolbar`、`ToolbarGroup`、`ToolbarButton`、`ToolbarColorButton` | 手写浮动格式条外壳、自绘组间 `1×16px` 分隔线或重复拼字色/背景色条按钮 | 编辑器选区保护（`mousedown` 策略）、画布坐标系锚点换算与业务命令分发归各自业务 owner | 组件边界门禁与样式刻度棘轮（`--shadow-command-bar`、间距与颜色 token） |
+| 工具条与紧凑控件 | `CommandBar`、`FloatingToolbar`、`ToolbarGroup`、`ToolbarButton`、`ToolbarColorButton`、`ToolbarMenuButton` | 手写浮动格式条外壳、自绘组间 `1×16px` 分隔线或重复拼字色/背景色条按钮；在 `ToolbarButton` 里放向下箭头再自己 Teleport 一个 `CustomSelect` 拼下拉 | 编辑器选区保护（`mousedown` 策略）、画布坐标系锚点换算与业务命令分发归各自业务 owner | 组件边界门禁与样式刻度棘轮（`--shadow-command-bar`、间距与颜色 token） |
 | 单行与多行文本输入 | `CustomTextInput`、`InlineTextInput`、`SecretInput`、`CustomTextarea`、`CharacterCount`（辅助增高 `applyTextareaAutoResize`） | 手写文本 `<input>`、密码显隐框、就地重命名框或带边框 `<textarea>` 及监听高度计算 | `<input type="file">` 文件选择、`<input type="hidden">` 隐藏表单域、编辑器或特殊排版容器内确需裸 `<textarea>`（须复用 `applyTextareaAutoResize`） | 候选清单排除 `file`/`hidden` 后统计原生 `<input>` 与 `<textarea>` 净增及成对计数 |
 | 数值与布尔选择控件 | `CustomNumberInput`、`CustomSlider`、`CustomCheckbox`、`CustomRadio`、`Switch` | 手写数值步进框、`type="range"` 滑块轨道进度或用 `div` + `role="checkbox\|radio\|switch"` 拼开关 | 画布/图表内部连续拖拽手势（非表单受控数值）归各自交互内核 | 候选清单统计静态 `role="switch\|checkbox\|radio"` 与原生输入净增 |
 | 下拉菜单、列表与面板容器 | `CustomSelect`、`BaseDropdown`、`DropdownPanel`、`TextPopover`、`DROPDOWN_SURFACE_CLASSES`；编辑器光标建议菜单配合 [`SuggestionPopup`](../../../apps/renderer/domains/editor/shared/suggestion-popup/ui/SuggestionPopup.vue) | 模板里写原生 `<select>`；脚本里用 `document.createElement` + `setAttribute('role', 'listbox'\|'option'\|'menu'\|'menuitem')` 或 `.role = ...` 手写菜单；外壳重复叠加入场 `@keyframes` | 非列表复杂业务表单放在 `BaseDropdown` + `DropdownPanel` 插槽内；ProseMirror 文档节点本体使用 `role="link"` 等非菜单语义 | **阻断**：`linnya-reuse/no-native-select`、`linnya-reuse/no-script-menu-roles`；候选清单跟踪静态 `role="menu\|listbox\|option\|menuitem"` 与新增 `@keyframes` |
@@ -89,12 +89,13 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 
 ### 阻断规则与候选清单命令
 
-1. **第一天直接阻断的五条 ESLint 规则**（作用于 `apps/renderer/**` 与 `packages/plugins/*/src/renderer/**` 生产源码，测试夹具除外）：
+1. **直接阻断的六条 ESLint 规则**（作用于 `apps/renderer/**` 与 `packages/plugins/*/src/renderer/**` 生产源码，测试夹具除外）：
    - `linnya-reuse/no-tippy-import`：禁止导入 `tippy.js`（历史存量仅 `ConversationReferenceSuggestionExtension.ts` 1 个文件冻结在 `eslint-suppressions.json`）。
    - `linnya-reuse/no-floating-ui-import`：禁止在 `@linnya/renderer-ui` 之外导入 `@floating-ui/*`（仅豁免上述两处非标准锚定场景）。
    - `linnya-reuse/no-script-menu-roles`：禁止脚本通过 `setAttribute('role', ...)` 或 `.role = ...` 手写 `listbox`、`option`、`menu`、`menuitem`。
    - `linnya-reuse/no-compute-anchored-position`：禁止在 `@linnya/renderer-ui` 之外导入或调用底层 `computeAnchoredPosition`。
    - `linnya-reuse/no-native-select`：禁止 Vue `<template>` 中使用原生 `<select>`。
+   - `linnya-reuse/no-toolbar-menu-chevron`：禁止在 `ToolbarButton` / `ToolbarColorButton` 里写静态向下的 `ChevronIcon` 拼下拉，改用 `ToolbarMenuButton`（编辑器与 Slides 的存量冻结在 `eslint-suppressions.json`）。
 2. **插件样式统一检查**：`pnpm run lint:style` 同时检查 `apps/renderer/**/*.{css,vue}` 与 `packages/plugins/*/src/renderer/**/*.{css,vue}`。
 3. **只读候选清单诊断**：运行 `pnpm run diagnostic:reuse-candidates <baseRev> <headRev>`（可加 `--json`），按两个 Git 提交对比输出全仓及新增 `.vue` 的原生控件与共享组件成对计数，以及改动文件中净增的原生控件、静态 ARIA 角色、`Teleport`、视口尺寸读取、全局输入监听、内联 `<svg>` 与 `@keyframes`。
 
@@ -647,9 +648,11 @@ import type { ModalProps, ModalScrollMode, ModalSlots } from '@linnya/renderer-u
 事件、class、style、aria/data 属性透传到根元素；原生输入保留默认聚焦和键盘行为。文本编辑器若需防止按钮按下破坏选区，在自己的消费端设置 mousedown 策略，不要让所有业务共用一次 preventDefault。位置更新、outside click 和业务状态由调用方拥有。
 
 
-## ToolbarButton、ToolbarColorButton 与 DropdownPanel
+## ToolbarButton、ToolbarColorButton、ToolbarMenuButton 与 DropdownPanel
 
 紧凑工具条按钮使用 ToolbarButton，label 同时提供提示与可访问名称；active 表达展开或格式状态，disabled 使用原生禁用语义。颜色入口使用 ToolbarColorButton 的 kind（text/background）、color 和 expanded。color 是调用方解析后的 CSS 值，文字色固定复用 A 标识、背景/填充复用 EditIcon 标识；无需再在业务中拼 SVG、字母和色条。
+
+工具条上点开一个菜单或面板的按钮用 ToolbarMenuButton：默认插槽放按钮内容（图标、当前倍率等），options 给动作菜单，select 事件拿到选中值；要放色板这类自绘内容时改用 panel 插槽，插槽参数 close 用于选完后关闭。tooltip 只在悬停提示要与 label 不同（附带快捷键）时给；align 为 end 时菜单右沿对齐按钮，用于工具条最右侧的“更多”；arrow 为 false 时不画箭头。弹出位置、翻转、箭头动效、Esc 与点外面关闭都在组件里，业务只处理选中后的命令。画布的顶部命令条、选中浮条、连线工具条与缩放栏是首个消费者；编辑器与 Slides 的手拼下拉随后换用。
 
 非列表内容组合 BaseDropdown 和 DropdownPanel。BaseDropdown 持有原有开关、外部点击和 Escape 规则；受控消费者使用 manualMode/isOpen 和 open/close 事件。通过公开 DropdownActions 调用 open(event) 记录真正的触发器，closeAndFocus() 用于 Apply 或内层 Escape，close() 用于不搬移焦点的关闭。面板打开时是否保持编辑器选区或聚焦输入由消费端决定。
 
