@@ -66,11 +66,6 @@ function findTextEntryOutsideEditor(editor) {
 
 const NON_TEXT_INPUT_TYPES = new Set(['button', 'checkbox', 'radio', 'range', 'color', 'file', 'submit', 'reset', 'image'])
 
-function isFocusLost() {
-  const active = document.activeElement
-  return !active || active === document.body || active === document.documentElement
-}
-
 export function scheduleInitialEditorFocus({ editor, onComplete }) {
   return setTimeout(() => {
     try {
@@ -79,12 +74,10 @@ export function scheduleInitialEditorFocus({ editor, onComplete }) {
         focusFirstEditableBlock(editor)
         return
       }
-      // 等那个输入框交出焦点：焦点随之丢到页面上（改名提交后输入框被撤下）时再补做初始聚焦，
-      // 用户点去了别处就不动。
-      textEntry.addEventListener('focusout', () => {
-        setTimeout(() => {
-          if (isFocusLost()) focusFirstEditableBlock(editor)
-        }, 0)
+      // 等那个输入框交出焦点：relatedTarget 为空表示焦点没有交给任何元素（改名提交后输入框被撤下），
+      // 这时补做初始聚焦；用户点去了别的输入框或按钮就不动。
+      textEntry.addEventListener('focusout', event => {
+        if (event.relatedTarget === null) focusFirstEditableBlock(editor)
       }, { once: true })
     } finally {
       onComplete?.()

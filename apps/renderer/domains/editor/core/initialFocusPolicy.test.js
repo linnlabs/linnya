@@ -146,7 +146,6 @@ describe('initialFocusPolicy', () => {
 
     // 回车提交后改名框被撤下，焦点落到页面上：这时补做初始聚焦。
     renameInput.blur()
-    vi.advanceTimersByTime(0)
     expect(calls.focus).toBe(1)
     expect(calls.setTextSelection).toEqual([2])
 
@@ -167,7 +166,6 @@ describe('initialFocusPolicy', () => {
     scheduleInitialEditorFocus({ editor })
     vi.advanceTimersByTime(INITIAL_EDITOR_FOCUS_DELAY_MS)
     searchBox.focus()
-    vi.advanceTimersByTime(0)
     expect(calls.focus).toBe(0)
 
     renameInput.remove(); searchBox.remove(); editor.view.dom.remove()
