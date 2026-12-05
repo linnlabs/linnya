@@ -91,6 +91,7 @@
       @create-text="run(() => surface?.createText())"
       @add-document="run(() => creation?.showDocuments())"
       @add-image="imagePicker?.click()"
+      @new-section="run(() => surface?.sections.createCentered(surface.centerPoint()))"
       @search="search?.state.show()"
     >
       <template #layout>

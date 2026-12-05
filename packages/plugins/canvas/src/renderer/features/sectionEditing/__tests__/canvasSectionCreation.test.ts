@@ -65,4 +65,15 @@ it('在空白处新建分区：按默认尺寸落在给定位置，不带成员�
   ]);
   expect(select).toHaveBeenCalledExactlyOnceWith([sectionId]);
   expect(editing.state.draft.value).toEqual({ id: sectionId, value: '' });
+
+  // 工具条新建没有点击位置：分区中心落在视口中心。
+  await editing.createCentered({ x: 1000, y: 600 });
+  expect(commit).toHaveBeenLastCalledWith([
+    expect.objectContaining({
+      op: 'addSection',
+      x: 1000 - CANVAS_SECTION_DEFAULT_WIDTH / 2,
+      y: 600 - CANVAS_SECTION_DEFAULT_HEIGHT / 2,
+      members: [],
+    }),
+  ]);
 });

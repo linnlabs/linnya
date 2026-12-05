@@ -27,6 +27,24 @@ export function createCanvasSectionEditing(options: {
     const section = find(id);
     if (section && !section.locked) state.begin(id, section.data.title);
   };
+  /** 在空白处新建一个空分区：左上角落在给定位置，随后选中它并直接进入标题编辑。 */
+  const create = async (point: CanvasPoint) => {
+    const result = await options.session.commit([
+      {
+        op: 'addSection',
+        ref: '$section',
+        title: '',
+        x: point.x,
+        y: point.y,
+        width: CANVAS_SECTION_DEFAULT_WIDTH,
+        height: CANVAS_SECTION_DEFAULT_HEIGHT,
+        members: [],
+      },
+    ]);
+    const id = CanvasCardIdSchema.parse(result.refs.$section);
+    await options.select([id]);
+    begin(id);
+  };
   return {
     state,
     begin,
@@ -49,24 +67,16 @@ export function createCanvasSectionEditing(options: {
       ]);
     },
     cancel: () => state.end(),
-    /** 在空白处新建一个空分区：左上角落在给定位置，随后选中它并直接进入标题编辑。 */
-    async create(point: CanvasPoint) {
-      const result = await options.session.commit([
-        {
-          op: 'addSection',
-          ref: '$section',
-          title: '',
-          x: point.x,
-          y: point.y,
-          width: CANVAS_SECTION_DEFAULT_WIDTH,
-          height: CANVAS_SECTION_DEFAULT_HEIGHT,
-          members: [],
-        },
-      ]);
-      const id = CanvasCardIdSchema.parse(result.refs.$section);
-      await options.select([id]);
-      begin(id);
-    },
+    create,
+    /**
+     * 工具条“新建分区”：没有点击位置，分区中心落在视口中心，和工具条新建文字卡一样放在视野正中。
+     * 右键菜单有点击位置，仍用 create 把左上角放在点击处。
+     */
+    createCentered: (center: CanvasPoint) =>
+      create({
+        x: center.x - CANVAS_SECTION_DEFAULT_WIDTH / 2,
+        y: center.y - CANVAS_SECTION_DEFAULT_HEIGHT / 2,
+      }),
     /** 把选中的卡放进一个新分区：分区围着它们建，随后直接进入标题编辑。 */
     async group(ids: readonly CanvasCardId[]) {
       const members = elements().filter(

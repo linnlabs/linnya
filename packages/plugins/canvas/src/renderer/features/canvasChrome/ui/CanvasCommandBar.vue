@@ -50,6 +50,14 @@
         >
           <ImageIcon />
         </ToolbarButton>
+        <ToolbarButton
+          class="canvas-toolbar-button"
+          :label="t('canvas.command.newSection')"
+          :disabled="readonly"
+          @click="emit('newSection')"
+        >
+          <SectionIcon />
+        </ToolbarButton>
       </ToolbarGroup>
       <ToolbarGroup>
         <ToolbarButton
@@ -86,11 +94,13 @@ import {
   UndoIcon,
 } from '@linnya/renderer-ui/icons';
 
+import SectionIcon from '../../../icon/SectionIcon.vue';
 import { canvasText as t } from '../../localization';
 import { useCanvasSaveStatus } from '../orchestration/useCanvasSaveStatus';
 
 /**
  * 画布顶部命令条，与 Slides 编辑命令条同一组织：撤销重做、插入、画布命令，末尾是保存状态。
+ * 插入组与空白处右键菜单的四项一一对应（文字、文档、图片、分区）。
  * 缩放与 Slides 一样不在顶部，见 CanvasZoomControls。只发出命令，执行与错误归页面编排。
  */
 const props = withDefaults(
@@ -110,6 +120,7 @@ const emit = defineEmits<{
   createText: [];
   addDocument: [];
   addImage: [];
+  newSection: [];
   search: [];
 }>();
 defineSlots<{ layout(): unknown }>();
