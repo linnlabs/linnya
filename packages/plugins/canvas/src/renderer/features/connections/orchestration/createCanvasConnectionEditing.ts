@@ -31,7 +31,9 @@ export function createCanvasConnectionEditing(
     id =>
       session.state.snapshot.value?.elements.find(
         (element): element is CanvasEdge => element.type === 'edge' && element.id === id
-      ) ?? null
+      ) ?? null,
+    undefined,
+    () => kernel.readCamera().zoom
   );
   async function patch(edge: CanvasEdge, value: CanvasPatch) {
     if (edge.locked && value.locked !== false)

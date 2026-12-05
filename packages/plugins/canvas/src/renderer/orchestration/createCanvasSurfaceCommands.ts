@@ -84,6 +84,7 @@ export function createCanvasSurfaceCommands({
     select,
     fit,
     zoom,
+    goBack: viewport.goBack,
     move: movement.move,
     navigation: createCanvasKeyboardNavigation({
       elements: () => session.state.snapshot.value?.elements ?? [],

@@ -5,8 +5,15 @@
       :key="`${anchor.cardId}-${anchor.side}`"
       type="button"
       class="canvas-connection-anchor"
+      :class="{
+        'is-snap-target':
+          preview?.snapped &&
+          preview.targetId === anchor.cardId &&
+          preview.targetSide === anchor.side,
+      }"
       :style="pointStyle(anchor)"
       :aria-label="t('canvas.connection.startFromSide', { side: t(`canvas.side.${anchor.side}`) })"
+      :data-linnya-tooltip="t('canvas.connection.anchorTip')"
       @pointerdown.stop.prevent="
         editing.start({
           kind: 'create',
@@ -42,17 +49,31 @@
           :dashed="edge.linePattern === 'dashed'"
         />
       </CanvasToolbarMenu>
-      <CanvasToolbarMenu
+      <CanvasColorPicker
         :label="t('canvas.connection.colorMenu')"
-        :options="colorOptions"
+        :colors="paletteColors"
         :model-value="edge.color"
         :disabled="edge.locked"
-        :show-selected-checkmark="true"
-        min-width="140px"
         @select="setColor"
+      />
+    </ToolbarGroup>
+    <ToolbarGroup>
+      <ToolbarButton
+        class="canvas-toolbar-button"
+        :label="t('canvas.connection.jumpFrom')"
+        :data-linnya-tooltip="t('canvas.connection.jumpFrom')"
+        @click="emit('locate', 'from')"
       >
-        <CanvasColorSwatch :color="edge.color" />
-      </CanvasToolbarMenu>
+        <ChevronIcon direction="left" />
+      </ToolbarButton>
+      <ToolbarButton
+        class="canvas-toolbar-button"
+        :label="t('canvas.connection.jumpTo')"
+        :data-linnya-tooltip="t('canvas.connection.jumpTo')"
+        @click="emit('locate', 'to')"
+      >
+        <ChevronIcon direction="right" />
+      </ToolbarButton>
     </ToolbarGroup>
     <ToolbarGroup>
       <ToolbarButton
@@ -130,7 +151,20 @@
     />
   </template>
   <svg v-if="preview" class="canvas-connection-preview" aria-hidden="true">
-    <line :x1="preview.from.x" :y1="preview.from.y" :x2="preview.to.x" :y2="preview.to.y" />
+    <line
+      :class="{ 'is-snapped': preview.snapped }"
+      :x1="preview.from.x"
+      :y1="preview.from.y"
+      :x2="preview.to.x"
+      :y2="preview.to.y"
+    />
+    <circle
+      v-if="preview.snapped"
+      class="canvas-connection-landing-dot"
+      :cx="preview.to.x"
+      :cy="preview.to.y"
+      r="4.5"
+    />
   </svg>
 </template>
 <script setup lang="ts">
@@ -142,12 +176,11 @@ import {
   ToolbarGroup,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
-import { DeleteIcon, MoreIcon, TagIcon } from '@linnya/renderer-ui/icons';
+import { ChevronIcon, DeleteIcon, MoreIcon, TagIcon } from '@linnya/renderer-ui/icons';
 import {
-  CanvasColorSwatch,
+  CanvasColorPicker,
   CanvasToolbarMenu,
   canvasColorPalette,
-  canvasColorSwatchOptions,
   canvasMenuIcons,
 } from '../../canvasChrome';
 import { canvasText as t } from '../../localization';
@@ -239,7 +272,15 @@ const barPosition = computed(() => {
 });
 const preview = computed(() => {
   const value = props.editing.state.preview.value;
-  return value ? { from: project(value.from), to: project(value.to) } : null;
+  return value
+    ? {
+        from: project(value.from),
+        to: project(value.to),
+        snapped: Boolean(value.snapped),
+        targetId: value.target?.id ?? null,
+        targetSide: value.targetSide ?? null,
+      }
+    : null;
 });
 const styleGroups = () =>
   [
@@ -283,7 +324,7 @@ const styleOptions = computed<readonly CustomSelectOption<string>[]>(() => {
     })),
   ]);
 });
-const colorOptions = computed(() => canvasColorSwatchOptions(canvasColorPalette()));
+const paletteColors = computed(() => canvasColorPalette());
 const patch = (value: Parameters<typeof props.editing.patch>[1]) =>
   props.run(async () => {
     const current = edge.value;

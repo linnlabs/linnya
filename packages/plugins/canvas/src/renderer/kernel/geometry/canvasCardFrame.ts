@@ -8,14 +8,13 @@ export type CanvasCardMaterial = CanvasAppearance['material'];
  */
 export const CANVAS_CARD_PAPER_INSET = 3;
 export const CANVAS_CARD_CORNER_RADIUS = {
-  paper: 2,
-  card: 6,
+  paper: 0,
+  card: 8,
 } as const satisfies Readonly<Record<CanvasCardMaterial, number>>;
 
 /**
- * 选中描边，向外画在以 inset 内缩、radius 为圆角的圆角矩形上；inset、radius 为世界坐标，width 为屏幕 CSS px。
- * 纸：离开纸边、压在几何矩形边上的一道细线，与纸面同心。
- * 卡：主题色细线贴住卡边。只有这一道线，不加光晕或投影：选中是状态，不是把卡抬起来。
+ * 选中描边，向外画在以 inset 内缩、radius 为圆角的矩形上；inset、radius 为世界坐标，width 为屏幕 CSS px。
+ * 直角（paper）与圆角（card）共用同一套贴边细线、投影与发丝边框，仅四角曲率不同（0px vs 8px）。
  */
 export interface CanvasSelectionOutline {
   readonly inset: number;
@@ -24,14 +23,14 @@ export interface CanvasSelectionOutline {
 }
 export const CANVAS_SELECTION_OUTLINE = {
   paper: {
-    inset: 0,
-    radius: CANVAS_CARD_CORNER_RADIUS.paper + CANVAS_CARD_PAPER_INSET,
+    inset: CANVAS_CARD_PAPER_INSET,
+    radius: CANVAS_CARD_CORNER_RADIUS.paper,
     width: 1.5,
   },
   card: {
     inset: CANVAS_CARD_PAPER_INSET,
     radius: CANVAS_CARD_CORNER_RADIUS.card,
-    width: 1,
+    width: 1.5,
   },
 } as const satisfies Readonly<Record<CanvasCardMaterial, CanvasSelectionOutline>>;
 

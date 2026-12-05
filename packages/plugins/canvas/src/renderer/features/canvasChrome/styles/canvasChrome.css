@@ -27,16 +27,6 @@
 .canvas-command-bar {
   pointer-events: auto;
 }
-/* 窄画布：先把“已保存”收成对勾（读屏仍读到文字）。 */
-@container (max-width: 360px) {
-  .canvas-save-status.is-saved .canvas-save-status-text {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-}
 /* 选区浮条沿用平台 FloatingToolbar 的外观，与 Slides 元素属性浮条一致。 */
 .canvas-selection-bar {
   transform: translateX(-50%);
@@ -112,7 +102,44 @@
   width: 14px;
   height: 14px;
   border: 1px solid;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-full);
+}
+.canvas-color-popover {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow-floating-panel);
+  border: 1px solid var(--color-border-subtle);
+}
+.canvas-color-dot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1.5px solid;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  transition:
+    transform var(--duration-micro) var(--ease-standard),
+    box-shadow var(--duration-micro) var(--ease-standard);
+}
+.canvas-color-dot:hover,
+.canvas-color-dot:focus-visible {
+  transform: scale(1.14);
+  outline: none;
+}
+/* 选中态取自 menuitemradio 的 aria-checked，不另挂状态类名。 */
+.canvas-color-dot[aria-checked='true'] {
+  box-shadow:
+    0 0 0 2px var(--color-bg-elevated),
+    0 0 0 3.5px var(--color-accent);
 }
 
 /* 浮层面板：平台浮层表面，不另画闭合边框以外的分区框。 */

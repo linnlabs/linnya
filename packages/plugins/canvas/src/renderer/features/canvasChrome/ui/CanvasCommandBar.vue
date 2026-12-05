@@ -63,16 +63,13 @@
         <slot name="layout" />
       </ToolbarGroup>
       <span
-        v-if="!readonly"
+        v-if="!readonly && saveStatus !== 'saved'"
         class="canvas-save-status"
         :class="`is-${saveStatus}`"
         role="status"
         aria-live="polite"
       >
-        <CheckmarkIcon v-if="saveStatus === 'saved'" class="canvas-save-status-icon" /><span
-          class="canvas-save-status-text"
-          >{{ t(`canvas.save.${saveStatus}`) }}</span
-        >
+        <span class="canvas-save-status-text">{{ t(`canvas.save.${saveStatus}`) }}</span>
       </span>
     </CommandBar>
   </div>
@@ -81,7 +78,6 @@
 import { CommandBar, ToolbarButton, ToolbarGroup } from '@linnya/renderer-ui';
 import { toRef } from 'vue';
 import {
-  CheckmarkIcon,
   DocumentAddIcon,
   ImageIcon,
   RedoIcon,

@@ -5,6 +5,7 @@ export { default as CanvasStatusArea } from './ui/CanvasStatusArea.vue';
 export { default as CanvasZoomControls } from './ui/CanvasZoomControls.vue';
 export type { CanvasStatusItem, CanvasStatusAction } from './definitions/canvasStatus';
 export { default as CanvasColorSwatch } from './ui/CanvasColorSwatch.vue';
+export { default as CanvasColorPicker } from './ui/CanvasColorPicker.vue';
 export {
   canvasColorSwatchOptions,
   canvasChromeColorChoices,

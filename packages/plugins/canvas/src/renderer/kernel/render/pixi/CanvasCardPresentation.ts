@@ -3,6 +3,7 @@ import {
   CANVAS_CARD_BACKGROUND_SLICE,
   CANVAS_CARD_SHADOW_BLEED,
   CANVAS_CARD_SHADOW_SLICE,
+  CANVAS_SECTION_BACKGROUND_SLICE,
 } from './createCanvasCardBackground';
 import {
   CANVAS_SECTION_HEADER,
@@ -62,18 +63,36 @@ export class CanvasCardPresentation {
       index.set(layer, next + 1);
     }
   }
-  /** 分区只画染纸底和标题：没有投影、正文位图或图片裁切。 */
+  /** 分区：圆角染纸底 + 独立发丝描边 + 清晰标题。 */
   private updateSectionView(view: CanvasCardView): void {
-    const { card, shadow, background, body, label, container } = view;
+    const { card, shadow, background, border, body, label, container } = view;
+    const appearance = this.options.context.readAppearance();
     container.visible = this.exposedIds.has(card.id);
     background.texture = this.options.backgrounds.section;
+    background.leftWidth =
+      background.rightWidth =
+      background.topHeight =
+      background.bottomHeight =
+        CANVAS_SECTION_BACKGROUND_SLICE;
     background.width = card.width;
     background.height = card.height;
+    border.visible = true;
+    border.texture = appearance.dark
+      ? this.options.backgrounds.sectionBorderDark
+      : this.options.backgrounds.sectionBorderLight;
+    border.leftWidth =
+      border.rightWidth =
+      border.topHeight =
+      border.bottomHeight =
+        CANVAS_SECTION_BACKGROUND_SLICE;
+    border.width = card.width;
+    border.height = card.height;
     shadow.visible = false;
     body.visible = false;
     const palette = readCanvasSectionPalette(
       card.color,
-      this.options.context.readAppearance().dark
+      appearance.dark,
+      Boolean(appearance.moonBlue)
     );
     background.tint = palette.fill;
     label.tint = palette.title;
@@ -86,26 +105,54 @@ export class CanvasCardPresentation {
     this.options.applyMotion(view);
   }
 
+  private syncCardSurface(
+    view: CanvasCardView,
+    activeRect: Pick<CanvasRectangle, 'width' | 'height'>,
+    material: 'paper' | 'card',
+    dark: boolean
+  ): void {
+    const { shadow, background, border } = view;
+    const bg = this.options.backgrounds;
+    background.texture = bg[material];
+    background.width = activeRect.width;
+    background.height = activeRect.height;
+    border.visible = true;
+    border.texture =
+      material === 'card'
+        ? dark
+          ? bg.cardBorderDark
+          : bg.cardBorderLight
+        : dark
+          ? bg.paperBorderDark
+          : bg.paperBorderLight;
+    border.width = activeRect.width;
+    border.height = activeRect.height;
+    shadow.visible = true;
+    shadow.texture =
+      material === 'card'
+        ? dark
+          ? bg.shadowDark
+          : bg.shadow
+        : dark
+          ? bg.paperShadowDark
+          : bg.paperShadow;
+    shadow.width = activeRect.width + CANVAS_CARD_SHADOW_BLEED * 2;
+    shadow.height = activeRect.height + CANVAS_CARD_SHADOW_BLEED * 2;
+    fitCanvasPaperClip(view, material);
+  }
+
   updateView(view: CanvasCardView): void {
     if (view.card.type === 'section') {
       this.updateSectionView(view);
       return;
     }
-    const { card, shadow, background, body, label, container } = view;
+    const { card, background, body, label, container } = view;
     const wasVisible = container.visible && body.visible;
     container.visible = this.exposedIds.has(card.id);
-    const material = this.options.context.readAppearance().material;
+    const appearance = this.options.context.readAppearance();
     const activeRect = this.editingFrame?.id === card.id ? this.editingFrame.rectangle : card;
-    background.texture = this.options.backgrounds[material];
-    background.width = activeRect.width;
-    background.height = activeRect.height;
-    shadow.visible = material === 'card';
-    fitCanvasPaperClip(view, material);
-    if (shadow.visible) {
-      shadow.width = activeRect.width + CANVAS_CARD_SHADOW_BLEED * 2;
-      shadow.height = activeRect.height + CANVAS_CARD_SHADOW_BLEED * 2;
-    }
-    const palette = readCanvasCardPalette(card.color, this.options.context.readAppearance().dark);
+    this.syncCardSurface(view, activeRect, appearance.material, appearance.dark);
+    const palette = readCanvasCardPalette(card.color, appearance.dark);
     background.tint = palette.paper;
     // 近景身份牌必须复用纹理；连续缩放不能每个事件重新生成几百张文字纹理。
     // 字形始终烘为白色，纸色/主题通过GPU tint改变深墨；否则500次染纸会重建500张字形纹理。
@@ -113,7 +160,7 @@ export class CanvasCardPresentation {
     const overview =
       !this.keepsThumbnail(card) &&
       this.options.context.readCamera().zoom < 0.3 &&
-      this.options.context.readAppearance().overview === 'titles';
+      appearance.overview === 'titles';
     label.visible = this.identityVisible(card);
     body.visible = !overview && this.options.bitmaps.has(card.id);
     if (this.options.context.readEditingCard() === card.id) body.visible = false;
@@ -254,16 +301,25 @@ export class CanvasCardPresentation {
       topHeight: CANVAS_CARD_BACKGROUND_SLICE,
       bottomHeight: CANVAS_CARD_BACKGROUND_SLICE,
     });
+    const border = new NineSliceSprite({
+      texture: this.options.backgrounds.cardBorderLight,
+      leftWidth: CANVAS_CARD_BACKGROUND_SLICE,
+      rightWidth: CANVAS_CARD_BACKGROUND_SLICE,
+      topHeight: CANVAS_CARD_BACKGROUND_SLICE,
+      bottomHeight: CANVAS_CARD_BACKGROUND_SLICE,
+    });
+    border.visible = false;
     const body = new Container();
     body.visible = false;
     const label = this.options.identities.create(this.identityTitle(card));
-    container.addChild(shadow, background, body, label);
+    container.addChild(shadow, background, body, border, label);
     (card.type === 'section' ? this.options.sectionLayer : this.options.layer).addChild(container);
     const view: CanvasCardView = {
       card,
       container,
       shadow,
       background,
+      border,
       body,
       label,
       visibleAfterRender: this.options.context.readRenders(),
@@ -523,9 +579,22 @@ export class CanvasCardPresentation {
     this.identityTitles.clear();
   }
   destroyBackgrounds(): void {
-    this.options.backgrounds.section.destroy(true);
-    this.options.backgrounds.paper.destroy(true);
-    this.options.backgrounds.card.destroy(true);
-    this.options.backgrounds.shadow.destroy(true);
+    const bg = this.options.backgrounds;
+    for (const texture of [
+      bg.section,
+      bg.sectionBorderLight,
+      bg.sectionBorderDark,
+      bg.paper,
+      bg.paperBorderLight,
+      bg.paperBorderDark,
+      bg.paperShadow,
+      bg.paperShadowDark,
+      bg.card,
+      bg.cardBorderLight,
+      bg.cardBorderDark,
+      bg.shadow,
+      bg.shadowDark,
+    ])
+      texture.destroy(true);
   }
 }

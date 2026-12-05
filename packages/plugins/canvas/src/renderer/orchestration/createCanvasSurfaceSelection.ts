@@ -35,6 +35,7 @@ export function createCanvasSurfaceSelection({
     },
     prepare: id => raster.prepareEditing(id),
     openText: (id, signal) => editor.open(id, undefined, signal),
+    openLockedText: ports.openLockedText,
     openMedia: card => ports.openCard?.(card),
     openSection: id => sections.begin(id),
     opened: ports.cardOpened,
@@ -75,7 +76,8 @@ export function createCanvasSurfaceSelection({
     },
     report,
     readDisplayVersion: () => state.displayVersion.value,
-    readAnchorInset: zoom => canvasSelectionOutlineCenter(base.readAppearance().material, zoom),
+    readAnchorInset: zoom =>
+      canvasSelectionOutlineCenter(base.readAppearance().material, zoom) - 10 / zoom,
   });
   const actions = createCanvasElementActions(session, { read: () => selection.ids.value, select });
   const sections = createCanvasSectionEditing({

@@ -236,7 +236,7 @@ async function run() {
       const ghostPreservation = preservedText / crossedText;
       const imageHeight = dom.getSize().height;
       const textOracle = evaluateVisualTextOracle({ reference: visualImageFromBgra(a, width, imageHeight), raster: visualImageFromBgra(b, width, imageHeight),
-        pixi: visualImageFromBgra(c, width, imageHeight), layout: state.textLayout });
+        pixi: visualImageFromBgra(c, width, imageHeight), layout: state.textLayout, ghostY: state.ghostY });
       const bitmapGhost = readBitmapGhostPreservation(visualImageFromBgra(b, width, imageHeight), visualImageFromBgra(c, width, imageHeight),
         { theme: theme === 'light' ? 'light' : 'dark', dpr: state.dpr, ghostY: state.ghostY });
       const qualifiedEnvironment = visualTextEnvironment(state.textLayout.reference) === negativeQualification.referenceEnvironment;
@@ -310,9 +310,12 @@ async function run() {
     const chosenMap = (await recordCanvasVisualFrame({ ...selectedMap, data: selectedMap.selected }, output, 'selected-map-chosen', softwareProfile)).pixels;
     const expectedMap = (await recordCanvasVisualFrame({ ...selectedMap, data: selectedMap.reference }, output, 'selected-map-reference', softwareProfile)).pixels; let selectedInk = 0, selectedIntersection = 0, selectedUnion = 0, selectionChanges = 0;
     for (let i = 0; i < expectedMap.length; i += 4) {
-      const ink = (pixels: Uint8Array) => pixels[i] < 150 && pixels[i + 1] < 150 && pixels[i + 2] < 150;
+      const ink = (pixels: Uint8Array, limit = 150) => pixels[i] < limit && pixels[i + 1] < limit && pixels[i + 2] < limit;
       const expected = ink(expectedMap), actual = ink(chosenMap);
-      if (expected) selectedInk++; if (expected && actual) selectedIntersection++; if (expected || actual) selectedUnion++;
+      // 两张图的纸色不同：选中卡的标题在这里压着另一张色卡，在参照里压着自己的白纸。抗锯齿边缘会有少量像素恰好落在阈值两侧，
+      // 这些像素按放宽 25 级的阈值互认；缺字或多出的字离阈值远，仍然计入并集。
+      const near = (expected && ink(chosenMap, 175)) || (actual && ink(expectedMap, 175));
+      if (expected) selectedInk++; if (near) selectedIntersection++; if (expected || actual) selectedUnion++;
       if (actual !== ink(beforeMap)) selectionChanges++;
     }
     const selectedLabels = { selectedInk, selectionChanges, ratio: selectedIntersection / selectedUnion };

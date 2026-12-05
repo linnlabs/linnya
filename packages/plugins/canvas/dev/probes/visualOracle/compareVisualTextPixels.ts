@@ -13,7 +13,7 @@ export function visualImageFromBgra(pixels: Uint8Array, width: number, height: n
   for (let i = 0; i < pixels.length; i += 4) rgba.set([pixels[i + 2], pixels[i + 1], pixels[i], pixels[i + 3]], i);
   return { width, height, rgba };
 }
-function outsideTextFacts(reference: VisualImage, actual: VisualImage, layout: VisualTextLayout, pixi: boolean) {
+function outsideTextFacts(reference: VisualImage, actual: VisualImage, layout: VisualTextLayout, pixi: boolean, ghostBand?: VisualGhostBand) {
   const glyphBounds = [...layout.graphemes.filter(grapheme => /\S/u.test(grapheme.text)).flatMap(grapheme => grapheme.rects.map(rect => visualPixelBounds(rect, layout.dpr, reference))),
     ...layout.vectors.filter(qualifiesDocumentVector).map(vector => visualPixelBounds(vector.rect, layout.dpr, reference))];
   const coverage = new Uint8Array(reference.width * reference.height);
@@ -26,6 +26,8 @@ function outsideTextFacts(reference: VisualImage, actual: VisualImage, layout: V
   for (let y = region.top; y < region.bottom; y++) for (let x = region.left; x < region.right; x++) {
     const index = y * reference.width + x, i = index * 4;
     if (coverage[index]) continue;
+    // 穿过正文的连线在卡片上留一道淡影，是 Pixi 独有的像素，由淡影保留检查单独验收；这几行不能靠字簇包围盒恰好盖住来放行。
+    if (ghostBand && y >= ghostBand.top && y < ghostBand.bottom) continue;
     checked++;
     if (visualChannelDelta(reference.rgba, actual.rgba, i) > VISUAL_TEXT_LIMITS.outsideColorDelta) differing++;
   }
@@ -58,7 +60,10 @@ function monochromePixels(reference: VisualImage, actual: VisualImage, layout: V
   return { legacyMask: allowed, structureOwner, referenceContrast, actualContrast };
 }
 /** AA只是局部梯度候选。逐簇墨迹、位置、实色独立约束，分母永远不是整幅白底。 */
-export function compareVisualTextPixels(reference: VisualImage, actual: VisualImage, layout: VisualTextLayout, options: { pixi?: boolean } = {}) {
+/** 连线淡影所占的物理像素行（含上不含下）。 */
+export interface VisualGhostBand { readonly top: number; readonly bottom: number }
+export function compareVisualTextPixels(reference: VisualImage, actual: VisualImage, layout: VisualTextLayout,
+  options: { pixi?: boolean; ghostBand?: VisualGhostBand } = {}) {
   if (reference.width !== actual.width || reference.height !== actual.height
     || reference.rgba.length !== reference.width * reference.height * 4 || actual.rgba.length !== reference.rgba.length) throw new Error('visual_oracle_image_size');
   const mask = new Uint8Array(reference.rgba.length);
@@ -81,7 +86,7 @@ export function compareVisualTextPixels(reference: VisualImage, actual: VisualIm
     const facts = { ...raw, coverage: fixedReferenceLineCoverage(paired) };
     return [{ id: line.id, ...facts, failures: visualPixelRegionFailures(facts, VISUAL_TEXT_LIMITS.lineResidualRatio) }];
   });
-  const outsideText = outsideTextFacts(reference, actual, layout, options.pixi === true);
+  const outsideText = outsideTextFacts(reference, actual, layout, options.pixi === true, options.pixi === true ? options.ghostBand : undefined);
   const vectors = compareVisualVectorPixels({ reference, actual, mask, monochrome, layout });
   return { pass: outsideText.pass && graphemes.length > 0 && lines.length > 0 && [...graphemes, ...lines, ...vectors].every(region => region.failures.length === 0),
     oracleRevision: 4, nonAaPixels, limits: VISUAL_TEXT_LIMITS, outsideText, graphemes, lines, vectors };

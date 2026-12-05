@@ -55,6 +55,8 @@ export interface CanvasSurfacePorts {
   ): Promise<{ readonly elements: readonly CanvasElement[]; readonly text: string }>;
   pasteImages?(files: readonly File[], point: CanvasPoint): Promise<void>;
   openCard?(card: CanvasCard): Promise<void>;
+  /** 锁定文字卡只读阅读与复制入口；不申请编辑租约，也不改写文档。 */
+  openLockedText?(card: Extract<CanvasCard, { type: 'text' }>): void;
   cardOpened?(id: CanvasCardId): void;
   resolveImageSource?(source: string): Promise<string>;
   /** 工作区标签目录与卡片上标签 ID 的当前名称；不提供时卡片不显示标签。 */

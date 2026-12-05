@@ -45,7 +45,9 @@
           @click="choose(candidate.documentId)"
         >
           <span class="canvas-panel-row-title">{{ candidate.title }}</span>
-          <small>{{ candidate.path }}</small>
+          <small v-if="canvasDocumentFolder(candidate.path)">{{
+            canvasDocumentFolder(candidate.path)
+          }}</small>
         </button>
       </li>
     </ol>
@@ -56,6 +58,7 @@ import { nextTick, ref, watch } from 'vue';
 import { CustomTextInput, DropdownPanel, IconButton, SkeletonRows } from '@linnya/renderer-ui';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
 import { canvasText as t } from '../../localization';
+import { canvasDocumentFolder } from '../functions/canvasDocumentFolder';
 import type { createCanvasCardCreation } from '../orchestration/createCanvasCardCreation';
 const props = defineProps<{ creation: ReturnType<typeof createCanvasCardCreation> }>();
 const emit = defineEmits<{ close: [] }>();

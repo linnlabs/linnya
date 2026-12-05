@@ -19,6 +19,10 @@ export function createCanvasPageCommands(options: {
     ['edit', surface => surface.edit()],
     ['duplicate', surface => surface.actions.duplicate()],
     ['section', surface => surface.sections.group(surface.selection.ids.value)],
+    [
+      'new-section',
+      surface => surface.sections.create(surface.context.value?.point ?? surface.centerPoint()),
+    ],
     ['copy', surface => surface.clipboard.copy()],
     ['cut', surface => surface.clipboard.cut()],
     ['paste', surface => surface.clipboard.paste()],

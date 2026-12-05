@@ -20,6 +20,17 @@ class CanvasPointerInteraction {
   private isReadonly(): boolean {
     return this.options.readonly === true || this.options.readReadonly?.() === true;
   }
+  private updateCursor() {
+    const target = this.surfaceRoot ?? this.canvas;
+    const draggingCard = Boolean(
+      this.active?.moved && !this.active.pan && this.active.id && !this.active.locked
+    );
+    const panning = Boolean(this.active?.pan && this.active.moved);
+    if (panning || draggingCard) target.setAttribute('data-canvas-cursor', 'grabbing');
+    else if (this.space || this.active?.pan || this.isReadonly())
+      target.setAttribute('data-canvas-cursor', 'grab');
+    else target.removeAttribute('data-canvas-cursor');
+  }
   private movement(event: PointerEvent, gesture: CanvasPointerGesture): CanvasPoint {
     const world = this.kernel.screenToWorld(this.point(event)),
       movement = { x: world.x - gesture.world.x, y: world.y - gesture.world.y };
@@ -61,9 +72,29 @@ class CanvasPointerInteraction {
     });
     this.snapTargets = createCanvasSnapTargets(this.kernel.visibleCards(), ids);
   }
+  /** 鼠标从悬停卡片滑向卡边外置 `+` 按钮途中保留悬停态，避免跨过 10px 缝隙时按钮瞬间消失。 */
+  private insideHoveredAnchorCorridor(world: CanvasPoint): boolean {
+    if (!this.hovered) return false;
+    const card = this.kernel.visibleCards().find(item => item.id === this.hovered);
+    if (!card || card.type === 'section') return false;
+    const zoom = Math.max(0.02, this.kernel.readCamera().zoom);
+    const reach = 22 / zoom,
+      halfBand = 16 / zoom;
+    const cx = card.x + card.width / 2,
+      cy = card.y + card.height / 2;
+    return (
+      (Math.abs(world.x - cx) <= halfBand &&
+        ((world.y >= card.y - reach && world.y <= card.y) ||
+          (world.y >= card.y + card.height && world.y <= card.y + card.height + reach))) ||
+      (Math.abs(world.y - cy) <= halfBand &&
+        ((world.x >= card.x - reach && world.x <= card.x) ||
+          (world.x >= card.x + card.width && world.x <= card.x + card.width + reach)))
+    );
+  }
   private hoverAt(event: PointerEvent) {
     const world = this.kernel.screenToWorld(this.point(event)),
       card = this.kernel.hitTest(world);
+    if (!card && this.insideHoveredAnchorCorridor(world)) return;
     this.hover(card?.id ?? null, card ? null : (this.kernel.hitTestEdge(world)?.id ?? null));
   }
   private cancel = () => {
@@ -76,6 +107,7 @@ class CanvasPointerInteraction {
     this.active = null;
     this.snapTargets = null;
     this.space = false;
+    this.updateCursor();
     this.hover(null);
     this.kernel.setBrush(null);
     this.kernel.setGuides([]);
@@ -102,6 +134,7 @@ class CanvasPointerInteraction {
       moved: false,
       origins: null,
     };
+    this.updateCursor();
     this.canvas.setPointerCapture(event.pointerId);
     this.canvas.focus({ preventScroll: true });
     this.kernel.setBrush(null);
@@ -129,7 +162,10 @@ class CanvasPointerInteraction {
       !gesture.moved
     )
       return;
-    gesture.moved = true;
+    if (!gesture.moved) {
+      gesture.moved = true;
+      this.updateCursor();
+    }
     if (gesture.pan) {
       const camera = {
         ...gesture.camera,
@@ -218,6 +254,7 @@ class CanvasPointerInteraction {
       this.canvas.releasePointerCapture(event.pointerId);
     this.kernel.setGuides([]);
     this.snapTargets = null;
+    this.updateCursor();
   };
   private wheel = (event: WheelEvent): void => {
     event.preventDefault();
@@ -233,6 +270,7 @@ class CanvasPointerInteraction {
     if (event.isComposing) return;
     if (event.code === 'Space') {
       this.space = true;
+      this.updateCursor();
       if (event.target === this.canvas) event.preventDefault();
     }
     if (event.key === 'Escape' && this.active) {
@@ -241,7 +279,10 @@ class CanvasPointerInteraction {
     }
   };
   private keyUp = (event: KeyboardEvent) => {
-    if (event.code === 'Space') this.space = false;
+    if (event.code === 'Space') {
+      this.space = false;
+      this.updateCursor();
+    }
   };
   private open = (event: MouseEvent) => {
     if (this.isReadonly()) return;
@@ -318,6 +359,8 @@ class CanvasPointerInteraction {
       this.canvas.removeEventListener('pointerleave', this.leave);
       this.surfaceRoot?.removeEventListener('pointermove', this.surfaceMove);
       this.surfaceRoot?.removeEventListener('pointerleave', this.surfaceLeave);
+      this.surfaceRoot?.removeAttribute('data-canvas-cursor');
+      this.canvas.removeAttribute('data-canvas-cursor');
       this.surfaceRoot = null;
       window.removeEventListener('keydown', this.keyDown);
       window.removeEventListener('keyup', this.keyUp);

@@ -25,12 +25,22 @@
       <ToolbarButton
         v-if="count === 1"
         class="canvas-toolbar-button"
-        :label="t('canvas.selection.edit')"
-        :data-linnya-tooltip="`${t('canvas.selection.edit')} (↩)`"
+        :label="lockedText ? t('canvas.selection.readLocked') : t('canvas.selection.edit')"
+        :data-linnya-tooltip="`${lockedText ? t('canvas.selection.readLocked') : t('canvas.selection.edit')} (↩)`"
         @click="emit('edit')"
       >
         <ExternalLinkIcon v-if="document" />
+        <ReadIcon v-else-if="lockedText" />
         <EditIcon v-else />
+      </ToolbarButton>
+      <ToolbarButton
+        v-if="count > 1"
+        class="canvas-toolbar-button"
+        :label="t('canvas.zoom.fitSelection')"
+        :data-linnya-tooltip="`${t('canvas.zoom.fitSelection')} (⌘2)`"
+        @click="emit('action', 'fit-selection')"
+      >
+        <LocateIcon />
       </ToolbarButton>
       <ToolbarButton
         v-if="image"
@@ -62,18 +72,14 @@
       </ToolbarButton>
     </ToolbarGroup>
     <ToolbarGroup>
-      <CanvasToolbarMenu
+      <CanvasColorPicker
         v-if="colorable"
         :label="t('canvas.selection.color')"
-        :options="colorOptions"
+        :colors="colors"
         :model-value="color"
-        :show-selected-checkmark="true"
         :disabled="readonly"
-        min-width="140px"
         @select="emit('color', $event)"
-      >
-        <CanvasColorSwatch :color="color" />
-      </CanvasToolbarMenu>
+      />
       <CanvasToolbarMenu
         :label="t('canvas.selection.more')"
         :options="moreActions"
@@ -102,13 +108,14 @@ import {
   ExternalLinkIcon,
   ImageIcon,
   LinnyaIcon,
+  LocateIcon,
   MoreIcon,
+  ReadIcon,
 } from '@linnya/renderer-ui/icons';
 import ConnectorIcon from '../../../icon/ConnectorIcon.vue';
 import type { CanvasColor } from '@plugin/canvas/shared';
-import { canvasColorSwatchOptions } from '../functions/canvasColorMenuOptions';
 import { canvasText as t } from '../../localization';
-import CanvasColorSwatch from './CanvasColorSwatch.vue';
+import CanvasColorPicker from './CanvasColorPicker.vue';
 import CanvasToolbarMenu from './CanvasToolbarMenu.vue';
 
 /** 选区浮条：位置由画布投影给出，命令执行归页面编排。 */
@@ -122,6 +129,7 @@ const props = defineProps<{
   image: boolean;
   imageLocked: boolean;
   document?: boolean;
+  lockedText?: boolean;
   /** 选区里有可染色的卡；纯图片选区不给颜色：图片铺满纸面，纸色看不见。 */
   colorable: boolean;
 }>();
@@ -134,7 +142,6 @@ const emit = defineEmits<{
   color: [value: CanvasColor];
   action: [value: string];
 }>();
-const colorOptions = computed(() => canvasColorSwatchOptions(props.colors));
 const pixels = (value: CSSProperties['left']) =>
   typeof value === 'string' ? Number.parseFloat(value) : typeof value === 'number' ? value : 0;
 const position = computed(() => ({

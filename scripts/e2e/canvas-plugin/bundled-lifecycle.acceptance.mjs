@@ -91,14 +91,14 @@ try {
     assert.equal(editing, true, 'a new text card opens for typing');
     await run('type', CARD_TEXT);
     await run('press', 'Escape');
-    await run('wait', '--text', '已保存', '--timeout', '30000');
-    await run('shot');
+    // 顶部条只在保存中或失败时提示，常态不显示“已保存”；保存结果以实际落盘为准。
     const deadline = Date.now() + 30_000;
     let state = readCanvasState(up);
     while (!state.cards.some(card => card.includes(CARD_TEXT)) && Date.now() < deadline) {
       await new Promise(resolve => setTimeout(resolve, 250));
       state = readCanvasState(up);
     }
+    await run('shot');
     assert.equal(state.canvases.length, 1, json(state.canvases));
     assert.ok(state.cards.some(card => card.includes(CARD_TEXT)), 'card text persisted');
     canvasId = state.canvases[0].id;

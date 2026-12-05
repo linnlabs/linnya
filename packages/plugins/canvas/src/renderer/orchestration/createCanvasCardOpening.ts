@@ -10,6 +10,7 @@ export function createCanvasCardOpening(options: {
   readonly cameraChanged: () => void;
   readonly prepare: (id: CanvasCardId) => Promise<'ready' | 'unavailable'>;
   readonly openText: (id: CanvasCardId, signal: AbortSignal) => Promise<void>;
+  readonly openLockedText?: (card: Extract<CanvasCard, { type: 'text' }>) => void;
   readonly openMedia: (card: CanvasCard) => Promise<void> | undefined;
   /** 分区没有正文：打开就是就地改标题。 */
   readonly openSection: (id: CanvasCardId) => void;
@@ -19,35 +20,40 @@ export function createCanvasCardOpening(options: {
   let generation = 0,
     disposed = false;
   let cancellation: AbortController | null = null;
+  const openTextCard = async (
+    card: Extract<CanvasCard, { type: 'text' }>,
+    token: number,
+    signal: AbortSignal
+  ) => {
+    if (card.locked && options.openLockedText) {
+      options.openLockedText(card);
+      if (!disposed && token === generation) options.opened?.(card.id);
+      return;
+    }
+    const camera = canvasEditingCamera(card, options.kernel.readCamera());
+    if (camera) {
+      options.kernel.setCamera(camera);
+      options.cameraChanged();
+    }
+    const prepared = await options.prepare(card.id);
+    if (disposed || token !== generation) return;
+    if (prepared === 'unavailable') options.unavailable();
+    await options.openText(card.id, signal);
+    if (!disposed && token === generation) options.opened?.(card.id);
+  };
   return {
     async open(id: CanvasCardId) {
       cancellation?.abort();
       const controller = new AbortController();
       cancellation = controller;
       const token = ++generation;
-      if (!(await options.finish())) return;
-      if (disposed || token !== generation) return;
+      if (!(await options.finish()) || disposed || token !== generation) return;
       options.kernel.finishTransitions([id]);
       const card = options.readCard(id);
       if (!card) return;
-      if (card.type === 'section') {
-        options.openSection(id);
-        return;
-      }
-      if (card.type !== 'text') {
-        await options.openMedia(card);
-        return;
-      }
-      const camera = canvasEditingCamera(card, options.kernel.readCamera());
-      if (camera) {
-        options.kernel.setCamera(camera);
-        options.cameraChanged();
-      }
-      const prepared = await options.prepare(id);
-      if (disposed || token !== generation) return;
-      if (prepared === 'unavailable') options.unavailable();
-      await options.openText(id, controller.signal);
-      if (!disposed && token === generation) options.opened?.(id);
+      if (card.type === 'section') return options.openSection(id);
+      if (card.type !== 'text') return void (await options.openMedia(card));
+      await openTextCard(card, token, controller.signal);
     },
     cancel() {
       generation += 1;

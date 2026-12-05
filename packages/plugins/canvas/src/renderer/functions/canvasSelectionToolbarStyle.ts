@@ -36,8 +36,8 @@ export function canvasSelectionToolbarStyle(
       (screenBottom < 0 || screenTop > viewportHeight))
   )
     return { display: 'none' };
-  const above = screenTop - toolbarHeight - 10;
-  const below = screenBottom + 10;
+  const above = screenTop - toolbarHeight - 24;
+  const below = screenBottom + 24;
   const halfWidth = Math.min(220, Math.max(0, viewportWidth - 24) / 2);
   const center = (screenLeft + screenRight) / 2;
   const left = Math.min(Math.max(12 + halfWidth, center), viewportWidth - 12 - halfWidth);
