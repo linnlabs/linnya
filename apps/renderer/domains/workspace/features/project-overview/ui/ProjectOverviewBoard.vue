@@ -96,7 +96,8 @@
     </Teleport>
 
     <Teleport to="body">
-      <Transition name="project-overview-filter-menu-fade">
+      <!-- 菜单表面挂载时自己播入场，外层只补共享退场；原点按实际落点取角。 -->
+      <DropdownTransition leave-only>
         <div
           v-if="cardMenu !== null"
           ref="cardMenuRef"
@@ -119,7 +120,7 @@
             @close="closeCardMenu"
           />
         </div>
-      </Transition>
+      </DropdownTransition>
     </Teleport>
   </div>
 </template>
@@ -129,6 +130,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ProjectOverviewField } from '@app/schemas';
 import {
   CustomSelect,
+  DropdownTransition,
   IconButton,
   TagChip,
   useAnchoredPosition,
@@ -215,7 +217,7 @@ const { style: cardMenuStyle } = useAnchoredPosition({
   anchor: cardMenuAnchor,
   floating: cardMenuRef,
   open: cardMenuOpen,
-  placement: { align: 'end', gap: 4 },
+  placement: { align: 'end' },
 });
 
 const cardMenuOptions = computed<readonly CustomSelectOption<string>[]>(() => {

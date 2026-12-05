@@ -363,8 +363,8 @@ Host（`apps/renderer/**`）与官方插件（`packages/plugins/*/src/renderer/*
   4. `linnya-reuse/no-compute-anchored-position`：禁止在本包之外导入或调用底层 `computeAnchoredPosition`，统一使用 `useAnchoredPosition`（存量 0）。
   5. `linnya-reuse/no-native-select`：禁止在 Vue `<template>` 中使用原生 `<select>`，改用 `CustomSelect`（存量 0）。
   6. `linnya-reuse/no-toolbar-menu-chevron`：禁止在 `ToolbarButton` / `ToolbarColorButton` 里写静态 `direction="down"` 的 `ChevronIcon` 拼下拉，改用 `ToolbarMenuButton`。左右箭头（上一个 / 下一个）、按展开状态切换方向的折叠开关，以及带输入框的组合框的展开按钮（按钮标 `aria-haspopup="listbox"`，如 Slides 字号）不受影响。编辑器与 Slides 的工具条已全部换用 `ToolbarMenuButton`；剩下 `EditorCommandBar` 的“收起命令条”按钮 1 处（向下箭头表示收到底部，规则分不出来）留在 `eslint-suppressions.json`。
-  7. `linnya-reuse/no-custom-menu-transition`：禁止给菜单和下拉面板自己写 `<Transition>`（里面有 `CustomSelect`、`DropdownPanel`、`role="menu"`/`listbox` 或 `DROPDOWN_SURFACE_CLASSES`），改用 `ToolbarMenuButton` 或 `DropdownTransition`。编辑器、Slides 与对话面板里的菜单已换成共享写法；侧栏（文件树、项目列表、项目分组、对话列表）、项目总览与顶栏的存量冻结在 `eslint-suppressions.json`，只减不增。
-  8. `linnya-reuse/no-manual-popup-position`（脚本）与 `linnya-reuse/no-manual-popup-position-in-template`（模板）：禁止手写 `position: fixed` 的样式对象或 `style.position = 'fixed'` 摆放浮层，改用 `useAnchoredPosition`。与第 2 条同一组豁免；时间线悬停提示 `TimelineTooltip.vue` 1 处存量冻结。
+  7. `linnya-reuse/no-custom-menu-transition`：禁止给菜单和下拉面板自己写 `<Transition>`（里面有 `CustomSelect`、`DropdownPanel`、`role="menu"`/`listbox` 或 `DROPDOWN_SURFACE_CLASSES`），改用 `ToolbarMenuButton` 或 `DropdownTransition`（存量 0）。
+  8. `linnya-reuse/no-manual-popup-position`（脚本）与 `linnya-reuse/no-manual-popup-position-in-template`（模板）：禁止手写 `position: fixed` 的样式对象或 `style.position = 'fixed'` 摆放浮层，改用 `useAnchoredPosition`。与第 2 条同一组豁免（存量 0）。
 - **插件样式覆盖**：`pnpm run lint:style` 的 Stylelint 检查同时覆盖 `apps/renderer/**/*.{css,vue}` 与 `packages/plugins/*/src/renderer/**/*.{css,vue}`，与 `guard:renderer-style-scale` 保持同一插件范围。
 - **只读候选清单诊断**：原生 `button` / `input`（排除 `type="file"` 与 `type="hidden"`） / `textarea`、静态 ARIA 角色、`Teleport`、视口尺寸读取、全局按键/指针监听、内联 `<svg>` 与新增 `@keyframes` 通过只读命令 `pnpm run diagnostic:reuse-candidates <baseRev> <headRev>` 统计全仓及新增 `.vue` 成对采用度与改动文件净增候选，不在补齐无视觉可交互热区出口前粗暴阻断合法原生用法。
 

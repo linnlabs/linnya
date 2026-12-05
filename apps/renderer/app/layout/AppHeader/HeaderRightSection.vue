@@ -253,7 +253,8 @@
     </div>
 
     <Teleport to="body">
-      <transition name="app-header-menu-fade">
+      <!-- 自绘面板用完整的共享过渡：从“更多”按钮右沿那个角长出来，翻到上方时换成下沿的角。 -->
+      <DropdownTransition>
         <section
           v-if="activeHeaderTool"
           ref="headerToolPanelRef"
@@ -277,7 +278,7 @@
             <ReviewSidebar v-if="activeHeaderTool === 'review'" />
           </div>
         </section>
-      </transition>
+      </DropdownTransition>
     </Teleport>
 
     <HistoryDropdown
@@ -289,9 +290,10 @@
 
     <!-- 文档菜单 Teleport：触发按钮跟随文档 pane，菜单浮层统一挂到 body。 -->
     <Teleport to="body">
-      <transition name="app-header-menu-fade">
+      <!-- 菜单表面挂载时自己播入场，外层只补共享退场；用 v-if 让每次打开都重新挂载、重新播入场。 -->
+      <DropdownTransition leave-only>
         <div
-          v-show="showDocMenu"
+          v-if="showDocMenu"
           ref="docMenuWrapperRef"
           class="app-header-doc-menu-wrapper"
           :style="docMenuStyle"
@@ -307,7 +309,7 @@
             @close="showDocMenu = false"
           />
         </div>
-      </transition>
+      </DropdownTransition>
     </Teleport>
 
     <DocumentHistoryPanel
@@ -380,7 +382,7 @@ import { readDocumentTypeIcon } from '@/app/plugins/documentTypePresentation';
 import { DocumentHistoryPanel, useHistoryMessages } from '@/domains/document-history';
 import { getDocumentTypeByActiveType, getDocumentTypeByNodeType } from '@/app/plugins/registry';
 import type { DocumentActionMenuOptionValue } from '@/app/plugins/types';
-import { CustomSelect, HoverTooltip, IconButton, useAnchoredPosition, useModalPresence, type CustomSelectOption, type IconButtonExposed } from '@linnya/renderer-ui';
+import { CustomSelect, DropdownTransition, HoverTooltip, IconButton, useAnchoredPosition, useModalPresence, type CustomSelectOption, type IconButtonExposed } from '@linnya/renderer-ui';
 import { resolveWorkspaceNodeDisplayName } from '@/domains/workspace/functions/resolveWorkspaceNodeDisplayName';
 import { WindowActionIcon } from '@linnya/renderer-ui/icons';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
@@ -730,7 +732,6 @@ const { style: docMenuStyle } = useAnchoredPosition({
   anchor: docMenuButtonRef,
   floating: docMenuWrapperRef,
   open: showDocMenu,
-  placement: { gap: 4 },
 });
 // 文档级工具面板（审阅等）从“更多”按钮右沿向下展开。
 const { style: headerToolPanelStyle } = useAnchoredPosition({

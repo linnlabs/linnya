@@ -441,22 +441,6 @@ describe('frontend shared-component reuse gates', () => {
       ['apps/renderer/domains/conversation/features/reference-mention/extension/ConversationReferenceSuggestionExtension.ts linnya-reuse/no-tippy-import', 2],
       // “收起命令条”按钮：向下箭头表示收到底部，不是下拉；规则分不出来，单独留着。
       ['apps/renderer/domains/editor/ui/EditorCommandBar.vue linnya-reuse/no-toolbar-menu-chevron', 1],
-      // 菜单自写进退场的存量：编辑器、Slides 与对话面板里的已换成共享写法，剩下侧栏、项目总览与顶栏的菜单待迁移。
-      ['apps/renderer/app/layout/AppHeader/DocumentTabStrip.vue linnya-reuse/no-custom-menu-transition', 1],
-      ['apps/renderer/app/layout/AppHeader/HeaderRightSection.vue linnya-reuse/no-custom-menu-transition', 1],
-      ['apps/renderer/app/layout/sidebar/components/SidebarProjectGroup.vue linnya-reuse/no-custom-menu-transition', 1],
-      ['apps/renderer/app/layout/sidebar/components/SidebarProjectNav.vue linnya-reuse/no-custom-menu-transition', 1],
-      ['apps/renderer/domains/conversation/ui/SidebarChatList.vue linnya-reuse/no-custom-menu-transition', 2],
-      ['apps/renderer/domains/workspace/features/project-overview/ui/ProjectConversationMoreMenu.vue linnya-reuse/no-custom-menu-transition', 1],
-      ['apps/renderer/domains/workspace/features/project-overview/ui/ProjectOverviewBoard.vue linnya-reuse/no-custom-menu-transition', 1],
-      ['apps/renderer/domains/workspace/features/project-overview/ui/ProjectSaveFilterPopover.vue linnya-reuse/no-custom-menu-transition', 1],
-      ['apps/renderer/domains/workspace/features/project-overview/ui/ProjectSavedFiltersBar.vue linnya-reuse/no-custom-menu-transition', 2],
-      ['apps/renderer/domains/workspace/features/semantic-schema/ui/SemanticSchemaPickMenu.vue linnya-reuse/no-custom-menu-transition', 1],
-      ['apps/renderer/domains/workspace/ui/sidebar/file-tree/FileTreeView.vue linnya-reuse/no-custom-menu-transition', 2],
-      ['apps/renderer/domains/workspace/ui/sidebar/file-tree/TreeItem.vue linnya-reuse/no-custom-menu-transition', 1],
-      ['apps/renderer/domains/workspace/ui/sidebar/project-list/ProjectListView.vue linnya-reuse/no-custom-menu-transition', 1],
-      // 时间线悬停提示自己算 fixed 坐标，待改用共享提示或锚定定位。
-      ['apps/renderer/domains/conversation/ui/components/timeline/TimelineTooltip.vue linnya-reuse/no-manual-popup-position', 1],
     ]);
 
     // 只查“没有多出来的”：存量清掉、条目被 prune 之后，本测试照样通过。

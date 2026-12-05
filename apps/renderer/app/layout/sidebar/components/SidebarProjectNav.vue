@@ -113,12 +113,13 @@
     </label>
 
     <Teleport to="body">
-      <transition name="workspace-project-create-menu-fade">
+      <!-- 外层只补共享退场，入场由菜单表面自己播：从“新建”条目下沿的左角长出来。 -->
+      <DropdownTransition leave-only>
         <div
           v-if="showCreateMenu"
-            ref="projectCreateDropdownRef"
-            class="project-create-menu-wrapper"
-            :style="projectCreateDropdownStyle"
+          ref="projectCreateDropdownRef"
+          class="project-create-menu-wrapper"
+          :style="projectCreateDropdownStyle"
         >
           <CustomSelect
             :model-value="null"
@@ -132,7 +133,7 @@
             @close="$emit('close-create-menu')"
           />
         </div>
-      </transition>
+      </DropdownTransition>
     </Teleport>
   </div>
 </template>
@@ -145,7 +146,7 @@ import { FolderIcon } from '@linnya/renderer-ui/icons';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import { SearchIcon } from '@linnya/renderer-ui/icons';
 import { ClockIcon, GlanceIcon } from '@linnya/renderer-ui/icons';
-import { CustomSelect, HoverTooltip, IconButton, NavListItem, useAnchoredPosition, type NavListItemExposed } from '@linnya/renderer-ui';
+import { CustomSelect, DropdownTransition, HoverTooltip, IconButton, NavListItem, useAnchoredPosition, type NavListItemExposed } from '@linnya/renderer-ui';
 import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocalization';
 
 export type WorkspaceSidebarMode = 'chat' | 'files';
@@ -192,7 +193,7 @@ const { style: projectCreateDropdownStyle } = useAnchoredPosition({
   anchor: projectCreateButtonRef,
   floating: projectCreateDropdownRef,
   open: () => props.showCreateMenu,
-  placement: { gap: 4, matchAnchorWidth: true },
+  placement: { matchAnchorWidth: true },
 });
 
 defineExpose({

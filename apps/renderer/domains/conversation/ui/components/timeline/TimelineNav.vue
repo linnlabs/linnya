@@ -41,11 +41,9 @@
     <!-- 工具提示 -->
     <Teleport to="body">
       <TimelineTooltip
-        v-if="tooltipVisible && !isCollapsed"
+        v-if="tooltipAnchor && !isCollapsed"
         :text="tooltipText"
-        :x="tooltipX"
-        :y="tooltipY"
-        :placement="tooltipPlacement"
+        :anchor="tooltipAnchor"
       />
     </Teleport>
   </div>
@@ -162,12 +160,9 @@ const markersWithPositions = computed<TimelineMarkerWithPosition[]>(() => {
   });
 });
 
-// 工具提示状态
-const tooltipVisible = ref(false);
+// 工具提示状态：悬停中的标记点即提示的锚点，为 null 时不显示。
+const tooltipAnchor = ref<HTMLElement | null>(null);
 const tooltipText = ref('');
-const tooltipX = ref(0);
-const tooltipY = ref(0);
-const tooltipPlacement = ref<'left' | 'right'>('right');
 let tooltipHideTimer: number | null = null;
 let detachScrollListener: (() => void) | null = null;
 
@@ -254,23 +249,8 @@ function handleDotHover(marker: TimelineMarkerWithPosition, event: MouseEvent) {
     tooltipHideTimer = null;
   }
 
-  const target = event.target as HTMLElement;
-  const rect = target.getBoundingClientRect();
-  const timelineRect = timelineRef.value?.getBoundingClientRect();
-
-  if (!timelineRect) return;
-
-  // 决定工具提示的位置
-  const spaceOnRight = window.innerWidth - rect.right;
-  tooltipPlacement.value = spaceOnRight > 300 ? 'right' : 'left';
-
-  // 设置位置
-  if (tooltipPlacement.value === 'right') {
-    tooltipX.value = rect.right + 12;
-  } else {
-    tooltipX.value = rect.left - 12;
-  }
-  tooltipY.value = rect.top + rect.height / 2;
+  // mouseenter 不冒泡，target 就是标记点按钮本身；放哪一侧、要不要翻转交给提示里的共享定位。
+  if (!(event.target instanceof HTMLElement)) return;
 
   // 设置文本 - 限制最大长度为 120 个字符
   const MAX_TOOLTIP_LENGTH = 120;
@@ -279,7 +259,7 @@ function handleDotHover(marker: TimelineMarkerWithPosition, event: MouseEvent) {
     ? summary.substring(0, MAX_TOOLTIP_LENGTH) + '...' 
     : summary;
 
-  tooltipVisible.value = true;
+  tooltipAnchor.value = event.target;
 }
 
 /**
@@ -287,7 +267,7 @@ function handleDotHover(marker: TimelineMarkerWithPosition, event: MouseEvent) {
  */
 function handleDotLeave() {
   tooltipHideTimer = window.setTimeout(() => {
-    tooltipVisible.value = false;
+    tooltipAnchor.value = null;
     tooltipHideTimer = null;
   }, 100);
 }

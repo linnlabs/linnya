@@ -96,8 +96,8 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
    - `linnya-reuse/no-compute-anchored-position`：禁止在 `@linnya/renderer-ui` 之外导入或调用底层 `computeAnchoredPosition`。
    - `linnya-reuse/no-native-select`：禁止 Vue `<template>` 中使用原生 `<select>`。
    - `linnya-reuse/no-toolbar-menu-chevron`：禁止在 `ToolbarButton` / `ToolbarColorButton` 里写静态向下的 `ChevronIcon` 拼下拉，改用 `ToolbarMenuButton`（带输入框的组合框展开按钮标 `aria-haspopup="listbox"` 时放过；编辑器“收起命令条”按钮 1 处冻结在 `eslint-suppressions.json`）。
-   - `linnya-reuse/no-custom-menu-transition`：禁止给菜单和下拉面板另写 `<Transition>`，改用 `ToolbarMenuButton` 或 `DropdownTransition`（侧栏、项目总览与顶栏的存量冻结）。
-   - `linnya-reuse/no-manual-popup-position` / `no-manual-popup-position-in-template`：禁止手写 `position: fixed` 摆放浮层，改用 `useAnchoredPosition`（时间线悬停提示 1 处冻结）。
+   - `linnya-reuse/no-custom-menu-transition`：禁止给菜单和下拉面板另写 `<Transition>`，改用 `ToolbarMenuButton` 或 `DropdownTransition`。
+   - `linnya-reuse/no-manual-popup-position` / `no-manual-popup-position-in-template`：禁止手写 `position: fixed` 摆放浮层，改用 `useAnchoredPosition`。
 2. **插件样式统一检查**：`pnpm run lint:style` 同时检查 `apps/renderer/**/*.{css,vue}` 与 `packages/plugins/*/src/renderer/**/*.{css,vue}`。
 3. **只读候选清单诊断**：运行 `pnpm run diagnostic:reuse-candidates <baseRev> <headRev>`（可加 `--json`），按两个 Git 提交对比输出全仓及新增 `.vue` 的原生控件与共享组件成对计数，以及改动文件中净增的原生控件、静态 ARIA 角色、`Teleport`、视口尺寸读取、全局输入监听、内联 `<svg>` 与 `@keyframes`。
 

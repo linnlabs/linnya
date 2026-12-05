@@ -4,28 +4,8 @@
       "count": 1
     }
   },
-  "apps/renderer/app/layout/AppHeader/DocumentTabStrip.vue": {
-    "linnya-reuse/no-custom-menu-transition": {
-      "count": 1
-    }
-  },
-  "apps/renderer/app/layout/AppHeader/HeaderRightSection.vue": {
-    "linnya-reuse/no-custom-menu-transition": {
-      "count": 1
-    }
-  },
   "apps/renderer/app/layout/AppHeader/index.vue": {
     "vue/multi-word-component-names": {
-      "count": 1
-    }
-  },
-  "apps/renderer/app/layout/sidebar/components/SidebarProjectGroup.vue": {
-    "linnya-reuse/no-custom-menu-transition": {
-      "count": 1
-    }
-  },
-  "apps/renderer/app/layout/sidebar/components/SidebarProjectNav.vue": {
-    "linnya-reuse/no-custom-menu-transition": {
       "count": 1
     }
   },
@@ -157,11 +137,6 @@
       "count": 1
     }
   },
-  "apps/renderer/domains/conversation/ui/SidebarChatList.vue": {
-    "linnya-reuse/no-custom-menu-transition": {
-      "count": 2
-    }
-  },
   "apps/renderer/domains/conversation/ui/components/UiCardGroup.vue": {
     "no-restricted-globals": {
       "count": 2
@@ -169,11 +144,6 @@
   },
   "apps/renderer/domains/conversation/ui/components/timeline/TimelineNav.vue": {
     "no-restricted-properties": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/conversation/ui/components/timeline/TimelineTooltip.vue": {
-    "linnya-reuse/no-manual-popup-position": {
       "count": 1
     }
   },
@@ -1136,46 +1106,6 @@
   },
   "apps/renderer/domains/workspace/features/import-export/services/exportService.js": {
     "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/workspace/features/project-overview/ui/ProjectConversationMoreMenu.vue": {
-    "linnya-reuse/no-custom-menu-transition": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/workspace/features/project-overview/ui/ProjectOverviewBoard.vue": {
-    "linnya-reuse/no-custom-menu-transition": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/workspace/features/project-overview/ui/ProjectSaveFilterPopover.vue": {
-    "linnya-reuse/no-custom-menu-transition": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/workspace/features/project-overview/ui/ProjectSavedFiltersBar.vue": {
-    "linnya-reuse/no-custom-menu-transition": {
-      "count": 2
-    }
-  },
-  "apps/renderer/domains/workspace/features/semantic-schema/ui/SemanticSchemaPickMenu.vue": {
-    "linnya-reuse/no-custom-menu-transition": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/workspace/ui/sidebar/file-tree/FileTreeView.vue": {
-    "linnya-reuse/no-custom-menu-transition": {
-      "count": 2
-    }
-  },
-  "apps/renderer/domains/workspace/ui/sidebar/file-tree/TreeItem.vue": {
-    "linnya-reuse/no-custom-menu-transition": {
-      "count": 1
-    }
-  },
-  "apps/renderer/domains/workspace/ui/sidebar/project-list/ProjectListView.vue": {
-    "linnya-reuse/no-custom-menu-transition": {
       "count": 1
     }
   },
