@@ -76,6 +76,7 @@ export const CHROME_MESSAGES = defineCanvasMessages(
     'canvas.menu.newText': '新建文字卡',
     'canvas.menu.addDocument': '添加文档…',
     'canvas.menu.addImage': '添加图片…',
+    'canvas.menu.newSection': '新建分区',
     'canvas.menu.label': '画布操作',
   },
   {
@@ -152,6 +153,7 @@ export const CHROME_MESSAGES = defineCanvasMessages(
     'canvas.menu.newText': 'New text card',
     'canvas.menu.addDocument': 'Add document…',
     'canvas.menu.addImage': 'Add image…',
+    'canvas.menu.newSection': 'New section',
     'canvas.menu.label': 'Canvas actions',
   }
 );

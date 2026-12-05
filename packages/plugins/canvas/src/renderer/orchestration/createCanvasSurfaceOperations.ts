@@ -1,5 +1,6 @@
 import { type CanvasArrangeRequest, type CanvasCardId } from '@plugin/canvas/shared';
 import type { CanvasResizeEdge } from '../features/cardResizing';
+import { canvasTextEntryFocused } from '../functions/canvasTextEntryFocused';
 
 import type { CanvasSurfaceOperationsOptions } from './definitions/canvasSurfaceComposition';
 
@@ -69,7 +70,9 @@ export function createCanvasSurfaceOperations({
     },
     closeContext() {
       state.setContext(null);
-      viewport.focus();
+      // 菜单动作可能刚把焦点交给就地输入框（新建分区的标题、连线标签）：
+      // 这时再聚焦画布会让输入框失焦并立刻提交，用户还没来得及输入。
+      if (!canvasTextEntryFocused()) viewport.focus();
     },
   };
 }

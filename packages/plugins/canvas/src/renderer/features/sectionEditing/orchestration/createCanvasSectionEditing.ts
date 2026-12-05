@@ -5,6 +5,7 @@ import {
   canvasSectionContentBounds,
   type CanvasCard,
   type CanvasCardId,
+  type CanvasPoint,
   type CanvasSectionCard,
 } from '@plugin/canvas/shared';
 import type { CanvasDocumentSession } from '../../canvasDocument';
@@ -48,6 +49,24 @@ export function createCanvasSectionEditing(options: {
       ]);
     },
     cancel: () => state.end(),
+    /** 在空白处新建一个空分区：左上角落在给定位置，随后选中它并直接进入标题编辑。 */
+    async create(point: CanvasPoint) {
+      const result = await options.session.commit([
+        {
+          op: 'addSection',
+          ref: '$section',
+          title: '',
+          x: point.x,
+          y: point.y,
+          width: CANVAS_SECTION_DEFAULT_WIDTH,
+          height: CANVAS_SECTION_DEFAULT_HEIGHT,
+          members: [],
+        },
+      ]);
+      const id = CanvasCardIdSchema.parse(result.refs.$section);
+      await options.select([id]);
+      begin(id);
+    },
     /** 把选中的卡放进一个新分区：分区围着它们建，随后直接进入标题编辑。 */
     async group(ids: readonly CanvasCardId[]) {
       const members = elements().filter(

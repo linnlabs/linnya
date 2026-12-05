@@ -34,7 +34,13 @@
           :aria-current="search.state.index.value === index ? 'true' : undefined"
           @click="search.jump(index)"
         >
-          {{ hit.text }}
+          <template
+            v-for="(part, at) in splitCanvasSearchMatches(hit.text, search.state.query.value)"
+            :key="at"
+          >
+            <mark v-if="part.match" class="canvas-search-mark">{{ part.text }}</mark>
+            <template v-else>{{ part.text }}</template>
+          </template>
         </button>
       </li>
     </ol>
@@ -45,6 +51,7 @@ import { nextTick, ref, watch } from 'vue';
 import { CustomTextInput, DropdownPanel, IconButton } from '@linnya/renderer-ui';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
 import { canvasText as t } from '../../localization';
+import { splitCanvasSearchMatches } from '../functions/splitCanvasSearchMatches';
 import type { createCanvasSearch } from '../orchestration/createCanvasSearch';
 const props = defineProps<{ search: ReturnType<typeof createCanvasSearch> }>();
 const emit = defineEmits<{ close: [] }>();

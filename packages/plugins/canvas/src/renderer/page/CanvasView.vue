@@ -376,6 +376,8 @@ const preferences = useCanvasPreferencesStore();
 const cardFrameStyle = computed(() => ({
   '--canvas-card-radius': `${CANVAS_CARD_CORNER_RADIUS[preferences.preferences.material]}px`,
   '--canvas-card-inset': `${CANVAS_CARD_PAPER_INSET}px`,
+  // 空白卡片编辑时的占位提示由样式画出，文字按当前语言从这里给。
+  '--canvas-empty-card-hint': JSON.stringify(t('canvas.card.emptyHint')),
 }));
 const stageGridStyle = computed(() => {
   const { x, y, zoom } = camera.value;

@@ -712,6 +712,9 @@
   position: absolute;
   z-index: 5;
   box-sizing: border-box;
+  /* 宽度跟着标题文字走，空标题时按占位文字；上限由组件按分区内沿给出。 */
+  field-sizing: content;
+  min-width: 120px;
   padding: 0 var(--space-1);
   border-radius: var(--radius-xs);
   font-weight: var(--font-weight-semibold);
@@ -828,4 +831,23 @@
   background: var(--canvas-card-paper-color);
   border-radius: var(--canvas-card-radius);
   z-index: -1;
+}
+
+/* 空白卡片编辑时的占位提示：正文只有一个空段落时显示，开始输入即消失。文字由页面按当前语言给出；
+   锁定卡的只读层不提示。 */
+.canvas-editor-overlay:not(.canvas-locked-reader)
+  .ProseMirror
+  > p:only-child:has(> br.ProseMirror-trailingBreak:only-child)::before {
+  float: left;
+  height: 0;
+  color: var(--canvas-card-muted-color);
+  pointer-events: none;
+  content: var(--canvas-empty-card-hint, '');
+  opacity: 0.7;
+}
+/* 搜索结果里命中的词。 */
+.canvas-search-mark {
+  color: inherit;
+  background: color-mix(in srgb, var(--color-accent) 24%, transparent);
+  border-radius: var(--radius-xs);
 }

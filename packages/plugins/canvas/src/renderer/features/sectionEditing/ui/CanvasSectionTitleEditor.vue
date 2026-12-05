@@ -32,7 +32,10 @@ const props = defineProps<{
 const emit = defineEmits<{ 'focus-canvas': [] }>();
 const draft = computed(() => props.editing.state.draft.value);
 const css = (value: number) => `#${value.toString(16).padStart(6, '0')}`;
-/** 编辑框压在分区标题原位：同样的左内边距、字号随缩放，底色取分区染纸色盖住原标题。 */
+/**
+ * 编辑框压在分区标题原位：同样的左内边距、字号随缩放，底色取分区染纸色盖住原标题。
+ * 宽度随标题文字伸缩（样式里的 field-sizing），最宽到分区内沿，不再横贯整个分区。
+ */
 const style = computed(() => {
   const value = draft.value,
     section = value ? props.editing.read(value.id) : undefined;
@@ -42,7 +45,8 @@ const style = computed(() => {
   return {
     left: `${(section.x + CANVAS_SECTION_PADDING - 4) * zoom + x}px`,
     top: `${(section.y + 10) * zoom + y}px`,
-    width: `${Math.max(120, (section.width - CANVAS_SECTION_PADDING * 2 + 8) * zoom)}px`,
+    width: 'auto',
+    maxWidth: `${Math.max(120, (section.width - CANVAS_SECTION_PADDING * 2 + 8) * zoom)}px`,
     height: `${28 * zoom}px`,
     fontSize: `${15 * zoom}px`,
     background: css(palette.fill),

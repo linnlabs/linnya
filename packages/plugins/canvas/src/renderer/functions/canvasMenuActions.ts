@@ -154,6 +154,7 @@ function emptyContextItems(): readonly CustomSelectOption<string>[] {
     { value: 'new', text: canvasText('canvas.menu.newText') },
     { value: 'document', text: canvasText('canvas.menu.addDocument') },
     { value: 'image', text: canvasText('canvas.menu.addImage') },
+    { value: 'new-section', text: canvasText('canvas.menu.newSection') },
     { value: 'select-all', text: canvasText('canvas.menu.selectAll'), shortcut: '⌘A' },
     { value: 'arrange', text: canvasText('canvas.menu.arrange') },
     { value: 'fit', text: canvasText('canvas.zoom.fit'), shortcut: '⌘1' },
