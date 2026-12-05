@@ -137,7 +137,11 @@ export interface CanvasKernel {
   ): { readonly key: string; readonly tiles: readonly CanvasRasterTile[] } | null;
   invalidateBitmaps(): void;
   setAppearance(appearance: CanvasAppearance): void;
-  resize(width: number, height: number, resolution?: number): void;
+  /**
+   * 改显示尺寸并当场重画。transient 表示尺寸还在连续变化（布局过渡、拖动窗口）：内核可以给绘图缓冲留余量，
+   * 不必每帧重新分配；调用方必须在尺寸停下后不带 transient 再调一次，把缓冲收回到精确尺寸。
+   */
+  resize(width: number, height: number, resolution?: number, transient?: boolean): void;
   fit(rectangles: readonly CanvasRectangle[]): void;
   hitTest(point: CanvasPoint): CanvasCard | null;
   hitTestEdge(point: CanvasPoint): CanvasEdge | null;
