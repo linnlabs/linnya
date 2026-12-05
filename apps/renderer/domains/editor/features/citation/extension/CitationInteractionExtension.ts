@@ -23,13 +23,11 @@ function dispatchCitationDomEvent(
   const sourceId = citationElement.dataset.sourceId
   if (!citationId || !sourceId) return false
 
-  const rect = citationElement.getBoundingClientRect()
   citationElement.dispatchEvent(
     new CustomEvent(name, {
       detail: {
         citationId,
         sourceId,
-        position: { top: rect.bottom, left: rect.left },
         element: citationElement,
       },
       bubbles: true,

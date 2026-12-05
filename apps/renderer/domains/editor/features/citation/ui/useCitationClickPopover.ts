@@ -20,7 +20,7 @@ import { getCitationByCitationId } from '../services/citationUpdateService'
 export interface CitationClickEventDetail {
   citationId: string
   sourceId: string
-  position: { top: number; left: number }
+  /** 被点的引用元素：卡片以它为锚点定位，打开期间跟随滚动。 */
   element: HTMLElement
 }
 
@@ -36,7 +36,7 @@ export function useCitationClickPopover(options: UseCitationClickPopoverOptions)
   function handleCitationClick(event: Event) {
     if (!(event instanceof CustomEvent)) return
 
-    const { citationId, position } = event.detail as CitationClickEventDetail
+    const { citationId, element } = event.detail as CitationClickEventDetail
     const currentEditor = editor.value
     if (!currentEditor) return
 
@@ -44,7 +44,7 @@ export function useCitationClickPopover(options: UseCitationClickPopoverOptions)
     if (!citation) return
 
     // 中文说明：点击引用后 Popover 需要固定显示，直到用户发生主动关闭或外部交互。
-    citationStore.openPopover(citation, position, { pinned: true })
+    citationStore.openPopover(citation, element, { pinned: true })
   }
 
   onMounted(() => {

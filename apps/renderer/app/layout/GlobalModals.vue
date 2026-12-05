@@ -53,7 +53,7 @@
       :authors="citationStore.popoverCitation?.authors"
       :date="citationStore.popoverCitation?.date"
       :url="citationStore.popoverCitation?.url"
-      :position="citationStore.popoverPosition"
+      :anchor="citationStore.popoverAnchor"
       :pinned="citationStore.popoverPinned"
       @close="citationStore.closePopover"
       @edit="handleCitationEdit"
