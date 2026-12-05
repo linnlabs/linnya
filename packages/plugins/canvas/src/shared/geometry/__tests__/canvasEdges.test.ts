@@ -77,3 +77,50 @@ it('拖动使用当前倍率细分仍保持相同屏幕误差，低倍率不承�
   }
   expect(counts[2]).toBeLessThan(counts[4]);
 });
+const straight = (id: string, from: string, to: string) => ({ ...edge(id), lineStyle: 'straight' as const,
+  from: { kind: 'card' as const, cardId: from, side: 'auto' as const }, to: { kind: 'card' as const, cardId: to, side: 'auto' as const } });
+it('同一对卡之间的正反两条直线分成平行的两道，标签沿线前后错开；直线配曲线时不分道', () => {
+  const forward = straight('e1', a.id, b.id), backward = straight('e2', b.id, a.id);
+  const layouts = layoutCanvasEdges([forward, backward], cards, 1);
+  // 两道相隔 12 世界单位，各自停在纸面边上（纸面内缩 3px：x 197 / 1003）。
+  expect(layouts.get(forward.id)?.points).toEqual([{ x: 197, y: 44 }, { x: 1003, y: 44 }]);
+  expect(layouts.get(backward.id)?.points).toEqual([{ x: 1003, y: 56 }, { x: 197, y: 56 }]);
+  const labels = [layouts.get(forward.id)?.midpoint.x, layouts.get(backward.id)?.midpoint.x];
+  expect(labels[0]).toBeCloseTo(519.4); expect(labels[1]).toBeCloseTo(680.6);
+  // 只有直线之间才分道：同一对卡上一条直线配一条曲线时，直线仍走中心连线，曲线照常弯出去。
+  const single = straight('e4', a.id, c.id), mixed = { ...edge('e5', c.id) };
+  expect(layoutCanvasEdges([single, mixed], cards, 1).get(single.id)?.points).toEqual(resolveCanvasEdgeGeometry(single, cards, 1).points);
+});
+it('斜向分道互相平行、垂直间距固定；纸面窄时收拢间距，最外侧的线仍在纸面内', () => {
+  const first = straight('e1', a.id, c.id), second = straight('e2', a.id, c.id);
+  const layouts = layoutCanvasEdges([first, second], cards, 1);
+  const [p, q] = [layouts.get(first.id)?.points ?? [], layouts.get(second.id)?.points ?? []];
+  const direction = (points: readonly { x: number; y: number }[]) => {
+    const dx = points[1].x - points[0].x, dy = points[1].y - points[0].y, length = Math.hypot(dx, dy);
+    return { x: dx / length, y: dy / length };
+  };
+  const u = direction(p), v = direction(q);
+  expect(u.x * v.y - u.y * v.x).toBeCloseTo(0);
+  expect(Math.abs((q[0].x - p[0].x) * -u.y + (q[0].y - p[0].y) * u.x)).toBeCloseTo(12);
+  const thin = (id: string, x: number) => CanvasCardSchema.parse({ ...a, id, x, y: 0, height: 40 });
+  const left = thin('c11', 0), right = thin('c12', 1000), narrow = new Map([left, right].map(item => [item.id, item]));
+  const triple = ['e1', 'e2', 'e3'].map(id => straight(id, left.id, right.id));
+  const ys = triple.map(item => layoutCanvasEdges(triple, narrow, 1).get(item.id)?.points[0].y ?? NaN);
+  // 纸面半高 17，三道按 0.6 倍收拢到 ±10.2，不再是 ±12。
+  expect(ys).toEqual([20 - 10.2, 20, 20 + 10.2].map(y => expect.closeTo(y)));
+});
+it('拖动卡片时分道不换道，局部更新与全量布局一致', () => {
+  const edges = [straight('e1', a.id, b.id), straight('e2', b.id, a.id), edge('e3', c.id)];
+  const current = new Map([a, b, c].map(item => [item.id, item]));
+  const layout = createCanvasEdgeLayout(edges, current, 1);
+  for (const [x, y] of [[300, 600], [-900, 40], [1000, 0]]) {
+    const previous = new Map(layout.read()); current.set(b.id, card('c2', x, y));
+    layout.update(current, [b.id], 1);
+    expect(layout.read()).toEqual(layoutCanvasEdges(edges, current, 1, previous));
+    // 正向线始终在自己行进方向的右手侧（屏幕 y 向下时法向的负侧），反向线在另一侧。
+    const [forward, backward] = [layout.read().get(edges[0].id), layout.read().get(edges[1].id)];
+    if (!forward || !backward) throw new Error('missing lane geometry');
+    const dx = forward.to.x - forward.from.x, dy = forward.to.y - forward.from.y;
+    expect(Math.sign((backward.from.x - forward.from.x) * dy - (backward.from.y - forward.from.y) * dx)).toBe(-1);
+  }
+});

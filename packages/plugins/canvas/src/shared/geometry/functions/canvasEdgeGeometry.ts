@@ -7,6 +7,13 @@ import type {
 import { CANVAS_CARD_PAPER_INSET, type CanvasPoint } from '../definitions/canvasGeometry';
 import type { CanvasEdgeGeometry, CanvasEdgeSide } from '../definitions/canvasEdgeGeometry';
 import { flattenCanvasCubic } from './flattenCanvasCubic';
+import {
+  assignCanvasStraightLanes,
+  canvasStraightLaneLabelFraction,
+  canvasStraightLanePoints,
+  type CanvasPaperBox,
+  type CanvasStraightLane,
+} from './canvasStraightLanes';
 export type { CanvasEdgeGeometry, CanvasEdgeSide } from '../definitions/canvasEdgeGeometry';
 interface Anchor {
   point: CanvasPoint;
@@ -43,6 +50,15 @@ function cardFor(
 function paperHalf(card: CanvasCard): { readonly width: number; readonly height: number } {
   const inset = card.type === 'section' ? 0 : CANVAS_CARD_PAPER_INSET;
   return { width: card.width / 2 - inset, height: card.height / 2 - inset };
+}
+function paperBox(card: CanvasCard): CanvasPaperBox {
+  const half = paperHalf(card);
+  return {
+    x: card.x + card.width / 2,
+    y: card.y + card.height / 2,
+    halfWidth: half.width,
+    halfHeight: half.height,
+  };
 }
 function center(endpoint: CanvasEndpoint, cards: ReadonlyMap<string, CanvasCard>): CanvasPoint {
   const card = cardFor(endpoint, cards);
@@ -166,14 +182,14 @@ function clipStraight(endpoint: Anchor, other: CanvasPoint): CanvasPoint {
   const ratio = 1 / Math.max(Math.abs(dx) / half.width, Math.abs(dy) / half.height);
   return { x: cx + dx * ratio, y: cy + dy * ratio };
 }
-function midpoint(points: readonly CanvasPoint[]): CanvasPoint {
+function midpoint(points: readonly CanvasPoint[], fraction = 0.5): CanvasPoint {
   let total = 0;
   const distances = points.slice(1).map((point, i) => {
     const distance = Math.hypot(point.x - points[i].x, point.y - points[i].y);
     total += distance;
     return distance;
   });
-  let remaining = total / 2;
+  let remaining = total * fraction;
   for (let i = 0; i < distances.length; i++) {
     if (remaining <= distances[i]) {
       const ratio = distances[i] ? remaining / distances[i] : 0;
@@ -186,12 +202,23 @@ function midpoint(points: readonly CanvasPoint[]): CanvasPoint {
   }
   return points[0];
 }
-function geometry(entry: EdgeAnchors, zoom: number): CanvasEdgeGeometry {
+function geometry(
+  entry: EdgeAnchors,
+  zoom: number,
+  lane: CanvasStraightLane | undefined
+): CanvasEdgeGeometry {
   const { edge } = entry;
   let from = entry.from.point,
     to = entry.to.point;
   let points: readonly CanvasPoint[];
-  if (edge.lineStyle === 'straight') {
+  const lanePoints =
+    edge.lineStyle === 'straight' && lane && entry.from.card && entry.to.card
+      ? canvasStraightLanePoints(paperBox(entry.from.card), paperBox(entry.to.card), lane)
+      : null;
+  if (lanePoints) {
+    [from, to] = lanePoints;
+    points = [from, to];
+  } else if (edge.lineStyle === 'straight') {
     from = clipStraight(
       entry.from,
       entry.to.card
@@ -228,7 +255,7 @@ function geometry(entry: EdgeAnchors, zoom: number): CanvasEdgeGeometry {
   return {
     from,
     to,
-    midpoint: midpoint(points),
+    midpoint: midpoint(points, lanePoints && lane ? canvasStraightLaneLabelFraction(lane) : 0.5),
     points,
     fromSide: entry.from.side,
     toSide: entry.to.side,
@@ -240,7 +267,8 @@ export function resolveCanvasEdgeGeometry(
   cards: ReadonlyMap<string, CanvasCard>,
   zoom = 1
 ): CanvasEdgeGeometry {
-  return geometry(anchors(edge, cards), zoom);
+  // 单线没有同对的邻线，不分道。
+  return geometry(anchors(edge, cards), zoom, undefined);
 }
 export function layoutCanvasEdges(
   edges: readonly CanvasEdge[],
@@ -250,7 +278,10 @@ export function layoutCanvasEdges(
 ): ReadonlyMap<CanvasEdgeId, CanvasEdgeGeometry> {
   const entries = edges.map(edge => anchors(edge, cards, previous.get(edge.id)));
   spread(groupAnchors(entries).values());
-  return new Map(entries.map(entry => [entry.edge.id, geometry(entry, zoom)]));
+  const lanes = assignCanvasStraightLanes(edges);
+  return new Map(
+    entries.map(entry => [entry.edge.id, geometry(entry, zoom, lanes.get(entry.edge.id))])
+  );
 }
 /** 同一拓扑内的局部位置投影；只重算关联端点及同侧排开的邻线，保留其他曲线与GPU资源。 */
 export function createCanvasEdgeLayout(
@@ -264,8 +295,13 @@ export function createCanvasEdgeLayout(
   );
   const groups = groupAnchors(entries.values());
   spread(groups.values());
+  // 分道只随拓扑变化，这个布局对象的生命周期内拓扑不变。
+  const lanes = assignCanvasStraightLanes(edges);
   const geometries = new Map(
-    [...entries.values()].map(entry => [entry.edge.id, geometry(entry, zoom)])
+    [...entries.values()].map(entry => [
+      entry.edge.id,
+      geometry(entry, zoom, lanes.get(entry.edge.id)),
+    ])
   );
   const byCard = new Map<string, Set<CanvasEdgeId>>();
   for (const edge of edges)
@@ -304,7 +340,7 @@ export function createCanvasEdgeLayout(
       for (const id of changed) {
         const entry = entries.get(id);
         if (!entry) throw new Error('canvas_edge_layout_entry_missing');
-        geometries.set(id, geometry(entry, nextZoom));
+        geometries.set(id, geometry(entry, nextZoom, lanes.get(id)));
       }
       return [...changed];
     },
