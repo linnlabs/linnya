@@ -55,8 +55,11 @@ export class CanvasCardPresentation {
     });
   }
   orderViews(): void {
+    const lifted = (view: CanvasCardView) => Number(this.options.context.isLifted(view.card.id));
     const views = [...this.options.retiringViews.values(), ...this.options.views.values()].sort(
-      (a, b) => (a.card.order < b.card.order ? -1 : a.card.order > b.card.order ? 1 : 0)
+      (a, b) =>
+        lifted(a) - lifted(b) ||
+        (a.card.order < b.card.order ? -1 : a.card.order > b.card.order ? 1 : 0)
     );
     // 分区与卡片各在自己的层里排序，下标按层分别计数。
     const index = new Map<Container, number>();
@@ -64,7 +67,8 @@ export class CanvasCardPresentation {
       const layer = view.container.parent;
       if (!layer) continue;
       const next = index.get(layer) ?? 0;
-      layer.setChildIndex(view.container, next);
+      // 已在该位置的不动：Pixi 的 setChildIndex 每次都线性查找下标，逐个调用会让整代重排变成平方级。
+      if (layer.children[next] !== view.container) layer.setChildIndex(view.container, next);
       index.set(layer, next + 1);
     }
   }

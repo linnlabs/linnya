@@ -106,6 +106,8 @@ export interface CanvasKernel {
   finishTransitions(ids?: readonly CanvasCardId[]): void;
   readDisplayPosition(id: CanvasCardId): CanvasPoint | null;
   isMoving(): boolean;
+  /** 正在拖动（不含改尺寸）的卡，画在最上层；松手或取消后为空。变化时发 preview-changed。 */
+  readDraggedIds(): readonly CanvasCardId[];
   readRenderStatus(): CanvasRenderStatus;
   readResolution(): number;
   setSelection(ids: readonly CanvasCardId[]): void;

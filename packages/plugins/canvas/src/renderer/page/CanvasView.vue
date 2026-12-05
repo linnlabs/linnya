@@ -51,6 +51,7 @@
       :card="
         camera.zoom >= 0.3 &&
         !surface.resizingCard.value &&
+        !surface.draggingCards.value &&
         !surface.sections.state.draft.value &&
         selection.length <= 1
           ? (surface.hoveredCard.value ??
@@ -112,6 +113,7 @@
         !surface.sections.state.draft.value &&
         !surface.context.value &&
         !surface.resizingCard.value &&
+        !surface.draggingCards.value &&
         surface.selectionStyle.value.display !== 'none'
       "
       :placement="surface.selectionStyle.value"
@@ -370,7 +372,7 @@ const markers = computed(() =>
   review.value
     ? projectCanvasReviewMarkers({
         groups: review.value.state.groups.value,
-        elements: elements.value,
+        elements: surface.value?.displayElements.value ?? elements.value,
         camera: camera.value,
         activeId: review.value.state.activeGroupId.value,
         documentTitles: documentTitles.value,

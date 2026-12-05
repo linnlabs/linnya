@@ -7,6 +7,7 @@ import type { CanvasKernel } from '../../kernel';
 import { createPixiCanvasKernel } from '../../kernel';
 import type { CanvasSurfacePorts } from '../../definitions/canvasSurface';
 import { createCanvasSurface } from '../createCanvasSurface';
+import { CanvasCardSchema, type CanvasCardId, type CanvasElement } from '@plugin/canvas/shared';
 
 const assembly = vi.hoisted(() => ({ facadeFailure: null as Error | null }));
 vi.mock('../../kernel', () => ({ createPixiCanvasKernel: vi.fn() }));
@@ -59,8 +60,15 @@ function prepareBrowser() {
 const unexpected = () => {
   throw new Error('Empty surface must not invoke this capability');
 };
-function mockKernel(previewCleared = vi.fn()) {
+/** 测试改写的拖动姿态：kernel 只在 preview-changed 时被重新读取。 */
+interface FakeDrag {
+  ids: readonly CanvasCardId[];
+  position: { x: number; y: number } | null;
+  emit?: () => void;
+}
+function mockKernel(previewCleared = vi.fn(), drag: FakeDrag = { ids: [], position: null }) {
   vi.mocked(createPixiCanvasKernel).mockImplementation(async options => {
+    drag.emit = () => options.onIntent?.({ kind: 'preview-changed' });
     const canvas = document.createElement('canvas');
     options.host.append(canvas);
     const kernel: CanvasKernel = {
@@ -70,8 +78,9 @@ function mockKernel(previewCleared = vi.fn()) {
       readCamera: () => ({ x: 0, y: 0, zoom: 1 }),
       animateCamera() {},
       finishTransitions() {},
-      readDisplayPosition: () => null,
+      readDisplayPosition: id => (drag.ids.includes(id) ? drag.position : null),
       isMoving: () => false,
+      readDraggedIds: () => drag.ids,
       readRenderStatus: () => ({ limited: false, phase: 'ready', message: null }),
       readResolution: () => 1,
       setSelection() {},
@@ -123,10 +132,21 @@ function mockKernel(previewCleared = vi.fn()) {
     return kernel;
   });
 }
-function createPorts(overrides: { close?: () => Promise<void>; destroyed?: () => void } = {}) {
+function createPorts(
+  overrides: {
+    close?: () => Promise<void>;
+    destroyed?: () => void;
+    elements?: readonly CanvasElement[];
+  } = {}
+) {
   const ports: CanvasSurfacePorts = {
     document: {
-      read: async documentId => ({ schemaVersion: 1, documentId, sequence: 0, elements: [] }),
+      read: async documentId => ({
+        schemaVersion: 1,
+        documentId,
+        sequence: 0,
+        elements: [...(overrides.elements ?? [])],
+      }),
       changes: unexpected,
       commit: unexpected,
       undo: unexpected,
@@ -222,4 +242,54 @@ it('closes the opened document session and releases every owner when the final a
   expect(close).toHaveBeenCalledOnce();
   expect(destroyed).toHaveBeenCalledOnce();
   expect(hosts.host.querySelector('canvas')).toBeNull();
+});
+
+it('拖动卡片时收起浮条与卡边按钮，挂在卡上的标记按显示位置跟随；松手后回到落地位置', async () => {
+  prepareBrowser();
+  const drag: FakeDrag = { ids: [], position: null };
+  mockKernel(vi.fn(), drag);
+  const source = { kind: 'agent', conversationId: 'conversation', runId: 'run' };
+  const card = CanvasCardSchema.parse({
+    id: 'c1',
+    type: 'text',
+    schemaVersion: 1,
+    revision: 1,
+    order: 'a0',
+    locked: false,
+    color: 'white',
+    createdBy: source,
+    updatedBy: source,
+    createdAt: 0,
+    updatedAt: 0,
+    x: 40,
+    y: 60,
+    width: 200,
+    height: 140,
+    parentId: null,
+    data: { contentVersion: 1, heightMode: 'auto', content: { type: 'doc', content: [] } },
+  });
+  const surface = await createCanvasSurface(
+    { ...createHosts(), documentId: 'canvas' },
+    createPorts({ elements: [card] })
+  );
+  await nextTick();
+  const shown = () => surface.displayElements.value.find(element => element.id === 'c1');
+  expect(surface.draggingCards.value).toBe(false);
+  expect(shown()).toMatchObject({ x: 40, y: 60 });
+
+  // kernel 越过拖动阈值后每次移动都发 preview-changed：页面按显示位置投影，浮条与按钮收起。
+  drag.ids = [card.id];
+  drag.position = { x: 140, y: 90 };
+  drag.emit?.();
+  expect(surface.draggingCards.value).toBe(true);
+  expect(shown()).toMatchObject({ x: 140, y: 90, width: 200, height: 140 });
+  // 提交数据不被显示姿态改写。
+  expect(surface.session.state.snapshot.value?.elements[0]).toMatchObject({ x: 40, y: 60 });
+
+  drag.ids = [];
+  drag.position = null;
+  drag.emit?.();
+  expect(surface.draggingCards.value).toBe(false);
+  expect(shown()).toMatchObject({ x: 40, y: 60 });
+  surface.destroy();
 });

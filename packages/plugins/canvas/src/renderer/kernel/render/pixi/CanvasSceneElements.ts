@@ -16,7 +16,7 @@ import type { CanvasCardPreview } from './CanvasCardPreview';
 import type { CanvasSceneMotion } from './CanvasSceneMotion';
 import type { CanvasMapLabels } from './CanvasMapLabels';
 import type { CanvasMapTitleOrder } from './CanvasMapTitleOrder';
-import { orderCanvasSceneCards } from './canvasSectionScene';
+import { liftCanvasSceneCards, orderCanvasSceneCards } from './canvasSectionScene';
 
 export interface CanvasSceneElementsContext {
   /** 以下集合由 kernel 创建、与投影/预览/标题次序共用；这里只按一代元素增删其中的条目。 */
@@ -44,6 +44,8 @@ export interface CanvasSceneElementsContext {
  */
 export class CanvasSceneElements {
   private targetCards = new Map<CanvasCardId, CanvasCard>();
+  /** 按 order 的正常次序；orderedCards 是它加上拖动提层后的实际绘制与遮挡次序。 */
+  private baseOrdered: readonly CanvasCard[] = [];
   private orderedCards: readonly CanvasCard[] = [];
   private edgeElements: readonly CanvasEdge[] = [];
   private installingElements = false;
@@ -63,6 +65,17 @@ export class CanvasSceneElements {
   /** 整代安装期间：纹理失效回调不必逐张投影，安装末尾会统一投影。 */
   get installing(): boolean {
     return this.installingElements;
+  }
+
+  /**
+   * 拖动开始提层或松手撤销后重排：绘制次序与遮挡次序必须一起换，
+   * 否则提到上面的卡会被空间投影当成仍压在下面，正文只露出原来没被挡住的部分。
+   */
+  reorder(): void {
+    const { presentation, spatial } = this.context;
+    this.orderedCards = liftCanvasSceneCards(this.baseOrdered, this.context.preview.lifted);
+    spatial.setCards(presentation.displayCards());
+    presentation.orderViews();
   }
 
   install(elements: readonly CanvasElement[], options: CanvasSceneMotionOptions): void {
@@ -89,7 +102,8 @@ export class CanvasSceneElements {
         this.installCard(card, byId.get(card.id));
       }
       this.targetCards = new Map(nextCards.map(card => [card.id, card]));
-      this.orderedCards = orderCanvasSceneCards(nextCards);
+      this.baseOrdered = orderCanvasSceneCards(nextCards);
+      this.orderedCards = liftCanvasSceneCards(this.baseOrdered, this.context.preview.lifted);
       const started = performance.now();
       for (const plan of plans) {
         if (plan.kind === 'remove') continue;

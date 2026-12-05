@@ -273,6 +273,7 @@ export class PixiCanvasKernel implements CanvasKernel {
         selected: this.selected,
         readEditingCard: () => this.editingCard,
         showsOldLayout: id => this.preview.showsOldLayout(id),
+        isLifted: id => this.preview.lifted.has(id),
         readRenders: () => this.drawing.readRenderCount(),
         readContextLost: () => this.drawing.hasContextLost(),
         readDestroyed: () => this.drawing.isDestroyed(),
@@ -387,6 +388,9 @@ export class PixiCanvasKernel implements CanvasKernel {
     const view = this.views.get(id);
     return view ? { x: view.container.x, y: view.container.y } : null;
   }
+  readDraggedIds(): readonly CanvasCardId[] {
+    return [...this.preview.lifted];
+  }
   isMoving(): boolean {
     return this.dragOriginals.size > 0 || this.scene.isMoving();
   }
@@ -470,6 +474,7 @@ export class PixiCanvasKernel implements CanvasKernel {
       card.x = original.x + dx;
       card.y = original.y + dy;
     });
+    if (this.preview.lift(ids)) this.elements.reorder();
     this.previewChanged(starting);
   }
   /** 改尺寸与拖动共用预览通道：纸面、连线、描边逐帧跟随；正文旧排版裁在纸面内，提交后重排。 */
@@ -488,7 +493,9 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.notify?.({ kind: 'preview-changed' });
   }
   clearDragPreview(): void {
+    const lifted = this.preview.lifted.size > 0;
     this.spatial.updateCards(this.preview.restore(this.elements.targets));
+    if (lifted) this.elements.reorder();
     this.titleOrder.refreshCards();
     this.mapLabels.invalidate();
     this.updateLabels();

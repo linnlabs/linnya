@@ -8,6 +8,8 @@
 
 拖动与改尺寸共用 `CanvasCardPreview` 的显示副本：`setDragPreview` 只改位置，`setResizePreview` 改外框（从上边、左边拖时位置一起变），纸面、阴影、连线与选中描边逐帧跟随，`clearDragPreview` 在提交落地或取消后换回目标卡。改尺寸期间及松手后新排版到达前，正文仍是旧排版，由 `CanvasResizeClip` 按纸面形状（内缩与圆角同纸面，只遮这一张卡）裁在纸面内，不压住纸外的选中描边；拖动中该卡不进入正文排版队列，尺寸落地时也不撤旧正文、不补画占位标题；落地后的第一份新正文直接替换旧排版，不做交叉淡变。只改 `heightMode` 不撤正文采样。
 
+拖动（不含改尺寸）中的卡由 `CanvasCardPreview.lift` 提到各自层的最上面（多选保持彼此原有上下关系，分区仍整体在卡片之下）：`CanvasSceneElements.reorder` 同时换绘制次序与空间投影的遮挡次序，被拖的卡整张露出、命中也先落到它，拖进分区时不会压在成员卡下面。只在提层集合变化（手势开始）和松手/取消时各重排一次，不改卡片的 `order` 数据，期间新快照安装照样保持提层。`readDraggedIds` 把这组卡交给页面：拖动中收起选中浮条与卡边“+”，审阅标记按显示位置跟随。`orderViews` 跳过已在正确位置的子节点：Pixi 的 `setChildIndex` 每次都线性查找下标，逐个调用会让整代重排变成平方级。
+
 实时相机、尺寸、主题及 render 下界通过构造时绑定一次的窄读取端口提供，不为每卡/每帧创建上下文对象或复制场景。场景投影仍发生在原输入/任务阶段；标记的纯绘制闭包只执行 Pixi render 与计数。显式出图在身份牌准备完成后读取尺寸/主题，保留上下文世代的前后校验；销毁仍在下一 task 完整释放 Application 和背景纹理，避免原生 paint 微任务中的 context-loss 崩溃。
 
 `setElements(elements,{animateIds,batch})` 安装已提交或由调用方明确管理的场景投影；调用方根据正式提交来源选择动画ID，kernel不识别Agent。`setSelection` 只更新选择。`worldToScreen` / `screenToWorld` 是 DOM 编辑表面定位的共同坐标真源。Pointer 意图由 `onIntent` 发给 feature，最终移动在松手时产生；保存、冲突校验、撤销和组合多选移动由调用方负责。
