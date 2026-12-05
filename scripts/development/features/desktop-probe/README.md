@@ -27,7 +27,7 @@
 | `snapshot` / `shot` | `snapshot --within @n25 --all --max-lines 100 --json`。`--grep <文字>` 按名称和值过滤（不分大小写，含正文），`--role button,link` 按角色过滤，两者只保留命中项及其祖先链。截图接受引用、`--selector <css>` 或 `--clip x,y,w,h`，支持 `--pad`、`--device`、`--jpeg`。默认 1× CSS 像素。`timing` 分别报告等待画面稳定和 CDP 抓取的耗时。 |
 | `fonts` | `fonts @n25 text=workspace` 返回每个目标的声明字体栈、字号字重与 Chromium 实际排版字体（`CSS.getPlatformFontsForNode`）。首个具名字体未生效时 `firstDeclaredUsed` 为 `false`，常见于字体名写错或系统匹配不到。 |
 | `click` / `dblclick` / `hover` | 目标为 `@n25`、`text=<文字>`、`--selector <css>` 或 `--at x,y`。`text=` 取直接含该文字的可见元素，文字被拆成多段时取包含它的最内层可见元素；多个命中时依次优先文字完全相同的、指针点得到的、弹出层（菜单、列表框、对话框、fixed 层）里的。仍分不出就报 `AMBIGUOUS_TARGET`，`hint` 列出候选的 `@n` 引用，不静默挑第一个。选择器和引用会检查可见性、位置稳定和命中。坐标用于明确指定像素位置。 |
-| `type` / `press` | `type '中文' [@n25]`，`press Meta+A`、`press Escape`。macOS 编辑快捷键支持 `Meta+A/C/X/V/Z` 和 `Shift+Meta+Z`。复制、剪切和粘贴使用系统剪贴板。 |
+| `type` / `press` | `type '中文' [@n25]`，`press Meta+A`、`press Escape`。macOS 编辑快捷键支持 `Meta+A/C/X/V/Z` 和 `Shift+Meta+Z`。标点按美式键盘发送：`press ?`、`press Meta+[`，加号写在末尾 `press Meta++`；要 Shift 才打得出的字符自动补按 Shift。复制、剪切和粘贴使用系统剪贴板。 |
 | `drag` / `scroll` | `drag <目标> --by=80,0` 或 `--to <目标>`。支持 `--sample`、`--expect-follow x\|y`、`--tolerance 2`，`--modifiers Alt`（可写 `Alt+Shift`）整段按住修饰键，用来验 Alt 拖动复制这类手势。`scroll <目标> --dy 400`。 |
 | `wait` / `eval` / `reload` | `wait --selector <css> --state attached\|visible\|hidden\|detached`，或 `--text`、`--expr`、`--settle`。`eval` 的表达式在 Renderer 执行，返回 JSON 值；`eval --main` 在 Electron Main 执行（命令行 API 提供 `require`），用来造窗口尺寸、全屏事件等 Renderer 碰不到的条件。Main 调试口与 CDP 一样只在本机回环开随机端口。 |
 | `logs` | `--source renderer\|desktop\|vite\|supervisor`、`--level error\|warn`、`--since <cursor>`、`--grep <文字>`、`--limit 50`。资源加载失败的日志附带 URL。重启会开启新日志，旧 cursor 需重置。 |

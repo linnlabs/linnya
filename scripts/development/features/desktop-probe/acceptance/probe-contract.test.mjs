@@ -12,6 +12,7 @@ import { dependencyInstallMarkers, feedsDesktopBundle, judgeBuildFreshness } fro
 import { readDesktopMainInspector } from '../functions/desktopLaunchMarkers.mjs';
 import { checkHeaderInvariants, trafficLightsRect } from '../functions/headerInvariants.mjs';
 import { launchOptions, parseProbeArgs } from '../functions/parseProbeArgs.mjs';
+import { resolveKeySequence } from '../functions/probeKeys.mjs';
 import { renderSnapshot } from '../functions/renderSnapshot.mjs';
 import { UPDATE_FIXTURE_STATUSES, updateFixtureSnapshot } from '../functions/updateStateFixture.mjs';
 import { instanceRoot } from '../infrastructure/instanceStore.mjs';
@@ -68,6 +69,17 @@ test('snapshot 过滤保留命中项的祖先链，按钮内同名文字不重�
   assert.equal(renderSnapshot(nodes, { limit: 50, all: true }).entries.filter(entry => entry.name === '新建对话').length, 1);
 });
 
+test('标点按键按美式键盘的物理键发送，要 Shift 的字符自动补按 Shift', () => {
+  const question = resolveKeySequence('?');
+  assert.deepEqual([question.key, question.code, question.virtual, question.text], ['?', 'Slash', 191, '?']);
+  assert.deepEqual(question.modifiers.map(modifier => modifier.key), ['Shift']);
+  const zoomIn = resolveKeySequence('Meta++');
+  assert.deepEqual([zoomIn.key, zoomIn.code], ['+', 'Equal']);
+  assert.deepEqual(zoomIn.modifiers.map(modifier => modifier.key), ['Meta', 'Shift']);
+  const back = resolveKeySequence('Meta+[');
+  assert.deepEqual([back.key, back.code, back.modifiers.length], ['[', 'BracketLeft', 1]);
+  assert.throws(() => resolveKeySequence('Meta+€'), { code: 'USAGE' });
+});
 test('目标写法：@引用、text= 文字、其余按选择器', () => {
   assert.deepEqual(probeTarget('@n12'), { ref: '@n12' });
   assert.deepEqual(probeTarget('text=workspace'), { text: 'workspace' });
