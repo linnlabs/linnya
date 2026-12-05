@@ -121,14 +121,19 @@ it('真实相交按输入优先序保留首标签，12k重叠候选在测宽前�
 });
 
 it('隐藏长文档改短需要重新避让；anchor快拒的候选不额外登记标题宽度依赖', () => {
-  const state = setup(text => (text === '优先' ? 20 : text === '短' ? 10 : 80));
-  const priority = card(1, 790, 0, '优先');
+  // 每字 13px：碰到右邻卡的标题会被截短而不会整条消失，真实会整条让位的是外框标题越过框内成员已占的标题。
+  const state = setup(text => Array.from(text).length * 13);
+  // 屏幕上（含 160px 预留）：文档外框 (160,160,240,120) 框住两张成员卡，成员不截短外框的标题。
+  // 优先卡 (200,160) 标题占 [202,228]；被遮卡与它左缘对齐、低 10px，锚点落在优先标题里被快拒。
+  const priority = card(1, 160, 0, '优先');
   const document = CanvasCardSchema.parse({
-    ...card(2, 690, 0),
+    ...card(2, 0, 0),
+    width: 960,
+    height: 480,
     type: 'document',
     data: { documentId: 'source-document' },
   });
-  const covered = card(3, 840, 0, '被左边缘遮住');
+  const covered = card(3, 160, 40, '被左边缘遮住');
   let documentTitle = '长文档标题';
   const input = {
     cards: [priority, document, covered],
@@ -137,7 +142,7 @@ it('隐藏长文档改短需要重新避让；anchor快拒的候选不额外登�
     height: 900,
     dark: false,
     visible: true,
-    camera: { x: -160, y: -160, zoom: 0.2 },
+    camera: { x: 0, y: 0, zoom: 0.25 },
     readTitle: (card: CanvasCard) =>
       card.type === 'document' ? documentTitle : card.id === priority.id ? '优先' : '被左边缘遮住',
   };
