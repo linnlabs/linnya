@@ -13,6 +13,7 @@
     min-width="300px"
     options-max-height="calc(100vh - 16px)"
     options-motion-direction="up"
+    :options-gap="8"
     variant="minimal"
     :bordered="false"
     hide-arrow

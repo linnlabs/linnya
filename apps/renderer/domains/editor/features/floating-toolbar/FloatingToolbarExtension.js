@@ -4,6 +4,7 @@ import { Plugin, PluginKey } from 'prosemirror-state';
 import { floatingToolbarService } from './service';
 import { TextSelection, AllSelection, Selection } from 'prosemirror-state';
 import { CellSelection } from '@tiptap/pm/tables';
+import { containsWithControlledPopups } from '@linnya/renderer-ui';
 
 // 计算悬浮工具栏位置的基础逻辑
 // 文本选区：默认放在选区首行上方，与选区起点左对齐，不挡住正在读的下一行；
@@ -211,12 +212,10 @@ class FloatingToolbarView {
     const target = event.target;
     const editorDOM = this.editorView?.dom;
 
-    // 若点击发生在浮动工具栏内部，则忽略（允许点击按钮）
-    if (target && typeof target.closest === 'function') {
-      const toolbarEl = target.closest('[data-editor-floating-toolbar]');
-      if (toolbarEl) {
-        return;
-      }
+    // 点在浮动工具栏里（含它展开、移到 body 的下拉菜单）时忽略：选个标题级别、点个色块不能先把浮条关掉。
+    const toolbars = document.querySelectorAll('[data-editor-floating-toolbar]');
+    if (target instanceof Node && Array.from(toolbars).some((toolbar) => containsWithControlledPopups(toolbar, target))) {
+      return;
     }
 
     // 若点击在编辑器 DOM 内部，由 ProseMirror 的 selection 更新逻辑决定是否显示/隐藏

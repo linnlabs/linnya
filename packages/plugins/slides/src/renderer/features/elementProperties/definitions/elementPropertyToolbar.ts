@@ -18,5 +18,4 @@ export interface ElementPropertyAnchor {
   readonly reservedTop?: number;
 }
 
-export type ElementPropertyPopover = 'fontSize' | 'alignment' | 'arrange' | 'more' | 'text' | 'fill' | 'size';
 export type ElementPropertyNumberField = 'fontSize' | 'width' | 'height';

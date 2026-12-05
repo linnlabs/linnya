@@ -8,6 +8,7 @@
 </template>
 <script setup lang="ts">
 import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue';
+import { containsWithControlledPopups } from '@linnya/renderer-ui';
 import type { SlidesEditableTextContent, SlidesTextStylePatch } from '@plugin/slides/shared/authoringEditing';
 import type { TextEditingTarget } from '../definitions/textEditingTypes';
 import type { InlineTextSelection } from '../definitions/richTextEditor';
@@ -21,8 +22,9 @@ const host = ref<HTMLElement | null>(null);
 const editorStyle = computed(() => createInlineTextEditorStyle(props.target, props));
 let editor: ReturnType<typeof createRichTextEditor> | undefined;
 /** 工具条及其移到 body 的列表菜单都属于本次编辑会话。 */
+// 工具条的下拉菜单移到了 body：按钮用 aria-controls 指向的菜单也算工具条，在菜单里点选、输入不结束文字编辑。
 function inToolbar(node: Node): boolean {
-  return props.toolbarElements?.some(element => element?.contains(node) === true) === true;
+  return props.toolbarElements?.some(element => element !== null && containsWithControlledPopups(element, node)) === true;
 }
 function owns(target: EventTarget | null): boolean {
   return target instanceof Node && (host.value?.contains(target) === true || inToolbar(target));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveElementPropertyPopoverPosition, resolveElementPropertyToolbarPosition } from './elementPropertyToolbarGeometry';
+import { resolveElementPropertyToolbarPosition } from './elementPropertyToolbarGeometry';
 
 const viewport = { width: 600, height: 400 };
 const surface = { width: 180, height: 36 };
@@ -35,13 +35,5 @@ describe('选区属性工具条的可见边界', () => {
       expect((position?.top ?? 0) + surface.height).toBeLessThanOrEqual(viewport.height);
     }
     expect(resolveElementPropertyToolbarPosition({ selection: { left: 610, top: 100, width: 100, height: 50 }, viewport }, surface)).toBeNull();
-  });
-
-  it('自定义颜色展开后仍限制在当前 pane，底部色板向上展开', () => {
-    const toolbar = { left: 500, top: 340, width: 90, height: 36 };
-    const panel = { width: 224, height: 250 };
-    const position = resolveElementPropertyPopoverPosition(toolbar, panel, viewport);
-    expect(position.top + panel.height).toBeLessThan(toolbar.top);
-    expect(position.left + panel.width).toBeLessThanOrEqual(viewport.width);
   });
 });

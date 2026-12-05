@@ -34,7 +34,8 @@
   width: 14px;
   height: 14px;
   color: var(--color-text-tertiary);
-  transition: transform 0.16s ease;
+  /* 与共享下拉按钮的箭头同一组时长和缓动（减少动效时 token 归零）。 */
+  transition: transform var(--duration-medium) var(--ease-standard);
 }
 
 .stage-zoom-menu .stage-zoom-menu__trigger:hover,
@@ -51,16 +52,7 @@
   box-shadow: 0 0 0 2px var(--color-border-focus);
 }
 
-/* 缩放组位于底部导航栏，菜单向上展开到舞台区域，并与百分比按钮居中对齐。 */
-.stage-zoom-menu .stage-zoom-menu__panel {
-  position: absolute;
-  bottom: calc(100% + 10px);
-  left: 50%;
-  transform: translateX(-50%);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .stage-zoom-menu .stage-zoom-menu__chevron {
-    transition: none;
-  }
+/* 菜单移到 body，位置与入场变量由 useAnchoredPosition 写在内联样式上；这里只给层级。 */
+.stage-zoom-menu__panel {
+  z-index: var(--linnya-ui-layer-portal-menu);
 }

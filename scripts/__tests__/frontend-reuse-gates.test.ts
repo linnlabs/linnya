@@ -158,6 +158,73 @@ describe('frontend shared-component reuse gates', () => {
     }
   });
 
+  it('lets the expand button of an input combobox keep its arrow', async () => {
+    // 字号这种“输入框 + 展开候选列表”的组合框：箭头属于输入框的列表，不是按钮自己的菜单。
+    const comboboxVue = [
+      '<template>',
+      '  <CustomNumberInput :model-value="14" />',
+      '  <ToolbarButton label="Font size" aria-haspopup="listbox"><ChevronIcon direction="down" /></ToolbarButton>',
+      '</template>',
+      '<script setup lang="ts">',
+      "import { CustomNumberInput, ToolbarButton } from '@linnya/renderer-ui';",
+      "import { ChevronIcon } from '@linnya/renderer-ui/icons';",
+      '</script>',
+      '',
+    ].join('\n');
+    const messages = await lintVirtualFile('packages/plugins/slides/src/renderer/ui/LegacyFontCombobox.vue', comboboxVue);
+    expect(messages.filter(m => m.ruleId === 'linnya-reuse/no-toolbar-menu-chevron')).toEqual([]);
+  });
+
+  it('catches menus that bring their own enter/leave transition or hand-written fixed positioning', async () => {
+    const menuVue = [
+      '<template>',
+      '  <Teleport to="body">',
+      '    <Transition name="audio-menu-fade">',
+      '      <div v-if="open" :style="{ position: \'fixed\', top: `${top}px` }">',
+      '        <CustomSelect :options="[]" manual-mode />',
+      '      </div>',
+      '    </Transition>',
+      '    <transition name="panel-fade"><div v-if="open" :class="DROPDOWN_SURFACE_CLASSES.root">panel</div></transition>',
+      '    <Transition name="list-fade"><ul v-if="open" role="listbox"><li>item</li></ul></Transition>',
+      '    <Transition name="badge-fade"><span v-if="open">not a menu</span></Transition>',
+      '    <DropdownTransition leave-only>',
+      '      <div v-if="open" :style="menuStyle"><CustomSelect :options="[]" manual-mode /></div>',
+      '    </DropdownTransition>',
+      '  </Teleport>',
+      '</template>',
+      '<script setup lang="ts">',
+      "import { CustomSelect, DROPDOWN_SURFACE_CLASSES, DropdownTransition } from '@linnya/renderer-ui';",
+      'const open = true;',
+      'const top = 0;',
+      'const menuStyle = {};',
+      "const legacy = { position: 'fixed', top: '0px' };",
+      'void legacy;',
+      '</script>',
+      '',
+    ].join('\n');
+    for (const targetPath of [
+      'apps/renderer/domains/editor/blocks/LegacyMenu.vue',
+      'packages/plugins/slides/src/renderer/ui/LegacyMenu.vue',
+    ]) {
+      const messages = await lintVirtualFile(targetPath, menuVue);
+      const transitions = messages.filter(m => m.ruleId === 'linnya-reuse/no-custom-menu-transition');
+      expect(transitions.map(m => m.line)).toEqual([3, 8, 9]);
+      expect(transitions[0]?.message).toContain('DropdownTransition');
+      const positions = messages.filter(m => m.ruleId?.startsWith('linnya-reuse/no-manual-popup-position'));
+      expect(positions.map(m => [m.line, m.ruleId])).toEqual([
+        [4, 'linnya-reuse/no-manual-popup-position-in-template'],
+        [21, 'linnya-reuse/no-manual-popup-position'],
+      ]);
+      expect(positions[0]?.message).toContain('useAnchoredPosition');
+    }
+
+    const scriptMessages = await lintVirtualFile(
+      'apps/renderer/domains/editor/blocks/legacyMenuPosition.ts',
+      "export function place(el: HTMLElement): void { el.style.position = 'fixed'; }\n",
+    );
+    expect(scriptMessages.map(m => m.ruleId)).toEqual(['linnya-reuse/no-manual-popup-position']);
+  });
+
   it.skipIf(!hasGitCommit('a650745ba^'))(
     'replays historical pre-fix suggestion menu implementations from git history and flags every bypass',
     async () => {
@@ -369,14 +436,27 @@ describe('frontend shared-component reuse gates', () => {
     const suppressions = JSON.parse(
       fs.readFileSync(path.join(repositoryRoot, 'eslint-suppressions.json'), 'utf8'),
     ) as Readonly<Record<string, Readonly<Record<string, { readonly count: number }>>>>;
-    // 每处存量的上限：只减不增。工具条下拉箭头是规则上线时编辑器与 Slides 的存量，
-    // 它们各自换用 ToolbarMenuButton 后条目被 prune，这里的对应行随之删除。
+    // 每处存量的上限：只减不增。存量换用共享组件后条目被 prune，这里的对应行随之删除。
     const frozen = new Map<string, number>([
       ['apps/renderer/domains/conversation/features/reference-mention/extension/ConversationReferenceSuggestionExtension.ts linnya-reuse/no-tippy-import', 2],
-      ['apps/renderer/domains/editor/blocks/TableBlock/ui/FloatingToolbar/ToolbarDropdown.vue linnya-reuse/no-toolbar-menu-chevron', 1],
-      ['apps/renderer/domains/editor/features/floating-toolbar/ui/TextSelectionToolbar.vue linnya-reuse/no-toolbar-menu-chevron', 1],
-      ['apps/renderer/domains/editor/ui/EditorCommandBar.vue linnya-reuse/no-toolbar-menu-chevron', 3],
-      ['packages/plugins/slides/src/renderer/features/elementProperties/ui/ElementPropertyToolbar.vue linnya-reuse/no-toolbar-menu-chevron', 2],
+      // “收起命令条”按钮：向下箭头表示收到底部，不是下拉；规则分不出来，单独留着。
+      ['apps/renderer/domains/editor/ui/EditorCommandBar.vue linnya-reuse/no-toolbar-menu-chevron', 1],
+      // 菜单自写进退场的存量：编辑器、Slides 与对话面板里的已换成共享写法，剩下侧栏、项目总览与顶栏的菜单待迁移。
+      ['apps/renderer/app/layout/AppHeader/DocumentTabStrip.vue linnya-reuse/no-custom-menu-transition', 1],
+      ['apps/renderer/app/layout/AppHeader/HeaderRightSection.vue linnya-reuse/no-custom-menu-transition', 1],
+      ['apps/renderer/app/layout/sidebar/components/SidebarProjectGroup.vue linnya-reuse/no-custom-menu-transition', 1],
+      ['apps/renderer/app/layout/sidebar/components/SidebarProjectNav.vue linnya-reuse/no-custom-menu-transition', 1],
+      ['apps/renderer/domains/conversation/ui/SidebarChatList.vue linnya-reuse/no-custom-menu-transition', 2],
+      ['apps/renderer/domains/workspace/features/project-overview/ui/ProjectConversationMoreMenu.vue linnya-reuse/no-custom-menu-transition', 1],
+      ['apps/renderer/domains/workspace/features/project-overview/ui/ProjectOverviewBoard.vue linnya-reuse/no-custom-menu-transition', 1],
+      ['apps/renderer/domains/workspace/features/project-overview/ui/ProjectSaveFilterPopover.vue linnya-reuse/no-custom-menu-transition', 1],
+      ['apps/renderer/domains/workspace/features/project-overview/ui/ProjectSavedFiltersBar.vue linnya-reuse/no-custom-menu-transition', 2],
+      ['apps/renderer/domains/workspace/features/semantic-schema/ui/SemanticSchemaPickMenu.vue linnya-reuse/no-custom-menu-transition', 1],
+      ['apps/renderer/domains/workspace/ui/sidebar/file-tree/FileTreeView.vue linnya-reuse/no-custom-menu-transition', 2],
+      ['apps/renderer/domains/workspace/ui/sidebar/file-tree/TreeItem.vue linnya-reuse/no-custom-menu-transition', 1],
+      ['apps/renderer/domains/workspace/ui/sidebar/project-list/ProjectListView.vue linnya-reuse/no-custom-menu-transition', 1],
+      // 时间线悬停提示自己算 fixed 坐标，待改用共享提示或锚定定位。
+      ['apps/renderer/domains/conversation/ui/components/timeline/TimelineTooltip.vue linnya-reuse/no-manual-popup-position', 1],
     ]);
 
     // 只查“没有多出来的”：存量清掉、条目被 prune 之后，本测试照样通过。

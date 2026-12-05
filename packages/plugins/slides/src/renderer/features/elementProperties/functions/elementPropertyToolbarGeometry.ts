@@ -1,5 +1,5 @@
 import type { FloatingToolbarPosition } from '@linnya/renderer-ui';
-import type { ElementPropertyAnchor, ElementPropertyRect, ElementPropertySize } from '../definitions/elementPropertyToolbar';
+import type { ElementPropertyAnchor, ElementPropertySize } from '../definitions/elementPropertyToolbar';
 
 const EDGE_GAP = 8;
 
@@ -21,24 +21,6 @@ export function resolveElementPropertyToolbarPosition(
   return {
     left: constrain(center - surface.width / 2, surface.width, viewport.width),
     top: constrain(top, surface.height, viewport.height),
-  };
-}
-
-export function resolveElementPropertyPopoverPosition(
-  toolbar: ElementPropertyRect,
-  surface: ElementPropertySize,
-  viewport: ElementPropertySize,
-): FloatingToolbarPosition & { readonly maxHeight: number } {
-  const below = toolbar.top + toolbar.height + EDGE_GAP;
-  const belowSpace = Math.max(0, viewport.height - below - EDGE_GAP);
-  const aboveSpace = Math.max(0, toolbar.top - EDGE_GAP * 2);
-  const placeBelow = surface.height <= belowSpace || belowSpace >= aboveSpace;
-  const maxHeight = placeBelow ? belowSpace : aboveSpace;
-  // 空间不足时面板内部滚动，不能盖住自己的触发按钮导致无法切换／关闭。
-  return {
-    left: constrain(toolbar.left, surface.width, viewport.width),
-    top: placeBelow ? below : toolbar.top - EDGE_GAP - Math.min(surface.height, maxHeight),
-    maxHeight,
   };
 }
 

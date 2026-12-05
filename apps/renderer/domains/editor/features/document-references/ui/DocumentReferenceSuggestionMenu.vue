@@ -1,5 +1,5 @@
 <template>
-  <SuggestionPopup v-slot="{ motionDirection }" :client-rect="clientRect">
+  <SuggestionPopup :client-rect="clientRect">
     <CustomSelect
       ref="customSelectRef"
       class="document-reference-menu"
@@ -8,7 +8,6 @@
       :manual-mode="true"
       :auto-focus-option="false"
       :enable-keyboard-nav="true"
-      :options-motion-direction="motionDirection"
       option-label-overflow="ellipsis"
       min-width="240px"
       :on-select="handleSelect"
