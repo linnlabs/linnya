@@ -712,9 +712,8 @@
   position: absolute;
   z-index: 5;
   box-sizing: border-box;
-  /* 宽度跟着标题文字走，空标题时按占位文字；上限由组件按分区内沿给出。 */
+  /* 宽度跟着标题文字走，空标题时按占位文字；上下限由组件给出（盖住原标题、不超出分区内沿）。 */
   field-sizing: content;
-  min-width: 120px;
   padding: 0 var(--space-1);
   border-radius: var(--radius-xs);
   font-weight: var(--font-weight-semibold);

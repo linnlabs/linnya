@@ -26,10 +26,10 @@ it('画布上已完整显示的短标签悬停不弹全文，被截断或含换�
   current.value = { ...edge, label: '第一行\n第二行' }; expect(preview.content.value).not.toBeNull();
   preview.dispose();
 });
-it('缩小到标签读不清或不再画出时，完整显示的短标签悬停也给全文；回到读得清的比例后不再弹', () => {
+it('缩小到概览、标签不再画出时，完整显示的短标签悬停也给全文；标签还画着（哪怕缩小了）就不弹', () => {
   let zoom = 1; const current = shallowRef<CanvasEdge | null>({ ...edge, label: '关联' }), preview = createCanvasConnectionLabelPreview(() => current.value, measure, () => zoom);
   preview.hover(edge.id); expect(preview.content.value).toBeNull(); preview.hover(null);
-  zoom = 0.5; current.value = { ...edge, label: '支持' }; preview.hover(edge.id); expect(preview.content.value?.label).toBe('支持');
+  zoom = 0.5; current.value = { ...edge, label: '支持' }; preview.hover(edge.id); expect(preview.content.value).toBeNull();
   zoom = 0.2; current.value = { ...edge, label: '影响' }; expect(preview.content.value?.label).toBe('影响');
   zoom = 0.8; current.value = { ...edge, label: '关联' }; expect(preview.content.value).toBeNull();
   preview.dispose();

@@ -2,7 +2,7 @@ import { computed } from 'vue';
 import type { CanvasEdge, CanvasEdgeId } from '@plugin/canvas/shared';
 import {
   CANVAS_LINE_LABEL_FONT,
-  canvasLineLabelLegible,
+  canvasLineLabelScale,
   canvasLineLabelTruncated,
 } from '../../../kernel/text';
 import { createCanvasLabelPreviewState } from '../store/createCanvasLabelPreviewState';
@@ -18,7 +18,7 @@ function measureLineLabel(text: string): number {
 /**
  * Canvas命中与DOM面板之间留120ms越过间隙；只保留身份，全文始终读取最新正式连线。
  * 画布上已完整显示的标签不再弹全文，只有被截断或含换行的标签才需要悬停看全文；
- * 缩小到标签读不清或不再画出时，悬停同样给全文。
+ * 缩小到概览、标签不再画出时，悬停同样给全文。
  */
 export function createCanvasConnectionLabelPreview(
   read: (id: CanvasEdgeId) => CanvasEdge | null,
@@ -47,7 +47,7 @@ export function createCanvasConnectionLabelPreview(
     content: computed(() => {
       const edge = state.id.value ? read(state.id.value) : null;
       if (!edge?.label.trim()) return null;
-      return canvasLineLabelTruncated(edge.label, measure) || !canvasLineLabelLegible(readZoom())
+      return canvasLineLabelTruncated(edge.label, measure) || canvasLineLabelScale(readZoom()) === 0
         ? edge
         : null;
     }),

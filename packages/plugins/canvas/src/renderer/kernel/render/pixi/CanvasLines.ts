@@ -386,7 +386,7 @@ export class CanvasLines {
     }
   }
   private drawLabels(visible: readonly Entry[]): void {
-    const scale = canvasLineLabelScale(this.camera.zoom);
+    const scale = this.appearance.scaleLabels ? canvasLineLabelScale(this.camera.zoom) : 1;
     const labeled = scale > 0 ? visible.filter(entry => entry.edge.label) : [];
     this.labels.visible = labeled.length > 0;
     if (!labeled.length) return;

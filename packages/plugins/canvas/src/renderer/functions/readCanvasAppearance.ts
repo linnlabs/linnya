@@ -15,6 +15,7 @@ export function readCanvasAppearance(preferences: CanvasPreferences): CanvasAppe
     moonBlue: readCanvasIsMoonBlue(),
     material: preferences.material,
     overview: preferences.overview,
+    scaleLabels: true,
     chrome: readCanvasChrome(),
   };
 }

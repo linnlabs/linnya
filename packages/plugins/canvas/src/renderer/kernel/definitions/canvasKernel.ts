@@ -72,6 +72,11 @@ export interface CanvasAppearance {
   readonly moonBlue?: boolean;
   readonly material: 'paper' | 'card';
   readonly overview: 'titles' | 'thumbnails';
+  /**
+   * 缩小时连线标签是否随画面缩小、进入概览后不画。交互画布开启；出图 worker 与探针不设，
+   * 标签保持固定大小，导出的图不因为整板缩小而丢标签。
+   */
+  readonly scaleLabels?: boolean;
   /** 有 DOM 主题的窗口由 Renderer UI token 解析；隐藏出图 worker 与探针没有主题，用画布自带浅/深色。 */
   readonly chrome?: CanvasChromeColors;
 }

@@ -27,8 +27,3 @@ export function canvasLineLabelTruncated(
 ): boolean {
   return /\n/.test(label) || canvasFitLineLabel(label, measure) !== label;
 }
-
-/** 画布上画出来的标签是否还读得清：没画，或字号缩到 9px 以下，都算读不清，悬停时给全文。 */
-export function canvasLineLabelLegible(zoom: number): boolean {
-  return canvasLineLabelScale(zoom) * CANVAS_LINE_LABEL_FONT_SIZE >= 9;
-}

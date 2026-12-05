@@ -1,10 +1,6 @@
 import { expect, it } from 'vitest';
 import { canvasFitText } from '../canvasFitText';
-import {
-  canvasLineLabelLegible,
-  canvasLineLabelScale,
-  CANVAS_LINE_LABEL_MIN_ZOOM,
-} from '../canvasLineLabelFit';
+import { canvasLineLabelScale, CANVAS_LINE_LABEL_MIN_ZOOM } from '../canvasLineLabelFit';
 
 it('长中文/emoji标签在显示上限内省略且不拆开完整字形组，原始全文不改变', () => {
   const original = '😀中文'.repeat(300), measure = (text: string) => Array.from(text).length * 12;
@@ -29,11 +25,4 @@ it('连线标签大小：放大时保持屏幕固定大小，缩小时随画面�
   expect(canvasLineLabelScale(CANVAS_LINE_LABEL_MIN_ZOOM)).toBe(CANVAS_LINE_LABEL_MIN_ZOOM);
   expect(canvasLineLabelScale(0.29)).toBe(0);
   expect(canvasLineLabelScale(0.1)).toBe(0);
-});
-
-it('标签字号缩到 9px 以下或不再画出时算读不清', () => {
-  expect(canvasLineLabelLegible(1)).toBe(true);
-  expect(canvasLineLabelLegible(0.75)).toBe(true);
-  expect(canvasLineLabelLegible(0.7)).toBe(false);
-  expect(canvasLineLabelLegible(0.2)).toBe(false);
 });
