@@ -156,6 +156,12 @@ export const DEPENDENCY_LICENSE_SELECTIONS = [
 /** 上游 manifest 没有 repository/homepage 时，精确登记公开版本页。 */
 export const DEPENDENCY_SOURCE_OVERRIDES = [
   {
+    packageName: '@isaacs/nonrecursive-glob-match',
+    version: '1.1.0',
+    source: 'https://www.npmjs.com/package/@isaacs/nonrecursive-glob-match/v/1.1.0',
+    reason: '发布包 manifest 未声明 repository/homepage',
+  },
+  {
     packageName: '@sevinf/maybe',
     version: '0.5.0',
     source: 'https://www.npmjs.com/package/@sevinf/maybe/v/0.5.0',

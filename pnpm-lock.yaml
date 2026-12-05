@@ -42,6 +42,7 @@ overrides:
   prosemirror-view: 1.42.3
   proxy-addr: 2.0.8
   qs: 6.16.1
+  rimraf@3>glob: 14.0.6
   rollup: 4.63.1
   shell-quote: 1.11.0
   source-map-js: 1.2.2
@@ -11437,7 +11438,7 @@ snapshots:
 
   rimraf@3.0.2:
     dependencies:
-      glob: 7.2.3
+      glob: 14.0.6
 
   rimraf@6.1.4:
     dependencies:
