@@ -1,9 +1,15 @@
+import {
+  CANVAS_LINE_LABEL_FONT_SIZE,
+  CANVAS_LINE_LABEL_MAX_WIDTH,
+} from '../../../shared/geometry/functions/canvasLineLabelSpace';
 import { canvasFitText } from './canvasFitText';
 
-/** 连线标签在画布上的排版：单行、12px 系统字体，超过最大宽度用省略号截断。 */
-export const CANVAS_LINE_LABEL_FONT_SIZE = 12;
+/**
+ * 连线标签在画布上的排版：单行、12px 系统字体，超过最大宽度用省略号截断。
+ * 字号与最宽取自共享口径，后端放卡与排布按同一组数给标签留位置。
+ */
+export { CANVAS_LINE_LABEL_FONT_SIZE, CANVAS_LINE_LABEL_MAX_WIDTH };
 export const CANVAS_LINE_LABEL_FONT = `${CANVAS_LINE_LABEL_FONT_SIZE}px system-ui`;
-export const CANVAS_LINE_LABEL_MAX_WIDTH = 200;
 /** 缩到这个比例以下是概览：卡片只剩标题或缩略图，连线标签不再画。 */
 export const CANVAS_LINE_LABEL_MIN_ZOOM = 0.3;
 

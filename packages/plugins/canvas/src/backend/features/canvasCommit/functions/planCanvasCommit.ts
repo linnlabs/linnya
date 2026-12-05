@@ -16,6 +16,7 @@ import { validateCanvasCommandContent } from './validateCanvasContent';
 import { validateCanvasGraph } from './validateCanvasGraph';
 import { clearCanvasLayoutObstacles } from './clearCanvasLayoutObstacles';
 import { fitCanvasPlanSections } from './fitCanvasPlanSections';
+import { readCanvasPlacementLabels } from './readCanvasPlacementLabels';
 
 export function planCanvasCommit(input: {
   readonly state: CanvasCommitState;
@@ -30,6 +31,7 @@ export function planCanvasCommit(input: {
   const plan: CanvasWorkingPlan = {
     layoutTargets: new Set(input.layoutGroups?.flat()),
     reservedRectangles: input.reservedRectangles ?? [],
+    placementLabels: readCanvasPlacementLabels(input.operations),
     origin: input.origin,
     elements: new Map(input.state.elements.map(row => [row.element.id, row])),
     changes: [],

@@ -28,6 +28,13 @@ export {
   resolveCanvasEdgeGeometry,
 } from './geometry/functions/canvasEdgeGeometry';
 export type { CanvasEdgeGeometry, CanvasEdgeSide } from './geometry/functions/canvasEdgeGeometry';
+export {
+  CANVAS_LINE_LABEL_FONT_SIZE,
+  CANVAS_LINE_LABEL_HEIGHT,
+  CANVAS_LINE_LABEL_MAX_WIDTH,
+  CANVAS_LINE_LABEL_PADDING_X,
+  canvasLineLabelGap,
+} from './geometry/functions/canvasLineLabelSpace';
 
 export {
   CANVAS_PLUGIN_ID,

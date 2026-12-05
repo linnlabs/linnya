@@ -1,5 +1,9 @@
 import { AlphaFilter, Container, Graphics, Rectangle } from 'pixi.js';
-import { readCanvasLinePalette } from '../../../../shared';
+import {
+  CANVAS_LINE_LABEL_HEIGHT,
+  CANVAS_LINE_LABEL_PADDING_X,
+  readCanvasLinePalette,
+} from '../../../../shared';
 import type {
   CanvasCamera,
   CanvasCard,
@@ -423,8 +427,8 @@ export class CanvasLines {
       const x = point.x * this.camera.zoom + this.camera.x,
         y = point.y * this.camera.zoom + this.camera.y;
       const textWidth = context.measureText(labelText).width;
-      const padX = 8 * scale,
-        pillH = 22 * scale,
+      const padX = CANVAS_LINE_LABEL_PADDING_X * scale,
+        pillH = CANVAS_LINE_LABEL_HEIGHT * scale,
         pillW = textWidth + padX * 2;
       context.beginPath();
       context.roundRect(x - pillW / 2, y - pillH / 2, pillW, pillH, 6 * scale);

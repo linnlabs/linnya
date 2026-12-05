@@ -1,6 +1,7 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
 import { CanvasCardIdSchema } from '../../../../../shared';
 import type { CanvasLayoutAlgorithm } from '../../definitions/canvasLayoutPlan';
+import { canvasLayoutLayerGap } from '../../functions/canvasLayoutLayerGap';
 
 const engine = new ELK();
 /** ELK只在layout worker运行；不进入Backend主线程或Renderer包。 */
@@ -11,7 +12,10 @@ export const layoutCanvasLayered: CanvasLayoutAlgorithm = async (cards, edges, o
       'elk.algorithm': 'layered',
       'elk.direction': options.direction === 'right' ? 'RIGHT' : 'DOWN',
       'elk.spacing.nodeNode': '40',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '80',
+      // 线带标签时层距按最宽标签放宽；同层卡之间没有线，不需要为标签留位置。
+      'elk.layered.spacing.nodeNodeBetweenLayers': String(
+        canvasLayoutLayerGap(edges, options.direction)
+      ),
       'elk.randomSeed': '1',
       'elk.separateConnectedComponents': 'true',
     },

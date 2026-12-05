@@ -12,6 +12,8 @@ export interface CanvasWorkingPlan {
   origin: string;
   layoutTargets: ReadonlySet<string>;
   reservedRectangles: readonly CanvasRectangle[];
+  /** 本批新卡 ref → 它与 near 那张卡之间连线的标签；放卡时据此给标签留出空隙。 */
+  placementLabels: ReadonlyMap<string, string>;
   elements: Map<CanvasElementId, CanvasStoredElement>;
   changes: CanvasElementChange[];
   results: CanvasOperationResult[];
