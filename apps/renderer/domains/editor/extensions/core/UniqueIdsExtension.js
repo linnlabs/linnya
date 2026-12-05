@@ -10,7 +10,8 @@
 
 import { Extension } from '@tiptap/core'; // <--- 导入 Extension
 import { Plugin, PluginKey } from 'prosemirror-state';
-import { generateRootBlockId, isValidUUID } from '../../../../shared/utils/idUtils'; // 导入 ID 生成和验证函数
+import { DocumentBlockIdSchema } from '@app/schemas';
+import { generateRootBlockId } from '../../../../shared/utils/idUtils';
 import { NODE_GROUPS } from './schema'; // <--- 导入节点组定义
 
 export const ensureUniqueIdsPluginKey = new PluginKey('ensureUniqueIds');
@@ -65,7 +66,10 @@ export const UniqueIdsExtension = Extension.create({
               let reason = '';
               const currentId = node.attrs.id;
 
-              if (!currentId || !isValidUUID(currentId)) {
+              // 只补缺失或后端不认的 id，不按格式改名：后端写入准入用同一条 DocumentBlockIdSchema，
+              // 已存进去的 id（手写夹具 root-table-a、旧版占位块 <uuid>-inner）一旦在首次编辑时被换新，
+              // 按旧 id 记录的待定修订、投影账本与 Accept 基线就都找不到这个块。
+              if (!DocumentBlockIdSchema.safeParse(currentId).success) {
                 needsFix = true;
                 reason = `Invalid or missing ID`;
               } else if (ids.has(currentId)) {

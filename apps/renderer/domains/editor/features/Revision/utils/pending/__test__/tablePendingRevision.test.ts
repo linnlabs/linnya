@@ -183,6 +183,51 @@ it('修订期间未改的格、改了字的格都照常打字，保存还原出�
   ]);
 });
 
+it('后端已接纳的非标准块 id（手写 root-table-a、旧版占位 <uuid>-inner）首次打字不改名，待定修订仍认得这张表', async () => {
+  const editor = createEditor();
+  const imported = await importDocument(BASELINE_TABLE);
+  const [root] = imported.content ?? [];
+  const [table] = root?.content ?? [];
+  if (!root || !table) throw new Error('基线缺少表格');
+  const legacyInnerId = '3f2a1b7c-9d4e-4f6a-8b1c-2d3e4f5a6b7c-inner';
+  const baseline: JSONContent = {
+    ...imported,
+    content: [
+      { ...root, attrs: { ...root.attrs, id: 'root-table-a' } },
+      { type: 'rootBlock', attrs: { id: 'root-note-0a1b2c3d' }, content: [{ type: 'baseBlock', attrs: { id: legacyInnerId, blockType: 'base' }, content: [{ type: 'text', text: '旧版占位' }] }] },
+    ],
+  };
+  const store = await openWithTableUpdate(editor, baseline, PROPOSED_TABLE);
+
+  editor.view.dispatch(editor.state.tr.insertText('（本地）', positionAfterText(editor, 'SQLite 与文件存储')));
+
+  // 改名会让按旧 id 记的账本失联：readBaseline 找不到投影，正文带着修订标记去保存而被后端拒绝。
+  expect(editor.state.doc.child(0).attrs.id).toBe('root-table-a');
+  expect(editor.state.doc.child(1).child(0).attrs.id).toBe(legacyInnerId);
+  expect(store.getCanonicalSession('root-table-a')?.projection).toBe('ready');
+  const saved = store.readBaseline();
+  let marked = false;
+  saved.descendants(node => { if (node.marks.some(mark => mark.type.name === 'revisionMark')) marked = true; });
+  expect(marked).toBe(false);
+  const savedTable = saved.firstChild?.child(0);
+  if (!savedTable) throw new Error('基线缺少表格');
+  expect(cellTexts(savedTable)[1][1]).toBe('SQLite 与文件存储（本地）');
+});
+
+it('缺失或重复的块 id 仍在编辑时补发新 id', () => {
+  const editor = createEditor();
+  editor.commands.setContent({ type: 'doc', content: [
+    { type: 'rootBlock', attrs: { id: 'root-same' }, content: [{ type: 'baseBlock', attrs: { id: 'block-a', blockType: 'base' }, content: [{ type: 'text', text: '一' }] }] },
+    { type: 'rootBlock', attrs: { id: 'root-same' }, content: [{ type: 'baseBlock', attrs: { id: ' ', blockType: 'base' }, content: [{ type: 'text', text: '二' }] }] },
+  ] });
+  editor.view.dispatch(editor.state.tr.insertText('！', positionAfterText(editor, '二')));
+
+  const ids = [editor.state.doc.child(0).attrs.id, editor.state.doc.child(1).attrs.id];
+  expect(ids[0]).toBe('root-same');
+  expect(ids[1]).not.toBe('root-same');
+  expect(editor.state.doc.child(1).child(0).attrs.id).toMatch(/^root-[0-9a-f]{8}$/);
+});
+
 /** lines：[新增行, 删除行, 新增列, 删除列] 的个数。 */
 const STRUCTURE_CASES: Array<{ name: string; proposed: string; counts: { insertCount: number; deleteCount: number }; lines: [number, number, number, number] }> = [
   { name: '中间加一行', proposed: BASELINE_TABLE.replace('| 自动化', '| 插件 | 官方目录 | 签名校验 |\n| 自动化'), counts: { insertCount: 1, deleteCount: 0 }, lines: [1, 0, 0, 0] },
