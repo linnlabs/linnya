@@ -12,7 +12,12 @@ import type {
 import type { CanvasAppearance, CanvasChromeColors } from '../../definitions/canvasKernel';
 import { canvasStandaloneChrome } from './canvasStandaloneChrome';
 import { createCanvasEdgeLayout, type CanvasEdgeGeometry } from '../../geometry/canvasEdgeGeometry';
-import { canvasFitLineLabel, CANVAS_LINE_LABEL_FONT } from '../../geometry/canvasLineLabelFit';
+import {
+  canvasFitLineLabel,
+  canvasLineLabelScale,
+  CANVAS_LINE_LABEL_FONT,
+  CANVAS_LINE_LABEL_FONT_SIZE,
+} from '../../geometry/canvasLineLabelFit';
 import { canvasLineLabelAnchor } from '../../geometry/canvasLineLabelAnchor';
 import { CanvasLineMesh } from './CanvasLineMesh';
 import { CanvasScreenTexture } from './CanvasScreenTexture';
@@ -381,7 +386,8 @@ export class CanvasLines {
     }
   }
   private drawLabels(visible: readonly Entry[]): void {
-    const labeled = visible.filter(entry => entry.edge.label);
+    const scale = canvasLineLabelScale(this.camera.zoom);
+    const labeled = scale > 0 ? visible.filter(entry => entry.edge.label) : [];
     this.labels.visible = labeled.length > 0;
     if (!labeled.length) return;
     const context = this.labelLayer.prepare(
@@ -389,38 +395,40 @@ export class CanvasLines {
       this.height * this.resolution
     );
     context.scale(this.resolution, this.resolution);
-    context.font = CANVAS_LINE_LABEL_FONT;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
+    // 截断按 100% 的字号量，悬停看全文的判断用的也是这一口径；随后只换字号去画。
+    context.font = CANVAS_LINE_LABEL_FONT;
+    const texts = labeled.map(entry =>
+      canvasFitLineLabel(entry.edge.label, text => context.measureText(text).width)
+    );
+    if (scale !== 1) context.font = `${CANVAS_LINE_LABEL_FONT_SIZE * scale}px system-ui`;
     const { label } = this.chrome(),
       css = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
     const pillFill = this.appearance.dark ? 'rgba(38, 38, 36, 0.94)' : 'rgba(255, 255, 255, 0.94)';
     const pillStroke = this.appearance.dark
       ? 'rgba(255, 255, 255, 0.12)'
       : 'rgba(15, 23, 42, 0.10)';
-    for (const entry of labeled) {
-      const point = this.labelAnchor(entry.geometry);
-      if (!point) continue;
-      const labelText = canvasFitLineLabel(
-        entry.edge.label,
-        text => context.measureText(text).width
-      );
+    labeled.forEach((entry, index) => {
+      const point = this.labelAnchor(entry.geometry),
+        labelText = texts[index];
+      if (!point || labelText === undefined) return;
       const x = point.x * this.camera.zoom + this.camera.x,
         y = point.y * this.camera.zoom + this.camera.y;
       const textWidth = context.measureText(labelText).width;
-      const padX = 8,
-        pillH = 22,
+      const padX = 8 * scale,
+        pillH = 22 * scale,
         pillW = textWidth + padX * 2;
       context.beginPath();
-      context.roundRect(x - pillW / 2, y - pillH / 2, pillW, pillH, 6);
+      context.roundRect(x - pillW / 2, y - pillH / 2, pillW, pillH, 6 * scale);
       context.fillStyle = pillFill;
       context.fill();
       context.lineWidth = 1;
       context.strokeStyle = pillStroke;
       context.stroke();
       context.fillStyle = css(label);
-      context.fillText(labelText, x, y + 0.5);
-    }
+      context.fillText(labelText, x, y + 0.5 * scale);
+    });
     this.labelLayer.commit(this.width, this.height);
   }
   hitTest(point: CanvasPoint): CanvasEdge | null {
