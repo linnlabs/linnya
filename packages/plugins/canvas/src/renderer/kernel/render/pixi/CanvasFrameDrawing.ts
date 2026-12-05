@@ -39,7 +39,12 @@ export class CanvasFrameDrawing {
     private readonly options: CanvasFrameDrawingOptions
   ) {
     const { width, height } = options.readCaptureFrame();
-    this.backing = new CanvasBackingSize(app, Math.max(1, width), Math.max(1, height));
+    this.backing = new CanvasBackingSize(
+      app,
+      Math.max(1, width),
+      Math.max(1, height),
+      options.buffer
+    );
     app.canvas.addEventListener('webglcontextlost', this.loseContext);
     app.canvas.addEventListener('webglcontextrestored', this.restoreContext);
     queueMicrotask(() => {

@@ -43,6 +43,7 @@ import { CanvasSceneElements } from './CanvasSceneElements';
 import { canvasFitCamera } from '../../geometry/canvasFitCamera';
 import type { CanvasIdentityAtlas } from './CanvasIdentityAtlas';
 import { createCanvasIdentityTextMeasure } from './canvasIdentityTextRaster';
+import { readCanvasWindowWidth } from './CanvasBackingSize';
 import { CanvasFrameDrawing } from './CanvasFrameDrawing';
 import { canvasStandaloneChrome } from './canvasStandaloneChrome';
 import { createCanvasCardTextureCaches } from './createCanvasCardTextureCaches';
@@ -106,12 +107,18 @@ export class PixiCanvasKernel implements CanvasKernel {
   private readonly drawing: CanvasFrameDrawing;
   private readonly notify?: (intent: CanvasKernelIntent) => void;
 
+  private width: number;
+  private height: number;
+
+  /** `size` 是显示尺寸与初始化时实际分配的缓冲宽度（见 createPixiCanvasKernel）。 */
   constructor(
     private readonly app: Application,
     options: CanvasKernelOptions,
-    private width: number,
-    private height: number
+    size: { readonly width: number; readonly height: number; readonly bufferWidth: number }
   ) {
+    const { width, height, bufferWidth } = size;
+    this.width = width;
+    this.height = height;
     this.text = options.text ?? DEFAULT_CANVAS_KERNEL_TEXT;
     this.mapLabels = new CanvasMapLabels(this.text.blankTitle);
     this.canvas = app.canvas;
@@ -123,7 +130,15 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.notify = options.onIntent;
     if (this.reduced) app.renderer.resize(Math.max(1, width), Math.max(1, height), 1);
     this.lines.setReduced(this.reduced);
+    // 先定元素样式：缓冲按窗口宽度分配时，CanvasBackingSize 初始化会把盒子改回显示尺寸。
+    this.canvas.style.cssText = 'display:block;touch-action:none;width:100%;height:100%';
+    // 软件绘制逐像素在 CPU 上画，多出的宽度不值得；它与没要求留宽度的画布都按显示尺寸分配。
+    const exact = this.reduced || !options.reserveWindowWidth;
     this.drawing = new CanvasFrameDrawing(app, {
+      buffer: {
+        allocatedWidth: exact ? Math.max(1, width) : bufferWidth,
+        floorWidth: exact ? () => 0 : readCanvasWindowWidth,
+      },
       readIdentities: () => this.identities,
       readCaptureFrame: () => ({
         width: this.width,
@@ -139,7 +154,6 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.canvas.tabIndex = 0;
     this.canvas.setAttribute('role', 'application');
     this.canvas.setAttribute('aria-label', this.text.surfaceLabel());
-    this.canvas.style.cssText = 'display:block;touch-action:none;width:100%;height:100%';
     options.host.append(this.canvas);
     this.world.addChild(
       this.cardLayer,

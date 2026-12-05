@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { CanvasBackingSize } from '../CanvasBackingSize';
 
 // 缓冲重新分配的真实耗时由 Electron 探针测；这里只验证什么时候分配、分配多大、元素怎么显示。
-function setup(width = 660, height = 864) {
+function setup(width = 660, height = 864, floor = { allocatedWidth: width, floorWidth: () => 0 }) {
   const canvas = document.createElement('canvas');
   canvas.style.cssText = 'display:block;width:100%;height:100%';
   const renderer = {
@@ -15,7 +15,7 @@ function setup(width = 660, height = 864) {
       canvas.style.height = `${_height}px`;
     }),
   };
-  const backing = new CanvasBackingSize({ renderer, canvas } as never, width, height);
+  const backing = new CanvasBackingSize({ renderer, canvas } as never, width, height, floor);
   return { backing, canvas, renderer };
 }
 
@@ -114,4 +114,53 @@ it('省略分辨率时沿用当前分辨率', () => {
   const { backing, renderer } = setup();
   backing.fit(700, 864, undefined, true);
   expect(renderer.resize.mock.calls).toEqual([[700 + 512, 864, 2]]);
+});
+
+// 交互画布：缓冲宽度不低于窗口宽度。窗口 1400 宽，左侧栏 260，对话栏收起时画布区域 1140 宽。
+function windowed(windowWidth: { value: number }, width = 1140, height = 864) {
+  return setup(width, height, {
+    allocatedWidth: Math.max(width, windowWidth.value),
+    floorWidth: () => windowWidth.value,
+  });
+}
+
+it('初始化就按窗口宽度分配：元素盒子改回显示尺寸，收放侧栏一次也不重新分配', () => {
+  const windowWidth = { value: 1400 };
+  const { backing, canvas, renderer } = windowed(windowWidth);
+  expect(canvas.style.width).toBe('1140px');
+  expect(canvas.style.objectFit).toBe('cover');
+  for (const width of [1150, 1220, 1330, 1400]) backing.fit(width, 864, 2, true);
+  backing.fit(1400, 864, 2);
+  expect(canvas.style.objectFit).toBe('');
+  for (const width of [1390, 1300, 1180, 1140]) backing.fit(width, 864, 2, true);
+  backing.fit(1140, 864, 2);
+  expect(renderer.resize).not.toHaveBeenCalled();
+  expect(canvas.style.width).toBe('1140px');
+  expect(canvas.style.objectFit).toBe('cover');
+});
+
+it('窗口变宽：过渡中按新窗口宽度加余量分配一次，停下后收回到新窗口宽度', () => {
+  const windowWidth = { value: 1400 };
+  const { backing, renderer } = windowed(windowWidth);
+  for (const value of [1420, 1480, 1600]) {
+    windowWidth.value = value;
+    backing.fit(value - 260, 864, 2, true);
+  }
+  backing.fit(1340, 864, 2);
+  expect(renderer.resize.mock.calls).toEqual([
+    [1420 + 512, 864, 2],
+    [1600, 864, 2],
+  ]);
+});
+
+it('高度在变：宽度暂时回到显示宽度，余量只留在高度方向；停下后再按窗口宽度分配', () => {
+  const windowWidth = { value: 1400 };
+  const { backing, canvas, renderer } = windowed(windowWidth);
+  backing.fit(1140, 880, 2, true);
+  expect(renderer.resize.mock.calls.at(-1)).toEqual([1140, 880 + 512, 2]);
+  expect(canvas.style.objectFit).toBe('cover');
+  backing.fit(1140, 900, 2, true);
+  expect(renderer.resize).toHaveBeenCalledOnce();
+  backing.fit(1140, 900, 2);
+  expect(renderer.resize.mock.calls.at(-1)).toEqual([1400, 900, 2]);
 });

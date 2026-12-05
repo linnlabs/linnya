@@ -50,6 +50,7 @@ it('缺失身份牌先在独立任务准备，纯绘制帧只消费结果；销�
   });
   const drawing = new CanvasFrameDrawing(app, {
     readIdentities: () => ({ needsPreparation: () => pending, flush }),
+    buffer: { allocatedWidth: 100, floorWidth: () => 0 },
     readCaptureFrame: () => ({ width: 100, height: 80, background: 0xf2f3ee }),
     software: false,
     restored() {},
@@ -101,6 +102,7 @@ it('出图在准备后读取当前尺寸，出图期间丢失并恢复的上下�
         size = 120;
       },
     }),
+    buffer: { allocatedWidth: size, floorWidth: () => 0 },
     readCaptureFrame: () => ({ width: size, height: 60, background: 0x222723 }),
     software: false,
     restored,
@@ -138,6 +140,7 @@ it('改画布尺寸当场出帧：取消已排的动画帧，身份牌待准备�
   });
   const drawing = new CanvasFrameDrawing(app, {
     readIdentities: () => ({ needsPreparation: () => pending, flush }),
+    buffer: { allocatedWidth: 100, floorWidth: () => 0 },
     readCaptureFrame: () => ({ width: 100, height: 80, background: 0xf2f3ee }),
     software: false,
     restored() {},
@@ -172,6 +175,7 @@ it('改画布尺寸时身份牌准备失败：仍出一帧清掉空白，原错�
         throw failure;
       },
     }),
+    buffer: { allocatedWidth: 100, floorWidth: () => 0 },
     readCaptureFrame: () => ({ width: 100, height: 80, background: 0xf2f3ee }),
     software: false,
     restored() {},
@@ -185,6 +189,7 @@ it('改显示尺寸交给缓冲管理：连续变化时留余量，精确调用�
   const app = new Application();
   const drawing = new CanvasFrameDrawing(app, {
     readIdentities: () => ({ needsPreparation: () => false, flush: () => undefined }),
+    buffer: { allocatedWidth: 100, floorWidth: () => 0 },
     readCaptureFrame: () => ({ width: 100, height: 80, background: 0xf2f3ee }),
     software: false,
     restored() {},
