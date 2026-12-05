@@ -61,3 +61,18 @@ it('选区完全滚出视口时隐藏浮条，不孤立挂在空白边缘', () =
     )
   ).toEqual({ display: 'none' });
 });
+it('多选浮条露出对齐分布后变宽，按实测宽度夹在视口内，两端都不出界', () => {
+  const camera = { x: 0, y: 0, zoom: 1 },
+    nearRight = { x: 560, y: 300, width: 80, height: 60 };
+  // 660 宽的画布、560 宽的浮条：中心只能在 292–368 之间，选区靠右时停在 368。
+  expect(canvasSelectionToolbarStyle(nearRight, camera, 660, { toolbarWidth: 560 }).left).toBe(
+    '368px'
+  );
+  expect(
+    canvasSelectionToolbarStyle({ ...nearRight, x: 0 }, camera, 660, { toolbarWidth: 560 }).left
+  ).toBe('292px');
+  // 浮条比画布还宽时居中，左右溢出相等，不会整条偏到一边。
+  expect(
+    canvasSelectionToolbarStyle({ ...nearRight, x: 300 }, camera, 400, { toolbarWidth: 560 }).left
+  ).toBe('200px');
+});

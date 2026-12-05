@@ -1,5 +1,5 @@
 import { canvasBounds, type CanvasCard } from '@plugin/canvas/shared';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { describeCanvasSelection } from '../features/accessibility';
 import { canvasIntegrityNotice } from '../functions/canvasIntegrityNotice';
 import { canvasSelectionToolbarStyle } from '../functions/canvasSelectionToolbarStyle';
@@ -33,6 +33,8 @@ export function createCanvasSurfacePresentation({
     const result = selected();
     return result.length === 1 ? result.map(displayCard) : result;
   });
+  // 浮条由页面测得实际宽度后回填；首帧没有测量值时按单选浮条的宽度估算。
+  const selectionBarWidth = ref(440);
   const selectionStyle = computed(() => {
     const chosen = new Set(selectedCards.value.map(card => card.id));
     return canvasSelectionToolbarStyle(
@@ -41,6 +43,7 @@ export function createCanvasSurfacePresentation({
       options.host.clientWidth,
       {
         viewportHeight: options.host.clientHeight,
+        toolbarWidth: selectionBarWidth.value,
         obstacles: chosen.size ? cards().filter(card => !chosen.has(card.id)) : [],
       }
     );
@@ -90,6 +93,9 @@ export function createCanvasSurfacePresentation({
   return {
     selectedCards,
     selectionStyle,
+    measureSelectionBar: (width: number) => {
+      selectionBarWidth.value = width;
+    },
     resizeFrameStyle,
     resizingCard,
     resizePreview,

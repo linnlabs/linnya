@@ -1,7 +1,10 @@
 import type { CustomSelectOption } from '@linnya/renderer-ui';
 import type { CanvasCard, CanvasColor, CanvasEdge } from '@plugin/canvas/shared';
 import {
+  type CanvasArrangeItem,
   type CanvasMenuColorPicker,
+  CANVAS_ALIGNMENT_ITEMS,
+  CANVAS_DISTRIBUTION_ITEMS,
   CANVAS_PALETTE_COLORS,
   canvasChromeColorChoices,
   canvasColorPalette,
@@ -17,38 +20,16 @@ const cardColors = new Map(CANVAS_PALETTE_COLORS.map(color => [`color:${color}`,
 export function readCanvasCardMenuColor(value: string): CanvasColor | null {
   return cardColors.get(value) ?? null;
 }
+function arrangeOption(item: CanvasArrangeItem): CustomSelectOption<string> {
+  return {
+    value: item.value,
+    text: canvasText(item.label),
+    iconComponent: canvasMenuIcons[item.icon],
+  };
+}
 function alignmentOptions(): readonly CustomSelectOption<string>[] {
   return [
-    {
-      value: 'left',
-      text: canvasText('canvas.menu.alignLeft'),
-      iconComponent: canvasMenuIcons['align:left'],
-    },
-    {
-      value: 'center-x',
-      text: canvasText('canvas.menu.alignCenterX'),
-      iconComponent: canvasMenuIcons['align:center-x'],
-    },
-    {
-      value: 'right',
-      text: canvasText('canvas.menu.alignRight'),
-      iconComponent: canvasMenuIcons['align:right'],
-    },
-    {
-      value: 'top',
-      text: canvasText('canvas.menu.alignTop'),
-      iconComponent: canvasMenuIcons['align:top'],
-    },
-    {
-      value: 'center-y',
-      text: canvasText('canvas.menu.alignCenterY'),
-      iconComponent: canvasMenuIcons['align:center-y'],
-    },
-    {
-      value: 'bottom',
-      text: canvasText('canvas.menu.alignBottom'),
-      iconComponent: canvasMenuIcons['align:bottom'],
-    },
+    ...CANVAS_ALIGNMENT_ITEMS.map(arrangeOption),
     {
       value: 'grid',
       text: canvasText('canvas.menu.alignGrid'),
@@ -57,18 +38,7 @@ function alignmentOptions(): readonly CustomSelectOption<string>[] {
   ];
 }
 function distributionOptions(): readonly CustomSelectOption<string>[] {
-  return [
-    {
-      value: 'distribute-x',
-      text: canvasText('canvas.menu.distributeX'),
-      iconComponent: canvasMenuIcons['distribute:x'],
-    },
-    {
-      value: 'distribute-y',
-      text: canvasText('canvas.menu.distributeY'),
-      iconComponent: canvasMenuIcons['distribute:y'],
-    },
-  ];
+  return CANVAS_DISTRIBUTION_ITEMS.map(arrangeOption);
 }
 function layeringOptions(): readonly CustomSelectOption<string>[] {
   return [

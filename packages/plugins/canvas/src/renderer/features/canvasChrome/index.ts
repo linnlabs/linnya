@@ -14,3 +14,8 @@ export { CANVAS_PALETTE_COLORS, canvasColorPalette } from './functions/canvasCol
 export { default as CanvasPortalMenu } from './ui/CanvasPortalMenu.vue';
 export { canvasMenuIcons } from './functions/canvasMenuIcons';
 export type { CanvasMenuAnchor, CanvasMenuColorPicker } from './definitions/canvasMenu';
+export {
+  CANVAS_ALIGNMENT_ITEMS,
+  CANVAS_DISTRIBUTION_ITEMS,
+  type CanvasArrangeItem,
+} from './definitions/canvasArrangeItems';

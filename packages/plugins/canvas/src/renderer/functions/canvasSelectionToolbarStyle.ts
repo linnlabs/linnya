@@ -3,6 +3,8 @@ import type { CSSProperties } from 'vue';
 
 interface ToolbarGeometry {
   readonly toolbarHeight?: number;
+  /** 浮条实测宽度。多选时露出对齐分布，宽度会变，贴边夹取必须按实测值算，不能按单选的估算。 */
+  readonly toolbarWidth?: number;
   readonly capsuleBottom?: number;
   readonly viewportHeight?: number;
   /** 其他卡片的世界矩形；浮条尽量不压住它们。 */
@@ -23,7 +25,13 @@ export function canvasSelectionToolbarStyle(
   geometry: ToolbarGeometry = {}
 ): CSSProperties {
   if (!bounds) return { display: 'none' };
-  const { toolbarHeight = 44, capsuleBottom = 56, viewportHeight, obstacles = [] } = geometry;
+  const {
+    toolbarHeight = 44,
+    toolbarWidth = 440,
+    capsuleBottom = 56,
+    viewportHeight,
+    obstacles = [],
+  } = geometry;
   const screenLeft = bounds.x * camera.zoom + camera.x;
   const screenRight = (bounds.x + bounds.width) * camera.zoom + camera.x;
   const screenTop = bounds.y * camera.zoom + camera.y;
@@ -38,7 +46,7 @@ export function canvasSelectionToolbarStyle(
     return { display: 'none' };
   const above = screenTop - toolbarHeight - 24;
   const below = screenBottom + 24;
-  const halfWidth = Math.min(220, Math.max(0, viewportWidth - 24) / 2);
+  const halfWidth = Math.min(toolbarWidth / 2, Math.max(0, viewportWidth - 24) / 2);
   const center = (screenLeft + screenRight) / 2;
   const left = Math.min(Math.max(12 + halfWidth, center), viewportWidth - 12 - halfWidth);
   const covered = (top: number) => {

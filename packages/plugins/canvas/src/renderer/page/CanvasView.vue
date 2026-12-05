@@ -132,6 +132,7 @@
       @connect="run(() => surface?.connect())"
       @color="changeColor"
       @action="elementAction"
+      @measure="surface?.measureSelectionBar($event)"
     />
     <!-- 改尺寸不画手柄：选中描边四边四角是不可见的拖动区，悬停时光标变为双向箭头；Shift 保持比例。 -->
     <div
