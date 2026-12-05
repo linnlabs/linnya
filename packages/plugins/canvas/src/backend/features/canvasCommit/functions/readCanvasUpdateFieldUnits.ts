@@ -42,6 +42,8 @@ export function readCanvasUpdateFieldUnits(input: {
     const present = fields.filter(field => remaining.delete(field));
     if (present.length) units.push({ fields: present, dependencies, dependencyReason });
   };
+  // 换卡片类型时类型与正文必须同进同退：历史只恢复其中一项会拼出非法卡片。
+  if (before.type !== after.type) take(['type', 'data'], ['type', 'data'], 'stale_geometry');
   if (hasImageFrameChange(before, after, remaining))
     take(['data', ...geometry], ['data', ...geometry], 'stale_geometry');
   else if (hasAutomaticText(before, after)) take(dimensions, dimensions, 'stale_measurement');

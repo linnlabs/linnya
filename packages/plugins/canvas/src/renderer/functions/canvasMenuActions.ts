@@ -11,6 +11,7 @@ import {
   canvasMenuIcons,
 } from '../features/canvasChrome';
 import { canvasConnectionContextActions } from '../features/connections';
+import type { CanvasConversionBlock } from '../features/documentConversion';
 import { formatCanvasShortcut } from '../features/accessibility';
 import { canvasText } from '../features/localization';
 
@@ -56,6 +57,23 @@ function layeringOptions(): readonly CustomSelectOption<string>[] {
   ];
 }
 export type CanvasSectionDeleteMode = 'none' | 'only-sections' | 'includes-section';
+/** 只选中一张文字卡时才有“保存为文档”；`block` 不为空时置灰并写明原因。 */
+export type CanvasConversionMenu = { readonly block: CanvasConversionBlock | null } | null;
+
+function saveAsDocumentItems(
+  conversion: CanvasConversionMenu
+): readonly CustomSelectOption<string>[] {
+  if (!conversion) return [];
+  const { block } = conversion;
+  return [
+    {
+      value: 'save-as-document',
+      text: canvasText('canvas.convert.menu'),
+      disabled: block !== null,
+      ...(block ? { disabledReason: canvasText(`canvas.convert.blocked.${block}`) } : {}),
+    },
+  ];
+}
 
 function deleteMenuText(mode: CanvasSectionDeleteMode = 'none'): string {
   if (mode === 'only-sections') return canvasText('canvas.menu.deleteSection');
@@ -100,10 +118,12 @@ function menuGroups(sectionDeleteMode: CanvasSectionDeleteMode = 'none') {
  */
 export function canvasCardMenuActions(
   allLocked: boolean,
-  sectionDeleteMode: CanvasSectionDeleteMode = 'none'
+  sectionDeleteMode: CanvasSectionDeleteMode = 'none',
+  conversion: CanvasConversionMenu = null
 ): readonly CustomSelectOption<string>[] {
   const { layer, separator, deleteItem } = menuGroups(sectionDeleteMode);
   return [
+    ...saveAsDocumentItems(conversion),
     { value: 'lock', text: canvasText(allLocked ? 'canvas.menu.unlock' : 'canvas.menu.lock') },
     layer,
     { value: 'arrange', text: canvasText('canvas.menu.arrangeSelected') },
@@ -212,6 +232,7 @@ export function canvasContextMenuActions(input: {
   readonly sectionDeleteMode?: CanvasSectionDeleteMode;
   /** 选中卡片的“标签”“状态”子菜单，排在颜色后面。 */
   readonly tags?: readonly CustomSelectOption<string>[];
+  readonly conversion?: CanvasConversionMenu;
 }): readonly CustomSelectOption<string>[] {
   const { colors, align, distribute, layer, separator, deleteItem } = menuGroups(
     input.sectionDeleteMode
@@ -235,7 +256,16 @@ export function canvasContextMenuActions(input: {
           separator,
           deleteItem,
         ]
-      : [...cardContextItems(), colors, ...tags, layer, fitSelection, separator, deleteItem];
+      : [
+          ...cardContextItems(),
+          ...saveAsDocumentItems(input.conversion ?? null),
+          colors,
+          ...tags,
+          layer,
+          fitSelection,
+          separator,
+          deleteItem,
+        ];
   const actions = input.edge
     ? canvasConnectionContextActions()
     : input.selectionCount

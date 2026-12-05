@@ -164,6 +164,7 @@
       :stage="stage"
       :colorable="selectionSummary.colorable"
       :section-delete-mode="selectionSummary.sectionDeleteMode"
+      :conversion="selectionSummary.conversion"
       @select="elementAction"
     />
     <CanvasSearchPanel v-if="search" :search="search" @close="surface?.focus()" />
@@ -171,6 +172,17 @@
       v-if="creation && !readonly"
       :creation="creation"
       @close="surface?.focus()"
+    />
+    <CanvasDocumentConversionPanel
+      v-if="conversion && !readonly"
+      :conversion="conversion"
+      @submit="submitConversion"
+      @close="surface?.focus()"
+    />
+    <CanvasDocumentDeleteConfirm
+      v-if="conversion"
+      :conversion="conversion"
+      @confirm="run(() => conversion?.removeDocument())"
     />
     <input
       ref="imagePicker"
@@ -272,6 +284,10 @@ import {
 } from '../features/cardCreation';
 import { CanvasImageEditingControls } from '../features/imageEditing';
 import { CanvasSearchPanel } from '../features/canvasSearch';
+import {
+  CanvasDocumentConversionPanel,
+  CanvasDocumentDeleteConfirm,
+} from '../features/documentConversion';
 import { CanvasConnectionControls, CanvasConnectionLabelPreview } from '../features/connections';
 import { CanvasSectionTitleEditor } from '../features/sectionEditing';
 import { CanvasLayoutControls } from '../features/layoutCommands';
@@ -301,6 +317,7 @@ const surface = computed(() => parts.value?.surface ?? null),
   creation = computed(() => parts.value?.creation ?? null),
   imageEditing = computed(() => parts.value?.imageEditing ?? null),
   search = computed(() => parts.value?.search ?? null),
+  conversion = computed(() => parts.value?.conversion ?? null),
   wheelSuggestion = computed(() => parts.value?.wheelSuggestion ?? null),
   detailPort = computed(() => parts.value?.detailPort ?? null),
   detailProjectId = computed(() => parts.value?.detailProjectId ?? null);
@@ -400,6 +417,7 @@ const statusItems = computed(() =>
     discard: () => {
       discardVisible.value = true;
     },
+    conversion: conversion.value,
   })
 );
 const report = (error: unknown) => {
@@ -450,8 +468,16 @@ const menuCommand = createCanvasPageCommands({
     imagePoint = point;
     imagePicker.value?.click();
   },
+  saveAsDocument: async card => {
+    await conversion.value?.open(card);
+  },
 });
 const elementAction = (value: string | number | boolean) => run(() => menuCommand(value));
+// 保存成功时面板随输入框一起卸载，焦点会掉到页面上；还给画布，撤销等快捷键接着能用。
+const submitConversion = async () => {
+  await run(() => conversion.value?.submit());
+  if (conversion.value?.state.cardId.value === null) surface.value?.focus();
+};
 const imageFiles = (event: Event) => {
   if (event.target instanceof HTMLInputElement) {
     const files = Array.from(event.target.files ?? []),

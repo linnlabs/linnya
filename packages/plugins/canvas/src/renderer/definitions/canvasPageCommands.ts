@@ -16,6 +16,7 @@ export interface CanvasPageCommandSurface
     | 'locateEndpoint'
     | 'closeContext'
     | 'color'
+    | 'selectedCards'
   > {
   readonly actions: Pick<
     Surface['actions'],

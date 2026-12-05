@@ -129,6 +129,7 @@ const WORKSPACE_CHANNELS = [
   'workspace:search-vfs-nodes',
   'workspace:create-folder',
   'workspace:create-document',
+  'workspace:list-folders',
   'workspace:delete-node',
   'workspace:rename-node',
   'workspace:move-node',

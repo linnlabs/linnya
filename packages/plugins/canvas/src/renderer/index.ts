@@ -25,6 +25,7 @@ import canvasChromeStyles from './features/canvasChrome/styles/canvasChrome.css?
 import shortcutPanelStyles from './features/accessibility/styles/canvasShortcutPanel.css?url';
 import minimapStyles from './features/minimap/styles/canvasMinimap.css?url';
 import treeDropStyles from './features/cardCreation/styles/canvasTreeDrop.css?url';
+import conversionStyles from './features/documentConversion/styles/canvasDocumentConversion.css?url';
 
 const CANVAS_SETTINGS_ID = `${CANVAS_PLUGIN_ID}:settings`;
 let stopPreferences: (() => void) | null = null;
@@ -46,6 +47,7 @@ export const rendererPlugin: RendererPluginContribution = {
     shortcutPanelStyles,
     minimapStyles,
     treeDropStyles,
+    conversionStyles,
   ],
   conversationInput: {
     referenceKinds: [createCanvasSelectionReferenceKind(createCanvasSelectionReferencePort())],

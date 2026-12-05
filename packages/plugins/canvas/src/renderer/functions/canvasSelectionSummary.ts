@@ -1,7 +1,12 @@
 import type { CanvasCard } from '@plugin/canvas/shared';
 import {
+  readCanvasConversionBlock,
+  readCanvasConvertibleCard,
+} from '../features/documentConversion';
+import {
   canvasCardMenuActions,
   canvasSelectionArrangeActions,
+  type CanvasConversionMenu,
   type CanvasSectionDeleteMode,
 } from './canvasMenuActions';
 
@@ -16,6 +21,10 @@ export function canvasSelectionSummary(selected: readonly CanvasCard[]) {
     : selected.every(card => card.type === 'section')
       ? 'only-sections'
       : 'includes-section';
+  const convertible = readCanvasConvertibleCard(selected);
+  const conversion: CanvasConversionMenu = convertible
+    ? { block: readCanvasConversionBlock(convertible) }
+    : null;
   return {
     // 图片卡不能染色；选中里只要有一张能染的就给颜色按钮。
     colorable: selected.some(card => card.type !== 'image'),
@@ -24,9 +33,11 @@ export function canvasSelectionSummary(selected: readonly CanvasCard[]) {
     document: only?.type === 'document' ? only : null,
     lockedText: only?.type === 'text' && only.locked ? only : null,
     sectionDeleteMode,
+    conversion,
     moreActions: canvasCardMenuActions(
       selected.length > 0 && selected.every(card => card.locked),
-      sectionDeleteMode
+      sectionDeleteMode,
+      conversion
     ),
     arrangeActions: canvasSelectionArrangeActions(selected.length),
   };

@@ -40,6 +40,7 @@ Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件�
 - `backend/semanticTags`：工作区标签（语义层 #标签）的只读投影：列出现有标签、按 ID 读当前名称（已合并的跟到合并目标，已删除的不返回）、按 ID 或名称解析（与语义层同一套名称归一化，找不到时给出相近名称）。插件可以在自己的内容里存标签 ID，名称每次经这里读；新建、改名、合并、删除只走 Host 的标签入口，不开放写。无 App 装配依赖，独立 CLI 的只读连接也可使用。
 - `backend/runInputQuote`：供已授权插件 CLI 匹配当前 root 原接纳输入中的短引语，返回 Host 生成的事件身份和文本 hash；不检索历史，不接纳 child 委派，不认证人类身份、现实事实或执行授权。实现与生命周期见 App Host 的 run-input-provenance owner。
 - `renderer/workspaceRuntime` 的 `WorkspaceTreeDragTypes`：宿主文件树拖出条目时写进 DataTransfer 的类型名（条目 id，以及只在拖文件夹时出现的文件夹标记），取值是字面量类型。常量由 Host workspace 定义并用 `satisfies` 对齐，插件经 `@plugin/renderer/workspaceRuntime` 的 `WORKSPACE_TREE_DRAG_TYPES` 读取，不自己写字面量；任一边改名都会在类型检查时报错。节点类型标记只供宿主文件树内部判断落点，不在合同里。
+- `renderer/workspaceRuntime` 的建文档、列文件夹与删文档：`createWorkspaceDocument` 可带 `markdown` 初始正文（只限 Markdown 文档，宿主解析后与节点同一事务落库，其他类型带正文整次失败），`nameConflict: 'reject'` 让同一文件夹重名时不建、返回可直接显示的重名说明，缺省仍自动加序号；`listWorkspaceFolders({projectId,documentId})` 返回项目全部文件夹和该文档所在文件夹，供“保存到哪里”一类选择；`deleteWorkspaceDocument` 与侧栏删除同一条路径，界面上没有恢复入口，插件调用前要像侧栏一样让用户确认，或只删自己刚建、用户还没见过的文档。失败的 `userMessage.fallback` 已按当前语言填好。
 - 包根：仅用于确实同时适用于两端的类型聚合；业务代码优先使用明确子入口。
 
 插件不得 deep import 其它插件、Host 内部实现或本包未导出的文件。`src/plugin-sdk/` 是带行为的 Host facade，不是第二份合同 owner；它必须从本包导入类型。

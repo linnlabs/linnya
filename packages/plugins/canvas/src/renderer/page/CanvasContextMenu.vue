@@ -18,6 +18,7 @@ import { canvasText as t } from '../features/localization';
 import {
   canvasContextColorPicker,
   canvasContextMenuActions,
+  type CanvasConversionMenu,
   type CanvasSectionDeleteMode,
 } from '../functions/canvasMenuActions';
 import type { CanvasContextMenuSurface } from '../definitions/canvasPageCommands';
@@ -27,6 +28,7 @@ const props = defineProps<{
   stage: HTMLElement | null;
   colorable: boolean;
   sectionDeleteMode: CanvasSectionDeleteMode;
+  conversion: CanvasConversionMenu;
 }>();
 const emit = defineEmits<{ select: [value: string] }>();
 // 右键点相对画布宿主；换成视口坐标交给移到 body 的菜单。读相机是为了平移缩放后跟着重算。
@@ -47,6 +49,7 @@ const actions = computed(() =>
     readonly: props.surface.readonly.value,
     sectionDeleteMode: props.sectionDeleteMode,
     tags: props.surface.tags.menu(props.surface.selectedCards.value),
+    conversion: props.conversion,
   })
 );
 const color = computed(() =>

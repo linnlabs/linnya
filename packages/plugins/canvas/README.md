@@ -8,6 +8,8 @@ Canvas 是自由画布文档插件。后端逐元素保存当前事实，Rendere
 
 分区是带标题的染纸底区，用 `parentId` 把一类卡圈在一起，只有一层，自动长大包住成员；拖进拖出即改归属，拖标题条整区一起移动，删除分区不删成员。卡片可挂工作区标签与一个状态角标：卡片只存语义层标签 ID，名称经 Host 只读端口读取，状态画成右上角的小印签、标签画成卡下一行灰字，都在纸外、不影响测高；右键菜单挂取、Cmd+F 可搜“#名称”，CLI 可按标签筛选。画布不新建标签，见[卡片标签](./src/renderer/features/cardTags/README.md)。命名与“放进新分区”见[分区编辑](./src/renderer/features/sectionEditing/README.md)，提交规则见 canvasCommit，按区排布见 [canvasLayoutRun](./src/backend/features/canvasLayoutRun/README.md)。
 
+单选文字卡可在“更多”或右键菜单“保存为文档…”：卡原地换成指向新 Markdown 文档的文档卡，编号、位置、分区、标签、状态和连线都不变，撤销只复原卡片、文档留着。正文有图片或文档引用、卡片锁定时置灰并说明原因，见[保存为文档](./src/renderer/features/documentConversion/README.md)。
+
 ## 边界与入口
 
 - `shared/model` 拥有卡片、连线、正文及提交快照合同；类型来自唯一 schema。

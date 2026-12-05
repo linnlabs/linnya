@@ -35,7 +35,10 @@ import { useFileStore } from '@/app/active-document';
 import { useNotificationStore } from '@/app/notification';
 import { confirm } from '@/shared/composables/confirmDialog';
 import { subscribeToWorkspaceMutation } from '@/shared/ipc/workspaceMutationSubscription';
-import { workspaceGateway } from '@/shared/ipc/workspaceGateway';
+import { workspaceGateway, type OperationResult } from '@/shared/ipc/workspaceGateway';
+import { resolveWorkspaceOperationFailure } from '@/domains/workspace/functions/resolveWorkspaceOperationFailure';
+import { resolveCurrentWorkspaceMessage } from '@/domains/workspace/functions/resolveCurrentWorkspaceMessage';
+import type { WorkspaceMessageKey } from '@/domains/workspace/definitions/workspaceMessages';
 import {
   getActiveFileSession,
   markActiveFileDirty,
@@ -249,8 +252,29 @@ function installWorkspaceRuntimePort(): void {
     notifyDocumentOpened: (args) => workspaceGateway['notify-document-opened'](args),
     readDocument: (args) => workspaceGateway['read-document'](args),
     saveDocument: (args) => workspaceGateway['save-document'](args),
-    createDocument: (args) => workspaceGateway['create-document'](args),
+    createDocument: async (args) =>
+      localizeWorkspaceFailure(await workspaceGateway['create-document'](args), 'workspace.sidebar.node.createFileFailed'),
+    listFolders: async (args) =>
+      localizeWorkspaceFailure(await workspaceGateway['list-folders'](args), 'workspace.sidebar.fileTree.loadFailed'),
+    // 与侧边栏删除同一条路径：数据库里打删除标记，界面上没有恢复入口。
+    deleteDocument: async ({ documentId }) => {
+      const result = await workspaceGateway['delete-node']({ nodeId: documentId });
+      return result.success ? { success: true } : localizeWorkspaceFailure(result, 'workspace.sidebar.node.deleteFailed');
+    },
   });
+}
+
+/**
+ * 插件读不到宿主的文案表：失败原样转交，只把面向用户的说明（如重名）按当前语言译好放进 fallback，
+ * 插件直接显示它，不必认识宿主的文案键。
+ */
+function localizeWorkspaceFailure<T>(
+  result: OperationResult<T>,
+  fallbackKey: WorkspaceMessageKey,
+): OperationResult<T> {
+  if (result.success) return result;
+  const text = resolveWorkspaceOperationFailure(result, resolveCurrentWorkspaceMessage, fallbackKey);
+  return { ...result, userMessage: { ...(result.userMessage ?? { key: fallbackKey }), fallback: text } };
 }
 
 function installInteractiveToolPort(): void {

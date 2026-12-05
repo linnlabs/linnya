@@ -18,6 +18,7 @@ import {
 } from '../features/cardCreation';
 import { createCanvasImageEditing } from '../features/imageEditing';
 import { createCanvasSearch } from '../features/canvasSearch';
+import { createCanvasDocumentConversion } from '../features/documentConversion';
 import { installCanvasWheelSuggestion } from '../features/materialSetting';
 import type { CanvasDocumentDetailPort } from '../features/documentDetail';
 import { readCanvasClipboard } from '../adapters/readCanvasSelectionContext';
@@ -28,6 +29,7 @@ import { createCanvasCardMediaPort } from '../adapters/createCanvasCardMediaPort
 import { openCanvasRasterMemory } from '../adapters/createCanvasRasterMemoryStorage';
 import { createCanvasCardCreationPort } from '../adapters/createCanvasCardCreationPort';
 import { createCanvasArrangementPort } from '../adapters/createCanvasArrangementPort';
+import { createCanvasDocumentConversionPort } from '../adapters/createCanvasDocumentConversionPort';
 import { readCanvasTags } from '../adapters/readCanvasTags';
 import { createCanvasSurface } from './createCanvasSurface';
 import { canvasCardContentPorts } from './canvasCardContentPorts';
@@ -57,6 +59,7 @@ export interface CanvasPageParts {
   readonly creation: ReturnType<typeof createCanvasCardCreation>;
   readonly imageEditing: ReturnType<typeof createCanvasImageEditing>;
   readonly search: ReturnType<typeof createCanvasSearch>;
+  readonly conversion: ReturnType<typeof createCanvasDocumentConversion>;
   readonly wheelSuggestion: ReturnType<typeof installCanvasWheelSuggestion>;
   readonly detailPort: CanvasDocumentDetailPort;
   readonly detailProjectId: string | null;
@@ -194,6 +197,10 @@ function attachCanvasPageParts(input: {
     () => ({ documentTitles: content.documentTitles(), tags: surface.tags.state.names.value }),
     ids => void callbacks.run(() => surface.focusElements(ids))
   );
+  const conversion = createCanvasDocumentConversion(
+    surface.session,
+    createCanvasDocumentConversionPort()
+  );
   const removeMediaInput = installCanvasMediaInput({
     stage: hosts.stage,
     editor: hosts.editor,
@@ -213,6 +220,7 @@ function attachCanvasPageParts(input: {
     creation,
     imageEditing,
     search,
+    conversion,
     wheelSuggestion,
     detailPort,
     detailProjectId: mediaPort.projectId(),
@@ -225,6 +233,7 @@ function attachCanvasPageParts(input: {
       removeReferenceFocus();
       removeMediaInput();
       imageEditing.dispose();
+      conversion.dispose();
       creation.dispose();
       review.dispose();
     },

@@ -1,5 +1,6 @@
 import type { CanvasStatusItem } from '../features/canvasChrome';
 import { canvasText } from '../features/localization';
+import type { CanvasDocumentConversion } from '../features/documentConversion';
 import type { createCanvasSurface } from '../orchestration/createCanvasSurface';
 
 type CanvasSurface = Awaited<ReturnType<typeof createCanvasSurface>>;
@@ -9,6 +10,37 @@ interface CanvasStatusInput {
   readonly saving: boolean;
   readonly run: (action: () => Promise<unknown> | undefined) => Promise<void>;
   readonly discard: () => void;
+  readonly conversion: CanvasDocumentConversion | null;
+}
+
+/** “保存为文档”之后的结果：保存成功可撤销，撤销后可删除留下的文档。 */
+function conversionItem(
+  conversion: CanvasDocumentConversion,
+  run: CanvasStatusInput['run']
+): CanvasStatusItem | null {
+  const notice = conversion.state.notice.value;
+  if (!notice) return null;
+  const name = { name: notice.name };
+  if (notice.kind === 'saved')
+    return {
+      id: 'conversion',
+      text: canvasText('canvas.convert.saved', name),
+      tone: 'neutral',
+      actions: [{ label: canvasText('canvas.convert.undo'), run: () => void run(conversion.undo) }],
+    };
+  if (notice.kind === 'restored')
+    return {
+      id: 'conversion',
+      text: canvasText('canvas.convert.restored', name),
+      tone: 'neutral',
+      actions: [
+        {
+          label: canvasText('canvas.convert.deleteDocument'),
+          run: conversion.askRemoveDocument,
+        },
+      ],
+    };
+  return { id: 'conversion', text: canvasText('canvas.convert.deleted', name), tone: 'neutral' };
 }
 
 /** 把画布各处的进度、提示与错误投影成一列状态，顺序即显示顺序（上到下）。 */
@@ -52,6 +84,8 @@ export function canvasStatusItems(input: CanvasStatusInput): readonly CanvasStat
     render = surface?.renderNotice.value;
   if (integrity) items.push({ id: 'integrity', text: integrity, tone: 'neutral' });
   if (render) items.push({ id: 'render', text: render, tone: 'neutral' });
+  const converted = input.conversion && conversionItem(input.conversion, run);
+  if (converted) items.push(converted);
   const delivery = surface?.session.deliveryNotice.value;
   if (error)
     items.push({

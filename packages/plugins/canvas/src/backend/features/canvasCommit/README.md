@@ -18,6 +18,8 @@ Agent 删除和断开连线必须提供读取时的revision；Core缺失基线�
 
 内容push携带事务结束后采样的UTC毫秒committedAt、来源类别与实际改变的元素数，供端到端观测关联序号与真实变化帧。它不是请求开始或Worker完成时间；消费者不能用SSE接收时间冒充提交时间，也不能把只改视口外元素的首帧说成全部可见内容更新。相机和这些诊断事实不进入文档内容或版本历史。
 
+`convertToDocument` 把一张文字卡原地换成文档卡：只改 `type` 与 `data`，编号、坐标、尺寸、分区、标签、状态、锁定和连线都不动。只接受未锁定的文字卡，存在性或 `type`/`data` 的字段版本超过读取时的 `baseRevision` 即按陈旧跳过，不在别人后写的正文上转换。`type` 与 `data` 在撤销里是同一个语义单元（`readCanvasUpdateFieldUnits`），撤销同时复原两者，不会留下文字类型配文档数据的卡。文档本身由 Renderer 先经 Host 建好，本命令不建、不删文档。
+
 ## 分区
 
 分区是 `type: 'section'` 的卡，成员用 `parentId` 指向它，只有一层：`parentId` 只能指向分区，分区自身的 `parentId` 必须为空，违反时返回 `canvas_section_parent_invalid`。`fitCanvasPlanSections` 在最终图校验前按序处理同批计划：只改归属、没给位置的卡（Agent 不能给坐标）由程序挪位，放进分区排到区内空位（`placeCanvasCardInSection`：只避开本区成员与不属于任何分区的卡，相邻分区及其成员不算障碍，卡不会为躲开邻区跳出本区），移出却仍压在原区上就挪到原区右侧；被删分区的成员清空 `parentId` 并留在原位；每个分区只向外长到包住全部成员加内边距，不自动缩小，也不推开相邻分区；分区因此压到邻区时，CLI 写入结果追加 `section_overlap` 诊断（只报本批位置或大小变过的分区对），提示 Agent 只整理分区。这些附带修改并入同批已有变更，不额外增加修订或回执项。

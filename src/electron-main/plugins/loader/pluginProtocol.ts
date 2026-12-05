@@ -162,6 +162,8 @@ const rendererHostShims = new Map<string, string>([
     'readWorkspaceDocument',
     'saveWorkspaceDocument',
     'createWorkspaceDocument',
+    'listWorkspaceFolders',
+    'deleteWorkspaceDocument',
     'isFileSessionOpenCancelledError',
     'getActiveFileSession',
     'markActiveFileDirty',

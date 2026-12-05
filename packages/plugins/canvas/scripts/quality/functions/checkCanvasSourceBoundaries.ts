@@ -8,7 +8,7 @@ const builtins = new Set([...builtinModules, ...builtinModules.map(name => `node
 // queries只公开正式只读合同，独立CLI不必经写入组合入口加载审批和历史运行态。
 const publicEntries = new Set(['index.ts', 'content.ts', 'worker.ts', 'queries.ts']);
 // 各feature自己的样式表经 `?url` 交给插件 stylesheets 声明，不能走 index.ts；这里逐个点名，插件构建也只接收声明过的 CSS。
-const publicResources = new Set(['renderer/features/cardRendering/styles/canvasCardInk.css', 'renderer/features/cardRendering/styles/canvasMediaContent.css', 'renderer/features/agentReview/styles/agentReview.css', 'renderer/features/canvasChrome/styles/canvasChrome.css', 'renderer/features/accessibility/styles/canvasShortcutPanel.css', 'renderer/features/minimap/styles/canvasMinimap.css', 'renderer/features/cardCreation/styles/canvasTreeDrop.css']);
+const publicResources = new Set(['renderer/features/cardRendering/styles/canvasCardInk.css', 'renderer/features/cardRendering/styles/canvasMediaContent.css', 'renderer/features/agentReview/styles/agentReview.css', 'renderer/features/canvasChrome/styles/canvasChrome.css', 'renderer/features/accessibility/styles/canvasShortcutPanel.css', 'renderer/features/minimap/styles/canvasMinimap.css', 'renderer/features/cardCreation/styles/canvasTreeDrop.css', 'renderer/features/documentConversion/styles/canvasDocumentConversion.css']);
 function moduleName(node: ts.Node): string | undefined {
   if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) return node.moduleSpecifier.text;
   if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === 'require')) && node.arguments[0] && ts.isStringLiteral(node.arguments[0])) return node.arguments[0].text;
