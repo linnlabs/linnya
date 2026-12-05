@@ -255,7 +255,7 @@
 </template>
 <script setup lang="ts">
 import { canvasText as t, CanvasUserError, canvasUserMessage } from '../features/localization';
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import type { DocumentImageAsset } from '@app/schemas';
 import { ImagePreviewModal, AlertDialog } from '@linnya/renderer-ui';
 import {
@@ -436,6 +436,8 @@ const run = async (action: () => Promise<unknown> | undefined) => {
   }
   // 工具条、菜单的动作做完时菜单已卸载，焦点会掉到 body，Enter 编辑等画布快捷键随之失效。
   // 只在焦点确实丢了时还给画布，不抢动作自己打开的编辑器、选择器输入框。
+  // 先等这次动作引起的界面更新：确认框关闭时焦点回到状态区按钮，动作改了状态后按钮才在下一拍卸载。
+  await nextTick();
   if (document.activeElement === document.body) surface.value?.focus();
 };
 const editImage = () =>
