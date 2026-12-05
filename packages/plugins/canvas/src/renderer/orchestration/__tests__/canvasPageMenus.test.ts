@@ -10,16 +10,18 @@ function leaves(options: readonly CustomSelectOption<string>[]): string[] {
 }
 function fixture() {
   const color = vi.fn(async () => {}), arrange = vi.fn(async () => {}), close = vi.fn(), edgePatch = vi.fn(async () => {}), createSection = vi.fn(async () => {});
+  const placeInView = vi.fn(() => ({ x: 500, y: 400 }));
+  const createSectionInView = vi.fn(async (place: (size: { width: number; height: number }) => { x: number; y: number }) => { place({ width: 360, height: 240 }); });
   const context: CanvasPageCommandSurface['context'] = shallowRef(null);
   const surface: CanvasPageCommandSurface = {
-    context, centerPoint: () => ({ x: 500, y: 400 }), sections: { group: async () => {}, create: createSection }, createText: async () => {}, fit: () => {}, edit: async () => {}, remove: async () => {}, select: async () => {}, arrange, color, closeContext: close, locateEndpoint: () => {},
+    context, placeInView, sections: { group: async () => {}, create: createSection, createInView: createSectionInView }, createText: async () => {}, fit: () => {}, edit: async () => {}, remove: async () => {}, select: async () => {}, arrange, color, closeContext: close, locateEndpoint: () => {},
     actions: { duplicate: async () => {}, lock: async () => {}, layer: async () => {}, align: async () => {}, distribute: async () => {} },
     clipboard: { copy: async () => {}, cut: async () => {}, paste: async () => {} },
     connections: { selected: computed(() => null), patch: edgePatch, reverse: async () => {}, beginLabel: async () => {} },
     session: { state: { snapshot: shallowRef(null) } },
   };
   const command = createCanvasPageCommands({ readSurface: () => surface, addToConversation: async () => {}, showDocuments: async () => {}, pickImages: () => {} });
-  return { color, arrange, close, edgePatch, createSection, context, command };
+  return { color, arrange, close, edgePatch, createSection, createSectionInView, placeInView, context, command };
 }
 it('单卡、多选、空白与只读菜单分别暴露适用入口，子菜单颜色共用同一合同', () => {
   const single = canvasContextMenuActions({ selectionCount: 1, edge: false, readonly: false });
@@ -46,12 +48,13 @@ it('纯图片选区的右键菜单不给颜色：图片铺满纸面，纸色看�
   expect(text.some(value => value.startsWith('color:'))).toBe(true);
   expect(image).toContain('delete');
 });
-it('空白处菜单提供“新建分区”，只读时没有；选择后在右键位置新建，没有右键位置时落在视野中心', async () => {
+it('空白处菜单提供“新建分区”，只读时没有；选择后在右键位置新建，没有右键位置时按工具条插入的落点规则找空地', async () => {
   const empty = canvasContextMenuActions({ selectionCount: 0, edge: false, readonly: false });
   expect(empty.find(option => option.value === 'new-section')?.text).toBe('新建分区');
   expect(leaves(canvasContextMenuActions({ selectionCount: 0, edge: false, readonly: true }))).not.toContain('new-section');
   expect(leaves(canvasContextMenuActions({ selectionCount: 1, edge: false, readonly: false }))).not.toContain('new-section');
   const f = fixture(); f.context.value = { point: { x: 120, y: 80 }, id: null, edgeId: null };
   await f.command('new-section'); expect(f.createSection).toHaveBeenLastCalledWith({ x: 120, y: 80 }); expect(f.close).toHaveBeenCalledOnce();
-  f.context.value = null; await f.command('new-section'); expect(f.createSection).toHaveBeenLastCalledWith({ x: 500, y: 400 });
+  f.context.value = null; await f.command('new-section');
+  expect(f.placeInView).toHaveBeenLastCalledWith({ width: 360, height: 240 }, true); expect(f.createSection).toHaveBeenCalledOnce();
 });

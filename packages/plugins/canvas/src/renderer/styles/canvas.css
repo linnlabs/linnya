@@ -657,6 +657,24 @@
     border-color var(--duration-micro) var(--ease-standard),
     color var(--duration-micro) var(--ease-standard);
 }
+/* 圆钮只画 14px，命中区放宽到 24px（::before/::after 已用来画加号，只能用子元素）。
+   靠卡边的一侧不放宽：卡边外 4px 是改尺寸热区，放宽过去会抢走边中点附近的改尺寸。 */
+.canvas-connection-anchor-hit {
+  position: absolute;
+  inset: -6px;
+}
+.canvas-connection-anchor[data-side='top'] .canvas-connection-anchor-hit {
+  bottom: 0;
+}
+.canvas-connection-anchor[data-side='bottom'] .canvas-connection-anchor-hit {
+  top: 0;
+}
+.canvas-connection-anchor[data-side='left'] .canvas-connection-anchor-hit {
+  right: 0;
+}
+.canvas-connection-anchor[data-side='right'] .canvas-connection-anchor-hit {
+  left: 0;
+}
 .canvas-connection-anchor::before,
 .canvas-connection-anchor::after {
   content: '';

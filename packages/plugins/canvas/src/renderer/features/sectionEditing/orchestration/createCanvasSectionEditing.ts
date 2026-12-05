@@ -8,6 +8,7 @@ import {
   type CanvasPoint,
   type CanvasSectionCard,
 } from '@plugin/canvas/shared';
+import type { CanvasSize } from '../../../definitions/canvasPlacement';
 import type { CanvasDocumentSession } from '../../canvasDocument';
 import { createCanvasSectionTitleState } from '../store/createCanvasSectionTitleState';
 
@@ -69,14 +70,12 @@ export function createCanvasSectionEditing(options: {
     cancel: () => state.end(),
     create,
     /**
-     * 工具条“新建分区”：没有点击位置，分区中心落在视口中心，和工具条新建文字卡一样放在视野正中。
+     * 工具条“新建分区”：没有点击位置，按默认尺寸向页面要一块视口中心附近的空地
+     * （和工具条新建文字卡同一条落点规则），不压住已有卡片和分区。
      * 右键菜单有点击位置，仍用 create 把左上角放在点击处。
      */
-    createCentered: (center: CanvasPoint) =>
-      create({
-        x: center.x - CANVAS_SECTION_DEFAULT_WIDTH / 2,
-        y: center.y - CANVAS_SECTION_DEFAULT_HEIGHT / 2,
-      }),
+    createInView: (place: (size: CanvasSize) => CanvasPoint) =>
+      create(place({ width: CANVAS_SECTION_DEFAULT_WIDTH, height: CANVAS_SECTION_DEFAULT_HEIGHT })),
     /** 把选中的卡放进一个新分区：分区围着它们建，随后直接进入标题编辑。 */
     async group(ids: readonly CanvasCardId[]) {
       const members = elements().filter(

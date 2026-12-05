@@ -21,7 +21,13 @@ export function createCanvasPageCommands(options: {
     ['section', surface => surface.sections.group(surface.selection.ids.value)],
     [
       'new-section',
-      surface => surface.sections.create(surface.context.value?.point ?? surface.centerPoint()),
+      surface => {
+        // 右键空白处有点击位置，分区放在那里；工具条没有，按工具条插入的落点规则找空地。
+        const point = surface.context.value?.point;
+        return point
+          ? surface.sections.create(point)
+          : surface.sections.createInView(size => surface.placeInView(size, true));
+      },
     ],
     ['copy', surface => surface.clipboard.copy()],
     ['cut', surface => surface.clipboard.cut()],

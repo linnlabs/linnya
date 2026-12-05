@@ -12,6 +12,7 @@
           preview.targetSide === anchor.side,
       }"
       :style="pointStyle(anchor)"
+      :data-side="anchor.side"
       :aria-label="t('canvas.connection.startFromSide', { side: t(`canvas.side.${anchor.side}`) })"
       :data-linnya-tooltip="t('canvas.connection.anchorTip')"
       @pointerdown.stop.prevent="
@@ -22,7 +23,9 @@
           origin: anchor,
         })
       "
-    />
+    >
+      <span class="canvas-connection-anchor-hit" aria-hidden="true" />
+    </button>
   </template>
   <FloatingToolbar
     v-if="edge && !menuOpen && !editing.state.label.value"

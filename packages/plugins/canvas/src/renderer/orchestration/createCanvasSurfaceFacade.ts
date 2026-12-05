@@ -19,7 +19,7 @@ export function createCanvasSurfaceFacade({
   const { session, editor, readonly, layout, selection, state, report } = base;
   const { kernel, raster, navigate } = rendering;
   const { creation, editable } = drafts;
-  const { connections, actions, createText, select, sections, tags } = commands;
+  const { connections, actions, createText, placeInView, select, sections, tags } = commands;
   const { projection, clipboard } = bindings;
   const { camera, error, context } = state;
   const { fit, zoom } = viewport;
@@ -43,6 +43,7 @@ export function createCanvasSurfaceFacade({
     worldPoint: (point: CanvasPoint) => kernel.screenToWorld(point),
     centerPoint: () =>
       kernel.screenToWorld({ x: options.host.clientWidth / 2, y: options.host.clientHeight / 2 }),
+    placeInView,
     camera,
     error,
     context,

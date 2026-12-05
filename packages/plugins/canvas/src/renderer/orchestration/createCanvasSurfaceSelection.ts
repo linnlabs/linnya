@@ -93,7 +93,7 @@ export function createCanvasSurfaceSelection({
     menuOpened: () => Boolean(state.context.value),
     report,
   });
-  const { createText, createTree } = createCanvasSurfaceCreation({
+  const { createText, createTree, placeInView } = createCanvasSurfaceCreation({
     options,
     base,
     rendering,
@@ -129,5 +129,6 @@ export function createCanvasSurfaceSelection({
     actions,
     createText,
     createTree,
+    placeInView,
   };
 }

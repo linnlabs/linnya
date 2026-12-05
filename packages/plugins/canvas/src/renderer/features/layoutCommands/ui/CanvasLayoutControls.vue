@@ -45,7 +45,10 @@ const options = computed<readonly CustomSelectOption<string>[]>(() => [
 ]);
 const choose = (value: string) => {
   if (value === TREE_KEYBOARD) {
-    props.layout.state.setTreeKeyboard(!props.layout.state.treeKeyboard.value);
+    // 也走 run：打开树状键盘模式后焦点要回到画布，Tab / Enter 才能马上用。
+    void props.run(async () =>
+      props.layout.state.setTreeKeyboard(!props.layout.state.treeKeyboard.value)
+    );
     return;
   }
   void props.run(() => props.onArrange(canvasLayoutPreset(value)));

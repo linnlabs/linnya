@@ -74,6 +74,35 @@ it('文档选择器保留打开菜单时的位置，异步选文档不改成视�
   f.creation.dispose();
   await f.session.close();
 });
+it('工具条插入没有落点：按新卡尺寸向页面要空地，多图按整组错开后的范围要', async () => {
+  const f = await fixture();
+  const place = vi.fn(() => ({ x: 900, y: 500 }));
+  const creation = createCanvasCardCreation(
+    f.session,
+    { prepareImage: f.prepareImage, queryDocuments: async () => [] },
+    place,
+    f.select
+  );
+  await creation.showDocuments();
+  await creation.addDocument('target-document');
+  expect(place).toHaveBeenLastCalledWith({ width: 320, height: 240 });
+  expect(f.commit.mock.calls[0]?.[0].operations).toMatchObject([
+    { op: 'addDocument', x: 900, y: 500 },
+  ]);
+  await creation.importFiles([
+    new File(['one'], 'one.png', { type: 'image/png' }),
+    new File(['two'], 'two.png', { type: 'image/png' }),
+  ]);
+  // 两张 480×240 依次错开 24px，整组占 504×264。
+  expect(place).toHaveBeenLastCalledWith({ width: 504, height: 264 });
+  expect(f.commit.mock.calls[1]?.[0].operations).toMatchObject([
+    { op: 'addImage', x: 900, y: 500 },
+    { op: 'addImage', x: 924, y: 524 },
+  ]);
+  creation.dispose();
+  f.creation.dispose();
+  await f.session.close();
+});
 it('旋转照片按显示尺寸建框，编码尺寸和原资产身份保持不变', async () => {
   const f = await fixture();
   f.prepareImage.mockResolvedValueOnce({
@@ -115,7 +144,7 @@ it('文档候选不含当前画布自身', async () => {
   f.creation.dispose();
   await f.session.close();
 });
-it('同落点已有卡片时，再次插入文档自动错开偏移避免完全重合覆盖', async () => {
+it('右键菜单在同一点再次插入文档时自动错开，避免完全重合覆盖', async () => {
   const existing = {
     schemaVersion: 1,
     id: 'c1',
@@ -158,9 +187,10 @@ it('同落点已有卡片时，再次插入文档自动错开偏移避免完全�
   const creation = createCanvasCardCreation(
     session,
     { prepareImage: vi.fn(async () => asset), queryDocuments: async () => [] },
-    () => ({ x: 410, y: 220 }),
+    () => ({ x: 0, y: 0 }),
     vi.fn(async () => {})
   );
+  await creation.showDocuments({ x: 410, y: 220 });
   await creation.addDocument('doc-2');
   expect(commit.mock.calls[0]?.[0].operations).toMatchObject([
     { op: 'addDocument', x: 438, y: 248 },

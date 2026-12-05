@@ -91,7 +91,7 @@
       @create-text="run(() => surface?.createText())"
       @add-document="run(() => creation?.showDocuments())"
       @add-image="imagePicker?.click()"
-      @new-section="run(() => surface?.sections.createCentered(surface.centerPoint()))"
+      @new-section="elementAction('new-section')"
       @search="search?.state.show()"
     >
       <template #layout>
@@ -479,6 +479,9 @@ const run = async (action: () => Promise<unknown> | undefined) => {
   } catch (error) {
     report(error);
   }
+  // 工具条、菜单的动作做完时菜单已卸载，焦点会掉到 body，Enter 编辑等画布快捷键随之失效。
+  // 只在焦点确实丢了时还给画布，不抢动作自己打开的编辑器、选择器输入框。
+  if (document.activeElement === document.body) surface.value?.focus();
 };
 const markCardViewed = (id: CanvasCardId) => {
   void review.value?.review(id);
@@ -648,7 +651,7 @@ onMounted(async () => {
     creation.value = createCanvasCardCreation(
       result.session,
       createCanvasCardCreationPort(),
-      result.centerPoint,
+      size => result.placeInView(size),
       result.select
     );
     imageEditing.value = createCanvasImageEditing(result.session, {

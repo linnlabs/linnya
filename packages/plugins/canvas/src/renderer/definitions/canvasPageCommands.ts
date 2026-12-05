@@ -6,7 +6,7 @@ export interface CanvasPageCommandSurface
   extends Pick<
     Surface,
     | 'context'
-    | 'centerPoint'
+    | 'placeInView'
     | 'createText'
     | 'fit'
     | 'edit'
@@ -27,7 +27,7 @@ export interface CanvasPageCommandSurface
     'selected' | 'patch' | 'reverse' | 'beginLabel'
   >;
   readonly session: { readonly state: Pick<Surface['session']['state'], 'snapshot'> };
-  readonly sections: Pick<Surface['sections'], 'group' | 'create'>;
+  readonly sections: Pick<Surface['sections'], 'group' | 'create' | 'createInView'>;
   readonly tags: Pick<Surface['tags'], 'choose'>;
   readonly selection: { readonly ids: Pick<Surface['selection']['ids'], 'value'> };
 }
