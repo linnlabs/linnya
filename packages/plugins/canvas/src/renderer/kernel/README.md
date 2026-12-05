@@ -46,7 +46,7 @@
 
 内容owner可经 `setThumbnailCards` 指定远景保留画面的卡片，kernel不识别具体插件/文档类型。图片始终保留，普通文档默认标题；`rasterCards` 是当前真正需要正文位图的集合，前后台不能另猜远景规则。
 
-WebGL适配器识别SwiftShader/llvmpipe软件绘图，交互模式自动将实际分辨率限制为1、简化远景线与纸面淡影，并发送 `render-status` 的“性能受限”状态。`readResolution` 是正文光栅的目标比例；不能仍按窗口DPR生成高倍正文。后台出图明确使用 `renderingMode:'capture'`，保持请求DPR和图像合同，不静默降低导出质量。
+WebGL适配器识别SwiftShader/llvmpipe软件绘图，交互模式自动将实际分辨率限制为1，缩到30%以下时不画底层与幽灵连线、卡片只画纸面（不画投影和发丝边框；软件绘图每帧耗时随每张卡的九宫格层数线性增长），并发送 `render-status` 的“性能受限”状态。`readResolution` 是正文光栅的目标比例；不能仍按窗口DPR生成高倍正文。后台出图明确使用 `renderingMode:'capture'`，保持请求DPR和图像合同，不静默降低导出质量。
 
 上下文丢失时保留元素和ImageBitmap，暂停绘制并报告恢复状态；此时或出图期间发生丢失，capture明确失败。Pixi恢复资源后重画同一内容。HTML-in-Canvas开关不可用时正式调度保留标题牌并报告正文能力不可用，不以空白图片冒充成功；真实禁用开关和context-loss像素恢复覆盖在visual probe。
 

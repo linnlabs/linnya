@@ -113,10 +113,15 @@ export class CanvasCardPresentation {
   ): void {
     const { shadow, background, border } = view;
     const bg = this.options.backgrounds;
+    // 软件绘图（SwiftShader / llvmpipe）每帧耗时随每张卡画的九宫格层数线性增长：
+    // 12000 张时每多一层约多 90ms。缩到 30% 以下投影和发丝边框本来就不到 1 像素，
+    // 所以和 CanvasLines 远景隐藏底层连线同一条规则，只画纸面。硬件显卡和导出截图不受影响。
+    // 跨过 30% 时 PixiCanvasKernel 会标记镜头样式变化并对全部卡片重跑 updateView，这里不用另外监听缩放。
+    const framed = !this.options.reduced || this.options.context.readCamera().zoom >= 0.3;
     background.texture = bg[material];
     background.width = activeRect.width;
     background.height = activeRect.height;
-    border.visible = true;
+    border.visible = framed;
     border.texture =
       material === 'card'
         ? dark
@@ -127,7 +132,7 @@ export class CanvasCardPresentation {
           : bg.paperBorderLight;
     border.width = activeRect.width;
     border.height = activeRect.height;
-    shadow.visible = true;
+    shadow.visible = framed;
     shadow.texture =
       material === 'card'
         ? dark

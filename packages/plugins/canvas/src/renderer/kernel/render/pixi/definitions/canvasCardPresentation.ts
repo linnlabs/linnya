@@ -47,6 +47,8 @@ export interface CanvasCardPresentationOptions {
   };
   readonly identityContext: CanvasRenderingContext2D;
   readonly context: CanvasCardPresentationContext;
+  /** 软件绘图的交互模式（与 CanvasLines 同一开关）：远景卡片只画纸面，不画投影与发丝边框。 */
+  readonly reduced: boolean;
   readonly layer: Container;
   /** 分区画在连线与卡片之下的独立底层。 */
   readonly sectionLayer: Container;

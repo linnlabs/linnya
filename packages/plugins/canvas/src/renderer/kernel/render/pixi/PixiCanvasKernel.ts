@@ -378,6 +378,7 @@ export class PixiCanvasKernel implements CanvasKernel {
         readDestroyed: () => this.drawing.isDestroyed(),
         readResolution: () => this.app.renderer.resolution,
       },
+      reduced: this.reduced,
       layer: this.cardLayer,
       sectionLayer: this.sectionLayer,
       bitmaps: this.bitmaps,
