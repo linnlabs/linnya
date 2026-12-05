@@ -104,7 +104,8 @@
 .custom-select__options,
 .linnya-dropdown-surface {
   position: absolute;
-  top: calc(100% + 4px);
+  /* 间距由 optionsGap 写进变量；向上展开的调用方用同一个变量写 bottom。 */
+  top: calc(100% + var(--linnya-select-options-gap));
   left: 0;
   z-index: var(--linnya-ui-layer-inline-menu);
   display: flex;

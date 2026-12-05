@@ -341,7 +341,7 @@ describe('CustomSelect 子菜单交互与定位', () => {
       return original.call(this);
     });
   });
-  it('由公开属性控制主菜单向上展开的动效方向', async () => {
+  it('内联面板按公开属性摆在触发器上方时，从左下角长出来', async () => {
     const mounted = mountCustomSelect('up');
     mountedSelects.push(mounted);
 
@@ -350,8 +350,10 @@ describe('CustomSelect 子菜单交互与定位', () => {
     trigger.click();
     await flushRendering();
 
-    expect(mounted.host.querySelector('.custom-select__options')?.classList)
-      .toContain('linnya-dropdown-up-enter-active');
+    const panel = mounted.host.querySelector<HTMLElement>('.custom-select__options');
+    expect(panel?.classList).toContain('linnya-dropdown-enter-active');
+    expect(panel?.style.getPropertyValue('--linnya-popup-origin')).toBe('left bottom');
+    expect(panel?.style.getPropertyValue('--linnya-popup-enter')).toBe('var(--popup-enter-up)');
   });
 
   it('长选项默认省略，仅在真实溢出时于 hover 中滚动到末尾并给出完整文字提示', async () => {

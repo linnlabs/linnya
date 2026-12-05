@@ -80,11 +80,21 @@
    * 小浮层（菜单、下拉、日期面板、引用卡片）：从触发点所在的边缩放出来，而不是整块平移。
    * 进入减速落定；离开更短、幅度更小，只是让开。组件在 enter-from 取 --popup-enter-*，
    * 在 leave-to 取 --popup-leave，在 enter-active / leave-active 取 --popup-transition-*，
-   * 并用 transform-origin 指向触发边（面板在下方展开取 top，在上方展开取 bottom）。
+   * 并用 transform-origin 指向触发边。贴着锚点定位的浮层由 useAnchoredPosition 按实际落点写好
+   * --linnya-popup-origin / --linnya-popup-enter（左对齐取左角、右对齐取右角），共享下拉过渡只读这两个变量。
    */
   --popup-enter-down: scale(0.96) translateY(-4px);
   --popup-enter-up: scale(0.96) translateY(4px);
+  --popup-enter-right: scale(0.96) translateX(-4px);
+  --popup-enter-left: scale(0.96) translateX(4px);
   --popup-leave: scale(0.98);
+  /* 根上的值只是“下方、从上沿中点”的默认：useAnchoredPosition 把按落点算出的值写在定位容器的内联样式上，
+     随继承覆盖到里面的菜单表面。自己用 CSS 摆位置、没有定位样式的面板就按这个默认展开。 */
+  --linnya-popup-origin: center top;
+  --linnya-popup-enter: var(--popup-enter-down);
+  /* CustomSelect 内联面板离触发器的距离：组件按 optionsGap 写在面板上，这里是没写时的默认值。
+     面板向上展开的调用方用同一个变量写 bottom。 */
+  --linnya-select-options-gap: 4px;
   --popup-transition-enter:
     opacity var(--duration-short) var(--ease-enter),
     transform var(--duration-short) var(--ease-enter);

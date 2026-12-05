@@ -40,10 +40,20 @@ export interface AnchoredPositionOptions {
 }
 
 /**
- * 绑定到浮层根元素的内联样式；只含定位相关的几项，调用方再合并自己的层级等样式。
+ * 浮层入场从哪里长出来：缩放原点与起始位移，写成浮层上的 CSS 变量，共享的下拉过渡读它们。
+ * 原点取贴着锚点那条边上、按对齐方式的那个角（左对齐取左角，右对齐取右角，居中取边的中点），
+ * 跟 Radix Popper 的 transform-origin 同一规则；后代元素继承变量，包在外层的定位容器上也生效。
+ */
+export type AnchoredMotionStyle = {
+  readonly '--linnya-popup-origin': string;
+  readonly '--linnya-popup-enter': string;
+};
+
+/**
+ * 绑定到浮层根元素的内联样式：定位相关的几项加上按实际落点算出的入场变量，调用方再合并自己的层级等样式。
  * 用 type 而不是 interface：Vue 的 `:style` 类型带 `--*` 自定义属性的索引签名，interface 不能直接赋给它。
  */
-export type AnchoredFloatingStyle = {
+export type AnchoredFloatingStyle = AnchoredMotionStyle & {
   readonly position: 'fixed';
   readonly top: string;
   readonly left: string;

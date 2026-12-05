@@ -1,11 +1,17 @@
 import { computed, ref, unref, watch } from 'vue';
 import type { ComputedRef, Ref } from 'vue';
-import type { DropdownPanelPositionStyle } from '../definitions/selectMenu';
+import type { CustomSelectOptionsMotionDirection, DropdownPanelPositionStyle } from '../definitions/selectMenu';
 import { rendererUiOverlayLayer } from '../../overlays';
-import { useAnchoredPosition } from '../../anchored-position';
+import { anchoredMotionStyle, useAnchoredPosition } from '../../anchored-position';
 
 interface UseDropdownPanelPositionOptions {
   isPortalMode: Readonly<Ref<boolean>>;
+  /** 手动模式由外层容器定位，入场变量也由外层给，面板从它继承，这里不写。 */
+  manualMode: boolean;
+  /** 面板在触发器上方还是下方：内联面板由 CSS 照此摆放；Portal 面板以它为首选，放不下翻到另一侧。 */
+  motionDirection: Readonly<Ref<CustomSelectOptionsMotionDirection>>;
+  /** 面板与触发器的距离。 */
+  gap: Readonly<Ref<number>>;
   isOpen: Readonly<Ref<boolean>>;
   selectRef: Ref<HTMLElement | null>;
   optionsRef: Ref<HTMLElement | null>;
@@ -18,8 +24,6 @@ interface UseDropdownPanelPositionResult {
   optionsPanelStyle: ComputedRef<DropdownPanelPositionStyle>;
 }
 
-/** Portal 面板与触发器之间的距离；下拉框面板一直比普通弹层贴得更近。 */
-const PORTAL_PANEL_GAP = 4;
 const VIEWPORT_MARGIN = 8;
 
 /** 只认像素值；百分比等相对写法在 Portal 里没有参照，按 0 处理（即与触发器同宽）。 */
@@ -31,6 +35,9 @@ function readPixelWidth(value: string): number {
 /** 主菜单面板定位：普通模式留在组件内，Portal 模式由锚定定位贴着触发器摆放。 */
 export function useDropdownPanelPosition({
   isPortalMode,
+  manualMode,
+  motionDirection,
+  gap,
   isOpen,
   selectRef,
   optionsRef,
@@ -44,7 +51,12 @@ export function useDropdownPanelPosition({
     anchor: selectRef,
     floating: optionsRef,
     open: portalOpen,
-    placement: { side: 'bottom', align: 'start', gap: PORTAL_PANEL_GAP, viewportMargin: VIEWPORT_MARGIN },
+    placement: () => ({
+      side: unref(motionDirection) === 'up' ? 'top' : 'bottom',
+      align: 'start',
+      gap: unref(gap),
+      viewportMargin: VIEWPORT_MARGIN,
+    }),
   });
 
   // 宽度要在面板渲染前定下来：定位按渲染后的布局宽度算，左右收边才对。
@@ -63,7 +75,16 @@ export function useDropdownPanelPosition({
       ...(unref(optionsMaxHeight) ? { maxHeight: unref(optionsMaxHeight) } : {}),
       ...(unref(optionsOverflow) ? { overflow: unref(optionsOverflow) } : {}),
     };
-    if (!unref(isPortalMode)) return { minWidth: unref(minWidth), ...sizeOverrides };
+    if (!unref(isPortalMode)) {
+      if (manualMode) return { minWidth: unref(minWidth), ...sizeOverrides };
+      // 内联面板由 CSS 摆在触发器正下方或正上方、左对齐（CustomSelect.css），按方向取左下角或左上角长出来。
+      return {
+        minWidth: unref(minWidth),
+        '--linnya-select-options-gap': `${unref(gap)}px`,
+        ...anchoredMotionStyle(unref(motionDirection) === 'up' ? 'top' : 'bottom', 'start'),
+        ...sizeOverrides,
+      };
+    }
     return {
       ...anchored.style.value,
       width: `${panelWidth.value}px`,

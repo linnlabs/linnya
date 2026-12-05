@@ -276,13 +276,16 @@ JS 驱动的动画（Web Animations、`element.animate`）从计算样式读取 
 | token | 值 | 用途 |
 | --- | --- | --- |
 | `--popup-enter-down` / `--popup-enter-up` | `scale(0.96)` 加 4px 位移 | 面板在触发点下方 / 上方展开时的起始状态 |
+| `--popup-enter-left` / `--popup-enter-right` | `scale(0.96)` 加 4px 横向位移 | 面板贴在触发点左侧 / 右侧展开时的起始状态 |
 | `--popup-leave` | `scale(0.98)` | 离开的终点：更轻，只是让开 |
 | `--popup-transition-enter` | `--duration-short` + `--ease-enter` | 进入：减速落定 |
 | `--popup-transition-leave` | `--duration-micro` + `--ease-standard` | 离开：比进入短一档，不换成会拖泥带水的加速曲线 |
 
+**菜单从离按钮最近的那个角长出来。** 原点由落点决定，不由调用处写死：在按钮下方、左沿对齐的菜单从左上角长出，右沿对齐的从右上角；翻到按钮上方就换成左下角或右下角；贴在侧面的从靠近按钮的那条边的上角或下角。`useAnchoredPosition()` 每次定位都把这个角和起始状态写进 `--linnya-popup-origin`、`--linnya-popup-enter` 两个变量，随定位样式继承给菜单表面，`CustomSelect`、`ToolbarMenuButton`、`DropdownPanel` 与 `DropdownTransition` 都读它；所以同一个按钮的菜单在窗口底部翻到上方后，原点跟着换，不会再从上沿往下展开。关闭时菜单原地缩小淡出（`--popup-leave`），各处一致；不要给菜单另写一套 `<Transition>`。
+
 组件在 `enter-active` / `leave-active` 取两个 transition token，在 `enter-from` / `leave-to` 取上面的 transform，并写上 `transform-origin`：向下展开取 `top`（靠右对齐的取 `top right`），向上展开取 `bottom`。落点会变的浮层（`TextPopover`、引用卡片、日期面板翻转到上方）用 `data-placement` 或 `is-placement-*` 切换原点与起始状态。不要再写 `translateY(-8px)` 这种与来源无关的平移；树的展开、列表行进出这类“内容顺着流向进入”的过渡不属于浮层，不套用；下拉里的二级菜单与父菜单同时存在，保留 100ms 的侧向位移，不缩放；通知条、错误横幅和侧栏滑入各有自己的方向与时长，也不套用。
 
-**定位按布局尺寸算，与触发点留 8px。** 入场缩放期间 `getBoundingClientRect()` 量到的是缩小后的弹层，按它往上放会贴住触发点，动画结束重算又会跳。贴着锚点弹出的浮层一律用 `useAnchoredPosition()`：它量弹层用布局尺寸，放不下翻到对侧、收进视口，打开期间跟随滚动，默认与触发点留 8px；下拉类面板沿用 4px，菜单贴在侧面时 6px，按调用处既有的间距传 `gap`。不要再手写“放在按钮下方、放不下翻上去、左右收进视口”。
+**定位按布局尺寸算，与触发点留 8px。** 入场缩放期间 `getBoundingClientRect()` 量到的是缩小后的弹层，按它往上放会贴住触发点，动画结束重算又会跳。贴着锚点弹出的浮层一律用 `useAnchoredPosition()`：它量弹层用布局尺寸，放不下翻到对侧、收进视口，打开期间跟随滚动，默认与触发点留 8px。按钮点开的菜单（工具条、浮动工具条、对话输入框底栏、块菜单、代码块语言）一律 8px，菜单与按钮之间看得出是两样东西；带边框的表单选择框（设置页、弹窗里的 `CustomSelect`）贴着框只留 4px（`--linnya-select-options-gap`），读作框的延伸；编辑器光标旁的建议菜单留 6px。菜单以窗口为界摆放，不以所在窗格为界：贴着窗格边的按钮，菜单可以越过窗格伸出去，但不出窗口。不要再手写“放在按钮下方、放不下翻上去、左右收进视口”，也不要量完按钮矩形自己拼 `position: fixed` 坐标。
 
 **对话框的遮罩与本体分开动。** `Modal`（含基于它的 `AlertDialog`）进入时遮罩只淡底色（`--duration-medium` + `--ease-standard`），弹窗本体从 `--modal-hidden`（`scale(0.97)` 加下移 8px）缓出到位（`--modal-transition-enter`：`--duration-medium` + `--ease-enter`）；离开时遮罩 `--duration-short`，本体回到同一状态（`--modal-transition-leave`：`--duration-micro` + `--ease-standard`），比进入更快更轻。缩放以弹窗中心为原点，幅度只有 3%：1× 下读作“干净地出现”而不是弹跳。遮罩根节点必须保留一条真实的 `transition`，Vue 的 `<Transition>` 只读根节点的过渡时长来决定何时移除节点；不要把遮罩改回整体 `opacity`，那会让弹窗本体跟着一起淡掉而无法单独运动。对话框正文滚动时标题与操作区之间**不加**分隔线：这是有意的设计，不要补。应用层的设置面板不经过 `Modal`，在 `SettingsModal.css` 里按同一套 `--modal-*` token 写了等价规则；新增自带遮罩的对话框壳层时照此办理，不要退回整体 `opacity`。
 

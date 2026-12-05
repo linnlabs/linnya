@@ -49,7 +49,7 @@
       to="body"
       :disabled="!isPortalMode"
     >
-      <DropdownTransition :direction="optionsMotionDirection">
+      <DropdownTransition>
         <div 
           v-if="computedIsOpen" 
           ref="optionsRef"
@@ -286,7 +286,13 @@ interface CustomSelectProps {
   optionLabelOverflow?: CustomSelectOptionLabelOverflow;
   showOptionLabelTooltip?: boolean;
   showSelectedCheckmark?: boolean;
+  /**
+   * 面板在触发器上方还是下方：内联面板照此摆放；Portal 面板以它为首选，放不下翻到另一侧，入场按实际落点；
+   * 手动模式由外层容器定位，这里不起作用。
+   */
   optionsMotionDirection?: CustomSelectOptionsMotionDirection;
+  /** 面板与触发器的距离，默认 4（带边框的选择框）；工具条与底栏上的按钮式菜单传 8。 */
+  optionsGap?: number;
   variant?: CustomSelectVariant;
   disabled?: boolean;
   bordered?: boolean;
@@ -323,6 +329,7 @@ const props = withDefaults(defineProps<CustomSelectProps>(), {
   showOptionLabelTooltip: true,
   showSelectedCheckmark: false,
   optionsMotionDirection: 'down',
+  optionsGap: 4,
   variant: 'default',
   disabled: false,
   bordered: true,
@@ -406,6 +413,9 @@ const {
 const isPortalMode = computed(() => !props.manualMode && props.usePortalToBody);
 const { optionsPanelStyle } = useDropdownPanelPosition({
   isPortalMode,
+  manualMode: props.manualMode,
+  motionDirection: toRef(() => props.optionsMotionDirection),
+  gap: toRef(() => props.optionsGap),
   isOpen: computedIsOpen,
   selectRef,
   optionsRef,

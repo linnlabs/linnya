@@ -8,6 +8,7 @@ import type {
   AnchoredPositionOptions,
   AnchoredSide,
 } from '../definitions/anchoredPosition';
+import { anchoredMotionStyle } from '../functions/anchoredPlacement';
 import { computeAnchoredPosition } from '../functions/computeAnchoredPosition';
 
 export interface UseAnchoredPositionOptions {
@@ -18,7 +19,7 @@ export interface UseAnchoredPositionOptions {
 }
 
 export interface AnchoredPositionControls {
-  /** 绑定到浮层根元素的 style（`position: fixed` 的坐标）。 */
+  /** 绑定到浮层根元素的 style：`position: fixed` 的坐标，加上按实际落点算的入场变量（见 anchoredMotionStyle）。 */
   readonly style: Readonly<Ref<AnchoredFloatingStyle>>;
   /** 实际落在锚点哪一侧；翻转后与请求的可能不同，动效方向按它取。 */
   readonly side: Readonly<Ref<AnchoredSide>>;
@@ -31,17 +32,25 @@ export interface AnchoredPositionControls {
 }
 
 /**
- * 位置算出来之前的样式。不用 `visibility: hidden`：打开后马上聚焦（菜单的当前项、日期面板）的调用方
- * 会因此聚焦失败。也不会闪：Floating UI 的计算虽是 Promise，在 DOM 上全在微任务里完成，
- * 位置在浏览器绘制前就写上了。
+ * 位置算出来之前的样式：坐标先放左上角，入场变量先按请求的方位给。不用 `visibility: hidden`：
+ * 打开后马上聚焦（菜单的当前项、日期面板）的调用方会因此聚焦失败。也不会闪：Floating UI 的计算虽是 Promise，
+ * 在 DOM 上全在微任务里完成，位置和翻转后的入场变量在浏览器绘制前就写上了。
  */
-const INITIAL_STYLE: AnchoredFloatingStyle = { position: 'fixed', top: '0px', left: '0px' };
+function initialStyle(placement: AnchoredPositionOptions): AnchoredFloatingStyle {
+  return {
+    position: 'fixed',
+    top: '0px',
+    left: '0px',
+    ...anchoredMotionStyle(placement.side ?? 'bottom', placement.align ?? 'start'),
+  };
+}
 
 function toStyle(position: AnchoredPosition): AnchoredFloatingStyle {
   return {
     position: 'fixed',
     top: `${position.top}px`,
     left: `${position.left}px`,
+    ...anchoredMotionStyle(position.side, position.align),
     ...(position.width === undefined ? {} : { width: `${position.width}px` }),
     ...(position.maxHeight === undefined ? {} : { maxHeight: `${position.maxHeight}px` }),
   };
@@ -100,7 +109,7 @@ export function useAnchoredPosition({
   onScopeDispose(stop);
 
   return {
-    style: computed(() => (position.value ? toStyle(position.value) : INITIAL_STYLE)),
+    style: computed(() => (position.value ? toStyle(position.value) : initialStyle(toValue(placement) ?? {}))),
     side: computed(() => position.value?.side ?? toValue(placement)?.side ?? 'bottom'),
     isPositioned: computed(() => position.value !== null),
     update,

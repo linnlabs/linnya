@@ -17,10 +17,13 @@ export interface ToolbarButtonProps {
   readonly disabled?: boolean;
 }
 
-export interface ToolbarColorButtonProps extends ToolbarButtonProps {
+export interface ToolbarColorSymbolProps {
   readonly kind: 'text' | 'background';
   /** 调用方解析内容颜色；包内不认识业务颜色 token 或保存格式。 */
   readonly color: string;
+}
+
+export interface ToolbarColorButtonProps extends ToolbarButtonProps, ToolbarColorSymbolProps {
   readonly expanded: boolean;
 }
 
@@ -38,6 +41,8 @@ export interface ToolbarMenuButtonProps<Value extends CustomSelectOptionValue = 
   /** 菜单最小宽度，像素写法，例如 '160px'。 */
   readonly minWidth?: string;
   readonly disabled?: boolean;
+  /** 按钮所代表的状态已生效时常亮（如光标在标题里时的标题按钮）；菜单打开期间总是亮。 */
+  readonly active?: boolean;
   readonly align?: ToolbarMenuAlign;
   /** 图标本身已表示“更多”时不画下拉箭头。 */
   readonly arrow?: boolean;

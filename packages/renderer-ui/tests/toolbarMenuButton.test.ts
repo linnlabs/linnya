@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick } from 'vue';
 import { ToolbarMenuButton, type CustomSelectOption } from '../src';
 
 let dispose: (() => void) | undefined;
-afterEach(() => dispose?.());
+afterEach(() => { dispose?.(); vi.restoreAllMocks(); });
 
 const options: readonly CustomSelectOption<string>[] = [
   { value: 'left', text: 'Align left' },
@@ -24,7 +24,12 @@ function mount(render: () => ReturnType<typeof h>) {
   return { trigger, outside };
 }
 
-const menu = () => document.body.querySelector('[role="menu"]');
+// 关闭后旧菜单层还要播退场动效：期间不可交互（inert），播完才移除。这里只认还能交互的那一个。
+// jsdom 不把 inert 属性反映成 HTML 特性，按祖先链上的属性判断。
+const insideInert = (element: HTMLElement | null): boolean => element !== null && (element.inert || insideInert(element.parentElement));
+const interactive = (selector: string) => [...document.body.querySelectorAll<HTMLElement>(selector)]
+  .find(element => !insideInert(element)) ?? null;
+const menu = () => interactive('[role="menu"]');
 const flush = async () => { await nextTick(); await nextTick(); };
 
 it('动作菜单：按钮展开菜单并标记展开，选中后关闭并交出值；禁用项点了无效', async () => {
@@ -52,6 +57,10 @@ it('动作菜单：按钮展开菜单并标记展开，选中后关闭并交出�
   expect(chosen).toEqual(['left']);
   expect(menu()).toBeNull();
   expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  // 与对话里的菜单一样有退场：旧菜单层先变成不可交互，退场播完后移除。
+  expect(document.body.querySelector<HTMLElement>('.linnya-toolbar-menu-button__layer')?.inert).toBe(true);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(document.body.querySelector('.linnya-toolbar-menu-button__layer')).toBeNull();
 });
 
 it('Esc 关闭并把焦点还给按钮；点外面、页面滚轮与窗口缩放只关闭不抢焦点', async () => {
@@ -95,12 +104,12 @@ it('自绘面板：按对话框语义打开并先聚焦面板，面板内的关�
   expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
 
   trigger.click(); await flush();
-  const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]');
+  const dialog = interactive('[role="dialog"]');
   expect(dialog?.getAttribute('aria-label')).toBe('Color');
   expect(document.activeElement).toBe(dialog);
 
   dialog?.querySelector<HTMLElement>('.swatch-choice')?.click(); await flush();
-  expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+  expect(interactive('[role="dialog"]')).toBeNull();
   expect(document.activeElement).toBe(trigger);
 });
 
@@ -116,4 +125,32 @@ it('禁用时不展开；不画箭头的“更多”按钮照常展开', async (
   expect(more?.querySelector('.linnya-toolbar-menu-button__arrow')).toBeNull();
   more?.click(); await flush();
   expect(menu()).not.toBeNull();
+});
+
+it('按钮下方放不下时翻到上方：离按钮 8px，右对齐的菜单从右下角长出来', async () => {
+  // 画布右下角的缩放菜单就是这种情况：此前动效在挂载时按“向下”选定，翻到上方后仍从上沿往下展开。
+  Object.defineProperty(document.documentElement, 'clientWidth', { value: 1400, configurable: true });
+  Object.defineProperty(document.documentElement, 'clientHeight', { value: 900, configurable: true });
+  const isLayer = (element: HTMLElement) => element.classList.contains('linnya-toolbar-menu-button__layer');
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (isLayer(this)) return new DOMRect(0, 0, 180, 200);
+    if (this.parentElement?.classList.contains('linnya-toolbar-menu-button')) return new DOMRect(700, 850, 60, 28);
+    return new DOMRect(0, 0, 0, 0);
+  });
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+    return isLayer(this) ? 180 : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return isLayer(this) ? 200 : 0;
+  });
+  const { trigger } = mount(() => h(ToolbarMenuButton<string>, {
+    label: 'Zoom', options, align: 'end',
+  }, { default: () => h('span', '100%') }));
+
+  trigger.click(); await flush(); await new Promise(resolve => setTimeout(resolve, 0)); await flush();
+  const layer = document.body.querySelector<HTMLElement>('.linnya-toolbar-menu-button__layer');
+  expect(layer?.style.top).toBe(`${850 - 8 - 200}px`);
+  expect(layer?.style.left).toBe(`${700 + 60 - 180}px`);
+  expect(layer?.style.getPropertyValue('--linnya-popup-origin')).toBe('right bottom');
+  expect(layer?.style.getPropertyValue('--linnya-popup-enter')).toBe('var(--popup-enter-up)');
 });

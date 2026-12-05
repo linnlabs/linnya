@@ -76,11 +76,11 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 | 组件家族 | 公开入口 | 可识别的绕行写法 | 合法原生或业务自管用法 | 检查与门禁 |
 |---|---|---|---|---|
 | 按钮与动作组 | `BaseButton`、`IconButton`（配合 `resolveIconButtonElement`）、`ActionButtons`、`ScrollToBottomButton` | 在普通操作按钮、纯图标按钮或弹窗确认组上手写 `<button>` 并自配 hover/圆角/禁用样式 | 整行或整块无按钮视觉的可交互热区（任务行、折叠行、标签页本体、表格结构热区），须满足焦点环与键盘可达 | 候选清单统计全仓及新增 `.vue` 的原生 `<button>` 与共享按钮成对计数及净增 |
-| 工具条与紧凑控件 | `CommandBar`、`FloatingToolbar`、`ToolbarGroup`、`ToolbarButton`、`ToolbarColorButton`、`ToolbarMenuButton` | 手写浮动格式条外壳、自绘组间 `1×16px` 分隔线或重复拼字色/背景色条按钮；在 `ToolbarButton` 里放向下箭头再自己 Teleport 一个 `CustomSelect` 拼下拉 | 编辑器选区保护（`mousedown` 策略）、画布坐标系锚点换算与业务命令分发归各自业务 owner | 组件边界门禁与样式刻度棘轮（`--shadow-command-bar`、间距与颜色 token） |
+| 工具条与紧凑控件 | `CommandBar`、`FloatingToolbar`、`ToolbarGroup`、`ToolbarButton`、`ToolbarColorButton`、`ToolbarColorSymbol`、`ToolbarMenuButton`、`containsWithControlledPopups` | 手写浮动格式条外壳、自绘组间 `1×16px` 分隔线或重复拼字色/背景色条按钮；在 `ToolbarButton` 里放向下箭头再自己 Teleport 一个 `CustomSelect` 拼下拉 | 编辑器选区保护（`mousedown` 策略）、画布坐标系锚点换算与业务命令分发归各自业务 owner | 组件边界门禁与样式刻度棘轮（`--shadow-command-bar`、间距与颜色 token） |
 | 单行与多行文本输入 | `CustomTextInput`、`InlineTextInput`、`SecretInput`、`CustomTextarea`、`CharacterCount`（辅助增高 `applyTextareaAutoResize`） | 手写文本 `<input>`、密码显隐框、就地重命名框或带边框 `<textarea>` 及监听高度计算 | `<input type="file">` 文件选择、`<input type="hidden">` 隐藏表单域、编辑器或特殊排版容器内确需裸 `<textarea>`（须复用 `applyTextareaAutoResize`） | 候选清单排除 `file`/`hidden` 后统计原生 `<input>` 与 `<textarea>` 净增及成对计数 |
 | 数值与布尔选择控件 | `CustomNumberInput`、`CustomSlider`、`CustomCheckbox`、`CustomRadio`、`Switch` | 手写数值步进框、`type="range"` 滑块轨道进度或用 `div` + `role="checkbox\|radio\|switch"` 拼开关 | 画布/图表内部连续拖拽手势（非表单受控数值）归各自交互内核 | 候选清单统计静态 `role="switch\|checkbox\|radio"` 与原生输入净增 |
-| 下拉菜单、列表与面板容器 | `CustomSelect`、`BaseDropdown`、`DropdownPanel`、`TextPopover`、`DROPDOWN_SURFACE_CLASSES`；编辑器光标建议菜单配合 [`SuggestionPopup`](../../../apps/renderer/domains/editor/shared/suggestion-popup/ui/SuggestionPopup.vue) | 模板里写原生 `<select>`；脚本里用 `document.createElement` + `setAttribute('role', 'listbox'\|'option'\|'menu'\|'menuitem')` 或 `.role = ...` 手写菜单；外壳重复叠加入场 `@keyframes` | 非列表复杂业务表单放在 `BaseDropdown` + `DropdownPanel` 插槽内；ProseMirror 文档节点本体使用 `role="link"` 等非菜单语义 | **阻断**：`linnya-reuse/no-native-select`、`linnya-reuse/no-script-menu-roles`；候选清单跟踪静态 `role="menu\|listbox\|option\|menuitem"` 与新增 `@keyframes` |
-| 锚定浮层定位 | `useAnchoredPosition`、`createPointAnchor`、`anchoredMotionDirection` | 界面或插件导入 `tippy.js`、在组件库外导入 `@floating-ui/*`、直接调用底层 `computeAnchoredPosition`，或用 `window.innerHeight` / `innerWidth` 手写翻转与收边 | 仅两处例外允许直接用 `@floating-ui/dom`：带箭头的引用卡片（`ConversationCitationPopover.vue`，需 `arrow` 坐标）与 ProseMirror NodeView 文档引用预览（`positionDocumentReferencePreview.ts`，非 Vue setup 且需按帧读取 `size` 可用宽高） | **阻断**：`linnya-reuse/no-tippy-import`、`linnya-reuse/no-floating-ui-import`、`linnya-reuse/no-compute-anchored-position`；候选清单跟踪视口尺寸读取 |
+| 下拉菜单、列表与面板容器 | `CustomSelect`、`BaseDropdown`、`DropdownPanel`、`DropdownTransition`、`TextPopover`、`DROPDOWN_SURFACE_CLASSES`；编辑器光标建议菜单配合 [`SuggestionPopup`](../../../apps/renderer/domains/editor/shared/suggestion-popup/ui/SuggestionPopup.vue) | 模板里写原生 `<select>`；脚本里用 `document.createElement` + `setAttribute('role', 'listbox'\|'option'\|'menu'\|'menuitem')` 或 `.role = ...` 手写菜单；外壳重复叠加入场 `@keyframes`；给菜单另写 `<Transition>` 与 `transform-origin` | 非列表复杂业务表单放在 `BaseDropdown` + `DropdownPanel` 插槽内；ProseMirror 文档节点本体使用 `role="link"` 等非菜单语义 | **阻断**：`linnya-reuse/no-native-select`、`linnya-reuse/no-script-menu-roles`、`linnya-reuse/no-custom-menu-transition`；候选清单跟踪静态 `role="menu\|listbox\|option\|menuitem"` 与新增 `@keyframes` |
+| 锚定浮层定位 | `useAnchoredPosition`、`createPointAnchor`、`anchoredMotionStyle` | 界面或插件导入 `tippy.js`、在组件库外导入 `@floating-ui/*`、直接调用底层 `computeAnchoredPosition`，用 `window.innerHeight` / `innerWidth` 手写翻转与收边，或量完按钮矩形自己拼 `position: fixed` 的坐标 | 仅两处例外允许直接用 `@floating-ui/dom`：带箭头的引用卡片（`ConversationCitationPopover.vue`，需 `arrow` 坐标）与 ProseMirror NodeView 文档引用预览（`positionDocumentReferencePreview.ts`，非 Vue setup 且需按帧读取 `size` 可用宽高） | **阻断**：`linnya-reuse/no-tippy-import`、`linnya-reuse/no-floating-ui-import`、`linnya-reuse/no-compute-anchored-position`、`linnya-reuse/no-manual-popup-position`（含模板版）；候选清单跟踪视口尺寸读取 |
 | 可编辑数据表格 | `DataGrid`（配合纯函数 `parseTabularText`） | 用 `<table>` 加逐格 `<input>` 手写可编辑表格，自行处理方向键与 Enter 跨格、解析从表格软件粘贴的制表符文本 | 只读数据表（项目概览、图表阅读里的表格）；编辑器表格块是 ProseMirror 节点，归编辑器 owner | 候选清单统计原生 `<input>` 净增；无专门阻断规则 |
 | 模态弹窗、确认框、面板与浮层栈 | `Modal`、`AlertDialog`、`ImagePreviewModal`（配合 `useImagePreviewSource`）、`DraggablePanel`、`useModalOverlay`、`useEscapeLayer`、`isModalOverlayOpen`、`rendererUiOverlayLayer` | 业务手写全屏遮罩、`Teleport` 到 `body` 后自管 `z-index`、自行监听 `document` 的 Escape / Tab 循环或 `@click.self` 关窗 | 保留自有全屏布局的设置窗通过 `useModalOverlay` 接入同一浮层栈；业务组件接收 `:title` prop（如 `<Modal title="...">`、`<AlertDialog :title="...">`）与 `<iframe title="...">` 属于合法标题属性 | 样式刻度棘轮限制裸大数 `z-index`；候选清单跟踪 `<Teleport>`、`role="dialog\|alertdialog"` 与全局按键/指针监听 |
 | 悬浮提示与状态反馈 | `HoverTooltip`（及 `data-linnya-tooltip`、`useHoverTooltipService`）、`NotificationBar`、`Skeleton`、`SkeletonBlock`、`SkeletonRows` | 在图标按钮或截断控件上滥用原生 `title` 充当悬停气泡，或另建独立全局 toast 队列与加载脉冲样式 | `<iframe>` 无障碍标题使用原生 `title`；`CustomSelect` 开启 `showOptionLabelTooltip` 时仅对真实截断项按需设置原生提示 | 候选清单跟踪静态 `role="tooltip"` 与新增 `@keyframes`；全局通知统一走 Host `app/notification` |
@@ -89,13 +89,15 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 
 ### 阻断规则与候选清单命令
 
-1. **直接阻断的六条 ESLint 规则**（作用于 `apps/renderer/**` 与 `packages/plugins/*/src/renderer/**` 生产源码，测试夹具除外）：
+1. **直接阻断的 ESLint 规则**（作用于 `apps/renderer/**` 与 `packages/plugins/*/src/renderer/**` 生产源码，测试夹具除外）：
    - `linnya-reuse/no-tippy-import`：禁止导入 `tippy.js`（历史存量仅 `ConversationReferenceSuggestionExtension.ts` 1 个文件冻结在 `eslint-suppressions.json`）。
    - `linnya-reuse/no-floating-ui-import`：禁止在 `@linnya/renderer-ui` 之外导入 `@floating-ui/*`（仅豁免上述两处非标准锚定场景）。
    - `linnya-reuse/no-script-menu-roles`：禁止脚本通过 `setAttribute('role', ...)` 或 `.role = ...` 手写 `listbox`、`option`、`menu`、`menuitem`。
    - `linnya-reuse/no-compute-anchored-position`：禁止在 `@linnya/renderer-ui` 之外导入或调用底层 `computeAnchoredPosition`。
    - `linnya-reuse/no-native-select`：禁止 Vue `<template>` 中使用原生 `<select>`。
-   - `linnya-reuse/no-toolbar-menu-chevron`：禁止在 `ToolbarButton` / `ToolbarColorButton` 里写静态向下的 `ChevronIcon` 拼下拉，改用 `ToolbarMenuButton`（编辑器与 Slides 的存量冻结在 `eslint-suppressions.json`）。
+   - `linnya-reuse/no-toolbar-menu-chevron`：禁止在 `ToolbarButton` / `ToolbarColorButton` 里写静态向下的 `ChevronIcon` 拼下拉，改用 `ToolbarMenuButton`（带输入框的组合框展开按钮标 `aria-haspopup="listbox"` 时放过；编辑器“收起命令条”按钮 1 处冻结在 `eslint-suppressions.json`）。
+   - `linnya-reuse/no-custom-menu-transition`：禁止给菜单和下拉面板另写 `<Transition>`，改用 `ToolbarMenuButton` 或 `DropdownTransition`（侧栏、项目总览与顶栏的存量冻结）。
+   - `linnya-reuse/no-manual-popup-position` / `no-manual-popup-position-in-template`：禁止手写 `position: fixed` 摆放浮层，改用 `useAnchoredPosition`（时间线悬停提示 1 处冻结）。
 2. **插件样式统一检查**：`pnpm run lint:style` 同时检查 `apps/renderer/**/*.{css,vue}` 与 `packages/plugins/*/src/renderer/**/*.{css,vue}`。
 3. **只读候选清单诊断**：运行 `pnpm run diagnostic:reuse-candidates <baseRev> <headRev>`（可加 `--json`），按两个 Git 提交对比输出全仓及新增 `.vue` 的原生控件与共享组件成对计数，以及改动文件中净增的原生控件、静态 ARIA 角色、`Teleport`、视口尺寸读取、全局输入监听、内联 `<svg>` 与 `@keyframes`。
 
@@ -135,6 +137,8 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 普通子菜单的两级列表按窗口可用尺寸限制面板，内容通过原生滚动完整访问，不限制选项数量。方向键或 Enter/Space 展开后，组件在面板可见时才进入首个或已选子项；hover 不移走当前焦点。父菜单滚动或窗口 resize 时子层更新位置，父项完全离开可见区域后关闭该子层及其后代。关闭、切换父项或卸载会取消尚未完成的焦点交接。
 
 `isPanel`、`isColorPicker` 和 `panel` slot 保留各自内容布局，普通列表的滚动限制不裁剪这些控件；自定义面板的内容滚动仍由其 owner 管理。manual 模式保留原位子菜单，调用方仍负责根菜单位置及外层 containing block；本合同不修正业务根菜单本身的边缘定位。
+
+手动模式菜单自己管开关时，写法固定为：外层定位容器 `Teleport` 到 body，样式用 `useAnchoredPosition` 的 `style` 再合并层级（`rendererUiOverlayLayer('portalMenu')`），整体包一层 `<DropdownTransition leave-only>`；里面放 `CustomSelect`。入场方向变量随定位样式继承到菜单表面，左对齐的菜单从左角长出来、右对齐的从右角、翻到上方换成下沿的角。按钮式菜单 `gap` 用默认的 8px。工具条上的按钮直接用 `ToolbarMenuButton`，不必自己写这一套。
 
 业务确需保持交互不变并调整某个菜单节点时，使用 `classNames` 或 option 自身的 class 字段注入业务命名空间 class；`.select-*`、`.option-*` 和 `.custom-select__*` 属于 package 内部实现。独立业务面板只可通过 `DROPDOWN_SURFACE_CLASSES` 复用标准 surface，不借用内部 options class。
 
@@ -652,10 +656,12 @@ import type { ModalProps, ModalScrollMode, ModalSlots } from '@linnya/renderer-u
 
 紧凑工具条按钮使用 ToolbarButton，label 同时提供提示与可访问名称；active 表达展开或格式状态，disabled 使用原生禁用语义。颜色入口使用 ToolbarColorButton 的 kind（text/background）、color 和 expanded。color 是调用方解析后的 CSS 值，文字色固定复用 A 标识、背景/填充复用 EditIcon 标识；无需再在业务中拼 SVG、字母和色条。
 
-工具条上点开一个菜单或面板的按钮用 ToolbarMenuButton：默认插槽放按钮内容（图标、当前倍率等），options 给动作菜单，select 事件拿到选中值；要放色板这类自绘内容时改用 panel 插槽，插槽参数 close 用于选完后关闭。tooltip 只在悬停提示要与 label 不同（附带快捷键）时给；align 为 end 时菜单右沿对齐按钮，用于工具条最右侧的“更多”；arrow 为 false 时不画箭头。弹出位置、翻转、箭头动效、Esc 与点外面关闭都在组件里，业务只处理选中后的命令。画布的顶部命令条、选中浮条、连线工具条与缩放栏是首个消费者；编辑器与 Slides 的手拼下拉随后换用。
+工具条上点开一个菜单或面板的按钮用 ToolbarMenuButton：默认插槽放按钮内容（图标、当前倍率等；颜色入口放 ToolbarColorSymbol），options 给动作菜单，select 事件拿到选中值；要放色板、链接输入框这类自绘内容时改用 panel 插槽，插槽参数 close 用于选完后关闭，面板里要先拿到焦点的元素标 autofocus。open 事件在展开前发出，用来准备面板草稿。tooltip 只在悬停提示要与 label 不同（附带快捷键）时给；align 为 end 时菜单右沿对齐按钮，用于工具条最右侧的“更多”；arrow 为 false 时不画箭头。弹出位置（离按钮 8px）、翻转、从哪个角长出来、退场、箭头动效、Esc 与点外面关闭都在组件里，业务只处理选中后的命令。画布、编辑器（命令条、选区浮条、表格浮条）与 Slides（元素属性浮条、缩放栏）的工具条都用它。
+
+菜单移到 body 后不在工具条 DOM 里。浮动工具条判断“点到外面就收起”或交接输入焦点时，用 containsWithControlledPopups(toolbar, node) 代替 toolbar.contains(node)：它把工具条里展开按钮 aria-controls 指向的菜单也算进来。
 
 非列表内容组合 BaseDropdown 和 DropdownPanel。BaseDropdown 持有原有开关、外部点击和 Escape 规则；受控消费者使用 manualMode/isOpen 和 open/close 事件。通过公开 DropdownActions 调用 open(event) 记录真正的触发器，closeAndFocus() 用于 Apply 或内层 Escape，close() 用于不搬移焦点的关闭。面板打开时是否保持编辑器选区或聚焦输入由消费端决定。
 
-DropdownPanel 接收 show 和 direction（down/up），默认 slot 放业务表单，class/style/aria/data/事件落到面板本身，element 暴露实际 DOM 用于测量。位置、宽高和内容 padding 从根元素扩展；背景、圆角、阴影、展开/收起动画由共享包唯一拥有。show 变为 false 后退出动画仍可能保留 DOM，但元素已 inert；不要用“DOM 仍存在”判断面板仍可操作。
+DropdownPanel 接收 show 和 direction（down/up；绑了 useAnchoredPosition 样式时以定位结果为准，不必再传），默认 slot 放业务表单，class/style/aria/data/事件落到面板本身，element 暴露实际 DOM 用于测量。位置、宽高和内容 padding 从根元素扩展；背景、圆角、阴影、展开/收起动画由共享包唯一拥有。show 变为 false 后退出动画仍可能保留 DOM，但元素已 inert；不要用“DOM 仍存在”判断面板仍可操作。
 
-真实消费者参考 Editor 的 TextSelectionToolbar 与 Slides 的 ElementPropertyToolbar。前者保留 mousedown 选区保护和内容颜色，后者保留 pane 内定位、数字 pointer-down 交接、嵌套颜色草稿 Escape 与 typed intent；两者不 deep import 对方。CustomSelect 仍服务标准选项列表，与 DropdownPanel 复用主面板动效。
+真实消费者参考 Editor 的 TextSelectionToolbar 与 Slides 的 ElementPropertyToolbar。前者保留 mousedown 选区保护和内容颜色，后者保留数字 pointer-down 交接、嵌套颜色草稿 Escape 与 typed intent；菜单都由 ToolbarMenuButton 打开、以窗口为界摆放，两者不 deep import 对方。CustomSelect 仍服务标准选项列表，与 DropdownPanel 复用主面板动效。
