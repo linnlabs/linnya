@@ -1,5 +1,5 @@
 <template>
-  <CanvasToolbarMenu
+  <ToolbarMenuButton
     :label="t('canvas.menu.arrange')"
     :tooltip="t('canvas.layout.tooltip')"
     :options="options"
@@ -10,14 +10,14 @@
     @select="choose"
   >
     <ArrangeIcon />
-  </CanvasToolbarMenu>
+  </ToolbarMenuButton>
 </template>
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { CustomSelectOption } from '@linnya/renderer-ui';
+import { ToolbarMenuButton, type CustomSelectOption } from '@linnya/renderer-ui';
 import { ArrangeIcon } from '@linnya/renderer-ui/icons';
 import type { CanvasArrangeRequest } from '@plugin/canvas/shared';
-import { CanvasToolbarMenu, canvasMenuIcons } from '../../canvasChrome';
+import { canvasMenuIcons } from '../../canvasChrome';
 import { canvasText as t } from '../../localization';
 import type { createCanvasLayoutCommands } from '../orchestration/createCanvasLayoutCommands';
 import { canvasLayoutPreset } from '../functions/canvasLayoutPreset';

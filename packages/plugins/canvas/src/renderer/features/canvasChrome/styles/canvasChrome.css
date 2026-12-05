@@ -80,23 +80,14 @@
   height: 14px;
   color: var(--color-success);
 }
-.canvas-toolbar-menu {
-  position: relative;
-  display: inline-flex;
-}
 /* 平台图标没有统一的固有尺寸，画布工具条里的图标统一为 16px；按钮带画布自己的 class，不选组件内部 class。 */
-.canvas-toolbar-button > svg:not(.canvas-toolbar-menu-arrow) {
+.canvas-toolbar-button > svg {
   flex-shrink: 0;
   width: 16px;
   height: 16px;
 }
-.canvas-toolbar-button > .canvas-toolbar-menu-arrow {
-  width: 12px;
-  height: 12px;
-  margin-left: calc(var(--space-1) * -1);
-  color: var(--color-text-tertiary);
-}
-/* 工具条菜单与右键菜单移到 body 后的定位层；位置由 renderer-ui 的 useAnchoredPosition 按视口计算。 */
+/* 右键菜单移到 body 后的定位层；位置由 renderer-ui 的 useAnchoredPosition 按视口计算。
+   工具条上的下拉由 ToolbarMenuButton 自己定位，不经过这里。 */
 .canvas-portal-menu {
   position: fixed;
   z-index: var(--linnya-ui-layer-portal-menu);
@@ -109,13 +100,6 @@
   height: 14px;
   border: 1px solid;
   border-radius: var(--radius-full);
-}
-.canvas-color-popover {
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--color-bg-elevated);
-  box-shadow: var(--shadow-floating-panel);
-  outline: none;
 }
 
 /* 浮层面板：平台浮层表面，不另画闭合边框以外的分区框。 */

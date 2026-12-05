@@ -39,7 +39,7 @@
     @keydown.stop
   >
     <ToolbarGroup>
-      <CanvasToolbarMenu
+      <ToolbarMenuButton
         :label="t('canvas.connection.styleMenu')"
         :options="styleOptions"
         :disabled="edge.locked"
@@ -51,7 +51,7 @@
           :arrows="edge.direction === 'forward' ? 'end' : edge.direction"
           :dashed="edge.linePattern === 'dashed'"
         />
-      </CanvasToolbarMenu>
+      </ToolbarMenuButton>
       <CanvasColorPicker
         :label="t('canvas.connection.colorMenu')"
         :colors="paletteColors"
@@ -96,7 +96,7 @@
       >
         <DeleteIcon />
       </ToolbarButton>
-      <CanvasToolbarMenu
+      <ToolbarMenuButton
         :label="t('canvas.connection.more')"
         :options="moreOptions"
         align="end"
@@ -104,7 +104,7 @@
         @select="more"
       >
         <MoreIcon />
-      </CanvasToolbarMenu>
+      </ToolbarMenuButton>
     </ToolbarGroup>
   </FloatingToolbar>
   <template v-if="edge && geometry">
@@ -178,15 +178,11 @@ import {
   InlineTextInput,
   ToolbarButton,
   ToolbarGroup,
+  ToolbarMenuButton,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
 import { ChevronIcon, DeleteIcon, MoreIcon, TagIcon } from '@linnya/renderer-ui/icons';
-import {
-  CanvasColorPicker,
-  CanvasToolbarMenu,
-  canvasColorPalette,
-  canvasMenuIcons,
-} from '../../canvasChrome';
+import { CanvasColorPicker, canvasColorPalette, canvasMenuIcons } from '../../canvasChrome';
 import { canvasText as t } from '../../localization';
 import LineIcon from '../../../icon/LineIcon.vue';
 import {

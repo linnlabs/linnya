@@ -6,7 +6,7 @@
     @pointerdown.stop
   >
     <div v-if="sectionOptions.length" class="canvas-minimap-header">
-      <CanvasToolbarMenu
+      <ToolbarMenuButton
         :label="t('canvas.minimap.jump')"
         :options="sectionOptions"
         :model-value="null"
@@ -16,7 +16,7 @@
         @select="emit('locate', $event)"
       >
         <span class="canvas-minimap-sections-label">{{ t('canvas.minimap.jump') }}</span>
-      </CanvasToolbarMenu>
+      </ToolbarMenuButton>
     </div>
     <div
       ref="map"
@@ -39,7 +39,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { RENDERER_UI_THEME_ATTRIBUTE } from '@linnya/renderer-ui/theme';
 import type { CanvasCamera, CanvasCard, CanvasCardId, CanvasElement } from '@plugin/canvas/shared';
 import { orderCanvasCardsForReading } from '@plugin/canvas/shared';
-import { CanvasToolbarMenu } from '../../canvasChrome';
+import { ToolbarMenuButton } from '@linnya/renderer-ui';
 import { canvasText as t } from '../../localization';
 import {
   canvasMinimapFrame,

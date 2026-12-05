@@ -24,7 +24,7 @@
     >
       <SubtractIcon />
     </ToolbarButton>
-    <CanvasToolbarMenu
+    <ToolbarMenuButton
       :label="t('canvas.zoom.level')"
       :options="options"
       :model-value="preset"
@@ -35,7 +35,7 @@
       @select="choose"
     >
       <span class="canvas-zoom-value">{{ Math.round(zoom * 100) }}%</span>
-    </CanvasToolbarMenu>
+    </ToolbarMenuButton>
     <ToolbarButton
       class="canvas-toolbar-button"
       :label="t('canvas.zoom.in')"
@@ -67,7 +67,7 @@
 </template>
 <script setup lang="ts">
 import { computed } from 'vue';
-import { ToolbarButton } from '@linnya/renderer-ui';
+import { ToolbarButton, ToolbarMenuButton } from '@linnya/renderer-ui';
 import {
   AddIcon,
   ChevronIcon,
@@ -84,7 +84,6 @@ import {
 } from '../functions/canvasZoomMenu';
 import { canvasText as t } from '../../localization';
 import { canvasShortcutTooltip } from '../../accessibility';
-import CanvasToolbarMenu from './CanvasToolbarMenu.vue';
 
 /** 画布缩放：只发出目标倍率、“显示全部”或返回原视角，相机夹取与动画由页面编排。 */
 const props = defineProps<{ zoom: number; canGoBack?: boolean; minimap?: boolean }>();

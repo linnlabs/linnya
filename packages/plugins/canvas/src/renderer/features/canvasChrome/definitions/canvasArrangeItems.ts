@@ -6,7 +6,7 @@ export interface CanvasArrangeItem {
   readonly label: CanvasMessageKey;
   readonly icon: string;
 }
-/** 六种对齐；多选浮条直接露出，右键与“更多”菜单的“对齐”子菜单也用这一份，两处不会对不上。 */
+/** 六种对齐；多选浮条的“对齐与分布”下拉与右键菜单的“对齐”子菜单共用这一份，两处不会对不上。 */
 export const CANVAS_ALIGNMENT_ITEMS: readonly CanvasArrangeItem[] = [
   { value: 'left', label: 'canvas.menu.alignLeft', icon: 'align:left' },
   { value: 'center-x', label: 'canvas.menu.alignCenterX', icon: 'align:center-x' },

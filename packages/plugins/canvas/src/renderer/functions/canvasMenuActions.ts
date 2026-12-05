@@ -94,17 +94,18 @@ function menuGroups(sectionDeleteMode: CanvasSectionDeleteMode = 'none') {
     } satisfies CustomSelectOption<string>,
   };
 }
-/** 锁定是切换动作：全部已锁才显示“解锁”，与 buildLockCommands 的判定一致。 */
+/**
+ * 选中浮条“更多”菜单。锁定是切换动作：全部已锁才显示“解锁”，与 buildLockCommands 的判定一致。
+ * 对齐与分布不在这里：多选时浮条有单独的“对齐与分布”下拉，同一组命令不放两个入口；右键菜单仍保留。
+ */
 export function canvasCardMenuActions(
   allLocked: boolean,
   sectionDeleteMode: CanvasSectionDeleteMode = 'none'
 ): readonly CustomSelectOption<string>[] {
-  const { align, distribute, layer, separator, deleteItem } = menuGroups(sectionDeleteMode);
+  const { layer, separator, deleteItem } = menuGroups(sectionDeleteMode);
   return [
     { value: 'lock', text: canvasText(allLocked ? 'canvas.menu.unlock' : 'canvas.menu.lock') },
     layer,
-    align,
-    distribute,
     { value: 'arrange', text: canvasText('canvas.menu.arrangeSelected') },
     {
       value: 'fit-selection',
@@ -113,6 +114,23 @@ export function canvasCardMenuActions(
     },
     separator,
     deleteItem,
+  ];
+}
+/**
+ * 多选浮条的“对齐与分布”下拉：六种对齐与网格排列在上，分隔线下是两种等距分布。
+ * 至少三张才有“间距”可言：不足时分布项置灰，原因在两项上方写一次，而不是藏起来或逐项重复。
+ */
+export function canvasSelectionArrangeActions(
+  count: number
+): readonly CustomSelectOption<string>[] {
+  const enough = count >= 3;
+  return [
+    ...alignmentOptions(),
+    { isSeparator: true },
+    ...(enough
+      ? []
+      : [{ isGroup: true, label: canvasText('canvas.selection.distributeNeedsThree') }]),
+    ...distributionOptions().map(option => ({ ...option, disabled: !enough })),
   ];
 }
 function cardContextItems(): readonly CustomSelectOption<string>[] {

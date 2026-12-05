@@ -119,6 +119,7 @@
       :color="selectionSummary.color"
       :colors="colorMenuOptions"
       :more-actions="selectionSummary.moreActions"
+      :arrange-actions="selectionSummary.arrangeActions"
       :readonly="readonly"
       :image="Boolean(selectionSummary.image)"
       :image-locked="Boolean(selectionSummary.image?.locked)"
