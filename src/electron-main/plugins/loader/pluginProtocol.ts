@@ -165,6 +165,7 @@ const rendererHostShims = new Map<string, string>([
     'isFileSessionOpenCancelledError',
     'getActiveFileSession',
     'markActiveFileDirty',
+    'WORKSPACE_TREE_DRAG_TYPES',
   ])],
   ['/plugin-renderer/executionPresentation.js', buildNamedHostShim('@plugin/renderer/executionPresentation', ['ToolActivityIndicator'])],
   ['/plugin-renderer/subrunToolUi.js', buildNamedHostShim('@plugin/renderer/subrunToolUi', ['SubrunCard'])],

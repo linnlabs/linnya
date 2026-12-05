@@ -124,3 +124,17 @@ export declare function createWorkspaceDocument(
 ): Promise<OperationResultWithData<CreateWorkspaceDocumentOutput>>;
 
 export declare function subscribeWorkspaceMutations(callback: (event: WorkspaceMutationEvent) => void): () => void;
+
+/**
+ * 从宿主文件树拖出条目时放进 DataTransfer 的数据类型名，画布等插件靠它们接收拖入的文档。
+ * 拖动途中浏览器只给类型名、不给内容，所以文件夹另外打一个 `folder` 标记，接收方悬停时就能拒绝。
+ * 取值写成字面量类型：宿主常量用 `satisfies` 对齐，任何一边改名都会在类型检查时报错。
+ */
+export interface WorkspaceTreeDragTypes {
+  /** 值是被拖条目的 id（文档与文件夹都有）。 */
+  readonly itemId: 'application/x-tree-item-id';
+  /** 只在拖文件夹时出现，值没有含义。 */
+  readonly folder: 'application/x-tree-item-folder';
+}
+
+export declare const WORKSPACE_TREE_DRAG_TYPES: WorkspaceTreeDragTypes;

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest';
 import type { DocumentImageAsset } from '@app/schemas';
+import { WORKSPACE_TREE_DRAG_TYPES } from '@plugin/renderer/workspaceRuntime';
 import { CanvasCardIdSchema, type CanvasCommitResult } from '@plugin/canvas/shared';
 import { createCanvasDocumentSession, type CanvasDocumentPort } from '../../canvasDocument';
 import {
@@ -214,7 +215,7 @@ function treeDrag(
 ) {
   const event = new Event(type, { bubbles: true, cancelable: true });
   const types = item
-    ? ['application/x-tree-item-id', ...(item.folder ? ['application/x-tree-item-folder'] : [])]
+    ? [WORKSPACE_TREE_DRAG_TYPES.itemId, ...(item.folder ? [WORKSPACE_TREE_DRAG_TYPES.folder] : [])]
     : [];
   Object.defineProperties(event, {
     clientX: { value: at.x },
@@ -225,7 +226,7 @@ function treeDrag(
         types,
         files: [],
         getData: (format: string) =>
-          type === 'drop' && item && format === 'application/x-tree-item-id' ? item.id : '',
+          type === 'drop' && item && format === WORKSPACE_TREE_DRAG_TYPES.itemId ? item.id : '',
       },
     },
   });

@@ -2,15 +2,12 @@ import type { CanvasPoint } from '@plugin/canvas/shared';
 import type { CanvasTreeDropHint } from '../definitions/cardCreation';
 import type { EmbeddedMarkdownInsertion } from '@plugin/renderer/embeddedMarkdownEditor';
 import type { CanvasCardContent } from '../../cardMedia';
+import { WORKSPACE_TREE_DRAG_TYPES } from '@plugin/renderer/workspaceRuntime';
 import { canvasText, CanvasUserError } from '../../localization';
 import type { createCanvasCardCreation } from './createCanvasCardCreation';
 
-/**
- * 宿主文件树拖动时放进 dataTransfer 的类型：条目 id，以及文件夹多带的标记。
- * 这是宿主文件树（workspace 侧栏的 useTreeItemDragDrop）与画布之间的约定，两边改名要一起改。
- */
-const TREE_ITEM = 'application/x-tree-item-id',
-  TREE_FOLDER = 'application/x-tree-item-folder';
+/** 宿主文件树拖动时放进 dataTransfer 的类型名由 Host 合同给出：条目 id，以及文件夹多带的标记。 */
+const { itemId: TREE_ITEM, folder: TREE_FOLDER } = WORKSPACE_TREE_DRAG_TYPES;
 
 export function installCanvasMediaInput(options: {
   readonly stage: HTMLElement;

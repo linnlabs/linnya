@@ -32,7 +32,10 @@ export type {
   PluginOperationDiagnosticCode,
   WorkspaceConfirmOptions,
   WorkspaceRuntimePort,
+  WorkspaceTreeDragTypes,
 } from '@linnya/plugin-host-contract/renderer/workspaceRuntime';
+// 文件树拖放类型名是宿主定义的常量；插件读这一份，不自己写字面量。
+export { WORKSPACE_TREE_DRAG_TYPES } from '@/domains/workspace/definitions/workspaceTreeDrag';
 
 export class FileSessionOpenCancelledError extends Error {
   constructor(session: FileSessionDescriptor) {

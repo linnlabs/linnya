@@ -14,6 +14,10 @@ import { useWorkspaceTree } from '../../../tree';
 import { workspaceGateway } from '../../../../../shared/ipc/workspaceGateway';
 import { useWorkspaceLocalization } from '../../useWorkspaceLocalization';
 import { resolveWorkspaceOperationFailure } from '@/domains/workspace/functions/resolveWorkspaceOperationFailure';
+import {
+  WORKSPACE_TREE_DRAG_TYPES,
+  WORKSPACE_TREE_ITEM_TYPE_DRAG_TYPE,
+} from '@/domains/workspace/definitions/workspaceTreeDrag';
 
 export function useTreeItemDragDrop(props, showError) {
   const uiStore = useUIStore();
@@ -40,10 +44,10 @@ export function useTreeItemDragDrop(props, showError) {
     
     isDragging.value = true;
     event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('application/x-tree-item-id', props.node.id);
-    event.dataTransfer.setData('application/x-tree-item-type', props.node.type);
+    event.dataTransfer.setData(WORKSPACE_TREE_DRAG_TYPES.itemId, props.node.id);
+    event.dataTransfer.setData(WORKSPACE_TREE_ITEM_TYPE_DRAG_TYPE, props.node.type);
     // 拖动途中接收方只能看到类型名、读不到值；文件夹单独打一个类型标记，画布等接收方才能在悬停时就拒绝。
-    if (props.node.type === 'folder') event.dataTransfer.setData('application/x-tree-item-folder', '1');
+    if (props.node.type === 'folder') event.dataTransfer.setData(WORKSPACE_TREE_DRAG_TYPES.folder, '1');
     console.log(`[TreeItem] 开始拖动: ${props.node.name} (ID: ${props.node.id})`);
   };
   
@@ -79,7 +83,7 @@ export function useTreeItemDragDrop(props, showError) {
     }
     
     // 防止拖动自己
-    const draggedId = event.dataTransfer.getData('application/x-tree-item-id');
+    const draggedId = event.dataTransfer.getData(WORKSPACE_TREE_DRAG_TYPES.itemId);
     if (draggedId === props.node.id) {
       return;
     }
@@ -121,8 +125,8 @@ export function useTreeItemDragDrop(props, showError) {
     // 立即重置拖放高亮状态
     uiStore.setDraggedOverItemId(null);
     
-    const draggedId = event.dataTransfer.getData('application/x-tree-item-id');
-    const draggedType = event.dataTransfer.getData('application/x-tree-item-type');
+    const draggedId = event.dataTransfer.getData(WORKSPACE_TREE_DRAG_TYPES.itemId);
+    const draggedType = event.dataTransfer.getData(WORKSPACE_TREE_ITEM_TYPE_DRAG_TYPE);
     
     if (!draggedId) {
       console.warn('[TreeItem] 没有拖动节点 ID 数据');

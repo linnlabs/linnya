@@ -13,6 +13,7 @@ import { useWorkspaceTree } from '../../../tree';
 import { workspaceGateway } from '../../../../../shared/ipc/workspaceGateway';
 import { useWorkspaceLocalization } from '../../useWorkspaceLocalization';
 import { resolveWorkspaceOperationFailure } from '@/domains/workspace/functions/resolveWorkspaceOperationFailure';
+import { WORKSPACE_TREE_DRAG_TYPES } from '@/domains/workspace/definitions/workspaceTreeDrag';
 
 export function useSidebarDragDrop(showError) {
   const uiStore = useUIStore();
@@ -49,7 +50,7 @@ export function useSidebarDragDrop(showError) {
     }
     
     // 检查是否是从文件树拖动的项目
-    const hasTreeItem = event.dataTransfer.types.includes('application/x-tree-item-id');
+    const hasTreeItem = event.dataTransfer.types.includes(WORKSPACE_TREE_DRAG_TYPES.itemId);
     if (hasTreeItem) {
       event.dataTransfer.dropEffect = 'move';
       isDragOverRoot.value = true;
@@ -76,7 +77,7 @@ export function useSidebarDragDrop(showError) {
   const handleRootDrop = async (event) => {
     isDragOverRoot.value = false;
     
-    const draggedId = event.dataTransfer.getData('application/x-tree-item-id');
+    const draggedId = event.dataTransfer.getData(WORKSPACE_TREE_DRAG_TYPES.itemId);
     
     if (!draggedId) {
       console.warn('[Sidebar] 没有拖动节点 ID 数据');
