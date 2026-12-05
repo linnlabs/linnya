@@ -124,33 +124,24 @@ describe('pending insert → cold editor load → projection baseline → accept
     expect(store.getPendingRevisions('doc')).toEqual([revision]);
   });
 
-  it('既有非法占位 ID 不绕过冲突校验，经正式保存同步后可接受修订', async () => {
+  it('旧版 <uuid>-inner 占位 ID 冷加载后保持不变，未编辑的占位块可直接接受修订', async () => {
     const { store, load, apply } = setup();
     const { revision } = await createPendingInsert(store);
     const legacy = store.getDocument('doc');
     const inner = legacy.content[1]?.content?.[0];
     if (!inner) throw new Error('Missing legacy placeholder fixture');
-    inner.attrs = { ...inner.attrs, id: `${revision.target_block_id}-inner` };
+    const legacyId = `${revision.target_block_id}-inner`;
+    inner.attrs = { ...inner.attrs, id: legacyId };
     store.updateDocument('doc', legacy);
     const version = store.getLatestVersion('doc');
     if (!version) throw new Error('Missing legacy version');
     const { raw, state } = load();
-    const request = {
+    // 后端已接纳的 id 不按格式改名：改名会让 Accept 的严格基线比较把未编辑的占位块误判为本地修改。
+    expect(state.doc.child(1).child(0).attrs.id).toBe(legacyId);
+    const accepted = await apply.commitEditorRevision({
       documentId: 'doc', expectedVersionNumber: version.version_number,
       expectedPending: [{ id: revision.id, revision: revision.revision }],
-      baseline: rebaseEditorDocument(raw, state.doc, raw).toJSON(),
-    };
-    await expect(apply.commitEditorRevision({ ...request, decision: { mode: 'accept' } }))
-      .rejects.toThrow('本地编辑与待接受的修订在同一块重叠');
-    const saved = await apply.commitEditorRevision(request);
-    expect(store.getPendingRevisions('doc')).toEqual([revision]);
-    expect(schema.nodeFromJSON(saved.content).child(1).textContent).toBe('');
-    expect(schema.nodeFromJSON(saved.content).child(0).eq(raw.child(0))).toBe(true);
-    const savedVersion = store.getLatestVersion('doc');
-    if (!savedVersion) throw new Error('Missing saved version');
-    const accepted = await apply.commitEditorRevision({
-      ...request, expectedVersionNumber: savedVersion.version_number,
-      baseline: saved.content, decision: { mode: 'accept' },
+      baseline: rebaseEditorDocument(raw, state.doc, raw).toJSON(), decision: { mode: 'accept' },
     });
     expect(schema.nodeFromJSON(accepted.content).child(1).textContent).toBe('新增段落');
     expect(store.getPendingRevisions('doc')).toEqual([]);

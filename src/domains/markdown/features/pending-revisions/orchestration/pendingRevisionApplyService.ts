@@ -53,7 +53,8 @@ export class PendingRevisionApplyService {
     if (!initialVersion) throw new Error('Document version missing');
     assertMarkdownRevisionExpectation(request, initialVersion.version_number, initialPendings);
     const initialDoc = this.readMarkdownDoc(request.documentId);
-    const { baseline, selected, decision } = prepareEditorRevisionCommit(
+    // replaced：需要后端按提议整块替换的 Pending；Editor 已合并的块不在其中，但同样随本次接受清除。
+    const { baseline, selected, decision, replaced } = prepareEditorRevisionCommit(
       request,
       initialDoc,
       initialPendings
@@ -62,7 +63,7 @@ export class PendingRevisionApplyService {
       decision?.mode === 'accept'
         ? await preparePendingReplacements({
             document: baseline,
-            pendings: selected,
+            pendings: replaced,
             importer: this.importer,
             hydrateReferences: (content, metadata) =>
               this.markdownService.hydratePendingDocumentReferences(content, metadata),
@@ -98,7 +99,7 @@ export class PendingRevisionApplyService {
       assertMarkdownRevisionExpectation(request, version.version_number, pendings);
       const merged =
         decision?.mode === 'accept'
-          ? applyAcceptedPendingsToDocument({ docJson: baseline, pendings: selected, prepared })
+          ? applyAcceptedPendingsToDocument({ docJson: baseline, pendings: replaced, prepared })
           : decision?.mode === 'reject'
             ? applyRejectedPendingsToDocument({ docJson: baseline, pendings: selected })
             : finalizeResolvedRevisionBaseline(baseline, selected, decision);

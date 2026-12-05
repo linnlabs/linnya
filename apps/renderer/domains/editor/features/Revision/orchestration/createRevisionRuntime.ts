@@ -1,10 +1,9 @@
 import { createRevisionPendingPerfSession } from '../observability/revisionPendingPerf';
 import type { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import type { MarkdownRevisionCommit } from '@app/schemas';
 import { getRevisionState } from '../store/revisionState';
-import type { RevisionStore, PendingProjectionResult } from '../definitions/revision';
-import { readRevisionBaseline, stripRevisionRoot } from '../functions/revisionProjectionBaseline';
+import type { CanonicalPendingSession, RevisionStore, PendingProjectionResult, RevisionCommit } from '../definitions/revision';
+import { mergeEditedAcceptances, readRevisionBaseline, stripRevisionRoot } from '../functions/revisionProjectionBaseline';
 import { hasTableRevisionStructureChanges, isInsideStructuralTableCell } from '../functions/tableRevisionStructure';
 import { batchPendingDispatches } from './batchPendingProjection';
 import { serializeEditorMutation } from '../../../shared/orchestration/serializeEditorMutation';
@@ -23,7 +22,7 @@ import { TABLE_REVISION_STRUCTURE_REFRESH_META } from '../extension/TableRevisio
 export function createRevisionRuntime(editor: Editor): RevisionStore {
   const state = getRevisionState(editor);
   let epoch = 0;
-  let commit: (decision?: MarkdownRevisionCommit['decision'], draft?: ProseMirrorNode) => Promise<void> = async () => {
+  let commit: RevisionCommit = async () => {
     throw new Error('当前编辑器尚未绑定文档会话');
   };
   const readBaseline = (document = editor.state.doc) => readRevisionBaseline(document, state.projections, state.projectionOnlyRoots);
@@ -132,6 +131,14 @@ export function createRevisionRuntime(editor: Editor): RevisionStore {
       remainingMarkdown: hasRemaining ? markdownSerializer.serialize(preview) : null }, draft);
   }
 
+  /** 接受时把审阅期间用户改过的块按屏幕所见合并进同一次提交，整份接受仍是一个事务。 */
+  async function acceptWithEdits(sessions: readonly CanonicalPendingSession[], blockId?: string): Promise<void> {
+    const merged = mergeEditedAcceptances(editor.state.doc, sessions, state.projections);
+    const mergedBlockIds = [...merged.keys()];
+    await commit({ mode: 'accept', ...(blockId ? { blockId } : {}), ...(mergedBlockIds.length ? { mergedBlockIds } : {}) },
+      undefined, merged);
+  }
+
   return {
     canonicalPendingSessions: state.canonicalPendingSessions,
     canonicalPendingBlockCount: state.canonicalPendingBlockCount,
@@ -151,13 +158,15 @@ export function createRevisionRuntime(editor: Editor): RevisionStore {
     clearAllRevisions: () => { epoch++; state.replacePending([]); },
     projectPendingRevisionsForBlocks,
     acceptAllRevisions: async blockId => {
-      assertPendingDecisionPreview(Object.values(state.canonicalPendingSessions.value), blockId);
-      await commit({ mode: 'accept', blockId });
+      const sessions = Object.values(state.canonicalPendingSessions.value);
+      assertPendingDecisionPreview(sessions, blockId);
+      await acceptWithEdits(sessions.filter(session => session.blockId === blockId), blockId);
     },
     rejectAllRevisions: async blockId => { await commit({ mode: 'reject', blockId }); },
     acceptAllRevisionsInDocument: async () => {
-      assertPendingDecisionPreview(Object.values(state.canonicalPendingSessions.value));
-      await commit({ mode: 'accept' });
+      const sessions = Object.values(state.canonicalPendingSessions.value);
+      assertPendingDecisionPreview(sessions);
+      await acceptWithEdits(sessions);
     },
     rejectAllRevisionsInDocument: async () => { await commit({ mode: 'reject' }); },
     acceptSingleRevision: (blockId, from, to) => resolveInline(blockId, from, to, 'accept'),

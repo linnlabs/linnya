@@ -56,3 +56,34 @@ export function readRevisionBaseline(
   });
   return document.copy(Fragment.from(blocks));
 }
+
+/**
+ * 审阅期间被用户改过的块，接受时按屏幕所见合并：删去标记为删除的字、保留新增的字和用户输入。
+ * 提议是按改之前的正文生成的，交给后端整块替换会丢掉用户输入。
+ * 删除提议没有合并结果，没改过的块保持后端按提议替换，二者都不在返回值里。
+ */
+export function mergeEditedAcceptances(
+  document: ProseMirrorNode,
+  sessions: readonly { readonly blockId: string; readonly operation: string }[],
+  projections: ReadonlyMap<string, RevisionProjectionEntry>,
+): Map<string, ProseMirrorNode> {
+  const roots = new Map<string, ProseMirrorNode>();
+  document.forEach(root => { if (typeof root.attrs.id === 'string') roots.set(root.attrs.id, root); });
+  const merged = new Map<string, ProseMirrorNode>();
+  for (const session of sessions) {
+    const entry = projections.get(session.blockId), root = roots.get(session.blockId);
+    if (session.operation === 'delete' || !entry || !root || root.eq(entry.projected)) continue;
+    const accepted = stripRevisionRoot(root, 'preview', entry.tableStructure);
+    if (!accepted) throw new Error('修订根块不可作为行内插入或删除');
+    merged.set(session.blockId, accepted);
+  }
+  return merged;
+}
+
+/** 用合并好的根块按 id 覆盖提交基线。 */
+export function replaceRevisionRoots(document: ProseMirrorNode, roots: ReadonlyMap<string, ProseMirrorNode>): ProseMirrorNode {
+  if (roots.size === 0) return document;
+  const blocks: ProseMirrorNode[] = [];
+  document.forEach(root => { blocks.push((typeof root.attrs.id === 'string' && roots.get(root.attrs.id)) || root); });
+  return document.copy(Fragment.from(blocks));
+}

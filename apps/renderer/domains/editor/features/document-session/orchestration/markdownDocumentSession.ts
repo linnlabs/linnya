@@ -2,7 +2,7 @@ import type { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { MarkdownRevisionSnapshotSchema, type MarkdownRevisionCommit, type MarkdownRevisionSnapshot } from '@app/schemas';
 import { workspaceGateway } from '../../../../../shared/ipc/workspaceGateway';
-import { useRevisionStore } from '../../Revision/runtime';
+import { replaceRevisionRoots, useRevisionStore } from '../../Revision/runtime';
 import { serializeEditorMutation } from '../../../shared/orchestration/serializeEditorMutation';
 import { parseEditorDocumentJson } from '../../../functions/parseEditorDocumentJson';
 import { rebaseEditorDocument } from '../../../functions/rebaseEditorDocument';
@@ -46,8 +46,8 @@ export function beginMarkdownDocumentSession(editor: Editor, documentId: string,
     loadBaseline: ports.loadBaseline ?? (doc => { loadDocumentJsonAtomically(editor, doc.toJSON()); }),
     snapshot: null, baseline: null };
   bindDocumentSession(editor, session);
-  useRevisionStore(editor).bindCommit(async (decision, draft) => {
-    try { await commitMarkdownDocument(editor, session, decision, draft); }
+  useRevisionStore(editor).bindCommit(async (decision, draft, acceptedRoots) => {
+    try { await commitMarkdownDocument(editor, session, decision, draft, acceptedRoots); }
     catch (error) { session.reportError(error); throw error; }
   });
   return session;
@@ -88,7 +88,8 @@ export async function refreshMarkdownDocumentSession(editor: Editor, documentId:
 }
 
 async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentSession,
-  decision?: MarkdownRevisionCommit['decision'], draft?: ProseMirrorNode): Promise<void> {
+  decision?: MarkdownRevisionCommit['decision'], draft?: ProseMirrorNode,
+  acceptedRoots?: ReadonlyMap<string, ProseMirrorNode>): Promise<void> {
   const expected = session.snapshot;
   const requestedDocument = editor.state.doc;
   await serializeEditorMutation(editor, async () => {
@@ -104,7 +105,8 @@ async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentS
       if (!isCurrent(editor, session)) throw new Error('当前文档会话已关闭');
       const revision = useRevisionStore(editor);
       const capturedLocal = revision.readBaseline();
-      const local = draft ? revision.readBaseline(draft) : capturedLocal;
+      const read = draft ? revision.readBaseline(draft) : capturedLocal;
+      const local = acceptedRoots ? replaceRevisionRoots(read, acceptedRoots) : read;
       const remote = parseEditorDocumentJson(snapshot.content, editor.schema);
       const baseline = rebaseEditorDocument(session.baseline, local, remote);
       const response = await workspaceGateway['commit-markdown-revision']({

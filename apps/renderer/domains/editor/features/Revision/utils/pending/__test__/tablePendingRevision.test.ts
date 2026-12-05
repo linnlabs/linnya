@@ -3,7 +3,7 @@ import { Editor, type JSONContent } from '@tiptap/core';
 import { createPinia, setActivePinia } from 'pinia';
 import { ref } from 'vue';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { MarkdownRevisionSnapshot } from '@app/schemas';
+import { MarkdownRevisionCommitSchema, type MarkdownRevisionSnapshot } from '@app/schemas';
 import { importMarkdownToDocJson } from 'src/domains/markdown';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 
@@ -181,6 +181,41 @@ it('修订期间未改的格、改了字的格都照常打字，保存还原出�
     ['审阅', '待定修订与批注', '没有统一入口'],
     ['自动化', '没有调度器（待定）', '由外部触发'],
   ]);
+});
+
+it('审阅期间在表格里打字后整表接受：提交的就是屏幕所见（AI 改动加用户输入），并声明该块已由编辑器合并', async () => {
+  const editor = createEditor();
+  const baseline = await importDocument(BASELINE_TABLE);
+  const store = await openWithTableUpdate(editor, baseline, PROPOSED_TABLE);
+  const blockId = tableRootId(baseline);
+  editor.view.dispatch(editor.state.tr.insertText('（本地）', positionAfterText(editor, 'SQLite 与文件存储')));
+  mocks.commit.mockResolvedValueOnce({ success: true, data: { content: baseline, pendingRevisions: [], versionNumber: 2 } });
+
+  await store.acceptAllRevisions(blockId);
+
+  const request = MarkdownRevisionCommitSchema.parse(mocks.commit.mock.calls[0]?.[0]);
+  expect(request.decision).toEqual({ mode: 'accept', blockId, mergedBlockIds: [blockId] });
+  const submitted = editor.schema.nodeFromJSON(request.baseline).firstChild?.child(0);
+  if (!submitted) throw new Error('提交缺少表格');
+  expect(cellTexts(submitted)).toEqual([
+    ['模块', '现状', '缺口'],
+    ['文档数据库', 'SQLite 与文件存储（本地）', '保持'],
+    ['审阅', '待定修订与批注', '侧栏已显示运行状态'],
+    ['自动化', '已有定时任务', '由外部触发'],
+  ]);
+});
+
+it('没改过的块整表接受仍交给后端按提议替换', async () => {
+  const editor = createEditor();
+  const baseline = await importDocument(BASELINE_TABLE);
+  const store = await openWithTableUpdate(editor, baseline, PROPOSED_TABLE);
+  mocks.commit.mockResolvedValueOnce({ success: true, data: { content: baseline, pendingRevisions: [], versionNumber: 2 } });
+
+  await store.acceptAllRevisionsInDocument();
+
+  const request = MarkdownRevisionCommitSchema.parse(mocks.commit.mock.calls[0]?.[0]);
+  expect(request.decision).toEqual({ mode: 'accept' });
+  expect(editor.schema.nodeFromJSON(request.baseline).eq(editor.schema.nodeFromJSON(baseline))).toBe(true);
 });
 
 it('后端已接纳的非标准块 id（手写 root-table-a、旧版占位 <uuid>-inner）首次打字不改名，待定修订仍认得这张表', async () => {
