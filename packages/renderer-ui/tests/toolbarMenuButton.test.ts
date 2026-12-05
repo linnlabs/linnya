@@ -59,8 +59,8 @@ it('动作菜单：按钮展开菜单并标记展开，选中后关闭并交出�
   expect(trigger.getAttribute('aria-expanded')).toBe('false');
   // 与对话里的菜单一样有退场：旧菜单层先变成不可交互，退场播完后移除。
   expect(document.body.querySelector<HTMLElement>('.linnya-toolbar-menu-button__layer')?.inert).toBe(true);
-  await new Promise(resolve => setTimeout(resolve, 50));
-  expect(document.body.querySelector('.linnya-toolbar-menu-button__layer')).toBeNull();
+  // 退场在 jsdom 里靠两帧 requestAnimationFrame 收尾，CI 机器忙时会超过任何固定等待：等到移除为止。
+  await vi.waitFor(() => expect(document.body.querySelector('.linnya-toolbar-menu-button__layer')).toBeNull());
 });
 
 it('Esc 关闭并把焦点还给按钮；点外面、页面滚轮与窗口缩放只关闭不抢焦点', async () => {
