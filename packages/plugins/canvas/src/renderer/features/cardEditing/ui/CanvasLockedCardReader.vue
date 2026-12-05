@@ -10,27 +10,17 @@
     @keydown.esc.stop.prevent="emit('close')"
   >
     <div class="canvas-locked-reader-bar" @pointerdown.stop>
-      <button
-        type="button"
-        class="canvas-locked-reader-action"
-        :aria-label="copied ? t('canvas.selection.copied') : t('canvas.selection.copyText')"
-        :data-linnya-tooltip="
-          copied ? t('canvas.selection.copied') : t('canvas.selection.copyText')
-        "
+      <IconButton
+        size="xs"
+        :label="copied ? t('canvas.selection.copied') : t('canvas.selection.copyText')"
         @click="copyAll"
       >
         <CheckmarkIcon v-if="copied" />
         <CopyIcon v-else />
-      </button>
-      <button
-        type="button"
-        class="canvas-locked-reader-action"
-        :aria-label="t('canvas.selection.closeReader')"
-        :data-linnya-tooltip="t('canvas.selection.closeReader')"
-        @click="emit('close')"
-      >
+      </IconButton>
+      <IconButton size="xs" :label="t('canvas.selection.closeReader')" @click="emit('close')">
         <CloseIcon />
-      </button>
+      </IconButton>
     </div>
     <div ref="body" class="markdown-document-content canvas-card-content" />
   </div>
@@ -39,7 +29,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { createMarkdownDocumentFragment } from '@linnya/markdown-document-core';
 import { JsonValueSchema } from '@app/schemas';
-import { useTimer } from '@linnya/renderer-ui';
+import { IconButton, useTimer } from '@linnya/renderer-ui';
 import { CheckmarkIcon, CloseIcon, CopyIcon } from '@linnya/renderer-ui/icons';
 import { RENDERER_UI_THEME_ATTRIBUTE } from '@linnya/renderer-ui/theme';
 import type { CanvasCamera, CanvasCard, CanvasCardId } from '@plugin/canvas/shared';

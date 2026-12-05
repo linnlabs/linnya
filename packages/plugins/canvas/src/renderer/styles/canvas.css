@@ -127,30 +127,6 @@
   backdrop-filter: blur(6px);
   border: 1px solid var(--color-border-subtle);
 }
-.canvas-locked-reader-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  transition:
-    background-color var(--duration-micro) var(--ease-standard),
-    color var(--duration-micro) var(--ease-standard);
-}
-.canvas-locked-reader-action:hover {
-  background: var(--color-bg-hover);
-  color: var(--color-text-primary);
-}
-.canvas-locked-reader-action > svg {
-  width: 13px;
-  height: 13px;
-}
 
 .canvas-document-detail {
   border: 0;
