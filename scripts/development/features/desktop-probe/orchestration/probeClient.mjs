@@ -2,6 +2,7 @@ import { ProbeError } from '../definitions/probeContract.mjs';
 import { DEFAULT_PRUNE_DAYS } from '../functions/instancePrunePolicy.mjs';
 import { launchOptions, numberOption, oneOf, parseProbeArgs, usage } from '../functions/parseProbeArgs.mjs';
 import { readDesktopMainInspector } from '../functions/desktopLaunchMarkers.mjs';
+import { resolveModifierKeys } from '../functions/probeKeys.mjs';
 import { connectCdp, evaluate, findPage, unwrapCdpResult, waitFor } from '../infrastructure/cdpClient.mjs';
 import { readOptional } from '../infrastructure/instanceStore.mjs';
 import { performAction } from './probeActions.mjs';
@@ -54,6 +55,7 @@ function parseAction({ command, values, positionals }) {
       sample: values.sample,
       follow: follow && oneOf(follow, ['x', 'y'], '--expect-follow'),
       tolerance: numberOption(values.tolerance ?? '2', '--tolerance'),
+      modifiers: values.modifiers ? resolveModifierKeys(values.modifiers) : [],
     };
   }
   if (command === 'scroll') {

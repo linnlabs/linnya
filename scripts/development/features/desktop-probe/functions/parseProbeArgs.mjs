@@ -18,7 +18,7 @@ const definitions = {
   hover: { string: ['selector', 'at'] },
   type: {},
   press: {},
-  drag: { string: ['selector', 'at', 'by', 'to', 'steps', 'sample', 'expect-follow', 'tolerance'] },
+  drag: { string: ['selector', 'at', 'by', 'to', 'steps', 'sample', 'expect-follow', 'tolerance', 'modifiers'] },
   scroll: { string: ['selector', 'at', 'dx', 'dy'] },
   wait: { string: ['selector', 'state', 'text', 'expr', 'timeout'], boolean: ['settle', 'attach'] },
   eval: { boolean: ['main', 'attach'] },

@@ -19,6 +19,16 @@ function macEditingCommand(key, modifiers) {
   if (mask === (modifierKeys.Meta.mask | modifierKeys.Shift.mask) && key === 'Z') return 'redo';
 }
 
+/** 拖动时按住的修饰键，如 `Alt` 或 `Alt+Shift`；返回按下顺序的修饰键。 */
+export function resolveModifierKeys(input) {
+  const parts = input.split('+');
+  if (new Set(parts).size !== parts.length) usage('重复的修饰键');
+  return parts.map(part => {
+    if (!Object.hasOwn(modifierKeys, part)) usage(`未知修饰键 ${part}`);
+    return { key: part, ...modifierKeys[part] };
+  });
+}
+
 export function resolveKeySequence(input) {
   const parts = input.split('+');
   const key = parts.pop();
