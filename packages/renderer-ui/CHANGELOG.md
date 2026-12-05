@@ -2,6 +2,12 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.27.0 - 2026-12-06
+
+- `CustomSelect` 新增 `optionsAlign`（`'start' | 'end'`，默认 `'start'`，新类型 `CustomSelectOptionsAlign`）：面板左沿还是右沿对齐触发器。内联面板加 `select-options--align-end` 类贴右沿，Portal 面板交给锚定定位；入场都按它选角，右对齐的菜单从右上角（翻到上方时右下角）长出来。此前块右上角的图标菜单各自用 CSS 把面板挪到右沿，动效仍从左上角展开。
+- `useAnchoredPosition` 的锚点元素被移出文档（所在内容重绘、被虚拟化卸载）后不再重算，浮层停在原处；此前旧元素的矩形全是 0，浮层会被甩到窗口左上角。
+- 现有 `^3.0.0` 插件保持兼容，无需改动；自己用 `right: 0; left: auto` 把内联面板挪到右沿的调用方，改传 `optionsAlign: 'end'`。
+
 ## 3.26.0 - 2026-12-06
 
 - 菜单的入场从贴着触发点的那个角长出来。`useAnchoredPosition` 的 `style` 新带两个 CSS 变量：`--linnya-popup-origin`（按实际落点选的角：下方左对齐为左上角、右对齐为右上角，翻到上方换成下沿的角，贴在侧面取靠近触发点那条边的角）与 `--linnya-popup-enter`（对应方向的起始状态）。它们随定位样式继承到菜单表面，`CustomSelect`、`DropdownPanel`、`ToolbarMenuButton` 都读它；此前方向在挂载时选定，菜单翻到上方后仍从上沿往下展开。新增 `anchoredMotionStyle(side, align)` 与类型 `AnchoredMotionStyle`，给自己算位置的调用方用。新增 token `--popup-enter-left`、`--popup-enter-right`（贴在侧面展开）。

@@ -140,6 +140,7 @@ export type {
   CustomSelectKeyboardNavigationInput,
   CustomSelectOption,
   CustomSelectOptionLabelOverflow,
+  CustomSelectOptionsAlign,
   CustomSelectOptionsMotionDirection,
   CustomSelectOptionValue,
   CustomSelectOptionVariant,

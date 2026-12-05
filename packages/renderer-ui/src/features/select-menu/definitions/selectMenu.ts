@@ -13,6 +13,8 @@ export type CustomSelectOptionVariant = 'default' | 'warning' | 'danger';
 export type CustomSelectOptionLabelOverflow = 'visible' | 'ellipsis' | 'marquee-on-hover';
 
 export type CustomSelectOptionsMotionDirection = 'down' | 'up';
+/** 面板左沿对齐触发器（start）还是右沿对齐（end）；右对齐用于放在行尾的图标菜单。 */
+export type CustomSelectOptionsAlign = 'start' | 'end';
 
 export type TextPopoverPlacement = 'auto' | 'top' | 'bottom' | 'left' | 'right';
 

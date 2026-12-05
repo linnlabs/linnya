@@ -124,6 +124,12 @@
   box-shadow: var(--shadow-floating-panel);
 }
 
+/* 右沿对齐触发器：放在行尾的图标菜单往左展开；入场原点由组件按对齐写成右角。 */
+.custom-select__options.select-options--align-end {
+  right: 0;
+  left: auto;
+}
+
 .custom-select__options.select-options--portal,
 .linnya-dropdown-surface.linnya-dropdown-surface--portal {
   position: fixed;

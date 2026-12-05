@@ -1,6 +1,6 @@
 import { computed, ref, unref, watch } from 'vue';
 import type { ComputedRef, Ref } from 'vue';
-import type { CustomSelectOptionsMotionDirection, DropdownPanelPositionStyle } from '../definitions/selectMenu';
+import type { CustomSelectOptionsAlign, CustomSelectOptionsMotionDirection, DropdownPanelPositionStyle } from '../definitions/selectMenu';
 import { rendererUiOverlayLayer } from '../../overlays';
 import { anchoredMotionStyle, useAnchoredPosition } from '../../anchored-position';
 
@@ -12,6 +12,8 @@ interface UseDropdownPanelPositionOptions {
   motionDirection: Readonly<Ref<CustomSelectOptionsMotionDirection>>;
   /** 面板与触发器的距离。 */
   gap: Readonly<Ref<number>>;
+  /** 左沿还是右沿对齐触发器：内联面板由 CSS 照此摆放，Portal 面板交给锚定定位；两者都按它选入场的角。 */
+  align: Readonly<Ref<CustomSelectOptionsAlign>>;
   isOpen: Readonly<Ref<boolean>>;
   selectRef: Ref<HTMLElement | null>;
   optionsRef: Ref<HTMLElement | null>;
@@ -38,6 +40,7 @@ export function useDropdownPanelPosition({
   manualMode,
   motionDirection,
   gap,
+  align,
   isOpen,
   selectRef,
   optionsRef,
@@ -53,7 +56,7 @@ export function useDropdownPanelPosition({
     open: portalOpen,
     placement: () => ({
       side: unref(motionDirection) === 'up' ? 'top' : 'bottom',
-      align: 'start',
+      align: unref(align),
       gap: unref(gap),
       viewportMargin: VIEWPORT_MARGIN,
     }),
@@ -77,11 +80,11 @@ export function useDropdownPanelPosition({
     };
     if (!unref(isPortalMode)) {
       if (manualMode) return { minWidth: unref(minWidth), ...sizeOverrides };
-      // 内联面板由 CSS 摆在触发器正下方或正上方、左对齐（CustomSelect.css），按方向取左下角或左上角长出来。
+      // 内联面板由 CSS 摆在触发器正下方或正上方、按 align 左对齐或右对齐（CustomSelect.css），按方向与对齐取对应的角长出来。
       return {
         minWidth: unref(minWidth),
         '--linnya-select-options-gap': `${unref(gap)}px`,
-        ...anchoredMotionStyle(unref(motionDirection) === 'up' ? 'top' : 'bottom', 'start'),
+        ...anchoredMotionStyle(unref(motionDirection) === 'up' ? 'top' : 'bottom', unref(align)),
         ...sizeOverrides,
       };
     }

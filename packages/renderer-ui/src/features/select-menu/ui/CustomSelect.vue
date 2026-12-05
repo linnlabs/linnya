@@ -61,6 +61,7 @@
               'select-options--minimal': variant === 'minimal',
               'select-options--panel': hasPanelSlot,
               'select-options--portal': isPortalMode,
+              'select-options--align-end': !isPortalMode && optionsAlign === 'end',
             },
             classNames.options,
           ]"
@@ -249,6 +250,7 @@ import type {
   CustomSelectInlineNumberConfirm,
   CustomSelectOption,
   CustomSelectOptionLabelOverflow,
+  CustomSelectOptionsAlign,
   CustomSelectOptionsMotionDirection,
   CustomSelectOptionValue,
   CustomSelectSemanticRole,
@@ -293,6 +295,11 @@ interface CustomSelectProps {
   optionsMotionDirection?: CustomSelectOptionsMotionDirection;
   /** 面板与触发器的距离，默认 4（带边框的选择框）；工具条与底栏上的按钮式菜单传 8。 */
   optionsGap?: number;
+  /**
+   * 面板左沿对齐触发器（默认）还是右沿对齐；入场从对应的角长出来。放在行尾、往左展开的图标菜单传 end，
+   * 不要在调用方 CSS 里写 right: 0 自己挪，那样动效原点仍在左角。手动模式由外层容器定位，这里不起作用。
+   */
+  optionsAlign?: CustomSelectOptionsAlign;
   variant?: CustomSelectVariant;
   disabled?: boolean;
   bordered?: boolean;
@@ -330,6 +337,7 @@ const props = withDefaults(defineProps<CustomSelectProps>(), {
   showSelectedCheckmark: false,
   optionsMotionDirection: 'down',
   optionsGap: 4,
+  optionsAlign: 'start',
   variant: 'default',
   disabled: false,
   bordered: true,
@@ -416,6 +424,7 @@ const { optionsPanelStyle } = useDropdownPanelPosition({
   manualMode: props.manualMode,
   motionDirection: toRef(() => props.optionsMotionDirection),
   gap: toRef(() => props.optionsGap),
+  align: toRef(() => props.optionsAlign),
   isOpen: computedIsOpen,
   selectRef,
   optionsRef,

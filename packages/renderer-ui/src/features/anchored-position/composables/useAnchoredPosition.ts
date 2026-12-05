@@ -60,7 +60,7 @@ function toStyle(position: AnchoredPosition): AnchoredFloatingStyle {
  * 菜单、下拉、Popover 等贴着锚点弹出的浮层的唯一定位入口：调用方只给锚点、浮层元素和开关。
  *
  * - 打开期间跟随锚点：祖先滚动、窗口缩放、锚点或浮层尺寸变化都会重算（Floating UI autoUpdate）；
- * - 关闭后停止跟随但保留最后的位置，退场动画停在原地，不跳回左上角；
+ * - 关闭后停止跟随但保留最后的位置，退场动画停在原地，不跳回左上角；锚点元素被移出文档时同样停在原处；
  * - 再次打开从头算，不沿用上次的位置。
  */
 export function useAnchoredPosition({
@@ -79,6 +79,8 @@ export function useAnchoredPosition({
     const anchorElement = toValue(anchor);
     const floatingElement = toValue(floating);
     if (!toValue(open) || !anchorElement || !floatingElement) return;
+    // 锚点被移出文档（所在段落被改写重绘、滚远后被虚拟化卸载）时矩形全是 0，照算会把浮层甩到窗口左上角：停在原处。
+    if (anchorElement instanceof Element && !anchorElement.isConnected) return;
     const current = ++generation;
     const next = await computeAnchoredPosition(anchorElement, floatingElement, toValue(placement) ?? {});
     if (current === generation) position.value = next;
