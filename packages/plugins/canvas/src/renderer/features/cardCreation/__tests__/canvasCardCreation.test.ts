@@ -3,7 +3,13 @@ import { expect, it, vi } from 'vitest';
 import type { DocumentImageAsset } from '@app/schemas';
 import { CanvasCardIdSchema, type CanvasCommitResult } from '@plugin/canvas/shared';
 import { createCanvasDocumentSession, type CanvasDocumentPort } from '../../canvasDocument';
-import { createCanvasCardCreation, type CanvasCardCreationPort } from '..';
+import {
+  createCanvasCardCreation,
+  installCanvasMediaInput,
+  type CanvasCardCreationPort,
+  type CanvasTreeDropHint,
+} from '..';
+import { createCanvasCardContent } from '../../cardMedia';
 const asset: DocumentImageAsset = {
   assetId: 'asset',
   mediaType: 'image/png',
@@ -197,4 +203,118 @@ it('右键菜单在同一点再次插入文档时自动错开，避免完全重�
   ]);
   creation.dispose();
   await session.close();
+});
+
+/** jsdom 没有 DragEvent/DataTransfer：按浏览器拖动途中的样子造一个，只给类型，内容到松手才读得到。 */
+function treeDrag(
+  target: HTMLElement,
+  type: 'dragover' | 'drop' | 'dragleave',
+  item: { readonly id: string; readonly folder?: boolean } | null,
+  at = { x: 300, y: 200 }
+) {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  const types = item
+    ? ['application/x-tree-item-id', ...(item.folder ? ['application/x-tree-item-folder'] : [])]
+    : [];
+  Object.defineProperties(event, {
+    clientX: { value: at.x },
+    clientY: { value: at.y },
+    relatedTarget: { value: null },
+    dataTransfer: {
+      value: {
+        types,
+        files: [],
+        getData: (format: string) =>
+          type === 'drop' && item && format === 'application/x-tree-item-id' ? item.id : '',
+      },
+    },
+  });
+  target.dispatchEvent(event);
+  return event;
+}
+async function dropFixture() {
+  const f = await fixture(),
+    stage = document.createElement('div'),
+    editor = document.createElement('div'),
+    hints: (CanvasTreeDropHint | null)[] = [],
+    report = vi.fn();
+  const dispose = installCanvasMediaInput({
+    stage,
+    editor,
+    creation: f.creation,
+    content: createCanvasCardContent('doc', {
+      readImage: async () => asset,
+      previewImage: vi.fn(),
+      reference: async documentId => ({
+        documentId,
+        title: '文档',
+        status: 'available',
+        nodeType: 'markdown',
+        path: 'workspace:/文档',
+      }),
+      subscribe: () => () => {},
+      subscribeAvailability: () => () => {},
+      preview: async input => ({
+        documentId: input.documentId,
+        title: null,
+        nodeType: null,
+        status: 'outside_project',
+      }),
+      projectId: () => 'project',
+      openDocument: async () => {},
+    }),
+    // 拖放不经过正文插入点；只有粘贴到正文时才会读。
+    captureInsertion: () => {
+      throw new Error('drop never reads the text insertion point');
+    },
+    worldPoint: point => ({ x: point.x * 2, y: point.y * 2 }),
+    report,
+    clearFailure: () => {},
+    canWrite: () => true,
+    hint: value => hints.push(value),
+  });
+  return { ...f, stage, hints, report, dispose };
+}
+it('从文件树拖文档进画布：拖动中的落点框与松手后的文档卡完全重合，拖出画布提示消失', async () => {
+  const f = await dropFixture();
+  const over = treeDrag(f.stage, 'dragover', { id: 'target-document' });
+  expect(over.defaultPrevented).toBe(true);
+  const hint = f.hints.at(-1);
+  expect(hint).toEqual({
+    kind: 'document',
+    rect: { x: 600, y: 400, width: 320, height: 240 },
+  });
+  treeDrag(f.stage, 'dragleave', { id: 'target-document' });
+  expect(f.hints.at(-1)).toBeNull();
+  treeDrag(f.stage, 'dragover', { id: 'target-document' });
+  treeDrag(f.stage, 'drop', { id: 'target-document' });
+  await vi.waitFor(() => expect(f.commit).toHaveBeenCalledOnce());
+  expect(f.hints.at(-1)).toBeNull();
+  expect(f.commit.mock.calls[0]?.[0].operations).toMatchObject([
+    {
+      op: 'addDocument',
+      x: 600,
+      y: 400,
+      width: 320,
+      height: 240,
+      data: { documentId: 'target-document' },
+    },
+  ]);
+  f.dispose();
+  f.creation.dispose();
+  await f.session.close();
+});
+it('拖文件夹进画布：悬停时就提示不能放，并且不接收放下；拖当前画布到自己上松手时说明原因、不提交', async () => {
+  const f = await dropFixture();
+  const over = treeDrag(f.stage, 'dragover', { id: 'folder', folder: true });
+  expect(over.defaultPrevented).toBe(false);
+  expect(f.hints.at(-1)).toEqual({ kind: 'folder', point: { x: 300, y: 200 } });
+  treeDrag(f.stage, 'dragover', { id: 'doc' });
+  treeDrag(f.stage, 'drop', { id: 'doc' });
+  await vi.waitFor(() => expect(f.report).toHaveBeenCalledOnce());
+  expect(String(f.report.mock.calls[0]?.[0]?.message)).toBe('画布不能放进它自己');
+  expect(f.commit).not.toHaveBeenCalled();
+  f.dispose();
+  f.creation.dispose();
+  await f.session.close();
 });

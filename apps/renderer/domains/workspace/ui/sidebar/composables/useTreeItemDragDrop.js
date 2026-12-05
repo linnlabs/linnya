@@ -42,6 +42,8 @@ export function useTreeItemDragDrop(props, showError) {
     event.dataTransfer.effectAllowed = 'move';
     event.dataTransfer.setData('application/x-tree-item-id', props.node.id);
     event.dataTransfer.setData('application/x-tree-item-type', props.node.type);
+    // 拖动途中接收方只能看到类型名、读不到值；文件夹单独打一个类型标记，画布等接收方才能在悬停时就拒绝。
+    if (props.node.type === 'folder') event.dataTransfer.setData('application/x-tree-item-folder', '1');
     console.log(`[TreeItem] 开始拖动: ${props.node.name} (ID: ${props.node.id})`);
   };
   

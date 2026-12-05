@@ -185,6 +185,17 @@
       @close="imagePreview = null"
     />
     <CanvasImageEditingControls v-if="imageEditing" :editor="imageEditing" />
+    <div v-if="dropGhostStyle" class="canvas-drop-ghost" :style="dropGhostStyle">
+      <span>{{ t('canvas.input.drop.ghost') }}</span>
+    </div>
+    <div
+      v-if="dropHint?.kind === 'folder'"
+      class="canvas-drop-refusal"
+      :style="{ left: `${dropHint.point.x + 14}px`, top: `${dropHint.point.y + 18}px` }"
+      role="status"
+    >
+      {{ t('canvas.input.drop.folder') }}
+    </div>
     <div class="canvas-bottom-dock">
       <CanvasStatusArea :items="statusItems">
         <CanvasWheelSuggestion v-if="wheelSuggestion" :suggestion="wheelSuggestion" />
@@ -270,6 +281,8 @@ import { canvasCardContentPorts } from '../orchestration/canvasCardContentPorts'
 import {
   createCanvasCardCreation,
   installCanvasMediaInput,
+  canvasDropGhostStyle,
+  type CanvasTreeDropHint,
   CanvasDocumentPicker,
 } from '../features/cardCreation';
 import { createCanvasImageEditing, CanvasImageEditingControls } from '../features/imageEditing';
@@ -524,6 +537,8 @@ const finishEditingKeydown = (event: KeyboardEvent) => {
   event.stopPropagation();
   surface.value?.keydown(event);
 };
+const dropHint = shallowRef<CanvasTreeDropHint | null>(null);
+const dropGhostStyle = computed(() => canvasDropGhostStyle(dropHint.value, camera.value));
 const keydown = (event: KeyboardEvent) => {
   if (!event.isComposing && event.key === 'Escape' && lockedReaderId.value) {
     event.preventDefault();
@@ -652,6 +667,7 @@ onMounted(async () => {
       canWrite: () => !result.readonly.value,
       report,
       clearFailure,
+      hint: value => (dropHint.value = value),
     });
     await review.value.refresh();
   } catch (error) {

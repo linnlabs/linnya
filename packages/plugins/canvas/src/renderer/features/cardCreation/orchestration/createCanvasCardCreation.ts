@@ -14,7 +14,7 @@ import type { CanvasSize } from '../../../definitions/canvasPlacement';
 /** 工具条或文档选择器新建的文档卡默认尺寸。 */
 const CANVAS_DOCUMENT_CARD_SIZE = { width: 320, height: 240 } as const;
 import { findCanvasInsertionPoint } from '../../../functions/findCanvasInsertionPoint';
-import { canvasText, canvasUserMessage } from '../../localization';
+import { canvasText, canvasUserMessage, CanvasUserError } from '../../localization';
 /**
  * place：没有指定落点（工具条入口）时，按新卡尺寸向页面要视口中心附近的空地；
  * 右键菜单、拖放、粘贴给了落点的，仍放在落点（只避开同一点已有的卡）。
@@ -57,7 +57,14 @@ export function createCanvasCardCreation(
       picker.show();
       await query('');
     },
+    /** 文档拖到画布上松手后卡片的外框；拖动中的落点提示与 addDocument 用同一算法，提示在哪卡就落在哪。 */
+    documentDropRect(point: CanvasPoint) {
+      return { ...nextPoint(point), ...CANVAS_DOCUMENT_CARD_SIZE };
+    },
     async addDocument(targetId: string, point = pickerPoint) {
+      // 与选择器去掉当前画布同一条规则；拖放途中读不到被拖的是哪一篇，到松手才能拦下。
+      if (targetId === documentId())
+        throw new CanvasUserError(canvasText('canvas.input.drop.self'));
       const target = point ? nextPoint(point) : place(CANVAS_DOCUMENT_CARD_SIZE);
       const result = await session.commit([
         {
