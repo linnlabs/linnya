@@ -40,6 +40,8 @@ Windows Chromium 150 的系统 LCD 字体与透明 Canvas 的灰阶 AA 可以不
 
 当前候选界限由 `definitions.ts` 唯一拥有：排版误差0.125物理像素、前景与背景通道对比24、质心误差0.5物理像素、墨迹质量比0.7–1.35、字簇/行非AA结构残差0.2/0.05、实色通道差8及90%内核保留（内核取reference离前景4以内的像素）。数字在 GPU 采集前固定；Node 通过不表示 Windows 已校准。真实同环境正负例若失败，先留下完整证据并解释，不扩大界限制造通过。
 
+唯一的例外由用户在 2026-12-05 决定：参考图是彩色次像素（采集环境由 `readVisualReferenceAntialias` 声明，目前只有 Windows）时，单个字形的质心误差上限是0.75物理像素；整行位置、文档图标和灰阶参考仍是0.5。起因是 Windows 深色红纸样本里一个“。”量到0.50018，排版位置本身正确，是 ClearType 与灰阶两种抗锯齿量出的墨迹中心差。放宽前用当次 Windows 截图核对：8个正例全过，15个反例仍全部被拒。正例与反例在同一采集环境下用同一界限。
+
 `applyVisualNegative.ts` 只损坏独立反例的实际光栅源 DOM，reference 和原正例 PNG 不改。固定反例是缺一个汉字、标点、emoji或列表marker，末行裁切，一物理像素位移，错误字号，红字变蓝、emoji换色/丢色，文字区域之外的黑条及整体opacity冲淡，另有缺文档SVG图标/图标换蓝/图标一物理像素位移。`verifyVisualTextNegatives.ts` 要求每个反例分别被 raster/Pixi 的像素检查拒绝；metadata 不同不能代算像素拒绝。全部反例及正例的字体、DPR、内容、字形及图形几何资格必须匹配。
 
 normal visual 先保存所有有效捕获的正负例 PNG、paint clone metadata 和逐区域报告，最后汇总 failedCases 失败；尺寸、范围、Renderer 退出或未知异常立即传播，不补空白。缺少新 metadata 的旧 PNG 只能诊断，不能补造合格结论。CPU Skia 的少量业务检查只验证拒绝规则，真实 Windows/DOM/GPU 资格来自独立采集结果。

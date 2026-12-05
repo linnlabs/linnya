@@ -1,5 +1,5 @@
 import pixelmatch from 'pixelmatch';
-import { VISUAL_TEXT_LIMITS, type VisualImage, type VisualTextLayout, type VisualMonochromePixels } from './definitions';
+import { VISUAL_TEXT_LIMITS, type VisualImage, type VisualTextLayout, type VisualMonochromePixels, type VisualReferenceAntialias } from './definitions';
 import { qualifiesMonochromeModel, monochromeStructureContrast } from './monochromeTextModel';
 import { fixedReferenceLineCoverage } from './visualInkCoverage';
 import { visualChannelDelta, visualPixelBounds, readVisualPixelRegion, visualPixelRegionFailures } from './visualPixelRegion';
@@ -62,21 +62,25 @@ function monochromePixels(reference: VisualImage, actual: VisualImage, layout: V
 /** AA只是局部梯度候选。逐簇墨迹、位置、实色独立约束，分母永远不是整幅白底。 */
 /** 连线淡影所占的物理像素行（含上不含下）。 */
 export interface VisualGhostBand { readonly top: number; readonly bottom: number }
+/** referenceAntialias 不写时按灰阶参考：macOS 采集和 CPU 合成夹具都是灰阶。Windows 采集必须显式声明 subpixel。 */
 export function compareVisualTextPixels(reference: VisualImage, actual: VisualImage, layout: VisualTextLayout,
-  options: { pixi?: boolean; ghostBand?: VisualGhostBand } = {}) {
+  options: { pixi?: boolean; ghostBand?: VisualGhostBand; referenceAntialias?: VisualReferenceAntialias } = {}) {
   if (reference.width !== actual.width || reference.height !== actual.height
     || reference.rgba.length !== reference.width * reference.height * 4 || actual.rgba.length !== reference.rgba.length) throw new Error('visual_oracle_image_size');
   const mask = new Uint8Array(reference.rgba.length);
   const nonAaPixels = pixelmatch(reference.rgba, actual.rgba, mask, reference.width, reference.height,
     { threshold: 0, includeAA: false, diffMask: true });
   const monochrome = monochromePixels(reference, actual, layout);
+  const referenceAntialias = options.referenceAntialias ?? 'grayscale';
+  // 只放宽单字形；整行是逐字按参考权重汇总的位置，仍守 0.5，整行挪位照样拒绝。
+  const glyphCentroidLimit = referenceAntialias === 'subpixel' ? VISUAL_TEXT_LIMITS.subpixelGlyphCentroidPhysicalPx : VISUAL_TEXT_LIMITS.centroidPhysicalPx;
   const graphemes = layout.graphemes.filter(grapheme => /\S/u.test(grapheme.text)).flatMap(grapheme => grapheme.rects.flatMap((rect, index) => {
     const bounds = visualPixelBounds(rect, layout.dpr, reference);
     if (bounds.left >= bounds.right || bounds.top >= bounds.bottom) return [];
     const facts = readVisualPixelRegion({ reference, actual, mask, monochrome, rect, dpr: layout.dpr, foreground: grapheme.style.color, background: grapheme.style.background,
       projectAlpha: qualifiesMonochromeModel(grapheme) });
     return [{ id: `${grapheme.id}:${index}`, sourceId: grapheme.id, rect, text: grapheme.text, geometryKind: grapheme.geometryKind, monochromeEligible: qualifiesMonochromeModel(grapheme), ...facts,
-      failures: visualPixelRegionFailures(facts, VISUAL_TEXT_LIMITS.graphemeResidualRatio) }];
+      failures: visualPixelRegionFailures(facts, VISUAL_TEXT_LIMITS.graphemeResidualRatio, glyphCentroidLimit) }];
   }));
   const lines = layout.lines.flatMap(line => {
     const first = layout.graphemes.find(grapheme => line.graphemeIds.includes(grapheme.id));
@@ -84,10 +88,10 @@ export function compareVisualTextPixels(reference: VisualImage, actual: VisualIm
     const raw = readVisualPixelRegion({ reference, actual, mask, monochrome, rect: line.rect, dpr: layout.dpr, foreground: first.style.color, background: first.style.background, projectAlpha: false });
     const paired = graphemes.filter(region => line.graphemeIds.includes(region.sourceId) && Math.abs(region.rect.y - line.rect.y) < 0.01 && Math.abs(region.rect.height - line.rect.height) < 0.01);
     const facts = { ...raw, coverage: fixedReferenceLineCoverage(paired) };
-    return [{ id: line.id, ...facts, failures: visualPixelRegionFailures(facts, VISUAL_TEXT_LIMITS.lineResidualRatio) }];
+    return [{ id: line.id, ...facts, failures: visualPixelRegionFailures(facts, VISUAL_TEXT_LIMITS.lineResidualRatio, VISUAL_TEXT_LIMITS.centroidPhysicalPx) }];
   });
   const outsideText = outsideTextFacts(reference, actual, layout, options.pixi === true, options.pixi === true ? options.ghostBand : undefined);
   const vectors = compareVisualVectorPixels({ reference, actual, mask, monochrome, layout });
   return { pass: outsideText.pass && graphemes.length > 0 && lines.length > 0 && [...graphemes, ...lines, ...vectors].every(region => region.failures.length === 0),
-    oracleRevision: 4, nonAaPixels, limits: VISUAL_TEXT_LIMITS, outsideText, graphemes, lines, vectors };
+    oracleRevision: 4, referenceAntialias, glyphCentroidLimit, nonAaPixels, limits: VISUAL_TEXT_LIMITS, outsideText, graphemes, lines, vectors };
 }

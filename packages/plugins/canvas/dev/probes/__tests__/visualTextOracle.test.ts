@@ -101,6 +101,29 @@ it('单标点丢失可保留全图raw墨迹95，但必须由该字簇非空/质�
   expect(punctuation?.failures).toContain('missing_ink');
 });
 
+/** 整幅图水平线性插值平移不足一像素：CPU Skia 字形位置按 1/4 像素取整，凑不出 0.5–0.75 之间的墨迹偏差。 */
+function shiftRight(image: VisualImage, offset: number): VisualImage {
+  const rgba = new Uint8Array(image.rgba.length);
+  for (let y = 0; y < image.height; y++) for (let x = 0; x < image.width; x++) for (let channel = 0; channel < 4; channel++) {
+    const i = (y * image.width + x) * 4 + channel, left = (y * image.width + Math.max(0, x - 1)) * 4 + channel;
+    rgba[i] = Math.round((1 - offset) * image.rgba[i] + offset * image.rgba[left]);
+  }
+  return { width: image.width, height: image.height, rgba };
+}
+
+it('彩色次像素参考只把单字形位置放到0.75；整行同样偏0.6仍按0.5拒绝', () => {
+  const source = fixture(), nudged = shiftRight(source.image, 0.6);
+  const grayscale = compareVisualTextPixels(source.image, nudged, source.layout);
+  const subpixel = compareVisualTextPixels(source.image, nudged, source.layout, { referenceAntialias: 'subpixel' });
+  const han = (result: typeof grayscale) => result.graphemes.find(glyph => glyph.text === '中');
+  expect(han(grayscale)?.coverage.positionDelta).toBeGreaterThan(0.5);
+  expect(han(grayscale)?.coverage.positionDelta).toBeLessThan(0.75);
+  expect(han(grayscale)?.failures).toContain('ink_position');
+  expect(han(subpixel)?.failures).not.toContain('ink_position');
+  expect(subpixel.lines[0].failures).toContain('ink_position');
+  expect(subpixel.pass).toBe(false);
+});
+
 it('未加载字体或一物理像素排版差异没有环境资格，不能靠像素重对齐接受', () => {
   const { layout } = fixture(), changed = structuredClone(layout);
   changed.graphemes[0].rects[0].x += 1;

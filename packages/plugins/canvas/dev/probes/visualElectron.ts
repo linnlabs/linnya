@@ -11,7 +11,10 @@ import path from 'node:path';
 import { z } from 'zod';
 import { HTML_CANVAS_BLINK_FEATURES } from '../../../../../src/electron-main/desktop-capabilities/html-canvas/definitions/htmlCanvasWindowPreferences';
 import { captureCanvasVisualPage, withNativeVisualViewport } from './captureCanvasVisualPage';
-import { VisualTextLayoutSchema, VisualNegativeSchema, evaluateVisualTextOracle, verifyVisualTextNegatives, visualImageFromBgra, visualTextEnvironment, readBitmapGhostPreservation } from './visualOracle';
+import { VisualTextLayoutSchema, VisualNegativeSchema, evaluateVisualTextOracle, verifyVisualTextNegatives, visualImageFromBgra, visualTextEnvironment, readBitmapGhostPreservation, readVisualReferenceAntialias } from './visualOracle';
+
+// 正例与反例用同一采集环境声明，反例不能因放宽而在 Windows 上换一套界限。
+const referenceAntialias = readVisualReferenceAntialias(process.platform);
 
 const rectangle = z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() });
 const prepared = z.object({ viewportWidth: z.number(), viewportHeight: z.number(), dpr: z.number(), reference: rectangle, raster: rectangle, pixi: rectangle, ghostY: z.number(), measuredHeights: z.array(z.number().nullable()),
@@ -98,7 +101,7 @@ async function verifyTextNegatives(win: BrowserWindow) {
       await writeFile(path.join(output, `negative-${negative}-${name}.png`), image.toPNG());
       const size = image.getSize(); return visualImageFromBgra(image.toBitmap(), size.width, size.height);
     };
-    return { reference: await crop('dom', state.reference), raster: await crop('raster', state.raster), pixi: await crop('pixi', state.pixi), layout: state.textLayout };
+    return { reference: await crop('dom', state.reference), raster: await crop('raster', state.raster), pixi: await crop('pixi', state.pixi), layout: state.textLayout, referenceAntialias };
   });
   await writeFile(path.join(output, 'text-oracle-negatives.json'), JSON.stringify(result, null, 2));
   return result;
@@ -236,7 +239,7 @@ async function run() {
       const ghostPreservation = preservedText / crossedText;
       const imageHeight = dom.getSize().height;
       const textOracle = evaluateVisualTextOracle({ reference: visualImageFromBgra(a, width, imageHeight), raster: visualImageFromBgra(b, width, imageHeight),
-        pixi: visualImageFromBgra(c, width, imageHeight), layout: state.textLayout, ghostY: state.ghostY });
+        pixi: visualImageFromBgra(c, width, imageHeight), layout: state.textLayout, ghostY: state.ghostY, referenceAntialias });
       const bitmapGhost = readBitmapGhostPreservation(visualImageFromBgra(b, width, imageHeight), visualImageFromBgra(c, width, imageHeight),
         { theme: theme === 'light' ? 'light' : 'dark', dpr: state.dpr, ghostY: state.ghostY });
       const qualifiedEnvironment = visualTextEnvironment(state.textLayout.reference) === negativeQualification.referenceEnvironment;
