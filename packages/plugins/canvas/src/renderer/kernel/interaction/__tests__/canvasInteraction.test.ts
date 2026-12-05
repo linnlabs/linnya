@@ -54,7 +54,8 @@ function fixture(options: CanvasInteractionOptions = {}) {
   const brush = vi.fn(),
     preview = vi.fn(),
     clear = vi.fn(),
-    guides = vi.fn();
+    guides = vi.fn(),
+    dropSections = vi.fn();
   const edge = CanvasEdgeSchema.parse({
     schemaVersion: 1,
     revision: 0,
@@ -103,6 +104,7 @@ function fixture(options: CanvasInteractionOptions = {}) {
     visibleCards: displayedCards,
     setBrush: brush,
     setGuides: guides,
+    setDropSections: dropSections,
     setDragPreview: preview,
     clearDragPreview: clear,
   };
@@ -139,6 +141,7 @@ function fixture(options: CanvasInteractionOptions = {}) {
     preview,
     clear,
     guides,
+    dropSections,
     pointer,
     selected: () => selected,
     kernel,

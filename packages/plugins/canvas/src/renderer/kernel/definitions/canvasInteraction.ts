@@ -23,6 +23,8 @@ export interface CanvasSnapAxisTarget {
 }
 export interface CanvasSnapTargets {
   readonly bounds: CanvasRectangle;
+  /** 候选卡外框，等距吸附按移动中的位置现找同一排邻居。 */
+  readonly cards: readonly CanvasRectangle[];
   readonly x: readonly CanvasSnapAxisTarget[];
   readonly y: readonly CanvasSnapAxisTarget[];
 }

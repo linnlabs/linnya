@@ -1,4 +1,10 @@
-import type { CanvasCamera, CanvasCardId, CanvasEdgeId, CanvasPoint } from '../../../shared';
+import type {
+  CanvasCamera,
+  CanvasCard,
+  CanvasCardId,
+  CanvasEdgeId,
+  CanvasPoint,
+} from '../../../shared';
 import type { CanvasInteractionKernel, CanvasKernelIntent } from '../definitions/canvasKernel';
 import type {
   CanvasInteractionOptions,
@@ -6,6 +12,11 @@ import type {
   CanvasSnapTargets,
 } from '../definitions/canvasInteraction';
 import { createCanvasSnapTargets, snapCanvasMovementWithGuides } from './functions/canvasSnapping';
+import {
+  createCanvasDropTargets,
+  resolveCanvasDropSections,
+  type CanvasDropTargets,
+} from './functions/canvasDropSections';
 import { canvasPanCamera, canvasZoomCamera } from './functions/canvasNavigationCamera';
 import { readCanvasPointerCursor } from './functions/canvasPointerCursor';
 
@@ -16,6 +27,9 @@ class CanvasPointerInteraction {
   private space = false;
   private active: CanvasPointerGesture | null = null;
   private snapTargets: CanvasSnapTargets | null = null;
+  private dropTargets: CanvasDropTargets | null = null;
+  /** 当前描边的分区；落点没换区时不重画参考线层。 */
+  private dropKey = '';
   private hovered: CanvasCardId | null = null;
   private hoveredEdge: CanvasEdgeId | null = null;
   /** 指针正下方能拖动的卡；悬停态在去往外置“+”的通道里会保留，光标不能跟着保留。 */
@@ -80,6 +94,13 @@ class CanvasPointerInteraction {
       return point ? [{ id, ...point }] : [];
     });
     this.snapTargets = createCanvasSnapTargets(this.kernel.visibleCards(), ids);
+    this.dropTargets = createCanvasDropTargets(this.kernel.visibleCards(), gesture.origins);
+  }
+  private showDropSections(sections: readonly CanvasCard[]): void {
+    const key = sections.map(section => section.id).join('\n');
+    if (key === this.dropKey) return;
+    this.dropKey = key;
+    this.kernel.setDropSections(sections);
   }
   /** 鼠标从悬停卡片滑向卡边外置 `+` 按钮途中保留悬停态，避免跨过 10px 缝隙时按钮瞬间消失。 */
   private insideHoveredAnchorCorridor(world: CanvasPoint): boolean {
@@ -119,11 +140,13 @@ class CanvasPointerInteraction {
     }
     this.active = null;
     this.snapTargets = null;
+    this.dropTargets = null;
     this.space = false;
     this.updateCursor();
     this.hover(null);
     this.kernel.setBrush(null);
     this.kernel.setGuides([]);
+    this.showDropSections([]);
     this.kernel.clearDragPreview();
   };
   private down = (event: PointerEvent): void => {
@@ -200,6 +223,7 @@ class CanvasPointerInteraction {
       this.onIntent({ kind: 'select', ids: this.selectedIds(gesture), additive: false });
       const delta = this.movement(event, gesture);
       this.kernel.setDragPreview(this.movingIds(gesture), delta.x, delta.y);
+      this.showDropSections(resolveCanvasDropSections(this.dropTargets, delta));
       return;
     }
     if (gesture.id || gesture.edgeId) return;
@@ -271,7 +295,9 @@ class CanvasPointerInteraction {
     if (this.canvas.hasPointerCapture(event.pointerId))
       this.canvas.releasePointerCapture(event.pointerId);
     this.kernel.setGuides([]);
+    this.showDropSections([]);
     this.snapTargets = null;
+    this.dropTargets = null;
     this.updateCursor();
   };
   private wheel = (event: WheelEvent): void => {

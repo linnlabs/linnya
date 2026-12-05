@@ -248,6 +248,11 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.redrawGuides();
     this.drawing.schedule();
   }
+  setDropSections(sections: readonly CanvasRectangle[]): void {
+    this.selectionProjection.setDropSections(sections);
+    this.redrawGuides();
+    this.drawing.schedule();
+  }
   private lineMask(): CanvasRectangle[] {
     return [...this.presentation.readRegions()].flatMap(([id, regions]) =>
       this.scene.opaque(id) && this.cards.get(id)?.type !== 'section' ? regions : []

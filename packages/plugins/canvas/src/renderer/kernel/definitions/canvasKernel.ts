@@ -119,6 +119,8 @@ export interface CanvasKernel {
   clearDragPreview(): void;
   setBrush(rectangle: CanvasRectangle | null): void;
   setGuides(guides: readonly CanvasGuide[]): void;
+  /** 拖动中松手会收进卡片的分区，描边提示；空数组清除。 */
+  setDropSections(sections: readonly CanvasRectangle[]): void;
   setBitmap(id: CanvasCardId, revision: number, key: string, bitmap: ImageBitmap): boolean;
   setRasterTiles(
     id: CanvasCardId,
@@ -223,6 +225,7 @@ export type CanvasInteractionKernel = Pick<
   | 'readDisplayPosition'
   | 'setBrush'
   | 'setGuides'
+  | 'setDropSections'
   | 'setDragPreview'
   | 'clearDragPreview'
 >;
