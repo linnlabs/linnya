@@ -31,18 +31,3 @@ let unsubscribe: (() => void) | undefined;
 onMounted(() => { unsubscribe = props.control.onState(value => { state.value = value; }); });
 onUnmounted(() => unsubscribe?.());
 </script>
-
-<style scoped>
-.development-recording-button {
-  -webkit-app-region: no-drag;
-}
-.development-recording-button[data-recording-state='recording'],
-.development-recording-button[data-recording-state='recording']:hover,
-.development-recording-button[data-recording-state='failed'] {
-  color: var(--color-error-text);
-}
-/* 实心与空心即使没有颜色也能区分；不播放动画，避免指示器持续产生采集帧。 */
-.development-recording-button[data-recording-state='recording'] :deep([data-icon='progress-circle']) {
-  fill: currentColor;
-}
-</style>
