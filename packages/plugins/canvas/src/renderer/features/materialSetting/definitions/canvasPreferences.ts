@@ -6,6 +6,8 @@ export const CanvasPreferencesSchema = z
     wheelZoom: z.boolean(),
     snapping: z.boolean(),
     wheelSuggestionSeen: z.boolean().default(false),
+    /** 画布背景的点阵底纹。后加的字段带默认值，早先存下的偏好照常读入。 */
+    grid: z.boolean().default(true),
   })
   .strict();
 export type CanvasPreferences = z.infer<typeof CanvasPreferencesSchema>;
@@ -15,4 +17,5 @@ export const DEFAULT_CANVAS_PREFERENCES: CanvasPreferences = {
   wheelZoom: false,
   snapping: true,
   wheelSuggestionSeen: false,
+  grid: true,
 };

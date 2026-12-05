@@ -239,6 +239,7 @@ import type { CanvasCardId, CanvasColor, CanvasPoint } from '@plugin/canvas/shar
 import { mountDocumentPreview } from '@plugin/renderer/documentPreview';
 import { createCanvasSurface } from '../orchestration/createCanvasSurface';
 import { createCanvasPageCommands } from '../orchestration/createCanvasPageCommands';
+import { canvasStageGridStyle } from '../functions/canvasStageGridStyle';
 import {
   canvasCardMenuActions,
   canvasContextMenuActions,
@@ -379,20 +380,9 @@ const cardFrameStyle = computed(() => ({
   // 空白卡片编辑时的占位提示由样式画出，文字按当前语言从这里给。
   '--canvas-empty-card-hint': JSON.stringify(t('canvas.card.emptyHint')),
 }));
-const stageGridStyle = computed(() => {
-  const { x, y, zoom } = camera.value;
-  if (zoom < 0.22) return { backgroundImage: 'none' };
-  let worldStep = 24;
-  while (worldStep * zoom < 16) worldStep *= 2;
-  const step = worldStep * zoom;
-  const alpha = zoom < 0.35 ? Math.max(0, (zoom - 0.22) / 0.13) : 1;
-  return {
-    '--canvas-grid-step': `${step}px`,
-    '--canvas-grid-x': `${((x % step) + step) % step}px`,
-    '--canvas-grid-y': `${((y % step) + step) % step}px`,
-    '--canvas-grid-alpha': `${Math.round(alpha * 10)}%`,
-  };
-});
+const stageGridStyle = computed(() =>
+  canvasStageGridStyle(camera.value, preferences.preferences.grid)
+);
 const markers = computed(() =>
   review.value
     ? projectCanvasReviewMarkers({
