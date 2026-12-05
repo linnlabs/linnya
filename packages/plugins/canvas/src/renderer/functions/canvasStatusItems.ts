@@ -43,6 +43,24 @@ function conversionItem(
   return { id: 'conversion', text: canvasText('canvas.convert.deleted', name), tone: 'neutral' };
 }
 
+/** 不带操作的说明：文档完整性、GPU 渲染状态，以及正在编辑的卡没能生成精确预览。 */
+function noticeItems(surface: CanvasSurface): CanvasStatusItem[] {
+  const items: CanvasStatusItem[] = [];
+  const integrity = surface.integrityNotice.value,
+    render = surface.renderNotice.value,
+    unavailable = surface.previewUnavailableId.value;
+  if (integrity) items.push({ id: 'integrity', text: integrity, tone: 'neutral' });
+  if (render) items.push({ id: 'render', text: render, tone: 'neutral' });
+  // 预览失败只在那张卡的正文编辑器开着时说明；编辑结束或换到别的卡，提示随之消失。
+  if (unavailable && surface.editor.state.draft.value?.elementId === unavailable)
+    items.push({
+      id: 'preview',
+      text: canvasText('canvas.render.previewUnavailable'),
+      tone: 'neutral',
+    });
+  return items;
+}
+
 /** 把画布各处的进度、提示与错误投影成一列状态，顺序即显示顺序（上到下）。 */
 export function canvasStatusItems(input: CanvasStatusInput): readonly CanvasStatusItem[] {
   const { surface, error, saving, run } = input,
@@ -80,10 +98,7 @@ export function canvasStatusItems(input: CanvasStatusInput): readonly CanvasStat
         },
       ],
     });
-  const integrity = surface?.integrityNotice.value,
-    render = surface?.renderNotice.value;
-  if (integrity) items.push({ id: 'integrity', text: integrity, tone: 'neutral' });
-  if (render) items.push({ id: 'render', text: render, tone: 'neutral' });
+  if (surface) items.push(...noticeItems(surface));
   const converted = input.conversion && conversionItem(input.conversion, run);
   if (converted) items.push(converted);
   const delivery = surface?.session.deliveryNotice.value;

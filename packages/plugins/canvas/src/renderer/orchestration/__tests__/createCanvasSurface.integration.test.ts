@@ -3,10 +3,12 @@ import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import type { JsonValue } from '@app/schemas';
-import type { CanvasKernel } from '../../kernel';
+import type { CanvasKernel, CanvasKernelIntent } from '../../kernel';
 import { createPixiCanvasKernel } from '../../kernel';
 import type { CanvasSurfacePorts } from '../../definitions/canvasSurface';
 import { createCanvasSurface } from '../createCanvasSurface';
+import { canvasText } from '../../features/localization';
+import { canvasStatusItems } from '../../functions/canvasStatusItems';
 import { CanvasCardSchema, type CanvasCardId, type CanvasElement } from '@plugin/canvas/shared';
 
 const assembly = vi.hoisted(() => ({ facadeFailure: null as Error | null }));
@@ -65,10 +67,13 @@ interface FakeDrag {
   ids: readonly CanvasCardId[];
   position: { x: number; y: number } | null;
   emit?: () => void;
+  /** 模拟用户在 kernel 上的操作（双击打开等）。 */
+  send?: (intent: CanvasKernelIntent) => Promise<void> | undefined;
 }
 function mockKernel(previewCleared = vi.fn(), drag: FakeDrag = { ids: [], position: null }) {
   vi.mocked(createPixiCanvasKernel).mockImplementation(async options => {
     drag.emit = () => options.onIntent?.({ kind: 'preview-changed' });
+    drag.send = intent => options.onIntent?.(intent);
     const canvas = document.createElement('canvas');
     options.host.append(canvas);
     const kernel: CanvasKernel = {
@@ -291,5 +296,55 @@ it('拖动卡片时收起浮条与卡边按钮，挂在卡上的标记按显示�
   drag.emit?.();
   expect(surface.draggingCards.value).toBe(false);
   expect(shown()).toMatchObject({ x: 40, y: 60 });
+  surface.destroy();
+});
+
+it('进入正文时精确预览不可用：只在这张卡编辑期间提示，编辑结束就消失', async () => {
+  prepareBrowser();
+  const drag: FakeDrag = { ids: [], position: null };
+  mockKernel(vi.fn(), drag);
+  const source = { kind: 'user', conversationId: null, runId: null };
+  const card = CanvasCardSchema.parse({
+    id: 'c1',
+    type: 'text',
+    schemaVersion: 1,
+    revision: 1,
+    order: 'a0',
+    locked: false,
+    color: 'white',
+    createdBy: source,
+    updatedBy: source,
+    createdAt: 0,
+    updatedAt: 0,
+    x: 40,
+    y: 60,
+    width: 200,
+    height: 140,
+    parentId: null,
+    data: { contentVersion: 1, heightMode: 'auto', content: { type: 'doc', content: [] } },
+  });
+  const surface = await createCanvasSurface(
+    { ...createHosts(), documentId: 'canvas' },
+    createPorts({ elements: [card] })
+  );
+  await nextTick();
+  // 测试 kernel 不给可见区域，精确预览必然不可用，编辑器照常打开。
+  await drag.send?.({ kind: 'open', id: card.id });
+  await vi.waitFor(() => expect(surface.editor.state.draft.value?.elementId).toBe('c1'));
+  const status = () =>
+    canvasStatusItems({
+      surface,
+      error: null,
+      saving: false,
+      run: async () => {},
+      discard: () => {},
+      conversion: null,
+    }).map(item => item.text);
+  expect(status()).toEqual([canvasText('canvas.render.previewUnavailable')]);
+
+  // 正文没改，结束编辑不提交；提示随编辑一起收起，不再常驻状态区。
+  await surface.select([]);
+  expect(surface.editor.state.draft.value).toBeNull();
+  expect(status()).toEqual([]);
   surface.destroy();
 });

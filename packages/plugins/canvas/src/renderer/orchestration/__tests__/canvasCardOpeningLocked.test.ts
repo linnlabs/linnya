@@ -39,7 +39,7 @@ it('锁定文字卡打开时进入只读阅读器而不申请编辑或报错', a
     openLockedText,
     openMedia: vi.fn(),
     openSection: vi.fn(),
-    unavailable: vi.fn(),
+    prepared: vi.fn(),
     opened,
   });
 

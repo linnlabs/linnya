@@ -29,6 +29,7 @@ export function createCanvasSurfaceFacade({
     creation,
     readonly,
     renderNotice: state.renderNotice,
+    previewUnavailableId: state.previewUnavailableId,
     layout,
     connections,
     sections,

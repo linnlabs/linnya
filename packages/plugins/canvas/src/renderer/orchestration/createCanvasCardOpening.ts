@@ -14,7 +14,8 @@ export function createCanvasCardOpening(options: {
   readonly openMedia: (card: CanvasCard) => Promise<void> | undefined;
   /** 分区没有正文：打开就是就地改标题。 */
   readonly openSection: (id: CanvasCardId) => void;
-  readonly unavailable: () => void;
+  /** 每次进入正文都报告精确预览是否就绪：同一张卡这次成功了，上次的失败提示要撤掉。 */
+  readonly prepared: (id: CanvasCardId, outcome: 'ready' | 'unavailable') => void;
   readonly opened?: (id: CanvasCardId) => void;
 }) {
   let generation = 0,
@@ -37,7 +38,7 @@ export function createCanvasCardOpening(options: {
     }
     const prepared = await options.prepare(card.id);
     if (disposed || token !== generation) return;
-    if (prepared === 'unavailable') options.unavailable();
+    options.prepared(card.id, prepared);
     await options.openText(card.id, signal);
     if (!disposed && token === generation) options.opened?.(card.id);
   };

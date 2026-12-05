@@ -10,7 +10,6 @@ import { installCanvasReadonlyProjection } from './installCanvasReadonlyProjecti
 import { createCanvasSurfaceCreation } from './createCanvasSurfaceCreation';
 import { canvasSelectionOutlineCenter } from '../kernel/cardFrame';
 import type { CanvasSurfaceSelectionOptions } from './definitions/canvasSurfaceComposition';
-import { canvasText } from '../features/localization';
 
 /** 卡片切换、打开和连线编辑的协作边界；切换前统一完成当前草稿。 */
 export function createCanvasSurfaceSelection({
@@ -39,7 +38,8 @@ export function createCanvasSurfaceSelection({
     openMedia: card => ports.openCard?.(card),
     openSection: id => sections.begin(id),
     opened: ports.cardOpened,
-    unavailable: () => state.setRenderNotice(canvasText('canvas.render.previewUnavailable')),
+    // 不写进 renderNotice：那里是 GPU 状态的常驻提示，没有时机清除；这条只属于这次编辑。
+    prepared: (id, outcome) => state.setPreviewUnavailable(outcome === 'unavailable' ? id : null),
   });
   async function trySelect(ids: readonly CanvasCardId[], additive = false) {
     opening.cancel();

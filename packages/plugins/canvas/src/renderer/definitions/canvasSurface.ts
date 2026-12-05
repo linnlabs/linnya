@@ -73,6 +73,8 @@ export interface CanvasSurfaceState {
     } | null>
   >;
   readonly renderNotice: Readonly<Ref<string | null>>;
+  /** 最近一次进入正文编辑时没能生成精确预览的卡；只在这张卡的编辑草稿开着时提示。 */
+  readonly previewUnavailableId: Readonly<Ref<CanvasCardId | null>>;
   readonly hoveredId: Readonly<Ref<CanvasCardId | null>>;
   readonly detailId: Readonly<Ref<CanvasCardId | null>>;
   readonly displayVersion: Readonly<Ref<number>>;
@@ -93,4 +95,5 @@ export interface CanvasSurfaceState {
   advanceDisplay(): void;
   setViewport(value: CanvasViewportSize): void;
   setRenderNotice(message: string | null): void;
+  setPreviewUnavailable(id: CanvasCardId | null): void;
 }
