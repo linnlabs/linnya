@@ -2,7 +2,7 @@
 
 内核消费 Canvas 元素快照，拥有场景、相机、命中、交互意图和绘制资源，不拥有保存、正文解析、Agent、Host store 或 Vue 状态。`index.ts` 只暴露 `CanvasKernel` 合同与创建入口。Pixi 仅出现在 `render/pixi`。
 
-内部职责按资源生命周期划分：`createPixiCanvasKernel` 只初始化 Pixi Application，`PixiCanvasKernel` 连接逻辑/显示场景、相机和原生交互；`CanvasCardPresentation` 拥有卡片可见投影、纸面/身份牌及采样回执，`CanvasSelectionProjection` 拥有选择与对齐辅助层，`CanvasFrameDrawing` 独占身份牌准备任务、纯绘制 RAF、上下文状态与出图。正文/身份牌纹理所有权仍分别属于原缓存，不能因投影拆分再持有或释放一份资源。
+内部职责按资源生命周期划分：`createPixiCanvasKernel` 只初始化 Pixi Application，`PixiCanvasKernel` 连接逻辑/显示场景、相机和原生交互；`CanvasSceneElements` 把一代元素装进场景（按动效计划保留、退场或新建视图，拖动中与编辑中的卡受保护），并持有目标卡、绘制顺序与连线元素；`CanvasCardPresentation` 拥有卡片可见投影、纸面/身份牌及采样回执，`CanvasSelectionProjection` 拥有选择与对齐辅助层，`CanvasFrameDrawing` 独占身份牌准备任务、纯绘制 RAF、上下文状态与出图。正文/身份牌纹理所有权仍分别属于原缓存，不能因投影拆分再持有或释放一份资源。
 
 卡片外框只有一个真源 `geometry/canvasCardFrame.ts`：纸面贴图的内缩与圆角、卡片材质的投影、选中描边样式，以及 DOM 叠层（编辑器、文档详情）的纸面位置都从这里取；DOM 叠层只画纸面，不画描边。选中、编辑、新建草稿与改尺寸预览都经 `setSelectionFrame` 交给 `CanvasSelectionProjection` 同一条路径描边——编辑中的实测高度、新建草稿（id 为 null）和改尺寸预览只覆盖对应卡的外框，不能在叠层里另画一套边框。纸的选中线离开纸边、与纸面同心；卡的选中是一道贴住卡边的主题色细线，不加光晕或投影；悬停也不改变卡片本身。连线圆点按 `canvasSelectionOutlineCenter` 压在描边中线上。描边向外绘制，叠层盖住纸面时也不会遮掉半条线。卡片材质的投影是独立九宫格精灵，不随卡片颜色染色；纸的贴地阴影仍烘在纸面贴图里。贴图按 4 倍密度绘制，放大后圆角与细描边仍清晰；同时生成多级缩略图，缩小视图时不足一像素的描边不会随采样落点时有时无。
 
