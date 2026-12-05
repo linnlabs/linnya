@@ -1,11 +1,9 @@
-import type {
-  CanvasCamera,
-  CanvasCard,
-  CanvasCardId,
-  CanvasEdgeId,
-  CanvasPoint,
-} from '../../../shared';
-import type { CanvasInteractionKernel, CanvasKernelIntent } from '../definitions/canvasKernel';
+import type { CanvasCamera, CanvasCardId, CanvasEdgeId, CanvasPoint } from '../../../shared';
+import {
+  NO_CANVAS_DRAG_HINTS,
+  type CanvasInteractionKernel,
+  type CanvasKernelIntent,
+} from '../definitions/canvasKernel';
 import type {
   CanvasInteractionOptions,
   CanvasPointerGesture,
@@ -28,8 +26,6 @@ class CanvasPointerInteraction {
   private active: CanvasPointerGesture | null = null;
   private snapTargets: CanvasSnapTargets | null = null;
   private dropTargets: CanvasDropTargets | null = null;
-  /** 当前描边的分区；落点没换区时不重画参考线层。 */
-  private dropKey = '';
   private hovered: CanvasCardId | null = null;
   private hoveredEdge: CanvasEdgeId | null = null;
   /** 指针正下方能拖动的卡；悬停态在去往外置“+”的通道里会保留，光标不能跟着保留。 */
@@ -54,15 +50,12 @@ class CanvasPointerInteraction {
     if (cursor) target.setAttribute('data-canvas-cursor', cursor);
     else target.removeAttribute('data-canvas-cursor');
   }
-  private movement(event: PointerEvent, gesture: CanvasPointerGesture): CanvasPoint {
+  private movement(event: PointerEvent, gesture: CanvasPointerGesture) {
     const world = this.kernel.screenToWorld(this.point(event)),
       movement = { x: world.x - gesture.world.x, y: world.y - gesture.world.y };
-    const result =
-      !event.altKey && this.options.readPreferences?.().snapping !== false
-        ? snapCanvasMovementWithGuides(this.snapTargets, movement, this.kernel.readCamera().zoom)
-        : { delta: movement, guides: [] };
-    this.kernel.setGuides(result.guides);
-    return result.delta;
+    return !event.altKey && this.options.readPreferences?.().snapping !== false
+      ? snapCanvasMovementWithGuides(this.snapTargets, movement, this.kernel.readCamera().zoom)
+      : { delta: movement, guides: [] };
   }
   private point(event: MouseEvent): CanvasPoint {
     const box = this.canvas.getBoundingClientRect();
@@ -95,12 +88,6 @@ class CanvasPointerInteraction {
     });
     this.snapTargets = createCanvasSnapTargets(this.kernel.visibleCards(), ids);
     this.dropTargets = createCanvasDropTargets(this.kernel.visibleCards(), gesture.origins);
-  }
-  private showDropSections(sections: readonly CanvasCard[]): void {
-    const key = sections.map(section => section.id).join('\n');
-    if (key === this.dropKey) return;
-    this.dropKey = key;
-    this.kernel.setDropSections(sections);
   }
   /** 鼠标从悬停卡片滑向卡边外置 `+` 按钮途中保留悬停态，避免跨过 10px 缝隙时按钮瞬间消失。 */
   private insideHoveredAnchorCorridor(world: CanvasPoint): boolean {
@@ -145,8 +132,7 @@ class CanvasPointerInteraction {
     this.updateCursor();
     this.hover(null);
     this.kernel.setBrush(null);
-    this.kernel.setGuides([]);
-    this.showDropSections([]);
+    this.kernel.setDragHints(NO_CANVAS_DRAG_HINTS);
     this.kernel.clearDragPreview();
   };
   private down = (event: PointerEvent): void => {
@@ -221,9 +207,13 @@ class CanvasPointerInteraction {
     if (gesture.id && !gesture.locked) {
       this.beginMove(gesture);
       this.onIntent({ kind: 'select', ids: this.selectedIds(gesture), additive: false });
-      const delta = this.movement(event, gesture);
+      const { delta, guides } = this.movement(event, gesture);
       this.kernel.setDragPreview(this.movingIds(gesture), delta.x, delta.y);
-      this.showDropSections(resolveCanvasDropSections(this.dropTargets, delta));
+      // 参考线与拖入分区描边同一次移动算出、一起替换，参考线层每次移动只重画一遍。
+      this.kernel.setDragHints({
+        guides,
+        sections: resolveCanvasDropSections(this.dropTargets, delta),
+      });
       return;
     }
     if (gesture.id || gesture.edgeId) return;
@@ -267,7 +257,7 @@ class CanvasPointerInteraction {
     this.active = null;
     this.kernel.setBrush(null);
     if (!gesture.pan && gesture.id && !gesture.locked && gesture.moved) {
-      const delta = this.movement(event, gesture);
+      const { delta } = this.movement(event, gesture);
       const positions = (gesture.origins ?? []).map(origin => ({
         id: origin.id,
         x: origin.x + delta.x,
@@ -294,8 +284,7 @@ class CanvasPointerInteraction {
     }
     if (this.canvas.hasPointerCapture(event.pointerId))
       this.canvas.releasePointerCapture(event.pointerId);
-    this.kernel.setGuides([]);
-    this.showDropSections([]);
+    this.kernel.setDragHints(NO_CANVAS_DRAG_HINTS);
     this.snapTargets = null;
     this.dropTargets = null;
     this.updateCursor();

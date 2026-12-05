@@ -12,10 +12,11 @@ import {
   CANVAS_CARD_SHADOW_SLICE,
   type createCanvasCardBackgrounds,
 } from './createCanvasCardBackground';
-import type {
-  CanvasAppearance,
-  CanvasGuide,
-  CanvasSelectionFrame,
+import {
+  NO_CANVAS_DRAG_HINTS,
+  type CanvasAppearance,
+  type CanvasDragHints,
+  type CanvasSelectionFrame,
 } from '../../definitions/canvasKernel';
 import {
   CANVAS_SELECTION_OUTLINE,
@@ -31,8 +32,7 @@ export class CanvasSelectionProjection {
   readonly guideLayer = new Graphics();
   private readonly draftShadow: NineSliceSprite | null;
   private readonly draftBackground: NineSliceSprite | null;
-  private guides: readonly CanvasGuide[] = [];
-  private dropSections: readonly CanvasRectangle[] = [];
+  private hints: CanvasDragHints = NO_CANVAS_DRAG_HINTS;
   private brush: CanvasRectangle | null = null;
   private accent = 0x347b45;
   private appearance: CanvasAppearance = { dark: false, material: 'paper', overview: 'titles' };
@@ -104,11 +104,8 @@ export class CanvasSelectionProjection {
     this.draftShadow.width = draft.width + CANVAS_CARD_SHADOW_BLEED * 2;
     this.draftShadow.height = draft.height + CANVAS_CARD_SHADOW_BLEED * 2;
   }
-  setGuides(guides: readonly CanvasGuide[]): void {
-    this.guides = guides;
-  }
-  setDropSections(sections: readonly CanvasRectangle[]): void {
-    this.dropSections = sections;
+  setDragHints(hints: CanvasDragHints): void {
+    this.hints = hints;
   }
   setBrush(brush: CanvasRectangle | null): void {
     this.brush = brush;
@@ -117,11 +114,11 @@ export class CanvasSelectionProjection {
     this.guideLayer.clear();
     // 拖进分区的提示：与选中同色的 2px 描边，松手后卡就归入这个分区。参考线层在卡片之上，
     // 不能加底色，否则会把区内成员一起染色。
-    for (const section of this.dropSections)
+    for (const section of this.hints.sections)
       this.guideLayer
         .roundRect(section.x, section.y, section.width, section.height, this.outlineStyle.radius)
         .stroke({ width: 2 / zoom, color: this.accent, alpha: 0.9 });
-    for (const guide of this.guides)
+    for (const guide of this.hints.guides)
       this.guideLayer.moveTo(guide.from.x, guide.from.y).lineTo(guide.to.x, guide.to.y);
     this.guideLayer.stroke({ width: 1 / zoom, color: this.accent, alpha: 0.75 });
   }

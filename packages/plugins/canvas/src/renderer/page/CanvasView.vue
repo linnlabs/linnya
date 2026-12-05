@@ -185,17 +185,7 @@
       @close="imagePreview = null"
     />
     <CanvasImageEditingControls v-if="imageEditing" :editor="imageEditing" />
-    <div v-if="dropGhostStyle" class="canvas-drop-ghost" :style="dropGhostStyle">
-      <span>{{ t('canvas.input.drop.ghost') }}</span>
-    </div>
-    <div
-      v-if="dropHint?.kind === 'folder'"
-      class="canvas-drop-refusal"
-      :style="{ left: `${dropHint.point.x + 14}px`, top: `${dropHint.point.y + 18}px` }"
-      role="status"
-    >
-      {{ t('canvas.input.drop.folder') }}
-    </div>
+    <CanvasTreeDropOverlay :hint="dropHint" :camera="camera" />
     <div class="canvas-bottom-dock">
       <CanvasStatusArea :items="statusItems">
         <CanvasWheelSuggestion v-if="wheelSuggestion" :suggestion="wheelSuggestion" />
@@ -294,7 +284,7 @@ import { canvasCardContentPorts } from '../orchestration/canvasCardContentPorts'
 import {
   createCanvasCardCreation,
   installCanvasMediaInput,
-  canvasDropGhostStyle,
+  CanvasTreeDropOverlay,
   type CanvasTreeDropHint,
   CanvasDocumentPicker,
 } from '../features/cardCreation';
@@ -554,7 +544,6 @@ const finishEditingKeydown = (event: KeyboardEvent) => {
 };
 const shortcutsVisible = ref(false);
 const dropHint = shallowRef<CanvasTreeDropHint | null>(null);
-const dropGhostStyle = computed(() => canvasDropGhostStyle(dropHint.value, camera.value));
 const toggleMinimap = () =>
   preferences.replace({ ...preferences.preferences, minimap: !preferences.preferences.minimap });
 const closeShortcuts = () => {

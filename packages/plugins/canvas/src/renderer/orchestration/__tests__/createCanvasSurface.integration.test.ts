@@ -86,7 +86,7 @@ function mockKernel(previewCleared = vi.fn()) {
         options.onIntent?.({ kind: 'preview-changed' });
       },
       setBrush() {},
-      setGuides() {},
+      setDragHints() {},
       setBitmap: unexpected,
       setRasterTiles: unexpected,
       setRasterScope() {},

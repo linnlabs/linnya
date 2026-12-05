@@ -48,6 +48,15 @@ export interface CanvasGuide {
   readonly from: CanvasPoint;
   readonly to: CanvasPoint;
 }
+/**
+ * 拖动中的非持久提示，同一次指针移动一起算出、一起替换：对齐与等距参考线，
+ * 以及松手会把卡收进去的分区（描边）。手势结束或取消时整体清空。
+ */
+export interface CanvasDragHints {
+  readonly guides: readonly CanvasGuide[];
+  readonly sections: readonly CanvasRectangle[];
+}
+export const NO_CANVAS_DRAG_HINTS: CanvasDragHints = { guides: [], sections: [] };
 export interface CanvasCardPosition extends CanvasPoint {
   readonly id: CanvasCardId;
 }
@@ -118,9 +127,7 @@ export interface CanvasKernel {
   setResizePreview(id: CanvasCardId, frame: CanvasRectangle): void;
   clearDragPreview(): void;
   setBrush(rectangle: CanvasRectangle | null): void;
-  setGuides(guides: readonly CanvasGuide[]): void;
-  /** 拖动中松手会收进卡片的分区，描边提示；空数组清除。 */
-  setDropSections(sections: readonly CanvasRectangle[]): void;
+  setDragHints(hints: CanvasDragHints): void;
   setBitmap(id: CanvasCardId, revision: number, key: string, bitmap: ImageBitmap): boolean;
   setRasterTiles(
     id: CanvasCardId,
@@ -224,8 +231,7 @@ export type CanvasInteractionKernel = Pick<
   | 'readSelection'
   | 'readDisplayPosition'
   | 'setBrush'
-  | 'setGuides'
-  | 'setDropSections'
+  | 'setDragHints'
   | 'setDragPreview'
   | 'clearDragPreview'
 >;

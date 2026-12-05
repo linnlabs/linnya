@@ -330,8 +330,8 @@ async function guidesVisual() {
   const host = document.createElement('div'); host.style.cssText = 'width:900px;height:600px'; document.body.append(host);
   const kernel = await createPixiCanvasKernel({ host, width: 900, height: 600, resolution: devicePixelRatio }); previousKernel = kernel;
   kernel.setCamera({ x: 40, y: 20, zoom: 0.5 });
-  kernel.setGuides([{ from: { x: 100, y: 200 }, to: { x: 1100, y: 200 } }]);
-  const shown = await kernel.captureImage('png'); kernel.setGuides([]);
+  kernel.setDragHints({ guides: [{ from: { x: 100, y: 200 }, to: { x: 1100, y: 200 } }], sections: [] });
+  const shown = await kernel.captureImage('png'); kernel.setDragHints({ guides: [], sections: [] });
   return { shown, hidden: await kernel.captureImage('png'), dpr: kernel.readResolution(), sampling: readCanvasVisualSampling(kernel, 'interactive') };
 }
 Object.defineProperty(window, 'prepareCanvasGuidesVisualProbe', { value: guidesVisual });

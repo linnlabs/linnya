@@ -8,7 +8,11 @@ import {
   type CanvasCardId,
 } from '../../../../shared';
 import type { CanvasInteractionOptions } from '../../definitions/canvasInteraction';
-import type { CanvasInteractionKernel, CanvasKernelIntent } from '../../definitions/canvasKernel';
+import {
+  NO_CANVAS_DRAG_HINTS,
+  type CanvasInteractionKernel,
+  type CanvasKernelIntent,
+} from '../../definitions/canvasKernel';
 import { installCanvasInteraction } from '../installCanvasInteraction';
 import { createCanvasSnapTargets } from '../functions/canvasSnapping';
 
@@ -54,8 +58,7 @@ function fixture(options: CanvasInteractionOptions = {}) {
   const brush = vi.fn(),
     preview = vi.fn(),
     clear = vi.fn(),
-    guides = vi.fn(),
-    dropSections = vi.fn();
+    dragHints = vi.fn();
   const edge = CanvasEdgeSchema.parse({
     schemaVersion: 1,
     revision: 0,
@@ -103,8 +106,7 @@ function fixture(options: CanvasInteractionOptions = {}) {
     setHoveredEdge: hoverEdge,
     visibleCards: displayedCards,
     setBrush: brush,
-    setGuides: guides,
-    setDropSections: dropSections,
+    setDragHints: dragHints,
     setDragPreview: preview,
     clearDragPreview: clear,
   };
@@ -140,8 +142,7 @@ function fixture(options: CanvasInteractionOptions = {}) {
     brush,
     preview,
     clear,
-    guides,
-    dropSections,
+    dragHints,
     pointer,
     selected: () => selected,
     kernel,
@@ -234,12 +235,12 @@ describe('Canvas pointer gestures', () => {
     f.pointer('pointerdown', 10, 10);
     f.pointer('pointermove', 33, 10);
     expect(f.preview).toHaveBeenLastCalledWith([f.cards[0]?.id], 20, 0);
-    expect(f.guides.mock.calls.some(call => call[0].length > 0)).toBe(true);
+    expect(f.dragHints.mock.calls.some(call => call[0].guides.length > 0)).toBe(true);
     expect(f.cursor()).toBe('grabbing');
     f.pointer('pointermove', 33, 10, { altKey: true });
     expect(f.cursor()).toBe('copy');
     expect(f.preview).toHaveBeenLastCalledWith([f.cards[0]?.id], 23, 0);
-    expect(f.guides).toHaveBeenLastCalledWith([]);
+    expect(f.dragHints).toHaveBeenLastCalledWith(NO_CANVAS_DRAG_HINTS);
     f.pointer('pointerup', 33, 10, { altKey: true });
     expect(f.intents).toContainEqual(
       expect.objectContaining({ kind: 'move', ids: [f.cards[0]?.id], dx: 23, dy: 0, copy: true })

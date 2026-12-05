@@ -83,71 +83,110 @@ function rowMiddle(a: CanvasRectangle, b: CanvasRectangle, axis: Axis): number {
   const cross = CROSS[axis];
   return (Math.max(a[cross], b[cross]) + Math.min(far(a, cross), far(b, cross))) / 2;
 }
-/**
- * 等距候选：移动外框与同一排的邻卡间距，等于邻卡与再外一张的间距，或左右两边间距相等。
- * 只取最近的邻居，不在整排里找等差数列；移动外框只沿该轴平移，所以与邻卡仍在同一排。
- */
-function spacingTargets(cards: readonly CanvasRectangle[], moving: CanvasRectangle, axis: Axis) {
-  const center = moving[axis] + moving[SIZE[axis]] / 2,
-    size = moving[SIZE[axis]];
-  let before: CanvasRectangle | null = null,
-    after: CanvasRectangle | null = null;
-  for (const card of cards) {
-    if (!sameRow(card, moving, axis)) continue;
-    if (far(card, axis) <= center && (!before || far(card, axis) > far(before, axis)))
-      before = card;
-    if (card[axis] >= center && (!after || card[axis] < after[axis])) after = card;
-  }
-  const placed = (value: number) => ({ ...moving, [axis]: value });
-  const targets: SpacingTarget[] = [];
-  // 夹在两张卡中间：左右两段间距相等。
-  if (before && after && after[axis] - far(before, axis) >= size) {
-    const value = (far(before, axis) + after[axis] - size) / 2;
-    targets.push({
+/** 同一排（与 row 交叉轴有重叠）里远端不超过 edge 的最近一张。 */
+function nearestBefore(
+  cards: readonly CanvasRectangle[],
+  row: CanvasRectangle,
+  axis: Axis,
+  edge: number
+): CanvasRectangle | null {
+  let found: CanvasRectangle | null = null;
+  for (const card of cards)
+    if (sameRow(card, row, axis) && far(card, axis) <= edge)
+      if (!found || far(card, axis) > far(found, axis)) found = card;
+  return found;
+}
+/** 同一排（与 row 交叉轴有重叠）里近端不小于 edge 的最近一张。 */
+function nearestAfter(
+  cards: readonly CanvasRectangle[],
+  row: CanvasRectangle,
+  axis: Axis,
+  edge: number
+): CanvasRectangle | null {
+  let found: CanvasRectangle | null = null;
+  for (const card of cards)
+    if (sameRow(card, row, axis) && card[axis] >= edge)
+      if (!found || card[axis] < found[axis]) found = card;
+  return found;
+}
+/** 夹在两张卡中间：左右两段间距相等。放不下时没有候选。 */
+function centeredBetween(
+  before: CanvasRectangle,
+  after: CanvasRectangle,
+  moving: CanvasRectangle,
+  axis: Axis
+): readonly SpacingTarget[] {
+  const size = moving[SIZE[axis]];
+  if (after[axis] - far(before, axis) < size) return [];
+  const value = (far(before, axis) + after[axis] - size) / 2;
+  return [
+    {
       value,
       gaps: [
         { start: far(before, axis), end: value, at: rowMiddle(before, moving, axis) },
         { start: value + size, end: after[axis], at: rowMiddle(after, moving, axis) },
       ],
-    });
-  }
-  // 接在前一张后面：间距等于前一张与再前一张的间距。
-  if (before) {
-    const first = before;
-    let outer: CanvasRectangle | null = null;
-    for (const card of cards)
-      if (far(card, axis) <= first[axis] && sameRow(card, first, axis))
-        if (!outer || far(card, axis) > far(outer, axis)) outer = card;
-    if (outer) {
-      const value = far(first, axis) + (first[axis] - far(outer, axis));
-      targets.push({
-        value,
-        gaps: [
-          { start: far(outer, axis), end: first[axis], at: rowMiddle(outer, first, axis) },
-          { start: far(first, axis), end: value, at: rowMiddle(first, placed(value), axis) },
-        ],
-      });
-    }
-  }
-  // 放在后一张前面：间距等于后一张与再后一张的间距。
-  if (after) {
-    const first = after;
-    let outer: CanvasRectangle | null = null;
-    for (const card of cards)
-      if (card[axis] >= far(first, axis) && sameRow(card, first, axis))
-        if (!outer || card[axis] < outer[axis]) outer = card;
-    if (outer) {
-      const value = first[axis] - (outer[axis] - far(first, axis)) - size;
-      targets.push({
-        value,
-        gaps: [
-          { start: value + size, end: first[axis], at: rowMiddle(first, placed(value), axis) },
-          { start: far(first, axis), end: outer[axis], at: rowMiddle(first, outer, axis) },
-        ],
-      });
-    }
-  }
-  return targets;
+    },
+  ];
+}
+/** 接在前一张后面：间距等于前一张与再前一张的间距。 */
+function continueAfter(
+  cards: readonly CanvasRectangle[],
+  first: CanvasRectangle,
+  moving: CanvasRectangle,
+  axis: Axis
+): readonly SpacingTarget[] {
+  const outer = nearestBefore(cards, first, axis, first[axis]);
+  if (!outer) return [];
+  const value = far(first, axis) + (first[axis] - far(outer, axis));
+  return [
+    {
+      value,
+      gaps: [
+        { start: far(outer, axis), end: first[axis], at: rowMiddle(outer, first, axis) },
+        { start: far(first, axis), end: value, at: rowMiddle(first, moving, axis) },
+      ],
+    },
+  ];
+}
+/** 放在后一张前面：间距等于后一张与再后一张的间距。 */
+function continueBefore(
+  cards: readonly CanvasRectangle[],
+  first: CanvasRectangle,
+  moving: CanvasRectangle,
+  axis: Axis
+): readonly SpacingTarget[] {
+  const outer = nearestAfter(cards, first, axis, far(first, axis));
+  if (!outer) return [];
+  const value = first[axis] - (outer[axis] - far(first, axis)) - moving[SIZE[axis]];
+  return [
+    {
+      value,
+      gaps: [
+        { start: value + moving[SIZE[axis]], end: first[axis], at: rowMiddle(first, moving, axis) },
+        { start: far(first, axis), end: outer[axis], at: rowMiddle(first, outer, axis) },
+      ],
+    },
+  ];
+}
+/**
+ * 等距候选：移动外框与同一排的邻卡间距，等于邻卡与再外一张的间距，或左右两边间距相等。
+ * 只取最近的邻居，不在整排里找等差数列；移动外框只沿该轴平移，交叉轴位置不变，
+ * 所以标注的交叉轴位置按当前移动外框算即可。
+ */
+function spacingTargets(
+  cards: readonly CanvasRectangle[],
+  moving: CanvasRectangle,
+  axis: Axis
+): readonly SpacingTarget[] {
+  const center = moving[axis] + moving[SIZE[axis]] / 2;
+  const before = nearestBefore(cards, moving, axis, center),
+    after = nearestAfter(cards, moving, axis, center);
+  return [
+    ...(before && after ? centeredBetween(before, after, moving, axis) : []),
+    ...(before ? continueAfter(cards, before, moving, axis) : []),
+    ...(after ? continueBefore(cards, after, moving, axis) : []),
+  ];
 }
 /** 等距标记：每段间距画一条线，两端各一道短竖线，像尺寸标注。 */
 function spacingGuides(target: SpacingTarget, axis: Axis, zoom: number): CanvasGuide[] {

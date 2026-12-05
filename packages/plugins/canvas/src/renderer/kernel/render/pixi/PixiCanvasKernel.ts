@@ -24,7 +24,7 @@ import {
 } from '../../../../shared';
 import type {
   CanvasAppearance,
-  CanvasGuide,
+  CanvasDragHints,
   CanvasKernel,
   CanvasKernelIntent,
   CanvasRasterTile,
@@ -243,13 +243,8 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.selectionProjection.drawSelection(this.camera.zoom);
     this.drawing.schedule();
   }
-  setGuides(guides: readonly CanvasGuide[]): void {
-    this.selectionProjection.setGuides(guides);
-    this.redrawGuides();
-    this.drawing.schedule();
-  }
-  setDropSections(sections: readonly CanvasRectangle[]): void {
-    this.selectionProjection.setDropSections(sections);
+  setDragHints(hints: CanvasDragHints): void {
+    this.selectionProjection.setDragHints(hints);
     this.redrawGuides();
     this.drawing.schedule();
   }
