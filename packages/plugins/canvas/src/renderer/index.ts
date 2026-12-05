@@ -22,6 +22,9 @@ import cardMediaStyles from './features/cardRendering/styles/canvasMediaContent.
 import { clearCanvasDisplayImageCache } from './features/cardRendering/content';
 import canvasAgentReviewStyles from './features/agentReview/styles/agentReview.css?url';
 import canvasChromeStyles from './features/canvasChrome/styles/canvasChrome.css?url';
+import shortcutPanelStyles from './features/accessibility/styles/canvasShortcutPanel.css?url';
+import minimapStyles from './features/minimap/styles/canvasMinimap.css?url';
+import treeDropStyles from './features/cardCreation/styles/canvasTreeDrop.css?url';
 
 const CANVAS_SETTINGS_ID = `${CANVAS_PLUGIN_ID}:settings`;
 let stopPreferences: (() => void) | null = null;
@@ -40,6 +43,9 @@ export const rendererPlugin: RendererPluginContribution = {
     cardMediaStyles,
     canvasAgentReviewStyles,
     canvasChromeStyles,
+    shortcutPanelStyles,
+    minimapStyles,
+    treeDropStyles,
   ],
   conversationInput: {
     referenceKinds: [createCanvasSelectionReferenceKind(createCanvasSelectionReferencePort())],
