@@ -49,6 +49,12 @@
   align-self: flex-end;
   gap: var(--space-0-5);
 }
+.canvas-zoom-divider {
+  width: 1px;
+  height: 16px;
+  margin-inline: var(--space-0-5);
+  background: var(--color-border-light);
+}
 /* 百分比按钮显示等宽数字，宽度固定在“400%”所需，比例变化时控件不跳动。 */
 .canvas-zoom-menu .canvas-zoom-value {
   min-width: 5ch;

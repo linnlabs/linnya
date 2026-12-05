@@ -11,6 +11,7 @@ import {
   canvasMenuIcons,
 } from '../features/canvasChrome';
 import { canvasConnectionContextActions } from '../features/connections';
+import { formatCanvasShortcut } from '../features/accessibility';
 import { canvasText } from '../features/localization';
 
 export function canvasColorMenuOptions() {
@@ -88,7 +89,7 @@ function menuGroups(sectionDeleteMode: CanvasSectionDeleteMode = 'none') {
     deleteItem: {
       value: 'delete',
       text: deleteMenuText(sectionDeleteMode),
-      shortcut: '⌫',
+      shortcut: formatCanvasShortcut('delete'),
       variant: 'danger',
     } satisfies CustomSelectOption<string>,
   };
@@ -105,31 +106,59 @@ export function canvasCardMenuActions(
     align,
     distribute,
     { value: 'arrange', text: canvasText('canvas.menu.arrangeSelected') },
-    { value: 'fit-selection', text: canvasText('canvas.zoom.fitSelection'), shortcut: '⌘2' },
+    {
+      value: 'fit-selection',
+      text: canvasText('canvas.zoom.fitSelection'),
+      shortcut: formatCanvasShortcut('fitSelection'),
+    },
     separator,
     deleteItem,
   ];
 }
 function cardContextItems(): readonly CustomSelectOption<string>[] {
   return [
-    { value: 'ai', text: canvasText('canvas.selection.converse'), shortcut: '⌘K' },
-    { value: 'edit', text: canvasText('canvas.selection.edit'), shortcut: '↩' },
-    { value: 'copy', text: canvasText('canvas.menu.copy'), shortcut: '⌘C' },
-    { value: 'cut', text: canvasText('canvas.menu.cut'), shortcut: '⌘X' },
-    { value: 'duplicate', text: canvasText('canvas.selection.duplicate'), shortcut: '⌘D' },
-    { value: 'section', text: canvasText('canvas.menu.section'), shortcut: '⌘G' },
+    {
+      value: 'ai',
+      text: canvasText('canvas.selection.converse'),
+      shortcut: formatCanvasShortcut('converse'),
+    },
+    {
+      value: 'edit',
+      text: canvasText('canvas.selection.edit'),
+      shortcut: formatCanvasShortcut('edit'),
+    },
+    { value: 'copy', text: canvasText('canvas.menu.copy'), shortcut: formatCanvasShortcut('copy') },
+    { value: 'cut', text: canvasText('canvas.menu.cut'), shortcut: formatCanvasShortcut('cut') },
+    {
+      value: 'duplicate',
+      text: canvasText('canvas.selection.duplicate'),
+      shortcut: formatCanvasShortcut('duplicate'),
+    },
+    {
+      value: 'section',
+      text: canvasText('canvas.menu.section'),
+      shortcut: formatCanvasShortcut('section'),
+    },
   ];
 }
 function emptyContextItems(): readonly CustomSelectOption<string>[] {
   return [
-    { value: 'paste', text: canvasText('canvas.menu.paste'), shortcut: '⌘V' },
+    {
+      value: 'paste',
+      text: canvasText('canvas.menu.paste'),
+      shortcut: formatCanvasShortcut('paste'),
+    },
     { value: 'new', text: canvasText('canvas.menu.newText') },
     { value: 'document', text: canvasText('canvas.menu.addDocument') },
     { value: 'image', text: canvasText('canvas.menu.addImage') },
     { value: 'new-section', text: canvasText('canvas.menu.newSection') },
-    { value: 'select-all', text: canvasText('canvas.menu.selectAll'), shortcut: '⌘A' },
+    {
+      value: 'select-all',
+      text: canvasText('canvas.menu.selectAll'),
+      shortcut: formatCanvasShortcut('selectAll'),
+    },
     { value: 'arrange', text: canvasText('canvas.menu.arrange') },
-    { value: 'fit', text: canvasText('canvas.zoom.fit'), shortcut: '⌘1' },
+    { value: 'fit', text: canvasText('canvas.zoom.fit'), shortcut: formatCanvasShortcut('fit') },
   ];
 }
 /**
@@ -173,7 +202,7 @@ export function canvasContextMenuActions(input: {
   const fitSelection = {
     value: 'fit-selection',
     text: canvasText('canvas.zoom.fitSelection'),
-    shortcut: '⌘2',
+    shortcut: formatCanvasShortcut('fitSelection'),
   } satisfies CustomSelectOption<string>;
   const selected: readonly CustomSelectOption<string>[] =
     input.selectionCount > 1

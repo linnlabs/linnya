@@ -6,6 +6,7 @@ import { CONNECTION_MESSAGES } from './catalogs/connectionMessages';
 import { INPUT_MESSAGES } from './catalogs/inputMessages';
 import { PANEL_MESSAGES } from './catalogs/panelMessages';
 import { REVIEW_MESSAGES } from './catalogs/reviewMessages';
+import { SHORTCUT_MESSAGES } from './catalogs/shortcutMessages';
 
 const ZH = {
   ...CHROME_MESSAGES.zh,
@@ -15,6 +16,7 @@ const ZH = {
   ...INPUT_MESSAGES.zh,
   ...PANEL_MESSAGES.zh,
   ...REVIEW_MESSAGES.zh,
+  ...SHORTCUT_MESSAGES.zh,
 } as const;
 const EN = {
   ...CHROME_MESSAGES.en,
@@ -24,6 +26,7 @@ const EN = {
   ...INPUT_MESSAGES.en,
   ...PANEL_MESSAGES.en,
   ...REVIEW_MESSAGES.en,
+  ...SHORTCUT_MESSAGES.en,
 };
 
 export type CanvasMessageKey = keyof typeof ZH;

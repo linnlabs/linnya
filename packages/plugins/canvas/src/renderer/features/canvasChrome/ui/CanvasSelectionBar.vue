@@ -12,7 +12,7 @@
       <ToolbarButton
         class="canvas-toolbar-button canvas-selection-ai"
         :label="t('canvas.selection.converse')"
-        :data-linnya-tooltip="`${t('canvas.selection.converse')} (⌘K)`"
+        :data-linnya-tooltip="canvasShortcutTooltip(t('canvas.selection.converse'), 'converse')"
         @click="emit('converse')"
       >
         <LinnyaIcon />
@@ -27,7 +27,12 @@
         v-if="count === 1"
         class="canvas-toolbar-button"
         :label="lockedText ? t('canvas.selection.readLocked') : t('canvas.selection.edit')"
-        :data-linnya-tooltip="`${lockedText ? t('canvas.selection.readLocked') : t('canvas.selection.edit')} (↩)`"
+        :data-linnya-tooltip="
+          canvasShortcutTooltip(
+            lockedText ? t('canvas.selection.readLocked') : t('canvas.selection.edit'),
+            'edit'
+          )
+        "
         @click="emit('edit')"
       >
         <ExternalLinkIcon v-if="document" />
@@ -38,7 +43,7 @@
         v-if="count > 1"
         class="canvas-toolbar-button"
         :label="t('canvas.zoom.fitSelection')"
-        :data-linnya-tooltip="`${t('canvas.zoom.fitSelection')} (⌘2)`"
+        :data-linnya-tooltip="canvasShortcutTooltip(t('canvas.zoom.fitSelection'), 'fitSelection')"
         @click="emit('action', 'fit-selection')"
       >
         <LocateIcon />
@@ -56,7 +61,7 @@
       <ToolbarButton
         class="canvas-toolbar-button"
         :label="t('canvas.selection.duplicate')"
-        :data-linnya-tooltip="`${t('canvas.selection.duplicate')} (⌘D)`"
+        :data-linnya-tooltip="canvasShortcutTooltip(t('canvas.selection.duplicate'), 'duplicate')"
         :disabled="readonly"
         @click="emit('duplicate')"
       >
@@ -146,6 +151,7 @@ import {
 import ConnectorIcon from '../../../icon/ConnectorIcon.vue';
 import type { CanvasColor } from '@plugin/canvas/shared';
 import { canvasText as t } from '../../localization';
+import { canvasShortcutTooltip } from '../../accessibility';
 import CanvasColorPicker from './CanvasColorPicker.vue';
 import CanvasToolbarMenu from './CanvasToolbarMenu.vue';
 import { canvasMenuIcons } from '../functions/canvasMenuIcons';

@@ -30,3 +30,25 @@ export function readCanvasShortcut(
   if (editing) return null;
   return event.metaKey || event.ctrlKey ? modified(event) : ordinary(event, treeMode);
 }
+/** 由页面而不是画布表面处理的快捷键：搜索、加入对话和快捷键速查。 */
+export type CanvasPageShortcut = 'search' | 'converse' | 'shortcuts';
+function isTextEntry(event: KeyboardEvent): boolean {
+  return (
+    event.target instanceof HTMLElement &&
+    Boolean(event.target.closest('input, textarea, select, [contenteditable], [role="combobox"]'))
+  );
+}
+export function readCanvasPageShortcut(
+  event: KeyboardEvent,
+  editing: boolean
+): CanvasPageShortcut | null {
+  if (event.isComposing) return null;
+  if (event.metaKey || event.ctrlKey) {
+    const key = event.key.toLowerCase();
+    return key === 'f' ? 'search' : key === 'k' ? 'converse' : null;
+  }
+  // “?”在多数键盘上要按 Shift 才打得出，所以只看字符；写字时和焦点在输入框里时它就是正文。
+  // 焦点在工具栏按钮上仍然可以打开，按钮不吃这个字符。
+  if (event.key === '?' && !event.altKey && !editing && !isTextEntry(event)) return 'shortcuts';
+  return null;
+}

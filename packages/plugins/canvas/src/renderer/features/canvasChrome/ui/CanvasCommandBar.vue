@@ -9,7 +9,7 @@
         <ToolbarButton
           class="canvas-toolbar-button"
           :label="t('canvas.command.undo')"
-          :data-linnya-tooltip="`${t('canvas.command.undo')} (⌘Z)`"
+          :data-linnya-tooltip="canvasShortcutTooltip(t('canvas.command.undo'), 'undo')"
           :disabled="readonly || !canUndo"
           @click="emit('undo')"
         >
@@ -18,7 +18,7 @@
         <ToolbarButton
           class="canvas-toolbar-button"
           :label="t('canvas.command.redo')"
-          :data-linnya-tooltip="`${t('canvas.command.redo')} (⇧⌘Z)`"
+          :data-linnya-tooltip="canvasShortcutTooltip(t('canvas.command.redo'), 'redo')"
           :disabled="readonly || !canRedo"
           @click="emit('redo')"
         >
@@ -63,7 +63,7 @@
         <ToolbarButton
           class="canvas-toolbar-button"
           :label="t('canvas.command.search')"
-          :data-linnya-tooltip="`${t('canvas.command.search')} (⌘F)`"
+          :data-linnya-tooltip="canvasShortcutTooltip(t('canvas.command.search'), 'search')"
           @click="emit('search')"
         >
           <SearchIcon />
@@ -96,6 +96,7 @@ import {
 
 import SectionIcon from '../../../icon/SectionIcon.vue';
 import { canvasText as t } from '../../localization';
+import { canvasShortcutTooltip } from '../../accessibility';
 import { useCanvasSaveStatus } from '../orchestration/useCanvasSaveStatus';
 
 /**

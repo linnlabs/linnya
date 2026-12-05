@@ -359,6 +359,9 @@
 .canvas-bottom-row > * {
   pointer-events: auto;
 }
+.canvas-bottom-dock > .canvas-bottom-minimap {
+  align-self: flex-end;
+}
 /* Agent 审阅：收起时是与缩放同高的一行（外观与缩放同源，见 canvasChrome.css）；详情面板贴着这一行向上展开、与它同宽。 */
 .canvas-agent-review {
   position: relative;

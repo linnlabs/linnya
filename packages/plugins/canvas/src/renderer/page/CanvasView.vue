@@ -200,6 +200,15 @@
       <CanvasStatusArea :items="statusItems">
         <CanvasWheelSuggestion v-if="wheelSuggestion" :suggestion="wheelSuggestion" />
       </CanvasStatusArea>
+      <CanvasMinimap
+        v-if="surface && stage && preferences.preferences.minimap"
+        class="canvas-bottom-minimap"
+        :elements="elements"
+        :camera="camera"
+        :host="stage"
+        @pan="(dx, dy) => surface?.navigate({ kind: 'pan', dx, dy })"
+        @locate="surface?.locate([$event])"
+      />
       <div class="canvas-bottom-row">
         <CanvasAgentReviewBar
           v-if="review"
@@ -217,9 +226,13 @@
           @zoom="surface.zoom($event)"
           @fit="surface.fit()"
           @back="surface.goBack()"
+          @shortcuts="shortcutsVisible = true"
+          :minimap="preferences.preferences.minimap"
+          @minimap="toggleMinimap"
         />
       </div>
     </div>
+    <CanvasShortcutPanel :visible="shortcutsVisible" @close="closeShortcuts" />
     <AlertDialog
       :visible="discardVisible"
       :title="t('canvas.view.discardTitle')"
@@ -306,6 +319,8 @@ import {
 import { CANVAS_CARD_CORNER_RADIUS, CANVAS_CARD_PAPER_INSET } from '../kernel/cardFrame';
 import { createCanvasArrangementPort } from '../adapters/createCanvasArrangementPort';
 import CanvasContextMenu from './CanvasContextMenu.vue';
+import { CanvasShortcutPanel, readCanvasPageShortcut } from '../features/accessibility';
+import { CanvasMinimap } from '../features/minimap';
 import { readCanvasTags } from '../adapters/readCanvasTags';
 import {
   CanvasDocumentDetail,
@@ -537,8 +552,15 @@ const finishEditingKeydown = (event: KeyboardEvent) => {
   event.stopPropagation();
   surface.value?.keydown(event);
 };
+const shortcutsVisible = ref(false);
 const dropHint = shallowRef<CanvasTreeDropHint | null>(null);
 const dropGhostStyle = computed(() => canvasDropGhostStyle(dropHint.value, camera.value));
+const toggleMinimap = () =>
+  preferences.replace({ ...preferences.preferences, minimap: !preferences.preferences.minimap });
+const closeShortcuts = () => {
+  shortcutsVisible.value = false;
+  surface.value?.focus();
+};
 const keydown = (event: KeyboardEvent) => {
   if (!event.isComposing && event.key === 'Escape' && lockedReaderId.value) {
     event.preventDefault();
@@ -550,15 +572,15 @@ const keydown = (event: KeyboardEvent) => {
     void run(() => surface.value?.layout?.cancel());
     return;
   }
-  if (
-    !event.isComposing &&
-    (event.ctrlKey || event.metaKey) &&
-    ['f', 'k'].includes(event.key.toLowerCase())
-  ) {
-    event.preventDefault();
-    if (event.key.toLowerCase() === 'f') search.value?.state.show();
-    else void addToConversation();
-  } else surface.value?.keydown(event);
+  const pageShortcut = readCanvasPageShortcut(event, Boolean(draft.value));
+  if (!pageShortcut) {
+    surface.value?.keydown(event);
+    return;
+  }
+  event.preventDefault();
+  if (pageShortcut === 'search') search.value?.state.show();
+  else if (pageShortcut === 'converse') void addToConversation();
+  else shortcutsVisible.value = true;
 };
 onMounted(async () => {
   const session = getActiveFileSession(),

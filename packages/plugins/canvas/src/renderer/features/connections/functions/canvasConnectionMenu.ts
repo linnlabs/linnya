@@ -2,6 +2,7 @@ import type { CustomSelectOption } from '@linnya/renderer-ui';
 import type { CanvasPatch } from '@plugin/canvas/shared';
 import { canvasChromeColorChoices, canvasColorPalette, canvasMenuIcons } from '../../canvasChrome';
 import { canvasText } from '../../localization';
+import { formatCanvasShortcut } from '../../accessibility';
 function directions(): readonly CustomSelectOption<string>[] {
   return [
     {
@@ -49,7 +50,11 @@ function shapes(): readonly CustomSelectOption<string>[] {
 /** 菜单项按当前语言现取现建；颜色名与卡片菜单同源。 */
 export function canvasConnectionContextActions(): readonly CustomSelectOption<string>[] {
   return [
-    { value: 'label', text: canvasText('canvas.connection.editLabel'), shortcut: '↩' },
+    {
+      value: 'label',
+      text: canvasText('canvas.connection.editLabel'),
+      shortcut: formatCanvasShortcut('edit'),
+    },
     { text: canvasText('canvas.connection.direction'), children: directions() },
     { text: canvasText('canvas.connection.shape'), children: shapes() },
     {
@@ -64,7 +69,7 @@ export function canvasConnectionContextActions(): readonly CustomSelectOption<st
     {
       value: 'delete',
       text: canvasText('canvas.connection.delete'),
-      shortcut: '⌫',
+      shortcut: formatCanvasShortcut('delete'),
       variant: 'danger',
     },
   ];

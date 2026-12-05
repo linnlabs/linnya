@@ -27,7 +27,7 @@ it('从没存过偏好：用默认值（圆角、显示点阵），启动本身�
   stop();
 });
 
-it('旧存档里的直角切到圆角一次，其余设置保留，新增的点阵取默认；旧存档原样留给旧版本', () => {
+it('旧存档里的直角切到圆角一次，其余设置保留，新增的点阵与小地图取默认；旧存档原样留给旧版本', () => {
   localStorage.setItem(V1, legacyPaper);
   const stop = persistCanvasPreferences();
   expect(useCanvasPreferencesStore().preferences).toEqual({
@@ -37,17 +37,18 @@ it('旧存档里的直角切到圆角一次，其余设置保留，新增的点�
     snapping: false,
     wheelSuggestionSeen: true,
     grid: true,
+    minimap: false,
   });
   expect(JSON.parse(localStorage.getItem(V2) ?? 'null')).toMatchObject({ material: 'card' });
   expect(localStorage.getItem(V1)).toBe(legacyPaper);
   stop();
 });
 
-it('切换之后用户再选直角会保住：下次启动读新存档，不再被旧存档或迁移改回', () => {
+it('切换之后用户再选直角、打开小地图都会保住：下次启动读新存档，不再被旧存档或迁移改回', () => {
   localStorage.setItem(V1, legacyPaper);
   const stop = persistCanvasPreferences();
   const store = useCanvasPreferencesStore();
-  store.replace({ ...store.preferences, material: 'paper', grid: false });
+  store.replace({ ...store.preferences, material: 'paper', grid: false, minimap: true });
   stop();
   expect(localStorage.getItem(V1)).toBe(legacyPaper);
 
@@ -56,6 +57,7 @@ it('切换之后用户再选直角会保住：下次启动读新存档，不再�
   expect(useCanvasPreferencesStore().preferences).toMatchObject({
     material: 'paper',
     grid: false,
+    minimap: true,
     overview: 'thumbnails',
   });
   stopAgain();
