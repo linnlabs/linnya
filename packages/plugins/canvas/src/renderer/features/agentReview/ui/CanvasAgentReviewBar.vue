@@ -140,69 +140,84 @@
         </footer>
       </template>
     </section>
-    <div class="canvas-agent-review-bar" role="toolbar" :aria-label="t('canvas.review.barLabel')">
-      <button
-        type="button"
-        class="canvas-agent-review-summary"
-        :class="{ 'is-warning': approval }"
-        :aria-expanded="expanded"
-        :aria-controls="expanded ? panelId : undefined"
-        @click="expanded = !expanded"
-      >
-        <LinnyaLoadingIcon
-          v-if="!approval && activeGroup?.writing"
-          activity="generating"
-          class="canvas-agent-status-icon"
-        />
-        <span v-else-if="!approval && activeGroup" class="canvas-agent-status" aria-hidden="true" />
-        <span class="canvas-agent-summary-text">{{ summary }}</span>
-        <ChevronIcon
-          :direction="expanded ? 'down' : 'up'"
-          class="canvas-agent-summary-arrow"
-          aria-hidden="true"
-        />
-      </button>
-      <template v-if="approval">
-        <BaseButton
-          variant="plain"
-          size="sm"
-          :disabled="busy || readonly"
-          @click="review.approve(approval.id, 'deny')"
+    <!-- 外壳与缩放条同为 CommandBar；分组之间的分隔线由 ToolbarGroup 画：摘要｜逐卡翻页｜完成审阅。 -->
+    <CommandBar class="canvas-agent-review-bar" :aria-label="t('canvas.review.barLabel')">
+      <!-- 摘要所在的组可以收窄，窄画布里摘要文字省略，翻页和完成按钮保持完整。 -->
+      <ToolbarGroup class="canvas-agent-review-lead">
+        <button
+          type="button"
+          class="canvas-agent-review-summary"
+          :class="{ 'is-warning': approval }"
+          :aria-expanded="expanded"
+          :aria-controls="expanded ? panelId : undefined"
+          @click="expanded = !expanded"
         >
-          {{ t('canvas.review.deny') }}
-        </BaseButton>
-        <BaseButton
-          variant="plain"
-          tone="accent"
-          size="sm"
-          :disabled="busy || readonly"
-          @click="review.approve(approval.id, 'allow')"
-        >
-          {{ t('canvas.review.allow') }}
-        </BaseButton>
-      </template>
-      <template v-else-if="activeGroup">
-        <template v-if="targets.length">
-          <span class="canvas-agent-review-divider" aria-hidden="true" />
-          <ToolbarButton
-            class="canvas-toolbar-button"
-            :label="t('canvas.review.previous')"
-            :disabled="busy"
-            @click="navigate(-1)"
+          <LinnyaLoadingIcon
+            v-if="!approval && activeGroup?.writing"
+            activity="generating"
+            class="canvas-agent-status-icon"
+          />
+          <span
+            v-else-if="!approval && activeGroup"
+            class="canvas-agent-status"
+            aria-hidden="true"
+          />
+          <span class="canvas-agent-summary-text">{{ summary }}</span>
+          <ChevronIcon
+            :direction="expanded ? 'down' : 'up'"
+            class="canvas-agent-summary-arrow"
+            aria-hidden="true"
+          />
+        </button>
+        <template v-if="approval">
+          <BaseButton
+            variant="plain"
+            size="sm"
+            :disabled="busy || readonly"
+            @click="review.approve(approval.id, 'deny')"
           >
-            <ChevronIcon direction="left" />
-          </ToolbarButton>
-          <span class="canvas-review-position">{{ position }} / {{ targets.length }}</span>
-          <ToolbarButton
-            class="canvas-toolbar-button"
-            :label="t('canvas.review.next')"
-            :disabled="busy"
-            @click="navigate(1)"
+            {{ t('canvas.review.deny') }}
+          </BaseButton>
+          <BaseButton
+            variant="plain"
+            tone="accent"
+            size="sm"
+            :disabled="busy || readonly"
+            @click="review.approve(approval.id, 'allow')"
           >
-            <ChevronIcon direction="right" />
-          </ToolbarButton>
+            {{ t('canvas.review.allow') }}
+          </BaseButton>
         </template>
-        <span class="canvas-agent-review-divider" aria-hidden="true" />
+        <BaseButton
+          v-else-if="!activeGroup && withdrawal?.canRedo"
+          variant="plain"
+          size="sm"
+          :disabled="busy || readonly"
+          @click="review.redoWithdrawal()"
+        >
+          {{ t('canvas.review.redoWithdrawal') }}
+        </BaseButton>
+      </ToolbarGroup>
+      <ToolbarGroup v-if="!approval && activeGroup && targets.length">
+        <ToolbarButton
+          class="canvas-toolbar-button"
+          :label="t('canvas.review.previous')"
+          :disabled="busy"
+          @click="navigate(-1)"
+        >
+          <ChevronIcon direction="left" />
+        </ToolbarButton>
+        <span class="canvas-review-position">{{ position }} / {{ targets.length }}</span>
+        <ToolbarButton
+          class="canvas-toolbar-button"
+          :label="t('canvas.review.next')"
+          :disabled="busy"
+          @click="navigate(1)"
+        >
+          <ChevronIcon direction="right" />
+        </ToolbarButton>
+      </ToolbarGroup>
+      <ToolbarGroup v-if="!approval && activeGroup">
         <BaseButton
           variant="plain"
           tone="accent"
@@ -212,22 +227,13 @@
         >
           {{ t('canvas.review.complete') }}
         </BaseButton>
-      </template>
-      <BaseButton
-        v-else-if="withdrawal?.canRedo"
-        variant="plain"
-        size="sm"
-        :disabled="busy || readonly"
-        @click="review.redoWithdrawal()"
-      >
-        {{ t('canvas.review.redoWithdrawal') }}
-      </BaseButton>
-    </div>
+      </ToolbarGroup>
+    </CommandBar>
   </div>
 </template>
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue';
-import { BaseButton, ToolbarButton } from '@linnya/renderer-ui';
+import { BaseButton, CommandBar, ToolbarButton, ToolbarGroup } from '@linnya/renderer-ui';
 import { ChevronIcon, LinnyaLoadingIcon } from '@linnya/renderer-ui/icons';
 import {
   describeCanvasAgentApproval,
