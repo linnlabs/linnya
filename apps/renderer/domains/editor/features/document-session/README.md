@@ -24,10 +24,20 @@ Revision 的行内显示不是可保存正文。会话通过 Revision 的公开�
 
 决策期间暂时停用输入，提交完成后恢复；提交失败保留草稿和 Pending。读取或提交失败抛出 `DocumentOperationFailedError`：`message` 是后端原文，只供日志；后端给出用户可读原因（`userMessage`，如正文损坏、正文里有无法保存的引用）时随错误带出，打开与保存入口优先显示它。后端已提交但前端装载失败时，前端不得标记 clean 或把旧视图再次写回。后续刷新必须先解决草稿冲突。数据库提交后的恢复使用正式文档历史，不能靠扫描 mark 重建 Pending。
 
+## 阅读位置
+
+切换标签后回来，回到离开时看的位置和选区。文档外壳按文档 ID 挂载，每次切回来都是新编辑器，所以位置按文档 ID 记在内存里（`store/readingPositions.ts`），窗口关闭即丢，不持久化。
+
+- 关闭会话时记：切换文档先保存并关闭旧会话、再换外壳，这时旧编辑器还在屏幕上，记下视口顶端落在哪个根块、块内偏移多少像素，以及选区（按根块 ID + 块内偏移）。外壳被收起、量不出视口时不记，沿用上一次的位置。
+- 打开流程装好正文后恢复：按根块 ID 找回，离开期间前面多了或少了内容也不偏；大文档的目标块可能还是占位，先经 RenderVirtualization 握手装好再滚动。恢复完成打开流程才返回，调用方随后的跳转（例如点小节引用）不会被晚到的恢复盖掉。块已不在时不恢复。
+- 首开聚焦在编辑器创建后延时执行，可能晚于恢复；恢复会标记编辑器，晚到的首开聚焦只交还焦点，不把光标拉回开头（见 Editor README 的 `core/initialFocusPolicy.js`）。
+
 ## 修改地图
 
 - `definitions/`：会话状态合同。
 - `store/`：Editor 与会话绑定、快照状态更新。
 - `orchestration/`：打开、刷新、保存、提交和关闭流程。
 - Editor 域 `functions/rebaseEditorDocument.ts`：可测试的文档合并规则，同时供 Revision 投影还原使用。
+- `functions/readingBlockPoint.ts`、`orchestration/readingPosition.ts`、`store/readingPositions.ts`：阅读位置的换算、记录与恢复。
 - `__tests__/markdownDocumentSession.test.ts`：真实 Tiptap/ProseMirror 的生命周期与并发回归。
+- `__tests__/readingPosition.test.ts`：切走再回来、期间前面插入内容、首开聚焦晚到、外壳收起。

@@ -102,6 +102,10 @@
     
     <!-- 块操作菜单 -->
     <BlockActionMenu />
+    <!-- 块菜单“查看 Markdown 原文” -->
+    <MarkdownSourceDialog />
+    <!-- 块菜单“抽成新笔记” -->
+    <NoteExtractionDialog :project-name="activeProjectName" />
   </div>
 </template>
 
@@ -121,6 +125,8 @@ const OutlineSidebar = defineAsyncComponent(() => import('@/domains/editor/featu
 const OutlineToggleButton = defineAsyncComponent(() => import('@/domains/editor/features/outline/OutlineToggleButton.vue'));
 const LatexInputPanel = defineAsyncComponent(() => import('@/domains/editor/blocks/LatexBlock/ui/LatexInputPanel.vue'));
 const BlockActionMenu = defineAsyncComponent(() => import('@/domains/editor/features/blockActionMenu/ui/BlockActionMenu.vue'));
+const MarkdownSourceDialog = defineAsyncComponent(() => import('@/domains/editor/features/external-markdown/ui/MarkdownSourceDialog.vue'));
+const NoteExtractionDialog = defineAsyncComponent(() => import('@/domains/editor/features/note-extraction/ui/NoteExtractionDialog.vue'));
 
 // 共享组件
 import { GlobalNotificationBar } from '@/app/notification';
@@ -138,6 +144,7 @@ import {
   useSidebarSelectionVisibility,
 } from './composables';
 import { getDocumentTypeByActiveType } from '@/app/plugins/registry';
+import { useWorkspaceProjectsStore } from '@/domains/workspace/store/WorkspaceProjectsStore';
 import { installDocumentTabsSync } from './orchestration/documentTabs';
 
 // Store
@@ -146,6 +153,8 @@ const uiStore = useUIStore();
 uiStore.normalizeSidebarWidth();
 const editorDocumentSettings = useEditorDocumentSettingsStore();
 const layoutStore = useLayoutStore();
+const workspaceProjects = useWorkspaceProjectsStore();
+const activeProjectName = computed(() => workspaceProjects.activeProject?.name ?? null);
 const scene = computed(() => layoutStore.state.scene);
 const isWorkspaceScene = computed(() => scene.value.kind === 'workspace');
 const isKnowledgeBaseScene = computed(() => scene.value.kind === 'knowledge-base');

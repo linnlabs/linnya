@@ -4,6 +4,7 @@ import type { DocumentPreviewMessageKey } from './documentPreviewMessages';
 export const DOCUMENT_PREVIEW_MESSAGE_FALLBACKS = {
   'documentPreview.surface.label': '文档只读预览',
   'documentPreview.loading': '正在读取文档预览…',
+  'documentPreview.block.missing': '引用的这一段已不在文档里，可能被删除或移到了别的文档。',
   'documentPreview.detail.failed': '详情暂不可用，请重新打开预览。',
   'documentPreview.error.outsideProject': '文档不在当前项目，无法预览',
   'documentPreview.error.unavailable': '文档已删除或不在当前项目，无法预览',
@@ -15,6 +16,7 @@ export const DOCUMENT_PREVIEW_MESSAGE_FALLBACKS = {
 const DOCUMENT_PREVIEW_ENGLISH_MESSAGES = {
   'documentPreview.surface.label': 'Read-only document preview',
   'documentPreview.loading': 'Loading document preview…',
+  'documentPreview.block.missing': 'The referenced section is no longer in this document. It may have been deleted or moved to another document.',
   'documentPreview.detail.failed': 'Details are unavailable. Reopen the preview to try again.',
   'documentPreview.error.outsideProject': 'This document is not in the current project, so it cannot be previewed.',
   'documentPreview.error.unavailable': 'This document was deleted or is not in the current project, so it cannot be previewed.',

@@ -19,6 +19,7 @@ import { createBackendRendererIpcStyleRegistrar } from './createBackendRendererI
 import { registerPluginInvokeRequest } from './registerPluginInvokeRequest';
 import { registerDocumentHistoryRequests } from './registerDocumentHistoryRequests';
 import { registerDocumentReferenceRequests } from './registerDocumentReferenceRequests';
+import { registerMarkdownBlockExtractionRequests } from './registerMarkdownBlockExtractionRequests';
 import { registerDocumentPreviewRequests } from './registerDocumentPreviewRequests';
 import { registerConversationRunDocumentChangesRequests } from './registerConversationRunDocumentChangesRequests';
 import { registerProjectOverviewRequests } from './registerProjectOverviewRequests';
@@ -57,6 +58,7 @@ export async function registerCoreBackendRendererRequestHandlers(input: {
   registerDocumentHistoryRequests(database, input.registry);
   registerDocumentPreviewRequests(input.runtimeOwner, input.registry);
   registerDocumentReferenceRequests(input.runtimeOwner, input.registry);
+  registerMarkdownBlockExtractionRequests(input.runtimeOwner, input.registry);
   registerAgentsHandlers(input.runtimeOwner, ipc);
   registerTodoHandlers(input.runtimeOwner, ipc);
   registerMarkdownDocumentHandlers(input.runtimeOwner, ipc);

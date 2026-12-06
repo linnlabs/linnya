@@ -24,7 +24,15 @@ Tiptap 固定为 3.31.3；mathematics 的 peer 仅接受 KaTeX 0.16～0.18，因
 
 受管 image 可以携带可选的 `assetId`（字符串或 null），与 src 分开。DOM 使用 `data-asset-id` 保存身份，Host 可据此将展示地址替换为已接纳图片字节；本包不查资产库、不推断 URL 身份或执行接管。Markdown 的图片源地址仍由调用方准备，写回时的受管身份绑定由 Host 负责。
 
-`./references` 是仅依赖 schemas 的纯 JSON 链接/稳定引用变换入口，供 Backend 与 Revision 复用已准入 Pending 身份；它不加载 Tiptap、DOM 或路径解析。引用标签上的文字（已删除、在其他项目、标题或通用“文档”）也只在这里定义一次（`documentReferenceLabel`），本包预览与编辑器标签共用，改文案只改这一处。`assertPortableMarkdownDocument` 使用本包唯一 canonical schema 做严格结构校验，Backend 不应另外构造近似 schema。
+`./references` 是仅依赖 schemas 的纯 JSON 链接/稳定引用变换入口，供 Backend 与 Revision 复用已准入 Pending 身份；它不加载 Tiptap、DOM 或路径解析。引用标签上的文字（已删除、在其他项目、标题或通用“文档”）也只在这里定义一次（`documentReferenceLabel`），本包预览与编辑器标签共用，改文案只改这一处。引用一节或一段（引用节点的可选 `blockId`）的范围、标签和候选大纲也在这里：`readReferenceBlockRange`（标题块到下一个同级或更高标题之前，其他块只是自己）、`readReferenceBlockLabel`（“文档 › 上级 › 小节”，同名再补段首）、`readReferenceOutline`、`selectReferenceBlockDocument`（只留这一节的正文 JSON，供预览）。目标块已不在的引用与目标已删除的引用共用 `style.css` 里同一种失效外观（`data-block-status="missing"`）。`assertPortableMarkdownDocument` 使用本包唯一 canonical schema 做严格结构校验，Backend 不应另外构造近似 schema。
+
+`./reference-occurrences` 是“被引用”按处列出的纯 JSON 规则，Backend 列表、设为引用与编辑器跳转共用：
+
+- 前后文（`readSentenceContext`）：取命中所在的一句（句号、问号、叹号、分号、换行，以及后跟空白的英文句点为界），同一句里命中前不足 8 个字时带上前一句，两侧各最多 60 字，截断处加省略号。行内引用、公式等节点按调用方给的文字（`InlineAtomText`）拼进句子。
+- 引用位置（`readReferenceOccurrences`）：按 referenceId 找到每个引用所在的根块与前后文。
+- 可能提及（`readMentionPhrase` / `findTextMentions` / `locateTextMention` / `linkTextMention`）：按文档名去掉 `.md` 找；含汉字的名字两个字起找，纯 ASCII 三个字起找，ASCII 只做大小写折叠并要求词边界。只找普通文字，代码和链接里的不算；写成“名字.md”时扩展名一并算进去。第几处（ordinal）在每个根块里从 0 数起，列表、跳转选中和设为引用都按同一个函数数，序号才对得上。放行内内容的块类型列在 `inlineText.ts`，schema 新增这类块时要同步加上。
+
+当前限制：名字被格式拆成几段文字（例如一半加粗）时认不出；只在基线正文里找，待审修订里的文字不算提及。
 
 ## 正式 Workspace 正文预览
 

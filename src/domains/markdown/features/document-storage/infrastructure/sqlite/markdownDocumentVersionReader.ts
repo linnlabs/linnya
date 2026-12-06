@@ -46,6 +46,26 @@ export class MarkdownDocumentVersionReader {
     `, [nodeId]));
   }
 
+  /**
+   * nodeIds 里当前版本正文含有 text 的文档（ASCII 不分大小写）。只是粗筛：
+   * “被引用”找可能提及时先用它挑出少数几篇，再逐篇按正文结构核对，不必把整个项目的正文都解析一遍。
+   * 正文以 JSON 存储，引号等字符被转义，所以按转义后的写法匹配。
+   */
+  listLatestContaining(nodeIds: readonly string[], text: string): string[] {
+    if (!nodeIds.length) return [];
+    const escaped = JSON.stringify(text).slice(1, -1).replace(/[!%_]/gu, character => '!' + character);
+    const rows = this.readDb.all(`
+      SELECT v.node_id FROM document_versions v
+      WHERE v.node_id IN (${nodeIds.map(() => '?').join(', ')})
+        AND v.version_number = (SELECT MAX(latest.version_number) FROM document_versions latest WHERE latest.node_id = v.node_id)
+        AND v.content_json LIKE ? ESCAPE '!'
+    `, [...nodeIds, `%${escaped}%`]);
+    return rows.map(row => {
+      if (!isRecord(row) || typeof row.node_id !== 'string') throw new Error('document_versions returned an invalid node id row');
+      return row.node_id;
+    });
+  }
+
   get(nodeId: string, versionNumber: number): MarkdownDocumentVersion | null {
     return parseDocumentVersion(this.readDb.get(`
       SELECT * FROM document_versions

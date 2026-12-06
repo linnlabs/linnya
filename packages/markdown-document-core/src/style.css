@@ -121,11 +121,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* 目标文档已删除或移出项目，以及编辑器里引用的那一节已不在（data-block-status，标签文字写明原因）：同一种失效外观。 */
 .markdown-document-reference:is(
   [data-status='deleted'],
   [data-status='outside_project'],
   [data-reference-status='deleted'],
-  [data-reference-status='outside_project']
+  [data-reference-status='outside_project'],
+  [data-block-status='missing']
 ) {
   background: transparent;
   box-shadow: inset 0 0 0 0.5px color-mix(in srgb, currentColor 16%, transparent);

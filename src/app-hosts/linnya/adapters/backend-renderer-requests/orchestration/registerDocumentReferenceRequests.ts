@@ -1,5 +1,7 @@
 import { DocumentReferenceDeletionRequestSchema } from '@app/schemas';
 import { readWorkspaceDeletionReferencePreview } from '../../../application/workspace-node-deletion';
+import { linkDocumentMention, readDocumentBacklinkOccurrences } from '../../../application/document-backlinks';
+import { createWorkspaceMutationPublisher } from 'src/features/workspace/orchestration/workspaceMutationPublisherRegistry';
 import { readDocumentBacklinks, createDocumentReferenceOperations, queryDocumentReferenceCandidates, readDocumentReferencePresentation, type ReferenceQueryPort } from 'src/domains/document-references';
 import { readWorkspaceDocumentIdentity, readWorkspaceDocumentLocation, searchWorkspaceDocumentIdentities } from 'src/features/workspace/infrastructure/sqlite/workspaceDocumentProjection';
 import { getDocumentTypeBackendHook } from 'src/plugin-sdk/backend/documentTypeBackendHook';
@@ -17,6 +19,9 @@ export function registerDocumentReferenceRequests(owner: BackendRuntimeOwner, re
   };
   registry.handle('document-references:deletion-preview', value => readWorkspaceDeletionReferencePreview(db, DocumentReferenceDeletionRequestSchema.parse(value).nodeIds));
   registry.handle('document-references:backlinks', value => readDocumentBacklinks(value, { read: port.read, listBacklinks: createDocumentReferenceOperations(db, port).listBacklinks }));
+  // “被引用”弹窗按每一处列出、把写到名字的文字设为引用；只给 Host 自己的界面用，不进插件门面。
+  registry.handle('document-references:occurrences', value => readDocumentBacklinkOccurrences(db, value));
+  registry.handle('document-references:link-mention', value => linkDocumentMention(db, value, createWorkspaceMutationPublisher()));
   registry.handle('document-references:search', value => queryDocumentReferenceCandidates(value, port));
   registry.handle('document-references:resolve', value => readDocumentReferencePresentation(value, port));
 }

@@ -38,7 +38,7 @@ const nodes: Record<string, NodeSpec> = {
       latexSource: { default: '' },
     },
   },
-  documentReference: { inline: true, group: 'inline', atom: true, selectable: true, marks: '_', attrs: { documentId: { validate: (value: unknown) => { InlineDocumentReferenceAttrsSchema.shape.documentId.parse(value); } }, referenceId: { validate: (value: unknown) => { InlineDocumentReferenceAttrsSchema.shape.referenceId.parse(value); } } } },
+  documentReference: { inline: true, group: 'inline', atom: true, selectable: true, marks: '_', attrs: { documentId: { validate: (value: unknown) => { InlineDocumentReferenceAttrsSchema.shape.documentId.parse(value); } }, referenceId: { validate: (value: unknown) => { InlineDocumentReferenceAttrsSchema.shape.referenceId.parse(value); } }, blockId: { default: null, validate: (value: unknown) => { InlineDocumentReferenceAttrsSchema.shape.blockId.parse(value); } } } },
   citationNode: {
     inline: true,
     group: 'inline',

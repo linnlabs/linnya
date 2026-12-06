@@ -9,6 +9,7 @@
         <div class="annotation-layer" />
       </div>
     </div>
+    <DocumentReferenceReturnPill />
   </div>
 </template>
 
@@ -16,6 +17,7 @@
 import { provide, ref } from 'vue';
 import { REVISION_TOOLBAR_OVERLAY_TARGET_KEY } from '@/domains/editor/features/Revision';
 import MarkdownEditorPage from '@/app/pages/MarkdownEditorPage/MarkdownEditorPage.vue';
+import { DocumentReferenceReturnPill } from '@/domains/editor/features/document-references';
 
 const revisionToolbarTarget = ref<HTMLElement | null>(null);
 provide(REVISION_TOOLBAR_OVERLAY_TARGET_KEY, revisionToolbarTarget);

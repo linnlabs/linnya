@@ -41,6 +41,28 @@ export function shouldSkipInitialEditorFocus(editor) {
   return rootBlockCount >= LARGE_DOCUMENT_FOCUS_ROOT_BLOCK_THRESHOLD
 }
 
+/*
+ * 打开流程已把视口和光标放到明确位置（回到看过的文档时恢复、点小节引用跳到目标）的编辑器。
+ * 首开聚焦在编辑器创建后延时执行，与文档加载、恢复、跳转谁先谁后不固定，所以用标记而不是取消定时器：
+ * 先到的首开聚焦照常把光标放到第一段，随后的恢复或跳转再覆盖；后到的首开聚焦看到标记，
+ * 只交还焦点，不再挪光标、不滚动，否则会把刚恢复或刚跳到的位置拉回文档开头。
+ */
+const editorsWithPlacedSelection = new WeakSet()
+
+/** @param {import('@tiptap/core').Editor} editor */
+export function keepPlacedSelectionOnInitialFocus(editor) {
+  editorsWithPlacedSelection.add(editor)
+}
+
+function applyInitialFocus(editor) {
+  if (!editorsWithPlacedSelection.has(editor)) {
+    focusFirstEditableBlock(editor)
+    return
+  }
+  // ProseMirror 的 focus 带 preventScroll，不派发 transaction，视口保持原样。
+  if (!editor.isDestroyed) editor.view.focus()
+}
+
 export function focusFirstEditableBlock(editor) {
   if (shouldSkipInitialEditorFocus(editor)) return false
 
@@ -71,13 +93,13 @@ export function scheduleInitialEditorFocus({ editor, onComplete }) {
     try {
       const textEntry = findTextEntryOutsideEditor(editor)
       if (!textEntry) {
-        focusFirstEditableBlock(editor)
+        applyInitialFocus(editor)
         return
       }
       // 等那个输入框交出焦点：relatedTarget 为空表示焦点没有交给任何元素（改名提交后输入框被撤下），
       // 这时补做初始聚焦；用户点去了别的输入框或按钮就不动。
       textEntry.addEventListener('focusout', event => {
-        if (event.relatedTarget === null) focusFirstEditableBlock(editor)
+        if (event.relatedTarget === null) applyInitialFocus(editor)
       }, { once: true })
     } finally {
       onComplete?.()

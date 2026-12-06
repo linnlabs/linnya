@@ -32,6 +32,7 @@ import { projectMarkdownDocumentImages } from 'src/domains/markdown/features/doc
 import { createMarkdownDocumentStore } from '../createMarkdownDocumentStore';
 import type { MarkdownImageSourceContext } from '../createMarkdownImageSourceResolver';
 import { readDocumentImageAsset } from '../readDocumentImageAsset';
+import { resolveMarkdownImageFiles } from '../resolveMarkdownImageFiles';
 
 // 使用真实文件准入、managed ingress、SQLite、全文规划与修订服务覆盖所有权闭环。
 describe('Markdown image lifecycle through Host providers', () => {
@@ -177,6 +178,25 @@ describe('Markdown image lifecycle through Host providers', () => {
     });
     const loaded = await readDocumentImageAsset({ db, loader, assetId: images[0].assetId! });
     expect(loaded.mediaType).toBe('image/png');
+  });
+
+  it('复制给外部应用时，只把仍被文档持有、文件还在的受管图片换成本机路径', async () => {
+    const { store, identity } = await create('![图](conversation:/plot.png)');
+    const [image] = collectMarkdownImages(store.getDocument(identity.documentId));
+    const assetSrc = (assetId: string) => `media://load/asset-image/${Buffer.from(assetId).toString('base64url')}`;
+    const deps = { db, appDataRoot: root, contentRoot: createManagedImageStoragePaths(root, storeId).contentRoot };
+    const sources = [assetSrc(image.assetId!), assetSrc('not-owned'), 'https://example.com/a.png', assetSrc(image.assetId!)];
+
+    const { files } = await resolveMarkdownImageFiles({ sources }, deps);
+    expect(files.map(file => file.src)).toEqual(sources.slice(0, 3));
+    const filePath = files[0].path!;
+    expect(filePath.startsWith(await fs.realpath(deps.contentRoot) + path.sep)).toBe(true);
+    expect((await fs.readFile(filePath)).length).toBeGreaterThan(0);
+    expect(files.slice(1).map(file => file.path)).toEqual([null, null]);
+
+    // 文件被删后不再写出路径，由界面说明“找不到文件”。
+    await fs.rm(filePath);
+    expect((await resolveMarkdownImageFiles({ sources: [assetSrc(image.assetId!)] }, deps)).files[0].path).toBeNull();
   });
 
   it('releases rejected Pending-only ownership and rolls back document links with failed receipt commit', async () => {
