@@ -614,6 +614,8 @@ AppLayout
 默认正文采用 16px、1.7 行高与 704px 最大版心；标题采用 32/24/20/18/16/16px，
 通过字重与章节留白区分层级。字体沿用 Renderer UI 的系统字体栈，字距保持自然。
 代码与表格继续拥有独立的内容密度，不随正文行高一起放大。
+用户可在文档“⋯”菜单的“阅读排版”里调字号（14–20 五档）和正文字体（无衬线 / 宋体），正文、标题、段距与版心同比缩放；
+这组按缩放计算的 token 在 `:root` 与文档视图根节点 `.editor-reading-scope` 上各声明一遍，规则见 [reading-typography](features/reading-typography/README.md)。
 
 块间距只有 `styles/layout/block-layout.css` 一个 owner：段落之间留出停顿，连续同类列表项更紧凑，
 标题靠近后续正文，连续标题不重复累计节前留白。文本内容块不再用上下 padding 模拟段落间距。
@@ -1069,3 +1071,5 @@ interface ExtensionDependencies {
 - Editor 模块不直接依赖其他特性模块的类型，保持模块独立性
 
 图片与图表的图下题注由 [figure-caption](features/figure-caption/README.md) 拥有共享显示与草稿交互；各 NodeView 只映射字段、校验块版本及提交属性事务。
+
+阅读字号与字体由 [reading-typography](features/reading-typography/README.md) 拥有：本机查看偏好、文档菜单浮层、⌘= / ⌘− / ⌘0，以及切换时保持阅读位置。

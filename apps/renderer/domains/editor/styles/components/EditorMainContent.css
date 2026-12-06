@@ -10,7 +10,8 @@
 .editor-main-content .ProseMirror {
   outline: none;                 /* 固定: 移除默认焦点轮廓 */
   color: var(--color-text-primary);      /* 主题相关: 编辑器文字颜色 */
-  font-family: var(--font-family-default);
+  /* 阅读排版选的字体只作用于正文；代码块、行内代码各自指定等宽字体，公式由 KaTeX 指定。 */
+  font-family: var(--editor-reading-font-family);
   font-size: var(--editor-body-font-size);
   line-height: var(--editor-body-line-height);
   letter-spacing: normal;

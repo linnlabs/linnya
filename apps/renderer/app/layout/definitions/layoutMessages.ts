@@ -51,6 +51,7 @@ export type LayoutMessageKey =
   | 'layout.header.documentMenu.exportPdf'
   | 'layout.header.documentMenu.exportDocx'
   | 'layout.header.documentMenu.review'
+  | 'layout.header.documentMenu.readingTypography'
   | 'layout.header.documentMenu.addToKnowledgeBase'
   | 'layout.header.untitledDocument'
   | 'layout.header.addToKnowledgeBase.editorUnavailable'

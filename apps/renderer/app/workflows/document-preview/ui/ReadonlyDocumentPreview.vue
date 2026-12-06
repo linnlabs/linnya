@@ -1,7 +1,8 @@
 <template>
   <section
     class="readonly-document-preview"
-    :class="{ 'document-preview-more-below': moreBelow }"
+    :class="{ 'document-preview-more-below': moreBelow, 'readonly-document-preview--reading': detailOnly }"
+    :style="readingStyle"
     :aria-label="label || text('documentPreview.surface.label')"
     @mouseenter="engage('pointer')"
     @mouseleave="pointerInside = false"
@@ -80,6 +81,7 @@ import { Skeleton, SkeletonBlock } from '@linnya/renderer-ui';
 import { RENDERER_UI_THEME_ATTRIBUTE } from '@linnya/renderer-ui/theme';
 import { useLocalization } from '@app/localization';
 import { useNavigationScope } from '@/app/navigation';
+import { readReadingFontStack, readReadingScale, useReadingTypographyStore } from '@/domains/editor/features/reading-typography';
 import {
   readDocumentTypeIcon,
   readDocumentTypePreviewComponent,
@@ -109,6 +111,17 @@ const viewport = ref<HTMLElement | null>(null),
   measuredWidth = ref(0),
   moreBelow = ref(false);
 const theme = ref<'light' | 'dark'>('light');
+// 近景详情跟随 Markdown 阅读字号与字体（用户 2026-11-25 定）；悬停首屏不跟随，露出后尺寸不变。
+const readingTypography = useReadingTypographyStore();
+const readingScale = computed(() => (props.detailOnly ? readReadingScale(readingTypography.fontSize) : 1));
+const readingStyle = computed(() => {
+  if (!props.detailOnly) return undefined;
+  const stack = readReadingFontStack(readingTypography.font);
+  return {
+    '--document-preview-reading-scale': String(readingScale.value),
+    ...(stack ? { '--workspace-preview-font-family': stack } : {}),
+  };
+});
 // 只差底部留白时不算有下文，和首屏的裁切判断一致，选中前后画面不跳。
 function readMoreBelow() {
   const element = viewport.value;
@@ -211,10 +224,11 @@ watch(current, () => {
   full.value = Boolean(props.detailOnly || pointerInside.value || focusInside.value);
 });
 watch(
-  [current, full, theme, measuredWidth, () => props.widthPx, currentLocale],
+  [current, full, theme, measuredWidth, () => props.widthPx, currentLocale, readingScale],
   () => {
     const identity = current.value,
-      width = props.widthPx ?? measuredWidth.value;
+      // 放大后正好铺满容器：按缩小后的宽度排版，样式里再 zoom 回来。
+      width = (props.widthPx ?? measuredWidth.value) / readingScale.value;
     if (!identity || width <= 0) {
       surface.clear();
       return;

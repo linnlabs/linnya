@@ -312,6 +312,12 @@
       </DropdownTransition>
     </Teleport>
 
+    <ReadingTypographyPanel
+      :open="showReadingTypography"
+      :anchor="docMenuButtonRef"
+      @close="showReadingTypography = false"
+    />
+
     <DocumentHistoryPanel
       v-if="historyPanelShown"
       :key="historyPanelShown.documentId"
@@ -393,6 +399,7 @@ import { SwapPaneIcon } from '@linnya/renderer-ui/icons';
 import { SidebarIcon } from '@linnya/renderer-ui/icons';
 import { TimelineIcon } from '@linnya/renderer-ui/icons';
 import ReviewSidebar from '@/domains/editor/features/Review/ui/ReviewSidebar.vue';
+import { ReadingTypographyPanel } from '@/domains/editor/features/reading-typography';
 import HistoryDropdown from '@/domains/conversation/history/components/HistoryDropdown.vue';
 import PaneDivider from '@/app/layout/components/PaneDivider.vue';
 import DocumentTabStrip from './DocumentTabStrip.vue';
@@ -723,6 +730,8 @@ const handleToggleWorkspaceRightPane = () => {
 
 // 是否显示文档菜单
 const showDocMenu = ref(false);
+// “阅读排版”浮层：从文档菜单打开，挂在同一个“更多”按钮下。
+const showReadingTypography = ref(false);
 // “更多”按钮引用
 const docMenuButton = ref<IconButtonExposed | null>(null);
 const docMenuButtonRef = computed<HTMLElement | null>(() => docMenuButton.value?.element ?? null);
@@ -772,6 +781,7 @@ watch(hasActiveDocument, (canShow) => {
   if (!canShow && activeHeaderTool.value === 'review') {
     activeHeaderTool.value = null;
   }
+  if (!canShow) showReadingTypography.value = false;
 });
 
 // 文档菜单选项：这些是 platform Markdown 能力。插件文档的操作由
@@ -790,6 +800,7 @@ const docMenuOptions = computed<CustomSelectOption<Exclude<DocMenuValue, null>>[
       ],
     },
     { value: 'review-document', text: layoutMessage('layout.header.documentMenu.review') },
+    { value: 'reading-typography', text: layoutMessage('layout.header.documentMenu.readingTypography') },
   ];
 });
 
@@ -823,6 +834,8 @@ const handleWindowAction = (action: 'minimize' | 'maximize' | 'close') => {
 
 // 切换文档菜单显示状态
 const toggleDocMenu = () => {
+  // 浮层开着时再点“更多”，换回菜单，两者不同时出现。
+  showReadingTypography.value = false;
   if (!showDocMenu.value) frozenDocumentActionContext.value = currentDocumentActionContext.value;
   showDocMenu.value = !showDocMenu.value;
 };
@@ -830,6 +843,7 @@ const toggleDocMenu = () => {
 type DocMenuValue =
   | 'export'
   | 'review-document'
+  | 'reading-typography'
   | 'export-txt'
   | 'export-markdown'
   | 'export-pdf'
@@ -859,6 +873,9 @@ const handleDocMenuSelect = async (value: unknown) => {
   switch (value) {
     case 'review-document':
       activeHeaderTool.value = 'review';
+      break;
+    case 'reading-typography':
+      showReadingTypography.value = true;
       break;
     case 'export-txt':
       uiStore.setExportSettingsVisible(true, 'txt');
