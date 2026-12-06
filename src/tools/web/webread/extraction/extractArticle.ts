@@ -5,7 +5,7 @@ import { extractSemanticDom } from './extractSemanticDom';
 import { normalizeExtractedText } from './normalizeExtractedText';
 import { READABLE_MAIN_SELECTOR } from '../render-capture/definitions/renderCaptureContract';
 import { extractDatedRegionList } from './extractDatedRegionList';
-import { extractPortalHeadlines, isPortalHome } from './extractPortalHeadlines';
+import { extractPortalHeadlines, extractPortalStoryFeed, isPortalHome } from './extractPortalHeadlines';
 import { parseCanonicalHtmlDocument } from './parseCanonicalHtmlDocument';
 import { isExplicitlyHidden, prepareReadableDocument } from './prepareReadableDocument';
 import { renderReadableMarkdown } from './renderReadableMarkdown';
@@ -246,10 +246,19 @@ function extractArticleBaseline(
   const mainRegions = document.querySelectorAll(READABLE_MAIN_SELECTOR);
   const tabular = mainRegions.length === 0 ? extractTabularDom(document) : undefined;
   const datedList = mainRegions.length === 0 && !tabular?.tableCount ? extractDatedRegionList(document) : undefined;
-  const listCandidate = datedList ?? (mainRegions.length === 0 && !tabular?.tableCount && isPortalHome(options.url)
+  const home = isPortalHome(options.url);
+  const listCandidate = datedList ?? (mainRegions.length === 0 && !tabular?.tableCount && home
     ? extractPortalHeadlines(document) : undefined);
-  const semantic = extractSemanticDom(listCandidate ? [listCandidate] : mainRegions);
-  const semanticCandidateCount = listCandidate ? 1 : mainRegions.length;
+  let semantic = extractSemanticDom(listCandidate ? [listCandidate] : mainRegions);
+  let semanticCandidateCount = listCandidate ? 1 : mainRegions.length;
+  if (home && !listCandidate && !tabular?.tableCount && semantic.textLength < 200) {
+    const feed = extractPortalStoryFeed(document);
+    if (feed) {
+      const stories = extractSemanticDom([feed]);
+      if (stories.textLength > semantic.textLength) semantic = stories;
+      semanticCandidateCount++;
+    }
+  }
   let article: ReadabilityResult;
   try {
     article = options.parseReadability

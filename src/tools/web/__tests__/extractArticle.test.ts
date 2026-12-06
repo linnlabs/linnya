@@ -63,6 +63,24 @@ describe('extractArticle 确定性正文抽取', () => {
     expect(extractArticle(html, { ...options, url: 'https://portal.example/article/1' }).text).toBe('');
   });
 
+  it.each(['article', 'div'])('首页读到同一组 %s 新闻卡的标题和摘要，普通文章仍保留正文', tag => {
+    const title = (id: number) => `本周第 ${id} 条研究简报发布了最新进展`;
+    const summary = '本期介绍研究团队的最新成果和未来一年的工作计划。';
+    const card = (id: number) => tag === 'article'
+      ? `<article><a href="/posts/${id}"><h3>${title(id)}</h3><p>${summary}</p></a><a href="/author">编辑</a></article>`
+      : `<div><a href="/topic">话题</a><p><a href="/posts/${id}">${title(id)}</a></p><a href="/posts/${id}">${summary}</a><a href="/author">编辑</a></div>`;
+    const feed = `<section>${[1, 2, 3, 3, 4, 5, 6].map(card).join('')}</section>`;
+    const options = { url: 'https://news.example/', parseReadability: () => null };
+    const { text } = extractArticle(`<body>${feed}<aside>${feed}</aside></body>`, options);
+    expect(text.match(/https:\/\/news.example\/posts\//g)).toHaveLength(6);
+    expect(text).toContain(title(1));
+    expect(text).toContain(title(6));
+    expect(text).toContain(summary);
+    expect(text).not.toMatch(/编辑|话题/);
+    const article = `<article><h1>专栏正文</h1><p>${'这里是文章段落。'.repeat(50)}</p></article>`;
+    expect(extractArticle(article + feed, options).text).toContain('专栏正文');
+  });
+
   it('压缩 HTML 的段落与表格数值保留边界，空单元格不与相邻数字粘连', () => {
     const result = extractArticle('<html><head><title>Capacity report</title></head><body><main>' +
       '<p>' + 'Official capacity data and scenario assumptions. '.repeat(30) + '</p>' +

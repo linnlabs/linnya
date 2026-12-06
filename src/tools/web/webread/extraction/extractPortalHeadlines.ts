@@ -56,3 +56,58 @@ export function extractPortalHeadlines(document: Document): Element | undefined 
   }
   return count >= 2 ? columns : undefined;
 }
+
+interface Story {
+  href: string;
+  title: string;
+  summary?: string;
+}
+
+function readStory(card: Element): Story | undefined {
+  const links = card.querySelectorAll('a[href]');
+  let previous: Story | undefined;
+  let story: Story | undefined;
+  for (const link of links) {
+    const href = link.getAttribute('href');
+    const text = label(link);
+    if (!href || !text) continue;
+    if (card.tagName === 'ARTICLE') {
+      // 语义卡用一个详情链接包住标题和可选摘要；其余作者、标签链接不是标题。
+      const [title, ...rest] = Array.from(link.querySelectorAll('h1,h2,h3,h4,p'), label).filter(Boolean);
+      if (title) return { href, title, summary: rest.join(' ') };
+    } else if (previous?.href === href && previous.title !== text) {
+      // 普通卡用同址的两个链接表示标题和摘要；出现另一组同址链接说明已跨报道。
+      if (story && story.href !== href) return undefined;
+      story ??= { ...previous, summary: text };
+    }
+    previous = { href, title: text };
+  }
+  return story;
+}
+
+/** 首页可能把每篇报道都标作 article，也可能全用 div。只还原同一父节点下的一组并列报道。 */
+export function extractPortalStoryFeed(document: Document): Element | undefined {
+  let best = new Map<string, Story>();
+  for (const group of document.querySelectorAll('body, main, section, div')) {
+    if (group.childElementCount < 3 || group.closest('article, header, [role="banner"], [role="dialog"], [aria-modal="true"]')) continue;
+    const cards = [...group.children].filter(child => child.matches('article, div'));
+    if (cards.length < 3) continue;
+    const entries = new Map<string, Story>();
+    for (const card of cards) {
+      // 包含内部卡片集合的外层栏目不能作为一张卡读走它的第一条报道。
+      if (card.querySelector('article')) continue;
+      const story = readStory(card);
+      if (story && !entries.has(story.href)) entries.set(story.href, story);
+    }
+    if (entries.size >= 3 && entries.size * 2 >= cards.length && entries.size > best.size) best = entries;
+  }
+  if (!best.size) return undefined;
+  const list = document.createElement('ul');
+  for (const story of best.values()) {
+    const item = document.createElement('li');
+    item.appendChild(headlineLink(document, story.href, story.title));
+    if (story.summary) item.append(` ${story.summary}`);
+    list.appendChild(item);
+  }
+  return list;
+}
