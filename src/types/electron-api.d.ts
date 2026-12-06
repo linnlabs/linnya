@@ -124,6 +124,9 @@ declare global {
       'document-preview:read-image': (
         request: import('@app/schemas').DocumentPreviewImageRequest
       ) => Promise<unknown>;
+      'markdown-images:resolve-files': (
+        request: import('@app/schemas').MarkdownImageFilesRequest
+      ) => Promise<unknown>;
       'document-history:list': (request: { documentId: string }) => Promise<unknown>;
       'document-history:restore': (
         request: import('@app/schemas').DocumentVersionRestoreRequest

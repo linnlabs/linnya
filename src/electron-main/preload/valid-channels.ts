@@ -113,6 +113,7 @@ const WORKSPACE_CHANNELS = [
   'document-preview:types',
   'document-preview:read',
   'document-preview:read-image',
+  'markdown-images:resolve-files',
   'document-references:deletion-preview',
   'document-references:search',
   'document-references:resolve',

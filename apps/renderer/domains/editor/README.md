@@ -15,6 +15,7 @@
 - 后端 Markdown 文档领域：[Markdown domain](../../../../src/domains/markdown/README.md)
 - 文档打开、刷新、保存与并发：[document-session](./features/document-session/README.md)
 - Markdown PDF 内容投影：[document-export](./features/document-export/README.md)
+- 复制给外部应用的文字与“查看 Markdown 原文”：[external-markdown](./features/external-markdown/README.md)
 - Revision / Pending 性能链路：[Revision](./features/Revision/README.md)
 - Provider outbound 开发调试面：[ProviderOutboundDebug](./features/ProviderOutboundDebug/README.md)
 

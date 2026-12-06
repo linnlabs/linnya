@@ -8,7 +8,7 @@
  * - 提供统一的菜单操作接口
  */
 
-import { reactive, readonly } from 'vue';
+import { markRaw, reactive, readonly } from 'vue';
 import type { MenuState, BlockMenuContext, MenuItem } from './types';
 import { getMergedMenuItems } from './registry';
 
@@ -111,7 +111,10 @@ class BlockActionMenuService {
 
     // 更新状态
     state.isOpen = true;
-    state.context = context;
+    // 上下文里是编辑器实例和 ProseMirror 节点，不能被深层代理：动作拿到代理节点后，
+    // Fragment / Slice 等内部计算会读错成员（例如 node.withText 不是函数）。
+    // 菜单只在整体替换上下文时需要更新，不依赖它内部字段的响应式。
+    state.context = markRaw(context);
     state.anchorElement = anchorElement;
     state.items = items;
 

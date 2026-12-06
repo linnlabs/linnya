@@ -6,6 +6,7 @@
 @import '../../features/FindReplace/ui/styles/findReplace.css';
 @import './slash-menu/SlashMenuView.css';
 @import './block-action-menu/BlockActionMenu.css';
+@import '../../features/external-markdown/ui/markdownSourceDialog.css';
 @import './outline/OutlineSidebar.css';
 @import './outline/OutlineItem.css';
 @import './outline/OutlineToggleButton.css';

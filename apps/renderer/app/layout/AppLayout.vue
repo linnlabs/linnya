@@ -102,6 +102,8 @@
     
     <!-- 块操作菜单 -->
     <BlockActionMenu />
+    <!-- 块菜单“查看 Markdown 原文” -->
+    <MarkdownSourceDialog />
   </div>
 </template>
 
@@ -121,6 +123,7 @@ const OutlineSidebar = defineAsyncComponent(() => import('@/domains/editor/featu
 const OutlineToggleButton = defineAsyncComponent(() => import('@/domains/editor/features/outline/OutlineToggleButton.vue'));
 const LatexInputPanel = defineAsyncComponent(() => import('@/domains/editor/blocks/LatexBlock/ui/LatexInputPanel.vue'));
 const BlockActionMenu = defineAsyncComponent(() => import('@/domains/editor/features/blockActionMenu/ui/BlockActionMenu.vue'));
+const MarkdownSourceDialog = defineAsyncComponent(() => import('@/domains/editor/features/external-markdown/ui/MarkdownSourceDialog.vue'));
 
 // 共享组件
 import { GlobalNotificationBar } from '@/app/notification';

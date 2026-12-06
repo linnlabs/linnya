@@ -16,6 +16,7 @@ import {
   CommentAddIcon,
   ConvertIcon,
   DeleteIcon,
+  DocumentTextIcon,
   DuplicateIcon,
   FormatPainterIcon,
   HeadingIcon,
@@ -33,6 +34,7 @@ import { PositionUtils } from '../../../extensions/position/PositionUtils';
 import { positionTextSelectionWithHandshake } from '../../RenderVirtualization';
 import { resolveCurrentEditorMessage } from '../../../functions/resolveCurrentEditorMessage';
 import { generateBlockId } from '../../../../../shared/utils/idUtils';
+import { openMarkdownSourceDialog } from '../../external-markdown';
 
 /**
  * 用于安全访问批注创建能力的类型声明（避免 any 断言）
@@ -635,6 +637,17 @@ export const commonProvider: BlockMenuProvider = {
         shortcut: isMacOS ? 'Delete' : 'Delete',
         action: deleteBlock,
         variant: 'danger',
+      },
+      {
+        id: 'separator-source',
+        type: 'separator',
+        label: '',
+      },
+      {
+        id: 'view-markdown-source',
+        label: editorMessage('editor.blockMenu.viewMarkdownSource'),
+        iconComponent: DocumentTextIcon,
+        action: (menuCtx) => openMarkdownSourceDialog(menuCtx.editor, menuCtx.rootBlockPos, menuCtx.rootBlockNode),
       },
       {
         id: 'separator-1',

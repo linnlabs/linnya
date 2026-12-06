@@ -101,6 +101,10 @@ Teleport 到该视口后以局部绝对定位居中。不能再使用整个窗�
 
 本地删除块也先属于草稿。其 Pending 随正文保存，由后端 orphan cleaner 在同一事务中清理；UI 的删除事件没有直接删除 Pending 的权限。
 
+## 复制时的“接受后”内容
+
+复制给外部应用和 Linnya 内部粘贴都按“接受全部待审修订后”的内容：修订标记离开本文档就没有对应的待审记录。`runtime.ts` 的 `readAcceptedRoots` 按投影账本剥离选区里的根块（删去删除的字、保留新增的字），整块待删的块不带，表格“旧表加新表”的对照旧表不带；只有整张表都在选区里才按行列账本去掉删除的行列。不成整篇的选区（表格单元格选区）用 `acceptRevisionMarksInSlice` 只剥行内标记。两者只读修订状态，不改文档；不放进 `transformCopied`，因为拖动文字也走那个钩子。使用方见 `features/external-markdown/README.md`。
+
 ## 调试入口
 
 `orchestration/devRevisionTest.ts` 提供开发期种子与诊断。种子先通过文档会话保存正文，再写入数据库 Pending；`inject` 通过正式刷新安装完整快照，`clear` 通过正式拒绝事务清理。`seed` 保留仅准备数据库数据的压测用途。调试代码也不能直接覆盖修订缓存、清除标记或另行保存正文。Renderer 只保留正式提交与开发期批量种子通道；旧的单块写入、单块清理和全文清理 IPC 已移除。
