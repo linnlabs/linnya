@@ -10,7 +10,9 @@
 
 拖动（不含改尺寸）中的卡由 `CanvasCardPreview.lift` 提到各自层的最上面（多选保持彼此原有上下关系，分区仍整体在卡片之下）：`CanvasSceneElements.reorder` 同时换绘制次序与空间投影的遮挡次序，被拖的卡整张露出、命中也先落到它，拖进分区时不会压在成员卡下面。只在提层集合变化（手势开始）和松手/取消时各重排一次，不改卡片的 `order` 数据，期间新快照安装照样保持提层。`readDraggedIds` 把这组卡交给页面：拖动中收起选中浮条与卡边“+”，审阅标记按显示位置跟随。`orderViews` 跳过已在正确位置的子节点：Pixi 的 `setChildIndex` 每次都线性查找下标，逐个调用会让整代重排变成平方级。
 
-实时相机、尺寸、主题及 render 下界通过构造时绑定一次的窄读取端口提供，不为每卡/每帧创建上下文对象或复制场景。场景投影仍发生在原输入/任务阶段；标记的纯绘制闭包只执行 Pixi render 与计数。显式出图在身份牌准备完成后读取尺寸/主题，保留上下文世代的前后校验；销毁仍在下一 task 完整释放 Application 和背景纹理，避免原生 paint 微任务中的 context-loss 崩溃。
+实时相机、尺寸、主题及 render 下界通过构造时绑定一次的窄读取端口提供，不为每卡/每帧创建上下文对象或复制场景。场景投影仍发生在原输入/任务阶段；标记的纯绘制闭包只执行 Pixi render 与计数。显式出图在身份牌准备完成后读取尺寸/主题，保留上下文世代的前后校验；销毁在下一 task 才释放背景纹理并交还 Application，避免原生 paint 微任务中的 context-loss 崩溃。
+
+交还的 Application 由 `parkedCanvasApplication` 停放一个，下一次创建 kernel 直接接上，不再新建 WebGL 上下文、编译着色器：复杂画布切回时主线程冻结从 94–110 ms 降为 0，会话里第一次打开约 200 ms 的冻结只能靠首次新建承担。停放时释放场景子节点、去掉元素上上一张画布留下的属性，绘图缓冲缩到 1×1，常驻约 25–30 MB GPU 进程内存（全尺寸约 220 MB）。已有停放的（同时开着历史预览等第二个画布）或上下文已丢失的直接销毁；停放期间上下文被系统收回的，取用时销毁再新建。创建入口先同步询问 GPU 绘制方式再恢复尺寸：恢复尺寸后再问，就要等 GPU 进程把缓冲重新分配完（实测约 30 ms）。隐藏出图窗口是另一个页面，有自己的停放槽。
 
 `setElements(elements,{animateIds,batch})` 安装已提交或由调用方明确管理的场景投影；调用方根据正式提交来源选择动画ID，kernel不识别Agent。`setSelection` 只更新选择。`worldToScreen` / `screenToWorld` 是 DOM 编辑表面定位的共同坐标真源。Pointer 意图由 `onIntent` 发给 feature，最终移动在松手时产生；保存、冲突校验、撤销和组合多选移动由调用方负责。
 
@@ -96,7 +98,7 @@ body的`firstPresented`只表示当前正文键已有新像素在非零透明度
 
 授权文档标题按目标差量更新身份牌；内容相同的元数据通知不启动新draw。标题不参与地图优先序，但宽度影响碰撞；本轮已读取宽度的候选（含实际碰撞后被隐藏者）改名时重排，长标题改短后可以重新露出。anchor几何快拒绝的候选不依赖自身宽度，离屏候选也不使每条元数据触发整图重排；依赖集合随投影重建或空候选清除，`hasLabel`仍只代表真已绘制，以保留删除退休语义。thumbnail偏好只改变相应卡片正文/身份牌可见性和标题候选，不改变几何或遮挡，不重新扫描空间投影。退回身份牌仍重新选择代表标签，之后相机改变会按最新候选排版。
 
-初始化对1×1独立RenderTexture执行一次真实`no-batch`Graphics绘制，提前完成首次Graphics程序绑定；这部分成本进入开图耗时，不计主画布renders或正文receipt。临时Graphics/目标在成功和失败时均释放，保留共享白纹理。[Pixi prepare](https://github.com/pixijs/pixijs/blob/v8.22.0/src/prepare/PrepareUpload.ts#L71)仅上传几何/纹理，实际程序绑定发生在[Graphics adaptor](https://github.com/pixijs/pixijs/blob/v8.22.0/src/scene/graphics/gl/GlGraphicsAdaptor.ts#L81)；单小矩形默认batch不能代替这条路径。
+初始化对1×1独立RenderTexture执行一次真实`no-batch`Graphics绘制，提前完成首次Graphics程序绑定；这部分成本进入开图耗时，不计主画布renders或正文receipt。临时Graphics/目标在成功和失败时均释放，保留共享白纹理。[Pixi prepare](https://github.com/pixijs/pixijs/blob/v8.22.0/src/prepare/PrepareUpload.ts#L71)仅上传几何/纹理，实际程序绑定发生在[Graphics adaptor](https://github.com/pixijs/pixijs/blob/v8.22.0/src/scene/graphics/gl/GlGraphicsAdaptor.ts#L81)；单小矩形默认batch不能代替这条路径。预热只对新建的 Application 做；接上停放的应用时这些程序已在上一张画布上绑定过，不再预热。
 
 同次离屏绘制包含近景连线使用的AlphaFilter合成程序；只预热Graphics会把首次阻塞留在filter程序。临时filter单独destroy但不销毁共享program，成功和异常路径均释放，不修改实际连线滤镜或透明度。
 

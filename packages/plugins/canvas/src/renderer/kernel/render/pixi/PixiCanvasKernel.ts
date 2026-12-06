@@ -36,7 +36,6 @@ import { installCanvasInteraction } from '../../interaction/installCanvasInterac
 import { CanvasMapLabels } from './CanvasMapLabels';
 import { CanvasLines } from './CanvasLines';
 import { CanvasSpatialProjection } from '../../geometry/CanvasSpatialProjection';
-import { readCanvasGpuMode } from './readCanvasGpuMode';
 import type { CanvasBitmapCache } from './CanvasBitmapCache';
 import { CanvasSceneMotion } from './CanvasSceneMotion';
 import { CanvasSceneElements } from './CanvasSceneElements';
@@ -53,6 +52,7 @@ import {
   readCanvasKernelStats,
 } from './readCanvasKernelStats';
 import * as sectionScene from './canvasSectionScene';
+import { parkCanvasApplication } from './parkedCanvasApplication';
 
 export class PixiCanvasKernel implements CanvasKernel {
   readonly canvas: HTMLCanvasElement;
@@ -110,11 +110,15 @@ export class PixiCanvasKernel implements CanvasKernel {
   private width: number;
   private height: number;
 
-  /** `size` 是显示尺寸与初始化时实际分配的缓冲宽度（见 createPixiCanvasKernel）。 */
+  /**
+   * `size` 是显示尺寸与初始化时实际分配的缓冲宽度，`gpu` 是创建入口已读好的绘制方式（见 createPixiCanvasKernel）：
+   * 构造时不再同步询问 GPU，复用的应用此刻缓冲正在重新分配，问一次就要等它。
+   */
   constructor(
     private readonly app: Application,
     options: CanvasKernelOptions,
-    size: { readonly width: number; readonly height: number; readonly bufferWidth: number }
+    size: { readonly width: number; readonly height: number; readonly bufferWidth: number },
+    gpu: { readonly software: boolean }
   ) {
     const { width, height, bufferWidth } = size;
     this.width = width;
@@ -125,7 +129,7 @@ export class PixiCanvasKernel implements CanvasKernel {
     // 命中由空间索引和原生DOM事件负责，Pixi只绘制，避免第二套隐式全树扫描。
     app.stage.eventMode = 'none';
     this.capture = options.renderingMode === 'capture';
-    this.software = readCanvasGpuMode(app.renderer).software;
+    this.software = gpu.software;
     this.reduced = this.software && options.renderingMode !== 'capture';
     this.notify = options.onIntent;
     if (this.reduced) app.renderer.resize(Math.max(1, width), Math.max(1, height), 1);
@@ -612,8 +616,10 @@ export class PixiCanvasKernel implements CanvasKernel {
       destroyables: [this.identities, this.mapLabels, this.lines, this.preview],
       collections: [this.views, this.retiringViews, this.retiringLabels, this.cards],
     });
+    // 下一个 task 再交还：原生 paint 微任务里释放上下文会触发 context-loss 崩溃。
+    // 交还后应用停放待下一张画布复用，已有停放的或上下文已丢失时才销毁（见 parkedCanvasApplication）。
     setTimeout(() => {
-      this.app.destroy({ removeView: true }, { children: true, texture: false });
+      parkCanvasApplication(this.app);
       this.presentation.destroyBackgrounds();
     }, 0);
   }
