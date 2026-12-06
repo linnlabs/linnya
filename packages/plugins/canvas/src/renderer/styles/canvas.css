@@ -344,8 +344,9 @@
   min-width: 0;
   max-width: 100%;
 }
-.canvas-agent-review-bar {
-  gap: var(--space-0-5);
+/* 审阅条外壳是 CommandBar；摘要组可收窄，摘要文字才能在窄画布里省略。 */
+.canvas-agent-review-lead {
+  min-width: 0;
 }
 .canvas-agent-review-summary {
   display: inline-flex;
@@ -394,13 +395,6 @@
 .canvas-agent-status-icon {
   width: 14px;
   height: 14px;
-}
-.canvas-agent-review-divider {
-  flex-shrink: 0;
-  width: var(--border-width-hairline);
-  height: var(--space-4);
-  margin: 0 var(--space-1);
-  background: var(--color-border-light);
 }
 .canvas-review-position {
   min-width: 4ch;
