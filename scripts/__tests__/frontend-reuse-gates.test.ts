@@ -423,12 +423,20 @@ describe('frontend shared-component reuse gates', () => {
       ],
       {
         cwd: repositoryRoot,
-        input: 'body:has(.slide-item) { color: var(--color-text-primary); }\n',
+        input: [
+          'body:has(.slide-item) { color: var(--color-text-primary); }',
+          // 插件抄一份命令条表面：曾让画布右下角两条工具条绕过 CommandBar。
+          '.plugin-bar { box-shadow: var(--shadow-command-bar); }',
+          '',
+        ].join('\n'),
         encoding: 'utf8',
       },
     );
     expect(stylelintRun.status).not.toBe(0);
-    expect(`${stylelintRun.stdout}\n${stylelintRun.stderr}`).toContain('selector-disallowed-list');
+    const stylelintOutput = `${stylelintRun.stdout}\n${stylelintRun.stderr}`;
+    expect(stylelintOutput).toContain('selector-disallowed-list');
+    expect(stylelintOutput).toContain('declaration-property-value-disallowed-list');
+    expect(stylelintOutput).toContain('CommandBar');
     // 先后冷启动真实的 ESLint 与 Stylelint 两个 CLI：单独跑约 1 秒，CI 上与几百个测试文件并行时超过过默认的 5 秒。
   }, 30_000);
 
