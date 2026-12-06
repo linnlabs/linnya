@@ -5,6 +5,7 @@ import { extractSemanticDom } from './extractSemanticDom';
 import { normalizeExtractedText } from './normalizeExtractedText';
 import { READABLE_MAIN_SELECTOR } from '../render-capture/definitions/renderCaptureContract';
 import { extractDatedRegionList } from './extractDatedRegionList';
+import { extractPortalHeadlines, isPortalHome } from './extractPortalHeadlines';
 import { parseCanonicalHtmlDocument } from './parseCanonicalHtmlDocument';
 import { isExplicitlyHidden, prepareReadableDocument } from './prepareReadableDocument';
 import { renderReadableMarkdown } from './renderReadableMarkdown';
@@ -245,8 +246,10 @@ function extractArticleBaseline(
   const mainRegions = document.querySelectorAll(READABLE_MAIN_SELECTOR);
   const tabular = mainRegions.length === 0 ? extractTabularDom(document) : undefined;
   const datedList = mainRegions.length === 0 && !tabular?.tableCount ? extractDatedRegionList(document) : undefined;
-  const semantic = extractSemanticDom(datedList ? [datedList] : mainRegions);
-  const semanticCandidateCount = datedList ? 1 : mainRegions.length;
+  const listCandidate = datedList ?? (mainRegions.length === 0 && !tabular?.tableCount && isPortalHome(options.url)
+    ? extractPortalHeadlines(document) : undefined);
+  const semantic = extractSemanticDom(listCandidate ? [listCandidate] : mainRegions);
+  const semanticCandidateCount = listCandidate ? 1 : mainRegions.length;
   let article: ReadabilityResult;
   try {
     article = options.parseReadability
@@ -277,7 +280,7 @@ function extractArticleBaseline(
   // 链接地址和保留的表格标记不是正文文字，不能让它们抬高质量信号或改变主区域选择。
   const useSemanticDom = semantic.textLength > readabilityLength
     && (readabilityLength < 200
-      || (!datedList && semantic.textLength - readabilityLength >= 300
+      || (!listCandidate && semantic.textLength - readabilityLength >= 300
         && semantic.textLength >= readabilityLength * 1.35));
   const primaryText = useSemanticDom ? semantic.text : readabilityText;
   const primaryLength = useSemanticDom ? semantic.textLength : readabilityLength;
