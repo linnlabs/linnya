@@ -16,7 +16,7 @@ function decimalMagnitude(text: string): string {
 export function parseSemanticNumber(text: string): number | undefined {
   const match = DECIMAL.exec(text);
   if (!match) return undefined;
-  const decimal = match[1] ? text.replaceAll(match[1], '') : text;
+  const decimal = match[1] ? text.split(match[1]).join('') : text;
   const value = Number(decimal);
   if (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value))) return undefined;
   return decimalMagnitude(decimal) === decimalMagnitude(String(value)) ? value : undefined;
