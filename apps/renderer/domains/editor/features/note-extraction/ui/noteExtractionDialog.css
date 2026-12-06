@@ -1,0 +1,60 @@
+/* “抽成新笔记”对话框：一句说明、名称、位置、原处怎么处理，最后列出顺带的改动。 */
+.note-extraction {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.note-extraction__lead {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-primary);
+  line-height: var(--line-height-relaxed);
+}
+
+.note-extraction__notice {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+}
+
+.note-extraction__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.note-extraction__label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+}
+
+.note-extraction__keep {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.note-extraction__keep legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+}
+
+.note-extraction__impact {
+  margin: 0;
+  padding-left: var(--space-4);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-relaxed);
+}
+
+.note-extraction__error {
+  margin: 0;
+  color: var(--color-error-text);
+  font-size: var(--font-size-footnote);
+}
+
+.note-extraction__footer {
+  display: flex;
+  justify-content: flex-end;
+}

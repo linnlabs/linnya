@@ -124,6 +124,12 @@ declare global {
         projectId: string;
         documentId: string;
       }) => Promise<unknown>;
+      'markdown-block-extraction:preview': (
+        request: import('@app/schemas').MarkdownBlockExtractionRequest
+      ) => Promise<unknown>;
+      'markdown-block-extraction:extract': (
+        request: import('@app/schemas').MarkdownBlockExtractionCommit
+      ) => Promise<unknown>;
       'document-preview:types': () => Promise<unknown>;
       'document-preview:read': (
         request: import('@app/schemas').DocumentPreviewRequest

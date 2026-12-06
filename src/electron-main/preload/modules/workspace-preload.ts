@@ -48,6 +48,8 @@ export function buildWorkspacePreloadApi(ipcRenderer: IpcRenderer) {
     'document-references:occurrences': (request: { projectId: string; documentId: string }): Promise<unknown> => ipcRenderer.invoke('document-references:occurrences', request),
     'document-references:link-mention': (request: import('@app/schemas').DocumentMentionLinkRequest): Promise<unknown> => ipcRenderer.invoke('document-references:link-mention', request),
     'document-references:resolve': (request: { projectId: string; documentId: string }): Promise<unknown> => ipcRenderer.invoke('document-references:resolve', request),
+    'markdown-block-extraction:preview': (request: import('@app/schemas').MarkdownBlockExtractionRequest): Promise<unknown> => ipcRenderer.invoke('markdown-block-extraction:preview', request),
+    'markdown-block-extraction:extract': (request: import('@app/schemas').MarkdownBlockExtractionCommit): Promise<unknown> => ipcRenderer.invoke('markdown-block-extraction:extract', request),
     'document-preview:types': (): Promise<unknown> => ipcRenderer.invoke('document-preview:types'),
     'document-preview:read': (request: import('@app/schemas').DocumentPreviewRequest): Promise<unknown> => ipcRenderer.invoke('document-preview:read', request),
     'document-preview:read-image': (request: import('@app/schemas').DocumentPreviewImageRequest): Promise<unknown> => ipcRenderer.invoke('document-preview:read-image', request),

@@ -119,6 +119,8 @@ const WORKSPACE_CHANNELS = [
   'document-references:resolve',
   'document-references:backlinks',
   'document-references:occurrences',
+  'markdown-block-extraction:preview',
+  'markdown-block-extraction:extract',
   'document-references:link-mention',
   'document-history:list',
   'document-history:restore',

@@ -14,6 +14,7 @@ export {
   removePendingRootBlock,
 } from './functions/pendingRootBlockMutations';
 export { PendingRevisionApplyService } from './orchestration/pendingRevisionApplyService';
+export { isMarkdownRevisionExpectationCurrent } from './functions/assertMarkdownRevisionExpectation';
 export { importPendingMarkdownRootBlock } from './orchestration/importPendingMarkdownRootBlock';
 export type { MarkdownImporter } from './definitions/pendingRevisionApply';
 
