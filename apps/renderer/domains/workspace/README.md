@@ -16,7 +16,8 @@ apps/renderer/domains/workspace/
 │       ├── orchestration/                     # 只读概览快照加载
 │       └── ui/                                # 项目概览 Modal
 ├── definitions/
-│   └── workspaceTree.ts                       # Renderer 树节点与 VFS runtime context
+│   ├── workspaceTree.ts                       # Renderer 树节点与 VFS runtime context
+│   └── workspaceTreeDrag.ts                   # 文件树拖放类型名；条目 id 与文件夹标记按插件合同对外
 ├── shared/
 │   ├── projectRecord.ts                       # 启动加载与通知刷新共用的项目 DTO 投影
 │   ├── workspaceTreeState.ts                  # DTO 投影、协调与树查询

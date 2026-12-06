@@ -19,6 +19,8 @@ export {
 } from './controller/scrollHandshake'
 export type { ScrollToBlockOptions, ScrollToBlockResult } from './controller/scrollHandshake'
 export { hydrateKeyboardTargetRootBlock } from './controller/keyboardPreHydration'
+export { preserveViewportDuringRelayout } from './controller/preserveViewportDuringRelayout'
+export type { ViewportRelayoutInput } from './controller/preserveViewportDuringRelayout'
 export {
   DEFAULT_VIRTUAL_ROOT_BLOCK_THRESHOLD,
   shouldEnableVirtualRootBlockRendering,

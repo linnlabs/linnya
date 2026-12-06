@@ -107,31 +107,35 @@ export function createPipeCommandTextSink(
     stdout: createStream(),
     stderr: createStream(),
   };
-  const pending: PendingStableText[] = [];
+  const pending: Array<PendingStableText | undefined> = [];
+  let pendingHead = 0;
   let pendingEvents = 0;
   let pendingCharacters = 0;
   let pumpRunning = false;
   let settlementStarted = false;
   let projectionFailed = false;
   let lastSafeSnapshot: PipeCommandTextProjectionSnapshot = projection.snapshot();
+  let safeSnapshotDirty = false;
   let settlementPromise: Promise<PipeCommandTextSettlement> | undefined;
   let idleWaiters: Array<() => void> = [];
 
   function wakeIdleWaiters(): void {
-    if (pumpRunning || pending.length > 0) return;
+    if (pumpRunning || pendingHead < pending.length) return;
     const waiters = idleWaiters;
     idleWaiters = [];
     for (const resolve of waiters) resolve();
   }
 
   function waitForIdle(): Promise<void> {
-    if (!pumpRunning && pending.length === 0) return Promise.resolve();
+    if (!pumpRunning && pendingHead === pending.length) return Promise.resolve();
     return new Promise(resolve => idleWaiters.push(resolve));
   }
 
   function dropQueuedChannel(channel: CommandPipeOutputChannel): void {
     let writeIndex = 0;
-    for (const item of pending) {
+    for (let readIndex = pendingHead; readIndex < pending.length; readIndex += 1) {
+      const item = pending[readIndex];
+      if (!item) continue;
       if (item.channel === channel) {
         pendingEvents -= 1;
         pendingCharacters -= item.text.length;
@@ -142,6 +146,7 @@ export function createPipeCommandTextSink(
       writeIndex += 1;
     }
     pending.length = writeIndex;
+    pendingHead = 0;
   }
 
   async function abortWriter(stream: MutableTextStreamPersistence): Promise<void> {
@@ -183,9 +188,19 @@ export function createPipeCommandTextSink(
     if (pumpRunning) return;
     pumpRunning = true;
     try {
-      while (pending.length > 0) {
-        const item = pending.shift();
-        if (!item) break;
+      while (pendingHead < pending.length) {
+        const item = pending[pendingHead];
+        pending[pendingHead] = undefined;
+        pendingHead += 1;
+        if (pendingHead === pending.length) {
+          pending.length = 0;
+          pendingHead = 0;
+        } else if (pendingHead >= 64 && pendingHead * 2 >= pending.length) {
+          pending.copyWithin(0, pendingHead);
+          pending.length -= pendingHead;
+          pendingHead = 0;
+        }
+        if (!item) continue;
         try {
           const stream = streams[item.channel];
           if (stream.failureCode) {
@@ -208,7 +223,7 @@ export function createPipeCommandTextSink(
     } finally {
       pumpRunning = false;
       wakeIdleWaiters();
-      if (pending.length > 0) void pump();
+      if (pendingHead < pending.length) void pump();
     }
   }
 
@@ -356,6 +371,14 @@ export function createPipeCommandTextSink(
           }),
         });
       } catch {
+        if (safeSnapshotDirty) {
+          try {
+            lastSafeSnapshot = projection.snapshot();
+          } catch {
+            safeSnapshotDirty = false;
+          }
+          safeSnapshotDirty = false;
+        }
         projectionFailed = true;
         observation.markProjectionFailed();
         finalization = Object.freeze({
@@ -387,16 +410,35 @@ export function createPipeCommandTextSink(
       if (projectionFailed) return;
       try {
         const delta = projection.write(channel, bytes);
-        const snapshot = projection.snapshot();
-        observation.accept({
-          channel,
-          stableText: delta.stableText,
-          currentLogicalLines: snapshot.currentLogicalLines,
-        });
-        offerStableText(channel, delta.stableText);
-        lastSafeSnapshot = snapshot;
+        if (projection.snapshotCurrentLogicalLines) {
+          observation.accept({
+            channel,
+            stableText: delta.stableText,
+            currentLogicalLines: projection.snapshotCurrentLogicalLines(),
+          });
+          offerStableText(channel, delta.stableText);
+          safeSnapshotDirty = true;
+        } else {
+          const snapshot = projection.snapshot();
+          observation.accept({
+            channel,
+            stableText: delta.stableText,
+            currentLogicalLines: snapshot.currentLogicalLines,
+          });
+          offerStableText(channel, delta.stableText);
+          lastSafeSnapshot = snapshot;
+          safeSnapshotDirty = false;
+        }
       } catch {
         // 文本只是 raw byte 的派生投影；投影 bug 必须熔断文本层，不能停止 pipe drain 或改命令终因。
+        if (safeSnapshotDirty) {
+          try {
+            lastSafeSnapshot = projection.snapshot();
+          } catch {
+            safeSnapshotDirty = false;
+          }
+          safeSnapshotDirty = false;
+        }
         projectionFailed = true;
         observation.markProjectionFailed();
       }
@@ -405,6 +447,7 @@ export function createPipeCommandTextSink(
       if (projectionFailed) return lastSafeSnapshot;
       try {
         lastSafeSnapshot = projection.snapshot();
+        safeSnapshotDirty = false;
       } catch {
         projectionFailed = true;
       }

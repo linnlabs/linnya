@@ -22,7 +22,12 @@ const wasmReadyPromise = (async () => {
 
     // 再次进行健全性检查和测试
     if (typeof actualParseFunction === 'function' && typeof StreamingParser === 'function') {
-      new StreamingParser(); // 测试构造函数是否可用
+      const probe = new StreamingParser(); // 测试构造函数是否可用
+      try {
+        // 立刻释放探测实例，避免遗留 WASM 线性内存
+      } finally {
+        probe.free?.();
+      }
       wasmApi = {
         parse: actualParseFunction,
         StreamingParser
@@ -104,13 +109,17 @@ export async function parseMarkdownToBlocksByStreaming(markdownText) {
   }
 
   const parser = new api.StreamingParser();
-  // wasm-bindgen 导出的函数可能是同步返回值，但 await 对同步值也安全
-  const chunkEvents = await parser.process_chunk(markdownText);
-  const finalEvents = await parser.finalize_parsing();
+  try {
+    // wasm-bindgen 导出的函数可能是同步返回值，但 await 对同步值也安全
+    const chunkEvents = await parser.process_chunk(markdownText);
+    const finalEvents = await parser.finalize_parsing();
 
-  const a = Array.isArray(chunkEvents) ? chunkEvents : [];
-  const b = Array.isArray(finalEvents) ? finalEvents : [];
-  return [...a, ...b];
+    const a = Array.isArray(chunkEvents) ? chunkEvents : [];
+    const b = Array.isArray(finalEvents) ? finalEvents : [];
+    return [...a, ...b];
+  } finally {
+    parser.free?.();
+  }
 }
 
 /**
@@ -128,9 +137,17 @@ export async function initializeNewStreamingParser() {
     throw new Error("WASM StreamingParser constructor is critically unavailable.");
   }
   try {
+    const previousParser = activeStreamingParser;
+    const previousQueue = streamingProcessingQueue;
     activeStreamingParser = new api.StreamingParser();
     // +++ 重置序列化队列 +++
-    streamingProcessingQueue = Promise.resolve(); 
+    streamingProcessingQueue = Promise.resolve();
+    if (previousParser) {
+      // 等待旧实例在队列中尚未结束的调用完成后再释放，避免 use-after-free 与 WASM 内存泄漏。
+      void previousQueue.finally(() => {
+        previousParser.free?.();
+      });
+    }
     console.log("[MarkdownService] New WASM StreamingParser instance created and activated. Queue reset.");
     return activeStreamingParser;
   } catch (error) {
@@ -198,6 +215,8 @@ export async function finalizeStreamingParsing() {
     } catch (error) {
       console.error('[MarkdownService] Error calling WASM StreamingParser finalize_parsing in queue:', error);
       throw new Error(`WASM finalize_parsing failed in queue: ${error.message || error}`);
+    } finally {
+      parserInstanceToFinalize.free?.();
     }
   });
   // 更新队列，但不吞掉 finalize 的错误，因为 finalize 通常是最后的操作

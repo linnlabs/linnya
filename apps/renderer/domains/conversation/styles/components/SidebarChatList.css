@@ -143,20 +143,6 @@
   z-index: 1300;
 }
 
-.sidebar-chat-menu-fade-enter-active,
-.sidebar-chat-menu-fade-leave-active {
-  transition: opacity var(--duration-short) var(--ease-standard), transform var(--duration-short) var(--ease-standard);
-}
-
-.sidebar-chat-menu-fade-enter-from {
-  opacity: 0;
-  transform: translateY(-8px);
-}
-
-.sidebar-chat-menu-fade-leave-to {
-  opacity: 0;
-  transform: translateY(-4px);
-}
 
 .sidebar-chat-list.sidebar-chat-list--dropdown .chat-list-title {
   font-size: var(--font-size-prose);

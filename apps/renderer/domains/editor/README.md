@@ -15,6 +15,8 @@
 - 后端 Markdown 文档领域：[Markdown domain](../../../../src/domains/markdown/README.md)
 - 文档打开、刷新、保存与并发：[document-session](./features/document-session/README.md)
 - Markdown PDF 内容投影：[document-export](./features/document-export/README.md)
+- 复制给外部应用的文字与“查看 Markdown 原文”：[external-markdown](./features/external-markdown/README.md)
+- 块菜单“抽成新笔记”：[note-extraction](./features/note-extraction/README.md)
 - Revision / Pending 性能链路：[Revision](./features/Revision/README.md)
 - Provider outbound 开发调试面：[ProviderOutboundDebug](./features/ProviderOutboundDebug/README.md)
 
@@ -293,6 +295,7 @@ const lowlight = getLowlight()
 - 小文档使用 `editor.chain().focus().setTextSelection(...).run()` 合并为一次 dispatch。
 - 当文档 `rootBlock >= 1500` 或运行时处于 RootBlock Shell 模式时跳过聚焦，只完成 editorReady 性能标记。
 - 设计原因：超长文档首开时，自动 focus 不是必要体验，却会在 ProseMirror / Tiptap 状态刚切换完成后制造额外 selection transaction。
+- 打开流程已经把视口和光标放到明确位置时（回到看过的文档恢复阅读位置、点小节引用跳到目标），调用 `keepPlacedSelectionOnInitialFocus(editor)` 标记编辑器；之后到期的首开聚焦只交还焦点，不挪光标、不滚动。用标记而不是取消定时器，是因为两者先后不固定：首开聚焦先到时照常放光标，随后的恢复或跳转会覆盖它。TS 调用方的类型来自同目录的 `initialFocusPolicy.d.ts`，新增导出要同步。
 
 #### 超长文档渲染性能方案
 
@@ -614,6 +617,8 @@ AppLayout
 默认正文采用 16px、1.7 行高与 704px 最大版心；标题采用 32/24/20/18/16/16px，
 通过字重与章节留白区分层级。字体沿用 Renderer UI 的系统字体栈，字距保持自然。
 代码与表格继续拥有独立的内容密度，不随正文行高一起放大。
+用户可在文档“⋯”菜单的“阅读排版”里调字号（14–20 五档）和正文字体（无衬线 / 宋体），正文、标题、段距与版心同比缩放；
+这组按缩放计算的 token 在 `:root` 与文档视图根节点 `.editor-reading-scope` 上各声明一遍，规则见 [reading-typography](features/reading-typography/README.md)。
 
 块间距只有 `styles/layout/block-layout.css` 一个 owner：段落之间留出停顿，连续同类列表项更紧凑，
 标题靠近后续正文，连续标题不重复累计节前留白。文本内容块不再用上下 padding 模拟段落间距。
@@ -1069,3 +1074,5 @@ interface ExtensionDependencies {
 - Editor 模块不直接依赖其他特性模块的类型，保持模块独立性
 
 图片与图表的图下题注由 [figure-caption](features/figure-caption/README.md) 拥有共享显示与草稿交互；各 NodeView 只映射字段、校验块版本及提交属性事务。
+
+阅读字号与字体由 [reading-typography](features/reading-typography/README.md) 拥有：本机查看偏好、文档菜单浮层、⌘= / ⌘− / ⌘0，以及切换时保持阅读位置。

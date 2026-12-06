@@ -101,7 +101,7 @@ export const useModelPurposeBindingsStore = defineStore('models', () => {
   };
 }, {
   persist: {
-    paths: [
+    pick: [
       'primaryModelId',
       'primaryReasoningEffort',
       'primaryReasoningEffortsByModelId',

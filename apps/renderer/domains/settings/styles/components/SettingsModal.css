@@ -10,8 +10,11 @@
   justify-content: center;
   box-sizing: border-box;
   padding: var(--space-4);
+  /*
+   * 遮罩只有暗色底，不加 backdrop-filter 毛玻璃。全窗背景模糊在应用启动后第一次打开设置时要新建模糊绘制管线，
+   * 入场动画时不时会卡一下；去掉后首开不再有这部分成本。
+   */
   background-color: color-mix(in srgb, var(--color-black) 42%, transparent);
-  backdrop-filter: blur(3px);
 }
 
 .settings-modal-overlay > .settings-modal-container {
@@ -149,25 +152,20 @@
 /* --- 滚动条 --- */
 
 /*
- * 进出场：与 renderer-ui 的 Modal 同一套动效（--modal-* token）——遮罩只淡底色和模糊，设置面板本体另走缩放。
+ * 进出场：与 renderer-ui 的 Modal 同一套动效（--modal-* token）——遮罩只淡底色，设置面板本体另走缩放。
  * 遮罩根节点必须保留一条真实的 transition：Vue 的 <Transition> 只读根节点的过渡时长来决定何时移除节点。
  */
 .settings-modal-overlay.settings-modal-fade-enter-active {
-  transition:
-    background-color var(--duration-medium) var(--ease-standard),
-    backdrop-filter var(--duration-medium) var(--ease-standard);
+  transition: background-color var(--duration-medium) var(--ease-standard);
 }
 
 .settings-modal-overlay.settings-modal-fade-leave-active {
-  transition:
-    background-color var(--duration-short) var(--ease-standard),
-    backdrop-filter var(--duration-short) var(--ease-standard);
+  transition: background-color var(--duration-short) var(--ease-standard);
 }
 
 .settings-modal-overlay.settings-modal-fade-enter-from,
 .settings-modal-overlay.settings-modal-fade-leave-to {
   background-color: transparent;
-  backdrop-filter: blur(0);
 }
 
 .settings-modal-fade-enter-active .settings-modal-container {

@@ -1,3 +1,5 @@
+import { parseSemanticNumber } from './parseSemanticNumber';
+import { isSemanticCalendarDate, semanticInstantMillis } from '../../../functions/semanticCalendar';
 import { normalizeSemanticValue } from '../../../functions/normalizeSemanticValue';
 import {
   SemanticLayerError,
@@ -14,7 +16,6 @@ const LIST_SEPARATOR = /[,，、;；]/;
 const TRUE_WORDS = new Set(['是', 'true', 'yes', 'y', '1', '✓', '√']);
 const FALSE_WORDS = new Set(['否', 'false', 'no', 'n', '0', '✗', '×']);
 const DATE = /^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?$/;
-const DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
 
 export type ConversionOutcome =
   | { readonly kind: 'converted'; readonly value: SemanticValue }
@@ -45,19 +46,15 @@ function pad(value: string): string {
 }
 
 function calendarDate(text: string): string | null {
-  const iso = /^(\d{4}-\d{2}-\d{2})T/.exec(text);
-  const match = DATE.exec(iso ? iso[1] : text);
+  const match = DATE.exec(text);
   if (!match) return null;
-  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const date = new Date(Date.UTC(year, month - 1, day));
-  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
-  return `${match[1]}-${pad(match[2])}-${pad(match[3])}`;
+  const date = `${match[1]}-${pad(match[2])}-${pad(match[3])}`;
+  return isSemanticCalendarDate(date) ? date : null;
 }
 
 /** 只有日期时补当地零点，带上那一天的时区偏移，不存没有时区的钟面时间。 */
 function localMidnight(date: string): string {
-  const [year, month, day] = date.split('-').map(Number);
-  const offsetMinutes = -new Date(year, month - 1, day).getTimezoneOffset();
+  const offsetMinutes = -new Date(`${date}T00:00:00`).getTimezoneOffset();
   const sign = offsetMinutes >= 0 ? '+' : '-';
   const absolute = Math.abs(offsetMinutes);
   return `${date}T00:00:00${sign}${pad(String(Math.floor(absolute / 60)))}:${pad(String(absolute % 60))}`;
@@ -115,9 +112,8 @@ export function convertSemanticValue(
     case 'text':
       return { kind: 'converted', value: raw };
     case 'number': {
-      const cleaned = text.replace(/[,，\s]/g, '');
-      const number = /^[-+]?(\d+(\.\d*)?|\.\d+)(e[-+]?\d+)?$/i.test(cleaned) ? Number(cleaned) : Number.NaN;
-      return Number.isFinite(number) ? { kind: 'converted', value: number } : { kind: 'failed' };
+      const number = parseSemanticNumber(text);
+      return number === undefined ? { kind: 'failed' } : { kind: 'converted', value: number };
     }
     case 'checkbox': {
       const word = text.toLowerCase();
@@ -126,11 +122,11 @@ export function convertSemanticValue(
       return { kind: 'failed' };
     }
     case 'date': {
-      const date = calendarDate(text);
+      const date = semanticInstantMillis(text) !== null ? text.slice(0, 10) : calendarDate(text);
       return date ? { kind: 'converted', value: date } : { kind: 'failed' };
     }
     case 'datetime': {
-      if (DATETIME.test(text) && Number.isFinite(Date.parse(text))) return { kind: 'converted', value: text };
+      if (semanticInstantMillis(text) !== null) return { kind: 'converted', value: text };
       const date = calendarDate(text);
       return date ? { kind: 'converted', value: localMidnight(date) } : { kind: 'failed' };
     }

@@ -6,6 +6,7 @@ export const canvasModifiedKeys: Readonly<Partial<Record<string, CanvasShortcut>
   '0': 'actual',
   '1': 'fit',
   '2': 'fit-selection',
+  '[': 'viewport-back',
   '+': 'zoom-in',
   '=': 'zoom-in',
   '-': 'zoom-out',

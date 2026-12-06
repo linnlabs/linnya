@@ -1,24 +1,3 @@
-/* pinned 模式下关闭更频繁；离开用更短的 --popup-transition-leave，避免操作后动画拖沓。 */
-.editor-citation-popover-enter-active {
-  transform-origin: top left;
-  transition: var(--popup-transition-enter);
-}
-
-.editor-citation-popover-leave-active {
-  transform-origin: top left;
-  transition: var(--popup-transition-leave);
-}
-
-.editor-citation-popover-enter-from {
-  opacity: 0;
-  transform: var(--popup-enter-down);
-}
-
-.editor-citation-popover-leave-to {
-  opacity: 0;
-  transform: var(--popup-leave);
-}
-
 .editor-citation-popover {
   position: fixed;
   z-index: var(--linnya-ui-layer-tooltip);

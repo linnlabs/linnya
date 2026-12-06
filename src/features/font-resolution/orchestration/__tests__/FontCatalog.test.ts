@@ -70,6 +70,56 @@ describe('FontCatalog', () => {
     expect(secondCatalog.findByFamily('Cached Sans')).toHaveLength(1);
   });
 
+  it('缓存命中且字体清单未变化时不重写紧凑缓存文件，删除字体时自动刷新缓存', async () => {
+    const root = createTempDir();
+    const fontA = join(root, 'A.ttf');
+    const fontB = join(root, 'B.ttf');
+    const cacheFilePath = join(root, 'font-catalog-cache.json');
+    writeFileSync(fontA, 'font-a');
+    writeFileSync(fontB, 'font-b');
+
+    const first = new FontCatalog({
+      scanRoots: [root],
+      cacheFilePath,
+      parseFontFileMetadata: (filePath) => [makeMeta({
+        family: filePath.endsWith('A.ttf') ? 'Font A' : 'Font B',
+        postscriptName: filePath.endsWith('A.ttf') ? 'FontA-Regular' : 'FontB-Regular',
+        filePath,
+      })],
+    });
+    await first.scan();
+    const rawCompact = readFileSync(cacheFilePath, 'utf8');
+    expect(rawCompact).not.toContain('\n');
+    const mtimeAfterFirst = statSync(cacheFilePath).mtimeMs;
+
+    await new Promise(resolve => setTimeout(resolve, 20));
+    const second = new FontCatalog({
+      scanRoots: [root],
+      cacheFilePath,
+      parseFontFileMetadata: () => {
+        throw new Error('should not re-parse on cache hit');
+      },
+    });
+    await second.scan();
+    expect(statSync(cacheFilePath).mtimeMs).toBe(mtimeAfterFirst);
+    expect(second.allFonts()).toHaveLength(2);
+
+    // 移除一个字体后，缓存必须重新写盘以剔除过期条目
+    const { unlinkSync } = await import('node:fs');
+    unlinkSync(fontB);
+    const third = new FontCatalog({
+      scanRoots: [root],
+      cacheFilePath,
+      parseFontFileMetadata: () => {
+        throw new Error('remaining font should still hit cache');
+      },
+    });
+    await third.scan();
+    expect(third.allFonts()).toHaveLength(1);
+    expect(third.findByFamily('Font B')).toEqual([]);
+    expect(readFileSync(cacheFilePath, 'utf8')).not.toContain('Font B');
+  });
+
   it('字体文件 mtime 或 size 变化时重新解析并更新缓存', async () => {
     const root = createTempDir();
     const fontPath = join(root, 'ChangingSans.ttf');

@@ -256,13 +256,22 @@ describe('DeckViewer document transition', () => {
     if (!trigger) throw new Error('Zoom percentage trigger missing');
     trigger.click();
     await nextTick();
-    const option = (label: string) => [...host.querySelectorAll<HTMLElement>('.stage-zoom-menu__panel [role="menuitem"]')]
-      .find(element => element.textContent?.trim() === label);
-    option('150%')?.click();
+    // 菜单移到 body，关闭后旧菜单层还要播退场（期间 inert）：只认还能交互的那一层。
+    // jsdom 不把 inert 属性反映成 HTML 特性，按祖先链上的属性判断。
+    const insideInert = (element: HTMLElement | null): boolean => element !== null && (element.inert || insideInert(element.parentElement));
+    const livePanel = () => [...document.body.querySelectorAll<HTMLElement>('.stage-zoom-menu__panel')]
+      .find(panel => !insideInert(panel)) ?? null;
+    const option = (label: string) => {
+      const found = [...livePanel()?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []]
+        .find(element => element.textContent?.trim() === label);
+      if (!found) throw new Error(`Zoom menu item ${label} missing`);
+      return found;
+    };
+    option('150%').click();
     await nextTick();
     expect(uiStore.zoomMode).toBe('manual');
     expect(uiStore.zoomLevel).toBe(1.5);
-    expect(host.querySelector('.stage-zoom-menu__panel')).toBeNull();
+    expect(livePanel()).toBeNull();
 
     // 加减按钮按 5% 步进，并在上限处禁用。
     const zoomIn = host.querySelector<HTMLButtonElement>('.stage-zoom-controls__button--in');
@@ -275,7 +284,7 @@ describe('DeckViewer document transition', () => {
 
     trigger.click();
     await nextTick();
-    option('适应窗口')?.click();
+    option('适应窗口').click();
     await nextTick();
     expect(uiStore.zoomMode).toBe('fit');
 

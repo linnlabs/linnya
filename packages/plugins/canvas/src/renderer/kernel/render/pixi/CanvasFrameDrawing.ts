@@ -1,4 +1,5 @@
 import { type Application, Rectangle } from 'pixi.js';
+import { CanvasBackingSize } from './CanvasBackingSize';
 import { CanvasIdentityAtlasCapacityError } from './CanvasIdentityAtlas';
 import type { CanvasRenderStatus } from '../../definitions/canvasKernel';
 import type { CanvasFrameDrawingOptions } from './definitions/canvasFrameDrawing';
@@ -12,6 +13,7 @@ export class CanvasFrameDrawing {
   private contextGeneration = 0;
   private identityCapacityLimited = false;
   private identityPreparationTask: ReturnType<typeof setTimeout> | null = null;
+  private readonly backing: CanvasBackingSize;
   private readonly loseContext = (event: Event) => {
     event.preventDefault();
     this.contextLost = true;
@@ -36,6 +38,13 @@ export class CanvasFrameDrawing {
     private readonly app: Application,
     private readonly options: CanvasFrameDrawingOptions
   ) {
+    const { width, height } = options.readCaptureFrame();
+    this.backing = new CanvasBackingSize(
+      app,
+      Math.max(1, width),
+      Math.max(1, height),
+      options.buffer
+    );
     app.canvas.addEventListener('webglcontextlost', this.loseContext);
     app.canvas.addEventListener('webglcontextrestored', this.restoreContext);
     queueMicrotask(() => {
@@ -43,6 +52,10 @@ export class CanvasFrameDrawing {
     });
   }
 
+  /** 改显示尺寸；绘图缓冲何时重新分配见 CanvasBackingSize。之后由调用方 drawNow。 */
+  resize(width: number, height: number, resolution: number | undefined, transient: boolean): void {
+    this.backing.fit(Math.max(1, width), Math.max(1, height), resolution, transient);
+  }
   schedule(): void {
     if (this.destroyed || this.contextLost) return;
     if (this.options.readIdentities().needsPreparation(Math.max(1, this.app.renderer.resolution))) {
@@ -76,16 +89,28 @@ export class CanvasFrameDrawing {
   /**
    * 当场出一帧。改画布像素尺寸会立刻清空绘图缓冲，若等下一帧动画回调再画，这一帧合成的就是空白，
    * 拖动窗口时整块画布一闪一闪。尺寸变化发生在 ResizeObserver 回调里，此处同步绘制仍在本帧合成之前。
-   * 身份牌尚待准备时沿用分帧准备，不在此同步排版。
+   * 身份牌尚待准备时也在这里当场准备：缓冲已经清空，没有上一帧可保留，分帧准备等于把空白交给合成。
+   * 画布变宽露出新标题时就是这种情况（收起侧栏后第一次露出的卡片）。
    */
   drawNow(): void {
     if (this.destroyed || this.contextLost) return;
+    let failure: { readonly error: unknown } | null = null;
     if (this.options.readIdentities().needsPreparation(Math.max(1, this.app.renderer.resolution))) {
-      this.schedule();
-      return;
+      if (this.identityPreparationTask !== null) {
+        clearTimeout(this.identityPreparationTask);
+        this.identityPreparationTask = null;
+      }
+      try {
+        this.prepareIdentities();
+      } catch (error) {
+        failure = { error };
+      }
     }
     if (this.scheduled) cancelAnimationFrame(this.scheduled);
+    // 准备失败也要出这一帧，清掉空白。原错误按未捕获错误上报，与分帧准备失败时的去向一致，
+    // 但不在这里抛出：调用方还在处理这次尺寸变化。
     this.renderFrame();
+    if (failure) reportError(failure.error);
   }
   private scheduleDraw(): void {
     if (this.destroyed || this.contextLost || this.scheduled) return;

@@ -23,7 +23,8 @@ export interface HeaderPaneGeometryInput {
   isWindowMaximized: boolean;
   sidebarOccupiedWidth: number;
   rightPaneWidth: number;
-  /** 设置按钮右侧更新入口的实际宽度；没有入口时为 0。 */
+  hasRecordingControl?: boolean;
+  /** 左侧按钮组右侧更新入口的实际宽度；没有入口时为 0。 */
   updateEntryWidth?: number;
 }
 
@@ -40,7 +41,7 @@ export function computeWindowsControlWidth(isMac: boolean): number {
   return WINDOWS_HEADER_CONTROLS.buttonCount * WINDOWS_HEADER_CONTROLS.buttonWidth;
 }
 
-type HeaderLeftInsetInput = Pick<HeaderPaneGeometryInput, 'isMac' | 'isWindowMaximized'>;
+type HeaderLeftInsetInput = Pick<HeaderPaneGeometryInput, 'isMac' | 'isWindowMaximized' | 'hasRecordingControl'>;
 
 function computeHeaderLeftNativeInset(input: HeaderLeftInsetInput): number {
   return input.isMac && !input.isWindowMaximized
@@ -48,12 +49,10 @@ function computeHeaderLeftNativeInset(input: HeaderLeftInsetInput): number {
     : HEADER_LEFT_NATIVE_INSET.default;
 }
 
-/** 更新入口的左边：紧跟在三个固定按钮之后，间距与按钮之间相同。 */
+/** 开发录制入口与已有按钮同宽，更新入口和主区域共同使用这条左边界。 */
 export function computeHeaderUpdateEntryStart(input: HeaderLeftInsetInput): number {
-  return (
-    computeHeaderLeftNativeInset(input)
-    + HEADER_LEFT_ACTIONS.buttonCount * (HEADER_LEFT_ACTIONS.buttonSize + HEADER_LEFT_ACTIONS.buttonGap)
-  );
+  const buttons = HEADER_LEFT_ACTIONS.buttonCount + (input.hasRecordingControl ? 1 : 0);
+  return computeHeaderLeftNativeInset(input) + buttons * (HEADER_LEFT_ACTIONS.buttonSize + HEADER_LEFT_ACTIONS.buttonGap);
 }
 
 /**
@@ -80,9 +79,7 @@ export function computeHeaderLeftChromeWidth(
 ): number {
   const updateEntryWidth = input.updateEntryWidth ?? 0;
   return (
-    computeHeaderLeftNativeInset(input)
-    + HEADER_LEFT_ACTIONS.buttonCount * HEADER_LEFT_ACTIONS.buttonSize
-    + (HEADER_LEFT_ACTIONS.buttonCount - 1) * HEADER_LEFT_ACTIONS.buttonGap
+    computeHeaderUpdateEntryStart(input) - HEADER_LEFT_ACTIONS.buttonGap
     + (updateEntryWidth > 0 ? HEADER_LEFT_ACTIONS.buttonGap + updateEntryWidth : 0)
     + HEADER_LEFT_ACTIONS.paneGap
   );

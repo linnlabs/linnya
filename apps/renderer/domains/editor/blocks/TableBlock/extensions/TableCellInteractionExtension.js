@@ -223,11 +223,15 @@ export const TableCellInteractionExtension = Extension.create({
               } else {
                 newInteractionMode = INTERACTION_MODES.EDITING;
 
-                // --- 仅在当前仍是 CellSelection 或非 EDITING 模式时，才主动设置光标 ---
+                // 这里返回 true 会截住 ProseMirror 自己按点击更新选区，所以光标一律由这里按点击坐标设。
+                // 早先在 EDITING 模式下不设，指望浏览器原生落点经 selectionchange 读回；但本次 dispatch
+                // 会先把旧选区写回页面，同一张表里点另一格时光标有时不动，接着打的字落在原来的格。
+                // 只有按住 Shift 在编辑中扩选时交给浏览器原生选区。
                 const currentSelection = view.state.selection;
-                const needsCollapse = (currentSelection instanceof CellSelection) || (pluginState && pluginState.interactionMode !== INTERACTION_MODES.EDITING);
+                const isEditing = pluginState && pluginState.interactionMode === INTERACTION_MODES.EDITING;
+                const extendsNativeSelection = event.shiftKey && isEditing && !(currentSelection instanceof CellSelection);
 
-                if (needsCollapse) {
+                if (!extendsNativeSelection) {
                   const cellNode = view.state.doc.nodeAt(resolvedCellStartPos);
                   if (cellNode) {
                     const contentStartPos = resolvedCellStartPos + 1; // 单元格内容起点

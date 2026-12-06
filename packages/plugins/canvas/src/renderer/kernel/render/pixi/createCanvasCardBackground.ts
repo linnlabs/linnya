@@ -7,15 +7,18 @@ import { CANVAS_CARD_CORNER_RADIUS, CANVAS_CARD_PAPER_INSET } from '../../geomet
  * 因此生成多级缩略图：缩小时取预先平均过的层级，四条边一样淡但都在。
  */
 const DENSITY = 4;
-/** 纸面贴图边长与九宫格切片（世界坐标）；切片覆盖纸面内缩与圆角。 */
-const BACKGROUND_SIDE = 32;
-export const CANVAS_CARD_BACKGROUND_SLICE = 8;
+/** 纸面贴图边长与九宫格切片（世界坐标）；切片覆盖纸面内缩与 8px 圆角。 */
+const BACKGROUND_SIDE = 40;
+export const CANVAS_CARD_BACKGROUND_SLICE = 12;
+/** 分区圆角与发丝描边切片。 */
+const SECTION_RADIUS = 12;
+export const CANVAS_SECTION_BACKGROUND_SLICE = 14;
 /**
  * 卡片材质的投影单独一张九宫格贴图：不随卡片颜色染色，也不改变纸面切片。
  * BLEED 是投影超出卡片几何矩形的距离；SLICE 覆盖投影在角上的全部弧度，长边上投影截面处处相同。
  */
-export const CANVAS_CARD_SHADOW_BLEED = 12;
-export const CANVAS_CARD_SHADOW_SLICE = 52;
+export const CANVAS_CARD_SHADOW_BLEED = 14;
+export const CANVAS_CARD_SHADOW_SLICE = 54;
 const SHADOW_SIDE = CANVAS_CARD_SHADOW_SLICE * 2 + 8;
 
 function drawTexture(side: number, draw: (context: CanvasRenderingContext2D) => void): Texture {
@@ -33,31 +36,33 @@ function drawTexture(side: number, draw: (context: CanvasRenderingContext2D) => 
 export function createCanvasCardBackground(material: 'paper' | 'card'): Texture {
   return drawTexture(BACKGROUND_SIDE, context => {
     context.fillStyle = '#fff';
-    if (material === 'paper') {
-      context.shadowBlur = 3 * DENSITY;
-      context.shadowOffsetY = 1 * DENSITY;
-      context.shadowColor = '#0004';
-    }
     const inset = CANVAS_CARD_PAPER_INSET,
       side = BACKGROUND_SIDE - inset * 2;
     context.beginPath();
     context.roundRect(inset, inset, side, side, CANVAS_CARD_CORNER_RADIUS[material]);
     context.fill();
-    if (material === 'card') {
-      context.strokeStyle = '#c2c2c2';
-      context.lineWidth = 0.5;
-      context.stroke();
-    }
+  });
+}
+
+/** 独立于纸色的发丝边框贴图：直角与圆角共用同一发丝质感，仅四角曲率不同。 */
+export function createCanvasCardBorder(material: 'paper' | 'card', dark: boolean): Texture {
+  return drawTexture(BACKGROUND_SIDE, context => {
+    const inset = CANVAS_CARD_PAPER_INSET + 0.375,
+      side = BACKGROUND_SIDE - inset * 2;
+    context.strokeStyle = dark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(15, 23, 42, 0.085)';
+    context.lineWidth = 0.75;
+    context.beginPath();
+    context.roundRect(inset, inset, side, side, CANVAS_CARD_CORNER_RADIUS[material]);
+    context.stroke();
   });
 }
 
 /**
- * 卡片材质的两层投影：贴边的一层很淡的近影，加一层向下沉、收窄的远影，让平面卡浮在画布上。
- * 远影用负扩展（先把形状收进卡内再模糊），只在卡片下方露出；形状本身画在贴图外，只留阴影。
+ * 两层克制物理投影：贴边微影定位轮廓 + 轻盈柔散远影提供呼吸感，直角与圆角保持一致质感。
  */
-export function createCanvasCardShadow(): Texture {
+export function createCanvasCardShadow(material: 'paper' | 'card', dark = false): Texture {
   return drawTexture(SHADOW_SIDE, context => {
-    const radius = CANVAS_CARD_CORNER_RADIUS.card,
+    const radius = CANVAS_CARD_CORNER_RADIUS[material],
       edge = CANVAS_CARD_SHADOW_BLEED + CANVAS_CARD_PAPER_INSET,
       away = SHADOW_SIDE * 2;
     const layer = (spread: number, offsetY: number, blur: number, alpha: number) => {
@@ -70,18 +75,35 @@ export function createCanvasCardShadow(): Texture {
       context.roundRect(edge + spread - away, edge + spread, side, side, radius);
       context.fill();
     };
-    layer(0, 1, 3, 0.06);
-    layer(10, 7, 18, 0.22);
+    if (dark) {
+      layer(0, 1, 3, 0.24);
+      layer(4, 6, 16, 0.34);
+    } else {
+      layer(0, 1, 2.5, 0.045);
+      layer(3, 5, 14, 0.08);
+    }
   });
 }
 
-/** 分区底：铺满几何矩形的平面染纸，直角、无边框、无投影，按分区颜色整体着色。 */
+/** 分区底：12px 柔和圆角平面染纸，边框独立绘制以适配深浅主题。 */
 export function createCanvasSectionBackground(): Texture {
   return drawTexture(BACKGROUND_SIDE, context => {
     context.fillStyle = '#fff';
     context.beginPath();
-    context.roundRect(0, 0, BACKGROUND_SIDE, BACKGROUND_SIDE, CANVAS_CARD_CORNER_RADIUS.paper);
+    context.roundRect(0, 0, BACKGROUND_SIDE, BACKGROUND_SIDE, SECTION_RADIUS);
     context.fill();
+  });
+}
+
+export function createCanvasSectionBorder(dark: boolean): Texture {
+  return drawTexture(BACKGROUND_SIDE, context => {
+    const inset = 0.5,
+      side = BACKGROUND_SIDE - inset * 2;
+    context.strokeStyle = dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.065)';
+    context.lineWidth = 1;
+    context.beginPath();
+    context.roundRect(inset, inset, side, side, SECTION_RADIUS);
+    context.stroke();
   });
 }
 
@@ -89,8 +111,17 @@ export function createCanvasSectionBackground(): Texture {
 export function createCanvasCardBackgrounds() {
   return {
     section: createCanvasSectionBackground(),
+    sectionBorderLight: createCanvasSectionBorder(false),
+    sectionBorderDark: createCanvasSectionBorder(true),
     paper: createCanvasCardBackground('paper'),
+    paperBorderLight: createCanvasCardBorder('paper', false),
+    paperBorderDark: createCanvasCardBorder('paper', true),
+    paperShadow: createCanvasCardShadow('paper', false),
+    paperShadowDark: createCanvasCardShadow('paper', true),
     card: createCanvasCardBackground('card'),
-    shadow: createCanvasCardShadow(),
+    cardBorderLight: createCanvasCardBorder('card', false),
+    cardBorderDark: createCanvasCardBorder('card', true),
+    shadow: createCanvasCardShadow('card', false),
+    shadowDark: createCanvasCardShadow('card', true),
   };
 }

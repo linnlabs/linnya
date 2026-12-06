@@ -174,6 +174,28 @@ export function mountShapeTextEditingSmoke(withCommands = false, textWidthMode?:
       throw new Error(`Input ownership mismatch: ${JSON.stringify({ value: editor.value, expected: value, disabled: editor.disabled, focused: document.activeElement === editor })}`);
     }
   }
+  // 属性菜单都移到了 body；关闭的菜单播退场时还留在 DOM 里（inert）。查菜单只认还能交互的那一个。
+  function live<T extends Element = HTMLElement>(selector: string): T | null {
+    return Array.from(document.querySelectorAll<T>(selector)).find(element => !element.closest('[inert]')) ?? null;
+  }
+  // 菜单与工具条一样以窗口为界（与 Markdown、画布一致），不再以 Slides 窗格为界。
+  function insideWindow(rect: DOMRect): boolean {
+    return rect.left >= 0 && rect.top >= 0 && rect.right <= window.innerWidth && rect.bottom <= window.innerHeight;
+  }
+  // 入场动效放在菜单表面（面板的祖先）上；这里等所有落在面板或其祖先上的动画结束。
+  function panelAnimations(panel: Element): Animation[] {
+    return document.getAnimations().filter(animation => {
+      const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
+      return target instanceof Element && (target.contains(panel) || panel.contains(target));
+    });
+  }
+  function arrangeMenu() {
+    const trigger = host.querySelector<HTMLElement>('[data-property="arrange"] > button');
+    const layer = document.getElementById(trigger?.getAttribute('aria-controls') ?? '');
+    const menu = layer?.querySelector<HTMLElement>('[role="menu"]');
+    if (!trigger || !layer || !menu) throw new Error('Arrange menu did not open');
+    return { trigger, layer, menu };
+  }
   return {
     async ready() { await nextTick(); await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); },
     point(which = 'badge', offsetX = 0, offsetY = 0) {
@@ -185,10 +207,14 @@ export function mountShapeTextEditingSmoke(withCommands = false, textWidthMode?:
       const wrapper = host.querySelector('.stage-canvas-wrapper');
       if (!wrapper) throw new Error('Stage canvas missing');
       const box = wrapper.getBoundingClientRect();
-      return { x: Math.round(box.x + box.width * ((which === 'second' ? 3.8 : 1.5) + offsetX) / 6.5), y: Math.round(box.y + box.height * ((which === 'standalone' ? 2.5 : 1) + offsetY) / 3.5) };
+      const point = { x: Math.round(box.x + box.width * ((which === 'second' ? 3.8 : 1.5) + offsetX) / 6.5), y: Math.round(box.y + box.height * ((which === 'standalone' ? 2.5 : 1) + offsetY) / 3.5) };
+      // 点画布上的对象：这一点必须真的落在画布上，不能被工具条或打开的菜单盖住。
+      const hit = document.elementFromPoint(point.x, point.y);
+      if (!hit || !wrapper.contains(hit)) throw new Error(`Canvas point ${which} is occluded: ${JSON.stringify(point)} hit=${hit?.outerHTML.slice(0, 300)}`);
+      return point;
     },
     controlPoint(selector: string) {
-      const element = host.querySelector<HTMLElement>(selector);
+      const element = live(selector);
       if (!element || getComputedStyle(element).visibility === 'hidden') throw new Error(`Missing visible control: ${selector}`);
       const box = element.getBoundingClientRect();
       const point = { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
@@ -231,7 +257,7 @@ export function mountShapeTextEditingSmoke(withCommands = false, textWidthMode?:
       }
     },
     prepareNumberInput(selector: string) {
-      const input = host.querySelector(selector);
+      const input = live(selector);
       if (!(input instanceof HTMLInputElement) || document.activeElement !== input) throw new Error('Number input did not receive native pointer focus');
       input.select();
     },
@@ -245,45 +271,43 @@ export function mountShapeTextEditingSmoke(withCommands = false, textWidthMode?:
       }
     },
     async assertFontMenu(selected: number | null) {
-      // 列表菜单 Teleport 到 body；仍按舞台视口约束，所以下面继续检查不越出 pane。
-      const menu = document.querySelector('.slides-element-font-menu');
+      const menu = live('.slides-element-font-menu');
       const list = menu?.querySelector<HTMLElement>('[role="listbox"]');
       if (!menu || !list) throw new Error('Font size list did not open');
       await Promise.allSettled(list.getAnimations().map(animation => animation.finished));
       const selectedOption = list.querySelector('[aria-selected="true"]');
       if ((selectedOption?.textContent?.trim() ?? null) !== (selected === null ? null : String(selected))) throw new Error('Font size list has stale selection');
       if (!list.contains(document.activeElement)) throw new Error('Font list did not receive keyboard focus');
-      const bounds = host.getBoundingClientRect();
-      const rect = list.getBoundingClientRect();
-      if (rect.left < bounds.left || rect.right > bounds.right || rect.top < bounds.top || rect.bottom > bounds.bottom) throw new Error('Font list escaped the pane');
+      if (!insideWindow(list.getBoundingClientRect())) throw new Error('Font list escaped the window');
     },
     fontOptionPoint(value: number) {
       const option = Array.from(document.querySelectorAll<HTMLElement>('.slides-element-font-menu [role="option"]'))
-        .find(element => element.textContent?.trim() === String(value));
+        .find(element => !element.closest('[inert]') && element.textContent?.trim() === String(value));
       if (!option) throw new Error(`Missing font size option ${value}`);
       option.scrollIntoView({ block: 'nearest' });
       const rect = option.getBoundingClientRect();
       return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
     },
     async arrangeParentPoint() {
-      const menu = document.querySelector<HTMLElement>('.slides-element-property-menu');
-      const row = menu?.querySelector<HTMLElement>('[aria-haspopup="menu"]');
-      if (!menu || !row) throw new Error('Arrange menu has no align-to-slide submenu');
+      const { menu } = arrangeMenu();
+      const row = menu.querySelector<HTMLElement>('[aria-haspopup="menu"]');
+      if (!row) throw new Error('Arrange menu has no align-to-slide submenu');
       // 与真实指针一致：主菜单入场结束后才移到父项。
-      await Promise.allSettled(menu.getAnimations().map(animation => animation.finished));
+      await Promise.allSettled(panelAnimations(menu).map(animation => animation.finished));
       const box = row.getBoundingClientRect();
       return { x: Math.round(box.left + 24), y: Math.round(box.top + box.height / 2) };
     },
     async assertArrangeSubmenu() {
       // 子菜单以窗口为界：贴着父项、完整可见，不能被舞台的 contain/overflow 平移或裁切。
-      const trigger = host.querySelector<HTMLElement>('[data-property="arrange"]');
-      const menu = document.querySelector<HTMLElement>('.slides-element-property-menu');
-      const row = menu?.querySelector<HTMLElement>('[aria-haspopup="menu"]');
-      const submenu = document.querySelector<HTMLElement>('.select-submenu');
-      if (!trigger || !menu || !row || !submenu || getComputedStyle(submenu).visibility !== 'visible') throw new Error('Arrange submenu did not open');
-      await Promise.allSettled(submenu.getAnimations().map(animation => animation.finished));
-      const t = trigger.getBoundingClientRect(), m = menu.getBoundingClientRect(), r = row.getBoundingClientRect(), s = submenu.getBoundingClientRect();
-      if (Math.abs(m.left - t.left) > 1 || m.top < t.bottom) throw new Error(`Arrange menu is not anchored to its trigger: ${JSON.stringify({ t, m })}`);
+      const { trigger, layer, menu } = arrangeMenu();
+      const row = menu.querySelector<HTMLElement>('[aria-haspopup="menu"]');
+      const submenu = live('.select-submenu');
+      if (!row || !submenu || getComputedStyle(submenu).visibility !== 'visible') throw new Error('Arrange submenu did not open');
+      await Promise.allSettled(panelAnimations(submenu).map(animation => animation.finished));
+      const t = trigger.getBoundingClientRect(), m = layer.getBoundingClientRect(), r = row.getBoundingClientRect(), s = submenu.getBoundingClientRect();
+      // 工具条菜单离按钮 8px（放不下时翻到上方，同样 8px），起始边与按钮对齐。
+      const gap = m.top >= t.bottom ? m.top - t.bottom : t.top - m.bottom;
+      if (Math.abs(m.left - t.left) > 1 || Math.abs(gap - 8) > 1) throw new Error(`Arrange menu is not anchored to its trigger: ${JSON.stringify({ t, m })}`);
       if (s.top > r.top + 1 || s.bottom < r.bottom - 1 || (s.left < m.right && s.right > m.left)) throw new Error(`Arrange submenu is detached from its row: ${JSON.stringify({ r, s })}`);
       if (s.top < 0 || s.left < 0 || s.bottom > window.innerHeight || s.right > window.innerWidth) throw new Error('Arrange submenu was clipped by the window');
       if (submenu.querySelectorAll('[role="menuitem"]').length !== 6) throw new Error('Arrange submenu lost alignment actions');
@@ -307,50 +331,47 @@ export function mountShapeTextEditingSmoke(withCommands = false, textWidthMode?:
     },
     assertPopupPlacement() {
       const toolbar = host.querySelector('.slides-element-property-toolbar')?.getBoundingClientRect();
-      const panel = host.querySelector('.slides-element-property-popover')?.getBoundingClientRect();
-      const bounds = host.getBoundingClientRect();
-      if (!toolbar || !panel || panel.left < bounds.left || panel.right > bounds.right
-        || panel.top < bounds.top || panel.bottom > bounds.bottom
-        || (panel.top < toolbar.bottom && panel.bottom > toolbar.top)) throw new Error('Property popup obscures its toolbar or escapes the pane');
+      const panel = live('.slides-element-property-popover')?.getBoundingClientRect();
+      if (!toolbar || !panel || !insideWindow(panel)
+        || (panel.top < toolbar.bottom && panel.bottom > toolbar.top)) throw new Error('Property popup obscures its toolbar or escapes the window');
     },
     async assertCustomPlacement() {
-      const panel = host.querySelector<HTMLElement>('.slides-element-color__submenu');
+      const panel = live('.slides-element-color__submenu');
       if (!panel) throw new Error('Missing custom submenu');
-      await Promise.allSettled(panel.getAnimations().map(animation => animation.finished));
-      const rect = panel.getBoundingClientRect();
-      const bounds = host.getBoundingClientRect();
-      if (panel.inert || rect.left < bounds.left || rect.right > bounds.right || rect.top < bounds.top || rect.bottom > bounds.bottom) {
-        throw new Error('Custom submenu escaped the narrow pane');
-      }
+      await Promise.allSettled(panelAnimations(panel).map(animation => animation.finished));
+      if (!insideWindow(panel.getBoundingClientRect())) throw new Error('Custom submenu escaped the window');
     },
     assertPanelMotion() {
-      const panel = host.querySelector('.slides-element-property-popover');
-      if (!(panel instanceof HTMLElement) || panel.inert || !panel.getAnimations().some(animation => animation.playState === 'running')) {
+      const panel = live('.slides-element-property-popover');
+      if (!panel || !panelAnimations(panel).some(animation => animation.playState === 'running')) {
         throw new Error('Property panel opened without the shared dropdown animation');
       }
     },
     async settlePanelMotion() {
-      const panel = host.querySelector('.slides-element-property-popover');
+      const panel = live('.slides-element-property-popover');
       if (!panel) throw new Error('Missing animated property panel');
       // Vue 清理 CSS transition class 时可能取消 Animation 对象；验收真实终态，不把清理当作交互失败。
-      await Promise.allSettled(panel.getAnimations().map(animation => animation.finished));
-      if (!(panel instanceof HTMLElement) || panel.inert || getComputedStyle(panel).opacity !== '1') {
-        throw new Error(`Dropdown did not settle: ${JSON.stringify({ connected: panel.isConnected, inert: panel instanceof HTMLElement && panel.inert, opacity: getComputedStyle(panel).opacity, html: panel.outerHTML.slice(0, 700), expanded: [...host.querySelectorAll('[aria-expanded=true]')].map(node => node.outerHTML.slice(0, 200)) })}`);
+      await Promise.allSettled(panelAnimations(panel).map(animation => animation.finished));
+      const faded: string[] = [];
+      for (let node: HTMLElement | null = panel; node; node = node.parentElement) {
+        if (getComputedStyle(node).opacity !== '1') faded.push(node.className);
+      }
+      if (!panel.isConnected || panel.closest('[inert]') || faded.length > 0) {
+        throw new Error(`Dropdown did not settle: ${JSON.stringify({ connected: panel.isConnected, faded, html: panel.outerHTML.slice(0, 700), expanded: [...host.querySelectorAll('[aria-expanded=true]')].map(node => node.outerHTML.slice(0, 200)) })}`);
       }
     },
     async settleDismissal() {
-      const panel = host.querySelector('.slides-element-property-popover');
+      const panel = document.querySelector('.slides-element-property-popover');
       if (!panel) return;
-      if (!(panel instanceof HTMLElement) || !panel.inert) throw new Error('Closing panel still interactive');
-      await Promise.allSettled(panel.getAnimations().map(animation => animation.finished));
+      if (!panel.closest('[inert]')) throw new Error('Closing panel still interactive');
+      await Promise.allSettled(panelAnimations(panel).map(animation => animation.finished));
       await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
       if (panel.isConnected) throw new Error('Closed dropdown survived its exit animation');
     },
     assertPopupClosed() {
-      const panel = host.querySelector('.slides-element-property-popover');
-      if (panel instanceof HTMLElement && !panel.inert) throw new Error('Closed property popup still accepts interaction');
       if (host.querySelector('.slides-element-property-toolbar [aria-expanded="true"]')) throw new Error('Property trigger still expanded');
-      if (document.querySelector('.slides-element-property-menu-host, .slides-element-font-menu')) throw new Error('Closed property menu is still mounted');
+      // 退场中的旧菜单仍在 DOM 里，但必须已经不可交互。
+      if (live('.linnya-toolbar-menu-button__layer, .slides-element-font-menu')) throw new Error('Closed property menu still accepts interaction');
     },
     assertGeometryUnchanged() {
       if (ui.zoomLevel !== 1 || host.querySelector('.slide-stage')?.getBoundingClientRect().height !== 420) throw new Error('Toolbar changed the viewport/zoom');
@@ -471,13 +492,20 @@ export function mountShapeTextEditingSmoke(withCommands = false, textWidthMode?:
       const handle = host.querySelector<HTMLButtonElement>('[data-resize-handle="bottom-right"]');
       if (!handle) throw new Error('Stage resize handle missing');
       const box = handle.getBoundingClientRect();
-      return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+      const point = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+      const hit = document.elementFromPoint(point.x, point.y);
+      if (!hit || !handle.contains(hit)) throw new Error(`Resize handle is occluded: ${JSON.stringify(point)} hit=${hit?.outerHTML.slice(0, 300)}`);
+      return point;
     },
     assertPendingSize(width: number, height: number) {
       const preview = host.querySelector<HTMLElement>('.slides-inline-text-editor--preview');
+      // 单行 14pt 文字，单倍行距按 PowerPoint 取字号的 1.2 倍；垂直居中时上留白是剩余高度的一半。
+      const lineHeight = 14 * 1.2 / 72;
       if (!preview || Math.abs(parseFloat(preview.style.width) - width * 96) > 1
         || Math.abs(parseFloat(preview.style.height) - height * 96) > 1
-        || Math.abs(parseFloat(preview.style.paddingTop) - (height - 0.2) / 2 * 96) > 1) throw new Error('Pending text did not follow the live resize geometry and vertical alignment');
+        || Math.abs(parseFloat(preview.style.paddingTop) - (height - lineHeight) / 2 * 96) > 1) {
+        throw new Error(`Pending text did not follow the live resize geometry and vertical alignment: ${JSON.stringify({ width: preview?.style.width, height: preview?.style.height, paddingTop: preview?.style.paddingTop })}`);
+      }
     },
     richComposition(type: 'compositionstart' | 'compositionend') {
       const surface = host.querySelector<HTMLElement>('.slides-rich-text-surface');

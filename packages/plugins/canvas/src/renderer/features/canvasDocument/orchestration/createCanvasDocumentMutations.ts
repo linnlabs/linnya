@@ -1,3 +1,4 @@
+import { shallowReadonly, shallowRef } from 'vue';
 import {
   assignCanvasSections,
   CanvasRendererCommitRequestSchema,
@@ -17,6 +18,14 @@ import { createCanvasMutationQueue } from './createCanvasMutationQueue';
 export function createCanvasDocumentMutations(options: CanvasDocumentMutationOptions) {
   const { state, port, viewId, readSessionId, synchronize } = options;
   const mutations = createCanvasMutationQueue();
+  const canUndo = shallowRef(false);
+  const canRedo = shallowRef(false);
+  const lastAction = shallowRef<string | null>(null);
+  const recordUndoableCommit = (actionId: string) => {
+    canUndo.value = true;
+    canRedo.value = false;
+    lastAction.value = actionId;
+  };
   const confirmMutation = <T>(operation: CanvasConfirmedMutation<T>): Promise<T> => {
     const token = readSessionId();
     let dispatched = false;
@@ -38,8 +47,17 @@ export function createCanvasDocumentMutations(options: CanvasDocumentMutationOpt
   return {
     notice: mutations.state.notice,
     pending: mutations.state.pending,
+    canUndo: shallowReadonly(canUndo),
+    canRedo: shallowReadonly(canRedo),
+    lastAction: shallowReadonly(lastAction),
+    recordUndoableCommit,
     retryDelivery: mutations.retry,
-    reset: mutations.reset,
+    reset() {
+      mutations.reset();
+      canUndo.value = false;
+      canRedo.value = false;
+      lastAction.value = null;
+    },
     confirmMutation,
     commit(operations: readonly CanvasCommand[], historyGroupId?: string) {
       const token = readSessionId();
@@ -61,6 +79,8 @@ export function createCanvasDocumentMutations(options: CanvasDocumentMutationOpt
         },
       }).then(result => {
         requireCanvasUserCommitApplied(result);
+        if (result.results.some(item => item.status === 'applied'))
+          recordUndoableCommit(result.requestId);
         return result;
       });
     },
@@ -80,6 +100,10 @@ export function createCanvasDocumentMutations(options: CanvasDocumentMutationOpt
           if (token !== readSessionId())
             throw new DOMException('Canvas session closed', 'AbortError');
           await synchronize(result.commit.sequence);
+          canUndo.value = result.canUndo;
+          canRedo.value = result.canRedo;
+          // 撤销/重做本身也成为栈顶：之前指名的那一步不再能直接撤。
+          lastAction.value = input.requestId;
         },
       });
     },

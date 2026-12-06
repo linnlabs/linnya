@@ -42,4 +42,8 @@ export const ENGINE_TELEMETRY_SCHEMA: string[] = [
   CREATE INDEX IF NOT EXISTS idx_engine_telemetry_conv_emitted
     ON engine_telemetry (conversation_id, emitted_at DESC);
   `,
+  `
+  CREATE INDEX IF NOT EXISTS idx_engine_telemetry_run_id
+    ON engine_telemetry (run_id);
+  `,
 ];

@@ -143,7 +143,8 @@ describe('服务初始化：能力步骤失败只停掉这项能力', () => {
           message: expect.stringContaining(failure.message),
         },
       ]);
-      expect(() => queue.processAudio(path.join(root, 'audio.wav'), DEFAULT_CONFIG)).toThrow(
+      const request = { filePath: path.join(root, 'audio.wav'), outputDir: root, config: DEFAULT_CONFIG };
+      expect(() => queue.processAudio(request)).toThrow(
         failure.message
       );
     } finally {

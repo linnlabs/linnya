@@ -91,7 +91,7 @@ export function createCanvasVersionDiffCapability(
         .transaction(() => ({
           versions: readRetainedEntries(runtimeFor(database), documentId),
         }))
-        .immediate();
+        .deferred();
     },
     resolveAndReadDiffPair({ documentId, from, to, mode, context, viewer }) {
       const database = readCanvasHostDatabase(context);
@@ -128,7 +128,7 @@ export function createCanvasVersionDiffCapability(
             domainSummary: projected.domainSummary,
           };
         })
-        .immediate();
+        .deferred();
     },
   };
 }

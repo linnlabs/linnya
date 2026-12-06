@@ -18,20 +18,30 @@ export async function clickTarget(cdp, target, { button = 'left', count = 1 } = 
   return { at: [point.x, point.y] };
 }
 
-export async function dragTarget(cdp, target, { by, to, steps = 10, sample, follow, tolerance = 2 }) {
+export async function dragTarget(cdp, target, { by, to, steps = 10, sample, follow, tolerance = 2, modifiers: heldKeys = [] }) {
   const from = await locateTarget(cdp, target);
   const end = to ? await locateTarget(cdp, to) : { x: from.x + by[0], y: from.y + by[1] };
   const baseline = sample ? await evaluate(cdp, sample) : undefined;
   const samples = [];
   let point = from;
-  await mouse(cdp, 'mouseMoved', from);
-  await mouse(cdp, 'mousePressed', from, { button: 'left', buttons: 1, clickCount: 1 });
+  // 修饰键整段按住（如 Alt 拖动复制）：先按键再按鼠标，鼠标事件带同一修饰位，松开鼠标后再松键。
+  const modifiers = heldKeys.reduce((mask, key) => mask | key.mask, 0);
+  const keyEvent = (type, key, mask) => cdp.send('Input.dispatchKeyEvent', {
+    type, key: key.key, code: key.code, windowsVirtualKeyCode: key.virtual, modifiers: mask,
+  });
+  let held = 0;
+  for (const key of heldKeys) {
+    held |= key.mask;
+    await keyEvent('rawKeyDown', key, held);
+  }
+  await mouse(cdp, 'mouseMoved', from, { modifiers });
+  await mouse(cdp, 'mousePressed', from, { button: 'left', buttons: 1, clickCount: 1, modifiers });
   try {
     for (let step = 1; step <= steps; step++) {
       const dx = (end.x - from.x) * step / steps;
       const dy = (end.y - from.y) * step / steps;
       point = { x: from.x + dx, y: from.y + dy };
-      await mouse(cdp, 'mouseMoved', point, { button: 'left', buttons: 1 });
+      await mouse(cdp, 'mouseMoved', point, { button: 'left', buttons: 1, modifiers });
       if (sample) {
         // Vue 批次和 rAF 驱动的 resize 都应在这一输入步处理完，才读取该步的值。
         const value = await evaluate(cdp, `new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve((${sample})))) )`, 1800);
@@ -39,7 +49,11 @@ export async function dragTarget(cdp, target, { by, to, steps = 10, sample, foll
       }
     }
   } finally {
-    await mouse(cdp, 'mouseReleased', point, { button: 'left', buttons: 0, clickCount: 1 });
+    await mouse(cdp, 'mouseReleased', point, { button: 'left', buttons: 0, clickCount: 1, modifiers });
+    for (const key of [...heldKeys].reverse()) {
+      held &= ~key.mask;
+      await keyEvent('keyUp', key, held);
+    }
   }
   if (follow) {
     const axis = follow === 'x' ? 'dx' : 'dy';

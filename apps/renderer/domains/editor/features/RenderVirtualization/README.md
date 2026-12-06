@@ -36,6 +36,7 @@ ProseMirror doc 始终完整；虚拟化只发生在 NodeView 渲染层。离屏
 - keep-alive 租约入口：Vue lease、显式 `KeepAlivePort`、语义化 command helper、NodeView / position keep-alive。
 - runtime handle 只读端口：按 owner 查询 hydrated handle、订阅 runtime target 变化。
 - transaction 观察窄口：判断一个 transaction 是否携带 RenderVirtualization meta。
+- 排版整体变化时保持视口：`preserveViewportDuringRelayout` 记下视口中间那一块，等调用方让新排版生效后重测已渲染窗口、把那一块放回原位；停在文首时保持文首。阅读字号、字体切换使用它。
 
 `features/RenderVirtualization/internal.ts` 是内部兼容出口，只允许 app wiring、压测诊断、当前 feature 内测试使用。它可以暴露 plugin key、plugin state、registry register/reset、NodeView factory、height cache registry 等写能力。业务 feature 不能 import `internal.ts`，也不能直接读取 `renderVirtualizationPluginKey` 或 `getRenderVirtualizationState`。
 

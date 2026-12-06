@@ -3,6 +3,7 @@ import type {
   CreateWorkspaceDocumentInput,
   CreateWorkspaceDocumentOutput,
   FileSessionDescriptor,
+  ListWorkspaceFoldersOutput,
   OperationResult,
   OperationResultWithData,
   WorkspaceConfirmOptions,
@@ -26,13 +27,18 @@ export type {
   FileSaveReason,
   FileSessionDescriptor,
   FileTypeLifecycleHandler,
+  ListWorkspaceFoldersOutput,
   OperationResult,
   OperationResultWithData,
   PluginOperationDiagnostic,
   PluginOperationDiagnosticCode,
   WorkspaceConfirmOptions,
+  WorkspaceFolderEntry,
   WorkspaceRuntimePort,
+  WorkspaceTreeDragTypes,
 } from '@linnya/plugin-host-contract/renderer/workspaceRuntime';
+// 文件树拖放类型名是宿主定义的常量；插件读这一份，不自己写字面量。
+export { WORKSPACE_TREE_DRAG_TYPES } from '@/domains/workspace/definitions/workspaceTreeDrag';
 
 export class FileSessionOpenCancelledError extends Error {
   constructor(session: FileSessionDescriptor) {
@@ -126,6 +132,16 @@ export function createWorkspaceDocument(
   args: CreateWorkspaceDocumentInput,
 ): Promise<OperationResultWithData<CreateWorkspaceDocumentOutput>> {
   return getWorkspaceRuntimePort().createDocument(args);
+}
+
+export function listWorkspaceFolders(
+  args: { projectId: string; documentId: string },
+): Promise<OperationResultWithData<ListWorkspaceFoldersOutput>> {
+  return getWorkspaceRuntimePort().listFolders(args);
+}
+
+export function deleteWorkspaceDocument(args: { documentId: string }): Promise<OperationResult<void>> {
+  return getWorkspaceRuntimePort().deleteDocument(args);
 }
 
 export function subscribeWorkspaceMutations(callback: (event: WorkspaceMutationEvent) => void): () => void {

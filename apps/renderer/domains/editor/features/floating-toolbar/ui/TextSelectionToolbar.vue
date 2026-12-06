@@ -11,51 +11,25 @@
       </button>
     </ToolbarGroup>
 
-    <!-- 文本格式化按钮组 -->
+    <!-- 文本格式化按钮组；下拉都用共享的 ToolbarMenuButton，位置、动效、箭头与其他工具条一致。 -->
     <div class="format-buttons">
-      <!-- 标题按钮容器 -->
-      <div class="heading-button-container">
-        <ToolbarButton
-          ref="headingButtonRef"
-
-          class="text-selection-heading-button"
-          :active="isAnyHeadingActive || showHeadingDropdown"
-          :aria-expanded="showHeadingDropdown"
-          :label="currentHeadingText"
-          @click="toggleHeadingDropdown"
-        >
-          <template v-if="currentHeadingLevel">
-            <span class="heading-level">H{{ currentHeadingLevel }}</span>
-          </template>
-          <template v-else>
-            <HeadingIcon class="format-icon" />
-          </template>
-          <ChevronIcon
-            class="chevron-icon"
-            direction="down"
-          />
-        </ToolbarButton>
-
-        <!-- 标题下拉菜单 -->
-        <transition name="heading-menu-fade">
-          <div
-            v-if="showHeadingDropdown"
-            class="heading-select-wrapper"
-          >
-            <CustomSelect
-              :model-value="currentHeadingLevel"
-              :options="headingOptions"
-              :manual-mode="true"
-              variant="minimal"
-              :bordered="false"
-              :class-names="{ optionLabel: 'text-selection-heading-option-label' }"
-              :parent-is-open="showHeadingDropdown"
-              @update:model-value="handleHeadingSelect"
-              @close="closeHeadingDropdown"
-            />
-          </div>
-        </transition>
-      </div>
+      <ToolbarMenuButton
+        :label="currentHeadingText"
+        :options="headingOptions"
+        :model-value="currentHeadingLevel"
+        :active="isAnyHeadingActive"
+        show-selected-checkmark
+        @select="selectHeadingLevel"
+      >
+        <span
+          v-if="currentHeadingLevel"
+          class="heading-level"
+        >H{{ currentHeadingLevel }}</span>
+        <HeadingIcon
+          v-else
+          class="format-icon"
+        />
+      </ToolbarMenuButton>
 
       <!-- 加粗按钮 -->
       <ToolbarButton
@@ -87,170 +61,117 @@
         <StrikethroughIcon class="format-icon" />
       </ToolbarButton>
 
-      <!-- 行内代码按钮（临时替代 InlineCodeIcon；待设计补齐后替换） -->
+      <!-- 行内代码按钮 -->
       <ToolbarButton
         :active="isCodeActive"
         :label="editorMessage('editor.floatingToolbar.inlineCode')"
         @click="toggleInlineCode"
       >
-        <TerminalIcon class="format-icon" />
+        <CodeIcon class="format-icon" />
       </ToolbarButton>
 
-      <!-- 链接输入弹出层 -->
-      <BaseDropdown
-        :manual-mode="true"
-        :is-open="showLinkPanel"
-        @open="toggleLinkPanel"
-        @close="closeLinkPanel"
+      <!-- 链接：图标本身就是动作入口，不画下拉箭头；打开时记下选区，输入框抢走焦点后仍知道给哪段文字加链接。 -->
+      <ToolbarMenuButton
+        :label="editorMessage('editor.floatingToolbar.link')"
+        :active="isLinkActive"
+        :arrow="false"
+        @open="prepareLinkPanel"
       >
-        <template #trigger="{ toggle }">
-          <ToolbarButton
-            :active="isLinkActive || showLinkPanel"
-            :aria-expanded="showLinkPanel"
-            :label="editorMessage('editor.floatingToolbar.link')"
-            @click="toggle"
+        <LinkIcon class="format-icon" />
+        <template #panel="{ close }">
+          <form
+            class="text-selection-link-form"
+            @submit.prevent="applyLink(close)"
           >
-            <LinkIcon class="format-icon" />
-          </ToolbarButton>
-        </template>
-        <template #content>
-          <DropdownPanel
-            :show="showLinkPanel"
-            class="text-selection-link-panel"
-            @mousedown.stop
-          >
-            <form
-              class="text-selection-link-form"
-              @submit.prevent="applyLink"
+            <CustomTextInput
+              v-model="linkDraft"
+              type="url"
+              size="compact"
+              clearable
+              autofocus
+              :placeholder="editorMessage('editor.floatingToolbar.linkPlaceholder')"
+              @keydown.enter.stop.prevent="applyLink(close)"
+            />
+            <BaseButton
+              type="button"
+              variant="tint"
+              size="sm"
+              @click="applyLink(close)"
             >
-              <CustomTextInput
-                ref="linkInputRef"
-                v-model="linkDraft"
-                type="url"
-                size="compact"
-                clearable
-                :placeholder="editorMessage('editor.floatingToolbar.linkPlaceholder')"
-                @keydown.enter.stop.prevent="applyLink"
-                @keydown.esc.stop.prevent="closeLinkPanel"
-              />
-              <BaseButton
-                type="button"
-                variant="tint"
-                size="sm"
-                @click="applyLink"
-              >
-                {{ editorMessage('editor.floatingToolbar.linkApply') }}
-              </BaseButton>
-              <IconButton
-                v-if="isLinkActive"
-                size="sm"
-                variant="ghost"
-                tone="danger"
-                :label="editorMessage('editor.floatingToolbar.linkRemove')"
-                @click="removeLink"
-              >
-                <DeleteIcon />
-              </IconButton>
-            </form>
-          </DropdownPanel>
+              {{ editorMessage('editor.floatingToolbar.linkApply') }}
+            </BaseButton>
+            <IconButton
+              v-if="isLinkActive"
+              size="sm"
+              variant="ghost"
+              tone="danger"
+              :label="editorMessage('editor.floatingToolbar.linkRemove')"
+              @click="removeLink(close)"
+            >
+              <DeleteIcon />
+            </IconButton>
+          </form>
         </template>
-      </BaseDropdown>
+      </ToolbarMenuButton>
 
-      <BaseDropdown
-        :manual-mode="true"
-        :is-open="showColorPanel"
-        @open="toggleColorPanel"
-        @close="closeInlineColorPicker"
+      <ToolbarMenuButton
+        :label="editorMessage('editor.floatingToolbar.textColor')"
+        @open="syncCurrentTextColor"
       >
-        <template #trigger="{ toggle }">
-          <ToolbarColorButton
-            kind="text"
-            :color="currentTextColorCssValue"
-            :expanded="showColorPanel"
-            :label="editorMessage('editor.floatingToolbar.textColor')"
-            @click="toggle"
+        <ToolbarColorSymbol
+          kind="text"
+          :color="currentTextColorCssValue"
+        />
+        <template #panel="{ close }">
+          <InlineTextColorPicker
+            class="text-selection-color-panel"
+            :model-value="currentTextColor"
+            :has-color="selectionHasTextColor"
+            :title="editorMessage('editor.floatingToolbar.textColor')"
+            :clear-label="editorMessage('editor.floatingToolbar.clearColor')"
+            :text-colors="textColors"
+            @update:model-value="handleInlineColorChange"
+            @select="commitInlineColor($event, close)"
+            @clear="clearInlineColor(close)"
           />
         </template>
-        <template #content>
-          <DropdownPanel
-            :show="showColorPanel"
-            class="text-selection-color-panel"
-          >
-            <InlineTextColorPicker
-              :model-value="currentTextColor"
-              :has-color="selectionHasTextColor"
-              :title="editorMessage('editor.floatingToolbar.textColor')"
-              :clear-label="editorMessage('editor.floatingToolbar.clearColor')"
-              :text-colors="textColors"
-              @update:model-value="handleInlineColorChange"
-              @select="commitInlineColor"
-              @clear="clearInlineColor"
-            />
-          </DropdownPanel>
-        </template>
-      </BaseDropdown>
-      <BaseDropdown
-        :manual-mode="true"
-        :is-open="showHighlightPanel"
-        @open="toggleHighlightPanel"
-        @close="closeInlineHighlightPicker"
+      </ToolbarMenuButton>
+      <ToolbarMenuButton
+        :label="editorMessage('editor.floatingToolbar.textHighlight')"
+        @open="syncCurrentTextHighlight"
       >
-        <template #trigger="{ toggle }">
-          <ToolbarColorButton
-            kind="background"
-            :color="currentHighlightCssValue"
-            :expanded="showHighlightPanel"
-            :label="editorMessage('editor.floatingToolbar.textHighlight')"
-            @click="toggle"
+        <ToolbarColorSymbol
+          kind="background"
+          :color="currentHighlightCssValue"
+        />
+        <template #panel="{ close }">
+          <InlineTextHighlightPicker
+            class="text-selection-color-panel"
+            :model-value="currentTextHighlight"
+            :has-highlight="selectionHasTextHighlight"
+            :title="editorMessage('editor.floatingToolbar.textHighlight')"
+            :clear-label="editorMessage('editor.floatingToolbar.clearHighlight')"
+            :highlight-colors="highlightColors"
+            @update:model-value="handleInlineHighlightChange"
+            @select="commitInlineHighlight($event, close)"
+            @clear="clearInlineHighlight(close)"
           />
         </template>
-        <template #content>
-          <DropdownPanel
-            :show="showHighlightPanel"
-            class="text-selection-color-panel"
-          >
-            <InlineTextHighlightPicker
-              :model-value="currentTextHighlight"
-              :has-highlight="selectionHasTextHighlight"
-              :title="editorMessage('editor.floatingToolbar.textHighlight')"
-              :clear-label="editorMessage('editor.floatingToolbar.clearHighlight')"
-              :highlight-colors="highlightColors"
-              @update:model-value="handleInlineHighlightChange"
-              @select="commitInlineHighlight"
-              @clear="clearInlineHighlight"
-            />
-          </DropdownPanel>
-        </template>
-      </BaseDropdown>
+      </ToolbarMenuButton>
 
-      <!-- 溢出更多格式菜单：行内公式 + 清除格式 -->
-      <div class="more-format-button-container">
-        <ToolbarButton
-          :active="showMoreMenu"
-          :aria-expanded="showMoreMenu"
-          :label="editorMessage('editor.floatingToolbar.more')"
-          @click="toggleMoreMenu"
-        >
-          <MoreIcon class="format-icon" direction="horizontal" />
-        </ToolbarButton>
-        <transition name="heading-menu-fade">
-          <div
-            v-if="showMoreMenu"
-            class="more-format-select-wrapper"
-          >
-            <CustomSelect
-              :model-value="null"
-              :options="moreFormatOptions"
-              :manual-mode="true"
-              variant="minimal"
-              :bordered="false"
-              :parent-is-open="showMoreMenu"
-              @update:model-value="handleMoreFormatSelect"
-              @close="closeMoreMenu"
-            />
-          </div>
-        </transition>
-      </div>
+      <!-- 溢出更多格式菜单：行内公式 + 清除格式；浮条最右一个，菜单右对齐。 -->
+      <ToolbarMenuButton
+        :label="editorMessage('editor.floatingToolbar.more')"
+        :options="moreFormatOptions"
+        :arrow="false"
+        align="end"
+        @select="handleMoreFormatSelect"
+      >
+        <MoreIcon
+          class="format-icon"
+          direction="horizontal"
+        />
+      </ToolbarMenuButton>
     </div>
   </ToolbarGroup>
 </template>
@@ -258,29 +179,26 @@
 <script setup>
 import {
   BaseButton,
-  BaseDropdown,
-  CustomSelect,
   CustomTextInput,
-  DropdownPanel,
   IconButton,
-  ToolbarColorButton,
   ToolbarButton,
+  ToolbarColorSymbol,
   ToolbarGroup,
+  ToolbarMenuButton,
 } from '@linnya/renderer-ui';
-import { computed, nextTick, ref, watch, onBeforeUnmount } from 'vue';
+import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import {
   BoldIcon,
-  ChevronIcon,
+  CodeIcon,
   DeleteIcon,
-  EditIcon,
-  FormatPainterIcon,
   HeadingIcon,
   ItalicIcon,
   LinkIcon,
   LinnyaIcon,
   MoreIcon,
+  SigmaIcon,
   StrikethroughIcon,
-  TerminalIcon,
+  TextClearFormattingIcon,
 } from '@linnya/renderer-ui/icons';
 import InlineTextColorPicker from './InlineTextColorPicker.vue';
 import InlineTextHighlightPicker from './InlineTextHighlightPicker.vue';
@@ -306,29 +224,20 @@ const editor = computed(() => props.editor);
 const notificationStore = useNotificationStore();
 const { editorMessage } = useEditorLocalization();
 
-// 下拉菜单状态
-const showHeadingDropdown = ref(false);
-const headingButtonRef = ref(null);
-const showColorPanel = ref(false);
 const currentTextColor = ref(null);
 // 当前选区是否包含任意文字颜色标记，用于控制「清除颜色」按钮可用状态
 const selectionHasTextColor = ref(false);
 
-const showHighlightPanel = ref(false);
 const currentTextHighlight = ref(null);
 // 当前选区是否包含任意文字高亮标记，用于控制「清除高亮」按钮可用状态
 const selectionHasTextHighlight = ref(false);
 
-const showLinkPanel = ref(false);
 const linkDraft = ref('');
-const linkInputRef = ref(null);
 let savedLinkSelection = null;
 
-const showMoreMenu = ref(false);
 const moreFormatOptions = computed(() => [
-  // 临时替代 FormulaIcon / ClearFormatIcon；待设计补齐后替换
-  { value: 'inlineMath', text: editorMessage('editor.floatingToolbar.inlineMath'), iconComponent: EditIcon },
-  { value: 'clearFormat', text: editorMessage('editor.floatingToolbar.clearFormat'), iconComponent: FormatPainterIcon },
+  { value: 'inlineMath', text: editorMessage('editor.floatingToolbar.inlineMath'), iconComponent: SigmaIcon },
+  { value: 'clearFormat', text: editorMessage('editor.floatingToolbar.clearFormat'), iconComponent: TextClearFormattingIcon },
 ]);
 
 const headingOptions = computed(() => readFloatingToolbarHeadingOptions(editorMessage));
@@ -423,72 +332,32 @@ function normalizeLinkUrl(rawUrl) {
   return `https://${trimmed}`;
 }
 
-const closeLinkPanel = () => {
-  showLinkPanel.value = false;
-  savedLinkSelection = null;
+// 打开链接面板时记下选区：输入框拿到焦点后编辑器失焦，应用时要回到这段文字。
+const prepareLinkPanel = () => {
+  const { from, to } = editor.value.state.selection;
+  savedLinkSelection = { from, to };
+  linkDraft.value = editor.value.getAttributes('link')?.href ?? '';
 };
 
-const toggleLinkPanel = () => {
-  showLinkPanel.value = !showLinkPanel.value;
-  if (showLinkPanel.value && editor.value) {
-    showColorPanel.value = false;
-    showHighlightPanel.value = false;
-    showHeadingDropdown.value = false;
-    showMoreMenu.value = false;
-    const { from, to } = editor.value.state.selection;
-    savedLinkSelection = { from, to };
-    linkDraft.value = editor.value.getAttributes('link')?.href ?? '';
-    void nextTick(() => {
-      linkInputRef.value?.focus?.();
-    });
-  } else {
-    savedLinkSelection = null;
-  }
-};
-
-const applyLink = () => {
-  if (!editor.value) return;
+// 先关面板再改文档：关闭会把焦点还给触发按钮，放在后面会把编辑器刚拿回的焦点抢走。
+const applyLink = (close) => {
   const normalized = normalizeLinkUrl(linkDraft.value);
   if (normalized === null) {
     notificationStore.show(editorMessage('editor.floatingToolbar.toast.invalidLink'), 'warning', 2500);
     return;
   }
-  const targetRange = savedLinkSelection ?? {
-    from: editor.value.state.selection.from,
-    to: editor.value.state.selection.to,
-  };
-  if (!normalized) {
-    editor.value.chain().focus().setTextSelection(targetRange).unsetLink().run();
-  } else {
-    editor.value.chain().focus().setTextSelection(targetRange).setLink({ href: normalized }).run();
-  }
-  closeLinkPanel();
+  close();
+  const chain = editor.value.chain().focus().setTextSelection(savedLinkSelection);
+  if (normalized) chain.setLink({ href: normalized }).run();
+  else chain.unsetLink().run();
 };
 
-const removeLink = () => {
-  if (!editor.value) return;
-  const chain = editor.value.chain().focus();
-  if (savedLinkSelection) chain.setTextSelection(savedLinkSelection);
-  chain.unsetLink().run();
-  closeLinkPanel();
-};
-
-const toggleMoreMenu = () => {
-  showMoreMenu.value = !showMoreMenu.value;
-  if (showMoreMenu.value) {
-    showColorPanel.value = false;
-    showHighlightPanel.value = false;
-    showHeadingDropdown.value = false;
-    closeLinkPanel();
-  }
-};
-
-const closeMoreMenu = () => {
-  showMoreMenu.value = false;
+const removeLink = (close) => {
+  close();
+  editor.value.chain().focus().setTextSelection(savedLinkSelection).unsetLink().run();
 };
 
 const handleMoreFormatSelect = (value) => {
-  closeMoreMenu();
   const ed = editor.value;
   if (!ed) return;
   if (value === 'clearFormat') {
@@ -506,14 +375,6 @@ const handleMoreFormatSelect = (value) => {
     const tr = state.tr.replaceSelectionWith(node);
     view.dispatch(tr);
     ed.commands.focus();
-  }
-};
-
-// 切换颜色面板
-const toggleColorPanel = () => {
-  showColorPanel.value = !showColorPanel.value;
-  if (showColorPanel.value) {
-    syncCurrentTextColor();
   }
 };
 
@@ -669,24 +530,17 @@ const handleInlineColorChange = (value) => {
   currentTextColor.value = value;
 };
 
-// 应用颜色
-const commitInlineColor = (value) => {
-  if (!editor.value) return;
+// 应用颜色：与链接一样先关面板，让编辑器最后拿到焦点
+const commitInlineColor = (value, close) => {
+  close();
   editor.value.chain().focus().setTextColor(value).run();
-  closeInlineColorPicker();
 };
 
 // 清除颜色
-const clearInlineColor = () => {
-  if (!editor.value) return;
+const clearInlineColor = (close) => {
+  close();
   editor.value.chain().focus().setTextColor(null).run();
   currentTextColor.value = null;
-  closeInlineColorPicker();
-};
-
-// 关闭颜色选择面板，集中管理关闭逻辑
-const closeInlineColorPicker = () => {
-  showColorPanel.value = false;
 };
 
 // 处理高亮变化（实时更新 UI 状态）
@@ -695,31 +549,16 @@ const handleInlineHighlightChange = (value) => {
 };
 
 // 应用高亮
-const commitInlineHighlight = (value) => {
-  if (!editor.value) return;
+const commitInlineHighlight = (value, close) => {
+  close();
   editor.value.chain().focus().setTextHighlight(value).run();
-  closeInlineHighlightPicker();
 };
 
 // 清除高亮
-const clearInlineHighlight = () => {
-  if (!editor.value) return;
+const clearInlineHighlight = (close) => {
+  close();
   editor.value.chain().focus().setTextHighlight(null).run();
   currentTextHighlight.value = null;
-  closeInlineHighlightPicker();
-};
-
-// 关闭高亮选择面板
-const closeInlineHighlightPicker = () => {
-  showHighlightPanel.value = false;
-};
-
-// 切换高亮面板
-const toggleHighlightPanel = () => {
-  showHighlightPanel.value = !showHighlightPanel.value;
-  if (showHighlightPanel.value) {
-    syncCurrentTextHighlight();
-  }
 };
 
 // 计算器件小圆点颜色（如果为空则使用默认 Secondary 颜色）
@@ -778,13 +617,10 @@ const setupEditorSelectionListener = () => {
   if (!currentEditor || typeof currentEditor.on !== 'function') {
     return;
   }
+  // 选区变了只刷新颜色指示；展开的菜单由共享按钮在点到别处时收起，应用时作用于当前选区（链接用打开时记下的选区）。
   const handleSelectionUpdate = () => {
     syncCurrentTextColor();
     syncCurrentTextHighlight();
-    closeInlineColorPicker();
-    closeInlineHighlightPicker();
-    closeLinkPanel();
-    closeMoreMenu();
   };
   currentEditor.on('selectionUpdate', handleSelectionUpdate);
   // Tiptap on 返回 Editor 本身；必须用同一 callback 解除旧文稿订阅。
@@ -805,25 +641,9 @@ onBeforeUnmount(() => {
   cleanupEditorSelectionListener();
 });
 
-// 切换标题下拉菜单显示/隐藏
-const toggleHeadingDropdown = () => {
-  showHeadingDropdown.value = !showHeadingDropdown.value;
-};
-
 // 选择标题级别（与 Markdown 命令条共用同一条规则）
 const selectHeadingLevel = (level) => {
-  if (!editor.value) return;
   applyHeadingLevel(editor.value, level);
-  showHeadingDropdown.value = false;
-};
-
-const handleHeadingSelect = (value) => {
-  const normalizedValue = typeof value === 'number' ? value : null;
-  selectHeadingLevel(normalizedValue);
-};
-
-const closeHeadingDropdown = () => {
-  showHeadingDropdown.value = false;
 };
 
 const handleAiQuote = () => {

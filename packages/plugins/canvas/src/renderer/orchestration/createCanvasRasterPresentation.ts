@@ -147,7 +147,7 @@ class CanvasRasterPresentation {
         dpr: pixelRatio,
         material: 'body',
         lod: 0,
-        font: `${frame.font}/14/1.7`,
+        font: `${frame.font}/14/1.58/v2`,
         uiScale: 1,
       }) + content;
     const baseKey = `${base}${external.scope}:${external.revision}`;

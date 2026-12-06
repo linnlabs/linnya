@@ -183,7 +183,7 @@ describe('classifyAiSdkFailure', () => {
   it.each([
     ['User location is not supported for this route', 'provider_location_restricted'],
     ['Assistant message is missing a `thought_signature`', 'provider_continuation_rejected'],
-  ])('把可切模型的 Provider 语义收敛为无敏感信息 code', (body, code) => {
+  ])('把可切模型的 Provider 语义收敛为无敏感信息 code（%s → %s）', (body, code) => {
     const error = new APICallError({
       message: 'provider rejected request',
       url: 'https://fixture.invalid/v1/chat/completions',

@@ -66,7 +66,9 @@ async function getQdrantDocIds(
 
     let firstPage = true;
     while (true) {
-      const page = await qdrantRepository.scrollPointsPage(collectionName, pageSize, offset);
+      const page = await qdrantRepository.scrollPointsPage(collectionName, pageSize, offset, {
+        withPayload: ['doc_id'],
+      });
 
       // “计数>0但首屏为空”是强信号：Qdrant 可能仍在加载/响应异常 —— 不能据此做删除决策
       if (firstPage && pointsCount > 0 && page.points.length === 0) {

@@ -19,12 +19,27 @@ import { createDefaultLinnyaTokenCounter } from 'src/app-hosts/linnya/adapters/t
 import { defaultImageInputProcessingProfileRegistry } from 'src/app-hosts/linnya/adapters/llm-input-materialization';
 import { createDefaultHostInferencePort } from 'src/app-hosts/linnya/adapters/inference';
 import { LINNYA_CONTEXT_POLICY_FALLBACK } from 'src/app-hosts/linnya/context-policies/defaultContextPolicy';
+import { createCachedTokenizerPort } from './cachedTokenizerPort';
+
+let defaultCachedTokenizer: TokenizerPort | null = null;
+
+function getDefaultCachedTokenizerPort(): TokenizerPort {
+  defaultCachedTokenizer ??= createCachedTokenizerPort(
+    llm.createDefaultTokenizerPort(
+      mergeContextPolicy({ hostFallback: LINNYA_CONTEXT_POLICY_FALLBACK }).tokenEstimation,
+    ),
+    { ignoreModelId: true },
+  );
+  return defaultCachedTokenizer;
+}
 
 export interface DefaultLlmCallerOptions {
   modelResolver?: llm.ModelResolver;
   modelCatalog?: llm.ModelCatalogLike;
   llmInputMaterializer?: LlmInputMaterializerPort;
   inferencePort?: CanonicalInferencePort;
+  /** 模型开始流式输出工具调用时的轻量旁路通知（例如提前预热 shell 空白 runner）。 */
+  onToolCallStart?: (toolName: string) => void;
 }
 
 export type DefaultGraphRuntimeLlmCaller =
@@ -57,6 +72,28 @@ export interface DefaultGraphRuntimeOverrides {
   llmImageInputEstimator?: LlmImageInputEstimatorPort;
   tokenCalibrationCollector?: LinnyaTokenCalibrationCollector;
   llmInputMaterializer?: LlmInputMaterializerPort;
+  /** 模型开始流式输出工具调用时的轻量旁路通知（不得影响推理主链）。 */
+  onToolCallStart?: (toolName: string) => void;
+}
+
+function wrapInferencePortWithToolCallStartHook(
+  inner: CanonicalInferencePort,
+  onToolCallStart: (toolName: string) => void,
+): CanonicalInferencePort {
+  return {
+    async *stream(request) {
+      for await (const event of inner.stream(request)) {
+        if (event.type === 'tool_call_start' && typeof event.name === 'string' && event.name.length > 0) {
+          try {
+            onToolCallStart(event.name);
+          } catch {
+            // 流式预热提示属于旁路优化，绝不能中断模型推理流。
+          }
+        }
+        yield event;
+      }
+    },
+  };
 }
 
 /**
@@ -80,6 +117,10 @@ export function createDefaultLlmCaller(options: DefaultLlmCallerOptions = {}): l
     fallbackModelPreferredOrder: LLM_FALLBACK_CHAT_MODEL_PREFERRED_ORDER,
     modelCatalog,
   });
+  const baseInferencePort = options.inferencePort ?? createDefaultHostInferencePort();
+  const inferencePort = options.onToolCallStart
+    ? wrapInferencePortWithToolCallStartHook(baseInferencePort, options.onToolCallStart)
+    : baseInferencePort;
   return new llm.LlmCaller({
     // 传输抖动可多等几次；损坏输出会重新生成长上下文，不能一并翻倍其付费机会。
     // 分类计数、退避、取消与混合错误的总 attempt 上限仍由 Linnkit 唯一拥有。
@@ -89,7 +130,7 @@ export function createDefaultLlmCaller(options: DefaultLlmCallerOptions = {}): l
     modelResolver,
     modelCatalog,
     policyEngine: defaultModelRoutingPolicy,
-    inferencePort: options.inferencePort ?? createDefaultHostInferencePort(),
+    inferencePort,
     llmInputMaterializer: options.llmInputMaterializer,
   });
 }
@@ -107,12 +148,11 @@ export function createDefaultGraphRuntimeDependencies(
       modelResolver,
       modelCatalog,
       llmInputMaterializer: overrides.llmInputMaterializer,
+      onToolCallStart: overrides.onToolCallStart,
     });
   // 显式注入会接管 Context Manager 的 tokenizer；必须继承框架与 Host 的默认配置，
   // 否则空配置会把原有 encoding 静默降为字符粗估，并提前触发历史整理。
-  const tokenizer = overrides.tokenizer ?? llm.createDefaultTokenizerPort(
-    mergeContextPolicy({ hostFallback: LINNYA_CONTEXT_POLICY_FALLBACK }).tokenEstimation,
-  );
+  const tokenizer = overrides.tokenizer ?? getDefaultCachedTokenizerPort();
   const tokenCounter = overrides.tokenCounter ?? createDefaultLinnyaTokenCounter();
   const contextBuilder: graph.GraphExecutorContextBuilder =
     overrides.contextBuilder ??

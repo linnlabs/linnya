@@ -22,6 +22,7 @@ import { createWorkspaceOperationFailure } from './workspace-operation-failure';
 import { WorkspaceNodeTransferRequestSchema } from '@app/schemas';
 import { inspectWorkspaceNodeTransfer } from '../../../../features/workspace/node-transfer/orchestration/inspectWorkspaceNodeTransfer';
 import { transferWorkspaceNode } from '../../../../features/workspace/node-transfer/orchestration/transferWorkspaceNode';
+import { WorkspaceNodeNotFoundError } from '../../../../features/workspace/definitions/workspaceErrors';
 
 const logger = new Logger('WorkspaceIPC');
 
@@ -180,6 +181,28 @@ export function registerWorkspaceHandlers(
   );
 
   /**
+   * 列出项目全部文件夹，并给出指定文档所在的文件夹（新建同级文档时作默认位置）。
+   */
+  ipcMain.handle('workspace:list-folders', async (_event, { projectId, documentId }) => {
+    try {
+      const workspaceService = new WorkspaceService(databaseService.getDb());
+      const document = workspaceService.getNode(documentId);
+      if (!document || document.project_id !== projectId) {
+        return createWorkspaceOperationFailure(new WorkspaceNodeNotFoundError(documentId), 'workspace.sidebar.node.operationFailed');
+      }
+      const folders = workspaceService.listFolders(projectId).map(folder => ({
+        id: folder.id,
+        name: folder.name,
+        parentId: folder.parent_id ?? null,
+      }));
+      return { success: true, data: { folders, documentParentId: document.parent_id ?? null } };
+    } catch (error: unknown) {
+      logger.error('[workspace:list-folders] Error:', error);
+      return createWorkspaceOperationFailure(error, 'workspace.sidebar.node.operationFailed');
+    }
+  });
+
+  /**
    * 创建文件夹
    */
   ipcMain.handle('workspace:create-folder', async (event, { projectId, parentId, name }) => {
@@ -201,7 +224,7 @@ export function registerWorkspaceHandlers(
   /**
    * 创建文档
    */
-  ipcMain.handle('workspace:create-document', async (event, { projectId, name, parentId, type: rawType = 'document' }) => {
+  ipcMain.handle('workspace:create-document', async (event, { projectId, name, parentId, type: rawType = 'document', markdown, nameConflict }) => {
     try {
       const db = databaseService.getDb();
       const workspaceService = new WorkspaceService(db, {
@@ -218,6 +241,8 @@ export function registerWorkspaceHandlers(
         name,
         parentId: parentId ?? null,
         rawType,
+        markdown,
+        nameConflict,
       });
       return { success: true, data: { documentId: result.documentId } };
     } catch (error: unknown) {

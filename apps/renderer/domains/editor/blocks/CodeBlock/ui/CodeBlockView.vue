@@ -27,29 +27,28 @@
       </div>
     </div>
 
-    <!-- 使用Teleport将菜单传送到body，避免任何层叠上下文问题 -->
+    <!-- 菜单移到 body，避开块的层叠上下文。与工具条菜单同一套：位置和入场方向来自 useAnchoredPosition，
+         菜单表面自带入场，外层只补共享退场。 -->
     <Teleport to="body">
-      <transition name="dropdown-fade">
-        <CustomSelect
+      <DropdownTransition leave-only>
+        <div
           v-if="isCustomMenuOpen"
-          ref="customSelectRef"
-          :modelValue="node.attrs.language || 'plaintext'"
-          :options="languageOptions"
-          :manualMode="true"
-          :variant="'minimal'"
-          :fontSize="'0.8rem'"
-          @update:modelValue="handleLanguageUpdate"
-          @close="closeCustomMenu"
-          class="custom-language-select"
-          :style="{
-            position: 'fixed',
-            top: menuPosition.top + 'px',
-            left: menuPosition.left + 'px',
-            width: 'auto', /* 覆盖组件内部的 width: 100% */
-            zIndex: 'var(--linnya-ui-layer-popover)'
-          }"
-        />
-      </transition>
+          ref="menuLayerRef"
+          :style="menuStyle"
+        >
+          <CustomSelect
+            ref="customSelectRef"
+            :modelValue="node.attrs.language || 'plaintext'"
+            :options="languageOptions"
+            :manualMode="true"
+            :variant="'minimal'"
+            :fontSize="'0.8rem'"
+            @update:modelValue="handleLanguageUpdate"
+            @close="closeCustomMenu"
+            class="custom-language-select"
+          />
+        </div>
+      </DropdownTransition>
     </Teleport>
 
     <div v-if="blockActivation.isUiActive.value" class="code-block-controls" contenteditable="false">
@@ -59,7 +58,7 @@
         class="wrap-button"
         @click="toggleWordWrap"
       >
-        <TextAlignIcon alignment="left" />
+        <TextWrapIcon />
       </IconButton>
       <IconButton
         :label="isCollapsed ? editorMessage('editor.codeBlock.action.expand') : editorMessage('editor.codeBlock.action.collapse')"
@@ -102,8 +101,15 @@
 <script setup>
 import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3';
 import { computed, ref, watch, onMounted, onBeforeUnmount, inject } from 'vue';
-import { CustomSelect, IconButton, useTimer } from '@linnya/renderer-ui';
-import { ChevronIcon, CopyIcon, TextAlignIcon } from '@linnya/renderer-ui/icons';
+import {
+  CustomSelect,
+  DropdownTransition,
+  IconButton,
+  rendererUiOverlayLayer,
+  useAnchoredPosition,
+  useTimer,
+} from '@linnya/renderer-ui';
+import { ChevronIcon, CopyIcon, TextWrapIcon } from '@linnya/renderer-ui/icons';
 import { useCurrentBlockActivation } from '../../../ui/composables/useCurrentBlockActivation';
 import {
   dispatchNodeViewRenderVirtualizationKeepAlive,
@@ -124,7 +130,15 @@ const nodeViewWrapperRef = ref(null);
 const languageSelectorRef = ref(null);
 const selectorContainerRef = ref(null);
 const isCustomMenuOpen = ref(false);
-const menuPosition = ref({ top: 0, left: 0, width: 0 });
+const menuLayerRef = ref(null);
+// 菜单与语言选择器左对齐、离它 8px；放不下翻到上方，滚动和缩放时跟着走。
+const menuAnchored = useAnchoredPosition({
+  anchor: selectorContainerRef,
+  floating: menuLayerRef,
+  open: isCustomMenuOpen,
+  placement: { side: 'bottom', align: 'start', gap: 8 },
+});
+const menuStyle = computed(() => ({ ...menuAnchored.style.value, zIndex: rendererUiOverlayLayer('portalMenu') }));
 const isCopied = ref(false);
 const isWrapped = ref(false);
 const isCollapsed = ref(false);
@@ -164,22 +178,6 @@ const openCustomMenu = (event) => {
   // 阻止事件冒泡，确保不会触发其他事件
   event.stopPropagation();
   event.preventDefault();
-
-  // 获取语言选择器容器的位置信息，精确计算菜单显示位置
-  const containerEl = selectorContainerRef.value;
-
-  if (containerEl) {
-    const containerRect = containerEl.getBoundingClientRect();
-
-    menuPosition.value = {
-      // 定位在language-selector-container的正下方
-      top: containerRect.bottom,
-      // 与language-selector-container左侧对齐
-      left: containerRect.left,
-      // 菜单宽度由其自身CSS控制，不再从触发器获取
-      width: 0
-    };
-  }
 
   // 打开菜单
   isCustomMenuOpen.value = true;

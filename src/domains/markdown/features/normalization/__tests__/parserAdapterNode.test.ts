@@ -6,6 +6,7 @@ import * as runtimePaths from '../../../../../shared/runtime-paths';
 
 import {
   parseMarkdownToBlocksInNode,
+  parseMarkdownToBlocksInNodeSync,
   resetNodeParserApiCacheForTests,
   resolveNodeParserModulePath
 } from '../parserAdapterNode';
@@ -105,5 +106,15 @@ describe('parserAdapterNode', () => {
     ]);
     expect(events.map(event => event.raw_content_fallback)).toEqual(['one', 'two', 'nested']);
     expect(events.map(event => event.list_level)).toEqual([0, 0, 1]);
+  });
+
+  it('caches synchronous parser loading across repeated parseMarkdownToBlocksInNodeSync calls', () => {
+    const existsSpy = vi.spyOn(fs, 'existsSync');
+    const first = parseMarkdownToBlocksInNodeSync('# Sync 标题\n\n第一段');
+    const second = parseMarkdownToBlocksInNodeSync('# Sync 标题 2\n\n第二段');
+
+    expect(first.map(event => event.raw_content_fallback)).toEqual(['Sync 标题', '第一段']);
+    expect(second.map(event => event.raw_content_fallback)).toEqual(['Sync 标题 2', '第二段']);
+    expect(existsSpy).toHaveBeenCalledTimes(1);
   });
 });

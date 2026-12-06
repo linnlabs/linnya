@@ -36,10 +36,6 @@ import {
   type CollectionAccessMode,
 } from './qdrant-repository/collectionAccess';
 import {
-  recreateChunkCollectionIfNeeded as recreateChunkCollectionIfNeededImpl,
-  type ChunkCollectionRecreateResult,
-} from './qdrant-repository/chunkCollectionRecreate';
-import {
   reconcileCollectionSegmentTarget as reconcileCollectionSegmentTargetImpl,
   type CollectionSegmentReconcileResult,
 } from './qdrant-repository/segmentCoordinator';
@@ -70,7 +66,10 @@ export class QdrantRepositoryImpl implements QdrantRepository {
   async scrollPointsPage(
     collectionName: string,
     limit: number,
-    offset?: unknown
+    offset?: unknown,
+    options?: {
+      readonly withPayload?: boolean | readonly string[];
+    }
   ): Promise<{
     points: Array<{ id: string; payload: Record<string, unknown> }>;
     nextOffset?: unknown;
@@ -88,7 +87,7 @@ export class QdrantRepositoryImpl implements QdrantRepository {
 
     return await (
       await this.resolveAdapter()
-    ).scrollPointsPage(collectionName, limit, normalizedOffset);
+    ).scrollPointsPage(collectionName, limit, normalizedOffset, options);
   }
 
   async getOrCreateCollection(
@@ -420,64 +419,17 @@ export class QdrantRepositoryImpl implements QdrantRepository {
     return await runWithCollectionAccess(collectionName, mode, action);
   }
 
-  async recreateChunkCollectionIfNeeded(
-    collectionName: string
-  ): Promise<ChunkCollectionRecreateResult> {
-    return await this.runWithCollectionAccess(collectionName, 'exclusive', async () => {
-      return await recreateChunkCollectionIfNeededImpl({
-        collectionName,
-        logger: this.logger,
-        collectionExists: async () => await this.collectionExists(collectionName),
-        getCollectionInfo: async () => {
-          const info = await this.getCollectionInfo(collectionName);
-          return {
-            points_count: info.points_count,
-            segments_count: info.segments_count,
-            config: info.config,
-          };
-        },
-        scrollPointsPageWithVector: async (limit, offset) =>
-          await (
-            await this.resolveAdapter()
-          ).scrollPointsPageWithVector(collectionName, limit, offset),
-        deleteCollection: async () => {
-          await (await this.resolveAdapter()).deleteCollection(collectionName);
-        },
-        createCollection: async ({ vectorSize, defaultSegmentNumber }) => {
-          const vectorConfig: MultiVectorCollectionConfig = {
-            default: {
-              size: vectorSize,
-              distance: 'Cosine',
-            },
-            bm25: {},
-          };
-          await (
-            await this.resolveAdapter()
-          ).createCollection(collectionName, vectorConfig, 'Cosine', {
-            optimizerConfig: {
-              defaultSegmentNumber,
-            },
-          });
-        },
-        upsertPoints: async points => {
-          await (
-            await this.resolveAdapter()
-          ).upsertPoints(
-            collectionName,
-            points.map(point => ({
-              id: point.id,
-              vector: point.vector,
-              payload: point.payload,
-            }))
-          );
-        },
-        countPoints: async () =>
-          await (
-            await this.resolveAdapter()
-          ).countPoints(collectionName, {
-            exact: true,
-          }),
-      });
+  async deleteChunkCollectionIfEmpty(collectionName: string): Promise<boolean> {
+    return this.runWithCollectionAccess(collectionName, 'exclusive', async () => {
+      const adapter = await this.resolveAdapter();
+      if (!(await adapter.collectionExists(collectionName))) return false;
+      // 非空库不参与物理收缩。只有概要显示为空时才做精确计数，再决定是否删除。
+      const info = await adapter.getCollection(collectionName);
+      if (info.points_count !== 0 || (await adapter.countPoints(collectionName, { exact: true })) !== 0) {
+        return false;
+      }
+      await adapter.deleteCollection(collectionName);
+      return true;
     });
   }
 }

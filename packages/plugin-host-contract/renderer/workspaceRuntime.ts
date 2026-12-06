@@ -60,12 +60,34 @@ export interface CreateWorkspaceDocumentInput {
   projectId: string;
   name: string;
   parentId?: string | null;
-  content?: unknown;
   type?: string;
+  /**
+   * 初始正文的 Markdown 文本，只有 Markdown 文档（type 缺省或 `document`）接受；
+   * 宿主解析后与文档节点在同一事务里落库，其他类型带正文时整次创建失败。
+   */
+  markdown?: string;
+  /**
+   * 同一文件夹已有同名文件时：`rename`（缺省）自动加序号；`reject` 不创建并返回失败，
+   * 失败里的 `userMessage` 是给用户看的重名说明，调用方可以保留用户填的名字让他改。
+   */
+  nameConflict?: 'rename' | 'reject';
 }
 
 export interface CreateWorkspaceDocumentOutput {
   documentId: string;
+}
+
+/** 项目里的一个文件夹；`parentId` 为 null 表示在项目根目录下。 */
+export interface WorkspaceFolderEntry {
+  id: string;
+  name: string;
+  parentId: string | null;
+}
+
+export interface ListWorkspaceFoldersOutput {
+  folders: readonly WorkspaceFolderEntry[];
+  /** 请求里那篇文档当前所在的文件夹（null 为根目录），用作新建同级文档的默认位置。 */
+  documentParentId: string | null;
 }
 
 export type WorkspaceRuntimePort = {
@@ -83,6 +105,8 @@ export type WorkspaceRuntimePort = {
   readDocument(args: { documentId: string }): Promise<OperationResultWithData<{ content: unknown }>>;
   saveDocument(args: { documentId: string; content: unknown }): Promise<OperationResult<void>>;
   createDocument(args: CreateWorkspaceDocumentInput): Promise<OperationResultWithData<CreateWorkspaceDocumentOutput>>;
+  listFolders(args: { projectId: string; documentId: string }): Promise<OperationResultWithData<ListWorkspaceFoldersOutput>>;
+  deleteDocument(args: { documentId: string }): Promise<OperationResult<void>>;
 };
 
 export interface WorkspaceConfirmOptions {
@@ -122,5 +146,25 @@ export declare function saveWorkspaceDocument(args: { documentId: string; conten
 export declare function createWorkspaceDocument(
   args: CreateWorkspaceDocumentInput,
 ): Promise<OperationResultWithData<CreateWorkspaceDocumentOutput>>;
+/** 列出项目全部文件夹，并给出指定文档所在的文件夹。 */
+export declare function listWorkspaceFolders(
+  args: { projectId: string; documentId: string },
+): Promise<OperationResultWithData<ListWorkspaceFoldersOutput>>;
+/** 删除文档，与侧边栏删除相同：之后文件列表、搜索与引用都不再出现它，界面上没有恢复入口。 */
+export declare function deleteWorkspaceDocument(args: { documentId: string }): Promise<OperationResult<void>>;
 
 export declare function subscribeWorkspaceMutations(callback: (event: WorkspaceMutationEvent) => void): () => void;
+
+/**
+ * 从宿主文件树拖出条目时放进 DataTransfer 的数据类型名，画布等插件靠它们接收拖入的文档。
+ * 拖动途中浏览器只给类型名、不给内容，所以文件夹另外打一个 `folder` 标记，接收方悬停时就能拒绝。
+ * 取值写成字面量类型：宿主常量用 `satisfies` 对齐，任何一边改名都会在类型检查时报错。
+ */
+export interface WorkspaceTreeDragTypes {
+  /** 值是被拖条目的 id（文档与文件夹都有）。 */
+  readonly itemId: 'application/x-tree-item-id';
+  /** 只在拖文件夹时出现，值没有含义。 */
+  readonly folder: 'application/x-tree-item-folder';
+}
+
+export declare const WORKSPACE_TREE_DRAG_TYPES: WorkspaceTreeDragTypes;

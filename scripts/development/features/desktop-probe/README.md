@@ -27,9 +27,9 @@
 | `snapshot` / `shot` | `snapshot --within @n25 --all --max-lines 100 --json`。`--grep <文字>` 按名称和值过滤（不分大小写，含正文），`--role button,link` 按角色过滤，两者只保留命中项及其祖先链。截图接受引用、`--selector <css>` 或 `--clip x,y,w,h`，支持 `--pad`、`--device`、`--jpeg`。默认 1× CSS 像素。`timing` 分别报告等待画面稳定和 CDP 抓取的耗时。 |
 | `fonts` | `fonts @n25 text=workspace` 返回每个目标的声明字体栈、字号字重与 Chromium 实际排版字体（`CSS.getPlatformFontsForNode`）。首个具名字体未生效时 `firstDeclaredUsed` 为 `false`，常见于字体名写错或系统匹配不到。 |
 | `click` / `dblclick` / `hover` | 目标为 `@n25`、`text=<文字>`、`--selector <css>` 或 `--at x,y`。`text=` 取直接含该文字的可见元素，文字被拆成多段时取包含它的最内层可见元素；多个命中时依次优先文字完全相同的、指针点得到的、弹出层（菜单、列表框、对话框、fixed 层）里的。仍分不出就报 `AMBIGUOUS_TARGET`，`hint` 列出候选的 `@n` 引用，不静默挑第一个。选择器和引用会检查可见性、位置稳定和命中。坐标用于明确指定像素位置。 |
-| `type` / `press` | `type '中文' [@n25]`，`press Meta+A`、`press Escape`。macOS 编辑快捷键支持 `Meta+A/C/X/V/Z` 和 `Shift+Meta+Z`。复制、剪切和粘贴使用系统剪贴板。 |
-| `drag` / `scroll` | `drag <目标> --by=80,0` 或 `--to <目标>`。支持 `--sample`、`--expect-follow x\|y`、`--tolerance 2`。`scroll <目标> --dy 400`。 |
-| `wait` / `eval` / `reload` | `wait --selector <css> --state attached\|visible\|hidden\|detached`，或 `--text`、`--expr`、`--settle`。`eval` 的表达式在 Renderer 执行，返回 JSON 值；`eval --main` 在 Electron Main 执行（命令行 API 提供 `require`），用来造窗口尺寸、全屏事件等 Renderer 碰不到的条件。Main 调试口与 CDP 一样只在本机回环开随机端口。 |
+| `type` / `press` | `type '中文' [@n25]`，`press Meta+A`、`press Escape`。macOS 编辑快捷键支持 `Meta+A/C/X/V/Z` 和 `Shift+Meta+Z`。标点按美式键盘发送：`press ?`、`press Meta+[`，加号写在末尾 `press Meta++`；要 Shift 才打得出的字符自动补按 Shift。复制、剪切和粘贴使用系统剪贴板。 |
+| `drag` / `scroll` | `drag <目标> --by=80,0` 或 `--to <目标>`。支持 `--sample`、`--expect-follow x\|y`、`--tolerance 2`，`--modifiers Alt`（可写 `Alt+Shift`）整段按住修饰键，用来验 Alt 拖动复制这类手势。`scroll <目标> --dy 400`。 |
+| `wait` / `eval` / `reload` | `wait --selector <css> --state attached\|visible\|hidden\|detached`，或 `--text`、`--expr`、`--settle`。`eval` 的表达式在 Renderer 执行，返回 JSON 值；`eval --main` 在 Electron Main 执行（命令行 API 提供 `require`），用来造窗口尺寸、全屏事件等 Renderer 碰不到的条件。Main 调试口与 CDP 一样只在本机回环开随机端口。`reload` 与启动用同一个就绪判定：首屏出现且插件加载结束才返回，之后可以直接 `open` 插件文档。 |
 | `logs` | `--source renderer\|desktop\|vite\|supervisor`、`--level error\|warn`、`--since <cursor>`、`--grep <文字>`、`--limit 50`。资源加载失败的日志附带 URL。重启会开启新日志，旧 cursor 需重置。 |
 | `record curve` | `record curve --target '.menu' --props opacity,width --duration 800 -- click @n25`。逐帧取计算样式及包围盒，曲线时间从开始采样算起，数字属性附时长、进度、超调与单调性。 |
 | `record frames` | `record frames --target '.menu' --at 0,40,80,160,300 -- click @n25`。动作完成后逐帧等候 CSS/WAAPI 动效，最多 300 ms。捕获后暂停、按时间拼图，再恢复。动作后才挂载的菜单用 CSS 选择器。JS 驱动的变化用曲线。 |
@@ -92,3 +92,13 @@
 `up` 和 `restart` 接受 `--scheduled-tasks-clock` 与 `--scheduled-tasks-timezone`，例如 `pnpm -s probe up --name schedule-clock --scheduled-tasks --scheduled-tasks-clock 1997-01-01T09:00:00+08:00 --scheduled-tasks-timezone Asia/Kathmandu`。时钟从指定 ISO 时刻开始随真实时间前进，也可传 `offset:+2y`。
 
 运行中用 `pnpm -s probe scheduled-clock --name schedule-clock --clock system --timezone Europe/London` 改注入值并立即检查。两项可分别设置，`system` 恢复系统来源。每个测试场景可用独立实例，避免把前跳后的记录留在下一个场景里。
+
+## 查开发窗口的手动录制
+
+日常 `dev:electron` 主窗口用 `Control + Option + Command + R` 开停。开发启动器仅在录制期间安装被动动作和性能观察器，停止时解除；`--attach` 命令继续遵循上面的只读边界。Agent 可在 Desktop 退出后使用以下命令。
+
+- `pnpm -s probe recordings list` 按时间列出当前开发实例的录制。
+- `pnpm -s probe recordings show latest` 或 `show <编号>` 查看清单、动作、相邻计时和采集健康信息。
+- `pnpm -s probe recordings frames latest --around '#1' --span 240 --clip 0,0,300,200` 生成真实画面的时间拼图。`--around` 也接受相对毫秒。既有 `record curve` 和 `record frames` 用于驱动或定格已知动画。
+
+文件格式、保留期限与卡顿归因见[开发窗口录制](../dev-recording/README.md)。

@@ -9,18 +9,14 @@
   - 提供"编辑引用"等操作入口
   
   设计说明：
-  - 使用 Teleport + fixed 定位（参考 RevisionMarkPopup.vue）
-  - 通过 store 控制显示状态和位置
+  - 挂到 body，贴着被点的引用元素定位：走 renderer-ui 的 useAnchoredPosition（下方放不下翻到上方、跟随滚动），
+    出入场用共享 DropdownTransition，按实际落点从对应的角长出来，与菜单一致
+  - 通过 store 控制显示状态和锚点
 -->
 
 <template>
   <Teleport to="body">
-    <!--
-      中文说明：
-      - Popover 的出现/消失需要过渡动画（淡入淡出 + 轻微位移），体验更自然
-      - 使用 <Transition> 包裹 v-if，确保 enter/leave 都能生效
-    -->
-    <Transition name="editor-citation-popover">
+    <DropdownTransition>
       <div
         v-if="visible"
         ref="popoverRef"
@@ -111,12 +107,12 @@
           </BaseButton>
         </div>
       </div>
-    </Transition>
+    </DropdownTransition>
   </Teleport>
 </template>
 
 <script setup lang="ts">
-import { BaseButton } from '@linnya/renderer-ui';
+import { BaseButton, DropdownTransition, useAnchoredPosition } from '@linnya/renderer-ui';
 import { computed, ref, onMounted, onUnmounted } from 'vue'
 import type { CitationSourceType } from '../types'
 import { EditIcon } from '@linnya/renderer-ui/icons';
@@ -154,8 +150,8 @@ interface Props {
   date?: string
   /** URL */
   url?: string
-  /** 弹出位置 */
-  position: { top: number; left: number }
+  /** 被点的引用元素：卡片贴着它定位；关闭后为空 */
+  anchor: HTMLElement | null
   /**
    * 是否“固定显示”
    *
@@ -196,48 +192,14 @@ const sourceTypeLabel = computed(() => {
   return resolveCitationSourceTypeLabel(props.sourceType, editorMessage)
 })
 
-/** 计算弹出位置（考虑边界） */
-const popoverStyle = computed(() => {
-  const POPOVER_WIDTH = 320
-  const POPOVER_MAX_HEIGHT = 300
-  const MARGIN = 12
-  /**
-   * 中文说明：
-   * - `CitationInteractionExtension` 传入的 position.top = 引用元素的 rect.bottom（视口坐标）
-   * - 这里不要再额外加太大的偏移，否则会显得“离引用很远”
-   */
-  const OFFSET_Y = props.pinned ? 8 : 10
-
-  let left = props.position.left
-  let top = props.position.top + OFFSET_Y // 默认显示在下方（贴近引用）
-
-  // 检查右边界
-  if (left + POPOVER_WIDTH > window.innerWidth - MARGIN) {
-    left = window.innerWidth - MARGIN - POPOVER_WIDTH
-  }
-
-  // 检查左边界
-  if (left < MARGIN) {
-    left = MARGIN
-  }
-
-  // 检查下边界，如果下方空间不足则显示在上方
-  if (top + POPOVER_MAX_HEIGHT > window.innerHeight - MARGIN) {
-    // 中文说明：position.top 是 rect.bottom，因此这里的上方定位会让 popover 的底部贴近引用（保留一个小间距）
-    top = props.position.top - POPOVER_MAX_HEIGHT - OFFSET_Y
-  }
-
-  // 检查上边界
-  if (top < MARGIN) {
-    top = MARGIN
-  }
-
-  return {
-    top: `${top}px`,
-    left: `${left}px`,
-    maxWidth: `${POPOVER_WIDTH}px`,
-  }
+const anchored = useAnchoredPosition({
+  anchor: () => props.anchor,
+  floating: popoverRef,
+  open: () => props.visible,
+  placement: { side: 'bottom', align: 'start', gap: 8 },
 })
+// 宽度上限是卡片自己的版式，定位样式只管坐标与入场变量。
+const popoverStyle = computed(() => ({ ...anchored.style.value, maxWidth: '320px' }))
 
 /**
  * Popover 内展示的 snippet 分段

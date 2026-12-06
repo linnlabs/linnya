@@ -84,6 +84,7 @@ export function createCanvasSurfaceCommands({
     select,
     fit,
     zoom,
+    goBack: viewport.goBack,
     move: movement.move,
     navigation: createCanvasKeyboardNavigation({
       elements: () => session.state.snapshot.value?.elements ?? [],
@@ -93,7 +94,7 @@ export function createCanvasSurfaceCommands({
     }),
     escape: async () => {
       const wasEditing = Boolean(editor.state.draft.value || creation.state.draft.value);
-      if (await finish()) {
+      if (await finish(true)) {
         if (!wasEditing) await select([]);
         kernel.canvas.focus();
       }

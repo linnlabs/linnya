@@ -9,7 +9,8 @@
   min-width: 0;
   max-width: 100%;
   color: inherit;
-  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* 消费方可在外层设置 --workspace-preview-font-family 换正文字体（Desktop 近景详情跟随阅读排版）；位图和悬停不设，保持系统字体。 */
+  font-family: var(--workspace-preview-font-family, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-size: 14px;
   line-height: 1.7;
   text-align: start;

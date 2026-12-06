@@ -58,24 +58,23 @@ function collectImageBlocks(node: unknown, result: ImageBlockProjection[], fallb
 }
 
 export class ImageBlockProjectionService {
+  private selectExistingStmt?: Database.Statement<[string], { id: string }>;
+  private upsertStmt?: Database.Statement;
+  private deleteStmt?: Database.Statement<[string, string]>;
+
   constructor(private readonly db: Database.Database) {}
 
-  /**
-   * 将 content_json 中的 imageBlock 投影到 image_blocks 卫星表。
-   *
-   * 中文说明：
-   * - content_json 仍是渲染真相，卫星表只做检索/AI 感知索引；
-   * - 图片块 id 和 rootBlock id 不是同一个空间，因此不能复用 rootBlock 孤儿清理逻辑。
-   */
-  syncDocumentProjection(documentNodeId: string, documentContent: unknown): {
-    upserted: number;
-    removed: number;
-  } {
-    const now = Date.now();
-    const projections: ImageBlockProjection[] = [];
-    collectImageBlocks(documentContent, projections, now);
+  private getSelectExistingStmt(): Database.Statement<[string], { id: string }> {
+    this.selectExistingStmt ??= this.db.prepare<[string], { id: string }>(`
+      SELECT id
+      FROM image_blocks
+      WHERE document_node_id = ?
+    `);
+    return this.selectExistingStmt;
+  }
 
-    const upsert = this.db.prepare(`
+  private getUpsertStmt(): Database.Statement {
+    this.upsertStmt ??= this.db.prepare(`
       INSERT INTO image_blocks (
         id,
         document_node_id,
@@ -104,38 +103,66 @@ export class ImageBlockProjectionService {
         uploaded_at = excluded.uploaded_at,
         updated_at = excluded.updated_at
     `);
+    return this.upsertStmt;
+  }
+
+  private getDeleteStmt(): Database.Statement<[string, string]> {
+    this.deleteStmt ??= this.db.prepare<[string, string]>(
+      'DELETE FROM image_blocks WHERE document_node_id = ? AND id = ?'
+    );
+    return this.deleteStmt;
+  }
+
+  /**
+   * 将 content_json 中的 imageBlock 投影到 image_blocks 卫星表。
+   *
+   * 中文说明：
+   * - content_json 仍是渲染真相，卫星表只做检索/AI 感知索引；
+   * - 图片块 id 和 rootBlock id 不是同一个空间，因此不能复用 rootBlock 孤儿清理逻辑。
+   */
+  syncDocumentProjection(documentNodeId: string, documentContent: unknown): {
+    upserted: number;
+    removed: number;
+  } {
+    const now = Date.now();
+    const projections: ImageBlockProjection[] = [];
+    collectImageBlocks(documentContent, projections, now);
 
     let upserted = 0;
     const liveImageBlockIds = new Set<string>();
-    for (const item of projections) {
-      liveImageBlockIds.add(item.id);
-      const result = upsert.run(
-        item.id,
-        documentNodeId,
-        item.assetId,
-        item.src,
-        item.alt,
-        item.title,
-        item.caption,
-        item.width,
-        item.height,
-        item.alignment,
-        item.uploadedAt,
-        now,
-        now,
-      );
-      upserted += result.changes ?? 0;
+    if (projections.length > 0) {
+      const upsert = this.getUpsertStmt();
+      for (const item of projections) {
+        liveImageBlockIds.add(item.id);
+        const result = upsert.run(
+          item.id,
+          documentNodeId,
+          item.assetId,
+          item.src,
+          item.alt,
+          item.title,
+          item.caption,
+          item.width,
+          item.height,
+          item.alignment,
+          item.uploadedAt,
+          now,
+          now,
+        );
+        upserted += result.changes ?? 0;
+      }
     }
 
-    const existingRows = this.db.prepare<[string], { id: string }>(`
-      SELECT id
-      FROM image_blocks
-      WHERE document_node_id = ?
-    `).all(documentNodeId);
-    const deleteStmt = this.db.prepare(`DELETE FROM image_blocks WHERE document_node_id = ? AND id = ?`);
+    const existingRows = this.getSelectExistingStmt().all(documentNodeId);
+    if (existingRows.length === 0) {
+      return { upserted, removed: 0 };
+    }
+
     let removed = 0;
+    let deleteStmt: Database.Statement<[string, string]> | undefined;
     for (const row of existingRows) {
       if (!liveImageBlockIds.has(row.id)) {
+        deleteStmt ??= this.getDeleteStmt();
         const result = deleteStmt.run(documentNodeId, row.id);
         removed += result.changes ?? 0;
       }

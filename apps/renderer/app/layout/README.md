@@ -22,6 +22,8 @@
 不加载知识库数据。导航保存后调用贡献准备口，停用/换导航撤销旧准备；全局弹层卸载并返回原项目工作区。
 `GlobalModals` 只冻结引用身份后委派 `openSource`，不得列举知识库或把关联读取失败解释成默认库。
 设置弹窗在 `GlobalModals` 里单独 Teleport、只在打开期间挂载，每次打开追加到 body 末尾；它常从插件弹窗里打开，同为 modal 层时前后只看 DOM 顺序，不能并回公共 Teleport。
+开发启动器为当前主窗口提供录制能力时，`HeaderLeftSection` 在设置右侧展示录制按钮，按状态推送更新。按钮与快捷键共用主进程的开停逻辑。标题栏宽度计算在该按钮可用时才为它预留空间。[开发录制说明](../../../../scripts/development/features/dev-recording/README.md)
+
 文件树与 Header 菜单冻结实际目标；Markdown 快照由 Host 文档 owner 读取，插件只接收目标内容。
 
 ## 当前目录
@@ -32,6 +34,7 @@ app/layout/
 ├── GlobalModals.vue
 ├── AppHeader/
 │   ├── index.vue
+│   ├── DevelopmentRecordingButton.vue
 │   ├── DocumentTabStrip.vue
 │   ├── HeaderLeftSection.vue
 │   └── HeaderRightSection.vue

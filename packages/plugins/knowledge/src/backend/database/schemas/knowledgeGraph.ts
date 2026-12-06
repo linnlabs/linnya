@@ -35,6 +35,9 @@ export const KNOWLEDGE_GRAPH_SCHEMAS: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_kg_nodes_kb_canonical_name
    ON knowledge_graph_nodes(kb_id, canonical_name)`,
 
+  `CREATE INDEX IF NOT EXISTS idx_kg_nodes_kb_source_doc
+   ON knowledge_graph_nodes(kb_id, source_doc_id)`,
+
   // =========================================================
   // knowledge_graph_edges：关系边（Graph Edge）
   // =========================================================

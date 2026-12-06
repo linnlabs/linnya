@@ -72,5 +72,8 @@ export const ASSET_LEDGER_SCHEMAS = [
   END`,
 
   `CREATE INDEX IF NOT EXISTS idx_assets_uri ON assets(uri)`,
+  `CREATE INDEX IF NOT EXISTS idx_assets_local_path ON assets(local_path)`,
+  `CREATE INDEX IF NOT EXISTS idx_assets_sha256 ON assets(sha256)`,
+  `CREATE INDEX IF NOT EXISTS idx_document_asset_links_asset ON document_asset_links(asset_id)`,
   `CREATE INDEX IF NOT EXISTS idx_project_asset_links_asset ON project_asset_links(asset_id)`,
 ];

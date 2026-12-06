@@ -40,10 +40,10 @@
       </div>
     </div>
     
-    <!-- 下拉菜单 Teleport -->
+    <!-- 下拉菜单 Teleport：菜单表面挂载时自己播入场，外层只补共享退场。 -->
     <Teleport to="body">
-      <transition name="workspace-project-list-menu-fade">
-        <div 
+      <DropdownTransition leave-only>
+        <div
           v-if="activeMenuProjectId"
           ref="dropdownRef"
           class="project-menu-wrapper"
@@ -62,7 +62,7 @@
             @close="closeMenu"
           />
         </div>
-      </transition>
+      </DropdownTransition>
     </Teleport>
   </div>
 </template>
@@ -71,7 +71,7 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { FolderIcon } from '@linnya/renderer-ui/icons';
 import { MoreIcon } from '@linnya/renderer-ui/icons';
-import { BaseButton, CustomSelect, IconButton, resolveIconButtonElement, useAnchoredPosition } from '@linnya/renderer-ui';
+import { BaseButton, CustomSelect, DropdownTransition, IconButton, resolveIconButtonElement, useAnchoredPosition } from '@linnya/renderer-ui';
 import { buildProjectMenuOptions, isProjectDeleteDisabled } from '../functions/projectMenuModel';
 import { useWorkspaceLocalization } from '../../useWorkspaceLocalization';
 
@@ -98,7 +98,6 @@ const { style: dropdownStyle } = useAnchoredPosition({
   anchor: () => (activeMenuProjectId.value ? moreButtonRefs.value[activeMenuProjectId.value] : null),
   floating: dropdownRef,
   open: () => activeMenuProjectId.value !== null,
-  placement: { gap: 4 },
 });
 
 const activeMenuProject = computed(() => {

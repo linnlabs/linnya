@@ -6,6 +6,7 @@ import vueParser from 'vue-eslint-parser';
 import globals from 'globals';
 import {
   FRONTEND_BLOCKING_FLOATING_UI_RULES,
+  FRONTEND_BLOCKING_POSITION_RULES,
   FRONTEND_BLOCKING_SCRIPT_RULES,
   FRONTEND_BLOCKING_TEMPLATE_RULES,
   linnyaReusePlugin,
@@ -231,7 +232,7 @@ export default [
       'apps/renderer/domains/editor/features/document-references/ui/positionDocumentReferencePreview.ts',
     ],
     plugins: { 'linnya-reuse': linnyaReusePlugin },
-    rules: FRONTEND_BLOCKING_FLOATING_UI_RULES,
+    rules: { ...FRONTEND_BLOCKING_FLOATING_UI_RULES, ...FRONTEND_BLOCKING_POSITION_RULES },
   },
   {
     files: ['apps/renderer/**/*.vue', 'packages/plugins/*/src/renderer/**/*.vue'],

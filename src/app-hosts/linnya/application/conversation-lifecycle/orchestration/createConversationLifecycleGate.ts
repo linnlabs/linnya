@@ -2,6 +2,7 @@ import type {
   ConversationWorkDirectoryConversationId,
 } from '../../../../../domains/conversation-files';
 import type {
+  ConversationCleanupExecution,
   ConversationLifecycleGate,
   ConversationLifecycleGateScope,
 } from '../definitions/conversationLifecycleGate';
@@ -12,8 +13,26 @@ import type {
  */
 export function createConversationLifecycleGate(): ConversationLifecycleGate {
   const tails = new Map<ConversationWorkDirectoryConversationId, Promise<void>>();
+  const cleanups = new Map<ConversationWorkDirectoryConversationId, ConversationCleanupExecution>();
+
+  const joinCleanup: ConversationLifecycleGate['joinCleanup'] = (job, run) => {
+    const previous = cleanups.get(job.conversationId);
+    if (previous?.job.jobId === job.jobId && previous.job.operation === job.operation) return previous;
+
+    // 升级后的删除必须等旧清理的所有副作用结束，即使旧清理失败也要继续执行持久意图。
+    const result = previous ? previous.completion.then(run, run) : run();
+    const execution: ConversationCleanupExecution = {
+      job,
+      completion: result.finally(() => {
+        if (cleanups.get(job.conversationId) === execution) cleanups.delete(job.conversationId);
+      }),
+    };
+    cleanups.set(job.conversationId, execution);
+    return execution;
+  };
 
   return Object.freeze({
+    joinCleanup,
     async runExclusive<T>(input: {
       readonly scope: ConversationLifecycleGateScope;
       readonly run: () => Promise<T> | T;

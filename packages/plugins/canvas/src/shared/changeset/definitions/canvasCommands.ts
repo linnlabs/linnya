@@ -98,6 +98,18 @@ export const CanvasCommandSchema = z.discriminatedUnion('op', [
       patch: CanvasPatchSchema,
     })
     .strict(),
+  /**
+   * 把一张文字卡原地换成指向某篇文档的文档卡：编号、位置、大小、分区、标签、角标与连线都不动，
+   * 只换类型和正文，旧的对话引用按编号仍能定位。只有用户“存为文档”会发它，Agent CLI 不生成。
+   */
+  z
+    .object({
+      op: z.literal('convertToDocument'),
+      id: z.string().min(1),
+      baseRevision: z.number().int().nonnegative(),
+      documentId: z.string().min(1),
+    })
+    .strict(),
   z
     .object({
       op: z.literal('delete'),

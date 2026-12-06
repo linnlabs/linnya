@@ -27,7 +27,8 @@ process.on('unhandledRejection', (reason, promise) => {
 
 import { parentPort } from 'worker_threads';
 import { Transform } from 'stream';
-import { promises as fs } from 'fs';
+import { createReadStream, promises as fs } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
 import * as path from 'path';
 import { resample } from 'wave-resampler';
 import type { AudioPreprocessingConfig } from '../../../features/transcription/audio-preprocessing/config';
@@ -316,9 +317,6 @@ async function processAudioFile(filePath: string, config: AudioPreprocessingConf
   let bytesProcessed = 0;
   let lastProgressReport = 0;
 
-  // 创建输出目录
-  await fs.mkdir(outputDir, { recursive: true });
-
   let globalSegmentIndex = 0;
   const allSegments: AudioProcessingWorkerSegment[] = [];
 
@@ -366,7 +364,7 @@ async function processAudioFile(filePath: string, config: AudioPreprocessingConf
   };
 
   // 创建流式管道
-  const fileStream = require('fs').createReadStream(filePath);
+  const fileStream = createReadStream(filePath);
   const demuxer = new prism.opus.WebmDemuxer();
   const decoder = new prism.opus.Decoder({
     rate: 48000,
@@ -376,7 +374,7 @@ async function processAudioFile(filePath: string, config: AudioPreprocessingConf
   const accumulator = new ChunkAccumulator(48000, onChunkReady);
 
   // 监听文件流进度
-  fileStream.on('data', (chunk: Buffer) => {
+  fileStream.on('data', chunk => {
     bytesProcessed += chunk.length;
     const now = Date.now();
     if (now - lastProgressReport >= PROGRESS_REPORT_INTERVAL_MS) {
@@ -393,16 +391,8 @@ async function processAudioFile(filePath: string, config: AudioPreprocessingConf
     }
   });
 
-  // 执行流式管道
-  await new Promise<void>((resolve, reject) => {
-    const stream = fileStream
-      .pipe(demuxer)
-      .pipe(decoder)
-      .pipe(accumulator);
-
-    stream.on('finish', resolve);
-    stream.on('error', reject);
-  });
+  // 任一阶段解码失败都必须先关闭管道，再通知请求方回收已写出的分片。
+  await pipeline(fileStream, demuxer, decoder, accumulator);
 
   // 计算总时长
   const totalDuration = allSegments.length > 0
@@ -431,8 +421,8 @@ parentPort.on('message', async (message: AudioProcessingWorkerInput) => {
   try {
     const { filePath, config } = message;
 
-    // 创建临时输出目录
-    const outputDir = path.join(path.dirname(filePath), `segments_${Date.now()}`);
+    // 独立调用预处理也可能共用输出目录，分片只能写在本次分配的子目录。
+    const outputDir = await fs.mkdtemp(path.join(message.outputDir, 'segments-'));
 
     await processAudioFile(filePath, config, outputDir);
   } catch (error) {

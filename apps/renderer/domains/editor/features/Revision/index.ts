@@ -58,7 +58,6 @@ export type { PendingRevisionDTO as WorkspacePendingRevisionDTO } from '../../..
 // UI 组件
 export { REVISION_TOOLBAR_OVERLAY_TARGET_KEY } from './definitions/revisionToolbarOverlay'
 export { default as RevisionToolbar } from './ui/RevisionToolbar.vue'
-export { default as RevisionMarkPopup } from './ui/RevisionMarkPopup.vue'
 export { default as RevisionIndicator } from './ui/RevisionIndicator.vue'
 export { default as RevisionGlobalToolbar } from './ui/RevisionGlobalToolbar.vue'
 export { useDocumentRevisionToolbar } from './ui/useDocumentRevisionToolbar'

@@ -4,7 +4,7 @@ import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CanvasCardSchema, CanvasEdgeSchema, CanvasSnapshotSchema, canvasRectanglesOverlap, type CanvasCard, type CanvasLayoutResult, type CanvasSnapshot } from '../../../../shared';
+import { CanvasCardSchema, CanvasEdgeSchema, CanvasSnapshotSchema, canvasLineLabelGap, canvasRectanglesOverlap, type CanvasCard, type CanvasLayoutResult, type CanvasSnapshot } from '../../../../shared';
 import { createCanvasComputationRuntime } from '../../../capabilities/canvasComputation';
 
 const source = { kind: 'user', conversationId: null, runId: null };
@@ -64,6 +64,20 @@ it('有环与多父节点时保留图事实，只选择先到的树父节点', a
     expect(result.diagnostics.some(diagnostic => diagnostic.code === 'cycle_or_multiple_parents')).toBe(true);
     expect(result.operations.every(operation => operation.op === 'update' && Object.keys(operation.patch).every(key => key === 'x' || key === 'y'))).toBe(true);
     expect(snapshot.elements.filter(element => element.type === 'edge')).toHaveLength(3);
+  } finally { await runtime.dispose(); }
+});
+it('线带标签时树与分层排布把层距拉开到放得下标签和两侧箭头', async () => {
+  const label = '原材料价格上涨导致成本增加';
+  const snapshot = fixture(3);
+  for (const element of snapshot.elements) if (element.type === 'edge') element.label = label;
+  const runtime = createCanvasComputationRuntime({ workerPath });
+  try {
+    for (const algorithm of ['tree', 'layered'] as const) {
+      const cards = applyPositions(snapshot, await runtime.layout({ requestId: `labelled-${algorithm}`, snapshot, algorithm, direction: 'right' }))
+        .sort((left, right) => left.x - right.x);
+      for (let index = 1; index < cards.length; index++)
+        expect(cards[index].x - (cards[index - 1].x + cards[index - 1].width)).toBeGreaterThanOrEqual(canvasLineLabelGap(label, 'horizontal'));
+    }
   } finally { await runtime.dispose(); }
 });
 it('12000长链不耗尽调用栈；中断真实计算后下一请求保留自己的序号', async () => {

@@ -39,11 +39,8 @@
     </div>
 
     <Teleport v-if="projectMenuPresence.retained.value" to="body">
-      <Transition
-        name="sidebar-project-menu-fade"
-        appear
-        @after-leave="projectMenuPresence.onAfterLeave"
-      >
+      <!-- 外层只补共享退场（入场由菜单表面自己播）；退场播完再交给在场状态卸掉 Teleport。 -->
+      <DropdownTransition leave-only @after-leave="projectMenuPresence.onAfterLeave">
         <div
           v-if="projectMenuPresence.visible.value"
           ref="dropdownRef"
@@ -61,7 +58,7 @@
             @close="closeProjectMenu"
           />
         </div>
-      </Transition>
+      </DropdownTransition>
     </Teleport>
 
     <Transition
@@ -96,7 +93,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { FolderIcon } from '@linnya/renderer-ui/icons';
 import { MoreIcon } from '@linnya/renderer-ui/icons';
 import { FolderOpenIcon } from '@linnya/renderer-ui/icons';
-import { CustomSelect, IconButton, onNextFrame, useAnchoredPosition, useModalPresence, type IconButtonExposed } from '@linnya/renderer-ui';
+import { CustomSelect, DropdownTransition, IconButton, onNextFrame, useAnchoredPosition, useModalPresence, type IconButtonExposed } from '@linnya/renderer-ui';
 import SidebarChatList from '@/domains/conversation/ui/SidebarChatList.vue';
 import {
   ConversationRunStatusIndicator,
@@ -129,8 +126,6 @@ const emit = defineEmits<{
   'collapse-transition-end': [];
 }>();
 
-const PROJECT_MENU_PLACEMENT = { gap: 4 } as const;
-
 const isProjectMenuOpen = ref(false);
 const projectMenuPresence = useModalPresence(() => (isProjectMenuOpen.value ? true : null));
 const moreButton = ref<IconButtonExposed | null>(null);
@@ -146,7 +141,6 @@ const { style: dropdownStyle } = useAnchoredPosition({
   anchor: () => (isProjectMenuOpen.value ? moreButtonRef.value : null),
   floating: dropdownRef,
   open: isProjectMenuOpen,
-  placement: PROJECT_MENU_PLACEMENT,
 });
 
 function toggleProjectMenu(): void {

@@ -55,13 +55,15 @@ export interface CanvasAgentReviewState {
   readonly activeGroupId: Readonly<Ref<string | null>>;
   readonly targetId: Readonly<Ref<CanvasCardId | null>>;
   readonly withdrawal: Readonly<Ref<CanvasWithdrawalSummary | null>>;
+  /** 结果产生时本视图撤销栈的最近一步；之后再有可撤销动作，这条结果就过时。 */
+  readonly withdrawalAnchor: Readonly<Ref<string | null>>;
   readonly busy: Readonly<Ref<boolean>>;
   readonly error: Readonly<Ref<string | null>>;
   install(groups: readonly CanvasAgentGroup[], activeId: string | null): void;
   select(id: string | null): void;
   focus(id: CanvasCardId): void;
-  withdrawn(summary: CanvasWithdrawalSummary): void;
-  redone(): void;
+  withdrawn(summary: CanvasWithdrawalSummary, anchor: string | null): void;
+  redone(anchor: string | null): void;
   start(): void;
   finish(): void;
   fail(message: string): void;

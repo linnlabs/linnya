@@ -4,9 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createMacOsProcessGroupOwnedPipeProcess } from '../createMacOsProcessGroupOwnedPipeProcess';
+import * as ownedMacOsProcessGroup from '../functions/ownedMacOsProcessGroup';
 
 const fixturePath = path.resolve(
   globalThis.process.cwd(),
@@ -154,6 +155,90 @@ describe.skipIf(globalThis.process.platform !== 'darwin')(
       controller.abort();
       await expect(launch).rejects.toMatchObject({ name: 'AbortError' });
       await expect(fsp.stat(sideEffectPath)).rejects.toMatchObject({ code: 'ENOENT' });
+    });
+
+    it('根进程退出时在 exit 回调当下同步发起 pgrep，与慢速排空的 stdout 重叠执行', async () => {
+      const runRoot = await createRunRoot();
+      const payload = 'A'.repeat(256 * 1024);
+      let pgrepStartedAt: number | undefined;
+      const realListMembers = ownedMacOsProcessGroup.listMacOsProcessGroupMembers;
+      const probeSpy = vi.spyOn(ownedMacOsProcessGroup, 'listMacOsProcessGroupMembers')
+        .mockImplementation((processGroupId) => {
+          pgrepStartedAt = performance.now();
+          return realListMembers(processGroupId);
+        });
+
+      try {
+        const ownedProcess = await createMacOsProcessGroupOwnedPipeProcess({
+          executablePath: globalThis.process.execPath,
+          argv: ['-e', 'process.stdout.write("A".repeat(256 * 1024))'],
+          cwd: runRoot,
+          environment: readHostEnvironment(),
+        });
+
+        let rootExitResolvedAt = 0;
+        void ownedProcess.rootExit.then(() => {
+          rootExitResolvedAt = performance.now();
+        });
+
+        // 模拟慢消费端：收到每块后暂缓 15 ms 再恢复，拉长排空窗口以便验证重叠。
+        const stdoutChunks: Buffer[] = [];
+        const stdoutDrained = new Promise<number>((resolve, reject) => {
+          ownedProcess.stdout.on('data', (chunk: Buffer) => {
+            stdoutChunks.push(Buffer.from(chunk));
+            ownedProcess.stdout.pause();
+            setTimeout(() => ownedProcess.stdout.resume(), 15);
+          });
+          ownedProcess.stdout.once('end', () => resolve(performance.now()));
+          ownedProcess.stdout.once('error', reject);
+        });
+        const stderr = collect(ownedProcess.stderr);
+
+        await expect(ownedProcess.rootExit).resolves.toMatchObject({ exitCode: 0, signal: null });
+        const treeEmptyAt = await ownedProcess.treeEmpty.then((result) => {
+          expect(result).toEqual({ status: 'succeeded' });
+          return performance.now();
+        });
+        const stdoutEndedAt = await stdoutDrained;
+        await stderr;
+        await expect(ownedProcess.rootClose).resolves.toBeUndefined();
+        await expect(ownedProcess.release()).resolves.toEqual({ status: 'succeeded' });
+
+        expect(Buffer.concat(stdoutChunks)).toEqual(Buffer.from(payload));
+        expect(probeSpy).toHaveBeenCalledTimes(1);
+        expect(pgrepStartedAt).toBeDefined();
+        // pgrep 在 child 'exit' 同步回调中即已发起（不晚于 rootExit promise 微任务），
+        // 且早于 stdout 排空完成，从而与输出排空并发重叠。
+        expect(pgrepStartedAt!).toBeLessThanOrEqual(rootExitResolvedAt);
+        expect(pgrepStartedAt!).toBeLessThan(stdoutEndedAt);
+        expect(treeEmptyAt - rootExitResolvedAt).toBeLessThan(RELEASED_WATCHDOG_TREE_EMPTY_MS);
+      } finally {
+        probeSpy.mockRestore();
+      }
+    });
+
+    it('根进程退出但后台后代继续持有 stdout 时，立即探测到后代并收净整棵树', async () => {
+      const runRoot = await createRunRoot();
+      const ownedProcess = await createMacOsProcessGroupOwnedPipeProcess({
+        executablePath: '/bin/zsh',
+        argv: ['-f', '-c', '/bin/sleep 5 & echo "__BG__$!__hi__"'],
+        cwd: runRoot,
+        environment: readHostEnvironment(),
+      });
+      const stdout = collect(ownedProcess.stdout);
+      const stderr = collect(ownedProcess.stderr);
+
+      await expect(ownedProcess.rootExit).resolves.toMatchObject({ exitCode: 0, signal: null });
+      await expect(ownedProcess.treeEmpty).resolves.toEqual({ status: 'succeeded' });
+      const output = (await stdout).toString('utf8');
+      await stderr;
+      await expect(ownedProcess.rootClose).resolves.toBeUndefined();
+      await expect(ownedProcess.release()).resolves.toEqual({ status: 'succeeded' });
+
+      const match = /__BG__(\d+)__hi__/u.exec(output);
+      expect(match?.[1]).toBeDefined();
+      const childPid = Number(match?.[1]);
+      expect(() => globalThis.process.kill(childPid, 0)).toThrow(/ESRCH/u);
     });
   },
 );

@@ -50,7 +50,7 @@
 
 - **路径别名**：Renderer 可见入口由 `scripts/build/renderer-module-resolution/definitions/rendererModuleResolutionCatalog.ts` 唯一登记；Vite/Vitest 从目录投影，TypeScript 消费生成的 `apps/renderer/tsconfig.paths.generated.json`
 - **开发代理**：`/api` 代理到 `http://127.0.0.1:3000`（TS 后端 Express）
-- **WASM/顶层 await**：启用 `vite-plugin-wasm`、`vite-plugin-top-level-await`
+- **WASM/顶层 await**：启用 `vite-plugin-wasm`，并以 `chrome130` 目标直接使用 Electron Chromium 原生顶层 await 与 esbuild 压缩
 - **dev server headers**：配置了 COOP/COEP（用于 WASM / sharedArrayBuffer 等场景）
 
 ### tsconfig 会不会“只 include src”，导致前端不参与类型检查？

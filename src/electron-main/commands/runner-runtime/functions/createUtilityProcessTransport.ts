@@ -5,6 +5,9 @@ import {
   type AcknowledgedCommandRunnerUtilityTransport,
 } from '../../../../infra/adapters/command-runtime/runner/functions/createAcknowledgedCommandRunnerUtilityTransport';
 import {
+  COMMAND_RUNNER_READY_FRAME,
+} from '../../../../infra/adapters/command-runtime/runner/definitions/commandRunnerReadyFrame';
+import {
   parseCommandRunnerUtilityChildPayload,
   type CommandRunnerUtilityGeneration,
   type CommandRunnerUtilityHostPayload,
@@ -44,6 +47,8 @@ export function createUtilityProcessTransport(input: {
   readonly generation: CommandRunnerUtilityGeneration;
   readonly handlers: CommandRunnerProcessHandlers;
   readonly acknowledgementDeadlineMs?: number;
+  /** 仅由预热池开启：收到 utility ready 后向池子转发内部 ready 帧；普通调用不透传。 */
+  readonly emitReady?: boolean;
 }): CommandRunnerProcessControl {
   const ready = deferred<void>();
   // fork 后即使上层在 send 前失败，也不能产生未处理 rejection。
@@ -77,6 +82,9 @@ export function createUtilityProcessTransport(input: {
         if (readyAccepted) throw new Error('command runner utility published ready more than once');
         readyAccepted = true;
         ready.resolve();
+        if (input.emitReady) {
+          input.handlers.onMessage(COMMAND_RUNNER_READY_FRAME);
+        }
         return;
       }
       if (!readyAccepted) {

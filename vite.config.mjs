@@ -1,7 +1,6 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import wasm from 'vite-plugin-wasm'
-import topLevelAwait from 'vite-plugin-top-level-await'
 
 import { createViteBundleTracePlugin } from './scripts/build/bundle-trace/adapters/viteBundleTracePlugin.mjs'
 import { RENDERER_MODULE_RESOLUTION_CATALOG } from './scripts/build/renderer-module-resolution/definitions/rendererModuleResolutionCatalog.ts'
@@ -124,7 +123,6 @@ export default defineConfig(() => {
   plugins: [
     vue(),
     wasm(),
-    topLevelAwait(),
     createRendererBootstrapHmrPlugin(import.meta.dirname),
     createViteBundleTracePlugin({
       buildTarget: 'desktop/renderer',
@@ -135,6 +133,8 @@ export default defineConfig(() => {
     alias: rendererAliases,
     dedupe: [
       'vue',
+      'katex',
+      'marked',
       'prosemirror-model',
       'prosemirror-state',
       'prosemirror-view',
@@ -182,6 +182,9 @@ export default defineConfig(() => {
     }
   },
   build: {
+    // Electron 43 内置 Chromium 136+，原生支持 Top-Level Await，无需 vite-plugin-top-level-await 重写并破坏压缩。
+    target: 'chrome130',
+    minify: 'esbuild',
     outDir: 'dist/renderer',
     rollupOptions: {
       onwarn(warning, warn) {

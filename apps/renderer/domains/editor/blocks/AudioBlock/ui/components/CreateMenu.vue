@@ -10,12 +10,13 @@
       <AddCircleIcon />
     </IconButton>
     
-    <!-- 使用 Teleport 将菜单渲染到 body -->
+    <!-- 与工具条菜单同一套：位置和入场方向来自 useAnchoredPosition，菜单表面自带入场，外层只补共享退场。 -->
     <Teleport to="body">
-      <transition name="audio-create-menu-fade">
-        <div 
-          v-if="isMenuOpen" 
-          :style="{ ...menuPosition, zIndex: 10000 }"
+      <DropdownTransition leave-only>
+        <div
+          v-if="isMenuOpen"
+          ref="menuRef"
+          :style="menuStyle"
         >
           <CustomSelect
             :model-value="null"
@@ -27,30 +28,40 @@
             @close="handleClose"
           />
         </div>
-      </transition>
+      </DropdownTransition>
     </Teleport>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue';
+import { ref, computed } from 'vue';
 import { AddCircleIcon } from '@linnya/renderer-ui/icons';
-import { CustomSelect, IconButton } from '@linnya/renderer-ui';
-import { useCurrentBlockActivation } from '../../../../ui/composables/useCurrentBlockActivation';
+import {
+  CustomSelect,
+  DropdownTransition,
+  IconButton,
+  rendererUiOverlayLayer,
+  useAnchoredPosition,
+} from '@linnya/renderer-ui';
 import { useEditorLocalization } from '../../../../ui/useEditorLocalization';
 import { buildAudioBlockCreateOptions } from '../../functions/audioBlockPresentation';
 
 const emit = defineEmits(['action']);
 const { editorMessage } = useEditorLocalization();
 
-// 块激活状态：离屏时暂停全局事件监听
-const blockActivation = useCurrentBlockActivation();
-
 const isMenuOpen = ref(false);
 const containerRef = ref(null);
 const buttonComponentRef = ref(null);
 const buttonRef = computed(() => buttonComponentRef.value?.element ?? null);
-const menuPosition = ref({});
+const menuRef = ref(null);
+// 按钮在块的右上角，菜单右对齐、离按钮 8px；放不下翻到上方，滚动和缩放时跟着按钮走。
+const anchored = useAnchoredPosition({
+  anchor: buttonRef,
+  floating: menuRef,
+  open: isMenuOpen,
+  placement: { side: 'bottom', align: 'end', gap: 8 },
+});
+const menuStyle = computed(() => ({ ...anchored.style.value, zIndex: rendererUiOverlayLayer('portalMenu') }));
 
 /**
  * 转换为 CustomSelect 需要的格式
@@ -60,29 +71,10 @@ const selectOptions = computed(() => {
 });
 
 /**
- * 更新菜单位置
- */
-const updateMenuPosition = () => {
-  if (!buttonRef.value) return;
-  
-  const buttonRect = buttonRef.value.getBoundingClientRect();
-  menuPosition.value = {
-    position: 'fixed',
-    top: `${buttonRect.bottom + 4}px`,
-    left: `${buttonRect.right - 100}px`, // 100px 是菜单的 min-width，实现右对齐
-  };
-};
-
-/**
  * 切换菜单显示
  */
 const toggleMenu = () => {
   isMenuOpen.value = !isMenuOpen.value;
-  if (isMenuOpen.value) {
-    nextTick(() => {
-      updateMenuPosition();
-    });
-  }
 };
 
 /**
@@ -100,37 +92,4 @@ const handleSelect = (value) => {
 const handleClose = () => {
   isMenuOpen.value = false;
 };
-
-// 全局事件监听只在块激活或菜单打开时注册，离屏时暂停
-let listenersRegistered = false;
-
-const registerListeners = () => {
-  if (listenersRegistered) return;
-  window.addEventListener('scroll', updateMenuPosition, true);
-  window.addEventListener('resize', updateMenuPosition);
-  listenersRegistered = true;
-};
-
-const unregisterListeners = () => {
-  if (!listenersRegistered) return;
-  window.removeEventListener('scroll', updateMenuPosition, true);
-  window.removeEventListener('resize', updateMenuPosition);
-  listenersRegistered = false;
-};
-
-watch(
-  () => blockActivation.isUiActive.value || isMenuOpen.value,
-  (shouldListen) => {
-    if (shouldListen) {
-      registerListeners();
-    } else {
-      unregisterListeners();
-    }
-  },
-  { immediate: true }
-);
-
-onUnmounted(() => {
-  unregisterListeners();
-});
 </script>

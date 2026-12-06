@@ -268,6 +268,15 @@ export function applyMath(md: MarkdownIt, mathOpts?: MathOptions) {
     if (/^\*[^*]+/.test(s.src)) {
       return false
     }
+    const inlineSrc = s.src as string
+    let hasInlineMathDelim = s.__linnyaHasInlineMathDelim as boolean | undefined
+    if (hasInlineMathDelim === undefined) {
+      hasInlineMathDelim = inlineSrc.includes('$') || inlineSrc.includes('\\(')
+      s.__linnyaHasInlineMathDelim = hasInlineMathDelim
+    }
+    if (!hasInlineMathDelim) {
+      return false
+    }
     const delimiters: [string, string][] = [
       ['$', '$'],
       // Support explicit TeX inline delimiters only: `\\(...\\)`

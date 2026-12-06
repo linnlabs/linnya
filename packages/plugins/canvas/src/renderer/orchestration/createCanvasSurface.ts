@@ -57,6 +57,7 @@ async function assembleCanvasSurface(
   const kernel = await createPixiCanvasKernel({
     host: options.host,
     text: canvasKernelText,
+    reserveWindowWidth: true,
     readReadonly: () => readonly.value,
     readInteractionPreferences: () => preferences.preferences,
     onIntent: intent => {

@@ -56,6 +56,7 @@ function mountUnifiedActionMenu(onSelect: (value: CustomSelectValue) => void): M
 
 function mountCustomSelect(
   optionsMotionDirection: 'down' | 'up' = 'down',
+  optionsAlign: 'start' | 'end' = 'start',
 ): MountedCustomSelect {
   const host = document.createElement('div');
   document.body.appendChild(host);
@@ -64,6 +65,7 @@ function mountCustomSelect(
       return h(CustomSelect, {
         modelValue: 'model-a',
         optionsMotionDirection,
+        optionsAlign,
         options: [
           {
             value: 'model-a',
@@ -341,7 +343,7 @@ describe('CustomSelect 子菜单交互与定位', () => {
       return original.call(this);
     });
   });
-  it('由公开属性控制主菜单向上展开的动效方向', async () => {
+  it('内联面板按公开属性摆在触发器上方时，从左下角长出来', async () => {
     const mounted = mountCustomSelect('up');
     mountedSelects.push(mounted);
 
@@ -350,8 +352,26 @@ describe('CustomSelect 子菜单交互与定位', () => {
     trigger.click();
     await flushRendering();
 
-    expect(mounted.host.querySelector('.custom-select__options')?.classList)
-      .toContain('linnya-dropdown-up-enter-active');
+    const panel = mounted.host.querySelector<HTMLElement>('.custom-select__options');
+    expect(panel?.classList).toContain('linnya-dropdown-enter-active');
+    expect(panel?.style.getPropertyValue('--linnya-popup-origin')).toBe('left bottom');
+    expect(panel?.style.getPropertyValue('--linnya-popup-enter')).toBe('var(--popup-enter-up)');
+  });
+
+  it('块右上角的图标菜单按 optionsAlign 右沿对齐，从右上角长出来', async () => {
+    // 此前调用方各自用 CSS 把面板挪到右沿，动效仍按左对齐从左上角展开，看起来像从按钮左边飞出来。
+    const mounted = mountCustomSelect('down', 'end');
+    mountedSelects.push(mounted);
+
+    const trigger = mounted.host.querySelector('.select-trigger');
+    if (!(trigger instanceof HTMLButtonElement)) throw new Error('CustomSelect trigger not found');
+    trigger.click();
+    await flushRendering();
+
+    const panel = mounted.host.querySelector<HTMLElement>('.custom-select__options');
+    expect(panel?.classList).toContain('select-options--align-end');
+    expect(panel?.style.getPropertyValue('--linnya-popup-origin')).toBe('right top');
+    expect(panel?.style.getPropertyValue('--linnya-popup-enter')).toBe('var(--popup-enter-down)');
   });
 
   it('长选项默认省略，仅在真实溢出时于 hover 中滚动到末尾并给出完整文字提示', async () => {
@@ -1203,6 +1223,9 @@ describe('CustomSelect 收起后的焦点归还', () => {
     const mounted = mountRenameMenu();
     mountedSelects.push(mounted);
     await flushRendering();
+    // Vue 的事件包装会跳过“事件时间不晚于监听器挂载时间”的冒泡（按毫秒比）：选项上的 keydown 先记下时间，
+    // 面板上的 Escape 处理若与挂载同一毫秒就被跳过，菜单不关。真实按键不会落在挂载的同一毫秒，这里等过这一毫秒。
+    await new Promise(resolve => setTimeout(resolve, 2));
 
     const pin = menuOption(mounted.host, '置顶');
     pin.focus();

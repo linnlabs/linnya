@@ -6,7 +6,7 @@
  */
 
 import { onNextFrame } from '@linnya/renderer-ui'
-import { CheckmarkIcon, ResizeIcon } from '@linnya/renderer-ui/icons'
+import { AutoFitWidthIcon, CheckmarkIcon } from '@linnya/renderer-ui/icons'
 import {
   readWorkspaceTableStyle,
   readWorkspaceTableWide,
@@ -109,7 +109,7 @@ export const tableBlockMenuProvider: BlockMenuProvider = {
       {
         id: 'table-wide',
         label: resolveCurrentEditorMessage('editor.tableBlock.wide.toggle'),
-        iconComponent: ResizeIcon,
+        iconComponent: AutoFitWidthIcon,
         selected: isWide,
         rightIconComponent: isWide ? CheckmarkIcon : undefined,
         action: menuContext => { toggleTableWide(menuContext) },

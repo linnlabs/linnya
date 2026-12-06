@@ -6,26 +6,16 @@
     :aria-expanded="expanded"
     class="linnya-toolbar-color-button"
   >
-    <span
-      class="linnya-toolbar-color-button__symbol"
-      aria-hidden="true"
-    >
-      <template v-if="kind === 'text'">A</template>
-      <EditIcon
-        v-else
-        class="linnya-toolbar-color-button__icon"
-      />
-      <span
-        class="linnya-toolbar-color-button__indicator"
-        :style="{ backgroundColor: color }"
-      />
-    </span>
+    <ToolbarColorSymbol
+      :kind="kind"
+      :color="color"
+    />
   </ToolbarButton>
 </template>
 
 <script setup lang="ts">
-import { EditIcon } from '../../../icons';
 import type { ToolbarColorButtonProps } from '../definitions/toolbar';
 import ToolbarButton from './ToolbarButton.vue';
+import ToolbarColorSymbol from './ToolbarColorSymbol.vue';
 defineProps<ToolbarColorButtonProps>();
 </script>

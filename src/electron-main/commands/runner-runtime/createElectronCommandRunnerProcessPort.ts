@@ -3,6 +3,7 @@ import path from 'node:path';
 import { app, utilityProcess, type ForkOptions } from 'electron';
 
 import type {
+  CommandRunnerProcessForkOptions,
   CommandRunnerProcessHandlers,
   CommandRunnerProcessPort,
 } from '../../../domains/commands';
@@ -30,7 +31,10 @@ export function createElectronCommandRunnerProcessPort(input: {
   );
 
   return Object.freeze({
-    fork(handlers: CommandRunnerProcessHandlers) {
+    fork(
+      handlers: CommandRunnerProcessHandlers,
+      forkOptions?: CommandRunnerProcessForkOptions,
+    ) {
       if (!app.isReady()) {
         throw new Error('command runner utility process requires Electron app ready');
       }
@@ -56,6 +60,7 @@ export function createElectronCommandRunnerProcessPort(input: {
         },
         generation,
         handlers,
+        ...(forkOptions?.emitReady ? { emitReady: true } : {}),
       });
     },
   });

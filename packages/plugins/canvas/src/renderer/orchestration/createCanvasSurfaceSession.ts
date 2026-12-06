@@ -1,4 +1,6 @@
-import { type CanvasCard } from '@plugin/canvas/shared';
+import { JsonValueSchema } from '@app/schemas';
+import { createMarkdownDocumentFragment } from '@linnya/markdown-document-core';
+import { canvasAutomaticTextHeight, type CanvasCard } from '@plugin/canvas/shared';
 import { computed } from 'vue';
 import type { CanvasSurfaceOptions, CanvasSurfacePorts } from '../definitions/canvasSurface';
 import { createCanvasDocumentSession, isCanvasReadonly } from '../features/canvasDocument';
@@ -30,7 +32,24 @@ export function createCanvasSurfaceSession(
     state.fail(value instanceof Error ? value.message : String(value));
   };
   const dragging = createCanvasDragProtection(session, report);
-  const resizing = createCanvasCardResize(session, report);
+  const measureTextAutoHeight = (card: Extract<CanvasCard, { type: 'text' }>, width: number) => {
+    const probe = document.createElement('div');
+    probe.className = 'markdown-document-content canvas-card-content';
+    probe.style.width = `${width}px`;
+    probe.style.height = 'auto';
+    probe.style.visibility = 'hidden';
+    probe.append(
+      createMarkdownDocumentFragment(JsonValueSchema.parse(card.data.content), document)
+    );
+    options.stagingHost.append(probe);
+    try {
+      const measured = Math.max(probe.getBoundingClientRect().height, probe.scrollHeight);
+      return measured > 0 ? canvasAutomaticTextHeight(Math.ceil(measured)) : null;
+    } finally {
+      probe.remove();
+    }
+  };
+  const resizing = createCanvasCardResize(session, report, measureTextAutoHeight);
   const readAppearance = () => readCanvasAppearance(preferences.preferences);
   const cards = () =>
     session.state.snapshot.value?.elements.filter(

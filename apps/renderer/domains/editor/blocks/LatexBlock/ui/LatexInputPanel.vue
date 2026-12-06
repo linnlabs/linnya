@@ -1,5 +1,6 @@
 <template>
-  <Transition name="latex-panel-fade">
+  <!-- 进出场用共享的下拉过渡：从贴着公式的那个角长出来，翻到上方时原点跟着换。 -->
+  <DropdownTransition>
     <div
       ref="panelContainerRef"
       v-if="latexStore.isPanelVisible"
@@ -28,7 +29,7 @@
       <!-- ++ 新增符号面板 ++ -->
       <SymbolPalette @insert-symbol="handleInsertSymbol" />
     </div>
-  </Transition>
+  </DropdownTransition>
 </template>
 
 <script setup>
@@ -38,7 +39,7 @@ import { useLatexEditorActions } from '../runtime';
 import { NodeFinder } from '../../../extensions/position/NodeFinder';
 import SymbolPalette from './SymbolPalette.vue'; // ++ 导入符号面板组件 ++
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
-import { applyTextareaAutoResize, BaseButton, useAnchoredPosition } from '@linnya/renderer-ui';
+import { applyTextareaAutoResize, BaseButton, DropdownTransition, useAnchoredPosition } from '@linnya/renderer-ui';
 
 // --- Store and Editor ---
 const latexStore = useLatexEditorStore();
@@ -50,12 +51,12 @@ const panelContainerRef = ref(null);
 const inputRef = ref(null);
 
 // --- Computed Properties ---
-// 面板贴在公式下方，放不下时翻到上方；打开期间跟随滚动。
+// 面板贴在公式下方 8px（与其他锚点浮层一致），放不下时翻到上方；打开期间跟随滚动。
 const anchored = useAnchoredPosition({
   anchor: () => latexStore.referenceElement,
   floating: panelContainerRef,
   open: () => latexStore.isPanelVisible,
-  placement: { side: 'bottom', align: 'start', gap: 6, viewportMargin: 5 },
+  placement: { side: 'bottom', align: 'start', gap: 8, viewportMargin: 5 },
 });
 const panelStyle = computed(() => ({ ...anchored.style.value, zIndex: 1100 }));
 

@@ -114,8 +114,7 @@
 1	SCALE-06-z-index	packages/plugins/slides/src/renderer/features/editingCommands/ui/SlideEditingCommandBar.css
 9	COLOR-02-raw-color-literal	packages/plugins/slides/src/renderer/features/elementProperties/ui/ElementPropertyToolbar.css
 5	SCALE-05-spacing	packages/plugins/slides/src/renderer/features/elementProperties/ui/ElementPropertyToolbar.css
-1	SCALE-08-easing	packages/plugins/slides/src/renderer/features/elementProperties/ui/ElementPropertyToolbar.css
-15	SCALE-09-legacy-alias	packages/plugins/slides/src/renderer/features/elementProperties/ui/ElementPropertyToolbar.css
+14	SCALE-09-legacy-alias	packages/plugins/slides/src/renderer/features/elementProperties/ui/ElementPropertyToolbar.css
 2	SCALE-04-radius	packages/plugins/slides/src/renderer/features/manualEditing/ui/ManualResizeHandles.css
 2	SCALE-05-spacing	packages/plugins/slides/src/renderer/features/manualEditing/ui/ManualResizeHandles.css
 2	SCALE-08-easing	packages/plugins/slides/src/renderer/features/manualEditing/ui/ManualResizeHandles.css
@@ -142,8 +141,8 @@
 1	SCALE-01-font-size	packages/plugins/slides/src/renderer/features/stageZoom/ui/StageZoomMenu.css
 1	SCALE-04-radius	packages/plugins/slides/src/renderer/features/stageZoom/ui/StageZoomMenu.css
 2	SCALE-05-spacing	packages/plugins/slides/src/renderer/features/stageZoom/ui/StageZoomMenu.css
-3	SCALE-07-duration	packages/plugins/slides/src/renderer/features/stageZoom/ui/StageZoomMenu.css
-3	SCALE-08-easing	packages/plugins/slides/src/renderer/features/stageZoom/ui/StageZoomMenu.css
+2	SCALE-07-duration	packages/plugins/slides/src/renderer/features/stageZoom/ui/StageZoomMenu.css
+2	SCALE-08-easing	packages/plugins/slides/src/renderer/features/stageZoom/ui/StageZoomMenu.css
 1	SCALE-06-z-index	packages/plugins/slides/src/renderer/features/textEditing/ui/InlineTextEditor.css
 3	COLOR-01-base-palette	packages/plugins/slides/src/renderer/tool-cards/styles/PptPlanApprovalCard.css
 21	SCALE-01-font-size	packages/plugins/slides/src/renderer/tool-cards/styles/PptPlanApprovalCard.css
@@ -151,8 +150,8 @@
 10	SCALE-03-line-height	packages/plugins/slides/src/renderer/tool-cards/styles/PptPlanApprovalCard.css
 8	SCALE-04-radius	packages/plugins/slides/src/renderer/tool-cards/styles/PptPlanApprovalCard.css
 47	SCALE-05-spacing	packages/plugins/slides/src/renderer/tool-cards/styles/PptPlanApprovalCard.css
-11	SCALE-07-duration	packages/plugins/slides/src/renderer/tool-cards/styles/PptPlanApprovalCard.css
-11	SCALE-08-easing	packages/plugins/slides/src/renderer/tool-cards/styles/PptPlanApprovalCard.css
+9	SCALE-07-duration	packages/plugins/slides/src/renderer/tool-cards/styles/PptPlanApprovalCard.css
+9	SCALE-08-easing	packages/plugins/slides/src/renderer/tool-cards/styles/PptPlanApprovalCard.css
 3	SCALE-09-legacy-alias	packages/plugins/slides/src/renderer/tool-cards/styles/PptPlanApprovalCard.css
 6	SCALE-01-font-size	packages/plugins/slides/src/renderer/tool-cards/styles/PresentationActionCard.css
 3	SCALE-02-font-weight	packages/plugins/slides/src/renderer/tool-cards/styles/PresentationActionCard.css

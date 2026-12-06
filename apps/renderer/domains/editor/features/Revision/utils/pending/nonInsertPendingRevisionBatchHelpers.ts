@@ -2,6 +2,7 @@ import type { Editor } from '@tiptap/core'
 import type { ApplyDetail, ParsedPendingRevision, PendingRevisionOperation } from './pendingRevisionTypes'
 import type { PendingExecutionPlan } from './pendingExecutionPlan'
 import { getRevisionState } from '../../store/revisionState'
+import type { TableRevisionStructure } from '../../definitions/tableRevisionStructure'
 
 export interface RegisterablePreparedRevision {
   parsed: ParsedPendingRevision
@@ -10,6 +11,7 @@ export interface RegisterablePreparedRevision {
   operation: Exclude<PendingRevisionOperation, 'insert'>
   plan: PendingExecutionPlan
   appliedDiffStats?: { insertCount: number; deleteCount: number }
+  appliedTableStructure?: TableRevisionStructure
   successReason?: string
   error?: string
 }
@@ -33,6 +35,7 @@ export function registerPreparedRevisions(
         diffStats: item.appliedDiffStats,
         createdAt: typeof item.parsed.createdAt === 'number' ? item.parsed.createdAt : undefined,
       })
+      if (item.appliedTableStructure) revisionStore.setTableStructure(item.blockId, item.appliedTableStructure)
     } catch (e) {
       console.warn('[batchApplyUpdatePendingRevisions] 注册 RevisionStore 失败:', e)
     }

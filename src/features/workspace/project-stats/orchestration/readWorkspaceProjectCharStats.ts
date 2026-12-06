@@ -7,16 +7,19 @@ export function readWorkspaceProjectCharStats(params: {
   readonly db: Database.Database;
   readonly projectId: string;
 }): ProjectCharStats {
+  // 先按项目过滤未删除文档，再借由 idx_document_versions_node(node_id, version_number DESC)
+  // 单篇点查最新 char_count，避免全库 document_versions GROUP BY 扫描其他项目与已删文档。
   const markdownRow = params.db.prepare(`
-    SELECT COALESCE(SUM(v.char_count), 0) AS total
-    FROM document_versions v
-    JOIN (
-      SELECT node_id, MAX(version_number) AS max_ver
-      FROM document_versions
-      GROUP BY node_id
-    ) latest
-      ON latest.node_id = v.node_id AND latest.max_ver = v.version_number
-    JOIN workspace_nodes wn ON wn.id = v.node_id
+    SELECT COALESCE(SUM(
+      (
+        SELECT v.char_count
+        FROM document_versions v
+        WHERE v.node_id = wn.id
+        ORDER BY v.version_number DESC
+        LIMIT 1
+      )
+    ), 0) AS total
+    FROM workspace_nodes wn
     WHERE
       wn.project_id = ?
       AND wn.deleted_at IS NULL

@@ -4,7 +4,7 @@ import { basename, join } from 'node:path';
 import { createRequire } from 'node:module';
 import { openSync } from 'fontkit';
 import type { FontKitFont } from 'fontkit';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { pointsToInches } from '../../../index.js';
 import type {
   FontFileLocator,
@@ -13,7 +13,11 @@ import type {
 } from '../../../index.js';
 import { parseFontMetadata } from '../../../../font-resolution/functions/parseFontMetadata.js';
 import { HarfBuzzClusterAdvanceProvider } from '../HarfBuzzClusterAdvanceProvider.js';
-import { ensureHarfBuzzModule, resetHarfBuzzModuleForTests } from '../harfbuzzModule.js';
+import {
+  ensureHarfBuzzModule,
+  getReadyHarfBuzzModule,
+  resetHarfBuzzModuleForTests,
+} from '../harfbuzzModule.js';
 
 const requireFromRepo = createRequire(`${process.cwd()}/scripts/harfbuzz-test-font.mjs`);
 const DETERMINISTIC_TEST_FONT = 'katex/dist/fonts/KaTeX_Main-Regular.ttf';
@@ -129,7 +133,47 @@ describe('HarfBuzzClusterAdvanceProvider', () => {
     expect(result.advances).toHaveLength(2);
     expect(result.advances.every((advance) => advance > 0)).toBe(true);
   });
+
+  it('reuses a single HarfBuzz Buffer across shaping calls and shares one Blob per font file path', () => {
+    const harfbuzz = ensureHarfBuzzReadyForSpy();
+    const resetSpy = vi.spyOn(harfbuzz.Buffer.prototype, 'reset');
+    const sharedCopyPath = join(tempDir, 'shared-blob-copy.ttf');
+    copyFileSync(tempFontPath, sharedCopyPath);
+    try {
+      let requestedFaceIndex = 0;
+      const provider = new HarfBuzzClusterAdvanceProvider({
+        fontFileLocator: {
+          locate: () => ({
+            ...resolvedFont,
+            filePath: sharedCopyPath,
+            faceIndex: requestedFaceIndex,
+            postscriptName: `${resolvedFont.postscriptName}#${requestedFaceIndex}`,
+          }),
+        },
+      });
+
+      const first = provider.measureClusterAdvancesWithSource(createRequest(['f', 'i', ' ', 'A']));
+      const second = provider.measureClusterAdvancesWithSource(createRequest(['A', 'B', 'C']));
+      // 删除磁盘副本后切到同文件另一 faceIndex：若按 filePath 共享 Blob，不会再次 readFileSync 触发 ENOENT。
+      rmSync(sharedCopyPath, { force: true });
+      requestedFaceIndex = 1;
+      const third = provider.measureClusterAdvancesWithSource(createRequest(['A', '😀', 'B', 'C']));
+
+      expect(first.advances).toEqual([...GOLDEN_ADVANCES]);
+      expect(second.source).toBe('harfbuzz');
+      expect(third.source).toBe('harfbuzz');
+      expect(resetSpy).toHaveBeenCalledTimes(6);
+      expect(new Set(resetSpy.mock.instances).size).toBe(1);
+    } finally {
+      resetSpy.mockRestore();
+      rmSync(sharedCopyPath, { force: true });
+    }
+  });
 });
+
+function ensureHarfBuzzReadyForSpy() {
+  return getReadyHarfBuzzModule();
+}
 
 function createProvider(resolvedFont: ResolvedFontFile): HarfBuzzClusterAdvanceProvider {
   const locator: FontFileLocator = {

@@ -1,6 +1,7 @@
 <template>
   <Teleport to="body">
-    <transition name="history-dropdown-fade">
+    <!-- 与工具条菜单同一套：右对齐的菜单从右上角长出来（翻到上方则右下角），菜单表面自带入场，外层只补共享退场。 -->
+    <DropdownTransition leave-only>
       <div
         v-if="isVisible"
         ref="dropdownWrapperRef"
@@ -27,7 +28,7 @@
           @close="emit('close')"
         />
       </div>
-    </transition>
+    </DropdownTransition>
   </Teleport>
 </template>
 
@@ -39,7 +40,7 @@ import { useNavigationScope } from '@/app/navigation';
 import { getWorkspaceNavigationPort } from '@shared/ports/workspaceNavigationPort';
 import type { ConversationListItem } from '../services/historyApiService';
 import { HistoryIcon } from '@linnya/renderer-ui/icons';
-import { CustomSelect, useAnchoredPosition } from '@linnya/renderer-ui';
+import { CustomSelect, DropdownTransition, useAnchoredPosition } from '@linnya/renderer-ui';
 import { useHistoryTime } from '@app/localization';
 import { useConversationLocalization } from '../../ui/useConversationLocalization';
 
@@ -80,7 +81,7 @@ const { style: dropdownStyle } = useAnchoredPosition({
   anchor: () => props.buttonRef,
   floating: dropdownWrapperRef,
   open: () => props.isVisible,
-  placement: { align: 'end', gap: 4 },
+  placement: { align: 'end', gap: 8 },
 });
 
 const conversations = computed(() => listStore.conversations);

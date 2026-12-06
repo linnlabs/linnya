@@ -57,12 +57,8 @@ qdrant/
   - 进而导致 `temp_segments` 膨胀，出现“越优化越大”的反效果
 - 现行策略分两层：
   - **创建时一次到位**：chunk collection 在创建时直接带上合适的 `optimizers_config.default_segment_number`
-  - **启动后后台重建**：若历史 collection 的 `segments_count` 明显高于目标值，或 `points_count` 跨阈值后当前配置目标已落后，则由知识库层执行 `scroll(with vector) -> delete -> create -> upsert -> count 校验`
-- 语义说明：
-  - `default_segment_number` 仍然表示 **目标段数**
-  - 但它现在主要用于“新 collection 的正确初始配置”
-  - 历史 collection 的物理收缩由上层重建完成，而不是依赖 Qdrant 在线渐进 merge
-- 图谱创建和手动重建复用相同段数策略，重建分别统计正文、节点、边三个集合的点数。已有图谱集合在手动重建时收敛；启动维护的扫描范围仍是正文集合。
+  - **既有集合保留分段**：知识库后台只回收经精确计数确认的空正文集合。读到已有向量的集合保持在线，中断维护后仍能使用原索引。历史小库原有的分段可能继续占用磁盘。
+- 图谱创建和手动重建复用相同段数策略，重建分别统计正文、节点、边三个集合的点数。
 
 ### 6) 基础设施层边界
 
@@ -72,7 +68,6 @@ qdrant/
   - 何时重建 collection
 - 上述业务语义应由知识库特性层实现，例如：
   - `packages/plugins/knowledge/src/backend/infrastructure/QdrantRepositoryImpl.ts`
-  - `packages/plugins/knowledge/src/backend/infrastructure/qdrant-repository/chunkCollectionRecreate.ts`
   - `packages/plugins/knowledge/src/backend/infrastructure/qdrant-repository/startupChunkCollectionMaintenance.ts`
   - `packages/plugins/knowledge/src/backend/infrastructure/qdrant-repository/segmentPolicy.ts`
   - `packages/plugins/knowledge/src/backend/infrastructure/qdrant-repository/collectionAccess.ts`
@@ -95,3 +90,5 @@ Windows 上数据目录超过 `WINDOWS_QDRANT_DATA_DIRECTORY_MAX_LENGTH`（100 �
 配置由 `renderQdrantConfig` 按锁定版本的 `storage.storage_path`、`storage.wal`、`storage.optimizers` 渲染。
 `scripts/e2e/knowledge-index/qdrant-config.acceptance.ts` 可通过 `node --import tsx` 运行，唯一参数是对应平台的随包 Qdrant 绝对路径。
 验收会启动真实 Qdrant、通过 HTTP 核对新集合配置和旧集合兼容性，并检查运行时删除是否清空集合目录。
+
+知识库维护的中断恢复验收使用 `LINNYA_TEST_QDRANT_BINARY` 指定随包二进制的绝对路径，运行 `pnpm exec vitest run scripts/e2e/knowledge-index/chunkMaintenance.integration.test.ts`。场景使用隔离存储，重启后核对全部点、稠密及稀疏检索与保存的原件。

@@ -1,5 +1,6 @@
 export { VisualTextLayoutSchema, VisualNegativeSchema, VISUAL_NEGATIVES, VISUAL_TEXT_LIMITS } from './definitions';
-export type { VisualTextLayout, VisualNegative, VisualImage, VisualDocumentVector } from './definitions';
+export type { VisualTextLayout, VisualNegative, VisualImage, VisualDocumentVector, VisualReferenceAntialias } from './definitions';
+export { readVisualReferenceAntialias } from './readVisualReferenceAntialias';
 export { collectVisualTextLayout } from './collectVisualTextLayout';
 export { compareVisualTextLayout } from './compareVisualTextLayout';
 export { compareVisualTextPixels, visualImageFromBgra } from './compareVisualTextPixels';

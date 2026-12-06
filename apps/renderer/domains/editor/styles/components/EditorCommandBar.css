@@ -1,60 +1,13 @@
-/* Markdown 悬浮命令条：表面来自 renderer-ui CommandBar，这里只管位置、标题级别与下拉。
-   位置在 DocumentPane 里决定（底部居中，不进入布局），所以下拉向上打开。 */
+/* Markdown 悬浮命令条：表面来自 renderer-ui CommandBar，下拉来自 ToolbarMenuButton，这里只管按钮宽度与标题级别。
+   位置在 DocumentPane 里决定（底部居中，不进入布局），下方放不下，下拉翻到上方打开。 */
 .editor-command-bar :where(.linnya-toolbar-button) {
   width: auto;
   min-width: 28px;
 }
 
-.editor-command-bar__anchor {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.editor-command-bar__chevron {
-  flex-shrink: 0;
-  width: 10px;
-  height: 10px;
-  margin-left: 1px;
-  color: var(--color-text-tertiary);
-}
-
 .editor-command-bar__level {
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
-}
-
-.editor-command-bar__menu {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 0;
-  z-index: var(--linnya-ui-layer-popover);
-  width: max-content;
-}
-
-.editor-command-bar__menu--end {
-  right: 0;
-  left: auto;
-}
-
-.editor-command-bar-menu-enter-active {
-  transform-origin: bottom left;
-  transition: var(--popup-transition-enter);
-}
-
-.editor-command-bar-menu-leave-active {
-  transform-origin: bottom left;
-  transition: var(--popup-transition-leave);
-}
-
-.editor-command-bar-menu-enter-from {
-  opacity: 0;
-  transform: var(--popup-enter-up);
-}
-
-.editor-command-bar-menu-leave-to {
-  opacity: 0;
-  transform: var(--popup-leave);
 }
 
 /* 收起后的胶囊：与命令条同一表面（底色、阴影），两端全圆；变形动画在两种形态之间过渡外框，所以外观令牌必须一致。
@@ -71,13 +24,6 @@
 .editor-command-bar-toggle.linnya-ui-icon-button:hover {
   background-color: var(--color-bg-hover-light);
   color: var(--color-text-primary);
-}
-
-.editor-command-bar-toggle__glyph {
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: 0.01em;
-  line-height: 1;
 }
 
 /* 变形表面：由 useCommandBarDockMorph 临时插入文档区，位置和尺寸全部由动画给出。 */

@@ -28,7 +28,14 @@ export const MarkdownRevisionCommitSchema = z.object({
   // 本地基线和修订决策同事务提交，不能先清 Pending 再等待自动保存。
   baseline: z.unknown(),
   decision: z.union([
-    z.object({ mode: z.enum(['accept', 'reject']), blockId: z.string().min(1).optional() }).strict(),
+    z.object({
+      mode: z.literal('accept'),
+      blockId: z.string().min(1).optional(),
+      // 审阅期间用户改过的块：提议是按改之前的正文生成的，整块替换会丢掉用户输入。
+      // 这些块由 Editor 按屏幕所见（提议改动 + 用户输入）合进 baseline，后端只清 Pending、不再按提议替换。
+      mergedBlockIds: z.array(z.string().min(1)).min(1).optional(),
+    }).strict(),
+    z.object({ mode: z.literal('reject'), blockId: z.string().min(1).optional() }).strict(),
     // 行内部分接受/拒绝后，基线和剩余提议都必须落库；null 表示该块已完全处理。
     z.object({ mode: z.literal('resolve'), blockId: z.string().min(1), remainingMarkdown: z.string().nullable() }).strict(),
   ]).optional(),

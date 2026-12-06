@@ -13,19 +13,26 @@
  * - 同时写入 text/markdown（若外部应用支持）与 text/plain（保持现有行为：块复制时 plain 即 Markdown）。
  * - 额外包一层 data-linnya-copy-scope 标记，供我们内部的粘贴清洗逻辑识别“内部富复制来源”。
  *
+ * 对外与对内分开（用户 2026-12-06 确认的规则）：
+ * - text/plain、text/markdown、text/html 是给外部应用的：待审修订按接受后的文字，图片写成本机文件路径，
+ *   批注不带。由 external-markdown 的同一投影生成，与“Markdown 原文”弹窗看到的一致。
+ * - Linnya 内部粘贴读 INTERNAL_SLICE_MIME 里的原样内容（接受后的根块，保留图片与批注）。
+ *
  * 注意：
- * - 只在“复制块结构”时接管，避免影响普通的“行内选择复制”（例如仅选中一句话）。
+ * - 只在选区内容本身能组成一篇文档时接管（跨块拖选、整块、块内一段文字都是：它们带着外层根块）。
+ *   表格单元格选区不能，交回 ProseMirror 默认逻辑，只在其中带修订标记时先剥掉删除的字。
  */
 import MarkdownIt from 'markdown-it'
 import type { PluginSimple, PluginWithOptions } from 'markdown-it'
-import { Extension } from '@tiptap/core'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
-import type { Slice } from '@tiptap/pm/model'
+import { Extension, type Editor } from '@tiptap/core'
+import { NodeSelection, Plugin, PluginKey, type Selection } from '@tiptap/pm/state'
+import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
 
-import { createMarkdownSerializer } from '../../../../shared/utils/markdownSerializer'
 import { resolveCurrentEditorMessage } from '../../functions/resolveCurrentEditorMessage'
-import { buildEditorMarkdownSerializerLabels } from '../../functions/markdownSerializerLabels'
+import { acceptRevisionMarksInSlice } from '../../features/Revision/runtime'
+import { collectImageSources, ensureImageFiles, readExternalMarkdown, sliceRoots, type ExternalProjection } from '../../features/external-markdown'
+import { INTERNAL_SLICE_MIME, type InternalSlicePayload } from './definitions/internalClipboard'
 import { deriveCitations, getBibliographyStyleId } from '../../features/citation/render/citationDerivation'
 import { renderClipboardCitationHtml } from './functions/renderClipboardCitationHtml'
 import { createClipboardChartEnv, installClipboardChartFenceRule } from './functions/renderClipboardChartFigure'
@@ -94,20 +101,19 @@ const md = useMarkdownItPluginWithOptions(
 installClipboardChartFenceRule(md)
 
 /**
- * 判断这次“复制/剪切”的内容是否是“块级内容”
- *
- * 根因：
- * - ProseMirror 的 selection.content() 返回的是 Slice；
- * - 当用户只是拖选某个块内部的一段文字时，slice 顶层通常只有 inline 内容（text/marks），不应接管；
- * - 但当用户跨块拖选（比如列表多行、标题+段落），slice 顶层会出现 block 节点，
- *   此时如果不接管，就会回落到我们自定义 DOM（Notion 往往无法识别为列表/标题等）。
+ * 只有选区内容本身能组成一篇文档时才接管：跨块拖选、选中整块、块内一段文字（切片带着开口的根块）。
+ * 表格单元格选区（顶层是表格行）不能，交回 ProseMirror 默认逻辑。
  */
-function sliceLooksLikeBlockContent(slice: Slice): boolean {
-  let isBlocky = false
-  slice.content.forEach(node => {
-    if (node.isBlock) isBlocky = true
-  })
-  return isBlocky
+function sliceIsDocumentContent(view: EditorView, slice: Slice): boolean {
+  return slice.content.childCount > 0 && view.state.schema.topNodeType.validContent(slice.content)
+}
+
+/** 选中整张图片、整个图表这类块时选区落在根块里面；按整个根块复制，外部才能得到这一块的 Markdown。 */
+function readCopySlice(selection: Selection): Slice {
+  if (selection instanceof NodeSelection && selection.$from.parent.type.name === 'rootBlock') {
+    return new Slice(Fragment.from(selection.$from.parent), 0, 0)
+  }
+  return selection.content()
 }
 
 function sliceContainsNodeType(slice: Slice, nodeTypeName: string): boolean {
@@ -122,35 +128,37 @@ function sliceContainsNodeType(slice: Slice, nodeTypeName: string): boolean {
   return found
 }
 
-function trySerializeClipboardFromSlice(view: EditorView, slice: Slice): { markdown: string; html: string } | null {
-  try {
-    // 将 slice.content 装进一个临时 doc，交给 markdownSerializer
-    const doc = view.state.schema.topNodeType.create(null, slice.content)
-    // 剪贴板场景：禁止转义特殊字符（避免外部看到 \\[ \\]）
-    const serializer = createMarkdownSerializer({
-      escapeSpecialChars: false,
-      labels: buildEditorMarkdownSerializerLabels(resolveCurrentEditorMessage),
-    })
-    const markdown = serializer.serialize(doc)
-    const chartEnv = createClipboardChartEnv({
-      ownerDocument: view.dom.ownerDocument,
-      locale: useLocalizationStore().currentLocale,
-      labels: {
-        category: resolveCurrentEditorMessage('editor.chart.table.category'),
-        series: resolveCurrentEditorMessage('editor.chart.table.series'),
-        value: resolveCurrentEditorMessage('editor.chart.table.value'),
-        share: resolveCurrentEditorMessage('editor.chart.table.share'),
-        dimension: resolveCurrentEditorMessage('editor.chart.table.dimension'),
-        pointLabel: resolveCurrentEditorMessage('editor.chart.table.pointLabel'),
-      },
-    })
-    const html = renderClipboardCitationHtml(doc, serializer, value => md.render(value, chartEnv), view.dom.ownerDocument)
-    return { markdown, html }
-  } catch (e) {
-    // 这里不做“防御性修复”，只是明确地回退到默认 copy 行为
-    console.warn('[ClipboardCopyExtension] Markdown 序列化失败，回退到默认复制行为', e)
-    return null
-  }
+function renderExternalHtml(view: EditorView, projection: ExternalProjection): string {
+  const chartEnv = createClipboardChartEnv({
+    ownerDocument: view.dom.ownerDocument,
+    locale: useLocalizationStore().currentLocale,
+    labels: {
+      category: resolveCurrentEditorMessage('editor.chart.table.category'),
+      series: resolveCurrentEditorMessage('editor.chart.table.series'),
+      value: resolveCurrentEditorMessage('editor.chart.table.value'),
+      share: resolveCurrentEditorMessage('editor.chart.table.share'),
+      dimension: resolveCurrentEditorMessage('editor.chart.table.dimension'),
+      pointLabel: resolveCurrentEditorMessage('editor.chart.table.pointLabel'),
+    },
+  })
+  return renderClipboardCitationHtml(
+    projection.doc,
+    projection.createSerializer(),
+    value => md.render(value, chartEnv),
+    view.dom.ownerDocument,
+  )
+}
+
+/**
+ * 内部原样内容沿用原选区的开口：首尾根块被整块去掉（整块待删）时，新的首尾是完整块，不再开口，
+ * 否则粘贴会把它并进目标段落。
+ */
+function buildInternalPayload(slice: Slice, accepted: readonly ProseMirrorNode[]): InternalSlicePayload {
+  const roots = sliceRoots(slice)
+  const sameStart = accepted[0]?.attrs.id === roots[0]?.attrs.id
+  const sameEnd = accepted[accepted.length - 1]?.attrs.id === roots[roots.length - 1]?.attrs.id
+  const internal = new Slice(Fragment.fromArray([...accepted]), sameStart ? slice.openStart : 0, sameEnd ? slice.openEnd : 0)
+  return { version: 1, slice: internal.toJSON() }
 }
 
 function escapeHtml(text: string): string {
@@ -238,7 +246,16 @@ function buildBibliographyHtml(view: EditorView): string {
   return `<div data-linnya-bibliography="1">${paragraphsHtml}</div>`
 }
 
-function handleCopyLikeEvent(view: EditorView, event: Event, isCut: boolean): boolean {
+function writeAcceptedInlineCopy(view: EditorView, clipboardData: DataTransfer, slice: Slice): boolean {
+  const accepted = acceptRevisionMarksInSlice(slice)
+  if (!accepted) return false
+  const { dom, text } = view.serializeForClipboard(accepted)
+  clipboardData.setData('text/html', dom.innerHTML)
+  clipboardData.setData('text/plain', text)
+  return true
+}
+
+function handleCopyLikeEvent(editor: Editor, view: EditorView, event: Event, isCut: boolean): boolean {
   // 只处理真正的 ClipboardEvent
   if (!(event instanceof ClipboardEvent)) return false
   const clipboardData = event.clipboardData
@@ -247,28 +264,22 @@ function handleCopyLikeEvent(view: EditorView, event: Event, isCut: boolean): bo
   const selection = view.state.selection
   if (selection.empty) return false
 
-  const slice = selection.content()
-  if (!sliceLooksLikeBlockContent(slice)) {
-    // 非块级复制：交给 ProseMirror 默认逻辑（保留其对行内 mark 的 HTML 序列化）
-    return false
+  const slice = readCopySlice(selection)
+  if (!sliceIsDocumentContent(view, slice)) {
+    // 表格单元格选区：只在带修订标记时接管，删掉的字不进剪贴板；其余交给默认逻辑。
+    if (!writeAcceptedInlineCopy(view, clipboardData, slice)) return false
+  } else {
+    const projection = readExternalMarkdown(editor, slice)
+    // bibliograhyBlock 是 atom NodeView，内容来自 plugin state，不在 doc 内；
+    // 因此这里需要在 copy 时主动生成一份“可粘贴到外部”的参考文献 HTML。
+    const bibliographyHtml = sliceContainsNodeType(slice, 'bibliographyBlock') ? buildBibliographyHtml(view) : ''
+    // 内部富复制标记：供表格粘贴清洗器识别内部来源，避免误删表格外正文
+    clipboardData.setData('text/html', `<div data-linnya-copy-scope="1">${renderExternalHtml(view, projection)}${bibliographyHtml}</div>`)
+    clipboardData.setData('text/plain', projection.markdown)
+    // 非标准，但不少应用会读取
+    clipboardData.setData('text/markdown', projection.markdown)
+    clipboardData.setData(INTERNAL_SLICE_MIME, JSON.stringify(buildInternalPayload(slice, projection.acceptedRoots)))
   }
-
-  const serialized = trySerializeClipboardFromSlice(view, slice)
-  if (!serialized?.markdown) return false
-  const { markdown, html: semanticHtml } = serialized
-
-  // bibliograhyBlock 是 atom NodeView，内容来自 plugin state，不在 doc 内；
-  // 因此这里需要在 copy 时主动生成一份“可粘贴到外部”的参考文献 HTML。
-  const shouldIncludeBibliography = sliceContainsNodeType(slice, 'bibliographyBlock')
-  const bibliographyHtml = shouldIncludeBibliography ? buildBibliographyHtml(view) : ''
-
-  // 内部富复制标记：供我们的表格粘贴清洗器识别内部来源，避免误删表格外正文
-  const wrappedHtml = `<div data-linnya-copy-scope="1">${semanticHtml}${bibliographyHtml}</div>`
-
-  clipboardData.setData('text/html', wrappedHtml)
-  clipboardData.setData('text/plain', markdown)
-  // 非标准，但不少应用会读取
-  clipboardData.setData('text/markdown', markdown)
 
   event.preventDefault()
 
@@ -280,17 +291,40 @@ function handleCopyLikeEvent(view: EditorView, event: Event, isCut: boolean): bo
   return true
 }
 
+/** 选区里出现图片时先问好本机路径，复制时同步读缓存（见 imageFileCache）。 */
+function prefetchSelectionImageFiles(editor: Editor, view: EditorView): void {
+  const { from, to, empty } = view.state.selection
+  if (empty) return
+  const roots: ProseMirrorNode[] = []
+  view.state.doc.nodesBetween(from, to, node => {
+    if (node.type.name !== 'rootBlock') return true
+    roots.push(node)
+    return false
+  })
+  const sources = collectImageSources(roots)
+  if (sources.length === 0) return
+  void ensureImageFiles(editor, sources).catch((error: unknown) => {
+    console.error('[ClipboardCopyExtension] 查询图片本机路径失败，复制时这些图片不会写出', { sources, error })
+  })
+}
+
 export const ClipboardCopyExtension = Extension.create({
   name: 'clipboardCopyExtension',
 
   addProseMirrorPlugins() {
+    const editor = this.editor
     return [
       new Plugin({
         key: new PluginKey('clipboardCopyExtension'),
+        view: () => ({
+          update: (view, previous) => {
+            if (!view.state.selection.eq(previous.selection)) prefetchSelectionImageFiles(editor, view)
+          },
+        }),
         props: {
           handleDOMEvents: {
-            copy: (view, event) => handleCopyLikeEvent(view, event, false),
-            cut: (view, event) => handleCopyLikeEvent(view, event, true),
+            copy: (view, event) => handleCopyLikeEvent(editor, view, event, false),
+            cut: (view, event) => handleCopyLikeEvent(editor, view, event, true),
           },
         },
       }),

@@ -10,7 +10,6 @@ import { EventEmitter } from 'node:events';
 import { Worker } from 'node:worker_threads';
 import { v4 as uuidv4 } from 'uuid';
 
-import type { AudioPreprocessingConfig } from '../../features/transcription/audio-preprocessing/config';
 import { Logger } from '../../shared/logger';
 import type {
   AudioProcessingWorkerInput,
@@ -58,7 +57,7 @@ export class AudioProcessingQueue extends EventEmitter {
    *
    * 事件保持既有 `progress / segment / done / error` 协议，避免转录 UI/UX 回归。
    */
-  processAudio(filePath: string, config: AudioPreprocessingConfig): EventEmitter {
+  processAudio(request: AudioProcessingWorkerInput): EventEmitter {
     if (!this.isInitialized || !this.workerScript || this.shuttingDown) {
       throw new Error('音频处理队列未初始化');
     }
@@ -66,7 +65,7 @@ export class AudioProcessingQueue extends EventEmitter {
     const workerScript = this.workerScript;
     const taskId = `audio_${uuidv4()}`;
     const emitter = new EventEmitter();
-    logger.info(`开始音频流式处理任务: ${taskId}, 文件: ${filePath}`);
+    logger.info(`开始音频流式处理任务: ${taskId}, 文件: ${request.filePath}`);
 
     const launch = setImmediate(() => {
       this.pendingLaunches.delete(launch);
@@ -74,7 +73,7 @@ export class AudioProcessingQueue extends EventEmitter {
         emitter.emit('error', new Error('音频处理任务因队列关闭而取消'));
         return;
       }
-      this.startWorker({ taskId, filePath, config, workerScript, emitter });
+      this.startWorker({ taskId, request, workerScript, emitter });
     });
     this.pendingLaunches.set(launch, emitter);
 
@@ -100,8 +99,7 @@ export class AudioProcessingQueue extends EventEmitter {
 
   private startWorker(input: {
     readonly taskId: string;
-    readonly filePath: string;
-    readonly config: AudioPreprocessingConfig;
+    readonly request: AudioProcessingWorkerInput;
     readonly workerScript: string;
     readonly emitter: EventEmitter;
   }): void {
@@ -144,11 +142,7 @@ export class AudioProcessingQueue extends EventEmitter {
         }
       });
 
-      const workerInput: AudioProcessingWorkerInput = {
-        filePath: input.filePath,
-        config: input.config,
-      };
-      worker.postMessage(workerInput);
+      worker.postMessage(input.request);
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error(`创建音频处理 Worker 失败: ${input.taskId}`, errorMessage);

@@ -1,5 +1,6 @@
 <template>
   <FloatingToolbar
+    ref="toolbar"
     :show="true"
     :position="position"
     class="canvas-selection-bar"
@@ -11,7 +12,7 @@
       <ToolbarButton
         class="canvas-toolbar-button canvas-selection-ai"
         :label="t('canvas.selection.converse')"
-        :data-linnya-tooltip="`${t('canvas.selection.converse')} (⌘K)`"
+        :data-linnya-tooltip="canvasShortcutTooltip(t('canvas.selection.converse'), 'converse')"
         @click="emit('converse')"
       >
         <LinnyaIcon />
@@ -23,12 +24,29 @@
     </ToolbarGroup>
     <ToolbarGroup>
       <ToolbarButton
+        v-if="count === 1"
         class="canvas-toolbar-button"
-        :label="t('canvas.selection.edit')"
-        :data-linnya-tooltip="`${t('canvas.selection.edit')} (↩)`"
+        :label="lockedText ? t('canvas.selection.readLocked') : t('canvas.selection.edit')"
+        :data-linnya-tooltip="
+          canvasShortcutTooltip(
+            lockedText ? t('canvas.selection.readLocked') : t('canvas.selection.edit'),
+            'edit'
+          )
+        "
         @click="emit('edit')"
       >
-        <EditIcon />
+        <ExternalLinkIcon v-if="document" />
+        <ReadIcon v-else-if="lockedText" />
+        <EditIcon v-else />
+      </ToolbarButton>
+      <ToolbarButton
+        v-if="count > 1"
+        class="canvas-toolbar-button"
+        :label="t('canvas.zoom.fitSelection')"
+        :data-linnya-tooltip="canvasShortcutTooltip(t('canvas.zoom.fitSelection'), 'fitSelection')"
+        @click="emit('action', 'fit-selection')"
+      >
+        <LocateIcon />
       </ToolbarButton>
       <ToolbarButton
         v-if="image"
@@ -43,7 +61,7 @@
       <ToolbarButton
         class="canvas-toolbar-button"
         :label="t('canvas.selection.duplicate')"
-        :data-linnya-tooltip="`${t('canvas.selection.duplicate')} (⌘D)`"
+        :data-linnya-tooltip="canvasShortcutTooltip(t('canvas.selection.duplicate'), 'duplicate')"
         :disabled="readonly"
         @click="emit('duplicate')"
       >
@@ -59,20 +77,27 @@
         <ConnectorIcon />
       </ToolbarButton>
     </ToolbarGroup>
+    <!-- 对齐与分布收进一个下拉，浮条不因多选变长；右键菜单里的对齐、分布子菜单不变。 -->
+    <ToolbarGroup v-if="count > 1 && !readonly">
+      <ToolbarMenuButton
+        :label="t('canvas.selection.arrange')"
+        :options="arrangeActions"
+        min-width="180px"
+        @select="emit('action', $event)"
+      >
+        <component :is="canvasMenuIcons['align:left']" />
+      </ToolbarMenuButton>
+    </ToolbarGroup>
     <ToolbarGroup>
-      <CanvasToolbarMenu
+      <CanvasColorPicker
         v-if="colorable"
         :label="t('canvas.selection.color')"
-        :options="colorOptions"
+        :colors="colors"
         :model-value="color"
-        :show-selected-checkmark="true"
         :disabled="readonly"
-        min-width="140px"
         @select="emit('color', $event)"
-      >
-        <CanvasColorSwatch :color="color" />
-      </CanvasToolbarMenu>
-      <CanvasToolbarMenu
+      />
+      <ToolbarMenuButton
         :label="t('canvas.selection.more')"
         :options="moreActions"
         :disabled="readonly"
@@ -82,31 +107,35 @@
         @select="emit('action', $event)"
       >
         <MoreIcon />
-      </CanvasToolbarMenu>
+      </ToolbarMenuButton>
     </ToolbarGroup>
   </FloatingToolbar>
 </template>
 <script setup lang="ts">
-import { computed, type CSSProperties } from 'vue';
+import { computed, onBeforeUnmount, ref, watch, type CSSProperties } from 'vue';
 import {
   FloatingToolbar,
   ToolbarButton,
   ToolbarGroup,
+  ToolbarMenuButton,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
 import {
   DuplicateIcon,
   EditIcon,
+  ExternalLinkIcon,
   ImageIcon,
   LinnyaIcon,
+  LocateIcon,
   MoreIcon,
+  ReadIcon,
 } from '@linnya/renderer-ui/icons';
 import ConnectorIcon from '../../../icon/ConnectorIcon.vue';
 import type { CanvasColor } from '@plugin/canvas/shared';
-import { canvasColorSwatchOptions } from '../functions/canvasColorMenuOptions';
 import { canvasText as t } from '../../localization';
-import CanvasColorSwatch from './CanvasColorSwatch.vue';
-import CanvasToolbarMenu from './CanvasToolbarMenu.vue';
+import { canvasShortcutTooltip } from '../../accessibility';
+import CanvasColorPicker from './CanvasColorPicker.vue';
+import { canvasMenuIcons } from '../functions/canvasMenuIcons';
 
 /** 选区浮条：位置由画布投影给出，命令执行归页面编排。 */
 const props = defineProps<{
@@ -115,9 +144,13 @@ const props = defineProps<{
   color: CanvasColor;
   colors: readonly { readonly color: CanvasColor; readonly text: string }[];
   moreActions: readonly CustomSelectOption<string>[];
+  /** 多选时“对齐与分布”下拉的选项；不足三张时分布项已置灰。 */
+  arrangeActions: readonly CustomSelectOption<string>[];
   readonly: boolean;
   image: boolean;
   imageLocked: boolean;
+  document?: boolean;
+  lockedText?: boolean;
   /** 选区里有可染色的卡；纯图片选区不给颜色：图片铺满纸面，纸色看不见。 */
   colorable: boolean;
 }>();
@@ -129,8 +162,23 @@ const emit = defineEmits<{
   connect: [];
   color: [value: CanvasColor];
   action: [value: string];
+  /** 浮条实际宽度；多选多出计数与“对齐与分布”后变宽，页面据此把浮条夹在视口内。 */
+  measure: [width: number];
 }>();
-const colorOptions = computed(() => canvasColorSwatchOptions(props.colors));
+const toolbar = ref<InstanceType<typeof FloatingToolbar> | null>(null);
+const observer = new ResizeObserver(entries => {
+  for (const entry of entries)
+    if (entry.target instanceof HTMLElement) emit('measure', entry.target.offsetWidth);
+});
+watch(
+  () => toolbar.value?.element ?? null,
+  element => {
+    observer.disconnect();
+    if (element) observer.observe(element);
+  },
+  { flush: 'post' }
+);
+onBeforeUnmount(() => observer.disconnect());
 const pixels = (value: CSSProperties['left']) =>
   typeof value === 'string' ? Number.parseFloat(value) : typeof value === 'number' ? value : 0;
 const position = computed(() => ({

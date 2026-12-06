@@ -20,6 +20,8 @@
           :on-select="handleMoreMenuSelect"
           variant="minimal"
           :manual-mode="false"
+          options-align="end"
+          :options-gap="8"
           :placeholder="''"
           :title="editorMessage('editor.common.moreActions')"
           :class-names="{

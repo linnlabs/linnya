@@ -155,6 +155,54 @@ export function createStableCommandOutputLogicalLineStream(
       if (finalization) {
         throw new Error('cannot write command output after logical line finalization');
       }
+      if (sanitizedText.length === 0) {
+        return Object.freeze({
+          stableText: '',
+          committedLinesWithOmissions: 0,
+          committedOmittedCharacters: 0,
+        });
+      }
+
+      // 快速路径：无 CR、无遗留半行且每一完整行均未超出预算时，直接整体切片，免去逐字符与逐行对象分配。
+      if (
+        !pendingCarriageReturn
+        && currentLine.totalCharacters === 0
+        && sanitizedText.indexOf('\r') === -1
+      ) {
+        let lineStart = 0;
+        let lastNewline = -1;
+        let allWithinBudget = true;
+        while (lineStart < sanitizedText.length) {
+          const nl = sanitizedText.indexOf('\n', lineStart);
+          if (nl === -1) break;
+          if (nl - lineStart > budgets.headCharacters) {
+            allWithinBudget = false;
+            break;
+          }
+          lastNewline = nl;
+          lineStart = nl + 1;
+        }
+        if (allWithinBudget) {
+          if (lastNewline === -1) {
+            appendCurrentLineText(currentLine, sanitizedText, budgets);
+            return Object.freeze({
+              stableText: '',
+              committedLinesWithOmissions: 0,
+              committedOmittedCharacters: 0,
+            });
+          }
+          const stableText = sanitizedText.slice(0, lastNewline + 1);
+          if (lastNewline + 1 < sanitizedText.length) {
+            appendCurrentLineText(currentLine, sanitizedText.slice(lastNewline + 1), budgets);
+          }
+          return Object.freeze({
+            stableText,
+            committedLinesWithOmissions: 0,
+            committedOmittedCharacters: 0,
+          });
+        }
+      }
+
       const committed: string[] = [];
       let committedLinesWithOmissions = 0;
       let committedOmittedCharacters = 0;
@@ -167,12 +215,12 @@ export function createStableCommandOutputLogicalLineStream(
       }
 
       for (let index = 0; index < sanitizedText.length; index += 1) {
-        const character = sanitizedText.charAt(index);
-        if (character !== '\r' && character !== '\n') continue;
+        const code = sanitizedText.charCodeAt(index);
+        if (code !== 0x0d && code !== 0x0a) continue;
         appendText(sanitizedText.slice(textStart, index));
         textStart = index + 1;
 
-        if (character === '\r') {
+        if (code === 0x0d) {
           // 连续 CR 仍只是停在行首，不生成空帧，也不提前丢弃当前内容。
           pendingCarriageReturn = true;
           continue;

@@ -34,7 +34,8 @@ describe('任务队列启动失败', () => {
       ).rejects.toThrow('disk I/O error');
 
       expect(queue.hasActiveTasks()).toBe(false);
-      expect(() => queue.processAudio('/workspace/audio.wav', DEFAULT_CONFIG)).toThrow(
+      const request = { filePath: '/workspace/audio.wav', outputDir: root, config: DEFAULT_CONFIG };
+      expect(() => queue.processAudio(request)).toThrow(
         '音频处理队列未启动：disk I/O error'
       );
       // 失败 owner 已清空，修复环境后允许正式重新初始化。

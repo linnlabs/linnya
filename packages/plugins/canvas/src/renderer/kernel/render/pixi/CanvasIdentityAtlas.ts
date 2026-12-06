@@ -1,8 +1,10 @@
 import { CanvasSource, Rectangle, Sprite, Texture } from 'pixi.js';
 import { withCanvasIdentityTextRaster } from './canvasIdentityTextRaster';
+import type { CanvasIdentityTextStyle } from './definitions/canvasIdentityText';
 
 interface Binding {
   readonly sprite: Sprite;
+  readonly style: CanvasIdentityTextStyle;
   text: string;
   active: boolean;
   entry: Entry | null;
@@ -61,9 +63,9 @@ export class CanvasIdentityAtlas {
     }
   ) {}
 
-  create(text: string): Sprite {
+  create(text: string, style: CanvasIdentityTextStyle): Sprite {
     const sprite = new Sprite(Texture.EMPTY);
-    this.bindings.set(sprite, { sprite, text, active: false, entry: null });
+    this.bindings.set(sprite, { sprite, style, text, active: false, entry: null });
     return sprite;
   }
   setText(sprite: Sprite, text: string): void {
@@ -191,14 +193,14 @@ export class CanvasIdentityAtlas {
     page.rowHeight = h;
     return { page, x: this.gutter, y: this.gutter };
   }
-  private acquire(text: string, resolution: number): Entry {
-    const key = JSON.stringify([resolution, text]),
+  private acquire(text: string, style: CanvasIdentityTextStyle, resolution: number): Entry {
+    const key = JSON.stringify([resolution, style, text]),
       existing = this.entries.get(key);
     if (existing) {
       this.touch(existing.page);
       return existing;
     }
-    return withCanvasIdentityTextRaster(text, resolution, raster => {
+    return withCanvasIdentityTextRaster(text, style, resolution, raster => {
       const { page, x, y } = this.position(raster.width, raster.height, resolution);
       page.context.drawImage(
         raster.canvas,
@@ -258,7 +260,7 @@ export class CanvasIdentityAtlas {
     try {
       for (const binding of this.pending) {
         if (!binding.active) continue;
-        const next = this.acquire(binding.text, resolution);
+        const next = this.acquire(binding.text, binding.style, resolution);
         if (binding.entry !== next) {
           // 页内总引用仅在这一个attach点和detach更新，包含隐藏视图；active仍单独决定预算回收。
           this.release(binding);

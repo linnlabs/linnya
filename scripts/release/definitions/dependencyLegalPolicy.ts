@@ -66,6 +66,12 @@ export const DEPENDENCY_LICENSE_SELECTIONS = [
     selectedExpression: 'Apache-2.0',
   },
   {
+    packageName: 'dompurify',
+    version: '3.5.1',
+    declaredExpression: '(MPL-2.0 OR Apache-2.0)',
+    selectedExpression: 'Apache-2.0',
+  },
+  {
     packageName: 'duck',
     version: '0.1.12',
     declaredExpression: 'BSD',
@@ -108,6 +114,12 @@ export const DEPENDENCY_LICENSE_SELECTIONS = [
     selectedExpression: 'BSD-3-Clause',
   },
   {
+    packageName: 'node-forge',
+    version: '1.4.4',
+    declaredExpression: '(BSD-3-Clause OR GPL-2.0)',
+    selectedExpression: 'BSD-3-Clause',
+  },
+  {
     packageName: 'ot-text-unicode',
     version: '4.0.0',
     declaredExpression: 'ISC',
@@ -143,6 +155,12 @@ export const DEPENDENCY_LICENSE_SELECTIONS = [
 
 /** 上游 manifest 没有 repository/homepage 时，精确登记公开版本页。 */
 export const DEPENDENCY_SOURCE_OVERRIDES = [
+  {
+    packageName: '@isaacs/nonrecursive-glob-match',
+    version: '1.1.0',
+    source: 'https://www.npmjs.com/package/@isaacs/nonrecursive-glob-match/v/1.1.0',
+    reason: '发布包 manifest 未声明 repository/homepage',
+  },
   {
     packageName: '@sevinf/maybe',
     version: '0.5.0',

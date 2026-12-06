@@ -70,23 +70,3 @@
 .context-window-usage-panel-wrapper.is-positioned {
   visibility: visible;
 }
-
-.context-window-usage-panel-fade-enter-active {
-  transform-origin: bottom right;
-  transition: var(--popup-transition-enter);
-}
-
-.context-window-usage-panel-fade-leave-active {
-  transform-origin: bottom right;
-  transition: var(--popup-transition-leave);
-}
-
-.context-window-usage-panel-fade-enter-from {
-  opacity: 0;
-  transform: var(--popup-enter-up);
-}
-
-.context-window-usage-panel-fade-leave-to {
-  opacity: 0;
-  transform: var(--popup-leave);
-}

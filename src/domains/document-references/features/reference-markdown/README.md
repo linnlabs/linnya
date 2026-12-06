@@ -4,6 +4,7 @@
 
 - `registerRead` 将 canonical `documentReference` 投为当前同项目 `workspace:` 链接 JSON，并记录原 referenceId、targetDocumentId、路径和显示文字。调用方随后用自己的正式 Markdown serializer 输出正文。没有可访问路径的引用只显示不可访问说明，不泄漏标题或地址。
 - `admit` 接收正式 parser 生成的 JSON。匹配已读链接时先检查路径仍指向原文档，再恢复原 referenceId；复制的第二处使用新 referenceId。新链接才按当前同项目路径解析。改名、移动、同路径换文档、删除或越界均明确拒绝旧链接，不重新绑定新目标。代码内文本不变成引用。
+- 引用一节或一段的 tag（带 blockId）对 Agent 仍是普通的整篇链接，块 ID 不出现在 Markdown 文字里。`registerRead` 把 blockId 记进 binding；`admit` 匹配到已读链接时连同 blockId 还回原处，复制出的第二处和新链接只引用整篇；`hydrate` 按存下的 binding 还原。Agent 因此不能新建或改写小节引用，只能保住或删掉已有的。
 - 已有 tag 的正文替换缺少可信基线时返回 `reference_read_required`。包含失效/越界 atom 的有损全文替换返回 `reference_projection_lossy`，提示使用 canonical append 或在界面处理引用；不新增模型可见 UUID/占位协议。颜色等独立字段与未改正文不受此限制。
 - `assertBindings` 是同步提交前置条件。parser/测高之后、同一 SQLite 提交事务内再次执行；只有准备时检查无法防止异步窗口内目标被改名或替换。bindings 的正式 DTO 在 `@app/schemas`，可以随调用方的待确认批次持久化，进程重启后仍能重验，不依赖读取缓存。
 

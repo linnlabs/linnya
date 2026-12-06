@@ -4,65 +4,34 @@
     class="editor-command-bar"
     :aria-label="editorMessage('editor.menu.label')"
   >
-    <!-- 光标在表格里时，单元格放不下的块（标题、列表、引用、表格）直接隐藏，不再一排灰掉。 -->
+    <!-- 光标在表格里时，单元格放不下的块（标题、列表、引用、表格）直接隐藏，不再一排灰掉。
+         下拉统一用 ToolbarMenuButton：命令条停在文档底部，下方放不下，菜单翻到上方并从靠按钮的角长出来。 -->
     <ToolbarGroup v-if="!isInTable">
-      <div class="editor-command-bar__anchor">
-        <ToolbarButton
-          :active="isAnyHeadingActive || openMenu === 'heading'"
-          :aria-expanded="openMenu === 'heading'"
-          :label="editorMessage('editor.menu.headingLevel')"
-          :data-linnya-tooltip="editorMessage('editor.menu.headingLevel')"
-          @click="toggleMenu('heading')"
-        >
-          <span v-if="currentHeadingLevel" class="editor-command-bar__level">H{{ currentHeadingLevel }}</span>
-          <HeadingIcon v-else />
-          <ChevronIcon class="editor-command-bar__chevron" direction="down" />
-        </ToolbarButton>
-        <transition name="editor-command-bar-menu">
-          <div v-if="openMenu === 'heading'" class="editor-command-bar__menu">
-            <CustomSelect
-              :model-value="currentHeadingLevel"
-              :options="headingOptions"
-              :manual-mode="true"
-              variant="minimal"
-              :bordered="false"
-              :parent-is-open="true"
-              @update:model-value="selectHeading"
-              @close="closeMenu"
-            />
-          </div>
-        </transition>
-      </div>
+      <ToolbarMenuButton
+        :label="editorMessage('editor.menu.headingLevel')"
+        :options="headingOptions"
+        :model-value="currentHeadingLevel"
+        :active="isAnyHeadingActive"
+        show-selected-checkmark
+        @select="selectHeading"
+      >
+        <span v-if="currentHeadingLevel" class="editor-command-bar__level">H{{ currentHeadingLevel }}</span>
+        <HeadingIcon v-else />
+      </ToolbarMenuButton>
     </ToolbarGroup>
 
     <ToolbarGroup v-if="!isInTable">
-      <div class="editor-command-bar__anchor">
-        <ToolbarButton
-          :active="isListActive || openMenu === 'list'"
-          :aria-expanded="openMenu === 'list'"
-          :label="editorMessage('editor.menu.list')"
-          :data-linnya-tooltip="editorMessage('editor.menu.list')"
-          @click="toggleMenu('list')"
-        >
-          <NumberedListIcon v-if="activeListType === 'ordered'" />
-          <BulletListIcon v-else />
-          <ChevronIcon class="editor-command-bar__chevron" direction="down" />
-        </ToolbarButton>
-        <transition name="editor-command-bar-menu">
-          <div v-if="openMenu === 'list'" class="editor-command-bar__menu">
-            <CustomSelect
-              :model-value="activeListType"
-              :options="listOptions"
-              :manual-mode="true"
-              variant="minimal"
-              :bordered="false"
-              :parent-is-open="true"
-              @update:model-value="toggleListItem"
-              @close="closeMenu"
-            />
-          </div>
-        </transition>
-      </div>
+      <ToolbarMenuButton
+        :label="editorMessage('editor.menu.list')"
+        :options="listOptions"
+        :model-value="activeListType"
+        :active="isListActive"
+        show-selected-checkmark
+        @select="toggleListItem"
+      >
+        <NumberedListIcon v-if="activeListType === 'ordered'" />
+        <BulletListIcon v-else />
+      </ToolbarMenuButton>
       <ToolbarButton
         :active="editor.isActive('quoteBlock')"
         :label="editorMessage('editor.menu.quoteBlock')"
@@ -81,53 +50,31 @@
       >
         <ImageIcon />
       </ToolbarButton>
-      <div
+      <ToolbarMenuButton
         v-if="!isInTable"
-        class="editor-command-bar__anchor"
+        :label="editorMessage('editor.menu.insertTable')"
+        :arrow="false"
       >
-        <ToolbarButton
-          :active="openMenu === 'table'"
-          :aria-expanded="openMenu === 'table'"
-          :label="editorMessage('editor.menu.insertTable')"
-          :data-linnya-tooltip="editorMessage('editor.menu.insertTable')"
-          @click="toggleMenu('table')"
-        >
-          <TableIcon />
-        </ToolbarButton>
-        <transition name="editor-command-bar-menu">
-          <div v-if="openMenu === 'table'" class="editor-command-bar__menu">
-            <TableSizeSelector @confirm="insertTable" @cancel="closeMenu" />
-          </div>
-        </transition>
-      </div>
+        <TableIcon />
+        <template #panel="{ close }">
+          <TableSizeSelector
+            @confirm="insertTable($event, close)"
+            @cancel="close"
+          />
+        </template>
+      </ToolbarMenuButton>
     </ToolbarGroup>
 
     <ToolbarGroup>
-      <div class="editor-command-bar__anchor">
-        <ToolbarButton
-          :active="openMenu === 'more'"
-          :aria-expanded="openMenu === 'more'"
-          :label="editorMessage('editor.menu.moreInserts')"
-          :data-linnya-tooltip="editorMessage('editor.menu.moreInserts')"
-          @click="toggleMenu('more')"
-        >
-          <MoreIcon direction="horizontal" />
-        </ToolbarButton>
-        <transition name="editor-command-bar-menu">
-          <div v-if="openMenu === 'more'" class="editor-command-bar__menu editor-command-bar__menu--end">
-            <CustomSelect
-              :model-value="null"
-              :options="moreOptions"
-              :manual-mode="true"
-              variant="minimal"
-              :bordered="false"
-              :parent-is-open="true"
-              @update:model-value="runMoreItem"
-              @close="closeMenu"
-            />
-          </div>
-        </transition>
-      </div>
+      <ToolbarMenuButton
+        :label="editorMessage('editor.menu.moreInserts')"
+        :options="moreOptions"
+        :arrow="false"
+        align="end"
+        @select="runMoreItem"
+      >
+        <MoreIcon direction="horizontal" />
+      </ToolbarMenuButton>
     </ToolbarGroup>
 
     <ToolbarGroup>
@@ -143,8 +90,8 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
-import { CommandBar, CustomSelect, ToolbarButton, ToolbarGroup } from '@linnya/renderer-ui';
+import { computed } from 'vue';
+import { CommandBar, ToolbarButton, ToolbarGroup, ToolbarMenuButton } from '@linnya/renderer-ui';
 import {
   BulletListIcon,
   ChevronIcon,
@@ -180,7 +127,6 @@ const editorDocumentSettings = useEditorDocumentSettingsStore();
 const { editorMessage } = useEditorLocalization();
 
 const editor = computed(() => uiStore.getEditor());
-const openMenu = ref(null);
 
 const isInTable = computed(() => (editor.value?.state ? isInsideTable(editor.value.state) : false));
 const isAnyHeadingActive = computed(() => editor.value?.isActive('headingBlock') ?? false);
@@ -224,16 +170,7 @@ const moreOptions = computed(() => {
   return options;
 });
 
-function toggleMenu(menu) {
-  openMenu.value = openMenu.value === menu ? null : menu;
-}
-
-function closeMenu() {
-  openMenu.value = null;
-}
-
 function collapseMenuBar() {
-  closeMenu();
   editorDocumentSettings.setMenuBarVisible(false);
 }
 
@@ -244,7 +181,6 @@ function dispatchConversion(command) {
 
 function selectHeading(value) {
   if (editor.value) applyHeadingLevel(editor.value, typeof value === 'number' ? value : null);
-  closeMenu();
 }
 
 /** 选中当前已是的列表类型时转回正文，否则转换为该类型。 */
@@ -252,16 +188,16 @@ function toggleListItem(listType) {
   if (editor.value && (listType === 'bullet' || listType === 'ordered')) {
     dispatchConversion(activeListType.value === listType ? setBaseBlock() : convertToListItem(listType));
   }
-  closeMenu();
 }
 
 function toggleQuoteBlock() {
   if (editor.value) dispatchConversion(convertToQuoteBlock());
 }
 
-function insertTable({ rows, cols, withHeaderRow }) {
+function insertTable({ rows, cols, withHeaderRow }, close) {
+  // 先关面板（焦点还给按钮），再插入并把焦点交给正文。
+  close();
   editor.value?.chain().focus().insertTable({ rows, cols, withHeaderRow }).run();
-  closeMenu();
 }
 
 async function insertImage() {
@@ -282,7 +218,6 @@ async function insertImage() {
 /** 从命令条执行斜杠条目：光标处的空范围代替斜杠触发文本。 */
 function runMoreItem(id) {
   const item = slashMenu.value.items.find(candidate => (candidate.id ?? candidate.title) === id);
-  closeMenu();
   if (!item || !editor.value) return;
   const { from } = editor.value.state.selection;
   void item.command({ editor: editor.value, range: { from, to: from } });

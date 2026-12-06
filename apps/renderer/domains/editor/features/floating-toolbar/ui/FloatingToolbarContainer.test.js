@@ -3,7 +3,7 @@ import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createApp, defineComponent, h, nextTick } from 'vue';
-import { FloatingToolbar } from '@linnya/renderer-ui';
+import { FloatingToolbar, ToolbarMenuButton } from '@linnya/renderer-ui';
 import { FloatingToolbarExtension } from '../FloatingToolbarExtension';
 import { registerCommonToolbarProvider } from '../registry';
 import { floatingToolbarService } from '../service';
@@ -49,4 +49,47 @@ it('共享外壳保留真实 Editor 选区和格式命令，其他业务工具�
   await nextTick();
   expect(floatingToolbarService.state.isOpen).toBe(false);
   expect(toolbarHost.querySelector('[data-other-owner] button')).toBe(other);
+});
+
+it('浮条上展开的下拉菜单在 body 里，点菜单不算点到浮条外；菜单关上后再点外面才收起浮条', async () => {
+  const editorHost = document.createElement('div');
+  const toolbarHost = document.createElement('div');
+  const outside = document.createElement('button');
+  document.body.append(editorHost, toolbarHost, outside);
+  const picked = [];
+  registerCommonToolbarProvider({
+    name: 'shared-toolbar-menu-integration',
+    shouldShow: ({ editor }) => !editor.state.selection.empty,
+    getItems: () => [{ id: 'level', component: defineComponent({
+      setup: () => () => h(ToolbarMenuButton, {
+        label: 'Level',
+        options: [{ value: 'one', text: 'One' }, { value: 'two', text: 'Two' }],
+        onSelect: (value) => picked.push(value),
+      }, { default: () => 'L' }),
+    }) }],
+  });
+  const editor = new Editor({ element: editorHost, extensions: [StarterKit, FloatingToolbarExtension], content: '<p>Hello world</p>' });
+  vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue({ top: 100, bottom: 120, left: 40, right: 60 });
+  const app = createApp({ render: () => h(FloatingToolbarContainer) });
+  app.mount(toolbarHost);
+  dispose = () => { app.unmount(); editor.destroy(); editorHost.remove(); toolbarHost.remove(); outside.remove(); };
+  editor.commands.setTextSelection({ from: 1, to: 6 });
+  await nextTick();
+  const trigger = toolbarHost.querySelector('[data-editor-floating-toolbar] button[aria-label="Level"]');
+  if (!(trigger instanceof HTMLButtonElement)) throw new Error('Missing menu trigger');
+  trigger.click();
+  await nextTick();
+  const menuId = trigger.getAttribute('aria-controls');
+  const option = Array.from(document.getElementById(menuId ?? '')?.querySelectorAll('.select-option') ?? [])
+    .find((element) => element.textContent?.includes('Two'));
+  if (!(option instanceof HTMLElement)) throw new Error('Missing menu option');
+  expect(toolbarHost.contains(option)).toBe(false);
+  option.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  expect(floatingToolbarService.state.isOpen).toBe(true);
+  option.click();
+  await nextTick();
+  expect(picked).toEqual(['two']);
+  expect(trigger.getAttribute('aria-controls')).toBeNull();
+  outside.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  expect(floatingToolbarService.state.isOpen).toBe(false);
 });

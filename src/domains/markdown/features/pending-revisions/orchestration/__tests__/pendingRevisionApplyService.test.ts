@@ -13,6 +13,8 @@ import {
   type MarkdownImporter,
 } from 'src/domains/markdown';
 import type { MarkdownDocJson, ProseMirrorJsonNode } from 'src/domains/markdown';
+import { bindMarkdownDocumentReferences } from 'src/domains/markdown/features/document-references';
+import { bindMarkdownImageOwnership } from 'src/domains/markdown/features/image-content';
 import { PendingRevisionsService } from '../../persistence';
 
 function rootBlock(
@@ -624,6 +626,30 @@ it('Editor 提交保留其他块的本地编辑，并原子接受指定 Pending'
   expect(readDoc(store, documentId).content.map(firstText)).toEqual(['accepted', 'local draft']);
 });
 
+it('审阅期间用户改过并已保存的块，接受时保留用户输入：按 Editor 合并结果落库，其他块仍按提议替换', async () => {
+  // 提议按 "old" 生成；用户在审阅期间把该块改成 "old 本地" 并已自动保存。
+  const { markdownService: store, applyService, documentId } = setup(doc([rootBlock('b1', 'old 本地'), rootBlock('b2', 'second')]));
+  pending(store, documentId, 'b1', 'new', 'update');
+  pending(store, documentId, 'b2', 'second accepted', 'update');
+  const snapshot = await applyService.commitEditorRevision({ ...editorRequest(store, documentId),
+    baseline: doc([rootBlock('b1', 'new 本地'), rootBlock('b2', 'second')]), decision: { mode: 'accept', mergedBlockIds: ['b1'] } });
+  expect(snapshot.pendingRevisions).toEqual([]);
+  expect(readDoc(store, documentId).content.map(firstText)).toEqual(['new 本地', 'second accepted']);
+});
+
+it('合并接受只能针对本次选中的非删除提议，失败保留正文与 Pending', async () => {
+  const { markdownService: store, applyService, documentId } = setup(doc([rootBlock('b1', 'old'), rootBlock('b2', 'gone')]));
+  pending(store, documentId, 'b1', 'new', 'update');
+  pending(store, documentId, 'b2', '', 'delete');
+  const request = editorRequest(store, documentId);
+  await expect(applyService.commitEditorRevision({ ...request,
+    decision: { mode: 'accept', blockId: 'b1', mergedBlockIds: ['b2'] } })).rejects.toThrow('待处理修订已不存在');
+  await expect(applyService.commitEditorRevision({ ...request,
+    decision: { mode: 'accept', mergedBlockIds: ['b2'] } })).rejects.toThrow('删除提议');
+  expect(readDoc(store, documentId).content.map(firstText)).toEqual(['old', 'gone']);
+  expect(store.getPendingRevisions(documentId)).toHaveLength(2);
+});
+
 it('相同 Pending ID 的旧 revision 不可提交，失败保留全部数据', async () => {
   const { markdownService: store, applyService, documentId } = setup(doc([rootBlock('b1', 'old')]));
   pending(store, documentId, 'b1', 'first', 'update');
@@ -733,4 +759,136 @@ it('显示用 revisionMark 不可被当作正文基线提交', async () => {
   await expect(applyService.commitEditorRevision({ ...editorRequest(store, documentId), baseline })).rejects.toThrow('显示标记');
   expect(readDoc(store, documentId).content.map(firstText)).toEqual(['old']);
   expect(store.getPendingRevisions(documentId)).toHaveLength(1);
+});
+
+it('批量 Accept All / Reject All 在事务末尾仅执行一次引用与图片归属对账', async () => {
+  const blocks = Array.from({ length: 120 }, (_, i) => rootBlock(`b${i}`, `old ${i}`));
+  const { db, markdownService: store, applyService, documentId } = setup(doc(blocks));
+  try {
+    let refReplaceCalls = 0;
+    let imgReconcileCalls = 0;
+    bindMarkdownDocumentReferences(db, {
+      project: () => { throw new Error('unused'); },
+      admit: () => { throw new Error('unused'); },
+      hydrate: (content: unknown) => content as never,
+      assertBindings: () => {},
+      replace: () => { refReplaceCalls += 1; },
+    } as never);
+    bindMarkdownImageOwnership(db, {
+      hasManagedImages: () => true,
+      reconcile: () => { imgReconcileCalls += 1; },
+    });
+
+    const pendingStore = new PendingRevisionsService(db);
+    for (let i = 0; i < 120; i += 1) {
+      pendingStore.setPendingRevision({
+        documentId,
+        blockId: `b${i}`,
+        newMarkdown: `new ${i}`,
+        source: 'tool',
+        meta: { operation: 'update' },
+      });
+    }
+
+    const beforeRejectVersion = store.getLatestVersion(documentId)!.version_number;
+    const rejected = await applyService.commitEditorRevision({
+      ...editorRequest(store, documentId),
+      decision: { mode: 'reject' },
+    });
+    expect(rejected.versionNumber).toBe(beforeRejectVersion);
+    expect(rejected.pendingRevisions).toEqual([]);
+    expect(refReplaceCalls).toBe(1);
+    expect(imgReconcileCalls).toBe(1);
+
+    // 重新写入 120 条待审后一次性全部接受
+    for (let i = 0; i < 120; i += 1) {
+      pendingStore.setPendingRevision({
+        documentId,
+        blockId: `b${i}`,
+        newMarkdown: `accepted ${i}`,
+        source: 'tool',
+        meta: { operation: 'update' },
+      });
+    }
+    refReplaceCalls = 0;
+    imgReconcileCalls = 0;
+
+    const accepted = await applyService.commitEditorRevision({
+      ...editorRequest(store, documentId),
+      decision: { mode: 'accept' },
+    });
+    expect(accepted.versionNumber).toBe(beforeRejectVersion + 1);
+    expect(accepted.pendingRevisions).toEqual([]);
+    expect(firstText(accepted.content.content[0])).toBe('accepted 0');
+    expect(firstText(accepted.content.content[119])).toBe('accepted 119');
+    expect(refReplaceCalls).toBe(1);
+    expect(imgReconcileCalls).toBe(1);
+  } finally {
+    db.close();
+  }
+});
+
+it('批量提交末尾对账失败时完整回滚正文版本与全部待审清理', async () => {
+  const { db, markdownService: store, applyService, documentId } = setup(
+    doc([rootBlock('b1', 'old 1'), rootBlock('b2', 'old 2')])
+  );
+  try {
+    pending(store, documentId, 'b1', 'new 1', 'update');
+    pending(store, documentId, 'b2', 'new 2', 'update');
+    const beforeVersion = store.getLatestVersion(documentId)!.version_number;
+
+    bindMarkdownDocumentReferences(db, {
+      project: () => { throw new Error('unused'); },
+      admit: () => { throw new Error('unused'); },
+      hydrate: (content: unknown) => content as never,
+      assertBindings: () => {},
+      replace: () => { throw new Error('reference_reconcile_failed'); },
+    } as never);
+
+    await expect(
+      applyService.commitEditorRevision({
+        ...editorRequest(store, documentId),
+        decision: { mode: 'accept' },
+      })
+    ).rejects.toThrow('reference_reconcile_failed');
+
+    expect(store.getLatestVersion(documentId)!.version_number).toBe(beforeVersion);
+    expect(readDoc(store, documentId).content.map(firstText)).toEqual(['old 1', 'old 2']);
+    expect(store.getPendingRevisions(documentId)).toHaveLength(2);
+  } finally {
+    db.close();
+  }
+});
+
+it('多块 insert 占位块同时被编辑保存后全部升级为 update 且仅对账一次', async () => {
+  const { db, markdownService: store, applyService, documentId } = setup(
+    doc([rootBlock('i1', ''), rootBlock('i2', ''), rootBlock('i3', '')])
+  );
+  try {
+    pending(store, documentId, 'i1', 's1', 'insert');
+    pending(store, documentId, 'i2', 's2', 'insert');
+    pending(store, documentId, 'i3', 's3', 'insert');
+    let refReplaceCalls = 0;
+    bindMarkdownDocumentReferences(db, {
+      project: () => { throw new Error('unused'); },
+      admit: () => { throw new Error('unused'); },
+      hydrate: (content: unknown) => content as never,
+      assertBindings: () => {},
+      replace: () => { refReplaceCalls += 1; },
+    } as never);
+
+    const request = editorRequest(store, documentId);
+    const result = await applyService.commitEditorRevision({
+      ...request,
+      baseline: doc([rootBlock('i1', 'typed 1'), rootBlock('i2', 'typed 2'), rootBlock('i3', '')]),
+    });
+
+    expect(refReplaceCalls).toBe(1);
+    const byBlock = new Map(result.pendingRevisions.map(p => [p.blockId, p]));
+    expect(byBlock.get('i1')).toMatchObject({ operation: 'update', revision: 2 });
+    expect(byBlock.get('i2')).toMatchObject({ operation: 'update', revision: 2 });
+    expect(byBlock.get('i3')).toMatchObject({ operation: 'insert', revision: 1 });
+  } finally {
+    db.close();
+  }
 });

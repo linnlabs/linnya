@@ -30,9 +30,10 @@ function canonicalSql(sql: string | null): string | null {
 
 function readStructure(db: Database.Database): Map<string, unknown> {
   const result = new Map<string, unknown>();
-  // sqlite_sequence 是 SQLite 的数据账本；自动索引仍需比较，以覆盖 UNIQUE/主键约束。
+  // sqlite_sequence 是自增账本，sqlite_stat1/sqlite_stat4 是 PRAGMA optimize 生成的统计表；
+  // 自动索引（sqlite_autoindex_*）仍需比较，以覆盖 UNIQUE/主键约束。
   const objects = db.prepare<[], SchemaObject>(
-    "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE name != 'sqlite_sequence' ORDER BY type,name",
+    "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE name NOT IN ('sqlite_sequence','sqlite_stat1','sqlite_stat4') ORDER BY type,name",
   ).all();
   for (const object of objects) {
     const key = `${object.type}:${object.name}`;

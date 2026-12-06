@@ -10,7 +10,6 @@ import { installCanvasReadonlyProjection } from './installCanvasReadonlyProjecti
 import { createCanvasSurfaceCreation } from './createCanvasSurfaceCreation';
 import { canvasSelectionOutlineCenter } from '../kernel/cardFrame';
 import type { CanvasSurfaceSelectionOptions } from './definitions/canvasSurfaceComposition';
-import { canvasText } from '../features/localization';
 
 /** 卡片切换、打开和连线编辑的协作边界；切换前统一完成当前草稿。 */
 export function createCanvasSurfaceSelection({
@@ -35,10 +34,12 @@ export function createCanvasSurfaceSelection({
     },
     prepare: id => raster.prepareEditing(id),
     openText: (id, signal) => editor.open(id, undefined, signal),
+    openLockedText: ports.openLockedText,
     openMedia: card => ports.openCard?.(card),
     openSection: id => sections.begin(id),
     opened: ports.cardOpened,
-    unavailable: () => state.setRenderNotice(canvasText('canvas.render.previewUnavailable')),
+    // 不写进 renderNotice：那里是 GPU 状态的常驻提示，没有时机清除；这条只属于这次编辑。
+    prepared: (id, outcome) => state.setPreviewUnavailable(outcome === 'unavailable' ? id : null),
   });
   async function trySelect(ids: readonly CanvasCardId[], additive = false) {
     opening.cancel();
@@ -46,6 +47,10 @@ export function createCanvasSurfaceSelection({
     // 等保存回来才清掉，看起来就是先闪一下选中。收尾失败时恢复原选区，草稿仍在。
     const previous = selection.ids.value;
     const apply = (next: readonly CanvasCardId[]) => {
+      if (state.hoveredId.value && next.length === 1 && state.hoveredId.value !== next[0]) {
+        state.setHovered(null);
+        kernel.setHoveredCard(null);
+      }
       selection.select(next);
       kernel.setSelection(next);
     };
@@ -71,7 +76,8 @@ export function createCanvasSurfaceSelection({
     },
     report,
     readDisplayVersion: () => state.displayVersion.value,
-    readAnchorInset: zoom => canvasSelectionOutlineCenter(base.readAppearance().material, zoom),
+    readAnchorInset: zoom =>
+      canvasSelectionOutlineCenter(base.readAppearance().material, zoom) - 10 / zoom,
   });
   const actions = createCanvasElementActions(session, { read: () => selection.ids.value, select });
   const sections = createCanvasSectionEditing({
@@ -87,7 +93,7 @@ export function createCanvasSurfaceSelection({
     menuOpened: () => Boolean(state.context.value),
     report,
   });
-  const { createText, createTree } = createCanvasSurfaceCreation({
+  const { createText, createTree, placeInView } = createCanvasSurfaceCreation({
     options,
     base,
     rendering,
@@ -123,5 +129,6 @@ export function createCanvasSurfaceSelection({
     actions,
     createText,
     createTree,
+    placeInView,
   };
 }

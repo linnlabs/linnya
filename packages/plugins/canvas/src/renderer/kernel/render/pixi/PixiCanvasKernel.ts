@@ -24,7 +24,7 @@ import {
 } from '../../../../shared';
 import type {
   CanvasAppearance,
-  CanvasGuide,
+  CanvasDragHints,
   CanvasKernel,
   CanvasKernelIntent,
   CanvasRasterTile,
@@ -39,21 +39,20 @@ import { CanvasSpatialProjection } from '../../geometry/CanvasSpatialProjection'
 import { readCanvasGpuMode } from './readCanvasGpuMode';
 import type { CanvasBitmapCache } from './CanvasBitmapCache';
 import { CanvasSceneMotion } from './CanvasSceneMotion';
-import {
-  planCanvasSceneMotion,
-  resolveCanvasDisplayCard,
-  canvasCardContentChanged,
-  canvasCardRasterChanged,
-  type CanvasSceneMotionPlan,
-} from '../../motion';
+import { CanvasSceneElements } from './CanvasSceneElements';
 import { canvasFitCamera } from '../../geometry/canvasFitCamera';
 import type { CanvasIdentityAtlas } from './CanvasIdentityAtlas';
+import { createCanvasIdentityTextMeasure } from './canvasIdentityTextRaster';
+import { readCanvasWindowWidth } from './CanvasBackingSize';
 import { CanvasFrameDrawing } from './CanvasFrameDrawing';
 import { canvasStandaloneChrome } from './canvasStandaloneChrome';
 import { createCanvasCardTextureCaches } from './createCanvasCardTextureCaches';
+import {
+  CANVAS_TEXTURE_BUDGET_BYTES,
+  clearCanvasKernelState,
+  readCanvasKernelStats,
+} from './readCanvasKernelStats';
 import * as sectionScene from './canvasSectionScene';
-
-const TEXTURE_BUDGET_BYTES = 256 * 1024 * 1024;
 
 export class PixiCanvasKernel implements CanvasKernel {
   readonly canvas: HTMLCanvasElement;
@@ -63,7 +62,6 @@ export class PixiCanvasKernel implements CanvasKernel {
   private readonly sectionLayer = new Container();
   private readonly backgrounds = createCanvasCardBackgrounds();
   private readonly views = new Map<CanvasCardId, CanvasCardView>();
-  private installingElements = false;
   private readonly cards = new Map<CanvasCardId, CanvasCard>();
   private readonly bitmaps: CanvasBitmapCache;
   private readonly identities: CanvasIdentityAtlas;
@@ -71,10 +69,14 @@ export class PixiCanvasKernel implements CanvasKernel {
   private readonly scene: CanvasSceneMotion;
   private readonly retiringLabels = new Set<CanvasCardId>();
   private readonly retiringViews = new Map<CanvasCardId, CanvasCardView>();
-  private targets = new Map<CanvasCardId, CanvasCard>();
+  private readonly elements: CanvasSceneElements;
   private cameraStyleChanged = false;
   private readonly selected = new Set<CanvasCardId>();
-  private readonly selectionProjection = new CanvasSelectionProjection(this.cards, this.selected);
+  private readonly selectionProjection = new CanvasSelectionProjection(
+    this.cards,
+    this.selected,
+    this.backgrounds
+  );
   private readonly dragOriginals = new Map<CanvasCardId, CanvasCard>();
   private readonly preview = new CanvasCardPreview({
     views: this.views,
@@ -89,8 +91,6 @@ export class PixiCanvasKernel implements CanvasKernel {
   private readonly text: CanvasKernelText;
   private readonly mapLabels: CanvasMapLabels;
   private readonly titleOrder: CanvasMapTitleOrder;
-  private edges: readonly CanvasEdge[] = [];
-  private ordered: readonly CanvasCard[] = [];
   private readonly spatial = new CanvasSpatialProjection();
   private camera: CanvasCamera = { x: 0, y: 0, zoom: 1 };
   private appearance: CanvasAppearance = { dark: false, material: 'paper', overview: 'titles' };
@@ -107,18 +107,21 @@ export class PixiCanvasKernel implements CanvasKernel {
   private readonly drawing: CanvasFrameDrawing;
   private readonly notify?: (intent: CanvasKernelIntent) => void;
 
+  private width: number;
+  private height: number;
+
+  /** `size` 是显示尺寸与初始化时实际分配的缓冲宽度（见 createPixiCanvasKernel）。 */
   constructor(
     private readonly app: Application,
     options: CanvasKernelOptions,
-    private width: number,
-    private height: number
+    size: { readonly width: number; readonly height: number; readonly bufferWidth: number }
   ) {
+    const { width, height, bufferWidth } = size;
+    this.width = width;
+    this.height = height;
     this.text = options.text ?? DEFAULT_CANVAS_KERNEL_TEXT;
     this.mapLabels = new CanvasMapLabels(this.text.blankTitle);
     this.canvas = app.canvas;
-    const identityContext = document.createElement('canvas').getContext('2d');
-    if (!identityContext) throw new Error('canvas_2d_unavailable');
-    identityContext.font = '15px system-ui';
     // 命中由空间索引和原生DOM事件负责，Pixi只绘制，避免第二套隐式全树扫描。
     app.stage.eventMode = 'none';
     this.capture = options.renderingMode === 'capture';
@@ -127,7 +130,15 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.notify = options.onIntent;
     if (this.reduced) app.renderer.resize(Math.max(1, width), Math.max(1, height), 1);
     this.lines.setReduced(this.reduced);
+    // 先定元素样式：缓冲按窗口宽度分配时，CanvasBackingSize 初始化会把盒子改回显示尺寸。
+    this.canvas.style.cssText = 'display:block;touch-action:none;width:100%;height:100%';
+    // 软件绘制逐像素在 CPU 上画，多出的宽度不值得；它与没要求留宽度的画布都按显示尺寸分配。
+    const exact = this.reduced || !options.reserveWindowWidth;
     this.drawing = new CanvasFrameDrawing(app, {
+      buffer: {
+        allocatedWidth: exact ? Math.max(1, width) : bufferWidth,
+        floorWidth: exact ? () => 0 : readCanvasWindowWidth,
+      },
       readIdentities: () => this.identities,
       readCaptureFrame: () => ({
         width: this.width,
@@ -143,23 +154,23 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.canvas.tabIndex = 0;
     this.canvas.setAttribute('role', 'application');
     this.canvas.setAttribute('aria-label', this.text.surfaceLabel());
-    this.canvas.style.cssText = 'display:block;touch-action:none;width:100%;height:100%';
     options.host.append(this.canvas);
     this.world.addChild(
       this.cardLayer,
+      this.selectionProjection.draftLayer,
       this.selectionProjection.guideLayer,
       this.selectionProjection.selectionLayer
     );
     this.app.stage.addChild(this.sectionLayer);
     this.app.stage.addChild(this.lines.below, this.world, this.lines.above, this.mapLabels.sprite);
     const caches = createCanvasCardTextureCaches({
-      textureBudgetBytes: TEXTURE_BUDGET_BYTES,
-      bitmapBudgetBytes: options.bitmapBudgetBytes ?? TEXTURE_BUDGET_BYTES,
+      textureBudgetBytes: CANVAS_TEXTURE_BUDGET_BYTES,
+      bitmapBudgetBytes: options.bitmapBudgetBytes ?? CANVAS_TEXTURE_BUDGET_BYTES,
       readRenderCount: () => this.drawing.readRenderCount(),
       requestDraw: () => this.drawing.schedule(),
       changed: id => {
         // 整代安装会在末尾统一投影；资源仍已同步释放，此时不必再投影尚未换新的旧view。
-        if (this.installingElements) return;
+        if (this.elements.installing) return;
         const view = this.views.get(id);
         if (!this.drawing.isDestroyed() && view) {
           this.presentation.updateView(view);
@@ -169,7 +180,7 @@ export class PixiCanvasKernel implements CanvasKernel {
     });
     this.identities = caches.identities;
     this.bitmaps = caches.bitmaps;
-    this.presentation = this.createPresentation(identityContext);
+    this.presentation = this.createPresentation();
     this.titleOrder = new CanvasMapTitleOrder({
       cards: this.cards,
       selected: this.selected,
@@ -179,7 +190,7 @@ export class PixiCanvasKernel implements CanvasKernel {
     });
     this.scene = new CanvasSceneMotion({
       project: (ids, opacity, camera) => this.projectSceneMotion(ids, opacity, camera),
-      removed: id => this.removeRetiringView(id),
+      removed: id => this.elements.removeRetiringView(id),
       complete: id => {
         const view = this.views.get(id);
         if (view) view.visibleAfterRender = this.drawing.readRenderCount();
@@ -189,6 +200,23 @@ export class PixiCanvasKernel implements CanvasKernel {
         if (view) view.firstVisibleAfterRender = this.drawing.readRenderCount();
       },
       camera: camera => this.updateCameraState(camera),
+    });
+    this.elements = new CanvasSceneElements({
+      views: this.views,
+      retiringViews: this.retiringViews,
+      retiringLabels: this.retiringLabels,
+      cards: this.cards,
+      dragOriginals: this.dragOriginals,
+      readEditingCard: () => this.editingCard,
+      scene: this.scene,
+      presentation: this.presentation,
+      bitmaps: this.bitmaps,
+      identities: this.identities,
+      mapLabels: this.mapLabels,
+      titleOrder: this.titleOrder,
+      preview: this.preview,
+      spatial: this.spatial,
+      refresh: () => this.refreshCamera(true, true),
     });
     this.motionChanged();
     this.motionPreference.addEventListener('change', this.motionChanged);
@@ -200,26 +228,10 @@ export class PixiCanvasKernel implements CanvasKernel {
         })
       : () => undefined;
   }
-  private removeView(id: CanvasCardId): void {
-    this.scene.forget(id);
-    this.dragOriginals.delete(id);
-    this.bitmaps.remove(id);
-    const view = this.views.get(id);
-    if (view) this.presentation.destroyView(view);
-    this.views.delete(id);
-  }
-  private removeRetiringView(id: CanvasCardId): void {
-    const view = this.retiringViews.get(id);
-    if (!view) return;
-    this.retiringViews.delete(id);
-    this.retiringLabels.delete(id);
-    this.titleOrder.refresh();
-    this.bitmaps.remove(id);
-    this.presentation.destroyView(view);
-  }
   private updateLabels(): void {
     this.mapLabels.draw({
       cards: this.titleOrder.read(),
+      obstacles: this.cards.values(),
       camera: this.camera,
       width: this.width,
       height: this.height,
@@ -236,8 +248,8 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.selectionProjection.drawSelection(this.camera.zoom);
     this.drawing.schedule();
   }
-  setGuides(guides: readonly CanvasGuide[]): void {
-    this.selectionProjection.setGuides(guides);
+  setDragHints(hints: CanvasDragHints): void {
+    this.selectionProjection.setDragHints(hints);
     this.redrawGuides();
     this.drawing.schedule();
   }
@@ -247,7 +259,7 @@ export class PixiCanvasKernel implements CanvasKernel {
     );
   }
   private redrawEdges(): void {
-    this.lines.setElements(this.edges, this.cards, this.lineMask());
+    this.lines.setElements(this.elements.edges, this.cards, this.lineMask());
   }
   private refreshCamera(styleChanged = false, edgesChanged = false): void {
     sectionScene.placeCanvasWorldLayers([this.world, this.sectionLayer], this.camera);
@@ -260,103 +272,13 @@ export class PixiCanvasKernel implements CanvasKernel {
   }
 
   setElements(elements: readonly CanvasElement[], options: CanvasSceneMotionOptions = {}): void {
-    const nextCards = elements.filter((element): element is CanvasCard => element.type !== 'edge');
-    const protectedIds = new Set(this.dragOriginals.keys());
-    if (this.editingCard) protectedIds.add(this.editingCard);
-    const plans = planCanvasSceneMotion({
-      before: this.targets,
-      after: nextCards,
-      animateIds: options.animateIds ?? [],
-      batch: options.batch,
-      protectedIds,
-    });
-    const byId = new Map(plans.map(plan => [plan.id, plan]));
-    const nextIds = new Set(nextCards.map(card => card.id));
-    this.installingElements = true;
-    try {
-      for (const id of this.views.keys())
-        if (!nextIds.has(id)) this.removeOrRetire(id, byId.get(id));
-      this.cards.clear();
-      for (const card of nextCards) {
-        if (this.retiringViews.has(card.id)) this.scene.finish([card.id]);
-        this.installCard(card, byId.get(card.id));
-      }
-      this.targets = new Map(nextCards.map(card => [card.id, card]));
-      this.ordered = sectionScene.orderCanvasSceneCards(nextCards);
-      const started = performance.now();
-      for (const plan of plans) {
-        if (plan.kind === 'remove') continue;
-        const view = this.views.get(plan.id),
-          target = this.targets.get(plan.id);
-        if (view) this.scene.start(plan, view, target, started);
-      }
-      this.spatial.setTranslucent(this.scene.translucentIds());
-      this.spatial.setCards(this.presentation.displayCards());
-      this.titleOrder.setCards(nextCards);
-      this.presentation.orderViews();
-      this.edges = elements.filter((element): element is CanvasEdge => element.type === 'edge');
-      this.refreshCamera(true, true);
-    } finally {
-      // 独立失效/预算回收仍须立即更新可见性，不能被异常留下的作用域吞掉。
-      this.installingElements = false;
-    }
+    this.elements.install(elements, options);
   }
-  private removeOrRetire(id: CanvasCardId, plan: CanvasSceneMotionPlan | undefined): void {
-    const view = this.views.get(id);
-    if (!view || !plan) {
-      this.removeView(id);
-      return;
-    }
-    if (this.mapLabels.hasLabel(id)) this.retiringLabels.add(id);
-    this.views.delete(id);
-    this.dragOriginals.delete(id);
-    view.card = { ...view.card };
-    this.retiringViews.set(id, view);
-    this.scene.start(plan, view, undefined, performance.now());
-  }
-  private installCard(card: CanvasCard, plan: CanvasSceneMotionPlan | undefined): void {
-    const previous = this.views.get(card.id);
-    const projection = resolveCanvasDisplayCard({
-      card,
-      previous: previous?.card,
-      target: this.targets.get(card.id),
-      origin: this.dragOriginals.get(card.id),
-      motion: this.scene.has(card.id),
-      editing: this.editingCard === card.id,
-      plan,
-    });
-    const display = projection.display;
-    if (projection.origin) this.dragOriginals.set(card.id, projection.origin);
-    else this.dragOriginals.delete(card.id);
-    if (!projection.keepMotion) this.scene.forget(card.id);
-    this.cards.set(card.id, display);
-    // 纯位置变化不重画正文；染纸会改变同色深墨，必须和尺寸/内容变化一起淘汰。
-    // 改尺寸落地时旧排版仍是同一份正文：留着裁在新纸面里，等新排版原地替换，松手那一帧不空白。
-    if (
-      previous &&
-      canvasCardRasterChanged(previous.card, card) &&
-      !(this.preview.showsOldLayout(card.id) && !canvasCardContentChanged(previous.card, card))
-    )
-      this.bitmaps.remove(card.id);
-    if (previous) {
-      previous.card = display;
-      this.identities.setText(previous.label, this.presentation.identityTitle(card));
-    }
-    // 可见片段会按container的当前显示姿态裁切；首次创建/直接移动必须先摆好位置。
-    // 不能等projectCards之后的updateView才应用，否则新卡会被旧(0,0)边界误裁掉。
-    this.scene.apply(previous ?? this.createView(display));
-  }
-
-  private createView(card: CanvasCard): CanvasCardView {
-    const view = this.presentation.createView(card);
-    this.views.set(card.id, view);
-    return view;
-  }
-  private createPresentation(identityContext: CanvasRenderingContext2D): CanvasCardPresentation {
+  private createPresentation(): CanvasCardPresentation {
     return new CanvasCardPresentation({
       text: this.text,
       backgrounds: this.backgrounds,
-      identityContext,
+      measureIdentity: createCanvasIdentityTextMeasure(),
       context: {
         readCamera: () => this.camera,
         readWidth: () => this.width,
@@ -365,11 +287,13 @@ export class PixiCanvasKernel implements CanvasKernel {
         selected: this.selected,
         readEditingCard: () => this.editingCard,
         showsOldLayout: id => this.preview.showsOldLayout(id),
+        isLifted: id => this.preview.lifted.has(id),
         readRenders: () => this.drawing.readRenderCount(),
         readContextLost: () => this.drawing.hasContextLost(),
         readDestroyed: () => this.drawing.isDestroyed(),
         readResolution: () => this.app.renderer.resolution,
       },
+      reduced: this.reduced,
       layer: this.cardLayer,
       sectionLayer: this.sectionLayer,
       bitmaps: this.bitmaps,
@@ -379,7 +303,7 @@ export class PixiCanvasKernel implements CanvasKernel {
       retiringViews: this.retiringViews,
       cards: this.cards,
       spatial: this.spatial,
-      readOrdered: () => this.ordered,
+      readOrdered: () => this.elements.ordered,
       maskChanged: () => this.lines.setMask(this.lineMask()),
       hasMotion: id => this.scene.has(id),
       applyMotion: view => this.scene.apply(view),
@@ -478,6 +402,9 @@ export class PixiCanvasKernel implements CanvasKernel {
     const view = this.views.get(id);
     return view ? { x: view.container.x, y: view.container.y } : null;
   }
+  readDraggedIds(): readonly CanvasCardId[] {
+    return [...this.preview.lifted];
+  }
   isMoving(): boolean {
     return this.dragOriginals.size > 0 || this.scene.isMoving();
   }
@@ -548,6 +475,7 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.drawing.schedule();
   }
   setSelectionFrame(frame: CanvasSelectionFrame | null): void {
+    this.presentation.setEditingFrame(frame);
     this.selectionProjection.setFrame(frame);
     this.repaintSelection();
   }
@@ -560,6 +488,7 @@ export class PixiCanvasKernel implements CanvasKernel {
       card.x = original.x + dx;
       card.y = original.y + dy;
     });
+    if (this.preview.lift(ids)) this.elements.reorder();
     this.previewChanged(starting);
   }
   /** 改尺寸与拖动共用预览通道：纸面、连线、描边逐帧跟随；正文旧排版裁在纸面内，提交后重排。 */
@@ -578,7 +507,9 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.notify?.({ kind: 'preview-changed' });
   }
   clearDragPreview(): void {
-    this.spatial.updateCards(this.preview.restore(this.targets));
+    const lifted = this.preview.lifted.size > 0;
+    this.spatial.updateCards(this.preview.restore(this.elements.targets));
+    if (lifted) this.elements.reorder();
     this.titleOrder.refreshCards();
     this.mapLabels.invalidate();
     this.updateLabels();
@@ -601,14 +532,11 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.lines.setAppearance(next);
     this.refreshCamera(true);
   }
-  resize(width: number, height: number, resolution?: number): void {
+  resize(width: number, height: number, resolution?: number, transient = false): void {
     this.width = width;
     this.height = height;
-    this.app.renderer.resize(
-      Math.max(1, width),
-      Math.max(1, height),
-      this.reduced ? Math.min(1, resolution ?? this.app.renderer.resolution) : resolution
-    );
+    const capped = this.reduced ? Math.min(1, resolution ?? this.readResolution()) : resolution;
+    this.drawing.resize(width, height, capped, transient);
     this.refreshCamera(true);
     this.drawing.drawNow();
   }
@@ -645,6 +573,10 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.lines.setHovered(id);
     this.drawing.schedule();
   }
+  setHoveredEdge(id: CanvasEdgeId | null): void {
+    this.lines.setHoveredEdge(id);
+    this.drawing.schedule();
+  }
   readEdgeGeometry(id: CanvasEdgeId) {
     return this.lines.readGeometry(id);
   }
@@ -655,23 +587,19 @@ export class PixiCanvasKernel implements CanvasKernel {
     return canvasWorldToScreen(point, this.camera);
   }
   readStats() {
-    const bitmaps = this.bitmaps.readStats(),
-      identities = this.identities.readStats();
-    return {
+    return readCanvasKernelStats({
       viewportCards: this.visibleCards().length,
       renderableCards: this.presentation.renderableCards().length,
       rasterCards: this.rasterCards().length,
       cards: this.cards.size,
-      edges: this.edges.length,
+      edges: this.elements.edges.length,
       renders: this.drawing.readRenderCount(),
-      ...bitmaps,
-      ...identities,
-      estimatedTextureBytes: bitmaps.bitmapBytes + identities.identityBytes,
-      textureBudgetBytes: TEXTURE_BUDGET_BYTES,
-      ...this.scene.readStats(),
-      ...this.lines.readStats(),
-      ...this.spatial.readStats(),
-    };
+      bitmaps: this.bitmaps,
+      identities: this.identities,
+      scene: this.scene,
+      lines: this.lines,
+      spatial: this.spatial,
+    });
   }
   destroy(): void {
     this.drawing.stop();
@@ -679,18 +607,11 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.motionPreference.removeEventListener('change', this.motionChanged);
     this.drawing.dispose(this.removeInteraction);
     this.invalidateBitmaps();
-    this.identities.destroy();
-    this.mapLabels.destroy();
-    this.lines.destroy();
-    this.preview.destroy();
-    this.views.clear();
-    this.retiringViews.clear();
-    this.retiringLabels.clear();
-    this.presentation.clearTitles();
-    this.cards.clear();
-    this.targets.clear();
-    // HTML paint事件兑现的Promise仍在Chromium原生paint回调的微任务中。
-    // 此时WEBGL_lose_context会使Renderer进程崩溃；下一task完整释放GPU，逻辑关闭立即生效。
+    clearCanvasKernelState({
+      presentation: this.presentation,
+      destroyables: [this.identities, this.mapLabels, this.lines, this.preview],
+      collections: [this.views, this.retiringViews, this.retiringLabels, this.cards],
+    });
     setTimeout(() => {
       this.app.destroy({ removeView: true }, { children: true, texture: false });
       this.presentation.destroyBackgrounds();

@@ -1,6 +1,10 @@
 <template>
   <section class="canvas-history-preview" :aria-label="t('canvas.history.label')">
-    <div ref="host" class="canvas-stage" />
+    <div
+      ref="host"
+      class="canvas-stage"
+      :style="preferences.preferences.grid ? undefined : { backgroundImage: 'none' }"
+    />
     <div ref="staging" class="canvas-raster-staging" aria-hidden="true" />
     <BaseButton variant="secondary" size="sm" class="canvas-history-fit" @click="preview?.fit()">
       {{ t('canvas.zoom.fit') }}

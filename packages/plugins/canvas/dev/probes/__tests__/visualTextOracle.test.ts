@@ -101,6 +101,29 @@ it('单标点丢失可保留全图raw墨迹95，但必须由该字簇非空/质�
   expect(punctuation?.failures).toContain('missing_ink');
 });
 
+/** 整幅图水平线性插值平移不足一像素：CPU Skia 字形位置按 1/4 像素取整，凑不出 0.5–0.75 之间的墨迹偏差。 */
+function shiftRight(image: VisualImage, offset: number): VisualImage {
+  const rgba = new Uint8Array(image.rgba.length);
+  for (let y = 0; y < image.height; y++) for (let x = 0; x < image.width; x++) for (let channel = 0; channel < 4; channel++) {
+    const i = (y * image.width + x) * 4 + channel, left = (y * image.width + Math.max(0, x - 1)) * 4 + channel;
+    rgba[i] = Math.round((1 - offset) * image.rgba[i] + offset * image.rgba[left]);
+  }
+  return { width: image.width, height: image.height, rgba };
+}
+
+it('彩色次像素参考只把单字形位置放到0.75；整行同样偏0.6仍按0.5拒绝', () => {
+  const source = fixture(), nudged = shiftRight(source.image, 0.6);
+  const grayscale = compareVisualTextPixels(source.image, nudged, source.layout);
+  const subpixel = compareVisualTextPixels(source.image, nudged, source.layout, { referenceAntialias: 'subpixel' });
+  const han = (result: typeof grayscale) => result.graphemes.find(glyph => glyph.text === '中');
+  expect(han(grayscale)?.coverage.positionDelta).toBeGreaterThan(0.5);
+  expect(han(grayscale)?.coverage.positionDelta).toBeLessThan(0.75);
+  expect(han(grayscale)?.failures).toContain('ink_position');
+  expect(han(subpixel)?.failures).not.toContain('ink_position');
+  expect(subpixel.lines[0].failures).toContain('ink_position');
+  expect(subpixel.pass).toBe(false);
+});
+
 it('未加载字体或一物理像素排版差异没有环境资格，不能靠像素重对齐接受', () => {
   const { layout } = fixture(), changed = structuredClone(layout);
   changed.graphemes[0].rects[0].x += 1;
@@ -117,6 +140,17 @@ it('文字ROI之外的黑条仍须拒绝；白底与相同文字不能掩掉非A
   const pixi = compareVisualTextPixels(source.image, damaged, source.layout, { pixi: true });
   expect(raster.outsideText.differing).toBeGreaterThan(0); expect(raster.pass).toBe(false);
   expect(pixi.outsideText.differing).toBeGreaterThan(0); expect(pixi.pass).toBe(false);
+});
+
+it('连线淡影所在的行不计入Pixi的正文外差异；带外的同样差异仍被拒绝，位图比较不受影响', () => {
+  const source = fixture(), damaged = structuredClone(source.image);
+  for (let y = 30; y < 32; y++) for (let x = 39; x < 43; x++) damaged.rgba.set([0, 0, 0, 255], (y * damaged.width + x) * 4);
+  const inside = compareVisualTextPixels(source.image, damaged, source.layout, { pixi: true, ghostBand: { top: 30, bottom: 32 } });
+  const outside = compareVisualTextPixels(source.image, damaged, source.layout, { pixi: true, ghostBand: { top: 40, bottom: 42 } });
+  const raster = compareVisualTextPixels(source.image, damaged, source.layout, { ghostBand: { top: 30, bottom: 32 } });
+  expect(inside.outsideText.differing).toBe(0);
+  expect(outside.outsideText.differing).toBeGreaterThan(0); expect(outside.pass).toBe(false);
+  expect(raster.outsideText.differing).toBeGreaterThan(0); expect(raster.pass).toBe(false);
 });
 
 it.each(['swap', 'grayscale'] as const)('灰背景上的彩色字形%s质量/质心不变，也必须由非AA颜色残差拒绝', damage => {

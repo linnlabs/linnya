@@ -71,6 +71,7 @@ import InlineCodeMark from '../marks/InlineCode'
 import LinkMark from '../marks/Link'
 // AI 修订 Mark，用于标记 AI 修订的插入/删除
 import { RevisionMark } from '../extensions/revision/RevisionMark'
+import { TableRevisionStructureExtension } from '../features/Revision/extension/TableRevisionStructureExtension'
 
 // --- 新的浮动工具栏 ---
 import { FloatingToolbarExtension } from '../features/floating-toolbar/FloatingToolbarExtension';
@@ -220,6 +221,8 @@ export function getAllExtensions(dependencies: ExtensionDependencies): Extension
     LinkMark,
     // AI 修订 Mark（标记 AI 修订的插入/删除）
     RevisionMark,
+    // 待定修订表格的行列样式与结构锁（修订期间不能增删行列）
+    TableRevisionStructureExtension,
     // 引用原子节点（正文引用，存储快照数据；编号仅做视图派生）
     CitationNode,
     // 主编辑器打开的是一篇独立文档：@ 候选里去掉它自己。

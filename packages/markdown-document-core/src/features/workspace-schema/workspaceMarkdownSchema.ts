@@ -38,7 +38,7 @@ const nodes: Record<string, NodeSpec> = {
       latexSource: { default: '' },
     },
   },
-  documentReference: { inline: true, group: 'inline', atom: true, selectable: true, marks: '_', attrs: { documentId: { validate: (value: unknown) => { InlineDocumentReferenceAttrsSchema.shape.documentId.parse(value); } }, referenceId: { validate: (value: unknown) => { InlineDocumentReferenceAttrsSchema.shape.referenceId.parse(value); } } } },
+  documentReference: { inline: true, group: 'inline', atom: true, selectable: true, marks: '_', attrs: { documentId: { validate: (value: unknown) => { InlineDocumentReferenceAttrsSchema.shape.documentId.parse(value); } }, referenceId: { validate: (value: unknown) => { InlineDocumentReferenceAttrsSchema.shape.referenceId.parse(value); } }, blockId: { default: null, validate: (value: unknown) => { InlineDocumentReferenceAttrsSchema.shape.blockId.parse(value); } } } },
   citationNode: {
     inline: true,
     group: 'inline',
@@ -346,7 +346,6 @@ export const workspaceMarkdownSchemaContract = createWorkspaceMarkdownSchemaCont
  * 使用轻量 Schema 校验并规范化 doc JSON。
  */
 export function validateMarkdownDocJson(docJson: MarkdownDocJson): MarkdownDocJson {
-  assertProseMirrorJsonMatchesSchema(docJson, workspaceMarkdownSchemaLite);
-  const node = workspaceMarkdownSchemaLite.nodeFromJSON(docJson);
+  const node = assertProseMirrorJsonMatchesSchema(docJson, workspaceMarkdownSchemaLite);
   return node.toJSON() as MarkdownDocJson;
 }

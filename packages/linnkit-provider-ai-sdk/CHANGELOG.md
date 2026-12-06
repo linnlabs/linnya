@@ -2,6 +2,9 @@
 
 ## 0.1.0
 
+- 升级 AI SDK Core 至 `7.0.189`，同步 17 个 `@ai-sdk` 依赖的补丁，包括 Anthropic `4.0.115`、
+  OpenAI `4.0.130` 和 Alibaba `2.0.99`。Google 按单次请求的约定固定在 `4.0.94`。
+
 - 升级 AI SDK Core 至 `7.0.183` 与同批 Provider 补丁（Anthropic `4.0.110`、OpenAI `4.0.125`、xAI `5.0.52` 等）；
   Google 仍保留 `4.0.94`。Anthropic 内部能力目录改为按模型 ID 声明，本 Adapter 读取的兼容投影字段不变；
   OpenAI / xAI Responses 流可接收超过 64 MiB 的单个事件；新增的 step warnings 与 `stoppedBy` 本 Adapter 不消费。

@@ -77,8 +77,6 @@
 }
 
 .block-history-side-by-side-header .header-more-menu .block-history-more-options {
-  right: 0;
-  left: auto;
   width: max-content;
   min-width: 140px;
   max-width: 180px;

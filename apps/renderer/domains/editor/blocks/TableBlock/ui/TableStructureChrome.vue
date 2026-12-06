@@ -108,26 +108,29 @@
   </Teleport>
 
   <Teleport to="body">
-    <div
-      v-if="menu"
-      ref="menuWrapper"
-      class="table-structure-menu"
-      :style="menuStyle"
-      @click.stop
-      @contextmenu.prevent.stop
-    >
-      <CustomSelect
-        :model-value="null"
-        :options="menuOptions"
-        :manual-mode="true"
-        :parent-is-open="true"
-        semantic-role="menu"
-        variant="default"
-        min-width="188px"
-        @update:model-value="onMenuSelect"
-        @close="dismissMenu"
-      />
-    </div>
+    <!-- 入场由里面的菜单表面按落点从柄边缘的角长出；外层定位容器被拿掉时播共享退场。 -->
+    <DropdownTransition leave-only>
+      <div
+        v-if="menu"
+        ref="menuWrapper"
+        class="table-structure-menu"
+        :style="menuStyle"
+        @click.stop
+        @contextmenu.prevent.stop
+      >
+        <CustomSelect
+          :model-value="null"
+          :options="menuOptions"
+          :manual-mode="true"
+          :parent-is-open="true"
+          semantic-role="menu"
+          variant="default"
+          min-width="188px"
+          @update:model-value="onMenuSelect"
+          @close="dismissMenu"
+        />
+      </div>
+    </DropdownTransition>
   </Teleport>
 </template>
 
@@ -137,7 +140,7 @@ import type { Ref } from 'vue';
 import type { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { CellSelection, TableMap } from '@tiptap/pm/tables';
-import { CustomSelect, onNextFrame, useAnchoredPosition, useFrameBatch, type CustomSelectOption } from '@linnya/renderer-ui';
+import { CustomSelect, DropdownTransition, onNextFrame, useAnchoredPosition, useFrameBatch, type CustomSelectOption } from '@linnya/renderer-ui';
 import { useNotificationStore } from '@/app/notification';
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
 import { useTableAiModeStore } from '../../../features/table-ai-mode';
@@ -212,12 +215,12 @@ const insertHover = ref(false);
 const appendHover = ref<TableAxis | null>(null);
 const selectionVersion = ref(0);
 const menuWrapper = ref<HTMLElement | null>(null);
-// 菜单从柄的边缘展开：列柄向下、行柄向右，间距 4px；放不下时翻转并收进视口。
+// 菜单从柄的边缘展开：列柄向下、行柄向右，与其他按钮菜单一样离柄 8px；放不下时翻转并收进视口。
 const { style: menuStyle } = useAnchoredPosition({
   anchor: () => menu.value?.anchor,
   floating: menuWrapper,
   open: () => menu.value !== null,
-  placement: () => ({ side: menu.value?.axis === 'row' ? 'right' : 'bottom', align: 'start', gap: 4 }),
+  placement: () => ({ side: menu.value?.axis === 'row' ? 'right' : 'bottom', align: 'start', gap: 8 }),
 });
 
 const columnCount = computed(() => active.value?.geometry.columns.length ?? 0);

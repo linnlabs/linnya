@@ -90,10 +90,8 @@
   transform: rotate(90deg);
 }
 
-/* 使用公开 options 映射：菜单向左展开，宽度随文案自然撑开，不跟随窄图标触发器。 */
+/* 菜单向左展开由 options-align="end" 负责；这里只让宽度随文案撑开，不跟随窄图标触发器。 */
 .chart-surface__copy-options {
-  right: 0;
-  left: auto;
   width: max-content;
 }
 

@@ -3,35 +3,39 @@
     v-if="!tableAiModeStore.isActive"
     class="table-toolbar-root"
   >
-    <!-- AI 功能组（使用原有的 AiToolbarSection，带高亮按钮） -->
-    <AiToolbarSection @action="handleAIActionFromSection" />
+    <!-- 按钮与下拉用 Renderer UI 的工具条组件，与正文选区浮条同一尺寸、同一菜单位置和动效。 -->
+    <ToolbarGroup>
+      <ToolbarButton
+        class="table-toolbar-ai-fill"
+        :label="editorMessage('editor.tableBlock.toolbar.aiFillTitle')"
+        @click="handleAiFill"
+      >
+        {{ editorMessage('editor.tableBlock.toolbar.aiFill') }}
+      </ToolbarButton>
+    </ToolbarGroup>
 
     <!-- 插入、删除行列移到行列柄与菜单（见 TableStructureChrome）；工具条只保留对多格选区有意义的动作。 -->
-    <!-- 对齐操作组：下拉菜单 -->
     <ToolbarGroup>
-      <ToolbarDropdown
-        v-model:is-open="alignDropdownOpen"
+      <ToolbarMenuButton
+        :label="editorMessage('editor.tableBlock.toolbar.alignTitle')"
         :options="alignOptions"
-        :title="editorMessage('editor.tableBlock.toolbar.alignTitle')"
-        button-class="toolbar-button"
+        min-width="140px"
         @select="handleAlignAction"
       >
-        <template #trigger>
-          {{ editorMessage('editor.tableBlock.toolbar.align') }}
-        </template>
-      </ToolbarDropdown>
+        {{ editorMessage('editor.tableBlock.toolbar.align') }}
+      </ToolbarMenuButton>
     </ToolbarGroup>
 
     <!-- 合并 / 拆分操作组 -->
     <ToolbarGroup>
       <ToolbarButton
-        :title="editorMessage('editor.tableBlock.toolbar.mergeCellsTitle')"
+        :label="editorMessage('editor.tableBlock.toolbar.mergeCellsTitle')"
         @click="mergeCellsCommand"
       >
         {{ editorMessage('editor.tableBlock.toolbar.merge') }}
       </ToolbarButton>
       <ToolbarButton
-        :title="editorMessage('editor.tableBlock.toolbar.splitCellTitle')"
+        :label="editorMessage('editor.tableBlock.toolbar.splitCellTitle')"
         @click="splitCellCommand"
       >
         {{ editorMessage('editor.tableBlock.toolbar.split') }}
@@ -41,16 +45,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, watch } from 'vue';
 import type { Editor } from '@tiptap/core';
 import { mergeCells, splitCell } from '../commands/tableCellCommands';
 import { alignCellLeft, alignCellCenter, alignCellRight } from '../commands/tableAlignCommands';
 import { useTableAiInteraction } from '../ui/composables/useTableAiInteraction';
 import { floatingToolbarService } from '../../../features/floating-toolbar/service';
-import AiToolbarSection from '../ui/FloatingToolbar/AiToolbarSection.vue';
-import { ToolbarGroup } from '@linnya/renderer-ui';
-import ToolbarButton from '../ui/FloatingToolbar/ToolbarButton.vue';
-import ToolbarDropdown from '../ui/FloatingToolbar/ToolbarDropdown.vue';
+import { ToolbarButton, ToolbarGroup, ToolbarMenuButton } from '@linnya/renderer-ui';
 import { useTableAiModeStore } from '../../../features/table-ai-mode';
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
 import { buildTableBlockAlignOptions } from '../functions/tableBlockPresentation';
@@ -93,8 +94,6 @@ const { handleAIAction } = useTableAiInteraction({
   },
 });
 
-const alignDropdownOpen = ref(false);
-
 const executeTableCommand = (commandFn: TableToolbarCommand): boolean => {
   return executeTableToolbarCommand(props.editor, commandFn);
 };
@@ -118,15 +117,6 @@ const handleAiFill = async () => {
   }
 };
 
-// 兼容 AiToolbarSection 的事件接口
-const handleAIActionFromSection = (action: string) => {
-  if (action === 'aiFill') {
-    handleAiFill();
-  } else {
-    handleAIAction(action);
-  }
-};
-
 const handleAlignAction = (value: string) => {
   switch (value) {
     case 'alignLeft':
@@ -139,6 +129,5 @@ const handleAlignAction = (value: string) => {
       alignRightCommand();
       break;
   }
-  alignDropdownOpen.value = false;
 };
 </script>

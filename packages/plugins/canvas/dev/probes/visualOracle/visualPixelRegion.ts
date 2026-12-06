@@ -79,12 +79,12 @@ export function readVisualPixelRegion(input: { reference: VisualImage; actual: V
     structure: { model: 'per-pixel-qualified-rgb-mean', union: structureUnion, residual: structureResidual,
       residualRatio: structureUnion ? structureResidual / structureUnion : 1, modeledPixels } satisfies VisualStructureFacts };
 }
-export function visualPixelRegionFailures(facts: ReturnType<typeof readVisualPixelRegion>, maximumResidualRatio: number): string[] {
+export function visualPixelRegionFailures(facts: ReturnType<typeof readVisualPixelRegion>, maximumResidualRatio: number, maximumPositionDelta: number): string[] {
   const failures: string[] = [];
   if (facts.referenceMass === 0) failures.push('reference_has_no_visible_ink');
   if (facts.actualMass === 0) failures.push('missing_ink');
   if (facts.coverage.massRatio < VISUAL_TEXT_LIMITS.massRatioMin || facts.coverage.massRatio > VISUAL_TEXT_LIMITS.massRatioMax) failures.push('ink_mass');
-  if (facts.coverage.positionDelta === null || facts.coverage.positionDelta > VISUAL_TEXT_LIMITS.centroidPhysicalPx) failures.push('ink_position');
+  if (facts.coverage.positionDelta === null || facts.coverage.positionDelta > maximumPositionDelta) failures.push('ink_position');
   if (facts.structure.residualRatio > maximumResidualRatio) failures.push('non_aa_residual');
   if (facts.solidRoleCoverage !== null && facts.solidRoleCoverage < VISUAL_TEXT_LIMITS.solidCoverage) failures.push('solid_color');
   if (!facts.foregroundPeakPresent) failures.push('foreground_peak');

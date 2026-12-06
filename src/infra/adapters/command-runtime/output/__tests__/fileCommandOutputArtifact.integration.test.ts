@@ -3,7 +3,7 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   CommandOutputArtifactOwnerSchema,
@@ -71,9 +71,6 @@ function createRealFileOperations(): CommandOutputArtifactFileOperations {
         async write(bytes, offset, length, position) {
           const result = await handle.write(bytes, offset, length, position);
           return { bytesWritten: result.bytesWritten };
-        },
-        async sync() {
-          await handle.sync();
         },
         async close() {
           await handle.close();
@@ -669,5 +666,265 @@ describe('file command output artifact port', () => {
       Object.assign(new Error('missing'), { code: 'ENOENT' }),
     )).toBe('path_unavailable');
     expect(classifyCommandOutputArtifactStorageError(new Error('other'))).toBe('io_failure');
+  });
+
+  it('支持 0 B、6 B、多 chunk 与完整二进制输出，且校验落盘字节与 sha256 一致', async () => {
+    const emptyRoot = await createStorageRoot();
+    const emptyPort = createFileCommandOutputArtifactPort({ storageRoot: emptyRoot });
+    const emptyOpened = await emptyPort.open({ owner: createOwner(), mode: 'pipe' });
+    expect(emptyOpened.status).toBe('opened');
+    if (emptyOpened.status !== 'opened') return;
+
+    const emptyFinalized = await emptyOpened.writer.finalize({
+      sealedAtMs: 100,
+      retentionUntilMs: 200,
+      source: { mode: 'pipe', stdout: 'complete', stderr: 'complete' },
+    });
+    expect(emptyFinalized.status).toBe('manifest_persisted');
+    if (emptyFinalized.manifest.mode !== 'pipe') return;
+    const emptySha = sha256(new Uint8Array(0));
+    expect(emptyFinalized.manifest.stdout).toEqual({
+      status: 'complete',
+      source_completion: 'complete',
+      observed_bytes: 0,
+      persisted_bytes: 0,
+      last_persisted_offset: 0,
+      sha256: emptySha,
+    });
+    expect(emptyFinalized.manifest.stderr).toEqual({
+      status: 'complete',
+      source_completion: 'complete',
+      observed_bytes: 0,
+      persisted_bytes: 0,
+      last_persisted_offset: 0,
+      sha256: emptySha,
+    });
+    const emptyPaths = artifactPaths(emptyRoot, 'pipe');
+    await expect(fsp.readFile(emptyPaths.stdout)).resolves.toEqual(Buffer.alloc(0));
+    await expect(fsp.readFile(emptyPaths.stderr)).resolves.toEqual(Buffer.alloc(0));
+
+    const smallRoot = await createStorageRoot();
+    const smallPort = createFileCommandOutputArtifactPort({ storageRoot: smallRoot });
+    const smallOpened = await smallPort.open({ owner: createOwner(), mode: 'pipe' });
+    expect(smallOpened.status).toBe('opened');
+    if (smallOpened.status !== 'opened') return;
+    const sixBytes = new TextEncoder().encode('hello\n');
+    expect(smallOpened.writer.append({
+      mode: 'pipe',
+      channel: 'stdout',
+      sequence: CommandOutputSequenceSchema.parse(0),
+      bytes: sixBytes,
+    })).toEqual({ status: 'accepted' });
+    const smallFinalized = await smallOpened.writer.finalize({
+      sealedAtMs: 300,
+      retentionUntilMs: 400,
+      source: { mode: 'pipe', stdout: 'complete', stderr: 'complete' },
+    });
+    expect(smallFinalized.status).toBe('manifest_persisted');
+    if (smallFinalized.manifest.mode !== 'pipe') return;
+    expect(smallFinalized.manifest.stdout).toMatchObject({
+      status: 'complete',
+      observed_bytes: 6,
+      persisted_bytes: 6,
+      sha256: sha256(sixBytes),
+    });
+    await expect(fsp.readFile(artifactPaths(smallRoot, 'pipe').stdout))
+      .resolves.toEqual(Buffer.from(sixBytes));
+
+    const binaryRoot = await createStorageRoot();
+    const binaryPort = createFileCommandOutputArtifactPort({ storageRoot: binaryRoot });
+    const binaryOpened = await binaryPort.open({ owner: createOwner(), mode: 'pipe' });
+    expect(binaryOpened.status).toBe('opened');
+    if (binaryOpened.status !== 'opened') return;
+    const chunks = [
+      Uint8Array.from({ length: 40_000 }, (_, index) => index % 256),
+      Uint8Array.from([0x00, 0x0d, 0x0a, 0xfe, 0xff]),
+      Uint8Array.from({ length: 30_000 }, (_, index) => (255 - index) & 0xff),
+    ];
+    chunks.forEach((chunk, index) => {
+      expect(binaryOpened.writer.append({
+        mode: 'pipe',
+        channel: 'stdout',
+        sequence: CommandOutputSequenceSchema.parse(index),
+        bytes: chunk,
+      })).toEqual({ status: 'accepted' });
+    });
+    const binaryFinalized = await binaryOpened.writer.finalize({
+      sealedAtMs: 500,
+      retentionUntilMs: 600,
+      source: { mode: 'pipe', stdout: 'complete', stderr: 'complete' },
+    });
+    expect(binaryFinalized.status).toBe('manifest_persisted');
+    const expectedBinary = Buffer.concat(chunks.map(chunk => Buffer.from(chunk)));
+    if (binaryFinalized.manifest.mode !== 'pipe') return;
+    expect(binaryFinalized.manifest.stdout).toMatchObject({
+      status: 'complete',
+      observed_bytes: expectedBinary.byteLength,
+      persisted_bytes: expectedBinary.byteLength,
+      sha256: sha256(expectedBinary),
+    });
+    await expect(fsp.readFile(artifactPaths(binaryRoot, 'pipe').stdout))
+      .resolves.toEqual(expectedBinary);
+  });
+
+  it('热路径封口不触发逐文件 FileHandle.sync，并严格遵守先关流再原子发布 manifest', async () => {
+    const storageRoot = await createStorageRoot();
+    const realOpen = fsp.open.bind(fsp);
+    let syncCalls = 0;
+    let closeCalls = 0;
+    const openSpy = vi.spyOn(fsp, 'open').mockImplementation(async (...args) => {
+      const handle = await realOpen(...args);
+      const originalSync = handle.sync.bind(handle);
+      const originalClose = handle.close.bind(handle);
+      handle.sync = async () => {
+        syncCalls += 1;
+        return originalSync();
+      };
+      handle.close = async () => {
+        closeCalls += 1;
+        return originalClose();
+      };
+      return handle;
+    });
+
+    try {
+      const port = createFileCommandOutputArtifactPort({ storageRoot });
+      const opened = await port.open({ owner: createOwner(), mode: 'pipe' });
+      expect(opened.status).toBe('opened');
+      if (opened.status !== 'opened') return;
+      opened.writer.append({
+        mode: 'pipe',
+        channel: 'stdout',
+        sequence: CommandOutputSequenceSchema.parse(0),
+        bytes: new TextEncoder().encode('hello\n'),
+      });
+      const finalized = await opened.writer.finalize({
+        sealedAtMs: 100,
+        retentionUntilMs: 200,
+        source: { mode: 'pipe', stdout: 'complete', stderr: 'complete' },
+      });
+      expect(finalized.status).toBe('manifest_persisted');
+      expect(syncCalls).toBe(0);
+      expect(closeCalls).toBe(3);
+    } finally {
+      openSpy.mockRestore();
+    }
+
+    const orderRoot = await createStorageRoot();
+    const real = createRealFileOperations();
+    const trace: string[] = [];
+    const orderPaths = artifactPaths(orderRoot, 'pipe');
+    const operations: CommandOutputArtifactFileOperations = {
+      ...real,
+      async openExclusive(filePath) {
+        const base = path.basename(filePath);
+        const label = base.startsWith('.manifest.json.') ? 'manifest.tmp' : base;
+        const file = await real.openExclusive(filePath);
+        trace.push(`open:${label}`);
+        return {
+          async write(bytes, offset, length, position) {
+            trace.push(`write:${label}`);
+            return file.write(bytes, offset, length, position);
+          },
+          async close() {
+            trace.push(`close:${label}`);
+            await file.close();
+          },
+        };
+      },
+      async rename(sourcePath, destinationPath) {
+        await expect(fsp.stat(orderPaths.manifest)).rejects.toMatchObject({ code: 'ENOENT' });
+        trace.push(`rename:${path.basename(destinationPath)}`);
+        await real.rename(sourcePath, destinationPath);
+      },
+    };
+
+    const orderedPort = createFileCommandOutputArtifactPort({
+      storageRoot: orderRoot,
+      operations,
+    });
+    const orderedOpened = await orderedPort.open({ owner: createOwner(), mode: 'pipe' });
+    expect(orderedOpened.status).toBe('opened');
+    if (orderedOpened.status !== 'opened') return;
+    orderedOpened.writer.append({
+      mode: 'pipe',
+      channel: 'stdout',
+      sequence: CommandOutputSequenceSchema.parse(0),
+      bytes: new TextEncoder().encode('ordered\n'),
+    });
+    const orderedFinalized = await orderedOpened.writer.finalize({
+      sealedAtMs: 100,
+      retentionUntilMs: 200,
+      source: { mode: 'pipe', stdout: 'complete', stderr: 'complete' },
+    });
+    expect(orderedFinalized.status).toBe('manifest_persisted');
+    expect(trace.indexOf('close:stdout.bin')).toBeLessThan(trace.indexOf('open:manifest.tmp'));
+    expect(trace.indexOf('close:stderr.bin')).toBeLessThan(trace.indexOf('open:manifest.tmp'));
+    expect(trace.indexOf('close:manifest.tmp')).toBeLessThan(trace.indexOf('rename:manifest.json'));
+    const entries = await fsp.readdir(orderPaths.directory);
+    expect(entries.sort()).toEqual(['manifest.json', 'stderr.bin', 'stdout.bin']);
+  });
+
+  it('封口阶段单流 close 失败只标记该流不完整，不破坏另一流和 manifest 发布', async () => {
+    const storageRoot = await createStorageRoot();
+    const real = createRealFileOperations();
+    const operations: CommandOutputArtifactFileOperations = {
+      ...real,
+      async openExclusive(filePath) {
+        const file = await real.openExclusive(filePath);
+        if (path.basename(filePath) !== 'stdout.bin') return file;
+        return {
+          ...file,
+          async close() {
+            await file.close();
+            throw Object.assign(new Error('close failure'), { code: 'EIO' });
+          },
+        };
+      },
+    };
+    const port = createFileCommandOutputArtifactPort({
+      storageRoot,
+      operations,
+      now: () => 777,
+    });
+    const opened = await port.open({ owner: createOwner(), mode: 'pipe' });
+    expect(opened.status).toBe('opened');
+    if (opened.status !== 'opened') return;
+    opened.writer.append({
+      mode: 'pipe',
+      channel: 'stdout',
+      sequence: CommandOutputSequenceSchema.parse(0),
+      bytes: new TextEncoder().encode('out'),
+    });
+    opened.writer.append({
+      mode: 'pipe',
+      channel: 'stderr',
+      sequence: CommandOutputSequenceSchema.parse(0),
+      bytes: new TextEncoder().encode('err'),
+    });
+
+    const finalized = await opened.writer.finalize({
+      sealedAtMs: 800,
+      retentionUntilMs: 900,
+      source: { mode: 'pipe', stdout: 'complete', stderr: 'complete' },
+    });
+    expect(finalized.status).toBe('manifest_persisted');
+    if (finalized.manifest.mode !== 'pipe') return;
+    expect(finalized.manifest.stdout).toMatchObject({
+      status: 'incomplete',
+      observed_bytes: 3,
+      persisted_bytes: 3,
+      first_error: {
+        code: 'io_failure',
+        stage: 'finalize',
+        occurred_at_ms: 777,
+        last_persisted_offset: 3,
+      },
+    });
+    expect(finalized.manifest.stderr).toMatchObject({
+      status: 'complete',
+      observed_bytes: 3,
+      persisted_bytes: 3,
+    });
   });
 });

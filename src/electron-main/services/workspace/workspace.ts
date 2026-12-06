@@ -57,6 +57,15 @@ interface WorkspaceNodeNameRow {
 export class WorkspaceService {
   private readonly db: Database.Database;
   private readonly mutationPublisher?: WorkspaceMutationPublisher;
+  private getNodeStmt?: Database.Statement<[string], WorkspaceNode>;
+  private siblingConflictStmt?: Database.Statement<
+    [string | null, string | null, string, string | null, string | null],
+    { id: string }
+  >;
+  private siblingConflictExcludingStmt?: Database.Statement<
+    [string | null, string | null, string, string | null, string | null, string],
+    { id: string }
+  >;
 
   constructor(db: Database.Database, options: WorkspaceServiceOptions = {}) {
     this.db = db;
@@ -67,11 +76,11 @@ export class WorkspaceService {
    * 获取单个节点
    */
   getNode(id: string): WorkspaceNode | null {
-    const stmt = this.db.prepare(`
+    this.getNodeStmt ??= this.db.prepare<[string], WorkspaceNode>(`
       SELECT * FROM workspace_nodes
       WHERE id = ? AND deleted_at IS NULL
     `);
-    return (stmt.get(id) as WorkspaceNode | undefined) ?? null;
+    return this.getNodeStmt.get(id) ?? null;
   }
 
   private getNodeIncludingDeleted(id: string): WorkspaceNode | null {
@@ -158,6 +167,19 @@ export class WorkspaceService {
   }
 
   /**
+   * 列出项目里全部未删除的文件夹。
+   *
+   * 中文说明：给“存到哪个文件夹”这类选择用，一次取全，不依赖侧边栏展开到哪一层。
+   */
+  listFolders(projectId: string): readonly Pick<WorkspaceNode, 'id' | 'name' | 'parent_id'>[] {
+    return this.db.prepare(`
+      SELECT id, name, parent_id FROM workspace_nodes
+      WHERE project_id = ? AND type = 'folder' AND deleted_at IS NULL
+      ORDER BY name ASC
+    `).all(projectId) as Pick<WorkspaceNode, 'id' | 'name' | 'parent_id'>[];
+  }
+
+  /**
    * 获取同父级未删除节点名。
    *
    * 中文说明：
@@ -188,8 +210,59 @@ export class WorkspaceService {
     name: string;
     excludeNodeId?: string;
   }): void {
-    const hasConflict = this.getSiblingNameRows(params).some((row) => row.name === params.name);
-    if (!hasConflict) return;
+    // 复用部分唯一索引 idx_workspace_nodes_active_sibling_name_unique 做 O(1) 点查，
+    // 并保留 project_id/parent_id 精确 IS 比较，避免大目录拉取全部同级节点进 JS。
+    let conflict: { id: string } | undefined;
+    if (params.excludeNodeId) {
+      this.siblingConflictExcludingStmt ??= this.db.prepare<
+        [string | null, string | null, string, string | null, string | null, string],
+        { id: string }
+      >(`
+        SELECT id
+        FROM workspace_nodes
+        WHERE
+          COALESCE(project_id, '__global__') = COALESCE(?, '__global__')
+          AND COALESCE(parent_id, '__root__') = COALESCE(?, '__root__')
+          AND name = ?
+          AND project_id IS ?
+          AND parent_id IS ?
+          AND id <> ?
+          AND deleted_at IS NULL
+        LIMIT 1
+      `);
+      conflict = this.siblingConflictExcludingStmt.get(
+        params.projectId,
+        params.parentId,
+        params.name,
+        params.projectId,
+        params.parentId,
+        params.excludeNodeId,
+      );
+    } else {
+      this.siblingConflictStmt ??= this.db.prepare<
+        [string | null, string | null, string, string | null, string | null],
+        { id: string }
+      >(`
+        SELECT id
+        FROM workspace_nodes
+        WHERE
+          COALESCE(project_id, '__global__') = COALESCE(?, '__global__')
+          AND COALESCE(parent_id, '__root__') = COALESCE(?, '__root__')
+          AND name = ?
+          AND project_id IS ?
+          AND parent_id IS ?
+          AND deleted_at IS NULL
+        LIMIT 1
+      `);
+      conflict = this.siblingConflictStmt.get(
+        params.projectId,
+        params.parentId,
+        params.name,
+        params.projectId,
+        params.parentId,
+      );
+    }
+    if (!conflict) return;
 
     throw new WorkspaceSiblingNameConflictError(params.name, params.projectId, params.parentId);
   }

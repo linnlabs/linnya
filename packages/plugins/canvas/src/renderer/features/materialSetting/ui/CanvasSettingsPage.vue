@@ -2,7 +2,7 @@
   <!-- 设置壳“文档与插件”分组里的独立页面；件套不对插件开放，页面与分区按件套同一版式排。 -->
   <div class="canvas-settings-page">
     <section class="canvas-settings-section">
-      <h3 class="canvas-settings-heading">{{ t('canvas.settings.cards') }}</h3>
+      <h3 class="canvas-settings-heading">{{ t('canvas.settings.appearance') }}</h3>
       <div class="canvas-settings">
         <div class="canvas-settings-row is-field">
           <div class="canvas-settings-text">
@@ -35,6 +35,17 @@
               @update:model-value="setOverview"
             />
           </div>
+        </div>
+        <div class="canvas-settings-row is-end">
+          <div class="canvas-settings-text">
+            <span class="canvas-settings-label">{{ t('canvas.settings.grid') }}</span>
+            <span class="canvas-settings-description">{{ t('canvas.settings.gridHint') }}</span>
+          </div>
+          <Switch
+            :model-value="store.preferences.grid"
+            v-bind="{ ariaLabel: t('canvas.settings.grid') }"
+            @update:model-value="setToggle('grid', $event)"
+          />
         </div>
       </div>
     </section>
@@ -88,7 +99,7 @@ const setMaterial = (value: string | number | boolean) =>
   store.replace(CanvasPreferencesSchema.parse({ ...store.preferences, material: value }));
 const setOverview = (value: string | number | boolean) =>
   store.replace(CanvasPreferencesSchema.parse({ ...store.preferences, overview: value }));
-const setToggle = (key: 'wheelZoom' | 'snapping', value: boolean) =>
+const setToggle = (key: 'wheelZoom' | 'snapping' | 'grid', value: boolean) =>
   store.replace(
     CanvasPreferencesSchema.parse({
       ...store.preferences,

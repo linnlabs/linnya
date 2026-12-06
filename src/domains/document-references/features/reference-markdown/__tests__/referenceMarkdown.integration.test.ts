@@ -105,6 +105,24 @@ describe('trusted Markdown document reference bindings', () => {
     } finally { f.database.close(); }
   });
 
+  it('Agent 读写一遍带小节引用的文档：原引用连同小节保住，提案接受后还原同一小节；照抄出的第二处换新编号、只引用整篇', () => {
+    const f = fixture();
+    const section: JsonValue = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'documentReference', attrs: { documentId: 'target', referenceId: 'ref-1', blockId: 'h-conclusion-compare' } }] }] };
+    try {
+      const read = f.runtime.registerRead({ ...f.identity, content: section });
+      expect(read.bindings[0]).toMatchObject({ referenceId: 'ref-1', blockId: 'h-conclusion-compare' });
+      const text = serializeMarkdownDocument(read.content);
+      // 对 Agent 仍是普通的项目内链接，小节身份不出现在文字里。
+      expect(text).not.toContain('h-conclusion-compare');
+      const prepared = f.runtime.admit({ ...f.identity, existingContent: section, content: parseMarkdownDocument(`${text} and ${text}`) });
+      expect(prepared.bindings.map(binding => binding.blockId ?? null)).toEqual(['h-conclusion-compare', null]);
+      expect(prepared.references.map(reference => reference.referenceId)[0]).toBe('ref-1');
+      expect(prepared.references[1]?.referenceId).not.toBe('ref-1');
+      expect(JSON.stringify(prepared.content)).toContain('"blockId":"h-conclusion-compare"');
+      expect(f.runtime.hydrate({ content: parseMarkdownDocument(text), bindings: prepared.bindings })).toEqual(section);
+    } finally { f.database.close(); }
+  });
+
   it('reports malformed authored workspace URI escapes as an actionable reference error', () => {
     const f = fixture();
     try { expect(() => f.runtime.admit({ ...f.identity, content: parseMarkdownDocument('[Bad](workspace:/100%.md)') })).toThrow('workspace 文档链接'); }

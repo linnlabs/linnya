@@ -6,6 +6,7 @@ export interface CanvasPageCommandSurface
   extends Pick<
     Surface,
     | 'context'
+    | 'placeInView'
     | 'createText'
     | 'fit'
     | 'edit'
@@ -15,6 +16,7 @@ export interface CanvasPageCommandSurface
     | 'locateEndpoint'
     | 'closeContext'
     | 'color'
+    | 'selectedCards'
   > {
   readonly actions: Pick<
     Surface['actions'],
@@ -26,7 +28,14 @@ export interface CanvasPageCommandSurface
     'selected' | 'patch' | 'reverse' | 'beginLabel'
   >;
   readonly session: { readonly state: Pick<Surface['session']['state'], 'snapshot'> };
-  readonly sections: Pick<Surface['sections'], 'group'>;
+  readonly sections: Pick<Surface['sections'], 'group' | 'create' | 'createInView'>;
   readonly tags: Pick<Surface['tags'], 'choose'>;
   readonly selection: { readonly ids: Pick<Surface['selection']['ids'], 'value'> };
+}
+/** 右键菜单读右键点、选中与标签菜单；只能关闭菜单，动作交回页面统一执行。 */
+export interface CanvasContextMenuSurface
+  extends Pick<Surface, 'contextPoint' | 'camera' | 'selectedCards' | 'readonly' | 'closeContext'> {
+  readonly selection: { readonly ids: Pick<Surface['selection']['ids'], 'value'> };
+  readonly connections: Pick<Surface['connections'], 'selected'>;
+  readonly tags: Pick<Surface['tags'], 'menu'>;
 }

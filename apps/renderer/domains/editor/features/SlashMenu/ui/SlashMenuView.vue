@@ -1,6 +1,6 @@
 <template>
   <!-- 定位与展开方向来自共享的 SuggestionPopup；进场动效由 CustomSelect 自带的 DropdownTransition 负责。 -->
-  <SuggestionPopup v-slot="{ motionDirection }" class="slash-menu-wrapper" :client-rect="clientRect">
+  <SuggestionPopup class="slash-menu-wrapper" :client-rect="clientRect">
     <CustomSelect
       v-if="items.length > 0"
       ref="customSelectRef"
@@ -9,7 +9,6 @@
       :manual-mode="true"
       :auto-focus-option="false"
       :enable-keyboard-nav="true"
-      :options-motion-direction="motionDirection"
       option-label-overflow="ellipsis"
       min-width="240px"
       :on-select="handleSelect"

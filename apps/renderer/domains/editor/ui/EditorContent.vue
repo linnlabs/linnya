@@ -2,7 +2,9 @@
 <template>
   <div
     ref="editorMainContentRef"
-    class="editor-main-content"
+    class="editor-main-content editor-reading-scope"
+    :style="readingTypographyStyle"
+    @keydown="handleReadingTypographyKeydown"
   >
     <!-- 主内容区域 -->
     <editor-content :editor="editorForContent" />
@@ -140,6 +142,12 @@ import { usePanelPositioning } from "../services/usePanelPositioning";
 import type { PanelPositioningOptions } from "../services/usePanelPositioning";
 import { useCitationClickPopover } from "../features/citation/ui/useCitationClickPopover";
 import { useEditorLocalization } from "./useEditorLocalization";
+import { RENDER_VIRTUALIZATION_ENGINE_KEY } from "../features/RenderVirtualization";
+import { useReadingTypographyView } from "../features/reading-typography";
+import {
+  ANNOTATION_LAYOUT_RECALC_REASON,
+  requestAnnotationLayoutRecalculation,
+} from "../features/Annotation/position/layoutRecalculationPolicy";
 
 // 从 EditorContext 中注入编辑器实例。
 // 中文说明：这里使用 typed InjectionKey，让缺失 provider 的问题在类型层暴露，
@@ -222,6 +230,18 @@ const {
 if (panelPositionManager) {
   usePanelPositioning({ editor, panelPositionManager });
 }
+
+// 阅读字号与字体：正文排版变量挂在根节点上；换字号时保持正在读的位置，批注面板跟着块位置重排。
+const { style: readingTypographyStyle, handleKeydown: handleReadingTypographyKeydown } = useReadingTypographyView({
+  editor,
+  container: editorMainContentRef,
+  engine: inject(RENDER_VIRTUALIZATION_ENGINE_KEY, null),
+  onRelayout: () => {
+    if (panelPositionManager) {
+      void requestAnnotationLayoutRecalculation(panelPositionManager, ANNOTATION_LAYOUT_RECALC_REASON.RESIZE);
+    }
+  },
+});
 
 // 鼠标交互管理
 useMouseInteractions({ editor, editorContainerRef: editorMainContentRef });

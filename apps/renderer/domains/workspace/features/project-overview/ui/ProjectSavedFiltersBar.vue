@@ -28,7 +28,8 @@
     </template>
 
     <Teleport to="body">
-      <Transition name="project-overview-filter-menu-fade">
+      <!-- 建议是自绘面板，用完整的共享过渡；下面的菜单表面自己播入场，外层只补退场。 -->
+      <DropdownTransition>
         <div
           v-if="openMenu === 'suggestions'"
           ref="suggestPanelRef"
@@ -55,8 +56,8 @@
           </div>
           <p class="project-overview-suggestions__foot">{{ labels.suggestionsFooter }}</p>
         </div>
-      </Transition>
-      <Transition name="project-overview-filter-menu-fade">
+      </DropdownTransition>
+      <DropdownTransition leave-only>
         <div
           v-if="openMenu === 'more' || openMenu === 'context'"
           ref="menuRef"
@@ -81,7 +82,7 @@
             @close="openMenu = null"
           />
         </div>
-      </Transition>
+      </DropdownTransition>
     </Teleport>
   </div>
 </template>
@@ -92,6 +93,7 @@ import type { ProjectSavedFilter } from '@app/schemas';
 import {
   BaseButton,
   CustomSelect,
+  DropdownTransition,
   DROPDOWN_SURFACE_CLASSES,
   SegmentedTabs,
   useAnchoredPosition,
@@ -152,13 +154,11 @@ const { style: menuStyle } = useAnchoredPosition({
   anchor: menuAnchor,
   floating: menuRef,
   open: () => openMenu.value === 'more' || openMenu.value === 'context',
-  placement: { gap: 4 },
 });
 const { style: suggestStyle } = useAnchoredPosition({
   anchor: suggestTriggerRef,
   floating: suggestPanelRef,
   open: () => openMenu.value === 'suggestions',
-  placement: { gap: 4 },
 });
 
 function tabButton(id: string): HTMLElement | null {

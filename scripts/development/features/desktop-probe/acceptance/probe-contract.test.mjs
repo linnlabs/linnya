@@ -12,6 +12,7 @@ import { dependencyInstallMarkers, feedsDesktopBundle, judgeBuildFreshness } fro
 import { readDesktopMainInspector } from '../functions/desktopLaunchMarkers.mjs';
 import { checkHeaderInvariants, trafficLightsRect } from '../functions/headerInvariants.mjs';
 import { launchOptions, parseProbeArgs } from '../functions/parseProbeArgs.mjs';
+import { resolveKeySequence } from '../functions/probeKeys.mjs';
 import { renderSnapshot } from '../functions/renderSnapshot.mjs';
 import { UPDATE_FIXTURE_STATUSES, updateFixtureSnapshot } from '../functions/updateStateFixture.mjs';
 import { instanceRoot } from '../infrastructure/instanceStore.mjs';
@@ -68,6 +69,17 @@ test('snapshot 过滤保留命中项的祖先链，按钮内同名文字不重�
   assert.equal(renderSnapshot(nodes, { limit: 50, all: true }).entries.filter(entry => entry.name === '新建对话').length, 1);
 });
 
+test('标点按键按美式键盘的物理键发送，要 Shift 的字符自动补按 Shift', () => {
+  const question = resolveKeySequence('?');
+  assert.deepEqual([question.key, question.code, question.virtual, question.text], ['?', 'Slash', 191, '?']);
+  assert.deepEqual(question.modifiers.map(modifier => modifier.key), ['Shift']);
+  const zoomIn = resolveKeySequence('Meta++');
+  assert.deepEqual([zoomIn.key, zoomIn.code], ['+', 'Equal']);
+  assert.deepEqual(zoomIn.modifiers.map(modifier => modifier.key), ['Meta', 'Shift']);
+  const back = resolveKeySequence('Meta+[');
+  assert.deepEqual([back.key, back.code, back.modifiers.length], ['[', 'BracketLeft', 1]);
+  assert.throws(() => resolveKeySequence('Meta+€'), { code: 'USAGE' });
+});
 test('目标写法：@引用、text= 文字、其余按选择器', () => {
   assert.deepEqual(probeTarget('@n12'), { ref: '@n12' });
   assert.deepEqual(probeTarget('text=workspace'), { text: 'workspace' });
@@ -99,7 +111,7 @@ test('克隆数据只复制用户数据，跳过缓存、锁与 shm，受管图�
   try {
     const source = join(temp, 'data');
     const attachments = join('ConversationAttachments', 'v2', 'stores', 'store-a', 'content');
-    for (const dir of ['workspace', 'DocumentMedia', 'benchmark-results', 'logs', attachments]) mkdirSync(join(source, dir), { recursive: true });
+    for (const dir of ['workspace', 'DocumentMedia', 'benchmark-results', 'logs', 'probe-recordings', attachments]) mkdirSync(join(source, dir), { recursive: true });
     writeFileSync(join(source, 'workspace', 'workspace.sqlite'), 'db');
     writeFileSync(join(source, 'workspace', 'workspace.sqlite-shm'), 'shm');
     writeFileSync(join(source, 'workspace', '.runtime-owner.lock'), '');
@@ -117,10 +129,10 @@ test('克隆数据只复制用户数据，跳过缓存、锁与 shm，受管图�
     assert.ok(existsSync(join(appData, '.linnya-development-data.json')));
     assert.ok(!existsSync(join(appData, 'ConversationAttachments', 'v2', 'stores', 'fresh-empty')));
     assert.ok(!existsSync(join(target, 'ConversationAttachments')));
-    assert.deepEqual(clone.skipped.sort(), ['benchmark-results', 'logs']);
+    assert.deepEqual(clone.skipped.sort(), ['benchmark-results', 'logs','probe-recordings']);
     assert.ok(existsSync(join(target, 'workspace', 'workspace.sqlite')));
     assert.ok(existsSync(join(target, 'DocumentMedia', 'a.png')));
-    for (const path of ['benchmark-results', 'workspace/workspace.sqlite-shm', 'workspace/.runtime-owner.lock']) {
+    for (const path of ['benchmark-results','probe-recordings','workspace/workspace.sqlite-shm', 'workspace/.runtime-owner.lock']) {
       assert.ok(!existsSync(join(target, path)), path);
     }
     assert.ok(existsSync(join(source, 'workspace', 'workspace.sqlite-shm')));
@@ -436,12 +448,15 @@ test('等待页面异步操作时 V8 回收也能取得原操作结果', async (
   }
 });
 
-test('startRendererDevelopmentServer 支持 watch: null 关闭文件监听，默认保留监听配置', async () => {
+test('startRendererDevelopmentServer 支持 watch: null 覆盖 vite.config.mjs 的 watch 对象并关闭文件监听，默认保留监听配置', async () => {
   const { startRendererDevelopmentServer } = await import('../../../orchestration/startRendererDevelopmentServer.mjs');
   const root = mkdtempSync(join(tmpdir(), 'probe-vite-watch-'));
   try {
     writeFileSync(join(root, 'index.html'), '<!doctype html><title>probe</title>');
-    writeFileSync(join(root, 'vite.config.mjs'), 'export default { optimizeDeps: { noDiscovery: true, include: [] } };');
+    writeFileSync(
+      join(root, 'vite.config.mjs'),
+      "export default { server: { watch: { ignored: ['**/_dev_data/**'] } }, optimizeDeps: { noDiscovery: true, include: [] } };",
+    );
     const disabled = await startRendererDevelopmentServer({
       root,
       port: 5297,
@@ -451,6 +466,7 @@ test('startRendererDevelopmentServer 支持 watch: null 关闭文件监听，默
     });
     try {
       assert.equal(disabled.viteServer.config.server.watch, null);
+      assert.notEqual(disabled.viteServer.watcher.constructor.name, 'FSWatcher');
     } finally {
       await disabled.viteServer.close();
     }
@@ -463,6 +479,7 @@ test('startRendererDevelopmentServer 支持 watch: null 关闭文件监听，默
     });
     try {
       assert.notEqual(enabled.viteServer.config.server.watch, null);
+      assert.equal(enabled.viteServer.watcher.constructor.name, 'FSWatcher');
     } finally {
       await enabled.viteServer.close();
     }

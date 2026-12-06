@@ -339,31 +339,6 @@
   white-space: pre-wrap;
 }
 
-.ppt-plan-card__page-action-menu-wrapper {
-  position: fixed;
-}
-
-.ppt-plan-card-menu-fade-enter-active,
-.ppt-plan-card-menu-fade-leave-active {
-  transition: opacity 0.15s ease, transform 0.15s ease;
-}
-
-.ppt-plan-card-menu-fade-enter-from {
-  opacity: 0;
-  transform: translateY(-8px);
-}
-
-.ppt-plan-card-menu-fade-leave-to {
-  opacity: 0;
-  transform: translateY(-4px);
-}
-
-.ppt-plan-card-menu-fade-enter-to,
-.ppt-plan-card-menu-fade-leave-from {
-  opacity: 1;
-  transform: translateY(0);
-}
-
 .ppt-plan-card .page-undo-notice {
   display: flex;
   align-items: center;

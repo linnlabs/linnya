@@ -82,6 +82,38 @@ describe('Agent 改动审阅流程', () => {
     f.runtime.dispose();
     await f.session.close();
   });
+  it('撤回后用画布撤销撤掉它：结果提示与“重做撤回”一起收起，不再发出必被拒绝的请求', async () => {
+    const f = await fixture();
+    await f.runtime.withdraw('group');
+    expect(f.runtime.withdrawal.value?.canRedo).toBe(true);
+    await f.session.undo('undo');
+    expect(f.runtime.withdrawal.value).toBeNull();
+    const undo = vi.spyOn(f.session, 'undo');
+    await f.runtime.redoWithdrawal();
+    expect(undo).not.toHaveBeenCalled();
+    f.runtime.dispose();
+    await f.session.close();
+  });
+  it('撤回全部跳过时不进撤销栈，结果提示照常显示，直到本视图下一次可撤销动作', async () => {
+    const f = await fixture();
+    f.withdraw.mockImplementationOnce(async input => ({
+      commit: {
+        documentId: 'doc',
+        requestId: input.requestId,
+        sequence: 2,
+        results: [{ index: 0, status: 'skipped' as const, id: null, reason: 'locked' }],
+        refs: {},
+      },
+      canUndo: false,
+      canRedo: false,
+    }));
+    await f.runtime.withdraw('group');
+    expect(f.runtime.withdrawal.value).toMatchObject({ applied: 0, canRedo: false });
+    f.session.recordUndoableCommit('later');
+    expect(f.runtime.withdrawal.value).toBeNull();
+    f.runtime.dispose();
+    await f.session.close();
+  });
   it('草稿准备失败时撤回与允许批次都不创建请求；元数据操作不触发保存', async () => {
     const prepare = vi.fn(async () => false),
       f = await fixture(prepare),

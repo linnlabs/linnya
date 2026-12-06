@@ -487,6 +487,7 @@ async function batchApplyNonInsertPendingRevisionsParallel(
 
         prepared.push(item)
         item.appliedDiffStats = executeResult.diffStats
+        item.appliedTableStructure = executeResult.tableStructure
         item.successReason = executeResult.reason
         itemPerf.success = true
         pushSuccessfulExecutionResult(results, item, executeResult.reason)
@@ -725,6 +726,7 @@ async function batchApplyNonInsertPendingRevisionsSerial(
 
     prepared.push(item)
     item.appliedDiffStats = executeResult.diffStats
+    item.appliedTableStructure = executeResult.tableStructure
     item.successReason = executeResult.reason
     pushSuccessfulExecutionResult(results, item, executeResult.reason)
   }

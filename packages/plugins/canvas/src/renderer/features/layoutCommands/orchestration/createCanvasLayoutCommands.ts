@@ -88,6 +88,8 @@ export function createCanvasLayoutCommands(
         });
         state.complete(result.diagnostics);
         requireCanvasUserCommitApplied(result.commit);
+        if (result.commit.results.some(item => item.status === 'applied'))
+          session.recordUndoableCommit(result.commit.requestId);
         return result.commit;
       } catch (failure) {
         if (job.cancelled)

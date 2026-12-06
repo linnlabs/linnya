@@ -403,6 +403,16 @@ function handleGlobalKeyDown(event) {
 // 生命周期钩子区域
 // ================================================================================
 
+// 在组件同步 setup/effectScope 内注册 watch，确保组件卸载时自动销毁，避免在 onMounted 的 await 之后泄漏。
+watch(() => fileStore.clearEditorRequested, (newValue) => {
+  if (newValue === true) {
+    if (editor.value) {
+      editor.value.commands.clearContent(false);
+    }
+    fileStore.clearEditorRequested = false;
+  }
+});
+
 // --- 组件挂载钩子 ---
 onMounted(async () => {
   console.log('--- [EditorContext] 1. onMounted started.');
@@ -496,18 +506,6 @@ onMounted(async () => {
     console.warn('[EditorContext] 未找到 .editor-shell 元素，无法设置滚动监听。');
   }
 
-  // 这个 watch 不直接依赖于 annotationStore 的内部方法，可以保留在此处
-  watch(() => fileStore.clearEditorRequested, (newValue) => {
-    if (newValue === true) {
-      if (editor.value) {
-        editor.value.commands.clearContent(false);
-      }
-      fileStore.clearEditorRequested = false;
-    }
-  });
-
-
-
   // +++ 侧边栏过渡结束事件监听已移除，批注面板现在通过 CSS 变量自动丝滑跟随 +++
 
   await nextTick();
@@ -573,9 +571,17 @@ onBeforeUnmount(async () => {
     layoutManagerInstance.value = null
   }
   
-  // 销毁编辑器
+  // 销毁编辑器并释放挂载在编辑器实例/全局对象上的引用，避免钉死整棵文档与撤销历史
   if (editor.value) {
-    editor.value.destroy()
+    const destroyingEditor = editor.value;
+    if (typeof destroyingEditor._tableBlockCleanup === 'function') {
+      destroyingEditor._tableBlockCleanup();
+      destroyingEditor._tableBlockCleanup = null;
+    }
+    destroyingEditor.destroy()
+    if (typeof window !== 'undefined' && window.__TIPTAP_EDITOR__ === destroyingEditor) {
+      window.__TIPTAP_EDITOR__ = null;
+    }
     editor.value = null
   }
   uiStore.setEditorInstance(null);

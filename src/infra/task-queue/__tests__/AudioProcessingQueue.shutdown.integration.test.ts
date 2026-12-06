@@ -42,7 +42,8 @@ describe('AudioProcessingQueue', () => {
     const queue = new AudioProcessingQueue();
     await queue.initialize(script);
     try {
-      const [result] = await once(queue.processAudio('recording.webm', DEFAULT_CONFIG), 'done');
+      const task = queue.processAudio({ filePath: 'recording.webm', outputDir: root, config: DEFAULT_CONFIG });
+      const [result] = await once(task, 'done');
       expect(result).toMatchObject({ totalSegments: 1, totalDuration: 185 });
       await vi.waitFor(() => expect(queue.hasActiveTasks()).toBe(false));
       const diagnostics = stderr.mock.calls.map(([chunk]) => String(chunk)).join('');
@@ -62,7 +63,8 @@ describe('AudioProcessingQueue', () => {
     await queue.initialize(shutdownWorkerPath);
 
     const cancellation = vi.fn();
-    queue.processAudio(markerPath, DEFAULT_CONFIG).on('error', cancellation);
+    const request = { filePath: markerPath, outputDir: root, config: DEFAULT_CONFIG };
+    queue.processAudio(request).on('error', cancellation);
     await vi.waitFor(async () => {
       expect(await readFile(markerPath, 'utf8')).toContain('started');
     });
@@ -78,6 +80,6 @@ describe('AudioProcessingQueue', () => {
     expect(cancellation).toHaveBeenCalledWith(expect.objectContaining({
       message: '音频处理任务因队列关闭而取消',
     }));
-    expect(() => queue.processAudio(markerPath, DEFAULT_CONFIG)).toThrow('未初始化');
+    expect(() => queue.processAudio(request)).toThrow('未初始化');
   });
 });

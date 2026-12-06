@@ -42,4 +42,9 @@ export default defineConfig({
   ],
   esbuildPlugins: bundleTrace.esbuildPlugins,
   plugins: bundleTrace.plugins,
+  esbuildOptions(options) {
+    // 压缩空白与语法但保留标识符，兼顾包体/V8 冷解析提速与崩溃堆栈可读性、边界守卫稳定。
+    options.minifyWhitespace = true;
+    options.minifySyntax = true;
+  },
 });

@@ -16,7 +16,7 @@ if (!coreRestrictedSyntaxRule) {
  * 每类绕行使用独立的 rule id，避免聚合规则（如 no-restricted-syntax）把不同语义混入同一个
  * eslint-suppressions.json 计数桶，也避免覆盖核心 no-restricted-imports 的进程边界检查。
  *
- * 第一天启用五条阻断规则；前两周仅报告的候选规则同样登记在本插件内，待双周审计验证误报率和组件出口后，
+ * 第一天启用五条阻断规则，此后按实际绕行补充（工具条下拉箭头、菜单自写动效与手写浮层定位）；前两周仅报告的候选规则同样登记在本插件内，待双周审计验证误报率和组件出口后，
  * 可直接移入 eslint.config.js 升级为阻断，无需重写选择器逻辑。
  */
 export const linnyaReusePlugin = Object.freeze({
@@ -31,6 +31,11 @@ export const linnyaReusePlugin = Object.freeze({
     'no-script-menu-roles': coreRestrictedSyntaxRule,
     'no-compute-anchored-position': coreRestrictedSyntaxRule,
     'no-native-select': vueRestrictedHtmlElementsRule,
+    'no-toolbar-menu-chevron': vueRestrictedSyntaxRule,
+    'no-custom-menu-transition': vueRestrictedSyntaxRule,
+    // 脚本与模板分开两条：core 规则只看脚本，vue 包装的规则只看模板。
+    'no-manual-popup-position': coreRestrictedSyntaxRule,
+    'no-manual-popup-position-in-template': vueRestrictedSyntaxRule,
 
     // 观察期候选规则（仅在候选诊断或独立回归中按需启用，暂不进入 lint:code）
     'candidate-native-button': vueRestrictedHtmlElementsRule,
@@ -68,6 +73,22 @@ export const COMPUTE_ANCHORED_POSITION_MESSAGE = [
 
 export const NATIVE_SELECT_MESSAGE =
   '模板中禁止使用原生 <select>：请改用 @linnya/renderer-ui 的 CustomSelect。';
+
+export const TOOLBAR_MENU_CHEVRON_MESSAGE = [
+  '工具条按钮里不要手写向下箭头拼下拉：请改用 @linnya/renderer-ui 的 ToolbarMenuButton，',
+  '箭头展开时的旋转、菜单弹出位置与翻转、Esc 和点外面关闭都由它统一。',
+].join('');
+
+export const CUSTOM_MENU_TRANSITION_MESSAGE = [
+  '菜单和下拉面板不要自己写 <Transition>：工具条按钮请用 ToolbarMenuButton；',
+  '自己管开关的菜单层请用 @linnya/renderer-ui 的 DropdownTransition（里面是自带入场的 CustomSelect / DropdownPanel 时加 leave-only），',
+  '位置交给 useAnchoredPosition，进退场就会按实际落点从对应的角长出来、收回去。',
+].join('');
+
+export const MANUAL_POPUP_POSITION_MESSAGE = [
+  '不要手写 position: fixed 摆放浮层：贴着按钮、光标或坐标弹出的菜单与面板请用 @linnya/renderer-ui 的 useAnchoredPosition',
+  '（自动翻转、收边、跟随滚动，并给出进场动效的方向变量）。',
+].join('');
 
 /**
  * 拦住一个模块的全部引入方式：静态导入（含 type-only）、再导出、动态 import()、require() 与 import = require()。
@@ -127,6 +148,22 @@ export const FRONTEND_BLOCKING_SCRIPT_RULES = Object.freeze({
   ],
 });
 
+// 与 Floating UI 规则同一组豁免：豁免的两处正是用 Floating UI 算坐标后自己写 fixed 定位。
+export const FRONTEND_BLOCKING_POSITION_RULES = Object.freeze({
+  // 手写定位的典型写法：量完按钮矩形后拼一个 { position: 'fixed', top, left } 样式对象，或直接改元素的 style.position。
+  'linnya-reuse/no-manual-popup-position': [
+    'error',
+    {
+      selector: "Property[key.name='position'][value.value='fixed']",
+      message: MANUAL_POPUP_POSITION_MESSAGE,
+    },
+    {
+      selector: "AssignmentExpression[left.property.name='position'][right.value='fixed']",
+      message: MANUAL_POPUP_POSITION_MESSAGE,
+    },
+  ],
+});
+
 export const FRONTEND_BLOCKING_FLOATING_UI_RULES = Object.freeze({
   'linnya-reuse/no-floating-ui-import': [
     'error',
@@ -140,6 +177,34 @@ export const FRONTEND_BLOCKING_TEMPLATE_RULES = Object.freeze({
     {
       element: 'select',
       message: NATIVE_SELECT_MESSAGE,
+    },
+  ],
+  // 只认静态 direction="down"：左右箭头是“上一个 / 下一个”导航，按展开状态切换方向的是折叠开关，都不是下拉。
+  // 带输入框的组合框（按钮标 aria-haspopup="listbox"，如 Slides 字号）展开的是输入框的候选列表，不是按钮自己的菜单，
+  // ToolbarMenuButton 只管按钮加菜单，接不住“输入框 + 按钮”一起当锚点，所以放过。
+  // 模板里的 esquery 不认 :has(> …) 这种相对写法，只能用后代 :has；按钮里不会再套带 listbox 的子元素，等价。
+  'linnya-reuse/no-toolbar-menu-chevron': [
+    'error',
+    {
+      selector:
+        "VElement[rawName=/^(ToolbarButton|ToolbarColorButton)$/]:not(:has(VAttribute[directive=false][key.name='aria-haspopup'][value.value='listbox'])) VElement[rawName='ChevronIcon'] > VStartTag > VAttribute[directive=false][key.name='direction'][value.value='down']",
+      message: TOOLBAR_MENU_CHEVRON_MESSAGE,
+    },
+  ],
+  // 在 Transition 本身上报一次：里面有共享菜单组件、菜单 / 列表角色或下拉表面类，就是在给菜单另写进退场。
+  'linnya-reuse/no-custom-menu-transition': [
+    'error',
+    {
+      selector:
+        "VElement[rawName=/^(Transition|transition)$/]:has(VElement[rawName=/^(CustomSelect|DropdownPanel)$/], VAttribute[directive=false][key.name='role'][value.value=/^(menu|listbox)$/], Identifier[name='DROPDOWN_SURFACE_CLASSES'])",
+      message: CUSTOM_MENU_TRANSITION_MESSAGE,
+    },
+  ],
+  'linnya-reuse/no-manual-popup-position-in-template': [
+    'error',
+    {
+      selector: "VAttribute[directive=true][key.argument.name='style'] Property[key.name='position'][value.value='fixed']",
+      message: MANUAL_POPUP_POSITION_MESSAGE,
     },
   ],
 });

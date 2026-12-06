@@ -6,6 +6,7 @@ import type {
 } from '../../../../shared';
 import type { CanvasLayoutPosition } from '../definitions/canvasLayoutPlan';
 import type { CanvasLayoutTree, CanvasTreeDimensions } from '../definitions/canvasLayoutTree';
+import { canvasLayoutLayerGap } from './canvasLayoutLayerGap';
 
 /** 先到父节点成树，其余边保留在文档；迭代遍历避免长链把JS调用栈耗尽。 */
 function buildCanvasTree(
@@ -56,7 +57,8 @@ function buildCanvasTree(
 /** 从叶到根量子树跨度；主轴每层取真实卡片尺寸的最大值。 */
 function measureCanvasTree(
   tree: CanvasLayoutTree,
-  direction: 'right' | 'down'
+  direction: 'right' | 'down',
+  layerGap: number
 ): CanvasTreeDimensions {
   const { nodes, children, depth, order } = tree;
   const cross = new Map<CanvasCardId, number>(),
@@ -79,7 +81,7 @@ function measureCanvasTree(
   let main = 0;
   const mainOffsets = mainSizes.map(size => {
     const value = main;
-    main += size + 80;
+    main += size + layerGap;
     return value;
   });
   return { cross, mainOffsets };
@@ -129,7 +131,7 @@ export function layoutCanvasTree(
   direction: 'right' | 'down'
 ) {
   const tree = buildCanvasTree(cards, edges),
-    dimensions = measureCanvasTree(tree, direction),
+    dimensions = measureCanvasTree(tree, direction, canvasLayoutLayerGap(edges, direction)),
     positions = positionCanvasTree(tree, dimensions, direction);
   const diagnostics: CanvasLayoutDiagnostic[] = tree.repeated.size
     ? [

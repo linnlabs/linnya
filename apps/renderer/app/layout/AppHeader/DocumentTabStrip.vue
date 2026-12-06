@@ -90,7 +90,8 @@
     </Teleport>
 
     <Teleport to="body">
-      <transition name="app-header-menu-fade">
+      <!-- 右键菜单：外层只补共享退场，入场由菜单表面自己播，原点取点击位置那个角。 -->
+      <DropdownTransition leave-only>
         <div v-if="tabMenu" ref="tabMenuEl" class="document-tab-strip__menu" :style="tabMenuStyle">
           <CustomSelect
             :model-value="null"
@@ -102,14 +103,14 @@
             @close="tabMenu = null"
           />
         </div>
-      </transition>
+      </DropdownTransition>
     </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
-import { createPointAnchor, CustomSelect, DropdownPanel, isModalOverlayOpen, useAnchoredPosition, type AnchoredAnchor, type CustomSelectOption } from '@linnya/renderer-ui';
+import { createPointAnchor, CustomSelect, DropdownPanel, DropdownTransition, isModalOverlayOpen, useAnchoredPosition, type AnchoredAnchor, type CustomSelectOption } from '@linnya/renderer-ui';
 import { ChevronIcon, CloseIcon, DocumentIcon } from '@linnya/renderer-ui/icons';
 import { useDocumentTabsStore, type DocumentTab } from '@/app/document-tabs';
 import { useLayoutStore } from '@/app/layout/store/layoutStore';
@@ -212,7 +213,7 @@ const { style: listStyle } = useAnchoredPosition({
   anchor: allButtonEl,
   floating: () => listPanel.value?.element,
   open: listOpen,
-  placement: { side: 'bottom', align: 'end', gap: 6 },
+  placement: { side: 'bottom', align: 'end' },
 });
 
 function toggleList(): void {

@@ -117,17 +117,3 @@
   transform: translateY(0.5px);
 }
 
-.workspace-file-tree-menu-fade-enter-active,
-.workspace-file-tree-menu-fade-leave-active {
-  transition: opacity var(--duration-short) var(--ease-standard), transform var(--duration-short) var(--ease-standard);
-}
-
-.workspace-file-tree-menu-fade-enter-from {
-  opacity: 0;
-  transform: translateY(-8px);
-}
-
-.workspace-file-tree-menu-fade-leave-to {
-  opacity: 0;
-  transform: translateY(-4px);
-}

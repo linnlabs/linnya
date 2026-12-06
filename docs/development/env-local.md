@@ -109,3 +109,7 @@ CLI 切档不写文件；重启恢复启动配置，没设就是 `off`。若希�
 [App Server Health](../../src/electron-main/app-server-health/README.md)。
 
 源码 Desktop 默认关闭定时触发；明确设 `LINNYA_SCHEDULED_TASKS=1` 才会按计划运行。手动运行仍可用。探针用 `up --scheduled-tasks` 为隔离实例打开该开关。
+
+### 开发窗口录制（macOS）
+
+从当前 worktree 运行 `pnpm run dev:electron`，在主窗口用 `Control + Option + Command + R` 开停录制。Dock 的 `✓` 表示已保存。录制位于 `<实例根>/_dev_data/probe-recordings/`，与 `LINNYA_DEV_INSTANCE_ROOT` 一起隔离，单独移动业务 Workspace 时仍随实例保存。启动器在回环接口申请临时端口，将 `LINNYA_DEV_RECORDING_PORT` 和本次随机 `LINNYA_DEV_RECORDING_TOKEN` 仅传给它启动的 Electron；开发者无需配置。退出 Desktop 后可用 `pnpm -s probe recordings show latest` 查找动作与附件。[开发窗口录制](../../scripts/development/features/dev-recording/README.md)

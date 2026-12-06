@@ -253,7 +253,8 @@
     </div>
 
     <Teleport to="body">
-      <transition name="app-header-menu-fade">
+      <!-- 自绘面板用完整的共享过渡：从“更多”按钮右沿那个角长出来，翻到上方时换成下沿的角。 -->
+      <DropdownTransition>
         <section
           v-if="activeHeaderTool"
           ref="headerToolPanelRef"
@@ -277,7 +278,7 @@
             <ReviewSidebar v-if="activeHeaderTool === 'review'" />
           </div>
         </section>
-      </transition>
+      </DropdownTransition>
     </Teleport>
 
     <HistoryDropdown
@@ -289,9 +290,10 @@
 
     <!-- 文档菜单 Teleport：触发按钮跟随文档 pane，菜单浮层统一挂到 body。 -->
     <Teleport to="body">
-      <transition name="app-header-menu-fade">
+      <!-- 菜单表面挂载时自己播入场，外层只补共享退场；用 v-if 让每次打开都重新挂载、重新播入场。 -->
+      <DropdownTransition leave-only>
         <div
-          v-show="showDocMenu"
+          v-if="showDocMenu"
           ref="docMenuWrapperRef"
           class="app-header-doc-menu-wrapper"
           :style="docMenuStyle"
@@ -307,8 +309,14 @@
             @close="showDocMenu = false"
           />
         </div>
-      </transition>
+      </DropdownTransition>
     </Teleport>
+
+    <ReadingTypographyPanel
+      :open="showReadingTypography"
+      :anchor="docMenuButtonRef"
+      @close="showReadingTypography = false"
+    />
 
     <DocumentHistoryPanel
       v-if="historyPanelShown"
@@ -328,6 +336,7 @@
       :document-id="backlinksPanelShown.documentId"
       :project-id="backlinksPanelShown.projectId"
       :read-icon="readDocumentTypeIcon"
+      :open-occurrence="openDocumentOccurrence"
       @close="showDocumentBacklinks = false"
       @after-leave="onBacklinksPanelAfterLeave"
     />
@@ -377,10 +386,11 @@ import type { DocumentActionMenuContext } from '@/app/plugins/types';
 import { useDocumentActionMenu, useDocumentTypeAvailabilityByActiveType } from '@/app/plugins/composables';
 import { DocumentBacklinksPanel, useBacklinksMessages } from '@/domains/document-references';
 import { readDocumentTypeIcon } from '@/app/plugins/documentTypePresentation';
+import { openDocumentOccurrence } from '@/domains/editor/features/document-references';
 import { DocumentHistoryPanel, useHistoryMessages } from '@/domains/document-history';
 import { getDocumentTypeByActiveType, getDocumentTypeByNodeType } from '@/app/plugins/registry';
 import type { DocumentActionMenuOptionValue } from '@/app/plugins/types';
-import { CustomSelect, HoverTooltip, IconButton, useAnchoredPosition, useModalPresence, type CustomSelectOption, type IconButtonExposed } from '@linnya/renderer-ui';
+import { CustomSelect, DropdownTransition, HoverTooltip, IconButton, useAnchoredPosition, useModalPresence, type CustomSelectOption, type IconButtonExposed } from '@linnya/renderer-ui';
 import { resolveWorkspaceNodeDisplayName } from '@/domains/workspace/functions/resolveWorkspaceNodeDisplayName';
 import { WindowActionIcon } from '@linnya/renderer-ui/icons';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
@@ -391,6 +401,7 @@ import { SwapPaneIcon } from '@linnya/renderer-ui/icons';
 import { SidebarIcon } from '@linnya/renderer-ui/icons';
 import { TimelineIcon } from '@linnya/renderer-ui/icons';
 import ReviewSidebar from '@/domains/editor/features/Review/ui/ReviewSidebar.vue';
+import { ReadingTypographyPanel } from '@/domains/editor/features/reading-typography';
 import HistoryDropdown from '@/domains/conversation/history/components/HistoryDropdown.vue';
 import PaneDivider from '@/app/layout/components/PaneDivider.vue';
 import DocumentTabStrip from './DocumentTabStrip.vue';
@@ -411,6 +422,7 @@ const props = defineProps<{
   isMac: boolean;
   isWindowMaximized: boolean;
   updateEntryWidth: number;
+  hasRecordingControl: boolean;
 }>();
 
 const uiStore = useUIStore();
@@ -543,6 +555,7 @@ const headerPaneGeometry = computed(() => computeHeaderPaneGeometry({
   isWindowMaximized: props.isWindowMaximized,
   sidebarOccupiedWidth: effectiveSidebarOccupiedWidth.value,
   updateEntryWidth: props.updateEntryWidth,
+  hasRecordingControl: props.hasRecordingControl,
   rightPaneWidth: rightPaneFrameWidth.value,
 }));
 
@@ -719,6 +732,8 @@ const handleToggleWorkspaceRightPane = () => {
 
 // 是否显示文档菜单
 const showDocMenu = ref(false);
+// “阅读排版”浮层：从文档菜单打开，挂在同一个“更多”按钮下。
+const showReadingTypography = ref(false);
 // “更多”按钮引用
 const docMenuButton = ref<IconButtonExposed | null>(null);
 const docMenuButtonRef = computed<HTMLElement | null>(() => docMenuButton.value?.element ?? null);
@@ -728,7 +743,6 @@ const { style: docMenuStyle } = useAnchoredPosition({
   anchor: docMenuButtonRef,
   floating: docMenuWrapperRef,
   open: showDocMenu,
-  placement: { gap: 4 },
 });
 // 文档级工具面板（审阅等）从“更多”按钮右沿向下展开。
 const { style: headerToolPanelStyle } = useAnchoredPosition({
@@ -769,6 +783,7 @@ watch(hasActiveDocument, (canShow) => {
   if (!canShow && activeHeaderTool.value === 'review') {
     activeHeaderTool.value = null;
   }
+  if (!canShow) showReadingTypography.value = false;
 });
 
 // 文档菜单选项：这些是 platform Markdown 能力。插件文档的操作由
@@ -787,6 +802,7 @@ const docMenuOptions = computed<CustomSelectOption<Exclude<DocMenuValue, null>>[
       ],
     },
     { value: 'review-document', text: layoutMessage('layout.header.documentMenu.review') },
+    { value: 'reading-typography', text: layoutMessage('layout.header.documentMenu.readingTypography') },
   ];
 });
 
@@ -820,6 +836,8 @@ const handleWindowAction = (action: 'minimize' | 'maximize' | 'close') => {
 
 // 切换文档菜单显示状态
 const toggleDocMenu = () => {
+  // 浮层开着时再点“更多”，换回菜单，两者不同时出现。
+  showReadingTypography.value = false;
   if (!showDocMenu.value) frozenDocumentActionContext.value = currentDocumentActionContext.value;
   showDocMenu.value = !showDocMenu.value;
 };
@@ -827,6 +845,7 @@ const toggleDocMenu = () => {
 type DocMenuValue =
   | 'export'
   | 'review-document'
+  | 'reading-typography'
   | 'export-txt'
   | 'export-markdown'
   | 'export-pdf'
@@ -856,6 +875,9 @@ const handleDocMenuSelect = async (value: unknown) => {
   switch (value) {
     case 'review-document':
       activeHeaderTool.value = 'review';
+      break;
+    case 'reading-typography':
+      showReadingTypography.value = true;
       break;
     case 'export-txt':
       uiStore.setExportSettingsVisible(true, 'txt');

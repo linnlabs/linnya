@@ -289,7 +289,7 @@ const position = computed(() =>
 );
 const busy = computed(() => props.review.state.busy.value);
 const error = computed(() => props.review.state.error.value);
-const withdrawal = computed(() => props.review.state.withdrawal.value);
+const withdrawal = computed(() => props.review.withdrawal.value);
 const summary = computed(() => {
   if (approvalGroup.value) {
     const pending = describeCanvasAgentApproval(approvalGroup.value);

@@ -14,26 +14,21 @@
   box-shadow: var(--shadow-floating-panel);
 }
 
-/* 面板在触发点下方展开时从上沿缩放，在上方展开时从下沿缩放；进出的时长与幅度见 geometry.css 的 --popup-*。 */
-.linnya-dropdown-down-enter-active,
-.linnya-dropdown-down-leave-active { transform-origin: top center; }
+/*
+ * 从贴着触发点的那个角长出来：原点与起始位移读浮层（或其定位容器）上的 --linnya-popup-*，
+ * 由 useAnchoredPosition 按翻转后的实际落点写入，自己用 CSS 摆位置的面板由组件按方向补上。
+ * 没有定位样式时取 geometry.css 根上的默认（下方、从上沿中点）。进出的时长与幅度见 geometry.css 的 --popup-*。
+ */
+.linnya-dropdown-enter-active,
+.linnya-dropdown-leave-active { transform-origin: var(--linnya-popup-origin); }
 
-.linnya-dropdown-up-enter-active,
-.linnya-dropdown-up-leave-active { transform-origin: bottom center; }
+.linnya-dropdown-enter-active { transition: var(--popup-transition-enter); }
 
-.linnya-dropdown-down-enter-active,
-.linnya-dropdown-up-enter-active { transition: var(--popup-transition-enter); }
+.linnya-dropdown-leave-active { transition: var(--popup-transition-leave); }
 
-.linnya-dropdown-down-leave-active,
-.linnya-dropdown-up-leave-active { transition: var(--popup-transition-leave); }
+.linnya-dropdown-enter-from { opacity: 0; transform: var(--linnya-popup-enter); }
 
-.linnya-dropdown-down-enter-from { opacity: 0; transform: var(--popup-enter-down); }
-
-.linnya-dropdown-up-enter-from { opacity: 0; transform: var(--popup-enter-up); }
-
-.linnya-dropdown-down-leave-to,
-.linnya-dropdown-up-leave-to { opacity: 0; transform: var(--popup-leave); }
+.linnya-dropdown-leave-to { opacity: 0; transform: var(--popup-leave); }
 
 /* 退出中的旧面板不可吞下一次选择；快速重开由 Vue Transition 中断旧动画。 */
-.linnya-dropdown-down-leave-active,
-.linnya-dropdown-up-leave-active { pointer-events: none; }
+.linnya-dropdown-leave-active { pointer-events: none; }

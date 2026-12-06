@@ -10,12 +10,12 @@
 
 <template>
   <Teleport to="body">
-    <Transition name="block-action-menu-fade">
+    <!-- 与工具条菜单同一套：入场方向来自定位给出的变量（翻到上方就从下沿长出来），菜单表面自带入场，外层只补共享退场。 -->
+    <DropdownTransition leave-only>
       <div
         v-if="isOpen"
         ref="menuWrapperRef"
         class="block-action-menu-wrapper"
-        :class="{ 'block-action-menu-wrapper--above': anchored.side.value === 'top' }"
         :style="menuPosition"
         @click.stop
         @contextmenu.prevent.stop
@@ -48,14 +48,14 @@
           </template>
         </CustomSelect>
       </div>
-    </Transition>
+    </DropdownTransition>
   </Teleport>
 </template>
 
 <script setup>
 import { ref, computed, watch, onBeforeUnmount } from 'vue';
 import { blockActionMenuService } from '../service';
-import { CustomSelect, onNextFrame, useAnchoredPosition } from '@linnya/renderer-ui';
+import { CustomSelect, DropdownTransition, onNextFrame, useAnchoredPosition } from '@linnya/renderer-ui';
 import BlockColorPicker from './BlockColorPicker.vue';
 import { PositionUtils } from '../../../extensions/position/PositionUtils';
 
@@ -132,7 +132,7 @@ const documentPaneBoundary = computed(() => anchorElement.value?.closest?.('.doc
 const anchoredPlacement = computed(() => ({
   side: 'bottom',
   align: 'start',
-  gap: 4,
+  gap: 8,
   fitViewportHeight: true,
   ...(documentPaneBoundary.value ? { boundary: documentPaneBoundary.value } : {}),
 }));

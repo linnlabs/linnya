@@ -5,7 +5,7 @@
 TableBlock 是基于 Tiptap 实现的表格编辑功能，为编辑器提供轻量级、高性能的表格编辑和Ai体验。
 任何对tableblock模块的更新，最终都需要更新本文档。
 
-`TableSimpleToolbar` 与 `AiToolbarSection` 从 `@linnya/renderer-ui` 消费 `ToolbarGroup`，不再保留本地分组组件和分隔线 CSS。分隔线两侧到控件的有效间距各为 6px，与 Editor 文本工具条和 Slides 一致。表格菜单、命令、选区与 AI 模式仍归 TableBlock；分组没有新增状态或事件处理。已删除没有任何消费者的旧 `useToolbarState`，避免继续保留依赖旧分组类名的全局点击监听；当前菜单开关由 `TableSimpleToolbar` 和 `ToolbarDropdown` 拥有。
+`TableSimpleToolbar` 的分组、按钮与“对齐”下拉都来自 `@linnya/renderer-ui`（`ToolbarGroup`、`ToolbarButton`、`ToolbarMenuButton`），不再保留本地按钮、下拉组件和分隔线 CSS：按钮高度、菜单离按钮 8px、按实际落点从对应角长出的动效都与正文选区浮条和各插件工具条一致。表格菜单项、命令、选区与 AI 模式仍归 TableBlock；菜单开关由共享按钮自己持有，菜单移到 body，正文浮条靠按钮的 `aria-controls` 认出它，点菜单不会收起浮条。
 
 ## 表格外观与分级退让
 
@@ -40,7 +40,7 @@ table 节点的 `tableStyle`（`default` / `three-line` / `column-rules` / `grid
 - **插入的行列不写默认宽度**：整表没有存储列宽时，`insertTableColumnAt` / `insertTableRowAt`（工具条、行列柄、AI 新增输出列共用）不再给新格写 150px，否则表格变成部分列有宽度，显示、坐标头与 Agent 投影不一致；整表有存储列宽时行为不变。
 - **从 Markdown 物化的表格不写列宽**：GFM 表格没有列宽。Agent 改写的待审投影、Markdown 导入都经 `markdownRuntime` 的 `buildTableRowsFromInlineProjectionGrid` 创建单元格，与后端 `blockEventToDocJson` 一样写 `colwidth: null`，按内容自动排布；否则待审态是 150px 固定列宽、接受后又回到自动列宽，宽表还会多出横向滚动。工具条“插入表格”新建的空表仍按 150px 起步。
 - **AI 坐标头与行列柄的挂载**：都放进编辑器滚动内容里的 `.scroll-content-wrapper`（position: relative），用相对内容层的 absolute 定位：纵向滚动由浏览器带着走（不再晚一帧），滚出编辑区被滚动容器原生裁切（不会压到窗格顶部标签栏）；absolute 也不受右侧文档窗格 `transform: translateX(0)` 的影响（fixed 会以该窗格为原点而整体偏移）。列坐标条在与表格等高的轨道里 `position: sticky`，top 取负的滚动容器上内边距，贴住编辑区可见区域最上沿；横向仍由 translateX 跟随表格 scrollLeft。菜单挂 `body`，滚动时关闭。AI 坐标头的列宽以实际渲染为准（`measureTableColumnWidths` 先读 DOM，DOM 不可用时才退回存储列宽）；除列宽拖动的 `style` 外，还在共用表格呈现改 `data-table-fit`（分级退让）和表格尺寸变化时下一帧整体重测位置、列宽、行高。每次测量都同步表格横向与页面纵向滚动位置（进入 AI 模式新增输出列时编辑器会把表格横向滚进视野，这次滚动可能发生在监听重建期间）；整体重测与只重算位置合并为同一个下一帧任务，整体重测优先，滚动或选区事务不会取消已排好的整体重测。
-- **共存**：只读编辑器、Pending（rootBlock 有修订头或处于不可编辑）与 Table AI 模式下不出现任何结构入口。菜单打开、拖动行列期间声明独立的 `table-structure-edit` 保活租约，与 `interaction-open`、`table-column-resize`、`table-ai` 互不释放。
+- **共存**：只读编辑器、Pending（rootBlock 有修订头或处于不可编辑）与 Table AI 模式下不出现任何结构入口。隐藏入口只是界面层；真正的约束在 Revision 的结构锁（见 [Revision 表格的 Pending](../../features/Revision/README.md#表格的-pending)）：待定修订期间按文档拦下所有改变行列数的事务，包括最后一格按 Tab 自动加行和粘贴撑大表格。菜单打开、拖动行列期间声明独立的 `table-structure-edit` 保活租约，与 `interaction-open`、`table-column-resize`、`table-ai` 互不释放。
 - **坐标系**：几何按视口坐标测量（`getBoundingClientRect()`），渲染时减去内容层原点（同一时刻测量），位置与滚动无关。指针移动、滚动、窗口尺寸变化与事务都合批到下一帧重新测量（`useFrameBatch`）；找不到内容层时退回 `body` + fixed。
 
 测试：`structure/tableStructure.test.ts`（选中、插入、末尾追加、移动与合并拒绝、表头固定、清除列宽、切换表头；悬停判定、滚动后的可见左沿、拖动落点）。真实交互用 Desktop 探针验收。
@@ -153,7 +153,6 @@ Table AI 的危险点不在“按钮点击”，而在点击后侧边栏会长�
 - Table AI 写表、逐行 prompt / row context 和表格填充都会通过 `position/tableMapUtils.js` 的 `getCellOffsetAtLogicalPosition` 读取逻辑坐标覆盖的真实物理 cell；合并单元格后不能再把逻辑列索引当作 `rowNode.child(index)`
 - `insertOrAppendTextInCell` 会返回真实写入结果；只有成功 dispatch 后，`TableFillWriteRuntime` 才会更新追加状态，避免越界 / 不可编辑 / 表格结构变化时误判成功
 - 历史 JS 边界通过最小 `.d.ts` 类型端口进入 TS，`useTableAiActions.ts` / `TableSimpleToolbar.vue` 不再直接承接隐式 `any`
-- `ToolbarDropdown.vue` 显式声明 `trigger` slot 和菜单值类型；来自 `CustomSelect` 的未知值会先校验为字符串再派发给表格 toolbar 命令
 - toolbar-facing 命令封装通过 `commands/tableCommandChainRunner.js` 统一读取 `chain().run()` 的真实返回值；虚拟化 / selection 不满足导致命令 no-op 时，不能再被误报为成功
 - `splitCell` 只有在原生命令真实执行成功后才安排 `fixTableCellContents`，避免失败路径继续触发异步修复副作用
 - 单元格内容结构规范化收口到 `commands/tableCellContentNormalization.js`：命令层只触发结构事务，纯模块负责扫描空 cell、旧版非标准子节点、多个 `tableCellContentBlock`、缺失 id / blockType 的内容块，并统一收敛为一个语义 `tableCellContentBlock`
@@ -334,11 +333,6 @@ apps/renderer/domains/editor/blocks/TableBlock/
 │   ├── TableCoordinateHeaders.vue - 坐标标组件
 │   ├── TableRowHeaders.vue        - 行标组件
 │   ├── tableToolbarUtils.js     - 表格工具栏工具函数
-│   ├── FloatingToolbar/         - 浮动工具栏子组件
-│   │   ├── AiToolbarSection.vue  - AI功能区块
-│   │   ├── ToolbarButton.vue     - 工具栏按钮
-│   │   ├── ToolbarDropdown.vue   - 工具栏下拉菜单
-│   │   └── DebugToolbarSection.vue   - 调试工具栏组件
 │   ├── config/                  - 配置文件
 │   │   └── toolbarMenuConfig.js - 工具栏菜单配置
 │   └── composables/             - 组合式函数

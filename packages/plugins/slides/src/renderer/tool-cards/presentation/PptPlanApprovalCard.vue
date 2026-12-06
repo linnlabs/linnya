@@ -228,8 +228,9 @@
           </div>
         </section>
 
+        <!-- 与工具条菜单同一套：入场方向来自定位给出的变量（在手柄左侧就从右沿长出来），菜单表面自带入场，外层只补共享退场。 -->
         <Teleport to="body">
-          <Transition name="ppt-plan-card-menu-fade">
+          <DropdownTransition leave-only>
             <div
               v-if="activePageMenuLocalId"
               ref="pageMenuWrapperRef"
@@ -251,7 +252,7 @@
                 @close="closePageActionMenu"
               />
             </div>
-          </Transition>
+          </DropdownTransition>
         </Teleport>
 
         <div v-if="deletedPage" class="page-undo-notice">
@@ -308,6 +309,8 @@ import {
   ActionButtons,
   CustomSelect,
   CustomTextarea,
+  DropdownTransition,
+  rendererUiOverlayLayer,
   useAnchoredPosition,
 } from '@linnya/renderer-ui';
 import {
@@ -382,9 +385,9 @@ const pageMenuAnchored = useAnchoredPosition({
   anchor: activePageMenuAnchor,
   floating: pageMenuWrapperRef,
   open: () => activePageMenuLocalId.value !== null,
-  placement: { side: 'left', align: 'start', gap: 6 },
+  placement: { side: 'left', align: 'start', gap: 8 },
 });
-const pageMenuPosition = computed(() => ({ ...pageMenuAnchored.style.value, zIndex: 2100 }));
+const pageMenuPosition = computed(() => ({ ...pageMenuAnchored.style.value, zIndex: rendererUiOverlayLayer('portalMenu') }));
 const activePageMenuOptions = computed(() => {
   const pageIndex = activePageMenuIndex.value;
   return pageIndex >= 0 ? buildPageMenuOptions(pageIndex) : [];

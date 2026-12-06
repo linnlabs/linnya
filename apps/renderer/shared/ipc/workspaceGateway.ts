@@ -113,6 +113,22 @@ export interface MarkdownDocJsonDTO extends ProseMirrorJsonNodeDTO {
 
 export type { OperationResult } from '@app/schemas';
 
+export interface CreateWorkspaceDocumentArgs {
+  projectId: string;
+  name: string;
+  parentId?: string | null;
+  type?: string;
+  /** 初始正文（Markdown 文本），宿主与节点同一事务落库；只有 Markdown 文档接受。 */
+  markdown?: string;
+  /** 同名时自动加序号（缺省）或直接报重名。 */
+  nameConflict?: 'rename' | 'reject';
+}
+
+export interface WorkspaceFolderListDTO {
+  folders: { id: string; name: string; parentId: string | null }[];
+  documentParentId: string | null;
+}
+
 /**
  * 新的工作区 IPC 网关接口
  * 命名与 src/electron-main/ipc/handlers/workspace-ipc.ts 中的 handle 名称对应
@@ -145,7 +161,8 @@ export interface IWorkspaceGateway {
     maxResults?: number;
   }): Promise<OperationResult<WorkspaceVfsSearchDTO>>;
   'create-folder'(args: { projectId: string; name: string; parentId?: string | null }): Promise<OperationResult<{ folderId: string }>>;
-  'create-document'(args: { projectId: string; name: string; parentId?: string | null; content?: unknown; type?: string }): Promise<OperationResult<{ documentId: string }>>;
+  'create-document'(args: CreateWorkspaceDocumentArgs): Promise<OperationResult<{ documentId: string }>>;
+  'list-folders'(args: { projectId: string; documentId: string }): Promise<OperationResult<WorkspaceFolderListDTO>>;
   'delete-node'(args: { nodeId: string }): Promise<OperationResult<{ deletedNodeIds: string[] }>>;
   'rename-node'(args: { nodeId: string; newName: string }): Promise<OperationResult<void>>;
   'duplicate-node'(args: { nodeId: string }): Promise<OperationResult<{ nodeId: string }>>;
@@ -240,8 +257,11 @@ class WorkspaceGatewayImpl implements IWorkspaceGateway {
   'create-folder'(args: { projectId: string; name: string; parentId?: string | null }): Promise<OperationResult<{ folderId: string }>> {
     return this.invoke('create-folder', args);
   }
-  'create-document'(args: { projectId: string; name: string; parentId?: string | null; content?: unknown; type?: string }): Promise<OperationResult<{ documentId: string }>> {
+  'create-document'(args: CreateWorkspaceDocumentArgs): Promise<OperationResult<{ documentId: string }>> {
     return this.invoke('create-document', args);
+  }
+  'list-folders'(args: { projectId: string; documentId: string }): Promise<OperationResult<WorkspaceFolderListDTO>> {
+    return this.invoke('list-folders', args);
   }
   'delete-node'(args: { nodeId: string }): Promise<OperationResult<{ deletedNodeIds: string[] }>> {
     return this.invoke('delete-node', args);

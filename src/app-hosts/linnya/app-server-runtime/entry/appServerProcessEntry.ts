@@ -1,5 +1,5 @@
 import { Console } from 'node:console';
-import { createRequire } from 'node:module';
+import { createRequire, enableCompileCache } from 'node:module';
 import path from 'node:path';
 import { installAppServerChildSignalOwnership } from '../functions/installAppServerChildSignalOwnership';
 
@@ -15,6 +15,13 @@ Object.defineProperty(globalThis, 'console', {
   writable: false,
   value: new Console({ stdout: process.stderr, stderr: process.stderr }),
 });
+
+// 启用 Node 24 原生 V8 编译缓存，加速后续启动加载 app-server-backend.cjs（默认落盘系统临时目录或 NODE_COMPILE_CACHE）。
+try {
+  enableCompileCache();
+} catch (error: unknown) {
+  console.warn('[App Server] enableCompileCache skipped:', error instanceof Error ? error.message : String(error));
+}
 
 const signalOwnership = installAppServerChildSignalOwnership();
 const requireModule = createRequire(__filename);

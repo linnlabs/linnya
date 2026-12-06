@@ -68,7 +68,7 @@ export interface LongAudioTranscriptionOptions {
   };
 
   /**
-   * 临时文件目录（用于存放切分后的音频片段）
+   * 临时文件父目录；每次请求独占其中一个子目录
    */
   tempDir?: string;
 
@@ -129,6 +129,51 @@ export class LongAudioTranscriptionService {
     audioPath: string,
     options: LongAudioTranscriptionOptions = {}
   ): Promise<LongAudioTranscriptionResult> {
+    return this.transcribeRecording(audioPath, options);
+  }
+
+  async transcribeFromBuffer(
+    audioBuffer: Buffer | Uint8Array,
+    filename: string,
+    options: LongAudioTranscriptionOptions = {}
+  ): Promise<LongAudioTranscriptionResult> {
+    return this.transcribeRecording({ audioBuffer, filename }, options);
+  }
+
+  private async transcribeRecording(
+    source: string | { audioBuffer: Uint8Array; filename: string },
+    options: LongAudioTranscriptionOptions
+  ): Promise<LongAudioTranscriptionResult> {
+    const parent = options.tempDir ?? pathManager.getTempDirectory();
+    await fs.mkdir(parent, { recursive: true });
+    // 调用方可以复用父目录，只有 mkdtemp 返回的子目录归本次请求所有。
+    const requestDir = await fs.mkdtemp(path.join(parent, 'transcription-'));
+    const audioPath = typeof source === 'string'
+      ? source
+      : path.join(requestDir, `input${path.extname(source.filename)}`);
+    try {
+      if (typeof source !== 'string') await fs.writeFile(audioPath, source.audioBuffer);
+      return await this.transcribeFile(audioPath, requestDir, options);
+    } finally {
+      try {
+        if (options.keepTempFiles) {
+          // 调试只保留分片，上传的录音副本仍随请求释放。
+          if (typeof source !== 'string') await fs.rm(audioPath, { force: true });
+          logger.info(`临时分片已保留在: ${requestDir}`);
+        } else {
+          await fs.rm(requestDir, { recursive: true, force: true });
+        }
+      } catch (error) {
+        logger.warn(`清理临时文件失败: ${requestDir}`, error);
+      }
+    }
+  }
+
+  private async transcribeFile(
+    audioPath: string,
+    requestDir: string,
+    options: LongAudioTranscriptionOptions
+  ): Promise<LongAudioTranscriptionResult> {
     const startTime = Date.now();
     logger.info(`开始长音频转录: ${audioPath}`);
 
@@ -139,10 +184,6 @@ export class LongAudioTranscriptionService {
       merging: 0,
       formatting: 0,
     };
-
-    // 在外部定义 tempDir，确保 finally 块可以访问
-    const tempDir = options.tempDir || path.join(pathManager.getTempDirectory(), `transcription_segments_${Date.now()}`);
-    let shouldCleanup = false; // 标记是否已创建临时文件
 
     try {
       // 步骤 1: 音频预处理（切分）
@@ -158,7 +199,7 @@ export class LongAudioTranscriptionService {
 
       const preprocessResult = await pipeline.process({
         inputPath: audioPath,
-        outputDir: tempDir,
+        outputDir: requestDir,
         outputPrefix: 'segment',
         returnAudioData: false, // 不需要返回音频数据，直接从文件读取
         onProgress: (percent: number, stage: string) => {
@@ -168,7 +209,6 @@ export class LongAudioTranscriptionService {
       });
 
       timings.preprocessing = Date.now() - preprocessingStartTime;
-      shouldCleanup = true; // 标记已创建临时文件，需要清理
       logger.info(`✅ 切分完成`);
       
       if (process.env.NODE_ENV === 'development') {
@@ -399,57 +439,6 @@ export class LongAudioTranscriptionService {
     } catch (error) {
       logger.error(`长音频转录失败: ${error}`);
       throw error;
-    } finally {
-      // 清理临时文件（无论成功还是失败）
-      if (shouldCleanup && !options.keepTempFiles) {
-        try {
-          await fs.rm(tempDir, { recursive: true, force: true });
-          if (process.env.NODE_ENV === 'development') {
-            console.log('[转录] 临时文件清理完成');
-          }
-        } catch (error) {
-          logger.warn(`清理临时文件失败: ${error}`);
-        }
-      } else if (options.keepTempFiles) {
-        logger.info(`临时文件已保留在: ${tempDir}`);
-      }
-    }
-  }
-
-  /**
-   * 从 Buffer 转录长音频
-   * 
-   * @param audioBuffer 音频数据
-   * @param filename 文件名（用于推断格式）
-   * @param options 转录选项
-   * @returns 转录结果
-   */
-  async transcribeFromBuffer(
-    audioBuffer: Buffer | Uint8Array,
-    filename: string,
-    options: LongAudioTranscriptionOptions = {}
-  ): Promise<LongAudioTranscriptionResult> {
-    // 创建临时文件
-    const tempDir = options.tempDir || path.join(pathManager.getTempDirectory(), `transcription_temp_${Date.now()}`);
-    await fs.mkdir(tempDir, { recursive: true });
-    
-    const tempInputPath = path.join(tempDir, `input_${Date.now()}_${filename}`);
-    
-    try {
-      // 写入临时文件
-      await fs.writeFile(tempInputPath, audioBuffer);
-      
-      // 转录
-      const result = await this.transcribe(tempInputPath, options);
-      
-      return result;
-    } finally {
-      // 清理输入临时文件
-      try {
-        await fs.unlink(tempInputPath);
-      } catch (error) {
-        logger.warn(`清理输入临时文件失败: ${tempInputPath}`);
-      }
     }
   }
 

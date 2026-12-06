@@ -6,6 +6,7 @@ export function createCanvasSurfaceState(initialViewport: CanvasViewportSize): C
   const camera = shallowRef<CanvasCamera>({ x: 0, y: 0, zoom: 1 });
   const error = shallowRef<string | null>(null);
   const renderNotice = shallowRef<string | null>(null);
+  const previewUnavailableId = shallowRef<CanvasCardId | null>(null);
   const hoveredId = shallowRef<CanvasCardId | null>(null);
   const detailId = shallowRef<CanvasCardId | null>(null);
   const displayVersion = shallowRef(0);
@@ -16,6 +17,7 @@ export function createCanvasSurfaceState(initialViewport: CanvasViewportSize): C
     error: shallowReadonly(error),
     context: shallowReadonly(context),
     renderNotice: shallowReadonly(renderNotice),
+    previewUnavailableId: shallowReadonly(previewUnavailableId),
     hoveredId: shallowReadonly(hoveredId),
     detailId: shallowReadonly(detailId),
     displayVersion: shallowReadonly(displayVersion),
@@ -44,6 +46,9 @@ export function createCanvasSurfaceState(initialViewport: CanvasViewportSize): C
     },
     setRenderNotice(message) {
       renderNotice.value = message;
+    },
+    setPreviewUnavailable(id) {
+      previewUnavailableId.value = id;
     },
     setHovered(value) {
       hoveredId.value = value;

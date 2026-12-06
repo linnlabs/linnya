@@ -2,6 +2,38 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.27.0 - 2026-12-06
+
+- `CustomSelect` 新增 `optionsAlign`（`'start' | 'end'`，默认 `'start'`，新类型 `CustomSelectOptionsAlign`）：面板左沿还是右沿对齐触发器。内联面板加 `select-options--align-end` 类贴右沿，Portal 面板交给锚定定位；入场都按它选角，右对齐的菜单从右上角（翻到上方时右下角）长出来。此前块右上角的图标菜单各自用 CSS 把面板挪到右沿，动效仍从左上角展开。
+- `useAnchoredPosition` 的锚点元素被移出文档（所在内容重绘、被虚拟化卸载）后不再重算，浮层停在原处；此前旧元素的矩形全是 0，浮层会被甩到窗口左上角。
+- 现有 `^3.0.0` 插件保持兼容，无需改动；自己用 `right: 0; left: auto` 把内联面板挪到右沿的调用方，改传 `optionsAlign: 'end'`。
+
+## 3.26.0 - 2026-12-06
+
+- 菜单的入场从贴着触发点的那个角长出来。`useAnchoredPosition` 的 `style` 新带两个 CSS 变量：`--linnya-popup-origin`（按实际落点选的角：下方左对齐为左上角、右对齐为右上角，翻到上方换成下沿的角，贴在侧面取靠近触发点那条边的角）与 `--linnya-popup-enter`（对应方向的起始状态）。它们随定位样式继承到菜单表面，`CustomSelect`、`DropdownPanel`、`ToolbarMenuButton` 都读它；此前方向在挂载时选定，菜单翻到上方后仍从上沿往下展开。新增 `anchoredMotionStyle(side, align)` 与类型 `AnchoredMotionStyle`，给自己算位置的调用方用。新增 token `--popup-enter-left`、`--popup-enter-right`（贴在侧面展开）。
+- `ToolbarMenuButton` 的菜单离按钮 8px（此前 4px），关闭时有与 `CustomSelect` 相同的退场，退场期间旧菜单不可交互。按钮写 `aria-controls` 指向菜单；新增 `open` 事件（展开前发出，用来准备面板草稿）与 `active` 属性（按钮代表的状态生效时常亮）；`options` 菜单支持 `modelValue` 与 `showSelectedCheckmark`；`panel` 插槽打开时先聚焦面板里带 `autofocus` 的元素。
+- 新增 `containsWithControlledPopups(container, node)`：判断节点是否在容器里，或在容器中展开按钮 `aria-controls` 指向的浮层里。浮动工具条判断“点到外面”时用它代替 `contains`，菜单移到 body 后也算在工具条内。
+- 新增导出 `DropdownTransition` 与类型 `DropdownTransitionProps`。`leaveOnly` 只播退场，给“定位容器 + 里面的 `CustomSelect`”两层结构的外层用：入场由菜单表面自己播，外层被 `v-if` 拿掉时由它播退场。过渡类名统一为 `linnya-dropdown-*`（不再分 `-down-`、`-up-`）。
+- `CustomSelect` 新增 `optionsGap`（默认 4px，即新 token `--linnya-select-options-gap`）：带边框的表单选择框贴着框 4px，由按钮点开的菜单传 8。手动模式的 `optionsMotionDirection` 只表示首选一侧，实际方向按落点。`DropdownPanel` 绑了 `useAnchoredPosition` 样式时以定位结果为准，`direction` 只给自己用 CSS 摆位置的面板。
+- 新增 `ToolbarColorSymbol`（与类型 `ToolbarColorSymbolProps`）：工具条颜色入口里的字母或色块符号，放进 `ToolbarMenuButton` 的默认插槽，颜色入口也就有了下拉箭头与菜单动效。`ToolbarColorButton` 改为复用它，外观不变。
+- 现有 `^3.0.0` 插件保持兼容，无需改动；插件自己的 CSS 若引用过内部过渡类名 `linnya-dropdown-down-*` / `linnya-dropdown-up-*`，改为 `linnya-dropdown-*`。
+
+## 3.25.0 - 2026-12-05
+
+- 新增 `ToolbarMenuButton`：工具条上的下拉按钮。`ToolbarButton` 触发，下拉箭头展开时与 `CustomSelect` 触发器同一动效转半圈；菜单移到 body，由 `useAnchoredPosition` 贴着按钮下方 4px 弹出，`align` 取 `start`／`end`，放不下时翻到上方并同步展开动效方向。`options` 给出动作菜单（`select` 事件交出选中值）；`panel` 插槽换成自绘面板时按对话框语义打开并先聚焦面板，插槽参数 `close` 关闭并还焦点。Esc 关闭并把焦点还给按钮；点外面、菜单以外的滚轮与窗口尺寸变化只关闭。`arrow: false` 不画箭头。新增类型 `ToolbarMenuButtonProps`、`ToolbarMenuAlign`。
+- 现有 `^3.0.0` 插件保持兼容，无需改动。
+
+## 3.24.1 - 2026-12-04
+
+- `ImagePreviewModal` 的遮罩去掉 2px 的 `backdrop-filter` 模糊，只留 50% 黑的底色，与 `Modal` 一致。全窗背景模糊第一次出现时 Chromium 要新建模糊绘制管线，过渡会卡一下。打开、关闭与共享元素过渡不变。
+- 现有 `^3.0.0` 插件保持兼容，无需改动。
+
+## 3.24.0 - 2026-12-04
+
+- 新增图标 `CodeIcon`（行内代码）、`SigmaIcon`（求和符号，用于公式）、`TextClearFormattingIcon`（清除格式）、`DividerIcon`（分割线）、`ConvertIcon`（转换为）、`TextWrapIcon`（自动换行）、`AutoFitWidthIcon`（适应宽度）、`TextFontIcon`（Aa）。母版都在设计库，规格与既有图标相同。
+- 新增图标 `ProgressCircleIcon`，必填属性 `progress: 'empty' | 'half' | 'complete'`：空圈、圈内半块饼、实心圆盘加镂空对勾，用于表示未开始、进行中、已完成。
+- 现有 `^3.0.0` 插件保持兼容，无需改动。
+
 ## 3.23.1 - 2026-12-03
 
 - `CustomSelect` 收起后只在焦点丢失（随被移除的选项落回页面）时才把焦点还给触发器。选项动作已把焦点交给菜单外的元素（就地改名框、弹出的输入框、对话框）时不再抢回来。此前手动模式在下一个宏任务才关闭并归还焦点，调用方只能用定时器把自己的聚焦排在它后面，否则改名框一失焦就提交。

@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { generateKeyBetween } from 'fractional-indexing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DocumentDiffDomainSummarySchema } from '@app/schemas/document-version-diff';
 import { DocumentVersionDiffError } from '@plugin/backend/documentVersionDiff';
 import { createDocumentReferenceMarkdownRuntime } from '@plugin/backend/documentReferences';
@@ -19,10 +22,11 @@ import {
 } from '../index';
 
 const openDatabases: Database.Database[] = [];
+const temporaryDirectories: string[] = [];
 const runtimes: ReturnType<typeof createCanvasDocumentRuntime>[] = [];
 
-function createTestDatabase() {
-  const db = new Database(':memory:');
+function createTestDatabase({ filename = ':memory:', initializeHistory = true } = {}) {
+  const db = new Database(filename);
   openDatabases.push(db);
   db.pragma('foreign_keys = ON');
   db.exec(`
@@ -103,7 +107,7 @@ function createTestDatabase() {
   initializeCanvasDocument(db, 'canvas-1');
   const runtime = createCanvasDocumentRuntime(db, createDocumentReferenceMarkdownRuntime(db));
   runtimes.push(runtime);
-  runtime.versions.initialize('canvas-1', 1000);
+  if (initializeHistory) runtime.versions.initialize('canvas-1', 1000);
   const hook = createCanvasDocumentHook(() => runtime);
   const capability = createCanvasVersionDiffCapability(() => runtime);
   const context: PluginToolContext = {
@@ -124,6 +128,7 @@ afterEach(() => {
   for (const db of openDatabases.splice(0)) {
     db.close();
   }
+  for (const directory of temporaryDirectories.splice(0)) rmSync(directory, { recursive: true, force: true });
   resetPluginHostTestRuntime();
 });
 
@@ -138,6 +143,62 @@ const moverActor: CanvasCommitActor = {
 };
 
 describe('Canvas version diff capability (real SQLite)', () => {
+  it('reads retained history and both snapshots while another WAL connection is writing', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'canvas-history-wal-'));
+    temporaryDirectories.push(directory);
+    const filename = join(directory, 'workspace.sqlite');
+    const { db, runtime, capability, context } = createTestDatabase({ filename });
+    db.pragma('journal_mode = WAL');
+    db.pragma('busy_timeout = 50');
+    runtime.editing.commit({
+      request: { documentId: 'canvas-1', requestId: randomUUID(), operations: [
+        { op: 'addText', content: createCanvasPlainTextDocument('Second version'), width: 200, height: 100 },
+      ] },
+      actor: authorActor, now: 2000,
+    });
+    runtime.versions.checkpoint({ documentId: 'canvas-1', reason: 'close', now: 2100 });
+    const writer = new Database(filename);
+    openDatabases.push(writer);
+    writer.transaction(() => {
+      writer.prepare('UPDATE workspace_nodes SET updated_at = 3000 WHERE id = ?').run('canvas-1');
+      expect(() => {
+        const { versions } = capability.listRetained({ documentId: 'canvas-1', context });
+        expect(versions).toHaveLength(2);
+        const pair = capability.resolveAndReadDiffPair({
+          documentId: 'canvas-1', from: { kind: 'previous_retained' }, to: { kind: 'current' }, mode: 'normalized', context,
+        });
+        expect(pair.beforeText).not.toContain('Second version');
+        expect(pair.afterText).toContain('Second version');
+        expect(runtime.history.list('canvas-1').map(item => item.versionId)).toEqual(versions.map(item => item.versionId));
+        expect(runtime.history.preview('canvas-1', pair.from.versionId).elements).toHaveLength(0);
+        expect(runtime.history.budget('canvas-1').usedBytes).toBeGreaterThan(0);
+      }).not.toThrow();
+    }).immediate();
+
+    // 模拟另一连接在选版之后、重建第一份快照之前裁掉旧版；本次比较仍须读完整的原快照。
+    const preview = runtime.versions.preview;
+    vi.spyOn(runtime.versions, 'preview').mockImplementationOnce((id, versionId) => {
+      writer.prepare('DELETE FROM canvas_versions WHERE node_id = ? AND version_id = ?').run(id, versionId);
+      return preview(id, versionId);
+    });
+    const pair = capability.resolveAndReadDiffPair({
+      documentId: 'canvas-1', from: { kind: 'previous_retained' }, to: { kind: 'current' }, mode: 'normalized', context,
+    });
+    expect(pair.afterText).toContain('Second version');
+    expect(capability.listRetained({ documentId: 'canvas-1', context }).versions).toHaveLength(1);
+  });
+
+  it('keeps retained-only reads empty until an older canvas first opens document history', () => {
+    const { runtime, capability, context } = createTestDatabase({ initializeHistory: false });
+    const retained = () => capability.listRetained({ documentId: 'canvas-1', context }).versions;
+    expect(retained()).toEqual([]);
+    const first = runtime.history.list('canvas-1');
+    expect(first).toHaveLength(1);
+    expect(runtime.history.preview('canvas-1', first[0].versionId).sequence).toBe(0);
+    expect(runtime.history.list('canvas-1')).toEqual(first);
+    expect(retained()[0]?.versionId).toBe(first[0].versionId);
+  });
+
   it('throws no_previous_version when only the initial version is retained', () => {
     const { hook, capability, context } = createTestDatabase();
     expect(hook.versionDiff).toBeDefined();

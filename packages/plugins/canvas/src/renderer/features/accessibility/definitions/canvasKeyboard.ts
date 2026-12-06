@@ -17,6 +17,7 @@ export interface CanvasKeyboardActions {
   select(ids: readonly CanvasCardId[]): Promise<void>;
   fit(selected?: boolean): void;
   zoom(value: number): void;
+  goBack?(): void;
   move(ids: readonly CanvasCardId[], dx: number, dy: number): Promise<void>;
   navigation(direction: CanvasNavigationDirection): (() => Promise<void>) | null;
 }
@@ -28,6 +29,7 @@ export type CanvasShortcut =
   | 'actual'
   | 'fit'
   | 'fit-selection'
+  | 'viewport-back'
   | 'zoom-in'
   | 'zoom-out'
   | 'undo'

@@ -1,0 +1,60 @@
+import { defineCanvasMessages } from '../../functions/defineCanvasMessages';
+
+/** 文字卡“保存为文档”：菜单项、面板、失败说明与底部结果提示。 */
+export const CONVERSION_MESSAGES = defineCanvasMessages(
+  {
+    'canvas.convert.menu': '保存为文档…',
+    'canvas.convert.label': '保存为文档',
+    'canvas.convert.name': '文档名称',
+    'canvas.convert.folder': '保存位置',
+    'canvas.convert.root': '项目根目录',
+    'canvas.convert.untitled': '未命名文档',
+    'canvas.convert.hint': '卡片会原地换成这篇文档，位置、连线、标签和状态都保留。',
+    'canvas.convert.cancel': '取消',
+    'canvas.convert.save': '保存为文档',
+    'canvas.convert.loadingFolders': '正在读取文件夹',
+    'canvas.convert.nameRequired': '请填写文档名称。',
+    'canvas.convert.changed': '保存时这张卡被改动了，文档没有保存，可以再试一次。',
+    'canvas.convert.missing': '这张卡已经不在画布上了。',
+    'canvas.convert.blocked.locked': '卡片已锁定，先解锁再保存为文档。',
+    'canvas.convert.blocked.image': '正文里有图片的卡暂不能保存为文档。',
+    'canvas.convert.blocked.reference': '正文里有文档引用的卡暂不能保存为文档。',
+    'canvas.convert.saved': '已保存为文档《{name}》',
+    'canvas.convert.undo': '撤销',
+    'canvas.convert.restored': '已恢复文字卡，文档《{name}》仍在文件里',
+    'canvas.convert.deleteDocument': '删除文档',
+    'canvas.convert.deleted': '文档《{name}》已删除',
+    'canvas.convert.deleteTitle': '删除确认',
+    'canvas.convert.deleteMessage': '确定要删除文档《{name}》吗？',
+    'canvas.convert.deleteConfirm': '删除',
+  },
+  {
+    'canvas.convert.menu': 'Save as document…',
+    'canvas.convert.label': 'Save as document',
+    'canvas.convert.name': 'Document name',
+    'canvas.convert.folder': 'Location',
+    'canvas.convert.root': 'Project root',
+    'canvas.convert.untitled': 'Untitled document',
+    'canvas.convert.hint':
+      'The card turns into this document in place; its position, connections, tags and status stay.',
+    'canvas.convert.cancel': 'Cancel',
+    'canvas.convert.save': 'Save as document',
+    'canvas.convert.loadingFolders': 'Loading folders',
+    'canvas.convert.nameRequired': 'Enter a document name.',
+    'canvas.convert.changed':
+      'The card changed while saving, so the document was not saved. Try again.',
+    'canvas.convert.missing': 'This card is no longer on the canvas.',
+    'canvas.convert.blocked.locked': 'Unlock the card before saving it as a document.',
+    'canvas.convert.blocked.image': 'Cards with images can’t be saved as documents yet.',
+    'canvas.convert.blocked.reference':
+      'Cards with document references can’t be saved as documents yet.',
+    'canvas.convert.saved': 'Saved as document “{name}”',
+    'canvas.convert.undo': 'Undo',
+    'canvas.convert.restored': 'Text card restored; document “{name}” is still in your files',
+    'canvas.convert.deleteDocument': 'Delete document',
+    'canvas.convert.deleted': 'Document “{name}” deleted',
+    'canvas.convert.deleteTitle': 'Confirm deletion',
+    'canvas.convert.deleteMessage': 'Delete the document “{name}”?',
+    'canvas.convert.deleteConfirm': 'Delete',
+  }
+);

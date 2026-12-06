@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { parseCommandRunnerRequest } from '@app/schemas/commands';
 import type { CommandRunnerProcessHandlers } from '../../../../domains/commands';
+import {
+  COMMAND_RUNNER_READY_FRAME,
+} from '../../../../infra/adapters/command-runtime/runner/definitions/commandRunnerReadyFrame';
 import { parseCommandRunnerUtilityGeneration } from '../../../../infra/adapters/command-runtime/runner/definitions/commandRunnerUtilityTransport';
 import type { CommandRunnerUtilityProcessLike } from '../functions/createUtilityProcessTransport';
 import { createUtilityProcessTransport } from '../functions/createUtilityProcessTransport';
@@ -222,5 +225,29 @@ describe('Electron utility process transport adapter', () => {
     expect(events).toEqual(['error']);
     expect(errors).toHaveLength(1);
     expect(child.killCount).toBe(0);
+  });
+
+  it('仅在显式开启 emitReady 时向预热池转发内部 ready 帧，默认保持静默', () => {
+    const child = new FakeUtilityProcess();
+    const events: string[] = [];
+    const messages: unknown[] = [];
+    const errors: unknown[] = [];
+    createUtilityProcessTransport({
+      child,
+      generation: GENERATION,
+      handlers: createHandlers(events, messages, errors),
+      emitReady: true,
+    });
+
+    child.emitMessage({
+      kind: 'command_runner_utility_message',
+      generation: GENERATION,
+      transport_message_id: 0,
+      payload: { kind: 'command_runner_ready' },
+    });
+
+    expect(messages).toEqual([COMMAND_RUNNER_READY_FRAME]);
+    expect(events).toEqual([]);
+    expect(errors).toEqual([]);
   });
 });
