@@ -6,7 +6,7 @@ import type { ModelReasoningResolver } from '../definitions/modelReasoningResolv
 import { projectUserModelForPersistence } from '../features/user-model-persistence/functions/projectUserModelForPersistence';
 import { partitionStoredUserModels } from '../features/user-model-persistence/functions/partitionStoredUserModels';
 import { projectUnadmittedUserModels } from '../features/user-model-persistence/functions/projectUnadmittedUserModels';
-import type { UnadmittedUserModelEntry } from '../features/user-model-persistence/definitions/userModelsFile';
+import type { StoredUserModelState, UnadmittedUserModelEntry } from '../features/user-model-persistence/definitions/userModelsFile';
 import { assertCustomApiGroupEndpoints } from '../features/custom-api-groups/functions/customApiGroupState';
 import { prepareCustomApiGroupMutation } from '../features/custom-api-groups/orchestration/prepareCustomApiGroupMutation';
 import type { CustomApiGroupMutation } from '../features/custom-api-groups/definitions/customApiGroupMutation';
@@ -89,6 +89,7 @@ export class ModelCatalogRegistry implements ModelCatalog {
   private unadmittedUserModels: readonly UnadmittedUserModelEntry[] = [];
   private envVars: Record<string, string> = {};
   private initialized = false;
+  private userConfigurationIssue: string | null = null;
   private initializationStarted = false;
   /** 进行中的初始化；结束（成功或失败）后清空，失败后的下一次调用重新载入。 */
   private initialization: Promise<void> | null = null;
@@ -139,15 +140,23 @@ export class ModelCatalogRegistry implements ModelCatalog {
 
   private async loadInitialSources(): Promise<void> {
     this.envVars = processEnvironment();
-    await modelPersister.initialize();
-    await endpointCredentialStore.initialize();
-    const userState = await modelPersister.loadState();
-    this.loadInferenceEndpoints(userState.inferenceEndpoints);
-    for (const group of userState.customApiGroups) {
-      assertCustomApiGroupEndpoints(group, this.inferenceEndpoints);
-      this.customApiGroups.set(group.name, group);
-    }
     this.loadDefaultModels();
+    await endpointCredentialStore.initialize();
+    let userState: StoredUserModelState;
+    try {
+      await modelPersister.initialize();
+      userState = await modelPersister.loadState();
+      const endpoints = this.readInferenceEndpoints(userState.inferenceEndpoints);
+      for (const group of userState.customApiGroups) assertCustomApiGroupEndpoints(group, endpoints);
+      // 文件整体通过准入后再发布，避免坏分组留下半份可用连接。
+      this.inferenceEndpoints = endpoints;
+      this.customApiGroups = new Map(userState.customApiGroups.map(group => [group.name, group]));
+    } catch {
+      // JSON 解析异常可能带原文。向用户给出文件位置与恢复方式，不转发配置内容。
+      this.userConfigurationIssue = `无法读取自配模型文件 ${modelPersister.getUserModelsPath() ?? 'user_models.json'}。请修复文件并重新启动 Linnya；修复前不能修改自配模型。`;
+      logger.warn(`[ModelCatalog] ${this.userConfigurationIssue}`);
+      return;
+    }
     this.loadUserModels(userState.models);
     // 连接与分组全部通过准入后才覆盖旧文件；未通过准入的模型条目原样带入新文件，不会因迁移丢失。
     if (userState.requiresMigration) {
@@ -608,6 +617,10 @@ export class ModelCatalogRegistry implements ModelCatalog {
     return this.getModels().filter(model => model.tags?.includes(tag) === true);
   }
 
+  getUserConfigurationIssue(): string | null {
+    return this.userConfigurationIssue;
+  }
+
   isInitialized(): boolean {
     return this.initialized;
   }
@@ -632,14 +645,16 @@ export class ModelCatalogRegistry implements ModelCatalog {
     }
   }
 
-  private loadInferenceEndpoints(values: readonly unknown[]): void {
+  private readInferenceEndpoints(values: readonly unknown[]): Map<string, InferenceEndpoint> {
+    const endpoints = new Map<string, InferenceEndpoint>();
     for (const value of values) {
       const endpoint = readInferenceEndpoint(value);
-      if (this.inferenceEndpoints.has(endpoint.id)) {
+      if (endpoints.has(endpoint.id)) {
         throw new Error(`重复的 InferenceEndpoint: ${endpoint.id}`);
       }
-      this.inferenceEndpoints.set(endpoint.id, endpoint);
+      endpoints.set(endpoint.id, endpoint);
     }
+    return endpoints;
   }
 
   /** 单个用户模型准入失败只停用它：其余模型照常可用，原条目留在文件里，它的连接与凭据不回收。 */
@@ -796,6 +811,7 @@ export class ModelCatalogRegistry implements ModelCatalog {
   }
 
   private assertUserConfigurationWritable(): void {
+    if (this.userConfigurationIssue) throw new Error(this.userConfigurationIssue);
     if (this.initialized) return;
     // 启动时目录没有初始化成功（例如用户配置文件损坏）：内存里只有不完整的状态，
     // 写回会覆盖用户原有的模型配置。保持原文件不动，等问题解决后重新启动。

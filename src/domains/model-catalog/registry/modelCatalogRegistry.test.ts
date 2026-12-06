@@ -8,6 +8,7 @@ const { credentialStoreMock, credentialRollbackMock, persisterMock } =
     return {
       credentialRollbackMock,
       persisterMock: {
+        getUserModelsPath: () => '/test/user_models.json',
         initialize: vi.fn(async () => {}),
         loadState: vi.fn<
           () => Promise<{
@@ -215,15 +216,17 @@ describe('Registry default model by capability', () => {
     expect(persisterMock.saveState).not.toHaveBeenCalled();
   });
 
-  it('初始化没有成功时拒绝写入用户配置：不准备凭据，也不覆写原文件', async () => {
+  it('用户文件无法读取时拒绝写入：不准备凭据，也不覆写原文件', async () => {
     persisterMock.loadState.mockRejectedValueOnce(
       new Error('user_models.json 无法读取：Unexpected end of JSON input')
     );
     const { ModelCatalogRegistry } = await import('./modelCatalogRegistry');
     const registry = ModelCatalogRegistry.getInstance();
-    await expect(registry.initialize()).rejects.toThrow(
-      'user_models.json 无法读取'
-    );
+    await registry.initialize();
+    expect(registry.getUserConfigurationIssue()).toContain('/test/user_models.json');
+    const accountId = 'chatgpt-subscription';
+    registry.replaceAccountModels(accountId, [buildAccountImageModel('account-image', accountId)]);
+    expect(registry.getModel('account-image')).toMatchObject({ catalog_source: 'account' });
 
     await expect(
       registry.registerUserModel(buildUserModel('first-user-model', 'shared-endpoint'), {
@@ -237,7 +240,7 @@ describe('Registry default model by capability', () => {
           credential_secret: 'secret-value',
         },
       })
-    ).rejects.toThrow('模型目录在启动时没有初始化成功');
+    ).rejects.toThrow('/test/user_models.json');
     expect(credentialStoreMock.put).not.toHaveBeenCalled();
     expect(persisterMock.saveState).not.toHaveBeenCalled();
   });
@@ -1077,7 +1080,7 @@ describe('Registry 用户模型准入隔离与初始化回滚', () => {
     ]);
   });
 
-  it('初始化失败时回滚已载入的连接：再次初始化报出真正原因，而不是重复连接', async () => {
+  it('分组引用缺失时保留默认模型，不发布已载入的连接', async () => {
     persisterMock.loadState.mockResolvedValue({
       customApiGroups: [{ name: 'Relay', inference_endpoint_ids: ['missing-endpoint'] }],
       requiresMigration: false,
@@ -1087,16 +1090,11 @@ describe('Registry 用户模型准入隔离与初始化回滚', () => {
     const { ModelCatalogRegistry } = await import('./modelCatalogRegistry');
     const registry = ModelCatalogRegistry.getInstance();
 
-    await expect(registry.initialize()).rejects.toThrow(
-      '引用不存在的 InferenceEndpoint: missing-endpoint'
-    );
-    expect(registry.isInitialized()).toBe(false);
+    await registry.initialize();
+    expect(registry.getUserConfigurationIssue()).toContain('/test/user_models.json');
+    expect(registry.isInitialized()).toBe(true);
     expect(registry.getInferenceEndpoints()).toEqual([]);
-    expect(registry.getModels()).toEqual([]);
-
-    await expect(registry.initialize()).rejects.toThrow(
-      '引用不存在的 InferenceEndpoint: missing-endpoint'
-    );
+    expect(registry.getModel('mock-debug-chat')).toBeDefined();
     expect(persisterMock.saveState).not.toHaveBeenCalled();
   });
 });
