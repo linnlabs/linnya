@@ -67,6 +67,7 @@ export function createDocumentPreviewRendererPort(
             readTarget: () => target,
             detailOnly: input.mode === 'detail',
             widthPx: input.widthPx,
+            blockId: input.blockId,
             onReady: input.onReady,
           }),
           input.element

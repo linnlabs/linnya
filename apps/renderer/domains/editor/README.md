@@ -294,6 +294,7 @@ const lowlight = getLowlight()
 - 小文档使用 `editor.chain().focus().setTextSelection(...).run()` 合并为一次 dispatch。
 - 当文档 `rootBlock >= 1500` 或运行时处于 RootBlock Shell 模式时跳过聚焦，只完成 editorReady 性能标记。
 - 设计原因：超长文档首开时，自动 focus 不是必要体验，却会在 ProseMirror / Tiptap 状态刚切换完成后制造额外 selection transaction。
+- 打开流程已经把视口和光标放到明确位置时（回到看过的文档恢复阅读位置、点小节引用跳到目标），调用 `keepPlacedSelectionOnInitialFocus(editor)` 标记编辑器；之后到期的首开聚焦只交还焦点，不挪光标、不滚动。用标记而不是取消定时器，是因为两者先后不固定：首开聚焦先到时照常放光标，随后的恢复或跳转会覆盖它。TS 调用方的类型来自同目录的 `initialFocusPolicy.d.ts`，新增导出要同步。
 
 #### 超长文档渲染性能方案
 

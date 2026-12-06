@@ -5,7 +5,7 @@ import { nextTick } from 'vue';
 import { countTextUnitsZhEn } from '@app/schemas';
 import { useEditorDocumentSettingsStore } from '../features/DocumentSettings';
 // Pending Revisions 相关逻辑通过门面模块集中导出，保持调用方路径简洁
-import { beginMarkdownDocumentSession, loadMarkdownDocumentSession } from '../features/document-session';
+import { beginMarkdownDocumentSession, loadMarkdownDocumentSession, restoreReadingPosition } from '../features/document-session';
 // 首开性能指标采集
 import {
   resetOpenPerf,
@@ -78,6 +78,8 @@ export async function loadDocumentFromDatabase({ editor, stores, documentId, doc
   markPerf('load:end');
   measurePerf('load:start', 'load:end', 'totalLoadMs');
   finalizeOpenPerf();
+  // 回到看过的文档时恢复离开时的阅读位置与选区（不计入打开耗时）；等它完成再返回，调用方随后的跳转不会被盖掉。
+  await restoreReadingPosition(editor, documentId);
 }
 
 /**

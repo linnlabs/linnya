@@ -25,7 +25,11 @@ export const DocumentBacklinkSchema = DocumentReferenceInputSchema.extend({
 });
 export type DocumentBacklink = z.infer<typeof DocumentBacklinkSchema>;
 
-export const InlineDocumentReferenceAttrsSchema = z.object({ documentId: z.string().min(1), referenceId: z.string().min(1) }).strict();
+/**
+ * blockId 为空时引用整篇；指向目标文档的一个根块时，标题块引用这一节（到下一个同级或更高标题之前），
+ * 其他块只引用这一块。范围在读取时按目标的当前结构算出，不存进引用里。
+ */
+export const InlineDocumentReferenceAttrsSchema = z.object({ documentId: z.string().min(1), referenceId: z.string().min(1), blockId: z.string().min(1).nullable().optional() }).strict();
 export const DocumentReferenceCandidateSchema = z.object({ documentId: z.string(), title: z.string(), nodeType: z.string(), path: z.string(), projectId: z.string() }).strict();
 export const DocumentReferenceSearchRequestSchema = z.object({ projectId: z.string().min(1), keyword: z.string().max(256), limit: z.number().int().min(1).max(50).default(20) }).strict();
 export const DocumentReferenceCandidatesSchema = z.array(DocumentReferenceCandidateSchema);
@@ -39,6 +43,8 @@ export type DocumentReferencePresentation = z.infer<typeof DocumentReferencePres
 /** 可信读取/准备生成，提交时再次核对命名空间；模型不能自行批准或提供身份 hash。 */
 export const DocumentReferenceMarkdownBindingSchema = z.object({
   referenceId: z.string().min(1), targetDocumentId: z.string().min(1), path: z.string().startsWith('workspace:/'), label: z.string(),
+  // 段落/小节引用的目标块：Agent 读到的仍是整篇链接，改写后按已读基线把这一身份原样还回去。
+  blockId: z.string().min(1).optional(),
 }).strict();
 export type DocumentReferenceMarkdownBinding = z.infer<typeof DocumentReferenceMarkdownBindingSchema>;
 

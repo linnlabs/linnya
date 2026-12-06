@@ -100,6 +100,8 @@ export type EditorMessageKey =
   | 'editor.blockMenu.delete'
   | 'editor.blockMenu.addAnnotation'
   | 'editor.blockMenu.viewMarkdownSource'
+  | 'editor.blockMenu.copySectionReference'
+  | 'editor.blockMenu.copyBlockReference'
   | 'editor.markdownSource.title'
   | 'editor.markdownSource.lead'
   | 'editor.markdownSource.pending'
@@ -812,6 +814,11 @@ export type EditorMessageKey =
   | 'editor.documentReference.notice.outsideProject'
   | 'editor.documentReference.notice.pluginUnavailable'
   | 'editor.documentReference.preview.failed'
+  | 'editor.documentReference.block.missing'
+  | 'editor.documentReference.notice.blockMissing'
+  | 'editor.documentReference.notice.copied'
+  | 'editor.documentReference.notice.copyFailed'
+  | 'editor.documentReference.return'
 
 export type EditorMessageResolver = (
   key: EditorMessageKey,

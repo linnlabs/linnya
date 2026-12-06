@@ -31,7 +31,7 @@ export function pendingDocumentReferenceBindings(pendings: readonly MarkdownPend
   return pendings.flatMap(pending => readPendingDocumentReferenceBindings(pending.meta_json ? JSON.parse(pending.meta_json) : null));
 }
 export function referenceBaselineContent(content: unknown, pendings: readonly MarkdownPendingRevisionLike[]): JsonValue {
-  return { type: 'doc', content: [JsonValueSchema.parse(content), ...pendingDocumentReferenceBindings(pendings).map(binding => ({ type: 'documentReference', attrs: { referenceId: binding.referenceId, documentId: binding.targetDocumentId } }))] };
+  return { type: 'doc', content: [JsonValueSchema.parse(content), ...pendingDocumentReferenceBindings(pendings).map(binding => ({ type: 'documentReference', attrs: { referenceId: binding.referenceId, documentId: binding.targetDocumentId, ...(binding.blockId ? { blockId: binding.blockId } : {}) } }))] };
 }
 export function projectMarkdownReferenceContent(port: MarkdownDocumentReferencesPort | undefined, documentId: string, content: unknown) {
   if (!collectMarkdownDocumentReferences(content).length) return { content: validateMarkdownDocJson(parseMarkdownDocJson(content)), bindings: [], unprojectableReferenceIds: [] };

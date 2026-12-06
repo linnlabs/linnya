@@ -158,7 +158,7 @@ export function buildInsertedNodesForRichSegment(
   if (inlineAtom?.type === 'documentReference') {
     const node = schema.nodes.documentReference;
     if (!node) throw new Error('Revision schema does not support document references.');
-    return [node.create({ documentId: inlineAtom.documentId, referenceId: inlineAtom.referenceId }, null, marks)];
+    return [node.create({ documentId: inlineAtom.documentId, referenceId: inlineAtom.referenceId, blockId: inlineAtom.blockId ?? null }, null, marks)];
   }
 
   if (inlineAtom?.type === 'inlineLatex') {

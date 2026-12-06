@@ -91,11 +91,14 @@ import type { DocumentPreviewMessageKey } from '../definitions/documentPreviewMe
 import { createDocumentPreviewController } from '../orchestration/createDocumentPreviewController';
 import { documentPreviewImageStore } from '../orchestration/createDocumentPreviewImageStore';
 import { createReadonlyDocumentSurface } from '../orchestration/createReadonlyDocumentSurface';
+import { selectDocumentPreviewBlock } from '../functions/selectDocumentPreviewBlock';
 const props = defineProps<{
   readTarget: () => DocumentPreviewTarget;
   detailOnly?: boolean;
   label?: string;
   widthPx?: number;
+  /** 只显示引用的这一节或这一段，见 selectDocumentPreviewBlock。 */
+  blockId?: string;
 }>();
 const emit = defineEmits<{ ready: [] }>();
 const { message, currentLocale } = useLocalization();
@@ -141,7 +144,9 @@ const recovery = computed(() => {
     ? readDocumentTypeRecoveryAction(current.value.presentation.nodeType)
     : null;
 });
+// 只看一节时用通用正文：类型自己的只读详情显示整篇，会越出引用的范围。
 const detailComponent = computed(() =>
+  !props.blockId &&
   current.value?.presentation.status === 'available' &&
   current.value.preview.status === 'ready' &&
   current.value.presentation.nodeType
@@ -211,7 +216,7 @@ watch(current, () => {
   full.value = Boolean(props.detailOnly || pointerInside.value || focusInside.value);
 });
 watch(
-  [current, full, theme, measuredWidth, () => props.widthPx, currentLocale],
+  [current, full, theme, measuredWidth, () => props.widthPx, () => props.blockId, currentLocale],
   () => {
     const identity = current.value,
       width = props.widthPx ?? measuredWidth.value;
@@ -221,7 +226,9 @@ watch(
     }
     void surface.render(
       {
-        preview: identity.preview,
+        preview: props.blockId
+          ? selectDocumentPreviewBlock(identity.preview, props.blockId, text('documentPreview.block.missing'))
+          : identity.preview,
         widthPx: width,
         maxHeight: full.value ? undefined : DOCUMENT_PREVIEW_LAYOUT.firstScreenHeight,
         deliverAtPx: full.value ? readDeliverAt() : undefined,

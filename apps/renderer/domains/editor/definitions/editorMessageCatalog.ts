@@ -101,6 +101,8 @@ export const EDITOR_MESSAGE_FALLBACKS = {
   'editor.blockMenu.delete': '删除',
   'editor.blockMenu.addAnnotation': '添加批注',
   'editor.blockMenu.viewMarkdownSource': '查看 Markdown 原文',
+  'editor.blockMenu.copySectionReference': '复制这一节的引用',
+  'editor.blockMenu.copyBlockReference': '复制这一段的引用',
   'editor.markdownSource.title': 'Markdown 原文',
   'editor.markdownSource.lead': '选中的 {count} 个块复制到别的应用时，得到的就是下面这段文字。',
   'editor.markdownSource.pending': '待审修订按接受后的文字写出（{count} 处），删掉的字不带。',
@@ -813,6 +815,11 @@ export const EDITOR_MESSAGE_FALLBACKS = {
   'editor.documentReference.notice.outsideProject': '文档在其他项目，当前不可访问',
   'editor.documentReference.notice.pluginUnavailable': '需要启用或安装对应插件后打开',
   'editor.documentReference.preview.failed': '无法预览此文档，请稍后重试。',
+  'editor.documentReference.block.missing': '这一段已不在',
+  'editor.documentReference.notice.blockMissing': '引用的这一段已不在文档里，已打开文档',
+  'editor.documentReference.notice.copied': '已复制引用，可粘贴到任意文档',
+  'editor.documentReference.notice.copyFailed': '复制引用失败，请重试',
+  'editor.documentReference.return': '回到“{title}”',
 } as const satisfies Readonly<Record<EditorMessageKey, string>>;
 
 export const EDITOR_MESSAGE_CATALOG: MessageCatalogContribution = {
@@ -914,6 +921,8 @@ export const EDITOR_MESSAGE_CATALOG: MessageCatalogContribution = {
       'editor.blockMenu.delete': 'Delete',
       'editor.blockMenu.addAnnotation': 'Add annotation',
       'editor.blockMenu.viewMarkdownSource': 'View Markdown source',
+      'editor.blockMenu.copySectionReference': 'Copy link to this section',
+      'editor.blockMenu.copyBlockReference': 'Copy link to this paragraph',
       'editor.markdownSource.title': 'Markdown source',
       'editor.markdownSource.lead': 'This is the text other apps get when you copy the {count} selected blocks.',
       'editor.markdownSource.pending': 'Pending revisions are written as if accepted ({count}); deleted text is left out.',
@@ -1626,6 +1635,11 @@ export const EDITOR_MESSAGE_CATALOG: MessageCatalogContribution = {
       'editor.documentReference.notice.outsideProject': 'This document is in another project and cannot be opened from here',
       'editor.documentReference.notice.pluginUnavailable': 'Enable or install the required plugin to open this document',
       'editor.documentReference.preview.failed': 'Unable to preview this document. Please try again later.',
+      'editor.documentReference.block.missing': 'section no longer exists',
+      'editor.documentReference.notice.blockMissing': 'The referenced section is no longer in this document. Opened the document instead.',
+      'editor.documentReference.notice.copied': 'Link copied. Paste it into any document.',
+      'editor.documentReference.notice.copyFailed': 'Unable to copy the link. Please try again.',
+      'editor.documentReference.return': 'Back to “{title}”',
     },
   },
 };

@@ -22,6 +22,7 @@ import {
   HeadingIcon,
   HistoryAddIcon,
   HistoryIcon,
+  LinkIcon,
   NumberedListIcon,
   QuoteIcon,
   TerminalIcon,
@@ -35,6 +36,8 @@ import { positionTextSelectionWithHandshake } from '../../RenderVirtualization';
 import { resolveCurrentEditorMessage } from '../../../functions/resolveCurrentEditorMessage';
 import { generateBlockId } from '../../../../../shared/utils/idUtils';
 import { openMarkdownSourceDialog } from '../../external-markdown';
+import { copyDocumentBlockReference } from '../../document-references';
+import { readMarkdownDocumentSessionId } from '../../document-session';
 
 /**
  * 用于安全访问批注创建能力的类型声明（避免 any 断言）
@@ -508,6 +511,7 @@ export const commonProvider: BlockMenuProvider = {
     const isAtomic = ATOMIC_BLOCK_TYPES.includes(contentBlockType);
     // 检查是否为系统块（不支持 BlockHistory）
     const isSystemBlock = SYSTEM_BLOCK_TYPES.includes(contentBlockType);
+    const ownDocumentId = readMarkdownDocumentSessionId(ctx.editor);
 
     /**
      * 历史版本可用性判断（修正版逻辑）：
@@ -642,6 +646,20 @@ export const commonProvider: BlockMenuProvider = {
         id: 'separator-source',
         type: 'separator',
         label: '',
+      },
+      {
+        id: 'copy-block-reference',
+        label: editorMessage(contentBlockType === 'headingBlock' ? 'editor.blockMenu.copySectionReference' : 'editor.blockMenu.copyBlockReference'),
+        iconComponent: LinkIcon,
+        // 只有打开的项目文档里的块能被别处引用；内嵌编辑器、系统块没有可引用的身份。
+        visible: ownDocumentId !== null && !isSystemBlock,
+        action: (menuCtx) => {
+          if (!ownDocumentId) return;
+          void copyDocumentBlockReference(menuCtx.editor, ownDocumentId, menuCtx.rootBlockNode).catch((error: unknown) => {
+            console.error('[BlockMenu] 复制引用失败', { rootBlockId: menuCtx.rootBlockNode.attrs.id, error });
+            useNotificationStore().show(editorMessage('editor.documentReference.notice.copyFailed'), 'error');
+          });
+        },
       },
       {
         id: 'view-markdown-source',

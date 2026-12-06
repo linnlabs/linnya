@@ -52,7 +52,7 @@ it('无法打开引用时的提示跟随界面语言', async () => {
   const port = createDocumentReferenceUiPort();
   const shown = async (status: DocumentReferencePresentation['status']) => {
     host.notify.mockClear();
-    await port.open({ ...available, status });
+    await port.open({ ...available, status }, { blockId: null, sourceDocumentId: null });
     return host.notify.mock.calls[0]?.[0];
   };
   expect(await shown('deleted')).toBe('引用的文档已删除');

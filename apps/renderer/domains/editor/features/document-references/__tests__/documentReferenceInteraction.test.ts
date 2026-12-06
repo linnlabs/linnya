@@ -38,6 +38,8 @@ function port() {
     query: async () => [],
     resolve: vi.fn(async () => presentation),
     readCached: () => presentation,
+    resolveBlock: vi.fn(async () => ({ status: 'found' as const, label: '一、背景' })),
+    readOutline: vi.fn(async () => []),
     subscribe(_documentId, listener) {
       changed.current = listener;
       return () => {
@@ -54,6 +56,8 @@ function port() {
 
   return { value, changed };
 }
+const wholeDocument = { documentId: 'target', referenceId: 'ref', blockId: null };
+const fromSource = { readSourceDocumentId: () => 'source' };
 describe('document reference interaction', () => {
   it('uses the production content schema and keeps reference IDs through JSON reload', () => {
     const f = port();
@@ -84,11 +88,11 @@ describe('document reference interaction', () => {
   });
   it('opens by stable identity on Enter, refreshes target state and unsubscribes on destruction', async () => {
     const f = port();
-    const view = createDocumentReferenceNodeView('target', 'ref', f.value);
+    const view = createDocumentReferenceNodeView(wholeDocument, f.value, fromSource);
     document.body.append(view.dom);
     await vi.waitFor(() => expect(view.dom.textContent).toBe('Target'));
     view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    await vi.waitFor(() => expect(f.value.open).toHaveBeenCalledWith(presentation));
+    await vi.waitFor(() => expect(f.value.open).toHaveBeenCalledWith(presentation, { blockId: null, sourceDocumentId: 'source' }));
     vi.mocked(f.value.resolve).mockResolvedValue({
       ...presentation,
       title: null,
@@ -112,7 +116,7 @@ describe('document reference interaction', () => {
           resolve = done;
         })
     );
-    const view = createDocumentReferenceNodeView('target', 'ref', f.value);
+    const view = createDocumentReferenceNodeView(wholeDocument, f.value, fromSource);
     document.body.append(view.dom);
     view.dom.dispatchEvent(new MouseEvent('mouseenter'));
     await vi.advanceTimersByTimeAsync(400);
@@ -130,12 +134,13 @@ describe('document reference interaction', () => {
     const f = port(),
       dispose = vi.fn();
     vi.mocked(f.value.mountPreview).mockResolvedValue(dispose);
-    const view = createDocumentReferenceNodeView('target', 'ref', f.value);
+    const view = createDocumentReferenceNodeView(wholeDocument, f.value, fromSource);
     document.body.append(view.dom);
     view.dom.dispatchEvent(new MouseEvent('mouseenter'));
     await vi.advanceTimersByTimeAsync(400);
     expect(f.value.mountPreview).toHaveBeenCalledWith(
       'target',
+      null,
       expect.any(HTMLElement),
       expect.any(AbortSignal),
       expect.any(Function)
@@ -156,7 +161,7 @@ describe('document reference interaction', () => {
     vi.useFakeTimers();
     const f = port();
     const reads: ((value: DocumentReferencePresentation) => void)[] = [];
-    const view = createDocumentReferenceNodeView('target', 'ref', f.value);
+    const view = createDocumentReferenceNodeView(wholeDocument, f.value, fromSource);
     document.body.append(view.dom);
     await vi.waitFor(() => expect(view.dom.textContent).toBe('Target'));
     vi.mocked(f.value.resolve).mockImplementation(
@@ -182,7 +187,7 @@ describe('document reference interaction', () => {
     const command = vi.fn();
     const atRoot = { documentId: 'slide', title: 'Slides.slides', nodeType: 'slides', path: 'workspace:/Slides.slides', projectId: 'project' };
     const nested = { documentId: 'notes', title: '纪要.md', nodeType: 'document', path: 'workspace:/资料/访谈/纪要.md', projectId: 'project' };
-    view.onStart({ items: [atRoot, nested], command });
+    view.onStart({ items: [{ kind: 'document', candidate: atRoot }, { kind: 'document', candidate: nested }], command });
     await nextTick();
     const rows = [...document.querySelectorAll('.document-reference-menu .select-option')];
     expect(rows.map(row => row.querySelector('.option-label')?.textContent)).toEqual(['Slides.slides', '纪要.md']);
@@ -190,7 +195,7 @@ describe('document reference interaction', () => {
     expect(readIcon).toHaveBeenCalledWith('slides');
     expect(document.querySelector('[data-test-icon=slides]')).not.toBeNull();
     view.onKeyDown({ event: new KeyboardEvent('keydown', { key: 'Enter' }) });
-    expect(command).toHaveBeenCalledWith(atRoot);
+    expect(command).toHaveBeenCalledWith({ kind: 'document', candidate: atRoot });
     view.onExit();
     expect(document.querySelector('.document-reference-menu')).toBeNull();
   });
@@ -203,7 +208,7 @@ describe('document reference interaction', () => {
       external = document.createElement('button');
     document.body.append(host, external);
     const focus = createEditorFocusBoundary(host, leave);
-    vi.mocked(f.value.mountPreview).mockImplementation(async (_id, element) => {
+    vi.mocked(f.value.mountPreview).mockImplementation(async (_id, _block, element) => {
       const next = document.createElement('button');
       next.textContent = '下一页';
       next.onclick = () => {
@@ -212,7 +217,7 @@ describe('document reference interaction', () => {
       element.append(next);
       return dispose;
     });
-    const view = createDocumentReferenceNodeView('target', 'ref', f.value, focus.registerPortal);
+    const view = createDocumentReferenceNodeView(wholeDocument, f.value, { registerFocusPortal: focus.registerPortal, readSourceDocumentId: () => null });
     host.append(view.dom);
     view.dom.focus();
     view.dom.dispatchEvent(new MouseEvent('mouseenter'));
@@ -240,11 +245,11 @@ describe('document reference interaction', () => {
           finish = resolve;
         })
     );
-    const view = createDocumentReferenceNodeView('target', 'ref', f.value);
+    const view = createDocumentReferenceNodeView(wholeDocument, f.value, fromSource);
     document.body.append(view.dom);
     view.dom.dispatchEvent(new MouseEvent('mouseenter'));
     await vi.advanceTimersByTimeAsync(400);
-    const signal = vi.mocked(f.value.mountPreview).mock.calls[0][2];
+    const signal = vi.mocked(f.value.mountPreview).mock.calls[0][3];
     view.dom.dispatchEvent(new MouseEvent('mouseleave'));
     await vi.advanceTimersByTimeAsync(200);
     expect(signal.aborted).toBe(true);
@@ -260,7 +265,7 @@ describe('document reference interaction', () => {
       host = document.createElement('div');
     document.body.append(host);
     const focus = createEditorFocusBoundary(host, leave),
-      view = createDocumentReferenceNodeView('target', 'ref', f.value, focus.registerPortal);
+      view = createDocumentReferenceNodeView(wholeDocument, f.value, { registerFocusPortal: focus.registerPortal, readSourceDocumentId: () => null });
     host.append(view.dom);
     view.dom.focus();
     view.dom.dispatchEvent(new MouseEvent('mouseenter'));
@@ -281,7 +286,7 @@ describe('document reference interaction', () => {
     vi.useFakeTimers();
     const f = port();
     vi.mocked(f.value.resolve).mockResolvedValue({ ...presentation, title: null });
-    const view = createDocumentReferenceNodeView('target', 'ref', f.value);
+    const view = createDocumentReferenceNodeView(wholeDocument, f.value, fromSource);
     document.body.append(view.dom);
     expect(view.dom.textContent).toBe('Document');
     await vi.advanceTimersByTimeAsync(0);
@@ -306,7 +311,7 @@ describe('document reference interaction', () => {
     registerMessageCatalogs(EDITOR_MESSAGE_CATALOG);
     const f = port();
     vi.mocked(f.value.resolve).mockResolvedValue({ ...presentation, title: null, status: 'deleted' });
-    const view = createDocumentReferenceNodeView('target', 'ref', f.value);
+    const view = createDocumentReferenceNodeView(wholeDocument, f.value, fromSource);
     document.body.append(view.dom);
     await vi.waitFor(() => expect(view.dom.textContent).toBe('文档已删除'));
     const store = useLocalizationStore();
@@ -327,7 +332,7 @@ describe('document reference interaction', () => {
     const f = port(),
       failure = new Error('IPC channel workspace:preview rejected: SQLITE_BUSY');
     vi.mocked(f.value.mountPreview).mockRejectedValue(failure);
-    const view = createDocumentReferenceNodeView('target', 'ref', f.value);
+    const view = createDocumentReferenceNodeView(wholeDocument, f.value, fromSource);
     document.body.append(view.dom);
     view.dom.dispatchEvent(new MouseEvent('mouseenter'));
     await vi.advanceTimersByTimeAsync(400);
@@ -347,7 +352,7 @@ describe('document reference interaction', () => {
           fail = reject;
         })
     );
-    const view = createDocumentReferenceNodeView('target', 'ref', f.value);
+    const view = createDocumentReferenceNodeView(wholeDocument, f.value, fromSource);
     document.body.append(view.dom);
     view.dom.dispatchEvent(new MouseEvent('mouseenter'));
     await vi.advanceTimersByTimeAsync(400);

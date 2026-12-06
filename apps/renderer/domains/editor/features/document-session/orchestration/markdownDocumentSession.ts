@@ -10,6 +10,7 @@ import { loadDocumentJsonAtomically } from '../../../services/editorDocumentStat
 import { bindDocumentSession, getDocumentSession, unbindDocumentSession, setDocumentSnapshot } from '../store/documentSessions';
 import type { MarkdownDocumentSession, MarkdownDocumentSessionPorts } from '../definitions/documentSession';
 import { DocumentOperationFailedError } from '../definitions/documentOperationFailedError';
+import { rememberReadingPosition } from './readingPosition';
 
 function isCurrent(editor: Editor, session: MarkdownDocumentSession): boolean {
   return !editor.isDestroyed && getDocumentSession(editor) === session;
@@ -143,6 +144,8 @@ export async function saveMarkdownDocumentSession(editor: Editor, documentId: st
 }
 
 export async function closeMarkdownDocumentSession(editor: Editor, documentId: string): Promise<void> {
+  // 先记下阅读位置：关闭时屏幕上还是这篇，回到这篇时据此恢复。
+  if (getDocumentSession(editor)?.documentId === documentId) rememberReadingPosition(editor, documentId);
   unbindDocumentSession(editor, documentId);
   await serializeEditorMutation(editor, async () => {
     if (!getDocumentSession(editor)) useRevisionStore(editor).clearAllRevisions();
