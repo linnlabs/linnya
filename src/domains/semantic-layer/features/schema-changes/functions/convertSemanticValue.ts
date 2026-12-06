@@ -1,3 +1,4 @@
+import { parseSemanticNumber } from './parseSemanticNumber';
 import { isSemanticCalendarDate, semanticInstantMillis } from '../../../functions/semanticCalendar';
 import { normalizeSemanticValue } from '../../../functions/normalizeSemanticValue';
 import {
@@ -111,9 +112,8 @@ export function convertSemanticValue(
     case 'text':
       return { kind: 'converted', value: raw };
     case 'number': {
-      const cleaned = text.replace(/[,，\s]/g, '');
-      const number = /^[-+]?(\d+(\.\d*)?|\.\d+)(e[-+]?\d+)?$/i.test(cleaned) ? Number(cleaned) : Number.NaN;
-      return Number.isFinite(number) ? { kind: 'converted', value: number } : { kind: 'failed' };
+      const number = parseSemanticNumber(text);
+      return number === undefined ? { kind: 'failed' } : { kind: 'converted', value: number };
     }
     case 'checkbox': {
       const word = text.toLowerCase();
