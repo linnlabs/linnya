@@ -5,10 +5,12 @@ import { JsonValueSchema, type JsonValue } from '@app/schemas';
 import { assertMarkdownDocument } from './assertMarkdownDocument';
 import { renderMarkdownMathematics } from './renderMarkdownMathematics';
 import { createMarkdownDocumentExtensions } from './createMarkdownDocumentExtensions';
+import { createIsolatedMarked } from './createIsolatedMarked';
 
 const extensions = createMarkdownDocumentExtensions();
 const schema = getSchema(extensions);
-const manager = new MarkdownManager({ extensions });
+// 本包的转换也不读写全局 marked：别处往全局单例登记的分词函数或改的选项不会悄悄改变正文解析。
+const manager = new MarkdownManager({ extensions, marked: createIsolatedMarked() });
 const domSerializer = DOMSerializer.fromSchema(schema);
 
 export function assertPortableMarkdownDocument(content: JsonValue): void { assertMarkdownDocument(content, schema); }

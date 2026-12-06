@@ -805,6 +805,9 @@ importers:
       katex:
         specifier: 0.18.10
         version: 0.18.10
+      marked:
+        specifier: 17.0.6
+        version: 17.0.6
 
   packages/parser-wasm: {}
 

@@ -65,3 +65,21 @@ it('an empty Markdown document can be projected, reopened in the editor and clea
   try { expect(serializeMarkdownDocument(editor.getJSON())).toBe(''); expect(parseMarkdownDocument(editor.getMarkdown())).toEqual(content); }
   finally { editor.destroy(); }
 });
+
+it('每个编辑器用自己的 Markdown 分词：建了又销毁的编辑器不在全局 marked 上留登记，扩展自带的语法照常解析和写回', async () => {
+  const { Editor } = await import('@tiptap/core');
+  const { marked } = await import('marked');
+  const { createMarkdownDocumentExtensions } = await import('../index');
+  // 下划线、下标、公式和任务列表都靠扩展自带的分词函数；注入的实例没接上它们时，这些会原样留成文字。
+  const source = '++强调++ ~下标~ $x^2$\n\n- [x] 完成';
+  const expected = parseMarkdownDocument(source);
+  for (let round = 0; round < 3; round += 1) {
+    const editor = new Editor({ extensions: createMarkdownDocumentExtensions(), content: source, contentType: 'markdown' });
+    try {
+      expect(editor.getJSON()).toEqual(expected);
+      expect(parseMarkdownDocument(editor.getMarkdown())).toEqual(expected);
+    } finally { editor.destroy(); }
+  }
+  // 原先每建一个编辑器，全局单例上就多一批分词函数，并经它们永久留住整个编辑器和它所在的界面。
+  expect(marked.defaults.extensions).toBeNull();
+});
