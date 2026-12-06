@@ -15,6 +15,8 @@
 - 后端 Markdown 文档领域：[Markdown domain](../../../../src/domains/markdown/README.md)
 - 文档打开、刷新、保存与并发：[document-session](./features/document-session/README.md)
 - Markdown PDF 内容投影：[document-export](./features/document-export/README.md)
+- 复制给外部应用的文字与“查看 Markdown 原文”：[external-markdown](./features/external-markdown/README.md)
+- 块菜单“抽成新笔记”：[note-extraction](./features/note-extraction/README.md)
 - Revision / Pending 性能链路：[Revision](./features/Revision/README.md)
 - Provider outbound 开发调试面：[ProviderOutboundDebug](./features/ProviderOutboundDebug/README.md)
 
@@ -293,6 +295,7 @@ const lowlight = getLowlight()
 - 小文档使用 `editor.chain().focus().setTextSelection(...).run()` 合并为一次 dispatch。
 - 当文档 `rootBlock >= 1500` 或运行时处于 RootBlock Shell 模式时跳过聚焦，只完成 editorReady 性能标记。
 - 设计原因：超长文档首开时，自动 focus 不是必要体验，却会在 ProseMirror / Tiptap 状态刚切换完成后制造额外 selection transaction。
+- 打开流程已经把视口和光标放到明确位置时（回到看过的文档恢复阅读位置、点小节引用跳到目标），调用 `keepPlacedSelectionOnInitialFocus(editor)` 标记编辑器；之后到期的首开聚焦只交还焦点，不挪光标、不滚动。用标记而不是取消定时器，是因为两者先后不固定：首开聚焦先到时照常放光标，随后的恢复或跳转会覆盖它。TS 调用方的类型来自同目录的 `initialFocusPolicy.d.ts`，新增导出要同步。
 
 #### 超长文档渲染性能方案
 

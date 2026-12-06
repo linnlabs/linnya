@@ -3,11 +3,14 @@ import type { BacklinksPanelState } from '../definitions/backlinksPanel';
 export function createBacklinksPanelState() {
   const state = shallowRef<BacklinksPanelState>({
     phase: 'loading',
-    documents: [],
     documentCount: 0,
-    referenceCount: 0,
-    nextOffset: null,
+    references: [],
+    mentions: [],
+    mentionPhrase: null,
+    mentionsTruncated: false,
     error: false,
+    linking: false,
+    linkNotice: null,
   });
   return {
     state,

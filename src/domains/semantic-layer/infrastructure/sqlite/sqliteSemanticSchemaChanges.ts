@@ -32,7 +32,7 @@ import {
   optionsForConversion,
   semanticValueText,
 } from '../../features/schema-changes/functions/convertSemanticValue';
-import { assertEditedValueCanRevert, translateSchemaChangeValue } from '../../features/schema-changes/functions/revertSemanticValue';
+import { assertEditedValueCanRevert, reconstructLegacySchemaChangeValue, translateSchemaChangeValue } from '../../features/schema-changes/functions/revertSemanticValue';
 import { createSemanticActorReader, recordSemanticObjectVersion, semanticObjectColumns } from './semanticObjectStorage';
 
 const SAMPLE_LIMIT = 5;
@@ -444,7 +444,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
           const row = readValues.get(item.kind, item.id);
           const current = row ? (JSON.parse(row.property_values) as Values)[property.id] : undefined;
           const expectedValue = item.after === undefined
-            ? translateSchemaChangeValue(undo.kind, item.before, reverted, property) : item.after ?? undefined;
+            ? reconstructLegacySchemaChangeValue(undo.kind, item.before, reverted, property) : item.after ?? undefined;
           if (JSON.stringify(current) !== JSON.stringify(expectedValue)) {
             if (current !== undefined) assertEditedValueCanRevert(property.name, item.id, current, revert(current));
             continue;

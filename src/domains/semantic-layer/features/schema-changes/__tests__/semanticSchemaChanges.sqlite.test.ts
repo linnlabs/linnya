@@ -210,6 +210,34 @@ describe('字段改名、删除、改类型、改选项', () => {
     expect(read('c').values).toEqual({ [year.id]: '  ' });
   });
 
+  it('数字预览与写入只接受分组明确且能保留精度的值，撤回恢复每项原文', () => {
+    const { db, layer, tag, set, read } = setup();
+    const amount = layer.defineProperty({ name: '数额', valueType: 'text' });
+    layer.defineTag({ name: '报价', fields: [{ propertyId: amount.id }] });
+    const cases: readonly [string, number | undefined][] = [
+      ['1,200', 1200], ['1,23', undefined], ['1 2', undefined], ['面议', undefined],
+      ['9007199254740992', undefined], ['9007199254740993', undefined], ['9007199254740991', 9007199254740991],
+      ['-12，345.60', -12345.6], ['1 234 567', 1234567], ['+.100e1', 1],
+      ['0.10000000000000001', undefined], ['1e-999', undefined], ['1,234 567', undefined],
+    ];
+    const insert = db.prepare("INSERT INTO workspace_nodes VALUES (?, 'p1', 'document', NULL)");
+    for (const [text] of cases) {
+      insert.run(text);
+      tag(text, '报价');
+      set(text, { 数额: text });
+    }
+    const preview = layer.previewPropertyType('数额', 'number');
+    expect(preview).toMatchObject({ total: 13, converted: 5, failed: 8, emptied: 0 });
+    for (const sample of preview.samples.failed) {
+      expect(cases).toContainEqual([sample.from, undefined]);
+      expect(sample.to).toBeNull();
+    }
+    const change = layer.changePropertyType('数额', 'number');
+    for (const [text, expected] of cases) expect(read(text).values[amount.id]).toBe(expected);
+    layer.undoChange(change.id);
+    for (const [text] of cases) expect(read(text).values[amount.id]).toBe(text);
+  });
+
   it('文字改单选按出现先后生成选项；超过上限报错', () => {
     const { layer, tag, set, read } = setup();
     const venue = layer.defineProperty({ name: '会议', valueType: 'text' });
@@ -363,6 +391,24 @@ describe('撤回与恢复按当前定义整理值', () => {
     set('a', { 状态: '完成' });
     layer.undoChange(options.id);
     expect(['a', 'b'].map(doc => read(doc).values[status.id])).toEqual([status.options[1].id, status.options[0].id]);
+  });
+
+  it('只有改前值的历史批次仍能撤回旧的数字转换，并保留后来手改的值', () => {
+    const { db, layer, tag, set, read } = setup();
+    const amount = layer.defineProperty({ name: '数额', valueType: 'text' });
+    layer.defineTag({ name: '报价', fields: [{ propertyId: amount.id }] });
+    for (const doc of ['a', 'b']) {
+      tag(doc, '报价');
+      set(doc, { 数额: '1,23' });
+    }
+    const change = layer.changePropertyType('数额', 'number');
+    // 早期差量没有 after，旧规则把两份原文都写成了 123，之后用户把第二份改为 99。
+    db.prepare(`UPDATE semantic_schema_changes SET undo_json = json_remove(undo_json,
+      '$.values[0].after', '$.values[1].after') WHERE id = ?`).run(change.id);
+    set('a', { 数额: 123 });
+    set('b', { 数额: 99 });
+    layer.undoChange(change.id);
+    expect([read('a').values[amount.id], read('b').values[amount.id]]).toEqual(['1,23', '99']);
   });
 
   it('撤回改类型时，改动之后写入的值按回退后的类型转换，转不了的清除', () => {

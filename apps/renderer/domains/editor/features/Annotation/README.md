@@ -14,6 +14,7 @@
 - Review 回流 transaction 标记为 `internal`：后端文档版本已经落库，Renderer 只合并新增批注，不再触发一次重复 autosave。
 - Workspace `document.updated(incremental)` 回流会从后端文档精确同步现有块的 Annotation attrs，因此 file-style 的编辑与删除会立即反映到已打开 Editor；同步 transaction 同样标记为 `internal`，并保留本地正文。
 - 禁止恢复 annotations 表、Annotation CRUD IPC 或另存一份 sidecar 数组，否则正文版本与批注会再次产生双真相。
+- 复制粘贴：复制给外部应用的文字不带批注；Linnya 内部粘贴原样带上，`remapPastedAnnotations` 给每条批注和回复换新编号，避免同一编号同时出现在两个块上。规则见 `features/external-markdown/README.md`。
 
 ## 1. 架构演进：从网格布局到独立浮动层
 

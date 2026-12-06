@@ -53,7 +53,7 @@ export interface CitationAtom {
   textRepresentation: string
 }
 
-export interface DocumentReferenceAtom { type: 'documentReference'; documentId: string; referenceId: string; textRepresentation: string }
+export interface DocumentReferenceAtom { type: 'documentReference'; documentId: string; referenceId: string; blockId?: string | null; textRepresentation: string }
 
 export type InlineAtom = InlineLatexAtom | CitationAtom | DocumentReferenceAtom
 

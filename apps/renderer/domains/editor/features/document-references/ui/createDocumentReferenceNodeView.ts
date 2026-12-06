@@ -3,18 +3,29 @@ import { DocumentIcon } from '@linnya/renderer-ui/icons';
 import type { DocumentReferencePresentation } from '@app/schemas';
 import { useLocalizationStore } from '@app/localization';
 import { documentReferenceGenericLabel, documentReferenceLabel } from '@linnya/markdown-document-core/references';
-import type { DocumentReferenceUiPort } from '../definitions/documentReferenceUi';
+import type { DocumentReferenceBlockState, DocumentReferenceUiPort } from '../definitions/documentReferenceUi';
 import type { RegisterEditorFocusPortal } from '@/domains/editor/shared/focus';
 import { createHoverPreviewSchedule } from '@shared/hover-preview';
 import { resolveCurrentEditorMessage } from '../../../functions/resolveCurrentEditorMessage';
 import { positionDocumentReferencePreview } from './positionDocumentReferencePreview';
 
+export interface DocumentReferenceNodeViewAttrs {
+  readonly documentId: string;
+  readonly referenceId: string;
+  /** 引用一节或一段时的目标根块；整篇引用为 null。 */
+  readonly blockId: string | null;
+}
+export interface DocumentReferenceNodeViewOptions {
+  readonly registerFocusPortal?: RegisterEditorFocusPortal;
+  /** 引用所在的文档；点小节引用跳走后据此给出“回到来源”。内嵌编辑器没有，返回 null。 */
+  readonly readSourceDocumentId: () => string | null;
+}
+
 /** DOM 仅展示与转发交互；身份和正文始终通过只读 port 解析。 */
 export function createDocumentReferenceNodeView(
-  documentId: string,
-  referenceId: string,
+  { documentId, referenceId, blockId }: DocumentReferenceNodeViewAttrs,
   port: DocumentReferenceUiPort,
-  registerFocusPortal?: RegisterEditorFocusPortal
+  { registerFocusPortal, readSourceDocumentId }: DocumentReferenceNodeViewOptions
 ) {
   const dom = document.createElement('span');
   dom.className = 'markdown-document-reference';
@@ -23,6 +34,7 @@ export function createDocumentReferenceNodeView(
   dom.setAttribute('role', 'link');
   dom.dataset.documentId = documentId;
   dom.dataset.referenceId = referenceId;
+  if (blockId) dom.dataset.blockId = blockId;
   const icon = document.createElement('span');
   icon.className = 'markdown-document-reference-icon';
   icon.dataset.documentReferenceIcon = '';
@@ -34,6 +46,7 @@ export function createDocumentReferenceNodeView(
   dom.append(icon, label);
   let iconType: string | null = null;
   let presentation: DocumentReferencePresentation | null = null;
+  let block: DocumentReferenceBlockState | null = null;
   let destroyed = false;
   let refreshGeneration = 0;
   let popup: HTMLElement | null = null;
@@ -68,16 +81,30 @@ export function createDocumentReferenceNodeView(
   }
   // 标签文字取自 markdown-document-core，与只读预览、画布卡片同一份，不在编辑器词条里另写一套；
   // 还没查到目标时先显示通用的“文档”。按当前界面语言显示，切换语言时重画。
+  // 引用一节时写成“文档 › 小节”；目标文档本身已删除或越界时只显示文档状态，块是否还在无从谈起。
   function paintLabel() {
     const locale = useLocalizationStore().currentLocale;
-    label.textContent = presentation ? documentReferenceLabel(presentation, locale) : documentReferenceGenericLabel(locale);
+    const documentLabel = presentation ? documentReferenceLabel(presentation, locale) : documentReferenceGenericLabel(locale);
+    const reachable = presentation?.status === 'available' || presentation?.status === 'plugin_unavailable';
+    const blockLabel = !reachable || !block
+      ? ''
+      : block.status === 'missing'
+        ? resolveCurrentEditorMessage('editor.documentReference.block.missing')
+        : block.label;
+    label.textContent = blockLabel ? `${documentLabel} › ${blockLabel}` : documentLabel;
     dom.setAttribute('aria-label', label.textContent);
+    if (reachable && block?.status === 'missing') dom.dataset.blockStatus = 'missing';
+    else delete dom.dataset.blockStatus;
   }
   async function refresh() {
     const generation = ++refreshGeneration;
-    const result = await port.resolve(documentId);
+    const [result, blockState] = await Promise.all([
+      port.resolve(documentId),
+      blockId ? port.resolveBlock(documentId, blockId) : null,
+    ]);
     if (destroyed || generation !== refreshGeneration) return null;
     presentation = result;
+    block = blockState;
     paintLabel();
     dom.dataset.status = result.status;
     // 与文件树同一类型图标；目标失效后不再声称类型，回到通用文档图标。
@@ -119,7 +146,7 @@ export function createDocumentReferenceNodeView(
     releaseFocus = registerFocusPortal?.(panel);
     try {
       // 浮层只管理定位与编辑焦点；首屏、全文、恢复和打开由共用预览拥有。
-      const dispose = await port.mountPreview(documentId, panel, active.signal, hover.ready);
+      const dispose = await port.mountPreview(documentId, blockId, panel, active.signal, hover.ready);
       if (destroyed || popup !== panel || active.signal.aborted) {
         dispose();
         return;
@@ -156,7 +183,7 @@ export function createDocumentReferenceNodeView(
       .then(info => {
         if (!info) return;
         if (info.status === 'plugin_unavailable') return hover.enter(true);
-        return port.open(info);
+        return port.open(info, { blockId, sourceDocumentId: readSourceDocumentId() });
       })
       .catch(port.report);
   };

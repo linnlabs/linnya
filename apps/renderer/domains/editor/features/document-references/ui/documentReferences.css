@@ -56,3 +56,96 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* 点小节引用跳过来后标出整节，各块的底色连成一个框。
+   外层撑满编辑区，宽窗口下正文只占中间一栏，所以底色画在伪元素上，宽度取正文栏加两侧 gutter。
+   块间距在外层的上内边距里，后续块从外层顶部画起，接住上一块；第一块从内层画起，标题上方的留白不算进来。
+   伪元素放在内容下面，需要块自己成为层叠上下文；高亮在点击或编辑时就撤掉，块内浮层受影响的时间很短。 */
+.root-block-outer.document-reference-target {
+  --document-reference-target-bg: var(--color-accent-bg);
+
+  isolation: isolate;
+}
+.root-block-outer.document-reference-target:not(.is-first)::before,
+.root-block-outer.document-reference-target.is-first > .root-block::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  background: var(--document-reference-target-bg);
+  pointer-events: none;
+}
+.root-block-outer.document-reference-target:not(.is-first)::before {
+  inset-block: 0;
+  inset-inline: 0;
+  width: min(100%, calc(var(--editor-content-max-width) + 2 * var(--editor-content-gutter)));
+  margin-inline: auto;
+}
+.root-block-outer.document-reference-target.is-first > .root-block::before {
+  inset-block: 0;
+  inset-inline: calc(-1 * var(--editor-content-gutter));
+  border-start-start-radius: var(--radius-md);
+  border-start-end-radius: var(--radius-md);
+}
+/* 块高常是小数像素，两块底色在交界处各自抗锯齿会露出一道浅缝；往下多画 1px 垫在下一块底色下面。 */
+.root-block-outer.document-reference-target:not(.is-first, .is-last)::before,
+.root-block-outer.document-reference-target.is-first:not(.is-last) > .root-block::before {
+  inset-block-end: -1px;
+}
+.root-block-outer.document-reference-target.is-last:not(.is-first)::before,
+.root-block-outer.document-reference-target.is-first.is-last > .root-block::before {
+  border-end-start-radius: var(--radius-md);
+  border-end-end-radius: var(--radius-md);
+}
+
+/* “回到来源”与修订工具栏同在文档视口底部居中；两者同时出现时按下面的偏移排在工具栏上方，不重叠，用状态层即可。 */
+.document-reference-return {
+  position: absolute;
+  left: 0;
+  bottom: max(24px, var(--document-pane-bottom-reserve, 0px));
+  z-index: var(--linnya-ui-layer-status);
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  pointer-events: none;
+}
+.document-surface__editor-viewport:has(.revision-global-toolbar) .document-reference-return {
+  bottom: calc(max(24px, var(--document-pane-bottom-reserve, 0px)) + 56px);
+}
+.document-reference-return__button {
+  display: inline-flex;
+  gap: var(--space-1-5);
+  align-items: center;
+  padding: var(--space-1-5) var(--space-3);
+  border: none;
+  border-radius: var(--radius-full);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  background-color: color-mix(in srgb, var(--color-bg-default) 92%, transparent);
+  box-shadow:
+    0 0 0 0.8px color-mix(in srgb, var(--color-text-primary) 6%, transparent),
+    0 8px 24px -2px color-mix(in srgb, var(--color-black) 10%, transparent);
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: color var(--duration-short) var(--ease-standard);
+}
+.document-reference-return__button:hover {
+  color: var(--color-text-primary);
+}
+.document-reference-return__button:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.document-reference-return__icon {
+  width: 14px;
+  height: 14px;
+}
+.document-reference-return-fade-enter-active,
+.document-reference-return-fade-leave-active {
+  transition: opacity var(--duration-long) var(--ease-enter), transform var(--duration-long) var(--ease-enter);
+}
+.document-reference-return-fade-enter-from,
+.document-reference-return-fade-leave-to {
+  opacity: 0;
+  transform: translate(0, 16px);
+}

@@ -10,11 +10,23 @@ import {
   getCurrentWorkspaceProjectId,
   showWorkspaceNotification,
 } from '@plugin/renderer/workspaceRuntime';
-import { mountDocumentPreview } from '@plugin/renderer/documentPreview';
-import { getWorkspaceNavigationPort } from '@plugin/renderer/workspaceNavigation';
+import { mountDocumentPreview, readDocumentPreview } from '@plugin/renderer/documentPreview';
+import {
+  readReferenceBlockLabel,
+  readReferenceOutline,
+  readWorkspaceReferenceRoots,
+  type ReferenceRootSummary,
+} from '@linnya/markdown-document-core/references';
 import { subscribeToWorkspaceMutation } from '@shared/ipc/workspaceMutationSubscription';
 import type { DocumentReferenceUiPort } from '../definitions/documentReferenceUi';
 import { resolveCurrentEditorMessage } from '../../../functions/resolveCurrentEditorMessage';
+import { openDocumentReferenceTarget } from '../orchestration/openDocumentReferenceTarget';
+
+/** 目标文档的根块结构：小节标签、范围和 @ 候选的小节都由它算出。 */
+interface DocumentStructure {
+  readonly title: string | null;
+  readonly roots: readonly ReferenceRootSummary[];
+}
 
 function projectId(): string {
   const id = getCurrentWorkspaceProjectId();
@@ -25,6 +37,8 @@ export function createDocumentReferenceUiPort(): DocumentReferenceUiPort {
   const presentations = new Map<string, DocumentReferencePresentation>();
   const pending = new Map<string, Promise<DocumentReferencePresentation>>();
   const listeners = new Map<string, Set<() => void>>();
+  // 按项目和文档缓存；目标正文一改就丢掉，下次按新结构重算（改标题、挪段落后标签与范围跟着变）。
+  const structures = new Map<string, Promise<DocumentStructure>>();
   let unsubscribe: (() => void) | undefined;
   let unsubscribeAvailability: (() => void) | undefined;
   const key = (id: string) => JSON.stringify([getCurrentWorkspaceProjectId(), id]);
@@ -32,10 +46,30 @@ export function createDocumentReferenceUiPort(): DocumentReferenceUiPort {
     for (const id of ids) {
       pending.delete(key(id));
       presentations.delete(key(id));
+      structures.delete(key(id));
       for (const callback of listeners.get(id) ?? []) callback();
     }
   }
-  function subscribe(documentId: string, listener: () => void) {
+  function readStructure(documentId: string): Promise<DocumentStructure> {
+    watchMutations();
+    const requestKey = key(documentId);
+    const cached = structures.get(requestKey);
+    if (cached) return cached;
+    const request = readDocumentPreview({ documentId, projectId: projectId(), widthPx: 640, pixelRatio: 1 }).then(preview => {
+      const detail = preview.content?.detail;
+      return {
+        title: preview.title,
+        roots: preview.status === 'ready' && detail?.format === 'workspace-markdown' ? readWorkspaceReferenceRoots(detail.document) : [],
+      };
+    });
+    structures.set(requestKey, request);
+    // 读失败不留在缓存里，下次重读。
+    request.catch(() => {
+      if (structures.get(requestKey) === request) structures.delete(requestKey);
+    });
+    return request;
+  }
+  function watchMutations() {
     if (!unsubscribe)
       unsubscribe = subscribeToWorkspaceMutation(event => {
         const affected =
@@ -57,8 +91,14 @@ export function createDocumentReferenceUiPort(): DocumentReferenceUiPort {
             event.nodeType === 'folder' &&
             (event.projectId === null || event.projectId === getCurrentWorkspaceProjectId())) ||
           event.type === 'project.deleted';
+        // 没有标签订阅、只为 @ 候选读过结构的文档同样要失效。
+        if (all) structures.clear();
+        else for (const id of affected) structures.delete(key(id));
         invalidate([...listeners.keys()].filter(id => all || affected.includes(id)));
       });
+  }
+  function subscribe(documentId: string, listener: () => void) {
+    watchMutations();
     if (!unsubscribeAvailability)
       unsubscribeAvailability = subscribeRendererPluginAvailability(changes => {
         const types = new Set(changes.flatMap(change => change.documentNodeTypes));
@@ -116,7 +156,16 @@ export function createDocumentReferenceUiPort(): DocumentReferenceUiPort {
       render(createVNode(getDocumentTypePresentationPort().readIcon(nodeType)), element);
       return () => render(null, element);
     },
-    mountPreview: (documentId, element, signal, onReady) =>
+    async resolveBlock(documentId, blockId) {
+      const structure = await readStructure(documentId);
+      const label = readReferenceBlockLabel(structure.roots, blockId, structure.title);
+      return label === null ? { status: 'missing' } : { status: 'found', label };
+    },
+    async readOutline(documentId) {
+      const structure = await readStructure(documentId);
+      return readReferenceOutline(structure.roots, structure.title);
+    },
+    mountPreview: (documentId, blockId, element, signal, onReady) =>
       mountDocumentPreview({
         documentId,
         element,
@@ -124,8 +173,9 @@ export function createDocumentReferenceUiPort(): DocumentReferenceUiPort {
         onReady,
         projectId: projectId(),
         mode: 'first-screen',
+        ...(blockId ? { blockId } : {}),
       }),
-    async open(presentation) {
+    async open(presentation, jump) {
       if (presentation.status !== 'available' || !presentation.nodeType) {
         showWorkspaceNotification(
           resolveCurrentEditorMessage(
@@ -139,11 +189,18 @@ export function createDocumentReferenceUiPort(): DocumentReferenceUiPort {
         );
         return;
       }
-      await getWorkspaceNavigationPort().openDocumentByNodeType({
-        documentId: presentation.documentId,
-        projectId: projectId(),
-        nodeType: presentation.nodeType,
-        displayName: presentation.title,
+      const project = projectId();
+      // 来源只在跳到某一节时需要：回到来源靠它切回去。
+      const source = jump.blockId && jump.sourceDocumentId
+        ? presentations.get(key(jump.sourceDocumentId)) ?? (await readDocumentReference({ projectId: project, documentId: jump.sourceDocumentId }))
+        : null;
+      await openDocumentReferenceTarget({
+        target: { ...presentation, nodeType: presentation.nodeType },
+        projectId: project,
+        blockId: jump.blockId,
+        source: source?.status === 'available' && source.nodeType && source.title
+          ? { documentId: source.documentId, projectId: project, title: source.title, nodeType: source.nodeType }
+          : null,
       });
     },
     dispose() {
@@ -154,6 +211,7 @@ export function createDocumentReferenceUiPort(): DocumentReferenceUiPort {
       listeners.clear();
       presentations.clear();
       pending.clear();
+      structures.clear();
     },
     report(error) {
       console.warn('[document-reference] interaction failed', error);

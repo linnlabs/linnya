@@ -24,10 +24,12 @@ export function admitReferenceMarkdown(input: { readonly sourceDocumentId: strin
     const previous = seen.find(binding => !used.has(binding.referenceId));
     const target = previous ? port.read(previous.targetDocumentId) : port.resolvePath(projectId, path);
     if (!target || target.deletedAt !== null || target.projectId !== projectId || target.nodeType === 'folder') throw new ReferenceMarkdownError('reference_path_not_found');
-    const binding = { referenceId: previous?.referenceId ?? allocateReferenceId(), targetDocumentId: target.id, path, label };
+    // 已读过的引用连同目标块一起还原；新写的链接只能引用整篇。
+    const blockId = previous?.blockId;
+    const binding: DocumentReferenceMarkdownBinding = { referenceId: previous?.referenceId ?? allocateReferenceId(), targetDocumentId: target.id, path, label, ...(blockId ? { blockId } : {}) };
     used.add(binding.referenceId); bindings.push(binding);
     const marks = commonReferenceMarks(nodes);
-    return { type: 'documentReference', attrs: { documentId: target.id, referenceId: binding.referenceId }, ...(marks.length ? { marks } : {}) };
+    return { type: 'documentReference', attrs: { documentId: target.id, referenceId: binding.referenceId, ...(blockId ? { blockId } : {}) }, ...(marks.length ? { marks } : {}) };
   }
   const content = transformWorkspaceReferenceLinks(input.content, resolve);
   assertReferenceMarkdownBindings(input.sourceDocumentId, bindings, port);
