@@ -99,7 +99,7 @@
   height: 14px;
 }
 .document-backlinks-context {
-  line-height: 1.6;
+  line-height: var(--line-height-normal);
   overflow-wrap: anywhere;
 }
 .document-backlinks-context.is-count {
@@ -107,8 +107,8 @@
 }
 /* 与正文里的引用同一种“淡墨”底；可能提及不是引用，只画虚下划线。 */
 .document-backlinks-context mark {
-  padding: 0 3px;
-  border-radius: 4px;
+  padding: 0 var(--space-0-5);
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, currentColor 8%, transparent);
   color: inherit;
 }

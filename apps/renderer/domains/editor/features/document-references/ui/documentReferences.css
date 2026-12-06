@@ -63,6 +63,7 @@
    伪元素放在内容下面，需要块自己成为层叠上下文；高亮在点击或编辑时就撤掉，块内浮层受影响的时间很短。 */
 .root-block-outer.document-reference-target {
   --document-reference-target-bg: var(--color-accent-bg);
+
   isolation: isolate;
 }
 .root-block-outer.document-reference-target:not(.is-first)::before,
@@ -96,12 +97,12 @@
   border-end-end-radius: var(--radius-md);
 }
 
-/* “回到来源”与修订工具栏同在文档视口底部居中；两者同时出现时叠在工具栏上方。 */
+/* “回到来源”与修订工具栏同在文档视口底部居中；两者同时出现时按下面的偏移排在工具栏上方，不重叠，用状态层即可。 */
 .document-reference-return {
   position: absolute;
   left: 0;
   bottom: max(24px, var(--document-pane-bottom-reserve, 0px));
-  z-index: 1200;
+  z-index: var(--linnya-ui-layer-status);
   display: flex;
   justify-content: center;
   width: 100%;
