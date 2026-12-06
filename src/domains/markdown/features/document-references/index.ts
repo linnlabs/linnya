@@ -3,3 +3,4 @@ export { projectMarkdownReferencePendings, buildMarkdownReferenceReadProjection,
 export type { MarkdownDocumentReferencesPort, MarkdownReferenceReadBaseline } from './definitions/markdownDocumentReferences';
 
 export { prepareRemainingReferenceRevision } from './functions/prepareRemainingReferenceRevision';
+export { readMarkdownBacklinkOccurrences, findMarkdownTextMentions, type MarkdownBacklinkOccurrence, type MarkdownTextMention } from './functions/readMarkdownBacklinkOccurrences';

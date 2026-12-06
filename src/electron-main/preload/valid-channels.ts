@@ -118,6 +118,8 @@ const WORKSPACE_CHANNELS = [
   'document-references:search',
   'document-references:resolve',
   'document-references:backlinks',
+  'document-references:occurrences',
+  'document-references:link-mention',
   'document-history:list',
   'document-history:restore',
   'workspace:ensure-default-project',

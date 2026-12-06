@@ -5,6 +5,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { createPinia, setActivePinia } from 'pinia';
 import { defineComponent } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NodeSelection } from '@tiptap/pm/state';
 import type { DocumentReferenceCandidate, DocumentReferencePresentation } from '@app/schemas';
 import { readReferenceBlockLabel, readReferenceOutline } from '@linnya/markdown-document-core/references';
 import { BaseBlock } from '../../../blocks/BaseBlock';
@@ -16,7 +17,7 @@ import type { DocumentReferenceUiPort } from '../definitions/documentReferenceUi
 import { readEditorReferenceRoots } from '../functions/readEditorReferenceRoots';
 import { copyDocumentBlockReference } from '../orchestration/copyDocumentBlockReference';
 import { createDocumentReferenceExtension } from '../orchestration/createDocumentReferenceExtension';
-import { openDocumentReferenceTarget } from '../orchestration/openDocumentReferenceTarget';
+import { openDocumentOccurrence, openDocumentReferenceTarget } from '../orchestration/openDocumentReferenceTarget';
 import { clearReferenceReturn, referenceReturnState } from '../store/referenceReturnStore';
 import { createDocumentReferenceNodeView } from '../ui/createDocumentReferenceNodeView';
 
@@ -316,6 +317,47 @@ describe('引用一节或一段', () => {
     await openDocumentReferenceTarget({ target: { ...interview, nodeType: 'document' }, projectId: 'project', blockId: 'bg', source: weekly });
     expect(target.view.dom.querySelector('.document-reference-target')).toBeNull();
     expect(host.notify).not.toHaveBeenCalled();
+    expect(referenceReturnState.current).toBeNull();
+  });
+
+  it('从“被引用”跳到来源里的那一处：只标出那一块，选中那个引用或第几处名字，底部回到列表所在的文档；那一块已不在时提示', async () => {
+    const source = createEditor([
+      { type: 'rootBlock', attrs: { id: 'w-1' }, content: [{ type: 'baseBlock', content: [
+        { type: 'text', text: '原话出处 ' },
+        { type: 'documentReference', attrs: { documentId: 'interview', referenceId: 'r-1' } },
+        { type: 'text', text: '，以访谈为准。' },
+      ] }] },
+      heading('w-h', 2, '风险'),
+      paragraph('w-2', '上次的供应商访谈纪要里说交期偏长，再翻一下供应商访谈纪要。'),
+    ], port(), 'weekly');
+    host.editor.value = source;
+    host.currentFile.value = 'weekly';
+    const opened = { documentId: 'weekly', title: '采购周报.md', nodeType: 'document' };
+    const returnTo = { documentId: 'interview', projectId: 'project', title: '供应商访谈纪要.md', nodeType: 'document' };
+    const marked = () => [...source.view.dom.querySelectorAll('.document-reference-target')].map(element => element.getAttribute('data-id'));
+
+    await openDocumentOccurrence({ projectId: 'project', document: opened, blockId: 'w-1', hit: { kind: 'reference', referenceId: 'r-1' }, returnTo });
+    expect(host.open).toHaveBeenCalledWith({ documentId: 'weekly', projectId: 'project', nodeType: 'document', displayName: '采购周报.md' });
+    expect(marked()).toEqual(['w-1']);
+    const selection = source.state.selection;
+    expect(selection instanceof NodeSelection ? selection.node.attrs.referenceId : null).toBe('r-1');
+    expect(referenceReturnState.current).toEqual({ targetDocumentId: 'weekly', source: returnTo });
+
+    // 同一段里写了两次名字，选中的是列表里那第二处。
+    await openDocumentOccurrence({ projectId: 'project', document: opened, blockId: 'w-2', hit: { kind: 'mention', phrase: '供应商访谈纪要', ordinal: 1 }, returnTo });
+    const { from, to } = source.state.selection;
+    expect(source.state.doc.textBetween(from, to)).toBe('供应商访谈纪要');
+    expect(source.state.doc.textBetween(source.state.selection.$from.start(), from)).toBe('上次的供应商访谈纪要里说交期偏长，再翻一下');
+    expect(marked()).toEqual(['w-2']);
+
+    // 来源里的标题块只标它自己，不像引用一节那样标到下一个标题前；待接受的引用没有可选中的节点，光标留在块首。
+    await openDocumentOccurrence({ projectId: 'project', document: opened, blockId: 'w-h', hit: null, returnTo });
+    expect(marked()).toEqual(['w-h']);
+    expect(source.state.selection.$from.node(1).attrs.id).toBe('w-h');
+
+    clearReferenceReturn();
+    await openDocumentOccurrence({ projectId: 'project', document: opened, blockId: 'gone', hit: null, returnTo });
+    expect(host.notify).toHaveBeenCalledWith('那一处已经改动，已打开文档', 'info');
     expect(referenceReturnState.current).toBeNull();
   });
 });

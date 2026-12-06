@@ -113,6 +113,13 @@ declare global {
       'document-references:backlinks': (
         request: import('@app/schemas').DocumentBacklinksRequest
       ) => Promise<unknown>;
+      'document-references:occurrences': (request: {
+        projectId: string;
+        documentId: string;
+      }) => Promise<unknown>;
+      'document-references:link-mention': (
+        request: import('@app/schemas').DocumentMentionLinkRequest
+      ) => Promise<unknown>;
       'document-references:resolve': (request: {
         projectId: string;
         documentId: string;

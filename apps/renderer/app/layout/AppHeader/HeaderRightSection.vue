@@ -330,6 +330,7 @@
       :document-id="backlinksPanelShown.documentId"
       :project-id="backlinksPanelShown.projectId"
       :read-icon="readDocumentTypeIcon"
+      :open-occurrence="openDocumentOccurrence"
       @close="showDocumentBacklinks = false"
       @after-leave="onBacklinksPanelAfterLeave"
     />
@@ -379,6 +380,7 @@ import type { DocumentActionMenuContext } from '@/app/plugins/types';
 import { useDocumentActionMenu, useDocumentTypeAvailabilityByActiveType } from '@/app/plugins/composables';
 import { DocumentBacklinksPanel, useBacklinksMessages } from '@/domains/document-references';
 import { readDocumentTypeIcon } from '@/app/plugins/documentTypePresentation';
+import { openDocumentOccurrence } from '@/domains/editor/features/document-references';
 import { DocumentHistoryPanel, useHistoryMessages } from '@/domains/document-history';
 import { getDocumentTypeByActiveType, getDocumentTypeByNodeType } from '@/app/plugins/registry';
 import type { DocumentActionMenuOptionValue } from '@/app/plugins/types';

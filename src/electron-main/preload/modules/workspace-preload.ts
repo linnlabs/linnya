@@ -45,6 +45,8 @@ export function buildWorkspacePreloadApi(ipcRenderer: IpcRenderer) {
     'document-references:deletion-preview': (request: { nodeIds: readonly string[] }): Promise<unknown> => ipcRenderer.invoke('document-references:deletion-preview', request),
     'document-references:search': (request: import('zod').input<typeof import('@app/schemas').DocumentReferenceSearchRequestSchema>): Promise<unknown> => ipcRenderer.invoke('document-references:search', request),
     'document-references:backlinks': (request: import('@app/schemas').DocumentBacklinksRequest): Promise<unknown> => ipcRenderer.invoke('document-references:backlinks', request),
+    'document-references:occurrences': (request: { projectId: string; documentId: string }): Promise<unknown> => ipcRenderer.invoke('document-references:occurrences', request),
+    'document-references:link-mention': (request: import('@app/schemas').DocumentMentionLinkRequest): Promise<unknown> => ipcRenderer.invoke('document-references:link-mention', request),
     'document-references:resolve': (request: { projectId: string; documentId: string }): Promise<unknown> => ipcRenderer.invoke('document-references:resolve', request),
     'document-preview:types': (): Promise<unknown> => ipcRenderer.invoke('document-preview:types'),
     'document-preview:read': (request: import('@app/schemas').DocumentPreviewRequest): Promise<unknown> => ipcRenderer.invoke('document-preview:read', request),

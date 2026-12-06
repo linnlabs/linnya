@@ -816,6 +816,7 @@ export type EditorMessageKey =
   | 'editor.documentReference.preview.failed'
   | 'editor.documentReference.block.missing'
   | 'editor.documentReference.notice.blockMissing'
+  | 'editor.documentReference.notice.occurrenceMissing'
   | 'editor.documentReference.notice.copied'
   | 'editor.documentReference.notice.copyFailed'
   | 'editor.documentReference.return'

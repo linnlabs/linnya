@@ -178,6 +178,21 @@ export function readReferenceOutline(allRoots: readonly ReferenceRootSummary[], 
     : []);
 }
 
+/**
+ * 根块所在的小节名：它自己是标题就是自己，否则是它前面最近的标题。“被引用”列表据此写出某处引用在来源的哪一节。
+ * 文档标题不算一节；在第一个标题之前、找不到块或标题没有文字时返回 null。
+ */
+export function readReferenceSectionTitle(allRoots: readonly ReferenceRootSummary[], blockId: string, documentTitle: string | null): string | null {
+  const absolute = allRoots.findIndex(root => root.id === blockId);
+  const { roots, offset } = contentRoots(allRoots, documentTitle);
+  for (let index = absolute - offset; index >= 0; index -= 1) {
+    if (roots[index].headingLevel === null) continue;
+    const title = roots[index].text.trim();
+    return title || null;
+  }
+  return null;
+}
+
 function paragraphStart(text: string): string {
   const compact = text.replace(/\s+/gu, ' ').trim();
   const characters = [...compact];

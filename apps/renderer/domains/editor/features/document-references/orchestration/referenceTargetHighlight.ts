@@ -35,11 +35,22 @@ export function createReferenceTargetHighlightPlugin(): Plugin<DecorationSet> {
   });
 }
 
+/**
+ * section：引用的范围（标题块是整节）；block：只标这一个根块，用于从“被引用”跳到来源里的那一处。
+ */
+export type ReferenceTargetScope = 'section' | 'block';
+
+function readScopeRange(roots: ReturnType<typeof readEditorReferenceRoots>, blockId: string, scope: ReferenceTargetScope) {
+  if (scope === 'section') return readReferenceBlockRange(roots, blockId);
+  const index = roots.findIndex(root => root.id === blockId);
+  return index < 0 ? null : { start: index, end: index + 1 };
+}
+
 /** 标出 blockId 覆盖的根块；块不在这篇里时返回 false。 */
-export function showReferenceTarget(editor: Editor, blockId: string): boolean {
+export function showReferenceTarget(editor: Editor, blockId: string, scope: ReferenceTargetScope = 'section'): boolean {
   const { doc } = editor.state;
   const roots = readEditorReferenceRoots(doc);
-  const range = readReferenceBlockRange(roots, blockId);
+  const range = readScopeRange(roots, blockId, scope);
   if (!range) return false;
   const first = roots[range.start].id, last = roots[range.end - 1].id;
   const covered = new Set(roots.slice(range.start, range.end).map(root => root.id));
