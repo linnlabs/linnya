@@ -2,7 +2,9 @@
 
 本包拥有标准 doc/paragraph 与正式 Workspace rootBlock Markdown 正文的纯 schema、转换和只读 DOM 投影，供 Host Editor、插件 Renderer 与后台渲染 Worker 共用。无 Vue、Pinia、Node 内置模块或 Host 状态；模块导入和 Markdown 转换不访问全局 document。
 
-`createMarkdownDocumentExtensions` 提供一份 Tiptap 内容定义，Renderer 可以传同名 NodeView 扩展替换表现；未知 JSON 节点、mark、attrs 由 `assertMarkdownDocument` 拒绝。`parseMarkdownDocument` / `serializeMarkdownDocument` 使用相同 schema 和 Markdown handlers。`createMarkdownDocumentFragment` 只使用调用方给出的 Document，生成的内容应放入 `.markdown-document-content`，并加载公开 `style.css`。
+`createMarkdownDocumentExtensions` 提供一份 Tiptap 内容定义，Renderer 可以传同名 NodeView 扩展替换表现；未知 JSON 节点、mark、attrs 由 `assertMarkdownDocument` 拒绝。`parseMarkdownDocument` / `serializeMarkdownDocument` 使用相同 schema 和 Markdown handlers。
+
+每个编辑器各调用一次 `createMarkdownDocumentExtensions`，不要让多个编辑器复用同一份扩展数组。返回的 Markdown 扩展带着这个编辑器自己的 marked 实例（`createIsolatedMarked`），本包模块级的转换也用自己的一份。原因：`@tiptap/markdown` 默认把每个编辑器的分词函数登记到全局 marked 单例上，并且从不注销，销毁的编辑器连同它所在的界面（例如关掉的画布）都回收不了，全局分词表也越来越长。上游问题与修复见 ueberdosis/tiptap#8316、#8772、PR #8317；上游合并后，扩展选项可以直接接受 `new Marked()`，届时删掉这层包装。`createMarkdownDocumentFragment` 只使用调用方给出的 Document，生成的内容应放入 `.markdown-document-content`，并加载公开 `style.css`。
 
 此包不拥有文档 ID/路径解析、引用权限、保存、修订、图片接管或模型调用。HTML 块默认显示源文，不执行嵌入内容；Host 如需 HTML 预览，应在自己的 NodeView 使用既有净化器。
 
@@ -20,7 +22,7 @@ Markdown 使用 `++下划线++`、`==高亮==`、`~下标~`、`^上标^`、`$行
 
 交互公式与只读 DOM 使用同一 KaTeX 信任、错误与 displayMode 配置，禁止 TeX 授予 HTML/链接权限。只读 fragment 会生成真实排版 DOM，调用方加载 `style.css` 即同时带上对应公式字体；不创建 Editor 或 NodeView。HTML 源文仍保持原有只读原文行为。
 
-Tiptap 固定为 3.31.3；mathematics 的 peer 仅接受 KaTeX 0.16～0.18，因此这里精确使用 0.18.10。0.18.11 曾误以补丁版本发布 breaking strict 行为且已被上游弃用，0.19 不在当前 peer 范围内；升级必须与 Tiptap peer 及交互/只读公式回归一起进行。依据：[Tiptap mathematics](https://tiptap.dev/docs/editor/extensions/nodes/mathematics)、[Markdown 扩展合同](https://tiptap.dev/docs/editor/markdown/guides/integrate-markdown-in-your-extension)、[KaTeX 0.19 说明](https://github.com/KaTeX/KaTeX/releases/tag/v0.19.0)。
+Tiptap 固定为 3.31.3；mathematics 的 peer 仅接受 KaTeX 0.16～0.18，因此这里精确使用 0.18.10。0.18.11 曾误以补丁版本发布 breaking strict 行为且已被上游弃用，0.19 不在当前 peer 范围内；升级必须与 Tiptap peer 及交互/只读公式回归一起进行。`marked` 精确固定为 `@tiptap/markdown` 实际解析到的版本（现为 17.0.6），扩展选项的类型来自同一份声明；升级 Tiptap 时一起核对。依据：[Tiptap mathematics](https://tiptap.dev/docs/editor/extensions/nodes/mathematics)、[Markdown 扩展合同](https://tiptap.dev/docs/editor/markdown/guides/integrate-markdown-in-your-extension)、[KaTeX 0.19 说明](https://github.com/KaTeX/KaTeX/releases/tag/v0.19.0)。
 
 受管 image 可以携带可选的 `assetId`（字符串或 null），与 src 分开。DOM 使用 `data-asset-id` 保存身份，Host 可据此将展示地址替换为已接纳图片字节；本包不查资产库、不推断 URL 身份或执行接管。Markdown 的图片源地址仍由调用方准备，写回时的受管身份绑定由 Host 负责。
 

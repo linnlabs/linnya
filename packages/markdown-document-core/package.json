@@ -43,6 +43,7 @@
     "@tiptap/pm": "3.31.3",
     "@tiptap/starter-kit": "3.31.3",
     "katex": "0.18.10",
+    "marked": "17.0.6",
     "echarts": "6.1.0",
     "@linnya/foundation": "workspace:*"
   },
