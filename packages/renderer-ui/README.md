@@ -28,7 +28,7 @@ deep import，或重新建立 Host 级通用组件杂物目录。完整消费示
 - `/tokens.css`：只包含公开/内部 token 与内置主题映射。
 - `/styles.css`：Host 唯一加载的完整 package 样式。
 
-`CommandBar` 是停靠在画布或文档顶部的命令条表面，由 Slides、Canvas 的顶部命令条和 Markdown 的悬浮格式条共用；位置与命令归调用方。`FloatingToolbar` 与 `ToolbarGroup` 由 Editor 选区／修订条和 Slides 对象属性共同消费。共享包拥有表面、分组、按钮、颜色标识与下拉动效；Editor 的选区保护与 Slides 的锚点、属性草稿和提交仍由各自 owner 负责。
+`CommandBar` 是停靠在画布或文档边上的命令条表面，由 Slides、Canvas 的顶部命令条、Canvas 右下角的缩放条与 Agent 审阅条和 Markdown 的悬浮格式条共用；位置与命令归调用方。`FloatingToolbar` 与 `ToolbarGroup` 由 Editor 选区／修订条和 Slides 对象属性共同消费。共享包拥有表面、分组、按钮、颜色标识与下拉动效；Editor 的选区保护与 Slides 的锚点、属性草稿和提交仍由各自 owner 负责。
 
 `package.json` 显式列举全部入口。未列出的 `src/**`、组件文件和内部 CSS 都不是 API。
 
@@ -365,6 +365,7 @@ Host（`apps/renderer/**`）与官方插件（`packages/plugins/*/src/renderer/*
   6. `linnya-reuse/no-toolbar-menu-chevron`：禁止在 `ToolbarButton` / `ToolbarColorButton` 里写静态 `direction="down"` 的 `ChevronIcon` 拼下拉，改用 `ToolbarMenuButton`。左右箭头（上一个 / 下一个）、按展开状态切换方向的折叠开关，以及带输入框的组合框的展开按钮（按钮标 `aria-haspopup="listbox"`，如 Slides 字号）不受影响。编辑器与 Slides 的工具条已全部换用 `ToolbarMenuButton`；剩下 `EditorCommandBar` 的“收起命令条”按钮 1 处（向下箭头表示收到底部，规则分不出来）留在 `eslint-suppressions.json`。
   7. `linnya-reuse/no-custom-menu-transition`：禁止给菜单和下拉面板自己写 `<Transition>`（里面有 `CustomSelect`、`DropdownPanel`、`role="menu"`/`listbox` 或 `DROPDOWN_SURFACE_CLASSES`），改用 `ToolbarMenuButton` 或 `DropdownTransition`（存量 0）。
   8. `linnya-reuse/no-manual-popup-position`（脚本）与 `linnya-reuse/no-manual-popup-position-in-template`（模板）：禁止手写 `position: fixed` 的样式对象或 `style.position = 'fixed'` 摆放浮层，改用 `useAnchoredPosition`。与第 2 条同一组豁免（存量 0）。
+- **命令条表面不复制**：Stylelint 的 `declaration-property-value-disallowed-list`（error）禁止 Host 与插件样式引用 `--shadow-command-bar`。工具条用 `CommandBar` + `ToolbarGroup`，叠在条上的面板用 `--shadow-floating-panel`。规则配置与唯一的按文件豁免（Markdown 命令条收起胶囊，与命令条之间有变形动画）写在仓库根的 `stylelint.config.cjs`。
 - **插件样式覆盖**：`pnpm run lint:style` 的 Stylelint 检查同时覆盖 `apps/renderer/**/*.{css,vue}` 与 `packages/plugins/*/src/renderer/**/*.{css,vue}`，与 `guard:renderer-style-scale` 保持同一插件范围。
 - **只读候选清单诊断**：原生 `button` / `input`（排除 `type="file"` 与 `type="hidden"`） / `textarea`、静态 ARIA 角色、`Teleport`、视口尺寸读取、全局按键/指针监听、内联 `<svg>` 与新增 `@keyframes` 通过只读命令 `pnpm run diagnostic:reuse-candidates <baseRev> <headRev>` 统计全仓及新增 `.vue` 成对采用度与改动文件净增候选，不在补齐无视觉可交互热区出口前粗暴阻断合法原生用法。
 

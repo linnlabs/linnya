@@ -1,4 +1,5 @@
-/* 底栏小地图（CanvasMinimap）。缩略用 canvas 绘制，颜色从这里的变量读取，随主题变化。 */
+/* 底栏小地图（CanvasMinimap）。缩略用 canvas 绘制，颜色从这里的变量读取，随主题变化。
+   它是叠在缩放条上方的面板，与审阅条上方的审阅面板同一种浮层表面；命令条的表面只属于 renderer-ui CommandBar，这里不复制。 */
 .canvas-minimap {
   --canvas-minimap-card: color-mix(in srgb, var(--color-text-tertiary) 55%, transparent);
   --canvas-minimap-section: color-mix(in srgb, var(--color-text-tertiary) 16%, transparent);
@@ -7,9 +8,9 @@
   flex-direction: column;
   gap: var(--space-1);
   padding: var(--space-1);
-  border-radius: calc(var(--radius-lg) + var(--space-0-5));
-  background: var(--color-bg-default);
-  box-shadow: var(--shadow-command-bar);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow-floating-panel);
   pointer-events: auto;
 }
 .canvas-minimap-header {
