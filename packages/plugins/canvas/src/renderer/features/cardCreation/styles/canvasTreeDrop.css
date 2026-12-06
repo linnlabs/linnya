@@ -13,14 +13,14 @@
   font-size: var(--font-size-sm);
   pointer-events: none;
 }
-/* 拖文件夹时跟着指针的说明：浏览器同时显示“不能放”的光标。 */
+/* 拖文件夹时跟着指针的说明：浏览器同时显示“不能放”的光标。表面与画布底部的状态提示相同（浮层底色与阴影）。 */
 .canvas-drop-refusal {
   position: absolute;
   z-index: 7;
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-md);
-  background: var(--color-bg-default);
-  box-shadow: var(--shadow-command-bar);
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow-floating-panel);
   color: var(--color-text-primary);
   font-size: var(--font-size-sm);
   white-space: nowrap;

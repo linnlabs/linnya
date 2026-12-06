@@ -21,6 +21,14 @@ module.exports = {
         'scale-unlimited/declaration-strict-value': null,
       },
     },
+    {
+      // Markdown 命令条收起后的胶囊与命令条之间有变形动画，两种形态的底色和阴影必须是同一份，才不会在过渡中跳一下；
+      // 胶囊是 IconButton 不是 CommandBar，所以只这一个文件按文件豁免下面的命令条阴影规则。
+      files: ['apps/renderer/domains/editor/styles/components/EditorCommandBar.css'],
+      rules: {
+        'declaration-property-value-disallowed-list': null,
+      },
+    },
   ],
   rules: {
     'alpha-value-notation': null,
@@ -61,6 +69,17 @@ module.exports = {
         severity: 'error',
         message:
           '不要在 html/body/:root 上使用 :has()：任何节点增删都会触发整页相关样式重算；改用根元素上的类名或属性',
+      },
+    ],
+    // 命令条表面（底色、圆角、--shadow-command-bar）只归 renderer-ui CommandBar 所有（该包不在 lint:style 范围内）。
+    // 业务样式抄一份表面，看起来一样、测试也测不出，共享组件一改就会掉队；画布右下角缩放条与审阅条曾这样漏掉。
+    // 工具条用 CommandBar，叠在条上的面板用 --shadow-floating-panel。
+    'declaration-property-value-disallowed-list': [
+      { '/.+/': ['/--shadow-command-bar/'] },
+      {
+        severity: 'error',
+        message:
+          '业务样式不要引用 --shadow-command-bar：工具条请用 @linnya/renderer-ui 的 CommandBar，叠在条上的面板用 --shadow-floating-panel',
       },
     ],
     'scale-unlimited/declaration-strict-value': [
