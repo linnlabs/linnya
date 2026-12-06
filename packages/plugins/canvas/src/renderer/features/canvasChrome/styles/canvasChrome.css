@@ -12,18 +12,6 @@
   container-type: inline-size;
   pointer-events: none;
 }
-/* 顶部命令条用 renderer-ui CommandBar；右下角缩放与 Agent 审阅条沿用同一表面与 --shadow-command-bar。 */
-.canvas-zoom-controls,
-.canvas-agent-review-bar {
-  display: flex;
-  align-items: center;
-  padding: var(--space-1);
-  border-radius: calc(var(--radius-lg) + var(--space-0-5));
-  background: var(--color-bg-default);
-  box-shadow: var(--shadow-command-bar);
-  color: var(--color-text-primary);
-  white-space: nowrap;
-}
 .canvas-command-bar {
   pointer-events: auto;
 }
@@ -43,17 +31,11 @@
   font-size: var(--font-size-footnote);
   white-space: nowrap;
 }
-/* 右下角缩放的组织与 Slides 底栏缩放一致（− 百分比 +），位于底部停靠区最下方。 */
+/* 右下角缩放的组织与 Slides 底栏缩放一致（− 百分比 +），位于底部停靠区最下方。
+   顶部命令条、右下角缩放条与 Agent 审阅条都是 renderer-ui CommandBar，表面、间距与分组分隔线只有那一个 owner，这里只管位置。 */
 .canvas-zoom-controls {
   flex-shrink: 0;
   align-self: flex-end;
-  gap: var(--space-0-5);
-}
-.canvas-zoom-divider {
-  width: 1px;
-  height: 16px;
-  margin-inline: var(--space-0-5);
-  background: var(--color-border-light);
 }
 /* 百分比按钮显示等宽数字，宽度固定在“400%”所需，比例变化时控件不跳动。 */
 .canvas-zoom-menu .canvas-zoom-value {
