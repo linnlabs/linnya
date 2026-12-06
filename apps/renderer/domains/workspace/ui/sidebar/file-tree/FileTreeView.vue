@@ -43,8 +43,9 @@
             <MoreIcon direction="horizontal" />
           </IconButton>
           <Teleport to="body">
-            <transition name="workspace-file-tree-menu-fade">
-              <div 
+            <!-- 菜单表面挂载时自己播入场，外层只补共享退场；原点按实际落点取角。 -->
+            <DropdownTransition leave-only>
+              <div
                 v-if="showMoreMenu"
                 ref="moreDropdownRef"
                 class="file-tree-menu-wrapper file-tree-more-menu-wrapper"
@@ -68,14 +69,15 @@
                   @close="showMoreMenu = false"
                 />
               </div>
-            </transition>
+            </DropdownTransition>
           </Teleport>
         </div>
       </div>
     </div>
 
     <Teleport to="body">
-      <transition name="workspace-file-tree-menu-fade">
+      <!-- 菜单表面挂载时自己播入场，外层只补共享退场；原点按实际落点取角。 -->
+      <DropdownTransition leave-only>
         <div
           v-if="showCreateMenu"
           ref="createDropdownRef"
@@ -96,7 +98,7 @@
             @close="showCreateMenu = false"
           />
         </div>
-      </transition>
+      </DropdownTransition>
     </Teleport>
 
     <div class="tree-scroll-container">
@@ -175,7 +177,7 @@ import { IconButton } from '@linnya/renderer-ui';
 import { FolderAddIcon } from '@linnya/renderer-ui/icons';
 import { DocumentAddIcon } from '@linnya/renderer-ui/icons';
 import { MoreIcon } from '@linnya/renderer-ui/icons';
-import { CustomSelect, useAnchoredPosition } from '@linnya/renderer-ui';
+import { CustomSelect, DropdownTransition, useAnchoredPosition } from '@linnya/renderer-ui';
 import { ChevronIcon, LinnyaIcon } from '@linnya/renderer-ui/icons';
 import BatchExportMarkdownModal from '../../../features/import-export/ui/export/BatchExportMarkdownModal.vue';
 import { batchExportProjectAsMarkdown } from '../../../features/import-export/services/batchExportService';
@@ -228,7 +230,6 @@ const { style: createDropdownStyle } = useAnchoredPosition({
   anchor: newFileButtonRef,
   floating: createDropdownRef,
   open: showCreateMenu,
-  placement: { gap: 4 },
 });
 
 const documentCreateActions = useLocalizedCreatableDocumentTypes();
@@ -261,7 +262,6 @@ const { style: moreDropdownStyle } = useAnchoredPosition({
   anchor: moreButtonRef,
   floating: moreDropdownRef,
   open: showMoreMenu,
-  placement: { gap: 4 },
 });
 
 // 更多菜单选项

@@ -1,343 +1,302 @@
 <template>
-  <BaseDropdown
-    ref="dropdown"
-    :manual-mode="true"
-    :is-open="openPopover !== null"
-    :external-content-ref="fontMenu"
-    class="slides-element-property-controls"
-    @close="close()"
+  <FloatingToolbar
+    ref="toolbar"
+    :show="true"
+    :position="position ?? { top: 0, left: 0 }"
+    class="slides-element-property-toolbar"
+    :style="{ visibility: position ? 'visible' : 'hidden', maxWidth: `${anchor.viewport.width - 16}px` }"
+    role="group"
+    :aria-label="message('slides.elementProperties.label')"
+    @pointerdown.stop
+    @mousedown="preserveCanvasFocus"
+    @keydown="handleToolbarKeydown"
   >
-    <template #trigger>
-      <FloatingToolbar
-        ref="toolbar"
-        :show="true"
-        :position="position ?? { top: 0, left: 0 }"
-        class="slides-element-property-toolbar"
-        :style="{ visibility: position ? 'visible' : 'hidden', maxWidth: `${anchor.viewport.width - 16}px` }"
-        role="group"
-        :aria-label="message('slides.elementProperties.label')"
-        @pointerdown.stop
-        @mousedown="preserveCanvasFocus"
-        @keydown="handleToolbarKeydown"
+    <ToolbarGroup v-if="ai">
+      <ToolbarButton
+        class="slides-element-property-toolbar__ai"
+        data-property="ai"
+        :label="message('slides.elementProperties.askAi')"
+        @click="emit('ai')"
       >
-        <ToolbarGroup v-if="ai">
-          <ToolbarButton
-            class="slides-element-property-toolbar__ai"
-            data-property="ai"
-            :label="message('slides.elementProperties.askAi')"
-            @click="emit('ai')"
-          >
-            <LinnyaIcon class="slides-element-property-toolbar__icon" />
-            <span>AI</span>
-          </ToolbarButton>
-        </ToolbarGroup>
-        <span
-          v-if="limitationMessage && !multiple"
-          role="note"
-        >{{ message(limitationMessage) }}</span>
-        <template v-if="multiple">
-          <ToolbarGroup>
-            <span class="slides-element-property-toolbar__count">{{ message('slides.elementProperties.selectionCount', { count: selectionCount ?? 1 }) }}</span>
-          </ToolbarGroup>
-          <ToolbarGroup v-if="!readonly && arrangeable">
-            <ToolbarButton
-              v-for="item in SELECTION_ALIGNMENTS"
-              :key="item.action"
-              :data-arrange="item.action"
-              :label="message(`slides.elementProperties.arrange.${item.action}`)"
-              :disabled="busy"
-              @click="emit('arrange', item.action)"
-            >
-              <AlignObjectsIcon
-                :alignment="item.action"
-                class="slides-element-property-toolbar__icon"
-              />
-            </ToolbarButton>
-          </ToolbarGroup>
-          <ToolbarGroup v-if="!readonly && arrangeable">
-            <ToolbarButton
-              v-for="item in SELECTION_DISTRIBUTIONS"
-              :key="item.action"
-              :data-arrange="item.action"
-              :label="message(`slides.elementProperties.arrange.${item.action}`)"
-              :disabled="busy || (selectionCount ?? 1) < 3"
-              @click="emit('arrange', item.action)"
-            >
-              <DistributeIcon
-                :direction="item.direction"
-                class="slides-element-property-toolbar__icon"
-              />
-            </ToolbarButton>
-          </ToolbarGroup>
-        </template>
-        <ToolbarGroup v-if="canEditTextStyle">
-          <div class="slides-element-property-toolbar__font">
-            <CustomNumberInput
-              v-model="fontSize"
-              variant="panel"
-              :input-width="60"
-              input-class="slides-element-property-toolbar__font-input"
-              :aria-label="message('slides.elementProperties.fontSize')"
-              :title="`${message('slides.elementProperties.fontSize')} (${SLIDES_MANUAL_FONT_SIZE_PT.min}–${SLIDES_MANUAL_FONT_SIZE_PT.max} pt)`"
-              :min="SLIDES_MANUAL_FONT_SIZE_PT.min"
-              :max="SLIDES_MANUAL_FONT_SIZE_PT.max"
-              step="any"
-              :placeholder="textStyle?.fontSizePt === null ? message('slides.elementProperties.mixed') : undefined"
-              :disabled="busy"
-              @change="commitNumber('fontSize')"
-              @keydown.enter.prevent="commitNumber('fontSize')"
-              @keydown.alt.down.stop.prevent="toggle('fontSize', $event)"
-              @keydown.esc.stop.prevent="cancelNumber('fontSize', $event); close()"
-            />
-            <ToolbarButton
-              class="slides-element-property-toolbar__font-trigger"
-              data-property="fontSize"
-              :label="message('slides.elementProperties.fontSize')"
-              :active="openPopover === 'fontSize'"
-              :aria-expanded="openPopover === 'fontSize'"
-              aria-haspopup="listbox"
-              :disabled="busy"
-              @click="toggle('fontSize', $event)"
-              @keydown.down.stop.prevent="toggle('fontSize', $event)"
-            >
-              <ChevronIcon
-                direction="down"
-                class="slides-element-property-toolbar__font-chevron"
-              />
-            </ToolbarButton>
-          </div>
-          <ToolbarButton
-            v-for="style in emphasisStyles"
-            :key="style.field"
-            :data-property="style.field"
-            :label="message(style.label)"
-            :active="textStyle?.[style.field] === true"
-            :aria-pressed="textStyle?.[style.field] === null ? 'mixed' : textStyle?.[style.field] === true"
-            :disabled="busy"
-            @click="submitTextStyle({ [style.field]: textStyle?.[style.field] !== true })"
-          >
-            <component
-              :is="style.icon"
-              class="slides-element-property-toolbar__icon"
-            />
-          </ToolbarButton>
-          <ToolbarButton
-            v-if="!textSelection"
-            data-property="alignment"
-            :label="message('slides.elementProperties.alignment')"
-            :active="openPopover === 'alignment'"
-            :aria-expanded="openPopover === 'alignment'"
-            aria-haspopup="menu"
-            :disabled="busy"
-            @click="toggle('alignment', $event)"
-          >
-            <TextAlignIcon
-              class="slides-element-property-toolbar__icon"
-              :alignment="currentTextAlign"
-            />
-            <ChevronIcon
-              direction="down"
-              class="slides-element-property-toolbar__caret"
-            />
-          </ToolbarButton>
-          <ToolbarColorButton
-            kind="text"
-            data-property="text"
-            :label="message('slides.elementProperties.textColor')"
-            :color="currentTextColor ?? 'transparent'"
-            :expanded="openPopover === 'text'"
-            :aria-controls="popoverId"
-            :disabled="busy"
-            @click="toggle('text', $event)"
-          />
-        </ToolbarGroup>
-        <ToolbarGroup v-if="canEditFill || canEditSize">
-          <ToolbarColorButton
-            v-if="canEditFill"
-            kind="background"
-            data-property="fill"
-            :label="message('slides.elementProperties.fillColor')"
-            :color="currentFillColor ?? 'transparent'"
-            :expanded="openPopover === 'fill'"
-            :aria-controls="popoverId"
-            :disabled="busy"
-            @click="toggle('fill', $event)"
-          />
-          <ToolbarButton
-            v-if="canEditSize"
-            type="button"
-            data-property="size"
-            :aria-label="message('slides.elementProperties.size')"
-            :label="message('slides.elementProperties.size')"
-            :aria-expanded="openPopover === 'size'"
-            :active="openPopover === 'size'"
-            :aria-controls="popoverId"
-            :disabled="busy"
-            @click="toggle('size', $event)"
-          >
-            <ResizeIcon class="slides-element-property-toolbar__icon" />
-          </ToolbarButton>
-        </ToolbarGroup>
-        <slot
-          v-if="!multiple && !readonly"
-          name="object"
-        />
-        <ToolbarGroup v-if="!readonly && (showArrange || !multiple)">
-          <ToolbarButton
-            v-if="showArrange"
-            data-property="arrange"
-            :label="message('slides.elementProperties.arrange')"
-            :active="openPopover === 'arrange'"
-            :aria-expanded="openPopover === 'arrange'"
-            aria-haspopup="menu"
-            :disabled="busy"
-            @click="toggle('arrange', $event)"
-          >
-            <ArrangeIcon class="slides-element-property-toolbar__icon" />
-          </ToolbarButton>
-          <ToolbarButton
-            data-property="more"
-            :label="message('slides.elementProperties.more')"
-            :active="openPopover === 'more'"
-            :aria-expanded="openPopover === 'more'"
-            aria-haspopup="menu"
-            :disabled="busy"
-            @click="toggle('more', $event)"
-          >
-            <MoreIcon
-              direction="horizontal"
-              class="slides-element-property-toolbar__icon"
-            />
-          </ToolbarButton>
-        </ToolbarGroup>
-        <ToolbarGroup v-if="canDelete">
-          <ToolbarButton
-            type="button"
-            data-property="delete"
-            class="slides-element-property-toolbar__delete"
-            :label="message(target.targetKind === 'frame' ? 'slides.elementProperties.deleteFrame' : 'slides.elementProperties.deleteElement')"
-            :disabled="busy"
-            @click="emit('delete-selected')"
-          >
-            <DeleteIcon class="slides-element-property-toolbar__icon" />
-          </ToolbarButton>
-        </ToolbarGroup>
-      </FloatingToolbar>
-    </template>
-    <template #content>
-      <!-- manual 子菜单以 fixed 原位渲染；舞台的 contain/overflow 会让它错位并被裁切，因此列表整包移到 body。 -->
-      <Teleport to="body">
-        <div
-          v-if="openPopover !== null && LIST_POPOVERS.has(openPopover) && position !== null"
-          ref="fontMenu"
-          :class="openPopover === 'fontSize' ? 'slides-element-font-menu' : 'slides-element-property-menu-host'"
-          :style="menuStyle"
-          @pointerdown.stop
-          @keydown.stop
-          @keydown.esc.stop.prevent="close(true)"
+        <LinnyaIcon class="slides-element-property-toolbar__icon" />
+        <span>AI</span>
+      </ToolbarButton>
+    </ToolbarGroup>
+    <span
+      v-if="limitationMessage && !multiple"
+      role="note"
+    >{{ message(limitationMessage) }}</span>
+    <template v-if="multiple">
+      <ToolbarGroup>
+        <span class="slides-element-property-toolbar__count">{{ message('slides.elementProperties.selectionCount', { count: selectionCount ?? 1 }) }}</span>
+      </ToolbarGroup>
+      <ToolbarGroup v-if="!readonly && arrangeable">
+        <ToolbarButton
+          v-for="item in SELECTION_ALIGNMENTS"
+          :key="item.action"
+          :data-arrange="item.action"
+          :label="message(`slides.elementProperties.arrange.${item.action}`)"
+          :disabled="busy"
+          @click="emit('arrange', item.action)"
         >
-          <!-- 整个工具条都属于内部点击，避免旧列表关闭刚打开的相邻属性；焦点归还由外层 BaseDropdown 负责。 -->
-          <CustomSelect
-            v-if="openPopover === 'fontSize'"
-            :model-value="textStyle?.fontSizePt ?? undefined"
-            :options="ELEMENT_FONT_SIZE_OPTIONS"
-            manual-mode
-            :external-trigger-ref="toolbar?.element ?? null"
-            :trigger-aria-label="message('slides.elementProperties.fontSize')"
-            :options-motion-direction="popoverDirection"
-            :options-max-height="`${Math.min(240, popoverPosition?.maxHeight ?? anchor.viewport.height - 16)}px`"
-            :class-names="{ options: 'slides-element-font-menu__options' }"
-            @update:model-value="selectFontSize"
-            @close="close()"
+          <AlignObjectsIcon
+            :alignment="item.action"
+            class="slides-element-property-toolbar__icon"
           />
-          <CustomSelect
-            v-else
-            :model-value="openPopover === 'alignment' ? `text-align:${currentTextAlign}` : null"
-            :options="menuOptions"
-            manual-mode
-            :parent-is-open="true"
-            semantic-role="menu"
-            :external-trigger-ref="toolbar?.element ?? null"
-            :trigger-aria-label="menuLabel"
-            :options-motion-direction="popoverDirection"
-            min-width="160px"
-            :options-max-height="popoverPosition ? `${popoverPosition.maxHeight}px` : undefined"
-            :class-names="{ options: 'slides-element-property-menu' }"
-            @update:model-value="selectMenuItem"
-            @close="close()"
+        </ToolbarButton>
+      </ToolbarGroup>
+      <ToolbarGroup v-if="!readonly && arrangeable">
+        <ToolbarButton
+          v-for="item in SELECTION_DISTRIBUTIONS"
+          :key="item.action"
+          :data-arrange="item.action"
+          :label="message(`slides.elementProperties.arrange.${item.action}`)"
+          :disabled="busy || (selectionCount ?? 1) < 3"
+          @click="emit('arrange', item.action)"
+        >
+          <DistributeIcon
+            :direction="item.direction"
+            class="slides-element-property-toolbar__icon"
           />
-        </div>
-      </Teleport>
-      <DropdownPanel
-        :id="popoverId"
-        ref="popover"
-        :show="openPopover !== null && !LIST_POPOVERS.has(openPopover) && position !== null"
-        :direction="popoverDirection"
-        class="slides-element-property-popover"
-        :style="popoverStyle"
-        role="group"
-        tabindex="-1"
-        :aria-label="message(openPopover === 'size' ? 'slides.elementProperties.size' : openPopover === 'text' ? 'slides.elementProperties.textColor' : 'slides.elementProperties.fillColor')"
+        </ToolbarButton>
+      </ToolbarGroup>
+    </template>
+    <!-- 下拉都用共享的 ToolbarMenuButton：离按钮 8px、按实际落点从对应角长出、带箭头的会转，与 Markdown 和画布一致。
+         菜单移到 body，文字编辑会话靠按钮的 aria-controls 认出它们属于工具条。 -->
+    <ToolbarGroup v-if="canEditTextStyle">
+      <!-- 字号是可输入的组合框，不是下拉按钮：输入框与箭头共用一个外框，列表对齐整个框，定位和动效仍用共享件。 -->
+      <div
+        ref="fontGroup"
+        class="slides-element-property-toolbar__font"
+      >
+        <CustomNumberInput
+          v-model="fontSize"
+          variant="panel"
+          :input-width="60"
+          input-class="slides-element-property-toolbar__font-input"
+          :aria-label="message('slides.elementProperties.fontSize')"
+          :title="`${message('slides.elementProperties.fontSize')} (${SLIDES_MANUAL_FONT_SIZE_PT.min}–${SLIDES_MANUAL_FONT_SIZE_PT.max} pt)`"
+          :min="SLIDES_MANUAL_FONT_SIZE_PT.min"
+          :max="SLIDES_MANUAL_FONT_SIZE_PT.max"
+          step="any"
+          :placeholder="textStyle?.fontSizePt === null ? message('slides.elementProperties.mixed') : undefined"
+          :disabled="busy"
+          @change="commitNumber('fontSize')"
+          @keydown.enter.prevent="commitNumber('fontSize')"
+          @keydown.alt.down.stop.prevent="toggleFontMenu"
+          @keydown.esc.stop.prevent="cancelNumber('fontSize', $event); closeFontMenu(false)"
+        />
+        <ToolbarButton
+          ref="fontTrigger"
+          class="slides-element-property-toolbar__font-trigger"
+          data-property="fontSize"
+          :label="message('slides.elementProperties.fontSize')"
+          :active="fontMenuOpen"
+          :aria-expanded="fontMenuOpen"
+          :aria-controls="fontMenuOpen ? fontMenuId : undefined"
+          aria-haspopup="listbox"
+          :disabled="busy"
+          @click="toggleFontMenu"
+          @keydown.down.stop.prevent="toggleFontMenu"
+        >
+          <ChevronIcon
+            direction="down"
+            class="slides-element-property-toolbar__font-chevron"
+          />
+        </ToolbarButton>
+      </div>
+      <ToolbarButton
+        v-for="style in emphasisStyles"
+        :key="style.field"
+        :data-property="style.field"
+        :label="message(style.label)"
+        :active="textStyle?.[style.field] === true"
+        :aria-pressed="textStyle?.[style.field] === null ? 'mixed' : textStyle?.[style.field] === true"
+        :disabled="busy"
+        @click="submitTextStyle({ [style.field]: textStyle?.[style.field] !== true })"
+      >
+        <component
+          :is="style.icon"
+          class="slides-element-property-toolbar__icon"
+        />
+      </ToolbarButton>
+      <ToolbarMenuButton
+        v-if="!textSelection"
+        data-property="alignment"
+        :label="message('slides.elementProperties.alignment')"
+        :options="alignmentOptions"
+        :model-value="`text-align:${currentTextAlign}`"
+        :disabled="busy"
+        @select="selectMenuItem"
+      >
+        <TextAlignIcon
+          class="slides-element-property-toolbar__icon"
+          :alignment="currentTextAlign"
+        />
+      </ToolbarMenuButton>
+      <ToolbarMenuButton
+        data-property="text"
+        :label="message('slides.elementProperties.textColor')"
+        :disabled="busy"
+      >
+        <ToolbarColorSymbol
+          kind="text"
+          :color="currentTextColor ?? 'transparent'"
+        />
+        <template #panel="{ close }">
+          <ElementColorControl
+            class="slides-element-property-popover"
+            :color="currentTextColor"
+            kind="text"
+            :label="message('slides.elementProperties.textColor')"
+            :disabled="busy"
+            @select="submitTextColor($event); close()"
+          />
+        </template>
+      </ToolbarMenuButton>
+    </ToolbarGroup>
+    <ToolbarGroup v-if="canEditFill || canEditSize">
+      <ToolbarMenuButton
+        v-if="canEditFill"
+        data-property="fill"
+        :label="message('slides.elementProperties.fillColor')"
+        :disabled="busy"
+      >
+        <ToolbarColorSymbol
+          kind="background"
+          :color="currentFillColor ?? 'transparent'"
+        />
+        <template #panel="{ close }">
+          <ElementColorControl
+            class="slides-element-property-popover"
+            :color="currentFillColor"
+            kind="fill"
+            :label="message('slides.elementProperties.fillColor')"
+            :disabled="busy"
+            @select="submitFillColor($event); close()"
+          />
+        </template>
+      </ToolbarMenuButton>
+      <ToolbarMenuButton
+        v-if="canEditSize"
+        data-property="size"
+        :label="message('slides.elementProperties.size')"
+        :arrow="false"
+        :disabled="busy"
+      >
+        <ResizeIcon class="slides-element-property-toolbar__icon" />
+        <template #panel="{ close }">
+          <div class="slides-element-property-popover">
+            <label class="slides-element-property-popover__field">
+              <span>{{ message('slides.elementProperties.width') }}</span>
+              <CustomNumberInput
+                v-model="width"
+                variant="panel"
+                :input-width="72"
+                min="0.05"
+                step="0.05"
+                :disabled="busy"
+                @change="commitNumber('width')"
+                @keydown.enter.prevent="commitNumber('width')"
+                @keydown.esc.stop.prevent="cancelNumber('width', $event); close()"
+              />
+            </label>
+            <label class="slides-element-property-popover__field">
+              <span>{{ message('slides.elementProperties.height') }}</span>
+              <CustomNumberInput
+                v-model="height"
+                variant="panel"
+                :input-width="72"
+                min="0.05"
+                step="0.05"
+                :disabled="busy"
+                @change="commitNumber('height')"
+                @keydown.enter.prevent="commitNumber('height')"
+                @keydown.esc.stop.prevent="cancelNumber('height', $event); close()"
+              />
+            </label>
+            <span class="slides-element-property-popover__hint">{{ message('slides.elementProperties.sizeHint') }}</span>
+          </div>
+        </template>
+      </ToolbarMenuButton>
+    </ToolbarGroup>
+    <slot
+      v-if="!multiple && !readonly"
+      name="object"
+    />
+    <ToolbarGroup v-if="!readonly && (showArrange || !multiple)">
+      <ToolbarMenuButton
+        v-if="showArrange"
+        data-property="arrange"
+        :label="message('slides.elementProperties.arrange')"
+        :options="arrangeOptions"
+        :arrow="false"
+        :disabled="busy"
+        @select="selectMenuItem"
+      >
+        <ArrangeIcon class="slides-element-property-toolbar__icon" />
+      </ToolbarMenuButton>
+      <ToolbarMenuButton
+        data-property="more"
+        :label="message('slides.elementProperties.more')"
+        :options="moreOptions"
+        :arrow="false"
+        :disabled="busy"
+        @select="selectMenuItem"
+      >
+        <MoreIcon
+          direction="horizontal"
+          class="slides-element-property-toolbar__icon"
+        />
+      </ToolbarMenuButton>
+    </ToolbarGroup>
+    <ToolbarGroup v-if="canDelete">
+      <ToolbarButton
+        type="button"
+        data-property="delete"
+        class="slides-element-property-toolbar__delete"
+        :label="message(target.targetKind === 'frame' ? 'slides.elementProperties.deleteFrame' : 'slides.elementProperties.deleteElement')"
+        :disabled="busy"
+        @click="emit('delete-selected')"
+      >
+        <DeleteIcon class="slides-element-property-toolbar__icon" />
+      </ToolbarButton>
+    </ToolbarGroup>
+  </FloatingToolbar>
+  <!-- 字号列表移到 body：舞台的 contain/overflow 会让留在里面的 fixed 列表错位并被裁切。关闭时外层播共享退场。 -->
+  <Teleport to="body">
+    <DropdownTransition leave-only>
+      <div
+        v-if="fontMenuOpen"
+        :id="fontMenuId"
+        ref="fontMenu"
+        class="slides-element-font-menu"
+        :style="fontMenuStyle"
         @pointerdown.stop
         @keydown.stop
-        @keydown.esc.stop.prevent="dismissPopover"
+        @keydown.esc.stop.prevent="closeFontMenu(true)"
       >
-        <ElementColorControl
-          v-if="openPopover === 'text' || openPopover === 'fill'"
-          ref="colorControl"
-          :key="openPopover"
-          :color="openPopover === 'text' ? currentTextColor : currentFillColor"
-          :kind="openPopover"
-          :label="message(openPopover === 'text' ? 'slides.elementProperties.textColor' : 'slides.elementProperties.fillColor')"
-          :disabled="busy"
-          :overlay-host="colorOverlay"
-          :menu-element="popover?.element ?? null"
-          :menu-position="popoverPosition"
-          @select="selectColor"
+        <CustomSelect
+          :model-value="textStyle?.fontSizePt ?? undefined"
+          :options="ELEMENT_FONT_SIZE_OPTIONS"
+          manual-mode
+          :external-trigger-ref="fontGroup"
+          :trigger-aria-label="message('slides.elementProperties.fontSize')"
+          options-max-height="240px"
+          :class-names="{ options: 'slides-element-font-menu__options' }"
+          @update:model-value="selectFontSize"
+          @close="closeFontMenu(false)"
         />
-        <template v-else>
-          <label class="slides-element-property-popover__field">
-            <span>{{ message('slides.elementProperties.width') }}</span>
-            <CustomNumberInput
-              v-model="width"
-              variant="panel"
-              :input-width="72"
-              min="0.05"
-              step="0.05"
-              :disabled="busy"
-              @change="commitNumber('width')"
-              @keydown.enter.prevent="commitNumber('width')"
-              @keydown.esc.stop.prevent="cancelNumber('width', $event); close(true)"
-            />
-          </label>
-          <label class="slides-element-property-popover__field">
-            <span>{{ message('slides.elementProperties.height') }}</span>
-            <CustomNumberInput
-              v-model="height"
-              variant="panel"
-              :input-width="72"
-              min="0.05"
-              step="0.05"
-              :disabled="busy"
-              @change="commitNumber('height')"
-              @keydown.enter.prevent="commitNumber('height')"
-              @keydown.esc.stop.prevent="cancelNumber('height', $event); close(true)"
-            />
-          </label>
-          <span class="slides-element-property-popover__hint">{{ message('slides.elementProperties.sizeHint') }}</span>
-        </template>
-      </DropdownPanel>
-      <div
-        ref="colorOverlay"
-        class="slides-element-color-overlay"
-      />
-    </template>
-  </BaseDropdown>
+      </div>
+    </DropdownTransition>
+  </Teleport>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, toRef, useId, type CSSProperties } from 'vue';
-import { BaseDropdown, CustomSelect, DropdownPanel, type DropdownActions, CustomNumberInput, FloatingToolbar, ToolbarGroup, ToolbarButton, ToolbarColorButton } from '@linnya/renderer-ui';
+import { computed, ref, toRef, useId, watch } from 'vue';
+import {
+  CustomNumberInput, CustomSelect, DropdownTransition, FloatingToolbar, ToolbarButton, ToolbarColorSymbol, ToolbarGroup, ToolbarMenuButton, useAnchoredPosition,
+} from '@linnya/renderer-ui';
 import {
   AlignObjectsIcon, ArrangeIcon, BoldIcon, ChevronIcon, DeleteIcon, DistributeIcon, ItalicIcon, LinnyaIcon, MoreIcon, ResizeIcon,
   TextAlignIcon, UnderlineIcon,
@@ -381,21 +340,24 @@ const SELECTION_ALIGNMENTS = [
 const SELECTION_DISTRIBUTIONS = [
   { action: 'distributeX', direction: 'horizontal' }, { action: 'distributeY', direction: 'vertical' },
 ] as const;
-const LIST_POPOVERS: ReadonlySet<string> = new Set(['fontSize', 'alignment', 'arrange', 'more']);
 const { elementPropertyMessage: message } = useElementPropertyLocalization();
 const toolbar = ref<InstanceType<typeof FloatingToolbar> | null>(null);
-const dropdown = ref<DropdownActions | null>(null);
-const popover = ref<InstanceType<typeof DropdownPanel> | null>(null);
+const toolbarElement = computed(() => toolbar.value?.element ?? null);
+const fontGroup = ref<HTMLDivElement | null>(null);
 const fontMenu = ref<HTMLDivElement | null>(null);
-const colorOverlay = ref<HTMLDivElement | null>(null);
-const colorControl = ref<InstanceType<typeof ElementColorControl> | null>(null);
-const popoverId = useId();
-const { position, popoverPosition, menuPosition, openPopover, toggle, close, handleToolbarKeydown } = useElementPropertyToolbar({
+const fontMenuOpen = ref(false);
+const fontMenuId = useId();
+const { position, handleToolbarKeydown } = useElementPropertyToolbar({
   deleteSelected: () => emit('delete-selected'),
-  dropdown,
   anchor: toRef(props, 'anchor'),
-  toolbarElement: computed(() => toolbar.value?.element ?? null), popoverElement: computed(() => fontMenu.value ?? popover.value?.element ?? null),
-  auxiliaryElement: colorOverlay,
+  toolbarElement,
+});
+// 与工具条下拉同一条规则：离触发框 8px、左边对齐，下方放不下翻到上方；入场变量随定位一起写上。
+const { style: fontMenuStyle } = useAnchoredPosition({
+  anchor: fontGroup,
+  floating: fontMenu,
+  open: fontMenuOpen,
+  placement: { side: 'bottom', align: 'start', gap: 8 },
 });
 const { textStyle, fontSize, width, height, commitNumber, cancelNumber, submitTextColor, submitFillColor, submitTextStyle } = useElementPropertyFields({
   textSelection: toRef(props, 'textSelection'), submitTextSelection: patch => emit('text-style', patch),
@@ -414,13 +376,10 @@ const canEditTextStyle = computed(() => !props.readonly && !multiple.value && (p
 const canEditFill = computed(() => !props.readonly && !multiple.value && props.textSelection === undefined && props.target.capabilities.includes('set_fill_color'));
 const canEditSize = computed(() => !props.readonly && !multiple.value && props.textSelection === undefined && props.target.capabilities.includes('set_visual_size'));
 const showArrange = computed(() => props.textSelection === undefined && !multiple.value && props.arrangeable === true);
-const menuOptions = computed(() => openPopover.value === 'alignment' ? textAlignmentMenu(message)
-  : openPopover.value === 'arrange' ? arrangeMenu(message, props.layer ?? null)
-    : moreMenu(message, props.canCopy === true));
-const menuLabel = computed(() => message(openPopover.value === 'alignment' ? 'slides.elementProperties.alignment'
-  : openPopover.value === 'arrange' ? 'slides.elementProperties.arrange' : 'slides.elementProperties.more'));
+const alignmentOptions = computed(() => textAlignmentMenu(message));
+const arrangeOptions = computed(() => arrangeMenu(message, props.layer ?? null));
+const moreOptions = computed(() => moreMenu(message, props.canCopy === true));
 function selectMenuItem(value: ElementPropertyMenuValue): void {
-  close(true);
   if (value === 'copy') { emit('copy'); return; }
   if (value === 'duplicate') { emit('duplicate'); return; }
   const [kind, detail] = value.split(':');
@@ -434,31 +393,18 @@ function isArrangement(value: string | undefined): value is ElementArrangement {
 const canDelete = computed(() => !props.readonly && props.textSelection === undefined && props.target.capabilities.includes('delete'));
 const currentTextColor = computed(() => textStyle.value?.color ?? null);
 const currentFillColor = computed(() => props.target.fill?.kind === 'solid' ? props.target.fill.color : null);
-const popoverDirection = computed(() => popoverPosition.value && position.value && popoverPosition.value.top < position.value.top ? 'up' : 'down');
-const popoverStyle = computed<CSSProperties>(() => ({
-  left: `${popoverPosition.value?.left ?? 0}px`, top: `${popoverPosition.value?.top ?? 0}px`,
-  visibility: popoverPosition.value ? 'visible' : 'hidden',
-  maxWidth: `${props.anchor.viewport.width - 16}px`, maxHeight: `${popoverPosition.value?.maxHeight ?? props.anchor.viewport.height - 16}px`,
-}));
-const menuStyle = computed<CSSProperties>(() => ({
-  ...popoverStyle.value,
-  left: `${menuPosition.value?.left ?? 0}px`, top: `${menuPosition.value?.top ?? 0}px`,
-  visibility: menuPosition.value ? 'visible' : 'hidden',
-}));
-function selectColor(color: string): void {
-  if (openPopover.value === 'text') submitTextColor(color);
-  else if (openPopover.value === 'fill') submitFillColor(color);
-  close(true);
+function toggleFontMenu(): void {
+  fontMenuOpen.value = !fontMenuOpen.value;
+}
+function closeFontMenu(returnFocus: boolean): void {
+  fontMenuOpen.value = false;
+  if (returnFocus) fontGroup.value?.querySelector<HTMLButtonElement>('[data-property="fontSize"]')?.focus({ preventScroll: true });
 }
 function selectFontSize(value: number): void {
   fontSize.value = value;
   commitNumber('fontSize');
-  close(true);
+  closeFontMenu(true);
 }
-function dismissPopover(): void {
-  // 悬停展开不搬走主面板焦点，但 Escape 仍须先关闭最内层草稿。
-  if (!colorControl.value?.dismissCustom()) close(true);
-}
-/** 列表菜单已移到 body；文字编辑会话据此把菜单内的指针与焦点视为工具条内部。 */
-defineExpose({ menuElement: fontMenu });
+// 选区移出可见区域时浮条隐藏，挂在它上面的字号列表一起收起。
+watch(position, value => { if (!value) closeFontMenu(false); });
 </script>

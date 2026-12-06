@@ -10,6 +10,6 @@ export function compareVisualVectorPixels(input: { reference: VisualImage; actua
     const facts = readVisualPixelRegion({ ...input, rect: vector.rect, dpr: input.layout.dpr,
       foreground: vector.paint.color, background: vector.paint.background, projectAlpha: qualified });
     return { id: vector.id, geometryKind: vector.geometryKind, qualified, ...facts,
-      failures: [...(qualified ? [] : ['unqualified_document_vector']), ...visualPixelRegionFailures(facts, VISUAL_TEXT_LIMITS.graphemeResidualRatio)] };
+      failures: [...(qualified ? [] : ['unqualified_document_vector']), ...visualPixelRegionFailures(facts, VISUAL_TEXT_LIMITS.graphemeResidualRatio, VISUAL_TEXT_LIMITS.centroidPhysicalPx)] };
   });
 }

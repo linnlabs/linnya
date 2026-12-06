@@ -51,3 +51,59 @@ it('反转同一连线保留稳定ID和端点身份，定位查询不产生提�
   expect(f.commands).toEqual([[{ op: 'update', id: edge.id, baseRevision: edge.revision, patch: { from: edge.to, to: edge.from } }]]);
   await f.dispose();
 });
+
+it('从外置加号拖出连线在类方法kernel与源按钮卸载后仍稳定预览并落线到目标卡片', async () => {
+  const { CanvasTextCardSchema, createCanvasPlainTextDocument } = await import('@plugin/canvas/shared');
+  const meta = { schemaVersion: 1, revision: 1, order: 'a0', locked: false, color: 'white' as const, createdBy: { kind: 'user' as const, conversationId: null, runId: null }, updatedBy: { kind: 'user' as const, conversationId: null, runId: null }, createdAt: 0, updatedAt: 0 };
+  const cardA = CanvasTextCardSchema.parse({ ...meta, id: 'c1', type: 'text', x: 100, y: 100, width: 200, height: 100, parentId: null, data: { contentVersion: 1, content: createCanvasPlainTextDocument('A') } });
+  const cardB = CanvasTextCardSchema.parse({ ...meta, id: 'c2', type: 'text', x: 450, y: 100, width: 200, height: 100, parentId: null, data: { contentVersion: 1, content: createCanvasPlainTextDocument('B') } });
+  const commands: (readonly CanvasCommand[])[] = [];
+  const port: CanvasDocumentPort = {
+    editing: vi.fn(async () => {}),
+    commit: vi.fn(async input => {
+      commands.push(input.operations);
+      return { documentId: 'doc', requestId: input.requestId, sequence: 1, refs: {}, results: input.operations.map((_, index) => ({ index, status: 'applied', id: null, reason: null })) };
+    }),
+    read: async () => ({ documentId: 'doc', schemaVersion: 1, sequence: 0, elements: [cardA, cardB] }),
+    changes: vi.fn(),
+    undo: vi.fn(),
+    close: async () => {},
+    subscribe: () => () => {},
+  };
+  const session = createCanvasDocumentSession(port);
+  await session.open('doc');
+  // 真实 PixiCanvasKernel.screenToWorld 是依赖 this.camera 的类方法；不能解绑后调用。
+  class BoundKernel implements CanvasConnectionKernel {
+    readonly canvas = document.createElement('canvas');
+    private readonly camera = { x: 0, y: 0, zoom: 1 };
+    screenToWorld(point: { readonly x: number; readonly y: number }) {
+      return { x: (point.x - this.camera.x) / this.camera.zoom, y: (point.y - this.camera.y) / this.camera.zoom };
+    }
+    hitTest(point: { readonly x: number; readonly y: number }) {
+      return [cardA, cardB].find(c => point.x >= c.x && point.x <= c.x + c.width && point.y >= c.y && point.y <= c.y + c.height) ?? null;
+    }
+    visibleCards() { return [cardA, cardB]; }
+    readCamera() { return { ...this.camera }; }
+    readEdgeGeometry() { return null; }
+    setHoveredCard = vi.fn();
+    setSelectedEdge = vi.fn();
+  }
+  const kernel = new BoundKernel(), createText = vi.fn(async () => {}), report = vi.fn();
+  const connection = createCanvasConnectionEditing(session, kernel, { finishText: async () => true, createText, clearCards: vi.fn(), report });
+  const btn = document.createElement('button');
+  btn.setPointerCapture = vi.fn(); btn.releasePointerCapture = vi.fn(); btn.hasPointerCapture = () => false;
+  document.body.append(btn);
+  const pointer = (type: string, x: number, y: number) => { const e = new MouseEvent(type, { button: 0, clientX: x, clientY: y, bubbles: true }); Object.defineProperty(e, 'pointerId', { value: 7 }); return e; };
+  btn.addEventListener('pointerdown', event => connection.start({ kind: 'create', event, from: { kind: 'card', cardId: cardA.id, side: 'right' }, origin: { x: 308, y: 150 } }));
+  btn.dispatchEvent(pointer('pointerdown', 308, 150));
+  // 模拟未选中卡片拖离时源按钮被卸载：window 监听必须接管后续 move/up。
+  btn.remove();
+  window.dispatchEvent(pointer('pointermove', 480, 150));
+  expect(connection.state.preview.value).toMatchObject({ snapped: true, targetSide: 'left', to: { x: 450, y: 150 } });
+  window.dispatchEvent(pointer('pointerup', 480, 150));
+  await vi.waitFor(() => expect(commands).toHaveLength(1));
+  expect(commands[0]).toEqual([expect.objectContaining({ op: 'connect', from: { kind: 'card', cardId: cardA.id, side: 'auto' }, to: { kind: 'card', cardId: cardB.id, side: 'auto' } })]);
+  expect(report).not.toHaveBeenCalled();
+  connection.dispose();
+  await session.close();
+});

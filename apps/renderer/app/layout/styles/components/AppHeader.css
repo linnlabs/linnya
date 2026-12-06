@@ -297,25 +297,6 @@
   z-index: var(--linnya-ui-layer-popover);
 }
 
-.app-header-menu-fade-enter-active {
-  transform-origin: top right;
-  transition: var(--popup-transition-enter);
-}
-
-.app-header-menu-fade-leave-active {
-  transform-origin: top right;
-  transition: var(--popup-transition-leave);
-}
-
-.app-header-menu-fade-enter-from {
-  opacity: 0;
-  transform: var(--popup-enter-down);
-}
-
-.app-header-menu-fade-leave-to {
-  opacity: 0;
-  transform: var(--popup-leave);
-}
 
 .app-header-right .windows-controls {
   position: absolute;
@@ -567,4 +548,23 @@
 .document-tab-strip__menu {
   position: fixed;
   z-index: var(--linnya-ui-layer-popover);
+}
+
+/* 开发录制按钮（只在开发态出现）。组件里不写 style 块，样式统一放在这里；
+   带上 .app-header 前缀，优先级与原先组件内带作用域的写法相同，悬停时仍压过图标按钮自己的悬停色。 */
+.app-header .development-recording-button {
+  -webkit-app-region: no-drag;
+}
+
+.app-header .development-recording-button[data-recording-state='recording'],
+.app-header .development-recording-button[data-recording-state='recording']:hover,
+.app-header .development-recording-button[data-recording-state='failed'] {
+  color: var(--color-error-text);
+}
+
+/* 实心与空心即使没有颜色也能区分；不播放动画，避免指示器持续产生采集帧。 */
+.app-header
+  .development-recording-button[data-recording-state='recording']
+  [data-icon='progress-circle'] {
+  fill: currentColor;
 }

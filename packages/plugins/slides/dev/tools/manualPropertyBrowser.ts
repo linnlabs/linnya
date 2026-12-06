@@ -86,18 +86,28 @@ export function mountManualPropertySmoke() {
   app.mount(host);
   const stage = Konva.stages.find(candidate => !before.has(candidate));
   if (!stage) throw new Error('Property smoke stage missing');
+  // 属性菜单移到了 body，关闭的菜单播退场时还留在 DOM 里（inert）：只找还能交互的那一个。
+  function live(selector: string): Element | null {
+    return Array.from(document.querySelectorAll(selector)).find(element => !element.closest('[inert]')) ?? null;
+  }
   function button(selector: string): HTMLButtonElement {
-    const element = host.querySelector(selector);
+    const element = live(selector);
     if (!(element instanceof HTMLButtonElement)) throw new Error(`Missing button ${selector}`);
     return element;
   }
-  async function click(selector: string): Promise<void> { button(selector).click(); await nextTick(); }
+  // 与真实点击一样先按下：共享菜单只认打开后开始的按压来判断“点到了外面”。
+  async function click(selector: string): Promise<void> {
+    const target = button(selector);
+    target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    target.click();
+    await nextTick();
+  }
   async function open(kind: 'fill' | 'size'): Promise<void> {
-    const selector = `[data-property="${kind}"]`;
+    const selector = `[data-property="${kind}"] > button`;
     if (button(selector).getAttribute('aria-expanded') !== 'true') await click(selector);
   }
   async function input(selector: string, value: string, commit = false): Promise<void> {
-    const element = host.querySelector(selector);
+    const element = live(selector);
     if (!(element instanceof HTMLInputElement)) throw new Error(`Missing input ${selector}`);
     element.value = value;
     element.dispatchEvent(new Event('input', { bubbles: true }));
@@ -139,31 +149,31 @@ export function mountManualPropertySmoke() {
     },
     async openPalette() { await open('fill'); },
     controlPoint(selector: string) {
-      const element = host.querySelector<HTMLElement>(selector);
-      if (!element || getComputedStyle(element).visibility === 'hidden') throw new Error(`Missing visible color control ${selector}`);
+      const element = live(selector);
+      if (!(element instanceof HTMLElement) || getComputedStyle(element).visibility === 'hidden') throw new Error(`Missing visible color control ${selector}`);
       const rect = element.getBoundingClientRect();
       return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
     },
     prepareInput(selector: string) {
-      const element = host.querySelector(selector);
+      const element = live(selector);
       assert(element instanceof HTMLInputElement && document.activeElement === element, 'Color input did not receive native focus');
       if (element instanceof HTMLInputElement) element.select();
     },
     assertSubmenu(open: boolean, focus?: 'palette' | 'submenu' | 'row') {
-      const panel = host.querySelector<HTMLElement>('.slides-element-color__submenu');
-      assert(Boolean(panel && !panel.inert) === open, 'Unexpected custom submenu visibility');
+      const panel = live('.slides-element-color__submenu');
+      assert(Boolean(panel) === open, 'Unexpected custom submenu visibility');
       assert(button('.slides-element-color__custom').getAttribute('aria-expanded') === String(open), 'Custom row expansion differs');
-      if (focus === 'palette') assert(document.activeElement === host.querySelector('.slides-element-property-popover'), 'Hover stole palette focus');
+      if (focus === 'palette') assert(document.activeElement === live('.slides-element-property-popover'), 'Hover stole palette focus');
       if (focus === 'submenu') assert(document.activeElement === panel, 'Keyboard opening did not focus the form');
       if (focus === 'row') assert(document.activeElement === button('.slides-element-color__custom'), 'Custom dismissal did not restore row focus');
       if (open && panel) {
-        const bounds = host.getBoundingClientRect();
+        // 菜单以窗口为界（与 Markdown、画布的菜单一致），不以 Slides 窗格为界。
         const rect = panel.getBoundingClientRect();
-        assert(rect.left >= bounds.left && rect.right <= bounds.right && rect.top >= bounds.top && rect.bottom <= bounds.bottom, 'Custom submenu escaped pane');
+        assert(rect.left >= 0 && rect.right <= window.innerWidth && rect.top >= 0 && rect.bottom <= window.innerHeight, 'Custom submenu escaped the window');
       }
     },
     assertColorDraft(color: string, valid: boolean) {
-      const input = host.querySelector('.slides-element-color__hex input');
+      const input = live('.slides-element-color__hex input');
       assert(input instanceof HTMLInputElement && input.value.toUpperCase() === color, 'RGB/HSV/HEX drafts diverged');
       assert(button('.linnya-ui-button--primary').disabled === !valid, 'Invalid RGB draft can be applied');
       assert(operations.length === 0, 'Color draft was applied without confirmation');
@@ -171,7 +181,7 @@ export function mountManualPropertySmoke() {
     assertCustomApplied(color: string) {
       const operation = operations[0];
       assert(operations.length === 1 && operation?.op === 'set_fill_color' && operation.color === color, 'Custom RGB did not submit exactly one color');
-      assert(document.activeElement === button('[data-property="fill"]'), 'Apply did not restore toolbar focus');
+      assert(document.activeElement === button('[data-property="fill"] > button'), 'Apply did not restore toolbar focus');
     },
     async resetColorChecks() {
       queued.value = []; operations.length = 0;
@@ -194,7 +204,7 @@ export function mountManualPropertySmoke() {
       await click('.linnya-ui-button--primary');
       await open('fill');
       assert(button('.slides-element-color__custom').getAttribute('aria-pressed') === 'true', 'Custom color is not selected');
-      assert(!host.querySelector('.shared-color-picker-panel__cell.is-current'), 'Custom color retained a preset selection');
+      assert(!live('.shared-color-picker-panel__cell.is-current'), 'Custom color retained a preset selection');
       await click('.slides-element-color__custom');
       await input('.slides-element-color__hex input', '#ABCDEF');
       await click('.linnya-ui-button--secondary');
@@ -204,7 +214,7 @@ export function mountManualPropertySmoke() {
       await open('fill');
       await click('[title="#16A34A"]');
       await open('size');
-      const widthInput = host.querySelector('input[type="number"]');
+      const widthInput = live('input[type="number"]');
       assert(widthInput instanceof HTMLInputElement && widthInput.value === '3', 'Color update reset the in-progress size');
       await input('input[type="number"]', '3', true);
       assert(properties.value.visualSize?.width === 3 && operations.length === 4, 'Number change did not submit directly');
@@ -213,7 +223,7 @@ export function mountManualPropertySmoke() {
       queued.value = []; operations.length = 0;
       await nextTick();
       assert(button('[title="#2563EB"]').classList.contains('is-current'), 'Rollback did not restore preset');
-      await click('[data-property="fill"]');
+      await click('[data-property="fill"] > button');
       return { colorAndNumberChecks: 13 };
     },
     point(handle: string) {
@@ -294,25 +304,26 @@ export function mountManualPropertySmoke() {
       submit({ op: 'set_fill_color', target: target.authoringRef, targetKind: 'shape', color: '#426A91' });
       await nextTick();
       await open('fill');
-      if (!host.querySelector('.slides-element-color__editor')) await click('.slides-element-color__custom');
+      if (!live('.slides-element-color__editor')) await click('.slides-element-color__custom');
     },
     async showMode(mode: 'hsv' | 'rgb') {
-      const tab = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(item => item.textContent?.trim() === mode.toUpperCase());
+      const tab = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+        .find(item => !item.closest('[inert]') && item.textContent?.trim() === mode.toUpperCase());
       if (!tab) throw new Error('Missing color mode');
       tab.click();
       await nextTick();
     },
     async prepareSliderKeyboard() {
       await input('.slides-element-color__hex input', '#FF0000');
-      const slider = host.querySelector('input[type="range"]');
+      const slider = live('input[type="range"]');
       if (!(slider instanceof HTMLInputElement)) throw new Error('Hue slider missing');
       slider.focus();
     },
     async assertSliderKeyboard(hue: number) {
       await nextTick();
-      const slider = host.querySelector('input[type="range"]');
+      const slider = live('input[type="range"]');
       assert(slider instanceof HTMLInputElement && slider.valueAsNumber === hue, 'Native slider keyboard value differs');
-      const hex = host.querySelector('.slides-element-color__hex input');
+      const hex = live('.slides-element-color__hex input');
       assert(hex instanceof HTMLInputElement && hex.value !== '#426A91', 'Slider did not update the color draft');
       assert(properties.value.fill?.kind === 'solid' && properties.value.fill.color === '#426A91', 'Slider draft unexpectedly submitted');
     },

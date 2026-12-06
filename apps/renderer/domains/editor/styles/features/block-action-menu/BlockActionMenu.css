@@ -1,33 +1,3 @@
-.block-action-menu-fade-enter-active {
-  transform-origin: top left;
-  transition: var(--popup-transition-enter);
-}
-
-.block-action-menu-fade-leave-active {
-  transform-origin: top left;
-  transition: var(--popup-transition-leave);
-}
-
-.block-action-menu-fade-enter-from {
-  opacity: 0;
-  transform: var(--popup-enter-down);
-}
-
-/* 下方放不下翻到上方时，入场从下沿展开，方向与菜单实际位置一致。 */
-.block-action-menu-wrapper--above.block-action-menu-fade-enter-active,
-.block-action-menu-wrapper--above.block-action-menu-fade-leave-active {
-  transform-origin: bottom left;
-}
-
-.block-action-menu-wrapper--above.block-action-menu-fade-enter-from {
-  transform: var(--popup-enter-up);
-}
-
-.block-action-menu-fade-leave-to {
-  opacity: 0;
-  transform: var(--popup-leave);
-}
-
 .block-color-picker {
   position: relative;
   padding: var(--space-3);

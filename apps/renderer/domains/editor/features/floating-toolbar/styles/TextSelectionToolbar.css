@@ -1,62 +1,22 @@
-/* Editor 只拥有动作排列、标题列表与业务入口；按钮和颜色浮层由 Renderer UI 拥有。 */
-.text-selection-toolbar .text-selection-color-panel {
-  top: calc(100% + 8px);
-  right: 0;
+/* Editor 只拥有动作排列与业务面板的内容；按钮、下拉的表面、位置与动效由 Renderer UI 的 ToolbarMenuButton 拥有。
+   链接与颜色面板随菜单移到 body，不在 .text-selection-toolbar 里面，所以下面两组选择器不挂在它下面。 */
+.text-selection-color-panel {
+  box-sizing: border-box;
   width: 220px;
 }
 
-.text-selection-toolbar .text-selection-link-panel {
-  top: calc(100% + 8px);
-  left: 0;
+.text-selection-link-form {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  gap: var(--space-1-5);
   width: 260px;
   padding: var(--space-2);
 }
 
-.text-selection-toolbar .text-selection-link-form {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1-5);
-}
-
-.text-selection-toolbar .text-selection-link-form .tt-text-field {
+.text-selection-link-form .tt-text-field {
   flex: 1;
   min-width: 0;
-}
-
-.text-selection-toolbar .more-format-button-container {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.text-selection-toolbar .more-format-select-wrapper {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  z-index: var(--linnya-ui-layer-popover);
-  display: inline-block;
-  width: max-content;
-  min-width: unset;
-}
-
-.text-selection-toolbar .heading-menu-fade-enter-active {
-  transform-origin: top left;
-  transition: var(--popup-transition-enter);
-}
-
-.text-selection-toolbar .heading-menu-fade-leave-active {
-  transform-origin: top left;
-  transition: var(--popup-transition-leave);
-}
-
-.text-selection-toolbar .heading-menu-fade-enter-from {
-  opacity: 0;
-  transform: var(--popup-enter-down);
-}
-
-.text-selection-toolbar .heading-menu-fade-leave-to {
-  opacity: 0;
-  transform: var(--popup-leave);
 }
 
 .text-selection-toolbar .format-buttons {
@@ -75,40 +35,6 @@
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-semibold);
   line-height: 1;
-}
-
-.text-selection-toolbar .heading-button-container {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.text-selection-toolbar .chevron-icon {
-  flex-shrink: 0;
-  width: 12px;
-  height: 12px;
-  margin-left: var(--space-0-5);
-  opacity: 0.6;
-  transition: transform var(--duration-medium) var(--ease-standard);
-}
-
-.text-selection-toolbar .text-selection-heading-button[aria-expanded='true'] .chevron-icon {
-  opacity: 1;
-  transform: rotate(180deg);
-}
-
-.text-selection-toolbar .heading-select-wrapper {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 0;
-  z-index: var(--linnya-ui-layer-popover);
-  display: inline-block;
-  width: max-content;
-  min-width: unset;
-}
-
-.text-selection-toolbar .text-selection-heading-option-label {
-  white-space: pre-wrap;
 }
 
 .text-selection-toolbar .ai-quote-button {

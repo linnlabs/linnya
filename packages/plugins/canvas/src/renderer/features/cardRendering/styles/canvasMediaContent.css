@@ -2,12 +2,114 @@
 .canvas-editor-overlay,
 .canvas-card-content {
   --canvas-card-font-size: 14px;
-  --canvas-card-line-height: 1.7;
+  --canvas-card-line-height: 1.58;
   --canvas-card-padding-top: 16px;
   --canvas-card-padding-inline: 18px;
-  --canvas-card-padding-bottom: 18px;
+  --canvas-card-padding-bottom: 17px;
   --canvas-card-padding: var(--canvas-card-padding-top) var(--canvas-card-padding-inline)
     var(--canvas-card-padding-bottom);
+  letter-spacing: -0.005em;
+}
+/* 卡片专属克制字阶（全用 600 半粗体，禁用 700 粗重字体），让 280px 卡片既有层次又透气精致。 */
+.canvas-editor-overlay .markdown-document-content h1,
+.canvas-card-content.markdown-document-content h1 {
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-title);
+  letter-spacing: -0.015em;
+  margin: 0.65em 0 0.38em;
+}
+.canvas-editor-overlay .markdown-document-content h2,
+.canvas-card-content.markdown-document-content h2 {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-subtitle);
+  letter-spacing: -0.012em;
+  margin: 0.6em 0 0.34em;
+}
+.canvas-editor-overlay .markdown-document-content h3,
+.canvas-card-content.markdown-document-content h3 {
+  font-size: var(--font-size-subtitle);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-subtitle);
+  letter-spacing: -0.008em;
+  margin: 0.55em 0 0.28em;
+}
+.canvas-editor-overlay .markdown-document-content :is(h4, h5, h6),
+.canvas-card-content.markdown-document-content :is(h4, h5, h6) {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-normal);
+  margin: 0.5em 0 0.25em;
+}
+.canvas-editor-overlay .markdown-document-content p,
+.canvas-card-content.markdown-document-content p {
+  margin: 0 0 0.55em;
+}
+.canvas-editor-overlay .markdown-document-content :is(ul, ol),
+.canvas-card-content.markdown-document-content :is(ul, ol) {
+  margin: 0.38em 0 0.55em;
+  padding-inline-start: 1.35em;
+}
+.canvas-editor-overlay .markdown-document-content li + li,
+.canvas-card-content.markdown-document-content li + li {
+  margin-top: 0.18em;
+}
+.canvas-editor-overlay .markdown-document-content li::marker,
+.canvas-card-content.markdown-document-content li::marker {
+  color: var(--canvas-card-muted-color);
+}
+.canvas-editor-overlay .markdown-document-content blockquote,
+.canvas-card-content.markdown-document-content blockquote {
+  margin: 0.55em 0;
+  padding: var(--space-0-5) 0 var(--space-0-5) var(--space-2-5);
+  border-inline-start: 2.5px solid color-mix(in srgb, currentColor 22%, transparent);
+  color: var(--canvas-card-muted-color);
+}
+.canvas-editor-overlay .markdown-document-content blockquote > :last-child,
+.canvas-card-content.markdown-document-content blockquote > :last-child {
+  margin-bottom: 0;
+}
+.canvas-editor-overlay .markdown-document-content pre,
+.canvas-card-content.markdown-document-content pre {
+  margin: 0.55em 0;
+  padding: var(--space-2) var(--space-2-5);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, currentColor 4.5%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 8%, transparent);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-normal);
+}
+.canvas-editor-overlay .markdown-document-content :not(pre) > code,
+.canvas-card-content.markdown-document-content :not(pre) > code {
+  font-size: 0.875em;
+  padding: 0.12em 0.34em;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, currentColor 6.5%, transparent);
+}
+.canvas-editor-overlay .markdown-document-content :is(td, th),
+.canvas-card-content.markdown-document-content :is(td, th) {
+  border-color: color-mix(in srgb, currentColor 14%, transparent);
+  padding: 0.32em 0.5em;
+}
+.canvas-editor-overlay .markdown-document-content th,
+.canvas-card-content.markdown-document-content th {
+  font-weight: var(--font-weight-medium);
+  background: color-mix(in srgb, currentColor 4%, transparent);
+}
+.canvas-editor-overlay .markdown-document-content hr,
+.canvas-card-content.markdown-document-content hr {
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  margin: 0.75em 0;
+}
+.canvas-editor-overlay .markdown-document-content > :first-child,
+.canvas-card-content.markdown-document-content > :first-child {
+  margin-top: 0;
+}
+.canvas-editor-overlay .markdown-document-content > :last-child,
+.canvas-card-content.markdown-document-content > :last-child {
+  margin-bottom: 0;
 }
 .canvas-image-content {
   position: relative;

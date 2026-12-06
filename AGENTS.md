@@ -119,11 +119,11 @@ Host 不 deep import 插件内部实现；插件不 deep import Host 内部。�
 
 | 要做什么 | 用哪个入口 | Owner 文档 |
 | --- | --- | --- |
-| 普通按钮、关闭/操作纯图标按钮、确认取消组、工具条按钮 | `@linnya/renderer-ui`：`BaseButton`、`IconButton`、`ActionButtons`、`ToolbarButton`、`ToolbarColorButton` | [操作按钮](./packages/renderer-ui/docs/usage-guide.md#操作按钮) · [浮动工具条](./packages/renderer-ui/README.md#浮动工具条) |
+| 普通按钮、关闭/操作纯图标按钮、确认取消组、工具条按钮与工具条下拉 | `@linnya/renderer-ui`：`BaseButton`、`IconButton`、`ActionButtons`、`ToolbarButton`、`ToolbarColorButton`、`ToolbarMenuButton`、`containsWithControlledPopups` | [操作按钮](./packages/renderer-ui/docs/usage-guide.md#操作按钮) · [浮动工具条](./packages/renderer-ui/README.md#浮动工具条) |
 | 单行文本、就地重命名、密文、多行输入与自动增高 | `@linnya/renderer-ui`：`CustomTextInput`、`InlineTextInput`、`SecretInput`、`CustomTextarea`、`applyTextareaAutoResize` | [输入框](./packages/renderer-ui/docs/usage-guide.md#输入框) |
 | 步进数字输入、有界数值滑块 | `@linnya/renderer-ui`：`CustomNumberInput`、`CustomSlider` | [范围滑块](./packages/renderer-ui/README.md#范围滑块) · [组件家族对照表](./packages/renderer-ui/docs/usage-guide.md#组件家族与防绕行对照表) |
 | 复选、单选、开关、分段标签页、实体标签 | `@linnya/renderer-ui`：`CustomCheckbox`、`CustomRadio`、`Switch`、`SegmentedTabs`、`TagChip` | [选择控件的节点扩展](./packages/renderer-ui/docs/usage-guide.md#选择控件的节点扩展) |
-| 选择器、动作菜单、自定义下拉面板与表面 | `@linnya/renderer-ui`：`CustomSelect`、`DropdownPanel`、`BaseDropdown`、`DROPDOWN_SURFACE_CLASSES` | [选择菜单与浮层](./packages/renderer-ui/README.md#选择菜单与浮层) |
+| 选择器、动作菜单、自定义下拉面板与表面、菜单进出场 | `@linnya/renderer-ui`：`CustomSelect`、`DropdownPanel`、`DropdownTransition`、`BaseDropdown`、`DROPDOWN_SURFACE_CLASSES` | [选择菜单与浮层](./packages/renderer-ui/README.md#选择菜单与浮层) |
 | 贴着元素或坐标弹出浮层、翻转收边 | `@linnya/renderer-ui`：`useAnchoredPosition`、`createPointAnchor`、`anchoredMotionDirection` | [锚定浮层定位](./packages/renderer-ui/README.md#锚定浮层定位) |
 | 编辑器光标旁显示候选（斜杠、文档引用、文献菜单） | `@/domains/editor/shared/suggestion-popup`：`SuggestionPopup`；`@linnya/renderer-ui`：`CustomSelect` | [定位与动效](./apps/renderer/domains/editor/features/SlashMenu/README.md#定位与动效当前实现) |
 | 居中弹窗、确认对话框、带关闭按钮的可拖拽面板、大图预览 | `@linnya/renderer-ui`：`Modal`、`AlertDialog`、`DraggablePanel`、`ImagePreviewModal`（自定义头部关闭钮配 `IconButton`） | [模态框内容与滚动](./packages/renderer-ui/docs/usage-guide.md#模态框内容与滚动) · [可拖拽面板](./packages/renderer-ui/README.md#可拖拽面板) |
@@ -133,7 +133,7 @@ Host 不 deep import 插件内部实现；插件不 deep import Host 内部。�
 | 顶部命令条、选区/属性浮动工具条与分组分隔 | `@linnya/renderer-ui`：`CommandBar`、`FloatingToolbar`、`ToolbarGroup` | [CommandBar](./packages/renderer-ui/docs/usage-guide.md#commandbar) · [FloatingToolbar](./packages/renderer-ui/docs/usage-guide.md#floatingtoolbar-与-toolbargroup) |
 | 日期/时间选择、月历、色板、轻量文本浮层 | `@linnya/renderer-ui`：`SimpleDatePicker`、`TimePicker`、`MonthCalendar`、`ColorPickerPanel`、`TextPopover` | [日期与时间](./packages/renderer-ui/README.md#日期与时间) · [颜色选择](./packages/renderer-ui/README.md#颜色选择) |
 | 通知条、加载骨架、字数、区块头、回到底部、页面滚动条 | `@linnya/renderer-ui`：`NotificationBar`、`Skeleton`、`SkeletonRows`、`SkeletonBlock`、`CharacterCount`、`PageSectionHeader`、`ScrollToBottomButton`；`@linnya/renderer-ui/scroll`：`useOverlayScrollViewport` | [通知展示](./packages/renderer-ui/README.md#通知展示) · [滚动条](./packages/renderer-ui/docs/usage-guide.md#滚动条) |
-| 浮层与对话框进出场动效（下拉直接复用组件内置过渡） | `@linnya/renderer-ui/tokens.css`：`--popup-enter-down`、`--popup-enter-up`、`--popup-transition-enter`、`--modal-hidden`、`--modal-transition-enter` | [浮层、提示与细节反馈](./packages/renderer-ui/docs/design.md#74-浮层提示与细节反馈) |
+| 浮层与对话框进出场动效（菜单与下拉直接复用组件内置过渡，不另写） | `@linnya/renderer-ui/tokens.css`：`--popup-enter-down`、`--popup-enter-up`、`--popup-enter-left`、`--popup-enter-right`、`--popup-transition-enter`、`--modal-hidden`、`--modal-transition-enter` | [浮层、提示与细节反馈](./packages/renderer-ui/docs/design.md#74-浮层提示与细节反馈) |
 | 渲染端延迟、轮询、按帧合并与动画循环（禁裸定时器） | `@linnya/renderer-ui`：`useTimer`、`useRepeatingTimer`、`useFrameBatch`、`useFrameLoop`、`createTimer` | [界面时序](./packages/renderer-ui/README.md#界面时序) |
 | 平台通用图标与品牌/加载图标（禁手写重复 SVG） | `@linnya/renderer-ui/icons`：`CloseIcon`、`LinnyaIcon`、`LinnyaLoadingIcon` | [公开入口](./packages/renderer-ui/README.md#公开入口) · [Linnya 品牌图标](./packages/renderer-ui/docs/usage-guide.md#linnya-品牌图标) |
 | 判断非空纯对象（排除数组）或广义对象（含数组/实例） | `@linnya/foundation`：`isRecord`、`isObjectLike` | [Foundation 已有能力](./packages/foundation/README.md#已有能力) |

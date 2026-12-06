@@ -101,6 +101,7 @@ declare global {
     };
 
     electronAPI: {
+      developmentRecording?: import('../shared/development-recording/definitions/recordingControl').DevelopmentRecordingControl;
       'document-references:deletion-preview': (request: {
         nodeIds: readonly string[];
       }) => Promise<unknown>;
@@ -112,16 +113,32 @@ declare global {
       'document-references:backlinks': (
         request: import('@app/schemas').DocumentBacklinksRequest
       ) => Promise<unknown>;
+      'document-references:occurrences': (request: {
+        projectId: string;
+        documentId: string;
+      }) => Promise<unknown>;
+      'document-references:link-mention': (
+        request: import('@app/schemas').DocumentMentionLinkRequest
+      ) => Promise<unknown>;
       'document-references:resolve': (request: {
         projectId: string;
         documentId: string;
       }) => Promise<unknown>;
+      'markdown-block-extraction:preview': (
+        request: import('@app/schemas').MarkdownBlockExtractionRequest
+      ) => Promise<unknown>;
+      'markdown-block-extraction:extract': (
+        request: import('@app/schemas').MarkdownBlockExtractionCommit
+      ) => Promise<unknown>;
       'document-preview:types': () => Promise<unknown>;
       'document-preview:read': (
         request: import('@app/schemas').DocumentPreviewRequest
       ) => Promise<unknown>;
       'document-preview:read-image': (
         request: import('@app/schemas').DocumentPreviewImageRequest
+      ) => Promise<unknown>;
+      'markdown-images:resolve-files': (
+        request: import('@app/schemas').MarkdownImageFilesRequest
       ) => Promise<unknown>;
       'document-history:list': (request: { documentId: string }) => Promise<unknown>;
       'document-history:restore': (

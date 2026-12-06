@@ -1,12 +1,8 @@
+/* 表面（底色、阴影、圆角）由外层 ToolbarMenuButton 的下拉面板提供，这里只留内容内边距，避免叠两层。 */
 .table-size-selector {
   position: relative;
   min-width: 200px;
-  padding: var(--space-3);
-  border-radius: var(--radius-lg);
-  background-color: var(--color-bg-surface);
-  box-shadow:
-    var(--shadow-lg),
-    0 0 0 1px color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+  padding: var(--space-2);
   outline: none;
   user-select: none;
   z-index: 101;

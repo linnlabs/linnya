@@ -1,5 +1,6 @@
 <template>
-  <Transition name="resize-panel-fade">
+  <!-- 进出场用共享的下拉过渡：从贴着图片的那个角长出来，翻到上方时原点跟着换。 -->
+  <DropdownTransition>
     <div
       v-if="isVisible"
       ref="panelRef"
@@ -60,12 +61,12 @@
         </div>
       </div>
     </div>
-  </Transition>
+  </DropdownTransition>
 </template>
 
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue';
-import { BaseButton, CustomNumberInput, useAnchoredPosition } from '@linnya/renderer-ui';
+import { BaseButton, CustomNumberInput, DropdownTransition, useAnchoredPosition } from '@linnya/renderer-ui';
 import { useEditorLocalization } from '../../../ui/useEditorLocalization';
 
 // Props

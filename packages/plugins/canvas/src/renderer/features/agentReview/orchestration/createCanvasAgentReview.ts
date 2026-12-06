@@ -1,14 +1,11 @@
-import { withdrawCanvasReviewGroup } from './withdrawCanvasReviewGroup';
+import { redoCanvasReviewWithdrawal, withdrawCanvasReviewGroup } from './withdrawCanvasReviewGroup';
 import { resolveCanvasReviewApproval } from './resolveCanvasReviewApproval';
-import { watch } from 'vue';
+import { computed, watch } from 'vue';
 import type { CanvasElementId } from '@plugin/canvas/shared';
 import type { CanvasDocumentSession } from '../../canvasDocument';
 import type { CanvasAgentReviewOptions, CanvasAgentReviewPort } from '../definitions/agentReview';
 import { chooseCanvasReviewGroup } from '../functions/projectCanvasReviewTargets';
-import {
-  canvasReviewFailureMessage,
-  projectCanvasWithdrawalSummary,
-} from '../functions/projectCanvasReviewOutcome';
+import { canvasReviewFailureMessage } from '../functions/projectCanvasReviewOutcome';
 import { createCanvasAgentReviewState } from '../store/createCanvasAgentReviewState';
 import { canvasText, CanvasUserError } from '../../localization';
 
@@ -65,8 +62,14 @@ export function createCanvasAgentReview(
   const unsubscribe = port.subscribe(session.state.snapshot.value?.documentId ?? '', () => {
     void refresh().catch(fail);
   });
+  // 撤回结果只描述撤回刚完成时的画布：本视图之后又提交、撤销或重做（包括用 ⌘Z 撤掉这次撤回），
+  // 结果就过时，“重做撤回”也会被后端以栈顶已变拒绝，所以随撤销栈的最近一步一起收起。
+  const withdrawal = computed(() =>
+    state.withdrawalAnchor.value === session.lastAction.value ? state.withdrawal.value : null
+  );
   return {
     state,
+    withdrawal,
     refresh,
     select: state.select,
     focus: state.focus,
@@ -84,21 +87,9 @@ export function createCanvasAgentReview(
         true
       ),
     redoWithdrawal: () => {
-      const withdrawal = state.withdrawal.value;
-      if (!withdrawal?.canRedo) return Promise.resolve();
-      return run(async () => {
-        const result = await session.undo('undo', { expectedActionId: withdrawal.actionId });
-        state.redone();
-        if (result.commit.results.some(row => row.status === 'skipped' || row.reason !== null))
-          state.withdrawn({
-            ...projectCanvasWithdrawalSummary(
-              result.commit,
-              session.state.snapshot.value?.elements ?? []
-            ),
-            mode: 'redo',
-            canRedo: false,
-          });
-      }, true);
+      const current = withdrawal.value;
+      if (!current?.canRedo) return Promise.resolve();
+      return run(() => redoCanvasReviewWithdrawal(session, state, current), true);
     },
     approve: (pendingId: string, decision: 'allow' | 'deny') =>
       run(

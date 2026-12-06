@@ -27,16 +27,6 @@
 .canvas-command-bar {
   pointer-events: auto;
 }
-/* 窄画布：先把“已保存”收成对勾（读屏仍读到文字）。 */
-@container (max-width: 360px) {
-  .canvas-save-status.is-saved .canvas-save-status-text {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-}
 /* 选区浮条沿用平台 FloatingToolbar 的外观，与 Slides 元素属性浮条一致。 */
 .canvas-selection-bar {
   transform: translateX(-50%);
@@ -58,6 +48,12 @@
   flex-shrink: 0;
   align-self: flex-end;
   gap: var(--space-0-5);
+}
+.canvas-zoom-divider {
+  width: 1px;
+  height: 16px;
+  margin-inline: var(--space-0-5);
+  background: var(--color-border-light);
 }
 /* 百分比按钮显示等宽数字，宽度固定在“400%”所需，比例变化时控件不跳动。 */
 .canvas-zoom-menu .canvas-zoom-value {
@@ -84,23 +80,14 @@
   height: 14px;
   color: var(--color-success);
 }
-.canvas-toolbar-menu {
-  position: relative;
-  display: inline-flex;
-}
 /* 平台图标没有统一的固有尺寸，画布工具条里的图标统一为 16px；按钮带画布自己的 class，不选组件内部 class。 */
-.canvas-toolbar-button > svg:not(.canvas-toolbar-menu-arrow) {
+.canvas-toolbar-button > svg {
   flex-shrink: 0;
   width: 16px;
   height: 16px;
 }
-.canvas-toolbar-button > .canvas-toolbar-menu-arrow {
-  width: 12px;
-  height: 12px;
-  margin-left: calc(var(--space-1) * -1);
-  color: var(--color-text-tertiary);
-}
-/* 工具条菜单与右键菜单移到 body 后的定位层；位置由 renderer-ui 的 useAnchoredPosition 按视口计算。 */
+/* 右键菜单移到 body 后的定位层；位置由 renderer-ui 的 useAnchoredPosition 按视口计算。
+   工具条上的下拉由 ToolbarMenuButton 自己定位，不经过这里。 */
 .canvas-portal-menu {
   position: fixed;
   z-index: var(--linnya-ui-layer-portal-menu);
@@ -112,7 +99,7 @@
   width: 14px;
   height: 14px;
   border: 1px solid;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-full);
 }
 
 /* 浮层面板：平台浮层表面，不另画闭合边框以外的分区框。 */

@@ -24,11 +24,13 @@
             <span>{{ translateButtonText }}</span>
           </button>
           
+          <!-- 与工具条菜单同一套：位置和入场方向来自 useAnchoredPosition，菜单表面自带入场，外层只补共享退场。 -->
           <Teleport to="body">
-            <Transition name="transcript-menu-fade">
-              <div 
-                v-if="showTranslateMenu" 
-                :style="translateMenuPosition"
+            <DropdownTransition leave-only>
+              <div
+                v-if="showTranslateMenu"
+                ref="translateMenuLayerRef"
+                :style="translateMenuStyle"
               >
                 <CustomSelect
                   :model-value="selectedLanguage"
@@ -40,7 +42,7 @@
                   @close="closeTranslateMenu"
                 />
               </div>
-            </Transition>
+            </DropdownTransition>
           </Teleport>
         </div>
       </div>
@@ -72,14 +74,14 @@
 <script setup>
 import { useAudioContentActions } from '../../runtime.js';
 
-import { ref, computed, onMounted, onBeforeUnmount, nextTick, provide, watch } from 'vue'
+import { ref, computed, onBeforeUnmount, provide, watch } from 'vue'
 import { useEditor, EditorContent } from '@tiptap/vue-3'
 import { useAudioContentStore, useAudioRuntimeStore, useAudioEditorsStore } from '../../store/index.js'
 import { useNotificationStore } from '@/app/notification'
 import { useFindReplaceStore } from '../../../../features/FindReplace/store/useFindReplaceStore.js'
 import { CopyIcon } from '@linnya/renderer-ui/icons';
 import { TranslateIcon } from '@linnya/renderer-ui/icons';
-import { CustomSelect } from '@linnya/renderer-ui';
+import { CustomSelect, DropdownTransition, rendererUiOverlayLayer, useAnchoredPosition } from '@linnya/renderer-ui';
 import { LinnyaLoadingIcon } from '@linnya/renderer-ui/icons';
 import { useHistoryTime } from '@app/localization'
 import { useEditorLocalization } from '../../../../ui/useEditorLocalization'
@@ -120,7 +122,18 @@ const content = computed(() => contentStore.getContent(props.blockId))
 const showTranslateMenu = ref(false)
 const translateMenuRef = ref(null)
 const translateButtonRef = ref(null)
-const translateMenuPosition = ref({})
+const translateMenuLayerRef = ref(null)
+// 菜单与按钮左对齐、离按钮 8px；放不下翻到上方，滚动和缩放时跟着按钮走。
+const translateMenuAnchored = useAnchoredPosition({
+  anchor: translateButtonRef,
+  floating: translateMenuLayerRef,
+  open: showTranslateMenu,
+  placement: { side: 'bottom', align: 'start', gap: 8 },
+})
+const translateMenuStyle = computed(() => ({
+  ...translateMenuAnchored.style.value,
+  zIndex: rendererUiOverlayLayer('portalMenu'),
+}))
 const isTranslating = ref(false)
 
 // 从 store 读取翻译状态
@@ -269,25 +282,8 @@ const copyTranscript = async () => {
 }
 
 // 翻译菜单
-const updateTranslateMenuPosition = () => {
-  if (!translateButtonRef.value) return
-  
-  const buttonRect = translateButtonRef.value.getBoundingClientRect()
-  translateMenuPosition.value = {
-    position: 'fixed',
-    top: `${buttonRect.bottom + 4}px`,
-    left: `${buttonRect.left}px`,
-    zIndex: 10000
-  }
-}
-
 const toggleTranslateMenu = () => {
   showTranslateMenu.value = !showTranslateMenu.value
-  if (showTranslateMenu.value) {
-    nextTick(() => {
-      updateTranslateMenuPosition()
-    })
-  }
 }
 
 const closeTranslateMenu = () => {
@@ -397,15 +393,7 @@ watch(editor, (newEditor, oldEditor) => {
   }
 }, { immediate: true })
 
-onMounted(() => {
-  window.addEventListener('scroll', updateTranslateMenuPosition, true)
-  window.addEventListener('resize', updateTranslateMenuPosition)
-})
-
 onBeforeUnmount(() => {
-  window.removeEventListener('scroll', updateTranslateMenuPosition, true)
-  window.removeEventListener('resize', updateTranslateMenuPosition)
-
   // 注销编辑器实例
   editorsStore.unregisterEditor(props.blockId, 'transcript')
   editor.value?.destroy()

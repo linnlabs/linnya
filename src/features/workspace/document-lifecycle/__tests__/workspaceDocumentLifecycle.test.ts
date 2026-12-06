@@ -146,6 +146,43 @@ describe('workspace document lifecycle orchestration', () => {
     }
   });
 
+  it('creates a markdown document from initial markdown, and with reject keeps the duplicate name out instead of renaming', async () => {
+    const db = createDb('markdown');
+    try {
+      const projectId = createProject(db);
+      const runtime = createLifecycleRuntime(db);
+      const created = await createWorkspaceDocument({
+        ...runtime,
+        projectId,
+        parentId: null,
+        name: '访谈结论',
+        rawType: 'document',
+        markdown: '# 访谈结论\n\nB 家报价最低，交期两周。',
+        nameConflict: 'reject',
+      });
+      // 节点与首个正文版本同时存在，正文就是传入的 Markdown，不是默认空文档。
+      expect(countDocumentVersions(db, created.documentId)).toBe(1);
+      const body = JSON.stringify(new MarkdownDocumentService(db).getDocument(created.documentId));
+      expect(body).toContain('B 家报价最低，交期两周。');
+
+      // 同名再建：reject 不改名、不落任何节点；缺省的 rename 仍自动加序号（侧边栏新建不受影响）。
+      await expect(createWorkspaceDocument({
+        ...runtime,
+        projectId,
+        parentId: null,
+        name: '访谈结论',
+        markdown: '另一份',
+        nameConflict: 'reject',
+      })).rejects.toThrow(/sibling name already exists/);
+      expect(countActiveNodesByName(db, '访谈结论')).toBe(1);
+      const renamed = await createWorkspaceDocument({ ...runtime, projectId, parentId: null, name: '访谈结论' });
+      expect(runtime.workspace.getNode(renamed.documentId)?.name).not.toBe('访谈结论');
+    } finally {
+      await flushMutationQueue();
+      db.close();
+    }
+  });
+
   it('publishes one node.created event after markdown document transaction commits', async () => {
     const db = createDb('markdown');
     try {

@@ -16,11 +16,14 @@ import {
   CommentAddIcon,
   ConvertIcon,
   DeleteIcon,
+  DocumentArrowIcon,
+  DocumentTextIcon,
   DuplicateIcon,
   FormatPainterIcon,
   HeadingIcon,
   HistoryAddIcon,
   HistoryIcon,
+  LinkIcon,
   NumberedListIcon,
   QuoteIcon,
   TerminalIcon,
@@ -33,6 +36,10 @@ import { PositionUtils } from '../../../extensions/position/PositionUtils';
 import { positionTextSelectionWithHandshake } from '../../RenderVirtualization';
 import { resolveCurrentEditorMessage } from '../../../functions/resolveCurrentEditorMessage';
 import { generateBlockId } from '../../../../../shared/utils/idUtils';
+import { openMarkdownSourceDialog } from '../../external-markdown';
+import { copyDocumentBlockReference } from '../../document-references';
+import { readMarkdownDocumentSessionId } from '../../document-session';
+import { editorNoteExtraction } from '../../note-extraction';
 
 /**
  * 用于安全访问批注创建能力的类型声明（避免 any 断言）
@@ -506,6 +513,7 @@ export const commonProvider: BlockMenuProvider = {
     const isAtomic = ATOMIC_BLOCK_TYPES.includes(contentBlockType);
     // 检查是否为系统块（不支持 BlockHistory）
     const isSystemBlock = SYSTEM_BLOCK_TYPES.includes(contentBlockType);
+    const ownDocumentId = readMarkdownDocumentSessionId(ctx.editor);
 
     /**
      * 历史版本可用性判断（修正版逻辑）：
@@ -635,6 +643,45 @@ export const commonProvider: BlockMenuProvider = {
         shortcut: isMacOS ? 'Delete' : 'Delete',
         action: deleteBlock,
         variant: 'danger',
+      },
+      {
+        id: 'separator-source',
+        type: 'separator',
+        label: '',
+      },
+      {
+        id: 'copy-block-reference',
+        label: editorMessage(contentBlockType === 'headingBlock' ? 'editor.blockMenu.copySectionReference' : 'editor.blockMenu.copyBlockReference'),
+        iconComponent: LinkIcon,
+        // 只有打开的项目文档里的块能被别处引用；内嵌编辑器、系统块没有可引用的身份。
+        visible: ownDocumentId !== null && !isSystemBlock,
+        action: (menuCtx) => {
+          if (!ownDocumentId) return;
+          void copyDocumentBlockReference(menuCtx.editor, ownDocumentId, menuCtx.rootBlockNode).catch((error: unknown) => {
+            console.error('[BlockMenu] 复制引用失败', { rootBlockId: menuCtx.rootBlockNode.attrs.id, error });
+            useNotificationStore().show(editorMessage('editor.documentReference.notice.copyFailed'), 'error');
+          });
+        },
+      },
+      {
+        id: 'view-markdown-source',
+        label: editorMessage('editor.blockMenu.viewMarkdownSource'),
+        iconComponent: DocumentTextIcon,
+        action: (menuCtx) => openMarkdownSourceDialog(menuCtx.editor, menuCtx.rootBlockPos, menuCtx.rootBlockNode),
+      },
+      {
+        id: 'extract-to-note',
+        label: editorMessage('editor.blockMenu.extractToNote'),
+        iconComponent: DocumentArrowIcon,
+        // 只有可编辑的项目文档能抽；参考文献这类系统块由编辑器维护，不能单独抽走。
+        visible: ownDocumentId !== null && !isSystemBlock && editor.isEditable,
+        action: (menuCtx) => {
+          if (!ownDocumentId) return;
+          void editorNoteExtraction.open(menuCtx.editor, ownDocumentId, menuCtx.rootBlockPos, menuCtx.rootBlockNode).catch((error: unknown) => {
+            console.error('[BlockMenu] 打开抽成新笔记失败', { rootBlockId: menuCtx.rootBlockNode.attrs.id, error });
+            useNotificationStore().show(editorMessage('editor.noteExtraction.openFailed'), 'error');
+          });
+        },
       },
       {
         id: 'separator-1',

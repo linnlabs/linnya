@@ -193,12 +193,14 @@ async function documentMetadataVisual() {
 /** 隐藏候选改短只经公开metadata入口；不能靠重装elements或capture的同步flush让它露出。 */
 async function documentMapMetadataVisual() {
   const kernel = await setup(), firstTitle = '优先', longTitle = '需要更新的文档', shortTitle = '短';
-  const first = CanvasCardSchema.parse({ ...card('c1', 632, 0), type: 'document', data: { documentId: 'first' } });
-  const second = CanvasCardSchema.parse({ ...card('c2', 472, 0), type: 'document', data: { documentId: 'second' } });
+  // 标题碰到右边的卡会截短而不是消失；仍会整条让位的是外框：框住的成员卡不截短外框标题，染色成员卡又先占位。
+  // 外框文档卡框住一张染色文档卡，成员叠在外框上方；成员标题起点距外框锚点40px。
+  const first = CanvasCardSchema.parse({ ...card('c1', 632, 0), order: 'c0', color: 'green', width: 160, height: 120, type: 'document', data: { documentId: 'first' } });
+  const second = CanvasCardSchema.parse({ ...card('c2', 472, 0), width: 400, height: 240, type: 'document', data: { documentId: 'second' } });
   const context = document.createElement('canvas').getContext('2d'); if (!context) throw new Error('document_map_metadata_context_missing');
   context.font = '13px system-ui';
   const firstWidth = context.measureText(firstTitle).width, longWidth = context.measureText(longTitle).width, shortWidth = context.measureText(shortTitle).width;
-  // 第二锚点在第一左侧，长标题真实跨入第一框，短标题实际不相交；不依赖production fitting生成预期。
+  // 长标题真实越过成员标题起点（且不超140px上限、不被截短），短标题结束在它之前；不依赖production fitting生成预期。
   if (longWidth <= 40 || longWidth > 140 || shortWidth >= 40 || firstWidth <= 0) throw new Error('document_map_metadata_reference_degenerated');
   const waitForDraw = async (renders: number) => {
     const start = performance.now();

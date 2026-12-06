@@ -1,0 +1,28 @@
+.linnya-toolbar-menu-button {
+  position: relative;
+  display: inline-flex;
+}
+/* 箭头与 CustomSelect 触发器同一动效：展开时转半圈，时长与缓动取同一组 token（减少动效时 token 归零）。
+   比按钮图标小一档并收进左侧间距，箭头读作图标的附属，不另占一格。 */
+.linnya-toolbar-button > .linnya-toolbar-menu-button__arrow {
+  width: 12px;
+  height: 12px;
+  margin-left: calc(var(--space-1) * -1);
+  color: var(--color-text-tertiary);
+  transition: transform var(--duration-medium) var(--ease-standard);
+}
+.linnya-toolbar-button[aria-expanded="true"] > .linnya-toolbar-menu-button__arrow {
+  transform: rotate(180deg);
+}
+/* 移到 body 后的定位层；位置由 useAnchoredPosition 按视口计算，宽度随菜单内容。 */
+.linnya-toolbar-menu-button__layer {
+  position: fixed;
+  width: max-content;
+}
+/* 自绘面板（色板等）按内容定宽：精简菜单表面 180px 的上限是给文字菜单项的，会把色板裁掉。 */
+.linnya-toolbar-menu-button__layer .custom-select__options.select-options--panel {
+  max-width: none;
+}
+.linnya-toolbar-menu-button__panel {
+  outline: none;
+}

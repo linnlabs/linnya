@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { canvasPluginMigrations } from '../../../persistence/migrations';
 import { createEmptyCanvasDocument, readCanvasSnapshot, updateCanvasEditingClaim } from '../persistence/canvasRepository';
 import { commitCanvasOperations } from '../orchestration/commitCanvasOperations';
-import { createCanvasPlainTextDocument } from '../../../../shared';
+import { canvasLineLabelGap, createCanvasPlainTextDocument } from '../../../../shared';
 import type { CanvasCommitActor } from '../definitions/canvasCommit';
 import { Logger } from '@plugin/backend/workspaceRuntime';
 import { createCanvasCliFailureProjector } from '../../../adapters/projectCanvasCliFailure';
@@ -67,6 +67,26 @@ describe('Canvas atomic editing', () => {
       expect(result.refs.$existing).toBe('e1');
       expect(write('new-edge', [{ op: 'connect', from: 'c2', to: 'c3' }]).results[0].id).toBe('e2');
       expect(readCanvasSnapshot(database, 'canvas').elements.find(row => row.id === 'e1')).toMatchObject({ label: '' });
+    } finally { database.close(); }
+  });
+  it('Agent 同批放卡并用带标签的线连到锚点卡时，按标签宽度留出空隙；不带标签的仍挨着放', () => {
+    const database = fixture();
+    try {
+      const label = '取决于运输成本';
+      const result = commitCanvasOperations({ database, actor: agent, now: 1, request: { documentId: 'canvas', requestId: 'labelled', operations: [
+        { ...add('A'), ref: '$a' }, { ...add('B'), ref: '$b', near: '$a' }, { op: 'connect', from: '$a', to: '$b', label },
+        { ...add('C'), ref: '$c', near: '$b' }, { op: 'connect', from: '$b', to: '$c' },
+        { ...add('D'), ref: '$d', near: '$a', side: 'bottom' }, { op: 'connect', from: '$d', to: '$a', label },
+      ] } });
+      const card = (ref: string) => {
+        const found = readCanvasSnapshot(database, 'canvas').elements.find(row => row.id === result.refs[ref]);
+        if (!found || found.type === 'edge') throw new Error(`missing ${ref}`);
+        return found;
+      };
+      const [a, b, c, d] = ['$a', '$b', '$c', '$d'].map(card);
+      expect(b.x - (a.x + a.width)).toBe(canvasLineLabelGap(label, 'horizontal'));
+      expect(c.x - (b.x + b.width)).toBe(32);
+      expect(d.y - (a.y + a.height)).toBe(canvasLineLabelGap(label, 'vertical'));
     } finally { database.close(); }
   });
   it('requires an Agent deletion baseline and preserves cards changed after that baseline', () => {

@@ -23,6 +23,8 @@ export interface CanvasSnapAxisTarget {
 }
 export interface CanvasSnapTargets {
   readonly bounds: CanvasRectangle;
+  /** 候选卡外框，等距吸附按移动中的位置现找同一排邻居。 */
+  readonly cards: readonly CanvasRectangle[];
   readonly x: readonly CanvasSnapAxisTarget[];
   readonly y: readonly CanvasSnapAxisTarget[];
 }
@@ -40,4 +42,23 @@ export interface CanvasPointerGesture {
   readonly additive: boolean;
   moved: boolean;
   origins: readonly Pick<CanvasCard, 'id' | 'x' | 'y'>[] | null;
+}
+
+/** 画布光标状态，写在画布根元素的 data-canvas-cursor 上，由样式表换成真实光标。 */
+export type CanvasPointerCursor = 'grab' | 'grabbing' | 'copy' | 'pointer';
+export interface CanvasPointerCursorState {
+  /** 正在拖动卡片（已越过拖动阈值）。 */
+  readonly draggingCard: boolean;
+  /** 拖动卡片时按着 Alt：松手会复制而不是移动。 */
+  readonly copying: boolean;
+  /** 正在拖动平移画布。 */
+  readonly panning: boolean;
+  /** 按住空格、按下中键或只读：拖动会平移画布。 */
+  readonly panMode: boolean;
+  /** 已按下但还没越过拖动阈值，或正在框选。 */
+  readonly pressed: boolean;
+  /** 指针下是一条连线。 */
+  readonly overEdge: boolean;
+  /** 指针下是一张能拖动的卡（未锁定）。 */
+  readonly overMovableCard: boolean;
 }

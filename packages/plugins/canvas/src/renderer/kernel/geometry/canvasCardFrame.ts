@@ -1,21 +1,23 @@
+import { CANVAS_CARD_PAPER_INSET } from '../../../shared';
 import type { CanvasAppearance } from '../definitions/canvasKernel';
+
+export { CANVAS_CARD_PAPER_INSET };
 
 export type CanvasCardMaterial = CanvasAppearance['material'];
 
 /**
  * 卡片外框的唯一真源：纸面贴图、投影、选中描边与 DOM 叠层（编辑器、文档详情）共用，编辑态与选中态在各缩放下一致。
  * 卡片几何矩形四周留出 PAPER_INSET 给纸面阴影，看得见的纸面内缩这么多、圆角为 CORNER_RADIUS。长度为世界坐标。
+ * PAPER_INSET 定义在共享几何里，因为连线端点（后端检查与导出也算）要停在同一条纸边上。
  */
-export const CANVAS_CARD_PAPER_INSET = 3;
 export const CANVAS_CARD_CORNER_RADIUS = {
-  paper: 2,
-  card: 6,
+  paper: 0,
+  card: 8,
 } as const satisfies Readonly<Record<CanvasCardMaterial, number>>;
 
 /**
- * 选中描边，向外画在以 inset 内缩、radius 为圆角的圆角矩形上；inset、radius 为世界坐标，width 为屏幕 CSS px。
- * 纸：离开纸边、压在几何矩形边上的一道细线，与纸面同心。
- * 卡：主题色细线贴住卡边。只有这一道线，不加光晕或投影：选中是状态，不是把卡抬起来。
+ * 选中描边，向外画在以 inset 内缩、radius 为圆角的矩形上；inset、radius 为世界坐标，width 为屏幕 CSS px。
+ * 直角（paper）与圆角（card）共用同一套贴边细线、投影与发丝边框，仅四角曲率不同（0px vs 8px）。
  */
 export interface CanvasSelectionOutline {
   readonly inset: number;
@@ -24,14 +26,14 @@ export interface CanvasSelectionOutline {
 }
 export const CANVAS_SELECTION_OUTLINE = {
   paper: {
-    inset: 0,
-    radius: CANVAS_CARD_CORNER_RADIUS.paper + CANVAS_CARD_PAPER_INSET,
+    inset: CANVAS_CARD_PAPER_INSET,
+    radius: CANVAS_CARD_CORNER_RADIUS.paper,
     width: 1.5,
   },
   card: {
     inset: CANVAS_CARD_PAPER_INSET,
     radius: CANVAS_CARD_CORNER_RADIUS.card,
-    width: 1,
+    width: 1.5,
   },
 } as const satisfies Readonly<Record<CanvasCardMaterial, CanvasSelectionOutline>>;
 

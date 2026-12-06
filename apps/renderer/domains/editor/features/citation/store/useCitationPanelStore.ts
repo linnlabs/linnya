@@ -14,7 +14,7 @@
  */
 
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, shallowRef } from 'vue'
 import type { CitationKbSearchItem } from '../services/citationKbSearchService'
 import type { CitationWebManualValidationErrorCode } from '../functions/citationPresentation'
 import type { CitationNodeAttrs, CitationSourceType } from '../types'
@@ -264,8 +264,8 @@ export const useCitationPanelStore = defineStore('citationPanel', () => {
   /** Popover 关联的引用数据 */
   const popoverCitation = ref<CitationNodeAttrs | null>(null)
 
-  /** Popover 位置 */
-  const popoverPosition = ref({ top: 0, left: 0 })
+  /** Popover 的锚点：被点的引用元素。存元素而不是坐标，卡片才能跟随滚动、按实际落点翻转。 */
+  const popoverAnchor = shallowRef<HTMLElement | null>(null)
 
   /**
    * Popover 是否为“固定显示（点击后 pin）”
@@ -279,14 +279,14 @@ export const useCitationPanelStore = defineStore('citationPanel', () => {
   /** 打开 Popover */
   function openPopover(
     citation: CitationNodeAttrs,
-    position: { top: number; left: number },
+    anchor: HTMLElement,
     options?: {
       /** 是否固定显示（默认：true，因为当前触发入口是 click） */
       pinned?: boolean
     }
   ) {
     popoverCitation.value = citation
-    popoverPosition.value = position
+    popoverAnchor.value = anchor
     popoverPinned.value = options?.pinned ?? true
     popoverVisible.value = true
   }
@@ -296,6 +296,7 @@ export const useCitationPanelStore = defineStore('citationPanel', () => {
     popoverVisible.value = false
     popoverCitation.value = null
     popoverPinned.value = false
+    popoverAnchor.value = null
   }
 
   // ============ Phase 3：EditPanel 状态 ============
@@ -338,7 +339,7 @@ export const useCitationPanelStore = defineStore('citationPanel', () => {
     // Phase 3：Popover State
     popoverVisible,
     popoverCitation,
-    popoverPosition,
+    popoverAnchor,
     popoverPinned,
 
     // Phase 3：EditPanel State

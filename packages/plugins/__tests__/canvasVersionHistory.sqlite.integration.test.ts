@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { configureSqliteConnection } from 'src/infra/sqlite/connectionOnly';
 import { canvasPluginMigrations, createCanvasBackendPlugin, createCanvasDocumentRuntime } from '@plugin/canvas/backend-test-support';
 import { createCanvasPlainTextDocument, encodeCanvasHistorySession } from '@plugin/canvas/shared';
 import { CORE_SCHEMAS } from 'src/features/workspace/infrastructure/sqlite/schemas/core.schema';
@@ -58,7 +59,9 @@ beforeEach(async () => {
   // 只固定业务时钟；真实fs/解码与维护timer仍使用实际调度，不读取任何用户数据目录。
   vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-04T00:00:00Z'));
   caseDirectory = await mkdtemp(path.join(root, 'case-')); filename = path.join(caseDirectory, 'workspace.sqlite');
-  database = new Database(filename); database.pragma('foreign_keys=ON');
+  // 与正式连接同一组 pragma（WAL + synchronous=NORMAL）：默认回滚日志下 131 个建表对象各自提交、各建删一次日志文件，
+  // Windows runner 上刷盘与扫毒把这一步拖过 10 秒钩子上限；文件库仍保留，关库重开的用例要用到。
+  database = new Database(filename); configureSqliteConnection(database);
   for (const ddl of [...CORE_SCHEMAS, ...WORKSPACE_NODE_TEXT_SNAPSHOT_SCHEMAS, ...DOCUMENT_REFERENCE_SCHEMAS, ...CONVERSATION_SCHEMAS, ...ASSET_LEDGER_SCHEMAS]) database.exec(ddl);
   for (const migration of canvasPluginMigrations) migration.up(database);
   installPluginHostTestRuntime({ installedPluginIds: ['platform', 'canvas'], enabledPluginIds: ['platform', 'canvas'] });
@@ -98,7 +101,7 @@ it('keeps copied managed image bytes after the source canvas is removed, restart
   runtime.close(source, viewIdFor(source)); new WorkspaceService(database).deleteNode(source);
   // 模拟回收站永久移除的FK级联，证明目标文档拥有独立归属，而非依赖源文档残留关系。
   database.prepare('DELETE FROM workspace_nodes WHERE id = ?').run(source); await rm(sourceFile);
-  runtime.dispose(); database.close(); database = new Database(filename); database.pragma('foreign_keys=ON'); runtime = createCanvasDocumentRuntime(database);
+  runtime.dispose(); database.close(); database = new Database(filename); configureSqliteConnection(database); runtime = createCanvasDocumentRuntime(database);
   runtime.read(destination, projectId, viewIdFor(destination));
   const { storeId } = ensureManagedImageStoreBinding({ db: database });
   await collectOrphanManagedImageAssets({ db: database, appDataRoot, workspaceRoot, storeId, createdBeforeMs: Date.now() + 1, logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } });

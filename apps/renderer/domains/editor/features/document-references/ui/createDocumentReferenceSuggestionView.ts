@@ -1,12 +1,11 @@
 import { createVNode, render } from 'vue';
 import type { CustomSelectKeyboardNavigationInput } from '@linnya/renderer-ui';
-import type { DocumentReferenceCandidate } from '@app/schemas';
-import type { DocumentReferenceUiPort } from '../definitions/documentReferenceUi';
+import type { DocumentReferenceSuggestion, DocumentReferenceUiPort } from '../definitions/documentReferenceUi';
 import DocumentReferenceSuggestionMenu from './DocumentReferenceSuggestionMenu.vue';
 
 interface SuggestionInput {
-  readonly items: readonly DocumentReferenceCandidate[];
-  readonly command: (item: DocumentReferenceCandidate) => void;
+  readonly items: readonly DocumentReferenceSuggestion[];
+  readonly command: (item: DocumentReferenceSuggestion) => void;
   readonly clientRect?: (() => DOMRect | null) | null;
 }
 

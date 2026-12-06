@@ -19,6 +19,11 @@ export interface DocumentPreviewMountInput {
   readonly signal?: AbortSignal;
   readonly mode?: 'first-screen' | 'detail';
   readonly widthPx?: number;
+  /**
+   * 只预览 Markdown 正文里的这一块：标题块显示到下一个同级或更高标题之前，其他块只显示自己；
+   * 标题写成“文档 › 小节”。块已不在时正文换成一句说明。其他文档类型忽略。
+   */
+  readonly blockId?: string;
   /** 正文呈现完成后通知消费方，可据此撤下位图。 */
   readonly onReady?: () => void;
 }

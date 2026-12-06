@@ -10,6 +10,7 @@ import type { DatabaseService } from '../../../../electron-main/services/databas
 import type { WorkspaceService } from '../../../../electron-main/services/workspace/workspace';
 import {
   createDefaultMarkdownDocument,
+  markdownTextDocumentBuilder,
 } from '../../../../domains/markdown';
 import type {
   WorkspaceDocumentLifecycleProvider,
@@ -53,6 +54,11 @@ function createMarkdownLifecycleProvider(params: {
     enabled: true,
     disabledMessage: 'Markdown 是永久启用的内建文档类型。',
     create: async request => {
+      // 解析是异步的，必须在写事务之前完成；节点与首个正文版本随后在同一事务里落库，不会留下空文档。
+      const content = request.initialMarkdown?.trim()
+        ? await markdownTextDocumentBuilder.buildStructuredDocFromMarkdown(request.initialMarkdown)
+        : createDefaultMarkdownDocument();
+      if (!content) throw new Error('Markdown 正文解析失败，未创建文档。');
       let documentId = '';
       createWorkspaceWriteTransaction(params.db, () => {
         documentId = params.workspaceService.createDocument(
@@ -61,7 +67,7 @@ function createMarkdownLifecycleProvider(params: {
           request.parentId,
           'document',
         );
-        documentStore.createDocument(documentId, createDefaultMarkdownDocument());
+        documentStore.createDocument(documentId, content);
         recordScopedDocumentAction(params.db, { projectId: request.projectId, documentId, documentType: 'document', action: 'create' });
       })();
       return { documentId };
@@ -105,7 +111,11 @@ function createPluginLifecycleProvider(params: {
           create: async request => {
             const create = params.enabledHook?.createDocument;
             if (!create) throw new Error(unavailableMessage);
-            const result = await create({ context, ...request });
+            // 插件文档类型的创建钩子不接收正文；带正文的请求必须明确失败，不能建出一篇空文档。
+            if (request.initialMarkdown !== undefined) {
+              throw new Error(`${params.registeredHook.displayName} 不支持带正文创建。`);
+            }
+            const result = await create({ context, projectId: request.projectId, parentId: request.parentId, name: request.name });
             if (result) recordScopedDocumentAction(params.databaseService.getDb(), {
               projectId: request.projectId, documentId: result.documentId, documentType: params.registeredHook.docType, action: 'create',
             });

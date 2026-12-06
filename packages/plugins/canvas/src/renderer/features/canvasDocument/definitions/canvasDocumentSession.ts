@@ -68,9 +68,14 @@ export interface CanvasDocumentSession {
   readonly mutationPending: Readonly<Ref<boolean>>;
   readonly canUndo: Readonly<Ref<boolean>>;
   readonly canRedo: Readonly<Ref<boolean>>;
+  /**
+   * 本视图最近一次进入撤销栈的动作（提交、撤回、排布，或撤销/重做本身）的请求编号。
+   * 指名某一步的入口（例如“重做撤回”）只在它仍是栈顶时可用，否则后端必然拒绝。
+   */
+  readonly lastAction: Readonly<Ref<string | null>>;
   open(documentId: string): Promise<void>;
   synchronize(sequence: number): Promise<void>;
-  recordUndoableCommit(): void;
+  recordUndoableCommit(actionId: string): void;
   commit(
     operations: readonly CanvasCommand[],
     historyGroupId?: string

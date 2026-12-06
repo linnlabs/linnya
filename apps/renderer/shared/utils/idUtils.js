@@ -102,24 +102,6 @@ export const generateannotationId = () => {
 };
 
 /**
- * 检查一个字符串是否是有效的 UUID
- * 
- * @param {string} id - 要检查的 ID
- * @returns {boolean} 是否是有效的 UUID
- */
-export const isValidUUID = (id) => {
-  if (!id || typeof id !== 'string') return false;
-  
-  // 检查标准的 UUID v4 格式
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-  // 检查带前缀的格式 (例如: root-xxxxxxxx, block-xxxxxxxx)
-  // 假设前缀是小写字母，后面跟8位十六进制字符
-  const prefixedShortRegex = /^[a-z]+-[0-9a-f]{8}$/i;
-  
-  return uuidRegex.test(id) || prefixedShortRegex.test(id);
-};
-
-/**
  * 从 ID 中提取前缀（如果有）
  * 
  * @param {string} id - 包含前缀的 ID

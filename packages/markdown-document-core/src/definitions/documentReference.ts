@@ -7,9 +7,11 @@ export const DocumentReferenceNode = Node.create({
   addAttributes: () => ({
     documentId: { default: null, validate: (value: unknown) => { InlineDocumentReferenceAttrsSchema.shape.documentId.parse(value); }, parseHTML: element => element.getAttribute('data-document-id') },
     referenceId: { default: null, validate: (value: unknown) => { InlineDocumentReferenceAttrsSchema.shape.referenceId.parse(value); }, parseHTML: element => element.getAttribute('data-reference-id') },
+    // 段落/小节引用的目标根块；空表示整篇。
+    blockId: { default: null, validate: (value: unknown) => { InlineDocumentReferenceAttrsSchema.shape.blockId.parse(value); }, parseHTML: element => element.getAttribute('data-block-id') },
   }),
   parseHTML: () => [{ tag: 'span[data-document-id][data-reference-id]' }],
-  renderHTML: ({ node }) => ['span', { 'data-document-id': node.attrs.documentId, 'data-reference-id': node.attrs.referenceId, class: 'markdown-document-reference' },
+  renderHTML: ({ node }) => ['span', { 'data-document-id': node.attrs.documentId, 'data-reference-id': node.attrs.referenceId, ...(node.attrs.blockId ? { 'data-block-id': node.attrs.blockId } : {}), class: 'markdown-document-reference' },
     ['span', { class: 'markdown-document-reference-icon', 'data-document-reference-icon': '', 'aria-hidden': 'true' }],
     ['span', { class: 'markdown-document-reference-label', 'data-document-reference-label': '' }, '文档'],
   ],

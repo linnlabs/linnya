@@ -15,6 +15,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { Ref, ComputedRef } from 'vue'
 import type { PendingRevisionDTO as WorkspacePendingRevisionDTO } from '../../../../../shared/ipc/workspaceGateway'
 import type { PendingOperation } from '../utils/pending/pendingMeta'
+import type { TableRevisionStructure } from './tableRevisionStructure'
 
 // ==================== Canonical Pending Session（数据库快照索引） ====================
 
@@ -111,8 +112,15 @@ export interface PendingProjectionResult {
 // ==================== Store 接口 ====================
 
 /** Store 返回类型 */
+/**
+ * 数据库提交入口。draft 是行内部分处理后的候选文档；acceptedRoots 是接受时 Editor 已合并好的根块
+ * （提议改动加审阅期间的用户输入），按块 id 覆盖提交基线。
+ */
+export type RevisionCommit = (decision?: MarkdownRevisionCommit['decision'], draft?: ProseMirrorNode,
+  acceptedRoots?: ReadonlyMap<string, ProseMirrorNode>) => Promise<void>
+
 export interface RevisionStore {
-  bindCommit: (commit: (decision?: MarkdownRevisionCommit['decision'], draft?: ProseMirrorNode) => Promise<void>) => void
+  bindCommit: (commit: RevisionCommit) => void
   installPendingSnapshot: (pending: readonly WorkspacePendingRevisionDTO[]) => Promise<void>
   readBaseline: (document?: ProseMirrorNode) => ProseMirrorNode
   /** 某个块在投影前的原始根块（来自投影账本）；未投影或没有账本时为 null。仅供展示，不可用于提交。 */
@@ -158,4 +166,6 @@ export interface RevisionStore {
 export interface RevisionProjectionEntry {
   baseline: ProseMirrorNode
   projected: ProseMirrorNode
+  /** 表格在原表内显示修订时的行列账本；没有行列增删时各列表为空，整表替换显示时没有账本。 */
+  tableStructure?: TableRevisionStructure
 }

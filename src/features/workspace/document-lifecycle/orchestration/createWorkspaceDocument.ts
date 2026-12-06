@@ -3,7 +3,9 @@ import type {
   WorkspaceDocumentLifecycleProviderResolver,
 } from '../definitions/workspaceDocumentLifecycle';
 import {
+  normalizeWorkspaceDocumentMarkdown,
   normalizeWorkspaceDocumentName,
+  normalizeWorkspaceDocumentNameConflict,
   normalizeWorkspaceDocumentType,
 } from '../functions/normalizeWorkspaceDocumentCreateInput';
 import { resolveWorkspaceDocumentLifecycleProvider } from '../functions/resolveWorkspaceDocumentLifecycleProvider';
@@ -15,6 +17,8 @@ export interface CreateWorkspaceDocumentParams {
   readonly parentId: string | null;
   readonly name: unknown;
   readonly rawType?: unknown;
+  readonly markdown?: unknown;
+  readonly nameConflict?: unknown;
 }
 
 export async function createWorkspaceDocument(
@@ -33,14 +37,19 @@ export async function createWorkspaceDocument(
     value: params.name,
     provider,
   });
-  const availableName = params.workspace.createAvailableSiblingName({
-    projectId: params.projectId,
-    parentId: params.parentId,
-    desiredName,
-  });
+  const initialMarkdown = normalizeWorkspaceDocumentMarkdown(params.markdown);
+  // reject 时不改名：节点创建处的同级重名检查会抛出重名错误，调用方据此保留用户填的名字。
+  const name = normalizeWorkspaceDocumentNameConflict(params.nameConflict) === 'reject'
+    ? desiredName
+    : params.workspace.createAvailableSiblingName({
+        projectId: params.projectId,
+        parentId: params.parentId,
+        desiredName,
+      });
   return provider.create({
     projectId: params.projectId,
     parentId: params.parentId,
-    name: availableName,
+    name,
+    ...(initialMarkdown === undefined ? {} : { initialMarkdown }),
   });
 }

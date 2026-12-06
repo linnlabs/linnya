@@ -33,6 +33,7 @@
           <SettingsIcon />
         </IconButton>
       </HoverTooltip>
+      <DevelopmentRecordingButton v-if="recordingControl" :control="recordingControl" />
       <UpdateEntry
         :available-width="updateEntryAvailableWidth"
         @width-change="emit('updateEntryWidthChange', $event)"
@@ -51,6 +52,7 @@ import { useLocalization } from '@/app/localization';
 import { SidebarIcon } from '@linnya/renderer-ui/icons';
 import { HoverTooltip, IconButton } from '@linnya/renderer-ui';
 import { useLayoutLocalization } from '@/app/layout/composables/useLayoutLocalization';
+import DevelopmentRecordingButton from './DevelopmentRecordingButton.vue';
 import UpdateEntry from '@/app/update/ui/UpdateEntry.vue';
 import { useSidebarLayoutWidth } from '@/app/layout/composables/useSidebarLayoutWidth';
 import { computeHeaderUpdateEntryAvailableWidth } from '@/app/layout/functions/headerPaneGeometry';
@@ -59,6 +61,7 @@ const applicationSurface = useApplicationSurface('knowledge-base');
 const { t } = useLocalization();
 
 const props = defineProps<{
+  recordingControl?: Window['electronAPI']['developmentRecording'];
   isMac: boolean;
   isWindowMaximized: boolean;
 }>();
@@ -70,6 +73,7 @@ const emit = defineEmits<{
 const uiStore = useUIStore();
 const { sidebarOccupiedWidth } = useSidebarLayoutWidth();
 const updateEntryAvailableWidth = computed(() => computeHeaderUpdateEntryAvailableWidth({
+  hasRecordingControl: !!props.recordingControl,
   isMac: props.isMac,
   isWindowMaximized: props.isWindowMaximized,
   sidebarOccupiedWidth: sidebarOccupiedWidth.value,

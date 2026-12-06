@@ -31,7 +31,8 @@
           </IconButton>
 
           <Teleport to="body">
-            <transition name="ai-assistant-input-action-menu-fade">
+            <!-- 入场按定位写在外层上的变量从靠按钮的那个角长出来，翻到下方时随之改变。 -->
+            <DropdownTransition>
               <div
                 v-show="showInputActionMenu"
                 ref="inputActionMenuWrapperRef"
@@ -58,7 +59,7 @@
                   @close="showInputActionMenu = false"
                 />
               </div>
-            </transition>
+            </DropdownTransition>
           </Teleport>
         </div>
 
@@ -123,6 +124,7 @@
             option-label-overflow="marquee-on-hover"
             :show-option-label-tooltip="false"
             options-motion-direction="up"
+            :options-gap="8"
             :class-names="{
               trigger: 'input-footer-model-trigger',
               selectedValue: 'input-footer-model-selected-value',
@@ -164,7 +166,7 @@
 <script setup lang="ts">
 import { computed, markRaw, onBeforeUnmount, ref, watch } from 'vue';
 import type { PropType, Component } from 'vue';
-import { CustomSelect, IconButton, useAnchoredPosition } from '@linnya/renderer-ui';
+import { CustomSelect, DropdownTransition, IconButton, useAnchoredPosition } from '@linnya/renderer-ui';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import { AddIcon } from '@linnya/renderer-ui/icons';
 import { CloseIcon } from '@linnya/renderer-ui/icons';

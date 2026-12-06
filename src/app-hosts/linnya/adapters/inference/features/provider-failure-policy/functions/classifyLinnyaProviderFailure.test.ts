@@ -11,7 +11,7 @@ describe('classifyLinnyaProviderFailure', () => {
     },
     { kind: 'decoded_stream', type: 'missingsessionid' },
   ] satisfies readonly Omit<AiSdkProviderFailureCandidate, 'phase'>[])(
-    '只按结构化类型识别 OpenCode 缺失会话标识且不传播正文', candidate => {
+    '在 $kind 中只按结构化类型识别 OpenCode 缺失会话标识且不传播正文', candidate => {
       expect(classifyLinnyaProviderFailure({ phase: 'provider_call', ...candidate }, 'opencode-go')).toEqual({
         kind: 'provider', code: 'opencode_session_required', retryable: false,
       });
@@ -28,7 +28,7 @@ describe('classifyLinnyaProviderFailure', () => {
     { kind: 'decoded_stream', type: 'OtherMissingSessionID' },
     { kind: 'decoded_stream', status_code: 401, type: 'MissingSessionID' },
   ] satisfies readonly Omit<AiSdkProviderFailureCandidate, 'phase'>[])(
-    '其它拒绝不被猜测成会话标识缺失', candidate => {
+    '其它 $kind 拒绝不被猜测成会话标识缺失（用例 %#）', candidate => {
       expect(classifyLinnyaProviderFailure({ phase: 'provider_call', ...candidate }, 'opencode-go')).toBeUndefined();
     }
   );

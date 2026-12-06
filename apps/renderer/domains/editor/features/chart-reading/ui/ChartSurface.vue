@@ -29,6 +29,8 @@
           variant="minimal"
           :bordered="false"
           :disabled="copying"
+          options-align="end"
+          :options-gap="8"
           min-width="max-content"
           :class-names="{
             trigger: 'chart-surface__copy-trigger',

@@ -17,18 +17,28 @@ export function prepareEditorRevisionCommit(request: MarkdownRevisionCommit, sto
   const decision = request.decision;
   const selected = decision ? pendings.filter(pending => !decision.blockId || pending.target_block_id === decision.blockId) : [];
   if (decision?.blockId && selected.length !== 1) throw new Error('待处理修订已不存在，请刷新后重试。');
-  if (decision?.mode === 'accept') {
-    const storedById = new Map(stored.content.map(root => [root.attrs?.id, root]));
-    const draftById = new Map(baseline.content.map(root => [root.attrs?.id, root]));
-    for (const pending of selected) {
-      const before = storedById.get(pending.target_block_id), draft = draftById.get(pending.target_block_id);
-      if (!before) throw new Error(`待处理修订的目标块不存在: ${pending.target_block_id}`);
-      if (!draft || JSON.stringify(before.content) !== JSON.stringify(draft.content)) {
-        throw new Error('本地编辑与待接受的修订在同一块重叠，请先保存本地编辑或处理冲突。');
-      }
+  if (decision?.mode !== 'accept') return { baseline, selected, decision, replaced: selected };
+  const merged = new Set(decision.mergedBlockIds ?? []);
+  const draftById = new Map(baseline.content.map(root => [root.attrs?.id, root]));
+  for (const blockId of merged) {
+    const pending = selected.find(item => item.target_block_id === blockId);
+    if (!pending) throw new Error('待处理修订已不存在，请刷新后重试。');
+    // 删除提议没有“提议加用户输入”的合并结果，仍按整块删除处理。
+    if (resolvePendingOperation(pending, parsePendingMetadata(pending.meta_json)) === 'delete') {
+      throw new Error('删除提议不能按编辑器合并结果接受。');
+    }
+    if (!draftById.has(blockId)) throw new Error(`待处理修订的目标块不存在: ${blockId}`);
+  }
+  const replaced = selected.filter(pending => !merged.has(pending.target_block_id));
+  const storedById = new Map(stored.content.map(root => [root.attrs?.id, root]));
+  for (const pending of replaced) {
+    const before = storedById.get(pending.target_block_id), draft = draftById.get(pending.target_block_id);
+    if (!before) throw new Error(`待处理修订的目标块不存在: ${pending.target_block_id}`);
+    if (!draft || JSON.stringify(before.content) !== JSON.stringify(draft.content)) {
+      throw new Error('本地编辑与待接受的修订在同一块重叠，请先保存本地编辑或处理冲突。');
     }
   }
-  return { baseline, selected, decision };
+  return { baseline, selected, decision, replaced };
 }
 
 /** 部分处理会改变剩余意图：接受部分 insert 后块已成为正文，拒绝部分 delete 后也不能再整块删。 */

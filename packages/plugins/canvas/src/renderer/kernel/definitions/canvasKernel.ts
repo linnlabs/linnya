@@ -48,6 +48,15 @@ export interface CanvasGuide {
   readonly from: CanvasPoint;
   readonly to: CanvasPoint;
 }
+/**
+ * 拖动中的非持久提示，同一次指针移动一起算出、一起替换：对齐与等距参考线，
+ * 以及松手会把卡收进去的分区（描边）。手势结束或取消时整体清空。
+ */
+export interface CanvasDragHints {
+  readonly guides: readonly CanvasGuide[];
+  readonly sections: readonly CanvasRectangle[];
+}
+export const NO_CANVAS_DRAG_HINTS: CanvasDragHints = { guides: [], sections: [] };
 export interface CanvasCardPosition extends CanvasPoint {
   readonly id: CanvasCardId;
 }
@@ -69,8 +78,14 @@ export interface CanvasSelectionFrame {
 }
 export interface CanvasAppearance {
   readonly dark: boolean;
+  readonly moonBlue?: boolean;
   readonly material: 'paper' | 'card';
   readonly overview: 'titles' | 'thumbnails';
+  /**
+   * 缩小时连线标签是否随画面缩小、进入概览后不画。交互画布开启；出图 worker 与探针不设，
+   * 标签保持固定大小，导出的图不因为整板缩小而丢标签。
+   */
+  readonly scaleLabels?: boolean;
   /** 有 DOM 主题的窗口由 Renderer UI token 解析；隐藏出图 worker 与探针没有主题，用画布自带浅/深色。 */
   readonly chrome?: CanvasChromeColors;
 }
@@ -91,6 +106,8 @@ export interface CanvasKernel {
   finishTransitions(ids?: readonly CanvasCardId[]): void;
   readDisplayPosition(id: CanvasCardId): CanvasPoint | null;
   isMoving(): boolean;
+  /** 正在拖动（不含改尺寸）的卡，画在最上层；松手或取消后为空。变化时发 preview-changed。 */
+  readDraggedIds(): readonly CanvasCardId[];
   readRenderStatus(): CanvasRenderStatus;
   readResolution(): number;
   setSelection(ids: readonly CanvasCardId[]): void;
@@ -112,7 +129,7 @@ export interface CanvasKernel {
   setResizePreview(id: CanvasCardId, frame: CanvasRectangle): void;
   clearDragPreview(): void;
   setBrush(rectangle: CanvasRectangle | null): void;
-  setGuides(guides: readonly CanvasGuide[]): void;
+  setDragHints(hints: CanvasDragHints): void;
   setBitmap(id: CanvasCardId, revision: number, key: string, bitmap: ImageBitmap): boolean;
   setRasterTiles(
     id: CanvasCardId,
@@ -136,12 +153,18 @@ export interface CanvasKernel {
   ): { readonly key: string; readonly tiles: readonly CanvasRasterTile[] } | null;
   invalidateBitmaps(): void;
   setAppearance(appearance: CanvasAppearance): void;
-  resize(width: number, height: number, resolution?: number): void;
+  /**
+   * 改显示尺寸并当场重画。transient 表示尺寸还在连续变化（布局过渡、拖动窗口）：内核可以给绘图缓冲留余量，
+   * 不必每帧重新分配；调用方必须在尺寸停下后不带 transient 再调一次，把缓冲收回到精确尺寸。
+   */
+  resize(width: number, height: number, resolution?: number, transient?: boolean): void;
   fit(rectangles: readonly CanvasRectangle[]): void;
   hitTest(point: CanvasPoint): CanvasCard | null;
   hitTestEdge(point: CanvasPoint): CanvasEdge | null;
   setSelectedEdge(id: CanvasEdgeId | null): void;
   setHoveredCard(id: CanvasCardId | null): void;
+  /** 指针下的连线：按与选中卡相连的线同一种加深样式画出，提示这条线可以点选。 */
+  setHoveredEdge(id: CanvasEdgeId | null): void;
   setDocumentTitles(titles: ReadonlyMap<string, string>): void;
   setThumbnailCards(ids: ReadonlySet<CanvasCardId>): void;
   /**
@@ -205,11 +228,12 @@ export type CanvasInteractionKernel = Pick<
   | 'hitTest'
   | 'hitTestEdge'
   | 'setHoveredCard'
+  | 'setHoveredEdge'
   | 'visibleCards'
   | 'readSelection'
   | 'readDisplayPosition'
   | 'setBrush'
-  | 'setGuides'
+  | 'setDragHints'
   | 'setDragPreview'
   | 'clearDragPreview'
 >;

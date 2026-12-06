@@ -5,8 +5,10 @@ import {
   canvasSectionContentBounds,
   type CanvasCard,
   type CanvasCardId,
+  type CanvasPoint,
   type CanvasSectionCard,
 } from '@plugin/canvas/shared';
+import type { CanvasSize } from '../../../definitions/canvasPlacement';
 import type { CanvasDocumentSession } from '../../canvasDocument';
 import { createCanvasSectionTitleState } from '../store/createCanvasSectionTitleState';
 
@@ -25,6 +27,24 @@ export function createCanvasSectionEditing(options: {
   const begin = (id: CanvasCardId) => {
     const section = find(id);
     if (section && !section.locked) state.begin(id, section.data.title);
+  };
+  /** 在空白处新建一个空分区：左上角落在给定位置，随后选中它并直接进入标题编辑。 */
+  const create = async (point: CanvasPoint) => {
+    const result = await options.session.commit([
+      {
+        op: 'addSection',
+        ref: '$section',
+        title: '',
+        x: point.x,
+        y: point.y,
+        width: CANVAS_SECTION_DEFAULT_WIDTH,
+        height: CANVAS_SECTION_DEFAULT_HEIGHT,
+        members: [],
+      },
+    ]);
+    const id = CanvasCardIdSchema.parse(result.refs.$section);
+    await options.select([id]);
+    begin(id);
   };
   return {
     state,
@@ -48,6 +68,14 @@ export function createCanvasSectionEditing(options: {
       ]);
     },
     cancel: () => state.end(),
+    create,
+    /**
+     * 工具条“新建分区”：没有点击位置，按默认尺寸向页面要一块视口中心附近的空地
+     * （和工具条新建文字卡同一条落点规则），不压住已有卡片和分区。
+     * 右键菜单有点击位置，仍用 create 把左上角放在点击处。
+     */
+    createInView: (place: (size: CanvasSize) => CanvasPoint) =>
+      create(place({ width: CANVAS_SECTION_DEFAULT_WIDTH, height: CANVAS_SECTION_DEFAULT_HEIGHT })),
     /** 把选中的卡放进一个新分区：分区围着它们建，随后直接进入标题编辑。 */
     async group(ids: readonly CanvasCardId[]) {
       const members = elements().filter(

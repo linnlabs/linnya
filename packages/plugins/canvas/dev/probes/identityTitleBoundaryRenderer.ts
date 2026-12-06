@@ -12,7 +12,8 @@ async function mapPrefix() {
   const map = new CanvasMapLabels(), expected = 'i'.repeat(17) + '😀'; let reference: Texture | undefined;
   try {
     app.stage.addChild(map.sprite);
-    map.draw({ cards: createVisibleUpdateFixture('text').slice(0, 1), camera: { x: 20, y: 20, zoom: 0.1 },
+    const cards = createVisibleUpdateFixture('text').slice(0, 1);
+    map.draw({ cards, obstacles: cards, camera: { x: 20, y: 20, zoom: 0.1 },
       width: 300, height: 150, dark: false, visible: true, readTitle: () => expected + '后文' });
     app.render(); const image = await app.renderer.extract.base64({ target: app.stage, frame: new Rectangle(0, 0, 300, 150) });
     // 参考只交给同一浏览器原生Canvas完整字符串，不再调用被测prefix或复制字体排版。

@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { effectScope, nextTick, ref } from 'vue';
+import { formatCanvasShortcut } from '../../accessibility';
 import {
   CANVAS_ZOOM_LIMITS,
   CANVAS_ZOOM_STEP,
@@ -40,11 +41,11 @@ it('保存短于阈值不闪“正在保存”，超过阈值才显示，未保�
 
 it('缩放菜单先放“显示全部”，档位只在倍率恰好命中时打勾', () => {
   const options = canvasZoomMenuOptions();
-  expect(options[0]).toMatchObject({ value: 'fit', shortcut: '⌘1' });
+  expect(options[0]).toMatchObject({ value: 'fit', shortcut: formatCanvasShortcut('fit') });
   expect(options[1]).toMatchObject({ isSeparator: true });
   expect(options.find(option => 'value' in option && option.value === 1)).toMatchObject({
     text: '100%',
-    shortcut: '⌘0',
+    shortcut: formatCanvasShortcut('actual'),
   });
   expect(canvasZoomPreset(1)).toBe(1);
   expect(canvasZoomPreset(0.5004)).toBe(0.5);

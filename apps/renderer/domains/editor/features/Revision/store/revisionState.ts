@@ -4,6 +4,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import type { PendingRevisionDTO } from '../../../../../shared/ipc/workspaceGateway';
 import type { BlockRevisionState, CanonicalPendingSession, StartRevisionParams } from '../definitions/revision';
 import type { RevisionProjectionEntry } from '../definitions/revision';
+import type { TableRevisionStructure } from '../definitions/tableRevisionStructure';
 import { projectCanonicalPending } from '../functions/projectPendingSnapshot';
 
 /** 仅持有当前快照与派生缓存；不会读取全局当前文件，也不会触发网络或保存。 */
@@ -13,6 +14,8 @@ export function createRevisionState() {
   const pendingDTOs = new Map<string, PendingRevisionDTO>();
   const projectionOnlyRoots = new Map<string, ProseMirrorNode>();
   const projections = new Map<string, RevisionProjectionEntry>();
+  // 投影应用器在原表内显示表格修订时登记行列账本，随后与投影前后节点一起记入账本。
+  const tableStructures = new Map<string, TableRevisionStructure>();
   const canonicalPendingBlockCount = computed(() => Object.keys(canonicalPendingSessions.value).length);
   const canonicalPendingStats = computed(() => Object.values(canonicalPendingSessions.value).reduce(
     (stats, session) => ({ insertCount: stats.insertCount + (session.diffStats?.insertCount ?? 0),
@@ -22,6 +25,7 @@ export function createRevisionState() {
     pendingDTOs.clear();
     projections.clear();
     projectionOnlyRoots.clear();
+    tableStructures.clear();
     activeRevisions.value = {};
     canonicalPendingSessions.value = Object.fromEntries(pending.map(dto => {
       pendingDTOs.set(dto.blockId, dto);
@@ -34,8 +38,14 @@ export function createRevisionState() {
     activeRevisions.value[params.blockId] = { ...params, createdAt: session.createdAt, status: 'pending' };
     canonicalPendingSessions.value[params.blockId] = { ...session, diffStats: params.diffStats, projection: 'ready' };
   }
+  function setTableStructure(blockId: string, structure: TableRevisionStructure): void {
+    tableStructures.set(blockId, structure);
+  }
   function recordProjection(blockId: string, baseline: ProseMirrorNode, projected: ProseMirrorNode, failed: boolean): void {
-    projections.set(blockId, { baseline, projected });
+    // 账本只属于这一次投影：取走后删除，同一块下次投影若改为整表显示就不会带着旧账本。
+    const tableStructure = tableStructures.get(blockId);
+    tableStructures.delete(blockId);
+    projections.set(blockId, tableStructure ? { baseline, projected, tableStructure } : { baseline, projected });
     const session = canonicalPendingSessions.value[blockId];
     if (session) canonicalPendingSessions.value[blockId] = { ...session, projection: failed ? 'failed' : 'ready' };
   }
@@ -44,7 +54,7 @@ export function createRevisionState() {
     if (session) canonicalPendingSessions.value[blockId] = { ...session, projection: 'failed' };
   }
   return { canonicalPendingSessions, activeRevisions, pendingDTOs, projections, projectionOnlyRoots,
-    canonicalPendingBlockCount, canonicalPendingStats, replacePending, startRevision, recordProjection,
+    canonicalPendingBlockCount, canonicalPendingStats, replacePending, startRevision, setTableStructure, recordProjection,
     markProjectionFailed,
     canonicalHasAnyPending: computed(() => canonicalPendingBlockCount.value > 0),
     activeRevisionCount: computed(() => Object.keys(activeRevisions.value).length),

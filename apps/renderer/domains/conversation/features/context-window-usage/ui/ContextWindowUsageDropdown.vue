@@ -44,7 +44,8 @@
 
     <template #content="{ isOpen }">
       <Teleport to="body">
-        <Transition name="context-window-usage-panel-fade">
+        <!-- 共享下拉进退场：按定位给出的变量从右下角（翻到下方则右上角）长出来。 -->
+        <DropdownTransition>
           <div
             v-if="isOpen"
             ref="panelRef"
@@ -70,7 +71,7 @@
               :detail-rows="conversationDetailRows"
             />
           </div>
-        </Transition>
+        </DropdownTransition>
       </Teleport>
     </template>
   </BaseDropdown>
@@ -78,7 +79,12 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { BaseDropdown, DROPDOWN_SURFACE_CLASSES, useAnchoredPosition } from '@linnya/renderer-ui';
+import {
+  BaseDropdown,
+  DROPDOWN_SURFACE_CLASSES,
+  DropdownTransition,
+  useAnchoredPosition,
+} from '@linnya/renderer-ui';
 import { LinnyaLoadingIcon } from '@linnya/renderer-ui/icons';
 import type {
   ContextWindowUsagePanelDetailRow,

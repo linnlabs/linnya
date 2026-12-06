@@ -1,5 +1,9 @@
 import { AlphaFilter, Container, Graphics, Rectangle } from 'pixi.js';
-import { readCanvasLinePalette, readCanvasSectionPalette } from '../../../../shared';
+import {
+  CANVAS_LINE_LABEL_HEIGHT,
+  CANVAS_LINE_LABEL_PADDING_X,
+  readCanvasLinePalette,
+} from '../../../../shared';
 import type {
   CanvasCamera,
   CanvasCard,
@@ -12,7 +16,12 @@ import type {
 import type { CanvasAppearance, CanvasChromeColors } from '../../definitions/canvasKernel';
 import { canvasStandaloneChrome } from './canvasStandaloneChrome';
 import { createCanvasEdgeLayout, type CanvasEdgeGeometry } from '../../geometry/canvasEdgeGeometry';
-import { canvasFitLineLabel, CANVAS_LINE_LABEL_FONT } from '../../geometry/canvasLineLabelFit';
+import {
+  canvasFitLineLabel,
+  canvasLineLabelScale,
+  CANVAS_LINE_LABEL_FONT,
+  CANVAS_LINE_LABEL_FONT_SIZE,
+} from '../../geometry/canvasLineLabelFit';
 import { canvasLineLabelAnchor } from '../../geometry/canvasLineLabelAnchor';
 import { CanvasLineMesh } from './CanvasLineMesh';
 import { CanvasScreenTexture } from './CanvasScreenTexture';
@@ -71,6 +80,7 @@ export class CanvasLines {
   private selected: CanvasEdgeId | null = null;
   private selectedCards = new Set<CanvasCardId>();
   private hovered: CanvasCardId | null = null;
+  private hoveredEdge: CanvasEdgeId | null = null;
   private camera: CanvasCamera = { x: 0, y: 0, zoom: 1 };
   private appearance: CanvasAppearance = { dark: false, material: 'paper', overview: 'titles' };
   private width = 1;
@@ -83,7 +93,6 @@ export class CanvasLines {
   private builds = 0;
   private visibleCount = 0;
   private farEntries: readonly Entry[] = [];
-  private sections: readonly CanvasCard[] = [];
   private maskRegions: readonly CanvasRectangle[] = [];
   /** 标签锚点只随几何与卡片遮挡变化；相机移动只重投影，不重复求交。 */
   private labelAnchors = new WeakMap<CanvasEdgeGeometry, CanvasPoint | null>();
@@ -110,9 +119,6 @@ export class CanvasLines {
   ): void {
     this.previewIds = undefined;
     this.previewState = undefined;
-    this.sections = [...cards.values()]
-      .filter(card => card.type === 'section')
-      .sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0));
     this.layout = createCanvasEdgeLayout(edges, cards, 4, this.geometries);
     this.geometries = this.layout.read();
     this.entries = edges.map(edge => {
@@ -249,6 +255,11 @@ export class CanvasLines {
     this.hovered = id;
     this.update();
   }
+  setHoveredEdge(id: CanvasEdgeId | null): void {
+    if (this.hoveredEdge === id) return;
+    this.hoveredEdge = id;
+    this.update();
+  }
   /** DOM 标签编辑与连线工具条按标签实际所在位置摆放，与画布上的标签同一锚点。 */
   readGeometry(id: CanvasEdgeId): CanvasEdgeGeometry | null {
     const geometry = this.far
@@ -266,6 +277,7 @@ export class CanvasLines {
     return anchor;
   }
   private emphasized(edge: CanvasEdge): boolean {
+    if (edge.id === this.hoveredEdge) return true;
     return [edge.from, edge.to].some(
       endpoint =>
         endpoint.kind === 'card' &&
@@ -332,14 +344,14 @@ export class CanvasLines {
   private updateAppearance(): void {
     const { x, y, zoom } = this.camera;
     const { background, ink, accent } = this.chrome();
-    const amount = zoom < 0.15 ? 0.1 : zoom < 0.3 ? 0.16 : 0.22;
+    const amount = zoom < 0.15 ? 0.14 : zoom < 0.3 ? 0.24 : 0.34;
     const palette = readCanvasLinePalette(this.appearance.dark);
-    this.base.setColor(blend(ink, background, amount), 1, palette);
-    this.movingBase.setColor(blend(ink, background, amount), 1, palette);
-    this.ghost.setColor(ink, 1, palette);
-    this.movingGhost.setColor(ink, 1, palette);
-    this.highlight.setColor(blend(ink, background, 0.55), 1.25, palette);
-    this.selectedLine.setColor(accent, 1.5);
+    this.base.setColor(blend(ink, background, amount), 1.35, palette);
+    this.movingBase.setColor(blend(ink, background, amount), 1.35, palette);
+    this.ghost.setColor(ink, 1.2, palette);
+    this.movingGhost.setColor(ink, 1.2, palette);
+    this.highlight.setColor(blend(ink, background, 0.62), 1.5, palette);
+    this.selectedLine.setColor(accent, 1.75);
     for (const layer of [
       this.base,
       this.ghost,
@@ -384,21 +396,9 @@ export class CanvasLines {
         this.drawLooseEnd(geometry.to, color);
     }
   }
-  private labelHaloAt(point: CanvasPoint, fallback: number): number {
-    for (let i = this.sections.length - 1; i >= 0; i--) {
-      const section = this.sections[i];
-      if (
-        point.x >= section.x &&
-        point.x <= section.x + section.width &&
-        point.y >= section.y &&
-        point.y <= section.y + section.height
-      )
-        return readCanvasSectionPalette(section.color, this.appearance.dark).fill;
-    }
-    return fallback;
-  }
   private drawLabels(visible: readonly Entry[]): void {
-    const labeled = visible.filter(entry => entry.edge.label);
+    const scale = this.appearance.scaleLabels ? canvasLineLabelScale(this.camera.zoom) : 1;
+    const labeled = scale > 0 ? visible.filter(entry => entry.edge.label) : [];
     this.labels.visible = labeled.length > 0;
     if (!labeled.length) return;
     const context = this.labelLayer.prepare(
@@ -406,26 +406,40 @@ export class CanvasLines {
       this.height * this.resolution
     );
     context.scale(this.resolution, this.resolution);
-    context.font = CANVAS_LINE_LABEL_FONT;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
-    const { background, label } = this.chrome(),
+    // 截断按 100% 的字号量，悬停看全文的判断用的也是这一口径；随后只换字号去画。
+    context.font = CANVAS_LINE_LABEL_FONT;
+    const texts = labeled.map(entry =>
+      canvasFitLineLabel(entry.edge.label, text => context.measureText(text).width)
+    );
+    if (scale !== 1) context.font = `${CANVAS_LINE_LABEL_FONT_SIZE * scale}px system-ui`;
+    const { label } = this.chrome(),
       css = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
-    context.fillStyle = css(label);
-    context.lineWidth = 5;
-    for (const entry of labeled) {
-      const point = this.labelAnchor(entry.geometry);
-      if (!point) continue;
-      const labelText = canvasFitLineLabel(
-        entry.edge.label,
-        text => context.measureText(text).width
-      );
+    const pillFill = this.appearance.dark ? 'rgba(38, 38, 36, 0.94)' : 'rgba(255, 255, 255, 0.94)';
+    const pillStroke = this.appearance.dark
+      ? 'rgba(255, 255, 255, 0.12)'
+      : 'rgba(15, 23, 42, 0.10)';
+    labeled.forEach((entry, index) => {
+      const point = this.labelAnchor(entry.geometry),
+        labelText = texts[index];
+      if (!point || labelText === undefined) return;
       const x = point.x * this.camera.zoom + this.camera.x,
         y = point.y * this.camera.zoom + this.camera.y;
-      context.strokeStyle = css(this.labelHaloAt(point, background));
-      context.strokeText(labelText, x, y);
-      context.fillText(labelText, x, y);
-    }
+      const textWidth = context.measureText(labelText).width;
+      const padX = CANVAS_LINE_LABEL_PADDING_X * scale,
+        pillH = CANVAS_LINE_LABEL_HEIGHT * scale,
+        pillW = textWidth + padX * 2;
+      context.beginPath();
+      context.roundRect(x - pillW / 2, y - pillH / 2, pillW, pillH, 6 * scale);
+      context.fillStyle = pillFill;
+      context.fill();
+      context.lineWidth = 1;
+      context.strokeStyle = pillStroke;
+      context.stroke();
+      context.fillStyle = css(label);
+      context.fillText(labelText, x, y + 0.5 * scale);
+    });
     this.labelLayer.commit(this.width, this.height);
   }
   hitTest(point: CanvasPoint): CanvasEdge | null {

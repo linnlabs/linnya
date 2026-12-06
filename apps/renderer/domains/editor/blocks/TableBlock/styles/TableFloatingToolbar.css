@@ -1,107 +1,17 @@
+/* 表格选区浮条：按钮与下拉来自 Renderer UI 的工具条组件，这里只排布分组和给“AI 填充”上强调色。 */
 .table-toolbar-root {
   display: flex;
   gap: var(--space-1);
   align-items: center;
 }
 
-.table-toolbar-root .toolbar-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 28px;
-  height: 26px;
-  padding: var(--space-1) var(--space-2);
-  margin: 0;
-  font-size: var(--font-size-footnote);
-  line-height: var(--line-height-footnote);
-  color: var(--color-text-primary);
-  text-align: center;
-  cursor: pointer;
-  background-color: transparent;
-  border: none;
-  border-radius: var(--radius-sm);
-  transition: background-color var(--duration-medium) var(--ease-standard), box-shadow var(--duration-medium) var(--ease-standard);
-}
-
-.table-toolbar-root .toolbar-button:hover:not(:disabled) {
-  background-color: var(--color-bg-hover-light);
-  box-shadow: none;
-}
-
-.table-toolbar-root .toolbar-button.is-danger:hover:not(:disabled) {
-  color: var(--color-error-text);
-  background-color: var(--color-error-bg-subtle);
-}
-
-.table-toolbar-root .toolbar-button.is-disabled,
-.table-toolbar-root .toolbar-button:disabled {
-  color: var(--color-text-muted);
-  cursor: not-allowed;
-  background-color: var(--color-bg-disabled);
-  border-color: var(--color-border-light);
-  box-shadow: none;
-}
-
-.table-toolbar-root .ai-trigger.toolbar-button {
+/* :not(:disabled) 让强调色压过共享按钮的悬停底色，而不是去改共享组件的类。 */
+.table-toolbar-root .table-toolbar-ai-fill:not(:disabled) {
   font-weight: var(--font-weight-medium);
   color: var(--color-accent);
   background-color: var(--color-accent-bg);
 }
 
-.table-toolbar-root .ai-trigger.toolbar-button:hover {
-  color: var(--color-accent);
+.table-toolbar-root .table-toolbar-ai-fill:hover:not(:disabled) {
   background-color: var(--color-accent-bg-hover);
-}
-
-.table-toolbar-root .toolbar-dropdown {
-  position: relative;
-  display: inline-block;
-}
-
-.table-toolbar-root .toolbar-dropdown-trigger {
-  display: inline-flex;
-  gap: var(--space-0-5);
-  align-items: center;
-}
-
-.table-toolbar-root .chevron-icon {
-  flex-shrink: 0;
-  width: 12px;
-  height: 12px;
-  margin-left: var(--space-0-5);
-  opacity: 0.6;
-  transition: transform var(--duration-medium) var(--ease-standard), opacity var(--duration-medium) var(--ease-standard);
-}
-
-.table-toolbar-root .toolbar-dropdown-trigger.is-menu-open .chevron-icon {
-  opacity: 1;
-  transform: rotate(180deg);
-}
-
-.table-toolbar-root .dropdown-container {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 0;
-  z-index: var(--linnya-ui-layer-popover);
-  min-width: 120px;
-}
-
-.toolbar-dropdown-fade-enter-active {
-  transform-origin: top left;
-  transition: var(--popup-transition-enter);
-}
-
-.toolbar-dropdown-fade-leave-active {
-  transform-origin: top left;
-  transition: var(--popup-transition-leave);
-}
-
-.toolbar-dropdown-fade-enter-from {
-  opacity: 0;
-  transform: var(--popup-enter-down);
-}
-
-.toolbar-dropdown-fade-leave-to {
-  opacity: 0;
-  transform: var(--popup-leave);
 }

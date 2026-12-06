@@ -190,6 +190,7 @@ export async function applyUpdatePendingRevision(
       // 中文说明：优先使用后端 pending_revisions 的 createdAt，避免重复注入导致时间统一刷新
       createdAt: typeof parsed.createdAt === 'number' ? parsed.createdAt : undefined,
     })
+    if (executeResult.tableStructure) revisionStore.setTableStructure(blockId, executeResult.tableStructure)
   } catch (e) {
     console.warn(`[applyUpdatePendingRevision] 注册 RevisionStore 失败:`, e)
   }

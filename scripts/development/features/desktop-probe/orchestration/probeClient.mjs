@@ -2,12 +2,13 @@ import { ProbeError } from '../definitions/probeContract.mjs';
 import { DEFAULT_PRUNE_DAYS } from '../functions/instancePrunePolicy.mjs';
 import { launchOptions, numberOption, oneOf, parseProbeArgs, usage } from '../functions/parseProbeArgs.mjs';
 import { readDesktopMainInspector } from '../functions/desktopLaunchMarkers.mjs';
+import { resolveModifierKeys } from '../functions/probeKeys.mjs';
 import { connectCdp, evaluate, findPage, unwrapCdpResult, waitFor } from '../infrastructure/cdpClient.mjs';
 import { readOptional } from '../infrastructure/instanceStore.mjs';
 import { performAction } from './probeActions.mjs';
 import { changeProbeInstance, listProbes, probeStatus, requireReady } from './probeInstances.mjs';
 import { probeLogs, shotPage, snapshotPage, waitForPage } from './probeObservation.mjs';
-import { pageFacts } from './probePage.mjs';
+import { pageFacts, readinessExpression } from './probePage.mjs';
 import { pruneBeforeUp, pruneProbeInstances } from './probePrune.mjs';
 
 const actionCommands = new Set(['click', 'dblclick', 'hover', 'type', 'press', 'drag', 'scroll']);
@@ -54,6 +55,7 @@ function parseAction({ command, values, positionals }) {
       sample: values.sample,
       follow: follow && oneOf(follow, ['x', 'y'], '--expect-follow'),
       tolerance: numberOption(values.tolerance ?? '2', '--tolerance'),
+      modifiers: values.modifiers ? resolveModifierKeys(values.modifiers) : [],
     };
   }
   if (command === 'scroll') {
@@ -152,6 +154,7 @@ export async function runProbeCommand(parsed) {
   if (command === 'help') {
     return { commands: parsed.commands, documentation: 'scripts/development/features/desktop-probe/README.md' };
   }
+  if (command === 'recordings') return (await import('./readRecordings.mjs')).readRecordings(positionals,values);
   if (command === 'accept') {
     return (await import('./runProbeAcceptance.mjs')).runProbeAcceptance(positionals);
   }
@@ -216,7 +219,10 @@ export async function runProbeCommand(parsed) {
       await cdp.send('Page.reload', { ignoreCache: true });
       await waitFor(() => evaluate(cdp, `performance.timeOrigin !== ${before} && document.readyState === 'complete'`),
         '新页面加载', 15_000);
-      return { reloaded: true };
+      // 与启动同样等到插件加载结束，之后的 open 才能直接打开插件文档。
+      const ready = await waitFor(() => evaluate(cdp, readinessExpression({ toy: session.options?.entry === 'toy' })),
+        '页面就绪', 15_000);
+      return { reloaded: true, plugins: ready.plugins };
     }
     if (command === 'open') {
       if (positionals.length !== 1) usage('open 需要一个对话、文档或项目 ID（或 assistant）');

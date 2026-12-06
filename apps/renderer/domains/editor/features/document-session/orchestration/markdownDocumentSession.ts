@@ -2,7 +2,7 @@ import type { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { MarkdownRevisionSnapshotSchema, type MarkdownRevisionCommit, type MarkdownRevisionSnapshot } from '@app/schemas';
 import { workspaceGateway } from '../../../../../shared/ipc/workspaceGateway';
-import { useRevisionStore } from '../../Revision/runtime';
+import { replaceRevisionRoots, useRevisionStore } from '../../Revision/runtime';
 import { serializeEditorMutation } from '../../../shared/orchestration/serializeEditorMutation';
 import { parseEditorDocumentJson } from '../../../functions/parseEditorDocumentJson';
 import { rebaseEditorDocument } from '../../../functions/rebaseEditorDocument';
@@ -10,6 +10,7 @@ import { loadDocumentJsonAtomically } from '../../../services/editorDocumentStat
 import { bindDocumentSession, getDocumentSession, unbindDocumentSession, setDocumentSnapshot } from '../store/documentSessions';
 import type { MarkdownDocumentSession, MarkdownDocumentSessionPorts } from '../definitions/documentSession';
 import { DocumentOperationFailedError } from '../definitions/documentOperationFailedError';
+import { rememberReadingPosition } from './readingPosition';
 
 function isCurrent(editor: Editor, session: MarkdownDocumentSession): boolean {
   return !editor.isDestroyed && getDocumentSession(editor) === session;
@@ -46,8 +47,8 @@ export function beginMarkdownDocumentSession(editor: Editor, documentId: string,
     loadBaseline: ports.loadBaseline ?? (doc => { loadDocumentJsonAtomically(editor, doc.toJSON()); }),
     snapshot: null, baseline: null };
   bindDocumentSession(editor, session);
-  useRevisionStore(editor).bindCommit(async (decision, draft) => {
-    try { await commitMarkdownDocument(editor, session, decision, draft); }
+  useRevisionStore(editor).bindCommit(async (decision, draft, acceptedRoots) => {
+    try { await commitMarkdownDocument(editor, session, decision, draft, acceptedRoots); }
     catch (error) { session.reportError(error); throw error; }
   });
   return session;
@@ -88,7 +89,8 @@ export async function refreshMarkdownDocumentSession(editor: Editor, documentId:
 }
 
 async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentSession,
-  decision?: MarkdownRevisionCommit['decision'], draft?: ProseMirrorNode): Promise<void> {
+  decision?: MarkdownRevisionCommit['decision'], draft?: ProseMirrorNode,
+  acceptedRoots?: ReadonlyMap<string, ProseMirrorNode>): Promise<void> {
   const expected = session.snapshot;
   const requestedDocument = editor.state.doc;
   await serializeEditorMutation(editor, async () => {
@@ -104,7 +106,8 @@ async function commitMarkdownDocument(editor: Editor, session: MarkdownDocumentS
       if (!isCurrent(editor, session)) throw new Error('当前文档会话已关闭');
       const revision = useRevisionStore(editor);
       const capturedLocal = revision.readBaseline();
-      const local = draft ? revision.readBaseline(draft) : capturedLocal;
+      const read = draft ? revision.readBaseline(draft) : capturedLocal;
+      const local = acceptedRoots ? replaceRevisionRoots(read, acceptedRoots) : read;
       const remote = parseEditorDocumentJson(snapshot.content, editor.schema);
       const baseline = rebaseEditorDocument(session.baseline, local, remote);
       const response = await workspaceGateway['commit-markdown-revision']({
@@ -141,6 +144,8 @@ export async function saveMarkdownDocumentSession(editor: Editor, documentId: st
 }
 
 export async function closeMarkdownDocumentSession(editor: Editor, documentId: string): Promise<void> {
+  // 先记下阅读位置：关闭时屏幕上还是这篇，回到这篇时据此恢复。
+  if (getDocumentSession(editor)?.documentId === documentId) rememberReadingPosition(editor, documentId);
   unbindDocumentSession(editor, documentId);
   await serializeEditorMutation(editor, async () => {
     if (!getDocumentSession(editor)) useRevisionStore(editor).clearAllRevisions();

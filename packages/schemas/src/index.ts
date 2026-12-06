@@ -218,6 +218,7 @@ export * from './conversation-activity';
 export * from './project-mutation-events';
 
 export * from './document-references';
+export * from './markdown-block-extraction';
 export * from './document-preview';
 export * from './document-image-asset';
 

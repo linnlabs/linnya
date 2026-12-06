@@ -12,3 +12,11 @@ Command或Control加方向键按卡片边缘距离选：先选正对着的卡（
 
 选择的读屏摘要按阅读顺序列出，包含类型、当前可访问文档标题或有界正文、锁定状态及“第几张/共几张”，不朗读世界坐标或内部文档身份。正文和标题仍沿用shared搜索投影，避免第二套内容解释。业务测试覆盖阅读顺序与叠放顺序无关、多选续接、正对优先的方向选择、首尾退出、只读卡、异步阻止默认跳焦、保存失败和长卡显露；成树判定与搜索同序由
 `shared/reading` 测试覆盖。
+
+## 快捷键表与速查面板
+
+`definitions/canvasShortcutCatalog.ts` 是画布快捷键的唯一出处：速查面板、右键与缩放菜单右侧的提示、按钮悬停提示都从这里取，由 `formatCanvasShortcut` / `canvasShortcutCaps` 按平台格式化（Mac 连写 `⇧⌘Z`，按 ⌥⇧⌘ 排序；Windows 与 Linux 写 `Ctrl+Shift+Z`，按 Ctrl+Alt+Shift 排序；回车、删除键在 Windows 上写 Enter、Delete）。其他地方不再手写“⌘1”。实际处理按键的仍是 `canvasKeyboardBindings`、`readCanvasShortcut` 与页面入口 `readCanvasPageShortcut`（搜索、加入对话、速查面板），两边是否一致由业务测试在 Mac 与 Windows 两种修饰键下逐条按一遍来核对；新增快捷键要同时补表和测试，否则测试不过。
+
+速查面板从缩放栏的问号按钮、缩放菜单最后一项或 `?` 键打开，Esc 关闭后焦点回到画布。`?` 在正文编辑中、焦点在输入框或可编辑区域里时就是字符，不打开面板；焦点在工具栏按钮上仍可打开。
+
+速查面板的样式在公开样式资源 `styles/canvasShortcutPanel.css`，由插件 Renderer contribution 以显式 `?url` 入口登记，组件里不写 `<style>` 块。

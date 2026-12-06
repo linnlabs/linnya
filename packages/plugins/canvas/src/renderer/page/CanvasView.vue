@@ -1,9 +1,15 @@
 <template>
-  <section class="linnya-canvas" :style="cardFrameStyle" @keydown="keydown">
+  <section
+    class="linnya-canvas"
+    :style="cardFrameStyle"
+    @keydown="keydown"
+    @keydown.capture="finishEditingKeydown"
+    @focusout="recoverFocus"
+  >
     <p :id="descriptionId" class="canvas-accessible-summary" role="status" aria-live="polite">
       {{ surface?.selectionDescription.value }}
     </p>
-    <div ref="stage" class="canvas-stage" />
+    <div ref="stage" class="canvas-stage" :style="stageGridStyle" />
     <div
       ref="editorHost"
       class="canvas-editor-overlay"
@@ -24,6 +30,14 @@
       :port="detailPort"
       @close="dismissedDetail = detailCard.id"
     />
+    <CanvasLockedCardReader
+      v-if="lockedReaderCard"
+      :key="lockedReaderCard.id"
+      :card="lockedReaderCard"
+      :camera="camera"
+      @visible="(id, shown) => surface?.setDetailVisible(id, shown)"
+      @close="closeLockedReader"
+    />
     <CanvasReviewMarkers
       v-if="review"
       :review="review"
@@ -38,6 +52,7 @@
       :card="
         camera.zoom >= 0.3 &&
         !surface.resizingCard.value &&
+        !surface.draggingCards.value &&
         !surface.sections.state.draft.value &&
         selection.length <= 1
           ? (surface.hoveredCard.value ??
@@ -48,7 +63,7 @@
       "
       :camera="camera"
       :run="run"
-      :menu-open="Boolean(contextAnchor)"
+      :menu-open="Boolean(surface.contextPoint.value)"
       @locate="surface.locateEndpoint($event)"
       @focus-canvas="surface?.focus()"
     />
@@ -78,6 +93,7 @@
       @create-text="run(() => surface?.createText())"
       @add-document="run(() => creation?.showDocuments())"
       @add-image="imagePicker?.click()"
+      @new-section="elementAction('new-section')"
       @search="search?.state.show()"
     >
       <template #layout>
@@ -94,21 +110,25 @@
         surface &&
         selection.length &&
         !draft &&
+        !lockedReaderCard &&
         !surface.sections.state.draft.value &&
         !surface.context.value &&
         !surface.resizingCard.value &&
+        !surface.draggingCards.value &&
         surface.selectionStyle.value.display !== 'none'
       "
       :placement="surface.selectionStyle.value"
       :count="selection.length"
-      :color="selectedColor"
+      :color="selectionSummary.color"
       :colors="colorMenuOptions"
-      :more-actions="moreActions"
+      :more-actions="selectionSummary.moreActions"
+      :arrange-actions="selectionSummary.arrangeActions"
       :readonly="readonly"
-      :image="Boolean(selectedImage)"
-      :image-locked="Boolean(selectedImage?.locked)"
-      :document="Boolean(selectedDocument)"
-      :colorable="colorable"
+      :image="Boolean(selectionSummary.image)"
+      :image-locked="Boolean(selectionSummary.image?.locked)"
+      :document="Boolean(selectionSummary.document)"
+      :locked-text="Boolean(selectionSummary.lockedText)"
+      :colorable="selectionSummary.colorable"
       @converse="addToConversation"
       @edit="run(() => surface?.edit())"
       @edit-image="editImage"
@@ -116,6 +136,7 @@
       @connect="run(() => surface?.connect())"
       @color="changeColor"
       @action="elementAction"
+      @measure="surface?.measureSelectionBar($event)"
     />
     <!-- 改尺寸不画手柄：选中描边四边四角是不可见的拖动区，悬停时光标变为双向箭头；Shift 保持比例。 -->
     <div
@@ -138,21 +159,31 @@
         @pointerdown.stop.prevent="surface.resizeStart($event, edge)"
       />
     </div>
-    <CanvasPortalMenu
-      v-if="contextAnchor"
-      :key="`${contextAnchor.left},${contextAnchor.top}`"
-      :label="t('canvas.menu.label')"
-      :options="contextActions"
-      :anchor="contextAnchor"
-      min-width="170px"
+    <CanvasContextMenu
+      v-if="surface"
+      :surface="surface"
+      :stage="stage"
+      :colorable="selectionSummary.colorable"
+      :section-delete-mode="selectionSummary.sectionDeleteMode"
+      :conversion="selectionSummary.conversion"
       @select="elementAction"
-      @close="surface?.closeContext()"
     />
     <CanvasSearchPanel v-if="search" :search="search" @close="surface?.focus()" />
     <CanvasDocumentPicker
       v-if="creation && !readonly"
       :creation="creation"
       @close="surface?.focus()"
+    />
+    <CanvasDocumentConversionPanel
+      v-if="conversion && !readonly"
+      :conversion="conversion"
+      @submit="submitConversion"
+      @close="surface?.focus()"
+    />
+    <CanvasDocumentDeleteConfirm
+      v-if="conversion"
+      :conversion="conversion"
+      @confirm="run(() => conversion?.removeDocument())"
     />
     <input
       ref="imagePicker"
@@ -170,10 +201,20 @@
       @close="imagePreview = null"
     />
     <CanvasImageEditingControls v-if="imageEditing" :editor="imageEditing" />
+    <CanvasTreeDropOverlay :hint="dropHint" :camera="camera" />
     <div class="canvas-bottom-dock">
       <CanvasStatusArea :items="statusItems">
         <CanvasWheelSuggestion v-if="wheelSuggestion" :suggestion="wheelSuggestion" />
       </CanvasStatusArea>
+      <CanvasMinimap
+        v-if="surface && stage && preferences.preferences.minimap"
+        class="canvas-bottom-minimap"
+        :elements="elements"
+        :camera="camera"
+        :host="stage"
+        @pan="(dx, dy) => surface?.navigate({ kind: 'pan', dx, dy })"
+        @locate="surface?.locate([$event])"
+      />
       <div class="canvas-bottom-row">
         <CanvasAgentReviewBar
           v-if="review"
@@ -187,11 +228,17 @@
         <CanvasZoomControls
           v-if="surface"
           :zoom="camera.zoom"
+          :can-go-back="surface.canGoBack.value"
           @zoom="surface.zoom($event)"
           @fit="surface.fit()"
+          @back="surface.goBack()"
+          @shortcuts="shortcutsVisible = true"
+          :minimap="preferences.preferences.minimap"
+          @minimap="toggleMinimap"
         />
       </div>
     </div>
+    <CanvasShortcutPanel :visible="shortcutsVisible" @close="closeShortcuts" />
     <AlertDialog
       :visible="discardVisible"
       :title="t('canvas.view.discardTitle')"
@@ -209,107 +256,84 @@
 </template>
 <script setup lang="ts">
 import { canvasText as t, CanvasUserError, canvasUserMessage } from '../features/localization';
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import type { DocumentImageAsset } from '@app/schemas';
 import { ImagePreviewModal, AlertDialog } from '@linnya/renderer-ui';
 import {
   getActiveFileSession,
-  markActiveFileDirty,
   getCurrentWorkspaceProjectId,
 } from '@plugin/renderer/workspaceRuntime';
-import { createEmbeddedMarkdownEditor } from '@plugin/renderer/embeddedMarkdownEditor';
 import type { CanvasCardId, CanvasColor, CanvasPoint } from '@plugin/canvas/shared';
-import { mountDocumentPreview } from '@plugin/renderer/documentPreview';
-import { createCanvasSurface } from '../orchestration/createCanvasSurface';
+import { openCanvasPage, type CanvasPageParts } from '../orchestration/openCanvasPage';
 import { createCanvasPageCommands } from '../orchestration/createCanvasPageCommands';
-import {
-  canvasCardMenuActions,
-  canvasContextMenuActions,
-  canvasColorMenuOptions,
-} from '../functions/canvasMenuActions';
-import {
-  addCanvasSelectionReference,
-  registerCanvasReferenceFocus,
-} from '../features/conversationSelection';
+import { canvasStageGridStyle } from '../functions/canvasStageGridStyle';
+import { canvasColorMenuOptions } from '../functions/canvasMenuActions';
+import { canvasSelectionSummary } from '../functions/canvasSelectionSummary';
+import { CanvasLockedCardReader } from '../features/cardEditing';
+import { addCanvasSelectionReference } from '../features/conversationSelection';
 import { createCanvasSelectionReferencePort } from '../adapters/createCanvasSelectionReferencePort';
-import { readCanvasClipboard } from '../adapters/readCanvasSelectionContext';
-import { createCanvasDocumentPort } from '../adapters/createCanvasDocumentPort';
-import { subscribeCanvasRestored } from '../adapters/subscribeCanvasRestored';
-import { createCanvasAgentReviewPort } from '../adapters/createCanvasAgentReviewPort';
-import { createCanvasCardMediaPort } from '../adapters/createCanvasCardMediaPort';
-import { openCanvasRasterMemory } from '../adapters/createCanvasRasterMemoryStorage';
-import { createCanvasCardCreationPort } from '../adapters/createCanvasCardCreationPort';
 import {
-  createCanvasAgentReview,
   projectCanvasReviewMarkers,
   CanvasAgentReviewBar,
   CanvasReviewMarkers,
   type CanvasReviewTarget,
 } from '../features/agentReview';
-import { createCanvasCardContent, type CanvasCardContent } from '../features/cardMedia';
-import { canvasCardContentPorts } from '../orchestration/canvasCardContentPorts';
 import {
-  createCanvasCardCreation,
-  installCanvasMediaInput,
+  CanvasTreeDropOverlay,
+  type CanvasTreeDropHint,
   CanvasDocumentPicker,
 } from '../features/cardCreation';
-import { createCanvasImageEditing, CanvasImageEditingControls } from '../features/imageEditing';
-import { createCanvasSearch, CanvasSearchPanel } from '../features/canvasSearch';
+import { CanvasImageEditingControls } from '../features/imageEditing';
+import { CanvasSearchPanel } from '../features/canvasSearch';
+import {
+  CanvasDocumentConversionPanel,
+  CanvasDocumentDeleteConfirm,
+} from '../features/documentConversion';
 import { CanvasConnectionControls, CanvasConnectionLabelPreview } from '../features/connections';
 import { CanvasSectionTitleEditor } from '../features/sectionEditing';
 import { CanvasLayoutControls } from '../features/layoutCommands';
 import { CANVAS_RESIZE_EDGES } from '../features/cardResizing';
 import {
   CanvasCommandBar,
-  CanvasPortalMenu,
   CanvasSelectionBar,
   CanvasStatusArea,
   CanvasZoomControls,
-  type CanvasMenuAnchor,
 } from '../features/canvasChrome';
 import { canvasStatusItems } from '../functions/canvasStatusItems';
-import {
-  CanvasWheelSuggestion,
-  installCanvasWheelSuggestion,
-  useCanvasPreferencesStore,
-} from '../features/materialSetting';
+import { CanvasWheelSuggestion, useCanvasPreferencesStore } from '../features/materialSetting';
 import { CANVAS_CARD_CORNER_RADIUS, CANVAS_CARD_PAPER_INSET } from '../kernel/cardFrame';
-import { createCanvasArrangementPort } from '../adapters/createCanvasArrangementPort';
-import { readCanvasTags } from '../adapters/readCanvasTags';
-import {
-  CanvasDocumentDetail,
-  canvasDocumentDetailTarget,
-  type CanvasDocumentDetailPort,
-} from '../features/documentDetail';
+import CanvasContextMenu from './CanvasContextMenu.vue';
+import { CanvasShortcutPanel, readCanvasPageShortcut } from '../features/accessibility';
+import { CanvasMinimap } from '../features/minimap';
+import { CanvasDocumentDetail, canvasDocumentDetailTarget } from '../features/documentDetail';
 
 const stage = ref<HTMLElement | null>(null),
   editorHost = ref<HTMLElement | null>(null),
   staging = ref<HTMLElement | null>(null),
   imagePicker = ref<HTMLInputElement | null>(null);
-const surface = shallowRef<Awaited<ReturnType<typeof createCanvasSurface>> | null>(null);
-const review = shallowRef<ReturnType<typeof createCanvasAgentReview> | null>(null);
-const creation = shallowRef<ReturnType<typeof createCanvasCardCreation> | null>(null);
-const imageEditing = shallowRef<ReturnType<typeof createCanvasImageEditing> | null>(null);
-const search = shallowRef<ReturnType<typeof createCanvasSearch> | null>(null);
-const wheelSuggestion = shallowRef<ReturnType<typeof installCanvasWheelSuggestion> | null>(null);
+// 页面装配就绪后的各能力；模板与动作只读这些引用，装配与关闭顺序在 openCanvasPage。
+const parts = shallowRef<CanvasPageParts | null>(null);
+const surface = computed(() => parts.value?.surface ?? null),
+  review = computed(() => parts.value?.review ?? null),
+  creation = computed(() => parts.value?.creation ?? null),
+  imageEditing = computed(() => parts.value?.imageEditing ?? null),
+  search = computed(() => parts.value?.search ?? null),
+  conversion = computed(() => parts.value?.conversion ?? null),
+  wheelSuggestion = computed(() => parts.value?.wheelSuggestion ?? null),
+  detailPort = computed(() => parts.value?.detailPort ?? null),
+  detailProjectId = computed(() => parts.value?.detailProjectId ?? null);
 const imagePreview = shallowRef<DocumentImageAsset | null>(null),
   failure = shallowRef<string | null>(null);
-const detailPort = shallowRef<CanvasDocumentDetailPort | null>(null),
-  detailProjectId = shallowRef<string | null>(null),
-  dismissedDetail = shallowRef<CanvasCardId | null>(null);
+const dismissedDetail = shallowRef<CanvasCardId | null>(null),
+  lockedReaderId = shallowRef<CanvasCardId | null>(null);
 const descriptionId = `canvas-description-${crypto.randomUUID()}`,
   discardVisible = ref(false);
-let destroyed = false,
-  content: CanvasCardContent | null = null,
-  removeMediaInput: (() => void) | null = null,
-  removeReferenceFocus: (() => void) | null = null;
+let page: ReturnType<typeof openCanvasPage> | null = null;
 const camera = computed(() => surface.value?.camera.value ?? { x: 0, y: 0, zoom: 1 });
 const viewport = computed(() => surface.value?.viewport.value ?? { width: 0, height: 0 });
 const elements = computed(() => surface.value?.session.state.snapshot.value?.elements ?? []);
-const documentTitles = computed(() =>
-  review.value
-    ? (content?.documentTitles() ?? new Map<string, string>())
-    : new Map<string, string>()
+const documentTitles = computed(
+  () => parts.value?.content.documentTitles() ?? new Map<string, string>()
 );
 const selection = computed(() => surface.value?.selection.ids.value ?? []);
 const readonly = computed(() => surface.value?.readonly.value ?? true);
@@ -323,10 +347,22 @@ const detailCard = computed(() =>
     dismissed: dismissedDetail.value,
   })
 );
+const lockedReaderCard = computed(() => {
+  const id = lockedReaderId.value;
+  if (!id || draft.value) return null;
+  const card = elements.value.find(element => element.id === id);
+  return card?.type === 'text' && card.locked ? card : null;
+});
+const closeLockedReader = () => {
+  lockedReaderId.value = null;
+  surface.value?.focus();
+};
 watch(
   () => selection.value.join(','),
   () => {
     dismissedDetail.value = null;
+    if (lockedReaderId.value && !selection.value.includes(lockedReaderId.value))
+      lockedReaderId.value = null;
   }
 );
 const saving = computed(() =>
@@ -344,12 +380,17 @@ const preferences = useCanvasPreferencesStore();
 const cardFrameStyle = computed(() => ({
   '--canvas-card-radius': `${CANVAS_CARD_CORNER_RADIUS[preferences.preferences.material]}px`,
   '--canvas-card-inset': `${CANVAS_CARD_PAPER_INSET}px`,
+  // 空白卡片编辑时的占位提示由样式画出，文字按当前语言从这里给。
+  '--canvas-empty-card-hint': JSON.stringify(t('canvas.card.emptyHint')),
 }));
+const stageGridStyle = computed(() =>
+  canvasStageGridStyle(camera.value, preferences.preferences.grid)
+);
 const markers = computed(() =>
   review.value
     ? projectCanvasReviewMarkers({
         groups: review.value.state.groups.value,
-        elements: elements.value,
+        elements: surface.value?.displayElements.value ?? elements.value,
         camera: camera.value,
         activeId: review.value.state.activeGroupId.value,
         documentTitles: documentTitles.value,
@@ -364,41 +405,9 @@ const shownError = computed(
     surface.value?.session.state.error.value ??
     surface.value?.error.value
 );
-const colorable = computed(() =>
-  (surface.value?.selectedCards.value ?? []).some(card => card.type !== 'image')
-);
 const colorMenuOptions = computed(() => canvasColorMenuOptions());
-const selectedColor = computed(() => surface.value?.selectedCards.value[0]?.color ?? 'white');
-const selectedImage = computed(() => {
-  const selected = surface.value?.selectedCards.value;
-  return selected?.length === 1 && selected[0]?.type === 'image' ? selected[0] : null;
-});
-const selectedDocument = computed(() => {
-  const selected = surface.value?.selectedCards.value;
-  return selected?.length === 1 && selected[0]?.type === 'document' ? selected[0] : null;
-});
-const moreActions = computed(() => {
-  const selected = surface.value?.selectedCards.value ?? [];
-  return canvasCardMenuActions(selected.length > 0 && selected.every(card => card.locked));
-});
-// 右键点相对画布宿主；换成视口坐标交给移到 body 的菜单。
-const contextAnchor = computed<CanvasMenuAnchor | null>(() => {
-  void camera.value;
-  const point = surface.value?.contextPoint.value,
-    rect = stage.value?.getBoundingClientRect();
-  if (!point || !rect) return null;
-  const left = rect.left + point.x,
-    top = rect.top + point.y;
-  return { left, top, right: left, bottom: top, align: 'start' };
-});
-const contextActions = computed(() =>
-  canvasContextMenuActions({
-    selectionCount: selection.value.length,
-    colorable: colorable.value,
-    edge: Boolean(surface.value?.connections.selected.value),
-    readonly: readonly.value,
-    tags: surface.value?.tags.menu(surface.value.selectedCards.value),
-  })
+const selectionSummary = computed(() =>
+  canvasSelectionSummary(surface.value?.selectedCards.value ?? [])
 );
 const statusItems = computed(() =>
   canvasStatusItems({
@@ -409,6 +418,7 @@ const statusItems = computed(() =>
     discard: () => {
       discardVisible.value = true;
     },
+    conversion: conversion.value,
   })
 );
 const report = (error: unknown) => {
@@ -425,16 +435,18 @@ const run = async (action: () => Promise<unknown> | undefined) => {
   } catch (error) {
     report(error);
   }
-};
-const markCardViewed = (id: CanvasCardId) => {
-  void review.value?.review(id);
+  // 工具条、菜单的动作做完时菜单已卸载，焦点会掉到 body，Enter 编辑等画布快捷键随之失效。
+  // 只在焦点确实丢了时还给画布，不抢动作自己打开的编辑器、选择器输入框。
+  // 先等这次动作引起的界面更新：确认框关闭时焦点回到状态区按钮，动作改了状态后按钮才在下一拍卸载。
+  await nextTick();
+  if (document.activeElement === document.body) surface.value?.focus();
 };
 const editImage = () =>
   run(async () => {
-    const card = selectedImage.value;
+    const card = selectionSummary.value.image;
     if (card) {
       await imageEditing.value?.open(card.id);
-      if (imageEditing.value?.state.draft.value?.asset) markCardViewed(card.id);
+      if (imageEditing.value?.state.draft.value?.asset) page?.markViewed(card.id);
     }
   });
 const revealReview = (target: CanvasReviewTarget) =>
@@ -459,8 +471,16 @@ const menuCommand = createCanvasPageCommands({
     imagePoint = point;
     imagePicker.value?.click();
   },
+  saveAsDocument: async card => {
+    await conversion.value?.open(card);
+  },
 });
 const elementAction = (value: string | number | boolean) => run(() => menuCommand(value));
+// 保存成功时面板随输入框一起卸载，焦点会掉到页面上；还给画布，撤销等快捷键接着能用。
+const submitConversion = async () => {
+  await run(() => conversion.value?.submit());
+  if (conversion.value?.state.cardId.value === null) surface.value?.focus();
+};
 const imageFiles = (event: Event) => {
   if (event.target instanceof HTMLInputElement) {
     const files = Array.from(event.target.files ?? []),
@@ -482,21 +502,57 @@ const addToConversation = () =>
       createCanvasSelectionReferencePort()
     );
   });
+/** 正文编辑里的 ⌘/Ctrl+Enter 结束编辑。编辑器自己会把这组键当成换行，所以在捕获阶段先接走。 */
+const finishEditingKeydown = (event: KeyboardEvent) => {
+  if (event.isComposing || event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
+  if (!(event.target instanceof HTMLElement && event.target.closest('.canvas-editor-overlay')))
+    return;
+  event.stopPropagation();
+  surface.value?.keydown(event);
+};
+/**
+ * 画布里拿着焦点的按钮（状态区、审阅条、浮条）在动作进行中被禁用或随结果卸载时，焦点会掉到 body，
+ * 撤销、删除等画布快捷键随之失效。只在按钮确实拿不住焦点、焦点也没去别处时还给画布：
+ * 用户点到画布外、切走窗口都不改；整个画布页卸载时不处理。挂到 body 上的菜单不经过这里，由 run() 收尾。
+ */
+const recoverFocus = (event: FocusEvent) => {
+  const target = event.target,
+    page = event.currentTarget;
+  if (event.relatedTarget || !(target instanceof Element) || !(page instanceof Element)) return;
+  void nextTick(() => {
+    const lost = !target.isConnected || target.matches(':disabled');
+    if (lost && page.isConnected && document.activeElement === document.body)
+      surface.value?.focus();
+  });
+};
+const shortcutsVisible = ref(false);
+const dropHint = shallowRef<CanvasTreeDropHint | null>(null);
+const toggleMinimap = () =>
+  preferences.replace({ ...preferences.preferences, minimap: !preferences.preferences.minimap });
+const closeShortcuts = () => {
+  shortcutsVisible.value = false;
+  surface.value?.focus();
+};
 const keydown = (event: KeyboardEvent) => {
+  if (!event.isComposing && event.key === 'Escape' && lockedReaderId.value) {
+    event.preventDefault();
+    closeLockedReader();
+    return;
+  }
   if (!event.isComposing && event.key === 'Escape' && surface.value?.layout?.state.busy.value) {
     event.preventDefault();
     void run(() => surface.value?.layout?.cancel());
     return;
   }
-  if (
-    !event.isComposing &&
-    (event.ctrlKey || event.metaKey) &&
-    ['f', 'k'].includes(event.key.toLowerCase())
-  ) {
-    event.preventDefault();
-    if (event.key.toLowerCase() === 'f') search.value?.state.show();
-    else void addToConversation();
-  } else surface.value?.keydown(event);
+  const pageShortcut = readCanvasPageShortcut(event, Boolean(draft.value));
+  if (!pageShortcut) {
+    surface.value?.keydown(event);
+    return;
+  }
+  event.preventDefault();
+  if (pageShortcut === 'search') search.value?.state.show();
+  else if (pageShortcut === 'converse') void addToConversation();
+  else shortcutsVisible.value = true;
 };
 onMounted(async () => {
   const session = getActiveFileSession(),
@@ -508,115 +564,25 @@ onMounted(async () => {
     return;
   }
   try {
-    const mediaPort = createCanvasCardMediaPort(),
-      cardContent = createCanvasCardContent(session.documentId, mediaPort),
-      // 画布内容还在读取时就开始读上次记住的卡面，卡片一出现就能先画上。
-      rasterMemory = openCanvasRasterMemory(session.documentId, cardContent.prepareReferences);
-    content = cardContent;
-    await rasterMemory.ready;
-    const result = await createCanvasSurface(
+    page = openCanvasPage(
+      session.documentId,
+      { stage: host, editor: editorElement, staging: rasterHost, descriptionId },
       {
-        host,
-        editorHost: editorElement,
-        stagingHost: rasterHost,
-        documentId: session.documentId,
-        descriptionId,
-      },
-      {
-        document: createCanvasDocumentPort(),
-        subscribeRestored: subscribeCanvasRestored,
-        arrangement: createCanvasArrangementPort(),
-        createEditor: createEmbeddedMarkdownEditor,
-        ...canvasCardContentPorts(cardContent),
-        rasterMemory,
-        readTags: readCanvasTags,
-        prepareClipboard: ids => readCanvasClipboard(session.documentId, ids),
-        pasteImages: async (files, point) => {
-          if (!creation.value) throw new CanvasUserError(t('canvas.input.surface.imageNotReady'));
-          await creation.value.importFiles(files, point);
-        },
-        openCard: async card => {
-          if (card.type === 'image') {
-            imagePreview.value = await mediaPort.readImage(session.documentId, card.data.assetId);
-            markCardViewed(card.id);
-          } else await cardContent.open(card, markCardViewed);
-        },
-        cardOpened: markCardViewed,
-        markDirty: dirty => {
-          if (getActiveFileSession()?.documentId === session.documentId) markActiveFileDirty(dirty);
-        },
+        run,
+        report,
+        clearFailure,
+        showImage: asset => (imagePreview.value = asset),
+        openLockedText: id => (lockedReaderId.value = id),
+        dropHint: value => (dropHint.value = value),
       }
     );
-    if (destroyed) {
-      result.destroy();
-      cardContent.dispose();
-      return;
-    }
-    removeReferenceFocus = registerCanvasReferenceFocus(session.documentId, async ids => {
-      await result.select(ids);
-      result.fit(true);
-    });
-    surface.value = result;
-    review.value = createCanvasAgentReview(result.session, createCanvasAgentReviewPort(), {
-      beforeMutation: result.prepareMutation,
-    });
-    detailProjectId.value = mediaPort.projectId();
-    detailPort.value = {
-      mount: mountDocumentPreview,
-      prepare: result.prepareDetail,
-      visible: result.setDetailVisible,
-      navigate: result.navigate,
-      focus: result.focus,
-      // 与 kernel 的卡身双击/右键同一规则：只读画布不响应。
-      open: card =>
-        result.readonly.value
-          ? Promise.resolve()
-          : run(() => cardContent.open(card, markCardViewed)),
-      context: (id, client) => result.openContext(id, client),
-    };
-    wheelSuggestion.value = installCanvasWheelSuggestion(host);
-    creation.value = createCanvasCardCreation(
-      result.session,
-      createCanvasCardCreationPort(),
-      result.centerPoint,
-      result.select
-    );
-    imageEditing.value = createCanvasImageEditing(result.session, {
-      readImage: mediaPort.readImage,
-      prepare: creation.value.prepare,
-    });
-    const searchContext = () => ({
-      documentTitles: cardContent.documentTitles(),
-      tags: result.tags.state.names.value,
-    });
-    search.value = createCanvasSearch(result.session, searchContext, ids => {
-      void run(() => result.focusElements(ids));
-    });
-    removeMediaInput = installCanvasMediaInput({
-      stage: host,
-      editor: editorElement,
-      creation: creation.value,
-      content: cardContent,
-      captureInsertion: result.captureInsertion,
-      worldPoint: result.worldPoint,
-      canWrite: () => !result.readonly.value,
-      report,
-      clearFailure,
-    });
-    await review.value.refresh();
+    const opened = await page.ready;
+    if (!opened) return;
+    parts.value = opened;
+    await opened.review.refresh();
   } catch (error) {
     report(error);
   }
 });
-onBeforeUnmount(() => {
-  destroyed = true;
-  wheelSuggestion.value?.dispose();
-  removeReferenceFocus?.();
-  removeMediaInput?.();
-  imageEditing.value?.dispose();
-  creation.value?.dispose();
-  review.value?.dispose();
-  surface.value?.destroy();
-  content?.dispose();
-});
+onBeforeUnmount(() => page?.dispose());
 </script>

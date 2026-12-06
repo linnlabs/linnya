@@ -4,7 +4,7 @@ import { CanvasIdentityAtlas } from '../CanvasIdentityAtlas';
 
 // 只替换浏览器整串排版入口；页、Texture/Source、Sprite绑定与销毁均运行真实资源owner。
 vi.mock('../canvasIdentityTextRaster', () => ({
-  withCanvasIdentityTextRaster<T>(_text: string, resolution: number, consume: (raster: { readonly canvas: HTMLCanvasElement; readonly width: number; readonly height: number }) => T): T {
+  withCanvasIdentityTextRaster<T>(_text: string, _style: string, resolution: number, consume: (raster: { readonly canvas: HTMLCanvasElement; readonly width: number; readonly height: number }) => T): T {
     return consume({ canvas: document.createElement('canvas'), width: 16 * resolution, height: 16 * resolution });
   },
 }));
@@ -16,7 +16,13 @@ beforeEach(() => {
   atlas = new CanvasIdentityAtlas({ budget: 8 * 1024 * 1024, reserve() {} }); sprites = [];
 });
 afterEach(() => { atlas.destroy(); for (const sprite of sprites) sprite.destroy(); vi.unstubAllGlobals(); });
-function active(text: string) { const sprite = atlas.create(text); sprites.push(sprite); atlas.setActive(sprite, true); return sprite; }
+function active(text: string, style: 'card' | 'section' = 'card') { const sprite = atlas.create(text, style); sprites.push(sprite); atlas.setActive(sprite, true); return sprite; }
+
+it('分区标题与卡片标题同名时各用自己的字样，不共用一张纹理', () => {
+  const card = active('同名'), section = active('同名', 'section'); atlas.flush(1);
+  expect(section.texture).not.toBe(card.texture); expect(atlas.readStats().identityEntries).toBe(2);
+  atlas.remove(card); atlas.remove(section); expect(atlas.readBytes()).toBe(0);
+});
 
 it('同页多entry与同串共享：改名/移除不提前销页，最后视图释放只销一次', () => {
   const first = active('共享'), second = active('共享'), different = active('另一串'); atlas.flush(1);

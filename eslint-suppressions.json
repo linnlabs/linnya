@@ -1048,6 +1048,11 @@
       "count": 1
     }
   },
+  "apps/renderer/domains/editor/ui/EditorCommandBar.vue": {
+    "linnya-reuse/no-toolbar-menu-chevron": {
+      "count": 1
+    }
+  },
   "apps/renderer/domains/editor/ui/EditorContent.vue": {
     "no-restricted-globals": {
       "count": 2

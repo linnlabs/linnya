@@ -5,7 +5,8 @@ export function createCanvasAgentReviewState(): CanvasAgentReviewState {
   const groups = shallowRef<readonly CanvasAgentGroup[]>([]),
     activeGroupId = shallowRef<string | null>(null);
   const targetId = shallowRef<CanvasCardId | null>(null),
-    withdrawal = shallowRef<CanvasWithdrawalSummary | null>(null);
+    withdrawal = shallowRef<CanvasWithdrawalSummary | null>(null),
+    withdrawalAnchor = shallowRef<string | null>(null);
   const busy = shallowRef(false),
     error = shallowRef<string | null>(null);
   return {
@@ -13,6 +14,7 @@ export function createCanvasAgentReviewState(): CanvasAgentReviewState {
     activeGroupId: shallowReadonly(activeGroupId),
     targetId: shallowReadonly(targetId),
     withdrawal: shallowReadonly(withdrawal),
+    withdrawalAnchor: shallowReadonly(withdrawalAnchor),
     busy: shallowReadonly(busy),
     error: shallowReadonly(error),
     install(value, activeId) {
@@ -27,12 +29,14 @@ export function createCanvasAgentReviewState(): CanvasAgentReviewState {
     focus(id) {
       targetId.value = id;
     },
-    withdrawn(summary) {
+    withdrawn(summary, anchor) {
       withdrawal.value = summary;
+      withdrawalAnchor.value = anchor;
     },
-    redone() {
+    redone(anchor) {
       if (withdrawal.value)
         withdrawal.value = { ...withdrawal.value, mode: 'redo', canRedo: false };
+      withdrawalAnchor.value = anchor;
     },
     start() {
       busy.value = true;

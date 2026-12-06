@@ -1,3 +1,4 @@
+import { frameSheet } from '../infrastructure/frameSheet.mjs';
 import { createHash } from 'node:crypto';
 import { ProbeError } from '../definitions/probeContract.mjs';
 import { numberOption, usage } from '../functions/parseProbeArgs.mjs';
@@ -140,30 +141,9 @@ async function recordFrames(cdp, session, target, values, action) {
   } finally {
     await call(cdp, controller, function () { this.restore(); });
   }
-  const { createCanvas, loadImage } = await import('@napi-rs/canvas');
-  const width = Math.max(...frames.map(frame => frame.width));
-  const height = Math.max(...frames.map(frame => frame.height));
-  const columns = Math.min(frames.length, 4);
-  const rows = Math.ceil(frames.length / columns);
-  const scale = Math.min(1, 2048 / (width * columns), 2048 / (height * rows));
-  const cellWidth = Math.ceil(width * scale) + 12;
-  const cellHeight = Math.ceil(height * scale) + 28;
-  const canvas = createCanvas(cellWidth * columns, cellHeight * rows);
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#e5e7eb';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = '#111827';
-  ctx.font = '14px sans-serif';
-  for (const [index, frame] of frames.entries()) {
-    const x = (index % columns) * cellWidth + 6;
-    const y = Math.floor(index / columns) * cellHeight + 4;
-    ctx.drawImage(await loadImage(frame.buffer), x, y, frame.width * scale, frame.height * scale);
-    ctx.fillText(`${frame.t} ms`, x, y + cellHeight - 11);
-  }
   return {
     frames: frames.map(frame => ({ t: frame.t, sha256: createHash('sha256').update(frame.buffer).digest('hex') })),
-    artifacts: [{ ...writeArtifact(session.root, 'frames', 'png', canvas.toBuffer('image/png')),
-      width: canvas.width, height: canvas.height }],
+    artifacts: [await frameSheet(session.root, frames)],
   };
 }
 

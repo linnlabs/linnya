@@ -111,12 +111,20 @@ export function hydrateMarkdownImage(
 
 /** 标签内的方括号、反斜杠与强调需要转义；目标始终为不泄露本机位置的引用。 */
 export function serializeMarkdownImage(attrs: Record<string, unknown>): string {
-  const caption = MarkdownImageCaptionSchema.parse(attrs.caption ?? '');
   const src = typeof attrs.src === 'string' ? attrs.src : '';
   const target =
     src.startsWith('conversation:/') || readMarkdownImageReference(src)
       ? src
       : markdownImageReference(String(attrs.id));
+  return serializeMarkdownImageWithTarget(attrs.caption ?? '', target.replace(/ /gu, '%20'));
+}
+
+/**
+ * 按给定目标写图片。文档正文只能经 serializeMarkdownImage 写引用；
+ * 复制给外部应用时目标是本机文件路径，尖括号包住，路径里的空格原样保留（CommonMark 允许）。
+ */
+export function serializeMarkdownImageWithTarget(captionValue: unknown, target: string): string {
+  const caption = MarkdownImageCaptionSchema.parse(captionValue);
   const label = caption.replace(/[\\\[\]*_`!<>&]/gu, character =>
     character === '&'
       ? '&amp;'
@@ -126,5 +134,22 @@ export function serializeMarkdownImage(attrs: Record<string, unknown>): string {
           ? '&gt;'
           : `\\${character}`
   );
-  return `![${label}](<${target.replace(/ /gu, '%20')}>)`;
+  return `![${label}](<${target}>)`;
 }
+
+/**
+ * 复制给外部应用前，把编辑器里的图片地址换成本机文件路径。
+ * 只解析界面本来就能显示的图片（文档媒体目录内的文件、被文档持有的受管资产）；
+ * 找不到文件的返回 null，由调用方说明“没有写出”。
+ */
+export const MarkdownImageFilesRequestSchema = z
+  .object({ sources: z.array(z.string().min(1).max(4096)).max(500) })
+  .strict();
+export type MarkdownImageFilesRequest = z.infer<typeof MarkdownImageFilesRequestSchema>;
+
+export const MarkdownImageFilesSchema = z
+  .object({
+    files: z.array(z.object({ src: z.string(), path: z.string().min(1).nullable() }).strict()),
+  })
+  .strict();
+export type MarkdownImageFiles = z.infer<typeof MarkdownImageFilesSchema>;

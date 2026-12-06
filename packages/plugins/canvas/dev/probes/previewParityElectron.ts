@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { VisualTextLayoutSchema } from './visualOracle/definitions';
 import { compareVisualTextLayout } from './visualOracle/compareVisualTextLayout';
 import { compareVisualTextPixels, visualImageFromBgra } from './visualOracle/compareVisualTextPixels';
+import { readVisualReferenceAntialias } from './visualOracle/readVisualReferenceAntialias';
 import { HTML_CANVAS_BLINK_FEATURES } from '../../../../../src/electron-main/desktop-capabilities/html-canvas/definitions/htmlCanvasWindowPreferences';
 
 const output = process.argv[2]; if (!output) throw new Error('preview_parity_output_required');
@@ -26,7 +27,7 @@ function compare(reference: Capture, actual: Capture, raster: boolean) {
   const layoutEqual = textLayout.pass && JSON.stringify(reference.facts.blocks) === JSON.stringify(actual.facts.blocks)
     && JSON.stringify(reference.facts.images) === JSON.stringify(actual.facts.images);
   const oracle = raster ? compareVisualTextPixels(visualImageFromBgra(reference.pixels, reference.width, reference.height),
-    visualImageFromBgra(actual.pixels, actual.width, actual.height), reference.facts.layout) : null;
+    visualImageFromBgra(actual.pixels, actual.width, actual.height), reference.facts.layout, { referenceAntialias: readVisualReferenceAntialias(process.platform) }) : null;
   return { pass: layoutEqual && (oracle ? oracle.pass : changedPixels === 0), layoutEqual,
     textLayoutFailures: textLayout.failures, pixelOracle: oracle && { pass: oracle.pass, outside: oracle.outsideText, failures: [...oracle.graphemes, ...oracle.lines].filter(region => region.failures.length).map(region => ({ id: region.id, failures: region.failures })) }, textEqual: reference.facts.text === actual.facts.text,
     changedPixels, totalPixels: reference.width * reference.height, maxDifference };

@@ -83,6 +83,7 @@ export type {
 export {
   BaseDropdown,
   DropdownPanel,
+  DropdownTransition,
   CustomSelect,
   DROPDOWN_SURFACE_CLASSES,
   TextPopover,
@@ -139,6 +140,7 @@ export type {
   CustomSelectKeyboardNavigationInput,
   CustomSelectOption,
   CustomSelectOptionLabelOverflow,
+  CustomSelectOptionsAlign,
   CustomSelectOptionsMotionDirection,
   CustomSelectOptionValue,
   CustomSelectOptionVariant,
@@ -149,6 +151,7 @@ export type {
   DropdownElementReference,
   DropdownMotionDirection, DropdownActions,
   DropdownPanelProps,
+  DropdownTransitionProps,
   TextPopoverPlacement,
   TextPopoverTriggerMode,
 } from './features/select-menu';
@@ -204,6 +207,7 @@ export type {
 
 export {
   anchoredMotionDirection,
+  anchoredMotionStyle,
   computeAnchoredPosition,
   createPointAnchor,
   useAnchoredPosition,
@@ -212,6 +216,7 @@ export type {
   AnchoredAlign,
   AnchoredAnchor,
   AnchoredFloatingStyle,
+  AnchoredMotionStyle,
   AnchoredPosition,
   AnchoredPositionControls,
   AnchoredPositionOptions,
@@ -219,8 +224,8 @@ export type {
   UseAnchoredPositionOptions,
 } from './features/anchored-position';
 
-export { CommandBar, FloatingToolbar, ToolbarGroup, ToolbarButton, ToolbarColorButton } from './features/toolbars';
-export type { FloatingToolbarPosition, FloatingToolbarProps, ToolbarButtonProps, ToolbarColorButtonProps } from './features/toolbars';
+export { CommandBar, FloatingToolbar, ToolbarGroup, ToolbarButton, ToolbarColorButton, ToolbarColorSymbol, ToolbarMenuButton, containsWithControlledPopups } from './features/toolbars';
+export type { FloatingToolbarPosition, FloatingToolbarProps, ToolbarButtonProps, ToolbarColorButtonProps, ToolbarColorSymbolProps, ToolbarMenuAlign, ToolbarMenuButtonProps } from './features/toolbars';
 export {
   createFrameBatch,
   createFrameLoop,

@@ -14,7 +14,7 @@ describe('validateRerankingResult', () => {
     [[{ originalIndex: 3, score: 0.9 }], 'invalid_document_index'],
     [[{ originalIndex: 1, score: 0.9 }, { originalIndex: 1, score: 0.8 }], 'duplicate_document_index'],
     [[{ originalIndex: 1, score: Number.NaN }], 'non_finite_score'],
-  ] as const)('拒绝破坏身份或分数合同的响应：%s', (ranking, code) => {
+  ] as const)('拒绝破坏身份或分数合同的响应（%s → %s）', (ranking, code) => {
     expect(() => validateRerankingResult(3, ranking)).toThrowError(
       expect.objectContaining<Partial<RerankingFailure>>({ code }),
     );

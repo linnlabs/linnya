@@ -191,7 +191,7 @@ describe('正式 Go 连接的未知400有限试探', () => {
     { error: { code: 'permission_denied' }, status: 400, code: 'provider_http_403' },
     { error: { type: 'authentication_error' }, status: 401, code: 'provider_http_401' },
     { error: { type: 'permission_error' }, status: 403, code: 'provider_http_403' },
-  ])('明确HTTP拒绝$code不受容错覆盖', async ({ error, status, code }) => {
+  ])('明确 HTTP $status 拒绝 $code 不受容错覆盖', async ({ error, status, code }) => {
     const f = fixture({ response: () => rejected(error, status) });
     const failure = expect(f.call()).rejects.toMatchObject({ errorCode: `llm.${code}`, recoverable: false });
     await vi.runAllTimersAsync();

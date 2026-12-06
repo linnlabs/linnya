@@ -85,8 +85,8 @@ export async function measureCanvasCards(
     }
     if (pending.has(key)) continue;
     const surface = document.createElement('div');
-    surface.className = 'markdown-document-content';
-    surface.style.cssText = `box-sizing:border-box;padding:16px 18px 18px;overflow-wrap:anywhere;width:${card.width}px`;
+    surface.className = 'markdown-document-content canvas-card-content';
+    surface.style.cssText = `box-sizing:border-box;padding:16px 18px 17px;overflow-wrap:anywhere;width:${card.width}px`;
     installTypography(surface, request);
     surface.append(createMarkdownDocumentFragment(JsonValueSchema.parse(card.content), document));
     hydrateCanvasManagedImages(surface, request.assets);

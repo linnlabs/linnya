@@ -91,20 +91,6 @@
 }
 
 /* 菜单过渡动画（与 ProjectListView 一致） */
-.workspace-tree-item-menu-fade-enter-active,
-.workspace-tree-item-menu-fade-leave-active {
-  transition: opacity var(--duration-short) var(--ease-standard), transform var(--duration-short) var(--ease-standard);
-}
-
-.workspace-tree-item-menu-fade-enter-from {
-  opacity: 0;
-  transform: translateY(-8px);
-}
-
-.workspace-tree-item-menu-fade-leave-to {
-  opacity: 0;
-  transform: translateY(-4px);
-}
 
 .workspace-sidebar .children-container {
   margin-left: 0;

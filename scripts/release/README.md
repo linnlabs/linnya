@@ -145,6 +145,11 @@ diff。正式构建不会重新解析依赖，而是把经过合同校验的 loc
 头文件时以流的方式调用 `tar.extract()`，tar 8 不再支持这种用法，强制升级会让“没有预编译包、需要从源码编译原生模块”
 这条路径直接失败。node-gyp 上游支持 tar 8 之后再去掉这条定向覆盖；在此之前完整 `pnpm audit` 会继续报这一处 tar，
 生产审计（`release:lock:production:audit`）不受影响。
+进生产投影的定向覆盖两处都要写。`rimraf@3` 之下的 glob 固定到 14 系修复版（pnpm 写 `rimraf@3>glob`，
+根 `overrides` 写 `rimraf@3` 之下的 `glob`）：它只经 `@discordjs/opus` 的安装器 `@discordjs/node-pre-gyp` 进入
+生产树，glob 7 没有修复版。rimraf 3 删除普通路径不调用 glob；glob 14 不再提供回调式调用，所以用 rimraf 3 按
+通配符删除、且该字面路径不存在时会直接报错，node-pre-gyp 没有这种用法。`@discordjs/node-pre-gyp` 换掉
+rimraf 3 之后去掉这条覆盖。
 `release:lock:production:audit` 先复核受跟踪的冻结 npm lock，再只读审计实际生产依赖；公共 CI 必须通过这道门禁，不能只凭 pnpm 审计结果放行安装包。
 正式打包通过当前 Node 直接启动已安装的 electron-builder CLI，两端平台 CI 验证该真实入口，
 避免 Windows 的命令脚本启动失败被推迟到构建末尾。

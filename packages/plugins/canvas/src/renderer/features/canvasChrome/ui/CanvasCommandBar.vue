@@ -9,7 +9,7 @@
         <ToolbarButton
           class="canvas-toolbar-button"
           :label="t('canvas.command.undo')"
-          :data-linnya-tooltip="`${t('canvas.command.undo')} (⌘Z)`"
+          :data-linnya-tooltip="canvasShortcutTooltip(t('canvas.command.undo'), 'undo')"
           :disabled="readonly || !canUndo"
           @click="emit('undo')"
         >
@@ -18,7 +18,7 @@
         <ToolbarButton
           class="canvas-toolbar-button"
           :label="t('canvas.command.redo')"
-          :data-linnya-tooltip="`${t('canvas.command.redo')} (⇧⌘Z)`"
+          :data-linnya-tooltip="canvasShortcutTooltip(t('canvas.command.redo'), 'redo')"
           :disabled="readonly || !canRedo"
           @click="emit('redo')"
         >
@@ -50,12 +50,20 @@
         >
           <ImageIcon />
         </ToolbarButton>
+        <ToolbarButton
+          class="canvas-toolbar-button"
+          :label="t('canvas.command.newSection')"
+          :disabled="readonly"
+          @click="emit('newSection')"
+        >
+          <SectionIcon />
+        </ToolbarButton>
       </ToolbarGroup>
       <ToolbarGroup>
         <ToolbarButton
           class="canvas-toolbar-button"
           :label="t('canvas.command.search')"
-          :data-linnya-tooltip="`${t('canvas.command.search')} (⌘F)`"
+          :data-linnya-tooltip="canvasShortcutTooltip(t('canvas.command.search'), 'search')"
           @click="emit('search')"
         >
           <SearchIcon />
@@ -63,16 +71,13 @@
         <slot name="layout" />
       </ToolbarGroup>
       <span
-        v-if="!readonly"
+        v-if="!readonly && saveStatus !== 'saved'"
         class="canvas-save-status"
         :class="`is-${saveStatus}`"
         role="status"
         aria-live="polite"
       >
-        <CheckmarkIcon v-if="saveStatus === 'saved'" class="canvas-save-status-icon" /><span
-          class="canvas-save-status-text"
-          >{{ t(`canvas.save.${saveStatus}`) }}</span
-        >
+        <span class="canvas-save-status-text">{{ t(`canvas.save.${saveStatus}`) }}</span>
       </span>
     </CommandBar>
   </div>
@@ -81,7 +86,6 @@
 import { CommandBar, ToolbarButton, ToolbarGroup } from '@linnya/renderer-ui';
 import { toRef } from 'vue';
 import {
-  CheckmarkIcon,
   DocumentAddIcon,
   ImageIcon,
   RedoIcon,
@@ -90,11 +94,14 @@ import {
   UndoIcon,
 } from '@linnya/renderer-ui/icons';
 
+import SectionIcon from '../../../icon/SectionIcon.vue';
 import { canvasText as t } from '../../localization';
+import { canvasShortcutTooltip } from '../../accessibility';
 import { useCanvasSaveStatus } from '../orchestration/useCanvasSaveStatus';
 
 /**
  * 画布顶部命令条，与 Slides 编辑命令条同一组织：撤销重做、插入、画布命令，末尾是保存状态。
+ * 插入组与空白处右键菜单的四项一一对应（文字、文档、图片、分区）。
  * 缩放与 Slides 一样不在顶部，见 CanvasZoomControls。只发出命令，执行与错误归页面编排。
  */
 const props = withDefaults(
@@ -114,6 +121,7 @@ const emit = defineEmits<{
   createText: [];
   addDocument: [];
   addImage: [];
+  newSection: [];
   search: [];
 }>();
 defineSlots<{ layout(): unknown }>();

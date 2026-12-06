@@ -34,7 +34,7 @@ export function createCanvasSurfaceSession(
   const dragging = createCanvasDragProtection(session, report);
   const measureTextAutoHeight = (card: Extract<CanvasCard, { type: 'text' }>, width: number) => {
     const probe = document.createElement('div');
-    probe.className = 'canvas-card-content';
+    probe.className = 'markdown-document-content canvas-card-content';
     probe.style.width = `${width}px`;
     probe.style.height = 'auto';
     probe.style.visibility = 'hidden';

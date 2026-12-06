@@ -3,6 +3,7 @@ import {
   canvasSectionHeader,
   type CanvasCamera,
   type CanvasCard,
+  type CanvasCardId,
   type CanvasPoint,
 } from '../../../../shared';
 import type { CanvasCardView } from './definitions/canvasCardView';
@@ -14,6 +15,21 @@ export function orderCanvasSceneCards(cards: CanvasCard[]): CanvasCard[] {
       Number(b.type === 'section') - Number(a.type === 'section') ||
       (a.order < b.order ? -1 : a.order > b.order ? 1 : 0)
   );
+}
+
+/**
+ * 拖动中的卡在各自层里排到最后（画在最上，遮挡计算也在最上）；分区仍整体排在卡片之前。
+ * 输入已按 orderCanvasSceneCards 排好，这里只做稳定分桶，拖动开始与结束时不必整列重排。
+ */
+export function liftCanvasSceneCards(
+  ordered: readonly CanvasCard[],
+  lifted: ReadonlySet<CanvasCardId>
+): readonly CanvasCard[] {
+  if (!lifted.size) return ordered;
+  const buckets: CanvasCard[][] = [[], [], [], []];
+  for (const card of ordered)
+    buckets[(card.type === 'section' ? 0 : 2) + Number(lifted.has(card.id))]?.push(card);
+  return buckets.flat();
 }
 
 /** 卡片按显示外框命中；分区只有标题条可点，区内空白留给框选、新建和放卡。 */

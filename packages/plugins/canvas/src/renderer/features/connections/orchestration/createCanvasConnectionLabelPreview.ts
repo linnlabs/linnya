@@ -1,6 +1,10 @@
 import { computed } from 'vue';
 import type { CanvasEdge, CanvasEdgeId } from '@plugin/canvas/shared';
-import { CANVAS_LINE_LABEL_FONT, canvasLineLabelTruncated } from '../../../kernel/text';
+import {
+  CANVAS_LINE_LABEL_FONT,
+  canvasLineLabelScale,
+  canvasLineLabelTruncated,
+} from '../../../kernel/text';
 import { createCanvasLabelPreviewState } from '../store/createCanvasLabelPreviewState';
 
 let measureContext: CanvasRenderingContext2D | null = null;
@@ -13,11 +17,13 @@ function measureLineLabel(text: string): number {
 
 /**
  * Canvas命中与DOM面板之间留120ms越过间隙；只保留身份，全文始终读取最新正式连线。
- * 画布上已完整显示的标签不再弹全文，只有被截断或含换行的标签才需要悬停看全文。
+ * 画布上已完整显示的标签不再弹全文，只有被截断或含换行的标签才需要悬停看全文；
+ * 缩小到概览、标签不再画出时，悬停同样给全文。
  */
 export function createCanvasConnectionLabelPreview(
   read: (id: CanvasEdgeId) => CanvasEdge | null,
-  measure: (text: string) => number = measureLineLabel
+  measure: (text: string) => number = measureLineLabel,
+  readZoom: () => number = () => 1
 ) {
   const state = createCanvasLabelPreviewState();
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -40,7 +46,10 @@ export function createCanvasConnectionLabelPreview(
   return {
     content: computed(() => {
       const edge = state.id.value ? read(state.id.value) : null;
-      return edge?.label.trim() && canvasLineLabelTruncated(edge.label, measure) ? edge : null;
+      if (!edge?.label.trim()) return null;
+      return canvasLineLabelTruncated(edge.label, measure) || canvasLineLabelScale(readZoom()) === 0
+        ? edge
+        : null;
     }),
     hover(id: CanvasEdgeId | null) {
       if (id) {

@@ -11,7 +11,10 @@ import path from 'node:path';
 import { z } from 'zod';
 import { HTML_CANVAS_BLINK_FEATURES } from '../../../../../src/electron-main/desktop-capabilities/html-canvas/definitions/htmlCanvasWindowPreferences';
 import { captureCanvasVisualPage, withNativeVisualViewport } from './captureCanvasVisualPage';
-import { VisualTextLayoutSchema, VisualNegativeSchema, evaluateVisualTextOracle, verifyVisualTextNegatives, visualImageFromBgra, visualTextEnvironment, readBitmapGhostPreservation } from './visualOracle';
+import { VisualTextLayoutSchema, VisualNegativeSchema, evaluateVisualTextOracle, verifyVisualTextNegatives, visualImageFromBgra, visualTextEnvironment, readBitmapGhostPreservation, readVisualReferenceAntialias } from './visualOracle';
+
+// 正例与反例用同一采集环境声明，反例不能因放宽而在 Windows 上换一套界限。
+const referenceAntialias = readVisualReferenceAntialias(process.platform);
 
 const rectangle = z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() });
 const prepared = z.object({ viewportWidth: z.number(), viewportHeight: z.number(), dpr: z.number(), reference: rectangle, raster: rectangle, pixi: rectangle, ghostY: z.number(), measuredHeights: z.array(z.number().nullable()),
@@ -98,7 +101,7 @@ async function verifyTextNegatives(win: BrowserWindow) {
       await writeFile(path.join(output, `negative-${negative}-${name}.png`), image.toPNG());
       const size = image.getSize(); return visualImageFromBgra(image.toBitmap(), size.width, size.height);
     };
-    return { reference: await crop('dom', state.reference), raster: await crop('raster', state.raster), pixi: await crop('pixi', state.pixi), layout: state.textLayout };
+    return { reference: await crop('dom', state.reference), raster: await crop('raster', state.raster), pixi: await crop('pixi', state.pixi), layout: state.textLayout, referenceAntialias };
   });
   await writeFile(path.join(output, 'text-oracle-negatives.json'), JSON.stringify(result, null, 2));
   return result;
@@ -236,7 +239,7 @@ async function run() {
       const ghostPreservation = preservedText / crossedText;
       const imageHeight = dom.getSize().height;
       const textOracle = evaluateVisualTextOracle({ reference: visualImageFromBgra(a, width, imageHeight), raster: visualImageFromBgra(b, width, imageHeight),
-        pixi: visualImageFromBgra(c, width, imageHeight), layout: state.textLayout });
+        pixi: visualImageFromBgra(c, width, imageHeight), layout: state.textLayout, ghostY: state.ghostY, referenceAntialias });
       const bitmapGhost = readBitmapGhostPreservation(visualImageFromBgra(b, width, imageHeight), visualImageFromBgra(c, width, imageHeight),
         { theme: theme === 'light' ? 'light' : 'dark', dpr: state.dpr, ghostY: state.ghostY });
       const qualifiedEnvironment = visualTextEnvironment(state.textLayout.reference) === negativeQualification.referenceEnvironment;
@@ -310,9 +313,12 @@ async function run() {
     const chosenMap = (await recordCanvasVisualFrame({ ...selectedMap, data: selectedMap.selected }, output, 'selected-map-chosen', softwareProfile)).pixels;
     const expectedMap = (await recordCanvasVisualFrame({ ...selectedMap, data: selectedMap.reference }, output, 'selected-map-reference', softwareProfile)).pixels; let selectedInk = 0, selectedIntersection = 0, selectedUnion = 0, selectionChanges = 0;
     for (let i = 0; i < expectedMap.length; i += 4) {
-      const ink = (pixels: Uint8Array) => pixels[i] < 150 && pixels[i + 1] < 150 && pixels[i + 2] < 150;
+      const ink = (pixels: Uint8Array, limit = 150) => pixels[i] < limit && pixels[i + 1] < limit && pixels[i + 2] < limit;
       const expected = ink(expectedMap), actual = ink(chosenMap);
-      if (expected) selectedInk++; if (expected && actual) selectedIntersection++; if (expected || actual) selectedUnion++;
+      // 两张图的纸色不同：选中卡的标题在这里压着另一张色卡，在参照里压着自己的白纸。抗锯齿边缘会有少量像素恰好落在阈值两侧，
+      // 这些像素按放宽 25 级的阈值互认；缺字或多出的字离阈值远，仍然计入并集。
+      const near = (expected && ink(chosenMap, 175)) || (actual && ink(expectedMap, 175));
+      if (expected) selectedInk++; if (near) selectedIntersection++; if (expected || actual) selectedUnion++;
       if (actual !== ink(beforeMap)) selectionChanges++;
     }
     const selectedLabels = { selectedInk, selectionChanges, ratio: selectedIntersection / selectedUnion };

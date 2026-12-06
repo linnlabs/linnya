@@ -5,6 +5,8 @@
  */
 
 import { contextBridge, ipcRenderer } from 'electron';
+import { developmentRecording } from '../../shared/development-recording/definitions/recordingControl';
+import { buildDevelopmentRecordingControl } from './modules/development-recording-preload';
 import { VALID_CHANNELS } from './valid-channels';
 import { buildCommonIpcApi } from './modules/common-ipc';
 import { buildSystemPreloadApi } from './modules/system-preload';
@@ -25,6 +27,9 @@ import { buildProjectOverviewPreloadApi } from './modules/project-overview-prelo
 
 // 向渲染进程暴露安全的 API（保持 window.electronAPI 的字段与行为不变）
 contextBridge.exposeInMainWorld('electronAPI', {
+  ...(process.argv.includes(developmentRecording.windowArgument)
+    ? { developmentRecording: buildDevelopmentRecordingControl(ipcRenderer) }
+    : {}),
   ...buildSystemPreloadApi(ipcRenderer),
   ...buildModelsPreloadApi(ipcRenderer),
   ...buildCommandPermissionSettingsPreloadApi(ipcRenderer),

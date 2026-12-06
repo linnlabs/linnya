@@ -45,10 +45,14 @@ export type CreateDocumentArgs = {
   projectId: string;
   name: string;
   parentId?: string | null;
-  content?: unknown;
   /** 平台只透传 document type；具体字符串由已注册插件贡献。 */
   type?: string;
+  /** 初始正文（Markdown 文本），只有 Markdown 文档接受。 */
+  markdown?: string;
+  /** 同名时自动加序号（缺省）或直接报重名。 */
+  nameConflict?: 'rename' | 'reject';
 };
+export type ListFoldersArgs = { projectId: string; documentId: string };
 export type DeleteNodeArgs = { nodeId: string };
 export type RenameNodeArgs = { nodeId: string; newName: string };
 export type DuplicateNodeArgs = { nodeId: string };

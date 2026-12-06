@@ -8,7 +8,7 @@ const lightness = (hex: string) => {
 };
 
 it('浅色主题色块就是卡片纸色', () => {
-  expect(readCanvasSwatchStyle('red', false).backgroundColor).toBe('#fdece7');
+  expect(readCanvasSwatchStyle('red', false).backgroundColor).toBe('#fdf0ed');
 });
 it('暗色主题色块用同色相中间色，七色互不相同且明显亮于暗色菜单底', () => {
   const fills = colors.map(color => readCanvasSwatchStyle(color, true).backgroundColor);

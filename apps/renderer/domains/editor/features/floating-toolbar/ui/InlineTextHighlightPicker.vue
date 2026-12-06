@@ -62,7 +62,7 @@ const emit = defineEmits<{
   (event: 'clear'): void;
 }>();
 
-// Escape 由外层 BaseDropdown 统一关闭并归还焦点。
+// Escape 由外层 ToolbarMenuButton 统一关闭并把焦点还给按钮。
 const containerRef = ref(null);
 
 const handleSelect = (value: string) => {

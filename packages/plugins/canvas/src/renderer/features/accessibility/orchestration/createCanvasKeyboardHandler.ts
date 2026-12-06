@@ -26,6 +26,7 @@ export function createCanvasKeyboardHandler(actions: CanvasKeyboardActions) {
     actual: () => actions.zoom(1),
     fit: () => actions.fit(),
     'fit-selection': () => actions.fit(true),
+    'viewport-back': () => actions.goBack?.(),
     'zoom-in': () => actions.zoom(actions.zoomValue() * 1.25),
     'zoom-out': () => actions.zoom(actions.zoomValue() / 1.25),
     left: event => move('left', event),

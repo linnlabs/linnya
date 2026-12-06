@@ -3,6 +3,7 @@ import type { MessageParams } from '@app/localization';
 export type DocumentPreviewMessageKey =
   | 'documentPreview.surface.label'
   | 'documentPreview.loading'
+  | 'documentPreview.block.missing'
   | 'documentPreview.detail.failed'
   | 'documentPreview.error.outsideProject'
   | 'documentPreview.error.unavailable'

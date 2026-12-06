@@ -12,6 +12,8 @@ import {
   applyTableUpdateWithHistoryInTr,
   replaceRootBlockWithTable,
 } from './pendingTableBlockApplier'
+import { projectTableRevisionInTr } from './table/tableRevisionProjection'
+import type { TableRevisionStructure } from '../../definitions/tableRevisionStructure'
 import {
   getPendingRevisionProjectionTransactionMeta,
   markPendingRevisionProjectionTransaction,
@@ -59,6 +61,8 @@ export interface ExecutePendingPlanResult {
   success: boolean
   diffStats?: { insertCount: number; deleteCount: number }
   reason?: string
+  /** 表格在原表内显示修订时的行列账本，由调用方登记进投影账本。 */
+  tableStructure?: TableRevisionStructure
 }
 
 interface ExecutePendingPlanBase {
@@ -118,6 +122,28 @@ function replaceRootContentBlockInTr(
       insertCount: 1,
       deleteCount: current.isAtom || current.content.size > 0 ? 1 : 0,
     },
+  }
+}
+
+/**
+ * 表格更新优先在原表内显示（只留一张表）；对不准时返回 null，调用方继续用“旧表加新表”的整表显示。
+ */
+function projectTableUpdateInPlace(
+  tr: Transaction,
+  blockPos: number,
+  plan: PendingTableUpdateExecutionPlan,
+  revisionId: string
+): ExecutePendingPlanResult | null {
+  const projection = projectTableRevisionInTr(tr, blockPos, plan.tableRows, revisionId)
+  if (!projection) return null
+  if (!hasMeaningfulDiff(projection.diffStats)) {
+    return { success: true, diffStats: projection.diffStats, reason: '内容无差异，无需应用修订' }
+  }
+  return {
+    success: true,
+    diffStats: projection.diffStats,
+    tableStructure: projection.structure,
+    reason: '已在原表内显示表格修订',
   }
 }
 
@@ -185,6 +211,13 @@ export function executePendingPlanToDocument(
       success: true,
       diffStats,
     }
+  }
+
+  const inPlaceTr = editor.state.tr
+  const inPlace = projectTableUpdateInPlace(inPlaceTr, blockPos, plan, revisionId)
+  if (inPlace) {
+    if (inPlaceTr.docChanged) editor.view.dispatch(markPendingRevisionProjectionTransaction(inPlaceTr))
+    return inPlace
   }
 
   const tableUpdateResult = applyTableUpdateWithHistory(
@@ -275,6 +308,9 @@ export function executePendingPlanToTr(params: ExecutePendingPlanToTrParams): Ex
       ? { success: true, diffStats: tableApplyResult.diffStats }
       : { success: false, reason: tableApplyResult.reason || '应用表格到 mega-tr 失败' }
   }
+
+  const inPlace = projectTableUpdateInPlace(tr, blockPos, plan, revisionId)
+  if (inPlace) return inPlace
 
   const tableUpdateResult = applyTableUpdateWithHistoryInTr(
     tr,

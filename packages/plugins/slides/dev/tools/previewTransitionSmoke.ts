@@ -407,7 +407,8 @@ async function verifySelectionToolbar(window: BrowserWindow): Promise<void> {
   await click(control('[data-property="size"]'));
   await number('.slides-element-property-popover input', '3');
   // 这个点击必须先提交 A 的尺寸再选中 B，并让 B 的工具条立即可用。
-  await click('window.shapeTextEditingSmoke.point("second")');
+  // 尺寸面板在按钮下方 8px 展开，盖住了 B 的左半边；点 B 露在外面的右下角。
+  await click('window.shapeTextEditingSmoke.point("second", 1.5, 0.4)');
   await evaluate('window.shapeTextEditingSmoke.assertToolbar("second"); window.shapeTextEditingSmoke.assertPopupClosed()');
   await click(control('[data-property="fill"]'));
   await click(control('[title="#DC2626"]'));

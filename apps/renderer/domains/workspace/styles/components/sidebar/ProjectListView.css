@@ -93,17 +93,3 @@
   z-index: 1300;
 }
 
-.workspace-project-list-menu-fade-enter-active,
-.workspace-project-list-menu-fade-leave-active {
-  transition: opacity var(--duration-short) var(--ease-standard), transform var(--duration-short) var(--ease-standard);
-}
-
-.workspace-project-list-menu-fade-enter-from {
-  opacity: 0;
-  transform: translateY(-8px);
-}
-
-.workspace-project-list-menu-fade-leave-to {
-  opacity: 0;
-  transform: translateY(-4px);
-}

@@ -255,25 +255,6 @@
   max-width: none;
 }
 
-.workspace-project-create-menu-fade-enter-active {
-  transform-origin: top left;
-  transition: var(--popup-transition-enter);
-}
-
-.workspace-project-create-menu-fade-leave-active {
-  transform-origin: top left;
-  transition: var(--popup-transition-leave);
-}
-
-.workspace-project-create-menu-fade-enter-from {
-  opacity: 0;
-  transform: var(--popup-enter-down);
-}
-
-.workspace-project-create-menu-fade-leave-to {
-  opacity: 0;
-  transform: var(--popup-leave);
-}
 
 .workspace-sidebar .search-icon {
   width: 16px;

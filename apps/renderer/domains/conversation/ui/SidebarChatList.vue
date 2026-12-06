@@ -130,12 +130,10 @@
       </button>
     </template>
 
+    <!-- 两个菜单都由在场状态撑住：退场期间仍按原对话渲染选项，退场播完才卸掉 Teleport。
+         外层只补共享退场，入场由菜单表面自己播，原点按实际落点取角。 -->
     <Teleport v-if="moreMenuPresence.retained.value" to="body">
-      <Transition
-        name="sidebar-chat-menu-fade"
-        appear
-        @after-leave="moreMenuPresence.onAfterLeave"
-      >
+      <DropdownTransition leave-only @after-leave="moreMenuPresence.onAfterLeave">
         <div
           v-if="moreMenuPresence.visible.value"
           ref="menuDropdownRef"
@@ -153,15 +151,11 @@
             @close="closeMoreMenu"
           />
         </div>
-      </Transition>
+      </DropdownTransition>
     </Teleport>
 
     <Teleport v-if="contextMenuPresence.retained.value" to="body">
-      <Transition
-        name="sidebar-chat-menu-fade"
-        appear
-        @after-leave="contextMenuPresence.onAfterLeave"
-      >
+      <DropdownTransition leave-only @after-leave="contextMenuPresence.onAfterLeave">
         <div
           v-if="contextMenuPresence.visible.value"
           ref="contextMenuDropdownRef"
@@ -178,7 +172,7 @@
             @close="closeContextMenu"
           />
         </div>
-      </Transition>
+      </DropdownTransition>
     </Teleport>
   </div>
 </template>
@@ -188,7 +182,7 @@ import { useSidebarChatList } from './sidebarChatList/useSidebarChatList';
 import type { SidebarChatListEmit, SidebarChatListProps } from './sidebarChatList/definitions';
 import { ClockIcon, PinIcon } from '@linnya/renderer-ui/icons';
 import { MoreIcon } from '@linnya/renderer-ui/icons';
-import { CustomSelect, IconButton, InlineTextInput, SkeletonRows } from '@linnya/renderer-ui';
+import { CustomSelect, DropdownTransition, IconButton, InlineTextInput, SkeletonRows } from '@linnya/renderer-ui';
 import { ConversationRunStatusIndicator } from '../features/conversation-activity';
 const props = defineProps<SidebarChatListProps>();
 const emit = defineEmits<SidebarChatListEmit>();

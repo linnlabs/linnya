@@ -364,7 +364,7 @@ export function useSidebarChatList(
     );
   };
 
-  const MORE_MENU_PLACEMENT = { gap: 4 } as const;
+  // 右键菜单贴着点击位置；“更多”菜单用默认的离按钮 8px。
   const CONTEXT_MENU_PLACEMENT = { gap: 0 } as const;
 
   const activeMenuConversation = computed(() => {
@@ -384,7 +384,6 @@ export function useSidebarChatList(
     anchor: activeMenuButtonRef,
     floating: menuDropdownRef,
     open: () => activeMenuConversationId.value !== null,
-    placement: MORE_MENU_PLACEMENT,
   });
   const { style: contextMenuDropdownStyle } = useAnchoredPosition({
     anchor: contextMenuAnchor,

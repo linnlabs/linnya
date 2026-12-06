@@ -4,11 +4,13 @@ import type { CanvasPoint } from '@plugin/canvas/shared';
 import { readCanvasConnectionMenuPatch } from '../features/connections';
 import { canvasText, CanvasUserError } from '../features/localization';
 import { readCanvasTagMenuChoice } from '../features/cardTags';
+import { readCanvasConvertibleCard, type CanvasTextCard } from '../features/documentConversion';
 export function createCanvasPageCommands(options: {
   readSurface(): Surface | null;
   addToConversation(): Promise<void>;
   showDocuments(point?: CanvasPoint): Promise<void>;
   pickImages(point?: CanvasPoint): void;
+  saveAsDocument(card: CanvasTextCard): Promise<void>;
 }) {
   const commands = new Map<string, (surface: Surface) => void | Promise<unknown>>([
     ['ai', () => options.addToConversation()],
@@ -19,6 +21,16 @@ export function createCanvasPageCommands(options: {
     ['edit', surface => surface.edit()],
     ['duplicate', surface => surface.actions.duplicate()],
     ['section', surface => surface.sections.group(surface.selection.ids.value)],
+    [
+      'new-section',
+      surface => {
+        // 右键空白处有点击位置，分区放在那里；工具条没有，按工具条插入的落点规则找空地。
+        const point = surface.context.value?.point;
+        return point
+          ? surface.sections.create(point)
+          : surface.sections.createInView(size => surface.placeInView(size, true));
+      },
+    ],
     ['copy', surface => surface.clipboard.copy()],
     ['cut', surface => surface.clipboard.cut()],
     ['paste', surface => surface.clipboard.paste()],
@@ -50,6 +62,15 @@ export function createCanvasPageCommands(options: {
     ['label', surface => surface.connections.beginLabel()],
     ['jump-from', surface => surface.locateEndpoint('from')],
     ['jump-to', surface => surface.locateEndpoint('to')],
+    [
+      'save-as-document',
+      surface => {
+        // 菜单只在单选文字卡时给出这一项；菜单开着时选区变了就当作过期菜单。
+        const card = readCanvasConvertibleCard(surface.selectedCards.value);
+        if (!card) throw new CanvasUserError(canvasText('canvas.error.unknownMenuAction'));
+        return options.saveAsDocument(card);
+      },
+    ],
   ]);
   return async (value: string | number | boolean) => {
     const current = options.readSurface();

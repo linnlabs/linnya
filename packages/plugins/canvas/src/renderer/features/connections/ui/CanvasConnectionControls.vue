@@ -5,8 +5,16 @@
       :key="`${anchor.cardId}-${anchor.side}`"
       type="button"
       class="canvas-connection-anchor"
+      :class="{
+        'is-snap-target':
+          preview?.snapped &&
+          preview.targetId === anchor.cardId &&
+          preview.targetSide === anchor.side,
+      }"
       :style="pointStyle(anchor)"
+      :data-side="anchor.side"
       :aria-label="t('canvas.connection.startFromSide', { side: t(`canvas.side.${anchor.side}`) })"
+      :data-linnya-tooltip="t('canvas.connection.anchorTip')"
       @pointerdown.stop.prevent="
         editing.start({
           kind: 'create',
@@ -15,7 +23,9 @@
           origin: anchor,
         })
       "
-    />
+    >
+      <span class="canvas-connection-anchor-hit" aria-hidden="true" />
+    </button>
   </template>
   <FloatingToolbar
     v-if="edge && !menuOpen && !editing.state.label.value"
@@ -29,7 +39,7 @@
     @keydown.stop
   >
     <ToolbarGroup>
-      <CanvasToolbarMenu
+      <ToolbarMenuButton
         :label="t('canvas.connection.styleMenu')"
         :options="styleOptions"
         :disabled="edge.locked"
@@ -41,18 +51,33 @@
           :arrows="edge.direction === 'forward' ? 'end' : edge.direction"
           :dashed="edge.linePattern === 'dashed'"
         />
-      </CanvasToolbarMenu>
-      <CanvasToolbarMenu
+      </ToolbarMenuButton>
+      <CanvasColorPicker
         :label="t('canvas.connection.colorMenu')"
-        :options="colorOptions"
+        :colors="paletteColors"
+        kind="line"
         :model-value="edge.color"
         :disabled="edge.locked"
-        :show-selected-checkmark="true"
-        min-width="140px"
         @select="setColor"
+      />
+    </ToolbarGroup>
+    <ToolbarGroup>
+      <ToolbarButton
+        class="canvas-toolbar-button"
+        :label="t('canvas.connection.jumpFrom')"
+        :data-linnya-tooltip="t('canvas.connection.jumpFrom')"
+        @click="emit('locate', 'from')"
       >
-        <CanvasColorSwatch :color="edge.color" />
-      </CanvasToolbarMenu>
+        <ChevronIcon direction="left" />
+      </ToolbarButton>
+      <ToolbarButton
+        class="canvas-toolbar-button"
+        :label="t('canvas.connection.jumpTo')"
+        :data-linnya-tooltip="t('canvas.connection.jumpTo')"
+        @click="emit('locate', 'to')"
+      >
+        <ChevronIcon direction="right" />
+      </ToolbarButton>
     </ToolbarGroup>
     <ToolbarGroup>
       <ToolbarButton
@@ -71,7 +96,7 @@
       >
         <DeleteIcon />
       </ToolbarButton>
-      <CanvasToolbarMenu
+      <ToolbarMenuButton
         :label="t('canvas.connection.more')"
         :options="moreOptions"
         align="end"
@@ -79,7 +104,7 @@
         @select="more"
       >
         <MoreIcon />
-      </CanvasToolbarMenu>
+      </ToolbarMenuButton>
     </ToolbarGroup>
   </FloatingToolbar>
   <template v-if="edge && geometry">
@@ -130,7 +155,20 @@
     />
   </template>
   <svg v-if="preview" class="canvas-connection-preview" aria-hidden="true">
-    <line :x1="preview.from.x" :y1="preview.from.y" :x2="preview.to.x" :y2="preview.to.y" />
+    <line
+      :class="{ 'is-snapped': preview.snapped }"
+      :x1="preview.from.x"
+      :y1="preview.from.y"
+      :x2="preview.to.x"
+      :y2="preview.to.y"
+    />
+    <circle
+      v-if="preview.snapped"
+      class="canvas-connection-landing-dot"
+      :cx="preview.to.x"
+      :cy="preview.to.y"
+      r="4.5"
+    />
   </svg>
 </template>
 <script setup lang="ts">
@@ -140,16 +178,11 @@ import {
   InlineTextInput,
   ToolbarButton,
   ToolbarGroup,
+  ToolbarMenuButton,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
-import { DeleteIcon, MoreIcon, TagIcon } from '@linnya/renderer-ui/icons';
-import {
-  CanvasColorSwatch,
-  CanvasToolbarMenu,
-  canvasColorPalette,
-  canvasColorSwatchOptions,
-  canvasMenuIcons,
-} from '../../canvasChrome';
+import { ChevronIcon, DeleteIcon, MoreIcon, TagIcon } from '@linnya/renderer-ui/icons';
+import { CanvasColorPicker, canvasColorPalette, canvasMenuIcons } from '../../canvasChrome';
 import { canvasText as t } from '../../localization';
 import LineIcon from '../../../icon/LineIcon.vue';
 import {
@@ -239,7 +272,15 @@ const barPosition = computed(() => {
 });
 const preview = computed(() => {
   const value = props.editing.state.preview.value;
-  return value ? { from: project(value.from), to: project(value.to) } : null;
+  return value
+    ? {
+        from: project(value.from),
+        to: project(value.to),
+        snapped: Boolean(value.snapped),
+        targetId: value.target?.id ?? null,
+        targetSide: value.targetSide ?? null,
+      }
+    : null;
 });
 const styleGroups = () =>
   [
@@ -283,7 +324,7 @@ const styleOptions = computed<readonly CustomSelectOption<string>[]>(() => {
     })),
   ]);
 });
-const colorOptions = computed(() => canvasColorSwatchOptions(canvasColorPalette()));
+const paletteColors = computed(() => canvasColorPalette());
 const patch = (value: Parameters<typeof props.editing.patch>[1]) =>
   props.run(async () => {
     const current = edge.value;

@@ -1,5 +1,6 @@
 import { generateKeyBetween } from 'fractional-indexing';
 import {
+  canvasLineLabelGap,
   canvasSectionContentBounds,
   CanvasCardIdSchema,
   CanvasEdgeIdSchema,
@@ -66,12 +67,22 @@ function cardPosition(plan: CanvasWorkingPlan, command: CardCommand) {
   const occupied = [...plan.elements.values()].flatMap(row =>
     row.element.type === 'edge' || row.element.id === section?.id ? [] : [row.element]
   );
+  const side = command.side ?? 'right';
+  const label = command.ref ? plan.placementLabels.get(command.ref) : undefined;
   return findCanvasPlacement({
     width: command.width,
     height: command.height,
     near,
-    side: command.side ?? 'right',
+    side,
     occupied: [...occupied, ...plan.reservedRectangles],
+    ...(label
+      ? {
+          gap: canvasLineLabelGap(
+            label,
+            side === 'left' || side === 'right' ? 'horizontal' : 'vertical'
+          ),
+        }
+      : {}),
   });
 }
 

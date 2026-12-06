@@ -62,11 +62,22 @@ export const VISUAL_NEGATIVES = ['missing-han', 'missing-punctuation', 'missing-
 export const VisualNegativeSchema = z.enum(VISUAL_NEGATIVES);
 export type VisualNegative = z.infer<typeof VisualNegativeSchema>;
 
+/**
+ * 页面参考图的文字抗锯齿方式。Windows Chromium 的不透明 DOM 文字走 ClearType 彩色次像素，
+ * 画布位图是透明 Canvas，只能灰阶；macOS 两边都是灰阶。由采集环境声明，不从图像猜。
+ */
+export type VisualReferenceAntialias = 'subpixel' | 'grayscale';
+
 // 初始候选界限在GPU采集前固定。不能因某张Windows图未过而扩大；正/负例报告用于校准审阅。
+// 唯一例外是下面的 subpixelGlyphCentroidPhysicalPx，由用户决定，理由写在该项旁边。
 export const VISUAL_TEXT_LIMITS = Object.freeze({
   layoutPhysicalPx: 0.125,
   contrastFloor: 24,
   centroidPhysicalPx: 0.5,
+  // 用户 2026-12-05 决定：参考图是彩色次像素、比较图是灰阶时，两种抗锯齿量出的小字形墨迹中心天然差约半个物理像素
+  // （Windows 深色红纸上的“。”量到 0.50018），排版位置本身正确。只对这一类比较的单个字形放到 0.75；
+  // 整行位置、文档图标和灰阶参考仍用 centroidPhysicalPx。用当次 Windows 截图核对过：8 个正例全过，15 个反例仍全部被拒。
+  subpixelGlyphCentroidPhysicalPx: 0.75,
   massRatioMin: 0.7,
   massRatioMax: 1.35,
   graphemeResidualRatio: 0.2,

@@ -17,8 +17,38 @@
 .canvas-stage {
   position: absolute;
   inset: 0;
-  /* Pixi 画布是透明的；舞台铺上画布底色，盖住下层的位图暂存区（z-index -1），否则暂存正文会透出成残影。 */
-  background: var(--color-bg-sidebar);
+  /* Pixi 画布是透明的；舞台铺上画布底色与极克制的自适应点阵，既盖住暂存区又提供空间参照。 */
+  background-color: var(--color-bg-sidebar);
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--color-text-primary) var(--canvas-grid-alpha, 10%), transparent) 1px,
+    transparent 1px
+  );
+  background-size: var(--canvas-grid-step, 24px) var(--canvas-grid-step, 24px);
+  background-position: var(--canvas-grid-x, 0px) var(--canvas-grid-y, 0px);
+}
+/* 画布交互光标状态机（规则见 readCanvasPointerCursor）：平移模式与悬停可拖动的卡呈抓手，平移/拖卡中呈握拳，
+   按住 Alt 拖卡呈复制，悬停连线呈手指，连线拖动呈十字准星。
+   Pixi 会在 canvas 上设行内 cursor: inherit，因此必须落在 .canvas-stage 上让 canvas 自然继承；
+   拖动中的握拳与复制也落在画布根上，指针扫过浮条、加号等叠层时不闪回箭头。 */
+.linnya-canvas[data-canvas-cursor='grab'] .canvas-stage {
+  cursor: grab;
+}
+.linnya-canvas[data-canvas-cursor='grabbing'],
+.linnya-canvas[data-canvas-cursor='grabbing'] .canvas-stage {
+  cursor: grabbing;
+}
+.linnya-canvas[data-canvas-cursor='copy'],
+.linnya-canvas[data-canvas-cursor='copy'] .canvas-stage {
+  cursor: copy;
+}
+.linnya-canvas[data-canvas-cursor='pointer'] .canvas-stage {
+  cursor: pointer;
+}
+.linnya-canvas.is-connecting,
+.linnya-canvas.is-connecting .canvas-stage,
+.linnya-canvas.is-connecting .canvas-connection-anchor {
+  cursor: crosshair;
 }
 /* 画布本身不画焦点框：键盘操作的对象由卡片选中描边表示；整块画布描边在按过一次键后
    会一直亮着（随后的鼠标点击仍算键盘焦点），与常见白板一致不画。 */
@@ -71,6 +101,31 @@
   font-family: inherit;
   font-size: var(--canvas-card-font-size);
   line-height: var(--canvas-card-line-height);
+}
+
+/* 锁定文字卡的只读阅读与复制浮层：复用纸面内缩与圆角（选中框由 Pixi 统一绘制），支持划词、滚动与一键复制全文。 */
+.canvas-locked-reader {
+  overflow-y: auto;
+  user-select: text;
+  cursor: text;
+}
+.canvas-locked-reader .canvas-card-content {
+  padding: 0;
+}
+.canvas-locked-reader-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-0-5);
+  float: right;
+  margin: calc(var(--space-1-5) * -1) calc(var(--space-2) * -1) var(--space-1) var(--space-2);
+  padding: var(--space-0-5);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--canvas-card-paper-color) 88%, transparent);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--color-border-subtle);
 }
 
 .canvas-document-detail {
@@ -279,6 +334,9 @@
 }
 .canvas-bottom-row > * {
   pointer-events: auto;
+}
+.canvas-bottom-dock > .canvas-bottom-minimap {
+  align-self: flex-end;
 }
 /* Agent 审阅：收起时是与缩放同高的一行（外观与缩放同源，见 canvasChrome.css）；详情面板贴着这一行向上展开、与它同宽。 */
 .canvas-agent-review {
@@ -572,14 +630,69 @@
   transform: translate(-50%, -50%);
   cursor: crosshair;
 }
-/* 常态只把描边调淡，底色保持不透明：圆点压在连线端头上时盖住线，而不是透出线来。 */
+/* 外置连线与速建圆钮：落在卡边外侧 10px，彻底避开改尺寸热区与箭头，带极轻立体感与微缩 + 符号。 */
 .canvas-connection-anchor {
-  border-color: color-mix(in srgb, var(--color-accent) 60%, var(--color-bg-default));
-  transition: border-color var(--duration-micro) var(--ease-standard);
+  width: 14px;
+  height: 14px;
+  border: 1px solid color-mix(in srgb, var(--color-accent) 45%, var(--color-border-default));
+  background: var(--color-bg-elevated);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+  color: var(--color-accent);
+  cursor: pointer;
+  transition:
+    transform var(--duration-micro) var(--ease-standard),
+    background-color var(--duration-micro) var(--ease-standard),
+    border-color var(--duration-micro) var(--ease-standard),
+    color var(--duration-micro) var(--ease-standard);
+}
+/* 圆钮只画 14px，命中区放宽到 24px（::before/::after 已用来画加号，只能用子元素）。
+   靠卡边的一侧不放宽：卡边外 4px 是改尺寸热区，放宽过去会抢走边中点附近的改尺寸。 */
+.canvas-connection-anchor-hit {
+  position: absolute;
+  inset: -6px;
+}
+.canvas-connection-anchor[data-side='top'] .canvas-connection-anchor-hit {
+  bottom: 0;
+}
+.canvas-connection-anchor[data-side='bottom'] .canvas-connection-anchor-hit {
+  top: 0;
+}
+.canvas-connection-anchor[data-side='left'] .canvas-connection-anchor-hit {
+  right: 0;
+}
+.canvas-connection-anchor[data-side='right'] .canvas-connection-anchor-hit {
+  left: 0;
+}
+.canvas-connection-anchor::before,
+.canvas-connection-anchor::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  background: currentColor;
+  border-radius: var(--radius-xs);
+  transform: translate(-50%, -50%);
+}
+.canvas-connection-anchor::before {
+  width: 6px;
+  height: 1.25px;
+}
+.canvas-connection-anchor::after {
+  width: 1.25px;
+  height: 6px;
 }
 .canvas-connection-anchor:hover,
-.canvas-connection-anchor:focus-visible {
+.canvas-connection-anchor:focus-visible,
+.canvas-connection-anchor.is-snap-target {
   border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-text-on-accent);
+  transform: translate(-50%, -50%) scale(1.18);
+}
+.canvas-connection-anchor.is-snap-target {
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--color-accent) 26%, transparent),
+    0 1px 4px rgb(0 0 0 / 0.16);
 }
 /* 选中线的两端不常驻控制点：选中已由线本身变色表示，端点上只留可拖区域，悬停时显出空心圈提示可改接。 */
 .canvas-connection-endpoint {
@@ -605,6 +718,8 @@
   position: absolute;
   z-index: 5;
   box-sizing: border-box;
+  /* 宽度跟着标题文字走，空标题时按占位文字；上下限由组件给出（盖住原标题、不超出分区内沿）。 */
+  field-sizing: content;
   padding: 0 var(--space-1);
   border-radius: var(--radius-xs);
   font-weight: var(--font-weight-semibold);
@@ -622,6 +737,15 @@
   stroke: var(--color-accent);
   stroke-width: 1.5;
   stroke-dasharray: 5 3;
+}
+.canvas-connection-preview line.is-snapped {
+  stroke-dasharray: none;
+  stroke-width: 1.75;
+}
+.canvas-connection-landing-dot {
+  fill: var(--color-accent);
+  stroke: var(--color-bg-default);
+  stroke-width: 2;
 }
 .canvas-file-input {
   display: none;
@@ -712,4 +836,23 @@
   background: var(--canvas-card-paper-color);
   border-radius: var(--canvas-card-radius);
   z-index: -1;
+}
+
+/* 空白卡片编辑时的占位提示：正文只有一个空段落时显示，开始输入即消失。文字由页面按当前语言给出；
+   锁定卡的只读层不提示。 */
+.canvas-editor-overlay:not(.canvas-locked-reader)
+  .ProseMirror
+  > p:only-child:has(> br.ProseMirror-trailingBreak:only-child)::before {
+  float: left;
+  height: 0;
+  color: var(--canvas-card-muted-color);
+  pointer-events: none;
+  content: var(--canvas-empty-card-hint, '');
+  opacity: 0.7;
+}
+/* 搜索结果里命中的词。 */
+.canvas-search-mark {
+  color: inherit;
+  background: color-mix(in srgb, var(--color-accent) 24%, transparent);
+  border-radius: var(--radius-xs);
 }

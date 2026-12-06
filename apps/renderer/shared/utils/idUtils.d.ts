@@ -12,7 +12,6 @@ export function generateannotationId(): string;
 export function generateConversationId(): string;
 export function generateMessageId(): string;
 
-export function isValidUUID(id: unknown): boolean;
 export function extractPrefix(id: unknown): string | null;
 export function isIdOfType(id: unknown, prefix: string): boolean;
 export function isBlockId(id: unknown): boolean;

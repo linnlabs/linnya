@@ -37,6 +37,15 @@ import {
   isMarkdownDocJson,
 } from '../functions/pendingRevisionApplyRules';
 
+type CommittedMarkdownRevision = MarkdownRevisionSnapshot & { content: MarkdownDocJson };
+
+/** 提交前读到的正文、版本与修订；事务内据此判断期间有没有别的写入。 */
+interface InitialRevisionState {
+  readonly pendings: PendingRevision[];
+  readonly version: { readonly version_number: number; readonly content_json: string };
+  readonly document: MarkdownDocJson;
+}
+
 export class PendingRevisionApplyService {
   constructor(
     private readonly markdownService: MarkdownDocumentService,
@@ -47,22 +56,20 @@ export class PendingRevisionApplyService {
   async commitEditorRevision(
     request: MarkdownRevisionCommit,
     onChange?: (before: number, after: number) => void,
-  ): Promise<MarkdownRevisionSnapshot & { content: MarkdownDocJson }> {
-    const initialPendings = this.markdownService.getPendingRevisions(request.documentId);
-    const initialVersion = this.markdownService.getLatestVersion(request.documentId);
-    if (!initialVersion) throw new Error('Document version missing');
-    assertMarkdownRevisionExpectation(request, initialVersion.version_number, initialPendings);
-    const initialDoc = this.readMarkdownDoc(request.documentId);
-    const { baseline, selected, decision } = prepareEditorRevisionCommit(
+  ): Promise<CommittedMarkdownRevision> {
+    const initial = this.readInitial(request);
+    const initialDoc = initial.document;
+    // replaced：需要后端按提议整块替换的 Pending；Editor 已合并的块不在其中，但同样随本次接受清除。
+    const { baseline, selected, decision, replaced } = prepareEditorRevisionCommit(
       request,
       initialDoc,
-      initialPendings
+      initial.pendings
     );
     const prepared =
       decision?.mode === 'accept'
         ? await preparePendingReplacements({
             document: baseline,
-            pendings: selected,
+            pendings: replaced,
             importer: this.importer,
             hydrateReferences: (content, metadata) =>
               this.markdownService.hydratePendingDocumentReferences(content, metadata),
@@ -91,6 +98,49 @@ export class PendingRevisionApplyService {
         );
     }
 
+    return this.commitPrepared({ request, initial, baseline, selected, decision, replaced, prepared, remaining }, onChange);
+  }
+
+  /**
+   * 只提交正文、不处理修订：没有异步解析，整段同步完成。要把几篇文档的改动放进同一个外层事务的调用方用它
+   * （例如抽成新笔记）：async 入口里抛出的校验错误会变成 Promise 拒绝，外层同步事务察觉不到，会照常提交。
+   */
+  commitEditorBaseline(
+    request: Omit<MarkdownRevisionCommit, 'decision'>,
+    onChange?: (before: number, after: number) => void,
+  ): CommittedMarkdownRevision {
+    const initial = this.readInitial(request);
+    const { baseline, selected } = prepareEditorRevisionCommit(request, initial.document, initial.pendings);
+    return this.commitPrepared({
+      request, initial, baseline, selected, decision: undefined, replaced: [], prepared: new Map(), remaining: new Map(),
+    }, onChange);
+  }
+
+  private readInitial(request: Pick<MarkdownRevisionCommit, 'documentId' | 'expectedVersionNumber' | 'expectedPending'>): InitialRevisionState {
+    const pendings = this.markdownService.getPendingRevisions(request.documentId);
+    const version = this.markdownService.getLatestVersion(request.documentId);
+    if (!version) throw new Error('Document version missing');
+    assertMarkdownRevisionExpectation(request, version.version_number, pendings);
+    return { pendings, version, document: this.readMarkdownDoc(request.documentId) };
+  }
+
+  /** 事务内只做同步校验与落库；异步准备（解析提议的 Markdown）已在调用方完成。 */
+  private commitPrepared(
+    input: {
+      readonly request: Pick<MarkdownRevisionCommit, 'documentId' | 'expectedVersionNumber' | 'expectedPending'>;
+      readonly initial: InitialRevisionState;
+      readonly baseline: MarkdownDocJson;
+      readonly selected: readonly PendingRevision[];
+      readonly decision: MarkdownRevisionCommit['decision'];
+      readonly replaced: readonly PendingRevision[];
+      readonly prepared: ReadonlyMap<string, PreparedPendingReplacement>;
+      readonly remaining: ReadonlyMap<string, { readonly markdown: string; readonly metadata: PendingRevisionMetadata }>;
+    },
+    onChange?: (before: number, after: number) => void,
+  ): CommittedMarkdownRevision {
+    const { request, baseline, selected, decision, replaced, prepared, remaining } = input;
+    const initialVersion = input.initial.version;
+    const initialDoc = input.initial.document;
     return this.markdownService.runInTransaction(() => {
       const version = this.markdownService.getLatestVersion(request.documentId);
       if (!version) throw new Error('Document version missing');
@@ -98,7 +148,7 @@ export class PendingRevisionApplyService {
       assertMarkdownRevisionExpectation(request, version.version_number, pendings);
       const merged =
         decision?.mode === 'accept'
-          ? applyAcceptedPendingsToDocument({ docJson: baseline, pendings: selected, prepared })
+          ? applyAcceptedPendingsToDocument({ docJson: baseline, pendings: replaced, prepared })
           : decision?.mode === 'reject'
             ? applyRejectedPendingsToDocument({ docJson: baseline, pendings: selected })
             : finalizeResolvedRevisionBaseline(baseline, selected, decision);

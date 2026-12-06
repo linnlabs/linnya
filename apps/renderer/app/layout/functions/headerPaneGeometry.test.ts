@@ -94,6 +94,15 @@ describe('headerPaneGeometry', () => {
     })).toBeNull();
   });
 
+  it('有录制入口时最窄侧栏仍能放下更新按钮，收起时标签页也让开两个入口', () => {
+    const header = { isMac: true, isWindowMaximized: false, hasRecordingControl: true };
+    const sidebarOccupiedWidth = computeHeaderSidebarMinWidth(header);
+    expect(computeHeaderUpdateEntryAvailableWidth({ ...header, sidebarOccupiedWidth })).toBe(HEADER_LEFT_ACTIONS.buttonSize);
+    const geometry = computeHeaderPaneGeometry({ ...header, sidebarOccupiedWidth: 0, rightPaneWidth: 0, updateEntryWidth: 80 });
+    expect(geometry.mainPaneLeft).toBe(computeHeaderUpdateEntryStart(header) + 80 + HEADER_LEFT_ACTIONS.paneGap);
+    expect(computeHeaderUpdateEntryStart(header)).toBeGreaterThan(computeHeaderUpdateEntryStart({ ...header, hasRecordingControl: false }));
+  });
+
   it('侧栏下限放得下收成图标的更新入口和分隔线热区', () => {
     // 174 起点 + 24 图标 + 4 热区：macOS 非全屏要 202，比侧栏基础下限 200 多 2px。
     expect(computeHeaderSidebarMinWidth({ isMac: true, isWindowMaximized: false })).toBe(202);

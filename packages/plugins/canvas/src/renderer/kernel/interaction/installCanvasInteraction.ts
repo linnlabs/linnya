@@ -1,12 +1,22 @@
 import type { CanvasCamera, CanvasCardId, CanvasEdgeId, CanvasPoint } from '../../../shared';
-import type { CanvasInteractionKernel, CanvasKernelIntent } from '../definitions/canvasKernel';
+import {
+  NO_CANVAS_DRAG_HINTS,
+  type CanvasInteractionKernel,
+  type CanvasKernelIntent,
+} from '../definitions/canvasKernel';
 import type {
   CanvasInteractionOptions,
   CanvasPointerGesture,
   CanvasSnapTargets,
 } from '../definitions/canvasInteraction';
 import { createCanvasSnapTargets, snapCanvasMovementWithGuides } from './functions/canvasSnapping';
+import {
+  createCanvasDropTargets,
+  resolveCanvasDropSections,
+  type CanvasDropTargets,
+} from './functions/canvasDropSections';
 import { canvasPanCamera, canvasZoomCamera } from './functions/canvasNavigationCamera';
+import { readCanvasPointerCursor } from './functions/canvasPointerCursor';
 
 /** 手势只修改显示投影并产生意图；一次松手才提交一次业务修改。 */
 class CanvasPointerInteraction {
@@ -15,20 +25,37 @@ class CanvasPointerInteraction {
   private space = false;
   private active: CanvasPointerGesture | null = null;
   private snapTargets: CanvasSnapTargets | null = null;
+  private dropTargets: CanvasDropTargets | null = null;
   private hovered: CanvasCardId | null = null;
   private hoveredEdge: CanvasEdgeId | null = null;
+  /** 指针正下方能拖动的卡；悬停态在去往外置“+”的通道里会保留，光标不能跟着保留。 */
+  private overMovableCard = false;
+  private alt = false;
   private isReadonly(): boolean {
     return this.options.readonly === true || this.options.readReadonly?.() === true;
   }
-  private movement(event: PointerEvent, gesture: CanvasPointerGesture): CanvasPoint {
+  private updateCursor() {
+    const target = this.surfaceRoot ?? this.canvas;
+    const cursor = readCanvasPointerCursor({
+      draggingCard: Boolean(
+        this.active?.moved && !this.active.pan && this.active.id && !this.active.locked
+      ),
+      copying: this.alt,
+      panning: Boolean(this.active?.pan && this.active.moved),
+      panMode: this.space || Boolean(this.active?.pan) || this.isReadonly(),
+      pressed: Boolean(this.active),
+      overEdge: this.hoveredEdge !== null,
+      overMovableCard: this.overMovableCard,
+    });
+    if (cursor) target.setAttribute('data-canvas-cursor', cursor);
+    else target.removeAttribute('data-canvas-cursor');
+  }
+  private movement(event: PointerEvent, gesture: CanvasPointerGesture) {
     const world = this.kernel.screenToWorld(this.point(event)),
       movement = { x: world.x - gesture.world.x, y: world.y - gesture.world.y };
-    const result =
-      !event.altKey && this.options.readPreferences?.().snapping !== false
-        ? snapCanvasMovementWithGuides(this.snapTargets, movement, this.kernel.readCamera().zoom)
-        : { delta: movement, guides: [] };
-    this.kernel.setGuides(result.guides);
-    return result.delta;
+    return !event.altKey && this.options.readPreferences?.().snapping !== false
+      ? snapCanvasMovementWithGuides(this.snapTargets, movement, this.kernel.readCamera().zoom)
+      : { delta: movement, guides: [] };
   }
   private point(event: MouseEvent): CanvasPoint {
     const box = this.canvas.getBoundingClientRect();
@@ -60,10 +87,35 @@ class CanvasPointerInteraction {
       return point ? [{ id, ...point }] : [];
     });
     this.snapTargets = createCanvasSnapTargets(this.kernel.visibleCards(), ids);
+    this.dropTargets = createCanvasDropTargets(this.kernel.visibleCards(), gesture.origins);
+  }
+  /** 鼠标从悬停卡片滑向卡边外置 `+` 按钮途中保留悬停态，避免跨过 10px 缝隙时按钮瞬间消失。 */
+  private insideHoveredAnchorCorridor(world: CanvasPoint): boolean {
+    if (!this.hovered) return false;
+    const card = this.kernel.visibleCards().find(item => item.id === this.hovered);
+    if (!card || card.type === 'section') return false;
+    const zoom = Math.max(0.02, this.kernel.readCamera().zoom);
+    const reach = 22 / zoom,
+      halfBand = 16 / zoom;
+    const cx = card.x + card.width / 2,
+      cy = card.y + card.height / 2;
+    return (
+      (Math.abs(world.x - cx) <= halfBand &&
+        ((world.y >= card.y - reach && world.y <= card.y) ||
+          (world.y >= card.y + card.height && world.y <= card.y + card.height + reach))) ||
+      (Math.abs(world.y - cy) <= halfBand &&
+        ((world.x >= card.x - reach && world.x <= card.x) ||
+          (world.x >= card.x + card.width && world.x <= card.x + card.width + reach)))
+    );
   }
   private hoverAt(event: PointerEvent) {
     const world = this.kernel.screenToWorld(this.point(event)),
       card = this.kernel.hitTest(world);
+    this.overMovableCard = Boolean(card && !card.locked);
+    if (!card && this.insideHoveredAnchorCorridor(world)) {
+      this.updateCursor();
+      return;
+    }
     this.hover(card?.id ?? null, card ? null : (this.kernel.hitTestEdge(world)?.id ?? null));
   }
   private cancel = () => {
@@ -75,10 +127,12 @@ class CanvasPointerInteraction {
     }
     this.active = null;
     this.snapTargets = null;
+    this.dropTargets = null;
     this.space = false;
+    this.updateCursor();
     this.hover(null);
     this.kernel.setBrush(null);
-    this.kernel.setGuides([]);
+    this.kernel.setDragHints(NO_CANVAS_DRAG_HINTS);
     this.kernel.clearDragPreview();
   };
   private down = (event: PointerEvent): void => {
@@ -102,6 +156,8 @@ class CanvasPointerInteraction {
       moved: false,
       origins: null,
     };
+    this.alt = event.altKey;
+    this.updateCursor();
     this.canvas.setPointerCapture(event.pointerId);
     this.canvas.focus({ preventScroll: true });
     this.kernel.setBrush(null);
@@ -123,13 +179,20 @@ class CanvasPointerInteraction {
       return;
     }
     if (gesture.pointer !== event.pointerId) return;
+    if (event.altKey !== this.alt) {
+      this.alt = event.altKey;
+      this.updateCursor();
+    }
     const current = this.point(event);
     if (
       Math.hypot(current.x - gesture.screen.x, current.y - gesture.screen.y) < 3 &&
       !gesture.moved
     )
       return;
-    gesture.moved = true;
+    if (!gesture.moved) {
+      gesture.moved = true;
+      this.updateCursor();
+    }
     if (gesture.pan) {
       const camera = {
         ...gesture.camera,
@@ -144,8 +207,13 @@ class CanvasPointerInteraction {
     if (gesture.id && !gesture.locked) {
       this.beginMove(gesture);
       this.onIntent({ kind: 'select', ids: this.selectedIds(gesture), additive: false });
-      const delta = this.movement(event, gesture);
+      const { delta, guides } = this.movement(event, gesture);
       this.kernel.setDragPreview(this.movingIds(gesture), delta.x, delta.y);
+      // 参考线与拖入分区描边同一次移动算出、一起替换，参考线层每次移动只重画一遍。
+      this.kernel.setDragHints({
+        guides,
+        sections: resolveCanvasDropSections(this.dropTargets, delta),
+      });
       return;
     }
     if (gesture.id || gesture.edgeId) return;
@@ -189,7 +257,7 @@ class CanvasPointerInteraction {
     this.active = null;
     this.kernel.setBrush(null);
     if (!gesture.pan && gesture.id && !gesture.locked && gesture.moved) {
-      const delta = this.movement(event, gesture);
+      const { delta } = this.movement(event, gesture);
       const positions = (gesture.origins ?? []).map(origin => ({
         id: origin.id,
         x: origin.x + delta.x,
@@ -216,8 +284,10 @@ class CanvasPointerInteraction {
     }
     if (this.canvas.hasPointerCapture(event.pointerId))
       this.canvas.releasePointerCapture(event.pointerId);
-    this.kernel.setGuides([]);
+    this.kernel.setDragHints(NO_CANVAS_DRAG_HINTS);
     this.snapTargets = null;
+    this.dropTargets = null;
+    this.updateCursor();
   };
   private wheel = (event: WheelEvent): void => {
     event.preventDefault();
@@ -231,8 +301,14 @@ class CanvasPointerInteraction {
   };
   private keyDown = (event: KeyboardEvent) => {
     if (event.isComposing) return;
+    // 拖动途中按下或松开 Alt 也要马上换光标，不等下一次指针移动。
+    if (event.key === 'Alt' && this.active) {
+      this.alt = true;
+      this.updateCursor();
+    }
     if (event.code === 'Space') {
       this.space = true;
+      this.updateCursor();
       if (event.target === this.canvas) event.preventDefault();
     }
     if (event.key === 'Escape' && this.active) {
@@ -241,7 +317,14 @@ class CanvasPointerInteraction {
     }
   };
   private keyUp = (event: KeyboardEvent) => {
-    if (event.code === 'Space') this.space = false;
+    if (event.key === 'Alt' && this.alt) {
+      this.alt = false;
+      this.updateCursor();
+    }
+    if (event.code === 'Space') {
+      this.space = false;
+      this.updateCursor();
+    }
   };
   private open = (event: MouseEvent) => {
     if (this.isReadonly()) return;
@@ -249,10 +332,16 @@ class CanvasPointerInteraction {
     if (card) this.onIntent({ kind: 'open', id: card.id });
   };
   private hover(id: CanvasCardId | null, edgeId: CanvasEdgeId | null = null) {
-    if (id === this.hovered && edgeId === this.hoveredEdge) return;
+    if (id === null) this.overMovableCard = false;
+    if (id === this.hovered && edgeId === this.hoveredEdge) {
+      this.updateCursor();
+      return;
+    }
     this.hovered = id;
     this.hoveredEdge = edgeId;
+    this.updateCursor();
     this.kernel.setHoveredCard(id);
+    this.kernel.setHoveredEdge(edgeId);
     this.onIntent({ kind: 'hover', id, edgeId });
   }
   private isCardOverlayTarget(target: EventTarget | null): boolean {
@@ -318,6 +407,8 @@ class CanvasPointerInteraction {
       this.canvas.removeEventListener('pointerleave', this.leave);
       this.surfaceRoot?.removeEventListener('pointermove', this.surfaceMove);
       this.surfaceRoot?.removeEventListener('pointerleave', this.surfaceLeave);
+      this.surfaceRoot?.removeAttribute('data-canvas-cursor');
+      this.canvas.removeAttribute('data-canvas-cursor');
       this.surfaceRoot = null;
       window.removeEventListener('keydown', this.keyDown);
       window.removeEventListener('keyup', this.keyUp);

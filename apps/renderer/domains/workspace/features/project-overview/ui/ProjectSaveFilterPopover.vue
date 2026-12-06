@@ -4,7 +4,8 @@
 -->
 <template>
   <Teleport to="body">
-    <Transition name="project-overview-filter-menu-fade">
+    <!-- 自绘表单面板用完整的共享过渡：从贴着按钮的那个角长出来。 -->
+    <DropdownTransition>
       <form
         v-if="open"
         ref="panelRef"
@@ -35,14 +36,14 @@
           @secondary-click="duplicateNotice ? submit() : emit('cancel')"
         />
       </form>
-    </Transition>
+    </DropdownTransition>
   </Teleport>
 </template>
 
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { PROJECT_SAVED_FILTER_NAME_MAX_LENGTH } from '@app/schemas';
-import { ActionButtons, CustomTextInput, DROPDOWN_SURFACE_CLASSES, useAnchoredPosition } from '@linnya/renderer-ui';
+import { ActionButtons, CustomTextInput, DROPDOWN_SURFACE_CLASSES, DropdownTransition, useAnchoredPosition } from '@linnya/renderer-ui';
 
 const props = defineProps<{
   open: boolean;
@@ -73,7 +74,7 @@ const { style: panelStyle } = useAnchoredPosition({
   anchor: () => props.anchor,
   floating: panelRef,
   open: () => props.open,
-  placement: () => ({ align: props.align, gap: 4 }),
+  placement: () => ({ align: props.align }),
 });
 
 watch(() => props.open, async open => {

@@ -1,4 +1,7 @@
-import type { WorkspaceDocumentLifecycleProvider } from '../definitions/workspaceDocumentLifecycle';
+import type {
+  WorkspaceDocumentLifecycleProvider,
+  WorkspaceDocumentNameConflict,
+} from '../definitions/workspaceDocumentLifecycle';
 
 export function normalizeWorkspaceDocumentType(value: unknown): string {
   const type = typeof value === 'string' ? value.trim() : '';
@@ -12,4 +15,17 @@ export function normalizeWorkspaceDocumentName(params: {
   return typeof params.value === 'string' && params.value.trim().length > 0
     ? params.value.trim()
     : params.provider.defaultDocumentName;
+}
+
+/** IPC 入参来自渲染端：只认两个明确取值，缺省沿用侧边栏的自动加序号。 */
+export function normalizeWorkspaceDocumentNameConflict(value: unknown): WorkspaceDocumentNameConflict {
+  if (value === undefined || value === 'rename') return 'rename';
+  if (value === 'reject') return 'reject';
+  throw new Error(`Unsupported document name conflict policy: ${String(value)}`);
+}
+
+export function normalizeWorkspaceDocumentMarkdown(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') throw new Error('Initial document markdown must be a string');
+  return value;
 }

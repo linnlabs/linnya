@@ -167,6 +167,19 @@ export class WorkspaceService {
   }
 
   /**
+   * 列出项目里全部未删除的文件夹。
+   *
+   * 中文说明：给“存到哪个文件夹”这类选择用，一次取全，不依赖侧边栏展开到哪一层。
+   */
+  listFolders(projectId: string): readonly Pick<WorkspaceNode, 'id' | 'name' | 'parent_id'>[] {
+    return this.db.prepare(`
+      SELECT id, name, parent_id FROM workspace_nodes
+      WHERE project_id = ? AND type = 'folder' AND deleted_at IS NULL
+      ORDER BY name ASC
+    `).all(projectId) as Pick<WorkspaceNode, 'id' | 'name' | 'parent_id'>[];
+  }
+
+  /**
    * 获取同父级未删除节点名。
    *
    * 中文说明：

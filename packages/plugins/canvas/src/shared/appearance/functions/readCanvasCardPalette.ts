@@ -3,22 +3,23 @@ import type { CanvasCardCssPalette, CanvasCardPalette } from '../definitions/can
 
 // OKLCH染纸与同色深墨的sRGB投影，DOM与Pixi共同消费，避免两个颜色解析器产生差异。
 const light: Readonly<Record<CanvasColor, CanvasCardPalette>> = {
-  white: { paper: 0xffffff, title: 0x1b1b18, body: 0x3e3d3b, muted: 0x757472 },
-  red: { paper: 0xfdece7, title: 0x35201a, body: 0x513d37, muted: 0x826c66 },
-  orange: { paper: 0xfdeddf, title: 0x322314, body: 0x4e3f32, muted: 0x7e6e60 },
-  yellow: { paper: 0xf8f0d7, title: 0x2d2611, body: 0x484230, muted: 0x78715e },
-  green: { paper: 0xebf3e6, title: 0x202a18, body: 0x3c4635, muted: 0x6b7664 },
-  cyan: { paper: 0xe5f3f7, title: 0x102b32, body: 0x30464d, muted: 0x5e767d },
-  purple: { paper: 0xf5edf6, title: 0x2f2131, body: 0x4a3d4c, muted: 0x7a6c7c },
+  white: { paper: 0xffffff, title: 0x18181b, body: 0x3b3b40, muted: 0x6f7077 },
+  red: { paper: 0xfdf0ed, title: 0x3a1e1a, body: 0x573b36, muted: 0x876762 },
+  orange: { paper: 0xfef3e6, title: 0x382412, body: 0x55402e, muted: 0x856d58 },
+  yellow: { paper: 0xfcf6dd, title: 0x32290f, body: 0x4f462c, muted: 0x7f7559 },
+  green: { paper: 0xedf6ee, title: 0x1a2e20, body: 0x344a3b, muted: 0x607867 },
+  cyan: { paper: 0xe9f4fa, title: 0x102a38, body: 0x2c4654, muted: 0x587382 },
+  purple: { paper: 0xf4effa, title: 0x2d1f3a, body: 0x4a3b57, muted: 0x796887 },
 };
+// 深色保持清晰正向抬升：画布底(#1b1b1a) < 分区(#212120) < 白卡(#2a2a28)，彩色卡低饱和温润可读。
 const dark: Readonly<Record<CanvasColor, CanvasCardPalette>> = {
-  white: { paper: 0x232321, title: 0xecebe8, body: 0xbfbebb, muted: 0x878683 },
-  red: { paper: 0x352a26, title: 0xf8e7e2, body: 0xd2c0ba, muted: 0xa18d88 },
-  orange: { paper: 0x352a20, title: 0xf5e9de, body: 0xcfc1b6, muted: 0x9e8f83 },
-  yellow: { paper: 0x352b1b, title: 0xf2eadd, body: 0xccc3b5, muted: 0x9a9181 },
-  green: { paper: 0x292f25, title: 0xe6eee1, body: 0xbfc7b9, muted: 0x8d9686 },
-  cyan: { paper: 0x252e31, title: 0xddeff4, body: 0xb5c8ce, muted: 0x82969c },
-  purple: { paper: 0x302a31, title: 0xf2e7f3, body: 0xcbc0cd, muted: 0x9a8d9b },
+  white: { paper: 0x2a2a28, title: 0xf1f1ee, body: 0xc9c9c4, muted: 0x8f8f8a },
+  red: { paper: 0x362725, title: 0xfae8e4, body: 0xd8c2bd, muted: 0xa68e88 },
+  orange: { paper: 0x352920, title: 0xf8ebdf, body: 0xd5c4b6, muted: 0xa39081 },
+  yellow: { paper: 0x332c1e, title: 0xf5edd9, body: 0xd2c7b1, muted: 0x9f947e },
+  green: { paper: 0x242f27, title: 0xe6f2e8, body: 0xbfd0c2, muted: 0x8c9e90 },
+  cyan: { paper: 0x212e34, title: 0xe0f1f8, body: 0xb7ccd6, muted: 0x849aa4 },
+  purple: { paper: 0x302635, title: 0xf3e8f8, body: 0xcec0d6, muted: 0x9b8ca3 },
 };
 export function readCanvasCardPalette(color: CanvasColor, isDark: boolean): CanvasCardPalette {
   return (isDark ? dark : light)[color];
@@ -37,31 +38,42 @@ export function readCanvasCardCssPalette(
   };
 }
 
-// 分区是比卡纸更淡的染纸底：浅色在页面底与卡纸之间，深色略亮于页面底；标题用同色系弱墨。
+// 分区：浅色介于画布底与白卡之间（克制柔灰），深色略高于画布底、低于卡片底，保持清晰正向层次。
 const sectionLight: Readonly<Record<CanvasColor, number>> = {
-  white: 0xf0f0ee,
-  red: 0xfbf1ee,
+  white: 0xf1f2f3,
+  red: 0xfaf0ee,
   orange: 0xfbf3ea,
-  yellow: 0xfaf5e6,
-  green: 0xf2f7ef,
-  cyan: 0xeef7fa,
-  purple: 0xf7f1f7,
+  yellow: 0xfaf5e4,
+  green: 0xeff6f0,
+  cyan: 0xecf4f9,
+  purple: 0xf4f0f8,
+};
+const sectionMoon: Readonly<Record<CanvasColor, number>> = {
+  white: 0xe8eff6,
+  red: 0xf7eef0,
+  orange: 0xf8f1ea,
+  yellow: 0xf6f3e4,
+  green: 0xe9f3ef,
+  cyan: 0xe5f0f8,
+  purple: 0xefeef8,
 };
 const sectionDark: Readonly<Record<CanvasColor, number>> = {
-  white: 0x2e2e2c,
-  red: 0x352b28,
-  orange: 0x342c24,
-  yellow: 0x332d22,
-  green: 0x2c3128,
-  cyan: 0x283033,
-  purple: 0x312b32,
+  white: 0x20201f,
+  red: 0x2a2120,
+  orange: 0x29221c,
+  yellow: 0x28241b,
+  green: 0x1e2520,
+  cyan: 0x1c2429,
+  purple: 0x252029,
 };
 export function readCanvasSectionPalette(
   color: CanvasColor,
-  isDark: boolean
+  isDark: boolean,
+  isMoonBlue = false
 ): { readonly fill: number; readonly title: number } {
+  const palette = readCanvasCardPalette(color, isDark);
   return {
-    fill: (isDark ? sectionDark : sectionLight)[color],
-    title: readCanvasCardPalette(color, isDark).muted,
+    fill: (isDark ? sectionDark : isMoonBlue ? sectionMoon : sectionLight)[color],
+    title: palette.body,
   };
 }

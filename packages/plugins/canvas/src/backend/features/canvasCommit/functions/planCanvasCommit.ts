@@ -11,10 +11,12 @@ import type { CanvasRectangle } from '../../../../shared/geometry/definitions/ca
 import { resolveCanvasPlanElement } from './canvasPlanChanges';
 import { createCanvasCard, connectCanvasCards } from './createCanvasElements';
 import { mutateCanvasElement } from './mutateCanvasElement';
+import { convertCanvasCardToDocument } from './convertCanvasCardToDocument';
 import { validateCanvasCommandContent } from './validateCanvasContent';
 import { validateCanvasGraph } from './validateCanvasGraph';
 import { clearCanvasLayoutObstacles } from './clearCanvasLayoutObstacles';
 import { fitCanvasPlanSections } from './fitCanvasPlanSections';
+import { readCanvasPlacementLabels } from './readCanvasPlacementLabels';
 
 export function planCanvasCommit(input: {
   readonly state: CanvasCommitState;
@@ -29,6 +31,7 @@ export function planCanvasCommit(input: {
   const plan: CanvasWorkingPlan = {
     layoutTargets: new Set(input.layoutGroups?.flat()),
     reservedRectangles: input.reservedRectangles ?? [],
+    placementLabels: readCanvasPlacementLabels(input.operations),
     origin: input.origin,
     elements: new Map(input.state.elements.map(row => [row.element.id, row])),
     changes: [],
@@ -49,6 +52,8 @@ export function planCanvasCommit(input: {
     if (command.op === 'update' || command.op === 'delete')
       plan.results.push(mutateCanvasElement(plan, command));
     else if (command.op === 'connect') plan.results.push(connectCanvasCards(plan, command));
+    else if (command.op === 'convertToDocument')
+      plan.results.push(convertCanvasCardToDocument(plan, command));
     else {
       const id = createCanvasCard(plan, command);
       plan.results.push({

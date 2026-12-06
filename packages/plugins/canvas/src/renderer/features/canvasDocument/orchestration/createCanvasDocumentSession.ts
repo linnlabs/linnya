@@ -43,6 +43,7 @@ export function createCanvasDocumentSession(port: CanvasDocumentPort): CanvasDoc
     mutationPending: mutations.pending,
     canUndo: mutations.canUndo,
     canRedo: mutations.canRedo,
+    lastAction: mutations.lastAction,
     recordUndoableCommit: mutations.recordUndoableCommit,
     retryDelivery: mutations.retryDelivery,
     confirmMutation: mutations.confirmMutation,

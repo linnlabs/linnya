@@ -12,7 +12,8 @@
       {{ label }}
     </BaseButton>
     <Teleport to="body">
-      <Transition name="project-overview-filter-menu-fade">
+      <!-- 菜单表面挂载时自己播入场，外层只补共享退场；原点按实际落点取角。 -->
+      <DropdownTransition leave-only>
         <div
           v-if="isOpen"
           ref="menuRef"
@@ -36,14 +37,14 @@
             @close="isOpen = false"
           />
         </div>
-      </Transition>
+      </DropdownTransition>
     </Teleport>
   </span>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue';
-import { BaseButton, CustomSelect, useAnchoredPosition, type CustomSelectOption } from '@linnya/renderer-ui';
+import { BaseButton, CustomSelect, DropdownTransition, useAnchoredPosition, type CustomSelectOption } from '@linnya/renderer-ui';
 
 /** 按钮加一个选项菜单（合并到哪个标签）；与文件页筛选菜单同一套定位和动效。 */
 defineProps<{
@@ -57,7 +58,7 @@ const emit = defineEmits<{ pick: [value: string] }>();
 const anchorRef = ref<HTMLElement | null>(null);
 const isOpen = ref(false);
 const menuRef = ref<HTMLElement | null>(null);
-const { style: menuStyle } = useAnchoredPosition({ anchor: anchorRef, floating: menuRef, open: isOpen, placement: { gap: 4 } });
+const { style: menuStyle } = useAnchoredPosition({ anchor: anchorRef, floating: menuRef, open: isOpen });
 
 function pick(value: string | null): void {
   isOpen.value = false;

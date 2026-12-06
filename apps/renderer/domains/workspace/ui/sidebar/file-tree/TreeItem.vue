@@ -69,9 +69,9 @@
         </IconButton>
       </span>
 
-      <!-- More 下拉菜单：定位与过渡动画对齐 ProjectListView -->
+      <!-- More 下拉菜单：菜单表面挂载时自己播入场，外层只补共享退场；原点按实际落点取角。 -->
       <Teleport to="body">
-        <transition name="workspace-tree-item-menu-fade">
+        <DropdownTransition leave-only>
           <div
             v-if="isMoreMenuOpen"
             ref="dropdownRef"
@@ -91,7 +91,7 @@
               @close="closeMoreMenu"
             />
           </div>
-        </transition>
+        </DropdownTransition>
       </Teleport>
 
     </div>
@@ -125,7 +125,7 @@ import { FolderIcon } from '@linnya/renderer-ui/icons';
 import { ImageIcon } from '@linnya/renderer-ui/icons';
 import { MoreIcon } from '@linnya/renderer-ui/icons';
 import { DocumentErrorIcon } from '@linnya/renderer-ui/icons';
-import { CustomSelect, IconButton, InlineTextInput, useAnchoredPosition } from '@linnya/renderer-ui';
+import { CustomSelect, DropdownTransition, IconButton, InlineTextInput, useAnchoredPosition } from '@linnya/renderer-ui';
 import { useTreeItemDragDrop } from '../composables/useTreeItemDragDrop.js';
 import { getNodeMenuOptions } from '../composables/useContextMenu.js';
 import { useDocumentTypeAvailabilityByNodeType } from '@/app/plugins/composables';
@@ -164,7 +164,7 @@ const isConfirmingRename = ref(false); // 新增：防止重复调用 confirmRen
 // hover 状态：用于控制右侧 More 按钮显示
 const isHovered = ref(false);
 
-// More 下拉菜单（与 ProjectListView 一致：按钮锚点定位 + Teleport + file-tree 专属过渡）
+// More 下拉菜单（与 ProjectListView 一致：按钮锚点定位 + Teleport + 共享过渡）
 const isMoreMenuOpen = ref(false);
 const menuTarget = ref(null);
 const moreButton = ref(null);
@@ -174,7 +174,6 @@ const { style: dropdownStyle } = useAnchoredPosition({
     anchor: moreButtonRef,
     floating: dropdownRef,
     open: isMoreMenuOpen,
-    placement: { gap: 4 },
 });
 
 // 菜单选项：与右键菜单共用同一数据源，避免两套定义分叉
@@ -422,12 +421,13 @@ const cancelRename = () => {
     treeStore.setRenameRequestNodeId(null); // Also clear store state
 };
 
-// --- Watcher for rename requests from store --- 
+// 新建节点时，改名请求在刷新父目录之后立即写入，这一项可能晚一拍才挂载：挂载时也要认领已有的请求。
+// 请求在改名成功或取消时清掉，不会在折叠后再展开时重复触发。
 watch(() => treeStore.renameRequestNodeId, (newId) => {
     if (newId === props.node.id) {
         startRename();
     }
-});
+}, { immediate: true });
 
 // --- Lifecycle Hooks for Rename Listener ---
 onMounted(() => {

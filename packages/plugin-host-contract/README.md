@@ -39,6 +39,8 @@ Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件�
 - `backend/colorPalette`：从内存图片 bytes 或指定颜色给出多套配色，插件选定一套时用 `useColorPalette` 记下，并按同一标准检查自写配色。`suggestColorPalettes` 与 `useColorPalette` 带插件的工作区数据库连接：建议对本工作区最近用过的组合降权，选用记录与 `linnya palette use` 是同一份。DTO 与错误码来自 `@app/schemas/color-palette`；解码由 Host 负责，路径和资产归插件。
 - `backend/semanticTags`：工作区标签（语义层 #标签）的只读投影：列出现有标签、按 ID 读当前名称（已合并的跟到合并目标，已删除的不返回）、按 ID 或名称解析（与语义层同一套名称归一化，找不到时给出相近名称）。插件可以在自己的内容里存标签 ID，名称每次经这里读；新建、改名、合并、删除只走 Host 的标签入口，不开放写。无 App 装配依赖，独立 CLI 的只读连接也可使用。
 - `backend/runInputQuote`：供已授权插件 CLI 匹配当前 root 原接纳输入中的短引语，返回 Host 生成的事件身份和文本 hash；不检索历史，不接纳 child 委派，不认证人类身份、现实事实或执行授权。实现与生命周期见 App Host 的 run-input-provenance owner。
+- `renderer/workspaceRuntime` 的 `WorkspaceTreeDragTypes`：宿主文件树拖出条目时写进 DataTransfer 的类型名（条目 id，以及只在拖文件夹时出现的文件夹标记），取值是字面量类型。常量由 Host workspace 定义并用 `satisfies` 对齐，插件经 `@plugin/renderer/workspaceRuntime` 的 `WORKSPACE_TREE_DRAG_TYPES` 读取，不自己写字面量；任一边改名都会在类型检查时报错。节点类型标记只供宿主文件树内部判断落点，不在合同里。
+- `renderer/workspaceRuntime` 的建文档、列文件夹与删文档：`createWorkspaceDocument` 可带 `markdown` 初始正文（只限 Markdown 文档，宿主解析后与节点同一事务落库，其他类型带正文整次失败），`nameConflict: 'reject'` 让同一文件夹重名时不建、返回可直接显示的重名说明，缺省仍自动加序号；`listWorkspaceFolders({projectId,documentId})` 返回项目全部文件夹和该文档所在文件夹，供“保存到哪里”一类选择；`deleteWorkspaceDocument` 与侧栏删除同一条路径，界面上没有恢复入口，插件调用前要像侧栏一样让用户确认，或只删自己刚建、用户还没见过的文档。失败的 `userMessage.fallback` 已按当前语言填好。
 - 包根：仅用于确实同时适用于两端的类型聚合；业务代码优先使用明确子入口。
 
 插件不得 deep import 其它插件、Host 内部实现或本包未导出的文件。`src/plugin-sdk/` 是带行为的 Host facade，不是第二份合同 owner；它必须从本包导入类型。
@@ -211,7 +213,7 @@ Composer 的页面命令端口只开放引用增删和 `focusComposerInput()`。
 
 `DocumentTypeContribution.readonlyPreviewComponent` 是详情档的可选增强，接收 documentId/projectId；预览带封面图时还会收到可选的 cover（挂载前显示的那张图及其像素尺寸），组件可以在自己的画面出来之前先在同一位置显示它，避免换成详情时空白。悬停预览露出后尺寸不再变，组件应接在封面原位、不撑高面板。消费者只在用户进入预览（指针或键盘焦点）或近景时挂载，离开、换目标或插件不可用时卸载；组件必须只读、核对范围并释放资源，不绑定可写 file session。静态封面和摘要仍走统一 DocumentPreview 数据合同，不能为远景卡片批量挂实时组件。
 
-`renderer/documentPreview.mountDocumentPreview({element,documentId,projectId,mode?,widthPx?,signal?,onReady?})` 是行内引用、Composer 与 Canvas 共用的 Renderer 本地只读挂载口（first-screen 或 detail），返回 Promise<dispose>。Host 在 import 前后核对当前项目，signal 可在 Promise/插件组件加载中取消；旧 disposer 不会移除同容器后来挂载的目标。DOM 和 AbortSignal 不过 IPC，插件不得借此打开可写 surface 或批量挂载远景组件。自己呈现 `readDocumentPreview` 结果的插件，Markdown 正文里的图片用同一门面的 `acquireDocumentPreviewImage({documentId,projectId,source,maxEdgePx,signal?})` 取：预览结果只带图片清单（来源、原始像素尺寸），字节按长边 512/1024/2048 分档另取；返回页面内地址与 `release`，与 Host 预览共用、按引用计数回收，Host 未安装该能力时抛错。Backend 对应 `createDocumentPreviewReader(db).readImage`；提供方合同 `DocumentPreviewCapability` 的 `readImage` 与 `sizeIndependent` 都是可选项。同一门面的 `readDocumentPreviewTypeIcon(nodeType)` 返回与文件树相同的类型图标，Host 未安装时返回 null，由调用方兜底。
+`renderer/documentPreview.mountDocumentPreview({element,documentId,projectId,mode?,widthPx?,blockId?,signal?,onReady?})` 是行内引用、Composer 与 Canvas 共用的 Renderer 本地只读挂载口（first-screen 或 detail），返回 Promise<dispose>。`blockId` 只对 Markdown 正文生效：只预览这一节或这一段，标题写成“文档 › 小节”，块已不在时正文换成一句说明；其他文档类型忽略。Host 在 import 前后核对当前项目，signal 可在 Promise/插件组件加载中取消；旧 disposer 不会移除同容器后来挂载的目标。DOM 和 AbortSignal 不过 IPC，插件不得借此打开可写 surface 或批量挂载远景组件。自己呈现 `readDocumentPreview` 结果的插件，Markdown 正文里的图片用同一门面的 `acquireDocumentPreviewImage({documentId,projectId,source,maxEdgePx,signal?})` 取：预览结果只带图片清单（来源、原始像素尺寸），字节按长边 512/1024/2048 分档另取；返回页面内地址与 `release`，与 Host 预览共用、按引用计数回收，Host 未安装该能力时抛错。Backend 对应 `createDocumentPreviewReader(db).readImage`；提供方合同 `DocumentPreviewCapability` 的 `readImage` 与 `sizeIndependent` 都是可选项。同一门面的 `readDocumentPreviewTypeIcon(nodeType)` 返回与文件树相同的类型图标，Host 未安装时返回 null，由调用方兜底。
 
 ### 项目摘要读取
 

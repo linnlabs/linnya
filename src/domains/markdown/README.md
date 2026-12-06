@@ -160,7 +160,7 @@ textColor/backgroundColor/textAlign 呈现属性，不复制与新块类型无�
 
 新增 Pending 的占位 rootBlock 与内部内容块都必须使用 Editor 接受的身份。存储服务为内部块调用既有 `generateEditorBlockId`，纯结构变换接收已分配 ID；不能用 root ID 拼接 `-inner`。否则 Citation 在冷加载时补全参考文献会触发 Editor 身份规范化，使未被用户编辑的占位块也与已存基线不同。Accept 保持严格的同块冲突检查，不忽略 ID 差异。本规则只约束新建占位块，不静默迁移既有异常 ID；旧文档应经正式保存入口同步基线后再处理修订。
 
-`pending-revisions` 拥有共享 DTO 的投影及统一 Editor 提交用例。Renderer 提交正文基线、正文版本与整份 Pending ID/revision 清单；后台在 Markdown 解析之前和事务内分别校验，随后原子保存正文、更新或清除 Pending，返回新快照。通用 PM schema 支持修订显示，但提交基线额外禁止 revisionMark，避免投影视图回流为数据库正文。保存、块决策、全部决策和行内部分决策共享这条入口；旧的无版本 apply IPC 已删除。
+`pending-revisions` 拥有共享 DTO 的投影及统一 Editor 提交用例。Renderer 提交正文基线、正文版本与整份 Pending ID/revision 清单；后台在 Markdown 解析之前和事务内分别校验，随后原子保存正文、更新或清除 Pending，返回新快照。通用 PM schema 支持修订显示，但提交基线额外禁止 revisionMark，避免投影视图回流为数据库正文。保存、块决策、全部决策和行内部分决策共享这条入口；旧的无版本 apply IPC 已删除。已经在外层写事务里的 Host 用例（如抽成新笔记要在一个事务里改多篇正文）用同步的 `commitEditorBaseline`，校验与写入规则相同，不再自开事务。
 
 部分接受新增或在新增占位块保存本地输入后，该块已拥有正文，剩余意图转为 update；拒绝 insert 只删除空占位，保留用户已写入的正文。部分拒绝删除后，非空剩余提议也不能继续解释成整块 delete。提议更新不生成第二条 Pending。单块提议必须解析为恰好一个 rootBlock，不能截断多块内容后继续提交。
 
@@ -218,6 +218,10 @@ App Server 启动维护只复查仍挂有卫星行的文档（`MarkdownOrphanBlo
 AudioBlock 已从生产 Renderer/backend schema、创建入口和 Editor 运行时依赖中撤下，但实现源码与专属表暂时保留，供未来独立 Audio domain 设计时研究。保留代码不等于继续支持 `audioBlock` 文档：含该节点的旧 doc JSON 会按严格 schema 拒绝加载，不做兼容或降级。
 
 图片事实与跨领域归属端口见 [image-content](features/image-content/README.md)；资产接管由 Host 编排，不将会话文件读取或资产账本引入 Markdown domain。
+
+## 抽成新笔记
+
+[block-extraction](features/block-extraction/README.md) 给出抽哪些块、怎么拆成新笔记与原文、别处指向被抽走部分的引用怎么改指；范围与小节引用相同。建文档、事务与广播由 Host 用例编排，本域不读 Workspace 表。
 
 ## 用户只读预览
 

@@ -13,7 +13,7 @@ export function projectReferenceMarkdown(input: { readonly sourceDocumentId: str
     if (node.type === 'documentReference') {
       const attrs = InlineDocumentReferenceAttrsSchema.parse(node.attrs); const target = port.read(attrs.documentId); const location = port.location(attrs.documentId);
       if (!target || target.deletedAt !== null || target.projectId !== projectId || !location) { unprojectableReferenceIds.push(attrs.referenceId); return { type: 'text', text: '〔文档当前不可访问〕' }; }
-      bindings.push({ referenceId: attrs.referenceId, targetDocumentId: target.id, path: location.path, label: target.name });
+      bindings.push({ referenceId: attrs.referenceId, targetDocumentId: target.id, path: location.path, label: target.name, ...(attrs.blockId ? { blockId: attrs.blockId } : {}) });
       const marks = Array.isArray(node.marks) ? node.marks.filter(mark => referenceObject(mark)?.type !== 'link') : [];
       return { type: 'text', text: target.name, marks: [...marks, { type: 'link', attrs: { href: encodedReferencePath(location.path) } }] };
     }

@@ -10,6 +10,15 @@
 }
 /* 预览自己滚动，滚动条不占位：消费方的面板只限定高度并裁切，不能再加一层滚动，
    否则面板的滚动条会挤窄正文、触发按新宽度整份重排，底部淡出也会跟着内容滚走。 */
+/* 近景详情跟随阅读字号：正文按 容器宽度 ÷ 缩放 排版，再整体放大回容器宽度，字号、行距、表格内边距一起同比变化。
+   悬停首屏和画布位图不跟随，卡片布局保持稳定。 */
+.readonly-document-preview--reading .document-preview-surface {
+  zoom: var(--document-preview-reading-scale);
+}
+/* 标题行是卡片外框（类型图标 + 文件名），和位图、编辑器标签页一样不随阅读字号变，选中卡片时标题不跳。 */
+.readonly-document-preview--reading .document-preview-title {
+  zoom: calc(1 / var(--document-preview-reading-scale));
+}
 .readonly-document-preview__viewport {
   flex: 1;
   min-height: 0;

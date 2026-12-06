@@ -55,6 +55,8 @@ export interface CanvasSurfacePorts {
   ): Promise<{ readonly elements: readonly CanvasElement[]; readonly text: string }>;
   pasteImages?(files: readonly File[], point: CanvasPoint): Promise<void>;
   openCard?(card: CanvasCard): Promise<void>;
+  /** 锁定文字卡只读阅读与复制入口；不申请编辑租约，也不改写文档。 */
+  openLockedText?(card: Extract<CanvasCard, { type: 'text' }>): void;
   cardOpened?(id: CanvasCardId): void;
   resolveImageSource?(source: string): Promise<string>;
   /** 工作区标签目录与卡片上标签 ID 的当前名称；不提供时卡片不显示标签。 */
@@ -71,6 +73,8 @@ export interface CanvasSurfaceState {
     } | null>
   >;
   readonly renderNotice: Readonly<Ref<string | null>>;
+  /** 最近一次进入正文编辑时没能生成精确预览的卡；只在这张卡的编辑草稿开着时提示。 */
+  readonly previewUnavailableId: Readonly<Ref<CanvasCardId | null>>;
   readonly hoveredId: Readonly<Ref<CanvasCardId | null>>;
   readonly detailId: Readonly<Ref<CanvasCardId | null>>;
   readonly displayVersion: Readonly<Ref<number>>;
@@ -91,4 +95,5 @@ export interface CanvasSurfaceState {
   advanceDisplay(): void;
   setViewport(value: CanvasViewportSize): void;
   setRenderNotice(message: string | null): void;
+  setPreviewUnavailable(id: CanvasCardId | null): void;
 }

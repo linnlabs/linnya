@@ -15,6 +15,7 @@ const SHARED_BUTTON_EXTENDED = [
   'IconButton',
   'ToolbarButton',
   'ToolbarColorButton',
+  'ToolbarMenuButton',
   'ActionButtons',
   'ScrollToBottomButton',
 ] as const;

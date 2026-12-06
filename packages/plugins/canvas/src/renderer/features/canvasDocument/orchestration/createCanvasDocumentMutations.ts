@@ -20,9 +20,11 @@ export function createCanvasDocumentMutations(options: CanvasDocumentMutationOpt
   const mutations = createCanvasMutationQueue();
   const canUndo = shallowRef(false);
   const canRedo = shallowRef(false);
-  const recordUndoableCommit = () => {
+  const lastAction = shallowRef<string | null>(null);
+  const recordUndoableCommit = (actionId: string) => {
     canUndo.value = true;
     canRedo.value = false;
+    lastAction.value = actionId;
   };
   const confirmMutation = <T>(operation: CanvasConfirmedMutation<T>): Promise<T> => {
     const token = readSessionId();
@@ -47,12 +49,14 @@ export function createCanvasDocumentMutations(options: CanvasDocumentMutationOpt
     pending: mutations.state.pending,
     canUndo: shallowReadonly(canUndo),
     canRedo: shallowReadonly(canRedo),
+    lastAction: shallowReadonly(lastAction),
     recordUndoableCommit,
     retryDelivery: mutations.retry,
     reset() {
       mutations.reset();
       canUndo.value = false;
       canRedo.value = false;
+      lastAction.value = null;
     },
     confirmMutation,
     commit(operations: readonly CanvasCommand[], historyGroupId?: string) {
@@ -75,7 +79,8 @@ export function createCanvasDocumentMutations(options: CanvasDocumentMutationOpt
         },
       }).then(result => {
         requireCanvasUserCommitApplied(result);
-        if (result.results.some(item => item.status === 'applied')) recordUndoableCommit();
+        if (result.results.some(item => item.status === 'applied'))
+          recordUndoableCommit(result.requestId);
         return result;
       });
     },
@@ -97,6 +102,8 @@ export function createCanvasDocumentMutations(options: CanvasDocumentMutationOpt
           await synchronize(result.commit.sequence);
           canUndo.value = result.canUndo;
           canRedo.value = result.canRedo;
+          // 撤销/重做本身也成为栈顶：之前指名的那一步不再能直接撤。
+          lastAction.value = input.requestId;
         },
       });
     },

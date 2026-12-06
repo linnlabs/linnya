@@ -7,3 +7,4 @@ export {
   bindMarkdownDocumentImageOwnership,
 } from './createMarkdownDocumentStore';
 export { readDocumentImageAsset } from './readDocumentImageAsset';
+export { resolveMarkdownImageFiles } from './resolveMarkdownImageFiles';

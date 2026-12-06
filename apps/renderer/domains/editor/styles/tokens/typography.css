@@ -1,27 +1,39 @@
 /* Markdown 内容的排版合同；界面控件继续使用各自的 UI token。 */
 :root {
-  --editor-content-max-width: 704px;
+  /* 阅读排版（reading-typography feature）：文档视图根节点设置这两项，默认按标准字号、界面字体。 */
+  --editor-reading-scale: 1;
+  --editor-reading-font-family: var(--font-family-default);
   --editor-content-gutter: 16px;
-  --editor-body-font-size: var(--font-size-md);
   --editor-body-line-height: 1.7;
   --editor-heading-font-weight: 600;
   --editor-subheading-font-weight: 500;
-  --editor-h1-font-size: var(--font-size-3xl);
-  --editor-h2-font-size: var(--font-size-2xl);
-  --editor-h3-font-size: var(--font-size-xl);
-  --editor-h4-font-size: var(--font-size-lg);
-  --editor-h5-font-size: var(--font-size-md);
-  --editor-h6-font-size: var(--font-size-md);
   --editor-h1-line-height: 1.3;
   --editor-h2-line-height: 1.35;
   --editor-subheading-line-height: 1.4;
-  --editor-paragraph-gap: 12px;
-  --editor-list-item-gap: 4px;
-  --editor-heading-after: 10px;
-  --editor-heading-stack-gap: 16px;
-  --editor-h1-before: 36px;
-  --editor-h2-before: 30px;
-  --editor-h3-before: 24px;
-  --editor-h4-before: 20px;
-  --editor-subheading-before: 16px;
+}
+
+/*
+ * 正文字号、各级标题、段距和正文栏宽按阅读字号同比缩放，每行字数大致不变（正文栏受窗格宽度限制）。
+ * 自定义属性在声明它的元素上求值，子孙继承的是算好的值；所以这组 token 要在文档视图根节点
+ * （.editor-reading-scope）上再声明一遍，才会用到那里设置的缩放。画布卡片位图、PDF 导出不在这个节点下，保持标准值。
+ */
+:root,
+.editor-reading-scope {
+  --editor-content-max-width: calc(704px * var(--editor-reading-scale));
+  --editor-body-font-size: calc(var(--font-size-md) * var(--editor-reading-scale));
+  --editor-h1-font-size: calc(var(--font-size-3xl) * var(--editor-reading-scale));
+  --editor-h2-font-size: calc(var(--font-size-2xl) * var(--editor-reading-scale));
+  --editor-h3-font-size: calc(var(--font-size-xl) * var(--editor-reading-scale));
+  --editor-h4-font-size: calc(var(--font-size-lg) * var(--editor-reading-scale));
+  --editor-h5-font-size: calc(var(--font-size-md) * var(--editor-reading-scale));
+  --editor-h6-font-size: calc(var(--font-size-md) * var(--editor-reading-scale));
+  --editor-paragraph-gap: calc(12px * var(--editor-reading-scale));
+  --editor-list-item-gap: calc(4px * var(--editor-reading-scale));
+  --editor-heading-after: calc(10px * var(--editor-reading-scale));
+  --editor-heading-stack-gap: calc(16px * var(--editor-reading-scale));
+  --editor-h1-before: calc(36px * var(--editor-reading-scale));
+  --editor-h2-before: calc(30px * var(--editor-reading-scale));
+  --editor-h3-before: calc(24px * var(--editor-reading-scale));
+  --editor-h4-before: calc(20px * var(--editor-reading-scale));
+  --editor-subheading-before: calc(16px * var(--editor-reading-scale));
 }

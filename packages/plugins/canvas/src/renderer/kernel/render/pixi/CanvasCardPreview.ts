@@ -23,6 +23,8 @@ export interface CanvasCardPreviewContext {
  */
 export class CanvasCardPreview {
   private resizingId: CanvasCardId | null = null;
+  /** 拖动中提到最上层的卡：只影响绘制与遮挡次序，卡片的 order 数据不变，松手或取消后撤销。 */
+  private readonly liftedIds = new Set<CanvasCardId>();
   private swapping: CanvasCardId | null = null;
   /** 手势开始时的尺寸；originals 在快照落地时会换成新尺寸，判断尺寸是否真的变了只能看这里。 */
   private resizedFrom: { readonly width: number; readonly height: number } | null = null;
@@ -41,6 +43,18 @@ export class CanvasCardPreview {
    */
   showsOldLayout(id: CanvasCardId): boolean {
     return id === this.resizingId || id === this.swapping;
+  }
+  get lifted(): ReadonlySet<CanvasCardId> {
+    return this.liftedIds;
+  }
+  /**
+   * 拖动（不含改尺寸）中的卡提到最上层，拖进分区或经过别的卡时都看得清。只提已进入预览的卡（锁定的不动）；
+   * 返回是否有新卡被提上来，调用方据此重排一次，而不是每次 pointermove 都重排。
+   */
+  lift(ids: readonly CanvasCardId[]): boolean {
+    const before = this.liftedIds.size;
+    for (const id of ids) if (this.context.originals.has(id)) this.liftedIds.add(id);
+    return this.liftedIds.size !== before;
   }
   /** 材质变了：遮罩圆角跟着纸面换。 */
   refitClip(): void {
@@ -107,6 +121,7 @@ export class CanvasCardPreview {
       restored.push(target);
     }
     originals.clear();
+    this.liftedIds.clear();
     this.resizingId = null;
     this.resizedFrom = null;
     this.clip.refit();

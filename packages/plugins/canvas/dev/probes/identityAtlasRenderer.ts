@@ -24,7 +24,7 @@ async function pixels(resolution: number, zoom: number) {
     expected.scale.set(zoom); actual.scale.set(zoom); app.stage.addChild(expected, actual);
     strings.forEach((text, index) => {
       const reference = new Text({ text, resolution, style: { fill: 0xffffff, fontFamily: 'system-ui', fontSize: 15, wordWrap: false } });
-      const sprite = atlas.create(text); atlas.setActive(sprite, true);
+      const sprite = atlas.create(text, 'card'); atlas.setActive(sprite, true);
       reference.y = sprite.y = index * 48; reference.tint = sprite.tint = index % 2 ? 0x2d6541 : 0xffffff;
       expected.addChild(reference); actual.addChild(sprite);
     });
@@ -40,7 +40,7 @@ async function lifecycle() {
   await app.init({ width: 300, height: 150, autoStart: false, preference: 'webgl' });
   const reservations: number[] = [], atlas = new CanvasIdentityAtlas({ budget: 2 * 1024 * 1024, reserve: bytes => { reservations.push(bytes); } });
   try {
-    const first = atlas.create('整串共享'), second = atlas.create('整串共享');
+    const first = atlas.create('整串共享', 'card'), second = atlas.create('整串共享', 'card');
     second.y = 50; app.stage.addChild(first, second); atlas.setActive(first, true); atlas.setActive(second, true);
     atlas.flush(1); app.render();
     if (first.texture !== second.texture || atlas.readStats().identityEntries !== 1) throw new Error('identity_same_string_not_shared');
@@ -59,13 +59,13 @@ async function lifecycle() {
     atlas.remove(second); second.destroy();
     if (restoredDestroyed !== 1 || atlas.readBytes() || atlas.readStats().identityEntries) throw new Error('identity_last_view_did_not_release_page');
     const failure = new Error('expected-consumer-failure'); let caught = false;
-    try { withCanvasIdentityTextRaster('失败后仍可借用', 2, () => { throw failure; }); }
+    try { withCanvasIdentityTextRaster('失败后仍可借用', 'card', 2, () => { throw failure; }); }
     catch (error) { if (error !== failure) throw error; caught = true; }
     if (!caught) throw new Error('identity_raster_consumer_failure_swallowed');
-    const recovered = withCanvasIdentityTextRaster('失败后仍可借用', 2, raster => raster.width > 0);
+    const recovered = withCanvasIdentityTextRaster('失败后仍可借用', 'card', 2, raster => raster.width > 0);
     if (!recovered) throw new Error('identity_borrowed_canvas_not_reusable_after_failure');
     const constrained = new CanvasIdentityAtlas({ budget: 1, reserve() { throw new Error('identity_unadmitted_page_reached_reservation'); } });
-    const tooLarge = constrained.create('预算在持有新页之前检查'); constrained.setActive(tooLarge, true);
+    const tooLarge = constrained.create('预算在持有新页之前检查', 'card'); constrained.setActive(tooLarge, true);
     let capacityRejected = false, cachedFailure = false;
     try {
       let original: CanvasIdentityAtlasCapacityError | null = null;
@@ -133,7 +133,7 @@ async function sharedBudget() {
   await app.init({ width: 200, height: 150, autoStart: false, preference: 'webgl' });
   const caches = createCanvasCardTextureCaches({ textureBudgetBytes: total, bitmapBudgetBytes: 40000,
     readRenderCount: () => 0, requestDraw() {}, changed() {} });
-  const body = new Container(), label = caches.identities.create('双向准入'); app.stage.addChild(body, label);
+  const body = new Container(), label = caches.identities.create('双向准入', 'card'); app.stage.addChild(body, label);
   const source = new OffscreenCanvas(100, 100), context = source.getContext('2d'); if (!context) throw new Error('shared_budget_fixture_context_missing');
   context.fillStyle = '#1256bb'; context.fillRect(0, 0, 100, 100);
   const first = await createImageBitmap(source), second = await createImageBitmap(source), id = createVisibleUpdateFixture('text')[0].id;
@@ -158,7 +158,7 @@ async function emptyMap() {
   await app.init({ width: 300, height: 150, autoStart: false, preference: 'webgl', backgroundAlpha: 0 });
   const map = new CanvasMapLabels(), reference = new CanvasMapLabels(), cards = createVisibleUpdateFixture('text').slice(0, 1);
   let title = '旧标题：春江花月夜', trace: ReturnType<typeof createCanvasPerformancePaintTrace> | null = null;
-  const input = (entries: typeof cards, zoom = 0.1) => ({ cards: entries, camera: { x: 20, y: 20, zoom }, width: 300, height: 150,
+  const input = (entries: typeof cards, zoom = 0.1) => ({ cards: entries, obstacles: entries, camera: { x: 20, y: 20, zoom }, width: 300, height: 150,
     dark: false, visible: true, readTitle: () => title });
   try {
     app.stage.addChild(map.sprite); map.draw(input(cards)); app.render();

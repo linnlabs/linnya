@@ -626,6 +626,30 @@ it('Editor 提交保留其他块的本地编辑，并原子接受指定 Pending'
   expect(readDoc(store, documentId).content.map(firstText)).toEqual(['accepted', 'local draft']);
 });
 
+it('审阅期间用户改过并已保存的块，接受时保留用户输入：按 Editor 合并结果落库，其他块仍按提议替换', async () => {
+  // 提议按 "old" 生成；用户在审阅期间把该块改成 "old 本地" 并已自动保存。
+  const { markdownService: store, applyService, documentId } = setup(doc([rootBlock('b1', 'old 本地'), rootBlock('b2', 'second')]));
+  pending(store, documentId, 'b1', 'new', 'update');
+  pending(store, documentId, 'b2', 'second accepted', 'update');
+  const snapshot = await applyService.commitEditorRevision({ ...editorRequest(store, documentId),
+    baseline: doc([rootBlock('b1', 'new 本地'), rootBlock('b2', 'second')]), decision: { mode: 'accept', mergedBlockIds: ['b1'] } });
+  expect(snapshot.pendingRevisions).toEqual([]);
+  expect(readDoc(store, documentId).content.map(firstText)).toEqual(['new 本地', 'second accepted']);
+});
+
+it('合并接受只能针对本次选中的非删除提议，失败保留正文与 Pending', async () => {
+  const { markdownService: store, applyService, documentId } = setup(doc([rootBlock('b1', 'old'), rootBlock('b2', 'gone')]));
+  pending(store, documentId, 'b1', 'new', 'update');
+  pending(store, documentId, 'b2', '', 'delete');
+  const request = editorRequest(store, documentId);
+  await expect(applyService.commitEditorRevision({ ...request,
+    decision: { mode: 'accept', blockId: 'b1', mergedBlockIds: ['b2'] } })).rejects.toThrow('待处理修订已不存在');
+  await expect(applyService.commitEditorRevision({ ...request,
+    decision: { mode: 'accept', mergedBlockIds: ['b2'] } })).rejects.toThrow('删除提议');
+  expect(readDoc(store, documentId).content.map(firstText)).toEqual(['old', 'gone']);
+  expect(store.getPendingRevisions(documentId)).toHaveLength(2);
+});
+
 it('相同 Pending ID 的旧 revision 不可提交，失败保留全部数据', async () => {
   const { markdownService: store, applyService, documentId } = setup(doc([rootBlock('b1', 'old')]));
   pending(store, documentId, 'b1', 'first', 'update');
