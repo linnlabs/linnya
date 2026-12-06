@@ -1,6 +1,7 @@
 import type { CanvasChromeColors } from '../kernel';
 
 let probeCanvas: HTMLCanvasElement | null = null;
+let resolved: { readonly root: string; readonly colors: CanvasChromeColors } | null = null;
 
 function readProbeContext(): CanvasRenderingContext2D {
   if (!probeCanvas) {
@@ -13,7 +14,7 @@ function readProbeContext(): CanvasRenderingContext2D {
   return context;
 }
 
-/** 把任意 CSS 颜色（含 color-mix）解析成不透明 RGB 整数；只在主题或偏好变化时调用。 */
+/** 把任意 CSS 颜色（含 color-mix）解析成不透明 RGB 整数。 */
 function resolveColor(probe: HTMLElement, token: string): number {
   probe.style.color = `var(${token})`;
   const context = readProbeContext();
@@ -24,18 +25,37 @@ function resolveColor(probe: HTMLElement, token: string): number {
   return (red << 16) | (green << 8) | blue;
 }
 
-/** 画布内的界面色（选中、底色、墨色）跟随 Renderer UI 主题 token，不在 Kernel 里写品牌色。 */
+/**
+ * 主题 token 只随根元素属性变化（主题、Host 字体抗锯齿等都写在根上），与画布观察外观变化的范围一致
+ * （见 installCanvasDisplayProjection）。属性全文作为缓存键，比每次插探针元素强制算样式便宜得多。
+ */
+function readRootAttributes(): string {
+  const root = document.documentElement;
+  return root
+    .getAttributeNames()
+    .map(name => `${name}=${root.getAttribute(name) ?? ''}`)
+    .join('\n');
+}
+
+/**
+ * 画布内的界面色（选中、底色、墨色）跟随 Renderer UI 主题 token，不在 Kernel 里写品牌色。
+ * 外观读取经由正文采样、选择与卡片投影频繁调用（复杂画布打开一次约 335 次），根属性不变时直接返回上次结果。
+ */
 export function readCanvasChrome(): CanvasChromeColors {
+  const root = readRootAttributes();
+  if (resolved?.root === root) return resolved.colors;
   const probe = document.createElement('span');
   probe.hidden = true;
   document.body.append(probe);
   try {
-    return {
+    const colors = {
       accent: resolveColor(probe, '--color-accent'),
       background: resolveColor(probe, '--color-bg-sidebar'),
       ink: resolveColor(probe, '--color-text-primary'),
       label: resolveColor(probe, '--color-text-secondary'),
     };
+    resolved = { root, colors };
+    return colors;
   } finally {
     probe.remove();
   }
