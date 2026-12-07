@@ -1,4 +1,3 @@
-import type { LocalizedText } from '@app/localization';
 import type { BaseCsvPreview } from '../../../shared/definitions/csv';
 
 type CsvColumn = BaseCsvPreview['columns'][number];
@@ -60,7 +59,11 @@ export function csvColumnRows(
   });
 }
 
-export function applyColumnChoice(create: readonly string[], name: string, choice: CsvColumnChoice) {
+export function applyColumnChoice(
+  create: readonly string[],
+  name: string,
+  choice: CsvColumnChoice
+) {
   const rest = create.filter(item => item !== name);
   return choice === 'create' ? [...rest, name] : rest;
 }
@@ -74,14 +77,3 @@ export function canRunTransfer(
   if (busy) return false;
   return mode === 'export' || (!!preview && preview.invalidCells === 0);
 }
-
-/**
- * 共用文案表里还没有的句子。先带中文默认值直接交给 t()：键登记进插件文案表后自动改用目录里的译文，
- * 这里的默认值只在登记前兜底。登记后删掉这份清单，改回 baseText。
- */
-export const pendingCsvText = {
-  file: { key: 'base.csv.file', fallback: '文件' },
-  chooseFile: { key: 'base.csv.chooseFile', fallback: '选择文件' },
-  columns: { key: 'base.csv.columns', fallback: '列' },
-  dismiss: { key: 'base.csv.dismiss', fallback: '取消' },
-} as const satisfies Record<string, LocalizedText>;

@@ -107,10 +107,10 @@ export function useCsvTransfer(
         );
         committed.value = result.committed;
         if (!result.ok) {
-          error.value = `${result.committed}/${result.total} · ${result.message}`;
+          error.value = `${result.committed} / ${result.total} · ${result.message}`;
           return;
         }
-        summary.value = `${result.committed}/${result.total} ${label('rows')}`;
+        summary.value = `${result.committed} / ${result.total} ${label('rows')}`;
       }
       mode.value = undefined;
     } catch (e) {

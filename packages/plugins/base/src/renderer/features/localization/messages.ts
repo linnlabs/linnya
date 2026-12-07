@@ -22,6 +22,12 @@ const [fileType] = manifest.ownedFileTypes;
 
 const zh = {
   ...VIEW_TABS_MESSAGES_ZH,
+  'base.management.noTables': '项目里还没有表。',
+  'base.management.noWaiting': '现在没有等你处理的任务。',
+  'base.csv.file': '文件',
+  'base.csv.chooseFile': '选择文件',
+  'base.csv.columns': '列',
+  'base.csv.dismiss': '取消',
   'base.grid.filter.op.due': '已到期',
   'base.document.more': '表格操作',
   'base.document.copyName': '{name} 副本',
@@ -108,6 +114,12 @@ const zh = {
 };
 const en: Record<keyof typeof zh, string> = {
   ...VIEW_TABS_MESSAGES_EN,
+  'base.management.noTables': 'There are no tables in this project yet.',
+  'base.management.noWaiting': 'No tasks are waiting for you.',
+  'base.csv.file': 'File',
+  'base.csv.chooseFile': 'Choose file',
+  'base.csv.columns': 'Columns',
+  'base.csv.dismiss': 'Cancel',
   'base.grid.filter.op.due': 'Due',
   'base.document.more': 'Table actions',
   'base.document.copyName': 'Copy of {name}',

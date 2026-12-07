@@ -6,12 +6,7 @@ import { formatHistoryDateTime, formatHistoryTime } from '@app/schemas';
 import { PageSectionHeader, SegmentedTabs } from '@linnya/renderer-ui';
 import { gridMessage } from '../localization/messages';
 import { useProjectManagement } from './useProjectManagement';
-import {
-  managementFilters,
-  pendingManagementText,
-  presentTable,
-  tableDisplayName,
-} from './managementPresentation';
+import { managementFilters, presentTable, tableDisplayName } from './managementPresentation';
 const props = defineProps<{ projectId: string; host: ProjectOverviewPageHost }>();
 const { page, error, filter, setFilter, counts, tasks, open } = useProjectManagement(props);
 const { t, currentLocale } = useLocalization();
@@ -44,7 +39,7 @@ const numericColumns = new Set(['total', 'doing', 'waiting']);
           </template>
         </PageSectionHeader>
         <p v-if="!tasks.length" class="base-management__empty">
-          {{ filter === 'waiting' ? t(pendingManagementText.noWaiting) : label('noTasks') }}
+          {{ filter === 'waiting' ? label('noWaiting') : label('noTasks') }}
         </p>
         <div
           v-else
@@ -97,7 +92,7 @@ const numericColumns = new Set(['total', 'doing', 'waiting']);
           title-size="compact"
         />
         <p v-if="!tables.length" class="base-management__empty">
-          {{ t(pendingManagementText.noTables) }}
+          {{ label('noTables') }}
         </p>
         <div
           v-else

@@ -1,4 +1,3 @@
-import type { LocalizedText } from '@app/localization';
 import type { ManagementPage } from '../../../shared/features/projectManagement/messages';
 import { baseFileType } from '../../../shared/manifest/basePlugin';
 
@@ -64,12 +63,3 @@ export function tableProgress(table: ManagementTable) {
 export function presentTable(table: ManagementTable) {
   return { ...table, displayName: tableDisplayName(table.name), progress: tableProgress(table) };
 }
-
-/**
- * 共用文案表里还没有的句子。先带中文默认值直接交给 t()：键登记进插件文案表后自动改用目录里的译文，
- * 这里的默认值只在登记前兜底。登记后删掉这份清单，改回 baseText。
- */
-export const pendingManagementText = {
-  noTables: { key: 'base.management.noTables', fallback: '项目里还没有表。' },
-  noWaiting: { key: 'base.management.noWaiting', fallback: '现在没有等你处理的任务。' },
-} as const satisfies Record<string, LocalizedText>;

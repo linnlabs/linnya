@@ -9,7 +9,6 @@ import {
   canRunTransfer,
   csvColumnRows,
   isCsvColumnChoice,
-  pendingCsvText,
 } from './csvPresentation';
 const props = defineProps<{ containerId: string; viewId?: string }>();
 const { t } = useLocalization();
@@ -66,7 +65,7 @@ function setColumnChoice(name: string, value: unknown) {
     <div class="base-csv">
       <template v-if="mode === 'import'">
         <div class="base-csv__field">
-          <span class="base-csv__label">{{ t(pendingCsvText.file) }}</span>
+          <span class="base-csv__label">{{ label('file') }}</span>
           <div class="base-csv__value">
             <input
               ref="fileInput"
@@ -76,9 +75,13 @@ function setColumnChoice(name: string, value: unknown) {
               hidden
               @change="choose"
             />
-            <BaseButton size="md" variant="secondary" :disabled="busy" @click="fileInput?.click()">{{
-              t(pendingCsvText.chooseFile)
-            }}</BaseButton>
+            <BaseButton
+              size="md"
+              variant="secondary"
+              :disabled="busy"
+              @click="fileInput?.click()"
+              >{{ label('chooseFile') }}</BaseButton
+            >
             <span v-if="fileName" class="base-csv__file-name">{{ fileName }}</span>
           </div>
         </div>
@@ -93,7 +96,7 @@ function setColumnChoice(name: string, value: unknown) {
             </li>
           </ul>
           <section class="base-csv__section">
-            <h3 class="base-csv__heading">{{ t(pendingCsvText.columns) }}</h3>
+            <h3 class="base-csv__heading">{{ label('columns') }}</h3>
             <div v-for="row in columnRows" :key="row.name" class="base-csv__field">
               <span class="base-csv__label base-csv__column-name">{{ row.name }}</span>
               <span v-if="row.locked" class="base-csv__locked">{{ row.options[0]?.text }}</span>
@@ -137,7 +140,7 @@ function setColumnChoice(name: string, value: unknown) {
       <ActionButtons
         class="base-csv__footer"
         :primary-action-text="label(mode)"
-        :secondary-action-text="importing ? label('cancel') : t(pendingCsvText.dismiss)"
+        :secondary-action-text="importing ? label('cancel') : label('dismiss')"
         :is-primary-action-disabled="!canRunTransfer(mode, busy, preview)"
         :is-secondary-action-disabled="busy && !importing"
         @primary-click="run"
