@@ -1,7 +1,7 @@
 import type { JsonValue } from '@app/schemas';
 import { createSemanticRecordTestRuntime } from '@linnya/plugin-host-contract/backend/semanticRecordTestRuntime';
 import type { SemanticRecordCellWrite } from '@plugin/backend/semanticRecords';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
   BASE_COLUMN_TYPE_IDS,
   type BaseColumnTypeId,
@@ -66,7 +66,12 @@ const samples: Record<BaseColumnTypeId, Sample> = {
   },
 };
 
-it('round-trips all columns on a review record and projects names, order and instants from stored values', () => {
+it('round-trips all columns on a review record and projects names, order and instants from stored values', ({
+  onTestFinished,
+}) => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(new Date(2028, 1, 1, 12).getTime());
+  onTestFinished(() => clock.mockRestore());
+  const nextAt = new Date(2028, 1, 29, 9).getTime();
   const records = recordsForTest();
   const cells: Record<string, SemanticRecordCellWrite> = {};
   for (const id of BASE_COLUMN_TYPE_IDS) {
@@ -87,6 +92,18 @@ it('round-trips all columns on a review record and projects names, order and ins
     const type = baseColumnTypes[id];
     const parsed = type.parse(row?.values[id], column(id));
     if (!parsed.ok) throw new Error(parsed.message);
+    if (id === 'recurrence') {
+      expect(parsed.value).toEqual({
+        kind: 'schedule',
+        schedule: { kind: 'monthly', day: 'last', time: '09:00' },
+        nextAt,
+      });
+      expect(type.displayText(parsed.value, column(id))).toBe(
+        `每月最后一天 09:00（下次 ${new Date(nextAt).toISOString()}）`
+      );
+      expect(type.sortKey(parsed.value, column(id))).toBe(nextAt);
+      continue;
+    }
     expect(parsed.value).toEqual(samples[id].value);
     expect(type.displayText(parsed.value, column(id))).toBe(samples[id].text);
     expect(type.sortKey(parsed.value, column(id))).toBe(samples[id].key);

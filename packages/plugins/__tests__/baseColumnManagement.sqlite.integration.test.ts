@@ -104,15 +104,9 @@ it('previews workspace values, rejects a stale confirmation and undoes a real co
       '面议',
     ]);
     for (const type of ['relation', 'image', 'assignee', 'recurrence'] as const) {
-      const failed = p.apply({ ...p.target(), kind: 'create', name: type, type, viewId: null });
-      expect(failed).toMatchObject({
-        ok: false,
-        code: 'invalid_definition',
-        message: expect.stringContaining('暂不可用'),
-      });
-      expect(previewColumnType(p.db, p.projectId, { ...target, type })).toMatchObject({
-        ok: false,
-        code: 'invalid_definition',
+      expect(ok(previewColumnType(p.db, p.projectId, { ...target, type }))).toMatchObject({
+        affected: 2,
+        cleared: 2,
       });
     }
     expect(p.fields.list()).toHaveLength(1);
