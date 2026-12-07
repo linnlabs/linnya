@@ -140,8 +140,8 @@ function onHeaderContextMenu(event: MouseEvent): void {
   if (!headerCell || !columnId) return;
   const isTitle = columnId === props.columnSplit.frozenLeftColumn?.id;
   const hasAnyAction = isTitle
-    ? props.hasColumnOperations
-    : props.hasColumnOperations || props.canHideColumns;
+    ? props.hasColumnOperations || props.hasGenerationPort
+    : props.hasColumnOperations || props.canHideColumns || props.hasGenerationPort;
   if (!hasAnyAction) return;
   event.preventDefault();
   emit('openColumnMenu', columnId, headerCell);
