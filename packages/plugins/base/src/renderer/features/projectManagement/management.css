@@ -72,6 +72,17 @@
   padding-top: var(--space-1);
 }
 
+.base-management__task-viewport {
+  max-height: clamp(288px, 52vh, 576px);
+  margin-top: var(--space-1);
+  overflow-y: auto;
+}
+
+.base-management__table .base-management__task-canvas {
+  position: relative;
+  padding-top: 0;
+}
+
 .base-management__row {
   height: 36px;
   border-radius: var(--radius-md);
@@ -79,6 +90,32 @@
   line-height: var(--line-height-body);
   color: var(--color-text-secondary);
   cursor: pointer;
+}
+
+.base-management__row--virtual {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  will-change: transform;
+}
+
+.base-management__row--pending {
+  cursor: default;
+  pointer-events: none;
+}
+
+.base-management__skeleton {
+  display: block;
+  width: 68%;
+  height: var(--space-3);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-hover);
+  opacity: 0.65;
+}
+
+.base-management__skeleton--short {
+  width: 44%;
 }
 
 .base-management__row:hover {
