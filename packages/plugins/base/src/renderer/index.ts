@@ -1,3 +1,4 @@
+import managementStyles from './features/projectManagement/management.css?url';
 import { managementContribution } from './features/projectManagement/contribution';
 import { registerMessageCatalogs } from '@app/localization';
 import { TableIcon } from '@linnya/renderer-ui/icons';
@@ -21,7 +22,7 @@ const defaultNameText = baseText('base.document.untitled');
 export const rendererPlugin: RendererPluginContribution = {
   meta: basePluginMeta,
   projectOverviewPage: managementContribution,
-  stylesheets: [baseTableStyles, baseGridStyles, detailStyles, boardStyles, galleryStyles],
+  stylesheets: [managementStyles, baseTableStyles, baseGridStyles, detailStyles, boardStyles, galleryStyles],
   activate() {
     registerMessageCatalogs(baseMessages);
   },

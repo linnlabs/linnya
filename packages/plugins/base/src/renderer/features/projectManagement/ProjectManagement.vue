@@ -18,7 +18,7 @@ const statuses = ['waiting', 'all', 'todo', 'doing', 'review', 'done', 'canceled
       <CustomSelect
         v-model="filter"
         :aria-label="label('status')"
-        :options="statuses.map(value => ({ value, label: label(value) }))"
+        :options="statuses.map(value => ({ value, text: label(value) }))"
       />
       <p v-if="!tasks.length">{{ label('noTasks') }}</p>
       <table v-else>
@@ -83,23 +83,3 @@ const statuses = ['waiting', 'all', 'todo', 'doing', 'review', 'done', 'canceled
     >
   </section>
 </template>
-<style scoped>
-.base-management {
-  padding: 1rem;
-  overflow: auto;
-}
-.base-management table {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: start;
-}
-.base-management th,
-.base-management td {
-  padding: 0.4rem;
-  text-align: start;
-  border-bottom: 1px solid var(--border-color);
-}
-.base-management h3 {
-  margin: 1rem 0 0.5rem;
-}
-</style>

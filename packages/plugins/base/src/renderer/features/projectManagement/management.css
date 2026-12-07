@@ -1,0 +1,18 @@
+.base-management {
+  padding: 1rem;
+  overflow: auto;
+}
+.base-management table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+.base-management th,
+.base-management td {
+  padding: 0.4rem;
+  text-align: start;
+  border-bottom: 1px solid var(--border-color);
+}
+.base-management h3 {
+  margin: 1rem 0 0.5rem;
+}
