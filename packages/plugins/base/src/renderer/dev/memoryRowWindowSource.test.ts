@@ -71,3 +71,37 @@ it('reorders by edited values, returns the new version and rejects a stale write
   expect((await read()).rows[0].rowId).toBe('r4');
   expect(changed).toHaveBeenCalledTimes(1);
 });
+
+it('continues at the next filtered offset after an edit removes the anchor row', async () => {
+  const { source, containerId } = createMemoryRowWindowSource({
+    rows: 100,
+    columns: 3,
+    delayMs: 0,
+  });
+  const query = {
+    containerId,
+    sorts: [],
+    columnIds: ['c2'],
+    filter: { match: 'all', conditions: [{ field: 'c2', op: 'eq', value: '分组 2' }] },
+  } as const;
+  const first = await source.readWindow({
+    ...query,
+    window: { kind: 'range', start: 0, limit: 2 },
+  });
+  if (!first.nextCursor) throw new Error('缺少续页游标');
+  expect(first.rows.map(r => r.rowId)).toEqual(['r0', 'r17']);
+  expect(
+    await source.writeCell({
+      containerId,
+      rowId: 'r17',
+      columnId: 'c2',
+      expectedVersion: 1,
+      value: '分组 1',
+    })
+  ).toMatchObject({ ok: true });
+  const next = await source.readWindow({
+    ...query,
+    window: { kind: 'cursor', after: first.nextCursor, limit: 2 },
+  });
+  expect(next.rows.map(r => r.rowId)).toEqual(['r51', 'r68']);
+});

@@ -113,10 +113,17 @@ export function createMemoryRowWindowSource(options: MemorySourceOptions) {
       if (window.kind === 'range') {
         start = Math.min(total, natural(window.start, 'start'));
       } else {
-        const anchor = rowNumber(window.after.slice(prefix.length));
-        if (!window.after.startsWith(prefix) || anchor === null)
+        const offset = window.after.slice(prefix.length);
+        const next = Number(offset);
+        if (
+          !window.after.startsWith(prefix) ||
+          !Number.isSafeInteger(next) ||
+          next < 0 ||
+          String(next) !== offset
+        )
           throw new RangeError('游标不属于当前窗口查询。');
-        start = (order ? order.indices.indexOf(anchor) : anchor) + 1;
+        // 编辑可使锚行退出筛选。与记录端口重定位一致，继续读取原窗口的下一行号。
+        start = Math.min(next, total);
       }
       const page: BaseWindowRow[] = [];
       for (let i = start; i < Math.min(total, start + window.limit); i++) {
@@ -127,7 +134,7 @@ export function createMemoryRowWindowSource(options: MemorySourceOptions) {
           cells: Object.fromEntries(projection.map(([id, column]) => [id, valueAt(index, column)])),
         });
       }
-      const nextCursor = start + page.length < total ? prefix + page[page.length - 1].rowId : null;
+      const nextCursor = start + page.length < total ? prefix + (start + page.length) : null;
       return { start, rows: page, nextCursor };
     },
     async count(query) {
