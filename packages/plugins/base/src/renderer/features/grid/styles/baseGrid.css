@@ -1034,3 +1034,50 @@
   border: var(--border-width-hairline) solid var(--color-border-light);
   border-radius: var(--radius-sm);
 }
+
+/* 空表引导：位于表头下方并贴合可视视口居中，绝不遮挡表头或右侧加列按钮。 */
+.base-grid__empty-guide {
+  position: sticky;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-10) var(--space-5);
+  text-align: center;
+}
+
+.base-grid__empty-guide-title {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-medium);
+}
+
+.base-grid__empty-guide-desc {
+  margin: 0;
+  max-width: 360px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.base-grid__empty-guide-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.base-grid__empty-guide-hint {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}

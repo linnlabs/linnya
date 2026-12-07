@@ -6,7 +6,7 @@ import type {
   BaseWindowRow,
 } from '@plugin/base/shared';
 import { useHoverTooltipService } from '@linnya/renderer-ui';
-import { computed, shallowRef } from 'vue';
+import { computed, getCurrentInstance, shallowRef } from 'vue';
 import { defaultGridText } from '../../localization/messages';
 import type { GridCellEditorRegistration, GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import {
@@ -28,6 +28,7 @@ import {
 } from '../functions/cellEditors';
 import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
 import { formatInvalidReferenceNotices } from '../functions/gridColumnMenu';
+import { countFilterConditions } from '../functions/gridViewQuery';
 import type { GenerationCellState, GenerationKind } from '../functions/gridGeneration';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
 import { resolveGridStatusBanner } from '../functions/gridStatusBanner';
@@ -42,6 +43,7 @@ import BaseGridHeader from './BaseGridHeader.vue';
 import BaseGridOverlays from './BaseGridOverlays.vue';
 import BaseGridAddRowFooter from './BaseGridAddRowFooter.vue';
 import BaseGridBatchActionBar from './BaseGridBatchActionBar.vue';
+import BaseGridEmptyGuide from './BaseGridEmptyGuide.vue';
 import BaseGridStatusBanners from './BaseGridStatusBanners.vue';
 import BaseGridSummaryFooter from './BaseGridSummaryFooter.vue';
 import BaseGridRowActionCell from './BaseGridRowActionCell.vue';
@@ -54,6 +56,7 @@ const emit = defineEmits<{
   taskAction: [request: BaseGridTaskActionRequest];
   addRow: [];
   addColumn: [];
+  importCsv: [];
   'update:order': [order: BaseViewOrder];
   'update:group': [group: BaseView['group']];
   'update:collapsedGroupKeys': [keys: readonly string[]];
@@ -79,6 +82,7 @@ const props = withDefaults(
     ariaLabel?: string;
     showAddRow?: boolean;
     showAddColumn?: boolean;
+    showImportCsv?: boolean;
     recoverableGenerationBatches?: readonly BaseRecoverableGenerationBatch[];
     translate?: (message: string) => string;
   }>(),
@@ -99,6 +103,7 @@ const props = withDefaults(
     ariaLabel: undefined,
     showAddRow: undefined,
     showAddColumn: undefined,
+    showImportCsv: true,
     recoverableGenerationBatches: undefined,
     translate: defaultGridText,
   }
@@ -119,6 +124,7 @@ const {
   renderedRows,
   rowCount,
   totalRecordCount,
+  isCountLoaded,
   grouping,
   activeGroupColumn,
   groupDateUnit,
@@ -282,8 +288,58 @@ const canRestoreHiddenColumns = computed(() =>
   Boolean(props.table.source.operations?.saveViewColumns)
 );
 const canInsertRows = computed(() => Boolean(props.table.source.operations?.addRow));
+const canPasteTable = computed(() =>
+  Boolean(props.table.source.operations?.addRow && props.table.source.operations?.writeCells)
+);
 const canDuplicateRows = computed(() => Boolean(props.table.source.operations?.duplicateRow));
-const shouldShowAddRow = computed(() => props.showAddRow ?? canInsertRows.value);
+const hasActiveFilter = computed(() => countFilterConditions(props.table.filter) > 0);
+const showEmptyGuide = computed(
+  () => resolvedColumns.value.length > 0 && isCountLoaded.value && totalRecordCount.value === 0
+);
+const shouldShowAddRow = computed(
+  () => (props.showAddRow ?? canInsertRows.value) && !showEmptyGuide.value
+);
+const emptyGuideHint = shallowRef<string | null>(null);
+const currentInstance = getCurrentInstance();
+
+function handleEmptyGuideAddRow(): void {
+  emptyGuideHint.value = null;
+  const hasHostListener = Boolean(currentInstance?.vnode.props?.onAddRow);
+  if (hasHostListener) {
+    emit('addRow');
+  } else {
+    void structureOps.insertRowBelowActive();
+  }
+}
+
+async function handleEmptyGuidePasteTable(): Promise<void> {
+  emptyGuideHint.value = null;
+  try {
+    const readText =
+      typeof navigator !== 'undefined' && typeof navigator.clipboard?.readText === 'function'
+        ? navigator.clipboard.readText.bind(navigator.clipboard)
+        : null;
+    if (readText) {
+      const text = await readText();
+      if (text && text.trim().length > 0) {
+        await pasteAndFill.pasteClipboardData({ text });
+        return;
+      }
+    }
+  } catch {
+    // 剪贴板读取被拒时引导用户直接使用快捷键粘贴。
+  }
+  viewportRef.value?.focus({ preventScroll: true });
+  emptyGuideHint.value = tGrid('base.grid.emptyGuide.pasteHint');
+}
+
+function handleEmptyGuideImportCsv(): void {
+  emptyGuideHint.value = null;
+  emit('importCsv');
+  if (!currentInstance?.vnode.props?.onImportCsv) {
+    emptyGuideHint.value = tGrid('base.grid.emptyGuide.importCsvHint');
+  }
+}
 const shouldShowAddColumn = computed(
   () => props.showAddColumn ?? columnMenu.hasColumnOperations.value
 );
@@ -832,6 +888,18 @@ defineExpose({
           </div>
         </template>
       </div>
+      <BaseGridEmptyGuide
+        v-if="showEmptyGuide"
+        :has-active-filter="hasActiveFilter"
+        :can-add-row="props.showAddRow ?? canInsertRows"
+        :can-paste="canPasteTable"
+        :show-import-csv="props.showImportCsv"
+        :hint-message="emptyGuideHint"
+        :translate="translate"
+        @add-row="handleEmptyGuideAddRow"
+        @paste-table="void handleEmptyGuidePasteTable()"
+        @import-csv="handleEmptyGuideImportCsv"
+      />
       <BaseGridAddRowFooter
         v-if="shouldShowAddRow"
         :rendered-row-width="horizontalMetrics.renderedRowWidth"

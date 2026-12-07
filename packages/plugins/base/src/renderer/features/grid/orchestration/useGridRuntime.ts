@@ -1281,6 +1281,10 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     }
   }
 
+  const isCountLoaded = computed(() =>
+    grouping.isGrouped.value ? !grouping.loadingGroups.value : windowController.countLoaded.value
+  );
+
   return {
     viewportRef,
     resolvedColumns: columnLayout.resolvedColumns,
@@ -1296,6 +1300,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     renderedRows,
     rowCount: effectiveRowCount,
     totalRecordCount,
+    isCountLoaded,
     grouping,
     activeGroupColumn,
     groupDateUnit: groupDateUnitRef,

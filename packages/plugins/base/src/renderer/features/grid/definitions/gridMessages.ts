@@ -445,6 +445,15 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.batch.editTaskStatusRequired':
     '任务表的状态列受协作流转约束，不能直接批量修改，请通过任务操作（通过、退回、收回）更新状态。',
   'base.grid.batch.editSucceeded': '已更新 {count} 行的「{column}」。',
+  'base.grid.emptyGuide.title': '表格里还没有记录',
+  'base.grid.emptyGuide.description': '可以先添加一行，或从剪贴板粘贴表格、导入 CSV 快速填充。',
+  'base.grid.emptyGuide.addRow': '添加一行',
+  'base.grid.emptyGuide.pasteTable': '从剪贴板粘贴表格',
+  'base.grid.emptyGuide.importCsv': '导入 CSV',
+  'base.grid.emptyGuide.pasteHint': '请先复制表格内容，或直接按 ⌘V / Ctrl+V 粘贴到表中。',
+  'base.grid.emptyGuide.importCsvHint': '请从右上角「表格操作」菜单中选择「导入 CSV」。',
+  'base.grid.emptyGuide.filteredTitle': '当前筛选条件下暂无记录',
+  'base.grid.emptyGuide.filteredDescription': '可以调整或清除筛选条件以查看其他记录。',
 } as const;
 
 export type GridMessageKey = keyof typeof GRID_MESSAGES_ZH;
@@ -912,6 +921,19 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.batch.editTaskStatusRequired':
     'Task status columns follow task workflow transitions and cannot be bulk edited directly. Use task actions (approve, return, reclaim) instead.',
   'base.grid.batch.editSucceeded': 'Updated “{column}” for {count} rows.',
+  'base.grid.emptyGuide.title': 'No records in this table yet',
+  'base.grid.emptyGuide.description':
+    'Add a row, paste tabular data from the clipboard, or import a CSV file to get started.',
+  'base.grid.emptyGuide.addRow': 'Add row',
+  'base.grid.emptyGuide.pasteTable': 'Paste table from clipboard',
+  'base.grid.emptyGuide.importCsv': 'Import CSV',
+  'base.grid.emptyGuide.pasteHint':
+    'Copy tabular data first, or press Cmd/Ctrl+V directly inside the table.',
+  'base.grid.emptyGuide.importCsvHint':
+    'Open “Table actions” in the top-right corner and choose “Import CSV”.',
+  'base.grid.emptyGuide.filteredTitle': 'No records match the current filter',
+  'base.grid.emptyGuide.filteredDescription':
+    'Adjust or clear the filter conditions to view other records.',
 };
 
 export const GRID_SHARED_MESSAGE_FALLBACKS = {
