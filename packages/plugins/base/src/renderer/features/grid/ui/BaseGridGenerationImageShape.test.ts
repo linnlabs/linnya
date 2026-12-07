@@ -7,7 +7,7 @@ import type {
   BaseRowWindowSource,
 } from '@plugin/base/shared';
 import { createApp, h, nextTick, ref } from 'vue';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
 import { computeGenerationBatchStats, resolveGenerationCellState } from '../functions/gridGeneration';
 import type { ActiveGenerationBatch, ActiveGenerationDialog } from '../orchestration/useGridGeneration';
@@ -382,6 +382,88 @@ describe('Image generation shape control and image_shape_mismatch feedback', () 
     } finally {
       app.unmount();
       host.remove();
+    }
+  });
+
+  it('scrolls clipped shape select field into view before opening dropdown in a scrollable modal body', async () => {
+    const { unmount } = mountDialog({
+      dialog: {
+        mode: 'create',
+        sourceColumn: BASE_COLUMNS[0],
+        initialKind: 'image',
+        busy: false,
+        errorReason: null,
+        modelMissingKind: null,
+      },
+      availability: { image: { shape: 'size' }, imageModelUnavailableReason: null },
+    });
+    try {
+      await nextTick();
+      const modalContent = document.body.querySelector<HTMLElement>('.modal-content')!;
+      const field = document.body.querySelector<HTMLElement>('[data-generation-shape-field="size"]')!;
+      const trigger = document.body.querySelector<HTMLButtonElement>(
+        '[data-generation-image-size-select="true"] button'
+      )!;
+      expect(modalContent).not.toBeNull();
+      expect(field).not.toBeNull();
+      expect(trigger).not.toBeNull();
+
+      modalContent.style.overflowY = 'auto';
+      const scrollSpy = vi.fn();
+      field.scrollIntoView = scrollSpy;
+
+      // 模拟弹窗正文较矮、控件被滚到可视区下方（被 .modal-content 底部裁切）。
+      const rectSpyContainer = vi.spyOn(modalContent, 'getBoundingClientRect').mockReturnValue({
+        top: 100,
+        bottom: 500,
+        left: 100,
+        right: 660,
+        width: 560,
+        height: 400,
+        x: 100,
+        y: 100,
+        toJSON: () => ({}),
+      });
+      const rectSpyField = vi.spyOn(field, 'getBoundingClientRect').mockReturnValue({
+        top: 540,
+        bottom: 596,
+        left: 120,
+        right: 380,
+        width: 260,
+        height: 56,
+        x: 120,
+        y: 540,
+        toJSON: () => ({}),
+      });
+
+      trigger.click();
+      await nextTick();
+      expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+
+      // 关闭后模拟控件已在可视区内：再次点击不触发多余滚动。
+      trigger.click();
+      await nextTick();
+      scrollSpy.mockClear();
+      rectSpyField.mockReturnValue({
+        top: 320,
+        bottom: 376,
+        left: 120,
+        right: 380,
+        width: 260,
+        height: 56,
+        x: 120,
+        y: 320,
+        toJSON: () => ({}),
+      });
+
+      trigger.click();
+      await nextTick();
+      expect(scrollSpy).not.toHaveBeenCalled();
+
+      rectSpyContainer.mockRestore();
+      rectSpyField.mockRestore();
+    } finally {
+      unmount();
     }
   });
 });

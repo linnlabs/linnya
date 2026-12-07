@@ -370,6 +370,7 @@ function handleRunRollout(): void {
     :is-visible="true"
     :title="dialogTitle"
     width="560px"
+    max-height="720px"
     @close="emit('close')"
   >
     <div class="base-grid-gen__dialog" :data-generation-dialog="dialog.mode">

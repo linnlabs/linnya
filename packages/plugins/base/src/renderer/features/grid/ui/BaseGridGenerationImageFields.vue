@@ -72,10 +72,54 @@ const selectedReferenceIsRelation = computed(() => {
   if (!props.referenceColumnId) return false;
   return referenceColumns.value.find(c => c.id === props.referenceColumnId)?.type === 'relation';
 });
+
+const SELECT_OPEN_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Enter', ' ']);
+
+/**
+ * 弹窗正文较矮触发纵向滚动时，若尺寸/张数/参考图选择器被滚出或部分裁切在可视区外，
+ * 先同步滚回可视区再交由 CustomSelect 打开，防止 Portal 下拉菜单落到弹窗下沿之外。
+ */
+function ensureCollapsedSelectVisible(target: EventTarget | null): void {
+  if (!(target instanceof Element)) return;
+  const trigger = target.closest('button[aria-haspopup]');
+  if (!(trigger instanceof HTMLElement) || trigger.getAttribute('aria-expanded') === 'true') {
+    return;
+  }
+  const field = trigger.closest('.base-grid-gen__field');
+  const subject = field instanceof HTMLElement ? field : trigger;
+  if (typeof subject.scrollIntoView !== 'function') return;
+
+  let ancestor = subject.parentElement;
+  while (ancestor) {
+    const overflowY = window.getComputedStyle(ancestor).overflowY;
+    if (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') {
+      const containerRect = ancestor.getBoundingClientRect();
+      const subjectRect = subject.getBoundingClientRect();
+      if (subjectRect.top < containerRect.top - 1 || subjectRect.bottom > containerRect.bottom + 1) {
+        subject.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        return;
+      }
+    }
+    ancestor = ancestor.parentElement;
+  }
+}
+
+function handleSelectTriggerClickCapture(event: MouseEvent): void {
+  ensureCollapsedSelectVisible(event.target);
+}
+
+function handleSelectTriggerKeydownCapture(event: KeyboardEvent): void {
+  if (!SELECT_OPEN_KEYS.has(event.key)) return;
+  ensureCollapsedSelectVisible(event.target);
+}
 </script>
 
 <template>
-  <div class="base-grid-gen__image-grid">
+  <div
+    class="base-grid-gen__image-grid"
+    @click.capture="handleSelectTriggerClickCapture"
+    @keydown.capture="handleSelectTriggerKeydownCapture"
+  >
     <BaseGridGenerationImageShapeField
       :shape="shape"
       :model-shape-kind="modelShapeKind"
