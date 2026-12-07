@@ -2,7 +2,7 @@ import { afterEach } from 'vitest';
 import { defineProjectAssetNamesContract } from '@linnya/plugin-host-contract/backend/__tests__/semanticRecordContract';
 import { DatabaseService } from 'src/electron-main/services/database';
 import { registerDocumentAssetOwnership } from 'src/plugin-sdk/backend/documentAssetOwnership';
-import { listProjectAssetOriginalNames } from '../../index';
+import { listProjectAssetOriginalNames } from '../../projectReads';
 
 const service = new DatabaseService(':memory:');
 afterEach(() => service.close());

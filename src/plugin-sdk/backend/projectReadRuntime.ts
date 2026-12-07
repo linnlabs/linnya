@@ -1,6 +1,6 @@
 import { getAppDataPath } from 'src/shared/utils/pathManager';
 import type { ProjectImageQuery, ProjectImageThumbnailRef } from '@linnya/plugin-host-contract/backend/projectReadRuntime';
-import { listProjectImages as listImages, readProjectImageThumbnail as readThumbnail, listProjectAssetOriginalNames as readNames } from 'src/app-hosts/linnya/application/document-assets';
+import { listProjectImages as listImages, readProjectImageThumbnail as readThumbnail, listProjectAssetOriginalNames as readNames } from 'src/app-hosts/linnya/application/document-assets/projectReads';
 import { readProjectAgents } from 'src/app-hosts/linnya/application/project-agents';
 import type { PluginProjectReadPort, ProjectAgentEntry } from '@linnya/plugin-host-contract/backend/projectReadRuntime';
 import { createProjectLifecycle, ProjectNotFoundError } from 'src/domains/projects';
