@@ -12,7 +12,7 @@ import { baseColumnTypes } from '../columnTypes';
 export const canGroup = (col: BaseColumn) => BASE_COLUMN_QUERY_CAPABILITIES[col.type].groupable;
 export const canSort = (col: BaseColumn) => BASE_COLUMN_QUERY_CAPABILITIES[col.type].sortable;
 export function validGroup(col: BaseColumn, group: NonNullable<BaseView['group']>) {
-  return canGroup(col) && (!group.dateUnit || (col.type === 'date' && group.dateUnit === 'day'));
+  return canGroup(col) && (!group.dateUnit || col.type === 'date' || col.type === 'datetime');
 }
 function usableCondition(column: BaseColumn, term: SemanticRecordCondition) {
   const definition = baseColumnTypes[column.type];
@@ -76,6 +76,11 @@ export function validateViewChange(columns: readonly BaseColumn[], change: ViewC
     return change;
   const spec = change.kind === 'add' ? change.view : change.patch;
   const fields = new Map(columns.map(c => [c.columnId, c]));
+  for (const [id, metric] of Object.entries(spec.statistics ?? {})) {
+    const field = fields.get(id);
+    if (!field || (metric !== 'filled' && metric !== 'unfilled' && field.type !== 'number'))
+      throw new Error('统计须选择活动列，求和、平均、最小及最大值仅用于数字列。');
+  }
   if (spec.order) checkSorts(fields, spec.order.sorts);
   if (spec.group) {
     const col = fields.get(spec.group.columnId);

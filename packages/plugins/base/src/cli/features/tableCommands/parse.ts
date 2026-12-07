@@ -92,6 +92,7 @@ export function parseBaseCommand(argv: readonly string[]) {
       const [table, viewId] = z.tuple([id, id]).parse(args);
       return { kind: 'view', table, viewId } as const;
     }
+    case 'read statistics':
     case 'read groups': {
       const { values, positionals } = parseArgs({
         args,
@@ -99,7 +100,9 @@ export function parseBaseCommand(argv: readonly string[]) {
         options: { view: { type: 'string' } },
       });
       const [table] = z.tuple([id]).parse(positionals);
-      return { kind: 'groups', table, viewId: values.view } as const;
+      return action === 'statistics'
+        ? ({ kind: 'statistics', table, viewId: values.view } as const)
+        : ({ kind: 'groups', table, viewId: values.view } as const);
     }
     case 'read find': {
       const { values, positionals } = parseArgs({
@@ -181,6 +184,10 @@ export function parseBaseCommand(argv: readonly string[]) {
     case 'write add': {
       const [table, , locator] = z.tuple([id, z.literal('--file'), file]).parse(args);
       return { kind: 'add', table, file: locator } as const;
+    }
+    case 'write set-column': {
+      const [table, columnId, , locator] = z.tuple([id, id, z.literal('--file'), file]).parse(args);
+      return { kind: 'setColumn', table, columnId, file: locator } as const;
     }
     case 'write set': {
       const [table, rowId, revision, field, json] = z.tuple([id, id, index, id, id]).parse(args);

@@ -23,7 +23,10 @@ export async function writeRowBatch(
   items: readonly unknown[],
   mode: BatchMode,
   signal?: AbortSignal,
-  cli?: { db: PluginSqliteDatabasePort; project: string; conversationId?: string },
+  guard?: { db: PluginSqliteDatabasePort; project: string } & (
+    | { conversationId?: string }
+    | { rendererBulkColumn: string }
+  ),
   checkpoint?: { db: PluginSqliteDatabasePort; advance(count: number): void; report?(): void }
 ) {
   let committed = 0,
@@ -79,8 +82,8 @@ export async function writeRowBatch(
       return result;
     }
     // 在写锁里核对最新角色及领取者，成批写也不能绕过任务审核。
-    const result = cli
-      ? createWorkspaceWriteTransaction(cli.db, () => {
+    const result = guard
+      ? createWorkspaceWriteTransaction(guard.db, () => {
           const layout = runtime.layoutFor(table);
           const generated = new Set(
             layout.columns
@@ -92,10 +95,19 @@ export async function writeRowBatch(
               'cells' in change && Object.keys(change.cells).find(id => generated.has(id));
             if (field) {
               preparingIndex = committed + index;
-              throw new InputFailure('generated_column_readonly', '命令行只能读取生成列。', field);
+              throw new InputFailure(
+                'generated_column_readonly',
+                '生成列不能通过此写入入口修改。',
+                field
+              );
             }
           }
-          const bindings = taskBindings(cli.db, cli.project, table, layout);
+          const bindings = taskBindings(guard.db, guard.project, table, layout);
+          if ('rendererBulkColumn' in guard) {
+            if (bindings?.status.columnId === guard.rendererBulkColumn)
+              throw new TaskFailure('task_action_required', '状态变更请使用任务命令。');
+            return write(changes);
+          }
           const guarded = bindings
             ? changes.map((change, index) => {
                 preparingIndex = committed + index;
@@ -103,7 +115,7 @@ export async function writeRowBatch(
                   change,
                   bindings,
                   change.kind === 'create' ? null : records.read(change.id),
-                  cli.conversationId
+                  guard.conversationId
                 );
               })
             : changes;

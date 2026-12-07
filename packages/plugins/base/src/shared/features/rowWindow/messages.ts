@@ -27,6 +27,24 @@ export const groupsResult = z.strictObject({
   ),
   version,
 });
+export const statisticsResult = z.strictObject({
+  count: index,
+  columns: z.record(
+    id,
+    z.strictObject({
+      filled: index,
+      unfilled: index,
+      numeric: z
+        .strictObject({
+          sum: z.number(),
+          min: z.number().nullable(),
+          max: z.number().nullable(),
+          average: z.number().nullable(),
+        })
+        .optional(),
+    })
+  ),
+});
 export const findResult = z.strictObject({ indices: z.array(index), version });
 const search = z.strictObject({
   columnIds: z.array(id).min(1),
@@ -38,6 +56,7 @@ export const querySchema = z.strictObject({
   containerId: id,
   sorts: z.array(sortSchema).max(3),
   asOf: z.int().optional(),
+  groupDateUnit: z.enum(['day', 'week', 'month']).optional(),
   group: z.strictObject({ columnId: id, key: groupKey }).optional(),
   filter: filterSchema.optional(),
 });
@@ -89,6 +108,7 @@ export const rowMessageSchema = z.discriminatedUnion('op', [
     known: z.array(z.strictObject({ rowId: id, version: index })),
   }),
   z.strictObject({ op: z.literal('window'), request: windowRequestSchema }),
+  z.strictObject({ op: z.literal('statistics'), request: querySchema }),
   z.strictObject({ op: z.literal('groups'), request: querySchema, columnId: id }),
   z.strictObject({ op: z.literal('find'), request: querySchema, search }),
   z.strictObject({ op: z.literal('count'), request: querySchema }),

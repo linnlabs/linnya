@@ -30,6 +30,8 @@ import { editLayout } from '../../../backend/features/baseDocument/editLayout';
 import { viewProjection } from '../../../backend/features/baseDocument/columns';
 import type { BaseRowsFor } from '../../../backend/features/rowWindow/runtime';
 import { projectRow } from '../../../backend/features/rowWindow/presentation';
+import { setColumnValues } from '../../../backend/features/gridOperations/setColumnValues';
+import { setColumnInput } from '../../../shared/features/gridOperations/messages';
 import { writeRowBatch } from '../../../backend/features/recordWrites/batch';
 import type { BaseCommand } from './parse';
 
@@ -213,6 +215,13 @@ export async function executeBaseCommand(
   }
   const runtime = rowsFor(db, projectId);
   switch (command.kind) {
+    case 'setColumn':
+      return setColumnValues(
+        runtime,
+        { containerId: table, columnId: command.columnId, ...setColumnInput.parse(file) },
+        { kind: 'cli', conversationId: context.conversationId },
+        context.signal
+      );
     case 'duplicateRow':
       return duplicateRow(runtime, {
         containerId: table,
@@ -225,6 +234,7 @@ export async function executeBaseCommand(
         result: await runtime.source.readBacklinks(table, command.rowId),
       };
     case 'rows':
+    case 'statistics':
     case 'groups':
     case 'find': {
       const { view, columns } = viewProjection(runtime.layoutFor(table), command.viewId);
@@ -234,11 +244,14 @@ export async function executeBaseCommand(
           : undefined) ?? Date.now();
       const query = {
         containerId: table,
+        groupDateUnit: view?.group?.dateUnit,
         sorts: view?.order.sorts ?? [],
         asOf,
         filter: atQueryTime(view?.filter, asOf),
       };
       const notices = view?.invalidReferences ? { invalidReferences: view.invalidReferences } : {};
+      if (command.kind === 'statistics')
+        return { ok: true as const, result: await runtime.source.statistics(query) };
       const groupKey = command.kind === 'groups' ? undefined : command.groupKey;
       function groupColumnId() {
         if (view?.group) return view.group.columnId;

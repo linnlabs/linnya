@@ -208,6 +208,7 @@ it('inserts after stable rows, moves and deletes with versions, and pastes a rec
       version: 2,
       inTrash: false,
       sources: { price: { kind: 'user' }, vendor: { kind: 'user' } },
+      presentation: { price: { sortKey: 8, text: '8.00' } },
       cells: { price: 8, vendor: '甲一' },
     });
     expect(await ops.deleteRow({ containerId, rowId: a, expectedVersion: 1 })).toMatchObject({

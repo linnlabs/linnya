@@ -31,6 +31,19 @@ export const confirmation = z.object({
   definitionRevision: revision,
   impactKey: id,
 });
+export const columnFormat = z.strictObject({
+  multiline: z.boolean().optional(),
+  decimalPlaces: z.int().min(0).max(20).optional(),
+  useGrouping: z.boolean().optional(),
+  prefix: z.string().optional(),
+  suffix: z.string().optional(),
+});
+// 格式跟随本表的呈现类型，外部改型时会按新的类型重新投影。
+export function acceptsColumnFormat(type: string, settings: z.infer<typeof columnFormat>) {
+  return Object.keys(settings).every(key =>
+    key === 'multiline' ? type === 'text' : type === 'number'
+  );
+}
 const version = { expectedLayoutRevision: revision };
 export const createSpec = z.strictObject({
   tagId: id.optional(),
@@ -59,6 +72,7 @@ export const mutation = z.discriminatedUnion('kind', [
     choiceDisplay: z.enum(BASE_CHOICE_DISPLAYS),
     ...version,
   }),
+  target.extend({ kind: z.literal('format'), settings: columnFormat, ...version }),
   target.extend({ kind: z.literal('remove'), ...version }),
   target.extend({
     kind: z.literal('options'),
