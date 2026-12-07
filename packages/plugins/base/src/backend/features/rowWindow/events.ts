@@ -9,7 +9,9 @@ export function subscribeTable(
   // 关系可指向项目内另一表。只向当前页面透露目标状态可能变化，不传其他容器的行身份。
   return records.subscribe(null, event => {
     const own = event.containers.find(item => item.containerId === containerId);
-    const relationTargetsChanged = event.containers.some(item => item.rowIds === null);
+    const relationTargetsChanged = event.containers.some(
+      item => item.rowIds === null || item.containerId !== containerId
+    );
     if (!own && !event.definitionChanged && !relationTargetsChanged) return;
     const rows = [];
     let whole = own?.rowIds === null;

@@ -1,6 +1,12 @@
 import type { MessageParams } from '@app/localization';
 
 export type PluginContributionMessageKey =
+  | 'plugins.generation.textNotConfigured'
+  | 'plugins.generation.imageNotConfigured'
+  | 'plugins.generation.catalogUnavailable'
+  | 'plugins.generation.credentialMissing'
+  | 'plugins.generation.capabilityMissing'
+  | 'plugins.generation.routeMissing'
   | 'plugins.generation.title'
   | 'plugins.generation.text'
   | 'plugins.generation.image'

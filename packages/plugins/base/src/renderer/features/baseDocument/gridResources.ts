@@ -1,12 +1,9 @@
+import { projectImageCatalog } from './projectImageCatalog';
 import { pickImages } from './pickImages';
 import { errorToString } from '@linnya/foundation';
 import { isSafeClickableUrl } from '../grid';
 import type { BaseGridTableSource } from '../grid';
-import {
-  readAssignableAgents,
-  searchRelationTargets,
-  listProjectImageAssets,
-} from '../rowWindowTransport';
+import { readAssignableAgents, searchRelationTargets } from '../rowWindowTransport';
 import { isRecord } from '@linnya/foundation';
 
 /** 地址只编码不透明资产身份，归属与内容完整性由 Desktop 媒体协议核对。 */
@@ -14,21 +11,15 @@ export function gridResources(
   translate: (key: string) => string,
   report: (message: string) => void
 ) {
+  const catalog = projectImageCatalog(translate, report);
   return {
+    ...catalog,
     async pickImageAssets(request) {
       try {
         return await pickImages(request);
       } catch (error) {
         report(errorToString(error));
         return null;
-      }
-    },
-    async listProjectImageAssets(request) {
-      try {
-        return await listProjectImageAssets(request);
-      } catch (error) {
-        report(errorToString(error));
-        return [];
       }
     },
     searchRelationTargets,
@@ -44,6 +35,8 @@ export function gridResources(
       ];
     },
     resolveAssetUrl(id) {
+      const thumbnail = catalog.thumbnail(id);
+      if (thumbnail !== undefined) return thumbnail;
       const bytes = new TextEncoder().encode(id);
       return `media://load/asset-image/${btoa(String.fromCharCode(...bytes))
         .replace(/\+/g, '-')

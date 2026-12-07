@@ -13,6 +13,7 @@ export function recordFieldVisible(rowId: string): string {
     WHERE t.object_kind='record' AND t.object_id=${rowId} AND f.property_id=?)`;
 }
 export function scalarKey(type: string, expression: string): string {
+  if (type === 'schedule') return `json_extract(${expression},'$.nextAt')`;
   if (type === 'datetime') return `semantic_instant_ms(${expression})`;
   if (type === 'text' || type === 'url') return `semantic_fold(${expression})`;
   return expression;

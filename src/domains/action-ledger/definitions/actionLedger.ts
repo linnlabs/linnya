@@ -161,7 +161,7 @@ export interface ActionRunAgents {
   readonly rootAgentId: string | null;
 }
 
-export type RecordLedgerAction = ActionLedgerAction | 'move' | 'trash' | 'restore';
+export type RecordLedgerAction = ActionLedgerAction | 'move' | 'trash' | 'restore' | 'revoke_claim';
 /** documentId 指向容器，记录和同 ID 文档各自保有独立账目。 */
 export interface ActionLedgerRecordEntry extends Omit<ActionLedgerEntryInput,'action'> {
   readonly recordId: string;

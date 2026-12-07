@@ -40,6 +40,9 @@ export const referenceTables = [
   ),
   `CREATE TABLE IF NOT EXISTS semantic_record_activity (record_id TEXT PRIMARY KEY REFERENCES semantic_records(id) ON DELETE CASCADE,
     claimed_by TEXT, last_activity INTEGER) WITHOUT ROWID`,
+  // 原对话即使重新读取了最新版本也要收到收回原因，直到它显式重新领取。
+  `CREATE TABLE IF NOT EXISTS semantic_record_revoked_claims (record_id TEXT NOT NULL REFERENCES semantic_records(id) ON DELETE CASCADE,
+    conversation_id TEXT NOT NULL, PRIMARY KEY(record_id,conversation_id)) WITHOUT ROWID`,
   `CREATE TABLE IF NOT EXISTS semantic_record_claim_versions (record_id TEXT NOT NULL REFERENCES semantic_records(id) ON DELETE CASCADE,
     revision INTEGER NOT NULL, claimed_by TEXT NOT NULL, PRIMARY KEY(record_id,revision)) WITHOUT ROWID`,
 ];

@@ -1,3 +1,4 @@
+import { listProjectAgents } from '@plugin/backend/projectReadRuntime';
 import type {
   SemanticRecord,
   SemanticRecordPort,
@@ -20,6 +21,35 @@ import { taskScope } from '../tasks/query';
 import { submissionNotes } from '../tasks/handoffs';
 import { latestPageReviews } from '../tasks/reviews';
 import { creatorLabel } from './creator';
+
+type TaskWithActor = Omit<ManagementPage['tasks'][number], 'assignee'> & {
+  assignee: ReturnType<typeof assignedTo>;
+};
+
+function resolveAssignees(
+  project: string,
+  rows: readonly TaskWithActor[]
+): ManagementPage['tasks'] {
+  // 一窗只查一次当前项目目录；已停用的执行者没有可见名字，不能把内部身份当姓名展示。
+  const agents = new Map(
+    rows.some(row => row.assignee?.kind === 'agent')
+      ? listProjectAgents(project).map(agent => [agent.id, agent.displayName] as const)
+      : []
+  );
+  return rows.map(row => {
+    const actor = row.assignee;
+    if (!actor) return { ...row, assignee: null };
+    if (actor.kind === 'agent')
+      return {
+        ...row,
+        assignee: agents.get(actor.id) ?? { label: 'base.management.unknownAssignee' },
+      };
+    return {
+      ...row,
+      assignee: { label: actor.kind === 'user' ? 'base.creator.user' : 'base.creator.external' },
+    };
+  });
+}
 
 function tableTasks(
   db: PluginSqliteDatabasePort,
@@ -71,13 +101,13 @@ function tableTasks(
         note: waiting
           ? ((category === 'review' ? notes.get(row.id) : undefined) ?? review?.note ?? '')
           : '',
-        assignee: actor ? ('id' in actor ? actor.id : actor.kind) : null,
+        assignee: actor,
         due: typeof due === 'string' ? due : null,
       };
     });
   }
   return (filter: ManagementFilter, start: number, limit: number) => {
-    const rows: ManagementPage['tasks'] = [];
+    const rows: TaskWithActor[] = [];
     // 退回给人的待办取决于插件活动。只有这类表的待处理窗口需要在记录筛选后核对活动。
     const checkReturns =
       filter === 'waiting' &&
@@ -157,7 +187,7 @@ export function readManagementWindow(
       const scope = taskScope(db, project, records),
         workspace = createWorkspaceService(db);
       let total = 0;
-      const rows: ManagementPage['tasks'] = [];
+      const rows: TaskWithActor[] = [];
       // 跨表按稳定身份拼接，表内保持手动行序。对不相交的表只取计数。
       for (const id of [...scope.tables].sort()) {
         const fields = scope.bindings(id);
@@ -174,7 +204,7 @@ export function readManagementWindow(
         total += page.total;
         for (const row of page.rows) rows.push(row);
       }
-      return { start: Math.min(start, total), rows, total };
+      return { start: Math.min(start, total), rows: resolveAssignees(project, rows), total };
     })
     .deferred();
 }
@@ -187,6 +217,7 @@ export function readManagementTables(
     .transaction(() => {
       const scope = taskScope(db, project, records),
         workspace = createWorkspaceService(db);
+      const lastWritten = records.readLastWrittenAt([...scope.tables]);
       return [...scope.tables].sort().flatMap(id => {
         const node = workspace.getNode(id);
         if (!node) return [];
@@ -200,7 +231,7 @@ export function readManagementTables(
             done: read ? read('done', 0, 0).total : null,
             doing: read ? read('doing', 0, 0).total : null,
             waiting: read ? read('waiting', 0, 0).total : null,
-            updated: node.updated_at ?? null,
+            updated: lastWritten[id] ?? null,
             creator: creatorLabel(db, id),
           },
         ];

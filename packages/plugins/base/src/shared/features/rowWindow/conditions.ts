@@ -12,6 +12,7 @@ const field = z.strictObject({ fieldId: id });
 const condition = z.discriminatedUnion('kind', [
   field.extend({ kind: z.literal('equals'), value: z.union([operand, z.boolean()]) }),
   field.extend({ kind: z.enum(['not_equals', 'gt', 'lt']), value: operand }),
+  field.extend({ kind: z.literal('due'), asOf: z.int() }),
   field.extend({ kind: z.literal('checked'), value: z.boolean() }),
   field.extend({ kind: z.enum(['contains', 'not_contains']), value: z.string() }),
   field.extend({ kind: z.literal('between'), min: operand, max: operand }),

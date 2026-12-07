@@ -1,5 +1,6 @@
 import {
   compileRecordWhere,
+  type SemanticTarget,
   foldRecordText,
   recordGroupField,
   recordOperand,
@@ -26,6 +27,7 @@ export function relationTargets(value: SemanticRecordValue | undefined) {
     : [];
 }
 export function scalarValue(value: SemanticRecordValue | undefined, field: RecordQueryField) {
+  if (typeof value === 'object' && 'kind' in value && value.kind === 'schedule') return value.nextAt;
   if (typeof value === 'string') {
     if (field.valueType === 'datetime') return semanticInstantMillis(value);
     return field.valueType === 'text' || field.valueType === 'url' ? foldRecordText(value) : value;
@@ -35,7 +37,7 @@ export function scalarValue(value: SemanticRecordValue | undefined, field: Recor
 export function groupKeys(
   value: SemanticRecordValue | undefined,
   field: RecordQueryField
-): readonly SemanticRecordGroupKey[] {
+): readonly Exclude<SemanticRecordGroupKey,object>[] {
   if (typeof value === 'boolean') return [value];
   if (typeof value === 'object' && !('kind' in value)) return value.length ? value : [null];
   return [scalarValue(value, field)];
@@ -43,6 +45,8 @@ export function groupKeys(
 export interface MemoryQuerySchema {
   field(id: string, inferred?: SemanticValueType): RecordQueryField;
   available(id: string, container: string): boolean;
+  targetActive(target: SemanticTarget, fieldId:string): boolean;
+  label(target:SemanticTarget, fieldId?:string): string|null;
 }
 function matches(
   value: SemanticRecordValue | undefined,
@@ -51,6 +55,8 @@ function matches(
 ): boolean {
   const key = scalarValue(value, field);
   switch (t.kind) {
+    case 'due':
+      return typeof key === 'number' && key <= t.asOf;
     case 'checked':
       return (key ?? 0) === Number(t.value);
     case 'equals':
@@ -122,11 +128,22 @@ export function selectedRows(
   const group = query.group;
   const field = group && recordGroupField(schema.field(group.fieldId));
   if (field && group) validateRecordGroupKey(field, group.key);
+  function inGroup(row:SemanticRecord) {
+    if (!field || !group) return true;
+    const value = valueAt(row,group.fieldId);
+    if (field.valueType !== 'object_refs') return (group.key === null || typeof group.key !== 'object') && groupKeys(value,field).includes(group.key);
+    const targets = relationTargets(value);
+    const key = group.key;
+    if (key === null) return !targets.length;
+    if (typeof key !== 'object') return false;
+    if (key.kind === 'unavailable') return targets.some(target => !schema.targetActive(target,group.fieldId));
+    return schema.targetActive(key,group.fieldId) && targets.some(target => target.kind === key.kind && target.id === key.id);
+  }
   return Array.from(rows).filter(
     row =>
       !row.inTrash &&
       (query.containerId === undefined || row.containerId === query.containerId) &&
       test(row) &&
-      (!field || !group || groupKeys(valueAt(row, group.fieldId), field).includes(group.key))
+      inGroup(row)
   );
 }

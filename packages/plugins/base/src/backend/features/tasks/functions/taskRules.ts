@@ -51,7 +51,6 @@ export function candidateProblem(bindings: TaskBindings, row: SemanticRecord, ca
     return new TaskFailure('assignee_mismatch', '当前执行者身份与指派不符或无法核实。');
   return null;
 }
-export const reclaimUnavailable = '宿主目前只允许领取对话释放任务，用户暂时不能收回他人的领取。';
 export function isHumanAction(action: string) {
   return action === 'reclaim' || action === 'approve' || action === 'return';
 }
@@ -75,8 +74,6 @@ export function transition(
   if (action === 'reclaim') {
     if (category !== 'doing')
       throw new TaskFailure('not_in_progress', '只有进行中的任务可以收回。');
-    if (row.claimedByConversationId)
-      throw new TaskFailure('reclaim_unavailable', reclaimUnavailable);
     return optionFor(bindings, 'todo');
   }
   if (row.claimedByConversationId)

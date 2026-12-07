@@ -25,7 +25,18 @@ export const managementPage = z.object({
       category: z.string(),
       waiting: z.boolean(),
       note: z.string(),
-      assignee: z.string().nullable(),
+      assignee: z
+        .union([
+          z.string(),
+          z.strictObject({
+            label: z.enum([
+              'base.creator.user',
+              'base.creator.external',
+              'base.management.unknownAssignee',
+            ]),
+          }),
+        ])
+        .nullable(),
       due: z.string().nullable(),
     })
   ),

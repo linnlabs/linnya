@@ -1,3 +1,6 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { RecordClaimRevocationTarget } from '@app/schemas';
+import { createRecordClaimInteraction, type RevocationRequest } from '../record-claims/interaction.ts';
 import { recordClaimFailure, recordActivityDue, copyRecordValue, recordNotification, type RecordNotificationFact, type SemanticRecordNotification, invalidRecordQuery, type RecordQueryField, type SemanticValueType, SemanticLayerError } from '@app/schemas/semantic-field-values';
 import type { ProjectAgentEntry } from '../projectReadRuntime.ts';
 import type { SemanticFieldPort } from '../semanticFields.ts';
@@ -16,11 +19,12 @@ import { relationTargets, selectedRows, valueAt } from './semanticRecordSelectio
 export interface SemanticRecordTestRuntimeOptions {
   readonly projectId: string;
   /** 都是当前项目的文档，只有声明容器能力的活动文档能接收新记录。 */
-  readonly documents: readonly { readonly id: string; readonly revision: number; readonly inTrash: boolean; readonly container: boolean; readonly ownsRecordTag?: true }[];
+  readonly documents: readonly { readonly id: string; readonly name?: string; readonly revision: number; readonly inTrash: boolean; readonly container: boolean; readonly ownsRecordTag?: true }[];
   readonly tags?: readonly TestFieldTag[];
   readonly runId?: string;
   /** 仅供测试宿主绑定当前调用，与插件写入参数分开。 */
   readonly caller?: () => SemanticRecordCaller & { readonly toolCallId?: string };
+  readonly assetOriginalNames?: ReadonlyMap<string,string>;
   readonly assetIds?: readonly string[];
   readonly agentIds?: readonly string[];
   /** 测试宿主提供实时目录，以便同一端口反映插件启停。 */
@@ -30,6 +34,8 @@ export interface SemanticRecordTestRuntimeOptions {
 }
 
 interface State {
+  revoked: Set<string>;
+  writtenAt: Map<string,number>;
   rows: Map<string, SemanticRecord>;
   sources: Map<string, ReadonlyMap<string, SemanticRecordCellSource>>;
   versions: Map<string, SemanticRecordWindowVersion>;
@@ -51,7 +57,9 @@ function storedValue(value: SemanticRecordValue | null): SemanticRecordValue | u
 }
 
 interface RecordTestRuntime extends SemanticRecordPort {
+  listProjectAssetOriginalNames(projectId: string, ids: readonly string[]): Readonly<Record<string,string>>;
   listProjectAgents(projectId: string): readonly ProjectAgentEntry[];
+  withUserClaimRevocation<T>(target: RecordClaimRevocationTarget, handler: (event: unknown) => T): Promise<T>;
   fields(tagId: string): SemanticFieldPort;
   duplicateDocument(source: string): { documentId: string; fieldIds: Readonly<Record<string,string>> };
 }
@@ -70,9 +78,11 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
   }
   const receipts = new Map<string, { request: Request; result: SemanticRecordBatchResult }>();
   let state: State = {
+    revoked: new Set(), writtenAt: new Map(),
     rows: new Map(options.records?.map(row => [row.id, structuredClone(row)])), sources: new Map(), versions: new Map(),
   };
 
+  const interaction = createRecordClaimInteraction(new AsyncLocalStorage<RevocationRequest>());
   const listeners = new Set<{ container: string | null; receive(event: SemanticRecordNotification): void }>();
   function notify(facts: RecordNotificationFact[], definitionChanged = false) {
     for (const subscription of listeners) {
@@ -106,7 +116,17 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
   function project(row: SemanticRecord): SemanticRecord {
     return { ...row, values: Object.fromEntries(Object.entries(row.values).filter(([id]) => fields.available(id, row.containerId))) };
   }
-  const schema = { available: fields.available, field(id: string,inferred:SemanticValueType='text'): RecordQueryField {
+  const schema = { available: fields.available,
+    targetActive: (target: SemanticRecordObjectRef,id:string) => targetState(target,id) === 'active',
+    label(target:SemanticRecordObjectRef, display?:string) {
+      if (target.kind === 'document') return documents.get(target.id)?.name ?? null;
+      const row = state.rows.get(target.id);
+      if (row) for (const id of fields.textFields(row.containerId)) {
+        const value = row.values[id];
+        if ((!display || display === id) && typeof value === 'string' && value.length) return value;
+      }
+      return null;
+    }, field(id: string,inferred:SemanticValueType='text'): RecordQueryField {
     const field = fields.property(id);
     if (field) return field;
     // 早期无定义夹具允许直接写字段 ID；仅在这种夹具中从实际存储值识别基础类型。
@@ -155,8 +175,12 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
   function version(store: State, containerId: string): SemanticRecordWindowVersion {
     return { dataRevision: 0, orderRevision: 0, ...store.versions.get(containerId), definitionRevision: fields.revision() };
   }
+  function stampWrite(store: State, container: string) {
+    store.writtenAt.set(container,Math.max(store.writtenAt.get(container) ?? 0,Date.now()));
+  }
   function advance(store: State, containerId: string, key: 'dataRevision' | 'orderRevision'): void {
     const previous = version(store, containerId);
+    stampWrite(store,containerId);
     store.versions.set(containerId, { ...previous, [key]: previous[key] + 1 });
   }
 
@@ -189,10 +213,10 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
   }
 
   function applyCells(store: State, row: SemanticRecord,
-    change: Extract<SemanticRecordChange, { kind: 'create' | 'set' }>): SemanticRecordWriteResult {
+    change: Extract<SemanticRecordChange, { kind: 'create' | 'set' }>, revoke = false): SemanticRecordWriteResult {
     const values = new Map(Object.entries(row.values));
     const sources = new Map(store.sources.get(row.id));
-    let changed = change.kind === 'create';
+    let changed = revoke || change.kind === 'create';
     for (const [fieldId, cell] of Object.entries(change.cells)) {
       if (fieldId === 'claimedByConversationId' || fieldId === 'lastActivityAt') {
         return { kind: 'readonly_system_field', fieldId };
@@ -215,14 +239,21 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       else values.set(fieldId, structuredClone(value));
       sources.set(fieldId, structuredClone(source));
     }
-    const updated = { ...row, values: Object.fromEntries(values), revision: row.revision + Number(changed) };
+    const updated = { ...row, ...(revoke ? { claimedByConversationId: null, lastActivityAt: null } : {}), values: Object.fromEntries(values), revision: row.revision + Number(changed) };
     store.rows.set(row.id, updated);
     store.sources.set(row.id, sources);
     if (changed) advance(store, row.containerId, 'dataRevision');
     return { kind: 'written', receipt: { id: row.id, revision: updated.revision } };
   }
 
-  function apply(store: State, change: SemanticRecordChange): SemanticRecordWriteResult {
+  function revokedFailure(store: State, change: SemanticRecordChange) {
+    const conversation = caller().conversationId;
+    if (change.kind === 'create' || !conversation || !store.revoked.has(JSON.stringify([change.id, conversation]))) return null;
+    const row = record(store, change.id);
+    if (!row || (change.kind === 'claim' && change.expectedRevision === row.revision)) return null;
+    return { kind: 'claim_revoked', id: row.id, currentRevision: row.revision } as const;
+  }
+  function apply(store: State, change: SemanticRecordChange, revoke: boolean): SemanticRecordWriteResult {
     if (change.kind === 'create') {
       if (!activeContainer(change.containerId)) return { kind: 'container_unavailable', containerId: change.containerId };
       if (!change.positionKey.length) return { kind: 'invalid_position' };
@@ -233,6 +264,8 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     const container = row && documents.get(row.containerId);
     if (!row || !container?.container) return { kind: 'record_unavailable', id: change.id };
     if (container.inTrash) return { kind: 'container_unavailable', containerId: row.containerId };
+    const revoked = revokedFailure(store, change);
+    if (revoked) return revoked;
     if (change.kind === 'claim' || change.kind === 'release') {
       if (row.inTrash) return {kind:'record_unavailable', id:row.id};
       const failure = recordClaimFailure(row.id,row.revision,row.claimedByConversationId,caller().conversationId);
@@ -240,10 +273,17 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     }
     if (row.revision !== change.expectedRevision) return { kind: 'revision_conflict', id: row.id, currentRevision: row.revision };
     if (row.inTrash && (change.kind === 'set' || change.kind === 'move')) return { kind: 'record_unavailable', id: row.id };
-    if (change.kind === 'set') return applyCells(store, row, change);
+    if (change.kind === 'set') {
+      if (revoke) {
+        if (!row.claimedByConversationId) return { kind: 'not_claimed', id: row.id, currentRevision: row.revision };
+        store.revoked.add(JSON.stringify([row.id, row.claimedByConversationId]));
+      }
+      return applyCells(store, row, change, revoke);
+    }
     if (change.kind === 'claim' || change.kind === 'release') {
       const owner = change.kind === 'claim' ? caller().conversationId : null;
       if (owner !== row.claimedByConversationId) {
+        if (owner) store.revoked.delete(JSON.stringify([row.id, owner]));
         const revision = row.revision + 1;
         store.rows.set(row.id, {...row, revision, claimedByConversationId:owner, lastActivityAt:owner ? Date.now() : null});
         advance(store,row.containerId,'dataRevision');
@@ -286,23 +326,30 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     return updated;
   }
 
-  function transact({ changes, assertions }: Request): SemanticRecordBatchResult {
+  function transact({ changes, assertions }: Request, revoke = false): SemanticRecordBatchResult {
     if (!changes.length || changes.length > 500) return { kind: 'rejected', changeIndex: null, failure: { kind: 'invalid_batch_size' } };
     const failure = assertionFailure(assertions);
-    if (failure) return { kind: 'rejected', changeIndex: null, failure };
+    if (failure) {
+      for (const [changeIndex, change] of changes.entries()) {
+        const revoked = revokedFailure(state, change);
+        if (revoked) return { kind: 'rejected', changeIndex, failure: revoked };
+      }
+      return { kind: 'rejected', changeIndex: null, failure };
+    }
     // 行、来源和水位都只替换、从不原地改。最后一起发布，前面成功的项才不会从失败批次漏出。
-    const draft = { rows: new Map(state.rows), sources: new Map(state.sources), versions: new Map(state.versions) };
+    const draft = { revoked:new Set(state.revoked), writtenAt:new Map(state.writtenAt), rows: new Map(state.rows), sources: new Map(state.sources), versions: new Map(state.versions) };
     const written: SemanticRecordWriteReceipt[] = [];
     const facts: RecordNotificationFact[] = [];
     for (const [changeIndex, change] of changes.entries()) {
       const before = change.kind === 'create' ? undefined : draft.rows.get(change.id);
       const sources = before && draft.sources.get(before.id);
-      const result = apply(draft, change);
+      const result = apply(draft, change, revoke);
       if (result.kind !== 'written') return { kind: 'rejected', changeIndex, failure: result };
       const saved = draft.rows.get(result.receipt.id);
       const after = saved && touch(draft,saved,Date.now());
       if (after && (before?.revision !== after.revision || before.lastActivityAt !== after.lastActivityAt || before.positionKey !== after.positionKey || !isDeepStrictEqual(sources ?? new Map(), draft.sources.get(after.id) ?? new Map()))) {
         facts.push({projectId, containerId: after.containerId, rowId: change.kind === 'move' || change.kind === 'trash' || change.kind === 'restore' ? null : after.id});
+        stampWrite(draft,after.containerId);
       }
       written.push(result.receipt);
     }
@@ -359,9 +406,23 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       return {documentId,fieldIds:Object.fromEntries(columns)};
     },
     fields: fields.port,
+    listProjectAssetOriginalNames(project,ids) {
+      if (project !== projectId) throw new Error('项目不存在');
+      return Object.fromEntries([...new Set(ids)].flatMap(id => {
+        const name = options.assetOriginalNames?.get(id);
+        return name && assets.has(id) ? [[id,name]] : [];
+      }));
+    },
     listProjectAgents(id) {
       if (id !== projectId) throw new Error('项目不存在');
       return agents().map(({id,displayName,assignable}) => ({id,displayName,assignable}));
+    },
+    readLastWrittenAt(ids, by = 'container') {
+      const owners = by === 'owned_tag' ? new Map(Array.from(ownedTags,([container,tag]) => [String(tag),container])) : null;
+      return Object.fromEntries([...new Set(ids)].flatMap(id => {
+        const container = owners ? owners.get(id) : id;
+        return container && activeContainer(container) ? [[id,state.writtenAt.get(container) ?? null]] : [];
+      }));
     },
     readCaller() {
       const { kind, conversationId, runId, agentId } = caller();
@@ -385,8 +446,8 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     locate(query, index) { return activeContainer(query.containerId) ? queryResult(() => locateRecord(availableRows(state),projectId,schema,query,version(state,query.containerId),index)) : {kind:'invalid_query'}; },
     find(query,search) { if (!activeContainer(query.containerId)) invalidRecordQuery('容器不可用');
       return {indices:findRecords(availableRows(state),schema,query,search),version:version(state,query.containerId)}; },
-    groups(query,id) { if (!activeContainer(query.containerId)) invalidRecordQuery('容器不可用');
-      return {groups:groupRecords(availableRows(state),schema,query,id),version:version(state,query.containerId)}; },
+    groups(query,id,displayField) { if (!activeContainer(query.containerId)) invalidRecordQuery('容器不可用');
+      return {groups:groupRecords(availableRows(state),schema,query,id,displayField),version:version(state,query.containerId)}; },
     readTargets(id, fieldId) {
       const row = record(state, id);
       if (!row) return [];
@@ -402,6 +463,16 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       const row = record(state,id);
       if (!row) return null;
       return structuredClone(state.sources.get(id)?.get(fieldId) ?? null);
+    },
+    withUserClaimRevocation(target, handler) {
+      const event = {};
+      return interaction.dispatch(event, target, new AbortController().signal, async () => handler(event));
+    },
+    revokeClaim(event, { id, expectedRevision, cells }) {
+      if (caller().kind !== 'user' || !interaction.consume(event, { projectId, id, expectedRevision }))
+        return { kind: 'user_interface_required' };
+      const result = transact({ command: 'write', changes: [{ kind: 'set', id, expectedRevision, cells }], assertions: [] }, true);
+      return result.kind === 'written' ? { kind: 'written', receipt: result.receipts[0] } : result.failure;
     },
     write(change, options) {
       const result = execute('write', [change], options);

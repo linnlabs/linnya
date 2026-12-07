@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os';
 import { withPluginRecordActor } from '../orchestration/pluginRecordActor';
 import { createSqliteActionLedger, currentActionActor, withActionActor, readStoredCommandActor } from 'src/domains/action-ledger';
 import { adaptDocumentTypeBackendDatabase } from 'src/app-hosts/linnya/plugin-registry/documentTypeBackendDatabaseAdapter';
@@ -14,7 +15,7 @@ import * as builtin from '../../../plugin-registry/builtin';
 import { setPluginRuntimeStateForTests, clearPluginRuntimeStateForTests } from '../../../plugin-registry/pluginRuntimeState';
 import { BaseTool } from 'src/tools/types';
 import { RunIdSchema, ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
-import { afterEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { defineProjectAgentDirectoryContract, defineRecordClaimContract, defineDocumentRecordTagContract, defineSemanticRecordContract } from '@linnya/plugin-host-contract/backend/__tests__/semanticRecordContract';
 import * as projectReadRuntime from 'src/plugin-sdk/backend/projectReadRuntime';
 import * as databaseRuntime from 'src/electron-main/services/database';
@@ -23,7 +24,6 @@ import { PluginStateService } from 'src/features/plugins/infrastructure/sqlite/p
 import { backendPluginRegistry } from '../../../plugin-registry/registry';
 import { setPluginRuntimeDatabase, clearPluginRuntimeDatabaseForTests } from '../../../plugin-registry/pluginRuntimeState';
 import { DatabaseService } from 'src/electron-main/services/database';
-import { WorkspaceService } from 'src/electron-main/services/workspace/workspace';
 import { createProjectLifecycle } from 'src/domains/projects';
 import {
   registerDocumentTypeBackendHook,
@@ -34,49 +34,8 @@ import {
   createSemanticRecordPort,
   writeSemanticRecordChunks,
 } from 'src/plugin-sdk/backend/semanticRecords';
-import { createHostSemanticLayer } from '../../semantic-schema';
+import { arrange, claimFixture, cleanup } from './recordPortFixture';
 
-const cleanup: (() => void)[] = [];
-afterEach(() => {
-  for (const close of cleanup.splice(0).reverse()) close();
-});
-function arrange(path = ':memory:') {
-  const service = new DatabaseService(path);
-  service.initialize();
-  cleanup.push(() => service.close());
-  const db = service.getDb();
-  const project = createProjectLifecycle(db).create({ name: '样品管理' });
-  const workspace = new WorkspaceService(db);
-  const layer = createHostSemanticLayer(db);
-  const tag = layer.defineTag({ name: '样品' }).id;
-  const fields = createSemanticFieldPort(db, project, tag);
-  const text = fields.create({ name: '品名', valueType: 'text' }).id;
-  const number = fields.create({ name: '价格', valueType: 'number' }).id;
-  const links = fields.create({ name: '参照', valueType: 'object_refs' }).id;
-  const create = (name: string) =>
-    workspace.createNode({ type: 'collection', name, projectId: project }).id;
-  registerDocumentTypeBackendHook({
-    docType: 'collection',
-    displayName: '样品册',
-    readRecordTagIds: () => [tag],
-  });
-  cleanup.push(() => unregisterDocumentTypeBackendHook('collection'));
-  return {
-    port: createSemanticRecordPort(adaptDocumentTypeBackendDatabase(db), project),
-    containerId: create('春季'),
-    otherContainerId: create('秋季'),
-    layer,
-    fields,
-    workspace,
-    tag,
-    text,
-    number,
-    links,
-    project,
-    db,
-    service,
-  };
-}
 defineSemanticRecordContract('磁盘插件宿主的记录端口', arrange);
 
 defineProjectAgentDirectoryContract('磁盘插件宿主的项目目录', () => {
@@ -108,19 +67,6 @@ defineProjectAgentDirectoryContract('磁盘插件宿主的项目目录', () => {
   return { port, containerId, fieldId, projectId: project, list, setEnabled: enabled => plugins.setEnabled(meta.id, enabled) };
 });
 
-function claimFixture(agentId = 'reviewer') {
-  const fixture = arrange();
-  const {db,project} = fixture;
-  const conversation = db.prepare('INSERT INTO conversations(conversation_id,project_id,created_at,last_event_at) VALUES(?,?,1,1)');
-  const run = db.prepare("INSERT INTO runs(id,conversation_id,kind,status,start_ts,agent_spec_id,parent_run_id) VALUES(?,?,'agent','running',1,?,?)");
-  for (const who of ['owner','peer','external']) conversation.run(who,project);
-  run.run('root','owner','coordinator',null);
-  run.run('owner-run','owner',agentId,'root');
-  run.run('peer-run','peer',agentId,null);
-  run.run('external-run','external',null,null);
-  return fixture;
-}
-
 defineRecordClaimContract('Host 记录领取', () => {
   const {port,containerId,text,db} = claimFixture();
   return {port,containerId,text,withCaller(who,toolCallId,operation) {
@@ -131,7 +77,7 @@ defineRecordClaimContract('Host 记录领取', () => {
 });
 
 it('另一连接已持写锁时，领取者仍可读窗口、行值、来源和关系', () => {
-  const dir = mkdtempSync(join(process.cwd(), '.tmp-record-read-'));
+  const dir = mkdtempSync(join(tmpdir(), 'record-read-'));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, 'workspace.sqlite');
   const { db, port, containerId, links } = arrange(path);
@@ -224,8 +170,8 @@ function response(child: ChildProcess) {
     child.once('message', message).once('exit', exit).once('error', error);
   });
 }
-it('八个独立进程按同一版本争写与争领，各十二轮每轮只有一个成功', async () => {
-  const dir = mkdtempSync(join(process.cwd(), '.tmp-record-race-'));
+it('八个独立进程争写、争领、争收回与交付，各十二轮每轮只有一个成功', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'record-race-'));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, 'workspace.sqlite');
   const { port, containerId, text, project } = arrange(path);
@@ -277,6 +223,25 @@ it('八个独立进程按同一版本争写与争领，各十二轮每轮只有�
       expect(await released).toBe('written');
     }
     expect(port.read(id)).toMatchObject({revision:37,claimedByConversationId:null});
+    const owner = { kind: 'run', conversationId: 'inspector', runId: 'inspect', rootRunId: 'inspect', parentRunId: null, toolCallId: null } as const;
+    let revision = 37;
+    for (let round = 0; round < 12; round++) {
+      const claimed = withActionActor(owner, () => port.write({ kind: 'claim', id, expectedRevision: revision }));
+      assert.equal(claimed.kind, 'written');
+      const base = claimed.receipt.revision;
+      const results = await Promise.all(workers.map((child, index) => {
+        const answer = response(child);
+        child.send({ kind: (index + round) % 2 === 0 ? 'revoke' : 'deliver', revision: base });
+        return answer;
+      }));
+      expect(results.filter(kind => kind === 'written')).toHaveLength(1);
+      const revoked = (results.indexOf('written') + round) % 2 === 0;
+      revision = base + (revoked ? 1 : 2);
+      expect(results.filter(kind => kind === 'claim_revoked')).toHaveLength(revoked ? 4 : 0);
+      expect(results.filter(kind => kind === 'revision_conflict')).toHaveLength(revoked ? 3 : 7);
+      expect(port.read(id)).toMatchObject({ revision, claimedByConversationId: null,
+        values: { [text]: revoked ? '收回' : `交付-${base}` } });
+    }
   } finally {
     await Promise.all(
       workers
@@ -394,6 +359,12 @@ it('记录在容器回收、恢复和清空后保有正确的领取、附件、�
   expect(port.readCellSource(id, text)).toEqual(source);
   expect(port.read(discarded.receipt.id)?.inTrash).toBe(true);
   expect(targets()[0].state).toBe('active');
+  const groups = () => port.groups({containerId:otherContainerId},links,text).groups;
+  expect(groups()).toEqual([{key:object,count:1,label:'来源'}]);
+  const movedTo = createProjectLifecycle(db).create({name:'独立项目'});
+  db.prepare('UPDATE workspace_nodes SET project_id=? WHERE id=?').run(movedTo,containerId);
+  expect(groups()).toEqual([{key:{kind:'unavailable'},count:1}]);
+  db.prepare('UPDATE workspace_nodes SET project_id=? WHERE id=?').run(project,containerId);
   workspace.deleteNode(containerId);
   db.prepare('UPDATE workspace_nodes SET deleted_at=NULL WHERE id=?').run(containerId);
   expect(port.count({ containerId }).total).toBe(1);
@@ -414,7 +385,7 @@ it('记录在容器回收、恢复和清空后保有正确的领取、附件、�
 });
 
 it('工作区重新打开后交还原成功和失败回执；容器能力停用时隐藏记录和正反向关系', () => {
-  const dir = mkdtempSync(join(process.cwd(), '.tmp-record-reopen-'));
+  const dir = mkdtempSync(join(tmpdir(), 'record-reopen-'));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, 'workspace.sqlite');
   const { port, containerId, project, service, links } = arrange(path);
@@ -637,6 +608,7 @@ it('只读命令可按当前 Agent 选行，改为申报写入后由实际 Shell
         {fieldId:assignee,kind:'actor_is',actor:{kind:'agent',id:caller.agentId}}]},fieldIds:[],limit:10});
       assert.equal(candidates.kind,'page');
       expect(candidates.rows.map(row => row.id)).toEqual([id]);
+      expect(port.revokeClaim(context, { id, expectedRevision: 1, cells: {} })).toEqual({ kind: 'user_interface_required' });
       if (inspect) {
         expect(context.recordDocumentChange).toBeUndefined();
         expect(() => port.write({kind:'claim',id,expectedRevision:1})).toThrow('未获准写入');
@@ -673,6 +645,7 @@ it('Agent 直接调用已注册工具时，缓存的记录端口也从 Host 上�
     readonly parameters = {type:'object',properties:{}} as const;
     async run() {
       expect(port.readCaller()).toMatchObject({kind:'run',agentId:'reviewer',conversationId:'peer'});
+      expect(port.revokeClaim({}, { id, expectedRevision: 1, cells: {} })).toEqual({ kind: 'user_interface_required' });
       return port.writeBatch([{kind:'claim',id,expectedRevision:1},{kind:'set',id,expectedRevision:2,cells:{[text]:{value:'合格'}}}]).kind;
     }
   }

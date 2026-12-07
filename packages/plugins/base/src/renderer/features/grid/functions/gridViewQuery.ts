@@ -10,7 +10,7 @@ import { resolveFilter } from '../../../../shared/features/rowWindow/filter';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
-  type GridMessageKey,
+  resolveGridText,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
@@ -105,24 +105,10 @@ export function countFilterConditions(filter: BaseView['filter'] | undefined): n
   return total;
 }
 
-export function getComparisonMessageKey(kind: GridConditionKind): GridMessageKey {
-  const map: Readonly<Record<GridConditionKind, GridMessageKey>> = {
-    equals: 'base.grid.filter.op.equals',
-    not_equals: 'base.grid.filter.op.not_equals',
-    contains: 'base.grid.filter.op.contains',
-    not_contains: 'base.grid.filter.op.not_contains',
-    gt: 'base.grid.filter.op.gt',
-    lt: 'base.grid.filter.op.lt',
-    between: 'base.grid.filter.op.between',
-    empty: 'base.grid.filter.op.empty',
-    not_empty: 'base.grid.filter.op.not_empty',
-    checked: 'base.grid.filter.op.checked',
-    any_of: 'base.grid.filter.op.any_of',
-    none_of: 'base.grid.filter.op.none_of',
-    references: 'base.grid.filter.op.references',
-    actor_is: 'base.grid.filter.op.actor_is',
-  };
-  return map[kind];
+export function getComparisonMessageKey(
+  kind: GridConditionKind
+): `base.grid.filter.op.${GridConditionKind}` {
+  return `base.grid.filter.op.${kind}`;
 }
 
 function defaultScalarValue(column: BaseGridColumn): string | number {
@@ -145,6 +131,8 @@ export function createConditionForOperator(
     case 'contains':
     case 'not_contains':
       return { kind, fieldId, value: '' };
+    case 'due':
+      return { kind, fieldId, asOf: Date.now() };
     case 'checked':
       return { kind: 'checked', fieldId, value: true };
     case 'equals':
@@ -222,7 +210,7 @@ export function formatConditionSummary(
   translate: GridTranslateFn = defaultGridMessageTranslate
 ): string {
   const fieldLabel = column?.label ?? condition.fieldId;
-  const opLabel = formatGridMessage(translate, getComparisonMessageKey(condition.kind));
+  const opLabel = resolveGridText(translate, getComparisonMessageKey(condition.kind));
   if (condition.kind === 'empty' || condition.kind === 'not_empty') {
     return `${fieldLabel} ${opLabel}`;
   }

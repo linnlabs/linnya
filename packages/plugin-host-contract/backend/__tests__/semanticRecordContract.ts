@@ -264,6 +264,29 @@ export function defineDocumentRecordTagContract(name: string, arrange: () => {
   manual: string;
   fields(tagId: string): SemanticFieldPort;
 }) {
+  it(`${name}：批量读取容器最后写入，来源单改可见，失败批与重放保留原时刻`, async () => {
+    const {port,first,second,fields} = arrange();
+    const tag = port.readOwnedTagId(first);
+    assert(tag);
+    const field = fields(tag).create({name:'说明',valueType:'text'}).id;
+    const times = () => port.readLastWrittenAt([first,second,'missing',first]);
+    expect(times()).toEqual({[first]:null,[second]:null});
+    const {id,revision} = written(port.write({kind:'create',containerId:first,expectedRevision:0,positionKey:'a0',cells:{[field]:{value:'甲'}}}));
+    const before = times()[first];
+    assert.ok(typeof before === 'number');
+    await new Promise(resolve => setTimeout(resolve,10));
+    const change = {kind:'set',id,expectedRevision:revision,cells:{[field]:{value:'甲',source:generated}}} as const;
+    expect(port.writeBatch([change,{...change,expectedRevision:0}]).kind).toBe('rejected');
+    expect(times()[first]).toBe(before);
+    const intent = {idempotencyKey:'attribution'};
+    expect(written(port.write(change,intent)).revision).toBe(revision);
+    const after = times()[first];
+    expect(after).toBeGreaterThan(before);
+    await new Promise(resolve => setTimeout(resolve,10));
+    written(port.write(change,intent));
+    expect(times()).toEqual({[first]:after,[second]:null});
+    expect(port.readLastWrittenAt([tag],'owned_tag')).toEqual({[tag]:after});
+  });
   it(`${name}：两个新文档各自能立即建第一列，普通容器不取得专属标签`, () => {
     const {port, first, second, manual, fields} = arrange();
     const tag = port.readOwnedTagId(first);
@@ -283,3 +306,5 @@ export { defineDocumentRecordCopyContract } from './documentRecordCopyContract.t
 
 export { defineRecordClaimContract } from './semanticRecordClaimContract.ts';
 export { defineProjectAgentDirectoryContract } from './projectAgentDirectoryContract.ts';
+export { defineProjectAssetNamesContract } from './projectAssetNamesContract.ts';
+export { defineRecordClaimRevocationContract } from './recordClaimRevocationContract.ts';

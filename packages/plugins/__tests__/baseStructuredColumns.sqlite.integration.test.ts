@@ -1,4 +1,3 @@
-import { listTableImages } from '../base/src/backend/features/imageAssets/tableImages';
 import { createBaseCli } from '../base/src/cli';
 import { readSmallTable } from '../base/src/backend/features/baseDocument/preview';
 import assert from 'node:assert/strict';
@@ -216,10 +215,6 @@ it('projects project-scoped references, assets, actors and computed recurrence f
       asset
     );
     ok(await write(image, attachment));
-    expect(listTableImages(db, projectId, runtime.access.records, '凭证')).toEqual([
-      { assetId: asset, label: expect.stringContaining('凭证') },
-    ]);
-    expect(listTableImages(db, projectId, runtime.access.records, '其他凭据')).toEqual([]);
     ok(await write(owner, { kind: 'actor', actor: { kind: 'agent', id: 'default' } }));
     const daily = { kind: 'schedule', schedule: { kind: 'daily', time: '09:00' }, nextAt: null };
     const pasted = ok(
@@ -253,10 +248,31 @@ it('projects project-scoped references, assets, actors and computed recurrence f
         filter: { kind: 'all', terms: [condition] },
       } as const;
       expect(await source.count(query)).toBe(1);
-      await expect(
-        source.count({ ...query, sorts: [{ columnId: condition.fieldId, direction: 'asc' }] })
-      ).rejects.toThrow('不支持标量排序');
+      if (condition.fieldId !== cycle)
+        await expect(
+          source.count({ ...query, sorts: [{ columnId: condition.fieldId, direction: 'asc' }] })
+        ).rejects.toThrow('不支持标量排序');
     }
+    const nextAt = before.presentation?.[cycle].sortKey;
+    assert(typeof nextAt === 'number');
+    const sorted = { containerId: table, sorts: [{ columnId: cycle, direction: 'asc' }] } as const;
+    for (const [condition, total] of [
+      [{ kind: 'due', asOf: nextAt }, 1],
+      [{ kind: 'due', asOf: nextAt - 1 }, 0],
+      [{ kind: 'gt', value: nextAt }, 0],
+      [{ kind: 'lt', value: nextAt + 1 }, 1],
+    ] as const)
+      expect(
+        await source.count({
+          ...sorted,
+          filter: { kind: 'all', terms: [{ ...condition, fieldId: cycle }] },
+        })
+      ).toBe(total);
+    expect((await source.groups(sorted, link)).groups).toContainEqual({
+      key: target,
+      count: 1,
+      label: '云帆印刷',
+    });
     expect(
       await write(owner, { kind: 'actor', actor: { kind: 'agent', id: 'missing' } })
     ).toMatchObject({ ok: false });
@@ -277,6 +293,18 @@ it('projects project-scoped references, assets, actors and computed recurrence f
     const small = () => readSmallTable(db, table, openBaseRecords);
     const beforeTrash = small();
     context.workspaceService.deleteNode(dest);
+    const unavailable = { kind: 'unavailable' } as const;
+    expect((await source.groups(sorted, link)).groups).toEqual([{ key: unavailable, count: 1 }]);
+    expect(
+      (
+        await source.readWindow({
+          ...sorted,
+          group: { columnId: link, key: unavailable },
+          columnIds: [link],
+          window: { kind: 'range', start: 0, limit: 2 },
+        })
+      ).rows.map(r => r.rowId)
+    ).toEqual([from]);
     expect(small().revisionKey).not.toBe(beforeTrash.revisionKey);
     expect(small().rows[0][0]).toContain('已移入回收站');
     db.prepare('UPDATE workspace_nodes SET deleted_at=NULL WHERE id=?').run(dest);

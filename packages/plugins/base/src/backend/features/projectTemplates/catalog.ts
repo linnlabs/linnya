@@ -15,7 +15,7 @@ interface View {
   type: 'grid' | 'gallery' | 'kanban';
   group?: string;
   review?: boolean;
-  checked?: string;
+  due?: string;
 }
 interface Table {
   name: string;
@@ -101,15 +101,14 @@ export const templates: Readonly<Record<'novel' | 'research', readonly Table[]>>
         field('地址', 'url'),
         field('查看周期', 'recurrence'),
         field('上次结果'),
-        field('待复核', 'checkbox'),
       ],
-      views: [grid('信息源'), { name: '待复核的来源', type: 'grid', checked: '待复核' }],
+      views: [grid('信息源'), { name: '待复核的来源', type: 'grid', due: '查看周期' }],
       example: '公开报告',
     },
     {
       name: '资料',
       fields: [field('标题'), relation('关联对象', '研究对象'), field('文档类型'), field('用途')],
-      views: [grid('资料')],
+      views: [grid('资料'), { name: '按研究对象', type: 'grid', group: '关联对象' }],
       example: '调研笔记',
     },
     {

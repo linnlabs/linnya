@@ -1,3 +1,5 @@
+import { useHistoryTime, useLocalization } from '@app/localization';
+import { baseText } from '../localization/messages';
 import { computed, ref, shallowRef, watch } from 'vue';
 import { errorToString } from '@linnya/foundation';
 import type { ProjectOverviewPageHost } from '@plugin/renderer/pluginContribution';
@@ -15,6 +17,8 @@ import {
   type ManagementFilter,
 } from './managementPresentation';
 export function useProjectManagement(props: { projectId: string; host: ProjectOverviewPageHost }) {
+  const { t } = useLocalization();
+  const { historyTime, historyDateTime, scheduledDate } = useHistoryTime();
   const page = shallowRef<ManagementPage>(),
     error = ref(''),
     filter = ref<ManagementFilter>('waiting');
@@ -58,7 +62,26 @@ export function useProjectManagement(props: { projectId: string; host: ProjectOv
     },
     { immediate: true }
   );
-  const tasks = computed(() => page.value?.tasks.filter(t => matchesFilter(t, filter.value)) ?? []);
+  const tasks = computed(() => {
+    const dates = new Map<string, string>();
+    return (
+      page.value?.tasks
+        .filter(task => matchesFilter(task, filter.value))
+        .map(task => {
+          const due = task.due;
+          // 截止列是日历日期，用本地零点解析，避免西时区把同一日期显示成前一天。
+          if (due && !dates.has(due)) dates.set(due, scheduledDate(`${due}T00:00:00`));
+          return {
+            ...task,
+            assignee:
+              task.assignee && typeof task.assignee === 'object'
+                ? t(baseText(task.assignee.label))
+                : task.assignee,
+            due: due ? dates.get(due) : null,
+          };
+        }) ?? []
+    );
+  });
   const counts = computed(() => filterCounts(page.value?.tasks ?? []));
   // 分段标签只回传字符串，按已知筛选项收窄后再写入。
   function setFilter(value: string) {
@@ -77,5 +100,5 @@ export function useProjectManagement(props: { projectId: string; host: ProjectOv
       error.value = errorToString(e);
     }
   }
-  return { page, error, filter, setFilter, counts, tasks, open };
+  return { page, error, filter, setFilter, counts, tasks, open, historyTime, historyDateTime };
 }

@@ -6,6 +6,8 @@ import { z } from 'zod';
 import type { SemanticRecordValue } from '@plugin/backend/semanticRecords';
 import { createBackendPluginRendererEvent } from 'src/plugin-sdk/backend/pluginIpcRuntime';
 import { createHostSemanticLayer } from 'src/app-hosts/linnya/application/semantic-schema';
+import { dispatchRecordClaimRevocation } from 'src/app-hosts/linnya/application/semantic-records/orchestration/recordClaimRevocationEvent';
+import { latestPageReviews } from '../base/src/backend/features/tasks/reviews';
 import { withActionActor } from 'src/domains/action-ledger';
 import { baseWorkspace } from './fixtures/baseProject';
 import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
@@ -116,7 +118,22 @@ async function tasks() {
     signal: new AbortController().signal,
   });
   const ui = (request: unknown) => handleTaskRequest(db, rowsFor, event, request);
-  return { ...p, table, rowsFor, records, roles, seed, cli, ui, todo, doing, review, done, layout };
+  return {
+    ...p,
+    event,
+    table,
+    rowsFor,
+    records,
+    roles,
+    seed,
+    cli,
+    ui,
+    todo,
+    doing,
+    review,
+    done,
+    layout,
+  };
 }
 
 it('checks a real task against prerequisites, deliverable occupancy and conversation ownership without stealing an inactive claim', async ({
@@ -476,11 +493,32 @@ it('matches a named assignee using the registered agent of the current run', asy
     window: { kind: 'range', start: 0, limit: 1 },
   });
   const { createTaskPort } = await import('../base/src/renderer/features/rowWindowTransport/tasks');
-  const gridTasks = createTaskPort(200);
+  const gridTasks = createTaskPort(200, { projectId: p.projectId, statusId: p.roles.status });
   gridTasks.accept(page);
   expect(
     gridTasks.port.getRowState({ rowId: row, version: page.rows[0].version, cells: {} })
   ).toMatchObject({ claimantLabel: name, claimedByOther: true });
+  const edit = {
+    containerId: p.table,
+    rowId: row,
+    columnId: p.roles.status,
+    expectedVersion: page.rows[0].version,
+    value: p.done,
+  };
+  expect(gridTasks.revocationProject(edit)).toBe(p.projectId);
+  expect(
+    await p.cli(['task', 'release', p.table, row, String(edit.expectedVersion), 'pause'], 'owner')
+  ).toMatchObject({ ok: true });
+  const released = await p.rowsFor(p.db, p.projectId, true).source.readWindow({
+    containerId: p.table,
+    sorts: [],
+    columnIds: [],
+    window: { kind: 'range', start: 0, limit: 1 },
+  });
+  gridTasks.accept(released);
+  expect(
+    gridTasks.revocationProject({ ...edit, expectedVersion: released.rows[0].version })
+  ).toBeUndefined();
 });
 
 it('summarizes active project tables and uses the task inbox for its badge', async ({
@@ -631,7 +669,7 @@ it('keeps ownership and status together when a person reclaims or edits a task',
   expect(p.records.write({ kind: 'release', id: rowId, expectedRevision: 3 })).toMatchObject({
     kind: 'caller_unavailable',
   });
-  expect(p.ui(request)).toMatchObject({ ok: false, code: 'reclaim_unavailable' });
+  expect(p.ui(request)).toMatchObject({ ok: false, code: 'user_interface_required' });
   const source = p.rowsFor(p.db, p.projectId, true).source;
   const edit = {
     containerId: p.table,
@@ -642,7 +680,7 @@ it('keeps ownership and status together when a person reclaims or edits a task',
   };
   expect(await source.writeCell(edit)).toMatchObject({
     ok: false,
-    message: expect.stringContaining('领取对话'),
+    message: 'user_interface_required',
   });
   expect(p.records.read(rowId)).toMatchObject({
     revision: 3,
@@ -661,12 +699,59 @@ it('keeps ownership and status together when a person reclaims or edits a task',
         ...(action === 'return' ? ['再核对'] : []),
       ])
     ).toMatchObject({ code: 'user_interface_required' });
+  const click = <T>(id: string, expectedRevision: number, apply: () => T) =>
+    withActionActor({ kind: 'user' }, () =>
+      dispatchRecordClaimRevocation(
+        p.event,
+        { projectId: p.projectId, id, expectedRevision },
+        new AbortController().signal,
+        async () => apply()
+      )
+    );
+  expect(await click(rowId, 3, () => p.ui({ ...request, note: '重排任务优先级' }))).toMatchObject({
+    ok: true,
+    result: { version: 4 },
+  });
+  expect(p.records.read(rowId)).toMatchObject({
+    revision: 4,
+    claimedByConversationId: null,
+    values: { [p.roles.status]: p.todo },
+  });
+  expect(latestPageReviews(p.db, p.table, [rowId]).get(rowId)?.note).toBe('重排任务优先级');
+  expect(await p.cli(['task', 'submit', p.table, rowId, '3', 'deliver', '提交结果'])).toMatchObject(
+    {
+      code: 'claim_revoked',
+    }
+  );
+  expect(await p.cli(['task', 'claim', p.table, rowId, '4', 'accept-again'])).toMatchObject({
+    ok: true,
+    result: { version: 6 },
+  });
+  expect(
+    await p.cli(['task', 'submit', p.table, rowId, '6', 'new-delivery', '重新领取后交付'])
+  ).toMatchObject({ ok: true });
+  const other = p.seed({ [p.roles.status]: p.todo });
+  expect(await p.cli(['task', 'claim', p.table, other, '1', 'take-other'])).toMatchObject({
+    ok: true,
+  });
+  const editOther = () =>
+    p.rowsFor(p.db, p.projectId, true, p.event).source.writeCell({ ...edit, rowId: other });
+  expect(await click(rowId, 3, editOther)).toMatchObject({ ok: false });
+  expect(await click(other, 3, editOther)).toMatchObject({ ok: true, result: { version: 4 } });
+  expect(p.records.read(other)).toMatchObject({
+    claimedByConversationId: null,
+    values: { [p.roles.status]: p.done },
+  });
+  expect(latestPageReviews(p.db, p.table, [other]).get(other)).toMatchObject({
+    action: 'reclaim',
+    version: 4,
+  });
   const manual = p.seed({ [p.roles.status]: p.doing });
-  expect(p.ui({ ...request, rowId: manual, revision: 1 })).toMatchObject({
+  expect(p.ui({ ...request, rowId: manual, revision: 1, key: 'manual' })).toMatchObject({
     ok: true,
     result: { version: 2 },
   });
-  expect(p.ui({ ...request, rowId: manual, revision: 1 })).toMatchObject({
+  expect(p.ui({ ...request, rowId: manual, revision: 1, key: 'manual' })).toMatchObject({
     ok: true,
     result: { version: 2 },
   });
@@ -675,4 +760,49 @@ it('keeps ownership and status together when a person reclaims or edits a task',
     p.ui({ ...request, action: 'return', rowId: pending, revision: 1, note: '  ' })
   ).toMatchObject({ code: 'note_required' });
   expect(p.records.read(pending)?.revision).toBe(1);
+});
+
+it('shows project assignees by name and keeps the record write time when a table is renamed', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const directory = await import('@plugin/backend/projectReadRuntime');
+  const agents = vi
+    .spyOn(directory, 'listProjectAgents')
+    .mockReturnValue([{ id: 'default', displayName: '研究助理', assignable: false }]);
+  onTestFinished(() => agents.mockRestore());
+  const { readManagementTables, readManagementWindow } = await import(
+    '../base/src/backend/features/projectManagement/taskWindow'
+  );
+  const window = () => readManagementWindow(p.db, p.projectId, p.records, 'all', 0, 20).rows;
+  const written = () =>
+    readManagementTables(p.db, p.projectId, p.records).find(t => t.id === p.table)?.updated;
+  expect(written()).toBeNull();
+  const human = p.seed({
+    [p.roles.assignee]: { kind: 'actor', actor: { kind: 'user', id: 'local' } },
+    [p.roles.due]: '2027-01-03',
+  });
+  const agent = p.seed({
+    [p.roles.assignee]: { kind: 'actor', actor: { kind: 'agent', id: 'default' } },
+  });
+  expect(window()).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        rowId: human,
+        assignee: { label: 'base.creator.user' },
+        due: '2027-01-03',
+      }),
+      expect.objectContaining({ rowId: agent, assignee: '研究助理' }),
+    ])
+  );
+  expect(agents).toHaveBeenCalledExactlyOnceWith(p.projectId);
+  const at = written();
+  expect(at).toEqual(expect.any(Number));
+  p.context.workspaceService.renameNode(p.table, '修改表名.base');
+  expect(written()).toBe(at);
+  agents.mockReturnValue([]);
+  expect(window().find(row => row.rowId === agent)?.assignee).toEqual({
+    label: 'base.management.unknownAssignee',
+  });
 });

@@ -17,9 +17,24 @@ const port = createSqliteRecordPort(db, project, createSqliteSemanticLayer(db, d
 });
 process.on('message', (revision: unknown) => {
   if (typeof revision !== 'number') {
-    const request = z.object({kind:z.enum(['claim','release']),revision:z.number().int()}).parse(revision);
+    const request = z.object({kind:z.enum(['claim','release','revoke','deliver']),revision:z.number().int()}).parse(revision);
+    const { kind, revision: expectedRevision } = request;
+    if (kind === 'revoke') {
+      const result = withActionActor({ kind: 'user' }, () => port.revokeClaim({ id, expectedRevision, cells: { [field]: { value: '收回' } } }));
+      process.send?.(result.kind);
+      return;
+    }
+    if (kind === 'deliver') {
+      const result = withActionActor({ kind: 'run', runId: 'inspect', rootRunId: 'inspect', parentRunId: null,
+        conversationId: 'inspector', toolCallId: 'deliver' }, () => port.writeBatch([
+        { kind: 'set', id, expectedRevision, cells: { [field]: { value: `交付-${expectedRevision}` } } },
+        { kind: 'release', id, expectedRevision: expectedRevision + 1 },
+      ]));
+      process.send?.(result.kind === 'written' ? result.kind : result.failure.kind);
+      return;
+    }
     const result = withActionActor({kind:'run',runId:`r-${process.pid}`,rootRunId:`r-${process.pid}`,parentRunId:null,
-      conversationId:`dialog-${process.pid}`,toolCallId:null}, () => port.write({kind:request.kind,id,expectedRevision:request.revision}));
+      conversationId:`dialog-${process.pid}`,toolCallId:null}, () => port.write({kind,id,expectedRevision}));
     process.send?.(result.kind);
     return;
   }

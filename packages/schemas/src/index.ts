@@ -232,3 +232,4 @@ export { refIdFromDigest, normalizeRef, stripRefPrefix, isValidRef, BLOCK_REF_PR
 export { KnowledgeIndexJobStatusSchema, type KnowledgeIndexJobStatus } from './knowledge-base';
 export * from './project-trash';
 export * from './plugin-generation-confirmation';
+export * from './record-claim-revocation';

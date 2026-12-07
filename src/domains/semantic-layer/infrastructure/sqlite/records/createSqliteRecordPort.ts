@@ -1,3 +1,4 @@
+import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import { callingConversation, createRecordActivity } from './recordActivity';
 import { recordPendingPurge } from './purgeRecords';
 import { setRecordTrashState } from './recordTrash';
@@ -9,6 +10,7 @@ import type { SemanticRecordCellSource } from '@linnya/plugin-host-contract/back
 import type Database from 'better-sqlite3';
 import { recordActivityDue, recordClaimFailure, SemanticLayerError, SemanticTargetSchema } from '@app/schemas/semantic-field-values';
 import type {
+  SemanticRecordClaimRevocation,
   SemanticRecordAssertion,
   SemanticRecordChange,
   SemanticRecordPort,
@@ -28,7 +30,7 @@ export function createSqliteRecordPort(
   project: string,
   layer: SqliteSemanticLayer,
   access: RecordContainerAccess & { tagIds(containerId: string): readonly string[] }
-): SemanticRecordPort {
+): Omit<SemanticRecordPort, 'revokeClaim'> & { revokeClaim(change: SemanticRecordClaimRevocation): SemanticRecordWriteResult } {
   const activity = createRecordActivity(db);
   const rows = createSqliteRecordCollection(db, project, access);
   const lookup = db.prepare<
@@ -75,7 +77,7 @@ export function createSqliteRecordPort(
       : null;
   }
   function cells(
-    change: Extract<SemanticRecordChange, { kind: 'create' | 'set' }>
+    change: Extract<SemanticRecordChange, { kind: 'create' | 'set' }>, revoke = false,
   ): SemanticRecordWriteResult {
     const sources = new Map<string, SemanticRecordCellSource>();
     const caller = recordCaller(currentActionActor());
@@ -91,15 +93,8 @@ export function createSqliteRecordPort(
       Object.entries(change.cells).map(([field, cell]) => [field, cell.value])
     );
     function save(id: string, initialTags?: readonly string[]) {
-      const { revision } = layer.writeRecordValues(
-        {
-          ref: { kind: 'record', id },
-          projectId: project,
-          expectedRevision: change.expectedRevision,
-        },
-        patch,
-        initialTags
-      );
+      const write = { ref: { kind: 'record', id } as const, projectId: project, expectedRevision: change.expectedRevision };
+      const { revision } = revoke ? layer.revokeRecordClaim(write, patch) : layer.writeRecordValues(write, patch, initialTags);
       for (const [field, source] of sources) storeCellSource(db,id,field,source);
       return { id, revision };
     }
@@ -126,7 +121,13 @@ export function createSqliteRecordPort(
       return { kind: 'invalid_cell', fieldId };
     }
   }
-  function apply(change: SemanticRecordChange): SemanticRecordWriteResult {
+  function revokedFailure(change: SemanticRecordChange) {
+    if (change.kind === 'create' || !activity.revoked(change.id, callingConversation())) return null;
+    const row = lookup.get(change.id);
+    if (!row || !active(row.containerId) || (change.kind === 'claim' && row.revision === change.expectedRevision)) return null;
+    return { kind: 'claim_revoked', id: change.id, currentRevision: row.revision } as const;
+  }
+  function apply(change: SemanticRecordChange, revoke = false): SemanticRecordWriteResult {
     if (change.kind === 'create' || change.kind === 'move') {
       if (!change.positionKey) return { kind: 'invalid_position' };
     }
@@ -142,6 +143,8 @@ export function createSqliteRecordPort(
     if (doc.deletedAt !== null)
       return { kind: 'container_unavailable', containerId: row.containerId };
     if (change.kind === 'restore' && recordPendingPurge(db,id)) return {kind:'record_unavailable',id};
+    const revoked = revokedFailure(change);
+    if (revoked) return revoked;
     if (change.kind === 'claim' || change.kind === 'release') {
       if (row.deleted_at !== null) return {kind:'record_unavailable',id};
       const failure = recordClaimFailure(id,row.revision,row.claimedByConversationId,callingConversation());
@@ -152,6 +155,7 @@ export function createSqliteRecordPort(
     const inTrash = row.deleted_at !== null;
     if (inTrash && (change.kind === 'set' || change.kind === 'move'))
       return { kind: 'record_unavailable', id };
+    if (revoke && !row.claimedByConversationId) return { kind: 'not_claimed', id, currentRevision: row.revision };
     // 写批已持锁；后续业务拒绝会随保存点一起撤销本次续时。释放本身会清空活动列。
     const at = Date.now();
     if (change.kind !== 'release' && change.kind !== 'trash' &&
@@ -161,7 +165,7 @@ export function createSqliteRecordPort(
       const {revision} = layer.setRecordClaim({ref,projectId:project,expectedRevision:row.revision},change.kind === 'claim');
       return {kind:'written',receipt:{id,revision}};
     }
-    if (change.kind === 'set') return cells(change);
+    if (change.kind === 'set') return cells(change, revoke);
     if (change.kind === 'move') {
       const receipt = rows.move(id,row.revision,change.positionKey);
       if (change.positionKey !== row.positionKey) layer.recordLifecycleAction(project,id,'move',row.revision,row.revision);
@@ -175,6 +179,7 @@ export function createSqliteRecordPort(
   }
   return {
     readCaller: layer.readRecordCaller,
+    readLastWrittenAt: rows.readLastWrittenAt,
     readOwnedTagId: container => active(container) ? readDocumentRecordTag(db, container) : null,
     subscribe: (container, receive) => subscribeToRecordChanges(db, {project, container, receive, acceptsRecords:access.acceptsRecords}),
     find: rows.find,
@@ -182,7 +187,8 @@ export function createSqliteRecordPort(
     count: rows.count,
     locate: rows.locate,
     readWindow: rows.readWindow,
-    ...createRecordBatchWriter(db, project, actual, apply),
+    ...createRecordBatchWriter(db, project, actual, apply, revokedFailure),
+    revokeClaim: createWorkspaceWriteTransaction(db, (change: SemanticRecordClaimRevocation) => apply({ ...change, kind: 'set' }, true)),
     // 行身份、可见性和值来自同一读快照，浏览不参与活动时间的写事务。
     read: db.transaction((id: string) => {
       const row = lookup.get(id);

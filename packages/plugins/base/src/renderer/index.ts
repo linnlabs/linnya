@@ -1,3 +1,4 @@
+import csvStyles from './features/csv/csvTransfer.css?url';
 import managementStyles from './features/projectManagement/management.css?url';
 import { managementContribution } from './features/projectManagement/contribution';
 import { registerMessageCatalogs } from '@app/localization';
@@ -26,6 +27,7 @@ export const rendererPlugin: RendererPluginContribution = {
   projectOverviewPage: managementContribution,
   stylesheets: [
     managementStyles,
+    csvStyles,
     baseTableStyles,
     baseGridStyles,
     detailStyles,

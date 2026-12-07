@@ -25,7 +25,8 @@ export function createRecordBatchWriter(
   db: Database.Database,
   project: string,
   actual: (assertion: SemanticRecordAssertion) => number | null,
-  apply: (change: SemanticRecordChange) => SemanticRecordWriteResult
+  apply: (change: SemanticRecordChange) => SemanticRecordWriteResult,
+  revokedFailure: (change: SemanticRecordChange) => Extract<SemanticRecordWriteResult, { kind: 'claim_revoked' }> | null,
 ): Pick<SemanticRecordPort, 'write' | 'writeBatch'> {
   const run = createWorkspaceWriteTransaction(
     db,
@@ -40,12 +41,18 @@ export function createRecordBatchWriter(
         if (
           value !==
           (assertion.kind === 'query_count' ? assertion.expectedCount : assertion.expectedRevision)
-        )
+        ) {
+          // 提交常附带同一行的版本断言；被收回的对话需要知道应停止提交。
+          for (const [changeIndex, change] of changes.entries()) {
+            const failure = revokedFailure(change);
+            if (failure) return { kind: 'rejected', changeIndex, failure };
+          }
           return {
             kind: 'rejected',
             changeIndex: null,
             failure: { kind: 'assertion_failed', assertionIndex, actual: value },
           };
+        }
       }
       const receipts = [];
       for (const [changeIndex, change] of changes.entries()) {

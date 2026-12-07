@@ -8,6 +8,78 @@ import type {
 import type { SemanticRecordContractFixture } from './semanticRecordContract.ts';
 
 export function defineRecordQueryScenarios(arrange: () => SemanticRecordContractFixture) {
+  it('按周期已存的下次时刻筛选与排序，到期含截止点，翻页沿用同一时刻', () => {
+    const { fields, port, containerId } = arrange();
+    const fieldId = fields.create({name:'复查周期',valueType:'schedule'}).id;
+    const add = (positionKey:string, days:number|null) => {
+      const date = new Date(Date.now() + (days ?? 0)*86_400_000).toISOString().slice(0,10);
+      const result = port.write({kind:'create',containerId,expectedRevision:0,positionKey,cells:{[fieldId]:{
+        value:{kind:'schedule',schedule:days === null ? null : {kind:'once',date,time:'12:00'},nextAt:null}}}});
+      assert.equal(result.kind,'written');
+      return result.receipt.id;
+    };
+    const missing = add('a0',null), later = add('a1',8), first = add('a2',7);
+    const stored = port.read(first)?.values[fieldId];
+    assert.ok(stored && typeof stored === 'object' && 'kind' in stored && stored.kind === 'schedule' && stored.nextAt !== null);
+    const cutoff = stored.nextAt;
+    const query = {containerId,sort:{kind:'field',fieldId,direction:'asc'}} as const;
+    const due = {kind:'due',fieldId,asOf:cutoff} as const;
+    const ids = (q: SemanticRecordQuery) => {
+      const page = port.readWindow({query:q,fieldIds:[],limit:3});
+      assert.equal(page.kind,'page');
+      return page.rows.map(row => row.id);
+    };
+    expect(ids(query)).toEqual([first,later,missing]);
+    expect(ids({...query,sort:{...query.sort,direction:'desc'}})).toEqual([later,first,missing]);
+    expect(ids({...query,where:[{kind:'gt',fieldId,value:cutoff}]})).toEqual([later]);
+    expect(ids({...query,where:[{kind:'lt',fieldId,value:cutoff}]})).toEqual([]);
+    const selected = {...query,where:[due]};
+    expect(ids(selected)).toEqual([first]);
+    expect(port.count(selected).total).toBe(1);
+    const location = port.locate(selected,0);
+    assert.ok(location.kind === 'located' && location.cursor);
+    expect(port.readWindow({query:{...query,where:[{...due,asOf:cutoff-1}]},fieldIds:[],limit:1,
+      start:{kind:'at',cursor:location.cursor}})).toEqual({kind:'repaginate'});
+  });
+  it('按关系目标身份归组，同名目标独立，多个不可用目标在同一来源只计一次', () => {
+    const {port,fields,containerId,otherContainerId,text,links} = arrange();
+    const display = fields.create({name:'标注',valueType:'text'}).id;
+    const add = (container:string,positionKey:string,values:Record<string,SemanticRecordValue>) => {
+      const result = port.write({kind:'create',containerId:container,expectedRevision:0,positionKey,
+        cells:Object.fromEntries(Object.entries(values).map(([id,value]) => [id,{value}]))});
+      assert.equal(result.kind,'written'); return result.receipt.id;
+    };
+    const targets = ['甲','乙','丙'].map((value,i) => ({kind:'record' as const,
+      id:add(otherContainerId,`a${i}`,{[text]:'同名',[display]:value})}));
+    const [one,two,three] = targets;
+    const first = add(containerId,'a0',{[links]:{kind:'relation',targets}});
+    add(containerId,'a1',{[links]:{kind:'relation',targets:[one]}});
+    add(containerId,'a2',{});
+    const query = {containerId,sort:{kind:'manual'}} as const;
+    const groups = (field?:string) => port.groups(query,links,field).groups;
+    expect(groups().filter(g => g.label === '同名')).toHaveLength(3);
+    expect(groups(display)).toContainEqual({key:two,count:1,label:'乙'});
+    for (const target of [two,three]) expect(port.write({kind:'trash',id:target.id,expectedRevision:1}).kind).toBe('written');
+    const unavailable = {kind:'unavailable'} as const;
+    expect(groups(display)).toEqual(expect.arrayContaining([{key:one,count:2,label:'甲'},{key:null,count:1},{key:unavailable,count:1}]));
+    expect(groups(display)).toHaveLength(3);
+    for (const {key,count} of groups()) {
+      const selected = {...query,group:{fieldId:links,key}};
+      expect(port.count(selected).total).toBe(count);
+      const page = port.readWindow({query:selected,limit:10,fieldIds:[]});
+      assert.equal(page.kind,'page'); expect(page.rows).toHaveLength(count);
+    }
+    expect(port.locate({...query,group:{fieldId:links,key:unavailable}},0)).toMatchObject({cursor:{key:first}});
+    expect(port.count({...query,group:{fieldId:links,key:two}}).total).toBe(0);
+    expect(port.write({kind:'restore',id:two.id,expectedRevision:2}).kind).toBe('written');
+    expect(groups(display)).toContainEqual({key:two,count:1,label:'乙'});
+    const selected = {...query,group:{fieldId:links,key:unavailable}};
+    const prior = port.locate(selected,0);
+    assert.ok(prior.kind === 'located' && prior.cursor);
+    // 锚点仍在首行，但另一容器的目标回收后第二行也入组，应重新分页。
+    expect(port.write({kind:'trash',id:one.id,expectedRevision:1}).kind).toBe('written');
+    expect(port.readWindow({query:selected,limit:2,fieldIds:[],start:{kind:'after',cursor:prior.cursor}})).toEqual({kind:'repaginate'});
+  });
   function catalog() {
     const { fields, port, containerId, otherContainerId, text, number, links } = arrange();
     const day = fields.create({ name: '交付日', valueType: 'date' }).id;

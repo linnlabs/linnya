@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { readUserUploadNames } from '../event-asset-links/readUserUploadNames';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -184,6 +185,8 @@ describe('SQLiteEventStore conversation event asset links', () => {
         source: 'user_input',
       },
     ]);
+    expect(readUserUploadNames(db,'project-assets',[second.resourceId])).toEqual([{assetId:second.resourceId,name:second.fileName}]);
+    expect(readUserUploadNames(db,'other-project',[second.resourceId])).toEqual([]);
     expect(db.prepare(`
       SELECT project_id, asset_id, role, origin
       FROM project_asset_links ORDER BY asset_id

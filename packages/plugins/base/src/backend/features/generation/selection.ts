@@ -1,3 +1,4 @@
+import { atQueryTime } from '../../../shared/features/rowWindow/filter';
 import type {
   SemanticRecord,
   SemanticRecordPort,
@@ -27,7 +28,7 @@ function inspect(db: PluginSqliteDatabasePort, project: string, target: Target) 
     layout,
     target.containerId,
     view?.order.sorts ?? [],
-    view?.filter
+    atQueryTime(view?.filter)
   );
   const settings = config.settings;
   const fields = [

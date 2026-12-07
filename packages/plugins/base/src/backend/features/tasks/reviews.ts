@@ -40,6 +40,19 @@ export function latestPageReviews(
     })
   );
 }
+export function saveReview(
+  db: PluginSqliteDatabasePort,
+  table: string,
+  rowId: string,
+  version: number,
+  action: string,
+  note: string,
+  key: string
+) {
+  db.prepare(
+    'INSERT INTO base_task_reviews(table_id,row_id,version,action,note,intent) VALUES(?,?,?,?,?,?)'
+  ).run(table, rowId, version, action, note, key);
+}
 export function priorReview(db: PluginSqliteDatabasePort, table: string, key: string) {
   const raw = db
     .prepare(

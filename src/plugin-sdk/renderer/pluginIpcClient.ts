@@ -49,6 +49,13 @@ export function invokeRendererPluginGeneration(pluginId: string, channel: string
   return invokeWithResult(() => window.electronAPI.invokePluginGeneration(pluginId, channel, payload), pluginId, channel);
 }
 
+export function invokeRendererPluginClaimRevocation<T>(pluginId: string, channel: string,
+  target: import('@app/schemas').RecordClaimRevocationTarget, payload: unknown): Promise<RendererPluginIpcResult<T>>;
+export function invokeRendererPluginClaimRevocation(pluginId: string, channel: string,
+  target: import('@app/schemas').RecordClaimRevocationTarget, payload: unknown): Promise<RendererPluginIpcResult<unknown>> {
+  return invokeWithResult(() => window.electronAPI.invokePluginClaimRevocation(pluginId, channel, target, payload), pluginId, channel);
+}
+
 async function invokeWithResult(call: () => Promise<unknown>, pluginId: string, channel: string): Promise<RendererPluginIpcResult<unknown>> {
   try {
     const result = await call();

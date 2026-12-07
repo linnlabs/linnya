@@ -27,7 +27,7 @@ function createIpcRendererMock() {
 describe('buildPluginsPreloadApi', () => {
   it('filters plugin push envelopes by plugin id and channel', () => {
     const mock = createIpcRendererMock();
-    const api = buildPluginsPreloadApi(mock.ipcRenderer);
+    const api = buildPluginsPreloadApi(mock.ipcRenderer, () => false);
     const callback = vi.fn();
 
     const unsubscribe = api['plugin:onPush']('sheet', 'sheet-ops-appended', callback);

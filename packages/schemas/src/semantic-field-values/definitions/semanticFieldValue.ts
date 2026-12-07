@@ -55,6 +55,7 @@ export type SemanticLayerErrorCode =
   | 'invalid_value'
   | 'invalid_definition'
   | 'invalid_query'
+  | 'claim_revoked'
   | 'revision_conflict'
   | 'object_not_found'
   | 'outside_project'

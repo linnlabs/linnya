@@ -170,6 +170,7 @@ declare global {
       invoke: (channel: string, data?: unknown) => Promise<unknown> | undefined;
       on: (channel: string, callback: (payload: unknown) => void) => (() => void) | undefined;
       installGenerationConfirmation: (present: (prompt: import('@app/schemas').GenerationPrompt, confirmUserAction: () => boolean) => Promise<import('@app/schemas').GenerationDecision['answer']>) => void;
+      invokePluginClaimRevocation: (pluginId: string, channel: string, target: import('@app/schemas').RecordClaimRevocationTarget, payload: unknown) => Promise<unknown>;
       invokePluginGeneration: (pluginId: string, channel: string, payload: unknown) => Promise<unknown>;
       'plugin:invoke': (pluginId: string, channel: string, payload: unknown) => Promise<unknown>;
       'plugin:onPush': (

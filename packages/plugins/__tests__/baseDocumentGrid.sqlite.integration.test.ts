@@ -3,6 +3,7 @@ import { createApp, nextTick } from 'vue';
 import { createPinia } from 'pinia';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import type { BackendPluginIpcHandler } from '@plugin/backend/pluginIpcRuntime';
+import * as models from '@plugin/renderer/modelConfiguration';
 import * as workspace from '@plugin/renderer/workspaceRuntime';
 import { baseProject } from './fixtures/baseProject';
 import { editLayout } from '../base/src/backend/features/baseDocument/editLayout';
@@ -13,6 +14,11 @@ import BaseDocumentPage from '../base/src/renderer/features/baseDocument/BaseDoc
 const handlers = new Map<string, BackendPluginIpcHandler>();
 // 只替换跨进程传输。SDK 必须检查后端原样返回的响应，才能发现真机无法打开文档的问题。
 beforeEach(() => {
+  vi.spyOn(models, 'readGenerationAvailability').mockResolvedValue({
+    text: { available: true },
+    image: { available: true },
+  });
+  vi.spyOn(models, 'subscribeModelConfigurationChanges').mockReturnValue(() => {});
   vi.stubGlobal('CSS', { escape: (id: string) => encodeURIComponent(id) });
   vi.stubGlobal('electronAPI', {
     'plugin:invoke': async (_plugin: string, channel: string, request: unknown) => {

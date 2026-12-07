@@ -181,7 +181,12 @@ export interface BaseRowWindowSource {
     query: BaseRowQuery,
     columnId: string
   ): Promise<{
-    readonly groups: readonly { readonly key: SemanticRecordGroupKey; readonly count: number }[];
+    readonly groups: readonly {
+      readonly key: SemanticRecordGroupKey;
+      readonly count: number;
+      /** 关系组以目标身份查询，标题按宿主当前可见性单独投影。 */
+      readonly label?: string | null;
+    }[];
     readonly version: SemanticRecordWindowVersion;
   }>;
   /** 返回当前视图（或组）中的行号，续页从最后命中行号加一开始，水位变更须从头查。 */

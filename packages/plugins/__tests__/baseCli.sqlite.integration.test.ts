@@ -1,3 +1,9 @@
+import { setTimeout as nextTurn } from 'node:timers/promises';
+import {
+  listWorkspaceDocumentIds,
+  readWorkspaceDocumentIdentity,
+} from '@plugin/backend/workspaceDocumentProjection';
+import { initializeTemplate } from '../base/src/backend/features/projectTemplates/initialize';
 import { rowSchema } from '../base/src/shared/features/rowWindow/messages';
 import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -696,14 +702,12 @@ it('reads all three gallery cover choices and restores automatic selection witho
   const p = await attachProjectCli(await baseWorkspace());
   try {
     const table = p.tableId;
-    const { columnId } = z
-      .object({ columnId: z.string() })
-      .parse(
-        await p.command(['structure', 'column-add', table, '0', '--file', p.locator], {
-          name: '样品图',
-          type: 'image',
-        })
-      );
+    const { columnId } = z.object({ columnId: z.string() }).parse(
+      await p.command(['structure', 'column-add', table, '0', '--file', p.locator], {
+        name: '样品图',
+        type: 'image',
+      })
+    );
     const columns = [{ columnId }];
     const read = () => p.command(['read', 'view', table, 'gallery']);
     await p.command(['structure', 'view-add', table, '1', '--file', p.locator], {
@@ -732,6 +736,67 @@ it('reads all three gallery cover choices and restores automatic selection witho
       await p.command(['structure', 'view-update', table, 'gallery', '4', '--auto-cover'])
     ).toMatchObject({ revision: 4 });
   } finally {
+    await p.close();
+  }
+});
+
+it('evaluates a saved due view at query time and keeps its cutoff across CLI pages', async () => {
+  const p = await attachProjectCli(await baseWorkspace());
+  try {
+    initializeTemplate(p.db, p.projectId, 'research');
+    const runtime = createBaseRows()(p.db, p.projectId),
+      records = runtime.access.records;
+    const table = listWorkspaceDocumentIds(p.db, { projectId: p.projectId, nodeType: 'base' }).find(
+      id => readWorkspaceDocumentIdentity(p.db, id)?.name === '信息源.base'
+    );
+    if (!table) throw new Error('缺少信息源');
+    const layout = runtime.layoutFor(table),
+      view = layout.views.find(v => v.name === '待复核的来源'),
+      field = layout.columns.find(c => c.type === 'recurrence');
+    if (!view || !field) throw new Error('模板应有周期视图');
+    expect(layout.columns.some(c => c.type === 'checkbox')).toBe(false);
+    const cell = {
+      value: { kind: 'schedule', schedule: { kind: 'daily', time: '09:00' }, nextAt: null },
+    } as const;
+    const batch = records.writeBatch(
+      ['a', 'b'].map(positionKey => ({
+        kind: 'create',
+        containerId: table,
+        expectedRevision: 0,
+        positionKey,
+        cells: { [field.columnId]: cell },
+      }))
+    );
+    if (batch.kind !== 'written') throw new Error(batch.kind);
+    const value = records.read(batch.receipts[0].id)?.values[field.columnId];
+    if (
+      !value ||
+      typeof value !== 'object' ||
+      !('kind' in value) ||
+      value.kind !== 'schedule' ||
+      value.nextAt === null
+    )
+      throw new Error('缺少下次时刻');
+    const read = ['read', 'rows', table, '--view', view.id, '--limit', '1'];
+    const now = vi.spyOn(Date, 'now');
+    try {
+      now.mockReturnValue(value.nextAt - 1);
+      expect(await p.command(read)).toMatchObject({ rows: [] });
+      now.mockReturnValue(value.nextAt);
+      const page = z
+        .object({ nextCursor: z.string(), rows: z.array(rowSchema) })
+        .parse(await p.command(read));
+      expect(page.rows.map(r => r.rowId)).toEqual([batch.receipts[0].id]);
+      now.mockReturnValue(value.nextAt + 1000);
+      expect(await p.command([...read, '--cursor', page.nextCursor])).toMatchObject({
+        rows: [{ rowId: batch.receipts[1].id }],
+        nextCursor: null,
+      });
+    } finally {
+      now.mockRestore();
+    }
+  } finally {
+    await nextTurn(0);
     await p.close();
   }
 });

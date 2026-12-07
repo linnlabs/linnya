@@ -1,5 +1,6 @@
+import { atQueryTime } from '../../../shared/features/rowWindow/filter';
 import { readWorkspaceDocumentIdentity } from '@plugin/backend/workspaceDocumentProjection';
-import { createDocumentImageAssetRuntime } from '@plugin/backend/documentImageAsset';
+import { listProjectAssetOriginalNames } from '@plugin/backend/projectReadRuntime';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { BaseRowsFor } from '../rowWindow/runtime';
 import { compileRecordQuery } from '../recordQuery';
@@ -15,14 +16,19 @@ export async function exportCsv(
 ) {
   const { records } = runtime.access;
   const assetIds = new Set<string>();
-  // 记录顺序、选项名和关系标题共用读快照；异步媒体描述在释放读事务后执行。
+  // 记录顺序、选项名和关系标题共用读快照；收集全部附件后按项目一次取回上传原名。
   const { names, rows } = db
     .transaction(() => {
       const layout = runtime.layoutFor(table),
         { columns, view } = viewProjection(layout, viewId);
       if (!columns.length) throw new Error('视图没有可导出的列。');
       const names = columns.map(c => c.label ?? c.columnId);
-      const query = compileRecordQuery(layout, table, view?.order.sorts ?? [], view?.filter);
+      const query = compileRecordQuery(
+        layout,
+        table,
+        view?.order.sorts ?? [],
+        atQueryTime(view?.filter)
+      );
       const title = relationTitles(db, records);
       const rows = Array.from(
         scanRecords(
@@ -65,31 +71,17 @@ export async function exportCsv(
       return { names, rows };
     })
     .deferred();
-  const filenames = new Map<string, string>();
-  const missing: string[] = [];
-  if (assetIds.size) {
-    const images = createDocumentImageAssetRuntime(db);
-    for (const assetId of assetIds) {
-      try {
-        const info = await images.describeOwnedImage({ documentId: table, assetId });
-        filenames.set(
-          assetId,
-          `${info.sha256}.${info.mediaType === 'image/jpeg' ? 'jpg' : info.mediaType.slice(6)}`
-        );
-      } catch {
-        missing.push(assetId);
-      }
-    }
-  }
+  const filenames = assetIds.size
+    ? listProjectAssetOriginalNames(runtime.projectId, [...assetIds])
+    : {};
+  const missing = [...assetIds].filter(id => filenames[id] === undefined);
   const text =
     csvLine(names) +
     rows
       .map(row =>
         csvLine(
           row.map(v =>
-            typeof v === 'string'
-              ? v
-              : JSON.stringify(v.assets.flatMap(id => filenames.get(id) ?? []))
+            typeof v === 'string' ? v : JSON.stringify(v.assets.flatMap(id => filenames[id] ?? []))
           )
         )
       )

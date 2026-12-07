@@ -1,3 +1,5 @@
+import { readCursorTime } from '../../../backend/features/rowWindow/source';
+import { atQueryTime } from '../../../shared/features/rowWindow/filter';
 import { newView } from '../../../backend/features/baseDocument/newView';
 import { exportCsv } from '../../../backend/features/csv/exportView';
 import { importCsv, previewCsv } from '../../../backend/features/csv/importView';
@@ -206,7 +208,16 @@ export async function executeBaseCommand(
     case 'groups':
     case 'find': {
       const { view, columns } = viewProjection(runtime.layoutFor(table), command.viewId);
-      const query = { containerId: table, sorts: view?.order.sorts ?? [], filter: view?.filter };
+      const query = {
+        containerId: table,
+        sorts: view?.order.sorts ?? [],
+        filter: atQueryTime(
+          view?.filter,
+          command.kind === 'rows' && command.window.kind === 'cursor'
+            ? readCursorTime(command.window.after)
+            : undefined
+        ),
+      };
       const notices = view?.invalidReferences ? { invalidReferences: view.invalidReferences } : {};
       const groupKey = command.kind === 'groups' ? undefined : command.groupKey;
       function groupColumnId() {

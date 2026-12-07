@@ -1,3 +1,5 @@
+import type { SemanticRecordPort } from '@linnya/plugin-host-contract/backend/semanticRecords';
+import { consumeRecordClaimRevocation } from './recordClaimRevocationEvent';
 import { adaptDocumentTypeBackendDatabase } from '../../../plugin-registry/documentTypeBackendDatabaseAdapter';
 import { runPluginRecordRead, runPluginRecordWrite } from './pluginRecordActor';
 import type Database from 'better-sqlite3';
@@ -33,7 +35,7 @@ function schedule(
     .finally(() => running.delete(db));
 }
 
-export function createHostRecordPort(db: Database.Database, project: string) {
+export function createHostRecordPort(db: Database.Database, project: string): SemanticRecordPort {
   const hookDb = adaptDocumentTypeBackendDatabase(db);
   const documents = { read: (id: string) => readWorkspaceDocumentIdentity(db, id) };
   const acceptsRecords = (type: string) => {
@@ -57,6 +59,11 @@ export function createHostRecordPort(db: Database.Database, project: string) {
   schedule(db, maintenance);
   return {
     ...port,
+    revokeClaim(event, { id, expectedRevision, cells }) {
+      if (!consumeRecordClaimRevocation(event, { projectId: project, id, expectedRevision }))
+        return { kind: 'user_interface_required' };
+      return port.revokeClaim({ id, expectedRevision, cells });
+    },
     readCaller: () => runPluginRecordRead(port.readCaller),
     write(...args: Parameters<typeof port.write>) {
       const result = runPluginRecordWrite(() => port.write(...args));

@@ -1,3 +1,5 @@
+import { relationGroups } from './relationGroups';
+import { atQueryTime } from '../../../shared/features/rowWindow/filter';
 import { DEFAULT_BLOCK_SIZE, DEFAULT_MAX_CACHED_BLOCKS } from '../grid';
 import { createTaskPort } from '../rowWindowTransport/tasks';
 import { useGenerationModels } from './generationModels';
@@ -7,7 +9,7 @@ import { gridResources } from './gridResources';
 import type { ViewSettings } from '../../../shared/features/baseDocument/layout';
 import { useViewSettings } from './useViewSettings';
 import { createStructuredDisplay } from './structuredDisplay';
-import { computed, shallowRef, watch } from 'vue';
+import { computed, onScopeDispose, shallowRef, watch } from 'vue';
 import { createWindowUpdates } from './windowUpdates';
 import { errorToString } from '@linnya/foundation';
 import { useTableNotifications } from './useTableNotifications';
@@ -26,20 +28,32 @@ export function useTableView() {
   const { t } = useLocalization();
   const actionError = shallowRef('');
   const undo = shallowRef<{ containerId: string; changeId: string } | null>(null);
-  const resources = gridResources(
-    key => t(gridMessage(key)),
-    message => {
-      actionError.value = message;
-    }
-  );
-  const transport = createBaseRendererRowSource();
-  const generation = useGenerationModels(transport.generation);
+  const makeResources = () =>
+    gridResources(
+      key => t(gridMessage(key)),
+      message => {
+        actionError.value = message;
+      }
+    );
+  const translate = (key: string) => t(gridMessage(key));
+  const generation = useGenerationModels();
   // 各页面独立接纳更新，否则同文档的另一页面可能在本页编辑期间替换布局。
   const document = shallowRef(openedTable.value);
   watch(openedTable, value => {
     document.value = value;
   });
 
+  const taskConnection = computed(() => {
+    const layout = document.value?.layout;
+    return layout?.taskTable
+      ? createTaskPort(DEFAULT_BLOCK_SIZE * DEFAULT_MAX_CACHED_BLOCKS, layout.taskTarget)
+      : undefined;
+  });
+  const transport = createBaseRendererRowSource(request =>
+    document.value?.documentId === request.containerId
+      ? taskConnection.value?.revocationProject(request)
+      : undefined
+  );
   const { save, saveError, filterDraft } = useViewSettings(async (id, revision) => {
     if (document.value?.documentId === id && document.value.layout.revision < revision)
       await reloadLayout();
@@ -60,22 +74,33 @@ export function useTableView() {
     const doc = document.value;
     if (!doc) return null;
     const { layout, documentId: containerId } = doc;
+    const resources = makeResources();
     const { view, columns: bindings } = viewProjection(
       layout,
       tabs.value.some(v => v.id === selected.value) ? selected.value : undefined
     );
-    const tasks = layout.taskTable
-      ? createTaskPort(DEFAULT_BLOCK_SIZE * DEFAULT_MAX_CACHED_BLOCKS)
-      : undefined;
+    const tasks = taskConnection.value;
     const { columns, hiddenColumns } = gridColumns(layout, bindings, view);
-    const query = { containerId, sorts: view?.order.sorts ?? [], filter: view?.filter };
+    const query = {
+      containerId,
+      sorts: view?.order.sorts ?? [],
+      filter: atQueryTime(view?.filter),
+    };
     const filter = query.filter;
     const filtersRows =
       filter &&
       ('conditions' in filter
         ? filter.conditions.length > 0
         : filter.kind === 'any' || filter.terms.length > 0);
-    const viewQuery = (input: BaseRowQuery) => ({ ...input, ...query });
+    const relationGroup = layout.columns.find(
+      col => col.type === 'relation' && col.columnId === view?.group?.columnId
+    )?.columnId;
+    const groupKeys = relationGroups(relationGroup, translate);
+    const viewQuery = (input: BaseRowQuery) => ({
+      ...input,
+      ...query,
+      group: groupKeys.restore(input.group),
+    });
     const { groups, find } = transport;
     // 一次投影持有固定查询和错误状态。换视图后旧窗口的迟到响应不能覆盖新视图。
     const error = shallowRef('');
@@ -83,7 +108,6 @@ export function useTableView() {
     const listeners = new Set<(change: BaseRowChange) => void>();
     const source: BaseRowWindowSource = {
       ...transport,
-      generation: generation.operations,
       columnOperations: {
         ...transport.columnOperations,
         async apply(request) {
@@ -103,7 +127,12 @@ export function useTableView() {
         };
       },
       layoutTarget: { viewId: view?.id ?? null, expectedLayoutRevision: layout.revision },
-      groups: groups && ((input, columnId) => groups(viewQuery(input), columnId)),
+      async groups(input, columnId) {
+        const reply = await groups(viewQuery(input), columnId);
+        return columnId === relationGroup
+          ? { ...reply, groups: reply.groups.map(groupKeys.present) }
+          : reply;
+      },
       find: find && ((input, search) => find(viewQuery(input), search)),
       async count(input) {
         try {
@@ -118,8 +147,8 @@ export function useTableView() {
           const page = await display.read(
             reloadTargets =>
               reloadTargets
-                ? transport.readWindow({ ...request, ...query })
-                : updates.read({ ...request, ...query }),
+                ? transport.readWindow({ ...request, ...viewQuery(request) })
+                : updates.read({ ...request, ...viewQuery(request) }),
             e => {
               error.value = errorToString(e);
             }
@@ -140,6 +169,8 @@ export function useTableView() {
       },
     };
     return {
+      groupKeys,
+      relationGroup,
       refresh(change: BaseTableChange) {
         const samePositions = updates.invalidate(change);
         if (change.rows?.length && (query.sorts.length || (samePositions && !filtersRows))) {
@@ -176,10 +207,15 @@ export function useTableView() {
       error,
     };
   });
+  watch(projection, (_, previous) => previous?.table.closeImageCatalog());
+  onScopeDispose(() => projection.value?.table.closeImageCatalog());
   const { reloadLayout, reloadError, setEditing } = useTableNotifications(
     document,
     change => projection.value?.refresh(change),
-    display.invalidateRelations,
+    () => {
+      display.invalidateRelations();
+      if (projection.value?.relationGroup) windowRevision.value++;
+    },
     () => {
       windowRevision.value++;
     }
@@ -191,14 +227,23 @@ export function useTableView() {
     selected,
     projection,
     windowRevision,
-    setEditing,
+    setEditing(active: boolean) {
+      if (!active) projection.value?.table.closeImageCatalog();
+      setEditing(active);
+    },
     error,
     // 详情分别使用视图查询与全表查询，后者用于解析被当前筛选排除的引用。
     detailSource: {
       ...transport,
+      locate: (query: BaseRowQuery, id: string) =>
+        transport.locate({ ...query, group: projection.value?.groupKeys.restore(query.group) }, id),
       readWindow: (request: Parameters<typeof transport.readWindow>[0]) =>
         display.read(
-          () => transport.readWindow(request),
+          () =>
+            transport.readWindow({
+              ...request,
+              group: projection.value?.groupKeys.restore(request.group),
+            }),
           e => {
             actionError.value = errorToString(e);
           }
