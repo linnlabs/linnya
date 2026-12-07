@@ -2,6 +2,7 @@
 import type { JsonValue } from '@app/schemas';
 import { clamp } from '@linnya/foundation';
 import { onNextFrame } from '@linnya/renderer-ui';
+import { useVirtualizer } from '@tanstack/vue-virtual';
 import {
   computed,
   onBeforeUnmount,
@@ -18,6 +19,14 @@ import {
   type BaseGridTableSource,
   type BaseGridVisibleRowRange,
 } from '../definitions/gridTypes';
+import {
+  BASE_GRID_ACTION_COLUMN_WIDTH,
+  DEFAULT_COLUMN_OVERSCAN,
+  collectProjectedColumnIds,
+  computeHorizontalScrollMetrics,
+  splitGridColumns,
+  type HorizontalScrollMetrics,
+} from '../functions/columnLayout';
 import {
   DEFAULT_ROW_OVERSCAN,
   applyWheelLogicalDelta,
@@ -53,9 +62,11 @@ const props = withDefaults(
 
 const viewportRef = shallowRef<HTMLDivElement | null>(null);
 const viewportHeight = shallowRef(0);
+const viewportWidth = shallowRef(0);
 const maxPhysicalBodyHeight = shallowRef(15_000_000);
 const logicalScrollTop = shallowRef(0);
 const physicalScrollTop = shallowRef(0);
+const scrollLeft = shallowRef(0);
 const activeRowIndex = shallowRef(0);
 
 // 记下最近一次程序写回的物理 scrollTop，避免原生 scroll 回调按比例反算覆盖近处滚轮的精确行位置。
@@ -73,10 +84,63 @@ const resolvedColumns = computed<readonly BaseGridColumn[]>(() => {
   }));
 });
 
+const columnSplit = computed(() =>
+  splitGridColumns(resolvedColumns.value, BASE_GRID_ACTION_COLUMN_WIDTH)
+);
+
+const columnVirtualizer = useVirtualizer(
+  computed(() => ({
+    horizontal: true,
+    count: columnSplit.value.scrollableColumns.length,
+    getScrollElement: () => viewportRef.value,
+    estimateSize: (index: number) =>
+      columnSplit.value.scrollableColumns[index]?.width ?? BASE_GRID_DEFAULT_COLUMN_WIDTH,
+    overscan: DEFAULT_COLUMN_OVERSCAN,
+    paddingStart: columnSplit.value.frozenLeftWidth,
+    paddingEnd: columnSplit.value.actionColumnWidth,
+  }))
+);
+
+const virtualColumns = computed(() => {
+  const split = columnSplit.value;
+  return columnVirtualizer.value.getVirtualItems().map(item => ({
+    virtual: item,
+    column: split.scrollableColumns[item.index],
+    columnIndex: item.index + 1,
+    offsetInTrack: item.start - split.frozenLeftWidth,
+  }));
+});
+
+const horizontalMetrics = computed<HorizontalScrollMetrics>(() =>
+  computeHorizontalScrollMetrics({
+    frozenLeftWidth: columnSplit.value.frozenLeftWidth,
+    scrollableTotalWidth: columnSplit.value.scrollableTotalWidth,
+    actionColumnWidth: columnSplit.value.actionColumnWidth,
+    viewportWidth: viewportWidth.value,
+    scrollLeft: scrollLeft.value,
+  })
+);
+
+const projectedColumnIds = computed<readonly string[]>(() => {
+  const split = columnSplit.value;
+  const virtualIndices = virtualColumns.value.map(entry => entry.virtual.index);
+  if (virtualIndices.length === 0 && split.scrollableColumns.length > 0) {
+    // 首次尺寸测量前先请求首屏约前 10 列，避免挂载初帧只有标题列有数据。
+    const fallbackCount = Math.min(split.scrollableColumns.length, 10);
+    return collectProjectedColumnIds(
+      split.frozenLeftColumn,
+      split.scrollableColumns,
+      Array.from({ length: fallbackCount }, (_, index) => index)
+    );
+  }
+  return collectProjectedColumnIds(split.frozenLeftColumn, split.scrollableColumns, virtualIndices);
+});
+
+const projectedColumnSignature = computed(() => projectedColumnIds.value.join('\u0000'));
+
 const sourceRef = computed(() => props.table.source);
 const containerIdRef = computed(() => props.table.containerId);
 const sortsRef = computed(() => props.table.sorts ?? []);
-const columnIdsRef = computed(() => resolvedColumns.value.map(column => column.id));
 const prefetchEnabledRef = computed(() => props.prefetchEnabled);
 
 const windowController = useRowWindowController({
@@ -104,12 +168,7 @@ const rowWindow = computed(() =>
   )
 );
 
-const totalContentWidth = computed(() =>
-  resolvedColumns.value.reduce((sum, column) => sum + column.width, 0)
-);
-
 const renderedRows = computed(() => {
-  // 显式读取 revision 以在数据块到达后触发可见行投影刷新。
   void windowController.revision.value;
   return rowWindow.value.items.map(slot => ({
     slot,
@@ -125,7 +184,7 @@ function requestCurrentWindow(): void {
       visibleLast,
       renderFirst,
       renderLast,
-      columnIds: columnIdsRef.value,
+      columnIds: projectedColumnIds.value,
     });
   }
 }
@@ -136,7 +195,7 @@ watch(
     () => rowWindow.value.visibleLast,
     () => rowWindow.value.renderFirst,
     () => rowWindow.value.renderLast,
-    columnIdsRef,
+    projectedColumnSignature,
     () => windowController.rowCount.value,
   ],
   requestCurrentWindow,
@@ -152,10 +211,12 @@ watch(
   () => {
     logicalScrollTop.value = 0;
     physicalScrollTop.value = 0;
+    scrollLeft.value = 0;
     lastSyncedPhysicalScrollTop = 0;
     activeRowIndex.value = 0;
     if (viewportRef.value) {
       viewportRef.value.scrollTop = 0;
+      viewportRef.value.scrollLeft = 0;
     }
     windowController.reset();
   }
@@ -165,6 +226,8 @@ function syncViewportSize(): void {
   const el = viewportRef.value;
   if (!el) return;
   viewportHeight.value = Math.max(0, el.clientHeight - BASE_GRID_HEADER_HEIGHT);
+  viewportWidth.value = el.clientWidth;
+  columnVirtualizer.value.measure();
 }
 
 function applyLogicalScrollTop(nextLogical: number): void {
@@ -176,7 +239,6 @@ function applyLogicalScrollTop(nextLogical: number): void {
   const targetPhysical = logicalToPhysicalScrollTop(currentGeometry, clampedLogical);
   if (el) {
     el.scrollTop = targetPhysical;
-    // 读取回写后的真实值，消除不同缩放比下浏览器对 scrollTop 的取整偏差。
     const actualPhysical = el.scrollTop;
     lastSyncedPhysicalScrollTop = actualPhysical;
     physicalScrollTop.value = actualPhysical;
@@ -189,7 +251,8 @@ function applyLogicalScrollTop(nextLogical: number): void {
 function onViewportScroll(): void {
   const el = viewportRef.value;
   if (!el) return;
-  // 浏览器每帧只派发一次 scroll；同步校正坐标可避免压缩模式下拖动滚动条滞后一帧。
+  scrollLeft.value = el.scrollLeft;
+
   const reconciled = reconcileNativeScrollTop({
     geometry: geometry.value,
     currentLogicalScrollTop: logicalScrollTop.value,
@@ -218,10 +281,10 @@ function onViewportWheel(event: WheelEvent): void {
   );
   if (deltaY === 0) return;
 
-  // 压缩模式下拦截纵向滚轮，保持逻辑坐标 1:1 步进不跳行，同时保留斜向横滚增量。
   event.preventDefault();
   if (event.deltaX !== 0) {
     el.scrollLeft += event.deltaX;
+    scrollLeft.value = el.scrollLeft;
   }
   const nextLogical = applyWheelLogicalDelta(currentGeometry, logicalScrollTop.value, deltaY);
   applyLogicalScrollTop(nextLogical);
@@ -291,6 +354,14 @@ function scrollToRow(rowIndex: number): void {
   applyLogicalScrollTop(target * geometry.value.rowHeight);
 }
 
+function scrollToHorizontalFraction(fraction: number): void {
+  const el = viewportRef.value;
+  if (!el) return;
+  const target = clamp(fraction, 0, 1) * horizontalMetrics.value.maxScrollLeft;
+  el.scrollLeft = target;
+  scrollLeft.value = el.scrollLeft;
+}
+
 function getVisibleRowRange(): BaseGridVisibleRowRange {
   return {
     first: rowWindow.value.visibleFirst,
@@ -300,7 +371,7 @@ function getVisibleRowRange(): BaseGridVisibleRowRange {
 
 function isVisibleRangeLoaded(): boolean {
   const { visibleFirst, visibleLast } = rowWindow.value;
-  return windowController.isRangeLoaded(visibleFirst, visibleLast, columnIdsRef.value);
+  return windowController.isRangeLoaded(visibleFirst, visibleLast, projectedColumnIds.value);
 }
 
 function getScrollMetrics(): BaseGridScrollMetrics {
@@ -352,17 +423,27 @@ defineExpose({
   getVisibleRowRange,
   isVisibleRangeLoaded,
   getScrollMetrics,
+  getHorizontalMetrics: () => horizontalMetrics.value,
+  getMountedColumnCount: () =>
+    (columnSplit.value.frozenLeftColumn ? 1 : 0) +
+    virtualColumns.value.length +
+    (columnSplit.value.actionColumnWidth > 0 ? 1 : 0),
   getActiveRowIndex: () => activeRowIndex.value,
   getRequestCount: () => windowController.getStats().totalRequests,
   getCacheStats: () => windowController.getStats(),
   scrollToFraction,
   scrollToRow,
+  scrollToHorizontalFraction,
   stepRow,
 });
 </script>
 
 <template>
-  <section class="base-grid">
+  <section
+    class="base-grid"
+    :data-clip-left="horizontalMetrics.hasLeftClip ? 'true' : 'false'"
+    :data-clip-right="horizontalMetrics.hasRightClip ? 'true' : 'false'"
+  >
     <div v-if="resolvedColumns.length === 0" class="base-grid__empty">
       <p>{{ emptyText }}</p>
     </div>
@@ -374,7 +455,7 @@ defineExpose({
       tabindex="0"
       :aria-label="ariaLabel"
       :aria-rowcount="windowController.rowCount.value + 1"
-      :aria-colcount="resolvedColumns.length"
+      :aria-colcount="resolvedColumns.length + 1"
       @scroll="onViewportScroll"
       @wheel="onViewportWheel"
       @keydown="onViewportKeydown"
@@ -383,17 +464,48 @@ defineExpose({
         class="base-grid__header"
         role="row"
         aria-rowindex="1"
-        :style="{ width: `${totalContentWidth}px` }"
+        :style="{ width: `${horizontalMetrics.renderedRowWidth}px` }"
       >
         <div
-          v-for="(column, columnIndex) in resolvedColumns"
-          :key="column.id"
-          class="base-grid__header-cell"
+          v-if="columnSplit.frozenLeftColumn"
+          class="base-grid__header-cell base-grid__header-cell--frozen-left"
           role="columnheader"
-          :aria-colindex="columnIndex + 1"
-          :style="{ width: `${column.width}px` }"
+          aria-colindex="1"
+          :data-column-id="columnSplit.frozenLeftColumn.id"
+          :style="{ width: `${columnSplit.frozenLeftWidth}px` }"
         >
-          <span class="base-grid__cell-text">{{ column.label }}</span>
+          <span class="base-grid__cell-text">{{ columnSplit.frozenLeftColumn.label }}</span>
+        </div>
+
+        <div
+          class="base-grid__scroll-track"
+          :style="{ minWidth: `${columnSplit.scrollableTotalWidth}px` }"
+        >
+          <div
+            v-for="entry in virtualColumns"
+            :key="entry.column.id"
+            class="base-grid__header-cell base-grid__header-cell--virtual"
+            :class="{ 'base-grid__header-cell--numeric': entry.column.type === 'number' }"
+            role="columnheader"
+            :aria-colindex="entry.columnIndex + 1"
+            :data-column-id="entry.column.id"
+            :style="{
+              width: `${entry.virtual.size}px`,
+              transform: `translateX(${entry.offsetInTrack}px)`,
+            }"
+          >
+            <span class="base-grid__cell-text">{{ entry.column.label }}</span>
+          </div>
+        </div>
+
+        <div
+          class="base-grid__header-cell base-grid__header-cell--frozen-right"
+          role="columnheader"
+          :aria-colindex="resolvedColumns.length + 1"
+          aria-label="操作"
+          :style="{ width: `${columnSplit.actionColumnWidth}px` }"
+        >
+          <span aria-hidden="true">+</span>
         </div>
       </div>
 
@@ -402,7 +514,7 @@ defineExpose({
         role="rowgroup"
         :style="{
           height: `${geometry.physicalTotalHeight}px`,
-          width: `${totalContentWidth}px`,
+          width: `${horizontalMetrics.renderedRowWidth}px`,
         }"
       >
         <div
@@ -415,27 +527,57 @@ defineExpose({
           :data-row-index="item.slot.index"
           :style="{
             height: `${props.rowHeight}px`,
-            width: `${totalContentWidth}px`,
+            width: `${horizontalMetrics.renderedRowWidth}px`,
             transform: `translateY(${item.slot.physicalTop}px)`,
           }"
           @click="activeRowIndex = item.slot.index"
         >
           <div
-            v-for="(column, columnIndex) in resolvedColumns"
-            :key="column.id"
-            class="base-grid__cell"
-            :class="{
-              'base-grid__cell--numeric': column.type === 'number',
-              'base-grid__cell--pending': !item.record,
-            }"
+            v-if="columnSplit.frozenLeftColumn"
+            class="base-grid__cell base-grid__cell--frozen-left"
+            :class="{ 'base-grid__cell--pending': !item.record }"
             role="gridcell"
-            :aria-colindex="columnIndex + 1"
-            :style="{ width: `${column.width}px` }"
+            aria-colindex="1"
+            :data-column-id="columnSplit.frozenLeftColumn.id"
+            :style="{ width: `${columnSplit.frozenLeftWidth}px` }"
           >
             <span class="base-grid__cell-text">
-              {{ item.record ? formatCellValue(item.record.cells[column.id]) : (columnIndex === 0 ? '…' : '') }}
+              {{ item.record ? formatCellValue(item.record.cells[columnSplit.frozenLeftColumn.id]) : '…' }}
             </span>
           </div>
+
+          <div
+            class="base-grid__scroll-track"
+            :style="{ minWidth: `${columnSplit.scrollableTotalWidth}px` }"
+          >
+            <div
+              v-for="entry in virtualColumns"
+              :key="entry.column.id"
+              class="base-grid__cell base-grid__cell--virtual"
+              :class="{
+                'base-grid__cell--numeric': entry.column.type === 'number',
+                'base-grid__cell--pending': !item.record,
+              }"
+              role="gridcell"
+              :aria-colindex="entry.columnIndex + 1"
+              :data-column-id="entry.column.id"
+              :style="{
+                width: `${entry.virtual.size}px`,
+                transform: `translateX(${entry.offsetInTrack}px)`,
+              }"
+            >
+              <span class="base-grid__cell-text">
+                {{ item.record ? formatCellValue(item.record.cells[entry.column.id]) : '' }}
+              </span>
+            </div>
+          </div>
+
+          <div
+            class="base-grid__cell base-grid__cell--frozen-right"
+            role="gridcell"
+            :aria-colindex="resolvedColumns.length + 1"
+            :style="{ width: `${columnSplit.actionColumnWidth}px` }"
+          />
         </div>
       </div>
     </div>

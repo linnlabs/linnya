@@ -7,6 +7,7 @@ import {
   type BaseGridRowHeight,
   type BaseGridScrollMetrics,
   type BaseGridVisibleRowRange,
+  type HorizontalScrollMetrics,
   type RowKeyboardStepAction,
   type RowWindowCacheStats,
 } from '../features/grid';
@@ -18,11 +19,14 @@ interface BaseGridDevHandle {
   getVisibleRowRange(): BaseGridVisibleRowRange;
   isVisibleRangeLoaded(): boolean;
   getScrollMetrics(): BaseGridScrollMetrics;
+  getHorizontalMetrics(): HorizontalScrollMetrics;
+  getMountedColumnCount(): number;
   getActiveRowIndex(): number;
   getRequestCount(): number;
   getCacheStats(): RowWindowCacheStats;
   scrollToFraction(fraction: number): void;
   scrollToRow(rowIndex: number): void;
+  scrollToHorizontalFraction(fraction: number): void;
   stepRow(action: RowKeyboardStepAction): number;
 }
 
@@ -83,6 +87,16 @@ const DevGridApp = defineComponent({
           physicalMaxScrollTop: 0,
           isScaled: false,
         },
+      getHorizontalMetrics: () =>
+        gridRef.value?.getHorizontalMetrics() ?? {
+          totalContentWidth: 0,
+          renderedRowWidth: 0,
+          maxScrollLeft: 0,
+          scrollLeft: 0,
+          hasLeftClip: false,
+          hasRightClip: false,
+        },
+      getMountedColumnCount: () => gridRef.value?.getMountedColumnCount() ?? 0,
       getActiveRowIndex: () => gridRef.value?.getActiveRowIndex() ?? 0,
       getRequestCount: () => gridRef.value?.getRequestCount() ?? 0,
       getCacheStats: () =>
@@ -98,6 +112,7 @@ const DevGridApp = defineComponent({
         },
       scrollToFraction: fraction => gridRef.value?.scrollToFraction(fraction),
       scrollToRow: rowIndex => gridRef.value?.scrollToRow(rowIndex),
+      scrollToHorizontalFraction: fraction => gridRef.value?.scrollToHorizontalFraction(fraction),
       stepRow: action => gridRef.value?.stepRow(action) ?? -1,
     };
     return () =>

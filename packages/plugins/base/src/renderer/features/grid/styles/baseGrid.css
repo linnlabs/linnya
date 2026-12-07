@@ -70,8 +70,16 @@
   background-color: var(--color-bg-selection);
 }
 
+.base-grid__scroll-track {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+}
+
 .base-grid__cell,
 .base-grid__header-cell {
+  position: relative;
   display: flex;
   align-items: center;
   min-width: 0;
@@ -79,6 +87,79 @@
   box-sizing: border-box;
   overflow: hidden;
   border-right: var(--border-width-hairline) solid var(--color-border-light);
+}
+
+.base-grid__cell--virtual,
+.base-grid__header-cell--virtual {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+}
+
+/* 左右冻结列必须保持不透明表面底色，避免横向滚动时下方列文字透出。 */
+.base-grid__cell--frozen-left,
+.base-grid__header-cell--frozen-left {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  flex: 0 0 auto;
+  background-color: var(--color-bg-default);
+}
+
+.base-grid__header-cell--frozen-left {
+  z-index: 5;
+}
+
+.base-grid__cell--frozen-right,
+.base-grid__header-cell--frozen-right {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  flex: 0 0 auto;
+  justify-content: center;
+  border-right: none;
+  background-color: var(--color-bg-default);
+  color: var(--color-text-muted);
+}
+
+.base-grid__header-cell--frozen-right {
+  z-index: 5;
+}
+
+.base-grid__row:hover .base-grid__cell--frozen-left,
+.base-grid__row:hover .base-grid__cell--frozen-right {
+  background-image: linear-gradient(var(--color-bg-hover), var(--color-bg-hover));
+}
+
+.base-grid__row--active .base-grid__cell--frozen-left,
+.base-grid__row--active .base-grid__cell--frozen-right {
+  background-image: linear-gradient(var(--color-bg-selection), var(--color-bg-selection));
+}
+
+/* 只有内容被冻结列挡住的那一侧才绘制边界细线，未遮挡时保持干净平面。 */
+.base-grid[data-clip-left='true'] .base-grid__cell--frozen-left::after,
+.base-grid[data-clip-left='true'] .base-grid__header-cell--frozen-left::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--border-width-hairline);
+  background-color: var(--color-border-default);
+  pointer-events: none;
+}
+
+.base-grid[data-clip-right='true'] .base-grid__cell--frozen-right::before,
+.base-grid[data-clip-right='true'] .base-grid__header-cell--frozen-right::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--border-width-hairline);
+  background-color: var(--color-border-default);
+  pointer-events: none;
 }
 
 .base-grid__cell-text {
@@ -89,7 +170,8 @@
   white-space: nowrap;
 }
 
-.base-grid__cell--numeric {
+.base-grid__cell--numeric,
+.base-grid__header-cell--numeric {
   justify-content: flex-end;
   text-align: right;
   font-variant-numeric: tabular-nums;

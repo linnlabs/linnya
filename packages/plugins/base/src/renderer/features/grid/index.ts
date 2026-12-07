@@ -48,4 +48,18 @@ export type {
   WindowBlockPlan,
   WindowBlockPlanInput,
 } from './functions/rowWindowCache';
+export {
+  BASE_GRID_ACTION_COLUMN_WIDTH,
+  DEFAULT_COLUMN_OVERSCAN,
+  collectProjectedColumnIds,
+  computeHorizontalScrollMetrics,
+  computeScrollLeftToRevealColumn,
+  splitGridColumns,
+} from './functions/columnLayout';
+export type {
+  HorizontalScrollMetrics,
+  HorizontalScrollMetricsInput,
+  RevealColumnScrollInput,
+  SplitGridColumnsResult,
+} from './functions/columnLayout';
 export { default as BaseGrid } from './ui/BaseGrid.vue';
