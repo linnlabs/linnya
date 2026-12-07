@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { defaultGridText } from '../../localization/messages';
 import { computed } from 'vue';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import type {
@@ -19,14 +20,14 @@ const props = withDefaults(
     prefetchEnabled?: boolean;
     emptyText?: string;
     ariaLabel?: string;
+    translate?: (message:string)=>string;
   }>(),
   {
     columns: undefined,
     editorRegistry: () => DEFAULT_GRID_CELL_EDITOR_REGISTRY,
     rowHeight: 36,
     prefetchEnabled: true,
-    emptyText: '还没有列',
-    ariaLabel: '多维表格',
+    translate: defaultGridText,
   }
 );
 
@@ -73,7 +74,7 @@ defineExpose(exposed);
     :data-clip-right="horizontalMetrics.hasRightClip ? 'true' : 'false'"
   >
     <div v-if="resolvedColumns.length === 0" class="base-grid__empty">
-      <p>{{ emptyText }}</p>
+      <p>{{ emptyText ?? translate('base.document.empty') }}</p>
     </div>
     <div
       v-else
@@ -82,7 +83,7 @@ defineExpose(exposed);
       role="grid"
       aria-multiselectable="true"
       :tabindex="isActiveCellMounted ? -1 : 0"
-      :aria-label="ariaLabel"
+      :aria-label="ariaLabel ?? translate('base.document.label')"
       :aria-rowcount="rowCount + 1"
       :aria-colcount="resolvedColumns.length + 1"
       @scroll="onViewportScroll"
@@ -139,7 +140,7 @@ defineExpose(exposed);
             class="base-grid__header-cell base-grid__header-cell--frozen-right"
             role="columnheader"
             :aria-colindex="resolvedColumns.length + 1"
-            aria-label="操作"
+            :aria-label="translate('base.grid.actions')"
             :style="{ width: `${columnSplit.actionColumnWidth}px` }"
           >
             <span aria-hidden="true">+</span>
@@ -243,7 +244,7 @@ defineExpose(exposed);
               :draft="editController.session.value.draft"
               :input-mode="frozenLeftRegistration.inputMode"
               :align="frozenLeftRegistration.align"
-              :error-message="editController.session.value.errorMessage"
+              :error-message="editController.session.value.errorMessage && translate(editController.session.value.errorMessage)"
               :submitting="editController.session.value.submitting"
               :field-label="columnSplit.frozenLeftColumn.label"
               @update:draft="editController.setDraft"
@@ -325,7 +326,7 @@ defineExpose(exposed);
                 :draft="editController.session.value.draft"
                 :input-mode="entry.registration.inputMode"
                 :align="entry.registration.align"
-                :error-message="editController.session.value.errorMessage"
+                :error-message="editController.session.value.errorMessage && translate(editController.session.value.errorMessage)"
                 :submitting="editController.session.value.submitting"
                 :field-label="entry.column.label"
                 @update:draft="editController.setDraft"

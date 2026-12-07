@@ -89,11 +89,11 @@ export const numberCellEditorRegistration: GridCellEditorRegistration = {
       return { ok: true, value: null };
     }
     if (!STRICT_NUMBER_PATTERN.test(trimmed)) {
-      return { ok: false, message: '请输入有效数字' };
+      return { ok: false, message: 'base.grid.invalidNumber' };
     }
     const parsed = Number(trimmed);
     if (!Number.isFinite(parsed)) {
-      return { ok: false, message: '数字超出范围' };
+      return { ok: false, message: 'base.grid.numberRange' };
     }
     return { ok: true, value: parsed };
   },
@@ -121,7 +121,7 @@ export function resolveCellEditorRegistration(
     editable: false,
     formatDisplay: stringifyFallback,
     toDraft: stringifyFallback,
-    parseDraft: () => ({ ok: false, message: '当前列类型暂不支持就地编辑' }),
+    parseDraft: () => ({ ok: false, message: 'base.grid.readonlyType' }),
   };
 }
 
