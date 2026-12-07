@@ -2,18 +2,14 @@
 import { computed } from 'vue';
 import type { ProjectOverviewPageHost } from '@plugin/renderer/pluginContribution';
 import { useLocalization } from '@app/localization';
-import { formatHistoryDateTime, formatHistoryTime } from '@app/schemas';
 import { PageSectionHeader, SegmentedTabs } from '@linnya/renderer-ui';
 import { gridMessage } from '../localization/messages';
 import { useProjectManagement } from './useProjectManagement';
 import { managementFilters, presentTable, tableDisplayName } from './managementPresentation';
 const props = defineProps<{ projectId: string; host: ProjectOverviewPageHost }>();
-const { page, error, filter, setFilter, counts, tasks, open } = useProjectManagement(props);
-const { t, currentLocale } = useLocalization();
-// 插件的宿主合同还没开放 useHistoryTime，先直接用同一套格式规则；相对时间随数据刷新而更新。
-const historyTime = (value: number) => formatHistoryTime(value, { locale: currentLocale.value });
-const historyDateTime = (value: number) =>
-  formatHistoryDateTime(value, { locale: currentLocale.value });
+const { page, error, filter, setFilter, counts, tasks, open, historyTime, historyDateTime } =
+  useProjectManagement(props);
+const { t } = useLocalization();
 const label = (key: string) => t(gridMessage(`base.management.${key}`));
 const filterTabs = computed(() =>
   managementFilters.map(id => ({ id, label: label(id), count: counts.value[id] }))

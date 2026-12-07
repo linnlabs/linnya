@@ -1,5 +1,4 @@
-import { formatScheduledDate } from '@app/schemas';
-import { useLocalization } from '@app/localization';
+import { useHistoryTime, useLocalization } from '@app/localization';
 import { baseText } from '../localization/messages';
 import { computed, ref, shallowRef, watch } from 'vue';
 import { errorToString } from '@linnya/foundation';
@@ -18,7 +17,8 @@ import {
   type ManagementFilter,
 } from './managementPresentation';
 export function useProjectManagement(props: { projectId: string; host: ProjectOverviewPageHost }) {
-  const { t, currentLocale } = useLocalization();
+  const { t } = useLocalization();
+  const { historyTime, historyDateTime, scheduledDate } = useHistoryTime();
   const page = shallowRef<ManagementPage>(),
     error = ref(''),
     filter = ref<ManagementFilter>('waiting');
@@ -70,8 +70,7 @@ export function useProjectManagement(props: { projectId: string; host: ProjectOv
         .map(task => {
           const due = task.due;
           // 截止列是日历日期，用本地零点解析，避免西时区把同一日期显示成前一天。
-          if (due && !dates.has(due))
-            dates.set(due, formatScheduledDate(`${due}T00:00:00`, { locale: currentLocale.value }));
+          if (due && !dates.has(due)) dates.set(due, scheduledDate(`${due}T00:00:00`));
           return {
             ...task,
             assignee:
@@ -101,5 +100,5 @@ export function useProjectManagement(props: { projectId: string; host: ProjectOv
       error.value = errorToString(e);
     }
   }
-  return { page, error, filter, setFilter, counts, tasks, open };
+  return { page, error, filter, setFilter, counts, tasks, open, historyTime, historyDateTime };
 }
