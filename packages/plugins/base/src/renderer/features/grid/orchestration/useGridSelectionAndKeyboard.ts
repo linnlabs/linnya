@@ -114,7 +114,11 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     const active = selectionState.value.active;
     if (!viewport || !active) return;
 
-    const selector = `.base-grid__cell[data-row-index="${active.rowIndex}"][data-column-id="${CSS.escape(active.columnId)}"]`;
+    const escapedColId =
+      typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+        ? CSS.escape(active.columnId)
+        : active.columnId.replace(/["\\]/g, '\\$&');
+    const selector = `.base-grid__cell[data-row-index="${active.rowIndex}"][data-column-id="${escapedColId}"]`;
     const cellEl = viewport.querySelector<HTMLElement>(selector);
     if (cellEl) {
       // 使用 preventScroll 避免浏览器原生聚焦滚动打乱超长表的算术逻辑映射。

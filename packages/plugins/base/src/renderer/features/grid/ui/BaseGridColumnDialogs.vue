@@ -251,6 +251,7 @@ function onRenameKeydown(event: KeyboardEvent): void {
           :options="typeSelectOptions"
           :disabled="dialog.busy"
           use-portal-to-body
+          options-max-height="min(460px, calc(100vh - 32px))"
           @update:model-value="emit('selectTargetType', $event)"
         />
       </label>
