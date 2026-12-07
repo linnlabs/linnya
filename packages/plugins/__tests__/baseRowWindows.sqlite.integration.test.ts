@@ -553,3 +553,68 @@ it('navigates expanded groups in screen order while backlinks retain container o
   expect(await collapsed.locate(query, empty.id)).toBe(0);
   expect(await collapsed.locate({ containerId: p.tableId, sorts: [] }, first.id)).toBe(1);
 });
+
+it('saves each card view through the renderer transport and rejects an outdated editor', async ({
+  onTestFinished,
+}) => {
+  const p = await baseProject();
+  onTestFinished(p.close);
+  p.plugin.ipc?.register({ getServices: () => p.context }, (_id, channel, h) =>
+    handlers.set(channel, h)
+  );
+  onTestFinished(() => handlers.clear());
+  const { editTableView, readCurrentLayout, saveViewSettings } = await import(
+    '../base/src/renderer/features/rowWindowTransport'
+  );
+  const { tableId: containerId } = p;
+  const add = async (id: string, type: 'kanban' | 'gallery', revision: number) =>
+    editTableView(containerId, revision, {
+      kind: 'add',
+      view: {
+        id,
+        type,
+        name: id,
+        visibleColumns: [{ columnId: 'vendor' }, { columnId: 'price' }],
+        filter: { kind: 'all', terms: [] },
+        group: null,
+        order: { hasSort: false, sorts: [] },
+        rowHeight: 36,
+      },
+    });
+  const second = await add('board', 'kanban', 1),
+    revision = await add('gallery', 'gallery', second);
+  const request = { containerId, expectedLayoutRevision: revision, viewId: 'board' };
+  const save = await saveViewSettings({
+    ...request,
+    patch: { group: { columnId: 'stage' }, visibleColumns: [{ columnId: 'vendor' }] },
+  });
+  if (!save.ok) throw new Error(save.message);
+  expect(await saveViewSettings({ ...request, patch: { group: null } })).toMatchObject({
+    ok: false,
+    code: 'version_conflict',
+  });
+  expect(
+    await saveViewSettings({
+      ...request,
+      expectedLayoutRevision: save.result.revision,
+      patch: { visibleColumns: [{ columnId: 'price' }] },
+    })
+  ).toMatchObject({ ok: false, code: 'invalid_columns' });
+  const renamed = await editTableView(containerId, save.result.revision, {
+    kind: 'update',
+    id: 'gallery',
+    patch: { name: '样品', coverColumnId: null },
+  });
+  expect((await readCurrentLayout(containerId)).views).toMatchObject([
+    { id: 'board', group: { columnId: 'stage' }, visibleColumns: [{ columnId: 'vendor' }] },
+    {
+      id: 'gallery',
+      name: '样品',
+      group: null,
+      visibleColumns: [{ columnId: 'vendor' }, { columnId: 'price' }],
+      coverColumnId: null,
+    },
+  ]);
+  await editTableView(containerId, renamed, { kind: 'remove', id: 'board' });
+  expect((await readCurrentLayout(containerId)).views.map(v => v.id)).toEqual(['gallery']);
+});

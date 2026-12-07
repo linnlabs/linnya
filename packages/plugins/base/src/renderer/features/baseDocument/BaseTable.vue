@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, shallowRef, onBeforeUnmount, useTemplateRef, watch } from 'vue';
-import { BaseBoardView } from '../board';
+import { BaseBoardView, resolveBoardGroupColumn } from '../board';
 import { BaseGalleryView } from '../gallery';
 import { groupedDetail } from './groupedDetail';
 import { cardFieldLayout } from './cardFieldLayout';
@@ -97,6 +97,11 @@ const allColumns = computed(() => [
   ...(props.columns ?? []),
   ...(props.table?.hiddenColumns ?? []),
 ]);
+// 泳道的缓存以选项 ID 为键。切换分列字段时必须换一份缓存，旧字段的组键不能用于新查询。
+const boardKey = computed(() => {
+  const col = resolveBoardGroupColumn(allColumns.value, props.view?.group?.columnId);
+  return JSON.stringify([props.view?.id, col?.id, col?.options?.map(opt => opt.id)]);
+});
 function saveCardFields(ids: readonly string[]) {
   if (props.view)
     emit('settings', { visibleColumns: cardFieldLayout(props.view, ids, allColumns.value[0]?.id) });
@@ -146,6 +151,7 @@ const { find, closeFind } = useViewFind(
     <div class="base-document__grid-detail">
       <BaseBoardView
         v-if="view?.type === 'kanban'"
+        :key="boardKey"
         :table="tableWindow"
         :columns="allColumns"
         :card-column-ids="tableWindow.columnIds"

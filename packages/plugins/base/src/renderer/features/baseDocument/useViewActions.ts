@@ -1,3 +1,5 @@
+import type { BaseGridColumn } from '../grid';
+import { initialCardFields } from './cardFieldLayout';
 import { ref, shallowRef } from 'vue';
 import { errorToString } from '@linnya/foundation';
 import type { BaseView } from '../../../shared/definitions/view';
@@ -7,7 +9,7 @@ export interface ViewActionTarget {
   containerId: string;
   revision: number;
   view?: BaseView;
-  columnIds: readonly string[];
+  columns: readonly BaseGridColumn[];
 }
 export function useViewActions(current: () => ViewActionTarget, select: (id?: string) => void) {
   const form = shallowRef<{
@@ -42,7 +44,7 @@ export function useViewActions(current: () => ViewActionTarget, select: (id?: st
                 id,
                 name: name.value,
                 type: type.value,
-                visibleColumns: target.columnIds.map(columnId => ({ columnId })),
+                visibleColumns: initialCardFields(target.columns, type.value),
                 rowHeight: 36,
                 group: null,
                 filter: { kind: 'all', terms: [] },

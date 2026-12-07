@@ -145,7 +145,7 @@ export function useTableView() {
         containerId,
         revision: layout.revision,
         view,
-        columnIds: layout.columns.map(c => c.columnId),
+        columns: gridColumns(layout, layout.columns).columns,
       },
       autoCover: layout.columns.find(c => c.type === 'image')?.columnId,
       id: view?.id,

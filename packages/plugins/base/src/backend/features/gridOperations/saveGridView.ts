@@ -6,10 +6,7 @@ import type { GridMessage } from '../../../shared/features/gridOperations/messag
 import { readLayout } from '../baseDocument/content';
 import { editLayout, LayoutRevisionConflict } from '../baseDocument/editLayout';
 
-type ViewRequest = Extract<
-  GridMessage,
-  { op: 'saveViewColumns' | 'saveViewSettings' }
->['request'];
+type ViewRequest = Extract<GridMessage, { op: 'saveViewColumns' | 'saveViewSettings' }>['request'];
 export function saveGridView(
   db: PluginSqliteDatabasePort,
   projectId: string,
@@ -25,14 +22,16 @@ export function saveGridView(
     if (!view && (request.viewId !== null || layout.views.length))
       return { ok: false, code: 'view_unavailable', message: '目标视图已变化。' };
     // 网格固定当前视图的第一列；旧视图可以有不同的标题列。
+    const requestedColumns =
+      'patch' in request ? request.patch.visibleColumns : request.visibleColumns;
     const visibleColumns =
-      'visibleColumns' in request
-        ? request.visibleColumns
-        : (view?.visibleColumns ?? layout.columns.map(c => ({ columnId: c.columnId })));
+      requestedColumns ??
+      view?.visibleColumns ??
+      layout.columns.map(c => ({ columnId: c.columnId }));
     const title = view?.visibleColumns[0]?.columnId ?? layout.columns[0]?.columnId;
     const active = new Set(layout.columns.map(c => c.columnId));
     if (
-      'visibleColumns' in request &&
+      requestedColumns &&
       (!visibleColumns.length ||
         visibleColumns[0].columnId !== title ||
         !visibleColumns.every(c => active.delete(c.columnId)))

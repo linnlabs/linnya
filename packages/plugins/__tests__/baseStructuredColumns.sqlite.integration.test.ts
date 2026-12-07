@@ -342,6 +342,19 @@ it('moves a board card with its lane in one version-checked transaction', async 
     ok: false,
   });
   expect(records.read(a.id)?.values[columnId]).toBe(options[0].id);
+  // 在真实 SQLite 写完分列值之后让落位被拒，验证外层事务连同第一笔状态变更一起回滚。
+  const write = records.write.bind(records);
+  const rejectPlacement = vi
+    .spyOn(records, 'write')
+    .mockImplementation((change, options) =>
+      change.kind === 'move' ? { kind: 'invalid_position' } : write(change, options)
+    );
+  expect(moveBoardCard(db, runtime, req)).toMatchObject({ ok: false, code: 'invalid_position' });
+  rejectPlacement.mockRestore();
+  expect(records.read(a.id)).toMatchObject({
+    revision: a.revision,
+    values: { [columnId]: options[0].id },
+  });
   expect(moveBoardCard(db, runtime, req).ok).toBe(true);
   expect(records.read(a.id)?.values[columnId]).toBe(options[1].id);
   expect(
