@@ -1,10 +1,13 @@
-import { invokeRendererPluginIpc } from '@plugin/renderer/pluginIpcClient';
+import {
+  invokeRendererPluginIpc,
+  invokeRendererPluginClaimRevocation,
+} from '@plugin/renderer/pluginIpcClient';
 import type { BaseRowWindow } from '../../../shared/definitions/rowWindow';
 import type { BaseGridTaskRowState, BaseGridTaskPort } from '../../../shared/definitions/tasks';
 import { taskInvoke, taskReply } from '../../../shared/features/tasks/messages';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
 
-export function createTaskPort(maxRows: number) {
+export function createTaskPort(maxRows: number, projectId?: string) {
   // 网格会复制行并合并后到的列。协作状态按行身份和版本读取，与单元格缓存共用容量上限。
   const states = new Map<string, { version: number; task: BaseGridTaskRowState }>();
   function accept(page: BaseRowWindow) {
@@ -30,14 +33,23 @@ export function createTaskPort(maxRows: number) {
       const intent = JSON.stringify([table, rowId, revision, action, note]);
       const key = pending.get(intent) ?? crypto.randomUUID();
       pending.set(intent, key);
-      const reply = await invokeRendererPluginIpc<unknown>(basePluginMeta.id, taskInvoke, {
+      const payload = {
         table,
         rowId,
         revision,
         action,
         key,
         ...(note ? { note } : {}),
-      });
+      };
+      const reply =
+        action === 'reclaim' && projectId
+          ? await invokeRendererPluginClaimRevocation<unknown>(
+              basePluginMeta.id,
+              taskInvoke,
+              { projectId, id: rowId, expectedRevision: revision },
+              payload
+            )
+          : await invokeRendererPluginIpc<unknown>(basePluginMeta.id, taskInvoke, payload);
       if (!reply.success) {
         // 送达未知时同一次点击的重试必须携带原键，后端可重放已提交回执。
         if (reply.failureKind !== 'delivery_unknown') pending.delete(intent);

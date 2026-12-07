@@ -1,5 +1,7 @@
 import { firstDueTime } from '../../../shared/features/rowWindow/filter';
 import { readAt } from './readAt';
+import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
+import { saveReview } from '../tasks/reviews';
 import { statusEditProblem } from '../tasks/statusEdit';
 import { gridTaskProjection } from '../tasks/gridProjection';
 import { relationTitles } from './relationTitles';
@@ -45,7 +47,8 @@ export function createRecordWindowSource(
   projectId: string,
   access: BaseRecordAccess,
   layoutFor: (id: string) => BaseLayout,
-  projectTasks = false
+  projectTasks = false,
+  event?: unknown
 ): BaseRowWindowSource &
   Required<Pick<BaseRowWindowSource, 'readBacklinks' | 'groups' | 'find' | 'subscribeTable'>> & {
     delta(
@@ -219,13 +222,32 @@ export function createRecordWindowSource(
       if (!parsed.ok) return { ok: false, code: 'invalid_value', message: parsed.message };
       const problem =
         projectTasks && statusEditProblem(db, projectId, layout, row, { [columnId]: parsed.value });
-      if (problem) return { ok: false, code: 'invalid_value', message: problem.message };
-      const result = records.write({
-        kind: 'set',
+      const change = {
         id: rowId,
         expectedRevision: expectedVersion,
         cells: { [columnId]: { value: parsed.value } },
-      });
+      };
+      const result = problem
+        ? createWorkspaceWriteTransaction(db, () => {
+            const revoked = records.revokeClaim(event, change);
+            if (revoked.kind === 'written') {
+              const label = col.options?.find(option => option.id === parsed.value)?.name;
+              const reason = label
+                ? `用户将状态改为「${label}」，收回领取。`
+                : '用户清空状态，收回领取。';
+              saveReview(
+                db,
+                containerId,
+                rowId,
+                revoked.receipt.revision,
+                'reclaim',
+                reason,
+                crypto.randomUUID()
+              );
+            }
+            return revoked;
+          })()
+        : records.write({ kind: 'set', ...change });
       if (result.kind === 'written') {
         const version = result.receipt.revision;
         return { ok: true, result: { rowId, columnId, version } };

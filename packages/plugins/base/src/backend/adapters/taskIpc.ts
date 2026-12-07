@@ -36,10 +36,20 @@ export function handleTaskRequest(
     const result =
       request.action === 'waiting'
         ? queryTasks(db, project, access.records, 'waiting', { kind: 'user' })
-        : actOnTask(db, project, access, request.table, handoffCaller(access.records), {
-            ...request,
-            note: 'note' in request ? (request.note ?? '') : '',
-          });
+        : actOnTask(
+            db,
+            project,
+            access,
+            request.table,
+            handoffCaller(access.records),
+            {
+              ...request,
+              note:
+                ('note' in request && request.note) ||
+                (request.action === 'reclaim' ? '用户收回任务。' : ''),
+            },
+            event
+          );
     return { ok: true, result };
   } catch (error) {
     if (

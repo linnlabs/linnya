@@ -6,7 +6,7 @@ import { requireBaseProject } from '../baseDocument/content';
 import { isHumanAction, transition, type TaskCaller } from './functions/taskRules';
 import { TaskFailure } from './functions/resolveTaskBindings';
 import { taskScope } from './query';
-import { priorReview, latestPageReviews } from './reviews';
+import { priorReview, latestPageReviews, saveReview } from './reviews';
 export interface TaskAction {
   action: 'claim' | 'release' | 'submit' | 'approve' | 'return' | 'reclaim';
   rowId: string;
@@ -20,7 +20,8 @@ export function actOnTask(
   access: BaseRecordAccess,
   table: string,
   caller: TaskCaller,
-  request: TaskAction
+  request: TaskAction,
+  event?: unknown
 ) {
   return createWorkspaceWriteTransaction(db, () => {
     requireBaseProject(db, table, project);
@@ -63,27 +64,31 @@ export function actOnTask(
     if (row.revision !== revision)
       throw new TaskFailure('revision_conflict', `任务已变更，当前版本 ${row.revision}。`);
     // 状态与系统领取者必须在同一笔写入中一起改变。只提交普通格子会留下无人拥有的进行中任务。
-    const result = records.write(
-      {
-        kind: 'set',
-        id: rowId,
-        expectedRevision: revision,
-        cells: { [fields.status.columnId]: { value: status } },
-      },
-      {
-        assertions: [
-          {
-            kind: 'object_revision',
-            object: { kind: 'record', id: rowId },
-            expectedRevision: revision,
-          },
-        ],
-        idempotencyKey:
-          caller.kind === 'user'
-            ? `base:review:${table}:${key}`
-            : JSON.stringify(['base:handoff', table, caller.conversationId, key]),
-      }
-    );
+    const cells = { [fields.status.columnId]: { value: status } };
+    const result =
+      action === 'reclaim' && row.claimedByConversationId
+        ? records.revokeClaim(event, { id: rowId, expectedRevision: revision, cells })
+        : records.write(
+            {
+              kind: 'set',
+              id: rowId,
+              expectedRevision: revision,
+              cells,
+            },
+            {
+              assertions: [
+                {
+                  kind: 'object_revision',
+                  object: { kind: 'record', id: rowId },
+                  expectedRevision: revision,
+                },
+              ],
+              idempotencyKey:
+                caller.kind === 'user'
+                  ? `base:review:${table}:${key}`
+                  : JSON.stringify(['base:handoff', table, caller.conversationId, key]),
+            }
+          );
     if (result.kind !== 'written')
       throw new TaskFailure(result.kind, `任务操作未提交：${result.kind}`);
     if (handoff && caller.kind !== 'user') {
@@ -115,9 +120,7 @@ export function actOnTask(
       return saved;
     }
     const version = result.receipt.revision;
-    db.prepare(
-      'INSERT INTO base_task_reviews(table_id,row_id,version,action,note,intent) VALUES(?,?,?,?,?,?)'
-    ).run(table, rowId, version, action, note, key);
+    saveReview(db, table, rowId, version, action, note, key);
     return { rowId, version, action, note };
   })();
 }

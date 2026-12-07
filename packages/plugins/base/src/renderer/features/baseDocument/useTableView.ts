@@ -35,7 +35,9 @@ export function useTableView() {
     }
   );
   const translate = (key: string) => t(gridMessage(key));
-  const transport = createBaseRendererRowSource();
+  const transport = createBaseRendererRowSource(table =>
+    document.value?.documentId === table ? document.value.layout.taskTarget : undefined
+  );
   const generation = useGenerationModels(transport.generation);
   // 各页面独立接纳更新，否则同文档的另一页面可能在本页编辑期间替换布局。
   const document = shallowRef(openedTable.value);
@@ -68,7 +70,7 @@ export function useTableView() {
       tabs.value.some(v => v.id === selected.value) ? selected.value : undefined
     );
     const tasks = layout.taskTable
-      ? createTaskPort(DEFAULT_BLOCK_SIZE * DEFAULT_MAX_CACHED_BLOCKS)
+      ? createTaskPort(DEFAULT_BLOCK_SIZE * DEFAULT_MAX_CACHED_BLOCKS, layout.taskTarget?.projectId)
       : undefined;
     const { columns, hiddenColumns } = gridColumns(layout, bindings, view);
     const query = {

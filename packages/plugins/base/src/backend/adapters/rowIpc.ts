@@ -84,10 +84,11 @@ function handleRowRequest(
     return adoptTableImage(db, msg.request.containerId, msg.request.bytes, msg.request.fileName);
   if (msg.op === 'layout') {
     const layout = readLayout(db, msg.request.containerId);
+    const task = gridTaskBindings(db, projectId, msg.request.containerId, layout);
     return {
       ...layout,
-      ...(gridTaskBindings(db, projectId, msg.request.containerId, layout)
-        ? { taskTable: true }
+      ...(task
+        ? { taskTable: true, taskTarget: { projectId, statusId: task.status.columnId } }
         : {}),
     };
   }
@@ -106,7 +107,7 @@ function handleRowRequest(
     msg.op === 'columnChange'
   )
     return executeColumnMessage(db, projectId, msg, context?.recordDocumentChange);
-  const runtime = rowsFor(db, projectId, true);
+  const runtime = rowsFor(db, projectId, true, event);
   const { source } = runtime;
   switch (msg.op) {
     case 'watch':

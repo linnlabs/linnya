@@ -10,7 +10,10 @@ import {
 // Host 在 open 完成后挂载页面，正文在这次打开时读取一次，并随会话关闭释放。
 export const openedTable = shallowRef<{
   documentId: string;
-  layout: BaseLayout & { taskTable?: boolean };
+  layout: BaseLayout & {
+    taskTable?: boolean;
+    taskTarget?: { projectId: string; statusId: string };
+  };
   rowId?: string;
 } | null>(null);
 export async function readTableLayout(documentId: string) {

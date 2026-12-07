@@ -6,6 +6,8 @@ import { z } from 'zod';
 import type { SemanticRecordValue } from '@plugin/backend/semanticRecords';
 import { createBackendPluginRendererEvent } from 'src/plugin-sdk/backend/pluginIpcRuntime';
 import { createHostSemanticLayer } from 'src/app-hosts/linnya/application/semantic-schema';
+import { dispatchRecordClaimRevocation } from 'src/app-hosts/linnya/application/semantic-records/orchestration/recordClaimRevocationEvent';
+import { latestPageReviews } from '../base/src/backend/features/tasks/reviews';
 import { withActionActor } from 'src/domains/action-ledger';
 import { baseWorkspace } from './fixtures/baseProject';
 import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
@@ -116,7 +118,22 @@ async function tasks() {
     signal: new AbortController().signal,
   });
   const ui = (request: unknown) => handleTaskRequest(db, rowsFor, event, request);
-  return { ...p, table, rowsFor, records, roles, seed, cli, ui, todo, doing, review, done, layout };
+  return {
+    ...p,
+    event,
+    table,
+    rowsFor,
+    records,
+    roles,
+    seed,
+    cli,
+    ui,
+    todo,
+    doing,
+    review,
+    done,
+    layout,
+  };
 }
 
 it('checks a real task against prerequisites, deliverable occupancy and conversation ownership without stealing an inactive claim', async ({
@@ -631,7 +648,7 @@ it('keeps ownership and status together when a person reclaims or edits a task',
   expect(p.records.write({ kind: 'release', id: rowId, expectedRevision: 3 })).toMatchObject({
     kind: 'caller_unavailable',
   });
-  expect(p.ui(request)).toMatchObject({ ok: false, code: 'reclaim_unavailable' });
+  expect(p.ui(request)).toMatchObject({ ok: false, code: 'user_interface_required' });
   const source = p.rowsFor(p.db, p.projectId, true).source;
   const edit = {
     containerId: p.table,
@@ -642,7 +659,7 @@ it('keeps ownership and status together when a person reclaims or edits a task',
   };
   expect(await source.writeCell(edit)).toMatchObject({
     ok: false,
-    message: expect.stringContaining('领取对话'),
+    message: 'user_interface_required',
   });
   expect(p.records.read(rowId)).toMatchObject({
     revision: 3,
@@ -661,12 +678,50 @@ it('keeps ownership and status together when a person reclaims or edits a task',
         ...(action === 'return' ? ['再核对'] : []),
       ])
     ).toMatchObject({ code: 'user_interface_required' });
+  const click = <T>(id: string, expectedRevision: number, apply: () => T) =>
+    withActionActor({ kind: 'user' }, () =>
+      dispatchRecordClaimRevocation(
+        p.event,
+        { projectId: p.projectId, id, expectedRevision },
+        new AbortController().signal,
+        async () => apply()
+      )
+    );
+  expect(await click(rowId, 3, () => p.ui({ ...request, note: '重排任务优先级' }))).toMatchObject({
+    ok: true,
+    result: { version: 4 },
+  });
+  expect(p.records.read(rowId)).toMatchObject({
+    revision: 4,
+    claimedByConversationId: null,
+    values: { [p.roles.status]: p.todo },
+  });
+  expect(latestPageReviews(p.db, p.table, [rowId]).get(rowId)?.note).toBe('重排任务优先级');
+  expect(await p.cli(['task', 'submit', p.table, rowId, '3', 'deliver', '提交结果'])).toMatchObject({
+    code: 'claim_revoked',
+  });
+  const other = p.seed({ [p.roles.status]: p.todo });
+  expect(await p.cli(['task', 'claim', p.table, other, '1', 'take-other'])).toMatchObject({
+    ok: true,
+  });
+  const editOther = () =>
+    p.rowsFor(p.db, p.projectId, true, p.event).source.writeCell({ ...edit, rowId: other });
+  expect(await click(rowId, 3, editOther)).toMatchObject({ ok: false });
+  expect(await click(other, 3, editOther)).toMatchObject({ ok: true, result: { version: 4 } });
+  expect(p.records.read(other)).toMatchObject({
+    claimedByConversationId: null,
+    values: { [p.roles.status]: p.done },
+  });
+  expect(latestPageReviews(p.db, p.table, [other]).get(other)).toMatchObject({
+    action: 'reclaim',
+    version: 4,
+  });
   const manual = p.seed({ [p.roles.status]: p.doing });
-  expect(p.ui({ ...request, rowId: manual, revision: 1 })).toMatchObject({
+  expect(p.ui({ ...request, rowId: manual, revision: 1, key: 'manual' })).toMatchObject({
     ok: true,
     result: { version: 2 },
   });
-  expect(p.ui({ ...request, rowId: manual, revision: 1 })).toMatchObject({
+  expect(p.ui({ ...request, rowId: manual, revision: 1, key: 'manual' })).toMatchObject({
     ok: true,
     result: { version: 2 },
   });

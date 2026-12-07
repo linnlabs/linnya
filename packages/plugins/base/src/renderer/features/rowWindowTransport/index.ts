@@ -13,7 +13,10 @@ import {
   type ViewChange,
   type ViewSettings,
 } from '../../../shared/features/baseDocument/layout';
-import { invokeRendererPluginIpc } from '@plugin/renderer/pluginIpcClient';
+import {
+  invokeRendererPluginIpc,
+  invokeRendererPluginClaimRevocation,
+} from '@plugin/renderer/pluginIpcClient';
 import { onRendererPluginPush } from '@plugin/renderer/pluginPushClient';
 import {
   gridMessageSchema,
@@ -96,10 +99,15 @@ export async function readWindowDelta(
 }
 export async function readCurrentLayout(containerId: string) {
   return layoutSchema
-    .safeExtend({ taskTable: z.literal(true).optional() })
+    .safeExtend({
+      taskTable: z.literal(true).optional(),
+      taskTarget: z.object({ projectId: z.string(), statusId: z.string() }).optional(),
+    })
     .parse(await invoke({ op: 'layout', request: { containerId } }));
 }
-export function createBaseRendererRowSource(): BaseRowWindowSource &
+export function createBaseRendererRowSource(
+  taskTarget?: (table: string) => { projectId: string; statusId: string } | undefined
+): BaseRowWindowSource &
   Required<Pick<BaseRowWindowSource, 'groups' | 'find' | 'subscribeTable' | 'generation'>> & {
     operations: BaseGridOperations & Required<Pick<BaseGridOperations, 'moveRows' | 'deleteRows'>>;
     columnOperations: BaseColumnOperations;
@@ -179,7 +187,24 @@ export function createBaseRendererRowSource(): BaseRowWindowSource &
       return countSchema.nullable().parse(await invoke({ op: 'locate', request, rowId }));
     },
     async writeCell(request) {
-      return writeReceiptSchema.parse(await invoke({ op: 'write', request }));
+      const message = { op: 'write', request };
+      const task = taskTarget?.(request.containerId);
+      if (task && task.statusId === request.columnId) {
+        // 收回授权只在当前点击内有效，不能先异步读取领取者或角色。
+        const reply = await invokeRendererPluginClaimRevocation<unknown>(
+          basePluginMeta.id,
+          rowInvoke,
+          {
+            projectId: task.projectId,
+            id: request.rowId,
+            expectedRevision: request.expectedVersion,
+          },
+          message
+        );
+        if (!reply.success) throw new Error(reply.userMessage?.fallback ?? reply.error);
+        return writeReceiptSchema.parse(reply.data);
+      }
+      return writeReceiptSchema.parse(await invoke(message));
     },
     subscribeTable: subscribeRendererTable,
     subscribe(containerId, listener) {

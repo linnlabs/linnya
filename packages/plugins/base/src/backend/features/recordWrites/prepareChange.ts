@@ -97,7 +97,8 @@ export function createChangePreparation(runtime: Runtime, table: string, layout:
     if (runtime.projectTasks && row?.claimedByConversationId) {
       const values = Object.fromEntries(entries.map(([id, cell]) => [id, cell.value]));
       const problem = statusEditProblem(runtime.db, runtime.projectId, layout, row, values);
-      if (problem) throw new InputFailure('reclaim_unavailable', problem.message, problem.fieldId);
+      if (problem)
+        throw new InputFailure('user_interface_required', problem.message, problem.fieldId);
     }
     return item.op === 'add'
       ? {

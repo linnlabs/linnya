@@ -13,7 +13,7 @@ export const taskMessage = z.discriminatedUnion('action', [
   reviewTarget.extend({ action: z.literal('claim') }),
   reviewTarget.extend({ action: z.literal('release') }),
   reviewTarget.extend({ action: z.literal('submit'), note: z.string().optional() }),
-  reviewTarget.extend({ action: z.literal('reclaim') }),
+  reviewTarget.extend({ action: z.literal('reclaim'), note: z.string().trim().optional() }),
   reviewTarget.extend({ action: z.literal('approve') }),
   reviewTarget.extend({ action: z.literal('return'), note: z.string().trim() }),
 ]);
