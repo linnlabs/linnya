@@ -14,6 +14,8 @@ export interface BaseRowQuery {
   readonly containerId: string;
   /** 省略时读取整个容器。计数、定位和游标翻页共用同一组视图条件。 */
   readonly filter?: BaseView['filter'];
+  /** 同一视图窗口与分组共用查询开始时刻，继续翻页沿用游标内的时刻。 */
+  readonly asOf?: number;
   /** 分组键来自 groups；null 是空值组，省略 group 读取整个视图。 */
   readonly group?: { readonly columnId: string; readonly key: SemanticRecordGroupKey };
   /** 空数组按记录的手动顺序；显式排序值相同时按稳定记录身份排序。 */

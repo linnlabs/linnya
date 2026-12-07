@@ -5,6 +5,8 @@ import type { BaseColumnTypeId } from './columnTypes';
 import type { BaseCommandReceipt } from './view';
 
 export type BaseColumnOption = Omit<SemanticSelectOption, 'id'> & { readonly id?: string };
+export const BASE_CHOICE_DISPLAYS = ['symbol_text', 'tag'] as const;
+export type BaseChoiceDisplay = (typeof BASE_CHOICE_DISPLAYS)[number];
 export interface BaseColumnTarget {
   readonly containerId: string;
   readonly columnId: string;
@@ -41,6 +43,7 @@ export type BaseColumnMutation = { readonly expectedLayoutRevision: number } & (
       readonly name: string;
       readonly allowSimilar?: boolean;
     })
+  | (BaseColumnTarget & { readonly kind: 'display'; readonly choiceDisplay: BaseChoiceDisplay })
   | (BaseColumnTarget & { readonly kind: 'remove' })
   | (BaseColumnTarget & { readonly kind: 'options'; readonly options: readonly BaseColumnOption[] })
   | (BaseColumnTypeTarget & {
@@ -54,6 +57,8 @@ export interface BaseColumnChangeResult {
   readonly revision: number;
   /** 新建字段与已撤回的操作没有可撤回批次。 */
   readonly changeId: string | null;
+  /** 编辑中的格子需要立即取得宿主分配的稳定选项 ID。 */
+  readonly options?: readonly SemanticSelectOption[];
   readonly savedFiltersSkipped?: number;
   readonly removedBindings?: readonly { readonly role: string; readonly fieldId: string }[];
 }

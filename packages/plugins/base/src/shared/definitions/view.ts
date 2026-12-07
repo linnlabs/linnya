@@ -1,13 +1,23 @@
 import type { ProjectFieldCondition } from '@app/schemas';
 import type { SemanticRecordCondition } from '@app/schemas/semantic-field-values';
 
+/** 自然日按本地时区，周一起算。天数仅用于滚动范围。 */
+export type BaseRelativeDateCondition = { readonly fieldId: string } & (
+  | { readonly period: 'today' | 'this_week' | 'this_month' | 'overdue' }
+  | { readonly period: 'next_days' | 'past_days'; readonly days: number }
+);
+
 /** 新视图直接使用记录条件树；旧格式只在读取历史配置与接收旧调用时解释。 */
 interface BaseConditionGroup {
   readonly kind: 'all' | 'any';
+  /** 与同组 terms 使用同一种布尔运算，执行查询时才展开日期边界。 */
+  readonly relativeDates?: readonly BaseRelativeDateCondition[];
   readonly terms: readonly SemanticRecordCondition[];
 }
 export interface BaseFilter {
   readonly kind: 'all' | 'any';
+  /** 与同组 terms 使用同一种布尔运算，执行查询时才展开日期边界。 */
+  readonly relativeDates?: readonly BaseRelativeDateCondition[];
   readonly terms: readonly (SemanticRecordCondition | BaseConditionGroup)[];
 }
 export interface BaseLegacyFilter {
