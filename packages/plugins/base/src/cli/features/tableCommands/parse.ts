@@ -17,6 +17,26 @@ export function parseBaseCommand(argv: readonly string[]) {
   if (group === 'task') return parseTaskCommand(action ?? '', args);
   if (action?.startsWith('column-')) return parseColumnCommand(`${group} ${action}`, args);
   switch (`${group} ${action}`) {
+    case 'read generation-stale': {
+      const { positionals, values } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: {
+          view: { type: 'string' },
+          offset: { type: 'string' },
+          limit: { type: 'string' },
+        },
+      });
+      const [table, columnId] = z.tuple([id, id]).parse(positionals);
+      return {
+        kind: 'generationStale',
+        table,
+        columnId,
+        viewId: values.view,
+        offset: index.parse(values.offset ?? '0'),
+        limit: index.pipe(z.int().min(1).max(500)).parse(values.limit ?? '100'),
+      } as const;
+    }
     case 'read structure': {
       const [table] = z.tuple([id]).parse(args);
       return { kind: 'layout', table } as const;

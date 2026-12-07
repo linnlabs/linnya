@@ -1,3 +1,5 @@
+import { settingsSchema } from '../../../shared/features/generation/messages';
+import { checkSettings } from '../generation/settings';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
 import { columnReceipt } from './receipt';
 import { tableTag } from './tableTag';
@@ -17,7 +19,7 @@ import type {
 } from '../../../shared/definitions/columnOperations';
 import type { BaseLayout, BaseColumn } from '../baseDocument/layout';
 import { documentLayout } from '../../../shared/features/baseDocument/layout';
-import { readStoredContent, requireBaseProject } from '../baseDocument/content';
+import { readLayout, readStoredContent, requireBaseProject } from '../baseDocument/content';
 import { commitLayout } from '../baseDocument/editLayout';
 import { baseColumnTypes } from '../columnTypes';
 import { rememberChange, undoColumnChange } from './changeHistory';
@@ -109,6 +111,20 @@ function mutate(
       label: field.name,
       tagId,
     };
+    if (request.generation) {
+      const active = readLayout(db, table);
+      checkSettings(
+        db,
+        projectId,
+        { ...active, columns: [...active.columns, column] },
+        field.id,
+        request.generation
+      );
+      column.generation = {
+        revision: layout.revision + 1,
+        settings: settingsSchema.parse(request.generation),
+      };
+    }
     const views = layout.views.map(v =>
       v.id === viewId ? { ...v, visibleColumns: [...v.visibleColumns, { columnId: field.id }] } : v
     );

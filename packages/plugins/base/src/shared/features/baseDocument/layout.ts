@@ -1,3 +1,4 @@
+import { generationDefinition } from '../generation/messages';
 import { fieldOption } from '../columnManagement/messages';
 import { sortSchema } from '../rowWindow/messages';
 import { filterSchema, filterFields } from '../rowWindow/conditions';
@@ -47,6 +48,7 @@ const columnSchema = z
     options: z.array(fieldOption).optional(),
     type: z.enum(BASE_COLUMN_TYPE_IDS),
     label: name.optional(),
+    generation: generationDefinition.optional(),
     settings: z
       .strictObject({
         multiline: z.boolean().optional(),

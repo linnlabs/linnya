@@ -89,7 +89,28 @@ export function copyBaseLayout(
   return storedLayoutSchema.parse({
     ...content,
     tableTagId,
-    columns,
+    columns: columns.map(col => {
+      if (!col.generation) return col;
+      const settings = col.generation.settings;
+      const ref = settings.kind === 'image' && settings.referenceColumnId;
+      // 关系的目标标签由字段端口持有，源布局未必保存它；副本字段定义已经过宿主重映射。
+      const selfRelation =
+        ref && columns.some(c => c.columnId === field(ref) && c.targetTagId === tableTagId);
+      return {
+        ...col,
+        generation: {
+          ...col.generation,
+          settings: {
+            ...settings,
+            inputColumnIds: settings.inputColumnIds.map(field),
+            ...(ref && { referenceColumnId: field(ref) }),
+            ...(selfRelation &&
+              settings.kind === 'image' &&
+              settings.referenceFieldId && { referenceFieldId: field(settings.referenceFieldId) }),
+          },
+        },
+      };
+    }),
     views: content.views.map(view => ({
       ...view,
       visibleColumns: view.visibleColumns.map(remap),

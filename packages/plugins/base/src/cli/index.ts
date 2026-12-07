@@ -21,6 +21,18 @@ export function createBaseCli(rowsFor: BaseRowsFor): BackendPluginCliContributio
     prepare({ argv }) {
       if (!argv.length || (argv.length === 1 && argv[0] === '--help'))
         return { status: 'completed', result: baseCliUsage(argv) };
+      if (argv[0] === 'generation' && ['submit', 'retry'].includes(argv[1]))
+        return {
+          status: 'completed',
+          result: reply(
+            {
+              ok: false,
+              code: 'user_interface_required',
+              message: '开始和重试生成需要人在表格界面确认。',
+            },
+            1
+          ),
+        };
       try {
         const command = parseBaseCommand(argv);
         return {

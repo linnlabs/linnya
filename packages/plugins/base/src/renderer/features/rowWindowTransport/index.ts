@@ -1,3 +1,4 @@
+import { generationOperations } from './generation';
 import {
   tagsResult,
   rolesResult,
@@ -93,6 +94,7 @@ export function createBaseRendererRowSource(): BaseRowWindowSource &
     columnOperations: BaseColumnOperations;
   } {
   return {
+    generation: generationOperations,
     async readBacklinks(containerId, rowId) {
       return backlinksResult.parse(
         await invoke({ op: 'backlinks', request: { containerId, rowId } })

@@ -1,3 +1,4 @@
+import { readStale } from '../../../backend/features/generation/selection';
 import { actOnTask } from '../../../backend/features/tasks/actions';
 import { TaskFailure } from '../../../backend/features/tasks/functions/resolveTaskBindings';
 import { queryTasks } from '../../../backend/features/tasks/query';
@@ -82,6 +83,14 @@ export async function executeBaseCommand(
           : actOnTask(db, projectId, access, table, caller(), command.request),
     };
   }
+  if (command.kind === 'generationStale')
+    return {
+      ok: true as const,
+      result: readStale(db, projectId, rowsFor(db, projectId).access.records, {
+        ...command,
+        containerId: table,
+      }),
+    };
   const file = command.file !== undefined ? await readInput(context, command.file) : undefined;
   context.signal.throwIfAborted();
   if (command.kind === 'column')

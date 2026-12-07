@@ -1,0 +1,510 @@
+import assert from 'node:assert/strict';
+import { expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import { createGenerationTestRuntime } from '@linnya/plugin-host-contract/backend/generation/testRuntime';
+import type { GenerationExecution } from '@linnya/plugin-host-contract/backend/generation/runtime';
+import type { GenerationStart } from '@plugin/backend/pluginGeneration';
+import type { BackendPluginIpcHandler } from '@plugin/backend/pluginIpcRuntime';
+import { duplicateWorkspaceDocument } from 'src/features/workspace/document-lifecycle/orchestration/duplicateWorkspaceDocument';
+import { createWorkspaceDocumentLifecycleProviderResolver } from 'src/app-hosts/linnya/adapters/document-lifecycle/createWorkspaceDocumentLifecycleProviderResolver';
+import { baseWorkspace } from './fixtures/baseProject';
+import { createBaseBackendPlugin } from '../base/src/backend';
+import { openBaseRecords } from '../base/src/backend/adapters/baseHost';
+import { changeColumn } from '../base/src/backend/features/columnManagement/manageColumns';
+import { readLayout } from '../base/src/backend/features/baseDocument/content';
+import {
+  generationChannel,
+  generationStart,
+  generationProgress,
+} from '../base/src/shared/features/generation/messages';
+
+async function studio(execute: GenerationExecution) {
+  const p = await baseWorkspace(),
+    containerId = p.tableId;
+  const host = createGenerationTestRuntime(execute);
+  let observed: GenerationStart = { status: 'invalid_request' };
+  const plugin = createBaseBackendPlugin(
+    openBaseRecords,
+    async (...args) => (observed = await host.submit(...args))
+  );
+  const handlers = new Map<string, BackendPluginIpcHandler>();
+  plugin.ipc?.register({ getServices: () => p.context }, (_id, ch, handler) =>
+    handlers.set(ch, handler)
+  );
+  const handler = handlers.get(generationChannel);
+  assert(handler);
+  async function invoke(message: object, event: unknown = {}) {
+    const reply = await handler?.(event, { containerId, ...message });
+    return z.object({ success: z.literal(true), data: z.unknown() }).parse(reply).data;
+  }
+  async function gesture(message: object, model: string | null | false = 'fake') {
+    let receipt: unknown;
+    await host.invoke(async event => {
+      receipt = await invoke(message, event);
+      return observed;
+    }, model);
+    return generationStart.parse(receipt);
+  }
+  async function finish(batchId: string) {
+    assert(observed.status === 'started');
+    await observed.batch.settled();
+    return generationProgress.parse(await invoke({ op: 'progress', batchId }));
+  }
+  const layout = () => readLayout(p.db, containerId);
+  function field(
+    name: string,
+    type: 'text' | 'image' | 'relation',
+    table = containerId,
+    targetTableId?: string
+  ) {
+    const result = changeColumn(p.db, p.projectId, {
+      kind: 'create',
+      containerId: table,
+      name,
+      type,
+      targetTableId,
+      expectedLayoutRevision: readLayout(p.db, table).revision,
+      viewId: null,
+    });
+    assert(result.ok, JSON.stringify(result));
+    return result.result.columnId;
+  }
+  const { records } = openBaseRecords({ db: p.db, projectId: p.projectId });
+  async function cli(argv: string[]) {
+    const cmd = plugin.pluginCli?.prepare({
+      argv,
+      conversationRoot: '.',
+      invocationId: 'test-generation',
+    });
+    assert(cmd);
+    const result =
+      cmd.status === 'completed'
+        ? cmd.result
+        : await cmd.plan.execute({
+            hostContext: p.context,
+            projectId: p.projectId,
+            signal: new AbortController().signal,
+          });
+    const receipt: unknown = JSON.parse(result.stdout);
+    return receipt;
+  }
+  return { ...p, containerId, host, records, field, layout, invoke, gesture, finish, cli };
+}
+
+it('trials a row, confirms six rows, retries only the provider failure and regenerates only changed inputs', async ({
+  onTestFinished,
+}) => {
+  let reject = false;
+  const execute = vi.fn<GenerationExecution>(async (_project, work) => {
+    if (reject && work.item.prompt === '场景 4') return { failure: 'provider_rejected' };
+    return { output: { kind: 'text', text: `成稿 ${work.item.prompt}` } };
+  });
+  const s = await studio(execute);
+  onTestFinished(s.close);
+  const input = s.field('题目', 'text'),
+    columnId = s.field('生成说明', 'text');
+  const settings = { kind: 'text', template: '场景 {{1}}', inputColumnIds: [input] };
+  await s.invoke({
+    op: 'configure',
+    columnId,
+    expectedLayoutRevision: s.layout().revision,
+    settings,
+  });
+  expect(await s.cli(['read', 'structure', s.tableId])).toMatchObject({
+    result: {
+      columns: expect.arrayContaining([
+        expect.objectContaining({
+          columnId,
+          generation: { revision: s.layout().revision, settings },
+        }),
+      ]),
+    },
+  });
+  const rows = Array.from({ length: 6 }, (_, i) => {
+    const r = s.records.write({
+      kind: 'create',
+      expectedRevision: 0,
+      containerId: s.tableId,
+      positionKey: String(i),
+      cells: { [input]: { value: String(i) } },
+    });
+    assert(r.kind === 'written');
+    return r.receipt.id;
+  });
+  const sample = { op: 'submit', columnId, scope: { kind: 'sample', limit: 1 } };
+  expect(await s.invoke(sample)).toEqual({ status: 'user_interface_required' });
+  expect(await s.cli(['generation', 'submit', s.tableId, columnId])).toMatchObject({
+    code: 'user_interface_required',
+  });
+  expect(await s.gesture(sample, false)).toEqual({ status: 'cancelled' });
+  expect(execute).not.toHaveBeenCalled();
+  const trial = await s.gesture(sample);
+  assert(trial.status === 'started');
+  expect((await s.finish(trial.batchId)).items).toHaveLength(1);
+  reject = true;
+  const all = await s.gesture({ op: 'submit', columnId, scope: { kind: 'all' } });
+  assert(all.status === 'started');
+  const first = await s.finish(all.batchId);
+  expect(first.items.filter(i => i.state === 'completed')).toHaveLength(5);
+  expect(first.items.filter(i => i.state === 'failed')).toEqual([
+    { id: rows[4], state: 'failed', reason: 'provider_rejected' },
+  ]);
+  reject = false;
+  expect(await s.invoke({ op: 'retry', batchId: all.batchId, rowIds: [rows[4]] })).toEqual({
+    status: 'user_interface_required',
+  });
+  expect(await s.gesture({ op: 'retry', batchId: all.batchId, rowIds: [rows[4]] })).toEqual(all);
+  expect((await s.finish(all.batchId)).items.every(i => i.state === 'completed')).toBe(true);
+  expect(s.host.summaries.map(c => c.itemCount)).toEqual([1, 1, 6, 1]);
+  expect(execute).toHaveBeenCalledTimes(8);
+  const row = rows[2],
+    previous = s.records.read(row);
+  assert(previous);
+  expect(previous.values[columnId]).toBe('成稿 场景 2');
+  expect(await s.cli(['read', 'row', s.tableId, row])).toMatchObject({
+    result: { sources: { [columnId]: { kind: 'generation', batchId: all.batchId } } },
+  });
+  expect(
+    await s.cli(['write', 'set', s.tableId, row, String(previous.revision), columnId, '"改稿"'])
+  ).toMatchObject({ code: 'generated_column_readonly' });
+  expect(
+    s.records.write({
+      kind: 'set',
+      id: row,
+      expectedRevision: previous.revision,
+      cells: { [input]: { value: '改题' } },
+    }).kind
+  ).toBe('written');
+  expect(await s.cli(['read', 'generation-stale', s.tableId, columnId])).toMatchObject({
+    result: {
+      rows: [{ rowId: row, inputsChanged: true, settingsChanged: false }],
+      nextOffset: null,
+    },
+  });
+  const stale = await s.gesture({ op: 'submit', columnId, scope: { kind: 'stale' } });
+  assert(stale.status === 'started');
+  expect((await s.finish(stale.batchId)).items).toEqual([{ id: row, state: 'completed' }]);
+  const changed = s.records.read(row);
+  assert(changed);
+  expect(changed.values[columnId]).toBe('成稿 场景 改题');
+  s.records.write({
+    kind: 'set',
+    id: row,
+    expectedRevision: changed.revision,
+    cells: { [columnId]: { value: null } },
+  });
+  expect(
+    await s.gesture({ op: 'submit', columnId, scope: { kind: 'selected', rowIds: [row] } })
+  ).toMatchObject({ status: 'nothing_to_generate', items: [{ id: row, reason: 'manual_value' }] });
+  const returned = await s.gesture({
+    op: 'submit',
+    columnId,
+    scope: { kind: 'regenerateCell', rowId: row },
+  });
+  assert(returned.status === 'started');
+  expect((await s.finish(returned.batchId)).items[0].state).toBe('completed');
+});
+
+it('keeps concurrent edits and trash intact while confirmed model calls finish', async ({
+  onTestFinished,
+}) => {
+  const gate = Promise.withResolvers<void>();
+  const s = await studio(async () => {
+    await gate.promise;
+    return { output: { kind: 'text', text: 'late' } };
+  });
+  onTestFinished(s.close);
+  const input = s.field('题目', 'text'),
+    columnId = s.field('摘要', 'text');
+  await s.invoke({
+    op: 'configure',
+    columnId,
+    expectedLayoutRevision: s.layout().revision,
+    settings: { kind: 'text', template: '摘要', inputColumnIds: [input] },
+  });
+  const rows = ['a', 'b'].map(positionKey => {
+    const r = s.records.write({
+      kind: 'create',
+      containerId: s.tableId,
+      positionKey,
+      expectedRevision: 0,
+      cells: { [input]: { value: positionKey } },
+    });
+    assert(r.kind === 'written');
+    return r.receipt;
+  });
+  const run = await s.gesture({ op: 'submit', columnId, scope: { kind: 'all' } });
+  assert(run.status === 'started');
+  s.records.write({ kind: 'trash', id: rows[0].id, expectedRevision: rows[0].revision });
+  s.records.write({
+    kind: 'set',
+    id: rows[1].id,
+    expectedRevision: rows[1].revision,
+    cells: { [input]: { value: 'changed' } },
+  });
+  gate.resolve();
+  expect((await s.finish(run.batchId)).items).toEqual([
+    { id: rows[0].id, state: 'skipped', reason: 'row_unavailable' },
+    { id: rows[1].id, state: 'skipped', reason: 'row_changed' },
+  ]);
+  expect(s.records.read(rows[1].id)?.values[columnId]).toBeUndefined();
+});
+
+it('forwards the missing image model reason and appends project assets on a confirmed retry', async ({
+  onTestFinished,
+}) => {
+  const execute = vi.fn<GenerationExecution>(async () => ({
+    output: { kind: 'image', assetIds: ['frame'] },
+  }));
+  const s = await studio(execute);
+  onTestFinished(s.close);
+  const input = s.field('场景', 'text'),
+    columnId = s.field('候选图', 'image');
+  await s.invoke({
+    op: 'configure',
+    columnId,
+    expectedLayoutRevision: s.layout().revision,
+    settings: {
+      kind: 'image',
+      template: '拍摄 {{1}}',
+      shape: { kind: 'aspect_ratio', aspectRatio: '16:9' },
+      count: 1,
+      inputColumnIds: [input],
+    },
+  });
+  const r = s.records.write({
+    kind: 'create',
+    containerId: s.tableId,
+    expectedRevision: 0,
+    positionKey: 'a',
+    cells: { [input]: { value: '落日' } },
+  });
+  assert(r.kind === 'written');
+  const run = await s.gesture({ op: 'submit', columnId, scope: { kind: 'sample' } }, null);
+  assert(run.status === 'started');
+  expect((await s.finish(run.batchId)).items).toEqual([
+    { id: r.receipt.id, state: 'failed', reason: 'image_generation.model_not_configured' },
+  ]);
+  expect(execute).not.toHaveBeenCalled();
+  for (const id of ['frame', 'frame2']) {
+    s.db
+      .prepare("INSERT INTO assets(id,uri,storage_status,created_at) VALUES (?,?,'local',1)")
+      .run(id, `asset:${id}`);
+    s.db
+      .prepare('INSERT INTO document_asset_links(document_node_id,asset_id) VALUES (?,?)')
+      .run(s.tableId, id);
+  }
+  expect(await s.gesture({ op: 'retry', batchId: run.batchId, rowIds: [r.receipt.id] })).toEqual(
+    run
+  );
+  expect((await s.finish(run.batchId)).items[0].state).toBe('completed');
+  execute.mockResolvedValueOnce({ output: { kind: 'image', assetIds: ['frame2'] } });
+  const more = await s.gesture({ op: 'submit', columnId, scope: { kind: 'all' } });
+  assert(more.status === 'started');
+  await s.finish(more.batchId);
+  expect(s.records.read(r.receipt.id)?.values[columnId]).toMatchObject({
+    kind: 'assets',
+    assetIds: ['frame', 'frame2'],
+  });
+});
+
+it('marks only shots using the changed reference image and separates settings changes from input changes', async ({
+  onTestFinished,
+}) => {
+  const execute = vi.fn<GenerationExecution>(async () => ({
+    output: { kind: 'image', assetIds: ['shot'] },
+  }));
+  const s = await studio(execute);
+  onTestFinished(s.close);
+  const input = s.field('提示词', 'text'),
+    portrait = s.field('定妆照', 'image', s.otherId),
+    actor = s.field('角色', 'relation', s.tableId, s.otherId),
+    columnId = s.field('关键帧', 'image');
+  for (const id of ['portrait1', 'portrait2', 'shot']) {
+    s.db
+      .prepare("INSERT INTO assets(id,uri,storage_status,created_at) VALUES (?,?,'local',1)")
+      .run(id, `asset:${id}`);
+    s.db
+      .prepare('INSERT INTO document_asset_links(document_node_id,asset_id) VALUES (?,?)')
+      .run(s.otherId, id);
+  }
+  const assets = (id: string) => ({ kind: 'assets' as const, assetIds: [id], selectedAssetId: id });
+  const actors = ['a', 'b'].map(positionKey => {
+    const r = s.records.write({
+      kind: 'create',
+      containerId: s.otherId,
+      expectedRevision: 0,
+      positionKey,
+      cells: { [portrait]: { value: assets('portrait1') } },
+    });
+    assert(r.kind === 'written');
+    return r.receipt;
+  });
+  const shots = actors.map(({ id }, i) => {
+    const r = s.records.write({
+      kind: 'create',
+      containerId: s.tableId,
+      expectedRevision: 0,
+      positionKey: String(i),
+      cells: {
+        [input]: { value: '夜景' },
+        [actor]: { value: { kind: 'relation', targets: [{ kind: 'record', id }] } },
+      },
+    });
+    assert(r.kind === 'written');
+    return r.receipt;
+  });
+  const settings = {
+    kind: 'image',
+    template: '绘制 {{1}}',
+    shape: { kind: 'aspect_ratio', aspectRatio: '1:1' },
+    count: 1,
+    inputColumnIds: [input],
+    referenceColumnId: actor,
+    referenceFieldId: portrait,
+  };
+  const configure = (template: string) =>
+    s.invoke({
+      op: 'configure',
+      columnId,
+      expectedLayoutRevision: s.layout().revision,
+      settings: { ...settings, template },
+    });
+  await configure(settings.template);
+  const run = await s.gesture({ op: 'submit', columnId, scope: { kind: 'all' } });
+  assert(run.status === 'started');
+  expect((await s.finish(run.batchId)).items.every(i => i.state === 'completed')).toBe(true);
+  expect(execute.mock.calls[0][1]).toMatchObject({ item: { referenceAssetIds: ['portrait1'] } });
+  s.records.write({
+    kind: 'set',
+    id: actors[1].id,
+    expectedRevision: actors[1].revision,
+    cells: { [portrait]: { value: assets('portrait2') } },
+  });
+  const page = (offset: number) => s.invoke({ op: 'stale', columnId, offset, limit: 1 });
+  expect(await page(0)).toEqual({ rows: [], nextOffset: 1 });
+  expect(await page(1)).toEqual({
+    rows: [{ rowId: shots[1].id, inputsChanged: true, settingsChanged: false }],
+    nextOffset: null,
+  });
+  await configure('改为远景 {{1}}');
+  expect(await page(0)).toMatchObject({
+    rows: [{ rowId: shots[0].id, inputsChanged: false, settingsChanged: true }],
+  });
+  expect(execute).toHaveBeenCalledTimes(2);
+});
+
+it('creates the result field and its generation settings together and rolls both back for a missing input', async ({
+  onTestFinished,
+}) => {
+  const s = await studio(async () => {
+    throw new Error('建列不应启动模型');
+  });
+  onTestFinished(s.close);
+  const input = s.field('输入', 'text');
+  const create = (fields: string[]) =>
+    changeColumn(s.db, s.projectId, {
+      kind: 'create',
+      containerId: s.tableId,
+      name: '生成结果',
+      type: 'text',
+      viewId: null,
+      expectedLayoutRevision: s.layout().revision,
+      generation: { kind: 'text', template: '{{1}}', inputColumnIds: fields },
+    });
+  expect(create(['missing'])).toMatchObject({ ok: false, code: 'invalid_definition' });
+  const result = create([input]);
+  assert(result.ok);
+  expect(s.layout().columns).toHaveLength(2);
+  expect(
+    s.layout().columns.find(c => c.columnId === result.result.columnId)?.generation
+  ).toMatchObject({ settings: { kind: 'text', inputColumnIds: [input] } });
+});
+
+it('delegates cancellation and stop to the confirmed batch and releases its progress handle', async ({
+  onTestFinished,
+}) => {
+  const gate = Promise.withResolvers<void>();
+  const s = await studio(async () => {
+    await gate.promise;
+    return { output: { kind: 'text', text: 'draft' } };
+  });
+  onTestFinished(s.close);
+  const input = s.field('输入', 'text'),
+    columnId = s.field('结果', 'text');
+  await s.invoke({
+    op: 'configure',
+    columnId,
+    expectedLayoutRevision: s.layout().revision,
+    settings: { kind: 'text', template: '{{1}}', inputColumnIds: [input] },
+  });
+  const rows = Array.from({ length: 6 }, (_, i) => {
+    const r = s.records.write({
+      kind: 'create',
+      containerId: s.tableId,
+      expectedRevision: 0,
+      positionKey: String(i),
+      cells: { [input]: { value: 'a' } },
+    });
+    assert(r.kind === 'written');
+    return r.receipt.id;
+  });
+  const run = await s.gesture({ op: 'submit', columnId, scope: { kind: 'all' } });
+  assert(run.status === 'started');
+  const { batchId } = run;
+  await s.invoke({ op: 'cancelItem', batchId, rowId: rows[5] });
+  expect(await s.invoke({ op: 'progress', batchId })).toMatchObject({
+    items: expect.arrayContaining([{ id: rows[5], state: 'failed', reason: 'cancelled' }]),
+  });
+  await s.invoke({ op: 'stop', batchId });
+  gate.resolve();
+  const stopped = await s.finish(batchId);
+  expect(stopped.state).toBe('stopped');
+  expect(stopped.items.every(i => i.state === 'failed' && i.reason === 'cancelled')).toBe(true);
+  expect(rows.every(id => s.records.read(id)?.values[columnId] === undefined)).toBe(true);
+  await s.invoke({ op: 'release', batchId });
+  await expect(s.invoke({ op: 'progress', batchId })).rejects.toThrow('没有这次生成记录');
+});
+
+it('copies generation inputs and self-related reference-image fields onto independent field IDs', async ({
+  onTestFinished,
+}) => {
+  const s = await studio(async () => {
+    throw new Error('复制设置不应启动模型');
+  });
+  onTestFinished(s.close);
+  const input = s.field('题目', 'text'),
+    portrait = s.field('参考', 'image'),
+    ref = s.field('角色', 'relation', s.tableId, s.tableId),
+    output = s.field('结果', 'image');
+  await s.invoke({
+    op: 'configure',
+    columnId: output,
+    expectedLayoutRevision: s.layout().revision,
+    settings: {
+      kind: 'image',
+      shape: { kind: 'size', size: '1K' },
+      count: 1,
+      inputColumnIds: [input],
+      template: '{{1}}',
+      referenceColumnId: ref,
+      referenceFieldId: portrait,
+    },
+  });
+  const copy = await duplicateWorkspaceDocument({
+    workspace: s.context.workspaceService,
+    resolveProvider: createWorkspaceDocumentLifecycleProviderResolver({ db: s.db, ...s.context }),
+    nodeId: s.tableId,
+  });
+  const [copiedInput, copiedPortrait, copiedRef, copiedOutput] = readLayout(
+    s.db,
+    copy.nodeId
+  ).columns;
+  expect(copiedInput.columnId).not.toBe(input);
+  expect(copiedRef.targetTagId).toBe(copiedPortrait.tagId);
+  expect(copiedOutput.generation?.settings).toMatchObject({
+    inputColumnIds: [copiedInput.columnId],
+    referenceColumnId: copiedRef.columnId,
+    referenceFieldId: copiedPortrait.columnId,
+  });
+});

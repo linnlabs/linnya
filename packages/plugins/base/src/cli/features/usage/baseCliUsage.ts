@@ -53,6 +53,9 @@ view.json 示例：{"id":"quotes","name":"报价","type":"grid","visibleColumns"
 patch.json 只写修改项，例如 {"name":"待复核","rowHeight":56}。列宽最小 64，行高 36/56/88。布局类型 grid/kanban/gallery。group 可写 {"columnId":"stage"}，支持标量或多选的原值键。隐藏列从 visibleColumns 移除。手动排序用 {"hasSort":false,"sorts":[]}。sorts 最多三个不同标量列，方向 asc/desc，空值始终最后。filter 的 kind 为 all 或 any，terms 可有一层子组，例如 {"kind":"any","terms":[{"fieldId":"price","kind":"between","min":20,"max":80}]}。
 所有列支持 empty/not_empty。文本、网址支持 equals/not_equals/contains/not_contains；数字、日期、时刻支持 equals/not_equals/gt/lt/between。以上单值条件使用 value。勾选用 checked（false 含空）或 equals（false 不含空）。单选、状态支持 equals；这两类和多选均支持 any_of/none_of 并传 optionIds 数组。关系用 references 并传 target:{kind,id}；执行者用 actor_is 并传 actor:{kind,id}，external 仅传 kind。图片和周期只支持空值判断。多选不能排序，四种结构化列不能排序或分组。
 
+read generation-stale TABLE FIELD [--view VIEW] [--offset 0] [--limit 100]
+AI 列配置在 read structure 的 columns[].generation。用 read row 读取结果和 sources；read generation-stale 每页扫描 1–500 行，使用 nextOffset 续查，返回 inputsChanged 和 settingsChanged。命令行可准备输入列，生成结果列只读。开始或重试生成必须由人在表格界面确认，命令行会收到 user_interface_required。
+
 write add TABLE --file conversation:/cells.json
 write set TABLE ROW 行version FIELD JSON值
 write delete TABLE ROW 行version

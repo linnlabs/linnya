@@ -1,3 +1,5 @@
+import { submitPluginGeneration } from '@plugin/backend/pluginGeneration';
+import { generationBatches } from './features/generation/batches';
 import { handoffMigration } from './features/tasks/handoffs';
 import path from 'node:path';
 import { reviewMigration } from './features/tasks/reviews';
@@ -16,13 +18,16 @@ import {
 } from './features/baseDocument/migration';
 
 export function createBaseBackendPlugin(
-  open: OpenBaseRecords = openBaseRecords
+  open: OpenBaseRecords = openBaseRecords,
+  submit: typeof submitPluginGeneration = submitPluginGeneration
 ): PluginBackendContribution {
   const rowsFor = createBaseRows(open);
+  const batches = generationBatches(submit);
   const subscriptions = createRowSubscriptions();
   return {
-    ipc: rowIpc(rowsFor, subscriptions),
+    ipc: rowIpc(rowsFor, subscriptions, batches),
     runtimeEffects: [
+      { id: 'base-generation-batches', activate() {}, deactivate: batches.close },
       { id: 'base-row-subscriptions', activate() {}, deactivate: subscriptions.close },
     ],
     rendererPush: { channels: [rowChanged] },

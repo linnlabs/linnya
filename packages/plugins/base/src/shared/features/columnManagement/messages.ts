@@ -1,3 +1,4 @@
+import { settingsSchema } from '../generation/messages';
 import { z } from 'zod';
 import {
   SEMANTIC_OPTION_CATEGORIES,
@@ -41,7 +42,12 @@ export const createSpec = z.strictObject({
   allowSimilar: z.boolean().optional(),
 });
 export const mutation = z.discriminatedUnion('kind', [
-  createSpec.extend({ kind: z.literal('create'), containerId: id, ...version }),
+  createSpec.extend({
+    kind: z.literal('create'),
+    containerId: id,
+    generation: settingsSchema.optional(),
+    ...version,
+  }),
   target.extend({
     kind: z.literal('rename'),
     name,

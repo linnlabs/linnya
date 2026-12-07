@@ -73,7 +73,21 @@ export async function writeRowBatch(
     // 在写锁里核对最新角色及领取者，成批写也不能绕过任务审核。
     const result = cli
       ? createWorkspaceWriteTransaction(cli.db, () => {
-          const bindings = taskBindings(cli.db, cli.project, table, runtime.layoutFor(table));
+          const layout = runtime.layoutFor(table);
+          const generated = new Set(
+            layout.columns
+              .filter(c => c.generation && c.type === c.generation.settings.kind)
+              .map(c => c.columnId)
+          );
+          for (const [index, change] of changes.entries()) {
+            const field =
+              'cells' in change && Object.keys(change.cells).find(id => generated.has(id));
+            if (field) {
+              preparingIndex = committed + index;
+              throw new InputFailure('generated_column_readonly', '命令行只能读取生成列。', field);
+            }
+          }
+          const bindings = taskBindings(cli.db, cli.project, table, layout);
           const guarded = bindings
             ? changes.map((change, index) => {
                 preparingIndex = committed + index;

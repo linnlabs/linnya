@@ -2,3 +2,4 @@ export { BASE_COLUMN_TYPE_IDS } from './definitions/columnTypes';
 export type * from './definitions/columnTypes';
 export type * from './definitions/rowWindow';
 export type * from './definitions/view';
+export type * from './definitions/generation';

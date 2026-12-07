@@ -15,6 +15,7 @@ export function gridColumns(layout: BaseLayout, visible: readonly BaseColumn[], 
     targetTagId: col.targetTagId,
     decimalPlaces: col.settings?.decimalPlaces,
     options: col.options,
+    generation: col.generation,
     multiline: col.settings?.multiline,
   });
   return {

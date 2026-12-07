@@ -57,6 +57,7 @@ export function projectFields(
         ...col,
         type,
         label: field.name,
+        generation: col.generation?.settings.kind === type ? col.generation : undefined,
         targetTagId: field.targetTagId,
         settings: type === col.type ? col.settings : undefined,
         options: [...field.options],

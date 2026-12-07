@@ -1,3 +1,6 @@
+import { generationChannel } from '../../shared/features/generation/messages';
+import type { generationBatches } from '../features/generation/batches';
+import { handleGeneration } from './generationIpc';
 import { relationCandidates, relationTables } from '../features/rowWindow/relationCandidates';
 import { taskInvoke } from '../../shared/features/tasks/messages';
 import { handleTaskRequest } from './taskIpc';
@@ -101,11 +104,16 @@ function handleRowRequest(
 }
 export function rowIpc(
   rowsFor: BaseRowsFor,
-  subscriptions: ReturnType<typeof createRowSubscriptions>
+  subscriptions: ReturnType<typeof createRowSubscriptions>,
+  batches: ReturnType<typeof generationBatches>
 ): BackendPluginIpcContribution {
   return {
-    channels: [rowInvoke, taskInvoke],
+    channels: [rowInvoke, taskInvoke, generationChannel],
     register(manager, register) {
+      register(basePluginMeta.id, generationChannel, async (event, payload) => ({
+        success: true,
+        data: await handleGeneration(workspaceDatabase(manager), rowsFor, batches, event, payload),
+      }));
       register(basePluginMeta.id, taskInvoke, (event, payload) => ({
         success: true,
         data: handleTaskRequest(workspaceDatabase(manager), rowsFor, event, payload),
