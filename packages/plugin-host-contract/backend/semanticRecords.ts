@@ -26,6 +26,7 @@ export interface SemanticRecord {
   readonly inTrash: boolean;
   /** 只有宿主可以从可信调用上下文更新这两个系统列。时刻单位为 Unix 毫秒。 */
   readonly claimedByConversationId: string | null;
+  /** 显式领取或领取者写入时记录。浏览和订阅重读都保留已存时刻，以便判断行已闲置多久。 */
   readonly lastActivityAt: number | null;
   /** 键为稳定字段 ID。窗口只交付投影中有值的字段。 */
   readonly values: Readonly<Record<string, SemanticRecordValue>>;

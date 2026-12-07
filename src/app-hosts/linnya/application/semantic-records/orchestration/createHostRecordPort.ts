@@ -53,18 +53,11 @@ export function createHostRecordPort(db: Database.Database, project: string) {
       return owned ? [...new Set([owned, ...resolveDocumentRecordLayout(db,documentId,layout)])] : layout;
     },
   });
-  function bindRead<Args extends unknown[], Result>(read: (...args: Args) => Result) {
-    return (...args: Args) => runPluginRecordRead(() => read(...args));
-  }
   const maintenance = createRecordPositionMaintenance(db);
   schedule(db, maintenance);
   return {
     ...port,
-    readCaller: bindRead(port.readCaller),
-    read: bindRead(port.read),
-    readWindow: bindRead(port.readWindow),
-    readCellSource: bindRead(port.readCellSource),
-    readTargets: bindRead(port.readTargets),
+    readCaller: () => runPluginRecordRead(port.readCaller),
     write(...args: Parameters<typeof port.write>) {
       const result = runPluginRecordWrite(() => port.write(...args));
       schedule(db, maintenance);

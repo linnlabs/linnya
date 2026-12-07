@@ -2,6 +2,7 @@ import { withPluginRecordActor } from '../orchestration/pluginRecordActor';
 import { createSqliteActionLedger, currentActionActor, withActionActor, readStoredCommandActor } from 'src/domains/action-ledger';
 import { adaptDocumentTypeBackendDatabase } from 'src/app-hosts/linnya/plugin-registry/documentTypeBackendDatabaseAdapter';
 import assert from 'node:assert/strict';
+import Database from 'better-sqlite3';
 import { fork, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -127,6 +128,38 @@ defineRecordClaimContract('Host 记录领取', () => {
     assert.ok(run.kind === 'run' || run.kind === 'subrun');
     return withPluginRecordActor(who === 'external' ? {kind:'external',run} : run,operation);
   }};
+});
+
+it('另一连接已持写锁时，领取者仍可读窗口、行值、来源和关系', () => {
+  const dir = mkdtempSync(join(process.cwd(), '.tmp-record-read-'));
+  cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'workspace.sqlite');
+  const { db, port, containerId, links } = arrange(path);
+  const target = { kind: 'document', id: containerId } as const;
+  const created = port.write({ kind: 'create', containerId, positionKey: 'a0', expectedRevision: 0,
+    cells: { [links]: { value: { kind: 'relation', targets: [target] } } } });
+  assert.equal(created.kind, 'written');
+  const { id, revision } = created.receipt;
+  const owner = { kind: 'run', runId: 'run', rootRunId: 'run', parentRunId: null, conversationId: 'owner', toolCallId: null } as const;
+  withActionActor(owner, () => {
+    expect(port.write({ kind: 'claim', id, expectedRevision: revision }).kind).toBe('written');
+    const claimed = port.read(id);
+    assert.ok(claimed && claimed.lastActivityAt !== null);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(claimed.lastActivityAt + 90 * 60_000);
+    cleanup.push(() => clock.mockRestore());
+    const writer = new Database(path, { fileMustExist: true });
+    cleanup.push(() => writer.close());
+    // 读端不能靠等待写锁释放才通过；检查覆盖实际有来源和正反向关系的行。
+    db.pragma('busy_timeout = 0');
+    writer.transaction(() => {
+      expect(port.readWindow({ query: { containerId, sort: { kind: 'manual' } }, fieldIds: [links], limit: 1 }))
+        .toMatchObject({ rows: [claimed] });
+      expect(port.read(id)).toEqual(claimed);
+      expect(port.readCellSource(id, links)).toEqual({ kind: 'user' });
+      expect(port.readTargets(id, links)).toEqual([{ target, state: 'active' }]);
+      expect(port.readBacklinks(target)).toEqual([{ id, fieldId: links }]);
+    }).immediate();
+  });
 });
 
 defineDocumentRecordTagContract('工作区 Host', () => {
