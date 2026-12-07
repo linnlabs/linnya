@@ -4,11 +4,17 @@ import { z } from 'zod';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { PluginMigrationDefinition } from '@plugin/backend/pluginMigration';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
-import type { BaseCsvImportRequest, BaseCsvPreview } from '../../../shared/definitions/csv';
+import type {
+  BaseCsvMapping,
+  BaseCsvSkippedRow,
+  BaseCsvImportRequest,
+  BaseCsvPreview,
+} from '../../../shared/definitions/csv';
 import type { BaseRowsFor } from '../rowWindow/runtime';
 import { changeColumn } from '../columnManagement/manageColumns';
 import { writeRowBatch } from '../recordWrites/batch';
 import { csvDecoder } from './recordValues';
+import { planCsvColumns } from './columnMapping';
 import { parseCsv } from './delimitedText';
 
 type Runtime = ReturnType<BaseRowsFor>;
@@ -21,45 +27,19 @@ export const csvMigration: PluginMigrationDefinition = {
     );
   },
 };
-type CsvFieldMapping = Readonly<Record<string, string>>;
-function matchColumns(
-  runtime: Runtime,
-  table: string,
-  names: readonly string[],
-  fields?: CsvFieldMapping
-) {
-  const layout = runtime.layoutFor(table);
-  const mapping = new Map(Object.entries(fields ?? {}));
-  for (const header of mapping.keys())
-    if (!names.includes(header)) throw new Error(`CSV 中没有列 ${header}。`);
-  const used = new Set<string>();
-  const columns = names.map(name => {
-    const fieldId = mapping.get(name);
-    const found =
-      fieldId === undefined
-        ? layout.columns.filter(c => (c.label ?? c.columnId) === name)
-        : layout.columns.filter(c => c.columnId === fieldId);
-    if (found.length > 1) throw new Error(`表中有多个字段叫 ${name}。`);
-    const column = found[0];
-    if (!column && fieldId !== undefined) throw new Error(`为 ${name} 指定的目标字段已不存在。`);
-    if (column) {
-      if (used.has(column.columnId)) throw new Error(`多个 CSV 列指向同一目标字段：${name}。`);
-      used.add(column.columnId);
-    }
-    return column ?? null;
-  });
-  return { columns, revision: layout.revision };
-}
 export function previewCsv(
   db: PluginSqliteDatabasePort,
   project: string,
   runtime: Runtime,
   table: string,
   text: string,
-  fields?: CsvFieldMapping
+  fields?: BaseCsvMapping['fields'],
+  createTypes?: BaseCsvMapping['createTypes']
 ): BaseCsvPreview {
   const { names, rows } = parseCsv(text);
-  const { columns, revision } = matchColumns(runtime, table, names, fields);
+  const layout = runtime.layoutFor(table);
+  const planned = planCsvColumns(layout, names, rows, { fields, createTypes });
+  const columns = planned.map(p => p.column);
   const decode = csvDecoder(db, project, runtime.access);
   let invalidCells = 0;
   const issues: BaseCsvPreview['issues'][number][] = [];
@@ -75,20 +55,20 @@ export function previewCsv(
       }
     }
   return {
-    revision,
+    revision: layout.revision,
+    targets: layout.columns
+      .filter(c => !c.generation && c.type !== 'image')
+      .map(c => ({ fieldId: c.columnId, label: c.label ?? c.columnId, type: c.type })),
     count: rows.length,
     sample: rows.slice(0, 20),
     issues,
     invalidCells,
-    columns: names.map((name, j) => {
-      const c = columns[j];
-      return {
-        name,
-        fieldId: c?.columnId ?? null,
-        type: c?.type ?? 'text',
-        action: c ? (c.type === 'image' || c.generation ? 'skip' : 'match') : 'createOrSkip',
-      };
-    }),
+    columns: planned.map(({ name, match, column, proposed }) => ({
+      name,
+      fieldId: match?.columnId ?? null,
+      type: match?.type ?? proposed?.type ?? 'text',
+      action: match ? (column ? 'match' : 'skip') : 'createOrSkip',
+    })),
   };
 }
 const saved = z.object({ digest: z.string(), mapping: z.string(), committed: z.int() });
@@ -96,7 +76,7 @@ export async function importCsv(
   db: PluginSqliteDatabasePort,
   project: string,
   runtime: Runtime,
-  req: BaseCsvImportRequest & { readonly fields?: CsvFieldMapping },
+  req: BaseCsvImportRequest,
   signal?: AbortSignal,
   cli?: { db: PluginSqliteDatabasePort; project: string; conversationId?: string },
   progress?: (committed: number) => void
@@ -111,6 +91,14 @@ export async function importCsv(
     [...create].sort(),
     req.viewId ?? null,
     ...(fields.length ? [fields] : []),
+    ...(req.createTypes || req.skipInvalidRows
+      ? [
+          {
+            types: Object.entries(req.createTypes ?? {}).sort(([a], [b]) => a.localeCompare(b)),
+            skipInvalidRows: req.skipInvalidRows === true,
+          },
+        ]
+      : []),
   ];
   const digest = createHash('sha256').update(JSON.stringify(intent)).digest('hex');
   const read = () =>
@@ -127,21 +115,41 @@ export async function importCsv(
       if (value.digest !== digest) throw new Error('此幂等键已用于不同文件或映射。');
       return value;
     }
-    const { revision, columns } = matchColumns(runtime, table, names, req.fields);
+    const layout = runtime.layoutFor(table),
+      revision = layout.revision;
+    const types = {
+      ...Object.fromEntries([...create].map(name => [name, 'text' as const])),
+      ...req.createTypes,
+    };
+    const columns = planCsvColumns(layout, names, rows, { fields: req.fields, createTypes: types });
     if (revision !== req.expectedRevision) throw new Error('布局已变化，请重新预检。');
-    if ([...create].some(name => !names.includes(name) || columns[names.indexOf(name)]))
-      throw new Error('只能选择 CSV 中未匹配的列名新建。');
+    const skipped: BaseCsvSkippedRow[] = [];
+    if (req.skipInvalidRows) {
+      const decode = csvDecoder(db, project, runtime.access);
+      for (const [index, row] of rows.entries()) {
+        const reasons: string[] = [];
+        for (const [j, { name, column }] of columns.entries())
+          if (column) {
+            try {
+              decode(column, row[j]);
+            } catch (error) {
+              reasons.push(`CSV 列「${name}」：${errorToString(error)}`);
+            }
+          }
+        if (reasons.length) skipped.push({ row: index + 2, reason: reasons.join('；') });
+      }
+    }
     let version = revision;
-    const ids = columns.map((col, j) => {
-      if (col) return col.type === 'image' || col.generation ? null : col.columnId;
-      if (!create.has(names[j])) return null;
+    const ids = columns.map(({ column, match, proposed, name }) => {
+      if (match || !proposed) return column?.columnId ?? null;
       const result = changeColumn(db, project, {
         kind: 'create',
         containerId: table,
         viewId: req.viewId ?? null,
         expectedLayoutRevision: version,
-        name: names[j],
-        type: 'text',
+        name,
+        type: proposed.type,
+        options: proposed.options?.map(({ name }) => ({ name })),
         allowSimilar: true,
       });
       if (!result.ok) throw new Error(result.message);
@@ -149,13 +157,25 @@ export async function importCsv(
       return result.result.columnId;
     });
     if (!ids.some(Boolean)) throw new Error('至少选择一个可导入的字段。');
-    const mapping = JSON.stringify(ids);
+    // 跳过清单随首次映射保存，断点重试时之前的坏行不会因选项变化而挤占偏移。
+    const mapping = JSON.stringify(req.skipInvalidRows ? { ids, skipped } : ids);
     db.prepare('INSERT INTO base_csv_imports VALUES (?,?,?,?,0)').run(table, key, digest, mapping);
     return { mapping, committed: 0 };
   })();
-  const ids = z.array(z.string().nullable()).parse(JSON.parse(state.mapping));
+  const idList = z.array(z.string().nullable());
+  const { ids, skipped } = z
+    .union([
+      idList.transform(ids => ({ ids, skipped: [] })),
+      z.object({ ids: idList, skipped: z.array(z.object({ row: z.int(), reason: z.string() })) }),
+    ])
+    .parse(JSON.parse(state.mapping));
+  const omitted = new Set(skipped.map(issue => issue.row));
+  const valid = rows
+    .map((cells, i) => ({ cells, row: i + 2 }))
+    .filter(entry => !omitted.has(entry.row));
   let committed = state.committed;
-  if (committed === rows.length) return { ok: true, committed, total: rows.length };
+  const receipt = { total: rows.length, skipped };
+  if (committed === valid.length) return { ok: true as const, committed, ...receipt };
   const layout = runtime.layoutFor(table);
   const columns = ids.map(id => {
     if (id === null) return null;
@@ -167,8 +187,9 @@ export async function importCsv(
   const decode = csvDecoder(db, project, runtime.access);
   let failedRow = committed + 2;
   try {
-    const items = rows.slice(committed).map((row, i) => {
-      failedRow = committed + i + 2;
+    const items = valid.slice(committed).map(entry => {
+      const row = entry.cells;
+      failedRow = entry.row;
       return {
         op: 'add',
         cells: Object.fromEntries(
@@ -201,18 +222,19 @@ export async function importCsv(
     });
     if (!result.ok)
       return {
-        ok: false,
+        ok: false as const,
         committed: saved.parse(read()).committed,
-        total: rows.length,
+        ...receipt,
         message: result.message,
-        failedRow: result.failedIndex === null ? null : state.committed + result.failedIndex + 2,
+        failedRow:
+          result.failedIndex === null ? null : valid[state.committed + result.failedIndex].row,
       };
-    return { ok: true, committed, total: rows.length };
+    return { ok: true as const, committed, ...receipt };
   } catch (error) {
     return {
-      ok: false,
+      ok: false as const,
       committed: saved.parse(read()).committed,
-      total: rows.length,
+      ...receipt,
       failedRow,
       message: errorToString(error),
     };

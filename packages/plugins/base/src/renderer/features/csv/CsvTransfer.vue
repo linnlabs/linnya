@@ -1,22 +1,28 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { ActionButtons, BaseButton, CustomSelect, Modal } from '@linnya/renderer-ui';
+import {
+  ActionButtons,
+  BaseButton,
+  CustomCheckbox,
+  CustomSelect,
+  Modal,
+} from '@linnya/renderer-ui';
 import { useLocalization } from '@app/localization';
 import { gridMessage } from '../localization/messages';
 import { useCsvTransfer } from './useCsvTransfer';
-import {
-  applyColumnChoice,
-  canRunTransfer,
-  csvColumnRows,
-  isCsvColumnChoice,
-} from './csvPresentation';
+import { csvColumnRows } from './csvPresentation';
 const props = defineProps<{ containerId: string; viewId?: string }>();
 const { t } = useLocalization();
 const label = (key: string) => t(gridMessage(`base.csv.${key}`));
 const {
   mode,
   preview,
-  create,
+  initial,
+  choices,
+  skipInvalid,
+  skipped,
+  setChoice,
+  mappingValid,
   busy,
   importing,
   error,
@@ -31,18 +37,13 @@ const {
 } = useCsvTransfer(props, label);
 const fileInput = ref<HTMLInputElement | null>(null);
 const columnRows = computed(() =>
-  preview.value
-    ? csvColumnRows(preview.value, create.value, {
-        match: label('match'),
-        create: label('create'),
-        skip: label('skip'),
-        type: type => t(gridMessage(`base.grid.columnType.${type}`)),
-      })
+  initial.value
+    ? csvColumnRows(initial.value, choices.value, label, type =>
+        t(gridMessage(`base.grid.columnType.${type}`))
+      )
     : []
 );
-function setColumnChoice(name: string, value: unknown) {
-  if (isCsvColumnChoice(value)) create.value = applyColumnChoice(create.value, name, value);
-}
+const completed = computed(() => !!summary.value && !!skipped.value.length);
 </script>
 <template>
   <div class="base-document__actions">
@@ -63,7 +64,13 @@ function setColumnChoice(name: string, value: unknown) {
     @close="dismiss"
   >
     <div class="base-csv">
-      <template v-if="mode === 'import'">
+      <template v-if="completed">
+        <p role="status">{{ summary }} · {{ label('skippedRows') }} {{ skipped.length }}</p>
+        <ul class="base-csv__issues">
+          <li v-for="issue in skipped" :key="issue.row">{{ issue.row }} · {{ issue.reason }}</li>
+        </ul>
+      </template>
+      <template v-else-if="mode === 'import'">
         <div class="base-csv__field">
           <span class="base-csv__label">{{ label('file') }}</span>
           <div class="base-csv__value">
@@ -90,6 +97,12 @@ function setColumnChoice(name: string, value: unknown) {
             {{ preview.count }} {{ label('rows') }} · {{ label('invalid') }}
             {{ preview.invalidCells }}
           </p>
+          <CustomCheckbox
+            v-if="preview.invalidCells"
+            v-model="skipInvalid"
+            :disabled="busy || committed > 0"
+            >{{ label('skipInvalid') }}</CustomCheckbox
+          >
           <ul v-if="preview.issues.length" class="base-csv__issues">
             <li v-for="issue in preview.issues" :key="`${issue.row}:${issue.column}`">
               {{ issue.row }} · {{ issue.column }} · {{ issue.reason }}
@@ -99,15 +112,13 @@ function setColumnChoice(name: string, value: unknown) {
             <h3 class="base-csv__heading">{{ label('columns') }}</h3>
             <div v-for="row in columnRows" :key="row.name" class="base-csv__field">
               <span class="base-csv__label base-csv__column-name">{{ row.name }}</span>
-              <span v-if="row.locked" class="base-csv__locked">{{ row.options[0]?.text }}</span>
               <CustomSelect
-                v-else
                 :model-value="row.choice"
                 :options="row.options"
-                :disabled="busy"
+                :disabled="busy || committed > 0"
                 :trigger-aria-label="row.name"
                 :use-portal-to-body="true"
-                @update:model-value="value => setColumnChoice(row.name, value)"
+                @update:model-value="value => setChoice(row.name, value)"
               />
             </div>
           </section>
@@ -137,11 +148,17 @@ function setColumnChoice(name: string, value: unknown) {
       <p v-if="error" class="base-csv__error" role="alert">{{ error }}</p>
     </div>
     <template #footer>
+      <BaseButton v-if="completed" @click="dismiss">{{ label('close') }}</BaseButton>
       <ActionButtons
+        v-else
         class="base-csv__footer"
         :primary-action-text="label(mode)"
         :secondary-action-text="importing ? label('cancel') : label('dismiss')"
-        :is-primary-action-disabled="!canRunTransfer(mode, busy, preview)"
+        :is-primary-action-disabled="
+          busy ||
+          (mode === 'import' &&
+            (!preview || !mappingValid || (preview.invalidCells > 0 && !skipInvalid)))
+        "
         :is-secondary-action-disabled="busy && !importing"
         @primary-click="run"
         @secondary-click="cancel"

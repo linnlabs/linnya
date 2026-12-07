@@ -64,6 +64,7 @@ it('preflights by name, resumes an interrupted chunk and exports only visible so
     failedRow: 2,
     message: expect.stringContaining('成本'),
   });
+  assert(!invalid.ok);
   expect(invalid.message).not.toContain(cost);
   const pre = check(text);
   expect(pre.sample).toHaveLength(20);
@@ -351,4 +352,87 @@ it('matches identical CSV headers and option names to the destination table’s 
     })
   ).toMatchObject({ rows: [{ values: { [destination]: option.id } }] });
   expect(records.count({ containerId: tableId }).total).toBe(0);
+});
+
+it('remaps matched headers and resumes valid rows with typed columns and the original rejection report', async ({
+  onTestFinished,
+}) => {
+  const p = await csvWorkspace();
+  onTestFinished(p.close);
+  const { db, projectId, runtime, tableId, add } = p;
+  const original = add(tableId, { name: '原名', type: 'text' }),
+    target = add(tableId, { name: '采用名', type: 'text' }),
+    skip = add(tableId, { name: '忽略', type: 'number' });
+  const text =
+    csvLine(['原名', '忽略', '说明', '成本', '出版日', '状态', '标签']) +
+    Array.from({ length: 55 }, (_, i) =>
+      csvLine([
+        `样本${i}`,
+        '不解析',
+        '说明',
+        i === 4 ? '无' : String(i),
+        i === 52 ? '本周' : '2026-05-01',
+        i % 2 ? '已读' : '待阅',
+        JSON.stringify(['甲', '乙']),
+      ])
+    ).join('');
+  const fields = { 原名: target, 忽略: null },
+    createTypes = {
+      说明: 'text',
+      成本: 'number',
+      出版日: 'date',
+      状态: 'select',
+      标签: 'multi_select',
+    } as const;
+  const pre = previewCsv(db, projectId, runtime, tableId, text, fields, createTypes);
+  expect(pre.issues.map(i => [i.row, i.column])).toEqual([
+    [6, '成本'],
+    [54, '出版日'],
+  ]);
+  const req = {
+    containerId: tableId,
+    text,
+    key: '编辑映射',
+    expectedRevision: pre.revision,
+    createColumns: [],
+    fields,
+    createTypes,
+    skipInvalidRows: true,
+  };
+  const cancel = new AbortController();
+  const partial = await importCsv(db, projectId, runtime, req, cancel.signal, undefined, () =>
+    cancel.abort()
+  );
+  expect(partial).toMatchObject({ ok: false, committed: 50 });
+  const done = await importCsv(db, projectId, runtime, req);
+  expect(done).toMatchObject({
+    ok: true,
+    total: 55,
+    committed: 53,
+    skipped: [
+      { row: 6, reason: expect.stringContaining('成本') },
+      { row: 54, reason: expect.stringContaining('出版日') },
+    ],
+  });
+  expect(await importCsv(db, projectId, runtime, req)).toEqual(done);
+  await expect(
+    importCsv(db, projectId, runtime, { ...req, skipInvalidRows: false })
+  ).rejects.toThrow('幂等键');
+  const layout = runtime.layoutFor(tableId);
+  const result = runtime.access.records.readWindow({
+    query: { containerId: tableId, sort: { kind: 'manual' } },
+    fieldIds: layout.columns.map(c => c.columnId),
+    limit: 100,
+  });
+  assert(result.kind === 'page');
+  expect(result.rows).toHaveLength(53);
+  expect(result.rows.some(r => r.values[target] === '样本4' || r.values[target] === '样本52')).toBe(
+    false
+  );
+  expect(result.rows[0].values).not.toHaveProperty(original);
+  expect(result.rows[0].values).not.toHaveProperty(skip);
+  const labels = layout.columns.find(c => c.type === 'multi_select');
+  assert(labels?.options);
+  expect(labels.options.map(o => o.name)).toEqual(['甲', '乙']);
+  expect(result.rows[0].values[labels.columnId]).toEqual(labels.options.map(o => o.id));
 });

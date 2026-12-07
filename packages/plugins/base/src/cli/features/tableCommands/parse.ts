@@ -1,3 +1,4 @@
+import { csvFields, csvCreateTypes } from '../../../shared/features/csv/messages';
 import { parseTaskCommand } from '../tasks/parse';
 import { groupKey } from '../../../shared/features/rowWindow/messages';
 import { parseColumnCommand } from '../columns/parse';
@@ -35,6 +36,8 @@ export function parseBaseCommand(argv: readonly string[]) {
           file: { type: 'string' },
           create: { type: 'string', multiple: true },
           fields: { type: 'string' },
+          'create-types': { type: 'string' },
+          'skip-invalid': { type: 'boolean' },
           key: { type: 'string' },
           revision: { type: 'string' },
           view: { type: 'string' },
@@ -43,14 +46,21 @@ export function parseBaseCommand(argv: readonly string[]) {
       const [table] = z.tuple([id]).parse(positionals);
       const input = file.parse(values.file);
       const fields =
-        values.fields === undefined ? undefined : z.record(id, id).parse(JSON.parse(values.fields));
-      if (action === 'preview') return { kind: 'csvPreview', table, file: input, fields } as const;
+        values.fields === undefined ? undefined : csvFields.parse(JSON.parse(values.fields));
+      const createTypes =
+        values['create-types'] === undefined
+          ? undefined
+          : csvCreateTypes.parse(JSON.parse(values['create-types']));
+      if (action === 'preview')
+        return { kind: 'csvPreview', table, file: input, fields, createTypes } as const;
       return {
         kind: 'csvImport',
         table,
         file: input,
         key: id.max(180).parse(values.key),
         expectedRevision: index.parse(values.revision),
+        createTypes,
+        skipInvalidRows: values['skip-invalid'],
         createColumns: values.create ?? [],
         fields,
         viewId: values.view,

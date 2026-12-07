@@ -3,6 +3,7 @@ import {
   listWorkspaceDocumentIds,
   readWorkspaceDocumentIdentity,
 } from '@plugin/backend/workspaceDocumentProjection';
+import { semanticNameKey } from '@app/schemas/semantic-field-values';
 import { parseSemanticCheckbox, parseSemanticNumber } from '@app/schemas';
 import type { SemanticRecordPort } from '@plugin/backend/semanticRecords';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
@@ -41,8 +42,10 @@ const relationLabel = z.union([
   z.strictObject({ documentType: z.string().min(1), title: z.string() }),
   z.strictObject({ unavailable: z.string(), title: z.string() }),
 ]);
-const labels = (raw: string): string[] =>
-  raw.startsWith('[') ? z.array(z.string()).parse(JSON.parse(raw)) : [raw];
+export const csvOptionLabels = (type: 'select' | 'multi_select', raw: string): string[] =>
+  type === 'multi_select' && raw.startsWith('[')
+    ? z.array(z.string()).parse(JSON.parse(raw))
+    : [raw];
 export function csvDecoder(
   db: PluginSqliteDatabasePort,
   project: string,
@@ -68,7 +71,8 @@ export function csvDecoder(
     if (raw === '') return null;
     const ctx = columnContext(access, col);
     const option = (name: string) => {
-      const found = ctx.options.filter(o => o.label === name);
+      const key = semanticNameKey(name);
+      const found = ctx.options.filter(o => semanticNameKey(o.label) === key);
       if (found.length !== 1) throw new Error(`选项名称不唯一或不存在：${name}`);
       return found[0].id;
     };
@@ -85,7 +89,7 @@ export function csvDecoder(
         value = option(raw);
         break;
       case 'multi_select':
-        value = labels(raw).map(option);
+        value = csvOptionLabels('multi_select', raw).map(option);
         break;
       case 'assignee':
       case 'recurrence':

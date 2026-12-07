@@ -1,3 +1,4 @@
+import { csvMapping } from './csvPresentation';
 import { computed, onScopeDispose, ref, shallowRef } from 'vue';
 import { errorToString } from '@linnya/foundation';
 import { invokeRendererPluginIpc } from '@plugin/renderer/pluginIpcClient';
@@ -10,7 +11,7 @@ import {
   exportedCsv,
   csvImportResult,
 } from '../../../shared/features/csv/messages';
-import type { BaseCsvPreview } from '../../../shared/definitions/csv';
+import type { BaseCsvPreview, BaseCsvSkippedRow } from '../../../shared/definitions/csv';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
 export function useCsvTransfer(
   props: { containerId: string; viewId?: string },
@@ -18,14 +19,19 @@ export function useCsvTransfer(
 ) {
   const mode = ref<'import' | 'export'>(),
     preview = shallowRef<BaseCsvPreview>(),
-    create = ref<string[]>([]),
+    initial = shallowRef<BaseCsvPreview>(),
+    choices = shallowRef<Record<string, string>>({}),
+    skipInvalid = ref(false),
+    skipped = shallowRef<readonly BaseCsvSkippedRow[]>([]),
+    writing = ref(false),
+    mappingValid = ref(false),
     busy = ref(false),
     error = ref(''),
     summary = ref(''),
     committed = ref(0),
     fileName = ref('');
   // 只有真正在写入时才显示进度和“停止导入”；读文件做预检时 preview 已清空，不算导入中。
-  const importing = computed(() => busy.value && mode.value === 'import' && !!preview.value);
+  const importing = computed(() => writing.value);
   let text = '',
     key = '',
     generation = 0;
@@ -42,7 +48,11 @@ export function useCsvTransfer(
     generation++;
     mode.value = type;
     preview.value = undefined;
-    create.value = [];
+    initial.value = undefined;
+    choices.value = {};
+    skipped.value = [];
+    skipInvalid.value = false;
+    mappingValid.value = false;
     error.value = '';
     summary.value = '';
     committed.value = 0;
@@ -56,17 +66,46 @@ export function useCsvTransfer(
     event.target.value = '';
     fileName.value = file.name;
     const ticket = ++generation;
+    committed.value = 0;
     preview.value = undefined;
     error.value = '';
-    create.value = [];
+    initial.value = undefined;
+    choices.value = {};
+    skipped.value = [];
+    skipInvalid.value = false;
+    mappingValid.value = false;
     busy.value = true;
     try {
       const content = await file.text();
       const result = csvPreview.parse(await invoke('preview', { text: content }));
       if (ticket !== generation) return;
       text = content;
+      initial.value = result;
       preview.value = result;
+      mappingValid.value = true;
       key = crypto.randomUUID();
+    } catch (e) {
+      if (ticket === generation) error.value = errorToString(e);
+    } finally {
+      if (ticket === generation) busy.value = false;
+    }
+  }
+  async function setChoice(name: string, value: unknown) {
+    if (typeof value !== 'string' || importing.value || committed.value > 0) return;
+    choices.value = { ...choices.value, [name]: value };
+    const ticket = ++generation;
+    error.value = '';
+    mappingValid.value = false;
+    busy.value = true;
+    try {
+      const result = csvPreview.parse(
+        await invoke('preview', { text, ...csvMapping(choices.value) })
+      );
+      if (ticket === generation) {
+        preview.value = result;
+        mappingValid.value = true;
+        key = crypto.randomUUID();
+      }
     } catch (e) {
       if (ticket === generation) error.value = errorToString(e);
     } finally {
@@ -94,28 +133,33 @@ export function useCsvTransfer(
         if (result.unresolvedAssetIds.length)
           summary.value += ` · ${label('missingAssets')} ${result.unresolvedAssetIds.length}`;
       } else if (preview.value) {
+        writing.value = true;
         off = subscribe();
         const result = csvImportResult.parse(
           await invoke('import', {
             text,
             key,
             // IPC 只接收可结构化复制的值，不能把 Vue 代理数组交给 Preload。
-            createColumns: [...create.value],
+            createColumns: [],
+            ...csvMapping(choices.value),
+            skipInvalidRows: skipInvalid.value,
             expectedRevision: preview.value.revision,
             viewId: props.viewId,
           })
         );
         committed.value = result.committed;
+        skipped.value = result.skipped;
         if (!result.ok) {
           error.value = `${result.committed} / ${result.total} · ${result.message}`;
           return;
         }
         summary.value = `${result.committed} / ${result.total} ${label('rows')}`;
       }
-      mode.value = undefined;
+      if (!skipped.value.length) mode.value = undefined;
     } catch (e) {
       error.value = errorToString(e);
     } finally {
+      writing.value = false;
       off?.();
       off = undefined;
       busy.value = false;
@@ -154,7 +198,12 @@ export function useCsvTransfer(
   return {
     mode,
     preview,
-    create,
+    initial,
+    choices,
+    skipInvalid,
+    skipped,
+    setChoice,
+    mappingValid,
     busy,
     importing,
     error,

@@ -1,0 +1,64 @@
+import { cleanSemanticName } from '@app/schemas/semantic-field-values';
+import type { BaseCsvCreateType, BaseCsvMapping } from '../../../shared/definitions/csv';
+import type { BaseColumn, BaseLayout } from '../baseDocument/layout';
+import { csvOptionLabels } from './recordValues';
+
+/** 预检用名称作临时选项身份；实际写入时同一名称由宿主分配稳定 ID。 */
+function proposedColumn(
+  name: string,
+  type: BaseCsvCreateType,
+  rows: string[][],
+  index: number
+): BaseColumn {
+  const column: BaseColumn = { columnId: name, label: name, type };
+  if (type === 'select' || type === 'multi_select') {
+    const names = new Map<string, string>();
+    for (const row of rows) {
+      if (!row[index]) continue;
+      try {
+        for (const label of csvOptionLabels(type, row[index])) {
+          const cleaned = cleanSemanticName(label);
+          names.set(cleaned.toLowerCase(), cleaned);
+        }
+      } catch {
+        /* 不可解析的单元格在逐行预检时计入该源行。 */
+      }
+    }
+    column.options = Array.from(names.values(), label => ({ id: label, name: label }));
+  }
+  return column;
+}
+export function planCsvColumns(
+  layout: BaseLayout,
+  names: string[],
+  rows: string[][],
+  mapping: BaseCsvMapping
+) {
+  const fields = new Map(Object.entries(mapping.fields ?? {})),
+    types = new Map(Object.entries(mapping.createTypes ?? {}));
+  for (const name of [...fields.keys(), ...types.keys()])
+    if (!names.includes(name)) throw new Error(`CSV 中没有列 ${name}。`);
+  const used = new Set<string>();
+  return names.map((name, index) => {
+    const fieldId = fields.get(name),
+      type = types.get(name);
+    const matches = layout.columns.filter(c =>
+      fieldId === undefined ? (c.label ?? c.columnId) === name : c.columnId === fieldId
+    );
+    if (type && (matches.length || fields.has(name)))
+      throw new Error(`只能选择 CSV 中未匹配的列名新建：${name}。`);
+    if (matches.length > 1) throw new Error(`表中有多个字段叫 ${name}。`);
+    const match = matches[0];
+    if (!match && fieldId) throw new Error(`为 ${name} 指定的目标字段已不存在。`);
+    if (match && used.has(match.columnId))
+      throw new Error(`多个 CSV 列指向同一目标字段：${name}。`);
+    if (match) used.add(match.columnId);
+    const proposed = type ? proposedColumn(name, type, rows, index) : null;
+    return {
+      name,
+      match,
+      proposed,
+      column: match?.generation || match?.type === 'image' ? null : (match ?? proposed),
+    };
+  });
+}
