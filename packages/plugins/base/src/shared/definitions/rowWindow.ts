@@ -16,6 +16,10 @@ export interface BaseWindowRow {
   readonly version: number;
   /** 未请求的列没有键，请求到的空值是 null。 */
   readonly cells: Readonly<Partial<Record<string, JsonValue>>>;
+  /** 结构化值保留原身份供写回；只读显示另取当前引用状态和宿主算出的时刻。 */
+  readonly presentation?: Readonly<
+    Record<string, { readonly text: string; readonly sortKey: string | number | null }>
+  >;
 }
 
 export interface BaseRowWindowRequest extends BaseRowQuery {
@@ -109,6 +113,11 @@ export interface BaseGridOperations {
 export interface BaseRowWindowSource {
   /** 独立合成源可只实现窗口与单格编辑；正式表通过此端口交付结构操作。 */
   readonly columnOperations?: BaseColumnOperations;
+  /** 省略行 ID 时查询表文档本身的被引用记录。 */
+  readBacklinks?(
+    containerId: string,
+    rowId?: string
+  ): Promise<readonly { readonly id: string; readonly fieldId: string }[]>;
   readonly operations?: BaseGridOperations;
   readonly layoutTarget?: BaseViewLayoutTarget;
   readWindow(request: BaseRowWindowRequest): Promise<BaseRowWindow>;
