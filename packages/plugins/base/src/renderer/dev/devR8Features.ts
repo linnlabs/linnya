@@ -14,6 +14,7 @@ export interface DevR8FeatureFlags {
   readonly missingImageModel: boolean;
   readonly withTasks: boolean;
   readonly imageShapeKind?: 'size' | 'aspect_ratio';
+  readonly deferredStopDrain?: boolean;
 }
 
 /**
@@ -29,6 +30,10 @@ export function enhanceDevPresetForR8(params: {
 }): {
   readonly table: BaseGridTableSource;
   readonly columns: readonly BaseGridColumn[];
+  readonly settleGenerationInFlight?: (
+    count?: number,
+    opts?: { readonly failCount?: number; readonly batchId?: string }
+  ) => number;
 } {
   const { flags } = params;
   if (!flags.withAi && !flags.withTasks && !flags.missingImageModel) {
@@ -94,6 +99,7 @@ export function enhanceDevPresetForR8(params: {
           getColumns: () => columns,
           missingImageModel: flags.missingImageModel,
           modelImageShapeKind: effectiveImageShapeKind,
+          deferredStopDrain: flags.deferredStopDrain,
         })
       : undefined;
   const generation = generationController?.port;
@@ -287,5 +293,9 @@ export function enhanceDevPresetForR8(params: {
     ...(tasks ? { tasks } : {}),
   };
 
-  return { table, columns };
+  return {
+    table,
+    columns,
+    ...(generationController ? { settleGenerationInFlight: generationController.settleInFlight } : {}),
+  };
 }

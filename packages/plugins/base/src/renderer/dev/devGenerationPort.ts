@@ -27,12 +27,18 @@ export interface DevGenerationPortOptions {
   readonly getColumns: () => readonly BaseGridColumn[];
   readonly missingImageModel?: boolean;
   readonly modelImageShapeKind?: 'size' | 'aspect_ratio' | null;
+  readonly deferredStopDrain?: boolean;
 }
 
 export interface DevGenerationController {
   readonly port: BaseGenerationOperations;
   /** 当某行依据列被人工改写后，把依赖该列的生成列对应行标记为 inputsChanged=true。 */
   readonly markInputColumnEdited: (rowId: string, editedColumnId: string) => void;
+  /** 可控放行在途（running）项，供开发页与 Electron 截图演练 stopping → stopped 结算。 */
+  readonly settleInFlight: (
+    count?: number,
+    opts?: { readonly failCount?: number; readonly batchId?: string }
+  ) => number;
 }
 
 /**
@@ -117,8 +123,55 @@ export function createDevGenerationController(
         ? applyRowGeneration(item.id, batch.columnId, config.settings, batchId)
         : item
     );
-    batch.state = batch.items.some(i => i.state === 'running') ? 'running' : 'finished';
+    batch.state = batch.items.some(i => i.state === 'running')
+      ? 'running'
+      : batch.items.some(i => i.state === 'not_started')
+        ? 'stopped'
+        : 'finished';
     return { status: 'started', batchId };
+  }
+
+  function settleInFlight(
+    count = 1,
+    opts?: { readonly failCount?: number; readonly batchId?: string }
+  ): number {
+    const targetEntry = opts?.batchId
+      ? batches.get(opts.batchId)
+      : [...batches.values()].reverse().find(b => b.state === 'stopping' || b.state === 'running');
+    if (!targetEntry) return 0;
+    const batchId =
+      opts?.batchId ??
+      [...batches.entries()].reverse().find(([, b]) => b === targetEntry)?.[0] ??
+      '';
+    const col = options.getColumns().find(c => c.id === targetEntry.columnId);
+    const config = settingsByCol.get(targetEntry.columnId) ?? col?.generation;
+    if (!config) return 0;
+
+    const runningIds = targetEntry.items.filter(i => i.state === 'running').map(i => i.id);
+    const settleIds = runningIds.slice(0, Math.max(0, count));
+    const failCount = Math.min(Math.max(0, opts?.failCount ?? 0), settleIds.length);
+    const failSet = new Set(settleIds.slice(settleIds.length - failCount));
+    const settleSet = new Set(settleIds);
+
+    targetEntry.items = targetEntry.items.map(item => {
+      if (!settleSet.has(item.id)) return item;
+      if (failSet.has(item.id)) {
+        return { id: item.id, state: 'failed', reason: 'provider_rejected' };
+      }
+      return applyRowGeneration(item.id, targetEntry.columnId, config.settings, batchId);
+    });
+
+    const remainingInFlight = targetEntry.items.filter(i => i.state === 'running').length;
+    if (remainingInFlight === 0) {
+      if (targetEntry.state === 'stopping') {
+        targetEntry.state = 'stopped';
+      } else if (targetEntry.state === 'running') {
+        targetEntry.state = targetEntry.items.some(i => i.state === 'not_started')
+          ? 'stopped'
+          : 'finished';
+      }
+    }
+    return remainingInFlight;
   }
 
   const port: BaseGenerationOperations = {
@@ -153,6 +206,11 @@ export function createDevGenerationController(
       }
 
       const batchId = `dev_batch_${batchSeq++}`;
+      const isDeferredStopDemo =
+        Boolean(options.deferredStopDrain) &&
+        (target.scope.kind === 'all' || target.scope.kind === 'empty') &&
+        rowIds.length >= 6;
+      const deferredInFlightCount = Math.min(4, Math.max(1, rowIds.length - 6));
       const isLargeBatchDemo =
         (target.scope.kind === 'all' || target.scope.kind === 'empty') && rowIds.length >= 16;
       const isShapeMismatchDemo =
@@ -162,6 +220,12 @@ export function createDevGenerationController(
       const items: BaseGenerationItem[] = rowIds.map((id, idx) => {
         if (isShapeMismatchDemo) {
           return applyRowGeneration(id, target.columnId, config.settings, batchId);
+        }
+        if (isDeferredStopDemo) {
+          // 可控停止演示（例如 10 行）：4 项完成、4 项在途、其余排队；点击停止后进入 stopping 等待放行。
+          if (idx < 4) return applyRowGeneration(id, target.columnId, config.settings, batchId);
+          if (idx < 4 + deferredInFlightCount) return { id, state: 'running' };
+          return { id, state: 'queued' };
         }
         if (isLargeBatchDemo) {
           // 批量铺开演示：前 4 条完成，剩余保持运行/排队，点击停止可复现“已停止，未生成 N 行”且零失败。
@@ -198,8 +262,11 @@ export function createDevGenerationController(
       );
     },
     async retry(_containerId, batchId, rowIds) {
-      const items = batches.get(batchId)?.items;
-      if (!rowIds.every(id => items?.some(item => item.id === id && item.state === 'failed')))
+      const batch = batches.get(batchId);
+      if (!batch || batch.state === 'running' || batch.state === 'stopping') {
+        return { status: 'invalid_request' };
+      }
+      if (!rowIds.every(id => batch.items.some(item => item.id === id && item.state === 'failed')))
         return { status: 'invalid_request' };
       return completeItems(batchId, rowIds);
     },
@@ -214,13 +281,18 @@ export function createDevGenerationController(
     },
     async stop(_containerId, batchId) {
       const batch = batches.get(batchId);
-      if (!batch) return;
+      if (!batch || batch.state !== 'running') return;
+      batch.items = batch.items.map(item =>
+        item.state === 'queued' ? { id: item.id, state: 'not_started' } : item
+      );
+      const hasInFlight = batch.items.some(item => item.state === 'running');
+      if (options.deferredStopDrain && hasInFlight) {
+        batch.state = 'stopping';
+        return;
+      }
       completeItems(
         batchId,
         batch.items.filter(i => i.state === 'running').map(i => i.id)
-      );
-      batch.items = batch.items.map(item =>
-        item.state === 'queued' ? { id: item.id, state: 'not_started' } : item
       );
       batch.state = 'stopped';
     },
@@ -273,7 +345,7 @@ export function createDevGenerationController(
     }
   }
 
-  return { port, markInputColumnEdited };
+  return { port, markInputColumnEdited, settleInFlight };
 }
 
 export function createDevGenerationPort(options: DevGenerationPortOptions): BaseGenerationOperations {
