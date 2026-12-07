@@ -640,6 +640,9 @@ export function useGridRuntime(options: GridRuntimeOptions) {
         count: committedCount,
         column: targetColumn.label,
       });
+      void nextTick(() => {
+        viewportRef.value?.focus({ preventScroll: true });
+      });
       return true;
     } finally {
       batchActionBusy.value = false;

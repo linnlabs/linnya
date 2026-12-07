@@ -242,7 +242,7 @@
 }
 
 @container base-record-detail (max-width: 640px) {
-  .base-record-detail__fields {
+  .base-record-detail--expanded .base-record-detail__fields {
     grid-template-columns: minmax(0, 1fr);
   }
 }

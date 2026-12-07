@@ -265,11 +265,12 @@ function handleSubmit(): void {
           <CustomCheckbox
             v-if="canClearActiveColumn"
             :model-value="clearValue"
-            :label="tGrid('base.grid.batch.editClearToggle')"
             :disabled="submitting"
             data-batch-edit-clear="true"
             @update:model-value="val => (clearValue = Boolean(val))"
-          />
+          >
+            {{ tGrid('base.grid.batch.editClearToggle') }}
+          </CustomCheckbox>
         </div>
 
         <template v-if="!clearValue">
@@ -353,11 +354,12 @@ function handleSubmit(): void {
               v-for="opt in optionItems"
               :key="opt.id"
               :model-value="multiOptionDraft.includes(opt.id)"
-              :label="opt.name"
               :disabled="submitting"
               :data-batch-edit-multi-option="opt.id"
               @update:model-value="checked => toggleMultiOption(opt.id, Boolean(checked))"
-            />
+            >
+              {{ opt.name }}
+            </CustomCheckbox>
             <p v-if="optionItems.length === 0" class="base-grid__dialog-hint">
               {{ tGrid('base.grid.batch.editNoOptions') }}
             </p>
