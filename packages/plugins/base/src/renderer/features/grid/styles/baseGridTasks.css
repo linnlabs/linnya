@@ -23,10 +23,10 @@
 
 .base-grid-task__row-cell {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  width: 100%;
   min-width: 0;
   padding: 0 var(--space-1);
 }

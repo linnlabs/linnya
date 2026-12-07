@@ -14,7 +14,7 @@ import type {
 import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
 import { findOptionByName } from '../functions/gridColumnMenu';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
-import type { BaseWindowRow } from '@plugin/base/shared';
+import type { BaseRowQuery, BaseWindowRow } from '@plugin/base/shared';
 import type { GridGroupSection } from '../functions/gridGrouping';
 import type { computeArithmeticRowWindow } from '../functions/rowPositionMapping';
 import { useGridColumnLayout } from './useGridColumnLayout';
@@ -280,16 +280,37 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     }),
     refreshWindow: refreshActiveRows,
     focusRowById: async rowId => {
-      const located = await sourceRef.value.locate(
-        {
-          containerId: containerIdRef.value,
-          ...(filterRef.value ? { filter: filterRef.value } : {}),
-          sorts: sortsRef.value,
-        },
-        rowId
-      );
-      if (located !== null && !grouping.isGrouped.value) {
-        selectionAndKeyboard.scrollToRow(located);
+      const baseQuery: BaseRowQuery = {
+        containerId: containerIdRef.value,
+        ...(filterRef.value ? { filter: filterRef.value } : {}),
+        sorts: sortsRef.value,
+      };
+      if (grouping.isGrouped.value && groupColumnIdRef.value) {
+        await grouping.reloadGroups();
+        const colId = groupColumnIdRef.value;
+        for (const section of grouping.sections.value) {
+          const idxInGroup = await sourceRef.value.locate(
+            { ...baseQuery, group: { columnId: colId, key: section.key } },
+            rowId
+          );
+          if (idxInGroup !== null) {
+            if (section.collapsed) grouping.expandGroup(section.keyId);
+            const targetSection = grouping.sections.value.find(s => s.keyId === section.keyId);
+            if (targetSection) {
+              selectionAndKeyboard.scrollToRow(targetSection.headerFlatIndex + 1 + idxInGroup, rowId);
+              requestCurrentWindow();
+            }
+            break;
+          }
+        }
+        return;
+      }
+
+      await windowController.refreshCount();
+      const located = await sourceRef.value.locate(baseQuery, rowId);
+      if (located !== null) {
+        selectionAndKeyboard.scrollToRow(located, rowId);
+        requestCurrentWindow();
       }
     },
     translate: options.translate,
@@ -742,6 +763,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     isGridCellActive: selectionAndKeyboard.isGridCellActive,
     isGridCellSelected: selectionAndKeyboard.isGridCellSelected,
     ensureRowActiveForDetail,
+    selectRowForMenu: selectionAndKeyboard.selectRowForMenu,
     exposed: {
       focusActiveCell,
       getVisibleRowRange: viewportScroll.getVisibleRowRange,
@@ -786,7 +808,10 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       undoLastColumnChange: columnMenu.undoLastColumnChange,
       getColumnDialog: () => columnMenu.activeDialog.value,
       getPendingColumnUndo: () => columnMenu.pendingUndo.value,
+      insertRowBelowIndex: structureOps.insertRowBelowIndex,
       insertRowBelowActive: structureOps.insertRowBelowActive,
+      duplicateRowAt: structureOps.duplicateRowAt,
+      deleteRowAt: structureOps.deleteRowAt,
       deleteSelectedRows: structureOps.deleteSelectedRows,
       getPendingRowRestore: () => structureOps.pendingRowRestore.value,
       restoreLastDeletedRows: structureOps.restoreLastDeletedRows,

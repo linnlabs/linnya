@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { BaseRecoverableGenerationBatch, BaseView, BaseWindowRow } from '@plugin/base/shared';
 import { useHoverTooltipService } from '@linnya/renderer-ui';
-import { computed } from 'vue';
+import { computed, shallowRef } from 'vue';
 import { defaultGridText } from '../../localization/messages';
 import type { GridCellEditorRegistration, GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import {
@@ -33,6 +33,7 @@ import BaseGridOverlays from './BaseGridOverlays.vue';
 import BaseGridAddRowFooter from './BaseGridAddRowFooter.vue';
 import BaseGridStatusBanners from './BaseGridStatusBanners.vue';
 import BaseGridRowActionCell from './BaseGridRowActionCell.vue';
+import type { GridOpenRowMenu, GridRowMenuActionId } from './BaseGridRowMenu.vue';
 import BaseGridVirtualTrack from './BaseGridVirtualTrack.vue';
 
 const emit = defineEmits<{
@@ -137,6 +138,7 @@ const {
   isGridCellActive,
   isGridCellSelected,
   ensureRowActiveForDetail,
+  selectRowForMenu,
   exposed,
 } = useGridRuntime({
   table: computed(() => props.table),
@@ -188,6 +190,7 @@ const canRestoreHiddenColumns = computed(() =>
   Boolean(props.table.source.operations?.saveViewColumns)
 );
 const canInsertRows = computed(() => Boolean(props.table.source.operations?.addRow));
+const canDuplicateRows = computed(() => Boolean(props.table.source.operations?.duplicateRow));
 const shouldShowAddRow = computed(() => props.showAddRow ?? canInsertRows.value);
 const shouldShowAddColumn = computed(
   () => props.showAddColumn ?? columnMenu.hasColumnOperations.value
@@ -376,16 +379,89 @@ function isEditorUpward(physicalTop: number): boolean {
   });
 }
 
-function deleteSelectedLabel(): string {
-  const count = selectionBounds.value?.rowCount ?? 1;
-  return count > 1
-    ? tGrid('base.grid.row.deleteSelectedAria', { count })
-    : tGrid('base.grid.row.deleteCurrentAria');
-}
-
 function handleOpenRowDetail(rowIndex: number, rowId: string): void {
   ensureRowActiveForDetail(rowIndex);
   emit('openRowDetail', rowId);
+}
+
+const openRowMenu = shallowRef<GridOpenRowMenu | null>(null);
+
+function resolveMenuDeleteRowCount(rowIndex: number): number {
+  const bounds = selectionBounds.value;
+  if (bounds && bounds.rowCount > 1 && rowIndex >= bounds.startRow && rowIndex <= bounds.endRow) {
+    return bounds.rowCount;
+  }
+  return 1;
+}
+
+function openRowActionMenu(
+  rowIndex: number,
+  record: BaseWindowRow | undefined,
+  anchorEl: HTMLElement | null,
+  point: { readonly x: number; readonly y: number } | null
+): void {
+  if (!record) return;
+  columnMenu.closeMenu();
+  if (anchorEl && openRowMenu.value?.rowId === record.rowId && openRowMenu.value.anchorEl === anchorEl) {
+    openRowMenu.value = null;
+    return;
+  }
+  selectRowForMenu(rowIndex, record.rowId);
+  openRowMenu.value = {
+    rowIndex,
+    rowId: record.rowId,
+    anchorEl,
+    point,
+    deleteRowCount: resolveMenuDeleteRowCount(rowIndex),
+  };
+}
+
+function closeRowMenu(): void {
+  openRowMenu.value = null;
+}
+
+function handleBodyContextMenu(event: MouseEvent): void {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  if (target.closest('input, textarea, [contenteditable="true"]')) return;
+  const rowEl = target.closest<HTMLElement>('.base-grid__row[data-row-index]');
+  if (!rowEl) return;
+  const rawIdx = rowEl.getAttribute('data-row-index');
+  if (rawIdx === null) return;
+  const rowIndex = Number(rawIdx);
+  if (!Number.isSafeInteger(rowIndex)) return;
+  const item = renderedRows.value.find(
+    entry => entry.kind === 'data' && entry.slot.index === rowIndex
+  );
+  if (!item || item.kind !== 'data' || !item.record) return;
+  event.preventDefault();
+  openRowActionMenu(rowIndex, item.record, null, { x: event.clientX, y: event.clientY });
+}
+
+function handleRowMenuAction(action: GridRowMenuActionId): void {
+  const menu = openRowMenu.value;
+  openRowMenu.value = null;
+  if (!menu) return;
+  if (action === 'openDetail') {
+    handleOpenRowDetail(menu.rowIndex, menu.rowId);
+    return;
+  }
+  if (action === 'duplicate') {
+    void structureOps.duplicateRowAt(menu.rowIndex);
+    return;
+  }
+  if (action === 'insertBelow') {
+    void structureOps.insertRowBelowIndex(menu.rowIndex);
+    return;
+  }
+  if (action === 'delete') {
+    void structureOps.deleteRowAt(menu.rowIndex);
+  }
+}
+
+function handleViewportScroll(): void {
+  if (openRowMenu.value) openRowMenu.value = null;
+  onViewportScroll();
 }
 
 defineExpose({
@@ -434,7 +510,7 @@ defineExpose({
       :aria-label="ariaLabel ?? translate('base.document.label')"
       :aria-rowcount="rowCount + 1"
       :aria-colcount="resolvedColumns.length + 1"
-      @scroll="onViewportScroll"
+      @scroll="handleViewportScroll"
       @wheel="onViewportWheel"
       @keydown="onViewportKeydown"
       @copy="onViewportCopy"
@@ -481,6 +557,7 @@ defineExpose({
         }"
         @mousedown="onBodyMouseDown"
         @dblclick="onBodyDoubleClick"
+        @contextmenu="handleBodyContextMenu"
         @mousemove="onBodyMouseMove"
         @mouseleave="onBodyMouseLeave"
       >
@@ -600,16 +677,13 @@ defineExpose({
             :task-state="item.record ? tasks.getRowState(item.record) : null"
             :task-busy="Boolean(item.record && tasks.busyRowId.value === item.record.rowId)"
             :show-task-actions="isRowTaskActionsVisible(item.slot.index)"
-            :can-insert-rows="canInsertRows"
-            :can-delete-rows="canDeleteRows"
             :is-row-active="isRowActive(item.slot.index)"
-            :delete-label="deleteSelectedLabel()"
+            :is-menu-open="Boolean(item.record && openRowMenu?.rowId === item.record.rowId)"
             :translate="translate"
             @task-action="
               (kind, anchorEl) => item.record && tasks.requestHumanAction(item.record, kind, anchorEl)
             "
-            @insert-below="structureOps.insertRowBelowActive()"
-            @delete-selected="structureOps.deleteSelectedRows()"
+            @open-row-menu="anchorEl => openRowActionMenu(item.slot.index, item.record, anchorEl, null)"
           />
           </div>
         </template>
@@ -652,6 +726,10 @@ defineExpose({
       :generation="generation"
       :paste-and-fill="pasteAndFill"
       :tasks="tasks"
+      :open-row-menu="openRowMenu"
+      :can-duplicate-rows="canDuplicateRows"
+      :can-insert-rows="canInsertRows"
+      :can-delete-rows="canDeleteRows"
       :translate="translate"
       :on-commit-edit="handleEditorCommit"
       :on-commit-direct-value="commitDirectValueAndMove"
@@ -662,6 +740,8 @@ defineExpose({
       :on-conflict-use-latest="handleConflictUseLatest"
       :on-locate-edited-cell="locateEditedCell"
       @open-model-settings="emit('openModelSettings', $event)"
+      @close-row-menu="closeRowMenu"
+      @select-row-menu-action="handleRowMenuAction"
     />
   </section>
 </template>

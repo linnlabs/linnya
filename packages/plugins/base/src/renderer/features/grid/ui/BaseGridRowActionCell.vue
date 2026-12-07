@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { BaseWindowRow } from '@plugin/base/shared';
 import { IconButton } from '@linnya/renderer-ui';
-import { AddIcon, DeleteIcon } from '@linnya/renderer-ui/icons';
+import { MoreIcon } from '@linnya/renderer-ui/icons';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -20,10 +20,8 @@ const props = withDefaults(
     taskState: BaseGridTaskRowState | null;
     taskBusy: boolean;
     showTaskActions: boolean;
-    canInsertRows: boolean;
-    canDeleteRows: boolean;
     isRowActive: boolean;
-    deleteLabel: string;
+    isMenuOpen: boolean;
     translate?: GridTranslateFn;
   }>(),
   {
@@ -33,15 +31,24 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   taskAction: [kind: BaseGridHumanTaskActionKind, anchorEl: HTMLElement | null];
-  insertBelow: [];
-  deleteSelected: [];
+  openRowMenu: [anchorEl: HTMLElement | null];
 }>();
+
+function onMoreClick(event: MouseEvent): void {
+  const trigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  emit('openRowMenu', trigger);
+}
 </script>
 
 <template>
   <div
     class="base-grid__cell"
-    :class="isSticky ? 'base-grid__cell--frozen-right' : 'base-grid__cell--task-end'"
+    :class="[
+      isSticky ? 'base-grid__cell--frozen-right' : 'base-grid__cell--task-end',
+      {
+        'base-grid__cell--row-actions-visible': isRowActive || showTaskActions || isMenuOpen,
+      },
+    ]"
     role="gridcell"
     :aria-colindex="colIndex"
     :data-task-column-sticky="hasTaskPort ? String(isSticky) : undefined"
@@ -56,30 +63,24 @@ const emit = defineEmits<{
       @action="(kind, anchorEl) => emit('taskAction', kind, anchorEl)"
     />
     <span
-      v-else-if="!hasTaskPort && (canInsertRows || canDeleteRows) && isRowActive"
+      v-if="record"
       class="base-grid__row-actions"
+      :class="{ 'base-grid__row-actions--task': hasTaskPort }"
       @mousedown.stop
+      @dblclick.stop
     >
       <IconButton
-        v-if="canInsertRows"
         size="xs"
         variant="ghost"
-        :label="formatGridMessage(props.translate, 'base.grid.row.insertBelowAria')"
-        data-row-action="insert-below"
-        @click.stop="emit('insertBelow')"
+        :active="isMenuOpen"
+        :label="formatGridMessage(props.translate, 'base.grid.row.moreActionsAria')"
+        aria-haspopup="menu"
+        :aria-expanded="isMenuOpen"
+        data-row-action="more"
+        :data-row-id="record.rowId"
+        @click.stop="onMoreClick"
       >
-        <AddIcon />
-      </IconButton>
-      <IconButton
-        v-if="canDeleteRows"
-        size="xs"
-        variant="ghost"
-        tone="danger"
-        :label="deleteLabel"
-        data-row-action="delete-selected"
-        @click.stop="emit('deleteSelected')"
-      >
-        <DeleteIcon />
+        <MoreIcon />
       </IconButton>
     </span>
   </div>

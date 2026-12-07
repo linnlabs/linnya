@@ -1,4 +1,4 @@
-export const BASE_GRID_TASK_ACTION_COLUMN_WIDTH = 344;
+export const BASE_GRID_TASK_ACTION_COLUMN_WIDTH = 368;
 
 export type {
   BaseGridTaskActionKind,

@@ -633,7 +633,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     return nextRow;
   }
 
-  function scrollToRow(rowIndex: number): void {
+  function scrollToRow(rowIndex: number, preferredRowId?: string): void {
     const count = options.rowCount.value;
     if (count <= 0) return;
     const target = clamp(Math.floor(rowIndex), 0, count - 1);
@@ -642,13 +642,28 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     const currentColId = columnIds[currentColIdx] ?? columnIds[0];
     if (currentColId) {
       selectionState.value = selectSingleCell({
-        rowId: options.resolveRowIdAt(target),
+        rowId: preferredRowId ?? options.resolveRowIdAt(target),
         columnId: currentColId,
         rowIndex: target,
         columnIndex: currentColIdx,
       });
     }
     options.applyLogicalScrollTop(target * options.geometry.value.rowHeight);
+  }
+
+  function selectRowForMenu(rowIndex: number, rowId: string): void {
+    const bounds = selectionBounds.value;
+    if (bounds && bounds.rowCount > 1 && rowIndex >= bounds.startRow && rowIndex <= bounds.endRow) {
+      return;
+    }
+    const firstColId = options.allColumnIds.value[0];
+    if (!firstColId) return;
+    selectionState.value = selectSingleCell({
+      rowId,
+      columnId: firstColId,
+      rowIndex,
+      columnIndex: 0,
+    });
   }
 
   function isGridCellActive(rowIndex: number, rowId: string | null, columnId: string): boolean {
@@ -681,6 +696,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     isActiveCellMounted,
     resetSelection,
     selectRangeBounds,
+    selectRowForMenu,
     relocateSelectionByStableIds,
     focusActiveCellDom,
     onViewportFocusIn,

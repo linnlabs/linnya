@@ -15,6 +15,10 @@ import BaseGridColumnDialogs from './BaseGridColumnDialogs.vue';
 import BaseGridColumnMenu, { type GridColumnGenerationAction } from './BaseGridColumnMenu.vue';
 import BaseGridFloatingEditor from './BaseGridFloatingEditor.vue';
 import BaseGridGenerationDialog from './BaseGridGenerationDialog.vue';
+import BaseGridRowMenu, {
+  type GridOpenRowMenu,
+  type GridRowMenuActionId,
+} from './BaseGridRowMenu.vue';
 import BaseTaskActionDialogs from './BaseTaskActionDialogs.vue';
 
 type GridEditController = ReturnType<typeof useGridEditController>;
@@ -39,6 +43,10 @@ const props = defineProps<{
   generation: GridGenerationController;
   pasteAndFill?: GridPasteAndFillController;
   tasks: GridTasksController;
+  openRowMenu?: GridOpenRowMenu | null;
+  canDuplicateRows?: boolean;
+  canInsertRows?: boolean;
+  canDeleteRows?: boolean;
   translate: GridTranslateFn;
   onCommitEdit: (reason: GridEditCommitReason) => void;
   onCommitDirectValue: (value: JsonValue, reason: GridEditCommitReason) => void;
@@ -52,6 +60,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   openModelSettings: [kind: GenerationKind];
+  closeRowMenu: [];
+  selectRowMenuAction: [action: GridRowMenuActionId];
 }>();
 
 function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
@@ -130,6 +140,17 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
     @select-column-action="columnMenu.triggerColumnAction"
     @select-generation-action="handleColumnGenerationAction"
     @restore-hidden-column="columnMenu.restoreHidden"
+  />
+
+  <BaseGridRowMenu
+    v-if="openRowMenu"
+    :open-menu="openRowMenu"
+    :can-duplicate="Boolean(canDuplicateRows)"
+    :can-insert-rows="Boolean(canInsertRows)"
+    :can-delete-rows="Boolean(canDeleteRows)"
+    :translate="translate"
+    @close="emit('closeRowMenu')"
+    @select-action="emit('selectRowMenuAction', $event)"
   />
 
   <BaseGridColumnDialogs

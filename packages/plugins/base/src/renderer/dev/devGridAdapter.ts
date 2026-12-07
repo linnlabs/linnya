@@ -342,6 +342,35 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
       return { ok: true, result: { rowId: newRowId, version: 1 } };
     },
 
+    async duplicateRow(request) {
+      if (request.containerId !== containerId) {
+        return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
+      }
+      if (!rowExists(request.rowId)) {
+        return { ok: false, code: 'not_found', message: '找不到目标行。' };
+      }
+      if (request.expectedVersion !== versionForRowId(request.rowId)) {
+        return { ok: false, code: 'version_conflict', message: '行版本已变化，请刷新后再试。' };
+      }
+      const order = ensureManualOrder();
+      nextInsertedSeq += 1;
+      const newRowId = `r_dup_${nextInsertedSeq}`;
+      const cells = new Map<string, SampleValue>();
+      for (let c = 0; c < columnIds.length; c += 1) {
+        cells.set(columnIds[c], valueForRowId(request.rowId, c));
+      }
+      recordById.set(newRowId, { version: 1, cells });
+      const idx = order.indexOf(request.rowId);
+      if (idx >= 0) {
+        order.splice(idx + 1, 0, newRowId);
+      } else {
+        order.push(newRowId);
+      }
+      invalidateOrder();
+      emitChange(newRowId, 1);
+      return { ok: true, result: { rowId: newRowId, version: 1 } };
+    },
+
     async deleteRows(request) {
       if (request.containerId !== containerId) {
         return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };

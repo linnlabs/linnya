@@ -592,6 +592,27 @@
   gap: var(--space-0-5);
   width: 100%;
   height: 100%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-micro) var(--ease-standard);
+}
+
+.base-grid__row-actions--task {
+  flex: 0 0 auto;
+  width: auto;
+  margin-left: var(--space-1);
+}
+
+.base-grid__row:hover .base-grid__row-actions,
+.base-grid__row:focus-within .base-grid__row-actions,
+.base-grid__cell--row-actions-visible .base-grid__row-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.base-grid__row-menu {
+  min-width: 168px;
+  padding: var(--space-1);
 }
 
 /* 表格底部「＋ 新增一行」入口，横向滚动时保持贴左可见，不参与虚拟行号计算。 */
