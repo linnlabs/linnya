@@ -1,3 +1,4 @@
+import { findAgentIdConflict } from './functions/findAgentIdConflict';
 import { ProjectTemplateMetadataSchema, type PluginId } from '@app/schemas';
 import type { PluginCoreAgentTool } from '@app/schemas/plugins/manifest';
 import type {
@@ -111,6 +112,12 @@ export function toHostAgentDefinition(
   return hostDefinition;
 }
 
+export class AgentIdConflictError extends Error {
+  constructor(id: string, owner: string, incoming: string) {
+    super(`[plugin-registry] Agent ID ${id} 已由 ${owner} 登记，拒绝 ${incoming} 的重复声明`);
+  }
+}
+
 class BackendPluginRegistry {
   private readonly contributions = new Map<PluginId, PluginBackendContribution>();
   private readonly productTools = new Map<PluginId, readonly PluginCoreAgentTool[]>();
@@ -157,6 +164,12 @@ class BackendPluginRegistry {
       if (!contribution.ipc?.channels.includes(contribution.multipartUpload.channel)) {
         throw new Error(`[plugin-registry] 上传 channel 必须在 IPC 中声明: ${id}`);
       }
+    }
+    const conflict = findAgentIdConflict(contribution, this.contributions.values());
+    if (conflict) {
+      const error = new AgentIdConflictError(conflict.id, conflict.owner, id);
+      pluginDiagnostics.record({ level: 'error', capability: 'agent', pluginId: id, message: error.message });
+      throw error;
     }
     const templateIds = new Set<string>();
     for (const { initialize, ...metadata } of contribution.projectTemplates ?? []) {

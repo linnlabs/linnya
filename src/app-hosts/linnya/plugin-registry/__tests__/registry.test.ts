@@ -16,7 +16,7 @@ function makeHook(docType: string): DocumentTypeBackendHook {
 }
 
 // 中文说明：构造一个只贡献单个 agentDefinition 的最小插件，用于校验 promptKey 全局唯一性。
-function makeAgentContribution(pluginId: string, promptKey: string): PluginBackendContribution {
+function makeAgentContribution(pluginId: string, promptKey: string, agentId = promptKey): PluginBackendContribution {
   return {
     meta: {
       id: pluginId,
@@ -29,7 +29,7 @@ function makeAgentContribution(pluginId: string, promptKey: string): PluginBacke
     },
     agentDefinitions: [
       {
-        id: promptKey,
+        id: agentId,
         promptKey,
         defaultMode: 'agent',
         description: `${pluginId} agent`,
@@ -126,7 +126,7 @@ describe('backendPluginRegistry agent promptKey uniqueness', () => {
   it('throws when two enabled plugins register the same agent promptKey', () => {
     const promptKey = `dup-prompt-${crypto.randomUUID()}`;
     const first = makeAgentContribution(`reg-agent-a-${crypto.randomUUID()}`, promptKey);
-    const second = makeAgentContribution(`reg-agent-b-${crypto.randomUUID()}`, promptKey);
+    const second = makeAgentContribution(`reg-agent-b-${crypto.randomUUID()}`, promptKey, 'other-stable-id');
 
     backendPluginRegistry.register(first);
     backendPluginRegistry.register(second);
@@ -135,6 +135,20 @@ describe('backendPluginRegistry agent promptKey uniqueness', () => {
     expect(() => backendPluginRegistry.getAgentDefinitions(enabled)).toThrow(
       `[plugin-registry] agent promptKey 冲突: ${promptKey}`
     );
+  });
+
+  it('稳定 ID 重名时整份后来贡献都未登记，原定义仍可运行', () => {
+    const id = 'lab-reader';
+    const first = makeAgentContribution('lab', 'inspect', id);
+    const second = makeAgentContribution('archive', 'archive-inspect', id);
+    const hook = makeHook('archive-inventory');
+    backendPluginRegistry.register(first);
+    expect(() => backendPluginRegistry.register({ ...second, documentTypeHooks: [hook] }))
+      .toThrow('Agent ID lab-reader 已由 lab 登记，拒绝 archive');
+    expect(backendPluginRegistry.has(second.meta.id)).toBe(false);
+    expect(getDocumentTypeBackendHook(hook.docType, { includeDisabled: true })).toBeUndefined();
+    const enabled = new Set([first.meta.id, second.meta.id]);
+    expect(backendPluginRegistry.getAgentDefinitions(enabled).map(agent => agent.promptKey)).toEqual(['inspect']);
   });
 
   it('aggregates agent definitions when promptKeys are unique', () => {

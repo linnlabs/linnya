@@ -1,7 +1,7 @@
 import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import * as registeredContributions from '../registeredContributions';
 import { resolveEnabledIds } from '../registeredContributions';
-import { backendPluginRegistry } from '../registry';
+import { AgentIdConflictError, backendPluginRegistry } from '../registry';
 import { registeredBackendPluginDirectories as diskPluginDirsById } from '../registeredPluginDirectories';
 import type { PluginCoreAgentTool } from '@app/schemas/plugins/manifest';
 import { admitProductPluginTools, getProductPluginTools } from '../productPluginTools';
@@ -156,7 +156,13 @@ function registerDiskBackendPlugins(options: {
       }, trustedCatalogKeys));
     const trustedProductTools = getProductPluginTools(manifest.id).length && isTrustedBackendAssembly(item.pluginDir, manifest)
       ? admitProductPluginTools(manifest.id, manifest.version, manifest.coreAgentTools) : undefined;
-    registerBackendPluginIfMissing(item.contribution, { allowPluginCli, trustedProductTools });
+    try {
+      registerBackendPluginIfMissing(item.contribution, { allowPluginCli, trustedProductTools });
+    } catch (error) {
+      // 重名已经在注册表留有双方身份的诊断；可选插件退出本轮，原定义和其余插件继续装配。
+      if (error instanceof AgentIdConflictError && !manifest.required) continue;
+      throw error;
+    }
     diskPluginDirsById.set(item.contribution.meta.id, item.pluginDir);
   }
 }
