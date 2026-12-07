@@ -6,9 +6,11 @@ import { useRecoveredGeneration } from './recoveredGeneration';
 import { groupedDetail } from './groupedDetail';
 import { cardFieldLayout } from './cardFieldLayout';
 import { BaseRecordDetailPanel } from '../recordDetail';
+import { withSavedRelativeDates } from './useViewSettings';
 import { useViewFind } from './useViewFind';
 import { preserveWindowScroll } from './windowScroll';
 import { useLocalization } from '@app/localization';
+import { useSharedComponentLocalization } from '@linnya/renderer-ui/localization';
 import { AddIcon } from '@linnya/renderer-ui/icons';
 import { IconButton, BaseButton } from '@linnya/renderer-ui';
 import {
@@ -67,6 +69,7 @@ watch(
 );
 onBeforeUnmount(() => emit('editing', false));
 const { t } = useLocalization();
+const { sharedComponentMessage } = useSharedComponentLocalization();
 const translate = (key: string) => t(gridMessage(key));
 // 全窗失效时更新查询，让网格刷新缓存并保留用户刚获得的恢复回执。
 const windowSorts = shallowRef<BaseGridTableSource['sorts']>();
@@ -148,12 +151,19 @@ const { find, closeFind } = useViewFind(
     <BaseGridViewToolbar
       v-if="!view || view.type === 'grid'"
       :columns="allColumns"
+      :container-id="tableWindow.containerId"
+      :search-relation-targets="tableWindow.searchRelationTargets"
+      :list-assignee-candidates="tableWindow.listAssigneeCandidates"
+      :row-height="rowHeight"
+      @update:row-height="emit('settings', { rowHeight: $event })"
       :filter="toolbarFilter ?? view?.filter"
       :sorts="view?.order.sorts"
       :group="view?.group"
       :find-state="grid?.getFindState()"
       :translate="translate"
-      @update:filter="emit('settings', { filter: $event })"
+      @update:filter="
+        emit('settings', { filter: withSavedRelativeDates(toolbarFilter ?? view?.filter, $event) })
+      "
       @update:order="emit('settings', { order: $event })"
       @update:group="emit('settings', { group: $event })"
       @find:open="grid?.openFind()"
@@ -224,7 +234,7 @@ const { find, closeFind } = useViewFind(
       <p>{{ emptyText }}</p>
       <IconButton
         v-if="table?.source.columnOperations"
-        :label="translate('base.grid.column.addAria')"
+        :label="sharedComponentMessage('shared.dataGrid.addColumn')"
         @click="structure?.start()"
         ><AddIcon
       /></IconButton>

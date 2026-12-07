@@ -155,6 +155,19 @@ it('opens saved columns and switches the grid to a filtered, sorted price list t
     await vi.waitFor(() => expect(position()).toContain('1 / 2'));
     node.querySelector<HTMLButtonElement>('[data-detail-close]')?.click();
     await vi.waitFor(() => expect(document.activeElement).toBe(origin));
+    node.querySelector<HTMLButtonElement>('[data-toolbar-row-height] button')?.click();
+    await nextTick();
+    const tall = Array.from(document.querySelectorAll<HTMLElement>('[role=menuitem]')).find(item =>
+      item.textContent?.includes('宽松')
+    );
+    expect(tall).toBeDefined();
+    tall?.click();
+    await vi.waitFor(() =>
+      expect(readLayout(p.db, p.tableId).views.map(v => [v.id, v.rowHeight])).toEqual([
+        ['all', 36],
+        ['quotes', 88],
+      ])
+    );
   } finally {
     app.unmount();
     node.remove();

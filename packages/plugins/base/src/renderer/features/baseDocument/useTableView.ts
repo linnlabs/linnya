@@ -5,6 +5,7 @@ import { useGenerationModels } from './generationModels';
 import { useLocalization } from '@app/localization';
 import { gridMessage } from '../localization/messages';
 import { gridResources } from './gridResources';
+import type { BaseColumnChangeResult } from '../../../shared/definitions/columnOperations';
 import type { ViewSettings } from '../../../shared/features/baseDocument/layout';
 import { useViewSettings } from './useViewSettings';
 import { createStructuredDisplay } from './structuredDisplay';
@@ -78,18 +79,32 @@ export function useTableView() {
       tabs.value.some(v => v.id === selected.value) ? selected.value : undefined
     );
     const tasks = taskConnection.value;
+    // 编辑中只替换已提交的选项。更换整个数据源会让网格取消当前草稿。
+    const optionUpdates = shallowRef(
+      new Map<string, NonNullable<BaseColumnChangeResult['options']>>()
+    );
     const { columns, hiddenColumns } = gridColumns(layout, bindings, view);
+    const liveColumns = computed(() =>
+      columns.map(col => {
+        const options = optionUpdates.value.get(col.id);
+        return options ? { ...col, options } : col;
+      })
+    );
+    const asOf = Date.now();
     const query = {
+      asOf,
       containerId,
       sorts: view?.order.sorts ?? [],
-      filter: atQueryTime(view?.filter),
+      filter: atQueryTime(view?.filter, asOf),
     };
     const filter = query.filter;
     const filtersRows =
       filter &&
       ('conditions' in filter
         ? filter.conditions.length > 0
-        : filter.kind === 'any' || filter.terms.length > 0);
+        : filter.kind === 'any' ||
+          filter.terms.length > 0 ||
+          Boolean(filter.relativeDates?.length));
     const relationGroup = layout.columns.find(
       col => col.type === 'relation' && col.columnId === view?.group?.columnId
     )?.columnId;
@@ -121,6 +136,12 @@ export function useTableView() {
               ? { ...request, generation: generation.settingsFromForm(request.generation) }
               : request
           );
+          if (result.ok && result.result.options) {
+            optionUpdates.value = new Map(optionUpdates.value).set(
+              result.result.columnId,
+              result.result.options
+            );
+          }
           if (result.ok)
             undo.value =
               request.kind === 'remove' && result.result.changeId
@@ -194,7 +215,9 @@ export function useTableView() {
       saveSettings: (patch: ViewSettings) =>
         save(containerId, view?.id ?? null, layout.revision, patch),
       revision: layout.revision,
-      columns,
+      get columns() {
+        return liveColumns.value;
+      },
       rowHeight: view?.rowHeight ?? 36,
       table: {
         source,

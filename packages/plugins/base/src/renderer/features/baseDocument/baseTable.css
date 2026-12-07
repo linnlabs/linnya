@@ -23,15 +23,6 @@
   gap: var(--space-1);
   align-items: center;
 }
-.base-document__fields,
-.base-document__fields label {
-  display: grid;
-  gap: var(--space-1-5);
-}
-.base-document__fields {
-  gap: var(--space-3);
-}
-
 .base-document__grid-detail {
   display: flex;
   min-width: 0;

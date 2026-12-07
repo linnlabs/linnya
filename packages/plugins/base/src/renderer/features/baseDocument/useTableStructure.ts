@@ -1,6 +1,6 @@
-import { computed, ref, watch } from 'vue';
+import { ref, watch } from 'vue';
 import { errorToString } from '@linnya/foundation';
-import type { BaseGridTableSource } from '../grid';
+import type { BaseGridCreateColumnSubmitPayload, BaseGridTableSource } from '../grid';
 import type { BaseCommandReceipt } from '../../../shared/definitions/view';
 import type { BaseColumnTypeId } from '../../../shared/definitions/columnTypes';
 import { appendTableRow, readRelationTables } from '../rowWindowTransport';
@@ -9,17 +9,10 @@ export function useTableStructure(current: () => BaseGridTableSource) {
   const open = ref(false),
     busy = ref(false),
     error = ref('');
-  const name = ref(''),
-    type = ref<BaseColumnTypeId>('text'),
-    options = ref(''),
-    target = ref('');
+  const type = ref<BaseColumnTypeId>('text');
   const tables = ref<readonly { id: string; name: string }[]>([]);
-  const choice = computed(() => ['status', 'select', 'multi_select'].includes(type.value));
   function start() {
-    name.value = '';
     type.value = 'text';
-    options.value = '';
-    target.value = current().containerId;
     error.value = '';
     similarName.value = undefined;
     open.value = true;
@@ -38,14 +31,17 @@ export function useTableStructure(current: () => BaseGridTableSource) {
     }
   });
   const similarName = ref<string>();
-  async function submit(operation: () => Promise<BaseCommandReceipt<unknown> | undefined>) {
+  async function submit(
+    operation: () => Promise<BaseCommandReceipt<unknown> | undefined>,
+    name?: string
+  ) {
     if (busy.value) return;
     busy.value = true;
     error.value = '';
     try {
       const result = await operation();
       if (!result?.ok) {
-        similarName.value = result?.code === 'similar_name' ? name.value : undefined;
+        similarName.value = result?.code === 'similar_name' ? name : undefined;
         throw new Error(result?.message ?? '当前表无法写入。');
       }
       open.value = false;
@@ -58,41 +54,27 @@ export function useTableStructure(current: () => BaseGridTableSource) {
   function addRow() {
     return submit(() => appendTableRow(current().containerId));
   }
-  function addColumn(allowSimilar = false) {
+  function addColumn(spec: BaseGridCreateColumnSubmitPayload) {
     const { source, containerId } = current();
     const layout = source.layoutTarget;
-    const choices = choice.value
-      ? options.value
-          .split('\n')
-          .map(s => s.trim())
-          .filter(Boolean)
-          .map(name => ({ name }))
-      : undefined;
     return submit(
       async () =>
         layout &&
         source.columnOperations?.apply({
+          ...spec,
           containerId,
           ...layout,
           kind: 'create',
-          type: type.value,
-          name: name.value.trim(),
-          options: choices,
-          targetTableId: type.value === 'relation' ? target.value : undefined,
-          allowSimilar,
-        })
+        }),
+      spec.name
     );
   }
   return {
     open,
     busy,
     error,
-    name,
     type,
-    options,
-    target,
     tables,
-    choice,
     start,
     addColumn,
     addRow,

@@ -23,6 +23,7 @@ it('mounts the grid with named columns in the active language and keeps a column
           h(BaseTable, {
             table: { ...table, columnIds },
             columns: [{ id: 'c0', label: 'Supplier', type: 'text', width: 170 }],
+            rowHeight: 56,
             emptyText: 'No columns yet',
           }),
       }).use(pinia)
@@ -31,6 +32,7 @@ it('mounts the grid with named columns in the active language and keeps a column
   expect(count).not.toHaveBeenCalled();
   const grid = await render(table.columnIds);
   expect(grid).toContain('Supplier');
+  expect(grid).toContain('Height: Medium');
   expect(grid).toContain('aria-label="View toolbar"');
   expect(grid).toContain('aria-label="Actions"');
   expect(grid).toContain('aria-label="Multidimensional table"');

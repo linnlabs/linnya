@@ -1,8 +1,23 @@
 import { shallowRef } from 'vue';
 import { errorToString } from '@linnya/foundation';
-import type { BaseView } from '../../../shared/definitions/view';
+import type { BaseFilter, BaseView } from '../../../shared/definitions/view';
 import { saveViewSettings } from '../rowWindowTransport';
 import type { ViewSettings } from '../../../shared/features/baseDocument/layout';
+
+// 工具条只提交自己编辑的条件。子组原样往返，根上的相对日期留到显式提交该字段时再替换。
+export function withSavedRelativeDates(
+  saved: BaseView['filter'] | undefined,
+  next: BaseFilter
+): BaseFilter {
+  if (
+    next.relativeDates !== undefined ||
+    !saved ||
+    !('relativeDates' in saved) ||
+    !saved.relativeDates?.length
+  )
+    return next;
+  return { ...next, relativeDates: saved.relativeDates };
+}
 
 export function useViewSettings(refresh: (id: string, revision: number) => Promise<void>) {
   const saveError = shallowRef('');

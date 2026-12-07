@@ -1,72 +1,23 @@
 <script setup lang="ts">
-import {
-  BaseButton,
-  CustomSelect,
-  CustomTextInput,
-  CustomTextarea,
-  Modal,
-} from '@linnya/renderer-ui';
-import { useSharedComponentLocalization } from '@linnya/renderer-ui/localization';
-import { computed } from 'vue';
-import { listColumnTypeSelectOptions, type BaseGridTableSource } from '../grid';
+import { BaseGridCreateColumnDialog, type BaseGridTableSource } from '../grid';
 import { useTableStructure } from './useTableStructure';
 const props = defineProps<{ table: BaseGridTableSource; translate: (key: string) => string }>();
-const {
-  open,
-  busy,
-  error,
-  name,
-  type,
-  options,
-  target,
-  tables,
-  choice,
-  start,
-  addColumn,
-  addRow,
-  similarName,
-} = useTableStructure(() => props.table);
-const { sharedComponentMessage } = useSharedComponentLocalization();
-const types = computed(() => listColumnTypeSelectOptions(props.translate));
-const targets = computed(() => tables.value.map(t => ({ value: t.id, text: t.name })));
+const { open, busy, error, type, tables, start, addColumn, addRow, similarName } =
+  useTableStructure(() => props.table);
 defineExpose({ start, addRow });
 </script>
 <template>
   <p v-if="error && !open" role="alert">{{ error }}</p>
-  <Modal
-    v-if="open"
-    :is-visible="true"
-    :title="sharedComponentMessage('shared.dataGrid.addColumn')"
-    width="400px"
+  <BaseGridCreateColumnDialog
+    :visible="open"
+    :busy="busy"
+    :error="error"
+    :similar-name="similarName"
+    :default-target-table-id="table.containerId"
+    :relation-tables="tables"
+    :translate="translate"
     @close="open = false"
-  >
-    <div class="base-document__fields">
-      <label>{{ translate('base.document.columnName') }}<CustomTextInput v-model="name" /></label>
-      <label
-        >{{ translate('base.document.columnType')
-        }}<CustomSelect v-model="type" :options="types" use-portal-to-body
-      /></label>
-      <label v-if="type === 'relation'"
-        >{{ translate('base.document.targetTable')
-        }}<CustomSelect v-model="target" :options="targets" use-portal-to-body
-      /></label>
-      <label v-if="choice"
-        >{{ translate('base.document.options') }}<CustomTextarea v-model="options"
-      /></label>
-      <p v-if="error" role="alert">{{ error }}</p>
-    </div>
-    <template #footer
-      ><BaseButton
-        variant="primary"
-        size="sm"
-        :disabled="!name.trim() || busy"
-        @click="addColumn(similarName === name)"
-        >{{
-          translate(
-            similarName === name ? 'base.document.createSimilar' : 'base.grid.action.confirm'
-          )
-        }}</BaseButton
-      ></template
-    >
-  </Modal>
+    @update:type="type = $event"
+    @submit="addColumn"
+  />
 </template>
