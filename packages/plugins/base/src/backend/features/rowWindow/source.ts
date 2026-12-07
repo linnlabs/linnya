@@ -59,7 +59,13 @@ export function createRecordWindowSource(
   const { records } = access;
   function queryFor(input: BaseRowQuery) {
     const layout = layoutFor(input.containerId);
-    const query = compileRecordQuery(layout, input.containerId, input.sorts, input.filter);
+    const query = compileRecordQuery(
+      layout,
+      input.containerId,
+      input.sorts,
+      input.filter,
+      input.asOf
+    );
     if (!input.group) return { layout, query };
     const { columnId, key } = input.group;
     const column = requireColumn(layout, columnId);
@@ -69,9 +75,20 @@ export function createRecordWindowSource(
   // 值、行版本和逐格来源须对应同一 SQLite 快照。
   function readPage(input: BaseRowWindowRequest, identitiesOnly = false) {
     const request = windowRequestSchema.parse(input);
-    const { query, layout } = queryFor(request);
+    const window =
+      request.window.kind === 'cursor'
+        ? {
+            token: cursorSchema.parse(JSON.parse(request.window.after)),
+            limit: request.window.limit,
+          }
+        : request.window;
+    const asOf =
+      ('token' in window ? window.token.asOf : undefined) ??
+      request.asOf ??
+      firstDueTime(request.filter) ??
+      Date.now();
+    const { query, layout } = queryFor({ ...request, asOf });
     const columns = request.columnIds.map(id => requireColumn(layout, id));
-    const { window } = request;
     const tasks = projectTasks
       ? gridTaskProjection(db, projectId, records, input.containerId, layout)
       : undefined;
@@ -83,8 +100,8 @@ export function createRecordWindowSource(
     // 记录游标是宿主的不透明值；附带原查询和下一行号，以便水位过期后重取同一窗口。
     const scope = JSON.stringify([projectId, query]);
     let start: number, page: ReturnType<typeof readAt>;
-    if (window.kind === 'cursor') {
-      const token = cursorSchema.parse(JSON.parse(window.after));
+    if ('token' in window) {
+      const { token } = window;
       if (token.scope !== scope) throw new Error('游标不属于当前查询。');
       start = token.index;
       page = records.readWindow({
@@ -116,7 +133,7 @@ export function createRecordWindowSource(
         page.hasNext && page.last
           ? JSON.stringify({
               scope,
-              asOf: firstDueTime(request.filter),
+              asOf,
               index: start + page.rows.length,
               cursor: page.last,
             })

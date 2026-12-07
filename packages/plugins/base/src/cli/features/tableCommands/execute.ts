@@ -228,15 +228,15 @@ export async function executeBaseCommand(
     case 'groups':
     case 'find': {
       const { view, columns } = viewProjection(runtime.layoutFor(table), command.viewId);
+      const asOf =
+        (command.kind === 'rows' && command.window.kind === 'cursor'
+          ? readCursorTime(command.window.after)
+          : undefined) ?? Date.now();
       const query = {
         containerId: table,
         sorts: view?.order.sorts ?? [],
-        filter: atQueryTime(
-          view?.filter,
-          command.kind === 'rows' && command.window.kind === 'cursor'
-            ? readCursorTime(command.window.after)
-            : undefined
-        ),
+        asOf,
+        filter: atQueryTime(view?.filter, asOf),
       };
       const notices = view?.invalidReferences ? { invalidReferences: view.invalidReferences } : {};
       const groupKey = command.kind === 'groups' ? undefined : command.groupKey;

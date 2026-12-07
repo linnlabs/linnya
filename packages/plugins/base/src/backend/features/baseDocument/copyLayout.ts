@@ -11,7 +11,7 @@ import type {
   SemanticRecordPort,
   SemanticRecordObjectRef,
 } from '@plugin/backend/semanticRecords';
-import type { BaseView } from '../../../shared/definitions/view';
+import type { BaseRelativeDateCondition, BaseView } from '../../../shared/definitions/view';
 import { storedLayoutSchema } from '../../../shared/features/baseDocument/layout';
 import { saveFieldDisplay } from '../columnManagement/displaySnapshot';
 import { readLayout, readStoredContent } from './content';
@@ -29,9 +29,16 @@ function copiedFilter(
       return { ...c, fieldId: field(c.fieldId), target: target(c.target) };
     return { ...c, fieldId: field(c.fieldId) };
   }
+  const dates = (rules: readonly BaseRelativeDateCondition[] | undefined) =>
+    rules && {
+      relativeDates: rules.map(rule => ({ ...rule, fieldId: field(rule.fieldId) })),
+    };
   return {
     ...filter,
-    terms: filter.terms.map(t => ('terms' in t ? { ...t, terms: t.terms.map(term) } : term(t))),
+    ...dates(filter.relativeDates),
+    terms: filter.terms.map(t =>
+      'terms' in t ? { ...t, ...dates(t.relativeDates), terms: t.terms.map(term) } : term(t)
+    ),
   };
 }
 

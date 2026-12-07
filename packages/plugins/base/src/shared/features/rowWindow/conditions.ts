@@ -28,12 +28,25 @@ const condition = z.discriminatedUnion('kind', [
   }),
 ]) satisfies z.ZodType<SemanticRecordCondition>;
 const kind = z.enum(['all', 'any']);
-const child = z.strictObject({ kind, terms: z.array(condition) });
+const relativeDates = z
+  .array(
+    z.union([
+      field.extend({ period: z.enum(['today', 'this_week', 'this_month', 'overdue']) }),
+      field.extend({ period: z.enum(['next_days', 'past_days']), days: z.int().positive() }),
+    ])
+  )
+  .optional();
+const child = z.strictObject({ kind, terms: z.array(condition), relativeDates });
 export const filterSchema: z.ZodType<BaseView['filter']> = z.union([
-  z.strictObject({ kind, terms: z.array(z.union([condition, child])) }),
+  z.strictObject({ kind, terms: z.array(z.union([condition, child])), relativeDates }),
   z.strictObject({ match: kind, conditions: z.array(ProjectFieldConditionSchema) }),
 ]);
 export function filterFields(filter: BaseView['filter']) {
   if ('conditions' in filter) return filter.conditions.map(c => c.field);
-  return filter.terms.flatMap(t => ('terms' in t ? t.terms.map(c => c.fieldId) : [t.fieldId]));
+  return [
+    ...(filter.relativeDates ?? []).map(c => c.fieldId),
+    ...filter.terms.flatMap(t =>
+      'terms' in t ? [...t.terms, ...(t.relativeDates ?? [])].map(c => c.fieldId) : [t.fieldId]
+    ),
+  ];
 }

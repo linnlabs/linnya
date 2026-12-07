@@ -37,6 +37,7 @@ const search = z.strictObject({
 export const querySchema = z.strictObject({
   containerId: id,
   sorts: z.array(sortSchema).max(3),
+  asOf: z.int().optional(),
   group: z.strictObject({ columnId: id, key: groupKey }).optional(),
   filter: filterSchema.optional(),
 });

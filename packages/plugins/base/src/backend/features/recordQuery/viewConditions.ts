@@ -51,7 +51,13 @@ export function viewFilter(
       invalid(term.fieldId);
       return false;
     },
-    invalid
+    invalid,
+    term => {
+      const type = columns.get(term.fieldId)?.type;
+      if (type === 'date' || type === 'datetime') return true;
+      invalid(term.fieldId);
+      return false;
+    }
   );
 }
 export function checkSorts(

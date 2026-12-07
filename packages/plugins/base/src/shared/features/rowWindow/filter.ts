@@ -1,6 +1,6 @@
 import type { ProjectFieldCondition } from '@app/schemas';
 import type { SemanticRecordCondition } from '@app/schemas/semantic-field-values';
-import type { BaseFilter, BaseView } from '../../definitions/view';
+import type { BaseFilter, BaseRelativeDateCondition, BaseView } from '../../definitions/view';
 
 type Term = BaseFilter['terms'][number];
 function upgrade({ field: fieldId, op, value }: ProjectFieldCondition): Term | undefined {
@@ -32,14 +32,17 @@ function upgrade({ field: fieldId, op, value }: ProjectFieldCondition): Term | u
 export function resolveFilter(
   filter: BaseView['filter'],
   keep: (condition: SemanticRecordCondition) => boolean,
-  unavailable: (id: string) => void
+  unavailable: (id: string) => void,
+  keepDate: (condition: BaseRelativeDateCondition) => boolean = () => true
 ): BaseFilter {
   const terms: Term[] = [];
   function accept(term: Term) {
     if ('terms' in term) {
       const children = term.terms.filter(keep);
       // 原本就空的 any 为假。仅因字段失效而空的子组则整体跳过。
-      if (children.length || !term.terms.length) terms.push({ ...term, terms: children });
+      const dates = term.relativeDates?.filter(keepDate);
+      if (children.length || dates?.length || (!term.terms.length && !term.relativeDates?.length))
+        terms.push({ ...term, terms: children, ...(dates && { relativeDates: dates }) });
     } else if (keep(term)) terms.push(term);
   }
   if ('conditions' in filter) {
@@ -54,7 +57,10 @@ export function resolveFilter(
     return { kind: terms.length ? filter.match : 'all', terms };
   }
   filter.terms.forEach(accept);
-  return { kind: !terms.length && filter.terms.length ? 'all' : filter.kind, terms };
+  const dates = filter.relativeDates?.filter(keepDate);
+  const emptied =
+    !terms.length && !dates?.length && (filter.terms.length || filter.relativeDates?.length);
+  return { kind: emptied ? 'all' : filter.kind, terms, ...(dates && { relativeDates: dates }) };
 }
 
 /** 保存的是视图的到期规则；每次打开查询重取一次时刻，后续窗口沿用这个快照。 */

@@ -1105,3 +1105,132 @@ it('copies ordinary, relation, asset and generated cells next to the original th
     await p.close();
   }
 });
+
+it('keeps a calendar view relative across local dates and its cursor anchored to the first page', async () => {
+  const p = await attachProjectCli(await baseWorkspace());
+  const now = vi.spyOn(Date, 'now').mockReturnValue(new Date(2026, 2, 4, 12).getTime());
+  try {
+    const table = p.tableId;
+    let revision = 0;
+    async function addColumn(name: string, type: string) {
+      const added = z
+        .object({ columnId: z.string(), revision: z.number() })
+        .parse(
+          await p.command(
+            ['structure', 'column-add', table, String(revision), '--file', p.locator],
+            { name, type }
+          )
+        );
+      revision = added.revision;
+      return added.columnId;
+    }
+    const date = await addColumn('复核日', 'date');
+    const time = await addColumn('约访时间', 'datetime');
+    const label = await addColumn('事项', 'text');
+    const calendar = [
+      ['上月', '02-28', 9],
+      ['周日', '03-01', 9],
+      ['周一', '03-02', 9],
+      ['晨间', '03-04', 9],
+      ['午后', '03-04', 15],
+      ['次日', '03-05', 9],
+      ['周末', '03-08', 18],
+      ['下月', '04-01', 9],
+    ] as const;
+    await p.command(
+      ['write', 'batch', table, '--file', p.locator],
+      [
+        ...calendar.map(([name, day, hour]) => ({
+          op: 'add',
+          cells: {
+            [label]: name,
+            [date]: `2026-${day}`,
+            [time]: new Date(`2026-${day}T${String(hour).padStart(2, '0')}:00:00`).toISOString(),
+          },
+        })),
+        { op: 'add', cells: { [label]: '未排期' } },
+      ]
+    );
+    const filter = { kind: 'all', terms: [] };
+    await p.command(['structure', 'view-add', table, String(revision++), '--file', p.locator], {
+      id: 'schedule',
+      name: '日程',
+      type: 'grid',
+      filter,
+      order: { hasSort: false, sorts: [] },
+      group: null,
+      rowHeight: 36,
+    });
+    const patch = (filter: unknown, exitCode = 0) =>
+      p.command(
+        ['structure', 'view-update', table, 'schedule', String(revision), '--file', p.locator],
+        { filter },
+        exitCode
+      );
+    const read = ['read', 'rows', table, '--view', 'schedule'];
+    const page = z.object({ rows: z.array(rowSchema), nextCursor: z.string().nullable() });
+    const cases = [
+      ['today', ['晨间', '午后'], ['晨间', '午后']],
+      [
+        'this_week',
+        ['周一', '晨间', '午后', '次日', '周末'],
+        ['周一', '晨间', '午后', '次日', '周末'],
+      ],
+      [
+        'this_month',
+        ['周日', '周一', '晨间', '午后', '次日', '周末'],
+        ['周日', '周一', '晨间', '午后', '次日', '周末'],
+      ],
+      ['overdue', ['上月', '周日', '周一'], ['上月', '周日', '周一', '晨间']],
+      ['next_days', ['晨间', '午后', '次日'], ['午后', '次日']],
+      ['past_days', ['晨间', '午后'], ['晨间']],
+    ] as const;
+    for (const [period, dates, times] of cases) {
+      for (const [fieldId, expected] of [
+        [date, dates],
+        [time, times],
+      ] as const) {
+        const rule = { fieldId, period, ...(period.endsWith('_days') && { days: 2 }) };
+        const filter = { kind: 'all', terms: [{ kind: 'any', terms: [], relativeDates: [rule] }] };
+        await patch(filter);
+        revision++;
+        expect(await p.command(['read', 'view', table, 'schedule'])).toMatchObject({
+          view: { filter },
+        });
+        expect(
+          page
+            .parse(await p.command(read))
+            .rows.map(r => r.cells[label])
+            .sort()
+        ).toEqual([...expected].sort());
+      }
+    }
+    await patch({ ...filter, relativeDates: [{ fieldId: date, period: 'next_days', days: 0 }] }, 1);
+    await patch({ ...filter, relativeDates: [{ fieldId: label, period: 'today' }] }, 1);
+    await patch({ ...filter, relativeDates: [{ fieldId: date, period: 'today' }] });
+    const first = page.parse(await p.command([...read, '--limit', '1']));
+    if (!first.nextCursor) throw new Error('同一天的两项应分两页');
+    now.mockReturnValue(new Date(2026, 2, 5, 12).getTime());
+    const second = page.parse(await p.command([...read, '--cursor', first.nextCursor]));
+    expect([...first.rows, ...second.rows].map(r => r.cells[label]).sort()).toEqual([
+      '午后',
+      '晨间',
+    ]);
+    expect(page.parse(await p.command(read)).rows.map(r => r.cells[label])).toEqual(['次日']);
+    revision++;
+    now.mockReturnValue(new Date(2026, 2, 7, 12).getTime());
+    // 在实行夏令时的时区，这两天的正午相隔 23 小时，12:01 必须落在范围之外。
+    await p.command(
+      ['write', 'batch', table, '--file', p.locator],
+      [0, 1].map(minute => ({
+        op: 'add',
+        cells: { [label]: String(minute), [time]: new Date(2026, 2, 8, 12, minute).toISOString() },
+      }))
+    );
+    await patch({ ...filter, relativeDates: [{ fieldId: time, period: 'next_days', days: 1 }] });
+    expect(page.parse(await p.command(read)).rows.map(r => r.cells[label])).toEqual(['0']);
+  } finally {
+    now.mockRestore();
+    await p.close();
+  }
+});
