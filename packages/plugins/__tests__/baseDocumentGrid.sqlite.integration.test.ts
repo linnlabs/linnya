@@ -755,3 +755,101 @@ it('offers only rows of the relation target and reopens a grouped view with its 
     p.close();
   }
 });
+
+it('changes an open gallery from daily to monthly groups and restores its collapsed month on reopen', async () => {
+  const { baseWorkspace } = await import('./fixtures/baseProject');
+  const { createBaseRendererRowSource, readCurrentLayout } = await import(
+    '../base/src/renderer/features/rowWindowTransport'
+  );
+  const p = await baseWorkspace();
+  const session = { type: 'base', documentId: p.tableId };
+  const node = document.createElement('main');
+  document.body.append(node);
+  const page = () => createApp(BaseDocumentPage).use(createPinia());
+  let app = page();
+  try {
+    p.plugin.ipc?.register({ getServices: () => p.context }, (_id, channel, handler) =>
+      handlers.set(channel, handler)
+    );
+    vi.spyOn(workspace, 'readWorkspaceDocument').mockImplementation(async () => ({
+      success: true,
+      data: { content: readBaseContent(p.db, p.tableId) },
+    }));
+    vi.spyOn(workspace, 'notifyWorkspaceDocumentOpened').mockResolvedValue({ success: true });
+    vi.spyOn(workspace, 'subscribeWorkspaceMutations').mockReturnValue(() => {});
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600);
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(900);
+    const source = createBaseRendererRowSource();
+    const field = await source.columnOperations.apply({
+      containerId: p.tableId,
+      expectedLayoutRevision: 0,
+      viewId: null,
+      kind: 'create',
+      type: 'date',
+      name: '开展日',
+    });
+    if (!field.ok) throw new Error(field.message);
+    const columnId = field.result.columnId;
+    for (const day of ['2026-12-03', '2026-12-19']) {
+      expect(
+        await source.operations.addRow({
+          containerId: p.tableId,
+          afterRowId: null,
+          cells: { [columnId]: day },
+        })
+      ).toMatchObject({ ok: true });
+    }
+    editLayout(p.db, p.projectId, p.tableId, 1, {
+      kind: 'add',
+      view: {
+        id: 'exhibits',
+        name: '展览',
+        type: 'gallery',
+        visibleColumns: [{ columnId }],
+        filter: { kind: 'all', terms: [] },
+        order: { hasSort: false, sorts: [] },
+        group: { columnId, dateUnit: 'day' },
+        rowHeight: 36,
+      },
+    });
+    await baseFileHandler.open(session);
+    app.mount(node);
+    await vi.waitFor(() =>
+      expect(node.querySelectorAll('[data-gallery-group-header]')).toHaveLength(2)
+    );
+    editLayout(p.db, p.projectId, p.tableId, 2, {
+      kind: 'update',
+      id: 'exhibits',
+      patch: { group: { columnId, dateUnit: 'month' } },
+    });
+    // 页面保持挂载，模拟接纳命令行提交的新布局；旧日窗口不得用月粒度再次读取。
+    await baseFileHandler.open(session);
+    const month = '[data-gallery-group-key="s:2026-12"]';
+    await vi.waitFor(() =>
+      expect(node.querySelector(`${month} [data-gallery-group-count]`)?.textContent?.trim()).toBe(
+        '2'
+      )
+    );
+    node.querySelector<HTMLButtonElement>(`${month} [data-gallery-group-toggle]`)?.click();
+    await vi.waitFor(async () =>
+      expect((await readCurrentLayout(p.tableId)).views[0].collapsedGroupKeys).toEqual([
+        's:2026-12',
+      ])
+    );
+    app.unmount();
+    await baseFileHandler.close?.(session);
+    await baseFileHandler.open(session);
+    app = page();
+    app.mount(node);
+    await vi.waitFor(() =>
+      expect(node.querySelector(month)?.getAttribute('data-gallery-group-collapsed')).toBe('true')
+    );
+  } finally {
+    app.unmount();
+    await baseFileHandler.close?.(session);
+    node.remove();
+    handlers.clear();
+    vi.restoreAllMocks();
+    p.close();
+  }
+});

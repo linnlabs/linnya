@@ -45,6 +45,7 @@ const emit = defineEmits<{
   settings: [patch: ViewSettings];
   undo: [];
   openModelSettings: [];
+  importCsv: [];
 }>();
 const toolbar = useTemplateRef<InstanceType<typeof BaseGridViewToolbar>>('toolbar');
 const structure = useTemplateRef<InstanceType<typeof TableStructureActions>>('structure');
@@ -121,7 +122,7 @@ const allColumns = computed(() => [
 ]);
 const { batches, error: generationError } = useRecoveredGeneration(() => props.table);
 // 分组窗口缓存按组键建立，换粒度时旧的日键不能送入新的周查询。
-const gridKey = computed(() =>
+const groupWindowKey = computed(() =>
   JSON.stringify([props.view?.id, props.view?.group?.columnId, props.view?.group?.dateUnit])
 );
 function saveGroup(group: BaseView['group']) {
@@ -210,6 +211,8 @@ const { find, closeFind } = useViewFind(
         :table="tableWindow"
         :columns="allColumns"
         :card-column-ids="tableWindow.columnIds"
+        :collapsed-group-keys="collapsedKeys"
+        @update:collapsed-group-keys="emit('settings', { collapsedGroupKeys: $event })"
         :group-column-id="view.group?.columnId"
         :editor-registry="editorRegistry"
         :translate="translate"
@@ -220,9 +223,15 @@ const { find, closeFind } = useViewFind(
       <BaseGalleryView
         ref="gallery"
         v-else-if="view?.type === 'gallery'"
+        :key="groupWindowKey"
         :table="tableWindow"
         :columns="allColumns"
         :card-column-ids="tableWindow.columnIds"
+        :group-column-id="view.group?.columnId ?? null"
+        :group-date-unit="view.group?.dateUnit"
+        :collapsed-group-keys="collapsedKeys"
+        @update:group="saveGroup"
+        @update:collapsed-group-keys="emit('settings', { collapsedGroupKeys: $event })"
         :cover-column-id="view.coverColumnId === undefined ? autoCover : view.coverColumnId"
         :editor-registry="editorRegistry"
         :translate="translate"
@@ -233,7 +242,7 @@ const { find, closeFind } = useViewFind(
       <BaseGrid
         v-else
         ref="grid"
-        :key="gridKey"
+        :key="groupWindowKey"
         :collapsed-group-keys="collapsedKeys"
         @update:collapsed-group-keys="emit('settings', { collapsedGroupKeys: $event })"
         @update:group="saveGroup"
@@ -242,6 +251,7 @@ const { find, closeFind } = useViewFind(
         :recoverable-generation-batches="batches"
         @add-column="structure?.start()"
         @add-row="structure?.addRow()"
+        @import-csv="emit('importCsv')"
         @open-model-settings="emit('openModelSettings')"
         @open-row-detail="detailRow = $event"
         :table="tableWindow"

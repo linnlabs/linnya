@@ -44,6 +44,7 @@ const columnRows = computed(() =>
     : []
 );
 const completed = computed(() => !!summary.value && !!skipped.value.length);
+defineExpose({ openImport: () => start('import') });
 </script>
 <template>
   <div class="base-document__actions">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTemplateRef } from 'vue';
 import { useLocalization } from '@app/localization';
 import { MoreIcon } from '@linnya/renderer-ui/icons';
 import { BaseDropdown, IconButton, DROPDOWN_SURFACE_CLASSES } from '@linnya/renderer-ui';
@@ -8,6 +9,7 @@ import CsvTransfer from '../csv/CsvTransfer.vue';
 import BaseTable from './BaseTable.vue';
 import { openedTable } from './openedTable';
 import { useTableView } from './useTableView';
+const csv = useTemplateRef<InstanceType<typeof CsvTransfer>>('csv');
 const { t } = useLocalization();
 const {
   openModelSettings,
@@ -55,6 +57,7 @@ const {
             @click="close()"
           >
             <CsvTransfer
+              ref="csv"
               :key="projection.table.containerId"
               :container-id="projection.table.containerId"
               :view-id="projection.id"
@@ -74,6 +77,7 @@ const {
       :toolbar-filter="toolbarFilter"
       :undo-remove="Boolean(pendingUndo)"
       @open-model-settings="openModelSettings"
+      @import-csv="csv?.openImport()"
       @settings="projection.saveSettings"
       @undo="undoRemove"
       :table="projection.table"
