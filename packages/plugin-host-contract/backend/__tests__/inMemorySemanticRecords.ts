@@ -1,10 +1,10 @@
-import { copyRecordValue, recordNotification, type RecordNotificationFact, type SemanticRecordNotification, invalidRecordQuery, type RecordQueryField, type SemanticValueType, SemanticLayerError } from '@app/schemas/semantic-field-values';
+import { recordClaimFailure, recordActivityDue, copyRecordValue, recordNotification, type RecordNotificationFact, type SemanticRecordNotification, invalidRecordQuery, type RecordQueryField, type SemanticValueType, SemanticLayerError } from '@app/schemas/semantic-field-values';
 import type { SemanticFieldPort } from '../semanticFields.ts';
 import { createInMemorySemanticFields, type TestFieldTag } from './inMemorySemanticFields.ts';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type {
-  SemanticRecord, SemanticRecordAssertion, SemanticRecordBatchResult, SemanticRecordCellSource, SemanticRecordChange,
+  SemanticRecord, SemanticRecordCaller, SemanticRecordAssertion, SemanticRecordBatchResult, SemanticRecordCellSource, SemanticRecordChange,
   SemanticRecordObjectRef, SemanticRecordPort, SemanticRecordValue, SemanticRecordWindowVersion,
   SemanticRecordWriteFailure, SemanticRecordWriteOptions, SemanticRecordWriteReceipt, SemanticRecordWriteResult,
 } from '../semanticRecords.ts';
@@ -18,9 +18,11 @@ export interface SemanticRecordTestRuntimeOptions {
   readonly documents: readonly { readonly id: string; readonly revision: number; readonly inTrash: boolean; readonly container: boolean; readonly ownsRecordTag?: true }[];
   readonly tags?: readonly TestFieldTag[];
   readonly runId?: string;
+  /** 仅供测试宿主绑定当前调用，与插件写入参数分开。 */
+  readonly caller?: () => SemanticRecordCaller & { readonly toolCallId?: string };
   readonly assetIds?: readonly string[];
   readonly agentIds?: readonly string[];
-  /** 测试可预置宿主已领取的行；插件本身没有写系统列的端口。 */
+  /** 测试可预置带系统列的历史行。 */
   readonly records?: readonly SemanticRecord[];
 }
 
@@ -54,7 +56,13 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
   const assets = new Set(options.assetIds);
   const agents = new Set(options.agentIds);
   const projectId = options.projectId;
-  const defaultSource: SemanticRecordCellSource = options.runId === undefined ? { kind: 'user' } : { kind: 'run', runId: options.runId };
+  const caller: NonNullable<SemanticRecordTestRuntimeOptions['caller']> = options.caller ?? (() => ({
+    kind: options.runId ? 'run' : 'user', runId: options.runId ?? null, conversationId: null, agentId: null,
+  }));
+  function defaultSource(): SemanticRecordCellSource {
+    const { runId, toolCallId } = caller();
+    return runId ? {kind:'run', runId, ...(toolCallId ? {toolCallId} : {})} : {kind:'user'};
+  }
   const receipts = new Map<string, { request: Request; result: SemanticRecordBatchResult }>();
   let state: State = {
     rows: new Map(options.records?.map(row => [row.id, structuredClone(row)])), sources: new Map(), versions: new Map(),
@@ -183,7 +191,8 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       }
       const failure = validateValue(store, fieldId, cell.value);
       if (failure) return failure;
-      const source = cell.source ?? defaultSource;
+      if (cell.source !== undefined && cell.source.kind !== 'generation') return {kind:'invalid_cell', fieldId};
+      const source = cell.source ?? defaultSource();
       if (Buffer.byteLength(JSON.stringify(source)) > 4096) return { kind: 'source_too_large', fieldId };
       if (!fields.available(fieldId, row.containerId)) return { kind: 'invalid_cell', fieldId };
       let value: SemanticRecordValue | undefined;
@@ -216,10 +225,23 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     const container = row && documents.get(row.containerId);
     if (!row || !container?.container) return { kind: 'record_unavailable', id: change.id };
     if (container.inTrash) return { kind: 'container_unavailable', containerId: row.containerId };
+    if (change.kind === 'claim' || change.kind === 'release') {
+      if (row.inTrash) return {kind:'record_unavailable', id:row.id};
+      const failure = recordClaimFailure(row.id,row.revision,row.claimedByConversationId,caller().conversationId);
+      if (failure) return failure;
+    }
     if (row.revision !== change.expectedRevision) return { kind: 'revision_conflict', id: row.id, currentRevision: row.revision };
     if (row.inTrash && (change.kind === 'set' || change.kind === 'move')) return { kind: 'record_unavailable', id: row.id };
     if (change.kind === 'set') return applyCells(store, row, change);
-    if (change.kind === 'move') {
+    if (change.kind === 'claim' || change.kind === 'release') {
+      const owner = change.kind === 'claim' ? caller().conversationId : null;
+      if (owner !== row.claimedByConversationId) {
+        const revision = row.revision + 1;
+        store.rows.set(row.id, {...row, revision, claimedByConversationId:owner, lastActivityAt:owner ? Date.now() : null});
+        advance(store,row.containerId,'dataRevision');
+        return {kind:'written', receipt:{id:row.id,revision}};
+      }
+    } else if (change.kind === 'move') {
       if (!change.positionKey.length) return { kind: 'invalid_position' };
       if (row.positionKey !== change.positionKey) {
         store.rows.set(row.id, { ...row, positionKey: change.positionKey });
@@ -249,6 +271,21 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     return null;
   }
 
+  function touch(store: State, row: SemanticRecord, at: number): SemanticRecord {
+    if (row.inTrash || !recordActivityDue(row.claimedByConversationId,row.lastActivityAt,caller().conversationId,at)) return row;
+    const updated = {...row,lastActivityAt:at};
+    store.rows.set(row.id,updated);
+    return updated;
+  }
+  function readActiveRows(rows: readonly SemanticRecord[]) {
+    const facts: RecordNotificationFact[] = [];
+    const at = Date.now();
+    for (const row of rows) {
+      if (touch(state,row,at) !== row) facts.push({projectId,containerId:row.containerId,rowId:row.id});
+    }
+    if (facts.length) notify(facts);
+  }
+
   function transact({ changes, assertions }: Request): SemanticRecordBatchResult {
     if (!changes.length || changes.length > 500) return { kind: 'rejected', changeIndex: null, failure: { kind: 'invalid_batch_size' } };
     const failure = assertionFailure(assertions);
@@ -262,9 +299,10 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       const sources = before && draft.sources.get(before.id);
       const result = apply(draft, change);
       if (result.kind !== 'written') return { kind: 'rejected', changeIndex, failure: result };
-      const after = draft.rows.get(result.receipt.id);
-      if (after && (before?.revision !== after.revision || before.positionKey !== after.positionKey || !isDeepStrictEqual(sources ?? new Map(), draft.sources.get(after.id) ?? new Map()))) {
-        facts.push({projectId, containerId: after.containerId, rowId: change.kind === 'create' || change.kind === 'set' ? after.id : null});
+      const saved = draft.rows.get(result.receipt.id);
+      const after = saved && touch(draft,saved,Date.now());
+      if (after && (before?.revision !== after.revision || before.lastActivityAt !== after.lastActivityAt || before.positionKey !== after.positionKey || !isDeepStrictEqual(sources ?? new Map(), draft.sources.get(after.id) ?? new Map()))) {
+        facts.push({projectId, containerId: after.containerId, rowId: change.kind === 'move' || change.kind === 'trash' || change.kind === 'restore' ? null : after.id});
       }
       written.push(result.receipt);
     }
@@ -275,8 +313,9 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
 
   function execute(command: Request['command'], changes: Request['changes'], options: SemanticRecordWriteOptions = {}): SemanticRecordBatchResult {
     const request = { command, changes, assertions: options.assertions ?? [] };
-    const key = options.idempotencyKey;
-    if (key === undefined) return transact(request);
+    if (options.idempotencyKey === undefined) return transact(request);
+    const actor = caller();
+    const key = JSON.stringify([actor.kind,actor.runId,options.idempotencyKey]);
     // 在重验版本之前认出重放，才能在行已被别人修改时仍然交付原回执。
     const previous = receipts.get(key);
     if (previous) {
@@ -320,6 +359,10 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       return {documentId,fieldIds:Object.fromEntries(columns)};
     },
     fields: fields.port,
+    readCaller() {
+      const { kind, conversationId, runId, agentId } = caller();
+      return {kind,conversationId,runId,agentId};
+    },
     readOwnedTagId: container => activeContainer(container) ? ownedTags.get(container) ?? null : null,
     subscribe(container, receive) {
       const subscription = {container, receive};
@@ -328,9 +371,18 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     },
     read(id) {
       const row = record(state, id);
-      return row ? structuredClone(project(row)) : null;
+      if (!row) return null;
+      readActiveRows([row]);
+      return structuredClone(project(state.rows.get(id) ?? row));
     },
-    readWindow(request) { return activeContainer(request.query.containerId) ? queryResult(() => recordWindow(availableRows(state),projectId,schema,version(state,request.query.containerId),request)) : {kind:'invalid_query'}; },
+    readWindow(request) {
+      if (!activeContainer(request.query.containerId)) return {kind:'invalid_query'};
+      const page = queryResult(() => recordWindow(availableRows(state),projectId,schema,version(state,request.query.containerId),request));
+      if (page.kind !== 'page') return page;
+      // 窗口只含投影；更新活动时必须保留行中没有交付的字段。
+      readActiveRows(page.rows.flatMap(row => state.rows.get(row.id) ?? []));
+      return {...page,rows:page.rows.map(row => ({...row,lastActivityAt:state.rows.get(row.id)?.lastActivityAt ?? null}))};
+    },
     count(query) { return { total: selectedRows(availableRows(state), query,schema).length, version: { ...version(state, query.containerId) } }; },
     locate(query, index) { return activeContainer(query.containerId) ? queryResult(() => locateRecord(availableRows(state),projectId,schema,query,version(state,query.containerId),index)) : {kind:'invalid_query'}; },
     find(query,search) { if (!activeContainer(query.containerId)) invalidRecordQuery('容器不可用');
@@ -340,6 +392,7 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     readTargets(id, fieldId) {
       const row = record(state, id);
       if (!row) return [];
+      readActiveRows([row]);
       return relationTargets(valueAt(row, fieldId)).map(target => ({ target: { ...target }, state: targetState(target, fieldId) }));
     },
     readBacklinks(target) {
@@ -349,7 +402,9 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
         .map(([fieldId]) => ({ id: row.id, fieldId })));
     },
     readCellSource(id, fieldId) {
-      if (!record(state, id)) return null;
+      const row = record(state,id);
+      if (!row) return null;
+      readActiveRows([row]);
       return structuredClone(state.sources.get(id)?.get(fieldId) ?? null);
     },
     write(change, options) {

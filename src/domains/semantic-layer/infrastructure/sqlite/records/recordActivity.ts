@@ -1,15 +1,12 @@
+import { RECORD_ACTIVITY_INTERVAL_MS } from '@app/schemas/semantic-field-values';
+import { recordCallingRun } from '../../../features/records/functions/recordRequestIdentity';
 import type Database from 'better-sqlite3';
 import { currentActionActor } from '../../../../action-ledger';
 import { SemanticLayerError } from '../../../definitions/semanticLayer';
 
 /** 对话只能从 Host 已绑定的执行上下文取得，插件字段值不参与身份选择。 */
-function callingConversation() {
-  const actor = currentActionActor();
-  return actor?.kind === 'external'
-    ? actor.run?.conversationId
-    : actor?.kind === 'run' || actor?.kind === 'subrun'
-      ? actor.conversationId
-      : null;
+export function callingConversation() {
+  return recordCallingRun(currentActionActor())?.conversationId ?? null;
 }
 
 export function createRecordActivity(db: Database.Database) {
@@ -19,6 +16,8 @@ export function createRecordActivity(db: Database.Database) {
   const history = db.prepare<[string, number], { claimed_by: string }>(
     'SELECT claimed_by FROM semantic_record_claim_versions WHERE record_id=? AND revision=?'
   );
+  const touch = db.prepare(`UPDATE semantic_record_activity SET last_activity=? WHERE record_id=? AND claimed_by=?
+    AND (last_activity IS NULL OR last_activity<=?)`);
   return {
     claimant(id: string) {
       return read.get(id)?.claimed_by ?? null;
@@ -38,14 +37,7 @@ export function createRecordActivity(db: Database.Database) {
       return conversation;
     },
     touch(id: string, at: number) {
-      return (
-        db
-          .prepare(
-            `UPDATE semantic_record_activity SET last_activity=? WHERE record_id=? AND claimed_by=?
-        AND (last_activity IS NULL OR last_activity<=?)`
-          )
-          .run(at, id, callingConversation() ?? null, at - 60_000).changes > 0
-      );
+      return touch.run(at, id, callingConversation(), at - RECORD_ACTIVITY_INTERVAL_MS).changes > 0;
     },
   };
 }

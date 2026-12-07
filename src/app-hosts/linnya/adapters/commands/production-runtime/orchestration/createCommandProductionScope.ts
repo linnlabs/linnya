@@ -154,8 +154,8 @@ export async function createCommandProductionScope(input: {
     ),
     // 插件命令改了用户文档时由插件在自己的提交事务里登记细账；执行者由入口确定，插件不能自报。
     actionLedger: Object.freeze({
-      actorForRun: (agentRunId: string, conversationId: string) =>
-        readStoredCommandActor(input.db, agentRunId, conversationId),
+      actorForRun: (agentRunId: string, conversationId: string, toolCallId?: string) =>
+        readStoredCommandActor(input.db, agentRunId, conversationId, toolCallId),
       record: (actor: ActionActor, entry: ActionLedgerEntryInput) =>
         createSqliteActionLedger(input.db).recorderFor(actor, 'fine').record(entry),
     }),

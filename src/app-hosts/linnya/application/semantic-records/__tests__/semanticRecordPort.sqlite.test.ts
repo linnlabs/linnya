@@ -1,12 +1,20 @@
 import { withPluginRecordActor } from '../orchestration/pluginRecordActor';
-import { createSqliteActionLedger, currentActionActor, withActionActor } from 'src/domains/action-ledger';
+import { createSqliteActionLedger, currentActionActor, withActionActor, readStoredCommandActor } from 'src/domains/action-ledger';
 import { adaptDocumentTypeBackendDatabase } from 'src/app-hosts/linnya/plugin-registry/documentTypeBackendDatabaseAdapter';
 import assert from 'node:assert/strict';
 import { fork, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, expect, it } from 'vitest';
-import { defineDocumentRecordTagContract, defineSemanticRecordContract } from '@linnya/plugin-host-contract/backend/__tests__/semanticRecordContract';
+import type { BackendPluginCliContribution } from '@linnya/plugin-host-contract/backend';
+import { activateDesiredBackendPluginClis, clearBackendPluginClisForTests } from '../../../plugin-registry/pluginCliInvocationRuntime';
+import { invokePluginCliContribution } from '../../plugin-cli-shell-bridge/orchestration/invokePluginCliContribution';
+import { ToolRegistry } from '../../../adapters/tools/toolRegistry';
+import * as builtin from '../../../plugin-registry/builtin';
+import { setPluginRuntimeStateForTests, clearPluginRuntimeStateForTests } from '../../../plugin-registry/pluginRuntimeState';
+import { BaseTool } from 'src/tools/types';
+import { RunIdSchema, ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
+import { afterEach, expect, it, vi } from 'vitest';
+import { defineRecordClaimContract, defineDocumentRecordTagContract, defineSemanticRecordContract } from '@linnya/plugin-host-contract/backend/__tests__/semanticRecordContract';
 import { DatabaseService } from 'src/electron-main/services/database';
 import { WorkspaceService } from 'src/electron-main/services/workspace/workspace';
 import { createProjectLifecycle } from 'src/domains/projects';
@@ -63,6 +71,28 @@ function arrange(path = ':memory:') {
   };
 }
 defineSemanticRecordContract('磁盘插件宿主的记录端口', arrange);
+
+function claimFixture(agentId = 'reviewer') {
+  const fixture = arrange();
+  const {db,project} = fixture;
+  const conversation = db.prepare('INSERT INTO conversations(conversation_id,project_id,created_at,last_event_at) VALUES(?,?,1,1)');
+  const run = db.prepare("INSERT INTO runs(id,conversation_id,kind,status,start_ts,agent_spec_id,parent_run_id) VALUES(?,?,'agent','running',1,?,?)");
+  for (const who of ['owner','peer','external']) conversation.run(who,project);
+  run.run('root','owner','coordinator',null);
+  run.run('owner-run','owner',agentId,'root');
+  run.run('peer-run','peer',agentId,null);
+  run.run('external-run','external',null,null);
+  return fixture;
+}
+
+defineRecordClaimContract('Host 记录领取', () => {
+  const {port,containerId,text,db} = claimFixture();
+  return {port,containerId,text,withCaller(who,toolCallId,operation) {
+    const run = readStoredCommandActor(db,`${who}-run`,who,toolCallId);
+    assert.ok(run.kind === 'run' || run.kind === 'subrun');
+    return withPluginRecordActor(who === 'external' ? {kind:'external',run} : run,operation);
+  }};
+});
 
 defineDocumentRecordTagContract('工作区 Host', () => {
   const {db, project, port, workspace, containerId} = arrange();
@@ -126,7 +156,7 @@ function response(child: ChildProcess) {
     child.once('message', message).once('exit', exit).once('error', error);
   });
 }
-it('八个独立进程同时按相同版本写一条记录，连续十二轮每轮只有一个成功', async () => {
+it('八个独立进程按同一版本争写与争领，各十二轮每轮只有一个成功', async () => {
   const dir = mkdtempSync(join(process.cwd(), '.tmp-record-race-'));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, 'workspace.sqlite');
@@ -163,7 +193,22 @@ it('八个独立进程同时按相同版本写一条记录，连续十二轮每�
       expect(results.filter(r => r === 'written')).toHaveLength(1);
       expect(results.filter(r => r === 'revision_conflict')).toHaveLength(7);
     }
-    expect(port.read(created.receipt.id)?.revision).toBe(13);
+    const id = created.receipt.id;
+    for (let revision = 13; revision < 37; revision += 2) {
+      const results = await Promise.all(workers.map(child => {
+        const answer = response(child);
+        child.send({kind:'claim',revision});
+        return answer;
+      }));
+      expect(results.filter(kind => kind === 'written')).toHaveLength(1);
+      expect(results.filter(kind => kind === 'claimed_by_other')).toHaveLength(7);
+      const winner = workers[results.indexOf('written')];
+      expect(port.read(id)).toMatchObject({revision:revision+1,claimedByConversationId:`dialog-${winner.pid}`});
+      const released = response(winner);
+      winner.send({kind:'release',revision:revision+1});
+      expect(await released).toBe('written');
+    }
+    expect(port.read(id)).toMatchObject({revision:37,claimedByConversationId:null});
   } finally {
     await Promise.all(
       workers
@@ -464,4 +509,112 @@ it('首次订阅遇回滚仍能看到下一笔提交，跨项目转移分别使�
   stop();
   await Promise.resolve();
   expect(events).toEqual([]);
+});
+
+it('插件在本身的事务内领取、写入说明和业务回执，抛错后可用同一意图重试', async () => {
+  const {db,project,port,containerId,text} = claimFixture();
+  const plugin = adaptDocumentTypeBackendDatabase(db);
+  const records = createSemanticRecordPort(plugin,project);
+  const made = port.write({kind:'create',containerId,expectedRevision:0,positionKey:'a0',cells:{}});
+  assert.equal(made.kind,'written');
+  const {id} = made.receipt;
+  plugin.prepare('CREATE TABLE specimen_receipts(record_id TEXT PRIMARY KEY, revision INTEGER)').run();
+  const changes: string[] = [];
+  const stop = port.subscribe(containerId,() => changes.push(id));
+  const save = (abort: boolean) => plugin.transaction(() => {
+    const claim = records.write({kind:'claim',id,expectedRevision:1},{idempotencyKey:'reserve'});
+    assert.equal(claim.kind,'written');
+    const edit = records.write({kind:'set',id,expectedRevision:claim.receipt.revision,cells:{[text]:{value:'已交付'}}});
+    assert.equal(edit.kind,'written');
+    plugin.prepare('INSERT INTO specimen_receipts VALUES(?,?)').run(id,edit.receipt.revision);
+    if (abort) throw Error('撤销本次交付');
+  }).immediate();
+  const actor = readStoredCommandActor(db,'owner-run','owner','inspect');
+  expect(() => withPluginRecordActor(actor,() => save(true))).toThrow('撤销本次交付');
+  await Promise.resolve();
+  expect(port.read(id)).toMatchObject({revision:1,claimedByConversationId:null,lastActivityAt:null,values:{}});
+  expect(port.readCellSource(id,text)).toBeNull();
+  expect(changes).toEqual([]);
+  expect(plugin.prepare('SELECT * FROM specimen_receipts').all()).toEqual([]);
+  expect(db.prepare("SELECT intent FROM semantic_record_receipts WHERE intent='reserve'").all()).toEqual([]);
+  expect(createSqliteActionLedger(db).listObjectActions(project,{kind:'record',id},20)).toHaveLength(1);
+  withPluginRecordActor(actor,() => save(false));
+  await Promise.resolve();
+  expect(changes).toEqual([id]);
+  expect(port.read(id)).toMatchObject({revision:3,claimedByConversationId:'owner',values:{[text]:'已交付'}});
+  expect(plugin.prepare('SELECT * FROM specimen_receipts').all()).toEqual([{record_id:id,revision:3}]);
+  expect(port.readCellSource(id,text)).toEqual({kind:'run',runId:'owner-run',toolCallId:'inspect'});
+  stop();
+});
+
+it('只读命令可按当前 Agent 选行，改为申报写入后由实际 Shell 调用领取并登记来源', async () => {
+  setPluginRuntimeStateForTests({enabledPluginIds:['platform']});
+  cleanup.push(clearPluginRuntimeStateForTests);
+  const {db,port,containerId,text,project,fields} = claimFixture('default');
+  const assignee = fields.create({name:'指定检验员',valueType:'actor'}).id;
+  const created = port.write({kind:'create',containerId,expectedRevision:0,positionKey:'a0',
+    cells:{[assignee]:{value:{kind:'actor',actor:{kind:'agent',id:'default'}}}}});
+  assert.equal(port.write({kind:'create',containerId,expectedRevision:0,positionKey:'a1',cells:{}}).kind,'written');
+  assert.equal(created.kind,'written');
+  const {id} = created.receipt;
+  const pluginId = 'specimen-registry';
+  const cli: BackendPluginCliContribution = {prepare({argv}) {
+    const inspect = argv[0] === 'inspect';
+    return {status:'ready',plan:{access:{internalDataAccess:inspect ? 'required' : 'write',conversationFiles:'none',
+      externalFiles:'denied',network:'denied',guiControl:'denied',localIpcControl:'denied'}, async execute(context) {
+      const caller = port.readCaller();
+      expect(caller).toEqual({kind:'subrun',agentId:'default',conversationId:'owner',runId:'owner-run'});
+      assert.ok(caller.agentId);
+      const candidates = port.readWindow({query:{containerId,sort:{kind:'manual'},where:[
+        {fieldId:assignee,kind:'actor_is',actor:{kind:'agent',id:caller.agentId}}]},fieldIds:[],limit:10});
+      assert.equal(candidates.kind,'page');
+      expect(candidates.rows.map(row => row.id)).toEqual([id]);
+      if (inspect) {
+        expect(context.recordDocumentChange).toBeUndefined();
+        expect(() => port.write({kind:'claim',id,expectedRevision:1})).toThrow('未获准写入');
+      } else {
+        expect(port.writeBatch([{kind:'claim',id,expectedRevision:1},{kind:'set',id,expectedRevision:2,cells:{[text]:{value:'留样'}}}])).toMatchObject({kind:'written'});
+      }
+      return {exitCode:0,stdout:caller.agentId ?? '',stderr:''};
+    }}};
+  }};
+  activateDesiredBackendPluginClis([{pluginId,cli}]);
+  try {
+    for (const command of ['inspect','accept']) {
+      const result = await invokePluginCliContribution({target:{kind:'plugin',pluginId},argv:[command],
+        scope:{conversationId:'owner',agentRunId:'owner-run',conversationRoot:'.',originToolCallId:command,invocationIdPrefix:'shell',
+          permission:{internalDataAccess:'allowed',effectiveLevel:command === 'inspect' ? 'read_only' : 'standard'},permissionSubject:'test',signals:[],hostInference:{status:'available'}},
+        dependencies:{resolveCli:() => ({pluginId,cli}),internalDataContext:{},createInvocationId:() => command,readConversationProjectId:async () => project,
+          actionLedger:{actorForRun:(run,conversation,tool) => readStoredCommandActor(db,run,conversation,tool),
+            record:() => { throw Error('不应登记文档变更'); }}}});
+      expect(result.stdout).toBe('default');
+    }
+    expect(port.readCellSource(id,text)).toEqual({kind:'run',runId:'owner-run',toolCallId:'accept'});
+    expect(port.read(id)).toMatchObject({claimedByConversationId:'owner',revision:3});
+  } finally { await clearBackendPluginClisForTests(); }
+});
+
+it('Agent 直接调用已注册工具时，缓存的记录端口也从 Host 上下文取得身份', async () => {
+  const {port,containerId,text} = claimFixture();
+  const row = port.write({kind:'create',containerId,expectedRevision:0,cells:{},positionKey:'a0'});
+  assert.equal(row.kind,'written');
+  const {id} = row.receipt;
+  class InspectSpecimen extends BaseTool {
+    readonly name = 'inspect_specimen';
+    readonly description = '登记检验结果';
+    readonly parameters = {type:'object',properties:{}} as const;
+    async run() {
+      expect(port.readCaller()).toMatchObject({kind:'run',agentId:'reviewer',conversationId:'peer'});
+      return port.writeBatch([{kind:'claim',id,expectedRevision:1},{kind:'set',id,expectedRevision:2,cells:{[text]:{value:'合格'}}}]).kind;
+    }
+  }
+  const tools = vi.spyOn(builtin,'getRegisteredToolClasses').mockReturnValue([InspectSpecimen]);
+  const hidden = vi.spyOn(builtin,'getRegisteredHostOnlyToolNames').mockReturnValue([]);
+  const decorators = vi.spyOn(builtin,'getRegisteredToolContextDecorators').mockReturnValue([]);
+  try {
+    const registry = new ToolRegistry({strictInitialization:true});
+    expect(await registry.executeTool('inspect_specimen',{}, {conversationId:'peer',runId:RunIdSchema.parse('peer-run'),parentToolCallId:ToolCallIdSchema.parse('inspect')}))
+      .toMatchObject({success:true,result:'written'});
+    expect(port.readCellSource(id,text)).toEqual({kind:'run',runId:'peer-run',toolCallId:'inspect'});
+  } finally { tools.mockRestore(); hidden.mockRestore(); decorators.mockRestore(); }
 });

@@ -1,3 +1,5 @@
+import { createRecordActivityRead } from './readWithRecordActivity';
+import { callingConversation, createRecordActivity } from './recordActivity';
 import { recordPendingPurge } from './purgeRecords';
 import { setRecordTrashState } from './recordTrash';
 import { readDocumentRecordTag } from './documentRecordTags';
@@ -6,7 +8,7 @@ import {storeCellSource} from './recordCellSources';
 import {recordFieldVisible} from './fieldOrder';
 import type { SemanticRecordCellSource } from '@linnya/plugin-host-contract/backend/semanticRecords';
 import type Database from 'better-sqlite3';
-import { SemanticLayerError, SemanticTargetSchema } from '@app/schemas/semantic-field-values';
+import { recordActivityDue, recordClaimFailure, SemanticLayerError, SemanticTargetSchema } from '@app/schemas/semantic-field-values';
 import type {
   SemanticRecordAssertion,
   SemanticRecordChange,
@@ -28,6 +30,8 @@ export function createSqliteRecordPort(
   layer: SqliteSemanticLayer,
   access: RecordContainerAccess & { tagIds(containerId: string): readonly string[] }
 ): SemanticRecordPort {
+  const activity = createRecordActivity(db);
+  const readWithActivity = createRecordActivityRead(db, activity.touch);
   const rows = createSqliteRecordCollection(db, project, access);
   const lookup = db.prepare<
     [string],
@@ -140,11 +144,25 @@ export function createSqliteRecordPort(
     if (doc.deletedAt !== null)
       return { kind: 'container_unavailable', containerId: row.containerId };
     if (change.kind === 'restore' && recordPendingPurge(db,id)) return {kind:'record_unavailable',id};
+    if (change.kind === 'claim' || change.kind === 'release') {
+      if (row.deleted_at !== null) return {kind:'record_unavailable',id};
+      const failure = recordClaimFailure(id,row.revision,row.claimedByConversationId,callingConversation());
+      if (failure) return failure;
+    }
     if (row.revision !== change.expectedRevision)
       return { kind: 'revision_conflict', id, currentRevision: row.revision };
     const inTrash = row.deleted_at !== null;
     if (inTrash && (change.kind === 'set' || change.kind === 'move'))
       return { kind: 'record_unavailable', id };
+    // 写批已持锁；后续业务拒绝会随保存点一起撤销本次续时。释放本身会清空活动列。
+    const at = Date.now();
+    if (change.kind !== 'release' && change.kind !== 'trash' &&
+        recordActivityDue(row.claimedByConversationId,row.lastActivityAt,callingConversation(),at)) activity.touch(id,at);
+    if (change.kind === 'claim' || change.kind === 'release') {
+      const ref = {kind:'record',id} as const;
+      const {revision} = layer.setRecordClaim({ref,projectId:project,expectedRevision:row.revision},change.kind === 'claim');
+      return {kind:'written',receipt:{id,revision}};
+    }
     if (change.kind === 'set') return cells(change);
     if (change.kind === 'move') {
       const receipt = rows.move(id,row.revision,change.positionKey);
@@ -158,15 +176,20 @@ export function createSqliteRecordPort(
     return { kind: 'written', receipt: { id, revision } };
   }
   return {
+    readCaller: layer.readRecordCaller,
     readOwnedTagId: container => active(container) ? readDocumentRecordTag(db, container) : null,
     subscribe: (container, receive) => subscribeToRecordChanges(db, {project, container, receive, acceptsRecords:access.acceptsRecords}),
     find: rows.find,
     groups: rows.groups,
     count: rows.count,
     locate: rows.locate,
-    readWindow: rows.readWindow,
+    readWindow: request => readWithActivity(observe => {
+      const page = rows.readWindow(request);
+      if (page.kind !== 'page') return page;
+      return {...page, rows:page.rows.map(row => ({...row,lastActivityAt:observe(row.id,row.claimedByConversationId,row.lastActivityAt)}))};
+    }),
     ...createRecordBatchWriter(db, project, actual, apply),
-    read: db.transaction((id: string) => {
+    read: id => readWithActivity(observe => db.transaction(() => {
       const row = lookup.get(id);
       if (!row || !active(row.containerId)) return null;
       const { deleted_at, ...identity } = row;
@@ -174,16 +197,23 @@ export function createSqliteRecordPort(
         ...identity,
         id,
         inTrash: deleted_at !== null,
+        lastActivityAt: deleted_at === null ? observe(id,identity.claimedByConversationId,identity.lastActivityAt) : identity.lastActivityAt,
         values: layer.readObject(project, { kind: 'record', id }).values,
       };
-    }).deferred,
-    readCellSource: db.transaction((id: string, fieldId: string) => {
+    }).deferred()),
+    readCellSource: (id,fieldId) => readWithActivity(observe => db.transaction(() => {
       const row = lookup.get(id);
       if (!row || !active(row.containerId)) return null;
+      if (row.deleted_at === null) observe(id,row.claimedByConversationId,row.lastActivityAt);
       const source = sourceFor.get(id, fieldId, fieldId);
       return source ? cellSource.parse(JSON.parse(source.source_json)) : null;
-    }).deferred,
-    readTargets: (id, fieldId) => layer.readTargets(project, { kind: 'record', id }, fieldId),
+    }).deferred()),
+    readTargets: (id,fieldId) => readWithActivity(observe => db.transaction(() => {
+      const row = lookup.get(id);
+      if (!row || row.deleted_at !== null || !active(row.containerId)) return [];
+      observe(id,row.claimedByConversationId,row.lastActivityAt);
+      return layer.readTargets(project,{kind:'record',id},fieldId);
+    }).deferred()),
     readBacklinks: target =>
       layer
         .readBacklinks(project, target)
