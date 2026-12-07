@@ -56,6 +56,14 @@ export type ActiveGenerationDialog =
       readonly modelMissingKind: GenerationKind | null;
     }
   | {
+      readonly mode: 'createdSample';
+      readonly column: BaseGridColumn;
+      readonly initialSampleLimit: number;
+      readonly busy: boolean;
+      readonly errorReason: string | null;
+      readonly modelMissingKind: GenerationKind | null;
+    }
+  | {
       readonly mode: 'run';
       readonly column: BaseGridColumn;
       readonly busy: boolean;
@@ -460,13 +468,16 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
         generation: { revision: 1, settings: params.settings },
       };
       options.onColumnCreated?.(createdCol);
-      activeDialog.value = null;
-      return await submitScope({
-        columnId: createdCol.id,
-        columnLabel: createdCol.label,
-        kind: params.settings.kind,
-        scope: { kind: 'sample', limit: params.sampleLimit },
-      });
+      // 建列是异步写回，已脱离原点击手势；停留在“试跑”步骤等待用户二次点击，满足宿主用户手势确认要求。
+      activeDialog.value = {
+        mode: 'createdSample',
+        column: createdCol,
+        initialSampleLimit: params.sampleLimit,
+        busy: false,
+        errorReason: null,
+        modelMissingKind: null,
+      };
+      return true;
     } catch (error) {
       const reason = errorToString(error);
       activeDialog.value = {
@@ -480,10 +491,12 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
   }
 
   async function submitRollout(columnId: string, scope: BaseGenerationScope): Promise<boolean> {
-    const col = findColumn(columnId);
-    if (!col?.generation) return false;
     const dlg = activeDialog.value;
-    if (dlg?.mode === 'run') {
+    const col =
+      findColumn(columnId) ??
+      (dlg?.mode === 'createdSample' && dlg.column.id === columnId ? dlg.column : undefined);
+    if (!col?.generation) return false;
+    if (dlg?.mode === 'run' || dlg?.mode === 'createdSample') {
       activeDialog.value = { ...dlg, busy: true, errorReason: null, modelMissingKind: null };
     }
     const ok = await submitScope({
@@ -492,8 +505,17 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
       kind: col.generation.settings.kind,
       scope,
     });
-    if (ok && activeDialog.value?.mode === 'run') {
+    const cur = activeDialog.value;
+    const isSameDialog =
+      cur &&
+      dlg &&
+      cur.mode === dlg.mode &&
+      (cur.mode === 'run' || cur.mode === 'createdSample') &&
+      cur.column.id === col.id;
+    if (ok && isSameDialog) {
       activeDialog.value = null;
+    } else if (!ok && isSameDialog && cur.busy) {
+      activeDialog.value = { ...cur, busy: false };
     }
     return ok;
   }

@@ -255,23 +255,33 @@ describe('BaseGrid AI column UI', () => {
       document.querySelector<HTMLButtonElement>('[data-generation-configure-model="true"]')?.click();
       expect(modelSettingsEvents).toEqual(['image']);
 
-      // 2. 切回文字模式 -> 默认试跑 5 行，切到仅试跑 1 行并提交（无自制确认弹窗，直接调用端口）
+      // 2. 切回文字模式 -> 默认试跑 5 行，切到仅试跑 1 行先建列，弹窗停在试跑步骤再二次点击发起试跑
       const textTab = document.querySelector<HTMLButtonElement>(
         '[data-generation-kind-tabs="true"] button[role="tab"]'
       )!;
       textTab.click();
       await nextTick();
-      expect(document.querySelector('[data-generation-submit="true"]')?.textContent).toContain('5');
+      expect(document.querySelector('[data-generation-sample-default="true"]')?.textContent).toContain('5');
       const oneRadio = document.querySelector<HTMLInputElement>(
         '[data-generation-sample-one="true"] input'
       )!;
       oneRadio.click();
       await nextTick();
-      expect(document.querySelector('[data-generation-submit="true"]')?.textContent).toContain('1');
       document.querySelector<HTMLButtonElement>('[data-generation-submit="true"]')?.click();
 
       await vi.waitFor(() => {
         expect(fixture.createdMutations).toHaveLength(1);
+        expect(document.querySelector('[data-generation-dialog="createdSample"]')).not.toBeNull();
+      });
+      expect(fixture.submitCalls).toHaveLength(0);
+
+      const startSampleBtn = document.querySelector<HTMLButtonElement>(
+        '[data-generation-start-sample="true"]'
+      )!;
+      expect(startSampleBtn.textContent).toContain('1');
+      startSampleBtn.click();
+
+      await vi.waitFor(() => {
         expect(fixture.submitCalls[0]).toEqual({
           columnId: 'c_new_ai',
           scope: { kind: 'sample', limit: 1 },
@@ -432,6 +442,86 @@ describe('BaseGrid AI column UI', () => {
           template: '{{1}} {{2}}',
         },
       });
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('建列成功后弹窗停留在试跑确认步，由用户二次点击直接触发 submit 避免宿主返回 user_interface_required', async () => {
+    let awaitingCreateApply = false;
+    const fixture = createGenerationGridFixture({ totalRows: 40 });
+    const origApply = fixture.table.source.columnOperations!.apply;
+    fixture.table.source.columnOperations!.apply = async mutation => {
+      awaitingCreateApply = true;
+      await Promise.resolve();
+      const res = await origApply(mutation);
+      // 模拟异步建列完成后当前调用栈已离开用户点击手势
+      queueMicrotask(() => {
+        awaitingCreateApply = false;
+      });
+      return res;
+    };
+    const origSubmit = fixture.table.source.generation!.submit;
+    fixture.table.source.generation!.submit = async req => {
+      if (awaitingCreateApply) {
+        return { status: 'user_interface_required' };
+      }
+      return origSubmit(req);
+    };
+
+    const gridRef = ref<InstanceType<typeof BaseGrid> | null>(null);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseGrid, {
+          ref: gridRef,
+          table: fixture.table,
+          columns: fixture.columns,
+          prefetchEnabled: false,
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_k, fallback) => fallback,
+    });
+
+    try {
+      mockViewportGeometry();
+      app.mount(host);
+      await nextTick();
+
+      gridRef.value?.openGenerationCreateDialog(fixture.columns[0], 'text');
+      await nextTick();
+
+      // 第一次点击只建列，不自动在异步续延里发 submit。
+      document.querySelector<HTMLButtonElement>('[data-generation-submit="true"]')?.click();
+      await vi.waitFor(() => {
+        expect(fixture.createdMutations).toHaveLength(1);
+        expect(document.querySelector('[data-generation-dialog="createdSample"]')).not.toBeNull();
+      });
+      expect(fixture.submitCalls).toHaveLength(0);
+
+      // 弹窗停在“试跑”步骤，用户可切换试跑行数并由二次点击发起合法试跑。
+      document.querySelector<HTMLInputElement>('[data-generation-sample-one="true"] input')?.click();
+      await nextTick();
+      const startSampleBtn = document.querySelector<HTMLButtonElement>(
+        '[data-generation-start-sample="true"]'
+      )!;
+      expect(startSampleBtn.textContent).toContain('1');
+      startSampleBtn.click();
+
+      await vi.waitFor(() => {
+        expect(fixture.submitCalls).toEqual([
+          { columnId: 'c_new_ai', scope: { kind: 'sample', limit: 1 } },
+        ]);
+        expect(document.querySelector('[data-generation-dialog]')).toBeNull();
+      });
+      // 试跑正常启动后弹窗关闭，且没有 user_interface_required 报错。
+      expect(host.querySelector('[data-generation-bar="true"]')?.textContent).not.toContain(
+        '当前界面'
+      );
     } finally {
       app.unmount();
       host.remove();
