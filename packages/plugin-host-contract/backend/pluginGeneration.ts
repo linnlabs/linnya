@@ -21,7 +21,7 @@ export type GenerationOutput = { readonly modelId: string } & (
   | { readonly kind: 'image'; readonly assetIds: readonly string[] }
 );
 export type GenerationFailure = 'text_generation.model_not_configured' | 'image_generation.model_not_configured'
-  | 'cancelled' | 'network' | 'provider_rejected' | 'invalid_response' | 'writeback_failed';
+  | 'image_shape_mismatch' | 'cancelled' | 'network' | 'provider_rejected' | 'invalid_response' | 'writeback_failed';
 export type GenerationItemStatus = { readonly id: string } & (
   | { readonly state: 'queued' | 'running' | 'completed' }
   | { readonly state: 'failed'; readonly reason: GenerationFailure }

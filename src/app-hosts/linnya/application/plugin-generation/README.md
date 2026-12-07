@@ -11,3 +11,5 @@
 每项写回携带实际传给推理端口的 Host 模型 ID，与用量记录的模型身份一致。仅重试写回会保留原产物的模型 ID，重新生成才使用本次确认的模型。
 
 插件 Renderer 在提交前可经 `@plugin/renderer/modelConfiguration` 调 `readGenerationAvailability()`。Host 同步目录，按确认时使用的文字与图片用途复用 App Server 的运行准入，分别检查当前绑定、能力、路由和本机凭据状态；失败返回原因码与中英文文案键。预检只反映本地配置，不探测供应商网络、额度或远端对凭据的接受情况。确认时仍按当时的配置执行。
+
+图片可用时，预检的 `image.shape` 给出已绑定模型接受的请求形式。`size` 使用 `size` 字段，取 `WxH` 或该模型登记的原生尺寸；`aspect_ratio` 使用 `aspectRatio` 字段。预检和执行共用图片域的尺寸约束。若确认时的模型与某项的 `shape.kind` 不符，该项在供应商请求前失败，`batch.progress().items` 中的 `reason` 为 `image_shape_mismatch`。调用方可以据此提示用户调整尺寸形式或更换图片模型。

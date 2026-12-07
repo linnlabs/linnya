@@ -13,10 +13,12 @@ export function defineGenerationAvailabilityContract(name: string, arrange: () =
     expect(await port.read()).toEqual({ text: { available: true }, image: {
       available: false, reason: 'image_generation.model_not_configured', messageKey: 'plugins.generation.imageNotConfigured',
     } });
-    port.configure({ text: false, image: true });
-    expect(await port.read()).toEqual({ image: { available: true }, text: {
-      available: false, reason: 'text_generation.model_not_configured', messageKey: 'plugins.generation.textNotConfigured',
-    } });
+    for (const shape of ['size', 'aspect_ratio'] as const) {
+      port.configure({ text: false, image: { shape } });
+      expect(await port.read()).toEqual({ image: { available: true, shape }, text: {
+        available: false, reason: 'text_generation.model_not_configured', messageKey: 'plugins.generation.textNotConfigured',
+      } });
+    }
     port.configure({ text: 'credential_missing', image: 'route_missing' });
     expect(await port.read()).toEqual({
       text: { available: false, reason: 'credential_missing', messageKey: 'plugins.generation.credentialMissing' },
