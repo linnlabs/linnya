@@ -78,7 +78,14 @@ it('projects project-scoped references, assets, actors and computed recurrence f
       nodeId: table,
     });
     const copyLayout = readLayout(db, copy.nodeId);
-    expect(copyLayout.views).toEqual(originalLayout.views);
+    const copiedLink = copyLayout.columns[0].columnId;
+    expect(copyLayout.views).toEqual([
+      {
+        ...originalLayout.views[0],
+        visibleColumns: [{ columnId: copiedLink, width: 224 }],
+        filter: { kind: 'all', terms: [{ kind: 'not_empty', fieldId: copiedLink }] },
+      },
+    ]);
     expect(copyLayout.columns.map(c => c.tagId)).toEqual(Array(4).fill(copyLayout.tableTagId));
     // 标签限定的是目标对象；文档拥有行标签不等于文档自身带有这个标签。
     layer.tagObject({ projectId, ref: { kind: 'document', id: dest }, expectedRevision: 0 }, [
@@ -86,7 +93,9 @@ it('projects project-scoped references, assets, actors and computed recurrence f
     ]);
     expect(copyLayout.tableTagId).toBeTruthy();
     expect(copyLayout.tableTagId).not.toBe(tag);
-    expect(copyLayout.columns.map(c => c.columnId)).toEqual([link, image, owner, cycle]);
+    expect(copyLayout.columns.every(c => ![link, image, owner, cycle].includes(c.columnId))).toBe(
+      true
+    );
     expect(layout().columns[0].targetTagId).toBe(targetTag);
     const rowsFor = createBaseRows();
     const runtime = rowsFor(db, projectId);

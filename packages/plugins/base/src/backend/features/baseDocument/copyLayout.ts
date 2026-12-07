@@ -1,0 +1,96 @@
+import { randomUUID } from 'node:crypto';
+import {
+  createSemanticFieldPort,
+  type SemanticFieldDefinition,
+} from '@plugin/backend/semanticFields';
+import { listSemanticTagNames } from '@plugin/backend/semanticTags';
+import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
+import type { SemanticRecordCondition } from '@plugin/backend/semanticRecords';
+import type { BaseView } from '../../../shared/definitions/view';
+import { storedLayoutSchema } from '../../../shared/features/baseDocument/layout';
+import { saveFieldDisplay } from '../columnManagement/displaySnapshot';
+import { readStoredContent } from './content';
+
+/** 只替换字段身份；选项 ID、筛选文字、视图 ID 都有自己的生命周期。 */
+function copiedFilter(
+  filter: BaseView['filter'],
+  field: (id: string) => string,
+  source: string,
+  destination: string
+): BaseView['filter'] {
+  if ('conditions' in filter)
+    return { ...filter, conditions: filter.conditions.map(c => ({ ...c, field: field(c.field) })) };
+  function term(c: SemanticRecordCondition): SemanticRecordCondition {
+    if (c.kind === 'references' && c.target.kind === 'document' && c.target.id === source)
+      return { ...c, fieldId: field(c.fieldId), target: { kind: 'document', id: destination } };
+    return { ...c, fieldId: field(c.fieldId) };
+  }
+  return {
+    ...filter,
+    terms: filter.terms.map(t => ('terms' in t ? { ...t, terms: t.terms.map(term) } : term(t))),
+  };
+}
+
+export function copyBaseLayout(
+  db: PluginSqliteDatabasePort,
+  project: string,
+  source: string,
+  destination: string,
+  tableTagId: string,
+  copied: Readonly<Record<string, string>>
+) {
+  const content = readStoredContent(db, source);
+  if (content.formatVersion === 1) return { ...content, tableTagId };
+  const ids = new Map(Object.entries(copied));
+  const definitions = new Map<string, { tagId: string; field: SemanticFieldDefinition }>();
+  const needed = new Set(content.columns.flatMap(col => ids.get(col.columnId) ?? []));
+  function collect(tagId: string) {
+    for (const field of createSemanticFieldPort(db, project, tagId).list()) {
+      if (needed.delete(field.id)) definitions.set(field.id, { tagId, field });
+    }
+  }
+  collect(tableTagId);
+  // 多标签旧表的字段可能只属于副本的附加标签。按新字段身份解析，不能继续管理源标签。
+  if (needed.size)
+    for (const tag of listSemanticTagNames(db)) {
+      if (tag.id !== tableTagId) collect(tag.id);
+      if (!needed.size) break;
+    }
+  if (needed.size) throw new Error('找不到副本字段的所属标签。');
+  const columns = content.columns.map(col => {
+    const fresh = ids.get(col.columnId);
+    const local = fresh && definitions.get(fresh);
+    if (local) {
+      saveFieldDisplay(db, local.field);
+      return {
+        ...col,
+        columnId: local.field.id,
+        tagId: local.tagId,
+        targetTagId: local.field.targetTagId,
+      };
+    }
+    if (!col.tagId) return col;
+    // 已删字段没有副本。给历史失效条件独立身份，防止原表撤回删除时副本也恢复该列。
+    const missing = randomUUID();
+    ids.set(col.columnId, missing);
+    return { ...col, columnId: missing, tagId: tableTagId };
+  });
+  const field = (id: string) => ids.get(id) ?? id;
+  const remap = <T extends { columnId: string }>(ref: T) => ({
+    ...ref,
+    columnId: field(ref.columnId),
+  });
+  return storedLayoutSchema.parse({
+    ...content,
+    tableTagId,
+    columns,
+    views: content.views.map(view => ({
+      ...view,
+      visibleColumns: view.visibleColumns.map(remap),
+      filter: copiedFilter(view.filter, field, source, destination),
+      order: { ...view.order, sorts: view.order.sorts.map(remap) },
+      group: view.group && remap(view.group),
+      invalidReferences: view.invalidReferences?.map(remap),
+    })),
+  });
+}

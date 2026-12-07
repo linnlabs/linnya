@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { SEMANTIC_VALUE_TYPES } from '@app/schemas/semantic-field-values';
-import type { SemanticFieldPort } from '@plugin/backend/semanticFields';
+import type { SemanticFieldPort, SemanticFieldDefinition } from '@plugin/backend/semanticFields';
 import type { DocumentTypeBackendReadDatabase } from '@plugin/backend/documentTypeBackendHook';
 import type { BaseLayout } from '../baseDocument/layout';
 import { fieldOption } from '../../../shared/features/columnManagement/messages';
@@ -13,7 +13,7 @@ const display = z.object({
   targetTagId: z.string().optional(),
 });
 const row = z.object({ display_json: z.string() });
-/** 文档 Hook 的连接只允许读 SQL。保存插件最后提交的展示信息，副本也能按同一身份读到删除与撤回。 */
+/** 文档 Hook 的连接只允许读 SQL。保存插件最后提交的展示信息，使离线投影和当前字段身份一致。 */
 export function saveDisplaySnapshot(
   db: DocumentTypeBackendReadDatabase,
   fields: SemanticFieldPort,
@@ -24,9 +24,15 @@ export function saveDisplaySnapshot(
     db.prepare('DELETE FROM base_field_display WHERE field_id = ?').run(id);
     return;
   }
+  saveFieldDisplay(db, field);
+}
+export function saveFieldDisplay(
+  db: DocumentTypeBackendReadDatabase,
+  field: SemanticFieldDefinition
+) {
   db.prepare(
     `INSERT INTO base_field_display (field_id,display_json) VALUES (?,?) ON CONFLICT(field_id) DO UPDATE SET display_json=excluded.display_json`
-  ).run(id, JSON.stringify(display.parse(field)));
+  ).run(field.id, JSON.stringify(display.parse(field)));
 }
 export function readDisplaySnapshot(db: DocumentTypeBackendReadDatabase, layout: BaseLayout) {
   const ids = layout.columns.flatMap(c => (c.tagId ? [c.columnId] : []));

@@ -4,6 +4,7 @@ import { createBasePreview, readSmallTable, smallTableText } from './preview';
 import type {
   DocumentTypeBackendCreateParams,
   DocumentTypeBackendHook,
+  DocumentTypeBackendDuplicateParams,
 } from '@plugin/backend/documentTypeBackendHook';
 import { readSemanticTagNames } from '@plugin/backend/semanticTags';
 import { isPluginRuntimeEnabled } from '@plugin/backend/pluginRuntime';
@@ -12,22 +13,11 @@ import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteT
 import { baseFileType, basePluginMeta } from '../../../shared/manifest/basePlugin';
 import { projectStructure, emptyBaseDocument, readBaseContent, readStoredContent } from './content';
 
-// 宿主目前复制标签成员时沿用字段身份。独立字段合同到达后，在这里同时映射列和视图引用。
-function copyBaseLayout(
-  content: ReturnType<typeof readStoredContent>,
-  sourceTag: string | null,
-  tableTagId: string
+import { copyBaseLayout } from './copyLayout';
+
+function createBaseDocument(
+  params: DocumentTypeBackendCreateParams | DocumentTypeBackendDuplicateParams
 ) {
-  if (content.formatVersion === 1) return { ...content, tableTagId };
-  return {
-    ...content,
-    tableTagId,
-    columns: content.columns.map(col =>
-      sourceTag && col.tagId === sourceTag ? { ...col, tagId: tableTagId } : col
-    ),
-  };
-}
-function createBaseDocument(params: DocumentTypeBackendCreateParams, sourceId?: string) {
   const { databaseService, workspaceService } = params.context;
   if (!databaseService || !workspaceService) throw new Error('创建多维表格需要工作区文档服务。');
   const db = databaseService.getDb();
@@ -42,14 +32,18 @@ function createBaseDocument(params: DocumentTypeBackendCreateParams, sourceId?: 
     });
     const tableTagId = records.readOwnedTagId(node.id);
     if (!tableTagId) throw new Error('宿主未分配表文档专属标签。');
-    const content =
-      sourceId === undefined
-        ? { ...emptyBaseDocument, tableTagId }
-        : copyBaseLayout(
-            readStoredContent(db, sourceId),
-            records.readOwnedTagId(sourceId),
-            tableTagId
-          );
+    let content;
+    if ('sourceDocumentId' in params) {
+      if (!params.readCopiedFieldIds) throw new Error('复制表格需要宿主提供字段映射。');
+      content = copyBaseLayout(
+        db,
+        params.projectId,
+        params.sourceDocumentId,
+        node.id,
+        tableTagId,
+        params.readCopiedFieldIds(node.id)
+      );
+    } else content = { ...emptyBaseDocument, tableTagId };
     db.prepare('INSERT INTO base_documents (node_id, content_json) VALUES (?, ?)').run(
       node.id,
       JSON.stringify(content)
@@ -87,7 +81,7 @@ export function createBaseDocumentHook(open: OpenBaseRecords): DocumentTypeBacke
       return createBaseDocument(params);
     },
     duplicateDocument(params) {
-      return createBaseDocument(params, params.sourceDocumentId);
+      return createBaseDocument(params);
     },
     readEditorDocument({ db, documentId }) {
       return { content: readBaseContent(db, documentId) };
