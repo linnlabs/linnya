@@ -49,6 +49,7 @@ const columnSchema = z
     options: z.array(fieldOption).optional(),
     type: z.enum(BASE_COLUMN_TYPE_IDS),
     label: name.optional(),
+    // 旧表用创建时的字段名识别默认标题，保留它才能正确显示旧表及其副本。
     defaultTitleFieldName: name.optional(),
     generation: generationDefinition.optional(),
     settings: z

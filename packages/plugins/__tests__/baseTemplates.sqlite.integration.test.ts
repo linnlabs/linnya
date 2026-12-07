@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
 import { setTimeout as nextTurn } from 'node:timers/promises';
-import { it, expect, onTestFinished } from 'vitest';
+import { it, expect, onTestFinished, vi } from 'vitest';
 import { baseWorkspace } from './fixtures/baseProject';
 import {
   listWorkspaceDocumentIds,
@@ -10,6 +10,7 @@ import {
 import { readLayout } from '../base/src/backend/features/baseDocument/content';
 import { createSemanticRecordPort } from '@plugin/backend/semanticRecords';
 import { projectManagement } from '../base/src/backend/features/projectManagement/overview';
+import * as catalog from '../base/src/backend/features/projectTemplates/catalog';
 import { initializeTemplate } from '../base/src/backend/features/projectTemplates/initialize';
 it.each(['novel', 'research'] as const)(
   'initializes %s with independent tables, working task roles and views',
@@ -63,8 +64,13 @@ it.each(['novel', 'research'] as const)(
         await runtime.source.groups({ containerId: table.id, sorts: [] }, status.columnId)
       ).groups.map(g => g.key)
     ).toEqual([...status.options.map(o => o.id), null]);
-    for (const t of result.tables.filter(t => t.total))
-      expect(readLayout(p.db, t.id).views.length).toBeGreaterThan(0);
+    for (const spec of catalog.templates[key]) {
+      const table = result.tables.find(t => t.name === `${spec.name}.base`);
+      assert(table);
+      const layout = readLayout(p.db, table.id);
+      expect(layout.columns.map(c => c.label)).toEqual(spec.fields.map(f => f.name));
+      expect(layout.views.length).toBeGreaterThan(0);
+    }
     expect(
       result.tables.filter(t => t.total).every(t => t.creator === `base.template.${key}`)
     ).toBe(true);
@@ -87,4 +93,26 @@ it('rolls back all earlier template documents when a later table name is already
   const before = names();
   expect(() => initializeTemplate(p.db, p.projectId, 'novel')).toThrow('章节');
   expect(names()).toEqual(before);
+});
+
+it('reports an exact field name collision in a template and rolls back the project tables', async () => {
+  const p = await baseWorkspace();
+  const original = catalog.templates;
+  const first = original.novel[0];
+  const spec = { ...first, fields: [...first.fields, first.fields[0]] };
+  const definition = vi
+    .spyOn(catalog, 'templates', 'get')
+    .mockReturnValue({ ...original, novel: [spec] });
+  try {
+    const ids = () => listWorkspaceDocumentIds(p.db, { projectId: p.projectId, nodeType: 'base' });
+    const before = ids();
+    expect(() => initializeTemplate(p.db, p.projectId, 'novel')).toThrow(
+      /人物 · 姓名.*name_conflict/
+    );
+    expect(ids()).toEqual(before);
+  } finally {
+    definition.mockRestore();
+    await nextTurn(0);
+    p.close();
+  }
 });

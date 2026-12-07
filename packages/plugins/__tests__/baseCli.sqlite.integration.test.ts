@@ -1,3 +1,4 @@
+import { createSemanticFieldPort } from '@plugin/backend/semanticFields';
 import { changeColumn } from '../base/src/backend/features/columnManagement/manageColumns';
 import { setTimeout as nextTurn } from 'node:timers/promises';
 import {
@@ -892,11 +893,16 @@ it('writes immediately to independent title fields while older empty tables stay
       });
       const data = z
         .object({
-          columns: z.tuple([z.object({ columnId: z.string(), label: z.literal('标题') })]),
+          columns: z.tuple([
+            z.object({ columnId: z.string(), tagId: z.string(), label: z.literal('标题') }),
+          ]),
           views: z.tuple([z.object({ id: z.string(), name: z.literal('表格') })]),
         })
         .parse(await p.command(['read', 'structure', id]));
       const title = data.columns[0].columnId;
+      expect(
+        createSemanticFieldPort(p.db, p.projectId, data.columns[0].tagId).list()
+      ).toMatchObject([{ id: title, name: '标题' }]);
       titles.push(title);
       await p.command(['write', 'add', id, '--file', p.locator], { [title]: name });
       expect(await p.command(['read', 'rows', id, '--view', data.views[0].id])).toMatchObject({

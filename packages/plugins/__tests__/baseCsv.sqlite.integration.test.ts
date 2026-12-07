@@ -314,3 +314,41 @@ it('imports exported headers into independently named fields and ties the mappin
     previewCsv(db, projectId, runtime, tableId, text, { 标签: title, 选题: title })
   ).toThrow('同一目标字段');
 });
+
+it('matches identical CSV headers and option names to the destination table’s own fields', async ({
+  onTestFinished,
+}) => {
+  const p = await csvWorkspace();
+  onTestFinished(p.close);
+  const { db, projectId, runtime, tableId, otherId } = p;
+  const source = p.add(tableId, { type: 'status', name: '状态', options: [{ name: '待办' }] });
+  const destination = p.add(otherId, { type: 'status', name: '状态', options: [{ name: '待办' }] });
+  const option = runtime.layoutFor(otherId).columns.find(c => c.columnId === destination)
+    ?.options?.[0];
+  assert(option);
+  expect(destination).not.toBe(source);
+  const text = csvLine(['状态']) + csvLine(['待办']);
+  const preview = previewCsv(db, projectId, runtime, otherId, text);
+  expect(preview).toMatchObject({
+    columns: [{ fieldId: destination, action: 'match' }],
+    invalidCells: 0,
+  });
+  expect(
+    await importCsv(db, projectId, runtime, {
+      containerId: otherId,
+      text,
+      expectedRevision: preview.revision,
+      key: 'local-status',
+      createColumns: [],
+    })
+  ).toMatchObject({ ok: true, committed: 1 });
+  const { records } = runtime.access;
+  expect(
+    records.readWindow({
+      query: { containerId: otherId, sort: { kind: 'manual' } },
+      limit: 1,
+      fieldIds: [destination],
+    })
+  ).toMatchObject({ rows: [{ values: { [destination]: option.id } }] });
+  expect(records.count({ containerId: tableId }).total).toBe(0);
+});

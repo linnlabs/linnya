@@ -50,7 +50,7 @@ export function createBaseDocument(
     } else
       content = template
         ? { ...emptyBaseDocument, tableTagId }
-        : initialLayout(db, params.projectId, tableTagId, params.name);
+        : initialLayout(db, params.projectId, tableTagId);
     db.prepare(
       'INSERT INTO base_documents (node_id, content_json,creator_json) VALUES (?, ?, ?)'
     ).run(node.id, JSON.stringify(content), tableCreator(records.readCaller(), template));

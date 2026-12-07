@@ -49,26 +49,18 @@ export function initializeTemplate(
         let revision = 0;
         for (const f of spec.fields) {
           step = `${spec.name} · ${f.name}`;
-          const create = (name: string) =>
-            changeColumn(db, projectId, {
-              kind: 'create',
-              containerId: id,
-              viewId: null,
-              expectedLayoutRevision: revision,
-              name,
-              type: f.type,
-              options: f.options,
-              targetTableId: f.target ? tables.get(f.target) : undefined,
-              allowSimilar: true,
-            });
-          // 字段名称在工作区判重。重用模板仍需创建独立字段，视图与角色只引用新 ID。
-          let result = create(f.name);
-          let suffix = 1;
-          while (!result.ok && result.code === 'name_conflict') {
-            result = create(`${f.name}（${spec.name}${suffix === 1 ? '' : suffix}）`);
-            suffix++;
-          }
-          if (!result.ok) throw new Error(result.message);
+          const result = changeColumn(db, projectId, {
+            kind: 'create',
+            containerId: id,
+            viewId: null,
+            expectedLayoutRevision: revision,
+            name: f.name,
+            type: f.type,
+            options: f.options,
+            targetTableId: f.target ? tables.get(f.target) : undefined,
+            allowSimilar: true,
+          });
+          if (!result.ok) throw new Error(`${result.code} · ${result.message}`);
           fieldIds.set(f.name, result.result.columnId);
           revision = result.result.revision;
           if (f.role) roles[f.role] = result.result.columnId;
