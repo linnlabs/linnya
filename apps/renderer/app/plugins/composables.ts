@@ -27,6 +27,7 @@ import {
   getDocumentActionMenuByActiveType,
   getDocumentRuntimeLoaderByActiveType,
   listToolCards,
+  listProjectOverviewPages,
   listConversationAgentChoices,
   getConversationAgentChoiceById,
 } from './registry';
@@ -161,5 +162,14 @@ export function useApplicationSurface(slot: 'knowledge-base') {
   return computed(() => {
     void revision.value;
     return store.hasLoaded ? getApplicationSurface(slot, store.enabledPluginIds) : null;
+  });
+}
+
+export function useProjectOverviewPages() {
+  const store = useEnabledPluginsStore();
+  const revision = useRendererPluginRegistryRevision();
+  return computed(() => {
+    void revision.value;
+    return store.hasLoaded ? listProjectOverviewPages(store.enabledPluginIds) : [];
   });
 }

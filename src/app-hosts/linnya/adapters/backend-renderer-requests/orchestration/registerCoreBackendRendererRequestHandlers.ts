@@ -1,3 +1,4 @@
+import { getEnabledProjectTemplates } from '../../../plugin-registry/registeredContributions';
 import { registerProjectTrashRequests } from './registerProjectTrashRequests';
 import { registerScheduledTaskRequests } from './registerScheduledTaskRequests';
 import type { CredentialStoragePort } from '../../../../../shared/credential-storage';
@@ -53,7 +54,8 @@ export async function registerCoreBackendRendererRequestHandlers(input: {
         publish: event => input.rendererIntegration.publishWorkspaceMutation(event),
       }),
     ipc,
-    input.runtimeOwner.getProjectDeletion()
+    input.runtimeOwner.getProjectDeletion(),
+    getEnabledProjectTemplates
   );
   registerWorkspaceHandlers(input.runtimeOwner, ipc);
   registerProjectTrashRequests(input.registry, database, {publish: event => input.rendererIntegration.publishWorkspaceMutation(event)});

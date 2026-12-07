@@ -14,7 +14,13 @@ import { setPluginRuntimeStateForTests, clearPluginRuntimeStateForTests } from '
 import { BaseTool } from 'src/tools/types';
 import { RunIdSchema, ToolCallIdSchema } from '@linnlabs/linnkit/contracts';
 import { afterEach, expect, it, vi } from 'vitest';
-import { defineRecordClaimContract, defineDocumentRecordTagContract, defineSemanticRecordContract } from '@linnya/plugin-host-contract/backend/__tests__/semanticRecordContract';
+import { defineProjectAgentDirectoryContract, defineRecordClaimContract, defineDocumentRecordTagContract, defineSemanticRecordContract } from '@linnya/plugin-host-contract/backend/__tests__/semanticRecordContract';
+import * as projectReadRuntime from 'src/plugin-sdk/backend/projectReadRuntime';
+import * as databaseRuntime from 'src/electron-main/services/database';
+import { resolveBackendPluginHostModuleForTest } from 'src/electron-main/plugins/loader/backendHostModuleResolver';
+import { PluginStateService } from 'src/features/plugins/infrastructure/sqlite/plugin-state.service';
+import { backendPluginRegistry } from '../../../plugin-registry/registry';
+import { setPluginRuntimeDatabase, clearPluginRuntimeDatabaseForTests } from '../../../plugin-registry/pluginRuntimeState';
 import { DatabaseService } from 'src/electron-main/services/database';
 import { WorkspaceService } from 'src/electron-main/services/workspace/workspace';
 import { createProjectLifecycle } from 'src/domains/projects';
@@ -71,6 +77,35 @@ function arrange(path = ':memory:') {
   };
 }
 defineSemanticRecordContract('磁盘插件宿主的记录端口', arrange);
+
+defineProjectAgentDirectoryContract('磁盘插件宿主的项目目录', () => {
+  const { db, service, fields, project, port, containerId } = arrange();
+  const currentWorkspace = vi.spyOn(databaseRuntime, 'getDatabaseService').mockReturnValue(service);
+  cleanup.push(() => currentWorkspace.mockRestore());
+  setPluginRuntimeDatabase(db);
+  cleanup.push(clearPluginRuntimeDatabaseForTests);
+  const meta = { id: 'specimen-directory', name: '检验', description: '登记检验人员',
+    version: '1.0.0', developer: 'Linnya', builtin: true };
+  backendPluginRegistry.register({
+    meta,
+    agentDefinitions: [
+      { id: 'specimen-reader', promptKey: 'specimen-inspect', defaultMode: 'agent',
+        displayName: '检验员', description: '核对样品',
+        config: { availableTools: ['read_file'], modelPolicy: { kind: 'inherit_parent' } },
+        task: { systemPromptBuilder: () => '测试运行指令' } },
+      { id: 'specimen-archive', promptKey: 'specimen-store', defaultMode: 'agent',
+        description: '归档', assignable: false },
+    ],
+  });
+  const plugins = new PluginStateService(db);
+  plugins.ensureBuiltinInstalled(builtin.listRegisteredBackendPluginMetas());
+  expect(resolveBackendPluginHostModuleForTest('@plugin/backend/projectReadRuntime')).toBe(projectReadRuntime);
+  const list = projectReadRuntime.listProjectAgents;
+  expect(list(project)).toContainEqual({ id: 'default', displayName: 'Linnya Agent', assignable: true });
+  expect(list(project)).toContainEqual(expect.objectContaining({ id: 'system_batch_summarizer', assignable: false }));
+  const fieldId = fields.create({ name: '执行者', valueType: 'actor' }).id;
+  return { port, containerId, fieldId, projectId: project, list, setEnabled: enabled => plugins.setEnabled(meta.id, enabled) };
+});
 
 function claimFixture(agentId = 'reviewer') {
   const fixture = arrange();

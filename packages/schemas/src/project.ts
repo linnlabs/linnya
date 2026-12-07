@@ -36,6 +36,16 @@ export const ProjectCreateInputSchema = z
   })
   .strict();
 
+const templateKey = z.string().min(1).refine(value => value.trim() === value);
+export const ProjectTemplateRefSchema = z.object({ pluginId: templateKey, id: templateKey }).strict();
+export const ProjectTemplateMetadataSchema = z.object({
+  id: templateKey, nameKey: templateKey, descriptionKey: templateKey, icon: z.string().min(1).optional(),
+}).strict();
+export type ProjectTemplateMetadata = z.infer<typeof ProjectTemplateMetadataSchema>;
+export const ProjectTemplateEntrySchema = ProjectTemplateMetadataSchema.extend({ pluginId: templateKey });
+export const ProjectCreationRequestSchema = ProjectCreateInputSchema.extend({ template: ProjectTemplateRefSchema.optional() });
+export type ProjectCreationRequest = z.infer<typeof ProjectCreationRequestSchema>;
+
 export const ProjectUpdateInputSchema = z
   .object({
     name: z.string().trim().min(1).optional(),
@@ -69,8 +79,19 @@ const ProjectOperationFailureSchema = z
   })
   .strict();
 
+const initialization = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('completed') }).strict(),
+  z.object({ status: z.literal('unavailable') }).strict(),
+  z.object({ status: z.literal('failed'), reason: z.string() }).strict(),
+]);
+export const ProjectCreationResultSchema = ProjectIdentityInputSchema.extend({ initialization: initialization.optional() });
+export type ProjectCreationResult = z.infer<typeof ProjectCreationResultSchema>;
+export const ProjectTemplateListResponseSchema = z.union([
+  z.object({ success: z.literal(true), data: z.array(ProjectTemplateEntrySchema) }).strict(),
+  ProjectOperationFailureSchema,
+]);
 export const ProjectCreatedResponseSchema = z.union([
-  z.object({ success: z.literal(true), data: ProjectIdentityInputSchema }).strict(),
+  z.object({ success: z.literal(true), data: ProjectCreationResultSchema }).strict(),
   ProjectOperationFailureSchema,
 ]);
 export const ProjectListResponseSchema = z.union([

@@ -1,4 +1,5 @@
-import type { PluginId } from '@app/schemas';
+import { findAgentIdConflict } from './functions/findAgentIdConflict';
+import { ProjectTemplateMetadataSchema, type PluginId } from '@app/schemas';
 import type { PluginCoreAgentTool } from '@app/schemas/plugins/manifest';
 import type {
   BackendPluginIpcContribution,
@@ -95,6 +96,8 @@ export function toHostAgentDefinition(
     promptKey: definition.promptKey,
     defaultMode: definition.defaultMode,
     description: definition.description,
+    displayName: definition.displayName,
+    assignable: definition.assignable,
     config: definition.config,
     task:
       definition.task === undefined
@@ -107,6 +110,12 @@ export function toHostAgentDefinition(
   };
 
   return hostDefinition;
+}
+
+export class AgentIdConflictError extends Error {
+  constructor(id: string, owner: string, incoming: string) {
+    super(`[plugin-registry] Agent ID ${id} 已由 ${owner} 登记，拒绝 ${incoming} 的重复声明`);
+  }
 }
 
 class BackendPluginRegistry {
@@ -155,6 +164,20 @@ class BackendPluginRegistry {
       if (!contribution.ipc?.channels.includes(contribution.multipartUpload.channel)) {
         throw new Error(`[plugin-registry] 上传 channel 必须在 IPC 中声明: ${id}`);
       }
+    }
+    const conflict = findAgentIdConflict(contribution, this.contributions.values());
+    if (conflict) {
+      const error = new AgentIdConflictError(conflict.id, conflict.owner, id);
+      pluginDiagnostics.record({ level: 'error', capability: 'agent', pluginId: id, message: error.message });
+      throw error;
+    }
+    const templateIds = new Set<string>();
+    for (const { initialize, ...metadata } of contribution.projectTemplates ?? []) {
+      ProjectTemplateMetadataSchema.parse(metadata);
+      if (typeof initialize !== 'function' || templateIds.has(metadata.id)) {
+        throw new Error(`[plugin-registry] 项目模板初始化入口无效或 ID 重复: ${id}/${metadata.id}`);
+      }
+      templateIds.add(metadata.id);
     }
     const registeredHooks: DocumentTypeBackendHook[] = [];
     for (const hook of contribution.documentTypeHooks ?? []) {
@@ -397,6 +420,11 @@ class BackendPluginRegistry {
       .filter(({ meta }) => required.has(meta.id))
       .map(({ meta }) => ({ id: meta.id, version: meta.version }))
       .sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  getProjectTemplates(enabledIds: ReadonlySet<PluginId> | null) {
+    return this.effective(enabledIds).flatMap(({ meta, projectTemplates }) =>
+      (projectTemplates ?? []).map(template => ({ pluginId: meta.id, template })));
   }
 
   getAgentDefinitions(enabledIds: ReadonlySet<PluginId> | null): AgentDefinition[] {

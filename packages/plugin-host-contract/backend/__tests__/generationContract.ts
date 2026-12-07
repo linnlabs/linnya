@@ -15,10 +15,10 @@ export function defineGenerationContract(create: (execute: GenerationExecution) 
     const saved: string[] = [];
     const calls: string[] = [];
     let fail = true;
-    const driver = create(async (_p, { item }) => {
+    const driver = create(async (_p, { item }, modelId) => {
       calls.push(item.id);
       await new Promise<void>(resolve => releases.set(item.id, resolve));
-      return fail && item.id === 'c' ? { failure: 'network' } : { output: { kind: 'text', text: item.prompt } };
+      return fail && item.id === 'c' ? { failure: 'network' } : { output: { kind: 'text', modelId, text: item.prompt } };
     });
     const batch = started(await driver.invoke(e => driver.submit(e, textRequest, id => { saved.push(id); }), 'model'));
     for (const pair of [['a', 'b'], ['c', 'd'], ['e', 'f']]) {
@@ -56,9 +56,9 @@ export function defineGenerationContract(create: (execute: GenerationExecution) 
   it('取消单项和停止整批时向在途请求传递取消，保留已写回的结果', async () => {
     const saved: string[] = [];
     const cancelled: string[] = [];
-    const driver = create(async (_project, { item }, _model, signal) => {
+    const driver = create(async (_project, { item }, modelId, signal) => {
       if (item.id !== 'a') await new Promise<void>(resolve => signal.addEventListener('abort', () => { cancelled.push(item.id); resolve(); }, { once: true }));
-      return { output: { kind: 'text', text: item.id } };
+      return { output: { kind: 'text', modelId, text: item.id } };
     });
     const batch = started(await driver.invoke(e => driver.submit(e, textRequest, id => { saved.push(id); }), 'model'));
     await vi.waitFor(() => expect(saved).toEqual(['a']));
@@ -73,7 +73,7 @@ export function defineGenerationContract(create: (execute: GenerationExecution) 
   });
   it('取消后迟到的模型响应不会写回，重新确认后只写入新响应', async () => {
     let finish: ((text: string) => void) | undefined;
-    const execute = vi.fn<GenerationExecution>(async () => ({ output: { kind: 'text',
+    const execute = vi.fn<GenerationExecution>(async (_p, _work, modelId) => ({ output: { kind: 'text', modelId,
       text: await new Promise<string>(resolve => { finish = resolve; }) } }));
     const driver = create(execute);
     const writeback = vi.fn();
@@ -83,11 +83,11 @@ export function defineGenerationContract(create: (execute: GenerationExecution) 
     finish?.('cancelled output');
     await batch.settled();
     expect(writeback).not.toHaveBeenCalled();
-    started(await driver.invoke(e => batch.retry(e, ['a']), 'model'));
+    started(await driver.invoke(e => batch.retry(e, ['a']), 'next-model'));
     finish?.('new output');
     await batch.settled();
     expect(execute).toHaveBeenCalledTimes(2);
-    expect(writeback.mock.calls).toEqual([['a', { kind: 'text', text: 'new output' }]]);
+    expect(writeback.mock.calls).toEqual([['a', { kind: 'text', modelId: 'next-model', text: 'new output' }]]);
   });
   it('连续三次失败停止剩余项', async () => {
     const execute = vi.fn<GenerationExecution>(async () => ({ failure: 'provider_rejected' }));
@@ -98,17 +98,17 @@ export function defineGenerationContract(create: (execute: GenerationExecution) 
     expect(execute).toHaveBeenCalledTimes(3);
   });
   it('结果已生成但写回失败时，只重试写回，保留插件给的原始项 ID', async () => {
-    const execute = vi.fn<GenerationExecution>(async () => ({ output: { kind: 'text', text: 'generated' } }));
+    const execute = vi.fn<GenerationExecution>(async (_p, _work, modelId) => ({ output: { kind: 'text', modelId, text: 'generated' } }));
     const driver = create(execute);
     const id = ' a ';
     const writeback = vi.fn().mockRejectedValueOnce(new Error('write conflict')).mockResolvedValue(undefined);
     const batch = started(await driver.invoke(e => driver.submit(e, { ...textRequest, items: [{ id, prompt: 'draft' }] }, writeback), 'model'));
     await batch.settled();
     expect(batch.progress().items).toEqual([{ id, state: 'failed', reason: 'writeback_failed' }]);
-    started(await driver.invoke(e => batch.retry(e, [id]), 'model'));
+    started(await driver.invoke(e => batch.retry(e, [id]), 'next-model'));
     await batch.settled();
     expect(batch.progress().items).toEqual([{ id, state: 'completed' }]);
     expect(execute).toHaveBeenCalledTimes(1);
-    expect(writeback.mock.calls).toEqual([[id, { kind: 'text', text: 'generated' }], [id, { kind: 'text', text: 'generated' }]]);
+    expect(writeback.mock.calls).toEqual([[id, { kind: 'text', modelId: 'model', text: 'generated' }], [id, { kind: 'text', modelId: 'model', text: 'generated' }]]);
   });
 }

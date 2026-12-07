@@ -246,9 +246,11 @@ Composer 的页面命令端口只开放引用增删和 `focusComposerInput()`。
 
 `renderer/documentPreview.mountDocumentPreview({element,documentId,projectId,mode?,widthPx?,blockId?,signal?,onReady?})` 是行内引用、Composer 与 Canvas 共用的 Renderer 本地只读挂载口（first-screen 或 detail），返回 Promise<dispose>。`blockId` 只对 Markdown 正文生效：只预览这一节或这一段，标题写成“文档 › 小节”，块已不在时正文换成一句说明；其他文档类型忽略。Host 在 import 前后核对当前项目，signal 可在 Promise/插件组件加载中取消；旧 disposer 不会移除同容器后来挂载的目标。DOM 和 AbortSignal 不过 IPC，插件不得借此打开可写 surface 或批量挂载远景组件。自己呈现 `readDocumentPreview` 结果的插件，Markdown 正文里的图片用同一门面的 `acquireDocumentPreviewImage({documentId,projectId,source,maxEdgePx,signal?})` 取：预览结果只带图片清单（来源、原始像素尺寸），字节按长边 512/1024/2048 分档另取；返回页面内地址与 `release`，与 Host 预览共用、按引用计数回收，Host 未安装该能力时抛错。Backend 对应 `createDocumentPreviewReader(db).readImage`；提供方合同 `DocumentPreviewCapability` 的 `readImage` 与 `sizeIndependent` 都是可选项。同一门面的 `readDocumentPreviewTypeIcon(nodeType)` 返回与文件树相同的类型图标，Host 未安装时返回 null，由调用方兜底。
 
-### 项目摘要读取
+### 项目摘要与执行者目录
 
-`backend/projectReadRuntime` 仅开放 `get(projectId)` 的项目摘要。项目的存在性、软删除和字段投影仍由 Host 的 Projects owner 决定；插件不能借这个口创建、删除项目或取得 Projects repository。知识库关联表只持有项目 ID/FK，通过此口校验并投影关联列表。
+`backend/projectReadRuntime` 的 `getPluginProjectReadPort()` 支持按 ID 读取项目摘要和列出活动项目。项目的存在性、软删除和字段投影由 Host 的 Projects owner 决定。
+
+插件后端通过 `@plugin/backend/projectReadRuntime` 的 `listProjectAgents(projectId)` 读取活动项目的 Agent 目录。每项只含稳定 ID、显示名和 `assignable`。选择器提交稳定 ID，执行者字段在写入时按最新目录核对可指派性。停用插件撤下其目录项，已保存的执行者值保留原 ID。Agent 定义可登记 `displayName`，也可用 `assignable: false` 关闭新指派。
 
 ### 非 Agent 模型推理与受管 Worker
 
@@ -284,4 +286,10 @@ Worker 不继承主线程临时安装的 Module._load 解析器，不能将此�
 
 生成按钮和失败项重试按钮通过 `invokeRendererPluginGeneration` 进入已登记的插件 handler。后端把本次事件、项目、同一种类的项和写回函数交给 `submitPluginGeneration`。单项就是长度为一的批次。Host 持有确认内容，每次确认只启动该次冻结的项。普通插件 IPC、命令、Worker 和后台任务不能发起确认。
 
-插件持有返回的进程内句柄，可读每项进度、停止、取消单项或等待写回结束。重试只接纳本插件已结算批次中的失败项，重新打开确认框。每项写回成功后才算完成，写回函数应按项 ID 幂等。写回失败的重试使用已生成的结果。`generation/testRuntime` 提供可注入假执行端的内存宿主，`generationContract` 是可复用的业务场景。
+插件持有返回的进程内句柄，可读每项进度、停止、取消单项或等待写回结束。重试只接纳本插件已结算批次中的失败项，重新打开确认框。每项写回成功后才算完成，写回函数应按项 ID 幂等。每项回调中的 `modelId` 是 Host 实际执行该项所用的模型 ID。写回失败的重试沿用原产物及其模型 ID。`generation/testRuntime` 提供可注入假执行端的内存宿主，`generationContract` 是可复用的业务场景。
+
+### 项目概览页与项目模板
+
+Renderer 的 `projectOverviewPage` 可声明一个项目概览页。页 ID 归登记插件，标题使用插件文案键。Host 按登记顺序追加页签，页面接收项目 ID 和限于本插件频道的调用门面。可选的计数入口按项目读取数字并通知 Host 重读，撤销订阅发生在项目切换或插件停用时。
+
+Backend 的 `projectTemplates` 声明插件内稳定的模板 ID、名称和说明的文案键、可选文本图标以及初始化入口。Host 仅列出启用插件的模板，并在项目创建提交后交付项目 ID 和选中的模板 ID。插件可以报告失败的具体步骤；调用结果仍含已建项目 ID。

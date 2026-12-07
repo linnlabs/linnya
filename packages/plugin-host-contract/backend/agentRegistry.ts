@@ -75,6 +75,10 @@ export interface AgentTaskConfiguration {
 }
 
 export interface AgentDefinition {
+  /** 简短的人类可读名称；早期定义沿用登记说明。 */
+  readonly displayName?: string;
+  /** 专用运行入口可以关闭记录指派。 */
+  readonly assignable?: boolean;
   readonly id: PromptKey;
   readonly promptKey: PromptKey;
   readonly defaultMode: 'agent';

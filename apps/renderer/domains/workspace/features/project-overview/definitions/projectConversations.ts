@@ -1,5 +1,9 @@
-/** 项目概览的两页：文件、对话。 */
-export type ProjectOverviewPage = 'files' | 'conversations';
+export interface ProjectOverviewExtensionTab {
+  readonly id: `plugin:${string}`;
+  readonly label: string;
+  readonly count: number | null;
+}
+export type ProjectOverviewPage = 'files' | 'conversations' | ProjectOverviewExtensionTab['id'];
 
 export type ProjectConversationActivityRange = 'any' | 'today' | 'week' | 'month';
 export type ProjectConversationDocumentsFilter = 'any' | 'changed' | 'unchanged';

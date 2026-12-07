@@ -11,7 +11,7 @@ import type { SemanticRecordRelationTarget } from '@linnya/plugin-host-contract/
 
 export interface SemanticReferenceAccess {
   readonly hasAsset: (projectId: string, assetId: string) => boolean;
-  readonly hasAgent: (agentId: string) => boolean;
+  readonly canAssignAgent: (projectId: string, agentId: string) => boolean;
 }
 
 export function createRecordReferences(db: Database.Database, documents: SemanticDocumentPort, acceptsRecords?: (nodeType:string)=>boolean) {
@@ -85,9 +85,9 @@ export function createRecordReferences(db: Database.Database, documents: Semanti
       if (
         value.kind === 'actor' &&
         value.actor.kind === 'agent' &&
-        !access?.hasAgent(value.actor.id)
+        !access?.canAssignAgent(project, value.actor.id)
       )
-        throw new SemanticLayerError('invalid_value', 'Agent 尚未注册', { fieldId: field.id });
+        throw new SemanticLayerError('invalid_value', '该 Agent 在当前项目不可指派', { fieldId: field.id });
       return scheduleSemanticValue(value, now);
     },
     readTargets(

@@ -47,6 +47,7 @@ export const SUBAGENT_GENERAL_AGENT_DEFINITION: AgentDefinition = {
   id: PromptKeys.SUBAGENT_GENERAL,
   promptKey: PromptKeys.SUBAGENT_GENERAL,
   defaultMode: 'agent',
+  assignable: false,
   description: '通用子任务 SubAgent（subagent 工具内部使用）',
   config: {
     contextPolicy: {
