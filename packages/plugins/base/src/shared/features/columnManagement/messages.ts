@@ -24,7 +24,12 @@ export const newOption = z.strictObject({
 export const fieldOption = newOption.extend({ id });
 const target = z.strictObject({ containerId: id, columnId: id, tagId: id.optional() });
 export const typeTarget = target.extend({ type }) satisfies z.ZodType<BaseColumnTypeTarget>;
-export const confirmation = z.object({ type, definitionRevision: revision, impactKey: id });
+export const confirmation = z.object({
+  type,
+  expectedLayoutRevision: revision,
+  definitionRevision: revision,
+  impactKey: id,
+});
 const version = { expectedLayoutRevision: revision };
 export const createSpec = z.strictObject({
   tagId: id.optional(),
