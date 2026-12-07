@@ -1,21 +1,35 @@
+import { createStructuredDisplay } from './structuredDisplay';
 import { computed, onMounted, onScopeDispose, shallowRef } from 'vue';
 import { errorToString } from '@linnya/foundation';
 import { subscribeWorkspaceMutations } from '@plugin/renderer/workspaceRuntime';
 import type { BaseRowWindowSource } from '../../../shared/definitions/rowWindow';
 import { viewProjection } from '../../../shared/features/baseDocument/viewProjection';
 import { BASE_GRID_DEFAULT_COLUMN_WIDTH } from '../grid';
-import { createBaseRendererRowSource } from '../rowWindowTransport';
+import { createBaseRendererRowSource, subscribeRelationTargetChanges } from '../rowWindowTransport';
 import { openedTable, readTableLayout } from './openedTable';
 
 export function useTableView(transport: BaseRowWindowSource = createBaseRendererRowSource()) {
+  const display = createStructuredDisplay();
   const selected = shallowRef<string>();
   const reloadError = shallowRef('');
   let stop: (() => void) | undefined;
   let generation = 0;
+  let stopTargetChanges: (() => void) | undefined;
   onMounted(() => {
+    stopTargetChanges = subscribeRelationTargetChanges(display.invalidateRelations);
     stop = subscribeWorkspaceMutations(async event => {
       const doc = openedTable.value;
-      if (!doc || event.type !== 'workspace.document.updated') return;
+      if (!doc) return;
+      if (event.type !== 'workspace.document.updated') {
+        // 目标表或其父目录进出回收站时，来源行版本没变，窗口仍需重新解析引用状态。
+        if (
+          event.type === 'workspace.node.deleted' ||
+          event.type === 'workspace.node.transferred' ||
+          event.type === 'workspace.node.created'
+        )
+          display.invalidateRelations();
+        return;
+      }
       // 副本和原表可以共用字段，另一张表提交的结构修改也可能改变当前投影。
       if (
         event.documentId !== doc.documentId &&
@@ -42,6 +56,7 @@ export function useTableView(transport: BaseRowWindowSource = createBaseRenderer
   onScopeDispose(() => {
     generation++;
     stop?.();
+    stopTargetChanges?.();
   });
   const tabs = computed(
     () => openedTable.value?.layout.views.map(v => ({ id: v.id, label: v.name })) ?? []
@@ -77,7 +92,12 @@ export function useTableView(transport: BaseRowWindowSource = createBaseRenderer
       },
       async readWindow(request) {
         try {
-          return await transport.readWindow({ ...request, ...query });
+          return await display.read(
+            () => transport.readWindow({ ...request, ...query }),
+            e => {
+              error.value = errorToString(e);
+            }
+          );
         } catch (e) {
           error.value = errorToString(e);
           throw e;
@@ -103,5 +123,5 @@ export function useTableView(transport: BaseRowWindowSource = createBaseRenderer
     };
   });
   const error = computed(() => reloadError.value || projection.value?.error.value);
-  return { tabs, selected, projection, error };
+  return { tabs, selected, projection, error, editorRegistry: display.registry };
 }

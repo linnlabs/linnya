@@ -10,7 +10,7 @@ import { viewChangeSchema } from '../../../backend/features/baseDocument/layout'
 import { editLayout } from '../../../backend/features/baseDocument/editLayout';
 import { viewProjection } from '../../../backend/features/baseDocument/columns';
 import type { BaseRowsFor } from '../../../backend/features/rowWindow/runtime';
-import { projectRow } from '../../../backend/features/rowWindow/source';
+import { projectRow } from '../../../backend/features/rowWindow/presentation';
 import { writeRowBatch } from '../../../backend/features/recordWrites/batch';
 import type { BaseCommand } from './parse';
 
@@ -79,6 +79,11 @@ export async function executeBaseCommand(
     conversationId: context.conversationId,
   });
   switch (command.kind) {
+    case 'backlinks':
+      return {
+        ok: true as const,
+        result: await runtime.source.readBacklinks(table, command.rowId),
+      };
     case 'rows': {
       const { view, columns } = viewProjection(runtime.layoutFor(table), command.viewId);
       return {
@@ -103,10 +108,7 @@ export async function executeBaseCommand(
       return {
         ok: true as const,
         result: {
-          ...projectRow(
-            row,
-            layout.columns.map(c => c.columnId)
-          ),
+          ...projectRow(row, layout.columns, runtime.access),
           positionKey: row.positionKey,
         },
       };

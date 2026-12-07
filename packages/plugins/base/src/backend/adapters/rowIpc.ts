@@ -59,12 +59,14 @@ export function rowIpc(rowsFor: BaseRowsFor): BackendPluginIpcContribution {
         const runtime = rowsFor(db, projectId);
         const { source } = runtime;
         switch (msg.op) {
+          case 'backlinks':
+            return source.readBacklinks(msg.request.containerId, msg.request.rowId);
           case 'addRow':
           case 'moveRow':
           case 'deleteRow':
             return editGridRow(runtime, msg);
           case 'writeCells':
-            return pasteCells(runtime, msg.request.containerId, msg.request.cells);
+            return pasteCells(db, runtime, msg.request.containerId, msg.request.cells);
           case 'window':
             return source.readWindow(msg.request);
           case 'count':

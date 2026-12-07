@@ -15,6 +15,10 @@ export function parseBaseCommand(argv: readonly string[]) {
       const [table] = z.tuple([id]).parse(args);
       return { kind: 'layout', table } as const;
     }
+    case 'read backlinks': {
+      const [table, rowId] = z.union([z.tuple([id]), z.tuple([id, id])]).parse(args);
+      return { kind: 'backlinks', table, rowId } as const;
+    }
     case 'read row': {
       const [table, rowId] = z.tuple([id, id]).parse(args);
       return { kind: 'row', table, rowId } as const;

@@ -17,8 +17,12 @@ export function createBaseRows(open?: OpenBaseRecords) {
     if (!open) throw new Error('当前宿主未装配项目记录端口。');
     let events = hubs.get(db);
     if (!events) {
-      events = createRowEvents(changes =>
-        broadcastRendererPluginMessage(basePluginMeta.id, rowChanged, { changes })
+      events = createRowEvents((changes, targetsChanged) =>
+        broadcastRendererPluginMessage(
+          basePluginMeta.id,
+          rowChanged,
+          targetsChanged ? { changes, targetsChanged } : { changes }
+        )
       );
       hubs.set(db, events);
     }

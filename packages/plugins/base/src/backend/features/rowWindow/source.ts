@@ -1,6 +1,5 @@
-import { JsonValueSchema } from '@app/schemas';
+import { projectRow, readBaseBacklinks } from './presentation';
 import type {
-  SemanticRecord,
   SemanticRecordQuery,
   SemanticRecordPort,
   SemanticRecordPage,
@@ -29,20 +28,6 @@ const cursorSchema = z.strictObject({
     }),
   }),
 });
-export function projectRow(row: SemanticRecord, columnIds: readonly string[]) {
-  return {
-    rowId: row.id,
-    version: row.revision,
-    cells: Object.fromEntries(
-      columnIds.map(id => [
-        id,
-        JsonValueSchema.parse(
-          Object.prototype.hasOwnProperty.call(row.values, id) ? row.values[id] : null
-        ),
-      ])
-    ),
-  };
-}
 function readAt(
   records: SemanticRecordPort,
   query: SemanticRecordQuery,
@@ -65,7 +50,7 @@ export function createRecordWindowSource(
   access: BaseRecordAccess,
   layoutFor: (id: string) => BaseLayout,
   events: RowEvents
-): BaseRowWindowSource {
+): BaseRowWindowSource & Required<Pick<BaseRowWindowSource, 'readBacklinks'>> {
   const { records } = access;
   function queryFor(input: BaseRowQuery) {
     const layout = layoutFor(input.containerId);
@@ -75,10 +60,14 @@ export function createRecordWindowSource(
     };
   }
   return {
+    async readBacklinks(containerId, rowId) {
+      layoutFor(containerId);
+      return readBaseBacklinks(records, containerId, rowId);
+    },
     async readWindow(input) {
       const request = windowRequestSchema.parse(input);
       const { query, layout } = queryFor(request);
-      for (const id of request.columnIds) requireColumn(layout, id);
+      const columns = request.columnIds.map(id => requireColumn(layout, id));
       const { window, columnIds } = request;
       // 记录游标是宿主的不透明值；附带原查询和下一行号，以便水位过期后重取同一窗口。
       const scope = JSON.stringify([projectId, query]);
@@ -104,7 +93,7 @@ export function createRecordWindowSource(
       if (page.kind !== 'page') throw new Error('记录查询已变化，请重新读取窗口。');
       return {
         start,
-        rows: page.rows.map(row => projectRow(row, columnIds)),
+        rows: page.rows.map(row => projectRow(row, columns, access)),
         nextCursor:
           page.hasNext && page.last
             ? JSON.stringify({ scope, index: start + page.rows.length, cursor: page.last })

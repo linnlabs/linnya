@@ -30,7 +30,12 @@ const cellWrite = z.strictObject({
   expectedVersion: index,
   value: JsonValueSchema,
 });
+export const backlinksResult = z.array(z.object({ id, fieldId: id }));
 export const rowMessageSchema = z.discriminatedUnion('op', [
+  z.strictObject({
+    op: z.literal('backlinks'),
+    request: z.strictObject({ containerId: id, rowId: id.optional() }),
+  }),
   z.strictObject({ op: z.literal('layout'), request: z.strictObject({ containerId: id }) }),
   z.strictObject({ op: z.literal('window'), request: windowRequestSchema }),
   z.strictObject({ op: z.literal('count'), request: querySchema }),
@@ -41,6 +46,12 @@ export const rowSchema = z.strictObject({
   rowId: id,
   version: index,
   cells: z.record(z.string(), JsonValueSchema),
+  presentation: z
+    .record(
+      id,
+      z.strictObject({ text: z.string(), sortKey: z.union([z.string(), z.number(), z.null()]) })
+    )
+    .optional(),
 });
 export const pageSchema = z.strictObject({
   start: index,
@@ -61,4 +72,7 @@ export const writeReceiptSchema = z.discriminatedUnion('ok', [
   }),
 ]);
 
-export const changesSchema = z.strictObject({ changes: z.array(changeSchema) });
+export const changesSchema = z.strictObject({
+  changes: z.array(changeSchema),
+  targetsChanged: z.literal(true).optional(),
+});

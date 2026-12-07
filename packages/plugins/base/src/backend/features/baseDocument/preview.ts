@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import { documentLayout } from '../../../shared/features/baseDocument/layout';
-import { JsonValueSchema } from '@app/schemas';
+import { projectRow } from '../rowWindow/presentation';
 import type { DocumentTypeBackendReadDatabase } from '@plugin/backend/documentTypeBackendHook';
 import type { DocumentPreviewCapability } from '@plugin/backend/documentPreview';
 import { baseDatabase, type OpenBaseRecords } from '../../adapters/baseHost';
@@ -30,43 +31,41 @@ function previewInput(
   ]);
   return { access, query, columns, total, revisionKey, invalidReferences: view?.invalidReferences };
 }
-export function readSmallTable(
-  db: DocumentTypeBackendReadDatabase,
-  id: string,
-  open: OpenBaseRecords,
-  viewId?: string
-) {
-  const { access, query, columns, total, revisionKey, invalidReferences } = previewInput(
-    db,
-    id,
-    open,
-    viewId
-  );
+function projectSmallTable(input: ReturnType<typeof previewInput>) {
+  const { access, query, columns, total, revisionKey, invalidReferences } = input;
   const page = access.records.readWindow({
     query,
     fieldIds: columns.map(c => c.columnId),
     limit: previewRows,
   });
   if (page.kind !== 'page') throw new Error('无法读取引用表的行窗口。');
-  const rows = page.rows.map(row =>
-    columns.map(col => {
-      const value = JsonValueSchema.parse(
-        Object.prototype.hasOwnProperty.call(row.values, col.columnId)
-          ? row.values[col.columnId]
-          : null
-      );
-      return value === null
+  const rows = page.rows.map(row => {
+    const { cells, presentation } = projectRow(row, columns, access);
+    return columns.map(col =>
+      cells[col.columnId] === null
         ? ''
-        : baseColumnTypes[col.type].displayText(value, columnContext(access, col));
-    })
-  );
+        : (presentation?.[col.columnId]?.text ??
+          baseColumnTypes[col.type].displayText(cells[col.columnId], columnContext(access, col)))
+    );
+  });
   return {
     columns: columns.map(c => ({ id: c.columnId, label: c.label ?? c.columnId })),
     rows,
     invalidReferences,
     total,
-    revisionKey,
+    // 来源行版本不包含目标进入回收站的变动，将当前小表的显示结果纳入预览缓存键。
+    revisionKey: columns.some(c => c.type === 'relation')
+      ? `${revisionKey}:${createHash('sha256').update(JSON.stringify(rows)).digest('hex')}`
+      : revisionKey,
   };
+}
+export function readSmallTable(
+  db: DocumentTypeBackendReadDatabase,
+  id: string,
+  open: OpenBaseRecords,
+  viewId?: string
+) {
+  return projectSmallTable(previewInput(db, id, open, viewId));
 }
 export function smallTableText(table: ReturnType<typeof readSmallTable>) {
   return [
@@ -80,7 +79,15 @@ export function createBasePreview(open: OpenBaseRecords): DocumentPreviewCapabil
   return {
     sizeIndependent: true,
     getRevision({ context, documentId }) {
-      return previewInput(baseDatabase(context), documentId, open).revisionKey;
+      const db = baseDatabase(context);
+      return db
+        .transaction(() => {
+          const input = previewInput(db, documentId, open);
+          return input.columns.some(c => c.type === 'relation')
+            ? projectSmallTable(input).revisionKey
+            : input.revisionKey;
+        })
+        .deferred();
     },
     render({ context, documentId }) {
       const db = baseDatabase(context);

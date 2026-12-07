@@ -25,22 +25,11 @@ const actor = z.strictObject({
     z.strictObject({ kind: z.literal('external') }),
   ]),
 });
-// 周期只承载可在格子里编辑的预设，复用时间表的钟点、星期和月末规则。
-const preset = ScheduledTaskScheduleSchema.transform((schedule, ctx) => {
-  if (
-    schedule.kind === 'daily' ||
-    schedule.kind === 'weekdays' ||
-    schedule.kind === 'weekly' ||
-    schedule.kind === 'monthly'
-  )
-    return schedule;
-  ctx.addIssue({ code: 'custom', message: '周期列不支持此时间表' });
-  return z.NEVER;
-});
+// 同一共享字段也会被其他入口填写，读取必须能展示宿主保存的全部合法时间表。
 const recurrence = z
   .strictObject({
     kind: z.literal('schedule'),
-    schedule: preset.nullable(),
+    schedule: ScheduledTaskScheduleSchema.nullable(),
     nextAt: z
       .int()
       .refine(ms => Number.isFinite(new Date(ms).getTime()))
@@ -57,6 +46,15 @@ function recurrenceText({ schedule, nextAt }: z.infer<typeof recurrence>): strin
   if (!schedule) label = '不重复';
   else {
     switch (schedule.kind) {
+      case 'once':
+        label = `${schedule.date} ${schedule.time}`;
+        break;
+      case 'hourly':
+        label = `每 ${schedule.every_hours} 小时的第 ${schedule.minute} 分钟`;
+        break;
+      case 'cron':
+        label = `Cron ${schedule.expression}`;
+        break;
       case 'daily':
         label = `每天 ${schedule.time}`;
         break;
@@ -111,7 +109,7 @@ export const structuredColumns = {
   recurrence: defineColumnType('recurrence', {
     storage: 'schedule',
     schema: recurrence,
-    expected: '不重复、每天、工作日、每周或每月的周期及下次时刻',
+    expected: '有效的时间表及下次时刻',
     targets: ['text'],
     text: recurrenceText,
     sort: value => value.nextAt,

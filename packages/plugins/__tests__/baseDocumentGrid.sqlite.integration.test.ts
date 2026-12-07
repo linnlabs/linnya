@@ -262,3 +262,90 @@ it('opens a view with a deleted filter, names the skipped condition and keeps th
     p.close();
   }
 });
+
+it('keeps the open source cell readable when a referenced row is trashed in another table', async () => {
+  const p = await baseProject();
+  const node = document.createElement('main');
+  const app = createApp(BaseDocumentPage).use(createPinia());
+  const session = { type: 'base', documentId: p.tableId };
+  document.body.append(node);
+  try {
+    const rendererPush = await import('@plugin/renderer/pluginPushClient');
+    const backendPush = await import('@plugin/backend/pluginRendererPush');
+    const { createBaseRendererRowSource } = await import(
+      '../base/src/renderer/features/rowWindowTransport'
+    );
+    const listeners = new Set<(event: unknown) => void>();
+    vi.spyOn(rendererPush, 'onRendererPluginPush').mockImplementation((_id, _channel, cb) => {
+      listeners.add(cb);
+      return () => {
+        listeners.delete(cb);
+      };
+    });
+    vi.spyOn(backendPush, 'broadcastRendererPluginMessage').mockImplementation(
+      (_id, _channel, payload) => {
+        for (const notify of [...listeners]) notify(payload);
+      }
+    );
+    p.plugin.ipc?.register({ getServices: () => p.context }, (_id, channel, handler) =>
+      handlers.set(channel, handler)
+    );
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(600);
+    editLayout(p.db, p.projectId, p.tableId, 1, {
+      kind: 'add',
+      view: {
+        id: 'links',
+        name: '引用',
+        type: 'grid',
+        visibleColumns: [{ columnId: 'link' }],
+        filter: { match: 'all', conditions: [] },
+        order: { hasSort: false, sorts: [] },
+        group: null,
+        rowHeight: 36,
+      },
+    });
+    vi.spyOn(workspace, 'readWorkspaceDocument').mockResolvedValue({
+      success: true,
+      data: { content: readBaseContent(p.db, p.tableId) },
+    });
+    vi.spyOn(workspace, 'notifyWorkspaceDocumentOpened').mockResolvedValue({ success: true });
+    vi.spyOn(workspace, 'subscribeWorkspaceMutations').mockReturnValue(() => {});
+    const create = { kind: 'create', expectedRevision: 0, positionKey: 'a', cells: {} } as const;
+    const dest = p.records.write({ ...create, containerId: p.otherId });
+    if (dest.kind !== 'written') throw new Error(dest.kind);
+    const id = dest.receipt.id;
+    const from = p.records.write({
+      ...create,
+      containerId: p.tableId,
+      cells: { link: { value: { kind: 'relation', targets: [{ kind: 'record', id }] } } },
+    });
+    if (from.kind !== 'written') throw new Error(from.kind);
+    const transport = createBaseRendererRowSource();
+    expect(await transport.readBacklinks?.(p.otherId, id)).toEqual([
+      { id: from.receipt.id, fieldId: 'link' },
+    ]);
+    await baseFileHandler.open(session);
+    app.mount(node);
+    const cell = () =>
+      node.querySelector('.base-grid__cell[data-column-id="link"]')?.textContent?.trim();
+    await vi.waitFor(() => expect(cell()).toBe(`记录 ${id}`));
+    const viewport = node.querySelector('[role="grid"]');
+    expect(
+      await transport.operations.deleteRow({
+        containerId: p.otherId,
+        rowId: id,
+        expectedVersion: dest.receipt.revision,
+      })
+    ).toMatchObject({ ok: true });
+    await vi.waitFor(() => expect(cell()).toBe(`记录 ${id}（已移入回收站）`));
+    expect(node.querySelector('[role="grid"]')).toBe(viewport);
+  } finally {
+    app.unmount();
+    node.remove();
+    await baseFileHandler.close?.(session);
+    handlers.clear();
+    vi.restoreAllMocks();
+    p.close();
+  }
+});

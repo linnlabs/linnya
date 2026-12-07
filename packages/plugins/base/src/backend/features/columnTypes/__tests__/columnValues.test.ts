@@ -142,7 +142,7 @@ it('reports malformed cell inputs before a write and recognises intentional clea
     assignee: { kind: 'actor', actor: { kind: 'external', id: 'self-reported' } },
     recurrence: {
       kind: 'schedule',
-      schedule: { kind: 'hourly', every_hours: 1, minute: 0 },
+      schedule: { kind: 'hourly', every_hours: 1, minute: 60 },
       nextAt: null,
     },
   };
@@ -191,7 +191,7 @@ it('preserves field option identity and distinguishes unsupported, destructive a
   expect(convertBaseCell(column('text'), column('image'), 'cover').kind).toBe('unsupported');
   expect(convertBaseCell(column('image'), column('text'), samples.image.value)).toMatchObject({
     kind: 'converted',
-    value: samples.image.text,
+    value: JSON.stringify(samples.image.value),
     loss: expect.any(String),
   });
   expect(convertBaseCell(column('status'), column('text'), 'removed').kind).toBe('invalid_source');
