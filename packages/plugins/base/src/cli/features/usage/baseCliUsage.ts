@@ -8,8 +8,13 @@ import type { BackendPluginCliResult } from '@plugin/backend/pluginCli';
 const usage = `linnya-base — 在当前 App 的已授权项目中操作多维表格
 TABLE 用表的节点 ID 或 workspace:/ 路径。字段、视图和行都用稳定 ID。数据命令成功时从 JSON 的 result 取结果，失败时看 code 和 message。先用 read structure 查看字段绑定、视图和布局 revision；read rows 和 read row 返回行 version。以下每行以 linnya-base 开头。
 
+csv preview TABLE --file conversation:/rows.csv
+csv import TABLE --file conversation:/rows.csv --revision 预检revision --key 原幂等键 [--create 未匹配列名 ...] [--view VIEW]
+csv export TABLE [--view VIEW]
+预检返回按名称匹配的字段、前 20 行及错误数。每个 --create 新建一个文本字段，其余未知列跳过。导入失败用相同文件、选择和键续写，回执的 committed 是数据行数。导出写入会话中新文件，读取 result.file。附件只导出名称，关系按唯一标题匹配。
+
 task list TABLE [--view VIEW] / task next TABLE [--view VIEW]
-列出符合当前执行者的待办，next 取第一条或 null。先按指派，再按优先选项顺序、到期日、行 ID。前置未完成、产出文档正在使用、已领取的任务均不会入选。当前宿主只能核实外部入口这一类指派，具名 Agent 指派暂不进入结果。
+列出符合当前执行者的待办，next 取第一条或 null。先按指派，再按优先选项顺序、到期日、行 ID。前置未完成、产出文档正在使用、已领取的任务均不会入选。具名 Agent 指派按宿主提供的当前 Agent ID 匹配；外部终端使用外部执行者身份。
 task mine / task waiting
 mine 返回当前可信对话正在处理的行、最后活动时间。waiting 返回本项目待审核及退回给用户的待办。普通表没有任务结果。
 task claim TABLE ROW 行version 幂等键
@@ -52,7 +57,7 @@ structure view-update TABLE VIEW 布局revision --file conversation:/patch.json
 structure view-update TABLE VIEW 布局revision --auto-cover 恢复画廊自动选封面
 structure view-delete TABLE VIEW 布局revision
 view.json 示例：{"id":"quotes","name":"报价","type":"grid","visibleColumns":[{"columnId":"price","width":160}],"filter":{"kind":"all","terms":[{"fieldId":"vendor","kind":"equals","value":"甲"}]},"order":{"hasSort":true,"sorts":[{"columnId":"price","direction":"desc"}]},"group":null,"rowHeight":36}
-patch.json 只写修改项，例如 {"name":"待复核","rowHeight":56}。列宽最小 64，行高 36/56/88。布局类型 grid/kanban/gallery。画廊 coverColumnId 传图片列 ID，建视图时省略自动取首个图片列，传 null 关闭封面。卡片字段使用本视图的 visibleColumns。group 可写 {"columnId":"stage"}，支持标量或多选的原值键。隐藏列从 visibleColumns 移除。手动排序用 {"hasSort":false,"sorts":[]}。sorts 最多三个不同标量列，方向 asc/desc，空值始终最后。filter 的 kind 为 all 或 any，terms 可有一层子组，例如 {"kind":"any","terms":[{"fieldId":"price","kind":"between","min":20,"max":80}]}。
+patch.json 只写修改项，例如 {"name":"待复核","rowHeight":56}。列宽最小 64，行高 36/56/88。布局类型 grid/kanban/gallery。画廊 coverColumnId 传图片列 ID，建视图时省略自动取首个图片列，传 null 关闭封面。卡片字段使用本视图的 visibleColumns；新建时省略它会选标题和最多三个正文字段，显式传入可选更多。group 可写 {"columnId":"stage"}，支持标量或多选的原值键。隐藏列从 visibleColumns 移除。手动排序用 {"hasSort":false,"sorts":[]}。sorts 最多三个不同标量列，方向 asc/desc，空值始终最后。filter 的 kind 为 all 或 any，terms 可有一层子组，例如 {"kind":"any","terms":[{"fieldId":"price","kind":"between","min":20,"max":80}]}。
 所有列支持 empty/not_empty。文本、网址支持 equals/not_equals/contains/not_contains；数字、日期、时刻支持 equals/not_equals/gt/lt/between。以上单值条件使用 value。勾选用 checked（false 含空）或 equals（false 不含空）。单选、状态支持 equals；这两类和多选均支持 any_of/none_of 并传 optionIds 数组。关系用 references 并传 target:{kind,id}；执行者用 actor_is 并传 actor:{kind,id}，external 仅传 kind。图片和周期只支持空值判断。多选不能排序，四种结构化列不能排序或分组。
 
 read generation-stale TABLE FIELD [--view VIEW] [--offset 0] [--limit 100]

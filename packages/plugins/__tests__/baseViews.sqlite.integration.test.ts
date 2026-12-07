@@ -179,3 +179,51 @@ it('opens historical view conditions without rewriting their stored intent and u
     p.close();
   }
 });
+
+it('creates card views with three body fields and retains longer explicit layouts', async ({
+  onTestFinished,
+}) => {
+  const p = await baseProject();
+  onTestFinished(p.close);
+  const { newView } = await import('../base/src/backend/features/baseDocument/newView');
+  const layout = editLayout(p.db, p.projectId, p.tableId, 1, {
+    kind: 'bind',
+    columns: [
+      { columnId: 'title', type: 'text' },
+      { columnId: 'cover', type: 'image' },
+      { columnId: 'phase', type: 'status' },
+      ...Array.from({ length: 10 }, (_, i) => ({ columnId: `c${i}`, type: 'text' as const })),
+    ],
+  });
+  let revision = layout.revision;
+  for (const type of ['gallery', 'kanban'] as const) {
+    const input = {
+      type,
+      name: type,
+      id: type,
+      filter: { kind: 'all', terms: [] },
+      order: { hasSort: false, sorts: [] },
+      rowHeight: 36,
+      group: null,
+    };
+    const view = newView(layout, input);
+    const saved = editLayout(p.db, p.projectId, p.tableId, revision, { kind: 'add', view });
+    revision = saved.revision;
+    expect(saved.views.at(-1)?.visibleColumns.map(c => c.columnId)).toEqual([
+      'title',
+      type === 'gallery' ? 'phase' : 'cover',
+      'c0',
+      'c1',
+    ]);
+  }
+  const choices = layout.columns.slice(0, 8).map(c => ({ columnId: c.columnId }));
+  const view = newView(layout, {
+    ...readLayout(p.db, p.tableId).views[0],
+    id: 'extended',
+    visibleColumns: choices,
+  });
+  expect(
+    editLayout(p.db, p.projectId, p.tableId, revision, { kind: 'add', view }).views.at(-1)
+      ?.visibleColumns
+  ).toEqual(choices);
+});

@@ -11,7 +11,24 @@ export function createRowSubscriptions() {
   function key(id: string, context?: BackendPluginRendererContext) {
     return JSON.stringify([context?.rendererSessionId, id]);
   }
+  function register(
+    id: string,
+    context: BackendPluginRendererContext | undefined,
+    subscribe: () => () => void
+  ) {
+    const token = key(id, context);
+    if (watches.has(token)) return;
+    const stop = subscribe();
+    function release() {
+      stop();
+      watches.delete(token);
+      context?.signal.removeEventListener('abort', release);
+    }
+    watches.set(token, release);
+    context?.signal.addEventListener('abort', release, { once: true });
+  }
   return {
+    register,
     close() {
       for (const release of watches.values()) release();
     },
@@ -24,29 +41,22 @@ export function createRowSubscriptions() {
       id: string,
       context?: BackendPluginRendererContext
     ) {
-      const token = key(id, context);
-      if (watches.has(token)) return;
-      const stop = runtime.source.subscribeTable(
-        containerId,
-        event => {
-          try {
-            broadcastRendererPluginMessage(basePluginMeta.id, rowChanged, {
-              subscriptionId: id,
-              ...event,
-            });
-          } catch (error) {
-            logger.error('行已提交，窗口通知投递失败', { containerId, error: String(error) });
-          }
-        },
-        error => logger.error('窗口订阅失败', { containerId, error: String(error) })
-      );
-      function release() {
-        stop();
-        watches.delete(token);
-        context?.signal.removeEventListener('abort', release);
-      }
-      watches.set(token, release);
-      context?.signal.addEventListener('abort', release, { once: true });
+      register(id, context, () => {
+        return runtime.source.subscribeTable(
+          containerId,
+          event => {
+            try {
+              broadcastRendererPluginMessage(basePluginMeta.id, rowChanged, {
+                subscriptionId: id,
+                ...event,
+              });
+            } catch (error) {
+              logger.error('行已提交，窗口通知投递失败', { containerId, error: String(error) });
+            }
+          },
+          error => logger.error('窗口订阅失败', { containerId, error: String(error) })
+        );
+      });
     },
   };
 }

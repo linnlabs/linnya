@@ -1,3 +1,10 @@
+import { newView } from '../../../backend/features/baseDocument/newView';
+import { exportCsv } from '../../../backend/features/csv/exportView';
+import { importCsv, previewCsv } from '../../../backend/features/csv/importView';
+import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+import { writeFile } from 'node:fs/promises';
+import { formatConversationFileLocator } from '@app/schemas/file-locator';
 import { relationTitles } from '../../../backend/features/rowWindow/relationTitles';
 import { readStale } from '../../../backend/features/generation/selection';
 import { actOnTask } from '../../../backend/features/tasks/actions';
@@ -31,7 +38,8 @@ async function readInput(
 export async function executeBaseCommand(
   command: BaseCommand,
   context: BackendPluginCliExecutionContext,
-  rowsFor: BaseRowsFor
+  rowsFor: BaseRowsFor,
+  conversationRoot: string
 ) {
   const projectId = context.projectId;
   if (!projectId) throw new Error('需要当前会话的项目身份。');
@@ -64,6 +72,52 @@ export async function executeBaseCommand(
       : command.table;
   if (!table) throw new Error('找不到当前项目的表路径。');
   requireBaseProject(db, table, projectId);
+  if (command.kind === 'csvExport') {
+    const { text, count, unresolvedAssetIds } = await exportCsv(
+      db,
+      rowsFor(db, projectId),
+      table,
+      command.viewId
+    );
+    const name = `table-${randomUUID()}.csv`;
+    await writeFile(path.join(conversationRoot, name), text, {
+      flag: 'wx',
+      signal: context.signal,
+    });
+    return {
+      ok: true as const,
+      result: {
+        file: formatConversationFileLocator(name),
+        count,
+        bytes: Buffer.byteLength(text),
+        unresolvedAssetIds,
+      },
+    };
+  }
+  if (command.kind === 'csvPreview' || command.kind === 'csvImport') {
+    if (!context.stageConversationFile) throw new Error('当前宿主没有交付会话文件读取能力。');
+    const staged = await context.stageConversationFile(command.file);
+    const text = await readFile(staged.file.path, { encoding: 'utf8', signal: context.signal });
+    const runtime = rowsFor(db, projectId);
+    if (command.kind === 'csvPreview')
+      return { ok: true as const, result: previewCsv(db, projectId, runtime, table, text) };
+    const result = await importCsv(
+      db,
+      projectId,
+      runtime,
+      { ...command, containerId: table, text },
+      context.signal,
+      cli
+    );
+    return result.ok
+      ? { ok: true as const, result }
+      : {
+          ok: false as const,
+          code: 'csv_import_failed',
+          message: result.message ?? '导入失败',
+          result,
+        };
+  }
   if (command.kind === 'taskList' || command.kind === 'taskAction') {
     const access = rowsFor(db, projectId).access;
     return {
@@ -115,7 +169,7 @@ export async function executeBaseCommand(
   ) {
     const change =
       command.kind === 'viewAdd'
-        ? { kind: 'add', view: file }
+        ? { kind: 'add', view: newView(readLayout(db, table), file) }
         : command.kind === 'viewUpdate'
           ? {
               kind: 'update',

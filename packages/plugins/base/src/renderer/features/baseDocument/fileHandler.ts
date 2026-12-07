@@ -18,7 +18,15 @@ export const baseFileHandler: FileTypeLifecycleHandler = {
     const opened = await notifyWorkspaceDocumentOpened(target);
     if (!opened.success) throw new Error(opened.error);
     throwIfFileSessionOpenCancelled(session);
-    openedTable.value = { documentId: target.documentId, layout };
+    const parameters = session.payload?.navigationParameters;
+    const rowId =
+      parameters &&
+      typeof parameters === 'object' &&
+      'rowId' in parameters &&
+      typeof parameters.rowId === 'string'
+        ? parameters.rowId
+        : undefined;
+    openedTable.value = { documentId: target.documentId, layout, rowId };
   },
   async close(session) {
     if (openedTable.value?.documentId === session.documentId) openedTable.value = null;

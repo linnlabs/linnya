@@ -17,6 +17,41 @@ export function parseBaseCommand(argv: readonly string[]) {
   if (group === 'task') return parseTaskCommand(action ?? '', args);
   if (action?.startsWith('column-')) return parseColumnCommand(`${group} ${action}`, args);
   switch (`${group} ${action}`) {
+    case 'csv export': {
+      const { values, positionals } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: { view: { type: 'string' } },
+      });
+      const [table] = z.tuple([id]).parse(positionals);
+      return { kind: 'csvExport', table, viewId: values.view } as const;
+    }
+    case 'csv preview':
+    case 'csv import': {
+      const { values, positionals } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: {
+          file: { type: 'string' },
+          create: { type: 'string', multiple: true },
+          key: { type: 'string' },
+          revision: { type: 'string' },
+          view: { type: 'string' },
+        },
+      });
+      const [table] = z.tuple([id]).parse(positionals);
+      const input = file.parse(values.file);
+      if (action === 'preview') return { kind: 'csvPreview', table, file: input } as const;
+      return {
+        kind: 'csvImport',
+        table,
+        file: input,
+        key: id.max(180).parse(values.key),
+        expectedRevision: index.parse(values.revision),
+        createColumns: values.create ?? [],
+        viewId: values.view,
+      } as const;
+    }
     case 'read generation-stale': {
       const { positionals, values } = parseArgs({
         args,

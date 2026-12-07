@@ -65,6 +65,7 @@ const columnSchema = z
   );
 export type BaseColumn = z.infer<typeof columnSchema>;
 const editableView = viewSchema.omit({ invalidReferences: true });
+export const newViewSchema = editableView.partial({ visibleColumns: true });
 export const viewSettingsSchema = editableView
   .pick({
     filter: true,

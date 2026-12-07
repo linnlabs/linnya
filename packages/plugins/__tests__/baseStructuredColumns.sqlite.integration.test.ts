@@ -369,3 +369,55 @@ it('moves a board card with its lane in one version-checked transaction', async 
   ).toEqual([b.id, a.id, c.id]);
   expect(moveBoardCard(db, runtime, req)).toMatchObject({ ok: false, code: 'revision_conflict' });
 });
+
+it('reads the current project directory on each assignment without changing stored IDs', async ({
+  onTestFinished,
+}) => {
+  const directory = await import('@plugin/backend/projectReadRuntime');
+  const p = await baseWorkspace();
+  onTestFinished(p.close);
+  const list = vi.spyOn(directory, 'listProjectAgents').mockReturnValue([
+    { id: 'default', displayName: '作者', assignable: true },
+    { id: 'internal', displayName: '内部', assignable: false },
+  ]);
+  onTestFinished(() => list.mockRestore());
+  const handlers = new Map<
+    string,
+    import('@plugin/backend/pluginIpcRuntime').BackendPluginIpcHandler
+  >();
+  p.plugin.ipc?.register({ getServices: () => p.context }, (_, channel, fn) =>
+    handlers.set(channel, fn)
+  );
+  const handler = handlers.get('base:rows');
+  assert(handler);
+  const candidates = () =>
+    handler({}, { op: 'assigneeAgents', request: { containerId: p.tableId } });
+  expect(await candidates()).toEqual({
+    success: true,
+    data: [{ id: 'default', displayName: '作者' }],
+  });
+  const field = ok(
+    changeColumn(p.db, p.projectId, {
+      kind: 'create',
+      type: 'assignee',
+      name: '经办人',
+      viewId: null,
+      containerId: p.tableId,
+      expectedLayoutRevision: 0,
+    })
+  ).columnId;
+  const { records } = openBaseRecords({ db: p.db, projectId: p.projectId });
+  const value = { kind: 'actor', actor: { kind: 'agent', id: 'default' } } as const;
+  const row = records.write({
+    kind: 'create',
+    containerId: p.tableId,
+    expectedRevision: 0,
+    positionKey: 'a',
+    cells: { [field]: { value } },
+  });
+  assert(row.kind === 'written');
+  list.mockReturnValue([]);
+  expect(await candidates()).toEqual({ success: true, data: [] });
+  expect(list).toHaveBeenLastCalledWith(p.projectId);
+  expect(records.read(row.receipt.id)?.values[field]).toEqual(value);
+});

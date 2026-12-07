@@ -1,3 +1,5 @@
+import managementStyles from './features/projectManagement/management.css?url';
+import { managementContribution } from './features/projectManagement/contribution';
 import { registerMessageCatalogs } from '@app/localization';
 import { TableIcon } from '@linnya/renderer-ui/icons';
 import type { RendererPluginContribution } from '@plugin/renderer/pluginContribution';
@@ -19,7 +21,15 @@ const createLabelText = baseText('base.document.create');
 const defaultNameText = baseText('base.document.untitled');
 export const rendererPlugin: RendererPluginContribution = {
   meta: basePluginMeta,
-  stylesheets: [baseTableStyles, baseGridStyles, detailStyles, boardStyles, galleryStyles],
+  projectOverviewPage: managementContribution,
+  stylesheets: [
+    managementStyles,
+    baseTableStyles,
+    baseGridStyles,
+    detailStyles,
+    boardStyles,
+    galleryStyles,
+  ],
   activate() {
     registerMessageCatalogs(baseMessages);
   },

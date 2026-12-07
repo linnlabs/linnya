@@ -26,6 +26,7 @@ export const gridMessageSchema = z.discriminatedUnion('op', [
       patch: viewSettingsSchema,
     }),
   }),
+  z.strictObject({ op: z.literal('assigneeAgents'), request: container }),
   z.strictObject({ op: z.literal('relationTables'), request: container }),
   z.strictObject({
     op: z.literal('relationCandidates'),
@@ -94,3 +95,5 @@ export const tableChoices = z.array(z.strictObject({ id, name: id }));
 export const relationChoices = z.array(
   z.strictObject({ kind: z.literal('record'), id, title: id, subtitle: id })
 );
+
+export const agentChoices = z.array(z.strictObject({ id, displayName: id }));

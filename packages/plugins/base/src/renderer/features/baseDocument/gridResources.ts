@@ -1,7 +1,6 @@
-import { PromptKeys } from '@app/schemas';
 import { isSafeClickableUrl } from '../grid';
 import type { BaseGridTableSource } from '../grid';
-import { searchRelationTargets } from '../rowWindowTransport';
+import { readAssignableAgents, searchRelationTargets } from '../rowWindowTransport';
 import { isRecord } from '@linnya/foundation';
 
 /** 地址只编码不透明资产身份，归属与内容完整性由 Desktop 媒体协议核对。 */
@@ -11,10 +10,14 @@ export function gridResources(
 ) {
   return {
     searchRelationTargets,
-    async listAssigneeCandidates() {
+    async listAssigneeCandidates(containerId) {
+      const agents = await readAssignableAgents(containerId);
       return [
         { actor: { kind: 'user', id: 'local' }, label: translate('base.document.localUser') },
-        { actor: { kind: 'agent', id: PromptKeys.DEFAULT }, label: 'Linnya Agent' },
+        ...agents.map(agent => ({
+          actor: { kind: 'agent' as const, id: agent.id },
+          label: agent.displayName,
+        })),
         { actor: { kind: 'external' }, label: translate('base.grid.assignee.external') },
       ];
     },
