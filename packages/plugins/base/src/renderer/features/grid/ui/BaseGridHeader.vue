@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { IconButton } from '@linnya/renderer-ui';
-import { EyeIcon, MoreIcon } from '@linnya/renderer-ui/icons';
+import { CloseIcon, EyeIcon, LoadingIcon, MoreIcon } from '@linnya/renderer-ui/icons';
 import { shallowRef } from 'vue';
 import type { GridCellEditorRegistration } from '../definitions/cellEditorRegistry';
+import {
+  formatGenerationMessage,
+  type GenerationMessageKey,
+} from '../definitions/generationMessages';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -12,6 +16,7 @@ import {
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import type { HorizontalScrollMetrics, SplitGridColumnsResult } from '../functions/columnLayout';
 import type { VirtualColumnEntry } from '../orchestration/useGridColumnLayout';
+import type { GenerationHeaderState } from '../orchestration/useGridGeneration';
 import type { ColumnDragState } from '../orchestration/useGridStructureOps';
 
 const props = withDefaults(
@@ -26,6 +31,8 @@ const props = withDefaults(
     canReorderColumns: boolean;
     canHideColumns: boolean;
     hasColumnOperations?: boolean;
+    hasGenerationPort?: boolean;
+    getGenerationHeaderState?: (column: BaseGridColumn) => GenerationHeaderState | null;
     hiddenColumnCount?: number;
     canRestoreHiddenColumns?: boolean;
     activeMenuColumnId?: string | null;
@@ -34,6 +41,8 @@ const props = withDefaults(
   }>(),
   {
     hasColumnOperations: false,
+    hasGenerationPort: false,
+    getGenerationHeaderState: undefined,
     hiddenColumnCount: 0,
     canRestoreHiddenColumns: false,
     activeMenuColumnId: null,
@@ -45,12 +54,20 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
   return formatGridMessage(props.translate, key, params);
 }
 
+function tGen(
+  key: GenerationMessageKey,
+  params?: Readonly<Record<string, string | number>>
+): string {
+  return formatGenerationMessage(props.translate, key, params);
+}
+
 const emit = defineEmits<{
   resizeStart: [columnId: string, currentWidth: number, event: MouseEvent];
   resizeAutoFit: [columnId: string];
   reorderStart: [columnId: string, event: MouseEvent];
   openColumnMenu: [columnId: string, anchorEl: HTMLElement];
   openHiddenMenu: [anchorEl: HTMLElement];
+  stopGeneration: [columnId: string];
 }>();
 
 // 仅在悬停、聚焦或菜单打开的单个列头挂载菜单按钮，避免横向滚动期间批量创建/销毁图标组件。
@@ -68,10 +85,14 @@ function dropIndicatorSide(
 
 function shouldShowMenuTrigger(columnId: string, isTitleColumn: boolean): boolean {
   const hasAnyAction = isTitleColumn
-    ? props.hasColumnOperations
-    : props.hasColumnOperations || props.canHideColumns;
+    ? props.hasColumnOperations || props.hasGenerationPort
+    : props.hasColumnOperations || props.canHideColumns || props.hasGenerationPort;
   if (!hasAnyAction) return false;
   return interactiveColumnId.value === columnId || props.activeMenuColumnId === columnId;
+}
+
+function resolveGenState(column: BaseGridColumn): GenerationHeaderState | null {
+  return props.getGenerationHeaderState ? props.getGenerationHeaderState(column) : null;
 }
 
 function updateInteractiveColumn(event: Event): void {
@@ -233,6 +254,59 @@ function onHeaderDoubleClick(event: MouseEvent): void {
           }"
         >
           <span class="base-grid__header-label">{{ entry.column.label }}</span>
+          <span
+            v-if="resolveGenState(entry.column)"
+            class="base-grid-gen__header-meta"
+            :data-generation-header="entry.column.id"
+          >
+            <template v-if="resolveGenState(entry.column)?.isRunning">
+              <span class="base-grid-gen__header-pill" data-generation-header-progress="true">
+                <LoadingIcon class="base-grid-gen__cell-spinner" aria-hidden="true" />
+                {{
+                  tGen('base.grid.generation.headerProgress', {
+                    done: resolveGenState(entry.column)?.completed ?? 0,
+                    total: resolveGenState(entry.column)?.total ?? 0,
+                  })
+                }}
+              </span>
+              <IconButton
+                size="xs"
+                variant="ghost"
+                :label="tGen('base.grid.generation.headerStopAria', { column: entry.column.label })"
+                data-col-action="gen-stop"
+                :data-generation-header-stop="entry.column.id"
+                @click.stop="emit('stopGeneration', entry.column.id)"
+              >
+                <CloseIcon />
+              </IconButton>
+            </template>
+            <span
+              v-else-if="(resolveGenState(entry.column)?.failedCount ?? 0) > 0"
+              class="base-grid-gen__header-pill base-grid-gen__header-pill--error"
+              :aria-label="
+                tGen('base.grid.generation.headerFailedAria', {
+                  column: entry.column.label,
+                  count: resolveGenState(entry.column)?.failedCount ?? 0,
+                })
+              "
+              data-generation-header-failed="true"
+            >
+              !{{ resolveGenState(entry.column)?.failedCount }}
+            </span>
+            <span
+              v-else-if="(resolveGenState(entry.column)?.staleCount ?? 0) > 0"
+              class="base-grid-gen__header-pill base-grid-gen__header-pill--warn"
+              :aria-label="
+                tGen('base.grid.generation.headerStaleAria', {
+                  column: entry.column.label,
+                  count: resolveGenState(entry.column)?.staleCount ?? 0,
+                })
+              "
+              data-generation-header-stale="true"
+            >
+              {{ resolveGenState(entry.column)?.staleCount }}
+            </span>
+          </span>
           <span
             v-if="shouldShowMenuTrigger(entry.column.id, false)"
             class="base-grid__header-actions"

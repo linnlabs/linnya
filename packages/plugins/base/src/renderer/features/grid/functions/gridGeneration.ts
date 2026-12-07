@@ -1,0 +1,219 @@
+import type {
+  BaseGenerationItem,
+  BaseGenerationProgress,
+  BaseGenerationSettings,
+  BaseWindowRow,
+} from '@plugin/base/shared';
+import type { BaseGridColumn } from '../definitions/gridTypes';
+
+export const GENERATION_DEFAULT_TEXT_SAMPLE = 5;
+export const GENERATION_DEFAULT_IMAGE_SAMPLE = 3;
+export const GENERATION_SINGLE_BATCH_LIMIT = 500;
+export const GENERATION_IMAGE_ASPECT_RATIOS = ['1:1', '16:9', '9:16', '4:3', '3:4'] as const;
+export const GENERATION_IMAGE_COUNTS = [1, 2, 3, 4] as const;
+
+export type GenerationKind = 'text' | 'image';
+export type GenerationRolloutScopeKind = 'empty' | 'selected' | 'all' | 'stale';
+
+export interface GenerationStaleInfo {
+  readonly inputsChanged: boolean;
+  readonly settingsChanged: boolean;
+}
+
+export type GenerationCellState =
+  | { readonly kind: 'queued' }
+  | { readonly kind: 'running' }
+  | {
+      readonly kind: 'failed';
+      readonly reason: string;
+      readonly modelMissingKind: GenerationKind | null;
+    }
+  | {
+      readonly kind: 'stale';
+      readonly inputsChanged: boolean;
+      readonly settingsChanged: boolean;
+    }
+  | { readonly kind: 'manual_override' }
+  | { readonly kind: 'idle' };
+
+export interface GenerationBatchStats {
+  readonly total: number;
+  readonly completed: number;
+  readonly running: number;
+  readonly queued: number;
+  readonly failedRowIds: readonly string[];
+  readonly failedModelMissingKind: GenerationKind | null;
+  readonly firstFailureReason: string | null;
+  readonly skippedCount: number;
+  readonly skippedManualCount: number;
+  readonly isRunning: boolean;
+}
+
+export function defaultSampleLimitForKind(kind: GenerationKind): number {
+  return kind === 'image' ? GENERATION_DEFAULT_IMAGE_SAMPLE : GENERATION_DEFAULT_TEXT_SAMPLE;
+}
+
+export function detectModelMissingKind(reason: string): GenerationKind | null {
+  if (reason === 'image_generation.model_not_configured') return 'image';
+  if (reason === 'text_generation.model_not_configured') return 'text';
+  return null;
+}
+
+export function computeGenerationBatchStats(
+  progress: BaseGenerationProgress
+): GenerationBatchStats {
+  let completed = 0;
+  let running = 0;
+  let queued = 0;
+  let skippedCount = 0;
+  let skippedManualCount = 0;
+  const failedRowIds: string[] = [];
+  let failedModelMissingKind: GenerationKind | null = null;
+  let firstFailureReason: string | null = null;
+
+  for (const item of progress.items) {
+    if (item.state === 'completed') {
+      completed += 1;
+    } else if (item.state === 'running') {
+      running += 1;
+    } else if (item.state === 'queued') {
+      queued += 1;
+    } else if (item.state === 'skipped') {
+      skippedCount += 1;
+      if (item.reason === 'manual_value') skippedManualCount += 1;
+    } else if (item.state === 'failed') {
+      failedRowIds.push(item.id);
+      if (firstFailureReason === null) firstFailureReason = item.reason;
+      const missing = detectModelMissingKind(item.reason);
+      if (missing && !failedModelMissingKind) failedModelMissingKind = missing;
+    }
+  }
+
+  return {
+    total: progress.items.length,
+    completed,
+    running,
+    queued,
+    failedRowIds,
+    failedModelMissingKind,
+    firstFailureReason,
+    skippedCount,
+    skippedManualCount,
+    isRunning: progress.state === 'running',
+  };
+}
+
+/**
+ * 汇总 AI 列单个单元格的四种状态（生成中、失败、已过期、人工改写过）及空态。
+ * 优先级：运行中/排队 > 失败 > 人工改写（批量会跳过） > 已过期（依据/设置已变） > 正常态。
+ */
+export function resolveGenerationCellState(params: {
+  readonly column: BaseGridColumn;
+  readonly row: BaseWindowRow | undefined;
+  readonly batchItem?: BaseGenerationItem;
+  readonly staleInfo?: GenerationStaleInfo;
+}): GenerationCellState {
+  if (!params.column.generation || !params.row) return { kind: 'idle' };
+
+  const item = params.batchItem;
+  if (item?.state === 'running') return { kind: 'running' };
+  if (item?.state === 'queued') return { kind: 'queued' };
+  if (item?.state === 'failed') {
+    return {
+      kind: 'failed',
+      reason: item.reason,
+      modelMissingKind: detectModelMissingKind(item.reason),
+    };
+  }
+  if (item?.state === 'skipped' && item.reason === 'manual_value') {
+    return { kind: 'manual_override' };
+  }
+
+  const source = params.row.sources?.[params.column.id];
+  if (source?.kind === 'user') {
+    return { kind: 'manual_override' };
+  }
+
+  if (params.staleInfo && (params.staleInfo.inputsChanged || params.staleInfo.settingsChanged)) {
+    return {
+      kind: 'stale',
+      inputsChanged: params.staleInfo.inputsChanged,
+      settingsChanged: params.staleInfo.settingsChanged,
+    };
+  }
+
+  return { kind: 'idle' };
+}
+
+export interface GenerationScopeEstimate {
+  readonly count: number;
+  readonly exceedsBatchLimit: boolean;
+}
+
+export function estimateGenerationScopeRows(params: {
+  readonly scopeKind: GenerationRolloutScopeKind;
+  readonly totalViewRows: number;
+  readonly selectedRowCount: number;
+  readonly staleCount: number;
+  readonly estimatedEmptyCount: number;
+}): GenerationScopeEstimate {
+  let count = 0;
+  if (params.scopeKind === 'selected') {
+    count = Math.max(0, params.selectedRowCount);
+  } else if (params.scopeKind === 'stale') {
+    count = Math.max(0, params.staleCount);
+  } else if (params.scopeKind === 'empty') {
+    count = Math.max(0, params.estimatedEmptyCount);
+  } else {
+    count = Math.max(0, params.totalViewRows);
+  }
+  return {
+    count,
+    exceedsBatchLimit: count > GENERATION_SINGLE_BATCH_LIMIT,
+  };
+}
+
+export interface GenerationDraftInput {
+  readonly kind: GenerationKind;
+  readonly inputColumnIds: readonly string[];
+  readonly template: string;
+  readonly aspectRatio: string;
+  readonly imageCount: number;
+  readonly referenceColumnId: string;
+  readonly referenceFieldId: string;
+}
+
+export function buildGenerationSettingsFromDraft(
+  draft: GenerationDraftInput
+): BaseGenerationSettings | null {
+  const template = draft.template.trim();
+  const inputColumnIds = [...new Set(draft.inputColumnIds.filter(Boolean))];
+  if (!template || inputColumnIds.length === 0) return null;
+
+  if (draft.kind === 'text') {
+    return { kind: 'text', template, inputColumnIds };
+  }
+
+  const clampedCount = Math.max(1, Math.min(4, Math.floor(draft.imageCount || 1)));
+  const aspectRatio = draft.aspectRatio.trim() || '1:1';
+  const refCol = draft.referenceColumnId.trim();
+  const refField = draft.referenceFieldId.trim();
+  return {
+    kind: 'image',
+    template,
+    inputColumnIds,
+    count: clampedCount,
+    shape: { kind: 'aspect_ratio', aspectRatio },
+    ...(refCol ? { referenceColumnId: refCol } : {}),
+    ...(refCol && refField ? { referenceFieldId: refField } : {}),
+  };
+}
+
+export function listReferenceEligibleColumns(
+  columns: readonly BaseGridColumn[],
+  excludeColumnId?: string
+): readonly BaseGridColumn[] {
+  return columns.filter(
+    col => col.id !== excludeColumnId && (col.type === 'image' || col.type === 'relation')
+  );
+}

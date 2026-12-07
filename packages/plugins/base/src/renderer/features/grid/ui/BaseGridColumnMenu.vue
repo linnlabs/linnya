@@ -12,9 +12,17 @@ import {
   DeleteIcon,
   EditIcon,
   EyeIcon,
+  ImageIcon,
   OptionsIcon,
+  RefreshIcon,
+  SettingsIcon,
+  TextIcon,
 } from '@linnya/renderer-ui/icons';
 import { computed, nextTick, ref, watch, type CSSProperties } from 'vue';
+import {
+  formatGenerationMessage,
+  type GenerationMessageKey,
+} from '../definitions/generationMessages';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -24,15 +32,30 @@ import {
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import type { GridColumnMenuActionId, GridColumnMenuActionItem } from '../functions/gridColumnMenu';
 import type { GridOpenColumnMenu } from '../orchestration/useGridColumnMenu';
+import type { GenerationHeaderState } from '../orchestration/useGridGeneration';
+
+export type GridColumnGenerationAction =
+  | 'createText'
+  | 'createImage'
+  | 'run'
+  | 'configure'
+  | 'stop'
+  | 'retry';
 
 const props = withDefaults(
   defineProps<{
     openMenu: GridOpenColumnMenu | null;
     columnActions: readonly GridColumnMenuActionItem[];
     hiddenColumns: readonly BaseGridColumn[];
+    canCreateAiColumn?: boolean;
+    hasGenerationPort?: boolean;
+    generationHeaderState?: GenerationHeaderState | null;
     translate?: GridTranslateFn;
   }>(),
   {
+    canCreateAiColumn: false,
+    hasGenerationPort: false,
+    generationHeaderState: null,
     translate: defaultGridMessageTranslate,
   }
 );
@@ -40,11 +63,19 @@ const props = withDefaults(
 const emit = defineEmits<{
   close: [];
   selectColumnAction: [action: GridColumnMenuActionId];
+  selectGenerationAction: [action: GridColumnGenerationAction];
   restoreHiddenColumn: [columnId: string];
 }>();
 
 function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
   return formatGridMessage(props.translate, key, params);
+}
+
+function tGen(
+  key: GenerationMessageKey,
+  params?: Readonly<Record<string, string | number>>
+): string {
+  return formatGenerationMessage(props.translate, key, params);
 }
 
 const panelRef = ref<{ element: HTMLDivElement | null } | null>(null);
@@ -121,6 +152,48 @@ watch(
           role="menu"
           :aria-label="tGrid('base.grid.column.menuAria', { column: openMenu.column.label })"
         >
+          <template v-if="hasGenerationPort && openMenu.column.generation">
+            <NavListItem
+              v-if="generationHeaderState?.isRunning"
+              role="menuitem"
+              data-column-menu-generation="stop"
+              @click="emit('selectGenerationAction', 'stop')"
+            >
+              <template #icon><RefreshIcon /></template>
+              {{ tGen('base.grid.generation.menuStop') }}
+            </NavListItem>
+            <NavListItem
+              v-else-if="(generationHeaderState?.failedCount ?? 0) > 0"
+              role="menuitem"
+              data-column-menu-generation="retry"
+              @click="emit('selectGenerationAction', 'retry')"
+            >
+              <template #icon><RefreshIcon /></template>
+              {{
+                tGen('base.grid.generation.menuRetryFailed', {
+                  count: generationHeaderState?.failedCount ?? 0,
+                })
+              }}
+            </NavListItem>
+            <NavListItem
+              role="menuitem"
+              data-column-menu-generation="run"
+              @click="emit('selectGenerationAction', 'run')"
+            >
+              <template #icon><RefreshIcon /></template>
+              {{ tGen('base.grid.generation.menuRun') }}
+            </NavListItem>
+            <NavListItem
+              role="menuitem"
+              data-column-menu-generation="configure"
+              @click="emit('selectGenerationAction', 'configure')"
+            >
+              <template #icon><SettingsIcon /></template>
+              {{ tGen('base.grid.generation.menuConfigure') }}
+            </NavListItem>
+            <div class="base-grid__column-menu-divider" role="separator" />
+          </template>
+
           <NavListItem
             v-for="item in columnActions"
             :key="item.id"
@@ -138,6 +211,29 @@ watch(
             </template>
             {{ item.label }}
           </NavListItem>
+
+          <template v-if="canCreateAiColumn">
+            <div class="base-grid__column-menu-divider" role="separator" />
+            <div class="base-grid__column-menu-heading">
+              {{ tGen('base.grid.generation.menuSection') }}
+            </div>
+            <NavListItem
+              role="menuitem"
+              data-column-menu-generation="createText"
+              @click="emit('selectGenerationAction', 'createText')"
+            >
+              <template #icon><TextIcon /></template>
+              {{ tGen('base.grid.generation.menuCreateText') }}
+            </NavListItem>
+            <NavListItem
+              role="menuitem"
+              data-column-menu-generation="createImage"
+              @click="emit('selectGenerationAction', 'createImage')"
+            >
+              <template #icon><ImageIcon /></template>
+              {{ tGen('base.grid.generation.menuCreateImage') }}
+            </NavListItem>
+          </template>
         </NavList>
       </template>
 

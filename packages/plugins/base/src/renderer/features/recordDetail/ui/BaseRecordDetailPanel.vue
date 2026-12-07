@@ -205,6 +205,20 @@ function handleBlurOutside(): void {
   });
 }
 
+function handleRegenerateField(columnId: string): void {
+  const gen = props.table.source.generation;
+  const rec = detail.record.value;
+  if (!gen || !rec) return;
+  void gen.submit({
+    containerId: props.table.containerId,
+    columnId,
+    ...(props.table.source.layoutTarget?.viewId
+      ? { viewId: props.table.source.layoutTarget.viewId }
+      : {}),
+    scope: { kind: 'regenerateCell', rowId: rec.rowId },
+  });
+}
+
 watch(
   () => props.rowId,
   (nextId, prevId) => {
@@ -364,6 +378,7 @@ useEscapeLayer({
               @resolve-conflict-use-mine="() => void detail.editController.resolveConflictUseMine()"
               @resolve-conflict-use-latest="detail.editController.resolveConflictUseLatest"
               @blur-outside="handleBlurOutside"
+              @regenerate-field="handleRegenerateField"
             />
           </div>
         </section>

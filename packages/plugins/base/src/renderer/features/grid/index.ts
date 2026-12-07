@@ -4,6 +4,43 @@ export {
   BASE_GRID_ROW_HEIGHTS,
 } from './definitions/gridTypes';
 export {
+  GENERATION_MESSAGES_EN,
+  GENERATION_MESSAGES_ZH,
+  defaultGenerationTranslate,
+  formatGenerationMessage,
+} from './definitions/generationMessages';
+export type { GenerationMessageKey } from './definitions/generationMessages';
+export {
+  GENERATION_DEFAULT_IMAGE_SAMPLE,
+  GENERATION_DEFAULT_TEXT_SAMPLE,
+  GENERATION_IMAGE_ASPECT_RATIOS,
+  GENERATION_IMAGE_COUNTS,
+  GENERATION_SINGLE_BATCH_LIMIT,
+  buildGenerationSettingsFromDraft,
+  computeGenerationBatchStats,
+  defaultSampleLimitForKind,
+  detectModelMissingKind,
+  estimateGenerationScopeRows,
+  listReferenceEligibleColumns,
+  resolveGenerationCellState,
+} from './functions/gridGeneration';
+export type {
+  GenerationBatchStats,
+  GenerationCellState,
+  GenerationDraftInput,
+  GenerationKind,
+  GenerationRolloutScopeKind,
+  GenerationScopeEstimate,
+  GenerationStaleInfo,
+} from './functions/gridGeneration';
+export { useGridGeneration } from './orchestration/useGridGeneration';
+export type {
+  ActiveGenerationBatch,
+  ActiveGenerationDialog,
+  GenerationHeaderState,
+  UseGridGenerationOptions,
+} from './orchestration/useGridGeneration';
+export {
   GRID_MESSAGES_EN,
   GRID_MESSAGES_ZH,
   defaultGridMessageTranslate,

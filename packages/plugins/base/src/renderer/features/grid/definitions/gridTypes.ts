@@ -1,6 +1,7 @@
 import type {
   BaseColumnOption,
   BaseColumnTypeId,
+  BaseGenerationSettings,
   BaseRowWindowSource,
   BaseSort,
   BaseView,
@@ -45,6 +46,10 @@ export interface BaseGridColumn {
   readonly targetTagId?: string;
   readonly targetTableId?: string;
   readonly options?: readonly BaseColumnOption[];
+  readonly generation?: {
+    readonly revision: number;
+    readonly settings: BaseGenerationSettings;
+  };
 }
 
 export interface BaseGridTableSource {
@@ -76,6 +81,10 @@ export interface BaseGridTableSource {
     readonly containerId: string;
     readonly query: string;
   }) => Promise<readonly BaseGridImageAssetCandidate[]>;
+  readonly generationAvailability?: {
+    readonly textModelUnavailableReason?: string | null;
+    readonly imageModelUnavailableReason?: string | null;
+  };
   readonly openExternalUrl?: (url: string) => void;
 }
 

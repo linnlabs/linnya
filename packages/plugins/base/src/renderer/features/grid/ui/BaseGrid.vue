@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { BaseView, BaseWindowRow } from '@plugin/base/shared';
 import { IconButton, useHoverTooltipService } from '@linnya/renderer-ui';
-import { AddIcon, DeleteIcon, FullscreenIcon } from '@linnya/renderer-ui/icons';
+import { AddIcon, DeleteIcon } from '@linnya/renderer-ui/icons';
 import { computed } from 'vue';
 import { defaultGridText } from '../../localization/messages';
 import type { GridCellEditorRegistration, GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
@@ -23,14 +23,18 @@ import {
 } from '../functions/cellEditors';
 import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
 import { formatInvalidReferenceNotices } from '../functions/gridColumnMenu';
+import type { GenerationCellState, GenerationKind } from '../functions/gridGeneration';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
 import { resolveGridStatusBanner } from '../functions/gridStatusBanner';
 import { checkManualRowReorderAllowed } from '../functions/gridStructureOps';
+import { useGridGeneration } from '../orchestration/useGridGeneration';
 import { useGridHoverState } from '../orchestration/useGridHoverState';
 import { useGridRuntime } from '../orchestration/useGridRuntime';
 import BaseGridCellDisplay from './BaseGridCellDisplay.vue';
 import BaseGridCellEditor from './BaseGridCellEditor.vue';
 import BaseGridCellSourceBadge from './BaseGridCellSourceBadge.vue';
+import BaseGridFrozenLeftCell from './BaseGridFrozenLeftCell.vue';
+import BaseGridGenerationCellBadge from './BaseGridGenerationCellBadge.vue';
 import BaseGridGroupRow from './BaseGridGroupRow.vue';
 import BaseGridHeader from './BaseGridHeader.vue';
 import BaseGridOverlays from './BaseGridOverlays.vue';
@@ -38,6 +42,7 @@ import BaseGridStatusBanners from './BaseGridStatusBanners.vue';
 
 const emit = defineEmits<{
   openRowDetail: [rowId: string];
+  openModelSettings: [kind: GenerationKind];
 }>();
 
 const props = withDefaults(
@@ -177,6 +182,7 @@ const rowReorderCheck = computed(() => checkManualRowReorderAllowed(sorts.value,
 useHoverTooltipService();
 
 const {
+  hoveredCell,
   onBodyMouseMove,
   onBodyMouseLeave,
   getHoveredCellSource,
@@ -189,6 +195,54 @@ const {
   isRowEditing,
   isInlineEditingCell,
 });
+
+const allColumns = computed(() => [...resolvedColumns.value, ...hiddenColumns.value]);
+const selectedRowIds = computed<readonly string[]>(() => {
+  const bounds = selectionBounds.value;
+  if (!bounds) return [];
+  const ids: string[] = [];
+  for (const item of renderedRows.value) {
+    if (item.kind !== 'data' || !item.record) continue;
+    if (item.slot.index >= bounds.startRow && item.slot.index <= bounds.endRow) {
+      ids.push(item.record.rowId);
+    }
+  }
+  return ids;
+});
+
+const generation = useGridGeneration({
+  table: computed(() => props.table),
+  allColumns,
+  totalRowCount: rowCount,
+  selectedRowIds,
+  translate: computed(() => props.translate),
+});
+
+function isCellHoveredOrActive(rowIndex: number, columnId: string): boolean {
+  const h = hoveredCell.value;
+  if (h && h.rowIndex === rowIndex && h.columnId === columnId) return true;
+  const active = selectionState.value.active;
+  return Boolean(active && active.rowIndex === rowIndex && active.columnId === columnId);
+}
+
+function getVisibleGenerationBadge(
+  rowIndex: number,
+  column: BaseGridColumn,
+  record: BaseWindowRow | undefined
+): GenerationCellState | null {
+  if (!column.generation || !record || isInlineEditingCell(record.rowId, column.id)) return null;
+  const state = generation.getCellState(column, record);
+  if (state.kind !== 'idle') return state;
+  if (generation.hasGenerationPort.value && isCellHoveredOrActive(rowIndex, column.id)) {
+    return state;
+  }
+  return null;
+}
+
+function openGenerationRolloutById(columnId: string): void {
+  const col = allColumns.value.find(c => c.id === columnId);
+  if (col) generation.openRunDialog(col);
+}
 
 const statusBanner = computed(() =>
   resolveGridStatusBanner({
@@ -287,7 +341,13 @@ function handleOpenRowDetail(rowIndex: number, rowId: string): void {
   emit('openRowDetail', rowId);
 }
 
-defineExpose(exposed);
+defineExpose({
+  ...exposed,
+  openGenerationCreateDialog: generation.openCreateDialog,
+  openGenerationRunDialog: generation.openRunDialog,
+  getGenerationBannerBatch: () => generation.activeBannerBatch.value,
+  regenerateCell: generation.regenerateCell,
+});
 </script>
 
 <template>
@@ -301,6 +361,13 @@ defineExpose(exposed);
     <BaseGridStatusBanners
       :invalid-reference-notices="invalidReferenceNotices"
       :status-banner="statusBanner"
+      :generation-batch="generation.activeBannerBatch.value"
+      :translate="translate"
+      @stop-generation="generation.stopBatch"
+      @retry-generation-failed="generation.retryFailed"
+      @open-generation-rollout="openGenerationRolloutById"
+      @open-model-settings="emit('openModelSettings', $event)"
+      @dismiss-generation="generation.dismissBatch"
     />
     <div v-if="resolvedColumns.length === 0" class="base-grid__empty">
       <p>{{ emptyText ?? translate('base.document.empty') }}</p>
@@ -335,6 +402,8 @@ defineExpose(exposed);
         :can-reorder-columns="canReorderColumns"
         :can-hide-columns="canHideColumns"
         :has-column-operations="columnMenu.hasColumnOperations.value"
+        :has-generation-port="generation.hasGenerationPort.value"
+        :get-generation-header-state="generation.getColumnHeaderState"
         :hidden-column-count="hiddenColumns.length"
         :can-restore-hidden-columns="canRestoreHiddenColumns"
         :active-menu-column-id="activeMenuColumnId"
@@ -345,6 +414,7 @@ defineExpose(exposed);
         @reorder-start="structureOps.onColumnHeaderDragStart"
         @open-column-menu="columnMenu.openColumnMenu"
         @open-hidden-menu="columnMenu.openHiddenColumnsMenu"
+        @stop-generation="generation.stopBatch"
       />
 
       <div
@@ -390,134 +460,43 @@ defineExpose(exposed);
               transform: `translateY(${item.slot.physicalTop}px)`,
             }"
           >
-          <div
+          <BaseGridFrozenLeftCell
             v-if="columnSplit.frozenLeftColumn && frozenLeftRegistration"
-            class="base-grid__cell base-grid__cell--frozen-left"
-            :class="{
-              'base-grid__cell--numeric': frozenLeftRegistration.numeric,
-              'base-grid__cell--pending': !item.record,
-              'base-grid__cell--editing': isInlineEditingCell(
-                item.record?.rowId,
-                columnSplit.frozenLeftColumn.id
-              ),
-              'base-grid__cell--with-row-drag': hasRowReorderPort,
-            }"
-            role="gridcell"
-            aria-colindex="1"
-            :tabindex="isGridCellActive(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id) ? 0 : -1"
-            :aria-selected="isGridCellSelected(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id, 0) ? 'true' : 'false'"
-            :aria-readonly="!frozenLeftRegistration.editable || columnSplit.frozenLeftColumn.readonly ? 'true' : undefined"
-            :data-row-index="item.slot.index"
-            :data-row-id="item.record?.rowId"
-            :data-column-id="columnSplit.frozenLeftColumn.id"
-            :data-active="isGridCellActive(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id) ? 'true' : undefined"
-            :data-selected="isGridCellSelected(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id, 0) ? 'true' : undefined"
-            :data-fill-preview="isCellInFillPreview(item.slot.index, 0) ? 'true' : undefined"
-            :data-issue="getCellIssue(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id) ? 'true' : undefined"
-            :title="getCellIssue(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id)?.message ?? undefined"
-            :style="{ width: `${columnSplit.frozenLeftWidth}px` }"
-          >
-            <span
-              v-if="shouldShowRowDragHandle(item.slot.index, item.record?.rowId)"
-              class="base-grid__row-drag-handle"
-              data-row-drag-handle="true"
-              :data-row-index="item.slot.index"
-              :data-disabled="!rowReorderCheck.allowed ? 'true' : undefined"
-              :aria-disabled="!rowReorderCheck.allowed ? 'true' : undefined"
-              :title="rowReorderCheck.reason ?? tGrid('base.grid.row.dragHandleTitle')"
-            />
-            <BaseGridCellEditor
-              v-if="
-                editController.session.value &&
-                isInlineEditingCell(item.record?.rowId, columnSplit.frozenLeftColumn.id)
-              "
-              :draft="editController.session.value.draft"
-              :input-mode="frozenLeftRegistration.inputMode"
-              :align="frozenLeftRegistration.align"
-              :error-message="activeEditErrorMessage"
-              :conflict="editController.session.value.conflict"
-              :submitting="editController.session.value.submitting"
-              :field-label="columnSplit.frozenLeftColumn.label"
-              :translate="translate"
-              :multiline="
-                shouldUseMultilineEditor({
-                  registration: frozenLeftRegistration,
-                  columnMultiline: columnSplit.frozenLeftColumn.multiline,
-                  rowHeight: props.rowHeight,
-                  draft: editController.session.value.draft,
-                })
-              "
-              :row-height="props.rowHeight"
-              :max-editor-height="maxEditorHeight"
-              :open-upward="isEditorUpward(item.slot.physicalTop)"
-              @update:draft="editController.setDraft"
-              @commit="handleEditorCommit"
-              @cancel="handleEditorCancel"
-              @resolve-conflict-use-mine="handleConflictUseMine"
-              @resolve-conflict-use-latest="handleConflictUseLatest"
-              @blur-outside="handleEditorBlurOutside"
-            />
-            <BaseGridCellDisplay
-              v-else-if="item.record && isRichCellDisplay(frozenLeftRegistration)"
-              :column="columnSplit.frozenLeftColumn"
-              :registration="frozenLeftRegistration"
-              :value="item.record.cells[columnSplit.frozenLeftColumn.id]"
-              :presentation-text="item.record.presentation?.[columnSplit.frozenLeftColumn.id]?.text"
-              :readonly="Boolean(columnSplit.frozenLeftColumn.readonly)"
-              :resolve-asset-url="props.table.resolveAssetUrl"
-              :open-external-url="props.table.openExternalUrl"
-              :translate="translate"
-            />
-            <span
-              v-else-if="props.rowHeight > 36 && !frozenLeftRegistration.numeric"
-              class="base-grid__cell-clamp"
-            >{{ formatPlainCell(item.record, columnSplit.frozenLeftColumn, frozenLeftRegistration, '…') }}</span>
-            <template v-else>{{
-              formatPlainCell(item.record, columnSplit.frozenLeftColumn, frozenLeftRegistration, '…')
-            }}</template>
-            <BaseGridCellSourceBadge
-              v-if="
-                getHoveredCellSource(
-                  item.slot.index,
-                  item.record,
-                  columnSplit.frozenLeftColumn.id
-                )
-              "
-              :source="
-                getHoveredCellSource(
-                  item.slot.index,
-                  item.record,
-                  columnSplit.frozenLeftColumn.id
-                )
-              "
-              :with-expand="shouldShowRowExpandButton(item.slot.index, item.record?.rowId)"
-              :translate="translate"
-            />
-            <span
-              v-if="shouldShowRowExpandButton(item.slot.index, item.record?.rowId) && item.record"
-              class="base-grid__row-expand"
-              @mousedown.stop
-              @dblclick.stop
-            >
-              <IconButton
-                size="xs"
-                variant="ghost"
-                :label="tGrid('base.grid.row.expandDetailAria')"
-                data-row-action="expand-detail"
-                :data-row-id="item.record.rowId"
-                @click.stop="handleOpenRowDetail(item.slot.index, item.record.rowId)"
-              >
-                <FullscreenIcon />
-              </IconButton>
-            </span>
-            <div
-              v-if="isFillHandleCell(item.slot.index, 0)"
-              class="base-grid__fill-handle"
-              data-fill-handle="true"
-              role="presentation"
-              @mousedown.stop.prevent="onFillHandleMouseDown"
-            />
-          </div>
+            :row-index="item.slot.index"
+            :record="item.record"
+            :column="columnSplit.frozenLeftColumn"
+            :registration="frozenLeftRegistration"
+            :width="columnSplit.frozenLeftWidth"
+            :row-height="props.rowHeight"
+            :max-editor-height="maxEditorHeight"
+            :open-upward="isEditorUpward(item.slot.physicalTop)"
+            :table="props.table"
+            :edit-session="editController.session.value"
+            :is-editing="isInlineEditingCell(item.record?.rowId, columnSplit.frozenLeftColumn.id)"
+            :active-edit-error-message="activeEditErrorMessage"
+            :has-row-reorder-port="hasRowReorderPort"
+            :row-reorder-allowed="rowReorderCheck.allowed"
+            :row-reorder-reason="rowReorderCheck.reason"
+            :show-drag-handle="shouldShowRowDragHandle(item.slot.index, item.record?.rowId)"
+            :show-expand-button="shouldShowRowExpandButton(item.slot.index, item.record?.rowId)"
+            :hovered-source="getHoveredCellSource(item.slot.index, item.record, columnSplit.frozenLeftColumn.id)"
+            :is-active="isGridCellActive(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id)"
+            :is-selected="isGridCellSelected(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id, 0)"
+            :is-fill-preview="isCellInFillPreview(item.slot.index, 0)"
+            :show-fill-handle="isFillHandleCell(item.slot.index, 0)"
+            :issue-message="getCellIssue(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id)?.message ?? null"
+            :plain-text="formatPlainCell(item.record, columnSplit.frozenLeftColumn, frozenLeftRegistration, '…')"
+            :is-rich-display="isRichCellDisplay(frozenLeftRegistration)"
+            :translate="translate"
+            @update:draft="editController.setDraft"
+            @commit="handleEditorCommit"
+            @cancel="handleEditorCancel"
+            @resolve-conflict-use-mine="handleConflictUseMine"
+            @resolve-conflict-use-latest="handleConflictUseLatest"
+            @blur-outside="handleEditorBlurOutside"
+            @open-row-detail="handleOpenRowDetail"
+            @fill-handle-mouse-down="onFillHandleMouseDown"
+          />
 
           <div
             class="base-grid__scroll-track"
@@ -602,8 +581,18 @@ defineExpose(exposed);
               <template v-else>{{
                 formatPlainCell(item.record, entry.column, entry.registration, '')
               }}</template>
+              <BaseGridGenerationCellBadge
+                v-if="getVisibleGenerationBadge(item.slot.index, entry.column, item.record) && item.record"
+                :state="getVisibleGenerationBadge(item.slot.index, entry.column, item.record)!"
+                :can-regenerate="generation.hasGenerationPort.value"
+                :show-hover-action="isCellHoveredOrActive(item.slot.index, entry.column.id)"
+                :translate="translate"
+                @retry="generation.retryFailed(entry.column.id, [item.record.rowId])"
+                @regenerate="generation.regenerateCell(entry.column.id, item.record.rowId)"
+                @open-model-settings="emit('openModelSettings', $event)"
+              />
               <BaseGridCellSourceBadge
-                v-if="getHoveredCellSource(item.slot.index, item.record, entry.column.id)"
+                v-else-if="getHoveredCellSource(item.slot.index, item.record, entry.column.id)"
                 :source="getHoveredCellSource(item.slot.index, item.record, entry.column.id)"
                 :translate="translate"
               />
@@ -663,9 +652,13 @@ defineExpose(exposed);
       :scroll-left="scrollLeft"
       :visible-first-row="rowWindow.visibleFirst"
       :visible-last-row="rowWindow.visibleLast"
+      :all-columns="allColumns"
       :hidden-columns="hiddenColumns"
+      :total-row-count="rowCount"
+      :selected-row-ids="selectedRowIds"
       :edit-controller="editController"
       :column-menu="columnMenu"
+      :generation="generation"
       :translate="translate"
       :on-commit-edit="handleEditorCommit"
       :on-commit-direct-value="commitDirectValueAndMove"
@@ -673,6 +666,7 @@ defineExpose(exposed);
       :on-conflict-use-mine="handleConflictUseMine"
       :on-conflict-use-latest="handleConflictUseLatest"
       :on-locate-edited-cell="locateEditedCell"
+      @open-model-settings="emit('openModelSettings', $event)"
     />
   </section>
 </template>
