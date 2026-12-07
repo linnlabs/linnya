@@ -25,7 +25,7 @@ async function mount(edit = false) {
   const saved: ProjectFormValues[] = [];
   const container = document.createElement('div'); document.body.append(container);
   app = createApp({ render: () => h(CreateProjectModal, { show: true, isEditMode: edit,
-    initialData: edit ? { id: 'project', name: 'Existing' } : null,
+    initialData: edit ? { id: 'project', name: 'Existing' } : null, templates: [],
     onConfirm: (value: ProjectFormValues) => saved.push(value),
   }) });
   app.use(createPinia()); app.mount(container);

@@ -11,8 +11,15 @@ import { getWorkspaceOperationFailure } from '@/domains/workspace/definitions/wo
 import type { NotificationStore } from '@/app/notification';
 import type { useWorkspaceProjectsStore } from '../../../store/WorkspaceProjectsStore';
 import type { Project } from '../../../definitions/project';
+import type { WorkspaceMessageKey } from '../../../definitions/workspaceMessages';
 import type { ProjectEditData, ProjectFormValues, ProjectOperationsOptions } from '../definitions/projectOperations';
 import { refreshProjectCatalog, updateProjectCatalog } from '../../../features/project-catalog';
+import {
+  loadProjectTemplates,
+  projectTemplateInitializationNotice,
+  type ProjectTemplateEntry,
+  type ProjectTemplateRef,
+} from '../../../features/project-templates';
 
 export function useProjectOperations(
   workspaceStore: ReturnType<typeof useWorkspaceProjectsStore>,
@@ -24,6 +31,7 @@ export function useProjectOperations(
   const showCreateProjectDialog = ref(false);
   const isEditMode = ref(false);
   const editProjectData = ref<ProjectEditData | null>(null);
+  const projectTemplates = ref<readonly ProjectTemplateEntry[]>([]);
 
   /**
    * 创建项目后立即保存关联草稿，进入项目对话/AI 规划时就能读到关联关系。
@@ -43,9 +51,11 @@ export function useProjectOperations(
   /**
    * 打开创建项目对话框
    */
-  const promptAndCreateProject = () => {
+  const promptAndCreateProject = async () => {
     isEditMode.value = false;
     editProjectData.value = null;
+    // 先读到模板再打开：模板行出现与否决定弹窗高度，打开后再插入会让弹窗跳一下。
+    projectTemplates.value = await loadProjectTemplates();
     showCreateProjectDialog.value = true;
   };
 
@@ -80,8 +90,9 @@ export function useProjectOperations(
    */
   const createProjectRecord = async (
     name: string,
-    description: string
-  ): Promise<{ projectId: string; projectName: string } | null> => {
+    description: string,
+    template: ProjectTemplateRef | undefined,
+  ): Promise<{ projectId: string; projectName: string; templateNotice: WorkspaceMessageKey | null } | null> => {
     // 在调用后端之前，先在前端做一次项目名唯一性校验，避免触发数据库 UNIQUE 约束错误
     const projectName = name.trim();
     if (workspaceStore.projects.some(project => project.name === projectName)) {
@@ -89,8 +100,14 @@ export function useProjectOperations(
       return null;
     }
     try {
-      const result = await projectGateway.create({ name: projectName, description: description || undefined });
-      if (result.success) return { projectId: result.data.projectId, projectName };
+      const result = await projectGateway.create({ name: projectName, description: description || undefined, template });
+      if (result.success) {
+        const { projectId, initialization } = result.data;
+        // 项目已经建成；模板没建好由调用方换成警告提示，不改变“已创建”的结果。
+        const templateNotice = projectTemplateInitializationNotice(initialization);
+        if (templateNotice) console.error('[useProjectOperations] 项目模板没有初始化完成:', template, initialization);
+        return { projectId, projectName, templateNotice };
+      }
       notificationStore.show(
         resolveWorkspaceOperationFailure(result, workspaceMessage, 'workspace.project.operation.createFailed'),
         'error'
@@ -105,11 +122,15 @@ export function useProjectOperations(
   /**
    * 处理项目创建
    */
-  const handleCreateProject = async ({ name, description, kbIds }: ProjectFormValues) => {
-    const created = await createProjectRecord(name, description);
+  const handleCreateProject = async ({ name, description, kbIds, template }: ProjectFormValues) => {
+    const created = await createProjectRecord(name, description, template);
     if (!created) return;
-    const { projectId, projectName } = created;
-    notificationStore.show(workspaceMessage('workspace.project.operation.created', { projectName }), 'success');
+    const { projectId, projectName, templateNotice } = created;
+    if (templateNotice) {
+      notificationStore.show(workspaceMessage(templateNotice, { projectName }), 'warning');
+    } else {
+      notificationStore.show(workspaceMessage('workspace.project.operation.created', { projectName }), 'success');
+    }
     closeProjectDialog();
 
     // 先写入“创建弹窗里选择的关联知识库”，保证后续进入项目时能立刻读到；失败由它自己提示。
@@ -212,12 +233,13 @@ export function useProjectOperations(
    * 2. 切换到项目上下文
    * 3. 在统一项目对话中开启项目初始化 Agent
    */
-  const handleAiCreateProject = async ({ name, description, kbIds }: ProjectFormValues) => {
-    // 1. 立即创建真实项目
-    const created = await createProjectRecord(name, description);
+  const handleAiCreateProject = async ({ name, description, kbIds, template }: ProjectFormValues) => {
+    // 1. 立即创建真实项目；选了模板时同样先建好模板内容，AI 规划在其基础上继续。
+    const created = await createProjectRecord(name, description, template);
     if (!created) return;
-    const { projectId, projectName } = created;
+    const { projectId, projectName, templateNotice } = created;
     closeProjectDialog();
+    if (templateNotice) notificationStore.show(workspaceMessage(templateNotice, { projectName }), 'warning');
 
     // 先写入“关联知识库”，再进入项目/创建对话，确保后续上下文读取到最新关联
     await applyProjectKnowledgeBaseLinks(projectId, kbIds);
@@ -274,6 +296,7 @@ export function useProjectOperations(
   return {
     showCreateProjectDialog,
     isEditMode,
+    projectTemplates,
     editProjectData,
     promptAndCreateProject,
     promptEditProject,
