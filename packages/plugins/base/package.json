@@ -34,6 +34,7 @@
   },
   "scripts": {
     "dev": "vite --config dev/renderer/vite.config.mts",
+    "dev:grid": "pnpm run dev",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
     "test": "vitest run --config vitest.config.ts",
     "build:backend": "tsup --config tsup.plugin.config.ts",
