@@ -29,6 +29,8 @@ export interface BaseView {
   readonly id: string;
   readonly name: string;
   readonly type: 'grid' | 'kanban' | 'gallery';
+  /** 省略时取第一个图片列，null 表示用户明确关闭封面。 */
+  readonly coverColumnId?: string | null;
   readonly visibleColumns: readonly { readonly columnId: string; readonly width?: number }[];
   readonly filter: BaseFilter | BaseLegacyFilter;
   readonly order: BaseViewOrder;
