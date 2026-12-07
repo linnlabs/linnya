@@ -33,12 +33,14 @@ describe('useGridStructureOps', () => {
         readonly visibleColumns: BaseView['visibleColumns'];
       }>,
       addedRows: [] as Array<{ readonly containerId: string; readonly afterRowId: string | null }>,
-      deletedRows: [] as Array<{ readonly rowId: string; readonly expectedVersion: number }>,
-      movedRows: [] as Array<{
-        readonly rowId: string;
-        readonly expectedVersion: number;
+      deletedRowBatches: [] as Array<readonly { readonly rowId: string; readonly expectedVersion: number }[]>,
+      restoredRows: [] as Array<{ readonly rowId: string; readonly expectedVersion: number }>,
+      movedRowBatches: [] as Array<{
+        readonly rows: readonly { readonly rowId: string; readonly expectedVersion: number }[];
         readonly afterRowId: string | null;
       }>,
+      singleDeleteCalls: 0,
+      singleMoveCalls: 0,
       refreshed: 0,
       focusedIds: [] as string[],
     };
@@ -57,16 +59,30 @@ describe('useGridStructureOps', () => {
         calls.addedRows.push({ containerId: req.containerId, afterRowId: req.afterRowId });
         return { ok: true, result: { rowId: 'r_new_1', version: 1 } };
       },
+      async deleteRows(req) {
+        calls.deletedRowBatches.push(req.rows);
+        return {
+          ok: true,
+          result: req.rows.map(r => ({ rowId: r.rowId, version: r.expectedVersion + 1 })),
+        };
+      },
       async deleteRow(req) {
-        calls.deletedRows.push({ rowId: req.rowId, expectedVersion: req.expectedVersion });
+        calls.singleDeleteCalls += 1;
         return { ok: true, result: { rowId: req.rowId, version: req.expectedVersion + 1 } };
       },
+      async restoreRow(req) {
+        calls.restoredRows.push({ rowId: req.rowId, expectedVersion: req.expectedVersion });
+        return { ok: true, result: { rowId: req.rowId, version: req.expectedVersion + 1 } };
+      },
+      async moveRows(req) {
+        calls.movedRowBatches.push({ rows: req.rows, afterRowId: req.afterRowId });
+        return {
+          ok: true,
+          result: req.rows.map(r => ({ rowId: r.rowId, version: r.expectedVersion + 1 })),
+        };
+      },
       async moveRow(req) {
-        calls.movedRows.push({
-          rowId: req.rowId,
-          expectedVersion: req.expectedVersion,
-          afterRowId: req.afterRowId,
-        });
+        calls.singleMoveCalls += 1;
         return { ok: true, result: { rowId: req.rowId, version: req.expectedVersion + 1 } };
       },
       async writeCells() {
@@ -181,31 +197,141 @@ describe('useGridStructureOps', () => {
     h.stop();
   });
 
-  it('adds, deletes, and manually reorders rows via source.operations and blocks dragging when sorted', async () => {
+  it('adds, atomically deletes/restores, and atomically reorders multi-row selections while blocking drag when sorted', async () => {
     const h = createHarness();
 
     expect(await h.ops.insertRowBelowActive()).toBe('r_new_1');
     expect(h.calls.addedRows[0]).toEqual({ containerId: 'sample', afterRowId: 'r1' });
     expect(h.calls.focusedIds).toEqual(['r_new_1']);
 
+    // 多行删除只发一次原子 deleteRows，绝不前端循环调用 deleteRow，且留下可恢复批次。
     expect(await h.ops.deleteSelectedRows()).toBe(2);
-    expect(h.calls.deletedRows).toEqual([
-      { rowId: 'r0', expectedVersion: 1 },
-      { rowId: 'r1', expectedVersion: 2 },
+    expect(h.calls.singleDeleteCalls).toBe(0);
+    expect(h.calls.deletedRowBatches).toEqual([
+      [
+        { rowId: 'r0', expectedVersion: 1 },
+        { rowId: 'r1', expectedVersion: 2 },
+      ],
     ]);
+    expect(h.ops.pendingRowRestore.value).toEqual({
+      rows: [
+        { rowId: 'r0', version: 2 },
+        { rowId: 'r1', version: 3 },
+      ],
+    });
 
-    // 未排序时按次序把选中的 [r0, r1] 移到 r2 之后（首尾相接保持顺序）
+    // 点击恢复用删后最新版本号逐行调用 restoreRow 并定位回首条恢复行。
+    expect(await h.ops.restoreLastDeletedRows()).toBe(2);
+    expect(h.calls.restoredRows).toEqual([
+      { rowId: 'r0', expectedVersion: 2 },
+      { rowId: 'r1', expectedVersion: 3 },
+    ]);
+    expect(h.ops.pendingRowRestore.value).toBeNull();
+    expect(h.calls.focusedIds).toEqual(['r_new_1', 'r0']);
+
+    // 未排序时只发一次原子 moveRows 把 [r0, r1] 移到 r2 之后，绝不前端循环调用 moveRow。
     expect(await h.ops.reorderRowsByIndices(0, 2, 'after')).toBe(true);
-    expect(h.calls.movedRows).toEqual([
-      { rowId: 'r0', expectedVersion: 1, afterRowId: 'r2' },
-      { rowId: 'r1', expectedVersion: 2, afterRowId: 'r0' },
+    expect(h.calls.singleMoveCalls).toBe(0);
+    expect(h.calls.movedRowBatches).toEqual([
+      {
+        rows: [
+          { rowId: 'r0', expectedVersion: 1 },
+          { rowId: 'r1', expectedVersion: 2 },
+        ],
+        afterRowId: 'r2',
+      },
     ]);
 
-    // 启用排序后禁止拖动，并写明原因，不调用 moveRow
+    // 启用排序后禁止拖动，并写明原因，不调用 moveRows
     h.sortsRef.value = [{ columnId: 'c1', direction: 'asc' }];
     expect(await h.ops.reorderRowsByIndices(0, 2, 'after')).toBe(false);
     expect(h.ops.noticeMessage.value).toContain('排序');
-    expect(h.calls.movedRows).toHaveLength(2);
+    expect(h.calls.movedRowBatches).toHaveLength(1);
     h.stop();
+  });
+
+  it('rejects multi-row delete and reorder instead of looping when atomic batch ports are absent', async () => {
+    let singleDeleteCalled = 0;
+    let singleMoveCalled = 0;
+    const rows: BaseWindowRow[] = [
+      { rowId: 'r0', version: 1, cells: { c0: 'A' } },
+      { rowId: 'r1', version: 1, cells: { c0: 'B' } },
+      { rowId: 'r2', version: 1, cells: { c0: 'C' } },
+    ];
+    const source: BaseRowWindowSource = {
+      operations: {
+        addRow: async () => ({ ok: false, code: 'unsupported', message: 'unused' }),
+        deleteRow: async () => {
+          singleDeleteCalled += 1;
+          return { ok: true, result: { rowId: 'r0', version: 2 } };
+        },
+        moveRow: async () => {
+          singleMoveCalled += 1;
+          return { ok: true, result: { rowId: 'r0', version: 2 } };
+        },
+        writeCells: async () => ({ ok: true, result: [] }),
+        saveViewColumns: async () => ({ ok: true, result: { viewId: 'v1', revision: 2 } }),
+      },
+      async readWindow() {
+        return { start: 0, rows, nextCursor: null };
+      },
+      async count() {
+        return rows.length;
+      },
+      async locate() {
+        return 0;
+      },
+      subscribe() {
+        return () => {};
+      },
+      async writeCell() {
+        return { ok: false, code: 'invalid_value', message: 'unused' };
+      },
+    };
+    const scope = effectScope();
+    const ops = scope.run(() =>
+      useGridStructureOps({
+        source: ref(source),
+        containerId: ref('sample'),
+        filter: ref(undefined),
+        sorts: ref([]),
+        rowCount: ref(3),
+        resolvedColumns: computed(() => columns),
+        allColumnIds: computed(() => columns.map(c => c.id)),
+        editorRegistry: ref(DEFAULT_GRID_CELL_EDITOR_REGISTRY),
+        selectionBounds: computed(() => ({
+          startRow: 0,
+          endRow: 1,
+          startCol: 0,
+          endCol: 0,
+          rowCount: 2,
+          colCount: 1,
+          anchorRowId: 'r0',
+          anchorColumnId: 'c0',
+          focusRowId: 'r1',
+          focusColumnId: 'c0',
+        })),
+        activeCell: computed(() => ({
+          rowId: 'r0',
+          columnId: 'c0',
+          rowIndex: 0,
+          columnIndex: 0,
+        })),
+        getCachedRow: idx => rows[idx],
+        getLoadedRowRange: () => ({ first: 0, last: 2 }),
+        refreshWindow: () => {},
+        focusRowById: async () => {},
+      })
+    );
+    if (!ops) throw new Error('expected ops');
+
+    expect(await ops.deleteSelectedRows()).toBe(0);
+    expect(singleDeleteCalled).toBe(0);
+    expect(ops.noticeMessage.value).toContain('原子批量删除');
+
+    expect(await ops.reorderRowsByIndices(0, 2, 'after')).toBe(false);
+    expect(singleMoveCalled).toBe(0);
+    expect(ops.noticeMessage.value).toContain('原子批量拖动');
+    scope.stop();
   });
 });

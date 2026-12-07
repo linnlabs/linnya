@@ -211,6 +211,9 @@ const statusBanner = computed(() =>
     pendingColumnUndo: columnMenu.pendingUndo.value,
     undoLastColumnChange: () => void columnMenu.undoLastColumnChange(),
     clearPendingColumnUndo: columnMenu.clearPendingUndo,
+    pendingRowRestore: structureOps.pendingRowRestore.value,
+    restoreLastDeletedRows: () => void structureOps.restoreLastDeletedRows(),
+    clearPendingRowRestore: structureOps.clearPendingRowRestore,
   })
 );
 

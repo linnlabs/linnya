@@ -6,6 +6,7 @@ import {
 import type { GridColumnMenuNotice, GridColumnPendingUndo } from '../orchestration/useGridColumnMenu';
 import type { GridCopyState } from '../orchestration/useGridCopyController';
 import type { GridPasteAndFillState } from '../orchestration/useGridPasteAndFill';
+import type { GridPendingRowRestore } from '../orchestration/useGridStructureOps';
 import type { GridStatusBannerModel } from '../ui/BaseGridStatusBanners.vue';
 
 export interface GridStatusBannerInput {
@@ -24,6 +25,9 @@ export interface GridStatusBannerInput {
   readonly pendingColumnUndo: GridColumnPendingUndo | null;
   readonly undoLastColumnChange: () => void;
   readonly clearPendingColumnUndo: () => void;
+  readonly pendingRowRestore?: GridPendingRowRestore | null;
+  readonly restoreLastDeletedRows?: () => void;
+  readonly clearPendingRowRestore?: () => void;
 }
 
 /**
@@ -92,6 +96,18 @@ export function resolveGridStatusBanner(input: GridStatusBannerInput): GridStatu
       onAction: input.undoLastColumnChange,
       secondaryLabel: formatGridMessage(translate, 'base.grid.action.close'),
       onSecondaryAction: input.clearPendingColumnUndo,
+    };
+  }
+  if (input.pendingRowRestore && input.pendingRowRestore.rows.length > 0 && input.restoreLastDeletedRows) {
+    return {
+      isError: false,
+      text: formatGridMessage(translate, 'base.grid.row.restorePrompt', {
+        count: input.pendingRowRestore.rows.length,
+      }),
+      actionLabel: formatGridMessage(translate, 'base.grid.row.restoreAction'),
+      onAction: input.restoreLastDeletedRows,
+      secondaryLabel: formatGridMessage(translate, 'base.grid.action.close'),
+      onSecondaryAction: input.clearPendingRowRestore,
     };
   }
   return null;

@@ -3,7 +3,6 @@ import type {
   BaseRowWindowSource,
   BaseSort,
   BaseView,
-  BaseViewLayoutTarget,
   BaseWindowRow,
 } from '@plugin/base/shared';
 import { onBeforeUnmount, shallowRef, watch, type ComputedRef, type Ref } from 'vue';
@@ -15,36 +14,31 @@ import {
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
-import { resolveCellEditorRegistration } from '../functions/cellEditors';
 import type { GridCellAddress, GridNormalizedBounds } from '../functions/gridSelection';
 import {
   DEFAULT_MAX_ROW_STRUCTURE_BATCH,
   checkManualRowReorderAllowed,
-  clampColumnWidth,
-  estimateAutoFitColumnWidth,
-  planColumnHide,
-  planColumnReorder,
   planRowDragReorder,
   type GridDropPlacement,
 } from '../functions/gridStructureOps';
+import {
+  useGridColumnLayoutOps,
+  type ColumnDragState,
+  type ColumnWidthPreview,
+} from './useGridColumnLayoutOps';
+
+export type { ColumnDragState, ColumnWidthPreview };
 
 const STRUCTURE_FETCH_CHUNK_ROWS = 200;
-
-export interface ColumnWidthPreview {
-  readonly columnId: string;
-  readonly width: number;
-}
-
-export interface ColumnDragState {
-  readonly draggedColumnId: string;
-  readonly targetColumnId: string | null;
-  readonly placement: GridDropPlacement;
-}
 
 export interface RowDragState {
   readonly draggedRowIndex: number;
   readonly targetRowIndex: number | null;
   readonly placement: GridDropPlacement;
+}
+
+export interface GridPendingRowRestore {
+  readonly rows: readonly { readonly rowId: string; readonly version: number }[];
 }
 
 export interface GridStructureOpsOptions {
@@ -67,47 +61,40 @@ export interface GridStructureOpsOptions {
 }
 
 /**
- * 编排网格内列操作（调宽/自适应、拖序、隐藏与恢复隐藏列）与行操作（下方新增、删除选中行、手动拖序），
+ * 编排网格内列操作（调宽/自适应、拖序、隐藏与恢复隐藏列）与行操作（下方新增、原子多行删除/恢复与原子多行拖序），
  * 全部通过共享合同 `source.operations` 落库。
  */
 export function useGridStructureOps(options: GridStructureOpsOptions) {
   const getTranslate = (): GridTranslateFn =>
     options.translate?.value ?? defaultGridMessageTranslate;
   const noticeMessage = shallowRef<string | null>(null);
-  const columnWidthPreview = shallowRef<ColumnWidthPreview | null>(null);
-  const columnDrag = shallowRef<ColumnDragState | null>(null);
+  const pendingRowRestore = shallowRef<GridPendingRowRestore | null>(null);
   const rowDrag = shallowRef<RowDragState | null>(null);
 
-  // 本地跟踪最近一次已确认的视图布局修订，确保连续改列宽/换序时即使宿主尚未回推新布局也不冲突。
-  let confirmedLayoutTarget: BaseViewLayoutTarget | null = options.source.value.layoutTarget ?? null;
-
-  watch(options.source, nextSource => {
-    confirmedLayoutTarget = nextSource.layoutTarget ?? null;
+  const columnOps = useGridColumnLayoutOps({
+    source: options.source,
+    containerId: options.containerId,
+    rowCount: options.rowCount,
+    resolvedColumns: options.resolvedColumns,
+    allColumnIds: options.allColumnIds,
+    hiddenColumns: options.hiddenColumns,
+    editorRegistry: options.editorRegistry,
+    getCachedRow: options.getCachedRow,
+    getLoadedRowRange: options.getLoadedRowRange,
+    noticeMessage,
+    getTranslate,
   });
 
-  function currentLayoutTarget(): BaseViewLayoutTarget {
-    return confirmedLayoutTarget ?? options.source.value.layoutTarget ?? {
-      viewId: null,
-      expectedLayoutRevision: 0,
-    };
-  }
-
-  function updateLayoutRevision(revision: number, viewId?: string): void {
-    const prev = currentLayoutTarget();
-    confirmedLayoutTarget = {
-      viewId: viewId !== undefined ? viewId : prev.viewId,
-      expectedLayoutRevision: revision,
-    };
-  }
-
-  let resizeState: {
-    readonly columnId: string;
-    readonly startX: number;
-    readonly startWidth: number;
-  } | null = null;
+  watch(options.source, () => {
+    pendingRowRestore.value = null;
+  });
 
   function clearNotice(): void {
     noticeMessage.value = null;
+  }
+
+  function clearPendingRowRestore(): void {
+    pendingRowRestore.value = null;
   }
 
   async function resolveRowSnapshotsForRange(
@@ -163,236 +150,6 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     return fetched?.[0]?.rowId ?? null;
   }
 
-  async function persistVisibleColumns(
-    visibleColumns: BaseView['visibleColumns'],
-    unavailableKey:
-      | 'base.grid.column.resizeUnavailable'
-      | 'base.grid.column.reorderUnavailable'
-      | 'base.grid.column.hideUnavailable'
-  ): Promise<boolean> {
-    const translate = getTranslate();
-    const saveViewColumns = options.source.value.operations?.saveViewColumns;
-    if (!saveViewColumns) {
-      noticeMessage.value = formatGridMessage(translate, unavailableKey);
-      return false;
-    }
-    const target = currentLayoutTarget();
-    try {
-      const receipt = await saveViewColumns({
-        containerId: options.containerId.value,
-        viewId: target.viewId,
-        expectedLayoutRevision: target.expectedLayoutRevision,
-        visibleColumns,
-      });
-      if (!receipt.ok) {
-        noticeMessage.value = resolveGridText(translate, receipt.message);
-        return false;
-      }
-      updateLayoutRevision(receipt.result.revision, receipt.result.viewId);
-      noticeMessage.value = null;
-      return true;
-    } catch (error) {
-      noticeMessage.value =
-        error instanceof Error
-          ? resolveGridText(translate, error.message)
-          : formatGridMessage(translate, unavailableKey);
-      return false;
-    }
-  }
-
-  // ---------- 列宽拖动与双击自适应 ----------
-  async function commitColumnWidth(columnId: string, rawWidth: number): Promise<boolean> {
-    const width = clampColumnWidth(rawWidth);
-    const nextVisible: BaseView['visibleColumns'] = options.resolvedColumns.value.map(col => ({
-      columnId: col.id,
-      width: col.id === columnId ? width : col.width,
-    }));
-    return persistVisibleColumns(nextVisible, 'base.grid.column.resizeUnavailable');
-  }
-
-  function onResizeMouseMove(event: MouseEvent): void {
-    if (!resizeState) return;
-    const nextWidth = clampColumnWidth(resizeState.startWidth + (event.clientX - resizeState.startX));
-    columnWidthPreview.value = { columnId: resizeState.columnId, width: nextWidth };
-  }
-
-  function cleanupResizeListeners(): void {
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('mousemove', onResizeMouseMove);
-      window.removeEventListener('mouseup', onResizeMouseUp);
-    }
-  }
-
-  function onResizeMouseUp(): void {
-    cleanupResizeListeners();
-    const preview = columnWidthPreview.value;
-    const active = resizeState;
-    resizeState = null;
-    columnWidthPreview.value = null;
-    if (preview && active && preview.width !== active.startWidth) {
-      void commitColumnWidth(preview.columnId, preview.width);
-    }
-  }
-
-  function onColumnResizeMouseDown(columnId: string, currentWidth: number, event: MouseEvent): void {
-    if (event.button !== 0) return;
-    resizeState = { columnId, startX: event.clientX, startWidth: currentWidth };
-    columnWidthPreview.value = { columnId, width: clampColumnWidth(currentWidth) };
-    if (typeof window !== 'undefined') {
-      window.addEventListener('mousemove', onResizeMouseMove);
-      window.addEventListener('mouseup', onResizeMouseUp);
-    }
-  }
-
-  async function autoFitColumnWidth(columnId: string): Promise<boolean> {
-    const column = options.resolvedColumns.value.find(col => col.id === columnId);
-    if (!column) return false;
-    const registration = resolveCellEditorRegistration(options.editorRegistry.value, column.type);
-    const { first, last } = options.getLoadedRowRange();
-    const samples: string[] = [];
-    // 仅量当前已加载视口附近的行，避免大表触发额外取数。
-    const scanStart = Math.max(0, first - 40);
-    const scanEnd = Math.min(options.rowCount.value - 1, last + 40);
-    for (let i = scanStart; i <= scanEnd; i += 1) {
-      const row = options.getCachedRow(i);
-      if (!row) continue;
-      samples.push(
-        registration.formatDisplay(row.cells[columnId], {
-          column,
-          presentationText: row.presentation?.[columnId]?.text,
-          translate: getTranslate(),
-        })
-      );
-    }
-    const nextWidth = estimateAutoFitColumnWidth(column.label, samples);
-    return commitColumnWidth(columnId, nextWidth);
-  }
-
-  // ---------- 列拖动换顺序 ----------
-  async function reorderColumns(
-    draggedColumnId: string,
-    targetColumnId: string,
-    placement: GridDropPlacement
-  ): Promise<boolean> {
-    const translate = getTranslate();
-    const plan = planColumnReorder({
-      columnIds: options.allColumnIds.value,
-      draggedColumnId,
-      targetColumnId,
-      placement,
-      translate,
-    });
-    if (!plan.ok) {
-      noticeMessage.value = plan.message;
-      return false;
-    }
-    if (!plan.changed) return true;
-
-    const widthById = new Map(options.resolvedColumns.value.map(col => [col.id, col.width]));
-    const nextVisible: BaseView['visibleColumns'] = plan.orderedColumnIds.map(columnId => ({
-      columnId,
-      ...(widthById.has(columnId) ? { width: widthById.get(columnId) } : {}),
-    }));
-    return persistVisibleColumns(nextVisible, 'base.grid.column.reorderUnavailable');
-  }
-
-  function resolveHeaderDropTarget(
-    event: MouseEvent
-  ): { readonly columnId: string; readonly placement: GridDropPlacement } | null {
-    const el =
-      (event.target instanceof Element
-        ? event.target.closest<HTMLElement>('.base-grid__header-cell[data-column-id]')
-        : null) ??
-      (typeof document !== 'undefined'
-        ? document
-            .elementFromPoint(event.clientX, event.clientY)
-            ?.closest<HTMLElement>('.base-grid__header-cell[data-column-id]') ?? null
-        : null);
-    if (!el || !el.dataset.columnId) return null;
-    const rect = el.getBoundingClientRect();
-    const isTitleCol = el.dataset.columnId === options.allColumnIds.value[0];
-    const placement: GridDropPlacement = isTitleCol
-      ? 'after'
-      : event.clientX < rect.left + rect.width * 0.5
-        ? 'before'
-        : 'after';
-    return { columnId: el.dataset.columnId, placement };
-  }
-
-  function onColumnDragMove(event: MouseEvent): void {
-    const current = columnDrag.value;
-    if (!current) return;
-    const hit = resolveHeaderDropTarget(event);
-    if (!hit) return;
-    columnDrag.value = {
-      draggedColumnId: current.draggedColumnId,
-      targetColumnId: hit.columnId,
-      placement: hit.placement,
-    };
-  }
-
-  function cleanupColumnDragListeners(): void {
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('mousemove', onColumnDragMove);
-      window.removeEventListener('mouseup', onColumnDragUp);
-    }
-  }
-
-  function onColumnDragUp(): void {
-    cleanupColumnDragListeners();
-    const active = columnDrag.value;
-    columnDrag.value = null;
-    if (active && active.targetColumnId && active.targetColumnId !== active.draggedColumnId) {
-      void reorderColumns(active.draggedColumnId, active.targetColumnId, active.placement);
-    }
-  }
-
-  function onColumnHeaderDragStart(columnId: string, event: MouseEvent): void {
-    if (event.button !== 0) return;
-    if (columnId === options.allColumnIds.value[0]) {
-      noticeMessage.value = formatGridMessage(
-        getTranslate(),
-        'base.grid.column.titlePinnedReorder'
-      );
-      return;
-    }
-    columnDrag.value = {
-      draggedColumnId: columnId,
-      targetColumnId: null,
-      placement: 'after',
-    };
-    if (typeof window !== 'undefined') {
-      window.addEventListener('mousemove', onColumnDragMove);
-      window.addEventListener('mouseup', onColumnDragUp);
-    }
-  }
-
-  // ---------- 隐藏列与恢复隐藏列 ----------
-  async function hideColumn(columnId: string): Promise<boolean> {
-    const translate = getTranslate();
-    const plan = planColumnHide(options.allColumnIds.value, columnId, translate);
-    if (!plan.ok) {
-      noticeMessage.value = plan.message;
-      return false;
-    }
-    const widthById = new Map(options.resolvedColumns.value.map(col => [col.id, col.width]));
-    const nextVisible: BaseView['visibleColumns'] = plan.remainingColumnIds.map(id => ({
-      columnId: id,
-      ...(widthById.has(id) ? { width: widthById.get(id) } : {}),
-    }));
-    return persistVisibleColumns(nextVisible, 'base.grid.column.hideUnavailable');
-  }
-
-  async function restoreHiddenColumn(columnId: string): Promise<boolean> {
-    if (options.allColumnIds.value.includes(columnId)) return true;
-    const hiddenMatch = options.hiddenColumns?.value.find(col => col.id === columnId);
-    const nextVisible: BaseView['visibleColumns'] = [
-      ...options.resolvedColumns.value.map(col => ({ columnId: col.id, width: col.width })),
-      { columnId, ...(hiddenMatch ? { width: hiddenMatch.width } : {}) },
-    ];
-    return persistVisibleColumns(nextVisible, 'base.grid.column.hideUnavailable');
-  }
-
   // ---------- 新增一行（在当前行下方）----------
   async function insertRowBelowActive(): Promise<string | null> {
     const translate = getTranslate();
@@ -428,11 +185,11 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     }
   }
 
-  // ---------- 删除选中的行 ----------
+  // ---------- 删除选中的行（多行走原子 deleteRows，删除后提供可恢复提示）----------
   async function deleteSelectedRows(): Promise<number> {
     const translate = getTranslate();
-    const deleteRow = options.source.value.operations?.deleteRow;
-    if (!deleteRow) {
+    const operations = options.source.value.operations;
+    if (!operations) {
       noticeMessage.value = formatGridMessage(translate, 'base.grid.row.deleteUnavailable');
       return 0;
     }
@@ -453,37 +210,113 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
       return 0;
     }
 
-    let deletedCount = 0;
+    if (targets.length > 1 && !operations.deleteRows) {
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.deleteBatchUnavailable');
+      return 0;
+    }
+
+    let deletedEntries: readonly { readonly rowId: string; readonly version: number }[] = [];
     try {
-      // 共享端口仅提供单行 deleteRow，多选删除按顺序逐条提交，遇首错停止并刷新已删部分。
-      for (const target of targets) {
-        const receipt = await deleteRow({
+      if (operations.deleteRows) {
+        const receipt = await operations.deleteRows({
           containerId: options.containerId.value,
-          rowId: target.rowId,
-          expectedVersion: target.version,
+          rows: targets.map(t => ({ rowId: t.rowId, expectedVersion: t.version })),
         });
         if (!receipt.ok) {
           noticeMessage.value = resolveGridText(translate, receipt.message);
-          if (deletedCount > 0) options.refreshWindow();
-          return deletedCount;
+          return 0;
         }
-        deletedCount += 1;
+        deletedEntries = receipt.result;
+      } else {
+        const single = targets[0];
+        const receipt = await operations.deleteRow({
+          containerId: options.containerId.value,
+          rowId: single.rowId,
+          expectedVersion: single.version,
+        });
+        if (!receipt.ok) {
+          noticeMessage.value = resolveGridText(translate, receipt.message);
+          return 0;
+        }
+        deletedEntries = [receipt.result];
       }
     } catch (error) {
       noticeMessage.value =
         error instanceof Error
           ? resolveGridText(translate, error.message)
           : formatGridMessage(translate, 'base.grid.row.deleteUnavailable');
-      if (deletedCount > 0) options.refreshWindow();
-      return deletedCount;
+      return 0;
     }
 
     noticeMessage.value = null;
+    pendingRowRestore.value =
+      operations.restoreRow && deletedEntries.length > 0 ? { rows: deletedEntries } : null;
     options.refreshWindow();
-    return deletedCount;
+    return deletedEntries.length;
   }
 
-  // ---------- 拖动改手动行顺序（排序时禁止并说明原因）----------
+  async function restoreLastDeletedRows(): Promise<number> {
+    const translate = getTranslate();
+    const pending = pendingRowRestore.value;
+    if (!pending || pending.rows.length === 0) return 0;
+    const restoreRow = options.source.value.operations?.restoreRow;
+    if (!restoreRow) {
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.restoreUnavailable');
+      pendingRowRestore.value = null;
+      return 0;
+    }
+
+    let restoredCount = 0;
+    let firstRestoredId: string | null = null;
+    let failureMessage: string | null = null;
+    const remaining: { readonly rowId: string; readonly version: number }[] = [];
+
+    for (let i = 0; i < pending.rows.length; i += 1) {
+      const target = pending.rows[i];
+      try {
+        const receipt = await restoreRow({
+          containerId: options.containerId.value,
+          rowId: target.rowId,
+          expectedVersion: target.version,
+        });
+        if (!receipt.ok) {
+          failureMessage = resolveGridText(translate, receipt.message);
+          remaining.push(...pending.rows.slice(i));
+          break;
+        }
+        restoredCount += 1;
+        if (!firstRestoredId) firstRestoredId = receipt.result.rowId;
+      } catch (error) {
+        failureMessage =
+          error instanceof Error
+            ? resolveGridText(translate, error.message)
+            : formatGridMessage(translate, 'base.grid.row.restoreUnavailable');
+        remaining.push(...pending.rows.slice(i));
+        break;
+      }
+    }
+
+    pendingRowRestore.value = remaining.length > 0 ? { rows: remaining } : null;
+    if (failureMessage) {
+      noticeMessage.value =
+        restoredCount > 0
+          ? formatGridMessage(translate, 'base.grid.row.restorePartialFailed', {
+              restored: restoredCount,
+              total: pending.rows.length,
+              reason: failureMessage,
+            })
+          : failureMessage;
+    } else {
+      noticeMessage.value = null;
+    }
+    if (restoredCount > 0) {
+      options.refreshWindow();
+      if (firstRestoredId) await options.focusRowById(firstRestoredId);
+    }
+    return restoredCount;
+  }
+
+  // ---------- 拖动改手动行顺序（多行走原子 moveRows；排序时禁止并说明原因）----------
   async function reorderRowsByIndices(
     draggedRowIndex: number,
     targetRowIndex: number,
@@ -511,8 +344,8 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     }
     if (!plan.changed) return true;
 
-    const moveRow = options.source.value.operations?.moveRow;
-    if (!moveRow) {
+    const operations = options.source.value.operations;
+    if (!operations) {
       noticeMessage.value = formatGridMessage(translate, 'base.grid.row.reorderUnavailable');
       return false;
     }
@@ -528,31 +361,33 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
       return false;
     }
 
-    let movedAny = false;
-    let currentAfterId = initialAfterRowId;
+    if (movingRows.length > 1 && !operations.moveRows) {
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.reorderBatchUnavailable');
+      return false;
+    }
+
     try {
-      // 共享端口提供单行 moveRow；多行拖动按次序首尾相接移动以保持选区内部相对顺序。
-      for (const target of movingRows) {
-        const receipt = await moveRow({
-          containerId: options.containerId.value,
-          rowId: target.rowId,
-          expectedVersion: target.version,
-          afterRowId: currentAfterId,
-        });
-        if (!receipt.ok) {
-          noticeMessage.value = resolveGridText(translate, receipt.message);
-          if (movedAny) options.refreshWindow();
-          return false;
-        }
-        movedAny = true;
-        currentAfterId = target.rowId;
+      const receipt = operations.moveRows
+        ? await operations.moveRows({
+            containerId: options.containerId.value,
+            rows: movingRows.map(r => ({ rowId: r.rowId, expectedVersion: r.version })),
+            afterRowId: initialAfterRowId,
+          })
+        : await operations.moveRow({
+            containerId: options.containerId.value,
+            rowId: movingRows[0].rowId,
+            expectedVersion: movingRows[0].version,
+            afterRowId: initialAfterRowId,
+          });
+      if (!receipt.ok) {
+        noticeMessage.value = resolveGridText(translate, receipt.message);
+        return false;
       }
     } catch (error) {
       noticeMessage.value =
         error instanceof Error
           ? resolveGridText(translate, error.message)
           : formatGridMessage(translate, 'base.grid.row.reorderUnavailable');
-      if (movedAny) options.refreshWindow();
       return false;
     }
 
@@ -629,32 +464,30 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
   }
 
   onBeforeUnmount(() => {
-    cleanupResizeListeners();
-    cleanupColumnDragListeners();
     cleanupRowDragListeners();
-    resizeState = null;
-    columnWidthPreview.value = null;
-    columnDrag.value = null;
     rowDrag.value = null;
   });
 
   return {
     noticeMessage,
-    columnWidthPreview,
-    columnDrag,
+    pendingRowRestore,
+    columnWidthPreview: columnOps.columnWidthPreview,
+    columnDrag: columnOps.columnDrag,
     rowDrag,
     clearNotice,
-    currentLayoutTarget,
-    updateLayoutRevision,
-    commitColumnWidth,
-    autoFitColumnWidth,
-    onColumnResizeMouseDown,
-    reorderColumns,
-    onColumnHeaderDragStart,
-    hideColumn,
-    restoreHiddenColumn,
+    clearPendingRowRestore,
+    currentLayoutTarget: columnOps.currentLayoutTarget,
+    updateLayoutRevision: columnOps.updateLayoutRevision,
+    commitColumnWidth: columnOps.commitColumnWidth,
+    autoFitColumnWidth: columnOps.autoFitColumnWidth,
+    onColumnResizeMouseDown: columnOps.onColumnResizeMouseDown,
+    reorderColumns: columnOps.reorderColumns,
+    onColumnHeaderDragStart: columnOps.onColumnHeaderDragStart,
+    hideColumn: columnOps.hideColumn,
+    restoreHiddenColumn: columnOps.restoreHiddenColumn,
     insertRowBelowActive,
     deleteSelectedRows,
+    restoreLastDeletedRows,
     reorderRowsByIndices,
     onRowDragHandleMouseDown,
   };

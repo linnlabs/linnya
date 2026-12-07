@@ -201,6 +201,12 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.editor.offscreenNotice': '正在编辑的单元格已滚出当前视口，草稿已保留。',
   'base.grid.editor.locateCell': '定位回此格',
   'base.grid.row.expandDetailAria': '展开行详情',
+  'base.grid.row.deleteBatchUnavailable': '当前数据源不支持原子批量删除多行',
+  'base.grid.row.reorderBatchUnavailable': '当前数据源不支持原子批量拖动多行',
+  'base.grid.row.restorePrompt': '已将 {count} 行移入回收站',
+  'base.grid.row.restoreAction': '恢复',
+  'base.grid.row.restoreUnavailable': '当前数据源不支持恢复已删除的行',
+  'base.grid.row.restorePartialFailed': '已恢复 {restored}/{total} 行：{reason}',
 } as const;
 
 export type GridMessageKey = keyof typeof GRID_MESSAGES_ZH;
@@ -412,6 +418,12 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.editor.offscreenNotice': 'The cell being edited scrolled out of view; your draft is kept.',
   'base.grid.editor.locateCell': 'Scroll to cell',
   'base.grid.row.expandDetailAria': 'Open row details',
+  'base.grid.row.deleteBatchUnavailable': 'Current data source does not support atomic multi-row deletion',
+  'base.grid.row.reorderBatchUnavailable': 'Current data source does not support atomic multi-row reordering',
+  'base.grid.row.restorePrompt': 'Moved {count} row(s) to trash',
+  'base.grid.row.restoreAction': 'Restore',
+  'base.grid.row.restoreUnavailable': 'Current data source does not support restoring deleted rows',
+  'base.grid.row.restorePartialFailed': 'Restored {restored}/{total} row(s): {reason}',
 };
 
 export function isGridMessageKey(value: string): value is GridMessageKey {

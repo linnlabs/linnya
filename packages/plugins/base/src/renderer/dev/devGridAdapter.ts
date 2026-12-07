@@ -1,11 +1,6 @@
 import { sleep } from '@linnya/foundation';
 import type { JsonValue } from '@app/schemas';
 import type {
-  BaseColumnMutation,
-  BaseColumnOperations,
-  BaseColumnOption,
-  BaseColumnPreview,
-  BaseColumnTypeId,
   BaseGridOperations,
   BaseRowChange,
   BaseRowQuery,
@@ -15,6 +10,9 @@ import type {
 } from '@plugin/base/shared';
 import { resolveFilter } from '../../shared/features/rowWindow/filter';
 import { DEFAULT_MAX_PASTE_ROWS, type BaseGridColumn } from '../features/grid';
+import { createDevColumnOperations, type DevColumnChangeEvent } from './devColumnOperations';
+
+export type { DevColumnChangeEvent };
 
 interface DevGridFixtureOptions {
   readonly rows: number;
@@ -24,17 +22,6 @@ interface DevGridFixtureOptions {
   readonly onSaveViewColumns?: (visibleColumns: BaseView['visibleColumns']) => void;
   readonly onColumnChange?: (change: DevColumnChangeEvent) => void;
 }
-
-export type DevColumnChangeEvent =
-  | { readonly kind: 'rename'; readonly columnId: string; readonly name: string }
-  | { readonly kind: 'remove'; readonly columnId: string }
-  | {
-      readonly kind: 'options';
-      readonly columnId: string;
-      readonly options: readonly BaseColumnOption[];
-    }
-  | { readonly kind: 'changeType'; readonly columnId: string; readonly type: BaseColumnTypeId }
-  | { readonly kind: 'undo'; readonly changeId: string };
 
 type SampleValue = string | number | null;
 
@@ -80,12 +67,12 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
   let manualOrder: string[] | null = null;
   let nextInsertedSeq = 0;
   let layoutRevision = 1;
-  let columnDefRevision = 1;
-  let columnChangeSeq = 0;
-  let forceStaleOnce = Boolean(options.stalePreviewOnce);
   const viewId = 'view_dev';
   const recordById = new Map<string, RowRecordState>();
-  const deletedRowIds = new Set<string>();
+  const trashedById = new Map<
+    string,
+    { readonly version: number; readonly prevIndex: number; readonly cells: Map<string, SampleValue> }
+  >();
   const listeners = new Set<(change: BaseRowChange) => void>();
   let cachedQueryOrder: { key: string; rowIds: string[] } | undefined;
 
@@ -108,7 +95,7 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
   }
 
   function rowExists(rowId: string): boolean {
-    if (deletedRowIds.has(rowId)) return false;
+    if (trashedById.has(rowId)) return false;
     if (recordById.has(rowId)) return true;
     return parseSyntheticIndex(rowId) !== null;
   }
@@ -355,205 +342,143 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
       return { ok: true, result: { rowId: newRowId, version: 1 } };
     },
 
-    async deleteRow(request) {
+    async deleteRows(request) {
       if (request.containerId !== containerId) {
         return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
       }
-      if (!rowExists(request.rowId)) {
-        return { ok: false, code: 'not_found', message: '找不到目标行。' };
+      if (request.rows.length === 0 || request.rows.length > DEFAULT_MAX_PASTE_ROWS) {
+        return { ok: false, code: 'invalid_batch_size', message: '单次批量删除限于 1 至 500 行。' };
       }
-      const currentVersion = versionForRowId(request.rowId);
-      if (request.expectedVersion !== currentVersion) {
-        return { ok: false, code: 'version_conflict', message: '行版本已变化，请刷新后再试。' };
+      const seen = new Set<string>();
+      for (const target of request.rows) {
+        if (seen.has(target.rowId) || !rowExists(target.rowId)) {
+          return { ok: false, code: 'not_found', message: '找不到目标行。' };
+        }
+        seen.add(target.rowId);
+        if (target.expectedVersion !== versionForRowId(target.rowId)) {
+          return { ok: false, code: 'version_conflict', message: '行版本已变化，请刷新后再试。' };
+        }
       }
       const order = ensureManualOrder();
-      const idx = order.indexOf(request.rowId);
-      if (idx >= 0) {
-        order.splice(idx, 1);
+      const receipts: { readonly rowId: string; readonly version: number }[] = [];
+      for (const target of request.rows) {
+        const idx = order.indexOf(target.rowId);
+        if (idx >= 0) order.splice(idx, 1);
+        const nextVersion = versionForRowId(target.rowId) + 1;
+        const cells = new Map(recordById.get(target.rowId)?.cells ?? []);
+        trashedById.set(target.rowId, { version: nextVersion, prevIndex: Math.max(0, idx), cells });
+        recordById.delete(target.rowId);
+        receipts.push({ rowId: target.rowId, version: nextVersion });
       }
-      deletedRowIds.add(request.rowId);
-      recordById.delete(request.rowId);
       invalidateOrder();
-      const nextVersion = currentVersion + 1;
+      for (const item of receipts) emitChange(item.rowId, item.version);
+      return { ok: true, result: receipts };
+    },
+
+    async deleteRow(request) {
+      const batch = await operations.deleteRows!({
+        containerId: request.containerId,
+        rows: [{ rowId: request.rowId, expectedVersion: request.expectedVersion }],
+      });
+      if (!batch.ok) return batch;
+      return { ok: true, result: batch.result[0] };
+    },
+
+    async restoreRow(request) {
+      if (request.containerId !== containerId) {
+        return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
+      }
+      const trashed = trashedById.get(request.rowId);
+      if (!trashed) {
+        return { ok: false, code: 'not_found', message: '找不到可恢复的已删除行。' };
+      }
+      if (request.expectedVersion !== trashed.version) {
+        return { ok: false, code: 'version_conflict', message: '行版本已变化，无法恢复。' };
+      }
+      const order = ensureManualOrder();
+      const insertAt = Math.min(trashed.prevIndex, order.length);
+      order.splice(insertAt, 0, request.rowId);
+      const nextVersion = trashed.version + 1;
+      trashedById.delete(request.rowId);
+      recordById.set(request.rowId, { version: nextVersion, cells: new Map(trashed.cells) });
+      invalidateOrder();
       emitChange(request.rowId, nextVersion);
       return { ok: true, result: { rowId: request.rowId, version: nextVersion } };
+    },
+
+    async moveRows(request) {
+      if (request.containerId !== containerId) {
+        return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
+      }
+      if (request.rows.length === 0 || request.rows.length > DEFAULT_MAX_PASTE_ROWS) {
+        return { ok: false, code: 'invalid_batch_size', message: '单次批量移动限于 1 至 500 行。' };
+      }
+      const movingSet = new Set<string>();
+      for (const target of request.rows) {
+        if (movingSet.has(target.rowId) || !rowExists(target.rowId)) {
+          return { ok: false, code: 'not_found', message: '找不到待移动的行。' };
+        }
+        movingSet.add(target.rowId);
+        if (target.expectedVersion !== versionForRowId(target.rowId)) {
+          return { ok: false, code: 'version_conflict', message: '行版本已变化，请刷新后再试。' };
+        }
+      }
+      if (request.afterRowId !== null && (movingSet.has(request.afterRowId) || !rowExists(request.afterRowId))) {
+        return { ok: false, code: 'not_found', message: '目标位置的前置行不存在。' };
+      }
+      const order = ensureManualOrder();
+      const remaining = order.filter(id => !movingSet.has(id));
+      const movingIds = request.rows.map(r => r.rowId);
+      if (request.afterRowId === null) {
+        remaining.unshift(...movingIds);
+      } else {
+        const afterIdx = remaining.indexOf(request.afterRowId);
+        if (afterIdx < 0) {
+          return { ok: false, code: 'not_found', message: '目标位置的前置行不存在。' };
+        }
+        remaining.splice(afterIdx + 1, 0, ...movingIds);
+      }
+      manualOrder = remaining;
+      const receipts: { readonly rowId: string; readonly version: number }[] = [];
+      for (const target of request.rows) {
+        const nextVersion = versionForRowId(target.rowId) + 1;
+        const existing = recordById.get(target.rowId);
+        recordById.set(target.rowId, {
+          version: nextVersion,
+          cells: existing?.cells ?? new Map<string, SampleValue>(),
+        });
+        receipts.push({ rowId: target.rowId, version: nextVersion });
+      }
+      invalidateOrder();
+      for (const item of receipts) emitChange(item.rowId, item.version);
+      return { ok: true, result: receipts };
     },
 
     async moveRow(request) {
-      if (request.containerId !== containerId) {
-        return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
-      }
-      if (!rowExists(request.rowId)) {
-        return { ok: false, code: 'not_found', message: '找不到待移动的行。' };
-      }
-      const currentVersion = versionForRowId(request.rowId);
-      if (request.expectedVersion !== currentVersion) {
-        return { ok: false, code: 'version_conflict', message: '行版本已变化，请刷新后再试。' };
-      }
-      const order = ensureManualOrder();
-      const fromIdx = order.indexOf(request.rowId);
-      if (fromIdx < 0) {
-        return { ok: false, code: 'not_found', message: '未找到待移动的行。' };
-      }
-      order.splice(fromIdx, 1);
-      if (request.afterRowId === null) {
-        order.unshift(request.rowId);
-      } else {
-        const afterIdx = order.indexOf(request.afterRowId);
-        if (afterIdx < 0) {
-          order.splice(fromIdx, 0, request.rowId);
-          return { ok: false, code: 'not_found', message: '目标位置的前置行不存在。' };
-        }
-        order.splice(afterIdx + 1, 0, request.rowId);
-      }
-      const nextVersion = currentVersion + 1;
-      const existing = recordById.get(request.rowId);
-      recordById.set(request.rowId, {
-        version: nextVersion,
-        cells: existing?.cells ?? new Map<string, SampleValue>(),
+      const batch = await operations.moveRows!({
+        containerId: request.containerId,
+        rows: [{ rowId: request.rowId, expectedVersion: request.expectedVersion }],
+        afterRowId: request.afterRowId,
       });
-      invalidateOrder();
-      emitChange(request.rowId, nextVersion);
-      return { ok: true, result: { rowId: request.rowId, version: nextVersion } };
+      if (!batch.ok) return batch;
+      return { ok: true, result: batch.result[0] };
     },
   };
 
-  const roleBindings = new Map<string, string>();
-
-  const columnOperations: BaseColumnOperations = {
-    async readRoles(request) {
-      if (request.containerId !== containerId) {
-        return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
-      }
-      return { ok: true, result: Object.fromEntries(roleBindings) };
-    },
-    async setRoles(request) {
-      if (request.containerId !== containerId) {
-        return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
-      }
-      if (request.expectedLayoutRevision !== layoutRevision) {
-        return { ok: false, code: 'version_conflict', message: '视图布局已变更，请刷新后重试。' };
-      }
-      for (const [role, fieldId] of Object.entries(request.roles)) {
-        if (fieldId === null) roleBindings.delete(role);
-        else if (typeof fieldId === 'string') roleBindings.set(role, fieldId);
-      }
+  const columnOperations = createDevColumnOperations({
+    containerId,
+    initialRows,
+    columnIds,
+    columnIndex,
+    stalePreviewOnce: options.stalePreviewOnce,
+    getLayoutRevision: () => layoutRevision,
+    bumpLayoutRevision: () => {
       layoutRevision += 1;
-      return {
-        ok: true,
-        result: { revision: layoutRevision, roles: Object.fromEntries(roleBindings) },
-      };
+      return layoutRevision;
     },
-    async listTags(id) {
-      requireContainer(id);
-      return [{ id: 'tag_dev', name: '开发标签' }];
-    },
-    async previewType(request) {
-      if (request.containerId !== containerId || !columnIndex.has(request.columnId)) {
-        return { ok: false, code: 'field_not_available', message: '找不到目标列。' };
-      }
-      const affected = Math.min(initialRows, 12);
-      const cleared = request.type === 'number' ? Math.min(affected, 3) : 0;
-      const preview: BaseColumnPreview = {
-        expectedLayoutRevision: layoutRevision,
-        definitionRevision: columnDefRevision,
-        impactKey: `${request.columnId}:${request.type}:r${columnDefRevision}`,
-        type: request.type,
-        affected,
-        cleared,
-        samples:
-          affected > 0
-            ? [
-                {
-                  object: { kind: 'record', id: 'r0' },
-                  from: String(valueForRowId('r0', requireColumn(request.columnId)) ?? ''),
-                  to: cleared > 0 ? null : String(valueForRowId('r0', requireColumn(request.columnId)) ?? ''),
-                },
-              ]
-            : [],
-      };
-      return { ok: true, result: preview };
-    },
-    async apply(request: BaseColumnMutation) {
-      if (request.containerId !== containerId) {
-        return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
-      }
-      if (request.expectedLayoutRevision !== layoutRevision) {
-        return {
-          ok: false,
-          code: request.kind === 'confirm' ? 'preview_stale' : 'version_conflict',
-          message:
-            request.kind === 'confirm'
-              ? '表布局已变化，请重新预览。'
-              : '视图布局已变更，请刷新后重试。',
-        };
-      }
-      if (request.kind === 'confirm') {
-        if (forceStaleOnce) {
-          forceStaleOnce = false;
-          columnDefRevision += 1;
-          return { ok: false, code: 'preview_stale', message: '表布局已变化，请重新预览。' };
-        }
-        const expectedImpact = `${request.columnId}:${request.type}:r${columnDefRevision}`;
-        if (
-          request.confirmation.definitionRevision !== columnDefRevision ||
-          request.confirmation.impactKey !== expectedImpact ||
-          request.confirmation.type !== request.type
-        ) {
-          return { ok: false, code: 'preview_stale', message: '预览已过期，请重新预览。' };
-        }
-        columnDefRevision += 1;
-        layoutRevision += 1;
-        columnChangeSeq += 1;
-        const changeId = `dev_chg_${columnChangeSeq}`;
-        options.onColumnChange?.({
-          kind: 'changeType',
-          columnId: request.columnId,
-          type: request.type,
-        });
-        return {
-          ok: true,
-          result: { columnId: request.columnId, revision: layoutRevision, changeId },
-        };
-      }
-      if (request.kind === 'undo') {
-        layoutRevision += 1;
-        options.onColumnChange?.({ kind: 'undo', changeId: request.changeId });
-        return {
-          ok: true,
-          result: { columnId: columnIds[0] ?? 'c0', revision: layoutRevision, changeId: null },
-        };
-      }
-      if (request.kind === 'create') {
-        return { ok: false, code: 'unsupported', message: '开发页暂未启用新建列。' };
-      }
-      if (!columnIndex.has(request.columnId)) {
-        return { ok: false, code: 'field_not_available', message: '找不到目标列。' };
-      }
-      layoutRevision += 1;
-      columnChangeSeq += 1;
-      const changeId = `dev_chg_${columnChangeSeq}`;
-      if (request.kind === 'rename') {
-        options.onColumnChange?.({
-          kind: 'rename',
-          columnId: request.columnId,
-          name: request.name,
-        });
-      } else if (request.kind === 'remove') {
-        options.onColumnChange?.({ kind: 'remove', columnId: request.columnId });
-      } else if (request.kind === 'options') {
-        options.onColumnChange?.({
-          kind: 'options',
-          columnId: request.columnId,
-          options: request.options,
-        });
-      }
-      return {
-        ok: true,
-        result: { columnId: request.columnId, revision: layoutRevision, changeId },
-      };
-    },
-  };
+    sampleValueForColumn: columnId => String(valueForRowId('r0', requireColumn(columnId)) ?? ''),
+    onColumnChange: options.onColumnChange,
+  });
 
   const source: BaseRowWindowSource = {
     layoutTarget: { viewId, expectedLayoutRevision: layoutRevision },

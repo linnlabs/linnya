@@ -276,4 +276,5 @@ export type {
   GridEditSession,
   PreparedEditCommit,
 } from './functions/cellEditors';
+export type { GridPendingRowRestore } from './orchestration/useGridStructureOps';
 export { default as BaseGrid } from './ui/BaseGrid.vue';

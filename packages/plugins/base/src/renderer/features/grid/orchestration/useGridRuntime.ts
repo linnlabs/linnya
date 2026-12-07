@@ -492,6 +492,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       getPendingColumnUndo: () => columnMenu.pendingUndo.value,
       insertRowBelowActive: structureOps.insertRowBelowActive,
       deleteSelectedRows: structureOps.deleteSelectedRows,
+      getPendingRowRestore: () => structureOps.pendingRowRestore.value,
+      restoreLastDeletedRows: structureOps.restoreLastDeletedRows,
       reorderRowsByIndices: structureOps.reorderRowsByIndices,
       getRequestCount: () => windowController.getStats().totalRequests,
       getCacheStats: () => windowController.getStats(),

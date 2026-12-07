@@ -20,6 +20,7 @@ import {
   type GridEditSession,
   type GridNormalizedBounds,
   type GridPasteAndFillState,
+  type GridPendingRowRestore,
   type GridSelectionState,
   type HorizontalScrollMetrics,
   type RowKeyboardStepAction,
@@ -76,6 +77,8 @@ interface BaseGridDevHandle {
   getPendingColumnUndo(): GridColumnPendingUndo | null;
   insertRowBelowActive(): Promise<string | null>;
   deleteSelectedRows(): Promise<number>;
+  getPendingRowRestore(): GridPendingRowRestore | null;
+  restoreLastDeletedRows(): Promise<number>;
   reorderRowsByIndices(
     draggedRowIndex: number,
     targetRowIndex: number,
@@ -362,6 +365,8 @@ const DevGridApp = defineComponent({
       getPendingColumnUndo: () => gridRef.value?.getPendingColumnUndo() ?? null,
       insertRowBelowActive: () => gridRef.value?.insertRowBelowActive() ?? Promise.resolve(null),
       deleteSelectedRows: () => gridRef.value?.deleteSelectedRows() ?? Promise.resolve(0),
+      getPendingRowRestore: () => gridRef.value?.getPendingRowRestore() ?? null,
+      restoreLastDeletedRows: () => gridRef.value?.restoreLastDeletedRows() ?? Promise.resolve(0),
       reorderRowsByIndices: (draggedRowIndex, targetRowIndex, placement) =>
         gridRef.value?.reorderRowsByIndices(draggedRowIndex, targetRowIndex, placement) ??
         Promise.resolve(false),
