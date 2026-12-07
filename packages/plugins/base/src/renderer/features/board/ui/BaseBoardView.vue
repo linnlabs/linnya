@@ -13,11 +13,15 @@ import {
 import { CloseIcon } from '@linnya/renderer-ui/icons';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, type CSSProperties } from 'vue';
 import {
+  BaseTaskActionDialogs,
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+  formatTaskMessage,
   resolveCellEditorRegistration,
   resolveVisibleCardFields,
+  useGridTasks,
   type BaseGridColumn,
   type BaseGridTableSource,
+  type BaseGridTaskActionRequest,
   type GridCellEditorRegistry,
   type GridTranslateFn,
 } from '../../grid';
@@ -57,6 +61,7 @@ const emit = defineEmits<{
   openRowDetail: [rowId: string];
   'update:groupColumnId': [columnId: string];
   'update:cardColumnIds': [columnIds: readonly string[]];
+  taskAction: [request: BaseGridTaskActionRequest];
 }>();
 
 function tBoard(
@@ -88,6 +93,22 @@ const runtime = useBoardRuntime({
   prefetchEnabled: computed(() => props.prefetchEnabled),
   translate: computed(() => props.translate),
 });
+
+const tasks = useGridTasks({
+  table: computed(() => props.table),
+  translate: computed(() => props.translate),
+  onEmitAction: req => emit('taskAction', req),
+  onActionCommitted: () => {
+    void runtime.reloadBoard();
+  },
+});
+
+const activeNoticeText = computed(() => tasks.taskNotice.value?.text ?? runtime.notice.value);
+
+function clearActiveNotice(): void {
+  tasks.clearNotice();
+  runtime.clearNotice();
+}
 
 function updateScrollFades(): void {
   const host = scrollHostRef.value;
@@ -139,6 +160,46 @@ const cardMenuStyle = computed<CSSProperties>(() => ({
 const cardMenuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
   const active = cardMenu.value;
   if (!active) return [];
+
+  // 任务审核/收回入口仅在卡片菜单里按端口动作状态呈现，绝不在卡片正面堆按钮。
+  const taskState = tasks.getRowState(active.row);
+  const taskItems: CustomSelectOption<string>[] = [];
+  const approveAction = taskState?.actions.approve;
+  const returnAction = taskState?.actions.return;
+  const reclaimAction = taskState?.actions.reclaim;
+  if (approveAction?.visible) {
+    taskItems.push({
+      value: 'task:approve',
+      text: formatTaskMessage(props.translate, 'base.grid.task.actionApprove'),
+      disabled: approveAction.disabled,
+      ...(approveAction.disabled && approveAction.disabledReason
+        ? { disabledReason: approveAction.disabledReason }
+        : {}),
+    });
+  }
+  if (returnAction?.visible) {
+    taskItems.push({
+      value: 'task:return',
+      text: formatTaskMessage(props.translate, 'base.grid.task.actionReturn'),
+      variant: 'warning',
+      disabled: returnAction.disabled,
+      ...(returnAction.disabled && returnAction.disabledReason
+        ? { disabledReason: returnAction.disabledReason }
+        : {}),
+    });
+  }
+  if (reclaimAction?.visible) {
+    taskItems.push({
+      value: 'task:reclaim',
+      text: formatTaskMessage(props.translate, 'base.grid.task.actionReclaim'),
+      variant: 'danger',
+      disabled: reclaimAction.disabled,
+      ...(reclaimAction.disabled && reclaimAction.disabledReason
+        ? { disabledReason: reclaimAction.disabledReason }
+        : {}),
+    });
+  }
+
   const moves: CustomSelectOption<string>[] = runtime.lanes.value
     .filter(lane => lane.keyId !== active.currentLaneKeyId)
     .map(lane => ({
@@ -146,8 +207,10 @@ const cardMenuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
       text: tBoard('base.board.moveToLane', { lane: lane.name }),
     }));
   return [
+    ...taskItems,
+    ...(taskItems.length > 0 && moves.length > 0 ? [{ isSeparator: true } as const] : []),
     ...moves,
-    ...(moves.length > 0 ? [{ isSeparator: true } as const] : []),
+    ...(taskItems.length > 0 || moves.length > 0 ? [{ isSeparator: true } as const] : []),
     { value: 'action:detail', text: tBoard('base.board.openDetail') },
   ];
 });
@@ -170,6 +233,18 @@ function handleCardMenuSelect(value: string | null): void {
   const active = cardMenu.value;
   cardMenu.value = null;
   if (!active || value === null) return;
+  if (value === 'task:approve') {
+    tasks.requestHumanAction(active.row, 'approve');
+    return;
+  }
+  if (value === 'task:return') {
+    tasks.requestHumanAction(active.row, 'return', active.anchor);
+    return;
+  }
+  if (value === 'task:reclaim') {
+    tasks.requestHumanAction(active.row, 'reclaim');
+    return;
+  }
   if (value === 'action:detail') {
     emit('openRowDetail', active.row.rowId);
     return;
@@ -333,17 +408,17 @@ onBeforeUnmount(() => {
     />
 
     <div
-      v-if="runtime.notice.value"
+      v-if="activeNoticeText"
       class="base-board__notice"
       role="alert"
       data-board-notice="true"
     >
-      <span>{{ runtime.notice.value }}</span>
+      <span>{{ activeNoticeText }}</span>
       <IconButton
         size="xs"
         variant="ghost"
         :label="tBoard('base.board.clearNoticeAria')"
-        @click="runtime.clearNotice()"
+        @click="clearActiveNotice"
       >
         <CloseIcon />
       </IconButton>
@@ -444,5 +519,16 @@ onBeforeUnmount(() => {
         </div>
       </DropdownTransition>
     </Teleport>
+
+    <BaseTaskActionDialogs
+      :pending-reclaim="tasks.pendingReclaim.value"
+      :pending-return="tasks.pendingReturn.value"
+      :busy="Boolean(tasks.busyRowId.value)"
+      :translate="translate"
+      @confirm-reclaim="() => void tasks.confirmReclaim()"
+      @update:return-draft="tasks.updateReturnDraft"
+      @submit-return="() => void tasks.submitPendingReturn()"
+      @cancel="tasks.cancelPendingDialog"
+    />
   </section>
 </template>
