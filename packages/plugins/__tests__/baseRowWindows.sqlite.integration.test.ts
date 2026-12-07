@@ -247,3 +247,83 @@ it('inserts after stable rows, moves and deletes with versions, and pastes a rec
     p.close();
   }
 });
+
+it('keeps atomic paste intact and reports the committed prefix of an opted-in split paste on SQLite', async () => {
+  const { baseWorkspace } = await import('./fixtures/baseProject');
+  const { createBaseRows } = await import('../base/src/backend/features/rowWindow/runtime');
+  const { changeColumn } = await import(
+    '../base/src/backend/features/columnManagement/manageColumns'
+  );
+  const { createHostSemanticLayer } = await import(
+    'src/app-hosts/linnya/application/semantic-schema'
+  );
+  const p = await baseWorkspace();
+  try {
+    const { db, projectId, tableId: containerId } = p;
+    const tagId = createHostSemanticLayer(db).defineTag({ name: '盘点' }).id;
+    const field = changeColumn(db, projectId, {
+      kind: 'create',
+      containerId,
+      viewId: null,
+      tagId,
+      name: '数量',
+      type: 'number',
+      expectedLayoutRevision: 0,
+    });
+    if (!field.ok) throw new Error(field.message);
+    const columnId = field.result.columnId;
+    const records = createBaseRows()(db, projectId).access.records;
+    const seeded = records.writeBatch(
+      Array.from({ length: 52 }, (_, i) => ({
+        kind: 'create',
+        containerId,
+        expectedRevision: 0,
+        positionKey: String(i),
+        cells: { [columnId]: { value: 0 } },
+      }))
+    );
+    if (seeded.kind !== 'written') throw new Error(seeded.failure.kind);
+    p.plugin.ipc?.register({ getServices: () => p.context }, (_id, channel, handler) =>
+      handlers.set(channel, handler)
+    );
+    const ops = createBaseRendererRowSource().operations;
+    if (!ops.writeCellChunks || !ops.restoreRow) throw new Error('正式表缺少批量粘贴或恢复能力');
+    const cells = seeded.receipts.map(({ id, revision }, i) => ({
+      rowId: id,
+      columnId,
+      value: 1,
+      expectedVersion: i === 51 ? 0 : revision,
+    }));
+    const row = (i: number) => records.read(cells[i].rowId);
+    expect(await ops.writeCells({ containerId, cells })).toMatchObject({
+      ok: false,
+      code: 'revision_conflict',
+    });
+    expect(row(0)?.values[columnId]).toBe(0);
+    expect(await ops.writeCellChunks({ containerId, cells })).toMatchObject({
+      ok: false,
+      code: 'revision_conflict',
+      committedRows: 50,
+      rowId: cells[51].rowId,
+    });
+    expect(row(49)?.values[columnId]).toBe(1);
+    expect(row(50)?.values[columnId]).toBe(0);
+    expect(
+      await ops.writeCellChunks({
+        containerId,
+        cells: cells.slice(50).map(c => ({ ...c, expectedVersion: 1 })),
+      })
+    ).toEqual({ ok: true, result: { committedRows: 2 } });
+    const target = { containerId, rowId: cells[51].rowId };
+    expect(await ops.deleteRow({ ...target, expectedVersion: 2 })).toMatchObject({ ok: true });
+    expect(await ops.restoreRow({ ...target, expectedVersion: 3 })).toMatchObject({
+      ok: true,
+      result: { version: 4 },
+    });
+    expect(row(51)).toMatchObject({ inTrash: false, values: { [columnId]: 1 } });
+  } finally {
+    handlers.clear();
+    vi.restoreAllMocks();
+    p.close();
+  }
+});

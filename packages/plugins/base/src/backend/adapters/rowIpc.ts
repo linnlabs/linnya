@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { readBackendPluginRendererContext } from '@plugin/backend/pluginIpcRuntime';
 import { gridMessageSchema } from '../../shared/features/gridOperations/messages';
 import { editGridRow } from '../features/gridOperations/rowEdits';
-import { pasteCells } from '../features/gridOperations/paste';
+import { pasteCells, pasteCellChunks } from '../features/gridOperations/paste';
 import { saveViewColumns } from '../features/gridOperations/saveViewColumns';
 import type { BackendPluginIpcContribution } from '@plugin/backend/pluginContribution';
 import { assertPluginRuntimeEnabled } from '@plugin/backend/pluginRuntime';
@@ -66,6 +66,8 @@ export function rowIpc(rowsFor: BaseRowsFor): BackendPluginIpcContribution {
           case 'restoreRow':
           case 'deleteRow':
             return editGridRow(runtime, msg);
+          case 'writeCellChunks':
+            return pasteCellChunks(runtime, msg.request.containerId, msg.request.cells);
           case 'writeCells':
             return pasteCells(db, runtime, msg.request.containerId, msg.request.cells);
           case 'window':

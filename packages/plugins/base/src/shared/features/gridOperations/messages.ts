@@ -7,6 +7,7 @@ const id = z.string().min(1),
 const address = z.strictObject({ rowId: id, columnId: id });
 const cell = address.extend({ expectedVersion: version, value: JsonValueSchema });
 const row = container.extend({ rowId: id, expectedVersion: version });
+const paste = container.extend({ cells: z.array(cell) });
 export const gridMessageSchema = z.discriminatedUnion('op', [
   z.strictObject({
     op: z.literal('addRow'),
@@ -18,9 +19,10 @@ export const gridMessageSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('restoreRow'), request: row }),
   z.strictObject({ op: z.literal('deleteRow'), request: row }),
   z.strictObject({ op: z.literal('moveRow'), request: row.extend({ afterRowId: id.nullable() }) }),
+  z.strictObject({ op: z.literal('writeCellChunks'), request: paste }),
   z.strictObject({
     op: z.literal('writeCells'),
-    request: container.extend({ cells: z.array(cell) }),
+    request: paste,
   }),
   z.strictObject({
     op: z.literal('saveViewColumns'),
@@ -50,4 +52,9 @@ export const pasteReceiptSchema = z.discriminatedUnion('ok', [
     ok: z.literal(true),
     result: z.array(address.extend({ version, value: JsonValueSchema })),
   }),
+]);
+
+export const chunkReceiptSchema = z.discriminatedUnion('ok', [
+  failure.extend({ committedRows: version, rowId: id.optional(), columnId: id.optional() }),
+  z.strictObject({ ok: z.literal(true), result: z.strictObject({ committedRows: version }) }),
 ]);

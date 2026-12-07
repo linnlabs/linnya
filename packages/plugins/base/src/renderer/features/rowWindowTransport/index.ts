@@ -11,6 +11,7 @@ import { onRendererPluginPush } from '@plugin/renderer/pluginPushClient';
 import {
   rowEditSchema,
   pasteReceiptSchema,
+  chunkReceiptSchema,
   savedColumnsSchema,
 } from '../../../shared/features/gridOperations/messages';
 import type {
@@ -82,6 +83,9 @@ export function createBaseRendererRowSource(): BaseRowWindowSource & {
       },
       async deleteRow(request) {
         return rowEditSchema.parse(await invoke({ op: 'deleteRow', request }));
+      },
+      async writeCellChunks(request) {
+        return chunkReceiptSchema.parse(await invoke({ op: 'writeCellChunks', request }));
       },
       async writeCells(request) {
         return pasteReceiptSchema.parse(await invoke({ op: 'writeCells', request }));
