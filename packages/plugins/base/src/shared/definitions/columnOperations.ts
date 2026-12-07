@@ -7,6 +7,13 @@ import type { BaseCommandReceipt } from './view';
 export type BaseColumnOption = Omit<SemanticSelectOption, 'id'> & { readonly id?: string };
 export const BASE_CHOICE_DISPLAYS = ['symbol_text', 'tag'] as const;
 export type BaseChoiceDisplay = (typeof BASE_CHOICE_DISPLAYS)[number];
+export interface BaseColumnFormat {
+  readonly multiline?: boolean;
+  readonly decimalPlaces?: number;
+  readonly useGrouping?: boolean;
+  readonly prefix?: string;
+  readonly suffix?: string;
+}
 export interface BaseColumnTarget {
   readonly containerId: string;
   readonly columnId: string;
@@ -44,6 +51,7 @@ export type BaseColumnMutation = { readonly expectedLayoutRevision: number } & (
       readonly allowSimilar?: boolean;
     })
   | (BaseColumnTarget & { readonly kind: 'display'; readonly choiceDisplay: BaseChoiceDisplay })
+  | (BaseColumnTarget & { readonly kind: 'format'; readonly settings: BaseColumnFormat })
   | (BaseColumnTarget & { readonly kind: 'remove' })
   | (BaseColumnTarget & { readonly kind: 'options'; readonly options: readonly BaseColumnOption[] })
   | (BaseColumnTypeTarget & {

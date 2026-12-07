@@ -16,6 +16,7 @@ export interface BaseRowQuery {
   readonly filter?: BaseView['filter'];
   /** 同一视图窗口与分组共用查询开始时刻，继续翻页沿用游标内的时刻。 */
   readonly asOf?: number;
+  readonly groupDateUnit?: 'day' | 'week' | 'month';
   /** 分组键来自 groups；null 是空值组，省略 group 读取整个视图。 */
   readonly group?: { readonly columnId: string; readonly key: SemanticRecordGroupKey };
   /** 空数组按记录的手动顺序；显式排序值相同时按稳定记录身份排序。 */
@@ -128,7 +129,26 @@ export interface BaseGridRowBatch {
 export type BaseRowBatchReceipt = BaseCommandReceipt<
   readonly { readonly rowId: string; readonly version: number }[]
 >;
+export type BaseSetColumnRequest = BaseGridRowBatch & {
+  readonly columnId: string;
+  readonly value: JsonValue;
+};
+export type BaseSetColumnReceipt =
+  | Extract<BaseRowBatchReceipt, { ok: true }>
+  | {
+      readonly ok: false;
+      readonly code: string;
+      readonly message: string;
+      readonly rowId?: string;
+    };
 export interface BaseGridOperations {
+  saveViewStatistics?(
+    request: BaseViewLayoutTarget & {
+      readonly containerId: string;
+      readonly statistics: NonNullable<BaseView['statistics']>;
+    }
+  ): Promise<BaseCommandReceipt<{ readonly viewId: string; readonly revision: number }>>;
+  setColumnValues?(request: BaseSetColumnRequest): Promise<BaseSetColumnReceipt>;
   /** 手动排序下跨泳道落到指定卡位，分列值和位置须同时提交。 */
   moveBoardCard?(
     request: BaseCellWrite & { readonly afterRowId: string | null }
@@ -186,7 +206,21 @@ export interface BaseRowBacklink {
 }
 
 /** 行号从零起算。定位和窗口使用同一个排序；通知使已缓存的旧窗口失效。 */
+export interface BaseColumnStatistics {
+  readonly filled: number;
+  readonly unfilled: number;
+  readonly numeric?: {
+    readonly sum: number;
+    readonly average: number | null;
+    readonly min: number | null;
+    readonly max: number | null;
+  };
+}
 export interface BaseRowWindowSource {
+  statistics?(query: BaseRowQuery): Promise<{
+    readonly count: number;
+    readonly columns: Readonly<Record<string, BaseColumnStatistics>>;
+  }>;
   readonly generation?: BaseGenerationOperations;
   /** 独立合成源可只实现窗口与单格编辑；正式表通过此端口交付结构操作。 */
   readonly columnOperations?: BaseColumnOperations;

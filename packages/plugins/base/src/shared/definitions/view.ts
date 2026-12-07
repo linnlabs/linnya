@@ -35,7 +35,13 @@ export type BaseViewOrder =
   | { readonly hasSort: false; readonly sorts: readonly [] }
   | { readonly hasSort: true; readonly sorts: readonly [BaseSort, ...BaseSort[]] };
 
+export const BASE_STATISTICS = ['filled', 'unfilled', 'sum', 'average', 'min', 'max'] as const;
+export type BaseStatistic = (typeof BASE_STATISTICS)[number];
 export interface BaseView {
+  readonly statistics?: Readonly<Record<string, BaseStatistic>>;
+  readonly collapsedGroupKeys?: readonly string[];
+  /** 隐藏时保留完整的列位置与宽度，使重开后仍能放回原位。 */
+  readonly columnSlots?: readonly { readonly columnId: string; readonly width?: number }[];
   readonly id: string;
   readonly name: string;
   readonly type: 'grid' | 'kanban' | 'gallery';
