@@ -2,6 +2,17 @@ import type { BaseWindowRow } from './rowWindow';
 
 export type BaseGridTaskActionKind = 'claim' | 'submit' | 'release' | 'reclaim' | 'approve' | 'return';
 
+export type BaseGridTaskNoteKind = 'return' | 'submit';
+
+export interface BaseGridTaskNoteEntry {
+  readonly id: string;
+  readonly kind: BaseGridTaskNoteKind;
+  readonly note: string;
+  /** 旧活动没有记录时间，保留为空以免把升级时间当成活动时间。 */
+  readonly createdAt: number | null;
+  readonly authorLabel?: string | null;
+}
+
 export interface BaseGridTaskActionState {
   readonly visible: boolean;
   readonly disabled: boolean;
@@ -19,6 +30,7 @@ export interface BaseGridTaskRowState {
   readonly claimedByOther?: boolean;
   /** 最近活动时间戳（Unix 毫秒），无活动时为 null。 */
   readonly lastActivityAt: number | null;
+  readonly notes?: readonly BaseGridTaskNoteEntry[];
   readonly actions: {
     readonly claim: BaseGridTaskActionState;
     readonly submit: BaseGridTaskActionState;
@@ -55,6 +67,8 @@ export type BaseGridTaskActionReceipt =
 export interface BaseGridTaskPort {
   /** 同步读取当前行的任务协作投影，供十万行虚拟列表零阻塞渲染。 */
   readonly getRowState: (row: BaseWindowRow) => BaseGridTaskRowState | null;
+  /** 打开详情才读取该行的历史，避免虚拟窗口重复携带整段交接记录。 */
+  readonly readNotes?: (containerId: string, rowId: string) => Promise<readonly BaseGridTaskNoteEntry[]>;
   /** 可选：调用后端端口执行版本化的交接或审核；未提供时界面仍派发事件交由宿主接管。 */
   readonly executeAction?: (
     request: BaseGridTaskActionRequest
