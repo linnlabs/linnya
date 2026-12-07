@@ -322,6 +322,30 @@ it('keeps atomic paste intact and reports the committed prefix of an opted-in sp
       result: { version: 4 },
     });
     expect(row(51)).toMatchObject({ inTrash: false, values: { [columnId]: 1 } });
+    const generated = {
+      kind: 'generation',
+      batchId: 'recount',
+      modelId: 'counter',
+      inputRevision: 4,
+      settingsRevision: 1,
+    } as const;
+    expect(
+      records.write({
+        kind: 'set',
+        id: target.rowId,
+        expectedRevision: 4,
+        cells: { [columnId]: { value: 1, source: generated } },
+      })
+    ).toMatchObject({ kind: 'written', receipt: { revision: 4 } });
+    const page = await createBaseRendererRowSource().readWindow({
+      containerId,
+      columnIds: [columnId],
+      sorts: [],
+      window: { kind: 'range', start: 0, limit: 52 },
+    });
+    expect(page.rows.find(r => r.rowId === target.rowId)?.sources).toEqual({
+      [columnId]: generated,
+    });
   } finally {
     handlers.clear();
     vi.restoreAllMocks();

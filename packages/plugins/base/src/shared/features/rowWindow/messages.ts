@@ -52,13 +52,13 @@ export const rowSchema = z.strictObject({
     z
       .discriminatedUnion('kind', [
         z.strictObject({ kind: z.literal('user') }),
-        z.strictObject({ kind: z.literal('run'), runId: id }),
+        z.strictObject({ kind: z.literal('run'), runId: z.string() }),
         z.strictObject({
           kind: z.literal('generation'),
-          batchId: id,
-          modelId: id,
-          inputRevision: index,
-          settingsRevision: index,
+          batchId: z.string(),
+          modelId: z.string(),
+          inputRevision: z.int(),
+          settingsRevision: z.int(),
         }),
       ])
       .nullable()
