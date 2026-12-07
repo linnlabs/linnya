@@ -316,7 +316,7 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
             columnLabel: params.columnLabel,
             kind: params.kind,
             isSample,
-            progress: { state: 'finished', items: started.items },
+            progress: { state: 'finished', inFlightCount: 0, items: started.items },
             notice: formatGenerationMessage(
               options.translate.value,
               'base.grid.generation.barNothingToGenerate',
@@ -336,7 +336,7 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
             columnLabel: params.columnLabel,
             kind: params.kind,
             isSample,
-            progress: { state: 'stopped', items: [] },
+            progress: { state: 'stopped', inFlightCount: 0, items: [] },
             notice: formatGenerationMessage(
               options.translate.value,
               'base.grid.generation.barCancelled'
@@ -354,7 +354,7 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
           columnLabel: params.columnLabel,
           kind: params.kind,
           isSample,
-          progress: { state: 'stopped', items: [] },
+          progress: { state: 'stopped', inFlightCount: 0, items: [] },
           errorReason: started.status,
         })
       );
@@ -370,7 +370,7 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
           columnLabel: params.columnLabel,
           kind: params.kind,
           isSample,
-          progress: { state: 'stopped', items: [] },
+          progress: { state: 'stopped', inFlightCount: 0, items: [] },
           errorReason: reason,
           modelMissingKind: missingKind,
         })
@@ -518,14 +518,23 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
     });
   }
 
-  async function retryFailed(columnId: string, specificRowIds?: readonly string[]): Promise<boolean> {
+  async function restartBatch(
+    columnId: string,
+    action: 'resume' | 'retry',
+    specificRowIds?: readonly string[]
+  ): Promise<boolean> {
     const gen = options.table.value.source.generation;
     const batch = batchesByColumn.value.get(columnId);
-    if (!gen || !batch?.batchId) return false;
+    if (!gen || !batch?.batchId || batch.stats.isRunning) return false;
     const targetIds = specificRowIds ?? batch.stats.failedRowIds;
-    if (targetIds.length === 0) return false;
+    if (action === 'resume' ? !batch.stats.notStartedRowIds.length : !targetIds.length)
+      return false;
     try {
-      const started = await gen.retry(options.table.value.containerId, batch.batchId, targetIds);
+      const containerId = options.table.value.containerId;
+      const started =
+        action === 'resume'
+          ? await gen.resume(containerId, batch.batchId)
+          : await gen.retry(containerId, batch.batchId, targetIds);
       if (started.status === 'started') {
         const progress = await gen.progress(options.table.value.containerId, started.batchId);
         setBatch(
@@ -553,10 +562,12 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
     }
   }
 
-  async function continueRemaining(columnId: string): Promise<boolean> {
-    const batch = batchesByColumn.value.get(columnId);
-    if (!batch || batch.stats.cancelledRowIds.length === 0) return false;
-    return await retryFailed(columnId, batch.stats.cancelledRowIds);
+  function retryFailed(columnId: string, rowIds?: readonly string[]) {
+    return restartBatch(columnId, 'retry', rowIds);
+  }
+
+  function continueRemaining(columnId: string) {
+    return restartBatch(columnId, 'resume');
   }
 
   async function stopBatch(columnId: string): Promise<void> {
