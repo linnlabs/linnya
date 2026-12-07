@@ -20,3 +20,5 @@ export { createRecordPositionMaintenance } from './infrastructure/sqlite/records
 export { createDocumentRecordTag, readDocumentRecordTag, resolveDocumentRecordLayout } from './infrastructure/sqlite/records/documentRecordTags';
 export { findWorkspaceDefinition } from './functions/findWorkspaceDefinition';
 export { copyDocumentRecords } from './infrastructure/sqlite/records/copyDocumentRecords';
+
+export { listTrashedRecords, restoreTrashedRecord } from './infrastructure/sqlite/records/recordTrash';

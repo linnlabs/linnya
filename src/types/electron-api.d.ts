@@ -307,6 +307,7 @@ declare global {
       setProjectField: (
         request: import('@app/schemas').ProjectOverviewSetFieldRequest
       ) => Promise<unknown>;
+      manageProjectTrash: (request: import('@app/schemas').ProjectTrashRequest) => Promise<import('@app/schemas').ProjectTrashResult>;
       manageSemanticSchema: (
         request: import('@app/schemas').SemanticSchemaManageRequest
       ) => Promise<unknown>;

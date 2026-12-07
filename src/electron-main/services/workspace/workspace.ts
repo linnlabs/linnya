@@ -1,3 +1,7 @@
+import type { ProjectTrashRestore } from '@app/schemas';
+import { runPluginRecordWrite } from '../../../app-hosts/linnya/application/semantic-records/orchestration/pluginRecordActor';
+import { currentActionActor, describeTrashActor } from '../../../domains/action-ledger';
+import { restoreTrashedNode, saveWorkspaceTrashBatch } from '../../../features/workspace/recycle-bin/infrastructure/workspaceTrash';
 import { insertWorkspaceNodeWithRecordTag } from '../../../app-hosts/linnya/adapters/document-lifecycle/documentRecordTagLifecycle';
 import { createWorkspaceWriteTransaction } from '../../../infra/sqlite/workspaceWriteTransaction';
 import { readActiveWorkspaceSubtreeNodeIds } from '../../../features/workspace/node-deletion';
@@ -387,12 +391,20 @@ export class WorkspaceService {
       }
 
       this.db.prepare(`UPDATE workspace_nodes SET deleted_at = ?, updated_at = ? WHERE id IN (SELECT value FROM json_each(?)) AND deleted_at IS NULL`).run(now, now, JSON.stringify(deletedNodeIds));
+      saveWorkspaceTrashBatch(this.db, deletedNodeIds, runPluginRecordWrite(() => describeTrashActor(this.db, currentActionActor())));
       return deletedNodeIds;
     });
 
     const deletedNodeIds = deleteSubtree();
     this.publishNodeDeleted(node, deletedNodeIds);
     return deletedNodeIds;
+  }
+
+  restoreTrashedNode(request: ProjectTrashRestore) {
+    return restoreTrashedNode(this.db, request, id => {
+      const node = this.getNode(id);
+      if (node) this.publishNodeCreated(node);
+    });
   }
 
   /**

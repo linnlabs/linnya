@@ -1,3 +1,4 @@
+import { setRecordTrashState } from './recordTrash';
 import { readDocumentRecordTag } from './documentRecordTags';
 import { subscribeToRecordChanges } from './recordSubscriptions';
 import {storeCellSource} from './recordCellSources';
@@ -150,12 +151,7 @@ export function createSqliteRecordPort(
     }
     let revision = row.revision;
     if (inTrash !== (change.kind === 'trash')) {
-      db.prepare('UPDATE semantic_records SET deleted_at=? WHERE id=?').run(
-        change.kind === 'trash' ? Date.now() : null,
-        id
-      );
-      revision = layer.snapshotRecordLifecycle(id);
-      layer.recordLifecycleAction(project,id,change.kind,row.revision,revision);
+      revision = setRecordTrashState(db,layer,project,id,revision,change.kind);
     }
     return { kind: 'written', receipt: { id, revision } };
   }

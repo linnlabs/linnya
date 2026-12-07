@@ -135,6 +135,7 @@ const WORKSPACE_CHANNELS = [
   'workspace:create-folder',
   'workspace:create-document',
   'workspace:list-folders',
+  'workspace:project-trash',
   'workspace:delete-node',
   'workspace:rename-node',
   'workspace:move-node',

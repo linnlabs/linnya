@@ -229,3 +229,4 @@ export { countTextUnitsZhEn, sliceTextByUnitsZhEn, type TextUnitKind } from './t
 export { refIdFromDigest, normalizeRef, stripRefPrefix, isValidRef, BLOCK_REF_PREFIX, type RefIdOptions } from './block-reference';
 
 export { KnowledgeIndexJobStatusSchema, type KnowledgeIndexJobStatus } from './knowledge-base';
+export * from './project-trash';
