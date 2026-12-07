@@ -12,6 +12,7 @@ import {
   parseTsvToMatrix,
   planBatchCellChanges,
   planClearSelectionChanges,
+  planFillCellChanges,
 } from './gridPasteAndFill';
 
 describe('gridPasteAndFill', () => {
@@ -223,5 +224,221 @@ describe('gridPasteAndFill', () => {
       getRow: () => undefined,
     });
     expect(overLimit.ok).toBe(false);
+  });
+
+  it('parses pasted text across all non-text column types via shared semantic parsers and rejects invalid cells atomically', () => {
+    const typedColumns: readonly BaseGridColumn[] = [
+      { id: 'c_num', label: '金额', type: 'number', width: 100 },
+      { id: 'c_date', label: '日期', type: 'date', width: 120 },
+      { id: 'c_dt', label: '时刻', type: 'datetime', width: 150 },
+      { id: 'c_chk', label: '已审核', type: 'checkbox', width: 80 },
+      { id: 'c_url', label: '链接', type: 'url', width: 160 },
+      {
+        id: 'c_sel',
+        label: '优先级',
+        type: 'select',
+        width: 100,
+        options: [
+          { id: 'pr_high', name: '高优', color: 'red' },
+          { id: 'pr_low', name: '低优', color: 'slate' },
+        ],
+      },
+      {
+        id: 'c_multi',
+        label: '标签',
+        type: 'multi_select',
+        width: 140,
+        options: [
+          { id: 'tg_novel', name: '长篇', color: 'purple' },
+          { id: 'tg_review', name: '审校', color: 'yellow' },
+        ],
+      },
+      {
+        id: 'c_status',
+        label: '状态',
+        type: 'status',
+        width: 120,
+        options: [
+          { id: 'st_todo', name: '待办', category: 'todo', color: 'gray' },
+          { id: 'st_doing', name: '进行中', category: 'doing', color: 'blue' },
+        ],
+      },
+      { id: 'c_rel', label: '关联', type: 'relation', width: 160, targetTableId: 'targets' },
+    ];
+    const rows: readonly BaseWindowRow[] = [
+      { rowId: 'r0', version: 1, cells: {} },
+      { rowId: 'r1', version: 2, cells: {} },
+    ];
+
+    // 全部合法值（含千分位数字、斜杠日期、本地日期时间、中文勾选词、选项名、分隔多选与结构化列空串清空）
+    const validPlan = planBatchCellChanges({
+      targetBounds: { startRow: 0, endRow: 1, startCol: 0, endCol: typedColumns.length - 1 },
+      matrix: [
+        [
+          '1,234.5',
+          '2026/12/10',
+          '2026-12-10 09:30',
+          '是',
+          'https://linnya.dev/a',
+          '高优',
+          '长篇、审校',
+          '进行中',
+          '',
+        ],
+        [
+          '',
+          '2026年12月15日',
+          '2026-12-15T10:00:00+08:00',
+          'false',
+          '',
+          '',
+          '',
+          '待办',
+          '',
+        ],
+      ],
+      visibleRowCount: rows.length,
+      visibleColumns: typedColumns,
+      registry: DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+      getRow: idx => rows[idx],
+    });
+    expect(validPlan.ok).toBe(true);
+    if (!validPlan.ok) throw new Error('expected valid typed paste plan');
+    const byKey = new Map(validPlan.changes.map(c => [`${c.rowId}:${c.columnId}`, c.value]));
+    expect(byKey.get('r0:c_num')).toBe(1234.5);
+    expect(byKey.get('r0:c_date')).toBe('2026-12-10');
+    expect(String(byKey.get('r0:c_dt'))).toMatch(/^2026-12-10T09:30:00[+-]\d{2}:\d{2}$/);
+    expect(byKey.get('r0:c_chk')).toBe(true);
+    expect(byKey.get('r0:c_url')).toBe('https://linnya.dev/a');
+    expect(byKey.get('r0:c_sel')).toBe('pr_high');
+    expect(byKey.get('r0:c_multi')).toEqual(['tg_novel', 'tg_review']);
+    expect(byKey.get('r0:c_status')).toBe('st_doing');
+    expect(byKey.get('r0:c_rel')).toBeNull();
+    expect(byKey.get('r1:c_num')).toBeNull();
+    expect(byKey.get('r1:c_date')).toBe('2026-12-15');
+    expect(byKey.get('r1:c_dt')).toBe('2026-12-15T10:00:00+08:00');
+    expect(byKey.get('r1:c_chk')).toBe(false);
+    expect(byKey.get('r1:c_sel')).toBeNull();
+    expect(byKey.get('r1:c_status')).toBe('st_todo');
+
+    // 多个非文本列同时不合法时，整批拒绝且逐格标出每个失败单元格（含结构化列纯文本拒绝）。
+    const invalidPlan = planBatchCellChanges({
+      targetBounds: { startRow: 0, endRow: 0, startCol: 0, endCol: typedColumns.length - 1 },
+      matrix: [
+        [
+          '非数字',
+          '2026-02-30',
+          'bad-dt',
+          'maybe',
+          'no-scheme',
+          '未知优先级',
+          '长篇, 不存在标签',
+          '未知状态',
+          '顾清川',
+        ],
+      ],
+      visibleRowCount: rows.length,
+      visibleColumns: typedColumns,
+      registry: DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+      getRow: idx => rows[idx],
+    });
+    expect(invalidPlan.ok).toBe(false);
+    if (invalidPlan.ok) throw new Error('expected invalid typed paste rejection');
+    expect(invalidPlan.issues.map(i => `${i.rowIndex}:${i.columnId}:${i.code}`)).toEqual(
+      typedColumns.map(col => `0:${col.id}:invalid_value`)
+    );
+  });
+
+  it('fills downward preserving structured and option values and validates cross-type rightward fill', () => {
+    const mixedColumns: readonly BaseGridColumn[] = [
+      { id: 'c_text', label: '来源文本', type: 'text', width: 140 },
+      {
+        id: 'c_status',
+        label: '状态',
+        type: 'status',
+        width: 120,
+        options: [
+          { id: 'st_todo', name: '待办', category: 'todo', color: 'gray' },
+          { id: 'st_doing', name: '进行中', category: 'doing', color: 'blue' },
+        ],
+      },
+      { id: 'c_assignee', label: '交给谁', type: 'assignee', width: 140 },
+      { id: 'c_date', label: '日期', type: 'date', width: 120 },
+    ];
+    const rows: readonly BaseWindowRow[] = [
+      {
+        rowId: 'r0',
+        version: 1,
+        cells: {
+          c_text: '进行中',
+          c_status: 'st_doing',
+          c_assignee: { kind: 'actor', actor: { kind: 'agent', id: 'writer' } },
+          c_date: '2026-12-10',
+        },
+        presentation: {
+          c_assignee: { text: '写作 Agent', sortKey: 'agent:writer' },
+        },
+      },
+      {
+        rowId: 'r1',
+        version: 2,
+        cells: { c_text: '不存在状态', c_status: 'st_todo', c_assignee: null, c_date: null },
+      },
+    ];
+
+    // 同列向下填充（含状态与结构化交给谁列）：直接保留准确结构化原值，不因转文本失败。
+    const downFill = planFillCellChanges({
+      sourceBounds: { startRow: 0, endRow: 0, startCol: 1, endCol: 3 },
+      targetBounds: { startRow: 1, endRow: 1, startCol: 1, endCol: 3 },
+      visibleRowCount: rows.length,
+      visibleColumns: mixedColumns,
+      registry: DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+      getSourceRow: idx => rows[idx],
+      getTargetRow: idx => rows[idx],
+    });
+    expect(downFill.ok).toBe(true);
+    if (!downFill.ok) throw new Error('expected downward fill success');
+    expect(downFill.changes).toEqual([
+      { rowIndex: 1, rowId: 'r1', columnId: 'c_status', expectedVersion: 2, value: 'st_doing' },
+      {
+        rowIndex: 1,
+        rowId: 'r1',
+        columnId: 'c_assignee',
+        expectedVersion: 2,
+        value: { kind: 'actor', actor: { kind: 'agent', id: 'writer' } },
+      },
+      { rowIndex: 1, rowId: 'r1', columnId: 'c_date', expectedVersion: 2, value: '2026-12-10' },
+    ]);
+
+    // 跨列向右填充：r0 的文本「进行中」合法映射到状态 ID；r1 的「不存在状态」触发整批拒绝并标错。
+    const rightFillOk = planFillCellChanges({
+      sourceBounds: { startRow: 0, endRow: 0, startCol: 0, endCol: 0 },
+      targetBounds: { startRow: 0, endRow: 0, startCol: 1, endCol: 1 },
+      visibleRowCount: rows.length,
+      visibleColumns: mixedColumns,
+      registry: DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+      getSourceRow: idx => rows[idx],
+      getTargetRow: idx => rows[idx],
+    });
+    expect(rightFillOk.ok).toBe(true);
+    if (rightFillOk.ok) {
+      expect(rightFillOk.changes[0].value).toBe('st_doing');
+    }
+
+    const rightFillBad = planFillCellChanges({
+      sourceBounds: { startRow: 0, endRow: 1, startCol: 0, endCol: 0 },
+      targetBounds: { startRow: 0, endRow: 1, startCol: 1, endCol: 1 },
+      visibleRowCount: rows.length,
+      visibleColumns: mixedColumns,
+      registry: DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+      getSourceRow: idx => rows[idx],
+      getTargetRow: idx => rows[idx],
+    });
+    expect(rightFillBad.ok).toBe(false);
+    if (!rightFillBad.ok) {
+      expect(rightFillBad.issues.map(i => `${i.rowIndex}:${i.columnId}:${i.code}`)).toEqual([
+        '1:c_status:invalid_value',
+      ]);
+    }
   });
 });

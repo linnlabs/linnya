@@ -7,7 +7,7 @@ import {
   semanticInstantMillis,
   type JsonValue,
 } from '@app/schemas';
-import type { BaseColumnOption } from '@plugin/base/shared';
+import type { BaseColumnOption, BaseColumnTypeId } from '@plugin/base/shared';
 import type { GridCellParseResult } from '../definitions/cellEditorRegistry';
 import {
   defaultGridMessageTranslate,
@@ -360,6 +360,17 @@ export function parseMultiSelectCellInput(
     }
   }
   return { ok: true, value: ids };
+}
+
+const STRUCTURED_COLUMN_TYPES: ReadonlySet<BaseColumnTypeId> = new Set([
+  'relation',
+  'image',
+  'assignee',
+  'recurrence',
+]);
+
+export function isStructuredColumnType(typeId: BaseColumnTypeId): boolean {
+  return STRUCTURED_COLUMN_TYPES.has(typeId);
 }
 
 export function parseStructuredPasteInput(draft: string): GridCellParseResult {

@@ -167,6 +167,10 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       windowController.applyConfirmedCellWrite(rowId, columnId, value, version),
     selectRangeBounds: selectionAndKeyboard.selectRangeBounds,
     revealCell: viewportScroll.revealCell,
+    refreshAfterStructuredWrite: () => {
+      windowController.reset();
+      requestCurrentWindow();
+    },
     limits: options.pasteLimits,
     translate: options.translate,
   });

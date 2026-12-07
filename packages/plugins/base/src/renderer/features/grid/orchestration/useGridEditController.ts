@@ -1,6 +1,6 @@
 import { createTimer } from '@linnya/renderer-ui';
 import type { JsonValue } from '@app/schemas';
-import type { BaseColumnTypeId, BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
+import type { BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
 import { getCurrentScope, onScopeDispose, shallowRef, type Ref } from 'vue';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import {
@@ -25,16 +25,10 @@ import {
   type GridEditSession,
   type PreparedEditCommit,
 } from '../functions/cellEditors';
+import { isStructuredColumnType } from '../functions/cellValueParsing';
 
 /** 单格写入默认超时：防止 IPC 异常断开后调用永不返回，导致编辑器长期锁死在提交中。 */
 export const DEFAULT_EDIT_COMMIT_TIMEOUT_MS = 15_000;
-
-const STRUCTURED_COLUMN_TYPES: ReadonlySet<BaseColumnTypeId> = new Set([
-  'relation',
-  'image',
-  'assignee',
-  'recurrence',
-]);
 
 export interface GridEditControllerOptions {
   readonly source: Ref<BaseRowWindowSource>;
@@ -300,7 +294,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
         prepared.value,
         outcome.version
       );
-      if (STRUCTURED_COLUMN_TYPES.has(current.columnType)) {
+      if (isStructuredColumnType(current.columnType)) {
         // 结构化列写回后刷新宿主 presentation（例如关系目标标题、周期下次时刻）。
         options.refreshAfterStructuredWrite?.();
       }

@@ -15,7 +15,7 @@
 | [`functions/cellValueParsing.ts`](./functions/cellValueParsing.ts) | 复用 `@app/schemas` 语义解析的数字、日期、日期时间、勾选、网址、选项色令牌与结构化值（关系、图片、交给谁、周期）格式化/解析纯函数 |
 | [`functions/gridFloatingEditorAnchor.ts`](./functions/gridFloatingEditorAnchor.ts) | 浮层编辑器在目标格滚出视口或被虚拟滚动回收后的视口边缘锚定计算 |
 | [`functions/gridClipboard.ts`](./functions/gridClipboard.ts) | TSV 与 HTML 选区序列化（保留引号、换行、空格子、前导零）、对外公式中性化及单次复制上限校验 |
-| [`functions/gridPasteAndFill.ts`](./functions/gridPasteAndFill.ts) | TSV/HTML 解析、活动格/选区展开、向下与向右填充柄平铺规则，以及整批原子校验与逐格问题收集 |
+| [`functions/gridPasteAndFill.ts`](./functions/gridPasteAndFill.ts) 与 [`gridClipboardParsing.ts`](./functions/gridClipboardParsing.ts) | TSV/HTML 矩阵解析、活动格/选区展开、非文本列按共享语义规则解析与向下/向右类型化填充规划，以及整批原子校验与逐格问题收集 |
 | [`functions/gridStructureOps.ts`](./functions/gridStructureOps.ts) | 列宽钳制（最窄 64px）与已加载行自适应估算、首列固定下的列拖序与隐藏校验、无排序约束下的行手动拖序规划 |
 | [`functions/gridColumnMenu.ts`](./functions/gridColumnMenu.ts) | 列头菜单动作生成、13 种列类型及选项类别/颜色选项、编辑选项归一化校验与视图失效引用提示格式化 |
 | [`orchestration/`](./orchestration) | 按职责拆分的编排模块：滚动与窗口（`useGridViewportScroll`、`useRowWindowController`、`measureRuntimeScrollCap`）、列布局（`useGridColumnLayout`）、选区与键盘（`useGridSelectionAndKeyboard`）、就地编辑与异常/冲突恢复（`useGridEditController`）、跨窗口复制（`useGridCopyController`）、粘贴与填充（`useGridPasteAndFill`）、列/行交互操作（`useGridStructureOps`）、列头菜单与列管理对话框（`useGridColumnMenu`）以及薄入口组合器 `useGridRuntime` |
@@ -33,6 +33,6 @@
 5. **输入法、多行编辑与版本冲突**：组合输入期间阻止 `Enter`、`Tab` 与 `Escape` 触发提交或取消；多行文本在格内展开自动增高 `<textarea>`（上限为视口主体一半，`Shift+Enter` 换行、`Enter` 提交）；提交遇到 `version_conflict` 时按容器无筛选重读远端最新值与版本，保留草稿并由用户明确选择「用我的」或「用最新的」。
 5. **复制、粘贴与填充边界**：
    - 复制同时写入 `text/plain`（TSV）与 `text/html`（表格），保留引号、换行、空格子与前导零，对外正文对以 `=`、`+`、`-`、`@` 等开头的非数字文本加前导 `'` 防止表格软件按公式执行，并在 `data-base-raw` 保留原值供表内回贴无损还原；跨窗口复制按块拉齐并暴露进度与取消，上限为 10,000 行 / 50,000 格。
-   - 粘贴、填充（向下、向右循环照抄，不推断序列）、`Delete`/`Backspace` 选区清空与 `Cmd/Ctrl+X` 剪切（先复制成功后再清格，复制失败或取消不改动数据）统一映射到当前视图的可见行与可见列（筛选掉的行不受影响、隐藏列不占输入格、可见只读列占位并报错），单次上限 500 行，经 `source.operations.writeCells` 原子提交（全成或全退），任一格不合格即整批不写并逐格标出真正失败的单元格（忽略仅标记为 `rolled_back` 的回滚格）。
+   - 粘贴、填充（向下、向右循环照抄，不推断序列）、`Delete`/`Backspace` 选区清空与 `Cmd/Ctrl+X` 剪切（先复制成功后再清格，复制失败或取消不改动数据）统一映射到当前视图的可见行与可见列（筛选掉的行不受影响、隐藏列不占输入格、可见只读列占位并报错），非文本列按 `CellEditorRegistry` 登记的共享语义规则（复用 `@app/schemas` 数字、日期、日期时间、勾选解析及选项名匹配）转换粘贴文本，结构化列（关系、图片、交给谁、周期）允许空串清空、拒绝非空纯文本粘贴且支持同列向下无损填充；单次上限 500 行，经 `source.operations.writeCells` 原子提交（全成或全退），任一格不合格即整批不写并逐格标出真正失败的单元格（忽略仅标记为 `rolled_back` 的回滚格）。
 6. **列与行结构操作边界**：标题列固定在第一列，不可拖走、不可被其他列插到前面、不可隐藏；视图设有排序时禁止手动拖动行顺序并给出明确原因；列宽、列序、隐藏/恢复列走 `source.operations.saveViewColumns`，行新增、删除与手动拖序分别走 `source.operations.addRow`、`deleteRow` 与 `moveRow`。
 7. **列头菜单与失效引用**：列改名、删除（提交后提供撤回）、编辑选项（`select`/`multi_select`/`status`）与改类型（先调用 `previewType` 展示受影响数、清空数与样例再确认；遇 `preview_stale` 自动重新预览）走 `source.columnOperations`；视图含 `invalidReferences` 时在网格顶部以 `role="status"` 明确提示。

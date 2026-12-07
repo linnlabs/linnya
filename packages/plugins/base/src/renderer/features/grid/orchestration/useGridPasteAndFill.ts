@@ -16,14 +16,15 @@ import {
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
+import { isStructuredColumnType } from '../functions/cellValueParsing';
 import {
   DEFAULT_GRID_PASTE_LIMITS,
-  buildFillTargetMatrix,
   computeFillPreviewBounds,
   expandPasteMatrixToTarget,
   parseClipboardGrid,
   planBatchCellChanges,
   planClearSelectionChanges,
+  planFillCellChanges,
   type GridBatchCellIssue,
   type GridBatchCellIssueCode,
   type GridBatchPlanResult,
@@ -62,6 +63,7 @@ export interface GridPasteAndFillOptions {
   ) => boolean;
   readonly selectRangeBounds: (bounds: GridRectBounds) => void;
   readonly revealCell: (rowIndex: number | null, columnIndex: number | null) => void;
+  readonly refreshAfterStructuredWrite?: () => void;
   readonly limits?: GridPasteLimits;
   readonly translate?: Ref<GridTranslateFn>;
 }
@@ -301,8 +303,16 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
         return false;
       }
 
+      const writtenColIds = new Set<string>();
       for (const item of receipt.result) {
         options.applyConfirmedCellWrite(item.rowId, item.columnId, item.value, item.version);
+        writtenColIds.add(item.columnId);
+      }
+      const touchedStructured = visibleColumns.some(
+        col => writtenColIds.has(col.id) && isStructuredColumnType(col.type)
+      );
+      if (touchedStructured) {
+        options.refreshAfterStructuredWrite?.();
       }
 
       state.value = {
@@ -416,18 +426,23 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
       preview.sourceBounds.endRow,
       sourceColumnIds
     );
-    const fillMatrix = buildFillTargetMatrix({
-      sourceBounds: preview.sourceBounds,
-      targetBounds: preview.targetBounds,
-      visibleColumns,
-      registry: options.editorRegistry.value,
-      getRow: index => sourceRows.get(index) ?? options.getCachedRow(index),
-    });
+    const translate = getTranslate();
 
-    return executeBatchWrite({
+    return executeBatchPlan({
       targetBounds: preview.targetBounds,
-      matrix: fillMatrix,
       selectAfterSuccess: preview.fullBounds,
+      buildPlan: getTargetRow =>
+        planFillCellChanges({
+          sourceBounds: preview.sourceBounds,
+          targetBounds: preview.targetBounds,
+          visibleRowCount: options.rowCount.value,
+          visibleColumns,
+          registry: options.editorRegistry.value,
+          getSourceRow: index => sourceRows.get(index) ?? options.getCachedRow(index),
+          getTargetRow,
+          limits,
+          translate,
+        }),
     });
   }
 
