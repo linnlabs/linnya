@@ -40,18 +40,7 @@ export const TASK_MESSAGES_ZH = {
 
 export type TaskMessageKey = keyof typeof TASK_MESSAGES_ZH;
 
-// 仅供 localization/messages.ts 过渡期解构兼容（运行时对象已彻底移除这五个键）；
-// 待插件线移除 reviewMessages 过渡包装后可一并删除。
-type RetiredTaskMessageCompat = {
-  readonly 'base.grid.task.actionClaim'?: never;
-  readonly 'base.grid.task.actionSubmit'?: never;
-  readonly 'base.grid.task.actionRelease'?: never;
-  readonly 'base.grid.task.submitNotePlaceholder'?: never;
-  readonly 'base.grid.task.claimConflict'?: never;
-};
-
-export const TASK_MESSAGES_EN: Readonly<Record<TaskMessageKey, string>> &
-  RetiredTaskMessageCompat = {
+export const TASK_MESSAGES_EN: Readonly<Record<TaskMessageKey, string>> = {
   'base.grid.task.headerLabel': 'Task & review',
   'base.grid.task.sectionTitle': 'Task collaboration',
   'base.grid.task.claimantLabel': 'Claimed by',
