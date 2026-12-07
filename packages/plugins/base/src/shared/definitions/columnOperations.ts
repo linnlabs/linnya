@@ -37,6 +37,8 @@ export type BaseColumnMutation = { readonly expectedLayoutRevision: number } & (
       readonly tagId?: string;
       /** 关系列按目标表的标签核验引用。 */
       readonly targetTableId?: string;
+      /** 普通文档按当前项目检索，不要求具备特定表的记录标签。 */
+      readonly targetDocuments?: true;
       readonly viewId: string | null;
       readonly type: BaseColumnTypeId;
       /** 界面可把生成设置和结果字段一次建好。 */

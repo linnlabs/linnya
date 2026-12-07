@@ -141,7 +141,14 @@ export type BaseSetColumnReceipt =
       readonly message: string;
       readonly rowId?: string;
     };
+export interface BaseCreateLinkedRow extends BaseGridRowTarget {
+  readonly columnId: string;
+  readonly targetTableId: string;
+  readonly title: string;
+}
+export type BaseLinkedRowReceipt = BaseCommandReceipt<{ readonly targetRowId: string; readonly version: number }>;
 export interface BaseGridOperations {
+  createLinkedRow?(request: BaseCreateLinkedRow): Promise<BaseLinkedRowReceipt>;
   saveViewStatistics?(
     request: BaseViewLayoutTarget & {
       readonly containerId: string;
