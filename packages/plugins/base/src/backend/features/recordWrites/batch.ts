@@ -23,7 +23,8 @@ export async function writeRowBatch(
   items: readonly unknown[],
   mode: BatchMode,
   signal?: AbortSignal,
-  cli?: { db: PluginSqliteDatabasePort; project: string; conversationId?: string }
+  cli?: { db: PluginSqliteDatabasePort; project: string; conversationId?: string },
+  checkpoint?: { db: PluginSqliteDatabasePort; advance(count: number): void; report?(): void }
 ) {
   let committed = 0,
     batches = 0;
@@ -66,7 +67,14 @@ export async function writeRowBatch(
     const changes = committed ? prepare(items.slice(committed, committed + batch.length)) : batch;
     function write(changesToWrite: readonly SemanticRecordChange[]) {
       writing = true;
-      const result = records.writeBatch(changesToWrite);
+      const persist = () => {
+        const result = records.writeBatch(changesToWrite);
+        if (result.kind === 'written') checkpoint?.advance(result.receipts.length);
+        return result;
+      };
+      const result = checkpoint
+        ? createWorkspaceWriteTransaction(checkpoint.db, persist)()
+        : persist();
       writing = false;
       return result;
     }
@@ -107,6 +115,7 @@ export async function writeRowBatch(
       committed += result.receipts.length;
       batches++;
       receipts = result.receipts;
+      checkpoint?.report?.();
     }
     return result;
   }

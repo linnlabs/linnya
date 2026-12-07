@@ -1,3 +1,5 @@
+import type { csvIpc } from './csvIpc';
+import { csvChannel } from '../../shared/features/csv/messages';
 import {
   managementChannel,
   managementChanged,
@@ -130,11 +132,16 @@ function handleRowRequest(
 export function rowIpc(
   rowsFor: BaseRowsFor,
   subscriptions: ReturnType<typeof createRowSubscriptions>,
-  batches: ReturnType<typeof generationBatches>
+  batches: ReturnType<typeof generationBatches>,
+  csv: ReturnType<typeof csvIpc>
 ): BackendPluginIpcContribution {
   return {
-    channels: [rowInvoke, taskInvoke, generationChannel, managementChannel],
+    channels: [rowInvoke, taskInvoke, generationChannel, managementChannel, csvChannel],
     register(manager, register) {
+      register(basePluginMeta.id, csvChannel, async (event, payload) => ({
+        success: true,
+        data: await csv.handle(workspaceDatabase(manager), event, payload),
+      }));
       register(basePluginMeta.id, managementChannel, (event, payload) => {
         assertPluginRuntimeEnabled({
           pluginId: basePluginMeta.id,

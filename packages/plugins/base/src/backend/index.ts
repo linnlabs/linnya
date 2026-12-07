@@ -1,3 +1,6 @@
+import { csvIpc } from './adapters/csvIpc';
+import { csvProgress } from '../shared/features/csv/messages';
+import { csvMigration } from './features/csv/importView';
 import { managementChanged } from '../shared/features/projectManagement/messages';
 import { submitPluginGeneration } from '@plugin/backend/pluginGeneration';
 import { generationBatches } from './features/generation/batches';
@@ -26,7 +29,8 @@ export function createBaseBackendPlugin(
   const rowsFor = createBaseRows(open);
   const batches = generationBatches(submit);
   const subscriptions = createRowSubscriptions();
-  const ipc = rowIpc(rowsFor, subscriptions, batches);
+  const csv = csvIpc(rowsFor);
+  const ipc = rowIpc(rowsFor, subscriptions, batches, csv);
   let serviceManager: unknown;
   return {
     projectTemplates: projectTemplates(() => workspaceDatabase(serviceManager)),
@@ -38,10 +42,11 @@ export function createBaseBackendPlugin(
       },
     },
     runtimeEffects: [
+      { id: 'base-csv-imports', activate() {}, deactivate: csv.close },
       { id: 'base-generation-batches', activate() {}, deactivate: batches.close },
       { id: 'base-row-subscriptions', activate() {}, deactivate: subscriptions.close },
     ],
-    rendererPush: { channels: [rowChanged, managementChanged] },
+    rendererPush: { channels: [rowChanged, managementChanged, csvProgress] },
     // 磁盘安装的技能由宿主从制品目录发现，源码内联时须交付同一个资源根。
     skillResourceRoots: ['disk', 'disk-only'].includes(
       process.env.LINNYA_PLUGIN_BACKEND_LOADING ?? ''
@@ -55,6 +60,7 @@ export function createBaseBackendPlugin(
       baseColumnChangeMigration,
       reviewMigration,
       handoffMigration,
+      csvMigration,
     ],
     documentTypeHooks: [createBaseDocumentHook(open)],
     pluginCli: createBaseCli(rowsFor),

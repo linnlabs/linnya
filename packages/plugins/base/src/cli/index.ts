@@ -18,7 +18,7 @@ function reply(receipt: BaseCommandReceipt<unknown>, exitCode: number): BackendP
 }
 export function createBaseCli(rowsFor: BaseRowsFor): BackendPluginCliContribution {
   return {
-    prepare({ argv }) {
+    prepare({ argv, conversationRoot }) {
       if (!argv.length || (argv.length === 1 && argv[0] === '--help'))
         return { status: 'completed', result: baseCliUsage(argv) };
       if (argv[0] === 'generation' && ['submit', 'retry'].includes(argv[1]))
@@ -40,10 +40,19 @@ export function createBaseCli(rowsFor: BaseRowsFor): BackendPluginCliContributio
           plan: {
             access: {
               internalDataAccess:
-                argv[0] === 'read' || command.kind === 'taskProject' || command.kind === 'taskList'
+                argv[0] === 'read' ||
+                command.kind === 'csvExport' ||
+                command.kind === 'csvPreview' ||
+                command.kind === 'taskProject' ||
+                command.kind === 'taskList'
                   ? 'required'
                   : 'write',
-              conversationFiles: 'file' in command && command.file !== undefined ? 'read' : 'none',
+              conversationFiles:
+                command.kind === 'csvExport'
+                  ? 'write'
+                  : 'file' in command && command.file !== undefined
+                    ? 'read'
+                    : 'none',
               externalFiles: 'denied',
               network: 'denied',
               guiControl: 'denied',
@@ -56,7 +65,12 @@ export function createBaseCli(rowsFor: BaseRowsFor): BackendPluginCliContributio
                   pluginName: basePluginMeta.name,
                   action: '执行表格命令',
                 });
-                const result = await executeBaseCommand(command, context, rowsFor);
+                const result = await executeBaseCommand(
+                  command,
+                  context,
+                  rowsFor,
+                  conversationRoot
+                );
                 return reply(result, result.ok ? 0 : 1);
               } catch (error) {
                 return reply(

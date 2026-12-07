@@ -1,0 +1,163 @@
+import assert from 'node:assert/strict';
+import { expect, it } from 'vitest';
+import { baseWorkspace } from './fixtures/baseProject';
+import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
+import { changeColumn } from '../base/src/backend/features/columnManagement/manageColumns';
+import { editLayout } from '../base/src/backend/features/baseDocument/editLayout';
+import { exportCsv } from '../base/src/backend/features/csv/exportView';
+import { importCsv, previewCsv } from '../base/src/backend/features/csv/importView';
+import { csvLine, parseCsv } from '../base/src/backend/features/csv/delimitedText';
+import type { BaseColumnMutation } from '../base/src/shared/definitions/columnOperations';
+async function csvWorkspace() {
+  const p = await baseWorkspace(),
+    runtime = createBaseRows()(p.db, p.projectId);
+  const add = (
+    containerId: string,
+    spec: Pick<
+      Extract<BaseColumnMutation, { kind: 'create' }>,
+      'name' | 'type' | 'options' | 'targetTableId'
+    >
+  ) => {
+    const result = changeColumn(p.db, p.projectId, {
+      kind: 'create',
+      containerId,
+      viewId: null,
+      ...spec,
+      expectedLayoutRevision: runtime.layoutFor(containerId).revision,
+    });
+    assert(result.ok, JSON.stringify(result));
+    return result.result.columnId;
+  };
+  return { ...p, runtime, add };
+}
+it('preflights by name, resumes an interrupted chunk and exports only visible sorted matching rows', async ({
+  onTestFinished,
+}) => {
+  const p = await csvWorkspace();
+  onTestFinished(p.close);
+  const { db, projectId, tableId, runtime, add } = p;
+  const title = add(tableId, { name: '标题', type: 'text' }),
+    cost = add(tableId, { name: '成本', type: 'number' });
+  const text =
+    csvLine(['标题', '成本', '备注', '未选']) +
+    Array.from({ length: 126 }, (_, i) =>
+      csvLine([i === 125 ? '=a,"b"\nc' : String(i).padStart(3, '0'), String(i), '文本', 'skip'])
+    ).join('');
+  const check = (text: string) => previewCsv(db, projectId, runtime, tableId, text);
+  expect(check('标题,成本\na,xx')).toMatchObject({
+    invalidCells: 1,
+    issues: [{ row: 2, column: '成本' }],
+  });
+  const pre = check(text);
+  expect(pre.sample).toHaveLength(20);
+  expect(pre.invalidCells).toBe(0);
+  const req = {
+    containerId: tableId,
+    text,
+    key: 'import',
+    expectedRevision: pre.revision,
+    createColumns: ['备注'],
+  };
+  const controller = new AbortController();
+  const first = await importCsv(db, projectId, runtime, req, controller.signal, undefined, () =>
+    controller.abort()
+  );
+  expect(first).toMatchObject({ ok: false, committed: 50 });
+  expect(await importCsv(db, projectId, runtime, req)).toMatchObject({ ok: true, committed: 126 });
+  expect(await importCsv(db, projectId, runtime, req)).toMatchObject({ ok: true, committed: 126 });
+  await expect(
+    importCsv(db, projectId, runtime, { ...req, text: text + 'x,1,y,z\n' })
+  ).rejects.toThrow('幂等键');
+  const { records } = runtime.access;
+  expect(records.count({ containerId: tableId }).total).toBe(126);
+  const layout = runtime.layoutFor(tableId);
+  expect(layout.columns.map(c => c.label)).toEqual(['标题', '成本', '备注']);
+  editLayout(db, projectId, tableId, layout.revision, {
+    kind: 'add',
+    view: {
+      id: 'filtered',
+      name: '费用',
+      type: 'grid',
+      visibleColumns: [{ columnId: cost }, { columnId: title }],
+      order: { hasSort: true, sorts: [{ columnId: cost, direction: 'desc' }] },
+      filter: { kind: 'all', terms: [{ kind: 'gt', fieldId: cost, value: 122 }] },
+      group: null,
+      rowHeight: 36,
+    },
+  });
+  const csv = await exportCsv(db, runtime, tableId, 'filtered');
+  expect(parseCsv(csv.text)).toEqual({
+    names: ['成本', '标题'],
+    rows: [
+      ['125', '=a,"b"\nc'],
+      ['124', '124'],
+      ['123', '123'],
+    ],
+  });
+  expect(
+    records.readWindow({
+      query: { containerId: tableId, sort: { kind: 'manual' } },
+      limit: 1,
+      fieldIds: [title],
+    })
+  ).toMatchObject({ rows: [{ values: { [title]: '000' } }] });
+});
+it('round trips quoted option names, dates and unique relation titles and skips attachments', async ({
+  onTestFinished,
+}) => {
+  const p = await csvWorkspace();
+  onTestFinished(p.close);
+  const { db, projectId, tableId, otherId, runtime, add } = p;
+  const name = add(otherId, { name: '公司', type: 'text' }),
+    link = add(tableId, { name: '供应商', type: 'relation', targetTableId: otherId });
+  add(tableId, {
+    name: '选择',
+    type: 'multi_select',
+    options: [{ name: '甲,乙' }, { name: '丙' }],
+  });
+  add(tableId, { name: '日期', type: 'date' });
+  add(tableId, { name: '凭证', type: 'image' });
+  const create = () =>
+    runtime.access.records.write({
+      kind: 'create',
+      containerId: otherId,
+      expectedRevision: 0,
+      positionKey: 'a',
+      cells: { [name]: { value: '商号' } },
+    });
+  const row = create();
+  assert(row.kind === 'written');
+  const text =
+    csvLine(['供应商', '选择', '日期', '凭证']) +
+    csvLine(['商号', JSON.stringify(['甲,乙', '丙']), '2024-02-29', 'receipt.jpg']);
+  const pre = previewCsv(db, projectId, runtime, tableId, text);
+  expect(pre).toMatchObject({
+    invalidCells: 0,
+    columns: expect.arrayContaining([
+      { name: '凭证', action: 'skip', fieldId: expect.any(String), type: 'image' },
+    ]),
+  });
+  expect(
+    await importCsv(db, projectId, runtime, {
+      containerId: tableId,
+      text,
+      expectedRevision: pre.revision,
+      key: 'once',
+      createColumns: [],
+    })
+  ).toMatchObject({ ok: true });
+  const values = runtime.access.records.readWindow({
+    query: { containerId: tableId, sort: { kind: 'manual' } },
+    fieldIds: [link],
+    limit: 1,
+  });
+  expect(values).toMatchObject({
+    rows: [{ values: { [link]: { targets: [{ id: row.receipt.id }] } } }],
+  });
+  const result = await exportCsv(db, runtime, tableId);
+  expect(parseCsv(result.text).rows[0]).toEqual(['["商号"]', '["甲,乙","丙"]', '2024-02-29', '']);
+  create();
+  expect(previewCsv(db, projectId, runtime, tableId, result.text)).toMatchObject({
+    invalidCells: 1,
+  });
+});

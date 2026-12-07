@@ -13,6 +13,19 @@ const [fileType] = manifest.ownedFileTypes;
 
 const zh = {
   ...BOARD_MESSAGES_ZH,
+  'base.csv.import': '导入 CSV',
+  'base.csv.export': '导出 CSV',
+  'base.csv.rows': '行',
+  'base.csv.save': '保存',
+  'base.csv.invalid': '无法解析的格子',
+  'base.csv.create': '新建文本列',
+  'base.csv.match': '匹配已有列',
+  'base.csv.skip': '跳过',
+  'base.csv.sample': '预览前 20 行',
+  'base.csv.cancel': '停止导入',
+  'base.csv.missingAssets': '无法取得文件名的附件',
+  'base.csv.loss': '关系导出为标题，图片只导出文件名。',
+
   'base.template.novel': '小说写作',
   'base.template.novel.description': '人物、章节、设定与写作任务',
   'base.template.research': '长期研究',
@@ -74,6 +87,19 @@ const zh = {
 };
 const en: Record<keyof typeof zh, string> = {
   ...BOARD_MESSAGES_EN,
+  'base.csv.import': 'Import CSV',
+  'base.csv.export': 'Export CSV',
+  'base.csv.rows': 'rows',
+  'base.csv.save': 'Save',
+  'base.csv.invalid': 'Invalid cells',
+  'base.csv.create': 'Create text column',
+  'base.csv.match': 'Matched',
+  'base.csv.skip': 'Skipped',
+  'base.csv.sample': 'Preview first 20 rows',
+  'base.csv.cancel': 'Stop import',
+  'base.csv.missingAssets': 'Unresolved attachment names',
+  'base.csv.loss': 'Relations export as titles and images as file names.',
+
   'base.template.novel': 'Novel writing',
   'base.template.novel.description': 'Characters, chapters, settings and writing tasks',
   'base.template.research': 'Long-term research',

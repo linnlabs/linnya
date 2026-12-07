@@ -3,6 +3,7 @@ import { useLocalization } from '@app/localization';
 import { SegmentedTabs } from '@linnya/renderer-ui';
 import { baseText } from '../localization/messages';
 import TableViewActions from './TableViewActions.vue';
+import CsvTransfer from '../csv/CsvTransfer.vue';
 import BaseTable from './BaseTable.vue';
 import { openedTable } from './openedTable';
 import { useTableView } from './useTableView';
@@ -25,6 +26,11 @@ const {
 <template>
   <section v-if="projection" class="base-document">
     <TableViewActions :target="projection.actionTarget" @select="selected = $event" />
+    <CsvTransfer
+      :key="projection.table.containerId"
+      :container-id="projection.table.containerId"
+      :view-id="projection.id"
+    />
     <SegmentedTabs
       v-if="tabs.length > 1 && projection.id"
       :model-value="projection.id"

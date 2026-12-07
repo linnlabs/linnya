@@ -8,6 +8,11 @@ import type { BackendPluginCliResult } from '@plugin/backend/pluginCli';
 const usage = `linnya-base — 在当前 App 的已授权项目中操作多维表格
 TABLE 用表的节点 ID 或 workspace:/ 路径。字段、视图和行都用稳定 ID。数据命令成功时从 JSON 的 result 取结果，失败时看 code 和 message。先用 read structure 查看字段绑定、视图和布局 revision；read rows 和 read row 返回行 version。以下每行以 linnya-base 开头。
 
+csv preview TABLE --file conversation:/rows.csv
+csv import TABLE --file conversation:/rows.csv --revision 预检revision --key 原幂等键 [--create 未匹配列名 ...] [--view VIEW]
+csv export TABLE [--view VIEW]
+预检返回按名称匹配的字段、前 20 行及错误数。每个 --create 新建一个文本字段，其余未知列跳过。导入失败用相同文件、选择和键续写，回执的 committed 是数据行数。导出写入会话中新文件，读取 result.file。附件只导出名称，关系按唯一标题匹配。
+
 task list TABLE [--view VIEW] / task next TABLE [--view VIEW]
 列出符合当前执行者的待办，next 取第一条或 null。先按指派，再按优先选项顺序、到期日、行 ID。前置未完成、产出文档正在使用、已领取的任务均不会入选。当前宿主只能核实外部入口这一类指派，具名 Agent 指派暂不进入结果。
 task mine / task waiting
