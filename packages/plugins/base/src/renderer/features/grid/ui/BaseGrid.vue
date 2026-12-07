@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { BaseButton } from '@linnya/renderer-ui';
-import { computed } from 'vue';
+import { BaseButton, IconButton } from '@linnya/renderer-ui';
+import { AddIcon, DeleteIcon } from '@linnya/renderer-ui/icons';
+import { computed, shallowRef } from 'vue';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import type { BaseGridMutationPort } from '../definitions/gridMutationPort';
 import type {
@@ -16,8 +17,10 @@ import {
 } from '../functions/cellEditors';
 import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
+import { checkManualRowReorderAllowed } from '../functions/gridStructureOps';
 import { useGridRuntime } from '../orchestration/useGridRuntime';
 import BaseGridCellEditor from './BaseGridCellEditor.vue';
+import BaseGridHeader from './BaseGridHeader.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -63,6 +66,10 @@ const {
   editController,
   copyController,
   pasteAndFill,
+  structureOps,
+  sorts,
+  selectionState,
+  selectionBounds,
   onViewportScroll,
   onViewportWheel,
   onViewportKeydown,
@@ -98,9 +105,92 @@ const maxEditorHeight = computed(() =>
   computeMultilineEditorMaxHeight(viewportHeight.value, props.rowHeight)
 );
 
+const canResizeColumns = computed(() => Boolean(props.mutationPort?.resizeColumn));
+const canReorderColumns = computed(() => Boolean(props.mutationPort?.reorderColumns));
+const canHideColumns = computed(
+  () => Boolean(props.mutationPort?.hideColumn) && resolvedColumns.value.length > 1
+);
+const canInsertRows = computed(() => Boolean(props.mutationPort?.insertRowBelow));
+const canDeleteRows = computed(() => Boolean(props.mutationPort?.deleteRows));
+const hasRowReorderPort = computed(() => Boolean(props.mutationPort?.reorderRows));
+const rowReorderCheck = computed(() => checkManualRowReorderAllowed(sorts.value));
+const hoveredRowIndex = shallowRef<number | null>(null);
+
+function onBodyMouseMove(event: MouseEvent): void {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const rowEl = target.closest<HTMLElement>('.base-grid__row[data-row-index]');
+  if (!rowEl || rowEl.dataset.rowIndex === undefined) return;
+  const next = Number(rowEl.dataset.rowIndex);
+  if (Number.isSafeInteger(next) && hoveredRowIndex.value !== next) {
+    hoveredRowIndex.value = next;
+  }
+}
+
+function onBodyMouseLeave(): void {
+  hoveredRowIndex.value = null;
+}
+
+function shouldShowRowDragHandle(rowIndex: number, rowId: string | undefined): boolean {
+  if (!hasRowReorderPort.value || isRowEditing(rowId)) return false;
+  return (
+    hoveredRowIndex.value === rowIndex ||
+    isRowActive(rowIndex) ||
+    structureOps.rowDrag.value?.draggedRowIndex === rowIndex
+  );
+}
+
+const statusBanner = computed(() => {
+  if (copyController.state.value.active) {
+    return {
+      isError: false,
+      text: `正在准备复制内容：${copyController.state.value.loadedRows} / ${copyController.state.value.totalRows} 行`,
+      actionLabel: '取消',
+      onAction: copyController.cancelCopy,
+    };
+  }
+  if (copyController.state.value.errorMessage) {
+    return {
+      isError: true,
+      text: copyController.state.value.errorMessage,
+      actionLabel: '关闭',
+      onAction: copyController.dismissError,
+    };
+  }
+  if (pasteAndFill.state.value.summaryMessage) {
+    return {
+      isError: true,
+      text: pasteAndFill.state.value.summaryMessage,
+      actionLabel: '清除标注',
+      onAction: pasteAndFill.clearIssues,
+    };
+  }
+  if (structureOps.noticeMessage.value) {
+    return {
+      isError: true,
+      text: structureOps.noticeMessage.value,
+      actionLabel: '关闭',
+      onAction: structureOps.clearNotice,
+    };
+  }
+  return null;
+});
+
 function isRowEditing(rowId: string | undefined): boolean {
   const session = editController.session.value;
   return Boolean(session && rowId && session.rowId === rowId);
+}
+
+function isRowActive(rowIndex: number): boolean {
+  return selectionState.value.active?.rowIndex === rowIndex;
+}
+
+function getRowDropSide(rowIndex: number): 'before' | 'after' | undefined {
+  const drag = structureOps.rowDrag.value;
+  if (!drag || drag.targetRowIndex !== rowIndex || drag.draggedRowIndex === rowIndex) {
+    return undefined;
+  }
+  return drag.placement;
 }
 
 function isEditorUpward(physicalTop: number): boolean {
@@ -113,6 +203,11 @@ function isEditorUpward(physicalTop: number): boolean {
   });
 }
 
+function deleteSelectedLabel(): string {
+  const count = selectionBounds.value?.rowCount ?? 1;
+  return count > 1 ? `删除选中的 ${count} 行` : '删除当前行';
+}
+
 defineExpose(exposed);
 </script>
 
@@ -122,60 +217,17 @@ defineExpose(exposed);
     :data-row-height="props.rowHeight"
     :data-clip-left="horizontalMetrics.hasLeftClip ? 'true' : 'false'"
     :data-clip-right="horizontalMetrics.hasRightClip ? 'true' : 'false'"
+    :data-row-reorder-disabled="!rowReorderCheck.allowed ? 'true' : undefined"
   >
     <div
-      v-if="
-        copyController.state.value.active ||
-        copyController.state.value.errorMessage ||
-        pasteAndFill.state.value.summaryMessage
-      "
+      v-if="statusBanner"
       class="base-grid__status-bar"
-      :class="{
-        'base-grid__status-bar--error': Boolean(
-          copyController.state.value.errorMessage || pasteAndFill.state.value.summaryMessage
-        ),
-      }"
-      :role="
-        copyController.state.value.errorMessage || pasteAndFill.state.value.summaryMessage
-          ? 'alert'
-          : 'status'
-      "
+      :class="{ 'base-grid__status-bar--error': statusBanner.isError }"
+      :role="statusBanner.isError ? 'alert' : 'status'"
     >
-      <span class="base-grid__status-text">
-        <template v-if="copyController.state.value.active">
-          正在准备复制内容：{{ copyController.state.value.loadedRows }} /
-          {{ copyController.state.value.totalRows }} 行
-        </template>
-        <template v-else-if="copyController.state.value.errorMessage">
-          {{ copyController.state.value.errorMessage }}
-        </template>
-        <template v-else>
-          {{ pasteAndFill.state.value.summaryMessage }}
-        </template>
-      </span>
-      <BaseButton
-        v-if="copyController.state.value.active"
-        variant="ghost"
-        size="sm"
-        @click="copyController.cancelCopy"
-      >
-        取消
-      </BaseButton>
-      <BaseButton
-        v-else-if="copyController.state.value.errorMessage"
-        variant="ghost"
-        size="sm"
-        @click="copyController.dismissError"
-      >
-        关闭
-      </BaseButton>
-      <BaseButton
-        v-else
-        variant="ghost"
-        size="sm"
-        @click="pasteAndFill.clearIssues"
-      >
-        清除标注
+      <span class="base-grid__status-text">{{ statusBanner.text }}</span>
+      <BaseButton variant="ghost" size="sm" @click="statusBanner.onAction">
+        {{ statusBanner.actionLabel }}
       </BaseButton>
     </div>
     <div v-if="resolvedColumns.length === 0" class="base-grid__empty">
@@ -199,61 +251,21 @@ defineExpose(exposed);
       @focusin="onViewportFocusIn"
       @focusout="onViewportFocusOut"
     >
-      <div class="base-grid__header" role="rowgroup">
-        <div
-          class="base-grid__header-row"
-          role="row"
-          aria-rowindex="1"
-          :style="{ width: `${horizontalMetrics.renderedRowWidth}px` }"
-        >
-          <div
-            v-if="columnSplit.frozenLeftColumn && frozenLeftRegistration"
-            class="base-grid__header-cell base-grid__header-cell--frozen-left"
-            :class="{
-              'base-grid__header-cell--numeric': frozenLeftRegistration.numeric,
-            }"
-            role="columnheader"
-            aria-colindex="1"
-            :data-column-id="columnSplit.frozenLeftColumn.id"
-            :style="{ width: `${columnSplit.frozenLeftWidth}px` }"
-          >
-            {{ columnSplit.frozenLeftColumn.label }}
-          </div>
-
-          <div
-            class="base-grid__scroll-track"
-            :style="{ minWidth: `${columnSplit.scrollableTotalWidth}px` }"
-          >
-            <div
-              v-for="entry in virtualColumns"
-              :key="entry.column.id"
-              class="base-grid__header-cell base-grid__header-cell--virtual"
-              :class="{
-                'base-grid__header-cell--numeric': entry.registration.numeric,
-              }"
-              role="columnheader"
-              :aria-colindex="entry.columnIndex + 1"
-              :data-column-id="entry.column.id"
-              :style="{
-                width: `${entry.virtual.size}px`,
-                transform: `translateX(${entry.offsetInTrack}px)`,
-              }"
-            >
-              {{ entry.column.label }}
-            </div>
-          </div>
-
-          <div
-            class="base-grid__header-cell base-grid__header-cell--frozen-right"
-            role="columnheader"
-            :aria-colindex="resolvedColumns.length + 1"
-            aria-label="操作"
-            :style="{ width: `${columnSplit.actionColumnWidth}px` }"
-          >
-            <span aria-hidden="true">+</span>
-          </div>
-        </div>
-      </div>
+      <BaseGridHeader
+        :resolved-columns="resolvedColumns"
+        :column-split="columnSplit"
+        :frozen-left-registration="frozenLeftRegistration"
+        :virtual-columns="virtualColumns"
+        :horizontal-metrics="horizontalMetrics"
+        :column-drag="structureOps.columnDrag.value"
+        :can-resize-columns="canResizeColumns"
+        :can-reorder-columns="canReorderColumns"
+        :can-hide-columns="canHideColumns"
+        @resize-start="structureOps.onColumnResizeMouseDown"
+        @resize-auto-fit="structureOps.autoFitColumnWidth"
+        @reorder-start="structureOps.onColumnHeaderDragStart"
+        @hide-column="structureOps.hideColumn"
+      />
 
       <div
         class="base-grid__body"
@@ -264,16 +276,22 @@ defineExpose(exposed);
         }"
         @mousedown="onBodyMouseDown"
         @dblclick="onBodyDoubleClick"
+        @mousemove="onBodyMouseMove"
+        @mouseleave="onBodyMouseLeave"
       >
         <div
           v-for="item in renderedRows"
           :key="item.slot.index"
           class="base-grid__row"
-          :class="{ 'base-grid__row--editing': isRowEditing(item.record?.rowId) }"
+          :class="{
+            'base-grid__row--editing': isRowEditing(item.record?.rowId),
+            'base-grid__row--dragging': structureOps.rowDrag.value?.draggedRowIndex === item.slot.index,
+          }"
           role="row"
           :aria-rowindex="item.slot.index + 2"
           :data-row-index="item.slot.index"
           :data-row-id="item.record?.rowId"
+          :data-row-drop="getRowDropSide(item.slot.index)"
           :style="{
             height: `${props.rowHeight}px`,
             width: `${horizontalMetrics.renderedRowWidth}px`,
@@ -290,6 +308,7 @@ defineExpose(exposed);
                 item.record?.rowId ?? null,
                 columnSplit.frozenLeftColumn.id
               ),
+              'base-grid__cell--with-row-drag': hasRowReorderPort,
             }"
             role="gridcell"
             aria-colindex="1"
@@ -358,6 +377,15 @@ defineExpose(exposed);
             "
             :style="{ width: `${columnSplit.frozenLeftWidth}px` }"
           >
+            <span
+              v-if="shouldShowRowDragHandle(item.slot.index, item.record?.rowId)"
+              class="base-grid__row-drag-handle"
+              data-row-drag-handle="true"
+              :data-row-index="item.slot.index"
+              :data-disabled="!rowReorderCheck.allowed ? 'true' : undefined"
+              :aria-disabled="!rowReorderCheck.allowed ? 'true' : undefined"
+              :title="rowReorderCheck.reason ?? '拖动调整行顺序'"
+            />
             <BaseGridCellEditor
               v-if="
                 editController.session.value &&
@@ -538,7 +566,35 @@ defineExpose(exposed);
             role="gridcell"
             :aria-colindex="resolvedColumns.length + 1"
             :style="{ width: `${columnSplit.actionColumnWidth}px` }"
-          />
+          >
+            <span
+              v-if="(canInsertRows || canDeleteRows) && isRowActive(item.slot.index)"
+              class="base-grid__row-actions"
+              @mousedown.stop
+            >
+              <IconButton
+                v-if="canInsertRows"
+                size="xs"
+                variant="ghost"
+                label="在当前行下方新增一行"
+                data-row-action="insert-below"
+                @click.stop="structureOps.insertRowBelowActive()"
+              >
+                <AddIcon />
+              </IconButton>
+              <IconButton
+                v-if="canDeleteRows"
+                size="xs"
+                variant="ghost"
+                tone="danger"
+                :label="deleteSelectedLabel()"
+                data-row-action="delete-selected"
+                @click.stop="structureOps.deleteSelectedRows()"
+              >
+                <DeleteIcon />
+              </IconButton>
+            </span>
+          </div>
         </div>
       </div>
     </div>

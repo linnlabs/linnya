@@ -406,3 +406,111 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.base-grid__header-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.base-grid__header-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.base-grid__header-cell--draggable {
+  cursor: grab;
+}
+
+.base-grid__header-cell--dragging {
+  opacity: 0.55;
+  cursor: grabbing;
+}
+
+.base-grid__header-actions {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+}
+
+.base-grid__col-resize-handle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--space-1-5);
+  cursor: col-resize;
+  z-index: 6;
+}
+
+.base-grid__col-resize-handle:hover {
+  background-color: var(--color-accent);
+  opacity: 0.45;
+}
+
+.base-grid__header-cell[data-drop-side='before'] {
+  box-shadow: inset var(--focus-ring-width) 0 0 0 var(--color-accent);
+}
+
+.base-grid__header-cell[data-drop-side='after'] {
+  box-shadow: inset calc(-1 * var(--focus-ring-width)) 0 0 0 var(--color-accent);
+}
+
+.base-grid__cell--with-row-drag {
+  padding-left: var(--space-5);
+}
+
+.base-grid[data-row-height='56'] .base-grid__cell--with-row-drag:not(.base-grid__cell--editing),
+.base-grid[data-row-height='88'] .base-grid__cell--with-row-drag:not(.base-grid__cell--editing) {
+  padding-left: var(--space-5);
+}
+
+.base-grid__row-drag-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--space-4);
+  cursor: grab;
+}
+
+.base-grid__row-drag-handle::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--space-1);
+  height: var(--space-3);
+  transform: translate(-50%, -50%);
+  border-left: var(--border-width-hairline) dotted var(--color-text-muted);
+  border-right: var(--border-width-hairline) dotted var(--color-text-muted);
+}
+
+.base-grid[data-row-reorder-disabled='true'] .base-grid__row-drag-handle {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.base-grid__row--dragging {
+  opacity: 0.6;
+}
+
+.base-grid__row[data-row-drop='before'] {
+  box-shadow: inset 0 var(--focus-ring-width) 0 0 var(--color-accent);
+}
+
+.base-grid__row[data-row-drop='after'] {
+  box-shadow: inset 0 calc(-1 * var(--focus-ring-width)) 0 0 var(--color-accent);
+}
+
+.base-grid__row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-0-5);
+  width: 100%;
+  height: 100%;
+}

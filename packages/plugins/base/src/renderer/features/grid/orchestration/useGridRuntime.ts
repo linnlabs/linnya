@@ -14,6 +14,7 @@ import { useGridCopyController } from './useGridCopyController';
 import { useGridEditController } from './useGridEditController';
 import { useGridPasteAndFill } from './useGridPasteAndFill';
 import { useGridSelectionAndKeyboard } from './useGridSelectionAndKeyboard';
+import { useGridStructureOps, type ColumnWidthPreview } from './useGridStructureOps';
 import { useGridViewportScroll } from './useGridViewportScroll';
 import { useRowWindowController } from './useRowWindowController';
 
@@ -36,6 +37,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   const viewportRef = shallowRef<HTMLDivElement | null>(null);
   const viewportWidth = shallowRef(0);
   const scrollLeft = shallowRef(0);
+  const columnWidthPreviewRef = shallowRef<ColumnWidthPreview | null>(null);
 
   const sourceRef = computed(() => options.table.value.source);
   const containerIdRef = computed(() => options.table.value.containerId);
@@ -49,6 +51,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     viewportRef,
     viewportWidth,
     scrollLeft,
+    columnWidthPreview: columnWidthPreviewRef,
   });
 
   const windowController = useRowWindowController({
@@ -149,6 +152,46 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     limits: options.pasteLimits,
   });
 
+  const structureOps = useGridStructureOps({
+    source: sourceRef,
+    containerId: containerIdRef,
+    filter: filterRef,
+    sorts: sortsRef,
+    rowCount: windowController.rowCount,
+    resolvedColumns: columnLayout.resolvedColumns,
+    allColumnIds: columnLayout.allColumnIds,
+    editorRegistry: options.editorRegistry,
+    mutationPort: mutationPortRef,
+    selectionBounds: selectionAndKeyboard.selectionBounds,
+    activeCell: activeCellRef,
+    getCachedRow: rowIndex => windowController.getRow(rowIndex),
+    getLoadedRowRange: () => ({
+      first: viewportScroll.rowWindow.value.renderFirst,
+      last: viewportScroll.rowWindow.value.renderLast,
+    }),
+    refreshWindow: () => {
+      windowController.reset();
+      requestCurrentWindow();
+    },
+    focusRowById: async rowId => {
+      const located = await sourceRef.value.locate(
+        {
+          containerId: containerIdRef.value,
+          ...(filterRef.value ? { filter: filterRef.value } : {}),
+          sorts: sortsRef.value,
+        },
+        rowId
+      );
+      if (located !== null) {
+        selectionAndKeyboard.scrollToRow(located);
+      }
+    },
+  });
+
+  watch(structureOps.columnWidthPreview, preview => {
+    columnWidthPreviewRef.value = preview;
+  });
+
   function isEditingDomInput(): boolean {
     const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
     return Boolean(
@@ -215,16 +258,20 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   watch([sourceRef, containerIdRef], () => {
     copyController.cancelCopy();
     pasteAndFill.clearIssues();
+    structureOps.clearNotice();
     editController.cancelEdit();
     viewportScroll.resetScrollPosition();
     selectionAndKeyboard.resetSelection();
     windowController.reset();
+    requestCurrentWindow();
   });
 
   watch([filterRef, sortsRef], () => {
     copyController.cancelCopy();
     pasteAndFill.clearIssues();
+    structureOps.clearNotice();
     windowController.reset();
+    requestCurrentWindow();
     void selectionAndKeyboard.relocateSelectionByStableIds();
   });
 
@@ -256,6 +303,22 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     );
   }
 
+  function onBodyMouseDownWithDrag(event: MouseEvent): void {
+    const target = event.target;
+    if (target instanceof Element) {
+      const dragHandle = target.closest<HTMLElement>('[data-row-drag-handle="true"]');
+      if (dragHandle && dragHandle.dataset.rowIndex !== undefined) {
+        const rowIndex = Number(dragHandle.dataset.rowIndex);
+        if (Number.isSafeInteger(rowIndex)) {
+          event.preventDefault();
+          structureOps.onRowDragHandleMouseDown(rowIndex, event);
+          return;
+        }
+      }
+    }
+    void selectionAndKeyboard.onBodyMouseDown(event);
+  }
+
   return {
     viewportRef,
     resolvedColumns: columnLayout.resolvedColumns,
@@ -272,6 +335,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     editController,
     copyController,
     pasteAndFill,
+    structureOps,
+    sorts: sortsRef,
     selectionState: selectionAndKeyboard.selectionState,
     selectionBounds: selectionAndKeyboard.selectionBounds,
     onViewportScroll: viewportScroll.onViewportScroll,
@@ -285,7 +350,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     isFillHandleCell,
     onViewportFocusIn: selectionAndKeyboard.onViewportFocusIn,
     onViewportFocusOut: selectionAndKeyboard.onViewportFocusOut,
-    onBodyMouseDown: selectionAndKeyboard.onBodyMouseDown,
+    onBodyMouseDown: onBodyMouseDownWithDrag,
     onBodyDoubleClick: selectionAndKeyboard.onBodyDoubleClick,
     handleEditorCommit: selectionAndKeyboard.handleEditorCommit,
     handleEditorCancel: selectionAndKeyboard.handleEditorCancel,
@@ -312,6 +377,15 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       pasteClipboardData: pasteAndFill.pasteClipboardData,
       fillToCell: pasteAndFill.fillToCell,
       clearPasteIssues: pasteAndFill.clearIssues,
+      getStructureNotice: () => structureOps.noticeMessage.value,
+      clearStructureNotice: structureOps.clearNotice,
+      resizeColumn: structureOps.commitColumnWidth,
+      autoFitColumnWidth: structureOps.autoFitColumnWidth,
+      reorderColumns: structureOps.reorderColumns,
+      hideColumn: structureOps.hideColumn,
+      insertRowBelowActive: structureOps.insertRowBelowActive,
+      deleteSelectedRows: structureOps.deleteSelectedRows,
+      reorderRowsByIndices: structureOps.reorderRowsByIndices,
       getRequestCount: () => windowController.getStats().totalRequests,
       getCacheStats: () => windowController.getStats(),
       scrollToFraction: viewportScroll.scrollToFraction,

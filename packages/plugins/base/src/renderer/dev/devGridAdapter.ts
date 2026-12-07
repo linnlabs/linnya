@@ -8,22 +8,33 @@ import type {
 } from '@plugin/base/shared';
 import { equalityTerms } from '../../shared/features/rowWindow/filter';
 import type {
+  BaseGridColumn,
   BaseGridMutationPort,
   GridBatchCellIssue,
   GridBatchWriteRequest,
   GridBatchWriteResult,
+  GridColumnHideRequest,
+  GridColumnReorderRequest,
+  GridColumnResizeRequest,
+  GridDeleteRowsRequest,
+  GridInsertRowRequest,
+  GridReorderRowsRequest,
+  GridStructureMutationResult,
 } from '../features/grid';
 
 interface DevGridFixtureOptions {
   readonly rows: number;
   readonly columns: number;
   readonly delayMs: number;
+  readonly onColumnResize?: (request: GridColumnResizeRequest) => void;
+  readonly onColumnReorder?: (request: GridColumnReorderRequest) => void;
+  readonly onColumnHide?: (request: GridColumnHideRequest) => void;
 }
 
 type SampleValue = string | number | null;
 
-interface EditedRow {
-  readonly version: number;
+interface RowRecordState {
+  version: number;
   readonly cells: Map<string, SampleValue>;
 }
 
@@ -48,20 +59,25 @@ function isSampleValue(value: JsonValue): value is SampleValue {
 }
 
 /**
- * 开发页专用内存数据源与原子批量写回端口：
- * - 未排序/未筛选时仍按百万行 O(1) 合成，不影响性能压测；
- * - 完整实现原子成批写入（全成或全退），用于验证粘贴、填充、筛选/排序后粘贴与错误逐格标注。
+ * 开发页专用内存数据源与窄变更端口：
+ * - 未触发行增删拖序前维持百万行 O(1) 合成读数，不影响性能压测；
+ * - 完整实现原子批量写回以及列宽/列序/隐藏列与行新增/删除/手动拖序。
  */
 export function createDevGridFixture(options: DevGridFixtureOptions) {
-  const rows = natural(options.rows, 'rows');
+  const initialRows = natural(options.rows, 'rows');
   const columns = natural(options.columns, 'columns');
   const delay = natural(options.delayMs, 'delayMs');
   const containerId = 'sample';
   const columnIds = Array.from({ length: columns }, (_, index) => `c${index}`);
   const columnIndex = new Map(columnIds.map((id, index) => [id, index]));
-  const edited = new Map<number, EditedRow>();
+
+  // 未执行行结构变更前 manualOrder 为 null，按 r0..r{initialRows-1} 算术直查。
+  let manualOrder: string[] | null = null;
+  let nextInsertedSeq = 0;
+  const recordById = new Map<string, RowRecordState>();
+  const deletedRowIds = new Set<string>();
   const listeners = new Set<(change: BaseRowChange) => void>();
-  let sorted: { key: string; indices: number[] } | undefined;
+  let cachedQueryOrder: { key: string; rowIds: string[] } | undefined;
 
   function requireContainer(id: string): void {
     if (id !== containerId) throw new RangeError('找不到合成数据容器。');
@@ -73,36 +89,81 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
     return index;
   }
 
-  function rowNumber(rowId: string): number | null {
-    const index = Number(rowId.slice(1));
-    return Number.isSafeInteger(index) && index >= 0 && index < rows && rowId === `r${index}`
-      ? index
-      : null;
+  function parseSyntheticIndex(rowId: string): number | null {
+    if (!rowId.startsWith('r')) return null;
+    const raw = rowId.slice(1);
+    if (!/^\d+$/.test(raw)) return null;
+    const index = Number(raw);
+    return Number.isSafeInteger(index) && index >= 0 && index < initialRows ? index : null;
   }
 
-  function valueAt(row: number, column: number): SampleValue {
-    const written = edited.get(row)?.cells.get(columnIds[column]);
+  function rowExists(rowId: string): boolean {
+    if (deletedRowIds.has(rowId)) return false;
+    if (recordById.has(rowId)) return true;
+    return parseSyntheticIndex(rowId) !== null;
+  }
+
+  function ensureManualOrder(): string[] {
+    if (!manualOrder) {
+      manualOrder = Array.from({ length: initialRows }, (_, i) => `r${i}`);
+    }
+    return manualOrder;
+  }
+
+  function valueForSynthetic(synthetic: number, rowId: string, colIdx: number): SampleValue {
+    if (recordById.size > 0) {
+      const written = recordById.get(rowId)?.cells.get(columnIds[colIdx]);
+      if (written !== undefined) return written;
+    }
+    if (colIdx === 0) return `资料 ${synthetic + 1}`;
+    if (colIdx % 2 === 1) return (synthetic * 37 + colIdx) % 100000;
+    return `分组 ${(synthetic + colIdx) % 17}`;
+  }
+
+  function valueForRowId(rowId: string, colIdx: number): SampleValue {
+    const written = recordById.get(rowId)?.cells.get(columnIds[colIdx]);
     if (written !== undefined) return written;
-    if (column === 0) return `资料 ${row + 1}`;
-    if (column % 2 === 1) return (row * 37 + column) % 100000;
-    return `分组 ${(row + column) % 17}`;
+    const synthetic = parseSyntheticIndex(rowId);
+    if (synthetic === null) {
+      return colIdx === 0 ? '' : null;
+    }
+    return valueForSynthetic(synthetic, rowId, colIdx);
   }
 
-  function orderFor(query: BaseRowQuery) {
+  function versionForRowId(rowId: string): number {
+    return recordById.get(rowId)?.version ?? 1;
+  }
+
+  function invalidateOrder(): void {
+    cachedQueryOrder = undefined;
+  }
+
+  function emitChange(rowId: string, version: number): void {
+    for (const listener of listeners) {
+      listener({ containerId, rowId, version });
+    }
+  }
+
+  function resolveQueryOrder(query: BaseRowQuery): string[] | null {
     requireContainer(query.containerId);
     const terms = equalityTerms(query.filter).map(t => ({
       ...t,
       column: requireColumn(t.fieldId),
     }));
-    if (!query.sorts.length && !terms.length) return undefined;
+    if (!query.sorts.length && !terms.length) {
+      return manualOrder;
+    }
+
     const keys = query.sorts.map(
       sort => [requireColumn(sort.columnId), sort.direction === 'asc' ? 1 : -1] as const
     );
-    const key = JSON.stringify([keys, terms]);
-    if (sorted?.key !== key) {
-      const indices = Array.from({ length: rows }, (_, index) => index).filter(i =>
+    const key = JSON.stringify([keys, terms, manualOrder ? manualOrder.length : initialRows]);
+    if (cachedQueryOrder?.key !== key) {
+      const baseRowIds =
+        manualOrder ?? Array.from({ length: initialRows }, (_, index) => `r${index}`);
+      const filtered = baseRowIds.filter(rowId =>
         terms.every(t => {
-          const value = valueAt(i, t.column);
+          const value = valueForRowId(rowId, t.column);
           if (typeof value === 'string' && typeof t.value === 'string') {
             return (
               value.normalize('NFKC').toLowerCase() === t.value.normalize('NFKC').toLowerCase()
@@ -111,16 +172,19 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
           return value === t.value;
         })
       );
-      indices.sort((a, b) => {
-        for (const [column, direction] of keys) {
-          const cmp = compareSample(valueAt(a, column), valueAt(b, column));
-          if (cmp !== 0) return direction * cmp;
-        }
-        return a - b;
-      });
-      sorted = { key, indices };
+      if (keys.length > 0) {
+        const positionIndex = new Map(baseRowIds.map((id, idx) => [id, idx]));
+        filtered.sort((a, b) => {
+          for (const [column, direction] of keys) {
+            const cmp = compareSample(valueForRowId(a, column), valueForRowId(b, column));
+            if (cmp !== 0) return direction * cmp;
+          }
+          return (positionIndex.get(a) ?? 0) - (positionIndex.get(b) ?? 0);
+        });
+      }
+      cachedQueryOrder = { key, rowIds: filtered };
     }
-    return sorted;
+    return cachedQueryOrder.rowIds;
   }
 
   const source: BaseRowWindowSource = {
@@ -129,9 +193,10 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
       if (natural(window.limit, 'limit') === 0) throw new RangeError('窗口至少要请求一行。');
       const projection = query.columnIds.map(id => [id, requireColumn(id)] as const);
       if (delay > 0) await sleep(delay);
-      const order = orderFor(query);
-      const prefix = `${order?.key ?? 'manual'}:`;
-      const total = order?.indices.length ?? rows;
+
+      const orderedIds = resolveQueryOrder(query);
+      const total = orderedIds ? orderedIds.length : initialRows;
+      const prefix = `${orderedIds ? 'ordered' : 'manual'}:`;
       let start: number;
       if (window.kind === 'range') {
         start = Math.min(total, natural(window.start, 'start'));
@@ -148,26 +213,44 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
         }
         start = Math.min(next, total);
       }
+
       const page: BaseWindowRow[] = [];
       for (let i = start; i < Math.min(total, start + window.limit); i += 1) {
-        const index = order ? order.indices[i] : i;
-        page.push({
-          rowId: `r${index}`,
-          version: edited.get(index)?.version ?? 1,
-          cells: Object.fromEntries(projection.map(([id, column]) => [id, valueAt(index, column)])),
-        });
+        if (!orderedIds) {
+          const rowId = `r${i}`;
+          const cells: Record<string, SampleValue> = {};
+          for (let p = 0; p < projection.length; p += 1) {
+            const [id, colIdx] = projection[p];
+            cells[id] = valueForSynthetic(i, rowId, colIdx);
+          }
+          page.push({
+            rowId,
+            version: recordById.size > 0 ? versionForRowId(rowId) : 1,
+            cells,
+          });
+        } else {
+          const rowId = orderedIds[i];
+          page.push({
+            rowId,
+            version: versionForRowId(rowId),
+            cells: Object.fromEntries(
+              projection.map(([id, column]) => [id, valueForRowId(rowId, column)])
+            ),
+          });
+        }
       }
       const nextCursor = start + page.length < total ? prefix + (start + page.length) : null;
       return { start, rows: page, nextCursor };
     },
     async count(query) {
-      return orderFor(query)?.indices.length ?? rows;
+      const orderedIds = resolveQueryOrder(query);
+      return orderedIds ? orderedIds.length : initialRows;
     },
     async locate(query, rowId) {
-      const order = orderFor(query);
-      const index = rowNumber(rowId);
-      if (index === null || !order) return index;
-      const position = order.indices.indexOf(index);
+      if (!rowExists(rowId)) return null;
+      const orderedIds = resolveQueryOrder(query);
+      if (!orderedIds) return parseSyntheticIndex(rowId);
+      const position = orderedIds.indexOf(rowId);
       return position < 0 ? null : position;
     },
     subscribe(id, listener) {
@@ -178,23 +261,23 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
       };
     },
     async writeCell({ containerId: id, rowId, columnId, expectedVersion, value }) {
-      const index = rowNumber(rowId);
-      if (id !== containerId || index === null || !columnIndex.has(columnId)) {
+      if (id !== containerId || !rowExists(rowId) || !columnIndex.has(columnId)) {
         return { ok: false, code: 'not_found', message: '找不到目标单元格。' };
       }
-      const current = edited.get(index);
-      if (expectedVersion !== (current?.version ?? 1)) {
+      const currentVersion = versionForRowId(rowId);
+      if (expectedVersion !== currentVersion) {
         return { ok: false, code: 'version_conflict', message: '行版本已变化，请重新读取。' };
       }
       if (!isSampleValue(value)) {
         return { ok: false, code: 'invalid_value', message: '合成数据只接受文字、数字或空值。' };
       }
       const version = expectedVersion + 1;
-      const cells = current?.cells ?? new Map<string, SampleValue>();
+      const existing = recordById.get(rowId);
+      const cells = existing?.cells ?? new Map<string, SampleValue>();
       cells.set(columnId, value);
-      edited.set(index, { version, cells });
-      sorted = undefined;
-      for (const listener of listeners) listener({ containerId, rowId, version });
+      recordById.set(rowId, { version, cells });
+      invalidateOrder();
+      emitChange(rowId, version);
       return { ok: true, result: { rowId, columnId, version } };
     },
   };
@@ -202,27 +285,19 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
   const mutationPort: BaseGridMutationPort = {
     async writeCellBatch(request: GridBatchWriteRequest): Promise<GridBatchWriteResult> {
       if (request.containerId !== containerId) {
-        return {
-          ok: false,
-          message: '找不到目标数据容器，未写入任何单元格。',
-          issues: [],
-        };
+        return { ok: false, message: '找不到目标数据容器，未写入任何单元格。', issues: [] };
       }
 
-      // 阶段 1：整批预校验，任何一格不合法或版本过期都整批退回、零写入。
       const issues: GridBatchCellIssue[] = [];
       const validated: Array<{
         readonly rowIndex: number;
-        readonly index: number;
         readonly rowId: string;
         readonly columnId: string;
-        readonly expectedVersion: number;
         readonly value: SampleValue;
       }> = [];
 
       for (const change of request.changes) {
-        const index = rowNumber(change.rowId);
-        if (index === null || !columnIndex.has(change.columnId)) {
+        if (!rowExists(change.rowId) || !columnIndex.has(change.columnId)) {
           issues.push({
             rowIndex: change.rowIndex,
             rowId: change.rowId,
@@ -232,7 +307,7 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
           });
           continue;
         }
-        const currentVersion = edited.get(index)?.version ?? 1;
+        const currentVersion = versionForRowId(change.rowId);
         if (change.expectedVersion !== currentVersion) {
           issues.push({
             rowIndex: change.rowIndex,
@@ -255,10 +330,8 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
         }
         validated.push({
           rowIndex: change.rowIndex,
-          index,
           rowId: change.rowId,
           columnId: change.columnId,
-          expectedVersion: change.expectedVersion,
           value: change.value,
         });
       }
@@ -271,38 +344,155 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
         };
       }
 
-      // 阶段 2：一次性提交整批变更，每行只递增一次版本。
-      const nextVersionByRow = new Map<number, number>();
-      const touchedRowIds: Array<{ rowId: string; version: number }> = [];
+      const nextVersionByRow = new Map<string, number>();
       for (const item of validated) {
-        let nextVersion = nextVersionByRow.get(item.index);
-        const existing = edited.get(item.index);
+        let nextVersion = nextVersionByRow.get(item.rowId);
+        const existing = recordById.get(item.rowId);
         if (nextVersion === undefined) {
-          nextVersion = (existing?.version ?? 1) + 1;
-          nextVersionByRow.set(item.index, nextVersion);
-          touchedRowIds.push({ rowId: item.rowId, version: nextVersion });
+          nextVersion = versionForRowId(item.rowId) + 1;
+          nextVersionByRow.set(item.rowId, nextVersion);
         }
         const cells = existing?.cells ?? new Map<string, SampleValue>();
         cells.set(item.columnId, item.value);
-        edited.set(item.index, { version: nextVersion, cells });
+        recordById.set(item.rowId, { version: nextVersion, cells });
       }
-      sorted = undefined;
-      for (const touched of touchedRowIds) {
-        for (const listener of listeners) {
-          listener({ containerId, rowId: touched.rowId, version: touched.version });
-        }
+      invalidateOrder();
+      for (const [rowId, version] of nextVersionByRow) {
+        emitChange(rowId, version);
       }
-
       return {
         ok: true,
         receipts: validated.map(item => ({
           rowId: item.rowId,
           columnId: item.columnId,
-          version: nextVersionByRow.get(item.index)!,
+          version: nextVersionByRow.get(item.rowId)!,
         })),
       };
+    },
+
+    async resizeColumn(request: GridColumnResizeRequest): Promise<GridStructureMutationResult> {
+      options.onColumnResize?.(request);
+      return { ok: true };
+    },
+
+    async reorderColumns(request: GridColumnReorderRequest): Promise<GridStructureMutationResult> {
+      options.onColumnReorder?.(request);
+      return { ok: true };
+    },
+
+    async hideColumn(request: GridColumnHideRequest): Promise<GridStructureMutationResult> {
+      options.onColumnHide?.(request);
+      return { ok: true };
+    },
+
+    async insertRowBelow(
+      request: GridInsertRowRequest
+    ): Promise<GridStructureMutationResult<{ readonly rowId: string }>> {
+      if (request.containerId !== containerId) {
+        return { ok: false, message: '找不到目标数据容器。' };
+      }
+      const order = ensureManualOrder();
+      nextInsertedSeq += 1;
+      const newRowId = `r_new_${nextInsertedSeq}`;
+      const cells = new Map<string, SampleValue>([[columnIds[0], `新记录 ${nextInsertedSeq}`]]);
+      recordById.set(newRowId, { version: 1, cells });
+
+      const afterIdx = request.afterRowId ? order.indexOf(request.afterRowId) : -1;
+      if (afterIdx >= 0) {
+        order.splice(afterIdx + 1, 0, newRowId);
+      } else {
+        order.push(newRowId);
+      }
+      invalidateOrder();
+      emitChange(newRowId, 1);
+      return { ok: true, data: { rowId: newRowId } };
+    },
+
+    async deleteRows(
+      request: GridDeleteRowsRequest
+    ): Promise<GridStructureMutationResult<{ readonly deletedCount: number }>> {
+      if (request.containerId !== containerId) {
+        return { ok: false, message: '找不到目标数据容器。' };
+      }
+      const order = ensureManualOrder();
+      const targetSet = new Set(request.rowIds);
+      let deletedCount = 0;
+      const nextOrder: string[] = [];
+      for (const rowId of order) {
+        if (targetSet.has(rowId)) {
+          deletedRowIds.add(rowId);
+          recordById.delete(rowId);
+          deletedCount += 1;
+        } else {
+          nextOrder.push(rowId);
+        }
+      }
+      manualOrder = nextOrder;
+      invalidateOrder();
+      if (deletedCount > 0 && request.rowIds[0]) {
+        emitChange(request.rowIds[0], 0);
+      }
+      return { ok: true, data: { deletedCount } };
+    },
+
+    async reorderRows(request: GridReorderRowsRequest): Promise<GridStructureMutationResult> {
+      if (request.containerId !== containerId) {
+        return { ok: false, message: '找不到目标数据容器。' };
+      }
+      const order = ensureManualOrder();
+      const movingSet = new Set(request.rowIds);
+      const movingExisting = order.filter(id => movingSet.has(id));
+      if (movingExisting.length === 0) {
+        return { ok: false, message: '未找到待移动的行。' };
+      }
+      const remaining = order.filter(id => !movingSet.has(id));
+
+      let insertIdx = 0;
+      if (request.afterRowId !== null) {
+        const afterIdx = remaining.indexOf(request.afterRowId);
+        if (afterIdx < 0) return { ok: false, message: '目标位置的前置行不存在。' };
+        insertIdx = afterIdx + 1;
+      } else if (request.beforeRowId !== null) {
+        const beforeIdx = remaining.indexOf(request.beforeRowId);
+        if (beforeIdx < 0) return { ok: false, message: '目标位置的后置行不存在。' };
+        insertIdx = beforeIdx;
+      }
+
+      remaining.splice(insertIdx, 0, ...movingExisting);
+      manualOrder = remaining;
+      invalidateOrder();
+      emitChange(movingExisting[0], versionForRowId(movingExisting[0]));
+      return { ok: true };
     },
   };
 
   return { containerId, columnIds, source, mutationPort };
+}
+
+export function applyDevColumnResize(
+  columns: readonly BaseGridColumn[],
+  columnId: string,
+  width: number
+): readonly BaseGridColumn[] {
+  return columns.map(col => (col.id === columnId ? { ...col, width } : col));
+}
+
+export function applyDevColumnReorder(
+  columns: readonly BaseGridColumn[],
+  orderedColumnIds: readonly string[]
+): readonly BaseGridColumn[] {
+  const byId = new Map(columns.map(col => [col.id, col]));
+  const next: BaseGridColumn[] = [];
+  for (const id of orderedColumnIds) {
+    const col = byId.get(id);
+    if (col) next.push(col);
+  }
+  return next;
+}
+
+export function applyDevColumnHide(
+  columns: readonly BaseGridColumn[],
+  columnId: string
+): readonly BaseGridColumn[] {
+  return columns.filter(col => col.id !== columnId);
 }

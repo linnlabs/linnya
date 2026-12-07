@@ -47,10 +47,57 @@ export type GridBatchWriteResult =
       readonly issues: readonly GridBatchCellIssue[];
     };
 
+export interface GridColumnResizeRequest {
+  readonly containerId: string;
+  readonly columnId: string;
+  readonly width: number;
+}
+
+export interface GridColumnReorderRequest {
+  readonly containerId: string;
+  readonly orderedColumnIds: readonly string[];
+}
+
+export interface GridColumnHideRequest {
+  readonly containerId: string;
+  readonly columnId: string;
+}
+
+export interface GridInsertRowRequest {
+  readonly containerId: string;
+  readonly afterRowId: string | null;
+}
+
+export interface GridDeleteRowsRequest {
+  readonly containerId: string;
+  readonly rowIds: readonly string[];
+}
+
+export interface GridReorderRowsRequest {
+  readonly containerId: string;
+  readonly rowIds: readonly string[];
+  readonly beforeRowId: string | null;
+  readonly afterRowId: string | null;
+}
+
+export type GridStructureMutationResult<T = undefined> =
+  | { readonly ok: true; readonly data?: T }
+  | { readonly ok: false; readonly message: string };
+
 /**
- * 网格对外提交批量变更的窄端口：网格只负责计算目标单元格与值并做前置校验，
- * 具体落库或内存持久化由宿主页面注入实现，保证原子成批（全成或全退）。
+ * 网格对外提交批量写入与列/行结构变更的窄端口：
+ * 网格只完成交互和前置规则计算，具体持久化由宿主页面或开发页注入实现。
  */
 export interface BaseGridMutationPort {
   writeCellBatch?(request: GridBatchWriteRequest): Promise<GridBatchWriteResult>;
+  resizeColumn?(request: GridColumnResizeRequest): Promise<GridStructureMutationResult>;
+  reorderColumns?(request: GridColumnReorderRequest): Promise<GridStructureMutationResult>;
+  hideColumn?(request: GridColumnHideRequest): Promise<GridStructureMutationResult>;
+  insertRowBelow?(
+    request: GridInsertRowRequest
+  ): Promise<GridStructureMutationResult<{ readonly rowId: string }>>;
+  deleteRows?(
+    request: GridDeleteRowsRequest
+  ): Promise<GridStructureMutationResult<{ readonly deletedCount: number }>>;
+  reorderRows?(request: GridReorderRowsRequest): Promise<GridStructureMutationResult>;
 }

@@ -13,6 +13,7 @@ import {
   type BaseGridVisibleRowRange,
   type GridClipboardPayload,
   type GridCopyState,
+  type GridDropPlacement,
   type GridEditSession,
   type GridNormalizedBounds,
   type GridPasteAndFillState,
@@ -23,7 +24,12 @@ import {
 } from '../features/grid';
 import '../features/grid/styles/baseGrid.css';
 import { baseText } from '../features/localization/messages';
-import { createDevGridFixture } from './devGridAdapter';
+import {
+  applyDevColumnHide,
+  applyDevColumnReorder,
+  applyDevColumnResize,
+  createDevGridFixture,
+} from './devGridAdapter';
 
 interface BaseGridDevHandle {
   getVisibleRowRange(): BaseGridVisibleRowRange;
@@ -31,6 +37,8 @@ interface BaseGridDevHandle {
   getScrollMetrics(): BaseGridScrollMetrics;
   getHorizontalMetrics(): HorizontalScrollMetrics;
   getMountedColumnCount(): number;
+  getColumns(): readonly BaseGridColumn[];
+  getHiddenColumnIds(): readonly string[];
   getActiveRowIndex(): number;
   getSelectionState(): GridSelectionState;
   getSelectionBounds(): GridNormalizedBounds | null;
@@ -43,6 +51,23 @@ interface BaseGridDevHandle {
   pasteClipboardData(input: { readonly html?: string; readonly text?: string }): Promise<boolean>;
   fillToCell(targetRowIndex: number, targetColumnIndex: number): Promise<boolean>;
   clearPasteIssues(): void;
+  getStructureNotice(): string | null;
+  clearStructureNotice(): void;
+  resizeColumn(columnId: string, width: number): Promise<boolean>;
+  autoFitColumnWidth(columnId: string): Promise<boolean>;
+  reorderColumns(
+    draggedColumnId: string,
+    targetColumnId: string,
+    placement: GridDropPlacement
+  ): Promise<boolean>;
+  hideColumn(columnId: string): Promise<boolean>;
+  insertRowBelowActive(): Promise<string | null>;
+  deleteSelectedRows(): Promise<number>;
+  reorderRowsByIndices(
+    draggedRowIndex: number,
+    targetRowIndex: number,
+    placement: GridDropPlacement
+  ): Promise<boolean>;
   setQuery(next: {
     readonly filter?: BaseView['filter'];
     readonly sorts?: readonly BaseSort[];
@@ -77,16 +102,32 @@ function parseTheme(raw: string | null): 'light' | 'dark' | 'moon-blue' {
 const params = new URLSearchParams(location.search);
 document.documentElement.dataset.linnyaUiTheme = parseTheme(params.get('theme'));
 
-const fixture = createDevGridFixture({
-  rows: Number(params.get('rows') ?? 100000),
-  columns: Number(params.get('columns') ?? 12),
-  delayMs: Number(params.get('delayMs') ?? 0),
-});
 const rowHeight = parseRowHeight(params.get('rowHeight'));
 const prefetchEnabled = params.get('prefetch') !== '0';
 const readonlyColumnId = params.get('readonlyCol');
 
-const columns: readonly BaseGridColumn[] = fixture.columnIds.map((id, index) => ({
+const columnsRef = shallowRef<readonly BaseGridColumn[]>([]);
+const hiddenColumnIds: string[] = [];
+
+const fixture = createDevGridFixture({
+  rows: Number(params.get('rows') ?? 100000),
+  columns: Number(params.get('columns') ?? 12),
+  delayMs: Number(params.get('delayMs') ?? 0),
+  onColumnResize: ({ columnId, width }) => {
+    columnsRef.value = applyDevColumnResize(columnsRef.value, columnId, width);
+  },
+  onColumnReorder: ({ orderedColumnIds }) => {
+    columnsRef.value = applyDevColumnReorder(columnsRef.value, orderedColumnIds);
+  },
+  onColumnHide: ({ columnId }) => {
+    columnsRef.value = applyDevColumnHide(columnsRef.value, columnId);
+    if (!hiddenColumnIds.includes(columnId)) {
+      hiddenColumnIds.push(columnId);
+    }
+  },
+});
+
+columnsRef.value = fixture.columnIds.map((id, index) => ({
   id,
   label: index === 0 ? '标题' : index % 2 === 1 ? `数值 ${index}` : `文本 ${index}`,
   type: index > 0 && index % 2 === 1 ? 'number' : 'text',
@@ -114,7 +155,10 @@ const DevGridApp = defineComponent({
       lastCopiedPayload = payload;
       if (typeof navigator !== 'undefined' && navigator.clipboard) {
         try {
-          if (typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard.write === 'function') {
+          if (
+            typeof ClipboardItem !== 'undefined' &&
+            typeof navigator.clipboard.write === 'function'
+          ) {
             await navigator.clipboard.write([
               new ClipboardItem({
                 'text/plain': new Blob([payload.text], { type: 'text/plain' }),
@@ -156,6 +200,8 @@ const DevGridApp = defineComponent({
           hasRightClip: false,
         },
       getMountedColumnCount: () => gridRef.value?.getMountedColumnCount() ?? 0,
+      getColumns: () => columnsRef.value,
+      getHiddenColumnIds: () => hiddenColumnIds.slice(),
       getActiveRowIndex: () => gridRef.value?.getActiveRowIndex() ?? 0,
       getSelectionState: () =>
         gridRef.value?.getSelectionState() ?? { active: null, anchor: null, focus: null },
@@ -182,6 +228,21 @@ const DevGridApp = defineComponent({
       fillToCell: (targetRowIndex, targetColumnIndex) =>
         gridRef.value?.fillToCell(targetRowIndex, targetColumnIndex) ?? Promise.resolve(false),
       clearPasteIssues: () => gridRef.value?.clearPasteIssues(),
+      getStructureNotice: () => gridRef.value?.getStructureNotice() ?? null,
+      clearStructureNotice: () => gridRef.value?.clearStructureNotice(),
+      resizeColumn: (columnId, width) =>
+        gridRef.value?.resizeColumn(columnId, width) ?? Promise.resolve(false),
+      autoFitColumnWidth: columnId =>
+        gridRef.value?.autoFitColumnWidth(columnId) ?? Promise.resolve(false),
+      reorderColumns: (draggedColumnId, targetColumnId, placement) =>
+        gridRef.value?.reorderColumns(draggedColumnId, targetColumnId, placement) ??
+        Promise.resolve(false),
+      hideColumn: columnId => gridRef.value?.hideColumn(columnId) ?? Promise.resolve(false),
+      insertRowBelowActive: () => gridRef.value?.insertRowBelowActive() ?? Promise.resolve(null),
+      deleteSelectedRows: () => gridRef.value?.deleteSelectedRows() ?? Promise.resolve(0),
+      reorderRowsByIndices: (draggedRowIndex, targetRowIndex, placement) =>
+        gridRef.value?.reorderRowsByIndices(draggedRowIndex, targetRowIndex, placement) ??
+        Promise.resolve(false),
       setQuery: next => {
         tableRef.value = {
           source: fixture.source,
@@ -215,7 +276,7 @@ const DevGridApp = defineComponent({
       h(BaseGrid, {
         ref: gridRef,
         table: tableRef.value,
-        columns,
+        columns: columnsRef.value,
         rowHeight,
         prefetchEnabled,
         mutationPort: fixture.mutationPort,

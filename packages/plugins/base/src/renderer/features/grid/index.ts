@@ -107,7 +107,33 @@ export type {
   GridBatchCellReceipt,
   GridBatchWriteRequest,
   GridBatchWriteResult,
+  GridColumnHideRequest,
+  GridColumnReorderRequest,
+  GridColumnResizeRequest,
+  GridDeleteRowsRequest,
+  GridInsertRowRequest,
+  GridReorderRowsRequest,
+  GridStructureMutationResult,
 } from './definitions/gridMutationPort';
+export {
+  BASE_GRID_AUTOFIT_MAX_COLUMN_WIDTH,
+  BASE_GRID_MAX_COLUMN_WIDTH,
+  BASE_GRID_MIN_COLUMN_WIDTH,
+  DEFAULT_MAX_ROW_STRUCTURE_BATCH,
+  checkManualRowReorderAllowed,
+  clampColumnWidth,
+  estimateAutoFitColumnWidth,
+  planColumnHide,
+  planColumnReorder,
+  planRowDragReorder,
+} from './functions/gridStructureOps';
+export type {
+  ColumnHidePlan,
+  ColumnReorderPlan,
+  GridDropPlacement,
+  ManualRowReorderCheck,
+  RowDragReorderPlan,
+} from './functions/gridStructureOps';
 export {
   DEFAULT_GRID_PASTE_LIMITS,
   DEFAULT_MAX_PASTE_CELLS,

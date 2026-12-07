@@ -1,5 +1,5 @@
-import { useVirtualizer } from '@tanstack/vue-virtual';
-import { computed, type Ref, type ShallowRef } from 'vue';
+import { useVirtualizer, type VirtualItem } from '@tanstack/vue-virtual';
+import { computed, watch, type Ref, type ShallowRef } from 'vue';
 import type {
   GridCellEditorRegistration,
   GridCellEditorRegistry,
@@ -20,6 +20,15 @@ import {
   type HorizontalScrollMetrics,
 } from '../functions/columnLayout';
 
+export interface VirtualColumnEntry {
+  readonly virtual: VirtualItem;
+  readonly column: BaseGridColumn;
+  readonly registration: GridCellEditorRegistration;
+  readonly columnIndex: number;
+  readonly offsetInTrack: number;
+  readonly readonly: boolean;
+}
+
 export interface GridColumnLayoutOptions {
   readonly table: Ref<BaseGridTableSource>;
   readonly columns: Ref<readonly BaseGridColumn[] | undefined>;
@@ -27,6 +36,7 @@ export interface GridColumnLayoutOptions {
   readonly viewportRef: ShallowRef<HTMLDivElement | null>;
   readonly viewportWidth: ShallowRef<number>;
   readonly scrollLeft: ShallowRef<number>;
+  readonly columnWidthPreview?: Ref<{ readonly columnId: string; readonly width: number } | null>;
 }
 
 /**
@@ -35,13 +45,18 @@ export interface GridColumnLayoutOptions {
 export function useGridColumnLayout(options: GridColumnLayoutOptions) {
   const resolvedColumns = computed<readonly BaseGridColumn[]>(() => {
     const provided = options.columns.value;
-    if (provided && provided.length > 0) return provided;
-    return options.table.value.columnIds.map((id, index) => ({
-      id,
-      label: id,
-      type: index > 0 && index % 2 === 1 ? 'number' : 'text',
-      width: BASE_GRID_DEFAULT_COLUMN_WIDTH,
-    }));
+    const base: readonly BaseGridColumn[] =
+      provided && provided.length > 0
+        ? provided
+        : options.table.value.columnIds.map((id, index) => ({
+            id,
+            label: id,
+            type: index > 0 && index % 2 === 1 ? 'number' : 'text',
+            width: BASE_GRID_DEFAULT_COLUMN_WIDTH,
+          }));
+    const preview = options.columnWidthPreview?.value;
+    if (!preview) return base;
+    return base.map(col => (col.id === preview.columnId ? { ...col, width: preview.width } : col));
   });
 
   const columnRegistrations = computed<ReadonlyMap<string, GridCellEditorRegistration>>(() => {
@@ -100,7 +115,7 @@ export function useGridColumnLayout(options: GridColumnLayoutOptions) {
     return getColumnRegistration(column);
   });
 
-  const virtualColumns = computed(() => {
+  const virtualColumns = computed<readonly VirtualColumnEntry[]>(() => {
     const split = columnSplit.value;
     return columnVirtualizer.value.getVirtualItems().map(item => {
       const column = split.scrollableColumns[item.index];
@@ -114,6 +129,14 @@ export function useGridColumnLayout(options: GridColumnLayoutOptions) {
         readonly: !registration.editable || Boolean(column.readonly),
       };
     });
+  });
+
+  // 列宽拖动、列拖序或隐藏列会改变每列的宽度和起始偏移，必须通知水平虚拟器立即重测。
+  const columnLayoutSignature = computed(() =>
+    resolvedColumns.value.map(col => `${col.id}:${col.width}`).join('|')
+  );
+  watch(columnLayoutSignature, () => {
+    columnVirtualizer.value.measure();
   });
 
   const horizontalMetrics = computed<HorizontalScrollMetrics>(() =>
