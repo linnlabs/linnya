@@ -1,4 +1,4 @@
-import { createMarkdownDocumentFragment } from '@linnya/markdown-document-core';
+import { createMarkdownDocumentFragment } from '@linnya/markdown-document-core/readonly';
 import { documentPreviewImageSourceKey, JsonValueSchema } from '@app/schemas';
 import type { CanvasCard } from '../../../shared';
 import type { CanvasWorkerRequest, CanvasRenderRequest } from '../../../shared/rendering';

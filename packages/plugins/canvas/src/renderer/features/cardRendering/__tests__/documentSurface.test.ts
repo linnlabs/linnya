@@ -296,9 +296,11 @@ it('正式正文里的图片：前台按出图倍率向 Host 取共享地址并�
     for (const element of [frontend, worker])
       expect(element.querySelector('img.image-block-img')?.getAttribute('width')).toBe('1600');
     expect(release).not.toHaveBeenCalled();
-    // 出图批次在画完后走这个释放口。
+    // 同档重栅复用有界预览图句柄，不因释放瞬态表面就反复撤销 blob 并重新走 IPC。
     disposeDocumentPreviewSurface(frontend);
-    expect(release).toHaveBeenCalledTimes(1);
+    const second = await content.create(card, new AbortController().signal, 2);
+    expect(previewImage).toHaveBeenCalledTimes(1);
+    disposeDocumentPreviewSurface(second);
     // 后台请求没带上图片字节时明确失败，不交付缺图的卡面。
     await expect(
       createCardSurface(card, {
@@ -316,6 +318,7 @@ it('正式正文里的图片：前台按出图倍率向 Host 取共享地址并�
   } finally {
     content.dispose();
   }
+  expect(release).toHaveBeenCalledTimes(1);
 });
 it('内容方声明缩略图时仍用封面图，正文不进卡片', async () => {
   const element = await createCardSurface(card, {

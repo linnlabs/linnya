@@ -26,6 +26,16 @@ export function createCanvasRasterCapture(options: {
   const { canvasId, store, codec } = options;
   const dirty = new Map<CanvasCardId, CanvasRasterMemoryStamp>();
   const timer = createTimer();
+  const inFlightSaves: Promise<void>[] = [];
+  let needsPrune = false;
+  const runPrune = () => {
+    if (!needsPrune) return;
+    needsPrune = false;
+    const pending = inFlightSaves.slice();
+    void Promise.all(pending)
+      .then(() => store.prune(CANVAS_RASTER_MEMORY_BYTES))
+      .catch(() => undefined);
+  };
   /** 同步读回一批待记的卡面；编码和写盘在后台完成。 */
   const write = (limit: number) => {
     const ports = options.readPorts(),
@@ -44,8 +54,9 @@ export function createCanvasRasterCapture(options: {
         options.forget(id);
         continue;
       }
-      saves.push(
-        captured.encode().then(image => {
+      const task = captured
+        .encode()
+        .then(image => {
           const record: CanvasRasterMemoryRecord = {
             canvasId,
             cardId: id,
@@ -61,13 +72,15 @@ export function createCanvasRasterCapture(options: {
           records.set(id, record);
           return store.save(record);
         })
-      );
+        .catch(() => undefined)
+        .finally(() => {
+          const idx = inFlightSaves.indexOf(task);
+          if (idx >= 0) inFlightSaves.splice(idx, 1);
+        });
+      inFlightSaves.push(task);
+      saves.push(task);
     }
-    // 存储不可用或已满时，只是下次打开从占位开始，不影响画布。
-    if (saves.length)
-      void Promise.all(saves)
-        .then(() => store.prune(CANVAS_RASTER_MEMORY_BYTES))
-        .catch(() => undefined);
+    if (saves.length) needsPrune = true;
   };
   const schedule = (delay: number) => {
     timer.start(() => {
@@ -78,7 +91,10 @@ export function createCanvasRasterCapture(options: {
       }
       write(CANVAS_RASTER_MEMORY_WRITE_BATCH);
       if (dirty.size) schedule(0);
-      else options.idle();
+      else {
+        runPrune();
+        options.idle();
+      }
     }, delay);
   };
   return {
@@ -91,6 +107,7 @@ export function createCanvasRasterCapture(options: {
       timer.cancel();
       write(Infinity);
       dirty.clear();
+      runPrune();
     },
   };
 }

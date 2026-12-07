@@ -396,6 +396,12 @@ export class PixiCanvasKernel implements CanvasKernel {
   readVisibleCardRegions(id: CanvasCardId): readonly CanvasRectangle[] {
     return this.presentation.readVisibleCardRegions(id);
   }
+  readUnoccludedCardRegions(id: CanvasCardId): readonly CanvasRectangle[] {
+    return this.presentation.readUnoccludedCardRegions(id);
+  }
+  readPrefetchCards(region: CanvasRectangle, limit: number): readonly CanvasCard[] {
+    return this.presentation.readPrefetchCards(region, limit);
+  }
   private updateCameraState(next: CanvasCamera): void {
     const zoom = this.capture ? next.zoom : Math.max(0.02, Math.min(4, next.zoom));
     this.cameraStyleChanged ||=

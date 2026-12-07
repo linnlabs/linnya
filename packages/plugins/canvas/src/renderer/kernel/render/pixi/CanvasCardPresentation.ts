@@ -613,9 +613,15 @@ export class CanvasCardPresentation {
   readVisibleCardRegions(id: CanvasCardId): readonly CanvasRectangle[] {
     return this.readCardRegionsInViewport(id, this.readViewport());
   }
+  readUnoccludedCardRegions(id: CanvasCardId): readonly CanvasRectangle[] {
+    return this.readCardRegionsInViewport(id, null);
+  }
+  readPrefetchCards(region: CanvasRectangle, limit: number): readonly CanvasCard[] {
+    return this.options.spatial.queryUnoccludedCards(region, this.exposedIds, limit);
+  }
   private readCardRegionsInViewport(
     id: CanvasCardId,
-    viewport: CanvasRectangle
+    viewport: CanvasRectangle | null
   ): readonly CanvasRectangle[] {
     const card = this.options.cards.get(id);
     if (!card) return [];
@@ -632,7 +638,7 @@ export class CanvasCardPresentation {
       };
     const result: CanvasRectangle[] = [];
     for (const region of regions) {
-      const visible = intersectCanvasRegion(region, viewport);
+      const visible = viewport ? intersectCanvasRegion(region, viewport) : region;
       if (!visible) continue;
       const part = intersectCanvasRegion(visible, bounds);
       if (part)

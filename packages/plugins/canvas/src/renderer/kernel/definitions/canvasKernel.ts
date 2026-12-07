@@ -180,6 +180,8 @@ export interface CanvasKernel {
   renderableCards(): readonly CanvasCard[];
   rasterCards(): readonly CanvasCard[];
   readVisibleCardRegions(id: CanvasCardId): readonly CanvasRectangle[];
+  readUnoccludedCardRegions?(id: CanvasCardId): readonly CanvasRectangle[];
+  readPrefetchCards?(region: CanvasRectangle, limit: number): readonly CanvasCard[];
   readMissingBitmapRegions(
     id: CanvasCardId,
     key: string,

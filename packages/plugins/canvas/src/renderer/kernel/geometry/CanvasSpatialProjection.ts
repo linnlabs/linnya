@@ -215,6 +215,43 @@ export class CanvasSpatialProjection {
     for (const entry of candidates) if (!accepts || accepts(entry.card)) return entry.card;
     return null;
   }
+  /** 只读查询给定世界区域内未被上层遮挡的候选卡，用于前进方向预取，不改动空间投影缓存与统计。 */
+  queryUnoccludedCards(
+    region: CanvasRectangle,
+    exclude: ReadonlySet<CanvasCardId>,
+    limit: number
+  ): readonly CanvasCard[] {
+    if (limit <= 0) return [];
+    const seen = new Set<CanvasSpatialEntry>();
+    for (const cell of this.viewportCells(region).values())
+      for (const entry of cell.entries) seen.add(entry);
+    for (const entry of this.large) seen.add(entry);
+    const center = { x: region.x + region.width / 2, y: region.y + region.height / 2 };
+    const candidates: { readonly card: CanvasCard; readonly distance: number }[] = [];
+    for (const entry of seen) {
+      if (exclude.has(entry.card.id) || entry.card.type === 'section') continue;
+      if (!intersectCanvasRegion(entry.bounds, region)) continue;
+      if (this.hasUpperOverlap(entry)) continue;
+      const dx = entry.bounds.x + entry.bounds.width / 2 - center.x;
+      const dy = entry.bounds.y + entry.bounds.height / 2 - center.y;
+      candidates.push({ card: entry.card, distance: dx * dx + dy * dy });
+    }
+    candidates.sort((a, b) => a.distance - b.distance);
+    return candidates.slice(0, limit).map(item => item.card);
+  }
+  private hasUpperOverlap(target: CanvasSpatialEntry): boolean {
+    for (const other of this.large)
+      if (other !== target && other.opaque && other.rank > target.rank)
+        if (intersectCanvasRegion(target.bounds, other.bounds)) return true;
+    for (const key of target.keys) {
+      const cell = this.cells.get(key);
+      if (!cell) continue;
+      for (const other of cell.entries)
+        if (other !== target && other.opaque && other.rank > target.rank)
+          if (intersectCanvasRegion(target.bounds, other.bounds)) return true;
+    }
+    return false;
+  }
   readStats(): CanvasSpatialProjectionStats {
     return {
       spatialCards: this.entries.size,

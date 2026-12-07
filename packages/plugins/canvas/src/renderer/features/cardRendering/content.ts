@@ -3,6 +3,7 @@ export { hydrateCanvasDocumentTags } from './functions/hydrateCanvasDocumentTags
 export { installCanvasCardInk } from './functions/installCanvasCardInk';
 export {
   resolveCanvasDisplayImages,
+  readCachedCanvasDisplayImage,
   clearCanvasDisplayImageCache,
 } from './orchestration/resolveCanvasDisplayImages';
 

@@ -365,3 +365,41 @@ it('统一几何采样阶梯：40→41 卡不触发全屏换档重栅，缩小�
     host.remove();
   }
 });
+
+it('切回画布时无外部引用的自包含文字卡在内容与档位一致时直接复用记住的卡面，不触发重复光栅', async () => {
+  const first = createMemory(null);
+  const visit1 = track(open({ memory: first.memory }));
+  visit1.raster.refresh();
+  await vi.waitFor(() => expect(first.settled.has(note.id)).toBe(true));
+  const stamp = first.settled.get(note.id);
+  expect(stamp).toBeDefined();
+  if (!stamp) return;
+
+  let available = true;
+  const againMemory: CanvasRasterMemory = {
+    ready: Promise.resolve(),
+    connect() {},
+    remembers: id => id === note.id && available,
+    recall(id, _base, authorized) {
+      if (id !== note.id || !available) return null;
+      if (!authorized) return 'pending';
+      available = false;
+      return {
+        bitmap: { width: 280, height: 180, close() {} },
+        portable: stamp.portable,
+        scale: stamp.scale,
+      };
+    },
+    forget() {},
+    dismiss() {},
+    settled() {},
+    disconnect() {},
+  };
+  const visit2 = track(open({ memory: againMemory }));
+  visit2.raster.refresh();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  const noteInstalls = visit2.installs.filter(item => item.id === note.id);
+  expect(noteInstalls).toHaveLength(1);
+  expect(noteInstalls[0]?.key).not.toBe('remembered');
+  expect(visit2.raster.readStats().completed).toBe(1); // 仅 report 需要重新光栅
+});

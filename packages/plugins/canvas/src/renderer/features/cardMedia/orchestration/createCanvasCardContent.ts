@@ -1,5 +1,5 @@
 import { JsonValueSchema, type DocumentPreviewResult } from '@app/schemas';
-import { createMarkdownDocumentFragment } from '@linnya/markdown-document-core';
+import { createMarkdownDocumentFragment } from '@linnya/markdown-document-core/readonly';
 import type {
   CanvasCardContent,
   CanvasCardMediaPort,
@@ -34,12 +34,71 @@ const hydrateDocumentTags = (
     typeIcon ? nodeType => typeIcon(nodeType) : undefined
   );
 
+const MAX_PINNED_PREVIEW_IMAGES = 24;
+
+function createPreviewImagePin(port: CanvasCardMediaPort) {
+  const handles = new Map<string, { readonly url: string; readonly release: () => void }>();
+  const pending = new Map<string, Promise<string>>();
+  let generation = 0;
+  const clear = () => {
+    generation++;
+    pending.clear();
+    for (const entry of handles.values()) entry.release();
+    handles.clear();
+  };
+  const acquire = async (
+    request: Parameters<CanvasCardMediaPort['previewImage']>[0]
+  ): Promise<{ readonly url: string; readonly release: () => void }> => {
+    const key = JSON.stringify([
+      request.projectId,
+      request.documentId,
+      request.source,
+      request.maxEdgePx,
+    ]);
+    const existing = handles.get(key);
+    if (existing) {
+      handles.delete(key);
+      handles.set(key, existing);
+      return { url: existing.url, release() {} };
+    }
+    const inflight = pending.get(key);
+    if (inflight) return { url: await inflight, release() {} };
+    const token = generation;
+    const task = port
+      .previewImage(request)
+      .then(handle => {
+        if (token !== generation) {
+          handle.release();
+          return handle.url;
+        }
+        while (handles.size >= MAX_PINNED_PREVIEW_IMAGES) {
+          const oldest = handles.entries().next().value;
+          if (!oldest) break;
+          handles.delete(oldest[0]);
+          oldest[1].release();
+        }
+        handles.set(key, handle);
+        return handle.url;
+      })
+      .finally(() => {
+        if (pending.get(key) === task) pending.delete(key);
+      });
+    pending.set(key, task);
+    return { url: await task, release() {} };
+  };
+  return { acquire, clear };
+}
+
 /** 文档卡的卡面：正式预览的标题、封面或正文首屏。 */
 function createDocumentCardSurface(
   card: CanvasDocumentCard,
   result: DocumentPreviewResult,
   port: CanvasCardMediaPort,
-  raster: { readonly signal: AbortSignal; readonly scale: number }
+  raster: {
+    readonly signal: AbortSignal;
+    readonly scale: number;
+    readonly acquirePreviewImage: CanvasCardMediaPort['previewImage'];
+  }
 ) {
   const body = result.content?.detail;
   const icon = result.nodeType ? (port.typeIcon?.(result.nodeType) ?? null) : null;
@@ -70,7 +129,7 @@ function createDocumentCardSurface(
       images: {
         scale: raster.scale,
         acquire: request =>
-          port.previewImage({
+          raster.acquirePreviewImage({
             documentId: card.data.documentId,
             projectId,
             source: request.source,
@@ -88,11 +147,13 @@ export function createCanvasCardContent(
 ): CanvasCardContent {
   const metadata = createCanvasReferenceMetadata(port);
   const images = createCanvasImageSources(documentId, port);
+  const previewImages = createPreviewImagePin(port);
   const notifications = createCanvasContentNotifications();
   const changed = notifications.changed;
   const previews = createCanvasDocumentPreviews(port, metadata, changed);
   const stopMetadata = metadata.subscribe(change => {
     if (change.kind === 'invalidated') {
+      previewImages.clear();
       notifications.invalidate();
     } else changed(change.kind === 'failed' ? change.error : null);
     previews.refresh();
@@ -139,7 +200,11 @@ export function createCanvasCardContent(
       if (card.type === 'document') {
         const result = await previews.read(card);
         signal.throwIfAborted();
-        return createDocumentCardSurface(card, result, port, { signal, scale });
+        return createDocumentCardSurface(card, result, port, {
+          signal,
+          scale,
+          acquirePreviewImage: previewImages.acquire,
+        });
       }
       return element;
     },
@@ -178,6 +243,7 @@ export function createCanvasCardContent(
       stopMetadata();
       metadata.dispose();
       previews.dispose();
+      previewImages.clear();
       images.dispose();
     },
   };
