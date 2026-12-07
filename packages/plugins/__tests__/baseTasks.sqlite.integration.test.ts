@@ -454,6 +454,26 @@ it('matches a named assignee using the registered agent of the current run', asy
   const claim = ['task', 'claim', p.table, row, '1', 'start'];
   expect(await p.cli(claim, 'default')).toMatchObject({ code: 'assignee_mismatch' });
   expect(await p.cli(claim, 'owner')).toMatchObject({ ok: true, result: { action: 'claim' } });
+  const directory = await import('@plugin/backend/projectReadRuntime');
+  const { readProjectAgents } = await import('src/app-hosts/linnya/application/project-agents');
+  const list = vi
+    .spyOn(directory, 'listProjectAgents')
+    .mockImplementation(id => readProjectAgents(p.db, id));
+  onTestFinished(() => list.mockRestore());
+  const name = directory.listProjectAgents(p.projectId).find(a => a.id === 'default')?.displayName;
+  expect(name).toBeTruthy();
+  const page = await p.rowsFor(p.db, p.projectId, true).source.readWindow({
+    containerId: p.table,
+    sorts: [],
+    columnIds: [],
+    window: { kind: 'range', start: 0, limit: 1 },
+  });
+  const { createTaskPort } = await import('../base/src/renderer/features/rowWindowTransport/tasks');
+  const gridTasks = createTaskPort(200);
+  gridTasks.accept(page);
+  expect(
+    gridTasks.port.getRowState({ rowId: row, version: page.rows[0].version, cells: {} })
+  ).toMatchObject({ claimantLabel: name, claimedByOther: true });
 });
 
 it('summarizes active project tables and uses the task inbox for its badge', async ({
@@ -487,14 +507,12 @@ it('projects task controls with hidden role fields and uses only the host conver
   onTestFinished(p.close);
   const id = p.seed({ [p.roles.status]: p.todo });
   const window = () =>
-    p
-      .rowsFor(p.db, p.projectId, true)
-      .source.readWindow({
-        containerId: p.table,
-        sorts: [],
-        columnIds: [p.roles.instructions],
-        window: { kind: 'range', start: 0, limit: 1 },
-      });
+    p.rowsFor(p.db, p.projectId, true).source.readWindow({
+      containerId: p.table,
+      sorts: [],
+      columnIds: [p.roles.instructions],
+      window: { kind: 'range', start: 0, limit: 1 },
+    });
   const run = {
     kind: 'run',
     runId: 'editor-run',

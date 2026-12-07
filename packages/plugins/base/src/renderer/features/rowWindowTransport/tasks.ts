@@ -1,12 +1,31 @@
 import { invokeRendererPluginIpc } from '@plugin/renderer/pluginIpcClient';
-import type { BaseGridTaskPort } from '../../../shared/definitions/tasks';
+import type { BaseRowWindow } from '../../../shared/definitions/rowWindow';
+import type { BaseGridTaskRowState, BaseGridTaskPort } from '../../../shared/definitions/tasks';
 import { taskInvoke, taskReply } from '../../../shared/features/tasks/messages';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
 
-export function createTaskPort(): BaseGridTaskPort {
+export function createTaskPort(maxRows: number) {
+  // 网格会复制行并合并后到的列。协作状态按行身份和版本读取，与单元格缓存共用容量上限。
+  const states = new Map<string, { version: number; task: BaseGridTaskRowState }>();
+  function accept(page: BaseRowWindow) {
+    for (const row of page.rows) {
+      if (!row.task || (states.get(row.rowId)?.version ?? -1) > row.version) continue;
+      states.delete(row.rowId);
+      states.set(row.rowId, { version: row.version, task: row.task });
+    }
+    while (states.size > maxRows) {
+      const oldest = states.keys().next();
+      if (oldest.done) break;
+      states.delete(oldest.value);
+    }
+    return page;
+  }
   const pending = new Map<string, string>();
-  return {
-    getRowState: row => row.task ?? null,
+  const port: BaseGridTaskPort = {
+    getRowState(row) {
+      const saved = states.get(row.rowId);
+      return row.task ?? (saved?.version === row.version ? saved.task : null);
+    },
     async executeAction({ containerId: table, rowId, version: revision, action, note }) {
       const intent = JSON.stringify([table, rowId, revision, action, note]);
       const key = pending.get(intent) ?? crypto.randomUUID();
@@ -29,4 +48,5 @@ export function createTaskPort(): BaseGridTaskPort {
       return result.ok ? { ok: true, version: result.result.version } : result;
     },
   };
+  return { port, accept };
 }
