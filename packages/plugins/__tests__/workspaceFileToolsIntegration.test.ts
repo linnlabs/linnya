@@ -370,18 +370,18 @@ class FakeVfsDatabase implements WorkspaceVfsDatabase {
     return new FakeStatement(sql, this);
   }
 
-  transaction<T>(fn: () => T): (() => T) & { readonly immediate: () => T } {
-    const run = () => {
+  transaction<Args extends unknown[], Result>(fn: (...args: Args) => Result) {
+    const run = (...args: Args) => {
       // 引用 owner 必须观察到调用方事务；嵌套调用和抛错都不能泄漏事务状态。
       const previous = this.inTransaction;
       this.inTransaction = true;
       try {
-        return fn();
+        return fn(...args);
       } finally {
         this.inTransaction = previous;
       }
     };
-    return Object.assign(run, { immediate: run });
+    return Object.assign(run, { immediate: run, deferred: run });
   }
 
   savePresentationDocument(row: PresentationDocumentRow): void {
