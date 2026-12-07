@@ -250,8 +250,8 @@ defineExpose({ insertColumnRef });
     ref="editorRef"
     class="base-grid-gen__prompt-editor"
     :class="{
-      'is-empty': isEmpty,
-      'is-disabled': disabled,
+      'base-grid-gen__prompt-editor--empty': isEmpty,
+      'base-grid-gen__prompt-editor--disabled': disabled,
     }"
     :contenteditable="disabled ? 'false' : 'true'"
     role="textbox"

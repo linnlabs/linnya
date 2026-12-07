@@ -88,13 +88,13 @@
   box-shadow: 0 0 0 var(--focus-ring-width) var(--color-focus-ring);
 }
 
-.base-grid-gen__prompt-editor.is-disabled {
+.base-grid-gen__prompt-editor--disabled {
   background-color: var(--color-bg-subtle);
   color: var(--color-text-muted);
   cursor: not-allowed;
 }
 
-.base-grid-gen__prompt-editor.is-empty::before {
+.base-grid-gen__prompt-editor--empty::before {
   content: attr(data-placeholder);
   color: var(--color-text-muted);
   pointer-events: none;
