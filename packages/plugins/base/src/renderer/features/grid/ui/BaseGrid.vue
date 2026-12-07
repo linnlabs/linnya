@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import type { BaseView } from '@plugin/base/shared';
+import type { BaseView, BaseWindowRow } from '@plugin/base/shared';
 import { IconButton } from '@linnya/renderer-ui';
 import { AddIcon, DeleteIcon } from '@linnya/renderer-ui/icons';
 import { computed, shallowRef } from 'vue';
 import { defaultGridText } from '../../localization/messages';
-import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
+import type { GridCellEditorRegistration, GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import {
   formatGridMessage,
   resolveGridText,
@@ -26,9 +26,11 @@ import { formatInvalidReferenceNotices } from '../functions/gridColumnMenu';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
 import { checkManualRowReorderAllowed } from '../functions/gridStructureOps';
 import { useGridRuntime } from '../orchestration/useGridRuntime';
+import BaseGridCellDisplay from './BaseGridCellDisplay.vue';
 import BaseGridCellEditor from './BaseGridCellEditor.vue';
 import BaseGridColumnDialogs from './BaseGridColumnDialogs.vue';
 import BaseGridColumnMenu from './BaseGridColumnMenu.vue';
+import BaseGridFloatingEditor from './BaseGridFloatingEditor.vue';
 import BaseGridHeader from './BaseGridHeader.vue';
 import BaseGridStatusBanners, { type GridStatusBannerModel } from './BaseGridStatusBanners.vue';
 
@@ -74,6 +76,8 @@ const {
   geometry,
   viewportHeight,
   physicalScrollTop,
+  scrollLeft,
+  rowWindow,
   renderedRows,
   rowCount,
   isActiveCellMounted,
@@ -101,7 +105,9 @@ const {
   onBodyMouseDown,
   onBodyDoubleClick,
   handleEditorCommit,
+  commitDirectValueAndMove,
   handleEditorCancel,
+  locateEditedCell,
   handleConflictUseMine,
   handleConflictUseLatest,
   handleEditorBlurOutside,
@@ -210,6 +216,14 @@ const statusBanner = computed<GridStatusBannerModel | null>(() => {
       onAction: structureOps.clearNotice,
     };
   }
+  if (editController.transientError.value) {
+    return {
+      isError: true,
+      text: editController.transientError.value,
+      actionLabel: tGrid('base.grid.action.close'),
+      onAction: editController.clearTransientError,
+    };
+  }
   if (columnMenu.notice.value) {
     return {
       isError: columnMenu.notice.value.isError,
@@ -236,6 +250,36 @@ const activeEditErrorMessage = computed(() => {
   const raw = editController.session.value?.errorMessage;
   return raw ? resolveGridText(props.translate, raw) : null;
 });
+
+function formatPlainCell(
+  record: BaseWindowRow | undefined,
+  column: BaseGridColumn,
+  registration: GridCellEditorRegistration,
+  pendingPlaceholder: string
+): string {
+  if (!record) return pendingPlaceholder;
+  return registration.formatDisplay(record.cells[column.id], {
+    column,
+    presentationText: record.presentation?.[column.id]?.text,
+    translate: props.translate,
+  });
+}
+
+function isRichCellDisplay(registration: GridCellEditorRegistration): boolean {
+  const kind = registration.displayKind;
+  return kind !== undefined && kind !== 'text' && kind !== 'number';
+}
+
+function isInlineEditingCell(rowId: string | undefined, columnId: string): boolean {
+  const session = editController.session.value;
+  return Boolean(
+    session &&
+      session.interactionMode === 'inline-text' &&
+      rowId &&
+      session.rowId === rowId &&
+      session.columnId === columnId
+  );
+}
 
 function isRowEditing(rowId: string | undefined): boolean {
   const session = editController.session.value;
@@ -401,10 +445,7 @@ defineExpose(exposed);
             <BaseGridCellEditor
               v-if="
                 editController.session.value &&
-                editController.isEditingCell(
-                  item.record?.rowId ?? null,
-                  columnSplit.frozenLeftColumn.id
-                )
+                isInlineEditingCell(item.record?.rowId, columnSplit.frozenLeftColumn.id)
               "
               :draft="editController.session.value.draft"
               :input-mode="frozenLeftRegistration.inputMode"
@@ -432,22 +473,23 @@ defineExpose(exposed);
               @resolve-conflict-use-latest="handleConflictUseLatest"
               @blur-outside="handleEditorBlurOutside"
             />
+            <BaseGridCellDisplay
+              v-else-if="item.record && isRichCellDisplay(frozenLeftRegistration)"
+              :column="columnSplit.frozenLeftColumn"
+              :registration="frozenLeftRegistration"
+              :value="item.record.cells[columnSplit.frozenLeftColumn.id]"
+              :presentation-text="item.record.presentation?.[columnSplit.frozenLeftColumn.id]?.text"
+              :readonly="Boolean(columnSplit.frozenLeftColumn.readonly)"
+              :resolve-asset-url="props.table.resolveAssetUrl"
+              :open-external-url="props.table.openExternalUrl"
+              :translate="translate"
+            />
             <span
               v-else-if="props.rowHeight > 36 && !frozenLeftRegistration.numeric"
               class="base-grid__cell-clamp"
-            >{{
-              item.record
-                ? frozenLeftRegistration.formatDisplay(
-                    item.record.cells[columnSplit.frozenLeftColumn.id]
-                  )
-                : '…'
-            }}</span>
+            >{{ formatPlainCell(item.record, columnSplit.frozenLeftColumn, frozenLeftRegistration, '…') }}</span>
             <template v-else>{{
-              item.record
-                ? frozenLeftRegistration.formatDisplay(
-                    item.record.cells[columnSplit.frozenLeftColumn.id]
-                  )
-                : '…'
+              formatPlainCell(item.record, columnSplit.frozenLeftColumn, frozenLeftRegistration, '…')
             }}</template>
             <div
               v-if="isFillHandleCell(item.slot.index, 0)"
@@ -495,7 +537,7 @@ defineExpose(exposed);
               <BaseGridCellEditor
                 v-if="
                   editController.session.value &&
-                  editController.isEditingCell(item.record?.rowId ?? null, entry.column.id)
+                  isInlineEditingCell(item.record?.rowId, entry.column.id)
                 "
                 :draft="editController.session.value.draft"
                 :input-mode="entry.registration.inputMode"
@@ -523,18 +565,23 @@ defineExpose(exposed);
                 @resolve-conflict-use-latest="handleConflictUseLatest"
                 @blur-outside="handleEditorBlurOutside"
               />
+              <BaseGridCellDisplay
+                v-else-if="item.record && isRichCellDisplay(entry.registration)"
+                :column="entry.column"
+                :registration="entry.registration"
+                :value="item.record.cells[entry.column.id]"
+                :presentation-text="item.record.presentation?.[entry.column.id]?.text"
+                :readonly="entry.readonly"
+                :resolve-asset-url="props.table.resolveAssetUrl"
+                :open-external-url="props.table.openExternalUrl"
+                :translate="translate"
+              />
               <span
                 v-else-if="props.rowHeight > 36 && !entry.registration.numeric"
                 class="base-grid__cell-clamp"
-              >{{
-                item.record
-                  ? entry.registration.formatDisplay(item.record.cells[entry.column.id])
-                  : ''
-              }}</span>
+              >{{ formatPlainCell(item.record, entry.column, entry.registration, '') }}</span>
               <template v-else>{{
-                item.record
-                  ? entry.registration.formatDisplay(item.record.cells[entry.column.id])
-                  : ''
+                formatPlainCell(item.record, entry.column, entry.registration, '')
               }}</template>
               <div
                 v-if="isFillHandleCell(item.slot.index, entry.columnIndex)"
@@ -583,6 +630,27 @@ defineExpose(exposed);
         </div>
       </div>
     </div>
+
+    <BaseGridFloatingEditor
+      v-if="editController.session.value?.interactionMode === 'popover'"
+      :session="editController.session.value"
+      :table="props.table"
+      :viewport-el="viewportRef"
+      :physical-scroll-top="physicalScrollTop"
+      :scroll-left="scrollLeft"
+      :visible-first-row="rowWindow.visibleFirst"
+      :visible-last-row="rowWindow.visibleLast"
+      :translate="translate"
+      @update:draft="editController.setDraft"
+      @update:draft-value="editController.setDraftValue"
+      @update:filter-query="editController.setFilterQuery"
+      @commit="handleEditorCommit"
+      @commit-value="commitDirectValueAndMove"
+      @cancel="handleEditorCancel"
+      @resolve-conflict-use-mine="handleConflictUseMine"
+      @resolve-conflict-use-latest="handleConflictUseLatest"
+      @locate-cell="locateEditedCell"
+    />
 
     <BaseGridColumnMenu
       v-if="columnMenu.openMenu.value"

@@ -11,21 +11,26 @@
 | [`functions/rowWindowCache.ts`](./functions/rowWindowCache.ts) | 分块窗口缓存（默认每块 200 行）、同块合并请求、块数与单元预算上限淘汰、按滚动方向预取、筛选/排序条件透传与世代丢弃 |
 | [`functions/columnLayout.ts`](./functions/columnLayout.ts) | 首列标题左冻结、行尾操作列右冻结、可见列投影集合与单侧遮挡细线计算 |
 | [`functions/gridSelection.ts`](./functions/gridSelection.ts) | 基于稳定 `rowId` / `columnId` 的活动格、跨窗口矩形选区、全选与键盘导航规则 |
-| [`functions/cellEditors.ts`](./functions/cellEditors.ts) | 文本与数字样例列编辑器登记项、多行截断与多行编辑器增高边界、草稿生命周期状态机、输入法组合保护与版本冲突状态流转 |
+| [`functions/cellEditors.ts`](./functions/cellEditors.ts) 与 [`cellEditorRegistrations.ts`](./functions/cellEditorRegistrations.ts) | 按全部 13 种 `BaseColumnTypeId` 登记的显示/编辑/粘贴解析规则、多行截断与增高边界、草稿生命周期状态机、输入法组合保护与版本冲突流转 |
+| [`functions/cellValueParsing.ts`](./functions/cellValueParsing.ts) | 复用 `@app/schemas` 语义解析的数字、日期、日期时间、勾选、网址、选项色令牌与结构化值（关系、图片、交给谁、周期）格式化/解析纯函数 |
+| [`functions/gridFloatingEditorAnchor.ts`](./functions/gridFloatingEditorAnchor.ts) | 浮层编辑器在目标格滚出视口或被虚拟滚动回收后的视口边缘锚定计算 |
 | [`functions/gridClipboard.ts`](./functions/gridClipboard.ts) | TSV 与 HTML 选区序列化（保留引号、换行、空格子、前导零）、对外公式中性化及单次复制上限校验 |
 | [`functions/gridPasteAndFill.ts`](./functions/gridPasteAndFill.ts) | TSV/HTML 解析、活动格/选区展开、向下与向右填充柄平铺规则，以及整批原子校验与逐格问题收集 |
 | [`functions/gridStructureOps.ts`](./functions/gridStructureOps.ts) | 列宽钳制（最窄 64px）与已加载行自适应估算、首列固定下的列拖序与隐藏校验、无排序约束下的行手动拖序规划 |
 | [`functions/gridColumnMenu.ts`](./functions/gridColumnMenu.ts) | 列头菜单动作生成、13 种列类型及选项类别/颜色选项、编辑选项归一化校验与视图失效引用提示格式化 |
 | [`orchestration/`](./orchestration) | 按职责拆分的编排模块：滚动与窗口（`useGridViewportScroll`、`useRowWindowController`、`measureRuntimeScrollCap`）、列布局（`useGridColumnLayout`）、选区与键盘（`useGridSelectionAndKeyboard`）、就地编辑与异常/冲突恢复（`useGridEditController`）、跨窗口复制（`useGridCopyController`）、粘贴与填充（`useGridPasteAndFill`）、列/行交互操作（`useGridStructureOps`）、列头菜单与列管理对话框（`useGridColumnMenu`）以及薄入口组合器 `useGridRuntime` |
-| [`ui/`](./ui) | 薄壳 `BaseGrid.vue`、`BaseGridHeader.vue`、`BaseGridStatusBanners.vue`、`BaseGridCellEditor.vue`、`BaseGridColumnMenu.vue` 与 `BaseGridColumnDialogs.vue` |
-| [`styles/`](./styles) | `baseGrid.css` 与 `baseGridColumnMenu.css`，全部消费 `@linnya/renderer-ui` 语义与刻度令牌 |
+| [`ui/`](./ui) | 薄壳 `BaseGrid.vue`、`BaseGridHeader.vue`、`BaseGridStatusBanners.vue`、`BaseGridCellDisplay.vue`、`BaseGridCellEditor.vue`、`BaseGridFloatingEditor.vue`、`ui/editors/`、`BaseGridColumnMenu.vue` 与 `BaseGridColumnDialogs.vue` |
+| [`styles/`](./styles) | `baseGrid.css`、`baseGridCells.css` 与 `baseGridColumnMenu.css`，全部消费 `@linnya/renderer-ui` 语义与刻度令牌 |
 
 ## 关键不变量
 
 1. **行方向不建位置表**：单视图内行高统一（36 / 56 / 88，分别显示 1 / 2 / 4 行并超出截断），可见行号由逻辑滚动偏移按算术直接求得；当逻辑总高度超过运行时滚动高度上限时，原生滚动条按比例覆盖首中尾，滚轮与键盘仍按 1:1 逻辑像素逐行推进，避免压缩取整跳行。
-2. **列方向虚拟化与投影**：中间滚动列由 `@tanstack/vue-virtual` 虚拟化；窗口读取只请求冻结首列与当前虚拟窗口中的列，横向滚出新列时按块增量补取并合并。
+2. **列方向虚拟化与投影**：中间滚动列由 `@tanstack/vue-virtual` 虚拟化；窗口读取只请求冻结首列与当前虚拟窗口中的列，横向滚出新列时按块增量补取并合并单元格值与宿主 `presentation`。
 3. **选区与草稿独立于 DOM**：活动格、跨窗口选区与就地编辑草稿均按稳定的 `rowId` + `columnId` 保存在外层状态中；虚拟滚动卸载行 DOM 时不丢选区、不丢草稿。
-4. **输入法、多行编辑与版本冲突**：组合输入期间阻止 `Enter`、`Tab` 与 `Escape` 触发提交或取消；多行文本在格内展开自动增高 `<textarea>`（上限为视口主体一半，`Shift+Enter` 换行、`Enter` 提交）；提交遇到 `version_conflict` 时按容器无筛选重读远端最新值与版本，保留草稿并由用户明确选择「用我的」或「用最新的」。
+4. **全 13 种列类型显示、就地编辑与滚出视口规则**：
+   - 全部 13 种 `BaseColumnTypeId` 均在 `DEFAULT_GRID_CELL_EDITOR_REGISTRY` 按类型登记：文本、数字、网址走格内文本输入（网址显示为安全协议可点击链接）；勾选支持单击与空格键即时切换；单选、多选、状态（默认“图形 + 文字”）、日期、日期时间、关系（搜索目标表并标出回收站目标）、交给谁、周期（显示直接使用宿主 `presentation` 文字，不在网格重算业务规则）与图片（缩略图、切封面与移除，不含上传入口）走浮层编辑器。
+   - 浮层编辑器挂在网格根节点并通过 `DropdownPanel` 传送到 `body`，独立于虚拟化行 DOM；正在编辑的格子滚出视口或被回收时，浮层保持挂载、草稿与筛选关键字不丢失、自动锚定到对应视口边缘并提供「定位回此格」按钮，用户仍可直接确认提交或按 `Esc` 放弃。
+5. **输入法、多行编辑与版本冲突**：组合输入期间阻止 `Enter`、`Tab` 与 `Escape` 触发提交或取消；多行文本在格内展开自动增高 `<textarea>`（上限为视口主体一半，`Shift+Enter` 换行、`Enter` 提交）；提交遇到 `version_conflict` 时按容器无筛选重读远端最新值与版本，保留草稿并由用户明确选择「用我的」或「用最新的」。
 5. **复制、粘贴与填充边界**：
    - 复制同时写入 `text/plain`（TSV）与 `text/html`（表格），保留引号、换行、空格子与前导零，对外正文对以 `=`、`+`、`-`、`@` 等开头的非数字文本加前导 `'` 防止表格软件按公式执行，并在 `data-base-raw` 保留原值供表内回贴无损还原；跨窗口复制按块拉齐并暴露进度与取消，上限为 10,000 行 / 50,000 格。
    - 粘贴、填充（向下、向右循环照抄，不推断序列）、`Delete`/`Backspace` 选区清空与 `Cmd/Ctrl+X` 剪切（先复制成功后再清格，复制失败或取消不改动数据）统一映射到当前视图的可见行与可见列（筛选掉的行不受影响、隐藏列不占输入格、可见只读列占位并报错），单次上限 500 行，经 `source.operations.writeCells` 原子提交（全成或全退），任一格不合格即整批不写并逐格标出真正失败的单元格（忽略仅标记为 `rolled_back` 的回滚格）。

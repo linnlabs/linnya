@@ -26,6 +26,7 @@ import {
 } from '../features/grid';
 import '../features/grid/styles/baseGrid.css';
 import { baseText } from '../features/localization/messages';
+import { createAllTypesDevPreset } from './devAllTypesPreset';
 import { applyDevVisibleColumns, createDevGridFixture } from './devGridAdapter';
 
 interface BaseGridDevHandle {
@@ -119,6 +120,7 @@ const readonlyColumnId = params.get('readonlyCol');
 const stalePreviewOnce = params.get('stalePreviewOnce') === '1';
 const withInvalidRefs = params.get('invalidRefs') === '1';
 const withStatusColumn = params.get('statusCol') === '1';
+const isAllTypesPreset = params.get('preset') === 'allTypes';
 
 const allColumnsRef = shallowRef<readonly BaseGridColumn[]>([]);
 const columnsRef = shallowRef<readonly BaseGridColumn[]>([]);
@@ -184,31 +186,43 @@ const fixture = createDevGridFixture({
   },
 });
 
-const initialColumns: BaseGridColumn[] = fixture.columnIds.map((id, index) => {
-  if (withStatusColumn && index === 2) {
-    return {
-      id,
-      label: '状态',
-      type: 'status',
-      width: BASE_GRID_DEFAULT_COLUMN_WIDTH,
-      tagId: 'tag_dev',
-      options: [
-        { id: 'opt_todo', name: '待办', category: 'todo', color: 'gray' },
-        { id: 'opt_doing', name: '进行中', category: 'doing', color: 'blue' },
-        { id: 'opt_done', name: '已完成', category: 'done', color: 'green' },
-      ],
-    };
-  }
-  return {
-    id,
-    label: index === 0 ? '标题' : index % 2 === 1 ? `数值 ${index}` : `文本 ${index}`,
-    type: index > 0 && index % 2 === 1 ? 'number' : 'text',
-    width: index === 0 ? 180 : BASE_GRID_DEFAULT_COLUMN_WIDTH,
-    multiline: index > 0 && index % 2 === 0,
-    readonly: readonlyColumnId === id,
-    tagId: 'tag_dev',
-  };
-});
+const allTypesPreset = isAllTypesPreset
+  ? createAllTypesDevPreset({
+      rows: Number(params.get('rows') ?? 200),
+      delayMs: Number(params.get('delayMs') ?? 0),
+    })
+  : null;
+
+const initialColumns: BaseGridColumn[] = allTypesPreset
+  ? allTypesPreset.columns.map(col => ({
+      ...col,
+      readonly: readonlyColumnId === col.id ? true : col.readonly,
+    }))
+  : fixture.columnIds.map((id, index) => {
+      if (withStatusColumn && index === 2) {
+        return {
+          id,
+          label: '状态',
+          type: 'status',
+          width: BASE_GRID_DEFAULT_COLUMN_WIDTH,
+          tagId: 'tag_dev',
+          options: [
+            { id: 'opt_todo', name: '待办', category: 'todo', color: 'gray' },
+            { id: 'opt_doing', name: '进行中', category: 'doing', color: 'blue' },
+            { id: 'opt_done', name: '已完成', category: 'done', color: 'green' },
+          ],
+        };
+      }
+      return {
+        id,
+        label: index === 0 ? '标题' : index % 2 === 1 ? `数值 ${index}` : `文本 ${index}`,
+        type: index > 0 && index % 2 === 1 ? 'number' : 'text',
+        width: index === 0 ? 180 : BASE_GRID_DEFAULT_COLUMN_WIDTH,
+        multiline: index > 0 && index % 2 === 0,
+        readonly: readonlyColumnId === id,
+        tagId: 'tag_dev',
+      };
+    });
 allColumnsRef.value = initialColumns;
 columnsRef.value = initialColumns;
 
@@ -226,12 +240,16 @@ const DevGridApp = defineComponent({
   name: 'BaseGridDevApp',
   setup() {
     const gridRef = shallowRef<BaseGridDevHandle | null>(null);
-    const tableRef = shallowRef<BaseGridTableSource>({
-      source: fixture.source,
-      containerId: fixture.containerId,
-      columnIds: fixture.columnIds,
-      sorts: [],
-    });
+    const tableRef = shallowRef<BaseGridTableSource>(
+      allTypesPreset
+        ? allTypesPreset.table
+        : {
+            source: fixture.source,
+            containerId: fixture.containerId,
+            columnIds: fixture.columnIds,
+            sorts: [],
+          }
+    );
     let lastCopiedPayload: GridClipboardPayload | null = null;
 
     async function devClipboardWriter(payload: GridClipboardPayload): Promise<void> {

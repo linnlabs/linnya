@@ -88,6 +88,10 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       windowController.reset();
       requestCurrentWindow();
     },
+    refreshAfterStructuredWrite: () => {
+      windowController.reset();
+      requestCurrentWindow();
+    },
     translate: options.translate,
   });
 
@@ -114,6 +118,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     revealCell: viewportScroll.revealCell,
     applyLogicalScrollTop: viewportScroll.applyLogicalScrollTop,
     editController,
+    editorRegistry: options.editorRegistry,
     onCopyRequested: () => {
       void copyController.copySelection();
     },
@@ -365,6 +370,19 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     );
   }
 
+  function locateEditedCell(): void {
+    const session = editController.session.value;
+    if (!session) return;
+    const colIndex = columnLayout.columnIndexById.value.get(session.columnId) ?? 0;
+    selectionAndKeyboard.selectRangeBounds({
+      startRow: session.rowIndex,
+      endRow: session.rowIndex,
+      startCol: colIndex,
+      endCol: colIndex,
+    });
+    viewportScroll.revealCell(session.rowIndex, colIndex);
+  }
+
   function onBodyMouseDownWithDrag(event: MouseEvent): void {
     const target = event.target;
     if (target instanceof Element) {
@@ -391,6 +409,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     geometry: viewportScroll.geometry,
     viewportHeight: viewportScroll.viewportHeight,
     physicalScrollTop: viewportScroll.physicalScrollTop,
+    scrollLeft,
+    rowWindow: viewportScroll.rowWindow,
     renderedRows,
     rowCount: windowController.rowCount,
     isActiveCellMounted: selectionAndKeyboard.isActiveCellMounted,
@@ -418,7 +438,9 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     onBodyMouseDown: onBodyMouseDownWithDrag,
     onBodyDoubleClick: selectionAndKeyboard.onBodyDoubleClick,
     handleEditorCommit: selectionAndKeyboard.handleEditorCommit,
+    commitDirectValueAndMove: selectionAndKeyboard.commitDirectValueAndMove,
     handleEditorCancel: selectionAndKeyboard.handleEditorCancel,
+    locateEditedCell,
     handleConflictUseMine: selectionAndKeyboard.handleConflictUseMine,
     handleConflictUseLatest: selectionAndKeyboard.handleConflictUseLatest,
     handleEditorBlurOutside: selectionAndKeyboard.handleEditorBlurOutside,

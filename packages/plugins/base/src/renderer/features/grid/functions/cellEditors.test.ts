@@ -1,3 +1,4 @@
+import { BASE_COLUMN_TYPE_IDS } from '@plugin/base/shared';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
@@ -8,6 +9,7 @@ import {
   extractConflictLatestSync,
   isDirectTypeStartKey,
   prepareConflictUseMine,
+  prepareDirectValueCommit,
   prepareEditCommit,
   resolveCellEditorRegistration,
   resolveRowHeightLineClamp,
@@ -15,25 +17,77 @@ import {
   shouldOpenMultilineEditorUpward,
   shouldUseMultilineEditor,
   updateEditDraft,
+  updateEditDraftValue,
 } from './cellEditors';
 
 describe('cellEditors', () => {
-  it('resolves registered text/number editors and degrades unregistered types to readonly', () => {
+  it('registers all 13 column types and degrades unregistered types in custom registries to readonly', () => {
+    for (const typeId of BASE_COLUMN_TYPE_IDS) {
+      const reg = resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, typeId);
+      expect(reg.typeId).toBe(typeId);
+      expect(reg.editable).toBe(true);
+    }
+
     const textReg = resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, 'text');
-    expect(textReg.editable).toBe(true);
     expect(textReg.align).toBe('left');
     expect(textReg.parseDraft('00123')).toEqual({ ok: true, value: '00123' });
 
     const numberReg = resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, 'number');
-    expect(numberReg.editable).toBe(true);
     expect(numberReg.align).toBe('right');
     expect(numberReg.numeric).toBe(true);
     expect(numberReg.parseDraft('  42.5 ')).toEqual({ ok: true, value: 42.5 });
     expect(numberReg.parseDraft('')).toEqual({ ok: true, value: null });
     expect(numberReg.parseDraft('12px').ok).toBe(false);
 
-    const dateReg = resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, 'date');
-    expect(dateReg.editable).toBe(false);
+    // 周期等结构化列优先使用宿主 presentation 文字，不自算。
+    const recReg = resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, 'recurrence');
+    expect(
+      recReg.formatDisplay(
+        { kind: 'schedule', schedule: { kind: 'daily', time: '09:00' }, nextAt: null },
+        { presentationText: '每天 09:00' }
+      )
+    ).toBe('每天 09:00');
+
+    // 未登记在自定义登记表中的列类型降级为只读。
+    const unregistered = resolveCellEditorRegistration({}, 'date');
+    expect(unregistered.editable).toBe(false);
+  });
+
+  it('supports popover choice/structured editing with direct-typing filter and structured draft values', () => {
+    const statusCol = {
+      id: 'c_status',
+      label: '状态',
+      type: 'status' as const,
+      width: 140,
+      options: [
+        { id: 'o1', name: '待办', category: 'todo' as const, color: 'gray' as const },
+        { id: 'o2', name: '进行中', category: 'doing' as const, color: 'blue' as const },
+      ],
+    };
+    const started = beginCellEdit({
+      rowId: 'r1',
+      columnId: 'c_status',
+      columnType: 'status',
+      column: statusCol,
+      rowIndex: 1,
+      currentValue: 'o1',
+      expectedVersion: 2,
+      initialText: '进',
+      registry: DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+    });
+    if (!started) throw new Error('expected status edit session');
+    expect(started.interactionMode).toBe('popover');
+    expect(started.filterQuery).toBe('进');
+    expect(started.draftValue).toBe('o1');
+
+    const updated = updateEditDraftValue(started, 'o2');
+    const committed = prepareEditCommit(updated, DEFAULT_GRID_CELL_EDITOR_REGISTRY);
+    expect(committed.kind).toBe('write');
+    if (committed.kind === 'write') {
+      expect(committed.value).toBe('o2');
+    }
+
+    expect(prepareDirectValueCommit(started, 'o1')).toEqual({ kind: 'unchanged' });
   });
 
   it('tracks edit lifecycle: entry, validation error retention, commit, and version conflict draft preservation', () => {

@@ -62,6 +62,7 @@ interface MutableCachedRow {
   rowId: string;
   version: number;
   cells: Partial<Record<string, JsonValue>>;
+  presentation?: Record<string, { readonly text: string; readonly sortKey: string | number | null }>;
 }
 
 interface CachedBlock {
@@ -335,10 +336,19 @@ export class RowWindowCache {
     if (!existing || existing.rowId !== rowId) return false;
 
     const updatedCells: Partial<Record<string, JsonValue>> = { ...existing.cells, [columnId]: value };
+    let nextPresentation: MutableCachedRow['presentation'];
+    if (existing.presentation) {
+      const rest: Record<string, { readonly text: string; readonly sortKey: string | number | null }> = {};
+      for (const [key, entry] of Object.entries(existing.presentation)) {
+        if (key !== columnId) rest[key] = entry;
+      }
+      if (Object.keys(rest).length > 0) nextPresentation = rest;
+    }
     block.rows[location.offset] = {
       rowId: existing.rowId,
       version,
       cells: updatedCells,
+      ...(nextPresentation ? { presentation: nextPresentation } : {}),
     };
     block.loadedColumns.add(columnId);
     this.onUpdate?.();
@@ -559,10 +569,11 @@ export class RowWindowCache {
     const existing = this.blocks.get(record.blockIndex);
     if (!existing) {
       const loadedColumns = new Set(fetchedColumns);
-      const rows = page.rows.map(row => ({
+      const rows: MutableCachedRow[] = page.rows.map(row => ({
         rowId: row.rowId,
         version: row.version,
         cells: { ...row.cells },
+        ...(row.presentation ? { presentation: { ...row.presentation } } : {}),
       }));
       const cellCount = rows.length * loadedColumns.size;
       const block: CachedBlock = {
@@ -591,11 +602,17 @@ export class RowWindowCache {
             rowId: incoming.rowId,
             version: incoming.version,
             cells: { ...incoming.cells },
+            ...(incoming.presentation ? { presentation: { ...incoming.presentation } } : {}),
           };
         } else {
           // 同行增量补列直接合入块内私有映射，避免横滚期间重复复制大对象引发 GC 尖峰。
           prev.version = incoming.version;
           Object.assign(prev.cells, incoming.cells);
+          if (incoming.presentation) {
+            prev.presentation = prev.presentation
+              ? { ...prev.presentation, ...incoming.presentation }
+              : { ...incoming.presentation };
+          }
         }
       }
       existing.cellCount = existing.rows.length * existing.loadedColumns.size;

@@ -1,6 +1,6 @@
 import { createTimer } from '@linnya/renderer-ui';
 import type { JsonValue } from '@app/schemas';
-import type { BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
+import type { BaseColumnTypeId, BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
 import { getCurrentScope, onScopeDispose, shallowRef, type Ref } from 'vue';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import {
@@ -16,13 +16,25 @@ import {
   beginCellEdit,
   extractConflictLatestSync,
   prepareConflictUseMine,
+  prepareDirectValueCommit,
   prepareEditCommit,
+  resolveCellEditorRegistration,
   updateEditDraft,
+  updateEditDraftValue,
+  updateEditFilterQuery,
   type GridEditSession,
+  type PreparedEditCommit,
 } from '../functions/cellEditors';
 
 /** 单格写入默认超时：防止 IPC 异常断开后调用永不返回，导致编辑器长期锁死在提交中。 */
 export const DEFAULT_EDIT_COMMIT_TIMEOUT_MS = 15_000;
+
+const STRUCTURED_COLUMN_TYPES: ReadonlySet<BaseColumnTypeId> = new Set([
+  'relation',
+  'image',
+  'assignee',
+  'recurrence',
+]);
 
 export interface GridEditControllerOptions {
   readonly source: Ref<BaseRowWindowSource>;
@@ -36,6 +48,7 @@ export interface GridEditControllerOptions {
     version: number
   ) => void;
   readonly refreshAfterMissingRow?: () => void;
+  readonly refreshAfterStructuredWrite?: () => void;
   readonly commitTimeoutMs?: number;
   readonly translate?: Ref<GridTranslateFn>;
 }
@@ -45,12 +58,13 @@ type TimedResult<T> =
   | { readonly kind: 'timeout' };
 
 /**
- * 编排单元格就地编辑的进入、草稿更新、提交写回、取消与版本冲突处理。
- * 编辑状态按稳定 rowId + columnId 持有在组件外层，行 DOM 因滚动被虚拟化回收时草稿不会丢失；
+ * 编排单元格就地编辑的进入、草稿/结构化值更新、提交写回、勾选即时切换、取消与版本冲突处理。
+ * 编辑状态按稳定 rowId + columnId 持有在组件外层，行 DOM 因滚动被虚拟化回收时草稿与浮层不会中断；
  * 写入与冲突重读均带异常捕获与超时退出，避免 IPC 异常断开时编辑器停留在提交中。
  */
 export function useGridEditController(options: GridEditControllerOptions) {
   const session = shallowRef<GridEditSession | null>(null);
+  const transientError = shallowRef<string | null>(null);
   const timeoutMs =
     typeof options.commitTimeoutMs === 'number' && options.commitTimeoutMs > 0
       ? options.commitTimeoutMs
@@ -65,6 +79,10 @@ export function useGridEditController(options: GridEditControllerOptions) {
   function invalidatePendingAttempts(): void {
     commitAttemptId += 1;
     commitTimer.cancel();
+  }
+
+  function clearTransientError(): void {
+    transientError.value = null;
   }
 
   if (getCurrentScope()) {
@@ -137,15 +155,19 @@ export function useGridEditController(options: GridEditControllerOptions) {
       rowId: row.rowId,
       columnId: params.column.id,
       columnType: params.column.type,
+      column: params.column,
       rowIndex: params.rowIndex,
       currentValue: row.cells[params.column.id],
+      presentationText: row.presentation?.[params.column.id]?.text,
       expectedVersion: row.version,
       readonly: params.column.readonly,
       initialText: params.initialText,
       registry: options.registry.value,
+      translate: getTranslate(),
     });
     if (!next) return false;
 
+    transientError.value = null;
     sessionGeneration += 1;
     invalidatePendingAttempts();
     session.value = next;
@@ -156,6 +178,18 @@ export function useGridEditController(options: GridEditControllerOptions) {
     const current = session.value;
     if (!current || current.submitting) return;
     session.value = updateEditDraft(current, nextDraft);
+  }
+
+  function setDraftValue(nextValue: JsonValue): void {
+    const current = session.value;
+    if (!current || current.submitting) return;
+    session.value = updateEditDraftValue(current, nextValue);
+  }
+
+  function setFilterQuery(nextQuery: string): void {
+    const current = session.value;
+    if (!current || current.submitting) return;
+    session.value = updateEditFilterQuery(current, nextQuery);
   }
 
   function cancelEdit(): void {
@@ -171,6 +205,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
   ): Promise<{
     readonly latestValue: JsonValue;
     readonly latestVersion: number;
+    readonly presentationText?: string;
     readonly rowMissing: boolean;
   }> {
     // 使用容器级无筛选查询重读，确保即使对方改动让该行离开当前筛选，仍能取回真实最新值与版本。
@@ -191,16 +226,15 @@ export function useGridEditController(options: GridEditControllerOptions) {
     return {
       latestValue: row.cells[columnId] ?? null,
       latestVersion: row.version,
+      presentationText: row.presentation?.[columnId]?.text,
       rowMissing: false,
     };
   }
 
-  async function commitEdit(): Promise<boolean> {
-    const current = session.value;
-    if (!current) return true;
-    if (current.submitting) return false;
-
-    const prepared = prepareEditCommit(current, options.registry.value);
+  async function executePreparedCommit(
+    current: GridEditSession,
+    prepared: PreparedEditCommit
+  ): Promise<boolean> {
     if (prepared.kind === 'invalid') {
       session.value = prepared.session;
       return false;
@@ -236,9 +270,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
         })
       );
     } catch (error) {
-      if (myGeneration !== sessionGeneration || myAttempt !== commitAttemptId) {
-        return false;
-      }
+      if (myGeneration !== sessionGeneration || myAttempt !== commitAttemptId) return false;
       session.value = {
         ...prepared.session,
         submitting: false,
@@ -247,12 +279,9 @@ export function useGridEditController(options: GridEditControllerOptions) {
       return false;
     }
 
-    if (myGeneration !== sessionGeneration || myAttempt !== commitAttemptId) {
-      return false;
-    }
+    if (myGeneration !== sessionGeneration || myAttempt !== commitAttemptId) return false;
 
     if (writeResult.kind === 'timeout') {
-      // 推进尝试号，确保超时之后迟到的旧回执不会覆盖用户后续重试结果。
       commitAttemptId += 1;
       session.value = {
         ...prepared.session,
@@ -271,6 +300,10 @@ export function useGridEditController(options: GridEditControllerOptions) {
         prepared.value,
         outcome.version
       );
+      if (STRUCTURED_COLUMN_TYPES.has(current.columnType)) {
+        // 结构化列写回后刷新宿主 presentation（例如关系目标标题、周期下次时刻）。
+        options.refreshAfterStructuredWrite?.();
+      }
       sessionGeneration += 1;
       invalidatePendingAttempts();
       session.value = null;
@@ -284,9 +317,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
           readLatestCellState(current.rowId, current.columnId)
         );
       } catch (error) {
-        if (myGeneration !== sessionGeneration || myAttempt !== commitAttemptId) {
-          return false;
-        }
+        if (myGeneration !== sessionGeneration || myAttempt !== commitAttemptId) return false;
         session.value = {
           ...outcome.session,
           submitting: false,
@@ -295,9 +326,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
         return false;
       }
 
-      if (myGeneration !== sessionGeneration || myAttempt !== commitAttemptId) {
-        return false;
-      }
+      if (myGeneration !== sessionGeneration || myAttempt !== commitAttemptId) return false;
 
       if (latestResult.kind === 'timeout') {
         commitAttemptId += 1;
@@ -309,12 +338,72 @@ export function useGridEditController(options: GridEditControllerOptions) {
         return false;
       }
 
-      session.value = attachEditConflict(outcome.session, latestResult.value, options.registry.value);
+      session.value = attachEditConflict(
+        outcome.session,
+        latestResult.value,
+        options.registry.value,
+        getTranslate()
+      );
       return false;
     }
 
     session.value = outcome.session;
     return false;
+  }
+
+  async function commitEdit(): Promise<boolean> {
+    const current = session.value;
+    if (!current) return true;
+    if (current.submitting) return false;
+    const prepared = prepareEditCommit(current, options.registry.value, getTranslate());
+    return executePreparedCommit(current, prepared);
+  }
+
+  async function commitValue(nextValue: JsonValue): Promise<boolean> {
+    const current = session.value;
+    if (!current || current.submitting) return false;
+    const prepared = prepareDirectValueCommit(current, nextValue);
+    return executePreparedCommit(current, prepared);
+  }
+
+  /** 勾选列单击或空格/回车即时切换：直接走 writeCell，不弹出额外编辑框。 */
+  async function toggleCheckboxCell(params: {
+    readonly rowIndex: number;
+    readonly column: BaseGridColumn;
+  }): Promise<boolean> {
+    if (params.column.readonly) return false;
+    const reg = resolveCellEditorRegistration(options.registry.value, params.column.type);
+    if (!reg.editable || reg.interactionMode !== 'checkbox-toggle') return false;
+    const row = options.getRow(params.rowIndex);
+    if (!row) return false;
+    const nextValue = !Boolean(row.cells[params.column.id]);
+    transientError.value = null;
+
+    try {
+      const writeResult = await runWithTimeout(() =>
+        options.source.value.writeCell({
+          containerId: options.containerId.value,
+          rowId: row.rowId,
+          columnId: params.column.id,
+          expectedVersion: row.version,
+          value: nextValue,
+        })
+      );
+      if (writeResult.kind === 'timeout') {
+        transientError.value = formatGridMessage(getTranslate(), 'base.grid.edit.submitTimeout');
+        return false;
+      }
+      const receipt = writeResult.value;
+      if (!receipt.ok) {
+        transientError.value = resolveGridText(getTranslate(), receipt.message);
+        return false;
+      }
+      options.applyConfirmedWrite(row.rowId, params.column.id, nextValue, receipt.result.version);
+      return true;
+    } catch (error) {
+      transientError.value = formatTransportError(error, 'base.grid.edit.submitFailed');
+      return false;
+    }
   }
 
   async function resolveConflictUseMine(): Promise<boolean> {
@@ -351,10 +440,16 @@ export function useGridEditController(options: GridEditControllerOptions) {
 
   return {
     session,
+    transientError,
+    clearTransientError,
     startEdit,
     setDraft,
+    setDraftValue,
+    setFilterQuery,
     cancelEdit,
     commitEdit,
+    commitValue,
+    toggleCheckboxCell,
     resolveConflictUseMine,
     resolveConflictUseLatest,
     isEditingCell,

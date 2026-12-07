@@ -256,7 +256,13 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     for (let i = scanStart; i <= scanEnd; i += 1) {
       const row = options.getCachedRow(i);
       if (!row) continue;
-      samples.push(registration.formatDisplay(row.cells[columnId]));
+      samples.push(
+        registration.formatDisplay(row.cells[columnId], {
+          column,
+          presentationText: row.presentation?.[columnId]?.text,
+          translate: getTranslate(),
+        })
+      );
     }
     const nextWidth = estimateAutoFitColumnWidth(column.label, samples);
     return commitColumnWidth(columnId, nextWidth);

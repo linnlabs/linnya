@@ -10,10 +10,13 @@ import {
   type Ref,
   type ShallowRef,
 } from 'vue';
+import type { JsonValue } from '@app/schemas';
 import type { BaseGridColumn } from '../definitions/gridTypes';
+import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import {
   isDirectTypeStartKey,
   isImeStartKey,
+  resolveCellEditorRegistration,
   type GridEditCommitReason,
   type GridEditSession,
 } from '../functions/cellEditors';
@@ -48,6 +51,8 @@ export interface GridSelectionEditAdapter {
   }): boolean;
   cancelEdit(): void;
   commitEdit(): Promise<boolean>;
+  commitValue(nextValue: JsonValue): Promise<boolean>;
+  toggleCheckboxCell(params: { readonly rowIndex: number; readonly column: BaseGridColumn }): Promise<boolean>;
   resolveConflictUseMine(): Promise<boolean>;
   resolveConflictUseLatest(): boolean;
   isEditingCell(rowId: string | null, columnId: string): boolean;
@@ -72,6 +77,7 @@ export interface GridSelectionAndKeyboardOptions {
   readonly revealCell: (rowIndex: number | null, columnIndex: number | null) => void;
   readonly applyLogicalScrollTop: (nextLogical: number) => void;
   readonly editController: GridSelectionEditAdapter;
+  readonly editorRegistry: Ref<GridCellEditorRegistry>;
   readonly onCopyRequested?: () => void;
   readonly onCutRequested?: () => void;
   readonly onClearRequested?: () => void;
@@ -266,6 +272,12 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     const hit = resolveCellTargetFromEvent(event);
     if (!hit) return;
 
+    const eventTarget = event.target instanceof Element ? event.target : null;
+    // 点击网址链接本身时只保留跳转，不拦截进入编辑或拖拽选区。
+    if (eventTarget?.closest('[data-cell-link="true"]')) {
+      return;
+    }
+
     if (
       options.editController.session.value &&
       !options.editController.isEditingCell(hit.rowId, hit.columnId)
@@ -284,6 +296,22 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
       ? extendSelectionTo(selectionState.value, target)
       : selectSingleCell(target);
     hadGridFocus = true;
+
+    const reg = resolveCellEditorRegistration(options.editorRegistry.value, hit.column.type);
+    if (
+      !event.shiftKey &&
+      reg.interactionMode === 'checkbox-toggle' &&
+      eventTarget?.closest('[data-checkbox-toggle="true"]')
+    ) {
+      event.preventDefault();
+      void options.editController.toggleCheckboxCell({
+        rowIndex: hit.rowIndex,
+        column: hit.column,
+      });
+      void focusActiveCellDom();
+      return;
+    }
+
     if (!options.editController.isEditingCell(hit.rowId, hit.columnId)) {
       void focusActiveCellDom();
     }
@@ -292,6 +320,8 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
   function onBodyDoubleClick(event: MouseEvent): void {
     const hit = resolveCellTargetFromEvent(event);
     if (!hit) return;
+    const reg = resolveCellEditorRegistration(options.editorRegistry.value, hit.column.type);
+    if (reg.interactionMode === 'checkbox-toggle') return;
     const target: GridCellAddress = {
       rowId: hit.rowId,
       columnId: hit.columnId,
@@ -307,6 +337,13 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     if (!active) return false;
     const column = options.columnById.value.get(active.columnId);
     if (!column) return false;
+    const reg = resolveCellEditorRegistration(options.editorRegistry.value, column.type);
+    if (reg.interactionMode === 'checkbox-toggle') {
+      if (initialText !== undefined) return false;
+      options.revealCell(active.rowIndex, active.columnIndex);
+      void options.editController.toggleCheckboxCell({ rowIndex: active.rowIndex, column });
+      return true;
+    }
     options.revealCell(active.rowIndex, active.columnIndex);
     return options.editController.startEdit({
       rowIndex: active.rowIndex,
@@ -315,10 +352,34 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     });
   }
 
-  async function handleEditorCommit(reason: GridEditCommitReason): Promise<void> {
-    const committed = await options.editController.commitEdit();
+  function restoreSelectionToCommittedCell(
+    committed: { readonly rowIndex: number; readonly rowId: string; readonly columnId: string } | null
+  ): void {
     if (!committed) return;
+    const colIndex = options.columnIndexById.value.get(committed.columnId);
+    if (colIndex === undefined) return;
+    const active = selectionState.value.active;
+    if (active?.rowIndex === committed.rowIndex && active.columnId === committed.columnId) return;
+    selectionState.value = selectSingleCell({
+      rowId: committed.rowId,
+      columnId: committed.columnId,
+      rowIndex: committed.rowIndex,
+      columnIndex: colIndex,
+    });
+  }
 
+  async function commitDirectValueAndMove(
+    nextValue: JsonValue,
+    reason: GridEditCommitReason
+  ): Promise<void> {
+    const target = options.editController.session.value;
+    const committed = await options.editController.commitValue(nextValue);
+    if (!committed) return;
+    restoreSelectionToCommittedCell(target);
+    advanceSelectionAfterCommit(reason);
+  }
+
+  function advanceSelectionAfterCommit(reason: GridEditCommitReason): void {
     if (reason === 'enter' || reason === 'tab' || reason === 'shiftTab') {
       const key = reason === 'enter' ? 'ArrowDown' : 'Tab';
       const shiftKey = reason === 'shiftTab';
@@ -340,6 +401,14 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
       hadGridFocus = true;
       void focusActiveCellDom();
     }
+  }
+
+  async function handleEditorCommit(reason: GridEditCommitReason): Promise<void> {
+    const target = options.editController.session.value;
+    const committed = await options.editController.commitEdit();
+    if (!committed) return;
+    restoreSelectionToCommittedCell(target);
+    advanceSelectionAfterCommit(reason);
   }
 
   function handleEditorCancel(): void {
@@ -438,6 +507,30 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
         event.preventDefault();
       }
       return;
+    }
+
+    // 勾选格支持空格键直接切换勾选状态。
+    if (
+      !offscreenSession &&
+      event.key === ' ' &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !event.shiftKey &&
+      !event.isComposing
+    ) {
+      const active = selectionState.value.active;
+      const column = active ? options.columnById.value.get(active.columnId) : undefined;
+      if (
+        active &&
+        column &&
+        resolveCellEditorRegistration(options.editorRegistry.value, column.type).interactionMode ===
+          'checkbox-toggle'
+      ) {
+        event.preventDefault();
+        void options.editController.toggleCheckboxCell({ rowIndex: active.rowIndex, column });
+        return;
+      }
     }
 
     if (isImeStartKey({ isComposing: event.isComposing, key: event.key, keyCode: event.keyCode })) {
@@ -560,6 +653,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     onBodyDoubleClick,
     onViewportKeydown,
     handleEditorCommit,
+    commitDirectValueAndMove,
     handleEditorCancel,
     handleConflictUseMine,
     handleConflictUseLatest,

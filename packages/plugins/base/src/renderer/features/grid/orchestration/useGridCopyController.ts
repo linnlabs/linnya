@@ -18,7 +18,6 @@ import { resolveCellEditorRegistration } from '../functions/cellEditors';
 import {
   COPY_FETCH_CHUNK_ROWS,
   DEFAULT_GRID_COPY_LIMITS,
-  formatCellForClipboard,
   serializeClipboardMatrix,
   validateCopyRange,
   type GridClipboardCell,
@@ -106,13 +105,25 @@ export function useGridCopyController(options: GridCopyControllerOptions) {
     selectedColumns: readonly BaseGridColumn[]
   ): GridClipboardPayload {
     const registry = options.editorRegistry.value;
+    const translate = getTranslate();
     const registrations = selectedColumns.map(col =>
       resolveCellEditorRegistration(registry, col.type)
     );
     const matrix: GridClipboardCell[][] = rows.map(row =>
-      selectedColumns.map((col, idx) =>
-        formatCellForClipboard(row?.cells[col.id], registrations[idx])
-      )
+      selectedColumns.map((col, idx) => {
+        const reg = registrations[idx];
+        const value = row?.cells[col.id];
+        const presentationText = row?.presentation?.[col.id]?.text;
+        const formatted = reg.formatDisplay(value, {
+          column: col,
+          presentationText,
+          translate,
+        });
+        return {
+          rawText: formatted,
+          isNumericValue: reg.numeric && typeof value === 'number',
+        };
+      })
     );
     return serializeClipboardMatrix(matrix);
   }

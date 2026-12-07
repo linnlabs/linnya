@@ -364,4 +364,64 @@ describe('useGridEditController IPC failure and hang recovery', () => {
     expect(await pendingCommit).toBe(false);
     expect(confirmedWrites).toEqual([]);
   });
+
+  it('toggles checkbox immediately and triggers structured presentation refresh on commitValue', async () => {
+    let refreshCount = 0;
+    const cachedRow: { rowId: string; version: number; cells: Record<string, JsonValue> } = {
+      rowId: 'r0',
+      version: 1,
+      cells: {
+        c_check: false,
+        c_rel: { kind: 'relation', targets: [{ kind: 'record', id: 't1' }] },
+      },
+    };
+    const source: BaseRowWindowSource = {
+      async readWindow() {
+        return { start: 0, rows: [cachedRow], nextCursor: null };
+      },
+      async count() {
+        return 1;
+      },
+      async locate() {
+        return 0;
+      },
+      subscribe() {
+        return () => {};
+      },
+      async writeCell(req) {
+        return {
+          ok: true,
+          result: { rowId: req.rowId, columnId: req.columnId, version: req.expectedVersion + 1 },
+        };
+      },
+    };
+
+    const controller = useGridEditController({
+      source: ref(source),
+      containerId: ref('sample'),
+      registry: ref(DEFAULT_GRID_CELL_EDITOR_REGISTRY),
+      getRow: () => cachedRow,
+      applyConfirmedWrite: (_rowId, colId, value, version) => {
+        cachedRow.cells[colId] = value;
+        cachedRow.version = version;
+      },
+      refreshAfterStructuredWrite: () => {
+        refreshCount += 1;
+      },
+    });
+
+    const checkboxCol: BaseGridColumn = { id: 'c_check', label: '审核', type: 'checkbox', width: 84 };
+    expect(await controller.toggleCheckboxCell({ rowIndex: 0, column: checkboxCol })).toBe(true);
+    expect(cachedRow.cells.c_check).toBe(true);
+    expect(cachedRow.version).toBe(2);
+    expect(refreshCount).toBe(0);
+
+    const relationCol: BaseGridColumn = { id: 'c_rel', label: '关系', type: 'relation', width: 180 };
+    expect(controller.startEdit({ rowIndex: 0, column: relationCol })).toBe(true);
+    const nextRel = { kind: 'relation', targets: [{ kind: 'record', id: 't2' }] };
+    expect(await controller.commitValue(nextRel)).toBe(true);
+    expect(cachedRow.cells.c_rel).toEqual(nextRel);
+    expect(cachedRow.version).toBe(3);
+    expect(refreshCount).toBe(1);
+  });
 });

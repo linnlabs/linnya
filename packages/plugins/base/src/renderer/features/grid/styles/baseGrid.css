@@ -1,4 +1,5 @@
 @import './baseGridColumnMenu.css';
+@import './baseGridCells.css';
 
 .base-grid {
   position: relative;
