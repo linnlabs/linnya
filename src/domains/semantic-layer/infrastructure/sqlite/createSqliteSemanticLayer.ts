@@ -289,7 +289,7 @@ export function createSqliteSemanticLayer(
       const sameTags = next.tagIds.length === current.tagIds.length &&
         next.tagIds.every(id => current.tagIds.includes(id));
       const claimChanged = write.ref.kind === 'record' && next.claimedBy !== undefined && next.claimedBy !== activity.claimant(write.ref.id);
-      if (!claimChanged && sameTags && sameValues(next.values, current.values)) {
+      if (action !== 'create' && !claimChanged && sameTags && sameValues(next.values, current.values)) {
         return project(write.ref, current.revision, current);
       }
       const at = now();
@@ -331,6 +331,56 @@ export function createSqliteSemanticLayer(
     })();
   }
 
+  function taggedDraft(write: SemanticObjectWrite, current: ObjectDraft, tagIdsOrNames: readonly string[]) {
+    const all = tags();
+    const adding = tagIdsOrNames.map(item => resolveTag(all, item)).filter(tag => !current.tagIds.includes(tag.id));
+    const values = { ...current.values };
+    const allProperties = properties();
+    for (const tag of adding) {
+      for (const field of tag.fields) {
+        if (field.defaultValue === undefined || values[field.propertyId] !== undefined) continue;
+        const property = allProperties.find(item => item.id === field.propertyId);
+        const value = property && references.admit(write.projectId,property,normalizeSemanticValue(property,field.defaultValue),options.references,now());
+        if (value !== undefined) values[field.propertyId] = value;
+      }
+    }
+    return { tagIds: [...current.tagIds, ...new Set(adding.map(tag => tag.id))], values };
+  }
+
+  function patchedDraft(write: SemanticObjectWrite, current: ObjectDraft, patch: Readonly<Record<string, unknown>>, idsOnly = false) {
+    const state = project(write.ref, 0, current);
+    const available = state.fields.map(field => field.property);
+    const values = { ...current.values };
+    for (const [key, raw] of Object.entries(patch)) {
+      if (write.ref.kind === 'record' && (key === 'claimedByConversationId' || key === 'lastActivityAt')) {
+        throw new SemanticLayerError('readonly_property','系统列只由宿主维护',{fieldId:key});
+      }
+      const property = available.find(item => item.id === key) ??
+        (!idsOnly ? available.find(item => semanticNameKey(item.name) === safeKey(key)) : undefined);
+      if (!property) {
+        const defined = properties().some(item => item.id === key || semanticNameKey(item.name) === safeKey(key));
+        throw new SemanticLayerError(
+          defined ? 'field_not_available' : 'unknown_property',
+          defined ? `字段“${key}”不属于这个文档的任何标签` : `没有字段“${key}”`,
+          { fieldId: key, available: available.map(item => item.name) }
+        );
+      }
+      if (property.ownerPluginId) {
+        throw new SemanticLayerError('readonly_property', `字段“${property.name}”由插件维护，只读`, { fieldId:key });
+      }
+      let value: SemanticValue | undefined;
+      try {
+        value = references.admit(write.projectId, property, normalizeSemanticValue(property, raw), options.references, now());
+      } catch (error) {
+        if (!(error instanceof SemanticLayerError)) throw error;
+        throw new SemanticLayerError(error.code, error.message, { ...error.details, fieldId: key });
+      }
+      if (value === undefined) delete values[property.id];
+      else values[property.id] = value;
+    }
+    return { tagIds: current.tagIds, values };
+  }
+
   const schemaChanges = createSqliteSemanticSchemaChanges({
     db, now, newId, documents, tags, properties, resolveTag, resolveProperty, assertNewName: assertNewSemanticName,
   });
@@ -368,6 +418,19 @@ export function createSqliteSemanticLayer(
 
   return {
     ...schemaChanges,
+    writeRecordValues(write: SemanticObjectWrite, patch: Readonly<Record<string, unknown>>, initialTags?: readonly string[]) {
+      return commit(write, initialTags ? 'create' : 'set_props', current => {
+        const draft = initialTags ? taggedDraft(write, current, initialTags) : current;
+        return patchedDraft(write, draft, patch, true);
+      });
+    },
+    snapshotRecordLifecycle(id: string) {
+      // 回收与恢复也推进版本，快照要保留隐藏字段和关系目标。
+      const draft = readDraft({kind:'record',id});
+      const revision = draft.revision + 1;
+      recordSemanticObjectVersion(db, {kind:'record', id, ...draft, revision, previous:draft.values, at:now()});
+      return revision;
+    },
     setRecordClaim(write: SemanticObjectWrite, claimed: boolean) {
       if (write.ref.kind !== 'record') throw new SemanticLayerError('unsupported_kind','领取者属于记录');
       return commit(write,'set_props',current => ({ ...current, claimedBy: claimed ? activity.claimForCaller() : null }));
@@ -495,21 +558,7 @@ export function createSqliteSemanticLayer(
 
     /** 打标签：新标签的字段默认值只在对象还没有该值时写一次。 */
     tagObject(write: SemanticObjectWrite, tagIdsOrNames: readonly string[]): SemanticObjectState {
-      return commit(write, 'tag', current => {
-        const all = tags();
-        const adding = tagIdsOrNames.map(item => resolveTag(all, item)).filter(tag => !current.tagIds.includes(tag.id));
-        const values = { ...current.values };
-        const allProperties = properties();
-        for (const tag of adding) {
-          for (const field of tag.fields) {
-            if (field.defaultValue === undefined || values[field.propertyId] !== undefined) continue;
-            const property = allProperties.find(item => item.id === field.propertyId);
-            const value = property && references.admit(write.projectId,property,normalizeSemanticValue(property,field.defaultValue),options.references,now());
-            if (value !== undefined) values[field.propertyId] = value;
-          }
-        }
-        return { tagIds: [...current.tagIds, ...new Set(adding.map(tag => tag.id))], values };
-      });
+      return commit(write, 'tag', current => taggedDraft(write, current, tagIdsOrNames));
     },
 
     /** 去掉标签：它带来的字段不再显示，值保留，重新打上即恢复。 */
@@ -555,33 +604,7 @@ export function createSqliteSemanticLayer(
 
     /** 写字段值：只能写对象当前标签带来的字段；`null`、空字符串、空列表都表示清除。 */
     setValues(write: SemanticObjectWrite, patch: Readonly<Record<string, unknown>>): SemanticObjectState {
-      return commit(write, 'set_props', current => {
-        const state = project(write.ref, 0, current);
-        const available = state.fields.map(field => field.property);
-        const values = { ...current.values };
-        for (const [key, raw] of Object.entries(patch)) {
-          if (write.ref.kind === 'record' && (key === 'claimedByConversationId' || key === 'lastActivityAt')) {
-            throw new SemanticLayerError('readonly_property','系统列只由宿主维护',{fieldId:key});
-          }
-          const property = available.find(item => item.id === key) ??
-            available.find(item => semanticNameKey(item.name) === safeKey(key));
-          if (!property) {
-            const defined = properties().some(item => item.id === key || semanticNameKey(item.name) === safeKey(key));
-            throw new SemanticLayerError(
-              defined ? 'field_not_available' : 'unknown_property',
-              defined ? `字段“${key}”不属于这个文档的任何标签` : `没有字段“${key}”`,
-              { available: available.map(item => item.name) }
-            );
-          }
-          if (property.ownerPluginId) {
-            throw new SemanticLayerError('readonly_property', `字段“${property.name}”由插件维护，只读`);
-          }
-          const value = references.admit(write.projectId,property,normalizeSemanticValue(property,raw),options.references,now());
-          if (value === undefined) delete values[property.id];
-          else values[property.id] = value;
-        }
-        return { tagIds: current.tagIds, values };
-      });
+      return commit(write, 'set_props', current => patchedDraft(write, current, patch));
     },
   };
 }

@@ -15,3 +15,5 @@ export * from './features/schema-changes/definitions/semanticSchemaChanges';
 export { convertSemanticValue, optionsForConversion, semanticValueText, MAX_GENERATED_OPTIONS } from '@app/schemas/semantic-field-values';
 export type { RecordContainerAccess } from './features/records/definitions/recordStorage';
 export { createSqliteRecordCollection } from './infrastructure/sqlite/records/createSqliteRecordCollection';
+export { createSqliteRecordPort } from './infrastructure/sqlite/records/createSqliteRecordPort';
+export { createRecordPositionMaintenance } from './infrastructure/sqlite/records/recordPositionMaintenance';
