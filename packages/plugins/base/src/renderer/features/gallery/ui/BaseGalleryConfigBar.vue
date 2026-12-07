@@ -53,12 +53,14 @@ const coverOptions = computed<readonly CustomSelectOption<string>[]>(() => [
 ]);
 
 const activeCoverValue = computed(() => props.activeCoverColumn?.id ?? COVER_NONE_VALUE);
-const activeCoverText = computed(
-  () => props.activeCoverColumn?.label ?? tGallery('base.gallery.coverNone')
-);
+const activeCoverText = computed<string | null>(() => props.activeCoverColumn?.label ?? null);
 
 function onCoverSelect(value: string): void {
   emit('update:coverColumnId', value === COVER_NONE_VALUE ? null : value);
+}
+
+function onCoverClear(): void {
+  emit('update:coverColumnId', null);
 }
 
 const titleId = computed(() => props.allColumns[0]?.id ?? null);
@@ -143,13 +145,18 @@ useEscapeLayer({
       v-if="imageColumns.length > 0"
       :label="tGallery('base.gallery.coverLabel')"
       :value-text="activeCoverText"
-      :active-text="`${tGallery('base.gallery.coverLabel')}：${activeCoverText}`"
+      :active-text="
+        activeCoverText
+          ? `${tGallery('base.gallery.coverLabel')}：${activeCoverText}`
+          : tGallery('base.gallery.coverLabel')
+      "
       :clear-label="tGallery('base.gallery.coverClearAria')"
       :model-value="activeCoverValue"
       :options="coverOptions"
       menu-width="200px"
       data-gallery-cover-select="true"
       @update:model-value="onCoverSelect"
+      @clear="onCoverClear"
     />
 
     <div v-if="configurableColumns.length > 0" class="base-gallery__config-fields">

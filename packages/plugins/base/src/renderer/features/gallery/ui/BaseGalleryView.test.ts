@@ -159,6 +159,7 @@ describe('BaseGalleryView', () => {
     };
     const openedDetails: string[] = [];
     const emittedFields: (readonly string[])[] = [];
+    const emittedCovers: (string | null)[] = [];
 
     const host = document.createElement('div');
     document.body.appendChild(host);
@@ -171,6 +172,7 @@ describe('BaseGalleryView', () => {
           prefetchEnabled: false,
           onOpenRowDetail: (id: string) => openedDetails.push(id),
           'onUpdate:cardColumnIds': (ids: readonly string[]) => emittedFields.push(ids),
+          'onUpdate:coverColumnId': (id: string | null) => emittedCovers.push(id),
         }),
     });
     app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
@@ -203,12 +205,16 @@ describe('BaseGalleryView', () => {
       await nextTick();
       expect(openedDetails).toEqual(['r_0', 'r_1']);
 
-      // 通过配置条勾选额外卡片字段 c3
+      // 通过配置条勾选额外卡片字段 c3，点击封面清除按钮发出 null
       host.querySelector<HTMLButtonElement>('[data-gallery-fields-trigger="true"]')?.click();
       await nextTick();
       document.querySelector<HTMLElement>('[data-gallery-field-toggle="c3"]')?.click();
       await nextTick();
       expect(emittedFields).toEqual([['c1', 'c3']]);
+
+      host.querySelector<HTMLButtonElement>('.linnya-ui-filter-menu__clear')?.click();
+      await nextTick();
+      expect(emittedCovers).toEqual([null]);
     } finally {
       app.unmount();
       host.remove();

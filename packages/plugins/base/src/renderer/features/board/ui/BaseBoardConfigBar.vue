@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import {
   CustomCheckbox,
+  CustomSelect,
   DropdownPanel,
-  FilterMenu,
   ToolbarButton,
   containsWithControlledPopups,
   rendererUiOverlayLayer,
@@ -48,6 +48,15 @@ function tBoard(
 const groupOptions = computed<readonly CustomSelectOption<string>[]>(() =>
   props.groupableColumns.map(col => ({ value: col.id, text: col.label }))
 );
+const groupDisplayText = computed(() =>
+  props.activeGroupColumn
+    ? `${tBoard('base.board.groupByLabel')}：${props.activeGroupColumn.label}`
+    : tBoard('base.board.groupByLabel')
+);
+
+function handleGroupSelect(value: string | null): void {
+  if (value !== null) emit('update:groupColumnId', value);
+}
 
 const titleId = computed(() => props.allColumns[0]?.id ?? null);
 const configurableColumns = computed(() =>
@@ -123,18 +132,27 @@ useEscapeLayer({
 
 <template>
   <div class="base-board__config-bar" data-board-config-bar="true">
-    <FilterMenu
-      v-if="groupOptions.length > 0 && activeGroupColumn"
-      :label="tBoard('base.board.groupByLabel')"
-      :value-text="activeGroupColumn.label"
-      :active-text="`${tBoard('base.board.groupByLabel')}：${activeGroupColumn.label}`"
-      :clear-label="tBoard('base.board.groupByLabel')"
-      :model-value="activeGroupColumn.id"
-      :options="groupOptions"
-      menu-width="200px"
-      data-board-group-select="true"
-      @update:model-value="emit('update:groupColumnId', $event)"
-    />
+    <div v-if="groupOptions.length > 0 && activeGroupColumn" class="base-board__group-select">
+      <CustomSelect
+        :model-value="activeGroupColumn.id"
+        :options="groupOptions"
+        :display-text="groupDisplayText"
+        :title="tBoard('base.board.groupByLabel')"
+        :trigger-aria-label="groupDisplayText"
+        semantic-role="menu"
+        variant="minimal"
+        :bordered="false"
+        :use-portal-to-body="true"
+        :enable-keyboard-nav="true"
+        :show-selected-checkmark="true"
+        min-width="200px"
+        options-max-height="320px"
+        option-label-overflow="ellipsis"
+        :class-names="{ trigger: 'base-board__group-trigger' }"
+        data-board-group-select="true"
+        @update:model-value="handleGroupSelect"
+      />
+    </div>
 
     <div v-if="configurableColumns.length > 0" class="base-board__config-fields">
       <ToolbarButton
@@ -143,8 +161,8 @@ useEscapeLayer({
         data-board-fields-trigger="true"
         @click="toggleFieldsPopover"
       >
-        <OptionsIcon class="base-grid-toolbar__btn-icon" />
-        <span class="base-grid-toolbar__btn-text">
+        <OptionsIcon class="base-board__btn-icon" />
+        <span class="base-board__btn-text">
           {{ tBoard('base.board.cardFieldsCount', { count: cardColumns.length }) }}
         </span>
       </ToolbarButton>
