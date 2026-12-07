@@ -1,3 +1,4 @@
+import { readWorkspaceDocumentIdentity } from '@plugin/backend/workspaceDocumentProjection';
 import { createDocumentImageAssetRuntime } from '@plugin/backend/documentImageAsset';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { BaseRowsFor } from '../rowWindow/runtime';
@@ -43,7 +44,17 @@ export async function exportCsv(
             if (typeof value !== 'object') return String(value);
             if (!('kind' in value)) return JSON.stringify(value.map(option));
             if (value.kind === 'relation')
-              return JSON.stringify(records.readTargets(row.id, c.columnId).map(title));
+              return JSON.stringify(
+                records.readTargets(row.id, c.columnId).map(edge => {
+                  const label = title(edge);
+                  // 文档与记录可能同名。CSV 只保留名称和对象种类，不能把文档重新接到同名行上。
+                  if (edge.state !== 'active') return { unavailable: edge.state, title: label };
+                  if (edge.target.kind === 'record') return label;
+                  const node = readWorkspaceDocumentIdentity(db, edge.target.id);
+                  if (!node) throw new Error('无法读取关系文档的标题。');
+                  return { documentType: node.nodeType, title: node.name };
+                })
+              );
             if (value.kind === 'assets') {
               for (const id of value.assetIds) assetIds.add(id);
               return { assets: value.assetIds };

@@ -1,3 +1,7 @@
+import {
+  listWorkspaceDocumentIds,
+  readWorkspaceDocumentIdentity,
+} from '@plugin/backend/workspaceDocumentProjection';
 import { parseSemanticCheckbox, parseSemanticNumber } from '@app/schemas';
 import type {
   SemanticRecordPort,
@@ -53,6 +57,11 @@ function relationIndex(
   }
   return index;
 }
+const relationLabel = z.union([
+  z.string(),
+  z.strictObject({ documentType: z.string().min(1), title: z.string() }),
+  z.strictObject({ unavailable: z.string(), title: z.string() }),
+]);
 const labels = (raw: string): string[] =>
   raw.startsWith('[') ? z.array(z.string()).parse(JSON.parse(raw)) : [raw];
 export function csvDecoder(
@@ -60,6 +69,21 @@ export function csvDecoder(
   project: string,
   access: BaseRecordAccess
 ) {
+  const documentTitles = new Map<string, Map<string, string | null>>();
+  function resolveDocument(nodeType: string, name: string) {
+    let index = documentTitles.get(nodeType);
+    if (!index) {
+      index = new Map();
+      for (const id of listWorkspaceDocumentIds(db, { projectId: project, nodeType })) {
+        const node = readWorkspaceDocumentIdentity(db, id);
+        if (node) index.set(node.name, index.has(node.name) ? null : id);
+      }
+      documentTitles.set(nodeType, index);
+    }
+    const id = index.get(name);
+    if (!id) throw new Error(`文档标题不唯一或不存在：${name}`);
+    return { kind: 'document' as const, id };
+  }
   const relations = new Map<string | undefined, Map<string, string | null>>();
   return (col: BaseColumn, raw: string) => {
     if (raw === '') return null;
@@ -95,7 +119,14 @@ export function csvDecoder(
         relations.set(col.targetTagId, index);
         value = {
           kind: 'relation',
-          targets: labels(raw).map(name => {
+          targets: (raw.startsWith('[')
+            ? z.array(relationLabel).parse(JSON.parse(raw))
+            : [raw]
+          ).map(name => {
+            if (typeof name !== 'string') {
+              if ('unavailable' in name) throw new Error(`关系目标不可用：${name.title}`);
+              return resolveDocument(name.documentType, name.title);
+            }
             const id = index.get(name);
             if (!id) throw new Error(`目标标题不唯一或不存在：${name}`);
             return { kind: 'record', id };

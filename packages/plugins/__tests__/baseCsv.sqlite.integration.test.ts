@@ -161,3 +161,56 @@ it('round trips quoted option names, dates and unique relation titles and skips 
     invalidCells: 1,
   });
 });
+
+it('keeps a document link distinct from a same-named record on CSV reimport', async ({
+  onTestFinished,
+}) => {
+  const p = await csvWorkspace();
+  onTestFinished(p.close);
+  const { db, projectId, tableId, otherId, runtime, add } = p;
+  const title = add(otherId, { type: 'text', name: '目标标题' }),
+    link = add(tableId, { name: '指向', type: 'relation', targetTableId: otherId });
+  const tag = runtime.layoutFor(otherId).tableTagId;
+  assert(tag);
+  const { createHostSemanticLayer } = await import(
+    'src/app-hosts/linnya/application/semantic-schema'
+  );
+  createHostSemanticLayer(db).tagObject(
+    { projectId, ref: { kind: 'document', id: otherId }, expectedRevision: 0 },
+    [tag]
+  );
+  const { records } = runtime.access;
+  assert(
+    records.write({
+      kind: 'create',
+      expectedRevision: 0,
+      containerId: otherId,
+      positionKey: 'a',
+      cells: { [title]: { value: '备选.base' } },
+    }).kind === 'written'
+  );
+  const edge = { kind: 'document', id: otherId } as const;
+  assert(
+    records.write({
+      kind: 'create',
+      expectedRevision: 0,
+      containerId: tableId,
+      positionKey: 'a',
+      cells: { [link]: { value: { kind: 'relation', targets: [edge] } } },
+    }).kind === 'written'
+  );
+  const exported = await exportCsv(db, runtime, tableId);
+  expect(exported.text).not.toContain(otherId);
+  const pre = previewCsv(db, projectId, runtime, tableId, exported.text);
+  expect(pre.invalidCells).toBe(0);
+  expect(
+    await importCsv(db, projectId, runtime, {
+      containerId: tableId,
+      expectedRevision: pre.revision,
+      key: 'doc',
+      createColumns: [],
+      text: exported.text,
+    })
+  ).toMatchObject({ ok: true });
+  expect(records.readBacklinks(edge)).toHaveLength(2);
+});
