@@ -15,6 +15,7 @@ import {
   type GridGroupBucket,
   type GridGroupSection,
 } from '../functions/gridGrouping';
+import { countFilterConditions } from '../functions/gridViewQuery';
 import { RowWindowCache, type RowWindowCacheStats } from '../functions/rowWindowCache';
 
 export interface GridGroupingOptions {
@@ -46,6 +47,9 @@ export function useGridGrouping(options: GridGroupingOptions) {
   const loadingGroups = shallowRef(false);
 
   const groupCaches = new Map<string, RowWindowCache>();
+  const localConfirmedRowVersions = new Map<string, number>();
+  let pendingRowChanges: BaseRowChange[] = [];
+  let rowChangeFlushScheduled = false;
   let groupsGeneration = 0;
   let unsubscribe: (() => void) | null = null;
   let lastViewportSync: {
@@ -126,6 +130,7 @@ export function useGridGrouping(options: GridGroupingOptions) {
     const colId = options.groupColumnId.value;
     const groupsFn = options.source.value.groups;
     const myGen = ++groupsGeneration;
+    localConfirmedRowVersions.clear();
     clearGroupCaches();
     if (!colId || !groupsFn) {
       buckets.value = [];
@@ -216,14 +221,23 @@ export function useGridGrouping(options: GridGroupingOptions) {
     value: JsonValue,
     version: number
   ): boolean {
+    const prevConfirmed = localConfirmedRowVersions.get(rowId) ?? 0;
+    if (version > prevConfirmed) {
+      localConfirmedRowVersions.set(rowId, version);
+    }
     let applied = false;
     for (const cache of groupCaches.values()) {
       if (cache.applyConfirmedCellWrite(rowId, columnId, value, version)) {
         applied = true;
       }
     }
-    // 若改动了当前分组依据列，行可能迁移到其他分组，需要刷新组列表与计数。
-    if (columnId === options.groupColumnId.value) {
+    // 改动分组依据列、或在筛选/排序生效时，行归属或顺序可能改变，需要刷新组列表与计数；
+    // 仅改普通列且无筛选排序时，原位更新缓存即可，避免整表组缓存闪白重取。
+    const affectsGroupMembership =
+      columnId === options.groupColumnId.value ||
+      options.sorts.value.length > 0 ||
+      countFilterConditions(options.filter.value) > 0;
+    if (affectsGroupMembership) {
       void reloadGroups();
     }
     return applied;
@@ -261,9 +275,31 @@ export function useGridGrouping(options: GridGroupingOptions) {
     };
   }
 
+  function flushPendingRowChanges(): void {
+    rowChangeFlushScheduled = false;
+    const batch = pendingRowChanges;
+    pendingRowChanges = [];
+    if (!isGrouped.value || batch.length === 0) return;
+
+    const hasDynamicCriteria =
+      options.sorts.value.length > 0 || countFilterConditions(options.filter.value) > 0;
+    const hasUnconfirmedChange = batch.some(change => {
+      if (hasDynamicCriteria) return true;
+      const confirmed = localConfirmedRowVersions.get(change.rowId);
+      return confirmed === undefined || confirmed < change.version;
+    });
+    if (hasUnconfirmedChange) {
+      void reloadGroups();
+    }
+  }
+
   function handleRowChange(change: BaseRowChange): void {
     if (!isGrouped.value || change.containerId !== options.containerId.value) return;
-    void reloadGroups();
+    pendingRowChanges.push(change);
+    if (rowChangeFlushScheduled) return;
+    rowChangeFlushScheduled = true;
+    // 推迟两拍微任务，让同步派发变更事件的本地 writeCell 先完成 applyConfirmedCellWrite 登记。
+    void Promise.resolve().then(() => Promise.resolve().then(flushPendingRowChanges));
   }
 
   function bindSubscription(): void {

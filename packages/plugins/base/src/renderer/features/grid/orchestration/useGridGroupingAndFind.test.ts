@@ -212,4 +212,86 @@ describe('useGridGrouping and useGridFind', () => {
     expect(scrolledTo).toEqual([2, 7, 2]);
     scope.stop();
   });
+
+  it('keeps group caches warm on confirmed local writes to non-group columns and reloads on group-column or external writes', async () => {
+    let groupsCalls = 0;
+    const listeners = new Set<(change: { containerId: string; rowId: string; version: number }) => void>();
+    const source: BaseRowWindowSource = {
+      async groups() {
+        groupsCalls += 1;
+        return {
+          groups: [{ key: 'todo', count: 2 }],
+          version: { dataRevision: groupsCalls, definitionRevision: 1, orderRevision: 1 },
+        };
+      },
+      async readWindow() {
+        return {
+          start: 0,
+          nextCursor: null,
+          rows: [
+            { rowId: 'r0', version: 1, cells: { c0: '任务 0', c1: 10, c2: 'todo' } },
+            { rowId: 'r1', version: 1, cells: { c0: '任务 1', c1: 20, c2: 'todo' } },
+          ],
+        };
+      },
+      async count() {
+        return 2;
+      },
+      async locate() {
+        return 0;
+      },
+      subscribe(_id, listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      async writeCell(req) {
+        return {
+          ok: true,
+          result: { rowId: req.rowId, columnId: req.columnId, version: req.expectedVersion + 1 },
+        };
+      },
+    };
+
+    const scope = effectScope();
+    const grouping = scope.run(() =>
+      useGridGrouping({
+        source: ref(source),
+        containerId: ref('tbl_g'),
+        filter: ref(undefined),
+        sorts: ref([]),
+        groupColumnId: computed(() => 'c2'),
+        prefetchEnabled: ref(false),
+      })
+    );
+    if (!grouping) throw new Error('expected grouping');
+
+    await Promise.resolve();
+    await Promise.resolve();
+    grouping.syncViewport({
+      visibleFirst: 0,
+      visibleLast: 2,
+      renderFirst: 0,
+      renderLast: 2,
+      columnIds: ['c0', 'c1', 'c2'],
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(groupsCalls).toBe(1);
+    expect(grouping.getDataRow(1)?.cells.c1).toBe(10);
+
+    // 模拟 writeCell 同步发出 subscribe 变更通知，随后本端立刻调用 applyConfirmedCellWrite 写非分组列 c1。
+    for (const fn of listeners) fn({ containerId: 'tbl_g', rowId: 'r0', version: 2 });
+    grouping.applyConfirmedCellWrite('r0', 'c1', 999, 2);
+    for (let i = 0; i < 6; i += 1) await Promise.resolve();
+    expect(groupsCalls).toBe(1);
+    expect(grouping.getDataRow(1)?.cells.c1).toBe(999);
+    expect(grouping.getDataRow(1)?.version).toBe(2);
+
+    // 外部变更（未经本端确认的版本 3）必须触发 reloadGroups。
+    for (const fn of listeners) fn({ containerId: 'tbl_g', rowId: 'r1', version: 3 });
+    for (let i = 0; i < 6; i += 1) await Promise.resolve();
+    expect(groupsCalls).toBe(2);
+
+    scope.stop();
+  });
 });
