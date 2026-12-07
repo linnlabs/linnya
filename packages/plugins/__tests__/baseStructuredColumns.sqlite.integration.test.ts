@@ -63,7 +63,8 @@ it('projects project-scoped references, assets, actors and computed recurrence f
       view: {
         id: 'linked',
         name: '供应商关系',
-        type: 'grid',
+        type: 'gallery',
+        coverColumnId: image,
         visibleColumns: [{ columnId: link, width: 224 }],
         rowHeight: 56,
         filter: { kind: 'all', terms: [{ kind: 'not_empty', fieldId: link }] },
@@ -71,6 +72,13 @@ it('projects project-scoped references, assets, actors and computed recurrence f
         group: null,
       },
     });
+    expect(() =>
+      editLayout(db, projectId, table, layout().revision, {
+        kind: 'update',
+        id: 'linked',
+        patch: { coverColumnId: owner },
+      })
+    ).toThrow('图片列');
     const originalLayout = layout();
     const copy = await duplicateWorkspaceDocument({
       workspace: context.workspaceService,
@@ -82,6 +90,7 @@ it('projects project-scoped references, assets, actors and computed recurrence f
     expect(copyLayout.views).toEqual([
       {
         ...originalLayout.views[0],
+        coverColumnId: copyLayout.columns[1].columnId,
         visibleColumns: [{ columnId: copiedLink, width: 224 }],
         filter: { kind: 'all', terms: [{ kind: 'not_empty', fieldId: copiedLink }] },
       },
