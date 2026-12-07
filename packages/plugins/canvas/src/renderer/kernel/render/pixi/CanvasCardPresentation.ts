@@ -244,8 +244,11 @@ export class CanvasCardPresentation {
       !overview &&
       !this.rasterAwaited.has(card.id) &&
       this.titleExposed(card) &&
-      !(this.options.context.showsOldLayout(card.id) && this.options.bitmaps.has(card.id)) &&
-      !this.options.bitmaps.covers(card.id, this.readVisibleCardRegions(card.id))
+      // 身份牌只替完全没有正文图的卡说明它是谁。正文图只按可见部分出图，平移、拖卡改变遮挡、
+      // 镜头跳转都会露出还没出图的条块；这时图里已有标题，再叠身份牌会和它错开几像素叠成粗字，
+      // 补片一到又撤掉，看起来就是标题闪粗。所以新露出的条块先露纸面等补片，不按“盖没盖满”判断；
+      // 改尺寸后旧排版盖不满新纸面也是同一情形。
+      !this.options.bitmaps.has(card.id)
     );
   }
   private identityBounds(card: CanvasCard): CanvasRectangle {

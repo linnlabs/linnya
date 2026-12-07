@@ -290,7 +290,6 @@ export class PixiCanvasKernel implements CanvasKernel {
         readAppearance: () => this.appearance,
         selected: this.selected,
         readEditingCard: () => this.editingCard,
-        showsOldLayout: id => this.preview.showsOldLayout(id),
         isLifted: id => this.preview.lifted.has(id),
         readRenders: () => this.drawing.readRenderCount(),
         readContextLost: () => this.drawing.hasContextLost(),
