@@ -509,14 +509,12 @@ it('matches a named assignee using the registered agent of the current run', asy
   expect(
     await p.cli(['task', 'release', p.table, row, String(edit.expectedVersion), 'pause'], 'owner')
   ).toMatchObject({ ok: true });
-  const released = await p
-    .rowsFor(p.db, p.projectId, true)
-    .source.readWindow({
-      containerId: p.table,
-      sorts: [],
-      columnIds: [],
-      window: { kind: 'range', start: 0, limit: 1 },
-    });
+  const released = await p.rowsFor(p.db, p.projectId, true).source.readWindow({
+    containerId: p.table,
+    sorts: [],
+    columnIds: [],
+    window: { kind: 'range', start: 0, limit: 1 },
+  });
   gridTasks.accept(released);
   expect(
     gridTasks.revocationProject({ ...edit, expectedVersion: released.rows[0].version })
@@ -725,6 +723,13 @@ it('keeps ownership and status together when a person reclaims or edits a task',
       code: 'claim_revoked',
     }
   );
+  expect(await p.cli(['task', 'claim', p.table, rowId, '4', 'accept-again'])).toMatchObject({
+    ok: true,
+    result: { version: 6 },
+  });
+  expect(
+    await p.cli(['task', 'submit', p.table, rowId, '6', 'new-delivery', '重新领取后交付'])
+  ).toMatchObject({ ok: true });
   const other = p.seed({ [p.roles.status]: p.todo });
   expect(await p.cli(['task', 'claim', p.table, other, '1', 'take-other'])).toMatchObject({
     ok: true,

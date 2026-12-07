@@ -1,3 +1,4 @@
+import type { SemanticRecordPort } from '@plugin/backend/semanticRecords';
 import type { BaseRecordAccess } from '../../adapters/baseHost';
 import { replayHandoff, saveHandoff } from './handoffs';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
@@ -13,6 +14,20 @@ export interface TaskAction {
   revision: number;
   key: string;
   note: string;
+}
+function changeOwnership(
+  records: SemanticRecordPort,
+  kind: 'claim' | 'release',
+  id: string,
+  expectedRevision: number
+) {
+  const result = records.write({ kind, id, expectedRevision });
+  if (result.kind !== 'written')
+    throw new TaskFailure(
+      result.kind === 'claimed_by_other' ? 'already_claimed' : result.kind,
+      `宿主未能登记对话领取者：${result.kind}`
+    );
+  return result.receipt.revision;
 }
 export function actOnTask(
   db: PluginSqliteDatabasePort,
@@ -63,7 +78,9 @@ export function actOnTask(
     const status = transition(action, fields, row, caller);
     if (row.revision !== revision)
       throw new TaskFailure('revision_conflict', `任务已变更，当前版本 ${row.revision}。`);
-    // 状态与系统领取者必须在同一笔写入中一起改变。只提交普通格子会留下无人拥有的进行中任务。
+    // 收回标记只能由当前版本的显式领取清除。先领取再写进行中，二者仍共用外层事务。
+    const statusRevision =
+      action === 'claim' ? changeOwnership(records, 'claim', rowId, revision) : revision;
     const cells = { [fields.status.columnId]: { value: status } };
     const result =
       action === 'reclaim' && row.claimedByConversationId
@@ -72,7 +89,7 @@ export function actOnTask(
             {
               kind: 'set',
               id: rowId,
-              expectedRevision: revision,
+              expectedRevision: statusRevision,
               cells,
             },
             {
@@ -80,7 +97,7 @@ export function actOnTask(
                 {
                   kind: 'object_revision',
                   object: { kind: 'record', id: rowId },
-                  expectedRevision: revision,
+                  expectedRevision: statusRevision,
                 },
               ],
               idempotencyKey:
@@ -92,17 +109,10 @@ export function actOnTask(
     if (result.kind !== 'written')
       throw new TaskFailure(result.kind, `任务操作未提交：${result.kind}`);
     if (handoff && caller.kind !== 'user') {
-      const ownership = records.write({
-        kind: action === 'claim' ? 'claim' : 'release',
-        id: rowId,
-        expectedRevision: result.receipt.revision,
-      });
-      if (ownership.kind !== 'written')
-        throw new TaskFailure(
-          ownership.kind === 'claimed_by_other' ? 'already_claimed' : ownership.kind,
-          `宿主未能登记对话领取者：${ownership.kind}`
-        );
-      const version = ownership.receipt.revision;
+      const version =
+        action === 'claim'
+          ? result.receipt.revision
+          : changeOwnership(records, 'release', rowId, result.receipt.revision);
       const review = latestPageReviews(db, table, [rowId]).get(rowId);
       const edges = (col?: { columnId: string }) =>
         col ? [...records.readTargets(rowId, col.columnId)] : [];
