@@ -70,14 +70,14 @@ export const viewChangeSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('remove'), id }),
 ]);
 export type ViewChange = z.infer<typeof viewChangeSchema>;
-export const layoutSchema = z
-  .strictObject({
-    formatVersion: z.literal(2),
-    revision: z.int().nonnegative(),
-    columns: z.array(columnSchema),
-    views: z.array(viewSchema),
-  })
-  .superRefine((layout, ctx) => {
+const layoutObject = z.strictObject({
+  formatVersion: z.literal(2),
+  revision: z.int().nonnegative(),
+  columns: z.array(columnSchema),
+  views: z.array(viewSchema),
+});
+function validateLayout(stored: boolean) {
+  return layoutObject.superRefine((layout, ctx) => {
     const check = (valid: boolean, message: string) => {
       if (!valid) ctx.addIssue({ code: 'custom', message });
     };
@@ -99,18 +99,23 @@ export const layoutSchema = z
       );
       if (view.group?.dateUnit)
         check(
-          Boolean(fields.get(view.group.columnId)?.tagId) ||
+          (stored && Boolean(fields.get(view.group.columnId)?.tagId)) ||
             ['date', 'datetime'].includes(fields.get(view.group.columnId)?.type ?? ''),
           '按日期分组需要日期列'
         );
     }
   });
+}
+// 共享字段可由其他入口改型。旧布局保留原分组，新的视图编辑必须按当前存储校验。
+export const storedLayoutSchema = validateLayout(true);
+export const layoutSchema = validateLayout(false);
 export type BaseLayout = z.infer<typeof layoutSchema>;
 
 export const emptyContentSchema = z.strictObject({
   formatVersion: z.literal(1),
   views: z.tuple([]),
 });
+export const storedContentSchema = z.union([emptyContentSchema, storedLayoutSchema]);
 export const contentSchema = z.union([emptyContentSchema, layoutSchema]);
 export function documentLayout(content: z.infer<typeof contentSchema>): BaseLayout {
   return content.formatVersion === 2

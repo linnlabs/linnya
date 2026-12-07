@@ -7,6 +7,7 @@ import { readWorkspaceDocumentIdentity } from '@plugin/backend/workspaceDocument
 import { baseFileType } from '../../../shared/manifest/basePlugin';
 import {
   contentSchema,
+  storedContentSchema,
   emptyContentSchema,
   documentLayout,
   type BaseLayout,
@@ -36,7 +37,7 @@ export function readStoredContent(db: DocumentTypeBackendReadDatabase, documentI
     .get(documentId);
   if (!row) throw new Error('找不到多维表格正文。');
   const raw: unknown = JSON.parse(contentRow.parse(row).content_json);
-  const result = contentSchema.safeParse(raw);
+  const result = storedContentSchema.safeParse(raw);
   if (!result.success) throw new Error('当前插件无法打开此多维表格格式。');
   return result.data;
 }

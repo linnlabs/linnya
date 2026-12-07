@@ -9,11 +9,16 @@ import {
   saveWorkspaceNodeTextSnapshot,
 } from '@plugin/backend/workspaceRuntime';
 import { baseFileType, basePluginMeta } from '../../../shared/manifest/basePlugin';
-import { documentLayout } from '../../../shared/features/baseDocument/layout';
+import {
+  documentLayout,
+  storedLayoutSchema,
+  type BaseLayout,
+} from '../../../shared/features/baseDocument/layout';
 import {
   projectStructure,
   readBaseContent,
   readStoredContent,
+  readLayout,
   requireBaseProject,
 } from './content';
 import { layoutSchema, applyViewChange, type ViewChange, type BaseColumn } from './layout';
@@ -39,9 +44,14 @@ export function editLayout(
     id,
     expectedRevision,
     layout => {
+      // 不能把已删除字段重新设为条件；先对活动投影验证，再只把用户修改的部分写回原布局。
+      if (edit.kind !== 'bind' && layout.columns.some(c => c.tagId)) {
+        const active = readLayout(db, id);
+        layoutSchema.parse({ ...active, views: applyViewChange(active, edit) });
+      }
       const update =
         edit.kind === 'bind' ? { columns: edit.columns } : { views: applyViewChange(layout, edit) };
-      const next = layoutSchema.parse({ ...layout, ...update });
+      const next = storedLayoutSchema.parse({ ...layout, ...update });
       return { layout: next, result: undefined, changed: !isDeepStrictEqual(next, layout) };
     },
     recordChange
@@ -53,8 +63,8 @@ export function commitLayout<T>(
   projectId: string,
   id: string,
   expectedRevision: number,
-  mutate: (raw: ReturnType<typeof documentLayout>) => {
-    layout: ReturnType<typeof documentLayout>;
+  mutate: (raw: BaseLayout) => {
+    layout: BaseLayout;
     result: T;
     changed: boolean;
   },
@@ -66,7 +76,7 @@ export function commitLayout<T>(
     if (layout.revision !== expectedRevision) throw new LayoutRevisionConflict(layout.revision);
     const { layout: updated, result, changed } = mutate(layout);
     if (!changed) return { layout, result };
-    const next = layoutSchema.parse({ ...updated, revision: layout.revision + 1 });
+    const next = storedLayoutSchema.parse({ ...updated, revision: layout.revision + 1 });
     const updatedAt = Date.now();
     touchWorkspaceDocument(db, id, updatedAt);
     db.prepare('UPDATE base_documents SET content_json = ? WHERE node_id = ?').run(

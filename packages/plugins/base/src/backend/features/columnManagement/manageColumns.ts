@@ -1,4 +1,6 @@
 import { saveDisplaySnapshot } from './displaySnapshot';
+import { readSemanticTagNames } from '@plugin/backend/semanticTags';
+import { presentedType } from './projection';
 import { randomUUID } from 'node:crypto';
 import { createSemanticFieldPort } from '@plugin/backend/semanticFields';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
@@ -60,8 +62,11 @@ function resolveField(
 ) {
   const col = layout.columns.find(c => c.columnId === target.columnId);
   if (!col) throw new ColumnFailure('field_not_available', '字段未绑定到当前表。');
-  const tagId = col.tagId ?? target.tagId;
-  if (!tagId || (target.tagId && target.tagId !== tagId))
+  const bindingTag = col.tagId ?? target.tagId;
+  if (!bindingTag) throw new ColumnFailure('invalid_tag', '首次管理已有字段时须指定所属标签 ID。');
+  const tags = readSemanticTagNames(db, target.tagId ? [bindingTag, target.tagId] : [bindingTag]);
+  const tagId = tags.get(bindingTag)?.id;
+  if (!tagId || (target.tagId && tags.get(target.tagId)?.id !== tagId))
     throw new ColumnFailure('invalid_tag', '请指定字段绑定所属的标签 ID。');
   const fields = createSemanticFieldPort(db, projectId, tagId);
   const field = fields.list().find(f => f.id === col.columnId);
@@ -155,7 +160,7 @@ function mutate(
       if (confirmation.type !== type) stale();
       const storage = baseColumnTypes[type].storage;
       if (storage === field.valueType) {
-        if (storage !== 'select') stale();
+        if (storage !== 'select' || presentedType(col, field) === type) stale();
         const preview = typePreview(fields, field, col, type, layout.revision);
         if (
           preview.impactKey !== confirmation.impactKey ||

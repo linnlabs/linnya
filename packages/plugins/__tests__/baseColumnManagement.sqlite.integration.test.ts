@@ -145,8 +145,13 @@ it('inserts into the selected view only; deletion disables saved references and 
     );
     const editor = p.plugin.documentTypeHooks?.[0]?.readEditorDocument;
     assert(editor);
-    const open=()=>editor({db:adaptDocumentTypeBackendDatabase(p.db),documentId:p.containerId,documentName:'报价.base'});
-    expect(open().content).toMatchObject({columns:[{columnId,type:'status'}]});
+    const open = () =>
+      editor({
+        db: adaptDocumentTypeBackendDatabase(p.db),
+        documentId: p.containerId,
+        documentName: '报价.base',
+      });
+    expect(open()?.content).toMatchObject({ columns: [{ columnId, type: 'status' }] });
     expect(p.layout().views.map(v => v.visibleColumns)).toEqual([[], [{ columnId }]]);
     const opt = p.fields.list()[0].options[0];
     const updated = ok(
@@ -173,9 +178,19 @@ it('inserts into the selected view only; deletion disables saved references and 
       id: 'quotes',
       patch,
     });
+    expect(() =>
+      editLayout(p.db, p.projectId, p.containerId, p.layout().revision, {
+        kind: 'update',
+        id: 'quotes',
+        patch: { group: { columnId, dateUnit: 'day' } },
+      })
+    ).toThrow('按日期分组需要日期列');
     const removed = ok(p.apply({ ...p.target(), kind: 'remove', columnId }));
     assert(removed.changeId);
-    expect(open().content).toMatchObject({columns:[],views:[{}, {invalidReferences:expect.any(Array)}]});
+    expect(open()?.content).toMatchObject({
+      columns: [],
+      views: [{}, { invalidReferences: expect.any(Array) }],
+    });
     expect(p.layout()).toMatchObject({
       columns: [],
       views: [
@@ -189,6 +204,13 @@ it('inserts into the selected view only; deletion disables saved references and 
         },
       ],
     });
+    expect(() =>
+      editLayout(p.db, p.projectId, p.containerId, p.layout().revision, {
+        kind: 'update',
+        id: 'all',
+        patch: { visibleColumns: [{ columnId }] },
+      })
+    ).toThrow('引用了未绑定的字段');
     editLayout(p.db, p.projectId, p.containerId, p.layout().revision, {
       kind: 'update',
       id: 'quotes',
