@@ -247,6 +247,10 @@ function onHeaderDoubleClick(event: MouseEvent): void {
         >
           <CustomCheckbox
             :model-value="rowSelectAllChecked"
+            :class-names="{
+              indicator: 'base-grid__header-select-indicator',
+              checkIcon: 'base-grid__header-select-check-icon',
+            }"
             :aria-label="
               rowSelectAllChecked
                 ? tGrid('base.grid.row.deselectAllAria')

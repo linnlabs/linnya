@@ -291,7 +291,7 @@ function getColumnDisplay(column: BaseGridColumn): {
           :key="item.choice"
           type="button"
           class="base-grid__summary-menu-item"
-          :class="{ 'is-selected': item.selected }"
+          :class="{ 'base-grid__summary-menu-item--selected': item.selected }"
           role="menuitemradio"
           :aria-checked="item.selected"
           :data-summary-option="item.choice"

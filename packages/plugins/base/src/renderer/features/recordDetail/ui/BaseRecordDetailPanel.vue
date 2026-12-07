@@ -593,17 +593,25 @@ useEscapeLayer({
       </div>
     </div>
 
-    <p :class="DETAIL_PANE_CLASSES.meta" data-detail-position="true">
+    <p :class="[DETAIL_PANE_CLASSES.meta, 'base-record-detail__meta']" data-detail-position="true">
       {{ positionText }}
       <span v-if="detail.record.value?.inTrash" class="base-record-detail__trash-badge">
         {{ tDetail('base.detail.inTrash') }}
       </span>
     </p>
 
-    <p v-if="detail.loadError.value" :class="DETAIL_PANE_CLASSES.note" role="alert">
+    <p
+      v-if="detail.loadError.value"
+      :class="[DETAIL_PANE_CLASSES.note, 'base-record-detail__note']"
+      role="alert"
+    >
       {{ detail.loadError.value }}
     </p>
-    <p v-else-if="detail.notFound.value" :class="DETAIL_PANE_CLASSES.note" role="status">
+    <p
+      v-else-if="detail.notFound.value"
+      :class="[DETAIL_PANE_CLASSES.note, 'base-record-detail__note']"
+      role="status"
+    >
       {{ tDetail('base.detail.notFound') }}
     </p>
     <p v-if="transientEditError" class="base-record-detail__error" role="alert">
@@ -611,7 +619,11 @@ useEscapeLayer({
     </p>
 
     <div
-      :class="[DETAIL_PANE_CLASSES.body, { 'is-stale': detail.isStale.value }]"
+      :class="[
+        DETAIL_PANE_CLASSES.body,
+        'base-record-detail__body',
+        { 'is-stale': detail.isStale.value },
+      ]"
       data-detail-body="true"
     >
       <SkeletonRows

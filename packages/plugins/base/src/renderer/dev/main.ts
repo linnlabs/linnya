@@ -1,8 +1,6 @@
 import type { BaseFilter, BaseView, BaseViewOrder } from '@plugin/base/shared';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import { createApp, defineComponent, h, shallowRef } from 'vue';
-import '@linnya/renderer-ui/tokens.css';
-import '@linnya/renderer-ui/styles.css';
 import {
   BASE_GRID_DEFAULT_COLUMN_WIDTH,
   BaseGrid,
