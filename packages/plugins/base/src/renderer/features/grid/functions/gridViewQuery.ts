@@ -1,20 +1,23 @@
 import type { SemanticRecordCondition } from '@app/schemas/semantic-field-values';
-import type {
-  BaseColumnTypeId,
-  BaseFilter,
-  BaseSort,
-  BaseView,
-  BaseViewOrder,
+import {
+  BASE_COLUMN_QUERY_CAPABILITIES,
+  type BaseColumnTypeId,
+  type BaseFilter,
+  type BaseSort,
+  type BaseView,
+  type BaseViewOrder,
 } from '@plugin/base/shared';
 import { resolveFilter } from '../../../../shared/features/rowWindow/filter';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
   resolveGridText,
+  type GridMessageKey,
+  type GridSharedFallbackKey,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
-import { isStructuredColumnType } from './cellValueParsing';
+import { formatDateTimeDisplay, formatLocalIsoInstant } from './cellValueParsing';
 
 export const MAX_VIEW_SORTS = 3;
 
@@ -22,58 +25,41 @@ export type GridConditionKind = SemanticRecordCondition['kind'];
 export type GridFilterTerm = BaseFilter['terms'][number];
 export type GridConditionGroup = Extract<GridFilterTerm, { readonly terms: readonly unknown[] }>;
 
-const EMPTY_OPS: readonly GridConditionKind[] = ['empty', 'not_empty'];
-const TEXT_OPS: readonly GridConditionKind[] = [
-  ...EMPTY_OPS,
-  'equals',
-  'not_equals',
-  'contains',
-  'not_contains',
-];
-const ORDERED_OPS: readonly GridConditionKind[] = [
-  ...EMPTY_OPS,
-  'equals',
-  'not_equals',
-  'gt',
-  'lt',
-  'between',
-];
-
 /**
- * 与后端 `queryCapabilities.ts` 完全对齐的列类型可用比较表。
+ * 直接从共享 `BASE_COLUMN_QUERY_CAPABILITIES` 投影各列可用比较清单，避免前端另行维护一份能力表。
  */
 export const GRID_COLUMN_COMPARISONS: Readonly<
   Record<BaseColumnTypeId, readonly GridConditionKind[]>
 > = {
-  text: TEXT_OPS,
-  url: TEXT_OPS,
-  number: ORDERED_OPS,
-  date: ORDERED_OPS,
-  datetime: ORDERED_OPS,
-  checkbox: [...EMPTY_OPS, 'checked', 'equals'],
-  select: [...EMPTY_OPS, 'equals', 'any_of', 'none_of'],
-  status: [...EMPTY_OPS, 'equals', 'any_of', 'none_of'],
-  multi_select: [...EMPTY_OPS, 'any_of', 'none_of'],
-  relation: [...EMPTY_OPS, 'references'],
-  assignee: [...EMPTY_OPS, 'actor_is'],
-  image: EMPTY_OPS,
-  recurrence: EMPTY_OPS,
+  text: BASE_COLUMN_QUERY_CAPABILITIES.text.comparisons,
+  url: BASE_COLUMN_QUERY_CAPABILITIES.url.comparisons,
+  number: BASE_COLUMN_QUERY_CAPABILITIES.number.comparisons,
+  date: BASE_COLUMN_QUERY_CAPABILITIES.date.comparisons,
+  datetime: BASE_COLUMN_QUERY_CAPABILITIES.datetime.comparisons,
+  checkbox: BASE_COLUMN_QUERY_CAPABILITIES.checkbox.comparisons,
+  select: BASE_COLUMN_QUERY_CAPABILITIES.select.comparisons,
+  status: BASE_COLUMN_QUERY_CAPABILITIES.status.comparisons,
+  multi_select: BASE_COLUMN_QUERY_CAPABILITIES.multi_select.comparisons,
+  relation: BASE_COLUMN_QUERY_CAPABILITIES.relation.comparisons,
+  assignee: BASE_COLUMN_QUERY_CAPABILITIES.assignee.comparisons,
+  image: BASE_COLUMN_QUERY_CAPABILITIES.image.comparisons,
+  recurrence: BASE_COLUMN_QUERY_CAPABILITIES.recurrence.comparisons,
 };
 
 export function getAvailableComparisonsForColumn(
   typeId: BaseColumnTypeId
 ): readonly GridConditionKind[] {
-  return GRID_COLUMN_COMPARISONS[typeId];
+  return BASE_COLUMN_QUERY_CAPABILITIES[typeId].comparisons;
 }
 
-/** 分组只允许 9 种非结构化列（标量与多选），四种结构化列不可分组。 */
+/** 是否允许分组完全以共享 `BASE_COLUMN_QUERY_CAPABILITIES` 为准。 */
 export function isColumnGroupable(typeId: BaseColumnTypeId): boolean {
-  return !isStructuredColumnType(typeId);
+  return BASE_COLUMN_QUERY_CAPABILITIES[typeId].groupable;
 }
 
-/** 排序只允许 8 种标量列，多选与四种结构化列不可排序。 */
+/** 是否允许排序完全以共享 `BASE_COLUMN_QUERY_CAPABILITIES` 为准。 */
 export function isColumnSortable(typeId: BaseColumnTypeId): boolean {
-  return isColumnGroupable(typeId) && typeId !== 'multi_select';
+  return BASE_COLUMN_QUERY_CAPABILITIES[typeId].sortable;
 }
 
 /** 表内查找仅覆盖文本与网址列（与后端 `source.find` 合同一致）。 */
@@ -105,14 +91,32 @@ export function countFilterConditions(filter: BaseView['filter'] | undefined): n
   return total;
 }
 
+function isTemporalColumnType(typeId: BaseColumnTypeId | undefined): boolean {
+  return typeId === 'date' || typeId === 'datetime' || typeId === 'recurrence';
+}
+
 export function getComparisonMessageKey(
-  kind: GridConditionKind
-): `base.grid.filter.op.${GridConditionKind}` {
+  kind: GridConditionKind,
+  columnType?: BaseColumnTypeId
+): GridMessageKey | GridSharedFallbackKey {
+  if (kind === 'lt' && isTemporalColumnType(columnType)) {
+    return 'base.grid.filter.op.before';
+  }
+  if (kind === 'gt' && isTemporalColumnType(columnType)) {
+    return 'base.grid.filter.op.after';
+  }
   return `base.grid.filter.op.${kind}`;
+}
+
+/** 将 Unix 毫秒时间戳格式化为与日期时间列一致的本地可读时刻。 */
+export function formatUnixMsForDisplay(timestampMs: number): string {
+  if (!Number.isFinite(timestampMs)) return String(timestampMs);
+  return formatDateTimeDisplay(formatLocalIsoInstant(new Date(timestampMs)));
 }
 
 function defaultScalarValue(column: BaseGridColumn): string | number {
   if (column.type === 'number') return 0;
+  if (column.type === 'recurrence') return Date.now();
   if (column.type === 'select' || column.type === 'status') {
     return column.options?.[0]?.id ?? '';
   }
@@ -160,11 +164,14 @@ export function createConditionForOperator(
 
 export function createDefaultConditionForColumn(column: BaseGridColumn): SemanticRecordCondition {
   const ops = getAvailableComparisonsForColumn(column.type);
-  if (column.type === 'text' || column.type === 'url') {
+  if (ops.includes('contains')) {
     return createConditionForOperator(column, 'contains');
   }
-  if (column.type === 'checkbox') {
+  if (ops.includes('checked')) {
     return createConditionForOperator(column, 'checked');
+  }
+  if (ops.includes('due')) {
+    return createConditionForOperator(column, 'due');
   }
   if (column.type === 'select' || column.type === 'status') {
     return column.options && column.options.length > 0
@@ -176,7 +183,7 @@ export function createDefaultConditionForColumn(column: BaseGridColumn): Semanti
       ? createConditionForOperator(column, 'any_of')
       : createConditionForOperator(column, 'not_empty');
   }
-  if (column.type === 'number' || column.type === 'date' || column.type === 'datetime') {
+  if (ops.includes('equals')) {
     return createConditionForOperator(column, 'equals');
   }
   return createConditionForOperator(column, ops.includes('not_empty') ? 'not_empty' : ops[0]);
@@ -210,8 +217,8 @@ export function formatConditionSummary(
   translate: GridTranslateFn = defaultGridMessageTranslate
 ): string {
   const fieldLabel = column?.label ?? condition.fieldId;
-  const opLabel = resolveGridText(translate, getComparisonMessageKey(condition.kind));
-  if (condition.kind === 'empty' || condition.kind === 'not_empty') {
+  const opLabel = resolveGridText(translate, getComparisonMessageKey(condition.kind, column?.type));
+  if (condition.kind === 'empty' || condition.kind === 'not_empty' || condition.kind === 'due') {
     return `${fieldLabel} ${opLabel}`;
   }
   if (condition.kind === 'checked') {
@@ -249,6 +256,13 @@ export function formatConditionSummary(
       condition.value ? 'base.grid.checkbox.yes' : 'base.grid.checkbox.no'
     );
     return `${fieldLabel} ${opLabel} ${val}`;
+  }
+  if (
+    column?.type === 'recurrence' &&
+    (condition.kind === 'lt' || condition.kind === 'gt') &&
+    typeof condition.value === 'number'
+  ) {
+    return `${fieldLabel} ${opLabel} ${formatUnixMsForDisplay(condition.value)}`;
   }
   const optionName =
     (column?.type === 'select' || column?.type === 'status') && typeof condition.value === 'string'

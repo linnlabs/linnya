@@ -84,11 +84,30 @@
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-2-5);
+  font-family: var(--font-family-default);
 }
 
 .base-grid-toolbar__popover--sort {
   width: 340px;
   max-width: calc(100vw - 32px);
+}
+
+.base-grid-toolbar__popover--datetime {
+  width: 280px;
+  max-width: calc(100vw - 32px);
+}
+
+.base-grid-toolbar__datetime-title {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  font-weight: var(--font-weight-medium);
+}
+
+.base-grid-toolbar__datetime-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
 }
 
 .base-grid-toolbar__popover-empty {

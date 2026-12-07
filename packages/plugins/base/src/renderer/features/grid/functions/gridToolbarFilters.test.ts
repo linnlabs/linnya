@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import {
   TOOLBAR_FILTER_ALL_VALUE,
+  applyToolbarDateTimeFilterSelection,
   applyToolbarFilterMenuSelection,
   buildToolbarFilterView,
   buildToolbarGroupMenu,
+  resolveDateTimeComparisonSelection,
 } from './gridToolbarFilters';
 
 const SAMPLE_COLUMNS: readonly BaseGridColumn[] = [
@@ -50,12 +52,20 @@ describe('gridToolbarFilters', () => {
     };
 
     const view = buildToolbarFilterView(SAMPLE_COLUMNS, filter);
-    expect(view.menus.map(m => m.column.id)).toEqual(['c_status', 'c_tags', 'c_done']);
+    expect(view.menus.map(m => m.column.id)).toEqual(['c_status', 'c_tags', 'c_done', 'c_sched']);
     expect(view.menus[0].valueText).toBe('进行中');
     expect(view.menus[0].activeText).toBe('状态：进行中');
     expect(view.menus[0].boundTermIndex).toBe(0);
     expect(view.menus[1].valueText).toBeNull();
     expect(view.menus[2].valueText).toBeNull();
+    expect(view.menus[3].options.map(opt => opt.text)).toEqual([
+      '全部',
+      '为空',
+      '不为空',
+      '早于',
+      '晚于',
+      '已到期',
+    ]);
 
     // 文本 contains 与嵌套组条件无法由 FilterMenu 编辑，以 FilterConditionChip 呈现供查看与清除。
     expect(view.chips).toHaveLength(2);
@@ -97,14 +107,43 @@ describe('gridToolbarFilters', () => {
     expect(clearedStatus.terms.some(t => !('terms' in t) && t.fieldId === 'c_status')).toBe(false);
   });
 
-  it('builds group FilterMenu excluding all four structured column types', () => {
+  it('supports recurrence filter options (empty, not_empty, lt, gt with Unix ms, due without input)', () => {
+    const schedCol = SAMPLE_COLUMNS[8];
+    expect(resolveDateTimeComparisonSelection(schedCol, 'op:lt')).toBe('lt');
+    expect(resolveDateTimeComparisonSelection(schedCol, 'op:gt')).toBe('gt');
+    expect(resolveDateTimeComparisonSelection(schedCol, 'op:due')).toBeNull();
+
+    const fixedNow = 1_796_000_000_000;
+    const dueFilter = applyToolbarFilterMenuSelection(undefined, schedCol, 'op:due', null, fixedNow);
+    expect(dueFilter.terms).toEqual([{ kind: 'due', fieldId: 'c_sched', asOf: fixedNow }]);
+    const dueView = buildToolbarFilterView(SAMPLE_COLUMNS, dueFilter);
+    const schedMenuDue = dueView.menus.find(m => m.column.id === 'c_sched')!;
+    expect(schedMenuDue.activeText).toBe('周期：已到期');
+    expect(dueView.chips).toHaveLength(0);
+
+    const targetMs = new Date(2026, 11, 15, 14, 0, 0, 0).getTime();
+    const beforeFilter = applyToolbarDateTimeFilterSelection(
+      dueFilter,
+      schedCol,
+      'lt',
+      targetMs,
+      schedMenuDue.boundTermIndex
+    );
+    expect(beforeFilter.terms).toEqual([{ kind: 'lt', fieldId: 'c_sched', value: targetMs }]);
+    const beforeView = buildToolbarFilterView(SAMPLE_COLUMNS, beforeFilter);
+    const schedMenuBefore = beforeView.menus.find(m => m.column.id === 'c_sched')!;
+    expect(schedMenuBefore.activeText).toBe('周期：早于 2026-12-15 14:00');
+    expect(schedMenuBefore.activeTimestampMs).toBe(targetMs);
+  });
+
+  it('builds group FilterMenu strictly from shared query capabilities (includes relation, excludes recurrence)', () => {
     const model = buildToolbarGroupMenu(SAMPLE_COLUMNS, { columnId: 'c_status' });
     expect(model.valueText).toBe('状态');
     expect(model.activeText).toBe('分组：状态');
     const optionIds = model.options.map(opt => opt.value);
     expect(optionIds).toContain('c_status');
     expect(optionIds).toContain('c_tags');
-    expect(optionIds).not.toContain('c_rel');
+    expect(optionIds).toContain('c_rel');
     expect(optionIds).not.toContain('c_img');
     expect(optionIds).not.toContain('c_actor');
     expect(optionIds).not.toContain('c_sched');

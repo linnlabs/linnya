@@ -2,6 +2,7 @@ import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values'
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
+  formatGridSharedMessage,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
@@ -15,6 +16,8 @@ export type GridGroupOptionColorTokens = ReturnType<typeof resolveOptionColorTok
 export interface GridGroupBucket {
   readonly key: SemanticRecordGroupKey;
   readonly count: number;
+  /** 关系组等由后端按可见性单独投影的标题；缺省时回退到前端按列类型格式化。 */
+  readonly label?: string | null;
 }
 
 export interface GridGroupSection {
@@ -22,6 +25,7 @@ export interface GridGroupSection {
   readonly key: SemanticRecordGroupKey;
   readonly keyId: string;
   readonly count: number;
+  readonly label?: string | null;
   readonly collapsed: boolean;
   /** 组头行在扁平化虚拟行空间中的行号。 */
   readonly headerFlatIndex: number;
@@ -44,15 +48,23 @@ export type ResolvedGroupedFlatRow =
 export interface GridGroupHeaderPresentation {
   readonly label: string;
   readonly isEmpty: boolean;
+  readonly isUnavailable?: boolean;
   readonly statusCategory?: 'todo' | 'doing' | 'review' | 'done' | 'canceled';
   readonly optionTokens?: GridGroupOptionColorTokens;
 }
 
-/** 稳定序列化分组键，区分 `null`、布尔、数字与同名字符串，避免折叠集合键冲突。 */
+/**
+ * 稳定序列化分组键，区分 `null`、布尔、数字、字符串、关系目标对象与 `{ kind: 'unavailable' }`，
+ * 确保“空值”与“目标不可用”永远作为两个独立分组并各自缓存窗口。
+ */
 export function serializeGroupKey(key: SemanticRecordGroupKey): string {
   if (key === null) return 'null';
   if (typeof key === 'boolean') return key ? 'b:1' : 'b:0';
   if (typeof key === 'number') return `n:${key}`;
+  if (typeof key === 'object') {
+    if (key.kind === 'unavailable') return 'rel:unavailable';
+    return `rel:${key.kind}:${key.id}`;
+  }
   return `s:${key}`;
 }
 
@@ -79,6 +91,7 @@ export function buildGroupSections(
       key: bucket.key,
       keyId,
       count: bucket.count,
+      ...(bucket.label !== undefined ? { label: bucket.label } : {}),
       collapsed,
       headerFlatIndex,
       firstDataFlatIndex,
@@ -151,11 +164,12 @@ export function intersectExpandedGroupRanges(
   return hits;
 }
 
-/** 将组键格式化为组头显示文本与可选的状态图标/选项色令牌。 */
+/** 将组键与后端投影标题格式化为组头显示文本与可选的状态图标/选项色令牌。 */
 export function formatGroupHeaderPresentation(
   key: SemanticRecordGroupKey,
   column: BaseGridColumn | undefined,
-  translate: GridTranslateFn = defaultGridMessageTranslate
+  translate: GridTranslateFn = defaultGridMessageTranslate,
+  backendLabel?: string | null
 ): GridGroupHeaderPresentation {
   if (key === null || key === '') {
     return {
@@ -163,9 +177,30 @@ export function formatGroupHeaderPresentation(
       isEmpty: true,
     };
   }
+  if (typeof key === 'object') {
+    const trimmed = backendLabel?.trim();
+    if (key.kind === 'unavailable') {
+      return {
+        label: trimmed || formatGridSharedMessage(translate, 'base.group.unavailable'),
+        isEmpty: false,
+        isUnavailable: true,
+      };
+    }
+    return {
+      label: trimmed || formatGridSharedMessage(translate, 'base.group.untitled'),
+      isEmpty: false,
+    };
+  }
+  if (column?.type === 'relation' && typeof key === 'string') {
+    // 兼容上层将关系组键临时映射为展示名的桥接路径，优先保持已消歧标题。
+    return { label: key, isEmpty: false };
+  }
   if (column?.type === 'checkbox') {
     return {
-      label: formatGridMessage(translate, key === true ? 'base.grid.checkbox.yes' : 'base.grid.checkbox.no'),
+      label: formatGridMessage(
+        translate,
+        key === true ? 'base.grid.checkbox.yes' : 'base.grid.checkbox.no'
+      ),
       isEmpty: false,
     };
   }
@@ -184,5 +219,5 @@ export function formatGroupHeaderPresentation(
   if (column?.type === 'datetime' && typeof key === 'string') {
     return { label: formatDateTimeDisplay(key), isEmpty: false };
   }
-  return { label: String(key), isEmpty: false };
+  return { label: backendLabel?.trim() || String(key), isEmpty: false };
 }

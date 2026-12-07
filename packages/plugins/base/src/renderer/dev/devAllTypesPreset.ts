@@ -1,4 +1,4 @@
-import { isRecord, sleep } from '@linnya/foundation';
+import { sleep } from '@linnya/foundation';
 import type { JsonValue } from '@app/schemas';
 import type { SemanticRecordCellSource } from '@plugin/backend/semanticRecords';
 import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
@@ -10,169 +10,37 @@ import type {
   BaseRowWindowSource,
   BaseWindowRow,
 } from '@plugin/base/shared';
-import type {
-  BaseGridAssigneeCandidate,
-  BaseGridColumn,
-  BaseGridRelationCandidate,
-  BaseGridTableSource,
-} from '../features/grid';
+import type { BaseGridColumn, BaseGridTableSource } from '../features/grid';
 import {
   DEFAULT_MAX_PASTE_ROWS,
   countFilterConditions,
-  parseActorValue,
-  parseAssetsValue,
-  parseRelationValue,
+  serializeGroupKey,
 } from '../features/grid';
+import {
+  ASSET_URLS,
+  ASSIGNEE_CATALOG,
+  PRIORITY_OPTIONS,
+  RELATION_CATALOG,
+  STATUS_OPTIONS,
+  TAG_OPTIONS,
+  TITLES,
+  UNAVAILABLE_RELATION_KEYS,
+  computeAllTypesPresentation,
+  resolveRelationGroupLabel,
+} from './devAllTypesCatalog';
 import {
   compareCellValuesForSort,
   extractGroupKeysForCell,
+  groupKeysEqual,
   matchesAllTypesFilter,
 } from './devAllTypesQuery';
-
-function svgThumbDataUri(accentHex: string, tintHex: string, label: string): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${accentHex}"/><stop offset="100%" stop-color="${tintHex}"/></linearGradient></defs><rect width="320" height="180" fill="url(#g)"/><circle cx="88" cy="64" r="24" fill="rgba(255,255,255,0.28)"/><path d="M0 152 L92 84 L164 134 L228 72 L320 144 L320 180 L0 180 Z" fill="rgba(255,255,255,0.24)"/><path d="M0 164 L120 112 L208 156 L276 116 L320 154 L320 180 L0 180 Z" fill="rgba(255,255,255,0.18)"/><rect x="16" y="14" width="44" height="22" rx="6" fill="rgba(15,23,42,0.28)"/><text x="38" y="29" text-anchor="middle" font-size="11" font-weight="600" font-family="sans-serif" fill="#ffffff">${label}</text></svg>`;
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-}
-
-const ASSET_URLS: Readonly<Record<string, string>> = {
-  asset_keyframe_1: svgThumbDataUri('#3d825d', '#24583f', 'KF1'),
-  asset_keyframe_2: svgThumbDataUri('#2563eb', '#1d4ed8', 'KF2'),
-  asset_keyframe_3: svgThumbDataUri('#d9730d', '#9a4f06', 'KF3'),
-  asset_portrait_1: svgThumbDataUri('#7c5a9e', '#4c3568', 'P1'),
-};
-
-const RELATION_CATALOG: readonly BaseGridRelationCandidate[] = [
-  { kind: 'record', id: 'char_gu', title: '人物 · 顾清川', subtitle: '主要角色' },
-  { kind: 'record', id: 'char_shen', title: '人物 · 沈知微', subtitle: '主要角色' },
-  { kind: 'document', id: 'doc_ch3', title: '第 3 章正文.md', subtitle: '章节文档' },
-  { kind: 'record', id: 'char_old', title: '旧版反派草案', subtitle: '已弃用', inTrash: true },
-  { kind: 'document', id: 'doc_brief', title: '尽调访谈纪要.md', subtitle: '研究资料' },
-];
-
-const ASSIGNEE_CATALOG: readonly BaseGridAssigneeCandidate[] = [
-  { actor: { kind: 'user', id: 'me' }, label: '我（负责人）' },
-  { actor: { kind: 'agent', id: 'writer' }, label: '写作 Agent' },
-  { actor: { kind: 'agent', id: 'research' }, label: '研究 Agent' },
-  { actor: { kind: 'external' }, label: '外部 Agent' },
-];
-
-const STATUS_OPTIONS: readonly BaseColumnOption[] = [
-  { id: 'st_todo', name: '待办', category: 'todo', color: 'gray' },
-  { id: 'st_doing', name: '进行中', category: 'doing', color: 'blue' },
-  { id: 'st_review', name: '待审核', category: 'review', color: 'orange' },
-  { id: 'st_done', name: '已完成', category: 'done', color: 'green' },
-  { id: 'st_canceled', name: '已取消', category: 'canceled', color: 'red' },
-];
-
-const PRIORITY_OPTIONS: readonly BaseColumnOption[] = [
-  { id: 'pr_high', name: '高优', color: 'red' },
-  { id: 'pr_mid', name: '常规', color: 'blue' },
-  { id: 'pr_low', name: '低优', color: 'slate' },
-];
-
-const TAG_OPTIONS: readonly BaseColumnOption[] = [
-  { id: 'tg_novel', name: '长篇', color: 'purple' },
-  { id: 'tg_drama', name: '短剧', color: 'pink' },
-  { id: 'tg_research', name: '研究', color: 'teal' },
-  { id: 'tg_review', name: '审校', color: 'yellow' },
-];
-
-const TITLES = [
-  '第 3 章关键帧审校',
-  '人物小传与关系核对',
-  '季度财报数据源追踪',
-  '核心镜头分镜定稿',
-  '访谈纪要归档整理',
-  '世界观设定冲突排查',
-];
-
-function formatHostSchedulePresentation(value: JsonValue | undefined): string {
-  if (!isRecord(value) || value.kind !== 'schedule') return '';
-  const schedule = value.schedule;
-  if (!isRecord(schedule)) return '不重复';
-  const time = typeof schedule.time === 'string' ? schedule.time : '09:00';
-  if (schedule.kind === 'once' && typeof schedule.date === 'string') {
-    return `${schedule.date} ${time}（单次）`;
-  }
-  if (schedule.kind === 'hourly' && typeof schedule.every_hours === 'number') {
-    const min = typeof schedule.minute === 'number' ? String(schedule.minute).padStart(2, '0') : '00';
-    return `每 ${schedule.every_hours} 小时 :${min}`;
-  }
-  if (schedule.kind === 'daily') return `每天 ${time}（下次 明天 ${time}）`;
-  if (schedule.kind === 'weekdays') return `工作日 ${time}（下次 周一 ${time}）`;
-  if (schedule.kind === 'weekly' && Array.isArray(schedule.weekdays)) {
-    const days = schedule.weekdays
-      .filter((d): d is number => typeof d === 'number' && d >= 1 && d <= 7)
-      .map(d => '一二三四五六日'[d - 1])
-      .join('、');
-    return `每周${days} ${time}`;
-  }
-  if (schedule.kind === 'monthly') {
-    const label = schedule.day === 'last' ? '最后一天' : `${String(schedule.day)}日`;
-    return `每月${label} ${time}`;
-  }
-  if (schedule.kind === 'cron' && typeof schedule.expression === 'string') {
-    return `自定义 ${schedule.expression}`;
-  }
-  return '已设周期';
-}
-
-function computePresentation(
-  cells: Readonly<Record<string, JsonValue>>
-): Record<string, { readonly text: string; readonly sortKey: string | number | null }> {
-  const out: Record<string, { readonly text: string; readonly sortKey: string | number | null }> = {};
-
-  const rel = parseRelationValue(cells.c9);
-  if (rel && rel.targets.length > 0) {
-    const text = rel.targets
-      .map(t => {
-        const hit = RELATION_CATALOG.find(c => c.kind === t.kind && c.id === t.id);
-        const title = hit?.title ?? `${t.kind === 'record' ? '记录' : '文档'} ${t.id}`;
-        return hit?.inTrash ? `${title}（已移入回收站）` : title;
-      })
-      .join('、');
-    out.c9 = { text, sortKey: null };
-  }
-
-  const actorVal = parseActorValue(cells.c10);
-  if (actorVal) {
-    const hit = ASSIGNEE_CATALOG.find(c =>
-      c.actor.kind === 'external'
-        ? actorVal.actor.kind === 'external'
-        : actorVal.actor.kind === c.actor.kind && actorVal.actor.id === c.actor.id
-    );
-    out.c10 = {
-      text: hit?.label ?? (actorVal.actor.kind === 'external' ? '外部 Agent' : actorVal.actor.id),
-      sortKey:
-        actorVal.actor.kind === 'external'
-          ? 'external'
-          : `${actorVal.actor.kind}:${actorVal.actor.id}`,
-    };
-  }
-
-  const schedText = formatHostSchedulePresentation(cells.c11);
-  if (schedText) {
-    out.c11 = { text: schedText, sortKey: null };
-  }
-
-  const assets = parseAssetsValue(cells.c12);
-  if (assets && assets.assetIds.length > 0) {
-    out.c12 = {
-      text: assets.assetIds
-        .map(id => (id === assets.selectedAssetId ? `${id}（选定）` : id))
-        .join('、'),
-      sortKey: null,
-    };
-  }
-
-  return out;
-}
 
 export function createAllTypesDevPreset(options: {
   readonly rows: number;
   readonly delayMs: number;
   readonly boardFiveLanes?: boolean;
 }) {
+  const presetBaseNowMs = Date.now();
   const totalRows = Math.max(0, Math.floor(options.rows));
   const delayMs = Math.max(0, Math.floor(options.delayMs));
   const boardFiveLanes = options.boardFiveLanes === true;
@@ -214,29 +82,47 @@ export function createAllTypesDevPreset(options: {
           ? ['tg_research', 'tg_review']
           : ['tg_novel'];
     const relTargets =
-      index % 2 === 0
+      index % 5 === 0
         ? [
             { kind: 'record', id: 'char_gu' },
-            { kind: 'record', id: 'char_old' },
+            { kind: 'document', id: 'doc_ch3' },
           ]
-        : [{ kind: 'document', id: 'doc_ch3' }];
+        : index % 5 === 1
+          ? [{ kind: 'record', id: 'char_shen' }]
+          : index % 5 === 2
+            ? [{ kind: 'document', id: 'doc_brief' }]
+            : index % 5 === 3
+              ? [{ kind: 'record', id: 'char_old' }]
+              : [];
     const assignee = ASSIGNEE_CATALOG[index % ASSIGNEE_CATALOG.length].actor;
+    const baseNow = presetBaseNowMs;
+    const hourMs = 3_600_000;
     const schedule: JsonValue =
-      index % 4 === 0
-        ? { kind: 'schedule', schedule: { kind: 'daily', time: '09:00' }, nextAt: 1796864400000 }
-        : index % 4 === 1
+      index % 5 === 0
+        ? {
+            kind: 'schedule',
+            schedule: { kind: 'daily', time: '09:00' },
+            nextAt: baseNow - 48 * hourMs,
+          }
+        : index % 5 === 1
           ? {
               kind: 'schedule',
-              schedule: { kind: 'weekly', weekdays: [1, 3], time: '10:00' },
-              nextAt: 1796954400000,
+              schedule: { kind: 'weekdays', time: '10:00' },
+              nextAt: baseNow - 2 * hourMs,
             }
-          : index % 4 === 2
+          : index % 5 === 2
             ? {
                 kind: 'schedule',
-                schedule: { kind: 'monthly', day: 'last', time: '18:00' },
-                nextAt: 1798711200000,
+                schedule: { kind: 'weekly', weekdays: [1, 3], time: '10:00' },
+                nextAt: baseNow + 48 * hourMs,
               }
-            : { kind: 'schedule', schedule: null, nextAt: null };
+            : index % 5 === 3
+              ? {
+                  kind: 'schedule',
+                  schedule: { kind: 'monthly', day: 'last', time: '18:00' },
+                  nextAt: baseNow + 14 * 24 * hourMs,
+                }
+              : null;
     const assets: JsonValue =
       index % 3 === 0
         ? {
@@ -415,8 +301,11 @@ export function createAllTypesDevPreset(options: {
       const cells = rowSnapshot(i).cells;
       if (hasFilter && !matchesAllTypesFilter(cells, query.filter)) continue;
       if (query.group) {
-        const keys = extractGroupKeysForCell(cells[query.group.columnId]);
-        if (!keys.includes(query.group.key)) continue;
+        const keys = extractGroupKeysForCell(
+          cells[query.group.columnId],
+          query.group.columnId === 'c9' ? UNAVAILABLE_RELATION_KEYS : undefined
+        );
+        if (!keys.some(k => groupKeysEqual(k, query.group!.key))) continue;
       }
       matched.push(i);
     }
@@ -471,7 +360,7 @@ export function createAllTypesDevPreset(options: {
       version: snap.version,
       cells: projectedCells,
       sources: computeDevSources(index, reqColumnIds),
-      presentation: computePresentation(snap.cells),
+      presentation: computeAllTypesPresentation(snap.cells),
     };
   }
 
@@ -502,16 +391,27 @@ export function createAllTypesDevPreset(options: {
           .filter(g => g.count > 0);
         return { groups, version };
       }
-      const counts = new Map<SemanticRecordGroupKey, number>();
+      const bucketMap = new Map<
+        string,
+        { key: SemanticRecordGroupKey; count: number; label?: string }
+      >();
       const hasFilter = countFilterConditions(query.filter) > 0;
+      const unavailableSet = columnId === 'c9' ? UNAVAILABLE_RELATION_KEYS : undefined;
       for (let i = 0; i < totalRows; i += 1) {
         const cells = rowSnapshot(i).cells;
         if (hasFilter && !matchesAllTypesFilter(cells, query.filter)) continue;
-        for (const key of extractGroupKeysForCell(cells[columnId])) {
-          counts.set(key, (counts.get(key) ?? 0) + 1);
+        for (const key of extractGroupKeysForCell(cells[columnId], unavailableSet)) {
+          const keyId = serializeGroupKey(key);
+          const existing = bucketMap.get(keyId);
+          if (existing) {
+            existing.count += 1;
+          } else {
+            const label = columnId === 'c9' ? resolveRelationGroupLabel(key) : undefined;
+            bucketMap.set(keyId, { key, count: 1, ...(label ? { label } : {}) });
+          }
         }
       }
-      const groups = Array.from(counts.entries(), ([key, count]) => ({ key, count }));
+      const groups = Array.from(bucketMap.values());
       return { groups, version };
     },
     async find(query, search) {

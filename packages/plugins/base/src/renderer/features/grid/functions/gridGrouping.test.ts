@@ -78,4 +78,42 @@ describe('gridGrouping', () => {
       isEmpty: false,
     });
   });
+
+  it('keeps relation target groups, empty (null), and unavailable targets distinct using backend labels', () => {
+    const relCol: BaseGridColumn = { id: 'c_rel', label: '关联依据', type: 'relation', width: 180 };
+    const buckets = [
+      { key: { kind: 'record', id: 'rec_1' } as const, count: 3, label: '主角设定' },
+      { key: { kind: 'document', id: 'doc_2' } as const, count: 1, label: '世界观大纲.md' },
+      { key: { kind: 'unavailable' } as const, count: 2, label: '目标不可用' },
+      { key: null, count: 4 },
+    ];
+
+    const built = buildGroupSections(buckets, new Set());
+    const keyIds = built.sections.map(s => s.keyId);
+    // 四个分组键彼此独立，空值与目标不可用绝不合并或冲突。
+    expect(new Set(keyIds).size).toBe(4);
+    expect(keyIds).toEqual(['rel:record:rec_1', 'rel:document:doc_2', 'rel:unavailable', 'null']);
+    expect(built.sections[0].label).toBe('主角设定');
+    expect(built.sections[2].label).toBe('目标不可用');
+
+    expect(
+      formatGroupHeaderPresentation(built.sections[0].key, relCol, undefined, built.sections[0].label)
+    ).toEqual({
+      label: '主角设定',
+      isEmpty: false,
+    });
+    expect(
+      formatGroupHeaderPresentation(built.sections[2].key, relCol, undefined, built.sections[2].label)
+    ).toEqual({
+      label: '目标不可用',
+      isEmpty: false,
+      isUnavailable: true,
+    });
+    expect(
+      formatGroupHeaderPresentation(built.sections[3].key, relCol, undefined, built.sections[3].label)
+    ).toEqual({
+      label: '空值',
+      isEmpty: true,
+    });
+  });
 });

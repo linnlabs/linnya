@@ -51,10 +51,6 @@ function createHumanTaskFixture() {
         claimantLabel: null,
         lastActivityAt: null,
         actions: {
-          // 即使端口仍返回旧 claim 可见，界面也绝不渲染领取/提交/释放按钮。
-          claim: { visible: true, disabled: true, disabledReason: '领取需要宿主提供当前对话。' },
-          submit: { visible: false, disabled: true },
-          release: { visible: false, disabled: true },
           reclaim: { visible: false, disabled: false },
           approve: { visible: false, disabled: false },
           return: { visible: false, disabled: false },
@@ -69,9 +65,6 @@ function createHumanTaskFixture() {
         claimedByOther: true,
         lastActivityAt: now - 5 * 60_000,
         actions: {
-          claim: { visible: false, disabled: true },
-          submit: { visible: true, disabled: true },
-          release: { visible: true, disabled: true },
           reclaim: { visible: true, disabled: false },
           approve: { visible: false, disabled: false },
           return: { visible: false, disabled: false },
@@ -86,9 +79,6 @@ function createHumanTaskFixture() {
         claimedByOther: true,
         lastActivityAt: now - 12 * 60_000,
         actions: {
-          claim: { visible: false, disabled: true },
-          submit: { visible: true, disabled: true },
-          release: { visible: true, disabled: true },
           reclaim: { visible: true, disabled: true, disabledReason: RECLAIM_DISABLED_REASON },
           approve: { visible: false, disabled: false },
           return: { visible: false, disabled: false },
@@ -103,9 +93,6 @@ function createHumanTaskFixture() {
         claimedByOther: false,
         lastActivityAt: now - 3 * 60_000,
         actions: {
-          claim: { visible: false, disabled: true },
-          submit: { visible: false, disabled: true },
-          release: { visible: false, disabled: true },
           reclaim: { visible: false, disabled: false },
           approve: { visible: true, disabled: false },
           return: { visible: true, disabled: false },
@@ -120,9 +107,6 @@ function createHumanTaskFixture() {
         claimedByOther: false,
         lastActivityAt: now - 2 * 60_000,
         actions: {
-          claim: { visible: false, disabled: true },
-          submit: { visible: false, disabled: true },
-          release: { visible: false, disabled: true },
           reclaim: { visible: false, disabled: false },
           approve: { visible: true, disabled: false },
           return: { visible: true, disabled: false },
@@ -137,9 +121,6 @@ function createHumanTaskFixture() {
         claimedByOther: false,
         lastActivityAt: now - 30 * 60_000,
         actions: {
-          claim: { visible: false, disabled: true },
-          submit: { visible: false, disabled: true },
-          release: { visible: false, disabled: true },
           reclaim: { visible: false, disabled: false },
           approve: { visible: false, disabled: false },
           return: { visible: false, disabled: false },
@@ -167,9 +148,6 @@ function createHumanTaskFixture() {
         claimedByOther: false,
         lastActivityAt: now,
         actions: {
-          claim: { visible: false, disabled: true },
-          submit: { visible: false, disabled: true },
-          release: { visible: false, disabled: true },
           reclaim: { visible: false, disabled: false },
           approve: { visible: false, disabled: false },
           return: { visible: false, disabled: false },

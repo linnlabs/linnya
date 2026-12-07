@@ -11,7 +11,15 @@ import {
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, type CSSProperties } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+  type CSSProperties,
+} from 'vue';
 import {
   BaseTaskActionDialogs,
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
@@ -375,6 +383,13 @@ const exposedHandle: BaseBoardExposedHandle = {
 
 defineExpose(exposedHandle);
 
+watch(
+  () => runtime.lanes.value.length,
+  () => {
+    void nextTick(updateScrollFades);
+  }
+);
+
 onMounted(() => {
   updateScrollFades();
   if (scrollHostRef.value && typeof ResizeObserver !== 'undefined') {
@@ -433,7 +448,13 @@ onBeforeUnmount(() => {
     <div
       v-else
       ref="scrollHostRef"
-      class="base-board__scroll-host"
+      :class="[
+        'base-board__scroll-host',
+        {
+          'base-board__scroll-host--fade-left': canScrollLeft,
+          'base-board__scroll-host--fade-right': canScrollRight,
+        },
+      ]"
       @scroll="updateScrollFades"
     >
       <div
@@ -442,8 +463,6 @@ onBeforeUnmount(() => {
           'base-board__grid',
           {
             [BOARD_CLASSES.dragging]: dragController.drag.value?.active,
-            'can-scroll-left': canScrollLeft,
-            'can-scroll-right': canScrollRight,
           },
         ]"
         :style="{ [BOARD_LANES_PROPERTY]: runtime.lanes.value.length }"

@@ -54,6 +54,7 @@ export function enhanceDevPresetForR8(params: {
 
   const aiCellOverrides = new Map<string, { value: JsonValue; batchId: string }>();
   const statusOverrides = new Map<string, { version: number; statusId: string }>();
+  const observedRows = new Map<string, BaseWindowRow>();
   const listeners = new Set<(change: BaseRowChange) => void>();
 
   function emitLocalChange(rowId: string, version: number): void {
@@ -111,8 +112,62 @@ export function enhanceDevPresetForR8(params: {
       : params.baseTable.source.columnOperations;
 
   const orig = params.baseTable.source;
+
+  const tasks = flags.withTasks
+    ? createDevTaskPort({
+        writeStatusCell: async (rowId, statusId) => {
+          const prevVer = statusOverrides.get(rowId)?.version ?? 1;
+          const res = await orig.writeCell({
+            containerId: params.baseTable.containerId,
+            rowId,
+            columnId: 'c2',
+            expectedVersion: prevVer,
+            value: statusId,
+          });
+          const nextVer = res.ok ? res.result.version : prevVer + 1;
+          statusOverrides.set(rowId, { version: nextVer, statusId });
+          emitLocalChange(rowId, nextVer);
+          return nextVer;
+        },
+      })
+    : undefined;
+
+  const wrappedOperations =
+    orig.operations && tasks
+      ? {
+          ...orig.operations,
+          async writeCells(
+            req: Parameters<NonNullable<BaseRowWindowSource['operations']>['writeCells']>[0]
+          ) {
+            const blocked = req.cells.find(cell => {
+              if (cell.columnId !== 'c2' || cell.value === 'st_doing') return false;
+              const snapshot = observedRows.get(cell.rowId);
+              if (!snapshot || snapshot.cells.c2 !== 'st_doing') return false;
+              return Boolean(tasks.getRowState(snapshot)?.claimantLabel);
+            });
+            if (blocked) {
+              return {
+                ok: false as const,
+                code: 'user_interface_required',
+                message: '请在任务的状态格中直接确认收回领取。',
+                cells: req.cells.map(c => ({
+                  rowId: c.rowId,
+                  columnId: c.columnId,
+                  code:
+                    c.rowId === blocked.rowId && c.columnId === 'c2'
+                      ? 'user_interface_required'
+                      : 'rolled_back',
+                })),
+              };
+            }
+            return orig.operations!.writeCells(req);
+          },
+        }
+      : orig.operations;
+
   const wrappedSource: BaseRowWindowSource = {
     ...orig,
+    operations: wrappedOperations,
     generation,
     columnOperations,
     subscribe(containerId, listener) {
@@ -176,35 +231,18 @@ export function enhanceDevPresetForR8(params: {
         if (statusOvr) {
           nextCells.c2 = statusOvr.statusId;
         }
-        return {
+        const projected: BaseWindowRow = {
           ...row,
           version: statusOvr ? statusOvr.version : row.version,
           cells: nextCells,
           sources: nextSources,
         };
+        observedRows.set(row.rowId, projected);
+        return projected;
       });
       return { ...page, rows };
     },
   };
-
-  const tasks = flags.withTasks
-    ? createDevTaskPort({
-        writeStatusCell: async (rowId, statusId) => {
-          const prevVer = statusOverrides.get(rowId)?.version ?? 1;
-          const res = await orig.writeCell({
-            containerId: params.baseTable.containerId,
-            rowId,
-            columnId: 'c2',
-            expectedVersion: prevVer,
-            value: statusId,
-          });
-          const nextVer = res.ok ? res.result.version : prevVer + 1;
-          statusOverrides.set(rowId, { version: nextVer, statusId });
-          emitLocalChange(rowId, nextVer);
-          return nextVer;
-        },
-      })
-    : undefined;
 
   const table: BaseGridTableSource = {
     ...params.baseTable,

@@ -27,6 +27,8 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.batch.readonlyColumn': '列“{column}”为只读，无法写入',
   'base.grid.batch.invalidCell': '{column}：{reason}',
   'base.grid.batch.summaryRejected': '整批未写入：发现 {count} 处问题（首处：{first}）',
+  'base.grid.batch.claimedTaskRejected': '整批未写入，请先收回标出的任务',
+  'base.grid.batch.atomicRollbackRejected': '整批未写入：{reason}',
   'base.grid.batch.writeUnavailable': '当前视图未接入批量写入能力，未写入任何单元格。',
   'base.grid.batch.writeFailed': '批量写入失败，未写入任何单元格。',
   'base.grid.column.resizeAria': '调整列宽：{column}',
@@ -249,6 +251,8 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.filter.op.not_contains': '不包含',
   'base.grid.filter.op.gt': '大于',
   'base.grid.filter.op.lt': '小于',
+  'base.grid.filter.op.before': '早于',
+  'base.grid.filter.op.after': '晚于',
   'base.grid.filter.op.between': '介于',
   'base.grid.filter.op.empty': '为空',
   'base.grid.filter.op.not_empty': '不为空',
@@ -311,6 +315,8 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.batch.readonlyColumn': 'Column “{column}” is read-only',
   'base.grid.batch.invalidCell': '{column}: {reason}',
   'base.grid.batch.summaryRejected': 'Nothing written: {count} issue(s) found (first: {first})',
+  'base.grid.batch.claimedTaskRejected': 'Nothing was written. Reclaim the highlighted task first.',
+  'base.grid.batch.atomicRollbackRejected': 'Nothing was written: {reason}',
   'base.grid.batch.writeUnavailable': 'Batch cell write is not available in this view.',
   'base.grid.batch.writeFailed': 'Batch write failed. Nothing was written.',
   'base.grid.column.resizeAria': 'Resize column: {column}',
@@ -543,6 +549,8 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.filter.op.not_contains': 'does not contain',
   'base.grid.filter.op.gt': 'greater than',
   'base.grid.filter.op.lt': 'less than',
+  'base.grid.filter.op.before': 'before',
+  'base.grid.filter.op.after': 'after',
   'base.grid.filter.op.between': 'between',
   'base.grid.filter.op.empty': 'is empty',
   'base.grid.filter.op.not_empty': 'is not empty',
@@ -580,8 +588,27 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.source.generationDetail': 'Source: Generated ({modelId} · batch {batchId})',
 };
 
+export const GRID_SHARED_MESSAGE_FALLBACKS = {
+  'base.grid.filter.op.due': '已到期',
+  'base.group.unavailable': '目标不可用',
+  'base.group.untitled': '未命名目标',
+} as const;
+
+export type GridSharedFallbackKey = keyof typeof GRID_SHARED_MESSAGE_FALLBACKS;
+
 export function isGridMessageKey(value: string): value is GridMessageKey {
   return Object.prototype.hasOwnProperty.call(GRID_MESSAGES_ZH, value);
+}
+
+export function formatGridSharedMessage(
+  translate: GridTranslateFn,
+  key: GridSharedFallbackKey,
+  params?: Readonly<Record<string, string | number>>
+): string {
+  const fromHost = translate(key);
+  const template =
+    fromHost && fromHost !== key ? fromHost : GRID_SHARED_MESSAGE_FALLBACKS[key];
+  return interpolateGridMessage(template, params);
 }
 
 export function interpolateGridMessage(
@@ -623,9 +650,19 @@ export function resolveGridText(
   if (isGridMessageKey(message)) {
     return interpolateGridMessage(GRID_MESSAGES_ZH[message], params);
   }
+  if (Object.prototype.hasOwnProperty.call(GRID_SHARED_MESSAGE_FALLBACKS, message)) {
+    return interpolateGridMessage(
+      GRID_SHARED_MESSAGE_FALLBACKS[message as GridSharedFallbackKey],
+      params
+    );
+  }
   return interpolateGridMessage(message, params);
 }
 
 export function defaultGridMessageTranslate(message: string): string {
-  return isGridMessageKey(message) ? GRID_MESSAGES_ZH[message] : message;
+  if (isGridMessageKey(message)) return GRID_MESSAGES_ZH[message];
+  if (Object.prototype.hasOwnProperty.call(GRID_SHARED_MESSAGE_FALLBACKS, message)) {
+    return GRID_SHARED_MESSAGE_FALLBACKS[message as GridSharedFallbackKey];
+  }
+  return message;
 }

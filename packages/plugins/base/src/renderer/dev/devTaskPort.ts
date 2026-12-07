@@ -118,9 +118,6 @@ export function createDevTaskPort(options: DevTaskPortOptions): BaseGridTaskPort
       claimedByOther,
       lastActivityAt: rec.lastActivityAt,
       actions: {
-        claim: { visible: false, disabled: true },
-        submit: { visible: false, disabled: true },
-        release: { visible: false, disabled: true },
         reclaim: {
           visible: isDoing && Boolean(rec.claimantLabel),
           disabled: Boolean(rec.reclaimDisabledReason),

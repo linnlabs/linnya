@@ -5,7 +5,7 @@ import {
 } from './gridMessages';
 
 /**
- * 任务表协作界面文案键与中英文默认值；主线可将本表新增键名同步登记进共享目录，并清理旧键。
+ * 任务表协作界面文案键与中英文默认值（仅保留人工收回、通过、退回与交接说明记录）。
  */
 export const TASK_MESSAGES_ZH = {
   'base.grid.task.headerLabel': '协作与审核',
@@ -16,13 +16,6 @@ export const TASK_MESSAGES_ZH = {
   'base.grid.task.claimedByOther': '已由 {claimant} 领取',
   'base.grid.task.lastActivityLabel': '最近活动',
   'base.grid.task.noActivity': '暂无活动',
-  // 旧键暂留供插件线统一清理，当前界面不再使用。
-  'base.grid.task.actionClaim': '领取',
-  'base.grid.task.actionSubmit': '提交',
-  'base.grid.task.actionRelease': '释放',
-  'base.grid.task.submitNotePlaceholder': '交付说明（可选）…',
-  'base.grid.task.claimConflict': '争领失败（{claimant} 已领取）：{reason}',
-  // 界面上由人执行的三类动作及确认/退回/记录展示文案。
   'base.grid.task.actionReclaim': '收回',
   'base.grid.task.actionApprove': '通过',
   'base.grid.task.actionReturn': '退回',
@@ -47,7 +40,18 @@ export const TASK_MESSAGES_ZH = {
 
 export type TaskMessageKey = keyof typeof TASK_MESSAGES_ZH;
 
-export const TASK_MESSAGES_EN: Readonly<Record<TaskMessageKey, string>> = {
+// 仅供 localization/messages.ts 过渡期解构兼容（运行时对象已彻底移除这五个键）；
+// 待插件线移除 reviewMessages 过渡包装后可一并删除。
+type RetiredTaskMessageCompat = {
+  readonly 'base.grid.task.actionClaim'?: never;
+  readonly 'base.grid.task.actionSubmit'?: never;
+  readonly 'base.grid.task.actionRelease'?: never;
+  readonly 'base.grid.task.submitNotePlaceholder'?: never;
+  readonly 'base.grid.task.claimConflict'?: never;
+};
+
+export const TASK_MESSAGES_EN: Readonly<Record<TaskMessageKey, string>> &
+  RetiredTaskMessageCompat = {
   'base.grid.task.headerLabel': 'Task & review',
   'base.grid.task.sectionTitle': 'Task collaboration',
   'base.grid.task.claimantLabel': 'Claimed by',
@@ -56,11 +60,6 @@ export const TASK_MESSAGES_EN: Readonly<Record<TaskMessageKey, string>> = {
   'base.grid.task.claimedByOther': 'Claimed by {claimant}',
   'base.grid.task.lastActivityLabel': 'Last activity',
   'base.grid.task.noActivity': 'No activity',
-  'base.grid.task.actionClaim': 'Claim',
-  'base.grid.task.actionSubmit': 'Submit',
-  'base.grid.task.actionRelease': 'Release',
-  'base.grid.task.submitNotePlaceholder': 'Delivery note (optional)…',
-  'base.grid.task.claimConflict': 'Claim failed ({claimant} claimed first): {reason}',
   'base.grid.task.actionReclaim': 'Reclaim',
   'base.grid.task.actionApprove': 'Approve',
   'base.grid.task.actionReturn': 'Return',

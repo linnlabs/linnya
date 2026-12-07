@@ -43,7 +43,12 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
 }
 
 const presentation = computed(() =>
-  formatGroupHeaderPresentation(props.section.key, props.groupColumn, props.translate)
+  formatGroupHeaderPresentation(
+    props.section.key,
+    props.groupColumn,
+    props.translate,
+    props.section.label
+  )
 );
 </script>
 
@@ -101,7 +106,10 @@ const presentation = computed(() =>
       <span
         v-else
         class="base-grid__group-title"
-        :class="{ 'base-grid__group-title--empty': presentation.isEmpty }"
+        :class="{
+          'base-grid__group-title--empty': presentation.isEmpty || presentation.isUnavailable,
+        }"
+        :data-group-unavailable="presentation.isUnavailable ? 'true' : undefined"
       >
         {{ presentation.label }}
       </span>

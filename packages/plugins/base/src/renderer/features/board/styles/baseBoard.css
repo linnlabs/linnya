@@ -94,11 +94,36 @@
   min-height: 0;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: var(--space-3) var(--space-4);
+}
+
+/* 渐隐遮罩挂在固定视口宽度的外层滚动容器上，避免内层 grid 被裁切导致右侧列不可见或无法命中点击。 */
+.base-board__scroll-host--fade-left {
+  mask-image: linear-gradient(to right, transparent, currentColor var(--space-6));
+}
+
+.base-board__scroll-host--fade-right {
+  mask-image: linear-gradient(to left, transparent, currentColor var(--space-6));
+}
+
+.base-board__scroll-host--fade-left.base-board__scroll-host--fade-right {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    currentColor var(--space-6),
+    currentColor calc(100% - var(--space-6)),
+    transparent
+  );
 }
 
 .base-board__grid {
+  box-sizing: border-box;
+  min-width: calc(
+    var(--linnya-ui-board-lanes, 1) * 220px +
+      max(0, var(--linnya-ui-board-lanes, 1) - 1) * var(--space-4) +
+      2 * var(--space-4)
+  );
   height: 100%;
+  padding: var(--space-3) var(--space-4);
   align-items: stretch;
 }
 
