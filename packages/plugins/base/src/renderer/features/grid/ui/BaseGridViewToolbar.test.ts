@@ -148,7 +148,7 @@ describe('BaseGridViewToolbar', () => {
       expect(sortSelectTexts).toContain('标题');
       expect(sortSelectTexts).toContain('升序');
 
-      // 3. 分组 FilterMenu：4 种结构化列绝不出现在选项里，status / multi_select 可选。
+      // 3. 分组 FilterMenu：按共享能力包含关系列、排除图片/执行者/周期，status / multi_select 可选。
       const groupTrigger = host.querySelector<HTMLButtonElement>(
         '[data-toolbar-group-menu="true"] .linnya-ui-filter-menu__trigger'
       );
@@ -159,7 +159,7 @@ describe('BaseGridViewToolbar', () => {
       ).map(el => el.textContent?.trim() ?? '');
       expect(groupOptionTexts.some(t => t.includes('状态'))).toBe(true);
       expect(groupOptionTexts.some(t => t.includes('标签'))).toBe(true);
-      expect(groupOptionTexts.some(t => t.includes('关联'))).toBe(false);
+      expect(groupOptionTexts.some(t => t.includes('关联'))).toBe(true);
       expect(groupOptionTexts.some(t => t.includes('图片'))).toBe(false);
       expect(groupOptionTexts.some(t => t.includes('交给谁'))).toBe(false);
       expect(groupOptionTexts.some(t => t.includes('周期'))).toBe(false);
@@ -189,6 +189,115 @@ describe('BaseGridViewToolbar', () => {
       host.querySelector<HTMLButtonElement>('[data-toolbar-find-close="true"]')?.click();
       await nextTick();
       expect(findEvents).toEqual(['open', 'query:大纲', 'next', 'prev', 'close']);
+    } finally {
+      app.unmount();
+      host.remove();
+    }
+  });
+
+  it('supports recurrence filter (due without input, lt/gt via datetime picker -> Unix ms) and recurrence sorting while keeping relation out of sort', async () => {
+    const filterRef = ref<BaseFilter>({ kind: 'all', terms: [] });
+    const sortsRef = ref<readonly BaseSort[]>([]);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseGridViewToolbar, {
+          columns: allColumns,
+          filter: filterRef.value,
+          sorts: sortsRef.value,
+          'onUpdate:filter': (next: BaseFilter) => {
+            filterRef.value = next;
+          },
+          'onUpdate:order': (next: BaseViewOrder) => {
+            sortsRef.value = next.sorts;
+          },
+        }),
+    });
+
+    try {
+      app.mount(host);
+      await nextTick();
+
+      // 1. 周期列筛选菜单出现全部 5 种能力：为空、不为空、早于、晚于、已到期。
+      const schedTrigger = host.querySelector<HTMLButtonElement>(
+        '[data-toolbar-filter-field="c_sched"] .linnya-ui-filter-menu__trigger'
+      );
+      expect(schedTrigger).not.toBeNull();
+      schedTrigger?.click();
+      await nextTick();
+
+      const items = Array.from(
+        document.querySelectorAll<HTMLElement>('.linnya-ui-filter-menu__options [role="menuitem"]')
+      );
+      expect(items.map(el => el.textContent?.trim())).toEqual([
+        '全部',
+        '为空',
+        '不为空',
+        '早于',
+        '晚于',
+        '已到期',
+      ]);
+
+      // 点“已到期”无需填值，直接生成 due 条件。
+      items.find(el => el.textContent?.trim() === '已到期')?.click();
+      await nextTick();
+      expect(filterRef.value.terms).toHaveLength(1);
+      expect(filterRef.value.terms[0]).toMatchObject({ kind: 'due', fieldId: 'c_sched' });
+      expect(
+        host.querySelector('[data-toolbar-filter-field="c_sched"] .linnya-ui-filter-menu__text')
+          ?.textContent
+      ).toContain('周期：已到期');
+
+      // 点“早于”弹出日期时间选择浮层，输入时刻并确认，输出 Unix 毫秒。
+      schedTrigger?.click();
+      await nextTick();
+      const beforeItem = Array.from(
+        document.querySelectorAll<HTMLElement>('.linnya-ui-filter-menu__options [role="menuitem"]')
+      ).find(el => el.textContent?.trim() === '早于');
+      beforeItem?.click();
+      await nextTick();
+
+      const dtPopover = document.querySelector<HTMLElement>(
+        '[data-toolbar-popover="recurrence-datetime"]'
+      );
+      expect(dtPopover).not.toBeNull();
+      const dtInput = dtPopover?.querySelector<HTMLInputElement>(
+        'input[data-toolbar-datetime-input="true"]'
+      );
+      expect(dtInput).not.toBeNull();
+      if (dtInput) {
+        dtInput.value = '2026-12-20 09:30';
+        dtInput.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      await nextTick();
+      dtPopover?.querySelector<HTMLButtonElement>('[data-toolbar-datetime-confirm="true"]')?.click();
+      await nextTick();
+
+      const expectedMs = new Date(2026, 11, 20, 9, 30, 0, 0).getTime();
+      expect(filterRef.value.terms).toEqual([
+        { kind: 'lt', fieldId: 'c_sched', value: expectedMs },
+      ]);
+      expect(
+        host.querySelector('[data-toolbar-filter-field="c_sched"] .linnya-ui-filter-menu__text')
+          ?.textContent
+      ).toContain('周期：早于 2026-12-20 09:30');
+
+      // 2. 排序菜单包含“周期”，不包含“关联”或“标签”。
+      host.querySelector<HTMLButtonElement>('[data-toolbar-trigger="sort"]')?.click();
+      await nextTick();
+      document.querySelector<HTMLButtonElement>('[data-sort-add="true"]')?.click();
+      await nextTick();
+      document
+        .querySelector<HTMLElement>('[data-toolbar-popover="sort"] .base-grid-toolbar__sort-col button, [data-toolbar-popover="sort"] .base-grid-toolbar__sort-col .select-trigger')
+        ?.click();
+      await nextTick();
+      const sortOptionTexts = Array.from(
+        document.querySelectorAll<HTMLElement>('[role="option"], [role="menuitem"]')
+      ).map(el => el.textContent?.trim() ?? '');
+      expect(sortOptionTexts.some(t => t === '周期')).toBe(true);
+      expect(sortOptionTexts.some(t => t === '关联')).toBe(false);
+      expect(sortOptionTexts.some(t => t === '标签')).toBe(false);
     } finally {
       app.unmount();
       host.remove();

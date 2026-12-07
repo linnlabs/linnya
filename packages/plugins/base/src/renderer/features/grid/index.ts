@@ -317,9 +317,11 @@ export {
 } from './functions/cellValueParsing';
 export {
   TOOLBAR_FILTER_ALL_VALUE,
+  applyToolbarDateTimeFilterSelection,
   applyToolbarFilterMenuSelection,
   buildToolbarFilterView,
   buildToolbarGroupMenu,
+  resolveDateTimeComparisonSelection,
   type GridToolbarConditionChipModel,
   type GridToolbarFilterMenuModel,
   type GridToolbarGroupMenuModel,

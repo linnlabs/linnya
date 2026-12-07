@@ -294,4 +294,87 @@ describe('useGridGrouping and useGridFind', () => {
 
     scope.stop();
   });
+
+  it('passes raw relation group keys (target, unavailable, and null) back to readWindow without loss', async () => {
+    const requestedGroups: unknown[] = [];
+    const targetKey = { kind: 'record', id: 'target_hero' } as const;
+    const unavailableKey = { kind: 'unavailable' } as const;
+    const source: BaseRowWindowSource = {
+      async groups() {
+        return {
+          groups: [
+            { key: targetKey, count: 1, label: '主角人物卡' },
+            { key: unavailableKey, count: 1, label: '目标不可用' },
+            { key: null, count: 1 },
+          ],
+          version: { dataRevision: 1, definitionRevision: 1, orderRevision: 1 },
+        };
+      },
+      async readWindow(req) {
+        requestedGroups.push(req.group);
+        const key = req.group?.key;
+        const id =
+          key === null
+            ? 'r_empty'
+            : typeof key === 'object' && key.kind === 'unavailable'
+              ? 'r_unavail'
+              : 'r_target';
+        return {
+          start: 0,
+          nextCursor: null,
+          rows: [{ rowId: id, version: 1, cells: { c0: id } }],
+        };
+      },
+      async count() {
+        return 3;
+      },
+      async locate() {
+        return 0;
+      },
+      subscribe() {
+        return () => {};
+      },
+      async writeCell(req) {
+        return {
+          ok: true,
+          result: { rowId: req.rowId, columnId: req.columnId, version: req.expectedVersion + 1 },
+        };
+      },
+    };
+
+    const scope = effectScope();
+    const grouping = scope.run(() =>
+      useGridGrouping({
+        source: ref(source),
+        containerId: ref('tbl_rel'),
+        filter: ref(undefined),
+        sorts: ref([]),
+        groupColumnId: computed(() => 'c_rel'),
+        prefetchEnabled: ref(false),
+      })
+    );
+    if (!grouping) throw new Error('expected grouping');
+
+    await Promise.resolve();
+    await Promise.resolve();
+    grouping.syncViewport({
+      visibleFirst: 0,
+      visibleLast: 5,
+      renderFirst: 0,
+      renderLast: 5,
+      columnIds: ['c0', 'c_rel'],
+    });
+    for (let i = 0; i < 6; i += 1) await Promise.resolve();
+
+    expect(grouping.sections.value.map(s => s.label)).toEqual(['主角人物卡', '目标不可用', undefined]);
+    expect(requestedGroups).toEqual([
+      { columnId: 'c_rel', key: targetKey },
+      { columnId: 'c_rel', key: unavailableKey },
+      { columnId: 'c_rel', key: null },
+    ]);
+    expect(grouping.getDataRow(1)?.rowId).toBe('r_target');
+    expect(grouping.getDataRow(3)?.rowId).toBe('r_unavail');
+    expect(grouping.getDataRow(5)?.rowId).toBe('r_empty');
+    scope.stop();
+  });
 });

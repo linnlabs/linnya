@@ -20,13 +20,16 @@ import {
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import {
   TOOLBAR_FILTER_ALL_VALUE,
+  applyToolbarDateTimeFilterSelection,
   applyToolbarFilterMenuSelection,
   buildToolbarFilterView,
   buildToolbarGroupMenu,
+  resolveDateTimeComparisonSelection,
   type GridToolbarFilterMenuModel,
 } from '../functions/gridToolbarFilters';
 import { normalizeFilterToBaseFilter } from '../functions/gridViewQuery';
 import type { GridFindToolbarState } from '../orchestration/useGridFind';
+import BaseGridDateTimeFilterPopover from './BaseGridDateTimeFilterPopover.vue';
 import BaseGridSortPopover from './BaseGridSortPopover.vue';
 
 const props = withDefaults(
@@ -71,9 +74,15 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
   return formatGridMessage(props.translate, key, params);
 }
 
+const toolbarRootRef = ref<HTMLElement | null>(null);
 const sortPopoverOpen = ref(false);
 const sortAnchorEl = ref<HTMLElement | null>(null);
 const findInputRef = ref<{ focus: () => void } | null>(null);
+const pendingDateTimeFilter = ref<{
+  readonly menu: GridToolbarFilterMenuModel;
+  readonly kind: 'lt' | 'gt';
+  readonly anchorEl: HTMLElement;
+} | null>(null);
 
 const normalizedFilter = computed(() => normalizeFilterToBaseFilter(props.filter));
 const filterView = computed(() =>
@@ -96,6 +105,19 @@ const findCounterText = computed(() => {
 });
 
 function onFilterMenuSelect(menu: GridToolbarFilterMenuModel, value: string): void {
+  const dtKind = resolveDateTimeComparisonSelection(menu.column, value);
+  if (dtKind) {
+    closeSortPopover();
+    const anchor =
+      toolbarRootRef.value?.querySelector<HTMLElement>(
+        `[data-toolbar-filter-field="${menu.column.id}"]`
+      ) ?? toolbarRootRef.value;
+    if (anchor) {
+      pendingDateTimeFilter.value = { menu, kind: dtKind, anchorEl: anchor };
+      return;
+    }
+  }
+  pendingDateTimeFilter.value = null;
   emit(
     'update:filter',
     applyToolbarFilterMenuSelection(
@@ -105,6 +127,26 @@ function onFilterMenuSelect(menu: GridToolbarFilterMenuModel, value: string): vo
       menu.boundTermIndex
     )
   );
+}
+
+function onDateTimeFilterConfirm(timestampMs: number): void {
+  const pending = pendingDateTimeFilter.value;
+  pendingDateTimeFilter.value = null;
+  if (!pending) return;
+  emit(
+    'update:filter',
+    applyToolbarDateTimeFilterSelection(
+      normalizedFilter.value,
+      pending.menu.column,
+      pending.kind,
+      timestampMs,
+      pending.menu.boundTermIndex
+    )
+  );
+}
+
+function closeDateTimeFilterPopover(): void {
+  pendingDateTimeFilter.value = null;
 }
 
 function onFilterMenuClear(menu: GridToolbarFilterMenuModel): void {
@@ -169,7 +211,7 @@ function onFindKeydown(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <div class="base-grid-toolbar" data-base-grid-toolbar="true">
+  <div ref="toolbarRootRef" class="base-grid-toolbar" data-base-grid-toolbar="true">
     <CommandBar :aria-label="tGrid('base.grid.toolbar.aria')" class="base-grid-toolbar__bar">
       <ToolbarGroup class="base-grid-toolbar__filters">
         <FilterMenu
@@ -303,6 +345,17 @@ function onFindKeydown(event: KeyboardEvent): void {
       :translate="translate"
       @update:order="emit('update:order', $event)"
       @close="closeSortPopover"
+    />
+
+    <BaseGridDateTimeFilterPopover
+      v-if="pendingDateTimeFilter"
+      :anchor-el="pendingDateTimeFilter.anchorEl"
+      :column="pendingDateTimeFilter.menu.column"
+      :kind="pendingDateTimeFilter.kind"
+      :initial-timestamp-ms="pendingDateTimeFilter.menu.activeTimestampMs"
+      :translate="translate"
+      @confirm="onDateTimeFilterConfirm"
+      @close="closeDateTimeFilterPopover"
     />
   </div>
 </template>
