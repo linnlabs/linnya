@@ -739,6 +739,22 @@ export function createAllTypesDevPreset(options: {
     },
   };
 
+  const uploadedAssetUrls = new Map<string, string>();
+  let uploadedAssetSeq = 0;
+
+  async function readFileAsDataUrl(file: File): Promise<string> {
+    if (typeof FileReader !== 'undefined') {
+      return new Promise<string>(resolve => {
+        const reader = new FileReader();
+        reader.onload = () =>
+          resolve(typeof reader.result === 'string' ? reader.result : ASSET_URLS.asset_keyframe_1);
+        reader.onerror = () => resolve(ASSET_URLS.asset_keyframe_1);
+        reader.readAsDataURL(file);
+      });
+    }
+    return ASSET_URLS.asset_keyframe_1;
+  }
+
   const table: BaseGridTableSource = {
     source,
     containerId,
@@ -755,10 +771,11 @@ export function createAllTypesDevPreset(options: {
         : RELATION_CATALOG;
     },
     listAssigneeCandidates: async () => ASSIGNEE_CATALOG,
-    resolveAssetUrl: assetId => ASSET_URLS[assetId] ?? null,
+    resolveAssetUrl: assetId => uploadedAssetUrls.get(assetId) ?? ASSET_URLS[assetId] ?? null,
     listProjectImageAssets: async ({ query }) => {
       const folded = query.trim().toLowerCase();
-      const all = Object.keys(ASSET_URLS).map(assetId => ({
+      const allIds = [...Object.keys(ASSET_URLS), ...uploadedAssetUrls.keys()];
+      const all = allIds.map(assetId => ({
         assetId,
         label: assetId.replace(/^asset_/, '').replace(/_/g, ' '),
       }));
@@ -773,6 +790,16 @@ export function createAllTypesDevPreset(options: {
     pickImageAssets: async ({ existingAssetIds }) => {
       const next = Object.keys(ASSET_URLS).find(id => !existingAssetIds.includes(id));
       return next ? [next] : ['asset_keyframe_1'];
+    },
+    uploadImageFiles: async ({ files }) => {
+      const ids: string[] = [];
+      for (const file of files) {
+        uploadedAssetSeq += 1;
+        const id = `asset_upload_${uploadedAssetSeq}`;
+        uploadedAssetUrls.set(id, await readFileAsDataUrl(file));
+        ids.push(id);
+      }
+      return ids;
     },
     openExternalUrl: () => {},
   };

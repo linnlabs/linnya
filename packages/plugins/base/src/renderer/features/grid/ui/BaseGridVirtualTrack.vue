@@ -40,6 +40,7 @@ const props = defineProps<{
     columnIndex: number
   ) => boolean;
   isCellInFillPreview: (rowIndex: number, columnIndex: number) => boolean;
+  isCellImageDropTarget?: (rowIndex: number, columnId: string) => boolean;
   isFillHandleCell: (rowIndex: number, columnIndex: number) => boolean;
   getCellIssue: (
     rowIndex: number,
@@ -140,6 +141,9 @@ const emit = defineEmits<{
       "
       :data-fill-preview="
         props.isCellInFillPreview(props.rowIndex, entry.columnIndex) ? 'true' : undefined
+      "
+      :data-image-drop-active="
+        props.isCellImageDropTarget?.(props.rowIndex, entry.column.id) ? 'true' : undefined
       "
       :data-issue="
         props.getCellIssue(props.rowIndex, props.record?.rowId ?? null, entry.column.id)

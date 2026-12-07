@@ -124,8 +124,13 @@ const editErrorMessage = computed(() => {
 function onActivateClick(event: MouseEvent): void {
   if (!isEditable.value || isInlineEditing.value) return;
   const target = event.target;
-  // 网址列点击链接本身交由链接打开，不切进编辑态。
-  if (target instanceof Element && target.closest('a[data-cell-link="true"]')) return;
+  // 网址链接与图片大图预览按钮由自身处理点击，不切进编辑态。
+  if (
+    target instanceof Element &&
+    target.closest('a[data-cell-link="true"], [data-image-preview-trigger="true"]')
+  ) {
+    return;
+  }
   const host = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
   if (host) emit('activate', host);
 }

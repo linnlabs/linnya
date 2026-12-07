@@ -4,6 +4,7 @@ import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
+  resolveGridText,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import type {
@@ -26,7 +27,15 @@ import type {
   BaseViewOrder,
   BaseWindowRow,
 } from '@plugin/base/shared';
-import { isStructuredColumnType } from '../functions/cellValueParsing';
+import {
+  appendAssetsToValue,
+  isStructuredColumnType,
+  parseAssetsValue,
+} from '../functions/cellValueParsing';
+import {
+  extractImageFilesFromDataTransfer,
+  hasImageFilesInDataTransfer,
+} from '../functions/gridImageFiles';
 import { buildGroupNewRowCells, type GridGroupSection } from '../functions/gridGrouping';
 import type { computeArithmeticRowWindow } from '../functions/rowPositionMapping';
 import { cloneUndoJsonValue } from '../functions/tableUndoStack';
@@ -698,8 +707,123 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     });
   }
 
+  const imageDropTarget = shallowRef<{ readonly rowIndex: number; readonly columnId: string } | null>(
+    null
+  );
+  const imageUploadNotice = shallowRef<string | null>(null);
+
+  function clearImageUploadNotice(): void {
+    imageUploadNotice.value = null;
+  }
+
+  function resolveEditableImageCellFromEvent(
+    event: DragEvent
+  ): { readonly rowIndex: number; readonly column: BaseGridColumn } | null {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return null;
+    const cellEl = target.closest<HTMLElement>('.base-grid__cell[data-row-index][data-column-id]');
+    if (!cellEl) return null;
+    const rawRowIdx = cellEl.getAttribute('data-row-index');
+    const columnId = cellEl.getAttribute('data-column-id');
+    if (rawRowIdx === null || !columnId) return null;
+    const rowIndex = Number(rawRowIdx);
+    if (!Number.isSafeInteger(rowIndex) || rowIndex < 0) return null;
+    const column = columnLayout.columnById.value.get(columnId);
+    if (!column || column.type !== 'image' || column.readonly) return null;
+    return { rowIndex, column };
+  }
+
+  async function uploadImagesToCell(
+    rowIndex: number,
+    column: BaseGridColumn,
+    files: readonly File[]
+  ): Promise<boolean> {
+    if (column.type !== 'image' || column.readonly || files.length === 0) return false;
+    const translate = options.translate?.value ?? defaultGridMessageTranslate;
+    const uploader = options.table.value.uploadImageFiles;
+    if (!uploader) {
+      imageUploadNotice.value = formatGridMessage(translate, 'base.grid.image.uploadUnavailable');
+      return false;
+    }
+    const row = getRowAtFlatIndex(rowIndex);
+    if (!row) return false;
+    try {
+      const uploadedIds = await uploader({
+        containerId: containerIdRef.value,
+        rowId: row.rowId,
+        columnId: column.id,
+        files,
+      });
+      if (!uploadedIds || uploadedIds.length === 0) return false;
+      const nextValue = appendAssetsToValue(parseAssetsValue(row.cells[column.id]), uploadedIds);
+      if (nextValue === null) return false;
+      const ok = await writeCellValue(rowIndex, column.id, nextValue);
+      if (ok) {
+        imageUploadNotice.value = null;
+      }
+      return ok;
+    } catch (error) {
+      imageUploadNotice.value = formatGridMessage(translate, 'base.grid.image.uploadFailed', {
+        reason: error instanceof Error ? resolveGridText(translate, error.message) : String(error),
+      });
+      return false;
+    }
+  }
+
+  function onBodyDragOver(event: DragEvent): void {
+    const cell = resolveEditableImageCellFromEvent(event);
+    if (!cell || !hasImageFilesInDataTransfer(event.dataTransfer)) {
+      if (imageDropTarget.value) imageDropTarget.value = null;
+      return;
+    }
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'copy';
+    }
+    const cur = imageDropTarget.value;
+    if (!cur || cur.rowIndex !== cell.rowIndex || cur.columnId !== cell.column.id) {
+      imageDropTarget.value = { rowIndex: cell.rowIndex, columnId: cell.column.id };
+    }
+  }
+
+  function onBodyDragLeave(event: DragEvent): void {
+    const current = event.currentTarget;
+    const related = event.relatedTarget;
+    if (current instanceof HTMLElement && related instanceof Node && current.contains(related)) {
+      return;
+    }
+    imageDropTarget.value = null;
+  }
+
+  function onBodyDrop(event: DragEvent): void {
+    const cell = resolveEditableImageCellFromEvent(event);
+    imageDropTarget.value = null;
+    if (!cell) return;
+    const files = extractImageFilesFromDataTransfer(event.dataTransfer);
+    if (files.length === 0) return;
+    event.preventDefault();
+    void uploadImagesToCell(cell.rowIndex, cell.column, files);
+  }
+
+  function isCellImageDropTarget(rowIndex: number, columnId: string): boolean {
+    const target = imageDropTarget.value;
+    return Boolean(target && target.rowIndex === rowIndex && target.columnId === columnId);
+  }
+
   function onViewportPaste(event: ClipboardEvent): void {
     if (isEditingDomInput()) return;
+    const active = selectionAndKeyboard.selectionState.value.active;
+    if (active) {
+      const activeCol = columnLayout.columnById.value.get(active.columnId);
+      if (activeCol && activeCol.type === 'image' && !activeCol.readonly) {
+        const imageFiles = extractImageFilesFromDataTransfer(event.clipboardData);
+        if (imageFiles.length > 0) {
+          event.preventDefault();
+          void uploadImagesToCell(active.rowIndex, activeCol, imageFiles);
+          return;
+        }
+      }
+    }
     pasteAndFill.handleNativePasteEvent(event);
   }
 
@@ -1019,6 +1143,12 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     onViewportCopy,
     onViewportCut,
     onViewportPaste,
+    onBodyDragOver,
+    onBodyDragLeave,
+    onBodyDrop,
+    isCellImageDropTarget,
+    imageUploadNotice,
+    clearImageUploadNotice,
     onFillHandleMouseDown: pasteAndFill.onFillHandleMouseDown,
     getCellIssue: pasteAndFill.getCellIssue,
     isCellInFillPreview: pasteAndFill.isCellInFillPreview,

@@ -1,8 +1,15 @@
 <script setup lang="ts">
 import type { JsonValue } from '@app/schemas';
-import { BaseButton, CustomTextInput, IconButton, NavList, NavListItem } from '@linnya/renderer-ui';
+import {
+  BaseButton,
+  CustomTextInput,
+  IconButton,
+  ImagePreviewModal,
+  NavList,
+  NavListItem,
+} from '@linnya/renderer-ui';
 import { AddIcon, CheckmarkIcon, DeleteIcon, ImageIcon } from '@linnya/renderer-ui/icons';
-import { computed, ref, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -17,6 +24,10 @@ import {
   removeAssetFromValue,
   selectAssetInValue,
 } from '../../functions/cellValueParsing';
+import {
+  extractImageFilesFromDataTransfer,
+  hasImageFilesInDataTransfer,
+} from '../../functions/gridImageFiles';
 
 const props = withDefaults(
   defineProps<{
@@ -43,8 +54,71 @@ const imageLibraryQuery = ref('');
 const imageLibraryItems = ref<readonly BaseGridImageAssetCandidate[]>([]);
 const imageLibraryLoading = ref(false);
 const imagePicking = ref(false);
+const isDragOver = shallowRef(false);
 const manualAssetIdDraft = ref('');
+const previewImage = shallowRef<{
+  readonly src: string;
+  readonly alt: string;
+  readonly sourceElement: HTMLElement | null;
+} | null>(null);
 let imageLibraryGen = 0;
+
+function openPreview(assetId: string, event: MouseEvent): void {
+  const url = props.table.resolveAssetUrl?.(assetId);
+  if (!url) return;
+  const sourceElement = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  previewImage.value = {
+    src: url,
+    alt: tGrid('base.grid.image.thumbnailAlt', { id: assetId }),
+    sourceElement,
+  };
+}
+
+async function uploadDroppedOrPastedFiles(files: readonly File[]): Promise<void> {
+  if (props.session.submitting || imagePicking.value || files.length === 0) return;
+  if (!props.table.uploadImageFiles) return;
+  imagePicking.value = true;
+  try {
+    const uploaded = await props.table.uploadImageFiles({
+      containerId: props.table.containerId,
+      rowId: props.session.rowId,
+      columnId: props.session.columnId,
+      files,
+    });
+    if (uploaded && uploaded.length > 0) {
+      appendAndCommitAssets(uploaded);
+    }
+  } finally {
+    imagePicking.value = false;
+  }
+}
+
+function onPopoverPaste(event: ClipboardEvent): void {
+  const files = extractImageFilesFromDataTransfer(event.clipboardData);
+  if (files.length === 0 || !props.table.uploadImageFiles) return;
+  event.preventDefault();
+  void uploadDroppedOrPastedFiles(files);
+}
+
+function onPopoverDragOver(event: DragEvent): void {
+  if (!props.table.uploadImageFiles || !hasImageFilesInDataTransfer(event.dataTransfer)) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+  isDragOver.value = true;
+}
+
+function onPopoverDragLeave(): void {
+  isDragOver.value = false;
+}
+
+function onPopoverDrop(event: DragEvent): void {
+  isDragOver.value = false;
+  if (!props.table.uploadImageFiles) return;
+  const files = extractImageFilesFromDataTransfer(event.dataTransfer);
+  if (files.length === 0) return;
+  event.preventDefault();
+  void uploadDroppedOrPastedFiles(files);
+}
 
 async function loadProjectImages(query: string): Promise<void> {
   if (!props.table.listProjectImageAssets) return;
@@ -127,7 +201,15 @@ function onManualAssetKeydown(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <div class="base-grid__popover-body" data-editor-type="image">
+  <div
+    class="base-grid__popover-body"
+    :class="{ 'base-grid__popover-body--drop-active': isDragOver }"
+    data-editor-type="image"
+    @paste="onPopoverPaste"
+    @dragover="onPopoverDragOver"
+    @dragleave="onPopoverDragLeave"
+    @drop="onPopoverDrop"
+  >
     <div v-if="!parsedAssets || parsedAssets.assetIds.length === 0" class="base-grid__popover-empty">
       {{ tGrid('base.grid.image.empty') }}
     </div>
@@ -138,14 +220,22 @@ function onManualAssetKeydown(event: KeyboardEvent): void {
         class="base-grid__image-popover-item"
         :data-image-item-id="assetId"
       >
-        <span class="base-grid__thumb base-grid__thumb--lg">
+        <button
+          v-if="table.resolveAssetUrl?.(assetId)"
+          type="button"
+          class="base-grid__thumb base-grid__thumb--lg base-grid__thumb--clickable"
+          data-image-preview-trigger="true"
+          :aria-label="tGrid('base.grid.image.previewAria', { id: assetId })"
+          @click.stop="openPreview(assetId, $event)"
+        >
           <img
-            v-if="table.resolveAssetUrl?.(assetId)"
             class="base-grid__thumb-img"
             :src="table.resolveAssetUrl?.(assetId) ?? ''"
             :alt="tGrid('base.grid.image.thumbnailAlt', { id: assetId })"
           />
-          <ImageIcon v-else class="base-grid__thumb-fallback" />
+        </button>
+        <span v-else class="base-grid__thumb base-grid__thumb--lg">
+          <ImageIcon class="base-grid__thumb-fallback" />
         </span>
         <span class="base-grid__image-popover-id">{{ assetId }}</span>
         <BaseButton
@@ -264,5 +354,14 @@ function onManualAssetKeydown(event: KeyboardEvent): void {
         {{ tGrid('base.grid.image.addConfirm') }}
       </BaseButton>
     </div>
+
+    <ImagePreviewModal
+      v-if="previewImage"
+      :is-visible="true"
+      :src="previewImage.src"
+      :alt="previewImage.alt"
+      :source-element="previewImage.sourceElement"
+      @close="previewImage = null"
+    />
   </div>
 </template>

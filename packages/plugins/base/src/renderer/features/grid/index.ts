@@ -529,6 +529,10 @@ export type {
   UseTableUndoHistoryOptions,
 } from './orchestration/useTableUndoHistory';
 export {
+  extractImageFilesFromDataTransfer,
+  hasImageFilesInDataTransfer,
+} from './functions/gridImageFiles';
+export {
   applyRangeRowChecked,
   countCheckedRows,
   createEmptyRowSelectionState,

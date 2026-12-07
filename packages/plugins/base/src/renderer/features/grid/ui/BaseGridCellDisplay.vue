@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { JsonValue } from '@app/schemas';
-import { CustomCheckbox, TagChip } from '@linnya/renderer-ui';
+import { CustomCheckbox, ImagePreviewModal, TagChip } from '@linnya/renderer-ui';
 import {
   AddIcon,
   ClockIcon,
@@ -11,7 +11,7 @@ import {
   ProgressCircleIcon,
   SubtractCircleIcon,
 } from '@linnya/renderer-ui/icons';
-import { computed } from 'vue';
+import { computed, shallowRef } from 'vue';
 import type { GridCellEditorRegistration } from '../definitions/cellEditorRegistry';
 import {
   defaultGridMessageTranslate,
@@ -115,6 +115,31 @@ const assetsModel = computed(() => {
 });
 
 const safeUrl = computed(() => (isSafeClickableUrl(props.value) ? props.value : null));
+
+interface ImagePreviewState {
+  readonly src: string;
+  readonly alt: string;
+  readonly sourceElement: HTMLElement | null;
+}
+
+const imagePreview = shallowRef<ImagePreviewState | null>(null);
+
+function openImagePreview(
+  asset: { readonly id: string; readonly url: string | null },
+  event: MouseEvent
+): void {
+  if (!asset.url) return;
+  const sourceElement = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  imagePreview.value = {
+    src: asset.url,
+    alt: tGrid('base.grid.image.thumbnailAlt', { id: asset.id }),
+    sourceElement,
+  };
+}
+
+function closeImagePreview(): void {
+  imagePreview.value = null;
+}
 
 function onUrlClick(event: MouseEvent): void {
   if (!safeUrl.value) return;
@@ -263,25 +288,38 @@ function onUrlClick(event: MouseEvent): void {
     </template>
   </span>
 
-  <!-- 图片列：显示缩略图与多图角标 -->
+  <!-- 图片列：显示缩略图与多图角标；点击缩略图打开大图预览 -->
   <span v-else-if="displayKind === 'image'" class="base-grid__cell-images" data-cell-kind="image">
     <template v-if="assetsModel">
-      <span
-        v-for="asset in assetsModel.visible"
-        :key="asset.id"
-        class="base-grid__thumb"
-        :class="{ 'base-grid__thumb--selected': asset.selected }"
-        :data-asset-id="asset.id"
-      >
-        <img
+      <template v-for="asset in assetsModel.visible" :key="asset.id">
+        <button
           v-if="asset.url"
-          class="base-grid__thumb-img"
-          :src="asset.url"
-          :alt="tGrid('base.grid.image.thumbnailAlt', { id: asset.id })"
-          loading="lazy"
-        />
-        <ImageIcon v-else class="base-grid__thumb-fallback" />
-      </span>
+          type="button"
+          class="base-grid__thumb base-grid__thumb--clickable"
+          :class="{ 'base-grid__thumb--selected': asset.selected }"
+          :data-asset-id="asset.id"
+          data-image-preview-trigger="true"
+          :aria-label="tGrid('base.grid.image.previewAria', { id: asset.id })"
+          @mousedown.stop
+          @dblclick.stop
+          @click.stop="openImagePreview(asset, $event)"
+        >
+          <img
+            class="base-grid__thumb-img"
+            :src="asset.url"
+            :alt="tGrid('base.grid.image.thumbnailAlt', { id: asset.id })"
+            loading="lazy"
+          />
+        </button>
+        <span
+          v-else
+          class="base-grid__thumb"
+          :class="{ 'base-grid__thumb--selected': asset.selected }"
+          :data-asset-id="asset.id"
+        >
+          <ImageIcon class="base-grid__thumb-fallback" />
+        </span>
+      </template>
       <span v-if="assetsModel.total > 2" class="base-grid__cell-overflow">
         +{{ assetsModel.total - 2 }}
       </span>
@@ -294,6 +332,14 @@ function onUrlClick(event: MouseEvent): void {
       <AddIcon class="base-grid__image-empty-icon" />
       <span>{{ tGrid('base.grid.image.add') }}</span>
     </span>
+    <ImagePreviewModal
+      v-if="imagePreview"
+      :is-visible="true"
+      :src="imagePreview.src"
+      :alt="imagePreview.alt"
+      :source-element="imagePreview.sourceElement"
+      @close="closeImagePreview"
+    />
   </span>
 
   <span v-else class="base-grid__cell-plain">{{ formattedText }}</span>

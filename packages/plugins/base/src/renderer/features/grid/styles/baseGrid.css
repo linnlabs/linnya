@@ -179,6 +179,11 @@
   box-shadow: inset 0 0 0 var(--border-width-hairline) var(--color-accent);
 }
 
+.base-grid__cell[data-image-drop-active='true'] {
+  background-color: var(--color-accent-bg-subtle);
+  box-shadow: inset 0 0 0 var(--focus-ring-width) var(--color-accent);
+}
+
 .base-grid__cell[data-issue='true'] {
   background-color: var(--color-error-bg-subtle);
   box-shadow: inset 0 0 0 1.5px var(--color-error);

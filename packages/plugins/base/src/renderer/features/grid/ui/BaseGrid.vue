@@ -146,6 +146,12 @@ const {
   onViewportCopy,
   onViewportCut,
   onViewportPaste,
+  onBodyDragOver,
+  onBodyDragLeave,
+  onBodyDrop,
+  isCellImageDropTarget,
+  imageUploadNotice,
+  clearImageUploadNotice,
   onFillHandleMouseDown,
   getCellIssue,
   isCellInFillPreview,
@@ -378,8 +384,10 @@ const statusBanner = computed(() =>
     dismissCopyError: copyController.dismissError,
     pasteState: pasteAndFill.state.value,
     clearPasteIssues: pasteAndFill.clearIssues,
-    structureNotice: rowSelection.noticeMessage.value ?? structureOps.noticeMessage.value,
+    structureNotice:
+      imageUploadNotice.value ?? rowSelection.noticeMessage.value ?? structureOps.noticeMessage.value,
     clearStructureNotice: () => {
+      clearImageUploadNotice();
       rowSelection.clearNotice();
       structureOps.clearNotice();
     },
@@ -663,6 +671,9 @@ defineExpose({
         @contextmenu="handleBodyContextMenu"
         @mousemove="onBodyMouseMove"
         @mouseleave="onBodyMouseLeave"
+        @dragover="onBodyDragOver"
+        @dragleave="onBodyDragLeave"
+        @drop="onBodyDrop"
       >
         <template v-for="item in renderedRows" :key="item.slot.index">
           <BaseGridGroupRow
@@ -759,6 +770,7 @@ defineExpose({
             :is-grid-cell-active="isGridCellActive"
             :is-grid-cell-selected="isGridCellSelected"
             :is-cell-in-fill-preview="isCellInFillPreview"
+            :is-cell-image-drop-target="isCellImageDropTarget"
             :is-fill-handle-cell="isFillHandleCell"
             :get-cell-issue="getCellIssue"
             :format-plain-cell="formatPlainCell"
