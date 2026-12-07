@@ -1,4 +1,5 @@
-import type { PluginProjectReadPort } from '@linnya/plugin-host-contract/backend/projectReadRuntime';
+import { readProjectAgents } from 'src/app-hosts/linnya/application/project-agents';
+import type { PluginProjectReadPort, ProjectAgentEntry } from '@linnya/plugin-host-contract/backend/projectReadRuntime';
 import { createProjectLifecycle, ProjectNotFoundError } from 'src/domains/projects';
 import { getDatabaseService } from 'src/electron-main/services/database';
 
@@ -27,4 +28,10 @@ export function getPluginProjectReadPort(): PluginProjectReadPort {
       }
     },
   };
+}
+
+export type { ProjectAgentEntry } from '@linnya/plugin-host-contract/backend/projectReadRuntime';
+
+export function listProjectAgents(projectId: string): readonly ProjectAgentEntry[] {
+  return readProjectAgents(getDatabaseService().getDb(), projectId);
 }

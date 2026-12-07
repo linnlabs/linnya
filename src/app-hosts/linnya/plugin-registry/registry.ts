@@ -95,6 +95,8 @@ export function toHostAgentDefinition(
     promptKey: definition.promptKey,
     defaultMode: definition.defaultMode,
     description: definition.description,
+    displayName: definition.displayName,
+    assignable: definition.assignable,
     config: definition.config,
     task:
       definition.task === undefined

@@ -38,6 +38,7 @@ export const SUBAGENT_DOCUMENT_EDITOR_AGENT_DEFINITION: AgentDefinition = {
   id: PromptKeys.SUBAGENT_DOCUMENT_EDITOR,
   promptKey: PromptKeys.SUBAGENT_DOCUMENT_EDITOR,
   defaultMode: 'agent',
+  assignable: false,
   description: '文档编辑专用子 Agent（subagent 工具内部使用）',
   config: {
     contextPolicy: {
