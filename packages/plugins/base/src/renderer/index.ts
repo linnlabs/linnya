@@ -5,6 +5,11 @@ import { baseFileType, basePluginMeta } from '../shared/manifest/basePlugin';
 import BaseDocumentPage from './features/baseDocument/BaseDocumentPage.vue';
 import baseGridStyles from './features/grid/styles/baseGrid.css?url';
 import detailStyles from './features/recordDetail/styles/baseRecordDetail.css?url';
+export { BaseBoardView } from './features/board';
+export { BaseGalleryView } from './features/gallery';
+import boardStyles from './features/board/styles/baseBoard.css?url';
+import galleryStyles from './features/gallery/styles/baseGallery.css?url';
+export { boardStyles, galleryStyles };
 import baseTableStyles from './features/baseDocument/baseTable.css?url';
 import { baseFileHandler } from './features/baseDocument/fileHandler';
 import { baseMessages, baseText } from './features/localization/messages';
@@ -14,7 +19,7 @@ const createLabelText = baseText('base.document.create');
 const defaultNameText = baseText('base.document.untitled');
 export const rendererPlugin: RendererPluginContribution = {
   meta: basePluginMeta,
-  stylesheets: [baseTableStyles, baseGridStyles, detailStyles],
+  stylesheets: [baseTableStyles, baseGridStyles, detailStyles, boardStyles, galleryStyles],
   activate() {
     registerMessageCatalogs(baseMessages);
   },
