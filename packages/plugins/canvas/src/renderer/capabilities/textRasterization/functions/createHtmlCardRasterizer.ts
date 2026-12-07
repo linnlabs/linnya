@@ -88,6 +88,15 @@ export function createHtmlCardRasterizer(options: {
       return (await batch([request], signal))[0];
     },
     rasterizeBatch: batch,
+    shrinkAtlas() {
+      // 连续补图结束后收缩离屏绘制缓冲并释放末批暂存 DOM，避免 4096×4096（最高 64 MiB）与内联图片在空闲期常驻。
+      if (disposed) return;
+      if (atlas) {
+        atlas.width = 0;
+        atlas.height = 0;
+      }
+      viewport.replaceChildren();
+    },
     dispose() {
       disposed = true;
       lifetime.abort(new Error('rasterizer_disposed'));
@@ -96,6 +105,7 @@ export function createHtmlCardRasterizer(options: {
         atlas.height = 0;
         atlas = null;
       }
+      viewport.replaceChildren();
       canvas.remove();
     },
   };

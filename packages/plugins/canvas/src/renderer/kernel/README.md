@@ -68,11 +68,11 @@ WebGL适配器识别SwiftShader/llvmpipe软件绘图，交互模式自动将实�
 
 缓存发布时按相同边跨度合并精确相邻片段，消除世界格边界造成的重复DOM及纹理；真实遮挡洞不合并。每轮必须减少片段数，否则立即结束，结果随世界格缓存复用，不放入纯绘制回调。
 
-线Mesh携带每条边的语义颜色索引，浅/深主题通过共享中间墨色palette切换uniform；默认中性线与独立选中高亮保持各自职责。与选中或悬停卡片相连的线、以及指针正悬停的线走同一强调层：加深加粗并画在卡片上方，方便看清走向；指针在线上时光标为手指。不能只保存edge.color却把所有边绘为同一颜色。六色双主题、纸面淡影及拖动显露下层均有真实Electron像素断言。
+线Mesh携带每条边的语义颜色索引，浅/深主题通过共享中间墨色palette切换uniform；默认中性线与独立选中高亮保持各自职责。连线标签通过 `CanvasLineLabels` 按（文案、主题、墨色、DPR）在 100% 尺寸下缓存胶囊纹理并复用精灵池，纯平移、拖动与缩放只改精灵位置与缩放，不再每帧重画整屏标签纹理；0 条可见边或无遮挡区时跳过 `AlphaFilter` 离屏合成。与选中或悬停卡片相连的线、以及指针正悬停的线走同一强调层：加深加粗并画在卡片上方，方便看清走向；指针在线上时光标为手指。不能只保存edge.color却把所有边绘为同一颜色。六色双主题、纸面淡影及拖动显露下层均有真实Electron像素断言。
 
 CI可用 `CANVAS_PERFORMANCE_OFFSCREEN=1 node packages/plugins/canvas/dev/probes/run-performance-probe.mjs` 后执行 `node packages/plugins/canvas/dev/probes/verify-counts.mjs`。后者对fixture独立线性可见/命中oracle、空间候选、可见片段、位图预算与队列峰值作确定性断言，并输出counts-summary.json；容量从正式公开stats读取，不按机器锁帧时。离屏输出明确不代表真实GPU性能验收。
 
-`prepareEditing(id)`强制当前单卡按相机×实际DPR精确采样，等待位图接纳后返回ready；不受40张阈值或100ms闲时条件限制。已有exact缓存直接复用，能力或资源失败返回unavailable供DOM编辑继续降级。准备期间普通补图不替换该任务；主题/DPR/字体及字体平滑发生变化时，旧结果不能进入新环境。字体平滑只读staging计算CSS，不依赖Host私有设置属性。50张可见卡的即时进入编辑、精确像素与缓存复用在真实Electron门禁验证。
+`prepareEditing(id)`强制当前单卡按相机×实际DPR精确采样，等待位图接纳后返回ready；常规浏览与缩放统一使用几何采样阶梯（`[0.5, 1, 2, 3, 4, 6, 8]`），消除连续浮点键反复失效与40→41卡换档。已有exact缓存直接复用，能力或资源失败返回unavailable供DOM编辑继续降级。准备期间普通补图不替换该任务；主题/DPR/字体及字体平滑发生变化时，旧结果不能进入新环境。字体平滑只读staging计算CSS，不依赖Host私有设置属性。50张可见卡的即时进入编辑、精确像素与缓存复用在真实Electron门禁验证。
 
 拖动或平移改变需求区域时，同内容、同采样比例的在途正文片仍有效；先接纳它们，再补最新缺片。仅正文/环境/采样改变或卡退出需求时取消，避免每个pointer把仍正确的paint丢掉。拖动曲线按当前相机保持同一1/4屏幕px误差，缩放时重算当前关联曲线，不为每次移动一律生成最大4倍倍率的冗余顶点。
 
@@ -84,7 +84,7 @@ CI可用 `CANVAS_PERFORMANCE_OFFSCREEN=1 node packages/plugins/canvas/dev/probes
 
 生命周期参考[MapLibre栅格淡入](https://maplibre.org/maplibre-style-spec/layers/#raster-fade-duration)及其[零时长仍保留旧瓦片的问题](https://github.com/maplibre/maplibre-gl-js/issues/2445)：禁用动效也要释放退休资源，不能只把时长设零。系统偏好使用原生[MediaQueryList变化事件](https://developer.mozilla.org/en-US/docs/Web/API/MediaQueryList)，不修改拖动等功能本身。
 
-缩放中每50ms按当前视口重排待办，指针附近的可见正文优先；采样需求继续接纳最新缩放，不等鼠标释放。复杂正文单批32张、移动时减半为16；短纯文字在同一64任务容量内按像素/DOM预算合批至64张，移动时减半至32，可见正文超过1500张或进入降级时暂停缩放中补图，停手恢复。近景不超过40张的精确采样不再额外等待100ms；手动进入编辑的单卡任务优先于远处补图。
+缩放中每50ms按当前视口重排待办，指针附近的可见正文优先；缩小直接复用更高档位图，放大跨档继续按指针附近渐进补图，不等鼠标释放。复杂正文单批32张、移动时减半为16；短纯文字在同一64任务容量内按像素/DOM预算合批至64张，移动时减半至32，可见正文超过1500张或进入降级时暂停缩放中补图，停手恢复。手动进入编辑的单卡任务优先于远处补图；打开画布时先就位记忆视口再触发首批补图，纯浏览不提前创建隐藏Tiptap编辑器。
 
 macOS硬件探针还读取当前console的IOConsoleLocked与CGS session锁屏事实；powerMonitor的idle只能作辅助。锁屏/未登录/非console用户在创建窗口前拒绝，报告仅保留boolean状态，不写用户身份。被拒绝的新运行写preflight.json并保留上一原始结果；此前仅powerMonitor校验的旧输出不能单独证明解锁态，不得作为正式基线。
 
