@@ -11,7 +11,7 @@
 | [`src/backend/features/recordQuery`](./src/backend/features/recordQuery)、[`rowWindow`](./src/backend/features/rowWindow) | 将视图条件翻译为记录查询，执行分页、定位、单格编辑，通过插件 IPC 交付窗口与变更。 |
 | [`src/backend/features/recordWrites`](./src/backend/features/recordWrites) | 按表绑定的列类型准备记录操作，调用记录端口原子提交，交付批次回执。 |
 | [`src/cli`](./src/cli) | `linnya-base` 解析视图、查询与行编辑命令，按每条命令实际需要声明项目与会话文件权限。 |
-| [`src/renderer/features/baseDocument`](./src/renderer/features/baseDocument) | 文件会话读取正文，打开成功后挂载表格根组件。当前页面显示“还没有列”。 |
+| [`src/renderer/features/baseDocument`](./src/renderer/features/baseDocument) | 文件会话打开时读取布局。当前视图决定可见列、列宽、行高和查询条件；没有可见列时显示“还没有列”。 |
 | [`src/renderer/dev`](./src/renderer/dev) | 开发页的挂载入口、合成数据源及其合同测试。独立页面的 HTML 和 Vite 配置在 [`dev/renderer`](./dev/renderer)。 |
 | [`src/shared`](./src/shared) | 跨层定义及从插件声明派生的元数据。插件使用现有 Workspace 文档接口，文本投影仅供读取。 |
 
@@ -66,6 +66,10 @@
 第一次修改布局会把空文档升级为格式 2。正文保存布局修订号、已有字段 ID 的呈现绑定和各视图。绑定可指定本表的列标题、文字多行或数字小数位设置。`editLayout` 在工作区写事务里校验期望修订、保存正文与只读快照。共享字段的定义、选项和格子值归宿主。复制布局会引用原字段 ID，删除视图保留记录。
 
 引用读取所选视图的可见列、前 8 行与匹配总数。宿主文档预览默认取第一个视图，无视图时按手动顺序取表的列。通过 `createBaseBackendPlugin` 注入当前项目与执行者的记录端口后，预览和 VFS 可以投影行值。内存工厂仅供测试使用。
+
+## 表格页面
+
+页面默认打开第一个保存视图，可在同一表内切换。未保存视图时按本表的字段绑定和手动行序展示。不同视图共用 `createBaseRendererRowSource` 的真实记录通道；切换后重新读取新视图，已经提交的布局变更通过工作区通知刷新。网格与空状态的样式均随插件声明加载。列虚拟化库 `@tanstack/vue-virtual` 是插件运行依赖，由 Vite 打入 Renderer，Vue 复用宿主提供的实例。
 
 ## 记录窗口
 

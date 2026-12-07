@@ -2,12 +2,15 @@ import { z } from 'zod';
 import type { DocumentTypeBackendReadDatabase } from '@plugin/backend/documentTypeBackendHook';
 import { readWorkspaceDocumentIdentity } from '@plugin/backend/workspaceDocumentProjection';
 import { baseFileType } from '../../../shared/manifest/basePlugin';
-import { layoutSchema, type BaseLayout } from './layout';
+import {
+  contentSchema,
+  emptyContentSchema,
+  documentLayout,
+  type BaseLayout,
+} from '../../../shared/features/baseDocument/layout';
 
-const emptySchema = z.strictObject({ formatVersion: z.literal(1), views: z.tuple([]) });
-const contentSchema = z.union([emptySchema, layoutSchema]);
 const contentRow = z.object({ content_json: z.string() });
-export const emptyBaseDocument = emptySchema.parse({ formatVersion: 1, views: [] });
+export const emptyBaseDocument = emptyContentSchema.parse({ formatVersion: 1, views: [] });
 export function requireBaseProject(
   db: DocumentTypeBackendReadDatabase,
   id: string,
@@ -35,10 +38,7 @@ export function readBaseContent(db: DocumentTypeBackendReadDatabase, documentId:
   return result.data;
 }
 export function readLayout(db: DocumentTypeBackendReadDatabase, id: string): BaseLayout {
-  const content = readBaseContent(db, id);
-  return content.formatVersion === 2
-    ? content
-    : { formatVersion: 2, revision: 0, columns: [], views: [] };
+  return documentLayout(readBaseContent(db, id));
 }
 export function projectStructure(content: z.infer<typeof contentSchema>) {
   if (content.formatVersion === 1) return '多维表格 · 还没有列';
