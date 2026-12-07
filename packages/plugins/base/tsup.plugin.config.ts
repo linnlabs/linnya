@@ -9,9 +9,15 @@ const options: Options = {
   target: 'node24',
   clean: true,
   splitting: false,
-  external: ['@app/schemas', '@app/schemas/plugins/manifest', '@app/schemas/file-locator', /^@plugin\/backend\//, 'electron'],
+  external: [
+    '@app/schemas',
+    '@app/schemas/plugins/manifest',
+    '@app/schemas/file-locator',
+    /^@plugin\/backend\//,
+    'electron',
+  ],
   // 周期 schema 没有宿主运行时门面，随使用它的列规则打包。
-  noExternal: ['zod', '@app/schemas/scheduled-tasks'],
+  noExternal: ['zod', '@app/schemas/scheduled-tasks', '@linnya/foundation'],
   outExtension: () => ({ js: '.cjs' }),
 };
 

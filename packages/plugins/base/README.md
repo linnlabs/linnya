@@ -1,6 +1,6 @@
 # 多维表格
 
-`base` 为项目文档树提供 `.base` 文档。侧栏新建的表可以打开、复制和移入回收站。空表只保存格式版本 `1` 和空的视图列表。每张副本有自己的节点与正文，移入回收站会保留正文。打开文档时先检查格式，遇到无法读取的内容会报错。
+`base` 为项目文档树提供 `.base` 文档。侧栏新建的表可以打开、复制和移入回收站。新建空表只保存格式版本 `1` 和空的视图列表。首次绑定字段或编辑视图时升级为格式 `2`。每张副本有自己的节点与正文，移入回收站会保留正文。打开文档时先检查格式，遇到无法读取的内容会报错。
 
 ## 目录与入口
 
@@ -8,7 +8,9 @@
 | --- | --- |
 | [`src/backend/features/baseDocument`](./src/backend/features/baseDocument) | 文档类型钩子、内容校验和 `base_documents` 迁移。创建或复制时，节点、正文、只读文本快照在同一工作区事务里提交。 |
 | [`src/backend/features/columnTypes`](./src/backend/features/columnTypes) | 13 种列的存储映射、校验、排序、文字投影与逐格改型规则。 |
-| [`src/cli`](./src/cli) | `linnya-base` 和独立 CLI 共用帮助入口。当前只提供 `--help`，不申请工作区数据权限。 |
+| [`src/backend/features/recordQuery`](./src/backend/features/recordQuery)、[`rowWindow`](./src/backend/features/rowWindow) | 将视图条件翻译为记录查询，执行分页、定位、单格编辑，通过插件 IPC 交付窗口与变更。 |
+| [`src/backend/features/recordWrites`](./src/backend/features/recordWrites) | 按表绑定的列类型准备记录操作，调用记录端口原子提交，交付批次回执。 |
+| [`src/cli`](./src/cli) | `linnya-base` 解析视图、查询与行编辑命令，按每条命令实际需要声明项目与会话文件权限。 |
 | [`src/renderer/features/baseDocument`](./src/renderer/features/baseDocument) | 文件会话读取正文，打开成功后挂载表格根组件。当前页面显示“还没有列”。 |
 | [`src/renderer/dev`](./src/renderer/dev) | 开发页的挂载入口、合成数据源及其合同测试。独立页面的 HTML 和 Vite 配置在 [`dev/renderer`](./dev/renderer)。 |
 | [`src/shared`](./src/shared) | 跨层定义及从插件声明派生的元数据。插件使用现有 Workspace 文档接口，文本投影仅供读取。 |
@@ -18,7 +20,7 @@
 通过 `@plugin/base/shared` 取用以下类型。网格的数据读写只依赖 `BaseRowWindowSource`。
 
 - [列类型登记表](./src/shared/definitions/columnTypes.ts)定义首批 13 个标识及登记项。每项声明底层存储、校验、排序键、文字投影和可转换的目标类型。显示类型和存储分开命名，状态可复用单选存储。
-- [行窗口数据源](./src/shared/definitions/rowWindow.ts)定义按容器、排序和可见列读取窗口、计数、按稳定行 ID 定位、订阅变更和带期望行版本的单格写入。行号从零开始，`limit` 为正的最大行数，游标从上一页末行之后继续。末页返回 `null`。变更通知后重取受影响的窗口，取消订阅使用 `subscribe` 返回的函数。
+- [行窗口数据源](./src/shared/definitions/rowWindow.ts)定义按容器、筛选、排序和可见列读取窗口、计数、按稳定行 ID 定位、订阅变更和带期望行版本的单格写入。行号从零开始，`limit` 为正的最大行数，游标从上一页末行之后继续。末页返回 `null`。变更通知后重取受影响的窗口，取消订阅使用 `subscribe` 返回的函数。
 - [视图与命令回执](./src/shared/definitions/view.ts)定义网格、看板和画廊的布局描述，列的顺序与宽度、筛选、排序、单层分组和三档行高。筛选条件沿用公开的 `ProjectFieldCondition`。未设排序的视图没有排序条件，手动行序归记录。通用回执按 `ok` 区分成功结果与错误码、说明。布局写入后，同一文档可以保存多个独立视图。
 
 ## 列值与改型
@@ -70,3 +72,12 @@
 `createBaseRendererRowSource()` 把网格的 `BaseRowWindowSource` 接到插件 IPC。读取、计数和定位共享容器、条件与排序。当前记录端口能执行多个标量等值条件的交集，以及手动顺序或单列文字、网址、数字、日期、勾选排序。超出端口能力的视图可以保存，读取时会说明具体限制。
 
 范围请求用 `locate` 取得包含起始行的游标，翻页只投影指定列。水位过期时重新定位原窗口行号。按行 ID 反查名次需要分页读取身份，当前端口不交付反向索引。插件写入提交后按容器推送变更，订阅者重新获取窗口。其他写入方的实时通知需要宿主记录订阅入口。
+
+
+## 项目会话里的命令
+
+`linnya-base --help` 列出三组命令、可用参数、视图与操作文件的 JSON 示例和失败回执的读法。`read structure` 读取本表绑定和布局修订。`structure view-add`、`view-update`、`view-delete` 以该修订为前提。`read rows` 分页读取指定视图，`read row` 按稳定行 ID 取已绑定列。`write` 支持新增、改单元格、删除与移动行。移动修改手动行序，显式排序的视图仍按列值排序。数据命令由当前 App 的 CLI bridge 传入项目和执行者身份。独立程序可查看帮助。
+
+视图规格、补丁、新行和批量操作从 `conversation:/` 文件读取。`write batch` 默认在 500 项以内一次原子提交，超过 500 项每批至多 50 项，批间等待至少 5 毫秒。发生业务拒绝时返回失败项下标和首个未提交下标，已提交的前缀保留。单批成功返回按输入顺序排列的行 ID 与版本，大文件分批成功返回批数和总项数。每个已提交批次向 Renderer 推送一次变更集合。
+
+[命令集成测试](../__tests__/baseCli.sqlite.integration.test.ts) 经宿主的 CLI bridge 和会话文件暂存，从预置字段的项目文档库与记录内存合同读写，核对 5,000 行报价分批后的次序、视图投影、版本冲突与失败回滚。[窗口集成测试](../__tests__/baseRowWindows.sqlite.integration.test.ts) 覆盖 Renderer 请求经插件 IPC 到达同一记录端口和提交后的推送。[视图集成测试](../__tests__/baseViews.sqlite.integration.test.ts) 覆盖布局与引用预览。

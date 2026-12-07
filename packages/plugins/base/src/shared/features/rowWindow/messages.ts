@@ -59,3 +59,5 @@ export const writeReceiptSchema = z.discriminatedUnion('ok', [
     message: z.string(),
   }),
 ]);
+
+export const changesSchema = z.strictObject({ changes: z.array(changeSchema) });

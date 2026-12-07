@@ -155,7 +155,7 @@ export function createRecordWindowSource(
       });
       if (result.kind === 'written') {
         const version = result.receipt.revision;
-        if (version !== expectedVersion) events.publish({ containerId, rowId, version });
+        if (version !== expectedVersion) events.publish([{ containerId, rowId, version }]);
         return { ok: true, result: { rowId, columnId, version } };
       }
       if (result.kind === 'revision_conflict')

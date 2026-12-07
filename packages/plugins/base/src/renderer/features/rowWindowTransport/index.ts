@@ -3,7 +3,7 @@ import { onRendererPluginPush } from '@plugin/renderer/pluginPushClient';
 import type { BaseRowWindowSource } from '../../../shared/definitions/rowWindow';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
 import {
-  changeSchema,
+  changesSchema,
   countSchema,
   pageSchema,
   rowChanged,
@@ -32,8 +32,8 @@ export function createBaseRendererRowSource(): BaseRowWindowSource {
     },
     subscribe(containerId, listener) {
       return onRendererPluginPush(basePluginMeta.id, rowChanged, payload => {
-        const change = changeSchema.parse(payload);
-        if (change.containerId === containerId) listener(change);
+        for (const change of changesSchema.parse(payload).changes)
+          if (change.containerId === containerId) listener(change);
       });
     },
   };
