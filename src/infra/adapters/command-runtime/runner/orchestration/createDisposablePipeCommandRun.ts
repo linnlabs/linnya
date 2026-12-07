@@ -3,12 +3,14 @@ import type { Readable } from 'node:stream';
 import {
   CommandOutputSequenceSchema,
   MAX_COMMAND_OUTPUT_EVENT_BYTES,
+  createCommandRunnerPipeOutputEvent,
   parseCommandExecutionTerminal,
   parseCommandRunnerEvent,
   type CommandExecutionTerminalV1,
   type CommandOutputInterruptionReason,
   type CommandOwnerTerminationCause,
   type CommandPipeOutputChannel,
+  type CommandRunnerDirectRawWriteV1,
   type CommandRunnerPipeOutputSettlementV1,
   type CommandRunnerRequestV1,
   type PipeCommandLaunchSnapshotV1,
@@ -19,6 +21,12 @@ import type {
 } from '../definitions/commandRunnerOwnedPipeProcess';
 import { CommandRunnerOwnedPipeProcessLaunchError } from '../definitions/commandRunnerOwnedPipeProcess';
 import type { CommandRunnerEventTransport } from '../definitions/commandRunnerOutputTransport';
+import {
+  createDirectRawFileStreamWriter,
+  type DirectRawFileStreamWriter,
+  type DirectRawFileStreamWriterLimits,
+  type OpenDirectRawFile,
+} from '../functions/createDirectRawFileStreamWriter';
 import type {
   OwnedPipeProcess,
 } from '../../../../../shared/process-runtime';
@@ -27,6 +35,24 @@ import {
   createOwnedCommandLifecycle,
   observeCommandPromise,
 } from '../shared/ownedCommandLifecycle';
+
+/**
+ * 直写模式下每条通道允许经 IPC 内联同步投递的上限。
+ * stdout+stderr 合计不超过 512 KiB / 512 events，严格低于宿主 text sink 默认队列上限
+ * （2 Mi chars / 1,024 events），超出后无感切换为 raw_spill_only，让磁盘吸收突发并保持 IPC 畅通。
+ */
+export const DEFAULT_DIRECT_RAW_INLINE_IPC_MAX_BYTES = 256 * 1024;
+export const DEFAULT_DIRECT_RAW_INLINE_IPC_MAX_EVENTS = 256;
+/** 溢写阶段向宿主发送已落盘偏移通知的节流间隔；兼顾实时 observation 延迟与极低 IPC 开销。 */
+export const DEFAULT_DIRECT_RAW_PROGRESS_INTERVAL_MS = 25;
+
+export interface DirectRawPipeOutputOptions {
+  readonly inlineMaxBytes?: number;
+  readonly inlineMaxEvents?: number;
+  readonly progressIntervalMs?: number;
+  readonly writerLimits?: DirectRawFileStreamWriterLimits;
+  readonly openFile?: OpenDirectRawFile;
+}
 
 type CommandRunnerStartRequestV1 = Extract<
   CommandRunnerRequestV1,
@@ -47,8 +73,16 @@ interface OutputStreamState {
   readonly channel: CommandPipeOutputChannel;
   nextSequence: number;
   observedBytes: number;
+  inlineDeliveredBytes: number;
+  rawSpillOnly: boolean;
+  latestPersistedBytes: number;
+  lastReportedPersistedBytes: number;
+  progressInFlight: boolean;
+  progressTimer?: NodeJS.Timeout;
   settled: boolean;
   interruptionReason?: CommandOutputInterruptionReason;
+  stream?: Readable;
+  directWriter?: DirectRawFileStreamWriter;
 }
 
 interface Deferred<T> {
@@ -81,21 +115,35 @@ function deferred<T>(): Deferred<T> {
   };
 }
 
+function requireNonNegativeSafeInteger(value: number, label: string): number {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new Error(`${label} must be a non-negative safe integer`);
+  }
+  return value;
+}
+
 function createStreamState(channel: CommandPipeOutputChannel): OutputStreamState {
   return {
     channel,
     nextSequence: 0,
     observedBytes: 0,
+    inlineDeliveredBytes: 0,
+    rawSpillOnly: false,
+    latestPersistedBytes: 0,
+    lastReportedPersistedBytes: 0,
+    progressInFlight: false,
     settled: false,
   };
 }
 
 function toOutputSettlement(
   state: OutputStreamState,
+  directWrite?: CommandRunnerDirectRawWriteV1,
 ): CommandRunnerPipeOutputSettlementV1['stdout'] {
   const base = {
     next_sequence: CommandOutputSequenceSchema.parse(state.nextSequence),
     observed_bytes: state.observedBytes,
+    ...(directWrite ? { direct_raw_write: directWrite } : {}),
   };
   if (state.interruptionReason) {
     return {
@@ -137,6 +185,7 @@ export function createDisposablePipeCommandRun(input: {
   readonly launchOwnedProcess: LaunchCommandRunnerOwnedPipeProcess;
   readonly now?: () => number;
   readonly postTreeSettlementDeadlineMs?: number;
+  readonly directRawOptions?: DirectRawPipeOutputOptions;
 }): DisposablePipeCommandRun {
   if (!isPipeCommandRunnerStartRequest(input.request)) {
     throw new Error('disposable pipe command run requires a pipe start request');
@@ -144,9 +193,115 @@ export function createDisposablePipeCommandRun(input: {
   const request = input.request;
   const now = input.now ?? Date.now;
   const postTreeSettlementDeadlineMs = input.postTreeSettlementDeadlineMs ?? 2_000;
+  const directRawInlineMaxBytes = requireNonNegativeSafeInteger(
+    input.directRawOptions?.inlineMaxBytes ?? DEFAULT_DIRECT_RAW_INLINE_IPC_MAX_BYTES,
+    'direct raw inline IPC max bytes',
+  );
+  const directRawInlineMaxEvents = requireNonNegativeSafeInteger(
+    input.directRawOptions?.inlineMaxEvents ?? DEFAULT_DIRECT_RAW_INLINE_IPC_MAX_EVENTS,
+    'direct raw inline IPC max events',
+  );
+  const directRawProgressIntervalMs = requireNonNegativeSafeInteger(
+    input.directRawOptions?.progressIntervalMs ?? DEFAULT_DIRECT_RAW_PROGRESS_INTERVAL_MS,
+    'direct raw progress interval',
+  );
   const identity = request.launch.proposal.identity;
   const stdout = createStreamState('stdout');
   const stderr = createStreamState('stderr');
+  let started = false;
+  let ownedProcess: OwnedPipeProcess | undefined;
+  let firstDrainFailure: CommandOutputInterruptionReason | undefined;
+  let runtimeTransportLost = false;
+  let progressEmissionsStopped = false;
+  let drainDeadlineTimer: NodeJS.Timeout | undefined;
+
+  function clearProgressTimer(state: OutputStreamState): void {
+    if (state.progressTimer) {
+      clearTimeout(state.progressTimer);
+      state.progressTimer = undefined;
+    }
+  }
+
+  function stopAllRawProgress(): void {
+    progressEmissionsStopped = true;
+    clearProgressTimer(stdout);
+    clearProgressTimer(stderr);
+  }
+
+  function flushRawProgressIfDue(state: OutputStreamState): void {
+    if (
+      progressEmissionsStopped
+      || runtimeTransportLost
+      || !state.rawSpillOnly
+      || state.progressInFlight
+      || state.progressTimer !== undefined
+    ) {
+      return;
+    }
+    const targetBytes = state.latestPersistedBytes;
+    if (
+      targetBytes <= state.inlineDeliveredBytes
+      || targetBytes <= state.lastReportedPersistedBytes
+    ) {
+      return;
+    }
+    state.lastReportedPersistedBytes = targetBytes;
+    state.progressInFlight = true;
+    const event = parseCommandRunnerEvent({
+      protocol_version: 1,
+      kind: 'command_runner_raw_progress',
+      identity,
+      channel: state.channel,
+      persisted_bytes: targetBytes,
+    });
+    if (event.kind !== 'command_runner_raw_progress') {
+      throw new Error('command runner raw progress projection produced an unexpected event');
+    }
+    void input.events.sendControl(event).then(
+      () => {
+        state.progressInFlight = false;
+        if (progressEmissionsStopped || runtimeTransportLost) return;
+        if (directRawProgressIntervalMs === 0) {
+          flushRawProgressIfDue(state);
+          return;
+        }
+        state.progressTimer = setTimeout(() => {
+          state.progressTimer = undefined;
+          flushRawProgressIfDue(state);
+        }, directRawProgressIntervalMs);
+      },
+      () => {
+        state.progressInFlight = false;
+        runtimeTransportLost = true;
+        stopAllRawProgress();
+        markInterrupted(state, 'runtime_lost');
+        requestRuntimeFailureTermination('runtime_lost');
+        destroyUnsettledStreams('runtime_lost');
+      },
+    );
+  }
+
+  if (request.direct_raw_output?.mode === 'pipe') {
+    const attachWriter = (state: OutputStreamState, filePath: string): void => {
+      state.directWriter = createDirectRawFileStreamWriter({
+        filePath,
+        now,
+        limits: input.directRawOptions?.writerLimits,
+        openFile: input.directRawOptions?.openFile,
+        onResume() {
+          if (!state.settled && state.stream && !state.stream.destroyed) {
+            state.stream.resume();
+          }
+        },
+        onPersisted(persistedBytes) {
+          state.latestPersistedBytes = persistedBytes;
+          flushRawProgressIfDue(state);
+        },
+      });
+    };
+    attachWriter(stdout, request.direct_raw_output.stdout_path);
+    attachWriter(stderr, request.direct_raw_output.stderr_path);
+  }
   const streamSettlements = new Map<CommandPipeOutputChannel, Deferred<void>>([
     ['stdout', deferred<void>()],
     ['stderr', deferred<void>()],
@@ -156,11 +311,6 @@ export function createDisposablePipeCommandRun(input: {
     postTreeSettlementDeadlineMs,
     releasePolicy: 'after_explicit_barrier',
   });
-  let started = false;
-  let ownedProcess: OwnedPipeProcess | undefined;
-  let firstDrainFailure: CommandOutputInterruptionReason | undefined;
-  let runtimeTransportLost = false;
-  let drainDeadlineTimer: NodeJS.Timeout | undefined;
 
   function allStreamsSettled(): boolean {
     return stdout.settled && stderr.settled;
@@ -195,54 +345,114 @@ export function createDisposablePipeCommandRun(input: {
   }
 
   function requestTermination(cause: CommandOwnerTerminationCause): void {
+    stopAllRawProgress();
     lifecycle.stop(cause);
   }
 
   function requestRuntimeFailureTermination(
     failureCode: 'runtime_lost' | 'internal_failure' = 'internal_failure',
   ): void {
+    stopAllRawProgress();
     lifecycle.fail(failureCode);
   }
 
-  function offerBytes(state: OutputStreamState, rawBytes: Uint8Array): void {
-    state.observedBytes += rawBytes.byteLength;
-    if (state.interruptionReason) return;
+  function enterRawSpillOnly(state: OutputStreamState): void {
+    if (state.rawSpillOnly) return;
+    state.rawSpillOnly = true;
+    flushRawProgressIfDue(state);
+  }
 
+  function offerInlineSlice(
+    state: OutputStreamState,
+    bytes: Uint8Array,
+    bytesOwned: boolean,
+  ): boolean {
+    const event = createCommandRunnerPipeOutputEvent({
+      identity,
+      channel: state.channel,
+      sequence: state.nextSequence,
+      bytes,
+    });
+    const offered = bytesOwned
+      ? input.events.offerOutput(event, { bytesOwned: true })
+      : input.events.offerOutput(event);
+    if (offered.status === 'accepted') {
+      state.nextSequence += 1;
+      state.inlineDeliveredBytes += bytes.byteLength;
+      return true;
+    }
+    if (offered.status === 'overloaded') {
+      if (state.directWriter) {
+        // 直写模式下磁盘已接管全部原始字节，仅停止该流继续走大块 IPC，避免阻塞 stop/terminal。
+        enterRawSpillOnly(state);
+      } else {
+        markInterrupted(state, 'runner_output_queue_overloaded');
+      }
+      return false;
+    }
+
+    runtimeTransportLost = true;
+    stopAllRawProgress();
+    markInterrupted(state, 'runtime_lost');
+    requestRuntimeFailureTermination('runtime_lost');
+    destroyUnsettledStreams('runtime_lost');
+    return false;
+  }
+
+  function offerBytes(state: OutputStreamState, rawBytes: Uint8Array): void {
+    if (rawBytes.byteLength === 0 || state.settled) return;
+    state.observedBytes += rawBytes.byteLength;
+
+    if (state.directWriter) {
+      // 同步分配唯一一份独占 Uint8Array 副本，脱离 Node Buffer 池并同时供异步写盘与内联 IPC 安全读取。
+      const ownedChunk = rawBytes.slice();
+      const shouldPause = state.directWriter.enqueue(ownedChunk);
+      if (shouldPause && state.stream && !state.stream.destroyed && !state.settled) {
+        state.stream.pause();
+      }
+      if (state.rawSpillOnly || state.interruptionReason) return;
+      if (ownedChunk.byteLength <= MAX_COMMAND_OUTPUT_EVENT_BYTES) {
+        if (
+          state.inlineDeliveredBytes + ownedChunk.byteLength > directRawInlineMaxBytes
+          || state.nextSequence >= directRawInlineMaxEvents
+        ) {
+          enterRawSpillOnly(state);
+          return;
+        }
+        offerInlineSlice(state, ownedChunk, true);
+        return;
+      }
+      for (
+        let offset = 0;
+        offset < ownedChunk.byteLength;
+        offset += MAX_COMMAND_OUTPUT_EVENT_BYTES
+      ) {
+        const end = Math.min(offset + MAX_COMMAND_OUTPUT_EVENT_BYTES, ownedChunk.byteLength);
+        const sliceLength = end - offset;
+        if (
+          state.inlineDeliveredBytes + sliceLength > directRawInlineMaxBytes
+          || state.nextSequence >= directRawInlineMaxEvents
+        ) {
+          enterRawSpillOnly(state);
+          return;
+        }
+        if (!offerInlineSlice(state, ownedChunk.slice(offset, end), true)) return;
+      }
+      return;
+    }
+
+    if (state.interruptionReason) return;
     for (let offset = 0; offset < rawBytes.byteLength; offset += MAX_COMMAND_OUTPUT_EVENT_BYTES) {
       const bytes = rawBytes.subarray(
         offset,
         Math.min(offset + MAX_COMMAND_OUTPUT_EVENT_BYTES, rawBytes.byteLength),
       );
-      const event = parseCommandRunnerEvent({
-        protocol_version: 1,
-        kind: 'command_runner_output',
-        identity,
-        channel: state.channel,
-        sequence: state.nextSequence,
-        bytes,
-      });
-      if (event.kind !== 'command_runner_output') {
-        throw new Error('command runner output projection produced a non-output event');
-      }
-      const offered = input.events.offerOutput(event);
-      if (offered.status === 'accepted') {
-        state.nextSequence += 1;
-        continue;
-      }
-      if (offered.status === 'overloaded') {
-        markInterrupted(state, 'runner_output_queue_overloaded');
-        return;
-      }
-
-      runtimeTransportLost = true;
-      markInterrupted(state, 'runtime_lost');
-      requestRuntimeFailureTermination('runtime_lost');
-      destroyUnsettledStreams('runtime_lost');
-      return;
+      if (!offerInlineSlice(state, bytes, false)) return;
     }
   }
 
   function observeStream(stream: Readable, state: OutputStreamState): void {
+    state.stream = stream;
     stream.on('data', (chunk: Buffer) => {
       offerBytes(state, new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength));
     });
@@ -336,7 +546,11 @@ export function createDisposablePipeCommandRun(input: {
       requestRuntimeFailureTermination('runtime_lost');
       destroyUnsettledStreams('runtime_lost');
       lifecycle.allowRelease();
-      await ownerSettlement;
+      await Promise.all([
+        ownerSettlement,
+        stdout.directWriter?.closeOnAbort(),
+        stderr.directWriter?.closeOnAbort(),
+      ]);
       throw error;
     }
 
@@ -360,14 +574,19 @@ export function createDisposablePipeCommandRun(input: {
       stdoutSettlement.promise,
       stderrSettlement.promise,
     ]);
+    stopAllRawProgress();
     lifecycle.allowRelease();
-    const settlement = await ownerSettlement;
+    const [settlement, stdoutDirectWrite, stderrDirectWrite] = await Promise.all([
+      ownerSettlement,
+      stdout.directWriter?.finalize(stdout.inlineDeliveredBytes),
+      stderr.directWriter?.finalize(stderr.inlineDeliveredBytes),
+    ]);
     if (drainDeadlineTimer) clearTimeout(drainDeadlineTimer);
 
     const outputSources: CommandRunnerPipeOutputSettlementV1 = {
       mode: 'pipe',
-      stdout: toOutputSettlement(stdout),
-      stderr: toOutputSettlement(stderr),
+      stdout: toOutputSettlement(stdout, stdoutDirectWrite),
+      stderr: toOutputSettlement(stderr, stderrDirectWrite),
     };
     const processExit = settlement.rootExit.status === 'succeeded'
       ? {

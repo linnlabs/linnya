@@ -93,7 +93,9 @@ export interface DisposableRunnerHostLifecycle {
   readonly terminal: Promise<CommandExecutionTerminalV1>;
   readonly startResult: Promise<CommandExecutionPreparedRuntimeStartResult>;
   beginStart(): void;
-  startRunner(): void;
+  startRunner(
+    overrideStartRequest?: Extract<CommandRunnerRequestV1, { readonly kind: 'command_runner_start' }>,
+  ): void;
   settlePrelaunchFailure(terminal: CommandExecutionTerminalV1): void;
   stop(cause: CommandExecutionRuntimeStopCause): Promise<CommandExecutionTerminalV1>;
   send(request: CommandRunnerRequestV1): Promise<void>;
@@ -354,7 +356,9 @@ export function createDisposableRunnerHostLifecycle<TSettlement>(input: {
     startCalled = true;
   }
 
-  function startRunner(): void {
+  function startRunner(
+    overrideStartRequest?: Extract<CommandRunnerRequestV1, { readonly kind: 'command_runner_start' }>,
+  ): void {
     if (!startCalled) throw new Error('prepared command runtime must begin before runner start');
     if (settlementPromise || terminalSettled) return;
     if (firstStopCause) {
@@ -381,7 +385,7 @@ export function createDisposableRunnerHostLifecycle<TSettlement>(input: {
       return;
     }
     startHandshakeTimer = setTimeout(() => failProtocol(), input.startHandshakeDeadlineMs);
-    void runner.send(input.startRequest).then(
+    void runner.send(overrideStartRequest ?? input.startRequest).then(
       () => {
         startRequestDelivered = true;
         sendPendingStop();

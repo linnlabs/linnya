@@ -2,7 +2,22 @@ export {
   createBoundedCommandRunnerEventTransport,
 } from './functions/createBoundedCommandRunnerEventTransport';
 export {
+  classifyDirectRawStorageError,
+  createDirectRawFileStreamWriter,
+  DEFAULT_DIRECT_RAW_FILE_STREAM_WRITER_LIMITS,
+  EMPTY_DIRECT_RAW_SHA256_HEX,
+  openDirectRawFileSafe,
+  type DirectRawFileStreamWriter,
+  type DirectRawFileStreamWriterLimits,
+  type DirectRawWritableFile,
+  type OpenDirectRawFile,
+} from './functions/createDirectRawFileStreamWriter';
+export {
   createDisposablePipeCommandRun,
+  DEFAULT_DIRECT_RAW_INLINE_IPC_MAX_BYTES,
+  DEFAULT_DIRECT_RAW_INLINE_IPC_MAX_EVENTS,
+  DEFAULT_DIRECT_RAW_PROGRESS_INTERVAL_MS,
+  type DirectRawPipeOutputOptions,
   type DisposablePipeCommandRun,
 } from './orchestration/createDisposablePipeCommandRun';
 export {

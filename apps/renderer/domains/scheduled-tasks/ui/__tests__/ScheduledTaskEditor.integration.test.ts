@@ -206,7 +206,7 @@ describe('定时任务编辑表单', () => {
     mount({ task: task({ schedule: { kind: 'cron', expression: '0 9 1,15 * *' } }), defaultProjectId: 'p1' });
     await settlePreview();
     mocks.previewSchedule.mockClear();
-    const input = host.querySelector<HTMLInputElement>('[data-testid="scheduled-task-cron"]')!;
+    const input = host.querySelector<HTMLInputElement>('input[aria-label="自定义"]')!;
     input.value = '';
     input.dispatchEvent(new Event('input', { bubbles: true }));
     await settlePreview();
@@ -219,7 +219,7 @@ describe('定时任务编辑表单', () => {
     mount({ task: task({ schedule: { kind: 'cron', expression: '30 8 * * 1-5' } }), defaultProjectId: 'p1' });
     await settlePreview();
     expect(selectTrigger(host, '重复方式').textContent?.trim()).toBe('工作日');
-    expect(host.querySelector('[data-testid="scheduled-task-cron"]')).toBeNull();
+    expect(host.querySelector('input[aria-label="自定义"]')).toBeNull();
     await submit(host);
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ schedule: { kind: 'weekdays', time: '08:30' } }));
   });

@@ -1,3 +1,4 @@
+import { createTimer } from '@linnya/renderer-ui';
 import type { CanvasCard, CanvasCardId, CanvasPoint } from '@plugin/canvas/shared';
 import {
   cardRasterKey,
@@ -26,8 +27,23 @@ import { prioritizeCanvasRasterCards } from '../functions/prioritizeCanvasRaster
 import { canvasUserMessage } from '../features/localization';
 
 const NO_EXTERNAL_CONTENT = { scope: '', revision: '' };
+const IDLE_ATLAS_SHRINK_MS = 1500;
 /** 记住的卡面用的位图键；正式出图的键都以出图环境开头，不会与它相同，所以总会重新出图。 */
 const REMEMBERED_KEY = 'remembered';
+/**
+ * 统一几何采样阶梯：常规浏览段（0.3x–1.0x）按 0.5/1/2 倍整档跨越，近景放大段按 3/4/6/8 细分控显存，
+ * 既保证 50%/100%/150%/200%/400%（含 DPR 1/2）精确命中，又大幅减少连续放大过程中的反复跨档失效，
+ * 同时消除 40→41 卡全屏换档与 1120px 3× 显存膨胀，并保留缩放途中鼠标附近优先渐进补清与 120ms 淡入。
+ */
+const CANVAS_RASTER_SCALE_TIERS = [0.5, 1, 2, 3, 4, 6, 8] as const;
+
+export function resolveCanvasRasterTierScale(targetScale: number): number {
+  const safe = Math.max(0.5, targetScale);
+  for (const tier of CANVAS_RASTER_SCALE_TIERS) {
+    if (safe <= tier * 1.0001) return tier;
+  }
+  return CANVAS_RASTER_SCALE_TIERS[CANVAS_RASTER_SCALE_TIERS.length - 1];
+}
 
 /** 可见内容的派生投影；正文/相机/主题都由各owner提供，不另存一份正文。 */
 export function createCanvasRasterPresentation(options: CanvasRasterPresentationOptions) {
@@ -39,6 +55,7 @@ class CanvasRasterPresentation {
   private readonly queue;
   private readonly queueCapacity;
   private readonly cadence;
+  private readonly atlasShrink = createTimer();
   private priority = new Map<CanvasCardId, number>();
   private pointer: CanvasPoint | null = null;
   private readonly pending = new Map<CanvasCardId, CanvasRasterPending>();
@@ -53,6 +70,8 @@ class CanvasRasterPresentation {
   private readonly descriptors = new WeakMap<CanvasCard, string>();
   private disposed = false;
   private pump = false;
+  private cachedFontKey: string | null = null;
+  private fontObserver: MutationObserver | null = null;
   private refreshes = 0;
   private maximumRefreshMs = 0;
   private requestedTiles = 0;
@@ -99,6 +118,19 @@ class CanvasRasterPresentation {
       passive: true,
     });
     options.kernel.canvas.addEventListener('pointerleave', this.pointerLeft);
+    this.installFontObserver();
+  }
+  private installFontObserver(): void {
+    if (typeof MutationObserver === 'undefined') return;
+    const clearFont = () => {
+      this.cachedFontKey = null;
+    };
+    const observer = new MutationObserver(clearFont);
+    const doc = this.options.host.ownerDocument;
+    if (doc.documentElement) observer.observe(doc.documentElement, { attributes: true });
+    if (doc.body) observer.observe(doc.body, { attributes: true });
+    observer.observe(this.options.host, { attributes: true });
+    this.fontObserver = observer;
   }
   private suspended(): boolean {
     return (
@@ -155,19 +187,14 @@ class CanvasRasterPresentation {
       exactKey = baseKey + exact,
       focused = this.preciseCards.get(card.id);
     if (focused && focused !== exactKey) this.preciseCards.delete(card.id);
-    const precise =
-      frame.precise ?? (focused === exactKey || (camera.zoom >= 0.75 && frame.count <= 40));
-    const physicalWidth = precise
-      ? screenWidth
-      : screenWidth <= 140
-        ? 70
-        : screenWidth <= 280
-          ? 280
-          : screenWidth <= 560
-            ? 560
-            : 1120;
-    const scale = physicalWidth / card.width,
-      key = precise ? exactKey : baseKey + 'bucket';
+    // 只有进入正文编辑（prepareEditing）或已钉住的精确编辑卡走 exact；常规浏览与缩放统一走几何采样阶梯，
+    // 缩小直接复用高档位图，放大跨档继续沿用鼠标附近优先补图。
+    const precise = frame.precise ?? focused === exactKey;
+    const scale = precise
+      ? camera.zoom * pixelRatio
+      : resolveCanvasRasterTierScale(camera.zoom * pixelRatio);
+    const physicalWidth = precise ? screenWidth : card.width * scale;
+    const key = precise ? exactKey : baseKey + 'bucket';
     return {
       card,
       key,
@@ -209,6 +236,7 @@ class CanvasRasterPresentation {
     return true;
   }
   private enqueue(demand: CanvasRasterDemand): Promise<boolean> {
+    this.atlasShrink.cancel();
     for (const region of demand.regions) {
       this.requestedTiles++;
       this.requestedPixels +=
@@ -259,6 +287,8 @@ class CanvasRasterPresentation {
     else if (result.status === 'ready' && result.value.kind === 'failed')
       this.fail(demand, result.value.error);
     if (result.status === 'ready') this.schedule();
+    if (!this.disposed && this.pending.size === 0)
+      this.atlasShrink.start(() => this.rasterizer.shrinkAtlas?.(), IDLE_ATLAS_SHRINK_MS);
     return installed;
   }
   /**
@@ -383,9 +413,14 @@ class CanvasRasterPresentation {
     this.refreshes++;
     this.maximumRefreshMs = Math.max(this.maximumRefreshMs, performance.now() - started);
   }
-  private fontKey(): string {
+  private readLiveFontKey(): string {
     const style = getComputedStyle(this.options.host);
-    return `${style.fontFamily}/${style.getPropertyValue('-webkit-font-smoothing')}`;
+    const value = `${style.fontFamily}/${style.getPropertyValue('-webkit-font-smoothing')}`;
+    this.cachedFontKey = value;
+    return value;
+  }
+  private fontKey(): string {
+    return this.cachedFontKey ?? this.readLiveFontKey();
   }
   prepareEditing(id: CanvasCardId): Promise<'ready' | 'unavailable'> {
     const existing = this.preparingEdits.get(id);
@@ -403,7 +438,7 @@ class CanvasRasterPresentation {
     const card = this.options.kernel.readCard(id);
     if (!card || !this.options.kernel.readVisibleCardRegions(id).length) return 'unavailable';
     this.options.kernel.setRasterScope(id, this.scope(card));
-    const demand = this.demand(card, { count: 1, font: this.fontKey(), precise: true });
+    const demand = this.demand(card, { count: 1, font: this.readLiveFontKey(), precise: true });
     if (!demand.regions.length) {
       this.preciseCards.set(id, demand.key);
       return 'ready';
@@ -512,11 +547,15 @@ class CanvasRasterPresentation {
     // 趁内核还在，把还没写盘的卡面读回来。
     this.options.memory?.disconnect();
     this.recalled.clear();
+    this.atlasShrink.cancel();
     this.cadence.dispose();
     this.cancelPending();
     this.preciseCards.clear();
     this.priority.clear();
     this.pointer = null;
+    this.fontObserver?.disconnect();
+    this.fontObserver = null;
+    this.cachedFontKey = null;
     this.options.host.ownerDocument.removeEventListener('visibilitychange', this.visibilityChanged);
     this.options.kernel.canvas.removeEventListener('pointermove', this.pointerChanged, true);
     this.options.kernel.canvas.removeEventListener('wheel', this.pointerChanged, true);

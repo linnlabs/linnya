@@ -3,6 +3,7 @@ import type { Readable } from 'node:stream';
 import {
   CommandOutputSequenceSchema,
   MAX_COMMAND_OUTPUT_EVENT_BYTES,
+  createCommandRunnerPtyOutputEvent,
   parseCommandExecutionTerminal,
   parseCommandRunnerEvent,
   type CommandExecutionTerminalV1,
@@ -208,17 +209,11 @@ export function createDisposablePtyCommandRun(input: {
         offset,
         Math.min(offset + MAX_COMMAND_OUTPUT_EVENT_BYTES, rawBytes.byteLength),
       );
-      const event = parseCommandRunnerEvent({
-        protocol_version: 1,
-        kind: 'command_runner_pty_output',
+      const event = createCommandRunnerPtyOutputEvent({
         identity,
-        channel: 'terminal',
         sequence: terminalState.nextSequence,
         bytes,
       });
-      if (event.kind !== 'command_runner_pty_output') {
-        throw new Error('command runner PTY output projection produced a non-PTY event');
-      }
       const offered = input.events.offerOutput(event);
       if (offered.status === 'accepted') {
         terminalState.nextSequence += 1;

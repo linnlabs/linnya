@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  describeSchedule,
+  presetFromCron,
   ScheduledTaskCreateRequestSchema,
   ScheduledTaskPreviewScheduleRequestSchema,
   ScheduledTaskScheduleSchema,
@@ -53,5 +55,68 @@ describe('scheduled task contract', () => {
     expect(ScheduledTaskCreateRequestSchema.safeParse({ ...create, name: '  ' }).success).toBe(false);
     expect(ScheduledTaskUpdateRequestSchema.parse({ task_id: 't1', expected_revision: 3, permission_level: 'read_only' }))
       .toEqual({ task_id: 't1', expected_revision: 3, permission_level: 'read_only' });
+  });
+});
+
+describe('与预设等价的 cron', () => {
+  it('认出 Host 会为各预设生成的写法', () => {
+    expect(presetFromCron('0 9 * * *')).toEqual({ kind: 'daily', time: '09:00' });
+    expect(presetFromCron('30 8 * * 1-5')).toEqual({ kind: 'weekdays', time: '08:30' });
+    expect(presetFromCron('0 10 * * 1,5')).toEqual({ kind: 'weekly', weekdays: [1, 5], time: '10:00' });
+    expect(presetFromCron('0 10 * * 0')).toEqual({ kind: 'weekly', weekdays: [7], time: '10:00' });
+    expect(presetFromCron('30 18 L * *')).toEqual({ kind: 'monthly', day: 'last', time: '18:30' });
+    expect(presetFromCron('0 9 15 * *')).toEqual({ kind: 'monthly', day: 15, time: '09:00' });
+    expect(presetFromCron('15 */6 * * *')).toEqual({ kind: 'hourly', every_hours: 6, minute: 15 });
+    expect(presetFromCron('0 * * * *')).toEqual({ kind: 'hourly', every_hours: 1, minute: 0 });
+  });
+
+  it('同一时间的其他常见写法也归到同一预设', () => {
+    expect(presetFromCron('  00  09 * * 7 ')).toEqual({ kind: 'weekly', weekdays: [7], time: '09:00' });
+    expect(presetFromCron('0 9 * * 1,2,3,4,5')).toEqual({ kind: 'weekdays', time: '09:00' });
+    expect(presetFromCron('0 9 * * 0-6')).toEqual({ kind: 'daily', time: '09:00' });
+    expect(presetFromCron('0 9 * * 5,1,1')).toEqual({ kind: 'weekly', weekdays: [1, 5], time: '09:00' });
+  });
+
+  it('预设表达不了的保持自定义', () => {
+    for (const expression of [
+      '0 9 31 * *', '0 9 0 * *', '0 9 1,15 * *', '*/30 * * * *', '0 */5 * * *', '0 9 * 1 *', '0 9 1 * 1',
+      '0 9 * * MON', '0 9-17 * * *', '0 9 * *', '0 24 * * *', '60 9 * * *', '0 9 * * 1-3-5', '0 9 * * 5-1',
+    ]) {
+      expect(presetFromCron(expression), expression).toBeNull();
+    }
+  });
+});
+
+describe('时间表的一句话说法', () => {
+  // 2026-11-23 周一 10:00（本地时间）
+  const zh = { locale: 'zh-CN', now: new Date(2026, 10, 23, 10, 0) };
+  const en = { locale: 'en-US', now: zh.now };
+
+  it('七种方式各一句', () => {
+    expect(describeSchedule({ kind: 'weekdays', time: '09:00' }, zh)).toBe('工作日 09:00');
+    expect(describeSchedule({ kind: 'weekly', weekdays: [5, 1], time: '10:00' }, zh)).toBe('每周一、五 10:00');
+    expect(describeSchedule({ kind: 'hourly', every_hours: 1, minute: 15 }, zh)).toBe('每小时第 15 分钟');
+    expect(describeSchedule({ kind: 'hourly', every_hours: 1, minute: 0 }, zh)).toBe('每小时');
+    expect(describeSchedule({ kind: 'hourly', every_hours: 6, minute: 0 }, zh)).toBe('每 6 小时');
+    expect(describeSchedule({ kind: 'hourly', every_hours: 6, minute: 15 }, zh)).toBe('每 6 小时，在第 15 分钟');
+    expect(describeSchedule({ kind: 'monthly', day: 'last', time: '18:30' }, zh)).toBe('每月最后一天 18:30');
+    expect(describeSchedule({ kind: 'monthly', day: 10, time: '08:00' }, zh)).toBe('每月 10 号 08:00');
+    expect(describeSchedule({ kind: 'daily', time: '22:00' }, zh)).toBe('每天 22:00');
+    expect(describeSchedule({ kind: 'once', date: '2026-11-30', time: '09:00' }, zh)).toBe('11月30日 09:00，仅一次');
+    expect(describeSchedule({ kind: 'once', date: '2027-01-03', time: '09:00' }, zh)).toBe('2027年1月3日 09:00，仅一次');
+    expect(describeSchedule({ kind: 'cron', expression: '0 9 1,15 * *' }, zh)).toBe('自定义：0 9 1,15 * *');
+  });
+
+  it('与预设等价的 cron 按预设说', () => {
+    expect(describeSchedule({ kind: 'cron', expression: '0 9 * * 1-5' }, zh)).toBe('工作日 09:00');
+    expect(describeSchedule({ kind: 'cron', expression: '0 10 * * 1,5' }, zh)).toBe('每周一、五 10:00');
+  });
+
+  it('英文界面写英文', () => {
+    expect(describeSchedule({ kind: 'weekly', weekdays: [5, 1], time: '10:00' }, en)).toBe('Every Mon, Fri at 10:00');
+    expect(describeSchedule({ kind: 'hourly', every_hours: 6, minute: 15 }, en)).toBe('Every 6 hours at minute 15');
+    expect(describeSchedule({ kind: 'monthly', day: 'last', time: '18:30' }, en)).toBe('Monthly on the last day at 18:30');
+    expect(describeSchedule({ kind: 'once', date: '2026-11-30', time: '09:00' }, en)).toBe('Nov 30 at 09:00, once');
+    expect(describeSchedule({ kind: 'cron', expression: '0 9 1,15 * *' }, en)).toBe('Custom: 0 9 1,15 * *');
   });
 });

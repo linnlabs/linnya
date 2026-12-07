@@ -2,6 +2,19 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.29.0 - 2026-12-07
+
+- 新增看板样式原语 `BOARD_CLASSES`、`BOARD_CARD_TRANSITION`、`BOARD_BODY_DRAGGING_CLASS`、`BOARD_LANES_PROPERTY`：按一个字段分列、卡片是纸（直角、无边、贴地阴影），含列头、拖放落点线、拖起的浮动卡片、指到才显示的更多按钮与卡片底部说明行。只给类名与外观，分列、拖放和卡片内容由调用方实现。外观来自项目概览的看板，像素不变。
+- 新增详情栏样式原语 `DETAIL_PANE_CLASSES`：主从界面右侧一栏，左侧细线隔开、自己纵向滚动，含标题行、说明行、分区与分区标题，以及新详情未到时旧内容延迟变淡的 `is-stale`。栏宽、外边距和窄窗口收起归调用方。外观来自项目概览的对话详情，像素不变。
+- 现有 `^3.0.0` 插件保持兼容，无需改动。
+
+## 3.28.0 - 2026-12-07
+
+- 新增 `FilterMenu` 与 `FilterConditionChip`（类型 `FilterMenuProps`、`FilterConditionChipProps`）：工具条上按一个字段筛选的按钮。未筛选时是“字段名 ⌄”的安静按钮，筛选后变成带清除的浅底标签；`FilterConditionChip` 是同一外观、只能清除的条件。字段名、选项、“字段：值”文字与清除说法都由调用方给出，组件不懂任何业务字段。外观来自项目概览原有的筛选按钮，像素不变。
+- 新增 `RecurrenceFields`（类型 `RecurrenceDraft`、`RecurrenceFieldsProps`、`RecurrenceKind`）：周期的编辑行，选重复方式（一次、每隔几小时、每天、工作日、每周、每月、自定义写法）与钟点，随方式出现间隔、星期、几号或自定义写法输入框。组件是多根节点，直接排进调用方的纵向布局；可选的小时间隔由调用方传入。配套纯函数 `localDateTimeToDate`、`toLocalTime`、`toggleRecurrenceWeekday`。外观来自定时任务编辑器原有的编辑行，像素不变。
+- 新增共享文案 `shared.recurrence.*`（中英文）。
+- 现有 `^3.0.0` 插件保持兼容，无需改动。
+
 ## 3.27.0 - 2026-12-06
 
 - `CustomSelect` 新增 `optionsAlign`（`'start' | 'end'`，默认 `'start'`，新类型 `CustomSelectOptionsAlign`）：面板左沿还是右沿对齐触发器。内联面板加 `select-options--align-end` 类贴右沿，Portal 面板交给锚定定位；入场都按它选角，右对齐的菜单从右上角（翻到上方时右下角）长出来。此前块右上角的图标菜单各自用 CSS 把面板挪到右沿，动效仍从左上角展开。

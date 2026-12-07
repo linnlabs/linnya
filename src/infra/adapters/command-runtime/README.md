@@ -76,7 +76,7 @@ prepare 与 start 分开，是为了让 conversation delete 或 App owner end �
 - execution identity；
 - stream/mode 是否与 launch 一致；
 - sequence 是否严格递增；
-- observed bytes 是否与已接收字节一致；
+- observed bytes 是否与已接收字节一致（启用 `direct_raw_output` 时改为核对 `inline_delivered_bytes` 与已接收内联字节一致，且 `observed_bytes >= inline_delivered_bytes`）；
 - terminal 是否只能出现一次；
 - close 是否只来自当前 Utility。
 
@@ -87,7 +87,8 @@ prepare 与 start 分开，是为了让 conversation delete 或 App owner end �
 ```text
 platform Readable
   → synchronous accept / exact byte ownership
-  → raw artifact writer
+  → (direct_raw_output pipe 模式) runner 延迟直写宿主预分配的 raw 文件 + 有限前缀内联 IPC
+  → raw artifact adoption / writer
   → decoder
   → control sequence parser
   → stable logical line
@@ -95,9 +96,18 @@ platform Readable
   → ToolOutputStore writer
 ```
 
-系统 pipe callback 到 `accept/offer` 必须同步完成准入，首个 `await` 之后才进入磁盘 I/O。这样慢盘不会堵住 Readable，且 byte 所有权不会因调用方复用 Buffer 而丢失。
+### 6.1 Runner 直写原始文件与混合内联 IPC（pipe 模式）
 
-默认 raw writer 预算是每 execution 1,024 events / 4 MiB pending；这不是命令总输出上限。超限后只熔断该 sink 接纳，仍继续读 pipe、计数和结算 terminal。
+- Host 在 `command_runner_start` 中可通过宿主私有字段 `direct_raw_output`（刻意排除在 `CommandLaunchSnapshot`、审批、审计、用户环境与 Renderer 之外）传入独占预创建的 `stdout_path` / `stderr_path`；
+- Runner 延迟打开目标文件：0 字节通道不触发任何文件系统 syscall；首个非空块到达时先做 `lstat` 校验常规文件并拒绝符号链接，再以无 `O_CREAT` 的只写标志（POSIX 叠加 `O_NOFOLLOW`）打开并核验 `fstat` 为空常规文件；
+- Runner 为每条通道维护有界待写队列（默认 512 KiB 高水位暂停子进程 `Readable`，256 KiB 低水位恢复），边顺序写盘边更新增量 SHA-256；若发生磁盘错误（`ENOSPC`/`EDQUOT`/`EACCES`/`ENOENT`/`EIO` 等），记录首个分类失败与精确 `last_persisted_offset`、关闭句柄并立即恢复 pipe 排空，避免子进程死锁；
+- 取消、hard timeout 与 `abortSignal` 始终立即停止整棵进程树，不等待被背压暂停的 pipe；发送 `command_runner_terminal` 前等待全部已入队直写落盘并关闭句柄；
+- 每条通道在默认内联预算内（256 KiB 且 256 帧）同步经 IPC 发送前缀供实时观察与小输出快路径；超出内联预算或 IPC 返回 `overloaded` 时无感切换为 `raw_spill_only`（停止继续向 IPC 灌大块数据，不标流中断，保持控制面畅通），并按单在途节流窗口（默认 25 ms，含首包立即通知与尾批兜底）经控制通道发送轻量的 `command_runner_raw_progress` 已落盘偏移通知，使宿主可在运行期渐进尾随读取原始文件并持续推进实时 observation；`unavailable` 仍按 `runtime_lost` 处理；
+- Runner 内部输出帧在单一可信域内只做一次独占 `Uint8Array` 拷贝以脱离 Node 缓冲池，不再在热路径重复执行完整 Zod 解析，控制帧与跨进程入口仍保持严格 schema 校验。
+
+### 6.2 未启用直写时的兼容链路
+
+未携带 `direct_raw_output` 的普通 pipe 或 PTY 仍走原有内联 IPC 路径：系统 pipe callback 到 `accept/offer` 必须同步完成准入，首个 `await` 之后才进入磁盘 I/O。默认 raw writer 预算是每 execution 1,024 events / 4 MiB pending；这不是命令总输出上限。超限后只熔断该 sink 接纳，仍继续读 pipe、计数和结算 terminal。
 
 ## 7. 文本投影
 

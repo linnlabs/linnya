@@ -1,4 +1,5 @@
 import { createHash, type Hash } from 'node:crypto';
+import { constants as fsConstants } from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 
@@ -10,12 +11,16 @@ import {
   CommandOutputSequenceSchema,
   CommandOutputSourceCompletionSchema,
   type CommandOutputArtifactChunk,
+  type CommandOutputArtifactDirectPipeProgressNotification,
+  type CommandOutputArtifactDirectPipeWriteTargets,
   type CommandOutputArtifactFailure,
+  type CommandOutputArtifactFinalizeDirectPipeRequest,
   type CommandOutputArtifactFinalizeRequest,
   type CommandOutputArtifactManifest,
   type CommandOutputArtifactOpenRequest,
   type CommandOutputSourceCompletion,
   type CommandOutputStreamSummary,
+  type PipeCommandOutputArtifactChunk,
 } from '../../../../domains/commands/definitions/commandOutputArtifact';
 import type {
   CommandOutputArtifactAppendResult,
@@ -38,24 +43,49 @@ import type {
 } from './definitions/commandOutputArtifactFileOperations';
 import { deriveCommandOutputArtifactRelativePaths } from './functions/deriveCommandOutputArtifactRelativePaths';
 import { publishCommandOutputArtifactManifest } from './functions/publishCommandOutputArtifactManifest';
+import {
+  settleDirectPipeArtifactStream,
+  type ResolvedDirectPipeFileOperations,
+} from './functions/settleDirectPipeArtifactStream';
 import { writeCommandOutputArtifactFileFully } from './functions/writeCommandOutputArtifactFileFully';
 
 export type {
   CommandOutputArtifactFileOperations,
+  CommandOutputArtifactFileStat,
+  CommandOutputArtifactReadableFile,
   CommandOutputArtifactWritableFile,
 } from './definitions/commandOutputArtifactFileOperations';
 
 type OutputChannel = 'stdout' | 'stderr' | 'terminal';
 
+/** 直写模式下用于失联或兼容旧 runner 桩的每流有界 inline 兜底缓存上限。 */
+const MAX_DIRECT_INLINE_FALLBACK_BYTES = 512 * 1024;
+const DIRECT_LIVE_TAIL_CHUNK_BYTES = 64 * 1024;
+
+type ResolvedCommandOutputArtifactFileOperations =
+  CommandOutputArtifactFileOperations & ResolvedDirectPipeFileOperations;
+
 interface StreamState {
   readonly channel: OutputChannel;
   readonly fileName: 'stdout.bin' | 'stderr.bin' | 'terminal.bin';
+  readonly filePath: string;
   readonly file: CommandOutputArtifactWritableFile;
+  fileClosed: boolean;
   readonly hash: Hash;
   expectedSequence: number;
   observedBytes: number;
   persistedBytes: number;
   firstFailure?: CommandOutputArtifactFailure;
+  readonly directInlineFallbackChunks: Uint8Array[];
+  directInlineFallbackBytes: number;
+  directInlineFallbackOverflowed: boolean;
+  directLiveTailInitialized: boolean;
+  directInlineDigest?: string;
+  directLiveHashedBytes: number;
+  directLiveTargetBytes: number;
+  directLiveOnSpilledChunk?: (bytes: Uint8Array) => Promise<void> | void;
+  directLiveTailAbort: boolean;
+  directLiveTailPromise?: Promise<void>;
 }
 
 interface PendingWrite {
@@ -68,7 +98,7 @@ type CommandOutputArtifactFailureCause = Omit<
   'last_persisted_offset'
 >;
 
-function createNodeFileOperations(): CommandOutputArtifactFileOperations {
+function createNodeFileOperations(): ResolvedCommandOutputArtifactFileOperations {
   return {
     async ensureDirectory(directoryPath) {
       await fsp.mkdir(directoryPath, { recursive: true });
@@ -96,6 +126,64 @@ function createNodeFileOperations(): CommandOutputArtifactFileOperations {
     },
     async removeDirectory(directoryPath) {
       await fsp.rm(directoryPath, { recursive: true, force: true });
+    },
+    async lstatFile(filePath) {
+      const stat = await fsp.lstat(filePath);
+      return {
+        size: stat.size,
+        isFile: stat.isFile(),
+        isSymbolicLink: stat.isSymbolicLink(),
+      };
+    },
+    async openReadOnly(filePath) {
+      const flags = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0);
+      const handle = await fsp.open(filePath, flags);
+      try {
+        const stat = await handle.stat();
+        if (!stat.isFile()) {
+          throw Object.assign(
+            new Error('command output artifact file is not a regular file'),
+            { code: 'EISDIR' },
+          );
+        }
+      } catch (error: unknown) {
+        await handle.close().catch(() => undefined);
+        throw error;
+      }
+      return {
+        async read(buffer, offset, length, position) {
+          const result = await handle.read(buffer, offset, length, position);
+          return { bytesRead: result.bytesRead };
+        },
+        async close() {
+          await handle.close();
+        },
+      };
+    },
+    async openExistingForWrite(filePath) {
+      const flags = fsConstants.O_WRONLY | (fsConstants.O_NOFOLLOW ?? 0);
+      const handle = await fsp.open(filePath, flags);
+      try {
+        const stat = await handle.stat();
+        if (!stat.isFile()) {
+          throw Object.assign(
+            new Error('command output artifact file is not a regular file'),
+            { code: 'EISDIR' },
+          );
+        }
+      } catch (error: unknown) {
+        await handle.close().catch(() => undefined);
+        throw error;
+      }
+      return {
+        async write(bytes, offset, length, position) {
+          const result = await handle.write(bytes, offset, length, position);
+          return { bytesWritten: result.bytesWritten };
+        },
+        async close() {
+          await handle.close();
+        },
+      };
     },
   };
 }
@@ -326,6 +414,7 @@ class FileCommandOutputArtifactWriter implements CommandOutputArtifactWriter {
   private firstWriteFailureCause?: CommandOutputArtifactFailureCause;
   private storageIoStopped = false;
   private outputObserved = false;
+  private directPipeTargets?: CommandOutputArtifactDirectPipeWriteTargets;
   private terminalAction?: 'finalize' | 'discard';
 
   constructor(
@@ -333,7 +422,7 @@ class FileCommandOutputArtifactWriter implements CommandOutputArtifactWriter {
     private readonly streams: readonly StreamState[],
     private readonly executionDirectory: string,
     private readonly manifestFileName: string,
-    private readonly operations: CommandOutputArtifactFileOperations,
+    private readonly operations: ResolvedCommandOutputArtifactFileOperations,
     private readonly now: () => number,
     private readonly limits: CommandOutputArtifactWriterLimits,
   ) {
@@ -341,9 +430,109 @@ class FileCommandOutputArtifactWriter implements CommandOutputArtifactWriter {
     this.mode = request.mode;
   }
 
+  async prepareDirectPipeWriteTargets(): Promise<
+    CommandOutputArtifactDirectPipeWriteTargets | undefined
+  > {
+    if (this.mode !== 'pipe') return undefined;
+    if (this.terminalAction) {
+      throw new Error(`command output artifact writer already started ${this.terminalAction}`);
+    }
+    if (this.outputObserved) {
+      throw new Error('command output artifact already observed output');
+    }
+    if (this.directPipeTargets) return this.directPipeTargets;
+
+    // 宿主在 open() 时已独占创建 stdout.bin/stderr.bin；移交路径给 runner 前先关闭宿主句柄，
+    // 既避免保留闲置 fd，也防止 Windows 上因共享锁冲突导致 runner 无法打开写入。
+    const closeResults = await Promise.allSettled(
+      this.streams.map(async stream => {
+        if (stream.fileClosed) return;
+        stream.fileClosed = true;
+        await stream.file.close();
+      }),
+    );
+    const closeFailure = closeResults.find(
+      (result): result is PromiseRejectedResult => result.status === 'rejected',
+    );
+    if (closeFailure) {
+      this.firstWriteFailureCause ??= createFailureCause({
+        error: closeFailure.reason,
+        stage: 'open',
+        occurredAtMs: this.now(),
+      });
+      this.storageIoStopped = true;
+      return undefined;
+    }
+
+    const stdout = this.requireStream('stdout');
+    const stderr = this.requireStream('stderr');
+    this.directPipeTargets = Object.freeze({
+      stdoutPath: stdout.filePath,
+      stderrPath: stderr.filePath,
+    });
+    return this.directPipeTargets;
+  }
+
+  observeDirectPipeInlineChunk(chunk: PipeCommandOutputArtifactChunk): void {
+    if (this.terminalAction) {
+      throw new Error(`command output artifact writer already started ${this.terminalAction}`);
+    }
+    if (!this.directPipeTargets) {
+      throw new Error('direct pipe write targets have not been prepared');
+    }
+    const stream = validateChunk(this.mode, this.streams, chunk);
+    if (stream.directLiveTailInitialized) {
+      throw new Error(`cannot observe inline chunk on ${chunk.channel} after direct pipe live tail started`);
+    }
+    this.outputObserved = true;
+    stream.expectedSequence += 1;
+    stream.observedBytes += chunk.bytes.byteLength;
+    stream.hash.update(chunk.bytes);
+    if (
+      !stream.directInlineFallbackOverflowed
+      && stream.directInlineFallbackBytes + chunk.bytes.byteLength
+        <= MAX_DIRECT_INLINE_FALLBACK_BYTES
+    ) {
+      stream.directInlineFallbackChunks.push(Uint8Array.from(chunk.bytes));
+      stream.directInlineFallbackBytes += chunk.bytes.byteLength;
+    } else {
+      stream.directInlineFallbackOverflowed = true;
+      stream.directInlineFallbackChunks.length = 0;
+      stream.directInlineFallbackBytes = 0;
+    }
+  }
+
+  notifyDirectPipeProgress(
+    notification: CommandOutputArtifactDirectPipeProgressNotification,
+  ): void {
+    if (this.terminalAction || !this.directPipeTargets) return;
+    const stream = this.requireStream(notification.channel);
+    if (
+      !Number.isSafeInteger(notification.persistedBytes)
+      || notification.persistedBytes <= stream.observedBytes
+    ) {
+      return;
+    }
+    this.outputObserved = true;
+    if (!stream.directLiveTailInitialized) {
+      stream.directLiveTailInitialized = true;
+      // 保留 `[0 .. inlineBytes)` 的摘要快照，供 runtime_lost 路径快速核验盘面前缀且免重读已尾随区间。
+      stream.directInlineDigest = stream.hash.copy().digest('hex');
+      stream.directLiveHashedBytes = stream.observedBytes;
+    }
+    stream.directLiveOnSpilledChunk = notification.onSpilledChunk;
+    if (notification.persistedBytes > stream.directLiveTargetBytes) {
+      stream.directLiveTargetBytes = notification.persistedBytes;
+    }
+    this.scheduleDirectLiveTail(stream);
+  }
+
   append(chunk: CommandOutputArtifactChunk): CommandOutputArtifactAppendResult {
     if (this.terminalAction) {
       throw new Error(`command output artifact writer already started ${this.terminalAction}`);
+    }
+    if (this.directPipeTargets) {
+      throw new Error('cannot call append after preparing direct pipe write targets');
     }
     const stream = validateChunk(this.mode, this.streams, chunk);
     this.outputObserved = true;
@@ -388,7 +577,11 @@ class FileCommandOutputArtifactWriter implements CommandOutputArtifactWriter {
     // 先封住 writer 再执行任何 await，确保迟到 output 不能在关闭文件与删目录之间进入。
     this.terminalAction = 'discard';
     const closeResults = await Promise.allSettled(
-      this.streams.map(stream => stream.file.close()),
+      this.streams.map(async stream => {
+        if (stream.fileClosed) return;
+        stream.fileClosed = true;
+        await stream.file.close();
+      }),
     );
     const closeFailure = closeResults.find(
       (result): result is PromiseRejectedResult => result.status === 'rejected',
@@ -422,11 +615,137 @@ class FileCommandOutputArtifactWriter implements CommandOutputArtifactWriter {
     return { status: 'discarded' };
   }
 
+  async finalizeDirectPipeWrite(
+    rawRequest: CommandOutputArtifactFinalizeDirectPipeRequest,
+  ): Promise<CommandOutputArtifactFinalizationResult> {
+    if (this.terminalAction) {
+      throw new Error(`command output artifact writer already started ${this.terminalAction}`);
+    }
+    if (this.mode !== 'pipe') {
+      throw new Error('command output direct finalize mode mismatch: expected pipe');
+    }
+    if (!this.directPipeTargets) {
+      throw new Error('direct pipe write targets have not been prepared');
+    }
+    const sealedAtMs = assertTimestamp(rawRequest.sealedAtMs, 'sealedAtMs');
+    const retentionUntilMs = assertTimestamp(rawRequest.retentionUntilMs, 'retentionUntilMs');
+    if (retentionUntilMs <= sealedAtMs) {
+      throw new Error('retentionUntilMs must be greater than sealedAtMs');
+    }
+    const stdoutSourceCompletion = CommandOutputSourceCompletionSchema.parse(
+      rawRequest.stdout.sourceCompletion,
+    );
+    const stderrSourceCompletion = CommandOutputSourceCompletionSchema.parse(
+      rawRequest.stderr.sourceCompletion,
+    );
+    this.terminalAction = 'finalize';
+
+    const stdoutStream = this.requireStream('stdout');
+    const stderrStream = this.requireStream('stderr');
+    stdoutStream.directLiveTailAbort = true;
+    stderrStream.directLiveTailAbort = true;
+    await Promise.all([
+      stdoutStream.directLiveTailPromise,
+      stderrStream.directLiveTailPromise,
+    ]);
+
+    const stdoutFallback = stdoutStream.directInlineFallbackChunks.splice(0);
+    const stderrFallback = stderrStream.directInlineFallbackChunks.splice(0);
+    const hasStdoutFallback = !stdoutStream.directInlineFallbackOverflowed
+      && stdoutStream.directInlineFallbackBytes === stdoutStream.observedBytes;
+    const hasStderrFallback = !stderrStream.directInlineFallbackOverflowed
+      && stderrStream.directInlineFallbackBytes === stderrStream.observedBytes;
+    const stdoutProjectedBytes = stdoutStream.directLiveTailInitialized
+      ? stdoutStream.directLiveHashedBytes
+      : stdoutStream.observedBytes;
+    const stderrProjectedBytes = stderrStream.directLiveTailInitialized
+      ? stderrStream.directLiveHashedBytes
+      : stderrStream.observedBytes;
+
+    const [stdoutResult, stderrResult] = await Promise.all([
+      settleDirectPipeArtifactStream({
+        filePath: stdoutStream.filePath,
+        inlineBytes: stdoutStream.observedBytes,
+        alreadyProjectedBytes: stdoutProjectedBytes,
+        ...(stdoutStream.directInlineDigest !== undefined
+          ? { inlineDigest: stdoutStream.directInlineDigest }
+          : {}),
+        inlineHash: stdoutStream.hash,
+        fallbackChunks: stdoutFallback,
+        hasFullInlineFallback: hasStdoutFallback,
+        streamInput: {
+          ...rawRequest.stdout,
+          sourceCompletion: stdoutSourceCompletion,
+        },
+        operations: this.operations,
+        now: this.now,
+        classifyError: classifyCommandOutputArtifactStorageError,
+      }),
+      settleDirectPipeArtifactStream({
+        filePath: stderrStream.filePath,
+        inlineBytes: stderrStream.observedBytes,
+        alreadyProjectedBytes: stderrProjectedBytes,
+        ...(stderrStream.directInlineDigest !== undefined
+          ? { inlineDigest: stderrStream.directInlineDigest }
+          : {}),
+        inlineHash: stderrStream.hash,
+        fallbackChunks: stderrFallback,
+        hasFullInlineFallback: hasStderrFallback,
+        streamInput: {
+          ...rawRequest.stderr,
+          sourceCompletion: stderrSourceCompletion,
+        },
+        operations: this.operations,
+        now: this.now,
+        classifyError: classifyCommandOutputArtifactStorageError,
+      }),
+    ]);
+
+    const manifest = CommandOutputArtifactManifestSchema.parse({
+      version: 1 as const,
+      owner: this.owner,
+      sealed_at_ms: sealedAtMs,
+      retention_until_ms: retentionUntilMs,
+      mode: 'pipe',
+      stdout: stdoutResult.summary,
+      stderr: stderrResult.summary,
+    });
+
+    rawRequest.onBeforePublishManifest?.({
+      stdoutTextComplete: stdoutResult.textComplete,
+      stderrTextComplete: stderrResult.textComplete,
+    });
+
+    try {
+      await publishCommandOutputArtifactManifest({
+        manifest,
+        executionDirectory: this.executionDirectory,
+        manifestFileName: this.manifestFileName,
+        operations: this.operations,
+      });
+      return { status: 'manifest_persisted', manifest };
+    } catch (error) {
+      return {
+        status: 'manifest_unavailable',
+        manifest,
+        failure: createFailure({
+          error,
+          stage: 'finalize',
+          occurredAtMs: this.now(),
+          lastPersistedOffset: 0,
+        }),
+      };
+    }
+  }
+
   async finalize(
     rawRequest: CommandOutputArtifactFinalizeRequest,
   ): Promise<CommandOutputArtifactFinalizationResult> {
     if (this.terminalAction) {
       throw new Error(`command output artifact writer already started ${this.terminalAction}`);
+    }
+    if (this.directPipeTargets) {
+      throw new Error('direct pipe write requires finalizeDirectPipeWrite');
     }
     const request = validateFinalizeRequest(rawRequest);
     const source = this.mode === 'pipe'
@@ -449,6 +768,8 @@ class FileCommandOutputArtifactWriter implements CommandOutputArtifactWriter {
     // 持久性级别与 Workspace SQLite（WAL + synchronous = NORMAL）对齐：
     // 先关闭所有流句柄，再由 manifest-last 原子 rename 发布，保障进程崩溃一致而不做逐文件 F_FULLFSYNC。
     for (const stream of this.streams) {
+      if (stream.fileClosed) continue;
+      stream.fileClosed = true;
       try {
         await stream.file.close();
       } catch (error) {
@@ -502,6 +823,63 @@ class FileCommandOutputArtifactWriter implements CommandOutputArtifactWriter {
           lastPersistedOffset: 0,
         }),
       };
+    }
+  }
+
+  private scheduleDirectLiveTail(stream: StreamState): void {
+    if (
+      stream.directLiveTailPromise
+      || stream.directLiveTailAbort
+      || stream.directLiveHashedBytes >= stream.directLiveTargetBytes
+    ) {
+      return;
+    }
+    stream.directLiveTailPromise = Promise.resolve()
+      .then(() => this.pumpDirectLiveTail(stream))
+      .finally(() => {
+        stream.directLiveTailPromise = undefined;
+        if (
+          !stream.directLiveTailAbort
+          && stream.directLiveHashedBytes < stream.directLiveTargetBytes
+        ) {
+          this.scheduleDirectLiveTail(stream);
+        }
+      });
+  }
+
+  private async pumpDirectLiveTail(stream: StreamState): Promise<void> {
+    let file: Awaited<ReturnType<ResolvedCommandOutputArtifactFileOperations['openReadOnly']>> | undefined;
+    try {
+      const stat = await this.operations.lstatFile(stream.filePath);
+      if (!stat.isFile || stat.isSymbolicLink) {
+        stream.directLiveTailAbort = true;
+        return;
+      }
+      file = await this.operations.openReadOnly(stream.filePath);
+      const buffer = Buffer.allocUnsafe(DIRECT_LIVE_TAIL_CHUNK_BYTES);
+      while (
+        !stream.directLiveTailAbort
+        && stream.directLiveHashedBytes < stream.directLiveTargetBytes
+      ) {
+        const remaining = stream.directLiveTargetBytes - stream.directLiveHashedBytes;
+        const requested = Math.min(buffer.byteLength, remaining);
+        const result = await file.read(buffer, 0, requested, stream.directLiveHashedBytes);
+        if (result.bytesRead <= 0) break;
+        const slice = buffer.subarray(0, result.bytesRead);
+        stream.hash.update(slice);
+        stream.directLiveHashedBytes += result.bytesRead;
+        const onSpilledChunk = stream.directLiveOnSpilledChunk;
+        if (onSpilledChunk) {
+          const copy = new Uint8Array(result.bytesRead);
+          copy.set(slice);
+          await onSpilledChunk(copy);
+        }
+      }
+    } catch {
+      // 运行期尾随读失败只停止增量预读；权威盘面核验与错误报告统一在 finalizeDirectPipeWrite 完成。
+      stream.directLiveTailAbort = true;
+    } finally {
+      await file?.close().catch(() => undefined);
     }
   }
 
@@ -593,7 +971,16 @@ export function createFileCommandOutputArtifactPort(input: {
     throw new Error('command output artifact storageRoot must be absolute');
   }
   const storageRoot = path.resolve(input.storageRoot);
-  const operations = input.operations ?? createNodeFileOperations();
+  const defaultOperations = createNodeFileOperations();
+  const operations: ResolvedCommandOutputArtifactFileOperations = input.operations
+    ? {
+        ...input.operations,
+        lstatFile: input.operations.lstatFile ?? defaultOperations.lstatFile,
+        openReadOnly: input.operations.openReadOnly ?? defaultOperations.openReadOnly,
+        openExistingForWrite:
+          input.operations.openExistingForWrite ?? defaultOperations.openExistingForWrite,
+      }
+    : defaultOperations;
   const now = input.now ?? Date.now;
   const writerLimits = validateCommandOutputArtifactWriterLimits(
     input.writerLimits ?? DEFAULT_COMMAND_OUTPUT_ARTIFACT_WRITER_LIMITS,
@@ -618,14 +1005,24 @@ export function createFileCommandOutputArtifactPort(input: {
         await operations.createDirectory(executionDirectory);
         ownsExecutionDirectory = true;
         for (const fileName of relativePaths.streamFileNames) {
+          const filePath = path.join(executionDirectory, fileName);
           streams.push({
             channel: channelForFileName(fileName),
             fileName,
-            file: await operations.openExclusive(path.join(executionDirectory, fileName)),
+            filePath,
+            file: await operations.openExclusive(filePath),
+            fileClosed: false,
             hash: createHash('sha256'),
             expectedSequence: 0,
             observedBytes: 0,
             persistedBytes: 0,
+            directInlineFallbackChunks: [],
+            directInlineFallbackBytes: 0,
+            directInlineFallbackOverflowed: false,
+            directLiveTailInitialized: false,
+            directLiveHashedBytes: 0,
+            directLiveTargetBytes: 0,
+            directLiveTailAbort: false,
           });
         }
       } catch (error) {

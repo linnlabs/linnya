@@ -1,48 +1,44 @@
 <!--
   看板：按一个单选字段分列，没填的一列放最后。把卡片拖到另一列就是把它的这个字段改成那一列的值；
-  写入由页面完成（经语义层、记进行动账本）。卡片是纸：直角、无边、贴地阴影。
+  写入由页面完成（经语义层、记进行动账本）。看板外观用组件库的 BOARD_CLASSES，这里只补列头图标按阶段上色。
 -->
 <template>
   <div
     ref="boardRef"
-    class="project-overview-board"
-    :class="{
-      'is-dragging': drag?.active,
+    :class="[BOARD_CLASSES.root, {
+      [BOARD_CLASSES.dragging]: drag?.active,
       'can-scroll-left': canScrollLeft,
       'can-scroll-right': canScrollRight,
-    }"
-    :style="{ '--project-overview-board-lanes': lanes.length }"
+    }]"
+    :style="{ [BOARD_LANES_PROPERTY]: lanes.length }"
   >
     <section
       v-for="(lane, laneIndex) in lanes"
       :key="lane.key ?? UNSET"
-      class="project-overview-board__lane"
-      :class="{
-        'project-overview-board__lane--unset': lane.key === null,
+      :class="[BOARD_CLASSES.lane, {
+        [BOARD_CLASSES.laneUnset]: lane.key === null,
         'is-drop-target': isDropTarget(lane.key),
-      }"
+      }]"
       :data-lane-key="laneKey(lane.key)"
       :aria-label="lane.name"
     >
-      <p class="project-overview-board__head">
+      <p :class="BOARD_CLASSES.head">
         <ProgressCircleIcon
           :progress="STAGE_PROGRESS[laneStage(lane, laneIndex)]"
-          class="project-overview-board__stage-icon"
-          :class="`project-overview-board__stage-icon--${laneStage(lane, laneIndex)}`"
+          :class="[BOARD_CLASSES.laneIcon, `project-overview-board__stage-icon--${laneStage(lane, laneIndex)}`]"
         />
-        <span class="project-overview-board__name">{{ lane.name }}</span>
-        <span class="project-overview-board__count">{{ lane.rows.length }}</span>
+        <span :class="BOARD_CLASSES.name">{{ lane.name }}</span>
+        <span :class="BOARD_CLASSES.count">{{ lane.rows.length }}</span>
       </p>
-      <div v-if="isDropTarget(lane.key)" class="project-overview-board__drop-line" aria-hidden="true" />
-      <TransitionGroup name="project-overview-board-card" tag="div" class="project-overview-board__cards">
+      <div v-if="isDropTarget(lane.key)" :class="BOARD_CLASSES.dropLine" aria-hidden="true" />
+      <TransitionGroup :name="BOARD_CARD_TRANSITION" tag="div" :class="BOARD_CLASSES.cards">
         <article
           v-for="row in lane.rows"
           :key="row.documentId"
-          class="project-overview-board__card"
-          :class="{
+          :class="[BOARD_CLASSES.card, {
             'is-source': drag?.active && drag.row.documentId === row.documentId,
             'is-menu-open': cardMenu?.row.documentId === row.documentId,
-          }"
+          }]"
           tabindex="0"
           :aria-label="row.title"
           @pointerdown="startDrag($event, row, lane.key)"
@@ -51,15 +47,15 @@
           @dblclick="emit('open', row)"
           @keydown.enter.self="emit('open', row)"
         >
-          <div class="project-overview-board__card-head">
-            <button type="button" tabindex="-1" class="project-overview-board__title" @click.stop="emit('open', row)">
+          <div :class="BOARD_CLASSES.cardHead">
+            <button type="button" tabindex="-1" :class="BOARD_CLASSES.title" @click.stop="emit('open', row)">
               {{ row.title }}
             </button>
             <IconButton
               v-if="!readonly"
               size="xs"
               variant="ghost"
-              class="project-overview-board__more"
+              :class="BOARD_CLASSES.more"
               :active="cardMenu?.row.documentId === row.documentId"
               :label="workspaceMessage('workspace.projectOverview.board.cardActions')"
               aria-haspopup="menu"
@@ -70,11 +66,11 @@
               <MoreIcon />
             </IconButton>
           </div>
-          <div v-if="row.tags.length > 0" class="project-overview-board__tags">
+          <div v-if="row.tags.length > 0" :class="BOARD_CLASSES.tags">
             <TagChip v-for="tag in row.tags" :key="tag.id" :label="tag.name" />
           </div>
-          <p v-if="fieldsText(row)" class="project-overview-board__fields">{{ fieldsText(row) }}</p>
-          <p class="project-overview-board__when">{{ whenText(row) }}</p>
+          <p v-if="fieldsText(row)" :class="BOARD_CLASSES.meta">{{ fieldsText(row) }}</p>
+          <p :class="[BOARD_CLASSES.meta, BOARD_CLASSES.metaQuiet]">{{ whenText(row) }}</p>
         </article>
       </TransitionGroup>
     </section>
@@ -82,16 +78,16 @@
     <Teleport to="body">
       <article
         v-if="drag?.active"
-        class="project-overview-board__card project-overview-board__card--floating"
+        :class="[BOARD_CLASSES.card, BOARD_CLASSES.cardFloating]"
         :style="{ left: `${drag.x - drag.offsetX}px`, top: `${drag.y - drag.offsetY}px`, width: `${drag.width}px` }"
         aria-hidden="true"
       >
-        <span class="project-overview-board__title">{{ drag.row.title }}</span>
-        <div v-if="drag.row.tags.length > 0" class="project-overview-board__tags">
+        <span :class="BOARD_CLASSES.title">{{ drag.row.title }}</span>
+        <div v-if="drag.row.tags.length > 0" :class="BOARD_CLASSES.tags">
           <TagChip v-for="tag in drag.row.tags" :key="tag.id" :label="tag.name" />
         </div>
-        <p v-if="fieldsText(drag.row)" class="project-overview-board__fields">{{ fieldsText(drag.row) }}</p>
-        <p class="project-overview-board__when">{{ whenText(drag.row) }}</p>
+        <p v-if="fieldsText(drag.row)" :class="BOARD_CLASSES.meta">{{ fieldsText(drag.row) }}</p>
+        <p :class="[BOARD_CLASSES.meta, BOARD_CLASSES.metaQuiet]">{{ whenText(drag.row) }}</p>
       </article>
     </Teleport>
 
@@ -129,6 +125,10 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { ProjectOverviewField } from '@app/schemas';
 import {
+  BOARD_BODY_DRAGGING_CLASS,
+  BOARD_CARD_TRANSITION,
+  BOARD_CLASSES,
+  BOARD_LANES_PROPERTY,
   CustomSelect,
   DropdownTransition,
   IconButton,
@@ -355,7 +355,7 @@ function isDropTarget(key: string | null): boolean {
 }
 
 function laneAt(x: number): string | null {
-  const lanes = boardRef.value?.querySelectorAll<HTMLElement>('.project-overview-board__lane') ?? [];
+  const lanes = boardRef.value?.querySelectorAll<HTMLElement>(`.${BOARD_CLASSES.lane}`) ?? [];
   for (const lane of lanes) {
     const rect = lane.getBoundingClientRect();
     if (x >= rect.left && x <= rect.right) return lane.dataset.laneKey ?? null;
@@ -386,7 +386,7 @@ function onMove(event: PointerEvent): void {
   if (!state.active && Math.hypot(event.clientX - state.startX, event.clientY - state.startY) < DRAG_THRESHOLD_PX) return;
   if (!state.active) {
     state.active = true;
-    document.body.classList.add('project-overview-board-is-dragging');
+    document.body.classList.add(BOARD_BODY_DRAGGING_CLASS);
   }
   state.dropKey = laneAt(event.clientX);
   updateEdgeAutoScroll();
@@ -429,7 +429,7 @@ function cleanup(): void {
   window.removeEventListener('pointerup', onUp);
   window.removeEventListener('pointercancel', cancel);
   window.removeEventListener('keydown', onKey, true);
-  document.body.classList.remove('project-overview-board-is-dragging');
+  document.body.classList.remove(BOARD_BODY_DRAGGING_CLASS);
   // 没有补发 click（指针落在卡片外）时，下一轮清掉标记；浏览器在 pointerup 之后立刻补发的 click 排在它之前。
   suppressClickReset.start(() => { suppressClick = false; }, 0);
 }

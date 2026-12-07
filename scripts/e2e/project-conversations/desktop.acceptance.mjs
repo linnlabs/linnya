@@ -77,7 +77,7 @@ try {
     evidence.json('host-panel-comparison', { options, expected, activity: result.activities });
   }
   async function filter(index, label) {
-    await run('click', '--selector', `.project-conversations .project-overview-filter:nth-of-type(${index}) .project-overview-filter__trigger`);
+    await run('click', '--selector', `.project-conversations .linnya-ui-filter-menu:nth-of-type(${index}) .linnya-ui-filter-menu__trigger`);
     await run('click', `text=${label}`);
   }
   await evidence.check('打开项目对话页，置顶顺序、项目隔离与中断事实正确', async () => {
