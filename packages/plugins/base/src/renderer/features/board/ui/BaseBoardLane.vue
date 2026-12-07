@@ -89,6 +89,7 @@ function startComposingCard(): void {
   composingCard.value = true;
   draftCardTitle.value = '';
   void nextTick(() => {
+    composerWrapRef.value?.scrollIntoView?.({ block: 'nearest' });
     const input = composerWrapRef.value?.querySelector<HTMLInputElement>('input');
     input?.focus();
   });
@@ -500,58 +501,58 @@ defineExpose({ scrollToCard, scrollToFraction, focusCardAt, getMetrics });
           </article>
         </div>
       </div>
-    </div>
 
-    <div v-if="canAddCard" class="base-board__lane-footer">
-      <div
-        v-if="composingCard"
-        ref="composerWrapRef"
-        class="base-board__lane-composer"
-        data-board-lane-composer="true"
-        :data-board-lane-composer-key="lane.keyId"
-        @keydown="handleComposerKeydown"
-      >
-        <CustomTextInput
-          :model-value="draftCardTitle"
-          size="compact"
-          :placeholder="formatBoardMessage(translate, 'base.board.addCardPlaceholder')"
-          data-board-lane-composer-input="true"
-          @update:model-value="draftCardTitle = String($event ?? '')"
-        />
-        <div class="base-board__lane-composer-actions">
-          <BaseButton
-            size="sm"
-            variant="primary"
-            :disabled="addingCard"
-            data-board-lane-composer-submit="true"
-            @click="submitComposingCard"
-          >
-            {{ formatBoardMessage(translate, 'base.board.addCardConfirm') }}
-          </BaseButton>
-          <BaseButton
-            size="sm"
-            variant="ghost"
-            data-board-lane-composer-cancel="true"
-            @click="cancelComposingCard"
-          >
-            {{ formatBoardMessage(translate, 'base.board.addCardCancel') }}
-          </BaseButton>
+      <div v-if="canAddCard" class="base-board__lane-footer">
+        <div
+          v-if="composingCard"
+          ref="composerWrapRef"
+          class="base-board__lane-composer"
+          data-board-lane-composer="true"
+          :data-board-lane-composer-key="lane.keyId"
+          @keydown="handleComposerKeydown"
+        >
+          <CustomTextInput
+            :model-value="draftCardTitle"
+            size="compact"
+            :placeholder="formatBoardMessage(translate, 'base.board.addCardPlaceholder')"
+            data-board-lane-composer-input="true"
+            @update:model-value="draftCardTitle = String($event ?? '')"
+          />
+          <div class="base-board__lane-composer-actions">
+            <BaseButton
+              size="sm"
+              variant="primary"
+              :disabled="addingCard"
+              data-board-lane-composer-submit="true"
+              @click="submitComposingCard"
+            >
+              {{ formatBoardMessage(translate, 'base.board.addCardConfirm') }}
+            </BaseButton>
+            <BaseButton
+              size="sm"
+              variant="ghost"
+              data-board-lane-composer-cancel="true"
+              @click="cancelComposingCard"
+            >
+              {{ formatBoardMessage(translate, 'base.board.addCardCancel') }}
+            </BaseButton>
+          </div>
         </div>
+        <BaseButton
+          v-else
+          size="sm"
+          variant="ghost"
+          class="base-board__lane-add-btn"
+          :disabled="addingCard"
+          :aria-label="formatBoardMessage(translate, 'base.board.addCardAria', { lane: lane.name })"
+          data-board-lane-add="true"
+          :data-board-lane-add-key="lane.keyId"
+          @click="startComposingCard"
+        >
+          <AddIcon class="base-board__btn-icon" aria-hidden="true" />
+          <span class="base-board__btn-text">{{ formatBoardMessage(translate, 'base.board.addCard') }}</span>
+        </BaseButton>
       </div>
-      <BaseButton
-        v-else
-        size="sm"
-        variant="ghost"
-        class="base-board__lane-add-btn"
-        :disabled="addingCard"
-        :aria-label="formatBoardMessage(translate, 'base.board.addCardAria', { lane: lane.name })"
-        data-board-lane-add="true"
-        :data-board-lane-add-key="lane.keyId"
-        @click="startComposingCard"
-      >
-        <AddIcon class="base-board__btn-icon" aria-hidden="true" />
-        <span class="base-board__btn-text">{{ formatBoardMessage(translate, 'base.board.addCard') }}</span>
-      </BaseButton>
     </div>
   </section>
 </template>

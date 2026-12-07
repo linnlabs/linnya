@@ -690,6 +690,17 @@ describe('BaseBoardView', () => {
         expect(host.querySelectorAll('[data-board-lane-add="true"]')).toHaveLength(3);
       });
 
+      // “新建”入口紧跟在列内最后一张卡片下方（位于滚动容器内、紧随 cards track 之后），而不是悬在列最底端。
+      const doingViewport = host.querySelector<HTMLElement>(
+        '[data-board-lane-key="s:st_doing"] .base-board__lane-viewport'
+      );
+      const doingTrack = doingViewport?.querySelector<HTMLElement>('.base-board__lane-track');
+      const doingFooter = doingViewport?.querySelector<HTMLElement>('.base-board__lane-footer');
+      expect(doingViewport).not.toBeNull();
+      expect(doingTrack).not.toBeNull();
+      expect(doingFooter).not.toBeNull();
+      expect(doingTrack?.nextElementSibling).toBe(doingFooter);
+
       // 1. 在“进行中”列底部点“新建”，输入标题并回车创建 -> 带入 c2: 'st_doing' 且 afterRowId 为该列尾卡。
       host
         .querySelector<HTMLButtonElement>('[data-board-lane-add-key="s:st_doing"]')
