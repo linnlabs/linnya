@@ -340,32 +340,18 @@
   gap: var(--space-1);
 }
 
-.base-grid__datetime-row,
-.base-grid__recurrence-row {
+.base-grid__datetime-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
 }
 
-.base-grid__recurrence-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.base-grid__datetime-label,
-.base-grid__recurrence-label {
+.base-grid__datetime-label {
   flex: 0 0 auto;
   color: var(--color-text-secondary);
   font-size: var(--font-size-footnote);
   line-height: var(--line-height-footnote);
-}
-
-.base-grid__weekday-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
 }
 
 .base-grid__relation-selected {

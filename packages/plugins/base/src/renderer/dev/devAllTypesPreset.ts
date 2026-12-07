@@ -91,6 +91,13 @@ function formatHostSchedulePresentation(value: JsonValue | undefined): string {
   const schedule = value.schedule;
   if (!isRecord(schedule)) return '不重复';
   const time = typeof schedule.time === 'string' ? schedule.time : '09:00';
+  if (schedule.kind === 'once' && typeof schedule.date === 'string') {
+    return `${schedule.date} ${time}（单次）`;
+  }
+  if (schedule.kind === 'hourly' && typeof schedule.every_hours === 'number') {
+    const min = typeof schedule.minute === 'number' ? String(schedule.minute).padStart(2, '0') : '00';
+    return `每 ${schedule.every_hours} 小时 :${min}`;
+  }
   if (schedule.kind === 'daily') return `每天 ${time}（下次 明天 ${time}）`;
   if (schedule.kind === 'weekdays') return `工作日 ${time}（下次 周一 ${time}）`;
   if (schedule.kind === 'weekly' && Array.isArray(schedule.weekdays)) {
@@ -103,6 +110,9 @@ function formatHostSchedulePresentation(value: JsonValue | undefined): string {
   if (schedule.kind === 'monthly') {
     const label = schedule.day === 'last' ? '最后一天' : `${String(schedule.day)}日`;
     return `每月${label} ${time}`;
+  }
+  if (schedule.kind === 'cron' && typeof schedule.expression === 'string') {
+    return `自定义 ${schedule.expression}`;
   }
   return '已设周期';
 }
@@ -439,6 +449,16 @@ export function createAllTypesDevPreset(options: {
   const source: BaseRowWindowSource = {
     layoutTarget: { viewId: 'v_all_types', expectedLayoutRevision: 1 },
     operations,
+    async readBacklinks(_containerId, rowId) {
+      if (delayMs > 0) await sleep(delayMs);
+      if (!rowId) return [];
+      const idx = parseIndex(rowId);
+      if (idx === null) return [];
+      const links: { readonly id: string; readonly fieldId: string }[] = [];
+      if (idx + 1 < totalRows) links.push({ id: `r${idx + 1}`, fieldId: 'c9' });
+      if (idx + 3 < totalRows) links.push({ id: `r${idx + 3}`, fieldId: 'c9' });
+      return links;
+    },
     async groups(query, columnId) {
       if (delayMs > 0) await sleep(delayMs);
       const version = { dataRevision, definitionRevision: 1, orderRevision: 1 };

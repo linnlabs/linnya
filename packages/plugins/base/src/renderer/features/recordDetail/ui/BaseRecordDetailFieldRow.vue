@@ -1,0 +1,207 @@
+<script setup lang="ts">
+import type { BaseWindowRow } from '@plugin/base/shared';
+import { computed } from 'vue';
+import {
+  BaseGridCellDisplay,
+  BaseGridCellEditor,
+  formatCellSourceSummary,
+  resolveCellEditorRegistration,
+  resolveGridText,
+  shouldUseMultilineEditor,
+  type BaseGridTableSource,
+  type GridCellEditorRegistry,
+  type GridEditCommitReason,
+  type GridEditSession,
+  type GridTranslateFn,
+} from '../../grid';
+import {
+  defaultRecordDetailTranslate,
+  formatRecordDetailMessage,
+} from '../definitions/recordDetailMessages';
+import type { BaseRecordDetailFieldEntry } from '../definitions/recordDetailTypes';
+
+const props = withDefaults(
+  defineProps<{
+    entry: BaseRecordDetailFieldEntry;
+    record: BaseWindowRow;
+    table: BaseGridTableSource;
+    editorRegistry: GridCellEditorRegistry;
+    editSession: GridEditSession | null;
+    translate?: GridTranslateFn;
+  }>(),
+  {
+    translate: defaultRecordDetailTranslate,
+  }
+);
+
+const emit = defineEmits<{
+  activate: [anchorEl: HTMLElement];
+  'update:draft': [value: string];
+  commit: [reason: GridEditCommitReason];
+  cancel: [];
+  resolveConflictUseMine: [];
+  resolveConflictUseLatest: [];
+  blurOutside: [event: FocusEvent];
+}>();
+
+const registration = computed(() =>
+  resolveCellEditorRegistration(props.editorRegistry, props.entry.column.type)
+);
+
+const isEditable = computed(
+  () => registration.value.editable && !props.entry.column.readonly
+);
+
+const isInlineEditing = computed(
+  () =>
+    Boolean(
+      props.editSession &&
+        props.editSession.interactionMode === 'inline-text' &&
+        props.editSession.rowId === props.record.rowId &&
+        props.editSession.columnId === props.entry.column.id
+    )
+);
+
+const isRichDisplay = computed(() => {
+  const kind = registration.value.displayKind;
+  return kind !== undefined && kind !== 'text' && kind !== 'number';
+});
+
+const rawValue = computed(() => props.record.cells[props.entry.column.id]);
+const presentationText = computed(
+  () => props.record.presentation?.[props.entry.column.id]?.text
+);
+
+const formattedPlain = computed(() =>
+  registration.value.formatDisplay(rawValue.value, {
+    column: props.entry.column,
+    presentationText: presentationText.value,
+    translate: props.translate,
+  })
+);
+
+const sourceSummary = computed(() =>
+  formatCellSourceSummary(props.record.sources?.[props.entry.column.id], props.translate)
+);
+
+const editErrorMessage = computed(() => {
+  const raw = props.editSession?.errorMessage;
+  return raw ? resolveGridText(props.translate, raw) : null;
+});
+
+function onActivateClick(event: MouseEvent): void {
+  if (!isEditable.value || isInlineEditing.value) return;
+  const target = event.target;
+  // 网址列点击链接本身交由链接打开，不切进编辑态。
+  if (target instanceof Element && target.closest('a[data-cell-link="true"]')) return;
+  const host = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  if (host) emit('activate', host);
+}
+
+function onActivateKeydown(event: KeyboardEvent): void {
+  if (!isEditable.value || isInlineEditing.value) return;
+  if (event.key === 'Enter' || (event.key === ' ' && props.entry.column.type === 'checkbox')) {
+    event.preventDefault();
+    const host = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+    if (host) emit('activate', host);
+  }
+}
+</script>
+
+<template>
+  <div
+    class="base-record-detail__field"
+    :data-detail-field-id="entry.column.id"
+    :data-detail-field-hidden="entry.hidden ? 'true' : undefined"
+  >
+    <div class="base-record-detail__field-key">
+      <span class="base-record-detail__field-name">{{ entry.column.label }}</span>
+      <div
+        v-if="entry.hidden || sourceSummary"
+        class="base-record-detail__field-badges"
+      >
+        <span
+          v-if="entry.hidden"
+          class="base-record-detail__hidden-tag"
+          data-detail-hidden-tag="true"
+        >
+          {{ formatRecordDetailMessage(translate, 'base.detail.hiddenColumnTag') }}
+        </span>
+        <span
+          v-if="sourceSummary"
+          class="base-record-detail__source-pill"
+          :class="`base-record-detail__source-pill--${sourceSummary.kind}`"
+          data-detail-field-source="true"
+          :data-detail-source-kind="sourceSummary.kind"
+          :data-linnya-tooltip="sourceSummary.detailText"
+          :aria-label="sourceSummary.detailText"
+        >
+          {{ sourceSummary.shortLabel }}
+        </span>
+      </div>
+    </div>
+
+    <div
+      class="base-record-detail__field-value"
+      :class="{
+        'base-record-detail__field-value--editable': isEditable,
+        'base-record-detail__field-value--editing': isInlineEditing,
+      }"
+      :tabindex="isEditable && !isInlineEditing ? 0 : undefined"
+      :role="isEditable && !isInlineEditing ? 'button' : undefined"
+      :aria-label="isEditable && !isInlineEditing ? entry.column.label : undefined"
+      :data-detail-value-trigger="entry.column.id"
+      @click="onActivateClick"
+      @keydown="onActivateKeydown"
+    >
+      <BaseGridCellEditor
+        v-if="editSession && isInlineEditing"
+        :draft="editSession.draft"
+        :input-mode="registration.inputMode"
+        :align="registration.align"
+        :error-message="editErrorMessage"
+        :conflict="editSession.conflict"
+        :submitting="editSession.submitting"
+        :field-label="entry.column.label"
+        :multiline="
+          shouldUseMultilineEditor({
+            registration,
+            columnMultiline: entry.column.multiline,
+            rowHeight: 56,
+            draft: editSession.draft,
+          })
+        "
+        :row-height="56"
+        :max-editor-height="200"
+        :translate="translate"
+        @update:draft="emit('update:draft', $event)"
+        @commit="emit('commit', $event)"
+        @cancel="emit('cancel')"
+        @resolve-conflict-use-mine="emit('resolveConflictUseMine')"
+        @resolve-conflict-use-latest="emit('resolveConflictUseLatest')"
+        @blur-outside="emit('blurOutside', $event)"
+      />
+      <BaseGridCellDisplay
+        v-else-if="isRichDisplay"
+        :column="entry.column"
+        :registration="registration"
+        :value="rawValue"
+        :presentation-text="presentationText"
+        :readonly="Boolean(entry.column.readonly)"
+        :resolve-asset-url="table.resolveAssetUrl"
+        :open-external-url="table.openExternalUrl"
+        :translate="translate"
+      />
+      <span
+        v-else-if="formattedPlain"
+        class="base-record-detail__field-plain"
+        :class="{ 'base-record-detail__field-plain--numeric': registration.numeric }"
+      >
+        {{ formattedPlain }}
+      </span>
+      <span v-else class="base-record-detail__field-empty">
+        {{ formatRecordDetailMessage(translate, 'base.detail.emptyFieldValue') }}
+      </span>
+    </div>
+  </div>
+</template>

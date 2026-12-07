@@ -16,17 +16,29 @@ describe('BaseGridViewToolbar', () => {
       label: '状态',
       type: 'status',
       width: 120,
-      options: [{ id: 'st_doing', name: '进行中', category: 'doing', color: 'blue' }],
+      options: [
+        { id: 'st_todo', name: '待办', category: 'todo', color: 'gray' },
+        { id: 'st_doing', name: '进行中', category: 'doing', color: 'blue' },
+      ],
     },
-    { id: 'c_multi', label: '标签', type: 'multi_select', width: 140 },
+    {
+      id: 'c_multi',
+      label: '标签',
+      type: 'multi_select',
+      width: 140,
+      options: [{ id: 'tg_a', name: '重点', color: 'orange' }],
+    },
     { id: 'c_rel', label: '关联', type: 'relation', width: 160 },
     { id: 'c_img', label: '图片', type: 'image', width: 120 },
     { id: 'c_actor', label: '交给谁', type: 'assignee', width: 120 },
     { id: 'c_sched', label: '周期', type: 'recurrence', width: 140 },
   ];
 
-  it('emits nested 1-level filter updates, caps sorts at 3, excludes un-groupable structured columns, and dispatches find events', async () => {
-    const filterRef = ref<BaseFilter>({ kind: 'all', terms: [] });
+  it('uses FilterMenu & FilterConditionChip for filtering/grouping, caps sorts at 3, and dispatches find events', async () => {
+    const filterRef = ref<BaseFilter>({
+      kind: 'all',
+      terms: [{ kind: 'contains', fieldId: 'c_text', value: '关键帧' }],
+    });
     const sortsRef = ref<readonly BaseSort[]>([]);
     const groupRef = ref<BaseView['group']>(null);
     const findOpenRef = ref(false);
@@ -82,26 +94,41 @@ describe('BaseGridViewToolbar', () => {
       app.mount(host);
       await nextTick();
 
-      // 1. 筛选：添加根条件 + 添加一层嵌套条件组（嵌套组内不能再添组）。
-      host.querySelector<HTMLButtonElement>('[data-toolbar-trigger="filter"]')?.click();
+      // 1. 离散列直接挂 @linnya/renderer-ui 的 FilterMenu；非菜单条件通过 FilterConditionChip 呈现且可清除。
+      expect(host.querySelector('[data-toolbar-filter-field="c_status"]')).not.toBeNull();
+      expect(host.querySelector('[data-toolbar-filter-field="c_chk"]')).not.toBeNull();
+      expect(host.querySelector('[data-toolbar-filter-field="c_multi"]')).not.toBeNull();
+      const chip = host.querySelector<HTMLElement>('[data-toolbar-condition-chip="true"]');
+      expect(chip?.textContent).toContain('关键帧');
+
+      // 打开状态列的 FilterMenu 并选中“进行中”，生成 equals 条件且不丢已有文本条件。
+      const statusTrigger = host.querySelector<HTMLButtonElement>(
+        '[data-toolbar-filter-field="c_status"] .linnya-ui-filter-menu__trigger'
+      );
+      statusTrigger?.click();
       await nextTick();
-      document.querySelector<HTMLButtonElement>('[data-filter-add-condition="true"]')?.click();
+      const doingOption = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+        el => el.textContent?.includes('进行中')
+      );
+      expect(doingOption).not.toBeUndefined();
+      doingOption?.click();
       await nextTick();
-      document.querySelector<HTMLButtonElement>('[data-filter-add-group="true"]')?.click();
-      await nextTick();
-      expect(filterRef.value.terms).toHaveLength(2);
-      expect('terms' in filterRef.value.terms[1]).toBe(true);
-      expect(document.querySelectorAll('[data-filter-nested-group="true"]')).toHaveLength(1);
+      expect(filterRef.value.terms).toEqual([
+        { kind: 'contains', fieldId: 'c_text', value: '关键帧' },
+        { kind: 'equals', fieldId: 'c_status', value: 'st_doing' },
+      ]);
       expect(
-        document.querySelector('[data-filter-nested-group="true"] [data-filter-add-group="true"]')
-      ).toBeNull();
-      // 确认所有 CustomSelect 触发器都正确渲染选项文本（使用 option.text）。
-      const filterSelectTexts = Array.from(
-        document.querySelectorAll('[data-toolbar-popover="filter"] .selected-value')
-      ).map(el => el.textContent?.trim());
-      expect(filterSelectTexts.every(text => Boolean(text && text.length > 0))).toBe(true);
-      expect(filterSelectTexts).toContain('标题');
-      expect(filterSelectTexts).toContain('包含');
+        host.querySelector('[data-toolbar-filter-field="c_status"] .linnya-ui-filter-menu__text')
+          ?.textContent
+      ).toContain('状态：进行中');
+
+      // 点 FilterConditionChip 清除按钮移除外部条件，状态筛选保留。
+      chip?.querySelector<HTMLButtonElement>('.linnya-ui-filter-menu__clear')?.click();
+      await nextTick();
+      expect(filterRef.value.terms).toEqual([
+        { kind: 'equals', fieldId: 'c_status', value: 'st_doing' },
+      ]);
+      expect(host.querySelector('[data-toolbar-condition-chip="true"]')).toBeNull();
 
       // 2. 排序：连续添加 3 个后按钮禁用，且不把 multi_select / 结构化列纳入排序。
       host.querySelector<HTMLButtonElement>('[data-toolbar-trigger="sort"]')?.click();
@@ -121,20 +148,26 @@ describe('BaseGridViewToolbar', () => {
       expect(sortSelectTexts).toContain('标题');
       expect(sortSelectTexts).toContain('升序');
 
-      // 3. 分组：4 种结构化列绝不出现在分组列表里，multi_select 与 status 正常出现。
-      host.querySelector<HTMLButtonElement>('[data-toolbar-trigger="group"]')?.click();
-      await nextTick();
-      const groupOptionIds = Array.from(document.querySelectorAll('[data-group-option]')).map(el =>
-        el.getAttribute('data-group-option')
+      // 3. 分组 FilterMenu：4 种结构化列绝不出现在选项里，status / multi_select 可选。
+      const groupTrigger = host.querySelector<HTMLButtonElement>(
+        '[data-toolbar-group-menu="true"] .linnya-ui-filter-menu__trigger'
       );
-      expect(groupOptionIds).toContain('c_status');
-      expect(groupOptionIds).toContain('c_multi');
-      expect(groupOptionIds).not.toContain('c_rel');
-      expect(groupOptionIds).not.toContain('c_img');
-      expect(groupOptionIds).not.toContain('c_actor');
-      expect(groupOptionIds).not.toContain('c_sched');
+      groupTrigger?.click();
+      await nextTick();
+      const groupOptionTexts = Array.from(
+        document.querySelectorAll<HTMLElement>('.linnya-ui-filter-menu__options [role="menuitem"]')
+      ).map(el => el.textContent?.trim() ?? '');
+      expect(groupOptionTexts.some(t => t.includes('状态'))).toBe(true);
+      expect(groupOptionTexts.some(t => t.includes('标签'))).toBe(true);
+      expect(groupOptionTexts.some(t => t.includes('关联'))).toBe(false);
+      expect(groupOptionTexts.some(t => t.includes('图片'))).toBe(false);
+      expect(groupOptionTexts.some(t => t.includes('交给谁'))).toBe(false);
+      expect(groupOptionTexts.some(t => t.includes('周期'))).toBe(false);
 
-      document.querySelector<HTMLElement>('[data-group-option="c_status"]')?.click();
+      const statusGroupItem = Array.from(
+        document.querySelectorAll<HTMLElement>('.linnya-ui-filter-menu__options [role="menuitem"]')
+      ).find(el => el.textContent?.trim() === '状态');
+      statusGroupItem?.click();
       await nextTick();
       expect(groupRef.value).toEqual({ columnId: 'c_status' });
 

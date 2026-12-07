@@ -3,19 +3,13 @@ import type { BaseFilter, BaseSort, BaseView, BaseViewOrder } from '@plugin/base
 import {
   CommandBar,
   CustomTextInput,
+  FilterConditionChip,
+  FilterMenu,
   IconButton,
-  TagChip,
   ToolbarButton,
   ToolbarGroup,
 } from '@linnya/renderer-ui';
-import {
-  AppsIcon,
-  ArrangeIcon,
-  ChevronIcon,
-  CloseIcon,
-  FilterIcon,
-  SearchIcon,
-} from '@linnya/renderer-ui/icons';
+import { ArrangeIcon, ChevronIcon, CloseIcon, SearchIcon } from '@linnya/renderer-ui/icons';
 import { computed, nextTick, ref } from 'vue';
 import {
   defaultGridMessageTranslate,
@@ -25,14 +19,15 @@ import {
 } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import {
-  countFilterConditions,
-  formatConditionSummary,
-  isConditionGroup,
-  normalizeFilterToBaseFilter,
-} from '../functions/gridViewQuery';
+  TOOLBAR_FILTER_ALL_VALUE,
+  applyToolbarFilterMenuSelection,
+  buildToolbarFilterView,
+  buildToolbarGroupMenu,
+  type GridToolbarFilterMenuModel,
+} from '../functions/gridToolbarFilters';
+import { normalizeFilterToBaseFilter } from '../functions/gridViewQuery';
 import type { GridFindToolbarState } from '../orchestration/useGridFind';
-import BaseGridFilterPopover from './BaseGridFilterPopover.vue';
-import BaseGridSortGroupPopover from './BaseGridSortGroupPopover.vue';
+import BaseGridSortPopover from './BaseGridSortPopover.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -76,40 +71,18 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
   return formatGridMessage(props.translate, key, params);
 }
 
-type OpenPopoverKind = 'filter' | 'sort' | 'group' | null;
-const openPopover = ref<OpenPopoverKind>(null);
-const anchorEl = ref<HTMLElement | null>(null);
+const sortPopoverOpen = ref(false);
+const sortAnchorEl = ref<HTMLElement | null>(null);
 const findInputRef = ref<{ focus: () => void } | null>(null);
 
 const normalizedFilter = computed(() => normalizeFilterToBaseFilter(props.filter));
-const filterCount = computed(() => countFilterConditions(normalizedFilter.value));
-const sortCount = computed(() => props.sorts.length);
-
-const activeGroupColumn = computed(() =>
-  props.group ? props.columns.find(c => c.id === props.group?.columnId) ?? null : null
+const filterView = computed(() =>
+  buildToolbarFilterView(props.columns, normalizedFilter.value, props.translate)
 );
-
-const conditionChips = computed(() => {
-  const colById = new Map(props.columns.map(c => [c.id, c]));
-  const items: { readonly key: string; readonly label: string; readonly termIndex: number }[] = [];
-  normalizedFilter.value.terms.forEach((term, termIndex) => {
-    if (isConditionGroup(term)) {
-      const inner = term.terms
-        .map(child => formatConditionSummary(child, colById.get(child.fieldId), props.translate))
-        .join(term.kind === 'any' ? ' / ' : ' & ');
-      if (inner) {
-        items.push({ key: `g:${termIndex}`, label: `(${inner})`, termIndex });
-      }
-    } else {
-      items.push({
-        key: `c:${termIndex}`,
-        label: formatConditionSummary(term, colById.get(term.fieldId), props.translate),
-        termIndex,
-      });
-    }
-  });
-  return items;
-});
+const groupMenu = computed(() =>
+  buildToolbarGroupMenu(props.columns, props.group, props.translate)
+);
+const sortCount = computed(() => props.sorts.length);
 
 const findCounterText = computed(() => {
   if (!props.findState.query.trim()) return '';
@@ -122,21 +95,20 @@ const findCounterText = computed(() => {
   );
 });
 
-function togglePopover(kind: Exclude<OpenPopoverKind, null>, event: MouseEvent): void {
-  if (openPopover.value === kind) {
-    openPopover.value = null;
-    anchorEl.value = null;
-    return;
-  }
-  const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-  if (!target) return;
-  anchorEl.value = target;
-  openPopover.value = kind;
+function onFilterMenuSelect(menu: GridToolbarFilterMenuModel, value: string): void {
+  emit(
+    'update:filter',
+    applyToolbarFilterMenuSelection(
+      normalizedFilter.value,
+      menu.column,
+      value,
+      menu.boundTermIndex
+    )
+  );
 }
 
-function closePopover(): void {
-  openPopover.value = null;
-  anchorEl.value = null;
+function onFilterMenuClear(menu: GridToolbarFilterMenuModel): void {
+  onFilterMenuSelect(menu, TOOLBAR_FILTER_ALL_VALUE);
 }
 
 function removeFilterChip(termIndex: number): void {
@@ -144,12 +116,37 @@ function removeFilterChip(termIndex: number): void {
   emit('update:filter', { ...normalizedFilter.value, terms });
 }
 
+function onGroupSelect(columnId: string): void {
+  emit('update:group', columnId === TOOLBAR_FILTER_ALL_VALUE ? null : { columnId });
+}
+
+function onGroupClear(): void {
+  emit('update:group', null);
+}
+
+function toggleSortPopover(event: MouseEvent): void {
+  if (sortPopoverOpen.value) {
+    sortPopoverOpen.value = false;
+    sortAnchorEl.value = null;
+    return;
+  }
+  const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  if (!target) return;
+  sortAnchorEl.value = target;
+  sortPopoverOpen.value = true;
+}
+
+function closeSortPopover(): void {
+  sortPopoverOpen.value = false;
+  sortAnchorEl.value = null;
+}
+
 function toggleFindBar(): void {
   if (props.findState.open) {
     emit('find:close');
     return;
   }
-  openPopover.value = null;
+  closeSortPopover();
   emit('find:open');
   void nextTick(() => {
     findInputRef.value?.focus();
@@ -174,25 +171,37 @@ function onFindKeydown(event: KeyboardEvent): void {
 <template>
   <div class="base-grid-toolbar" data-base-grid-toolbar="true">
     <CommandBar :aria-label="tGrid('base.grid.toolbar.aria')" class="base-grid-toolbar__bar">
-      <ToolbarGroup>
-        <ToolbarButton
-          :active="openPopover === 'filter' || filterCount > 0"
-          :label="tGrid('base.grid.toolbar.filter')"
-          data-toolbar-trigger="filter"
-          @click="togglePopover('filter', $event)"
-        >
-          <FilterIcon class="base-grid-toolbar__btn-icon" />
-          <span class="base-grid-toolbar__btn-text">{{ tGrid('base.grid.toolbar.filter') }}</span>
-          <span v-if="filterCount > 0" class="base-grid-toolbar__badge" data-toolbar-badge="filter">
-            {{ filterCount }}
-          </span>
-        </ToolbarButton>
+      <ToolbarGroup class="base-grid-toolbar__filters">
+        <FilterMenu
+          v-for="menu in filterView.menus"
+          :key="menu.column.id"
+          :label="menu.label"
+          :value-text="menu.valueText"
+          :active-text="menu.activeText"
+          :clear-label="tGrid('base.grid.filter.clearAria')"
+          :model-value="menu.modelValue"
+          :options="menu.options"
+          :data-toolbar-filter-field="menu.column.id"
+          @update:model-value="onFilterMenuSelect(menu, $event)"
+          @clear="onFilterMenuClear(menu)"
+        />
 
+        <FilterConditionChip
+          v-for="chip in filterView.chips"
+          :key="chip.key"
+          :text="chip.text"
+          :clear-label="tGrid('base.grid.filter.clearAria')"
+          data-toolbar-condition-chip="true"
+          @clear="removeFilterChip(chip.termIndex)"
+        />
+      </ToolbarGroup>
+
+      <ToolbarGroup class="base-grid-toolbar__view-controls">
         <ToolbarButton
-          :active="openPopover === 'sort' || sortCount > 0"
+          :active="sortPopoverOpen || sortCount > 0"
           :label="tGrid('base.grid.toolbar.sort')"
           data-toolbar-trigger="sort"
-          @click="togglePopover('sort', $event)"
+          @click="toggleSortPopover"
         >
           <ArrangeIcon class="base-grid-toolbar__btn-icon" />
           <span class="base-grid-toolbar__btn-text">{{ tGrid('base.grid.toolbar.sort') }}</span>
@@ -201,25 +210,27 @@ function onFindKeydown(event: KeyboardEvent): void {
           </span>
         </ToolbarButton>
 
-        <ToolbarButton
-          :active="openPopover === 'group' || Boolean(activeGroupColumn)"
-          :label="tGrid('base.grid.toolbar.group')"
-          data-toolbar-trigger="group"
-          @click="togglePopover('group', $event)"
-        >
-          <AppsIcon class="base-grid-toolbar__btn-icon" />
-          <span class="base-grid-toolbar__btn-text">
-            {{
-              activeGroupColumn
-                ? `${tGrid('base.grid.toolbar.group')}: ${activeGroupColumn.label}`
-                : tGrid('base.grid.toolbar.group')
-            }}
-          </span>
-        </ToolbarButton>
+        <FilterMenu
+          :label="groupMenu.label"
+          :value-text="groupMenu.valueText"
+          :active-text="groupMenu.activeText"
+          :clear-label="tGrid('base.grid.group.clearAria')"
+          :model-value="groupMenu.modelValue"
+          :options="groupMenu.options"
+          menu-width="200px"
+          data-toolbar-group-menu="true"
+          @update:model-value="onGroupSelect"
+          @clear="onGroupClear"
+        />
       </ToolbarGroup>
 
       <ToolbarGroup class="base-grid-toolbar__right">
-        <div v-if="findState.open" class="base-grid-toolbar__find" data-toolbar-find-bar="true" @keydown="onFindKeydown">
+        <div
+          v-if="findState.open"
+          class="base-grid-toolbar__find"
+          data-toolbar-find-bar="true"
+          @keydown="onFindKeydown"
+        >
           <CustomTextInput
             ref="findInputRef"
             class="base-grid-toolbar__find-input"
@@ -284,37 +295,14 @@ function onFindKeydown(event: KeyboardEvent): void {
       </ToolbarGroup>
     </CommandBar>
 
-    <div v-if="conditionChips.length > 0" class="base-grid-toolbar__chips" data-toolbar-filter-chips="true">
-      <TagChip
-        v-for="chip in conditionChips"
-        :key="chip.key"
-        :label="chip.label"
-        removable
-        @remove="removeFilterChip(chip.termIndex)"
-      />
-    </div>
-
-    <BaseGridFilterPopover
-      v-if="openPopover === 'filter' && anchorEl"
-      :anchor-el="anchorEl"
-      :filter="normalizedFilter"
-      :columns="columns"
-      :translate="translate"
-      @update:filter="emit('update:filter', $event)"
-      @close="closePopover"
-    />
-
-    <BaseGridSortGroupPopover
-      v-if="(openPopover === 'sort' || openPopover === 'group') && anchorEl"
-      :mode="openPopover"
-      :anchor-el="anchorEl"
+    <BaseGridSortPopover
+      v-if="sortPopoverOpen && sortAnchorEl"
+      :anchor-el="sortAnchorEl"
       :columns="columns"
       :sorts="sorts"
-      :group="group"
       :translate="translate"
       @update:order="emit('update:order', $event)"
-      @update:group="emit('update:group', $event)"
-      @close="closePopover"
+      @close="closeSortPopover"
     />
   </div>
 </template>

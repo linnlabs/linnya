@@ -91,6 +91,7 @@ describe('useGridEditController version conflict resolution', () => {
       latestDisplay: '对方已提交的版本',
       latestVersion: 2,
       rowMissing: false,
+      message: '行版本已变化，请重新读取。',
     });
 
     // 用户选“用我的”：按版本 2 重提成功并推进到版本 3

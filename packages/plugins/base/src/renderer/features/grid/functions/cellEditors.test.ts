@@ -249,6 +249,22 @@ describe('cellEditors', () => {
       rowMissing: false,
     });
 
+    // 携带后端版本冲突原文时，冲突面板必须保留该消息供用户与宿主诊断查看。
+    const conflictReceipt = applyEditWriteReceipt(edited, {
+      ok: false,
+      code: 'version_conflict',
+      message: '行版本已变为 4。',
+    });
+    expect(conflictReceipt.done).toBe(false);
+    if (!conflictReceipt.done) {
+      const withMessage = attachEditConflict(
+        conflictReceipt.session,
+        { latestValue: '对方最新标题', latestVersion: 4 },
+        DEFAULT_GRID_CELL_EDITOR_REGISTRY
+      );
+      expect(withMessage.conflict?.message).toBe('行版本已变为 4。');
+    }
+
     // 选择“用我的”：基准版本推进到 4，保留用户草稿以便重提
     const useMine = prepareConflictUseMine(withConflict);
     expect(useMine?.expectedVersion).toBe(4);

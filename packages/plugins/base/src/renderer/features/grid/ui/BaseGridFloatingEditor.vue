@@ -234,6 +234,13 @@ watch(
               : tGrid('base.grid.conflict.titleUpdated')
           }}
         </div>
+        <div
+          v-if="session.conflict.message"
+          class="base-grid__conflict-message"
+          data-conflict-message="true"
+        >
+          {{ session.conflict.message }}
+        </div>
         <div v-if="!session.conflict.rowMissing" class="base-grid__conflict-row">
           <span class="base-grid__conflict-label">{{ tGrid('base.grid.conflict.latestLabel') }}</span>
           <span class="base-grid__conflict-value" data-conflict-latest="true">
