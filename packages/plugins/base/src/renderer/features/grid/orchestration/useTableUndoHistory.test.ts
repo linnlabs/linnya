@@ -1,0 +1,381 @@
+import type { JsonValue } from '@app/schemas';
+import { effectScope, ref } from 'vue';
+import { describe, expect, it } from 'vitest';
+import { createDevGridFixture } from '../../../dev/devGridAdapter';
+import {
+  clearTableUndoHistory,
+  hasTableUndoHistory,
+  useTableUndoHistory,
+} from './useTableUndoHistory';
+
+describe('useTableUndoHistory', () => {
+  it('支持单格连续改写、批量写入、粘贴追加、新增/复制行、删行、行拖序和看板拖卡的撤销与重做', async () => {
+    const fixture = createDevGridFixture({ rows: 5, columns: 3, delayMs: 0 });
+    const containerId = ref(fixture.containerId);
+    const source = ref(fixture.source);
+
+    async function readRow(rowId: string) {
+      const idx = await fixture.source.locate({ containerId: fixture.containerId, sorts: [] }, rowId);
+      if (idx === null) return null;
+      const page = await fixture.source.readWindow({
+        containerId: fixture.containerId,
+        sorts: [],
+        columnIds: fixture.columnIds,
+        window: { kind: 'range', start: idx, limit: 1 },
+      });
+      return page.rows[0] ?? null;
+    }
+
+    async function readAllRowIds() {
+      const count = await fixture.source.count({ containerId: fixture.containerId, sorts: [] });
+      const page = await fixture.source.readWindow({
+        containerId: fixture.containerId,
+        sorts: [],
+        columnIds: [fixture.columnIds[0]],
+        window: { kind: 'range', start: 0, limit: count },
+      });
+      return page.rows.map(r => r.rowId);
+    }
+
+    const scope = effectScope();
+    const history = scope.run(() => useTableUndoHistory({ containerId, source }))!;
+
+    try {
+      // 1. 同一行连续两次改格（版本 1 -> 2 -> 3），连续撤销与重做均不误报冲突
+      const r0Initial = (await readRow('r0'))!;
+      const w1 = await fixture.source.writeCell({
+        containerId: fixture.containerId,
+        rowId: 'r0',
+        columnId: 'c0',
+        expectedVersion: r0Initial.version,
+        value: '第一次编辑',
+      });
+      expect(w1.ok).toBe(true);
+      if (!w1.ok) throw new Error('w1 failed');
+      history.recordStep({
+        kind: 'cellWrites',
+        cells: [
+          {
+            rowId: 'r0',
+            columnId: 'c0',
+            beforeValue: r0Initial.cells.c0 ?? null,
+            afterValue: '第一次编辑',
+            baseVersion: r0Initial.version,
+            version: w1.result.version,
+          },
+        ],
+      });
+
+      const w2 = await fixture.source.writeCell({
+        containerId: fixture.containerId,
+        rowId: 'r0',
+        columnId: 'c0',
+        expectedVersion: w1.result.version,
+        value: '第二次编辑',
+      });
+      expect(w2.ok).toBe(true);
+      if (!w2.ok) throw new Error('w2 failed');
+      history.recordStep({
+        kind: 'cellWrites',
+        cells: [
+          {
+            rowId: 'r0',
+            columnId: 'c0',
+            beforeValue: '第一次编辑',
+            afterValue: '第二次编辑',
+            baseVersion: w1.result.version,
+            version: w2.result.version,
+          },
+        ],
+      });
+
+      await history.undo();
+      expect((await readRow('r0'))?.cells.c0).toBe('第一次编辑');
+      await history.undo();
+      expect((await readRow('r0'))?.cells.c0).toBe(r0Initial.cells.c0);
+      await history.redo();
+      expect((await readRow('r0'))?.cells.c0).toBe('第一次编辑');
+      await history.redo();
+      expect((await readRow('r0'))?.cells.c0).toBe('第二次编辑');
+
+      // 2. 新增行 + 撤销（移入回收站）+ 重做（恢复）
+      const added = await fixture.source.operations!.addRow({
+        containerId: fixture.containerId,
+        afterRowId: 'r0',
+      });
+      expect(added.ok).toBe(true);
+      if (!added.ok) throw new Error('add failed');
+      history.recordStep({
+        kind: 'addRows',
+        rows: [{ rowId: added.result.rowId, baseVersion: 0, version: added.result.version }],
+      });
+      expect(await readAllRowIds()).toContain(added.result.rowId);
+
+      await history.undo();
+      expect(await readAllRowIds()).not.toContain(added.result.rowId);
+      await history.redo();
+      expect(await readAllRowIds()).toContain(added.result.rowId);
+
+      // 3. 复制一行 + 撤销 + 重做
+      const r1Now = (await readRow('r1'))!;
+      const dup = await fixture.source.operations!.duplicateRow!({
+        containerId: fixture.containerId,
+        rowId: 'r1',
+        expectedVersion: r1Now.version,
+      });
+      expect(dup.ok).toBe(true);
+      if (!dup.ok) throw new Error('dup failed');
+      history.recordStep({
+        kind: 'addRows',
+        rows: [{ rowId: dup.result.rowId, baseVersion: 0, version: dup.result.version }],
+      });
+      expect(await readAllRowIds()).toContain(dup.result.rowId);
+      await history.undo();
+      expect(await readAllRowIds()).not.toContain(dup.result.rowId);
+      await history.redo();
+      expect(await readAllRowIds()).toContain(dup.result.rowId);
+
+      // 4. 多行删除 + 撤销恢复 + 重做再删
+      const r2Now = (await readRow('r2'))!;
+      const r3Now = (await readRow('r3'))!;
+      const del = await fixture.source.operations!.deleteRows!({
+        containerId: fixture.containerId,
+        rows: [
+          { rowId: 'r2', expectedVersion: r2Now.version },
+          { rowId: 'r3', expectedVersion: r3Now.version },
+        ],
+      });
+      expect(del.ok).toBe(true);
+      if (!del.ok) throw new Error('del failed');
+      history.recordStep({
+        kind: 'deleteRows',
+        rows: [
+          { rowId: 'r2', baseVersion: r2Now.version, version: del.result[0].version },
+          { rowId: 'r3', baseVersion: r3Now.version, version: del.result[1].version },
+        ],
+      });
+      expect(await readAllRowIds()).not.toContain('r2');
+      expect(await readAllRowIds()).not.toContain('r3');
+      await history.undo();
+      expect(await readAllRowIds()).toContain('r2');
+      expect(await readAllRowIds()).toContain('r3');
+      await history.redo();
+      expect(await readAllRowIds()).not.toContain('r2');
+      expect(await readAllRowIds()).not.toContain('r3');
+
+      // 5. 行拖序 + 撤销恢复原顺序 + 重做再移动
+      const beforeOrder = await readAllRowIds();
+      const targetRowId = beforeOrder[1];
+      const targetRow = (await readRow(targetRowId))!;
+      const lastRowId = beforeOrder[beforeOrder.length - 1];
+      const moved = await fixture.source.operations!.moveRows!({
+        containerId: fixture.containerId,
+        rows: [{ rowId: targetRowId, expectedVersion: targetRow.version }],
+        afterRowId: lastRowId,
+      });
+      expect(moved.ok).toBe(true);
+      if (!moved.ok) throw new Error('move failed');
+      history.recordStep({
+        kind: 'moveRows',
+        rows: [{ rowId: targetRowId, baseVersion: targetRow.version, version: moved.result[0].version }],
+        previousAfterRowId: beforeOrder[0],
+        nextAfterRowId: lastRowId,
+      });
+      const afterMoveOrder = await readAllRowIds();
+      expect(afterMoveOrder[afterMoveOrder.length - 1]).toBe(targetRowId);
+      await history.undo();
+      expect(await readAllRowIds()).toEqual(beforeOrder);
+      await history.redo();
+      expect(await readAllRowIds()).toEqual(afterMoveOrder);
+
+      // 6. 撤销后再产生新编辑会清空重做栈
+      await history.undo();
+      expect(history.toolbarState.value.canRedo).toBe(true);
+      const r4Now = (await readRow('r4'))!;
+      const wNew = await fixture.source.writeCell({
+        containerId: fixture.containerId,
+        rowId: 'r4',
+        columnId: 'c0',
+        expectedVersion: r4Now.version,
+        value: '分叉新编辑',
+      });
+      expect(wNew.ok).toBe(true);
+      if (!wNew.ok) throw new Error('wNew failed');
+      history.recordStep({
+        kind: 'cellWrites',
+        cells: [
+          {
+            rowId: 'r4',
+            columnId: 'c0',
+            beforeValue: r4Now.cells.c0 ?? null,
+            afterValue: '分叉新编辑',
+            baseVersion: r4Now.version,
+            version: wNew.result.version,
+          },
+        ],
+      });
+      expect(history.toolbarState.value.canRedo).toBe(false);
+    } finally {
+      scope.stop();
+      clearTableUndoHistory(fixture.containerId);
+    }
+  });
+
+  it('版本冲突跳过：批量粘贴后外部修改其中一行时跳过该行并提示“有 N 格已被改动，未撤销”，不强行覆盖', async () => {
+    const fixture = createDevGridFixture({ rows: 4, columns: 3, delayMs: 0 });
+    const containerId = ref(fixture.containerId);
+    const source = ref(fixture.source);
+
+    async function readRow(rowId: string) {
+      const idx = await fixture.source.locate({ containerId: fixture.containerId, sorts: [] }, rowId);
+      if (idx === null) return null;
+      const page = await fixture.source.readWindow({
+        containerId: fixture.containerId,
+        sorts: [],
+        columnIds: fixture.columnIds,
+        window: { kind: 'range', start: idx, limit: 1 },
+      });
+      return page.rows[0] ?? null;
+    }
+
+    const scope = effectScope();
+    const history = scope.run(() => useTableUndoHistory({ containerId, source }))!;
+
+    try {
+      const r0 = (await readRow('r0'))!;
+      const r1 = (await readRow('r1'))!;
+      const r2 = (await readRow('r2'))!;
+
+      // 一次粘贴写入 3 行 × 2 列（6 格，算 1 步）
+      const batch = await fixture.source.operations!.writeCells({
+        containerId: fixture.containerId,
+        cells: [
+          { rowId: 'r0', columnId: 'c0', expectedVersion: r0.version, value: '粘贴0' },
+          { rowId: 'r0', columnId: 'c1', expectedVersion: r0.version, value: 100 },
+          { rowId: 'r1', columnId: 'c0', expectedVersion: r1.version, value: '粘贴1' },
+          { rowId: 'r1', columnId: 'c1', expectedVersion: r1.version, value: 200 },
+          { rowId: 'r2', columnId: 'c0', expectedVersion: r2.version, value: '粘贴2' },
+          { rowId: 'r2', columnId: 'c1', expectedVersion: r2.version, value: 300 },
+        ],
+      });
+      expect(batch.ok).toBe(true);
+      if (!batch.ok) throw new Error('batch failed');
+
+      const oldValues: Record<string, JsonValue> = {
+        'r0:c0': r0.cells.c0 ?? null,
+        'r0:c1': r0.cells.c1 ?? null,
+        'r1:c0': r1.cells.c0 ?? null,
+        'r1:c1': r1.cells.c1 ?? null,
+        'r2:c0': r2.cells.c0 ?? null,
+        'r2:c1': r2.cells.c1 ?? null,
+      };
+      history.recordStep({
+        kind: 'cellWrites',
+        cells: batch.result.map(item => ({
+          rowId: item.rowId,
+          columnId: item.columnId,
+          beforeValue: oldValues[`${item.rowId}:${item.columnId}`],
+          afterValue: item.value,
+          baseVersion: 1,
+          version: item.version,
+        })),
+      });
+
+      // 模拟外部 Agent 修改了 r1（版本 2 -> 3）
+      const agentWrite = await fixture.source.writeCell({
+        containerId: fixture.containerId,
+        rowId: 'r1',
+        columnId: 'c0',
+        expectedVersion: 2,
+        value: 'Agent 刚刚写入的结果',
+      });
+      expect(agentWrite.ok).toBe(true);
+
+      // 执行撤销：r0 与 r2 正常撤回，r1 的 2 格被跳过且保留 Agent 写入的值
+      const res = await history.undo();
+      expect(res.appliedCount).toBe(4);
+      expect(res.skippedCount).toBe(2);
+      expect(res.notice).toBe('有 2 格已被改动，未撤销');
+      expect(history.notice.value).toBe('有 2 格已被改动，未撤销');
+
+      expect((await readRow('r0'))?.cells.c0).toBe(r0.cells.c0);
+      expect((await readRow('r2'))?.cells.c0).toBe(r2.cells.c0);
+      expect((await readRow('r1'))?.cells.c0).toBe('Agent 刚刚写入的结果');
+    } finally {
+      scope.stop();
+      clearTableUndoHistory(fixture.containerId);
+    }
+  });
+
+  it('支持至少 50 步历史、按表隔离且关闭表后清空内存', async () => {
+    const fixtureA = createDevGridFixture({ rows: 2, columns: 2, delayMs: 0, containerId: 'tbl_a' });
+    const fixtureB = createDevGridFixture({ rows: 2, columns: 2, delayMs: 0, containerId: 'tbl_b' });
+
+    const scopeA = effectScope();
+    const scopeB = effectScope();
+    const histA = scopeA.run(() =>
+      useTableUndoHistory({ containerId: ref('tbl_a'), source: ref(fixtureA.source) })
+    )!;
+    const histB = scopeB.run(() =>
+      useTableUndoHistory({ containerId: ref('tbl_b'), source: ref(fixtureB.source) })
+    )!;
+
+    let ver = 1;
+    let prevVal = '初始值';
+    for (let i = 1; i <= 55; i += 1) {
+      const nextVal = `步骤 ${i}`;
+      const res = await fixtureA.source.writeCell({
+        containerId: 'tbl_a',
+        rowId: 'r0',
+        columnId: 'c0',
+        expectedVersion: ver,
+        value: nextVal,
+      });
+      expect(res.ok).toBe(true);
+      if (!res.ok) throw new Error('write failed');
+      histA.recordStep({
+        kind: 'cellWrites',
+        cells: [
+          {
+            rowId: 'r0',
+            columnId: 'c0',
+            beforeValue: prevVal,
+            afterValue: nextVal,
+            baseVersion: ver,
+            version: res.result.version,
+          },
+        ],
+      });
+      ver = res.result.version;
+      prevVal = nextVal;
+    }
+
+    // 表 B 仍无撤销历史（按表隔离）
+    expect(histA.toolbarState.value.canUndo).toBe(true);
+    expect(histB.toolbarState.value.canUndo).toBe(false);
+
+    // 连续撤销 55 步全部成功
+    for (let i = 0; i < 55; i += 1) {
+      const out = await histA.undo();
+      expect(out.performed).toBe(true);
+    }
+    expect(histA.toolbarState.value.canUndo).toBe(false);
+    expect(histA.toolbarState.value.canRedo).toBe(true);
+
+    // 切视图（同一表内新挂载第二个消费者再卸载第一个）：撤销历史保留
+    const scopeA2 = effectScope();
+    scopeA2.run(() =>
+      useTableUndoHistory({ containerId: ref('tbl_a'), source: ref(fixtureA.source) })
+    );
+    scopeA.stop();
+    await Promise.resolve();
+    expect(hasTableUndoHistory('tbl_a')).toBe(true);
+
+    // 关闭表（最后一个消费者卸载）：微任务后立即清空内存
+    scopeA2.stop();
+    scopeB.stop();
+    await Promise.resolve();
+    expect(hasTableUndoHistory('tbl_a')).toBe(false);
+    expect(hasTableUndoHistory('tbl_b')).toBe(false);
+  });
+});

@@ -464,6 +464,30 @@ export type {
   GridFindOptions,
   GridFindToolbarState,
 } from './orchestration/useGridFind';
+export {
+  TABLE_UNDO_MAX_STEPS,
+  cloneUndoJsonValue,
+  createTableUndoStackState,
+  pushTableUndoStep,
+  syncRowVersionAcrossStacks,
+} from './functions/tableUndoStack';
+export type {
+  TableUndoCellEntry,
+  TableUndoRowVersion,
+  TableUndoStackState,
+  TableUndoStep,
+} from './functions/tableUndoStack';
+export {
+  clearTableUndoHistory,
+  hasTableUndoHistory,
+  recordTableUndoStep,
+  useTableUndoHistory,
+} from './orchestration/useTableUndoHistory';
+export type {
+  GridUndoToolbarState,
+  TableUndoRunResult,
+  UseTableUndoHistoryOptions,
+} from './orchestration/useTableUndoHistory';
 export type { GridPendingRowRestore } from './orchestration/useGridStructureOps';
 export { default as BaseGrid } from './ui/BaseGrid.vue';
 export { default as BaseGridCellDisplay } from './ui/BaseGridCellDisplay.vue';

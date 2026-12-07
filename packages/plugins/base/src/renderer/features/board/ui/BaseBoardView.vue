@@ -28,6 +28,7 @@ import {
   resolveVisibleCardFields,
   useGridFind,
   useGridTasks,
+  useTableUndoHistory,
   type BaseGridColumn,
   type BaseGridTableSource,
   type BaseGridTaskActionRequest,
@@ -95,6 +96,15 @@ function setLaneRef(keyId: string, instance: unknown): void {
   }
 }
 
+const undoHistory = useTableUndoHistory({
+  containerId: computed(() => props.table.containerId),
+  source: computed(() => props.table.source),
+  translate: computed(() => props.translate),
+  onAfterApply: () => {
+    void runtime.reloadBoard();
+  },
+});
+
 const runtime = useBoardRuntime({
   table: computed(() => props.table),
   columns: computed(() => props.columns),
@@ -102,6 +112,7 @@ const runtime = useBoardRuntime({
   cardColumnIds: computed(() => props.cardColumnIds),
   prefetchEnabled: computed(() => props.prefetchEnabled),
   translate: computed(() => props.translate),
+  onRecordUndoStep: step => undoHistory.recordStep(step),
 });
 
 const tasks = useGridTasks({
@@ -171,23 +182,41 @@ const boardFind = useGridFind({
   },
 });
 
+function isEditableBoardTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return Boolean(target.closest('input, textarea, [contenteditable="true"]'));
+}
+
 function onBoardRootKeydown(event: KeyboardEvent): void {
   if (event.defaultPrevented) return;
-  if (
-    (event.metaKey || event.ctrlKey) &&
-    !event.altKey &&
-    !event.shiftKey &&
-    event.key.toLowerCase() === 'f'
-  ) {
+  const mod = event.metaKey || event.ctrlKey;
+  if (!mod || event.altKey) return;
+  const lowerKey = event.key.toLowerCase();
+  if (!event.shiftKey && lowerKey === 'f') {
     event.preventDefault();
     boardFind.openFind();
+    return;
+  }
+  if (isEditableBoardTarget(event.target)) return;
+  if (lowerKey === 'z') {
+    event.preventDefault();
+    if (event.shiftKey) void undoHistory.redo();
+    else void undoHistory.undo();
+    return;
+  }
+  if (event.ctrlKey && !event.metaKey && !event.shiftKey && lowerKey === 'y') {
+    event.preventDefault();
+    void undoHistory.redo();
   }
 }
 
-const activeNoticeText = computed(() => tasks.taskNotice.value?.text ?? runtime.notice.value);
+const activeNoticeText = computed(
+  () => tasks.taskNotice.value?.text ?? undoHistory.notice.value ?? runtime.notice.value
+);
 
 function clearActiveNotice(): void {
   tasks.clearNotice();
+  undoHistory.clearNotice();
   runtime.clearNotice();
 }
 
@@ -221,6 +250,7 @@ const dragController = useBoardDrag({
     void runtime.moveCardToLane({
       row: state.row,
       sourceLaneKeyId: state.sourceLaneKeyId,
+      sourceIndex: state.sourceIndex,
       targetLaneKey: targetLane.key,
       targetLaneKeyId: targetLane.keyId,
       ...(state.dropCardIndex !== null
@@ -468,6 +498,9 @@ const exposedHandle: BaseBoardExposedHandle = {
   setFindQuery: boardFind.setQuery,
   nextFindMatch: boardFind.nextMatch,
   prevFindMatch: boardFind.prevMatch,
+  getUndoState: () => undoHistory.toolbarState.value,
+  undo: () => undoHistory.undo(),
+  redo: () => undoHistory.redo(),
 };
 
 defineExpose(exposedHandle);

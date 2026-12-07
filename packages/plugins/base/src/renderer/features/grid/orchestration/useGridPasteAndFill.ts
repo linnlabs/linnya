@@ -37,6 +37,11 @@ import {
 } from '../functions/gridPasteAndFill';
 import type { GridCellAddress, GridNormalizedBounds } from '../functions/gridSelection';
 import { countFilterConditions, normalizeFilterToBaseFilter } from '../functions/gridViewQuery';
+import {
+  cloneUndoJsonValue,
+  type TableUndoCellEntry,
+  type TableUndoRowVersion,
+} from '../functions/tableUndoStack';
 
 const PASTE_FETCH_CHUNK_ROWS = 200;
 
@@ -45,6 +50,7 @@ export interface GridPendingPasteAppend {
   readonly hasSortOrFilter: boolean;
   readonly targetBounds: GridRectBounds;
   readonly existingChanges: readonly GridBatchCellChange[];
+  readonly existingBeforeValues: ReadonlyMap<string, JsonValue>;
   readonly appendRows: readonly GridBatchAppendRow[];
   readonly lastExistingRowId: string | null;
   readonly selectAfterSuccess: GridRectBounds;
@@ -80,6 +86,11 @@ export interface GridPasteAndFillOptions {
   readonly revealCell: (rowIndex: number | null, columnIndex: number | null) => void;
   readonly refreshAfterStructuredWrite?: () => void;
   readonly refreshWindow?: () => void;
+  readonly onBatchWriteCommitted?: (cells: readonly TableUndoCellEntry[]) => void;
+  readonly onPasteAppendCommitted?: (payload: {
+    readonly existingCells: readonly TableUndoCellEntry[];
+    readonly createdRows: readonly TableUndoRowVersion[];
+  }) => void;
   readonly limits?: GridPasteLimits;
   readonly translate?: Ref<GridTranslateFn>;
 }
@@ -383,9 +394,28 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
       }
 
       const writtenColIds = new Set<string>();
-      for (const item of receipt.result) {
+      const undoEntries: TableUndoCellEntry[] = [];
+      for (let i = 0; i < receipt.result.length; i += 1) {
+        const item = receipt.result[i];
+        const planned = plan.changes[i];
+        const prevRow = planned
+          ? (loadedRows.get(planned.rowIndex) ?? options.getCachedRow(planned.rowIndex))
+          : undefined;
         options.applyConfirmedCellWrite(item.rowId, item.columnId, item.value, item.version);
         writtenColIds.add(item.columnId);
+        if (planned) {
+          undoEntries.push({
+            rowId: item.rowId,
+            columnId: item.columnId,
+            beforeValue: cloneUndoJsonValue(prevRow?.cells[item.columnId]),
+            afterValue: cloneUndoJsonValue(item.value),
+            baseVersion: planned.expectedVersion,
+            version: item.version,
+          });
+        }
+      }
+      if (undoEntries.length > 0) {
+        options.onBatchWriteCommitted?.(undoEntries);
       }
       const touchedStructured = visibleColumns.some(
         col => writtenColIds.has(col.id) && isStructuredColumnType(col.type)
@@ -561,12 +591,21 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
         return false;
       }
 
+      const existingBeforeValues = new Map<string, JsonValue>();
+      for (const change of plan.existingChanges) {
+        const row = loadedRows.get(change.rowIndex) ?? options.getCachedRow(change.rowIndex);
+        existingBeforeValues.set(
+          `${change.rowId}:${change.columnId}`,
+          cloneUndoJsonValue(row?.cells[change.columnId])
+        );
+      }
       state.value = { busy: false, summaryMessage: null, issues: [] };
       pendingPasteAppend.value = {
         missingRowCount: plan.missingRowCount,
         hasSortOrFilter: hasActiveSortOrFilter(),
         targetBounds: plan.targetBounds,
         existingChanges: plan.existingChanges,
+        existingBeforeValues,
         appendRows: plan.appendRows,
         lastExistingRowId,
         selectAfterSuccess: input.selectAfterSuccess,
@@ -676,9 +715,33 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
         return false;
       }
 
+      const latestVersionByRow = new Map<string, number>();
       for (const item of receipt.result) {
         options.applyConfirmedCellWrite(item.rowId, item.columnId, item.value, item.version);
+        latestVersionByRow.set(item.rowId, item.version);
       }
+      const existingCells: TableUndoCellEntry[] = pending.existingChanges.map((change, idx) => {
+        const res = receipt.result[idx];
+        return {
+          rowId: change.rowId,
+          columnId: change.columnId,
+          beforeValue: cloneUndoJsonValue(
+            pending.existingBeforeValues.get(`${change.rowId}:${change.columnId}`)
+          ),
+          afterValue: cloneUndoJsonValue(change.value),
+          baseVersion: change.expectedVersion,
+          version: res?.version ?? latestVersionByRow.get(change.rowId) ?? change.expectedVersion + 1,
+        };
+      });
+      const createdUndoRows: TableUndoRowVersion[] = createdRows.map(row => ({
+        rowId: row.rowId,
+        baseVersion: 0,
+        version: latestVersionByRow.get(row.rowId) ?? row.version,
+      }));
+      options.onPasteAppendCommitted?.({
+        existingCells,
+        createdRows: createdUndoRows,
+      });
 
       pendingPasteAppend.value = null;
       state.value = { busy: false, summaryMessage: null, issues: [] };

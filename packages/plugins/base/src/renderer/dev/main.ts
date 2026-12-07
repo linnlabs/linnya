@@ -433,6 +433,14 @@ const DevGridApp = defineComponent({
           activeFlatRowIndex: null,
           unavailable: false,
         },
+      getUndoState: () =>
+        gridRef.value?.getUndoState() ?? { canUndo: false, canRedo: false, busy: false },
+      undo: () =>
+        gridRef.value?.undo() ??
+        Promise.resolve({ performed: false, appliedCount: 0, skippedCount: 0, notice: null }),
+      redo: () =>
+        gridRef.value?.redo() ??
+        Promise.resolve({ performed: false, appliedCount: 0, skippedCount: 0, notice: null }),
       openFind: () => gridRef.value?.openFind(),
       setFindQuery: text => gridRef.value?.setFindQuery(text),
       nextFindMatch: () => gridRef.value?.nextFindMatch(),
@@ -477,6 +485,14 @@ const DevGridApp = defineComponent({
       setFindQuery: text => boardRef.value?.setFindQuery(text),
       nextFindMatch: () => boardRef.value?.nextFindMatch(),
       prevFindMatch: () => boardRef.value?.prevFindMatch(),
+      getUndoState: () =>
+        boardRef.value?.getUndoState() ?? { canUndo: false, canRedo: false, busy: false },
+      undo: () =>
+        boardRef.value?.undo() ??
+        Promise.resolve({ performed: false, appliedCount: 0, skippedCount: 0, notice: null }),
+      redo: () =>
+        boardRef.value?.redo() ??
+        Promise.resolve({ performed: false, appliedCount: 0, skippedCount: 0, notice: null }),
     };
 
     window.baseGalleryDev = {
@@ -499,6 +515,14 @@ const DevGridApp = defineComponent({
       setFindQuery: text => galleryRef.value?.setFindQuery(text),
       nextFindMatch: () => galleryRef.value?.nextFindMatch(),
       prevFindMatch: () => galleryRef.value?.prevFindMatch(),
+      getUndoState: () =>
+        galleryRef.value?.getUndoState() ?? { canUndo: false, canRedo: false, busy: false },
+      undo: () =>
+        galleryRef.value?.undo() ??
+        Promise.resolve({ performed: false, appliedCount: 0, skippedCount: 0, notice: null }),
+      redo: () =>
+        galleryRef.value?.redo() ??
+        Promise.resolve({ performed: false, appliedCount: 0, skippedCount: 0, notice: null }),
     };
 
     const handleOpenDetail = (rowId: string) => {
@@ -690,7 +714,14 @@ const DevGridApp = defineComponent({
                   containerId: tableRef.value.containerId,
                   searchRelationTargets: tableRef.value.searchRelationTargets,
                   listAssigneeCandidates: tableRef.value.listAssigneeCandidates,
+                  undoState: activeFindHandle?.getUndoState(),
                   findState: activeFindHandle?.getFindState(),
+                  onUndo: () => {
+                    void activeFindHandle?.undo();
+                  },
+                  onRedo: () => {
+                    void activeFindHandle?.redo();
+                  },
                   'onUpdate:filter': (nextFilter: BaseFilter) => {
                     tableRef.value = { ...tableRef.value, filter: nextFilter };
                   },

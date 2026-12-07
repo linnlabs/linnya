@@ -11,7 +11,15 @@ import {
   ToolbarMenuButton,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
-import { ArrangeIcon, ChevronIcon, CloseIcon, FilterIcon, SearchIcon } from '@linnya/renderer-ui/icons';
+import {
+  ArrangeIcon,
+  ChevronIcon,
+  CloseIcon,
+  FilterIcon,
+  RedoIcon,
+  SearchIcon,
+  UndoIcon,
+} from '@linnya/renderer-ui/icons';
 import { computed, nextTick, ref, watch } from 'vue';
 import {
   defaultGridMessageTranslate,
@@ -31,6 +39,7 @@ import {
 } from '../functions/gridToolbarFilters';
 import { countFilterConditions, normalizeFilterToBaseFilter } from '../functions/gridViewQuery';
 import type { GridFindToolbarState } from '../orchestration/useGridFind';
+import type { GridUndoToolbarState } from '../orchestration/useTableUndoHistory';
 import BaseGridDateTimeFilterPopover from './BaseGridDateTimeFilterPopover.vue';
 import BaseGridFilterPopover from './BaseGridFilterPopover.vue';
 import BaseGridSortPopover from './BaseGridSortPopover.vue';
@@ -43,6 +52,7 @@ const props = withDefaults(
     group?: BaseView['group'];
     showGroup?: boolean;
     rowHeight?: BaseGridRowHeight;
+    undoState?: GridUndoToolbarState;
     findState?: GridFindToolbarState;
     containerId?: string;
     searchRelationTargets?: BaseGridTableSource['searchRelationTargets'];
@@ -55,6 +65,7 @@ const props = withDefaults(
     group: null,
     showGroup: true,
     rowHeight: undefined,
+    undoState: undefined,
     findState: () => ({
       open: false,
       query: '',
@@ -77,6 +88,8 @@ const emit = defineEmits<{
   'update:order': [order: BaseViewOrder];
   'update:group': [group: BaseView['group']];
   'update:rowHeight': [rowHeight: BaseGridRowHeight];
+  undo: [];
+  redo: [];
   'find:open': [];
   'find:close': [];
   'find:query': [text: string];
@@ -372,6 +385,29 @@ function onFindKeydown(event: KeyboardEvent): void {
       </ToolbarGroup>
 
       <ToolbarGroup class="base-grid-toolbar__right">
+        <template v-if="undoState">
+          <IconButton
+            size="xs"
+            variant="ghost"
+            :disabled="!undoState.canUndo || undoState.busy"
+            :label="tGrid('base.grid.toolbar.undoAria')"
+            data-toolbar-trigger="undo"
+            @click="emit('undo')"
+          >
+            <UndoIcon />
+          </IconButton>
+          <IconButton
+            size="xs"
+            variant="ghost"
+            :disabled="!undoState.canRedo || undoState.busy"
+            :label="tGrid('base.grid.toolbar.redoAria')"
+            data-toolbar-trigger="redo"
+            @click="emit('redo')"
+          >
+            <RedoIcon />
+          </IconButton>
+        </template>
+
         <div
           v-if="findState.open"
           class="base-grid-toolbar__find"

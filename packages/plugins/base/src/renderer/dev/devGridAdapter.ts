@@ -18,6 +18,7 @@ interface DevGridFixtureOptions {
   readonly rows: number;
   readonly columns: number;
   readonly delayMs: number;
+  readonly containerId?: string;
   readonly stalePreviewOnce?: boolean;
   readonly onSaveViewColumns?: (visibleColumns: BaseView['visibleColumns']) => void;
   readonly onColumnChange?: (change: DevColumnChangeEvent) => void;
@@ -59,7 +60,7 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
   const initialRows = natural(options.rows, 'rows');
   const columns = natural(options.columns, 'columns');
   const delay = natural(options.delayMs, 'delayMs');
-  const containerId = 'sample';
+  const containerId = options.containerId ?? 'sample';
   const columnIds = Array.from({ length: columns }, (_, index) => `c${index}`);
   const columnIndex = new Map(columnIds.map((id, index) => [id, index]));
 

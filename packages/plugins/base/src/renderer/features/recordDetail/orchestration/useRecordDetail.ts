@@ -9,6 +9,7 @@ import {
   type ComputedRef,
 } from 'vue';
 import {
+  recordTableUndoStep,
   resolveCellEditorRegistration,
   useGridEditController,
   type BaseGridColumn,
@@ -124,6 +125,9 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
     registry: options.editorRegistry,
     getRow: () => record.value ?? undefined,
     applyConfirmedWrite,
+    onCellWriteCommitted: edit => {
+      recordTableUndoStep(containerIdRef.value, { kind: 'cellWrites', cells: [edit] });
+    },
     refreshAfterMissingRow: () => {
       if (options.rowId.value) void loadRecord(options.rowId.value, false);
     },

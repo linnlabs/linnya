@@ -8,6 +8,7 @@ import {
   resolveCellEditorRegistration,
   resolveVisibleCardFields,
   useGridFind,
+  useTableUndoHistory,
   type BaseGridColumn,
   type BaseGridTableSource,
   type GridCellEditorRegistration,
@@ -297,6 +298,15 @@ function isVisibleRangeLoaded(): boolean {
   return runtime.isRangeLoaded(win.visibleFirstRecord, win.visibleLastRecord);
 }
 
+const undoHistory = useTableUndoHistory({
+  containerId: computed(() => props.table.containerId),
+  source: computed(() => props.table.source),
+  translate: computed(() => props.translate),
+  onAfterApply: () => {
+    void runtime.reloadGallery();
+  },
+});
+
 const galleryFind = useGridFind({
   source: computed(() => props.table.source),
   containerId: computed(() => props.table.containerId),
@@ -310,16 +320,31 @@ const galleryFind = useGridFind({
   scrollToFlatRow: scrollToRow,
 });
 
+function isEditableGalleryTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return Boolean(target.closest('input, textarea, [contenteditable="true"]'));
+}
+
 function onGalleryRootKeydown(event: KeyboardEvent): void {
   if (event.defaultPrevented) return;
-  if (
-    (event.metaKey || event.ctrlKey) &&
-    !event.altKey &&
-    !event.shiftKey &&
-    event.key.toLowerCase() === 'f'
-  ) {
+  const mod = event.metaKey || event.ctrlKey;
+  if (!mod || event.altKey) return;
+  const lowerKey = event.key.toLowerCase();
+  if (!event.shiftKey && lowerKey === 'f') {
     event.preventDefault();
     galleryFind.openFind();
+    return;
+  }
+  if (isEditableGalleryTarget(event.target)) return;
+  if (lowerKey === 'z') {
+    event.preventDefault();
+    if (event.shiftKey) void undoHistory.redo();
+    else void undoHistory.undo();
+    return;
+  }
+  if (event.ctrlKey && !event.metaKey && !event.shiftKey && lowerKey === 'y') {
+    event.preventDefault();
+    void undoHistory.redo();
   }
 }
 
@@ -334,6 +359,9 @@ const exposedHandle: BaseGalleryExposedHandle = {
   setFindQuery: galleryFind.setQuery,
   nextFindMatch: galleryFind.nextMatch,
   prevFindMatch: galleryFind.prevMatch,
+  getUndoState: () => undoHistory.toolbarState.value,
+  undo: () => undoHistory.undo(),
+  redo: () => undoHistory.redo(),
 };
 
 defineExpose(exposedHandle);

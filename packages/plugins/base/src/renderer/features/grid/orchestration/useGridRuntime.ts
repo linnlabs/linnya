@@ -15,8 +15,10 @@ import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipb
 import { findOptionByName } from '../functions/gridColumnMenu';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
 import type { BaseRowQuery, BaseWindowRow } from '@plugin/base/shared';
+import { isStructuredColumnType } from '../functions/cellValueParsing';
 import type { GridGroupSection } from '../functions/gridGrouping';
 import type { computeArithmeticRowWindow } from '../functions/rowPositionMapping';
+import { cloneUndoJsonValue } from '../functions/tableUndoStack';
 import { useGridColumnLayout } from './useGridColumnLayout';
 import { useGridColumnMenu } from './useGridColumnMenu';
 import { useGridCopyController } from './useGridCopyController';
@@ -29,6 +31,7 @@ import { useGridStructureOps, type ColumnWidthPreview } from './useGridStructure
 import { useGridViewportScroll } from './useGridViewportScroll';
 import { waitForSyncedOptionId } from './useInlineOptionCreation';
 import { useRowWindowController } from './useRowWindowController';
+import { useTableUndoHistory } from './useTableUndoHistory';
 
 type GridRowSlot = ReturnType<typeof computeArithmeticRowWindow>['items'][number];
 
@@ -161,6 +164,32 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     onViewportResized: columnLayout.measureColumns,
   });
 
+  let touchedStructuredInUndo = false;
+  const undoHistory = useTableUndoHistory({
+    containerId: containerIdRef,
+    source: sourceRef,
+    translate: options.translate,
+    onApplyConfirmedCellWrite: (rowId, columnId, value, version) => {
+      applyConfirmedWriteUnified(rowId, columnId, value, version);
+      const col = columnLayout.columnById.value.get(columnId);
+      if (col && isStructuredColumnType(col.type)) {
+        touchedStructuredInUndo = true;
+      }
+    },
+    onAfterApply: ({ structural, restoredDelete }) => {
+      if (restoredDelete) {
+        structureOps.clearPendingRowRestore();
+      }
+      const needRefresh = structural || touchedStructuredInUndo;
+      touchedStructuredInUndo = false;
+      if (needRefresh) {
+        refreshActiveRows();
+      } else {
+        requestCurrentWindow();
+      }
+    },
+  });
+
   const editController = useGridEditController({
     source: sourceRef,
     containerId: containerIdRef,
@@ -168,6 +197,9 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     getRow: getRowAtFlatIndex,
     applyConfirmedWrite: (rowId, columnId, value, version) => {
       applyConfirmedWriteUnified(rowId, columnId, value, version);
+    },
+    onCellWriteCommitted: edit => {
+      undoHistory.recordStep({ kind: 'cellWrites', cells: [edit] });
     },
     refreshAfterMissingRow: refreshActiveRows,
     refreshAfterStructuredWrite: refreshActiveRows,
@@ -257,6 +289,16 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     revealCell: viewportScroll.revealCell,
     refreshAfterStructuredWrite: refreshActiveRows,
     refreshWindow: refreshActiveRows,
+    onBatchWriteCommitted: cells => {
+      undoHistory.recordStep({ kind: 'cellWrites', cells });
+    },
+    onPasteAppendCommitted: payload => {
+      undoHistory.recordStep({
+        kind: 'pasteAppend',
+        existingCells: payload.existingCells,
+        createdRows: payload.createdRows,
+      });
+    },
     limits: options.pasteLimits,
     translate: options.translate,
   });
@@ -312,6 +354,23 @@ export function useGridRuntime(options: GridRuntimeOptions) {
         selectionAndKeyboard.scrollToRow(located, rowId);
         requestCurrentWindow();
       }
+    },
+    onRowAdded: row => {
+      undoHistory.recordStep({
+        kind: 'addRows',
+        rows: [{ rowId: row.rowId, baseVersion: 0, version: row.version }],
+      });
+    },
+    onRowsDeleted: rows => {
+      undoHistory.recordStep({ kind: 'deleteRows', rows });
+    },
+    onRowsMoved: payload => {
+      undoHistory.recordStep({
+        kind: 'moveRows',
+        rows: payload.rows,
+        previousAfterRowId: payload.previousAfterRowId,
+        nextAfterRowId: payload.nextAfterRowId,
+      });
     },
     translate: options.translate,
   });
@@ -628,6 +687,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   ): Promise<boolean> {
     const row = getRowAtFlatIndex(rowIndex);
     if (!row) return false;
+    const beforeValue = cloneUndoJsonValue(row.cells[columnId]);
     const receipt = await sourceRef.value.writeCell({
       containerId: containerIdRef.value,
       rowId: row.rowId,
@@ -637,6 +697,19 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     });
     if (!receipt.ok) return false;
     applyConfirmedWriteUnified(row.rowId, columnId, value, receipt.result.version);
+    undoHistory.recordStep({
+      kind: 'cellWrites',
+      cells: [
+        {
+          rowId: row.rowId,
+          columnId,
+          beforeValue,
+          afterValue: cloneUndoJsonValue(value),
+          baseVersion: row.version,
+          version: receipt.result.version,
+        },
+      ],
+    });
     return true;
   }
 
@@ -732,6 +805,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     copyController,
     pasteAndFill,
     structureOps,
+    undoHistory,
     columnMenu,
     hiddenColumns: hiddenColumnsRef,
     sorts: sortsRef,
@@ -822,6 +896,15 @@ export function useGridRuntime(options: GridRuntimeOptions) {
           : windowController.getStats().totalRequests,
       getCacheStats: () =>
         grouping.isGrouped.value ? grouping.getAggregatedStats() : windowController.getStats(),
+      getUndoState: () => undoHistory.toolbarState.value,
+      undo: () => undoHistory.undo(),
+      redo: () => undoHistory.redo(),
+      recordExternalAddedRow: (rowId: string, version: number) => {
+        undoHistory.recordStep({
+          kind: 'addRows',
+          rows: [{ rowId, baseVersion: 0, version }],
+        });
+      },
       getFindState: () => gridFind.state.value,
       getTotalRecordCount: () => totalRecordCount.value,
       openFind: gridFind.openFind,

@@ -1,4 +1,9 @@
-import type { BaseGridColumn, GridFindToolbarState } from '../../grid';
+import type {
+  BaseGridColumn,
+  GridFindToolbarState,
+  GridUndoToolbarState,
+  TableUndoRunResult,
+} from '../../grid';
 
 export type BaseGalleryImageColumn = BaseGridColumn & {
   readonly type: 'image';
@@ -25,4 +30,7 @@ export interface BaseGalleryExposedHandle {
   setFindQuery(text: string): void;
   nextFindMatch(): void;
   prevFindMatch(): void;
+  getUndoState(): GridUndoToolbarState;
+  undo(): Promise<TableUndoRunResult>;
+  redo(): Promise<TableUndoRunResult>;
 }

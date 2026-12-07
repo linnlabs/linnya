@@ -1,6 +1,11 @@
 import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
 import type { BaseWindowRow } from '@plugin/base/shared';
-import type { BaseGridColumn, GridFindToolbarState } from '../../grid';
+import type {
+  BaseGridColumn,
+  GridFindToolbarState,
+  GridUndoToolbarState,
+  TableUndoRunResult,
+} from '../../grid';
 
 export interface BaseBoardLane {
   readonly key: SemanticRecordGroupKey;
@@ -61,6 +66,9 @@ export interface BaseBoardExposedHandle {
   setFindQuery(text: string): void;
   nextFindMatch(): void;
   prevFindMatch(): void;
+  getUndoState(): GridUndoToolbarState;
+  undo(): Promise<TableUndoRunResult>;
+  redo(): Promise<TableUndoRunResult>;
 }
 
 export type BaseBoardSelectableColumn = BaseGridColumn & {

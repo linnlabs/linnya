@@ -26,6 +26,16 @@ import {
   type PreparedEditCommit,
 } from '../functions/cellEditors';
 import { isStructuredColumnType } from '../functions/cellValueParsing';
+import { cloneUndoJsonValue } from '../functions/tableUndoStack';
+
+export interface GridCommittedCellEdit {
+  readonly rowId: string;
+  readonly columnId: string;
+  readonly beforeValue: JsonValue;
+  readonly afterValue: JsonValue;
+  readonly baseVersion: number;
+  readonly version: number;
+}
 
 /** 单格写入默认超时：防止 IPC 异常断开后调用永不返回，导致编辑器长期锁死在提交中。 */
 export const DEFAULT_EDIT_COMMIT_TIMEOUT_MS = 15_000;
@@ -41,6 +51,7 @@ export interface GridEditControllerOptions {
     value: JsonValue,
     version: number
   ) => void;
+  readonly onCellWriteCommitted?: (edit: GridCommittedCellEdit) => void;
   readonly refreshAfterMissingRow?: () => void;
   readonly refreshAfterStructuredWrite?: () => void;
   readonly commitTimeoutMs?: number;
@@ -306,6 +317,14 @@ export function useGridEditController(options: GridEditControllerOptions) {
         prepared.value,
         outcome.version
       );
+      options.onCellWriteCommitted?.({
+        rowId: current.rowId,
+        columnId: current.columnId,
+        beforeValue: cloneUndoJsonValue(current.initialValue),
+        afterValue: cloneUndoJsonValue(prepared.value),
+        baseVersion: current.expectedVersion,
+        version: outcome.version,
+      });
       if (isStructuredColumnType(current.columnType)) {
         // 结构化列写回后刷新宿主 presentation（例如关系目标标题、周期下次时刻）。
         options.refreshAfterStructuredWrite?.();
@@ -382,6 +401,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
     if (!reg.editable || reg.interactionMode !== 'checkbox-toggle') return false;
     const row = options.getRow(params.rowIndex);
     if (!row) return false;
+    const beforeValue = cloneUndoJsonValue(row.cells[params.column.id]);
     const nextValue = !Boolean(row.cells[params.column.id]);
     transientError.value = null;
 
@@ -405,6 +425,14 @@ export function useGridEditController(options: GridEditControllerOptions) {
         return false;
       }
       options.applyConfirmedWrite(row.rowId, params.column.id, nextValue, receipt.result.version);
+      options.onCellWriteCommitted?.({
+        rowId: row.rowId,
+        columnId: params.column.id,
+        beforeValue,
+        afterValue: nextValue,
+        baseVersion: row.version,
+        version: receipt.result.version,
+      });
       return true;
     } catch (error) {
       transientError.value = formatTransportError(error, 'base.grid.edit.submitFailed');

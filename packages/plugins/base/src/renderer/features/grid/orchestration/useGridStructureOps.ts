@@ -57,6 +57,19 @@ export interface GridStructureOpsOptions {
   readonly getLoadedRowRange: () => { readonly first: number; readonly last: number };
   readonly refreshWindow: () => void;
   readonly focusRowById: (rowId: string) => Promise<void>;
+  readonly onRowAdded?: (row: { readonly rowId: string; readonly version: number }) => void;
+  readonly onRowsDeleted?: (
+    rows: readonly { readonly rowId: string; readonly baseVersion: number; readonly version: number }[]
+  ) => void;
+  readonly onRowsMoved?: (payload: {
+    readonly rows: readonly {
+      readonly rowId: string;
+      readonly baseVersion: number;
+      readonly version: number;
+    }[];
+    readonly previousAfterRowId: string | null;
+    readonly nextAfterRowId: string | null;
+  }) => void;
   readonly translate?: Ref<GridTranslateFn>;
 }
 
@@ -173,6 +186,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
         return null;
       }
       noticeMessage.value = null;
+      options.onRowAdded?.({ rowId: receipt.result.rowId, version: receipt.result.version });
       options.refreshWindow();
       const newRowId = receipt.result.rowId;
       await options.focusRowById(newRowId);
@@ -217,6 +231,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
         return null;
       }
       noticeMessage.value = null;
+      options.onRowAdded?.({ rowId: receipt.result.rowId, version: receipt.result.version });
       options.refreshWindow();
       const duplicatedRowId = receipt.result.rowId;
       await options.focusRowById(duplicatedRowId);
@@ -294,6 +309,13 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     }
 
     noticeMessage.value = null;
+    options.onRowsDeleted?.(
+      deletedEntries.map((entry, idx) => ({
+        rowId: entry.rowId,
+        baseVersion: targets[idx]?.version ?? Math.max(0, entry.version - 1),
+        version: entry.version,
+      }))
+    );
     pendingRowRestore.value =
       operations.restoreRow && deletedEntries.length > 0 ? { rows: deletedEntries } : null;
     options.refreshWindow();
@@ -416,9 +438,10 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
 
     const moveStart = plan.movingRowIndices[0];
     const moveEnd = plan.movingRowIndices[plan.movingRowIndices.length - 1];
-    const [movingRows, initialAfterRowId] = await Promise.all([
+    const [movingRows, initialAfterRowId, previousAfterRowId] = await Promise.all([
       resolveRowSnapshotsForRange(moveStart, moveEnd),
       resolveSingleRowId(plan.afterRowIndex),
+      moveStart > 0 ? resolveSingleRowId(moveStart - 1) : Promise.resolve(null),
     ]);
     if (!movingRows || movingRows.length !== plan.movingRowIndices.length) {
       noticeMessage.value = formatGridMessage(translate, 'base.grid.row.reorderResolveFailed');
@@ -430,6 +453,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
       return false;
     }
 
+    let movedReceipts: readonly { readonly rowId: string; readonly version: number }[] = [];
     try {
       const receipt = operations.moveRows
         ? await operations.moveRows({
@@ -447,6 +471,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
         noticeMessage.value = resolveGridText(translate, receipt.message);
         return false;
       }
+      movedReceipts = Array.isArray(receipt.result) ? receipt.result : [receipt.result];
     } catch (error) {
       noticeMessage.value =
         error instanceof Error
@@ -456,6 +481,15 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     }
 
     noticeMessage.value = null;
+    options.onRowsMoved?.({
+      rows: movedReceipts.map((entry, idx) => ({
+        rowId: entry.rowId,
+        baseVersion: movingRows[idx]?.version ?? Math.max(0, entry.version - 1),
+        version: entry.version,
+      })),
+      previousAfterRowId,
+      nextAfterRowId: initialAfterRowId,
+    });
     options.refreshWindow();
     return true;
   }

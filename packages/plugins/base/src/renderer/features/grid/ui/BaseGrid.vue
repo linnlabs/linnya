@@ -107,6 +107,7 @@ const {
   copyController,
   pasteAndFill,
   structureOps,
+  undoHistory,
   columnMenu,
   hiddenColumns,
   sorts,
@@ -160,16 +161,35 @@ const {
   },
 });
 
+function isEditableEventTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return Boolean(target.closest('input, textarea, [contenteditable="true"]'));
+}
+
 function onGridRootKeydown(event: KeyboardEvent): void {
   if (event.defaultPrevented) return;
-  if (
-    (event.metaKey || event.ctrlKey) &&
-    !event.altKey &&
-    !event.shiftKey &&
-    event.key.toLowerCase() === 'f'
-  ) {
+  const mod = event.metaKey || event.ctrlKey;
+  if (!mod || event.altKey) return;
+  const lowerKey = event.key.toLowerCase();
+
+  if (!event.shiftKey && lowerKey === 'f') {
     event.preventDefault();
     gridFind.openFind();
+    return;
+  }
+
+  if (isEditableEventTarget(event.target) || editController.session.value !== null) {
+    return;
+  }
+  if (lowerKey === 'z') {
+    event.preventDefault();
+    if (event.shiftKey) void undoHistory.redo();
+    else void undoHistory.undo();
+    return;
+  }
+  if (event.ctrlKey && !event.metaKey && !event.shiftKey && lowerKey === 'y') {
+    event.preventDefault();
+    void undoHistory.redo();
   }
 }
 
@@ -305,6 +325,8 @@ const statusBanner = computed(() =>
     pendingColumnUndo: columnMenu.pendingUndo.value,
     undoLastColumnChange: () => void columnMenu.undoLastColumnChange(),
     clearPendingColumnUndo: columnMenu.clearPendingUndo,
+    undoNotice: undoHistory.notice.value,
+    clearUndoNotice: undoHistory.clearNotice,
     pendingRowRestore: structureOps.pendingRowRestore.value,
     restoreLastDeletedRows: () => void structureOps.restoreLastDeletedRows(),
     clearPendingRowRestore: structureOps.clearPendingRowRestore,
