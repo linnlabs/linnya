@@ -300,6 +300,26 @@ export function createAllTypesDevPreset(options: {
     async moveRow() {
       return { ok: false, code: 'unsupported', message: 'allTypes 演示夹具不支持拖行。' };
     },
+    async moveBoardCard(req) {
+      const idx = parseIndex(req.rowId);
+      if (idx === null || !columnIds.includes(req.columnId)) {
+        return { ok: false, code: 'not_found', message: '找不到目标卡片。' };
+      }
+      const prev = overrides.get(req.rowId);
+      const curVersion = prev?.version ?? 1;
+      if (req.expectedVersion !== curVersion) {
+        return { ok: false, code: 'version_conflict', message: '行版本已变化，请重新读取。' };
+      }
+      const nextVer = curVersion + 1;
+      dataRevision += 1;
+      cachedIndices = null;
+      overrides.set(req.rowId, {
+        version: nextVer,
+        cells: { ...(prev?.cells ?? {}), [req.columnId]: req.value },
+      });
+      emitChange(req.rowId, nextVer);
+      return { ok: true, result: { rowId: req.rowId, version: nextVer } };
+    },
     async saveViewColumns() {
       return { ok: true, result: { viewId: 'v_all_types', revision: 2 } };
     },

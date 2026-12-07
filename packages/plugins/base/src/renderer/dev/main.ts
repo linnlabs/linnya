@@ -1,5 +1,4 @@
-import type { JsonValue } from '@app/schemas';
-import type { BaseFilter, BaseSort, BaseView, BaseViewOrder } from '@plugin/base/shared';
+import type { BaseFilter, BaseView, BaseViewOrder } from '@plugin/base/shared';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import { createApp, defineComponent, h, shallowRef } from 'vue';
 import '@linnya/renderer-ui/tokens.css';
@@ -10,24 +9,8 @@ import {
   BaseGridViewToolbar,
   type BaseGridColumn,
   type BaseGridRowHeight,
-  type BaseGridScrollMetrics,
   type BaseGridTableSource,
-  type BaseGridVisibleRowRange,
-  type GridActiveColumnDialog,
   type GridClipboardPayload,
-  type GridColumnPendingUndo,
-  type GridCopyState,
-  type GridDropPlacement,
-  type GridEditSession,
-  type GridFindToolbarState,
-  type GridGroupSection,
-  type GridNormalizedBounds,
-  type GridPasteAndFillState,
-  type GridPendingRowRestore,
-  type GridSelectionState,
-  type HorizontalScrollMetrics,
-  type RowKeyboardStepAction,
-  type RowWindowCacheStats,
 } from '../features/grid';
 import '../features/grid/styles/baseGrid.css';
 import { BaseBoardView, type BaseBoardExposedHandle } from '../features/board';
@@ -39,88 +22,9 @@ import '../features/recordDetail/styles/baseRecordDetail.css';
 import { baseText } from '../features/localization/messages';
 import { createAllTypesDevPreset } from './devAllTypesPreset';
 import { applyDevVisibleColumns, createDevGridFixture } from './devGridAdapter';
+import type { BaseGridDevHandle } from './devHandleTypes';
 import { enhanceDevPresetForR8 } from './devR8Features';
-
-interface BaseGridDevHandle {
-  getVisibleRowRange(): BaseGridVisibleRowRange;
-  focusActiveCell(): boolean;
-  getOpenDetailRowId(): string | null;
-  setOpenDetailRowId(rowId: string | null): void;
-  isVisibleRangeLoaded(): boolean;
-  getScrollMetrics(): BaseGridScrollMetrics;
-  getHorizontalMetrics(): HorizontalScrollMetrics;
-  getMountedColumnCount(): number;
-  getColumns(): readonly BaseGridColumn[];
-  getHiddenColumnIds(): readonly string[];
-  getActiveRowIndex(): number;
-  getSelectionState(): GridSelectionState;
-  getSelectionBounds(): GridNormalizedBounds | null;
-  getEditSession(): GridEditSession | null;
-  resolveConflictUseMine(): Promise<boolean>;
-  resolveConflictUseLatest(): boolean;
-  getCopyState(): GridCopyState;
-  getLastCopiedPayload(): GridClipboardPayload | null;
-  copySelection(): Promise<GridClipboardPayload | null>;
-  cancelCopy(): void;
-  getPasteState(): GridPasteAndFillState;
-  pasteClipboardData(input: { readonly html?: string; readonly text?: string }): Promise<boolean>;
-  clearSelection(): Promise<boolean>;
-  cutSelection(): Promise<boolean>;
-  fillToCell(targetRowIndex: number, targetColumnIndex: number): Promise<boolean>;
-  clearPasteIssues(): void;
-  getStructureNotice(): string | null;
-  clearStructureNotice(): void;
-  resizeColumn(columnId: string, width: number): Promise<boolean>;
-  autoFitColumnWidth(columnId: string): Promise<boolean>;
-  reorderColumns(
-    draggedColumnId: string,
-    targetColumnId: string,
-    placement: GridDropPlacement
-  ): Promise<boolean>;
-  hideColumn(columnId: string): Promise<boolean>;
-  restoreHiddenColumn(columnId: string): Promise<boolean>;
-  openColumnMenu(columnId: string, anchorEl: HTMLElement): boolean;
-  openHiddenColumnsMenu(anchorEl: HTMLElement): boolean;
-  openRenameDialog(column: BaseGridColumn): void;
-  openOptionsDialog(column: BaseGridColumn): void;
-  openChangeTypeDialog(column: BaseGridColumn): void;
-  openRemoveDialog(column: BaseGridColumn): void;
-  undoLastColumnChange(): Promise<boolean>;
-  getColumnDialog(): GridActiveColumnDialog | null;
-  getPendingColumnUndo(): GridColumnPendingUndo | null;
-  insertRowBelowActive(): Promise<string | null>;
-  deleteSelectedRows(): Promise<number>;
-  getPendingRowRestore(): GridPendingRowRestore | null;
-  restoreLastDeletedRows(): Promise<number>;
-  reorderRowsByIndices(
-    draggedRowIndex: number,
-    targetRowIndex: number,
-    placement: GridDropPlacement
-  ): Promise<boolean>;
-  setQuery(next: {
-    readonly filter?: BaseView['filter'];
-    readonly sorts?: readonly BaseSort[];
-  }): void;
-  getRequestCount(): number;
-  getCacheStats(): RowWindowCacheStats;
-  scrollToFraction(fraction: number): void;
-  scrollToRow(rowIndex: number): void;
-  scrollToHorizontalFraction(fraction: number): void;
-  stepRow(action: RowKeyboardStepAction): number;
-  writeCellValue(rowIndex: number, columnId: string, value: JsonValue): Promise<boolean>;
-  getExpandedRowDetailIds(): readonly string[];
-  getFindState(): GridFindToolbarState;
-  openFind(): void;
-  setFindQuery(text: string): void;
-  nextFindMatch(): void;
-  prevFindMatch(): void;
-  closeFind(): void;
-  toggleGroupCollapsed(keyId: string): void;
-  getGroups(): readonly GridGroupSection[];
-  openGenerationCreateDialog?(column: BaseGridColumn, kind: 'text' | 'image'): void;
-  openGenerationRunDialog?(column: BaseGridColumn): void;
-  regenerateCell?(columnId: string, rowId: string): Promise<boolean>;
-}
+import { createDevViewTabsHarness, resolveDevCardColumnIds } from './devViewTabsState';
 
 declare global {
   interface Window {
@@ -311,13 +215,32 @@ const DevGridApp = defineComponent({
     const gridRef = shallowRef<BaseGridDevHandle | null>(null);
     const boardRef = shallowRef<BaseBoardExposedHandle | null>(null);
     const galleryRef = shallowRef<BaseGalleryExposedHandle | null>(null);
+    const manyFields = params.get('manyFields') === '1';
+    const showViewTabs = params.get('viewTabs') === '1';
+    const viewTabsHarness = showViewTabs
+      ? createDevViewTabsHarness(
+          viewMode === 'board' ? 'kanban' : viewMode === 'gallery' ? 'gallery' : 'grid'
+        )
+      : null;
     const boardGroupColRef = shallowRef<string | null | undefined>(initialGroupColumnId);
     const boardCardColIdsRef = shallowRef<readonly string[] | undefined>(
-      isAllTypesPreset ? ['c3', 'c6', 'c10'] : undefined
+      resolveDevCardColumnIds({
+        isAllTypes: isAllTypesPreset,
+        manyFields,
+        columns: initialColumns,
+        excludeId: 'c2',
+        defaultIds: ['c3', 'c6', 'c10'],
+      })
     );
     const galleryCoverColRef = shallowRef<string | null | undefined>(undefined);
     const galleryCardColIdsRef = shallowRef<readonly string[] | undefined>(
-      isAllTypesPreset ? ['c2', 'c3', 'c6'] : undefined
+      resolveDevCardColumnIds({
+        isAllTypes: isAllTypesPreset,
+        manyFields,
+        columns: initialColumns,
+        excludeId: 'c12',
+        defaultIds: ['c2', 'c3', 'c6'],
+      })
     );
     const tableRef = shallowRef<BaseGridTableSource>(
       r8Enhanced
@@ -551,11 +474,25 @@ const DevGridApp = defineComponent({
         prefetchEnabled,
         clipboardWriter: devClipboardWriter,
         emptyText: baseText('base.document.empty').fallback,
+        showAddRow: Boolean(tableRef.value.source.operations?.addRow),
+        showAddColumn: Boolean(tableRef.value.source.columnOperations),
         onOpenRowDetail: handleOpenDetail,
+        onAddRow: () => {
+          void gridRef.value?.insertRowBelowActive();
+        },
+        onAddColumn: () => {
+          const first = columnsRef.value[0];
+          if (first) gridRef.value?.openGenerationCreateDialog?.(first, 'text');
+        },
       });
 
     const primaryViewNode = () => {
-      if (viewMode === 'board') {
+      const effectiveMode = viewTabsHarness
+        ? viewTabsHarness.activeViewType() === 'kanban'
+          ? 'board'
+          : viewTabsHarness.activeViewType()
+        : viewMode;
+      if (effectiveMode === 'board') {
         return h(BaseBoardView, {
           ref: boardRef,
           table: tableRef.value,
@@ -572,7 +509,7 @@ const DevGridApp = defineComponent({
           },
         });
       }
-      if (viewMode === 'gallery') {
+      if (effectiveMode === 'gallery') {
         return h(BaseGalleryView, {
           ref: galleryRef,
           table: tableRef.value,
@@ -635,21 +572,13 @@ const DevGridApp = defineComponent({
     };
 
     return () => {
-      if (!showToolbar && !openDetailRowIdRef.value) return primaryViewNode();
+      if (!showToolbar && !showViewTabs && !openDetailRowIdRef.value) return primaryViewNode();
       return h(
         'div',
-        {
-          style: {
-            display: 'flex',
-            flexDirection: 'column',
-            height: '100%',
-            width: '100%',
-            minHeight: '0',
-          },
-        },
+        { style: { display: 'flex', flexDirection: 'column', height: '100%', width: '100%', minHeight: '0' } },
         [
-          ...(showToolbar
-            ? [
+          ...(viewTabsHarness ? [viewTabsHarness.renderTabs()] : []),
+          ...(showToolbar ? [
                 h(BaseGridViewToolbar, {
                   columns: [...columnsRef.value, ...hiddenColumnsRef.value],
                   filter: tableRef.value.filter,
