@@ -14,11 +14,18 @@ export function createRecordActivity(db: Database.Database) {
     'SELECT claimed_by FROM semantic_record_activity WHERE record_id=?'
   );
   const history = db.prepare<[string, number], { claimed_by: string }>(
-    'SELECT claimed_by FROM semantic_record_claim_versions WHERE record_id=? AND revision=?'
+    `SELECT claimed_by FROM semantic_record_claim_versions v WHERE record_id=? AND revision=? AND NOT EXISTS
+      (SELECT 1 FROM semantic_record_revoked_claims r WHERE r.record_id=v.record_id AND r.conversation_id=v.claimed_by)`
   );
+  const revoked = db.prepare<[string, string]>('SELECT 1 FROM semantic_record_revoked_claims WHERE record_id=? AND conversation_id=?');
+  const forget = db.prepare('DELETE FROM semantic_record_revoked_claims WHERE record_id=? AND conversation_id=?');
+  const remember = db.prepare('INSERT INTO semantic_record_revoked_claims(record_id,conversation_id) VALUES (?,?)');
   const touch = db.prepare(`UPDATE semantic_record_activity SET last_activity=? WHERE record_id=? AND claimed_by=?
     AND (last_activity IS NULL OR last_activity<=?)`);
   return {
+    revoked(id: string, conversation: string | null) { return conversation !== null && !!revoked.get(id, conversation); },
+    rememberRevocation(id: string, conversation: string) { remember.run(id, conversation); },
+    acceptNewClaim(id: string, conversation: string) { forget.run(id, conversation); },
     claimant(id: string) {
       return read.get(id)?.claimed_by ?? null;
     },

@@ -35,6 +35,10 @@
       "types": "./renderer/*.ts"
     },
     "./package.json": "./package.json",
+    "./backend/record-claims/interaction": {
+      "types": "./backend/record-claims/interaction.ts",
+      "default": "./backend/record-claims/interaction.ts"
+    },
     "./backend/generation/runtime": {
       "types": "./backend/generation/runtime.ts",
       "default": "./backend/generation/runtime.ts"

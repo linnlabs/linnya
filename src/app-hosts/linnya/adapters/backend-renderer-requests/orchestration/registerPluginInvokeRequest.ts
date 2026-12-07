@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import { z } from 'zod';
-import { GENERATION_BEGIN_CHANNEL, GENERATION_DECIDE_CHANNEL, GenerationDecisionSchema } from '@app/schemas';
+import { dispatchRecordClaimRevocation } from '../../../application/semantic-records/orchestration/recordClaimRevocationEvent';
+import { RECORD_CLAIM_REVOCATION_CHANNEL, RecordClaimRevocationTargetSchema, GENERATION_BEGIN_CHANNEL, GENERATION_DECIDE_CHANNEL, GenerationDecisionSchema } from '@app/schemas';
 import { invokeBackendPluginIpcHandler } from '@plugin/backend/pluginIpcRuntime';
 import { dispatchPluginInvoke } from 'src/electron-main/ipc/handlers/plugins/pluginInvokeDispatcher';
 import { createProjectLifecycle } from 'src/domains/projects';
@@ -21,6 +22,14 @@ export function registerPluginInvokeRequest(registry: BackendRendererRequestRegi
   const dispatch = { getRuntimeState: getPluginRuntimeState, listAllowedChannels: getRegisteredBackendPluginIpcChannels, invokeHandler: invokeBackendPluginIpcHandler };
   registry.handleWithContext('plugin:invoke', (context, request) =>
     dispatchPluginInvoke(context && createPluginRendererEvent(context, readDb), request, dispatch));
+
+  const revocation = invokeRequest.extend({ target: RecordClaimRevocationTargetSchema });
+  registry.handleWithContext(RECORD_CLAIM_REVOCATION_CHANNEL, (context, raw) => {
+    if (!context) return { success: false, error: 'user_interface_required' };
+    const { target, ...request } = revocation.parse(raw);
+    const event = createPluginRendererEvent(context, readDb);
+    return dispatchRecordClaimRevocation(event, target, context.signal, () => dispatchPluginInvoke(event, request, dispatch));
+  });
 
   const interaction = createGenerationInteraction(createPluginGenerationExecution({ db: readDb, appDataRoot: getAppDataPath,
     text: () => createTextGenerationPort({ inferencePort: createDefaultHostInferencePort() }), image: createImageGenerationPort,

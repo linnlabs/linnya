@@ -1,3 +1,5 @@
+import { observeUserActions } from './observeUserActions';
+import { RECORD_CLAIM_REVOCATION_CHANNEL, type RecordClaimRevocationTarget } from '@app/schemas';
 import { buildGenerationPreloadApi } from './generation-preload';
 import type { IpcRenderer, IpcRendererEvent } from 'electron';
 import { PluginInstallProgressEventSchema, type PluginInstallProgressEvent } from '@app/schemas';
@@ -13,9 +15,13 @@ function isPluginPushEnvelope(value: unknown): value is {
     && typeof Reflect.get(value, 'channel') === 'string';
 }
 
-export function buildPluginsPreloadApi(ipcRenderer: IpcRenderer) {
+export function buildPluginsPreloadApi(ipcRenderer: IpcRenderer, inUserAction = observeUserActions()) {
   return {
-    ...buildGenerationPreloadApi(ipcRenderer),
+    ...buildGenerationPreloadApi(ipcRenderer, inUserAction),
+    async invokePluginClaimRevocation(pluginId: string, channel: string, target: RecordClaimRevocationTarget, payload: unknown) {
+      if (!inUserAction()) return { success: false, error: 'user_interface_required' };
+      return ipcRenderer.invoke(RECORD_CLAIM_REVOCATION_CHANNEL, { pluginId, channel, target, payload });
+    },
     'plugin:invoke': (pluginId: string, channel: string, payload: unknown) =>
       ipcRenderer.invoke('plugin:invoke', { pluginId, channel, payload }),
     'plugin:onPush': (

@@ -126,7 +126,7 @@ const rendererHostShims = new Map<string, string>([
     'useHistoryTime',
     'formatStorageBytes',
   ])],
-  ['/plugin-renderer/pluginIpcClient.js', buildNamedHostShim('@plugin/renderer/pluginIpcClient', ['invokeRendererPluginIpc', 'invokeRendererPluginGeneration'])],
+  ['/plugin-renderer/pluginIpcClient.js', buildNamedHostShim('@plugin/renderer/pluginIpcClient', ['invokeRendererPluginIpc', 'invokeRendererPluginGeneration', 'invokeRendererPluginClaimRevocation'])],
   ['/plugin-renderer/pluginPushClient.js', buildNamedHostShim('@plugin/renderer/pluginPushClient', ['onRendererPluginPush'])],
   ['/plugin-renderer/pluginMultipartUpload.js', buildNamedHostShim('@plugin/renderer/pluginMultipartUpload', ['uploadRendererPluginMultipart'])],
   ['/plugin-renderer/modelConfiguration.js', buildNamedHostShim('@plugin/renderer/modelConfiguration', [

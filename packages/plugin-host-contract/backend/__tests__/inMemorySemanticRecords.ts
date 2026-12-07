@@ -1,3 +1,6 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { RecordClaimRevocationTarget } from '@app/schemas';
+import { createRecordClaimInteraction, type RevocationRequest } from '../record-claims/interaction.ts';
 import { recordClaimFailure, recordActivityDue, copyRecordValue, recordNotification, type RecordNotificationFact, type SemanticRecordNotification, invalidRecordQuery, type RecordQueryField, type SemanticValueType, SemanticLayerError } from '@app/schemas/semantic-field-values';
 import type { ProjectAgentEntry } from '../projectReadRuntime.ts';
 import type { SemanticFieldPort } from '../semanticFields.ts';
@@ -31,6 +34,7 @@ export interface SemanticRecordTestRuntimeOptions {
 }
 
 interface State {
+  revoked: Set<string>;
   writtenAt: Map<string,number>;
   rows: Map<string, SemanticRecord>;
   sources: Map<string, ReadonlyMap<string, SemanticRecordCellSource>>;
@@ -55,6 +59,7 @@ function storedValue(value: SemanticRecordValue | null): SemanticRecordValue | u
 interface RecordTestRuntime extends SemanticRecordPort {
   listProjectAssetOriginalNames(projectId: string, ids: readonly string[]): Readonly<Record<string,string>>;
   listProjectAgents(projectId: string): readonly ProjectAgentEntry[];
+  withUserClaimRevocation<T>(target: RecordClaimRevocationTarget, handler: (event: unknown) => T): Promise<T>;
   fields(tagId: string): SemanticFieldPort;
   duplicateDocument(source: string): { documentId: string; fieldIds: Readonly<Record<string,string>> };
 }
@@ -73,10 +78,11 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
   }
   const receipts = new Map<string, { request: Request; result: SemanticRecordBatchResult }>();
   let state: State = {
-    writtenAt: new Map(),
+    revoked: new Set(), writtenAt: new Map(),
     rows: new Map(options.records?.map(row => [row.id, structuredClone(row)])), sources: new Map(), versions: new Map(),
   };
 
+  const interaction = createRecordClaimInteraction(new AsyncLocalStorage<RevocationRequest>());
   const listeners = new Set<{ container: string | null; receive(event: SemanticRecordNotification): void }>();
   function notify(facts: RecordNotificationFact[], definitionChanged = false) {
     for (const subscription of listeners) {
@@ -207,10 +213,10 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
   }
 
   function applyCells(store: State, row: SemanticRecord,
-    change: Extract<SemanticRecordChange, { kind: 'create' | 'set' }>): SemanticRecordWriteResult {
+    change: Extract<SemanticRecordChange, { kind: 'create' | 'set' }>, revoke = false): SemanticRecordWriteResult {
     const values = new Map(Object.entries(row.values));
     const sources = new Map(store.sources.get(row.id));
-    let changed = change.kind === 'create';
+    let changed = revoke || change.kind === 'create';
     for (const [fieldId, cell] of Object.entries(change.cells)) {
       if (fieldId === 'claimedByConversationId' || fieldId === 'lastActivityAt') {
         return { kind: 'readonly_system_field', fieldId };
@@ -233,14 +239,21 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       else values.set(fieldId, structuredClone(value));
       sources.set(fieldId, structuredClone(source));
     }
-    const updated = { ...row, values: Object.fromEntries(values), revision: row.revision + Number(changed) };
+    const updated = { ...row, ...(revoke ? { claimedByConversationId: null, lastActivityAt: null } : {}), values: Object.fromEntries(values), revision: row.revision + Number(changed) };
     store.rows.set(row.id, updated);
     store.sources.set(row.id, sources);
     if (changed) advance(store, row.containerId, 'dataRevision');
     return { kind: 'written', receipt: { id: row.id, revision: updated.revision } };
   }
 
-  function apply(store: State, change: SemanticRecordChange): SemanticRecordWriteResult {
+  function revokedFailure(store: State, change: SemanticRecordChange) {
+    const conversation = caller().conversationId;
+    if (change.kind === 'create' || !conversation || !store.revoked.has(JSON.stringify([change.id, conversation]))) return null;
+    const row = record(store, change.id);
+    if (!row || (change.kind === 'claim' && change.expectedRevision === row.revision)) return null;
+    return { kind: 'claim_revoked', id: row.id, currentRevision: row.revision } as const;
+  }
+  function apply(store: State, change: SemanticRecordChange, revoke: boolean): SemanticRecordWriteResult {
     if (change.kind === 'create') {
       if (!activeContainer(change.containerId)) return { kind: 'container_unavailable', containerId: change.containerId };
       if (!change.positionKey.length) return { kind: 'invalid_position' };
@@ -251,6 +264,8 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     const container = row && documents.get(row.containerId);
     if (!row || !container?.container) return { kind: 'record_unavailable', id: change.id };
     if (container.inTrash) return { kind: 'container_unavailable', containerId: row.containerId };
+    const revoked = revokedFailure(store, change);
+    if (revoked) return revoked;
     if (change.kind === 'claim' || change.kind === 'release') {
       if (row.inTrash) return {kind:'record_unavailable', id:row.id};
       const failure = recordClaimFailure(row.id,row.revision,row.claimedByConversationId,caller().conversationId);
@@ -258,10 +273,17 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     }
     if (row.revision !== change.expectedRevision) return { kind: 'revision_conflict', id: row.id, currentRevision: row.revision };
     if (row.inTrash && (change.kind === 'set' || change.kind === 'move')) return { kind: 'record_unavailable', id: row.id };
-    if (change.kind === 'set') return applyCells(store, row, change);
+    if (change.kind === 'set') {
+      if (revoke) {
+        if (!row.claimedByConversationId) return { kind: 'not_claimed', id: row.id, currentRevision: row.revision };
+        store.revoked.add(JSON.stringify([row.id, row.claimedByConversationId]));
+      }
+      return applyCells(store, row, change, revoke);
+    }
     if (change.kind === 'claim' || change.kind === 'release') {
       const owner = change.kind === 'claim' ? caller().conversationId : null;
       if (owner !== row.claimedByConversationId) {
+        if (owner) store.revoked.delete(JSON.stringify([row.id, owner]));
         const revision = row.revision + 1;
         store.rows.set(row.id, {...row, revision, claimedByConversationId:owner, lastActivityAt:owner ? Date.now() : null});
         advance(store,row.containerId,'dataRevision');
@@ -304,18 +326,24 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     return updated;
   }
 
-  function transact({ changes, assertions }: Request): SemanticRecordBatchResult {
+  function transact({ changes, assertions }: Request, revoke = false): SemanticRecordBatchResult {
     if (!changes.length || changes.length > 500) return { kind: 'rejected', changeIndex: null, failure: { kind: 'invalid_batch_size' } };
     const failure = assertionFailure(assertions);
-    if (failure) return { kind: 'rejected', changeIndex: null, failure };
+    if (failure) {
+      for (const [changeIndex, change] of changes.entries()) {
+        const revoked = revokedFailure(state, change);
+        if (revoked) return { kind: 'rejected', changeIndex, failure: revoked };
+      }
+      return { kind: 'rejected', changeIndex: null, failure };
+    }
     // 行、来源和水位都只替换、从不原地改。最后一起发布，前面成功的项才不会从失败批次漏出。
-    const draft = { writtenAt:new Map(state.writtenAt), rows: new Map(state.rows), sources: new Map(state.sources), versions: new Map(state.versions) };
+    const draft = { revoked:new Set(state.revoked), writtenAt:new Map(state.writtenAt), rows: new Map(state.rows), sources: new Map(state.sources), versions: new Map(state.versions) };
     const written: SemanticRecordWriteReceipt[] = [];
     const facts: RecordNotificationFact[] = [];
     for (const [changeIndex, change] of changes.entries()) {
       const before = change.kind === 'create' ? undefined : draft.rows.get(change.id);
       const sources = before && draft.sources.get(before.id);
-      const result = apply(draft, change);
+      const result = apply(draft, change, revoke);
       if (result.kind !== 'written') return { kind: 'rejected', changeIndex, failure: result };
       const saved = draft.rows.get(result.receipt.id);
       const after = saved && touch(draft,saved,Date.now());
@@ -435,6 +463,16 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       const row = record(state,id);
       if (!row) return null;
       return structuredClone(state.sources.get(id)?.get(fieldId) ?? null);
+    },
+    withUserClaimRevocation(target, handler) {
+      const event = {};
+      return interaction.dispatch(event, target, new AbortController().signal, async () => handler(event));
+    },
+    revokeClaim(event, { id, expectedRevision, cells }) {
+      if (caller().kind !== 'user' || !interaction.consume(event, { projectId, id, expectedRevision }))
+        return { kind: 'user_interface_required' };
+      const result = transact({ command: 'write', changes: [{ kind: 'set', id, expectedRevision, cells }], assertions: [] }, true);
+      return result.kind === 'written' ? { kind: 'written', receipt: result.receipts[0] } : result.failure;
     },
     write(change, options) {
       const result = execute('write', [change], options);

@@ -307,3 +307,4 @@ export { defineDocumentRecordCopyContract } from './documentRecordCopyContract.t
 export { defineRecordClaimContract } from './semanticRecordClaimContract.ts';
 export { defineProjectAgentDirectoryContract } from './projectAgentDirectoryContract.ts';
 export { defineProjectAssetNamesContract } from './projectAssetNamesContract.ts';
+export { defineRecordClaimRevocationContract } from './recordClaimRevocationContract.ts';

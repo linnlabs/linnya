@@ -2,7 +2,7 @@ import { propertyNamePeers } from './propertyNamePeers';
 import { findWorkspaceDefinition } from '../../functions/findWorkspaceDefinition';
 import {storeCellSource} from './records/recordCellSources';
 import {recordCaller} from '../../features/records/functions/recordRequestIdentity';
-import { createRecordActivity } from './records/recordActivity';
+import { callingConversation, createRecordActivity } from './records/recordActivity';
 import { createRoleBindings, fieldMetadata, registerOptionCreators } from './fieldMetadata';
 import { createRecordReferences, type SemanticReferenceAccess } from './records/recordReferences';
 import { validateRelationTag } from '@app/schemas/semantic-field-values';
@@ -281,11 +281,17 @@ export function createSqliteSemanticLayer(
   function commit(
     write: SemanticObjectWrite,
     action: ActionLedgerAction,
-    change: (current: ObjectDraft) => ObjectDraft
+    change: (current: ObjectDraft) => ObjectDraft,
+    claimAction?: 'claim' | 'revoke_claim',
   ): SemanticObjectState {
     return createWorkspaceWriteTransaction(db, (): SemanticObjectState => {
       const document = admitObject(write.projectId, write.ref, true);
       const current = readDraft(write.ref);
+      const conversation = write.ref.kind === 'record' ? callingConversation() : null;
+      const wasRevoked = activity.revoked(write.ref.id, conversation);
+      if (wasRevoked && !(claimAction === 'claim' && current.revision === write.expectedRevision)) {
+        throw new SemanticLayerError('claim_revoked', '该对话对这条记录的领取已被用户收回', { currentRevision: current.revision });
+      }
       if (current.revision !== write.expectedRevision) {
         throw new SemanticLayerError('revision_conflict', '对象已被改过，请重新读取后再写', {
           currentRevision: current.revision, expectedRevision: write.expectedRevision,
@@ -294,7 +300,10 @@ export function createSqliteSemanticLayer(
       const next = change(current);
       const sameTags = next.tagIds.length === current.tagIds.length &&
         next.tagIds.every(id => current.tagIds.includes(id));
-      const claimChanged = write.ref.kind === 'record' && next.claimedBy !== undefined && next.claimedBy !== activity.claimant(write.ref.id);
+      const previousOwner = next.claimedBy === undefined ? null : activity.claimant(write.ref.id);
+      const claimChanged = write.ref.kind === 'record' && next.claimedBy !== undefined && next.claimedBy !== previousOwner;
+      if (claimAction === 'revoke_claim' && previousOwner) activity.rememberRevocation(write.ref.id, previousOwner);
+      if (claimAction === 'claim' && wasRevoked && conversation) activity.acceptNewClaim(write.ref.id, conversation);
       if (action !== 'create' && !claimChanged && sameTags && sameValues(next.values, current.values)) {
         return project(write.ref, current.revision, current);
       }
@@ -322,8 +331,10 @@ export function createSqliteSemanticLayer(
         const entry = {projectId:document.projectId, documentId:document.containerId, documentType:document.nodeType,
           action, part:'properties', beforeRef:String(current.revision), afterRef:String(revision),
           summary:{tagsAdded:added.length,tagsRemoved:removed.length,valuesChanged:fieldIds.length}};
-        if (write.ref.kind === 'record') ledger.recordRecordAction(actor ?? {kind:'user'}, {...entry,recordId:write.ref.id,fieldIds});
-        else if (actor) ledger.recorderFor(actor,'fine').record(entry);
+        if (write.ref.kind === 'record') {
+          ledger.recordRecordAction(actor ?? { kind: 'user' }, { ...entry, recordId: write.ref.id, fieldIds,
+            action: claimAction === 'revoke_claim' ? claimAction : action });
+        } else if (actor) ledger.recorderFor(actor,'fine').record(entry);
       }
       return project(write.ref, revision, next);
     })();
@@ -435,6 +446,9 @@ export function createSqliteSemanticLayer(
         return patchedDraft(write, draft, patch, true);
       });
     },
+    revokeRecordClaim(write: SemanticObjectWrite & { ref: { kind: 'record'; id: string } }, patch: Readonly<Record<string, unknown>>) {
+      return commit(write, 'set_props', current => ({ ...patchedDraft(write, current, patch, true), claimedBy: null }), 'revoke_claim');
+    },
     recordLifecycleAction(project: string, id: string, action: Extract<RecordLedgerAction,'move'|'trash'|'restore'>, before:number, after:number) {
       const doc = admitObject(project,{kind:'record',id},false);
       ledger ??= createSqliteActionLedger(db,{now});
@@ -450,7 +464,7 @@ export function createSqliteSemanticLayer(
     },
     setRecordClaim(write: SemanticObjectWrite, claimed: boolean) {
       if (write.ref.kind !== 'record') throw new SemanticLayerError('unsupported_kind','领取者属于记录');
-      return commit(write,'set_props',current => ({ ...current, claimedBy: claimed ? activity.claimForCaller() : null }));
+      return commit(write,'set_props',current => ({ ...current, claimedBy: claimed ? activity.claimForCaller() : null }), claimed ? 'claim' : undefined);
     },
     touchRecordActivity: createWorkspaceWriteTransaction(db, (projectId: string,id: string) => {
       admitObject(projectId,{kind:'record',id},true);

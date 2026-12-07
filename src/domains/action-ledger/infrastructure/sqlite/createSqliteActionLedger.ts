@@ -24,7 +24,7 @@ import { pruneDocumentActions } from './pruneDocumentActions';
 import { readStoredRunScope } from './readStoredRunActor';
 
 const ACTIONS: readonly ActionLedgerAction[] = ['create', 'update', 'tag', 'untag', 'set_props'];
-const RECORD_ACTIONS: readonly RecordLedgerAction[] = [...ACTIONS,'move','trash','restore'];
+const RECORD_ACTIONS: readonly RecordLedgerAction[] = [...ACTIONS,'move','trash','restore','revoke_claim'];
 const ACTOR_KINDS: readonly ActionActorKind[] = ['user', 'run', 'subrun', 'plugin', 'external'];
 const GRANULARITIES: readonly ActionLedgerGranularity[] = ['coarse', 'fine'];
 
