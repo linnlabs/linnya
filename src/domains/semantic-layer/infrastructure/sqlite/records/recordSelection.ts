@@ -1,3 +1,4 @@
+import { isStructuredStorage } from '@app/schemas/semantic-field-values';
 import { prepareFieldOrder, recordFieldVisible, scalarKey, type RecordField } from './fieldOrder';
 import { registerSemanticFold } from '../../../features/query/orchestration/runSemanticQuery';
 import type Database from 'better-sqlite3';
@@ -22,7 +23,15 @@ export function createRecordSelection(db: Database.Database) {
     const params: (string | number)[] = [];
     for (const condition of conditions) {
       const property = field.get(condition.fieldId);
-      if (!property || condition.kind !== 'equals') return null;
+      if (!property) return null;
+      if (condition.kind === 'references') {
+        if (property.value_type !== 'object_refs') return null;
+        terms.push(`${recordFieldVisible(rowId)} AND ${rowId} IN (SELECT source_id FROM semantic_relations
+          WHERE target_kind=? AND target_id=? AND field_id=? AND source_kind='record')`);
+        params.push(condition.fieldId,condition.target.kind,condition.target.id,condition.fieldId);
+        continue;
+      }
+      if (isStructuredStorage(property.value_type)) return null;
       const value = condition.value;
       const expected = property.value_type === 'number' ? 'number' : property.value_type === 'checkbox' ? 'boolean' : 'string';
       if (typeof value !== expected || property.value_type === 'multi_select') return null;
@@ -52,7 +61,7 @@ export function createRecordSelection(db: Database.Database) {
     const { fieldId, direction } = query.sort;
     const property = field.get(fieldId);
     const where = filters(query.where ?? [], 's.id');
-    if (!property || property.value_type === 'multi_select' || !where) return null;
+    if (!property || isStructuredStorage(property.value_type) || property.value_type === 'multi_select' || !where) return null;
     prepareFieldOrder(db, query.containerId, fieldId, property, version);
     return [false, true].map(empty => ({ from: 'temp.semantic_window_order s',
       terms: ['s.container_id = ?', 's.deleted_at IS NULL', `s.missing = ${Number(empty)}`, ...where.terms],

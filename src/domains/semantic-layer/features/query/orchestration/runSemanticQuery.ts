@@ -1,3 +1,4 @@
+import { readSemanticValueRows } from '../../../infrastructure/sqlite/records/referenceValues';
 import type Database from 'better-sqlite3';
 
 import type { SemanticTagDefinition } from '../../../definitions/semanticLayer';
@@ -28,8 +29,7 @@ interface Row {
   readonly tag_ids: string;
 }
 
-function visibleValues(tagIds: readonly string[], raw: string | null, tags: readonly SemanticTagDefinition[]) {
-  const all = raw ? JSON.parse(raw) as Record<string, unknown> : {};
+function visibleValues(tagIds: readonly string[], all: Readonly<Record<string, unknown>>, tags: readonly SemanticTagDefinition[]) {
   const fields = new Set(tags.filter(tag => tagIds.includes(tag.id)).flatMap(tag => tag.fields.map(field => field.propertyId)));
   return Object.fromEntries(Object.entries(all).filter(([id]) => fields.has(id)));
 }
@@ -46,6 +46,11 @@ export function runSemanticQuery(
   query: SemanticQuery,
   definitions: SemanticQueryDefinitions
 ): SemanticQueryResult {
+  // 取文档、引用列表和计数共用读快照，写入方可以同时在另一连接提交。
+  return db.transaction(readQuerySnapshot).deferred(db,query,definitions);
+}
+
+function readQuerySnapshot(db: Database.Database, query: SemanticQuery, definitions: SemanticQueryDefinitions): SemanticQueryResult {
   registerSemanticFold(db);
   const compiled = compileSemanticQuery(query, definitions);
   const rows = readonly<Row>(db, `
@@ -88,12 +93,12 @@ export function runSemanticQuery(
   }
 
   return {
-    rows: rows.map((row): SemanticQueryRow => {
+    rows: readSemanticValueRows(db,'document',rows).map(({row,values}): SemanticQueryRow => {
       const tagIds = JSON.parse(row.tag_ids) as string[];
       return {
         documentId: row.id, name: row.name, nodeType: row.type,
         createdAt: row.created_at, updatedAt: row.updated_at, revision: row.revision,
-        tagIds, values: visibleValues(tagIds, row.property_values, definitions.tags),
+        tagIds, values: visibleValues(tagIds, values, definitions.tags),
       };
     }),
     total,

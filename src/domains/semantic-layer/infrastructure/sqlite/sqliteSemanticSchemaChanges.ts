@@ -1,3 +1,5 @@
+import { registerOptionCreators } from './fieldMetadata';
+import { readSemanticValues } from './records/referenceValues';
 import { createHash } from 'node:crypto';
 import type { DefaultChange, ObjectValueChange, RevertAdjustments, UndoData, ValueBefore } from '../../features/schema-changes/definitions/semanticChangeUndo';
 import { previewInRolledBackTransaction } from '../../../../shared/database/previewInRolledBackTransaction';
@@ -147,11 +149,11 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
   /** 改过标签或值后给对象加一个版本并留快照；mutate 给出新值时一并写入。 */
   function bumpObject(kind: SemanticObjectKind, id: string, at: number, mutate?: (values: Values) => Values): void {
     const row = readValues.get(kind, id);
-    const current = row ? JSON.parse(row.property_values) as Values : {};
+    const current = row ? readSemanticValues(db, { kind, id }, row.property_values) : {};
     const values = mutate ? mutate({ ...current }) : current;
     const revision = (row?.revision ?? 0) + 1;
     const tagIds = readTagIds.all(kind, id).map(item => item.tag_id);
-    recordSemanticObjectVersion(db, { kind, id, revision, tagIds, valuesJson: JSON.stringify(values), at });
+    recordSemanticObjectVersion(db, { kind, id, revision, tagIds, values, previous: current, at });
   }
 
   function record(summary: SemanticSchemaChangeSummary, undo: UndoData, at: number): SemanticSchemaChange {
@@ -305,7 +307,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
   function typePreview(idOrName: string, toType: SemanticValueType, projectId?: string, expectedImpact?: string) {
     const property = editableProperty(idOrName);
     const rows = valuedWith.all(property.id).map(row => ({
-      ref: { kind: row.object_kind, id: row.object_id }, value: (JSON.parse(row.property_values) as Values)[property.id],
+      ref: { kind: row.object_kind, id: row.object_id }, value: readSemanticValues(db, { kind: row.object_kind, id: row.object_id }, row.property_values)[property.id],
     }));
     // 只比较目标列；其他字段的编辑继续保留。生成选项沿用读取次序，所以顺序也在确认范围内。
     const digest = projectId !== undefined || expectedImpact !== undefined ? createHash('sha256') : null;
@@ -402,7 +404,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
         for (const item of undo.values) {
           if (!objectExists(item.kind, item.id)) continue;
           const row = readValues.get(item.kind, item.id);
-          const current = row ? (JSON.parse(row.property_values) as Values)[property.id] : undefined;
+          const current = row ? readSemanticValues(db, item, row.property_values)[property.id] : undefined;
           const expectedValue = item.after === undefined
             ? reconstructLegacySchemaChangeValue(undo.kind, item.before, reverted, property) : item.after ?? undefined;
           if (JSON.stringify(current) !== JSON.stringify(expectedValue)) {
@@ -415,7 +417,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
         const adjustedValues: ValueBefore[] = [];
         for (const row of valuedWith.all(property.id)) {
           if (restoredObjects.has(`${row.object_kind}:${row.object_id}`)) continue;
-          const before = (JSON.parse(row.property_values) as Values)[property.id];
+          const before = readSemanticValues(db, { kind: row.object_kind, id: row.object_id }, row.property_values)[property.id];
           if (before === undefined) continue;
           const after = revert(before);
           if (JSON.stringify(after) === JSON.stringify(before)) continue;
@@ -436,6 +438,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
       throw new SemanticLayerError('invalid_definition', `“${property.name}”不是单选或多选，没有选项`);
     }
     const after = editSemanticOptions(property.valueType, property.options, input, newId);
+    registerOptionCreators(db,property.id,property.options,after,actor());
     const kept = new Set(after.map(option => option.id));
     const removed = property.options.filter(option => !kept.has(option.id));
     const removedIds = new Set(removed.map(option => option.id));
@@ -444,7 +447,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
     const values: ObjectValueChange[] = [];
     if (removedIds.size) {
       for (const row of valuedWith.all(property.id)) {
-        const before = (JSON.parse(row.property_values) as Values)[property.id];
+        const before = readSemanticValues(db, { kind: row.object_kind, id: row.object_id }, row.property_values)[property.id];
         if (before === undefined) continue;
         const list = Array.isArray(before) ? before : [before];
         if (!list.some(id => typeof id === 'string' && removedIds.has(id))) continue;
@@ -574,6 +577,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
       return createWorkspaceWriteTransaction(db, (): SemanticSchemaChange => {
         const { property, preview, outcomes } = typePreview(idOrName, toType, undefined, expectedImpact);
         const at = now();
+        registerOptionCreators(db,property.id,property.options,preview.toOptions,actor());
         writeOptions(property.id, toType, preview.toOptions);
         const defaults = rewriteDefaults(property.id, value => {
           const outcome = convertSemanticValue(property, value, toType, preview.toOptions);

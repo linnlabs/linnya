@@ -38,7 +38,7 @@ try {
       add.run(id, keys[i], i % 50 === 0 ? 1 : null);
       tag.run(id, id);
       const cells = Object.fromEntries(fields.map((field, n) => [field, n === 0 ? i % 317 : `样品-${n}-${i}`]));
-      recordSemanticObjectVersion(db, { kind: 'record', id, revision: 1, tagIds: ['tag'], valuesJson: JSON.stringify(cells), at: 1 });
+      recordSemanticObjectVersion(db, { kind: 'record', id, revision: 1, tagIds: ['tag'], values: cells, at: 1 });
     }
   });
   for (let i = 0; i < count; i += 500) seed(i);

@@ -1,3 +1,4 @@
+import { referenceTables } from './records/referenceTables';
 import { semanticObjectTables } from './semanticObjectTables';
 import { recordTables } from './records/recordTables';
 
@@ -41,6 +42,7 @@ export const SEMANTIC_LAYER_SCHEMAS = [
   `CREATE INDEX IF NOT EXISTS idx_semantic_object_tags_v82_tag
     ON semantic_object_tags_v82(tag_id, object_kind, object_id)`,
   ...recordTables,
+  ...referenceTables,
   // 标签与字段本身的改动（改名、合并、删除、改类型、改选项），一批一行，供“最近改动”列出和整批撤回。
   // undo_json 是撤回所需的差量；attachments_json 由调用方附上自己的部分（如保存的筛选改写前的定义）。
   // 对话和运行只记身份文字，不设外键：对话删除后这条改动仍可撤回。

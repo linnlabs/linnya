@@ -44,7 +44,7 @@ export function createRecordPositions(db: Database.Database, projectId: string, 
       const key = positionKey ?? nextRecordPosition(last.get(containerId)?.position_key ?? null);
       const id = randomUUID();
       db.prepare('INSERT INTO semantic_records (id, container_id, position_key) VALUES (?, ?, ?)').run(id, containerId, key);
-      recordSemanticObjectVersion(db, { kind: 'record', id, revision: 1, tagIds: [], valuesJson: '{}', at: Date.now() });
+      recordSemanticObjectVersion(db, { kind: 'record', id, revision: 1, tagIds: [], values: {}, at: Date.now() });
       if (key.length > 64) afterPosition(containerId, key);
       return { id, revision: 1 };
     }),

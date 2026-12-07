@@ -1,14 +1,19 @@
-/** 第一版字段类型。关系字段随来龙去脉（关系表）一起做，公式与 AI 字段后置。 */
+import type { StructuredSemanticValue } from './structuredSemanticValue';
+
 export const SEMANTIC_VALUE_TYPES = [
-  'text', 'number', 'date', 'datetime', 'checkbox', 'select', 'multi_select', 'url',
+  'text', 'number', 'date', 'datetime', 'checkbox', 'select', 'multi_select', 'url', 'object_refs', 'asset_refs', 'actor', 'schedule',
 ] as const;
 export type SemanticValueType = (typeof SEMANTIC_VALUE_TYPES)[number];
 
-/** 插件按存储寻址。结构化存储随对应读写能力启用，基础改型入口只接纳已实现的类型。 */
-export type SemanticFieldStorageType = SemanticValueType | 'object_refs' | 'asset_refs' | 'actor' | 'schedule';
+export type SemanticFieldStorageType = SemanticValueType;
+export type SemanticValue = string | number | boolean | readonly string[] | StructuredSemanticValue;
 
-/** 存储值：文本、网址、日期、日期时间、单选（选项 ID）为字符串；多选为选项 ID 列表。 */
-export type SemanticValue = string | number | boolean | readonly string[];
+export interface SemanticCreator {
+  readonly kind: 'user' | 'run' | 'subrun' | 'plugin' | 'external';
+  readonly conversationId: string | null;
+  readonly agentId: string | null;
+  readonly rootAgentId: string | null;
+}
 
 /** 选项只记类别和内容色相。类别的业务规则与色相的具体色值由各自 owner 解释。 */
 export const SEMANTIC_OPTION_CATEGORIES = ['todo', 'doing', 'review', 'done', 'canceled'] as const;
@@ -29,6 +34,10 @@ export interface SemanticPropertyDefinition {
   readonly name: string;
   readonly valueType: SemanticValueType;
   readonly options: readonly SemanticSelectOption[];
+  readonly targetTagId?: string;
+  readonly createdBy?: SemanticCreator;
+  /** 以稳定选项 ID 查创建者，改名、排序和撤回沿用同一身份。 */
+  readonly optionCreators?: Readonly<Record<string, SemanticCreator>>;
   /** 插件声明的字段带命名空间（如 `slides.pageCount`），只由该插件写入。 */
   readonly ownerPluginId: string | null;
   readonly createdAt: number;

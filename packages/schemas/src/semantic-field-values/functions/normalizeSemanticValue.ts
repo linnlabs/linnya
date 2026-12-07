@@ -5,6 +5,13 @@ import {
   type SemanticValue,
 } from '../definitions/semanticFieldValue';
 
+import { StructuredSemanticValueSchema } from '../definitions/structuredSemanticValue';
+
+export const structuredStorageKinds = { object_refs: 'relation', asset_refs: 'assets', actor: 'actor', schedule: 'schedule' } as const;
+export function isStructuredStorage(type: string): type is keyof typeof structuredStorageKinds {
+  return Object.prototype.hasOwnProperty.call(structuredStorageKinds, type);
+}
+
 const MAX_TEXT_LENGTH = 10_000;
 
 function invalid(property: SemanticPropertyDefinition, expected: string, value: unknown): never {
@@ -38,6 +45,22 @@ export function normalizeSemanticValue(
 ): SemanticValue | undefined {
   if (value === null || value === undefined) return undefined;
   switch (property.valueType) {
+    case 'object_refs': case 'asset_refs': case 'actor': case 'schedule': {
+      const parsed = StructuredSemanticValueSchema.safeParse(value);
+      if (!parsed.success || parsed.data.kind !== structuredStorageKinds[property.valueType]) invalid(property, '对应存储的结构值', value);
+      const cell = parsed.data;
+      if (cell.kind === 'relation') {
+        if (new Set(cell.targets.map(ref => JSON.stringify([ref.kind, ref.id]))).size !== cell.targets.length) invalid(property, '互不重复的目标', value);
+        if (!cell.targets.length) return undefined;
+      }
+      if (cell.kind === 'assets') {
+        if (new Set(cell.assetIds).size !== cell.assetIds.length || (cell.selectedAssetId !== null && !cell.assetIds.includes(cell.selectedAssetId))) {
+          invalid(property, '有序且不重复的资产，选定项须属于本格', value);
+        }
+        if (!cell.assetIds.length) return undefined;
+      }
+      return cell;
+    }
     case 'text': {
       if (typeof value !== 'string') invalid(property, '文字', value);
       if (value === '') return undefined;

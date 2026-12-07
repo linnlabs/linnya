@@ -19,6 +19,7 @@
     "dist/**/*"
   ],
   "dependencies": {
+    "croner": "11.0.0",
     "semver": "7.7.3",
     "zod": "^4.6.7"
   },
@@ -54,6 +55,12 @@
       "import": "./dist/esm/color-palette.js",
       "require": "./dist/color-palette.js",
       "default": "./dist/esm/color-palette.js"
+    },
+    "./scheduled-task-clock": {
+      "types": "./dist/scheduled-task-clock.d.ts",
+      "import": "./dist/esm/scheduled-task-clock.js",
+      "require": "./dist/scheduled-task-clock.js",
+      "default": "./dist/esm/scheduled-task-clock.js"
     },
     "./scheduled-tasks": {
       "types": "./dist/scheduled-tasks.d.ts",

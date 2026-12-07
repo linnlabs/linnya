@@ -8,3 +8,5 @@ export * from './functions/revertSemanticValue';
 export * from './functions/editSemanticOptions';
 export * from './functions/planSemanticTypeChange';
 export * from './functions/reservedSemanticNames';
+export * from './definitions/structuredSemanticValue';
+export * from './functions/admitStructuredField';

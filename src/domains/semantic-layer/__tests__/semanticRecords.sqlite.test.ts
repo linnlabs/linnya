@@ -1,3 +1,5 @@
+import { createWorkspaceWriteTransaction } from '../../../infra/sqlite/workspaceWriteTransaction';
+import { withActionActor } from '../../action-ledger';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
 import { generateKeyBetween } from 'fractional-indexing';
@@ -129,4 +131,45 @@ it('在同一间隙连续插入一千次，整理后每个新身份仍在两个�
   expect(result.version.orderRevision).toBeGreaterThan(0);
   expect(result.rows.every(row => row.positionKey.length <= 64 && row.revision === 1)).toBe(true);
   expect(result.rows.map(row => row.id)).toEqual([left.id, ...inserted.reverse(), last.id]);
+});
+
+it('领取从调用对话取身份并留下可恢复的版本，活跃时间只由同一对话每分钟更新', () => {
+  const { db,access, collection, query } = arrange();
+  let at = 1_000;
+  const layer = createSqliteSemanticLayer(db,access.documents,{now:() => at});
+  const row = collection.create('book');
+  const ref = {kind:'record',id:row.id} as const;
+  const write = {projectId:'p',ref,expectedRevision:row.revision};
+  const call = (id: string, fn: () => void) => withActionActor({kind:'run',runId:'r',rootRunId:'r',parentRunId:null,conversationId:id,toolCallId:null},fn);
+  const read = () => page(collection.readWindow({query,fieldIds:[],limit:1})).rows[0];
+  expect(() => layer.setRecordClaim(write,true)).toThrow();
+  call('session',() => layer.setRecordClaim(write,true));
+  expect(read()).toMatchObject({revision:row.revision+1,claimedByConversationId:'session',lastActivityAt:at});
+  call('session',() => { at+=59_999; expect(layer.touchRecordActivity('p',row.id)).toBe(false); });
+  call('second',() => { at++; expect(layer.touchRecordActivity('p',row.id)).toBe(false); });
+  call('session',() => expect(layer.touchRecordActivity('p',row.id)).toBe(true));
+  expect(read()).toMatchObject({revision:row.revision+1,lastActivityAt:at});
+  layer.setRecordClaim({...write,expectedRevision:read().revision},false);
+  expect(read().claimedByConversationId).toBeNull();
+  layer.restoreObject({...write,expectedRevision:read().revision},row.revision+1);
+  expect(read()).toMatchObject({revision:row.revision+3,claimedByConversationId:'session'});
+});
+
+it('一千条来源共享一个目标，只改其中一条时目标版本保持，反查和筛选同步少一行', () => {
+  const {db,layer,collection,query,tag,add} = arrange();
+  const link = layer.defineTagProperty(tag,{name:'依据',valueType:'object_refs'});
+  const target = collection.create('other');
+  const ref = {kind:'record',id:target.id} as const;
+  const joins = {kind:'relation',targets:[ref]} as const;
+  const from = createWorkspaceWriteTransaction(db,() => Array.from({length:1000},() => {
+    const row = add('a0');
+    return layer.setValues({projectId:'p',ref:row.ref,expectedRevision:row.revision},{[link.id]:joins});
+  }))();
+  const selection = {...query,where:[{kind:'references',fieldId:link.id,target:ref}]} as const;
+  expect(collection.count(selection).total).toBe(1000);
+  const first = from[0];
+  layer.setValues({projectId:'p',ref:first.ref,expectedRevision:first.revision},{[link.id]:null});
+  expect(layer.readBacklinks('p',ref)).toHaveLength(999);
+  expect(collection.count(selection).total).toBe(999);
+  expect(layer.readObject('p',ref).revision).toBe(target.revision);
 });

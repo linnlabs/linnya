@@ -1,7 +1,12 @@
+import { readProjectOverview } from '../../project-overview/orchestration/readProjectOverview';
+import { setPluginRuntimeStateForTests, clearPluginRuntimeStateForTests } from '../../../plugin-registry/pluginRuntimeState';
+import { registerDocumentAssetOwnership } from '../../document-assets';
+import { createWorkspaceWriteTransaction } from 'src/infra/sqlite/workspaceWriteTransaction';
 import { afterEach, expect, it } from 'vitest';
 import { defineSemanticFieldContract } from '@linnya/plugin-host-contract/backend/__tests__/semanticFieldContract';
 import { createProjectLifecycle } from 'src/domains/projects';
-import { createSqliteRecordCollection, createSqliteSemanticLayer } from 'src/domains/semantic-layer';
+import { createHostSemanticLayer } from '../orchestration/createHostSemanticLayer';
+import { createSqliteRecordCollection, runSemanticQuery } from 'src/domains/semantic-layer';
 import { DatabaseService } from 'src/electron-main/services/database';
 import { WorkspaceService } from 'src/electron-main/services/workspace/workspace';
 import { readWorkspaceDocumentIdentity } from 'src/features/workspace/infrastructure/sqlite/workspaceDocumentProjection';
@@ -12,6 +17,7 @@ import { createSqliteSavedFilterStore } from '../../../adapters/persistence/save
 import { PROJECT_SAVED_FILTER_DEFINITION_VERSION } from '@app/schemas';
 
 const connections: DatabaseService[] = [];
+afterEach(clearPluginRuntimeStateForTests);
 afterEach(() => connections.splice(0).forEach(database => database.close()));
 function arrange() {
   const database = new DatabaseService(':memory:');
@@ -23,7 +29,10 @@ function arrange() {
   const workspace = new WorkspaceService(db);
   const book = workspace.createDocument(project, '样品');
   const documents = { read: (id: string) => readWorkspaceDocumentIdentity(db, id) };
-  const layer = createSqliteSemanticLayer(db, documents);
+  const assetId = 'scan';
+  db.prepare("INSERT INTO assets(id,uri,storage_status,created_at) VALUES (?,'asset:scan','local',1)").run(assetId);
+  db.prepare('INSERT INTO document_asset_links(document_node_id,asset_id) VALUES (?,?)').run(book,assetId);
+  const layer = createHostSemanticLayer(db);
   const tag = layer.defineTag({ name: '样品' }).id;
   const other = layer.defineTag({ name: '供应商' }).id;
   const fields = fieldFacade.createSemanticFieldPort(db, project, tag);
@@ -42,7 +51,7 @@ function arrange() {
     set(row.id, values);
     return row.id;
   }
-  return { fields, otherTag: fieldFacade.createSemanticFieldPort(db, project, other), add, read, set, db, projects, project, workspace, layer, tag };
+  return { assetId, collection, book, fields, otherTag: fieldFacade.createSemanticFieldPort(db, project, other), add, read, set, db, projects, project, workspace, layer, tag };
 }
 
 defineSemanticFieldContract('字段管理 · Host SQLite', arrange);
@@ -76,4 +85,122 @@ it('共享字段统计其他项目但只展示本项目样例；中途失败整�
   fields.undo(change.changeId);
   expect(filters.listAll()[0].filter.definition).toEqual(filter.definition);
   expect(layer.readObject(library, write.ref).values[id]).toBe('尚未公开');
+});
+
+it('限定标签的跨容器引用在历史恢复后仍保留已清空的身份，改来源不改目标版本', () => {
+  const { db, workspace, project, projects, tag, book, collection, layer, add, set, read, fields } = arrange();
+  const destBook = workspace.createDocument(project,'依据');
+  const target = collection.create(destBook);
+  const ref = {kind:'record',id:target.id} as const;
+  const link = fields.create({name:'前置',valueType:'object_refs',targetTagId:tag});
+  const source = add({});
+  const from = {kind:'record',id:source} as const;
+  const patch = { [link.id]: {kind:'relation',targets:[ref]} } as const;
+  const targets = () => layer.readTargets(project,from,link.id);
+  const revision = read(source).revision;
+  expect(() => set(source,patch)).toThrow();
+  expect(read(source).revision).toBe(revision);
+  layer.tagObject({projectId:project,ref,expectedRevision:target.revision},[tag]);
+  const destRevision = read(target.id).revision;
+  set(source,patch);
+  expect(read(target.id).revision).toBe(destRevision);
+  const snapshot = read(source).revision;
+  expect(layer.readBacklinks(project,ref)).toEqual([{...from,fieldId:link.id}]);
+  const request = {query:{containerId:book,sort:{kind:'manual'},where:[{kind:'references',fieldId:link.id,target:ref}]},fieldIds:[link.id],limit:10} as const;
+  expect(collection.readWindow(request)).toMatchObject({rows:[{id:source,values:patch}]});
+  layer.untagObject({projectId:project,ref,expectedRevision:destRevision},[tag]);
+  expect(targets()).toEqual([{target:ref,state:'tag_mismatch'}]);
+  db.prepare('UPDATE semantic_records SET deleted_at=5 WHERE id=?').run(ref.id);
+  expect(targets()[0].state).toBe('in_trash');
+  expect(() => set(source,patch)).toThrow();
+  db.prepare('UPDATE semantic_records SET deleted_at=NULL WHERE id=?').run(ref.id);
+  layer.tagObject({projectId:project,ref,expectedRevision:read(ref.id).revision},[tag]);
+  expect(targets()[0].state).toBe('active');
+  const other = projects.create({name:'独立项目'});
+  db.prepare('UPDATE workspace_nodes SET project_id=? WHERE id=?').run(other,destBook);
+  expect(targets()[0].state).toBe('hidden');
+  expect(() => set(source,patch)).toThrow();
+  expect(read(source).revision).toBe(snapshot);
+  db.prepare('DELETE FROM semantic_records WHERE id=?').run(ref.id);
+  expect(targets()[0].state).toBe('dangling');
+  layer.setValues({projectId:project,ref:from,expectedRevision:snapshot},{[link.id]:null});
+  layer.restoreObject({projectId:project,ref:from,expectedRevision:snapshot+1},snapshot);
+  expect(targets()).toEqual([{target:ref,state:'dangling'}]);
+});
+
+it('无归属的附件、未知执行者与过密周期都整次拒绝，移走字段同时返回失效的角色', () => {
+  const { db, assetId, fields, project, layer, read, set, add, tag } = arrange();
+  const file = fields.create({name:'原件',valueType:'asset_refs'});
+  const assignee = fields.create({name:'执行',valueType:'actor'});
+  const repeat = fields.create({name:'重复',valueType:'schedule'});
+  const row = add({[file.id]:{kind:'assets',assetIds:[assetId],selectedAssetId:null}});
+  expect(layer.assetBacklinks(project,assetId)).toEqual([{kind:'record',id:row,fieldId:file.id}]);
+  fields.setBindings('review',{input:file.id,assignee:assignee.id});
+  setPluginRuntimeStateForTests({enabledPluginIds:['platform']});
+  set(row,{[assignee.id]:{kind:'actor',actor:{kind:'agent',id:'default'}}});
+  expect(read(row).values[assignee.id]).toEqual({kind:'actor',actor:{kind:'agent',id:'default'}});
+  const before = read(row);
+  db.prepare("INSERT INTO assets(id,uri,storage_status,created_at) VALUES ('other','asset:other','local',1)").run();
+  for (const patch of [
+    {[file.id]:{kind:'assets',assetIds:['other'],selectedAssetId:null}},
+    {[file.id]:{kind:'assets',assetIds:[assetId],selectedAssetId:'other'}},
+    {[repeat.id]:{kind:'schedule',schedule:{kind:'cron',expression:'*/5 * * * *'},nextAt:null}},
+    {[assignee.id]:{kind:'actor',actor:{kind:'agent',id:'unknown-agent'}}},
+  ] satisfies Readonly<Record<string,SemanticRecordValue>>[]) {
+    expect(() => set(row,patch)).toThrow(expect.objectContaining({code:'invalid_value'}));
+    expect(read(row)).toEqual(before);
+  }
+  const result = layer.setTagFields(tag,[{propertyId:assignee.id}]);
+  expect(result.removedBindings).toEqual([{namespace:'review',role:'input',fieldId:file.id}]);
+  expect(fields.bindings('review')).toEqual({assignee:assignee.id});
+  expect(layer.assetBacklinks(project,assetId)).toEqual([]);
+});
+
+it('已准备的图片与附件在同一事务交给项目，提交中断后可以原样重试', () => {
+  const { db,project,book,layer,read,set,add,fields } = arrange();
+  const attachment = fields.create({name:'成图',valueType:'asset_refs'});
+  const row = add({});
+  // 字节已由图片入口登记，行写入只消费其受管身份，不能仅凭知道 ID 接管其他项目的资产。
+  const image = 'prepared-image';
+  db.prepare("INSERT INTO assets(id,uri,storage_status,created_at) VALUES (?,'asset:prepared','local',1)").run(image);
+  const value = {kind:'assets',assetIds:[image],selectedAssetId:image} as const;
+  const adopt = createWorkspaceWriteTransaction(db,() => {
+    registerDocumentAssetOwnership({database:db,documentId:book,assetIds:[image],usageHint:'attachment'});
+    set(row,{[attachment.id]:value});
+  });
+  expect(() => set(row,{[attachment.id]:value})).toThrow(expect.objectContaining({code:'invalid_value'}));
+  db.exec("CREATE TEMP TRIGGER stop_attachment BEFORE INSERT ON semantic_asset_refs BEGIN SELECT RAISE(ABORT,'拒绝提交'); END");
+  expect(adopt).toThrow('拒绝提交');
+  expect(read(row).values).toEqual({});
+  expect(db.prepare('SELECT 1 FROM document_asset_links WHERE asset_id=?').get(image)).toBeUndefined();
+  db.exec('DROP TRIGGER stop_attachment');
+  adopt();
+  expect(layer.assetBacklinks(project,image)).toEqual([{kind:'record',id:row,fieldId:attachment.id}]);
+  const revision = read(row).revision;
+  const write = {projectId:project,ref:{kind:'record',id:row},expectedRevision:revision} as const;
+  layer.setValues(write,{[attachment.id]:null});
+  layer.restoreObject({...write,expectedRevision:revision+1},revision);
+  expect(read(row).values[attachment.id]).toEqual(value);
+});
+
+it('文档查询与概览和逐对象读取交付相同的关系、附件；移除标签后两处同时隐藏', () => {
+  const { db, assetId, tag, layer, project, fields, book, add } = arrange();
+  const links = fields.create({name:'凭据',valueType:'object_refs'});
+  const files = fields.create({name:'附件',valueType:'asset_refs'});
+  const id = add({});
+  const ref = {kind:'document',id:book} as const;
+  const write = {projectId:project,ref,expectedRevision:0};
+  const tagged = layer.tagObject(write,[tag]);
+  const doc = layer.setValues({...write,expectedRevision:tagged.revision},{
+    [links.id]:{kind:'relation',targets:[{kind:'record',id}]},
+    [files.id]:{kind:'assets',assetIds:[assetId],selectedAssetId:null},
+  });
+  const lookup = () => runSemanticQuery(db,{projectId:project,limit:10,where:[{field:links.id,op:'not_empty'}]},
+    {properties:layer.listProperties(),tags:layer.listTags()});
+  const overview = () => readProjectOverview(db,{project_id:project,document_ids:[book]}).documents[0].properties.values;
+  expect(lookup().rows[0].values).toEqual(doc.values);
+  expect(overview()).toEqual(doc.values);
+  layer.untagObject({...write,expectedRevision:doc.revision},[tag]);
+  expect(lookup().rows).toEqual([]);
+  expect(overview()).toEqual({});
 });

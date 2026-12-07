@@ -360,11 +360,12 @@ export function manageSemanticSchema(db: Database.Database, request: SemanticSch
         const tag = layer.listTags().find(item => item.id === resolveId(layer.listTags(), request.tag));
         // 留下的字段沿用原来的默认值。
         const defaults = new Map(tag?.fields.map(field => [field.propertyId, field.defaultValue]) ?? []);
-        layer.setTagFields(request.tag, request.field_ids.map(propertyId => {
+        const { removedBindings } = layer.setTagFields(request.tag, request.field_ids.map(propertyId => {
           const defaultValue = defaults.get(propertyId);
           return defaultValue === undefined ? { propertyId } : { propertyId, defaultValue };
         }));
-        return { ok: true, action: 'set_tag_fields', overview: readSemanticSchemaOverview(db) };
+        return { ok: true, action: 'set_tag_fields', overview: readSemanticSchemaOverview(db),
+          ...(removedBindings.length ? { removed_bindings: removedBindings } : {}) };
       }
       case 'undo': {
         const { change, savedFiltersSkipped } = undoSemanticSchemaChange(db, request.change_id);

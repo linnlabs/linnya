@@ -7,6 +7,7 @@ import type { SemanticRecordValue } from '../semanticRecords.ts';
 export interface SemanticFieldContractFixture {
   fields: SemanticFieldPort;
   otherTag: SemanticFieldPort;
+  assetId: string;
   add(values: Readonly<Record<string, SemanticRecordValue>>): string;
   read(id: string): { revision: number; values: Readonly<Record<string, SemanticRecordValue>> };
   set(id: string, values: Readonly<Record<string, SemanticRecordValue>>): void;
@@ -60,6 +61,51 @@ export function defineSemanticFieldContract(name: string, arrange: () => Semanti
       expect(read(valid).values).toEqual({ [id]: '1,200', [note.id]: '已经核对' });
       expect(read(invalid).values[id]).toBe('9007199254740993');
       expect(fields.list()[0].valueType).toBe('text');
+    });
+
+    it('有序引用、选定附件、执行者和周期都能写入、预览改型、确认并按原结构撤回', () => {
+      const { fields, add, set, read, assetId } = arrange();
+      const target = add({});
+      const examples = [
+        { name: '关联', type: 'object_refs', value: { kind: 'relation', targets: [{ kind: 'record', id: target }] } },
+        { name: '原件', type: 'asset_refs', value: { kind: 'assets', assetIds: [assetId], selectedAssetId: assetId } },
+        { name: '负责人', type: 'actor', value: { kind: 'actor', actor: { kind: 'external' } } },
+        { name: '提醒', type: 'schedule', value: { kind: 'schedule', schedule: { kind: 'daily', time: '09:30' }, nextAt: null } },
+      ] as const;
+      for (const example of examples) {
+        const field = fields.create({ name: example.name, valueType: example.type });
+        set(target, { [field.id]: example.value });
+        const before = read(target).values[field.id];
+        if (example.type === 'schedule') expect(before).toMatchObject({ schedule: example.value.schedule, nextAt: expect.any(Number) });
+        else expect(before).toEqual(example.value);
+        const preview = fields.previewType(field.id,'text');
+        expect(preview).toMatchObject({affected:1,cleared:0});
+        const change = fields.confirmType(field.id,'text',preview);
+        assert.equal(change.kind,'changed');
+        expect(read(target).values[field.id]).toBe(JSON.stringify(before));
+        const reverse = fields.previewType(field.id,example.type);
+        expect(reverse).toMatchObject({affected:1,cleared:1});
+        const clear = fields.confirmType(field.id,example.type,reverse);
+        assert.equal(clear.kind,'changed');
+        expect(read(target).values[field.id]).toBeUndefined();
+        fields.undo(clear.changeId);
+        fields.undo(change.changeId);
+        expect(read(target).values[field.id]).toEqual(before);
+      }
+    });
+
+    it('不同插件对同一标签独立绑定，不能借另一标签的字段覆盖原角色', () => {
+      const { fields, otherTag } = arrange();
+      const field = fields.create({name:'处理阶段',valueType:'select',options:[{name:'审核'}]});
+      const other = otherTag.create({name:'负责人',valueType:'actor'});
+      fields.setBindings('first',{stage:field.id});
+      fields.setBindings('second',{status:field.id});
+      expect(() => fields.setBindings('first',{stage:other.id})).toThrow();
+      expect(fields.bindings('first')).toEqual({stage:field.id});
+      fields.setBindings('first',{});
+      expect(fields.bindings('second')).toEqual({status:field.id});
+      expect(field.createdBy?.kind).toBe('user');
+      expect(field.optionCreators?.[field.options[0].id]?.kind).toBe('user');
     });
 
     it('撤回遇到后来填写且无法保留的值，整批保持现状；修正后撤回保留新值', () => {
