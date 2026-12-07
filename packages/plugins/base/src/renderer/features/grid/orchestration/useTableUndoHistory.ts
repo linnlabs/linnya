@@ -223,58 +223,77 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
           value: direction === 'undo' ? c.beforeValue : c.afterValue,
         }));
 
-      const firstTry = await writeCells({ containerId, cells: toInputs(candidates) });
-      if (firstTry.ok) {
-        const versionByRow = new Map<string, { from: number; to: number }>();
-        for (let i = 0; i < firstTry.result.length; i += 1) {
-          const item = firstTry.result[i];
-          const src = candidates[i];
-          if (src && !versionByRow.has(item.rowId)) {
-            versionByRow.set(item.rowId, { from: src.version, to: item.version });
-          }
-          options.onApplyConfirmedCellWrite?.(item.rowId, item.columnId, item.value, item.version);
+      // writeCells 单次原子上限为 500 行；超过 500 行时按行切块依次提交，确保单步撤销同样支持大批量设值。
+      const rowChunks: TableUndoCellEntry[][] = [];
+      let currentChunk: TableUndoCellEntry[] = [];
+      let currentChunkRowIds = new Set<string>();
+      for (const entry of candidates) {
+        if (!currentChunkRowIds.has(entry.rowId) && currentChunkRowIds.size >= 500) {
+          rowChunks.push(currentChunk);
+          currentChunk = [];
+          currentChunkRowIds = new Set<string>();
         }
-        for (const [rowId, ver] of versionByRow.entries()) {
-          syncRowVersionAcrossStacks(bucket.state, rowId, ver.from, ver.to, activeStep);
-        }
-        appliedCount += candidates.length;
-        return { appliedCount, skippedCount, errorMessage };
+        currentChunk.push(entry);
+        currentChunkRowIds.add(entry.rowId);
+      }
+      if (currentChunk.length > 0) {
+        rowChunks.push(currentChunk);
       }
 
-      if (!isConflictFailureCode(firstTry.code)) {
-        return {
-          appliedCount,
-          skippedCount,
-          errorMessage: resolveGridText(getTranslate(), firstTry.message),
-        };
-      }
-
-      // 整批遇到版本冲突时按行降级写入：未冲突行照常撤回，被外部改动过的行跳过并计格数。
-      const byRow = new Map<string, TableUndoCellEntry[]>();
-      for (const c of candidates) {
-        const list = byRow.get(c.rowId);
-        if (list) list.push(c);
-        else byRow.set(c.rowId, [c]);
-      }
-
-      for (const [rowId, rowEntries] of byRow.entries()) {
-        if (byRow.size === 1) {
-          skippedCount += rowEntries.length;
-          continue;
-        }
-        const rowTry = await writeCells({ containerId, cells: toInputs(rowEntries) });
-        if (rowTry.ok) {
-          const fromVer = rowEntries[0].version;
-          const toVer = rowTry.result[0]?.version ?? fromVer + 1;
-          for (const item of rowTry.result) {
+      for (const chunk of rowChunks) {
+        const firstTry = await writeCells({ containerId, cells: toInputs(chunk) });
+        if (firstTry.ok) {
+          const versionByRow = new Map<string, { from: number; to: number }>();
+          for (let i = 0; i < firstTry.result.length; i += 1) {
+            const item = firstTry.result[i];
+            const src = chunk[i];
+            if (src && !versionByRow.has(item.rowId)) {
+              versionByRow.set(item.rowId, { from: src.version, to: item.version });
+            }
             options.onApplyConfirmedCellWrite?.(item.rowId, item.columnId, item.value, item.version);
           }
-          syncRowVersionAcrossStacks(bucket.state, rowId, fromVer, toVer, activeStep);
-          appliedCount += rowEntries.length;
-        } else if (isConflictFailureCode(rowTry.code)) {
-          skippedCount += rowEntries.length;
-        } else {
-          errorMessage ??= resolveGridText(getTranslate(), rowTry.message);
+          for (const [rowId, ver] of versionByRow.entries()) {
+            syncRowVersionAcrossStacks(bucket.state, rowId, ver.from, ver.to, activeStep);
+          }
+          appliedCount += chunk.length;
+          continue;
+        }
+
+        if (!isConflictFailureCode(firstTry.code)) {
+          return {
+            appliedCount,
+            skippedCount,
+            errorMessage: resolveGridText(getTranslate(), firstTry.message),
+          };
+        }
+
+        // 整批遇到版本冲突时按行降级写入：未冲突行照常撤回，被外部改动过的行跳过并计格数。
+        const byRow = new Map<string, TableUndoCellEntry[]>();
+        for (const c of chunk) {
+          const list = byRow.get(c.rowId);
+          if (list) list.push(c);
+          else byRow.set(c.rowId, [c]);
+        }
+
+        for (const [rowId, rowEntries] of byRow.entries()) {
+          if (byRow.size === 1) {
+            skippedCount += rowEntries.length;
+            continue;
+          }
+          const rowTry = await writeCells({ containerId, cells: toInputs(rowEntries) });
+          if (rowTry.ok) {
+            const fromVer = rowEntries[0].version;
+            const toVer = rowTry.result[0]?.version ?? fromVer + 1;
+            for (const item of rowTry.result) {
+              options.onApplyConfirmedCellWrite?.(item.rowId, item.columnId, item.value, item.version);
+            }
+            syncRowVersionAcrossStacks(bucket.state, rowId, fromVer, toVer, activeStep);
+            appliedCount += rowEntries.length;
+          } else if (isConflictFailureCode(rowTry.code)) {
+            skippedCount += rowEntries.length;
+          } else {
+            errorMessage ??= resolveGridText(getTranslate(), rowTry.message);
+          }
         }
       }
       return { appliedCount, skippedCount, errorMessage };

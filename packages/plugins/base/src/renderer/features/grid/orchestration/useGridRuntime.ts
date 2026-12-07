@@ -14,6 +14,13 @@ import type {
   BaseGridTableSource,
 } from '../definitions/gridTypes';
 import {
+  BATCH_SET_COLUMN_CHUNK_SIZE,
+  BATCH_SET_COLUMN_MAX_ROWS,
+  chunkBatchRows,
+  formatBatchConflictRowLabel,
+  listBatchEditableColumns,
+} from '../functions/gridBatchSetValues';
+import {
   DEFAULT_GRID_COPY_LIMITS,
   type GridClipboardWriter,
   type GridCopyLimits,
@@ -38,7 +45,7 @@ import {
 } from '../functions/gridImageFiles';
 import { buildGroupNewRowCells, type GridGroupSection } from '../functions/gridGrouping';
 import type { computeArithmeticRowWindow } from '../functions/rowPositionMapping';
-import { cloneUndoJsonValue } from '../functions/tableUndoStack';
+import { cloneUndoJsonValue, type TableUndoCellEntry } from '../functions/tableUndoStack';
 import { useGridColumnLayout } from './useGridColumnLayout';
 import { useGridColumnMenu } from './useGridColumnMenu';
 import { useGridCopyController } from './useGridCopyController';
@@ -478,6 +485,162 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       if (!rows || rows.length === 0) return false;
       const payload = await copyController.copyRows(rows, columnLayout.resolvedColumns.value);
       return payload !== null;
+    } finally {
+      batchActionBusy.value = false;
+    }
+  }
+
+  const batchEditDialogOpen = shallowRef(false);
+  const batchEditError = shallowRef<string | null>(null);
+  const batchEditNotice = shallowRef<string | null>(null);
+  const canBatchEdit = computed(
+    () =>
+      typeof sourceRef.value.operations?.setColumnValues === 'function' &&
+      listBatchEditableColumns(columnLayout.resolvedColumns.value).length > 0
+  );
+
+  function openBatchEditDialog(): void {
+    if (!canBatchEdit.value || !rowSelection.hasSelection.value) return;
+    batchEditError.value = null;
+    batchEditNotice.value = null;
+    batchEditDialogOpen.value = true;
+  }
+
+  function closeBatchEditDialog(): void {
+    if (batchActionBusy.value) return;
+    batchEditDialogOpen.value = false;
+    batchEditError.value = null;
+  }
+
+  function clearBatchEditNotice(): void {
+    batchEditNotice.value = null;
+  }
+
+  async function batchSetCheckedColumnValues(
+    columnId: string,
+    value: JsonValue
+  ): Promise<boolean> {
+    if (batchActionBusy.value || !rowSelection.hasSelection.value) return false;
+    const translate = options.translate?.value ?? defaultGridMessageTranslate;
+    const setColumnValues = sourceRef.value.operations?.setColumnValues;
+    if (!setColumnValues) {
+      batchEditError.value = formatGridMessage(translate, 'base.grid.batch.editUnavailable');
+      return false;
+    }
+    const targetColumn = columnLayout.columnById.value.get(columnId);
+    if (!targetColumn) return false;
+
+    batchActionBusy.value = true;
+    batchEditError.value = null;
+    batchEditNotice.value = null;
+    try {
+      const titleColId = columnLayout.allColumnIds.value[0];
+      const fetchColumnIds =
+        titleColId && titleColId !== columnId ? [titleColId, columnId] : [columnId];
+      const rows = await rowSelection.resolveCheckedRows({
+        columnIds: fetchColumnIds,
+        maxRows: BATCH_SET_COLUMN_MAX_ROWS,
+        limitErrorKey: 'base.grid.batch.editTooMany',
+      });
+      if (!rows || rows.length === 0) {
+        if (rowSelection.noticeMessage.value) {
+          batchEditError.value = rowSelection.noticeMessage.value;
+          rowSelection.clearNotice();
+        }
+        return false;
+      }
+
+      const chunks = chunkBatchRows(rows, BATCH_SET_COLUMN_CHUNK_SIZE);
+      const committedEntries: TableUndoCellEntry[] = [];
+      let committedCount = 0;
+
+      for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex += 1) {
+        const chunk = chunks[chunkIndex];
+        const receipt = await setColumnValues({
+          containerId: containerIdRef.value,
+          columnId,
+          rows: chunk.map(row => ({ rowId: row.rowId, expectedVersion: row.version })),
+          value,
+        });
+
+        if (!receipt.ok) {
+          if (committedEntries.length > 0) {
+            undoHistory.recordStep({ kind: 'cellWrites', cells: committedEntries });
+            if (isStructuredColumnType(targetColumn.type)) {
+              refreshActiveRows();
+            } else {
+              notifyStatisticsDataChanged?.();
+            }
+          }
+          if (receipt.code === 'task_action_required') {
+            batchEditError.value = formatGridMessage(
+              translate,
+              'base.grid.batch.editTaskStatusRequired'
+            );
+          } else if (
+            receipt.code === 'version_conflict' ||
+            receipt.code === 'revision_conflict' ||
+            receipt.code === 'not_found'
+          ) {
+            const rowLabel = formatBatchConflictRowLabel({
+              rowId: receipt.rowId,
+              rows: chunk,
+              titleColumnId: titleColId,
+            });
+            if (committedCount > 0 && rowLabel) {
+              batchEditError.value = formatGridMessage(
+                translate,
+                'base.grid.batch.editPartialConflictRow',
+                { committed: committedCount, chunk: chunkIndex + 1, row: rowLabel }
+              );
+            } else if (rowLabel) {
+              batchEditError.value = formatGridMessage(
+                translate,
+                'base.grid.batch.editConflictRow',
+                { row: rowLabel }
+              );
+            } else {
+              batchEditError.value = formatGridMessage(
+                translate,
+                'base.grid.batch.editConflictGeneric'
+              );
+            }
+          } else {
+            batchEditError.value = resolveGridText(translate, receipt.message);
+          }
+          return false;
+        }
+
+        const versionByRowId = new Map(receipt.result.map(item => [item.rowId, item.version] as const));
+        for (const row of chunk) {
+          const nextVersion = versionByRowId.get(row.rowId) ?? row.version + 1;
+          const beforeValue = cloneUndoJsonValue(row.cells[columnId] ?? null);
+          const afterValue = cloneUndoJsonValue(value);
+          committedEntries.push({
+            rowId: row.rowId,
+            columnId,
+            beforeValue,
+            afterValue,
+            baseVersion: row.version,
+            version: nextVersion,
+          });
+          applyConfirmedWriteUnified(row.rowId, columnId, afterValue, nextVersion);
+          committedCount += 1;
+        }
+      }
+
+      if (committedEntries.length > 0) {
+        undoHistory.recordStep({ kind: 'cellWrites', cells: committedEntries });
+      }
+      if (isStructuredColumnType(targetColumn.type) || grouping.isGrouped.value) {
+        refreshActiveRows();
+      }
+      batchEditDialogOpen.value = false;
+      batchEditNotice.value = formatGridMessage(translate, 'base.grid.batch.editSucceeded', {
+        count: committedCount,
+        column: targetColumn.label,
+      });
+      return true;
     } finally {
       batchActionBusy.value = false;
     }
@@ -1142,6 +1305,14 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     gridFind,
     rowSelection,
     batchActionBusy,
+    canBatchEdit,
+    batchEditDialogOpen,
+    batchEditError,
+    batchEditNotice,
+    openBatchEditDialog,
+    closeBatchEditDialog,
+    clearBatchEditNotice,
+    batchSetCheckedColumnValues,
     batchCopyCheckedRows,
     batchDeleteCheckedRows,
     isActiveCellMounted: selectionAndKeyboard.isActiveCellMounted,
@@ -1247,6 +1418,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       toggleSelectAllRows: rowSelection.toggleSelectAll,
       batchCopyCheckedRows,
       batchDeleteCheckedRows,
+      batchSetCheckedColumnValues,
       getRequestCount: () =>
         grouping.isGrouped.value
           ? grouping.getAggregatedStats().totalRequests

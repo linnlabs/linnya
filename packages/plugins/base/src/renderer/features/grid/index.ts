@@ -7,6 +7,15 @@ export {
   formatNumberWithColumnFormat,
   resolveColumnNumberFormat,
 } from './functions/numberFormat';
+export {
+  BATCH_SET_COLUMN_CHUNK_SIZE,
+  BATCH_SET_COLUMN_MAX_ROWS,
+  BATCH_SET_SUPPORTED_COLUMN_TYPES,
+  chunkBatchRows,
+  formatBatchConflictRowLabel,
+  isBatchEditableColumn,
+  listBatchEditableColumns,
+} from './functions/gridBatchSetValues';
 export type { ResolvedNumberFormat } from './functions/numberFormat';
 export {
   formatStatisticCellDisplay,

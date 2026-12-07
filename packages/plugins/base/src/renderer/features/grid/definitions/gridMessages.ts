@@ -254,6 +254,7 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.batch.barAria': '已选行批量操作',
   'base.grid.batch.selectedCount': '已选 {count} 条',
   'base.grid.batch.copy': '复制',
+  'base.grid.batch.edit': '修改…',
   'base.grid.batch.delete': '移入回收站',
   'base.grid.batch.clearAria': '取消选择',
   'base.grid.batch.rangeTooLarge': 'Shift 连选单次最多支持 {maxRows} 行，请缩小范围',
@@ -418,6 +419,32 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.column.format.textMultiLine': '多行',
   'base.grid.column.format.textLinesHint': '设为单行后，即使调高行高也会保持单行显示与单行输入。',
   'base.grid.column.format.save': '保存格式',
+  'base.grid.batch.editTitle': '批量修改 {count} 条记录',
+  'base.grid.batch.editColumnLabel': '选择要修改的列',
+  'base.grid.batch.editValueLabel': '设为以下值',
+  'base.grid.batch.editClearToggle': '清空此列',
+  'base.grid.batch.editTextPlaceholder': '输入文本内容…',
+  'base.grid.batch.editNumberPlaceholder': '输入数值…',
+  'base.grid.batch.editInvalidNumber': '请输入有效的数字',
+  'base.grid.batch.editCheckboxChecked': '已勾选',
+  'base.grid.batch.editCheckboxUnchecked': '未勾选',
+  'base.grid.batch.editSelectPlaceholder': '选择选项…',
+  'base.grid.batch.editNoOptions': '该列暂未配置选项',
+  'base.grid.batch.editAssigneePlaceholder': '选择负责人…',
+  'base.grid.batch.editLoadingAssignees': '正在加载负责人…',
+  'base.grid.batch.editChunkNotice':
+    '已选 {count} 行，超过单批 {limit} 行上限，将分 {chunks} 批依次提交。',
+  'base.grid.batch.editSubmitting': '正在修改…',
+  'base.grid.batch.editConfirm': '应用到 {count} 行',
+  'base.grid.batch.editUnavailable': '当前视图不支持批量设值。',
+  'base.grid.batch.editTooMany': '单次批量修改最多支持 {maxRows} 行（当前已选 {count} 行）。',
+  'base.grid.batch.editConflictRow': '记录「{row}」已被其他操作改动，整批未写入。',
+  'base.grid.batch.editConflictGeneric': '部分记录已被其他操作改动，整批未写入。',
+  'base.grid.batch.editPartialConflictRow':
+    '前 {committed} 行已写入；第 {chunk} 批因记录「{row}」已被改动而中止。',
+  'base.grid.batch.editTaskStatusRequired':
+    '任务表的状态列受协作流转约束，不能直接批量修改，请通过任务操作（通过、退回、收回）更新状态。',
+  'base.grid.batch.editSucceeded': '已更新 {count} 行的「{column}」。',
 } as const;
 
 export type GridMessageKey = keyof typeof GRID_MESSAGES_ZH;
@@ -686,6 +713,7 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.batch.barAria': 'Batch row actions',
   'base.grid.batch.selectedCount': '{count} selected',
   'base.grid.batch.copy': 'Copy',
+  'base.grid.batch.edit': 'Edit…',
   'base.grid.batch.delete': 'Move to trash',
   'base.grid.batch.clearAria': 'Clear selection',
   'base.grid.batch.rangeTooLarge':
@@ -855,6 +883,35 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.column.format.textLinesHint':
     'Single-line columns stay single-line for both display and editing even on taller row heights.',
   'base.grid.column.format.save': 'Save format',
+  'base.grid.batch.editTitle': 'Edit {count} selected rows',
+  'base.grid.batch.editColumnLabel': 'Column to update',
+  'base.grid.batch.editValueLabel': 'New value',
+  'base.grid.batch.editClearToggle': 'Clear value',
+  'base.grid.batch.editTextPlaceholder': 'Enter text…',
+  'base.grid.batch.editNumberPlaceholder': 'Enter number…',
+  'base.grid.batch.editInvalidNumber': 'Enter a valid number',
+  'base.grid.batch.editCheckboxChecked': 'Checked',
+  'base.grid.batch.editCheckboxUnchecked': 'Unchecked',
+  'base.grid.batch.editSelectPlaceholder': 'Choose an option…',
+  'base.grid.batch.editNoOptions': 'No options configured for this column',
+  'base.grid.batch.editAssigneePlaceholder': 'Choose an assignee…',
+  'base.grid.batch.editLoadingAssignees': 'Loading assignees…',
+  'base.grid.batch.editChunkNotice':
+    '{count} rows selected exceeds the {limit}-row single batch limit; changes will be submitted in {chunks} batches.',
+  'base.grid.batch.editSubmitting': 'Updating…',
+  'base.grid.batch.editConfirm': 'Apply to {count} rows',
+  'base.grid.batch.editUnavailable': 'Batch value update is not available in this view.',
+  'base.grid.batch.editTooMany':
+    'Batch update supports up to {maxRows} rows at once ({count} selected).',
+  'base.grid.batch.editConflictRow':
+    'Record “{row}” was modified by another operation; nothing in this batch was written.',
+  'base.grid.batch.editConflictGeneric':
+    'Some records were modified by another operation; nothing in this batch was written.',
+  'base.grid.batch.editPartialConflictRow':
+    'First {committed} rows were updated; batch #{chunk} stopped because “{row}” was modified.',
+  'base.grid.batch.editTaskStatusRequired':
+    'Task status columns follow task workflow transitions and cannot be bulk edited directly. Use task actions (approve, return, reclaim) instead.',
+  'base.grid.batch.editSucceeded': 'Updated “{column}” for {count} rows.',
 };
 
 export const GRID_SHARED_MESSAGE_FALLBACKS = {

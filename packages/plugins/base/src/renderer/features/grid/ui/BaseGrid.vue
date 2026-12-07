@@ -128,6 +128,14 @@ const {
   gridFind,
   rowSelection,
   batchActionBusy,
+  canBatchEdit,
+  batchEditDialogOpen,
+  batchEditError,
+  batchEditNotice,
+  openBatchEditDialog,
+  closeBatchEditDialog,
+  clearBatchEditNotice,
+  batchSetCheckedColumnValues,
   batchCopyCheckedRows,
   batchDeleteCheckedRows,
   isActiveCellMounted,
@@ -399,8 +407,13 @@ const statusBanner = computed(() =>
     },
     editTransientError: editController.transientError.value,
     clearEditTransientError: editController.clearTransientError,
-    columnNotice: columnMenu.notice.value,
-    clearColumnNotice: columnMenu.clearNotice,
+    columnNotice:
+      columnMenu.notice.value ??
+      (batchEditNotice.value ? { isError: false, text: batchEditNotice.value } : null),
+    clearColumnNotice: () => {
+      columnMenu.clearNotice();
+      clearBatchEditNotice();
+    },
     pendingColumnUndo: columnMenu.pendingUndo.value,
     undoLastColumnChange: () => void columnMenu.undoLastColumnChange(),
     clearPendingColumnUndo: columnMenu.clearPendingUndo,
@@ -586,9 +599,11 @@ defineExpose({
     <BaseGridBatchActionBar
       v-if="rowSelection.hasSelection.value"
       :selected-count="rowSelection.selectedCount.value"
+      :can-edit="canBatchEdit"
       :can-delete="canDeleteRows"
       :busy="batchActionBusy || rowSelection.busy.value"
       :translate="translate"
+      @edit="openBatchEditDialog"
       @copy="void batchCopyCheckedRows()"
       @delete="void batchDeleteCheckedRows()"
       @clear="rowSelection.clearSelection"
@@ -859,6 +874,11 @@ defineExpose({
       :can-duplicate-rows="canDuplicateRows"
       :can-insert-rows="canInsertRows"
       :can-delete-rows="canDeleteRows"
+      :batch-edit-open="batchEditDialogOpen"
+      :batch-edit-columns="resolvedColumns"
+      :batch-edit-selected-count="rowSelection.selectedCount.value"
+      :batch-edit-submitting="batchActionBusy"
+      :batch-edit-error="batchEditError"
       :translate="translate"
       :on-commit-edit="handleEditorCommit"
       :on-commit-direct-value="commitDirectValueAndMove"
@@ -871,6 +891,8 @@ defineExpose({
       @open-model-settings="emit('openModelSettings', $event)"
       @close-row-menu="closeRowMenu"
       @select-row-menu-action="handleRowMenuAction"
+      @close-batch-edit="closeBatchEditDialog"
+      @submit-batch-edit="({ columnId, value }) => void batchSetCheckedColumnValues(columnId, value)"
     />
   </section>
 </template>
