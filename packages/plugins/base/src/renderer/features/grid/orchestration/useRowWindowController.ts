@@ -1,6 +1,6 @@
 import type { JsonValue } from '@app/schemas';
 import type { BaseRowQuery, BaseRowWindowSource, BaseSort, BaseWindowRow } from '@plugin/base/shared';
-import { onScopeDispose, shallowRef, triggerRef, type Ref } from 'vue';
+import { onScopeDispose, shallowRef, type Ref } from 'vue';
 import { RowWindowCache, type RowWindowCacheStats } from '../functions/rowWindowCache';
 
 export interface RowWindowControllerOptions {
@@ -22,7 +22,7 @@ export function useRowWindowController(options: RowWindowControllerOptions) {
   const cache = new RowWindowCache({
     prefetchEnabled: options.prefetchEnabled.value,
     onUpdate: () => {
-      triggerRef(revision);
+      revision.value += 1;
     },
   });
 
@@ -38,7 +38,7 @@ export function useRowWindowController(options: RowWindowControllerOptions) {
     const count = await options.source.value.count(buildQuery());
     if (currentGeneration !== countGeneration) return;
     rowCount.value = count;
-    triggerRef(revision);
+    revision.value += 1;
   }
 
   function resubscribe(): void {

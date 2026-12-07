@@ -11,6 +11,10 @@ import {
   shallowRef,
   watch,
 } from 'vue';
+import type {
+  GridCellEditorRegistration,
+  GridCellEditorRegistry,
+} from '../definitions/cellEditorRegistry';
 import {
   BASE_GRID_DEFAULT_COLUMN_WIDTH,
   BASE_GRID_HEADER_HEIGHT,
@@ -20,6 +24,13 @@ import {
   type BaseGridTableSource,
   type BaseGridVisibleRowRange,
 } from '../definitions/gridTypes';
+import {
+  DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+  isDirectTypeStartKey,
+  isImeStartKey,
+  resolveCellEditorRegistration,
+  type GridEditCommitReason,
+} from '../functions/cellEditors';
 import {
   BASE_GRID_ACTION_COLUMN_WIDTH,
   DEFAULT_COLUMN_OVERSCAN,
@@ -55,12 +66,15 @@ import {
   type RowKeyboardStepAction,
 } from '../functions/rowPositionMapping';
 import { measureRuntimeMaxPhysicalBodyHeight } from '../orchestration/measureRuntimeScrollCap';
+import { useGridEditController } from '../orchestration/useGridEditController';
 import { useRowWindowController } from '../orchestration/useRowWindowController';
+import BaseGridCellEditor from './BaseGridCellEditor.vue';
 
 const props = withDefaults(
   defineProps<{
     table: BaseGridTableSource;
     columns?: readonly BaseGridColumn[];
+    editorRegistry?: GridCellEditorRegistry;
     rowHeight?: BaseGridRowHeight;
     prefetchEnabled?: boolean;
     emptyText?: string;
@@ -68,6 +82,7 @@ const props = withDefaults(
   }>(),
   {
     columns: undefined,
+    editorRegistry: () => DEFAULT_GRID_CELL_EDITOR_REGISTRY,
     rowHeight: 36,
     prefetchEnabled: true,
     emptyText: '还没有列',
@@ -99,6 +114,16 @@ const resolvedColumns = computed<readonly BaseGridColumn[]>(() => {
     type: index > 0 && index % 2 === 1 ? 'number' : 'text',
     width: BASE_GRID_DEFAULT_COLUMN_WIDTH,
   }));
+});
+
+const editorRegistryRef = computed(() => props.editorRegistry);
+
+const columnRegistrations = computed<ReadonlyMap<string, GridCellEditorRegistration>>(() => {
+  const map = new Map<string, GridCellEditorRegistration>();
+  for (const column of resolvedColumns.value) {
+    map.set(column.id, resolveCellEditorRegistration(editorRegistryRef.value, column.type));
+  }
+  return map;
 });
 
 const allColumnIds = computed<readonly string[]>(() => resolvedColumns.value.map(col => col.id));
@@ -168,6 +193,16 @@ const windowController = useRowWindowController({
   prefetchEnabled: prefetchEnabledRef,
 });
 
+const editController = useGridEditController({
+  source: sourceRef,
+  containerId: containerIdRef,
+  registry: editorRegistryRef,
+  getRow: rowIndex => windowController.getRow(rowIndex),
+  applyConfirmedWrite: (rowId, columnId, value, version) => {
+    windowController.applyConfirmedCellWrite(rowId, columnId, value, version);
+  },
+});
+
 const geometry = computed(() =>
   computeRowScrollGeometry({
     rowCount: windowController.rowCount.value,
@@ -211,6 +246,17 @@ function resolveRowIdAt(rowIndex: number): string | null {
   return windowController.getRow(rowIndex)?.rowId ?? null;
 }
 
+function getColumnRegistration(column: BaseGridColumn): GridCellEditorRegistration {
+  return (
+    columnRegistrations.value.get(column.id) ??
+    resolveCellEditorRegistration(editorRegistryRef.value, column.type)
+  );
+}
+
+function formatCellByColumn(column: BaseGridColumn, value: JsonValue | undefined): string {
+  return getColumnRegistration(column).formatDisplay(value);
+}
+
 function requestCurrentWindow(): void {
   const { visibleFirst, visibleLast, renderFirst, renderLast } = rowWindow.value;
   if (renderLast >= renderFirst) {
@@ -238,9 +284,8 @@ watch(
 );
 
 watch(
-  () => windowController.revision.value,
+  [() => windowController.revision.value, () => windowController.rowCount.value],
   () => {
-    // 窗口数据到达后立刻补齐远跳或初始化阶段尚未锁定的稳定行 ID。
     const current = selectionState.value;
     if (!current.active && windowController.rowCount.value > 0 && allColumnIds.value.length > 0) {
       selectionState.value = selectSingleCell({
@@ -255,7 +300,8 @@ watch(
     if (hydrated !== current) {
       selectionState.value = hydrated;
     }
-  }
+  },
+  { immediate: true }
 );
 
 watch(prefetchEnabledRef, enabled => {
@@ -289,6 +335,7 @@ watch(
   [sourceRef, containerIdRef],
   () => {
     locateGeneration += 1;
+    editController.cancelEdit();
     logicalScrollTop.value = 0;
     physicalScrollTop.value = 0;
     scrollLeft.value = 0;
@@ -307,7 +354,6 @@ watch(sortsRef, () => {
   void relocateSelectionByStableIds();
 });
 
-// 活动格随滚轮移出渲染窗口被卸载时，把焦点保底留给网格容器，避免键盘导航断开。
 watch(isActiveCellMounted, mounted => {
   const viewport = viewportRef.value;
   if (!viewport || !hadGridFocus) return;
@@ -317,7 +363,9 @@ watch(isActiveCellMounted, mounted => {
     }
     return;
   }
-  void focusActiveCellDom();
+  if (!editController.session.value) {
+    void focusActiveCellDom();
+  }
 });
 
 function syncViewportSize(): void {
@@ -387,7 +435,6 @@ async function focusActiveCellDom(): Promise<void> {
   const selector = `.base-grid__cell[data-row-index="${active.rowIndex}"][data-column-id="${CSS.escape(active.columnId)}"]`;
   const cellEl = viewport.querySelector<HTMLElement>(selector);
   if (cellEl) {
-    // 使用 preventScroll 避免浏览器原生聚焦滚动打乱超长表的算术逻辑映射。
     cellEl.focus({ preventScroll: true });
     return;
   }
@@ -404,7 +451,6 @@ function onViewportFocusOut(event: FocusEvent): void {
   if (viewport && nextTarget instanceof Node && viewport.contains(nextTarget)) {
     return;
   }
-  // 当焦点是因为滚动卸载活动格而落到 null 时，仍保留焦点归属以便立即接管。
   if (nextTarget === null && !isActiveCellMounted.value && viewport) {
     viewport.focus({ preventScroll: true });
     return;
@@ -454,24 +500,141 @@ function onViewportWheel(event: WheelEvent): void {
   applyLogicalScrollTop(nextLogical);
 }
 
-function onCellMouseDown(
+async function onCellMouseDown(
   event: MouseEvent,
   rowIndex: number,
   rowId: string | null,
   columnId: string,
   columnIndex: number
-): void {
+): Promise<void> {
   if (event.button !== 0) return;
+
+  if (editController.session.value && !editController.isEditingCell(rowId, columnId)) {
+    const committed = await editController.commitEdit();
+    if (!committed) return;
+  }
+
   const target: GridCellAddress = { rowId, columnId, rowIndex, columnIndex };
   selectionState.value = event.shiftKey
     ? extendSelectionTo(selectionState.value, target)
     : selectSingleCell(target);
   hadGridFocus = true;
+  if (!editController.isEditingCell(rowId, columnId)) {
+    void focusActiveCellDom();
+  }
+}
+
+function onCellDoubleClick(
+  rowIndex: number,
+  rowId: string | null,
+  column: BaseGridColumn,
+  columnIndex: number
+): void {
+  const target: GridCellAddress = { rowId, columnId: column.id, rowIndex, columnIndex };
+  selectionState.value = selectSingleCell(target);
+  editController.startEdit({ rowIndex, column });
+}
+
+function startActiveCellEdit(initialText?: string): boolean {
+  const active = selectionState.value.active;
+  if (!active) return false;
+  const column = resolvedColumns.value.find(item => item.id === active.columnId);
+  if (!column) return false;
+  revealCell(active.rowIndex, active.columnIndex);
+  return editController.startEdit({
+    rowIndex: active.rowIndex,
+    column,
+    initialText,
+  });
+}
+
+async function handleEditorCommit(reason: GridEditCommitReason): Promise<void> {
+  const committed = await editController.commitEdit();
+  if (!committed) return;
+
+  if (reason === 'enter' || reason === 'tab' || reason === 'shiftTab') {
+    const key = reason === 'enter' ? 'ArrowDown' : 'Tab';
+    const shiftKey = reason === 'shiftTab';
+    const moved = moveSelectionByKeyboard({
+      state: selectionState.value,
+      key,
+      shiftKey,
+      primaryModKey: false,
+      rowCount: windowController.rowCount.value,
+      columnIds: allColumnIds.value,
+      viewportHeight: geometry.value.viewportHeight,
+      rowHeight: geometry.value.rowHeight,
+      resolveRowId: resolveRowIdAt,
+    });
+    if (moved.handled) {
+      selectionState.value = moved.state;
+      revealCell(moved.revealRowIndex, moved.revealColumnIndex);
+    }
+    hadGridFocus = true;
+    void focusActiveCellDom();
+  }
+}
+
+function handleEditorCancel(): void {
+  editController.cancelEdit();
+  hadGridFocus = true;
   void focusActiveCellDom();
+}
+
+function handleEditorBlurOutside(event: FocusEvent): void {
+  const viewport = viewportRef.value;
+  const nextTarget = event.relatedTarget;
+  // 失焦目标为空（如拖动表格自身滚动条）或仍在网格容器内时保持草稿不提交。
+  if (nextTarget === null) return;
+  if (viewport && nextTarget instanceof Node && viewport.contains(nextTarget)) return;
+  void editController.commitEdit();
 }
 
 function onViewportKeydown(event: KeyboardEvent): void {
   if (windowController.rowCount.value <= 0 || allColumnIds.value.length === 0) return;
+
+  // 编辑格滚出视口后，容器仍可响应 Escape 取消或 Enter 回到原格提交。
+  const offscreenSession = editController.session.value;
+  if (offscreenSession) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      handleEditorCancel();
+      return;
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      revealCell(offscreenSession.rowIndex, selectionState.value.active?.columnIndex ?? 0);
+      void handleEditorCommit('enter');
+      return;
+    }
+  }
+
+  if (event.key === 'Enter' || event.key === 'F2') {
+    if (startActiveCellEdit()) {
+      event.preventDefault();
+    }
+    return;
+  }
+
+  if (isImeStartKey({ isComposing: event.isComposing, key: event.key, keyCode: event.keyCode })) {
+    startActiveCellEdit('');
+    return;
+  }
+
+  if (
+    isDirectTypeStartKey({
+      key: event.key,
+      ctrlKey: event.ctrlKey,
+      metaKey: event.metaKey,
+      altKey: event.altKey,
+      isComposing: event.isComposing,
+    })
+  ) {
+    if (startActiveCellEdit(event.key)) {
+      event.preventDefault();
+    }
+    return;
+  }
 
   const result = moveSelectionByKeyboard({
     state: selectionState.value,
@@ -542,6 +705,25 @@ function scrollToHorizontalFraction(fraction: number): void {
   applyScrollLeft(clamp(fraction, 0, 1) * horizontalMetrics.value.maxScrollLeft);
 }
 
+async function writeCellValue(
+  rowIndex: number,
+  columnId: string,
+  value: JsonValue
+): Promise<boolean> {
+  const row = windowController.getRow(rowIndex);
+  if (!row) return false;
+  const receipt = await sourceRef.value.writeCell({
+    containerId: containerIdRef.value,
+    rowId: row.rowId,
+    columnId,
+    expectedVersion: row.version,
+    value,
+  });
+  if (!receipt.ok) return false;
+  windowController.applyConfirmedCellWrite(row.rowId, columnId, value, receipt.result.version);
+  return true;
+}
+
 function getVisibleRowRange(): BaseGridVisibleRowRange {
   return {
     first: rowWindow.value.visibleFirst,
@@ -566,14 +748,6 @@ function getScrollMetrics(): BaseGridScrollMetrics {
     physicalMaxScrollTop: current.physicalMaxScrollTop,
     isScaled: current.isScaled,
   };
-}
-
-function formatCellValue(value: JsonValue | undefined): string {
-  if (value === undefined || value === null) return '';
-  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
-    return String(value);
-  }
-  return JSON.stringify(value);
 }
 
 function isGridCellActive(rowIndex: number, rowId: string | null, columnId: string): boolean {
@@ -632,12 +806,14 @@ defineExpose({
   getActiveRowIndex: () => selectionState.value.active?.rowIndex ?? 0,
   getSelectionState: () => selectionState.value,
   getSelectionBounds: () => selectionBounds.value,
+  getEditSession: () => editController.session.value,
   getRequestCount: () => windowController.getStats().totalRequests,
   getCacheStats: () => windowController.getStats(),
   scrollToFraction,
   scrollToRow,
   scrollToHorizontalFraction,
   stepRow,
+  writeCellValue,
 });
 </script>
 
@@ -676,6 +852,9 @@ defineExpose({
           <div
             v-if="columnSplit.frozenLeftColumn"
             class="base-grid__header-cell base-grid__header-cell--frozen-left"
+            :class="{
+              'base-grid__header-cell--numeric': getColumnRegistration(columnSplit.frozenLeftColumn).numeric,
+            }"
             role="columnheader"
             aria-colindex="1"
             :data-column-id="columnSplit.frozenLeftColumn.id"
@@ -692,7 +871,9 @@ defineExpose({
               v-for="entry in virtualColumns"
               :key="entry.column.id"
               class="base-grid__header-cell base-grid__header-cell--virtual"
-              :class="{ 'base-grid__header-cell--numeric': entry.column.type === 'number' }"
+              :class="{
+                'base-grid__header-cell--numeric': getColumnRegistration(entry.column).numeric,
+              }"
               role="columnheader"
               :aria-colindex="entry.columnIndex + 1"
               :data-column-id="entry.column.id"
@@ -742,7 +923,14 @@ defineExpose({
           <div
             v-if="columnSplit.frozenLeftColumn"
             class="base-grid__cell base-grid__cell--frozen-left"
-            :class="{ 'base-grid__cell--pending': !item.record }"
+            :class="{
+              'base-grid__cell--numeric': getColumnRegistration(columnSplit.frozenLeftColumn).numeric,
+              'base-grid__cell--pending': !item.record,
+              'base-grid__cell--editing': editController.isEditingCell(
+                item.record?.rowId ?? null,
+                columnSplit.frozenLeftColumn.id
+              ),
+            }"
             role="gridcell"
             aria-colindex="1"
             :tabindex="
@@ -763,6 +951,12 @@ defineExpose({
               )
                 ? 'true'
                 : 'false'
+            "
+            :aria-readonly="
+              !getColumnRegistration(columnSplit.frozenLeftColumn).editable ||
+              columnSplit.frozenLeftColumn.readonly
+                ? 'true'
+                : undefined
             "
             :data-row-index="item.slot.index"
             :data-row-id="item.record?.rowId"
@@ -796,9 +990,43 @@ defineExpose({
                 0
               )
             "
+            @dblclick="
+              onCellDoubleClick(
+                item.slot.index,
+                item.record?.rowId ?? null,
+                columnSplit.frozenLeftColumn,
+                0
+              )
+            "
           >
-            <span class="base-grid__cell-text">
-              {{ item.record ? formatCellValue(item.record.cells[columnSplit.frozenLeftColumn.id]) : '…' }}
+            <BaseGridCellEditor
+              v-if="
+                editController.session.value &&
+                editController.isEditingCell(
+                  item.record?.rowId ?? null,
+                  columnSplit.frozenLeftColumn.id
+                )
+              "
+              :draft="editController.session.value.draft"
+              :input-mode="getColumnRegistration(columnSplit.frozenLeftColumn).inputMode"
+              :align="getColumnRegistration(columnSplit.frozenLeftColumn).align"
+              :error-message="editController.session.value.errorMessage"
+              :submitting="editController.session.value.submitting"
+              :field-label="columnSplit.frozenLeftColumn.label"
+              @update:draft="editController.setDraft"
+              @commit="handleEditorCommit"
+              @cancel="handleEditorCancel"
+              @blur-outside="handleEditorBlurOutside"
+            />
+            <span v-else class="base-grid__cell-text">
+              {{
+                item.record
+                  ? formatCellByColumn(
+                      columnSplit.frozenLeftColumn,
+                      item.record.cells[columnSplit.frozenLeftColumn.id]
+                    )
+                  : '…'
+              }}
             </span>
           </div>
 
@@ -811,8 +1039,12 @@ defineExpose({
               :key="entry.column.id"
               class="base-grid__cell base-grid__cell--virtual"
               :class="{
-                'base-grid__cell--numeric': entry.column.type === 'number',
+                'base-grid__cell--numeric': getColumnRegistration(entry.column).numeric,
                 'base-grid__cell--pending': !item.record,
+                'base-grid__cell--editing': editController.isEditingCell(
+                  item.record?.rowId ?? null,
+                  entry.column.id
+                ),
               }"
               role="gridcell"
               :aria-colindex="entry.columnIndex + 1"
@@ -830,6 +1062,11 @@ defineExpose({
                 )
                   ? 'true'
                   : 'false'
+              "
+              :aria-readonly="
+                !getColumnRegistration(entry.column).editable || entry.column.readonly
+                  ? 'true'
+                  : undefined
               "
               :data-row-index="item.slot.index"
               :data-row-id="item.record?.rowId"
@@ -862,9 +1099,37 @@ defineExpose({
                   entry.columnIndex
                 )
               "
+              @dblclick="
+                onCellDoubleClick(
+                  item.slot.index,
+                  item.record?.rowId ?? null,
+                  entry.column,
+                  entry.columnIndex
+                )
+              "
             >
-              <span class="base-grid__cell-text">
-                {{ item.record ? formatCellValue(item.record.cells[entry.column.id]) : '' }}
+              <BaseGridCellEditor
+                v-if="
+                  editController.session.value &&
+                  editController.isEditingCell(item.record?.rowId ?? null, entry.column.id)
+                "
+                :draft="editController.session.value.draft"
+                :input-mode="getColumnRegistration(entry.column).inputMode"
+                :align="getColumnRegistration(entry.column).align"
+                :error-message="editController.session.value.errorMessage"
+                :submitting="editController.session.value.submitting"
+                :field-label="entry.column.label"
+                @update:draft="editController.setDraft"
+                @commit="handleEditorCommit"
+                @cancel="handleEditorCancel"
+                @blur-outside="handleEditorBlurOutside"
+              />
+              <span v-else class="base-grid__cell-text">
+                {{
+                  item.record
+                    ? formatCellByColumn(entry.column, item.record.cells[entry.column.id])
+                    : ''
+                }}
               </span>
             </div>
           </div>

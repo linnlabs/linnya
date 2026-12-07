@@ -82,4 +82,29 @@ export type {
   GridNormalizedBounds,
   GridSelectionState,
 } from './functions/gridSelection';
+export type {
+  GridCellEditorRegistration,
+  GridCellEditorRegistry,
+  GridCellParseResult,
+} from './definitions/cellEditorRegistry';
+export {
+  DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+  applyEditWriteReceipt,
+  beginCellEdit,
+  isDirectTypeStartKey,
+  isImeStartKey,
+  numberCellEditorRegistration,
+  prepareEditCommit,
+  resolveCellEditorRegistration,
+  shouldBlockEditKeyForIme,
+  textCellEditorRegistration,
+  updateEditDraft,
+} from './functions/cellEditors';
+export type {
+  BeginCellEditInput,
+  EditWriteOutcome,
+  GridEditCommitReason,
+  GridEditSession,
+  PreparedEditCommit,
+} from './functions/cellEditors';
 export { default as BaseGrid } from './ui/BaseGrid.vue';

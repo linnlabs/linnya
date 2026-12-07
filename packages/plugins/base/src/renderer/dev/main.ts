@@ -1,3 +1,4 @@
+import type { JsonValue } from '@app/schemas';
 import { createApp, defineComponent, h, shallowRef } from 'vue';
 import '@linnya/renderer-ui/tokens.css';
 import {
@@ -7,6 +8,7 @@ import {
   type BaseGridRowHeight,
   type BaseGridScrollMetrics,
   type BaseGridVisibleRowRange,
+  type GridEditSession,
   type GridNormalizedBounds,
   type GridSelectionState,
   type HorizontalScrollMetrics,
@@ -26,12 +28,14 @@ interface BaseGridDevHandle {
   getActiveRowIndex(): number;
   getSelectionState(): GridSelectionState;
   getSelectionBounds(): GridNormalizedBounds | null;
+  getEditSession(): GridEditSession | null;
   getRequestCount(): number;
   getCacheStats(): RowWindowCacheStats;
   scrollToFraction(fraction: number): void;
   scrollToRow(rowIndex: number): void;
   scrollToHorizontalFraction(fraction: number): void;
   stepRow(action: RowKeyboardStepAction): number;
+  writeCellValue(rowIndex: number, columnId: string, value: JsonValue): Promise<boolean>;
 }
 
 declare global {
@@ -105,6 +109,7 @@ const DevGridApp = defineComponent({
       getSelectionState: () =>
         gridRef.value?.getSelectionState() ?? { active: null, anchor: null, focus: null },
       getSelectionBounds: () => gridRef.value?.getSelectionBounds() ?? null,
+      getEditSession: () => gridRef.value?.getEditSession() ?? null,
       getRequestCount: () => gridRef.value?.getRequestCount() ?? 0,
       getCacheStats: () =>
         gridRef.value?.getCacheStats() ?? {
@@ -121,6 +126,8 @@ const DevGridApp = defineComponent({
       scrollToRow: rowIndex => gridRef.value?.scrollToRow(rowIndex),
       scrollToHorizontalFraction: fraction => gridRef.value?.scrollToHorizontalFraction(fraction),
       stepRow: action => gridRef.value?.stepRow(action) ?? -1,
+      writeCellValue: (rowIndex, columnId, value) =>
+        gridRef.value?.writeCellValue(rowIndex, columnId, value) ?? Promise.resolve(false),
     };
     return () =>
       h(BaseGrid, {
