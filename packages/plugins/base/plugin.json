@@ -6,6 +6,7 @@
   "developer": "Linnya",
   "details": ["每张表在项目中有独立的文档身份，副本和原表可以分别打开。"],
   "releaseNotes": [{ "version": "0.1.0", "title": "空表文档", "description": "支持新建、打开、复制和移入回收站。" }],
+  "skills": [{ "name": "base-tasks", "description": "在项目表中登记、领取和交付任务。" }],
   "entry": {
     "backend": "./dist/backend/index.cjs",
     "renderer": "./dist/renderer/index.js",

@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { reviewMigration } from './features/tasks/reviews';
 import { rowChanged } from '../shared/features/rowWindow/messages';
 import { createRowSubscriptions } from './adapters/rowSubscriptions';
@@ -24,6 +25,12 @@ export function createBaseBackendPlugin(
       { id: 'base-row-subscriptions', activate() {}, deactivate: subscriptions.close },
     ],
     rendererPush: { channels: [rowChanged] },
+    // 磁盘安装的技能由宿主从制品目录发现，源码内联时须交付同一个资源根。
+    skillResourceRoots: ['disk', 'disk-only'].includes(
+      process.env.LINNYA_PLUGIN_BACKEND_LOADING ?? ''
+    )
+      ? []
+      : [path.resolve(process.cwd(), 'packages/plugins/base/resources/skills')],
     meta: basePluginMeta,
     ownedTables: baseManifest.ownedTables,
     pluginMigrations: [baseDocumentMigration, baseColumnChangeMigration, reviewMigration],
