@@ -40,9 +40,9 @@ export async function runProjectOverviewScenario({ cdp, evaluate, waitFor, proje
   const openOverview = () => evaluate(cdp, `(async () => { const { getWorkspaceNavigationPort }=await import('/apps/renderer/shared/ports/workspaceNavigationPort.ts'); await getWorkspaceNavigationPort().openProjectOverview(${value}); })()`);
   const setSearch = text => evaluate(cdp, `(() => { const input=document.querySelector('.project-overview__search-input'); input.value=${JSON.stringify(text)}; input.dispatchEvent(new Event('input',{bubbles:true})); })()`);
   const selectFilter = async (index, text) => {
-    await evaluate(cdp, `document.querySelectorAll('.project-overview-filter__trigger')[${index}].click()`);
-    await waitFor(() => evaluate(cdp, `Array.from(document.querySelectorAll('.project-overview-filter__options [role="menuitem"]')).some(el=>el.textContent.trim()===${JSON.stringify(text)})`), `筛选选项 ${text}`);
-    await evaluate(cdp, `Array.from(document.querySelectorAll('.project-overview-filter__options [role="menuitem"]')).find(el=>el.textContent.trim()===${JSON.stringify(text)}).click()`);
+    await evaluate(cdp, `document.querySelectorAll('.linnya-ui-filter-menu__trigger')[${index}].click()`);
+    await waitFor(() => evaluate(cdp, `Array.from(document.querySelectorAll('.linnya-ui-filter-menu__options [role="menuitem"]')).some(el=>el.textContent.trim()===${JSON.stringify(text)})`), `筛选选项 ${text}`);
+    await evaluate(cdp, `Array.from(document.querySelectorAll('.linnya-ui-filter-menu__options [role="menuitem"]')).find(el=>el.textContent.trim()===${JSON.stringify(text)}).click()`);
   };
   await openOverview();
   await waitFor(() => evaluate(cdp, `document.querySelectorAll('.project-overview__row').length === 2`), '概览真实文档');
@@ -79,16 +79,16 @@ export async function runProjectOverviewScenario({ cdp, evaluate, waitFor, proje
   await waitFor(() => evaluate(cdp, `document.querySelectorAll('.project-overview__row').length === 1 && document.querySelector('.project-overview__row').textContent.includes('行业报告')`), '正文搜索');
   await setSearch('');
   await selectFilter(0, '文档');
-  await waitFor(() => evaluate(cdp, `document.querySelector('.project-overview-filter').classList.contains('is-active')`), '类型筛选');
-  await evaluate(cdp, `document.querySelector('.project-overview-filter__clear').click()`);
+  await waitFor(() => evaluate(cdp, `document.querySelector('.linnya-ui-filter-menu').classList.contains('is-active')`), '类型筛选');
+  await evaluate(cdp, `document.querySelector('.linnya-ui-filter-menu__clear').click()`);
   await selectFilter(1, '今天');
   await waitFor(() => evaluate(cdp, `document.querySelectorAll('.project-overview__row').length === 1 && document.querySelector('.project-overview__row').textContent.includes('行业报告')`), '今天筛选');
-  await evaluate(cdp, `document.querySelector('.project-overview-filter__clear').click()`);
-  await evaluate(cdp, `document.querySelectorAll('.project-overview-filter__trigger')[2].click()`);
-  await waitFor(() => evaluate(cdp, `Boolean(document.querySelector('.project-overview-filter__options'))`), '位置菜单');
-  await evaluate(cdp, `Array.from(document.querySelectorAll('.project-overview-filter__options [role="menuitem"]')).find(el=>el.textContent.includes('根目录'))?.click()`);
+  await evaluate(cdp, `document.querySelector('.linnya-ui-filter-menu__clear').click()`);
+  await evaluate(cdp, `document.querySelectorAll('.linnya-ui-filter-menu__trigger')[2].click()`);
+  await waitFor(() => evaluate(cdp, `Boolean(document.querySelector('.linnya-ui-filter-menu__options'))`), '位置菜单');
+  await evaluate(cdp, `Array.from(document.querySelectorAll('.linnya-ui-filter-menu__options [role="menuitem"]')).find(el=>el.textContent.includes('根目录'))?.click()`);
   await waitFor(() => evaluate(cdp, `document.querySelectorAll('.project-overview__row').length === 1 && document.querySelector('.project-overview__row').textContent.includes('访谈纪要')`), '根目录筛选');
-  await evaluate(cdp, `document.querySelector('.project-overview-filter__clear').click()`);
+  await evaluate(cdp, `document.querySelector('.linnya-ui-filter-menu__clear').click()`);
   await clickTarget(cdp, { selector: '.project-overview__knowledge-base' });
   await waitFor(() => evaluate(cdp, `Array.from(document.querySelectorAll('.project-knowledge-base-modal-body .kb-item button')).some(el=>el.textContent.trim()==='关联')`), '知识库弹窗加载');
   await evaluate(cdp, `Array.from(document.querySelectorAll('.project-knowledge-base-modal-body .kb-item button')).find(el=>el.textContent.trim()==='关联').click()`);

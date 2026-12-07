@@ -196,6 +196,74 @@ export interface CommandOutputArtifactOpenRequest {
   readonly mode: CommandExecutionMode;
 }
 
+export interface CommandOutputArtifactDirectPipeWriteTargets {
+  readonly stdoutPath: string;
+  readonly stderrPath: string;
+}
+
+export interface CommandOutputArtifactDirectPipeProgressNotification {
+  readonly channel: 'stdout' | 'stderr';
+  readonly persistedBytes: number;
+  /** 宿主按异步背压顺读 `[alreadyProjected .. persistedBytes)` 时逐块投递给文本投影与 live observation。 */
+  readonly onSpilledChunk: (bytes: Uint8Array) => Promise<void> | void;
+}
+
+export type CommandOutputArtifactDirectPipeRunnerReport =
+  | {
+      readonly status: 'persisted';
+      readonly observedBytes: number;
+      readonly persistedBytes: number;
+      readonly sha256: string;
+    }
+  | {
+      readonly status: 'failed';
+      readonly observedBytes: number;
+      readonly persistedBytes: number;
+      readonly failure: CommandOutputArtifactFailure;
+    };
+
+export interface CommandOutputArtifactDirectPipeStreamInput {
+  readonly sourceCompletion: CommandOutputSourceCompletion;
+  /** 仅在收到可信的 runner direct_raw_write 结算时传入；失联或旧 runner 桩下省略。 */
+  readonly runnerReport?: CommandOutputArtifactDirectPipeRunnerReport;
+  /**
+   * 宿主从磁盘顺序读取 `[alreadyProjected .. persistedBytes)` 溢写尾部做 SHA-256 核验时，
+   * 同步/异步回调同一批 64 KiB 字节块（支持 await 背压），供文本投影复用单趟顺序读盘。
+   */
+  readonly onSpilledChunk?: (bytes: Uint8Array) => Promise<void> | void;
+  /**
+   * 可选：非自然结束（取消/超时/宿主结束/失联）时对尚未投影的溢写尾部施加文本字节上限。
+   * 超出上限后继续快速完成全量 raw SHA-256 核验，但停止继续文本投影并标 `textComplete = false`，
+   * 防止取消百 MiB 突发时阻塞收口；自然退出不设上限，保证文本 100% 完整。
+   */
+  readonly maxRemainingTextBytes?: number;
+  /**
+   * 若文本层在 inline 阶段曾触发有界队列过载且原始文件已在磁盘落盘，调用方可请求从偏移 0
+   * 重新顺序流式回放完整字节给文本投影；此时只回调 `onReplayChunk`。
+   */
+  readonly replayFromOffsetZero?: boolean;
+  readonly onReplayChunk?: (bytes: Uint8Array, chunkOffset: number) => Promise<void> | void;
+}
+
+export interface CommandOutputArtifactDirectPipeVerification {
+  readonly stdoutTextComplete: boolean;
+  readonly stderrTextComplete: boolean;
+}
+
+export interface CommandOutputArtifactFinalizeDirectPipeRequest {
+  readonly sealedAtMs: number;
+  readonly retentionUntilMs: number;
+  readonly stdout: CommandOutputArtifactDirectPipeStreamInput;
+  readonly stderr: CommandOutputArtifactDirectPipeStreamInput;
+  /**
+   * 双流磁盘核验与溢写消费完成、即将发布 `manifest.json` 前触发，
+   * 允许调用方在发布 raw manifest 的同时并行封存文本层。
+   */
+  readonly onBeforePublishManifest?: (
+    verification: CommandOutputArtifactDirectPipeVerification,
+  ) => void;
+}
+
 interface CommandOutputArtifactFinalizeRequestBase {
   readonly sealedAtMs: number;
   readonly retentionUntilMs: number;

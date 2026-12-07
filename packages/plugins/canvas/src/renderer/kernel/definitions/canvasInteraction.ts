@@ -42,6 +42,7 @@ export interface CanvasPointerGesture {
   readonly additive: boolean;
   moved: boolean;
   origins: readonly Pick<CanvasCard, 'id' | 'x' | 'y'>[] | null;
+  movingIds: readonly CanvasCardId[] | null;
 }
 
 /** 画布光标状态，写在画布根元素的 data-canvas-cursor 上，由样式表换成真实光标。 */

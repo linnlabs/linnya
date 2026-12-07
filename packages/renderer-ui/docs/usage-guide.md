@@ -66,7 +66,10 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 | 页块标题 | `@linnya/renderer-ui` 的 `PageSectionHeader` | 页面或面板分区标题。 |
 | 回到底部按钮 | `@linnya/renderer-ui` 的 `ScrollToBottomButton` | 长滚动内容的吸底辅助按钮。 |
 | 字数统计 | `@linnya/renderer-ui` 的 `CharacterCount` | 表单输入限制提示。 |
+| 工具条筛选 | `@linnya/renderer-ui` 的 `FilterMenu`、`FilterConditionChip` | 按一个字段在选项里选一项的筛选按钮，筛选后变成带清除的标签；只能清除的条件用 `FilterConditionChip`。字段与条件的含义归调用方。 |
 | 日期/时间 | `@linnya/renderer-ui` 的 `SimpleDatePicker`、`TimePicker`、`MonthCalendar` | 图标打开的日期面板、可直接输入的时间框、平铺在界面里的月历（选日或只标日期）；日期触发器业务样式通过 `classNames.trigger` 扩展。 |
+| 看板与详情栏外观 | `@linnya/renderer-ui` 的 `BOARD_CLASSES`、`DETAIL_PANE_CLASSES` | 分列看板（纸卡片、拖放落点、浮动卡片）与主从界面右侧详情栏的样式原语；结构、拖放和栏宽由调用方负责。 |
+| 周期编辑 | `@linnya/renderer-ui` 的 `RecurrenceFields` | 重复方式、钟点、间隔、星期、几号与自定义写法的编辑行；受控草稿，转换与校验归调用方。 |
 | 颜色选择 | `@linnya/renderer-ui` 的 `ColorPickerPanel` | 文本/背景色选择；业务 owner 提供色板定义、标题、清除文案与 `labelResolver`。 |
 
 ## 组件家族与防绕行对照表
@@ -84,7 +87,7 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 | 可编辑数据表格 | `DataGrid`（配合纯函数 `parseTabularText`） | 用 `<table>` 加逐格 `<input>` 手写可编辑表格，自行处理方向键与 Enter 跨格、解析从表格软件粘贴的制表符文本 | 只读数据表（项目概览、图表阅读里的表格）；编辑器表格块是 ProseMirror 节点，归编辑器 owner | 候选清单统计原生 `<input>` 净增；无专门阻断规则 |
 | 模态弹窗、确认框、面板与浮层栈 | `Modal`、`AlertDialog`、`ImagePreviewModal`（配合 `useImagePreviewSource`）、`DraggablePanel`、`useModalOverlay`、`useEscapeLayer`、`isModalOverlayOpen`、`rendererUiOverlayLayer` | 业务手写全屏遮罩、`Teleport` 到 `body` 后自管 `z-index`、自行监听 `document` 的 Escape / Tab 循环或 `@click.self` 关窗 | 保留自有全屏布局的设置窗通过 `useModalOverlay` 接入同一浮层栈；业务组件接收 `:title` prop（如 `<Modal title="...">`、`<AlertDialog :title="...">`）与 `<iframe title="...">` 属于合法标题属性 | 样式刻度棘轮限制裸大数 `z-index`；候选清单跟踪 `<Teleport>`、`role="dialog\|alertdialog"` 与全局按键/指针监听 |
 | 悬浮提示与状态反馈 | `HoverTooltip`（及 `data-linnya-tooltip`、`useHoverTooltipService`）、`NotificationBar`、`Skeleton`、`SkeletonBlock`、`SkeletonRows` | 在图标按钮或截断控件上滥用原生 `title` 充当悬停气泡，或另建独立全局 toast 队列与加载脉冲样式 | `<iframe>` 无障碍标题使用原生 `title`；`CustomSelect` 开启 `showOptionLabelTooltip` 时仅对真实截断项按需设置原生提示 | 候选清单跟踪静态 `role="tooltip"` 与新增 `@keyframes`；全局通知统一走 Host `app/notification` |
-| 导航、标签、分区、日历与颜色 | `SegmentedTabs`、`NavList`、`NavListItem`、`TagChip`、`PageSectionHeader`、`MonthCalendar`、`SimpleDatePicker`、`TimePicker`、`ColorPickerPanel`（配合 `createColorPickerOptions`） | 手写 `role="tablist\|tab"` 分段切换条、标签胶囊关闭按钮、月历网格或颜色圆点选择面板，或给侧栏入口、导航项、主从列表条目手写行高、悬停与选中样式 | 工作区多文档主标签栏（含拖拽排序与右键菜单）及编辑器业务内容色板定义归对应业务 domain | 候选清单跟踪静态 `role="tablist\|tab"` 与原生控件净增 |
+| 导航、标签、分区、筛选、日历、周期与颜色 | `SegmentedTabs`、`NavList`、`NavListItem`、`TagChip`、`PageSectionHeader`、`FilterMenu`、`FilterConditionChip`、`MonthCalendar`、`SimpleDatePicker`、`TimePicker`、`RecurrenceFields`、`ColorPickerPanel`（配合 `createColorPickerOptions`） | 手写 `role="tablist\|tab"` 分段切换条、标签胶囊关闭按钮、工具条上按一个字段选一项的筛选按钮与带清除的条件标签、选重复方式与星期钟点的周期编辑行、月历网格或颜色圆点选择面板，或给侧栏入口、导航项、主从列表条目手写行高、悬停与选中样式 | 工作区多文档主标签栏（含拖拽排序与右键菜单）及编辑器业务内容色板定义归对应业务 domain | 候选清单跟踪静态 `role="tablist\|tab"` 与原生控件净增 |
 | 图标、滚动、时序、本地化、字体栈与主题 | `/icons`（`LinnyaIcon`、`LinnyaLoadingIcon` 及平台图标）、`/scroll`（`useOverlayScrollViewport`）、界面调度（`useTimer`、`useRepeatingTimer`、`useFrameBatch`、`useFrameLoop`、`onNextFrame`、`onNextPaint` 等）、`/localization`、`/font-stack`（`resolveBrowserFontStack`、`formatCssFontFamilyStack`）、`/theme`、`/version`、`/tokens.css`、`/styles.css` | 在按钮里手写重复的平台 `<svg>`、页面滚动区裸露浏览器默认滚动条、渲染端直接调用 `setTimeout` / `requestAnimationFrame`、在插件复制字体回退表或旧样式变量 | 插件专属图形、Slides 内容绘图 SVG、局部小容器使用统一 scrollbar token 常显滚动条 | **阻断**：渲染端原生定时器/帧回调门禁、`lint:style`（覆盖 Host 与全部官方插件 renderer 目录）及 `guard:renderer-ui-boundary`；候选清单跟踪内联 `<svg>` |
 
 ### 阻断规则与候选清单命令

@@ -24,6 +24,12 @@ stdout / stderr / tty
 
 accept/offer 只同步入队；慢的 artifact/text sink 在异步阶段处理。队列、preview、事件和单次输出都有上限；sink 熔断后不无限重试。原始 byte 失败、文本失败、屏幕失败分别标记，不能互相改写进程终因。
 
+对于 pipe 模式直写路径，宿主在 `open()` 阶段独占创建 `stdout.bin`/`stderr.bin` 后，可通过可选 `prepareDirectPipeWriteTargets()` 关闭宿主句柄并将路径移交一次性 runner 直写；宿主只在 inline 阶段维护增量 SHA-256 与有界兜底缓存而不重复写盘。封口（`finalizeDirectPipeWrite()`）按盘面 `lstat` 与 runner 结算执行：
+
+- **小输出零二次读盘快路径**：全部字节已 inline 交付、盘面大小匹配且 `sha256` 一致时直接发布 `manifest.json`，不再打开流文件读盘；
+- **运行期渐进尾随与溢写尾部单趟核验**：某条流切入 `raw_spill_only` 后，runner 定期通过轻量进度帧（`command_runner_raw_progress`）汇报已落盘偏移，宿主经 `notifyDirectPipeProgress()` 在运行期即以 64 KiB 块背压顺读 `[alreadyProjected .. persisted_bytes)` 延续 SHA-256 并同步推送实时 observation 与文本层；封口时只续读剩余未核验尾部 `[alreadyProjected .. persisted_bytes)`；
+- **非自然结束有界收口与崩溃恢复**：自然退出下始终 100% 投影全部字节；取消/超时/宿主结束/失联（`runtime_lost`）时宿主立即停止运行期尾随，继续以纯 64 KiB 顺读完成全量 raw SHA-256 核验，但对尚未投影的溢写尾部施加有界文本预算并诚实标为 `incomplete`，防止取消百 MiB 突发阻塞收口；runner 存储故障（`ENOSPC`/`EACCES`/`EIO` 等）采纳 `[0 .. last_persisted_offset]` 并记录 `first_error`；符号链接、盘面截断或 `sha256` 失配一律 fail-closed 标为 `incomplete`。
+
 ## 原始输出持久性与崩溃一致性合同
 
 `createFileCommandOutputArtifactPort` 与 `publishCommandOutputArtifactManifest` 的磁盘持久性级别与 Workspace SQLite（`WAL + synchronous = NORMAL`）对齐：

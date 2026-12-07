@@ -634,57 +634,6 @@ button.scheduled-task-run:focus-visible {
   min-height: 396px;
 }
 
-.scheduled-task-editor__row {
-  display: flex;
-  gap: var(--space-2);
-}
-
-.scheduled-task-editor__row .custom-select {
-  flex: 1;
-  min-width: 0;
-}
-
-.scheduled-task-editor__row .linnya-time-picker {
-  flex: none;
-}
-
-.scheduled-task-editor .scheduled-task-editor__cron {
-  font-family: var(--font-family-mono);
-  font-size: var(--font-size-body);
-}
-
-.scheduled-task-editor__weekdays {
-  display: flex;
-  justify-content: space-between;
-  padding: var(--space-0-5);
-  border-radius: var(--radius-md);
-  background: var(--color-bg-field);
-}
-
-.scheduled-task-editor__weekday {
-  flex: 1;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text-secondary);
-  font: inherit;
-  cursor: pointer;
-  transition: background-color var(--duration-micro) var(--ease-standard);
-}
-
-.scheduled-task-editor__weekday:hover {
-  background: var(--color-bg-hover);
-}
-
-.scheduled-task-editor__weekday.is-selected {
-  background: var(--color-bg-surface);
-  box-shadow: var(--shadow-xs);
-  color: var(--color-accent-text);
-  font-weight: var(--font-weight-semibold);
-}
-
 .scheduled-task-editor__next,
 .scheduled-task-editor__error {
   margin: 0;

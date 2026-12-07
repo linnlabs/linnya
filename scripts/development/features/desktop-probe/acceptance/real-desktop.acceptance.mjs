@@ -51,9 +51,9 @@ try {
   assert.match(overview.snapshot, /行业报告/);
   assert.match(overview.snapshot, /演示稿/);
   copyFileSync(overview.artifacts[0].path, join(evidence, 'overview.txt'));
-  const menu = '.project-overview-filter__options';
+  const menu = '.linnya-ui-filter-menu__options';
   const frames = await run('record', 'frames', '--target', menu, '--at', '20,75,130', '--',
-    'click', '--selector', '.project-overview-filter__trigger');
+    'click', '--selector', '.linnya-ui-filter-menu__trigger');
   assert.equal(new Set(frames.frames.map(frame => frame.sha256)).size, 3, '真实菜单的三个定格时刻应呈现不同画面');
   copyFileSync(frames.artifacts[0].path, join(evidence, 'overview-filter-frames.png'));
   await run('press', 'Escape');
@@ -73,7 +73,7 @@ try {
   await run('click', locationFilter.ref);
   await run('wait', '--selector', menu, '--state', 'visible');
   await run('click', 'text=资料');
-  await run('wait', '--expr', `[...document.querySelectorAll('.project-overview-filter__trigger')]
+  await run('wait', '--expr', `[...document.querySelectorAll('.linnya-ui-filter-menu__trigger')]
     .some(trigger => trigger.innerText.includes('位置：资料'))`);
   await run('click', 'text=位置：资料');
   await run('click', 'text=全部位置');

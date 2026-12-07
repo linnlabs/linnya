@@ -1,5 +1,5 @@
 import { watch } from 'vue';
-import { createCanvasViewMemory, resolveCanvasOpeningCamera } from '../features/viewMemory';
+import { createCanvasViewMemory } from '../features/viewMemory';
 import type { CanvasSurfaceViewMemoryOptions } from './definitions/canvasSurfaceComposition';
 
 /**
@@ -12,21 +12,17 @@ export async function openCanvasSurfaceAtRememberedView({
   rendering,
 }: CanvasSurfaceViewMemoryOptions): Promise<() => void> {
   const { session, state, report, readAppearance } = base;
-  const { kernel, refreshView } = rendering;
+  const { kernel } = rendering;
   const viewMemory = createCanvasViewMemory(options.documentId);
   try {
     kernel.setAppearance(readAppearance());
-    await session.open(options.documentId);
-    const opening = resolveCanvasOpeningCamera(
-      viewMemory.read(),
-      session.state.snapshot.value?.elements ?? [],
-      { width: kernel.canvas.clientWidth, height: kernel.canvas.clientHeight }
-    );
-    if (opening) {
-      kernel.setCamera(opening);
+    // 有记忆视口时在首次装入元素前就位，首帧直接按记忆视口排卡面；无记忆时由 displayProjection 的 beforeFirstElements 在装入前完成全板适配。
+    const remembered = viewMemory.read();
+    if (remembered) {
+      kernel.setCamera(remembered);
       state.setCamera(kernel.readCamera());
-      refreshView();
     }
+    await session.open(options.documentId);
   } catch (failure) {
     report(failure);
   }

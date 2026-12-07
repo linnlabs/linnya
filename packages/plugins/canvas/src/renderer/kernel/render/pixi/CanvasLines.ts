@@ -1,9 +1,5 @@
 import { AlphaFilter, Container, Graphics, Rectangle } from 'pixi.js';
-import {
-  CANVAS_LINE_LABEL_HEIGHT,
-  CANVAS_LINE_LABEL_PADDING_X,
-  readCanvasLinePalette,
-} from '../../../../shared';
+import { readCanvasLinePalette } from '../../../../shared';
 import type {
   CanvasCamera,
   CanvasCard,
@@ -16,15 +12,10 @@ import type {
 import type { CanvasAppearance, CanvasChromeColors } from '../../definitions/canvasKernel';
 import { canvasStandaloneChrome } from './canvasStandaloneChrome';
 import { createCanvasEdgeLayout, type CanvasEdgeGeometry } from '../../geometry/canvasEdgeGeometry';
-import {
-  canvasFitLineLabel,
-  canvasLineLabelScale,
-  CANVAS_LINE_LABEL_FONT,
-  CANVAS_LINE_LABEL_FONT_SIZE,
-} from '../../geometry/canvasLineLabelFit';
+import { canvasLineLabelScale } from '../../geometry/canvasLineLabelFit';
 import { canvasLineLabelAnchor } from '../../geometry/canvasLineLabelAnchor';
 import { CanvasLineMesh } from './CanvasLineMesh';
-import { CanvasScreenTexture } from './CanvasScreenTexture';
+import { CanvasLineLabels, type CanvasLineLabelPlacement } from './CanvasLineLabels';
 
 interface Entry {
   readonly edge: CanvasEdge;
@@ -67,8 +58,9 @@ export class CanvasLines {
   private readonly ghostArea = new Rectangle(0, 0, 1, 1);
   private readonly cardMask = new Graphics();
   private readonly endpoints = new Graphics();
-  private readonly labelLayer = new CanvasScreenTexture();
-  private readonly labels = this.labelLayer.sprite;
+  private endpointsHasContent = false;
+  private readonly lineLabels = new CanvasLineLabels();
+  private readonly labels = this.lineLabels.container;
   private geometries: ReadonlyMap<CanvasEdgeId, CanvasEdgeGeometry> = new Map();
   private layout: ReturnType<typeof createCanvasEdgeLayout> | undefined;
   private previewIds: ReadonlySet<CanvasEdgeId> | undefined;
@@ -76,7 +68,10 @@ export class CanvasLines {
   private previewState:
     | { readonly cardIds: readonly CanvasCardId[]; readonly cards: ReadonlyMap<string, CanvasCard> }
     | undefined;
-  private entries: readonly Entry[] = [];
+  private entries: Entry[] = [];
+  private entryIndexById = new Map<CanvasEdgeId, number>();
+  private elementsVersion = 0;
+  private hasLabeledEdges = false;
   private selected: CanvasEdgeId | null = null;
   private selectedCards = new Set<CanvasCardId>();
   private hovered: CanvasCardId | null = null;
@@ -92,7 +87,7 @@ export class CanvasLines {
   private emphasisKey = '';
   private builds = 0;
   private visibleCount = 0;
-  private farEntries: readonly Entry[] = [];
+  private farEntries: Entry[] = [];
   private maskRegions: readonly CanvasRectangle[] = [];
   /** 标签锚点只随几何与卡片遮挡变化；相机移动只重投影，不重复求交。 */
   private labelAnchors = new WeakMap<CanvasEdgeGeometry, CanvasPoint | null>();
@@ -119,11 +114,16 @@ export class CanvasLines {
   ): void {
     this.previewIds = undefined;
     this.previewState = undefined;
+    this.elementsVersion++;
     this.layout = createCanvasEdgeLayout(edges, cards, 4, this.geometries);
     this.geometries = this.layout.read();
-    this.entries = edges.map(edge => {
+    this.entryIndexById = new Map();
+    this.hasLabeledEdges = false;
+    this.entries = edges.map((edge, index) => {
       const geometry = this.geometries.get(edge.id);
       if (!geometry) throw new Error('canvas_edge_geometry_missing');
+      this.entryIndexById.set(edge.id, index);
+      if (edge.label) this.hasLabeledEdges = true;
       return entryFor(edge, geometry);
     });
     this.farEntries = this.entries.map(entry => ({
@@ -145,10 +145,10 @@ export class CanvasLines {
     this.emphasisKey = '';
     this.update();
   }
-  /** 卡片遮挡变化后标签可能换位（或被整条挡住而隐藏），有标签时随之重画。 */
-  setMask(mask: readonly CanvasRectangle[]): void {
+  /** 卡片遮挡变化后标签可能换位（或被整条挡住而隐藏），有标签时随之重画；相机刷新内可延后到 setCamera 合并一次更新。 */
+  setMask(mask: readonly CanvasRectangle[], deferUpdate = false): void {
     this.applyMask(mask);
-    if (this.entries.some(entry => entry.edge.label)) this.update();
+    if (!deferUpdate && this.hasLabeledEdges) this.update();
   }
   private applyMask(mask: readonly CanvasRectangle[]): void {
     this.maskRegions = mask;
@@ -192,17 +192,15 @@ export class CanvasLines {
     if (!this.layout || !this.previewState) return;
     const { cards, cardIds } = this.previewState;
     // 静态缓存覆盖最大倍率；拖动只需保持当前相机的1/4屏幕px误差，不能一律按4倍细分。
-    const changed = new Set(this.layout.update(cards, cardIds, this.camera.zoom));
-    this.entries = this.entries.map(entry => {
-      if (!changed.has(entry.edge.id)) return entry;
-      const geometry = this.geometries.get(entry.edge.id);
+    const changed = this.layout.update(cards, cardIds, this.camera.zoom);
+    for (const id of changed) {
+      const index = this.entryIndexById.get(id);
+      if (index === undefined) continue;
+      const geometry = this.geometries.get(id);
       if (!geometry) throw new Error('canvas_edge_geometry_missing');
-      return entryFor(entry.edge, geometry);
-    });
-    this.farEntries = this.farEntries.map((entry, index) => {
-      if (!changed.has(entry.edge.id)) return entry;
-      const current = this.entries[index];
-      return {
+      const current = entryFor(this.entries[index].edge, geometry);
+      this.entries[index] = current;
+      this.farEntries[index] = {
         ...current,
         geometry: {
           ...current.geometry,
@@ -213,7 +211,7 @@ export class CanvasLines {
           },
         },
       };
-    });
+    }
     this.movingDirty = true;
     this.emphasisKey = '';
   }
@@ -308,15 +306,15 @@ export class CanvasLines {
   }
   private updateMeshes(allowed: readonly Entry[], visible: readonly Entry[]): void {
     const entries = this.far ? this.farEntries : this.entries;
+    const staticAll = !this.previewIds && entries.length <= 3000;
     const stationary = this.previewIds
       ? allowed.filter(entry => !this.previewIds?.has(entry.edge.id))
       : allowed;
-    const key = `${this.far}:${stationary.map(entry => entry.edge.id).join(',')}`;
+    const key = staticAll
+      ? `all:${this.far}:${this.elementsVersion}`
+      : `${this.far}:${stationary.map(entry => entry.edge.id).join(',')}`;
     if (key !== this.key) {
-      this.base.setGeometry(
-        stationary,
-        entries.length <= 3000 && !this.previewIds ? `${this.far}` : undefined
-      );
+      this.base.setGeometry(stationary, staticAll ? `${this.far}` : undefined);
       this.ghost.shareGeometry(this.base);
       this.key = key;
       this.builds++;
@@ -365,8 +363,9 @@ export class CanvasLines {
     this.cardMask.scale.set(zoom);
     this.ghostArea.width = this.width;
     this.ghostArea.height = this.height;
-    this.below.visible = !this.reduced || zoom >= 0.3;
-    this.ghostContainer.visible = !this.reduced && zoom >= 0.3;
+    this.below.visible = (!this.reduced || zoom >= 0.3) && this.visibleCount > 0;
+    this.ghostContainer.visible =
+      !this.reduced && zoom >= 0.3 && this.visibleCount > 0 && this.maskRegions.length > 0;
   }
   private drawLooseEnd(point: CanvasPoint, color: number): void {
     this.endpoints
@@ -378,8 +377,26 @@ export class CanvasLines {
       .fill(this.chrome().background)
       .stroke({ width: 1, color });
   }
+  private hasLooseEndpoint(visible: readonly Entry[]): boolean {
+    for (const { edge } of visible) {
+      if (
+        (edge.from.kind === 'point' && edge.direction !== 'both') ||
+        (edge.to.kind === 'point' && edge.direction === 'none')
+      )
+        return true;
+    }
+    return false;
+  }
   private drawEndpoints(visible: readonly Entry[]): void {
+    if (!this.hasLooseEndpoint(visible)) {
+      if (this.endpointsHasContent) {
+        this.endpoints.clear();
+        this.endpointsHasContent = false;
+      }
+      return;
+    }
     this.endpoints.clear();
+    this.endpointsHasContent = true;
     const palette = readCanvasLinePalette(this.appearance.dark),
       { background, ink } = this.chrome();
     const neutral = blend(
@@ -398,49 +415,36 @@ export class CanvasLines {
   }
   private drawLabels(visible: readonly Entry[]): void {
     const scale = this.appearance.scaleLabels ? canvasLineLabelScale(this.camera.zoom) : 1;
-    const labeled = scale > 0 ? visible.filter(entry => entry.edge.label) : [];
-    this.labels.visible = labeled.length > 0;
-    if (!labeled.length) return;
-    const context = this.labelLayer.prepare(
-      this.width * this.resolution,
-      this.height * this.resolution
-    );
-    context.scale(this.resolution, this.resolution);
-    context.textAlign = 'center';
-    context.textBaseline = 'middle';
-    // 截断按 100% 的字号量，悬停看全文的判断用的也是这一口径；随后只换字号去画。
-    context.font = CANVAS_LINE_LABEL_FONT;
-    const texts = labeled.map(entry =>
-      canvasFitLineLabel(entry.edge.label, text => context.measureText(text).width)
-    );
-    if (scale !== 1) context.font = `${CANVAS_LINE_LABEL_FONT_SIZE * scale}px system-ui`;
-    const { label } = this.chrome(),
-      css = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
-    const pillFill = this.appearance.dark ? 'rgba(38, 38, 36, 0.94)' : 'rgba(255, 255, 255, 0.94)';
-    const pillStroke = this.appearance.dark
-      ? 'rgba(255, 255, 255, 0.12)'
-      : 'rgba(15, 23, 42, 0.10)';
-    labeled.forEach((entry, index) => {
-      const point = this.labelAnchor(entry.geometry),
-        labelText = texts[index];
-      if (!point || labelText === undefined) return;
-      const x = point.x * this.camera.zoom + this.camera.x,
-        y = point.y * this.camera.zoom + this.camera.y;
-      const textWidth = context.measureText(labelText).width;
-      const padX = CANVAS_LINE_LABEL_PADDING_X * scale,
-        pillH = CANVAS_LINE_LABEL_HEIGHT * scale,
-        pillW = textWidth + padX * 2;
-      context.beginPath();
-      context.roundRect(x - pillW / 2, y - pillH / 2, pillW, pillH, 6 * scale);
-      context.fillStyle = pillFill;
-      context.fill();
-      context.lineWidth = 1;
-      context.strokeStyle = pillStroke;
-      context.stroke();
-      context.fillStyle = css(label);
-      context.fillText(labelText, x, y + 0.5 * scale);
+    if (scale <= 0 || !this.hasLabeledEdges) {
+      this.lineLabels.sync({
+        items: [],
+        scale: 0,
+        dark: this.appearance.dark,
+        ink: this.chrome().label,
+        resolution: this.resolution,
+      });
+      return;
+    }
+    const items: CanvasLineLabelPlacement[] = [];
+    for (const entry of visible) {
+      if (!entry.edge.label) continue;
+      const anchor = this.labelAnchor(entry.geometry);
+      if (!anchor) continue;
+      items.push({
+        label: entry.edge.label,
+        point: {
+          x: anchor.x * this.camera.zoom + this.camera.x,
+          y: anchor.y * this.camera.zoom + this.camera.y,
+        },
+      });
+    }
+    this.lineLabels.sync({
+      items,
+      scale,
+      dark: this.appearance.dark,
+      ink: this.chrome().label,
+      resolution: this.resolution,
     });
-    this.labelLayer.commit(this.width, this.height);
   }
   hitTest(point: CanvasPoint): CanvasEdge | null {
     const tolerance = 6 / this.camera.zoom;
@@ -480,9 +484,9 @@ export class CanvasLines {
     this.highlight.destroy();
     this.selectedLine.destroy();
     this.base.destroy();
-    this.labelLayer.destroy();
-    this.below.destroy({ children: true });
-    this.above.destroy({ children: true });
+    this.lineLabels.destroy();
+    this.below.destroy({ children: true, context: true });
+    this.above.destroy({ children: true, context: true });
     this.ghostAlpha.destroy();
   }
 }

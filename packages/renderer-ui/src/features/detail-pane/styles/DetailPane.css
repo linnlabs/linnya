@@ -1,0 +1,62 @@
+/*
+ * 详情栏样式原语（类名合同见 definitions/detailPane.ts）。外观来自项目概览的对话详情，迁来时保持原样。
+ * 栏宽、外边距和窄窗口收起由调用方写在自己的类上；调用方的样式后装载，同权重时以调用方为准。
+ */
+.linnya-ui-detail-pane {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  padding: var(--space-1) 0 0 var(--space-6);
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-left: 1px solid var(--color-border-light);
+}
+
+.linnya-ui-detail-pane__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.linnya-ui-detail-pane__title {
+  min-width: 0;
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-title);
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.linnya-ui-detail-pane__meta,
+.linnya-ui-detail-pane__note {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-footnote);
+  color: var(--color-text-tertiary);
+}
+
+/* 改选后新详情还没到：快的读取直接原地替换；超过 --duration-long（300ms）才把旧内容变淡，提示它不是当前这一项的。 */
+.linnya-ui-detail-pane__body.is-stale {
+  opacity: 0.45;
+  transition: opacity var(--duration-short) var(--ease-standard) var(--duration-long);
+}
+
+.linnya-ui-detail-pane__section {
+  margin-top: var(--space-5);
+}
+
+.linnya-ui-detail-pane__label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1-5);
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-footnote);
+  font-weight: var(--font-weight-regular);
+  color: var(--color-text-tertiary);
+}
+
+.linnya-ui-detail-pane__label-count {
+  font-variant-numeric: tabular-nums;
+}
