@@ -1,3 +1,4 @@
+import { propertyNamePeers } from './propertyNamePeers';
 import { registerOptionCreators } from './fieldMetadata';
 import { readSemanticValues } from './records/referenceValues';
 import { createHash } from 'node:crypto';
@@ -198,13 +199,22 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
     return db.prepare<[string], { name: string; deleted_at: number | null }>(`SELECT name, deleted_at FROM ${table} WHERE id = ?`).get(id);
   }
 
+  function renameKey(table: 'semantic_tags' | 'semantic_properties', id: string, name: string) {
+    const key = semanticNameKey(name);
+    db.prepare(`UPDATE ${table} SET name=?, name_key=CASE WHEN name_key GLOB '@*' THEN name_key ELSE ? END WHERE id=?`).run(name,key,id);
+  }
+
+  function namePeers(table: 'semantic_tags' | 'semantic_properties', id: string) {
+    if (table === 'semantic_tags') return context.tags().filter(tag => tag.id !== id);
+    const local = !!db.prepare("SELECT 1 FROM semantic_properties WHERE id=? AND name_key GLOB '@*'").get(id);
+    return propertyNamePeers(db,id,null,local);
+  }
+
   /** 撤回删除或合并前，名称不能已被新建的同名定义占用。 */
   function assertNameFree(table: 'semantic_tags' | 'semantic_properties', id: string, label: string): void {
     const row = definitionRow(table, id);
     if (!row) throw new SemanticLayerError('undo_conflict', `${label}已不存在，无法撤回`);
-    const taken = db.prepare<[string, string], { name: string }>(
-      `SELECT name FROM ${table} WHERE name_key = ? AND deleted_at IS NULL AND id <> ?`
-    ).get(semanticNameKey(row.name), id);
+    const taken = namePeers(table,id).find(other => semanticNameKey(other.name) === semanticNameKey(row.name));
     if (taken) {
       throw new SemanticLayerError('undo_conflict', `已经有同名的“${taken.name}”，先改名或删掉它再撤回`);
     }
@@ -270,9 +280,9 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
       if (name === target.name) {
         throw new SemanticLayerError('invalid_definition', `新名称与原名称相同：“${name}”`);
       }
-      const others = (kind === 'tag' ? context.tags() : context.properties()).filter(item => item.id !== target.id);
+      const others = namePeers(table,target.id);
       context.assertNewName(kind, name, others, allowSimilar);
-      db.prepare(`UPDATE ${table} SET name = ?, name_key = ? WHERE id = ?`).run(name, semanticNameKey(name), target.id);
+      renameKey(table,target.id,name);
       const at = now();
       return kind === 'tag'
         ? record({ kind: 'rename_tag', from: target.name, to: name }, { kind: 'rename_tag', tagId: target.id, from: target.name, to: name }, at)
@@ -284,8 +294,8 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
     const all = context.tags();
     const source = context.resolveTag(all, sourceIdOrName);
     const target = targetIdOrName === undefined ? undefined : context.resolveTag(all, targetIdOrName);
-    const owned = db.prepare('SELECT 1 FROM semantic_record_container_tags WHERE tag_id=?');
-    if (owned.get(source.id) || (target && owned.get(target.id))) {
+    const owned = db.prepare('SELECT 1 FROM semantic_record_container_tags WHERE tag_id=@id UNION ALL SELECT 1 FROM semantic_record_layout_copies WHERE tag_id=@id');
+    if (owned.get({id:source.id}) || (target && owned.get({id:target.id}))) {
       throw new SemanticLayerError('invalid_definition', '文档专属标签随文档管理，不能单独删除或合并');
     }
     if (target && target.id === source.id) {
@@ -350,11 +360,9 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
         if (undo.kind === 'rename_property' && builtinFieldNamed(undo.from)) {
           throw new SemanticLayerError('undo_conflict', `原名“${undo.from}”与内建字段同名，不能改回`);
         }
-        const taken = db.prepare<[string, string], { name: string }>(
-          `SELECT name FROM ${table} WHERE name_key = ? AND deleted_at IS NULL AND id <> ?`
-        ).get(semanticNameKey(undo.from), id);
+        const taken = namePeers(table,id).find(other => semanticNameKey(other.name) === semanticNameKey(undo.from));
         if (taken) throw new SemanticLayerError('undo_conflict', `已经有“${taken.name}”，无法改回原名`);
-        db.prepare(`UPDATE ${table} SET name = ?, name_key = ? WHERE id = ?`).run(undo.from, semanticNameKey(undo.from), id);
+        renameKey(table,id,undo.from);
         return null;
       }
       case 'merge_tags': {

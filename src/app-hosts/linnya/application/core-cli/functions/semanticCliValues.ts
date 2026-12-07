@@ -1,7 +1,7 @@
 import {
   SEMANTIC_QUERY_BUILTIN_FIELDS,
   SemanticLayerError,
-  semanticNameKey,
+  findWorkspaceDefinition,
   type SemanticPropertyDefinition,
   type SemanticQueryFilter,
 } from 'src/domains/semantic-layer';
@@ -47,9 +47,7 @@ export function coerceCliValue(property: SemanticPropertyDefinition, raw: string
 }
 
 export function findProperty(properties: readonly SemanticPropertyDefinition[], raw: string): SemanticPropertyDefinition | undefined {
-  let key: string | null;
-  try { key = semanticNameKey(raw); } catch { key = null; }
-  return properties.find(property => property.id === raw) ?? properties.find(property => semanticNameKey(property.name) === key);
+  return findWorkspaceDefinition(properties,raw);
 }
 
 /** 字段未知时原样交给编译器，由它报错并列出可用字段。 */

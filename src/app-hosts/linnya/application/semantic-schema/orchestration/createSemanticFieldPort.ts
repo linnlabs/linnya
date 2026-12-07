@@ -3,9 +3,13 @@ import type Database from 'better-sqlite3';
 import type { SemanticSchemaOperation } from '@app/schemas';
 import { requireSupportedFieldStorage } from '@app/schemas/semantic-field-values';
 import type { SemanticFieldPort } from '@linnya/plugin-host-contract/backend/semanticFields';
-import { SemanticLayerError } from 'src/domains/semantic-layer';
+import { SemanticLayerError, type SemanticPropertyDefinition } from 'src/domains/semantic-layer';
 import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import { applySemanticSchemaOperation, undoSemanticSchemaChange } from './manageSemanticSchema';
+
+function pluginField({localName: _local, ...field}: SemanticPropertyDefinition) {
+  return field;
+}
 
 /** 标签是工作区级定义。调用方给出项目只界定预览可以展示的值；保存筛选随原改动批次一起提交、撤回。 */
 export function createSemanticFieldPort(db: Database.Database, projectId: string, tagId: string): SemanticFieldPort {
@@ -30,9 +34,9 @@ export function createSemanticFieldPort(db: Database.Database, projectId: string
     list: db.transaction(() => {
       const fields = tag().fields;
       const byId = new Map(layer.listProperties().map(field => [field.id, field]));
-      return fields.flatMap(f => byId.get(f.propertyId) ?? []);
+      return fields.flatMap(f => byId.get(f.propertyId) ?? []).map(pluginField);
     }).deferred,
-    create: input => layer.defineTagProperty(tagId, { ...input, valueType: requireSupportedFieldStorage(input.valueType) }),
+    create: input => pluginField(layer.defineTagProperty(tagId, { ...input, valueType: requireSupportedFieldStorage(input.valueType) })),
     rename: createWorkspaceWriteTransaction(db, (fieldId, name, allowSimilar) =>
       apply({ op: 'rename_property', property: fieldId, name, allow_similar: allowSimilar })),
     remove: createWorkspaceWriteTransaction(db, fieldId => apply({ op: 'delete_property', property: fieldId })),

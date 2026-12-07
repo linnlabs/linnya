@@ -13,12 +13,11 @@ export function readDocumentRecordTag(db: Database.Database, containerId: string
   );
 }
 
-/** 节点 owner 在创建事务内调用。成员和默认值属于标签，字段与选项身份属于工作区。 */
+/** 节点 owner 在创建事务内调用。返回新标签供同一事务里的字段与行复制使用。 */
 export function createDocumentRecordTag(
   db: Database.Database,
   layer: SqliteSemanticLayer,
-  id: string,
-  sourceId?: string
+  id: string
 ) {
   // 标签名称在整个工作区可见，不能从名称反推出所属项目的文档身份。
   const tag = layer.defineTag({ name: `记录 ${randomUUID()}`, allowSimilar: true });
@@ -26,14 +25,21 @@ export function createDocumentRecordTag(
     id,
     tag.id
   );
-  const from = sourceId && readDocumentRecordTag(db, sourceId);
-  if (!from) return;
-  db.prepare(
-    `INSERT INTO semantic_tag_fields(tag_id,property_id,position,default_json)
-    SELECT ?,property_id,position,default_json FROM semantic_tag_fields WHERE tag_id=?`
-  ).run(tag.id, from);
-  db.prepare(
-    `INSERT INTO semantic_role_bindings(tag_id,namespace,role,field_id)
-    SELECT ?,namespace,role,field_id FROM semantic_role_bindings WHERE tag_id=?`
-  ).run(tag.id, from);
+  return tag.id;
+}
+
+export function resolveDocumentRecordLayout(
+  db: Database.Database,
+  id: string,
+  layout: readonly string[]
+) {
+  if (!layout.length) return layout;
+  const rows = db
+    .prepare<
+      [string],
+      { layout_id: string; tag_id: string }
+    >('SELECT layout_id,tag_id FROM semantic_record_layout_copies WHERE container_id=?')
+    .all(id);
+  const copies = new Map(rows.map(row => [row.layout_id, row.tag_id]));
+  return layout.map(tag => copies.get(tag) ?? tag);
 }

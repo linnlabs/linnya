@@ -1,3 +1,5 @@
+import { propertyNamePeers } from './propertyNamePeers';
+import { findWorkspaceDefinition } from '../../functions/findWorkspaceDefinition';
 import {storeCellSource} from './records/recordCellSources';
 import {recordCaller} from '../../features/records/functions/recordRequestIdentity';
 import { createRecordActivity } from './records/recordActivity';
@@ -43,6 +45,7 @@ import {
 import { createSqliteSemanticSchemaChanges } from './sqliteSemanticSchemaChanges';
 
 interface PropertyRow {
+  readonly local_name: number;
   readonly id: string;
   readonly name: string;
   readonly value_type: string;
@@ -91,6 +94,7 @@ function toProperty(row: PropertyRow): SemanticPropertyDefinition {
   return {
     id: row.id,
     name: row.name,
+    ...(row.local_name ? {localName:true} : {}),
     valueType,
     options: JSON.parse(row.options_json) as SemanticPropertyDefinition['options'],
     ownerPluginId: row.owner_plugin_id,
@@ -128,7 +132,7 @@ export function createSqliteSemanticLayer(
   }
 
   const listPropertyRows = db.prepare<[], PropertyRow>(`
-    SELECT id, name, value_type, options_json, owner_plugin_id, created_at
+    SELECT id, name, name_key GLOB '@*' AS local_name, value_type, options_json, owner_plugin_id, created_at
     FROM semantic_properties WHERE deleted_at IS NULL ORDER BY name_key
   `);
   const listTagRows = db.prepare<[], TagRow>(
@@ -175,8 +179,7 @@ export function createSqliteSemanticLayer(
   }
 
   function resolveProperty(all: readonly SemanticPropertyDefinition[], idOrName: string): SemanticPropertyDefinition {
-    const property = all.find(candidate => candidate.id === idOrName) ??
-      all.find(candidate => semanticNameKey(candidate.name) === safeKey(idOrName));
+    const property = findWorkspaceDefinition(all, idOrName);
     if (!property) {
       throw new SemanticLayerError('unknown_property', `没有字段“${idOrName}”`, {
         available: all.map(candidate => candidate.name),
@@ -355,8 +358,7 @@ export function createSqliteSemanticLayer(
       if (write.ref.kind === 'record' && (key === 'claimedByConversationId' || key === 'lastActivityAt')) {
         throw new SemanticLayerError('readonly_property','系统列只由宿主维护',{fieldId:key});
       }
-      const property = available.find(item => item.id === key) ??
-        (!idsOnly ? available.find(item => semanticNameKey(item.name) === safeKey(key)) : undefined);
+      const property = idsOnly ? available.find(item => item.id === key) : findWorkspaceDefinition(available,key,'object');
       if (!property) {
         const defined = properties().some(item => item.id === key || semanticNameKey(item.name) === safeKey(key));
         throw new SemanticLayerError(
@@ -389,7 +391,7 @@ export function createSqliteSemanticLayer(
     db, now, newId, documents, tags, properties, resolveTag, resolveProperty, assertNewName: assertNewSemanticName,
   });
 
-  function defineProperty(input: DefineSemanticPropertyInput): SemanticPropertyDefinition {
+  function defineProperty(input: DefineSemanticPropertyInput, tagId: string | null = null): SemanticPropertyDefinition {
     return createWorkspaceWriteTransaction(db, (): SemanticPropertyDefinition => {
       const name = cleanSemanticName(input.name);
       // 带点的名称留给插件字段（`slides.pageCount`），用户和 Agent 新建的字段不能占用。
@@ -402,18 +404,19 @@ export function createSqliteSemanticLayer(
           valueTypes: [...SEMANTIC_VALUE_TYPES],
         });
       }
-      assertNewSemanticName('property', name, properties(), input.allowSimilar === true);
+      const local = tagId !== null && !!db.prepare('SELECT 1 FROM semantic_record_layout_copies WHERE tag_id=?').get(tagId);
+      assertNewSemanticName('property', name, propertyNamePeers(db,null,tagId,local), input.allowSimilar === true);
       validateRelationTag(input.valueType,input.targetTagId,id => tags().some(tag => tag.id === id));
       const by = creator();
       const property: SemanticPropertyDefinition = {
-        id: newId(), name, valueType: input.valueType, ownerPluginId: null, createdAt: now(),
+        id: newId(), name, ...(local ? {localName:true} : {}), valueType: input.valueType, ownerPluginId: null, createdAt: now(),
         options: editSemanticOptions(input.valueType, [], (input.options ?? []).map(option =>
           typeof option === 'string' ? { name: option } : option), newId),
       };
       db.prepare(`
         INSERT INTO semantic_properties (id, name, name_key, value_type, options_json, owner_plugin_id, created_at)
         VALUES (?, ?, ?, ?, ?, NULL, ?)
-      `).run(property.id, name, semanticNameKey(name), property.valueType, JSON.stringify(property.options), property.createdAt);
+      `).run(property.id, name, local ? `@${property.id}` : semanticNameKey(name), property.valueType, JSON.stringify(property.options), property.createdAt);
       db.prepare('INSERT INTO semantic_field_metadata(field_id,creator_json,target_tag_id) VALUES (?,?,?)').run(property.id,JSON.stringify(by),input.targetTagId ?? null);
       registerOptionCreators(db,property.id,[],property.options,by);
       return fieldMetadata(db)(property);
@@ -517,7 +520,7 @@ export function createSqliteSemanticLayer(
       return findSimilarSemanticNames(name, existing).map(item => ({ id: item.id, name: item.name }));
     },
 
-    defineProperty,
+    defineProperty: (input: DefineSemanticPropertyInput) => defineProperty(input),
 
     defineTag(input: DefineSemanticTagInput): SemanticTagDefinition {
       return createWorkspaceWriteTransaction(db, (): SemanticTagDefinition => {
@@ -539,7 +542,7 @@ export function createSqliteSemanticLayer(
     /** 直接追加，软删除字段仍保留自己的位置，之后撤回能重新显示。 */
     defineTagProperty: createWorkspaceWriteTransaction(db, (tagId: string, input: DefineSemanticPropertyInput) => {
       if (!tags().some(tag => tag.id === tagId)) throw new SemanticLayerError('unknown_tag', '标签不存在');
-      const property = defineProperty(input);
+      const property = defineProperty(input, tagId);
       db.prepare(`INSERT INTO semantic_tag_fields (tag_id, property_id, position)
         SELECT ?, ?, coalesce(max(position) + 1, 0) FROM semantic_tag_fields WHERE tag_id = ?`).run(tagId, property.id, tagId);
       return property;

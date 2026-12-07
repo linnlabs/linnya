@@ -20,7 +20,7 @@ export function createRecordReferences(db: Database.Database, documents: Semanti
   );
   const tagged =
     db.prepare(`SELECT 1 FROM semantic_object_tags t JOIN semantic_tags d ON d.id=t.tag_id AND d.deleted_at IS NULL
-    WHERE object_kind=? AND object_id=? AND tag_id=?`);
+    WHERE object_kind=? AND object_id=? AND (tag_id=@tag OR EXISTS (SELECT 1 FROM semantic_record_layout_copies c WHERE c.tag_id=t.tag_id AND c.layout_id=@tag AND NOT EXISTS (SELECT 1 FROM semantic_record_container_tags own WHERE own.tag_id=t.tag_id)))`);
   const visible =
     db.prepare(`SELECT 1 FROM semantic_object_tags t JOIN semantic_tag_fields f ON f.tag_id=t.tag_id
     JOIN semantic_properties p ON p.id=f.property_id AND p.deleted_at IS NULL JOIN semantic_tags d ON d.id=t.tag_id AND d.deleted_at IS NULL
@@ -42,7 +42,7 @@ export function createRecordReferences(db: Database.Database, documents: Semanti
     if (row && acceptsRecords && !acceptsRecords(node.nodeType)) return 'hidden';
     if (node.projectId !== projectId || node.nodeType === 'folder') return 'hidden';
     if (node.deletedAt !== null || row?.deleted_at != null) return 'in_trash';
-    if (tag && !tagged.get(target.kind, target.id, tag)) return 'tag_mismatch';
+    if (tag && !tagged.get(target.kind, target.id, {tag})) return 'tag_mismatch';
     return 'active';
   }
   function sources(

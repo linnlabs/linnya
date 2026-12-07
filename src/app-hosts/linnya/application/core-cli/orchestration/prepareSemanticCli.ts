@@ -11,6 +11,7 @@ import { readStoredCommandActor, withActionActor, type ActionActor } from 'src/d
 import { createDocumentReferenceOperations } from 'src/domains/document-references';
 import {
   runSemanticQuery,
+  findWorkspaceDefinition,
   SemanticLayerError,
   type SemanticObjectState,
   type SemanticPropertyDefinition,
@@ -221,10 +222,10 @@ function applyChange(layer: SqliteSemanticLayer, write: Parameters<SqliteSemanti
     case 'untag': return layer.untagObject(write, change.tags);
     case 'restore': return layer.restoreObject(write, change.toRevision);
     case 'set': {
-      const properties = layer.listProperties();
+      const properties = layer.readObject(write.projectId,write.ref).fields.map(field => field.property);
       const patch: Record<string, unknown> = {};
       for (const [field, raw] of change.assignments) {
-        const property = findProperty(properties, field);
+        const property = findWorkspaceDefinition(properties,field,'object');
         // 未知字段原样交给语义层，由它报错并列出可用字段。
         patch[field] = property ? coerceCliValue(property, raw) : raw;
       }

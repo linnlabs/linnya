@@ -69,14 +69,16 @@ it('文档从第一列到副本、回收、恢复和清空都由 Host 管理标�
     const copied = records.readOwnedTagId(nodeId);
     assert(copied && copied !== owned);
     const copyFields = createSemanticFieldPort(db, projectId, copied);
-    expect(copyFields.list()).toEqual([field]);
-    expect(copyFields.bindings('specimens')).toEqual({ state: field.id });
+    const [copiedField] = copyFields.list();
+    expect(copiedField.id).not.toBe(field.id);
+    expect(copiedField).toMatchObject({...field,id:copiedField.id});
+    expect(copyFields.bindings('specimens')).toEqual({ state: copiedField.id });
     copyFields.create({ name: '复核人', valueType: 'text' });
     expect(fields.list()).toHaveLength(1);
     const write = { kind: 'create', positionKey: 'a0', expectedRevision: 0, cells: {} } as const;
     const row = records.write({ ...write, containerId: nodeId });
     assert.equal(row.kind, 'written');
-    expect(records.read(row.receipt.id)?.values).toEqual({ [field.id]: option });
+    expect(records.read(row.receipt.id)?.values).toEqual({ [copiedField.id]: option });
     workspace.deleteNode(documentId);
     expect(records.readOwnedTagId(documentId)).toBeNull();
     db.prepare('UPDATE workspace_nodes SET deleted_at=NULL WHERE id=?').run(documentId);
@@ -95,15 +97,15 @@ it('文档从第一列到副本、回收、恢复和清空都由 Host 管理标�
     ).toEqual([owned, copied].sort());
     db.prepare('DELETE FROM workspace_nodes WHERE id=?').run(documentId);
     expect(layer.listTags().map(t => t.id)).toEqual([copied]);
-    expect(copyFields.list()[0]).toEqual(field);
-    expect(records.read(row.receipt.id)?.values).toEqual({ [field.id]: option });
+    expect(copyFields.list()[0]).toEqual(copiedField);
+    expect(records.read(row.receipt.id)?.values).toEqual({ [copiedField.id]: option });
     const doc = workspace.createDocument(projectId, '核对单');
     layer.tagObject({ projectId, ref: { kind: 'document', id: doc }, expectedRevision: 0 }, [
       copied,
     ]);
     db.prepare('DELETE FROM workspace_nodes WHERE id=?').run(nodeId);
     expect(layer.readObject(projectId, { kind: 'document', id: doc }).values).toEqual({
-      [field.id]: option,
+      [copiedField.id]: option,
     });
     const linkedDocument = insert('参照册', null);
     const linkedTag = records.readOwnedTagId(linkedDocument);

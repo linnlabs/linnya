@@ -129,7 +129,8 @@ function createPluginLifecycleProvider(params: {
           duplicate: async request => {
             const duplicate = params.enabledHook?.duplicateDocument;
             if (!duplicate) throw new Error(unavailableMessage);
-            const invoke = () => duplicate({
+            const invoke = (readCopiedFieldIds?: (id:string) => Readonly<Record<string,string>>) => duplicate({
+              ...(readCopiedFieldIds ? {readCopiedFieldIds} : {}),
               context,
               sourceDocumentId: request.sourceDocumentId,
               projectId: request.projectId,

@@ -17,7 +17,7 @@ import {
 import {
   createSqliteSemanticLayer,
   findSimilarSemanticNames,
-  semanticNameKey,
+  findWorkspaceDefinition,
   SemanticLayerError,
   type SemanticChangeActor,
   type SemanticCreator,
@@ -46,16 +46,8 @@ function layerOf(db: Database.Database): SqliteSemanticLayer {
   return createSqliteSemanticLayer(db, { read: id => readWorkspaceDocumentIdentity(db, id) });
 }
 
-function keyOf(name: string): string | null {
-  try {
-    return semanticNameKey(name);
-  } catch {
-    return null;
-  }
-}
-
-function resolveId(items: readonly { readonly id: string; readonly name: string }[], ref: string): string | null {
-  return (items.find(item => item.id === ref) ?? items.find(item => semanticNameKey(item.name) === keyOf(ref)))?.id ?? null;
+function resolveId(items: readonly { id: string; name: string; localName?: true }[], ref: string): string | null {
+  return findWorkspaceDefinition(items,ref)?.id ?? null;
 }
 
 /** 文档（文件夹除外）；默认只取不在回收站的。 */
