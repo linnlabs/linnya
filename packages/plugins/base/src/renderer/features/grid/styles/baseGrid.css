@@ -1,0 +1,108 @@
+.base-grid {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  background-color: var(--color-bg-default);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-default);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  user-select: none;
+}
+
+.base-grid__viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  outline: none;
+  background-color: var(--color-bg-default);
+}
+
+.base-grid__viewport:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.base-grid__header {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  align-items: stretch;
+  height: var(--control-height-md);
+  box-sizing: border-box;
+  background-color: var(--color-bg-default);
+  border-bottom: var(--border-width-hairline) solid var(--color-border-light);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  font-weight: var(--font-weight-medium);
+}
+
+.base-grid__body {
+  position: relative;
+  overflow: clip;
+  contain: layout style;
+}
+
+.base-grid__row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: stretch;
+  box-sizing: border-box;
+  border-bottom: var(--border-width-hairline) solid var(--color-border-light);
+  background-color: var(--color-bg-default);
+  contain: layout style;
+}
+
+.base-grid__row:hover {
+  background-color: var(--color-bg-hover);
+}
+
+.base-grid__row--active {
+  background-color: var(--color-bg-selection);
+}
+
+.base-grid__cell,
+.base-grid__header-cell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 var(--space-2-5);
+  box-sizing: border-box;
+  overflow: hidden;
+  border-right: var(--border-width-hairline) solid var(--color-border-light);
+}
+
+.base-grid__cell-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.base-grid__cell--numeric {
+  justify-content: flex-end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.base-grid__cell--pending {
+  color: var(--color-text-muted);
+}
+
+.base-grid__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--color-text-secondary);
+}

@@ -1,24 +1,100 @@
-import { createApp } from 'vue';
+import { createApp, defineComponent, h, shallowRef } from 'vue';
 import '@linnya/renderer-ui/tokens.css';
-import BaseTable from '../features/baseDocument/BaseTable.vue';
-import '../features/baseDocument/baseTable.css';
+import {
+  BASE_GRID_DEFAULT_COLUMN_WIDTH,
+  BaseGrid,
+  type BaseGridColumn,
+  type BaseGridRowHeight,
+  type BaseGridScrollMetrics,
+  type BaseGridVisibleRowRange,
+  type RowKeyboardStepAction,
+} from '../features/grid';
+import '../features/grid/styles/baseGrid.css';
 import { baseText } from '../features/localization/messages';
 import { createMemoryRowWindowSource } from './memoryRowWindowSource';
+
+interface BaseGridDevHandle {
+  getVisibleRowRange(): BaseGridVisibleRowRange;
+  isVisibleRangeLoaded(): boolean;
+  getScrollMetrics(): BaseGridScrollMetrics;
+  getActiveRowIndex(): number;
+  getRequestCount(): number;
+  scrollToFraction(fraction: number): void;
+  scrollToRow(rowIndex: number): void;
+  stepRow(action: RowKeyboardStepAction): number;
+}
 
 declare global {
   interface Window {
     baseFixture: ReturnType<typeof createMemoryRowWindowSource>;
+    baseGridDev?: BaseGridDevHandle;
   }
 }
 
+function parseRowHeight(raw: string | null): BaseGridRowHeight {
+  const parsed = Number(raw);
+  if (parsed === 56 || parsed === 88) return parsed;
+  return 36;
+}
+
+function parseTheme(raw: string | null): 'light' | 'dark' | 'moon-blue' {
+  if (raw === 'dark' || raw === 'moon-blue') return raw;
+  return 'light';
+}
+
 const params = new URLSearchParams(location.search);
+document.documentElement.dataset.linnyaUiTheme = parseTheme(params.get('theme'));
+
 const fixture = createMemoryRowWindowSource({
   rows: Number(params.get('rows') ?? 100000),
   columns: Number(params.get('columns') ?? 12),
   delayMs: Number(params.get('delayMs') ?? 0),
 });
+const rowHeight = parseRowHeight(params.get('rowHeight'));
+
+const columns: readonly BaseGridColumn[] = fixture.columnIds.map((id, index) => ({
+  id,
+  label: index === 0 ? '标题' : index % 2 === 1 ? `数值 ${index}` : `文本 ${index}`,
+  type: index > 0 && index % 2 === 1 ? 'number' : 'text',
+  width: index === 0 ? 180 : BASE_GRID_DEFAULT_COLUMN_WIDTH,
+}));
+
 // 探针和根组件共享同一个实例，写入、通知和再次读取都观察同一份数据。
 window.baseFixture = fixture;
-createApp(BaseTable, { table: fixture, emptyText: baseText('base.document.empty').fallback }).mount(
-  '#app'
-);
+
+const DevGridApp = defineComponent({
+  name: 'BaseGridDevApp',
+  setup() {
+    const gridRef = shallowRef<BaseGridDevHandle | null>(null);
+    window.baseGridDev = {
+      getVisibleRowRange: () => gridRef.value?.getVisibleRowRange() ?? { first: 0, last: -1 },
+      isVisibleRangeLoaded: () => gridRef.value?.isVisibleRangeLoaded() ?? false,
+      getScrollMetrics: () =>
+        gridRef.value?.getScrollMetrics() ?? {
+          rowCount: 0,
+          rowHeight,
+          viewportHeight: 0,
+          logicalScrollTop: 0,
+          logicalMaxScrollTop: 0,
+          physicalScrollTop: 0,
+          physicalMaxScrollTop: 0,
+          isScaled: false,
+        },
+      getActiveRowIndex: () => gridRef.value?.getActiveRowIndex() ?? 0,
+      getRequestCount: () => gridRef.value?.getRequestCount() ?? 0,
+      scrollToFraction: fraction => gridRef.value?.scrollToFraction(fraction),
+      scrollToRow: rowIndex => gridRef.value?.scrollToRow(rowIndex),
+      stepRow: action => gridRef.value?.stepRow(action) ?? -1,
+    };
+    return () =>
+      h(BaseGrid, {
+        ref: gridRef,
+        table: fixture,
+        columns,
+        rowHeight,
+        emptyText: baseText('base.document.empty').fallback,
+      });
+  },
+});
+
+createApp(DevGridApp).mount('#app');

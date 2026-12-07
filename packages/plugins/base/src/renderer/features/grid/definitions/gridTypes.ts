@@ -1,0 +1,38 @@
+import type { BaseColumnTypeId, BaseRowWindowSource, BaseSort, BaseView } from '@plugin/base/shared';
+
+export type BaseGridRowHeight = BaseView['rowHeight'];
+
+export const BASE_GRID_ROW_HEIGHTS: readonly BaseGridRowHeight[] = [36, 56, 88];
+export const BASE_GRID_HEADER_HEIGHT = 32;
+export const BASE_GRID_DEFAULT_COLUMN_WIDTH = 140;
+
+export interface BaseGridColumn {
+  readonly id: string;
+  readonly label: string;
+  readonly type: BaseColumnTypeId;
+  readonly width: number;
+  readonly readonly?: boolean;
+}
+
+export interface BaseGridTableSource {
+  readonly source: BaseRowWindowSource;
+  readonly containerId: string;
+  readonly columnIds: readonly string[];
+  readonly sorts?: readonly BaseSort[];
+}
+
+export interface BaseGridVisibleRowRange {
+  readonly first: number;
+  readonly last: number;
+}
+
+export interface BaseGridScrollMetrics {
+  readonly rowCount: number;
+  readonly rowHeight: BaseGridRowHeight;
+  readonly viewportHeight: number;
+  readonly logicalScrollTop: number;
+  readonly logicalMaxScrollTop: number;
+  readonly physicalScrollTop: number;
+  readonly physicalMaxScrollTop: number;
+  readonly isScaled: boolean;
+}
