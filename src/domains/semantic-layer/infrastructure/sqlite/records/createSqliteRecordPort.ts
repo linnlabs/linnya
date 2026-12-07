@@ -1,4 +1,3 @@
-import { createRecordActivityRead } from './readWithRecordActivity';
 import { callingConversation, createRecordActivity } from './recordActivity';
 import { recordPendingPurge } from './purgeRecords';
 import { setRecordTrashState } from './recordTrash';
@@ -31,7 +30,6 @@ export function createSqliteRecordPort(
   access: RecordContainerAccess & { tagIds(containerId: string): readonly string[] }
 ): SemanticRecordPort {
   const activity = createRecordActivity(db);
-  const readWithActivity = createRecordActivityRead(db, activity.touch);
   const rows = createSqliteRecordCollection(db, project, access);
   const lookup = db.prepare<
     [string],
@@ -183,13 +181,10 @@ export function createSqliteRecordPort(
     groups: rows.groups,
     count: rows.count,
     locate: rows.locate,
-    readWindow: request => readWithActivity(observe => {
-      const page = rows.readWindow(request);
-      if (page.kind !== 'page') return page;
-      return {...page, rows:page.rows.map(row => ({...row,lastActivityAt:observe(row.id,row.claimedByConversationId,row.lastActivityAt)}))};
-    }),
+    readWindow: rows.readWindow,
     ...createRecordBatchWriter(db, project, actual, apply),
-    read: id => readWithActivity(observe => db.transaction(() => {
+    // 行身份、可见性和值来自同一读快照，浏览不参与活动时间的写事务。
+    read: db.transaction((id: string) => {
       const row = lookup.get(id);
       if (!row || !active(row.containerId)) return null;
       const { deleted_at, ...identity } = row;
@@ -197,23 +192,20 @@ export function createSqliteRecordPort(
         ...identity,
         id,
         inTrash: deleted_at !== null,
-        lastActivityAt: deleted_at === null ? observe(id,identity.claimedByConversationId,identity.lastActivityAt) : identity.lastActivityAt,
         values: layer.readObject(project, { kind: 'record', id }).values,
       };
-    }).deferred()),
-    readCellSource: (id,fieldId) => readWithActivity(observe => db.transaction(() => {
+    }).deferred,
+    readCellSource: db.transaction((id: string, fieldId: string) => {
       const row = lookup.get(id);
       if (!row || !active(row.containerId)) return null;
-      if (row.deleted_at === null) observe(id,row.claimedByConversationId,row.lastActivityAt);
       const source = sourceFor.get(id, fieldId, fieldId);
       return source ? cellSource.parse(JSON.parse(source.source_json)) : null;
-    }).deferred()),
-    readTargets: (id,fieldId) => readWithActivity(observe => db.transaction(() => {
+    }).deferred,
+    readTargets: db.transaction((id: string, fieldId: string) => {
       const row = lookup.get(id);
       if (!row || row.deleted_at !== null || !active(row.containerId)) return [];
-      observe(id,row.claimedByConversationId,row.lastActivityAt);
       return layer.readTargets(project,{kind:'record',id},fieldId);
-    }).deferred()),
+    }).deferred,
     readBacklinks: target =>
       layer
         .readBacklinks(project, target)

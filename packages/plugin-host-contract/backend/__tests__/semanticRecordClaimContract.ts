@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, expect, it, vi } from 'vitest';
-import type { SemanticRecordPort } from '../semanticRecords.ts';
+import type { SemanticRecordPort, SemanticRecordWindowResult } from '../semanticRecords.ts';
 
 export interface RecordClaimFixture {
   port: SemanticRecordPort;
@@ -50,39 +50,68 @@ export function defineRecordClaimContract(name: string, arrange: () => RecordCla
       });
     });
 
-    it('只有领取对话访问活动行才续时，届满六十秒写一次且不推进内容版本', () => {
-      let at = 1_000_000;
-      const clock = vi.spyOn(Date,'now').mockImplementation(() => at);
+    it('领取九十分钟后查看行和重读订阅窗口，仍显示领取时刻', async () => {
+      const claimedAt = 1_000_000;
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(claimedAt);
       try {
-        const {port,containerId,text,withCaller} = arrange();
-        const created = port.write({kind:'create',containerId,expectedRevision:0,positionKey:'a0',cells:{}});
-        assert.equal(created.kind,'written');
-        const {id} = created.receipt;
-        const query = {containerId,sort:{kind:'manual'}} as const;
-        const window = () => port.readWindow({query,limit:1,fieldIds:[]});
-        withCaller('owner','accept',() => port.write({kind:'claim',id,expectedRevision:1}));
-        const first = at;
-        at += 59_999;
-        expect(withCaller('owner','read',() => port.read(id)?.lastActivityAt)).toBe(first);
-        at++;
-        withCaller('peer','edit',() => {
-          expect(window()).toMatchObject({rows:[{lastActivityAt:first}]});
-          expect(port.write({kind:'set',id,expectedRevision:2,cells:{[text]:{value:'另一对话的补充'}}})).toMatchObject({receipt:{revision:3}});
+        const { port, containerId, text, withCaller } = arrange();
+        const created = port.write({ kind: 'create', containerId, expectedRevision: 0, positionKey: 'a0',
+          cells: { [text]: { value: '待复核' } } });
+        assert.equal(created.kind, 'written');
+        const { id } = created.receipt;
+        const query = { containerId, sort: { kind: 'manual' } } as const;
+        const window = () => port.readWindow({ query, limit: 1, fieldIds: [text] });
+        const expected = { id, claimedByConversationId: 'owner', lastActivityAt: claimedAt, revision: 2 };
+        const refreshes: SemanticRecordWindowResult[] = [];
+        const stop = port.subscribe(containerId, () => {
+          refreshes.push(withCaller('owner', 'refresh', window));
         });
-        withCaller('owner','browse',() => {
-          port.count(query);
-          port.locate(query,0);
-        });
+        try {
+          const claim = withCaller('owner', 'accept', () => port.write({ kind: 'claim', id, expectedRevision: 1 }));
+          expect(claim).toEqual({ kind: 'written', receipt: { id, revision: 2 } });
+          clock.mockReturnValue(claimedAt + 90 * 60_000);
+          withCaller('owner', 'inspect', () => {
+            expect(window()).toMatchObject({ rows: [expected] });
+            expect(port.read(id)).toMatchObject(expected);
+            expect(port.count(query).total).toBe(1);
+            expect(port.locate(query, 0)).toMatchObject({ kind: 'located', cursor: { key: id } });
+            expect(port.find(query, { fieldIds: [text], text: '复核', fromIndex: 0, limit: 1 }).indices).toEqual([0]);
+            expect(port.groups(query, text).groups).toEqual([{ key: '待复核', count: 1 }]);
+            expect(port.readCellSource(id, text)).toEqual({ kind: 'user' });
+          });
+          // 领取通知在时钟推进后交付。订阅者重读也不能产生第二次通知。
+          await Promise.resolve();
+          await Promise.resolve();
+          expect(refreshes).toMatchObject([{ kind: 'page', rows: [expected] }]);
+          expect(port.read(id)).toMatchObject(expected);
+        } finally { stop(); }
+      } finally { clock.mockRestore(); }
+    });
+
+    it('领取者写入或再次领取时按六十秒节流，其他对话写入保留活动时间', () => {
+      const first = 1_000_000;
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(first);
+      try {
+        const { port, containerId, text, withCaller } = arrange();
+        const created = port.write({ kind: 'create', containerId, expectedRevision: 0, positionKey: 'a0', cells: {} });
+        assert.equal(created.kind, 'written');
+        const { id } = created.receipt;
+        const claim = (expectedRevision: number) => withCaller('owner', 'accept', () =>
+          port.write({ kind: 'claim', id, expectedRevision }));
+        const edit = (who: 'owner' | 'peer', expectedRevision: number, value: string) => withCaller(who, 'edit', () =>
+          port.write({ kind: 'set', id, expectedRevision, cells: { [text]: { value } } }));
+        expect(claim(1)).toMatchObject({ receipt: { revision: 2 } });
+        clock.mockReturnValue(first + 59_999);
+        expect(edit('owner', 2, '初检')).toMatchObject({ receipt: { revision: 3 } });
         expect(port.read(id)?.lastActivityAt).toBe(first);
-        expect(withCaller('owner','read',window)).toMatchObject({rows:[{lastActivityAt:at,revision:3}]});
-        at += 60_000;
-        withCaller('owner','edit',() => port.write({kind:'set',id,expectedRevision:3,cells:{[text]:{value:'另一对话的补充'}}}));
-        expect(port.read(id)).toMatchObject({lastActivityAt:at,revision:3});
-        at += 60_000;
-        withCaller('owner','inspect',() => port.readCellSource(id,text));
-        expect(port.read(id)?.lastActivityAt).toBe(at);
-        at += 60_000;
-        expect(withCaller('owner','reopen',() => port.read(id))).toMatchObject({lastActivityAt:at,revision:3});
+        clock.mockReturnValue(first + 60_000);
+        expect(edit('peer', 3, '复检')).toMatchObject({ receipt: { revision: 4 } });
+        expect(port.read(id)?.lastActivityAt).toBe(first);
+        expect(edit('owner', 4, '复检')).toMatchObject({ receipt: { revision: 4 } });
+        expect(port.read(id)).toMatchObject({ lastActivityAt: first + 60_000, revision: 4 });
+        clock.mockReturnValue(first + 120_000);
+        expect(claim(4)).toMatchObject({ receipt: { revision: 4 } });
+        expect(port.read(id)).toMatchObject({ lastActivityAt: first + 120_000, revision: 4 });
       } finally { clock.mockRestore(); }
     });
   });
