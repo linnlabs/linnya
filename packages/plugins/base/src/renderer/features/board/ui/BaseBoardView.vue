@@ -38,7 +38,7 @@ import {
   formatBoardMessage,
   type BoardMessageKey,
 } from '../definitions/boardMessages';
-import type { BaseBoardExposedHandle } from '../definitions/boardTypes';
+import type { BaseBoardExposedHandle, BaseBoardLane as BaseBoardLaneModel } from '../definitions/boardTypes';
 import { useBoardDrag } from '../orchestration/useBoardDrag';
 import { useBoardRuntime } from '../orchestration/useBoardRuntime';
 import BaseBoardConfigBar from './BaseBoardConfigBar.vue';
@@ -116,6 +116,16 @@ const activeNoticeText = computed(() => tasks.taskNotice.value?.text ?? runtime.
 function clearActiveNotice(): void {
   tasks.clearNotice();
   runtime.clearNotice();
+}
+
+async function handleCreateCardInLane(lane: BaseBoardLaneModel, title: string): Promise<void> {
+  const created = await runtime.createCardInLane({ lane, title });
+  if (!created) return;
+  await nextTick();
+  const updatedLane = runtime.lanes.value.find(item => item.keyId === lane.keyId);
+  if (updatedLane && updatedLane.count > 0) {
+    laneRefs.get(lane.keyId)?.scrollToCard(updatedLane.count - 1);
+  }
 }
 
 function updateScrollFades(): void {
@@ -480,6 +490,8 @@ onBeforeUnmount(() => {
           :revision="runtime.revision.value"
           :drag="dragController.drag.value"
           :open-menu-row-id="cardMenu?.row.rowId ?? null"
+          :can-add-card="runtime.canAddCard.value"
+          :adding-card="runtime.addingLaneKeyId.value === lane.keyId"
           :get-card="runtime.getLaneCard"
           :translate="translate"
           @sync-viewport="runtime.syncLaneViewport"
@@ -488,6 +500,7 @@ onBeforeUnmount(() => {
           @open-detail="emit('openRowDetail', $event)"
           @open-card-menu="openCardMenu"
           @navigate-card="navigateCard"
+          @create-card="(targetLane, title) => void handleCreateCardInLane(targetLane, title)"
         />
       </div>
     </div>

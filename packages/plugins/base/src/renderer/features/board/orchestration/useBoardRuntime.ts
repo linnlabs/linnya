@@ -1,3 +1,4 @@
+import type { JsonValue } from '@app/schemas';
 import { errorToString } from '@linnya/foundation';
 import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
 import type { BaseRowChange, BaseRowQuery, BaseWindowRow } from '@plugin/base/shared';
@@ -65,7 +66,9 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
     )
   );
   const hasGroupsPort = computed(() => Boolean(options.table.value.source.groups));
+  const canAddCard = computed(() => Boolean(options.table.value.source.operations?.addRow));
   const isManualOrder = computed(() => (options.table.value.sorts?.length ?? 0) === 0);
+  const addingLaneKeyId = shallowRef<string | null>(null);
 
   const requestedColumnIds = computed<readonly string[]>(() => {
     const ids = new Set<string>();
@@ -324,6 +327,69 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
     }
   }
 
+  async function createCardInLane(params: {
+    readonly lane: BaseBoardLane;
+    readonly title?: string;
+  }): Promise<{ readonly rowId: string; readonly version: number } | null> {
+    const col = activeGroupColumn.value;
+    const addRow = options.table.value.source.operations?.addRow;
+    if (!col || !addRow) return null;
+
+    addingLaneKeyId.value = params.lane.keyId;
+    notice.value = null;
+    try {
+      let afterRowId: string | null = null;
+      if (params.lane.count > 0) {
+        const lastIndex = params.lane.count - 1;
+        const cachedLast = laneCaches.get(params.lane.keyId)?.getRow(lastIndex);
+        if (cachedLast) {
+          afterRowId = cachedLast.rowId;
+        } else {
+          try {
+            const page = await options.table.value.source.readWindow({
+              ...buildBaseQuery(),
+              group: { columnId: col.id, key: params.lane.key },
+              columnIds: [col.id],
+              window: { kind: 'range', start: lastIndex, limit: 1 },
+            });
+            afterRowId = page.rows[0]?.rowId ?? null;
+          } catch {
+            afterRowId = null;
+          }
+        }
+      }
+
+      const cells: Record<string, JsonValue> = {
+        [col.id]: params.lane.key,
+      };
+      const trimmedTitle = params.title?.trim() ?? '';
+      if (trimmedTitle && titleColumn.value && titleColumn.value.id !== col.id) {
+        cells[titleColumn.value.id] = trimmedTitle;
+      }
+
+      const receipt = await addRow({
+        containerId: options.table.value.containerId,
+        afterRowId,
+        cells,
+      });
+      if (!receipt.ok) {
+        notice.value = formatBoardMessage(options.translate.value, 'base.board.addCardFailed', {
+          reason: receipt.message,
+        });
+        return null;
+      }
+      await reloadBoard();
+      return receipt.result;
+    } catch (error) {
+      notice.value = formatBoardMessage(options.translate.value, 'base.board.addCardFailed', {
+        reason: errorToString(error),
+      });
+      return null;
+    } finally {
+      addingLaneKeyId.value = null;
+    }
+  }
+
   function clearNotice(): void {
     notice.value = null;
   }
@@ -382,6 +448,8 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
     cardColumns,
     lanes,
     hasGroupsPort,
+    canAddCard,
+    addingLaneKeyId,
     isManualOrder,
     loading,
     revision,
@@ -394,6 +462,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
     isAllVisibleLanesLoaded,
     moveCardToLane,
     reorderCardInLane,
+    createCardInLane,
     reloadBoard,
   };
 }

@@ -294,3 +294,34 @@
 .base-board__field-toggle:hover {
   background-color: var(--color-bg-hover);
 }
+
+.base-board__lane-footer {
+  flex: 0 0 auto;
+  padding: var(--space-1) var(--space-0-5) 0;
+}
+
+.base-board__lane-add-btn {
+  width: 100%;
+  justify-content: flex-start;
+  color: var(--color-text-secondary);
+}
+
+.base-board__lane-add-btn:hover:not(:disabled) {
+  color: var(--color-text-primary);
+}
+
+.base-board__lane-composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-1-5);
+  border: var(--border-width-hairline) solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-default);
+}
+
+.base-board__lane-composer-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}

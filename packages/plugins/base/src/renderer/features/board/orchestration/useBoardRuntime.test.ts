@@ -209,9 +209,9 @@ describe('useBoardRuntime', () => {
 
     for (let i = 0; i < 6; i += 1) await Promise.resolve();
     expect(runtime.lanes.value.map(l => [l.key, l.count])).toEqual([
-      [null, 1],
       ['st_todo', 2],
       ['st_doing', 0],
+      [null, 1],
     ]);
 
     const emptyKeyId = serializeGroupKey(null);
@@ -242,8 +242,8 @@ describe('useBoardRuntime', () => {
     });
     expect(conflictOk).toBe(false);
     expect(runtime.notice.value).toContain('行版本已变为 9');
-    expect(runtime.lanes.value[0].count).toBe(1);
-    expect(runtime.lanes.value[2].count).toBe(0);
+    expect(runtime.lanes.value[2].count).toBe(1);
+    expect(runtime.lanes.value[1].count).toBe(0);
 
     // 2. 手动排序下同列拖动：调用 moveRows 把 r2 挪到 r1 前面（afterRowId=null）。
     const row2 = runtime.getLaneCard(todoKeyId, 1)!;
@@ -370,7 +370,7 @@ describe('useBoardRuntime', () => {
     ]);
     expect(runtime.notice.value).toContain('位置键没有间隙');
     expect(fixture.getRowOrder()).toEqual(['r0', 'r1', 'r2', 'r3']);
-    expect(runtime.lanes.value.map(l => l.count)).toEqual([0, 2, 2]);
+    expect(runtime.lanes.value.map(l => l.count)).toEqual([2, 2, 0]);
 
     // 2. 成功场景：r0 拖到 st_doing 的 r2 之后，一次 moveBoardCard 同时改值并落到 r2 与 r3 之间。
     for (let i = 0; i < 6; i += 1) await Promise.resolve();
@@ -394,7 +394,7 @@ describe('useBoardRuntime', () => {
       afterRowId: 'r2',
     });
     expect(fixture.getRowOrder()).toEqual(['r1', 'r2', 'r0', 'r3']);
-    expect(runtime.lanes.value.map(l => l.count)).toEqual([0, 1, 3]);
+    expect(runtime.lanes.value.map(l => l.count)).toEqual([1, 3, 0]);
 
     // 3. 视图存在排序时：跨列改值不要求落位，只调 writeCell。
     tableRef.value = { ...tableRef.value, sorts: [{ columnId: 'c1', direction: 'asc' }] };

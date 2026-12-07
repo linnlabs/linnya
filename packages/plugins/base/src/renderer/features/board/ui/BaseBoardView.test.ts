@@ -66,7 +66,7 @@ function createLargeBoardSource(totalPerLane: number) {
 }
 
 describe('BaseBoardView', () => {
-  it('renders BOARD_CLASSES lanes with unset first, virtualizes large lanes, supports arrow/Enter keyboard nav and card move menu', async () => {
+  it('renders BOARD_CLASSES lanes with unset last, virtualizes large lanes, supports arrow/Enter keyboard nav and card move menu', async () => {
     const { source, moved } = createLargeBoardSource(2000);
     const columns: readonly BaseGridColumn[] = [
       { id: 'c0', label: '任务标题', type: 'text', width: 180 },
@@ -117,15 +117,15 @@ describe('BaseBoardView', () => {
         expect(host.querySelector('[data-board-card-row-id="unset_0"]')).not.toBeNull();
       });
 
-      // 空值列排最前且带 laneUnset 类；2000 行的“待办”列只虚拟挂载少量卡片。
+      // 声明选项列排在前面，空值列排在最后且带 laneUnset 类；2000 行的“待办”列只虚拟挂载少量卡片。
       const laneEls = Array.from(host.querySelectorAll<HTMLElement>(`.${BOARD_CLASSES.lane}`));
-      expect(laneEls[0].classList.contains(BOARD_CLASSES.laneUnset)).toBe(true);
-      expect(laneEls[1].querySelector('[data-board-lane-count]')?.textContent?.trim()).toBe('2000');
-      const todoMountedCards = laneEls[1].querySelectorAll(`.${BOARD_CLASSES.card}`);
+      expect(laneEls[laneEls.length - 1].classList.contains(BOARD_CLASSES.laneUnset)).toBe(true);
+      expect(laneEls[0].querySelector('[data-board-lane-count]')?.textContent?.trim()).toBe('2000');
+      const todoMountedCards = laneEls[0].querySelectorAll(`.${BOARD_CLASSES.card}`);
       expect(todoMountedCards.length).toBeGreaterThan(0);
       expect(todoMountedCards.length).toBeLessThan(30);
 
-      // 键盘方向键导航：下移到同列第 2 张、右移到“待办”列、回车打开详情。
+      // 键盘方向键导航：下移到同列第 2 张、左移到“进行中”列、回车打开详情。
       const firstCard = host.querySelector<HTMLElement>('[data-board-card-row-id="unset_0"]')!;
       firstCard.focus();
       firstCard.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
@@ -133,18 +133,18 @@ describe('BaseBoardView', () => {
       expect((document.activeElement as HTMLElement | null)?.dataset.boardCardRowId).toBe('unset_1');
 
       document.activeElement?.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })
+        new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })
       );
       await nextTick();
       expect((document.activeElement as HTMLElement | null)?.dataset.boardCardRowId).toBe(
-        'st_todo_1'
+        'st_doing_1'
       );
 
       document.activeElement?.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
       );
       await nextTick();
-      expect(openedDetails).toEqual(['st_todo_1']);
+      expect(openedDetails).toEqual(['st_doing_1']);
 
       // 卡片菜单“移到「进行中」”触发单格写入。
       host.querySelector<HTMLButtonElement>('[data-board-card-menu="unset_0"]')?.click();
@@ -582,6 +582,159 @@ describe('BaseBoardView', () => {
     } finally {
       app.unmount();
       host.remove();
+    }
+  });
+
+  it('supports creating a new card at the bottom of any lane carrying that lane value', async () => {
+    const rows: Array<{ rowId: string; version: number; cells: Record<string, string | null> }> = [
+      { rowId: 'r_doing_0', version: 1, cells: { c0: '已有进行中卡片', c2: 'st_doing' } },
+    ];
+    const addRowSpy = vi.fn(
+      async (req: {
+        readonly containerId: string;
+        readonly afterRowId: string | null;
+        readonly cells?: Readonly<Record<string, unknown>>;
+      }) => {
+        const nextId = `r_new_${rows.length + 1}`;
+        rows.push({
+          rowId: nextId,
+          version: 1,
+          cells: {
+            c0: (req.cells?.c0 as string | null) ?? '',
+            c2: (req.cells?.c2 as string | null) ?? null,
+          },
+        });
+        return { ok: true as const, result: { rowId: nextId, version: 1 } };
+      }
+    );
+
+    const source: BaseRowWindowSource = {
+      operations: {
+        addRow: addRowSpy,
+        deleteRow: async () => ({ ok: false, code: 'unsupported', message: 'unsupported' }),
+        moveRow: async () => ({ ok: false, code: 'unsupported', message: 'unsupported' }),
+        saveViewColumns: async () => ({ ok: true, result: { viewId: 'v', revision: 1 } }),
+        writeCells: async () => ({ ok: true, result: [] }),
+      },
+      async groups() {
+        const counts = new Map<string | null, number>();
+        for (const r of rows) {
+          const k = r.cells.c2 ?? null;
+          counts.set(k, (counts.get(k) ?? 0) + 1);
+        }
+        return {
+          groups: Array.from(counts.entries()).map(([key, count]) => ({ key, count })),
+          version: { dataRevision: rows.length, definitionRevision: 1, orderRevision: 1 },
+        };
+      },
+      async readWindow(req) {
+        const key = req.group?.key ?? null;
+        const matched = rows.filter(r => (r.cells.c2 ?? null) === key);
+        const start = req.window.kind === 'range' ? req.window.start : 0;
+        return { start, rows: matched.slice(start, start + req.window.limit), nextCursor: null };
+      },
+      async count() {
+        return rows.length;
+      },
+      async locate() {
+        return 0;
+      },
+      subscribe() {
+        return () => {};
+      },
+      async writeCell() {
+        return { ok: true, result: { rowId: 'r_doing_0', columnId: 'c2', version: 2 } };
+      },
+    };
+
+    const columns: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '任务标题', type: 'text', width: 180 },
+      {
+        id: 'c2',
+        label: '状态',
+        type: 'status',
+        width: 120,
+        options: [
+          { id: 'st_todo', name: '待办', category: 'todo', color: 'gray' },
+          { id: 'st_doing', name: '进行中', category: 'doing', color: 'blue' },
+        ],
+      },
+    ];
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseBoardView, {
+          table: {
+            source,
+            containerId: 'tbl_board_add',
+            columnIds: columns.map(c => c.id),
+            sorts: [],
+          },
+          columns,
+          groupColumnId: 'c2',
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_key, fallback) => fallback,
+    });
+
+    try {
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600);
+      app.mount(host);
+      await nextTick();
+      await vi.waitFor(() => {
+        expect(host.querySelectorAll('[data-board-lane-add="true"]')).toHaveLength(3);
+      });
+
+      // 1. 在“进行中”列底部点“新建”，输入标题并回车创建 -> 带入 c2: 'st_doing' 且 afterRowId 为该列尾卡。
+      host
+        .querySelector<HTMLButtonElement>('[data-board-lane-add-key="s:st_doing"]')
+        ?.click();
+      await nextTick();
+      const input = host.querySelector<HTMLInputElement>(
+        '[data-board-lane-composer-key="s:st_doing"] input'
+      )!;
+      expect(input).not.toBeNull();
+      input.value = '补齐看板新建卡';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await vi.waitFor(() => {
+        expect(addRowSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(addRowSpy).toHaveBeenLastCalledWith({
+        containerId: 'tbl_board_add',
+        afterRowId: 'r_doing_0',
+        cells: { c0: '补齐看板新建卡', c2: 'st_doing' },
+      });
+      await vi.waitFor(() => {
+        const doingLane = host.querySelector<HTMLElement>('[data-board-lane-key="s:st_doing"]')!;
+        expect(doingLane.querySelector('[data-board-lane-count]')?.textContent?.trim()).toBe('2');
+        expect(doingLane.textContent).toContain('补齐看板新建卡');
+      });
+
+      // 2. 在末尾“未设置”列点“新建”并创建 -> 带入 c2: null。
+      host.querySelector<HTMLButtonElement>('[data-board-lane-add-key="null"]')?.click();
+      await nextTick();
+      const unsetInput = host.querySelector<HTMLInputElement>(
+        '[data-board-lane-composer-key="null"] input'
+      )!;
+      unsetInput.value = '未归类事项';
+      unsetInput.dispatchEvent(new Event('input', { bubbles: true }));
+      host.querySelector<HTMLButtonElement>('[data-board-lane-composer-submit="true"]')?.click();
+      await vi.waitFor(() => {
+        expect(addRowSpy).toHaveBeenCalledTimes(2);
+      });
+      expect(addRowSpy).toHaveBeenLastCalledWith({
+        containerId: 'tbl_board_add',
+        afterRowId: null,
+        cells: { c0: '未归类事项', c2: null },
+      });
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
     }
   });
 });
