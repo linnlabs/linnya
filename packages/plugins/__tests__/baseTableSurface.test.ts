@@ -70,7 +70,7 @@ it('reattaches two document pages to one externally started batch and controls t
   );
   const { generationChanged } = await import('../base/src/shared/features/generation/messages');
   const listeners = new Set<(message: unknown) => void>();
-  const memory = createMemoryRowWindowSource({ rows: 2, columns: 1, delayMs: 0 });
+  const memory = createMemoryRowWindowSource({ rows: 2, columns: 2, delayMs: 0 });
   const { containerId } = memory;
   const batchId = 'external-batch';
   let snapshots: readonly BaseRecoverableGenerationBatch[] = [];
@@ -80,7 +80,7 @@ it('reattaches two document pages to one externally started batch and controls t
   };
   const running: BaseRecoverableGenerationBatch = {
     batchId,
-    columnId: 'c0',
+    columnId: 'c1',
     kind: 'text',
     scope: { kind: 'empty' },
     progress: {
@@ -111,13 +111,35 @@ it('reattaches two document pages to one externally started batch and controls t
     return { status: 'started', batchId } as const;
   });
   const listRecoverable = vi.fn(async () => snapshots);
-  const generation = { ...generationOperations, stop, retry, listRecoverable };
+  const generation = {
+    ...generationOperations,
+    stop,
+    retry,
+    listRecoverable,
+    async progress() {
+      return (
+        snapshots[0]?.progress ?? {
+          state: 'finished' as const,
+          inFlightCount: 0,
+          items: running.progress.items.map(({ id }) => ({ id, state: 'completed' as const })),
+        }
+      );
+    },
+    async stale() {
+      return { rows: [], nextOffset: null };
+    },
+  };
   const table = { ...memory, source: { ...memory.source, generation } };
   vi.spyOn(push, 'onRendererPluginPush').mockImplementation((_plugin, channel, listener) => {
     expect(channel).toBe(generationChanged);
     listeners.add(listener);
     return () => listeners.delete(listener);
   });
+  // jsdom 没有布局，给可横滚的生成列一个实际可见的窗口。
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(600);
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(600);
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(300);
   const pages = new Map<HTMLElement, ReturnType<typeof createApp>>();
   const mount = () => {
     const root = document.createElement('main');
@@ -126,7 +148,19 @@ it('reattaches two document pages to one externally started batch and controls t
         h(BaseTable, {
           table,
           emptyText: '',
-          columns: [{ id: 'c0', type: 'text', label: '摘要', width: 160 }],
+          columns: [
+            { id: 'c0', type: 'text', label: '题目', width: 160 },
+            {
+              id: 'c1',
+              type: 'text',
+              label: '摘要',
+              width: 160,
+              generation: {
+                revision: 1,
+                settings: { kind: 'text', template: '{{1}}', inputColumnIds: ['c0'] },
+              },
+            },
+          ],
         }),
     }).use(createPinia());
     app.mount(root);
@@ -147,7 +181,10 @@ it('reattaches two document pages to one externally started batch and controls t
     await vi.waitFor(() =>
       expect(reopened.querySelectorAll('[data-generation-bar-stop]')).toHaveLength(1)
     );
-    reopened.querySelector<HTMLButtonElement>('[data-generation-bar-stop]')?.click();
+    await vi.waitFor(() =>
+      expect(reopened.querySelectorAll('[data-generation-header-stop="c1"]')).toHaveLength(1)
+    );
+    reopened.querySelector<HTMLButtonElement>('[data-generation-header-stop="c1"]')?.click();
     await vi.waitFor(() =>
       expect(second.querySelectorAll('[data-generation-bar-retry]')).toHaveLength(1)
     );

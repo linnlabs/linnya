@@ -61,8 +61,3 @@
   flex-direction: column;
   align-items: stretch;
 }
-
-/* 另一页已接管原批次时只显示后端快照，其他网格通知仍可见。 */
-.base-document__superseded-generation > [data-generation-bar] {
-  display: none;
-}
