@@ -22,7 +22,14 @@ const defaultNameText = baseText('base.document.untitled');
 export const rendererPlugin: RendererPluginContribution = {
   meta: basePluginMeta,
   projectOverviewPage: managementContribution,
-  stylesheets: [managementStyles, baseTableStyles, baseGridStyles, detailStyles, boardStyles, galleryStyles],
+  stylesheets: [
+    managementStyles,
+    baseTableStyles,
+    baseGridStyles,
+    detailStyles,
+    boardStyles,
+    galleryStyles,
+  ],
   activate() {
     registerMessageCatalogs(baseMessages);
   },
