@@ -488,22 +488,23 @@ useEscapeLayer({
 </script>
 
 <template>
-  <aside
-    v-if="rowId"
-    ref="panelRef"
-    :class="[
-      DETAIL_PANE_CLASSES.root,
-      'base-record-detail',
-      { 'base-record-detail--expanded': isExpanded },
-    ]"
-    :role="isExpanded ? 'dialog' : 'complementary'"
-    :aria-modal="isExpanded ? 'true' : undefined"
-    tabindex="-1"
-    :aria-label="tDetail('base.detail.aria')"
-    data-record-detail-panel="true"
-    :data-record-detail-expanded="isExpanded ? 'true' : 'false'"
-    :data-record-detail-row-id="rowId"
-  >
+  <Teleport to="body" :disabled="!isExpanded">
+    <aside
+      v-if="rowId"
+      ref="panelRef"
+      :class="[
+        DETAIL_PANE_CLASSES.root,
+        'base-record-detail',
+        { 'base-record-detail--expanded': isExpanded },
+      ]"
+      :role="isExpanded ? 'dialog' : 'complementary'"
+      :aria-modal="isExpanded ? 'true' : undefined"
+      tabindex="-1"
+      :aria-label="tDetail('base.detail.aria')"
+      data-record-detail-panel="true"
+      :data-record-detail-expanded="isExpanded ? 'true' : 'false'"
+      :data-record-detail-row-id="rowId"
+    >
     <div :class="[DETAIL_PANE_CLASSES.head, 'base-record-detail__head']">
       <div
         v-if="
@@ -750,5 +751,6 @@ useEscapeLayer({
       @confirm-reclaim="() => void tasks.confirmReclaim()"
       @cancel="tasks.cancelPendingDialog"
     />
-  </aside>
+    </aside>
+  </Teleport>
 </template>

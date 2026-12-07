@@ -82,7 +82,8 @@ const OPTION_COLOR_TOKENS: Readonly<Record<GridOptionColor, OptionColorTokenPair
     dot: 'var(--block-text-brown, var(--color-warning))',
   },
   orange: {
-    bg: 'var(--block-bg-orange, var(--color-warning-bg))',
+    // 宿主深色主题中 --block-bg-brown 与 --block-bg-orange 同值，混入橙色前景 token 保持 15 色背景两两可区分。
+    bg: 'color-mix(in srgb, var(--block-bg-orange, var(--color-warning-bg)) 78%, var(--block-text-orange, var(--color-warning)))',
     text: 'var(--block-text-orange, var(--color-warning-text))',
     dot: 'var(--block-text-orange, var(--color-warning))',
   },

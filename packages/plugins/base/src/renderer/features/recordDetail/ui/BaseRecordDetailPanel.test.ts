@@ -441,13 +441,14 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       expect(host.querySelector('[data-detail-field-id="c3"]')?.getAttribute('data-detail-field-wide')).toBe('true');
       expect(host.querySelector('[data-detail-field-id="c4"]')?.getAttribute('data-detail-field-wide')).toBe('true');
 
-      // 1. 点击顶栏展开按钮 -> 整页形态
+      // 1. 点击顶栏展开按钮 -> 整页形态，并传送至 body 逃逸外层 transform 包含块
       const toggleBtn = host.querySelector<HTMLButtonElement>('[data-detail-toggle-expand="true"]');
       expect(toggleBtn).not.toBeNull();
       toggleBtn!.click();
       await nextTick();
       expect(panel.dataset.recordDetailExpanded).toBe('true');
       expect(panel.classList.contains('base-record-detail--expanded')).toBe(true);
+      expect(panel.parentElement).toBe(document.body);
       expect(toggleBtn!.getAttribute('aria-pressed')).toBe('true');
       expect(expandedEvents).toEqual([true]);
 
@@ -455,17 +456,20 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }));
       await nextTick();
       expect(panel.dataset.recordDetailExpanded).toBe('false');
+      expect(host.contains(panel)).toBe(true);
       expect(expandedEvents).toEqual([true, false]);
 
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
       await nextTick();
       expect(panel.dataset.recordDetailExpanded).toBe('true');
+      expect(panel.parentElement).toBe(document.body);
       expect(expandedEvents).toEqual([true, false, true]);
 
       // 3. 点击收起按钮返回侧栏
       toggleBtn!.click();
       await nextTick();
       expect(panel.dataset.recordDetailExpanded).toBe('false');
+      expect(host.contains(panel)).toBe(true);
     } finally {
       app.unmount();
       host.remove();
