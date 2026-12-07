@@ -125,6 +125,22 @@ const columnRegistrations = computed<ReadonlyMap<string, GridCellEditorRegistrat
   return map;
 });
 
+const columnIndexById = computed<ReadonlyMap<string, number>>(() => {
+  const map = new Map<string, number>();
+  resolvedColumns.value.forEach((column, index) => {
+    map.set(column.id, index);
+  });
+  return map;
+});
+
+const columnById = computed<ReadonlyMap<string, BaseGridColumn>>(() => {
+  const map = new Map<string, BaseGridColumn>();
+  for (const column of resolvedColumns.value) {
+    map.set(column.id, column);
+  }
+  return map;
+});
+
 const allColumnIds = computed<readonly string[]>(() => resolvedColumns.value.map(col => col.id));
 
 const columnSplit = computed(() =>
@@ -518,39 +534,76 @@ function onViewportWheel(event: WheelEvent): void {
   applyLogicalScrollTop(nextLogical);
 }
 
-async function onCellMouseDown(
-  event: MouseEvent,
-  rowIndex: number,
-  rowId: string | null,
-  columnId: string,
-  columnIndex: number
-): Promise<void> {
-  if (event.button !== 0) return;
+function resolveCellTargetFromEvent(
+  event: Event
+): {
+  readonly rowIndex: number;
+  readonly rowId: string | null;
+  readonly columnId: string;
+  readonly columnIndex: number;
+  readonly column: BaseGridColumn;
+} | null {
+  const target = event.target;
+  if (!(target instanceof Element)) return null;
+  const cellEl = target.closest<HTMLElement>('.base-grid__cell[data-column-id]');
+  if (!cellEl) return null;
 
-  if (editController.session.value && !editController.isEditingCell(rowId, columnId)) {
+  const rowIndexRaw = cellEl.dataset.rowIndex;
+  const columnId = cellEl.dataset.columnId;
+  if (rowIndexRaw === undefined || !columnId) return null;
+  const rowIndex = Number(rowIndexRaw);
+  const columnIndex = columnIndexById.value.get(columnId);
+  const column = columnById.value.get(columnId);
+  if (!Number.isSafeInteger(rowIndex) || columnIndex === undefined || !column) return null;
+
+  return {
+    rowIndex,
+    rowId: cellEl.dataset.rowId ?? resolveRowIdAt(rowIndex),
+    columnId,
+    columnIndex,
+    column,
+  };
+}
+
+/**
+ * 表体统一事件委托：避免快滚时在数百个虚拟单元格上反复创建和销毁事件监听器。
+ */
+async function onBodyMouseDown(event: MouseEvent): Promise<void> {
+  if (event.button !== 0) return;
+  const hit = resolveCellTargetFromEvent(event);
+  if (!hit) return;
+
+  if (editController.session.value && !editController.isEditingCell(hit.rowId, hit.columnId)) {
     const committed = await editController.commitEdit();
     if (!committed) return;
   }
 
-  const target: GridCellAddress = { rowId, columnId, rowIndex, columnIndex };
+  const target: GridCellAddress = {
+    rowId: hit.rowId,
+    columnId: hit.columnId,
+    rowIndex: hit.rowIndex,
+    columnIndex: hit.columnIndex,
+  };
   selectionState.value = event.shiftKey
     ? extendSelectionTo(selectionState.value, target)
     : selectSingleCell(target);
   hadGridFocus = true;
-  if (!editController.isEditingCell(rowId, columnId)) {
+  if (!editController.isEditingCell(hit.rowId, hit.columnId)) {
     void focusActiveCellDom();
   }
 }
 
-function onCellDoubleClick(
-  rowIndex: number,
-  rowId: string | null,
-  column: BaseGridColumn,
-  columnIndex: number
-): void {
-  const target: GridCellAddress = { rowId, columnId: column.id, rowIndex, columnIndex };
+function onBodyDoubleClick(event: MouseEvent): void {
+  const hit = resolveCellTargetFromEvent(event);
+  if (!hit) return;
+  const target: GridCellAddress = {
+    rowId: hit.rowId,
+    columnId: hit.columnId,
+    rowIndex: hit.rowIndex,
+    columnIndex: hit.columnIndex,
+  };
   selectionState.value = selectSingleCell(target);
-  editController.startEdit({ rowIndex, column });
+  editController.startEdit({ rowIndex: hit.rowIndex, column: hit.column });
 }
 
 function startActiveCellEdit(initialText?: string): boolean {
@@ -873,7 +926,7 @@ defineExpose({
             :data-column-id="columnSplit.frozenLeftColumn.id"
             :style="{ width: `${columnSplit.frozenLeftWidth}px` }"
           >
-            <span class="base-grid__cell-text">{{ columnSplit.frozenLeftColumn.label }}</span>
+            {{ columnSplit.frozenLeftColumn.label }}
           </div>
 
           <div
@@ -895,7 +948,7 @@ defineExpose({
                 transform: `translateX(${entry.offsetInTrack}px)`,
               }"
             >
-              <span class="base-grid__cell-text">{{ entry.column.label }}</span>
+              {{ entry.column.label }}
             </div>
           </div>
 
@@ -918,6 +971,8 @@ defineExpose({
           height: `${geometry.physicalTotalHeight}px`,
           width: `${horizontalMetrics.renderedRowWidth}px`,
         }"
+        @mousedown="onBodyMouseDown"
+        @dblclick="onBodyDoubleClick"
       >
         <div
           v-for="item in renderedRows"
@@ -993,23 +1048,6 @@ defineExpose({
                 : undefined
             "
             :style="{ width: `${columnSplit.frozenLeftWidth}px` }"
-            @mousedown="
-              onCellMouseDown(
-                $event,
-                item.slot.index,
-                item.record?.rowId ?? null,
-                columnSplit.frozenLeftColumn.id,
-                0
-              )
-            "
-            @dblclick="
-              onCellDoubleClick(
-                item.slot.index,
-                item.record?.rowId ?? null,
-                columnSplit.frozenLeftColumn,
-                0
-              )
-            "
           >
             <BaseGridCellEditor
               v-if="
@@ -1030,15 +1068,13 @@ defineExpose({
               @cancel="handleEditorCancel"
               @blur-outside="handleEditorBlurOutside"
             />
-            <span v-else class="base-grid__cell-text">
-              {{
-                item.record
-                  ? frozenLeftRegistration.formatDisplay(
-                      item.record.cells[columnSplit.frozenLeftColumn.id]
-                    )
-                  : '…'
-              }}
-            </span>
+            <template v-else>{{
+              item.record
+                ? frozenLeftRegistration.formatDisplay(
+                    item.record.cells[columnSplit.frozenLeftColumn.id]
+                  )
+                : '…'
+            }}</template>
           </div>
 
           <div
@@ -1097,23 +1133,6 @@ defineExpose({
                 width: `${entry.virtual.size}px`,
                 transform: `translateX(${entry.offsetInTrack}px)`,
               }"
-              @mousedown="
-                onCellMouseDown(
-                  $event,
-                  item.slot.index,
-                  item.record?.rowId ?? null,
-                  entry.column.id,
-                  entry.columnIndex
-                )
-              "
-              @dblclick="
-                onCellDoubleClick(
-                  item.slot.index,
-                  item.record?.rowId ?? null,
-                  entry.column,
-                  entry.columnIndex
-                )
-              "
             >
               <BaseGridCellEditor
                 v-if="
@@ -1131,13 +1150,11 @@ defineExpose({
                 @cancel="handleEditorCancel"
                 @blur-outside="handleEditorBlurOutside"
               />
-              <span v-else class="base-grid__cell-text">
-                {{
-                  item.record
-                    ? entry.registration.formatDisplay(item.record.cells[entry.column.id])
-                    : ''
-                }}
-              </span>
+              <template v-else>{{
+                item.record
+                  ? entry.registration.formatDisplay(item.record.cells[entry.column.id])
+                  : ''
+              }}</template>
             </div>
           </div>
 
