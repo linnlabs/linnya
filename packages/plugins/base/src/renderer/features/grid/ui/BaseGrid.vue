@@ -2,6 +2,7 @@
 import { BaseButton, IconButton } from '@linnya/renderer-ui';
 import { AddIcon, DeleteIcon } from '@linnya/renderer-ui/icons';
 import { computed, shallowRef } from 'vue';
+import { defaultGridText } from '../../localization/messages';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import type { BaseGridMutationPort } from '../definitions/gridMutationPort';
 import type {
@@ -35,6 +36,7 @@ const props = withDefaults(
     pasteLimits?: GridPasteLimits;
     emptyText?: string;
     ariaLabel?: string;
+    translate?: (message: string) => string;
   }>(),
   {
     columns: undefined,
@@ -45,8 +47,9 @@ const props = withDefaults(
     clipboardWriter: undefined,
     copyLimits: undefined,
     pasteLimits: undefined,
-    emptyText: '还没有列',
-    ariaLabel: '多维表格',
+    emptyText: undefined,
+    ariaLabel: undefined,
+    translate: defaultGridText,
   }
 );
 
@@ -233,7 +236,7 @@ defineExpose(exposed);
       </BaseButton>
     </div>
     <div v-if="resolvedColumns.length === 0" class="base-grid__empty">
-      <p>{{ emptyText }}</p>
+      <p>{{ emptyText ?? translate('base.document.empty') }}</p>
     </div>
     <div
       v-else
@@ -242,7 +245,7 @@ defineExpose(exposed);
       role="grid"
       aria-multiselectable="true"
       :tabindex="isActiveCellMounted ? -1 : 0"
-      :aria-label="ariaLabel"
+      :aria-label="ariaLabel ?? translate('base.document.label')"
       :aria-rowcount="rowCount + 1"
       :aria-colcount="resolvedColumns.length + 1"
       @scroll="onViewportScroll"
@@ -263,6 +266,7 @@ defineExpose(exposed);
         :can-resize-columns="canResizeColumns"
         :can-reorder-columns="canReorderColumns"
         :can-hide-columns="canHideColumns"
+        :actions-label="translate('base.grid.actions')"
         @resize-start="structureOps.onColumnResizeMouseDown"
         @resize-auto-fit="structureOps.autoFitColumnWidth"
         @reorder-start="structureOps.onColumnHeaderDragStart"
@@ -399,7 +403,11 @@ defineExpose(exposed);
               :draft="editController.session.value.draft"
               :input-mode="frozenLeftRegistration.inputMode"
               :align="frozenLeftRegistration.align"
-              :error-message="editController.session.value.errorMessage"
+              :error-message="
+                editController.session.value.errorMessage
+                  ? translate(editController.session.value.errorMessage)
+                  : null
+              "
               :conflict="editController.session.value.conflict"
               :submitting="editController.session.value.submitting"
               :field-label="columnSplit.frozenLeftColumn.label"
@@ -524,7 +532,11 @@ defineExpose(exposed);
                 :draft="editController.session.value.draft"
                 :input-mode="entry.registration.inputMode"
                 :align="entry.registration.align"
-                :error-message="editController.session.value.errorMessage"
+                :error-message="
+                  editController.session.value.errorMessage
+                    ? translate(editController.session.value.errorMessage)
+                    : null
+                "
                 :conflict="editController.session.value.conflict"
                 :submitting="editController.session.value.submitting"
                 :field-label="entry.column.label"

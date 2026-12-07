@@ -18,6 +18,7 @@ const props = defineProps<{
   canResizeColumns: boolean;
   canReorderColumns: boolean;
   canHideColumns: boolean;
+  actionsLabel: string;
 }>();
 
 const emit = defineEmits<{
@@ -181,7 +182,7 @@ function onHeaderDoubleClick(event: MouseEvent): void {
         class="base-grid__header-cell base-grid__header-cell--frozen-right"
         role="columnheader"
         :aria-colindex="resolvedColumns.length + 1"
-        aria-label="操作"
+        :aria-label="actionsLabel"
         :style="{ width: `${columnSplit.actionColumnWidth}px` }"
       >
         <span aria-hidden="true">+</span>
