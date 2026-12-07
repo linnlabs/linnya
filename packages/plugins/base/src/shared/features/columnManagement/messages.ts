@@ -26,7 +26,8 @@ export const typeTarget = target.extend({ type }) satisfies z.ZodType<BaseColumn
 export const confirmation = z.object({ type, definitionRevision: revision, impactKey: id });
 const version = { expectedLayoutRevision: revision };
 export const createSpec = z.strictObject({
-  tagId: id,
+  tagId: id.optional(),
+  targetTableId: id.optional(),
   viewId: id.nullable().default(null),
   type,
   name,

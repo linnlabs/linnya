@@ -8,8 +8,9 @@ import { projectFields } from './projection';
 const display = z.object({
   id: z.string(),
   name: z.string(),
-  valueType: z.enum([...SEMANTIC_VALUE_TYPES, 'object_refs', 'asset_refs', 'actor', 'schedule']),
+  valueType: z.enum(SEMANTIC_VALUE_TYPES),
   options: z.array(fieldOption),
+  targetTagId: z.string().optional(),
 });
 const row = z.object({ display_json: z.string() });
 /** 文档 Hook 的连接只允许读 SQL。保存插件最后提交的展示信息，副本也能按同一身份读到删除与撤回。 */
