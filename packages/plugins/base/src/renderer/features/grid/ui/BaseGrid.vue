@@ -44,6 +44,7 @@ const props = withDefaults(
     table: BaseGridTableSource;
     columns?: readonly BaseGridColumn[];
     hiddenColumns?: readonly BaseGridColumn[];
+    groupColumnId?: string;
     invalidReferences?: BaseView['invalidReferences'];
     editorRegistry?: GridCellEditorRegistry;
     rowHeight?: BaseGridRowHeight;
@@ -58,6 +59,7 @@ const props = withDefaults(
   {
     columns: undefined,
     hiddenColumns: undefined,
+    groupColumnId: undefined,
     invalidReferences: undefined,
     editorRegistry: () => DEFAULT_GRID_CELL_EDITOR_REGISTRY,
     rowHeight: 36,
@@ -122,7 +124,7 @@ const {
 } = useGridRuntime({
   table: computed(() => props.table),
   columns: computed(() => props.columns),
-  hiddenColumns: computed(() => props.hiddenColumns),
+  hiddenColumns: computed(() => props.hiddenColumns ?? props.table.hiddenColumns),
   editorRegistry: computed(() => props.editorRegistry),
   rowHeight: computed(() => props.rowHeight),
   prefetchEnabled: computed(() => props.prefetchEnabled),

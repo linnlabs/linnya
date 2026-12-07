@@ -46,8 +46,10 @@ export interface BaseGridTableSource {
   readonly source: BaseRowWindowSource;
   readonly containerId: string;
   readonly columnIds: readonly string[];
+  readonly hiddenColumns?: readonly BaseGridColumn[];
   readonly filter?: BaseView['filter'];
   readonly sorts?: readonly BaseSort[];
+  readonly groupColumnId?: string;
   readonly invalidReferences?: BaseView['invalidReferences'];
   readonly searchRelationTargets?: (request: {
     readonly containerId: string;
