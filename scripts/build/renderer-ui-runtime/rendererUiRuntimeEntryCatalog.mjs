@@ -7,6 +7,10 @@ export const rendererUiRuntimeEntries = Object.freeze([
   entry('root', '@linnya/renderer-ui', '.', 'packages/renderer-ui/src/index.ts', 'index.js', [
     'ActionButtons',
     'AlertDialog',
+    'BOARD_BODY_DRAGGING_CLASS',
+    'BOARD_CARD_TRANSITION',
+    'BOARD_CLASSES',
+    'BOARD_LANES_PROPERTY',
     'BaseButton',
     'BaseDropdown',
     'CharacterCount',
@@ -19,6 +23,7 @@ export const rendererUiRuntimeEntries = Object.freeze([
     'CustomTextarea',
     'CustomTextInput',
     'CommandBar',
+    'DETAIL_PANE_CLASSES',
     'DROPDOWN_SURFACE_CLASSES',
     'DataGrid',
     'DraggablePanel',

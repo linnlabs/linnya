@@ -34,5 +34,7 @@
 @import '../features/toolbars/styles/FloatingToolbar.css';
 @import '../features/toolbars/styles/ToolbarButton.css';
 @import '../features/toolbars/styles/ToolbarMenuButton.css';
+@import '../features/board/styles/Board.css';
+@import '../features/detail-pane/styles/DetailPane.css';
 
 /* Host 只加载这个完整入口；插件不重复装载 package CSS。 */

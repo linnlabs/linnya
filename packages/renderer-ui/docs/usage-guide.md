@@ -68,6 +68,7 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 | 字数统计 | `@linnya/renderer-ui` 的 `CharacterCount` | 表单输入限制提示。 |
 | 工具条筛选 | `@linnya/renderer-ui` 的 `FilterMenu`、`FilterConditionChip` | 按一个字段在选项里选一项的筛选按钮，筛选后变成带清除的标签；只能清除的条件用 `FilterConditionChip`。字段与条件的含义归调用方。 |
 | 日期/时间 | `@linnya/renderer-ui` 的 `SimpleDatePicker`、`TimePicker`、`MonthCalendar` | 图标打开的日期面板、可直接输入的时间框、平铺在界面里的月历（选日或只标日期）；日期触发器业务样式通过 `classNames.trigger` 扩展。 |
+| 看板与详情栏外观 | `@linnya/renderer-ui` 的 `BOARD_CLASSES`、`DETAIL_PANE_CLASSES` | 分列看板（纸卡片、拖放落点、浮动卡片）与主从界面右侧详情栏的样式原语；结构、拖放和栏宽由调用方负责。 |
 | 周期编辑 | `@linnya/renderer-ui` 的 `RecurrenceFields` | 重复方式、钟点、间隔、星期、几号与自定义写法的编辑行；受控草稿，转换与校验归调用方。 |
 | 颜色选择 | `@linnya/renderer-ui` 的 `ColorPickerPanel` | 文本/背景色选择；业务 owner 提供色板定义、标题、清除文案与 `labelResolver`。 |
 
