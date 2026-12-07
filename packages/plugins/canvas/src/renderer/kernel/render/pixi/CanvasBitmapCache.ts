@@ -57,10 +57,6 @@ export class CanvasBitmapCache {
     const entry = this.entries.get(id);
     return entry !== undefined && (key === undefined || entry.key === key);
   }
-  covers(id: CanvasCardId, regions: readonly CanvasRectangle[]): boolean {
-    const entry = this.entries.get(id);
-    return entry !== undefined && subtractCanvasRegions(regions, entry.regions).length === 0;
-  }
   missing(
     id: CanvasCardId,
     key: string,

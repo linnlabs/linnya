@@ -34,6 +34,7 @@ export interface CardRasterizer {
     requests: readonly CardRasterRequest[],
     signal?: AbortSignal
   ): Promise<readonly CardRasterResult[]>;
+  shrinkAtlas?(): void;
   dispose(): void;
 }
 export type RasterQueueResult<T> =

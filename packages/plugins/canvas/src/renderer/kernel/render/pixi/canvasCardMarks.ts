@@ -28,20 +28,25 @@ const ink = {
   dark: { stamp: 0xecebe8, stampText: 0x1b1b18, tags: 0x878683 },
 } as const;
 
-function style(weight: 'normal' | '600'): TextStyle {
-  return new TextStyle({
-    fontFamily: CANVAS_DEFAULT_FONT_FAMILY,
-    fontSize: FONT_SIZE,
-    fontWeight: weight,
-    fill: 0xffffff,
-  });
-}
+/** 模块级共享样式：相同文案与分辨率可在 Pixi CanvasTextSystem 内按 styleKey 去重，避免每卡新建 TextStyle 抬高 TexturePool 水位。 */
+const STAMP_TEXT_STYLE = new TextStyle({
+  fontFamily: CANVAS_DEFAULT_FONT_FAMILY,
+  fontSize: FONT_SIZE,
+  fontWeight: '600',
+  fill: 0xffffff,
+});
+const TAG_TEXT_STYLE = new TextStyle({
+  fontFamily: CANVAS_DEFAULT_FONT_FAMILY,
+  fontSize: FONT_SIZE,
+  fontWeight: 'normal',
+  fill: 0xffffff,
+});
 
 export function createCanvasCardMarks(): CanvasCardMarks {
   const container = new Container();
   const stamp = new Graphics();
-  const stampText = new Text({ text: '', style: style('600') });
-  const tagText = new Text({ text: '', style: style('normal') });
+  const stampText = new Text({ text: '', style: STAMP_TEXT_STYLE });
+  const tagText = new Text({ text: '', style: TAG_TEXT_STYLE });
   container.addChild(stamp, stampText, tagText);
   return { container, stamp, stampText, tagText, key: '' };
 }

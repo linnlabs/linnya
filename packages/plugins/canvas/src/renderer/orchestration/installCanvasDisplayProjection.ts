@@ -1,6 +1,6 @@
 import { createTimer } from '@linnya/renderer-ui';
 import { watch } from 'vue';
-import type { CanvasCard } from '@plugin/canvas/shared';
+import type { CanvasCard, CanvasElement } from '@plugin/canvas/shared';
 import type { CanvasKernel, CanvasAppearance } from '../kernel';
 import type { CanvasDocumentSession } from '../features/canvasDocument';
 import type { useCanvasPreferencesStore } from '../features/materialSetting';
@@ -25,10 +25,12 @@ export function installCanvasDisplayProjection(options: {
   readonly ports: CanvasSurfacePorts;
   readonly report: (failure: unknown) => void;
   readonly refreshEditorInk?: () => void;
+  readonly beforeFirstElements?: (elements: readonly CanvasElement[]) => void;
   readonly viewportChanged: (size: CanvasViewportSize) => void;
 }) {
   let scheduled = false,
-    disposed = false;
+    disposed = false,
+    installed = false;
   const stopContent = options.ports.subscribeContent?.(failure => {
     if (failure) {
       options.report(failure);
@@ -56,6 +58,10 @@ export function installCanvasDisplayProjection(options: {
     projection => {
       if (!projection) return;
       const snapshot = projection.snapshot;
+      if (!installed) {
+        installed = true;
+        options.beforeFirstElements?.(snapshot.elements);
+      }
       options.kernel.setElements(snapshot.elements, canvasProjectionMotion(projection));
       options.raster.refresh();
       const cards = snapshot.elements.filter(

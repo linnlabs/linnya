@@ -102,7 +102,11 @@ it('关闭后停放：释放场景、清掉元素上的旧属性并缩到 1×1�
   used.canvas.style.cursor = 'grab';
 
   parkCanvasApplication(used);
-  expect(state.destroyStageChild).toHaveBeenCalledWith({ children: true, texture: false });
+  expect(state.destroyStageChild).toHaveBeenCalledWith({
+    children: true,
+    texture: false,
+    context: true,
+  });
   expect(used.renderer.resize).toHaveBeenLastCalledWith(1, 1, 1);
   expect(used.canvas.getAttributeNames()).toEqual(['width']);
 
