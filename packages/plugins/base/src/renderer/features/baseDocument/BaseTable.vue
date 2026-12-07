@@ -3,6 +3,7 @@ import { computed, shallowRef, onBeforeUnmount, useTemplateRef, watch } from 'vu
 import { BaseBoardView, resolveBoardGroupColumn } from '../board';
 import { BaseGalleryView } from '../gallery';
 import { useRecoveredGeneration } from './recoveredGeneration';
+import { restoreVisibleSlots } from './visibleColumnSlots';
 import { groupedDetail } from './groupedDetail';
 import { cardFieldLayout } from './cardFieldLayout';
 import { BaseRecordDetailPanel } from '../recordDetail';
@@ -45,8 +46,10 @@ const emit = defineEmits<{
   undo: [];
   openModelSettings: [];
 }>();
+const toolbar = useTemplateRef<InstanceType<typeof BaseGridViewToolbar>>('toolbar');
 const structure = useTemplateRef<InstanceType<typeof TableStructureActions>>('structure');
 const grid = useTemplateRef<InstanceType<typeof BaseGrid>>('grid');
+const collapsedKeys = computed(() => props.view?.collapsedGroupKeys ?? []);
 const board = useTemplateRef<InstanceType<typeof BaseBoardView>>('board');
 const gallery = useTemplateRef<InstanceType<typeof BaseGalleryView>>('gallery');
 const isGrid = computed(() => !props.view || props.view.type === 'grid');
@@ -108,12 +111,7 @@ const detailTable = computed(() => {
     ...table,
     source:
       group && handle
-        ? groupedDetail(
-            source,
-            group.columnId,
-            handle.getGroups(),
-            () => handle.getSelectionState().active
-          )
+        ? groupedDetail(source, group, handle.getGroups(), () => handle.getSelectionState().active)
         : source,
   };
 });
@@ -122,6 +120,19 @@ const allColumns = computed(() => [
   ...(props.table?.hiddenColumns ?? []),
 ]);
 const { batches, error: generationError } = useRecoveredGeneration(() => props.table);
+// 分组窗口缓存按组键建立，换粒度时旧的日键不能送入新的周查询。
+const gridKey = computed(() =>
+  JSON.stringify([props.view?.id, props.view?.group?.columnId, props.view?.group?.dateUnit])
+);
+function saveGroup(group: BaseView['group']) {
+  const type = allColumns.value.find(c => c.id === group?.columnId)?.type;
+  emit('settings', {
+    group:
+      group && !group.dateUnit && (type === 'date' || type === 'datetime')
+        ? { ...group, dateUnit: 'day' }
+        : group,
+  });
+}
 // 泳道的缓存以选项 ID 为键。切换分列字段时必须换一份缓存，旧字段的组键不能用于新查询。
 const boardKey = computed(() => {
   const col = resolveBoardGroupColumn(allColumns.value, props.view?.group?.columnId);
@@ -160,6 +171,11 @@ const { find, closeFind } = useViewFind(
   </template>
   <template v-if="tableWindow && (tableWindow.columnIds.length || (view && view.type !== 'grid'))">
     <BaseGridViewToolbar
+      ref="toolbar"
+      :visible-column-ids="tableWindow.columnIds"
+      @update:visible-columns="
+        emit('settings', { visibleColumns: restoreVisibleSlots(view, $event) })
+      "
       :show-group="isGrid"
       :columns="allColumns"
       :container-id="tableWindow.containerId"
@@ -179,7 +195,7 @@ const { find, closeFind } = useViewFind(
         emit('settings', { filter: withSavedRelativeDates(toolbarFilter ?? view?.filter, $event) })
       "
       @update:order="emit('settings', { order: $event })"
-      @update:group="emit('settings', { group: $event })"
+      @update:group="saveGroup"
       @find:open="activeView?.openFind()"
       @find:close="closeFind"
       @find:query="find"
@@ -217,6 +233,12 @@ const { find, closeFind } = useViewFind(
       <BaseGrid
         v-else
         ref="grid"
+        :key="gridKey"
+        :collapsed-group-keys="collapsedKeys"
+        @update:collapsed-group-keys="emit('settings', { collapsedGroupKeys: $event })"
+        @update:group="saveGroup"
+        @update:order="emit('settings', { order: $event })"
+        @filter-by-column="toolbar?.openFilterForColumn($event)"
         :recoverable-generation-batches="batches"
         @add-column="structure?.start()"
         @add-row="structure?.addRow()"

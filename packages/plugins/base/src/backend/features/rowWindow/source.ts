@@ -1,3 +1,5 @@
+import { viewStatistics } from '../recordQuery/statistics';
+import { calendarGroups, calendarCondition, withinDateGroup } from '../recordQuery/dateGroups';
 import { firstDueTime } from '../../../shared/features/rowWindow/filter';
 import { readAt } from './readAt';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
@@ -50,7 +52,9 @@ export function createRecordWindowSource(
   projectTasks = false,
   event?: unknown
 ): BaseRowWindowSource &
-  Required<Pick<BaseRowWindowSource, 'readBacklinks' | 'groups' | 'find' | 'subscribeTable'>> & {
+  Required<
+    Pick<BaseRowWindowSource, 'statistics' | 'readBacklinks' | 'groups' | 'find' | 'subscribeTable'>
+  > & {
     delta(
       input: BaseRowWindowRequest,
       known: readonly Pick<BaseWindowRow, 'rowId' | 'version'>[]
@@ -70,6 +74,20 @@ export function createRecordWindowSource(
     const { columnId, key } = input.group;
     const column = requireColumn(layout, columnId);
     if (!canGroup(column)) throw new Error(`${column.label ?? '此列'}不支持分组。`);
+    if (input.groupDateUnit && key !== null) {
+      if (column.type !== 'date' && column.type !== 'datetime')
+        throw new Error('日期粒度仅用于日期或时刻列。');
+      return {
+        layout,
+        query: {
+          ...query,
+          where: withinDateGroup(
+            query.where,
+            calendarCondition(columnId, column.type, key, input.groupDateUnit)
+          ),
+        },
+      };
+    }
     return { layout, query: { ...query, group: { fieldId: columnId, key } } };
   }
   // 值、行版本和逐格来源须对应同一 SQLite 快照。
@@ -141,6 +159,14 @@ export function createRecordWindowSource(
     };
   }
   return {
+    async statistics(input) {
+      return db
+        .transaction(() => {
+          const { query, layout } = queryFor(input);
+          return viewStatistics(records, query, layout.columns);
+        })
+        .deferred();
+    },
     async groups(input, columnId) {
       if (input.group) throw new Error('只支持一层分组，请从整个视图读取组列表。');
       const { layout, query } = queryFor(input);
@@ -150,6 +176,11 @@ export function createRecordWindowSource(
         { containerId: query.containerId, where: query.where },
         columnId
       );
+      if (input.groupDateUnit && (column.type === 'date' || column.type === 'datetime'))
+        return {
+          ...result,
+          groups: calendarGroups(result.groups, column.type, input.groupDateUnit),
+        };
       if (column.type !== 'select' && column.type !== 'status') return result;
       const options = columnContext(access, column).options;
       const ranks = new Map(options.map((option, index) => [option.id, index]));

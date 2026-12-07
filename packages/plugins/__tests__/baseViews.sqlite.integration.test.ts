@@ -66,7 +66,7 @@ it('persists independent view layouts and reads a bounded, filtered reference wi
     const small = readSmallTable(db, tableId, p.open, 'review');
     expect(small.total).toBe(11);
     expect(small.rows).toEqual(
-      Array.from({ length: 8 }, (_, i) => [`供应商${10 - i}`, String(10 - i)])
+      Array.from({ length: 8 }, (_, i) => [`供应商${10 - i}`, (10 - i).toFixed(2)])
     );
     const hook = p.plugin.documentTypeHooks?.[0];
     if (!hook?.preview || !hook.readVfsContent || !hook.writeDocument)
@@ -156,11 +156,8 @@ it('opens historical view conditions without rewriting their stored intent and u
     };
     expect(view()).toMatchObject({
       filter: valid,
-      group: null,
-      invalidReferences: [
-        { columnId: 'vendor', usage: 'filter' },
-        { columnId: 'due', usage: 'group' },
-      ],
+      group,
+      invalidReferences: [{ columnId: 'vendor', usage: 'filter' }],
     });
     editLayout(db, projectId, tableId, initial.revision, {
       kind: 'update',

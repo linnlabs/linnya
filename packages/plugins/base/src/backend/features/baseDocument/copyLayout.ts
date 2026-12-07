@@ -130,6 +130,12 @@ export function copyBaseLayout(
       ...view,
       ...(view.coverColumnId && { coverColumnId: field(view.coverColumnId) }),
       visibleColumns: view.visibleColumns.map(remap),
+      ...(view.columnSlots && { columnSlots: view.columnSlots.map(remap) }),
+      ...(view.statistics && {
+        statistics: Object.fromEntries(
+          Object.entries(view.statistics).map(([id, metric]) => [field(id), metric])
+        ),
+      }),
       filter: copiedFilter(view.filter, field, target),
       order: { ...view.order, sorts: view.order.sorts.map(remap) },
       group: view.group && remap(view.group),

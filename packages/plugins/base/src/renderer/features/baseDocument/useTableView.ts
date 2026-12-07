@@ -95,6 +95,7 @@ export function useTableView() {
       asOf,
       containerId,
       sorts: view?.order.sorts ?? [],
+      groupDateUnit: view?.group?.dateUnit,
       filter: atQueryTime(view?.filter, asOf),
     };
     const filter = query.filter;
@@ -157,6 +158,7 @@ export function useTableView() {
         };
       },
       layoutTarget: { viewId: view?.id ?? null, expectedLayoutRevision: layout.revision },
+      statistics: input => transport.statistics(viewQuery(input)),
       groups: (input, columnId) => groups(viewQuery(input), columnId),
       find: find && ((input, search) => find(viewQuery(input), search)),
       async count(input) {
@@ -227,6 +229,7 @@ export function useTableView() {
         ...query,
         hiddenColumns,
         columnIds: columns.map(c => c.id),
+        statistics: view?.statistics,
         groupColumnId: view?.group?.columnId,
         invalidReferences: view?.invalidReferences,
       },

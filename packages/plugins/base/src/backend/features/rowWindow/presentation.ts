@@ -42,6 +42,17 @@ export function projectRowValues(
   for (const col of columns) {
     const value = cells[col.columnId];
     const rule = baseColumnTypes[col.type];
+    if (col.type === 'number' && typeof value === 'number' && col.settings) {
+      const { prefix = '', suffix = '', decimalPlaces, useGrouping = false } = col.settings;
+      const precision =
+        decimalPlaces === undefined
+          ? { maximumSignificantDigits: 21 }
+          : { minimumFractionDigits: decimalPlaces, maximumFractionDigits: decimalPlaces };
+      // 仅格式化展示投影，原数值仍用于排序、编辑及 CSV；单位后缀不会缩放数值。
+      const text = new Intl.NumberFormat('en-US', { useGrouping, ...precision }).format(value);
+      presentation[col.columnId] = { text: prefix + text + suffix, sortKey: value };
+      continue;
+    }
     if (value === null || !isStructuredStorage(rule.storage)) continue;
     const ctx = columnContext(access, col);
     const text =

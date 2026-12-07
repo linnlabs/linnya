@@ -93,6 +93,15 @@ export function projectFields(
       ...view,
       ...(view.coverColumnId &&
         active.get(view.coverColumnId)?.type !== 'image' && { coverColumnId: null }),
+      ...(view.statistics && {
+        statistics: Object.fromEntries(
+          Object.entries(view.statistics).filter(
+            ([id, metric]) =>
+              active.has(id) &&
+              (metric === 'filled' || metric === 'unfilled' || active.get(id)?.type === 'number')
+          )
+        ),
+      }),
       visibleColumns: view.visibleColumns.filter(c => active.has(c.columnId)),
       filter,
       order: first ? { hasSort: true, sorts: [first, ...rest] } : { hasSort: false, sorts: [] },

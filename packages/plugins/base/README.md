@@ -119,7 +119,7 @@
 
 工具条的关系与负责人条件从本表的数据源选目标。行高随当前视图保存，可选 36、56、88。日期与时刻列可在筛选根组或一层子组的 `relativeDates` 中使用 `today`、`this_week`、`this_month`、`overdue`、`next_days`、`past_days`。每项带 `fieldId` 与 `period`，后两种另带正整数 `days`，同组中的条件服从同一 `all` 或 `any`。自然日按查询开始时的本地时区计算，周一为周首。日期的滚动范围含今天共 N 天；时刻的滚动范围从当前钟点向前或向后 N 个日历日。过期比较分别取今天和当前时刻。继续读取同一游标沿用首窗时刻。
 
-历史 `match/conditions` 视图在读取时映射到条件树，更新筛选时保存新格式。旧 `eq false` 仍要求显式写入 false；`gte/lte` 展开成含等号的任选子组。仅当子组因字段失效而变空时跳过整个子组；原本为空的新版 `any` 匹配零行。已不能解释的历史比较或日期分桶（例如按月）保留在正文，读取时返回 `invalidReferences`。新建、替换条件时直接报告不可用。
+历史 `match/conditions` 视图在读取时映射到条件树，更新筛选时保存新格式。旧 `eq false` 仍要求显式写入 false；`gte/lte` 展开成含等号的任选子组。仅当子组因字段失效而变空时跳过整个子组；原本为空的新版 `any` 匹配零行。历史条件或分组所用字段被删除或改为不兼容类型时，正文保留原配置，读取时返回 `invalidReferences`。新建、替换条件时直接报告不可用。
 
 `groups(query, columnId)` 返回组键、行数和查询水位。多选行进入每个已选组，未填的组键是 `null`。把返回键作为 `group: {columnId, key}` 用于计数、定位、窗口和查找。`find(query, {columnIds, text, fromIndex, limit})` 在所选文本与网址字段中找子串，返回当前视图或组内从零开始的行号；同一行只算一次。续页从最后一个命中行号加一开始，水位改变后从头查。
 
@@ -309,3 +309,15 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 ### 复制行
 
 `write duplicate TABLE ROW VERSION` 与界面的 `source.operations.duplicateRow({containerId,rowId,expectedVersion})` 在同一写事务中核对源行并将副本插在其后。历史相邻行的位置键没有间隙时，副本追加到表尾。普通值、关联目标和图片资产沿用原值。有生成来源的生成列沿用模型与依据摘要，无需重新生成。新记录有独立的身份、版本和活动历史。任务表沿用指派字段，在第一个待办选项重新开始，领取者为空。源行被回收或版本过期时返回失败，整次复制不写入。
+
+### 分组、列格式和统计
+
+列头可以设置视图排序、分组，或打开预选本列的筛选面板。“显示的列”恢复隐藏列时沿用本视图先前的位置和宽度。分组折叠键保存于 `collapsedGroupKeys`，更换分组字段或日历粒度会清除旧键。
+
+日期和时刻列的 `group.dateUnit` 支持 `day`、`week`、`month`。`read groups` 返回本地自然日、周一开始的 ISO 周或月份，空值组的键为 `null`。读取组内行、查找和定位时使用返回的原始键。跨年周采用 ISO 周年，例如 2024 年 12 月 30 日属于 `2025-W01`。
+
+`source.statistics(query)` 和 `linnya-base read statistics TABLE --view VIEW` 读取筛选后的总行数和全部活动列的 `filled`、`unfilled`。存在存储值就算已填，包括数字零和未勾选的布尔值。数字列另有 `numeric.sum/average/min/max`。无数值时总和为零，另外三项为 `null`。查询在同一读快照内按窗口扫描，调用方按需请求。调用 `operations.saveViewStatistics({containerId,viewId,expectedLayoutRevision,statistics})` 或使用 `structure view-update`，在视图设置 `statistics` 中保存字段 ID 到指标名的映射，替换整个映射，空对象清除选择。
+
+`structure column-format TABLE FIELD REV --file conversation:/format.json` 替换本表列的显示设置。数字支持 `decimalPlaces`（0–20）、`useGrouping`、`prefix`、`suffix`，文字支持 `multiline`。例如给金额设两位小数、千分位及货币前缀后，`presentation` 提供格式化文字，`cells`、排序、统计和 CSV 继续使用存储原值。百分号和“万”按单位文字显示，数值换算由录入者决定。传空对象恢复默认格式。
+
+`operations.setColumnValues({containerId,columnId,rows,value})` 及 `write set-column TABLE FIELD --file conversation:/changes.json` 可给 1–500 行设置相同值。文件包含 `rows`（每项有 `rowId`、`expectedVersion`）和 `value`。多选传完整选项 ID 数组，负责人传执行者值。成功按输入顺序返回行 ID 和新版本。版本冲突会返回 `revision_conflict` 和首个冲突的 `rowId`，整批未写入。绑定为任务状态的字段保留任务动作约束。

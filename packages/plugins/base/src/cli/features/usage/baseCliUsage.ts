@@ -32,9 +32,11 @@ task return TABLE ROW 行version 幂等键 "退回意见"
 read structure TABLE
 read view TABLE VIEW
 read rows TABLE [--view VIEW] [--group-key JSON] [--start 0 | --cursor TOKEN] [--limit 50]
+read statistics TABLE [--view VIEW]
+返回筛选后的 count 和各字段 filled、unfilled；数字列的 numeric 含 sum、average、min、max。view-update 的 statistics 对象按字段 ID 指定一个指标，传空对象清除。
 read groups TABLE [--view VIEW]
 read find TABLE 搜索文字 [--view VIEW] [--field FIELD ...] [--group-key JSON] [--start 0] [--limit 50]
-read view 返回视图配置、失效引用和表 revision。groups 返回当前分组列的 groups 与 version；多选行可以属于多个组。--group-key 传返回的原始 JSON 键，例如 '"open"'、42 或 null。find 默认在可见文本和网址列中查子串，重复 --field 可指定查找列；indices 为当前视图或组内从零起的行号。用最后命中序号加一作为下一页的 --start，少于 limit 个即末页。比较 version，水位变化时从头查。
+read view 返回视图配置、失效引用和表 revision。日期/时刻的 group.dateUnit 可设 day、week、month；组键分别为本地 YYYY-MM-DD、ISO 周 YYYY-Www（周一起算）、YYYY-MM，空值用 null。groups 返回当前分组列的 groups 与 version；多选行可以属于多个组。--group-key 传返回的原始 JSON 键，例如 '"open"'、42 或 null。find 默认在可见文本和网址列中查子串，重复 --field 可指定查找列；indices 为当前视图或组内从零起的行号。用最后命中序号加一作为下一页的 --start，少于 limit 个即末页。比较 version，水位变化时从头查。
 read row TABLE ROW
 read backlinks TABLE [ROW]  省略 ROW 查引用表文档的来源。fieldLabel 为来源列名，source 给出可打开的项目、表和行。
 backlinks 返回引用目标行的来源记录 ID 和 fieldId，省略 ROW 查询表文档。结构化格的原值见 cells，显示文字与排序键见 presentation。
@@ -46,6 +48,8 @@ structure column-roles TABLE 布局revision --file conversation:/roles.json [--t
 roles.json 示例：{"status":"状态字段ID","assignee":"执行者字段ID","due":null}。省略的角色保留，null 解除。删列回执的 removedBindings 列出失效角色。
 read column-preview TABLE FIELD 目标列类型 [--tag 标签ID]
 structure column-add TABLE 布局revision --file conversation:/column.json [--allow-similar]
+structure column-format TABLE FIELD 布局revision --file conversation:/format.json
+完整替换列的显示设置，传 {} 恢复默认。数字可设 decimalPlaces（0–20）、useGrouping、prefix、suffix；文字可设 multiline。数据及 CSV 原值保留。
 structure column-display TABLE FIELD 布局revision symbol_text|tag  设置本表单选或状态列的图形加文字或标签外观，read structure 读取 choiceDisplay。
 structure column-rename TABLE FIELD 布局revision 新名 [--tag 标签ID] [--allow-similar]
 structure column-delete TABLE FIELD 布局revision [--tag 标签ID]
@@ -71,6 +75,8 @@ patch.json 只写修改项，例如 {"name":"待复核","rowHeight":56}。列宽
 read generation-stale TABLE FIELD [--view VIEW] [--offset 0] [--limit 100]
 AI 列配置在 read structure 的 columns[].generation。用 read row 读取结果和 sources；read generation-stale 每页扫描 1–500 行，使用 nextOffset 续查，返回 inputsChanged 和 settingsChanged。命令行可准备输入列，生成结果列只读。开始或重试生成必须由人在表格界面确认，命令行会收到 user_interface_required。
 
+write set-column TABLE FIELD --file conversation:/changes.json
+文件含 rows（1–500 个 {rowId,expectedVersion}）和 value。多选提交完整选项 ID 数组；版本冲突时整批未写，rowId 指明冲突行。任务表状态角色列使用任务命令。
 write add TABLE --file conversation:/cells.json
 write set TABLE ROW 行version FIELD JSON值
 write duplicate TABLE ROW 行version  在源行之后创建副本（相邻位置无间隙时追加表尾），返回新 rowId、version。任务副本回到待办。

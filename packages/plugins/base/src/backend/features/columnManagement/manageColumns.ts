@@ -1,3 +1,5 @@
+import { acceptsColumnFormat } from '../../../shared/features/columnManagement/messages';
+import { isDeepStrictEqual } from 'node:util';
 import { settingsSchema } from '../../../shared/features/generation/messages';
 import { checkSettings } from '../generation/settings';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
@@ -132,6 +134,23 @@ function mutate(
       layout: { ...layout, columns: [...layout.columns, column], views },
       result: { columnId: field.id, changeId: null },
       changed: true,
+    };
+  }
+  if (request.kind === 'format') {
+    const col = readLayout(db, table).columns.find(c => c.columnId === request.columnId);
+    if (!col) throw new ColumnFailure('field_not_available', '字段未绑定到当前表。');
+    const { settings } = request;
+    if (!['number', 'text'].includes(col.type) || !acceptsColumnFormat(col.type, settings))
+      throw new ColumnFailure('invalid_definition', '数字格式用于数字列，单行或多行用于文字列。');
+    return {
+      layout: {
+        ...layout,
+        columns: layout.columns.map(c =>
+          c.columnId === col.columnId ? { ...c, type: col.type, settings } : c
+        ),
+      },
+      result: { columnId: col.columnId, changeId: null },
+      changed: !isDeepStrictEqual(col.settings ?? {}, settings),
     };
   }
   if (request.kind === 'display') {

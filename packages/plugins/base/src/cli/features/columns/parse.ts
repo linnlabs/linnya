@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { BASE_CHOICE_DISPLAYS } from '../../../shared/definitions/columnOperations';
 import { BASE_COLUMN_TYPE_IDS } from '../../../shared/definitions/columnTypes';
 import {
+  columnFormat,
   columnMessage,
   createSpec,
   rolePatch,
@@ -116,6 +117,31 @@ export function parseColumnCommand(command: string, args: string[]): ColumnComma
         message: containerId => ({
           op: 'columnChange',
           request: { kind: 'undo', containerId, expectedLayoutRevision, changeId },
+        }),
+      };
+    }
+    case 'structure column-format': {
+      const { positionals, values } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: fileOption,
+      });
+      const [table, columnId, expectedLayoutRevision] = z
+        .tuple([id, id, revision])
+        .parse(positionals);
+      return {
+        kind: 'column',
+        table,
+        file: ConversationFileLocatorSchema.parse(values.file),
+        message: (containerId, input) => ({
+          op: 'columnChange',
+          request: {
+            kind: 'format',
+            containerId,
+            columnId,
+            expectedLayoutRevision,
+            settings: columnFormat.parse(input),
+          },
         }),
       };
     }

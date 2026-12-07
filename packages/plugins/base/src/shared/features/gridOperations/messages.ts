@@ -8,6 +8,7 @@ const address = z.strictObject({ rowId: id, columnId: id });
 const cell = address.extend({ expectedVersion: version, value: JsonValueSchema });
 const row = container.extend({ rowId: id, expectedVersion: version });
 const batch = container.extend({ rows: z.array(row.omit({ containerId: true })) });
+export const setColumnInput = z.strictObject({ rows: batch.shape.rows, value: JsonValueSchema });
 const paste = container.extend({ cells: z.array(cell) });
 export const gridMessageSchema = z.discriminatedUnion('op', [
   z.strictObject({
@@ -49,6 +50,10 @@ export const gridMessageSchema = z.discriminatedUnion('op', [
     }),
   }),
   z.strictObject({ op: z.literal('appendRow'), request: container }),
+  z.strictObject({
+    op: z.literal('setColumnValues'),
+    request: batch.extend({ columnId: id, value: JsonValueSchema }),
+  }),
   z.strictObject({ op: z.literal('deleteRows'), request: batch }),
   z.strictObject({ op: z.literal('restoreRows'), request: batch }),
   z.strictObject({
@@ -84,9 +89,14 @@ export const rowEditSchema = z.discriminatedUnion('ok', [
   rowFailure,
   z.strictObject({ ok: z.literal(true), result: z.strictObject({ rowId: id, version }) }),
 ]);
-export const rowBatchSchema = z.discriminatedUnion('ok', [
-  rowFailure,
-  z.strictObject({ ok: z.literal(true), result: z.array(z.strictObject({ rowId: id, version })) }),
+const writtenRows = z.strictObject({
+  ok: z.literal(true),
+  result: z.array(z.strictObject({ rowId: id, version })),
+});
+export const rowBatchSchema = z.discriminatedUnion('ok', [rowFailure, writtenRows]);
+export const setColumnResult = z.discriminatedUnion('ok', [
+  failure.extend({ rowId: id.optional() }),
+  writtenRows,
 ]);
 export const savedColumnsSchema = z.discriminatedUnion('ok', [
   failure,

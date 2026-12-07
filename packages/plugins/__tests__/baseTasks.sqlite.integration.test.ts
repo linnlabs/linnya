@@ -1,3 +1,4 @@
+import { setColumnValues } from '../base/src/backend/features/gridOperations/setColumnValues';
 import { createBaseCli } from '../base/src/cli';
 import { actOnTask } from '../base/src/backend/features/tasks/actions';
 import assert from 'node:assert/strict';
@@ -869,4 +870,35 @@ it('duplicates a claimed task into the first todo option without transferring it
     values: { [p.roles.status]: p.todo, [p.roles.instructions]: '校对初稿' },
   });
   expect(p.records.read(id)).toEqual(original);
+});
+
+it('rejects bulk status changes on unclaimed tasks without touching either row', async () => {
+  const p = await tasks();
+  try {
+    const first = p.seed({ [p.roles.status]: p.todo });
+    const second = p.seed({ [p.roles.status]: p.todo });
+    const runtime = p.rowsFor(p.db, p.projectId, true);
+    const request = {
+      containerId: p.table,
+      columnId: p.roles.status,
+      rows: [first, second].map(rowId => ({ rowId, expectedVersion: 1 })),
+      value: p.doing,
+    };
+    for (const actor of [
+      { kind: 'renderer' } as const,
+      { kind: 'cli', conversationId: 'editor' } as const,
+    ]) {
+      expect(await setColumnValues(runtime, request, actor)).toMatchObject({
+        ok: false,
+        code: 'task_action_required',
+      });
+    }
+    for (const id of [first, second])
+      expect(runtime.access.records.read(id)).toMatchObject({
+        revision: 1,
+        values: { [p.roles.status]: p.todo },
+      });
+  } finally {
+    p.close();
+  }
 });

@@ -1,3 +1,4 @@
+import { setColumnValues } from '../features/gridOperations/setColumnValues';
 import { duplicateRow } from '../features/gridOperations/duplicateRow';
 import { gridTaskBindings } from '../features/tasks/gridProjection';
 import { adoptTableImage } from '../features/imageAssets/tableImages';
@@ -149,12 +150,16 @@ function handleRowRequest(
       return editGridRows(db, runtime, msg);
     case 'writeCellChunks':
       return pasteCellChunks(runtime, msg.request.containerId, msg.request.cells, context?.signal);
+    case 'setColumnValues':
+      return setColumnValues(runtime, msg.request, { kind: 'renderer' }, context?.signal);
     case 'writeCells':
       return pasteCells(db, runtime, msg.request.containerId, msg.request.cells);
     case 'delta':
       return source.delta(msg.request, msg.known);
     case 'window':
       return source.readWindow(msg.request);
+    case 'statistics':
+      return source.statistics(msg.request);
     case 'groups':
       return source.groups(msg.request, msg.columnId);
     case 'find':

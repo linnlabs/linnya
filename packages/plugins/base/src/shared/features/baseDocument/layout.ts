@@ -1,11 +1,11 @@
 import { generationDefinition } from '../generation/messages';
-import { fieldOption } from '../columnManagement/messages';
+import { fieldOption, columnFormat, acceptsColumnFormat } from '../columnManagement/messages';
 import { sortSchema } from '../rowWindow/messages';
 import { filterSchema, filterFields } from '../rowWindow/conditions';
 import { z } from 'zod';
 import { BASE_CHOICE_DISPLAYS } from '../../definitions/columnOperations';
 import { BASE_COLUMN_TYPE_IDS } from '../../definitions/columnTypes';
-import type { BaseView } from '../../definitions/view';
+import { BASE_STATISTICS, type BaseView } from '../../definitions/view';
 
 const id = z.string().min(1);
 const name = z.string().trim().min(1);
@@ -26,6 +26,9 @@ const viewSchema = z.strictObject({
   type: z.enum(['grid', 'kanban', 'gallery']),
   coverColumnId: id.nullable().optional(),
   visibleColumns: z.array(visibleColumnSchema),
+  columnSlots: z.array(visibleColumnSchema).optional(),
+  collapsedGroupKeys: z.array(z.string()).optional(),
+  statistics: z.record(id, z.enum(BASE_STATISTICS)).optional(),
   filter: filterSchema,
   order,
   group: z
@@ -54,24 +57,19 @@ const columnSchema = z
     // 旧表用创建时的字段名识别默认标题，保留它才能正确显示旧表及其副本。
     defaultTitleFieldName: name.optional(),
     generation: generationDefinition.optional(),
-    settings: z
-      .strictObject({
-        multiline: z.boolean().optional(),
-        decimalPlaces: z.int().min(0).max(20).optional(),
-      })
-      .optional(),
+    settings: columnFormat.optional(),
   })
   .refine(
-    col =>
-      (col.settings?.multiline === undefined || col.type === 'text') &&
-      (col.settings?.decimalPlaces === undefined || col.type === 'number'),
+    col => !col.settings || acceptsColumnFormat(col.type, col.settings),
     '列设置与显示类型不符'
   );
 export type BaseColumn = z.infer<typeof columnSchema>;
-const editableView = viewSchema.omit({ invalidReferences: true });
+const editableView = viewSchema.omit({ invalidReferences: true, columnSlots: true });
 export const newViewSchema = editableView.partial({ visibleColumns: true });
 export const viewSettingsSchema = editableView
   .pick({
+    collapsedGroupKeys: true,
+    statistics: true,
     filter: true,
     order: true,
     group: true,
@@ -84,7 +82,15 @@ export const viewSettingsSchema = editableView
 export type ViewSettings = Partial<
   Pick<
     BaseView,
-    'filter' | 'order' | 'group' | 'findText' | 'coverColumnId' | 'visibleColumns' | 'rowHeight'
+    | 'collapsedGroupKeys'
+    | 'statistics'
+    | 'filter'
+    | 'order'
+    | 'group'
+    | 'findText'
+    | 'coverColumnId'
+    | 'visibleColumns'
+    | 'rowHeight'
   >
 >;
 const viewPatch = editableView.omit({ id: true }).partial();
