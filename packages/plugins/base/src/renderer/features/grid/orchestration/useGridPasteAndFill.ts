@@ -286,7 +286,21 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
         // 后端原子回滚会在未出错格上填 rolled_back，界面只标真正触发失败的格。
         const directFailures = receipt.cells.filter(item => item.code !== 'rolled_back');
         const failingEntries = directFailures.length > 0 ? directFailures : receipt.cells;
+        const hasRolledBackCells = receipt.cells.some(item => item.code === 'rolled_back');
+        const isWholeBatchRollback = hasRolledBackCells || rowIndexByRowId.size > 1;
+        const isClaimedTaskRejection =
+          receipt.code === 'user_interface_required' ||
+          failingEntries.some(item => item.code === 'user_interface_required');
         const resolvedMessage = resolveGridText(translate, receipt.message);
+        // 多行粘贴触发后端原子回滚时，顶部摘要明确告知整批未写入，避免误以为普通行已落库。
+        const summaryMessage =
+          isWholeBatchRollback && isClaimedTaskRejection
+            ? formatGridMessage(translate, 'base.grid.batch.claimedTaskRejected')
+            : isWholeBatchRollback
+              ? formatGridMessage(translate, 'base.grid.batch.atomicRollbackRejected', {
+                  reason: resolvedMessage,
+                })
+              : resolvedMessage;
         const mappedIssues: GridBatchCellIssue[] = failingEntries.map(item => ({
           rowIndex: rowIndexByRowId.get(item.rowId) ?? input.targetBounds.startRow,
           rowId: item.rowId,
@@ -296,7 +310,7 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
         }));
         state.value = {
           busy: false,
-          summaryMessage: resolvedMessage,
+          summaryMessage,
           issues: mappedIssues,
         };
         revealFirstIssue(mappedIssues);
