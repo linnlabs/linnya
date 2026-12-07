@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { BaseButton } from '@linnya/renderer-ui';
+import { computed } from 'vue';
 import type { GridTranslateFn } from '../definitions/gridMessages';
 import { formatTaskMessage } from '../definitions/taskMessages';
 import type { GridInvalidReferenceNotice } from '../functions/gridColumnMenu';
@@ -17,13 +18,19 @@ export interface GridStatusBannerModel {
   readonly onSecondaryAction?: () => void;
 }
 
-defineProps<{
+const props = defineProps<{
   invalidReferenceNotices: readonly GridInvalidReferenceNotice[];
   statusBanner: GridStatusBannerModel | null;
   generationBatch?: ActiveGenerationBatch | null;
+  generationBatches?: readonly ActiveGenerationBatch[];
   taskNotice?: GridTaskNotice | null;
   translate?: GridTranslateFn;
 }>();
+
+const effectiveGenerationBatches = computed<readonly ActiveGenerationBatch[]>(() => {
+  if (props.generationBatches !== undefined) return props.generationBatches;
+  return props.generationBatch ? [props.generationBatch] : [];
+});
 
 const emit = defineEmits<{
   stopGeneration: [columnId: string];
@@ -38,8 +45,9 @@ const emit = defineEmits<{
 
 <template>
   <BaseGridGenerationBar
-    v-if="generationBatch"
-    :batch="generationBatch"
+    v-for="batch in effectiveGenerationBatches"
+    :key="`${batch.columnId}:${batch.batchId ?? 'notice'}`"
+    :batch="batch"
     :translate="translate"
     @stop="emit('stopGeneration', $event)"
     @retry-failed="emit('retryGenerationFailed', $event)"
