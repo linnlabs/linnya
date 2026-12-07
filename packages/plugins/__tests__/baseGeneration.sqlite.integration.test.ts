@@ -316,7 +316,10 @@ it.for([false, true])(
     ]);
     const resume = { op: 'resume', batchId: run.batchId };
     expect(await s.invoke(resume)).toEqual({ status: 'user_interface_required' });
-    expect(await s.gesture(resume)).toEqual(run);
+    // 两页同时继续、关闭停止提示时，另一页不能释放正在确认的原句柄。
+    const restarting = s.gesture(resume);
+    await expect(s.invoke({ op: 'release', batchId: run.batchId })).rejects.toThrow('批次结束');
+    expect(await restarting).toEqual(run);
     expect((await s.finish(run.batchId)).items.filter(item => item.state === 'failed')).toEqual(
       failed
     );

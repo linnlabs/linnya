@@ -20,6 +20,7 @@ type Entry = Pick<BaseRecoverableGenerationBatch, 'columnId' | 'kind' | 'viewId'
   db: PluginSqliteDatabasePort;
   containerId: string;
   handle: GenerationBatch;
+  confirmations: number;
   skipped: ReadonlyMap<string, BaseGenerationItem>;
 };
 function status(entry: Entry): BaseGenerationProgress {
@@ -115,6 +116,7 @@ export function generationBatches(
         db,
         containerId: msg.containerId,
         handle: result.batch,
+        confirmations: 0,
         skipped: plan.skipped,
       };
       entries.set(batchId, entry);
@@ -138,26 +140,33 @@ export function generationBatches(
           return null;
         case 'cancelItem':
           entry.handle.cancelItem(msg.rowId);
+          changed(entry.containerId);
           return null;
         case 'release': {
           const { state } = entry.handle.progress();
-          if (state === 'running' || state === 'stopping')
+          if (entry.confirmations || state === 'running' || state === 'stopping')
             throw new Error('请在批次结束后释放进度。');
-          await entry.handle.settled();
           entries.delete(msg.batchId);
           discoverable.delete(msg.batchId);
           changed(entry.containerId);
+          await entry.handle.settled();
           return null;
         }
         case 'resume':
         case 'retry': {
-          const result =
-            msg.op === 'retry'
-              ? await entry.handle.retry(event, msg.rowIds)
-              : await entry.handle.resume(event);
-          if (result.status !== 'started') return result;
-          track(msg.batchId, entry);
-          return { status: 'started', batchId: msg.batchId };
+          // 宿主确认框打开时进度仍可能是 stopped，另一页关闭横幅不能释放原句柄。
+          entry.confirmations++;
+          try {
+            const result =
+              msg.op === 'retry'
+                ? await entry.handle.retry(event, msg.rowIds)
+                : await entry.handle.resume(event);
+            if (result.status !== 'started') return result;
+            track(msg.batchId, entry);
+            return { status: 'started', batchId: msg.batchId };
+          } finally {
+            entry.confirmations--;
+          }
         }
       }
     },
