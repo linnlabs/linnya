@@ -1,6 +1,7 @@
 import { generationOperations } from './generation';
 import {
   tagsResult,
+  columnMessage,
   rolesResult,
   setRolesResult,
   previewResult,
@@ -96,7 +97,7 @@ export async function readCurrentLayout(containerId: string) {
   return layoutSchema.parse(await invoke({ op: 'layout', request: { containerId } }));
 }
 export function createBaseRendererRowSource(): BaseRowWindowSource &
-  Required<Pick<BaseRowWindowSource, 'groups' | 'find' | 'subscribeTable'>> & {
+  Required<Pick<BaseRowWindowSource, 'groups' | 'find' | 'subscribeTable' | 'generation'>> & {
     operations: BaseGridOperations & Required<Pick<BaseGridOperations, 'moveRows' | 'deleteRows'>>;
     columnOperations: BaseColumnOperations;
   } {
@@ -122,7 +123,9 @@ export function createBaseRendererRowSource(): BaseRowWindowSource &
         return previewResult.parse(await invoke({ op: 'columnPreview', request }));
       },
       async apply(request) {
-        return changeResult.parse(await invoke({ op: 'columnChange', request }));
+        return changeResult.parse(
+          await invoke(columnMessage.parse({ op: 'columnChange', request }))
+        );
       },
     },
     operations: {

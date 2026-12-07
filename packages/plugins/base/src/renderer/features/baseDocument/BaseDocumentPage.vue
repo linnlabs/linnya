@@ -9,6 +9,7 @@ import { openedTable } from './openedTable';
 import { useTableView } from './useTableView';
 const { t } = useLocalization();
 const {
+  openModelSettings,
   tabs,
   selected,
   projection,
@@ -48,6 +49,7 @@ const {
       :auto-cover="projection.autoCover"
       :toolbar-filter="toolbarFilter"
       :undo-remove="Boolean(pendingUndo)"
+      @open-model-settings="openModelSettings"
       @settings="projection.saveSettings"
       @undo="undoRemove"
       :table="projection.table"

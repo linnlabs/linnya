@@ -1,3 +1,4 @@
+import { useGenerationModels } from './generationModels';
 import { useLocalization } from '@app/localization';
 import { gridMessage } from '../localization/messages';
 import { gridResources } from './gridResources';
@@ -30,6 +31,7 @@ export function useTableView() {
     }
   );
   const transport = createBaseRendererRowSource();
+  const generation = useGenerationModels(transport.generation);
   // 各页面独立接纳更新，否则同文档的另一页面可能在本页编辑期间替换布局。
   const document = shallowRef(openedTable.value);
   watch(openedTable, value => {
@@ -78,6 +80,7 @@ export function useTableView() {
     const listeners = new Set<(change: BaseRowChange) => void>();
     const source: BaseRowWindowSource = {
       ...transport,
+      generation: generation.operations,
       columnOperations: {
         ...transport.columnOperations,
         async apply(request) {
@@ -158,6 +161,7 @@ export function useTableView() {
       table: {
         source,
         ...resources,
+        generationAvailability: generation.availability,
         ...query,
         hiddenColumns,
         columnIds: columns.map(c => c.id),
@@ -177,6 +181,7 @@ export function useTableView() {
   );
   const error = computed(() => reloadError.value || projection.value?.error.value);
   return {
+    openModelSettings: generation.openSettings,
     tabs,
     selected,
     projection,

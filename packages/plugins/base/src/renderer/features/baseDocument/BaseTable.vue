@@ -39,6 +39,7 @@ const emit = defineEmits<{
   editing: [active: boolean];
   settings: [patch: ViewSettings];
   undo: [];
+  openModelSettings: [];
 }>();
 const grid = useTemplateRef<InstanceType<typeof BaseGrid>>('grid');
 const detailRow = shallowRef<string | null>(props.initialRowId ?? null);
@@ -184,6 +185,7 @@ const { find, closeFind } = useViewFind(
       <BaseGrid
         v-else
         ref="grid"
+        @open-model-settings="emit('openModelSettings')"
         @open-row-detail="detailRow = $event"
         :table="tableWindow"
         :hidden-columns="tableWindow.hiddenColumns"
