@@ -14,6 +14,7 @@ export const conditionFieldTypes = [
   'multi_select',
   'actor',
   'object_refs',
+  'schedule',
 ] as const;
 export const benchOptions = [
   { id: 'x', name: '东' },
@@ -24,6 +25,7 @@ export function conditionCells(index: number): Record<string, SemanticRecordValu
   const day = `2026-12-${String((index % 28) + 1).padStart(2, '0')}`;
   return {
     f012: day,
+    f019: {kind:'schedule',schedule:{kind:'daily',time:'12:00'},nextAt:index%31 ? 1_800_000_000_000+index*1000 : null},
     f013: day + 'T10:00:00Z',
     f014: index % 2 === 0,
     f015: index % 3 ? 'x' : 'y',
@@ -73,7 +75,15 @@ export function benchmarkRecordConditions(
     { kind: 'none_of', fieldId: 'f016', optionIds: ['y'] },
     { kind: 'actor_is', fieldId: 'f017', actor: { kind: 'user', id: 'u5' } },
     { kind: 'references', fieldId: 'f018', target: { kind: 'document', id: 'book' } },
+    { kind:'due',fieldId:'f019',asOf:1_800_050_000_000 },
+    { kind:'gt',fieldId:'f019',value:1_800_050_000_000 },
+    { kind:'lt',fieldId:'f019',value:1_800_050_000_000 },
   ];
+  measure('schedule sorted window', () => {
+    const page = reader.readWindow({query:{...manual,sort:{kind:'field',fieldId:'f019',direction:'asc'}},limit:200,fieldIds:[]});
+    assert.equal(page.kind,'page');
+    return page.rows.length;
+  });
   for (const term of cases)
     measure(`${term.fieldId} ${term.kind}`, () => reader.count({ ...manual, where: [term] }).total);
   measure(

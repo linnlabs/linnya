@@ -24,7 +24,7 @@ export function recordSortFields(sort: SemanticRecordQuery['sort'], field: Recor
   for (const entry of fields) {
     const type = field(entry.fieldId).valueType;
     if (
-      isStructuredStorage(type) ||
+      (isStructuredStorage(type) && type !== 'schedule') ||
       type === 'multi_select' ||
       !['asc', 'desc'].includes(entry.direction)
     )
@@ -53,6 +53,9 @@ export function recordOperand(
     }
     case 'number':
       if (typeof value === 'number' && Number.isFinite(value)) return value;
+      break;
+    case 'schedule':
+      if (typeof value === 'number' && Number.isSafeInteger(value)) return value;
       break;
     case 'checkbox':
       if (typeof value === 'boolean') return Number(value);
@@ -88,10 +91,13 @@ export function validateRecordCondition(field: RecordQueryField, term: SemanticR
       break;
     case 'gt':
     case 'lt':
-      if (ordered) {
+      if (ordered || type === 'schedule') {
         recordOperand(field, term.value);
         return;
       }
+      break;
+    case 'due':
+      if (type === 'schedule' && Number.isSafeInteger(term.asOf)) return;
       break;
     case 'between':
       if (ordered && recordOperand(field, term.min) <= recordOperand(field, term.max)) return;
@@ -133,6 +139,8 @@ export function compileRecordWhere<T>(
 export function recordQueryIdentity(project: string, query: SemanticRecordQuery) {
   const condition = (term: SemanticRecordCondition) => {
     switch (term.kind) {
+      case 'due':
+        return JSON.stringify([term.kind,term.fieldId,term.asOf]);
       case 'references':
         return JSON.stringify([term.kind, term.fieldId, term.target.kind, term.target.id]);
       case 'actor_is':

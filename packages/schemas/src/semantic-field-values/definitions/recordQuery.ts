@@ -6,6 +6,8 @@ export type SemanticRecordCondition = { readonly fieldId: string } & (
   | { readonly kind: 'checked'; readonly value: boolean }
   | { readonly kind: 'contains' | 'not_contains'; readonly value: string }
   | { readonly kind: 'gt' | 'lt'; readonly value: number | string }
+  /** 查询发起方冻结本次截止时刻，翻页、定位和计数使用同一个 Unix 毫秒值。 */
+  | { readonly kind: 'due'; readonly asOf: number }
   | { readonly kind: 'between'; readonly min: number | string; readonly max: number | string }
   | { readonly kind: 'empty' | 'not_empty' }
   | { readonly kind: 'any_of' | 'none_of'; readonly optionIds: readonly string[] }

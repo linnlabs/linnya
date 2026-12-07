@@ -26,6 +26,7 @@ export function relationTargets(value: SemanticRecordValue | undefined) {
     : [];
 }
 export function scalarValue(value: SemanticRecordValue | undefined, field: RecordQueryField) {
+  if (typeof value === 'object' && 'kind' in value && value.kind === 'schedule') return value.nextAt;
   if (typeof value === 'string') {
     if (field.valueType === 'datetime') return semanticInstantMillis(value);
     return field.valueType === 'text' || field.valueType === 'url' ? foldRecordText(value) : value;
@@ -51,6 +52,8 @@ function matches(
 ): boolean {
   const key = scalarValue(value, field);
   switch (t.kind) {
+    case 'due':
+      return typeof key === 'number' && key <= t.asOf;
     case 'checked':
       return (key ?? 0) === Number(t.value);
     case 'equals':

@@ -297,3 +297,5 @@ Backend 的 `projectTemplates` 声明插件内稳定的模板 ID、名称和说�
 `projectReadRuntime.listProjectAssetOriginalNames(projectId, assetIds)` 返回以资产 ID 为键的原名，只包含当前活动项目可用且有原名的资产。文件选择导入取来源 basename，字节上传在接管时传 `fileName`，先准备字节再登记归属时可传 `fileNames`。同一项目同内容取第一次登记的名字，其他项目独立。生成或旧资产缺少原名时省略。
 
 `SemanticRecordPort.readLastWrittenAt(ids, by)` 批量返回当前项目活动容器最后一次记录写入的 Unix 毫秒。默认按容器文档 ID，`owned_tag` 按文档专属标签 ID。共享布局标签可能属于多份文档，不能标识唯一容器。可见空容器为 `null`，不可见或未登记的身份省略。
+
+周期字段的 `gt`、`lt` 和排序操作使用存储的 `nextAt`（Unix 毫秒）。`due` 接受 `asOf`，匹配下次时刻小于或等于该值的记录。调用方开始一次查询时取当前时刻，随后计数、查找与翻页原样传回。无下次时刻的记录不命中，排序时仍在末尾。

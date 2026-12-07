@@ -8,6 +8,39 @@ import type {
 import type { SemanticRecordContractFixture } from './semanticRecordContract.ts';
 
 export function defineRecordQueryScenarios(arrange: () => SemanticRecordContractFixture) {
+  it('按周期已存的下次时刻筛选与排序，到期含截止点，翻页沿用同一时刻', () => {
+    const { fields, port, containerId } = arrange();
+    const fieldId = fields.create({name:'复查周期',valueType:'schedule'}).id;
+    const add = (positionKey:string, days:number|null) => {
+      const date = new Date(Date.now() + (days ?? 0)*86_400_000).toISOString().slice(0,10);
+      const result = port.write({kind:'create',containerId,expectedRevision:0,positionKey,cells:{[fieldId]:{
+        value:{kind:'schedule',schedule:days === null ? null : {kind:'once',date,time:'12:00'},nextAt:null}}}});
+      assert.equal(result.kind,'written');
+      return result.receipt.id;
+    };
+    const missing = add('a0',null), later = add('a1',8), first = add('a2',7);
+    const stored = port.read(first)?.values[fieldId];
+    assert.ok(stored && typeof stored === 'object' && 'kind' in stored && stored.kind === 'schedule' && stored.nextAt !== null);
+    const cutoff = stored.nextAt;
+    const query = {containerId,sort:{kind:'field',fieldId,direction:'asc'}} as const;
+    const due = {kind:'due',fieldId,asOf:cutoff} as const;
+    const ids = (q: SemanticRecordQuery) => {
+      const page = port.readWindow({query:q,fieldIds:[],limit:3});
+      assert.equal(page.kind,'page');
+      return page.rows.map(row => row.id);
+    };
+    expect(ids(query)).toEqual([first,later,missing]);
+    expect(ids({...query,sort:{...query.sort,direction:'desc'}})).toEqual([later,first,missing]);
+    expect(ids({...query,where:[{kind:'gt',fieldId,value:cutoff}]})).toEqual([later]);
+    expect(ids({...query,where:[{kind:'lt',fieldId,value:cutoff}]})).toEqual([]);
+    const selected = {...query,where:[due]};
+    expect(ids(selected)).toEqual([first]);
+    expect(port.count(selected).total).toBe(1);
+    const location = port.locate(selected,0);
+    assert.ok(location.kind === 'located' && location.cursor);
+    expect(port.readWindow({query:{...query,where:[{...due,asOf:cutoff-1}]},fieldIds:[],limit:1,
+      start:{kind:'at',cursor:location.cursor}})).toEqual({kind:'repaginate'});
+  });
   function catalog() {
     const { fields, port, containerId, otherContainerId, text, number, links } = arrange();
     const day = fields.create({ name: '交付日', valueType: 'date' }).id;

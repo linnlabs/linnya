@@ -37,6 +37,10 @@ export function recordPredicate(
   const args: RecordSqlValue[] = [t.fieldId, path(t.fieldId)];
   let comparison: string;
   switch (t.kind) {
+    case 'due':
+      comparison = `${key} <= ?`;
+      args.push(t.asOf);
+      break;
     case 'checked':
       comparison = `coalesce(${raw},0)=?`;
       args.push(Number(t.value));
