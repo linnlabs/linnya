@@ -25,6 +25,7 @@ export interface DevGenerationPortOptions {
   ) => void;
   readonly getColumns: () => readonly BaseGridColumn[];
   readonly missingImageModel?: boolean;
+  readonly modelImageShapeKind?: 'size' | 'aspect_ratio' | null;
 }
 
 export interface DevGenerationController {
@@ -76,6 +77,12 @@ export function createDevGenerationController(
     if (settings.kind === 'image') {
       if (options.missingImageModel) {
         return { id: rowId, state: 'failed', reason: 'image_generation.model_not_configured' };
+      }
+      if (
+        options.modelImageShapeKind &&
+        settings.shape.kind !== options.modelImageShapeKind
+      ) {
+        return { id: rowId, state: 'failed', reason: 'image_shape_mismatch' };
       }
       const existing = parseAssetsValue(cells[columnId]);
       const candidatePool = ['asset_keyframe_2', 'asset_keyframe_3', 'asset_portrait_1'];
@@ -129,7 +136,14 @@ export function createDevGenerationController(
       const batchId = `dev_batch_${batchSeq++}`;
       const isLargeBatchDemo =
         (target.scope.kind === 'all' || target.scope.kind === 'empty') && rowIds.length >= 16;
+      const isShapeMismatchDemo =
+        config.settings.kind === 'image' &&
+        Boolean(options.modelImageShapeKind) &&
+        config.settings.shape.kind !== options.modelImageShapeKind;
       const items: BaseGenerationItem[] = rowIds.map((id, idx) => {
+        if (isShapeMismatchDemo) {
+          return applyRowGeneration(id, target.columnId, config.settings, batchId);
+        }
         if (isLargeBatchDemo) {
           // 批量铺开演示：前 4 条完成，剩余保持运行/排队，点击停止可复现“已停止，未生成 N 行”且零失败。
           if (idx < 4) return applyRowGeneration(id, target.columnId, config.settings, batchId);

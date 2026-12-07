@@ -70,10 +70,12 @@ const rawView = params.get('view');
 const isProjectManagementView = rawView === 'projectManagement';
 const viewMode: 'grid' | 'board' | 'gallery' =
   rawView === 'board' ? 'board' : rawView === 'gallery' ? 'gallery' : 'grid';
+const rawImageShape = params.get('imageShape');
 const r8Flags = {
   withAi: params.get('ai') === '1',
   missingImageModel: params.get('missingImageModel') === '1',
   withTasks: params.get('tasks') === '1',
+  imageShapeKind: rawImageShape === 'size' ? ('size' as const) : ('aspect_ratio' as const),
 };
 
 const allColumnsRef = shallowRef<readonly BaseGridColumn[]>([]);
