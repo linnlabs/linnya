@@ -1,3 +1,5 @@
+import type { BaseColumnOperations } from './columnOperations';
+export type * from './columnOperations';
 import type { JsonValue } from '@app/schemas';
 import type { BaseCommandReceipt, BaseSort, BaseView } from './view';
 
@@ -106,6 +108,7 @@ export interface BaseGridOperations {
 /** 行号从零起算。定位和窗口使用同一个排序；通知使已缓存的旧窗口失效。 */
 export interface BaseRowWindowSource {
   /** 独立合成源可只实现窗口与单格编辑；正式表通过此端口交付结构操作。 */
+  readonly columnOperations?: BaseColumnOperations;
   readonly operations?: BaseGridOperations;
   readonly layoutTarget?: BaseViewLayoutTarget;
   readWindow(request: BaseRowWindowRequest): Promise<BaseRowWindow>;
