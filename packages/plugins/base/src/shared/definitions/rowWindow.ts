@@ -65,6 +65,13 @@ export interface BaseRowChange {
   readonly version: number;
 }
 
+/** 一次已提交的窗口失效。空数组表示本表行未变，null 表示重新读取整窗。 */
+export interface BaseTableChange {
+  readonly rows: readonly BaseRowChange[] | null;
+  readonly definitionChanged: boolean;
+  readonly relationTargetsChanged: boolean;
+}
+
 export interface BaseViewLayoutTarget {
   readonly viewId: string | null;
   readonly expectedLayoutRevision: number;
@@ -184,6 +191,12 @@ export interface BaseRowWindowSource {
   readWindow(request: BaseRowWindowRequest): Promise<BaseRowWindow>;
   count(query: BaseRowQuery): Promise<number>;
   locate(query: BaseRowQuery, rowId: string): Promise<number | null>;
+  /** 正式窗口也接收字段和整窗失效；按行订阅供只消费单行版本的调用方使用。 */
+  subscribeTable?(
+    containerId: string,
+    listener: (change: BaseTableChange) => void,
+    onError: (error: unknown) => void
+  ): () => void;
   subscribe(containerId: string, listener: (change: BaseRowChange) => void): () => void;
   writeCell(request: BaseCellWrite): Promise<BaseCellWriteReceipt>;
 }
