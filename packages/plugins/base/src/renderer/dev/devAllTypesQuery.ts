@@ -4,11 +4,37 @@ import type {
   SemanticRecordGroupKey,
 } from '@app/schemas/semantic-field-values';
 import type { BaseFilter, BaseRowQuery, BaseSort } from '@plugin/base/shared';
-import { isConditionGroup, normalizeFilterToBaseFilter } from '../features/grid';
+import {
+  isConditionGroup,
+  normalizeFilterToBaseFilter,
+  serializeGroupKey,
+} from '../features/grid';
+
+function readScheduleNextAt(val: JsonValue | undefined): number | null {
+  if (
+    typeof val === 'object' &&
+    val !== null &&
+    !Array.isArray(val) &&
+    val.kind === 'schedule' &&
+    typeof val.nextAt === 'number' &&
+    Number.isFinite(val.nextAt)
+  ) {
+    return val.nextAt;
+  }
+  return null;
+}
 
 function isCellEmpty(val: JsonValue | undefined): boolean {
   if (val === undefined || val === null || val === '') return true;
   if (Array.isArray(val)) return val.length === 0;
+  if (typeof val === 'object') {
+    if (val.kind === 'relation') {
+      return !Array.isArray(val.targets) || val.targets.length === 0;
+    }
+    if (val.kind === 'schedule') {
+      return val.schedule === null || val.schedule === undefined;
+    }
+  }
   return false;
 }
 
@@ -22,15 +48,10 @@ function matchesCondition(
       return isCellEmpty(val);
     case 'not_empty':
       return !isCellEmpty(val);
-    case 'due':
-      return (
-        typeof val === 'object' &&
-        val !== null &&
-        !Array.isArray(val) &&
-        val.kind === 'schedule' &&
-        typeof val.nextAt === 'number' &&
-        val.nextAt <= cond.asOf
-      );
+    case 'due': {
+      const nextAt = readScheduleNextAt(val);
+      return nextAt !== null && nextAt <= cond.asOf;
+    }
     case 'checked':
       return (val === true) === cond.value;
     case 'equals':
@@ -54,16 +75,22 @@ function matchesCondition(
         typeof val === 'string' &&
         !val.normalize('NFKC').toLowerCase().includes(cond.value.normalize('NFKC').toLowerCase())
       );
-    case 'gt':
+    case 'gt': {
+      const nextAt = readScheduleNextAt(val);
+      if (nextAt !== null && typeof cond.value === 'number') return nextAt > cond.value;
       return (
         (typeof val === 'number' && typeof cond.value === 'number' && val > cond.value) ||
         (typeof val === 'string' && typeof cond.value === 'string' && val > cond.value)
       );
-    case 'lt':
+    }
+    case 'lt': {
+      const nextAt = readScheduleNextAt(val);
+      if (nextAt !== null && typeof cond.value === 'number') return nextAt < cond.value;
       return (
         (typeof val === 'number' && typeof cond.value === 'number' && val < cond.value) ||
         (typeof val === 'string' && typeof cond.value === 'string' && val < cond.value)
       );
+    }
     case 'between':
       return (
         (typeof val === 'number' &&
@@ -140,8 +167,13 @@ export function matchesAllTypesFilter(
     : normalized.terms.some(evalTerm);
 }
 
+export function groupKeysEqual(a: SemanticRecordGroupKey, b: SemanticRecordGroupKey): boolean {
+  return serializeGroupKey(a) === serializeGroupKey(b);
+}
+
 export function extractGroupKeysForCell(
-  val: JsonValue | undefined
+  val: JsonValue | undefined,
+  unavailableTargetKeys?: ReadonlySet<string>
 ): readonly SemanticRecordGroupKey[] {
   if (val === undefined || val === null || val === '') return [null];
   if (Array.isArray(val)) {
@@ -149,6 +181,33 @@ export function extractGroupKeysForCell(
       (item): item is string => typeof item === 'string' && item.length > 0
     );
     return strIds.length > 0 ? strIds : [null];
+  }
+  if (typeof val === 'object' && val.kind === 'relation') {
+    if (!Array.isArray(val.targets) || val.targets.length === 0) return [null];
+    const seen = new Set<string>();
+    const out: SemanticRecordGroupKey[] = [];
+    for (const rawTarget of val.targets) {
+      if (
+        typeof rawTarget !== 'object' ||
+        rawTarget === null ||
+        Array.isArray(rawTarget) ||
+        (rawTarget.kind !== 'record' && rawTarget.kind !== 'document') ||
+        typeof rawTarget.id !== 'string' ||
+        rawTarget.id.length === 0
+      ) {
+        continue;
+      }
+      const token = `${rawTarget.kind}:${rawTarget.id}`;
+      const key: SemanticRecordGroupKey = unavailableTargetKeys?.has(token)
+        ? { kind: 'unavailable' }
+        : { kind: rawTarget.kind, id: rawTarget.id };
+      const keyId = serializeGroupKey(key);
+      if (!seen.has(keyId)) {
+        seen.add(keyId);
+        out.push(key);
+      }
+    }
+    return out.length > 0 ? out : [null];
   }
   if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') {
     return [val];
@@ -161,6 +220,17 @@ export function compareCellValuesForSort(
   b: JsonValue | undefined,
   direction: BaseSort['direction']
 ): number {
+  const aSchedule = readScheduleNextAt(a);
+  const bSchedule = readScheduleNextAt(b);
+  if (
+    (typeof a === 'object' && a !== null && !Array.isArray(a) && a.kind === 'schedule') ||
+    (typeof b === 'object' && b !== null && !Array.isArray(b) && b.kind === 'schedule')
+  ) {
+    if (aSchedule === null && bSchedule === null) return 0;
+    if (aSchedule === null) return 1;
+    if (bSchedule === null) return -1;
+    return (direction === 'asc' ? 1 : -1) * (aSchedule - bSchedule);
+  }
   const aEmpty = isCellEmpty(a);
   const bEmpty = isCellEmpty(b);
   if (aEmpty && bEmpty) return 0;
