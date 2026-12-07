@@ -528,8 +528,19 @@ export type {
   TableUndoRunResult,
   UseTableUndoHistoryOptions,
 } from './orchestration/useTableUndoHistory';
+export {
+  applyRangeRowChecked,
+  countCheckedRows,
+  createEmptyRowSelectionState,
+  isRowChecked,
+  pruneRowSelection,
+  toggleRowChecked,
+  toggleSelectAllRows,
+} from './functions/gridRowSelection';
+export type { GridRowSelectionMode, GridRowSelectionState } from './functions/gridRowSelection';
 export type { GridPendingRowRestore } from './orchestration/useGridStructureOps';
 export { default as BaseGrid } from './ui/BaseGrid.vue';
+export { default as BaseGridBatchActionBar } from './ui/BaseGridBatchActionBar.vue';
 export { default as BaseGridCellDisplay } from './ui/BaseGridCellDisplay.vue';
 export { default as BaseGridCellEditor } from './ui/BaseGridCellEditor.vue';
 export { default as BaseGridCellSourceBadge } from './ui/BaseGridCellSourceBadge.vue';

@@ -245,6 +245,83 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     }
   }
 
+  async function deleteRowsBySnapshots(
+    targets: readonly { readonly rowId: string; readonly version: number }[]
+  ): Promise<number> {
+    const translate = getTranslate();
+    const operations = options.source.value.operations;
+    if (!operations) {
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.deleteUnavailable');
+      return 0;
+    }
+    if (targets.length === 0) return 0;
+
+    if (targets.length > DEFAULT_MAX_ROW_STRUCTURE_BATCH) {
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.deleteTooMany', {
+        maxRows: DEFAULT_MAX_ROW_STRUCTURE_BATCH,
+        count: targets.length,
+      });
+      return 0;
+    }
+
+    if (targets.length > 1 && !operations.deleteRows) {
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.deleteBatchUnavailable');
+      return 0;
+    }
+
+    let deletedEntries: readonly { readonly rowId: string; readonly version: number }[] = [];
+    try {
+      if (operations.deleteRows) {
+        const receipt = await operations.deleteRows({
+          containerId: options.containerId.value,
+          rows: targets.map(t => ({ rowId: t.rowId, expectedVersion: t.version })),
+        });
+        if (!receipt.ok) {
+          noticeMessage.value = resolveGridText(translate, receipt.message);
+          return 0;
+        }
+        deletedEntries = receipt.result;
+      } else if (operations.deleteRow) {
+        const single = targets[0];
+        const receipt = await operations.deleteRow({
+          containerId: options.containerId.value,
+          rowId: single.rowId,
+          expectedVersion: single.version,
+        });
+        if (!receipt.ok) {
+          noticeMessage.value = resolveGridText(translate, receipt.message);
+          return 0;
+        }
+        deletedEntries = [receipt.result];
+      } else {
+        noticeMessage.value = formatGridMessage(translate, 'base.grid.row.deleteUnavailable');
+        return 0;
+      }
+    } catch (error) {
+      noticeMessage.value =
+        error instanceof Error
+          ? resolveGridText(translate, error.message)
+          : formatGridMessage(translate, 'base.grid.row.deleteUnavailable');
+      return 0;
+    }
+
+    noticeMessage.value = null;
+    options.onRowsDeleted?.(
+      deletedEntries.map((entry, idx) => ({
+        rowId: entry.rowId,
+        baseVersion: targets[idx]?.version ?? Math.max(0, entry.version - 1),
+        version: entry.version,
+      }))
+    );
+    pendingRowRestore.value =
+      (operations.restoreRows || (deletedEntries.length === 1 && operations.restoreRow)) &&
+      deletedEntries.length > 0
+        ? { rows: deletedEntries }
+        : null;
+    options.refreshWindow();
+    return deletedEntries.length;
+  }
+
   // ---------- 删除指定区间或选中的行（多行走原子 deleteRows，删除后提供可恢复提示）----------
   async function deleteRowRange(startRow: number, endRow: number): Promise<number> {
     const translate = getTranslate();
@@ -270,59 +347,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
       return 0;
     }
 
-    if (targets.length > 1 && !operations.deleteRows) {
-      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.deleteBatchUnavailable');
-      return 0;
-    }
-
-    let deletedEntries: readonly { readonly rowId: string; readonly version: number }[] = [];
-    try {
-      if (operations.deleteRows) {
-        const receipt = await operations.deleteRows({
-          containerId: options.containerId.value,
-          rows: targets.map(t => ({ rowId: t.rowId, expectedVersion: t.version })),
-        });
-        if (!receipt.ok) {
-          noticeMessage.value = resolveGridText(translate, receipt.message);
-          return 0;
-        }
-        deletedEntries = receipt.result;
-      } else {
-        const single = targets[0];
-        const receipt = await operations.deleteRow({
-          containerId: options.containerId.value,
-          rowId: single.rowId,
-          expectedVersion: single.version,
-        });
-        if (!receipt.ok) {
-          noticeMessage.value = resolveGridText(translate, receipt.message);
-          return 0;
-        }
-        deletedEntries = [receipt.result];
-      }
-    } catch (error) {
-      noticeMessage.value =
-        error instanceof Error
-          ? resolveGridText(translate, error.message)
-          : formatGridMessage(translate, 'base.grid.row.deleteUnavailable');
-      return 0;
-    }
-
-    noticeMessage.value = null;
-    options.onRowsDeleted?.(
-      deletedEntries.map((entry, idx) => ({
-        rowId: entry.rowId,
-        baseVersion: targets[idx]?.version ?? Math.max(0, entry.version - 1),
-        version: entry.version,
-      }))
-    );
-    pendingRowRestore.value =
-      (operations.restoreRows || (deletedEntries.length === 1 && operations.restoreRow)) &&
-      deletedEntries.length > 0
-        ? { rows: deletedEntries }
-        : null;
-    options.refreshWindow();
-    return deletedEntries.length;
+    return deleteRowsBySnapshots(targets);
   }
 
   async function deleteSelectedRows(): Promise<number> {
@@ -604,6 +629,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     insertRowBelowActive,
     duplicateRowAt,
     deleteRowAt,
+    deleteRowsBySnapshots,
     deleteSelectedRows,
     restoreLastDeletedRows,
     reorderRowsByIndices,

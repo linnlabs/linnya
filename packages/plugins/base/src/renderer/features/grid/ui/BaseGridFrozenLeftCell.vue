@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SemanticRecordCellSource } from '@plugin/backend/semanticRecords';
 import type { BaseWindowRow } from '@plugin/base/shared';
-import { IconButton } from '@linnya/renderer-ui';
+import { CustomCheckbox, IconButton } from '@linnya/renderer-ui';
 import { FullscreenIcon } from '@linnya/renderer-ui/icons';
 import type { GridCellEditorRegistration } from '../definitions/cellEditorRegistry';
 import { formatGridMessage, type GridMessageKey, type GridTranslateFn } from '../definitions/gridMessages';
@@ -36,6 +36,8 @@ const props = defineProps<{
   hoveredSource: SemanticRecordCellSource | null;
   isActive: boolean;
   isSelected: boolean;
+  isRowChecked?: boolean;
+  hasRowSelection?: boolean;
   isFillPreview: boolean;
   showFillHandle: boolean;
   issueMessage: string | null;
@@ -52,8 +54,25 @@ const emit = defineEmits<{
   resolveConflictUseLatest: [];
   blurOutside: [event: FocusEvent];
   openRowDetail: [rowIndex: number, rowId: string];
+  toggleRowSelect: [rowIndex: number, rowId: string, shiftKey: boolean];
   fillHandleMouseDown: [event: MouseEvent];
 }>();
+
+let pendingShiftKey = false;
+
+function captureSelectModifier(event: MouseEvent): void {
+  if (event.shiftKey) {
+    pendingShiftKey = true;
+  }
+}
+
+function handleRowCheckboxChange(): void {
+  const rowId = props.record?.rowId;
+  const shiftKey = pendingShiftKey;
+  pendingShiftKey = false;
+  if (!rowId) return;
+  emit('toggleRowSelect', props.rowIndex, rowId, shiftKey);
+}
 
 function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
   return formatGridMessage(props.translate, key, params);
@@ -68,6 +87,8 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
       'base-grid__cell--pending': !record,
       'base-grid__cell--editing': isEditing,
       'base-grid__cell--with-row-drag': hasRowReorderPort,
+      'base-grid__cell--with-row-select': Boolean(record),
+      'base-grid__cell--row-checked': Boolean(isRowChecked),
     }"
     role="gridcell"
     aria-colindex="1"
@@ -93,6 +114,24 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
       :aria-disabled="!rowReorderAllowed ? 'true' : undefined"
       :title="rowReorderReason ?? tGrid('base.grid.row.dragHandleTitle')"
     />
+    <span
+      v-if="record && !isEditing"
+      class="base-grid__row-select"
+      :class="{
+        'base-grid__row-select--visible': Boolean(isRowChecked || hasRowSelection),
+      }"
+      @mousedown.stop.capture="captureSelectModifier"
+      @click.stop.capture="captureSelectModifier"
+      @dblclick.stop
+    >
+      <CustomCheckbox
+        :model-value="Boolean(isRowChecked)"
+        :aria-label="tGrid('base.grid.row.selectAria')"
+        data-row-select-checkbox="true"
+        :data-row-id="record.rowId"
+        @update:model-value="handleRowCheckboxChange"
+      />
+    </span>
     <BaseGridCellEditor
       v-if="editSession && isEditing"
       :draft="editSession.draft"

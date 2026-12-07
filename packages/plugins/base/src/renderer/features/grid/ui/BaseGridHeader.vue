@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { IconButton } from '@linnya/renderer-ui';
+import { CustomCheckbox, IconButton } from '@linnya/renderer-ui';
 import { AddIcon, CloseIcon, EyeIcon, LoadingIcon, MoreIcon } from '@linnya/renderer-ui/icons';
 import { shallowRef } from 'vue';
 import type { GridCellEditorRegistration } from '../definitions/cellEditorRegistry';
@@ -41,6 +41,11 @@ const props = withDefaults(
     hiddenColumnCount?: number;
     canRestoreHiddenColumns?: boolean;
     activeMenuColumnId?: string | null;
+    rowSelectAllChecked?: boolean;
+    rowSelectAllIndeterminate?: boolean;
+    hasRowSelection?: boolean;
+    totalDataRowCount?: number;
+    hasRowReorderPort?: boolean;
     actionsLabel: string;
     translate?: GridTranslateFn;
   }>(),
@@ -54,6 +59,11 @@ const props = withDefaults(
     hiddenColumnCount: 0,
     canRestoreHiddenColumns: false,
     activeMenuColumnId: null,
+    rowSelectAllChecked: false,
+    rowSelectAllIndeterminate: false,
+    hasRowSelection: false,
+    totalDataRowCount: 0,
+    hasRowReorderPort: false,
     translate: defaultGridMessageTranslate,
   }
 );
@@ -77,6 +87,7 @@ const emit = defineEmits<{
   openHiddenMenu: [anchorEl: HTMLElement];
   addColumn: [];
   stopGeneration: [columnId: string];
+  toggleSelectAllRows: [];
 }>();
 
 // 仅在悬停、聚焦或菜单打开的单个列头挂载菜单按钮，避免横向滚动期间批量创建/销毁图标组件。
@@ -214,6 +225,8 @@ function onHeaderDoubleClick(event: MouseEvent): void {
         class="base-grid__header-cell base-grid__header-cell--frozen-left"
         :class="{
           'base-grid__header-cell--numeric': frozenLeftRegistration.numeric,
+          'base-grid__header-cell--with-row-drag': hasRowReorderPort,
+          'base-grid__header-cell--with-row-select': totalDataRowCount > 0,
         }"
         role="columnheader"
         aria-colindex="1"
@@ -221,6 +234,31 @@ function onHeaderDoubleClick(event: MouseEvent): void {
         :data-drop-side="dropIndicatorSide(columnDrag, columnSplit.frozenLeftColumn.id)"
         :style="{ width: `${columnSplit.frozenLeftWidth}px` }"
       >
+        <span
+          v-if="totalDataRowCount > 0"
+          class="base-grid__header-select"
+          :class="{
+            'base-grid__header-select--visible':
+              hasRowSelection || rowSelectAllChecked || rowSelectAllIndeterminate,
+            'base-grid__header-select--indeterminate': rowSelectAllIndeterminate,
+          }"
+          @mousedown.stop
+          @click.stop
+        >
+          <CustomCheckbox
+            :model-value="rowSelectAllChecked"
+            :aria-label="
+              rowSelectAllChecked
+                ? tGrid('base.grid.row.deselectAllAria')
+                : tGrid('base.grid.row.selectAllAria')
+            "
+            :aria-checked="
+              rowSelectAllIndeterminate ? 'mixed' : rowSelectAllChecked ? 'true' : 'false'
+            "
+            data-row-select-all="true"
+            @update:model-value="emit('toggleSelectAllRows')"
+          />
+        </span>
         <BaseGridColumnTypeIcon
           :type="columnSplit.frozenLeftColumn.type"
           class="base-grid__header-type-icon"

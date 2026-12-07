@@ -12,9 +12,14 @@ import type {
   BaseGridRowHeight,
   BaseGridTableSource,
 } from '../definitions/gridTypes';
-import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
+import {
+  DEFAULT_GRID_COPY_LIMITS,
+  type GridClipboardWriter,
+  type GridCopyLimits,
+} from '../functions/gridClipboard';
 import { findOptionByName } from '../functions/gridColumnMenu';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
+import { DEFAULT_MAX_ROW_STRUCTURE_BATCH } from '../functions/gridStructureOps';
 import type {
   BaseRowQuery,
   BaseView,
@@ -32,6 +37,7 @@ import { useGridEditController } from './useGridEditController';
 import { useGridFind } from './useGridFind';
 import { useGridGrouping } from './useGridGrouping';
 import { useGridPasteAndFill } from './useGridPasteAndFill';
+import { useGridRowSelection } from './useGridRowSelection';
 import { useGridSelectionAndKeyboard } from './useGridSelectionAndKeyboard';
 import { useGridStructureOps, type ColumnWidthPreview } from './useGridStructureOps';
 import { useGridViewportScroll } from './useGridViewportScroll';
@@ -428,6 +434,63 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     expandGroup: grouping.expandGroup,
     scrollToFlatRow: flatIdx => selectionAndKeyboard.scrollToRow(flatIdx),
   });
+
+  const rowSelection = useGridRowSelection({
+    source: sourceRef,
+    containerId: containerIdRef,
+    filter: filterRef,
+    sorts: sortsRef,
+    isGrouped: grouping.isGrouped,
+    groupColumnId: groupColumnIdRef,
+    groupSections: grouping.sections,
+    totalFlatRowCount: effectiveRowCount,
+    allColumnIds: columnLayout.allColumnIds,
+    getCachedRowAtFlatIndex: getRowAtFlatIndex,
+    translate: options.translate,
+  });
+
+  const batchActionBusy = shallowRef(false);
+
+  async function batchCopyCheckedRows(): Promise<boolean> {
+    if (batchActionBusy.value || !rowSelection.hasSelection.value) return false;
+    batchActionBusy.value = true;
+    try {
+      const maxRows = options.copyLimits?.maxRows ?? DEFAULT_GRID_COPY_LIMITS.maxRows;
+      const rows = await rowSelection.resolveCheckedRows({
+        columnIds: columnLayout.allColumnIds.value,
+        maxRows,
+        limitErrorKey: 'base.grid.batch.copyTooMany',
+      });
+      if (!rows || rows.length === 0) return false;
+      const payload = await copyController.copyRows(rows, columnLayout.resolvedColumns.value);
+      return payload !== null;
+    } finally {
+      batchActionBusy.value = false;
+    }
+  }
+
+  async function batchDeleteCheckedRows(): Promise<number> {
+    if (batchActionBusy.value || !rowSelection.hasSelection.value) return 0;
+    batchActionBusy.value = true;
+    try {
+      const idCol = columnLayout.allColumnIds.value[0];
+      const rows = await rowSelection.resolveCheckedRows({
+        columnIds: idCol ? [idCol] : [],
+        maxRows: DEFAULT_MAX_ROW_STRUCTURE_BATCH,
+        limitErrorKey: 'base.grid.row.deleteTooMany',
+      });
+      if (!rows || rows.length === 0) return 0;
+      const deletedCount = await structureOps.deleteRowsBySnapshots(
+        rows.map(row => ({ rowId: row.rowId, version: row.version }))
+      );
+      if (deletedCount > 0) {
+        rowSelection.clearSelection();
+      }
+      return deletedCount;
+    } finally {
+      batchActionBusy.value = false;
+    }
+  }
 
   const columnMenu = useGridColumnMenu({
     source: sourceRef,
@@ -935,6 +998,10 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     canAddRowInGroup,
     createRowInGroup,
     gridFind,
+    rowSelection,
+    batchActionBusy,
+    batchCopyCheckedRows,
+    batchDeleteCheckedRows,
     isActiveCellMounted: selectionAndKeyboard.isActiveCellMounted,
     editController,
     copyController,
@@ -1025,6 +1092,12 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       getPendingRowRestore: () => structureOps.pendingRowRestore.value,
       restoreLastDeletedRows: structureOps.restoreLastDeletedRows,
       reorderRowsByIndices: structureOps.reorderRowsByIndices,
+      getCheckedRowSelection: () => rowSelection.state.value,
+      getCheckedRowCount: () => rowSelection.selectedCount.value,
+      clearCheckedRows: rowSelection.clearSelection,
+      toggleSelectAllRows: rowSelection.toggleSelectAll,
+      batchCopyCheckedRows,
+      batchDeleteCheckedRows,
       getRequestCount: () =>
         grouping.isGrouped.value
           ? grouping.getAggregatedStats().totalRequests
