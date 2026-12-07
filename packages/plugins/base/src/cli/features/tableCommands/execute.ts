@@ -1,3 +1,4 @@
+import { executeColumnMessage } from '../../../backend/features/columnManagement/executeMessage';
 import { readFile } from 'node:fs/promises';
 import { parseFileLocator } from '@app/schemas/file-locator';
 import type { BackendPluginCliExecutionContext } from '@plugin/backend/pluginCli';
@@ -40,6 +41,13 @@ export async function executeBaseCommand(
   requireBaseProject(db, table, projectId);
   const file = command.file !== undefined ? await readInput(context, command.file) : undefined;
   context.signal.throwIfAborted();
+  if (command.kind === 'column')
+    return executeColumnMessage(
+      db,
+      projectId,
+      command.message(table, file),
+      context.recordDocumentChange
+    );
   if (command.kind === 'layout')
     return { ok: true as const, result: { tableId: table, ...readLayout(db, table) } };
   if (

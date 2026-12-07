@@ -1,3 +1,5 @@
+import { columnMessage } from '../../shared/features/columnManagement/messages';
+import { executeColumnMessage } from '../features/columnManagement/executeMessage';
 import { z } from 'zod';
 import { readBackendPluginRendererContext } from '@plugin/backend/pluginIpcRuntime';
 import { gridMessageSchema } from '../../shared/features/gridOperations/messages';
@@ -12,7 +14,7 @@ import type { BaseRowsFor } from '../features/rowWindow/runtime';
 import { readLayout, requireBaseProject } from '../features/baseDocument/content';
 import { baseDatabase } from './baseHost';
 
-const messageSchema = z.union([rowMessageSchema, gridMessageSchema]);
+const messageSchema = z.union([rowMessageSchema, gridMessageSchema, columnMessage]);
 export function rowIpc(rowsFor: BaseRowsFor): BackendPluginIpcContribution {
   return {
     channels: [rowInvoke],
@@ -39,6 +41,13 @@ export function rowIpc(rowsFor: BaseRowsFor): BackendPluginIpcContribution {
             db,
             projectId,
             msg.request,
+            readBackendPluginRendererContext(event)?.recordDocumentChange
+          );
+        if (msg.op === 'columnTags' || msg.op === 'columnPreview' || msg.op === 'columnChange')
+          return executeColumnMessage(
+            db,
+            projectId,
+            msg,
             readBackendPluginRendererContext(event)?.recordDocumentChange
           );
         const runtime = rowsFor(db, projectId);

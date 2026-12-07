@@ -25,18 +25,16 @@ const target = z.strictObject({ containerId: id, columnId: id, tagId: id.optiona
 export const typeTarget = target.extend({ type }) satisfies z.ZodType<BaseColumnTypeTarget>;
 export const confirmation = z.object({ type, definitionRevision: revision, impactKey: id });
 const version = { expectedLayoutRevision: revision };
+export const createSpec = z.strictObject({
+  tagId: id,
+  viewId: id.nullable().default(null),
+  type,
+  name,
+  options: z.array(newOption).optional(),
+  allowSimilar: z.boolean().optional(),
+});
 export const mutation = z.discriminatedUnion('kind', [
-  z.strictObject({
-    kind: z.literal('create'),
-    containerId: id,
-    tagId: id,
-    viewId: id.nullable(),
-    type,
-    name,
-    options: z.array(newOption).optional(),
-    allowSimilar: z.boolean().optional(),
-    ...version,
-  }),
+  createSpec.extend({ kind: z.literal('create'), containerId: id, ...version }),
   target.extend({
     kind: z.literal('rename'),
     name,
@@ -57,7 +55,11 @@ export const columnMessage = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('columnPreview'), request: typeTarget }),
   z.strictObject({ op: z.literal('columnChange'), request: mutation }),
 ]);
-export const tagsResult = z.array(z.strictObject({ id, name }));
+export const tagsResult = z.strictObject({
+  ok: z.literal(true),
+  result: z.array(z.strictObject({ id, name })),
+});
+export type ColumnMessage = z.infer<typeof columnMessage>;
 const preview = confirmation.extend({
   affected: revision,
   cleared: revision,

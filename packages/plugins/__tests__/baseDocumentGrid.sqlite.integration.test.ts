@@ -190,9 +190,6 @@ it('opens a view with a deleted filter, names the skipped condition and keeps th
   const { baseWorkspace } = await import('./fixtures/baseProject');
   const p = await baseWorkspace();
   const { createSqliteSemanticLayer } = await import('src/domains/semantic-layer');
-  const { changeColumn } = await import(
-    '../base/src/backend/features/columnManagement/manageColumns'
-  );
   const { readWorkspaceDocumentIdentity } = await import(
     'src/features/workspace/infrastructure/sqlite/workspaceDocumentProjection'
   );
@@ -206,7 +203,12 @@ it('opens a view with a deleted filter, names the skipped condition and keeps th
     const tag = createSqliteSemanticLayer(p.db, {
       read: id => readWorkspaceDocumentIdentity(p.db, id),
     }).defineTag({ name: '采购' });
-    const added = changeColumn(p.db, p.projectId, {
+    const { createBaseRendererRowSource } = await import(
+      '../base/src/renderer/features/rowWindowTransport'
+    );
+    const ops = createBaseRendererRowSource().columnOperations;
+    expect(await ops.listTags(p.tableId)).toContainEqual({ id: tag.id, name: '采购' });
+    const added = await ops.apply({
       containerId: p.tableId,
       tagId: tag.id,
       kind: 'create',
@@ -232,7 +234,10 @@ it('opens a view with a deleted filter, names the skipped condition and keeps th
     });
     // 先冻结文档 Hook 的旧响应，再经真实 IPC 打开。页面必须拿到最新字段定义。
     const content = readBaseContent(p.db, p.tableId);
-    const removed = changeColumn(p.db, p.projectId, {
+    expect(
+      await ops.previewType({ containerId: p.tableId, columnId, type: 'number' })
+    ).toMatchObject({ ok: true, result: { affected: 0, cleared: 0 } });
+    const removed = await ops.apply({
       containerId: p.tableId,
       columnId,
       kind: 'remove',
