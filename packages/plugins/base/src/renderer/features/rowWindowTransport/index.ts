@@ -32,6 +32,7 @@ import {
   savedColumnsSchema,
 } from '../../../shared/features/gridOperations/messages';
 import type {
+  BaseCellWrite,
   BaseRowWindowSource,
   BaseColumnOperations,
   BaseGridOperations,
@@ -106,7 +107,7 @@ export async function readCurrentLayout(containerId: string) {
     .parse(await invoke({ op: 'layout', request: { containerId } }));
 }
 export function createBaseRendererRowSource(
-  taskTarget?: (table: string) => { projectId: string; statusId: string } | undefined
+  revocationProject?: (request: BaseCellWrite) => string | undefined
 ): BaseRowWindowSource &
   Required<Pick<BaseRowWindowSource, 'groups' | 'find' | 'subscribeTable' | 'generation'>> & {
     operations: BaseGridOperations & Required<Pick<BaseGridOperations, 'moveRows' | 'deleteRows'>>;
@@ -188,14 +189,14 @@ export function createBaseRendererRowSource(
     },
     async writeCell(request) {
       const message = { op: 'write', request };
-      const task = taskTarget?.(request.containerId);
-      if (task && task.statusId === request.columnId) {
+      const projectId = revocationProject?.(request);
+      if (projectId) {
         // 收回授权只在当前点击内有效，不能先异步读取领取者或角色。
         const reply = await invokeRendererPluginClaimRevocation<unknown>(
           basePluginMeta.id,
           rowInvoke,
           {
-            projectId: task.projectId,
+            projectId,
             id: request.rowId,
             expectedRevision: request.expectedVersion,
           },

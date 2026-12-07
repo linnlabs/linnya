@@ -36,9 +36,6 @@ export function useTableView() {
       }
     );
   const translate = (key: string) => t(gridMessage(key));
-  const transport = createBaseRendererRowSource(table =>
-    document.value?.documentId === table ? document.value.layout.taskTarget : undefined
-  );
   const generation = useGenerationModels();
   // 各页面独立接纳更新，否则同文档的另一页面可能在本页编辑期间替换布局。
   const document = shallowRef(openedTable.value);
@@ -46,6 +43,17 @@ export function useTableView() {
     document.value = value;
   });
 
+  const taskConnection = computed(() => {
+    const layout = document.value?.layout;
+    return layout?.taskTable
+      ? createTaskPort(DEFAULT_BLOCK_SIZE * DEFAULT_MAX_CACHED_BLOCKS, layout.taskTarget)
+      : undefined;
+  });
+  const transport = createBaseRendererRowSource(request =>
+    document.value?.documentId === request.containerId
+      ? taskConnection.value?.revocationProject(request)
+      : undefined
+  );
   const { save, saveError, filterDraft } = useViewSettings(async (id, revision) => {
     if (document.value?.documentId === id && document.value.layout.revision < revision)
       await reloadLayout();
@@ -71,9 +79,7 @@ export function useTableView() {
       layout,
       tabs.value.some(v => v.id === selected.value) ? selected.value : undefined
     );
-    const tasks = layout.taskTable
-      ? createTaskPort(DEFAULT_BLOCK_SIZE * DEFAULT_MAX_CACHED_BLOCKS, layout.taskTarget?.projectId)
-      : undefined;
+    const tasks = taskConnection.value;
     const { columns, hiddenColumns } = gridColumns(layout, bindings, view);
     const query = {
       containerId,

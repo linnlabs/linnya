@@ -493,11 +493,34 @@ it('matches a named assignee using the registered agent of the current run', asy
     window: { kind: 'range', start: 0, limit: 1 },
   });
   const { createTaskPort } = await import('../base/src/renderer/features/rowWindowTransport/tasks');
-  const gridTasks = createTaskPort(200);
+  const gridTasks = createTaskPort(200, { projectId: p.projectId, statusId: p.roles.status });
   gridTasks.accept(page);
   expect(
     gridTasks.port.getRowState({ rowId: row, version: page.rows[0].version, cells: {} })
   ).toMatchObject({ claimantLabel: name, claimedByOther: true });
+  const edit = {
+    containerId: p.table,
+    rowId: row,
+    columnId: p.roles.status,
+    expectedVersion: page.rows[0].version,
+    value: p.done,
+  };
+  expect(gridTasks.revocationProject(edit)).toBe(p.projectId);
+  expect(
+    await p.cli(['task', 'release', p.table, row, String(edit.expectedVersion), 'pause'], 'owner')
+  ).toMatchObject({ ok: true });
+  const released = await p
+    .rowsFor(p.db, p.projectId, true)
+    .source.readWindow({
+      containerId: p.table,
+      sorts: [],
+      columnIds: [],
+      window: { kind: 'range', start: 0, limit: 1 },
+    });
+  gridTasks.accept(released);
+  expect(
+    gridTasks.revocationProject({ ...edit, expectedVersion: released.rows[0].version })
+  ).toBeUndefined();
 });
 
 it('summarizes active project tables and uses the task inbox for its badge', async ({
@@ -697,9 +720,11 @@ it('keeps ownership and status together when a person reclaims or edits a task',
     values: { [p.roles.status]: p.todo },
   });
   expect(latestPageReviews(p.db, p.table, [rowId]).get(rowId)?.note).toBe('重排任务优先级');
-  expect(await p.cli(['task', 'submit', p.table, rowId, '3', 'deliver', '提交结果'])).toMatchObject({
-    code: 'claim_revoked',
-  });
+  expect(await p.cli(['task', 'submit', p.table, rowId, '3', 'deliver', '提交结果'])).toMatchObject(
+    {
+      code: 'claim_revoked',
+    }
+  );
   const other = p.seed({ [p.roles.status]: p.todo });
   expect(await p.cli(['task', 'claim', p.table, other, '1', 'take-other'])).toMatchObject({
     ok: true,
