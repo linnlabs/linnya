@@ -48,6 +48,16 @@ export type BaseGenerationItem =
 export interface BaseGenerationProgress extends Pick<GenerationProgress, 'state' | 'inFlightCount'> {
   readonly items: readonly BaseGenerationItem[];
 }
+/** 后端进程内原句柄的当前快照。视图只描述提交范围，切换视图仍可操作同一批次。 */
+export interface BaseRecoverableGenerationBatch {
+  readonly batchId: string;
+  readonly columnId: string;
+  readonly kind: BaseGenerationSettings['kind'];
+  readonly viewId?: string;
+  readonly scope: BaseGenerationScope;
+  readonly progress: BaseGenerationProgress;
+  readonly actions: { readonly stop: boolean; readonly resume: boolean; readonly retry: boolean };
+}
 export type BaseGenerationStart =
   | { readonly status: 'started'; readonly batchId: string }
   | { readonly status: 'nothing_to_generate'; readonly items: readonly BaseGenerationItem[] }
@@ -57,6 +67,8 @@ export interface BaseGenerationTarget {
   readonly columnId: string;
 }
 export interface BaseGenerationOperations {
+  /** 正式数据源从后端找回批次；独立开发页可只提供本地生成。 */
+  listRecoverable?(containerId: string): Promise<readonly BaseRecoverableGenerationBatch[]>;
   configure(
     target: BaseGenerationTarget & {
       expectedLayoutRevision: number;
