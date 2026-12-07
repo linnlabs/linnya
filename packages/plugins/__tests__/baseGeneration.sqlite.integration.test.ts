@@ -7,6 +7,7 @@ import type { GenerationStart } from '@plugin/backend/pluginGeneration';
 import type { BackendPluginIpcHandler } from '@plugin/backend/pluginIpcRuntime';
 import { duplicateWorkspaceDocument } from 'src/features/workspace/document-lifecycle/orchestration/duplicateWorkspaceDocument';
 import { createWorkspaceDocumentLifecycleProviderResolver } from 'src/app-hosts/linnya/adapters/document-lifecycle/createWorkspaceDocumentLifecycleProviderResolver';
+import { registerGeneratedProjectAssets } from 'src/domains/assets/features/generated-image-publication';
 import { baseWorkspace } from './fixtures/baseProject';
 import { createBaseBackendPlugin } from '../base/src/backend';
 import { openBaseRecords } from '../base/src/backend/adapters/baseHost';
@@ -352,15 +353,22 @@ it('forwards the missing image model reason and appends project assets on a conf
     s.db
       .prepare("INSERT INTO assets(id,uri,storage_status,created_at) VALUES (?,?,'local',1)")
       .run(id, `asset:${id}`);
-    s.db
-      .prepare('INSERT INTO document_asset_links(document_node_id,asset_id) VALUES (?,?)')
-      .run(s.tableId, id);
   }
+  // 正式生成端口先发布到项目；只有成功写回的结果才属于这张表。
+  registerGeneratedProjectAssets(s.db, s.projectId, ['frame', 'frame2']);
+  const linked = () =>
+    s.db
+      .prepare(
+        'SELECT asset_id FROM document_asset_links WHERE document_node_id=? ORDER BY asset_id'
+      )
+      .all(s.tableId);
+  expect(linked()).toEqual([]);
   expect(await s.gesture({ op: 'retry', batchId: run.batchId, rowIds: [r.receipt.id] })).toEqual(
     run
   );
   expect((await s.finish(run.batchId)).items[0].state).toBe('completed');
   expect(execute).toHaveBeenCalledTimes(1);
+  expect(linked()).toEqual([{ asset_id: 'frame' }]);
   expect(s.records.readCellSource(r.receipt.id, columnId)).toMatchObject({
     modelId: 'first-model',
   });
@@ -375,6 +383,7 @@ it('forwards the missing image model reason and appends project assets on a conf
     kind: 'assets',
     assetIds: ['frame', 'frame2'],
   });
+  expect(linked()).toEqual([{ asset_id: 'frame' }, { asset_id: 'frame2' }]);
 });
 
 it('marks only shots using the changed reference image and separates settings changes from input changes', async ({
