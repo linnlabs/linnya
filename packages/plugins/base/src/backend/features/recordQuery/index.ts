@@ -1,3 +1,4 @@
+import { equalityTerms } from '../../../shared/features/rowWindow/filter';
 import type { SemanticRecordQuery, SemanticRecordCondition } from '@plugin/backend/semanticRecords';
 import type { BaseView, BaseSort } from '../../../shared/definitions/view';
 import type { BaseLayout } from '../baseDocument/layout';
@@ -17,19 +18,10 @@ export function compileRecordQuery(
     !['number', 'date', 'checkbox', 'text', 'url'].includes(fields.get(sort.columnId)?.type ?? '')
   )
     throw new Error('记录端口暂不支持此列排序。');
-  if (filter?.match === 'any' && filter.conditions.length > 1)
-    throw new Error('记录端口暂不支持多条件任选。');
-  const where: SemanticRecordCondition[] = (filter?.conditions ?? []).map(
-    ({ field, op, value }) => {
-      if (!fields.has(field)) throw new Error(`未绑定的筛选字段 ${field}`);
-      if (
-        op !== 'eq' ||
-        (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean')
-      )
-        throw new Error('记录端口暂只支持标量等值筛选。');
-      return { kind: 'equals', fieldId: field, value };
-    }
-  );
+  const where: SemanticRecordCondition[] = equalityTerms(filter).map(term => {
+    if (!fields.has(term.fieldId)) throw new Error(`未绑定的筛选字段 ${term.fieldId}`);
+    return { kind: 'equals', ...term };
+  });
   return {
     containerId,
     where,

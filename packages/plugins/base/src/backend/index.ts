@@ -1,3 +1,6 @@
+import { rowChanged } from '../shared/features/rowWindow/messages';
+import { rowIpc } from './adapters/rowIpc';
+import { createBaseRows } from './features/rowWindow/runtime';
 import type { OpenBaseRecords } from './adapters/baseHost';
 import type { PluginBackendContribution } from '@plugin/backend/pluginContribution';
 import { basePluginCli } from '../cli';
@@ -6,7 +9,10 @@ import { createBaseDocumentHook } from './features/baseDocument/documentHook';
 import { baseDocumentMigration } from './features/baseDocument/migration';
 
 export function createBaseBackendPlugin(open?: OpenBaseRecords): PluginBackendContribution {
+  const rowsFor = createBaseRows(open);
   return {
+    ipc: rowIpc(rowsFor),
+    rendererPush: { channels: [rowChanged] },
     meta: basePluginMeta,
     ownedTables: baseManifest.ownedTables,
     pluginMigrations: [baseDocumentMigration],

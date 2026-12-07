@@ -40,3 +40,5 @@ export const rendererPlugin: RendererPluginContribution = {
     },
   ],
 };
+
+export { createBaseRendererRowSource } from './features/rowWindowTransport';

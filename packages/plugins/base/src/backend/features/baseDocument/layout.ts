@@ -1,4 +1,4 @@
-import { ProjectFieldConditionSchema } from '@app/schemas';
+import { sortSchema, filterSchema } from '../../../shared/features/rowWindow/messages';
 import { z } from 'zod';
 import { BASE_COLUMN_TYPE_IDS } from '../../../shared/definitions/columnTypes';
 import type { BaseView } from '../../../shared/definitions/view';
@@ -8,11 +8,6 @@ const name = z.string().trim().min(1);
 export const visibleColumnSchema = z.strictObject({
   columnId: id,
   width: z.int().min(64).optional(),
-});
-export const sortSchema = z.strictObject({ columnId: id, direction: z.enum(['asc', 'desc']) });
-export const filterSchema = z.strictObject({
-  match: z.enum(['all', 'any']),
-  conditions: z.array(ProjectFieldConditionSchema),
 });
 const order = z.discriminatedUnion('hasSort', [
   z.strictObject({ hasSort: z.literal(false), sorts: z.tuple([]) }),
