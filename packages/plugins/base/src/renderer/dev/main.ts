@@ -77,6 +77,7 @@ const r8Flags = {
   withTasks: params.get('tasks') === '1',
   imageShapeKind: rawImageShape === 'size' ? ('size' as const) : ('aspect_ratio' as const),
   deferredStopDrain: params.get('stoppingDemo') === '1',
+  withRecoveredBatch: params.get('recoveredBatch') === '1',
 };
 
 const allColumnsRef = shallowRef<readonly BaseGridColumn[]>([]);
@@ -483,6 +484,7 @@ const DevGridApp = defineComponent({
         emptyText: baseText('base.document.empty').fallback,
         showAddRow: Boolean(tableRef.value.source.operations?.addRow),
         showAddColumn: Boolean(tableRef.value.source.columnOperations),
+        recoverableGenerationBatches: r8Enhanced?.recoverableBatches?.value,
         onOpenRowDetail: handleOpenDetail,
         onAddRow: () => {
           void gridRef.value?.insertRowBelowActive();

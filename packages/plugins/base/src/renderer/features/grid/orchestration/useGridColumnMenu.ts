@@ -196,7 +196,8 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       hasSaveViewColumns: hasSaveViewColumns.value,
       translate: getTranslate(),
     });
-    if (actions.length === 0) return false;
+    const hasGenerationMenu = Boolean(options.source.value.generation && column.generation);
+    if (actions.length === 0 && !hasGenerationMenu) return false;
 
     if (
       openMenu.value?.kind === 'column' &&

@@ -1,102 +1,65 @@
 import { errorToString } from '@linnya/foundation';
 import { useRepeatingTimer } from '@linnya/renderer-ui';
 import type {
-  BaseGenerationItem,
-  BaseGenerationProgress,
   BaseGenerationScope,
   BaseGenerationSettings,
   BaseWindowRow,
 } from '@plugin/base/shared';
-import { computed, onScopeDispose, ref, shallowRef, watch, type ComputedRef } from 'vue';
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { formatGenerationMessage } from '../definitions/generationMessages';
-import type { GridTranslateFn } from '../definitions/gridMessages';
-import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
+import type {
+  ActiveGenerationBatch,
+  ActiveGenerationDialog,
+  GenerationHeaderState,
+  UseGridGenerationOptions,
+} from '../definitions/generationTypes';
+import type { BaseGridColumn } from '../definitions/gridTypes';
 import {
-  computeGenerationBatchStats,
   defaultSampleLimitForKind,
   detectModelMissingKind,
   resolveGenerationCellState,
-  type GenerationBatchStats,
   type GenerationCellState,
   type GenerationKind,
 } from '../functions/gridGeneration';
+import {
+  buildActiveGenerationBatchRecord,
+  mergeGenerationBatches,
+  reconcileLocalBatchesWithRecoverable,
+  type LocalGenerationBatchEntry,
+  type RecoverableSignatureEntry,
+} from '../functions/gridGenerationRecovery';
 import { useGridGenerationStale } from './useGridGenerationStale';
 
-export interface ActiveGenerationBatch {
-  readonly batchId: string | null;
-  readonly columnId: string;
-  readonly columnLabel: string;
-  readonly kind: GenerationKind;
-  readonly isSample: boolean;
-  readonly progress: BaseGenerationProgress;
-  readonly stats: GenerationBatchStats;
-  readonly itemsByRowId: ReadonlyMap<string, BaseGenerationItem>;
-  readonly notice: string | null;
-  readonly errorReason: string | null;
-  readonly errorMessage: string | null;
-  readonly modelMissingKind: GenerationKind | null;
-}
-
-export interface GenerationHeaderState {
-  readonly isAiColumn: boolean;
-  readonly isRunning: boolean;
-  readonly isStopping: boolean;
-  readonly inFlightCount: number;
-  readonly completed: number;
-  readonly total: number;
-  readonly failedCount: number;
-  readonly staleCount: number;
-}
-
-export type ActiveGenerationDialog =
-  | {
-      readonly mode: 'create';
-      readonly sourceColumn: BaseGridColumn;
-      readonly initialKind: GenerationKind;
-      readonly busy: boolean;
-      readonly errorReason: string | null;
-      readonly modelMissingKind: GenerationKind | null;
-    }
-  | {
-      readonly mode: 'createdSample';
-      readonly column: BaseGridColumn;
-      readonly initialSampleLimit: number;
-      readonly busy: boolean;
-      readonly errorReason: string | null;
-      readonly modelMissingKind: GenerationKind | null;
-    }
-  | {
-      readonly mode: 'run';
-      readonly column: BaseGridColumn;
-      readonly busy: boolean;
-      readonly errorReason: string | null;
-      readonly modelMissingKind: GenerationKind | null;
-    }
-  | {
-      readonly mode: 'configure';
-      readonly column: BaseGridColumn;
-      readonly busy: boolean;
-      readonly errorReason: string | null;
-      readonly modelMissingKind: GenerationKind | null;
-    };
-
-export interface UseGridGenerationOptions {
-  readonly table: ComputedRef<BaseGridTableSource>;
-  readonly allColumns: ComputedRef<readonly BaseGridColumn[]>;
-  readonly totalRowCount: ComputedRef<number>;
-  readonly selectedRowIds: ComputedRef<readonly string[]>;
-  readonly translate: ComputedRef<GridTranslateFn>;
-  readonly onColumnCreated?: (column: BaseGridColumn) => void;
-}
+export type {
+  ActiveGenerationBatch,
+  ActiveGenerationDialog,
+  GenerationHeaderState,
+  UseGridGenerationOptions,
+};
 
 /**
  * AI 列交互编排：直接经 `source.generation` / `source.columnOperations` 驱动建列、试跑、铺开、
- * 单格重试/重新生成、停止与释放；确认框由宿主负责，前端不另弹窗确认。
+ * 单格重试/重新生成、停止与释放，并与外部找回批次按 batchId 合并；确认框由宿主负责。
  */
 export function useGridGeneration(options: UseGridGenerationOptions) {
   const activeDialog = ref<ActiveGenerationDialog | null>(null);
-  const batchesByColumn = shallowRef<ReadonlyMap<string, ActiveGenerationBatch>>(new Map());
+  const localEntriesByColumn = shallowRef<ReadonlyMap<string, LocalGenerationBatchEntry>>(new Map());
+  const dismissedRecoverableIds = shallowRef<ReadonlySet<string>>(new Set());
   const focusedBannerColumnId = shallowRef<string | null>(null);
+  let prevRecoverableSignatures: ReadonlyMap<string, RecoverableSignatureEntry> = new Map();
+
+  const mergedBatches = computed(() =>
+    mergeGenerationBatches({
+      localEntriesByColumn: localEntriesByColumn.value,
+      recoverableBatches: options.recoverableBatches?.value ?? [],
+      dismissedRecoverableIds: dismissedRecoverableIds.value,
+      focusedColumnId: focusedBannerColumnId.value,
+      allColumns: options.allColumns.value,
+      translate: options.translate.value,
+    })
+  );
+  const batchesByColumn = computed(() => mergedBatches.value.byColumn);
+  const bannerBatches = computed(() => mergedBatches.value.banners);
 
   const staleTracker = useGridGenerationStale({
     table: options.table,
@@ -118,36 +81,57 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
     getColumnStaleCount,
   } = staleTracker;
 
+  watch(
+    () => options.recoverableBatches?.value ?? [],
+    nextRecoverable => {
+      const reconciled = reconcileLocalBatchesWithRecoverable({
+        prevSignatures: prevRecoverableSignatures,
+        nextRecoverable,
+        localEntriesByColumn: localEntriesByColumn.value,
+        dismissedRecoverableIds: dismissedRecoverableIds.value,
+      });
+      prevRecoverableSignatures = reconciled.nextSignatures;
+      if (reconciled.localChanged) localEntriesByColumn.value = reconciled.nextLocal;
+      if (reconciled.dismissedChanged) dismissedRecoverableIds.value = reconciled.nextDismissed;
+      for (const colId of reconciled.staleColumnIds) void refreshStaleForColumn(colId);
+    },
+    { immediate: true }
+  );
+
   const hasGenerationPort = computed(() => Boolean(options.table.value.source.generation));
   const canCreateAiColumn = computed(() =>
     Boolean(options.table.value.source.generation && options.table.value.source.columnOperations)
   );
 
-  const hasRunningBatch = computed(() => {
-    for (const batch of batchesByColumn.value.values()) {
-      if (batch.stats.isRunning && batch.batchId) return true;
+  // 仅对本页主动驱动（发起/操作过）的运行中批次启用本地轮询，避免对被动找回快照重复轮询。
+  const hasRunningLocalBatch = computed(() => {
+    for (const entry of localEntriesByColumn.value.values()) {
+      if (entry.batch.stats.isRunning && entry.batch.batchId) return true;
     }
     return false;
   });
 
   const activeBannerBatch = computed<ActiveGenerationBatch | null>(() => {
     const map = batchesByColumn.value;
-    if (map.size === 0) return null;
+    if (map.size === 0) return bannerBatches.value[bannerBatches.value.length - 1] ?? null;
     if (focusedBannerColumnId.value) {
       const hit = map.get(focusedBannerColumnId.value);
       if (hit) return hit;
     }
-    for (const batch of map.values()) {
+    for (const batch of bannerBatches.value) {
       if (batch.stats.isRunning) return batch;
     }
-    const all = [...map.values()];
-    return all[all.length - 1] ?? null;
+    return bannerBatches.value[bannerBatches.value.length - 1] ?? null;
   });
 
-  function setBatch(columnId: string, batch: ActiveGenerationBatch | null): void {
-    const next = new Map(batchesByColumn.value);
+  function setBatch(
+    columnId: string,
+    batch: ActiveGenerationBatch | null,
+    origin: 'local' | 'recoverable' = 'local'
+  ): void {
+    const next = new Map(localEntriesByColumn.value);
     if (batch) {
-      next.set(columnId, batch);
+      next.set(columnId, { batch, origin });
       focusedBannerColumnId.value = columnId;
     } else {
       next.delete(columnId);
@@ -155,44 +139,19 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
         focusedBannerColumnId.value = null;
       }
     }
-    batchesByColumn.value = next;
+    localEntriesByColumn.value = next;
   }
 
-  function buildBatchRecord(params: {
-    readonly batchId: string | null;
-    readonly columnId: string;
-    readonly columnLabel: string;
-    readonly kind: GenerationKind;
-    readonly isSample: boolean;
-    readonly progress: BaseGenerationProgress;
-    readonly notice?: string | null;
-    readonly errorReason?: string | null;
-    readonly errorMessage?: string | null;
-    readonly modelMissingKind?: GenerationKind | null;
-  }): ActiveGenerationBatch {
-    const stats = computeGenerationBatchStats(params.progress);
-    const itemsByRowId = new Map<string, BaseGenerationItem>();
-    for (const item of params.progress.items) itemsByRowId.set(item.id, item);
-    return {
-      batchId: params.batchId,
-      columnId: params.columnId,
-      columnLabel: params.columnLabel,
-      kind: params.kind,
-      isSample: params.isSample,
-      progress: params.progress,
-      stats,
-      itemsByRowId,
-      notice: params.notice ?? null,
-      errorReason: params.errorReason ?? stats.firstFailureReason,
-      errorMessage: params.errorMessage ?? stats.firstFailureMessage,
-      modelMissingKind: params.modelMissingKind ?? stats.failedModelMissingKind,
-    };
-  }
+  const buildBatchRecord = buildActiveGenerationBatchRecord;
 
   const pollingColumns = new Set<string>();
   const stoppingColumns = new Set<string>();
 
-  async function pollOneBatch(batch: ActiveGenerationBatch, force = false): Promise<void> {
+  async function pollOneBatch(
+    batch: ActiveGenerationBatch,
+    force = false,
+    origin: 'local' | 'recoverable' = localEntriesByColumn.value.get(batch.columnId)?.origin ?? 'local'
+  ): Promise<void> {
     const gen = options.table.value.source.generation;
     if (!gen || !batch.batchId) return;
     if (!force && pollingColumns.has(batch.columnId)) return;
@@ -209,7 +168,7 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
         isSample: batch.isSample,
         progress,
       });
-      setBatch(batch.columnId, updated);
+      setBatch(batch.columnId, updated, origin);
       if (!updated.stats.isRunning) {
         void refreshStaleForColumn(batch.columnId);
       }
@@ -217,11 +176,15 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
       const latest = batchesByColumn.value.get(batch.columnId);
       if (!latest || latest.batchId !== batch.batchId) return;
       const reason = errorToString(error);
-      setBatch(batch.columnId, {
-        ...latest,
-        errorReason: reason,
-        modelMissingKind: detectModelMissingKind(reason),
-      });
+      setBatch(
+        batch.columnId,
+        {
+          ...latest,
+          errorReason: reason,
+          modelMissingKind: detectModelMissingKind(reason),
+        },
+        origin
+      );
     } finally {
       pollingColumns.delete(batch.columnId);
     }
@@ -230,15 +193,15 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
   const poller = useRepeatingTimer();
 
   function pollRunningBatches(): void {
-    for (const batch of batchesByColumn.value.values()) {
-      if (batch.stats.isRunning && batch.batchId) {
-        void pollOneBatch(batch);
+    for (const entry of localEntriesByColumn.value.values()) {
+      if (entry.batch.stats.isRunning && entry.batch.batchId) {
+        void pollOneBatch(entry.batch, false, entry.origin);
       }
     }
   }
 
   watch(
-    hasRunningBatch,
+    hasRunningLocalBatch,
     running => {
       if (running) poller.start(pollRunningBatches, 240);
       else poller.stop();
@@ -544,6 +507,7 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
     const targetIds = specificRowIds ?? batch.stats.failedRowIds;
     if (action === 'resume' ? !batch.stats.notStartedRowIds.length : !targetIds.length)
       return false;
+    const origin = localEntriesByColumn.value.get(columnId)?.origin ?? 'recoverable';
     try {
       const containerId = options.table.value.containerId;
       const started =
@@ -560,18 +524,25 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
           isSample: batch.isSample,
           progress,
         });
-        setBatch(columnId, record);
+        setBatch(columnId, record, origin);
         if (!record.stats.isRunning) void refreshStaleForColumn(columnId);
         return true;
+      }
+      if (started.status === 'invalid_request' || started.status === 'user_interface_required') {
+        setBatch(columnId, { ...batch, errorReason: started.status }, origin);
       }
       return false;
     } catch (error) {
       const reason = errorToString(error);
-      setBatch(columnId, {
-        ...batch,
-        errorReason: reason,
-        modelMissingKind: detectModelMissingKind(reason),
-      });
+      setBatch(
+        columnId,
+        {
+          ...batch,
+          errorReason: reason,
+          modelMissingKind: detectModelMissingKind(reason),
+        },
+        origin
+      );
       return false;
     }
   }
@@ -590,10 +561,11 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
     if (!gen || !batch?.batchId || batch.progress.state !== 'running' || stoppingColumns.has(columnId)) {
       return;
     }
+    const origin = localEntriesByColumn.value.get(columnId)?.origin ?? 'recoverable';
     stoppingColumns.add(columnId);
     try {
       await gen.stop(options.table.value.containerId, batch.batchId);
-      await pollOneBatch(batch, true);
+      await pollOneBatch(batch, true, origin);
     } finally {
       stoppingColumns.delete(columnId);
     }
@@ -609,6 +581,11 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
       } catch {
         // 已释放或批次不存在时直接收起横幅。
       }
+    }
+    if (batch.batchId && (options.recoverableBatches?.value ?? []).some(b => b.batchId === batch.batchId)) {
+      const nextDismissed = new Set(dismissedRecoverableIds.value);
+      nextDismissed.add(batch.batchId);
+      dismissedRecoverableIds.value = nextDismissed;
     }
     setBatch(columnId, null);
   }
@@ -654,6 +631,7 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
     canCreateAiColumn,
     activeDialog,
     activeBannerBatch,
+    bannerBatches,
     batchesByColumn,
     staleByColumn,
     openCreateDialog,

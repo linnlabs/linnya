@@ -3,14 +3,18 @@ import type {
   BaseGenerationItem,
   BaseGenerationOperations,
   BaseGenerationProgress,
+  BaseGenerationScope,
   BaseGenerationSettings,
   BaseGenerationStart,
+  BaseRecoverableGenerationBatch,
 } from '@plugin/base/shared';
 import type { BaseGridColumn } from '../features/grid';
 import { appendAssetsToValue, parseAssetsValue } from '../features/grid';
 
 interface MockBatch {
   readonly columnId: string;
+  readonly kind: BaseGenerationSettings['kind'];
+  readonly scope: BaseGenerationScope;
   state: BaseGenerationProgress['state'];
   items: BaseGenerationItem[];
 }
@@ -28,6 +32,7 @@ export interface DevGenerationPortOptions {
   readonly missingImageModel?: boolean;
   readonly modelImageShapeKind?: 'size' | 'aspect_ratio' | null;
   readonly deferredStopDrain?: boolean;
+  readonly onBatchesChanged?: (recoverable: readonly BaseRecoverableGenerationBatch[]) => void;
 }
 
 export interface DevGenerationController {
@@ -39,6 +44,11 @@ export interface DevGenerationController {
     count?: number,
     opts?: { readonly failCount?: number; readonly batchId?: string }
   ) => number;
+  /** 预先注入一个进行中的批次，模拟“带着进行中批次重新打开表”。 */
+  readonly seedRunningBatch: (
+    columnId: string,
+    opts?: { readonly completedCount?: number; readonly inFlightCount?: number; readonly totalRows?: number }
+  ) => BaseRecoverableGenerationBatch | null;
 }
 
 /**
@@ -109,6 +119,38 @@ export function createDevGenerationController(
     return { id: rowId, state: 'completed' };
   }
 
+  function buildRecoverableSnapshots(): readonly BaseRecoverableGenerationBatch[] {
+    const result: BaseRecoverableGenerationBatch[] = [];
+    for (const [batchId, batch] of batches.entries()) {
+      const progress: BaseGenerationProgress = {
+        state: batch.state,
+        inFlightCount: batch.items.filter(i => i.state === 'running').length,
+        items: [...batch.items],
+      };
+      const stopped = progress.state === 'stopped';
+      const actions = {
+        stop: progress.state === 'running',
+        resume: stopped && progress.items.some(i => i.state === 'not_started'),
+        retry: stopped && progress.items.some(i => i.state === 'failed'),
+      };
+      if (actions.stop || progress.state === 'stopping' || actions.resume || actions.retry) {
+        result.push({
+          batchId,
+          columnId: batch.columnId,
+          kind: batch.kind,
+          scope: batch.scope,
+          progress,
+          actions,
+        });
+      }
+    }
+    return result;
+  }
+
+  function notifyBatchesChanged(): void {
+    options.onBatchesChanged?.(buildRecoverableSnapshots());
+  }
+
   function completeItems(
     batchId: string,
     rowIds: readonly string[]
@@ -128,6 +170,7 @@ export function createDevGenerationController(
       : batch.items.some(i => i.state === 'not_started')
         ? 'stopped'
         : 'finished';
+    notifyBatchesChanged();
     return { status: 'started', batchId };
   }
 
@@ -171,10 +214,43 @@ export function createDevGenerationController(
           : 'finished';
       }
     }
+    notifyBatchesChanged();
     return remainingInFlight;
   }
 
+  function seedRunningBatch(
+    columnId: string,
+    opts?: { readonly completedCount?: number; readonly inFlightCount?: number; readonly totalRows?: number }
+  ): BaseRecoverableGenerationBatch | null {
+    const col = options.getColumns().find(c => c.id === columnId);
+    const config = settingsByCol.get(columnId) ?? col?.generation;
+    if (!config) return null;
+    const total = Math.max(1, Math.min(options.getRowCount(), opts?.totalRows ?? 10));
+    const completedCount = Math.min(total - 1, Math.max(0, opts?.completedCount ?? 4));
+    const inFlightCount = Math.min(total - completedCount, Math.max(1, opts?.inFlightCount ?? 3));
+    const batchId = `dev_recovered_${batchSeq++}`;
+    const items: BaseGenerationItem[] = Array.from({ length: total }, (_, idx) => {
+      const id = `r${idx}`;
+      if (idx < completedCount) return applyRowGeneration(id, columnId, config.settings, batchId);
+      if (idx < completedCount + inFlightCount) return { id, state: 'running' };
+      return { id, state: 'queued' };
+    });
+    batches.set(batchId, {
+      columnId,
+      kind: config.settings.kind,
+      scope: { kind: 'all' },
+      state: 'running',
+      items,
+    });
+    const snapshots = buildRecoverableSnapshots();
+    options.onBatchesChanged?.(snapshots);
+    return snapshots.find(b => b.batchId === batchId) ?? null;
+  }
+
   const port: BaseGenerationOperations = {
+    async listRecoverable() {
+      return buildRecoverableSnapshots();
+    },
     async configure(target) {
       const prev = settingsByCol.get(target.columnId);
       const nextRev = (prev?.revision ?? 0) + 1;
@@ -248,9 +324,12 @@ export function createDevGenerationController(
       const hasRunning = items.some(item => item.state === 'running');
       batches.set(batchId, {
         columnId: target.columnId,
+        kind: config.settings.kind,
+        scope: target.scope,
         state: hasRunning ? 'running' : 'finished',
         items,
       });
+      notifyBatchesChanged();
       return { status: 'started', batchId };
     },
     async resume(_containerId, batchId) {
@@ -288,6 +367,7 @@ export function createDevGenerationController(
       const hasInFlight = batch.items.some(item => item.state === 'running');
       if (options.deferredStopDrain && hasInFlight) {
         batch.state = 'stopping';
+        notifyBatchesChanged();
         return;
       }
       completeItems(
@@ -295,6 +375,7 @@ export function createDevGenerationController(
         batch.items.filter(i => i.state === 'running').map(i => i.id)
       );
       batch.state = 'stopped';
+      notifyBatchesChanged();
     },
     async cancelItem(_containerId, batchId, rowId) {
       const batch = batches.get(batchId);
@@ -305,6 +386,7 @@ export function createDevGenerationController(
     },
     async release(_containerId, batchId) {
       batches.delete(batchId);
+      notifyBatchesChanged();
     },
     async stale(target) {
       const map = staleByCol.get(target.columnId);
@@ -345,7 +427,7 @@ export function createDevGenerationController(
     }
   }
 
-  return { port, markInputColumnEdited, settleInFlight };
+  return { port, markInputColumnEdited, settleInFlight, seedRunningBatch };
 }
 
 export function createDevGenerationPort(options: DevGenerationPortOptions): BaseGenerationOperations {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { BaseView, BaseWindowRow } from '@plugin/base/shared';
+import type { BaseRecoverableGenerationBatch, BaseView, BaseWindowRow } from '@plugin/base/shared';
 import { useHoverTooltipService } from '@linnya/renderer-ui';
 import { computed } from 'vue';
 import { defaultGridText } from '../../localization/messages';
@@ -60,6 +60,7 @@ const props = withDefaults(
     ariaLabel?: string;
     showAddRow?: boolean;
     showAddColumn?: boolean;
+    recoverableGenerationBatches?: readonly BaseRecoverableGenerationBatch[];
     translate?: (message: string) => string;
   }>(),
   {
@@ -77,6 +78,7 @@ const props = withDefaults(
     ariaLabel: undefined,
     showAddRow: undefined,
     showAddColumn: undefined,
+    recoverableGenerationBatches: undefined,
     translate: defaultGridText,
   }
 );
@@ -226,6 +228,7 @@ const generation = useGridGeneration({
   totalRowCount: rowCount,
   selectedRowIds,
   translate: computed(() => props.translate),
+  recoverableBatches: computed(() => props.recoverableGenerationBatches ?? []),
 });
 const tasks = useGridTasks({
   table: computed(() => props.table),
@@ -387,6 +390,7 @@ defineExpose({
       :invalid-reference-notices="invalidReferenceNotices"
       :status-banner="statusBanner"
       :generation-batch="generation.activeBannerBatch.value"
+      :generation-batches="generation.bannerBatches.value"
       :task-notice="tasks.taskNotice.value"
       :translate="translate"
       @stop-generation="generation.stopBatch"
