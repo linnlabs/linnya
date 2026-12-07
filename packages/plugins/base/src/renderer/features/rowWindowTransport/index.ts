@@ -24,6 +24,8 @@ import {
   changesSchema,
   backlinksResult,
   countSchema,
+  groupsResult,
+  findResult,
   pageSchema,
   rowChanged,
   rowInvoke,
@@ -43,10 +45,11 @@ export function subscribeRelationTargetChanges(refresh: () => void) {
 export async function readCurrentLayout(containerId: string) {
   return layoutSchema.parse(await invoke({ op: 'layout', request: { containerId } }));
 }
-export function createBaseRendererRowSource(): BaseRowWindowSource & {
-  operations: BaseGridOperations;
-  columnOperations: BaseColumnOperations;
-} {
+export function createBaseRendererRowSource(): BaseRowWindowSource &
+  Required<Pick<BaseRowWindowSource, 'groups' | 'find'>> & {
+    operations: BaseGridOperations;
+    columnOperations: BaseColumnOperations;
+  } {
   return {
     async readBacklinks(containerId, rowId) {
       return backlinksResult.parse(
@@ -96,6 +99,12 @@ export function createBaseRendererRowSource(): BaseRowWindowSource & {
     },
     async readWindow(request) {
       return pageSchema.parse(await invoke({ op: 'window', request }));
+    },
+    async groups(request, columnId) {
+      return groupsResult.parse(await invoke({ op: 'groups', request, columnId }));
+    },
+    async find(request, search) {
+      return findResult.parse(await invoke({ op: 'find', request, search }));
     },
     async count(request) {
       return countSchema.parse(await invoke({ op: 'count', request }));

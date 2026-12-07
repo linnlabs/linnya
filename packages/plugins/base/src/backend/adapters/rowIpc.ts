@@ -65,6 +65,10 @@ function handleRowRequest(
       return pasteCells(db, runtime, msg.request.containerId, msg.request.cells);
     case 'window':
       return source.readWindow(msg.request);
+    case 'groups':
+      return source.groups(msg.request, msg.columnId);
+    case 'find':
+      return source.find(msg.request, msg.search);
     case 'count':
       return source.count(msg.request);
     case 'locate':

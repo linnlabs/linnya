@@ -1,5 +1,8 @@
+// @vitest-environment jsdom
+import { createBaseRendererRowSource } from '../base/src/renderer/features/rowWindowTransport';
+import type { BackendPluginIpcHandler } from '@plugin/backend/pluginIpcRuntime';
 import assert from 'node:assert/strict';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type {
   SemanticRecordCondition,
   SemanticRecordChange,
@@ -12,26 +15,35 @@ import { editLayout } from '../base/src/backend/features/baseDocument/editLayout
 import { changeColumn } from '../base/src/backend/features/columnManagement/manageColumns';
 import type { BaseColumnTypeId } from '../base/src/shared/definitions/columnTypes';
 
+function purchaseColumns({
+  db,
+  projectId,
+  tableId: containerId,
+}: Awaited<ReturnType<typeof baseWorkspace>>) {
+  const tagId = createHostSemanticLayer(db).defineTag({ name: '采购' }).id;
+  const layout = () => readLayout(db, containerId);
+  const add = (name: string, type: BaseColumnTypeId, choice = false) => {
+    const r = changeColumn(db, projectId, {
+      kind: 'create',
+      containerId,
+      tagId,
+      name,
+      type,
+      viewId: null,
+      expectedLayoutRevision: layout().revision,
+      options: choice ? [{ name: '第一' }, { name: '第二' }] : undefined,
+    });
+    assert(r.ok);
+    return r.result.columnId;
+  };
+  return { add, layout };
+}
+
 it('filters a purchase register by each scalar storage and retains nested conditions across field deletion and undo', async () => {
   const p = await baseWorkspace();
   try {
     const { db, projectId, tableId: containerId } = p;
-    const tagId = createHostSemanticLayer(db).defineTag({ name: '采购' }).id;
-    const layout = () => readLayout(db, containerId);
-    const add = (name: string, type: BaseColumnTypeId, choice = false) => {
-      const r = changeColumn(db, projectId, {
-        kind: 'create',
-        containerId,
-        tagId,
-        name,
-        type,
-        viewId: null,
-        expectedLayoutRevision: layout().revision,
-        options: choice ? [{ name: '第一' }, { name: '第二' }] : undefined,
-      });
-      assert(r.ok);
-      return r.result.columnId;
-    };
+    const { add, layout } = purchaseColumns(p);
     const title = add('品名', 'text'),
       number = add('单价', 'number'),
       url = add('目录链接', 'url'),
@@ -149,6 +161,107 @@ it('filters a purchase register by each scalar storage and retains nested condit
     );
     expect(await count()).toBe(1);
   } finally {
+    p.close();
+  }
+});
+
+it('pages search hits within a multi-select group in the same three-key order as its SQLite windows', async () => {
+  const p = await baseWorkspace();
+  try {
+    const { add, layout } = purchaseColumns(p);
+    const amount = add('金额', 'number'),
+      time = add('交付时刻', 'datetime'),
+      name = add('产品', 'text'),
+      tags = add('分类', 'multi_select', true);
+    const opts = layout().columns.find(c => c.columnId === tags)?.options;
+    assert(opts?.length === 2);
+    const [a, b] = opts.map(o => o.id),
+      containerId = p.tableId;
+    const data: readonly [number | null, string | null, string | null, string[]][] = [
+      [4, '2026-02-01T04:00:00+04:00', '件Ａ', [a, b]],
+      [null, null, '件末', [a]],
+      [4, null, '件晚', [a]],
+      [4, '2026-02-01T00:00:00Z', '件Ｃ', [a]],
+      [4, '2026-02-01T00:00:00Z', null, [a]],
+      [6, null, '独立', [b]],
+      [null, null, null, []],
+    ];
+    const { access } = createBaseRows()(p.db, p.projectId);
+    const write = access.records.writeBatch(
+      data.map(([price, when, title, options], i) => ({
+        kind: 'create',
+        containerId,
+        expectedRevision: 0,
+        positionKey: String(i),
+        cells: {
+          [amount]: { value: price },
+          [time]: { value: when },
+          [name]: { value: title },
+          [tags]: { value: options },
+        },
+      }))
+    );
+    assert(write.kind === 'written');
+    const ids = write.receipts.map(r => r.id);
+    const handlers = new Map<string, BackendPluginIpcHandler>();
+    p.plugin.ipc?.register({ getServices: () => p.context }, (_plugin, channel, handle) =>
+      handlers.set(channel, handle)
+    );
+    vi.stubGlobal('electronAPI', {
+      'plugin:invoke': async (_plugin: string, channel: string, payload: unknown) => {
+        const handle = handlers.get(channel);
+        assert(handle);
+        return handle({}, payload);
+      },
+    });
+    const source = createBaseRendererRowSource(),
+      query = {
+        containerId,
+        sorts: [
+          { columnId: amount, direction: 'desc' },
+          { columnId: time, direction: 'asc' },
+          { columnId: name, direction: 'desc' },
+        ],
+      } as const;
+    const grouped = await source.groups(query, tags);
+    expect(grouped.groups).toEqual([
+      { key: a, count: 5 },
+      { key: b, count: 2 },
+      { key: null, count: 1 },
+    ]);
+    const filtered = {
+      ...query,
+      filter: { kind: 'all', terms: [{ kind: 'not_empty', fieldId: name }] },
+    } as const;
+    expect((await source.groups(filtered, tags)).groups).toEqual([
+      { key: a, count: 4 },
+      { key: b, count: 2 },
+    ]);
+    for (const { key, count } of grouped.groups) {
+      const scope = { ...query, group: { columnId: tags, key } };
+      expect(await source.count(scope)).toBe(count);
+      const page = await source.readWindow({
+        ...scope,
+        columnIds: [name],
+        window: { kind: 'range', start: 0, limit: 8 },
+      });
+      expect(page.rows.map(r => r.rowId)).toEqual(
+        (key === a ? [3, 0, 4, 2, 1] : key === b ? [5, 0] : [6]).map(i => ids[i])
+      );
+    }
+    const scope = { ...query, group: { columnId: tags, key: a } };
+    const search = { columnIds: [name], text: '件', fromIndex: 0, limit: 2 };
+    const first = await source.find(scope, search);
+    expect(first.indices).toEqual([0, 1]);
+    const next = await source.find(scope, { ...search, fromIndex: first.indices[1] + 1 });
+    expect(next).toEqual({ indices: [3, 4], version: first.version });
+    expect(await source.locate(scope, ids[1])).toBe(4);
+    await expect(source.find(query, { ...search, columnIds: [amount] })).rejects.toThrow(
+      '文本和网址'
+    );
+    await expect(source.groups(scope, tags)).rejects.toThrow('一层');
+  } finally {
+    vi.unstubAllGlobals();
     p.close();
   }
 });

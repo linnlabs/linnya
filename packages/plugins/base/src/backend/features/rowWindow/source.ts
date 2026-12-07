@@ -1,3 +1,4 @@
+import { canGroup } from '../recordQuery/viewConditions';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { projectRow, readBaseBacklinks } from './presentation';
 import type {
@@ -56,14 +57,16 @@ export function createRecordWindowSource(
   access: BaseRecordAccess,
   layoutFor: (id: string) => BaseLayout,
   events: RowEvents
-): BaseRowWindowSource & Required<Pick<BaseRowWindowSource, 'readBacklinks'>> {
+): BaseRowWindowSource & Required<Pick<BaseRowWindowSource, 'readBacklinks' | 'groups' | 'find'>> {
   const { records } = access;
   function queryFor(input: BaseRowQuery) {
     const layout = layoutFor(input.containerId);
-    return {
-      layout,
-      query: compileRecordQuery(layout, input.containerId, input.sorts, input.filter),
-    };
+    const query = compileRecordQuery(layout, input.containerId, input.sorts, input.filter);
+    if (!input.group) return { layout, query };
+    const { columnId, key } = input.group;
+    if (!canGroup(requireColumn(layout, columnId)))
+      throw new Error(`字段 ${columnId} 不支持分组。`);
+    return { layout, query: { ...query, group: { fieldId: columnId, key } } };
   }
   // 值、行版本和逐格来源须对应同一 SQLite 快照。
   function readWindow(input: BaseRowWindowRequest) {
@@ -102,6 +105,21 @@ export function createRecordWindowSource(
     };
   }
   return {
+    async groups(input, columnId) {
+      if (input.group) throw new Error('只支持一层分组，请从整个视图读取组列表。');
+      const { layout, query } = queryFor(input);
+      if (!canGroup(requireColumn(layout, columnId)))
+        throw new Error(`字段 ${columnId} 不支持分组。`);
+      return records.groups({ containerId: query.containerId, where: query.where }, columnId);
+    },
+    async find(input, { columnIds, text, fromIndex, limit }) {
+      const { layout, query } = queryFor(input);
+      for (const id of columnIds) {
+        if (!['text', 'url'].includes(requireColumn(layout, id).type))
+          throw new Error('查找只支持文本和网址列。');
+      }
+      return records.find(query, { fieldIds: columnIds, text, fromIndex, limit });
+    },
     async readBacklinks(containerId, rowId) {
       layoutFor(containerId);
       return readBaseBacklinks(records, containerId, rowId);

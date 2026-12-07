@@ -2,7 +2,7 @@ import { createStructuredDisplay } from './structuredDisplay';
 import { computed, onMounted, onScopeDispose, shallowRef } from 'vue';
 import { errorToString } from '@linnya/foundation';
 import { subscribeWorkspaceMutations } from '@plugin/renderer/workspaceRuntime';
-import type { BaseRowWindowSource } from '../../../shared/definitions/rowWindow';
+import type { BaseRowWindowSource, BaseRowQuery } from '../../../shared/definitions/rowWindow';
 import { viewProjection } from '../../../shared/features/baseDocument/viewProjection';
 import { BASE_GRID_DEFAULT_COLUMN_WIDTH } from '../grid';
 import { createBaseRendererRowSource, subscribeRelationTargetChanges } from '../rowWindowTransport';
@@ -85,14 +85,18 @@ export function useTableView(transport: BaseRowWindowSource = createBaseRenderer
       width: widths.get(col.columnId) ?? BASE_GRID_DEFAULT_COLUMN_WIDTH,
     }));
     const query = { containerId, sorts: view?.order.sorts ?? [], filter: view?.filter };
+    const viewQuery = (input: BaseRowQuery) => ({ ...input, ...query });
+    const { groups, find } = transport;
     // 一次投影持有固定查询和错误状态。换视图后旧窗口的迟到响应不能覆盖新视图。
     const error = shallowRef('');
     const source: BaseRowWindowSource = {
       ...transport,
       layoutTarget: { viewId: view?.id ?? null, expectedLayoutRevision: layout.revision },
-      async count() {
+      groups: groups && ((input, columnId) => groups(viewQuery(input), columnId)),
+      find: find && ((input, search) => find(viewQuery(input), search)),
+      async count(input) {
         try {
-          return await transport.count(query);
+          return await transport.count(viewQuery(input));
         } catch (e) {
           error.value = errorToString(e);
           return 0;
@@ -111,9 +115,9 @@ export function useTableView(transport: BaseRowWindowSource = createBaseRenderer
           throw e;
         }
       },
-      async locate(_request, rowId) {
+      async locate(request, rowId) {
         try {
-          return await transport.locate(query, rowId);
+          return await transport.locate(viewQuery(request), rowId);
         } catch (e) {
           error.value = errorToString(e);
           return null;
