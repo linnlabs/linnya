@@ -13,3 +13,5 @@
 不持久化缓存，不改变修订或资产引用；删除页面只改变清单，共享块仍可被其他出现位置引用。后续布局、字体或资源事实变化会重新产生内容 hash，不能仅以 compiled revision 永久复用模型。
 
 `presentationViewSnapshot.integration.test.ts` 经 JSON 边界连接正式 Backend runtime 和 Renderer 读取：验证无损恢复、零新块刷新、复制的独立身份、100 页冷加载中途再次保存、缺块拒绝。SQLite current/draft 捕获由 persistence 集成测试覆盖。
+
+现行编辑身份格式的空白稿直接使用已保存的页面；没有元素时源码选区不可用。旧格式，以及有元素却缺少源码映射的文稿，继续按源码重建编辑身份。

@@ -29,12 +29,22 @@ import conversionStyles from './features/documentConversion/styles/canvasDocumen
 
 const CANVAS_SETTINGS_ID = `${CANVAS_PLUGIN_ID}:settings`;
 let stopPreferences: (() => void) | null = null;
-const modules = import.meta.glob<{ default: Component }>('./page/CanvasView.vue');
-const CanvasView = defineAsyncComponent(async () => {
+const modules = import.meta.glob<{
+  default: Component;
+  prepareCanvasApplication: (signal: AbortSignal) => Promise<void>;
+}>('./page/CanvasView.vue');
+async function loadCanvasPage() {
   const load = modules['./page/CanvasView.vue'];
   if (!load) throw new Error('Canvas surface chunk is not registered');
-  return (await load()).default;
-});
+  return load();
+}
+const canvasSurface = {
+  surfaceComponent: defineAsyncComponent(async () => (await loadCanvasPage()).default),
+  async prepareSurface(signal: AbortSignal) {
+    const page = await loadCanvasPage();
+    if (!signal.aborted) await page.prepareCanvasApplication(signal);
+  },
+};
 export const rendererPlugin: RendererPluginContribution = {
   meta: canvasPluginMeta,
   stylesheets: [
@@ -81,7 +91,7 @@ export const rendererPlugin: RendererPluginContribution = {
       fileSessionType: CANVAS_DOCUMENT_TYPE,
       createRequestType: CANVAS_DOCUMENT_TYPE,
       createBackend: 'workspace-document',
-      surfaceComponent: CanvasView,
+      ...canvasSurface,
       historyPreviewComponent: defineAsyncComponent(() => import('./page/CanvasHistoryView.vue')),
       historyClientSessionId: readCanvasHistorySession,
       deferSurfaceUntilOpen: true,

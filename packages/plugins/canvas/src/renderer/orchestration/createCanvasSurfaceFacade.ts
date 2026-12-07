@@ -76,6 +76,8 @@ export function createCanvasSurfaceFacade({
       if (await viewport.selectContext({ id })) state.setContext({ point, id, edgeId: null });
     },
     navigate,
+    /** 文档详情盖住卡面时，左键按下交给画布手势，与直接按在卡上一样拖动、点选。 */
+    press: (event: PointerEvent) => kernel.press(event),
     clearFailure: state.clearFailure,
     locate: viewport.locate,
     locateEndpoint: (which: 'from' | 'to') => viewport.locateEndpoint(connections.endpoint(which)),

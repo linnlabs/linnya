@@ -8,7 +8,7 @@
 - `model_preferences` 按本地 `model_config_id` 索引；
 - 文件是稀疏快照，只记录用户明确修改过的开关；
 - 关闭 Provider 不改写子模型偏好，重新打开时自然恢复；
-- 启动时按 ConfiguredProvider 和 Model Catalog 的稳定 ID 清理已经失效的记录；
+- 启动时按 ConfiguredProvider 和 Model Catalog 的稳定 ID 清理已经失效的记录。用户模型文件不可读时仅载入偏好，待修复并重启后再清理；
 - 偏好文件与 Workspace 模型目录同作用域，secret 仍只属于 endpoint credential
   store。
 

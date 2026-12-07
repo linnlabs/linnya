@@ -30,7 +30,29 @@ function validateSource(input: {
   readonly channel: CommandPipeOutputChannel;
   readonly receipt: PipeCommandOutputReceipt;
   readonly source: PipeOutputSources['stdout'];
+  readonly directRawActive: boolean;
 }): PipeCommandRunnerTerminalValidation {
+  const directWrite = input.source.direct_raw_write;
+  if (directWrite) {
+    if (
+      !input.directRawActive
+      || input.source.next_sequence !== input.receipt.nextSequence
+      || directWrite.inline_delivered_bytes !== input.receipt.receivedBytes
+      || input.source.observed_bytes < directWrite.inline_delivered_bytes
+      || directWrite.persisted_bytes > input.source.observed_bytes
+      || (
+        directWrite.status === 'persisted'
+        && directWrite.persisted_bytes !== input.source.observed_bytes
+      )
+    ) {
+      return {
+        status: 'protocol_failure',
+        failure: { code: 'terminal_source_mismatch', channel: input.channel },
+      };
+    }
+    return { status: 'accepted' };
+  }
+
   if (
     input.source.next_sequence !== input.receipt.nextSequence
     || input.source.observed_bytes < input.receipt.receivedBytes
@@ -57,6 +79,7 @@ export function validatePipeCommandRunnerTerminal(input: {
   readonly stdout: PipeCommandOutputReceipt;
   readonly stderr: PipeCommandOutputReceipt;
   readonly event: CommandRunnerTerminalEventV1;
+  readonly directRawActive?: boolean;
 }): PipeCommandRunnerTerminalValidation {
   if (!hasSameCommandExecutionIdentity(
     input.expectedIdentity,
@@ -94,10 +117,12 @@ export function validatePipeCommandRunnerTerminal(input: {
     };
   }
 
+  const directRawActive = input.directRawActive ?? false;
   const stdout = validateSource({
     channel: 'stdout',
     receipt: input.stdout,
     source: input.event.output_sources.stdout,
+    directRawActive,
   });
   if (stdout.status === 'protocol_failure') return stdout;
 
@@ -105,5 +130,6 @@ export function validatePipeCommandRunnerTerminal(input: {
     channel: 'stderr',
     receipt: input.stderr,
     source: input.event.output_sources.stderr,
+    directRawActive,
   });
 }

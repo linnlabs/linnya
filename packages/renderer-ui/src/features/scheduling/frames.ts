@@ -30,6 +30,12 @@ function requestFrame(callback: FrameCallback, fallbackDelayMs = 0): () => void 
   return () => clearTimeout(handle);
 }
 
+/** 只在浏览器有空闲时间时运行，可取消；用于可跳过的预加载，前台动作不应等待它。 */
+export function onBrowserIdle(callback: () => void): () => void {
+  const handle = requestIdleCallback(callback);
+  return () => cancelIdleCallback(handle);
+}
+
 /**
  * 下一帧执行一次，例如读布局、开始一段过渡。返回取消函数；
  * 不随组件卸载自动取消——组件里需要时在 onBeforeUnmount 里调用它。

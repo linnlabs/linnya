@@ -33,6 +33,7 @@ import type {
   CanvasSelectionFrame,
 } from '../../definitions/canvasKernel';
 import { installCanvasInteraction } from '../../interaction/installCanvasInteraction';
+import type { CanvasInteractionControl } from '../../definitions/canvasInteraction';
 import { CanvasMapLabels } from './CanvasMapLabels';
 import { CanvasLines } from './CanvasLines';
 import { CanvasSpatialProjection } from '../../geometry/CanvasSpatialProjection';
@@ -57,9 +58,11 @@ import { parkCanvasApplication } from './parkedCanvasApplication';
 export class PixiCanvasKernel implements CanvasKernel {
   readonly canvas: HTMLCanvasElement;
   private readonly world = new Container({ isRenderGroup: true });
+  private readonly overlayLayer = new Container();
   private readonly lines = new CanvasLines();
   private readonly cardLayer = new Container();
   private readonly sectionLayer = new Container();
+  private deferLineMaskUpdate = false;
   private readonly backgrounds = createCanvasCardBackgrounds();
   private readonly views = new Map<CanvasCardId, CanvasCardView>();
   private readonly cards = new Map<CanvasCardId, CanvasCard>();
@@ -94,7 +97,7 @@ export class PixiCanvasKernel implements CanvasKernel {
   private readonly spatial = new CanvasSpatialProjection();
   private camera: CanvasCamera = { x: 0, y: 0, zoom: 1 };
   private appearance: CanvasAppearance = { dark: false, material: 'paper', overview: 'titles' };
-  private readonly removeInteraction: () => void;
+  private readonly interaction: CanvasInteractionControl;
   private readonly reduced: boolean;
   private readonly capture: boolean;
   private readonly motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
@@ -159,14 +162,7 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.canvas.setAttribute('role', 'application');
     this.canvas.setAttribute('aria-label', this.text.surfaceLabel());
     options.host.append(this.canvas);
-    this.world.addChild(
-      this.cardLayer,
-      this.selectionProjection.draftLayer,
-      this.selectionProjection.guideLayer,
-      this.selectionProjection.selectionLayer
-    );
-    this.app.stage.addChild(this.sectionLayer);
-    this.app.stage.addChild(this.lines.below, this.world, this.lines.above, this.mapLabels.sprite);
+    this.mountStageLayers();
     const caches = createCanvasCardTextureCaches({
       textureBudgetBytes: CANVAS_TEXTURE_BUDGET_BYTES,
       bitmapBudgetBytes: options.bitmapBudgetBytes ?? CANVAS_TEXTURE_BUDGET_BYTES,
@@ -224,13 +220,29 @@ export class PixiCanvasKernel implements CanvasKernel {
     });
     this.motionChanged();
     this.motionPreference.addEventListener('change', this.motionChanged);
-    this.removeInteraction = options.onIntent
+    this.interaction = options.onIntent
       ? installCanvasInteraction(this, options.onIntent, {
           readonly: options.readonly,
           readReadonly: options.readReadonly,
           readPreferences: options.readInteractionPreferences,
         })
-      : () => undefined;
+      : { press: () => undefined, dispose: () => undefined };
+  }
+  private mountStageLayers(): void {
+    this.world.addChild(this.cardLayer);
+    this.overlayLayer.addChild(
+      this.selectionProjection.draftLayer,
+      this.selectionProjection.guideLayer,
+      this.selectionProjection.selectionLayer
+    );
+    this.app.stage.addChild(
+      this.sectionLayer,
+      this.lines.below,
+      this.world,
+      this.overlayLayer,
+      this.lines.above,
+      this.mapLabels.sprite
+    );
   }
   private updateLabels(): void {
     this.mapLabels.draw({
@@ -265,10 +277,18 @@ export class PixiCanvasKernel implements CanvasKernel {
   private redrawEdges(): void {
     this.lines.setElements(this.elements.edges, this.cards, this.lineMask());
   }
-  private refreshCamera(styleChanged = false, edgesChanged = false): void {
-    sectionScene.placeCanvasWorldLayers([this.world, this.sectionLayer], this.camera);
-    this.presentation.projectCards(styleChanged);
-    this.updateLabels();
+  private refreshCamera(styleChanged = false, edgesChanged = false, skipLabels = false): void {
+    sectionScene.placeCanvasWorldLayers(
+      [this.world, this.sectionLayer, this.overlayLayer],
+      this.camera
+    );
+    this.deferLineMaskUpdate = true;
+    try {
+      this.presentation.projectCards(styleChanged);
+    } finally {
+      this.deferLineMaskUpdate = false;
+    }
+    if (!skipLabels) this.updateLabels();
     if (styleChanged) this.selectionProjection.drawSelection(this.camera.zoom);
     if (edgesChanged) this.redrawEdges();
     this.lines.setCamera(this.camera, this.width, this.height, this.app.renderer.resolution);
@@ -290,7 +310,6 @@ export class PixiCanvasKernel implements CanvasKernel {
         readAppearance: () => this.appearance,
         selected: this.selected,
         readEditingCard: () => this.editingCard,
-        showsOldLayout: id => this.preview.showsOldLayout(id),
         isLifted: id => this.preview.lifted.has(id),
         readRenders: () => this.drawing.readRenderCount(),
         readContextLost: () => this.drawing.hasContextLost(),
@@ -308,7 +327,7 @@ export class PixiCanvasKernel implements CanvasKernel {
       cards: this.cards,
       spatial: this.spatial,
       readOrdered: () => this.elements.ordered,
-      maskChanged: () => this.lines.setMask(this.lineMask()),
+      maskChanged: () => this.lines.setMask(this.lineMask(), this.deferLineMaskUpdate),
       hasMotion: id => this.scene.has(id),
       applyMotion: view => this.scene.apply(view),
       refreshTitleOrder: () => this.titleOrder.refresh(),
@@ -378,6 +397,12 @@ export class PixiCanvasKernel implements CanvasKernel {
   readVisibleCardRegions(id: CanvasCardId): readonly CanvasRectangle[] {
     return this.presentation.readVisibleCardRegions(id);
   }
+  readUnoccludedCardRegions(id: CanvasCardId): readonly CanvasRectangle[] {
+    return this.presentation.readUnoccludedCardRegions(id);
+  }
+  readPrefetchCards(region: CanvasRectangle, limit: number): readonly CanvasCard[] {
+    return this.presentation.readPrefetchCards(region, limit);
+  }
   private updateCameraState(next: CanvasCamera): void {
     const zoom = this.capture ? next.zoom : Math.max(0.02, Math.min(4, next.zoom));
     this.cameraStyleChanged ||=
@@ -388,11 +413,15 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.scene.cancelCamera();
     if (next.x === this.camera.x && next.y === this.camera.y && next.zoom === this.camera.zoom)
       return;
+    const zoomChanged = next.zoom !== this.camera.zoom;
     this.updateCameraState(next);
-    this.refreshCamera(this.cameraStyleChanged);
+    const styleChanged = this.cameraStyleChanged;
+    this.refreshCamera(styleChanged);
     this.cameraStyleChanged = false;
-    this.selectionProjection.drawSelection(this.camera.zoom);
-    this.redrawGuides();
+    if (zoomChanged) {
+      if (!styleChanged) this.selectionProjection.drawSelection(this.camera.zoom);
+      this.redrawGuides();
+    }
   }
   animateCamera(camera: CanvasCamera, durationMs = 320): void {
     this.scene.fly(this.readCamera(), camera, durationMs);
@@ -426,7 +455,7 @@ export class PixiCanvasKernel implements CanvasKernel {
         })
       );
     if (ids.length || opacityChanged || cameraChanged) {
-      this.refreshCamera(this.cameraStyleChanged);
+      this.refreshCamera(this.cameraStyleChanged, false, true);
       this.cameraStyleChanged = false;
       if (ids.length) this.lines.preview(ids, this.cards);
       this.selectionProjection.drawSelection(this.camera.zoom);
@@ -558,6 +587,9 @@ export class PixiCanvasKernel implements CanvasKernel {
   readCard(id: CanvasCardId): CanvasCard | null {
     return this.cards.get(id) ?? null;
   }
+  press(event: PointerEvent): void {
+    this.interaction.press(event);
+  }
   readMissingBitmapRegions(
     id: CanvasCardId,
     key: string,
@@ -609,7 +641,7 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.drawing.stop();
     this.scene.dispose();
     this.motionPreference.removeEventListener('change', this.motionChanged);
-    this.drawing.dispose(this.removeInteraction);
+    this.drawing.dispose(this.interaction.dispose);
     this.invalidateBitmaps();
     clearCanvasKernelState({
       presentation: this.presentation,

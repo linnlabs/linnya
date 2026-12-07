@@ -40,6 +40,7 @@ import { createDocumentSurfaceRuntime } from './layout/orchestration/documentRun
 import { registerDocumentSurfaceRuntimePort } from '@/shared/ports/documentSurfaceRuntimePort';
 import { createMarkdownDocumentEditorRuntime } from './layout/orchestration/markdownDocumentEditorRuntime';
 import { registerMarkdownDocumentEditorRuntimePort } from '@/shared/ports/markdownDocumentEditorRuntimePort';
+import { useProjectDocumentSurfacePreparation } from './layout/composables/useProjectDocumentSurfacePreparation';
 import { useWorkspaceVfsRuntimeContextSync } from './layout/composables/useWorkspaceVfsRuntimeContextSync';
 import { useWorkspaceMutationSubscription } from './layout/composables/useWorkspaceMutationSubscription';
 import { ensureBuiltinRendererPluginsRegistered } from './plugins/builtin';
@@ -83,6 +84,7 @@ registerDocumentTypePresentationPort({ readIcon: readDocumentTypeIcon, readPrevi
 registerRunDocumentChangesPort(createRunDocumentChangesPort());
 registerRunScheduledTasksPort(createRunScheduledTasksPort());
 useWorkspaceVfsRuntimeContextSync();
+useProjectDocumentSurfacePreparation();
 useWorkspaceMutationSubscription();
 useActiveDocumentPluginAvailabilityGuard();
 const unsubscribePluginChanges = enabledPluginsStore.subscribeToBackendChanges({

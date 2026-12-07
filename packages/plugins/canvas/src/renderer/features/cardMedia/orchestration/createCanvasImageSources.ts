@@ -1,5 +1,8 @@
 import type { DocumentImageAsset } from '@app/schemas';
-import { resolveCanvasDisplayImages } from '../../cardRendering/content';
+import {
+  readCachedCanvasDisplayImage,
+  resolveCanvasDisplayImages,
+} from '../../cardRendering/content';
 import type { CanvasCardMediaPort } from '../definitions/cardMedia';
 import { canvasText, CanvasUserError } from '../../localization';
 
@@ -41,6 +44,8 @@ export function createCanvasImageSources(documentId: string, port: CanvasCardMed
     resources.signal.throwIfAborted();
     const prepared = staged.get(id);
     if (prepared) return prepared;
+    const shared = readCachedCanvasDisplayImage(id);
+    if (shared) return shared;
     const cached = displayed.get(id);
     if (cached) {
       displayed.delete(id);

@@ -1,0 +1,65 @@
+/*
+ * 工具条筛选（项目概览迁来，外观保持原样）。触发器是 CustomSelect 的 minimal 触发器，这里只给两种状态：
+ * - 未筛选：安静的文字按钮；悬停或菜单打开时出现 hover 底色，文字提到主文字色。
+ * - 已筛选：中性浅底的标签配主文字色（不用强调色，免得工具条上一片绿）；文字段和清除按钮各自悬停时加深一档。
+ * 悬停规则带 :not(:disabled)，与下拉触发器的悬停规则同权重，靠本文件在下拉样式之后装载生效；改选择器时保持权重。
+ */
+.linnya-ui-filter-menu {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: var(--control-height-md);
+  border-radius: var(--radius-md);
+}
+
+.linnya-ui-filter-menu.is-active {
+  background-color: var(--color-bg-subtle);
+  /* 清除按钮叠在有底色的标签上，悬停用高一档的底色才看得出来。 */
+  --linnya-ui-icon-button-hover-bg: var(--linnya-ui-icon-button-hover-bg-raised);
+}
+
+.linnya-ui-filter-menu .linnya-ui-filter-menu__trigger {
+  height: var(--control-height-md);
+  /* 右侧给下拉箭头留位：箭头距边 10px、宽 14px，再留 4px 与文字的间隙，共 28px。 */
+  padding: 0 calc(var(--space-6) + var(--space-1)) 0 var(--space-2-5);
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+  transition:
+    color var(--duration-micro) var(--ease-standard),
+    background-color var(--duration-micro) var(--ease-standard);
+}
+
+.linnya-ui-filter-menu .linnya-ui-filter-menu__trigger:hover:not(:disabled),
+.linnya-ui-filter-menu .linnya-ui-filter-menu__trigger[aria-expanded='true'] {
+  color: var(--color-text-primary);
+  background-color: var(--color-bg-hover);
+}
+
+/* 下拉触发器关掉了默认焦点环，minimal 又没有边框可变色，这里补回键盘焦点环。 */
+.linnya-ui-filter-menu .linnya-ui-filter-menu__trigger:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.linnya-ui-filter-menu.is-active .linnya-ui-filter-menu__trigger {
+  padding: 0 var(--space-1-5) 0 var(--space-2-5);
+  color: var(--color-text-primary);
+}
+
+.linnya-ui-filter-menu__text {
+  max-width: 220px;
+}
+
+.linnya-ui-filter-menu__clear {
+  margin-right: var(--space-1-5);
+}
+
+.linnya-ui-filter-condition__text {
+  max-width: 220px;
+  padding: 0 var(--space-1-5) 0 var(--space-2-5);
+  overflow: hidden;
+  font-size: var(--font-size-body);
+  color: var(--color-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

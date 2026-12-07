@@ -1,4 +1,4 @@
-import { createMarkdownDocumentFragment } from '@linnya/markdown-document-core';
+import { createMarkdownDocumentFragment } from '@linnya/markdown-document-core/readonly';
 import { JsonValueSchema } from '@app/schemas';
 import type { CanvasCardRasterInput } from '../definitions/canvasCardRasterization';
 

@@ -10,6 +10,7 @@ export {
   createFrameLoop,
   nextFrame,
   nextPaint,
+  onBrowserIdle,
   onNextFrame,
   onNextPaint,
   useFrameBatch,

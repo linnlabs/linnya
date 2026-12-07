@@ -87,3 +87,58 @@ it('尺寸还在变就不收回，销毁取消待办', () => {
   vi.advanceTimersByTime(1000);
   expect(resize).toHaveBeenCalledTimes(2);
 });
+
+it('首个快照到达时先执行 beforeFirstElements，再安装元素并触发首批补图，且只执行一次', () => {
+  vi.useFakeTimers();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    }
+  );
+  vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }));
+  const order: string[] = [];
+  const projection = ref<{ snapshot: { elements: unknown[] }; cardChanges: unknown[] } | null>(
+    null
+  );
+  const dispose = installCanvasDisplayProjection({
+    host: document.createElement('div'),
+    session: { state: { projection, snapshot: ref(null) } },
+    kernel: {
+      resize() {},
+      setAppearance() {},
+      setElements() {
+        order.push('setElements');
+      },
+      setDocumentTitles() {},
+      setThumbnailCards() {},
+    },
+    raster: {
+      refresh() {
+        order.push('refresh');
+      },
+    },
+    readAppearance: () => ({ dark: false, material: 'paper', overview: 'titles' }),
+    preferences: { preferences: {} },
+    ports: {},
+    report() {},
+    beforeFirstElements() {
+      order.push('beforeFirstElements');
+    },
+    viewportChanged() {},
+  } as never);
+  try {
+    projection.value = { snapshot: { elements: [] }, cardChanges: [] };
+    projection.value = { snapshot: { elements: [] }, cardChanges: [] };
+    expect(order).toEqual([
+      'beforeFirstElements',
+      'setElements',
+      'refresh',
+      'setElements',
+      'refresh',
+    ]);
+  } finally {
+    dispose();
+  }
+});

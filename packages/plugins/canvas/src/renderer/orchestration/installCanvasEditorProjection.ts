@@ -40,7 +40,16 @@ export function installCanvasEditorProjection(options: {
       else options.editor.measure(height);
     }
   });
-  if (options.host.firstElementChild) bodyObserver.observe(options.host.firstElementChild);
+  let observedBody: Element | null = null;
+  const observeEditorBody = () => {
+    const body = options.host.firstElementChild;
+    if (body && body !== observedBody) {
+      if (observedBody) bodyObserver.unobserve(observedBody);
+      observedBody = body;
+      bodyObserver.observe(body);
+    }
+  };
+  observeEditorBody();
   // 正文编辑和只读详情共享唯一活 DOM 槽；旧详情关闭不能把新的正文位图重新显示。
   const stopEditing = watch(
     () => options.editor.state.draft.value?.elementId ?? options.detailId.value,
@@ -55,6 +64,7 @@ export function installCanvasEditorProjection(options: {
       const draft = options.creation.state.draft.value ?? options.editor.state.draft.value;
       if (draft) {
         options.editable.replaceContent(JsonValueSchema.parse(draft.content));
+        observeEditorBody();
         options.editable.focus();
       } else {
         options.setDirty();

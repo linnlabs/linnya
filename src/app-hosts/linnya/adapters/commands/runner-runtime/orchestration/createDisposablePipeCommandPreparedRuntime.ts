@@ -124,8 +124,13 @@ export function createDisposablePipeCommandPreparedRuntime(
       return requireOutputSession().acceptStarted(event).status === 'accepted';
     },
     acceptModeEvent(event) {
-      return event.kind === 'command_runner_output'
-        && requireOutputSession().acceptOutput(event).status === 'accepted';
+      if (event.kind === 'command_runner_output') {
+        return requireOutputSession().acceptOutput(event).status === 'accepted';
+      }
+      if (event.kind === 'command_runner_raw_progress') {
+        return requireOutputSession().acceptRawProgress(event).status === 'accepted';
+      }
+      return false;
     },
     acceptTerminal(event) {
       return event.output_sources?.mode !== 'pty';
@@ -164,17 +169,36 @@ export function createDisposablePipeCommandPreparedRuntime(
 
   async function start() {
     host.beginStart();
+    let effectiveStartRequest: PipeCommandRunnerStartRequest = startRequest;
     try {
       outputSession = await createPipeCommandOutputSession({
         owner: input.artifactOwner,
         artifactPort: input.artifactPort,
+        enableDirectRawOutput: true,
         text: {
           ...input.text,
           encoding: startRequest.launch.shell.output_text_encoding,
           observation: outputObservation,
         },
       });
+      const targets = outputSession.directRawOutputTargets;
+      if (targets) {
+        effectiveStartRequest = requireCommandRunnerStartRequest(parseCommandRunnerRequest({
+          ...startRequest,
+          direct_raw_output: {
+            mode: 'pipe',
+            stdout_path: targets.stdoutPath,
+            stderr_path: targets.stderrPath,
+          },
+        }));
+      }
     } catch (error: unknown) {
+      if (outputSession) {
+        await outputSession.settleBeforeSourceStart({
+          settledAtMs: now(),
+          failureCode: 'internal_failure',
+        }).catch(() => undefined);
+      }
       outputSettlement.reject(error);
       host.settlePrelaunchFailure(createPipeCommandPrelaunchFailureTerminal({
         identity: input.artifactOwner.identity,
@@ -183,7 +207,7 @@ export function createDisposablePipeCommandPreparedRuntime(
       }));
       throw error;
     }
-    host.startRunner();
+    host.startRunner(effectiveStartRequest);
     return host.startResult;
   }
 

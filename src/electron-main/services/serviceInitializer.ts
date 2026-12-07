@@ -197,6 +197,12 @@ export class ServiceInitializer {
     modelCatalog.installModelReasoningResolver(createLinnyaModelReasoningResolver());
     await providerAccountRegistry.initialize();
     await modelCatalog.initialize();
+    if (modelCatalog.getUserConfigurationIssue()) {
+      // 用户模型身份未知：仅加载两个独立文件，跳过会删改关联的启动对账与迁移。
+      await providerConfigurationRegistry.initialize(null);
+      await modelPickerPreferencesRegistry.initialize(null);
+      return;
+    }
     // 停用的用户模型仍在用户文件里，对账必须把它当作存在，否则会顺带删掉它的 Provider 归属与选择器偏好。
     const modelIdentities = modelCatalog.getModelIdentitiesIncludingUnadmitted();
     await providerConfigurationRegistry.initialize({ models: modelIdentities });

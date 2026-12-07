@@ -112,6 +112,7 @@ function mockKernel(previewCleared = vi.fn(), drag: FakeDrag = { ids: [], positi
       fit() {},
       hitTest: () => null,
       hitTestEdge: () => null,
+      press: () => undefined,
       setSelectedEdge() {},
       setHoveredCard() {},
       setDocumentTitles() {},
@@ -207,15 +208,16 @@ it('opens and reopens the actual surface when initial readonly cleanup synchrono
   }
   expect(previewCleared).toHaveBeenCalled();
   expect(close).toHaveBeenCalledTimes(2);
-  expect(destroyed).toHaveBeenCalledTimes(2);
+  // 纯浏览不提前实例化隐藏 Tiptap 编辑器。
+  expect(destroyed).not.toHaveBeenCalled();
 });
 
 it('releases the already created kernel when surface assembly throws, and opens normally afterwards', async () => {
   prepareBrowser();
   mockKernel();
-  const failure = new Error('editor_unavailable');
+  const failure = new Error('binding_unavailable');
   const ports = createPorts();
-  const createEditor = vi.spyOn(ports, 'createEditor').mockImplementationOnce(() => {
+  const subscribeRestored = vi.spyOn(ports, 'subscribeRestored').mockImplementationOnce(() => {
     throw failure;
   });
   const hosts = createHosts();
@@ -225,10 +227,27 @@ it('releases the already created kernel when surface assembly throws, and opens 
   expect(hosts.host.querySelector('canvas')).toBeNull();
   const surface = await createCanvasSurface({ ...hosts, documentId: 'canvas' }, ports);
   await nextTick();
-  expect(createEditor).toHaveBeenCalledTimes(2);
+  expect(subscribeRestored).toHaveBeenCalledTimes(2);
   expect(hosts.host.querySelector('canvas')).not.toBeNull();
   surface.destroy();
   expect(hosts.host.querySelector('canvas')).toBeNull();
+});
+
+it('lazily creates the embedded editor only when entering edit/creation, and destroys it on surface close', async () => {
+  prepareBrowser();
+  mockKernel();
+  const destroyed = vi.fn();
+  const ports = createPorts({ destroyed });
+  const createEditor = vi.spyOn(ports, 'createEditor');
+  const hosts = createHosts();
+  const surface = await createCanvasSurface({ ...hosts, documentId: 'canvas' }, ports);
+  await nextTick();
+  expect(createEditor).not.toHaveBeenCalled();
+  await surface.createText({ x: 40, y: 60 });
+  await nextTick();
+  expect(createEditor).toHaveBeenCalledOnce();
+  surface.destroy();
+  expect(destroyed).toHaveBeenCalledOnce();
 });
 
 it('closes the opened document session and releases every owner when the final assembly step throws', async () => {
@@ -245,7 +264,7 @@ it('closes the opened document session and releases every owner when the final a
   );
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(close).toHaveBeenCalledOnce();
-  expect(destroyed).toHaveBeenCalledOnce();
+  expect(destroyed).not.toHaveBeenCalled();
   expect(hosts.host.querySelector('canvas')).toBeNull();
 });
 

@@ -1,4 +1,5 @@
 import { registerCanvasSaveParticipant } from '../features/canvasDocument';
+import { createCanvasViewMemory, resolveCanvasOpeningCamera } from '../features/viewMemory';
 import { createCanvasRestoreDraftParticipants } from './createCanvasRestoreDraftParticipants';
 import { installCanvasDisplayProjection } from './installCanvasDisplayProjection';
 import { installCanvasEditorProjection } from './installCanvasEditorProjection';
@@ -41,6 +42,7 @@ export function installCanvasSurfaceBindings({
     setDirty,
     refresh: refreshView,
   });
+  const openingMemory = createCanvasViewMemory(options.documentId);
   const stopDisplay = installCanvasDisplayProjection({
     host: options.host,
     session,
@@ -51,6 +53,16 @@ export function installCanvasSurfaceBindings({
     ports,
     report,
     refreshEditorInk: projection.refreshInk,
+    beforeFirstElements: elements => {
+      const opening = resolveCanvasOpeningCamera(openingMemory.read(), elements, {
+        width: kernel.canvas.clientWidth,
+        height: kernel.canvas.clientHeight,
+      });
+      if (opening) {
+        kernel.setCamera(opening);
+        state.setCamera(kernel.readCamera());
+      }
+    },
     viewportChanged: state.setViewport,
   });
   const stopDoubleClick = installCanvasSurfaceDoubleClick({

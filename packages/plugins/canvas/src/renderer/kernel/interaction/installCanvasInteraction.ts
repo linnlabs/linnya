@@ -5,6 +5,7 @@ import {
   type CanvasKernelIntent,
 } from '../definitions/canvasKernel';
 import type {
+  CanvasInteractionControl,
   CanvasInteractionOptions,
   CanvasPointerGesture,
   CanvasSnapTargets,
@@ -31,6 +32,11 @@ class CanvasPointerInteraction {
   /** 指针正下方能拖动的卡；悬停态在去往外置“+”的通道里会保留，光标不能跟着保留。 */
   private overMovableCard = false;
   private alt = false;
+  private lastCursor: string | null = null;
+  private cachedRect: DOMRect | null = null;
+  private readonly invalidateRect = () => {
+    this.cachedRect = null;
+  };
   private isReadonly(): boolean {
     return this.options.readonly === true || this.options.readReadonly?.() === true;
   }
@@ -47,6 +53,8 @@ class CanvasPointerInteraction {
       overEdge: this.hoveredEdge !== null,
       overMovableCard: this.overMovableCard,
     });
+    if (cursor === this.lastCursor) return;
+    this.lastCursor = cursor;
     if (cursor) target.setAttribute('data-canvas-cursor', cursor);
     else target.removeAttribute('data-canvas-cursor');
   }
@@ -58,7 +66,7 @@ class CanvasPointerInteraction {
       : { delta: movement, guides: [] };
   }
   private point(event: MouseEvent): CanvasPoint {
-    const box = this.canvas.getBoundingClientRect();
+    const box = this.cachedRect ?? (this.cachedRect = this.canvas.getBoundingClientRect());
     return { x: event.clientX - box.left, y: event.clientY - box.top };
   }
   private selectedIds(gesture: CanvasPointerGesture): readonly CanvasCardId[] {
@@ -80,19 +88,34 @@ class CanvasPointerInteraction {
   private beginMove(gesture: CanvasPointerGesture) {
     if (gesture.origins) return;
     const ids = this.movingIds(gesture);
+    gesture.movingIds = ids;
+    this.onIntent({ kind: 'select', ids: this.selectedIds(gesture), additive: false });
     // 真正越过拖动阈值时冻结当前视觉位置；不能用已提交的动画终点替代鼠标下的卡片。
     this.kernel.setDragPreview(ids, 0, 0);
     gesture.origins = ids.flatMap(id => {
       const point = this.kernel.readDisplayPosition(id);
       return point ? [{ id, ...point }] : [];
     });
-    this.snapTargets = createCanvasSnapTargets(this.kernel.visibleCards(), ids);
-    this.dropTargets = createCanvasDropTargets(this.kernel.visibleCards(), gesture.origins);
+    const visible = this.kernel.visibleCards();
+    this.snapTargets = createCanvasSnapTargets(visible, ids);
+    this.dropTargets = createCanvasDropTargets(visible, gesture.origins);
+  }
+  private moveCards(event: PointerEvent, gesture: CanvasPointerGesture): void {
+    this.beginMove(gesture);
+    const { delta, guides } = this.movement(event, gesture);
+    this.kernel.setDragPreview(gesture.movingIds ?? this.movingIds(gesture), delta.x, delta.y);
+    // 参考线与拖入分区描边同一次移动算出、一起替换，参考线层每次移动只重画一遍。
+    this.kernel.setDragHints({
+      guides,
+      sections: resolveCanvasDropSections(this.dropTargets, delta),
+    });
   }
   /** 鼠标从悬停卡片滑向卡边外置 `+` 按钮途中保留悬停态，避免跨过 10px 缝隙时按钮瞬间消失。 */
   private insideHoveredAnchorCorridor(world: CanvasPoint): boolean {
     if (!this.hovered) return false;
-    const card = this.kernel.visibleCards().find(item => item.id === this.hovered);
+    const card =
+      this.kernel.readCard?.(this.hovered) ??
+      this.kernel.visibleCards().find(item => item.id === this.hovered);
     if (!card || card.type === 'section') return false;
     const zoom = Math.max(0.02, this.kernel.readCamera().zoom);
     const reach = 22 / zoom,
@@ -137,6 +160,7 @@ class CanvasPointerInteraction {
   };
   private down = (event: PointerEvent): void => {
     if (event.button !== 0 && event.button !== 1) return;
+    this.cachedRect = null;
     // 开始任何手势时停在当前飞行相机，世界起点不能在3px阈值期间继续自行移动。
     this.kernel.setCamera(this.kernel.readCamera());
     const screen = this.point(event);
@@ -155,16 +179,13 @@ class CanvasPointerInteraction {
       additive: event.shiftKey,
       moved: false,
       origins: null,
+      movingIds: null,
     };
     this.alt = event.altKey;
     this.updateCursor();
     this.canvas.setPointerCapture(event.pointerId);
     this.canvas.focus({ preventScroll: true });
     this.kernel.setBrush(null);
-    this.snapTargets = createCanvasSnapTargets(
-      this.kernel.visibleCards(),
-      this.selectedIds(this.active)
-    );
     if (!this.active.pan && card && !card.locked)
       this.onIntent({ kind: 'editing', ids: this.selectedIds(this.active), active: true });
   };
@@ -205,15 +226,7 @@ class CanvasPointerInteraction {
     }
     const world = this.kernel.screenToWorld(current);
     if (gesture.id && !gesture.locked) {
-      this.beginMove(gesture);
-      this.onIntent({ kind: 'select', ids: this.selectedIds(gesture), additive: false });
-      const { delta, guides } = this.movement(event, gesture);
-      this.kernel.setDragPreview(this.movingIds(gesture), delta.x, delta.y);
-      // 参考线与拖入分区描边同一次移动算出、一起替换，参考线层每次移动只重画一遍。
-      this.kernel.setDragHints({
-        guides,
-        sections: resolveCanvasDropSections(this.dropTargets, delta),
-      });
+      this.moveCards(event, gesture);
       return;
     }
     if (gesture.id || gesture.edgeId) return;
@@ -381,8 +394,12 @@ class CanvasPointerInteraction {
   ) {
     this.canvas = kernel.canvas;
   }
-  install(): () => void {
+  install(): CanvasInteractionControl {
     this.surfaceRoot = this.canvas.closest<HTMLElement>('.linnya-canvas');
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(this.invalidateRect) : null;
+    resizeObserver?.observe(this.canvas);
+    this.canvas.addEventListener('pointerenter', this.invalidateRect);
     this.canvas.addEventListener('pointerdown', this.down);
     this.canvas.addEventListener('pointermove', this.move);
     this.canvas.addEventListener('pointerup', this.up);
@@ -393,10 +410,16 @@ class CanvasPointerInteraction {
     this.canvas.addEventListener('pointerleave', this.leave);
     this.surfaceRoot?.addEventListener('pointermove', this.surfaceMove);
     this.surfaceRoot?.addEventListener('pointerleave', this.surfaceLeave);
+    window.addEventListener('resize', this.invalidateRect);
+    window.addEventListener('scroll', this.invalidateRect, true);
     window.addEventListener('keydown', this.keyDown);
     window.addEventListener('keyup', this.keyUp);
     window.addEventListener('blur', this.cancel);
-    return () => {
+    const dispose = () => {
+      resizeObserver?.disconnect();
+      this.cachedRect = null;
+      this.lastCursor = null;
+      this.canvas.removeEventListener('pointerenter', this.invalidateRect);
       this.canvas.removeEventListener('pointerdown', this.down);
       this.canvas.removeEventListener('pointermove', this.move);
       this.canvas.removeEventListener('pointerup', this.up);
@@ -410,10 +433,13 @@ class CanvasPointerInteraction {
       this.surfaceRoot?.removeAttribute('data-canvas-cursor');
       this.canvas.removeAttribute('data-canvas-cursor');
       this.surfaceRoot = null;
+      window.removeEventListener('resize', this.invalidateRect);
+      window.removeEventListener('scroll', this.invalidateRect, true);
       window.removeEventListener('keydown', this.keyDown);
       window.removeEventListener('keyup', this.keyUp);
       window.removeEventListener('blur', this.cancel);
     };
+    return { press: this.down, dispose };
   }
 }
 
@@ -421,6 +447,6 @@ export function installCanvasInteraction(
   kernel: CanvasInteractionKernel,
   onIntent: (intent: CanvasKernelIntent) => void,
   options: CanvasInteractionOptions = {}
-): () => void {
+): CanvasInteractionControl {
   return new CanvasPointerInteraction(kernel, onIntent, options).install();
 }

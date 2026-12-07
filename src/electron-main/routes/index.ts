@@ -376,6 +376,7 @@ export async function configureRoutes(
     dependencies.startupCapabilityFailures,
     'models'
   );
+  const userConfigurationIssue = modelCatalog.getUserConfigurationIssue();
   if (modelsFailure) {
     // 注册表没有加载成功：不做启动刷新，也不让任何入口读写半加载的配置。
     const unavailable = respondCapabilityUnavailable(
@@ -383,6 +384,18 @@ export async function configureRoutes(
     );
     for (const routePath of MODEL_CAPABILITY_ROUTE_PATHS) app.use(routePath, unavailable);
     logger.warn('⚠️ 模型配置没有加载成功，模型相关入口返回不可用');
+  } else if (userConfigurationIssue) {
+    const unavailable: RequestHandler = (_request, response) => {
+      response.status(503).json({ code: 'model_catalog.user_configuration_unavailable', message: userConfigurationIssue });
+    };
+    // 账号状态与解绑只访问独立账号存储；新授权还会同步用户目录。
+    app.post('/api/v1/provider-accounts/chatgpt/authorize', unavailable);
+    app.use(['/api/v1/provider-onboarding', '/api/v1/custom-api-onboarding', '/api/v1/ollama-onboarding'], unavailable);
+    // 管理与选择器共用模型列表；只让这两个读入口继续访问已准入来源。
+    app.use(['/api/v1/models', '/api/v1/model-picker'], (request, response, next) => {
+      if ((request.method === 'GET' || request.method === 'HEAD') && request.path === '/') return next();
+      response.status(503).json({ error: userConfigurationIssue, message: userConfigurationIssue });
+    });
   }
   let scheduledTasks: ScheduledTasks | undefined;
   const configuredModelRemoval = createConfiguredModelRemovalUseCase({
@@ -436,7 +449,7 @@ export async function configureRoutes(
     },
     idFactory: { create: randomUUID },
   });
-  for (const configuredProvider of modelsFailure ? [] : providerConfigurationRegistry.list()) {
+  for (const configuredProvider of modelsFailure || userConfigurationIssue ? [] : providerConfigurationRegistry.list()) {
     const catalogEntry = providerCatalog.getConnection(
       configuredProvider.provider_connection_definition_id
     );
@@ -471,7 +484,7 @@ export async function configureRoutes(
   const providerModelSynchronization = createProviderModelSynchronizationLifecycle({
     publishModelsChanged: () => dependencies.rendererIntegration.publishModelsChanged(),
     subscribeToUserCatalogChanges: listener => modelCatalog.onUserModelCatalogChanged(() => listener()),
-    startupConnectionIds: connectedChatGpt ? [CHATGPT_PROVIDER_CONNECTION_DEFINITION_ID] : [],
+    startupConnectionIds: connectedChatGpt && !userConfigurationIssue ? [CHATGPT_PROVIDER_CONNECTION_DEFINITION_ID] : [],
     synchronize: async (connectionId, signal) => {
       if (discoveredProviderModels.supports(connectionId)) {
         await discoveredProviderModels.refresh(connectionId, signal);

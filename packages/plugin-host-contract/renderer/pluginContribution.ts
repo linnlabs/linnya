@@ -22,6 +22,8 @@ export interface DocumentTypeContribution {
   readonly createBackend: 'workspace-document' | 'plugin-document';
   readonly createHandlerId?: string;
   readonly surfaceComponent: Component;
+  /** 已启用且项目树出现此类型时，宿主在空闲帧准备编辑器。不得打开文档；signal 取消时释放未被编辑器接管的资源。 */
+  readonly prepareSurface?: (signal: AbortSignal) => Promise<void>;
   /** Core 提供历史容器，组件接收 documentId/versionId，只读加载并自行释放预览资源。 */
   readonly historyPreviewComponent?: Component;
   /**

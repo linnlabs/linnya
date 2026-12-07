@@ -63,6 +63,7 @@ export function normalizeCustomApiBaseUrl(
 }
 
 export const CUSTOM_API_ONBOARDING_ERROR_CODES = [
+  'model_catalog.user_configuration_unavailable',
   'custom_api_onboarding.invalid_command',
   'custom_api_onboarding.credential_required',
   'custom_api_onboarding.registration_failed',

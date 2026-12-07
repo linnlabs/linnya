@@ -25,7 +25,7 @@ class Snapshot implements HtmlElementImage {
 }
 
 function fixture() {
-  const canvases: CopyCanvas[] = [], bitmaps: Bitmap[] = [], snapshots: Snapshot[] = [];
+  const canvases: CopyCanvas[] = [], bitmaps: Bitmap[] = [], snapshots: Snapshot[] = [], capturedWidths: (string | undefined)[] = [];
   let transferFailure: { readonly ordinal: number; readonly error: Error } | undefined;
   let sendPaint = true;
   const requested = Promise.withResolvers<HTMLCanvasElement>();
@@ -56,7 +56,9 @@ function fixture() {
     return target;
   });
   Object.defineProperty(HTMLCanvasElement.prototype, 'transferControlToOffscreen', { configurable: true, value: transfer });
-  Object.defineProperty(HTMLCanvasElement.prototype, 'captureElementImage', { configurable: true, value: function (this: HTMLCanvasElement) {
+  Object.defineProperty(HTMLCanvasElement.prototype, 'captureElementImage', { configurable: true, value: function (this: HTMLCanvasElement, target?: Element) {
+    const source = target?.firstElementChild?.firstElementChild;
+    capturedWidths.push(source instanceof HTMLElement ? source.style.width : undefined);
     const snapshot = new Snapshot(this); snapshots.push(snapshot); return snapshot;
   } });
   Object.defineProperty(HTMLCanvasElement.prototype, 'requestPaint', { configurable: true, value: function (this: HTMLCanvasElement) {
@@ -68,7 +70,7 @@ function fixture() {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 60));
   const rasterizer = createHtmlCardRasterizer({ host, maxTextureEdge: 128 });
   const element = document.createElement('div'); element.textContent = '同一正文宽度';
-  return { host, element, rasterizer, canvases, bitmaps, snapshots, transfer, htmlContext, requested,
+  return { host, element, rasterizer, canvases, bitmaps, snapshots, capturedWidths, transfer, htmlContext, requested,
     waitForPaint() { sendPaint = false; }, failTransfer(ordinal: number, error: Error) { transferFailure = { ordinal, error }; } };
 }
 
@@ -85,6 +87,7 @@ it('测高及空批不创建出图目标，首个真实批才转移一次；后�
   expect(f.transfer).toHaveBeenCalledOnce(); expect(f.htmlContext).not.toHaveBeenCalled();
   expect([atlas.width, atlas.height]).toEqual([100, 76]);
   expect([html?.style.width, html?.style.height]).toEqual(['80px', '60.8px']);
+  expect(f.capturedWidths[0]).toBe('100px');
   expect(f.host.querySelector<HTMLElement>('canvas > div > div > div')?.style.width).toBe('100px');
   expect(atlas.context.setTransform).toHaveBeenCalledWith(1, 0, 0, 1, 0, 0);
   expect(atlas.context.drawElementImage).toHaveBeenCalledWith(f.snapshots[0], 0, 0);
@@ -92,6 +95,9 @@ it('测高及空批不创建出图目标，首个真实批才转移一次；后�
   expect(f.canvases[2].context.drawImage).toHaveBeenCalledWith(atlas, 0, 38, 100, 38, 0, 0, 100, 38);
   expect(result.map(tile => [tile.width, tile.height, tile.bitmap.width, tile.bitmap.height])).toEqual([[40, 50, 30, 38], [80, 30, 100, 38]]);
   expect(f.snapshots[0].close).toHaveBeenCalledOnce(); expect(f.bitmaps.every(bitmap => bitmap.close.mock.calls.length === 0)).toBe(true);
+  f.rasterizer.shrinkAtlas?.();
+  expect([atlas.width, atlas.height]).toEqual([0, 0]);
+  expect(f.host.querySelector<HTMLElement>('canvas > div')?.childElementCount).toBe(0);
   const later = await f.rasterizer.rasterize({ element: f.element, width: 25, height: 20, scale: 2 });
   expect(f.transfer).toHaveBeenCalledOnce(); expect([atlas.width, atlas.height]).toEqual([50, 40]);
   expect([html?.style.width, html?.style.height]).toEqual(['25px', '20px']); expect(f.snapshots[1].close).toHaveBeenCalledOnce();

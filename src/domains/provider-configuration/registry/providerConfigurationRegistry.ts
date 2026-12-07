@@ -102,11 +102,12 @@ export class ProviderConfigurationRegistry {
 
   constructor(private readonly repository: ProviderConfigurationRepository) {}
 
-  async initialize(catalog: ProviderConfigurationCatalogProjection): Promise<void> {
+  async initialize(catalog: ProviderConfigurationCatalogProjection | null): Promise<void> {
     if (this.snapshot) return;
     const loaded = await this.repository.load();
     assertUniqueSnapshot(loaded);
-    const reconciled = this.reconcileSnapshot(loaded, catalog);
+    // 用户目录不可读时无法认定模型已删除，保留磁盘上的归属与偏好。
+    const reconciled = catalog === null ? loaded : this.reconcileSnapshot(loaded, catalog);
     if (JSON.stringify(reconciled) !== JSON.stringify(loaded)) {
       await this.repository.save(reconciled);
     }

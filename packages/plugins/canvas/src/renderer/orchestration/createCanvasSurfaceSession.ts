@@ -1,5 +1,5 @@
 import { JsonValueSchema } from '@app/schemas';
-import { createMarkdownDocumentFragment } from '@linnya/markdown-document-core';
+import { createMarkdownDocumentFragment } from '@linnya/markdown-document-core/readonly';
 import { canvasAutomaticTextHeight, type CanvasCard } from '@plugin/canvas/shared';
 import { computed } from 'vue';
 import type { CanvasSurfaceOptions, CanvasSurfacePorts } from '../definitions/canvasSurface';

@@ -48,6 +48,7 @@ export const ModelDiscoveryResponseSchema = z
 export type ModelDiscoveryResponse = z.infer<typeof ModelDiscoveryResponseSchema>;
 
 export const MODEL_DISCOVERY_ERROR_CODES = [
+  'model_catalog.user_configuration_unavailable',
   'model_discovery.invalid_request',
   'model_discovery.network_error',
   'model_discovery.auth_failed',

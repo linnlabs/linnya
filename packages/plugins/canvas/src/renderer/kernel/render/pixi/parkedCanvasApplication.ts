@@ -13,9 +13,16 @@ import { WebGLRenderer, type Application } from 'pixi.js';
  * 同一页面里的模块状态，隐藏出图窗口有它自己的一份。
  */
 let parked: Application | null = null;
+let stopListeningForAbort: (() => void) | undefined;
+
+export function hasParkedCanvasApplication(): boolean {
+  return parked !== null;
+}
 
 /** 取走停放的应用；停放期间上下文被系统收回（GPU 进程重启、显存紧张）的不能再用，就地销毁。 */
 export function takeParkedCanvasApplication(): Application | null {
+  stopListeningForAbort?.();
+  stopListeningForAbort = undefined;
   const app = parked;
   parked = null;
   if (app && isContextLost(app)) {
@@ -29,17 +36,28 @@ export function takeParkedCanvasApplication(): Application | null {
  * kernel 销毁后交还应用。场景子节点按原来的销毁方式释放（纹理由各缓存 owner 自己释放），
  * 元素上上一张画布留下的属性、样式和类名全部去掉；监听器由各 owner 在关闭时自己移除。
  */
-export function parkCanvasApplication(app: Application): void {
+export function parkCanvasApplication(app: Application, until?: AbortSignal): void {
   if (parked || isContextLost(app)) {
     destroyCanvasApplication(app);
     return;
   }
-  for (const child of app.stage.removeChildren()) child.destroy({ children: true, texture: false });
+  for (const child of app.stage.removeChildren())
+    child.destroy({ children: true, texture: false, context: true });
   app.renderer.resize(1, 1, 1);
   const canvas = app.canvas;
   for (const name of canvas.getAttributeNames())
     if (name !== 'width' && name !== 'height') canvas.removeAttribute(name);
   parked = app;
+  if (until) {
+    // 只有尚未接管的预热资源跟随项目。取走时移除监听，切换项目不会销毁已打开的画布。
+    const release = () => {
+      parked = null;
+      stopListeningForAbort = undefined;
+      destroyCanvasApplication(app);
+    };
+    until.addEventListener('abort', release, { once: true });
+    stopListeningForAbort = () => until.removeEventListener('abort', release);
+  }
 }
 
 function isContextLost(app: Application): boolean {
@@ -47,5 +65,5 @@ function isContextLost(app: Application): boolean {
 }
 
 function destroyCanvasApplication(app: Application): void {
-  app.destroy({ removeView: true }, { children: true, texture: false });
+  app.destroy({ removeView: true }, { children: true, texture: false, context: true });
 }

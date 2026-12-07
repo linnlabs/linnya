@@ -1,10 +1,57 @@
 import { JsonValueSchema } from '@app/schemas';
+import type { EmbeddedMarkdownEditor } from '@plugin/renderer/embeddedMarkdownEditor';
 import { createCanvasPlainTextDocument } from '@plugin/canvas/shared';
 import { createCanvasCardMovement } from '../features/elementEditing';
 import { createCanvasTextCreation } from '../features/textCreation';
 
 import type { CanvasSurfaceDraftEditingOptions } from './definitions/canvasSurfaceComposition';
 import { canvasText, CanvasUserError } from '../features/localization';
+
+/** 按需创建嵌入式编辑器：纯浏览画布不实例化隐藏 Tiptap，进入编辑或新建文字卡时再挂载。 */
+function createLazyCanvasEditor(create: () => EmbeddedMarkdownEditor): EmbeddedMarkdownEditor {
+  let instance: EmbeddedMarkdownEditor | null = null;
+  let editableState = true;
+  let destroyed = false;
+  const ensure = (): EmbeddedMarkdownEditor | null => {
+    if (destroyed) return null;
+    if (!instance) {
+      instance = create();
+      instance.setEditable(editableState);
+    }
+    return instance;
+  };
+  return {
+    readContent() {
+      return instance
+        ? instance.readContent()
+        : JsonValueSchema.parse(createCanvasPlainTextDocument(''));
+    },
+    readMarkdown() {
+      return instance ? instance.readMarkdown() : '';
+    },
+    replaceContent(content) {
+      ensure()?.replaceContent(content);
+    },
+    insertContent(content) {
+      ensure()?.insertContent(content);
+    },
+    captureInsertion() {
+      return ensure()?.captureInsertion() ?? { insert: () => false, cancel: () => undefined };
+    },
+    setEditable(next) {
+      editableState = next;
+      instance?.setEditable(next);
+    },
+    focus() {
+      ensure()?.focus();
+    },
+    destroy() {
+      destroyed = true;
+      instance?.destroy();
+      instance = null;
+    },
+  };
+}
 
 /** 正文编辑、创建草稿和位移提交共享同一个保存边界。 */
 export function createCanvasSurfaceDraftEditing({
@@ -17,26 +64,28 @@ export function createCanvasSurfaceDraftEditing({
   const { session, layout, editor, selection, report, dragging } = base;
   const { kernel, navigate } = rendering;
   let selectCreatedOnFinish = false;
-  const editable = ports.createEditor({
-    element: options.editorHost,
-    content: JsonValueSchema.parse(createCanvasPlainTextDocument('')),
-    label: canvasText('canvas.a11y.textEditor'),
-    resolveImageSource: ports.resolveImageSource,
-    onError: report,
-    onNavigate: navigate,
-    onUpdate: content => {
-      try {
-        if (creation.state.draft.value) creation.update(content);
-        else editor.update(content);
-        setDirty();
-      } catch (failure) {
-        report(failure);
-      }
-    },
-    onBlur: () => {
-      void save(true, false).then(setDirty).catch(report);
-    },
-  });
+  const editable = createLazyCanvasEditor(() =>
+    ports.createEditor({
+      element: options.editorHost,
+      content: JsonValueSchema.parse(createCanvasPlainTextDocument('')),
+      label: canvasText('canvas.a11y.textEditor'),
+      resolveImageSource: ports.resolveImageSource,
+      onError: report,
+      onNavigate: navigate,
+      onUpdate: content => {
+        try {
+          if (creation.state.draft.value) creation.update(content);
+          else editor.update(content);
+          setDirty();
+        } catch (failure) {
+          report(failure);
+        }
+      },
+      onBlur: () => {
+        void save(true, false).then(setDirty).catch(report);
+      },
+    })
+  );
   const creation = createCanvasTextCreation(
     session,
     async (id, continueEditing, readRemaining, historyGroupId) => {

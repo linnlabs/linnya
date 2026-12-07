@@ -134,18 +134,32 @@ export class CanvasSpatialProjection {
   }
   private viewportCells(viewport: CanvasRectangle): ReadonlyMap<string, CanvasSpatialCell> {
     const result = new Map<string, CanvasSpatialCell>();
-    for (const [key, cell] of this.cells)
-      if (intersectCanvasRegion(viewport, cell.bounds)) result.set(key, cell);
+    const left = Math.floor(viewport.x / canvasSpatialCellSize),
+      right = Math.ceil((viewport.x + viewport.width) / canvasSpatialCellSize) - 1;
+    const top = Math.floor(viewport.y / canvasSpatialCellSize),
+      bottom = Math.ceil((viewport.y + viewport.height) / canvasSpatialCellSize) - 1;
+    const gridCount = Math.max(0, right - left + 1) * Math.max(0, bottom - top + 1);
+    if (gridCount <= this.cells.size) {
+      for (let y = top; y <= bottom; y++)
+        for (let x = left; x <= right; x++) {
+          const key = `${x}:${y}`;
+          const cell = this.cells.get(key);
+          if (cell) result.set(key, cell);
+        }
+    } else {
+      for (const [key, cell] of this.cells)
+        if (intersectCanvasRegion(viewport, cell.bounds)) result.set(key, cell);
+    }
     // 长卡只为当前视口交集建立格，不把全文的数千个空格登记成长期索引。
     for (const entry of this.large) {
       const bounds = intersectCanvasRegion(viewport, entry.bounds);
       if (!bounds) continue;
-      const left = Math.floor(bounds.x / canvasSpatialCellSize),
-        right = Math.ceil((bounds.x + bounds.width) / canvasSpatialCellSize) - 1;
-      const top = Math.floor(bounds.y / canvasSpatialCellSize),
-        bottom = Math.ceil((bounds.y + bounds.height) / canvasSpatialCellSize) - 1;
-      for (let y = top; y <= bottom; y++)
-        for (let x = left; x <= right; x++) {
+      const l = Math.floor(bounds.x / canvasSpatialCellSize),
+        r = Math.ceil((bounds.x + bounds.width) / canvasSpatialCellSize) - 1;
+      const t = Math.floor(bounds.y / canvasSpatialCellSize),
+        b = Math.ceil((bounds.y + bounds.height) / canvasSpatialCellSize) - 1;
+      for (let y = t; y <= b; y++)
+        for (let x = l; x <= r; x++) {
           const key = `${x}:${y}`;
           if (!result.has(key)) result.set(key, canvasSpatialCell(key, x, y));
         }
@@ -200,6 +214,43 @@ export class CanvasSpatialProjection {
     candidates.sort((a, b) => b.rank - a.rank);
     for (const entry of candidates) if (!accepts || accepts(entry.card)) return entry.card;
     return null;
+  }
+  /** 只读查询给定世界区域内未被上层遮挡的候选卡，用于前进方向预取，不改动空间投影缓存与统计。 */
+  queryUnoccludedCards(
+    region: CanvasRectangle,
+    exclude: ReadonlySet<CanvasCardId>,
+    limit: number
+  ): readonly CanvasCard[] {
+    if (limit <= 0) return [];
+    const seen = new Set<CanvasSpatialEntry>();
+    for (const cell of this.viewportCells(region).values())
+      for (const entry of cell.entries) seen.add(entry);
+    for (const entry of this.large) seen.add(entry);
+    const center = { x: region.x + region.width / 2, y: region.y + region.height / 2 };
+    const candidates: { readonly card: CanvasCard; readonly distance: number }[] = [];
+    for (const entry of seen) {
+      if (exclude.has(entry.card.id) || entry.card.type === 'section') continue;
+      if (!intersectCanvasRegion(entry.bounds, region)) continue;
+      if (this.hasUpperOverlap(entry)) continue;
+      const dx = entry.bounds.x + entry.bounds.width / 2 - center.x;
+      const dy = entry.bounds.y + entry.bounds.height / 2 - center.y;
+      candidates.push({ card: entry.card, distance: dx * dx + dy * dy });
+    }
+    candidates.sort((a, b) => a.distance - b.distance);
+    return candidates.slice(0, limit).map(item => item.card);
+  }
+  private hasUpperOverlap(target: CanvasSpatialEntry): boolean {
+    for (const other of this.large)
+      if (other !== target && other.opaque && other.rank > target.rank)
+        if (intersectCanvasRegion(target.bounds, other.bounds)) return true;
+    for (const key of target.keys) {
+      const cell = this.cells.get(key);
+      if (!cell) continue;
+      for (const other of cell.entries)
+        if (other !== target && other.opaque && other.rank > target.rank)
+          if (intersectCanvasRegion(target.bounds, other.bounds)) return true;
+    }
+    return false;
   }
   readStats(): CanvasSpatialProjectionStats {
     return {

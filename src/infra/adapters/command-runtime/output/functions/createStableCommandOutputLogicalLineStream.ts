@@ -163,7 +163,17 @@ export function createStableCommandOutputLogicalLineStream(
         });
       }
 
-      // 快速路径：无 CR、无遗留半行且每一完整行均未超出预算时，直接整体切片，免去逐字符与逐行对象分配。
+      // 快速路径 1：整块不含 CR 与 LF（如二进制突发或超长单行续片），直接追加当前逻辑行免逐字符扫描。
+      if (sanitizedText.indexOf('\r') === -1 && sanitizedText.indexOf('\n') === -1) {
+        appendText(sanitizedText);
+        return Object.freeze({
+          stableText: '',
+          committedLinesWithOmissions: 0,
+          committedOmittedCharacters: 0,
+        });
+      }
+
+      // 快速路径 2：无 CR、无遗留半行且每一完整行均未超出预算时，直接整体切片，免去逐字符与逐行对象分配。
       if (
         !pendingCarriageReturn
         && currentLine.totalCharacters === 0
