@@ -1,0 +1,440 @@
+<script setup lang="ts">
+import type { BaseWindowRow } from '@plugin/base/shared';
+import {
+  BOARD_CLASSES,
+  BOARD_LANES_PROPERTY,
+  CustomSelect,
+  DropdownTransition,
+  IconButton,
+  rendererUiOverlayLayer,
+  useAnchoredPosition,
+  type CustomSelectOption,
+} from '@linnya/renderer-ui';
+import { CloseIcon } from '@linnya/renderer-ui/icons';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, type CSSProperties } from 'vue';
+import {
+  DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+  resolveCellEditorRegistration,
+  type BaseGridColumn,
+  type BaseGridTableSource,
+  type GridCellEditorRegistry,
+  type GridTranslateFn,
+} from '../../grid';
+import {
+  defaultBoardTranslate,
+  formatBoardMessage,
+  type BoardMessageKey,
+} from '../definitions/boardMessages';
+import type { BaseBoardExposedHandle } from '../definitions/boardTypes';
+import { useBoardDrag } from '../orchestration/useBoardDrag';
+import { useBoardRuntime } from '../orchestration/useBoardRuntime';
+import BaseBoardConfigBar from './BaseBoardConfigBar.vue';
+import BaseBoardLane from './BaseBoardLane.vue';
+
+const props = withDefaults(
+  defineProps<{
+    table: BaseGridTableSource;
+    columns: readonly BaseGridColumn[];
+    groupColumnId?: string | null;
+    cardColumnIds?: readonly string[];
+    editorRegistry?: GridCellEditorRegistry;
+    prefetchEnabled?: boolean;
+    showConfigBar?: boolean;
+    translate?: GridTranslateFn;
+  }>(),
+  {
+    groupColumnId: undefined,
+    cardColumnIds: undefined,
+    editorRegistry: () => DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+    prefetchEnabled: true,
+    showConfigBar: true,
+    translate: defaultBoardTranslate,
+  }
+);
+
+const emit = defineEmits<{
+  openRowDetail: [rowId: string];
+  'update:groupColumnId': [columnId: string];
+  'update:cardColumnIds': [columnIds: readonly string[]];
+}>();
+
+function tBoard(
+  key: BoardMessageKey,
+  params?: Readonly<Record<string, string | number>>
+): string {
+  return formatBoardMessage(props.translate, key, params);
+}
+
+const scrollHostRef = ref<HTMLElement | null>(null);
+const canScrollLeft = ref(false);
+const canScrollRight = ref(false);
+const laneRefs = new Map<string, InstanceType<typeof BaseBoardLane>>();
+let scrollHostObserver: ResizeObserver | null = null;
+
+function setLaneRef(keyId: string, instance: unknown): void {
+  if (instance && typeof instance === 'object') {
+    laneRefs.set(keyId, instance as InstanceType<typeof BaseBoardLane>);
+  } else {
+    laneRefs.delete(keyId);
+  }
+}
+
+const runtime = useBoardRuntime({
+  table: computed(() => props.table),
+  columns: computed(() => props.columns),
+  groupColumnId: computed(() => props.groupColumnId ?? props.table.groupColumnId),
+  cardColumnIds: computed(() => props.cardColumnIds),
+  prefetchEnabled: computed(() => props.prefetchEnabled),
+  translate: computed(() => props.translate),
+});
+
+function updateScrollFades(): void {
+  const host = scrollHostRef.value;
+  if (!host) {
+    canScrollLeft.value = false;
+    canScrollRight.value = false;
+    return;
+  }
+  canScrollLeft.value = host.scrollLeft > 2;
+  canScrollRight.value = host.scrollWidth - host.clientWidth - host.scrollLeft > 2;
+}
+
+const dragController = useBoardDrag({
+  scrollHostRef,
+  onUpdateScrollFades: updateScrollFades,
+  onDrop: state => {
+    const targetLane = runtime.lanes.value.find(l => l.keyId === state.dropLaneKeyId);
+    if (!targetLane) return;
+    void runtime.moveCardToLane({
+      row: state.row,
+      sourceLaneKeyId: state.sourceLaneKeyId,
+      targetLaneKey: targetLane.key,
+      targetLaneKeyId: targetLane.keyId,
+      ...(state.dropCardIndex !== null
+        ? { targetIndex: state.dropCardIndex, placement: state.dropPlacement }
+        : {}),
+    });
+  },
+});
+
+// 卡片更多菜单（支持纯键盘“移到某列”和“展开详情”）。
+const cardMenu = ref<{ row: BaseWindowRow; currentLaneKeyId: string; anchor: HTMLElement } | null>(
+  null
+);
+const cardMenuRef = ref<HTMLElement | null>(null);
+const cardMenuAnchor = computed(() => cardMenu.value?.anchor ?? null);
+const cardMenuOpen = computed(() => cardMenu.value !== null);
+const { style: cardMenuAnchoredStyle } = useAnchoredPosition({
+  anchor: cardMenuAnchor,
+  floating: cardMenuRef,
+  open: cardMenuOpen,
+  placement: computed(() => ({ align: 'end' as const, side: 'bottom' as const, gap: 4 })),
+});
+const cardMenuStyle = computed<CSSProperties>(() => ({
+  ...cardMenuAnchoredStyle.value,
+  zIndex: rendererUiOverlayLayer('portalMenu'),
+}));
+
+const cardMenuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
+  const active = cardMenu.value;
+  if (!active) return [];
+  const moves: CustomSelectOption<string>[] = runtime.lanes.value
+    .filter(lane => lane.keyId !== active.currentLaneKeyId)
+    .map(lane => ({
+      value: `move:${lane.keyId}`,
+      text: tBoard('base.board.moveToLane', { lane: lane.name }),
+    }));
+  return [
+    ...moves,
+    ...(moves.length > 0 ? [{ isSeparator: true } as const] : []),
+    { value: 'action:detail', text: tBoard('base.board.openDetail') },
+  ];
+});
+
+function openCardMenu(event: MouseEvent, row: BaseWindowRow, laneKeyId: string): void {
+  const trigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  if (!trigger) return;
+  if (cardMenu.value?.row.rowId === row.rowId) {
+    cardMenu.value = null;
+    return;
+  }
+  cardMenu.value = { row, currentLaneKeyId: laneKeyId, anchor: trigger };
+}
+
+function closeCardMenu(): void {
+  cardMenu.value = null;
+}
+
+function handleCardMenuSelect(value: string | null): void {
+  const active = cardMenu.value;
+  cardMenu.value = null;
+  if (!active || value === null) return;
+  if (value === 'action:detail') {
+    emit('openRowDetail', active.row.rowId);
+    return;
+  }
+  if (value.startsWith('move:')) {
+    const targetLaneKeyId = value.slice('move:'.length);
+    const targetLane = runtime.lanes.value.find(l => l.keyId === targetLaneKeyId);
+    if (!targetLane) return;
+    void runtime.moveCardToLane({
+      row: active.row,
+      sourceLaneKeyId: active.currentLaneKeyId,
+      targetLaneKey: targetLane.key,
+      targetLaneKeyId: targetLane.keyId,
+    });
+  }
+}
+
+function navigateCard(
+  laneIndex: number,
+  cardIndex: number,
+  direction: 'up' | 'down' | 'left' | 'right'
+): void {
+  const lanes = runtime.lanes.value;
+  const currentLane = lanes[laneIndex];
+  if (!currentLane) return;
+
+  if (direction === 'up' || direction === 'down') {
+    const nextIdx = direction === 'down' ? cardIndex + 1 : cardIndex - 1;
+    if (nextIdx < 0 || nextIdx >= currentLane.count) return;
+    const laneComp = laneRefs.get(currentLane.keyId);
+    laneComp?.scrollToCard(nextIdx);
+    void nextTick(() => {
+      laneComp?.focusCardAt(nextIdx);
+    });
+    return;
+  }
+
+  const step = direction === 'right' ? 1 : -1;
+  for (let i = laneIndex + step; i >= 0 && i < lanes.length; i += step) {
+    const candidate = lanes[i];
+    if (candidate.count === 0) continue;
+    const targetIdx = Math.min(cardIndex, candidate.count - 1);
+    const laneComp = laneRefs.get(candidate.keyId);
+    laneComp?.scrollToCard(targetIdx);
+    void nextTick(() => {
+      laneComp?.focusCardAt(targetIdx);
+    });
+    return;
+  }
+}
+
+function formatFloatingTitle(row: BaseWindowRow): string {
+  const col = runtime.titleColumn.value;
+  if (!col) return row.rowId;
+  const reg = resolveCellEditorRegistration(props.editorRegistry, col.type);
+  const text = reg
+    .formatDisplay(row.cells[col.id], {
+      column: col,
+      presentationText: row.presentation?.[col.id]?.text,
+      translate: props.translate,
+    })
+    .trim();
+  return text || tBoard('base.board.emptyCardTitle');
+}
+
+function formatFloatingMeta(row: BaseWindowRow): string {
+  const parts: string[] = [];
+  for (const col of runtime.cardColumns.value.slice(0, 2)) {
+    const reg = resolveCellEditorRegistration(props.editorRegistry, col.type);
+    const text = reg
+      .formatDisplay(row.cells[col.id], {
+        column: col,
+        presentationText: row.presentation?.[col.id]?.text,
+        translate: props.translate,
+      })
+      .trim();
+    if (text) parts.push(`${col.label}: ${text}`);
+  }
+  return parts.join(' · ');
+}
+
+const exposedHandle: BaseBoardExposedHandle = {
+  scrollLaneToCard(laneKeyId, cardIndex) {
+    laneRefs.get(laneKeyId)?.scrollToCard(cardIndex);
+  },
+  scrollLaneToFraction(laneKeyId, fraction) {
+    laneRefs.get(laneKeyId)?.scrollToFraction(fraction);
+  },
+  isAllVisibleLanesLoaded: () => runtime.isAllVisibleLanesLoaded(),
+  getLaneMetrics: () =>
+    runtime.lanes.value
+      .map(lane => laneRefs.get(lane.keyId)?.getMetrics())
+      .filter((item): item is NonNullable<typeof item> => Boolean(item)),
+  getLanes: () => runtime.lanes.value,
+  startSyntheticDrag(laneKeyId, cardIndex, targetLaneKeyId) {
+    const row = runtime.getLaneCard(laneKeyId, cardIndex);
+    const host = scrollHostRef.value;
+    if (!row || !host) return false;
+    const cardEl = host.querySelector<HTMLElement>(
+      `[data-board-lane-key="${laneKeyId}"] [data-board-card-index="${cardIndex}"]`
+    );
+    const targetLaneEl = host.querySelector<HTMLElement>(
+      `[data-board-lane-key="${targetLaneKeyId}"]`
+    );
+    if (!cardEl || !targetLaneEl) return false;
+    const cardRect = cardEl.getBoundingClientRect();
+    const targetRect = targetLaneEl.getBoundingClientRect();
+    dragController.startSyntheticDrag({
+      row,
+      sourceLaneKeyId: laneKeyId,
+      sourceIndex: cardIndex,
+      targetLaneKeyId,
+      rect: { left: cardRect.left, top: cardRect.top, width: cardRect.width },
+      targetX: Math.round(targetRect.left + targetRect.width * 0.35),
+      targetY: Math.round(targetRect.top + 86),
+    });
+    return true;
+  },
+  cancelSyntheticDrag: () => dragController.cancelDrag(),
+};
+
+defineExpose(exposedHandle);
+
+onMounted(() => {
+  updateScrollFades();
+  if (scrollHostRef.value && typeof ResizeObserver !== 'undefined') {
+    scrollHostObserver = new ResizeObserver(updateScrollFades);
+    scrollHostObserver.observe(scrollHostRef.value);
+  }
+});
+
+onBeforeUnmount(() => {
+  scrollHostObserver?.disconnect();
+  scrollHostObserver = null;
+});
+</script>
+
+<template>
+  <section
+    class="base-board"
+    role="region"
+    :aria-label="tBoard('base.board.aria')"
+    data-base-board="true"
+  >
+    <BaseBoardConfigBar
+      v-if="showConfigBar && runtime.activeGroupColumn.value"
+      :groupable-columns="runtime.groupableColumns.value"
+      :active-group-column="runtime.activeGroupColumn.value"
+      :all-columns="columns"
+      :card-columns="runtime.cardColumns.value"
+      :translate="translate"
+      @update:group-column-id="emit('update:groupColumnId', $event)"
+      @update:card-column-ids="emit('update:cardColumnIds', $event)"
+    />
+
+    <div
+      v-if="runtime.notice.value"
+      class="base-board__notice"
+      role="alert"
+      data-board-notice="true"
+    >
+      <span>{{ runtime.notice.value }}</span>
+      <IconButton
+        size="xs"
+        variant="ghost"
+        :label="tBoard('base.board.clearNoticeAria')"
+        @click="runtime.clearNotice()"
+      >
+        <CloseIcon />
+      </IconButton>
+    </div>
+
+    <div v-if="!runtime.hasGroupsPort.value" class="base-board__empty">
+      {{ tBoard('base.board.noGroupsPort') }}
+    </div>
+    <div v-else-if="!runtime.activeGroupColumn.value" class="base-board__empty">
+      {{ tBoard('base.board.noGroupableColumn') }}
+    </div>
+    <div
+      v-else
+      ref="scrollHostRef"
+      class="base-board__scroll-host"
+      @scroll="updateScrollFades"
+    >
+      <div
+        :class="[
+          BOARD_CLASSES.root,
+          'base-board__grid',
+          {
+            [BOARD_CLASSES.dragging]: dragController.drag.value?.active,
+            'can-scroll-left': canScrollLeft,
+            'can-scroll-right': canScrollRight,
+          },
+        ]"
+        :style="{ [BOARD_LANES_PROPERTY]: runtime.lanes.value.length }"
+      >
+        <BaseBoardLane
+          v-for="(lane, idx) in runtime.lanes.value"
+          :key="lane.keyId"
+          :ref="el => setLaneRef(lane.keyId, el)"
+          :lane="lane"
+          :lane-index="idx"
+          :table="table"
+          :title-column="runtime.titleColumn.value"
+          :card-columns="runtime.cardColumns.value"
+          :editor-registry="editorRegistry"
+          :revision="runtime.revision.value"
+          :drag="dragController.drag.value"
+          :open-menu-row-id="cardMenu?.row.rowId ?? null"
+          :get-card="runtime.getLaneCard"
+          :translate="translate"
+          @sync-viewport="runtime.syncLaneViewport"
+          @card-pointer-down="dragController.startDrag"
+          @card-click-capture="dragController.swallowClickAfterDrag"
+          @open-detail="emit('openRowDetail', $event)"
+          @open-card-menu="openCardMenu"
+          @navigate-card="navigateCard"
+        />
+      </div>
+    </div>
+
+    <Teleport to="body">
+      <article
+        v-if="dragController.drag.value?.active"
+        :class="[BOARD_CLASSES.card, BOARD_CLASSES.cardFloating]"
+        :style="{
+          left: `${dragController.drag.value.x - dragController.drag.value.offsetX}px`,
+          top: `${dragController.drag.value.y - dragController.drag.value.offsetY}px`,
+          width: `${dragController.drag.value.width}px`,
+        }"
+        data-board-floating-card="true"
+        aria-hidden="true"
+      >
+        <span :class="BOARD_CLASSES.title">
+          {{ formatFloatingTitle(dragController.drag.value.row) }}
+        </span>
+        <p v-if="formatFloatingMeta(dragController.drag.value.row)" :class="BOARD_CLASSES.meta">
+          {{ formatFloatingMeta(dragController.drag.value.row) }}
+        </p>
+      </article>
+    </Teleport>
+
+    <Teleport to="body">
+      <DropdownTransition leave-only>
+        <div
+          v-if="cardMenu !== null"
+          ref="cardMenuRef"
+          :style="cardMenuStyle"
+          data-board-card-menu-panel="true"
+        >
+          <CustomSelect
+            :model-value="null"
+            :options="cardMenuOptions"
+            :manual-mode="true"
+            :parent-is-open="cardMenu !== null"
+            semantic-role="menu"
+            variant="minimal"
+            :bordered="false"
+            :external-trigger-ref="cardMenuAnchor"
+            :enable-keyboard-nav="true"
+            options-max-height="320px"
+            @update:model-value="handleCardMenuSelect"
+            @close="closeCardMenu"
+          />
+        </div>
+      </DropdownTransition>
+    </Teleport>
+  </section>
+</template>

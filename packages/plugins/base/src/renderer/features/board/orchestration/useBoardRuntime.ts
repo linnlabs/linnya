@@ -1,0 +1,386 @@
+import { errorToString } from '@linnya/foundation';
+import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
+import type { BaseRowChange, BaseRowQuery, BaseWindowRow } from '@plugin/base/shared';
+import { computed, onScopeDispose, shallowRef, watch, type ComputedRef } from 'vue';
+import {
+  RowWindowCache,
+  type BaseGridColumn,
+  type BaseGridTableSource,
+  type GridGroupBucket,
+  type GridTranslateFn,
+} from '../../grid';
+import { formatBoardMessage } from '../definitions/boardMessages';
+import type { BaseBoardLane } from '../definitions/boardTypes';
+import {
+  buildBoardLanes,
+  computeBoardIntraLaneAfterRowId,
+  listBoardGroupableColumns,
+  resolveBoardCardColumns,
+  resolveBoardGroupColumn,
+} from '../functions/boardModel';
+
+export interface UseBoardRuntimeOptions {
+  readonly table: ComputedRef<BaseGridTableSource>;
+  readonly columns: ComputedRef<readonly BaseGridColumn[]>;
+  readonly groupColumnId: ComputedRef<string | null | undefined>;
+  readonly cardColumnIds: ComputedRef<readonly string[] | undefined>;
+  readonly prefetchEnabled: ComputedRef<boolean>;
+  readonly translate: ComputedRef<GridTranslateFn>;
+}
+
+interface LaneViewportDemand {
+  readonly visibleFirst: number;
+  readonly visibleLast: number;
+  readonly renderFirst: number;
+  readonly renderLast: number;
+}
+
+/**
+ * 看板视图运行态：经共用合同 `source.groups` 读取各列行数、为每列懒建分块 `RowWindowCache`，
+ * 并编排跨列单格改值（版本冲突回弹提示）与手动排序下的列内 `moveRows` 调整。
+ */
+export function useBoardRuntime(options: UseBoardRuntimeOptions) {
+  const buckets = shallowRef<readonly GridGroupBucket[]>([]);
+  const revision = shallowRef(0);
+  const loading = shallowRef(false);
+  const notice = shallowRef<string | null>(null);
+  const movingRowId = shallowRef<string | null>(null);
+
+  const laneCaches = new Map<string, RowWindowCache>();
+  const laneDemands = new Map<string, LaneViewportDemand>();
+  let loadGeneration = 0;
+  let unsubscribe: (() => void) | null = null;
+
+  const groupableColumns = computed(() => listBoardGroupableColumns(options.columns.value));
+  const activeGroupColumn = computed(() =>
+    resolveBoardGroupColumn(options.columns.value, options.groupColumnId.value)
+  );
+  const titleColumn = computed(() => options.columns.value[0] ?? null);
+  const cardColumns = computed(() =>
+    resolveBoardCardColumns(
+      options.columns.value,
+      activeGroupColumn.value?.id ?? null,
+      options.cardColumnIds.value
+    )
+  );
+  const hasGroupsPort = computed(() => Boolean(options.table.value.source.groups));
+  const isManualOrder = computed(() => (options.table.value.sorts?.length ?? 0) === 0);
+
+  const requestedColumnIds = computed<readonly string[]>(() => {
+    const ids = new Set<string>();
+    if (titleColumn.value) ids.add(titleColumn.value.id);
+    if (activeGroupColumn.value) ids.add(activeGroupColumn.value.id);
+    for (const col of cardColumns.value) ids.add(col.id);
+    return [...ids];
+  });
+
+  const lanes = computed<readonly BaseBoardLane[]>(() => {
+    const col = activeGroupColumn.value;
+    if (!col) return [];
+    return buildBoardLanes(col, buckets.value, options.translate.value);
+  });
+
+  function buildBaseQuery(): BaseRowQuery {
+    return {
+      containerId: options.table.value.containerId,
+      ...(options.table.value.filter ? { filter: options.table.value.filter } : {}),
+      sorts: options.table.value.sorts ?? [],
+    };
+  }
+
+  function ensureLaneCache(lane: BaseBoardLane): RowWindowCache {
+    const existing = laneCaches.get(lane.keyId);
+    if (existing) return existing;
+    const col = activeGroupColumn.value;
+    const cache = new RowWindowCache({
+      prefetchEnabled: options.prefetchEnabled.value,
+      onUpdate: () => {
+        revision.value += 1;
+      },
+    });
+    if (col) {
+      cache.resetQuery(options.table.value.source, {
+        ...buildBaseQuery(),
+        group: { columnId: col.id, key: lane.key },
+      });
+    }
+    laneCaches.set(lane.keyId, cache);
+    return cache;
+  }
+
+  function syncLaneViewport(laneKeyId: string, demand: LaneViewportDemand): void {
+    laneDemands.set(laneKeyId, demand);
+    const lane = lanes.value.find(item => item.keyId === laneKeyId);
+    if (!lane || lane.count === 0) return;
+    const colIds = requestedColumnIds.value;
+    if (colIds.length === 0 || demand.renderLast < demand.renderFirst) return;
+    const cache = ensureLaneCache(lane);
+    cache.syncViewport({
+      totalRows: lane.count,
+      visibleFirst: Math.min(demand.visibleFirst, lane.count - 1),
+      visibleLast: Math.min(demand.visibleLast, lane.count - 1),
+      renderFirst: Math.min(demand.renderFirst, lane.count - 1),
+      renderLast: Math.min(demand.renderLast, lane.count - 1),
+      columnIds: colIds,
+    });
+  }
+
+  function resyncAllDemands(): void {
+    for (const [keyId, demand] of laneDemands.entries()) {
+      syncLaneViewport(keyId, demand);
+    }
+  }
+
+  function getLaneCard(laneKeyId: string, cardIndex: number): BaseWindowRow | undefined {
+    // 读取 revision 建立响应式依赖，确保块到达后驱动视图刷新。
+    void revision.value;
+    return laneCaches.get(laneKeyId)?.getRow(cardIndex);
+  }
+
+  function isLaneVisibleLoaded(laneKeyId: string): boolean {
+    const lane = lanes.value.find(item => item.keyId === laneKeyId);
+    if (!lane || lane.count === 0) return true;
+    const demand = laneDemands.get(laneKeyId);
+    if (!demand) return true;
+    const cache = laneCaches.get(laneKeyId);
+    if (!cache) return false;
+    const last = Math.min(demand.visibleLast, lane.count - 1);
+    const first = Math.min(demand.visibleFirst, last);
+    if (last < first) return true;
+    return cache.isRangeLoaded(first, last, requestedColumnIds.value);
+  }
+
+  function isAllVisibleLanesLoaded(): boolean {
+    return lanes.value.every(lane => isLaneVisibleLoaded(lane.keyId));
+  }
+
+  async function reloadBoard(): Promise<void> {
+    const col = activeGroupColumn.value;
+    const groupsFn = options.table.value.source.groups;
+    const myGen = ++loadGeneration;
+    laneCaches.clear();
+    if (!col || !groupsFn) {
+      buckets.value = [];
+      revision.value += 1;
+      return;
+    }
+    loading.value = true;
+    try {
+      const reply = await groupsFn(buildBaseQuery(), col.id);
+      if (myGen !== loadGeneration) return;
+      buckets.value = reply.groups;
+      revision.value += 1;
+      resyncAllDemands();
+    } catch (error) {
+      if (myGen !== loadGeneration) return;
+      notice.value = errorToString(error);
+    } finally {
+      if (myGen === loadGeneration) loading.value = false;
+    }
+  }
+
+  async function moveCardToLane(params: {
+    readonly row: BaseWindowRow;
+    readonly sourceLaneKeyId: string;
+    readonly targetLaneKey: SemanticRecordGroupKey;
+    readonly targetLaneKeyId: string;
+    readonly targetIndex?: number;
+    readonly placement?: 'before' | 'after';
+  }): Promise<boolean> {
+    const col = activeGroupColumn.value;
+    if (!col) return false;
+    if (params.sourceLaneKeyId === params.targetLaneKeyId) {
+      if (params.targetIndex !== undefined && params.placement) {
+        return reorderCardInLane({
+          laneKeyId: params.sourceLaneKeyId,
+          row: params.row,
+          targetIndex: params.targetIndex,
+          placement: params.placement,
+        });
+      }
+      return false;
+    }
+
+    movingRowId.value = params.row.rowId;
+    notice.value = null;
+    try {
+      const receipt = await options.table.value.source.writeCell({
+        containerId: options.table.value.containerId,
+        rowId: params.row.rowId,
+        columnId: col.id,
+        expectedVersion: params.row.version,
+        value: params.targetLaneKey,
+      });
+
+      if (!receipt.ok) {
+        notice.value = formatBoardMessage(
+          options.translate.value,
+          receipt.code === 'version_conflict' ? 'base.board.moveConflict' : 'base.board.moveFailed',
+          { reason: receipt.message }
+        );
+        await reloadBoard();
+        return false;
+      }
+
+      // 跨列放下且处于手动排序时，若指定了目标卡位则顺手调用 moveRows 对齐顺序。
+      const moveRows = options.table.value.source.operations?.moveRows;
+      if (
+        isManualOrder.value &&
+        moveRows &&
+        params.targetIndex !== undefined &&
+        params.placement
+      ) {
+        const targetCache = laneCaches.get(params.targetLaneKeyId);
+        const afterRowId = computeBoardIntraLaneAfterRowId({
+          draggedRowId: params.row.rowId,
+          targetIndex: params.targetIndex,
+          placement: params.placement,
+          getRowIdAt: idx => targetCache?.getRow(idx)?.rowId,
+        });
+        if (afterRowId !== undefined) {
+          await moveRows({
+            containerId: options.table.value.containerId,
+            rows: [{ rowId: params.row.rowId, expectedVersion: receipt.result.version }],
+            afterRowId,
+          });
+        }
+      }
+
+      await reloadBoard();
+      return true;
+    } catch (error) {
+      notice.value = formatBoardMessage(options.translate.value, 'base.board.moveFailed', {
+        reason: errorToString(error),
+      });
+      await reloadBoard();
+      return false;
+    } finally {
+      movingRowId.value = null;
+    }
+  }
+
+  async function reorderCardInLane(params: {
+    readonly laneKeyId: string;
+    readonly row: BaseWindowRow;
+    readonly targetIndex: number;
+    readonly placement: 'before' | 'after';
+  }): Promise<boolean> {
+    if (!isManualOrder.value) {
+      notice.value = formatBoardMessage(options.translate.value, 'base.board.reorderDisabledSorted');
+      return false;
+    }
+    const moveRows = options.table.value.source.operations?.moveRows;
+    if (!moveRows) {
+      notice.value = formatBoardMessage(options.translate.value, 'base.board.reorderUnavailable');
+      return false;
+    }
+    const cache = laneCaches.get(params.laneKeyId);
+    const afterRowId = computeBoardIntraLaneAfterRowId({
+      draggedRowId: params.row.rowId,
+      targetIndex: params.targetIndex,
+      placement: params.placement,
+      getRowIdAt: idx => cache?.getRow(idx)?.rowId,
+    });
+    if (afterRowId === undefined) return false;
+
+    movingRowId.value = params.row.rowId;
+    notice.value = null;
+    try {
+      const receipt = await moveRows({
+        containerId: options.table.value.containerId,
+        rows: [{ rowId: params.row.rowId, expectedVersion: params.row.version }],
+        afterRowId,
+      });
+      if (!receipt.ok) {
+        notice.value = formatBoardMessage(options.translate.value, 'base.board.reorderFailed', {
+          reason: receipt.message,
+        });
+        await reloadBoard();
+        return false;
+      }
+      await reloadBoard();
+      return true;
+    } catch (error) {
+      notice.value = formatBoardMessage(options.translate.value, 'base.board.reorderFailed', {
+        reason: errorToString(error),
+      });
+      await reloadBoard();
+      return false;
+    } finally {
+      movingRowId.value = null;
+    }
+  }
+
+  function clearNotice(): void {
+    notice.value = null;
+  }
+
+  function handleRowChange(change: BaseRowChange): void {
+    if (change.containerId !== options.table.value.containerId) return;
+    if (movingRowId.value === change.rowId) return;
+    void reloadBoard();
+  }
+
+  function bindSubscription(): void {
+    unsubscribe?.();
+    unsubscribe = null;
+    unsubscribe = options.table.value.source.subscribe(
+      options.table.value.containerId,
+      handleRowChange
+    );
+  }
+
+  watch(
+    [
+      () => options.table.value.source,
+      () => options.table.value.containerId,
+      () => options.table.value.filter,
+      () => options.table.value.sorts,
+      activeGroupColumn,
+    ],
+    () => {
+      bindSubscription();
+      void reloadBoard();
+    },
+    { immediate: true, deep: true }
+  );
+
+  watch(requestedColumnIds, () => {
+    resyncAllDemands();
+  });
+
+  watch(options.prefetchEnabled, enabled => {
+    for (const cache of laneCaches.values()) {
+      cache.setPrefetchEnabled(enabled);
+    }
+  });
+
+  onScopeDispose(() => {
+    loadGeneration += 1;
+    unsubscribe?.();
+    unsubscribe = null;
+    laneCaches.clear();
+  });
+
+  return {
+    groupableColumns,
+    activeGroupColumn,
+    titleColumn,
+    cardColumns,
+    lanes,
+    hasGroupsPort,
+    isManualOrder,
+    loading,
+    revision,
+    notice,
+    movingRowId,
+    clearNotice,
+    syncLaneViewport,
+    getLaneCard,
+    isLaneVisibleLoaded,
+    isAllVisibleLanesLoaded,
+    moveCardToLane,
+    reorderCardInLane,
+    reloadBoard,
+  };
+}
