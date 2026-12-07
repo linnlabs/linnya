@@ -2,6 +2,7 @@
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import type {
   BaseGenerationOperations,
+  BaseGenerationProgress,
   BaseRowChange,
   BaseRowWindowSource,
   BaseWindowRow,
@@ -217,6 +218,168 @@ describe('BaseGrid AI 生成列反馈与过期刷新', () => {
       expect(staleCalls.slice(beforeExternal)).toEqual([
         { columnId: 'c_ai', offset: 2, limit: 1 },
       ]);
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('列头状态按口径区分：用户停止未生成不标异常；真失败显示可读「失败 N」而非「!N」；过期显示「过期 N」', async () => {
+    let currentProgress: BaseGenerationProgress = {
+      state: 'stopped',
+      items: [
+        { id: 'r0', state: 'completed' },
+        ...Array.from({ length: 16 }, (_, idx) => ({
+          id: `r${idx + 1}`,
+          state: 'failed' as const,
+          reason: 'cancelled' as const,
+        })),
+      ],
+    };
+    let staleRows: readonly { rowId: string; inputsChanged: boolean; settingsChanged: boolean }[] = [];
+
+    const rows: BaseWindowRow[] = [
+      { rowId: 'r0', version: 1, cells: { c0: '章节 1', c_ai: '摘要 1' } },
+      { rowId: 'r1', version: 1, cells: { c0: '章节 2', c_ai: null } },
+      { rowId: 'r2', version: 1, cells: { c0: '章节 3', c_ai: null } },
+    ];
+    const columns: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '章节', type: 'text', width: 160 },
+      {
+        id: 'c_ai',
+        label: 'AI 摘要',
+        type: 'text',
+        width: 240,
+        generation: {
+          revision: 1,
+          settings: { kind: 'text', inputColumnIds: ['c0'], template: '总结 {{1}}' },
+        },
+      },
+    ];
+    const generation: BaseGenerationOperations = {
+      configure: async () => ({ revision: 2 }),
+      submit: async () => ({ status: 'started', batchId: 'b_hdr', total: currentProgress.items.length, skipped: 0 }),
+      retry: async () => ({ status: 'started', batchId: 'b_hdr', total: 2, skipped: 0 }),
+      progress: async () => currentProgress,
+      stop: async () => {},
+      cancelItem: async () => {},
+      release: async () => {},
+      stale: async () => ({ rows: staleRows, nextOffset: null }),
+    };
+    const source: BaseRowWindowSource = {
+      layoutTarget: { viewId: 'v1', expectedLayoutRevision: 1 },
+      generation,
+      async readWindow(req) {
+        const start = req.window.kind === 'range' ? req.window.start : 0;
+        return { start, rows: rows.slice(start, start + req.window.limit), nextCursor: null };
+      },
+      async count() {
+        return rows.length;
+      },
+      async locate(_q, rowId) {
+        const idx = rows.findIndex(r => r.rowId === rowId);
+        return idx >= 0 ? idx : null;
+      },
+      subscribe() {
+        return () => {};
+      },
+      async writeCell(req) {
+        return {
+          ok: true,
+          result: { rowId: req.rowId, columnId: req.columnId, version: req.expectedVersion + 1 },
+        };
+      },
+    };
+
+    const gridRef = ref<InstanceType<typeof BaseGrid> | null>(null);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseGrid, {
+          ref: gridRef,
+          table: { source, containerId: 'tbl_hdr', columnIds: columns.map(c => c.id) },
+          columns,
+          prefetchEnabled: false,
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_k, fallback) => fallback,
+    });
+
+    try {
+      mockViewportGeometry();
+      app.mount(host);
+      await nextTick();
+
+      // 场景 1：仅停止取消（16 行 cancelled，0 真失败）——列头绝不出现异常角标，也不挂空容器。
+      gridRef.value?.openGenerationRunDialog(columns[1]);
+      await nextTick();
+      document.body.querySelector<HTMLButtonElement>('[data-generation-run-sample="true"]')?.click();
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-generation-bar="true"]')).not.toBeNull();
+      });
+      expect(host.querySelector('[data-generation-header-failed="true"]')).toBeNull();
+      expect(host.querySelector('[data-generation-header="c_ai"]')).toBeNull();
+
+      // 场景 2：真失败 2 行——列头显示可读「失败 2」（绝非「!2」），悬停提示说明详情。
+      currentProgress = {
+        state: 'finished',
+        items: [
+          { id: 'r0', state: 'completed' },
+          { id: 'r1', state: 'failed', reason: 'provider_rejected' },
+          { id: 'r2', state: 'failed', reason: 'network' },
+        ],
+      };
+      gridRef.value?.openGenerationRunDialog(columns[1]);
+      await nextTick();
+      document.body.querySelector<HTMLButtonElement>('[data-generation-run-sample="true"]')?.click();
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-generation-header-failed="true"]')).not.toBeNull();
+      });
+      const failedPill = host.querySelector<HTMLElement>('[data-generation-header-failed="true"]')!;
+      expect(failedPill.textContent?.trim()).toBe('失败 2');
+      expect(failedPill.textContent?.trim()).not.toContain('!');
+      expect(failedPill.getAttribute('data-linnya-tooltip')).toContain('2');
+
+      // 场景 3：无失败但有 2 行过期——列头显示可读「过期 2」（绝非孤零零的数字「2」）。
+      currentProgress = {
+        state: 'finished',
+        items: [{ id: 'r0', state: 'completed' }],
+      };
+      staleRows = [
+        { rowId: 'r0', inputsChanged: true, settingsChanged: false },
+        { rowId: 'r1', inputsChanged: true, settingsChanged: false },
+      ];
+      gridRef.value?.openGenerationRunDialog(columns[1]);
+      await nextTick();
+      document.body.querySelector<HTMLButtonElement>('[data-generation-run-sample="true"]')?.click();
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-generation-header-stale="true"]')).not.toBeNull();
+      });
+      const stalePill = host.querySelector<HTMLElement>('[data-generation-header-stale="true"]')!;
+      expect(stalePill.textContent?.trim()).toBe('过期 2');
+      expect(stalePill.getAttribute('data-linnya-tooltip')).toContain('2');
+
+      // 场景 4：运行中——列头显示进度与停止钮，不显示失败角标。
+      currentProgress = {
+        state: 'running',
+        items: [
+          { id: 'r0', state: 'completed' },
+          { id: 'r1', state: 'running' },
+          { id: 'r2', state: 'queued' },
+        ],
+      };
+      gridRef.value?.openGenerationRunDialog(columns[1]);
+      await nextTick();
+      document.body.querySelector<HTMLButtonElement>('[data-generation-run-sample="true"]')?.click();
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-generation-header-progress="true"]')).not.toBeNull();
+      });
+      expect(host.querySelector('[data-generation-header-progress="true"]')?.textContent).toContain('1/3');
+      expect(host.querySelector('[data-generation-header-failed="true"]')).toBeNull();
+      expect(host.querySelector('[data-generation-header-stop="c_ai"]')).not.toBeNull();
     } finally {
       app.unmount();
       host.remove();

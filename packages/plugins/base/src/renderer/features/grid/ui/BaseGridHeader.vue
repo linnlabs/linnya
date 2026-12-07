@@ -101,6 +101,12 @@ function resolveGenState(column: BaseGridColumn): GenerationHeaderState | null {
   return props.getGenerationHeaderState ? props.getGenerationHeaderState(column) : null;
 }
 
+function hasVisibleGenState(column: BaseGridColumn): boolean {
+  const state = resolveGenState(column);
+  if (!state) return false;
+  return state.isRunning || state.failedCount > 0 || state.staleCount > 0;
+}
+
 function updateInteractiveColumn(event: Event): void {
   const target = event.target;
   if (!(target instanceof Element)) return;
@@ -265,7 +271,7 @@ function onHeaderDoubleClick(event: MouseEvent): void {
         >
           <span class="base-grid__header-label">{{ entry.column.label }}</span>
           <span
-            v-if="resolveGenState(entry.column)"
+            v-if="hasVisibleGenState(entry.column)"
             class="base-grid-gen__header-meta"
             :data-generation-header="entry.column.id"
           >
@@ -299,9 +305,19 @@ function onHeaderDoubleClick(event: MouseEvent): void {
                   count: resolveGenState(entry.column)?.failedCount ?? 0,
                 })
               "
+              :data-linnya-tooltip="
+                tGen('base.grid.generation.headerFailedAria', {
+                  column: entry.column.label,
+                  count: resolveGenState(entry.column)?.failedCount ?? 0,
+                })
+              "
               data-generation-header-failed="true"
             >
-              !{{ resolveGenState(entry.column)?.failedCount }}
+              {{
+                tGen('base.grid.generation.headerFailed', {
+                  count: resolveGenState(entry.column)?.failedCount ?? 0,
+                })
+              }}
             </span>
             <span
               v-else-if="(resolveGenState(entry.column)?.staleCount ?? 0) > 0"
@@ -312,9 +328,19 @@ function onHeaderDoubleClick(event: MouseEvent): void {
                   count: resolveGenState(entry.column)?.staleCount ?? 0,
                 })
               "
+              :data-linnya-tooltip="
+                tGen('base.grid.generation.headerStaleAria', {
+                  column: entry.column.label,
+                  count: resolveGenState(entry.column)?.staleCount ?? 0,
+                })
+              "
               data-generation-header-stale="true"
             >
-              {{ resolveGenState(entry.column)?.staleCount }}
+              {{
+                tGen('base.grid.generation.headerStale', {
+                  count: resolveGenState(entry.column)?.staleCount ?? 0,
+                })
+              }}
             </span>
           </span>
           <span

@@ -290,11 +290,12 @@
   color: var(--color-accent);
 }
 
-/* 列头进度与状态指示 */
+/* 列头进度与状态指示：与列名保留明显留白，避免挤在一起。 */
 .base-grid-gen__header-meta {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  margin-left: var(--space-1-5);
   flex: 0 0 auto;
 }
 
@@ -302,21 +303,26 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-0-5);
-  padding: 0 var(--space-1);
+  padding: var(--space-0-5) var(--space-1-5);
+  border: var(--border-width-hairline) solid transparent;
   border-radius: var(--radius-full);
   background-color: var(--color-accent-bg-subtle);
   color: var(--color-accent-text);
   font-size: var(--font-size-caption);
   line-height: var(--line-height-caption);
+  font-weight: var(--font-weight-medium);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .base-grid-gen__header-pill--warn {
+  border-color: color-mix(in srgb, var(--color-warning) 35%, transparent);
   background-color: var(--color-warning-bg);
   color: var(--color-warning-text);
 }
 
 .base-grid-gen__header-pill--error {
+  border-color: color-mix(in srgb, var(--color-error) 35%, transparent);
   background-color: var(--color-error-bg);
   color: var(--color-error-text);
 }
