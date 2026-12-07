@@ -166,7 +166,7 @@
 
 表类型声明 `ownsRecordTag`。宿主在新节点的写事务中创建专属标签，插件读出 ID 保存到布局，首列无需选择标签。复制时宿主在目标节点上创建独立字段、复制记录与角色绑定。插件在同一事务内按字段映射保存完整列清单（含隐藏列）、每个视图的列宽与次序、筛选树、排序、分组和只读展示快照。选项保留原 ID，自关联列指向副本标签。源表已删字段在副本中保留独立的失效提示，原表的撤回不会重新启用它。回收和恢复保留标签与布局，永久删除随节点级联清除本表布局与撤回凭据。
 
-有专属标签时，建列只需表 ID、字段规格与布局版本。旧表只有一种字段标签时自动沿用，多标签或未绑定的旧表可在建列规格中传 `tagId`。已有字段首次管理仍可用 `--tag`。关系列必须提供当前项目的 `targetTableId`，由插件解析目标表的活动标签。旧目标表归属不明确时返回 `invalid_tag`。标签约束对所有带该标签的对象生效，旧表共用标签时也遵循这条规则。字段改型合同只接受目标存储类型，改成关系时无法同时指定目标标签。
+有专属标签时，建列只需表 ID、字段规格与布局版本。旧表只有一种字段标签时自动沿用，多标签或未绑定的旧表可在建列规格中传 `tagId`。已有字段首次管理仍可用 `--tag`。关联表记录时提供当前项目的 `targetTableId`，由插件解析目标表的活动标签；关联普通项目文档时使用 `targetDocuments: true`。旧目标表归属不明确时返回 `invalid_tag`。标签约束对所有带该标签的对象生效，旧表共用标签时也遵循这条规则。字段改型合同只接受目标存储类型，改成关系时无法同时指定目标标签。
 
 角色由字段端口按标签保存在 `base` 命名空间。`read column-roles` 读取当前绑定，`structure column-roles` 用当前布局版本更新状态、执行者、到期以及任务约定的其他字段角色。值是活动字段 ID，传 `null` 解除，省略的角色保留。其他插件有各自的命名空间。删除字段后，`removedBindings` 列出所属标签下本插件失效的角色与字段 ID，之后读取角色会跳过它。撤回后，以宿主仍保存的映射为准；期间重新指派的角色不会被插件快照覆盖。使用同一旧标签的表共享该标签的角色约定。
 
@@ -194,7 +194,7 @@ Agent 用 `write add` 或 `write batch` 登记。任务命令以行 ID、内容�
 
 本地 Renderer 可通过 `base:tasks` 读取项目待处理项、发出通过或退回命令。审核会把行改到完成或待办，保留指派。退回意见、版本和幂等回执在同一笔事务里保存。收回、通过、退回仅允许界面上的人操作，CLI 返回 `user_interface_required`。退回需要非空意见，下次领取回执带出 `returnNote`。手动设为进行中且没有领取者的行可直接收回。有领取对话时，用户点击收回会将任务改回待办。直接在状态格选择其他类别会保留所选状态。这两种操作通过宿主的一次性用户授权，在同一事务中清除领取、变更状态并记录收回原因。原对话再提交会收到 `claim_revoked`。若任务仍可领，原对话须用当前版本和新的幂等键显式领取后才能继续交付。领取、提交和主动释放在同一事务中变更状态与宿主领取者。具名指派取当前运行的 Agent ID，释放后其他对话可重新领取。
 
-命令入口、错误处置和随包技能见 [CLI 帮助](./src/cli/features/usage/baseCliUsage.ts)、[普通表技能](./resources/skills/base-tables/SKILL.md) 和 [任务技能](./resources/skills/base-tasks/SKILL.md)。
+普通表技能覆盖从空表到建列、填行、视图和导入；任务技能覆盖带角色绑定的表如何登记、领取和交付。参数、错误处置和两个技能见 [CLI 帮助](./src/cli/features/usage/baseCliUsage.ts)、[普通表技能](./resources/skills/base-tables/SKILL.md) 和 [任务技能](./resources/skills/base-tasks/SKILL.md)。
 
 详情面板在打开任务或行版本变化时单独读取该行的交付说明与退回意见。交接重试沿用原记录。行窗口只携带协作状态；历史记录按行版本倒序，升级前没有保存的活动时间留空。
 
@@ -253,7 +253,7 @@ AI 列从依据列的列头菜单创建。打开表时即向宿主预检文字�
 
 ### CSV 交换
 
-在表文档选择「导出 CSV」或 `linnya-base csv export TABLE [--view VIEW]`。导出使用同一读快照的筛选、排序及可见列顺序；文件以 UTF-8 BOM 开头。CLI 将它写到当前会话并返回定位符，导入也接受无 BOM 的文件。导入已有表时先选文件预览，或用 `csv preview TABLE --file conversation:/rows.csv`。按目标表的列名精确匹配，预检给出字段类型、前 20 行、无效格总数及前 20 个问题。已匹配表头可以改映到本表另一列或跳过。未知表头可以新建文字、数字、日期、单选或多选列，选择项从文件值生成。勾选跳过坏行后只导入可解析的整行，完成清单逐行给出含表头在内的记录序号及原因。语法损坏或列数不齐的文件仍须先修正。重复表头及列数不一致会报错。CSV 表头与目标列名不同的情况下，CLI 预检和导入均可传 `--fields '{"原表头":"目标字段ID"}'`。目标 ID 为 `null` 表示跳过。`--create-types` 接收表头到新列类型的 JSON 映射。`--skip-invalid` 返回 `skipped` 清单，`committed` 只计实际写入；相同文件、选项与幂等键可继续未完成的批次。
+空表引导中的「导入 CSV」直接打开文件选择与预览弹窗，也可以从表文档右上角的菜单导入或导出。选择「导出 CSV」或 `linnya-base csv export TABLE [--view VIEW]`。导出使用同一读快照的筛选、排序及可见列顺序；文件以 UTF-8 BOM 开头。CLI 将它写到当前会话并返回定位符，导入也接受无 BOM 的文件。导入已有表时先选文件预览，或用 `csv preview TABLE --file conversation:/rows.csv`。按目标表的列名精确匹配，预检给出字段类型、前 20 行、无效格总数及前 20 个问题。已匹配表头可以改映到本表另一列或跳过。未知表头可以新建文字、数字、日期、单选或多选列，选择项从文件值生成。勾选跳过坏行后只导入可解析的整行，完成清单逐行给出含表头在内的记录序号及原因。语法损坏或列数不齐的文件仍须先修正。重复表头及列数不一致会报错。CSV 表头与目标列名不同的情况下，CLI 预检和导入均可传 `--fields '{"原表头":"目标字段ID"}'`。目标 ID 为 `null` 表示跳过。`--create-types` 接收表头到新列类型的 JSON 映射。`--skip-invalid` 返回 `skipped` 清单，`committed` 只计实际写入；相同文件、选项与幂等键可继续未完成的批次。
 
 | 列 | CSV 表示 |
 | --- | --- |
@@ -298,7 +298,7 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 
 `structure view-reorder TABLE REV --file conversation:/views.json` 接收按新顺序排列的全部视图 ID。拖动页签也会保存这个顺序。重复、遗漏、未知 ID 或布局版本冲突会保留原顺序。界面使用 `editTableView(containerId, expectedLayoutRevision, { kind: 'reorder', ids })`。`saveViewSettings` 的 `patch.rowHeight` 与 CLI 的 `structure view-update` 同样接受 36、56、88，只更新指定视图。
 
-表格、看板和画廊的工具条按当前视图保存筛选、排序和查找词。看板用自己的分列设置，行高和表格分组只在表格工具条显示。
+表格、看板和画廊的工具条按当前视图保存筛选、排序和查找词。表格工具条提供行高和分组。看板在分列设置中选择单选或状态列，可以把一列收成窄条。画廊从卡片上方的分组菜单选择字段或取消分组，日期默认按日，读取已有视图时沿用保存的日、周或月粒度。看板和画廊分别保存自己的折叠键，重开表会恢复。
 
 ### 行编辑的撤销与重做
 
@@ -316,12 +316,12 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 
 日期和时刻列的 `group.dateUnit` 支持 `day`、`week`、`month`。`read groups` 返回本地自然日、周一开始的 ISO 周或月份，空值组的键为 `null`。读取组内行、查找和定位时使用返回的原始键。跨年周采用 ISO 周年，例如 2024 年 12 月 30 日属于 `2025-W01`。
 
-`source.statistics(query)` 和 `linnya-base read statistics TABLE --view VIEW` 读取筛选后的总行数和全部活动列的 `filled`、`unfilled`。存在存储值就算已填，包括数字零和未勾选的布尔值。数字列另有 `numeric.sum/average/min/max`。无数值时总和为零，另外三项为 `null`。查询在同一读快照内按窗口扫描，调用方按需请求。调用 `operations.saveViewStatistics({containerId,viewId,expectedLayoutRevision,statistics})` 或使用 `structure view-update`，在视图设置 `statistics` 中保存字段 ID 到指标名的映射，替换整个映射，空对象清除选择。
+表格底部可以为各列选择一项统计。`source.statistics(query)` 和 `linnya-base read statistics TABLE --view VIEW` 读取筛选后的总行数和全部活动列的 `filled`、`unfilled`。存在存储值就算已填，包括数字零和未勾选的布尔值。数字列另有 `numeric.sum/average/min/max`。无数值时总和为零，另外三项为 `null`。查询在同一读快照内按窗口扫描，调用方按需请求。调用 `operations.saveViewStatistics({containerId,viewId,expectedLayoutRevision,statistics})` 或使用 `structure view-update`，在视图设置 `statistics` 中保存字段 ID 到指标名的映射，替换整个映射，空对象清除选择。
 
-`structure column-format TABLE FIELD REV --file conversation:/format.json` 替换本表列的显示设置。数字支持 `decimalPlaces`（0–20）、`useGrouping`、`prefix`、`suffix`，文字支持 `multiline`。例如给金额设两位小数、千分位及货币前缀后，`presentation` 提供格式化文字，`cells`、排序、统计和 CSV 继续使用存储原值。百分号和“万”按单位文字显示，数值换算由录入者决定。传空对象恢复默认格式。
+在数字或文本列的列头菜单设置格式，或用 `structure column-format TABLE FIELD REV --file conversation:/format.json` 替换本表列的显示设置。数字支持 `decimalPlaces`（0–20）、`useGrouping`、`prefix`、`suffix`，文字支持 `multiline`。例如给金额设两位小数、千分位及货币前缀后，`presentation` 提供格式化文字，`cells`、排序、统计和 CSV 继续使用存储原值。百分号和“万”按单位文字显示，数值换算由录入者决定。传空对象恢复默认格式。
 
-`operations.setColumnValues({containerId,columnId,rows,value})` 及 `write set-column TABLE FIELD --file conversation:/changes.json` 可给 1–500 行设置相同值。文件包含 `rows`（每项有 `rowId`、`expectedVersion`）和 `value`。多选传完整选项 ID 数组，负责人传执行者值。成功按输入顺序返回行 ID 和新版本。版本冲突会返回 `revision_conflict` 和首个冲突的 `rowId`，整批未写入。绑定为任务状态的字段保留任务动作约束。
+选中多行后，批量编辑栏可以把一个值写到同一列。`operations.setColumnValues({containerId,columnId,rows,value})` 及 `write set-column TABLE FIELD --file conversation:/changes.json` 可给 1–500 行设置相同值。文件包含 `rows`（每项有 `rowId`、`expectedVersion`）和 `value`。多选传完整选项 ID 数组，负责人传执行者值。成功按输入顺序返回行 ID 和新版本。版本冲突会返回 `revision_conflict` 和首个冲突的 `rowId`，整批未写入。绑定为任务状态的字段保留任务动作约束。
 
-表记录关系列可调用 `source.operations.createLinkedRow({containerId,rowId,columnId,expectedVersion,targetTableId,title})`。`readRelationTables(containerId,columnId)` 只给出符合字段目标标签的表；新目标的标题和来源行追加的边一起提交，成功回执给出 `targetRowId` 和来源行的 `version`。建关系列时也可选择“项目文档”，搜索本项目的 Markdown、画布和演示文稿，回收的文档不参与候选。
+命令行用 `write link-new TABLE ROW VERSION FIELD TARGET_TABLE "标题"` 新建并追加一个关联目标。页面数据源提供相同的事务操作， `source.operations.createLinkedRow({containerId,rowId,columnId,expectedVersion,targetTableId,title})`。`readRelationTables(containerId,columnId)` 只给出符合字段目标标签的表；新目标的标题和来源行追加的边一起提交，成功回执给出 `targetRowId` 和来源行的 `version`。建关系列时也可选择“项目文档”，搜索本项目的 Markdown、画布和演示文稿，回收的文档不参与候选。
 
 概览页可调用 Renderer 导出的 `createProjectTable(projectId,name)` 在项目根目录创建普通表。成功从 `data.documentId` 打开；同名时宿主返回错误，新表按文档生命周期建立标题列和默认视图。
