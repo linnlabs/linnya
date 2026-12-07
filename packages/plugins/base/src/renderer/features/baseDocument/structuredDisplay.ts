@@ -1,4 +1,4 @@
-import { shallowRef, toRaw } from 'vue';
+import { reactive, shallowRef } from 'vue';
 import type { BaseRowWindow } from '../../../shared/definitions/rowWindow';
 import {
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
@@ -9,7 +9,8 @@ import {
 
 export function createStructuredDisplay(optionNames: () => ReadonlyMap<string, string>) {
   // 展示状态跟窗口里的原值实例一起淘汰，编辑和复制仍能取到完整的原值。
-  const labels = new WeakMap<object, () => string>();
+  // Vue 的集合按同一身份查找原值和组件接收到的代理，两个入口共享行投影。
+  const labels = reactive(new WeakMap<object, () => string>());
   const generation = shallowRef(0);
   function registration(
     type: 'relation' | 'image' | 'assignee' | 'recurrence'
@@ -18,7 +19,7 @@ export function createStructuredDisplay(optionNames: () => ReadonlyMap<string, s
     return {
       ...base,
       formatDisplay(value, context) {
-        const label = value && typeof value === 'object' ? labels.get(toRaw(value)) : undefined;
+        const label = value && typeof value === 'object' ? labels.get(value) : undefined;
         return label ? label() : (context?.presentationText ?? base.formatDisplay(value, context));
       },
     };
@@ -81,7 +82,7 @@ export function createStructuredDisplay(optionNames: () => ReadonlyMap<string, s
           const value = row.cells[id];
           if (value && typeof value === 'object') {
             labels.set(
-              toRaw(value),
+              value,
               'kind' in value && value.kind === 'relation'
                 ? () => readRelation(row.rowId, id, cell.text)
                 : () => cell.text

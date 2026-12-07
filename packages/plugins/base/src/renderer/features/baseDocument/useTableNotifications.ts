@@ -1,4 +1,4 @@
-import { onBeforeMount, onScopeDispose, shallowRef, watch, type ShallowRef } from 'vue';
+import { onMounted, onScopeDispose, shallowRef, watch, type ShallowRef } from 'vue';
 import { RECORD_NOTIFICATION_ROW_LIMIT } from '@app/schemas/semantic-field-values';
 import { errorToString } from '@linnya/foundation';
 import { subscribeWorkspaceMutations } from '@plugin/renderer/workspaceRuntime';
@@ -70,7 +70,7 @@ export function useTableNotifications(
     }
   }
   let stopWorkspace: (() => void) | undefined;
-  onBeforeMount(() => {
+  onMounted(() => {
     watch(
       () => document.value?.documentId,
       (id, _, cleanup) => {

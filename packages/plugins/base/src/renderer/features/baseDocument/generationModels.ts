@@ -1,4 +1,4 @@
-import { computed, onBeforeMount, onScopeDispose, shallowRef } from 'vue';
+import { computed, onMounted, onScopeDispose, shallowRef } from 'vue';
 import { useLocalization } from '@app/localization';
 import {
   openModelConfiguration,
@@ -32,7 +32,7 @@ export function useGenerationModels() {
     const next = await readSnapshot();
     if (!closed) snapshot.value = next;
   }
-  onBeforeMount(() => {
+  onMounted(() => {
     unsubscribe = subscribeModelConfigurationChanges(refresh);
     void refresh();
   });

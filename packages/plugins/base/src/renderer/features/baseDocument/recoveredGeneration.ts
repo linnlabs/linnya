@@ -1,7 +1,7 @@
 import { errorToString, isRecord } from '@linnya/foundation';
 import { useTimer } from '@linnya/renderer-ui';
 import { onRendererPluginPush } from '@plugin/renderer/pluginPushClient';
-import { onBeforeMount, shallowRef, watch } from 'vue';
+import { onMounted, shallowRef, watch } from 'vue';
 import type { BaseRecoverableGenerationBatch } from '../../../shared/definitions/generation';
 import { generationChanged } from '../../../shared/features/generation/messages';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
@@ -11,7 +11,7 @@ export function useRecoveredGeneration(table: () => BaseGridTableSource | undefi
   const batches = shallowRef<readonly BaseRecoverableGenerationBatch[]>([]);
   const error = shallowRef('');
   const timer = useTimer();
-  onBeforeMount(() =>
+  onMounted(() =>
     watch(
       () => table()?.source.generation?.listRecoverable && table()?.containerId,
       (id, _, cleanup) => {

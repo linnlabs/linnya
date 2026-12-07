@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useTemplateRef } from 'vue';
+import { shallowRef } from 'vue';
 import { useLocalization } from '@app/localization';
 import { MoreIcon } from '@linnya/renderer-ui/icons';
 import { BaseDropdown, IconButton, DROPDOWN_SURFACE_CLASSES } from '@linnya/renderer-ui';
@@ -9,7 +9,7 @@ import CsvTransfer from '../csv/CsvTransfer.vue';
 import BaseTable from './BaseTable.vue';
 import { openedTable } from './openedTable';
 import { useTableView } from './useTableView';
-const csv = useTemplateRef<InstanceType<typeof CsvTransfer>>('csv');
+const csv = shallowRef<InstanceType<typeof CsvTransfer> | null>(null);
 const { t } = useLocalization();
 const {
   openModelSettings,

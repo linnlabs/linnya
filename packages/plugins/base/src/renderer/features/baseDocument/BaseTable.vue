@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef, onBeforeUnmount, useTemplateRef, watch } from 'vue';
+import { computed, shallowRef, onBeforeUnmount, watch } from 'vue';
 import { BaseBoardView, resolveBoardGroupColumn } from '../board';
 import { BaseGalleryView } from '../gallery';
 import { useRecoveredGeneration } from './recoveredGeneration';
@@ -47,12 +47,12 @@ const emit = defineEmits<{
   openModelSettings: [];
   importCsv: [];
 }>();
-const toolbar = useTemplateRef<InstanceType<typeof BaseGridViewToolbar>>('toolbar');
-const structure = useTemplateRef<InstanceType<typeof TableStructureActions>>('structure');
-const grid = useTemplateRef<InstanceType<typeof BaseGrid>>('grid');
+const toolbar = shallowRef<InstanceType<typeof BaseGridViewToolbar> | null>(null);
+const structure = shallowRef<InstanceType<typeof TableStructureActions> | null>(null);
+const grid = shallowRef<InstanceType<typeof BaseGrid> | null>(null);
 const collapsedKeys = computed(() => props.view?.collapsedGroupKeys ?? []);
-const board = useTemplateRef<InstanceType<typeof BaseBoardView>>('board');
-const gallery = useTemplateRef<InstanceType<typeof BaseGalleryView>>('gallery');
+const board = shallowRef<InstanceType<typeof BaseBoardView> | null>(null);
+const gallery = shallowRef<InstanceType<typeof BaseGalleryView> | null>(null);
 const isGrid = computed(() => !props.view || props.view.type === 'grid');
 const activeView = computed(() =>
   props.view?.type === 'kanban'

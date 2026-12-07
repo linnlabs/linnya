@@ -1,4 +1,4 @@
-import { shallowReactive } from 'vue';
+import { reactive } from 'vue';
 import { errorToString } from '@linnya/foundation';
 import { listProjectImagePage, readImageThumbnail } from '../rowWindowTransport';
 
@@ -6,7 +6,7 @@ export function projectImageCatalog(
   translate: (key: string) => string,
   report: (message: string) => void
 ) {
-  const previews = shallowReactive(new Map<string, string | null>());
+  const previews = reactive(new Map<string, string | null>());
   let session = 0;
   function closeImageCatalog() {
     session++;
@@ -18,7 +18,7 @@ export function projectImageCatalog(
     async listProjectImageAssets(request: { containerId: string; query: string }) {
       closeImageCatalog();
       const current = session;
-      const choices = shallowReactive<{ assetId: string; label: string }[]>([]);
+      const choices = reactive<{ assetId: string; label: string }[]>([]);
       // 已发布的编辑器接收一个候选数组。先交付第一页，再逐页追加；换搜索词或关闭时丢弃旧页。
       async function load(afterAssetId?: string) {
         const page = await listProjectImagePage({ ...request, afterAssetId });
