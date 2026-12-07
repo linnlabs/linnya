@@ -1,6 +1,6 @@
 import { JsonValueSchema } from '@app/schemas';
 import { z } from 'zod';
-import { visibleColumnSchema } from '../baseDocument/layout';
+import { visibleColumnSchema, viewSettingsSchema } from '../baseDocument/layout';
 const id = z.string().min(1),
   version = z.int().nonnegative(),
   container = z.strictObject({ containerId: id });
@@ -10,6 +10,19 @@ const row = container.extend({ rowId: id, expectedVersion: version });
 const batch = container.extend({ rows: z.array(row.omit({ containerId: true })) });
 const paste = container.extend({ cells: z.array(cell) });
 export const gridMessageSchema = z.discriminatedUnion('op', [
+  z.strictObject({
+    op: z.literal('saveViewSettings'),
+    request: container.extend({
+      viewId: id.nullable(),
+      expectedLayoutRevision: version,
+      patch: viewSettingsSchema,
+    }),
+  }),
+  z.strictObject({ op: z.literal('relationTables'), request: container }),
+  z.strictObject({
+    op: z.literal('relationCandidates'),
+    request: container.extend({ columnId: id, query: z.string() }),
+  }),
   z.strictObject({
     op: z.literal('addRow'),
     request: container.extend({
@@ -68,3 +81,8 @@ export const chunkReceiptSchema = z.discriminatedUnion('ok', [
   failure.extend({ committedRows: version, rowId: id.optional(), columnId: id.optional() }),
   z.strictObject({ ok: z.literal(true), result: z.strictObject({ committedRows: version }) }),
 ]);
+
+export const tableChoices = z.array(z.strictObject({ id, name: id }));
+export const relationChoices = z.array(
+  z.strictObject({ kind: z.literal('record'), id, title: id, subtitle: id })
+);

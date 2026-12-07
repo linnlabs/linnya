@@ -5,10 +5,13 @@ import {
   previewResult,
   changeResult,
 } from '../../../shared/features/columnManagement/messages';
-import { layoutSchema } from '../../../shared/features/baseDocument/layout';
+import { layoutSchema, type ViewSettings } from '../../../shared/features/baseDocument/layout';
 import { invokeRendererPluginIpc } from '@plugin/renderer/pluginIpcClient';
 import { onRendererPluginPush } from '@plugin/renderer/pluginPushClient';
 import {
+  gridMessageSchema,
+  tableChoices,
+  relationChoices,
   rowEditSchema,
   rowBatchSchema,
   pasteReceiptSchema,
@@ -169,4 +172,28 @@ export function createBaseRendererRowSource(): BaseRowWindowSource &
       );
     },
   };
+}
+
+export async function readRelationTables(containerId: string) {
+  return tableChoices.parse(await invoke({ op: 'relationTables', request: { containerId } }));
+}
+export async function searchRelationTargets(request: {
+  containerId: string;
+  columnId: string;
+  query: string;
+}) {
+  const { containerId, columnId, query } = request;
+  return relationChoices.parse(
+    await invoke({ op: 'relationCandidates', request: { containerId, columnId, query } })
+  );
+}
+export async function saveViewSettings(request: {
+  containerId: string;
+  viewId: string | null;
+  expectedLayoutRevision: number;
+  patch: ViewSettings;
+}) {
+  return savedColumnsSchema.parse(
+    await invoke(gridMessageSchema.parse({ op: 'saveViewSettings', request }))
+  );
 }

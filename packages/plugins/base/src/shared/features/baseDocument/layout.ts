@@ -33,6 +33,7 @@ const viewSchema = z.strictObject({
       z.strictObject({ columnId: id, label: name, usage: z.enum(['filter', 'sort', 'group']) })
     )
     .optional(),
+  findText: z.string().optional(),
   rowHeight: z.union([z.literal(36), z.literal(56), z.literal(88)]),
 }) satisfies z.ZodType<BaseView>;
 
@@ -61,6 +62,10 @@ const columnSchema = z
   );
 export type BaseColumn = z.infer<typeof columnSchema>;
 const editableView = viewSchema.omit({ invalidReferences: true });
+export const viewSettingsSchema = editableView
+  .pick({ filter: true, order: true, group: true, findText: true })
+  .partial();
+export type ViewSettings = Partial<Pick<BaseView, 'filter' | 'order' | 'group' | 'findText'>>;
 const viewPatch = editableView.omit({ id: true }).partial();
 export const viewChangeSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('add'), view: editableView }),

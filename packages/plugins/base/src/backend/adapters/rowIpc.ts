@@ -1,3 +1,4 @@
+import { relationCandidates, relationTables } from '../features/rowWindow/relationCandidates';
 import { taskInvoke } from '../../shared/features/tasks/messages';
 import { handleTaskRequest } from './taskIpc';
 import type { createRowSubscriptions } from './rowSubscriptions';
@@ -8,7 +9,7 @@ import { readBackendPluginRendererContext } from '@plugin/backend/pluginIpcRunti
 import { gridMessageSchema } from '../../shared/features/gridOperations/messages';
 import { editGridRows } from '../features/gridOperations/rowEdits';
 import { pasteCells, pasteCellChunks } from '../features/gridOperations/paste';
-import { saveViewColumns } from '../features/gridOperations/saveViewColumns';
+import { saveGridView } from '../features/gridOperations/saveGridView';
 import type { BackendPluginIpcContribution } from '@plugin/backend/pluginContribution';
 import { assertPluginRuntimeEnabled } from '@plugin/backend/pluginRuntime';
 import { basePluginMeta } from '../../shared/manifest/basePlugin';
@@ -50,8 +51,9 @@ function handleRowRequest(
   const db = workspaceDatabase(manager);
   const projectId = requireBaseProject(db, msg.request.containerId);
   if (msg.op === 'layout') return readLayout(db, msg.request.containerId);
-  if (msg.op === 'saveViewColumns')
-    return saveViewColumns(db, projectId, msg.request, context?.recordDocumentChange);
+  if (msg.op === 'relationTables') return relationTables(db, projectId);
+  if (msg.op === 'saveViewColumns' || msg.op === 'saveViewSettings')
+    return saveGridView(db, projectId, msg.request, context?.recordDocumentChange);
   if (
     msg.op === 'columnRoles' ||
     msg.op === 'columnSetRoles' ||
@@ -66,6 +68,8 @@ function handleRowRequest(
     case 'watch':
       subscriptions.watch(runtime, msg.request.containerId, msg.request.subscriptionId, context);
       return null;
+    case 'relationCandidates':
+      return relationCandidates(db, projectId, runtime.access.records, msg.request);
     case 'backlinks':
       return source.readBacklinks(msg.request.containerId, msg.request.rowId);
     case 'moveRows':

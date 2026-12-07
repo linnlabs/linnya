@@ -543,3 +543,84 @@ it('refreshes two open pages from committed SQLite changes and preserves a draft
     p.close();
   }
 });
+
+it('offers only rows of the relation target and reopens a grouped view with its saved search', async () => {
+  const { baseWorkspace } = await import('./fixtures/baseProject');
+  const {
+    createBaseRendererRowSource,
+    saveViewSettings,
+    readCurrentLayout,
+    searchRelationTargets,
+  } = await import('../base/src/renderer/features/rowWindowTransport');
+  const p = await baseWorkspace();
+  try {
+    p.plugin.ipc?.register({ getServices: () => p.context }, (_id, ch, h) => handlers.set(ch, h));
+    const source = createBaseRendererRowSource();
+    async function title(containerId: string) {
+      const column = await source.columnOperations.apply({
+        kind: 'create',
+        containerId,
+        viewId: null,
+        expectedLayoutRevision: 0,
+        name: containerId === p.tableId ? '样本名' : '对照名',
+        type: 'text',
+      });
+      if (!column.ok) throw new Error(column.message);
+      const row = await source.operations.addRow({
+        containerId,
+        afterRowId: null,
+        cells: { [column.result.columnId]: '同名样本' },
+      });
+      if (!row.ok) throw new Error(row.message);
+      return { columnId: column.result.columnId, rowId: row.result.rowId };
+    }
+    const own = await title(p.tableId),
+      other = await title(p.otherId);
+    const rel = await source.columnOperations.apply({
+      kind: 'create',
+      containerId: p.tableId,
+      viewId: null,
+      expectedLayoutRevision: 1,
+      name: '关联供应商',
+      type: 'relation',
+      targetTableId: p.otherId,
+    });
+    if (!rel.ok) throw new Error(rel.message);
+    expect(
+      await searchRelationTargets({
+        containerId: p.tableId,
+        columnId: rel.result.columnId,
+        query: '名样',
+      })
+    ).toEqual([expect.objectContaining({ id: other.rowId, title: '同名样本' })]);
+    const patch = {
+      group: { columnId: own.columnId },
+      filter: { kind: 'all', terms: [{ kind: 'not_empty', fieldId: own.columnId }] },
+      order: { hasSort: true, sorts: [{ columnId: own.columnId, direction: 'asc' }] },
+      findText: '同名',
+    } as const;
+    const request = { containerId: p.tableId, viewId: null, expectedLayoutRevision: 2, patch };
+    expect(await saveViewSettings(request)).toMatchObject({ ok: true });
+    expect(await saveViewSettings(request)).toMatchObject({ ok: false, code: 'version_conflict' });
+    const [saved] = (await readCurrentLayout(p.tableId)).views;
+    expect(saved).toMatchObject(patch);
+    const groups = await source.groups(
+      { containerId: p.tableId, sorts: saved.order.sorts, filter: saved.filter },
+      own.columnId
+    );
+    expect(groups.groups).toEqual([{ key: '同名样本', count: 1 }]);
+    expect(
+      await source.find(
+        {
+          containerId: p.tableId,
+          sorts: saved.order.sorts,
+          group: { columnId: own.columnId, key: groups.groups[0].key },
+        },
+        { columnIds: [own.columnId], text: saved.findText ?? '', fromIndex: 0, limit: 20 }
+      )
+    ).toMatchObject({ indices: [0] });
+  } finally {
+    handlers.clear();
+    p.close();
+  }
+});
