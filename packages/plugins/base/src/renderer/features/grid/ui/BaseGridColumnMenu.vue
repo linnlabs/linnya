@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { BaseChoiceDisplay } from '@plugin/base/shared';
 import {
   DropdownPanel,
   NavList,
@@ -8,6 +9,7 @@ import {
   useEscapeLayer,
 } from '@linnya/renderer-ui';
 import {
+  CheckmarkIcon,
   ConvertIcon,
   DeleteIcon,
   EditIcon,
@@ -30,7 +32,12 @@ import {
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
-import type { GridColumnMenuActionId, GridColumnMenuActionItem } from '../functions/gridColumnMenu';
+import {
+  isChoiceDisplayColumnType,
+  resolveColumnChoiceDisplay,
+  type GridColumnMenuActionId,
+  type GridColumnMenuActionItem,
+} from '../functions/gridColumnMenu';
 import type { GridOpenColumnMenu } from '../orchestration/useGridColumnMenu';
 import type { GenerationHeaderState } from '../orchestration/useGridGeneration';
 
@@ -47,12 +54,14 @@ const props = withDefaults(
     openMenu: GridOpenColumnMenu | null;
     columnActions: readonly GridColumnMenuActionItem[];
     hiddenColumns: readonly BaseGridColumn[];
+    canChangeChoiceDisplay?: boolean;
     canCreateAiColumn?: boolean;
     hasGenerationPort?: boolean;
     generationHeaderState?: GenerationHeaderState | null;
     translate?: GridTranslateFn;
   }>(),
   {
+    canChangeChoiceDisplay: false,
     canCreateAiColumn: false,
     hasGenerationPort: false,
     generationHeaderState: null,
@@ -63,6 +72,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   close: [];
   selectColumnAction: [action: GridColumnMenuActionId];
+  selectChoiceDisplay: [choiceDisplay: BaseChoiceDisplay];
   selectGenerationAction: [action: GridColumnGenerationAction];
   restoreHiddenColumn: [columnId: string];
 }>();
@@ -213,6 +223,41 @@ watch(
             </template>
             {{ item.label }}
           </NavListItem>
+
+          <template
+            v-if="canChangeChoiceDisplay && isChoiceDisplayColumnType(openMenu.column.type)"
+          >
+            <div class="base-grid__column-menu-divider" role="separator" />
+            <div class="base-grid__column-menu-heading">
+              {{ tGrid('base.grid.column.menu.choiceDisplayTitle') }}
+            </div>
+            <NavListItem
+              role="menuitemradio"
+              :aria-checked="resolveColumnChoiceDisplay(openMenu.column) === 'symbol_text'"
+              :active="resolveColumnChoiceDisplay(openMenu.column) === 'symbol_text'"
+              data-column-menu-choice-display="symbol_text"
+              @click="emit('selectChoiceDisplay', 'symbol_text')"
+            >
+              <template #icon>
+                <CheckmarkIcon
+                  v-if="resolveColumnChoiceDisplay(openMenu.column) === 'symbol_text'"
+                />
+              </template>
+              {{ tGrid('base.grid.column.menu.choiceDisplaySymbolText') }}
+            </NavListItem>
+            <NavListItem
+              role="menuitemradio"
+              :aria-checked="resolveColumnChoiceDisplay(openMenu.column) === 'tag'"
+              :active="resolveColumnChoiceDisplay(openMenu.column) === 'tag'"
+              data-column-menu-choice-display="tag"
+              @click="emit('selectChoiceDisplay', 'tag')"
+            >
+              <template #icon>
+                <CheckmarkIcon v-if="resolveColumnChoiceDisplay(openMenu.column) === 'tag'" />
+              </template>
+              {{ tGrid('base.grid.column.menu.choiceDisplayTag') }}
+            </NavListItem>
+          </template>
 
           <template v-if="canCreateAiColumn">
             <div class="base-grid__column-menu-divider" role="separator" />

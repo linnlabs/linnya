@@ -123,6 +123,14 @@
   height: var(--space-4);
 }
 
+.base-grid__choice-dot {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-full);
+}
+
 .base-grid__status-label {
   overflow: hidden;
   text-overflow: ellipsis;

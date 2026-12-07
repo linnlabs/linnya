@@ -239,6 +239,7 @@ export {
   formatInvalidReferenceNotices,
   formatPreviewSampleValue,
   hasMatchingOptionName,
+  isChoiceDisplayColumnType,
   isOptionEditableColumnType,
   listColumnTypeSelectOptions,
   listOptionCategorySelectOptions,
@@ -246,6 +247,7 @@ export {
   normalizeEditableColumnOptions,
   normalizeOptionNameKey,
   pickNextOptionColor,
+  resolveColumnChoiceDisplay,
 } from './functions/gridColumnMenu';
 export type {
   EditableColumnOptionDraft,

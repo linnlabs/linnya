@@ -1,4 +1,5 @@
 import type {
+  BaseChoiceDisplay,
   BaseColumnChangeResult,
   BaseColumnMutation,
   BaseColumnPreview,
@@ -20,6 +21,7 @@ import {
   createNextOptionDraft,
   createOptionDraftsFromColumn,
   findOptionByName,
+  isChoiceDisplayColumnType,
   isOptionEditableColumnType,
   normalizeEditableColumnOptions,
   pickNextOptionColor,
@@ -287,6 +289,28 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
   async function restoreHidden(columnId: string): Promise<boolean> {
     closeMenu();
     return options.restoreHiddenColumn(columnId);
+  }
+
+  async function setChoiceDisplay(choiceDisplay: BaseChoiceDisplay): Promise<boolean> {
+    const menu = openMenu.value;
+    if (!menu || menu.kind !== 'column') return false;
+    const { column } = menu;
+    closeMenu();
+    if (!isChoiceDisplayColumnType(column.type)) return false;
+    const receipt = await applyColumnMutation({
+      kind: 'display',
+      containerId: options.containerId.value,
+      columnId: column.id,
+      ...(column.tagId ? { tagId: column.tagId } : {}),
+      choiceDisplay,
+      expectedLayoutRevision: options.getLayoutTarget().expectedLayoutRevision,
+    });
+    if (!receipt.ok) {
+      showNotice(resolveGridText(getTranslate(), receipt.message), true);
+      return false;
+    }
+    finishCommittedColumnMutation(receipt.result, column.label);
+    return true;
   }
 
   // ---------- 改名 ----------
@@ -706,6 +730,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     showNotice,
     clearPendingUndo,
     triggerColumnAction,
+    setChoiceDisplay,
     restoreHidden,
     openRenameDialog,
     openRemoveDialog,

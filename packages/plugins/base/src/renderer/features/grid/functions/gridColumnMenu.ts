@@ -1,6 +1,7 @@
 import type { JsonValue } from '@app/schemas';
 import {
   BASE_COLUMN_TYPE_IDS,
+  type BaseChoiceDisplay,
   type BaseColumnOption,
   type BaseColumnTypeId,
   type BaseView,
@@ -141,6 +142,22 @@ export function isOptionEditableColumnType(
   type: BaseColumnTypeId
 ): type is 'select' | 'multi_select' | 'status' {
   return OPTION_EDITABLE_TYPES.has(type);
+}
+
+export function isChoiceDisplayColumnType(type: BaseColumnTypeId): type is 'select' | 'status' {
+  return type === 'select' || type === 'status';
+}
+
+/**
+ * 解析单选/状态列生效的展示样式：优先读取列投影的 `choiceDisplay`，缺省时状态列默认图形加文字、单选列默认标签。
+ */
+export function resolveColumnChoiceDisplay(
+  column: Pick<BaseGridColumn, 'type' | 'choiceDisplay'>
+): BaseChoiceDisplay {
+  if (column.choiceDisplay === 'symbol_text' || column.choiceDisplay === 'tag') {
+    return column.choiceDisplay;
+  }
+  return column.type === 'status' ? 'symbol_text' : 'tag';
 }
 
 export function normalizeOptionNameKey(name: string): string {

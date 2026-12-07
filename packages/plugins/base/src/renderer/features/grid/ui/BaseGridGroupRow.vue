@@ -15,6 +15,10 @@ import {
 } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import {
+  isChoiceDisplayColumnType,
+  resolveColumnChoiceDisplay,
+} from '../functions/gridColumnMenu';
+import {
   formatGroupHeaderPresentation,
   type GridGroupSection,
 } from '../functions/gridGrouping';
@@ -50,6 +54,12 @@ const presentation = computed(() =>
     props.section.label
   )
 );
+
+const groupChoiceDisplay = computed(() =>
+  props.groupColumn && isChoiceDisplayColumnType(props.groupColumn.type)
+    ? resolveColumnChoiceDisplay(props.groupColumn)
+    : null
+);
 </script>
 
 <template>
@@ -80,8 +90,17 @@ const presentation = computed(() =>
         <ChevronIcon :direction="section.collapsed ? 'right' : 'down'" />
       </IconButton>
 
-      <span v-if="presentation.statusCategory && presentation.optionTokens" class="base-grid__cell-status">
+      <span
+        v-if="
+          groupChoiceDisplay === 'symbol_text' &&
+          !presentation.isEmpty &&
+          presentation.optionTokens
+        "
+        class="base-grid__cell-status"
+        data-choice-display="symbol_text"
+      >
         <span
+          v-if="presentation.statusCategory"
           class="base-grid__status-graphic"
           :style="{ color: presentation.optionTokens.dot }"
           :data-status-category="presentation.statusCategory"
@@ -93,6 +112,12 @@ const presentation = computed(() =>
           <ProgressCircleIcon v-else-if="presentation.statusCategory === 'done'" progress="complete" />
           <SubtractCircleIcon v-else />
         </span>
+        <span
+          v-else
+          class="base-grid__choice-dot"
+          :style="{ backgroundColor: presentation.optionTokens.dot }"
+          aria-hidden="true"
+        />
         <span class="base-grid__group-title">{{ presentation.label }}</span>
       </span>
 
@@ -101,6 +126,7 @@ const presentation = computed(() =>
         :label="presentation.label"
         :background-color="presentation.optionTokens.bg"
         text-color="var(--color-text-primary)"
+        data-choice-display="tag"
       />
 
       <span

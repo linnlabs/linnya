@@ -1,4 +1,5 @@
 import type {
+  BaseChoiceDisplay,
   BaseColumnOption,
   BaseColumnTypeId,
   BaseGenerationAvailability,
@@ -47,6 +48,7 @@ export interface BaseGridColumn {
   readonly tagId?: string;
   readonly targetTagId?: string;
   readonly targetTableId?: string;
+  readonly choiceDisplay?: BaseChoiceDisplay;
   readonly options?: readonly BaseColumnOption[];
   readonly generation?: {
     readonly revision: number;

@@ -596,6 +596,7 @@ onBeforeUnmount(() => {
           :ref="el => setLaneRef(lane.keyId, el)"
           :lane="lane"
           :lane-index="idx"
+          :group-column="runtime.activeGroupColumn.value"
           :table="table"
           :title-column="runtime.titleColumn.value"
           :card-columns="runtime.cardColumns.value"

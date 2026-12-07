@@ -27,6 +27,7 @@ import {
   resolveOptionColorTokens,
   splitRelationPresentationItems,
 } from '../functions/cellValueParsing';
+import { resolveColumnChoiceDisplay } from '../functions/gridColumnMenu';
 
 const props = withDefaults(
   defineProps<{
@@ -62,12 +63,15 @@ const formattedText = computed(() =>
   })
 );
 
+const effectiveChoiceDisplay = computed(() => resolveColumnChoiceDisplay(props.column));
+
 const singleOption = computed(() => {
   if (typeof props.value !== 'string' || props.value.length === 0) return null;
   const matched = props.column.options?.find(opt => opt.id === props.value);
   return {
     name: matched?.name ?? (formattedText.value || props.value),
     category: matched?.category ?? 'todo',
+    hasCategory: Boolean(matched?.category),
     tokens: resolveOptionColorTokens(matched?.color),
   };
 });
@@ -159,10 +163,16 @@ function onUrlClick(event: MouseEvent): void {
     {{ formattedText }}
   </span>
 
-  <!-- 状态列：默认画法“图形加文字”，类别图标取选项颜色令牌、文字用中性主色 -->
-  <span v-else-if="displayKind === 'status'" class="base-grid__cell-status" data-cell-kind="status">
+  <!-- 单选 / 状态列：按列投影的 choiceDisplay 切换“图形加文字”或“标签”画法 -->
+  <span
+    v-else-if="(displayKind === 'status' || displayKind === 'select') && effectiveChoiceDisplay === 'symbol_text'"
+    class="base-grid__cell-status"
+    :data-cell-kind="displayKind"
+    data-choice-display="symbol_text"
+  >
     <template v-if="singleOption">
       <span
+        v-if="displayKind === 'status' || singleOption.hasCategory"
         class="base-grid__status-graphic"
         :style="{ color: singleOption.tokens.dot }"
         :data-status-category="singleOption.category"
@@ -174,12 +184,22 @@ function onUrlClick(event: MouseEvent): void {
         <ProgressCircleIcon v-else-if="singleOption.category === 'done'" progress="complete" />
         <SubtractCircleIcon v-else />
       </span>
+      <span
+        v-else
+        class="base-grid__choice-dot"
+        :style="{ backgroundColor: singleOption.tokens.dot }"
+        aria-hidden="true"
+      />
       <span class="base-grid__status-label">{{ singleOption.name }}</span>
     </template>
   </span>
 
-  <!-- 单选列：使用共享 TagChip 与选项色令牌 -->
-  <span v-else-if="displayKind === 'select'" class="base-grid__cell-chips" data-cell-kind="select">
+  <span
+    v-else-if="displayKind === 'status' || displayKind === 'select'"
+    class="base-grid__cell-chips"
+    :data-cell-kind="displayKind"
+    data-choice-display="tag"
+  >
     <TagChip
       v-if="singleOption"
       :label="singleOption.name"

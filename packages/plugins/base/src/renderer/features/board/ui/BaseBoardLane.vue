@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { BaseWindowRow } from '@plugin/base/shared';
-import { BOARD_CLASSES, BaseButton, CustomTextInput, IconButton } from '@linnya/renderer-ui';
+import { BOARD_CLASSES, BaseButton, CustomTextInput, IconButton, TagChip } from '@linnya/renderer-ui';
 import {
   AddIcon,
   ClockIcon,
@@ -12,6 +12,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import {
   BaseGridCellDisplay,
   resolveCellEditorRegistration,
+  resolveColumnChoiceDisplay,
   resolveOptionColorTokens,
   resolveVisibleCardFields,
   type BaseGridColumn,
@@ -29,6 +30,7 @@ const props = withDefaults(
   defineProps<{
     lane: BaseBoardLane;
     laneIndex: number;
+    groupColumn?: BaseGridColumn | null;
     table: BaseGridTableSource;
     titleColumn: BaseGridColumn | null;
     cardColumns: readonly BaseGridColumn[];
@@ -43,6 +45,7 @@ const props = withDefaults(
     translate?: GridTranslateFn;
   }>(),
   {
+    groupColumn: null,
     activeFindCardIndex: null,
     canAddCard: false,
     addingCard: false,
@@ -146,6 +149,10 @@ const renderedCards = computed(() => {
 
 const laneTokens = computed(() =>
   resolveOptionColorTokens((props.lane.color as GridOptionColor | null) ?? undefined)
+);
+
+const laneChoiceDisplay = computed(() =>
+  props.groupColumn ? resolveColumnChoiceDisplay(props.groupColumn) : 'symbol_text'
 );
 
 const isDropTarget = computed(
@@ -325,52 +332,64 @@ defineExpose({ scrollToCard, scrollToFraction, focusCardAt, getMetrics });
     :data-board-lane-key="lane.keyId"
     :aria-label="lane.name"
   >
-    <p :class="BOARD_CLASSES.head">
+    <p
+      :class="BOARD_CLASSES.head"
+      :data-board-lane-choice-display="!lane.isEmpty ? laneChoiceDisplay : undefined"
+    >
       <template v-if="lane.isEmpty">
         <ProgressCircleIcon progress="empty" :class="BOARD_CLASSES.laneIcon" aria-hidden="true" />
+        <span :class="BOARD_CLASSES.name">{{ lane.name }}</span>
       </template>
-      <template v-else-if="lane.statusCategory">
-        <ProgressCircleIcon
-          v-if="lane.statusCategory === 'todo'"
-          progress="empty"
-          :class="BOARD_CLASSES.laneIcon"
-          :style="{ color: laneTokens.dot }"
-          aria-hidden="true"
-        />
-        <ProgressCircleIcon
-          v-else-if="lane.statusCategory === 'doing'"
-          progress="half"
-          :class="BOARD_CLASSES.laneIcon"
-          :style="{ color: laneTokens.dot }"
-          aria-hidden="true"
-        />
-        <ClockIcon
-          v-else-if="lane.statusCategory === 'review'"
-          :class="BOARD_CLASSES.laneIcon"
-          :style="{ color: laneTokens.dot }"
-          aria-hidden="true"
-        />
-        <ProgressCircleIcon
-          v-else-if="lane.statusCategory === 'done'"
-          progress="complete"
-          :class="BOARD_CLASSES.laneIcon"
-          :style="{ color: laneTokens.dot }"
-          aria-hidden="true"
-        />
-        <SubtractCircleIcon
-          v-else
-          :class="BOARD_CLASSES.laneIcon"
-          :style="{ color: laneTokens.dot }"
-          aria-hidden="true"
-        />
-      </template>
-      <span
-        v-else
-        class="base-board__lane-dot"
-        :style="{ backgroundColor: laneTokens.dot }"
-        aria-hidden="true"
+      <TagChip
+        v-else-if="laneChoiceDisplay === 'tag'"
+        :label="lane.name"
+        :background-color="laneTokens.bg"
+        text-color="var(--color-text-primary)"
       />
-      <span :class="BOARD_CLASSES.name">{{ lane.name }}</span>
+      <template v-else>
+        <template v-if="lane.statusCategory">
+          <ProgressCircleIcon
+            v-if="lane.statusCategory === 'todo'"
+            progress="empty"
+            :class="BOARD_CLASSES.laneIcon"
+            :style="{ color: laneTokens.dot }"
+            aria-hidden="true"
+          />
+          <ProgressCircleIcon
+            v-else-if="lane.statusCategory === 'doing'"
+            progress="half"
+            :class="BOARD_CLASSES.laneIcon"
+            :style="{ color: laneTokens.dot }"
+            aria-hidden="true"
+          />
+          <ClockIcon
+            v-else-if="lane.statusCategory === 'review'"
+            :class="BOARD_CLASSES.laneIcon"
+            :style="{ color: laneTokens.dot }"
+            aria-hidden="true"
+          />
+          <ProgressCircleIcon
+            v-else-if="lane.statusCategory === 'done'"
+            progress="complete"
+            :class="BOARD_CLASSES.laneIcon"
+            :style="{ color: laneTokens.dot }"
+            aria-hidden="true"
+          />
+          <SubtractCircleIcon
+            v-else
+            :class="BOARD_CLASSES.laneIcon"
+            :style="{ color: laneTokens.dot }"
+            aria-hidden="true"
+          />
+        </template>
+        <span
+          v-else
+          class="base-board__lane-dot"
+          :style="{ backgroundColor: laneTokens.dot }"
+          aria-hidden="true"
+        />
+        <span :class="BOARD_CLASSES.name">{{ lane.name }}</span>
+      </template>
       <span :class="BOARD_CLASSES.count" data-board-lane-count="true">{{ lane.count }}</span>
     </p>
 

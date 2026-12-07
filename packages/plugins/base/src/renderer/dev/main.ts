@@ -153,6 +153,14 @@ const fixture = createDevGridFixture({
       allColumnsRef.value = applyType(allColumnsRef.value);
       columnsRef.value = applyType(columnsRef.value);
       hiddenColumnsRef.value = applyType(hiddenColumnsRef.value);
+    } else if (change.kind === 'display') {
+      const applyDisplay = (list: readonly BaseGridColumn[]) =>
+        list.map(col =>
+          col.id === change.columnId ? { ...col, choiceDisplay: change.choiceDisplay } : col
+        );
+      allColumnsRef.value = applyDisplay(allColumnsRef.value);
+      columnsRef.value = applyDisplay(columnsRef.value);
+      hiddenColumnsRef.value = applyDisplay(hiddenColumnsRef.value);
     }
   },
 });
