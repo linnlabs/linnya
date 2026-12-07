@@ -99,8 +99,8 @@ const sortableColumns = computed(() => props.columns.filter(col => isColumnSorta
 const groupableColumns = computed(() => props.columns.filter(col => isColumnGroupable(col.type)));
 
 const directionOptions = computed<readonly CustomSelectOption[]>(() => [
-  { value: 'asc', label: tGrid('base.grid.sort.asc') },
-  { value: 'desc', label: tGrid('base.grid.sort.desc') },
+  { value: 'asc', text: tGrid('base.grid.sort.asc') },
+  { value: 'desc', text: tGrid('base.grid.sort.desc') },
 ]);
 
 const nextAvailableSortColumn = computed(() => {
@@ -116,7 +116,7 @@ function sortColumnOptionsFor(currentColId: string): readonly CustomSelectOption
   const usedByOthers = new Set(props.sorts.map(s => s.columnId).filter(id => id !== currentColId));
   return sortableColumns.value
     .filter(col => !usedByOthers.has(col.id))
-    .map(col => ({ value: col.id, label: col.label }));
+    .map(col => ({ value: col.id, text: col.label }));
 }
 
 function addSort(): void {

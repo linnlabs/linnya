@@ -48,7 +48,7 @@ const currentColumn = computed<BaseGridColumn | undefined>(() =>
 );
 
 const columnOptions = computed<readonly CustomSelectOption[]>(() =>
-  props.columns.map(col => ({ value: col.id, label: col.label }))
+  props.columns.map(col => ({ value: col.id, text: col.label }))
 );
 
 const operatorOptions = computed<readonly CustomSelectOption[]>(() => {
@@ -56,30 +56,30 @@ const operatorOptions = computed<readonly CustomSelectOption[]>(() => {
   if (!col) return [];
   return getAvailableComparisonsForColumn(col.type).map(op => ({
     value: op,
-    label: tGrid(getComparisonMessageKey(op)),
+    text: tGrid(getComparisonMessageKey(op)),
   }));
 });
 
 const booleanOptions = computed<readonly CustomSelectOption[]>(() => [
-  { value: 'true', label: tGrid('base.grid.checkbox.yes') },
-  { value: 'false', label: tGrid('base.grid.checkbox.no') },
+  { value: 'true', text: tGrid('base.grid.checkbox.yes') },
+  { value: 'false', text: tGrid('base.grid.checkbox.no') },
 ]);
 
 const selectValueOptions = computed<readonly CustomSelectOption[]>(() =>
   (currentColumn.value?.options ?? [])
     .filter((opt): opt is typeof opt & { readonly id: string } => typeof opt.id === 'string')
-    .map(opt => ({ value: opt.id, label: opt.name }))
+    .map(opt => ({ value: opt.id, text: opt.name }))
 );
 
 const targetKindOptions = computed<readonly CustomSelectOption[]>(() => [
-  { value: 'record', label: tGrid('base.grid.filter.targetRecord') },
-  { value: 'document', label: tGrid('base.grid.filter.targetDocument') },
+  { value: 'record', text: tGrid('base.grid.filter.targetRecord') },
+  { value: 'document', text: tGrid('base.grid.filter.targetDocument') },
 ]);
 
 const actorKindOptions = computed<readonly CustomSelectOption[]>(() => [
-  { value: 'user', label: tGrid('base.grid.filter.actorUser') },
-  { value: 'agent', label: tGrid('base.grid.filter.actorAgent') },
-  { value: 'external', label: tGrid('base.grid.filter.actorExternal') },
+  { value: 'user', text: tGrid('base.grid.filter.actorUser') },
+  { value: 'agent', text: tGrid('base.grid.filter.actorAgent') },
+  { value: 'external', text: tGrid('base.grid.filter.actorExternal') },
 ]);
 
 function onColumnChange(nextFieldId: CustomSelectOptionValue): void {

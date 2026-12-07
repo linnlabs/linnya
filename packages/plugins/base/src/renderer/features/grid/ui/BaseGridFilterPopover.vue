@@ -92,8 +92,8 @@ useEscapeLayer({
 });
 
 const combinatorOptions = computed<readonly CustomSelectOption[]>(() => [
-  { value: 'all', label: tGrid('base.grid.filter.matchAll') },
-  { value: 'any', label: tGrid('base.grid.filter.matchAny') },
+  { value: 'all', text: tGrid('base.grid.filter.matchAll') },
+  { value: 'any', text: tGrid('base.grid.filter.matchAny') },
 ]);
 
 function setRootKind(next: CustomSelectOptionValue): void {
@@ -194,6 +194,7 @@ function clearFilter(): void {
       <div class="base-grid-toolbar__popover-head">
         <span class="base-grid-toolbar__popover-label">{{ tGrid('base.grid.filter.matchPrefix') }}</span>
         <CustomSelect
+          class="base-grid-toolbar__combinator"
           :model-value="filter.kind"
           :options="combinatorOptions"
           use-portal-to-body
@@ -216,6 +217,7 @@ function clearFilter(): void {
             <div class="base-grid-toolbar__filter-group-head">
               <span class="base-grid-toolbar__popover-label">{{ tGrid('base.grid.filter.groupLabel') }}</span>
               <CustomSelect
+                class="base-grid-toolbar__combinator"
                 :model-value="term.kind"
                 :options="combinatorOptions"
                 use-portal-to-body

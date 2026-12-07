@@ -95,6 +95,13 @@ describe('BaseGridViewToolbar', () => {
       expect(
         document.querySelector('[data-filter-nested-group="true"] [data-filter-add-group="true"]')
       ).toBeNull();
+      // 确认所有 CustomSelect 触发器都正确渲染选项文本（使用 option.text）。
+      const filterSelectTexts = Array.from(
+        document.querySelectorAll('[data-toolbar-popover="filter"] .selected-value')
+      ).map(el => el.textContent?.trim());
+      expect(filterSelectTexts.every(text => Boolean(text && text.length > 0))).toBe(true);
+      expect(filterSelectTexts).toContain('标题');
+      expect(filterSelectTexts).toContain('包含');
 
       // 2. 排序：连续添加 3 个后按钮禁用，且不把 multi_select / 结构化列纳入排序。
       host.querySelector<HTMLButtonElement>('[data-toolbar-trigger="sort"]')?.click();
@@ -108,6 +115,11 @@ describe('BaseGridViewToolbar', () => {
       expect(document.querySelector<HTMLButtonElement>('[data-sort-add="true"]')?.disabled).toBe(
         true
       );
+      const sortSelectTexts = Array.from(
+        document.querySelectorAll('[data-toolbar-popover="sort"] .selected-value')
+      ).map(el => el.textContent?.trim());
+      expect(sortSelectTexts).toContain('标题');
+      expect(sortSelectTexts).toContain('升序');
 
       // 3. 分组：4 种结构化列绝不出现在分组列表里，multi_select 与 status 正常出现。
       host.querySelector<HTMLButtonElement>('[data-toolbar-trigger="group"]')?.click();
