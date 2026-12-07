@@ -4,7 +4,6 @@ import { SCHEDULED_TASK_HOURLY_INTERVALS } from '@app/schemas/scheduled-tasks';
 import {
   BaseButton,
   CustomTextInput,
-  IconButton,
   MonthCalendar,
   NavList,
   NavListItem,
@@ -12,13 +11,7 @@ import {
   TagChip,
   localDateTimeToDate,
 } from '@linnya/renderer-ui';
-import {
-  CheckmarkIcon,
-  DeleteIcon,
-  DocumentPersonIcon,
-  ImageIcon,
-  LinkIcon,
-} from '@linnya/renderer-ui/icons';
+import { CheckmarkIcon, DocumentPersonIcon, LinkIcon } from '@linnya/renderer-ui/icons';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import {
   defaultGridMessageTranslate,
@@ -40,12 +33,10 @@ import {
   extractRecurrenceDraft,
   formatCalendarDateFromDate,
   parseActorValue,
-  parseAssetsValue,
   parseRelationValue,
-  removeAssetFromValue,
-  selectAssetInValue,
   type BaseRecurrenceDraft,
 } from '../../functions/cellValueParsing';
+import BaseGridImageEditor from './BaseGridImageEditor.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -297,21 +288,6 @@ function onOnceDateSelect(date: Date): void {
   });
 }
 
-// ---------- 图片列（显示、切封面与移除，本轮不含上传入口） ----------
-const parsedAssets = computed(() => parseAssetsValue(props.session.draftValue));
-
-function handleRemoveAsset(assetId: string): void {
-  if (props.session.submitting) return;
-  const next = removeAssetFromValue(parsedAssets.value, assetId);
-  emit('commitValue', next, 'enter');
-}
-
-function handleSelectCoverAsset(assetId: string): void {
-  if (props.session.submitting) return;
-  const next = selectAssetInValue(parsedAssets.value, assetId);
-  if (next !== null) emit('commitValue', next, 'enter');
-}
-
 onMounted(() => {
   void nextTick(() => {
     if (props.session.columnType === 'relation' || props.session.columnType === 'assignee') {
@@ -503,56 +479,13 @@ onMounted(() => {
     </div>
   </div>
 
-  <!-- 图片编辑器（本轮只做缩略图展示、切封面与移除，不含上传入口） -->
-  <div
+  <!-- 图片编辑器（独立组件，支持空格加图、项目图库、切封面与移除） -->
+  <BaseGridImageEditor
     v-else-if="session.columnType === 'image'"
-    class="base-grid__popover-body"
-    data-editor-type="image"
-  >
-    <div v-if="!parsedAssets || parsedAssets.assetIds.length === 0" class="base-grid__popover-empty">
-      {{ tGrid('base.grid.image.empty') }}
-    </div>
-    <div v-else class="base-grid__image-popover-list">
-      <div
-        v-for="assetId in parsedAssets.assetIds"
-        :key="assetId"
-        class="base-grid__image-popover-item"
-        :data-image-item-id="assetId"
-      >
-        <span class="base-grid__thumb base-grid__thumb--lg">
-          <img
-            v-if="table.resolveAssetUrl?.(assetId)"
-            class="base-grid__thumb-img"
-            :src="table.resolveAssetUrl?.(assetId) ?? ''"
-            :alt="tGrid('base.grid.image.thumbnailAlt', { id: assetId })"
-          />
-          <ImageIcon v-else class="base-grid__thumb-fallback" />
-        </span>
-        <span class="base-grid__image-popover-id">{{ assetId }}</span>
-        <BaseButton
-          size="sm"
-          :variant="parsedAssets.selectedAssetId === assetId ? 'secondary' : 'ghost'"
-          :disabled="session.submitting || parsedAssets.selectedAssetId === assetId"
-          @click="handleSelectCoverAsset(assetId)"
-        >
-          {{
-            parsedAssets.selectedAssetId === assetId
-              ? tGrid('base.grid.image.selected')
-              : tGrid('base.grid.image.setSelected')
-          }}
-        </BaseButton>
-        <IconButton
-          size="xs"
-          variant="ghost"
-          tone="danger"
-          :disabled="session.submitting"
-          :label="tGrid('base.grid.image.removeAria', { id: assetId })"
-          :data-image-remove="assetId"
-          @click="handleRemoveAsset(assetId)"
-        >
-          <DeleteIcon />
-        </IconButton>
-      </div>
-    </div>
-  </div>
+    :session="session"
+    :table="table"
+    :translate="translate"
+    @commit-value="(val, reason) => emit('commitValue', val, reason)"
+    @cancel="emit('cancel')"
+  />
 </template>

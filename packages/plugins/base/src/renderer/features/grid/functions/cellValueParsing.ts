@@ -460,6 +460,28 @@ export function selectAssetInValue(
   return { kind: 'assets', assetIds: [...current.assetIds], selectedAssetId: assetId };
 }
 
+/**
+ * 向图片格追加候选资产：去重并保留既有选中封面；空格首次加图时默认选中第一张。
+ */
+export function appendAssetsToValue(
+  current: ParsedAssetsValue | null,
+  assetIdsToAdd: readonly string[]
+): JsonValue | null {
+  const existing = current?.assetIds ?? [];
+  const merged = [...existing];
+  for (const rawId of assetIdsToAdd) {
+    const id = rawId.trim();
+    if (!id || merged.includes(id)) continue;
+    merged.push(id);
+  }
+  if (merged.length === 0) return null;
+  const preservedSelected =
+    current?.selectedAssetId && merged.includes(current.selectedAssetId)
+      ? current.selectedAssetId
+      : merged[0];
+  return { kind: 'assets', assetIds: merged, selectedAssetId: preservedSelected };
+}
+
 export function parseActorValue(value: JsonValue | undefined): ParsedActorValue | null {
   if (!isRecord(value) || value.kind !== 'actor' || !isRecord(value.actor)) return null;
   const actor = value.actor;

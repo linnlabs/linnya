@@ -630,6 +630,24 @@ export function createAllTypesDevPreset(options: {
     },
     listAssigneeCandidates: async () => ASSIGNEE_CATALOG,
     resolveAssetUrl: assetId => ASSET_URLS[assetId] ?? null,
+    listProjectImageAssets: async ({ query }) => {
+      const folded = query.trim().toLowerCase();
+      const all = Object.keys(ASSET_URLS).map(assetId => ({
+        assetId,
+        label: assetId.replace(/^asset_/, '').replace(/_/g, ' '),
+      }));
+      return folded
+        ? all.filter(
+            item =>
+              item.assetId.toLowerCase().includes(folded) ||
+              item.label.toLowerCase().includes(folded)
+          )
+        : all;
+    },
+    pickImageAssets: async ({ existingAssetIds }) => {
+      const next = Object.keys(ASSET_URLS).find(id => !existingAssetIds.includes(id));
+      return next ? [next] : ['asset_keyframe_1'];
+    },
     openExternalUrl: () => {},
   };
 

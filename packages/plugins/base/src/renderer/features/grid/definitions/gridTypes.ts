@@ -28,6 +28,11 @@ export interface BaseGridAssigneeCandidate {
   readonly subtitle?: string;
 }
 
+export interface BaseGridImageAssetCandidate {
+  readonly assetId: string;
+  readonly label: string;
+}
+
 export interface BaseGridColumn {
   readonly id: string;
   readonly label: string;
@@ -61,6 +66,16 @@ export interface BaseGridTableSource {
     containerId: string
   ) => Promise<readonly BaseGridAssigneeCandidate[]>;
   readonly resolveAssetUrl?: (assetId: string) => string | null;
+  readonly pickImageAssets?: (request: {
+    readonly containerId: string;
+    readonly rowId: string;
+    readonly columnId: string;
+    readonly existingAssetIds: readonly string[];
+  }) => Promise<readonly string[] | null>;
+  readonly listProjectImageAssets?: (request: {
+    readonly containerId: string;
+    readonly query: string;
+  }) => Promise<readonly BaseGridImageAssetCandidate[]>;
   readonly openExternalUrl?: (url: string) => void;
 }
 

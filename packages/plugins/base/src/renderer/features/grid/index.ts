@@ -16,6 +16,7 @@ export type { GridMessageKey, GridTranslateFn } from './definitions/gridMessages
 export type {
   BaseGridAssigneeCandidate,
   BaseGridColumn,
+  BaseGridImageAssetCandidate,
   BaseGridRelationCandidate,
   BaseGridRowHeight,
   BaseGridScrollMetrics,
@@ -201,6 +202,7 @@ export type {
 } from './definitions/cellEditorRegistry';
 export {
   actorIdentityKey,
+  appendAssetsToValue,
   buildActorJsonValue,
   buildRelationJsonValue,
   buildScheduleValueFromRecurrenceDraft,

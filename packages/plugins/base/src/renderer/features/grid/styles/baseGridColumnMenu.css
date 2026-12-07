@@ -104,13 +104,13 @@
 }
 
 .base-grid__option-name {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: 1 1 0;
+  min-width: 140px;
 }
 
 .base-grid__option-select {
-  flex: 0 0 auto;
-  min-width: 108px;
+  flex: 0 0 112px;
+  width: 112px;
 }
 
 .base-grid__option-row-actions {
