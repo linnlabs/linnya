@@ -53,15 +53,16 @@ export {
 export const SLIDES_RENDERER_AVAILABLE = true;
 
 // SlidesPage 会拉起 Konva、图表和整套文稿交互状态。contribution 入口只声明能力，
-// 用户真正打开演示文稿时再加载重型 surface。
+// 进入含文稿的项目时可在空闲帧加载，页面挂载仍由打开动作触发。
 const slidesPageModules = import.meta.glob<{ default: Component }>('./page/SlidesPage.vue');
-const SlidesPage = defineAsyncComponent(async () => {
+async function loadSlidesPageComponent() {
   const loadSlidesPage = slidesPageModules['./page/SlidesPage.vue'];
   if (!loadSlidesPage) {
     throw new Error('[slides-renderer] SlidesPage chunk 未注册');
   }
   return (await loadSlidesPage()).default;
-});
+}
+const SlidesPage = defineAsyncComponent(loadSlidesPageComponent);
 
 const slidesStylesheets = [
   editingCommandStylesheet,
@@ -108,6 +109,7 @@ export const slidesRendererPlugin: RendererPluginContribution = {
       createBackend: 'plugin-document',
       createHandlerId: 'slides.document-create',
       surfaceComponent: SlidesPage,
+      prepareSurface: async () => { await loadSlidesPageComponent(); },
       readonlyPreviewComponent: defineAsyncComponent(() => import('./features/presentationPreview/ui/SlidesDocumentPreview.vue')),
       historyPreviewComponent: defineAsyncComponent(() => import('./features/presentationHistory/ui/SlidesHistoryPreview.vue')),
       shellClass: 'for-slides',
