@@ -21,6 +21,7 @@ export interface SemanticRecordTestRuntimeOptions {
   readonly runId?: string;
   /** 仅供测试宿主绑定当前调用，与插件写入参数分开。 */
   readonly caller?: () => SemanticRecordCaller & { readonly toolCallId?: string };
+  readonly assetOriginalNames?: ReadonlyMap<string,string>;
   readonly assetIds?: readonly string[];
   readonly agentIds?: readonly string[];
   /** 测试宿主提供实时目录，以便同一端口反映插件启停。 */
@@ -51,6 +52,7 @@ function storedValue(value: SemanticRecordValue | null): SemanticRecordValue | u
 }
 
 interface RecordTestRuntime extends SemanticRecordPort {
+  listProjectAssetOriginalNames(projectId: string, ids: readonly string[]): Readonly<Record<string,string>>;
   listProjectAgents(projectId: string): readonly ProjectAgentEntry[];
   fields(tagId: string): SemanticFieldPort;
   duplicateDocument(source: string): { documentId: string; fieldIds: Readonly<Record<string,string>> };
@@ -359,6 +361,13 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       return {documentId,fieldIds:Object.fromEntries(columns)};
     },
     fields: fields.port,
+    listProjectAssetOriginalNames(project,ids) {
+      if (project !== projectId) throw new Error('项目不存在');
+      return Object.fromEntries([...new Set(ids)].flatMap(id => {
+        const name = options.assetOriginalNames?.get(id);
+        return name && assets.has(id) ? [[id,name]] : [];
+      }));
+    },
     listProjectAgents(id) {
       if (id !== projectId) throw new Error('项目不存在');
       return agents().map(({id,displayName,assignable}) => ({id,displayName,assignable}));

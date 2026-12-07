@@ -1,3 +1,4 @@
+import { basename } from 'node:path';
 import type { RegisteredLocalImageAsset } from 'src/domains/assets/features/local-image-registration';
 import { LocalImageAssetRegistrationError } from 'src/domains/assets/features/local-image-registration';
 import { ManagedImageIngressError } from 'src/domains/assets/features/managed-image-ingress';
@@ -47,11 +48,13 @@ export function createDocumentImageAssetRuntime(
     readonly documentId: string;
     readonly usageHint: string;
     readonly asset: RegisteredLocalImageAsset;
+    readonly fileName?: string;
   }): Promise<DocumentImageAsset> {
     dependencies.ownership.ensureOwnership({
       documentId: input.documentId,
       assetId: input.asset.assetId,
       usageHint: input.usageHint,
+      fileName: input.fileName,
     });
     return materializeOwnedImage({
       documentId: input.documentId,
@@ -75,6 +78,7 @@ export function createDocumentImageAssetRuntime(
           sourcePath: input.sourcePath,
         });
         return await ownAndMaterialize({
+          fileName: basename(input.sourcePath),
           documentId: input.documentId,
           usageHint: input.usageHint,
           asset,
@@ -89,6 +93,7 @@ export function createDocumentImageAssetRuntime(
           bytes: input.bytes,
         });
         return await ownAndMaterialize({
+          fileName: input.fileName,
           documentId: input.documentId,
           usageHint: input.usageHint,
           asset,

@@ -4,6 +4,7 @@ export interface DocumentAssetOwnershipPort {
     readonly documentId: string;
     readonly assetId: string;
     readonly usageHint: string;
+    readonly fileName?: string;
   }): void;
   hasOwnership(input: { readonly documentId: string; readonly assetId: string }): boolean;
 }

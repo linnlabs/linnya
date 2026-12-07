@@ -293,3 +293,5 @@ Worker 不继承主线程临时安装的 Module._load 解析器，不能将此�
 Renderer 的 `projectOverviewPage` 可声明一个项目概览页。页 ID 归登记插件，标题使用插件文案键。Host 按登记顺序追加页签，页面接收项目 ID 和限于本插件频道的调用门面。可选的计数入口按项目读取数字并通知 Host 重读，撤销订阅发生在项目切换或插件停用时。
 
 Backend 的 `projectTemplates` 声明插件内稳定的模板 ID、名称和说明的文案键、可选文本图标以及初始化入口。Host 仅列出启用插件的模板，并在项目创建提交后交付项目 ID 和选中的模板 ID。插件可以报告失败的具体步骤；调用结果仍含已建项目 ID。
+
+`projectReadRuntime.listProjectAssetOriginalNames(projectId, assetIds)` 返回以资产 ID 为键的原名，只包含当前活动项目可用且有原名的资产。文件选择导入取来源 basename，字节上传在接管时传 `fileName`，先准备字节再登记归属时可传 `fileNames`。同一项目同内容取第一次登记的名字，其他项目独立。生成或旧资产缺少原名时省略。
