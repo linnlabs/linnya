@@ -9,9 +9,11 @@
   border-bottom: var(--border-width-hairline) solid var(--color-border-light);
   background-color: var(--color-bg-default);
   font-family: var(--font-family-default);
+  container-type: inline-size;
+  container-name: base-grid-toolbar;
 }
 
-/* 单行布局：窄宽度分栏下绝不折成多行挤压表头，快捷筛选与条件标签放入可横向滚动的收纳条。 */
+/* 单行布局：窄宽度分栏下绝不折成多行挤压表头，同时防止按钮文字被硬裁成半字。 */
 .base-grid-toolbar__bar {
   display: flex;
   flex-wrap: nowrap;
@@ -23,7 +25,13 @@
   padding: 0;
   border: none;
   background-color: transparent;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.base-grid-toolbar__bar::-webkit-scrollbar {
+  display: none;
 }
 
 .base-grid-toolbar__filters {
@@ -32,8 +40,14 @@
   flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-1);
-  min-width: 0;
+  min-width: 84px;
   overflow: hidden;
+}
+
+.base-grid-toolbar__filters--solo {
+  flex: 0 0 auto;
+  min-width: 0;
+  overflow: visible;
 }
 
 .base-grid-toolbar__filters > [data-toolbar-trigger='filter'] {
@@ -104,7 +118,6 @@
 }
 
 .base-grid-toolbar__btn-text {
-  margin-left: var(--space-1);
   font-size: var(--font-size-footnote);
   line-height: var(--line-height-footnote);
   white-space: nowrap;
@@ -114,7 +127,6 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-left: var(--space-1);
   padding: 0 var(--space-1-5);
   border-radius: var(--radius-full);
   background-color: var(--color-accent-bg-subtle);
@@ -122,6 +134,17 @@
   font-size: var(--font-size-caption);
   line-height: var(--line-height-caption);
   font-variant-numeric: tabular-nums;
+}
+
+/* 窄文档栏（如右侧 480px 分栏）收起带图标按钮的文字，保留图标与计数徽标，避免裁字。 */
+@container base-grid-toolbar (max-width: 640px) {
+  .base-grid-toolbar__btn-text--compact-hide {
+    display: none;
+  }
+
+  .base-grid-toolbar__filters {
+    min-width: 48px;
+  }
 }
 
 .base-grid-toolbar__find {
