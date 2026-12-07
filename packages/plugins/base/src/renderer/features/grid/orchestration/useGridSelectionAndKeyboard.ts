@@ -1,0 +1,480 @@
+import { clamp } from '@linnya/foundation';
+import type { BaseRowWindowSource, BaseSort, BaseView } from '@plugin/base/shared';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  shallowRef,
+  watch,
+  type ComputedRef,
+  type Ref,
+  type ShallowRef,
+} from 'vue';
+import type { BaseGridColumn } from '../definitions/gridTypes';
+import {
+  isDirectTypeStartKey,
+  isImeStartKey,
+  type GridEditCommitReason,
+  type GridEditSession,
+} from '../functions/cellEditors';
+import type { SplitGridColumnsResult } from '../functions/columnLayout';
+import {
+  createEmptySelectionState,
+  extendSelectionTo,
+  getSelectionBounds,
+  hydrateSelectionRowIds,
+  isCellActive,
+  isCellSelected,
+  moveSelectionByKeyboard,
+  reconcileSelectionAfterLocate,
+  selectSingleCell,
+  type GridCellAddress,
+  type GridSelectionState,
+} from '../functions/gridSelection';
+import {
+  stepRowIndexByKeyboard,
+  type ComputedRowWindow,
+  type RowKeyboardStepAction,
+  type RowScrollGeometry,
+} from '../functions/rowPositionMapping';
+
+export interface GridSelectionEditAdapter {
+  readonly session: ShallowRef<GridEditSession | null>;
+  startEdit(params: {
+    readonly rowIndex: number;
+    readonly column: BaseGridColumn;
+    readonly initialText?: string;
+  }): boolean;
+  cancelEdit(): void;
+  commitEdit(): Promise<boolean>;
+  isEditingCell(rowId: string | null, columnId: string): boolean;
+}
+
+export interface GridSelectionAndKeyboardOptions {
+  readonly viewportRef: ShallowRef<HTMLDivElement | null>;
+  readonly source: Ref<BaseRowWindowSource>;
+  readonly containerId: Ref<string>;
+  readonly filter: Ref<BaseView['filter'] | undefined>;
+  readonly sorts: Ref<readonly BaseSort[]>;
+  readonly rowCount: Ref<number>;
+  readonly windowRevision: Ref<number>;
+  readonly geometry: ComputedRef<RowScrollGeometry>;
+  readonly rowWindow: ComputedRef<ComputedRowWindow>;
+  readonly allColumnIds: ComputedRef<readonly string[]>;
+  readonly columnIndexById: ComputedRef<ReadonlyMap<string, number>>;
+  readonly columnById: ComputedRef<ReadonlyMap<string, BaseGridColumn>>;
+  readonly columnSplit: ComputedRef<SplitGridColumnsResult>;
+  readonly virtualColumnIds: ComputedRef<readonly string[]>;
+  readonly resolveRowIdAt: (rowIndex: number) => string | null;
+  readonly revealCell: (rowIndex: number | null, columnIndex: number | null) => void;
+  readonly applyLogicalScrollTop: (nextLogical: number) => void;
+  readonly editController: GridSelectionEditAdapter;
+}
+
+/**
+ * 编排基于稳定行/列身份的选区状态、排序或筛选后重定位、Roving Tabindex 焦点保底、
+ * 表体点击委托与网格键盘导航。
+ */
+export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOptions) {
+  const selectionState = shallowRef<GridSelectionState>(createEmptySelectionState());
+
+  let locateGeneration = 0;
+  let hadGridFocus = false;
+
+  const selectionBounds = computed(() =>
+    getSelectionBounds(selectionState.value, options.allColumnIds.value)
+  );
+
+  const isActiveCellMounted = computed(() => {
+    const active = selectionState.value.active;
+    if (!active) return false;
+    const { renderFirst, renderLast } = options.rowWindow.value;
+    if (active.rowIndex < renderFirst || active.rowIndex > renderLast) return false;
+    if (options.columnSplit.value.frozenLeftColumn?.id === active.columnId) return true;
+    return options.virtualColumnIds.value.includes(active.columnId);
+  });
+
+  async function focusActiveCellDom(): Promise<void> {
+    await nextTick();
+    const viewport = options.viewportRef.value;
+    const active = selectionState.value.active;
+    if (!viewport || !active) return;
+
+    const selector = `.base-grid__cell[data-row-index="${active.rowIndex}"][data-column-id="${CSS.escape(active.columnId)}"]`;
+    const cellEl = viewport.querySelector<HTMLElement>(selector);
+    if (cellEl) {
+      // 使用 preventScroll 避免浏览器原生聚焦滚动打乱超长表的算术逻辑映射。
+      cellEl.focus({ preventScroll: true });
+      return;
+    }
+    viewport.focus({ preventScroll: true });
+  }
+
+  async function relocateSelectionByStableIds(): Promise<void> {
+    const current = selectionState.value;
+    const rowIds = new Set<string>();
+    if (current.active?.rowId) rowIds.add(current.active.rowId);
+    if (current.anchor?.rowId) rowIds.add(current.anchor.rowId);
+    if (current.focus?.rowId) rowIds.add(current.focus.rowId);
+    if (rowIds.size === 0) return;
+
+    const myGeneration = ++locateGeneration;
+    const query = {
+      containerId: options.containerId.value,
+      ...(options.filter.value ? { filter: options.filter.value } : {}),
+      sorts: options.sorts.value,
+    };
+    const entries = await Promise.all(
+      Array.from(rowIds, async rowId => [rowId, await options.source.value.locate(query, rowId)] as const)
+    );
+    if (myGeneration !== locateGeneration) return;
+
+    selectionState.value = reconcileSelectionAfterLocate(
+      selectionState.value,
+      new Map(entries),
+      options.rowCount.value,
+      options.allColumnIds.value
+    );
+  }
+
+  function resetSelection(): void {
+    locateGeneration += 1;
+    selectionState.value = createEmptySelectionState();
+  }
+
+  watch(
+    [() => options.windowRevision.value, () => options.rowCount.value],
+    () => {
+      const current = selectionState.value;
+      if (
+        !current.active &&
+        options.rowCount.value > 0 &&
+        options.allColumnIds.value.length > 0
+      ) {
+        selectionState.value = selectSingleCell({
+          rowId: options.resolveRowIdAt(0),
+          columnId: options.allColumnIds.value[0],
+          rowIndex: 0,
+          columnIndex: 0,
+        });
+        return;
+      }
+      const hydrated = hydrateSelectionRowIds(current, options.resolveRowIdAt);
+      if (hydrated !== current) {
+        selectionState.value = hydrated;
+      }
+    },
+    { immediate: true }
+  );
+
+  watch(isActiveCellMounted, mounted => {
+    const viewport = options.viewportRef.value;
+    if (!viewport || !hadGridFocus) return;
+    if (!mounted) {
+      if (!viewport.contains(document.activeElement) || document.activeElement === viewport) {
+        viewport.focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (!options.editController.session.value) {
+      void focusActiveCellDom();
+    }
+  });
+
+  function onViewportFocusIn(): void {
+    hadGridFocus = true;
+  }
+
+  function onViewportFocusOut(event: FocusEvent): void {
+    const viewport = options.viewportRef.value;
+    const nextTarget = event.relatedTarget;
+    if (viewport && nextTarget instanceof Node && viewport.contains(nextTarget)) {
+      return;
+    }
+    if (nextTarget === null && !isActiveCellMounted.value && viewport) {
+      viewport.focus({ preventScroll: true });
+      return;
+    }
+    hadGridFocus = false;
+  }
+
+  function resolveCellTargetFromEvent(event: Event): {
+    readonly rowIndex: number;
+    readonly rowId: string | null;
+    readonly columnId: string;
+    readonly columnIndex: number;
+    readonly column: BaseGridColumn;
+  } | null {
+    const target = event.target;
+    if (!(target instanceof Element)) return null;
+    const cellEl = target.closest<HTMLElement>('.base-grid__cell[data-column-id]');
+    if (!cellEl) return null;
+
+    const rowIndexRaw = cellEl.dataset.rowIndex;
+    const columnId = cellEl.dataset.columnId;
+    if (rowIndexRaw === undefined || !columnId) return null;
+    const rowIndex = Number(rowIndexRaw);
+    const columnIndex = options.columnIndexById.value.get(columnId);
+    const column = options.columnById.value.get(columnId);
+    if (!Number.isSafeInteger(rowIndex) || columnIndex === undefined || !column) return null;
+
+    return {
+      rowIndex,
+      rowId: cellEl.dataset.rowId ?? options.resolveRowIdAt(rowIndex),
+      columnId,
+      columnIndex,
+      column,
+    };
+  }
+
+  async function onBodyMouseDown(event: MouseEvent): Promise<void> {
+    if (event.button !== 0) return;
+    const hit = resolveCellTargetFromEvent(event);
+    if (!hit) return;
+
+    if (
+      options.editController.session.value &&
+      !options.editController.isEditingCell(hit.rowId, hit.columnId)
+    ) {
+      const committed = await options.editController.commitEdit();
+      if (!committed) return;
+    }
+
+    const target: GridCellAddress = {
+      rowId: hit.rowId,
+      columnId: hit.columnId,
+      rowIndex: hit.rowIndex,
+      columnIndex: hit.columnIndex,
+    };
+    selectionState.value = event.shiftKey
+      ? extendSelectionTo(selectionState.value, target)
+      : selectSingleCell(target);
+    hadGridFocus = true;
+    if (!options.editController.isEditingCell(hit.rowId, hit.columnId)) {
+      void focusActiveCellDom();
+    }
+  }
+
+  function onBodyDoubleClick(event: MouseEvent): void {
+    const hit = resolveCellTargetFromEvent(event);
+    if (!hit) return;
+    const target: GridCellAddress = {
+      rowId: hit.rowId,
+      columnId: hit.columnId,
+      rowIndex: hit.rowIndex,
+      columnIndex: hit.columnIndex,
+    };
+    selectionState.value = selectSingleCell(target);
+    options.editController.startEdit({ rowIndex: hit.rowIndex, column: hit.column });
+  }
+
+  function startActiveCellEdit(initialText?: string): boolean {
+    const active = selectionState.value.active;
+    if (!active) return false;
+    const column = options.columnById.value.get(active.columnId);
+    if (!column) return false;
+    options.revealCell(active.rowIndex, active.columnIndex);
+    return options.editController.startEdit({
+      rowIndex: active.rowIndex,
+      column,
+      initialText,
+    });
+  }
+
+  async function handleEditorCommit(reason: GridEditCommitReason): Promise<void> {
+    const committed = await options.editController.commitEdit();
+    if (!committed) return;
+
+    if (reason === 'enter' || reason === 'tab' || reason === 'shiftTab') {
+      const key = reason === 'enter' ? 'ArrowDown' : 'Tab';
+      const shiftKey = reason === 'shiftTab';
+      const moved = moveSelectionByKeyboard({
+        state: selectionState.value,
+        key,
+        shiftKey,
+        primaryModKey: false,
+        rowCount: options.rowCount.value,
+        columnIds: options.allColumnIds.value,
+        viewportHeight: options.geometry.value.viewportHeight,
+        rowHeight: options.geometry.value.rowHeight,
+        resolveRowId: options.resolveRowIdAt,
+      });
+      if (moved.handled) {
+        selectionState.value = moved.state;
+        options.revealCell(moved.revealRowIndex, moved.revealColumnIndex);
+      }
+      hadGridFocus = true;
+      void focusActiveCellDom();
+    }
+  }
+
+  function handleEditorCancel(): void {
+    options.editController.cancelEdit();
+    hadGridFocus = true;
+    void focusActiveCellDom();
+  }
+
+  function handleEditorBlurOutside(event: FocusEvent): void {
+    const viewport = options.viewportRef.value;
+    const nextTarget = event.relatedTarget;
+    // 失焦目标为空（如拖动表格自身滚动条）或仍在网格容器内时保持草稿不提交。
+    if (nextTarget === null) return;
+    if (viewport && nextTarget instanceof Node && viewport.contains(nextTarget)) return;
+    void options.editController.commitEdit();
+  }
+
+  function onViewportKeydown(event: KeyboardEvent): void {
+    if (options.rowCount.value <= 0 || options.allColumnIds.value.length === 0) return;
+
+    const offscreenSession = options.editController.session.value;
+    if (offscreenSession) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        handleEditorCancel();
+        return;
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        options.revealCell(
+          offscreenSession.rowIndex,
+          selectionState.value.active?.columnIndex ?? 0
+        );
+        void handleEditorCommit('enter');
+        return;
+      }
+    }
+
+    if (event.key === 'Enter' || event.key === 'F2') {
+      if (startActiveCellEdit()) {
+        event.preventDefault();
+      }
+      return;
+    }
+
+    if (isImeStartKey({ isComposing: event.isComposing, key: event.key, keyCode: event.keyCode })) {
+      startActiveCellEdit('');
+      return;
+    }
+
+    if (
+      isDirectTypeStartKey({
+        key: event.key,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        altKey: event.altKey,
+        isComposing: event.isComposing,
+      })
+    ) {
+      if (startActiveCellEdit(event.key)) {
+        event.preventDefault();
+      }
+      return;
+    }
+
+    const result = moveSelectionByKeyboard({
+      state: selectionState.value,
+      key: event.key,
+      shiftKey: event.shiftKey,
+      primaryModKey: event.metaKey || event.ctrlKey,
+      rowCount: options.rowCount.value,
+      columnIds: options.allColumnIds.value,
+      viewportHeight: options.geometry.value.viewportHeight,
+      rowHeight: options.geometry.value.rowHeight,
+      resolveRowId: options.resolveRowIdAt,
+    });
+    if (!result.handled) return;
+
+    event.preventDefault();
+    selectionState.value = result.state;
+    options.revealCell(result.revealRowIndex, result.revealColumnIndex);
+    hadGridFocus = true;
+    void focusActiveCellDom();
+  }
+
+  function stepRow(action: RowKeyboardStepAction): number {
+    const count = options.rowCount.value;
+    const columnIds = options.allColumnIds.value;
+    if (count <= 0 || columnIds.length === 0) return -1;
+    const currentRow = selectionState.value.active?.rowIndex ?? 0;
+    const currentColIdx = selectionState.value.active?.columnIndex ?? 0;
+    const currentColId = columnIds[currentColIdx] ?? columnIds[0];
+    const nextRow = stepRowIndexByKeyboard(
+      currentRow,
+      count,
+      options.geometry.value.viewportHeight,
+      options.geometry.value.rowHeight,
+      action
+    );
+    selectionState.value = selectSingleCell({
+      rowId: options.resolveRowIdAt(nextRow),
+      columnId: currentColId,
+      rowIndex: nextRow,
+      columnIndex: currentColIdx,
+    });
+    options.revealCell(nextRow, currentColIdx);
+    return nextRow;
+  }
+
+  function scrollToRow(rowIndex: number): void {
+    const count = options.rowCount.value;
+    if (count <= 0) return;
+    const target = clamp(Math.floor(rowIndex), 0, count - 1);
+    const columnIds = options.allColumnIds.value;
+    const currentColIdx = selectionState.value.active?.columnIndex ?? 0;
+    const currentColId = columnIds[currentColIdx] ?? columnIds[0];
+    if (currentColId) {
+      selectionState.value = selectSingleCell({
+        rowId: options.resolveRowIdAt(target),
+        columnId: currentColId,
+        rowIndex: target,
+        columnIndex: currentColIdx,
+      });
+    }
+    options.applyLogicalScrollTop(target * options.geometry.value.rowHeight);
+  }
+
+  function isGridCellActive(rowIndex: number, rowId: string | null, columnId: string): boolean {
+    return isCellActive(selectionState.value, rowIndex, rowId, columnId);
+  }
+
+  function isGridCellSelected(
+    rowIndex: number,
+    rowId: string | null,
+    columnId: string,
+    columnIndex: number
+  ): boolean {
+    return isCellSelected(
+      selectionState.value,
+      rowIndex,
+      rowId,
+      columnId,
+      columnIndex,
+      selectionBounds.value
+    );
+  }
+
+  onBeforeUnmount(() => {
+    locateGeneration += 1;
+  });
+
+  return {
+    selectionState,
+    selectionBounds,
+    isActiveCellMounted,
+    resetSelection,
+    relocateSelectionByStableIds,
+    focusActiveCellDom,
+    onViewportFocusIn,
+    onViewportFocusOut,
+    onBodyMouseDown,
+    onBodyDoubleClick,
+    onViewportKeydown,
+    handleEditorCommit,
+    handleEditorCancel,
+    handleEditorBlurOutside,
+    stepRow,
+    scrollToRow,
+    isGridCellActive,
+    isGridCellSelected,
+  };
+}

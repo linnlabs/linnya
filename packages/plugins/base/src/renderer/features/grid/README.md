@@ -12,7 +12,7 @@
 | [`functions/columnLayout.ts`](./functions/columnLayout.ts) | 首列标题左冻结、行尾操作列右冻结、可见列投影集合与单侧遮挡细线计算 |
 | [`functions/gridSelection.ts`](./functions/gridSelection.ts) | 基于稳定 `rowId` / `columnId` 的活动格、跨窗口矩形选区与键盘导航规则 |
 | [`functions/cellEditors.ts`](./functions/cellEditors.ts) | 文本与数字样例列编辑器登记项、草稿生命周期状态机与输入法组合保护 |
-| [`orchestration/`](./orchestration) | 运行时物理滚动高度上限测量、窗口缓存与订阅联动、就地编辑写回以及 `useGridRuntime` 视口与交互编排 |
+| [`orchestration/`](./orchestration) | 按职责拆分的编排模块：滚动与窗口（`useGridViewportScroll`、`useRowWindowController`、`measureRuntimeScrollCap`）、列布局（`useGridColumnLayout`）、选区与键盘（`useGridSelectionAndKeyboard`）、编辑写回（`useGridEditController`）以及薄入口组合器 `useGridRuntime` |
 | [`ui/`](./ui) | 薄壳 `BaseGrid.vue` 与 `BaseGridCellEditor.vue` |
 | [`styles/baseGrid.css`](./styles/baseGrid.css) | 消费 `@linnya/renderer-ui` 语义与刻度令牌的网格样式 |
 
