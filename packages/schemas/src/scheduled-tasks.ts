@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CommandPermissionLevelSchema } from './commands/commandPermission';
+import { formatScheduledDate, type HistoryTimeOptions } from './history-time';
 
 /**
  * 定时任务：用户或 Agent 让 Linnya 在指定时间或按周期自动做一件事，结果留在项目里。
@@ -418,6 +419,167 @@ export const ScheduledTaskNotificationSchema = z.discriminatedUnion('kind', [
   }).strict(),
   z.object({ kind: z.literal('catch_up'), task_count: z.number().int().min(2) }).strict(),
 ]);
+
+// ---- 时间表的一句话说法 ----
+
+type PresetSchedule = Exclude<ScheduledTaskSchedule, { kind: 'cron' } | { kind: 'once' }>;
+
+const CRON_NUMBER = /^\d{1,2}$/u;
+
+function readCronNumber(field: string, max: number): number | null {
+  if (!CRON_NUMBER.test(field)) return null;
+  const value = Number(field);
+  return value <= max ? value : null;
+}
+
+/** 星期字段：逗号分隔的数字或区间，0 与 7 都是周日。转成升序、不重复的 ISO 星期（1 是周一）。 */
+function readCronWeekdays(field: string): number[] | null {
+  const days = new Set<number>();
+  for (const part of field.split(',')) {
+    const [from, to = from] = part.split('-');
+    const start = readCronNumber(from ?? '', 7);
+    const end = readCronNumber(to, 7);
+    if (start === null || end === null || start > end || part.split('-').length > 2) return null;
+    for (let day = start; day <= end; day += 1) days.add(day === 0 ? 7 : day);
+  }
+  return [...days].sort((a, b) => a - b);
+}
+
+function readHourlyPreset(minute: number, hour: string): PresetSchedule | null {
+  const everyHours = hour === '*' ? 1 : hour.startsWith('*/') ? readCronNumber(hour.slice(2), 23) : null;
+  const interval = SCHEDULED_TASK_HOURLY_INTERVALS.find(value => value === everyHours);
+  return interval === undefined ? null : { kind: 'hourly', every_hours: interval, minute };
+}
+
+function readAtTimePreset(time: string, dayOfMonth: string, weekdayField: string): PresetSchedule | null {
+  if (dayOfMonth === '*' && weekdayField === '*') return { kind: 'daily', time };
+  if (dayOfMonth === '*') {
+    const weekdays = readCronWeekdays(weekdayField);
+    if (!weekdays) return null;
+    if (weekdays.length === 7) return { kind: 'daily', time };
+    if (weekdays.join() === '1,2,3,4,5') return { kind: 'weekdays', time };
+    return { kind: 'weekly', weekdays, time };
+  }
+  if (weekdayField !== '*') return null;
+  if (dayOfMonth === 'L') return { kind: 'monthly', day: 'last', time };
+  const day = readCronNumber(dayOfMonth, 28);
+  return day === null || day === 0 ? null : { kind: 'monthly', day, time };
+}
+
+/**
+ * 与某个预设完全等价的 cron 认作那个预设：Agent 用 `--cron "0 9 * * 1-5"` 建的任务和界面选的
+ * “工作日 09:00”显示、编辑都一样。只认 Host `compileSchedule` 会生成的写法（另接受周日写 7、
+ * 前导零和星期列表/区间），日与星期同时限定、步长、名称写法等一律保持自定义。
+ */
+export function presetFromCron(expression: string): PresetSchedule | null {
+  const fields = expression.trim().split(/\s+/u);
+  if (fields.length !== 5) return null;
+  const [minuteField, hourField, dayOfMonth, month, weekdayField] = fields;
+  if (month !== '*') return null;
+  const minute = readCronNumber(minuteField, 59);
+  if (minute === null) return null;
+
+  let preset: PresetSchedule | null;
+  if (hourField === '*' || hourField.startsWith('*/')) {
+    preset = dayOfMonth === '*' && weekdayField === '*' ? readHourlyPreset(minute, hourField) : null;
+  } else {
+    const hour = readCronNumber(hourField, 23);
+    const time = hour === null ? null : `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+    preset = time === null ? null : readAtTimePreset(time, dayOfMonth, weekdayField);
+  }
+  return preset && ScheduledTaskScheduleSchema.safeParse(preset).success ? preset : null;
+}
+
+interface ScheduleWords {
+  readonly once: (date: string, time: string) => string;
+  readonly hourlyOnTheHour: string;
+  readonly hourly: (minute: number) => string;
+  readonly everyHoursOnTheHour: (hours: number) => string;
+  readonly everyHours: (hours: number, minute: number) => string;
+  readonly daily: (time: string) => string;
+  readonly weekdays: (time: string) => string;
+  readonly weekly: (days: string, time: string) => string;
+  readonly monthly: (day: number, time: string) => string;
+  readonly monthlyLast: (time: string) => string;
+  readonly cron: (expression: string) => string;
+  readonly daySeparator: string;
+  /** ISO 星期 1–7 的短名，下标 0 是周一。 */
+  readonly weekdayNames: readonly string[];
+}
+
+const SCHEDULE_ZH: ScheduleWords = {
+  once: (date, time) => `${date} ${time}，仅一次`,
+  hourlyOnTheHour: '每小时',
+  hourly: minute => `每小时第 ${minute} 分钟`,
+  everyHoursOnTheHour: hours => `每 ${hours} 小时`,
+  everyHours: (hours, minute) => `每 ${hours} 小时，在第 ${minute} 分钟`,
+  daily: time => `每天 ${time}`,
+  weekdays: time => `工作日 ${time}`,
+  weekly: (days, time) => `每周${days} ${time}`,
+  monthly: (day, time) => `每月 ${day} 号 ${time}`,
+  monthlyLast: time => `每月最后一天 ${time}`,
+  cron: expression => `自定义：${expression}`,
+  daySeparator: '、',
+  weekdayNames: ['一', '二', '三', '四', '五', '六', '日'],
+};
+
+const SCHEDULE_EN: ScheduleWords = {
+  once: (date, time) => `${date} at ${time}, once`,
+  hourlyOnTheHour: 'Every hour',
+  hourly: minute => `Every hour at minute ${minute}`,
+  everyHoursOnTheHour: hours => `Every ${hours} hours`,
+  everyHours: (hours, minute) => `Every ${hours} hours at minute ${minute}`,
+  daily: time => `Every day at ${time}`,
+  weekdays: time => `Weekdays at ${time}`,
+  weekly: (days, time) => `Every ${days} at ${time}`,
+  monthly: (day, time) => `Monthly on day ${day} at ${time}`,
+  monthlyLast: time => `Monthly on the last day at ${time}`,
+  cron: expression => `Custom: ${expression}`,
+  daySeparator: ', ',
+  weekdayNames: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+};
+
+/**
+ * 一句话说清时间表，用在定时任务的列表、详情、回答末尾卡片，以及插件里的周期列。
+ * 与历史时间同一套语言规则：`locale` 以 zh 开头写中文，其余写英文；钟点是合同里的本地 `HH:MM`，原样显示；
+ * 一次性任务的日期按 {@link formatScheduledDate} 写（今年不带年份，所以要 `now`）。
+ * 与预设等价的 cron 按预设说（见 {@link presetFromCron}）。
+ */
+export function describeSchedule(schedule: ScheduledTaskSchedule, options: HistoryTimeOptions): string {
+  const words = options.locale.toLowerCase().startsWith('zh') ? SCHEDULE_ZH : SCHEDULE_EN;
+  switch (schedule.kind) {
+    case 'once': {
+      // 合同里的日期是本地日历日，按本机当天零点取时刻再交给计划日期的写法。
+      const [year, month, day] = schedule.date.split('-').map(Number);
+      return words.once(formatScheduledDate(new Date(year, month - 1, day).getTime(), options), schedule.time);
+    }
+    case 'hourly':
+      // 整点不用写“第 0 分钟”。
+      if (schedule.minute === 0) {
+        return schedule.every_hours === 1 ? words.hourlyOnTheHour : words.everyHoursOnTheHour(schedule.every_hours);
+      }
+      return schedule.every_hours === 1
+        ? words.hourly(schedule.minute)
+        : words.everyHours(schedule.every_hours, schedule.minute);
+    case 'daily':
+      return words.daily(schedule.time);
+    case 'weekdays':
+      return words.weekdays(schedule.time);
+    case 'weekly':
+      return words.weekly(
+        [...new Set(schedule.weekdays)].sort((a, b) => a - b)
+          .map(day => words.weekdayNames[day - 1])
+          .join(words.daySeparator),
+        schedule.time,
+      );
+    case 'monthly':
+      return schedule.day === 'last' ? words.monthlyLast(schedule.time) : words.monthly(schedule.day, schedule.time);
+    case 'cron': {
+      const preset = presetFromCron(schedule.expression);
+      return preset ? describeSchedule(preset, options) : words.cron(schedule.expression);
+    }
+  }
+}
 
 export type ScheduledTaskSchedule = z.infer<typeof ScheduledTaskScheduleSchema>;
 export type ScheduledTaskAgent = z.infer<typeof ScheduledTaskAgentSchema>;

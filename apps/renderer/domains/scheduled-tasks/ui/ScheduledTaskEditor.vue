@@ -110,14 +110,14 @@
         :aria-label="scheduledTaskMessage('scheduledTasks.editor.weekdays')"
       >
         <button
-          v-for="day in ISO_WEEKDAYS"
+          v-for="[day, labelKey] in ISO_WEEKDAYS"
           :key="day"
           type="button"
           class="scheduled-task-editor__weekday"
           :class="{ 'is-selected': draft.weekdays.includes(day) }"
           :aria-pressed="draft.weekdays.includes(day)"
           @click="patchDraft({ weekdays: toggleWeekday(draft.weekdays, day) })"
-        >{{ scheduledTaskMessage(weekdayKey(day)) }}</button>
+        >{{ scheduledTaskMessage(labelKey) }}</button>
       </div>
       <CustomSelect
         v-else-if="draft.kind === 'monthly'"
@@ -193,7 +193,6 @@ import { buildConversationModelSelectOptions, useModelCatalogReadModel, useModel
 import { confirmPermissionLevelExpansion, useSettingsLocalization } from '@/domains/settings/public';
 import { useWorkspaceProjectsStore } from '@/domains/workspace/store';
 import { scheduledTasksClient } from '../adapters/scheduledTasksClient';
-import { weekdayKey } from '../functions/describeSchedule';
 import {
   createScheduleDraft,
   localDateTimeToDate,
@@ -223,7 +222,16 @@ const emit = defineEmits<{
   conflict: [];
 }>();
 
-const ISO_WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
+/** ISO 星期（1 是周一）与它在按钮上的短名。 */
+const ISO_WEEKDAYS = [
+  [1, 'scheduledTasks.weekday.1'],
+  [2, 'scheduledTasks.weekday.2'],
+  [3, 'scheduledTasks.weekday.3'],
+  [4, 'scheduledTasks.weekday.4'],
+  [5, 'scheduledTasks.weekday.5'],
+  [6, 'scheduledTasks.weekday.6'],
+  [7, 'scheduledTasks.weekday.7'],
+] as const;
 const PERMISSION_LEVELS: readonly CommandPermissionLevel[] = ['read_only', 'standard', 'full_access'];
 const DEFAULT_MODEL = '';
 

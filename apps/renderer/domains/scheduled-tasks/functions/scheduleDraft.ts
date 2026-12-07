@@ -1,8 +1,8 @@
 import {
+  presetFromCron,
   SCHEDULED_TASK_HOURLY_INTERVALS,
   type ScheduledTaskSchedule,
 } from '@app/schemas/scheduled-tasks';
-import { presetFromCron } from './presetFromCron';
 
 export type ScheduleKind = ScheduledTaskSchedule['kind'];
 export type HourlyInterval = (typeof SCHEDULED_TASK_HOURLY_INTERVALS)[number];
