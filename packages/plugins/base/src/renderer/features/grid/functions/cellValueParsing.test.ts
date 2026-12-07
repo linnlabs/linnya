@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { BaseColumnOption } from '@plugin/base/shared';
 import {
   buildRelationJsonValue,
-  buildScheduleJsonValue,
-  extractScheduleDraft,
+  buildScheduleValueFromRecurrenceDraft,
+  extractRecurrenceDraft,
   isSafeClickableUrl,
   parseCheckboxCellInput,
   parseDateCellInput,
@@ -109,22 +109,88 @@ describe('cellValueParsing (backed by @app/schemas)', () => {
     });
     expect(removeAssetFromValue({ kind: 'assets', assetIds: ['a1'], selectedAssetId: 'a1' }, 'a1')).toBeNull();
 
-    const weekly = buildScheduleJsonValue({
-      mode: 'weekly',
+    const fixedNow = new Date(2026, 11, 7, 10, 0, 0);
+    const weekly = buildScheduleValueFromRecurrenceDraft({
+      kind: 'weekly',
+      date: '2026-12-08',
       time: '09:30',
+      everyHours: 1,
+      minute: 0,
       weekdays: [5, 1, 3, 1],
       monthDay: 1,
+      expression: '0 9 * * 1-5',
     });
     expect(weekly).toEqual({
       kind: 'schedule',
       schedule: { kind: 'weekly', weekdays: [1, 3, 5], time: '09:30' },
       nextAt: null,
     });
-    expect(extractScheduleDraft(weekly)).toEqual({
-      mode: 'weekly',
+    expect(extractRecurrenceDraft(weekly, fixedNow)).toMatchObject({
+      kind: 'weekly',
       time: '09:30',
       weekdays: [1, 3, 5],
+    });
+
+    const hourly = buildScheduleValueFromRecurrenceDraft({
+      kind: 'hourly',
+      date: '2026-12-08',
+      time: '09:00',
+      everyHours: 4,
+      minute: 15,
+      weekdays: [1],
       monthDay: 1,
+      expression: '0 9 * * 1-5',
+    });
+    expect(hourly).toEqual({
+      kind: 'schedule',
+      schedule: { kind: 'hourly', every_hours: 4, minute: 15 },
+      nextAt: null,
+    });
+    expect(extractRecurrenceDraft(hourly, fixedNow)).toMatchObject({
+      kind: 'hourly',
+      everyHours: 4,
+      minute: 15,
+    });
+
+    const once = buildScheduleValueFromRecurrenceDraft({
+      kind: 'once',
+      date: '2026-12-20',
+      time: '14:00',
+      everyHours: 1,
+      minute: 0,
+      weekdays: [1],
+      monthDay: 1,
+      expression: '0 9 * * 1-5',
+    });
+    expect(once).toEqual({
+      kind: 'schedule',
+      schedule: { kind: 'once', date: '2026-12-20', time: '14:00' },
+      nextAt: null,
+    });
+    expect(extractRecurrenceDraft(once, fixedNow)).toMatchObject({
+      kind: 'once',
+      date: '2026-12-20',
+      time: '14:00',
+    });
+
+    const cron = buildScheduleValueFromRecurrenceDraft({
+      kind: 'cron',
+      date: '2026-12-08',
+      time: '09:00',
+      everyHours: 1,
+      minute: 0,
+      weekdays: [1],
+      monthDay: 1,
+      expression: '15 8 */2 * *',
+    });
+    expect(cron).toEqual({
+      kind: 'schedule',
+      schedule: { kind: 'cron', expression: '15 8 */2 * *' },
+      nextAt: null,
+    });
+    expect(extractRecurrenceDraft(cron, fixedNow)).toMatchObject({
+      kind: 'cron',
+      expression: '15 8 */2 * *',
     });
   });
 });

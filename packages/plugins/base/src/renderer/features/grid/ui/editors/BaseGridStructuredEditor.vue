@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import type { JsonValue } from '@app/schemas';
+import { SCHEDULED_TASK_HOURLY_INTERVALS } from '@app/schemas/scheduled-tasks';
 import {
   BaseButton,
-  CustomSelect,
   CustomTextInput,
   IconButton,
+  MonthCalendar,
   NavList,
   NavListItem,
+  RecurrenceFields,
   TagChip,
-  TimePicker,
-  type CustomSelectOption,
+  localDateTimeToDate,
 } from '@linnya/renderer-ui';
 import {
   CheckmarkIcon,
@@ -35,18 +36,16 @@ import {
   actorIdentityKey,
   buildActorJsonValue,
   buildRelationJsonValue,
-  buildScheduleJsonValue,
-  extractScheduleDraft,
+  buildScheduleValueFromRecurrenceDraft,
+  extractRecurrenceDraft,
+  formatCalendarDateFromDate,
   parseActorValue,
   parseAssetsValue,
   parseRelationValue,
   removeAssetFromValue,
   selectAssetInValue,
-  type EditableRecurrenceMode,
-  type ParsedScheduleDraft,
+  type BaseRecurrenceDraft,
 } from '../../functions/cellValueParsing';
-
-const WEEKDAY_NUMBERS = [1, 2, 3, 4, 5, 6, 7] as const;
 
 const props = withDefaults(
   defineProps<{
@@ -270,71 +269,32 @@ function onAssigneeKeydown(event: KeyboardEvent): void {
   }
 }
 
-// ---------- 周期列编辑器 ----------
-const scheduleDraft = ref<ParsedScheduleDraft>(extractScheduleDraft(props.session.draftValue));
+// ---------- 周期列编辑器（复用 @linnya/renderer-ui 的 RecurrenceFields + MonthCalendar） ----------
+const recurrenceDraft = ref<BaseRecurrenceDraft>(extractRecurrenceDraft(props.session.draftValue));
 
 watch(
   () => props.session.draftValue,
   next => {
     if (props.session.columnType === 'recurrence') {
-      scheduleDraft.value = extractScheduleDraft(next);
+      recurrenceDraft.value = extractRecurrenceDraft(next);
     }
   }
 );
 
-const recurrenceModeOptions = computed<readonly CustomSelectOption<EditableRecurrenceMode>[]>(() => [
-  { value: 'none', text: tGrid('base.grid.recurrence.none') },
-  { value: 'daily', text: tGrid('base.grid.recurrence.daily') },
-  { value: 'weekdays', text: tGrid('base.grid.recurrence.weekdays') },
-  { value: 'weekly', text: tGrid('base.grid.recurrence.weekly') },
-  { value: 'monthly', text: tGrid('base.grid.recurrence.monthly') },
-]);
+const onceSelectedDate = computed(() =>
+  localDateTimeToDate(recurrenceDraft.value.date, recurrenceDraft.value.time)
+);
 
-const monthDayOptions = computed<readonly CustomSelectOption<string>[]>(() => [
-  ...Array.from({ length: 28 }, (_, i) => ({
-    value: String(i + 1),
-    text: tGrid('base.grid.recurrence.monthDayItem', { day: i + 1 }),
-  })),
-  { value: 'last', text: tGrid('base.grid.recurrence.lastDay') },
-]);
-
-const scheduleTimeAsDate = computed(() => {
-  const [hh, mm] = scheduleDraft.value.time.split(':').map(Number);
-  const d = new Date();
-  d.setHours(Number.isFinite(hh) ? hh : 9, Number.isFinite(mm) ? mm : 0, 0, 0);
-  return d;
-});
-
-function updateScheduleDraft(patch: Partial<ParsedScheduleDraft>): void {
-  const next: ParsedScheduleDraft = { ...scheduleDraft.value, ...patch };
-  scheduleDraft.value = next;
-  emit('update:draftValue', buildScheduleJsonValue(next));
+function onRecurrenceDraftChange(next: BaseRecurrenceDraft): void {
+  recurrenceDraft.value = next;
+  emit('update:draftValue', buildScheduleValueFromRecurrenceDraft(next));
 }
 
-function toggleWeekday(day: number): void {
-  const existing = scheduleDraft.value.weekdays;
-  const next = existing.includes(day)
-    ? existing.length > 1
-      ? existing.filter(d => d !== day)
-      : existing
-    : [...existing, day].sort((a, b) => a - b);
-  updateScheduleDraft({ weekdays: next });
-}
-
-function onScheduleTimeUpdate(nextDate: Date | null): void {
-  if (!nextDate) return;
-  const hh = String(nextDate.getHours()).padStart(2, '0');
-  const mm = String(nextDate.getMinutes()).padStart(2, '0');
-  updateScheduleDraft({ time: `${hh}:${mm}` });
-}
-
-function onMonthDaySelect(raw: string): void {
-  updateScheduleDraft({ monthDay: raw === 'last' ? 'last' : Number(raw) });
-}
-
-function weekdayLabel(day: (typeof WEEKDAY_NUMBERS)[number]): string {
-  const key: GridMessageKey = `base.grid.recurrence.weekday.${day}`;
-  return tGrid(key);
+function onOnceDateSelect(date: Date): void {
+  onRecurrenceDraftChange({
+    ...recurrenceDraft.value,
+    date: formatCalendarDateFromDate(date),
+  });
 }
 
 // ---------- 图片列（显示、切封面与移除，本轮不含上传入口） ----------
@@ -503,70 +463,31 @@ onMounted(() => {
     </div>
   </div>
 
-  <!-- 周期编辑器 -->
+  <!-- 周期编辑器（复用 @linnya/renderer-ui 的 RecurrenceFields） -->
   <div
     v-else-if="session.columnType === 'recurrence'"
     class="base-grid__popover-body"
     data-editor-type="recurrence"
   >
-    <div class="base-grid__recurrence-row">
-      <span class="base-grid__recurrence-label">{{ tGrid('base.grid.recurrence.modeLabel') }}</span>
-      <CustomSelect
-        :model-value="scheduleDraft.mode"
-        :options="recurrenceModeOptions"
-        :disabled="session.submitting"
-        use-portal-to-body
-        @update:model-value="updateScheduleDraft({ mode: $event })"
-      />
-    </div>
+    <RecurrenceFields
+      :model-value="recurrenceDraft"
+      :hourly-intervals="SCHEDULED_TASK_HOURLY_INTERVALS"
+      @update:model-value="onRecurrenceDraftChange"
+    />
 
-    <div v-if="scheduleDraft.mode === 'weekly'" class="base-grid__recurrence-section">
-      <span class="base-grid__recurrence-label">
-        {{ tGrid('base.grid.recurrence.weekdaysLabel') }}
-      </span>
-      <div class="base-grid__weekday-group">
-        <BaseButton
-          v-for="day in WEEKDAY_NUMBERS"
-          :key="day"
-          size="sm"
-          :variant="scheduleDraft.weekdays.includes(day) ? 'primary' : 'secondary'"
-          :disabled="session.submitting"
-          :data-weekday="day"
-          @click="toggleWeekday(day)"
-        >
-          {{ weekdayLabel(day) }}
-        </BaseButton>
-      </div>
-    </div>
-
-    <div v-if="scheduleDraft.mode === 'monthly'" class="base-grid__recurrence-row">
-      <span class="base-grid__recurrence-label">
-        {{ tGrid('base.grid.recurrence.monthDayLabel') }}
-      </span>
-      <CustomSelect
-        :model-value="String(scheduleDraft.monthDay)"
-        :options="monthDayOptions"
-        :disabled="session.submitting"
-        use-portal-to-body
-        @update:model-value="onMonthDaySelect"
-      />
-    </div>
-
-    <div v-if="scheduleDraft.mode !== 'none'" class="base-grid__recurrence-row">
-      <span class="base-grid__recurrence-label">{{ tGrid('base.grid.recurrence.timeLabel') }}</span>
-      <TimePicker
-        :model-value="scheduleTimeAsDate"
-        :aria-label="tGrid('base.grid.recurrence.timeLabel')"
-        @update:model-value="onScheduleTimeUpdate"
-      />
-    </div>
+    <MonthCalendar
+      v-if="recurrenceDraft.kind === 'once'"
+      :model-value="onceSelectedDate"
+      :selectable="true"
+      @update:model-value="onOnceDateSelect"
+    />
 
     <div class="base-grid__popover-footer">
       <BaseButton
         variant="ghost"
         size="sm"
         :disabled="session.submitting"
-        @click="emit('commitValue', null, 'enter')"
+        @click="emit('commitValue', { kind: 'schedule', schedule: null, nextAt: null }, 'enter')"
       >
         {{ tGrid('base.grid.choice.clear') }}
       </BaseButton>
@@ -575,7 +496,7 @@ onMounted(() => {
         size="sm"
         :disabled="session.submitting"
         data-popover-confirm="true"
-        @click="emit('commitValue', buildScheduleJsonValue(scheduleDraft), 'enter')"
+        @click="emit('commitValue', buildScheduleValueFromRecurrenceDraft(recurrenceDraft), 'enter')"
       >
         {{ tGrid('base.grid.action.confirm') }}
       </BaseButton>

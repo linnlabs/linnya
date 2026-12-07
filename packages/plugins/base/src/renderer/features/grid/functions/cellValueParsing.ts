@@ -1,4 +1,5 @@
 import { isRecord } from '@linnya/foundation';
+import type { RecurrenceDraft } from '@linnya/renderer-ui';
 import {
   isSemanticCalendarDate,
   parseSemanticCalendarDay,
@@ -7,6 +8,12 @@ import {
   semanticInstantMillis,
   type JsonValue,
 } from '@app/schemas';
+import {
+  SCHEDULED_TASK_HOURLY_INTERVALS,
+  ScheduledTaskScheduleSchema,
+  presetFromCron,
+  type ScheduledTaskSchedule,
+} from '@app/schemas/scheduled-tasks';
 import type { BaseColumnOption, BaseColumnTypeId } from '@plugin/base/shared';
 import type { GridCellParseResult } from '../definitions/cellEditorRegistry';
 import {
@@ -45,14 +52,8 @@ export interface ParsedActorValue {
   readonly actor: ParsedActorIdentity;
 }
 
-export type EditableRecurrenceMode = 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly';
-
-export interface ParsedScheduleDraft {
-  readonly mode: EditableRecurrenceMode;
-  readonly time: string;
-  readonly weekdays: readonly number[];
-  readonly monthDay: number | 'last';
-}
+export type BaseRecurrenceHourlyInterval = (typeof SCHEDULED_TASK_HOURLY_INTERVALS)[number];
+export type BaseRecurrenceDraft = RecurrenceDraft<BaseRecurrenceHourlyInterval>;
 
 export interface RelationDisplayChip {
   readonly label: string;
@@ -488,66 +489,109 @@ export function actorIdentityKey(actor: ParsedActorIdentity | null): string {
   return actor.kind === 'external' ? 'external' : `${actor.kind}:${actor.id}`;
 }
 
-export function extractScheduleDraft(value: JsonValue | undefined): ParsedScheduleDraft {
-  const fallback: ParsedScheduleDraft = {
-    mode: 'none',
+function createDefaultRecurrenceDraft(now: Date): BaseRecurrenceDraft {
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const isoToday = ((now.getDay() + 6) % 7) + 1;
+  return {
+    kind: 'daily',
+    date: formatCalendarDateFromDate(tomorrow),
     time: '09:00',
-    weekdays: [1],
+    everyHours: 1,
+    minute: 0,
+    weekdays: [isoToday],
     monthDay: 1,
+    expression: '0 9 * * 1-5',
   };
-  if (!isRecord(value) || value.kind !== 'schedule' || !isRecord(value.schedule)) {
-    return fallback;
-  }
-  const schedule = value.schedule;
-  const time = typeof schedule.time === 'string' ? schedule.time : '09:00';
-  if (schedule.kind === 'daily') {
-    return { mode: 'daily', time, weekdays: [1], monthDay: 1 };
-  }
-  if (schedule.kind === 'weekdays') {
-    return { mode: 'weekdays', time, weekdays: [1, 2, 3, 4, 5], monthDay: 1 };
-  }
-  if (schedule.kind === 'weekly' && Array.isArray(schedule.weekdays)) {
-    const weekdays = schedule.weekdays
-      .filter((day): day is number => typeof day === 'number' && day >= 1 && day <= 7)
-      .sort((a, b) => a - b);
-    return { mode: 'weekly', time, weekdays: weekdays.length > 0 ? weekdays : [1], monthDay: 1 };
-  }
-  if (schedule.kind === 'monthly') {
-    const monthDay =
-      schedule.day === 'last'
-        ? 'last'
-        : typeof schedule.day === 'number' && schedule.day >= 1 && schedule.day <= 28
-          ? schedule.day
-          : 1;
-    return { mode: 'monthly', time, weekdays: [1], monthDay };
-  }
-  return fallback;
 }
 
-export function buildScheduleJsonValue(draft: ParsedScheduleDraft): JsonValue {
-  if (draft.mode === 'none') {
-    return { kind: 'schedule', schedule: null, nextAt: null };
+function scheduleToRecurrenceDraft(
+  schedule: ScheduledTaskSchedule,
+  now: Date
+): BaseRecurrenceDraft {
+  const base = createDefaultRecurrenceDraft(now);
+  switch (schedule.kind) {
+    case 'once':
+      return { ...base, kind: 'once', date: schedule.date, time: schedule.time };
+    case 'hourly':
+      return {
+        ...base,
+        kind: 'hourly',
+        everyHours: schedule.every_hours,
+        minute: schedule.minute,
+      };
+    case 'daily':
+    case 'weekdays':
+      return { ...base, kind: schedule.kind, time: schedule.time };
+    case 'weekly':
+      return { ...base, kind: 'weekly', weekdays: [...schedule.weekdays], time: schedule.time };
+    case 'monthly':
+      return { ...base, kind: 'monthly', monthDay: schedule.day, time: schedule.time };
+    case 'cron': {
+      const preset = presetFromCron(schedule.expression);
+      return preset
+        ? { ...scheduleToRecurrenceDraft(preset, now), expression: schedule.expression }
+        : { ...base, kind: 'cron', expression: schedule.expression };
+    }
   }
+}
+
+/** 将周期列 JSON 值解码为 `@linnya/renderer-ui` `RecurrenceFields` 受控草稿。 */
+export function extractRecurrenceDraft(
+  value: JsonValue | undefined,
+  now: Date = new Date()
+): BaseRecurrenceDraft {
+  if (!isRecord(value) || value.kind !== 'schedule' || !value.schedule) {
+    return createDefaultRecurrenceDraft(now);
+  }
+  const parsed = ScheduledTaskScheduleSchema.safeParse(value.schedule);
+  if (!parsed.success) return createDefaultRecurrenceDraft(now);
+  return scheduleToRecurrenceDraft(parsed.data, now);
+}
+
+/** 将 `RecurrenceFields` 草稿转换为周期列标准 JSON 值。 */
+export function buildScheduleValueFromRecurrenceDraft(draft: BaseRecurrenceDraft): JsonValue {
   const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(draft.time) ? draft.time : '09:00';
-  if (draft.mode === 'daily') {
-    return { kind: 'schedule', schedule: { kind: 'daily', time }, nextAt: null };
+  let schedule: ScheduledTaskSchedule;
+  switch (draft.kind) {
+    case 'once':
+      schedule = {
+        kind: 'once',
+        date: isSemanticCalendarDate(draft.date)
+          ? draft.date
+          : formatCalendarDateFromDate(new Date()),
+        time,
+      };
+      break;
+    case 'hourly':
+      schedule = {
+        kind: 'hourly',
+        every_hours: SCHEDULED_TASK_HOURLY_INTERVALS.includes(draft.everyHours)
+          ? draft.everyHours
+          : 1,
+        minute: Math.min(59, Math.max(0, Math.floor(draft.minute))),
+      };
+      break;
+    case 'daily':
+      schedule = { kind: 'daily', time };
+      break;
+    case 'weekdays':
+      schedule = { kind: 'weekdays', time };
+      break;
+    case 'weekly': {
+      const sorted = Array.from(new Set(draft.weekdays.filter(d => d >= 1 && d <= 7))).sort(
+        (a, b) => a - b
+      );
+      schedule = { kind: 'weekly', weekdays: sorted.length > 0 ? sorted : [1], time };
+      break;
+    }
+    case 'monthly':
+      schedule = { kind: 'monthly', day: draft.monthDay, time };
+      break;
+    case 'cron': {
+      const expr = draft.expression.trim().replace(/\s+/gu, ' ');
+      schedule = { kind: 'cron', expression: expr || '0 9 * * 1-5' };
+      break;
+    }
   }
-  if (draft.mode === 'weekdays') {
-    return { kind: 'schedule', schedule: { kind: 'weekdays', time }, nextAt: null };
-  }
-  if (draft.mode === 'weekly') {
-    const sorted = Array.from(new Set(draft.weekdays.filter(d => d >= 1 && d <= 7))).sort(
-      (a, b) => a - b
-    );
-    return {
-      kind: 'schedule',
-      schedule: { kind: 'weekly', weekdays: sorted.length > 0 ? sorted : [1], time },
-      nextAt: null,
-    };
-  }
-  return {
-    kind: 'schedule',
-    schedule: { kind: 'monthly', day: draft.monthDay, time },
-    nextAt: null,
-  };
+  return { kind: 'schedule', schedule, nextAt: null };
 }

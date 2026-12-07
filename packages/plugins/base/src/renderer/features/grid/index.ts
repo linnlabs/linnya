@@ -203,8 +203,8 @@ export {
   actorIdentityKey,
   buildActorJsonValue,
   buildRelationJsonValue,
-  buildScheduleJsonValue,
-  extractScheduleDraft,
+  buildScheduleValueFromRecurrenceDraft,
+  extractRecurrenceDraft,
   findOptionByIdOrName,
   formatCalendarDateFromDate,
   formatDateTimeDisplay,
@@ -227,7 +227,18 @@ export {
   resolveOptionColorTokens,
   selectAssetInValue,
   splitRelationPresentationItems,
+  type BaseRecurrenceDraft,
+  type BaseRecurrenceHourlyInterval,
 } from './functions/cellValueParsing';
+export {
+  TOOLBAR_FILTER_ALL_VALUE,
+  applyToolbarFilterMenuSelection,
+  buildToolbarFilterView,
+  buildToolbarGroupMenu,
+  type GridToolbarConditionChipModel,
+  type GridToolbarFilterMenuModel,
+  type GridToolbarGroupMenuModel,
+} from './functions/gridToolbarFilters';
 export { resolveFloatingEditorAnchor } from './functions/gridFloatingEditorAnchor';
 export type {
   FloatingAnchorRect,
