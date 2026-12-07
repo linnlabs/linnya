@@ -129,6 +129,35 @@ export type {
   RowDragReorderPlan,
 } from './functions/gridStructureOps';
 export {
+  COLUMN_TYPE_LABEL_KEYS,
+  OPTION_CATEGORY_LABEL_KEYS,
+  OPTION_COLOR_LABEL_KEYS,
+  buildColumnMenuActions,
+  createOptionDraftsFromColumn,
+  formatInvalidReferenceNotices,
+  formatPreviewSampleValue,
+  isOptionEditableColumnType,
+  listColumnTypeSelectOptions,
+  listOptionCategorySelectOptions,
+  listOptionColorSelectOptions,
+  normalizeEditableColumnOptions,
+} from './functions/gridColumnMenu';
+export type {
+  EditableColumnOptionDraft,
+  GridColumnMenuActionId,
+  GridColumnMenuActionItem,
+  GridInvalidReferenceNotice,
+  GridOptionCategory,
+  GridOptionColor,
+  NormalizeColumnOptionsResult,
+} from './functions/gridColumnMenu';
+export type {
+  GridActiveColumnDialog,
+  GridColumnMenuNotice,
+  GridColumnPendingUndo,
+  GridOpenColumnMenu,
+} from './orchestration/useGridColumnMenu';
+export {
   DEFAULT_GRID_PASTE_LIMITS,
   DEFAULT_MAX_PASTE_ROWS,
   buildFillTargetMatrix,

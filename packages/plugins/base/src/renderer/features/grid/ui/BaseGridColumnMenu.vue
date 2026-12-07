@@ -1,0 +1,165 @@
+<script setup lang="ts">
+import {
+  DropdownPanel,
+  NavList,
+  NavListItem,
+  rendererUiOverlayLayer,
+  useAnchoredPosition,
+  useEscapeLayer,
+} from '@linnya/renderer-ui';
+import {
+  ConvertIcon,
+  DeleteIcon,
+  EditIcon,
+  EyeIcon,
+  OptionsIcon,
+} from '@linnya/renderer-ui/icons';
+import { computed, nextTick, ref, watch, type CSSProperties } from 'vue';
+import {
+  defaultGridMessageTranslate,
+  formatGridMessage,
+  type GridMessageKey,
+  type GridTranslateFn,
+} from '../definitions/gridMessages';
+import type { BaseGridColumn } from '../definitions/gridTypes';
+import type { GridColumnMenuActionId, GridColumnMenuActionItem } from '../functions/gridColumnMenu';
+import type { GridOpenColumnMenu } from '../orchestration/useGridColumnMenu';
+
+const props = withDefaults(
+  defineProps<{
+    openMenu: GridOpenColumnMenu | null;
+    columnActions: readonly GridColumnMenuActionItem[];
+    hiddenColumns: readonly BaseGridColumn[];
+    translate?: GridTranslateFn;
+  }>(),
+  {
+    translate: defaultGridMessageTranslate,
+  }
+);
+
+const emit = defineEmits<{
+  close: [];
+  selectColumnAction: [action: GridColumnMenuActionId];
+  restoreHiddenColumn: [columnId: string];
+}>();
+
+function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
+  return formatGridMessage(props.translate, key, params);
+}
+
+const panelRef = ref<{ element: HTMLDivElement | null } | null>(null);
+const isOpen = computed(() => props.openMenu !== null);
+const anchorEl = computed(() => props.openMenu?.anchorEl ?? null);
+const floatingEl = computed(() => panelRef.value?.element ?? null);
+
+const { style: anchoredStyle } = useAnchoredPosition({
+  anchor: anchorEl,
+  floating: floatingEl,
+  open: isOpen,
+  placement: computed(() => ({
+    side: 'bottom' as const,
+    align: props.openMenu?.kind === 'hidden' ? ('end' as const) : ('start' as const),
+    gap: 4,
+    padding: 8,
+  })),
+});
+
+const panelStyle = computed<CSSProperties>(() => ({
+  ...anchoredStyle.value,
+  zIndex: rendererUiOverlayLayer('portalMenu'),
+}));
+
+function closeAndRestoreFocus(): void {
+  const trigger = props.openMenu?.anchorEl;
+  emit('close');
+  if (trigger?.isConnected) {
+    void nextTick(() => trigger.focus({ preventScroll: true }));
+  }
+}
+
+useEscapeLayer({
+  active: isOpen,
+  onEscape: event => {
+    event.preventDefault();
+    event.stopPropagation();
+    closeAndRestoreFocus();
+  },
+});
+
+function onDocumentPointerDown(event: PointerEvent): void {
+  const target = event.target;
+  if (!(target instanceof Node)) return;
+  if (panelRef.value?.element?.contains(target)) return;
+  if (props.openMenu?.anchorEl.contains(target)) return;
+  emit('close');
+}
+
+watch(
+  isOpen,
+  (open, _prev, onCleanup) => {
+    if (!open || typeof document === 'undefined') return;
+    document.addEventListener('pointerdown', onDocumentPointerDown, true);
+    onCleanup(() => {
+      document.removeEventListener('pointerdown', onDocumentPointerDown, true);
+    });
+  },
+  { immediate: true }
+);
+</script>
+
+<template>
+  <Teleport to="body">
+    <DropdownPanel
+      ref="panelRef"
+      :show="isOpen"
+      class="base-grid__column-menu"
+      :style="panelStyle"
+      data-column-menu-panel="true"
+    >
+      <template v-if="openMenu?.kind === 'column'">
+        <NavList
+          role="menu"
+          :aria-label="tGrid('base.grid.column.menuAria', { column: openMenu.column.label })"
+        >
+          <NavListItem
+            v-for="item in columnActions"
+            :key="item.id"
+            role="menuitem"
+            :class="{ 'base-grid__menu-item--danger': item.danger }"
+            :data-column-menu-action="item.id"
+            @click="emit('selectColumnAction', item.id)"
+          >
+            <template #icon>
+              <EditIcon v-if="item.id === 'rename'" />
+              <OptionsIcon v-else-if="item.id === 'options'" />
+              <ConvertIcon v-else-if="item.id === 'changeType'" />
+              <EyeIcon v-else-if="item.id === 'hide'" :visible="false" />
+              <DeleteIcon v-else />
+            </template>
+            {{ item.label }}
+          </NavListItem>
+        </NavList>
+      </template>
+
+      <template v-else-if="openMenu?.kind === 'hidden'">
+        <div class="base-grid__column-menu-heading">
+          {{ tGrid('base.grid.column.restoreHiddenTitle') }}
+        </div>
+        <NavList role="menu" :aria-label="tGrid('base.grid.column.restoreHiddenTitle')">
+          <NavListItem
+            v-for="col in hiddenColumns"
+            :key="col.id"
+            role="menuitem"
+            :data-restore-column-id="col.id"
+            @click="emit('restoreHiddenColumn', col.id)"
+          >
+            <template #icon>
+              <EyeIcon :visible="true" />
+            </template>
+            {{ col.label }}
+          </NavListItem>
+        </NavList>
+      </template>
+    </DropdownPanel>
+  </Teleport>
+</template>

@@ -1,3 +1,5 @@
+@import './baseGridColumnMenu.css';
+
 .base-grid {
   position: relative;
   display: flex;

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { BaseButton, IconButton } from '@linnya/renderer-ui';
+import type { BaseView } from '@plugin/base/shared';
+import { IconButton } from '@linnya/renderer-ui';
 import { AddIcon, DeleteIcon } from '@linnya/renderer-ui/icons';
 import { computed, shallowRef } from 'vue';
 import { defaultGridText } from '../../localization/messages';
@@ -21,17 +22,22 @@ import {
   shouldUseMultilineEditor,
 } from '../functions/cellEditors';
 import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
+import { formatInvalidReferenceNotices } from '../functions/gridColumnMenu';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
 import { checkManualRowReorderAllowed } from '../functions/gridStructureOps';
 import { useGridRuntime } from '../orchestration/useGridRuntime';
 import BaseGridCellEditor from './BaseGridCellEditor.vue';
+import BaseGridColumnDialogs from './BaseGridColumnDialogs.vue';
+import BaseGridColumnMenu from './BaseGridColumnMenu.vue';
 import BaseGridHeader from './BaseGridHeader.vue';
+import BaseGridStatusBanners, { type GridStatusBannerModel } from './BaseGridStatusBanners.vue';
 
 const props = withDefaults(
   defineProps<{
     table: BaseGridTableSource;
     columns?: readonly BaseGridColumn[];
     hiddenColumns?: readonly BaseGridColumn[];
+    invalidReferences?: BaseView['invalidReferences'];
     editorRegistry?: GridCellEditorRegistry;
     rowHeight?: BaseGridRowHeight;
     prefetchEnabled?: boolean;
@@ -45,6 +51,7 @@ const props = withDefaults(
   {
     columns: undefined,
     hiddenColumns: undefined,
+    invalidReferences: undefined,
     editorRegistry: () => DEFAULT_GRID_CELL_EDITOR_REGISTRY,
     rowHeight: 36,
     prefetchEnabled: true,
@@ -74,6 +81,8 @@ const {
   copyController,
   pasteAndFill,
   structureOps,
+  columnMenu,
+  hiddenColumns,
   sorts,
   selectionState,
   selectionBounds,
@@ -124,9 +133,21 @@ const canReorderColumns = computed(() => Boolean(props.table.source.operations?.
 const canHideColumns = computed(
   () => Boolean(props.table.source.operations?.saveViewColumns) && resolvedColumns.value.length > 1
 );
+const canRestoreHiddenColumns = computed(() =>
+  Boolean(props.table.source.operations?.saveViewColumns)
+);
 const canInsertRows = computed(() => Boolean(props.table.source.operations?.addRow));
 const canDeleteRows = computed(() => Boolean(props.table.source.operations?.deleteRow));
 const hasRowReorderPort = computed(() => Boolean(props.table.source.operations?.moveRow));
+const activeMenuColumnId = computed(() =>
+  columnMenu.openMenu.value?.kind === 'column' ? columnMenu.openMenu.value.column.id : null
+);
+const invalidReferenceNotices = computed(() =>
+  formatInvalidReferenceNotices(
+    props.invalidReferences ?? props.table.invalidReferences,
+    props.translate
+  )
+);
 const rowReorderCheck = computed(() => checkManualRowReorderAllowed(sorts.value, props.translate));
 const hoveredRowIndex = shallowRef<number | null>(null);
 
@@ -154,22 +175,20 @@ function shouldShowRowDragHandle(rowIndex: number, rowId: string | undefined): b
   );
 }
 
-const statusBanner = computed(() => {
-  if (copyController.state.value.active) {
+const statusBanner = computed<GridStatusBannerModel | null>(() => {
+  const copy = copyController.state.value;
+  if (copy.active) {
     return {
       isError: false,
-      text: tGrid('base.grid.copy.progress', {
-        loaded: copyController.state.value.loadedRows,
-        total: copyController.state.value.totalRows,
-      }),
+      text: tGrid('base.grid.copy.progress', { loaded: copy.loadedRows, total: copy.totalRows }),
       actionLabel: tGrid('base.grid.action.cancel'),
       onAction: copyController.cancelCopy,
     };
   }
-  if (copyController.state.value.errorMessage) {
+  if (copy.errorMessage) {
     return {
       isError: true,
-      text: resolveGridText(props.translate, copyController.state.value.errorMessage),
+      text: resolveGridText(props.translate, copy.errorMessage),
       actionLabel: tGrid('base.grid.action.close'),
       onAction: copyController.dismissError,
     };
@@ -190,7 +209,31 @@ const statusBanner = computed(() => {
       onAction: structureOps.clearNotice,
     };
   }
+  if (columnMenu.notice.value) {
+    return {
+      isError: columnMenu.notice.value.isError,
+      text: columnMenu.notice.value.text,
+      actionLabel: tGrid('base.grid.action.close'),
+      onAction: columnMenu.clearNotice,
+    };
+  }
+  const undo = columnMenu.pendingUndo.value;
+  if (undo) {
+    return {
+      isError: false,
+      text: tGrid('base.grid.column.undoPrompt', { column: undo.columnLabel }),
+      actionLabel: tGrid('base.grid.action.undo'),
+      onAction: () => void columnMenu.undoLastColumnChange(),
+      secondaryLabel: tGrid('base.grid.action.close'),
+      onSecondaryAction: columnMenu.clearPendingUndo,
+    };
+  }
   return null;
+});
+
+const activeEditErrorMessage = computed(() => {
+  const raw = editController.session.value?.errorMessage;
+  return raw ? resolveGridText(props.translate, raw) : null;
 });
 
 function isRowEditing(rowId: string | undefined): boolean {
@@ -238,17 +281,10 @@ defineExpose(exposed);
     :data-clip-right="horizontalMetrics.hasRightClip ? 'true' : 'false'"
     :data-row-reorder-disabled="!rowReorderCheck.allowed ? 'true' : undefined"
   >
-    <div
-      v-if="statusBanner"
-      class="base-grid__status-bar"
-      :class="{ 'base-grid__status-bar--error': statusBanner.isError }"
-      :role="statusBanner.isError ? 'alert' : 'status'"
-    >
-      <span class="base-grid__status-text">{{ statusBanner.text }}</span>
-      <BaseButton variant="ghost" size="sm" @click="statusBanner.onAction">
-        {{ statusBanner.actionLabel }}
-      </BaseButton>
-    </div>
+    <BaseGridStatusBanners
+      :invalid-reference-notices="invalidReferenceNotices"
+      :status-banner="statusBanner"
+    />
     <div v-if="resolvedColumns.length === 0" class="base-grid__empty">
       <p>{{ emptyText ?? translate('base.document.empty') }}</p>
     </div>
@@ -280,12 +316,17 @@ defineExpose(exposed);
         :can-resize-columns="canResizeColumns"
         :can-reorder-columns="canReorderColumns"
         :can-hide-columns="canHideColumns"
+        :has-column-operations="columnMenu.hasColumnOperations.value"
+        :hidden-column-count="hiddenColumns.length"
+        :can-restore-hidden-columns="canRestoreHiddenColumns"
+        :active-menu-column-id="activeMenuColumnId"
         :actions-label="translate('base.grid.actions')"
         :translate="translate"
         @resize-start="structureOps.onColumnResizeMouseDown"
         @resize-auto-fit="structureOps.autoFitColumnWidth"
         @reorder-start="structureOps.onColumnHeaderDragStart"
-        @hide-column="structureOps.hideColumn"
+        @open-column-menu="columnMenu.openColumnMenu"
+        @open-hidden-menu="columnMenu.openHiddenColumnsMenu"
       />
 
       <div
@@ -333,69 +374,17 @@ defineExpose(exposed);
             }"
             role="gridcell"
             aria-colindex="1"
-            :tabindex="
-              isGridCellActive(
-                item.slot.index,
-                item.record?.rowId ?? null,
-                columnSplit.frozenLeftColumn.id
-              )
-                ? 0
-                : -1
-            "
-            :aria-selected="
-              isGridCellSelected(
-                item.slot.index,
-                item.record?.rowId ?? null,
-                columnSplit.frozenLeftColumn.id,
-                0
-              )
-                ? 'true'
-                : 'false'
-            "
-            :aria-readonly="
-              !frozenLeftRegistration.editable || columnSplit.frozenLeftColumn.readonly
-                ? 'true'
-                : undefined
-            "
+            :tabindex="isGridCellActive(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id) ? 0 : -1"
+            :aria-selected="isGridCellSelected(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id, 0) ? 'true' : 'false'"
+            :aria-readonly="!frozenLeftRegistration.editable || columnSplit.frozenLeftColumn.readonly ? 'true' : undefined"
             :data-row-index="item.slot.index"
             :data-row-id="item.record?.rowId"
             :data-column-id="columnSplit.frozenLeftColumn.id"
-            :data-active="
-              isGridCellActive(
-                item.slot.index,
-                item.record?.rowId ?? null,
-                columnSplit.frozenLeftColumn.id
-              )
-                ? 'true'
-                : undefined
-            "
-            :data-selected="
-              isGridCellSelected(
-                item.slot.index,
-                item.record?.rowId ?? null,
-                columnSplit.frozenLeftColumn.id,
-                0
-              )
-                ? 'true'
-                : undefined
-            "
+            :data-active="isGridCellActive(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id) ? 'true' : undefined"
+            :data-selected="isGridCellSelected(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id, 0) ? 'true' : undefined"
             :data-fill-preview="isCellInFillPreview(item.slot.index, 0) ? 'true' : undefined"
-            :data-issue="
-              getCellIssue(
-                item.slot.index,
-                item.record?.rowId ?? null,
-                columnSplit.frozenLeftColumn.id
-              )
-                ? 'true'
-                : undefined
-            "
-            :title="
-              getCellIssue(
-                item.slot.index,
-                item.record?.rowId ?? null,
-                columnSplit.frozenLeftColumn.id
-              )?.message ?? undefined
-            "
+            :data-issue="getCellIssue(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id) ? 'true' : undefined"
+            :title="getCellIssue(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id)?.message ?? undefined"
             :style="{ width: `${columnSplit.frozenLeftWidth}px` }"
           >
             <span
@@ -418,11 +407,7 @@ defineExpose(exposed);
               :draft="editController.session.value.draft"
               :input-mode="frozenLeftRegistration.inputMode"
               :align="frozenLeftRegistration.align"
-              :error-message="
-                editController.session.value.errorMessage
-                  ? resolveGridText(translate, editController.session.value.errorMessage)
-                  : null
-              "
+              :error-message="activeEditErrorMessage"
               :conflict="editController.session.value.conflict"
               :submitting="editController.session.value.submitting"
               :field-label="columnSplit.frozenLeftColumn.label"
@@ -489,52 +474,17 @@ defineExpose(exposed);
               }"
               role="gridcell"
               :aria-colindex="entry.columnIndex + 1"
-              :tabindex="
-                isGridCellActive(item.slot.index, item.record?.rowId ?? null, entry.column.id)
-                  ? 0
-                  : -1
-              "
-              :aria-selected="
-                isGridCellSelected(
-                  item.slot.index,
-                  item.record?.rowId ?? null,
-                  entry.column.id,
-                  entry.columnIndex
-                )
-                  ? 'true'
-                  : 'false'
-              "
+              :tabindex="isGridCellActive(item.slot.index, item.record?.rowId ?? null, entry.column.id) ? 0 : -1"
+              :aria-selected="isGridCellSelected(item.slot.index, item.record?.rowId ?? null, entry.column.id, entry.columnIndex) ? 'true' : 'false'"
               :aria-readonly="entry.readonly ? 'true' : undefined"
               :data-row-index="item.slot.index"
               :data-row-id="item.record?.rowId"
               :data-column-id="entry.column.id"
-              :data-active="
-                isGridCellActive(item.slot.index, item.record?.rowId ?? null, entry.column.id)
-                  ? 'true'
-                  : undefined
-              "
-              :data-selected="
-                isGridCellSelected(
-                  item.slot.index,
-                  item.record?.rowId ?? null,
-                  entry.column.id,
-                  entry.columnIndex
-                )
-                  ? 'true'
-                  : undefined
-              "
-              :data-fill-preview="
-                isCellInFillPreview(item.slot.index, entry.columnIndex) ? 'true' : undefined
-              "
-              :data-issue="
-                getCellIssue(item.slot.index, item.record?.rowId ?? null, entry.column.id)
-                  ? 'true'
-                  : undefined
-              "
-              :title="
-                getCellIssue(item.slot.index, item.record?.rowId ?? null, entry.column.id)
-                  ?.message ?? undefined
-              "
+              :data-active="isGridCellActive(item.slot.index, item.record?.rowId ?? null, entry.column.id) ? 'true' : undefined"
+              :data-selected="isGridCellSelected(item.slot.index, item.record?.rowId ?? null, entry.column.id, entry.columnIndex) ? 'true' : undefined"
+              :data-fill-preview="isCellInFillPreview(item.slot.index, entry.columnIndex) ? 'true' : undefined"
+              :data-issue="getCellIssue(item.slot.index, item.record?.rowId ?? null, entry.column.id) ? 'true' : undefined"
+              :title="getCellIssue(item.slot.index, item.record?.rowId ?? null, entry.column.id)?.message ?? undefined"
               :style="{
                 width: `${entry.virtual.size}px`,
                 transform: `translateX(${entry.offsetInTrack}px)`,
@@ -548,11 +498,7 @@ defineExpose(exposed);
                 :draft="editController.session.value.draft"
                 :input-mode="entry.registration.inputMode"
                 :align="entry.registration.align"
-                :error-message="
-                  editController.session.value.errorMessage
-                    ? resolveGridText(translate, editController.session.value.errorMessage)
-                    : null
-                "
+                :error-message="activeEditErrorMessage"
                 :conflict="editController.session.value.conflict"
                 :submitting="editController.session.value.submitting"
                 :field-label="entry.column.label"
@@ -635,5 +581,34 @@ defineExpose(exposed);
         </div>
       </div>
     </div>
+
+    <BaseGridColumnMenu
+      v-if="columnMenu.openMenu.value"
+      :open-menu="columnMenu.openMenu.value"
+      :column-actions="columnMenu.openMenuActions.value"
+      :hidden-columns="hiddenColumns"
+      :translate="translate"
+      @close="columnMenu.closeMenu"
+      @select-column-action="columnMenu.triggerColumnAction"
+      @restore-hidden-column="columnMenu.restoreHidden"
+    />
+
+    <BaseGridColumnDialogs
+      v-if="columnMenu.activeDialog.value"
+      :dialog="columnMenu.activeDialog.value"
+      :translate="translate"
+      @close="columnMenu.closeDialog"
+      @update:rename-draft="columnMenu.setRenameDraft"
+      @submit-rename="columnMenu.submitRename"
+      @submit-remove="columnMenu.submitRemove"
+      @add-option="columnMenu.addOptionDraft"
+      @remove-option="columnMenu.removeOptionDraft"
+      @update-option="columnMenu.updateOptionDraft"
+      @move-option="columnMenu.moveOptionDraft"
+      @submit-options="columnMenu.submitOptions"
+      @select-target-type="columnMenu.selectChangeTypeTarget"
+      @refresh-type-preview="columnMenu.refreshTypePreview"
+      @confirm-type-change="columnMenu.confirmTypeChange"
+    />
   </section>
 </template>

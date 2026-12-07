@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { IconButton } from '@linnya/renderer-ui';
-import { CloseIcon } from '@linnya/renderer-ui/icons';
+import { EyeIcon, MoreIcon } from '@linnya/renderer-ui/icons';
 import { shallowRef } from 'vue';
 import type { GridCellEditorRegistration } from '../definitions/cellEditorRegistry';
 import {
@@ -25,10 +25,18 @@ const props = withDefaults(
     canResizeColumns: boolean;
     canReorderColumns: boolean;
     canHideColumns: boolean;
+    hasColumnOperations?: boolean;
+    hiddenColumnCount?: number;
+    canRestoreHiddenColumns?: boolean;
+    activeMenuColumnId?: string | null;
     actionsLabel: string;
     translate?: GridTranslateFn;
   }>(),
   {
+    hasColumnOperations: false,
+    hiddenColumnCount: 0,
+    canRestoreHiddenColumns: false,
+    activeMenuColumnId: null,
     translate: defaultGridMessageTranslate,
   }
 );
@@ -41,10 +49,11 @@ const emit = defineEmits<{
   resizeStart: [columnId: string, currentWidth: number, event: MouseEvent];
   resizeAutoFit: [columnId: string];
   reorderStart: [columnId: string, event: MouseEvent];
-  hideColumn: [columnId: string];
+  openColumnMenu: [columnId: string, anchorEl: HTMLElement];
+  openHiddenMenu: [anchorEl: HTMLElement];
 }>();
 
-// 仅在悬停或聚焦的单个列头挂载隐藏按钮，避免横向滚动期间批量创建/销毁按钮与图标组件。
+// 仅在悬停、聚焦或菜单打开的单个列头挂载菜单按钮，避免横向滚动期间批量创建/销毁图标组件。
 const interactiveColumnId = shallowRef<string | null>(null);
 
 function dropIndicatorSide(
@@ -57,6 +66,14 @@ function dropIndicatorSide(
   return drag.placement;
 }
 
+function shouldShowMenuTrigger(columnId: string, isTitleColumn: boolean): boolean {
+  const hasAnyAction = isTitleColumn
+    ? props.hasColumnOperations
+    : props.hasColumnOperations || props.canHideColumns;
+  if (!hasAnyAction) return false;
+  return interactiveColumnId.value === columnId || props.activeMenuColumnId === columnId;
+}
+
 function updateInteractiveColumn(event: Event): void {
   const target = event.target;
   if (!(target instanceof Element)) return;
@@ -66,6 +83,35 @@ function updateInteractiveColumn(event: Event): void {
 
 function clearInteractiveColumn(): void {
   interactiveColumnId.value = null;
+}
+
+function onMenuButtonClick(columnId: string, event: MouseEvent): void {
+  const trigger = event.currentTarget;
+  if (trigger instanceof HTMLElement) {
+    emit('openColumnMenu', columnId, trigger);
+  }
+}
+
+function onHiddenMenuButtonClick(event: MouseEvent): void {
+  const trigger = event.currentTarget;
+  if (trigger instanceof HTMLElement) {
+    emit('openHiddenMenu', trigger);
+  }
+}
+
+function onHeaderContextMenu(event: MouseEvent): void {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const headerCell = target.closest<HTMLElement>('.base-grid__header-cell[data-column-id]');
+  const columnId = headerCell?.dataset.columnId;
+  if (!headerCell || !columnId) return;
+  const isTitle = columnId === props.columnSplit.frozenLeftColumn?.id;
+  const hasAnyAction = isTitle
+    ? props.hasColumnOperations
+    : props.hasColumnOperations || props.canHideColumns;
+  if (!hasAnyAction) return;
+  event.preventDefault();
+  emit('openColumnMenu', columnId, headerCell);
 }
 
 function onHeaderMouseDown(event: MouseEvent): void {
@@ -116,6 +162,7 @@ function onHeaderDoubleClick(event: MouseEvent): void {
       :style="{ width: `${horizontalMetrics.renderedRowWidth}px` }"
       @mousedown="onHeaderMouseDown"
       @dblclick="onHeaderDoubleClick"
+      @contextmenu="onHeaderContextMenu"
       @mouseover="updateInteractiveColumn"
       @focusin="updateInteractiveColumn"
       @mouseleave="clearInteractiveColumn"
@@ -133,6 +180,23 @@ function onHeaderDoubleClick(event: MouseEvent): void {
         :style="{ width: `${columnSplit.frozenLeftWidth}px` }"
       >
         <span class="base-grid__header-label">{{ columnSplit.frozenLeftColumn.label }}</span>
+        <span
+          v-if="shouldShowMenuTrigger(columnSplit.frozenLeftColumn.id, true)"
+          class="base-grid__header-actions"
+        >
+          <IconButton
+            size="xs"
+            variant="ghost"
+            :label="
+              tGrid('base.grid.column.menuAria', { column: columnSplit.frozenLeftColumn.label })
+            "
+            data-col-action="menu"
+            :data-column-id="columnSplit.frozenLeftColumn.id"
+            @click.stop="onMenuButtonClick(columnSplit.frozenLeftColumn.id, $event)"
+          >
+            <MoreIcon />
+          </IconButton>
+        </span>
         <span
           v-if="canResizeColumns"
           class="base-grid__col-resize-handle"
@@ -170,18 +234,18 @@ function onHeaderDoubleClick(event: MouseEvent): void {
         >
           <span class="base-grid__header-label">{{ entry.column.label }}</span>
           <span
-            v-if="canHideColumns && interactiveColumnId === entry.column.id"
+            v-if="shouldShowMenuTrigger(entry.column.id, false)"
             class="base-grid__header-actions"
           >
             <IconButton
               size="xs"
               variant="ghost"
-              :label="tGrid('base.grid.column.hideAria', { column: entry.column.label })"
-              data-col-action="hide"
+              :label="tGrid('base.grid.column.menuAria', { column: entry.column.label })"
+              data-col-action="menu"
               :data-column-id="entry.column.id"
-              @click.stop="emit('hideColumn', entry.column.id)"
+              @click.stop="onMenuButtonClick(entry.column.id, $event)"
             >
-              <CloseIcon />
+              <MoreIcon />
             </IconButton>
           </span>
           <span
@@ -203,7 +267,17 @@ function onHeaderDoubleClick(event: MouseEvent): void {
         :aria-label="actionsLabel"
         :style="{ width: `${columnSplit.actionColumnWidth}px` }"
       >
-        <span aria-hidden="true">+</span>
+        <IconButton
+          v-if="canRestoreHiddenColumns && hiddenColumnCount > 0"
+          size="xs"
+          variant="ghost"
+          :label="tGrid('base.grid.column.restoreHiddenAria', { count: hiddenColumnCount })"
+          data-col-action="restore-hidden"
+          @click.stop="onHiddenMenuButtonClick"
+        >
+          <EyeIcon :visible="true" />
+        </IconButton>
+        <span v-else aria-hidden="true">+</span>
       </div>
     </div>
   </div>

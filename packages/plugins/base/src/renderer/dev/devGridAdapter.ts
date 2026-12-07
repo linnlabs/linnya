@@ -1,6 +1,11 @@
 import { sleep } from '@linnya/foundation';
 import type { JsonValue } from '@app/schemas';
 import type {
+  BaseColumnMutation,
+  BaseColumnOperations,
+  BaseColumnOption,
+  BaseColumnPreview,
+  BaseColumnTypeId,
   BaseGridOperations,
   BaseRowChange,
   BaseRowQuery,
@@ -15,8 +20,21 @@ interface DevGridFixtureOptions {
   readonly rows: number;
   readonly columns: number;
   readonly delayMs: number;
+  readonly stalePreviewOnce?: boolean;
   readonly onSaveViewColumns?: (visibleColumns: BaseView['visibleColumns']) => void;
+  readonly onColumnChange?: (change: DevColumnChangeEvent) => void;
 }
+
+export type DevColumnChangeEvent =
+  | { readonly kind: 'rename'; readonly columnId: string; readonly name: string }
+  | { readonly kind: 'remove'; readonly columnId: string }
+  | {
+      readonly kind: 'options';
+      readonly columnId: string;
+      readonly options: readonly BaseColumnOption[];
+    }
+  | { readonly kind: 'changeType'; readonly columnId: string; readonly type: BaseColumnTypeId }
+  | { readonly kind: 'undo'; readonly changeId: string };
 
 type SampleValue = string | number | null;
 
@@ -62,6 +80,9 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
   let manualOrder: string[] | null = null;
   let nextInsertedSeq = 0;
   let layoutRevision = 1;
+  let columnDefRevision = 1;
+  let columnChangeSeq = 0;
+  let forceStaleOnce = Boolean(options.stalePreviewOnce);
   const viewId = 'view_dev';
   const recordById = new Map<string, RowRecordState>();
   const deletedRowIds = new Set<string>();
@@ -389,9 +410,121 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
     },
   };
 
+  const columnOperations: BaseColumnOperations = {
+    async listTags(id) {
+      requireContainer(id);
+      return [{ id: 'tag_dev', name: '开发标签' }];
+    },
+    async previewType(request) {
+      if (request.containerId !== containerId || !columnIndex.has(request.columnId)) {
+        return { ok: false, code: 'field_not_available', message: '找不到目标列。' };
+      }
+      const affected = Math.min(initialRows, 12);
+      const cleared = request.type === 'number' ? Math.min(affected, 3) : 0;
+      const preview: BaseColumnPreview = {
+        definitionRevision: columnDefRevision,
+        impactKey: `${request.columnId}:${request.type}:r${columnDefRevision}`,
+        type: request.type,
+        affected,
+        cleared,
+        samples:
+          affected > 0
+            ? [
+                {
+                  object: { kind: 'record', id: 'r0' },
+                  from: String(valueForRowId('r0', requireColumn(request.columnId)) ?? ''),
+                  to: cleared > 0 ? null : String(valueForRowId('r0', requireColumn(request.columnId)) ?? ''),
+                },
+              ]
+            : [],
+      };
+      return { ok: true, result: preview };
+    },
+    async apply(request: BaseColumnMutation) {
+      if (request.containerId !== containerId) {
+        return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
+      }
+      if (request.expectedLayoutRevision !== layoutRevision) {
+        return {
+          ok: false,
+          code: request.kind === 'confirm' ? 'preview_stale' : 'version_conflict',
+          message:
+            request.kind === 'confirm'
+              ? '表布局已变化，请重新预览。'
+              : '视图布局已变更，请刷新后重试。',
+        };
+      }
+      if (request.kind === 'confirm') {
+        if (forceStaleOnce) {
+          forceStaleOnce = false;
+          columnDefRevision += 1;
+          return { ok: false, code: 'preview_stale', message: '表布局已变化，请重新预览。' };
+        }
+        const expectedImpact = `${request.columnId}:${request.type}:r${columnDefRevision}`;
+        if (
+          request.confirmation.definitionRevision !== columnDefRevision ||
+          request.confirmation.impactKey !== expectedImpact ||
+          request.confirmation.type !== request.type
+        ) {
+          return { ok: false, code: 'preview_stale', message: '预览已过期，请重新预览。' };
+        }
+        columnDefRevision += 1;
+        layoutRevision += 1;
+        columnChangeSeq += 1;
+        const changeId = `dev_chg_${columnChangeSeq}`;
+        options.onColumnChange?.({
+          kind: 'changeType',
+          columnId: request.columnId,
+          type: request.type,
+        });
+        return {
+          ok: true,
+          result: { columnId: request.columnId, revision: layoutRevision, changeId },
+        };
+      }
+      if (request.kind === 'undo') {
+        layoutRevision += 1;
+        options.onColumnChange?.({ kind: 'undo', changeId: request.changeId });
+        return {
+          ok: true,
+          result: { columnId: columnIds[0] ?? 'c0', revision: layoutRevision, changeId: null },
+        };
+      }
+      if (request.kind === 'create') {
+        return { ok: false, code: 'unsupported', message: '开发页暂未启用新建列。' };
+      }
+      if (!columnIndex.has(request.columnId)) {
+        return { ok: false, code: 'field_not_available', message: '找不到目标列。' };
+      }
+      layoutRevision += 1;
+      columnChangeSeq += 1;
+      const changeId = `dev_chg_${columnChangeSeq}`;
+      if (request.kind === 'rename') {
+        options.onColumnChange?.({
+          kind: 'rename',
+          columnId: request.columnId,
+          name: request.name,
+        });
+      } else if (request.kind === 'remove') {
+        options.onColumnChange?.({ kind: 'remove', columnId: request.columnId });
+      } else if (request.kind === 'options') {
+        options.onColumnChange?.({
+          kind: 'options',
+          columnId: request.columnId,
+          options: request.options,
+        });
+      }
+      return {
+        ok: true,
+        result: { columnId: request.columnId, revision: layoutRevision, changeId },
+      };
+    },
+  };
+
   const source: BaseRowWindowSource = {
     layoutTarget: { viewId, expectedLayoutRevision: layoutRevision },
     operations,
+    columnOperations,
     async readWindow(query) {
       const { window } = query;
       if (natural(window.limit, 'limit') === 0) throw new RangeError('窗口至少要请求一行。');

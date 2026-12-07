@@ -10,6 +10,7 @@ import type {
 import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
 import { useGridColumnLayout } from './useGridColumnLayout';
+import { useGridColumnMenu } from './useGridColumnMenu';
 import { useGridCopyController } from './useGridCopyController';
 import { useGridEditController } from './useGridEditController';
 import { useGridPasteAndFill } from './useGridPasteAndFill';
@@ -196,6 +197,22 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     translate: options.translate,
   });
 
+  const columnMenu = useGridColumnMenu({
+    source: sourceRef,
+    containerId: containerIdRef,
+    resolvedColumns: columnLayout.resolvedColumns,
+    hiddenColumns: hiddenColumnsRef,
+    getLayoutTarget: structureOps.currentLayoutTarget,
+    updateLayoutRevision: structureOps.updateLayoutRevision,
+    hideColumn: structureOps.hideColumn,
+    restoreHiddenColumn: structureOps.restoreHiddenColumn,
+    refreshWindow: () => {
+      windowController.reset();
+      requestCurrentWindow();
+    },
+    translate: options.translate,
+  });
+
   watch(structureOps.columnWidthPreview, preview => {
     columnWidthPreviewRef.value = preview;
   });
@@ -267,6 +284,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     copyController.cancelCopy();
     pasteAndFill.clearIssues();
     structureOps.clearNotice();
+    columnMenu.resetAll();
     editController.cancelEdit();
     viewportScroll.resetScrollPosition();
     selectionAndKeyboard.resetSelection();
@@ -344,6 +362,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     copyController,
     pasteAndFill,
     structureOps,
+    columnMenu,
+    hiddenColumns: hiddenColumnsRef,
     sorts: sortsRef,
     selectionState: selectionAndKeyboard.selectionState,
     selectionBounds: selectionAndKeyboard.selectionBounds,
@@ -396,6 +416,15 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       reorderColumns: structureOps.reorderColumns,
       hideColumn: structureOps.hideColumn,
       restoreHiddenColumn: structureOps.restoreHiddenColumn,
+      openColumnMenu: columnMenu.openColumnMenu,
+      openHiddenColumnsMenu: columnMenu.openHiddenColumnsMenu,
+      openRenameDialog: columnMenu.openRenameDialog,
+      openOptionsDialog: columnMenu.openOptionsDialog,
+      openChangeTypeDialog: columnMenu.openChangeTypeDialog,
+      openRemoveDialog: columnMenu.openRemoveDialog,
+      undoLastColumnChange: columnMenu.undoLastColumnChange,
+      getColumnDialog: () => columnMenu.activeDialog.value,
+      getPendingColumnUndo: () => columnMenu.pendingUndo.value,
       insertRowBelowActive: structureOps.insertRowBelowActive,
       deleteSelectedRows: structureOps.deleteSelectedRows,
       reorderRowsByIndices: structureOps.reorderRowsByIndices,
