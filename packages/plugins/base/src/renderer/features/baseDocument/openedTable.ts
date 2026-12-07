@@ -1,3 +1,4 @@
+import { readCurrentLayout } from '../rowWindowTransport';
 import { shallowRef } from 'vue';
 import { readWorkspaceDocument } from '@plugin/renderer/workspaceRuntime';
 import {
@@ -11,5 +12,7 @@ export const openedTable = shallowRef<{ documentId: string; layout: BaseLayout }
 export async function readTableLayout(documentId: string) {
   const response = await readWorkspaceDocument({ documentId });
   if (!response.success) throw new Error(response.error);
-  return documentLayout(contentSchema.parse(response.data.content));
+  const content = contentSchema.parse(response.data.content);
+  // 文档 Hook 提供可独立读取的投影。打开已配置的表时，通过正式通道读取共享字段的最新定义。
+  return content.formatVersion === 1 ? documentLayout(content) : readCurrentLayout(documentId);
 }

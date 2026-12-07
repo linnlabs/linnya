@@ -1,3 +1,4 @@
+import { layoutSchema } from '../../../shared/features/baseDocument/layout';
 import { invokeRendererPluginIpc } from '@plugin/renderer/pluginIpcClient';
 import { onRendererPluginPush } from '@plugin/renderer/pluginPushClient';
 import {
@@ -19,14 +20,17 @@ import {
   writeReceiptSchema,
 } from '../../../shared/features/rowWindow/messages';
 
+async function invoke(message: unknown) {
+  const reply = await invokeRendererPluginIpc<unknown>(basePluginMeta.id, rowInvoke, message);
+  if (!reply.success) throw new Error(reply.userMessage?.fallback ?? reply.error);
+  return reply.data;
+}
+export async function readCurrentLayout(containerId: string) {
+  return layoutSchema.parse(await invoke({ op: 'layout', request: { containerId } }));
+}
 export function createBaseRendererRowSource(): BaseRowWindowSource & {
   operations: BaseGridOperations;
 } {
-  async function invoke(message: unknown) {
-    const reply = await invokeRendererPluginIpc<unknown>(basePluginMeta.id, rowInvoke, message);
-    if (!reply.success) throw new Error(reply.userMessage?.fallback ?? reply.error);
-    return reply.data;
-  }
   return {
     operations: {
       async addRow(request) {

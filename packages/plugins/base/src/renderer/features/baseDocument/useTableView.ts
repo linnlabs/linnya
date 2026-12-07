@@ -14,12 +14,15 @@ export function useTableView(transport: BaseRowWindowSource = createBaseRenderer
   let generation = 0;
   onMounted(() => {
     stop = subscribeWorkspaceMutations(async event => {
+      const doc = openedTable.value;
+      if (!doc || event.type !== 'workspace.document.updated') return;
+      // 副本和原表可以共用字段，另一张表提交的结构修改也可能改变当前投影。
       if (
-        event.type !== 'workspace.document.updated' ||
-        event.documentId !== openedTable.value?.documentId
+        event.documentId !== doc.documentId &&
+        (event.nodeType !== 'base' || doc.layout.revision === 0)
       )
         return;
-      const documentId = event.documentId,
+      const documentId = doc.documentId,
         request = ++generation;
       try {
         const layout = await readTableLayout(documentId);
@@ -91,6 +94,7 @@ export function useTableView(transport: BaseRowWindowSource = createBaseRenderer
     };
     return {
       id: view?.id,
+      invalidReferences: view?.invalidReferences ?? [],
       revision: layout.revision,
       columns,
       rowHeight: view?.rowHeight ?? 36,

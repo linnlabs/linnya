@@ -9,7 +9,7 @@ import { assertPluginRuntimeEnabled } from '@plugin/backend/pluginRuntime';
 import { basePluginMeta } from '../../shared/manifest/basePlugin';
 import { rowInvoke, rowMessageSchema } from '../../shared/features/rowWindow/messages';
 import type { BaseRowsFor } from '../features/rowWindow/runtime';
-import { requireBaseProject } from '../features/baseDocument/content';
+import { readLayout, requireBaseProject } from '../features/baseDocument/content';
 import { baseDatabase } from './baseHost';
 
 const messageSchema = z.union([rowMessageSchema, gridMessageSchema]);
@@ -33,6 +33,7 @@ export function rowIpc(rowsFor: BaseRowsFor): BackendPluginIpcContribution {
           throw new Error('缺少工作区服务。');
         const db = baseDatabase(manager.getServices());
         const projectId = requireBaseProject(db, msg.request.containerId);
+        if (msg.op === 'layout') return readLayout(db, msg.request.containerId);
         if (msg.op === 'saveViewColumns')
           return saveViewColumns(
             db,

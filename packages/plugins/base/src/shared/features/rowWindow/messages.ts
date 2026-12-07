@@ -31,6 +31,7 @@ const cellWrite = z.strictObject({
   value: JsonValueSchema,
 });
 export const rowMessageSchema = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('layout'), request: z.strictObject({ containerId: id }) }),
   z.strictObject({ op: z.literal('window'), request: windowRequestSchema }),
   z.strictObject({ op: z.literal('count'), request: querySchema }),
   z.strictObject({ op: z.literal('locate'), request: querySchema, rowId: id }),

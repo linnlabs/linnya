@@ -63,7 +63,7 @@ export async function executeBaseCommand(
     );
     return {
       ok: true as const,
-      result: { tableId: table, revision: next.revision, views: next.views },
+      result: { tableId: table, revision: next.revision, views: readLayout(db, table).views },
     };
   }
   const runtime = rowsFor(db, projectId, {
@@ -75,13 +75,16 @@ export async function executeBaseCommand(
       const { view, columns } = viewProjection(runtime.layoutFor(table), command.viewId);
       return {
         ok: true as const,
-        result: await runtime.source.readWindow({
-          containerId: table,
-          sorts: view?.order.sorts ?? [],
-          filter: view?.filter,
-          columnIds: columns.map(c => c.columnId),
-          window: command.window,
-        }),
+        result: {
+          ...(await runtime.source.readWindow({
+            containerId: table,
+            sorts: view?.order.sorts ?? [],
+            filter: view?.filter,
+            columnIds: columns.map(c => c.columnId),
+            window: command.window,
+          })),
+          ...(view?.invalidReferences ? { invalidReferences: view.invalidReferences } : {}),
+        },
       };
     }
     case 'row': {

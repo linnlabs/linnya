@@ -185,3 +185,75 @@ it('saves visible column widths and order without the record port, retains the h
     p.close();
   }
 });
+
+it('opens a view with a deleted filter, names the skipped condition and keeps the empty table usable', async () => {
+  const { baseWorkspace } = await import('./fixtures/baseProject');
+  const p = await baseWorkspace();
+  const { createSqliteSemanticLayer } = await import('src/domains/semantic-layer');
+  const { changeColumn } = await import(
+    '../base/src/backend/features/columnManagement/manageColumns'
+  );
+  const { readWorkspaceDocumentIdentity } = await import(
+    'src/features/workspace/infrastructure/sqlite/workspaceDocumentProjection'
+  );
+  const node = document.createElement('main'),
+    app = createApp(BaseDocumentPage).use(createPinia());
+  const session = { type: 'base', documentId: p.tableId };
+  try {
+    p.plugin.ipc?.register({ getServices: () => p.context }, (_id, channel, handler) =>
+      handlers.set(channel, handler)
+    );
+    const tag = createSqliteSemanticLayer(p.db, {
+      read: id => readWorkspaceDocumentIdentity(p.db, id),
+    }).defineTag({ name: '采购' });
+    const added = changeColumn(p.db, p.projectId, {
+      containerId: p.tableId,
+      tagId: tag.id,
+      kind: 'create',
+      expectedLayoutRevision: 0,
+      viewId: null,
+      name: '复核摘要',
+      type: 'text',
+    });
+    if (!added.ok) throw new Error(added.message);
+    const { columnId } = added.result;
+    editLayout(p.db, p.projectId, p.tableId, 1, {
+      kind: 'add',
+      view: {
+        id: 'review',
+        type: 'grid',
+        name: '复核',
+        visibleColumns: [{ columnId }],
+        filter: { match: 'all', conditions: [{ field: columnId, op: 'eq', value: '待查' }] },
+        order: { hasSort: false, sorts: [] },
+        group: null,
+        rowHeight: 36,
+      },
+    });
+    // 先冻结文档 Hook 的旧响应，再经真实 IPC 打开。页面必须拿到最新字段定义。
+    const content = readBaseContent(p.db, p.tableId);
+    const removed = changeColumn(p.db, p.projectId, {
+      containerId: p.tableId,
+      columnId,
+      kind: 'remove',
+      expectedLayoutRevision: 2,
+    });
+    expect(removed.ok).toBe(true);
+    vi.spyOn(workspace, 'readWorkspaceDocument').mockResolvedValue({
+      success: true,
+      data: { content },
+    });
+    vi.spyOn(workspace, 'notifyWorkspaceDocumentOpened').mockResolvedValue({ success: true });
+    vi.spyOn(workspace, 'subscribeWorkspaceMutations').mockReturnValue(() => {});
+    await baseFileHandler.open(session);
+    app.mount(node);
+    expect(node.querySelector('[role="status"]')?.textContent).toMatch(/复核摘要.*筛选已失效/u);
+    expect(node.querySelector('.base-table')?.textContent).toContain('还没有列');
+  } finally {
+    app.unmount();
+    await baseFileHandler.close?.(session);
+    handlers.clear();
+    vi.restoreAllMocks();
+    p.close();
+  }
+});
