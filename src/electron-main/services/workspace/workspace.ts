@@ -1,3 +1,4 @@
+import { insertWorkspaceNodeWithRecordTag } from '../../../app-hosts/linnya/adapters/document-lifecycle/documentRecordTagLifecycle';
 import { createWorkspaceWriteTransaction } from '../../../infra/sqlite/workspaceWriteTransaction';
 import { readActiveWorkspaceSubtreeNodeIds } from '../../../features/workspace/node-deletion';
 /**
@@ -316,16 +317,9 @@ export class WorkspaceService {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
-    stmt.run(
-      id,
-      projectId,
-      parentId,
-      params.type,
-      params.name,
-      params.icon || null,
-      now,
-      now
-    );
+    insertWorkspaceNodeWithRecordTag(this.db, id, {type:params.type, name:params.name, projectId, parentId}, () => {
+      stmt.run(id, projectId, parentId, params.type, params.name, params.icon || null, now, now);
+    });
     const node = this.getNode(id)!;
     this.publishNodeCreated(node);
     return node;

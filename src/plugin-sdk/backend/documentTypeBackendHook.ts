@@ -101,6 +101,7 @@ export interface DocumentTypeBackendToolReadParams {
 }
 
 export interface DocumentTypeBackendHook {
+  readonly ownsRecordTag?: true;
   readonly readRecordTagIds?: import('@linnya/plugin-host-contract/backend/documentTypeBackendHook').DocumentTypeBackendHook['readRecordTagIds'];
   readonly preview?: import('@linnya/plugin-host-contract/backend/documentPreview').DocumentPreviewCapability;
   readonly history?: import('@linnya/plugin-host-contract/backend/documentHistory').DocumentHistoryCapability;

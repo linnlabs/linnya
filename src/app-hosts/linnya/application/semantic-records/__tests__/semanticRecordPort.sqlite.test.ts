@@ -6,7 +6,7 @@ import { fork, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { defineSemanticRecordContract } from '@linnya/plugin-host-contract/backend/__tests__/semanticRecordContract';
+import { defineDocumentRecordTagContract, defineSemanticRecordContract } from '@linnya/plugin-host-contract/backend/__tests__/semanticRecordContract';
 import { DatabaseService } from 'src/electron-main/services/database';
 import { WorkspaceService } from 'src/electron-main/services/workspace/workspace';
 import { createProjectLifecycle } from 'src/domains/projects';
@@ -63,6 +63,14 @@ function arrange(path = ':memory:') {
   };
 }
 defineSemanticRecordContract('磁盘插件宿主的记录端口', arrange);
+
+defineDocumentRecordTagContract('工作区 Host', () => {
+  const {db, project, port, workspace, containerId} = arrange();
+  registerDocumentTypeBackendHook({docType:'owned-collection', displayName:'检验簿', ownsRecordTag:true});
+  cleanup.push(() => unregisterDocumentTypeBackendHook('owned-collection'));
+  const create = (name:string) => workspace.createDocument(project, name, null, 'owned-collection');
+  return {port, first:create('春'), second:create('夏'), manual:containerId, fields:tag => createSemanticFieldPort(db, project, tag)};
+});
 
 it('导入中途冲突时保留已提交的小批，并让其他连接在两批之间保存', async () => {
   const { port, containerId } = arrange();

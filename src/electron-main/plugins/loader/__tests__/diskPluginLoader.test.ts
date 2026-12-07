@@ -2,7 +2,6 @@ import {adaptDocumentTypeBackendDatabase} from 'src/app-hosts/linnya/plugin-regi
 import {DatabaseService} from 'src/electron-main/services/database';
 import {WorkspaceService} from 'src/electron-main/services/workspace/workspace';
 import {createProjectLifecycle} from 'src/domains/projects';
-import {createHostSemanticLayer} from 'src/app-hosts/linnya/application/semantic-schema';
 import {registerDocumentTypeBackendHook,unregisterDocumentTypeBackendHook} from 'src/plugin-sdk/backend/documentTypeBackendHook';
 import fs from 'node:fs';
 import Module from 'node:module';
@@ -111,7 +110,7 @@ describe('disk plugin backend loader', () => {
         }
         const {createSemanticRecordPort} = require('@plugin/backend/semanticRecords');
         const {createSemanticFieldPort} = require('@plugin/backend/semanticFields');
-        let containerTag;
+
         class DemoTool extends BaseTool {}
         module.exports.backendPlugin = {
           meta: pluginMetaFromManifest(parsePluginManifest({
@@ -124,11 +123,12 @@ describe('disk plugin backend loader', () => {
             entry: { backend: './dist/backend/index.cjs' },
           }), { builtin: false }),
           toolClasses: [DemoTool],
-          documentTypeHooks: [{docType:'specimens',displayName:'样品册',readRecordTagIds:()=>[containerTag],
+          documentTypeHooks: [{docType:'specimens',displayName:'样品册',ownsRecordTag:true,
             writeEditorDocument({db,documentId,content}) {
-              containerTag = content.tag;
-              const field = createSemanticFieldPort(db,content.project,containerTag).create({name:'重量',valueType:'number'});
               const records = createSemanticRecordPort(db,content.project);
+              const tag = records.readOwnedTagId(documentId);
+              if (!tag) throw Error('新文档缺少标签');
+              const field = createSemanticFieldPort(db,content.project,tag).create({name:'重量',valueType:'number'});
               const row = records.write({kind:'create',expectedRevision:0,containerId:documentId,positionKey:'a0',cells:{[field.id]:{value:12}}});
               if (row.kind !== 'written' || records.read(row.receipt.id).values[field.id] !== 12) throw Error('写入未生效');
               return {versionNumber:row.receipt.revision};
@@ -167,8 +167,7 @@ describe('disk plugin backend loader', () => {
       const db = service.getDb();
       const project = createProjectLifecycle(db).create({name:'实验室'});
       const documentId = new WorkspaceService(db).createNode({projectId:project,type:hook.docType,name:'样品册'}).id;
-      const tag = createHostSemanticLayer(db).defineTag({name:'样品'}).id;
-      expect(hook.writeEditorDocument({db:adaptDocumentTypeBackendDatabase(db),documentId,documentName:'样品册',content:{project,tag}})).toEqual({versionNumber:1});
+      expect(hook.writeEditorDocument({db:adaptDocumentTypeBackendDatabase(db),documentId,documentName:'样品册',content:{project}})).toEqual({versionNumber:1});
     } finally {unregisterDocumentTypeBackendHook(hook.docType,hook);service.close();}
     expect(resolveBackendPluginHostModuleForTest('@plugin/backend/fontResolution')).toBeTruthy();
     expect(resolveBackendPluginHostModuleForTest('@plugin/backend/workspaceDatabasePath')).toBeTruthy();
