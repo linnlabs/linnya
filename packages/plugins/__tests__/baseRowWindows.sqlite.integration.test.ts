@@ -68,8 +68,10 @@ it('reads a sorted filtered window through renderer IPC, relocates stale cursors
       })
     );
     expect(await source.count(query)).toBe(4);
+    const readWholeRow = vi.spyOn(records, 'read');
     expect(await source.locate(query, writes.receipts[3].id)).toBeNull();
     expect(await source.locate(query, writes.receipts[0].id)).toBe(3);
+    expect(readWholeRow).not.toHaveBeenCalled();
     const listen = vi.fn(),
       stop = source.subscribe(tableId, listen),
       other = vi.fn(),

@@ -115,9 +115,7 @@ export function createRecordWindowSource(
       return records.count(queryFor(input).query).total;
     },
     async locate(input, id) {
-      const { query } = queryFor(input),
-        target = records.read(id);
-      if (!target || target.inTrash || target.containerId !== input.containerId) return null;
+      const { query } = queryFor(input);
       // 端口只有行号到游标的定位；反查名次只分页取身份，不展开单元格。
       let start = 0,
         after: SemanticRecordPage['last'] = null;
