@@ -21,26 +21,45 @@ export const csvMigration: PluginMigrationDefinition = {
     );
   },
 };
-function matchColumns(runtime: Runtime, table: string, names: readonly string[]) {
+type CsvFieldMapping = Readonly<Record<string, string>>;
+function matchColumns(
+  runtime: Runtime,
+  table: string,
+  names: readonly string[],
+  fields?: CsvFieldMapping
+) {
   const layout = runtime.layoutFor(table);
-  return {
-    revision: layout.revision,
-    columns: names.map(name => {
-      const found = layout.columns.filter(c => (c.label ?? c.columnId) === name);
-      if (found.length > 1) throw new Error(`表中有多个字段叫 ${name}。`);
-      return found[0] ?? null;
-    }),
-  };
+  const mapping = new Map(Object.entries(fields ?? {}));
+  for (const header of mapping.keys())
+    if (!names.includes(header)) throw new Error(`CSV 中没有列 ${header}。`);
+  const used = new Set<string>();
+  const columns = names.map(name => {
+    const fieldId = mapping.get(name);
+    const found =
+      fieldId === undefined
+        ? layout.columns.filter(c => (c.label ?? c.columnId) === name)
+        : layout.columns.filter(c => c.columnId === fieldId);
+    if (found.length > 1) throw new Error(`表中有多个字段叫 ${name}。`);
+    const column = found[0];
+    if (!column && fieldId !== undefined) throw new Error(`为 ${name} 指定的目标字段已不存在。`);
+    if (column) {
+      if (used.has(column.columnId)) throw new Error(`多个 CSV 列指向同一目标字段：${name}。`);
+      used.add(column.columnId);
+    }
+    return column ?? null;
+  });
+  return { columns, revision: layout.revision };
 }
 export function previewCsv(
   db: PluginSqliteDatabasePort,
   project: string,
   runtime: Runtime,
   table: string,
-  text: string
+  text: string,
+  fields?: CsvFieldMapping
 ): BaseCsvPreview {
   const { names, rows } = parseCsv(text);
-  const { columns, revision } = matchColumns(runtime, table, names);
+  const { columns, revision } = matchColumns(runtime, table, names, fields);
   const decode = csvDecoder(db, project, runtime.access);
   let invalidCells = 0;
   const issues: BaseCsvPreview['issues'][number][] = [];
@@ -77,7 +96,7 @@ export async function importCsv(
   db: PluginSqliteDatabasePort,
   project: string,
   runtime: Runtime,
-  req: BaseCsvImportRequest,
+  req: BaseCsvImportRequest & { readonly fields?: CsvFieldMapping },
   signal?: AbortSignal,
   cli?: { db: PluginSqliteDatabasePort; project: string; conversationId?: string },
   progress?: (committed: number) => void
@@ -85,9 +104,15 @@ export async function importCsv(
   const { containerId: table, key } = req,
     { names, rows } = parseCsv(req.text);
   const create = new Set(req.createColumns);
-  const digest = createHash('sha256')
-    .update(JSON.stringify([req.text, [...create].sort(), req.viewId ?? null]))
-    .digest('hex');
+  const fields = Object.entries(req.fields ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  // 无显式映射时沿用原摘要，升级前未完成的导入仍能用原键继续。
+  const intent = [
+    req.text,
+    [...create].sort(),
+    req.viewId ?? null,
+    ...(fields.length ? [fields] : []),
+  ];
+  const digest = createHash('sha256').update(JSON.stringify(intent)).digest('hex');
   const read = () =>
     db
       .prepare(
@@ -102,7 +127,7 @@ export async function importCsv(
       if (value.digest !== digest) throw new Error('此幂等键已用于不同文件或映射。');
       return value;
     }
-    const { revision, columns } = matchColumns(runtime, table, names);
+    const { revision, columns } = matchColumns(runtime, table, names, req.fields);
     if (revision !== req.expectedRevision) throw new Error('布局已变化，请重新预检。');
     if ([...create].some(name => !names.includes(name) || columns[names.indexOf(name)]))
       throw new Error('只能选择 CSV 中未匹配的列名新建。');

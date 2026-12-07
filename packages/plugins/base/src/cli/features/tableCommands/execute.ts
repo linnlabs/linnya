@@ -107,7 +107,10 @@ export async function executeBaseCommand(
     const text = await readFile(staged.file.path, { encoding: 'utf8', signal: context.signal });
     const runtime = rowsFor(db, projectId);
     if (command.kind === 'csvPreview')
-      return { ok: true as const, result: previewCsv(db, projectId, runtime, table, text) };
+      return {
+        ok: true as const,
+        result: previewCsv(db, projectId, runtime, table, text, command.fields),
+      };
     const result = await importCsv(
       db,
       projectId,

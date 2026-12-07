@@ -259,3 +259,43 @@ it('exports the original upload name across tables and reports only genuinely un
   expect(parseCsv(csv.text).rows).toEqual([['["原始,扫描.png"]']]);
   expect(csv.unresolvedAssetIds).toEqual(['legacy']);
 });
+
+it('imports exported headers into independently named fields and ties the mapping to the retry key', async ({
+  onTestFinished,
+}) => {
+  const p = await csvWorkspace();
+  onTestFinished(p.close);
+  const { db, projectId, tableId, runtime } = p;
+  const title = p.add(tableId, { name: '归档条目', type: 'text' });
+  const flags = p.add(tableId, {
+    name: '归档标签',
+    type: 'multi_select',
+    options: [{ name: '春' }, { name: '夏' }],
+  });
+  const text = csvLine(['选题', '标签']) + csvLine(['季节', '["春","夏"]']);
+  const fields = { 选题: title, 标签: flags };
+  const preview = previewCsv(db, projectId, runtime, tableId, text, fields);
+  expect(preview.columns.map(c => c.fieldId)).toEqual([title, flags]);
+  expect(preview.invalidCells).toBe(0);
+  const req = {
+    containerId: tableId,
+    text,
+    fields,
+    expectedRevision: preview.revision,
+    createColumns: [],
+    key: 'archive',
+  };
+  expect(await importCsv(db, projectId, runtime, req)).toMatchObject({ ok: true, committed: 1 });
+  expect(
+    await importCsv(db, projectId, runtime, { ...req, fields: { 标签: flags, 选题: title } })
+  ).toMatchObject({ ok: true, committed: 1 });
+  expect(parseCsv((await exportCsv(db, runtime, tableId)).text).rows).toEqual([
+    ['季节', '["春","夏"]'],
+  ]);
+  await expect(
+    importCsv(db, projectId, runtime, { ...req, fields: { 选题: title } })
+  ).rejects.toThrow('幂等键');
+  expect(() =>
+    previewCsv(db, projectId, runtime, tableId, text, { 标签: title, 选题: title })
+  ).toThrow('同一目标字段');
+});

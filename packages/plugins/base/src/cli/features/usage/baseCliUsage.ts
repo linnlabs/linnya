@@ -6,11 +6,13 @@ import { BASE_COLUMN_TYPE_IDS } from '../../../shared/definitions/columnTypes';
 import type { BackendPluginCliResult } from '@plugin/backend/pluginCli';
 
 const usage = `linnya-base — 在当前 App 的已授权项目中操作多维表格
+建空表先用宿主 write_file，参数 {"locator":"workspace:/选题库.base","content":""}。已有表直接读取。规格文件写在当前会话目录，命令用 conversation:/文件名 引用。
 TABLE 用表的节点 ID 或 workspace:/ 路径。字段、视图和行都用稳定 ID。数据命令成功时从 JSON 的 result 取结果，失败时看 code 和 message。先用 read structure 查看字段绑定、视图和布局 revision；read rows 和 read row 返回行 version。以下每行以 linnya-base 开头。
 
-csv preview TABLE --file conversation:/rows.csv
-csv import TABLE --file conversation:/rows.csv --revision 预检revision --key 原幂等键 [--create 未匹配列名 ...] [--view VIEW]
+csv preview TABLE --file conversation:/rows.csv [--fields JSON]
+csv import TABLE --file conversation:/rows.csv --revision 预检revision --key 原幂等键 [--create 未匹配列名 ...] [--fields JSON] [--view VIEW]
 csv export TABLE [--view VIEW]
+跨表同名建列受工作区名称约束时，先建类型合适的目标列。预检和导入都传 --fields '{"CSV表头":"目标字段ID"}'，其余列仍按名称匹配。
 预检返回按名称匹配的字段、前 20 行及错误数。每个 --create 新建一个文本字段，其余未知列跳过。导入失败用相同文件、选择和键续写，回执的 committed 是数据行数。导出写入会话中新文件，读取 result.file。附件只导出名称，关系按唯一标题匹配。
 
 task list TABLE [--view VIEW] / task next TABLE [--view VIEW]
@@ -43,13 +45,14 @@ read column-roles TABLE [--tag 标签ID]
 structure column-roles TABLE 布局revision --file conversation:/roles.json [--tag 标签ID]
 roles.json 示例：{"status":"状态字段ID","assignee":"执行者字段ID","due":null}。省略的角色保留，null 解除。删列回执的 removedBindings 列出失效角色。
 read column-preview TABLE FIELD 目标列类型 [--tag 标签ID]
-structure column-add TABLE 布局revision --file conversation:/column.json
+structure column-add TABLE 布局revision --file conversation:/column.json [--allow-similar]
 structure column-rename TABLE FIELD 布局revision 新名 [--tag 标签ID] [--allow-similar]
 structure column-delete TABLE FIELD 布局revision [--tag 标签ID]
 structure column-options TABLE FIELD 布局revision --file conversation:/options.json [--tag 标签ID]
 structure column-confirm TABLE FIELD 布局revision 目标列类型 --file conversation:/preview.json [--tag 标签ID]
 structure column-undo TABLE 布局revision changeId
 column.json 示例：{"viewId":"quotes","type":"status","name":"阶段","options":[{"name":"待办","category":"todo","color":"blue"}]}。select、multi_select 和 status 新建时至少提供一个选项。表有专属标签时直接建列，旧表已有唯一字段标签时自动沿用。归属未定的旧表在规格中写 tagId，可用 read column-tags 查询。关系列规格须写 targetTableId（本项目目标表节点 ID）。省略 viewId 用首视图。创建与改名遇到相似名称时，确认后可用 allowSimilar:true 或 --allow-similar。旧绑定首次管理时用 --tag 指定所属标签。列类型：${BASE_COLUMN_TYPE_IDS.join('/')}。
+read structure 的 columns[].label 是显示名，columnId 用于读写。name_conflict 表示字段同名；allowSimilar 仅允许近似名称。
 options.json 是完整的有序选项数组。保留选项必须带原 id（从 read structure 的 columns[].options 读取）；新项省略 id，移除一项也会清掉共享对象中相应的选择。类别 ${SEMANTIC_OPTION_CATEGORIES.join('/')}；颜色 ${SEMANTIC_OPTION_COLORS.join('/')}。已有选项省略类别或颜色表示保留，null 表示清除。
 整列影响覆盖整个工作区。先 read column-preview，看 result.affected、cleared 和当前项目的 samples；确认后将原 result 对象保存到 preview.json，再用 result.expectedLayoutRevision、相同 FIELD 和目标类型运行 column-confirm。遇到 preview_stale 必须重新预览并确认新影响。改名、删除、选项修改、改型返回 changeId，可在原表传当前布局 revision 撤回；建列返回 columnId，新建无撤回批次。删除使各视图的对应条件失效，read rows 的 invalidReferences 说明被跳过的筛选、排序及分组。
 
@@ -73,14 +76,27 @@ write move TABLE ROW 行version 新位置键
 write batch TABLE --file conversation:/rows.json [--mode auto|atomic|chunked]
 cells.json 示例：{"vendor":"甲","price":12.5}。数字与布尔值使用 JSON 原类型，文本使用双引号，null 清格。单选和状态用选项 ID，多选用 ID 列表。日期用 YYYY-MM-DD，时刻带时区。
 关系列用 {"kind":"relation","targets":[{"kind":"document","id":"目标ID"}]}（亦可引用 record）；图片用 {"kind":"assets","assetIds":["图片ID"],"selectedAssetId":null}；执行者用 {"kind":"actor","actor":{"kind":"external"}} 或带 id 的 user/agent；周期用 {"kind":"schedule","schedule":{"kind":"daily","time":"09:00"},"nextAt":null}，亦支持 weekdays、weekly（weekdays 为升序 1–7）、monthly（day 为 1–28 或 last），不重复时 schedule 为 null。亦支持 once、hourly、cron 时间表；有效性与最短间隔由宿主检验。宿主计算 nextAt，读回的是保存后的时刻。附件须是本项目已登记的资产，agent ID 须已注册。
+普通表可自由改状态。要同时登记状态和领取者，把两个字段放在同一个 op:set 的 cells 中，共用一个行版本；同版本的另一笔写入会返回 revision_conflict。绑定状态角色的任务表需用 task 命令。
 rows.json 是操作数组，例如 [{"op":"add","cells":{"price":12}},{"op":"add","cells":{"price":8}}]。已有行可写 {"op":"set","rowId":"行ID","revision":1,"cells":{"price":10}}、{"op":"delete","rowId":"行ID","revision":1} 或 {"op":"move","rowId":"行ID","revision":1,"positionKey":"0000000005"}。新增默认追加，也可指定 positionKey。位置键为非空字符串，按字节顺序排列，同键按行 ID 排。
 auto 在 1–500 项时整批提交，超过 500 项分批。atomic 超过 500 项会拒绝整批。chunked 每批最多 50 项，批间至少 5 毫秒。一批中任一项失败整批回滚；分批失败保留前面已提交的批次。失败回执的 committed 为已提交项数，failedIndex 和 firstUncommitted 从 0 起算。firstUncommitted 为数字时，修正后从该下标重送。若为 null，先核对结果；宿主未确认这一批的提交状态。版本冲突先重读行。移动只更新行序，回执中的行内容版本可保持原值。单批成功回执按文件顺序返回 ID 和版本，大批量返回计数，可按视图读回。
 `;
-export function baseCliUsage(argv: readonly string[]): BackendPluginCliResult {
-  const help = argv.length === 0 || (argv.length === 1 && argv[0] === '--help');
-  return {
-    exitCode: help ? 0 : 2,
-    stdout: help ? usage : '',
-    stderr: help ? '' : '请在当前 App 的项目会话中运行数据命令；linnya-base --help 可查看用法。\n',
-  };
+export function baseCliHelp(argv: readonly string[]): BackendPluginCliResult | undefined {
+  if (argv.length === 0 || (argv.length === 1 && argv[0] === '--help'))
+    return { exitCode: 0, stdout: usage, stderr: '' };
+  if (
+    (argv.length !== 2 && argv.length !== 3) ||
+    argv[argv.length - 1] !== '--help' ||
+    !['structure', 'read', 'write', 'task', 'csv'].includes(argv[0])
+  )
+    return undefined;
+  const prefix = argv.slice(0, -1).join(' ') + ' ';
+  const [intro, ...sections] = usage.split('\n\n');
+  const matching = sections.filter(section =>
+    section
+      .split('\n')
+      .some(line => line.split(' / ').some(form => (form + ' ').startsWith(prefix)))
+  );
+  if (matching.length)
+    return { exitCode: 0, stdout: [intro, ...matching].join('\n\n') + '\n', stderr: '' };
+  return undefined;
 }
