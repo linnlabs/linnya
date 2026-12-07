@@ -22,6 +22,11 @@ export type {
   BaseGridTaskPort,
   BaseGridTaskRowState,
 } from './definitions/taskTypes';
+export {
+  TASK_NOTES_DEFAULT_VISIBLE_LIMIT,
+  sortAndSliceTaskNotes,
+} from './functions/taskNotes';
+export type { SlicedTaskNotes } from './functions/taskNotes';
 export { formatTaskLastActivity, useGridTasks } from './orchestration/useGridTasks';
 export type {
   GridTaskNotice,

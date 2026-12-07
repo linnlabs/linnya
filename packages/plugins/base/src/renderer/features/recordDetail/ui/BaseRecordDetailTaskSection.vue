@@ -11,6 +11,8 @@ import {
   defaultTaskTranslate,
   formatTaskLastActivity,
   formatTaskMessage,
+  sortAndSliceTaskNotes,
+  type BaseGridTaskNoteEntry,
   type BaseGridTaskRowState,
   type GridTaskNotice,
   type GridTranslateFn,
@@ -20,12 +22,14 @@ import {
 const props = withDefaults(
   defineProps<{
     state: BaseGridTaskRowState;
+    notes?: readonly BaseGridTaskNoteEntry[];
     busy?: boolean;
     notice?: GridTaskNotice | null;
     submitReturn?: (note: string) => Promise<boolean>;
     translate?: GridTranslateFn;
   }>(),
   {
+    notes: () => [],
     busy: false,
     notice: null,
     submitReturn: undefined,
@@ -42,13 +46,20 @@ const emit = defineEmits<{
 const returnFormOpen = ref(false);
 const returnDraft = ref('');
 const returnFormRef = ref<HTMLElement | null>(null);
+const notesExpanded = ref(false);
 
 watch(
   () => props.state.rowId,
   () => {
     returnFormOpen.value = false;
     returnDraft.value = '';
+    notesExpanded.value = false;
   }
+);
+
+const slicedNotes = computed(() => sortAndSliceTaskNotes(props.notes));
+const displayedNotes = computed(() =>
+  notesExpanded.value ? slicedNotes.value.all : slicedNotes.value.recent
 );
 
 watch(
@@ -289,6 +300,66 @@ function handleReturnKeydown(event: KeyboardEvent): void {
             {{ tTask('base.grid.task.returnConfirm') }}
           </BaseButton>
         </div>
+      </div>
+
+      <div
+        v-if="slicedNotes.all.length > 0"
+        class="base-detail-task__notes"
+        data-detail-task-notes="true"
+      >
+        <div class="base-detail-task__notes-head">
+          <span class="base-detail-task__notes-heading">
+            {{ tTask('base.grid.task.notesHeading') }}
+          </span>
+          <span class="base-detail-task__notes-count">{{ slicedNotes.all.length }}</span>
+        </div>
+        <ul class="base-detail-task__notes-list">
+          <li
+            v-for="entry in displayedNotes"
+            :key="entry.id"
+            class="base-detail-task__note-item"
+            data-detail-task-note-item="true"
+            :data-detail-task-note-kind="entry.kind"
+          >
+            <div class="base-detail-task__note-meta">
+              <span
+                class="base-detail-task__note-badge"
+                :class="
+                  entry.kind === 'return'
+                    ? 'base-detail-task__note-badge--return'
+                    : 'base-detail-task__note-badge--submit'
+                "
+              >
+                {{
+                  entry.kind === 'return'
+                    ? tTask('base.grid.task.noteKindReturn')
+                    : tTask('base.grid.task.noteKindSubmit')
+                }}
+              </span>
+              <span v-if="entry.authorLabel" class="base-detail-task__note-author">
+                {{ entry.authorLabel }}
+              </span>
+              <span v-if="entry.createdAt !== null" class="base-detail-task__note-time">
+                {{ formatTaskLastActivity(entry.createdAt, translate) }}
+              </span>
+            </div>
+            <p class="base-detail-task__note-body">{{ entry.note }}</p>
+          </li>
+        </ul>
+        <BaseButton
+          v-if="slicedNotes.hiddenCount > 0"
+          size="sm"
+          variant="ghost"
+          class="base-detail-task__notes-toggle"
+          data-detail-task-notes-toggle="true"
+          @click="notesExpanded = !notesExpanded"
+        >
+          {{
+            notesExpanded
+              ? tTask('base.grid.task.notesCollapse')
+              : tTask('base.grid.task.notesExpandMore', { count: slicedNotes.hiddenCount })
+          }}
+        </BaseButton>
       </div>
     </div>
   </section>

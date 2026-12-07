@@ -10,7 +10,7 @@ import {
   useHoverTooltipService,
 } from '@linnya/renderer-ui';
 import { ChevronIcon, CloseIcon, LinkIcon } from '@linnya/renderer-ui/icons';
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, watch } from 'vue';
 import {
   BaseGridCellEditor,
   BaseTaskActionDialogs,
@@ -21,6 +21,7 @@ import {
   type BaseGridColumn,
   type BaseGridTableSource,
   type BaseGridTaskActionRequest,
+  type BaseGridTaskNoteEntry,
   type GridCellEditorRegistry,
   type GridEditCommitReason,
   type GridTranslateFn,
@@ -90,6 +91,46 @@ const tasks = useGridTasks({
 
 const taskRowState = computed(() => tasks.getRowState(detail.record.value ?? undefined));
 
+// 端口既可在 getRowState 内联交付 notes，也可通过 readNotes 按行按需异步加载历史意见与交付说明。
+const asyncTaskNotes = shallowRef<readonly BaseGridTaskNoteEntry[] | null>(null);
+let taskNotesLoadGen = 0;
+
+async function refreshTaskNotes(): Promise<void> {
+  const port = props.table.tasks;
+  const rec = detail.record.value;
+  if (!port?.readNotes || !rec) {
+    asyncTaskNotes.value = null;
+    return;
+  }
+  const gen = ++taskNotesLoadGen;
+  try {
+    const entries = await port.readNotes(props.table.containerId, rec.rowId);
+    if (gen !== taskNotesLoadGen) return;
+    asyncTaskNotes.value = entries;
+  } catch {
+    if (gen === taskNotesLoadGen) {
+      asyncTaskNotes.value = null;
+    }
+  }
+}
+
+watch(
+  () => [
+    props.table.tasks,
+    props.table.containerId,
+    detail.record.value?.rowId,
+    detail.record.value?.version,
+  ],
+  () => {
+    void refreshTaskNotes();
+  },
+  { immediate: true }
+);
+
+const taskNotes = computed<readonly BaseGridTaskNoteEntry[]>(
+  () => asyncTaskNotes.value ?? taskRowState.value?.notes ?? []
+);
+
 function handleDetailApprove(): void {
   const rec = detail.record.value;
   if (!rec) return;
@@ -105,7 +146,11 @@ function handleDetailRequestReclaim(): void {
 async function handleDetailSubmitReturn(note: string): Promise<boolean> {
   const rec = detail.record.value;
   if (!rec) return false;
-  return tasks.executeTaskAction(rec, 'return', note);
+  const ok = await tasks.executeTaskAction(rec, 'return', note);
+  if (ok) {
+    void refreshTaskNotes();
+  }
+  return ok;
 }
 
 const titleRegistration = computed(() =>
@@ -388,6 +433,7 @@ useEscapeLayer({
         <BaseRecordDetailTaskSection
           v-if="taskRowState"
           :state="taskRowState"
+          :notes="taskNotes"
           :busy="tasks.busyRowId.value === detail.record.value.rowId"
           :notice="
             tasks.taskNotice.value?.rowId === detail.record.value.rowId
