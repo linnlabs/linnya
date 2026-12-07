@@ -8,7 +8,8 @@ import { BaseRecordDetailPanel } from '../recordDetail';
 import { useViewFind } from './useViewFind';
 import { preserveWindowScroll } from './windowScroll';
 import { useLocalization } from '@app/localization';
-import { BaseButton } from '@linnya/renderer-ui';
+import { AddIcon } from '@linnya/renderer-ui/icons';
+import { IconButton, BaseButton } from '@linnya/renderer-ui';
 import {
   BaseGrid,
   BaseGridViewToolbar,
@@ -41,6 +42,7 @@ const emit = defineEmits<{
   undo: [];
   openModelSettings: [];
 }>();
+const structure = useTemplateRef<InstanceType<typeof TableStructureActions>>('structure');
 const grid = useTemplateRef<InstanceType<typeof BaseGrid>>('grid');
 const detailRow = shallowRef<string | null>(props.initialRowId ?? null);
 watch(
@@ -122,6 +124,7 @@ const { find, closeFind } = useViewFind(
 </script>
 <template>
   <TableStructureActions
+    ref="structure"
     v-if="table?.source.columnOperations"
     :table="table"
     :translate="translate"
@@ -185,6 +188,8 @@ const { find, closeFind } = useViewFind(
       <BaseGrid
         v-else
         ref="grid"
+        @add-column="structure?.start()"
+        @add-row="structure?.addRow()"
         @open-model-settings="emit('openModelSettings')"
         @open-row-detail="detailRow = $event"
         :table="tableWindow"
@@ -211,6 +216,14 @@ const { find, closeFind } = useViewFind(
     </div>
   </template>
   <section v-else class="base-table">
-    <p>{{ emptyText }}</p>
+    <div>
+      <p>{{ emptyText }}</p>
+      <IconButton
+        v-if="table?.source.columnOperations"
+        :label="translate('base.grid.column.addAria')"
+        @click="structure?.start()"
+        ><AddIcon
+      /></IconButton>
+    </div>
   </section>
 </template>

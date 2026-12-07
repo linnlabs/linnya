@@ -118,6 +118,7 @@ function handleRowRequest(
       return moveBoardCard(db, runtime, msg.request);
     case 'moveRows':
     case 'deleteRows':
+    case 'appendRow':
     case 'addRow':
     case 'moveRow':
     case 'restoreRow':

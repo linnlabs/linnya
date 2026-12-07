@@ -88,6 +88,7 @@ export const viewChangeSchema = z.discriminatedUnion('kind', [
     patch: viewPatch.refine(v => Object.keys(v).length > 0),
   }),
   z.strictObject({ kind: z.literal('remove'), id }),
+  z.strictObject({ kind: z.literal('duplicate'), id, newId: id, name }),
 ]);
 export type ViewChange = z.infer<typeof viewChangeSchema>;
 const layoutObject = z.strictObject({

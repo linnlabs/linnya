@@ -11,7 +11,9 @@ export { BaseBoardView } from './features/board';
 export { BaseGalleryView } from './features/gallery';
 import boardStyles from './features/board/styles/baseBoard.css?url';
 import galleryStyles from './features/gallery/styles/baseGallery.css?url';
-export { boardStyles, galleryStyles };
+export { BaseViewTabs } from './features/viewTabs';
+import viewTabsStyles from './features/viewTabs/styles/baseViewTabs.css?url';
+export { boardStyles, galleryStyles, viewTabsStyles };
 import baseTableStyles from './features/baseDocument/baseTable.css?url';
 import { baseFileHandler } from './features/baseDocument/fileHandler';
 import { baseMessages, baseText } from './features/localization/messages';
@@ -29,6 +31,7 @@ export const rendererPlugin: RendererPluginContribution = {
     detailStyles,
     boardStyles,
     galleryStyles,
+    viewTabsStyles,
   ],
   activate() {
     registerMessageCatalogs(baseMessages);

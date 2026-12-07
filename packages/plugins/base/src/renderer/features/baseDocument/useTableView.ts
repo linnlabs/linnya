@@ -55,9 +55,7 @@ export function useTableView() {
   const display = createStructuredDisplay(() => optionNames.value);
   const selected = shallowRef<string>();
   const windowRevision = shallowRef(0);
-  const tabs = computed(
-    () => document.value?.layout.views.map(v => ({ id: v.id, label: v.name })) ?? []
-  );
+  const tabs = computed(() => document.value?.layout.views ?? []);
   const projection = computed(() => {
     const doc = document.value;
     if (!doc) return null;

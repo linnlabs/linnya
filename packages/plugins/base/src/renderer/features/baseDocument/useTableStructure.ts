@@ -3,7 +3,7 @@ import { errorToString } from '@linnya/foundation';
 import type { BaseGridTableSource } from '../grid';
 import type { BaseCommandReceipt } from '../../../shared/definitions/view';
 import type { BaseColumnTypeId } from '../../../shared/definitions/columnTypes';
-import { readRelationTables } from '../rowWindowTransport';
+import { appendTableRow, readRelationTables } from '../rowWindowTransport';
 
 export function useTableStructure(current: () => BaseGridTableSource) {
   const open = ref(false),
@@ -56,8 +56,7 @@ export function useTableStructure(current: () => BaseGridTableSource) {
     }
   }
   function addRow() {
-    const { source, containerId } = current();
-    return submit(async () => source.operations?.addRow({ containerId, afterRowId: null }));
+    return submit(() => appendTableRow(current().containerId));
   }
   function addColumn(allowSimilar = false) {
     const { source, containerId } = current();

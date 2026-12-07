@@ -11,12 +11,19 @@ import {
   RECORD_DETAIL_MESSAGES_EN,
   RECORD_DETAIL_MESSAGES_ZH,
 } from '../recordDetail/definitions/recordDetailMessages';
+import {
+  VIEW_TABS_MESSAGES_EN,
+  VIEW_TABS_MESSAGES_ZH,
+} from '../viewTabs/definitions/viewTabsMessages';
 import manifest from '../../../../plugin.json';
 
 // 侧栏把默认名称原样交给 Workspace，名称须带扩展名才能按文件路径访问。
 const [fileType] = manifest.ownedFileTypes;
 
 const zh = {
+  ...VIEW_TABS_MESSAGES_ZH,
+  'base.document.more': '表格操作',
+  'base.document.copyName': '{name} 副本',
   ...BOARD_MESSAGES_ZH,
   'base.creator.user': '我',
   'base.creator.external': '外部执行者',
@@ -99,6 +106,9 @@ const zh = {
   'base.grid.readonlyType': '当前列类型暂不支持就地编辑',
 };
 const en: Record<keyof typeof zh, string> = {
+  ...VIEW_TABS_MESSAGES_EN,
+  'base.document.more': 'Table actions',
+  'base.document.copyName': 'Copy of {name}',
   ...BOARD_MESSAGES_EN,
   'base.creator.user': 'Me',
   'base.creator.external': 'External executor',

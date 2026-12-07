@@ -216,6 +216,9 @@ export async function saveViewSettings(request: {
   );
 }
 
+export async function appendTableRow(containerId: string) {
+  return rowEditSchema.parse(await invoke({ op: 'appendRow', request: { containerId } }));
+}
 export async function editTableView(
   containerId: string,
   expectedLayoutRevision: number,

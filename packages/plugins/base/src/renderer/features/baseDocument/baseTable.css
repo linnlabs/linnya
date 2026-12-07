@@ -40,3 +40,25 @@
   flex: 1;
   min-width: 0;
 }
+
+.base-document__tabs {
+  display: flex;
+  align-items: center;
+}
+.base-document__tabs > nav {
+  min-width: 0;
+  flex: 1;
+}
+.base-document__more {
+  position: relative;
+}
+.base-document__csv-menu {
+  position: absolute;
+  inset-inline-end: 0;
+  z-index: 1;
+  width: max-content;
+}
+.base-document__csv-menu .base-document__actions {
+  flex-direction: column;
+  align-items: stretch;
+}

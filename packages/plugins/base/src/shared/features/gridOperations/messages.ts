@@ -47,6 +47,7 @@ export const gridMessageSchema = z.discriminatedUnion('op', [
       cells: z.record(id, JsonValueSchema).optional(),
     }),
   }),
+  z.strictObject({ op: z.literal('appendRow'), request: container }),
   z.strictObject({ op: z.literal('deleteRows'), request: batch }),
   z.strictObject({
     op: z.literal('moveRows'),

@@ -65,7 +65,7 @@ export function checkSorts(
   }
 }
 export function validateViewChange(columns: readonly BaseColumn[], change: ViewChange): ViewChange {
-  if (change.kind === 'remove') return change;
+  if (change.kind === 'remove' || change.kind === 'duplicate') return change;
   const spec = change.kind === 'add' ? change.view : change.patch;
   const fields = new Map(columns.map(c => [c.columnId, c]));
   if (spec.order) checkSorts(fields, spec.order.sorts);

@@ -91,7 +91,15 @@ it('persists independent view layouts and reads a bounded, filtered reference wi
         content: '覆盖',
       })
     ).toThrow('只读');
-    edit(3, { kind: 'remove', id: 'review' });
+    edit(3, { kind: 'duplicate', id: 'review', newId: 'copy', name: '复核副本' });
+    const [original, copy] = readLayout(db, tableId).views;
+    expect(copy).toEqual({ ...original, id: 'copy', name: '复核副本' });
+    edit(4, { kind: 'remove', id: 'review' });
+    expect(readSmallTable(db, tableId, p.open, 'copy')).toMatchObject({
+      total: small.total,
+      rows: small.rows,
+    });
+    edit(5, { kind: 'remove', id: 'copy' });
     expect(readLayout(db, tableId).views).toEqual([]);
     expect(records.count({ containerId: tableId }).total).toBe(12);
   } finally {
