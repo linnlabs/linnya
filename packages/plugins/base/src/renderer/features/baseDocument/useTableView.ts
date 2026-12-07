@@ -1,4 +1,3 @@
-import { relationGroups } from './relationGroups';
 import { atQueryTime } from '../../../shared/features/rowWindow/filter';
 import { DEFAULT_BLOCK_SIZE, DEFAULT_MAX_CACHED_BLOCKS } from '../grid';
 import { createTaskPort } from '../rowWindowTransport/tasks';
@@ -95,12 +94,7 @@ export function useTableView() {
     const relationGroup = layout.columns.find(
       col => col.type === 'relation' && col.columnId === view?.group?.columnId
     )?.columnId;
-    const groupKeys = relationGroups(relationGroup, translate);
-    const viewQuery = (input: BaseRowQuery) => ({
-      ...input,
-      ...query,
-      group: groupKeys.restore(input.group),
-    });
+    const viewQuery = (input: BaseRowQuery) => ({ ...input, ...query });
     const { groups, find } = transport;
     // 一次投影持有固定查询和错误状态。换视图后旧窗口的迟到响应不能覆盖新视图。
     const error = shallowRef('');
@@ -154,12 +148,7 @@ export function useTableView() {
         };
       },
       layoutTarget: { viewId: view?.id ?? null, expectedLayoutRevision: layout.revision },
-      async groups(input, columnId) {
-        const reply = await groups(viewQuery(input), columnId);
-        return columnId === relationGroup
-          ? { ...reply, groups: reply.groups.map(groupKeys.present) }
-          : reply;
-      },
+      groups: (input, columnId) => groups(viewQuery(input), columnId),
       find: find && ((input, search) => find(viewQuery(input), search)),
       async count(input) {
         try {
@@ -196,7 +185,6 @@ export function useTableView() {
       },
     };
     return {
-      groupKeys,
       relationGroup,
       refresh(change: BaseTableChange) {
         const samePositions = updates.invalidate(change);
@@ -262,15 +250,9 @@ export function useTableView() {
     // 详情分别使用视图查询与全表查询，后者用于解析被当前筛选排除的引用。
     detailSource: {
       ...transport,
-      locate: (query: BaseRowQuery, id: string) =>
-        transport.locate({ ...query, group: projection.value?.groupKeys.restore(query.group) }, id),
       readWindow: (request: Parameters<typeof transport.readWindow>[0]) =>
         display.read(
-          () =>
-            transport.readWindow({
-              ...request,
-              group: projection.value?.groupKeys.restore(request.group),
-            }),
+          () => transport.readWindow(request),
           e => {
             actionError.value = errorToString(e);
           }

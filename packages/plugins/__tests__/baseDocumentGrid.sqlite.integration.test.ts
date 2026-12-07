@@ -639,6 +639,67 @@ it('offers only rows of the relation target and reopens a grouped view with its 
         { columnIds: [own.columnId], text: saved.findText ?? '', fromIndex: 0, limit: 20 }
       )
     ).toMatchObject({ indices: [0] });
+
+    // 同一视图中，空关系和已回收目标要有各自的组身份；详情也必须能读取已回收目标那组的来源行。
+    const linked = await source.operations.addRow({
+      containerId: p.tableId,
+      afterRowId: null,
+      cells: {
+        [own.columnId]: '待重连样本',
+        [rel.result.columnId]: { kind: 'relation', targets: [{ kind: 'record', id: other.rowId }] },
+      },
+    });
+    if (!linked.ok) throw new Error(linked.message);
+    expect(
+      await source.operations.deleteRow({
+        containerId: p.otherId,
+        rowId: other.rowId,
+        expectedVersion: 1,
+      })
+    ).toMatchObject({ ok: true });
+    const layout = await readCurrentLayout(p.tableId);
+    expect(
+      await saveViewSettings({
+        ...request,
+        viewId: saved.id,
+        expectedLayoutRevision: layout.revision,
+        patch: { group: { columnId: rel.result.columnId } },
+      })
+    ).toMatchObject({ ok: true });
+    vi.spyOn(workspace, 'readWorkspaceDocument').mockResolvedValue({
+      success: true,
+      data: { content: readBaseContent(p.db, p.tableId) },
+    });
+    vi.spyOn(workspace, 'notifyWorkspaceDocumentOpened').mockResolvedValue({ success: true });
+    vi.spyOn(workspace, 'subscribeWorkspaceMutations').mockReturnValue(() => {});
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(420);
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800);
+    const session = { type: 'base', documentId: p.tableId };
+    const app = createApp(BaseDocumentPage).use(createPinia());
+    const node = document.createElement('main');
+    document.body.append(node);
+    await baseFileHandler.open(session);
+    try {
+      app.mount(node);
+      await vi.waitFor(() => expect(node.querySelectorAll('[data-group-header]')).toHaveLength(2));
+      expect(node.querySelector('[data-group-unavailable]')).not.toBeNull();
+      const linkedCell = () =>
+        node.querySelector<HTMLElement>(
+          `[role=gridcell][data-row-id="${linked.result.rowId}"][data-column-id="${own.columnId}"]`
+        );
+      await vi.waitFor(() => expect(linkedCell()?.textContent).toContain('待重连样本'));
+      linkedCell()?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      await nextTick();
+      node.querySelector<HTMLButtonElement>('[data-row-action="expand-detail"]')?.click();
+      await vi.waitFor(() =>
+        expect(node.querySelector('[data-detail-position]')?.textContent).toMatch(/[12] \/ 2/)
+      );
+    } finally {
+      app.unmount();
+      node.remove();
+      await baseFileHandler.close?.(session);
+      vi.restoreAllMocks();
+    }
   } finally {
     handlers.clear();
     p.close();
