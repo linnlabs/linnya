@@ -308,6 +308,6 @@ Backend 的 `projectTemplates` 声明插件内稳定的模板 ID、名称和说�
 
 插件 Renderer 在组件 setup 中通过 `@app/localization` 的 `useHistoryTime()` 读取历史时间。它与宿主共用当前语言和同一个 30 秒时钟，最后一个使用者卸载后时钟停止。
 
-插件 Renderer 在提交前可经 `@plugin/renderer/modelConfiguration` 调 `readGenerationAvailability()`。Host 同步目录，按确认时使用的文字与图片用途复用 App Server 的运行准入，分别检查当前绑定、能力、路由和本机凭据状态；失败返回原因码与中英文文案键。预检只反映本地配置，不探测供应商网络、额度或远端对凭据的接受情况。确认时仍按当时的配置执行。
+插件 Renderer 在提交前可经 `@plugin/renderer/modelConfiguration` 调 `readGenerationAvailability()`。Host 同步目录，按确认时使用的文字与图片用途复用 App Server 的运行准入，分别检查当前绑定、能力、路由和本机凭据状态；失败返回原因码与中英文文案键。预检只反映本地配置，不探测供应商网络、额度或远端对凭据的接受情况。确认时仍按当时的配置执行。图片可用时读取 `image.shape`：`size` 对应请求中的 `shape.size`（`WxH` 或模型允许的原生尺寸），`aspect_ratio` 对应 `shape.aspectRatio`。若提交项的 `shape.kind` 与确认时模型接受的形式不同，该项在供应商调用前失败，`batch.progress().items` 保留 `reason: image_shape_mismatch`。
 
 `projectReadRuntime.listProjectImages(projectId, query)` 列出取得项目直接归属或任一活动项目文档归属的本地图片，同一资产只出现一次。仅在对话中出现的附件沿用会话归属，接管后才进入项目目录。按资产 ID 升序续读 `nextAfterAssetId`，每页默认 50 项、最多 100 项。`search` 按本项目上传原名做大小写无关的字面子串匹配；无名的生成图在无搜索词时可见。尺寸来自账本，历史缺值为 `null`。列表只读元数据；将条目的 `thumbnail` 交给 `readProjectImageThumbnail` 会重新核对归属和受管内容，按需返回最长边 256 像素的 PNG data URL。归属已释放、内容不可用或不属于受管预览格式时返回 `null`。

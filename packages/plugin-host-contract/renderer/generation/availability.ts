@@ -6,8 +6,7 @@ const messageKeys = {
   capability_missing: 'plugins.generation.capabilityMissing',
   route_missing: 'plugins.generation.routeMissing',
 } as const;
-function purposeReadiness(kind: 'text' | 'image', fact: GenerationReadinessFacts['text']): GenerationReadiness {
-  if (fact === true) return { available: true };
+function unavailable(kind: 'text' | 'image', fact: Exclude<GenerationReadinessFacts['text'], true>): Extract<GenerationReadiness, { available: false }> {
   if (fact !== false) return { available: false, reason: fact, messageKey: messageKeys[fact] };
   return kind === 'text'
     ? { available: false, reason: 'text_generation.model_not_configured', messageKey: 'plugins.generation.textNotConfigured' }
@@ -20,5 +19,8 @@ export function generationAvailability(facts: GenerationReadinessFacts | null): 
     const failure = { available: false, reason: 'generation.catalog_unavailable', messageKey: 'plugins.generation.catalogUnavailable' } as const;
     return { text: failure, image: failure };
   }
-  return { text: purposeReadiness('text', facts.text), image: purposeReadiness('image', facts.image) };
+  return {
+    text: facts.text === true ? { available: true } : unavailable('text', facts.text),
+    image: typeof facts.image === 'object' ? { available: true, shape: facts.image.shape } : unavailable('image', facts.image),
+  };
 }

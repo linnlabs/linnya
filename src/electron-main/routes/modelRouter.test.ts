@@ -31,7 +31,12 @@ defineGenerationAvailabilityContract('App Host HTTP', async () => {
   const reader = createGenerationReadinessReader({
     getModel(id) {
       if (id === 'text') return configured?.text ? text : undefined;
-      return configured?.image ? { ...image, image_generation_route: configured.image === 'route_missing' ? undefined : image.image_generation_route } : undefined;
+      if (!configured?.image) return undefined;
+      return { ...image,
+        image_generation_route: configured.image === 'route_missing' ? undefined : image.image_generation_route,
+        image_generation: typeof configured.image === 'object' && configured.image.shape === 'aspect_ratio'
+          ? { allowed_aspect_ratios: ['16:9'] } : { allowed_sizes: ['1024x1024'] },
+      };
     },
     getInferenceEndpoints: () => [], hasCredential: () => false,
   }, { hasCredential: () => configured?.text !== 'credential_missing' });
