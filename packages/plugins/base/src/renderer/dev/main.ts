@@ -612,12 +612,51 @@ const DevGridApp = defineComponent({
   },
 });
 
-const rootComponent = isProjectManagementView
+const rawPaneWidth = Number(params.get('paneWidth') ?? 0);
+const constrainedPaneWidth =
+  Number.isFinite(rawPaneWidth) && rawPaneWidth >= 320 ? Math.round(rawPaneWidth) : null;
+const innerRootComponent = isProjectManagementView
   ? createDevProjectManagementApp({
       rows: Number(params.get('rows') ?? 10000),
       delayMs: Number(params.get('delayMs') ?? 0),
     })
   : DevGridApp;
+const rootComponent = constrainedPaneWidth
+  ? defineComponent({
+      name: 'DevConstrainedPaneShell',
+      render: () =>
+        h(
+          'div',
+          {
+            style: {
+              display: 'flex',
+              width: '100%',
+              height: '100%',
+              minHeight: '0',
+              backgroundColor: 'var(--color-bg-subtle)',
+            },
+          },
+          [
+            h(
+              'div',
+              {
+                'data-dev-pane-width': String(constrainedPaneWidth),
+                style: {
+                  flex: `0 0 ${constrainedPaneWidth}px`,
+                  width: `${constrainedPaneWidth}px`,
+                  minWidth: '0',
+                  height: '100%',
+                  display: 'flex',
+                  borderRight: '1px solid var(--color-border-light)',
+                  backgroundColor: 'var(--color-bg-default)',
+                },
+              },
+              [h(innerRootComponent)]
+            ),
+          ]
+        ),
+    })
+  : innerRootComponent;
 const app = createApp(rootComponent);
 app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
   message: (_key, fallback, params) => {
