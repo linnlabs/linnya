@@ -42,6 +42,8 @@ export interface BaseView {
     readonly label: string;
     readonly usage: 'filter' | 'sort' | 'group';
   }[];
+  /** 视图只保存查找词，命中序号和当前选择随窗口重新计算。 */
+  readonly findText?: string;
   readonly rowHeight: 36 | 56 | 88;
 }
 
