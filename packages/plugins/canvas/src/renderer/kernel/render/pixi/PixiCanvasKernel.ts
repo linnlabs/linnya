@@ -53,7 +53,6 @@ import {
   readCanvasKernelStats,
 } from './readCanvasKernelStats';
 import * as sectionScene from './canvasSectionScene';
-import { parkCanvasApplication } from './parkedCanvasApplication';
 
 export class PixiCanvasKernel implements CanvasKernel {
   readonly canvas: HTMLCanvasElement;
@@ -121,7 +120,8 @@ export class PixiCanvasKernel implements CanvasKernel {
     private readonly app: Application,
     options: CanvasKernelOptions,
     size: { readonly width: number; readonly height: number; readonly bufferWidth: number },
-    gpu: { readonly software: boolean }
+    gpu: { readonly software: boolean },
+    private readonly returnApplication: (app: Application) => void
   ) {
     const { width, height, bufferWidth } = size;
     this.width = width;
@@ -649,9 +649,9 @@ export class PixiCanvasKernel implements CanvasKernel {
       collections: [this.views, this.retiringViews, this.retiringLabels, this.cards],
     });
     // 下一个 task 再交还：原生 paint 微任务里释放上下文会触发 context-loss 崩溃。
-    // 交还后应用停放待下一张画布复用，已有停放的或上下文已丢失时才销毁（见 parkedCanvasApplication）。
+    // 交还时由停放槽按当前项目资格决定复用或销毁。
     setTimeout(() => {
-      parkCanvasApplication(this.app);
+      this.returnApplication(this.app);
       this.presentation.destroyBackgrounds();
     }, 0);
   }

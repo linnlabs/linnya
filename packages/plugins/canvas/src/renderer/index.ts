@@ -6,6 +6,7 @@ import {
   unregisterSettingsContribution,
 } from '@plugin/renderer/settingsContribution';
 import { canvasPluginMeta, CANVAS_PLUGIN_ID, CANVAS_DOCUMENT_TYPE } from '@plugin/canvas/shared';
+import { setCanvasSurfaceRetention } from './kernel/canvasSurfaceRetention';
 import CanvasIcon from './icon/CanvasIcon.vue';
 import { canvasFileHandler, readCanvasHistorySession } from './features/canvasDocument';
 import {
@@ -39,6 +40,7 @@ async function loadCanvasPage() {
   return load();
 }
 const canvasSurface = {
+  setSurfaceRetention: setCanvasSurfaceRetention,
   surfaceComponent: defineAsyncComponent(async () => (await loadCanvasPage()).default),
   async prepareSurface(signal: AbortSignal) {
     const page = await loadCanvasPage();
@@ -64,6 +66,7 @@ export const rendererPlugin: RendererPluginContribution = {
     referenceProviders: [],
   },
   activate() {
+    setCanvasSurfaceRetention(true);
     registerMessageCatalogs(CANVAS_MESSAGE_CATALOG);
     stopPreferences = persistCanvasPreferences();
     // 画布的偏好只影响画布，放在“文档与插件”里自成一页，不混进全局外观。
@@ -77,6 +80,7 @@ export const rendererPlugin: RendererPluginContribution = {
     });
   },
   deactivate() {
+    setCanvasSurfaceRetention(false);
     clearCanvasReferenceFocus();
     clearCanvasDisplayImageCache();
     stopPreferences?.();

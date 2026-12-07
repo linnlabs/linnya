@@ -1,4 +1,5 @@
 import { WebGLRenderer, type Application } from 'pixi.js';
+import { canvasSurfaceRetentionSignal } from '../../canvasSurfaceRetention';
 
 /**
  * 关掉画布后停放一个 Pixi 应用（连同 WebGL 上下文和已经编译好的着色器），下一次打开直接接上。
@@ -36,8 +37,8 @@ export function takeParkedCanvasApplication(): Application | null {
  * kernel 销毁后交还应用。场景子节点按原来的销毁方式释放（纹理由各缓存 owner 自己释放），
  * 元素上上一张画布留下的属性、样式和类名全部去掉；监听器由各 owner 在关闭时自己移除。
  */
-export function parkCanvasApplication(app: Application, until?: AbortSignal): void {
-  if (parked || isContextLost(app)) {
+export function parkCanvasApplication(app: Application, until = canvasSurfaceRetentionSignal()): void {
+  if (until.aborted || parked || isContextLost(app)) {
     destroyCanvasApplication(app);
     return;
   }
@@ -48,16 +49,14 @@ export function parkCanvasApplication(app: Application, until?: AbortSignal): vo
   for (const name of canvas.getAttributeNames())
     if (name !== 'width' && name !== 'height') canvas.removeAttribute(name);
   parked = app;
-  if (until) {
-    // 只有尚未接管的预热资源跟随项目。取走时移除监听，切换项目不会销毁已打开的画布。
-    const release = () => {
-      parked = null;
-      stopListeningForAbort = undefined;
-      destroyCanvasApplication(app);
-    };
-    until.addEventListener('abort', release, { once: true });
-    stopListeningForAbort = () => until.removeEventListener('abort', release);
-  }
+  // 只监听停放中的应用。接管时取走监听，撤销项目资格不会销毁屏幕上的画布。
+  const release = () => {
+    parked = null;
+    stopListeningForAbort = undefined;
+    destroyCanvasApplication(app);
+  };
+  until.addEventListener('abort', release, { once: true });
+  stopListeningForAbort = () => until.removeEventListener('abort', release);
 }
 
 function isContextLost(app: Application): boolean {

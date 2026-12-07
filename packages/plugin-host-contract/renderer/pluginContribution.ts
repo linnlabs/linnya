@@ -24,6 +24,8 @@ export interface DocumentTypeContribution {
   readonly surfaceComponent: Component;
   /** 已启用且项目树出现此类型时，宿主在空闲帧准备编辑器。不得打开文档；signal 取消时释放未被编辑器接管的资源。 */
   readonly prepareSurface?: (signal: AbortSignal) => Promise<void>;
+  /** 当前项目有此类型或已打开过它时可保留闲置编辑资源。同步通知不加载编辑器，不影响在用资源。 */
+  readonly setSurfaceRetention?: (retain: boolean) => void;
   /** Core 提供历史容器，组件接收 documentId/versionId，只读加载并自行释放预览资源。 */
   readonly historyPreviewComponent?: Component;
   /**
