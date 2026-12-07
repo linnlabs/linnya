@@ -75,12 +75,17 @@ export const gridMessageSchema = z.discriminatedUnion('op', [
 ]);
 export type GridMessage = z.infer<typeof gridMessageSchema>;
 const failure = z.strictObject({ ok: z.literal(false), code: id, message: id });
+// 界面按 version 判断能否撤销；记录端口和 CLI 用 revision 表示同一行版本冲突。
+const rowFailureCode = id.transform(code =>
+  code === 'revision_conflict' ? 'version_conflict' : code
+);
+const rowFailure = failure.extend({ code: rowFailureCode });
 export const rowEditSchema = z.discriminatedUnion('ok', [
-  failure,
+  rowFailure,
   z.strictObject({ ok: z.literal(true), result: z.strictObject({ rowId: id, version }) }),
 ]);
 export const rowBatchSchema = z.discriminatedUnion('ok', [
-  failure,
+  rowFailure,
   z.strictObject({ ok: z.literal(true), result: z.array(z.strictObject({ rowId: id, version })) }),
 ]);
 export const savedColumnsSchema = z.discriminatedUnion('ok', [
@@ -91,7 +96,7 @@ export const savedColumnsSchema = z.discriminatedUnion('ok', [
   }),
 ]);
 export const pasteReceiptSchema = z.discriminatedUnion('ok', [
-  failure.extend({ cells: z.array(address.extend({ code: id })) }),
+  rowFailure.extend({ cells: z.array(address.extend({ code: rowFailureCode })) }),
   z.strictObject({
     ok: z.literal(true),
     result: z.array(address.extend({ version, value: JsonValueSchema })),
@@ -99,7 +104,7 @@ export const pasteReceiptSchema = z.discriminatedUnion('ok', [
 ]);
 
 export const chunkReceiptSchema = z.discriminatedUnion('ok', [
-  failure.extend({ committedRows: version, rowId: id.optional(), columnId: id.optional() }),
+  rowFailure.extend({ committedRows: version, rowId: id.optional(), columnId: id.optional() }),
   z.strictObject({ ok: z.literal(true), result: z.strictObject({ committedRows: version }) }),
 ]);
 

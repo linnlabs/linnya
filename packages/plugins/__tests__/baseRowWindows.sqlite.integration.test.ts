@@ -188,7 +188,7 @@ it('inserts after stable rows, moves and deletes with versions, and pastes a rec
       ok: false,
       cells: [
         { rowId: a, code: 'rolled_back' },
-        { rowId: b, code: 'revision_conflict' },
+        { rowId: b, code: 'version_conflict' },
       ],
     });
     expect(
@@ -212,7 +212,7 @@ it('inserts after stable rows, moves and deletes with versions, and pastes a rec
     });
     expect(await ops.deleteRow({ containerId, rowId: a, expectedVersion: 1 })).toMatchObject({
       ok: false,
-      code: 'revision_conflict',
+      code: 'version_conflict',
     });
     expect(notify).not.toHaveBeenCalled();
     expect(await ops.deleteRow({ containerId, rowId: a, expectedVersion: 2 })).toMatchObject({
@@ -300,12 +300,12 @@ it('keeps atomic paste intact and reports the committed prefix of an opted-in sp
     const row = (i: number) => records.read(cells[i].rowId);
     expect(await ops.writeCells({ containerId, cells })).toMatchObject({
       ok: false,
-      code: 'revision_conflict',
+      code: 'version_conflict',
     });
     expect(row(0)?.values[columnId]).toBe(0);
     expect(await ops.writeCellChunks({ containerId, cells })).toMatchObject({
       ok: false,
-      code: 'revision_conflict',
+      code: 'version_conflict',
       committedRows: 50,
       rowId: cells[51].rowId,
     });
@@ -403,7 +403,7 @@ it('moves a selection across a page boundary and recycles up to 500 rows in one 
         rows: [block[0], { ...block[1], expectedVersion: 99 }],
         afterRowId,
       })
-    ).toMatchObject({ ok: false, code: 'revision_conflict' });
+    ).toMatchObject({ ok: false, code: 'version_conflict' });
     expect(await segment()).toEqual(before);
     expect(await ops.deleteRows({ containerId, rows: [rows[1], foreign] })).toMatchObject({
       ok: false,
@@ -411,7 +411,7 @@ it('moves a selection across a page boundary and recycles up to 500 rows in one 
     });
     expect(
       await ops.deleteRows({ containerId, rows: [rows[1], { ...rows[2], expectedVersion: 99 }] })
-    ).toMatchObject({ ok: false, code: 'revision_conflict' });
+    ).toMatchObject({ ok: false, code: 'version_conflict' });
     expect(await ops.deleteRows({ containerId, rows: rows.slice(0, 501) })).toMatchObject({
       ok: false,
       code: 'invalid_batch_size',
@@ -455,7 +455,7 @@ it('moves a selection across a page boundary and recycles up to 500 rows in one 
       ops.restoreRows({ containerId, rows: selection });
     expect(
       await restore([...recycled.slice(0, -1), { ...recycled[499], expectedVersion: 99 }])
-    ).toMatchObject({ ok: false, code: 'revision_conflict' });
+    ).toMatchObject({ ok: false, code: 'version_conflict' });
     expect(await restore([recycled[0], rows[500]])).toMatchObject({
       ok: false,
       code: 'record_unavailable',

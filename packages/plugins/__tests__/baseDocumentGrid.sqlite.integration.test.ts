@@ -576,6 +576,29 @@ it('refreshes two open pages from committed SQLite changes and preserves a draft
       expect(count(b)).toBe('102');
       expect(cell(b)?.textContent?.trim()).toBe('另一页已确认');
     });
+    cell(b)?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await nextTick();
+    const localEdit = b.querySelector<HTMLInputElement>('input.base-grid__editor-input');
+    if (!localEdit) throw new Error('缺少格子编辑器');
+    localEdit.value = '准备交稿';
+    localEdit.dispatchEvent(new Event('input', { bubbles: true }));
+    localEdit.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await vi.waitFor(() => expect(records.read(id)?.values[field]).toBe('准备交稿'));
+    const undo = b.querySelector<HTMLButtonElement>('[data-toolbar-trigger=undo]');
+    await vi.waitFor(() => expect(undo?.disabled).toBe(false));
+    const edited = records.read(id);
+    if (!edited) throw new Error('缺少编辑后的记录');
+    expect(
+      records.write({
+        kind: 'set',
+        id,
+        expectedRevision: edited.revision,
+        cells: { [field]: { value: '已由他处交稿' } },
+      }).kind
+    ).toBe('written');
+    undo?.click();
+    await vi.waitFor(() => expect(b.textContent).toContain('有 1 格已被改动，未撤销'));
+    expect(records.read(id)?.values[field]).toBe('已由他处交稿');
     close(b);
     await new Promise<void>(resolve => queueMicrotask(resolve));
     pushes.mockClear();
