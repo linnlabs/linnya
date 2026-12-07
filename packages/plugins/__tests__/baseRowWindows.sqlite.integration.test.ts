@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import type { BackendPluginIpcHandler } from '@plugin/backend/pluginIpcRuntime';
 import type { BaseRowQuery } from '../base/src/shared/definitions/rowWindow';
-import { baseProject } from './fixtures/baseProject';
+import { baseProject, baseWorkspace } from './fixtures/baseProject';
 import { createBaseRendererRowSource } from '../base/src/renderer/features/rowWindowTransport';
 import * as push from '@plugin/backend/pluginRendererPush';
 
@@ -346,6 +346,104 @@ it('keeps atomic paste intact and reports the committed prefix of an opted-in sp
     expect(page.rows.find(r => r.rowId === target.rowId)?.sources).toEqual({
       [columnId]: generated,
     });
+  } finally {
+    handlers.clear();
+    vi.restoreAllMocks();
+    p.close();
+  }
+});
+
+it('moves a selection across a page boundary and recycles up to 500 rows in one SQLite transaction', async () => {
+  const p = await baseWorkspace();
+  try {
+    const { createSemanticRecordPort } = await import('@plugin/backend/semanticRecords');
+    const records = createSemanticRecordPort(p.db, p.projectId),
+      containerId = p.tableId;
+    const seed = (table: string, offset: number, length: number) => {
+      const batch = records.writeBatch(
+        Array.from({ length }, (_, i) => ({
+          kind: 'create',
+          containerId: table,
+          expectedRevision: 0,
+          positionKey: String(offset + i).padStart(5, '0'),
+          cells: {},
+        }))
+      );
+      if (batch.kind !== 'written') throw new Error(batch.failure.kind);
+      return batch.receipts.map(r => ({ rowId: r.id, expectedVersion: r.revision }));
+    };
+    const rows = [...seed(containerId, 0, 500), ...seed(containerId, 500, 2)];
+    const [foreign] = seed(p.otherId, 0, 1);
+    p.plugin.ipc?.register({ getServices: () => p.context }, (_id, channel, handler) =>
+      handlers.set(channel, handler)
+    );
+    const pushed = vi.spyOn(push, 'broadcastRendererPluginMessage').mockImplementation(() => {});
+    const { operations: ops, ...source } = createBaseRendererRowSource();
+    const query = { containerId, sorts: [] };
+    const segment = async () =>
+      (
+        await source.readWindow({
+          ...query,
+          columnIds: [],
+          window: { kind: 'range', start: 298, limit: 6 },
+        })
+      ).rows.map(r => r.rowId);
+    const before = await segment();
+    const block = [rows[499], rows[0], rows[298]];
+    const afterRowId = rows[300].rowId;
+    expect(
+      await ops.moveRows({ containerId, rows: block, afterRowId: block[1].rowId })
+    ).toMatchObject({ ok: false, code: 'invalid_position' });
+    expect(
+      await ops.moveRows({
+        containerId,
+        rows: [block[0], { ...block[1], expectedVersion: 99 }],
+        afterRowId,
+      })
+    ).toMatchObject({ ok: false, code: 'revision_conflict' });
+    expect(await segment()).toEqual(before);
+    expect(await ops.deleteRows({ containerId, rows: [rows[1], foreign] })).toMatchObject({
+      ok: false,
+      code: 'record_unavailable',
+    });
+    expect(
+      await ops.deleteRows({ containerId, rows: [rows[1], { ...rows[2], expectedVersion: 99 }] })
+    ).toMatchObject({ ok: false, code: 'revision_conflict' });
+    expect(await ops.deleteRows({ containerId, rows: rows.slice(0, 501) })).toMatchObject({
+      ok: false,
+      code: 'invalid_batch_size',
+    });
+    expect(await ops.moveRows({ containerId, rows: [rows[1], rows[1]], afterRowId })).toMatchObject(
+      { ok: false, code: 'invalid_input' }
+    );
+    expect(await source.count(query)).toBe(502);
+    expect(pushed).not.toHaveBeenCalled();
+    const moved = await ops.moveRows({ containerId, rows: block, afterRowId });
+    if (!moved.ok) throw new Error(moved.message);
+    expect(moved.result.map(r => r.rowId)).toEqual(block.map(r => r.rowId));
+    expect(await segment()).toEqual([
+      afterRowId,
+      ...block.map(r => r.rowId),
+      rows[301].rowId,
+      rows[302].rowId,
+    ]);
+    expect(pushed).toHaveBeenCalledTimes(1);
+    const deleted = await ops.deleteRows({ containerId, rows: rows.slice(0, 500) });
+    if (!deleted.ok) throw new Error(deleted.message);
+    expect(deleted.result).toHaveLength(500);
+    expect(await source.count(query)).toBe(2);
+    expect(records.read(block[0].rowId)?.inTrash).toBe(true);
+    expect(
+      await ops.deleteRows({
+        containerId,
+        rows: [
+          rows[500],
+          { rowId: deleted.result[0].rowId, expectedVersion: deleted.result[0].version },
+        ],
+      })
+    ).toMatchObject({ ok: false, code: 'record_unavailable' });
+    expect(await source.count(query)).toBe(2);
+    expect(pushed).toHaveBeenCalledTimes(2);
   } finally {
     handlers.clear();
     vi.restoreAllMocks();

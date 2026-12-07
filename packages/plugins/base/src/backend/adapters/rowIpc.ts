@@ -3,7 +3,7 @@ import { executeColumnMessage } from '../features/columnManagement/executeMessag
 import { z } from 'zod';
 import { readBackendPluginRendererContext } from '@plugin/backend/pluginIpcRuntime';
 import { gridMessageSchema } from '../../shared/features/gridOperations/messages';
-import { editGridRow } from '../features/gridOperations/rowEdits';
+import { editGridRows } from '../features/gridOperations/rowEdits';
 import { pasteCells, pasteCellChunks } from '../features/gridOperations/paste';
 import { saveViewColumns } from '../features/gridOperations/saveViewColumns';
 import type { BackendPluginIpcContribution } from '@plugin/backend/pluginContribution';
@@ -54,11 +54,13 @@ function handleRowRequest(
   switch (msg.op) {
     case 'backlinks':
       return source.readBacklinks(msg.request.containerId, msg.request.rowId);
+    case 'moveRows':
+    case 'deleteRows':
     case 'addRow':
     case 'moveRow':
     case 'restoreRow':
     case 'deleteRow':
-      return editGridRow(runtime, msg);
+      return editGridRows(db, runtime, msg);
     case 'writeCellChunks':
       return pasteCellChunks(runtime, msg.request.containerId, msg.request.cells, context?.signal);
     case 'writeCells':

@@ -10,6 +10,7 @@ import { invokeRendererPluginIpc } from '@plugin/renderer/pluginIpcClient';
 import { onRendererPluginPush } from '@plugin/renderer/pluginPushClient';
 import {
   rowEditSchema,
+  rowBatchSchema,
   pasteReceiptSchema,
   chunkReceiptSchema,
   savedColumnsSchema,
@@ -47,7 +48,7 @@ export async function readCurrentLayout(containerId: string) {
 }
 export function createBaseRendererRowSource(): BaseRowWindowSource &
   Required<Pick<BaseRowWindowSource, 'groups' | 'find'>> & {
-    operations: BaseGridOperations;
+    operations: BaseGridOperations & Required<Pick<BaseGridOperations, 'moveRows' | 'deleteRows'>>;
     columnOperations: BaseColumnOperations;
   } {
   return {
@@ -80,6 +81,12 @@ export function createBaseRendererRowSource(): BaseRowWindowSource &
       },
       async moveRow(request) {
         return rowEditSchema.parse(await invoke({ op: 'moveRow', request }));
+      },
+      async moveRows(request) {
+        return rowBatchSchema.parse(await invoke({ op: 'moveRows', request }));
+      },
+      async deleteRows(request) {
+        return rowBatchSchema.parse(await invoke({ op: 'deleteRows', request }));
       },
       async restoreRow(request) {
         return rowEditSchema.parse(await invoke({ op: 'restoreRow', request }));
