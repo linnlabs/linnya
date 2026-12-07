@@ -9,6 +9,14 @@ import {
   estimateGenerationScopeRows,
   resolveGenerationCellState,
 } from './gridGeneration';
+import { defaultGenerationTranslate } from '../definitions/generationMessages';
+import {
+  appendColumnSegment,
+  formatGenerationFailureReason,
+  parseGenerationTemplateToSegments,
+  removeColumnSegments,
+  serializePromptSegmentsToSettings,
+} from './gridGenerationPrompt';
 
 const AI_COL: BaseGridColumn = {
   id: 'c_ai',
@@ -139,5 +147,54 @@ describe('gridGeneration pure functions', () => {
         staleInfo: { inputsChanged: true, settingsChanged: false },
       })
     ).toEqual({ kind: 'stale', inputsChanged: true, settingsChanged: false });
+  });
+
+  it('将已知/未知失败代码和后端 message 转换为人类可读文案与悬停错误码', () => {
+    expect(formatGenerationFailureReason('provider_rejected', defaultGenerationTranslate)).toEqual({
+      text: '模型服务拒绝了本次请求',
+      tooltip: '模型服务拒绝了本次请求 · 错误代码：provider_rejected',
+      rawCode: 'provider_rejected',
+    });
+
+    expect(
+      formatGenerationFailureReason(
+        { code: 'provider_rejected', message: '账户额度不足，请检查余额' },
+        defaultGenerationTranslate
+      )
+    ).toEqual({
+      text: '账户额度不足，请检查余额',
+      tooltip: '账户额度不足，请检查余额 · 错误代码：provider_rejected',
+      rawCode: 'provider_rejected',
+    });
+
+    expect(formatGenerationFailureReason('upstream_rate_cap_99', defaultGenerationTranslate)).toEqual({
+      text: '生成失败',
+      tooltip: '错误代码：upstream_rate_cap_99',
+      rawCode: 'upstream_rate_cap_99',
+    });
+  });
+
+  it('将带列名的提示词引用块与底层 {{1}} 稳定模板双向无损互转，并支持同步移除', () => {
+    const parsed = parseGenerationTemplateToSegments('请结合 {{1}} 和 {{2}} 写摘要', ['c0', 'c2']);
+    expect(parsed).toEqual([
+      { kind: 'text', text: '请结合 ' },
+      { kind: 'column', columnId: 'c0' },
+      { kind: 'text', text: ' 和 ' },
+      { kind: 'column', columnId: 'c2' },
+      { kind: 'text', text: ' 写摘要' },
+    ]);
+
+    const added = appendColumnSegment(parsed, 'c3');
+    expect(serializePromptSegmentsToSettings(added, ['c0', 'c2', 'c3'])).toEqual({
+      inputColumnIds: ['c0', 'c2', 'c3'],
+      template: '请结合 {{1}} 和 {{2}} 写摘要 {{3}}',
+    });
+
+    // 取消勾选 c2 后，c2 的引用块被移除，剩余列稳定重排为 {{1}} 与 {{2}}。
+    const removed = removeColumnSegments(added, 'c2');
+    expect(serializePromptSegmentsToSettings(removed, ['c0', 'c3'])).toEqual({
+      inputColumnIds: ['c0', 'c3'],
+      template: '请结合 {{1}} 和  写摘要 {{2}}',
+    });
   });
 });

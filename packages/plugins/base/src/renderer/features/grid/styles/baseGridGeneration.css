@@ -55,7 +55,87 @@
 .base-grid-gen__token-chips {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-1);
+}
+
+.base-grid-gen__token-hint {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.base-grid-gen__prompt-editor {
+  min-height: 76px;
+  max-height: 180px;
+  overflow-y: auto;
+  padding: var(--space-2) var(--space-2-5);
+  border: var(--border-width-hairline) solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-default);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-default);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  white-space: pre-wrap;
+  word-break: break-word;
+  outline: none;
+  user-select: text;
+}
+
+.base-grid-gen__prompt-editor:focus {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--color-focus-ring);
+}
+
+.base-grid-gen__prompt-editor.is-disabled {
+  background-color: var(--color-bg-subtle);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+.base-grid-gen__prompt-editor.is-empty::before {
+  content: attr(data-placeholder);
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+
+.base-grid-gen__prompt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0-5);
+  margin: 0 var(--space-0-5);
+  padding: 0 var(--space-1-5);
+  border: var(--border-width-hairline) solid var(--color-border-accent-light);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-accent-bg-subtle);
+  color: var(--color-accent-text);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  vertical-align: baseline;
+  user-select: none;
+}
+
+.base-grid-gen__prompt-chip-label {
+  white-space: nowrap;
+}
+
+.base-grid-gen__prompt-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin-left: var(--space-0-5);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.base-grid-gen__prompt-chip-remove:hover {
+  opacity: 1;
 }
 
 .base-grid-gen__image-grid {
@@ -139,7 +219,7 @@
   line-height: var(--line-height-footnote);
 }
 
-/* 表上方进度控制条 */
+/* 表上方进度控制条：运行与结束均维持中性底色，仅在结束后标亮失败计数段。 */
 .base-grid-gen__bar {
   display: flex;
   align-items: center;
@@ -154,15 +234,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-.base-grid-gen__bar--error {
-  background-color: var(--color-error-bg);
-  color: var(--color-error-text);
-}
-
 .base-grid-gen__bar-main {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1-5);
   min-width: 0;
   flex: 1 1 auto;
 }
@@ -171,11 +246,37 @@
   white-space: nowrap;
 }
 
+.base-grid-gen__bar-sep {
+  color: var(--color-text-tertiary);
+}
+
+.base-grid-gen__bar-failed {
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+}
+
+.base-grid-gen__bar-failed--alert {
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-full);
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning-text);
+  font-weight: var(--font-weight-medium);
+}
+
+.base-grid-gen__bar-skipped {
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
 .base-grid-gen__bar-reason {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  opacity: 0.9;
+  color: var(--color-text-secondary);
+}
+
+.base-grid-gen__bar-reason--alert {
+  color: var(--color-warning-text);
 }
 
 .base-grid-gen__bar-actions {

@@ -4,7 +4,6 @@ import {
   CustomCheckbox,
   CustomRadio,
   CustomSelect,
-  CustomTextarea,
   CustomTextInput,
   Modal,
   SegmentedTabs,
@@ -32,7 +31,20 @@ import {
   type GenerationKind,
   type GenerationRolloutScopeKind,
 } from '../functions/gridGeneration';
+import {
+  appendColumnSegment,
+  countColumnReferences,
+  extractReferencedColumnIds,
+  formatGenerationFailureReason,
+  hasPromptSegmentsContent,
+  parseGenerationTemplateToSegments,
+  removeColumnSegments,
+  serializePromptSegmentsToSettings,
+  type GenerationPromptSegment,
+} from '../functions/gridGenerationPrompt';
 import type { ActiveGenerationBatch, ActiveGenerationDialog } from '../orchestration/useGridGeneration';
+import BaseGridGenerationPromptEditor from './BaseGridGenerationPromptEditor.vue';
+import BaseGridGenerationRolloutPanel from './BaseGridGenerationRolloutPanel.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -79,7 +91,8 @@ const kind = ref<GenerationKind>('text');
 const columnName = ref('');
 const nameTouched = ref(false);
 const inputColumnIds = ref<string[]>([]);
-const template = ref('{{1}}');
+const promptSegments = ref<readonly GenerationPromptSegment[]>([]);
+const promptEditorRef = ref<InstanceType<typeof BaseGridGenerationPromptEditor> | null>(null);
 const aspectRatio = ref('1:1');
 const imageCount = ref(1);
 const referenceColumnId = ref('');
@@ -103,7 +116,7 @@ watch(
         { column: dlg.sourceColumn.label }
       );
       inputColumnIds.value = [dlg.sourceColumn.id];
-      template.value = '{{1}}';
+      promptSegments.value = [{ kind: 'column', columnId: dlg.sourceColumn.id }];
       aspectRatio.value = '1:1';
       imageCount.value = 1;
       referenceColumnId.value = '';
@@ -115,7 +128,10 @@ watch(
     if (existing) {
       kind.value = existing.kind;
       inputColumnIds.value = [...existing.inputColumnIds];
-      template.value = existing.template;
+      promptSegments.value = parseGenerationTemplateToSegments(
+        existing.template,
+        existing.inputColumnIds
+      );
       if (existing.kind === 'image') {
         aspectRatio.value =
           existing.shape.kind === 'aspect_ratio' ? existing.shape.aspectRatio : '1:1';
@@ -221,18 +237,49 @@ const dialogTitle = computed(() => {
   return tGen('base.grid.generation.configureTitle', { column: dlg.column.label });
 });
 
+const formattedDialogError = computed(() => {
+  if (!props.dialog?.errorReason) return null;
+  return formatGenerationFailureReason(props.dialog.errorReason, props.translate);
+});
+
 function toggleInputColumn(colId: string): void {
   const current = inputColumnIds.value;
   if (current.includes(colId)) {
+    // 取消勾选依据列时同步移除提示词里的对应引用块，避免出现孤立引用。
     inputColumnIds.value = current.filter(id => id !== colId);
+    promptSegments.value = removeColumnSegments(promptSegments.value, colId);
   } else {
     inputColumnIds.value = [...current, colId];
+    if (countColumnReferences(promptSegments.value, colId) === 0) {
+      promptSegments.value = appendColumnSegment(promptSegments.value, colId);
+    }
   }
 }
 
-function insertToken(index: number): void {
-  const token = `{{${index + 1}}}`;
-  template.value = template.value.trim().length > 0 ? `${template.value} ${token}` : token;
+function insertColumnReference(colId: string): void {
+  if (!inputColumnIds.value.includes(colId)) {
+    inputColumnIds.value = [...inputColumnIds.value, colId];
+  }
+  if (promptEditorRef.value) {
+    promptEditorRef.value.insertColumnRef(colId);
+  } else {
+    promptSegments.value = appendColumnSegment(promptSegments.value, colId);
+  }
+}
+
+function handlePromptSegmentsUpdate(nextSegments: readonly GenerationPromptSegment[]): void {
+  const prevReferenced = new Set(extractReferencedColumnIds(promptSegments.value));
+  const nextReferenced = new Set(extractReferencedColumnIds(nextSegments));
+  promptSegments.value = nextSegments;
+
+  // 若用户在提示词中删掉了某列的最后一个引用块，同步取消该列勾选；若粘贴/插入了新引用则自动补勾。
+  let nextInputs = inputColumnIds.value.filter(
+    id => !(prevReferenced.has(id) && !nextReferenced.has(id))
+  );
+  for (const id of nextReferenced) {
+    if (!nextInputs.includes(id)) nextInputs = [...nextInputs, id];
+  }
+  inputColumnIds.value = nextInputs;
 }
 
 function onNameInput(val: string): void {
@@ -246,18 +293,22 @@ function buildValidatedSettings(): BaseGenerationSettings | null {
     validationError.value = tGen('base.grid.generation.validationEmptyName');
     return null;
   }
-  if (inputColumnIds.value.length === 0) {
+  const serialized = serializePromptSegmentsToSettings(
+    promptSegments.value,
+    inputColumnIds.value
+  );
+  if (serialized.inputColumnIds.length === 0) {
     validationError.value = tGen('base.grid.generation.validationNoInputs');
     return null;
   }
-  if (!template.value.trim()) {
+  if (!hasPromptSegmentsContent(promptSegments.value) || !serialized.template) {
     validationError.value = tGen('base.grid.generation.validationEmptyPrompt');
     return null;
   }
   return buildGenerationSettingsFromDraft({
     kind: kind.value,
-    inputColumnIds: inputColumnIds.value,
-    template: template.value,
+    inputColumnIds: serialized.inputColumnIds,
+    template: serialized.template,
     aspectRatio: aspectRatio.value,
     imageCount: imageCount.value,
     referenceColumnId: referenceColumnId.value,
@@ -367,27 +418,33 @@ function handleRunRollout(): void {
             </div>
           </div>
           <div v-if="inputColumnIds.length > 0" class="base-grid-gen__token-chips">
+            <span class="base-grid-gen__token-hint">
+              {{ tGen('base.grid.generation.promptInsertHint') }}
+            </span>
             <TagChip
-              v-for="(colId, idx) in inputColumnIds"
+              v-for="colId in inputColumnIds"
               :key="colId"
-              :label="`{{${idx + 1}}} ${allColumns.find(c => c.id === colId)?.label ?? colId}`"
+              :label="allColumns.find(c => c.id === colId)?.label ?? colId"
               clickable
-              @click="insertToken(idx)"
+              :data-generation-insert-col="colId"
+              @click="insertColumnReference(colId)"
             />
           </div>
         </div>
 
-        <label class="base-grid-gen__field">
+        <div class="base-grid-gen__field">
           <span class="base-grid-gen__label">{{ tGen('base.grid.generation.promptLabel') }}</span>
-          <CustomTextarea
-            :model-value="template"
+          <BaseGridGenerationPromptEditor
+            ref="promptEditorRef"
+            :segments="promptSegments"
+            :columns="allColumns"
             :placeholder="tGen('base.grid.generation.promptPlaceholder')"
-            :rows="3"
+            :aria-label="tGen('base.grid.generation.promptLabel')"
             :disabled="dialog.busy"
-            data-generation-prompt-input="true"
-            @update:model-value="template = $event"
+            :translate="translate"
+            @update:segments="handlePromptSegmentsUpdate"
           />
-        </label>
+        </div>
 
         <div v-if="kind === 'image'" class="base-grid-gen__image-grid">
           <label class="base-grid-gen__field">
@@ -465,129 +522,30 @@ function handleRunRollout(): void {
       </template>
 
       <!-- 试跑后铺开 / 批量生成 -->
-      <template v-else-if="dialog.mode === 'run'">
-        <div
-          v-if="unavailableModelReason"
-          class="base-grid-gen__model-alert"
-          role="alert"
-          data-generation-model-unavailable="true"
-        >
-          <span class="base-grid-gen__model-alert-text">{{ unavailableModelReason }}</span>
-          <BaseButton
-            variant="secondary"
-            size="sm"
-            data-generation-configure-model="true"
-            @click="emit('openModelSettings', kind)"
-          >
-            <template #icon><SettingsIcon /></template>
-            {{ tGen('base.grid.generation.openModelSettings') }}
-          </BaseButton>
-        </div>
-
-        <div
-          v-if="activeBatch && activeBatch.isSample"
-          class="base-grid-gen__sample-card"
-          data-generation-sample-summary="true"
-        >
-          <div class="base-grid-gen__sample-title">
-            {{
-              tGen('base.grid.generation.samplePreviewTitle', {
-                done: activeBatch.stats.completed,
-                total: activeBatch.stats.total,
-              })
-            }}
-          </div>
-          <p class="base-grid-gen__hint">{{ tGen('base.grid.generation.samplePreviewHint') }}</p>
-        </div>
-
-        <div class="base-grid-gen__field">
-          <span class="base-grid-gen__label">{{ tGen('base.grid.generation.scopeLabel') }}</span>
-          <div class="base-grid-gen__radio-col">
-            <CustomRadio
-              :model-value="scopeKind"
-              value="empty"
-              name="gen-rollout-scope"
-              data-generation-scope="empty"
-              @update:model-value="scopeKind = $event"
-            >
-              {{ tGen('base.grid.generation.scopeEmpty') }}
-            </CustomRadio>
-            <CustomRadio
-              :model-value="scopeKind"
-              value="selected"
-              name="gen-rollout-scope"
-              :disabled="selectedRowIds.length === 0"
-              data-generation-scope="selected"
-              @update:model-value="scopeKind = $event"
-            >
-              {{ tGen('base.grid.generation.scopeSelected', { count: selectedRowIds.length }) }}
-            </CustomRadio>
-            <CustomRadio
-              :model-value="scopeKind"
-              value="all"
-              name="gen-rollout-scope"
-              data-generation-scope="all"
-              @update:model-value="scopeKind = $event"
-            >
-              {{ tGen('base.grid.generation.scopeAll') }}
-            </CustomRadio>
-            <CustomRadio
-              :model-value="scopeKind"
-              value="stale"
-              name="gen-rollout-scope"
-              :disabled="staleCount === 0"
-              data-generation-scope="stale"
-              @update:model-value="scopeKind = $event"
-            >
-              {{ tGen('base.grid.generation.scopeStale', { count: staleCount }) }}
-            </CustomRadio>
-          </div>
-        </div>
-
-        <p class="base-grid-gen__estimate" data-generation-estimate="true">
-          {{ tGen('base.grid.generation.estimatedRows', { count: scopeEstimate.count }) }}
-        </p>
-
-        <p
-          v-if="scopeEstimate.exceedsBatchLimit"
-          class="base-grid-gen__warning"
-          role="status"
-          data-generation-over-limit="true"
-        >
-          {{
-            tGen('base.grid.generation.overBatchLimitNotice', {
-              count: scopeEstimate.count,
-              limit: GENERATION_SINGLE_BATCH_LIMIT,
-            })
-          }}
-        </p>
-
-        <div class="base-grid-gen__radio-row">
-          <CustomRadio
-            :model-value="sampleMode"
-            value="default"
-            name="gen-run-sample"
-            @update:model-value="sampleMode = $event"
-          >
-            {{ tGen('base.grid.generation.sampleDefault', { count: defaultSampleCount }) }}
-          </CustomRadio>
-          <CustomRadio
-            :model-value="sampleMode"
-            value="one"
-            name="gen-run-sample"
-            @update:model-value="sampleMode = $event"
-          >
-            {{ tGen('base.grid.generation.sampleOne') }}
-          </CustomRadio>
-        </div>
-      </template>
+      <BaseGridGenerationRolloutPanel
+        v-else-if="dialog.mode === 'run'"
+        :kind="kind"
+        :unavailable-model-reason="unavailableModelReason"
+        :active-batch="activeBatch"
+        :scope-kind="scopeKind"
+        :selected-row-count="selectedRowIds.length"
+        :stale-count="staleCount"
+        :scope-estimate="scopeEstimate"
+        :sample-mode="sampleMode"
+        :default-sample-count="defaultSampleCount"
+        :translate="translate"
+        @update:scope-kind="scopeKind = $event"
+        @update:sample-mode="sampleMode = $event"
+        @open-model-settings="emit('openModelSettings', $event)"
+      />
 
       <p
-        v-if="validationError || (dialog.errorReason && !unavailableModelReason)"
+        v-if="validationError || (formattedDialogError && !unavailableModelReason)"
         class="base-grid__dialog-error"
         role="alert"
+        :title="formattedDialogError?.tooltip"
       >
-        {{ validationError ?? dialog.errorReason }}
+        {{ validationError ?? formattedDialogError?.text }}
       </p>
     </div>
 

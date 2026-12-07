@@ -51,6 +51,21 @@ export type {
   GenerationScopeEstimate,
   GenerationStaleInfo,
 } from './functions/gridGeneration';
+export {
+  appendColumnSegment,
+  countColumnReferences,
+  extractReferencedColumnIds,
+  formatGenerationFailureReason,
+  hasPromptSegmentsContent,
+  normalizePromptSegments,
+  parseGenerationTemplateToSegments,
+  removeColumnSegments,
+  serializePromptSegmentsToSettings,
+} from './functions/gridGenerationPrompt';
+export type {
+  FormattedGenerationFailure,
+  GenerationPromptSegment,
+} from './functions/gridGenerationPrompt';
 export { useGridGeneration } from './orchestration/useGridGeneration';
 export type {
   ActiveGenerationBatch,

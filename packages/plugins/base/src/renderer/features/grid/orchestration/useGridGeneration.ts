@@ -33,6 +33,7 @@ export interface ActiveGenerationBatch {
   readonly itemsByRowId: ReadonlyMap<string, BaseGenerationItem>;
   readonly notice: string | null;
   readonly errorReason: string | null;
+  readonly errorMessage: string | null;
   readonly modelMissingKind: GenerationKind | null;
 }
 
@@ -140,6 +141,7 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
     readonly progress: BaseGenerationProgress;
     readonly notice?: string | null;
     readonly errorReason?: string | null;
+    readonly errorMessage?: string | null;
     readonly modelMissingKind?: GenerationKind | null;
   }): ActiveGenerationBatch {
     const stats = computeGenerationBatchStats(params.progress);
@@ -156,6 +158,7 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
       itemsByRowId,
       notice: params.notice ?? null,
       errorReason: params.errorReason ?? stats.firstFailureReason,
+      errorMessage: params.errorMessage ?? stats.firstFailureMessage,
       modelMissingKind: params.modelMissingKind ?? stats.failedModelMissingKind,
     };
   }

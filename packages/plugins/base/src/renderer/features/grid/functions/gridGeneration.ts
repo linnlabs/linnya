@@ -1,3 +1,4 @@
+import { isRecord } from '@linnya/foundation';
 import type {
   BaseGenerationItem,
   BaseGenerationProgress,
@@ -26,6 +27,7 @@ export type GenerationCellState =
   | {
       readonly kind: 'failed';
       readonly reason: string;
+      readonly message?: string;
       readonly modelMissingKind: GenerationKind | null;
     }
   | {
@@ -44,6 +46,7 @@ export interface GenerationBatchStats {
   readonly failedRowIds: readonly string[];
   readonly failedModelMissingKind: GenerationKind | null;
   readonly firstFailureReason: string | null;
+  readonly firstFailureMessage: string | null;
   readonly skippedCount: number;
   readonly skippedManualCount: number;
   readonly isRunning: boolean;
@@ -59,6 +62,16 @@ export function detectModelMissingKind(reason: string): GenerationKind | null {
   return null;
 }
 
+/**
+ * 兼容后端失败项可选携带的可读 `message` 字段，不越过类型边界使用强制断言。
+ */
+export function extractFailedItemMessage(item: BaseGenerationItem): string | null {
+  const candidate: unknown = item;
+  if (!isRecord(candidate)) return null;
+  const raw = candidate['message'];
+  return typeof raw === 'string' && raw.trim().length > 0 ? raw.trim() : null;
+}
+
 export function computeGenerationBatchStats(
   progress: BaseGenerationProgress
 ): GenerationBatchStats {
@@ -70,6 +83,7 @@ export function computeGenerationBatchStats(
   const failedRowIds: string[] = [];
   let failedModelMissingKind: GenerationKind | null = null;
   let firstFailureReason: string | null = null;
+  let firstFailureMessage: string | null = null;
 
   for (const item of progress.items) {
     if (item.state === 'completed') {
@@ -83,7 +97,10 @@ export function computeGenerationBatchStats(
       if (item.reason === 'manual_value') skippedManualCount += 1;
     } else if (item.state === 'failed') {
       failedRowIds.push(item.id);
-      if (firstFailureReason === null) firstFailureReason = item.reason;
+      if (firstFailureReason === null) {
+        firstFailureReason = item.reason;
+        firstFailureMessage = extractFailedItemMessage(item);
+      }
       const missing = detectModelMissingKind(item.reason);
       if (missing && !failedModelMissingKind) failedModelMissingKind = missing;
     }
@@ -97,6 +114,7 @@ export function computeGenerationBatchStats(
     failedRowIds,
     failedModelMissingKind,
     firstFailureReason,
+    firstFailureMessage,
     skippedCount,
     skippedManualCount,
     isRunning: progress.state === 'running',
@@ -119,9 +137,11 @@ export function resolveGenerationCellState(params: {
   if (item?.state === 'running') return { kind: 'running' };
   if (item?.state === 'queued') return { kind: 'queued' };
   if (item?.state === 'failed') {
+    const message = extractFailedItemMessage(item);
     return {
       kind: 'failed',
       reason: item.reason,
+      ...(message ? { message } : {}),
       modelMissingKind: detectModelMissingKind(item.reason),
     };
   }
