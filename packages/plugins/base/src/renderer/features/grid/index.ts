@@ -272,20 +272,27 @@ export {
   parseHtmlTableToMatrix,
   parseTsvToMatrix,
   planBatchCellChanges,
+  planBatchPasteWithAppend,
   planClearSelectionChanges,
   planFillCellChanges,
 } from './functions/gridPasteAndFill';
 export type {
+  GridBatchAppendRow,
+  GridBatchAppendRowCell,
   GridBatchCellChange,
   GridBatchCellIssue,
   GridBatchCellIssueCode,
   GridBatchPlanResult,
   GridFillDirection,
   GridFillPreview,
+  GridPasteAppendPlanResult,
   GridPasteLimits,
   GridRectBounds,
 } from './functions/gridPasteAndFill';
-export type { GridPasteAndFillState } from './orchestration/useGridPasteAndFill';
+export type {
+  GridPasteAndFillState,
+  GridPendingPasteAppend,
+} from './orchestration/useGridPasteAndFill';
 export type {
   GridCellAddress,
   GridKeyboardMoveInput,

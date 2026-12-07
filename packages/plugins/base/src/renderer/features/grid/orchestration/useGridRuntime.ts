@@ -249,6 +249,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     selectRangeBounds: selectionAndKeyboard.selectRangeBounds,
     revealCell: viewportScroll.revealCell,
     refreshAfterStructuredWrite: refreshActiveRows,
+    refreshWindow: refreshActiveRows,
     limits: options.pasteLimits,
     translate: options.translate,
   });
@@ -747,7 +748,10 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       copySelection: copyController.copySelection,
       cancelCopy: copyController.cancelCopy,
       getPasteState: () => pasteAndFill.state.value,
+      getPendingPasteAppend: () => pasteAndFill.pendingPasteAppend.value,
       pasteClipboardData: pasteAndFill.pasteClipboardData,
+      confirmPasteAppend: pasteAndFill.confirmPasteAppend,
+      cancelPasteAppend: pasteAndFill.cancelPasteAppend,
       clearSelection: pasteAndFill.clearSelection,
       cutSelection,
       fillToCell: pasteAndFill.fillToCell,

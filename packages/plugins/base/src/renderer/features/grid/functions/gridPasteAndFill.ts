@@ -64,6 +64,31 @@ export interface GridFillPreview {
   readonly fullBounds: GridRectBounds;
 }
 
+export interface GridBatchAppendRowCell {
+  readonly columnId: string;
+  readonly value: JsonValue;
+}
+
+export interface GridBatchAppendRow {
+  readonly targetRowIndex: number;
+  readonly cells: readonly GridBatchAppendRowCell[];
+}
+
+export type GridPasteAppendPlanResult =
+  | {
+      readonly ok: true;
+      readonly existingChanges: readonly GridBatchCellChange[];
+      readonly appendRows: readonly GridBatchAppendRow[];
+      readonly missingRowCount: number;
+      readonly targetBounds: GridRectBounds;
+    }
+  | {
+      readonly ok: false;
+      readonly summaryMessage: string;
+      readonly issues: readonly GridBatchCellIssue[];
+      readonly targetBounds: GridRectBounds | null;
+    };
+
 export type GridBatchPlanResult =
   | {
       readonly ok: true;
@@ -345,6 +370,37 @@ function planGridBoundsBatch(input: {
   };
 }
 
+function resolvePastedMatrixCell(params: {
+  readonly rawDraft: string;
+  readonly column: BaseGridColumn;
+  readonly registry: GridCellEditorRegistry;
+  readonly translate: GridTranslateFn;
+}): CellPlanResolution {
+  const registration = resolveCellEditorRegistration(params.registry, params.column.type);
+  if (params.column.readonly || !registration.editable) {
+    return {
+      ok: false,
+      code: 'readonly',
+      message: formatGridMessage(params.translate, 'base.grid.batch.readonlyColumn', {
+        column: params.column.label,
+      }),
+    };
+  }
+  const parseFn = registration.parsePaste ?? registration.parseDraft;
+  const parsed = parseFn(params.rawDraft, { column: params.column, translate: params.translate });
+  if (!parsed.ok) {
+    return {
+      ok: false,
+      code: 'invalid_value',
+      message: formatGridMessage(params.translate, 'base.grid.batch.invalidCell', {
+        column: params.column.label,
+        reason: resolveGridText(params.translate, parsed.message),
+      }),
+    };
+  }
+  return { ok: true, value: parsed.value };
+}
+
 /**
  * 依据当前视图可见行与可见列规划整批粘贴：
  * - 隐藏列不在 `visibleColumns` 中，不占用输入格；
@@ -374,32 +430,176 @@ export function planBatchCellChanges(input: {
     limits: input.limits,
     translate: input.translate,
     resolveCell({ relRow, relCol, column, translate }) {
-      const registration = resolveCellEditorRegistration(input.registry, column.type);
-      if (column.readonly || !registration.editable) {
-        return {
-          ok: false,
-          code: 'readonly',
-          message: formatGridMessage(translate, 'base.grid.batch.readonlyColumn', {
-            column: column.label,
-          }),
-        };
-      }
-      const rawDraft = input.matrix[relRow][relCol] ?? '';
-      const parseFn = registration.parsePaste ?? registration.parseDraft;
-      const parsed = parseFn(rawDraft, { column, translate });
-      if (!parsed.ok) {
-        return {
-          ok: false,
-          code: 'invalid_value',
-          message: formatGridMessage(translate, 'base.grid.batch.invalidCell', {
-            column: column.label,
-            reason: resolveGridText(translate, parsed.message),
-          }),
-        };
-      }
-      return { ok: true, value: parsed.value };
+      return resolvePastedMatrixCell({
+        rawDraft: input.matrix[relRow][relCol] ?? '',
+        column,
+        registry: input.registry,
+        translate,
+      });
     },
   });
+}
+
+/**
+ * 规划“允许超出表底新增行”的粘贴批次：
+ * - 先对全部既有行与待新增行的每一个目标单元格执行列越界、只读与类型校验；
+ * - 任一格校验失败即整批拒绝（不会新增任何空行，也不写任何单元格）；
+ * - 全部合法时拆分为 `existingChanges` 与 `appendRows`，供确认后先建行再原子写入。
+ */
+export function planBatchPasteWithAppend(input: {
+  readonly targetBounds: GridRectBounds;
+  readonly matrix: readonly (readonly string[])[];
+  readonly visibleRowCount: number;
+  readonly visibleColumns: readonly BaseGridColumn[];
+  readonly registry: GridCellEditorRegistry;
+  readonly getRow: (rowIndex: number) => BaseWindowRow | undefined;
+  readonly limits?: GridPasteLimits;
+  readonly translate?: GridTranslateFn;
+}): GridPasteAppendPlanResult {
+  const limits = input.limits ?? DEFAULT_GRID_PASTE_LIMITS;
+  const translate = input.translate ?? defaultGridMessageTranslate;
+  const rowCount = input.matrix.length;
+  const colCount = rowCount > 0 ? input.matrix[0].length : 0;
+
+  if (rowCount <= 0 || colCount <= 0) {
+    return {
+      ok: false,
+      summaryMessage: formatGridMessage(translate, 'base.grid.batch.emptyClipboard'),
+      issues: [],
+      targetBounds: null,
+    };
+  }
+
+  if (rowCount > limits.maxRows) {
+    return {
+      ok: false,
+      summaryMessage: formatGridMessage(translate, 'base.grid.batch.tooManyRows', {
+        maxRows: limits.maxRows,
+        rowCount,
+      }),
+      issues: [],
+      targetBounds: input.targetBounds,
+    };
+  }
+
+  if (input.targetBounds.startRow < 0 || input.targetBounds.startRow > input.visibleRowCount) {
+    return {
+      ok: false,
+      summaryMessage: formatGridMessage(translate, 'base.grid.batch.rowOutOfBounds', {
+        row: input.targetBounds.startRow + 1,
+        total: input.visibleRowCount,
+      }),
+      issues: [
+        {
+          rowIndex: input.targetBounds.startRow,
+          rowId: null,
+          columnId: input.visibleColumns[input.targetBounds.startCol]?.id ?? null,
+          code: 'out_of_bounds',
+          message: formatGridMessage(translate, 'base.grid.batch.rowOutOfBounds', {
+            row: input.targetBounds.startRow + 1,
+            total: input.visibleRowCount,
+          }),
+        },
+      ],
+      targetBounds: input.targetBounds,
+    };
+  }
+
+  const existingChanges: GridBatchCellChange[] = [];
+  const appendRows: GridBatchAppendRow[] = [];
+  const issues: GridBatchCellIssue[] = [];
+
+  for (let r = 0; r < rowCount; r += 1) {
+    const rowIndex = input.targetBounds.startRow + r;
+    const isAppendRow = rowIndex >= input.visibleRowCount;
+    const row = isAppendRow ? undefined : input.getRow(rowIndex);
+    const appendCells: GridBatchAppendRowCell[] = [];
+
+    for (let c = 0; c < colCount; c += 1) {
+      const colIndex = input.targetBounds.startCol + c;
+      const column = input.visibleColumns[colIndex];
+
+      if (!column) {
+        issues.push({
+          rowIndex,
+          rowId: row?.rowId ?? null,
+          columnId: null,
+          code: 'out_of_bounds',
+          message: formatGridMessage(translate, 'base.grid.batch.colOutOfBounds', {
+            col: colIndex + 1,
+            total: input.visibleColumns.length,
+          }),
+        });
+        continue;
+      }
+
+      if (!isAppendRow && !row) {
+        issues.push({
+          rowIndex,
+          rowId: null,
+          columnId: column.id,
+          code: 'not_found',
+          message: formatGridMessage(translate, 'base.grid.batch.rowUnavailable', {
+            row: rowIndex + 1,
+          }),
+        });
+        continue;
+      }
+
+      const resolved = resolvePastedMatrixCell({
+        rawDraft: input.matrix[r][c] ?? '',
+        column,
+        registry: input.registry,
+        translate,
+      });
+      if (!resolved.ok) {
+        issues.push({
+          rowIndex,
+          rowId: row?.rowId ?? null,
+          columnId: column.id,
+          code: resolved.code,
+          message: resolved.message,
+        });
+        continue;
+      }
+
+      if (isAppendRow) {
+        appendCells.push({ columnId: column.id, value: resolved.value });
+      } else if (row) {
+        existingChanges.push({
+          rowIndex,
+          rowId: row.rowId,
+          columnId: column.id,
+          expectedVersion: row.version,
+          value: resolved.value,
+        });
+      }
+    }
+
+    if (isAppendRow) {
+      appendRows.push({ targetRowIndex: rowIndex, cells: appendCells });
+    }
+  }
+
+  if (issues.length > 0) {
+    return {
+      ok: false,
+      summaryMessage: formatGridMessage(translate, 'base.grid.batch.summaryRejected', {
+        count: issues.length,
+        first: issues[0].message,
+      }),
+      issues,
+      targetBounds: input.targetBounds,
+    };
+  }
+
+  return {
+    ok: true,
+    existingChanges,
+    appendRows,
+    missingRowCount: appendRows.length,
+    targetBounds: input.targetBounds,
+  };
 }
 
 /**

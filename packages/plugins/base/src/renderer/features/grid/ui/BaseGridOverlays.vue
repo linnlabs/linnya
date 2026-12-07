@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import type { JsonValue } from '@app/schemas';
+import { AlertDialog } from '@linnya/renderer-ui';
 import { computed } from 'vue';
-import type { GridTranslateFn } from '../definitions/gridMessages';
+import { formatGridMessage, type GridMessageKey, type GridTranslateFn } from '../definitions/gridMessages';
 import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
 import type { GridEditCommitReason } from '../functions/cellEditors';
 import type { GenerationKind } from '../functions/gridGeneration';
 import type { useGridColumnMenu } from '../orchestration/useGridColumnMenu';
 import type { useGridEditController } from '../orchestration/useGridEditController';
 import type { useGridGeneration } from '../orchestration/useGridGeneration';
+import type { useGridPasteAndFill } from '../orchestration/useGridPasteAndFill';
 import type { useGridTasks } from '../orchestration/useGridTasks';
 import BaseGridColumnDialogs from './BaseGridColumnDialogs.vue';
 import BaseGridColumnMenu, { type GridColumnGenerationAction } from './BaseGridColumnMenu.vue';
@@ -18,6 +20,7 @@ import BaseTaskActionDialogs from './BaseTaskActionDialogs.vue';
 type GridEditController = ReturnType<typeof useGridEditController>;
 type GridColumnMenuController = ReturnType<typeof useGridColumnMenu>;
 type GridGenerationController = ReturnType<typeof useGridGeneration>;
+type GridPasteAndFillController = ReturnType<typeof useGridPasteAndFill>;
 type GridTasksController = ReturnType<typeof useGridTasks>;
 
 const props = defineProps<{
@@ -34,6 +37,7 @@ const props = defineProps<{
   editController: GridEditController;
   columnMenu: GridColumnMenuController;
   generation: GridGenerationController;
+  pasteAndFill?: GridPasteAndFillController;
   tasks: GridTasksController;
   translate: GridTranslateFn;
   onCommitEdit: (reason: GridEditCommitReason) => void;
@@ -49,6 +53,12 @@ const props = defineProps<{
 const emit = defineEmits<{
   openModelSettings: [kind: GenerationKind];
 }>();
+
+function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
+  return formatGridMessage(props.translate, key, params);
+}
+
+const pendingPasteAppend = computed(() => props.pasteAndFill?.pendingPasteAppend.value ?? null);
 
 const openColumnGenHeaderState = computed(() => {
   const menu = props.columnMenu.openMenu.value;
@@ -166,5 +176,26 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
     @update:return-draft="tasks.updateReturnDraft"
     @submit-return="() => void tasks.submitPendingReturn()"
     @cancel="tasks.cancelPendingDialog"
+  />
+
+  <AlertDialog
+    v-if="pendingPasteAppend"
+    :visible="true"
+    :is-confirmation="true"
+    :title="tGrid('base.grid.batch.appendConfirmTitle')"
+    :message="
+      tGrid('base.grid.batch.appendConfirmMessage', { count: pendingPasteAppend.missingRowCount })
+    "
+    :risk-message="
+      pendingPasteAppend.hasSortOrFilter ? tGrid('base.grid.batch.appendSortFilterNotice') : ''
+    "
+    :confirm-text="
+      tGrid('base.grid.batch.appendConfirmAction', { count: pendingPasteAppend.missingRowCount })
+    "
+    :cancel-text="tGrid('base.grid.action.cancel')"
+    data-paste-append-dialog="true"
+    @confirm="() => void pasteAndFill?.confirmPasteAppend()"
+    @cancel="() => pasteAndFill?.cancelPasteAppend()"
+    @close="() => pasteAndFill?.cancelPasteAppend()"
   />
 </template>

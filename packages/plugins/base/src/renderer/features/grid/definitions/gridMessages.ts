@@ -31,6 +31,12 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.batch.atomicRollbackRejected': '整批未写入：{reason}',
   'base.grid.batch.writeUnavailable': '当前视图未接入批量写入能力，未写入任何单元格。',
   'base.grid.batch.writeFailed': '批量写入失败，未写入任何单元格。',
+  'base.grid.batch.appendConfirmTitle': '新增行并粘贴',
+  'base.grid.batch.appendConfirmMessage': '粘贴内容超出当前表底，要新增 {count} 行再粘贴吗？',
+  'base.grid.batch.appendSortFilterNotice':
+    '当前视图已启用排序或筛选，新增的行可能不会停留在表尾，也可能被当前筛选隐藏。',
+  'base.grid.batch.appendConfirmAction': '新增 {count} 行并粘贴',
+  'base.grid.batch.appendAddRowFailed': '新增第 {index} 行失败：{reason}，本次粘贴已取消。',
   'base.grid.column.resizeAria': '调整列宽：{column}',
   'base.grid.column.hideAria': '隐藏列：{column}',
   'base.grid.column.reorderNotFound': '找不到要调整顺序的列。',
@@ -342,6 +348,14 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.batch.atomicRollbackRejected': 'Nothing was written: {reason}',
   'base.grid.batch.writeUnavailable': 'Batch cell write is not available in this view.',
   'base.grid.batch.writeFailed': 'Batch write failed. Nothing was written.',
+  'base.grid.batch.appendConfirmTitle': 'Add rows and paste',
+  'base.grid.batch.appendConfirmMessage':
+    'Pasted content extends past the bottom of the table. Add {count} new row(s) and paste?',
+  'base.grid.batch.appendSortFilterNotice':
+    'Sorting or filtering is active in this view; newly added rows may appear elsewhere or be hidden by the filter.',
+  'base.grid.batch.appendConfirmAction': 'Add {count} row(s) & paste',
+  'base.grid.batch.appendAddRowFailed':
+    'Failed to add row #{index}: {reason}. Paste was canceled.',
   'base.grid.column.resizeAria': 'Resize column: {column}',
   'base.grid.column.hideAria': 'Hide column: {column}',
   'base.grid.column.reorderNotFound': 'Column to reorder was not found.',

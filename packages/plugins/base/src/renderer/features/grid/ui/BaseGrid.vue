@@ -618,6 +618,7 @@ defineExpose({
       :edit-controller="editController"
       :column-menu="columnMenu"
       :generation="generation"
+      :paste-and-fill="pasteAndFill"
       :tasks="tasks"
       :translate="translate"
       :on-commit-edit="handleEditorCommit"
