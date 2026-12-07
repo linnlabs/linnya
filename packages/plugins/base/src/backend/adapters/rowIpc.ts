@@ -32,7 +32,7 @@ import { readLayout, requireBaseProject } from '../features/baseDocument/content
 import { baseDatabase } from './baseHost';
 
 const messageSchema = z.union([rowMessageSchema, gridMessageSchema, columnMessage]);
-function workspaceDatabase(manager: unknown) {
+export function workspaceDatabase(manager: unknown) {
   if (
     !manager ||
     typeof manager !== 'object' ||

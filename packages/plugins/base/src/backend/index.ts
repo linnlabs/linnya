@@ -6,7 +6,8 @@ import path from 'node:path';
 import { reviewMigration } from './features/tasks/reviews';
 import { rowChanged } from '../shared/features/rowWindow/messages';
 import { createRowSubscriptions } from './adapters/rowSubscriptions';
-import { rowIpc } from './adapters/rowIpc';
+import { projectTemplates } from './features/projectTemplates/initialize';
+import { rowIpc, workspaceDatabase } from './adapters/rowIpc';
 import { createBaseRows } from './features/rowWindow/runtime';
 import { openBaseRecords, type OpenBaseRecords } from './adapters/baseHost';
 import type { PluginBackendContribution } from '@plugin/backend/pluginContribution';
@@ -25,8 +26,17 @@ export function createBaseBackendPlugin(
   const rowsFor = createBaseRows(open);
   const batches = generationBatches(submit);
   const subscriptions = createRowSubscriptions();
+  const ipc = rowIpc(rowsFor, subscriptions, batches);
+  let serviceManager: unknown;
   return {
-    ipc: rowIpc(rowsFor, subscriptions, batches),
+    projectTemplates: projectTemplates(() => workspaceDatabase(serviceManager)),
+    ipc: {
+      ...ipc,
+      register(manager, registrar) {
+        serviceManager = manager;
+        ipc.register(manager, registrar);
+      },
+    },
     runtimeEffects: [
       { id: 'base-generation-batches', activate() {}, deactivate: batches.close },
       { id: 'base-row-subscriptions', activate() {}, deactivate: subscriptions.close },

@@ -13,6 +13,11 @@ const [fileType] = manifest.ownedFileTypes;
 
 const zh = {
   ...BOARD_MESSAGES_ZH,
+  'base.template.novel': '小说写作',
+  'base.template.novel.description': '人物、章节、设定与写作任务',
+  'base.template.research': '长期研究',
+  'base.template.research.description': '信息源、研究资料、判断与跟进任务',
+
   'base.management.title': '项目管理',
   'base.management.tasks': '项目任务',
   'base.management.tables': '项目里的表',
@@ -69,6 +74,11 @@ const zh = {
 };
 const en: Record<keyof typeof zh, string> = {
   ...BOARD_MESSAGES_EN,
+  'base.template.novel': 'Novel writing',
+  'base.template.novel.description': 'Characters, chapters, settings and writing tasks',
+  'base.template.research': 'Long-term research',
+  'base.template.research.description': 'Sources, evidence, findings and follow-up tasks',
+
   'base.management.title': 'Project management',
   'base.management.tasks': 'Project tasks',
   'base.management.tables': 'Project tables',

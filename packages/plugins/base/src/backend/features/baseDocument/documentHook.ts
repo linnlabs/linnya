@@ -15,7 +15,7 @@ import { projectStructure, emptyBaseDocument, readBaseContent, readStoredContent
 
 import { copyBaseLayout } from './copyLayout';
 
-function createBaseDocument(
+export function createBaseDocument(
   params: DocumentTypeBackendCreateParams | DocumentTypeBackendDuplicateParams
 ) {
   const { databaseService, workspaceService } = params.context;
