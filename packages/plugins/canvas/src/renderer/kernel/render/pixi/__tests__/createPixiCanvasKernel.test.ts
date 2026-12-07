@@ -71,6 +71,26 @@ const options = (width = 10, height = 10) => ({
   resolution: 2,
 });
 
+it('离开项目释放未使用的预热应用；打开与预热重叠时只建一个上下文，接管后取消不误销毁', async () => {
+  // 首开标记是每个 renderer 会话自己的状态，独立载入一次模块模拟新进程。
+  vi.resetModules();
+  const { createPixiCanvasKernel: open, prepareCanvasApplication: prepare } = await import('../createPixiCanvasKernel');
+  const left = new AbortController();
+  await prepare(left.signal);
+  left.abort();
+  expect(state.destroy).toHaveBeenCalledOnce();
+
+  const next = new AbortController();
+  const preparing = prepare(next.signal);
+  const opening = open(options(30, 40));
+  await Promise.all([preparing, opening]);
+  next.abort();
+  expect(state.created).toBe(2);
+  expect(state.init).toHaveBeenCalledTimes(2);
+  expect(state.received).toHaveLength(1);
+  expect(state.destroy).toHaveBeenCalledOnce();
+});
+
 it('kernel 构造抛错时销毁已初始化的 Pixi app 并保留原异常', async () => {
   const failure = new Error('canvas_2d_unavailable');
   state.constructFailure = failure;
