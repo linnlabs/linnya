@@ -16,8 +16,6 @@ import { ColumnFailure } from './typePreview';
 function roleScope(db: PluginSqliteDatabasePort, project: string, target: BaseRoleTarget) {
   requireBaseProject(db, target.containerId, project);
   const layout = documentLayout(readStoredContent(db, target.containerId));
-  if (target.tagId && !layout.tableTagId && !layout.columns.some(c => c.tagId === target.tagId))
-    throw new ColumnFailure('invalid_tag', '角色标签须属于当前表。');
   return { fields: createSemanticFieldPort(db, project, tableTag(db, layout, target.tagId)) };
 }
 export function readRoles(db: PluginSqliteDatabasePort, project: string, target: BaseRoleTarget) {

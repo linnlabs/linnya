@@ -15,6 +15,9 @@ import {
 
 const contentRow = z.object({ content_json: z.string() });
 export const emptyBaseDocument = emptyContentSchema.parse({ formatVersion: 1, views: [] });
+class BaseTableUnavailable extends Error {
+  readonly code = 'table_unavailable';
+}
 export function requireBaseProject(
   db: DocumentTypeBackendReadDatabase,
   id: string,
@@ -28,7 +31,7 @@ export function requireBaseProject(
     !node.projectId ||
     (projectId !== undefined && node.projectId !== projectId)
   )
-    throw new Error('当前项目中找不到这张表。');
+    throw new BaseTableUnavailable('当前项目中找不到这张表。');
   return node.projectId;
 }
 export function readStoredContent(db: DocumentTypeBackendReadDatabase, documentId: string) {

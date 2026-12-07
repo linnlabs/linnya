@@ -371,6 +371,10 @@ it('resolves a legacy relation target from its unique existing tag and refuses a
       viewId: null,
       targetTableId: target,
     } as const;
+    expect(p.apply({ ...link, targetTableId: 'missing' })).toMatchObject({
+      ok: false,
+      code: 'table_unavailable',
+    });
     ok(p.apply(link));
     expect(p.fields.list()[0].targetTagId).toBe(suppliers);
     bind(p.tagId, '历史报价', 1);

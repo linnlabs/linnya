@@ -84,7 +84,7 @@ function mutate(
     const viewId = request.viewId ?? layout.views[0]?.id;
     if (viewId && !layout.views.some(v => v.id === viewId))
       throw new ColumnFailure('view_unavailable', '目标视图已不存在。');
-    const tagId = tableTag(db, layout, request.tagId);
+    const tagId = tableTag(db, layout, request.tagId, 'new-column');
     let targetTagId: string | undefined;
     if (request.type === 'relation') {
       if (!request.targetTableId)
