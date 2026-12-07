@@ -64,6 +64,15 @@ export function createDevViewTabsHarness(initialType: BaseViewTabKind): DevViewT
           activeIdRef.value = next[0]?.id ?? '';
         }
       },
+      onReorder: (ids: readonly string[]) => {
+        const byId = new Map(viewsRef.value.map(v => [v.id, v] as const));
+        const reordered = ids
+          .map(id => byId.get(id))
+          .filter((v): v is BaseViewTabItem => v !== undefined);
+        if (reordered.length === viewsRef.value.length) {
+          viewsRef.value = reordered;
+        }
+      },
     });
   }
 

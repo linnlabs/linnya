@@ -15,7 +15,7 @@ import {
   MoreIcon,
   TableIcon,
 } from '@linnya/renderer-ui/icons';
-import { computed, nextTick, ref, type CSSProperties } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, type CSSProperties } from 'vue';
 import type { GridTranslateFn } from '../../grid';
 import {
   defaultViewTabsTranslate,
@@ -27,6 +27,12 @@ import type {
   BaseViewTabKind,
   BaseViewTabRenamePayload,
 } from '../definitions/viewTabsTypes';
+import {
+  reorderViewIds,
+  resolveTabDropTarget,
+  type ViewTabDropTarget,
+  type ViewTabGeometryRect,
+} from '../functions/viewTabReorder';
 
 const props = withDefaults(
   defineProps<{
@@ -52,6 +58,7 @@ const emit = defineEmits<{
   rename: [payload: BaseViewTabRenamePayload];
   duplicate: [viewId: string];
   delete: [viewId: string];
+  reorder: [ids: readonly string[]];
 }>();
 
 function tTabs(
@@ -208,6 +215,10 @@ function handleCreateSelect(kind: BaseViewTabKind | null): void {
 }
 
 function handleTabClick(view: BaseViewTabItem): void {
+  if (suppressClickViewId === view.id) {
+    suppressClickViewId = null;
+    return;
+  }
   if (renamingViewId.value === view.id) return;
   if (view.id !== resolvedActiveId.value) {
     tabMenu.value = null;
@@ -223,8 +234,146 @@ function handleTabDoubleClick(view: BaseViewTabItem): void {
 
 const tabListRef = ref<HTMLDivElement | null>(null);
 
+// 指针拖动换序状态（超过阈值再进入拖动，不干扰点击切页和双击重命名）
+const TAB_DRAG_THRESHOLD_PX = 6;
+const draggingViewId = ref<string | null>(null);
+const dropTarget = ref<ViewTabDropTarget | null>(null);
+let suppressClickViewId: string | null = null;
+let dragSession: {
+  readonly viewId: string;
+  readonly pointerId: number;
+  readonly startX: number;
+  readonly startY: number;
+  active: boolean;
+} | null = null;
+
+function collectTabRects(): readonly ViewTabGeometryRect[] {
+  const listEl = tabListRef.value;
+  if (!listEl) return [];
+  const rects: ViewTabGeometryRect[] = [];
+  for (const el of Array.from(listEl.querySelectorAll<HTMLElement>('[data-view-tab]'))) {
+    const id = el.getAttribute('data-view-tab');
+    if (!id) continue;
+    const rect = el.getBoundingClientRect();
+    rects.push({ id, left: rect.left, right: rect.right });
+  }
+  return rects;
+}
+
+function detachDragListeners(): void {
+  window.removeEventListener('pointermove', handleWindowPointerMove);
+  window.removeEventListener('pointerup', handleWindowPointerUp);
+  window.removeEventListener('pointercancel', handleWindowPointerCancel);
+  window.removeEventListener('keydown', handleDragKeydown);
+}
+
+function resetDragState(): void {
+  detachDragListeners();
+  dragSession = null;
+  draggingViewId.value = null;
+  dropTarget.value = null;
+}
+
+function handleWindowPointerMove(event: PointerEvent): void {
+  if (!dragSession || event.pointerId !== dragSession.pointerId) return;
+  if (!dragSession.active) {
+    const dx = Math.abs(event.clientX - dragSession.startX);
+    const dy = Math.abs(event.clientY - dragSession.startY);
+    if (dx < TAB_DRAG_THRESHOLD_PX && dy < TAB_DRAG_THRESHOLD_PX) return;
+    dragSession.active = true;
+    draggingViewId.value = dragSession.viewId;
+    tabMenu.value = null;
+    addMenuAnchor.value = null;
+  }
+  event.preventDefault();
+  dropTarget.value = resolveTabDropTarget(collectTabRects(), dragSession.viewId, event.clientX);
+}
+
+function handleWindowPointerUp(event: PointerEvent): void {
+  if (!dragSession || event.pointerId !== dragSession.pointerId) return;
+  const session = dragSession;
+  const resolvedDrop = session.active
+    ? (resolveTabDropTarget(collectTabRects(), session.viewId, event.clientX) ?? dropTarget.value)
+    : null;
+  resetDragState();
+  if (!session.active) return;
+
+  suppressClickViewId = session.viewId;
+  if (!resolvedDrop) return;
+  const nextIds = reorderViewIds(
+    props.views.map(v => v.id),
+    session.viewId,
+    resolvedDrop.targetId,
+    resolvedDrop.placement
+  );
+  if (nextIds) {
+    emit('reorder', nextIds);
+  }
+}
+
+function handleWindowPointerCancel(event: PointerEvent): void {
+  if (!dragSession || event.pointerId !== dragSession.pointerId) return;
+  const wasActive = dragSession.active;
+  const draggedId = dragSession.viewId;
+  resetDragState();
+  if (wasActive) {
+    suppressClickViewId = draggedId;
+  }
+}
+
+function handleDragKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'Escape' || !dragSession) return;
+  event.preventDefault();
+  resetDragState();
+}
+
+function handleTabPointerDown(view: BaseViewTabItem, event: PointerEvent): void {
+  suppressClickViewId = null;
+  if (
+    props.disabled ||
+    props.views.length <= 1 ||
+    renamingViewId.value !== null ||
+    event.button !== 0 ||
+    !event.isPrimary
+  ) {
+    return;
+  }
+  resetDragState();
+  dragSession = {
+    viewId: view.id,
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    active: false,
+  };
+  window.addEventListener('pointermove', handleWindowPointerMove);
+  window.addEventListener('pointerup', handleWindowPointerUp);
+  window.addEventListener('pointercancel', handleWindowPointerCancel);
+  window.addEventListener('keydown', handleDragKeydown);
+}
+
+onBeforeUnmount(() => {
+  resetDragState();
+});
+
 function handleTabKeydown(event: KeyboardEvent, index: number): void {
   if (props.views.length <= 1) return;
+  if (event.altKey && !props.disabled && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+    const view = props.views[index];
+    const targetIdx = event.key === 'ArrowLeft' ? index - 1 : index + 1;
+    const target = props.views[targetIdx];
+    if (!view || !target) return;
+    const nextIds = reorderViewIds(
+      props.views.map(v => v.id),
+      view.id,
+      target.id,
+      event.key === 'ArrowLeft' ? 'before' : 'after'
+    );
+    if (!nextIds) return;
+    event.preventDefault();
+    emit('reorder', nextIds);
+    return;
+  }
   let nextIdx: number | null = null;
   if (event.key === 'ArrowRight') nextIdx = (index + 1) % props.views.length;
   else if (event.key === 'ArrowLeft') nextIdx = (index - 1 + props.views.length) % props.views.length;
@@ -259,10 +408,17 @@ function handleTabKeydown(event: KeyboardEvent, index: number): void {
         :class="{
           'base-view-tabs__tab--active': view.id === resolvedActiveId,
           'base-view-tabs__tab--with-menu': view.id === resolvedActiveId && !disabled,
+          'base-view-tabs__tab--dragging': draggingViewId === view.id,
+          'base-view-tabs__tab--drop-before':
+            dropTarget?.targetId === view.id && dropTarget.placement === 'before',
+          'base-view-tabs__tab--drop-after':
+            dropTarget?.targetId === view.id && dropTarget.placement === 'after',
         }"
         :data-view-tab="view.id"
         :data-view-tab-type="view.type"
         :data-view-tab-active="view.id === resolvedActiveId ? 'true' : undefined"
+        :data-view-tab-dragging="draggingViewId === view.id ? 'true' : undefined"
+        :data-view-tab-drop="dropTarget?.targetId === view.id ? dropTarget.placement : undefined"
       >
         <div
           v-if="renamingViewId === view.id"
@@ -297,6 +453,7 @@ function handleTabKeydown(event: KeyboardEvent, index: number): void {
             :aria-selected="view.id === resolvedActiveId ? 'true' : 'false'"
             :tabindex="view.id === resolvedActiveId ? 0 : -1"
             :data-view-tab-trigger="view.id"
+            @pointerdown="handleTabPointerDown(view, $event)"
             @click="handleTabClick(view)"
             @dblclick="handleTabDoubleClick(view)"
             @keydown="handleTabKeydown($event, idx)"
