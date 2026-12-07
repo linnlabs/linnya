@@ -2,6 +2,10 @@
 
 本文件记录 `@linnya/renderer-ui` 的公开 JS、CSS、token、主题、overlay 与 scroll 合同变化。
 
+## 3.30.0 - 2026-12-07
+
+- 新增可取消的浏览器空闲回调 `onBrowserIdle`，供宿主在项目树就绪后提前准备文档编辑器。现有插件的兼容范围继续生效。
+
 ## 3.29.0 - 2026-12-07
 
 - 新增看板样式原语 `BOARD_CLASSES`、`BOARD_CARD_TRANSITION`、`BOARD_BODY_DRAGGING_CLASS`、`BOARD_LANES_PROPERTY`：按一个字段分列、卡片是纸（直角、无边、贴地阴影），含列头、拖放落点线、拖起的浮动卡片、指到才显示的更多按钮与卡片底部说明行。只给类名与外观，分列、拖放和卡片内容由调用方实现。外观来自项目概览的看板，像素不变。

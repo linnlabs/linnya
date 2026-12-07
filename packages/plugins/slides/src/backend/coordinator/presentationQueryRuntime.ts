@@ -290,11 +290,12 @@ export class PresentationQueryRuntime {
       };
     }
 
-    if (deckSpecHasSourceSpan(version.deckSpec) && version.deckSpec.authoringIdentityVersion === 1) {
-      return {
-        deckSpec: version.deckSpec,
-        canEditSourceSelection: true,
-      };
+    if (version.deckSpec.authoringIdentityVersion === 1) {
+      const hasSourceSpan = deckSpecHasSourceSpan(version.deckSpec);
+      // 空白页没有元素可以映射到源码。现行身份格式已经可用，重跑编译也不会补出位置。
+      if (hasSourceSpan || version.deckSpec.slides.every(slide => slide.spec.elements.length === 0)) {
+        return { deckSpec: version.deckSpec, canEditSourceSelection: hasSourceSpan };
+      }
     }
 
     try {

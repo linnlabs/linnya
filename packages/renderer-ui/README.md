@@ -287,6 +287,8 @@ Alert 与 portal menu 同为 2100，视觉前后仍由同层 DOM 顺序决定；
 
 `use…` 把取消挂到当前组件（或 store 等 effect scope）上，卸载时自动执行，只在 setup 里调用。`create…` 不做任何绑定，由调用方在自己的收尾里 `cancel` / `stop`，用于模块级单例、编排函数和类；这样全局编排不会因为某个组件卸载被意外取消。`Timer.start` 会取消还在等待的上一次（相当于重新计时），`startIfIdle` 在等待中时保持原计时，用来做“最多每隔多久一次”。
 
+浏览器有空闲时才做的可选工作用 `onBrowserIdle(cb)`，返回取消函数。
+
 读布局或开始一段过渡用 `onNextFrame(cb)`；等初始样式画到屏幕上之后再触发过渡用 `onNextPaint(cb)`（两帧）。二者返回取消函数，不随组件卸载取消；`await nextFrame()` / `await nextPaint()` 是 Promise 写法。没有 `requestAnimationFrame` 的环境（Node 测试等）用定时器代替。等若干毫秒用 `@linnya/foundation` 的 `sleep`；Vue 的 `nextTick` 照常使用。
 
 如果只是想推迟一下等某个状态生效，先找到它真正就绪的信号（事件、Promise、watch），不要用定时器猜时间。

@@ -81,6 +81,7 @@ export const rendererUiRuntimeEntries = Object.freeze([
     'nextFrame',
     'nextPaint',
     'normalizeDraggablePanelPositionOffset',
+    'onBrowserIdle',
     'onNextFrame',
     'onNextPaint',
     'parseDraggablePanelSize',

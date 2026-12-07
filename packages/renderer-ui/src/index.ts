@@ -249,6 +249,7 @@ export {
   createTimer,
   nextFrame,
   nextPaint,
+  onBrowserIdle,
   onNextFrame,
   onNextPaint,
   useFrameBatch,
