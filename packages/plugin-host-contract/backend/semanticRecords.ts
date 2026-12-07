@@ -156,6 +156,8 @@ export interface SemanticRecordRelationTarget {
 
 /** 由宿主绑定项目和执行者后交付。同步调用以便断言、改值、来源和回执共享一次事务。 */
 export interface SemanticRecordPort {
+  /** 批量读取最后一次已提交写入的 Unix 毫秒。空容器为 null，不可见的身份省略。 */
+  readLastWrittenAt(ids: readonly string[], by?: 'container' | 'owned_tag'): Readonly<Record<string,number|null>>;
   readCaller(): SemanticRecordCaller;
   /** null 订阅当前项目；容器订阅也接收工作区定义水位变化。每次提交至多通知一次。 */
   subscribe(containerId: string | null, listener: (event: SemanticRecordNotification) => void): () => void;

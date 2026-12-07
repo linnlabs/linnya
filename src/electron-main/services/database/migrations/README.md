@@ -1,7 +1,7 @@
 # Host 数据库基线与迁移
 
 本目录只管理 Linnya Host 在 `workspace.sqlite` 中拥有的 Schema。当前不兼容开发基线是
-v61；v1-v60 的运行时迁移实现和专项测试已经删除。当前 Schema 版本为 v83。
+v61；v1-v60 的运行时迁移实现和专项测试已经删除。当前 Schema 版本为 v84。
 
 v67→v68 为 image_blocks 增加默认空字符串的 caption；已有 alt/title、尺寸、来源保持不变，旧图片不会自动显示文件名题注。
 
@@ -193,3 +193,5 @@ Schema provider 的静态合同由 `schema-provider-contract.test.ts` 检查；r
 ### 工作区连接的事务
 
 工作区主进程和插件 Worker 可以同时写同一个 WAL 文件。需要提交写入时使用 [工作区写事务入口](../../../../infra/sqlite/workspaceWriteTransaction.ts)，在读业务前置条件前取得写锁。嵌套调用继续使用 SQLite 保存点。跨多次读取的一致快照显式选择 deferred，允许其他连接在读取期间提交。插件旧合同里的直接调用和 immediate 均通过宿主取得写锁。
+
+v83→v84 从现存记录的当前值与账目一次性汇总各容器最近写入时刻。旧库只改来源而未改值的准确时刻无法重建。

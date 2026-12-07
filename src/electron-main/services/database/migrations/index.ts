@@ -1,4 +1,5 @@
 import { migrateV82ToV83SemanticRecords } from './v82-to-v83-semantic-records';
+import { migrateV83ToV84RecordWriteTimes } from './v83-to-v84-record-write-times';
 import { migrateV78ToV79ConversationCommandPermissions } from './v78-to-v79-conversation-command-permissions';
 import { migrateV79ToV80KnowledgeIndexIdentity } from './v79-to-v80-knowledge-index-identity';
 import { migrateV80ToV81RootRunAgent } from './v80-to-v81-root-run-agent';
@@ -37,7 +38,7 @@ export type { HostSchemaMigration, MigrationFunction } from './types';
 export const HOST_SCHEMA_BASELINE_VERSION = 61;
 
 /** 当前 Host Schema 版本。修改既有表或数据语义时必须递增。 */
-export const SCHEMA_VERSION = 83;
+export const SCHEMA_VERSION = 84;
 
 /**
  * v61 基线之后的受支持迁移。
@@ -77,4 +78,5 @@ export const migrations: readonly HostSchemaMigration[] = [
   { fromVersion: 80, migrate: migrateV80ToV81RootRunAgent },
   { fromVersion: 81, migrate: migrateV81ToV82ActionLedgerExternalExecutor },
   { fromVersion: 82, migrate: migrateV82ToV83SemanticRecords },
+  { fromVersion: 83, migrate: migrateV83ToV84RecordWriteTimes },
 ];

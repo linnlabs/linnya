@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
+import { stampRecordMove } from './containerWriteTimes';
 import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import { SemanticLayerError } from '../../../definitions/semanticLayer';
 import type { RecordContainerAccess } from '../../../features/records/definitions/recordStorage';
@@ -48,6 +49,7 @@ export function createRecordPositions(db: Database.Database, projectId: string, 
       if (key !== row.position_key) {
         db.prepare('UPDATE semantic_records SET position_key = ? WHERE id = ?').run(key, id);
         afterPosition(row.container_id, key);
+        stampRecordMove(db,row.container_id);
       }
       return { id, revision: row.revision };
     }),
