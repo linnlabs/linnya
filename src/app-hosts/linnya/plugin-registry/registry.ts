@@ -1,4 +1,4 @@
-import type { PluginId } from '@app/schemas';
+import { ProjectTemplateMetadataSchema, type PluginId } from '@app/schemas';
 import type { PluginCoreAgentTool } from '@app/schemas/plugins/manifest';
 import type {
   BackendPluginIpcContribution,
@@ -157,6 +157,14 @@ class BackendPluginRegistry {
       if (!contribution.ipc?.channels.includes(contribution.multipartUpload.channel)) {
         throw new Error(`[plugin-registry] 上传 channel 必须在 IPC 中声明: ${id}`);
       }
+    }
+    const templateIds = new Set<string>();
+    for (const { initialize, ...metadata } of contribution.projectTemplates ?? []) {
+      ProjectTemplateMetadataSchema.parse(metadata);
+      if (typeof initialize !== 'function' || templateIds.has(metadata.id)) {
+        throw new Error(`[plugin-registry] 项目模板初始化入口无效或 ID 重复: ${id}/${metadata.id}`);
+      }
+      templateIds.add(metadata.id);
     }
     const registeredHooks: DocumentTypeBackendHook[] = [];
     for (const hook of contribution.documentTypeHooks ?? []) {
@@ -399,6 +407,11 @@ class BackendPluginRegistry {
       .filter(({ meta }) => required.has(meta.id))
       .map(({ meta }) => ({ id: meta.id, version: meta.version }))
       .sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  getProjectTemplates(enabledIds: ReadonlySet<PluginId> | null) {
+    return this.effective(enabledIds).flatMap(({ meta, projectTemplates }) =>
+      (projectTemplates ?? []).map(template => ({ pluginId: meta.id, template })));
   }
 
   getAgentDefinitions(enabledIds: ReadonlySet<PluginId> | null): AgentDefinition[] {

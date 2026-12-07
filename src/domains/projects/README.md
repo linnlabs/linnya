@@ -53,3 +53,5 @@ Desktop 必须通过 [App 项目删除用例](../../app-hosts/linnya/application
 ## 验证
 
 从仓库根运行 `pnpm exec vitest run src/domains/projects src/features/workspace/node-transfer src/electron-main/ipc/handlers/projects src/app-hosts/linnya/adapters/conversation-control-bridge/__tests__`，覆盖项目生命周期、文档归属与 Desktop 合同。项目代码不依赖 Electron 或 Renderer。
+
+Desktop 在已有创建入口可传模板归属插件与模板 ID，模板目录由 Host 查询启用贡献。项目创建先独立提交，随后执行一次所选模板的初始化。初始化报错交回原因，模板已撤下时交回不可用，两者都保留新项目和已完成的插件写入。普通项目创建继续直接返回项目 ID。

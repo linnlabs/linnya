@@ -12,7 +12,7 @@
 import type { WorkspaceNodeTransferRequest } from '@app/schemas';
 
 // Project 输入复用跨端合同；其余历史通道类型由对应网关逐步收口。
-export type CreateProjectArgs = import('@app/schemas').ProjectCreateInput;
+export type CreateProjectArgs = import('@app/schemas').ProjectCreationRequest;
 export type UpdateProjectArgs = import('@app/schemas').ProjectUpdateRequest;
 export type DeleteProjectArgs = { projectId: string };
 export type ListNodesArgs = { projectId: string; parentId?: string | null };

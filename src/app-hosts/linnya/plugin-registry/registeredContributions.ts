@@ -50,3 +50,7 @@ export function getRegisteredBackendPluginRendererPushChannels(
     resolveEnabledIds(enabledIds)
   );
 }
+
+export function getEnabledProjectTemplates() {
+  return backendPluginRegistry.getProjectTemplates(resolveEnabledIds());
+}
