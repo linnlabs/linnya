@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type {
   SemanticRecord,
@@ -12,6 +13,7 @@ import type {
 
 import {
   recordQueryIdentity,
+  collectRelationGroups,
   recordSortFields,
   validateRecordSearch,
   foldRecordText,
@@ -20,6 +22,7 @@ import {
 } from '@app/schemas/semantic-field-values';
 import {
   groupKeys,
+  relationTargets,
   scalarValue,
   selectedRows,
   valueAt,
@@ -96,11 +99,19 @@ export function groupRecords(
   rows: Iterable<SemanticRecord>,
   schema: MemoryQuerySchema,
   query: Parameters<SemanticRecordPort['groups']>[0],
-  id: string
+  id: string, displayField?:string
 ) {
   const field = recordGroupField(schema.field(id));
-  const counts = new Map<SemanticRecordGroupKey, number>();
-  for (const row of selectedRows(rows, query, schema))
+  const selected = selectedRows(rows, query, schema);
+  if (field.valueType === 'object_refs') {
+    const members = selected.flatMap(row => {
+      const refs = relationTargets(valueAt(row,id));
+      return (refs.length ? refs : [null]).map(target => ({source:row.id,target}));
+    });
+    return collectRelationGroups(members,target => schema.targetActive(target,id),target => schema.label(target,displayField));
+  }
+  const counts = new Map<Exclude<SemanticRecordGroupKey,object>, number>();
+  for (const row of selected)
     for (const key of groupKeys(valueAt(row, id), field))
       counts.set(key, (counts.get(key) ?? 0) + 1);
   return [...counts]
@@ -116,8 +127,14 @@ export function groupRecords(
     );
 }
 
+function windowIdentity(rows: readonly SemanticRecord[], schema: MemoryQuerySchema, project: string, query: SemanticRecordQuery) {
+  const group = query.group;
+  if (typeof group?.key !== 'object' || group.key?.kind !== 'unavailable') return recordQueryIdentity(project,query);
+  const ids = selectedRows(rows,{containerId:query.containerId,group},schema).map(row => row.id).sort();
+  return recordQueryIdentity(project,query,createHash('sha256').update(JSON.stringify(ids)).digest('hex'));
+}
 export function locateRecord(
-  rows: Iterable<SemanticRecord>,
+  rows: readonly SemanticRecord[],
   projectId: string,
   schema: MemoryQuerySchema,
   query: SemanticRecordQuery,
@@ -127,20 +144,20 @@ export function locateRecord(
   if (!Number.isSafeInteger(index) || index < 0) return { kind: 'invalid_query' };
   const entries = sortedRecords(rows, query, schema);
   const cursor = entries[index]
-    ? { queryKey: recordQueryIdentity(projectId, query), version, key: entries[index].id }
+    ? { queryKey: windowIdentity(rows,schema,projectId,query), version, key: entries[index].id }
     : null;
   return { kind: 'located', cursor, version };
 }
 
 export function recordWindow(
-  rows: Iterable<SemanticRecord>,
+  rows: readonly SemanticRecord[],
   projectId: string,
   schema: MemoryQuerySchema,
   version: SemanticRecordWindowVersion,
   { query, limit, fieldIds, start }: SemanticRecordWindowRequest
 ): SemanticRecordWindowResult {
   if (!Number.isSafeInteger(limit) || limit <= 0) return { kind: 'invalid_query' };
-  const boundQuery = recordQueryIdentity(projectId, query);
+  const boundQuery = windowIdentity(rows,schema,projectId,query);
   if (
     start &&
     start.kind !== 'last' &&

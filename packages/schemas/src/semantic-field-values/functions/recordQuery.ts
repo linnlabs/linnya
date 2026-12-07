@@ -1,9 +1,11 @@
+import { relationGroupIdentity } from './recordRelationGroups';
 import { isSemanticCalendarDate, semanticInstantMillis } from '../../semantic-value-parsing';
 import {
   SemanticLayerError,
   type SemanticPropertyDefinition,
 } from '../definitions/semanticFieldValue';
 import type {
+  SemanticRecordGroupKey,
   SemanticRecordCondition,
   SemanticRecordQuery,
   SemanticRecordWhere,
@@ -136,7 +138,7 @@ export function compileRecordWhere<T>(
   );
 }
 
-export function recordQueryIdentity(project: string, query: SemanticRecordQuery) {
+export function recordQueryIdentity(project: string, query: SemanticRecordQuery, membership?: string) {
   const condition = (term: SemanticRecordCondition) => {
     switch (term.kind) {
       case 'due':
@@ -172,21 +174,28 @@ export function recordQueryIdentity(project: string, query: SemanticRecordQuery)
     project,
     query.containerId,
     filter,
-    query.group && [query.group.fieldId, query.group.key],
+    query.group && [query.group.fieldId, query.group.key && typeof query.group.key === 'object' ? relationGroupIdentity(query.group.key) : query.group.key],
     fields.map(s => [s.fieldId, s.direction]),
+    ...(membership === undefined ? [] : [membership]),
   ]);
 }
 
 export function recordGroupField(field: RecordQueryField) {
-  if (isStructuredStorage(field.valueType)) invalidRecordQuery('分组需要标量或多选字段');
+  if (isStructuredStorage(field.valueType) && field.valueType !== 'object_refs') invalidRecordQuery('分组需要标量或多选字段');
   return field;
 }
 export function validateRecordGroupKey(
   field: RecordQueryField,
-  key: string | number | boolean | null
+  key: SemanticRecordGroupKey
 ) {
   recordGroupField(field);
   if (key === null) return;
+  if (field.valueType === 'object_refs') {
+    if (typeof key === 'object' && (key.kind === 'unavailable' ||
+      ((key.kind === 'record' || key.kind === 'document') && typeof key.id === 'string' && key.id.length))) return;
+    invalidRecordQuery('关系组键需要目标身份或不可用组');
+  }
+  if (typeof key === 'object') invalidRecordQuery('普通字段不能使用关系组键');
   if (
     field.valueType === 'multi_select' &&
     typeof key === 'string' &&

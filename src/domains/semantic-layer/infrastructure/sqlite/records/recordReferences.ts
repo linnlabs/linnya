@@ -62,6 +62,7 @@ export function createRecordReferences(db: Database.Database, documents: Semanti
     );
   }
   return {
+    state,
     admit(
       project: string,
       field: SemanticPropertyDefinition,

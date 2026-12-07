@@ -25,7 +25,8 @@ interface Group<T> {
 export type SemanticRecordWhere =
   | readonly SemanticRecordCondition[]
   | Group<SemanticRecordCondition | Group<SemanticRecordCondition>>;
-export type SemanticRecordGroupKey = string | number | boolean | null;
+export type RecordRelationGroupKey = SemanticTarget | { readonly kind:'unavailable' };
+export type SemanticRecordGroupKey = string | number | boolean | null | RecordRelationGroupKey;
 export interface SemanticRecordSelection {
   readonly containerId?: string;
   readonly where?: SemanticRecordWhere;

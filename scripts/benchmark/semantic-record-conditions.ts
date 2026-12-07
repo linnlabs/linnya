@@ -32,7 +32,7 @@ export function conditionCells(index: number): Record<string, SemanticRecordValu
     f016: index % 3 ? ['x'] : ['x', 'y'],
     f017: { kind: 'actor', actor: { kind: 'user', id: `u${index % 13}` } },
     ...(index % 5 === 0
-      ? { f018: { kind: 'relation', targets: [{ kind: 'document', id: 'book' }] } as const }
+      ? { f018: { kind: 'relation', targets: [{ kind: 'document', id: 'book' },{kind:'record',id:`r${String((index/5)%300).padStart(6,'0')}` }] } as const }
       : {}),
   };
 }
@@ -99,6 +99,9 @@ export function benchmarkRecordConditions(
     assert.equal(page.kind, 'page');
     return page.rows.length;
   });
+  measure('relation groups', () => reader.groups(manual,'f018','f001').groups.length);
+  measure('relation group count', () => reader.count({...manual,group:{fieldId:'f018',key:{kind:'record',id:'r000001'}}}).total);
+  measure('unavailable targets', () => reader.count({...manual,group:{fieldId:'f018',key:{kind:'unavailable'}}}).total);
   measure('groups', () => reader.groups(manual, 'f016').groups.length);
   measure('locate in group', () => {
     const hit = reader.locate({ ...sorted, group: { fieldId: 'f016', key: 'y' } }, 10000);

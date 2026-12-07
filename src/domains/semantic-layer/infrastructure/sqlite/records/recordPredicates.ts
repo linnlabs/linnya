@@ -8,11 +8,14 @@ import {
   type RecordQueryFields,
   type SemanticRecordCondition,
   type SemanticRecordSelection,
+  type SemanticRecordGroupKey,
+  invalidRecordQuery,
 } from '@app/schemas/semantic-field-values';
 import { recordFieldVisible, scalarKey } from './fieldOrder';
 import type { RecordSqlValue } from '../../../features/records/functions/recordSeek';
 
 export interface Predicate {
+  membership?: string;
   sql: string;
   params: RecordSqlValue[];
 }
@@ -101,7 +104,8 @@ export function groupExpression(field: RecordQueryFields, row: string, id: strin
 export function recordFilters(
   query: SemanticRecordSelection,
   field: RecordQueryFields,
-  row: string
+  row: string,
+  relationFilter: (id:string,key:SemanticRecordGroupKey)=>Predicate
 ): Predicate {
   const filter = compileRecordWhere(
     query.where,
@@ -119,6 +123,11 @@ export function recordFilters(
   if (!group) return filter;
   const def = field(group.fieldId);
   validateRecordGroupKey(def, group.key);
+  if (def.valueType === 'object_refs') {
+    const relation = relationFilter(group.fieldId,group.key);
+    return {...relation,sql:`(${filter.sql}) AND (${relation.sql})`,params:[...filter.params,...relation.params]};
+  }
+  if (typeof group.key === 'object' && group.key !== null) return invalidRecordQuery('标量分组需要标量键');
   const raw = groupExpression(field, row, group.fieldId);
   const multi = def.valueType === 'multi_select' && group.key !== null;
   const test =

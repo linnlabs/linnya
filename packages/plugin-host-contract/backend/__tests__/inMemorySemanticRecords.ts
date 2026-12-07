@@ -16,7 +16,7 @@ import { relationTargets, selectedRows, valueAt } from './semanticRecordSelectio
 export interface SemanticRecordTestRuntimeOptions {
   readonly projectId: string;
   /** 都是当前项目的文档，只有声明容器能力的活动文档能接收新记录。 */
-  readonly documents: readonly { readonly id: string; readonly revision: number; readonly inTrash: boolean; readonly container: boolean; readonly ownsRecordTag?: true }[];
+  readonly documents: readonly { readonly id: string; readonly name?: string; readonly revision: number; readonly inTrash: boolean; readonly container: boolean; readonly ownsRecordTag?: true }[];
   readonly tags?: readonly TestFieldTag[];
   readonly runId?: string;
   /** 仅供测试宿主绑定当前调用，与插件写入参数分开。 */
@@ -110,7 +110,17 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
   function project(row: SemanticRecord): SemanticRecord {
     return { ...row, values: Object.fromEntries(Object.entries(row.values).filter(([id]) => fields.available(id, row.containerId))) };
   }
-  const schema = { available: fields.available, field(id: string,inferred:SemanticValueType='text'): RecordQueryField {
+  const schema = { available: fields.available,
+    targetActive: (target: SemanticRecordObjectRef,id:string) => targetState(target,id) === 'active',
+    label(target:SemanticRecordObjectRef, display?:string) {
+      if (target.kind === 'document') return documents.get(target.id)?.name ?? null;
+      const row = state.rows.get(target.id);
+      if (row) for (const id of fields.textFields(row.containerId)) {
+        const value = row.values[id];
+        if ((!display || display === id) && typeof value === 'string' && value.length) return value;
+      }
+      return null;
+    }, field(id: string,inferred:SemanticValueType='text'): RecordQueryField {
     const field = fields.property(id);
     if (field) return field;
     // 早期无定义夹具允许直接写字段 ID；仅在这种夹具中从实际存储值识别基础类型。
@@ -408,8 +418,8 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     locate(query, index) { return activeContainer(query.containerId) ? queryResult(() => locateRecord(availableRows(state),projectId,schema,query,version(state,query.containerId),index)) : {kind:'invalid_query'}; },
     find(query,search) { if (!activeContainer(query.containerId)) invalidRecordQuery('容器不可用');
       return {indices:findRecords(availableRows(state),schema,query,search),version:version(state,query.containerId)}; },
-    groups(query,id) { if (!activeContainer(query.containerId)) invalidRecordQuery('容器不可用');
-      return {groups:groupRecords(availableRows(state),schema,query,id),version:version(state,query.containerId)}; },
+    groups(query,id,displayField) { if (!activeContainer(query.containerId)) invalidRecordQuery('容器不可用');
+      return {groups:groupRecords(availableRows(state),schema,query,id,displayField),version:version(state,query.containerId)}; },
     readTargets(id, fieldId) {
       const row = record(state, id);
       if (!row) return [];
