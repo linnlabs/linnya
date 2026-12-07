@@ -205,6 +205,61 @@ it('trials a row, confirms six rows, retries only the provider failure and regen
   expect((await s.finish(returned.batchId)).items[0].state).toBe('completed');
 });
 
+it('counts only remaining empty cells after a five-row sample and keeps stopped rows out of failures', async ({
+  onTestFinished,
+}) => {
+  const hold = Promise.withResolvers<void>();
+  const calls: string[] = [];
+  const s = await studio(async (_project, work) => {
+    calls.push(work.item.id);
+    // 让前五条样稿和四条铺开结果写回，余下的请求停在模型端，稳定复现用户中途停止。
+    if (calls.length > 9) await hold.promise;
+    return { output: { kind: 'text', modelId: 'fixture', text: work.item.prompt } };
+  });
+  onTestFinished(s.close);
+  const input = s.field('提示词', 'text'),
+    columnId = s.field('摘要', 'text');
+  await s.invoke({
+    op: 'configure',
+    columnId,
+    expectedLayoutRevision: s.layout().revision,
+    settings: { kind: 'text', template: '{{1}}', inputColumnIds: [input] },
+  });
+  const ids = Array.from({ length: 21 }, (_, i) => {
+    const positionKey = String(i).padStart(2, '0');
+    const written = s.records.write({
+      kind: 'create',
+      containerId: s.tableId,
+      expectedRevision: 0,
+      positionKey,
+      cells: { [input]: { value: `材料 ${positionKey}` } },
+    });
+    assert(written.kind === 'written');
+    return written.receipt.id;
+  });
+  const trial = await s.gesture({ op: 'submit', columnId, scope: { kind: 'sample' } });
+  assert(trial.status === 'started');
+  await s.finish(trial.batchId);
+  expect(calls).toEqual(ids.slice(0, 5));
+  const run = await s.gesture({ op: 'submit', columnId, scope: { kind: 'empty' } });
+  assert(run.status === 'started');
+  try {
+    await vi.waitFor(() => expect(calls).toHaveLength(13));
+    await s.invoke({ op: 'stop', batchId: run.batchId });
+  } finally {
+    hold.resolve();
+  }
+  const stopped = await s.finish(run.batchId);
+  expect(s.host.summaries.map(summary => summary.itemCount)).toEqual([5, 16]);
+  expect(stopped.items.map(item => item.id)).toEqual(ids.slice(5));
+  expect(stopped.items.filter(item => item.state === 'completed')).toHaveLength(4);
+  expect(
+    stopped.items.filter(item => item.state === 'failed' && item.reason === 'cancelled')
+  ).toHaveLength(12);
+  expect(new Set(calls).size).toBe(calls.length);
+  expect(ids.filter(id => s.records.read(id)?.values[columnId] !== undefined)).toHaveLength(9);
+});
+
 it('keeps concurrent edits and trash intact while confirmed model calls finish', async ({
   onTestFinished,
 }) => {
