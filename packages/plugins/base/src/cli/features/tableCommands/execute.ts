@@ -1,3 +1,4 @@
+import { newView } from '../../../backend/features/baseDocument/newView';
 import { exportCsv } from '../../../backend/features/csv/exportView';
 import { importCsv, previewCsv } from '../../../backend/features/csv/importView';
 import { randomUUID } from 'node:crypto';
@@ -168,7 +169,7 @@ export async function executeBaseCommand(
   ) {
     const change =
       command.kind === 'viewAdd'
-        ? { kind: 'add', view: file }
+        ? { kind: 'add', view: newView(readLayout(db, table), file) }
         : command.kind === 'viewUpdate'
           ? {
               kind: 'update',

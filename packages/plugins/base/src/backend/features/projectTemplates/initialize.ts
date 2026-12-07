@@ -1,3 +1,4 @@
+import { newView } from '../baseDocument/newView';
 import { randomUUID } from 'node:crypto';
 import { createWorkspaceService } from '@plugin/backend/workspaceRuntime';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
@@ -79,7 +80,8 @@ export function initializeTemplate(
           if (!result.ok) throw new Error(result.message);
           revision = result.result.revision;
         }
-        const { columns } = readLayout(db, id);
+        const layout = readLayout(db, id),
+          { columns } = layout;
         const column = (name: string) => {
           const c = columns.find(c => c.columnId === fieldIds.get(name));
           if (!c) throw new Error(`模板字段不存在：${name}`);
@@ -103,18 +105,15 @@ export function initializeTemplate(
                 : [];
           revision = editLayout(db, projectId, id, revision, {
             kind: 'add',
-            view: {
+            view: newView(layout, {
               id: randomUUID(),
               name: v.name,
               type: v.type,
-              visibleColumns: (v.type === 'grid' ? columns : columns.slice(0, 4)).map(c => ({
-                columnId: c.columnId,
-              })),
               group: v.group ? { columnId: column(v.group).columnId } : null,
               order: { hasSort: false, sorts: [] },
               rowHeight: 36,
               filter: { kind: 'all', terms },
-            },
+            }),
           }).revision;
         }
         step = `${spec.name} · 示例记录`;
