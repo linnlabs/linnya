@@ -4,6 +4,19 @@ import type {
   GenerationProgress,
 } from '@plugin/backend/pluginGeneration';
 
+/** 仅在没有选择具体值时使用；已保存的形状不会随模型切换而改变。 */
+export const BASE_DEFAULT_IMAGE_SHAPES = {
+  size: { kind: 'size', size: '1024x1024' },
+  aspect_ratio: { kind: 'aspect_ratio', aspectRatio: '1:1' },
+} as const satisfies Record<GenerationImageItem['shape']['kind'], GenerationImageItem['shape']>;
+
+export interface BaseGenerationAvailability {
+  readonly textModelUnavailableReason?: string | null;
+  readonly imageModelUnavailableReason?: string | null;
+  /** 预检完成且图片用途可用时才有形状信息；具体选项仍由模型校验。 */
+  readonly image: { readonly shape: GenerationImageItem['shape']['kind'] } | null;
+}
+
 /** 输入按稳定字段 ID 排列；模板中的 {{1}}、{{2}} 引用这个顺序，列改名不改变含义。 */
 export type BaseGenerationSettings = {
   readonly template: string;
@@ -25,7 +38,8 @@ export type BaseGenerationScope =
   | { readonly kind: 'selected'; readonly rowIds: readonly string[] }
   | { readonly kind: 'all' | 'empty' | 'stale' };
 export type BaseGenerationItem =
-  | GenerationItemStatus
+  | Exclude<GenerationItemStatus, { state: 'failed' }>
+  | (Extract<GenerationItemStatus, { state: 'failed' }> & { readonly message?: string })
   | {
       readonly id: string;
       readonly state: 'skipped';
