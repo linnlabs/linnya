@@ -74,10 +74,7 @@ export async function executeBaseCommand(
       result: { tableId: table, revision: next.revision, views: readLayout(db, table).views },
     };
   }
-  const runtime = rowsFor(db, projectId, {
-    agentRunId: context.agentRunId,
-    conversationId: context.conversationId,
-  });
+  const runtime = rowsFor(db, projectId);
   switch (command.kind) {
     case 'backlinks':
       return {

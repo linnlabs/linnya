@@ -3,11 +3,9 @@ import { readSmallTable } from '../base/src/backend/features/baseDocument/previe
 import assert from 'node:assert/strict';
 import * as push from '@plugin/backend/pluginRendererPush';
 import { expect, it, vi } from 'vitest';
-import type { SemanticRecordPort } from '@plugin/backend/semanticRecords';
+import { openBaseRecords } from '../base/src/backend/adapters/baseHost';
 import { createSemanticFieldPort } from '@plugin/backend/semanticFields';
 import { createHostSemanticLayer } from 'src/app-hosts/linnya/application/semantic-schema';
-import { createSqliteRecordCollection, SemanticLayerError } from 'src/domains/semantic-layer';
-import { readWorkspaceDocumentIdentity } from 'src/features/workspace/infrastructure/sqlite/workspaceDocumentProjection';
 import { baseWorkspace } from './fixtures/baseProject';
 import { createBaseBackendPlugin } from '../base/src/backend';
 import { readLayout } from '../base/src/backend/features/baseDocument/content';
@@ -91,76 +89,26 @@ it('projects project-scoped references, assets, actors and computed recurrence f
     expect(copyLayout.tableTagId).not.toBe(tag);
     expect(copyLayout.columns.map(c => c.columnId)).toEqual([link, image, owner, cycle]);
     expect(layout().columns[0].targetTagId).toBe(targetTag);
-    const collection = createSqliteRecordCollection(db, projectId, {
-      documents: { read: id => readWorkspaceDocumentIdentity(db, id) },
-      acceptsRecords: type => type === 'base',
-    });
-    const seed = (containerId: string, tagId: string) => {
-      const row = collection.create(containerId);
-      layer.tagObject(
-        { projectId, ref: { kind: 'record', id: row.id }, expectedRevision: row.revision },
-        [tagId]
-      );
-      return row.id;
+    const rowsFor = createBaseRows();
+    const runtime = rowsFor(db, projectId);
+    const seed = (containerId: string) => {
+      const result = runtime.access.records.write({
+        kind: 'create',
+        containerId,
+        positionKey: 'a0',
+        expectedRevision: 0,
+        cells: {},
+      });
+      assert(result.kind === 'written');
+      return result.receipt.id;
     };
-    const from = seed(table, tag),
-      to = seed(dest, targetTag);
+    const from = seed(table),
+      to = seed(dest);
     const ref = { kind: 'record', id: from } as const,
       target = { kind: 'record', id: to } as const;
     const fields = createSemanticFieldPort(db, projectId, tag)
       .list()
       .map(f => f.id);
-    // 只组合本场景用到的真实 SQLite 操作。宿主尚未导出完整记录门面。
-    const unused = (): never => {
-      throw new Error('本场景未使用此记录操作');
-    };
-    const records: SemanticRecordPort = {
-      ...collection,
-      read(id) {
-        const containerId = id === from ? table : dest;
-        const page = collection.readWindow({
-          query: { containerId, sort: { kind: 'manual' } },
-          fieldIds: fields,
-          limit: 8,
-        });
-        assert(page.kind === 'page');
-        return page.rows.find(r => r.id === id) ?? null;
-      },
-      readTargets: (id, field) => layer.readTargets(projectId, { kind: 'record', id }, field),
-      readBacklinks: target =>
-        layer
-          .readBacklinks(projectId, target)
-          .filter(source => source.kind === 'record')
-          .map(({ id, fieldId }) => ({ id, fieldId })),
-      write(change) {
-        assert(change.kind === 'set');
-        try {
-          const stored = layer.setValues(
-            {
-              projectId,
-              ref: { kind: 'record', id: change.id },
-              expectedRevision: change.expectedRevision,
-            },
-            Object.fromEntries(Object.entries(change.cells).map(([key, cell]) => [key, cell.value]))
-          );
-          return { kind: 'written', receipt: { id: change.id, revision: stored.revision } };
-        } catch (error) {
-          if (error instanceof SemanticLayerError && error.code === 'invalid_value')
-            return { kind: 'invalid_cell', fieldId: Object.keys(change.cells)[0] };
-          throw error;
-        }
-      },
-      writeBatch(changes) {
-        assert.equal(changes.length, 1);
-        const result = this.write(changes[0]);
-        return result.kind === 'written'
-          ? { kind: 'written', receipts: [result.receipt] }
-          : { kind: 'rejected', changeIndex: 0, failure: result };
-      },
-      readCellSource: unused,
-    };
-    const rowsFor = createBaseRows(() => ({ records }));
-    const runtime = rowsFor(db, projectId);
     const cli = createBaseCli(rowsFor);
     async function run(argv: string[]): Promise<unknown> {
       const command = cli.prepare({
@@ -266,7 +214,7 @@ it('projects project-scoped references, assets, actors and computed recurrence f
       expect(preview).toMatchObject({ affected: 1, cleared: 0 });
       expect(JSON.parse(preview.samples[0].to ?? 'null')).toEqual(before.cells[columnId]);
     }
-    const small = () => readSmallTable(db, table, () => ({ records }));
+    const small = () => readSmallTable(db, table, openBaseRecords);
     const beforeTrash = small();
     context.workspaceService.deleteNode(dest);
     expect(small().revisionKey).not.toBe(beforeTrash.revisionKey);
