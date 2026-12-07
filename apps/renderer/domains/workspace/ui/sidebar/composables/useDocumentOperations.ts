@@ -41,7 +41,7 @@ interface WorkspaceTreeStorePort {
 }
 
 interface NotificationStorePort {
-  show(message: string, type: 'success' | 'warning' | 'error'): void;
+  show(message: string, type: 'info' | 'success' | 'warning' | 'error'): void;
 }
 
 interface CreateNodeOptions {
@@ -96,6 +96,10 @@ export function useDocumentOperations(
         enabledPluginsStore.enabledPluginIds,
         enabledPluginsStore.states,
       );
+      if (availability.state === 'loading') {
+        notificationStore.show(workspaceMessage('workspace.sidebar.node.pluginLoading', { pluginName: availability.pluginName }), 'info');
+        return;
+      }
       if (availability.state !== 'enabled') {
         logUnavailableDocumentTypeDiagnostics({
           source: 'useDocumentOperations',

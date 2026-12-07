@@ -5,6 +5,7 @@ import {
   rendererUiPluginRuntimeEntries,
 } from '../../../../../scripts/build/renderer-ui-runtime/rendererUiRuntimeEntryCatalog.mjs';
 
+import { enqueueRendererPluginSync } from '../orchestration/rendererPluginSyncQueue';
 import type { RendererPluginContribution } from '../types';
 import {
   activateRendererPlugin,
@@ -205,7 +206,6 @@ export interface RuntimeRendererPluginLoaderDiagnostics {
 }
 
 let rendererPluginLoaderRunId = 0;
-let rendererPluginSyncTail: Promise<void> = Promise.resolve();
 let latestRendererPluginLoaderDiagnostics: RuntimeRendererPluginLoaderDiagnostics = {
   runId: 0,
   status: 'idle',
@@ -779,22 +779,28 @@ async function syncRuntimeRendererPlugins(options: RuntimeRendererPluginLoaderOp
     error: null,
   };
   publishRendererPluginLoaderDiagnostics();
-  const rendererEntriesApi = options.rendererEntriesApi ?? window.electronAPI?.plugins?.rendererEntries;
-  if (!rendererEntriesApi) {
-    const error = describeRendererPluginError(new Error(`${rendererPluginLoaderLogPrefix} renderer 插件入口 API 不可用`));
+  try {
+    await syncRendererPluginSnapshot(options, runId);
+  } catch (error) {
+    // 入口列表或宿主模块本身也可能拒绝，文档类型查询需要看到这轮登记的终态。
     latestRendererPluginLoaderDiagnostics = {
       ...latestRendererPluginLoaderDiagnostics,
       status: 'failed',
       completedAt: new Date().toISOString(),
-      hostModules: describeRendererPluginHostModules(),
-      registryBeforeEntriesApi: describeRendererPluginRegistryForDiagnostics(),
-      error,
+      error: describeRendererPluginError(error),
     };
     publishRendererPluginLoaderDiagnostics();
-    console.error(`${rendererPluginLoaderLogPrefix} renderer-entries-api-missing`, {
-      hostModules: describeRendererPluginHostModules(),
-      registry: describeRendererPluginRegistryForDiagnostics(),
-    });
+    throw error;
+  }
+}
+
+async function syncRendererPluginSnapshot(options: RuntimeRendererPluginLoaderOptions, runId: number): Promise<void> {
+  const rendererEntriesApi = options.rendererEntriesApi ?? window.electronAPI?.plugins?.rendererEntries;
+  if (!rendererEntriesApi) {
+    const hostModules = describeRendererPluginHostModules();
+    const registry = describeRendererPluginRegistryForDiagnostics();
+    latestRendererPluginLoaderDiagnostics = { ...latestRendererPluginLoaderDiagnostics, hostModules, registryBeforeEntriesApi: registry };
+    console.error(`${rendererPluginLoaderLogPrefix} renderer-entries-api-missing`, { hostModules, registry });
     throw new Error(`${rendererPluginLoaderLogPrefix} renderer 插件入口 API 不可用`);
   }
 
@@ -815,14 +821,6 @@ async function syncRuntimeRendererPlugins(options: RuntimeRendererPluginLoaderOp
   const rawResult = await rendererEntriesApi();
   const result = parseRendererEntriesResult(rawResult);
   if (!result.success) {
-    const error = describeRendererPluginError(new Error(result.error ?? 'renderer 插件入口读取失败'));
-    latestRendererPluginLoaderDiagnostics = {
-      ...latestRendererPluginLoaderDiagnostics,
-      status: 'failed',
-      completedAt: new Date().toISOString(),
-      error,
-    };
-    publishRendererPluginLoaderDiagnostics();
     console.error(`${rendererPluginLoaderLogPrefix} renderer-entries-invalid`, {
       error: result.error,
       result: describeUnknownRendererEntriesResult(rawResult),
@@ -884,7 +882,5 @@ async function syncRuntimeRendererPlugins(options: RuntimeRendererPluginLoaderOp
  * 前一次失败只反馈给对应调用方，不会阻断后续同步。
  */
 export function loadRuntimeRendererPlugins(options: RuntimeRendererPluginLoaderOptions = {}): Promise<void> {
-  const sync = rendererPluginSyncTail.then(() => syncRuntimeRendererPlugins(options));
-  rendererPluginSyncTail = sync.catch(() => undefined);
-  return sync;
+  return enqueueRendererPluginSync(() => syncRuntimeRendererPlugins(options));
 }

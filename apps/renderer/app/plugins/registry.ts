@@ -1,5 +1,6 @@
 import type { PluginId, PluginMeta, PluginStateView } from '@app/schemas';
 import { ref, type Ref } from 'vue';
+import { hasSettledRendererPluginRegistration } from './orchestration/rendererPluginSyncQueue';
 import { ConversationSelectedAgentIdSchema } from '@app/schemas';
 import type { RuntimeRendererPluginLoaderDiagnostics } from './loader/runtimeRendererPluginLoader';
 import type {
@@ -52,7 +53,7 @@ export type DocumentNodeTypeAvailability =
       extension?: string;
     }
   | {
-      state: 'load-failed';
+      state: 'loading' | 'load-failed';
       nodeType: string;
       pluginId: PluginId;
       pluginName: string;
@@ -668,41 +669,18 @@ export function resolveDocumentTypeByNodeType(
     return { state: 'unknown', nodeType };
   }
 
-  if (owned.pluginState.state === 'enabled') {
-    logEnabledPluginDocumentTypeLoadFailed({
-      nodeType,
-      pluginState: owned.pluginState,
-      ownedFileType: owned.ownedFileType,
-    });
-    return {
-      state: 'load-failed',
-      nodeType,
-      pluginId: owned.pluginState.meta.id,
-      pluginName: owned.pluginState.meta.name,
-      label: owned.ownedFileType.label,
-      extension: owned.ownedFileType.extension,
-    };
-  }
-
-  if (owned.pluginState.state === 'disabled') {
-    return {
-      state: 'disabled',
-      nodeType,
-      pluginId: owned.pluginState.meta.id,
-      pluginName: owned.pluginState.meta.name,
-      label: owned.ownedFileType.label,
-      extension: owned.ownedFileType.extension,
-    };
-  }
-
-  return {
-    state: 'missing',
+  const owner = {
     nodeType,
     pluginId: owned.pluginState.meta.id,
     pluginName: owned.pluginState.meta.name,
     label: owned.ownedFileType.label,
     extension: owned.ownedFileType.extension,
   };
+  if (owned.pluginState.state !== 'enabled') return { ...owner, state: owned.pluginState.state };
+  if (!hasSettledRendererPluginRegistration()) return { ...owner, state: 'loading' };
+
+  logEnabledPluginDocumentTypeLoadFailed({ nodeType, ...owned });
+  return { ...owner, state: 'load-failed' };
 }
 
 export function listDocumentTypes(): readonly DocumentTypeContribution[] {

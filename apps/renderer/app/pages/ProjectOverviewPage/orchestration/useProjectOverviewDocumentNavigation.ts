@@ -18,6 +18,10 @@ export function useProjectOverviewDocumentNavigation() {
 
   return async (row: ProjectOverviewDocumentTarget, projectId: string): Promise<void> => {
     const availability = resolveDocumentTypeByNodeType(row.nodeType, plugins.enabledPluginIds, plugins.states);
+    if (availability.state === 'loading') {
+      notifications.show(workspaceMessage('workspace.sidebar.node.pluginLoading', { pluginName: availability.pluginName }), 'info');
+      return;
+    }
     if (availability.state !== 'enabled') {
       notifications.show(getDocumentTypeUnavailableMessage(availability, {
         disabled: params => workspaceMessage('workspace.sidebar.node.unavailable.disabled', params),

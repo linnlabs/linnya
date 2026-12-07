@@ -168,6 +168,10 @@ export function useSidebarFileTreeOpen(options: UseWorkspaceSidebarFileOpenOptio
       options.enabledPluginsStore.states,
     );
 
+    if (isPlainOpenClick && documentAvailability.state === 'loading') {
+      options.notificationStore.show(options.workspaceMessage('workspace.sidebar.node.pluginLoading', { pluginName: documentAvailability.pluginName }), 'info');
+      return;
+    }
     if (
       isPlainOpenClick &&
       documentAvailability.state !== 'enabled' &&
