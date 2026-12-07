@@ -29,11 +29,13 @@ const props = withDefaults(
     anchorEl: HTMLElement;
     canCreateOption?: boolean;
     creatingOption?: boolean;
+    elevated?: boolean;
     translate?: GridTranslateFn;
   }>(),
   {
     canCreateOption: false,
     creatingOption: false,
+    elevated: false,
     translate: defaultRecordDetailTranslate,
   }
 );
@@ -72,7 +74,7 @@ const { style: anchoredStyle } = useAnchoredPosition({
 
 const panelStyle = computed<CSSProperties>(() => ({
   ...anchoredStyle.value,
-  zIndex: rendererUiOverlayLayer('popover'),
+  zIndex: rendererUiOverlayLayer(props.elevated ? 'portalMenu' : 'popover'),
 }));
 
 const isChoiceOrDate = computed(
