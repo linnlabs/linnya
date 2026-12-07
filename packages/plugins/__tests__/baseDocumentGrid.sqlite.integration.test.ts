@@ -6,7 +6,7 @@ import type { BackendPluginIpcHandler } from '@plugin/backend/pluginIpcRuntime';
 import * as workspace from '@plugin/renderer/workspaceRuntime';
 import { baseProject } from './fixtures/baseProject';
 import { editLayout } from '../base/src/backend/features/baseDocument/editLayout';
-import { readBaseContent } from '../base/src/backend/features/baseDocument/content';
+import { readBaseContent, readLayout } from '../base/src/backend/features/baseDocument/content';
 import { baseFileHandler } from '../base/src/renderer/features/baseDocument/fileHandler';
 import BaseDocumentPage from '../base/src/renderer/features/baseDocument/BaseDocumentPage.vue';
 
@@ -40,7 +40,7 @@ it('opens saved columns and switches the grid to a filtered, sorted price list t
       id: 'all',
       type: 'grid',
       name: '全部',
-      visibleColumns: [{ columnId: 'vendor', width: 185 }],
+      visibleColumns: [{ columnId: 'stage', width: 185 }, { columnId: 'vendor' }],
       filter: { match: 'all', conditions: [] },
       order: { hasSort: false, sorts: [] },
       group: null,
@@ -67,6 +67,14 @@ it('opens saved columns and switches the grid to a filtered, sorted price list t
         order: { hasSort: true, sorts: [{ columnId: 'price', direction: 'desc' }] },
       },
     });
+    editLayout(p.db, p.projectId, p.tableId, 3, {
+      kind: 'bind',
+      columns: readLayout(p.db, p.tableId).columns.map(col =>
+        col.columnId === 'stage'
+          ? { ...col, label: '阶段', options: [{ id: 'open', name: '待核实' }] }
+          : col
+      ),
+    });
     p.records.writeBatch(
       [2, 8, 9].map((price, i) => ({
         kind: 'create',
@@ -92,7 +100,12 @@ it('opens saved columns and switches the grid to a filtered, sorted price list t
     await vi.waitFor(() =>
       expect(node.querySelector('[role="grid"]')?.getAttribute('aria-rowcount')).toBe('4')
     );
-    expect(node.querySelector('[role="columnheader"]')?.textContent).toContain('供应商');
+    expect(node.querySelector('[role="columnheader"]')?.textContent).toContain('阶段');
+    await vi.waitFor(() =>
+      expect(node.querySelector('[role=gridcell][data-column-id=stage]')?.textContent?.trim()).toBe(
+        '待核实'
+      )
+    );
     const tab = Array.from(node.querySelectorAll('button')).find(b => b.textContent === '待核实');
     expect(tab).toBeDefined();
     tab?.click();

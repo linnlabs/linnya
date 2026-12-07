@@ -9,7 +9,15 @@ import { createBaseRendererRowSource, subscribeRelationTargetChanges } from '../
 import { openedTable, readTableLayout } from './openedTable';
 
 export function useTableView(transport: BaseRowWindowSource = createBaseRendererRowSource()) {
-  const display = createStructuredDisplay();
+  const optionNames = computed(
+    () =>
+      new Map(
+        openedTable.value?.layout.columns.flatMap(col =>
+          (col.options ?? []).map(option => [option.id, option.name] as const)
+        )
+      )
+  );
+  const display = createStructuredDisplay(() => optionNames.value);
   const selected = shallowRef<string>();
   const reloadError = shallowRef('');
   let stop: (() => void) | undefined;
