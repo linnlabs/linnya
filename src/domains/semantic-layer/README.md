@@ -173,3 +173,7 @@ Agent 与根运行 Agent 由账本的同一规则从运行记录查出，子任�
 pnpm exec vitest run src/domains/semantic-layer src/domains/action-ledger
 pnpm exec vitest run packages/plugins/__tests__/databaseUpgrade.sqlite.integration.test.ts
 ```
+
+## 记录变更订阅
+
+插件记录端口按工作区主连接订阅。内容、来源和最后活动变化报告行 ID，移动、回收、恢复和物理清空使容器整窗失效。单个容器在同一事务超过 100 个不同行时也交付整窗失效。定义水位属于整个工作区，单独带标志。临时触发器把候选身份放在同一 SQLite 事务中，外层回滚和内层保存点回滚都撤掉相应候选。同步写入结束后在微任务中按提交身份投递；多个端口共享监听，取消即停止交付。该信号不跨连接，关闭连接即释放临时数据。
