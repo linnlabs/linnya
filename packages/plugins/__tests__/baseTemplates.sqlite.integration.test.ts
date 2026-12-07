@@ -26,6 +26,9 @@ it.each(['novel', 'research'] as const)(
     expect(result.tasks).toMatchObject([{ category: 'todo', table: '任务.base' }]);
     for (const t of result.tables.filter(t => t.total))
       expect(readLayout(p.db, t.id).views.length).toBeGreaterThan(0);
+    expect(
+      result.tables.filter(t => t.total).every(t => t.creator === `base.template.${key}`)
+    ).toBe(true);
     expect(result.tables.filter(t => t.total)).toHaveLength(key === 'novel' ? 5 : 6);
   }
 );

@@ -13,6 +13,12 @@ const [fileType] = manifest.ownedFileTypes;
 
 const zh = {
   ...BOARD_MESSAGES_ZH,
+  'base.creator.user': '我',
+  'base.creator.external': '外部执行者',
+  'base.creator.plugin': '插件',
+  'base.creator.run': 'Agent',
+  'base.creator.subrun': '子 Agent',
+
   'base.csv.import': '导入 CSV',
   'base.csv.export': '导出 CSV',
   'base.csv.rows': '行',
@@ -87,6 +93,12 @@ const zh = {
 };
 const en: Record<keyof typeof zh, string> = {
   ...BOARD_MESSAGES_EN,
+  'base.creator.user': 'Me',
+  'base.creator.external': 'External executor',
+  'base.creator.plugin': 'Plugin',
+  'base.creator.run': 'Agent',
+  'base.creator.subrun': 'Subagent',
+
   'base.csv.import': 'Import CSV',
   'base.csv.export': 'Export CSV',
   'base.csv.rows': 'rows',

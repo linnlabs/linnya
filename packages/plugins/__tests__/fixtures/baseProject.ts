@@ -42,7 +42,7 @@ export async function baseWorkspace(path = ':memory:', schemaVersion?: number, h
     if (!historical) return hook.createDocument?.({ context, projectId, name, parentId: null });
     // 声明生效前的表只有初版正文；启用新版插件不能偷偷补建标签。
     const node = workspaceService.createNode({ type: 'base', projectId, name, parentId: null });
-    db.prepare('INSERT INTO base_documents VALUES (?, ?)').run(
+    db.prepare('INSERT INTO base_documents (node_id,content_json) VALUES (?, ?)').run(
       node.id,
       JSON.stringify({ formatVersion: 1, views: [] })
     );

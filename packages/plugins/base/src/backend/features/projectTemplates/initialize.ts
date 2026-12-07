@@ -34,8 +34,10 @@ export function initializeTemplate(
           step = `创建${spec.name}`;
           return [
             spec.name,
-            createBaseDocument({ context, name: `${spec.name}.base`, projectId, parentId: null })
-              .documentId,
+            createBaseDocument(
+              { context, name: `${spec.name}.base`, projectId, parentId: null },
+              key
+            ).documentId,
           ];
         })
       );

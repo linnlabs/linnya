@@ -76,7 +76,7 @@ const statuses = ['waiting', 'all', 'todo', 'doing', 'review', 'done', 'canceled
             <td>{{ table.doing }}</td>
             <td>{{ table.waiting }}</td>
             <td>{{ table.updated === null ? '—' : new Date(table.updated).toLocaleString() }}</td>
-            <td>{{ table.creator ?? '—' }}</td>
+            <td>{{ table.creator ? t(gridMessage(table.creator)) : '—' }}</td>
           </tr>
         </tbody>
       </table></template

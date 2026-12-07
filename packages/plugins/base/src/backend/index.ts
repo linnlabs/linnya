@@ -1,3 +1,4 @@
+import { creatorMigration } from './features/projectManagement/creator';
 import { csvIpc } from './adapters/csvIpc';
 import { csvProgress } from '../shared/features/csv/messages';
 import { csvMigration } from './features/csv/importView';
@@ -61,6 +62,7 @@ export function createBaseBackendPlugin(
       reviewMigration,
       handoffMigration,
       csvMigration,
+      creatorMigration,
     ],
     documentTypeHooks: [createBaseDocumentHook(open)],
     pluginCli: createBaseCli(rowsFor),

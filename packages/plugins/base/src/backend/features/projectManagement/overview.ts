@@ -1,3 +1,4 @@
+import { creatorLabel } from './creator';
 import type { SemanticRecordCursor, SemanticRecordPort } from '@plugin/backend/semanticRecords';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { createWorkspaceService } from '@plugin/backend/workspaceRuntime';
@@ -89,7 +90,7 @@ export function projectManagement(
           doing: bindings ? doing : null,
           waiting: bindings ? pending : null,
           updated: node.updated_at ?? null,
-          creator: null,
+          creator: creatorLabel(db, id),
         });
       }
       return { tasks, tables };

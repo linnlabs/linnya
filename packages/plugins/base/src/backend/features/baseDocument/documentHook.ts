@@ -1,3 +1,4 @@
+import { tableCreator } from '../projectManagement/creator';
 import type { OpenBaseRecords } from '../../adapters/baseHost';
 import { createSemanticRecordPort } from '@plugin/backend/semanticRecords';
 import { createBasePreview, readSmallTable, smallTableText } from './preview';
@@ -16,7 +17,8 @@ import { projectStructure, emptyBaseDocument, readBaseContent, readStoredContent
 import { copyBaseLayout } from './copyLayout';
 
 export function createBaseDocument(
-  params: DocumentTypeBackendCreateParams | DocumentTypeBackendDuplicateParams
+  params: DocumentTypeBackendCreateParams | DocumentTypeBackendDuplicateParams,
+  template?: 'novel' | 'research'
 ) {
   const { databaseService, workspaceService } = params.context;
   if (!databaseService || !workspaceService) throw new Error('创建多维表格需要工作区文档服务。');
@@ -45,10 +47,9 @@ export function createBaseDocument(
         params.readCopiedFieldIds(node.id)
       );
     } else content = { ...emptyBaseDocument, tableTagId };
-    db.prepare('INSERT INTO base_documents (node_id, content_json) VALUES (?, ?)').run(
-      node.id,
-      JSON.stringify(content)
-    );
+    db.prepare(
+      'INSERT INTO base_documents (node_id, content_json,creator_json) VALUES (?, ?, ?)'
+    ).run(node.id, JSON.stringify(content), tableCreator(records.readCaller(), template));
     saveWorkspaceNodeTextSnapshot({
       db,
       nodeId: node.id,
