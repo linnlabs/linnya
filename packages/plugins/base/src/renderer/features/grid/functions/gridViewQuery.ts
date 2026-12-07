@@ -3,6 +3,7 @@ import {
   BASE_COLUMN_QUERY_CAPABILITIES,
   type BaseColumnTypeId,
   type BaseFilter,
+  type BaseRelativeDateCondition,
   type BaseSort,
   type BaseView,
   type BaseViewOrder,
@@ -22,8 +23,48 @@ import { formatDateTimeDisplay, formatLocalIsoInstant } from './cellValueParsing
 export const MAX_VIEW_SORTS = 3;
 
 export type GridConditionKind = SemanticRecordCondition['kind'];
+export type GridRelativeDatePeriod = BaseRelativeDateCondition['period'];
+export type GridRelativeDateOperator = `relative:${GridRelativeDatePeriod}`;
+export type GridFilterOperator = GridConditionKind | GridRelativeDateOperator;
 export type GridFilterTerm = BaseFilter['terms'][number];
 export type GridConditionGroup = Extract<GridFilterTerm, { readonly terms: readonly unknown[] }>;
+
+export const GRID_RELATIVE_DATE_PERIODS: readonly GridRelativeDatePeriod[] = [
+  'today',
+  'this_week',
+  'this_month',
+  'overdue',
+  'next_days',
+  'past_days',
+];
+
+export function supportsRelativeDateFilter(typeId: BaseColumnTypeId): boolean {
+  return typeId === 'date' || typeId === 'datetime';
+}
+
+export function isRelativeDateOperator(op: GridFilterOperator): op is GridRelativeDateOperator {
+  return op.startsWith('relative:');
+}
+
+export function parseRelativeDatePeriodFromOperator(
+  op: GridFilterOperator
+): GridRelativeDatePeriod | null {
+  if (!isRelativeDateOperator(op)) return null;
+  const raw = op.slice('relative:'.length);
+  return (GRID_RELATIVE_DATE_PERIODS as readonly string[]).includes(raw)
+    ? (raw as GridRelativeDatePeriod)
+    : null;
+}
+
+export function toRelativeDateOperator(period: GridRelativeDatePeriod): GridRelativeDateOperator {
+  return `relative:${period}`;
+}
+
+export function isRollingRelativeDatePeriod(
+  period: GridRelativeDatePeriod
+): period is 'next_days' | 'past_days' {
+  return period === 'next_days' || period === 'past_days';
+}
 
 /**
  * 直接从共享 `BASE_COLUMN_QUERY_CAPABILITIES` 投影各列可用比较清单，避免前端另行维护一份能力表。
@@ -84,9 +125,11 @@ export function normalizeFilterToBaseFilter(filter: BaseView['filter'] | undefin
 
 export function countFilterConditions(filter: BaseView['filter'] | undefined): number {
   const normalized = normalizeFilterToBaseFilter(filter);
-  let total = 0;
+  let total = normalized.relativeDates?.length ?? 0;
   for (const term of normalized.terms) {
-    total += isConditionGroup(term) ? term.terms.length : 1;
+    total += isConditionGroup(term)
+      ? term.terms.length + (term.relativeDates?.length ?? 0)
+      : 1;
   }
   return total;
 }
@@ -96,9 +139,13 @@ function isTemporalColumnType(typeId: BaseColumnTypeId | undefined): boolean {
 }
 
 export function getComparisonMessageKey(
-  kind: GridConditionKind,
+  kind: GridFilterOperator,
   columnType?: BaseColumnTypeId
 ): GridMessageKey | GridSharedFallbackKey {
+  if (isRelativeDateOperator(kind)) {
+    const relPeriod = parseRelativeDatePeriodFromOperator(kind) ?? 'today';
+    return `base.grid.filter.rel.${relPeriod}`;
+  }
   if (kind === 'lt' && isTemporalColumnType(columnType)) {
     return 'base.grid.filter.op.before';
   }
@@ -106,6 +153,28 @@ export function getComparisonMessageKey(
     return 'base.grid.filter.op.after';
   }
   return `base.grid.filter.op.${kind}`;
+}
+
+export function formatRelativeDateSummary(
+  condition: BaseRelativeDateCondition,
+  column: BaseGridColumn | undefined,
+  translate: GridTranslateFn = defaultGridMessageTranslate
+): string {
+  const fieldLabel = column?.label ?? condition.fieldId;
+  if (condition.period === 'next_days') {
+    const suffix = formatGridMessage(translate, 'base.grid.filter.rel.next_daysSummary', {
+      days: condition.days,
+    });
+    return `${fieldLabel} ${suffix}`;
+  }
+  if (condition.period === 'past_days') {
+    const suffix = formatGridMessage(translate, 'base.grid.filter.rel.past_daysSummary', {
+      days: condition.days,
+    });
+    return `${fieldLabel} ${suffix}`;
+  }
+  const periodLabel = formatGridMessage(translate, `base.grid.filter.rel.${condition.period}`);
+  return `${fieldLabel} ${periodLabel}`;
 }
 
 /** 将 Unix 毫秒时间戳格式化为与日期时间列一致的本地可读时刻。 */
@@ -211,10 +280,36 @@ export function buildBaseViewOrder(
   return { hasSort: true, sorts: [first, ...rest] };
 }
 
+/**
+ * 将指定列以升序/降序设为首要排序，保留其余合法排序并沿用 `buildBaseViewOrder` 的去重与上限。
+ */
+export function applyColumnSortToOrder(
+  currentSorts: readonly BaseSort[],
+  columnId: string,
+  direction: 'asc' | 'desc',
+  columns: readonly BaseGridColumn[]
+): BaseViewOrder {
+  const rest = currentSorts.filter(item => item.columnId !== columnId);
+  return buildBaseViewOrder([{ columnId, direction }, ...rest], columns);
+}
+
+export interface GridFilterSummaryLabelResolvers {
+  readonly resolveRelationTargetLabel?: (
+    columnId: string,
+    target: { readonly kind: 'record' | 'document'; readonly id: string }
+  ) => string | undefined;
+  readonly resolveAssigneeLabel?: (
+    actor:
+      | { readonly kind: 'user' | 'agent'; readonly id: string }
+      | { readonly kind: 'external' }
+  ) => string | undefined;
+}
+
 export function formatConditionSummary(
   condition: SemanticRecordCondition,
   column: BaseGridColumn | undefined,
-  translate: GridTranslateFn = defaultGridMessageTranslate
+  translate: GridTranslateFn = defaultGridMessageTranslate,
+  labelResolvers?: GridFilterSummaryLabelResolvers
 ): string {
   const fieldLabel = column?.label ?? condition.fieldId;
   const opLabel = resolveGridText(translate, getComparisonMessageKey(condition.kind, column?.type));
@@ -246,13 +341,20 @@ export function formatConditionSummary(
     return `${fieldLabel} ${opLabel} ${names.join('、')}`;
   }
   if (condition.kind === 'references') {
-    return `${fieldLabel} ${opLabel} ${condition.target.id}`;
+    const resolved = labelResolvers
+      ?.resolveRelationTargetLabel?.(condition.fieldId, condition.target)
+      ?.trim();
+    return `${fieldLabel} ${opLabel} ${resolved || condition.target.id}`;
   }
   if (condition.kind === 'actor_is') {
+    const resolved = labelResolvers?.resolveAssigneeLabel?.(condition.actor)?.trim();
     const label =
-      condition.actor.kind === 'external'
+      resolved ||
+      (condition.actor.kind === 'external'
         ? formatGridMessage(translate, 'base.grid.filter.actorExternal')
-        : condition.actor.id;
+        : condition.actor.kind === 'user' && condition.actor.id === 'local'
+          ? formatGridMessage(translate, 'base.grid.filter.actorLocal')
+          : condition.actor.id);
     return `${fieldLabel} ${opLabel} ${label}`;
   }
   if (!('value' in condition)) {

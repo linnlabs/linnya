@@ -1,4 +1,5 @@
 import type {
+  BaseChoiceDisplay,
   BaseColumnMutation,
   BaseColumnOperations,
   BaseColumnOption,
@@ -23,6 +24,7 @@ export type DevColumnChangeEvent =
       readonly options: readonly BaseColumnOption[];
     }
   | { readonly kind: 'changeType'; readonly columnId: string; readonly type: BaseColumnTypeId }
+  | { readonly kind: 'display'; readonly columnId: string; readonly choiceDisplay: BaseChoiceDisplay }
   | { readonly kind: 'undo'; readonly changeId: string };
 
 export interface DevColumnOpsDeps {
@@ -157,6 +159,15 @@ export function createDevColumnOperations(deps: DevColumnOpsDeps): BaseColumnOpe
       }
       if (!deps.columnIndex.has(request.columnId)) {
         return { ok: false, code: 'field_not_available', message: '找不到目标列。' };
+      }
+      if (request.kind === 'display') {
+        const revision = deps.bumpLayoutRevision();
+        deps.onColumnChange?.({
+          kind: 'display',
+          columnId: request.columnId,
+          choiceDisplay: request.choiceDisplay,
+        });
+        return { ok: true, result: { columnId: request.columnId, revision, changeId: null } };
       }
       const revision = deps.bumpLayoutRevision();
       columnChangeSeq += 1;

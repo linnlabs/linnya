@@ -153,6 +153,14 @@ const fixture = createDevGridFixture({
       allColumnsRef.value = applyType(allColumnsRef.value);
       columnsRef.value = applyType(columnsRef.value);
       hiddenColumnsRef.value = applyType(hiddenColumnsRef.value);
+    } else if (change.kind === 'display') {
+      const applyDisplay = (list: readonly BaseGridColumn[]) =>
+        list.map(col =>
+          col.id === change.columnId ? { ...col, choiceDisplay: change.choiceDisplay } : col
+        );
+      allColumnsRef.value = applyDisplay(allColumnsRef.value);
+      columnsRef.value = applyDisplay(columnsRef.value);
+      hiddenColumnsRef.value = applyDisplay(hiddenColumnsRef.value);
     }
   },
 });
@@ -533,6 +541,7 @@ const DevGridApp = defineComponent({
     const createColOpenRef = shallowRef(false);
     const createColBusyRef = shallowRef(false);
     const createColErrorRef = shallowRef<string | null>(null);
+    const toolbarRef = shallowRef<InstanceType<typeof BaseGridViewToolbar> | null>(null);
 
     const handleCreateColumnSubmit = async (payload: BaseGridCreateColumnSubmitPayload) => {
       const ops = tableRef.value.source.columnOperations;
@@ -571,6 +580,7 @@ const DevGridApp = defineComponent({
         columns: columnsRef.value,
         hiddenColumns: hiddenColumnsRef.value,
         groupColumnId: groupRef.value?.columnId,
+        groupDateUnit: groupRef.value?.dateUnit,
         invalidReferences: initialInvalidReferences,
         rowHeight: rowHeightRef.value,
         prefetchEnabled,
@@ -580,6 +590,20 @@ const DevGridApp = defineComponent({
         showAddColumn: Boolean(tableRef.value.source.columnOperations),
         recoverableGenerationBatches: r8Enhanced?.recoverableBatches?.value,
         onOpenRowDetail: handleOpenDetail,
+        'onUpdate:order': (nextOrder: BaseViewOrder) => {
+          tableRef.value = { ...tableRef.value, sorts: nextOrder.sorts };
+        },
+        'onUpdate:group': (nextGroup: BaseView['group']) => {
+          groupRef.value = nextGroup;
+          tableRef.value = {
+            ...tableRef.value,
+            groupColumnId: nextGroup?.columnId,
+            groupDateUnit: nextGroup?.dateUnit,
+          };
+        },
+        onFilterByColumn: (columnId: string) => {
+          toolbarRef.value?.openFilterForColumn(columnId);
+        },
         onAddRow: () => {
           void gridRef.value?.insertRowBelowActive();
         },
@@ -705,7 +729,9 @@ const DevGridApp = defineComponent({
           ...(showToolbar
             ? [
                 h(BaseGridViewToolbar, {
+                  ref: toolbarRef,
                   columns: [...columnsRef.value, ...hiddenColumnsRef.value],
+                  visibleColumnIds: activeType === 'grid' ? columnsRef.value.map(c => c.id) : undefined,
                   filter: tableRef.value.filter,
                   sorts: tableRef.value.sorts ?? [],
                   group: groupRef.value,
@@ -722,6 +748,11 @@ const DevGridApp = defineComponent({
                   onRedo: () => {
                     void activeFindHandle?.redo();
                   },
+                  'onUpdate:visibleColumns': (visibleColumns: BaseView['visibleColumns']) => {
+                    const next = applyDevVisibleColumns(allColumnsRef.value, visibleColumns);
+                    columnsRef.value = next.visible;
+                    hiddenColumnsRef.value = next.hidden;
+                  },
                   'onUpdate:filter': (nextFilter: BaseFilter) => {
                     tableRef.value = { ...tableRef.value, filter: nextFilter };
                   },
@@ -730,7 +761,11 @@ const DevGridApp = defineComponent({
                   },
                   'onUpdate:group': (nextGroup: BaseView['group']) => {
                     groupRef.value = nextGroup;
-                    tableRef.value = { ...tableRef.value, groupColumnId: nextGroup?.columnId };
+                    tableRef.value = {
+                      ...tableRef.value,
+                      groupColumnId: nextGroup?.columnId,
+                      groupDateUnit: nextGroup?.dateUnit,
+                    };
                   },
                   'onUpdate:rowHeight': (nextHeight: BaseGridRowHeight) => {
                     rowHeightRef.value = nextHeight;

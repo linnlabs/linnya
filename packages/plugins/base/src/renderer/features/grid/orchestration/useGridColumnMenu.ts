@@ -1,11 +1,15 @@
 import type {
+  BaseChoiceDisplay,
   BaseColumnChangeResult,
   BaseColumnMutation,
   BaseColumnPreview,
   BaseColumnTypeId,
   BaseCommandReceipt,
   BaseRowWindowSource,
+  BaseSort,
+  BaseView,
   BaseViewLayoutTarget,
+  BaseViewOrder,
 } from '@plugin/base/shared';
 import { computed, shallowRef, type ComputedRef, type Ref } from 'vue';
 import {
@@ -17,17 +21,21 @@ import {
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import {
   buildColumnMenuActions,
+  buildColumnMenuQueryActions,
   createNextOptionDraft,
   createOptionDraftsFromColumn,
   findOptionByName,
+  isChoiceDisplayColumnType,
   isOptionEditableColumnType,
   normalizeEditableColumnOptions,
   pickNextOptionColor,
   type EditableColumnOptionDraft,
   type GridColumnMenuActionId,
+  type GridColumnMenuQueryActionId,
   type GridOptionCategory,
   type GridOptionColor,
 } from '../functions/gridColumnMenu';
+import { applyColumnSortToOrder } from '../functions/gridViewQuery';
 
 export type GridOpenColumnMenu =
   | {
@@ -86,6 +94,11 @@ export interface GridColumnMenuOptions {
   readonly containerId: Ref<string>;
   readonly resolvedColumns: ComputedRef<readonly BaseGridColumn[]>;
   readonly hiddenColumns: ComputedRef<readonly BaseGridColumn[]>;
+  readonly sorts?: Ref<readonly BaseSort[]>;
+  readonly groupColumnId?: ComputedRef<string | undefined>;
+  readonly onUpdateOrder?: (order: BaseViewOrder) => void;
+  readonly onUpdateGroup?: (group: BaseView['group']) => void;
+  readonly onFilterByColumn?: (columnId: string) => void;
   readonly getLayoutTarget: () => BaseViewLayoutTarget;
   readonly updateLayoutRevision: (revision: number, viewId?: string) => void;
   readonly hideColumn: (columnId: string) => Promise<boolean>;
@@ -122,6 +135,17 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       visibleColumnCount: options.resolvedColumns.value.length,
       hasColumnOperations: hasColumnOperations.value,
       hasSaveViewColumns: hasSaveViewColumns.value,
+      translate: getTranslate(),
+    });
+  });
+
+  const openMenuQueryActions = computed(() => {
+    const menu = openMenu.value;
+    if (!menu || menu.kind !== 'column') return [];
+    return buildColumnMenuQueryActions({
+      column: menu.column,
+      sorts: options.sorts?.value,
+      groupColumnId: options.groupColumnId?.value,
       translate: getTranslate(),
     });
   });
@@ -204,8 +228,14 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       hasSaveViewColumns: hasSaveViewColumns.value,
       translate: getTranslate(),
     });
+    const queryActions = buildColumnMenuQueryActions({
+      column,
+      sorts: options.sorts?.value,
+      groupColumnId: options.groupColumnId?.value,
+      translate: getTranslate(),
+    });
     const hasGenerationMenu = Boolean(options.source.value.generation && column.generation);
-    if (actions.length === 0 && !hasGenerationMenu) return false;
+    if (actions.length === 0 && queryActions.length === 0 && !hasGenerationMenu) return false;
 
     if (
       openMenu.value?.kind === 'column' &&
@@ -284,9 +314,62 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     else openRemoveDialog(column);
   }
 
+  function triggerQueryAction(action: GridColumnMenuQueryActionId): void {
+    const menu = openMenu.value;
+    if (!menu || menu.kind !== 'column') return;
+    const { column } = menu;
+    closeMenu();
+    if (action === 'sortAsc' || action === 'sortDesc') {
+      const allCols = [...options.resolvedColumns.value, ...options.hiddenColumns.value];
+      const nextOrder = applyColumnSortToOrder(
+        options.sorts?.value ?? [],
+        column.id,
+        action === 'sortAsc' ? 'asc' : 'desc',
+        allCols
+      );
+      options.onUpdateOrder?.(nextOrder);
+      return;
+    }
+    if (action === 'filterBy') {
+      options.onFilterByColumn?.(column.id);
+      return;
+    }
+    if (action === 'groupBy') {
+      if (options.groupColumnId?.value === column.id) {
+        options.onUpdateGroup?.(null);
+      } else {
+        options.onUpdateGroup?.(
+          column.type === 'date' ? { columnId: column.id, dateUnit: 'day' } : { columnId: column.id }
+        );
+      }
+    }
+  }
+
   async function restoreHidden(columnId: string): Promise<boolean> {
     closeMenu();
     return options.restoreHiddenColumn(columnId);
+  }
+
+  async function setChoiceDisplay(choiceDisplay: BaseChoiceDisplay): Promise<boolean> {
+    const menu = openMenu.value;
+    if (!menu || menu.kind !== 'column') return false;
+    const { column } = menu;
+    closeMenu();
+    if (!isChoiceDisplayColumnType(column.type)) return false;
+    const receipt = await applyColumnMutation({
+      kind: 'display',
+      containerId: options.containerId.value,
+      columnId: column.id,
+      ...(column.tagId ? { tagId: column.tagId } : {}),
+      choiceDisplay,
+      expectedLayoutRevision: options.getLayoutTarget().expectedLayoutRevision,
+    });
+    if (!receipt.ok) {
+      showNotice(resolveGridText(getTranslate(), receipt.message), true);
+      return false;
+    }
+    finishCommittedColumnMutation(receipt.result, column.label);
+    return true;
   }
 
   // ---------- 改名 ----------
@@ -692,6 +775,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
   return {
     openMenu,
     openMenuActions,
+    openMenuQueryActions,
     activeDialog,
     pendingUndo,
     notice,
@@ -706,6 +790,8 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     showNotice,
     clearPendingUndo,
     triggerColumnAction,
+    triggerQueryAction,
+    setChoiceDisplay,
     restoreHidden,
     openRenameDialog,
     openRemoveDialog,

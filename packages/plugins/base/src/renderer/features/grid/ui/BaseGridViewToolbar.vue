@@ -15,6 +15,7 @@ import {
   ArrangeIcon,
   ChevronIcon,
   CloseIcon,
+  EyeIcon,
   FilterIcon,
   RedoIcon,
   SearchIcon,
@@ -27,7 +28,15 @@ import {
   type GridMessageKey,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import type { BaseGridColumn, BaseGridRowHeight, BaseGridTableSource } from '../definitions/gridTypes';
+import type {
+  BaseGridAssigneeCandidate,
+  BaseGridColumn,
+  BaseGridDateGroupUnit,
+  BaseGridRelationCandidate,
+  BaseGridRowHeight,
+  BaseGridTableSource,
+} from '../definitions/gridTypes';
+import { actorIdentityKey } from '../functions/cellValueParsing';
 import {
   TOOLBAR_FILTER_ALL_VALUE,
   applyToolbarDateTimeFilterSelection,
@@ -37,9 +46,15 @@ import {
   resolveDateTimeComparisonSelection,
   type GridToolbarFilterMenuModel,
 } from '../functions/gridToolbarFilters';
-import { countFilterConditions, normalizeFilterToBaseFilter } from '../functions/gridViewQuery';
+import {
+  countFilterConditions,
+  isConditionGroup,
+  normalizeFilterToBaseFilter,
+  type GridFilterSummaryLabelResolvers,
+} from '../functions/gridViewQuery';
 import type { GridFindToolbarState } from '../orchestration/useGridFind';
 import type { GridUndoToolbarState } from '../orchestration/useTableUndoHistory';
+import BaseGridColumnsPopover from './BaseGridColumnsPopover.vue';
 import BaseGridDateTimeFilterPopover from './BaseGridDateTimeFilterPopover.vue';
 import BaseGridFilterPopover from './BaseGridFilterPopover.vue';
 import BaseGridSortPopover from './BaseGridSortPopover.vue';
@@ -47,6 +62,8 @@ import BaseGridSortPopover from './BaseGridSortPopover.vue';
 const props = withDefaults(
   defineProps<{
     columns: readonly BaseGridColumn[];
+    visibleColumnIds?: readonly string[];
+    showColumnsButton?: boolean;
     filter?: BaseView['filter'];
     sorts?: readonly BaseSort[];
     group?: BaseView['group'];
@@ -60,6 +77,8 @@ const props = withDefaults(
     translate?: GridTranslateFn;
   }>(),
   {
+    visibleColumnIds: undefined,
+    showColumnsButton: undefined,
     filter: undefined,
     sorts: () => [],
     group: null,
@@ -87,6 +106,7 @@ const emit = defineEmits<{
   'update:filter': [filter: BaseFilter];
   'update:order': [order: BaseViewOrder];
   'update:group': [group: BaseView['group']];
+  'update:visibleColumns': [visibleColumns: BaseView['visibleColumns']];
   'update:rowHeight': [rowHeight: BaseGridRowHeight];
   undo: [];
   redo: [];
@@ -119,8 +139,11 @@ function updateFilterStripFades(): void {
 }
 const filterPopoverOpen = ref(false);
 const filterAnchorEl = ref<HTMLElement | null>(null);
+const filterPopoverRef = ref<{ addConditionForColumn: (columnId: string) => void } | null>(null);
 const sortPopoverOpen = ref(false);
 const sortAnchorEl = ref<HTMLElement | null>(null);
+const columnsPopoverOpen = ref(false);
+const columnsAnchorEl = ref<HTMLElement | null>(null);
 const findInputRef = ref<{ focus: () => void } | null>(null);
 const pendingDateTimeFilter = ref<{
   readonly menu: GridToolbarFilterMenuModel;
@@ -130,13 +153,180 @@ const pendingDateTimeFilter = ref<{
 
 const normalizedFilter = computed(() => normalizeFilterToBaseFilter(props.filter));
 const filterCount = computed(() => countFilterConditions(normalizedFilter.value));
+
+// ---------- 关系目标标题与负责人名称缓存（供收起后的条件标签与嵌套组摘要展示可读名称）----------
+const relationLabelMap = ref<Readonly<Record<string, string>>>({});
+const assigneeLabelMap = ref<Readonly<Record<string, string>>>({});
+const loadedRelationLabelCols = new Set<string>();
+let loadedAssigneeLabelsContainerId: string | null = null;
+let summaryLabelLoadGen = 0;
+
+function cacheRelationLabels(columnId: string, items: readonly BaseGridRelationCandidate[]): void {
+  if (items.length === 0) return;
+  const next = { ...relationLabelMap.value };
+  let changed = false;
+  for (const item of items) {
+    const key = `${columnId}:${item.kind}:${item.id}`;
+    if (item.title && next[key] !== item.title) {
+      next[key] = item.title;
+      changed = true;
+    }
+  }
+  if (changed) relationLabelMap.value = next;
+}
+
+function cacheAssigneeLabels(items: readonly BaseGridAssigneeCandidate[]): void {
+  if (items.length === 0) return;
+  const next = { ...assigneeLabelMap.value };
+  let changed = false;
+  for (const item of items) {
+    const key = actorIdentityKey(item.actor);
+    if (item.label && next[key] !== item.label) {
+      next[key] = item.label;
+      changed = true;
+    }
+  }
+  if (changed) assigneeLabelMap.value = next;
+}
+
+const summaryLabelResolvers = computed<GridFilterSummaryLabelResolvers>(() => {
+  const relMap = relationLabelMap.value;
+  const actorMap = assigneeLabelMap.value;
+  return {
+    resolveRelationTargetLabel: (columnId, target) => relMap[`${columnId}:${target.kind}:${target.id}`],
+    resolveAssigneeLabel: actor => actorMap[actorIdentityKey(actor)],
+  };
+});
+
+async function hydrateFilterSummaryLabels(): Promise<void> {
+  const containerId = props.containerId;
+  if (!containerId) return;
+  const myGen = summaryLabelLoadGen;
+  const allTerms = normalizedFilter.value.terms.flatMap(term =>
+    isConditionGroup(term) ? term.terms : [term]
+  );
+
+  const relationColIds = new Set<string>();
+  let needsAssignees = false;
+  for (const term of allTerms) {
+    if (term.kind === 'references') {
+      const key = `${term.fieldId}:${term.target.kind}:${term.target.id}`;
+      if (!relationLabelMap.value[key]) relationColIds.add(term.fieldId);
+    } else if (term.kind === 'actor_is') {
+      const key = actorIdentityKey(term.actor);
+      if (!assigneeLabelMap.value[key]) needsAssignees = true;
+    }
+  }
+
+  if (
+    needsAssignees &&
+    props.listAssigneeCandidates &&
+    loadedAssigneeLabelsContainerId !== containerId
+  ) {
+    loadedAssigneeLabelsContainerId = containerId;
+    try {
+      const items = await props.listAssigneeCandidates(containerId);
+      if (myGen === summaryLabelLoadGen) cacheAssigneeLabels(items);
+    } catch {
+      if (loadedAssigneeLabelsContainerId === containerId) {
+        loadedAssigneeLabelsContainerId = null;
+      }
+    }
+  }
+
+  if (relationColIds.size > 0 && props.searchRelationTargets) {
+    const colById = new Map(props.columns.map(col => [col.id, col]));
+    for (const columnId of relationColIds) {
+      const loadKey = `${containerId}:${columnId}`;
+      if (loadedRelationLabelCols.has(loadKey)) continue;
+      loadedRelationLabelCols.add(loadKey);
+      const col = colById.get(columnId);
+      try {
+        const items = await props.searchRelationTargets({
+          containerId,
+          columnId,
+          targetTableId: col?.targetTableId,
+          query: '',
+        });
+        if (myGen === summaryLabelLoadGen) cacheRelationLabels(columnId, items);
+      } catch {
+        loadedRelationLabelCols.delete(loadKey);
+      }
+    }
+  }
+}
+
+watch(
+  () => props.containerId,
+  () => {
+    summaryLabelLoadGen += 1;
+    relationLabelMap.value = {};
+    assigneeLabelMap.value = {};
+    loadedRelationLabelCols.clear();
+    loadedAssigneeLabelsContainerId = null;
+  }
+);
+
+watch(
+  () => [
+    props.containerId,
+    props.searchRelationTargets,
+    props.listAssigneeCandidates,
+    normalizedFilter.value,
+  ] as const,
+  () => {
+    void hydrateFilterSummaryLabels();
+  },
+  { immediate: true, deep: true }
+);
+
 const filterView = computed(() =>
-  buildToolbarFilterView(props.columns, normalizedFilter.value, props.translate)
+  buildToolbarFilterView(
+    props.columns,
+    normalizedFilter.value,
+    props.translate,
+    summaryLabelResolvers.value
+  )
 );
 const groupMenu = computed(() =>
   buildToolbarGroupMenu(props.columns, props.group, props.translate)
 );
+const activeGroupColumn = computed(() =>
+  props.group ? props.columns.find(col => col.id === props.group?.columnId) ?? null : null
+);
+const showGroupDateUnit = computed(
+  () =>
+    props.showGroup &&
+    Boolean(
+      props.group &&
+        activeGroupColumn.value &&
+        (activeGroupColumn.value.type === 'date' || activeGroupColumn.value.type === 'datetime')
+    )
+);
+const activeGroupDateUnit = computed<BaseGridDateGroupUnit>(
+  () => props.group?.dateUnit ?? 'day'
+);
+const groupDateUnitOptions = computed<readonly CustomSelectOption<BaseGridDateGroupUnit>[]>(() => [
+  { value: 'day', text: tGrid('base.grid.group.dateUnitDay') },
+  { value: 'week', text: tGrid('base.grid.group.dateUnitWeek') },
+  { value: 'month', text: tGrid('base.grid.group.dateUnitMonth') },
+]);
+const groupDateUnitButtonText = computed(() => {
+  if (activeGroupDateUnit.value === 'week') return tGrid('base.grid.group.dateUnitWeek');
+  if (activeGroupDateUnit.value === 'month') return tGrid('base.grid.group.dateUnitMonth');
+  return tGrid('base.grid.group.dateUnitDay');
+});
 const sortCount = computed(() => props.sorts.length);
+const shouldShowColumnsButton = computed(
+  () => (props.showColumnsButton ?? props.visibleColumnIds !== undefined) && props.columns.length > 0
+);
+const effectiveVisibleColumnIds = computed<readonly string[]>(
+  () => props.visibleColumnIds ?? props.columns.map(col => col.id)
+);
+const hiddenColumnCount = computed(() => {
+  const visibleSet = new Set(effectiveVisibleColumnIds.value);
+  return props.columns.filter(col => !visibleSet.has(col.id)).length;
+});
 
 const rowHeightOptions = computed<readonly CustomSelectOption<BaseGridRowHeight>[]>(() => [
   { value: 36, text: tGrid('base.grid.toolbar.rowHeightOptionShort') },
@@ -166,6 +356,7 @@ watch(
     if (!open) return;
     closeFilterPopover();
     closeSortPopover();
+    closeColumnsPopover();
     closeDateTimeFilterPopover();
     void nextTick(() => {
       findInputRef.value?.focus();
@@ -233,13 +424,35 @@ function onFilterMenuClear(menu: GridToolbarFilterMenuModel): void {
   onFilterMenuSelect(menu, TOOLBAR_FILTER_ALL_VALUE);
 }
 
-function removeFilterChip(termIndex: number): void {
-  const terms = normalizedFilter.value.terms.filter((_, idx) => idx !== termIndex);
+function removeFilterChip(chip: { readonly termIndex: number; readonly relativeDateIndex?: number }): void {
+  if (chip.relativeDateIndex !== undefined) {
+    const nextRelativeDates = (normalizedFilter.value.relativeDates ?? []).filter(
+      (_, idx) => idx !== chip.relativeDateIndex
+    );
+    emit('update:filter', { ...normalizedFilter.value, relativeDates: nextRelativeDates });
+    return;
+  }
+  const terms = normalizedFilter.value.terms.filter((_, idx) => idx !== chip.termIndex);
   emit('update:filter', { ...normalizedFilter.value, terms });
 }
 
 function onGroupSelect(columnId: string): void {
-  emit('update:group', columnId === TOOLBAR_FILTER_ALL_VALUE ? null : { columnId });
+  if (columnId === TOOLBAR_FILTER_ALL_VALUE) {
+    emit('update:group', null);
+    return;
+  }
+  const col = props.columns.find(item => item.id === columnId);
+  if (col?.type === 'date') {
+    emit('update:group', { columnId, dateUnit: props.group?.columnId === columnId ? activeGroupDateUnit.value : 'day' });
+    return;
+  }
+  emit('update:group', { columnId });
+}
+
+function onGroupDateUnitSelect(dateUnit: BaseGridDateGroupUnit): void {
+  if (!props.group) return;
+  if (props.group.dateUnit === dateUnit) return;
+  emit('update:group', { columnId: props.group.columnId, dateUnit });
 }
 
 function onGroupClear(): void {
@@ -255,6 +468,7 @@ function toggleFilterPopover(event: MouseEvent): void {
   const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
   if (!target) return;
   closeSortPopover();
+  closeColumnsPopover();
   closeDateTimeFilterPopover();
   filterAnchorEl.value = target;
   filterPopoverOpen.value = true;
@@ -263,6 +477,21 @@ function toggleFilterPopover(event: MouseEvent): void {
 function closeFilterPopover(): void {
   filterPopoverOpen.value = false;
   filterAnchorEl.value = null;
+}
+
+function openFilterForColumn(columnId: string): void {
+  const anchor =
+    toolbarRootRef.value?.querySelector<HTMLElement>('[data-toolbar-trigger="filter"]') ??
+    toolbarRootRef.value;
+  if (!anchor) return;
+  closeSortPopover();
+  closeColumnsPopover();
+  closeDateTimeFilterPopover();
+  filterAnchorEl.value = anchor;
+  filterPopoverOpen.value = true;
+  void nextTick(() => {
+    filterPopoverRef.value?.addConditionForColumn(columnId);
+  });
 }
 
 function toggleSortPopover(event: MouseEvent): void {
@@ -274,6 +503,7 @@ function toggleSortPopover(event: MouseEvent): void {
   const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
   if (!target) return;
   closeFilterPopover();
+  closeColumnsPopover();
   closeDateTimeFilterPopover();
   sortAnchorEl.value = target;
   sortPopoverOpen.value = true;
@@ -283,6 +513,30 @@ function closeSortPopover(): void {
   sortPopoverOpen.value = false;
   sortAnchorEl.value = null;
 }
+
+function toggleColumnsPopover(event: MouseEvent): void {
+  if (columnsPopoverOpen.value) {
+    columnsPopoverOpen.value = false;
+    columnsAnchorEl.value = null;
+    return;
+  }
+  const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  if (!target) return;
+  closeFilterPopover();
+  closeSortPopover();
+  closeDateTimeFilterPopover();
+  columnsAnchorEl.value = target;
+  columnsPopoverOpen.value = true;
+}
+
+function closeColumnsPopover(): void {
+  columnsPopoverOpen.value = false;
+  columnsAnchorEl.value = null;
+}
+
+defineExpose({
+  openFilterForColumn,
+});
 
 function toggleFindBar(): void {
   if (props.findState.open) {
@@ -396,7 +650,7 @@ onBeforeUnmount(() => {
             :text="chip.text"
             :clear-label="tGrid('base.grid.filter.clearAria')"
             data-toolbar-condition-chip="true"
-            @clear="removeFilterChip(chip.termIndex)"
+            @clear="removeFilterChip(chip)"
           />
         </div>
       </ToolbarGroup>
@@ -430,6 +684,19 @@ onBeforeUnmount(() => {
         />
 
         <ToolbarMenuButton
+          v-if="showGroupDateUnit"
+          :label="tGrid('base.grid.group.dateUnitAria')"
+          :model-value="activeGroupDateUnit"
+          :options="groupDateUnitOptions"
+          :show-selected-checkmark="true"
+          min-width="112px"
+          data-toolbar-group-date-unit="true"
+          @select="onGroupDateUnitSelect"
+        >
+          <span class="base-grid-toolbar__btn-text">{{ groupDateUnitButtonText }}</span>
+        </ToolbarMenuButton>
+
+        <ToolbarMenuButton
           v-if="rowHeight !== undefined"
           :label="tGrid('base.grid.toolbar.rowHeight')"
           :model-value="rowHeight"
@@ -441,6 +708,24 @@ onBeforeUnmount(() => {
         >
           <span class="base-grid-toolbar__btn-text">{{ rowHeightButtonText }}</span>
         </ToolbarMenuButton>
+
+        <ToolbarButton
+          v-if="shouldShowColumnsButton"
+          :active="columnsPopoverOpen || hiddenColumnCount > 0"
+          :label="tGrid('base.grid.toolbar.columns')"
+          data-toolbar-trigger="columns"
+          @click="toggleColumnsPopover"
+        >
+          <EyeIcon :visible="true" class="base-grid-toolbar__btn-icon" />
+          <span class="base-grid-toolbar__btn-text">{{ tGrid('base.grid.toolbar.columns') }}</span>
+          <span
+            v-if="hiddenColumnCount > 0"
+            class="base-grid-toolbar__badge"
+            data-toolbar-badge="columns"
+          >
+            {{ effectiveVisibleColumnIds.length }}/{{ columns.length }}
+          </span>
+        </ToolbarButton>
       </ToolbarGroup>
 
       <ToolbarGroup class="base-grid-toolbar__right">
@@ -539,15 +824,29 @@ onBeforeUnmount(() => {
 
     <BaseGridFilterPopover
       v-if="filterPopoverOpen && filterAnchorEl"
+      ref="filterPopoverRef"
       :anchor-el="filterAnchorEl"
       :columns="columns"
       :filter="normalizedFilter"
       :container-id="containerId"
       :search-relation-targets="searchRelationTargets"
       :list-assignee-candidates="listAssigneeCandidates"
+      :label-resolvers="summaryLabelResolvers"
       :translate="translate"
       @update:filter="emit('update:filter', $event)"
+      @cache-relation-labels="cacheRelationLabels"
+      @cache-assignee-labels="cacheAssigneeLabels"
       @close="closeFilterPopover"
+    />
+
+    <BaseGridColumnsPopover
+      v-if="columnsPopoverOpen && columnsAnchorEl"
+      :anchor-el="columnsAnchorEl"
+      :columns="columns"
+      :visible-column-ids="effectiveVisibleColumnIds"
+      :translate="translate"
+      @update:visible-columns="emit('update:visibleColumns', $event)"
+      @close="closeColumnsPopover"
     />
 
     <BaseGridSortPopover

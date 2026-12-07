@@ -1,4 +1,5 @@
 import type {
+  BaseChoiceDisplay,
   BaseColumnOption,
   BaseColumnTypeId,
   BaseGenerationAvailability,
@@ -10,6 +11,7 @@ import type {
 import type { BaseGridTaskPort } from './taskTypes';
 
 export type BaseGridRowHeight = BaseView['rowHeight'];
+export type BaseGridDateGroupUnit = NonNullable<NonNullable<BaseView['group']>['dateUnit']>;
 
 export const BASE_GRID_ROW_HEIGHTS: readonly BaseGridRowHeight[] = [36, 56, 88];
 export const BASE_GRID_HEADER_HEIGHT = 32;
@@ -47,6 +49,7 @@ export interface BaseGridColumn {
   readonly tagId?: string;
   readonly targetTagId?: string;
   readonly targetTableId?: string;
+  readonly choiceDisplay?: BaseChoiceDisplay;
   readonly options?: readonly BaseColumnOption[];
   readonly generation?: {
     readonly revision: number;
@@ -61,7 +64,9 @@ export interface BaseGridTableSource {
   readonly hiddenColumns?: readonly BaseGridColumn[];
   readonly filter?: BaseView['filter'];
   readonly sorts?: readonly BaseSort[];
+  readonly viewId?: string | null;
   readonly groupColumnId?: string;
+  readonly groupDateUnit?: BaseGridDateGroupUnit;
   readonly invalidReferences?: BaseView['invalidReferences'];
   readonly searchRelationTargets?: (request: {
     readonly containerId: string;

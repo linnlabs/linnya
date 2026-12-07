@@ -110,6 +110,7 @@ export type { GridMessageKey, GridTranslateFn } from './definitions/gridMessages
 export type {
   BaseGridAssigneeCandidate,
   BaseGridColumn,
+  BaseGridDateGroupUnit,
   BaseGridImageAssetCandidate,
   BaseGridRelationCandidate,
   BaseGridRowHeight,
@@ -230,6 +231,7 @@ export {
   OPTION_CATEGORY_LABEL_KEYS,
   OPTION_COLOR_LABEL_KEYS,
   buildColumnMenuActions,
+  buildColumnMenuQueryActions,
   createDefaultOptionDraftsForColumnType,
   createDefaultStatusOptionDrafts,
   createNextOptionDraft,
@@ -239,6 +241,7 @@ export {
   formatInvalidReferenceNotices,
   formatPreviewSampleValue,
   hasMatchingOptionName,
+  isChoiceDisplayColumnType,
   isOptionEditableColumnType,
   listColumnTypeSelectOptions,
   listOptionCategorySelectOptions,
@@ -246,16 +249,26 @@ export {
   normalizeEditableColumnOptions,
   normalizeOptionNameKey,
   pickNextOptionColor,
+  resolveColumnChoiceDisplay,
 } from './functions/gridColumnMenu';
 export type {
   EditableColumnOptionDraft,
   GridColumnMenuActionId,
   GridColumnMenuActionItem,
+  GridColumnMenuQueryActionId,
+  GridColumnMenuQueryActionItem,
   GridInvalidReferenceNotice,
   GridOptionCategory,
   GridOptionColor,
   NormalizeColumnOptionsResult,
 } from './functions/gridColumnMenu';
+export {
+  buildColumnVisibilityList,
+  reorderVisibleColumnInLayout,
+  showAllColumnsInLayout,
+  toggleVisibleColumnInLayout,
+} from './functions/gridVisibleColumns';
+export type { GridColumnVisibilityEntry } from './functions/gridVisibleColumns';
 export type {
   GridActiveColumnDialog,
   GridColumnMenuNotice,
@@ -354,14 +367,18 @@ export {
 } from './functions/gridToolbarFilters';
 export {
   buildFilterFromDrafts,
+  compileFilterDraftEntry,
   compileFilterDraftToCondition,
   conditionToFilterDraft,
   createFilterDraftForColumn,
   decomposeFilterToDrafts,
+  getAvailableFilterOperatorsForColumn,
   isValueFreeOperator,
+  relativeDateConditionToFilterDraft,
   switchFilterDraftField,
   switchFilterDraftOperator,
   type CompileFilterDraftResult,
+  type CompileFilterEntryResult,
   type GridFilterDraftRow,
 } from './functions/gridFilterBuilder';
 export { resolveFloatingEditorAnchor } from './functions/gridFloatingEditorAnchor';
@@ -414,36 +431,59 @@ export type {
 } from './functions/cellEditors';
 export {
   GRID_COLUMN_COMPARISONS,
+  GRID_RELATIVE_DATE_PERIODS,
   MAX_VIEW_SORTS,
+  applyColumnSortToOrder,
   buildBaseViewOrder,
   countFilterConditions,
   createConditionForOperator,
   createDefaultConditionForColumn,
   formatConditionSummary,
+  formatRelativeDateSummary,
+  formatUnixMsForDisplay,
   getAvailableComparisonsForColumn,
   getComparisonMessageKey,
   isColumnFindable,
   isColumnGroupable,
   isColumnSortable,
   isConditionGroup,
+  isRelativeDateOperator,
+  isRollingRelativeDatePeriod,
   normalizeFilterToBaseFilter,
+  parseRelativeDatePeriodFromOperator,
+  supportsRelativeDateFilter,
+  toRelativeDateOperator,
 } from './functions/gridViewQuery';
 export type {
   GridConditionGroup,
   GridConditionKind,
+  GridFilterOperator,
+  GridFilterSummaryLabelResolvers,
   GridFilterTerm,
+  GridRelativeDateOperator,
+  GridRelativeDatePeriod,
 } from './functions/gridViewQuery';
 export {
+  aggregateDateGroupBuckets,
+  buildGroupNewRowCells,
   buildGroupSections,
+  clearRememberedCollapsedGroupKeys,
+  extractLocalCalendarDate,
   formatGroupHeaderPresentation,
   intersectExpandedGroupRanges,
+  isoWeekRangeYmd,
+  makeGroupCollapseSessionKey,
+  readRememberedCollapsedGroupKeys,
   resolveGroupedFlatRow,
   serializeGroupKey,
+  toIsoWeekKey,
+  writeRememberedCollapsedGroupKeys,
 } from './functions/gridGrouping';
 export type {
   GridGroupBucket,
   GridGroupHeaderPresentation,
   GridGroupSection,
+  GridGroupSubBucket,
   ResolvedGroupedFlatRow,
 } from './functions/gridGrouping';
 export { formatCellSourceSummary } from './functions/gridCellSource';
@@ -494,6 +534,8 @@ export { default as BaseGridCellDisplay } from './ui/BaseGridCellDisplay.vue';
 export { default as BaseGridCellEditor } from './ui/BaseGridCellEditor.vue';
 export { default as BaseGridCellSourceBadge } from './ui/BaseGridCellSourceBadge.vue';
 export { default as BaseGridChoiceAndDateEditor } from './ui/editors/BaseGridChoiceAndDateEditor.vue';
+export { default as BaseGridColumnTypeIcon } from './ui/BaseGridColumnTypeIcon.vue';
+export { default as BaseGridColumnsPopover } from './ui/BaseGridColumnsPopover.vue';
 export { default as BaseGridCreateColumnDialog } from './ui/BaseGridCreateColumnDialog.vue';
 export type { BaseGridCreateColumnSubmitPayload } from './ui/BaseGridCreateColumnDialog.vue';
 export { default as BaseGridOptionListEditor } from './ui/BaseGridOptionListEditor.vue';

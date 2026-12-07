@@ -3,6 +3,7 @@ import type { BaseFilter } from '@plugin/base/shared';
 import {
   BaseButton,
   CustomCheckbox,
+  CustomNumberInput,
   CustomSelect,
   CustomTextInput,
   DropdownPanel,
@@ -52,9 +53,10 @@ import {
 } from '../functions/cellValueParsing';
 import {
   buildFilterFromDrafts,
-  compileFilterDraftToCondition,
+  compileFilterDraftEntry,
   createFilterDraftForColumn,
   decomposeFilterToDrafts,
+  getAvailableFilterOperatorsForColumn,
   isValueFreeOperator,
   switchFilterDraftField,
   switchFilterDraftOperator,
@@ -62,10 +64,12 @@ import {
 } from '../functions/gridFilterBuilder';
 import {
   formatConditionSummary,
-  getAvailableComparisonsForColumn,
+  formatRelativeDateSummary,
   getComparisonMessageKey,
+  isRelativeDateOperator,
   type GridConditionGroup,
-  type GridConditionKind,
+  type GridFilterOperator,
+  type GridFilterSummaryLabelResolvers,
 } from '../functions/gridViewQuery';
 
 const props = withDefaults(
@@ -76,18 +80,22 @@ const props = withDefaults(
     containerId?: string;
     searchRelationTargets?: BaseGridTableSource['searchRelationTargets'];
     listAssigneeCandidates?: BaseGridTableSource['listAssigneeCandidates'];
+    labelResolvers?: GridFilterSummaryLabelResolvers;
     translate?: GridTranslateFn;
   }>(),
   {
     containerId: undefined,
     searchRelationTargets: undefined,
     listAssigneeCandidates: undefined,
+    labelResolvers: undefined,
     translate: defaultGridMessageTranslate,
   }
 );
 
 const emit = defineEmits<{
   'update:filter': [filter: BaseFilter];
+  cacheRelationLabels: [columnId: string, items: readonly BaseGridRelationCandidate[]];
+  cacheAssigneeLabels: [items: readonly BaseGridAssigneeCandidate[]];
   close: [];
 }>();
 
@@ -145,6 +153,7 @@ const matchKind = ref<BaseFilter['kind']>(props.filter.kind);
 const drafts = ref<GridFilterDraftRow[]>([]);
 const preservedGroups = ref<GridConditionGroup[]>([]);
 let lastEmittedSignature: string | null = null;
+let everHadRelativeDates = Boolean(props.filter.relativeDates?.length);
 
 function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
@@ -156,6 +165,9 @@ function canonicalJson(value: unknown): string {
 }
 
 function hydrateFromPropFilter(filter: BaseFilter): void {
+  if (filter.relativeDates && filter.relativeDates.length > 0) {
+    everHadRelativeDates = true;
+  }
   const sig = canonicalJson(filter);
   if (sig === lastEmittedSignature) return;
   lastEmittedSignature = sig;
@@ -173,13 +185,18 @@ watch(
   { immediate: true, deep: true }
 );
 
-function commitCurrentFilter(): void {
+function commitCurrentFilter(forceClearRelativeDates = false): void {
+  const hasDraftRelativeDate = drafts.value.some(d => isRelativeDateOperator(d.kind));
+  if (hasDraftRelativeDate) {
+    everHadRelativeDates = true;
+  }
   const built = buildFilterFromDrafts(
     matchKind.value,
     drafts.value,
     preservedGroups.value,
     props.columns,
-    props.translate
+    props.translate,
+    { includeEmptyRelativeDates: forceClearRelativeDates || everHadRelativeDates }
   );
   const sig = canonicalJson(built);
   if (sig === lastEmittedSignature) return;
@@ -195,7 +212,9 @@ const loadingRelationCols = new Set<string>();
 async function loadAssigneeCandidates(): Promise<void> {
   if (!props.listAssigneeCandidates || !props.containerId) return;
   try {
-    assigneeCandidates.value = await props.listAssigneeCandidates(props.containerId);
+    const items = await props.listAssigneeCandidates(props.containerId);
+    assigneeCandidates.value = items;
+    if (items.length > 0) emit('cacheAssigneeLabels', items);
   } catch {
     assigneeCandidates.value = [];
   }
@@ -216,6 +235,7 @@ async function ensureRelationCandidates(column: BaseGridColumn): Promise<void> {
       ...relationCandidatesByCol.value,
       [column.id]: items,
     };
+    if (items.length > 0) emit('cacheRelationLabels', column.id, items);
   } catch {
     relationCandidatesByCol.value = {
       ...relationCandidatesByCol.value,
@@ -283,9 +303,9 @@ const assigneeCandidateSelectOptions = computed<readonly CustomSelectOption<stri
   }))
 );
 
-function operatorOptionsFor(column: BaseGridColumn | undefined): readonly CustomSelectOption<GridConditionKind>[] {
+function operatorOptionsFor(column: BaseGridColumn | undefined): readonly CustomSelectOption<GridFilterOperator>[] {
   if (!column) return [];
-  return getAvailableComparisonsForColumn(column.type).map(op => ({
+  return getAvailableFilterOperatorsForColumn(column.type).map(op => ({
     value: op,
     text: resolveGridText(props.translate, getComparisonMessageKey(op, column.type)),
   }));
@@ -305,7 +325,7 @@ function relationSelectOptionsFor(columnId: string): readonly CustomSelectOption
 }
 
 function validationHintFor(draft: GridFilterDraftRow): string | null {
-  const compiled = compileFilterDraftToCondition(
+  const compiled = compileFilterDraftEntry(
     draft,
     colById.value.get(draft.fieldId),
     props.translate
@@ -324,9 +344,15 @@ function updateMatchKind(value: CustomSelectOptionValue): void {
 function addCondition(): void {
   const defaultColumn = props.columns[0];
   if (!defaultColumn) return;
-  const nextDraft = createFilterDraftForColumn(defaultColumn, makeDraftId());
+  addConditionForColumn(defaultColumn.id);
+}
+
+function addConditionForColumn(columnId: string): void {
+  const targetColumn = colById.value.get(columnId) ?? props.columns[0];
+  if (!targetColumn) return;
+  const nextDraft = createFilterDraftForColumn(targetColumn, makeDraftId());
   drafts.value = [...drafts.value, nextDraft];
-  const compiled = compileFilterDraftToCondition(nextDraft, defaultColumn, props.translate);
+  const compiled = compileFilterDraftEntry(nextDraft, targetColumn, props.translate);
   if (compiled.ok) {
     commitCurrentFilter();
   }
@@ -356,8 +382,28 @@ function updateDraftOperator(index: number, value: CustomSelectOptionValue): voi
   const current = drafts.value[index];
   const col = current ? colById.value.get(current.fieldId) : undefined;
   if (!current || !col) return;
-  const nextDraft = switchFilterDraftOperator(current, col, String(value) as GridConditionKind);
+  const nextDraft = switchFilterDraftOperator(current, col, String(value) as GridFilterOperator);
   replaceDraft(index, nextDraft);
+}
+
+function updateRelativeDays(index: number, raw: number | string): void {
+  patchDraft(index, { relativeDaysText: String(raw) });
+}
+
+function stepRelativeDays(index: number, delta: 1 | -1): void {
+  const current = drafts.value[index];
+  if (!current) return;
+  const parsed = Number(current.relativeDaysText.trim());
+  const base = Number.isInteger(parsed) && parsed >= 1 ? parsed : 7;
+  const next = Math.max(1, base + delta);
+  patchDraft(index, { relativeDaysText: String(next) });
+}
+
+function resolveRelativeDaysModel(draft: GridFilterDraftRow): number | '' {
+  const raw = draft.relativeDaysText.trim();
+  if (!raw) return '';
+  const num = Number(raw);
+  return Number.isFinite(num) ? num : '';
 }
 
 function removeDraft(index: number): void {
@@ -511,13 +557,28 @@ function applyPickedTime(
 }
 
 function formatPreservedGroupSummary(group: GridConditionGroup): string {
-  const inner = group.terms
-    .map(term => formatConditionSummary(term, colById.value.get(term.fieldId), props.translate))
-    .join(group.kind === 'any' ? ' / ' : ' & ');
+  const innerParts = [
+    ...group.terms.map(term =>
+      formatConditionSummary(
+        term,
+        colById.value.get(term.fieldId),
+        props.translate,
+        props.labelResolvers
+      )
+    ),
+    ...(group.relativeDates ?? []).map(rel =>
+      formatRelativeDateSummary(rel, colById.value.get(rel.fieldId), props.translate)
+    ),
+  ];
+  const inner = innerParts.join(group.kind === 'any' ? ' / ' : ' & ');
   return tGrid('base.grid.filter.nestedGroupLabel', { summary: inner });
 }
 
 const hasAnyEntries = computed(() => drafts.value.length > 0 || preservedGroups.value.length > 0);
+
+defineExpose({
+  addConditionForColumn,
+});
 </script>
 
 <template>
@@ -600,9 +661,32 @@ const hasAnyEntries = computed(() => drafts.value.length > 0 || preservedGroups.
               class="base-grid-toolbar__filter-val"
               data-filter-row-value="true"
             >
+              <!-- 相对日期滚动天数：未来 N 天内 / 过去 N 天内 -->
+              <div
+                v-if="draft.kind === 'relative:next_days' || draft.kind === 'relative:past_days'"
+                class="base-grid-toolbar__filter-rel-days"
+                data-filter-relative-days-wrap="true"
+              >
+                <CustomNumberInput
+                  :model-value="resolveRelativeDaysModel(draft)"
+                  :min="1"
+                  :step="1"
+                  :input-width="76"
+                  :show-spin-buttons="true"
+                  :aria-label="tGrid('base.grid.filter.rel.daysAria')"
+                  data-filter-relative-days="true"
+                  @update:model-value="updateRelativeDays(idx, $event)"
+                  @step-up="stepRelativeDays(idx, 1)"
+                  @step-down="stepRelativeDays(idx, -1)"
+                />
+                <span class="base-grid-toolbar__filter-rel-unit">
+                  {{ tGrid('base.grid.filter.rel.daysUnit') }}
+                </span>
+              </div>
+
               <!-- 勾选列 -->
               <CustomSelect
-                v-if="colById.get(draft.fieldId)?.type === 'checkbox'"
+                v-else-if="colById.get(draft.fieldId)?.type === 'checkbox'"
                 :model-value="draft.boolValue ? 'true' : 'false'"
                 :options="boolOptions"
                 use-portal-to-body

@@ -130,14 +130,18 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
   <BaseGridColumnMenu
     v-if="columnMenu.openMenu.value"
     :open-menu="columnMenu.openMenu.value"
+    :query-actions="columnMenu.openMenuQueryActions.value"
     :column-actions="columnMenu.openMenuActions.value"
     :hidden-columns="hiddenColumns"
+    :can-change-choice-display="columnMenu.hasColumnOperations.value"
     :can-create-ai-column="generation.canCreateAiColumn.value"
     :has-generation-port="generation.hasGenerationPort.value"
     :generation-header-state="openColumnGenHeaderState"
     :translate="translate"
     @close="columnMenu.closeMenu"
+    @select-query-action="columnMenu.triggerQueryAction"
     @select-column-action="columnMenu.triggerColumnAction"
+    @select-choice-display="columnMenu.setChoiceDisplay"
     @select-generation-action="handleColumnGenerationAction"
     @restore-hidden-column="columnMenu.restoreHidden"
   />

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { IconButton, TagChip } from '@linnya/renderer-ui';
 import {
+  AddIcon,
   ChevronIcon,
   ClockIcon,
   ProgressCircleIcon,
@@ -13,7 +14,11 @@ import {
   type GridMessageKey,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import type { BaseGridColumn } from '../definitions/gridTypes';
+import type { BaseGridColumn, BaseGridDateGroupUnit } from '../definitions/gridTypes';
+import {
+  isChoiceDisplayColumnType,
+  resolveColumnChoiceDisplay,
+} from '../functions/gridColumnMenu';
 import {
   formatGroupHeaderPresentation,
   type GridGroupSection,
@@ -23,6 +28,9 @@ const props = withDefaults(
   defineProps<{
     section: GridGroupSection;
     groupColumn: BaseGridColumn | undefined;
+    dateUnit?: BaseGridDateGroupUnit;
+    canAddRow?: boolean;
+    addingRow?: boolean;
     flatRowIndex: number;
     rowHeight: number;
     renderedRowWidth: number;
@@ -30,12 +38,16 @@ const props = withDefaults(
     translate?: GridTranslateFn;
   }>(),
   {
+    dateUnit: undefined,
+    canAddRow: false,
+    addingRow: false,
     translate: defaultGridMessageTranslate,
   }
 );
 
 const emit = defineEmits<{
   toggle: [keyId: string];
+  addRow: [section: GridGroupSection];
 }>();
 
 function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
@@ -47,8 +59,15 @@ const presentation = computed(() =>
     props.section.key,
     props.groupColumn,
     props.translate,
-    props.section.label
+    props.section.label,
+    props.dateUnit
   )
+);
+
+const groupChoiceDisplay = computed(() =>
+  props.groupColumn && isChoiceDisplayColumnType(props.groupColumn.type)
+    ? resolveColumnChoiceDisplay(props.groupColumn)
+    : null
 );
 </script>
 
@@ -80,8 +99,17 @@ const presentation = computed(() =>
         <ChevronIcon :direction="section.collapsed ? 'right' : 'down'" />
       </IconButton>
 
-      <span v-if="presentation.statusCategory && presentation.optionTokens" class="base-grid__cell-status">
+      <span
+        v-if="
+          groupChoiceDisplay === 'symbol_text' &&
+          !presentation.isEmpty &&
+          presentation.optionTokens
+        "
+        class="base-grid__cell-status"
+        data-choice-display="symbol_text"
+      >
         <span
+          v-if="presentation.statusCategory"
           class="base-grid__status-graphic"
           :style="{ color: presentation.optionTokens.dot }"
           :data-status-category="presentation.statusCategory"
@@ -93,6 +121,12 @@ const presentation = computed(() =>
           <ProgressCircleIcon v-else-if="presentation.statusCategory === 'done'" progress="complete" />
           <SubtractCircleIcon v-else />
         </span>
+        <span
+          v-else
+          class="base-grid__choice-dot"
+          :style="{ backgroundColor: presentation.optionTokens.dot }"
+          aria-hidden="true"
+        />
         <span class="base-grid__group-title">{{ presentation.label }}</span>
       </span>
 
@@ -101,6 +135,7 @@ const presentation = computed(() =>
         :label="presentation.label"
         :background-color="presentation.optionTokens.bg"
         text-color="var(--color-text-primary)"
+        data-choice-display="tag"
       />
 
       <span
@@ -117,6 +152,19 @@ const presentation = computed(() =>
       <span class="base-grid__group-count" data-group-count="true">
         {{ tGrid('base.grid.group.rowCount', { count: section.count }) }}
       </span>
+
+      <IconButton
+        v-if="canAddRow"
+        size="xs"
+        variant="ghost"
+        :disabled="addingRow"
+        :label="tGrid('base.grid.group.addRowAria', { label: presentation.label })"
+        data-group-add-row="true"
+        :data-group-add-key="section.keyId"
+        @click.stop="emit('addRow', section)"
+      >
+        <AddIcon />
+      </IconButton>
     </div>
   </div>
 </template>

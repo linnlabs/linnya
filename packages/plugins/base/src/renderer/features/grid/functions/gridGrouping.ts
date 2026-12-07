@@ -1,3 +1,4 @@
+import type { JsonValue } from '@app/schemas';
 import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
 import {
   defaultGridMessageTranslate,
@@ -5,19 +6,32 @@ import {
   formatGridSharedMessage,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import type { BaseGridColumn } from '../definitions/gridTypes';
+import type { BaseGridColumn, BaseGridDateGroupUnit } from '../definitions/gridTypes';
 import {
+  formatCalendarDateFromDate,
   formatDateTimeDisplay,
+  formatLocalIsoInstant,
+  parseCalendarDateToLocalDate,
+  parseInstantToLocalDate,
   resolveOptionColorTokens,
 } from './cellValueParsing';
 
 export type GridGroupOptionColorTokens = ReturnType<typeof resolveOptionColorTokens>;
+
+export interface GridGroupSubBucket {
+  readonly key: SemanticRecordGroupKey;
+  readonly keyId: string;
+  readonly count: number;
+  readonly startInSection: number;
+}
 
 export interface GridGroupBucket {
   readonly key: SemanticRecordGroupKey;
   readonly count: number;
   /** 关系组等由后端按可见性单独投影的标题；缺省时回退到前端按列类型格式化。 */
   readonly label?: string | null;
+  /** 前端按周/月聚合多个原值日期组时保留原始查询子桶，确保翻页查询仍符合严格后端合同。 */
+  readonly subBuckets?: readonly GridGroupSubBucket[];
 }
 
 export interface GridGroupSection {
@@ -26,6 +40,7 @@ export interface GridGroupSection {
   readonly keyId: string;
   readonly count: number;
   readonly label?: string | null;
+  readonly subBuckets?: readonly GridGroupSubBucket[];
   readonly collapsed: boolean;
   /** 组头行在扁平化虚拟行空间中的行号。 */
   readonly headerFlatIndex: number;
@@ -92,6 +107,9 @@ export function buildGroupSections(
       keyId,
       count: bucket.count,
       ...(bucket.label !== undefined ? { label: bucket.label } : {}),
+      ...(bucket.subBuckets && bucket.subBuckets.length > 0
+        ? { subBuckets: bucket.subBuckets }
+        : {}),
       collapsed,
       headerFlatIndex,
       firstDataFlatIndex,
@@ -164,12 +182,255 @@ export function intersectExpandedGroupRanges(
   return hits;
 }
 
+const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_WEEK_RE = /^(\d{4})-W(\d{2})$/;
+const YEAR_MONTH_RE = /^(\d{4})-(\d{2})$/;
+
+/** 会话级分组折叠记忆：按（表、视图、分组列、日期粒度）隔离，切换视图来回保留。 */
+const collapsedGroupSessionStore = new Map<string, ReadonlySet<string>>();
+
+export function makeGroupCollapseSessionKey(params: {
+  readonly containerId: string;
+  readonly viewId?: string | null;
+  readonly groupColumnId: string;
+  readonly dateUnit?: BaseGridDateGroupUnit;
+}): string {
+  return `${params.containerId}::${params.viewId ?? 'default'}::${params.groupColumnId}::${params.dateUnit ?? 'raw'}`;
+}
+
+export function readRememberedCollapsedGroupKeys(sessionKey: string): ReadonlySet<string> {
+  const stored = collapsedGroupSessionStore.get(sessionKey);
+  return stored ? new Set(stored) : new Set();
+}
+
+export function writeRememberedCollapsedGroupKeys(
+  sessionKey: string,
+  keys: ReadonlySet<string>
+): void {
+  if (keys.size === 0) {
+    collapsedGroupSessionStore.delete(sessionKey);
+    return;
+  }
+  collapsedGroupSessionStore.set(sessionKey, new Set(keys));
+}
+
+export function clearRememberedCollapsedGroupKeys(sessionKey?: string): void {
+  if (sessionKey === undefined) {
+    collapsedGroupSessionStore.clear();
+  } else {
+    collapsedGroupSessionStore.delete(sessionKey);
+  }
+}
+
+export function extractLocalCalendarDate(raw: string): string | null {
+  if (YMD_RE.test(raw)) return raw;
+  const parsed = parseInstantToLocalDate(raw);
+  if (!parsed) return null;
+  return formatCalendarDateFromDate(parsed);
+}
+
+/** 计算给定本地自然日所属的 ISO 周键（周一起算，如 `2026-W50`）。 */
+export function toIsoWeekKey(ymd: string): string | null {
+  const date = parseCalendarDateToLocalDate(ymd);
+  if (!date) return null;
+  const utc = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = utc.getUTCDay() || 7;
+  utc.setUTCDate(utc.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((utc.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
+  return `${utc.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+/** 计算 ISO 周键 `YYYY-Www` 对应的周一与周日自然日。 */
+export function isoWeekRangeYmd(weekKey: string): {
+  readonly year: number;
+  readonly week: number;
+  readonly monday: string;
+  readonly sunday: string;
+} | null {
+  const match = ISO_WEEK_RE.exec(weekKey);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const week = Number(match[2]);
+  if (!Number.isInteger(year) || !Number.isInteger(week) || week < 1 || week > 53) return null;
+  const jan4 = new Date(Date.UTC(year, 0, 4));
+  const jan4Day = jan4.getUTCDay() || 7;
+  const week1Monday = new Date(jan4.getTime() - (jan4Day - 1) * 86_400_000);
+  const mondayDate = new Date(week1Monday.getTime() + (week - 1) * 7 * 86_400_000);
+  const sundayDate = new Date(mondayDate.getTime() + 6 * 86_400_000);
+  const fmt = (d: Date) =>
+    `${String(d.getUTCFullYear()).padStart(4, '0')}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+  return { year, week, monday: fmt(mondayDate), sunday: fmt(sundayDate) };
+}
+
+/**
+ * 将后端返回的日期/日期时间原值分组按所选粒度（天/周/月）归并；
+ * 若后端已直接返回周键或月键则原样透传，不做重复包装。
+ */
+export function aggregateDateGroupBuckets(
+  buckets: readonly GridGroupBucket[],
+  column: BaseGridColumn | undefined,
+  dateUnit: BaseGridDateGroupUnit | undefined
+): readonly GridGroupBucket[] {
+  if (!dateUnit || (column?.type !== 'date' && column?.type !== 'datetime')) {
+    return buckets;
+  }
+
+  const order: string[] = [];
+  const merged = new Map<
+    string,
+    {
+      key: SemanticRecordGroupKey;
+      label?: string | null;
+      count: number;
+      rawBuckets: { key: SemanticRecordGroupKey; keyId: string; count: number }[];
+    }
+  >();
+
+  for (const bucket of buckets) {
+    let targetKey: SemanticRecordGroupKey = bucket.key;
+    if (typeof bucket.key === 'string' && bucket.key.length > 0) {
+      if (dateUnit === 'week') {
+        if (!ISO_WEEK_RE.test(bucket.key)) {
+          const ymd = extractLocalCalendarDate(bucket.key);
+          const wk = ymd ? toIsoWeekKey(ymd) : null;
+          if (wk) targetKey = wk;
+        }
+      } else if (dateUnit === 'month') {
+        if (!YEAR_MONTH_RE.test(bucket.key)) {
+          const ymd = extractLocalCalendarDate(bucket.key);
+          if (ymd) targetKey = ymd.slice(0, 7);
+        }
+      } else if (dateUnit === 'day') {
+        const ymd = extractLocalCalendarDate(bucket.key);
+        if (ymd) targetKey = ymd;
+      }
+    }
+
+    const targetKeyId = serializeGroupKey(targetKey);
+    const rawKeyId = serializeGroupKey(bucket.key);
+    const existing = merged.get(targetKeyId);
+    if (existing) {
+      existing.count += bucket.count;
+      existing.rawBuckets.push({ key: bucket.key, keyId: rawKeyId, count: bucket.count });
+    } else {
+      order.push(targetKeyId);
+      merged.set(targetKeyId, {
+        key: targetKey,
+        ...(bucket.label !== undefined && targetKey === bucket.key ? { label: bucket.label } : {}),
+        count: bucket.count,
+        rawBuckets: [{ key: bucket.key, keyId: rawKeyId, count: bucket.count }],
+      });
+    }
+  }
+
+  return order.map(id => {
+    const item = merged.get(id)!;
+    const needsSubBuckets =
+      item.rawBuckets.length > 1 ||
+      (item.rawBuckets.length === 1 && item.rawBuckets[0].keyId !== id);
+    if (!needsSubBuckets) {
+      return {
+        key: item.key,
+        count: item.count,
+        ...(item.label !== undefined ? { label: item.label } : {}),
+      };
+    }
+    let offset = 0;
+    const subBuckets: GridGroupSubBucket[] = item.rawBuckets.map(raw => {
+      const sub: GridGroupSubBucket = {
+        key: raw.key,
+        keyId: raw.keyId,
+        count: raw.count,
+        startInSection: offset,
+      };
+      offset += raw.count;
+      return sub;
+    });
+    return {
+      key: item.key,
+      count: item.count,
+      subBuckets,
+    };
+  });
+}
+
+/**
+ * 为分组头“+”新建行构造预填单元格值；目标不可用组或只读列返回 `null`（不提供带值新建）。
+ */
+export function buildGroupNewRowCells(
+  groupColumn: BaseGridColumn | undefined,
+  key: SemanticRecordGroupKey,
+  dateUnit?: BaseGridDateGroupUnit
+): Readonly<Record<string, JsonValue>> | null {
+  if (!groupColumn || groupColumn.readonly) return null;
+  if (key === null) {
+    return { [groupColumn.id]: null };
+  }
+  if (typeof key === 'object') {
+    if (key.kind === 'unavailable') return null;
+    if (groupColumn.type === 'relation') {
+      return {
+        [groupColumn.id]: {
+          kind: 'relation',
+          targets: [{ kind: key.kind, id: key.id }],
+        },
+      };
+    }
+    return null;
+  }
+  if (groupColumn.type === 'multi_select') {
+    return typeof key === 'string' && key.length > 0 ? { [groupColumn.id]: [key] } : null;
+  }
+  if (groupColumn.type === 'date' && typeof key === 'string') {
+    if (YMD_RE.test(key)) return { [groupColumn.id]: key };
+    const week = isoWeekRangeYmd(key);
+    if (week) return { [groupColumn.id]: week.monday };
+    const month = YEAR_MONTH_RE.exec(key);
+    if (month) return { [groupColumn.id]: `${month[1]}-${month[2]}-01` };
+    const ymd = extractLocalCalendarDate(key);
+    return ymd ? { [groupColumn.id]: ymd } : null;
+  }
+  if (groupColumn.type === 'datetime' && typeof key === 'string') {
+    const toLocalMorningIso = (ymd: string): string | null => {
+      const d = parseCalendarDateToLocalDate(ymd);
+      if (!d) return null;
+      d.setHours(9, 0, 0, 0);
+      return formatLocalIsoInstant(d);
+    };
+    if (YMD_RE.test(key)) {
+      const iso = toLocalMorningIso(key);
+      return iso ? { [groupColumn.id]: iso } : null;
+    }
+    const week = isoWeekRangeYmd(key);
+    if (week) {
+      const iso = toLocalMorningIso(week.monday);
+      return iso ? { [groupColumn.id]: iso } : null;
+    }
+    const month = YEAR_MONTH_RE.exec(key);
+    if (month) {
+      const iso = toLocalMorningIso(`${month[1]}-${month[2]}-01`);
+      return iso ? { [groupColumn.id]: iso } : null;
+    }
+    if (dateUnit === 'week') {
+      const ymd = extractLocalCalendarDate(key);
+      const wk = ymd ? toIsoWeekKey(ymd) : null;
+      const range = wk ? isoWeekRangeYmd(wk) : null;
+      const iso = range ? toLocalMorningIso(range.monday) : null;
+      return iso ? { [groupColumn.id]: iso } : null;
+    }
+    return { [groupColumn.id]: key };
+  }
+  return { [groupColumn.id]: key };
+}
+
 /** 将组键与后端投影标题格式化为组头显示文本与可选的状态图标/选项色令牌。 */
 export function formatGroupHeaderPresentation(
   key: SemanticRecordGroupKey,
   column: BaseGridColumn | undefined,
   translate: GridTranslateFn = defaultGridMessageTranslate,
-  backendLabel?: string | null
+  backendLabel?: string | null,
+  dateUnit?: BaseGridDateGroupUnit
 ): GridGroupHeaderPresentation {
   if (key === null || key === '') {
     return {
@@ -216,8 +477,50 @@ export function formatGroupHeaderPresentation(
       optionTokens: resolveOptionColorTokens(matched?.color),
     };
   }
-  if (column?.type === 'datetime' && typeof key === 'string') {
-    return { label: formatDateTimeDisplay(key), isEmpty: false };
+  if (typeof key === 'string' && (column?.type === 'date' || column?.type === 'datetime')) {
+    const weekInfo =
+      isoWeekRangeYmd(key) ??
+      (dateUnit === 'week'
+        ? (() => {
+            const ymd = extractLocalCalendarDate(key);
+            const wk = ymd ? toIsoWeekKey(ymd) : null;
+            return wk ? isoWeekRangeYmd(wk) : null;
+          })()
+        : null);
+    if (weekInfo) {
+      return {
+        label: formatGridMessage(translate, 'base.grid.group.weekLabel', {
+          year: weekInfo.year,
+          week: String(weekInfo.week).padStart(2, '0'),
+          start: weekInfo.monday.slice(5),
+          end: weekInfo.sunday.slice(5),
+        }),
+        isEmpty: false,
+      };
+    }
+    const monthMatch =
+      YEAR_MONTH_RE.exec(key) ??
+      (dateUnit === 'month'
+        ? (() => {
+            const ymd = extractLocalCalendarDate(key);
+            return ymd ? YEAR_MONTH_RE.exec(ymd.slice(0, 7)) : null;
+          })()
+        : null);
+    if (monthMatch) {
+      return {
+        label: formatGridMessage(translate, 'base.grid.group.monthLabel', {
+          year: monthMatch[1],
+          month: Number(monthMatch[2]),
+        }),
+        isEmpty: false,
+      };
+    }
+    if (YMD_RE.test(key)) {
+      return { label: key, isEmpty: false };
+    }
+    if (column.type === 'datetime') {
+      return { label: formatDateTimeDisplay(key), isEmpty: false };
+    }
   }
   return { label: backendLabel?.trim() || String(key), isEmpty: false };
 }

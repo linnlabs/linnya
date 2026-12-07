@@ -1,8 +1,10 @@
 import type { JsonValue } from '@app/schemas';
 import {
   BASE_COLUMN_TYPE_IDS,
+  type BaseChoiceDisplay,
   type BaseColumnOption,
   type BaseColumnTypeId,
+  type BaseSort,
   type BaseView,
 } from '@plugin/base/shared';
 import {
@@ -13,8 +15,14 @@ import {
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
+import {
+  getAvailableComparisonsForColumn,
+  isColumnGroupable,
+  isColumnSortable,
+} from './gridViewQuery';
 
 export type GridColumnMenuActionId = 'rename' | 'options' | 'changeType' | 'hide' | 'delete';
+export type GridColumnMenuQueryActionId = 'sortAsc' | 'sortDesc' | 'filterBy' | 'groupBy';
 
 export type GridOptionCategory = NonNullable<BaseColumnOption['category']>;
 export type GridOptionColor = NonNullable<BaseColumnOption['color']>;
@@ -68,6 +76,12 @@ export interface GridColumnMenuActionItem {
   readonly id: GridColumnMenuActionId;
   readonly label: string;
   readonly danger?: boolean;
+}
+
+export interface GridColumnMenuQueryActionItem {
+  readonly id: GridColumnMenuQueryActionId;
+  readonly label: string;
+  readonly active?: boolean;
 }
 
 export interface EditableColumnOptionDraft {
@@ -141,6 +155,22 @@ export function isOptionEditableColumnType(
   type: BaseColumnTypeId
 ): type is 'select' | 'multi_select' | 'status' {
   return OPTION_EDITABLE_TYPES.has(type);
+}
+
+export function isChoiceDisplayColumnType(type: BaseColumnTypeId): type is 'select' | 'status' {
+  return type === 'select' || type === 'status';
+}
+
+/**
+ * 解析单选/状态列生效的展示样式：优先读取列投影的 `choiceDisplay`，缺省时状态列默认图形加文字、单选列默认标签。
+ */
+export function resolveColumnChoiceDisplay(
+  column: Pick<BaseGridColumn, 'type' | 'choiceDisplay'>
+): BaseChoiceDisplay {
+  if (column.choiceDisplay === 'symbol_text' || column.choiceDisplay === 'tag') {
+    return column.choiceDisplay;
+  }
+  return column.type === 'status' ? 'symbol_text' : 'tag';
 }
 
 export function normalizeOptionNameKey(name: string): string {
@@ -284,6 +314,53 @@ export function listOptionColorSelectOptions(
       text: formatGridMessage(translate, OPTION_COLOR_LABEL_KEYS[color]),
     })),
   ];
+}
+
+export function buildColumnMenuQueryActions(params: {
+  readonly column: BaseGridColumn;
+  readonly sorts?: readonly BaseSort[];
+  readonly groupColumnId?: string;
+  readonly translate?: GridTranslateFn;
+}): readonly GridColumnMenuQueryActionItem[] {
+  const translate = params.translate ?? defaultGridMessageTranslate;
+  const items: GridColumnMenuQueryActionItem[] = [];
+  const primarySort = params.sorts?.[0];
+
+  if (isColumnSortable(params.column.type)) {
+    items.push(
+      {
+        id: 'sortAsc',
+        label: formatGridMessage(translate, 'base.grid.column.menu.sortAsc'),
+        active: primarySort?.columnId === params.column.id && primarySort.direction === 'asc',
+      },
+      {
+        id: 'sortDesc',
+        label: formatGridMessage(translate, 'base.grid.column.menu.sortDesc'),
+        active: primarySort?.columnId === params.column.id && primarySort.direction === 'desc',
+      }
+    );
+  }
+
+  if (getAvailableComparisonsForColumn(params.column.type).length > 0) {
+    items.push({
+      id: 'filterBy',
+      label: formatGridMessage(translate, 'base.grid.column.menu.filterBy'),
+    });
+  }
+
+  if (isColumnGroupable(params.column.type)) {
+    const groupedByThis = params.groupColumnId === params.column.id;
+    items.push({
+      id: 'groupBy',
+      label: formatGridMessage(
+        translate,
+        groupedByThis ? 'base.grid.column.menu.ungroup' : 'base.grid.column.menu.groupBy'
+      ),
+      active: groupedByThis,
+    });
+  }
+
+  return items;
 }
 
 export function buildColumnMenuActions(params: {

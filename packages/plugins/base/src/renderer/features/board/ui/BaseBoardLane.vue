@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { BaseWindowRow } from '@plugin/base/shared';
-import { BOARD_CLASSES, BaseButton, CustomTextInput, IconButton } from '@linnya/renderer-ui';
+import { BOARD_CLASSES, BaseButton, CustomTextInput, IconButton, TagChip } from '@linnya/renderer-ui';
 import {
   AddIcon,
   ClockIcon,
@@ -12,6 +12,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import {
   BaseGridCellDisplay,
   resolveCellEditorRegistration,
+  resolveColumnChoiceDisplay,
   resolveOptionColorTokens,
   resolveVisibleCardFields,
   type BaseGridColumn,
@@ -29,6 +30,7 @@ const props = withDefaults(
   defineProps<{
     lane: BaseBoardLane;
     laneIndex: number;
+    groupColumn?: BaseGridColumn | null;
     table: BaseGridTableSource;
     titleColumn: BaseGridColumn | null;
     cardColumns: readonly BaseGridColumn[];
@@ -43,6 +45,7 @@ const props = withDefaults(
     translate?: GridTranslateFn;
   }>(),
   {
+    groupColumn: null,
     activeFindCardIndex: null,
     canAddCard: false,
     addingCard: false,
@@ -86,6 +89,7 @@ function startComposingCard(): void {
   composingCard.value = true;
   draftCardTitle.value = '';
   void nextTick(() => {
+    composerWrapRef.value?.scrollIntoView?.({ block: 'nearest' });
     const input = composerWrapRef.value?.querySelector<HTMLInputElement>('input');
     input?.focus();
   });
@@ -146,6 +150,10 @@ const renderedCards = computed(() => {
 
 const laneTokens = computed(() =>
   resolveOptionColorTokens((props.lane.color as GridOptionColor | null) ?? undefined)
+);
+
+const laneChoiceDisplay = computed(() =>
+  props.groupColumn ? resolveColumnChoiceDisplay(props.groupColumn) : 'symbol_text'
 );
 
 const isDropTarget = computed(
@@ -325,52 +333,64 @@ defineExpose({ scrollToCard, scrollToFraction, focusCardAt, getMetrics });
     :data-board-lane-key="lane.keyId"
     :aria-label="lane.name"
   >
-    <p :class="BOARD_CLASSES.head">
+    <p
+      :class="BOARD_CLASSES.head"
+      :data-board-lane-choice-display="!lane.isEmpty ? laneChoiceDisplay : undefined"
+    >
       <template v-if="lane.isEmpty">
         <ProgressCircleIcon progress="empty" :class="BOARD_CLASSES.laneIcon" aria-hidden="true" />
+        <span :class="BOARD_CLASSES.name">{{ lane.name }}</span>
       </template>
-      <template v-else-if="lane.statusCategory">
-        <ProgressCircleIcon
-          v-if="lane.statusCategory === 'todo'"
-          progress="empty"
-          :class="BOARD_CLASSES.laneIcon"
-          :style="{ color: laneTokens.dot }"
-          aria-hidden="true"
-        />
-        <ProgressCircleIcon
-          v-else-if="lane.statusCategory === 'doing'"
-          progress="half"
-          :class="BOARD_CLASSES.laneIcon"
-          :style="{ color: laneTokens.dot }"
-          aria-hidden="true"
-        />
-        <ClockIcon
-          v-else-if="lane.statusCategory === 'review'"
-          :class="BOARD_CLASSES.laneIcon"
-          :style="{ color: laneTokens.dot }"
-          aria-hidden="true"
-        />
-        <ProgressCircleIcon
-          v-else-if="lane.statusCategory === 'done'"
-          progress="complete"
-          :class="BOARD_CLASSES.laneIcon"
-          :style="{ color: laneTokens.dot }"
-          aria-hidden="true"
-        />
-        <SubtractCircleIcon
-          v-else
-          :class="BOARD_CLASSES.laneIcon"
-          :style="{ color: laneTokens.dot }"
-          aria-hidden="true"
-        />
-      </template>
-      <span
-        v-else
-        class="base-board__lane-dot"
-        :style="{ backgroundColor: laneTokens.dot }"
-        aria-hidden="true"
+      <TagChip
+        v-else-if="laneChoiceDisplay === 'tag'"
+        :label="lane.name"
+        :background-color="laneTokens.bg"
+        text-color="var(--color-text-primary)"
       />
-      <span :class="BOARD_CLASSES.name">{{ lane.name }}</span>
+      <template v-else>
+        <template v-if="lane.statusCategory">
+          <ProgressCircleIcon
+            v-if="lane.statusCategory === 'todo'"
+            progress="empty"
+            :class="BOARD_CLASSES.laneIcon"
+            :style="{ color: laneTokens.dot }"
+            aria-hidden="true"
+          />
+          <ProgressCircleIcon
+            v-else-if="lane.statusCategory === 'doing'"
+            progress="half"
+            :class="BOARD_CLASSES.laneIcon"
+            :style="{ color: laneTokens.dot }"
+            aria-hidden="true"
+          />
+          <ClockIcon
+            v-else-if="lane.statusCategory === 'review'"
+            :class="BOARD_CLASSES.laneIcon"
+            :style="{ color: laneTokens.dot }"
+            aria-hidden="true"
+          />
+          <ProgressCircleIcon
+            v-else-if="lane.statusCategory === 'done'"
+            progress="complete"
+            :class="BOARD_CLASSES.laneIcon"
+            :style="{ color: laneTokens.dot }"
+            aria-hidden="true"
+          />
+          <SubtractCircleIcon
+            v-else
+            :class="BOARD_CLASSES.laneIcon"
+            :style="{ color: laneTokens.dot }"
+            aria-hidden="true"
+          />
+        </template>
+        <span
+          v-else
+          class="base-board__lane-dot"
+          :style="{ backgroundColor: laneTokens.dot }"
+          aria-hidden="true"
+        />
+        <span :class="BOARD_CLASSES.name">{{ lane.name }}</span>
+      </template>
       <span :class="BOARD_CLASSES.count" data-board-lane-count="true">{{ lane.count }}</span>
     </p>
 
@@ -481,58 +501,58 @@ defineExpose({ scrollToCard, scrollToFraction, focusCardAt, getMetrics });
           </article>
         </div>
       </div>
-    </div>
 
-    <div v-if="canAddCard" class="base-board__lane-footer">
-      <div
-        v-if="composingCard"
-        ref="composerWrapRef"
-        class="base-board__lane-composer"
-        data-board-lane-composer="true"
-        :data-board-lane-composer-key="lane.keyId"
-        @keydown="handleComposerKeydown"
-      >
-        <CustomTextInput
-          :model-value="draftCardTitle"
-          size="compact"
-          :placeholder="formatBoardMessage(translate, 'base.board.addCardPlaceholder')"
-          data-board-lane-composer-input="true"
-          @update:model-value="draftCardTitle = String($event ?? '')"
-        />
-        <div class="base-board__lane-composer-actions">
-          <BaseButton
-            size="sm"
-            variant="primary"
-            :disabled="addingCard"
-            data-board-lane-composer-submit="true"
-            @click="submitComposingCard"
-          >
-            {{ formatBoardMessage(translate, 'base.board.addCardConfirm') }}
-          </BaseButton>
-          <BaseButton
-            size="sm"
-            variant="ghost"
-            data-board-lane-composer-cancel="true"
-            @click="cancelComposingCard"
-          >
-            {{ formatBoardMessage(translate, 'base.board.addCardCancel') }}
-          </BaseButton>
+      <div v-if="canAddCard" class="base-board__lane-footer">
+        <div
+          v-if="composingCard"
+          ref="composerWrapRef"
+          class="base-board__lane-composer"
+          data-board-lane-composer="true"
+          :data-board-lane-composer-key="lane.keyId"
+          @keydown="handleComposerKeydown"
+        >
+          <CustomTextInput
+            :model-value="draftCardTitle"
+            size="compact"
+            :placeholder="formatBoardMessage(translate, 'base.board.addCardPlaceholder')"
+            data-board-lane-composer-input="true"
+            @update:model-value="draftCardTitle = String($event ?? '')"
+          />
+          <div class="base-board__lane-composer-actions">
+            <BaseButton
+              size="sm"
+              variant="primary"
+              :disabled="addingCard"
+              data-board-lane-composer-submit="true"
+              @click="submitComposingCard"
+            >
+              {{ formatBoardMessage(translate, 'base.board.addCardConfirm') }}
+            </BaseButton>
+            <BaseButton
+              size="sm"
+              variant="ghost"
+              data-board-lane-composer-cancel="true"
+              @click="cancelComposingCard"
+            >
+              {{ formatBoardMessage(translate, 'base.board.addCardCancel') }}
+            </BaseButton>
+          </div>
         </div>
+        <BaseButton
+          v-else
+          size="sm"
+          variant="ghost"
+          class="base-board__lane-add-btn"
+          :disabled="addingCard"
+          :aria-label="formatBoardMessage(translate, 'base.board.addCardAria', { lane: lane.name })"
+          data-board-lane-add="true"
+          :data-board-lane-add-key="lane.keyId"
+          @click="startComposingCard"
+        >
+          <AddIcon class="base-board__btn-icon" aria-hidden="true" />
+          <span class="base-board__btn-text">{{ formatBoardMessage(translate, 'base.board.addCard') }}</span>
+        </BaseButton>
       </div>
-      <BaseButton
-        v-else
-        size="sm"
-        variant="ghost"
-        class="base-board__lane-add-btn"
-        :disabled="addingCard"
-        :aria-label="formatBoardMessage(translate, 'base.board.addCardAria', { lane: lane.name })"
-        data-board-lane-add="true"
-        :data-board-lane-add-key="lane.keyId"
-        @click="startComposingCard"
-      >
-        <AddIcon class="base-board__btn-icon" aria-hidden="true" />
-        <span class="base-board__btn-text">{{ formatBoardMessage(translate, 'base.board.addCard') }}</span>
-      </BaseButton>
     </div>
   </section>
 </template>

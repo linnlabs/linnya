@@ -8,15 +8,21 @@ import {
 } from '../definitions/gridMessages';
 import type {
   BaseGridColumn,
+  BaseGridDateGroupUnit,
   BaseGridRowHeight,
   BaseGridTableSource,
 } from '../definitions/gridTypes';
 import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
 import { findOptionByName } from '../functions/gridColumnMenu';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
-import type { BaseRowQuery, BaseWindowRow } from '@plugin/base/shared';
+import type {
+  BaseRowQuery,
+  BaseView,
+  BaseViewOrder,
+  BaseWindowRow,
+} from '@plugin/base/shared';
 import { isStructuredColumnType } from '../functions/cellValueParsing';
-import type { GridGroupSection } from '../functions/gridGrouping';
+import { buildGroupNewRowCells, type GridGroupSection } from '../functions/gridGrouping';
 import type { computeArithmeticRowWindow } from '../functions/rowPositionMapping';
 import { cloneUndoJsonValue } from '../functions/tableUndoStack';
 import { useGridColumnLayout } from './useGridColumnLayout';
@@ -52,6 +58,8 @@ export interface GridRuntimeOptions {
   readonly columns: Ref<readonly BaseGridColumn[] | undefined>;
   readonly hiddenColumns?: Ref<readonly BaseGridColumn[] | undefined>;
   readonly groupColumnId?: Ref<string | undefined>;
+  readonly groupDateUnit?: Ref<BaseGridDateGroupUnit | undefined>;
+  readonly collapsedGroupKeys?: Ref<readonly string[] | undefined>;
   readonly editorRegistry: Ref<GridCellEditorRegistry>;
   readonly rowHeight: Ref<BaseGridRowHeight>;
   readonly prefetchEnabled: Ref<boolean>;
@@ -61,6 +69,10 @@ export interface GridRuntimeOptions {
   readonly translate?: Ref<GridTranslateFn>;
   readonly onCellWriteConfirmed?: (rowId: string, columnId: string, version: number) => void;
   readonly onOpenRowDetail?: (rowId: string) => void;
+  readonly onUpdateOrder?: (order: BaseViewOrder) => void;
+  readonly onUpdateGroup?: (group: BaseView['group']) => void;
+  readonly onUpdateCollapsedGroupKeys?: (keys: readonly string[]) => void;
+  readonly onFilterByColumn?: (columnId: string) => void;
 }
 
 /**
@@ -79,6 +91,13 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   const groupColumnIdRef = computed(
     () => options.groupColumnId?.value ?? options.table.value.groupColumnId
   );
+  const groupDateUnitRef = computed(
+    () => options.groupDateUnit?.value ?? options.table.value.groupDateUnit
+  );
+  const viewIdRef = computed(
+    () => options.table.value.viewId ?? options.table.value.source.layoutTarget?.viewId ?? null
+  );
+  const collapsedGroupKeysRef = computed(() => options.collapsedGroupKeys?.value);
 
   const columnLayout = useGridColumnLayout({
     table: options.table,
@@ -88,6 +107,15 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     viewportWidth,
     scrollLeft,
     columnWidthPreview: columnWidthPreviewRef,
+  });
+
+  const activeGroupColumn = computed(() => {
+    const id = groupColumnIdRef.value;
+    if (!id) return undefined;
+    return (
+      columnLayout.resolvedColumns.value.find(c => c.id === id) ??
+      options.hiddenColumns?.value?.find(c => c.id === id)
+    );
   });
 
   const windowController = useRowWindowController({
@@ -101,9 +129,14 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   const grouping = useGridGrouping({
     source: sourceRef,
     containerId: containerIdRef,
+    viewId: viewIdRef,
     filter: filterRef,
     sorts: sortsRef,
     groupColumnId: groupColumnIdRef,
+    groupColumn: activeGroupColumn,
+    groupDateUnit: groupDateUnitRef,
+    collapsedGroupKeys: collapsedGroupKeysRef,
+    onCollapsedGroupKeysChange: options.onUpdateCollapsedGroupKeys,
     prefetchEnabled: options.prefetchEnabled,
   });
 
@@ -114,15 +147,6 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   const effectiveRevision = computed(() =>
     grouping.isGrouped.value ? grouping.revision.value : windowController.revision.value
   );
-
-  const activeGroupColumn = computed(() => {
-    const id = groupColumnIdRef.value;
-    if (!id) return undefined;
-    return (
-      columnLayout.resolvedColumns.value.find(c => c.id === id) ??
-      options.hiddenColumns?.value?.find(c => c.id === id)
-    );
-  });
 
   function getRowAtFlatIndex(flatIndex: number): BaseWindowRow | undefined {
     return grouping.isGrouped.value
@@ -331,15 +355,32 @@ export function useGridRuntime(options: GridRuntimeOptions) {
         await grouping.reloadGroups();
         const colId = groupColumnIdRef.value;
         for (const section of grouping.sections.value) {
-          const idxInGroup = await sourceRef.value.locate(
-            { ...baseQuery, group: { columnId: colId, key: section.key } },
-            rowId
-          );
-          if (idxInGroup !== null) {
+          let foundInSection: number | null = null;
+          if (section.subBuckets && section.subBuckets.length > 0) {
+            for (const sub of section.subBuckets) {
+              const idxInSub = await sourceRef.value.locate(
+                { ...baseQuery, group: { columnId: colId, key: sub.key } },
+                rowId
+              );
+              if (idxInSub !== null) {
+                foundInSection = sub.startInSection + idxInSub;
+                break;
+              }
+            }
+          } else {
+            foundInSection = await sourceRef.value.locate(
+              { ...baseQuery, group: { columnId: colId, key: section.key } },
+              rowId
+            );
+          }
+          if (foundInSection !== null) {
             if (section.collapsed) grouping.expandGroup(section.keyId);
             const targetSection = grouping.sections.value.find(s => s.keyId === section.keyId);
             if (targetSection) {
-              selectionAndKeyboard.scrollToRow(targetSection.headerFlatIndex + 1 + idxInGroup, rowId);
+              selectionAndKeyboard.scrollToRow(
+                targetSection.headerFlatIndex + 1 + foundInSection,
+                rowId
+              );
               requestCurrentWindow();
             }
             break;
@@ -393,6 +434,11 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     containerId: containerIdRef,
     resolvedColumns: columnLayout.resolvedColumns,
     hiddenColumns: hiddenColumnsRef,
+    sorts: sortsRef,
+    groupColumnId: groupColumnIdRef,
+    onUpdateOrder: options.onUpdateOrder,
+    onUpdateGroup: options.onUpdateGroup,
+    onFilterByColumn: options.onFilterByColumn,
     getLayoutTarget: structureOps.currentLayoutTarget,
     updateLayoutRevision: structureOps.updateLayoutRevision,
     hideColumn: structureOps.hideColumn,
@@ -782,6 +828,91 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     });
   }
 
+  const addingGroupKeyId = shallowRef<string | null>(null);
+
+  function canAddRowInGroup(section: GridGroupSection): boolean {
+    if (!sourceRef.value.operations?.addRow) return false;
+    return buildGroupNewRowCells(activeGroupColumn.value, section.key, groupDateUnitRef.value) !== null;
+  }
+
+  async function createRowInGroup(section: GridGroupSection): Promise<boolean> {
+    const addRowFn = sourceRef.value.operations?.addRow;
+    const cells = buildGroupNewRowCells(
+      activeGroupColumn.value,
+      section.key,
+      groupDateUnitRef.value
+    );
+    if (!addRowFn || !cells || addingGroupKeyId.value !== null) return false;
+
+    let afterRowId: string | null = null;
+    if (!section.collapsed && section.visibleDataCount > 0) {
+      const lastFlat = section.firstDataFlatIndex + section.visibleDataCount - 1;
+      afterRowId = grouping.getDataRow(lastFlat)?.rowId ?? null;
+    }
+
+    addingGroupKeyId.value = section.keyId;
+    try {
+      const receipt = await addRowFn({
+        containerId: containerIdRef.value,
+        afterRowId,
+        cells,
+      });
+      if (!receipt.ok) {
+        columnMenu.showNotice(receipt.message, true);
+        return false;
+      }
+      undoHistory.recordStep({
+        kind: 'addRows',
+        rows: [{ rowId: receipt.result.rowId, baseVersion: 0, version: receipt.result.version }],
+      });
+      grouping.expandGroup(section.keyId);
+      await grouping.reloadGroups();
+      const colId = groupColumnIdRef.value;
+      const baseQuery: BaseRowQuery = {
+        containerId: containerIdRef.value,
+        ...(filterRef.value ? { filter: filterRef.value } : {}),
+        sorts: sortsRef.value,
+      };
+      if (colId) {
+        for (const sec of grouping.sections.value) {
+          let foundInSection: number | null = null;
+          if (sec.subBuckets && sec.subBuckets.length > 0) {
+            for (const sub of sec.subBuckets) {
+              const idx = await sourceRef.value.locate(
+                { ...baseQuery, group: { columnId: colId, key: sub.key } },
+                receipt.result.rowId
+              );
+              if (idx !== null) {
+                foundInSection = sub.startInSection + idx;
+                break;
+              }
+            }
+          } else {
+            foundInSection = await sourceRef.value.locate(
+              { ...baseQuery, group: { columnId: colId, key: sec.key } },
+              receipt.result.rowId
+            );
+          }
+          if (foundInSection !== null) {
+            if (sec.collapsed) grouping.expandGroup(sec.keyId);
+            const liveSec = grouping.sections.value.find(s => s.keyId === sec.keyId);
+            if (liveSec) {
+              selectionAndKeyboard.scrollToRow(
+                liveSec.headerFlatIndex + 1 + foundInSection,
+                receipt.result.rowId
+              );
+              requestCurrentWindow();
+            }
+            break;
+          }
+        }
+      }
+      return true;
+    } finally {
+      addingGroupKeyId.value = null;
+    }
+  }
+
   return {
     viewportRef,
     resolvedColumns: columnLayout.resolvedColumns,
@@ -799,6 +930,10 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     totalRecordCount,
     grouping,
     activeGroupColumn,
+    groupDateUnit: groupDateUnitRef,
+    addingGroupKeyId,
+    canAddRowInGroup,
+    createRowInGroup,
     gridFind,
     isActiveCellMounted: selectionAndKeyboard.isActiveCellMounted,
     editController,

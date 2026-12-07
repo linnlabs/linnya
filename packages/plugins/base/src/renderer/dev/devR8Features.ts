@@ -177,6 +177,16 @@ export function enhanceDevPresetForR8(params: {
           result: { columnId: mutation.columnId, revision: ++layoutRevision, changeId: null },
         };
       }
+      if (mutation.kind === 'display') {
+        columns = columns.map(col =>
+          col.id === mutation.columnId ? { ...col, choiceDisplay: mutation.choiceDisplay } : col
+        );
+        params.onColumnsChanged(columns);
+        return {
+          ok: true,
+          result: { columnId: mutation.columnId, revision: ++layoutRevision, changeId: null },
+        };
+      }
       return { ok: true, result: { columnId: 'c0', revision: ++layoutRevision, changeId: null } };
     },
   };
