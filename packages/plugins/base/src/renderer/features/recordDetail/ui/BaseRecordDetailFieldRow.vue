@@ -30,9 +30,11 @@ const props = withDefaults(
     table: BaseGridTableSource;
     editorRegistry: GridCellEditorRegistry;
     editSession: GridEditSession | null;
+    expanded?: boolean;
     translate?: GridTranslateFn;
   }>(),
   {
+    expanded: false,
     translate: defaultRecordDetailTranslate,
   }
 );
@@ -101,6 +103,19 @@ function onFieldFocusOut(event: FocusEvent): void {
   isFocused.value = false;
 }
 
+const isWideField = computed<boolean>(() => {
+  const col = props.entry.column;
+  if (col.type === 'image') return true;
+  if (col.type === 'text') {
+    return (
+      Boolean(col.multiline) ||
+      formattedPlain.value.length >= 48 ||
+      formattedPlain.value.includes('\n')
+    );
+  }
+  return false;
+});
+
 const editErrorMessage = computed(() => {
   const raw = props.editSession?.errorMessage;
   return raw ? resolveGridText(props.translate, raw) : null;
@@ -109,8 +124,13 @@ const editErrorMessage = computed(() => {
 function onActivateClick(event: MouseEvent): void {
   if (!isEditable.value || isInlineEditing.value) return;
   const target = event.target;
-  // 网址列点击链接本身交由链接打开，不切进编辑态。
-  if (target instanceof Element && target.closest('a[data-cell-link="true"]')) return;
+  // 网址链接与图片大图预览按钮由自身处理点击，不切进编辑态。
+  if (
+    target instanceof Element &&
+    target.closest('a[data-cell-link="true"], [data-image-preview-trigger="true"]')
+  ) {
+    return;
+  }
   const host = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
   if (host) emit('activate', host);
 }
@@ -128,8 +148,10 @@ function onActivateKeydown(event: KeyboardEvent): void {
 <template>
   <div
     class="base-record-detail__field"
+    :class="{ 'base-record-detail__field--wide': isWideField }"
     :data-detail-field-id="entry.column.id"
     :data-detail-field-hidden="entry.hidden ? 'true' : undefined"
+    :data-detail-field-wide="isWideField ? 'true' : undefined"
     @mouseenter="isHovered = true"
     @mouseleave="isHovered = false"
     @focusin="isFocused = true"
@@ -177,7 +199,7 @@ function onActivateKeydown(event: KeyboardEvent): void {
           })
         "
         :row-height="56"
-        :max-editor-height="200"
+        :max-editor-height="expanded ? 320 : 200"
         :translate="translate"
         @update:draft="emit('update:draft', $event)"
         @commit="emit('commit', $event)"

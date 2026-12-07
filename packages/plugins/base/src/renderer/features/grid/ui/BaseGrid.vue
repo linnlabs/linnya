@@ -41,6 +41,7 @@ import BaseGridGroupRow from './BaseGridGroupRow.vue';
 import BaseGridHeader from './BaseGridHeader.vue';
 import BaseGridOverlays from './BaseGridOverlays.vue';
 import BaseGridAddRowFooter from './BaseGridAddRowFooter.vue';
+import BaseGridBatchActionBar from './BaseGridBatchActionBar.vue';
 import BaseGridStatusBanners from './BaseGridStatusBanners.vue';
 import BaseGridRowActionCell from './BaseGridRowActionCell.vue';
 import type { GridOpenRowMenu, GridRowMenuActionId } from './BaseGridRowMenu.vue';
@@ -124,6 +125,10 @@ const {
   canAddRowInGroup,
   createRowInGroup,
   gridFind,
+  rowSelection,
+  batchActionBusy,
+  batchCopyCheckedRows,
+  batchDeleteCheckedRows,
   isActiveCellMounted,
   editController,
   copyController,
@@ -141,6 +146,12 @@ const {
   onViewportCopy,
   onViewportCut,
   onViewportPaste,
+  onBodyDragOver,
+  onBodyDragLeave,
+  onBodyDrop,
+  isCellImageDropTarget,
+  imageUploadNotice,
+  clearImageUploadNotice,
   onFillHandleMouseDown,
   getCellIssue,
   isCellInFillPreview,
@@ -204,6 +215,21 @@ function isEditableEventTarget(target: EventTarget | null): boolean {
 
 function onGridRootKeydown(event: KeyboardEvent): void {
   if (event.defaultPrevented) return;
+  if (
+    event.key === 'Escape' &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !isEditableEventTarget(event.target) &&
+    editController.session.value === null &&
+    openRowMenu.value === null &&
+    columnMenu.openMenu.value === null &&
+    rowSelection.hasSelection.value
+  ) {
+    event.preventDefault();
+    rowSelection.clearSelection();
+    return;
+  }
   const mod = event.metaKey || event.ctrlKey;
   if (!mod || event.altKey) return;
   const lowerKey = event.key.toLowerCase();
@@ -288,6 +314,12 @@ const {
 
 const allColumns = computed(() => [...resolvedColumns.value, ...hiddenColumns.value]);
 const selectedRowIds = computed<readonly string[]>(() => {
+  if (
+    rowSelection.state.value.mode === 'explicit' &&
+    rowSelection.state.value.selectedIds.length > 0
+  ) {
+    return rowSelection.state.value.selectedIds;
+  }
   const bounds = selectionBounds.value;
   if (!bounds) return [];
   const ids: string[] = [];
@@ -352,8 +384,13 @@ const statusBanner = computed(() =>
     dismissCopyError: copyController.dismissError,
     pasteState: pasteAndFill.state.value,
     clearPasteIssues: pasteAndFill.clearIssues,
-    structureNotice: structureOps.noticeMessage.value,
-    clearStructureNotice: structureOps.clearNotice,
+    structureNotice:
+      imageUploadNotice.value ?? rowSelection.noticeMessage.value ?? structureOps.noticeMessage.value,
+    clearStructureNotice: () => {
+      clearImageUploadNotice();
+      rowSelection.clearNotice();
+      structureOps.clearNotice();
+    },
     editTransientError: editController.transientError.value,
     clearEditTransientError: editController.clearTransientError,
     columnNotice: columnMenu.notice.value,
@@ -540,6 +577,16 @@ defineExpose({
     :data-row-reorder-disabled="!rowReorderCheck.allowed ? 'true' : undefined"
     @keydown="onGridRootKeydown"
   >
+    <BaseGridBatchActionBar
+      v-if="rowSelection.hasSelection.value"
+      :selected-count="rowSelection.selectedCount.value"
+      :can-delete="canDeleteRows"
+      :busy="batchActionBusy || rowSelection.busy.value"
+      :translate="translate"
+      @copy="void batchCopyCheckedRows()"
+      @delete="void batchDeleteCheckedRows()"
+      @clear="rowSelection.clearSelection"
+    />
     <BaseGridStatusBanners
       :invalid-reference-notices="invalidReferenceNotices"
       :status-banner="statusBanner"
@@ -595,6 +642,11 @@ defineExpose({
         :hidden-column-count="hiddenColumns.length"
         :can-restore-hidden-columns="canRestoreHiddenColumns"
         :active-menu-column-id="activeMenuColumnId"
+        :row-select-all-checked="rowSelection.allSelected.value"
+        :row-select-all-indeterminate="rowSelection.indeterminate.value"
+        :has-row-selection="rowSelection.hasSelection.value"
+        :total-data-row-count="rowSelection.totalDataRowCount.value"
+        :has-row-reorder-port="hasRowReorderPort"
         :actions-label="translate('base.grid.actions')"
         :translate="translate"
         @resize-start="structureOps.onColumnResizeMouseDown"
@@ -604,6 +656,7 @@ defineExpose({
         @open-hidden-menu="columnMenu.openHiddenColumnsMenu"
         @add-column="emit('addColumn')"
         @stop-generation="generation.stopBatch"
+        @toggle-select-all-rows="rowSelection.toggleSelectAll"
       />
 
       <div
@@ -618,6 +671,9 @@ defineExpose({
         @contextmenu="handleBodyContextMenu"
         @mousemove="onBodyMouseMove"
         @mouseleave="onBodyMouseLeave"
+        @dragover="onBodyDragOver"
+        @dragleave="onBodyDragLeave"
+        @drop="onBodyDrop"
       >
         <template v-for="item in renderedRows" :key="item.slot.index">
           <BaseGridGroupRow
@@ -641,6 +697,7 @@ defineExpose({
             :class="{
               'base-grid__row--editing': isRowEditing(item.record?.rowId),
               'base-grid__row--dragging': structureOps.rowDrag.value?.draggedRowIndex === item.slot.index,
+              'base-grid__row--checked': rowSelection.isChecked(item.record?.rowId),
             }"
             role="row"
             :aria-rowindex="item.slot.index + 2"
@@ -676,6 +733,8 @@ defineExpose({
             :hovered-source="getHoveredCellSource(item.slot.index, item.record, columnSplit.frozenLeftColumn.id)"
             :is-active="isGridCellActive(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id)"
             :is-selected="isGridCellSelected(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id, 0)"
+            :is-row-checked="rowSelection.isChecked(item.record?.rowId)"
+            :has-row-selection="rowSelection.hasSelection.value"
             :is-fill-preview="isCellInFillPreview(item.slot.index, 0)"
             :show-fill-handle="isFillHandleCell(item.slot.index, 0)"
             :issue-message="getCellIssue(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id)?.message ?? null"
@@ -689,6 +748,7 @@ defineExpose({
             @resolve-conflict-use-latest="handleConflictUseLatest"
             @blur-outside="handleEditorBlurOutside"
             @open-row-detail="handleOpenRowDetail"
+            @toggle-row-select="(rowIdx, rowId, shift) => void rowSelection.toggleRow(rowIdx, rowId, shift)"
             @fill-handle-mouse-down="onFillHandleMouseDown"
           />
 
@@ -710,6 +770,7 @@ defineExpose({
             :is-grid-cell-active="isGridCellActive"
             :is-grid-cell-selected="isGridCellSelected"
             :is-cell-in-fill-preview="isCellInFillPreview"
+            :is-cell-image-drop-target="isCellImageDropTarget"
             :is-fill-handle-cell="isFillHandleCell"
             :get-cell-issue="getCellIssue"
             :format-plain-cell="formatPlainCell"

@@ -178,4 +178,71 @@ describe('BaseGrid 行尾更多菜单与行右键菜单', () => {
       ctx.unmount();
     }
   });
+
+  it('窄视口下未打开菜单的活动行不强制显露右侧行操作，键盘移动到最后一列时滚出完整单元格且留出尾部空间', async () => {
+    const adapter = createDevGridFixture({ rows: 4, columns: 6, delayMs: 0 });
+    const narrowCols: readonly BaseGridColumn[] = adapter.columnIds.map((id, idx) => ({
+      id,
+      label: `列 ${idx}`,
+      type: 'text',
+      width: idx === 0 ? 180 : 140,
+    }));
+    const table: BaseGridTableSource = {
+      source: adapter.source,
+      containerId: adapter.containerId,
+      columnIds: adapter.columnIds,
+      sorts: [],
+    };
+    const host = document.createElement('div');
+    host.style.width = '480px';
+    host.style.height = '320px';
+    document.body.appendChild(host);
+
+    let gridHandle: InstanceType<typeof BaseGrid> | null = null;
+    const app = createApp({
+      render: () =>
+        h(BaseGrid, {
+          ref: inst => {
+            gridHandle = inst as InstanceType<typeof BaseGrid> | null;
+          },
+          table,
+          columns: narrowCols,
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_k, fallback) => fallback,
+    });
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(320);
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(480);
+
+    try {
+      app.mount(host);
+      await flushUi();
+
+      const viewport = host.querySelector<HTMLElement>('.base-grid__viewport')!;
+      // 激活首格并用键盘向右移动到最后一列（第 5 列）
+      host.querySelector<HTMLElement>('.base-grid__cell[data-row-index="0"][data-column-index="0"]')?.dispatchEvent(
+        new MouseEvent('mousedown', { bubbles: true, button: 0 })
+      );
+      await flushUi();
+
+      // 仅焦点在数据格、未打开行菜单时，行操作格不加 --row-actions-visible 避免遮挡数据内容
+      const actionCell = host.querySelector<HTMLElement>('.base-grid__row[data-row-index="0"] .base-grid__cell--frozen-right');
+      expect(actionCell).not.toBeNull();
+      expect(actionCell?.classList.contains('base-grid__cell--row-actions-visible')).toBe(false);
+
+      for (let step = 0; step < narrowCols.length - 1; step += 1) {
+        viewport.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      }
+      await flushUi();
+
+      expect(gridHandle!.getSelectionState().active?.columnIndex).toBe(narrowCols.length - 1);
+      // 总宽 = 180 + 5 * 140 + 72 = 952，视口 480，滚到最后一列应保留尾部 72px 空间（scrollLeft = 472）
+      expect(viewport.scrollLeft).toBe(180 + 5 * 140 + 72 - 480);
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
+    }
+  });
 });

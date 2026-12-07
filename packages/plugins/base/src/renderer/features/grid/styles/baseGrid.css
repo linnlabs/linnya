@@ -4,76 +4,6 @@
 @import './baseGridGeneration.css';
 @import './baseGridTasks.css';
 
-/* 选项用户标记色独立兜底令牌（与 workspaceColors 15 色保持一致，避免未挂载编辑器时多色回落到同一语义色）。 */
-:root,
-[data-linnya-ui-theme='light'] {
-  --base-option-bg-gray: #f1f1ef;
-  --base-option-bg-brown: #f4eeee;
-  --base-option-bg-orange: #faebdd;
-  --base-option-bg-yellow: #fef3c7;
-  --base-option-bg-green: #edf7ed;
-  --base-option-bg-blue: #e7f3f8;
-  --base-option-bg-purple: #f3effd;
-  --base-option-bg-pink: #fce8f3;
-  --base-option-bg-red: #ffe2dd;
-  --base-option-bg-indigo: #eef2ff;
-  --base-option-bg-teal: #f0fdfa;
-  --base-option-bg-mint: #f0fdf4;
-  --base-option-bg-slate: #f1f5f9;
-  --base-option-bg-lime: #f7fee7;
-  --base-option-bg-crimson: #fff1f2;
-
-  --base-option-text-gray: #787774;
-  --base-option-text-brown: #9f6b53;
-  --base-option-text-orange: #d9730d;
-  --base-option-text-yellow: #cb912f;
-  --base-option-text-green: #448361;
-  --base-option-text-blue: #337ea9;
-  --base-option-text-purple: #9065b0;
-  --base-option-text-pink: #c14c8a;
-  --base-option-text-red: #d44c47;
-  --base-option-text-indigo: #5c6ac4;
-  --base-option-text-teal: #14b8a6;
-  --base-option-text-mint: #22c55e;
-  --base-option-text-slate: #64748b;
-  --base-option-text-lime: #84cc16;
-  --base-option-text-crimson: #e11d48;
-}
-
-[data-linnya-ui-theme='dark'] {
-  --base-option-bg-gray: #454b4e;
-  --base-option-bg-brown: #4d3d35;
-  --base-option-bg-orange: #5c4328;
-  --base-option-bg-yellow: #59563b;
-  --base-option-bg-green: #354c4b;
-  --base-option-bg-blue: #364954;
-  --base-option-bg-purple: #443f57;
-  --base-option-bg-pink: #533b4c;
-  --base-option-bg-red: #594141;
-  --base-option-bg-indigo: #4338ca;
-  --base-option-bg-teal: #115e59;
-  --base-option-bg-mint: #166534;
-  --base-option-bg-slate: #475569;
-  --base-option-bg-lime: #4d7c0f;
-  --base-option-bg-crimson: #9f1239;
-
-  --base-option-text-gray: #9b9a97;
-  --base-option-text-brown: #c79c86;
-  --base-option-text-orange: #d9a679;
-  --base-option-text-yellow: #e8d889;
-  --base-option-text-green: #76c9a0;
-  --base-option-text-blue: #69b5e6;
-  --base-option-text-purple: #c299ff;
-  --base-option-text-pink: #f588c5;
-  --base-option-text-red: #ff7369;
-  --base-option-text-indigo: #a5b4fc;
-  --base-option-text-teal: #5eead4;
-  --base-option-text-mint: #86efac;
-  --base-option-text-slate: #cbd5e1;
-  --base-option-text-lime: #bef264;
-  --base-option-text-crimson: #fda4af;
-}
-
 .base-grid {
   position: relative;
   display: flex;
@@ -202,11 +132,25 @@
   z-index: 5;
 }
 
-.base-grid__cell--frozen-right,
-.base-grid__header-cell--frozen-right {
+/* 右侧行操作列不铺不透明遮挡层：未悬停时透明且透传点击，悬停当前行才浮出紧凑操作钮；横滚仍预留等宽尾部空间。 */
+.base-grid__cell--frozen-right {
   position: sticky;
   right: 0;
   z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  padding: 0 var(--space-2);
+  border-right: none;
+  background-color: transparent;
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+
+/* 表头尾部「+ 添加一列」随滚动轨道排在末列之后，窄文档栏下不遮盖右侧可见列表头。 */
+.base-grid__header-cell--frozen-right {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -215,10 +159,6 @@
   border-right: none;
   background-color: var(--color-bg-default);
   color: var(--color-text-muted);
-}
-
-.base-grid__header-cell--frozen-right {
-  z-index: 5;
 }
 
 .base-grid__cell[data-selected='true'] {
@@ -237,6 +177,11 @@
 .base-grid__cell[data-fill-preview='true'] {
   background-color: var(--color-bg-selection);
   box-shadow: inset 0 0 0 var(--border-width-hairline) var(--color-accent);
+}
+
+.base-grid__cell[data-image-drop-active='true'] {
+  background-color: var(--color-accent-bg-subtle);
+  box-shadow: inset 0 0 0 var(--focus-ring-width) var(--color-accent);
 }
 
 .base-grid__cell[data-issue='true'] {
@@ -262,8 +207,7 @@
   cursor: crosshair;
 }
 
-.base-grid__row:hover .base-grid__cell--frozen-left,
-.base-grid__row:hover .base-grid__cell--frozen-right {
+.base-grid__row:hover .base-grid__cell--frozen-left {
   background-image: linear-gradient(var(--color-bg-hover), var(--color-bg-hover));
 }
 
@@ -272,7 +216,7 @@
   background-image: linear-gradient(var(--color-bg-selection), var(--color-bg-selection));
 }
 
-/* 只有内容被冻结列挡住的那一侧才绘制边界细线，未遮挡时保持干净平面。 */
+/* 左侧冻结列下有滚动列被遮挡时绘制边界细线；右侧操作列透明不遮内容，不再压边界线。 */
 .base-grid[data-clip-left='true'] .base-grid__cell--frozen-left::after,
 .base-grid[data-clip-left='true'] .base-grid__header-cell--frozen-left::after {
   content: '';
@@ -280,18 +224,6 @@
   top: 0;
   right: 0;
   bottom: 0;
-  width: var(--border-width-hairline);
-  background-color: var(--color-border-default);
-  pointer-events: none;
-}
-
-.base-grid[data-clip-right='true'] .base-grid__cell--frozen-right::before,
-.base-grid[data-clip-right='true'] .base-grid__header-cell--frozen-right::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
   width: var(--border-width-hairline);
   background-color: var(--color-border-default);
   pointer-events: none;
@@ -327,7 +259,7 @@
 .base-grid[data-row-height='56'] .base-grid__cell--frozen-right:not(.base-grid__cell--editing),
 .base-grid[data-row-height='88'] .base-grid__cell--frozen-right:not(.base-grid__cell--editing) {
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
 }
 
 .base-grid__cell-clamp {
@@ -633,12 +565,117 @@
   padding-left: var(--space-5);
 }
 
+.base-grid__cell--with-row-select:not(.base-grid__cell--editing),
+.base-grid__header-cell--with-row-select {
+  padding-left: var(--space-8);
+}
+
+.base-grid[data-row-height='56'] .base-grid__cell--with-row-select:not(.base-grid__cell--editing),
+.base-grid[data-row-height='88'] .base-grid__cell--with-row-select:not(.base-grid__cell--editing) {
+  padding-left: var(--space-8);
+}
+
+.base-grid__cell--with-row-drag.base-grid__cell--with-row-select:not(.base-grid__cell--editing),
+.base-grid__header-cell--with-row-drag.base-grid__header-cell--with-row-select {
+  padding-left: var(--space-8);
+}
+
+.base-grid[data-row-height='56']
+  .base-grid__cell--with-row-drag.base-grid__cell--with-row-select:not(.base-grid__cell--editing),
+.base-grid[data-row-height='88']
+  .base-grid__cell--with-row-drag.base-grid__cell--with-row-select:not(.base-grid__cell--editing) {
+  padding-left: var(--space-8);
+}
+
+.base-grid__row-select,
+.base-grid__header-select {
+  position: absolute;
+  top: 50%;
+  left: var(--space-2);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: translateY(-50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-micro) var(--ease-standard);
+}
+
+.base-grid__cell--with-row-drag .base-grid__row-select,
+.base-grid__header-cell--with-row-drag .base-grid__header-select {
+  left: var(--space-3);
+}
+
+.base-grid__row:hover .base-grid__row-select,
+.base-grid__row-select:focus-within,
+.base-grid__row-select--visible,
+.base-grid__header-cell--frozen-left:hover .base-grid__header-select,
+.base-grid__header-select:focus-within,
+.base-grid__header-select--visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.base-grid__header-select--indeterminate .checkbox-custom {
+  border-color: var(--color-accent);
+  background-color: var(--color-accent-bg);
+}
+
+.base-grid__header-select--indeterminate .checkbox-custom::after {
+  content: '';
+  display: block;
+  width: var(--space-2);
+  height: var(--space-0-5);
+  border-radius: var(--radius-xs);
+  background-color: var(--color-accent-text);
+}
+
+.base-grid__header-select--indeterminate .check-icon {
+  display: none;
+}
+
+.base-grid__row--checked {
+  background-color: var(--color-accent-bg-subtle);
+}
+
+.base-grid__row--checked .base-grid__cell--frozen-left {
+  background-color: var(--color-bg-default);
+  background-image: linear-gradient(var(--color-accent-bg-subtle), var(--color-accent-bg-subtle));
+}
+
+.base-grid__batch-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--control-height-md);
+  padding: var(--space-1) var(--space-3);
+  border-bottom: var(--border-width-hairline) solid var(--color-border-light);
+  background-color: var(--color-accent-bg-subtle);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.base-grid__batch-count {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-accent-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.base-grid__batch-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 .base-grid__row-drag-handle {
   position: absolute;
   top: 0;
   bottom: 0;
   left: 0;
-  width: var(--space-4);
+  width: var(--space-3);
   cursor: grab;
 }
 
@@ -676,11 +713,18 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-0-5);
-  width: 100%;
-  height: 100%;
+  width: auto;
+  height: auto;
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--duration-micro) var(--ease-standard);
+}
+
+.base-grid[data-clip-right='true'] .base-grid__cell--frozen-right .base-grid__row-actions {
+  padding: var(--space-0-5);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-elevated);
+  box-shadow: var(--shadow-xs);
 }
 
 .base-grid__row-actions--task {
@@ -690,7 +734,8 @@
 }
 
 .base-grid__row:hover .base-grid__row-actions,
-.base-grid__row:focus-within .base-grid__row-actions,
+.base-grid__cell--frozen-right:focus-within .base-grid__row-actions,
+.base-grid__cell--task-end:focus-within .base-grid__row-actions,
 .base-grid__cell--row-actions-visible .base-grid__row-actions {
   opacity: 1;
   pointer-events: auto;

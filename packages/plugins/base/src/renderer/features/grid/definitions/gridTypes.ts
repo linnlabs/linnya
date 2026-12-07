@@ -84,6 +84,13 @@ export interface BaseGridTableSource {
     readonly columnId: string;
     readonly existingAssetIds: readonly string[];
   }) => Promise<readonly string[] | null>;
+  /** 可选：把剪贴板粘贴或拖入格子的本地图片文件交给宿主校验并收编为文档资产，返回新增资产 ID。 */
+  readonly uploadImageFiles?: (request: {
+    readonly containerId: string;
+    readonly rowId: string;
+    readonly columnId: string;
+    readonly files: readonly File[];
+  }) => Promise<readonly string[] | null>;
   readonly listProjectImageAssets?: (request: {
     readonly containerId: string;
     readonly query: string;

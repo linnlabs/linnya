@@ -46,7 +46,7 @@ function onMoreClick(event: MouseEvent): void {
     :class="[
       isSticky ? 'base-grid__cell--frozen-right' : 'base-grid__cell--task-end',
       {
-        'base-grid__cell--row-actions-visible': isRowActive || showTaskActions || isMenuOpen,
+        'base-grid__cell--row-actions-visible': (hasTaskPort && showTaskActions) || isMenuOpen,
       },
     ]"
     role="gridcell"

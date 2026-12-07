@@ -245,6 +245,49 @@ describe('BaseGridCreateColumnDialog & BaseGridColumnDialogs option UX', () => {
     }
   });
 
+  it('expands column type dropdown maxHeight so tail options like recurrence can be clicked directly', async () => {
+    const typeChanges: string[] = [];
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    const app = createApp({
+      render: () =>
+        h(BaseGridCreateColumnDialog, {
+          visible: true,
+          initialType: 'text',
+          'onUpdate:type': (next: string) => {
+            typeChanges.push(next);
+          },
+        }),
+    });
+
+    try {
+      app.mount(host);
+      await nextTick();
+
+      const trigger = document.querySelector<HTMLButtonElement>(
+        '[data-create-col-type="true"] .select-trigger'
+      );
+      expect(trigger).not.toBeNull();
+      trigger!.click();
+      await nextTick();
+
+      const panelId = trigger!.getAttribute('aria-controls');
+      const panel = panelId ? document.getElementById(panelId) : null;
+      expect(panel).not.toBeNull();
+      expect(panel!.style.maxHeight).toContain('460px');
+
+      const options = Array.from(panel!.querySelectorAll<HTMLElement>('[role="option"]'));
+      expect(options.length).toBeGreaterThanOrEqual(13);
+      options[options.length - 1]!.click();
+      await nextTick();
+      expect(typeChanges).toEqual(['recurrence']);
+    } finally {
+      app.unmount();
+      host.remove();
+    }
+  });
+
   it('warns in edit-options dialog when removing an existing option that cells may be using', async () => {
     const column: BaseGridColumn = {
       id: 'c_status',
@@ -473,7 +516,7 @@ describe('inline option creation in BaseGrid cell editor popover', () => {
     }
   });
 
-  it('resolves distinct fallback CSS variables for all 15 option colors without collapsing brown/orange/yellow or blue/indigo/purple', () => {
+  it('resolves distinct host block color CSS variables with Renderer UI token fallbacks for all 15 option colors', () => {
     const allColors = Object.keys(OPTION_COLOR_LABEL_KEYS) as readonly GridOptionColor[];
     const dots = new Set<string>();
     const bgs = new Set<string>();
@@ -481,8 +524,10 @@ describe('inline option creation in BaseGrid cell editor popover', () => {
       const tokens = resolveOptionColorTokens(color);
       dots.add(tokens.dot);
       bgs.add(tokens.bg);
-      expect(tokens.dot).toContain(`--base-option-text-${color}`);
-      expect(tokens.bg).toContain(`--base-option-bg-${color}`);
+      expect(tokens.dot).toContain(`--block-text-${color}`);
+      expect(tokens.bg).toContain(`--block-bg-${color}`);
+      expect(tokens.dot).not.toContain('#');
+      expect(tokens.bg).not.toContain('#');
     }
     expect(dots.size).toBe(allColors.length);
     expect(bgs.size).toBe(allColors.length);

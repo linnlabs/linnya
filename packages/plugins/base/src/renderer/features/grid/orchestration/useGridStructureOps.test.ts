@@ -34,15 +34,20 @@ describe('useGridStructureOps', () => {
       }>,
       addedRows: [] as Array<{ readonly containerId: string; readonly afterRowId: string | null }>,
       deletedRowBatches: [] as Array<readonly { readonly rowId: string; readonly expectedVersion: number }[]>,
+      restoredRowBatches: [] as Array<
+        readonly { readonly rowId: string; readonly expectedVersion: number }[]
+      >,
       restoredRows: [] as Array<{ readonly rowId: string; readonly expectedVersion: number }>,
       movedRowBatches: [] as Array<{
         readonly rows: readonly { readonly rowId: string; readonly expectedVersion: number }[];
         readonly afterRowId: string | null;
       }>,
       singleDeleteCalls: 0,
+      singleRestoreCalls: 0,
       singleMoveCalls: 0,
       refreshed: 0,
       focusedIds: [] as string[],
+      nextRestoreFailure: null as null | { readonly code: string; readonly message: string },
     };
 
     const operations: BaseGridOperations = {
@@ -70,7 +75,20 @@ describe('useGridStructureOps', () => {
         calls.singleDeleteCalls += 1;
         return { ok: true, result: { rowId: req.rowId, version: req.expectedVersion + 1 } };
       },
+      async restoreRows(req) {
+        calls.restoredRowBatches.push(req.rows);
+        if (calls.nextRestoreFailure) {
+          const failure = calls.nextRestoreFailure;
+          calls.nextRestoreFailure = null;
+          return { ok: false, code: failure.code, message: failure.message };
+        }
+        return {
+          ok: true,
+          result: req.rows.map(r => ({ rowId: r.rowId, version: r.expectedVersion + 1 })),
+        };
+      },
       async restoreRow(req) {
+        calls.singleRestoreCalls += 1;
         calls.restoredRows.push({ rowId: req.rowId, expectedVersion: req.expectedVersion });
         return { ok: true, result: { rowId: req.rowId, version: req.expectedVersion + 1 } };
       },
@@ -220,14 +238,24 @@ describe('useGridStructureOps', () => {
       ],
     });
 
-    // 点击恢复用删后最新版本号逐行调用 restoreRow 并定位回首条恢复行。
+    // 点击恢复只发一次原子 restoreRows，绝不前端循环调用 restoreRow，并定位回首条恢复行。
     expect(await h.ops.restoreLastDeletedRows()).toBe(2);
-    expect(h.calls.restoredRows).toEqual([
-      { rowId: 'r0', expectedVersion: 2 },
-      { rowId: 'r1', expectedVersion: 3 },
+    expect(h.calls.singleRestoreCalls).toBe(0);
+    expect(h.calls.restoredRowBatches).toEqual([
+      [
+        { rowId: 'r0', expectedVersion: 2 },
+        { rowId: 'r1', expectedVersion: 3 },
+      ],
     ]);
     expect(h.ops.pendingRowRestore.value).toBeNull();
     expect(h.calls.focusedIds).toEqual(['r_new_1', 'r0']);
+
+    // 批量恢复冲突时整批不恢复并给出冲突提示
+    expect(await h.ops.deleteSelectedRows()).toBe(2);
+    h.calls.nextRestoreFailure = { code: 'version_conflict', message: '版本冲突' };
+    expect(await h.ops.restoreLastDeletedRows()).toBe(0);
+    expect(h.ops.pendingRowRestore.value).toBeNull();
+    expect(h.ops.noticeMessage.value).toContain('整批 2 行未恢复');
 
     // 未排序时只发一次原子 moveRows 把 [r0, r1] 移到 r2 之后，绝不前端循环调用 moveRow。
     expect(await h.ops.reorderRowsByIndices(0, 2, 'after')).toBe(true);

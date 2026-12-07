@@ -229,6 +229,7 @@ function handleSubmit(): void {
           :options="typeSelectOptions"
           :disabled="busy"
           use-portal-to-body
+          options-max-height="min(460px, calc(100vh - 32px))"
           data-create-col-type="true"
           @update:model-value="handleTypeChange"
         />

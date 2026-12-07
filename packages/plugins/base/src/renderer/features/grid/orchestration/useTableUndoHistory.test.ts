@@ -378,4 +378,97 @@ describe('useTableUndoHistory', () => {
     expect(hasTableUndoHistory('tbl_a')).toBe(false);
     expect(hasTableUndoHistory('tbl_b')).toBe(false);
   });
+
+  it('批量删行撤销走原子 restoreRows，任一行版本冲突时整批不恢复并给出提示', async () => {
+    const fixture = createDevGridFixture({ rows: 4, columns: 2, delayMs: 0 });
+    const containerId = ref(fixture.containerId);
+    const restoreBatchCalls: Array<readonly { readonly rowId: string; readonly expectedVersion: number }[]> = [];
+    let singleRestoreCalls = 0;
+
+    const origOps = fixture.source.operations!;
+    const wrappedSource = ref({
+      ...fixture.source,
+      operations: {
+        ...origOps,
+        async restoreRows(req: Parameters<NonNullable<typeof origOps.restoreRows>>[0]) {
+          restoreBatchCalls.push(req.rows);
+          return origOps.restoreRows!(req);
+        },
+        async restoreRow(req: Parameters<NonNullable<typeof origOps.restoreRow>>[0]) {
+          singleRestoreCalls += 1;
+          return origOps.restoreRow!(req);
+        },
+      },
+    });
+
+    async function readAllRowIds(): Promise<string[]> {
+      const page = await fixture.source.readWindow({
+        containerId: fixture.containerId,
+        sorts: [],
+        columnIds: fixture.columnIds,
+        window: { kind: 'range', start: 0, limit: 20 },
+      });
+      return page.rows.map(r => r.rowId);
+    }
+
+    const scope = effectScope();
+    const history = scope.run(() => useTableUndoHistory({ containerId, source: wrappedSource }))!;
+
+    try {
+      const page = await fixture.source.readWindow({
+        containerId: fixture.containerId,
+        sorts: [],
+        columnIds: fixture.columnIds,
+        window: { kind: 'range', start: 0, limit: 4 },
+      });
+      const [r0, r1, r2] = page.rows;
+      const del = await origOps.deleteRows!({
+        containerId: fixture.containerId,
+        rows: [
+          { rowId: r0.rowId, expectedVersion: r0.version },
+          { rowId: r1.rowId, expectedVersion: r1.version },
+        ],
+      });
+      expect(del.ok).toBe(true);
+      if (!del.ok) throw new Error('deleteRows failed');
+
+      history.recordStep({
+        kind: 'deleteRows',
+        rows: [
+          { rowId: r0.rowId, baseVersion: r0.version, version: del.result[0].version },
+          { rowId: r1.rowId, baseVersion: r1.version, version: del.result[1].version },
+        ],
+      });
+
+      // 成功路径：只调一次 restoreRows，不走逐行 restoreRow
+      const undoOk = await history.undo();
+      expect(undoOk.appliedCount).toBe(2);
+      expect(singleRestoreCalls).toBe(0);
+      expect(restoreBatchCalls).toHaveLength(1);
+      expect(await readAllRowIds()).toEqual([r0.rowId, r1.rowId, r2.rowId, page.rows[3].rowId]);
+
+      // 重做再删两行，然后外部先把其中一行从回收站恢复制造冲突
+      await history.redo();
+      expect(await readAllRowIds()).toEqual([r2.rowId, page.rows[3].rowId]);
+      const del2 = await origOps.restoreRow!({
+        containerId: fixture.containerId,
+        rowId: r0.rowId,
+        expectedVersion: del.result[0].version + 2,
+      });
+      expect(del2.ok).toBe(true);
+
+      // 再次撤销批量删除：因 r0 已不在回收站/版本变化，整批不恢复（r1 仍留在回收站），且提示用户
+      const undoConflict = await history.undo();
+      expect(undoConflict.appliedCount).toBe(0);
+      expect(undoConflict.skippedCount).toBe(2);
+      expect(undoConflict.notice).toContain('整批 2 行未恢复');
+      expect(singleRestoreCalls).toBe(0);
+      const idsAfterConflict = await readAllRowIds();
+      expect(idsAfterConflict).toContain(r0.rowId);
+      expect(idsAfterConflict).not.toContain(r1.rowId);
+    } finally {
+      scope.stop();
+      clearTableUndoHistory(fixture.containerId);
+    }
+  });
 });

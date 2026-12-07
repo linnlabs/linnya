@@ -414,26 +414,55 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
       return { ok: true, result: batch.result[0] };
     },
 
-    async restoreRow(request) {
+    async restoreRows(request) {
       if (request.containerId !== containerId) {
         return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
       }
-      const trashed = trashedById.get(request.rowId);
-      if (!trashed) {
-        return { ok: false, code: 'not_found', message: '找不到可恢复的已删除行。' };
+      if (request.rows.length === 0 || request.rows.length > DEFAULT_MAX_PASTE_ROWS) {
+        return { ok: false, code: 'invalid_batch_size', message: '单次批量恢复限于 1 至 500 行。' };
       }
-      if (request.expectedVersion !== trashed.version) {
-        return { ok: false, code: 'version_conflict', message: '行版本已变化，无法恢复。' };
+      const seen = new Set<string>();
+      for (const target of request.rows) {
+        if (seen.has(target.rowId)) {
+          return { ok: false, code: 'invalid_input', message: '选区中有重复的行。' };
+        }
+        seen.add(target.rowId);
+        const trashed = trashedById.get(target.rowId);
+        if (!trashed) {
+          return { ok: false, code: 'record_unavailable', message: '目标行已不在回收站。' };
+        }
+        if (target.expectedVersion !== trashed.version) {
+          return { ok: false, code: 'version_conflict', message: '行版本已变化，无法恢复。' };
+        }
       }
       const order = ensureManualOrder();
-      const insertAt = Math.min(trashed.prevIndex, order.length);
-      order.splice(insertAt, 0, request.rowId);
-      const nextVersion = trashed.version + 1;
-      trashedById.delete(request.rowId);
-      recordById.set(request.rowId, { version: nextVersion, cells: new Map(trashed.cells) });
+      const restoredVersions = new Map<string, number>();
+      for (let i = request.rows.length - 1; i >= 0; i -= 1) {
+        const target = request.rows[i];
+        const trashed = trashedById.get(target.rowId)!;
+        const insertAt = Math.min(trashed.prevIndex, order.length);
+        order.splice(insertAt, 0, target.rowId);
+        const nextVersion = trashed.version + 1;
+        trashedById.delete(target.rowId);
+        recordById.set(target.rowId, { version: nextVersion, cells: new Map(trashed.cells) });
+        restoredVersions.set(target.rowId, nextVersion);
+      }
+      const receipts = request.rows.map(target => ({
+        rowId: target.rowId,
+        version: restoredVersions.get(target.rowId)!,
+      }));
       invalidateOrder();
-      emitChange(request.rowId, nextVersion);
-      return { ok: true, result: { rowId: request.rowId, version: nextVersion } };
+      for (const item of receipts) emitChange(item.rowId, item.version);
+      return { ok: true, result: receipts };
+    },
+
+    async restoreRow(request) {
+      const batch = await operations.restoreRows!({
+        containerId: request.containerId,
+        rows: [{ rowId: request.rowId, expectedVersion: request.expectedVersion }],
+      });
+      if (!batch.ok) return batch;
+      return { ok: true, result: batch.result[0] };
     },
 
     async moveRows(request) {

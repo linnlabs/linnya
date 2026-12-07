@@ -10,8 +10,8 @@ import {
   useEscapeLayer,
   useHoverTooltipService,
 } from '@linnya/renderer-ui';
-import { ChevronIcon, CloseIcon, LinkIcon } from '@linnya/renderer-ui/icons';
-import { computed, nextTick, ref, shallowRef, watch } from 'vue';
+import { ChevronIcon, CloseIcon, FullscreenIcon, LinkIcon, SidebarIcon } from '@linnya/renderer-ui/icons';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import {
   BaseGridCellEditor,
   BaseTaskActionDialogs,
@@ -53,6 +53,7 @@ const props = withDefaults(
     columns: readonly BaseGridColumn[];
     hiddenColumns?: readonly BaseGridColumn[];
     editorRegistry?: GridCellEditorRegistry;
+    expanded?: boolean;
     restoreFocus?: () => void;
     openExternalDocument?: (source: BaseRecordDetailBacklinkSource) => Promise<void> | void;
     translate?: GridTranslateFn;
@@ -60,6 +61,7 @@ const props = withDefaults(
   {
     hiddenColumns: () => [],
     editorRegistry: () => DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+    expanded: undefined,
     restoreFocus: undefined,
     openExternalDocument: undefined,
     translate: defaultRecordDetailTranslate,
@@ -69,9 +71,24 @@ const props = withDefaults(
 const emit = defineEmits<{
   close: [];
   selectRow: [rowId: string];
+  'update:expanded': [expanded: boolean];
   openExternalRecord: [source: BaseRecordDetailBacklinkSource];
   taskAction: [request: BaseGridTaskActionRequest];
 }>();
+
+const localExpanded = shallowRef(false);
+const isExpanded = computed(() => props.expanded ?? localExpanded.value);
+
+function setExpanded(next: boolean): void {
+  if (props.expanded === undefined) {
+    localExpanded.value = next;
+  }
+  emit('update:expanded', next);
+}
+
+function toggleExpanded(): void {
+  setExpanded(!isExpanded.value);
+}
 
 function tDetail(
   key: RecordDetailMessageKey,
@@ -243,6 +260,9 @@ function restoreOriginFocus(): void {
 function requestClose(): void {
   detail.editController.cancelEdit();
   popoverAnchorEl.value = null;
+  if (isExpanded.value) {
+    setExpanded(false);
+  }
   emit('close');
   void nextTick(() => {
     restoreOriginFocus();
@@ -436,10 +456,30 @@ watch(
     }
     if (!nextId) {
       popoverAnchorEl.value = null;
+      localExpanded.value = false;
     }
   },
   { immediate: true }
 );
+
+function onWindowKeydown(event: KeyboardEvent): void {
+  if (!props.rowId || event.defaultPrevented) return;
+  if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key !== 'Enter') {
+    return;
+  }
+  // 正在编辑多行文本框时把 Cmd/Ctrl+Enter 留给编辑器确认，避免误切换整页。
+  if (detail.editController.session.value) return;
+  event.preventDefault();
+  toggleExpanded();
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onWindowKeydown);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onWindowKeydown);
+});
 
 useEscapeLayer({
   active: computed(() => Boolean(props.rowId) && !detail.editController.session.value),
@@ -448,17 +488,24 @@ useEscapeLayer({
 </script>
 
 <template>
-  <aside
-    v-if="rowId"
-    ref="panelRef"
-    :class="[DETAIL_PANE_CLASSES.root, 'base-record-detail']"
-    role="complementary"
-    tabindex="-1"
-    :aria-label="tDetail('base.detail.aria')"
-    data-record-detail-panel="true"
-    :data-record-detail-row-id="rowId"
-  >
-    <div :class="DETAIL_PANE_CLASSES.head">
+  <Teleport to="body" :disabled="!isExpanded">
+    <aside
+      v-if="rowId"
+      ref="panelRef"
+      :class="[
+        DETAIL_PANE_CLASSES.root,
+        'base-record-detail',
+        { 'base-record-detail--expanded': isExpanded },
+      ]"
+      :role="isExpanded ? 'dialog' : 'complementary'"
+      :aria-modal="isExpanded ? 'true' : undefined"
+      tabindex="-1"
+      :aria-label="tDetail('base.detail.aria')"
+      data-record-detail-panel="true"
+      :data-record-detail-expanded="isExpanded ? 'true' : 'false'"
+      :data-record-detail-row-id="rowId"
+    >
+    <div :class="[DETAIL_PANE_CLASSES.head, 'base-record-detail__head']">
       <div
         v-if="
           detail.titleEntry.value &&
@@ -519,6 +566,22 @@ useEscapeLayer({
           @click="() => void detail.goNext()"
         >
           <ChevronIcon direction="down" />
+        </IconButton>
+        <IconButton
+          size="xs"
+          variant="ghost"
+          :active="isExpanded"
+          :aria-pressed="isExpanded"
+          :label="
+            isExpanded
+              ? tDetail('base.detail.collapseToSidebarAria')
+              : tDetail('base.detail.expandFullPageAria')
+          "
+          data-detail-toggle-expand="true"
+          @click="toggleExpanded"
+        >
+          <SidebarIcon v-if="isExpanded" />
+          <FullscreenIcon v-else />
         </IconButton>
         <IconButton
           size="xs"
@@ -593,6 +656,7 @@ useEscapeLayer({
               :table="table"
               :editor-registry="editorRegistry"
               :edit-session="detail.editController.session.value"
+              :expanded="isExpanded"
               :translate="translate"
               @activate="anchor => activateField(entry.column, anchor)"
               @update:draft="detail.editController.setDraft"
@@ -665,6 +729,7 @@ useEscapeLayer({
       :anchor-el="popoverAnchorEl"
       :can-create-option="Boolean(table.source.columnOperations)"
       :creating-option="creatingInlineOption"
+      :elevated="isExpanded"
       :translate="translate"
       @update:draft="detail.editController.setDraft"
       @update:draft-value="detail.editController.setDraftValue"
@@ -686,5 +751,6 @@ useEscapeLayer({
       @confirm-reclaim="() => void tasks.confirmReclaim()"
       @cancel="tasks.cancelPendingDialog"
     />
-  </aside>
+    </aside>
+  </Teleport>
 </template>

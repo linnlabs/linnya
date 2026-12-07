@@ -284,26 +284,54 @@ export function createAllTypesDevPreset(options: {
       if (!batch.ok) return batch;
       return { ok: true, result: batch.result[0] };
     },
-    async restoreRow(req) {
+    async restoreRows(req) {
       if (req.containerId !== containerId) {
         return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
       }
-      const item = trashed.get(req.rowId);
-      if (!item) {
-        return { ok: false, code: 'not_found', message: '找不到可恢复的已删除行。' };
+      if (req.rows.length === 0 || req.rows.length > DEFAULT_MAX_PASTE_ROWS) {
+        return { ok: false, code: 'invalid_batch_size', message: '单次批量恢复限于 1 至 500 行。' };
       }
-      if (req.expectedVersion !== item.version) {
-        return { ok: false, code: 'version_conflict', message: '行版本已变化，无法恢复。' };
+      const seen = new Set<string>();
+      for (const target of req.rows) {
+        if (seen.has(target.rowId)) {
+          return { ok: false, code: 'invalid_input', message: '选区中有重复的行。' };
+        }
+        seen.add(target.rowId);
+        const item = trashed.get(target.rowId);
+        if (!item) {
+          return { ok: false, code: 'record_unavailable', message: '目标行已不在回收站。' };
+        }
+        if (target.expectedVersion !== item.version) {
+          return { ok: false, code: 'version_conflict', message: '行版本已变化，无法恢复。' };
+        }
       }
       const order = ensureOrder();
-      order.splice(Math.min(item.prevIndex, order.length), 0, req.rowId);
-      const nextVer = item.version + 1;
-      trashed.delete(req.rowId);
-      overrides.set(req.rowId, { version: nextVer, cells: { ...item.cells } });
+      const restoredVersions = new Map<string, number>();
+      for (let i = req.rows.length - 1; i >= 0; i -= 1) {
+        const target = req.rows[i];
+        const item = trashed.get(target.rowId)!;
+        order.splice(Math.min(item.prevIndex, order.length), 0, target.rowId);
+        const nextVer = item.version + 1;
+        trashed.delete(target.rowId);
+        overrides.set(target.rowId, { version: nextVer, cells: { ...item.cells } });
+        restoredVersions.set(target.rowId, nextVer);
+      }
+      const receipts = req.rows.map(target => ({
+        rowId: target.rowId,
+        version: restoredVersions.get(target.rowId)!,
+      }));
       dataRevision += 1;
       cachedRowIds = null;
-      emitChange(req.rowId, nextVer);
-      return { ok: true, result: { rowId: req.rowId, version: nextVer } };
+      for (const item of receipts) emitChange(item.rowId, item.version);
+      return { ok: true, result: receipts };
+    },
+    async restoreRow(req) {
+      const batch = await operations.restoreRows!({
+        containerId: req.containerId,
+        rows: [{ rowId: req.rowId, expectedVersion: req.expectedVersion }],
+      });
+      if (!batch.ok) return batch;
+      return { ok: true, result: batch.result[0] };
     },
     async moveRows(req) {
       if (req.containerId !== containerId) {
@@ -711,6 +739,22 @@ export function createAllTypesDevPreset(options: {
     },
   };
 
+  const uploadedAssetUrls = new Map<string, string>();
+  let uploadedAssetSeq = 0;
+
+  async function readFileAsDataUrl(file: File): Promise<string> {
+    if (typeof FileReader !== 'undefined') {
+      return new Promise<string>(resolve => {
+        const reader = new FileReader();
+        reader.onload = () =>
+          resolve(typeof reader.result === 'string' ? reader.result : ASSET_URLS.asset_keyframe_1);
+        reader.onerror = () => resolve(ASSET_URLS.asset_keyframe_1);
+        reader.readAsDataURL(file);
+      });
+    }
+    return ASSET_URLS.asset_keyframe_1;
+  }
+
   const table: BaseGridTableSource = {
     source,
     containerId,
@@ -727,10 +771,11 @@ export function createAllTypesDevPreset(options: {
         : RELATION_CATALOG;
     },
     listAssigneeCandidates: async () => ASSIGNEE_CATALOG,
-    resolveAssetUrl: assetId => ASSET_URLS[assetId] ?? null,
+    resolveAssetUrl: assetId => uploadedAssetUrls.get(assetId) ?? ASSET_URLS[assetId] ?? null,
     listProjectImageAssets: async ({ query }) => {
       const folded = query.trim().toLowerCase();
-      const all = Object.keys(ASSET_URLS).map(assetId => ({
+      const allIds = [...Object.keys(ASSET_URLS), ...uploadedAssetUrls.keys()];
+      const all = allIds.map(assetId => ({
         assetId,
         label: assetId.replace(/^asset_/, '').replace(/_/g, ' '),
       }));
@@ -745,6 +790,16 @@ export function createAllTypesDevPreset(options: {
     pickImageAssets: async ({ existingAssetIds }) => {
       const next = Object.keys(ASSET_URLS).find(id => !existingAssetIds.includes(id));
       return next ? [next] : ['asset_keyframe_1'];
+    },
+    uploadImageFiles: async ({ files }) => {
+      const ids: string[] = [];
+      for (const file of files) {
+        uploadedAssetSeq += 1;
+        const id = `asset_upload_${uploadedAssetSeq}`;
+        uploadedAssetUrls.set(id, await readFileAsDataUrl(file));
+        ids.push(id);
+      }
+      return ids;
     },
     openExternalUrl: () => {},
   };

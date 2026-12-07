@@ -334,6 +334,30 @@ export function useGridCopyController(options: GridCopyControllerOptions) {
     ).then(payload => payload !== null);
   }
 
+  async function copyRows(
+    rows: readonly BaseWindowRow[],
+    selectedColumns: readonly BaseGridColumn[] = options.resolvedColumns.value
+  ): Promise<GridClipboardPayload | null> {
+    if (rows.length === 0 || selectedColumns.length === 0) return null;
+    const payload = buildPayloadFromRows(rows, selectedColumns);
+    try {
+      await deliverPayload(payload);
+      state.value = createIdleCopyState();
+      return payload;
+    } catch (error) {
+      state.value = {
+        active: false,
+        loadedRows: rows.length,
+        totalRows: rows.length,
+        errorMessage:
+          error instanceof Error
+            ? resolveGridText(getTranslate(), error.message)
+            : formatGridMessage(getTranslate(), 'base.grid.copy.clipboardUnavailable'),
+      };
+      return null;
+    }
+  }
+
   onScopeDispose(() => {
     activeJobId += 1;
   });
@@ -341,6 +365,7 @@ export function useGridCopyController(options: GridCopyControllerOptions) {
   return {
     state,
     copySelection,
+    copyRows,
     handleNativeCopyEvent,
     cancelCopy,
     dismissError,

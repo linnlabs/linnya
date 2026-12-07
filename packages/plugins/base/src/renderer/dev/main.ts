@@ -23,6 +23,7 @@ import { BaseRecordDetailPanel } from '../features/recordDetail';
 import '../features/recordDetail/styles/baseRecordDetail.css';
 import { baseText } from '../features/localization/messages';
 import { createAllTypesDevPreset } from './devAllTypesPreset';
+import { installDevHostBlockColors } from './devBlockColors';
 import { applyDevVisibleColumns, createDevGridFixture } from './devGridAdapter';
 import type { BaseGridDevHandle } from './devHandleTypes';
 import { createDevProjectManagementApp } from './devProjectManagementFixture';
@@ -51,6 +52,7 @@ function parseTheme(raw: string | null): 'light' | 'dark' | 'moon-blue' {
 
 const params = new URLSearchParams(location.search);
 document.documentElement.dataset.linnyaUiTheme = parseTheme(params.get('theme'));
+installDevHostBlockColors();
 
 const rowHeightRef = shallowRef<BaseGridRowHeight>(parseRowHeight(params.get('rowHeight')));
 const prefetchEnabled = params.get('prefetch') !== '0';

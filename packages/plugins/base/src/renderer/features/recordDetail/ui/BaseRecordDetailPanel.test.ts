@@ -380,4 +380,99 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       host.remove();
     }
   });
+
+  it('支持顶栏按钮与 Cmd/Ctrl+Enter 展开为整页、两栏排布且长文本与图片通栏，并可收起回侧栏', async () => {
+    const fixture = createSharedFixture([
+      {
+        rowId: 'r0',
+        version: 1,
+        cells: { c0: '项目里程碑', c1: 1280, c2: '进行中', c3: '多行说明内容', c4: null },
+      },
+      {
+        rowId: 'r1',
+        version: 1,
+        cells: { c0: '二期规划', c1: 2560, c2: '待办', c3: '', c4: null },
+      },
+    ]);
+    const columns: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '标题', type: 'text', width: 180 },
+      { id: 'c1', label: '金额', type: 'number', width: 120 },
+      { id: 'c2', label: '状态', type: 'text', width: 120 },
+      { id: 'c3', label: '详细说明', type: 'text', width: 220, multiline: true },
+      { id: 'c4', label: '封面图', type: 'image', width: 140 },
+    ];
+    const table: BaseGridTableSource = {
+      source: fixture.source,
+      containerId: 'doc_detail_expand',
+      columnIds: columns.map(c => c.id),
+      sorts: [],
+    };
+    const expandedEvents: boolean[] = [];
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseRecordDetailPanel, {
+          table,
+          rowId: 'r0',
+          columns,
+          'onUpdate:expanded': (val: boolean) => expandedEvents.push(val),
+        }),
+    });
+
+    try {
+      app.mount(host);
+      await nextTick();
+
+      const panel = await vi.waitFor(() => {
+        const el = host.querySelector<HTMLElement>('[data-record-detail-panel="true"]');
+        expect(el).not.toBeNull();
+        expect(host.querySelector('[data-detail-field-id="c3"]')).not.toBeNull();
+        return el!;
+      });
+
+      // 默认侧栏形态
+      expect(panel.dataset.recordDetailExpanded).toBe('false');
+      expect(panel.classList.contains('base-record-detail--expanded')).toBe(false);
+
+      // 多行长文本与图片字段标记通栏（wide），普通短字段不标记
+      expect(host.querySelector('[data-detail-field-id="c1"]')?.getAttribute('data-detail-field-wide')).toBeNull();
+      expect(host.querySelector('[data-detail-field-id="c3"]')?.getAttribute('data-detail-field-wide')).toBe('true');
+      expect(host.querySelector('[data-detail-field-id="c4"]')?.getAttribute('data-detail-field-wide')).toBe('true');
+
+      // 1. 点击顶栏展开按钮 -> 整页形态，并传送至 body 逃逸外层 transform 包含块
+      const toggleBtn = host.querySelector<HTMLButtonElement>('[data-detail-toggle-expand="true"]');
+      expect(toggleBtn).not.toBeNull();
+      toggleBtn!.click();
+      await nextTick();
+      expect(panel.dataset.recordDetailExpanded).toBe('true');
+      expect(panel.classList.contains('base-record-detail--expanded')).toBe(true);
+      expect(panel.parentElement).toBe(document.body);
+      expect(toggleBtn!.getAttribute('aria-pressed')).toBe('true');
+      expect(expandedEvents).toEqual([true]);
+
+      // 2. Cmd/Ctrl+Enter 返回侧栏，再按一次回到整页
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }));
+      await nextTick();
+      expect(panel.dataset.recordDetailExpanded).toBe('false');
+      expect(host.contains(panel)).toBe(true);
+      expect(expandedEvents).toEqual([true, false]);
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+      await nextTick();
+      expect(panel.dataset.recordDetailExpanded).toBe('true');
+      expect(panel.parentElement).toBe(document.body);
+      expect(expandedEvents).toEqual([true, false, true]);
+
+      // 3. 点击收起按钮返回侧栏
+      toggleBtn!.click();
+      await nextTick();
+      expect(panel.dataset.recordDetailExpanded).toBe('false');
+      expect(host.contains(panel)).toBe(true);
+    } finally {
+      app.unmount();
+      host.remove();
+    }
+  });
 });
