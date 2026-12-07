@@ -322,6 +322,8 @@ export function shouldUseMultilineEditor(input: {
   readonly draft: string;
 }): boolean {
   if (!input.registration.supportsMultiline) return false;
+  // 列格式显式设为单行时按列设置走，即使行高为 56/88 也保持单行编辑器。
+  if (input.columnMultiline === false) return false;
   return input.columnMultiline === true || input.rowHeight > 36 || input.draft.includes('\n');
 }
 

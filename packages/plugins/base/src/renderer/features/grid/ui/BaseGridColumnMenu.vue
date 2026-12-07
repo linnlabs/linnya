@@ -247,6 +247,7 @@ watch(
           >
             <template #icon>
               <EditIcon v-if="item.id === 'rename'" />
+              <SettingsIcon v-else-if="item.id === 'format'" />
               <OptionsIcon v-else-if="item.id === 'options'" />
               <ConvertIcon v-else-if="item.id === 'changeType'" />
               <EyeIcon v-else-if="item.id === 'hide'" :visible="false" />

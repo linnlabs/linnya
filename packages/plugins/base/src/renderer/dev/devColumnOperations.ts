@@ -1,5 +1,6 @@
 import type {
   BaseChoiceDisplay,
+  BaseColumnFormat,
   BaseColumnMutation,
   BaseColumnOperations,
   BaseColumnOption,
@@ -25,6 +26,7 @@ export type DevColumnChangeEvent =
     }
   | { readonly kind: 'changeType'; readonly columnId: string; readonly type: BaseColumnTypeId }
   | { readonly kind: 'display'; readonly columnId: string; readonly choiceDisplay: BaseChoiceDisplay }
+  | { readonly kind: 'format'; readonly columnId: string; readonly settings: BaseColumnFormat }
   | { readonly kind: 'undo'; readonly changeId: string };
 
 export interface DevColumnOpsDeps {
@@ -166,6 +168,15 @@ export function createDevColumnOperations(deps: DevColumnOpsDeps): BaseColumnOpe
           kind: 'display',
           columnId: request.columnId,
           choiceDisplay: request.choiceDisplay,
+        });
+        return { ok: true, result: { columnId: request.columnId, revision, changeId: null } };
+      }
+      if (request.kind === 'format') {
+        const revision = deps.bumpLayoutRevision();
+        deps.onColumnChange?.({
+          kind: 'format',
+          columnId: request.columnId,
+          settings: request.settings,
         });
         return { ok: true, result: { columnId: request.columnId, revision, changeId: null } };
       }

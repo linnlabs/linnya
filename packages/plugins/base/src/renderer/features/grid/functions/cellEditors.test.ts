@@ -187,6 +187,22 @@ describe('cellEditors', () => {
       shouldUseMultilineEditor({ registration: textReg, rowHeight: 56, draft: '普通文本' })
     ).toBe(true);
     expect(
+      shouldUseMultilineEditor({
+        registration: textReg,
+        columnMultiline: false,
+        rowHeight: 88,
+        draft: '显式单行文本',
+      })
+    ).toBe(false);
+    expect(
+      shouldUseMultilineEditor({
+        registration: textReg,
+        columnMultiline: false,
+        rowHeight: 88,
+        draft: '含换行\n仍按单行',
+      })
+    ).toBe(false);
+    expect(
       shouldUseMultilineEditor({ registration: textReg, rowHeight: 36, draft: '第一行\n第二行' })
     ).toBe(true);
     expect(

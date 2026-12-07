@@ -88,6 +88,7 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.column.menu.groupBy': '按此列分组',
   'base.grid.column.menu.ungroup': '取消按此列分组',
   'base.grid.column.menu.rename': '重命名列',
+  'base.grid.column.menu.format': '格式',
   'base.grid.column.menu.editOptions': '编辑选项',
   'base.grid.column.menu.choiceDisplayTitle': '显示方式',
   'base.grid.column.menu.choiceDisplaySymbolText': '图形加文字',
@@ -403,6 +404,20 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.statistics.loadFailed': '加载列统计失败：{reason}',
   'base.grid.statistics.saveFailed': '保存列统计设置失败。',
   'base.grid.statistics.saveFailedReason': '保存列统计设置失败：{reason}',
+  'base.grid.column.format.title': '列格式 · {column}',
+  'base.grid.column.format.decimalLabel': '小数位数',
+  'base.grid.column.format.decimalAuto': '自动',
+  'base.grid.column.format.groupingLabel': '千分位分隔符',
+  'base.grid.column.format.prefixLabel': '前缀',
+  'base.grid.column.format.prefixPlaceholder': '例如 ¥、$',
+  'base.grid.column.format.suffixLabel': '后缀',
+  'base.grid.column.format.suffixPlaceholder': '例如 %、元',
+  'base.grid.column.format.previewLabel': '显示预览',
+  'base.grid.column.format.textLinesLabel': '显示与编辑行数',
+  'base.grid.column.format.textSingleLine': '单行',
+  'base.grid.column.format.textMultiLine': '多行',
+  'base.grid.column.format.textLinesHint': '设为单行后，即使调高行高也会保持单行显示与单行输入。',
+  'base.grid.column.format.save': '保存格式',
 } as const;
 
 export type GridMessageKey = keyof typeof GRID_MESSAGES_ZH;
@@ -500,6 +515,7 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.column.menu.groupBy': 'Group by column',
   'base.grid.column.menu.ungroup': 'Clear grouping',
   'base.grid.column.menu.rename': 'Rename column',
+  'base.grid.column.menu.format': 'Format',
   'base.grid.column.menu.editOptions': 'Edit options',
   'base.grid.column.menu.choiceDisplayTitle': 'Display style',
   'base.grid.column.menu.choiceDisplaySymbolText': 'Symbol & text',
@@ -824,6 +840,21 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.statistics.loadFailed': 'Failed to load column statistics: {reason}',
   'base.grid.statistics.saveFailed': 'Failed to save column statistics.',
   'base.grid.statistics.saveFailedReason': 'Failed to save column statistics: {reason}',
+  'base.grid.column.format.title': 'Format · {column}',
+  'base.grid.column.format.decimalLabel': 'Decimal places',
+  'base.grid.column.format.decimalAuto': 'Auto',
+  'base.grid.column.format.groupingLabel': 'Thousands separator',
+  'base.grid.column.format.prefixLabel': 'Prefix',
+  'base.grid.column.format.prefixPlaceholder': 'e.g. $, ¥',
+  'base.grid.column.format.suffixLabel': 'Suffix',
+  'base.grid.column.format.suffixPlaceholder': 'e.g. %, px',
+  'base.grid.column.format.previewLabel': 'Preview',
+  'base.grid.column.format.textLinesLabel': 'Text layout',
+  'base.grid.column.format.textSingleLine': 'Single line',
+  'base.grid.column.format.textMultiLine': 'Multi-line',
+  'base.grid.column.format.textLinesHint':
+    'Single-line columns stay single-line for both display and editing even on taller row heights.',
+  'base.grid.column.format.save': 'Save format',
 };
 
 export const GRID_SHARED_MESSAGE_FALLBACKS = {

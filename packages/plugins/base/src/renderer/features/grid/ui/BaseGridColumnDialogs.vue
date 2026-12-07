@@ -24,6 +24,9 @@ import {
   type GridOptionColor,
 } from '../functions/gridColumnMenu';
 import type { GridActiveColumnDialog } from '../orchestration/useGridColumnMenu';
+import BaseGridFormatColumnDialog, {
+  type FormatColumnDraftPatch,
+} from './BaseGridFormatColumnDialog.vue';
 import BaseGridOptionListEditor from './BaseGridOptionListEditor.vue';
 
 const props = withDefaults(
@@ -56,6 +59,8 @@ const emit = defineEmits<{
   selectTargetType: [type: BaseColumnTypeId];
   refreshTypePreview: [];
   confirmTypeChange: [];
+  'update:formatDraft': [patch: FormatColumnDraftPatch];
+  submitFormat: [];
 }>();
 
 function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
@@ -120,6 +125,16 @@ function onRenameKeydown(event: KeyboardEvent): void {
 </script>
 
 <template>
+  <!-- 列格式设置 -->
+  <BaseGridFormatColumnDialog
+    v-if="dialog?.kind === 'format'"
+    :dialog="dialog"
+    :translate="translate"
+    @close="emit('close')"
+    @update:draft="emit('update:formatDraft', $event)"
+    @submit="emit('submitFormat')"
+  />
+
   <!-- 重命名列 -->
   <Modal
     v-if="dialog?.kind === 'rename'"

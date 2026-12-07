@@ -173,6 +173,8 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
     @select-target-type="columnMenu.selectChangeTypeTarget"
     @refresh-type-preview="columnMenu.refreshTypePreview"
     @confirm-type-change="columnMenu.confirmTypeChange"
+    @update:format-draft="columnMenu.updateFormatDraft"
+    @submit-format="columnMenu.submitFormat"
   />
 
   <BaseGridGenerationDialog
