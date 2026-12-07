@@ -28,7 +28,7 @@ export const gridMessageSchema = z.discriminatedUnion('op', [
   }),
   z.strictObject({
     op: z.literal('adoptImage'),
-    request: container.extend({ bytes: z.base64().min(1) }),
+    request: container.extend({ bytes: z.base64().min(1), fileName: z.string().min(1).optional() }),
   }),
   z.strictObject({
     op: z.literal('imageChoices'),

@@ -81,7 +81,7 @@ function handleRowRequest(
       context?.recordDocumentChange
     ).revision;
   if (msg.op === 'adoptImage')
-    return adoptTableImage(db, msg.request.containerId, msg.request.bytes);
+    return adoptTableImage(db, msg.request.containerId, msg.request.bytes, msg.request.fileName);
   if (msg.op === 'layout') {
     const layout = readLayout(db, msg.request.containerId);
     return {

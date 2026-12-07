@@ -233,8 +233,10 @@ export async function readAssignableAgents(containerId: string) {
   return agentChoices.parse(await invoke({ op: 'assigneeAgents', request: { containerId } }));
 }
 
-export async function adoptTableImage(containerId: string, bytes: string) {
-  return assetId.parse(await invoke({ op: 'adoptImage', request: { containerId, bytes } }));
+export async function adoptTableImage(containerId: string, bytes: string, fileName: string) {
+  return assetId.parse(
+    await invoke({ op: 'adoptImage', request: { containerId, bytes, fileName } })
+  );
 }
 export async function listProjectImageAssets(request: { containerId: string; query: string }) {
   return imageChoices.parse(await invoke({ op: 'imageChoices', request }));

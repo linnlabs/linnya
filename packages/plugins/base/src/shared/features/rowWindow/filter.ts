@@ -56,3 +56,22 @@ export function resolveFilter(
   filter.terms.forEach(accept);
   return { kind: !terms.length && filter.terms.length ? 'all' : filter.kind, terms };
 }
+
+/** 保存的是视图的到期规则；每次打开查询重取一次时刻，后续窗口沿用这个快照。 */
+export function atQueryTime(filter: BaseView['filter'] | undefined, asOf = Date.now()) {
+  if (!filter || 'conditions' in filter) return filter;
+  const stamp = (term: SemanticRecordCondition) => (term.kind === 'due' ? { ...term, asOf } : term);
+  return {
+    ...filter,
+    terms: filter.terms.map(term =>
+      'terms' in term ? { ...term, terms: term.terms.map(stamp) } : stamp(term)
+    ),
+  };
+}
+export function firstDueTime(filter: BaseView['filter'] | undefined) {
+  if (filter && 'terms' in filter)
+    for (const term of filter.terms) {
+      const due = 'terms' in term ? term.terms.find(item => item.kind === 'due') : term;
+      if (due?.kind === 'due') return due.asOf;
+    }
+}

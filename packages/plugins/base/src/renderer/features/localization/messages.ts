@@ -22,6 +22,8 @@ const [fileType] = manifest.ownedFileTypes;
 
 const zh = {
   ...VIEW_TABS_MESSAGES_ZH,
+  'base.group.unavailable': '目标不可用',
+  'base.group.untitled': '未命名目标',
   'base.management.noTables': '项目里还没有表。',
   'base.management.noWaiting': '现在没有等你处理的任务。',
   'base.csv.file': '文件',
@@ -114,6 +116,8 @@ const zh = {
 };
 const en: Record<keyof typeof zh, string> = {
   ...VIEW_TABS_MESSAGES_EN,
+  'base.group.unavailable': 'Unavailable target',
+  'base.group.untitled': 'Untitled target',
   'base.management.noTables': 'There are no tables in this project yet.',
   'base.management.noWaiting': 'No tasks are waiting for you.',
   'base.csv.file': 'File',

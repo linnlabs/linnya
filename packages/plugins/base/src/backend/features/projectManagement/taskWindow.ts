@@ -187,6 +187,7 @@ export function readManagementTables(
     .transaction(() => {
       const scope = taskScope(db, project, records),
         workspace = createWorkspaceService(db);
+      const lastWritten = records.readLastWrittenAt([...scope.tables]);
       return [...scope.tables].sort().flatMap(id => {
         const node = workspace.getNode(id);
         if (!node) return [];
@@ -200,7 +201,7 @@ export function readManagementTables(
             done: read ? read('done', 0, 0).total : null,
             doing: read ? read('doing', 0, 0).total : null,
             waiting: read ? read('waiting', 0, 0).total : null,
-            updated: node.updated_at ?? null,
+            updated: lastWritten[id] ?? null,
             creator: creatorLabel(db, id),
           },
         ];

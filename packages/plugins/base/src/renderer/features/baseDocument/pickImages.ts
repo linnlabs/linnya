@@ -22,7 +22,7 @@ export async function pickImages({ containerId }: { containerId: string }) {
           : reject(new Error('无法读取图片。'));
       reader.readAsDataURL(file);
     });
-    ids.push(await adoptTableImage(containerId, bytes));
+    ids.push(await adoptTableImage(containerId, bytes, file.name));
   }
   return ids;
 }

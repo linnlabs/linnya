@@ -1,3 +1,4 @@
+import { atQueryTime } from '../../../shared/features/rowWindow/filter';
 import { relationTitles } from '../rowWindow/relationTitles';
 import { createHash } from 'node:crypto';
 import { documentLayout } from '../../../shared/features/baseDocument/layout';
@@ -21,10 +22,11 @@ function previewInput(
   const layout = documentLayout(readBaseContent(db, id));
   const access = open({ db, projectId });
   const { view, columns } = viewProjection(layout, viewId);
-  const query = compileRecordQuery(layout, id, view?.order.sorts ?? [], view?.filter);
+  const query = compileRecordQuery(layout, id, view?.order.sorts ?? [], atQueryTime(view?.filter));
   const { total, version } = access.records.count(query);
   const revisionKey = JSON.stringify([
     layout.revision,
+    total,
     view?.id,
     version.dataRevision,
     version.orderRevision,

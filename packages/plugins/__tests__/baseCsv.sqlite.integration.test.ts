@@ -1,5 +1,8 @@
+import * as projectReadRuntime from '@plugin/backend/projectReadRuntime';
+import { listProjectAssetOriginalNames } from 'src/app-hosts/linnya/application/document-assets';
+import { registerDocumentAssetOwnership } from '@plugin/backend/documentAssetOwnership';
 import assert from 'node:assert/strict';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { baseWorkspace } from './fixtures/baseProject';
 import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
 import { changeColumn } from '../base/src/backend/features/columnManagement/manageColumns';
@@ -213,4 +216,46 @@ it('keeps a document link distinct from a same-named record on CSV reimport', as
     })
   ).toMatchObject({ ok: true });
   expect(records.readBacklinks(edge)).toHaveLength(2);
+});
+
+it('exports the original upload name across tables and reports only genuinely unnamed assets', async ({
+  onTestFinished,
+}) => {
+  const p = await csvWorkspace();
+  onTestFinished(p.close);
+  const { db, projectId, tableId, otherId, add, runtime } = p;
+  const names = vi
+    .spyOn(projectReadRuntime, 'listProjectAssetOriginalNames')
+    .mockImplementation((project, ids) => listProjectAssetOriginalNames(db, project, ids));
+  onTestFinished(() => names.mockRestore());
+  const image = add(tableId, { name: '扫描件', type: 'image' });
+  db.transaction(() => {
+    for (const id of ['scan', 'legacy'])
+      db.prepare("INSERT INTO assets(id,uri,storage_status,created_at) VALUES (?,?,'local',1)").run(
+        id,
+        `asset:${id}`
+      );
+    registerDocumentAssetOwnership({
+      database: db,
+      documentId: otherId,
+      assetIds: ['scan', 'legacy'],
+      usageHint: 'content',
+      fileNames: { scan: '原始,扫描.png' },
+    });
+  })();
+  expect(
+    runtime.access.records.write({
+      kind: 'create',
+      containerId: tableId,
+      expectedRevision: 0,
+      positionKey: 'a',
+      cells: {
+        [image]: { value: { kind: 'assets', assetIds: ['legacy', 'scan'], selectedAssetId: null } },
+      },
+    }).kind
+  ).toBe('written');
+  const csv = await exportCsv(db, runtime, tableId);
+  expect(names).toHaveBeenCalledExactlyOnceWith(projectId, ['legacy', 'scan']);
+  expect(parseCsv(csv.text).rows).toEqual([['["原始,扫描.png"]']]);
+  expect(csv.unresolvedAssetIds).toEqual(['legacy']);
 });

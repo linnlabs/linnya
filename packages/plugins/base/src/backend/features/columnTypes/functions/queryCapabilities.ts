@@ -17,7 +17,7 @@ const comparisons = {
   object_refs: [...empty, 'references'],
   actor: [...empty, 'actor_is'],
   asset_refs: empty,
-  schedule: empty,
+  schedule: [...empty, 'lt', 'gt', 'due'],
 } satisfies Record<BaseStorageKind, BaseColumnTypeDefinition['comparisons']>;
 export function storageComparisons(
   storage: BaseStorageKind

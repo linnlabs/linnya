@@ -10,8 +10,10 @@ import type { BaseColumn, ViewChange } from '../baseDocument/layout';
 import { baseColumnTypes } from '../columnTypes';
 
 export const canGroup = (col: BaseColumn) =>
-  !isStructuredStorage(baseColumnTypes[col.type].storage);
-export const canSort = (col: BaseColumn) => canGroup(col) && col.type !== 'multi_select';
+  col.type === 'relation' || !isStructuredStorage(baseColumnTypes[col.type].storage);
+export const canSort = (col: BaseColumn) =>
+  col.type === 'recurrence' ||
+  (!isStructuredStorage(baseColumnTypes[col.type].storage) && col.type !== 'multi_select');
 export function validGroup(col: BaseColumn, group: NonNullable<BaseView['group']>) {
   return canGroup(col) && (!group.dateUnit || (col.type === 'date' && group.dateUnit === 'day'));
 }

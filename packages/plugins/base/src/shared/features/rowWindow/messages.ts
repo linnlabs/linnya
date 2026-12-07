@@ -1,3 +1,4 @@
+import { SemanticTargetSchema } from '@app/schemas/semantic-field-values';
 import { taskRow } from '../tasks/messages';
 import { filterSchema } from './conditions';
 import { JsonValueSchema } from '@app/schemas';
@@ -7,14 +8,23 @@ export const rowChanged = 'base:row-changed';
 const id = z.string().min(1),
   index = z.int().nonnegative();
 export const sortSchema = z.strictObject({ columnId: id, direction: z.enum(['asc', 'desc']) });
-export const groupKey = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+export const groupKey = z.union([
+  z.string(),
+  z.number(),
+  z.boolean(),
+  z.null(),
+  SemanticTargetSchema,
+  z.strictObject({ kind: z.literal('unavailable') }),
+]);
 const version = z.strictObject({
   dataRevision: index,
   definitionRevision: index,
   orderRevision: index,
 });
 export const groupsResult = z.strictObject({
-  groups: z.array(z.strictObject({ key: groupKey, count: index })),
+  groups: z.array(
+    z.strictObject({ key: groupKey, count: index, label: z.string().nullable().optional() })
+  ),
   version,
 });
 export const findResult = z.strictObject({ indices: z.array(index), version });

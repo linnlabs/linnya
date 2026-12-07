@@ -1,3 +1,4 @@
+import { firstDueTime } from '../../../shared/features/rowWindow/filter';
 import { readAt } from './readAt';
 import { statusEditProblem } from '../tasks/statusEdit';
 import { gridTaskProjection } from '../tasks/gridProjection';
@@ -24,6 +25,7 @@ import { subscribeTable } from './events';
 const natural = z.int().nonnegative();
 const cursorSchema = z.strictObject({
   scope: z.string(),
+  asOf: z.int().optional(),
   index: natural,
   cursor: z.strictObject({
     queryKey: z.string(),
@@ -35,6 +37,9 @@ const cursorSchema = z.strictObject({
     }),
   }),
 });
+export function readCursorTime(after: string) {
+  return cursorSchema.parse(JSON.parse(after)).asOf;
+}
 export function createRecordWindowSource(
   db: PluginSqliteDatabasePort,
   projectId: string,
@@ -106,7 +111,12 @@ export function createRecordWindowSource(
       tasks,
       nextCursor:
         page.hasNext && page.last
-          ? JSON.stringify({ scope, index: start + page.rows.length, cursor: page.last })
+          ? JSON.stringify({
+              scope,
+              asOf: firstDueTime(request.filter),
+              index: start + page.rows.length,
+              cursor: page.last,
+            })
           : null,
     };
   }

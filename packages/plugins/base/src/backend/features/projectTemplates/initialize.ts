@@ -102,8 +102,8 @@ export function initializeTemplate(
                       status.options?.filter(o => o.category === 'review').map(o => o.id) ?? [],
                   },
                 ]
-              : v.checked
-                ? [{ kind: 'checked' as const, fieldId: column(v.checked).columnId, value: true }]
+              : v.due
+                ? [{ kind: 'due' as const, fieldId: column(v.due).columnId, asOf: Date.now() }]
                 : [];
           revision = editLayout(db, projectId, id, revision, {
             kind: 'add',

@@ -1,3 +1,4 @@
+import { atQueryTime } from '../../../shared/features/rowWindow/filter';
 import { submissionNotes } from './handoffs';
 import { compileRecordQuery } from '../recordQuery';
 import type {
@@ -110,7 +111,7 @@ export function queryTasks(
             view = layout.views.find(v => v.id === viewId);
           if (!view || view.invalidReferences?.some(r => r.usage === 'filter'))
             throw new TaskFailure('view_unavailable', '视图不存在或有失效筛选，请先核对视图。');
-          viewWhere = compileRecordQuery(layout, id, [], view.filter).where;
+          viewWhere = compileRecordQuery(layout, id, [], atQueryTime(view.filter)).where;
         }
         const query = {
           containerId: id,
