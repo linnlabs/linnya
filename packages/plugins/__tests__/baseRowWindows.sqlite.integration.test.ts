@@ -564,7 +564,12 @@ it('navigates expanded groups in screen order while backlinks retain container o
   const query = { containerId: p.tableId, sorts: [], filter: { kind: 'all', terms: [] } } as const;
   const { groups } = await source.groups(query, 'stage');
   const view = (closed: Set<string>) =>
-    groupedDetail(source, 'stage', buildGroupSections(groups, closed).sections, () => null);
+    groupedDetail(
+      source,
+      { columnId: 'stage' },
+      buildGroupSections(groups, closed).sections,
+      () => null
+    );
   const [empty, first, second] = created.receipts;
   const all = view(new Set());
   expect(await all.locate(query, empty.id)).toBe(2);

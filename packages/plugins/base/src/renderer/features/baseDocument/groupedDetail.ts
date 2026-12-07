@@ -1,10 +1,11 @@
 import type { BaseRowWindowSource, BaseWindowRow } from '../../../shared/definitions/rowWindow';
+import type { BaseView } from '../../../shared/definitions/view';
 import type { GridGroupSection } from '../grid';
 
 /** 详情只对带视图筛选的查询使用屏幕顺序。反查、已移出视图的记录仍按全表身份读取。 */
 export function groupedDetail(
   source: BaseRowWindowSource,
-  columnId: string,
+  grouping: NonNullable<BaseView['group']>,
   sections: readonly GridGroupSection[],
   active: () => { rowId: string | null; rowIndex: number } | null
 ): BaseRowWindowSource {
@@ -14,7 +15,12 @@ export function groupedDetail(
     .map(section => {
       const start = offset;
       offset += section.visibleDataCount;
-      return { section, start, end: offset, group: { columnId, key: section.key } };
+      return {
+        section,
+        start,
+        end: offset,
+        group: { columnId: grouping.columnId, key: section.key },
+      };
     });
   let last: { rowId: string; keyId: string } | undefined;
   return {
@@ -34,7 +40,10 @@ export function groupedDetail(
       // 多选行可出现在多个组；优先从刚浏览或展开的那张卡片继续。
       const first = groups.find(g => g.section.keyId === preferred);
       for (const g of first ? [first, ...groups.filter(other => other !== first)] : groups) {
-        const index = await source.locate({ ...query, group: g.group }, rowId);
+        const index = await source.locate(
+          { ...query, groupDateUnit: grouping.dateUnit, group: g.group },
+          rowId
+        );
         if (index !== null) return g.start + index;
       }
       return null;
@@ -53,6 +62,7 @@ export function groupedDetail(
           limit = Math.min(end, g.end) - from;
         const page = await source.readWindow({
           ...request,
+          groupDateUnit: grouping.dateUnit,
           group: g.group,
           window: { kind: 'range', start: from - g.start, limit },
         });

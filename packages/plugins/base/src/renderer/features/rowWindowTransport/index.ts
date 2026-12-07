@@ -27,6 +27,7 @@ import {
   relationChoices,
   rowEditSchema,
   rowBatchSchema,
+  setColumnResult,
   pasteReceiptSchema,
   chunkReceiptSchema,
   savedColumnsSchema,
@@ -46,6 +47,7 @@ import {
   deltaSchema,
   backlinksResult,
   countSchema,
+  statisticsResult,
   groupsResult,
   findResult,
   pageSchema,
@@ -109,7 +111,9 @@ export async function readCurrentLayout(containerId: string) {
 export function createBaseRendererRowSource(
   revocationProject?: (request: BaseCellWrite) => string | undefined
 ): BaseRowWindowSource &
-  Required<Pick<BaseRowWindowSource, 'groups' | 'find' | 'subscribeTable' | 'generation'>> & {
+  Required<
+    Pick<BaseRowWindowSource, 'statistics' | 'groups' | 'find' | 'subscribeTable' | 'generation'>
+  > & {
     operations: BaseGridOperations &
       Required<Pick<BaseGridOperations, 'moveRows' | 'deleteRows' | 'restoreRows'>>;
     columnOperations: BaseColumnOperations;
@@ -172,6 +176,12 @@ export function createBaseRendererRowSource(
       async writeCellChunks(request) {
         return chunkReceiptSchema.parse(await invoke({ op: 'writeCellChunks', request }));
       },
+      saveViewStatistics({ statistics, ...target }) {
+        return saveViewSettings({ ...target, patch: { statistics } });
+      },
+      async setColumnValues(request) {
+        return setColumnResult.parse(await invoke({ op: 'setColumnValues', request }));
+      },
       async writeCells(request) {
         return pasteReceiptSchema.parse(await invoke({ op: 'writeCells', request }));
       },
@@ -181,6 +191,9 @@ export function createBaseRendererRowSource(
     },
     async readWindow(request) {
       return pageSchema.parse(await invoke({ op: 'window', request }));
+    },
+    async statistics(request) {
+      return statisticsResult.parse(await invoke({ op: 'statistics', request }));
     },
     async groups(request, columnId) {
       return groupsResult.parse(await invoke({ op: 'groups', request, columnId }));
