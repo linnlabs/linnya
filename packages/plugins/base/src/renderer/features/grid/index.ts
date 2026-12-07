@@ -3,8 +3,20 @@ export {
   BASE_GRID_HEADER_HEIGHT,
   BASE_GRID_ROW_HEIGHTS,
 } from './definitions/gridTypes';
+export {
+  GRID_MESSAGES_EN,
+  GRID_MESSAGES_ZH,
+  defaultGridMessageTranslate,
+  formatGridMessage,
+  interpolateGridMessage,
+  isGridMessageKey,
+  resolveGridText,
+} from './definitions/gridMessages';
+export type { GridMessageKey, GridTranslateFn } from './definitions/gridMessages';
 export type {
+  BaseGridAssigneeCandidate,
   BaseGridColumn,
+  BaseGridRelationCandidate,
   BaseGridRowHeight,
   BaseGridScrollMetrics,
   BaseGridTableSource,
@@ -75,8 +87,102 @@ export {
   isMultiCellSelection,
   moveSelectionByKeyboard,
   reconcileSelectionAfterLocate,
+  selectAllCells,
   selectSingleCell,
 } from './functions/gridSelection';
+export {
+  COPY_FETCH_CHUNK_ROWS,
+  DEFAULT_GRID_COPY_LIMITS,
+  DEFAULT_MAX_COPY_CELLS,
+  DEFAULT_MAX_COPY_ROWS,
+  escapeTsvField,
+  formatCellForClipboard,
+  neutralizeFormulaForExternalCopy,
+  serializeClipboardMatrix,
+  serializeClipboardMatrixToHtml,
+  serializeClipboardMatrixToTsv,
+  validateCopyRange,
+} from './functions/gridClipboard';
+export type {
+  GridClipboardCell,
+  GridClipboardPayload,
+  GridClipboardWriter,
+  GridCopyLimits,
+  GridCopyRangeValidation,
+} from './functions/gridClipboard';
+export type { GridCopyState } from './orchestration/useGridCopyController';
+export {
+  BASE_GRID_AUTOFIT_MAX_COLUMN_WIDTH,
+  BASE_GRID_MAX_COLUMN_WIDTH,
+  BASE_GRID_MIN_COLUMN_WIDTH,
+  DEFAULT_MAX_ROW_STRUCTURE_BATCH,
+  checkManualRowReorderAllowed,
+  clampColumnWidth,
+  estimateAutoFitColumnWidth,
+  planColumnHide,
+  planColumnReorder,
+  planRowDragReorder,
+} from './functions/gridStructureOps';
+export type {
+  ColumnHidePlan,
+  ColumnReorderPlan,
+  GridDropPlacement,
+  ManualRowReorderCheck,
+  RowDragReorderPlan,
+} from './functions/gridStructureOps';
+export {
+  COLUMN_TYPE_LABEL_KEYS,
+  OPTION_CATEGORY_LABEL_KEYS,
+  OPTION_COLOR_LABEL_KEYS,
+  buildColumnMenuActions,
+  createOptionDraftsFromColumn,
+  formatInvalidReferenceNotices,
+  formatPreviewSampleValue,
+  isOptionEditableColumnType,
+  listColumnTypeSelectOptions,
+  listOptionCategorySelectOptions,
+  listOptionColorSelectOptions,
+  normalizeEditableColumnOptions,
+} from './functions/gridColumnMenu';
+export type {
+  EditableColumnOptionDraft,
+  GridColumnMenuActionId,
+  GridColumnMenuActionItem,
+  GridInvalidReferenceNotice,
+  GridOptionCategory,
+  GridOptionColor,
+  NormalizeColumnOptionsResult,
+} from './functions/gridColumnMenu';
+export type {
+  GridActiveColumnDialog,
+  GridColumnMenuNotice,
+  GridColumnPendingUndo,
+  GridOpenColumnMenu,
+} from './orchestration/useGridColumnMenu';
+export {
+  DEFAULT_GRID_PASTE_LIMITS,
+  DEFAULT_MAX_PASTE_ROWS,
+  buildFillTargetMatrix,
+  computeFillPreviewBounds,
+  expandPasteMatrixToTarget,
+  parseClipboardGrid,
+  parseHtmlTableToMatrix,
+  parseTsvToMatrix,
+  planBatchCellChanges,
+  planClearSelectionChanges,
+  planFillCellChanges,
+} from './functions/gridPasteAndFill';
+export type {
+  GridBatchCellChange,
+  GridBatchCellIssue,
+  GridBatchCellIssueCode,
+  GridBatchPlanResult,
+  GridFillDirection,
+  GridFillPreview,
+  GridPasteLimits,
+  GridRectBounds,
+} from './functions/gridPasteAndFill';
+export type { GridPasteAndFillState } from './orchestration/useGridPasteAndFill';
 export type {
   GridCellAddress,
   GridKeyboardMoveInput,
@@ -85,28 +191,128 @@ export type {
   GridSelectionState,
 } from './functions/gridSelection';
 export type {
+  GridCellDisplayContext,
+  GridCellDisplayKind,
   GridCellEditorRegistration,
   GridCellEditorRegistry,
+  GridCellInteractionMode,
+  GridCellParseContext,
   GridCellParseResult,
 } from './definitions/cellEditorRegistry';
 export {
+  actorIdentityKey,
+  buildActorJsonValue,
+  buildRelationJsonValue,
+  buildScheduleJsonValue,
+  extractScheduleDraft,
+  findOptionByIdOrName,
+  formatCalendarDateFromDate,
+  formatDateTimeDisplay,
+  formatLocalIsoInstant,
+  isSafeClickableUrl,
+  parseActorValue,
+  parseAssetsValue,
+  parseCalendarDateToLocalDate,
+  parseCheckboxCellInput,
+  parseDateCellInput,
+  parseDateTimeCellInput,
+  parseInstantToLocalDate,
+  parseMultiSelectCellInput,
+  parseNumberCellInput,
+  parseRelationValue,
+  parseSelectCellInput,
+  parseStructuredPasteInput,
+  parseUrlCellInput,
+  removeAssetFromValue,
+  resolveOptionColorTokens,
+  selectAssetInValue,
+  splitRelationPresentationItems,
+} from './functions/cellValueParsing';
+export { resolveFloatingEditorAnchor } from './functions/gridFloatingEditorAnchor';
+export type {
+  FloatingAnchorRect,
+  OffscreenAnchorEdge,
+  ResolvedFloatingEditorAnchor,
+} from './functions/gridFloatingEditorAnchor';
+export {
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
   applyEditWriteReceipt,
+  assigneeCellEditorRegistration,
+  attachEditConflict,
   beginCellEdit,
+  checkboxCellEditorRegistration,
+  computeMultilineEditorMaxHeight,
+  dateCellEditorRegistration,
+  dateTimeCellEditorRegistration,
+  extractConflictLatestSync,
+  imageCellEditorRegistration,
   isDirectTypeStartKey,
   isImeStartKey,
+  multiSelectCellEditorRegistration,
   numberCellEditorRegistration,
+  prepareConflictUseMine,
+  prepareDirectValueCommit,
   prepareEditCommit,
+  recurrenceCellEditorRegistration,
+  relationCellEditorRegistration,
   resolveCellEditorRegistration,
+  resolveRowHeightLineClamp,
+  selectCellEditorRegistration,
   shouldBlockEditKeyForIme,
+  shouldOpenMultilineEditorUpward,
+  shouldUseMultilineEditor,
+  statusCellEditorRegistration,
   textCellEditorRegistration,
   updateEditDraft,
+  updateEditDraftValue,
+  updateEditFilterQuery,
+  urlCellEditorRegistration,
 } from './functions/cellEditors';
 export type {
   BeginCellEditInput,
   EditWriteOutcome,
   GridEditCommitReason,
+  GridEditConflict,
   GridEditSession,
   PreparedEditCommit,
 } from './functions/cellEditors';
+export {
+  GRID_COLUMN_COMPARISONS,
+  MAX_VIEW_SORTS,
+  buildBaseViewOrder,
+  countFilterConditions,
+  createConditionForOperator,
+  createDefaultConditionForColumn,
+  formatConditionSummary,
+  getAvailableComparisonsForColumn,
+  getComparisonMessageKey,
+  isColumnFindable,
+  isColumnGroupable,
+  isColumnSortable,
+  isConditionGroup,
+  normalizeFilterToBaseFilter,
+} from './functions/gridViewQuery';
+export type {
+  GridConditionGroup,
+  GridConditionKind,
+  GridFilterTerm,
+} from './functions/gridViewQuery';
+export {
+  buildGroupSections,
+  formatGroupHeaderPresentation,
+  intersectExpandedGroupRanges,
+  resolveGroupedFlatRow,
+  serializeGroupKey,
+} from './functions/gridGrouping';
+export type {
+  GridGroupBucket,
+  GridGroupHeaderPresentation,
+  GridGroupSection,
+  ResolvedGroupedFlatRow,
+} from './functions/gridGrouping';
+export { formatCellSourceSummary } from './functions/gridCellSource';
+export type { GridCellSourceSummary } from './functions/gridCellSource';
+export type { GridFindMatch, GridFindToolbarState } from './orchestration/useGridFind';
+export type { GridPendingRowRestore } from './orchestration/useGridStructureOps';
 export { default as BaseGrid } from './ui/BaseGrid.vue';
+export { default as BaseGridViewToolbar } from './ui/BaseGridViewToolbar.vue';

@@ -9,7 +9,7 @@ import { CanvasDocumentCardSchema, type CanvasRectangle } from '@plugin/canvas/s
 import type { CanvasDocumentDetailPort } from '../definitions/documentDetail';
 import { createCanvasDocumentDetail } from '../orchestration/createCanvasDocumentDetail';
 import { canvasDocumentDetailTarget } from '../functions/canvasDocumentDetailTarget';
-import { installCanvasDocumentNavigation } from '../orchestration/installCanvasDocumentNavigation';
+import { installCanvasDocumentGestures } from '../orchestration/installCanvasDocumentGestures';
 import CanvasDocumentDetail from '../ui/CanvasDocumentDetail.vue';
 import { CANVAS_MESSAGE_CATALOG } from '../../localization/definitions/canvasMessageCatalog';
 
@@ -49,10 +49,24 @@ function port(): CanvasDocumentDetailPort {
     }),
     visible: vi.fn(),
     focus: vi.fn(),
-    open: vi.fn(async () => {}),
     context: vi.fn(async () => {}),
     navigate: vi.fn(),
+    press: vi.fn(),
   };
+}
+// jsdom 没有 PointerEvent；手势只读坐标、按键和 pointerId。
+function pointer(target: Element, type: string, x: number, y: number, init: MouseEventInit = {}) {
+  const event = new MouseEvent(type, {
+    clientX: x,
+    clientY: y,
+    button: 0,
+    bubbles: true,
+    cancelable: true,
+    ...init,
+  });
+  Object.defineProperty(event, 'pointerId', { value: 1 });
+  target.dispatchEvent(event);
+  return event;
 }
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -242,8 +256,9 @@ describe('单张近景文档详情', () => {
       button = document.createElement('button');
     element.append(button);
     document.body.append(element);
-    const navigate = vi.fn(),
-      remove = installCanvasDocumentNavigation(element, navigate);
+    const host = port(),
+      navigate = host.navigate,
+      remove = installCanvasDocumentGestures(element, host);
     const scroll = new WheelEvent('wheel', { deltaY: 30, bubbles: true, cancelable: true });
     element.dispatchEvent(scroll);
     expect(scroll.defaultPrevented).toBe(false);
@@ -268,13 +283,54 @@ describe('单张近景文档详情', () => {
     remove();
     element.remove();
   });
+  it('左键按在正文上交给画布拖卡；按在标题按钮上先留给按钮点击，移过3像素才交给画布；Space与中键仍平移', () => {
+    const element = document.createElement('section'),
+      paragraph = document.createElement('p'),
+      title = document.createElement('button');
+    element.append(title, paragraph);
+    document.body.append(element);
+    element.setPointerCapture = vi.fn();
+    element.hasPointerCapture = () => false;
+    const host = port(),
+      remove = installCanvasDocumentGestures(element, host);
+
+    const body = pointer(paragraph, 'pointerdown', 10, 10);
+    expect(host.press).toHaveBeenCalledWith(body);
+    pointer(paragraph, 'pointerup', 40, 10);
+
+    // 点标题（抖动不到3像素）：画布不接手，按钮自己收到点击去打开文档。
+    pointer(title, 'pointerdown', 20, 20);
+    pointer(title, 'pointermove', 21, 21);
+    pointer(title, 'pointerup', 21, 21);
+    expect(host.press).toHaveBeenCalledTimes(1);
+    // 按住标题拖：越过阈值时把当初那次按下交给画布，从按下点起算。
+    const grab = pointer(title, 'pointerdown', 20, 20);
+    expect(grab.defaultPrevented).toBe(false);
+    pointer(title, 'pointermove', 24, 20);
+    expect(host.press).toHaveBeenLastCalledWith(grab);
+    pointer(title, 'pointerup', 60, 20);
+
+    pointer(paragraph, 'pointerdown', 10, 10, { button: 1 });
+    pointer(paragraph, 'pointermove', 15, 12);
+    pointer(paragraph, 'pointerup', 15, 12);
+    expect(host.navigate).toHaveBeenLastCalledWith({ kind: 'pan', dx: 5, dy: 2 });
+    paragraph.dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true, cancelable: true })
+    );
+    pointer(paragraph, 'pointerdown', 10, 10);
+    pointer(paragraph, 'pointermove', 13, 18);
+    expect(host.navigate).toHaveBeenLastCalledWith({ kind: 'pan', dx: 3, dy: 8 });
+    expect(host.press).toHaveBeenCalledTimes(2);
+    remove();
+    element.remove();
+  });
   it('真实只读覆盖层承接Host正文，Esc回焦，卸载释放Host实例和活DOM槽', async () => {
     const host = port(),
       release = vi.fn(),
       close = vi.fn();
     host.mount = async input => {
       const paragraph = document.createElement('p');
-      paragraph.textContent = '只读正文，可选择复制';
+      paragraph.textContent = '只读正文';
       input.element.append(paragraph);
       input.onReady?.();
       return release;
@@ -293,7 +349,7 @@ describe('单张近景文档详情', () => {
     await Promise.resolve();
     await Promise.resolve();
     await nextTick();
-    expect(root.textContent).toContain('只读正文，可选择复制');
+    expect(root.textContent).toContain('只读正文');
     expect(root.querySelector('[contenteditable]')).toBeNull();
     expect(host.visible).toHaveBeenCalledWith(card().id, true);
     const shortcut = vi.fn();
@@ -323,8 +379,14 @@ describe('单张近景文档详情', () => {
     body?.dispatchEvent(menu);
     expect(menu.defaultPrevented).toBe(true);
     expect(host.context).toHaveBeenCalledWith(card().id, { x: 40, y: 50 });
-    body?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
-    expect(host.open).toHaveBeenCalledWith(card());
+    // 按住正文交给画布（拖动移动卡片，双击由画布打开文档），焦点不留在详情上，拖完 Cmd+Z 能撤销；
+    // 图片、链接的原生拖放不能抢走这次拖动。
+    const press = body ? pointer(body, 'pointerdown', 40, 50) : null;
+    expect(host.press).toHaveBeenCalledWith(press);
+    expect(press?.defaultPrevented).toBe(true);
+    const native = new Event('dragstart', { bubbles: true, cancelable: true });
+    body?.dispatchEvent(native);
+    expect(native.defaultPrevented).toBe(true);
     app.unmount();
     expect(release).toHaveBeenCalledTimes(1);
     expect(host.visible).toHaveBeenLastCalledWith(card().id, false);

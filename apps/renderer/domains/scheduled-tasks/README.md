@@ -8,7 +8,7 @@ Renderer 只读写合同 `@app/schemas/scheduled-tasks`，结果一律按合同�
 - `orchestration`：
   - `startScheduledTasksAppLifecycle` 在 App 启动时订阅变化推送并读一次全量；Main 在窗口位于前台时转来的通知，交给调用方显示为应用内提示。
   - `refreshScheduledTasks` 合并连续的推送：正在读时再收到只在读完后补读一次，不并发。
-- `functions`：纯函数。时间表一句话描述、将来时刻写法（今天 / 明天 / 带星期的日期）、表单草稿、状态与运行记录的呈现、应用内提示文案。与某个预设完全等价的 cron（Agent 常用 `--cron` 建任务）由 `presetFromCron` 认出，按预设显示和编辑，保存后存成预设；认不出的保持“自定义”。
+- `functions`：纯函数。表单草稿、状态与运行记录的呈现、应用内提示文案。时间表的一句话说法 `describeSchedule` 与“与预设等价的 cron”判断 `presetFromCron` 跟着时间表合同放在 `@app/schemas/scheduled-tasks`（插件的周期列也从那里取）：Agent 常用 `--cron` 建的任务若与某个预设完全等价，按预设显示和编辑，保存后存成预设；认不出的保持“自定义”。将来时刻写法（今天 / 明天 / 带星期的日期）用 `@app/localization` 的 `useHistoryTime`。
 - `ui`：整页视图 `ScheduledTasksView` 在列表和单个任务的详情之间切换，新建与编辑是弹窗 `ScheduledTaskEditorDialog`；
   另有运行记录、删除确认和“更多”菜单。开关、立即运行、删除共用 `useScheduledTaskActions`。
 
@@ -17,6 +17,7 @@ Renderer 只读写合同 `@app/schemas/scheduled-tasks`，结果一律按合同�
 - 列表页头与知识库、插件市场共用 `PageSectionHeader`。列表一直挂着，从详情返回时滚动位置不变。
 - 布局场景的 `visit` 每进来一次就变：停在详情时再点侧栏回到列表，再点同一个任务的通知重新打开它。
 - 列表行默认写下次运行时间，指到或聚焦时换成开关和“更多”；状态要用户处理时，在原位写明原因。
+- 编辑表单里重复方式、钟点、间隔、星期、几号与自定义写法这一组控件是 `@linnya/renderer-ui` 的 `RecurrenceFields`，表单草稿就是它的 `RecurrenceDraft`（小时间隔收窄到合同允许的几档）；草稿与时间表合同的互转、一次性任务的日子、月历和校验仍在本 domain。
 - 编辑表单随改随调 `previewSchedule`，显示下一次运行或错误原因；保存前再按当前草稿查一次。
 - 表单里的月历标出会运行的日子，由同一次 `previewSchedule` 的 `run_days_in` 返回，翻月时重查。“仅一次”直接在月历上选日子。
 - 弹窗点空白处不关闭，避免丢掉没保存的内容。Esc 先关打开着的下拉、日期或时间面板，再关弹窗。

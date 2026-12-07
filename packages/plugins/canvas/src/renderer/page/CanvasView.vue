@@ -254,6 +254,10 @@
     />
   </section>
 </template>
+<script lang="ts">
+export { prepareCanvasApplication } from '../kernel';
+</script>
+
 <script setup lang="ts">
 import { canvasText as t, CanvasUserError, canvasUserMessage } from '../features/localization';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';

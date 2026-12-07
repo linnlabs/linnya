@@ -2,9 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ScheduledTask, ScheduledTaskRun } from '@app/schemas/scheduled-tasks';
 import { SCHEDULED_TASK_MESSAGE_FALLBACKS } from '../definitions/scheduledTaskMessageCatalog';
 import type { ScheduledTaskMessageResolver } from '../definitions/scheduledTaskMessages';
-import { formatScheduledDate } from '@app/schemas';
-import { describeSchedule } from './describeSchedule';
-import { createScheduleDraft, scheduleFromDraft, toggleWeekday, toLocalMonthRange } from './scheduleDraft';
+import { createScheduleDraft, scheduleFromDraft, toLocalMonthRange } from './scheduleDraft';
 import { formatScheduledTaskNotification } from './formatScheduledTaskNotification';
 import { groupTasksByProject, presentRun, presentTaskState, resolveTaskBanner } from './presentScheduledTask';
 
@@ -13,7 +11,6 @@ const message: ScheduledTaskMessageResolver = (key, params) =>
 
 // 2026-11-23 周一 10:00（本地时间）
 const now = new Date(2026, 10, 23, 10, 0);
-const zhDate = (ms: number) => formatScheduledDate(ms, { locale: 'zh-CN', now });
 
 function run(overrides: Partial<ScheduledTaskRun>): ScheduledTaskRun {
   return {
@@ -23,26 +20,6 @@ function run(overrides: Partial<ScheduledTaskRun>): ScheduledTaskRun {
     ...overrides,
   };
 }
-
-describe('时间表描述', () => {
-  it('七种方式各一句', () => {
-    expect(describeSchedule({ kind: 'weekdays', time: '09:00' }, message, zhDate)).toBe('工作日 09:00');
-    expect(describeSchedule({ kind: 'weekly', weekdays: [5, 1], time: '10:00' }, message, zhDate)).toBe('每周一、五 10:00');
-    expect(describeSchedule({ kind: 'hourly', every_hours: 1, minute: 15 }, message, zhDate)).toBe('每小时第 15 分钟');
-    expect(describeSchedule({ kind: 'hourly', every_hours: 1, minute: 0 }, message, zhDate)).toBe('每小时');
-    expect(describeSchedule({ kind: 'hourly', every_hours: 6, minute: 0 }, message, zhDate)).toBe('每 6 小时');
-    expect(describeSchedule({ kind: 'hourly', every_hours: 6, minute: 15 }, message, zhDate)).toBe('每 6 小时，在第 15 分钟');
-    expect(describeSchedule({ kind: 'monthly', day: 'last', time: '18:30' }, message, zhDate)).toBe('每月最后一天 18:30');
-    expect(describeSchedule({ kind: 'once', date: '2026-11-30', time: '09:00' }, message, zhDate)).toBe('11月30日 09:00，仅一次');
-    expect(describeSchedule({ kind: 'once', date: '2027-01-03', time: '09:00' }, message, zhDate)).toBe('2027年1月3日 09:00，仅一次');
-    expect(describeSchedule({ kind: 'cron', expression: '0 9 1,15 * *' }, message, zhDate)).toBe('自定义：0 9 1,15 * *');
-  });
-
-  it('与预设等价的 cron 按预设说', () => {
-    expect(describeSchedule({ kind: 'cron', expression: '0 9 * * 1-5' }, message, zhDate)).toBe('工作日 09:00');
-    expect(describeSchedule({ kind: 'cron', expression: '0 10 * * 1,5' }, message, zhDate)).toBe('每周一、五 10:00');
-  });
-});
 
 describe('表单草稿', () => {
   it('新任务默认工作日 9 点，一次性默认明天', () => {
@@ -67,12 +44,6 @@ describe('表单草稿', () => {
     expect(scheduleFromDraft(draft)).toEqual({ kind: 'weekdays', time: '08:30' });
     expect(scheduleFromDraft({ ...draft, kind: 'cron' })).toEqual({ kind: 'cron', expression: '30 8 * * 1-5' });
     expect(createScheduleDraft({ kind: 'cron', expression: '0 9 1,15 * *' }, now).kind).toBe('cron');
-  });
-
-  it('星期至少留一天', () => {
-    expect(toggleWeekday([1], 1)).toEqual([1]);
-    expect(toggleWeekday([1], 5)).toEqual([1, 5]);
-    expect(toggleWeekday([1, 5], 1)).toEqual([5]);
   });
 
   it('月历按整月问运行日期，平闰年与大小月的末尾都对', () => {

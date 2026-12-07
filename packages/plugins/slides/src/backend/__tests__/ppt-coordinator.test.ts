@@ -328,6 +328,16 @@ describe('PptCoordinator', () => {
       },
     );
 
+    // 同一个查询入口先读现行空稿，再读元素映射丢失的修订。
+    vi.mocked(presentationRepo.getPresentationRenderSource).mockResolvedValueOnce({
+      ...renderSourceDocument,
+      deckSource: 'compose({ title: "Empty", slides: [createSlide()] });',
+      deckSpec: { ...deckSpec, slides: [{ slideNumber: 1, spec: { type: 'freeform', elements: [] } }] },
+    });
+    const blank = await coordinator.getRenderModel('node-1');
+    expect(blank.capabilities.canEditSourceSelection).toBe(false);
+    expect(codegenBuilderFactory).not.toHaveBeenCalled();
+
     const model = await coordinator.getRenderModel('node-1');
 
     expect(codegenBuilderFactory).toHaveBeenCalledTimes(1);

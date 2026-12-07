@@ -1,24 +1,58 @@
 import type { JsonValue } from '@app/schemas';
 import type { BaseCellWriteReceipt, BaseColumnTypeId } from '@plugin/base/shared';
 import type {
+  GridCellDisplayContext,
   GridCellEditorRegistration,
   GridCellEditorRegistry,
+  GridCellInteractionMode,
 } from '../definitions/cellEditorRegistry';
+import type { GridTranslateFn } from '../definitions/gridMessages';
+import type { BaseGridColumn, BaseGridRowHeight } from '../definitions/gridTypes';
+import { resolveCellEditorRegistration } from './cellEditorRegistrations';
 
-const STRICT_NUMBER_PATTERN = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+export {
+  DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+  assigneeCellEditorRegistration,
+  checkboxCellEditorRegistration,
+  dateCellEditorRegistration,
+  dateTimeCellEditorRegistration,
+  imageCellEditorRegistration,
+  multiSelectCellEditorRegistration,
+  numberCellEditorRegistration,
+  recurrenceCellEditorRegistration,
+  relationCellEditorRegistration,
+  resolveCellEditorRegistration,
+  selectCellEditorRegistration,
+  statusCellEditorRegistration,
+  textCellEditorRegistration,
+  urlCellEditorRegistration,
+} from './cellEditorRegistrations';
+
 const IME_PROCESS_KEY_CODE = 229;
 
 export type GridEditCommitReason = 'enter' | 'tab' | 'shiftTab' | 'blur';
+
+export interface GridEditConflict {
+  readonly latestValue: JsonValue;
+  readonly latestDisplay: string;
+  readonly latestVersion: number;
+  readonly rowMissing: boolean;
+}
 
 export interface GridEditSession {
   readonly rowId: string;
   readonly columnId: string;
   readonly columnType: BaseColumnTypeId;
+  readonly column?: BaseGridColumn;
+  readonly interactionMode: GridCellInteractionMode;
   readonly rowIndex: number;
   readonly initialValue: JsonValue;
   readonly expectedVersion: number;
   readonly draft: string;
+  readonly draftValue: JsonValue;
+  readonly filterQuery: string;
   readonly errorMessage: string | null;
+  readonly conflict: GridEditConflict | null;
   readonly submitting: boolean;
   readonly replaceOnEntry: boolean;
 }
@@ -27,12 +61,15 @@ export interface BeginCellEditInput {
   readonly rowId: string;
   readonly columnId: string;
   readonly columnType: BaseColumnTypeId;
+  readonly column?: BaseGridColumn;
   readonly rowIndex: number;
   readonly currentValue: JsonValue | undefined;
+  readonly presentationText?: string;
   readonly expectedVersion: number;
   readonly readonly?: boolean;
   readonly initialText?: string;
   readonly registry: GridCellEditorRegistry;
+  readonly translate?: GridTranslateFn;
 }
 
 export type PreparedEditCommit =
@@ -44,85 +81,10 @@ export type EditWriteOutcome =
   | { readonly done: true; readonly version: number }
   | { readonly done: false; readonly session: GridEditSession };
 
-function stringifyFallback(value: JsonValue | undefined): string {
-  if (value === undefined || value === null) return '';
-  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
-    return String(value);
-  }
-  return JSON.stringify(value);
-}
-
-export const textCellEditorRegistration: GridCellEditorRegistration = {
-  typeId: 'text',
-  align: 'left',
-  numeric: false,
-  inputMode: 'text',
-  editable: true,
-  formatDisplay(value) {
-    return stringifyFallback(value);
-  },
-  toDraft(value) {
-    return stringifyFallback(value);
-  },
-  parseDraft(draft) {
-    return { ok: true, value: draft };
-  },
-};
-
-export const numberCellEditorRegistration: GridCellEditorRegistration = {
-  typeId: 'number',
-  align: 'right',
-  numeric: true,
-  inputMode: 'decimal',
-  editable: true,
-  formatDisplay(value) {
-    if (value === undefined || value === null) return '';
-    return typeof value === 'number' ? String(value) : stringifyFallback(value);
-  },
-  toDraft(value) {
-    if (value === undefined || value === null) return '';
-    return typeof value === 'number' ? String(value) : stringifyFallback(value);
-  },
-  parseDraft(draft) {
-    const trimmed = draft.trim();
-    if (trimmed === '') {
-      return { ok: true, value: null };
-    }
-    if (!STRICT_NUMBER_PATTERN.test(trimmed)) {
-      return { ok: false, message: 'base.grid.invalidNumber' };
-    }
-    const parsed = Number(trimmed);
-    if (!Number.isFinite(parsed)) {
-      return { ok: false, message: 'base.grid.numberRange' };
-    }
-    return { ok: true, value: parsed };
-  },
-};
-
-export const DEFAULT_GRID_CELL_EDITOR_REGISTRY: GridCellEditorRegistry = {
-  text: textCellEditorRegistration,
-  number: numberCellEditorRegistration,
-};
-
-/**
- * 按列类型查登记表；尚未登记的类型按只读展示降级，避免在网格中散落类型分支。
- */
-export function resolveCellEditorRegistration(
-  registry: GridCellEditorRegistry,
-  typeId: BaseColumnTypeId
-): GridCellEditorRegistration {
-  const registered = registry[typeId];
-  if (registered) return registered;
-  return {
-    typeId,
-    align: 'left',
-    numeric: false,
-    inputMode: 'text',
-    editable: false,
-    formatDisplay: stringifyFallback,
-    toDraft: stringifyFallback,
-    parseDraft: () => ({ ok: false, message: 'base.grid.readonlyType' }),
-  };
+function isSameJsonValue(a: JsonValue, b: JsonValue): boolean {
+  if (a === b) return true;
+  if (typeof a !== typeof b || a === null || b === null) return false;
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 export function beginCellEdit(input: BeginCellEditInput): GridEditSession | null {
@@ -130,19 +92,44 @@ export function beginCellEdit(input: BeginCellEditInput): GridEditSession | null
   const registration = resolveCellEditorRegistration(input.registry, input.columnType);
   if (!registration.editable) return null;
 
+  const interactionMode: GridCellInteractionMode = registration.interactionMode ?? 'inline-text';
+  if (interactionMode === 'checkbox-toggle') return null;
+
   const initialValue: JsonValue = input.currentValue ?? null;
   const replaceOnEntry = input.initialText !== undefined;
-  const draft = replaceOnEntry ? input.initialText : registration.toDraft(input.currentValue);
+  if (replaceOnEntry && registration.allowDirectType === false) return null;
+
+  const isChoiceOrRelationPopover =
+    input.columnType === 'select' ||
+    input.columnType === 'multi_select' ||
+    input.columnType === 'status' ||
+    input.columnType === 'relation';
+
+  const displayContext: GridCellDisplayContext = {
+    column: input.column,
+    presentationText: input.presentationText,
+    translate: input.translate,
+  };
+  const draft =
+    replaceOnEntry && !isChoiceOrRelationPopover
+      ? input.initialText
+      : registration.toDraft(input.currentValue, displayContext);
+  const filterQuery = replaceOnEntry && isChoiceOrRelationPopover ? input.initialText : '';
 
   return {
     rowId: input.rowId,
     columnId: input.columnId,
     columnType: input.columnType,
+    ...(input.column ? { column: input.column } : {}),
+    interactionMode,
     rowIndex: input.rowIndex,
     initialValue,
     expectedVersion: input.expectedVersion,
     draft,
+    draftValue: initialValue,
+    filterQuery,
     errorMessage: null,
+    conflict: null,
     submitting: false,
     replaceOnEntry,
   };
@@ -150,42 +137,71 @@ export function beginCellEdit(input: BeginCellEditInput): GridEditSession | null
 
 export function updateEditDraft(session: GridEditSession, nextDraft: string): GridEditSession {
   if (session.draft === nextDraft && session.errorMessage === null) return session;
+  return { ...session, draft: nextDraft, errorMessage: null };
+}
+
+export function updateEditDraftValue(
+  session: GridEditSession,
+  nextValue: JsonValue
+): GridEditSession {
+  return { ...session, draftValue: nextValue, errorMessage: null };
+}
+
+export function updateEditFilterQuery(
+  session: GridEditSession,
+  nextQuery: string
+): GridEditSession {
+  if (session.filterQuery === nextQuery) return session;
+  return { ...session, filterQuery: nextQuery };
+}
+
+export function prepareDirectValueCommit(
+  session: GridEditSession,
+  nextValue: JsonValue
+): PreparedEditCommit {
+  if (isSameJsonValue(nextValue, session.initialValue)) {
+    return { kind: 'unchanged' };
+  }
   return {
-    ...session,
-    draft: nextDraft,
-    errorMessage: null,
+    kind: 'write',
+    value: nextValue,
+    session: { ...session, draftValue: nextValue, submitting: true, errorMessage: null },
   };
 }
 
 export function prepareEditCommit(
   session: GridEditSession,
-  registry: GridCellEditorRegistry
+  registry: GridCellEditorRegistry,
+  translate?: GridTranslateFn
 ): PreparedEditCommit {
+  if (
+    session.interactionMode === 'popover' &&
+    session.columnType !== 'date' &&
+    session.columnType !== 'datetime'
+  ) {
+    return prepareDirectValueCommit(session, session.draftValue);
+  }
+
   const registration = resolveCellEditorRegistration(registry, session.columnType);
-  const parsed = registration.parseDraft(session.draft);
+  const parsed = registration.parseDraft(session.draft, {
+    column: session.column,
+    translate,
+  });
   if (!parsed.ok) {
     return {
       kind: 'invalid',
-      session: {
-        ...session,
-        submitting: false,
-        errorMessage: parsed.message,
-      },
+      session: { ...session, submitting: false, errorMessage: parsed.message },
     };
   }
 
-  if (parsed.value === session.initialValue) {
+  if (isSameJsonValue(parsed.value, session.initialValue)) {
     return { kind: 'unchanged' };
   }
 
   return {
     kind: 'write',
     value: parsed.value,
-    session: {
-      ...session,
-      submitting: true,
-      errorMessage: null,
-    },
+    session: { ...session, draftValue: parsed.value, submitting: true, errorMessage: null },
   };
 }
 
@@ -193,22 +209,71 @@ export function applyEditWriteReceipt(
   session: GridEditSession,
   receipt: BaseCellWriteReceipt
 ): EditWriteOutcome {
-  if (receipt.ok) {
-    return { done: true, version: receipt.result.version };
-  }
+  if (receipt.ok) return { done: true, version: receipt.result.version };
   return {
     done: false,
-    session: {
-      ...session,
-      submitting: false,
-      errorMessage: receipt.message,
+    session: { ...session, submitting: false, errorMessage: receipt.message },
+  };
+}
+
+export function attachEditConflict(
+  session: GridEditSession,
+  latest: {
+    readonly latestValue: JsonValue;
+    readonly latestVersion: number;
+    readonly presentationText?: string;
+    readonly rowMissing?: boolean;
+  },
+  registry: GridCellEditorRegistry,
+  translate?: GridTranslateFn
+): GridEditSession {
+  const registration = resolveCellEditorRegistration(registry, session.columnType);
+  return {
+    ...session,
+    submitting: false,
+    errorMessage: null,
+    conflict: {
+      latestValue: latest.latestValue,
+      latestDisplay: registration.formatDisplay(latest.latestValue, {
+        column: session.column,
+        presentationText: latest.presentationText,
+        translate,
+      }),
+      latestVersion: latest.latestVersion,
+      rowMissing: Boolean(latest.rowMissing),
     },
   };
 }
 
-/**
- * 输入法组合期间屏蔽提交、取消与表格切格按键，防止选词回车误提交草稿。
- */
+export function prepareConflictUseMine(session: GridEditSession): GridEditSession | null {
+  if (!session.conflict || session.conflict.rowMissing) return null;
+  return {
+    ...session,
+    initialValue: session.conflict.latestValue,
+    expectedVersion: session.conflict.latestVersion,
+    conflict: null,
+    errorMessage: null,
+    submitting: false,
+  };
+}
+
+export function extractConflictLatestSync(session: GridEditSession): {
+  readonly rowId: string;
+  readonly columnId: string;
+  readonly value: JsonValue;
+  readonly version: number;
+  readonly rowMissing: boolean;
+} | null {
+  if (!session.conflict) return null;
+  return {
+    rowId: session.rowId,
+    columnId: session.columnId,
+    value: session.conflict.latestValue,
+    version: session.conflict.latestVersion,
+    rowMissing: session.conflict.rowMissing,
+  };
+}
+
 export function shouldBlockEditKeyForIme(
   event: { readonly isComposing: boolean; readonly key: string; readonly keyCode?: number },
   composingFlag: boolean
@@ -238,4 +303,41 @@ export function isDirectTypeStartKey(event: {
 }): boolean {
   if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return false;
   return event.key.length === 1 && event.key !== ' ';
+}
+
+export function resolveRowHeightLineClamp(rowHeight: BaseGridRowHeight): 1 | 2 | 4 {
+  if (rowHeight === 88) return 4;
+  if (rowHeight === 56) return 2;
+  return 1;
+}
+
+export function shouldUseMultilineEditor(input: {
+  readonly registration: GridCellEditorRegistration;
+  readonly columnMultiline?: boolean;
+  readonly rowHeight: BaseGridRowHeight;
+  readonly draft: string;
+}): boolean {
+  if (!input.registration.supportsMultiline) return false;
+  return input.columnMultiline === true || input.rowHeight > 36 || input.draft.includes('\n');
+}
+
+export function computeMultilineEditorMaxHeight(
+  viewportHeight: number,
+  rowHeight: BaseGridRowHeight
+): number {
+  const halfViewport = Math.floor(Math.max(0, viewportHeight) * 0.5);
+  return Math.max(rowHeight, halfViewport);
+}
+
+export function shouldOpenMultilineEditorUpward(input: {
+  readonly cellPhysicalTop: number;
+  readonly physicalScrollTop: number;
+  readonly viewportHeight: number;
+  readonly rowHeight: BaseGridRowHeight;
+  readonly maxEditorHeight: number;
+}): boolean {
+  const cellTopInViewport = input.cellPhysicalTop - input.physicalScrollTop;
+  const spaceBelow = input.viewportHeight - cellTopInViewport;
+  const spaceAbove = cellTopInViewport + input.rowHeight;
+  return spaceBelow < input.maxEditorHeight && spaceAbove > spaceBelow;
 }

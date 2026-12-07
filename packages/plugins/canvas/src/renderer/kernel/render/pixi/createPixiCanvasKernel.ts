@@ -5,9 +5,41 @@ import type { CanvasKernel } from '../../definitions/canvasKernel';
 import type { CanvasKernelOptions } from '../../definitions/canvasKernelOptions';
 import { readCanvasWindowWidth } from './CanvasBackingSize';
 import { warmCanvasGraphicsPipeline } from './warmCanvasGraphicsPipeline';
-import { takeParkedCanvasApplication } from './parkedCanvasApplication';
+import {
+  hasParkedCanvasApplication,
+  parkCanvasApplication,
+  takeParkedCanvasApplication,
+} from './parkedCanvasApplication';
 import { readCanvasGpuMode } from './readCanvasGpuMode';
 import { PixiCanvasKernel } from './PixiCanvasKernel';
+
+let firstOpenStarted = false;
+let preparing: Promise<void> | undefined;
+
+/** 预热只借用停放槽；真正打开先到时直接创建，后到时接走同一个上下文。 */
+export async function prepareCanvasApplication(signal: AbortSignal): Promise<void> {
+  if (preparing) await preparing;
+  if (signal.aborted || firstOpenStarted || hasParkedCanvasApplication()) return;
+  preparing = warmAndPark(signal).finally(() => {
+    preparing = undefined;
+  });
+  await preparing;
+}
+
+async function warmAndPark(signal: AbortSignal): Promise<void> {
+  const app = await initCanvasApplication();
+  try {
+    if (!signal.aborted) {
+      warmCanvasGraphicsPipeline(app.renderer);
+      parkCanvasApplication(app, signal);
+      return;
+    }
+  } catch (error) {
+    app.destroy(true, { children: true, texture: true, textureSource: true });
+    throw error;
+  }
+  app.destroy(true, { children: true, texture: true, textureSource: true });
+}
 
 /** Pixi 应用的初始化入口；外部只看到 CanvasKernel 与业务快照。 */
 export async function createPixiCanvasKernel(options: CanvasKernelOptions): Promise<CanvasKernel> {
@@ -20,14 +52,17 @@ export async function createPixiCanvasKernel(options: CanvasKernelOptions): Prom
   );
   const resolution = options.resolution ?? devicePixelRatio;
   // 上一张画布关闭时停放的应用已有上下文和编译好的着色器，接上它就不再同步等 GPU（见 parkedCanvasApplication）。
+  firstOpenStarted = true;
+  // 预热失败由调用它的宿主记录。实际打开仍有一次正常创建的机会。
+  if (preparing) await preparing.catch(() => undefined);
   const parked = takeParkedCanvasApplication();
-  const app = parked ?? (await initCanvasApplication(bufferWidth, height, resolution));
+  const app = parked ?? (await initCanvasApplication());
   try {
     // 先问 GPU 再改尺寸：停放的应用此刻缓冲还是 1×1、GPU 进程空闲，同步询问立即返回；
     // 改尺寸后再问，就要等 GPU 进程把缓冲重新分配完（复杂画布实测约 30 ms 的冻结）。
     const gpu = readCanvasGpuMode(app.renderer);
-    if (parked) parked.renderer.resize(bufferWidth, Math.max(1, height), resolution);
-    else warmCanvasGraphicsPipeline(app.renderer);
+    if (!parked) warmCanvasGraphicsPipeline(app.renderer);
+    app.renderer.resize(bufferWidth, Math.max(1, height), resolution);
     return new PixiCanvasKernel(app, options, { width, height, bufferWidth }, gpu);
   } catch (error) {
     // app 已持有 WebGL 上下文；kernel 尚未接管所有权前抛错，只能在这里释放。
@@ -36,17 +71,13 @@ export async function createPixiCanvasKernel(options: CanvasKernelOptions): Prom
   }
 }
 
-async function initCanvasApplication(
-  width: number,
-  height: number,
-  resolution: number
-): Promise<Application> {
+async function initCanvasApplication(): Promise<Application> {
   const app = new Application();
   await app.init({
     canvas: document.createElement('canvas'),
-    width,
-    height: Math.max(1, height),
-    resolution,
+    width: 1,
+    height: 1,
+    resolution: 1,
     autoDensity: true,
     autoStart: false,
     preference: 'webgl',

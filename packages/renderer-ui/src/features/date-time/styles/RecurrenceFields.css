@@ -1,0 +1,55 @@
+/*
+ * 周期编辑行。从定时任务表单迁来，外观保持原样；纵向行距由调用方的布局决定。
+ * 选择框与时间框的宽度靠同一行内的 flex 分配，所以本文件要排在下拉与时间框样式之后装载。
+ */
+.linnya-ui-recurrence__row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.linnya-ui-recurrence__row .linnya-ui-recurrence__select {
+  flex: 1;
+  min-width: 0;
+}
+
+.linnya-ui-recurrence__row .linnya-ui-recurrence__time {
+  flex: none;
+}
+
+/* 文本框的输入节点只认 control-class；两级选择器保证压过文本框自己的 font: inherit。 */
+.tt-text-field .linnya-ui-recurrence__cron {
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-body);
+}
+
+.linnya-ui-recurrence__weekdays {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--space-0-5);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-field);
+}
+
+.linnya-ui-recurrence__weekday {
+  flex: 1;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--duration-micro) var(--ease-standard);
+}
+
+.linnya-ui-recurrence__weekday:hover {
+  background: var(--color-bg-hover);
+}
+
+.linnya-ui-recurrence__weekday.is-selected {
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-xs);
+  color: var(--color-accent-text);
+  font-weight: var(--font-weight-semibold);
+}

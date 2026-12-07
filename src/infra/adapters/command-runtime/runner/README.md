@@ -30,8 +30,10 @@ process exit 不是终态。若 Helper 根进程退出而孙进程仍存活，�
 
 ## 背压和容量
 
-IPC handler 到 output `accept/offer` 必须同步完成入队，第一个 `await` 之后才能碰磁盘或解析器。双流、事件队列、ACK pending、head/tail 和 PTY screen 都必须有界，慢 sink 不能堵住 Utility 的 pipe。
+IPC handler 到 output `accept/offer` 必须同步完成入队，第一个 `await` 之后才能碰磁盘或解析器。双流、事件队列、ACK pending、head/tail 和 PTY screen 都必须有界；未启用直写时慢 sink 不能堵住 Utility 的 pipe。
+
+当 pipe 启动请求携带宿主私有 `direct_raw_output` 时，runner 延迟校验并打开宿主预创建的空常规文件（拒绝符号链接，不传 `O_CREAT`，POSIX 使用 `O_NOFOLLOW`），在有界写盘队列（默认 512 KiB 暂停 / 256 KiB 恢复）上驱动子进程 pipe 背压并同步维护增量 SHA-256；前缀内联预算（默认每通道 256 KiB / 256 帧）之外切换为 `raw_spill_only` 并按 25 ms 节流发送 `command_runner_raw_progress` 单调已落盘偏移（小输出零发送，严格排在同流全部内联帧之后且先于 `terminal`），磁盘写入失败后立即关闭句柄并恢复 pipe 排空。取消与 hard timeout 始终优先终止进程树，绝不因暂停的 pipe 阻塞停止流程。
 
 ## 测试门禁
 
-覆盖 ACK、generation、乱序消息、双 EOF、root exit、tree empty、输出 drain、cancel、hard timeout、Utility 崩溃、resource release 失败和真实平台 owner 组合。
+覆盖 ACK、generation、乱序消息、双 EOF、root exit、tree empty、输出 drain、cancel、hard timeout、Utility 崩溃、resource release 失败、直写原始文件（大突发、0 字节延迟跳过、符号链接拒绝、磁盘失败分类、背压暂停期间即时取消）、transport 单拷贝去重和真实平台 owner 组合。

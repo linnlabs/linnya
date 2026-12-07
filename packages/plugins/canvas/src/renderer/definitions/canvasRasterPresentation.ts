@@ -14,6 +14,8 @@ export type CanvasRasterKernel = Pick<
   | 'rasterCards'
   | 'readCard'
   | 'readVisibleCardRegions'
+  | 'readUnoccludedCardRegions'
+  | 'readPrefetchCards'
   | 'readMissingBitmapRegions'
   | 'readRasterReceipt'
   | 'readSettledRaster'

@@ -1,4 +1,10 @@
-import type { BaseColumnTypeId, BaseRowWindowSource, BaseSort, BaseView } from '@plugin/base/shared';
+import type {
+  BaseColumnOption,
+  BaseColumnTypeId,
+  BaseRowWindowSource,
+  BaseSort,
+  BaseView,
+} from '@plugin/base/shared';
 
 export type BaseGridRowHeight = BaseView['rowHeight'];
 
@@ -6,19 +12,56 @@ export const BASE_GRID_ROW_HEIGHTS: readonly BaseGridRowHeight[] = [36, 56, 88];
 export const BASE_GRID_HEADER_HEIGHT = 32;
 export const BASE_GRID_DEFAULT_COLUMN_WIDTH = 140;
 
+export interface BaseGridRelationCandidate {
+  readonly kind: 'record' | 'document';
+  readonly id: string;
+  readonly title: string;
+  readonly subtitle?: string;
+  readonly inTrash?: boolean;
+}
+
+export interface BaseGridAssigneeCandidate {
+  readonly actor:
+    | { readonly kind: 'user' | 'agent'; readonly id: string }
+    | { readonly kind: 'external' };
+  readonly label: string;
+  readonly subtitle?: string;
+}
+
 export interface BaseGridColumn {
   readonly id: string;
   readonly label: string;
   readonly type: BaseColumnTypeId;
   readonly width: number;
   readonly readonly?: boolean;
+  readonly multiline?: boolean;
+  readonly decimalPlaces?: number;
+  readonly tagId?: string;
+  readonly targetTagId?: string;
+  readonly targetTableId?: string;
+  readonly options?: readonly BaseColumnOption[];
 }
 
 export interface BaseGridTableSource {
   readonly source: BaseRowWindowSource;
   readonly containerId: string;
   readonly columnIds: readonly string[];
+  readonly hiddenColumns?: readonly BaseGridColumn[];
+  readonly filter?: BaseView['filter'];
   readonly sorts?: readonly BaseSort[];
+  readonly groupColumnId?: string;
+  readonly invalidReferences?: BaseView['invalidReferences'];
+  readonly searchRelationTargets?: (request: {
+    readonly containerId: string;
+    readonly columnId: string;
+    readonly targetTableId?: string;
+    readonly query: string;
+  }) => Promise<readonly BaseGridRelationCandidate[]>;
+  readonly listAssigneeCandidates?: (
+    containerId: string
+  ) => Promise<readonly BaseGridAssigneeCandidate[]>;
+  readonly resolveAssetUrl?: (assetId: string) => string | null;
+  readonly openExternalUrl?: (url: string) => void;
 }
 
 export interface BaseGridVisibleRowRange {

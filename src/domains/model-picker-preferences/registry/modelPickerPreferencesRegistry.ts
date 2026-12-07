@@ -35,10 +35,11 @@ export class ModelPickerPreferencesRegistry {
 
   constructor(private readonly repository: ModelPickerPreferencesRepository) {}
 
-  async initialize(identities: ModelPickerPreferenceIdentities): Promise<void> {
+  async initialize(identities: ModelPickerPreferenceIdentities | null): Promise<void> {
     if (this.snapshot) return;
     const loaded = await this.repository.load();
-    const reconciled = reconcileSnapshot(loaded, identities);
+    // 用户目录不可读时无法认定模型已删除，保留磁盘上的归属与偏好。
+    const reconciled = identities === null ? loaded : reconcileSnapshot(loaded, identities);
     if (JSON.stringify(reconciled) !== JSON.stringify(loaded)) {
       await this.repository.save(reconciled);
     }

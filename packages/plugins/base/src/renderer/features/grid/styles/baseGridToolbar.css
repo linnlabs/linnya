@@ -1,0 +1,286 @@
+/* 视图工具条、条件筛选/排序/分组浮层与分组网格组头样式（全部消费 @linnya/renderer-ui 令牌）。 */
+
+.base-grid-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-1-5) var(--space-2-5);
+  border-bottom: var(--border-width-hairline) solid var(--color-border-light);
+  background-color: var(--color-bg-default);
+}
+
+.base-grid-toolbar__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 0;
+  border: none;
+  background-color: transparent;
+}
+
+.base-grid-toolbar__right {
+  margin-left: auto;
+}
+
+.base-grid-toolbar__btn-icon {
+  flex: 0 0 auto;
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+.base-grid-toolbar__btn-text {
+  margin-left: var(--space-1);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.base-grid-toolbar__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: var(--space-1);
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-full);
+  background-color: var(--color-accent-bg-subtle);
+  color: var(--color-accent);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.base-grid-toolbar__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.base-grid-toolbar__find {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.base-grid-toolbar__find-input {
+  width: 220px;
+}
+
+.base-grid-toolbar__find-counter {
+  padding: 0 var(--space-1-5);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---------- 筛选 / 排序 / 分组浮层 ---------- */
+
+.base-grid-toolbar__popover {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2-5);
+}
+
+.base-grid-toolbar__popover--filter {
+  width: 520px;
+  max-width: calc(100vw - 32px);
+}
+
+.base-grid-toolbar__popover--sort {
+  width: 340px;
+  max-width: calc(100vw - 32px);
+}
+
+.base-grid-toolbar__popover--group {
+  min-width: 220px;
+  max-width: 280px;
+}
+
+.base-grid-toolbar__popover-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.base-grid-toolbar__popover-label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  white-space: nowrap;
+}
+
+.base-grid-toolbar__popover-empty {
+  padding: var(--space-2) var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.base-grid-toolbar__popover-hint {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.base-grid-toolbar__combinator {
+  flex: 0 0 132px;
+  min-width: 0;
+}
+
+.base-grid-toolbar__filter-list,
+.base-grid-toolbar__sort-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  max-height: 300px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.base-grid-toolbar__filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-2);
+  border: var(--border-width-hairline) solid var(--color-border-light);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-subtle);
+}
+
+.base-grid-toolbar__filter-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.base-grid-toolbar__filter-group-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.base-grid-toolbar__filter-group-foot {
+  display: flex;
+  align-items: center;
+}
+
+.base-grid-toolbar__cond-row,
+.base-grid-toolbar__sort-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.base-grid-toolbar__cond-field,
+.base-grid-toolbar__sort-col {
+  flex: 0 0 128px;
+  min-width: 0;
+}
+
+.base-grid-toolbar__cond-op,
+.base-grid-toolbar__sort-dir {
+  flex: 0 0 108px;
+  min-width: 0;
+}
+
+.base-grid-toolbar__cond-val {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+
+.base-grid-toolbar__cond-options {
+  display: flex;
+  flex: 1 1 140px;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.base-grid-toolbar__cond-between,
+.base-grid-toolbar__cond-pair {
+  display: flex;
+  flex: 1 1 150px;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.base-grid-toolbar__popover-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-top: var(--space-1-5);
+  border-top: var(--border-width-hairline) solid var(--color-border-light);
+}
+
+.base-grid-toolbar__popover-foot-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* ---------- 分组网格组头行与查找命中高亮 ---------- */
+
+.base-grid__group-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  border-bottom: var(--border-width-hairline) solid var(--color-border-light);
+  background-color: var(--color-bg-subtle);
+  cursor: pointer;
+}
+
+.base-grid__group-row:hover {
+  background-color: var(--color-bg-hover);
+}
+
+.base-grid__group-sticky {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: 0 var(--space-2-5);
+  min-width: 0;
+}
+
+.base-grid__group-title {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+
+.base-grid__group-title--empty {
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-regular);
+}
+
+.base-grid__group-count {
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-full);
+  background-color: var(--color-bg-default);
+  border: var(--border-width-hairline) solid var(--color-border-light);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.base-grid__row[data-find-match='true'] .base-grid__cell {
+  background-color: var(--color-warning-bg);
+}
+
+.base-grid__row[data-find-match='true'] .base-grid__cell--frozen-left {
+  background-color: var(--color-bg-default);
+  background-image: linear-gradient(var(--color-warning-bg), var(--color-warning-bg));
+}

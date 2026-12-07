@@ -1,0 +1,494 @@
+import type {
+  BaseRowQuery,
+  BaseRowWindowSource,
+  BaseSort,
+  BaseView,
+  BaseWindowRow,
+} from '@plugin/base/shared';
+import { onBeforeUnmount, shallowRef, watch, type ComputedRef, type Ref } from 'vue';
+import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
+import {
+  defaultGridMessageTranslate,
+  formatGridMessage,
+  resolveGridText,
+  type GridTranslateFn,
+} from '../definitions/gridMessages';
+import type { BaseGridColumn } from '../definitions/gridTypes';
+import type { GridCellAddress, GridNormalizedBounds } from '../functions/gridSelection';
+import {
+  DEFAULT_MAX_ROW_STRUCTURE_BATCH,
+  checkManualRowReorderAllowed,
+  planRowDragReorder,
+  type GridDropPlacement,
+} from '../functions/gridStructureOps';
+import {
+  useGridColumnLayoutOps,
+  type ColumnDragState,
+  type ColumnWidthPreview,
+} from './useGridColumnLayoutOps';
+
+export type { ColumnDragState, ColumnWidthPreview };
+
+const STRUCTURE_FETCH_CHUNK_ROWS = 200;
+
+export interface RowDragState {
+  readonly draggedRowIndex: number;
+  readonly targetRowIndex: number | null;
+  readonly placement: GridDropPlacement;
+}
+
+export interface GridPendingRowRestore {
+  readonly rows: readonly { readonly rowId: string; readonly version: number }[];
+}
+
+export interface GridStructureOpsOptions {
+  readonly source: Ref<BaseRowWindowSource>;
+  readonly containerId: Ref<string>;
+  readonly filter: Ref<BaseView['filter'] | undefined>;
+  readonly sorts: Ref<readonly BaseSort[]>;
+  readonly rowCount: Ref<number>;
+  readonly resolvedColumns: ComputedRef<readonly BaseGridColumn[]>;
+  readonly allColumnIds: ComputedRef<readonly string[]>;
+  readonly hiddenColumns?: ComputedRef<readonly BaseGridColumn[]>;
+  readonly editorRegistry: Ref<GridCellEditorRegistry>;
+  readonly selectionBounds: ComputedRef<GridNormalizedBounds | null>;
+  readonly activeCell: ComputedRef<GridCellAddress | null>;
+  readonly getCachedRow: (rowIndex: number) => BaseWindowRow | undefined;
+  readonly getLoadedRowRange: () => { readonly first: number; readonly last: number };
+  readonly refreshWindow: () => void;
+  readonly focusRowById: (rowId: string) => Promise<void>;
+  readonly translate?: Ref<GridTranslateFn>;
+}
+
+/**
+ * 编排网格内列操作（调宽/自适应、拖序、隐藏与恢复隐藏列）与行操作（下方新增、原子多行删除/恢复与原子多行拖序），
+ * 全部通过共享合同 `source.operations` 落库。
+ */
+export function useGridStructureOps(options: GridStructureOpsOptions) {
+  const getTranslate = (): GridTranslateFn =>
+    options.translate?.value ?? defaultGridMessageTranslate;
+  const noticeMessage = shallowRef<string | null>(null);
+  const pendingRowRestore = shallowRef<GridPendingRowRestore | null>(null);
+  const rowDrag = shallowRef<RowDragState | null>(null);
+
+  const columnOps = useGridColumnLayoutOps({
+    source: options.source,
+    containerId: options.containerId,
+    rowCount: options.rowCount,
+    resolvedColumns: options.resolvedColumns,
+    allColumnIds: options.allColumnIds,
+    hiddenColumns: options.hiddenColumns,
+    editorRegistry: options.editorRegistry,
+    getCachedRow: options.getCachedRow,
+    getLoadedRowRange: options.getLoadedRowRange,
+    noticeMessage,
+    getTranslate,
+  });
+
+  watch(options.source, () => {
+    pendingRowRestore.value = null;
+  });
+
+  function clearNotice(): void {
+    noticeMessage.value = null;
+  }
+
+  function clearPendingRowRestore(): void {
+    pendingRowRestore.value = null;
+  }
+
+  async function resolveRowSnapshotsForRange(
+    startRow: number,
+    endRow: number
+  ): Promise<readonly { readonly rowId: string; readonly version: number }[] | null> {
+    const count = endRow - startRow + 1;
+    if (count <= 0) return [];
+    const firstColId = options.allColumnIds.value[0];
+    if (!firstColId) return null;
+
+    const query: BaseRowQuery = {
+      containerId: options.containerId.value,
+      ...(options.filter.value ? { filter: options.filter.value } : {}),
+      sorts: options.sorts.value,
+    };
+
+    const snapshots: Array<{ readonly rowId: string; readonly version: number }> = [];
+    for (let cursor = startRow; cursor <= endRow; cursor += STRUCTURE_FETCH_CHUNK_ROWS) {
+      const chunkEnd = Math.min(endRow, cursor + STRUCTURE_FETCH_CHUNK_ROWS - 1);
+      let allCached = true;
+      for (let i = cursor; i <= chunkEnd; i += 1) {
+        if (!options.getCachedRow(i)) {
+          allCached = false;
+          break;
+        }
+      }
+      if (allCached) {
+        for (let i = cursor; i <= chunkEnd; i += 1) {
+          const cached = options.getCachedRow(i);
+          if (cached) snapshots.push({ rowId: cached.rowId, version: cached.version });
+        }
+        continue;
+      }
+
+      const page = await options.source.value.readWindow({
+        ...query,
+        columnIds: [firstColId],
+        window: { kind: 'range', start: cursor, limit: chunkEnd - cursor + 1 },
+      });
+      for (const row of page.rows) {
+        snapshots.push({ rowId: row.rowId, version: row.version });
+      }
+    }
+    return snapshots.length === count ? snapshots : null;
+  }
+
+  async function resolveSingleRowId(rowIndex: number | null): Promise<string | null> {
+    if (rowIndex === null) return null;
+    const cached = options.getCachedRow(rowIndex);
+    if (cached) return cached.rowId;
+    const fetched = await resolveRowSnapshotsForRange(rowIndex, rowIndex);
+    return fetched?.[0]?.rowId ?? null;
+  }
+
+  // ---------- 新增一行（在当前行下方）----------
+  async function insertRowBelowActive(): Promise<string | null> {
+    const translate = getTranslate();
+    const addRow = options.source.value.operations?.addRow;
+    if (!addRow) {
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.insertUnavailable');
+      return null;
+    }
+    const active = options.activeCell.value;
+    const afterRowId =
+      active?.rowId ?? (active ? await resolveSingleRowId(active.rowIndex) : null);
+
+    try {
+      const receipt = await addRow({
+        containerId: options.containerId.value,
+        afterRowId,
+      });
+      if (!receipt.ok) {
+        noticeMessage.value = resolveGridText(translate, receipt.message);
+        return null;
+      }
+      noticeMessage.value = null;
+      options.refreshWindow();
+      const newRowId = receipt.result.rowId;
+      await options.focusRowById(newRowId);
+      return newRowId;
+    } catch (error) {
+      noticeMessage.value =
+        error instanceof Error
+          ? resolveGridText(translate, error.message)
+          : formatGridMessage(translate, 'base.grid.row.insertUnavailable');
+      return null;
+    }
+  }
+
+  // ---------- 删除选中的行（多行走原子 deleteRows，删除后提供可恢复提示）----------
+  async function deleteSelectedRows(): Promise<number> {
+    const translate = getTranslate();
+    const operations = options.source.value.operations;
+    if (!operations) {
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.deleteUnavailable');
+      return 0;
+    }
+    const bounds = options.selectionBounds.value;
+    if (!bounds || options.rowCount.value <= 0) return 0;
+
+    if (bounds.rowCount > DEFAULT_MAX_ROW_STRUCTURE_BATCH) {
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.deleteTooMany', {
+        maxRows: DEFAULT_MAX_ROW_STRUCTURE_BATCH,
+        count: bounds.rowCount,
+      });
+      return 0;
+    }
+
+    const targets = await resolveRowSnapshotsForRange(bounds.startRow, bounds.endRow);
+    if (!targets || targets.length === 0) {
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.deleteResolveFailed');
+      return 0;
+    }
+
+    if (targets.length > 1 && !operations.deleteRows) {
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.deleteBatchUnavailable');
+      return 0;
+    }
+
+    let deletedEntries: readonly { readonly rowId: string; readonly version: number }[] = [];
+    try {
+      if (operations.deleteRows) {
+        const receipt = await operations.deleteRows({
+          containerId: options.containerId.value,
+          rows: targets.map(t => ({ rowId: t.rowId, expectedVersion: t.version })),
+        });
+        if (!receipt.ok) {
+          noticeMessage.value = resolveGridText(translate, receipt.message);
+          return 0;
+        }
+        deletedEntries = receipt.result;
+      } else {
+        const single = targets[0];
+        const receipt = await operations.deleteRow({
+          containerId: options.containerId.value,
+          rowId: single.rowId,
+          expectedVersion: single.version,
+        });
+        if (!receipt.ok) {
+          noticeMessage.value = resolveGridText(translate, receipt.message);
+          return 0;
+        }
+        deletedEntries = [receipt.result];
+      }
+    } catch (error) {
+      noticeMessage.value =
+        error instanceof Error
+          ? resolveGridText(translate, error.message)
+          : formatGridMessage(translate, 'base.grid.row.deleteUnavailable');
+      return 0;
+    }
+
+    noticeMessage.value = null;
+    pendingRowRestore.value =
+      operations.restoreRow && deletedEntries.length > 0 ? { rows: deletedEntries } : null;
+    options.refreshWindow();
+    return deletedEntries.length;
+  }
+
+  async function restoreLastDeletedRows(): Promise<number> {
+    const translate = getTranslate();
+    const pending = pendingRowRestore.value;
+    if (!pending || pending.rows.length === 0) return 0;
+    const restoreRow = options.source.value.operations?.restoreRow;
+    if (!restoreRow) {
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.restoreUnavailable');
+      pendingRowRestore.value = null;
+      return 0;
+    }
+
+    let restoredCount = 0;
+    let firstRestoredId: string | null = null;
+    let failureMessage: string | null = null;
+    const remaining: { readonly rowId: string; readonly version: number }[] = [];
+
+    for (let i = 0; i < pending.rows.length; i += 1) {
+      const target = pending.rows[i];
+      try {
+        const receipt = await restoreRow({
+          containerId: options.containerId.value,
+          rowId: target.rowId,
+          expectedVersion: target.version,
+        });
+        if (!receipt.ok) {
+          failureMessage = resolveGridText(translate, receipt.message);
+          remaining.push(...pending.rows.slice(i));
+          break;
+        }
+        restoredCount += 1;
+        if (!firstRestoredId) firstRestoredId = receipt.result.rowId;
+      } catch (error) {
+        failureMessage =
+          error instanceof Error
+            ? resolveGridText(translate, error.message)
+            : formatGridMessage(translate, 'base.grid.row.restoreUnavailable');
+        remaining.push(...pending.rows.slice(i));
+        break;
+      }
+    }
+
+    pendingRowRestore.value = remaining.length > 0 ? { rows: remaining } : null;
+    if (failureMessage) {
+      noticeMessage.value =
+        restoredCount > 0
+          ? formatGridMessage(translate, 'base.grid.row.restorePartialFailed', {
+              restored: restoredCount,
+              total: pending.rows.length,
+              reason: failureMessage,
+            })
+          : failureMessage;
+    } else {
+      noticeMessage.value = null;
+    }
+    if (restoredCount > 0) {
+      options.refreshWindow();
+      if (firstRestoredId) await options.focusRowById(firstRestoredId);
+    }
+    return restoredCount;
+  }
+
+  // ---------- 拖动改手动行顺序（多行走原子 moveRows；排序时禁止并说明原因）----------
+  async function reorderRowsByIndices(
+    draggedRowIndex: number,
+    targetRowIndex: number,
+    placement: GridDropPlacement
+  ): Promise<boolean> {
+    const translate = getTranslate();
+    const allowedCheck = checkManualRowReorderAllowed(options.sorts.value, translate);
+    if (!allowedCheck.allowed) {
+      noticeMessage.value = allowedCheck.reason;
+      return false;
+    }
+
+    const bounds = options.selectionBounds.value;
+    const plan = planRowDragReorder({
+      draggedRowIndex,
+      targetRowIndex,
+      placement,
+      selectionRowRange: bounds ? { startRow: bounds.startRow, endRow: bounds.endRow } : null,
+      totalRows: options.rowCount.value,
+      translate,
+    });
+    if (!plan.ok) {
+      noticeMessage.value = plan.message;
+      return false;
+    }
+    if (!plan.changed) return true;
+
+    const operations = options.source.value.operations;
+    if (!operations) {
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.reorderUnavailable');
+      return false;
+    }
+
+    const moveStart = plan.movingRowIndices[0];
+    const moveEnd = plan.movingRowIndices[plan.movingRowIndices.length - 1];
+    const [movingRows, initialAfterRowId] = await Promise.all([
+      resolveRowSnapshotsForRange(moveStart, moveEnd),
+      resolveSingleRowId(plan.afterRowIndex),
+    ]);
+    if (!movingRows || movingRows.length !== plan.movingRowIndices.length) {
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.reorderResolveFailed');
+      return false;
+    }
+
+    if (movingRows.length > 1 && !operations.moveRows) {
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.reorderBatchUnavailable');
+      return false;
+    }
+
+    try {
+      const receipt = operations.moveRows
+        ? await operations.moveRows({
+            containerId: options.containerId.value,
+            rows: movingRows.map(r => ({ rowId: r.rowId, expectedVersion: r.version })),
+            afterRowId: initialAfterRowId,
+          })
+        : await operations.moveRow({
+            containerId: options.containerId.value,
+            rowId: movingRows[0].rowId,
+            expectedVersion: movingRows[0].version,
+            afterRowId: initialAfterRowId,
+          });
+      if (!receipt.ok) {
+        noticeMessage.value = resolveGridText(translate, receipt.message);
+        return false;
+      }
+    } catch (error) {
+      noticeMessage.value =
+        error instanceof Error
+          ? resolveGridText(translate, error.message)
+          : formatGridMessage(translate, 'base.grid.row.reorderUnavailable');
+      return false;
+    }
+
+    noticeMessage.value = null;
+    options.refreshWindow();
+    return true;
+  }
+
+  function resolveRowDropTarget(
+    event: MouseEvent
+  ): { readonly rowIndex: number; readonly placement: GridDropPlacement } | null {
+    const rowEl =
+      (event.target instanceof Element
+        ? event.target.closest<HTMLElement>('.base-grid__row[data-row-index]')
+        : null) ??
+      (typeof document !== 'undefined'
+        ? document
+            .elementFromPoint(event.clientX, event.clientY)
+            ?.closest<HTMLElement>('.base-grid__row[data-row-index]') ?? null
+        : null);
+    if (!rowEl || rowEl.dataset.rowIndex === undefined) return null;
+    const rowIndex = Number(rowEl.dataset.rowIndex);
+    if (!Number.isSafeInteger(rowIndex)) return null;
+    const rect = rowEl.getBoundingClientRect();
+    const placement: GridDropPlacement =
+      event.clientY < rect.top + rect.height * 0.5 ? 'before' : 'after';
+    return { rowIndex, placement };
+  }
+
+  function onRowDragMove(event: MouseEvent): void {
+    const current = rowDrag.value;
+    if (!current) return;
+    const hit = resolveRowDropTarget(event);
+    if (!hit) return;
+    rowDrag.value = {
+      draggedRowIndex: current.draggedRowIndex,
+      targetRowIndex: hit.rowIndex,
+      placement: hit.placement,
+    };
+  }
+
+  function cleanupRowDragListeners(): void {
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('mousemove', onRowDragMove);
+      window.removeEventListener('mouseup', onRowDragUp);
+    }
+  }
+
+  function onRowDragUp(): void {
+    cleanupRowDragListeners();
+    const active = rowDrag.value;
+    rowDrag.value = null;
+    if (active && active.targetRowIndex !== null) {
+      void reorderRowsByIndices(active.draggedRowIndex, active.targetRowIndex, active.placement);
+    }
+  }
+
+  function onRowDragHandleMouseDown(rowIndex: number, event: MouseEvent): void {
+    if (event.button !== 0) return;
+    const allowedCheck = checkManualRowReorderAllowed(options.sorts.value, getTranslate());
+    if (!allowedCheck.allowed) {
+      noticeMessage.value = allowedCheck.reason;
+      return;
+    }
+    rowDrag.value = {
+      draggedRowIndex: rowIndex,
+      targetRowIndex: rowIndex,
+      placement: 'after',
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('mousemove', onRowDragMove);
+      window.addEventListener('mouseup', onRowDragUp);
+    }
+  }
+
+  onBeforeUnmount(() => {
+    cleanupRowDragListeners();
+    rowDrag.value = null;
+  });
+
+  return {
+    noticeMessage,
+    pendingRowRestore,
+    columnWidthPreview: columnOps.columnWidthPreview,
+    columnDrag: columnOps.columnDrag,
+    rowDrag,
+    clearNotice,
+    clearPendingRowRestore,
+    currentLayoutTarget: columnOps.currentLayoutTarget,
+    updateLayoutRevision: columnOps.updateLayoutRevision,
+    commitColumnWidth: columnOps.commitColumnWidth,
+    autoFitColumnWidth: columnOps.autoFitColumnWidth,
+    onColumnResizeMouseDown: columnOps.onColumnResizeMouseDown,
+    reorderColumns: columnOps.reorderColumns,
+    onColumnHeaderDragStart: columnOps.onColumnHeaderDragStart,
+    hideColumn: columnOps.hideColumn,
+    restoreHiddenColumn: columnOps.restoreHiddenColumn,
+    insertRowBelowActive,
+    deleteSelectedRows,
+    restoreLastDeletedRows,
+    reorderRowsByIndices,
+    onRowDragHandleMouseDown,
+  };
+}

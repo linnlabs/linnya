@@ -45,6 +45,8 @@ const PREWARM_WINDOWS_SHELL = Object.freeze({
 });
 
 const PREWARM_OUTPUT_BYTES = new Uint8Array([0x20]);
+const PREWARM_SPACE_SHA256 = '36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068';
+const PREWARM_EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 
 function createPrewarmStartRequestSample(platform: NodeJS.Platform) {
   const isWindows = platform === 'win32';
@@ -75,6 +77,11 @@ function createPrewarmStartRequestSample(platform: NodeJS.Platform) {
       lifecycle_policy: 'terminate_with_run' as const,
       hard_timeout_ms: 1_000,
     },
+    direct_raw_output: {
+      mode: 'pipe' as const,
+      stdout_path: isWindows ? 'C:\\prewarm\\stdout.bin' : '/prewarm/stdout.bin',
+      stderr_path: isWindows ? 'C:\\prewarm\\stderr.bin' : '/prewarm/stderr.bin',
+    },
   };
 }
 
@@ -92,6 +99,14 @@ const PREWARM_OUTPUT_EVENT_SAMPLE = Object.freeze({
   channel: 'stdout' as const,
   sequence: 0,
   bytes: PREWARM_OUTPUT_BYTES,
+});
+
+const PREWARM_RAW_PROGRESS_EVENT_SAMPLE = Object.freeze({
+  protocol_version: 1 as const,
+  kind: 'command_runner_raw_progress' as const,
+  identity: PREWARM_IDENTITY,
+  channel: 'stdout' as const,
+  persisted_bytes: 1,
 });
 
 const PREWARM_TERMINAL_EVENT_SAMPLE = Object.freeze({
@@ -119,11 +134,23 @@ const PREWARM_TERMINAL_EVENT_SAMPLE = Object.freeze({
       source_completion: 'complete' as const,
       next_sequence: 1,
       observed_bytes: 1,
+      direct_raw_write: Object.freeze({
+        status: 'persisted' as const,
+        inline_delivered_bytes: 1,
+        persisted_bytes: 1,
+        sha256: PREWARM_SPACE_SHA256,
+      }),
     }),
     stderr: Object.freeze({
       source_completion: 'complete' as const,
       next_sequence: 0,
       observed_bytes: 0,
+      direct_raw_write: Object.freeze({
+        status: 'persisted' as const,
+        inline_delivered_bytes: 0,
+        persisted_bytes: 0,
+        sha256: PREWARM_EMPTY_SHA256,
+      }),
     }),
   }),
 });
@@ -139,5 +166,6 @@ export function prewarmCommandRunnerSchemas(
   parseCommandRunnerRequest(createPrewarmStartRequestSample(platform));
   parseCommandRunnerEvent(PREWARM_STARTED_EVENT_SAMPLE);
   parseCommandRunnerEvent(PREWARM_OUTPUT_EVENT_SAMPLE);
+  parseCommandRunnerEvent(PREWARM_RAW_PROGRESS_EVENT_SAMPLE);
   parseCommandRunnerEvent(PREWARM_TERMINAL_EVENT_SAMPLE);
 }

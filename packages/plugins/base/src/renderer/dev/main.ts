@@ -1,15 +1,29 @@
 import type { JsonValue } from '@app/schemas';
+import type { BaseFilter, BaseSort, BaseView, BaseViewOrder } from '@plugin/base/shared';
+import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import { createApp, defineComponent, h, shallowRef } from 'vue';
 import '@linnya/renderer-ui/tokens.css';
+import '@linnya/renderer-ui/styles.css';
 import {
   BASE_GRID_DEFAULT_COLUMN_WIDTH,
   BaseGrid,
+  BaseGridViewToolbar,
   type BaseGridColumn,
   type BaseGridRowHeight,
   type BaseGridScrollMetrics,
+  type BaseGridTableSource,
   type BaseGridVisibleRowRange,
+  type GridActiveColumnDialog,
+  type GridClipboardPayload,
+  type GridColumnPendingUndo,
+  type GridCopyState,
+  type GridDropPlacement,
   type GridEditSession,
+  type GridFindToolbarState,
+  type GridGroupSection,
   type GridNormalizedBounds,
+  type GridPasteAndFillState,
+  type GridPendingRowRestore,
   type GridSelectionState,
   type HorizontalScrollMetrics,
   type RowKeyboardStepAction,
@@ -17,7 +31,8 @@ import {
 } from '../features/grid';
 import '../features/grid/styles/baseGrid.css';
 import { baseText } from '../features/localization/messages';
-import { createMemoryRowWindowSource } from './memoryRowWindowSource';
+import { createAllTypesDevPreset } from './devAllTypesPreset';
+import { applyDevVisibleColumns, createDevGridFixture } from './devGridAdapter';
 
 interface BaseGridDevHandle {
   getVisibleRowRange(): BaseGridVisibleRowRange;
@@ -25,10 +40,57 @@ interface BaseGridDevHandle {
   getScrollMetrics(): BaseGridScrollMetrics;
   getHorizontalMetrics(): HorizontalScrollMetrics;
   getMountedColumnCount(): number;
+  getColumns(): readonly BaseGridColumn[];
+  getHiddenColumnIds(): readonly string[];
   getActiveRowIndex(): number;
   getSelectionState(): GridSelectionState;
   getSelectionBounds(): GridNormalizedBounds | null;
   getEditSession(): GridEditSession | null;
+  resolveConflictUseMine(): Promise<boolean>;
+  resolveConflictUseLatest(): boolean;
+  getCopyState(): GridCopyState;
+  getLastCopiedPayload(): GridClipboardPayload | null;
+  copySelection(): Promise<GridClipboardPayload | null>;
+  cancelCopy(): void;
+  getPasteState(): GridPasteAndFillState;
+  pasteClipboardData(input: { readonly html?: string; readonly text?: string }): Promise<boolean>;
+  clearSelection(): Promise<boolean>;
+  cutSelection(): Promise<boolean>;
+  fillToCell(targetRowIndex: number, targetColumnIndex: number): Promise<boolean>;
+  clearPasteIssues(): void;
+  getStructureNotice(): string | null;
+  clearStructureNotice(): void;
+  resizeColumn(columnId: string, width: number): Promise<boolean>;
+  autoFitColumnWidth(columnId: string): Promise<boolean>;
+  reorderColumns(
+    draggedColumnId: string,
+    targetColumnId: string,
+    placement: GridDropPlacement
+  ): Promise<boolean>;
+  hideColumn(columnId: string): Promise<boolean>;
+  restoreHiddenColumn(columnId: string): Promise<boolean>;
+  openColumnMenu(columnId: string, anchorEl: HTMLElement): boolean;
+  openHiddenColumnsMenu(anchorEl: HTMLElement): boolean;
+  openRenameDialog(column: BaseGridColumn): void;
+  openOptionsDialog(column: BaseGridColumn): void;
+  openChangeTypeDialog(column: BaseGridColumn): void;
+  openRemoveDialog(column: BaseGridColumn): void;
+  undoLastColumnChange(): Promise<boolean>;
+  getColumnDialog(): GridActiveColumnDialog | null;
+  getPendingColumnUndo(): GridColumnPendingUndo | null;
+  insertRowBelowActive(): Promise<string | null>;
+  deleteSelectedRows(): Promise<number>;
+  getPendingRowRestore(): GridPendingRowRestore | null;
+  restoreLastDeletedRows(): Promise<number>;
+  reorderRowsByIndices(
+    draggedRowIndex: number,
+    targetRowIndex: number,
+    placement: GridDropPlacement
+  ): Promise<boolean>;
+  setQuery(next: {
+    readonly filter?: BaseView['filter'];
+    readonly sorts?: readonly BaseSort[];
+  }): void;
   getRequestCount(): number;
   getCacheStats(): RowWindowCacheStats;
   scrollToFraction(fraction: number): void;
@@ -36,11 +98,20 @@ interface BaseGridDevHandle {
   scrollToHorizontalFraction(fraction: number): void;
   stepRow(action: RowKeyboardStepAction): number;
   writeCellValue(rowIndex: number, columnId: string, value: JsonValue): Promise<boolean>;
+  getExpandedRowDetailIds(): readonly string[];
+  getFindState(): GridFindToolbarState;
+  openFind(): void;
+  setFindQuery(text: string): void;
+  nextFindMatch(): void;
+  prevFindMatch(): void;
+  closeFind(): void;
+  toggleGroupCollapsed(keyId: string): void;
+  getGroups(): readonly GridGroupSection[];
 }
 
 declare global {
   interface Window {
-    baseFixture: ReturnType<typeof createMemoryRowWindowSource>;
+    baseFixture: ReturnType<typeof createDevGridFixture>;
     baseGridDev?: BaseGridDevHandle;
   }
 }
@@ -59,20 +130,126 @@ function parseTheme(raw: string | null): 'light' | 'dark' | 'moon-blue' {
 const params = new URLSearchParams(location.search);
 document.documentElement.dataset.linnyaUiTheme = parseTheme(params.get('theme'));
 
-const fixture = createMemoryRowWindowSource({
+const rowHeight = parseRowHeight(params.get('rowHeight'));
+const prefetchEnabled = params.get('prefetch') !== '0';
+const readonlyColumnId = params.get('readonlyCol');
+const stalePreviewOnce = params.get('stalePreviewOnce') === '1';
+const showToolbar = params.get('toolbar') === '1';
+const initialGroupColumnId = params.get('groupBy') || undefined;
+const withInvalidRefs = params.get('invalidRefs') === '1';
+const withStatusColumn = params.get('statusCol') === '1';
+const isAllTypesPreset = params.get('preset') === 'allTypes';
+
+const allColumnsRef = shallowRef<readonly BaseGridColumn[]>([]);
+const columnsRef = shallowRef<readonly BaseGridColumn[]>([]);
+const hiddenColumnsRef = shallowRef<readonly BaseGridColumn[]>([]);
+let previousColumnSnapshot: {
+  readonly all: readonly BaseGridColumn[];
+  readonly visible: readonly BaseGridColumn[];
+  readonly hidden: readonly BaseGridColumn[];
+} | null = null;
+
+function rememberColumnSnapshot(): void {
+  previousColumnSnapshot = {
+    all: allColumnsRef.value,
+    visible: columnsRef.value,
+    hidden: hiddenColumnsRef.value,
+  };
+}
+
+const fixture = createDevGridFixture({
   rows: Number(params.get('rows') ?? 100000),
   columns: Number(params.get('columns') ?? 12),
   delayMs: Number(params.get('delayMs') ?? 0),
+  stalePreviewOnce,
+  onSaveViewColumns: visibleColumns => {
+    const next = applyDevVisibleColumns(allColumnsRef.value, visibleColumns);
+    columnsRef.value = next.visible;
+    hiddenColumnsRef.value = next.hidden;
+  },
+  onColumnChange: change => {
+    if (change.kind === 'undo') {
+      if (previousColumnSnapshot) {
+        allColumnsRef.value = previousColumnSnapshot.all;
+        columnsRef.value = previousColumnSnapshot.visible;
+        hiddenColumnsRef.value = previousColumnSnapshot.hidden;
+        previousColumnSnapshot = null;
+      }
+      return;
+    }
+    rememberColumnSnapshot();
+    if (change.kind === 'rename') {
+      const applyRename = (list: readonly BaseGridColumn[]) =>
+        list.map(col => (col.id === change.columnId ? { ...col, label: change.name } : col));
+      allColumnsRef.value = applyRename(allColumnsRef.value);
+      columnsRef.value = applyRename(columnsRef.value);
+      hiddenColumnsRef.value = applyRename(hiddenColumnsRef.value);
+    } else if (change.kind === 'remove') {
+      allColumnsRef.value = allColumnsRef.value.filter(col => col.id !== change.columnId);
+      columnsRef.value = columnsRef.value.filter(col => col.id !== change.columnId);
+      hiddenColumnsRef.value = hiddenColumnsRef.value.filter(col => col.id !== change.columnId);
+    } else if (change.kind === 'options') {
+      const applyOpts = (list: readonly BaseGridColumn[]) =>
+        list.map(col => (col.id === change.columnId ? { ...col, options: change.options } : col));
+      allColumnsRef.value = applyOpts(allColumnsRef.value);
+      columnsRef.value = applyOpts(columnsRef.value);
+      hiddenColumnsRef.value = applyOpts(hiddenColumnsRef.value);
+    } else if (change.kind === 'changeType') {
+      const applyType = (list: readonly BaseGridColumn[]) =>
+        list.map(col => (col.id === change.columnId ? { ...col, type: change.type } : col));
+      allColumnsRef.value = applyType(allColumnsRef.value);
+      columnsRef.value = applyType(columnsRef.value);
+      hiddenColumnsRef.value = applyType(hiddenColumnsRef.value);
+    }
+  },
 });
-const rowHeight = parseRowHeight(params.get('rowHeight'));
-const prefetchEnabled = params.get('prefetch') !== '0';
 
-const columns: readonly BaseGridColumn[] = fixture.columnIds.map((id, index) => ({
-  id,
-  label: index === 0 ? '标题' : index % 2 === 1 ? `数值 ${index}` : `文本 ${index}`,
-  type: index > 0 && index % 2 === 1 ? 'number' : 'text',
-  width: index === 0 ? 180 : BASE_GRID_DEFAULT_COLUMN_WIDTH,
-}));
+const allTypesPreset = isAllTypesPreset
+  ? createAllTypesDevPreset({
+      rows: Number(params.get('rows') ?? 200),
+      delayMs: Number(params.get('delayMs') ?? 0),
+    })
+  : null;
+
+const initialColumns: BaseGridColumn[] = allTypesPreset
+  ? allTypesPreset.columns.map(col => ({
+      ...col,
+      readonly: readonlyColumnId === col.id ? true : col.readonly,
+    }))
+  : fixture.columnIds.map((id, index) => {
+      if (withStatusColumn && index === 2) {
+        return {
+          id,
+          label: '状态',
+          type: 'status',
+          width: BASE_GRID_DEFAULT_COLUMN_WIDTH,
+          tagId: 'tag_dev',
+          options: [
+            { id: 'opt_todo', name: '待办', category: 'todo', color: 'gray' },
+            { id: 'opt_doing', name: '进行中', category: 'doing', color: 'blue' },
+            { id: 'opt_done', name: '已完成', category: 'done', color: 'green' },
+          ],
+        };
+      }
+      return {
+        id,
+        label: index === 0 ? '标题' : index % 2 === 1 ? `数值 ${index}` : `文本 ${index}`,
+        type: index > 0 && index % 2 === 1 ? 'number' : 'text',
+        width: index === 0 ? 180 : BASE_GRID_DEFAULT_COLUMN_WIDTH,
+        multiline: index > 0 && index % 2 === 0,
+        readonly: readonlyColumnId === id,
+        tagId: 'tag_dev',
+      };
+    });
+allColumnsRef.value = initialColumns;
+columnsRef.value = initialColumns;
+
+const initialInvalidReferences: BaseView['invalidReferences'] = withInvalidRefs
+  ? [
+      { columnId: 'deleted_filter', label: '优先级', usage: 'filter' },
+      { columnId: 'deleted_sort', label: '截止日期', usage: 'sort' },
+    ]
+  : undefined;
 
 // 探针和根组件共享同一个实例，写入、通知和再次读取都观察同一份数据。
 window.baseFixture = fixture;
@@ -81,6 +258,48 @@ const DevGridApp = defineComponent({
   name: 'BaseGridDevApp',
   setup() {
     const gridRef = shallowRef<BaseGridDevHandle | null>(null);
+    const tableRef = shallowRef<BaseGridTableSource>(
+      allTypesPreset
+        ? { ...allTypesPreset.table, groupColumnId: initialGroupColumnId }
+        : {
+            source: fixture.source,
+            containerId: fixture.containerId,
+            columnIds: fixture.columnIds,
+            sorts: [],
+            groupColumnId: initialGroupColumnId,
+          }
+    );
+    const groupRef = shallowRef<BaseView['group']>(
+      initialGroupColumnId ? { columnId: initialGroupColumnId } : null
+    );
+    let lastCopiedPayload: GridClipboardPayload | null = null;
+    const expandedRowDetailIds: string[] = [];
+
+    async function devClipboardWriter(payload: GridClipboardPayload): Promise<void> {
+      lastCopiedPayload = payload;
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        try {
+          if (
+            typeof ClipboardItem !== 'undefined' &&
+            typeof navigator.clipboard.write === 'function'
+          ) {
+            await navigator.clipboard.write([
+              new ClipboardItem({
+                'text/plain': new Blob([payload.text], { type: 'text/plain' }),
+                'text/html': new Blob([payload.html], { type: 'text/html' }),
+              }),
+            ]);
+            return;
+          }
+          if (typeof navigator.clipboard.writeText === 'function') {
+            await navigator.clipboard.writeText(payload.text);
+          }
+        } catch {
+          // 后台无焦点窗口里剪贴板 API 可能被浏览器拒写，仍保留 lastCopiedPayload 供探针核对。
+        }
+      }
+    }
+
     window.baseGridDev = {
       getVisibleRowRange: () => gridRef.value?.getVisibleRowRange() ?? { first: 0, last: -1 },
       isVisibleRangeLoaded: () => gridRef.value?.isVisibleRangeLoaded() ?? false,
@@ -105,11 +324,78 @@ const DevGridApp = defineComponent({
           hasRightClip: false,
         },
       getMountedColumnCount: () => gridRef.value?.getMountedColumnCount() ?? 0,
+      getColumns: () => columnsRef.value,
+      getHiddenColumnIds: () => hiddenColumnsRef.value.map(col => col.id),
       getActiveRowIndex: () => gridRef.value?.getActiveRowIndex() ?? 0,
       getSelectionState: () =>
         gridRef.value?.getSelectionState() ?? { active: null, anchor: null, focus: null },
       getSelectionBounds: () => gridRef.value?.getSelectionBounds() ?? null,
       getEditSession: () => gridRef.value?.getEditSession() ?? null,
+      resolveConflictUseMine: () =>
+        gridRef.value?.resolveConflictUseMine() ?? Promise.resolve(false),
+      resolveConflictUseLatest: () => gridRef.value?.resolveConflictUseLatest() ?? false,
+      getCopyState: () =>
+        gridRef.value?.getCopyState() ?? {
+          active: false,
+          loadedRows: 0,
+          totalRows: 0,
+          errorMessage: null,
+        },
+      getLastCopiedPayload: () => lastCopiedPayload,
+      copySelection: () => gridRef.value?.copySelection() ?? Promise.resolve(null),
+      cancelCopy: () => gridRef.value?.cancelCopy(),
+      getPasteState: () =>
+        gridRef.value?.getPasteState() ?? {
+          busy: false,
+          summaryMessage: null,
+          issues: [],
+        },
+      pasteClipboardData: input =>
+        gridRef.value?.pasteClipboardData(input) ?? Promise.resolve(false),
+      clearSelection: () => gridRef.value?.clearSelection() ?? Promise.resolve(false),
+      cutSelection: () => gridRef.value?.cutSelection() ?? Promise.resolve(false),
+      fillToCell: (targetRowIndex, targetColumnIndex) =>
+        gridRef.value?.fillToCell(targetRowIndex, targetColumnIndex) ?? Promise.resolve(false),
+      clearPasteIssues: () => gridRef.value?.clearPasteIssues(),
+      getStructureNotice: () => gridRef.value?.getStructureNotice() ?? null,
+      clearStructureNotice: () => gridRef.value?.clearStructureNotice(),
+      resizeColumn: (columnId, width) =>
+        gridRef.value?.resizeColumn(columnId, width) ?? Promise.resolve(false),
+      autoFitColumnWidth: columnId =>
+        gridRef.value?.autoFitColumnWidth(columnId) ?? Promise.resolve(false),
+      reorderColumns: (draggedColumnId, targetColumnId, placement) =>
+        gridRef.value?.reorderColumns(draggedColumnId, targetColumnId, placement) ??
+        Promise.resolve(false),
+      hideColumn: columnId => gridRef.value?.hideColumn(columnId) ?? Promise.resolve(false),
+      restoreHiddenColumn: columnId =>
+        gridRef.value?.restoreHiddenColumn(columnId) ?? Promise.resolve(false),
+      openColumnMenu: (columnId, anchorEl) =>
+        gridRef.value?.openColumnMenu(columnId, anchorEl) ?? false,
+      openHiddenColumnsMenu: anchorEl => gridRef.value?.openHiddenColumnsMenu(anchorEl) ?? false,
+      openRenameDialog: column => gridRef.value?.openRenameDialog(column),
+      openOptionsDialog: column => gridRef.value?.openOptionsDialog(column),
+      openChangeTypeDialog: column => gridRef.value?.openChangeTypeDialog(column),
+      openRemoveDialog: column => gridRef.value?.openRemoveDialog(column),
+      undoLastColumnChange: () =>
+        gridRef.value?.undoLastColumnChange() ?? Promise.resolve(false),
+      getColumnDialog: () => gridRef.value?.getColumnDialog() ?? null,
+      getPendingColumnUndo: () => gridRef.value?.getPendingColumnUndo() ?? null,
+      insertRowBelowActive: () => gridRef.value?.insertRowBelowActive() ?? Promise.resolve(null),
+      deleteSelectedRows: () => gridRef.value?.deleteSelectedRows() ?? Promise.resolve(0),
+      getPendingRowRestore: () => gridRef.value?.getPendingRowRestore() ?? null,
+      restoreLastDeletedRows: () => gridRef.value?.restoreLastDeletedRows() ?? Promise.resolve(0),
+      reorderRowsByIndices: (draggedRowIndex, targetRowIndex, placement) =>
+        gridRef.value?.reorderRowsByIndices(draggedRowIndex, targetRowIndex, placement) ??
+        Promise.resolve(false),
+      setQuery: next => {
+        tableRef.value = {
+          source: fixture.source,
+          containerId: fixture.containerId,
+          columnIds: fixture.columnIds,
+          filter: next.filter,
+          sorts: next.sorts ?? [],
+        };
+      },
       getRequestCount: () => gridRef.value?.getRequestCount() ?? 0,
       getCacheStats: () =>
         gridRef.value?.getCacheStats() ?? {
@@ -128,17 +414,95 @@ const DevGridApp = defineComponent({
       stepRow: action => gridRef.value?.stepRow(action) ?? -1,
       writeCellValue: (rowIndex, columnId, value) =>
         gridRef.value?.writeCellValue(rowIndex, columnId, value) ?? Promise.resolve(false),
+      getExpandedRowDetailIds: () => [...expandedRowDetailIds],
+      getFindState: () =>
+        gridRef.value?.getFindState() ?? {
+          open: false,
+          query: '',
+          loading: false,
+          matchCount: 0,
+          hasMore: false,
+          activeIndex: -1,
+          activeFlatRowIndex: null,
+          unavailable: false,
+        },
+      openFind: () => gridRef.value?.openFind(),
+      setFindQuery: text => gridRef.value?.setFindQuery(text),
+      nextFindMatch: () => gridRef.value?.nextFindMatch(),
+      prevFindMatch: () => gridRef.value?.prevFindMatch(),
+      closeFind: () => gridRef.value?.closeFind(),
+      toggleGroupCollapsed: keyId => gridRef.value?.toggleGroupCollapsed(keyId),
+      getGroups: () => gridRef.value?.getGroups() ?? [],
     };
-    return () =>
+
+    const gridNode = () =>
       h(BaseGrid, {
         ref: gridRef,
-        table: fixture,
-        columns,
+        table: tableRef.value,
+        columns: columnsRef.value,
+        hiddenColumns: hiddenColumnsRef.value,
+        groupColumnId: groupRef.value?.columnId,
+        invalidReferences: initialInvalidReferences,
         rowHeight,
         prefetchEnabled,
+        clipboardWriter: devClipboardWriter,
         emptyText: baseText('base.document.empty').fallback,
+        onOpenRowDetail: (rowId: string) => {
+          expandedRowDetailIds.push(rowId);
+        },
       });
+
+    return () => {
+      if (!showToolbar) return gridNode();
+      return h(
+        'div',
+        {
+          style: {
+            display: 'flex',
+            flexDirection: 'column',
+            height: '100%',
+            width: '100%',
+            minHeight: '0',
+          },
+        },
+        [
+          h(BaseGridViewToolbar, {
+            columns: [...columnsRef.value, ...hiddenColumnsRef.value],
+            filter: tableRef.value.filter,
+            sorts: tableRef.value.sorts ?? [],
+            group: groupRef.value,
+            findState: gridRef.value?.getFindState(),
+            'onUpdate:filter': (nextFilter: BaseFilter) => {
+              tableRef.value = { ...tableRef.value, filter: nextFilter };
+            },
+            'onUpdate:order': (nextOrder: BaseViewOrder) => {
+              tableRef.value = { ...tableRef.value, sorts: nextOrder.sorts };
+            },
+            'onUpdate:group': (nextGroup: BaseView['group']) => {
+              groupRef.value = nextGroup;
+              tableRef.value = { ...tableRef.value, groupColumnId: nextGroup?.columnId };
+            },
+            'onFind:open': () => gridRef.value?.openFind(),
+            'onFind:close': () => gridRef.value?.closeFind(),
+            'onFind:query': (text: string) => gridRef.value?.setFindQuery(text),
+            'onFind:next': () => gridRef.value?.nextFindMatch(),
+            'onFind:prev': () => gridRef.value?.prevFindMatch(),
+          }),
+          h('div', { style: { flex: '1 1 0', minHeight: '0', display: 'flex' } }, [gridNode()]),
+        ]
+      );
+    };
   },
 });
 
-createApp(DevGridApp).mount('#app');
+const app = createApp(DevGridApp);
+app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+  message: (_key, fallback, params) => {
+    if (!params) return fallback;
+    return fallback.replace(/\{(\w+)\}/g, (match, name: string) => {
+      const value = params[name];
+      return value === undefined ? match : String(value);
+    });
+  },
+});
+app.mount('#app');

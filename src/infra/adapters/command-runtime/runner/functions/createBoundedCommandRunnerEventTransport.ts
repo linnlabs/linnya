@@ -1,4 +1,6 @@
 import {
+  COMMAND_RUNTIME_PROTOCOL_VERSION,
+  MAX_COMMAND_OUTPUT_EVENT_BYTES,
   parseCommandRunnerEvent,
   type CommandRunnerEventV1,
 } from '@app/schemas/commands';
@@ -21,6 +23,33 @@ function isCommandRunnerOutputEvent(
 ): event is CommandRunnerOutputEventV1 {
   return event.kind === 'command_runner_output'
     || event.kind === 'command_runner_pty_output';
+}
+
+function assertValidOutputEvent(event: CommandRunnerOutputEventV1): void {
+  if (
+    event.protocol_version !== COMMAND_RUNTIME_PROTOCOL_VERSION
+    || !isCommandRunnerOutputEvent(event)
+  ) {
+    throw new Error('command runner output transport only accepts output events');
+  }
+  const validChannel = event.kind === 'command_runner_output'
+    ? (event.channel === 'stdout' || event.channel === 'stderr')
+    : event.channel === 'terminal';
+  if (!validChannel) {
+    throw new Error('command runner output event channel does not match event kind');
+  }
+  if (!Number.isSafeInteger(event.sequence) || event.sequence < 0) {
+    throw new Error('command runner output event sequence must be a non-negative safe integer');
+  }
+  if (
+    !(event.bytes instanceof Uint8Array)
+    || event.bytes.byteLength === 0
+    || event.bytes.byteLength > MAX_COMMAND_OUTPUT_EVENT_BYTES
+  ) {
+    throw new Error(
+      `command output must be a non-empty Uint8Array no larger than ${MAX_COMMAND_OUTPUT_EVENT_BYTES} bytes`,
+    );
+  }
 }
 
 function validateLimits(
@@ -48,7 +77,8 @@ export function createBoundedCommandRunnerEventTransport(input: {
   const limits = validateLimits(
     input.limits ?? DEFAULT_COMMAND_RUNNER_OUTPUT_TRANSPORT_LIMITS,
   );
-  const queue: PendingOutputEvent[] = [];
+  const queue: Array<PendingOutputEvent | undefined> = [];
+  let queueHead = 0;
   let pendingEvents = 0;
   let pendingBytes = 0;
   let pumpPromise: Promise<void> | undefined;
@@ -60,17 +90,35 @@ export function createBoundedCommandRunnerEventTransport(input: {
       && byteLength <= limits.maxPendingBytes - pendingBytes;
   }
 
-  function stopAfterFailure(error: unknown): void {
-    firstFailure ??= error;
-    for (const pending of queue.splice(0)) {
-      pendingEvents -= 1;
-      pendingBytes -= pending.byteLength;
+  function compactQueueIfNeeded(): void {
+    if (queueHead === queue.length) {
+      queue.length = 0;
+      queueHead = 0;
+    } else if (queueHead >= 64 && queueHead * 2 >= queue.length) {
+      queue.copyWithin(0, queueHead);
+      queue.length -= queueHead;
+      queueHead = 0;
     }
   }
 
+  function stopAfterFailure(error: unknown): void {
+    firstFailure ??= error;
+    for (let index = queueHead; index < queue.length; index += 1) {
+      const pending = queue[index];
+      if (!pending) continue;
+      pendingEvents -= 1;
+      pendingBytes -= pending.byteLength;
+    }
+    queue.length = 0;
+    queueHead = 0;
+  }
+
   async function pump(): Promise<void> {
-    while (queue.length > 0 && firstFailure === undefined) {
-      const pending = queue.shift();
+    while (queueHead < queue.length && firstFailure === undefined) {
+      const pending = queue[queueHead];
+      queue[queueHead] = undefined;
+      queueHead += 1;
+      compactQueueIfNeeded();
       if (!pending) break;
       try {
         await input.send(pending.event);
@@ -84,12 +132,12 @@ export function createBoundedCommandRunnerEventTransport(input: {
   }
 
   function schedulePump(): void {
-    if (pumpPromise || firstFailure !== undefined || queue.length === 0) return;
+    if (pumpPromise || firstFailure !== undefined || queueHead >= queue.length) return;
     pumpPromise = Promise.resolve()
       .then(() => pump())
       .finally(() => {
         pumpPromise = undefined;
-        if (queue.length > 0 && firstFailure === undefined) schedulePump();
+        if (queueHead < queue.length && firstFailure === undefined) schedulePump();
       });
   }
 
@@ -100,22 +148,21 @@ export function createBoundedCommandRunnerEventTransport(input: {
   }
 
   return {
-    offerOutput(rawEvent) {
+    offerOutput(rawEvent, options) {
       if (firstFailure !== undefined) return { status: 'unavailable' };
-      const parsed = parseCommandRunnerEvent(rawEvent);
-      if (!isCommandRunnerOutputEvent(parsed)) {
-        throw new Error('command runner output transport only accepts output events');
-      }
-      if (!fits(parsed.bytes.byteLength)) return { status: 'overloaded' };
+      assertValidOutputEvent(rawEvent);
+      if (!fits(rawEvent.bytes.byteLength)) return { status: 'overloaded' };
 
       // advanced IPC 仍是异步发送；必须切断 Node Buffer 复用和大 backing buffer view。
-      const event = parseCommandRunnerEvent({
-        ...parsed,
-        bytes: Uint8Array.from(parsed.bytes),
-      });
-      if (!isCommandRunnerOutputEvent(event)) {
-        throw new Error('command runner output event changed kind during ownership transfer');
-      }
+      // 同一可信域内只做一次独占拷贝，不再对同一事件重复执行 Zod 解析。
+      const reuseOwnedBytes = options?.bytesOwned === true
+        && rawEvent.bytes.byteOffset === 0
+        && rawEvent.bytes.byteLength === rawEvent.bytes.buffer.byteLength;
+      const event: CommandRunnerOutputEventV1 = reuseOwnedBytes
+        ? rawEvent
+        : rawEvent.kind === 'command_runner_output'
+          ? { ...rawEvent, bytes: rawEvent.bytes.slice() }
+          : { ...rawEvent, bytes: rawEvent.bytes.slice() };
       queue.push({ event, byteLength: event.bytes.byteLength });
       pendingEvents += 1;
       pendingBytes += event.bytes.byteLength;

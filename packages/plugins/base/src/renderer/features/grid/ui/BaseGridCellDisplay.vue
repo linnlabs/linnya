@@ -1,0 +1,267 @@
+<script setup lang="ts">
+import type { JsonValue } from '@app/schemas';
+import { CustomCheckbox, TagChip } from '@linnya/renderer-ui';
+import {
+  ClockIcon,
+  DocumentPersonIcon,
+  ExternalLinkIcon,
+  ImageIcon,
+  LinkIcon,
+  ProgressCircleIcon,
+  SubtractCircleIcon,
+} from '@linnya/renderer-ui/icons';
+import { computed } from 'vue';
+import type { GridCellEditorRegistration } from '../definitions/cellEditorRegistry';
+import {
+  defaultGridMessageTranslate,
+  formatGridMessage,
+  type GridMessageKey,
+  type GridTranslateFn,
+} from '../definitions/gridMessages';
+import type { BaseGridColumn } from '../definitions/gridTypes';
+import {
+  isSafeClickableUrl,
+  parseAssetsValue,
+  parseRelationValue,
+  resolveOptionColorTokens,
+  splitRelationPresentationItems,
+} from '../functions/cellValueParsing';
+
+const props = withDefaults(
+  defineProps<{
+    column: BaseGridColumn;
+    registration: GridCellEditorRegistration;
+    value: JsonValue | undefined;
+    presentationText?: string;
+    readonly?: boolean;
+    resolveAssetUrl?: (assetId: string) => string | null;
+    openExternalUrl?: (url: string) => void;
+    translate?: GridTranslateFn;
+  }>(),
+  {
+    presentationText: undefined,
+    readonly: false,
+    resolveAssetUrl: undefined,
+    openExternalUrl: undefined,
+    translate: defaultGridMessageTranslate,
+  }
+);
+
+function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
+  return formatGridMessage(props.translate, key, params);
+}
+
+const displayKind = computed(() => props.registration.displayKind ?? props.column.type);
+
+const formattedText = computed(() =>
+  props.registration.formatDisplay(props.value, {
+    column: props.column,
+    presentationText: props.presentationText,
+    translate: props.translate,
+  })
+);
+
+const singleOption = computed(() => {
+  if (typeof props.value !== 'string' || props.value.length === 0) return null;
+  const matched = props.column.options?.find(opt => opt.id === props.value);
+  return {
+    name: matched?.name ?? (formattedText.value || props.value),
+    category: matched?.category ?? 'todo',
+    tokens: resolveOptionColorTokens(matched?.color),
+  };
+});
+
+const multiOptions = computed(() => {
+  if (!Array.isArray(props.value) || props.value.length === 0) return [];
+  const options = props.column.options ?? [];
+  return props.value
+    .filter((id): id is string => typeof id === 'string' && id.length > 0)
+    .map(id => {
+      const matched = options.find(opt => opt.id === id);
+      return {
+        id,
+        name: matched?.name ?? id,
+        tokens: resolveOptionColorTokens(matched?.color),
+      };
+    });
+});
+
+const relationChips = computed(() => {
+  const parsed = parseRelationValue(props.value);
+  const text = formattedText.value;
+  if (!parsed && !text) return [];
+  return splitRelationPresentationItems(text, parsed?.targets ?? []);
+});
+
+const assetsModel = computed(() => {
+  const parsed = parseAssetsValue(props.value);
+  if (!parsed || parsed.assetIds.length === 0) return null;
+  const ordered = parsed.selectedAssetId
+    ? [parsed.selectedAssetId, ...parsed.assetIds.filter(id => id !== parsed.selectedAssetId)]
+    : [...parsed.assetIds];
+  return {
+    total: ordered.length,
+    visible: ordered.slice(0, 2).map(id => ({
+      id,
+      url: props.resolveAssetUrl?.(id) ?? null,
+      selected: id === parsed.selectedAssetId,
+    })),
+  };
+});
+
+const safeUrl = computed(() => (isSafeClickableUrl(props.value) ? props.value : null));
+
+function onUrlClick(event: MouseEvent): void {
+  if (!safeUrl.value) return;
+  if (props.openExternalUrl) {
+    event.preventDefault();
+    props.openExternalUrl(safeUrl.value);
+  }
+}
+</script>
+
+<template>
+  <!-- 勾选列：直接渲染共享 CustomCheckbox，单击即时切换 -->
+  <span
+    v-if="displayKind === 'checkbox'"
+    class="base-grid__cell-checkbox"
+    data-checkbox-toggle="true"
+    :aria-label="tGrid('base.grid.checkbox.toggleAria', { column: column.label })"
+  >
+    <CustomCheckbox :model-value="value === true" :disabled="readonly" />
+  </span>
+
+  <!-- 网址列：合法协议渲染可点击链接，其余按纯文本展示 -->
+  <span v-else-if="displayKind === 'url'" class="base-grid__cell-url">
+    <a
+      v-if="safeUrl"
+      class="base-grid__cell-link"
+      data-cell-link="true"
+      :href="safeUrl"
+      target="_blank"
+      rel="noopener noreferrer"
+      :aria-label="tGrid('base.grid.url.openAria', { url: safeUrl })"
+      @click.stop="onUrlClick"
+    >
+      <span class="base-grid__cell-link-text">{{ safeUrl }}</span>
+      <ExternalLinkIcon class="base-grid__cell-link-icon" />
+    </a>
+    <span v-else class="base-grid__cell-plain">{{ formattedText }}</span>
+  </span>
+
+  <!-- 日期与日期时间：左对齐等宽数字 -->
+  <span v-else-if="displayKind === 'date' || displayKind === 'datetime'" class="base-grid__cell-date">
+    {{ formattedText }}
+  </span>
+
+  <!-- 状态列：默认画法“图形加文字”，类别图标取选项颜色令牌、文字用中性主色 -->
+  <span v-else-if="displayKind === 'status'" class="base-grid__cell-status" data-cell-kind="status">
+    <template v-if="singleOption">
+      <span
+        class="base-grid__status-graphic"
+        :style="{ color: singleOption.tokens.dot }"
+        :data-status-category="singleOption.category"
+        aria-hidden="true"
+      >
+        <ProgressCircleIcon v-if="singleOption.category === 'todo'" progress="empty" />
+        <ProgressCircleIcon v-else-if="singleOption.category === 'doing'" progress="half" />
+        <ClockIcon v-else-if="singleOption.category === 'review'" />
+        <ProgressCircleIcon v-else-if="singleOption.category === 'done'" progress="complete" />
+        <SubtractCircleIcon v-else />
+      </span>
+      <span class="base-grid__status-label">{{ singleOption.name }}</span>
+    </template>
+  </span>
+
+  <!-- 单选列：使用共享 TagChip 与选项色令牌 -->
+  <span v-else-if="displayKind === 'select'" class="base-grid__cell-chips" data-cell-kind="select">
+    <TagChip
+      v-if="singleOption"
+      :label="singleOption.name"
+      :background-color="singleOption.tokens.bg"
+      text-color="var(--color-text-primary)"
+    />
+  </span>
+
+  <!-- 多选列：使用共享 TagChip，超出两枚收成 +N -->
+  <span
+    v-else-if="displayKind === 'multi_select'"
+    class="base-grid__cell-chips"
+    data-cell-kind="multi_select"
+  >
+    <TagChip
+      v-for="item in multiOptions.slice(0, 2)"
+      :key="item.id"
+      :label="item.name"
+      :background-color="item.tokens.bg"
+      text-color="var(--color-text-primary)"
+    />
+    <span v-if="multiOptions.length > 2" class="base-grid__cell-overflow">
+      +{{ multiOptions.length - 2 }}
+    </span>
+  </span>
+
+  <!-- 关系列：中性芯片展示目标标题，回收站目标明确标示 -->
+  <span v-else-if="displayKind === 'relation'" class="base-grid__cell-chips" data-cell-kind="relation">
+    <span
+      v-for="(chip, idx) in relationChips.slice(0, 2)"
+      :key="`${idx}:${chip.label}`"
+      class="base-grid__relation-chip"
+      :class="{ 'base-grid__relation-chip--trashed': chip.inTrash }"
+      :data-in-trash="chip.inTrash ? 'true' : undefined"
+    >
+      <LinkIcon class="base-grid__chip-icon" />
+      <span class="base-grid__relation-chip-text">{{ chip.label }}</span>
+    </span>
+    <span v-if="relationChips.length > 2" class="base-grid__cell-overflow">
+      +{{ relationChips.length - 2 }}
+    </span>
+  </span>
+
+  <!-- 交给谁：小图标加宿主显示文字 -->
+  <span v-else-if="displayKind === 'assignee'" class="base-grid__cell-meta" data-cell-kind="assignee">
+    <template v-if="formattedText">
+      <DocumentPersonIcon class="base-grid__meta-icon" />
+      <span class="base-grid__meta-text">{{ formattedText }}</span>
+    </template>
+  </span>
+
+  <!-- 周期：直接使用宿主 presentation 显示文字，不在网格里重算规则 -->
+  <span
+    v-else-if="displayKind === 'recurrence'"
+    class="base-grid__cell-meta"
+    data-cell-kind="recurrence"
+  >
+    <template v-if="formattedText">
+      <ClockIcon class="base-grid__meta-icon" />
+      <span class="base-grid__meta-text">{{ formattedText }}</span>
+    </template>
+  </span>
+
+  <!-- 图片列：显示缩略图与多图角标 -->
+  <span v-else-if="displayKind === 'image'" class="base-grid__cell-images" data-cell-kind="image">
+    <template v-if="assetsModel">
+      <span
+        v-for="asset in assetsModel.visible"
+        :key="asset.id"
+        class="base-grid__thumb"
+        :class="{ 'base-grid__thumb--selected': asset.selected }"
+        :data-asset-id="asset.id"
+      >
+        <img
+          v-if="asset.url"
+          class="base-grid__thumb-img"
+          :src="asset.url"
+          :alt="tGrid('base.grid.image.thumbnailAlt', { id: asset.id })"
+          loading="lazy"
+        />
+        <ImageIcon v-else class="base-grid__thumb-fallback" />
+      </span>
+      <span v-if="assetsModel.total > 2" class="base-grid__cell-overflow">
+        +{{ assetsModel.total - 2 }}
+      </span>
+    </template>
+  </span>
+
+  <span v-else class="base-grid__cell-plain">{{ formattedText }}</span>
+</template>

@@ -31,12 +31,13 @@ const props = defineProps<{
   conversion: CanvasConversionMenu;
 }>();
 const emit = defineEmits<{ select: [value: string] }>();
-// 右键点相对画布宿主；换成视口坐标交给移到 body 的菜单。读相机是为了平移缩放后跟着重算。
+// 右键点相对画布宿主；换成视口坐标交给移到 body 的菜单。菜单未打开时先短路，避免平移缩放每帧触发同步重排。
 const anchor = computed<CanvasMenuAnchor | null>(() => {
+  const point = props.surface.contextPoint.value;
+  if (!point) return null;
   void props.surface.camera.value;
-  const point = props.surface.contextPoint.value,
-    rect = props.stage?.getBoundingClientRect();
-  if (!point || !rect) return null;
+  const rect = props.stage?.getBoundingClientRect();
+  if (!rect) return null;
   const left = rect.left + point.x,
     top = rect.top + point.y;
   return { left, top, right: left, bottom: top, align: 'start' };

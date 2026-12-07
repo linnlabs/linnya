@@ -1,0 +1,154 @@
+import type {
+  BaseColumnMutation,
+  BaseColumnOperations,
+  BaseColumnOption,
+  BaseColumnPreview,
+  BaseColumnTypeId,
+} from '@plugin/base/shared';
+
+export type DevColumnChangeEvent =
+  | { readonly kind: 'rename'; readonly columnId: string; readonly name: string }
+  | { readonly kind: 'remove'; readonly columnId: string }
+  | {
+      readonly kind: 'options';
+      readonly columnId: string;
+      readonly options: readonly BaseColumnOption[];
+    }
+  | { readonly kind: 'changeType'; readonly columnId: string; readonly type: BaseColumnTypeId }
+  | { readonly kind: 'undo'; readonly changeId: string };
+
+export interface DevColumnOpsDeps {
+  readonly containerId: string;
+  readonly initialRows: number;
+  readonly columnIds: readonly string[];
+  readonly columnIndex: ReadonlyMap<string, number>;
+  readonly stalePreviewOnce?: boolean;
+  readonly getLayoutRevision: () => number;
+  readonly bumpLayoutRevision: () => number;
+  readonly sampleValueForColumn: (columnId: string) => string;
+  readonly onColumnChange?: (change: DevColumnChangeEvent) => void;
+}
+
+export function createDevColumnOperations(deps: DevColumnOpsDeps): BaseColumnOperations {
+  let columnDefRevision = 1;
+  let columnChangeSeq = 0;
+  let forceStaleOnce = Boolean(deps.stalePreviewOnce);
+  const roleBindings = new Map<string, string>();
+
+  return {
+    async readRoles(request) {
+      if (request.containerId !== deps.containerId) {
+        return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
+      }
+      return { ok: true, result: Object.fromEntries(roleBindings) };
+    },
+    async setRoles(request) {
+      if (request.containerId !== deps.containerId) {
+        return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
+      }
+      if (request.expectedLayoutRevision !== deps.getLayoutRevision()) {
+        return { ok: false, code: 'version_conflict', message: '视图布局已变更，请刷新后重试。' };
+      }
+      for (const [role, fieldId] of Object.entries(request.roles)) {
+        if (fieldId === null) roleBindings.delete(role);
+        else if (typeof fieldId === 'string') roleBindings.set(role, fieldId);
+      }
+      const revision = deps.bumpLayoutRevision();
+      return { ok: true, result: { revision, roles: Object.fromEntries(roleBindings) } };
+    },
+    async listTags(id) {
+      if (id !== deps.containerId) throw new RangeError('找不到合成数据容器。');
+      return [{ id: 'tag_dev', name: '开发标签' }];
+    },
+    async previewType(request) {
+      if (request.containerId !== deps.containerId || !deps.columnIndex.has(request.columnId)) {
+        return { ok: false, code: 'field_not_available', message: '找不到目标列。' };
+      }
+      const affected = Math.min(deps.initialRows, 12);
+      const cleared = request.type === 'number' ? Math.min(affected, 3) : 0;
+      const sample = deps.sampleValueForColumn(request.columnId);
+      const preview: BaseColumnPreview = {
+        expectedLayoutRevision: deps.getLayoutRevision(),
+        definitionRevision: columnDefRevision,
+        impactKey: `${request.columnId}:${request.type}:r${columnDefRevision}`,
+        type: request.type,
+        affected,
+        cleared,
+        samples:
+          affected > 0
+            ? [{ object: { kind: 'record', id: 'r0' }, from: sample, to: cleared > 0 ? null : sample }]
+            : [],
+      };
+      return { ok: true, result: preview };
+    },
+    async apply(request: BaseColumnMutation) {
+      if (request.containerId !== deps.containerId) {
+        return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
+      }
+      if (request.expectedLayoutRevision !== deps.getLayoutRevision()) {
+        return {
+          ok: false,
+          code: request.kind === 'confirm' ? 'preview_stale' : 'version_conflict',
+          message:
+            request.kind === 'confirm'
+              ? '表布局已变化，请重新预览。'
+              : '视图布局已变更，请刷新后重试。',
+        };
+      }
+      if (request.kind === 'confirm') {
+        if (forceStaleOnce) {
+          forceStaleOnce = false;
+          columnDefRevision += 1;
+          return { ok: false, code: 'preview_stale', message: '表布局已变化，请重新预览。' };
+        }
+        const expectedImpact = `${request.columnId}:${request.type}:r${columnDefRevision}`;
+        if (
+          request.confirmation.definitionRevision !== columnDefRevision ||
+          request.confirmation.impactKey !== expectedImpact ||
+          request.confirmation.type !== request.type
+        ) {
+          return { ok: false, code: 'preview_stale', message: '预览已过期，请重新预览。' };
+        }
+        columnDefRevision += 1;
+        const revision = deps.bumpLayoutRevision();
+        columnChangeSeq += 1;
+        const changeId = `dev_chg_${columnChangeSeq}`;
+        deps.onColumnChange?.({
+          kind: 'changeType',
+          columnId: request.columnId,
+          type: request.type,
+        });
+        return { ok: true, result: { columnId: request.columnId, revision, changeId } };
+      }
+      if (request.kind === 'undo') {
+        const revision = deps.bumpLayoutRevision();
+        deps.onColumnChange?.({ kind: 'undo', changeId: request.changeId });
+        return {
+          ok: true,
+          result: { columnId: deps.columnIds[0] ?? 'c0', revision, changeId: null },
+        };
+      }
+      if (request.kind === 'create') {
+        return { ok: false, code: 'unsupported', message: '开发页暂未启用新建列。' };
+      }
+      if (!deps.columnIndex.has(request.columnId)) {
+        return { ok: false, code: 'field_not_available', message: '找不到目标列。' };
+      }
+      const revision = deps.bumpLayoutRevision();
+      columnChangeSeq += 1;
+      const changeId = `dev_chg_${columnChangeSeq}`;
+      if (request.kind === 'rename') {
+        deps.onColumnChange?.({ kind: 'rename', columnId: request.columnId, name: request.name });
+      } else if (request.kind === 'remove') {
+        deps.onColumnChange?.({ kind: 'remove', columnId: request.columnId });
+      } else if (request.kind === 'options') {
+        deps.onColumnChange?.({
+          kind: 'options',
+          columnId: request.columnId,
+          options: request.options,
+        });
+      }
+      return { ok: true, result: { columnId: request.columnId, revision, changeId } };
+    },
+  };
+}

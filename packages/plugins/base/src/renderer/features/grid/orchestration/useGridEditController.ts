@@ -1,15 +1,34 @@
+import { createTimer } from '@linnya/renderer-ui';
 import type { JsonValue } from '@app/schemas';
 import type { BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
-import { shallowRef, type Ref } from 'vue';
+import { getCurrentScope, onScopeDispose, shallowRef, type Ref } from 'vue';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
+import {
+  defaultGridMessageTranslate,
+  formatGridMessage,
+  resolveGridText,
+  type GridTranslateFn,
+} from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import {
   applyEditWriteReceipt,
+  attachEditConflict,
   beginCellEdit,
+  extractConflictLatestSync,
+  prepareConflictUseMine,
+  prepareDirectValueCommit,
   prepareEditCommit,
+  resolveCellEditorRegistration,
   updateEditDraft,
+  updateEditDraftValue,
+  updateEditFilterQuery,
   type GridEditSession,
+  type PreparedEditCommit,
 } from '../functions/cellEditors';
+import { isStructuredColumnType } from '../functions/cellValueParsing';
+
+/** 单格写入默认超时：防止 IPC 异常断开后调用永不返回，导致编辑器长期锁死在提交中。 */
+export const DEFAULT_EDIT_COMMIT_TIMEOUT_MS = 15_000;
 
 export interface GridEditControllerOptions {
   readonly source: Ref<BaseRowWindowSource>;
@@ -22,15 +41,101 @@ export interface GridEditControllerOptions {
     value: JsonValue,
     version: number
   ) => void;
+  readonly refreshAfterMissingRow?: () => void;
+  readonly refreshAfterStructuredWrite?: () => void;
+  readonly commitTimeoutMs?: number;
+  readonly translate?: Ref<GridTranslateFn>;
 }
 
+type TimedResult<T> =
+  | { readonly kind: 'ok'; readonly value: T }
+  | { readonly kind: 'timeout' };
+
 /**
- * 编排单元格就地编辑的进入、草稿更新、提交写回与取消。
- * 编辑状态按稳定 rowId + columnId 持有在组件外层，行 DOM 因滚动被虚拟化回收时草稿不会丢失。
+ * 编排单元格就地编辑的进入、草稿/结构化值更新、提交写回、勾选即时切换、取消与版本冲突处理。
+ * 编辑状态按稳定 rowId + columnId 持有在组件外层，行 DOM 因滚动被虚拟化回收时草稿与浮层不会中断；
+ * 写入与冲突重读均带异常捕获与超时退出，避免 IPC 异常断开时编辑器停留在提交中。
  */
 export function useGridEditController(options: GridEditControllerOptions) {
   const session = shallowRef<GridEditSession | null>(null);
+  const transientError = shallowRef<string | null>(null);
+  const timeoutMs =
+    typeof options.commitTimeoutMs === 'number' && options.commitTimeoutMs > 0
+      ? options.commitTimeoutMs
+      : DEFAULT_EDIT_COMMIT_TIMEOUT_MS;
+  const getTranslate = (): GridTranslateFn =>
+    options.translate?.value ?? defaultGridMessageTranslate;
+
+  const commitTimer = createTimer();
   let sessionGeneration = 0;
+  let commitAttemptId = 0;
+
+  function invalidatePendingAttempts(): void {
+    commitAttemptId += 1;
+    commitTimer.cancel();
+  }
+
+  function clearTransientError(): void {
+    transientError.value = null;
+  }
+
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      sessionGeneration += 1;
+      invalidatePendingAttempts();
+    });
+  }
+
+  function runWithTimeout<T>(operation: () => Promise<T>): Promise<TimedResult<T>> {
+    return new Promise<TimedResult<T>>((resolve, reject) => {
+      let settled = false;
+      commitTimer.start(() => {
+        if (settled) return;
+        settled = true;
+        resolve({ kind: 'timeout' });
+      }, timeoutMs);
+
+      let promise: Promise<T>;
+      try {
+        promise = operation();
+      } catch (error) {
+        commitTimer.cancel();
+        if (!settled) {
+          settled = true;
+          reject(error);
+        }
+        return;
+      }
+
+      promise.then(
+        value => {
+          commitTimer.cancel();
+          if (settled) return;
+          settled = true;
+          resolve({ kind: 'ok', value });
+        },
+        (error: unknown) => {
+          commitTimer.cancel();
+          if (settled) return;
+          settled = true;
+          reject(error);
+        }
+      );
+    });
+  }
+
+  function formatTransportError(
+    error: unknown,
+    withReasonKey: 'base.grid.edit.submitFailed' | 'base.grid.edit.conflictReadFailed'
+  ): string {
+    const translate = getTranslate();
+    if (error instanceof Error && error.message.trim().length > 0) {
+      return formatGridMessage(translate, withReasonKey, {
+        reason: resolveGridText(translate, error.message.trim()),
+      });
+    }
+    return formatGridMessage(translate, 'base.grid.edit.submitUnknownError');
+  }
 
   function startEdit(params: {
     readonly rowIndex: number;
@@ -44,16 +149,21 @@ export function useGridEditController(options: GridEditControllerOptions) {
       rowId: row.rowId,
       columnId: params.column.id,
       columnType: params.column.type,
+      column: params.column,
       rowIndex: params.rowIndex,
       currentValue: row.cells[params.column.id],
+      presentationText: row.presentation?.[params.column.id]?.text,
       expectedVersion: row.version,
       readonly: params.column.readonly,
       initialText: params.initialText,
       registry: options.registry.value,
+      translate: getTranslate(),
     });
     if (!next) return false;
 
+    transientError.value = null;
     sessionGeneration += 1;
+    invalidatePendingAttempts();
     session.value = next;
     return true;
   }
@@ -64,43 +174,118 @@ export function useGridEditController(options: GridEditControllerOptions) {
     session.value = updateEditDraft(current, nextDraft);
   }
 
+  function setDraftValue(nextValue: JsonValue): void {
+    const current = session.value;
+    if (!current || current.submitting) return;
+    session.value = updateEditDraftValue(current, nextValue);
+  }
+
+  function setFilterQuery(nextQuery: string): void {
+    const current = session.value;
+    if (!current || current.submitting) return;
+    session.value = updateEditFilterQuery(current, nextQuery);
+  }
+
   function cancelEdit(): void {
     if (!session.value) return;
     sessionGeneration += 1;
+    invalidatePendingAttempts();
     session.value = null;
   }
 
-  async function commitEdit(): Promise<boolean> {
-    const current = session.value;
-    if (!current) return true;
-    if (current.submitting) return false;
+  async function readLatestCellState(
+    rowId: string,
+    columnId: string
+  ): Promise<{
+    readonly latestValue: JsonValue;
+    readonly latestVersion: number;
+    readonly presentationText?: string;
+    readonly rowMissing: boolean;
+  }> {
+    // 使用容器级无筛选查询重读，确保即使对方改动让该行离开当前筛选，仍能取回真实最新值与版本。
+    const baseQuery = { containerId: options.containerId.value, sorts: [] as const };
+    const located = await options.source.value.locate(baseQuery, rowId);
+    if (located === null) {
+      return { latestValue: null, latestVersion: 0, rowMissing: true };
+    }
+    const page = await options.source.value.readWindow({
+      ...baseQuery,
+      columnIds: [columnId],
+      window: { kind: 'range', start: located, limit: 1 },
+    });
+    const row = page.rows[0];
+    if (!row || row.rowId !== rowId) {
+      return { latestValue: null, latestVersion: 0, rowMissing: true };
+    }
+    return {
+      latestValue: row.cells[columnId] ?? null,
+      latestVersion: row.version,
+      presentationText: row.presentation?.[columnId]?.text,
+      rowMissing: false,
+    };
+  }
 
-    const prepared = prepareEditCommit(current, options.registry.value);
+  async function executePreparedCommit(
+    current: GridEditSession,
+    prepared: PreparedEditCommit
+  ): Promise<boolean> {
     if (prepared.kind === 'invalid') {
       session.value = prepared.session;
       return false;
     }
     if (prepared.kind === 'unchanged') {
+      // 若此前刚把基准版本推进到远端最新值且草稿与之相同，顺手同步缓存后结束编辑。
+      options.applyConfirmedWrite(
+        current.rowId,
+        current.columnId,
+        current.initialValue,
+        current.expectedVersion
+      );
       sessionGeneration += 1;
+      invalidatePendingAttempts();
       session.value = null;
       return true;
     }
 
     const myGeneration = sessionGeneration;
+    commitAttemptId += 1;
+    const myAttempt = commitAttemptId;
     session.value = prepared.session;
 
-    const receipt = await options.source.value.writeCell({
-      containerId: options.containerId.value,
-      rowId: current.rowId,
-      columnId: current.columnId,
-      expectedVersion: current.expectedVersion,
-      value: prepared.value,
-    });
-
-    if (myGeneration !== sessionGeneration) {
+    let writeResult: TimedResult<Awaited<ReturnType<BaseRowWindowSource['writeCell']>>>;
+    try {
+      writeResult = await runWithTimeout(() =>
+        options.source.value.writeCell({
+          containerId: options.containerId.value,
+          rowId: current.rowId,
+          columnId: current.columnId,
+          expectedVersion: current.expectedVersion,
+          value: prepared.value,
+        })
+      );
+    } catch (error) {
+      if (myGeneration !== sessionGeneration || myAttempt !== commitAttemptId) return false;
+      session.value = {
+        ...prepared.session,
+        submitting: false,
+        errorMessage: formatTransportError(error, 'base.grid.edit.submitFailed'),
+      };
       return false;
     }
 
+    if (myGeneration !== sessionGeneration || myAttempt !== commitAttemptId) return false;
+
+    if (writeResult.kind === 'timeout') {
+      commitAttemptId += 1;
+      session.value = {
+        ...prepared.session,
+        submitting: false,
+        errorMessage: formatGridMessage(getTranslate(), 'base.grid.edit.submitTimeout'),
+      };
+      return false;
+    }
+
+    const receipt = writeResult.value;
     const outcome = applyEditWriteReceipt(prepared.session, receipt);
     if (outcome.done) {
       options.applyConfirmedWrite(
@@ -109,13 +294,136 @@ export function useGridEditController(options: GridEditControllerOptions) {
         prepared.value,
         outcome.version
       );
+      if (isStructuredColumnType(current.columnType)) {
+        // 结构化列写回后刷新宿主 presentation（例如关系目标标题、周期下次时刻）。
+        options.refreshAfterStructuredWrite?.();
+      }
       sessionGeneration += 1;
+      invalidatePendingAttempts();
       session.value = null;
       return true;
     }
 
+    if (!receipt.ok && receipt.code === 'version_conflict') {
+      let latestResult: TimedResult<Awaited<ReturnType<typeof readLatestCellState>>>;
+      try {
+        latestResult = await runWithTimeout(() =>
+          readLatestCellState(current.rowId, current.columnId)
+        );
+      } catch (error) {
+        if (myGeneration !== sessionGeneration || myAttempt !== commitAttemptId) return false;
+        session.value = {
+          ...outcome.session,
+          submitting: false,
+          errorMessage: formatTransportError(error, 'base.grid.edit.conflictReadFailed'),
+        };
+        return false;
+      }
+
+      if (myGeneration !== sessionGeneration || myAttempt !== commitAttemptId) return false;
+
+      if (latestResult.kind === 'timeout') {
+        commitAttemptId += 1;
+        session.value = {
+          ...outcome.session,
+          submitting: false,
+          errorMessage: formatGridMessage(getTranslate(), 'base.grid.edit.conflictReadTimeout'),
+        };
+        return false;
+      }
+
+      session.value = attachEditConflict(
+        outcome.session,
+        latestResult.value,
+        options.registry.value,
+        getTranslate()
+      );
+      return false;
+    }
+
     session.value = outcome.session;
     return false;
+  }
+
+  async function commitEdit(): Promise<boolean> {
+    const current = session.value;
+    if (!current) return true;
+    if (current.submitting) return false;
+    const prepared = prepareEditCommit(current, options.registry.value, getTranslate());
+    return executePreparedCommit(current, prepared);
+  }
+
+  async function commitValue(nextValue: JsonValue): Promise<boolean> {
+    const current = session.value;
+    if (!current || current.submitting) return false;
+    const prepared = prepareDirectValueCommit(current, nextValue);
+    return executePreparedCommit(current, prepared);
+  }
+
+  /** 勾选列单击或空格/回车即时切换：直接走 writeCell，不弹出额外编辑框。 */
+  async function toggleCheckboxCell(params: {
+    readonly rowIndex: number;
+    readonly column: BaseGridColumn;
+  }): Promise<boolean> {
+    if (params.column.readonly) return false;
+    const reg = resolveCellEditorRegistration(options.registry.value, params.column.type);
+    if (!reg.editable || reg.interactionMode !== 'checkbox-toggle') return false;
+    const row = options.getRow(params.rowIndex);
+    if (!row) return false;
+    const nextValue = !Boolean(row.cells[params.column.id]);
+    transientError.value = null;
+
+    try {
+      const writeResult = await runWithTimeout(() =>
+        options.source.value.writeCell({
+          containerId: options.containerId.value,
+          rowId: row.rowId,
+          columnId: params.column.id,
+          expectedVersion: row.version,
+          value: nextValue,
+        })
+      );
+      if (writeResult.kind === 'timeout') {
+        transientError.value = formatGridMessage(getTranslate(), 'base.grid.edit.submitTimeout');
+        return false;
+      }
+      const receipt = writeResult.value;
+      if (!receipt.ok) {
+        transientError.value = resolveGridText(getTranslate(), receipt.message);
+        return false;
+      }
+      options.applyConfirmedWrite(row.rowId, params.column.id, nextValue, receipt.result.version);
+      return true;
+    } catch (error) {
+      transientError.value = formatTransportError(error, 'base.grid.edit.submitFailed');
+      return false;
+    }
+  }
+
+  async function resolveConflictUseMine(): Promise<boolean> {
+    const current = session.value;
+    if (!current || current.submitting) return false;
+    const promoted = prepareConflictUseMine(current);
+    if (!promoted) return false;
+    session.value = promoted;
+    return commitEdit();
+  }
+
+  function resolveConflictUseLatest(): boolean {
+    const current = session.value;
+    if (!current || current.submitting) return false;
+    const sync = extractConflictLatestSync(current);
+    if (!sync) return false;
+
+    sessionGeneration += 1;
+    invalidatePendingAttempts();
+    session.value = null;
+    if (sync.rowMissing) {
+      options.refreshAfterMissingRow?.();
+    } else {
+      options.applyConfirmedWrite(sync.rowId, sync.columnId, sync.value, sync.version);
+    }
+    return true;
   }
 
   function isEditingCell(rowId: string | null, columnId: string): boolean {
@@ -126,10 +434,18 @@ export function useGridEditController(options: GridEditControllerOptions) {
 
   return {
     session,
+    transientError,
+    clearTransientError,
     startEdit,
     setDraft,
+    setDraftValue,
+    setFilterQuery,
     cancelEdit,
     commitEdit,
+    commitValue,
+    toggleCheckboxCell,
+    resolveConflictUseMine,
+    resolveConflictUseLatest,
     isEditingCell,
   };
 }

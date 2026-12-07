@@ -3,6 +3,7 @@ import { z } from 'zod';
 const NonEmptyStringSchema = z.string().trim().min(1);
 
 export const PROVIDER_ACCOUNT_AUTHORIZATION_ERROR_CODES = [
+  'model_catalog.user_configuration_unavailable',
   'provider_account.authorization_in_progress',
   'provider_account.callback_unavailable',
   'provider_account.authorization_cancelled',

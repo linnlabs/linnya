@@ -327,4 +327,207 @@ describe('rowWindowCache', () => {
     expect(withoutPrefetch).toBeGreaterThan(10);
     expect(withPrefetch).toBeLessThan(withoutPrefetch / 2);
   });
+
+  it('forwards query.filter to readWindow and invalidates blocks on row change when filtered', async () => {
+    const controlled = createControlledSource(1000);
+    const cache = new RowWindowCache({ blockSize: 200, prefetchEnabled: false });
+    const filter = {
+      match: 'all' as const,
+      conditions: [{ field: 'c2', op: 'eq' as const, value: '分组 4' }],
+    };
+    cache.resetQuery(controlled.source, { containerId: 'sample', filter, sorts: [] });
+    cache.syncViewport({
+      totalRows: 100,
+      visibleFirst: 0,
+      visibleLast: 10,
+      renderFirst: 0,
+      renderLast: 15,
+      columnIds: ['c0', 'c2'],
+    });
+
+    expect(controlled.pending).toHaveLength(1);
+    expect(controlled.pending[0].request.filter).toEqual(filter);
+    controlled.pending[0].resolve();
+    await Promise.resolve();
+    expect(cache.getRow(0)?.rowId).toBe('r0');
+
+    // 筛选视图下任意行变更可能改变匹配集合，应触发全块失效并按同一筛选重取。
+    cache.handleRowChange({ containerId: 'sample', rowId: 'r999', version: 2 });
+    expect(cache.getRow(0)).toBeUndefined();
+    expect(controlled.pending).toHaveLength(2);
+    expect(controlled.pending[1].request.filter).toEqual(filter);
+  });
+
+  it('preserves and merges host presentation across column projection and confirmed cell writes', async () => {
+    const source: BaseRowWindowSource = {
+      async readWindow(req) {
+        const start = req.window.kind === 'range' ? req.window.start : 0;
+        const cells: Record<string, string> = {};
+        const presentation: Record<string, { readonly text: string; readonly sortKey: string | null }> = {};
+        for (const col of req.columnIds) {
+          cells[col] = `${col}:${start}`;
+          if (col === 'c9') {
+            presentation.c9 = { text: '人物 · 顾清川（已移入回收站）', sortKey: null };
+          }
+          if (col === 'c11') {
+            presentation.c11 = { text: '每天 09:00', sortKey: null };
+          }
+        }
+        return {
+          start,
+          rows: [{ rowId: 'r0', version: 1, cells, presentation }],
+          nextCursor: null,
+        };
+      },
+      async count() {
+        return 1;
+      },
+      async locate() {
+        return 0;
+      },
+      subscribe() {
+        return () => {};
+      },
+      async writeCell() {
+        return { ok: false, code: 'not_found', message: 'stub' };
+      },
+    };
+
+    const cache = new RowWindowCache({ blockSize: 50, prefetchEnabled: false });
+    cache.resetQuery(source, { containerId: 'sample', sorts: [] });
+    cache.syncViewport({
+      totalRows: 1,
+      visibleFirst: 0,
+      visibleLast: 0,
+      renderFirst: 0,
+      renderLast: 0,
+      columnIds: ['c0', 'c9'],
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(cache.getRow(0)?.presentation?.c9?.text).toBe('人物 · 顾清川（已移入回收站）');
+
+    // 横向增量补取 c11 时应保留 c9 并合入 c11 的 presentation。
+    cache.syncViewport({
+      totalRows: 1,
+      visibleFirst: 0,
+      visibleLast: 0,
+      renderFirst: 0,
+      renderLast: 0,
+      columnIds: ['c0', 'c9', 'c11'],
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(cache.getRow(0)?.presentation?.c9?.text).toBe('人物 · 顾清川（已移入回收站）');
+    expect(cache.getRow(0)?.presentation?.c11?.text).toBe('每天 09:00');
+
+    // 本地修改 c0 不得清掉其他列的 presentation，修改 c11 则清掉 c11 的旧展示缓存等待重取。
+    cache.applyConfirmedCellWrite('r0', 'c0', '新标题', 2);
+    expect(cache.getRow(0)?.presentation?.c9?.text).toBe('人物 · 顾清川（已移入回收站）');
+    expect(cache.getRow(0)?.presentation?.c11?.text).toBe('每天 09:00');
+
+    cache.applyConfirmedCellWrite('r0', 'c11', null, 3);
+    expect(cache.getRow(0)?.presentation?.c9?.text).toBe('人物 · 顾清川（已移入回收站）');
+    expect(cache.getRow(0)?.presentation?.c11).toBeUndefined();
+  });
+
+  it('invalidates cached blocks on row change for new BaseFilter tree and grouped queries', async () => {
+    const controlled = createControlledSource(100);
+    const cache = new RowWindowCache({ blockSize: 50, prefetchEnabled: false });
+    const filter = {
+      kind: 'all' as const,
+      terms: [{ kind: 'equals' as const, fieldId: 'c2', value: '分组 2' }],
+    };
+    cache.resetQuery(controlled.source, { containerId: 'sample', filter, sorts: [] });
+    cache.syncViewport({
+      totalRows: 20,
+      visibleFirst: 0,
+      visibleLast: 5,
+      renderFirst: 0,
+      renderLast: 10,
+      columnIds: ['c0', 'c2'],
+    });
+    controlled.pending[0].resolve();
+    await Promise.resolve();
+    expect(cache.getRow(0)?.rowId).toBe('r0');
+
+    cache.handleRowChange({ containerId: 'sample', rowId: 'r99', version: 2 });
+    expect(cache.getRow(0)).toBeUndefined();
+    expect(controlled.pending).toHaveLength(2);
+    expect(controlled.pending[1].request.filter).toEqual(filter);
+  });
+
+  it('merges per-cell sources across incremental column fetches and updates local writes to user', async () => {
+    const genSource = {
+      kind: 'generation' as const,
+      modelId: 'm1',
+      batchId: 'b1',
+      settingsRevision: 1,
+      inputRevision: 1,
+    };
+    const source: BaseRowWindowSource = {
+      async readWindow(req) {
+        const cols = new Set(req.columnIds);
+        const cells: Record<string, string | number> = {};
+        const sources: Record<string, { kind: 'run'; runId: string } | typeof genSource | null> =
+          {};
+        if (cols.has('c0')) {
+          cells.c0 = '标题';
+          sources.c0 = { kind: 'run', runId: 'run_1' };
+        }
+        if (cols.has('c1')) {
+          cells.c1 = 42;
+          sources.c1 = genSource;
+        }
+        return {
+          start: 0,
+          nextCursor: null,
+          rows: [{ rowId: 'r0', version: 1, cells, sources }],
+        };
+      },
+      async count() {
+        return 1;
+      },
+      async locate() {
+        return 0;
+      },
+      subscribe() {
+        return () => {};
+      },
+      async writeCell() {
+        return { ok: false, code: 'not_found', message: 'stub' };
+      },
+    };
+
+    const cache = new RowWindowCache({ blockSize: 50, prefetchEnabled: false });
+    cache.resetQuery(source, { containerId: 'sample', sorts: [] });
+    cache.syncViewport({
+      totalRows: 1,
+      visibleFirst: 0,
+      visibleLast: 0,
+      renderFirst: 0,
+      renderLast: 0,
+      columnIds: ['c0'],
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(cache.getRow(0)?.sources?.c0).toEqual({ kind: 'run', runId: 'run_1' });
+
+    cache.syncViewport({
+      totalRows: 1,
+      visibleFirst: 0,
+      visibleLast: 0,
+      renderFirst: 0,
+      renderLast: 0,
+      columnIds: ['c0', 'c1'],
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(cache.getRow(0)?.sources?.c0).toEqual({ kind: 'run', runId: 'run_1' });
+    expect(cache.getRow(0)?.sources?.c1).toEqual(genSource);
+
+    cache.applyConfirmedCellWrite('r0', 'c0', '人工改写', 2);
+    expect(cache.getRow(0)?.sources?.c0).toEqual({ kind: 'user' });
+    expect(cache.getRow(0)?.sources?.c1).toEqual(genSource);
+  });
 });

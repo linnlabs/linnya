@@ -1,329 +1,420 @@
 import type { JsonValue } from '@app/schemas';
-import { clamp } from '@linnya/foundation';
-import { useVirtualizer } from '@tanstack/vue-virtual';
-import {
-  computed,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  shallowRef,
-  watch,
-  type Ref,
-} from 'vue';
+import { computed, shallowRef, watch, type Ref } from 'vue';
+import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
+import type { GridTranslateFn } from '../definitions/gridMessages';
 import type {
-  GridCellEditorRegistration,
-  GridCellEditorRegistry,
-} from '../definitions/cellEditorRegistry';
-import {
-  BASE_GRID_DEFAULT_COLUMN_WIDTH,
-  BASE_GRID_HEADER_HEIGHT,
-  type BaseGridColumn,
-  type BaseGridRowHeight,
-  type BaseGridScrollMetrics,
-  type BaseGridTableSource,
-  type BaseGridVisibleRowRange,
+  BaseGridColumn,
+  BaseGridRowHeight,
+  BaseGridTableSource,
 } from '../definitions/gridTypes';
-import {
-  isDirectTypeStartKey,
-  isImeStartKey,
-  resolveCellEditorRegistration,
-  type GridEditCommitReason,
-} from '../functions/cellEditors';
-import {
-  BASE_GRID_ACTION_COLUMN_WIDTH,
-  DEFAULT_COLUMN_OVERSCAN,
-  collectProjectedColumnIds,
-  collectVisibleColumnIds,
-  computeHorizontalScrollMetrics,
-  computeScrollLeftToRevealColumn,
-  splitGridColumns,
-  type HorizontalScrollMetrics,
-} from '../functions/columnLayout';
-import {
-  createEmptySelectionState,
-  extendSelectionTo,
-  getSelectionBounds,
-  hydrateSelectionRowIds,
-  isCellActive,
-  isCellSelected,
-  moveSelectionByKeyboard,
-  reconcileSelectionAfterLocate,
-  selectSingleCell,
-  type GridCellAddress,
-  type GridSelectionState,
-} from '../functions/gridSelection';
-import {
-  DEFAULT_ROW_OVERSCAN,
-  applyWheelLogicalDelta,
-  computeArithmeticRowWindow,
-  computeRowScrollGeometry,
-  computeScrollTopToRevealRow,
-  logicalToPhysicalScrollTop,
-  normalizeWheelDeltaY,
-  reconcileNativeScrollTop,
-  stepRowIndexByKeyboard,
-  type RowKeyboardStepAction,
-} from '../functions/rowPositionMapping';
-import { measureRuntimeMaxPhysicalBodyHeight } from './measureRuntimeScrollCap';
+import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
+import type { GridPasteLimits } from '../functions/gridPasteAndFill';
+import type { BaseWindowRow } from '@plugin/base/shared';
+import type { GridGroupSection } from '../functions/gridGrouping';
+import type { computeArithmeticRowWindow } from '../functions/rowPositionMapping';
+import { useGridColumnLayout } from './useGridColumnLayout';
+import { useGridColumnMenu } from './useGridColumnMenu';
+import { useGridCopyController } from './useGridCopyController';
 import { useGridEditController } from './useGridEditController';
+import { useGridFind } from './useGridFind';
+import { useGridGrouping } from './useGridGrouping';
+import { useGridPasteAndFill } from './useGridPasteAndFill';
+import { useGridSelectionAndKeyboard } from './useGridSelectionAndKeyboard';
+import { useGridStructureOps, type ColumnWidthPreview } from './useGridStructureOps';
+import { useGridViewportScroll } from './useGridViewportScroll';
 import { useRowWindowController } from './useRowWindowController';
+
+type GridRowSlot = ReturnType<typeof computeArithmeticRowWindow>['items'][number];
+
+export type GridRenderedRowItem =
+  | {
+      readonly kind: 'group-header';
+      readonly slot: GridRowSlot;
+      readonly section: GridGroupSection;
+    }
+  | {
+      readonly kind: 'data';
+      readonly slot: GridRowSlot;
+      readonly record: BaseWindowRow | undefined;
+    };
 
 export interface GridRuntimeOptions {
   readonly table: Ref<BaseGridTableSource>;
   readonly columns: Ref<readonly BaseGridColumn[] | undefined>;
+  readonly hiddenColumns?: Ref<readonly BaseGridColumn[] | undefined>;
+  readonly groupColumnId?: Ref<string | undefined>;
   readonly editorRegistry: Ref<GridCellEditorRegistry>;
   readonly rowHeight: Ref<BaseGridRowHeight>;
   readonly prefetchEnabled: Ref<boolean>;
+  readonly clipboardWriter?: Ref<GridClipboardWriter | undefined>;
+  readonly copyLimits?: GridCopyLimits;
+  readonly pasteLimits?: GridPasteLimits;
+  readonly translate?: Ref<GridTranslateFn>;
 }
 
 /**
- * 网格运行时编排层：装配行算术窗口、分块缓存、列虚拟化、稳定选区与就地编辑，
- * 让 BaseGrid.vue 只保留极薄的模板投影和外部接口暴露。
+ * 网格运行时薄装配层：按职责组合列布局、窗口缓存、视口滚动、选区键盘与就地编辑。
  */
 export function useGridRuntime(options: GridRuntimeOptions) {
   const viewportRef = shallowRef<HTMLDivElement | null>(null);
-  const viewportHeight = shallowRef(0);
   const viewportWidth = shallowRef(0);
-  const maxPhysicalBodyHeight = shallowRef(15_000_000);
-  const logicalScrollTop = shallowRef(0);
-  const physicalScrollTop = shallowRef(0);
   const scrollLeft = shallowRef(0);
-  const selectionState = shallowRef<GridSelectionState>(createEmptySelectionState());
-
-  // 记下最近一次程序写回的物理 scrollTop，避免原生 scroll 回调按比例反算覆盖近处滚轮的精确行位置。
-  let lastSyncedPhysicalScrollTop = 0;
-  let locateGeneration = 0;
-  let hadGridFocus = false;
-  let resizeObserver: ResizeObserver | null = null;
-
-  const resolvedColumns = computed<readonly BaseGridColumn[]>(() => {
-    const provided = options.columns.value;
-    if (provided && provided.length > 0) return provided;
-    return options.table.value.columnIds.map((id, index) => ({
-      id,
-      label: id,
-      type: index > 0 && index % 2 === 1 ? 'number' : 'text',
-      width: BASE_GRID_DEFAULT_COLUMN_WIDTH,
-    }));
-  });
-
-  const columnRegistrations = computed<ReadonlyMap<string, GridCellEditorRegistration>>(() => {
-    const map = new Map<string, GridCellEditorRegistration>();
-    for (const column of resolvedColumns.value) {
-      map.set(column.id, resolveCellEditorRegistration(options.editorRegistry.value, column.type));
-    }
-    return map;
-  });
-
-  const columnIndexById = computed<ReadonlyMap<string, number>>(() => {
-    const map = new Map<string, number>();
-    resolvedColumns.value.forEach((column, index) => {
-      map.set(column.id, index);
-    });
-    return map;
-  });
-
-  const columnById = computed<ReadonlyMap<string, BaseGridColumn>>(() => {
-    const map = new Map<string, BaseGridColumn>();
-    for (const column of resolvedColumns.value) {
-      map.set(column.id, column);
-    }
-    return map;
-  });
-
-  const allColumnIds = computed<readonly string[]>(() => resolvedColumns.value.map(col => col.id));
-
-  const columnSplit = computed(() =>
-    splitGridColumns(resolvedColumns.value, BASE_GRID_ACTION_COLUMN_WIDTH)
-  );
-
-  const columnVirtualizer = useVirtualizer(
-    computed(() => ({
-      horizontal: true,
-      count: columnSplit.value.scrollableColumns.length,
-      getScrollElement: () => viewportRef.value,
-      estimateSize: (index: number) =>
-        columnSplit.value.scrollableColumns[index]?.width ?? BASE_GRID_DEFAULT_COLUMN_WIDTH,
-      overscan: DEFAULT_COLUMN_OVERSCAN,
-      paddingStart: columnSplit.value.frozenLeftWidth,
-      paddingEnd: columnSplit.value.actionColumnWidth,
-    }))
-  );
-
-  function getColumnRegistration(column: BaseGridColumn): GridCellEditorRegistration {
-    return (
-      columnRegistrations.value.get(column.id) ??
-      resolveCellEditorRegistration(options.editorRegistry.value, column.type)
-    );
-  }
-
-  const frozenLeftRegistration = computed<GridCellEditorRegistration | null>(() => {
-    const column = columnSplit.value.frozenLeftColumn;
-    if (!column) return null;
-    return getColumnRegistration(column);
-  });
-
-  const virtualColumns = computed(() => {
-    const split = columnSplit.value;
-    return columnVirtualizer.value.getVirtualItems().map(item => {
-      const column = split.scrollableColumns[item.index];
-      const registration = getColumnRegistration(column);
-      return {
-        virtual: item,
-        column,
-        registration,
-        columnIndex: item.index + 1,
-        offsetInTrack: item.start - split.frozenLeftWidth,
-        readonly: !registration.editable || Boolean(column.readonly),
-      };
-    });
-  });
-
-  const horizontalMetrics = computed<HorizontalScrollMetrics>(() =>
-    computeHorizontalScrollMetrics({
-      frozenLeftWidth: columnSplit.value.frozenLeftWidth,
-      scrollableTotalWidth: columnSplit.value.scrollableTotalWidth,
-      actionColumnWidth: columnSplit.value.actionColumnWidth,
-      viewportWidth: viewportWidth.value,
-      scrollLeft: scrollLeft.value,
-    })
-  );
-
-  const projectedColumnIds = computed<readonly string[]>(() => {
-    const split = columnSplit.value;
-    const virtualIndices = virtualColumns.value.map(entry => entry.virtual.index);
-    if (virtualIndices.length === 0 && split.scrollableColumns.length > 0) {
-      const fallbackCount = Math.min(split.scrollableColumns.length, 10);
-      return collectProjectedColumnIds(
-        split.frozenLeftColumn,
-        split.scrollableColumns,
-        Array.from({ length: fallbackCount }, (_, index) => index)
-      );
-    }
-    return collectProjectedColumnIds(split.frozenLeftColumn, split.scrollableColumns, virtualIndices);
-  });
-
-  const projectedColumnSignature = computed(() => projectedColumnIds.value.join('\u0000'));
-
-  const visibleColumnIds = computed<readonly string[]>(() =>
-    collectVisibleColumnIds(
-      columnSplit.value.frozenLeftColumn,
-      columnSplit.value.scrollableColumns,
-      columnSplit.value.frozenLeftWidth,
-      columnSplit.value.actionColumnWidth,
-      viewportWidth.value,
-      scrollLeft.value
-    )
-  );
+  const columnWidthPreviewRef = shallowRef<ColumnWidthPreview | null>(null);
 
   const sourceRef = computed(() => options.table.value.source);
   const containerIdRef = computed(() => options.table.value.containerId);
+  const filterRef = computed(() => options.table.value.filter);
   const sortsRef = computed(() => options.table.value.sorts ?? []);
+  const groupColumnIdRef = computed(
+    () => options.groupColumnId?.value ?? options.table.value.groupColumnId
+  );
+
+  const columnLayout = useGridColumnLayout({
+    table: options.table,
+    columns: options.columns,
+    editorRegistry: options.editorRegistry,
+    viewportRef,
+    viewportWidth,
+    scrollLeft,
+    columnWidthPreview: columnWidthPreviewRef,
+  });
 
   const windowController = useRowWindowController({
     source: sourceRef,
     containerId: containerIdRef,
+    filter: filterRef,
     sorts: sortsRef,
     prefetchEnabled: options.prefetchEnabled,
+  });
+
+  const grouping = useGridGrouping({
+    source: sourceRef,
+    containerId: containerIdRef,
+    filter: filterRef,
+    sorts: sortsRef,
+    groupColumnId: groupColumnIdRef,
+    prefetchEnabled: options.prefetchEnabled,
+  });
+
+  const effectiveRowCount = computed(() =>
+    grouping.isGrouped.value ? grouping.totalFlatRows.value : windowController.rowCount.value
+  );
+
+  const effectiveRevision = computed(() =>
+    grouping.isGrouped.value ? grouping.revision.value : windowController.revision.value
+  );
+
+  const activeGroupColumn = computed(() => {
+    const id = groupColumnIdRef.value;
+    if (!id) return undefined;
+    return (
+      columnLayout.resolvedColumns.value.find(c => c.id === id) ??
+      options.hiddenColumns?.value?.find(c => c.id === id)
+    );
+  });
+
+  function getRowAtFlatIndex(flatIndex: number): BaseWindowRow | undefined {
+    return grouping.isGrouped.value
+      ? grouping.getDataRow(flatIndex)
+      : windowController.getRow(flatIndex);
+  }
+
+  function applyConfirmedWriteUnified(
+    rowId: string,
+    columnId: string,
+    value: JsonValue,
+    version: number
+  ): boolean {
+    if (grouping.isGrouped.value) {
+      return grouping.applyConfirmedCellWrite(rowId, columnId, value, version);
+    }
+    return windowController.applyConfirmedCellWrite(rowId, columnId, value, version);
+  }
+
+  function refreshActiveRows(): void {
+    if (grouping.isGrouped.value) {
+      void grouping.reloadGroups();
+    } else {
+      windowController.reset();
+    }
+    requestCurrentWindow();
+  }
+
+  const viewportScroll = useGridViewportScroll({
+    viewportRef,
+    viewportWidth,
+    scrollLeft,
+    rowCount: effectiveRowCount,
+    rowHeight: options.rowHeight,
+    resolvedColumns: columnLayout.resolvedColumns,
+    columnSplit: columnLayout.columnSplit,
+    horizontalMetrics: columnLayout.horizontalMetrics,
+    onViewportResized: columnLayout.measureColumns,
   });
 
   const editController = useGridEditController({
     source: sourceRef,
     containerId: containerIdRef,
     registry: options.editorRegistry,
-    getRow: rowIndex => windowController.getRow(rowIndex),
+    getRow: getRowAtFlatIndex,
     applyConfirmedWrite: (rowId, columnId, value, version) => {
-      windowController.applyConfirmedCellWrite(rowId, columnId, value, version);
+      applyConfirmedWriteUnified(rowId, columnId, value, version);
+    },
+    refreshAfterMissingRow: refreshActiveRows,
+    refreshAfterStructuredWrite: refreshActiveRows,
+    translate: options.translate,
+  });
+
+  const virtualColumnIds = computed(() =>
+    columnLayout.virtualColumns.value.map(entry => entry.column.id)
+  );
+
+  const selectionAndKeyboard = useGridSelectionAndKeyboard({
+    viewportRef,
+    source: sourceRef,
+    containerId: containerIdRef,
+    filter: filterRef,
+    sorts: sortsRef,
+    rowCount: effectiveRowCount,
+    windowRevision: effectiveRevision,
+    geometry: viewportScroll.geometry,
+    rowWindow: viewportScroll.rowWindow,
+    allColumnIds: columnLayout.allColumnIds,
+    columnIndexById: columnLayout.columnIndexById,
+    columnById: columnLayout.columnById,
+    columnSplit: columnLayout.columnSplit,
+    virtualColumnIds,
+    resolveRowIdAt: rowIndex => getRowAtFlatIndex(rowIndex)?.rowId ?? null,
+    revealCell: viewportScroll.revealCell,
+    applyLogicalScrollTop: viewportScroll.applyLogicalScrollTop,
+    editController,
+    editorRegistry: options.editorRegistry,
+    onCopyRequested: () => {
+      void copyController.copySelection();
+    },
+    onCutRequested: () => {
+      void cutSelection();
+    },
+    onClearRequested: () => {
+      void pasteAndFill.clearSelection();
     },
   });
 
-  const geometry = computed(() =>
-    computeRowScrollGeometry({
-      rowCount: windowController.rowCount.value,
-      rowHeight: options.rowHeight.value,
-      viewportHeight: viewportHeight.value,
-      maxPhysicalHeight: maxPhysicalBodyHeight.value,
-    })
-  );
+  const copyController = useGridCopyController({
+    source: sourceRef,
+    containerId: containerIdRef,
+    filter: filterRef,
+    sorts: sortsRef,
+    resolvedColumns: columnLayout.resolvedColumns,
+    editorRegistry: options.editorRegistry,
+    selectionBounds: selectionAndKeyboard.selectionBounds,
+    getCachedRow: getRowAtFlatIndex,
+    isRangeLoaded: (first, last, columnIds) =>
+      grouping.isGrouped.value
+        ? grouping.isRangeLoaded(first, last, columnIds)
+        : windowController.isRangeLoaded(first, last, columnIds),
+    clipboardWriter: options.clipboardWriter,
+    limits: options.copyLimits,
+    translate: options.translate,
+  });
 
-  const rowWindow = computed(() =>
-    computeArithmeticRowWindow(
-      geometry.value,
-      logicalScrollTop.value,
-      physicalScrollTop.value,
-      DEFAULT_ROW_OVERSCAN
-    )
-  );
+  const activeCellRef = computed(() => selectionAndKeyboard.selectionState.value.active);
+  const hiddenColumnsRef = computed(() => options.hiddenColumns?.value ?? []);
 
-  const selectionBounds = computed(() =>
-    getSelectionBounds(selectionState.value, allColumnIds.value)
-  );
+  const pasteAndFill = useGridPasteAndFill({
+    source: sourceRef,
+    containerId: containerIdRef,
+    filter: filterRef,
+    sorts: sortsRef,
+    rowCount: effectiveRowCount,
+    resolvedColumns: columnLayout.resolvedColumns,
+    columnIndexById: columnLayout.columnIndexById,
+    editorRegistry: options.editorRegistry,
+    selectionBounds: selectionAndKeyboard.selectionBounds,
+    activeCell: activeCellRef,
+    getCachedRow: getRowAtFlatIndex,
+    isRangeLoaded: (first, last, columnIds) =>
+      grouping.isGrouped.value
+        ? grouping.isRangeLoaded(first, last, columnIds)
+        : windowController.isRangeLoaded(first, last, columnIds),
+    applyConfirmedCellWrite: applyConfirmedWriteUnified,
+    selectRangeBounds: selectionAndKeyboard.selectRangeBounds,
+    revealCell: viewportScroll.revealCell,
+    refreshAfterStructuredWrite: refreshActiveRows,
+    limits: options.pasteLimits,
+    translate: options.translate,
+  });
 
-  const renderedRows = computed(() => {
-    void windowController.revision.value;
-    return rowWindow.value.items.map(slot => ({
+  const structureOps = useGridStructureOps({
+    source: sourceRef,
+    containerId: containerIdRef,
+    filter: filterRef,
+    sorts: sortsRef,
+    rowCount: effectiveRowCount,
+    resolvedColumns: columnLayout.resolvedColumns,
+    allColumnIds: columnLayout.allColumnIds,
+    hiddenColumns: hiddenColumnsRef,
+    editorRegistry: options.editorRegistry,
+    selectionBounds: selectionAndKeyboard.selectionBounds,
+    activeCell: activeCellRef,
+    getCachedRow: getRowAtFlatIndex,
+    getLoadedRowRange: () => ({
+      first: viewportScroll.rowWindow.value.renderFirst,
+      last: viewportScroll.rowWindow.value.renderLast,
+    }),
+    refreshWindow: refreshActiveRows,
+    focusRowById: async rowId => {
+      const located = await sourceRef.value.locate(
+        {
+          containerId: containerIdRef.value,
+          ...(filterRef.value ? { filter: filterRef.value } : {}),
+          sorts: sortsRef.value,
+        },
+        rowId
+      );
+      if (located !== null && !grouping.isGrouped.value) {
+        selectionAndKeyboard.scrollToRow(located);
+      }
+    },
+    translate: options.translate,
+  });
+
+  const gridFind = useGridFind({
+    source: sourceRef,
+    containerId: containerIdRef,
+    filter: filterRef,
+    sorts: sortsRef,
+    resolvedColumns: columnLayout.resolvedColumns,
+    isGrouped: grouping.isGrouped,
+    groupColumnId: groupColumnIdRef,
+    groupSections: grouping.sections,
+    expandGroup: grouping.expandGroup,
+    scrollToFlatRow: flatIdx => selectionAndKeyboard.scrollToRow(flatIdx),
+  });
+
+  const columnMenu = useGridColumnMenu({
+    source: sourceRef,
+    containerId: containerIdRef,
+    resolvedColumns: columnLayout.resolvedColumns,
+    hiddenColumns: hiddenColumnsRef,
+    getLayoutTarget: structureOps.currentLayoutTarget,
+    updateLayoutRevision: structureOps.updateLayoutRevision,
+    hideColumn: structureOps.hideColumn,
+    restoreHiddenColumn: structureOps.restoreHiddenColumn,
+    refreshWindow: refreshActiveRows,
+    translate: options.translate,
+  });
+
+  watch(structureOps.columnWidthPreview, preview => {
+    columnWidthPreviewRef.value = preview;
+  });
+
+  function isEditingDomInput(): boolean {
+    const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+    return Boolean(
+      editController.session.value &&
+        (activeEl instanceof HTMLInputElement || activeEl instanceof HTMLTextAreaElement)
+    );
+  }
+
+  async function cutSelection(): Promise<boolean> {
+    const bounds = selectionAndKeyboard.selectionBounds.value;
+    if (!bounds) return false;
+    const targetBounds = {
+      startRow: bounds.startRow,
+      endRow: bounds.endRow,
+      startCol: bounds.startCol,
+      endCol: bounds.endCol,
+    };
+    // 剪切必须先成功写入剪贴板，再经同一条 writeCells 批次清格；复制失败或取消时不得清空原值。
+    const copied = await copyController.copySelection();
+    if (!copied) return false;
+    return pasteAndFill.clearBounds(targetBounds);
+  }
+
+  function onViewportCopy(event: ClipboardEvent): void {
+    if (isEditingDomInput()) return;
+    void copyController.handleNativeCopyEvent(event);
+  }
+
+  function onViewportCut(event: ClipboardEvent): void {
+    if (isEditingDomInput()) return;
+    const bounds = selectionAndKeyboard.selectionBounds.value;
+    if (!bounds) return;
+    const targetBounds = {
+      startRow: bounds.startRow,
+      endRow: bounds.endRow,
+      startCol: bounds.startCol,
+      endCol: bounds.endCol,
+    };
+    void copyController.handleNativeCopyEvent(event).then(copied => {
+      if (copied) void pasteAndFill.clearBounds(targetBounds);
+    });
+  }
+
+  function onViewportPaste(event: ClipboardEvent): void {
+    if (isEditingDomInput()) return;
+    pasteAndFill.handleNativePasteEvent(event);
+  }
+
+  function isFillHandleCell(rowIndex: number, columnIndex: number): boolean {
+    if (editController.session.value) return false;
+    const bounds = selectionAndKeyboard.selectionBounds.value;
+    if (!bounds) return false;
+    return bounds.endRow === rowIndex && bounds.endCol === columnIndex;
+  }
+
+  const renderedRows = computed<readonly GridRenderedRowItem[]>(() => {
+    void effectiveRevision.value;
+    if (grouping.isGrouped.value) {
+      const out: GridRenderedRowItem[] = [];
+      for (const slot of viewportScroll.rowWindow.value.items) {
+        const resolved = grouping.resolveFlatRow(slot.index);
+        if (!resolved) continue;
+        if (resolved.kind === 'group-header') {
+          out.push({ kind: 'group-header', slot, section: resolved.section });
+        } else {
+          out.push({ kind: 'data', slot, record: resolved.record });
+        }
+      }
+      return out;
+    }
+    return viewportScroll.rowWindow.value.items.map(slot => ({
+      kind: 'data' as const,
       slot,
       record: windowController.getRow(slot.index),
     }));
   });
 
-  const isActiveCellMounted = computed(() => {
-    const active = selectionState.value.active;
-    if (!active) return false;
-    const { renderFirst, renderLast } = rowWindow.value;
-    if (active.rowIndex < renderFirst || active.rowIndex > renderLast) return false;
-    if (columnSplit.value.frozenLeftColumn?.id === active.columnId) return true;
-    return virtualColumns.value.some(entry => entry.column.id === active.columnId);
-  });
-
-  function resolveRowIdAt(rowIndex: number): string | null {
-    return windowController.getRow(rowIndex)?.rowId ?? null;
-  }
-
   function requestCurrentWindow(): void {
-    const { visibleFirst, visibleLast, renderFirst, renderLast } = rowWindow.value;
-    if (renderLast >= renderFirst) {
-      windowController.syncViewport({
-        visibleFirst,
-        visibleLast,
-        renderFirst,
-        renderLast,
-        columnIds: projectedColumnIds.value,
-      });
+    const { visibleFirst, visibleLast, renderFirst, renderLast } = viewportScroll.rowWindow.value;
+    if (renderLast < renderFirst) return;
+    const payload = {
+      visibleFirst,
+      visibleLast,
+      renderFirst,
+      renderLast,
+      columnIds: columnLayout.projectedColumnIds.value,
+    };
+    if (grouping.isGrouped.value) {
+      grouping.syncViewport(payload);
+    } else {
+      windowController.syncViewport(payload);
     }
   }
 
   watch(
     [
-      () => rowWindow.value.visibleFirst,
-      () => rowWindow.value.visibleLast,
-      () => rowWindow.value.renderFirst,
-      () => rowWindow.value.renderLast,
-      projectedColumnSignature,
-      () => windowController.rowCount.value,
+      () => viewportScroll.rowWindow.value.visibleFirst,
+      () => viewportScroll.rowWindow.value.visibleLast,
+      () => viewportScroll.rowWindow.value.renderFirst,
+      () => viewportScroll.rowWindow.value.renderLast,
+      columnLayout.projectedColumnSignature,
+      effectiveRowCount,
+      grouping.isGrouped,
+      grouping.sections,
     ],
     requestCurrentWindow,
-    { immediate: true }
-  );
-
-  watch(
-    [() => windowController.revision.value, () => windowController.rowCount.value],
-    () => {
-      const current = selectionState.value;
-      if (!current.active && windowController.rowCount.value > 0 && allColumnIds.value.length > 0) {
-        selectionState.value = selectSingleCell({
-          rowId: resolveRowIdAt(0),
-          columnId: allColumnIds.value[0],
-          rowIndex: 0,
-          columnIndex: 0,
-        });
-        return;
-      }
-      const hydrated = hydrateSelectionRowIds(current, resolveRowIdAt);
-      if (hydrated !== current) {
-        selectionState.value = hydrated;
-      }
-    },
     { immediate: true }
   );
 
@@ -331,442 +422,33 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     windowController.setPrefetchEnabled(enabled);
   });
 
-  async function relocateSelectionByStableIds(): Promise<void> {
-    const current = selectionState.value;
-    const rowIds = new Set<string>();
-    if (current.active?.rowId) rowIds.add(current.active.rowId);
-    if (current.anchor?.rowId) rowIds.add(current.anchor.rowId);
-    if (current.focus?.rowId) rowIds.add(current.focus.rowId);
-    if (rowIds.size === 0) return;
-
-    const myGeneration = ++locateGeneration;
-    const query = { containerId: containerIdRef.value, sorts: sortsRef.value };
-    const entries = await Promise.all(
-      Array.from(rowIds, async rowId => [rowId, await sourceRef.value.locate(query, rowId)] as const)
-    );
-    if (myGeneration !== locateGeneration) return;
-
-    selectionState.value = reconcileSelectionAfterLocate(
-      selectionState.value,
-      new Map(entries),
-      windowController.rowCount.value,
-      allColumnIds.value
-    );
-  }
-
   watch([sourceRef, containerIdRef], () => {
-    locateGeneration += 1;
+    copyController.cancelCopy();
+    pasteAndFill.clearIssues();
+    structureOps.clearNotice();
+    columnMenu.resetAll();
     editController.cancelEdit();
-    logicalScrollTop.value = 0;
-    physicalScrollTop.value = 0;
-    scrollLeft.value = 0;
-    lastSyncedPhysicalScrollTop = 0;
-    selectionState.value = createEmptySelectionState();
-    if (viewportRef.value) {
-      viewportRef.value.scrollTop = 0;
-      viewportRef.value.scrollLeft = 0;
-    }
+    viewportScroll.resetScrollPosition();
+    selectionAndKeyboard.resetSelection();
     windowController.reset();
+    requestCurrentWindow();
   });
 
-  watch(sortsRef, () => {
+  watch([filterRef, sortsRef], () => {
+    copyController.cancelCopy();
+    pasteAndFill.clearIssues();
+    structureOps.clearNotice();
     windowController.reset();
-    void relocateSelectionByStableIds();
+    requestCurrentWindow();
+    void selectionAndKeyboard.relocateSelectionByStableIds();
   });
-
-  watch(isActiveCellMounted, mounted => {
-    const viewport = viewportRef.value;
-    if (!viewport || !hadGridFocus) return;
-    if (!mounted) {
-      if (!viewport.contains(document.activeElement) || document.activeElement === viewport) {
-        viewport.focus({ preventScroll: true });
-      }
-      return;
-    }
-    if (!editController.session.value) {
-      void focusActiveCellDom();
-    }
-  });
-
-  function syncViewportSize(): void {
-    const el = viewportRef.value;
-    if (!el) return;
-    viewportHeight.value = Math.max(0, el.clientHeight - BASE_GRID_HEADER_HEIGHT);
-    viewportWidth.value = el.clientWidth;
-    columnVirtualizer.value.measure();
-  }
-
-  function applyLogicalScrollTop(nextLogical: number): void {
-    const el = viewportRef.value;
-    const currentGeometry = geometry.value;
-    const clampedLogical = clamp(nextLogical, 0, currentGeometry.logicalMaxScrollTop);
-    logicalScrollTop.value = clampedLogical;
-
-    const targetPhysical = logicalToPhysicalScrollTop(currentGeometry, clampedLogical);
-    if (el) {
-      el.scrollTop = targetPhysical;
-      const actualPhysical = el.scrollTop;
-      lastSyncedPhysicalScrollTop = actualPhysical;
-      physicalScrollTop.value = actualPhysical;
-    } else {
-      lastSyncedPhysicalScrollTop = targetPhysical;
-      physicalScrollTop.value = targetPhysical;
-    }
-  }
-
-  function applyScrollLeft(nextScrollLeft: number): void {
-    const el = viewportRef.value;
-    const clamped = clamp(nextScrollLeft, 0, horizontalMetrics.value.maxScrollLeft);
-    if (el) {
-      el.scrollLeft = clamped;
-      scrollLeft.value = el.scrollLeft;
-    } else {
-      scrollLeft.value = clamped;
-    }
-  }
-
-  function revealCell(rowIndex: number | null, columnIndex: number | null): void {
-    if (rowIndex !== null) {
-      const nextLogical = computeScrollTopToRevealRow(
-        geometry.value,
-        logicalScrollTop.value,
-        rowIndex
-      );
-      applyLogicalScrollTop(nextLogical);
-    }
-    if (columnIndex !== null) {
-      const nextLeft = computeScrollLeftToRevealColumn({
-        columnIndex,
-        columns: resolvedColumns.value,
-        frozenLeftWidth: columnSplit.value.frozenLeftWidth,
-        actionColumnWidth: columnSplit.value.actionColumnWidth,
-        viewportWidth: viewportWidth.value,
-        currentScrollLeft: scrollLeft.value,
-        maxScrollLeft: horizontalMetrics.value.maxScrollLeft,
-      });
-      if (nextLeft !== scrollLeft.value) {
-        applyScrollLeft(nextLeft);
-      }
-    }
-  }
-
-  async function focusActiveCellDom(): Promise<void> {
-    await nextTick();
-    const viewport = viewportRef.value;
-    const active = selectionState.value.active;
-    if (!viewport || !active) return;
-
-    const selector = `.base-grid__cell[data-row-index="${active.rowIndex}"][data-column-id="${CSS.escape(active.columnId)}"]`;
-    const cellEl = viewport.querySelector<HTMLElement>(selector);
-    if (cellEl) {
-      // 使用 preventScroll 避免浏览器原生聚焦滚动打乱超长表的算术逻辑映射。
-      cellEl.focus({ preventScroll: true });
-      return;
-    }
-    viewport.focus({ preventScroll: true });
-  }
-
-  function onViewportFocusIn(): void {
-    hadGridFocus = true;
-  }
-
-  function onViewportFocusOut(event: FocusEvent): void {
-    const viewport = viewportRef.value;
-    const nextTarget = event.relatedTarget;
-    if (viewport && nextTarget instanceof Node && viewport.contains(nextTarget)) {
-      return;
-    }
-    if (nextTarget === null && !isActiveCellMounted.value && viewport) {
-      viewport.focus({ preventScroll: true });
-      return;
-    }
-    hadGridFocus = false;
-  }
-
-  function onViewportScroll(): void {
-    const el = viewportRef.value;
-    if (!el) return;
-    scrollLeft.value = el.scrollLeft;
-
-    const reconciled = reconcileNativeScrollTop({
-      geometry: geometry.value,
-      currentLogicalScrollTop: logicalScrollTop.value,
-      lastSyncedPhysicalScrollTop,
-      actualPhysicalScrollTop: el.scrollTop,
-    });
-    logicalScrollTop.value = reconciled.logicalScrollTop;
-    physicalScrollTop.value = reconciled.physicalScrollTop;
-    if (reconciled.syncedFromNative) {
-      lastSyncedPhysicalScrollTop = reconciled.physicalScrollTop;
-    }
-  }
-
-  function onViewportWheel(event: WheelEvent): void {
-    const currentGeometry = geometry.value;
-    if (!currentGeometry.isScaled) return;
-    if (event.ctrlKey || event.deltaY === 0) return;
-
-    const el = viewportRef.value;
-    if (!el) return;
-    const deltaY = normalizeWheelDeltaY(
-      event.deltaY,
-      event.deltaMode,
-      currentGeometry.rowHeight,
-      currentGeometry.viewportHeight
-    );
-    if (deltaY === 0) return;
-
-    event.preventDefault();
-    if (event.deltaX !== 0) {
-      el.scrollLeft += event.deltaX;
-      scrollLeft.value = el.scrollLeft;
-    }
-    const nextLogical = applyWheelLogicalDelta(currentGeometry, logicalScrollTop.value, deltaY);
-    applyLogicalScrollTop(nextLogical);
-  }
-
-  function resolveCellTargetFromEvent(event: Event): {
-    readonly rowIndex: number;
-    readonly rowId: string | null;
-    readonly columnId: string;
-    readonly columnIndex: number;
-    readonly column: BaseGridColumn;
-  } | null {
-    const target = event.target;
-    if (!(target instanceof Element)) return null;
-    const cellEl = target.closest<HTMLElement>('.base-grid__cell[data-column-id]');
-    if (!cellEl) return null;
-
-    const rowIndexRaw = cellEl.dataset.rowIndex;
-    const columnId = cellEl.dataset.columnId;
-    if (rowIndexRaw === undefined || !columnId) return null;
-    const rowIndex = Number(rowIndexRaw);
-    const columnIndex = columnIndexById.value.get(columnId);
-    const column = columnById.value.get(columnId);
-    if (!Number.isSafeInteger(rowIndex) || columnIndex === undefined || !column) return null;
-
-    return {
-      rowIndex,
-      rowId: cellEl.dataset.rowId ?? resolveRowIdAt(rowIndex),
-      columnId,
-      columnIndex,
-      column,
-    };
-  }
-
-  async function onBodyMouseDown(event: MouseEvent): Promise<void> {
-    if (event.button !== 0) return;
-    const hit = resolveCellTargetFromEvent(event);
-    if (!hit) return;
-
-    if (editController.session.value && !editController.isEditingCell(hit.rowId, hit.columnId)) {
-      const committed = await editController.commitEdit();
-      if (!committed) return;
-    }
-
-    const target: GridCellAddress = {
-      rowId: hit.rowId,
-      columnId: hit.columnId,
-      rowIndex: hit.rowIndex,
-      columnIndex: hit.columnIndex,
-    };
-    selectionState.value = event.shiftKey
-      ? extendSelectionTo(selectionState.value, target)
-      : selectSingleCell(target);
-    hadGridFocus = true;
-    if (!editController.isEditingCell(hit.rowId, hit.columnId)) {
-      void focusActiveCellDom();
-    }
-  }
-
-  function onBodyDoubleClick(event: MouseEvent): void {
-    const hit = resolveCellTargetFromEvent(event);
-    if (!hit) return;
-    const target: GridCellAddress = {
-      rowId: hit.rowId,
-      columnId: hit.columnId,
-      rowIndex: hit.rowIndex,
-      columnIndex: hit.columnIndex,
-    };
-    selectionState.value = selectSingleCell(target);
-    editController.startEdit({ rowIndex: hit.rowIndex, column: hit.column });
-  }
-
-  function startActiveCellEdit(initialText?: string): boolean {
-    const active = selectionState.value.active;
-    if (!active) return false;
-    const column = columnById.value.get(active.columnId);
-    if (!column) return false;
-    revealCell(active.rowIndex, active.columnIndex);
-    return editController.startEdit({
-      rowIndex: active.rowIndex,
-      column,
-      initialText,
-    });
-  }
-
-  async function handleEditorCommit(reason: GridEditCommitReason): Promise<void> {
-    const committed = await editController.commitEdit();
-    if (!committed) return;
-
-    if (reason === 'enter' || reason === 'tab' || reason === 'shiftTab') {
-      const key = reason === 'enter' ? 'ArrowDown' : 'Tab';
-      const shiftKey = reason === 'shiftTab';
-      const moved = moveSelectionByKeyboard({
-        state: selectionState.value,
-        key,
-        shiftKey,
-        primaryModKey: false,
-        rowCount: windowController.rowCount.value,
-        columnIds: allColumnIds.value,
-        viewportHeight: geometry.value.viewportHeight,
-        rowHeight: geometry.value.rowHeight,
-        resolveRowId: resolveRowIdAt,
-      });
-      if (moved.handled) {
-        selectionState.value = moved.state;
-        revealCell(moved.revealRowIndex, moved.revealColumnIndex);
-      }
-      hadGridFocus = true;
-      void focusActiveCellDom();
-    }
-  }
-
-  function handleEditorCancel(): void {
-    editController.cancelEdit();
-    hadGridFocus = true;
-    void focusActiveCellDom();
-  }
-
-  function handleEditorBlurOutside(event: FocusEvent): void {
-    const viewport = viewportRef.value;
-    const nextTarget = event.relatedTarget;
-    // 失焦目标为空（如拖动表格自身滚动条）或仍在网格容器内时保持草稿不提交。
-    if (nextTarget === null) return;
-    if (viewport && nextTarget instanceof Node && viewport.contains(nextTarget)) return;
-    void editController.commitEdit();
-  }
-
-  function onViewportKeydown(event: KeyboardEvent): void {
-    if (windowController.rowCount.value <= 0 || allColumnIds.value.length === 0) return;
-
-    const offscreenSession = editController.session.value;
-    if (offscreenSession) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        handleEditorCancel();
-        return;
-      }
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        revealCell(offscreenSession.rowIndex, selectionState.value.active?.columnIndex ?? 0);
-        void handleEditorCommit('enter');
-        return;
-      }
-    }
-
-    if (event.key === 'Enter' || event.key === 'F2') {
-      if (startActiveCellEdit()) {
-        event.preventDefault();
-      }
-      return;
-    }
-
-    if (isImeStartKey({ isComposing: event.isComposing, key: event.key, keyCode: event.keyCode })) {
-      startActiveCellEdit('');
-      return;
-    }
-
-    if (
-      isDirectTypeStartKey({
-        key: event.key,
-        ctrlKey: event.ctrlKey,
-        metaKey: event.metaKey,
-        altKey: event.altKey,
-        isComposing: event.isComposing,
-      })
-    ) {
-      if (startActiveCellEdit(event.key)) {
-        event.preventDefault();
-      }
-      return;
-    }
-
-    const result = moveSelectionByKeyboard({
-      state: selectionState.value,
-      key: event.key,
-      shiftKey: event.shiftKey,
-      primaryModKey: event.metaKey || event.ctrlKey,
-      rowCount: windowController.rowCount.value,
-      columnIds: allColumnIds.value,
-      viewportHeight: geometry.value.viewportHeight,
-      rowHeight: geometry.value.rowHeight,
-      resolveRowId: resolveRowIdAt,
-    });
-    if (!result.handled) return;
-
-    event.preventDefault();
-    selectionState.value = result.state;
-    revealCell(result.revealRowIndex, result.revealColumnIndex);
-    hadGridFocus = true;
-    void focusActiveCellDom();
-  }
-
-  function stepRow(action: RowKeyboardStepAction): number {
-    const count = windowController.rowCount.value;
-    if (count <= 0 || allColumnIds.value.length === 0) return -1;
-    const currentRow = selectionState.value.active?.rowIndex ?? 0;
-    const currentColIdx = selectionState.value.active?.columnIndex ?? 0;
-    const currentColId = allColumnIds.value[currentColIdx] ?? allColumnIds.value[0];
-    const nextRow = stepRowIndexByKeyboard(
-      currentRow,
-      count,
-      geometry.value.viewportHeight,
-      geometry.value.rowHeight,
-      action
-    );
-    selectionState.value = selectSingleCell({
-      rowId: resolveRowIdAt(nextRow),
-      columnId: currentColId,
-      rowIndex: nextRow,
-      columnIndex: currentColIdx,
-    });
-    revealCell(nextRow, currentColIdx);
-    return nextRow;
-  }
-
-  function scrollToFraction(fraction: number): void {
-    const clamped = clamp(fraction, 0, 1);
-    applyLogicalScrollTop(clamped * geometry.value.logicalMaxScrollTop);
-  }
-
-  function scrollToRow(rowIndex: number): void {
-    const count = windowController.rowCount.value;
-    if (count <= 0) return;
-    const target = clamp(Math.floor(rowIndex), 0, count - 1);
-    const currentColIdx = selectionState.value.active?.columnIndex ?? 0;
-    const currentColId = allColumnIds.value[currentColIdx] ?? allColumnIds.value[0];
-    if (currentColId) {
-      selectionState.value = selectSingleCell({
-        rowId: resolveRowIdAt(target),
-        columnId: currentColId,
-        rowIndex: target,
-        columnIndex: currentColIdx,
-      });
-    }
-    applyLogicalScrollTop(target * geometry.value.rowHeight);
-  }
-
-  function scrollToHorizontalFraction(fraction: number): void {
-    applyScrollLeft(clamp(fraction, 0, 1) * horizontalMetrics.value.maxScrollLeft);
-  }
 
   async function writeCellValue(
     rowIndex: number,
     columnId: string,
     value: JsonValue
   ): Promise<boolean> {
-    const row = windowController.getRow(rowIndex);
+    const row = getRowAtFlatIndex(rowIndex);
     if (!row) return false;
     const receipt = await sourceRef.value.writeCell({
       containerId: containerIdRef.value,
@@ -776,120 +458,163 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       value,
     });
     if (!receipt.ok) return false;
-    windowController.applyConfirmedCellWrite(row.rowId, columnId, value, receipt.result.version);
+    applyConfirmedWriteUnified(row.rowId, columnId, value, receipt.result.version);
     return true;
   }
 
-  function getVisibleRowRange(): BaseGridVisibleRowRange {
-    return {
-      first: rowWindow.value.visibleFirst,
-      last: rowWindow.value.visibleLast,
-    };
-  }
-
   function isVisibleRangeLoaded(): boolean {
-    const { visibleFirst, visibleLast } = rowWindow.value;
-    return windowController.isRangeLoaded(visibleFirst, visibleLast, visibleColumnIds.value);
+    const { visibleFirst, visibleLast } = viewportScroll.rowWindow.value;
+    return grouping.isGrouped.value
+      ? grouping.isRangeLoaded(visibleFirst, visibleLast, columnLayout.visibleColumnIds.value)
+      : windowController.isRangeLoaded(
+          visibleFirst,
+          visibleLast,
+          columnLayout.visibleColumnIds.value
+        );
   }
 
-  function getScrollMetrics(): BaseGridScrollMetrics {
-    const current = geometry.value;
-    return {
-      rowCount: current.rowCount,
-      rowHeight: current.rowHeight,
-      viewportHeight: current.viewportHeight,
-      logicalScrollTop: logicalScrollTop.value,
-      logicalMaxScrollTop: current.logicalMaxScrollTop,
-      physicalScrollTop: physicalScrollTop.value,
-      physicalMaxScrollTop: current.physicalMaxScrollTop,
-      isScaled: current.isScaled,
-    };
+  function locateEditedCell(): void {
+    const session = editController.session.value;
+    if (!session) return;
+    const colIndex = columnLayout.columnIndexById.value.get(session.columnId) ?? 0;
+    selectionAndKeyboard.selectRangeBounds({
+      startRow: session.rowIndex,
+      endRow: session.rowIndex,
+      startCol: colIndex,
+      endCol: colIndex,
+    });
+    viewportScroll.revealCell(session.rowIndex, colIndex);
   }
 
-  function isGridCellActive(rowIndex: number, rowId: string | null, columnId: string): boolean {
-    return isCellActive(selectionState.value, rowIndex, rowId, columnId);
-  }
-
-  function isGridCellSelected(
-    rowIndex: number,
-    rowId: string | null,
-    columnId: string,
-    columnIndex: number
-  ): boolean {
-    return isCellSelected(
-      selectionState.value,
-      rowIndex,
-      rowId,
-      columnId,
-      columnIndex,
-      selectionBounds.value
-    );
-  }
-
-  onMounted(() => {
-    maxPhysicalBodyHeight.value = measureRuntimeMaxPhysicalBodyHeight();
-    syncViewportSize();
-
-    const el = viewportRef.value;
-    if (el && typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(syncViewportSize);
-      resizeObserver.observe(el);
+  function onBodyMouseDownWithDrag(event: MouseEvent): void {
+    const target = event.target;
+    if (target instanceof Element) {
+      const dragHandle = target.closest<HTMLElement>('[data-row-drag-handle="true"]');
+      if (dragHandle && dragHandle.dataset.rowIndex !== undefined) {
+        const rowIndex = Number(dragHandle.dataset.rowIndex);
+        if (Number.isSafeInteger(rowIndex)) {
+          event.preventDefault();
+          structureOps.onRowDragHandleMouseDown(rowIndex, event);
+          return;
+        }
+      }
     }
-  });
-
-  onBeforeUnmount(() => {
-    locateGeneration += 1;
-    if (resizeObserver) {
-      resizeObserver.disconnect();
-      resizeObserver = null;
-    }
-  });
+    void selectionAndKeyboard.onBodyMouseDown(event);
+  }
 
   return {
     viewportRef,
-    resolvedColumns,
-    columnSplit,
-    frozenLeftRegistration,
-    virtualColumns,
-    horizontalMetrics,
-    geometry,
+    resolvedColumns: columnLayout.resolvedColumns,
+    columnSplit: columnLayout.columnSplit,
+    frozenLeftRegistration: columnLayout.frozenLeftRegistration,
+    virtualColumns: columnLayout.virtualColumns,
+    horizontalMetrics: columnLayout.horizontalMetrics,
+    geometry: viewportScroll.geometry,
+    viewportHeight: viewportScroll.viewportHeight,
+    physicalScrollTop: viewportScroll.physicalScrollTop,
+    scrollLeft,
+    rowWindow: viewportScroll.rowWindow,
     renderedRows,
-    rowCount: windowController.rowCount,
-    isActiveCellMounted,
+    rowCount: effectiveRowCount,
+    grouping,
+    activeGroupColumn,
+    gridFind,
+    isActiveCellMounted: selectionAndKeyboard.isActiveCellMounted,
     editController,
-    selectionState,
-    selectionBounds,
-    onViewportScroll,
-    onViewportWheel,
-    onViewportKeydown,
-    onViewportFocusIn,
-    onViewportFocusOut,
-    onBodyMouseDown,
-    onBodyDoubleClick,
-    handleEditorCommit,
-    handleEditorCancel,
-    handleEditorBlurOutside,
-    isGridCellActive,
-    isGridCellSelected,
+    copyController,
+    pasteAndFill,
+    structureOps,
+    columnMenu,
+    hiddenColumns: hiddenColumnsRef,
+    sorts: sortsRef,
+    selectionState: selectionAndKeyboard.selectionState,
+    selectionBounds: selectionAndKeyboard.selectionBounds,
+    onViewportScroll: viewportScroll.onViewportScroll,
+    onViewportWheel: viewportScroll.onViewportWheel,
+    onViewportKeydown: selectionAndKeyboard.onViewportKeydown,
+    onViewportCopy,
+    onViewportCut,
+    onViewportPaste,
+    onFillHandleMouseDown: pasteAndFill.onFillHandleMouseDown,
+    getCellIssue: pasteAndFill.getCellIssue,
+    isCellInFillPreview: pasteAndFill.isCellInFillPreview,
+    isFillHandleCell,
+    onViewportFocusIn: selectionAndKeyboard.onViewportFocusIn,
+    onViewportFocusOut: selectionAndKeyboard.onViewportFocusOut,
+    onBodyMouseDown: onBodyMouseDownWithDrag,
+    onBodyDoubleClick: selectionAndKeyboard.onBodyDoubleClick,
+    handleEditorCommit: selectionAndKeyboard.handleEditorCommit,
+    commitDirectValueAndMove: selectionAndKeyboard.commitDirectValueAndMove,
+    handleEditorCancel: selectionAndKeyboard.handleEditorCancel,
+    locateEditedCell,
+    handleConflictUseMine: selectionAndKeyboard.handleConflictUseMine,
+    handleConflictUseLatest: selectionAndKeyboard.handleConflictUseLatest,
+    handleEditorBlurOutside: selectionAndKeyboard.handleEditorBlurOutside,
+    isGridCellActive: selectionAndKeyboard.isGridCellActive,
+    isGridCellSelected: selectionAndKeyboard.isGridCellSelected,
     exposed: {
-      getVisibleRowRange,
+      getVisibleRowRange: viewportScroll.getVisibleRowRange,
       isVisibleRangeLoaded,
-      getScrollMetrics,
-      getHorizontalMetrics: () => horizontalMetrics.value,
+      getScrollMetrics: viewportScroll.getScrollMetrics,
+      getHorizontalMetrics: () => columnLayout.horizontalMetrics.value,
       getMountedColumnCount: () =>
-        (columnSplit.value.frozenLeftColumn ? 1 : 0) +
-        virtualColumns.value.length +
-        (columnSplit.value.actionColumnWidth > 0 ? 1 : 0),
-      getActiveRowIndex: () => selectionState.value.active?.rowIndex ?? 0,
-      getSelectionState: () => selectionState.value,
-      getSelectionBounds: () => selectionBounds.value,
+        (columnLayout.columnSplit.value.frozenLeftColumn ? 1 : 0) +
+        columnLayout.virtualColumns.value.length +
+        (columnLayout.columnSplit.value.actionColumnWidth > 0 ? 1 : 0),
+      getActiveRowIndex: () => selectionAndKeyboard.selectionState.value.active?.rowIndex ?? 0,
+      getSelectionState: () => selectionAndKeyboard.selectionState.value,
+      getSelectionBounds: () => selectionAndKeyboard.selectionBounds.value,
       getEditSession: () => editController.session.value,
-      getRequestCount: () => windowController.getStats().totalRequests,
-      getCacheStats: () => windowController.getStats(),
-      scrollToFraction,
-      scrollToRow,
-      scrollToHorizontalFraction,
-      stepRow,
+      resolveConflictUseMine: editController.resolveConflictUseMine,
+      resolveConflictUseLatest: editController.resolveConflictUseLatest,
+      getCopyState: () => copyController.state.value,
+      copySelection: copyController.copySelection,
+      cancelCopy: copyController.cancelCopy,
+      getPasteState: () => pasteAndFill.state.value,
+      pasteClipboardData: pasteAndFill.pasteClipboardData,
+      clearSelection: pasteAndFill.clearSelection,
+      cutSelection,
+      fillToCell: pasteAndFill.fillToCell,
+      clearPasteIssues: pasteAndFill.clearIssues,
+      getStructureNotice: () => structureOps.noticeMessage.value,
+      clearStructureNotice: structureOps.clearNotice,
+      resizeColumn: structureOps.commitColumnWidth,
+      autoFitColumnWidth: structureOps.autoFitColumnWidth,
+      reorderColumns: structureOps.reorderColumns,
+      hideColumn: structureOps.hideColumn,
+      restoreHiddenColumn: structureOps.restoreHiddenColumn,
+      openColumnMenu: columnMenu.openColumnMenu,
+      openHiddenColumnsMenu: columnMenu.openHiddenColumnsMenu,
+      openRenameDialog: columnMenu.openRenameDialog,
+      openOptionsDialog: columnMenu.openOptionsDialog,
+      openChangeTypeDialog: columnMenu.openChangeTypeDialog,
+      openRemoveDialog: columnMenu.openRemoveDialog,
+      undoLastColumnChange: columnMenu.undoLastColumnChange,
+      getColumnDialog: () => columnMenu.activeDialog.value,
+      getPendingColumnUndo: () => columnMenu.pendingUndo.value,
+      insertRowBelowActive: structureOps.insertRowBelowActive,
+      deleteSelectedRows: structureOps.deleteSelectedRows,
+      getPendingRowRestore: () => structureOps.pendingRowRestore.value,
+      restoreLastDeletedRows: structureOps.restoreLastDeletedRows,
+      reorderRowsByIndices: structureOps.reorderRowsByIndices,
+      getRequestCount: () =>
+        grouping.isGrouped.value
+          ? grouping.getAggregatedStats().totalRequests
+          : windowController.getStats().totalRequests,
+      getCacheStats: () =>
+        grouping.isGrouped.value ? grouping.getAggregatedStats() : windowController.getStats(),
+      getFindState: () => gridFind.state.value,
+      openFind: gridFind.openFind,
+      setFindQuery: gridFind.setQuery,
+      nextFindMatch: gridFind.nextMatch,
+      prevFindMatch: gridFind.prevMatch,
+      closeFind: gridFind.closeFind,
+      toggleGroupCollapsed: grouping.toggleGroupCollapsed,
+      getGroups: () => grouping.sections.value,
+      scrollToFraction: viewportScroll.scrollToFraction,
+      scrollToRow: selectionAndKeyboard.scrollToRow,
+      scrollToHorizontalFraction: viewportScroll.scrollToHorizontalFraction,
+      stepRow: selectionAndKeyboard.stepRow,
       writeCellValue,
     },
   };

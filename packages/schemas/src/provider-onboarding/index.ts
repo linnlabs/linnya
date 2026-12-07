@@ -3,6 +3,7 @@ import { z } from 'zod';
 const NonEmptyStringSchema = z.string().trim().min(1);
 
 export const PROVIDER_ONBOARDING_ERROR_CODES = [
+  'model_catalog.user_configuration_unavailable',
   'provider_onboarding.invalid_command',
   'provider_onboarding.catalog_generation_mismatch',
   'provider_onboarding.provider_not_found',

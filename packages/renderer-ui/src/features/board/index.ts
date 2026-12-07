@@ -1,0 +1,6 @@
+export {
+  BOARD_BODY_DRAGGING_CLASS,
+  BOARD_CARD_TRANSITION,
+  BOARD_CLASSES,
+  BOARD_LANES_PROPERTY,
+} from './definitions/board';

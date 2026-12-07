@@ -1,32 +1,93 @@
+import { BASE_COLUMN_TYPE_IDS } from '@plugin/base/shared';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
   applyEditWriteReceipt,
+  attachEditConflict,
   beginCellEdit,
+  computeMultilineEditorMaxHeight,
+  extractConflictLatestSync,
   isDirectTypeStartKey,
+  prepareConflictUseMine,
+  prepareDirectValueCommit,
   prepareEditCommit,
   resolveCellEditorRegistration,
+  resolveRowHeightLineClamp,
   shouldBlockEditKeyForIme,
+  shouldOpenMultilineEditorUpward,
+  shouldUseMultilineEditor,
   updateEditDraft,
+  updateEditDraftValue,
 } from './cellEditors';
 
 describe('cellEditors', () => {
-  it('resolves registered text/number editors and degrades unregistered types to readonly', () => {
+  it('registers all 13 column types and degrades unregistered types in custom registries to readonly', () => {
+    for (const typeId of BASE_COLUMN_TYPE_IDS) {
+      const reg = resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, typeId);
+      expect(reg.typeId).toBe(typeId);
+      expect(reg.editable).toBe(true);
+    }
+
     const textReg = resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, 'text');
-    expect(textReg.editable).toBe(true);
     expect(textReg.align).toBe('left');
     expect(textReg.parseDraft('00123')).toEqual({ ok: true, value: '00123' });
 
     const numberReg = resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, 'number');
-    expect(numberReg.editable).toBe(true);
     expect(numberReg.align).toBe('right');
     expect(numberReg.numeric).toBe(true);
     expect(numberReg.parseDraft('  42.5 ')).toEqual({ ok: true, value: 42.5 });
     expect(numberReg.parseDraft('')).toEqual({ ok: true, value: null });
     expect(numberReg.parseDraft('12px').ok).toBe(false);
 
-    const dateReg = resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, 'date');
-    expect(dateReg.editable).toBe(false);
+    // 周期等结构化列优先使用宿主 presentation 文字，不自算。
+    const recReg = resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, 'recurrence');
+    expect(
+      recReg.formatDisplay(
+        { kind: 'schedule', schedule: { kind: 'daily', time: '09:00' }, nextAt: null },
+        { presentationText: '每天 09:00' }
+      )
+    ).toBe('每天 09:00');
+
+    // 未登记在自定义登记表中的列类型降级为只读。
+    const unregistered = resolveCellEditorRegistration({}, 'date');
+    expect(unregistered.editable).toBe(false);
+  });
+
+  it('supports popover choice/structured editing with direct-typing filter and structured draft values', () => {
+    const statusCol = {
+      id: 'c_status',
+      label: '状态',
+      type: 'status' as const,
+      width: 140,
+      options: [
+        { id: 'o1', name: '待办', category: 'todo' as const, color: 'gray' as const },
+        { id: 'o2', name: '进行中', category: 'doing' as const, color: 'blue' as const },
+      ],
+    };
+    const started = beginCellEdit({
+      rowId: 'r1',
+      columnId: 'c_status',
+      columnType: 'status',
+      column: statusCol,
+      rowIndex: 1,
+      currentValue: 'o1',
+      expectedVersion: 2,
+      initialText: '进',
+      registry: DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+    });
+    if (!started) throw new Error('expected status edit session');
+    expect(started.interactionMode).toBe('popover');
+    expect(started.filterQuery).toBe('进');
+    expect(started.draftValue).toBe('o1');
+
+    const updated = updateEditDraftValue(started, 'o2');
+    const committed = prepareEditCommit(updated, DEFAULT_GRID_CELL_EDITOR_REGISTRY);
+    expect(committed.kind).toBe('write');
+    if (committed.kind === 'write') {
+      expect(committed.value).toBe('o2');
+    }
+
+    expect(prepareDirectValueCommit(started, 'o1')).toEqual({ kind: 'unchanged' });
   });
 
   it('tracks edit lifecycle: entry, validation error retention, commit, and version conflict draft preservation', () => {
@@ -101,5 +162,115 @@ describe('cellEditors', () => {
     expect(
       isDirectTypeStartKey({ key: 'c', ctrlKey: true, metaKey: false, altKey: false, isComposing: false })
     ).toBe(false);
+  });
+
+  it('resolves row height line clamps and multiline editor bounds for 36/56/88 heights', () => {
+    expect(resolveRowHeightLineClamp(36)).toBe(1);
+    expect(resolveRowHeightLineClamp(56)).toBe(2);
+    expect(resolveRowHeightLineClamp(88)).toBe(4);
+
+    const textReg = resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, 'text');
+    const numberReg = resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, 'number');
+
+    expect(
+      shouldUseMultilineEditor({ registration: textReg, rowHeight: 36, draft: '单行标题' })
+    ).toBe(false);
+    expect(
+      shouldUseMultilineEditor({
+        registration: textReg,
+        columnMultiline: true,
+        rowHeight: 36,
+        draft: '长文本列',
+      })
+    ).toBe(true);
+    expect(
+      shouldUseMultilineEditor({ registration: textReg, rowHeight: 56, draft: '普通文本' })
+    ).toBe(true);
+    expect(
+      shouldUseMultilineEditor({ registration: textReg, rowHeight: 36, draft: '第一行\n第二行' })
+    ).toBe(true);
+    expect(
+      shouldUseMultilineEditor({
+        registration: numberReg,
+        columnMultiline: true,
+        rowHeight: 88,
+        draft: '123',
+      })
+    ).toBe(false);
+
+    expect(computeMultilineEditorMaxHeight(720, 56)).toBe(360);
+    expect(computeMultilineEditorMaxHeight(120, 88)).toBe(88);
+
+    // 位于视口顶部时向下展开，贴近底部且上方空间更宽裕时向上展开。
+    expect(
+      shouldOpenMultilineEditorUpward({
+        cellPhysicalTop: 0,
+        physicalScrollTop: 0,
+        viewportHeight: 688,
+        rowHeight: 56,
+        maxEditorHeight: 344,
+      })
+    ).toBe(false);
+    expect(
+      shouldOpenMultilineEditorUpward({
+        cellPhysicalTop: 620,
+        physicalScrollTop: 0,
+        viewportHeight: 688,
+        rowHeight: 56,
+        maxEditorHeight: 344,
+      })
+    ).toBe(true);
+  });
+
+  it('attaches remote latest value on version conflict and transitions cleanly for use-mine vs use-latest', () => {
+    const started = beginCellEdit({
+      rowId: 'r5',
+      columnId: 'c0',
+      columnType: 'text',
+      rowIndex: 5,
+      currentValue: '旧标题',
+      expectedVersion: 1,
+      registry: DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+    });
+    if (!started) throw new Error('expected edit session');
+    const edited = updateEditDraft(started, '我的新标题');
+
+    const withConflict = attachEditConflict(
+      edited,
+      { latestValue: '对方最新标题', latestVersion: 4 },
+      DEFAULT_GRID_CELL_EDITOR_REGISTRY
+    );
+    expect(withConflict.draft).toBe('我的新标题');
+    expect(withConflict.errorMessage).toBeNull();
+    expect(withConflict.conflict).toEqual({
+      latestValue: '对方最新标题',
+      latestDisplay: '对方最新标题',
+      latestVersion: 4,
+      rowMissing: false,
+    });
+
+    // 选择“用我的”：基准版本推进到 4，保留用户草稿以便重提
+    const useMine = prepareConflictUseMine(withConflict);
+    expect(useMine?.expectedVersion).toBe(4);
+    expect(useMine?.initialValue).toBe('对方最新标题');
+    expect(useMine?.draft).toBe('我的新标题');
+    expect(useMine?.conflict).toBeNull();
+
+    // 选择“用最新的”：提取远端最新值与版本写回本地缓存
+    expect(extractConflictLatestSync(withConflict)).toEqual({
+      rowId: 'r5',
+      columnId: 'c0',
+      value: '对方最新标题',
+      version: 4,
+      rowMissing: false,
+    });
+
+    // 行已被删除时禁止“用我的”覆盖
+    const missingConflict = attachEditConflict(
+      edited,
+      { latestValue: null, latestVersion: 0, rowMissing: true },
+      DEFAULT_GRID_CELL_EDITOR_REGISTRY
+    );
+    expect(prepareConflictUseMine(missingConflict)).toBeNull();
   });
 });

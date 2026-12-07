@@ -147,6 +147,18 @@
   /* 排版沿用完整卡宽（和位图同样换行），但内容只显示在纸面内，不越过纸边和选框；
      改尺寸拖动时外框跟随新尺寸、正文保持旧排版，也由这里裁在新纸面内。 */
   clip-path: inset(var(--canvas-card-inset) round var(--canvas-card-radius));
+  /* 按住详情拖动和其他卡一样移动卡片，光标同可拖卡片的张开手；锁定卡拖不动，不给抓手。 */
+  cursor: grab;
+  user-select: none;
+}
+.canvas-document-detail-locked {
+  cursor: default;
+}
+/* 正文不拖选（要复制就双击打开文档）。Host 正文显式写了 user-select: text、链接写了文字光标，用两级类名压过；
+   标题按钮点了打开文档，保留它自己的光标。 */
+.canvas-document-detail .canvas-document-detail-body *:not(button) {
+  user-select: none;
+  cursor: inherit;
 }
 .canvas-document-detail-body {
   flex: 1;

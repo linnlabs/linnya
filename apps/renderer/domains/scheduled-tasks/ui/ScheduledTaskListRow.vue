@@ -38,9 +38,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useHistoryTime } from '@app/localization';
-import type { ScheduledTask } from '@app/schemas/scheduled-tasks';
+import { describeSchedule, type ScheduledTask } from '@app/schemas/scheduled-tasks';
 import { Switch } from '@linnya/renderer-ui';
-import { describeSchedule } from '../functions/describeSchedule';
 import { isTaskEnabled, presentTaskState, type ScheduledTaskPresentation } from '../functions/presentScheduledTask';
 import DeleteScheduledTaskDialog from './DeleteScheduledTaskDialog.vue';
 import ScheduledTaskMoreMenu, { type ScheduledTaskMenuAction } from './ScheduledTaskMoreMenu.vue';
@@ -50,13 +49,13 @@ import { useScheduledTaskLocalization } from './useScheduledTaskLocalization';
 const props = defineProps<{ readonly task: ScheduledTask }>();
 const emit = defineEmits<{ open: []; edit: [] }>();
 
-const { scheduledTaskMessage } = useScheduledTaskLocalization();
-const { scheduledTime, scheduledDate } = useHistoryTime();
+const { currentLocale, scheduledTaskMessage } = useScheduledTaskLocalization();
+const { now, scheduledTime } = useHistoryTime();
 const { busy, setEnabled, runNow, deleteTask } = useScheduledTaskActions(() => props.task);
 
 const deleteOpen = ref(false);
 const enabled = computed(() => isTaskEnabled(props.task));
-const scheduleText = computed(() => describeSchedule(props.task.schedule, scheduledTaskMessage, scheduledDate));
+const scheduleText = computed(() => describeSchedule(props.task.schedule, { locale: currentLocale.value, now: now.value }));
 /** 列头已经写了“下次运行”，排好时间的任务这里只写时刻；模型不可用时写明，到点会失败。 */
 const state = computed<ScheduledTaskPresentation>(() => {
   if (props.task.state !== 'scheduled') return presentTaskState(props.task, scheduledTaskMessage, null);

@@ -1,4 +1,11 @@
-import type { CanvasCard, CanvasCardId, CanvasPoint } from '@plugin/canvas/shared';
+import { createTimer } from '@linnya/renderer-ui';
+import type {
+  CanvasCamera,
+  CanvasCard,
+  CanvasCardId,
+  CanvasPoint,
+  CanvasRectangle,
+} from '@plugin/canvas/shared';
 import {
   cardRasterKey,
   createHtmlCardRasterizer,
@@ -23,11 +30,32 @@ import type {
 } from '../definitions/canvasRasterPresentation';
 import { createCanvasRasterCadence } from '../functions/createCanvasRasterCadence';
 import { prioritizeCanvasRasterCards } from '../functions/prioritizeCanvasRasterCards';
+import {
+  quantizeCanvasRasterRegions,
+  resolveCanvasPrefetchViewport,
+} from '../functions/quantizeCanvasRasterRegions';
 import { canvasUserMessage } from '../features/localization';
 
 const NO_EXTERNAL_CONTENT = { scope: '', revision: '' };
+const IDLE_ATLAS_SHRINK_MS = 1500;
+const PREFETCH_MAX_CARDS = 6;
+const PREFETCH_PIXEL_BUDGET = 4_000_000;
 /** 记住的卡面用的位图键；正式出图的键都以出图环境开头，不会与它相同，所以总会重新出图。 */
 const REMEMBERED_KEY = 'remembered';
+/**
+ * 统一几何采样阶梯：常规浏览段（0.3x–1.0x）按 0.5/1/2 倍整档跨越，近景放大段按 3/4/6/8 细分控显存，
+ * 既保证 50%/100%/150%/200%/400%（含 DPR 1/2）精确命中，又大幅减少连续放大过程中的反复跨档失效，
+ * 同时消除 40→41 卡全屏换档与 1120px 3× 显存膨胀，并保留缩放途中鼠标附近优先渐进补清与 120ms 淡入。
+ */
+const CANVAS_RASTER_SCALE_TIERS = [0.5, 1, 2, 3, 4, 6, 8] as const;
+
+export function resolveCanvasRasterTierScale(targetScale: number): number {
+  const safe = Math.max(0.5, targetScale);
+  for (const tier of CANVAS_RASTER_SCALE_TIERS) {
+    if (safe <= tier * 1.0001) return tier;
+  }
+  return CANVAS_RASTER_SCALE_TIERS[CANVAS_RASTER_SCALE_TIERS.length - 1];
+}
 
 /** 可见内容的派生投影；正文/相机/主题都由各owner提供，不另存一份正文。 */
 export function createCanvasRasterPresentation(options: CanvasRasterPresentationOptions) {
@@ -39,6 +67,7 @@ class CanvasRasterPresentation {
   private readonly queue;
   private readonly queueCapacity;
   private readonly cadence;
+  private readonly atlasShrink = createTimer();
   private priority = new Map<CanvasCardId, number>();
   private pointer: CanvasPoint | null = null;
   private readonly pending = new Map<CanvasCardId, CanvasRasterPending>();
@@ -53,6 +82,11 @@ class CanvasRasterPresentation {
   private readonly descriptors = new WeakMap<CanvasCard, string>();
   private disposed = false;
   private pump = false;
+  private cachedFontKey: string | null = null;
+  private fontObserver: MutationObserver | null = null;
+  private lastCamera: CanvasCamera | null = null;
+  private prefetchRegion: CanvasRectangle | null = null;
+  private prefetchIds = new Set<CanvasCardId>();
   private refreshes = 0;
   private maximumRefreshMs = 0;
   private requestedTiles = 0;
@@ -99,6 +133,19 @@ class CanvasRasterPresentation {
       passive: true,
     });
     options.kernel.canvas.addEventListener('pointerleave', this.pointerLeft);
+    this.installFontObserver();
+  }
+  private installFontObserver(): void {
+    if (typeof MutationObserver === 'undefined') return;
+    const clearFont = () => {
+      this.cachedFontKey = null;
+    };
+    const observer = new MutationObserver(clearFont);
+    const doc = this.options.host.ownerDocument;
+    if (doc.documentElement) observer.observe(doc.documentElement, { attributes: true });
+    if (doc.body) observer.observe(doc.body, { attributes: true });
+    observer.observe(this.options.host, { attributes: true });
+    this.fontObserver = observer;
   }
   private suspended(): boolean {
     return (
@@ -155,19 +202,14 @@ class CanvasRasterPresentation {
       exactKey = baseKey + exact,
       focused = this.preciseCards.get(card.id);
     if (focused && focused !== exactKey) this.preciseCards.delete(card.id);
-    const precise =
-      frame.precise ?? (focused === exactKey || (camera.zoom >= 0.75 && frame.count <= 40));
-    const physicalWidth = precise
-      ? screenWidth
-      : screenWidth <= 140
-        ? 70
-        : screenWidth <= 280
-          ? 280
-          : screenWidth <= 560
-            ? 560
-            : 1120;
-    const scale = physicalWidth / card.width,
-      key = precise ? exactKey : baseKey + 'bucket';
+    // 只有进入正文编辑（prepareEditing）或已钉住的精确编辑卡走 exact；常规浏览与缩放统一走几何采样阶梯，
+    // 缩小直接复用高档位图，放大跨档继续沿用鼠标附近优先补图。
+    const precise = frame.precise ?? focused === exactKey;
+    const scale = precise
+      ? camera.zoom * pixelRatio
+      : resolveCanvasRasterTierScale(camera.zoom * pixelRatio);
+    const physicalWidth = precise ? screenWidth : card.width * scale;
+    const key = precise ? exactKey : baseKey + 'bucket';
     return {
       card,
       key,
@@ -185,15 +227,25 @@ class CanvasRasterPresentation {
   }
   private missing(identity: CanvasRasterIdentity): CanvasRasterDemand {
     const { card, key, scale, precise, physicalWidth } = identity;
-    const regions = splitCardRasterRegions(
-      this.options.kernel.readMissingBitmapRegions(
-        card.id,
-        key,
-        this.options.kernel.readVisibleCardRegions(card.id),
-        { scale, exact: precise }
-      ),
-      scale
-    );
+    const visible = this.options.kernel.readVisibleCardRegions(card.id);
+    const rawMissing = this.options.kernel.readMissingBitmapRegions(card.id, key, visible, {
+      scale,
+      exact: precise,
+    });
+    const quantized =
+      !rawMissing.length || precise
+        ? rawMissing
+        : this.options.kernel.readMissingBitmapRegions(
+            card.id,
+            key,
+            quantizeCanvasRasterRegions({
+              missing: rawMissing,
+              unoccluded: this.options.kernel.readUnoccludedCardRegions?.(card.id) ?? visible,
+              scale,
+            }),
+            { scale, exact: false }
+          );
+    const regions = splitCardRasterRegions(quantized, scale);
     return { ...identity, jobKey: key + physicalWidth + JSON.stringify(regions), regions };
   }
   private accept(demand: CanvasRasterDemand): boolean {
@@ -209,6 +261,7 @@ class CanvasRasterPresentation {
     return true;
   }
   private enqueue(demand: CanvasRasterDemand): Promise<boolean> {
+    this.atlasShrink.cancel();
     for (const region of demand.regions) {
       this.requestedTiles++;
       this.requestedPixels +=
@@ -232,6 +285,17 @@ class CanvasRasterPresentation {
     this.pending.set(demand.card.id, job);
     return completion;
   }
+  private canInstallCompleted(current: CanvasCard | null, demand: CanvasRasterDemand): boolean {
+    if (!current) return false;
+    const active =
+      this.options.kernel.readVisibleCardRegions(current.id).length > 0 ||
+      this.prefetchIds.has(current.id);
+    if (!active) return false;
+    return (
+      this.identity(current, { count: 1, font: this.fontKey(), precise: demand.precise }).key ===
+      demand.key
+    );
+  }
   private complete(
     demand: CanvasRasterDemand,
     result: RasterQueueResult<CanvasCardRasterOutput>,
@@ -241,12 +305,7 @@ class CanvasRasterPresentation {
     if (this.pending.get(demand.card.id) === job) this.pending.delete(demand.card.id);
     if (result.status === 'ready' && result.value.kind === 'ready') {
       const current = this.options.kernel.readCard(demand.card.id);
-      if (
-        current &&
-        this.options.kernel.readVisibleCardRegions(current.id).length &&
-        this.identity(current, { count: 1, font: this.fontKey(), precise: demand.precise }).key ===
-          demand.key
-      ) {
+      if (current && this.canInstallCompleted(current, demand)) {
         installed = this.options.kernel.setRasterTiles(
           current.id,
           current.revision,
@@ -259,7 +318,19 @@ class CanvasRasterPresentation {
     else if (result.status === 'ready' && result.value.kind === 'failed')
       this.fail(demand, result.value.error);
     if (result.status === 'ready') this.schedule();
+    if (!this.disposed && this.pending.size === 0)
+      this.atlasShrink.start(() => this.rasterizer.shrinkAtlas?.(), IDLE_ATLAS_SHRINK_MS);
     return installed;
+  }
+  private isVerifiedReusableRecall(
+    identity: CanvasRasterIdentity,
+    remembered: { readonly portable: string; readonly scale: number }
+  ): boolean {
+    const { card } = identity;
+    if (card.type === 'document' || identity.precise) return false;
+    if ((this.options.readReferences?.(card).length ?? 0) > 0) return false;
+    if (this.options.readContentLoading?.(card)) return false;
+    return remembered.portable === identity.portable && remembered.scale >= identity.scale;
   }
   /**
    * 先画上次记住的卡面，正式内容照常重新出图。记住的画面只在引用的文档都确认仍可见后才给出，
@@ -278,17 +349,25 @@ class CanvasRasterPresentation {
     const remembered = memory.recall(card.id, identity.base, visible === true);
     if (remembered === 'pending') this.awaiting.add(card.id);
     if (!remembered || remembered === 'pending') return;
-    const installed = kernel.setRasterTiles(card.id, card.revision, REMEMBERED_KEY, [
-      {
-        bitmap: remembered.bitmap,
-        x: 0,
-        y: 0,
-        width: card.width,
-        height: card.height,
-        scale: remembered.scale,
-      },
-    ]);
-    if (installed) this.recalled.set(card.id, remembered);
+    // 无外部文档引用的自包含卡（文字/图片卡）：内容、环境、采样档均已核验完全一致时直接复用为正式位图，
+    // 跳过切回画布时的重复 HTML 光栅；带文档引用的卡仍保留正式预览复核与无缝替换合同。
+    const verifiedReusable = this.isVerifiedReusableRecall(identity, remembered);
+    const installed = kernel.setRasterTiles(
+      card.id,
+      card.revision,
+      verifiedReusable ? identity.key : REMEMBERED_KEY,
+      [
+        {
+          bitmap: remembered.bitmap,
+          x: 0,
+          y: 0,
+          width: card.width,
+          height: card.height,
+          scale: remembered.scale,
+        },
+      ]
+    );
+    if (installed && !verifiedReusable) this.recalled.set(card.id, remembered);
   }
   private publishAwaiting(visible: readonly CanvasCard[]): void {
     if (!this.options.memory) return;
@@ -322,16 +401,23 @@ class CanvasRasterPresentation {
     this.options.memory?.dismiss(demand.card.id);
     this.options.reportFailure(canvasUserMessage(error));
   }
-  private reconcileInterest(visible: readonly CanvasCard[]): boolean {
+  private reconcileInterest(
+    visible: readonly CanvasCard[],
+    prefetch: readonly CanvasCard[]
+  ): boolean {
     const ids = new Set(visible.map(card => card.id));
+    const prefetchIds = new Set(prefetch.map(card => card.id));
+    this.prefetchIds = prefetchIds;
     for (const card of visible) this.options.kernel.setRasterScope(card.id, this.scope(card));
+    for (const card of prefetch) this.options.kernel.setRasterScope(card.id, this.scope(card));
     for (const id of this.pending.keys())
-      if (!ids.has(id) && !this.preparingEdits.has(id)) {
+      if (!ids.has(id) && !prefetchIds.has(id) && !this.preparingEdits.has(id)) {
         this.queue.cancel(id);
         this.pending.delete(id);
       }
     for (const id of this.preciseCards.keys()) if (!ids.has(id)) this.preciseCards.delete(id);
     if (this.cadence.paused(visible.length, this.options.kernel.readRenderStatus().limited)) {
+      this.prefetchIds.clear();
       for (const id of this.pending.keys())
         if (!this.preparingEdits.has(id)) {
           this.queue.cancel(id);
@@ -340,6 +426,64 @@ class CanvasRasterPresentation {
       return false;
     }
     return true;
+  }
+  private readPrefetchCandidates(camera: CanvasCamera): readonly CanvasCard[] {
+    const prev = this.lastCamera;
+    if (!prev || prev.x !== camera.x || prev.y !== camera.y || prev.zoom !== camera.zoom) {
+      this.prefetchRegion = resolveCanvasPrefetchViewport({
+        previous: prev,
+        current: camera,
+        width: this.options.kernel.canvas.clientWidth,
+        height: this.options.kernel.canvas.clientHeight,
+      });
+      this.lastCamera = { ...camera };
+    } else if (!this.cadence.moving()) {
+      this.prefetchRegion = null;
+    }
+    if (!this.prefetchRegion || camera.zoom < 0.3) return [];
+    return this.options.kernel.readPrefetchCards?.(this.prefetchRegion, PREFETCH_MAX_CARDS) ?? [];
+  }
+  private enqueuePrefetch(
+    prefetch: readonly CanvasCard[],
+    visibleCount: number,
+    font: string
+  ): void {
+    if (!prefetch.length || this.pending.size >= this.queueCapacity) return;
+    let remainingPixels = PREFETCH_PIXEL_BUDGET;
+    for (const card of prefetch) {
+      if (this.pending.size >= this.queueCapacity || remainingPixels <= 0) break;
+      if (this.preparingEdits.has(card.id) || this.options.readContentLoading?.(card)) continue;
+      const identity = this.identity(card, { count: visibleCount, font });
+      const tile: CanvasRectangle = {
+        x: 0,
+        y: 0,
+        width: Math.min(512, card.width),
+        height: Math.min(512, card.height),
+      };
+      const regions = splitCardRasterRegions(
+        this.options.kernel.readMissingBitmapRegions(card.id, identity.key, [tile], {
+          scale: identity.scale,
+          exact: false,
+        }),
+        identity.scale
+      );
+      if (!regions.length) continue;
+      const pixels = regions.reduce(
+        (sum, region) =>
+          sum +
+          Math.ceil(region.width * identity.scale) * Math.ceil(region.height * identity.scale),
+        0
+      );
+      if (pixels > remainingPixels) continue;
+      const demand: CanvasRasterDemand = {
+        ...identity,
+        jobKey: identity.key + identity.physicalWidth + JSON.stringify(regions),
+        regions,
+      };
+      if (!this.accept(demand)) continue;
+      remainingPixels -= pixels;
+      void this.enqueue(demand);
+    }
   }
   private prioritized(visible: readonly CanvasCard[]): readonly CanvasCard[] {
     if (this.cadence.reorder() || visible.some(card => !this.priority.has(card.id))) {
@@ -354,7 +498,11 @@ class CanvasRasterPresentation {
       .sort(
         (a, b) => (this.priority.get(a.id) ?? Infinity) - (this.priority.get(b.id) ?? Infinity)
       );
-    this.queue.prioritize([...this.preparingEdits.keys(), ...prioritized.map(card => card.id)]);
+    this.queue.prioritize([
+      ...this.preparingEdits.keys(),
+      ...prioritized.map(card => card.id),
+      ...this.prefetchIds,
+    ]);
     return prioritized;
   }
   refresh(): void {
@@ -363,7 +511,8 @@ class CanvasRasterPresentation {
       camera = this.options.kernel.readCamera();
     this.cadence.observe(camera, this.options.kernel.readResolution());
     const visible = this.options.kernel.rasterCards();
-    if (!this.reconcileInterest(visible)) return;
+    const prefetch = this.readPrefetchCandidates(camera);
+    if (!this.reconcileInterest(visible, prefetch)) return;
     const font = this.fontKey(),
       prioritized = this.prioritized(visible);
     for (const card of prioritized) {
@@ -379,13 +528,19 @@ class CanvasRasterPresentation {
       if (this.pending.size >= this.queueCapacity) break;
       void this.enqueue(demand);
     }
+    this.enqueuePrefetch(prefetch, visible.length, font);
     this.publishAwaiting(visible);
     this.refreshes++;
     this.maximumRefreshMs = Math.max(this.maximumRefreshMs, performance.now() - started);
   }
-  private fontKey(): string {
+  private readLiveFontKey(): string {
     const style = getComputedStyle(this.options.host);
-    return `${style.fontFamily}/${style.getPropertyValue('-webkit-font-smoothing')}`;
+    const value = `${style.fontFamily}/${style.getPropertyValue('-webkit-font-smoothing')}`;
+    this.cachedFontKey = value;
+    return value;
+  }
+  private fontKey(): string {
+    return this.cachedFontKey ?? this.readLiveFontKey();
   }
   prepareEditing(id: CanvasCardId): Promise<'ready' | 'unavailable'> {
     const existing = this.preparingEdits.get(id);
@@ -403,7 +558,7 @@ class CanvasRasterPresentation {
     const card = this.options.kernel.readCard(id);
     if (!card || !this.options.kernel.readVisibleCardRegions(id).length) return 'unavailable';
     this.options.kernel.setRasterScope(id, this.scope(card));
-    const demand = this.demand(card, { count: 1, font: this.fontKey(), precise: true });
+    const demand = this.demand(card, { count: 1, font: this.readLiveFontKey(), precise: true });
     if (!demand.regions.length) {
       this.preciseCards.set(id, demand.key);
       return 'ready';
@@ -512,11 +667,18 @@ class CanvasRasterPresentation {
     // 趁内核还在，把还没写盘的卡面读回来。
     this.options.memory?.disconnect();
     this.recalled.clear();
+    this.atlasShrink.cancel();
     this.cadence.dispose();
     this.cancelPending();
     this.preciseCards.clear();
     this.priority.clear();
+    this.prefetchIds.clear();
+    this.prefetchRegion = null;
+    this.lastCamera = null;
     this.pointer = null;
+    this.fontObserver?.disconnect();
+    this.fontObserver = null;
+    this.cachedFontKey = null;
     this.options.host.ownerDocument.removeEventListener('visibilitychange', this.visibilityChanged);
     this.options.kernel.canvas.removeEventListener('pointermove', this.pointerChanged, true);
     this.options.kernel.canvas.removeEventListener('wheel', this.pointerChanged, true);

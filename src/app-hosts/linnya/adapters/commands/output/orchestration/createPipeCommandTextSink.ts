@@ -29,6 +29,11 @@ interface PendingStableText {
 
 interface MutableTextStreamPersistence {
   writer?: ToolOutputTextBlobWriter;
+  replayProjection?: PipeCommandTextProjectionSession;
+  spilledIngestionStarted: boolean;
+  spilledInProgress: boolean;
+  pendingInlineItems: number;
+  channelIdleWaiters: Array<() => void>;
   persistedCharacters: number;
   persistedNewlines: number;
   droppedCharacters: number;
@@ -72,6 +77,10 @@ function validateLimits(raw: PipeCommandTextSinkLimits): PipeCommandTextSinkLimi
 
 function createStream(): MutableTextStreamPersistence {
   return {
+    spilledIngestionStarted: false,
+    spilledInProgress: false,
+    pendingInlineItems: 0,
+    channelIdleWaiters: [],
     persistedCharacters: 0,
     persistedNewlines: 0,
     droppedCharacters: 0,
@@ -119,6 +128,20 @@ export function createPipeCommandTextSink(
   let settlementPromise: Promise<PipeCommandTextSettlement> | undefined;
   let idleWaiters: Array<() => void> = [];
 
+  function wakeChannelIdleWaiters(channel: CommandPipeOutputChannel): void {
+    const stream = streams[channel];
+    if (stream.pendingInlineItems > 0 || stream.channelIdleWaiters.length === 0) return;
+    const waiters = stream.channelIdleWaiters;
+    stream.channelIdleWaiters = [];
+    for (const resolve of waiters) resolve();
+  }
+
+  function waitForChannelIdle(channel: CommandPipeOutputChannel): Promise<void> {
+    const stream = streams[channel];
+    if (stream.pendingInlineItems === 0) return Promise.resolve();
+    return new Promise(resolve => stream.channelIdleWaiters.push(resolve));
+  }
+
   function wakeIdleWaiters(): void {
     if (pumpRunning || pendingHead < pending.length) return;
     const waiters = idleWaiters;
@@ -139,6 +162,7 @@ export function createPipeCommandTextSink(
       if (item.channel === channel) {
         pendingEvents -= 1;
         pendingCharacters -= item.text.length;
+        streams[channel].pendingInlineItems -= 1;
         streams[channel].droppedCharacters += item.text.length;
         continue;
       }
@@ -147,6 +171,7 @@ export function createPipeCommandTextSink(
     }
     pending.length = writeIndex;
     pendingHead = 0;
+    wakeChannelIdleWaiters(channel);
   }
 
   async function abortWriter(stream: MutableTextStreamPersistence): Promise<void> {
@@ -218,6 +243,8 @@ export function createPipeCommandTextSink(
         } finally {
           pendingEvents -= 1;
           pendingCharacters -= item.text.length;
+          streams[item.channel].pendingInlineItems -= 1;
+          wakeChannelIdleWaiters(item.channel);
         }
       }
     } finally {
@@ -249,6 +276,7 @@ export function createPipeCommandTextSink(
     pending.push({ channel, text });
     pendingEvents += 1;
     pendingCharacters += text.length;
+    stream.pendingInlineItems += 1;
     void pump();
   }
 
@@ -343,12 +371,80 @@ export function createPipeCommandTextSink(
     });
   }
 
+  function handleProjectionFailure(): void {
+    if (safeSnapshotDirty) {
+      try {
+        lastSafeSnapshot = projection.snapshot();
+      } catch {
+        safeSnapshotDirty = false;
+      }
+      safeSnapshotDirty = false;
+    }
+    projectionFailed = true;
+    observation.markProjectionFailed();
+  }
+
+  function projectBytesToMain(
+    channel: CommandPipeOutputChannel,
+    bytes: Uint8Array,
+  ): string | undefined {
+    try {
+      const delta = projection.write(channel, bytes);
+      if (projection.snapshotCurrentLogicalLines) {
+        observation.accept({
+          channel,
+          stableText: delta.stableText,
+          currentLogicalLines: projection.snapshotCurrentLogicalLines(),
+        });
+        safeSnapshotDirty = true;
+      } else {
+        const snapshot = projection.snapshot();
+        observation.accept({
+          channel,
+          stableText: delta.stableText,
+          currentLogicalLines: snapshot.currentLogicalLines,
+        });
+        lastSafeSnapshot = snapshot;
+        safeSnapshotDirty = false;
+      }
+      return delta.stableText;
+    } catch {
+      // 文本只是 raw byte 的派生投影；投影 bug 必须熔断文本层，不能停止 pipe drain 或改命令终因。
+      handleProjectionFailure();
+      return undefined;
+    }
+  }
+
+  async function appendStableTextDirectly(
+    channel: CommandPipeOutputChannel,
+    text: string,
+  ): Promise<void> {
+    if (text.length === 0) return;
+    const stream = streams[channel];
+    if (stream.overloaded || stream.failureCode) {
+      stream.droppedCharacters += text.length;
+      return;
+    }
+    try {
+      const writer = await requireWriter(channel);
+      await writer.append(text);
+      stream.persistedCharacters += text.length;
+      stream.persistedNewlines += countNewlines(text);
+    } catch {
+      failStream(channel, stream.failureCode ?? 'writer_append_failed', text);
+    }
+  }
+
   function beginSettlement(
     source: Readonly<Record<CommandPipeOutputChannel, 'not_started' | 'complete' | 'interrupted'>>,
   ): Promise<PipeCommandTextSettlement> {
     if (settlementPromise) return settlementPromise;
+    if (streams.stdout.spilledInProgress || streams.stderr.spilledInProgress) {
+      throw new Error('cannot settle command text while spilled ingestion is in progress');
+    }
     settlementStarted = true;
     let finalization: HostTextProjectionFinalization;
+    const replayTrailing: Partial<Record<CommandPipeOutputChannel, string>> = {};
     if (projectionFailed) {
       observation.markProjectionFailed();
       finalization = Object.freeze({
@@ -362,6 +458,12 @@ export function createPipeCommandTextSink(
     } else {
       try {
         const completed = projection.finalize();
+        for (const channel of ['stdout', 'stderr'] as const) {
+          const replayProjection = streams[channel].replayProjection;
+          if (replayProjection) {
+            replayTrailing[channel] = replayProjection.finalize().trailingStableText[channel];
+          }
+        }
         finalization = Object.freeze({
           trailingStableText: completed.trailingStableText,
           agentPreview: completed.agentPreview,
@@ -371,16 +473,7 @@ export function createPipeCommandTextSink(
           }),
         });
       } catch {
-        if (safeSnapshotDirty) {
-          try {
-            lastSafeSnapshot = projection.snapshot();
-          } catch {
-            safeSnapshotDirty = false;
-          }
-          safeSnapshotDirty = false;
-        }
-        projectionFailed = true;
-        observation.markProjectionFailed();
+        handleProjectionFailure();
         finalization = Object.freeze({
           trailingStableText: Object.freeze({ stdout: '', stderr: '' }),
           agentPreview: lastSafeSnapshot.stablePreview,
@@ -391,13 +484,33 @@ export function createPipeCommandTextSink(
         });
       }
     }
-    offerStableText('stdout', finalization.trailingStableText.stdout);
-    offerStableText('stderr', finalization.trailingStableText.stderr);
+
+    if (!streams.stdout.spilledIngestionStarted) {
+      offerStableText('stdout', finalization.trailingStableText.stdout);
+    }
+    if (!streams.stderr.spilledIngestionStarted) {
+      offerStableText('stderr', finalization.trailingStableText.stderr);
+    }
     observation.close({ trailingStableText: finalization.trailingStableText });
 
+    const stdoutTrailing = replayTrailing.stdout ?? finalization.trailingStableText.stdout;
+    const stderrTrailing = replayTrailing.stderr ?? finalization.trailingStableText.stderr;
     settlementPromise = (async () => {
       await waitForIdle();
-      await Promise.all([finalizeStream('stdout'), finalizeStream('stderr')]);
+      await Promise.all([
+        (async () => {
+          if (streams.stdout.spilledIngestionStarted) {
+            await appendStableTextDirectly('stdout', stdoutTrailing);
+          }
+          await finalizeStream('stdout');
+        })(),
+        (async () => {
+          if (streams.stderr.spilledIngestionStarted) {
+            await appendStableTextDirectly('stderr', stderrTrailing);
+          }
+          await finalizeStream('stderr');
+        })(),
+      ]);
       return buildSettlement(finalization, source);
     })();
     return settlementPromise;
@@ -407,41 +520,87 @@ export function createPipeCommandTextSink(
     observation,
     accept(channel, bytes) {
       if (settlementStarted) throw new Error('cannot accept command text after settlement started');
-      if (projectionFailed) return;
-      try {
-        const delta = projection.write(channel, bytes);
-        if (projection.snapshotCurrentLogicalLines) {
-          observation.accept({
-            channel,
-            stableText: delta.stableText,
-            currentLogicalLines: projection.snapshotCurrentLogicalLines(),
-          });
-          offerStableText(channel, delta.stableText);
-          safeSnapshotDirty = true;
-        } else {
-          const snapshot = projection.snapshot();
-          observation.accept({
-            channel,
-            stableText: delta.stableText,
-            currentLogicalLines: snapshot.currentLogicalLines,
-          });
-          offerStableText(channel, delta.stableText);
-          lastSafeSnapshot = snapshot;
-          safeSnapshotDirty = false;
-        }
-      } catch {
-        // 文本只是 raw byte 的派生投影；投影 bug 必须熔断文本层，不能停止 pipe drain 或改命令终因。
-        if (safeSnapshotDirty) {
-          try {
-            lastSafeSnapshot = projection.snapshot();
-          } catch {
-            safeSnapshotDirty = false;
-          }
-          safeSnapshotDirty = false;
-        }
-        projectionFailed = true;
-        observation.markProjectionFailed();
+      if (streams[channel].spilledIngestionStarted) {
+        throw new Error(`cannot accept inline command text on ${channel} after spilled ingestion started`);
       }
+      if (projectionFailed) return;
+      const stableText = projectBytesToMain(channel, bytes);
+      if (stableText !== undefined) {
+        offerStableText(channel, stableText);
+      }
+    },
+    async acceptSpilledChunk(channel, bytes) {
+      if (settlementStarted) {
+        throw new Error('cannot accept spilled command text after settlement started');
+      }
+      const stream = streams[channel];
+      if (stream.spilledInProgress) {
+        throw new Error(`concurrent spilled command text ingestion on ${channel}`);
+      }
+      stream.spilledIngestionStarted = true;
+      if (bytes.byteLength === 0 || projectionFailed) return;
+      stream.spilledInProgress = true;
+      try {
+        await waitForChannelIdle(channel);
+        if (projectionFailed) return;
+        const stableText = projectBytesToMain(channel, bytes);
+        if (stableText === undefined || stableText.length === 0) return;
+        await appendStableTextDirectly(channel, stableText);
+      } finally {
+        stream.spilledInProgress = false;
+      }
+    },
+    async acceptReplayChunk(channel, bytes, inlineBytes, chunkOffset) {
+      if (settlementStarted) {
+        throw new Error('cannot accept replayed command text after settlement started');
+      }
+      const stream = streams[channel];
+      if (stream.spilledInProgress) {
+        throw new Error(`concurrent spilled command text ingestion on ${channel}`);
+      }
+      stream.spilledIngestionStarted = true;
+      if (bytes.byteLength === 0 || projectionFailed) return;
+      stream.spilledInProgress = true;
+      try {
+        await waitForChannelIdle(channel);
+        if (projectionFailed) return;
+        if (!stream.replayProjection) {
+          // inline 阶段队列过载后改为从原始文件 0 偏移全量背压回放，丢弃不完整 writer 重建干净 blob。
+          await abortWriter(stream);
+          stream.writer = undefined;
+          stream.persistedCharacters = 0;
+          stream.persistedNewlines = 0;
+          stream.droppedCharacters = 0;
+          stream.overloaded = false;
+          stream.failureCode = undefined;
+          stream.cleanup = 'not_required';
+          stream.replayProjection = dependencies.createProjectionSession({
+            encoding: input.encoding,
+            currentLogicalLineLimits: input.currentLogicalLineLimits,
+            agentTextProjectionLimits: input.agentTextProjectionLimits,
+          });
+        }
+        let replayStableText: string;
+        try {
+          replayStableText = stream.replayProjection.write(channel, bytes).stableText;
+        } catch {
+          handleProjectionFailure();
+          return;
+        }
+        if (chunkOffset + bytes.byteLength > inlineBytes) {
+          const tailStart = Math.max(0, inlineBytes - chunkOffset);
+          const tailSlice = tailStart === 0 ? bytes : bytes.subarray(tailStart);
+          if (projectBytesToMain(channel, tailSlice) === undefined) return;
+        }
+        if (replayStableText.length > 0) {
+          await appendStableTextDirectly(channel, replayStableText);
+        }
+      } finally {
+        stream.spilledInProgress = false;
+      }
+    },
+    isStreamOverloaded(channel) {
+      return streams[channel].overloaded && !streams[channel].failureCode;
     },
     snapshot() {
       if (projectionFailed) return lastSafeSnapshot;

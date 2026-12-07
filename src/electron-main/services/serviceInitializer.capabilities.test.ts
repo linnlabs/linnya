@@ -99,13 +99,13 @@ describe('服务初始化：能力步骤失败只停掉这项能力', () => {
 
   it('模型配置加载失败：照常完成，记下原因，其余能力不受影响', async () => {
     stubStep('initializeModelCatalog', async () => {
-      throw new Error('user_models.json 无法读取：Unexpected end of JSON input');
+      throw new Error('provider_configurations.json 无法读取：Unexpected end of JSON input');
     });
     const services = await createInitializer().initializeServices();
     expect(services.capabilityFailures).toEqual([
       {
         capability: 'models',
-        message: '模型配置没有加载成功（user_models.json 无法读取：Unexpected end of JSON input）',
+        message: '模型配置没有加载成功（provider_configurations.json 无法读取：Unexpected end of JSON input）',
       },
     ]);
   });

@@ -1,11 +1,18 @@
 import type { JsonValue } from '@app/schemas';
-import type { BaseRowQuery, BaseRowWindowSource, BaseSort, BaseWindowRow } from '@plugin/base/shared';
+import type {
+  BaseRowQuery,
+  BaseRowWindowSource,
+  BaseSort,
+  BaseView,
+  BaseWindowRow,
+} from '@plugin/base/shared';
 import { onScopeDispose, shallowRef, type Ref } from 'vue';
 import { RowWindowCache, type RowWindowCacheStats } from '../functions/rowWindowCache';
 
 export interface RowWindowControllerOptions {
   readonly source: Ref<BaseRowWindowSource>;
   readonly containerId: Ref<string>;
+  readonly filter: Ref<BaseView['filter'] | undefined>;
   readonly sorts: Ref<readonly BaseSort[]>;
   readonly prefetchEnabled: Ref<boolean>;
 }
@@ -29,6 +36,7 @@ export function useRowWindowController(options: RowWindowControllerOptions) {
   function buildQuery(): BaseRowQuery {
     return {
       containerId: options.containerId.value,
+      ...(options.filter.value ? { filter: options.filter.value } : {}),
       sorts: options.sorts.value,
     };
   }

@@ -111,7 +111,7 @@ function fixture(options: CanvasInteractionOptions = {}) {
     clearDragPreview: clear,
   };
   const intents: CanvasKernelIntent[] = [];
-  const cleanup = installCanvasInteraction(
+  const control = installCanvasInteraction(
     kernel,
     intent => {
       intents.push(intent);
@@ -121,7 +121,7 @@ function fixture(options: CanvasInteractionOptions = {}) {
     options
   );
   cleanups.push(() => {
-    cleanup();
+    control.dispose();
     canvas.remove();
   });
   const pointer = (type: string, x: number, y: number, options: MouseEventInit = {}) => {
@@ -137,6 +137,7 @@ function fixture(options: CanvasInteractionOptions = {}) {
   };
   return {
     canvas,
+    control,
     cards,
     intents,
     brush,
@@ -344,6 +345,34 @@ describe('Canvas pointer gestures', () => {
     expect(f.intents).toContainEqual({ kind: 'hover', id: null, edgeId: null });
     expect(f.hoverEdge).toHaveBeenLastCalledWith(null);
     expect(f.cursor()).toBeNull();
+  });
+  it('盖住卡面的DOM叠层把按下交给手势后，canvas接着拖动并只提交一次；单击叠层不移动卡片', () => {
+    const f = fixture();
+    // 先单选第一张卡：近景文档详情只在单选时盖在卡面上。
+    f.pointer('pointerdown', 10, 10);
+    f.pointer('pointerup', 10, 10);
+    const overlay = document.createElement('section');
+    document.body.append(overlay);
+    cleanups.push(() => overlay.remove());
+    overlay.addEventListener('pointerdown', event => f.control.press(event));
+    const press = (x: number, y: number) => {
+      const event = new MouseEvent('pointerdown', { clientX: x, clientY: y, button: 0 });
+      Object.defineProperty(event, 'pointerId', { value: 1 });
+      overlay.dispatchEvent(event);
+    };
+    press(10, 10);
+    // 叠层收到的按下由canvas捕获指针，后续移动与松手都落到canvas上。
+    expect(f.canvas.hasPointerCapture(1)).toBe(true);
+    f.pointer('pointermove', 30, 20);
+    f.pointer('pointermove', 40, 20);
+    f.pointer('pointerup', 40, 20);
+    const moves = f.intents.filter(intent => intent.kind === 'move');
+    expect(moves).toHaveLength(1);
+    expect(moves[0]).toMatchObject({ ids: [f.cards[0]?.id], dx: 30, dy: 10 });
+    press(12, 12);
+    f.pointer('pointerup', 12, 12);
+    expect(f.intents.filter(intent => intent.kind === 'move')).toHaveLength(1);
+    expect(f.selected()).toEqual([f.cards[0]?.id]);
   });
   it('鼠标从卡片移到同级连线圆点或缩放热区时不清空悬停，避免四边中点反复闪烁', () => {
     const f = fixture();

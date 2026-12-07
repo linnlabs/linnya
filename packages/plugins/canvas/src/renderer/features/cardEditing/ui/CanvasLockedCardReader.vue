@@ -27,7 +27,7 @@
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
-import { createMarkdownDocumentFragment } from '@linnya/markdown-document-core';
+import { createMarkdownDocumentFragment } from '@linnya/markdown-document-core/readonly';
 import { JsonValueSchema } from '@app/schemas';
 import { IconButton, useTimer } from '@linnya/renderer-ui';
 import { CheckmarkIcon, CloseIcon, CopyIcon } from '@linnya/renderer-ui/icons';
