@@ -194,7 +194,7 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], rows
     const field = fields.get(fieldId);
     return !field || (!field.deleted && byTag.get(field.tagId)?.has(containerId) === true);
   }
-  return { port, revision: () => revision, available,
+  return { port, property: (id: string) => { const entry = fields.get(id); return entry && !entry.deleted ? entry.property : undefined; }, revision: () => revision, available,
     targetTag: (id: string) => fields.get(id)?.property.targetTagId,
     hasTag: (id: string,container: string) => byTag.get(id)?.has(container) === true,
     normalize(id: string, value: SemanticRecordValue | null) {

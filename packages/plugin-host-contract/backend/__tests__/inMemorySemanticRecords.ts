@@ -1,4 +1,4 @@
-import { SemanticLayerError } from '@app/schemas/semantic-field-values';
+import { invalidRecordQuery, type RecordQueryField, type SemanticValueType, SemanticLayerError } from '@app/schemas/semantic-field-values';
 import type { SemanticFieldPort } from '../semanticFields.ts';
 import { createInMemorySemanticFields, type TestFieldTag } from './inMemorySemanticFields.ts';
 import { randomUUID } from 'node:crypto';
@@ -8,7 +8,9 @@ import type {
   SemanticRecordObjectRef, SemanticRecordPort, SemanticRecordValue, SemanticRecordWindowVersion,
   SemanticRecordWriteFailure, SemanticRecordWriteOptions, SemanticRecordWriteReceipt, SemanticRecordWriteResult,
 } from '../semanticRecords.ts';
-import { locateRecord, recordWindow, relationTargets, selectedRows, valueAt } from './semanticRecordWindows.ts';
+import { findRecords, groupRecords, locateRecord, recordWindow } from './semanticRecordWindows.ts';
+
+import { relationTargets, selectedRows, valueAt } from './semanticRecordSelection.ts';
 
 export interface SemanticRecordTestRuntimeOptions {
   readonly projectId: string;
@@ -70,6 +72,26 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
   }, {kind: options.runId === undefined ? 'user' : 'run', conversationId:null, agentId:null, rootAgentId:null});
   function project(row: SemanticRecord): SemanticRecord {
     return { ...row, values: Object.fromEntries(Object.entries(row.values).filter(([id]) => fields.available(id, row.containerId))) };
+  }
+  const schema = { available: fields.available, field(id: string,inferred:SemanticValueType='text'): RecordQueryField {
+    const field = fields.property(id);
+    if (field) return field;
+    // 早期无定义夹具允许直接写字段 ID；仅在这种夹具中从实际存储值识别基础类型。
+    if (!options.tags?.length) for (const row of state.rows.values()) {
+      const value = valueAt(row,id);
+      if (typeof value === 'string') return {valueType:'text',options:[]};
+      if (typeof value === 'number') return {valueType:'number',options:[]};
+      if (typeof value === 'boolean') return {valueType:'checkbox',options:[]};
+      if (typeof value === 'object' && 'kind' in value && value.kind === 'relation') return {valueType:'object_refs',options:[]};
+    }
+    if (!options.tags?.length) return {valueType:inferred,options:[]};
+    return invalidRecordQuery('没有该字段的活动定义');
+  }};
+  function queryResult<T>(run: () => T) {
+    try { return run(); } catch (error) {
+      if (error instanceof SemanticLayerError && error.code === 'invalid_query') return {kind:'invalid_query'} as const;
+      throw error;
+    }
   }
   function activeContainer(id: string): boolean {
     const doc = documents.get(id);
@@ -199,7 +221,8 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
         const actual = object && !object.inTrash ? object.revision : null;
         if (actual !== assertion.expectedRevision) return { kind: 'assertion_failed', assertionIndex, actual };
       } else {
-        const actual = selectedRows(availableRows(state), assertion.query).length;
+        const count = queryResult(() => selectedRows(availableRows(state), assertion.query,schema).length);
+        const actual = typeof count === 'number' && (assertion.query.containerId === undefined || activeContainer(assertion.query.containerId)) ? count : null;
         if (actual !== assertion.expectedCount) return { kind: 'assertion_failed', assertionIndex, actual };
       }
     }
@@ -243,9 +266,13 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       const row = record(state, id);
       return row ? structuredClone(project(row)) : null;
     },
-    readWindow(request) { return recordWindow(availableRows(state), projectId, { ...version(state, request.query.containerId) }, request); },
-    count(query) { return { total: selectedRows(availableRows(state), query).length, version: { ...version(state, query.containerId) } }; },
-    locate(query, index) { return locateRecord(availableRows(state), projectId, query, { ...version(state, query.containerId) }, index); },
+    readWindow(request) { return activeContainer(request.query.containerId) ? queryResult(() => recordWindow(availableRows(state),projectId,schema,version(state,request.query.containerId),request)) : {kind:'invalid_query'}; },
+    count(query) { return { total: selectedRows(availableRows(state), query,schema).length, version: { ...version(state, query.containerId) } }; },
+    locate(query, index) { return activeContainer(query.containerId) ? queryResult(() => locateRecord(availableRows(state),projectId,schema,query,version(state,query.containerId),index)) : {kind:'invalid_query'}; },
+    find(query,search) { if (!activeContainer(query.containerId)) invalidRecordQuery('容器不可用');
+      return {indices:findRecords(availableRows(state),schema,query,search),version:version(state,query.containerId)}; },
+    groups(query,id) { if (!activeContainer(query.containerId)) invalidRecordQuery('容器不可用');
+      return {groups:groupRecords(availableRows(state),schema,query,id),version:version(state,query.containerId)}; },
     readTargets(id, fieldId) {
       const row = record(state, id);
       if (!row) return [];
@@ -253,7 +280,7 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     },
     readBacklinks(target) {
       if (!lookup(state, target)) return [];
-      return selectedRows(availableRows(state), {}).flatMap(row => Object.entries(row.values)
+      return selectedRows(availableRows(state), {},schema).flatMap(row => Object.entries(row.values)
         .filter(([, value]) => relationTargets(value).some(ref => ref.kind === target.kind && ref.id === target.id))
         .map(([fieldId]) => ({ id: row.id, fieldId })));
     },

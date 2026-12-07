@@ -1,53 +1,93 @@
 import type Database from 'better-sqlite3';
+import type {
+  RecordQueryField,
+  RecordQueryFields,
+  SemanticRecordSortField,
+} from '@app/schemas/semantic-field-values';
 import type { SemanticRecordWindowVersion } from '@linnya/plugin-host-contract/backend/semanticRecords';
-import { registerSemanticFold } from '../../../features/query/orchestration/runSemanticQuery';
+import type { RecordOrderColumn } from '../../../features/records/functions/recordSeek';
 
-export interface RecordField { value_type: string; options_json: string }
 export function recordFieldVisible(rowId: string): string {
   return `EXISTS (SELECT 1 FROM semantic_object_tags t JOIN semantic_tag_fields f ON f.tag_id=t.tag_id
     JOIN semantic_tags tag ON tag.id=t.tag_id AND tag.deleted_at IS NULL
     WHERE t.object_kind='record' AND t.object_id=${rowId} AND f.property_id=?)`;
 }
-
 export function scalarKey(type: string, expression: string): string {
   if (type === 'datetime') return `semantic_instant_ms(${expression})`;
   if (type === 'text' || type === 'url') return `semantic_fold(${expression})`;
   return expression;
 }
-
 interface OrderMark {
-  container: string; field: string; data: number; definition: number; ordering: number;
+  container: string;
+  fields: string;
+  data: number;
+  definition: number;
+  ordering: number;
 }
-
-/** 每个连接只物化正在排序的一列，含空值。TEMP 写入不占工作区写锁，连接关闭即释放。
- *  索引和对应水位同事务更新，即使外层是一次最后回滚的写入预览，也不会沿用错误的排序结果。 */
-export function prepareFieldOrder(db: Database.Database, containerId: string, fieldId: string, field: RecordField,
-  version: SemanticRecordWindowVersion): void {
-  registerSemanticFold(db);
-  db.exec(`CREATE TEMP TABLE IF NOT EXISTS semantic_window_order (
-      id TEXT PRIMARY KEY NOT NULL, container_id TEXT NOT NULL, deleted_at INTEGER, sort_value,
-      missing INTEGER GENERATED ALWAYS AS (sort_value IS NULL) VIRTUAL) WITHOUT ROWID;
-    CREATE INDEX IF NOT EXISTS temp.semantic_window_asc ON semantic_window_order(container_id, deleted_at, missing, sort_value, id);
-    CREATE INDEX IF NOT EXISTS temp.semantic_window_desc ON semantic_window_order(container_id, deleted_at, missing, sort_value DESC, id);
-    CREATE TEMP TABLE IF NOT EXISTS semantic_window_mark (
-      singleton INTEGER PRIMARY KEY CHECK(singleton=1), container TEXT, field TEXT, data INTEGER, definition INTEGER, ordering INTEGER);`);
-  const previous = db.prepare<[], OrderMark>('SELECT * FROM temp.semantic_window_mark WHERE singleton=1').get();
-  const reusable = previous && previous.container === containerId && previous.field === fieldId
-    && previous.definition === version.definitionRevision && previous.ordering === version.orderRevision;
-  if (reusable && previous.data === version.dataRevision) return;
-  if (!reusable) db.exec('DELETE FROM temp.semantic_window_order');
-  // 字段编辑只重算变过的行。整列定义变化、物理清空或切换排序列才重新建立身份集合。
-  const key = field.value_type === 'select' ? `(SELECT key FROM json_each(?) WHERE value ->> '$.id' = cell)`
-    : scalarKey(field.value_type, 'cell');
-  db.prepare(`WITH cells AS MATERIALIZED (
-      SELECT r.id, r.deleted_at, CASE WHEN ${recordFieldVisible('r.id')} THEN v.property_values ->> ? END AS cell
-      FROM semantic_records r CROSS JOIN semantic_object_values v ON v.object_kind='record' AND v.object_id=r.id
-      WHERE r.container_id=? ${reusable ? 'AND r.changed_revision > ?' : ''})
-    INSERT INTO temp.semantic_window_order(id, container_id, deleted_at, sort_value)
-    SELECT id, ?, deleted_at, ${key} FROM cells WHERE true
-    ON CONFLICT(id) DO UPDATE SET deleted_at=excluded.deleted_at, sort_value=excluded.sort_value`)
-    .run(fieldId, `$.${JSON.stringify(fieldId)}`, containerId, ...(reusable ? [previous.data] : []), containerId,
-      ...(field.value_type === 'select' ? [field.options_json] : []));
-  db.prepare('INSERT OR REPLACE INTO temp.semantic_window_mark VALUES (1, ?, ?, ?, ?, ?)')
-    .run(containerId, fieldId, version.dataRevision, version.definitionRevision, version.orderRevision);
+export const positionOrder: readonly RecordOrderColumn[] = [
+  { sql: 'position_key', desc: false },
+  { sql: 'id', desc: false },
+];
+function sortKey(field: RecordQueryField, index: number) {
+  return field.valueType === 'select'
+    ? `(SELECT key FROM json_each(?) WHERE value ->> '$.id'=cell${index})`
+    : scalarKey(field.valueType, `cell${index}`);
+}
+/** 同一连接只保留当前排序组合。键、水位和索引一起提交，外层预览回滚时三者也一起回滚。 */
+export function prepareFieldOrder(
+  db: Database.Database,
+  container: string,
+  fields: readonly SemanticRecordSortField[],
+  field: RecordQueryFields,
+  version: SemanticRecordWindowVersion
+) {
+  const order = [
+    ...fields.flatMap((s, i) => [
+      { sql: `(k${i} IS NULL)`, desc: false },
+      { sql: `coalesce(k${i},0)`, desc: s.direction === 'desc' },
+    ]),
+    ...positionOrder,
+  ];
+  const signature = JSON.stringify(fields.map(s => [s.fieldId, s.direction]));
+  db.exec(`CREATE TEMP TABLE IF NOT EXISTS semantic_window_order(id TEXT PRIMARY KEY,container_id TEXT NOT NULL,deleted_at INTEGER,position_key TEXT NOT NULL,k0,k1,k2) WITHOUT ROWID;
+    CREATE TEMP TABLE IF NOT EXISTS semantic_window_mark(singleton INTEGER PRIMARY KEY,container TEXT, fields TEXT,data INTEGER,definition INTEGER,ordering INTEGER)`);
+  const previous = db
+    .prepare<[], OrderMark>('SELECT * FROM temp.semantic_window_mark WHERE singleton=1')
+    .get();
+  const sameSort = previous?.fields === signature;
+  const reuse =
+    sameSort &&
+    previous.container === container &&
+    previous.definition === version.definitionRevision &&
+    previous.ordering === version.orderRevision;
+  if (reuse && previous.data === version.dataRevision) return order;
+  if (!reuse) db.exec('DELETE FROM temp.semantic_window_order');
+  if (!sameSort)
+    db.exec(`DROP INDEX IF EXISTS temp.semantic_window_sorted;
+    CREATE INDEX temp.semantic_window_sorted ON semantic_window_order(container_id,deleted_at,${order.map(c => c.sql + (c.desc ? ' DESC' : ' ASC')).join(',')})`);
+  const definitions = fields.map(s => field(s.fieldId));
+  const cols = fields.map((_, i) => `k${i}`);
+  const cells = fields.map(
+    (_, i) => `CASE WHEN ${recordFieldVisible('r.id')} THEN v.property_values ->> ? END AS cell${i}`
+  );
+  db.prepare(
+    `WITH cells AS MATERIALIZED (SELECT r.id,r.container_id,r.deleted_at,r.position_key,${cells.join(',')}
+    FROM semantic_records r CROSS JOIN semantic_object_values v ON v.object_kind='record' AND v.object_id=r.id
+    WHERE r.container_id=? ${reuse ? 'AND r.changed_revision>?' : ''})
+    INSERT OR REPLACE INTO temp.semantic_window_order(id,container_id,deleted_at,position_key,${cols.join(',')})
+    SELECT id,container_id,deleted_at,position_key,${definitions.map(sortKey).join(',')} FROM cells`
+  ).run(
+    ...fields.flatMap(s => [s.fieldId, `$.${JSON.stringify(s.fieldId)}`]),
+    container,
+    ...(reuse ? [previous.data] : []),
+    ...definitions.flatMap(f => (f.valueType === 'select' ? [JSON.stringify(f.options)] : []))
+  );
+  db.prepare('INSERT OR REPLACE INTO temp.semantic_window_mark VALUES (1,?,?,?,?,?)').run(
+    container,
+    signature,
+    version.dataRevision,
+    version.definitionRevision,
+    version.orderRevision
+  );
+  return order;
 }

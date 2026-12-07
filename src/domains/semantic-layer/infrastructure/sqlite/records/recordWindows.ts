@@ -1,107 +1,223 @@
 import type Database from 'better-sqlite3';
+import {
+  invalidRecordQuery,
+  recordQueryIdentity,
+  SemanticLayerError,
+  validateRecordSearch,
+} from '@app/schemas/semantic-field-values';
 import type {
-  SemanticRecordCursor, SemanticRecordPort, SemanticRecordQuery, SemanticRecordWindowVersion,
+  SemanticRecordCursor,
+  SemanticRecordPort,
+  SemanticRecordQuery,
+  SemanticRecordWindowVersion,
 } from '@linnya/plugin-host-contract/backend/semanticRecords';
 import type { RecordContainerAccess } from '../../../features/records/definitions/recordStorage';
-import { decodeRecordAnchor, recordQueryKey, sameRecordVersion, type RecordAnchor } from '../../../features/records/functions/recordCursor';
-import { recordSeek } from '../../../features/records/functions/recordSeek';
-import { SemanticLayerError } from '../../../definitions/semanticLayer';
+import {
+  orderSql,
+  recordSeek,
+  type RecordSqlValue,
+} from '../../../features/records/functions/recordSeek';
 import { canReadContainer } from './recordPositions';
 import { projectRecordRows } from './recordProjection';
-import { createRecordSelection, type RecordSegment } from './recordSelection';
+import { createRecordSelection } from './recordSelection';
+import { groupExpression, recordPredicate } from './recordPredicates';
 
-interface Hit { id: string; sortKey: string | number | null }
-
-export function createRecordWindows(db: Database.Database, projectId: string, access: RecordContainerAccess):
-Pick<SemanticRecordPort, 'readWindow' | 'count' | 'locate'> {
-  const selection = createRecordSelection(db);
+type Selection = ReturnType<ReturnType<typeof createRecordSelection>['select']>;
+interface Hit {
+  id: string;
+}
+function queryResult<T>(run: () => T) {
+  try {
+    return run();
+  } catch (error) {
+    if (error instanceof SemanticLayerError && error.code === 'invalid_query')
+      return { kind: 'invalid_query' } as const;
+    throw error;
+  }
+}
+export function createRecordWindows(
+  db: Database.Database,
+  projectId: string,
+  access: RecordContainerAccess
+): Pick<SemanticRecordPort, 'readWindow' | 'count' | 'locate' | 'groups' | 'find'> {
   const clock = db.prepare<[string], SemanticRecordWindowVersion>(`SELECT
     coalesce(c.data_revision, 0) AS dataRevision, coalesce(c.order_revision, 0) AS orderRevision,
     coalesce((SELECT revision FROM semantic_record_definition_clock WHERE id=1), 0) AS definitionRevision
     FROM (SELECT ? AS id) scope LEFT JOIN semantic_record_containers c ON c.id=scope.id`);
   function version(id: string) {
+    if (!canReadContainer(access, projectId, id)) invalidRecordQuery('容器不可用');
     const row = clock.get(id);
     if (!row) throw new Error('无法读取记录窗口水位');
     return row;
   }
-  function count(segment: RecordSegment) {
-    const row = db.prepare<unknown[], { total: number }>(`SELECT count(*) AS total FROM ${segment.from}
-      WHERE ${segment.terms.join(' AND ')}`).get(...segment.params);
-    if (!row) throw new Error('无法读取记录数');
-    return row.total;
+  function cursor(
+    query: SemanticRecordQuery,
+    mark: SemanticRecordWindowVersion,
+    hit?: Hit
+  ): SemanticRecordCursor | null {
+    return hit
+      ? { queryKey: recordQueryIdentity(projectId, query), version: mark, key: hit.id }
+      : null;
   }
-  function scan(segment: RecordSegment, limit: number, reverse: boolean, offset: number, anchor?: RecordAnchor, include = false) {
-    const seek = anchor && recordSeek(segment.key, segment.id, segment.desc, reverse, anchor, include);
-    const terms = seek ? [...segment.terms, seek.sql] : segment.terms;
-    const order = [
-      ...(segment.empty ? [] : [`${segment.key} ${segment.desc !== reverse ? 'DESC' : 'ASC'}`]), `${segment.id} ${reverse ? 'DESC' : 'ASC'}`,
-    ];
-    return db.prepare<unknown[], Hit>(`SELECT ${segment.id} AS id, ${segment.key} AS sortKey FROM ${segment.from}
-      WHERE ${terms.join(' AND ')} ORDER BY ${order.join(', ')} LIMIT ? OFFSET ?`)
-      .all(...segment.params, ...(seek?.params ?? []), limit, offset);
-  }
-  function cursor(query: SemanticRecordQuery, version: SemanticRecordWindowVersion, hit?: Hit): SemanticRecordCursor | null {
-    return hit ? { queryKey: recordQueryKey(projectId, query), version, key: JSON.stringify([hit.sortKey === null, hit.sortKey, hit.id]) } : null;
+  function scan(
+    s: Selection,
+    limit: number,
+    reverse: boolean,
+    anchor?: RecordSqlValue[],
+    include = false
+  ) {
+    const hits: Hit[] = [];
+    const ranges = anchor
+      ? recordSeek(s.order, anchor, reverse, include)
+      : [{ sql: '1', params: [] }];
+    for (const range of ranges) {
+      const slice = db
+        .prepare<
+          unknown[],
+          Hit
+        >(`SELECT r.id ${s.from} AND ${range.sql} ORDER BY ${orderSql(s.order, reverse)} LIMIT ?`)
+        .all(...s.params, ...range.params, limit - hits.length);
+      for (const hit of slice) hits.push(hit);
+      if (hits.length === limit) break;
+    }
+    return hits;
   }
   return {
-    count: db.transaction((query: Omit<SemanticRecordQuery, 'sort'>) => {
-      if (!canReadContainer(access, projectId, query.containerId)) return { total: 0, version: { dataRevision: 0, orderRevision: 0, definitionRevision: 0 } };
-      const segment = selection.manual(query);
-      if (!segment) throw new SemanticLayerError('invalid_query', '记录计数条件无效');
-      return { total: count(segment), version: version(query.containerId) };
-    }).deferred,
-    locate: (query, index) => db.transaction(() => {
-      if (!Number.isSafeInteger(index) || index < 0 || !canReadContainer(access, projectId, query.containerId)) return { kind: 'invalid_query' } as const;
-      const mark = version(query.containerId);
-      const segments = selection.segments(query, mark);
-      if (!segments) return { kind: 'invalid_query' } as const;
-      let remaining = index;
-      for (const segment of segments) {
-        const hit = scan(segment, 1, false, remaining)[0];
-        if (hit) return { kind: 'located', cursor: cursor(query, mark, hit), version: mark } as const;
-        if (segment !== segments[segments.length - 1]) remaining -= count(segment);
-      }
-      return { kind: 'located', cursor: null, version: mark } as const;
-    }).deferred(),
-    readWindow: ({ query, limit, start, fieldIds }) => db.transaction(() => {
-      if (!Number.isSafeInteger(limit) || limit < 1 || !canReadContainer(access, projectId, query.containerId)) return { kind: 'invalid_query' } as const;
-      const mark = version(query.containerId);
-      const segments = selection.segments(query, mark);
-      if (!segments) return { kind: 'invalid_query' } as const;
-      const reverse = start?.kind === 'last' || start?.kind === 'before';
-      let anchor: RecordAnchor | undefined;
-      if (start && start.kind !== 'last') {
-        if (start.cursor.queryKey !== recordQueryKey(projectId, query) || !sameRecordVersion(start.cursor.version, mark)) return { kind: 'repaginate' } as const;
-        const key = decodeRecordAnchor(start.cursor.key);
-        if (!key) return { kind: 'repaginate' } as const;
-        anchor = key;
-      }
-      if (reverse) segments.reverse();
-      const first = anchor ? segments.findIndex(s => s.empty === (anchor[0] === null)) : 0;
-      if (first < 0) return { kind: 'repaginate' } as const;
-      if (anchor) {
-        // 游标不可信；必须仍然指向这一查询里的同一排序键，不能用编造的锚点跳过记录。
-        const s = segments[first];
-        const found = db.prepare(`SELECT 1 FROM ${s.from} WHERE ${s.terms.join(' AND ')} AND ${s.id} = ? AND ${s.key} IS ?`)
-          .get(...s.params, anchor[1], anchor[0]);
-        if (!found) return { kind: 'repaginate' } as const;
-      }
-      const hits: Hit[] = [];
-      for (const segment of segments.slice(first)) {
-        const slice = scan(segment, limit + 1 - hits.length, reverse, 0, segment === segments[first] ? anchor : undefined, start?.kind === 'at');
-        for (const hit of slice) hits.push(hit);
-        if (hits.length > limit) break;
-      }
-      const more = hits.length > limit;
-      if (more) hits.pop();
-      if (reverse) hits.reverse();
-      let preceding = !!anchor;
-      if (anchor && start?.kind === 'at') {
-        preceding = scan(segments[first], 1, true, 0, anchor).length > 0 || segments.slice(0, first).some(s => scan(s, 1, true, 0).length > 0);
-      }
-      return { kind: 'page', version: mark, rows: projectRecordRows(db, query.containerId, hits.map(hit => hit.id), fieldIds),
-        first: cursor(query, mark, hits[0]), last: cursor(query, mark, hits[hits.length - 1]),
-        hasPrevious: reverse ? more : preceding, hasNext: reverse ? preceding : more } as const;
-    }).deferred(),
+    count: query =>
+      db
+        .transaction(() => {
+          if (!canReadContainer(access, projectId, query.containerId))
+            return {
+              total: 0,
+              version: { dataRevision: 0, definitionRevision: 0, orderRevision: 0 },
+            };
+          const s = createRecordSelection(db).select(query);
+          const row = db
+            .prepare<unknown[], { total: number }>(`SELECT count(*) AS total ${s.from}`)
+            .get(...s.params);
+          if (!row) throw new Error('无法读取记录数');
+          return { total: row.total, version: version(query.containerId) };
+        })
+        .deferred(),
+    locate: (query, index) =>
+      queryResult(() =>
+        db
+          .transaction(() => {
+            if (!Number.isSafeInteger(index) || index < 0) invalidRecordQuery('无效的行序号');
+            const mark = version(query.containerId);
+            const s = createRecordSelection(db).select(query, query.sort, mark);
+            const hit = db
+              .prepare<
+                unknown[],
+                Hit
+              >(`SELECT r.id ${s.from} ORDER BY ${orderSql(s.order)} LIMIT 1 OFFSET ?`)
+              .get(...s.params, index);
+            return { kind: 'located', cursor: cursor(query, mark, hit), version: mark } as const;
+          })
+          .deferred()
+      ),
+    readWindow: ({ query, limit, start, fieldIds }) =>
+      queryResult(() =>
+        db
+          .transaction(() => {
+            if (!Number.isSafeInteger(limit) || limit < 1) invalidRecordQuery('无效的窗口大小');
+            const mark = version(query.containerId);
+            const s = createRecordSelection(db).select(query, query.sort, mark);
+            let anchor: RecordSqlValue[] | undefined;
+            if (start && start.kind !== 'last') {
+              const prior = start.cursor.version;
+              if (
+                start.cursor.queryKey !== recordQueryIdentity(projectId, query) ||
+                prior.dataRevision !== mark.dataRevision ||
+                prior.definitionRevision !== mark.definitionRevision ||
+                prior.orderRevision !== mark.orderRevision
+              )
+                return { kind: 'repaginate' } as const;
+              // 由同一快照内实际命中的行读取排序键，调用方不能伪造排序值或传入别组的锚点。
+              anchor = db
+                .prepare<unknown[], RecordSqlValue[]>(
+                  `SELECT ${s.order.map(c => c.sql).join(',')} ${s.from} AND r.id=?`
+                )
+                .raw()
+                .get(...s.params, start.cursor.key);
+              if (!anchor) return { kind: 'repaginate' } as const;
+            }
+            const reverse = start?.kind === 'last' || start?.kind === 'before';
+            const include = start?.kind === 'at';
+            const hits = scan(s, limit + 1, reverse, anchor, include);
+            const more = hits.length > limit;
+            if (more) hits.pop();
+            if (reverse) hits.reverse();
+            const preceding =
+              anchor !== undefined && (!include || scan(s, 1, true, anchor).length > 0);
+            return {
+              kind: 'page',
+              version: mark,
+              rows: projectRecordRows(
+                db,
+                query.containerId,
+                hits.map(h => h.id),
+                fieldIds
+              ),
+              first: cursor(query, mark, hits[0]),
+              last: cursor(query, mark, hits[hits.length - 1]),
+              hasPrevious: reverse ? more : preceding,
+              hasNext: reverse ? preceding : more,
+            } as const;
+          })
+          .deferred()
+      ),
+    groups: (query, id) =>
+      db
+        .transaction(() => {
+          const mark = version(query.containerId);
+          const { select, field } = createRecordSelection(db);
+          const s = select(query);
+          const raw = groupExpression(field, 'r.id', id);
+          const type = field(id).valueType;
+          const source = `(SELECT ${raw.sql} AS cell ${s.from}) cells`;
+          const multi = type === 'multi_select';
+          const rows = db
+            .prepare<unknown[], { key: string | number | null; count: number }>(
+              `SELECT ${multi ? 'choice.value' : 'cell'} AS key,count(*) AS count
+        FROM ${source} ${multi ? 'LEFT JOIN json_each(cells.cell) choice' : ''} GROUP BY 1 ORDER BY count DESC,key IS NULL,key`
+            )
+            .all(...raw.params, ...s.params);
+          return {
+            version: mark,
+            groups: rows.map(({ key, count }) => ({
+              key: type === 'checkbox' && key !== null ? Boolean(key) : key,
+              count,
+            })),
+          };
+        })
+        .deferred(),
+    find: (query, search) =>
+      db
+        .transaction(() => {
+          const mark = version(query.containerId);
+          const { select, field } = createRecordSelection(db);
+          validateRecordSearch(search, field);
+          const s = select(query, query.sort, mark);
+          // 从显示序号向后顺读，仅交付命中标志；找到一页即停止 SQLite 迭代。
+          const matches = [...new Set(search.fieldIds)].map(fieldId =>
+            recordPredicate(field, 'r.id', { kind: 'contains', value: search.text, fieldId })
+          );
+          const candidates = db
+            .prepare<unknown[], { hit: number }>(
+              `SELECT (${matches.map(p => p.sql).join(' OR ')}) AS hit ${s.from}
+            ORDER BY ${orderSql(s.order)} LIMIT -1 OFFSET ?`
+            )
+            .iterate(...matches.flatMap(p => p.params), ...s.params, search.fromIndex);
+          const indices: number[] = [];
+          let ordinal = search.fromIndex;
+          for (const row of candidates) {
+            if (row.hit) indices.push(ordinal);
+            if (indices.length === search.limit) break;
+            ordinal++;
+          }
+          return { version: mark, indices };
+        })
+        .deferred(),
   };
 }
