@@ -11,7 +11,7 @@ vi.mock('@plugin/renderer/pluginIpcClient', () => ({
   invokeRendererPluginIpc: async (_plugin: string, channel: string, msg: unknown) => {
     const handler = handlers.get(channel);
     if (!handler) throw new Error('未登记的 IPC');
-    return { success: true, data: await handler({}, msg) };
+    return handler({}, msg);
   },
 }));
 vi.mock('@plugin/renderer/pluginPushClient', () => ({
@@ -261,6 +261,7 @@ it('keeps atomic paste intact and reports the committed prefix of an opted-in sp
   try {
     const { db, projectId, tableId: containerId } = p;
     const tagId = createHostSemanticLayer(db).defineTag({ name: '盘点' }).id;
+    vi.spyOn(push, 'broadcastRendererPluginMessage').mockImplementation(() => {});
     const field = changeColumn(db, projectId, {
       kind: 'create',
       containerId,

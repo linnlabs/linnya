@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createApp, nextTick } from 'vue';
 import { createPinia } from 'pinia';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import type { BackendPluginIpcHandler } from '@plugin/backend/pluginIpcRuntime';
 import * as workspace from '@plugin/renderer/workspaceRuntime';
 import { baseProject } from './fixtures/baseProject';
@@ -11,13 +11,17 @@ import { baseFileHandler } from '../base/src/renderer/features/baseDocument/file
 import BaseDocumentPage from '../base/src/renderer/features/baseDocument/BaseDocumentPage.vue';
 
 const handlers = new Map<string, BackendPluginIpcHandler>();
-vi.mock('@plugin/renderer/pluginIpcClient', () => ({
-  invokeRendererPluginIpc: async (_plugin: string, channel: string, request: unknown) => {
-    const handler = handlers.get(channel);
-    if (!handler) throw new Error('缺少行窗口通道');
-    return { success: true, data: await handler({}, request) };
-  },
-}));
+// 只替换跨进程传输。SDK 必须检查后端原样返回的响应，才能发现真机无法打开文档的问题。
+beforeEach(() =>
+  vi.stubGlobal('electronAPI', {
+    'plugin:invoke': async (_plugin: string, channel: string, request: unknown) => {
+      const handler = handlers.get(channel);
+      if (!handler) throw new Error('缺少行窗口通道');
+      return handler({}, request);
+    },
+  })
+);
+afterEach(() => vi.unstubAllGlobals());
 vi.mock('@plugin/renderer/pluginPushClient', () => ({ onRendererPluginPush: () => () => {} }));
 it('opens saved columns and switches the grid to a filtered, sorted price list through the record channel', async () => {
   const p = await baseProject(),

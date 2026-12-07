@@ -10,7 +10,6 @@ import type {
 import type { BaseRowsFor } from '../rowWindow/runtime';
 import { createChangePreparation, InputFailure } from '../recordWrites/prepareChange';
 import { publishCommittedRows } from '../recordWrites/commit';
-
 import { atomicRowLimit, writeRowBatch } from '../recordWrites/batch';
 
 type SetChange = Extract<SemanticRecordChange, { kind: 'set' }>;
@@ -47,11 +46,12 @@ function groupPasteRows(cells: readonly BaseGridCellInput[]) {
 export async function pasteCellChunks(
   runtime: ReturnType<BaseRowsFor>,
   table: string,
-  cells: readonly BaseGridCellInput[]
+  cells: readonly BaseGridCellInput[],
+  signal?: AbortSignal
 ): Promise<BaseGridChunkReceipt> {
   const grouped = groupPasteRows(cells);
   if (!grouped.ok) return { ...grouped, committedRows: 0 };
-  const batch = await writeRowBatch(runtime, table, grouped.rows, 'chunked');
+  const batch = await writeRowBatch(runtime, table, grouped.rows, 'chunked', signal);
   if (batch.ok) return { ok: true, result: { committedRows: batch.result.committed } };
   // 未确认的写入须重读；不能把当前批描述为已经回滚。
   if (batch.firstUncommitted === null) throw new Error(batch.message);
