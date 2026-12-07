@@ -1,3 +1,4 @@
+import { adoptTableImage, listTableImages } from '../features/imageAssets/tableImages';
 import type { csvIpc } from './csvIpc';
 import { csvChannel } from '../../shared/features/csv/messages';
 import {
@@ -74,6 +75,8 @@ function handleRowRequest(
       msg.request.change,
       context?.recordDocumentChange
     ).revision;
+  if (msg.op === 'adoptImage')
+    return adoptTableImage(db, msg.request.containerId, msg.request.bytes);
   if (msg.op === 'layout') return readLayout(db, msg.request.containerId);
   if (msg.op === 'assigneeAgents')
     return listProjectAgents(projectId)
@@ -96,6 +99,8 @@ function handleRowRequest(
     case 'watch':
       subscriptions.watch(runtime, msg.request.containerId, msg.request.subscriptionId, context);
       return null;
+    case 'imageChoices':
+      return listTableImages(db, projectId, runtime.access.records, msg.request.query);
     case 'relationCandidates':
       return relationCandidates(db, projectId, runtime.access.records, msg.request);
     case 'backlinks':

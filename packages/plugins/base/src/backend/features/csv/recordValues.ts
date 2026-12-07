@@ -1,13 +1,10 @@
+import { scanRecords } from '../rowWindow/scanRecords';
 import {
   listWorkspaceDocumentIds,
   readWorkspaceDocumentIdentity,
 } from '@plugin/backend/workspaceDocumentProjection';
 import { parseSemanticCheckbox, parseSemanticNumber } from '@app/schemas';
-import type {
-  SemanticRecordPort,
-  SemanticRecordQuery,
-  SemanticRecordCursor,
-} from '@plugin/backend/semanticRecords';
+import type { SemanticRecordPort } from '@plugin/backend/semanticRecords';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { z } from 'zod';
 import { titleField, recordTitle } from '../rowWindow/relationTitles';
@@ -18,24 +15,6 @@ import { columnContext } from '../baseDocument/columns';
 import type { BaseRecordAccess } from '../../adapters/baseHost';
 import { baseColumnTypes } from '../columnTypes';
 
-export function* scanRecords(
-  records: SemanticRecordPort,
-  query: SemanticRecordQuery,
-  fieldIds: readonly string[]
-) {
-  let cursor: SemanticRecordCursor | null = null;
-  do {
-    const page = records.readWindow({
-      query,
-      fieldIds,
-      limit: 256,
-      start: cursor ? { kind: 'after', cursor } : undefined,
-    });
-    if (page.kind !== 'page') throw new Error('读取 CSV 窗口时数据已变化。');
-    yield* page.rows;
-    cursor = page.hasNext ? page.last : null;
-  } while (cursor);
-}
 function relationIndex(
   db: PluginSqliteDatabasePort,
   project: string,

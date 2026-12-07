@@ -1,3 +1,4 @@
+import { listTableImages } from '../base/src/backend/features/imageAssets/tableImages';
 import { createBaseCli } from '../base/src/cli';
 import { readSmallTable } from '../base/src/backend/features/baseDocument/preview';
 import assert from 'node:assert/strict';
@@ -215,6 +216,10 @@ it('projects project-scoped references, assets, actors and computed recurrence f
       asset
     );
     ok(await write(image, attachment));
+    expect(listTableImages(db, projectId, runtime.access.records, '凭证')).toEqual([
+      { assetId: asset, label: expect.stringContaining('凭证') },
+    ]);
+    expect(listTableImages(db, projectId, runtime.access.records, '其他凭据')).toEqual([]);
     ok(await write(owner, { kind: 'actor', actor: { kind: 'agent', id: 'default' } }));
     const daily = { kind: 'schedule', schedule: { kind: 'daily', time: '09:00' }, nextAt: null };
     const pasted = ok(
