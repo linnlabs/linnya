@@ -1,9 +1,11 @@
 import { isRecord, sleep } from '@linnya/foundation';
 import type { JsonValue } from '@app/schemas';
+import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
 import type {
   BaseColumnOption,
   BaseGridOperations,
   BaseRowChange,
+  BaseRowQuery,
   BaseRowWindowSource,
   BaseWindowRow,
 } from '@plugin/base/shared';
@@ -15,10 +17,16 @@ import type {
 } from '../features/grid';
 import {
   DEFAULT_MAX_PASTE_ROWS,
+  countFilterConditions,
   parseActorValue,
   parseAssetsValue,
   parseRelationValue,
 } from '../features/grid';
+import {
+  compareCellValuesForSort,
+  extractGroupKeysForCell,
+  matchesAllTypesFilter,
+} from './devAllTypesQuery';
 
 function svgThumbDataUri(accentHex: string, label: string): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><rect width="96" height="96" rx="12" fill="${accentHex}"/><circle cx="34" cy="34" r="10" fill="rgba(255,255,255,0.45)"/><path d="M12 76 L38 48 L58 66 L72 52 L88 76 Z" fill="rgba(255,255,255,0.6)"/><text x="48" y="24" text-anchor="middle" font-size="11" font-family="sans-serif" fill="#ffffff">${label}</text></svg>`;
@@ -339,37 +347,181 @@ export function createAllTypesDevPreset(options: {
     },
   };
 
+  let dataRevision = 1;
+  let cachedIndices: { key: string; indices: number[] } | null = null;
+
+  function canUseFastSyntheticStatusGroup(query: BaseRowQuery): number | null {
+    if (
+      overrides.size > 0 ||
+      query.sorts.length > 0 ||
+      countFilterConditions(query.filter) > 0 ||
+      query.group?.columnId !== 'c2' ||
+      typeof query.group.key !== 'string'
+    ) {
+      return null;
+    }
+    const optIndex = STATUS_OPTIONS.findIndex(opt => opt.id === query.group?.key);
+    return optIndex >= 0 ? optIndex : null;
+  }
+
+  function resolveFilteredIndices(query: BaseRowQuery): number[] | null {
+    const hasFilter = countFilterConditions(query.filter) > 0;
+    if (!hasFilter && query.sorts.length === 0 && !query.group) return null;
+    const cacheKey = JSON.stringify([dataRevision, query.filter, query.sorts, query.group]);
+    if (cachedIndices?.key === cacheKey) return cachedIndices.indices;
+
+    const matched: number[] = [];
+    for (let i = 0; i < totalRows; i += 1) {
+      const cells = rowSnapshot(i).cells;
+      if (hasFilter && !matchesAllTypesFilter(cells, query.filter)) continue;
+      if (query.group) {
+        const keys = extractGroupKeysForCell(cells[query.group.columnId]);
+        if (!keys.includes(query.group.key)) continue;
+      }
+      matched.push(i);
+    }
+    if (query.sorts.length > 0) {
+      matched.sort((ia, ib) => {
+        const ca = rowSnapshot(ia).cells;
+        const cb = rowSnapshot(ib).cells;
+        for (const s of query.sorts) {
+          const cmp = compareCellValuesForSort(ca[s.columnId], cb[s.columnId], s.direction);
+          if (cmp !== 0) return cmp;
+        }
+        return ia - ib;
+      });
+    }
+    cachedIndices = { key: cacheKey, indices: matched };
+    return matched;
+  }
+
+  function projectWindowRow(index: number, reqColumnIds: readonly string[]): BaseWindowRow {
+    const snap = rowSnapshot(index);
+    const projectedCells: Record<string, JsonValue> = {};
+    for (const id of reqColumnIds) {
+      projectedCells[id] = snap.cells[id] ?? null;
+    }
+    return {
+      rowId: `r${index}`,
+      version: snap.version,
+      cells: projectedCells,
+      presentation: computePresentation(snap.cells),
+    };
+  }
+
   const source: BaseRowWindowSource = {
     layoutTarget: { viewId: 'v_all_types', expectedLayoutRevision: 1 },
     operations,
+    async groups(query, columnId) {
+      if (delayMs > 0) await sleep(delayMs);
+      const version = { dataRevision, definitionRevision: 1, orderRevision: 1 };
+      // O(1) 快速路径：10 万行按状态列分组且无筛选与改动时直接按模算计数，支持 10 万行分组压测。
+      if (columnId === 'c2' && overrides.size === 0 && countFilterConditions(query.filter) === 0) {
+        const groups = STATUS_OPTIONS.map((opt, idx) => ({
+          key: opt.id ?? null,
+          count:
+            totalRows > idx ? Math.floor((totalRows - 1 - idx) / STATUS_OPTIONS.length) + 1 : 0,
+        })).filter(g => g.count > 0);
+        return { groups, version };
+      }
+      const counts = new Map<SemanticRecordGroupKey, number>();
+      const hasFilter = countFilterConditions(query.filter) > 0;
+      for (let i = 0; i < totalRows; i += 1) {
+        const cells = rowSnapshot(i).cells;
+        if (hasFilter && !matchesAllTypesFilter(cells, query.filter)) continue;
+        for (const key of extractGroupKeysForCell(cells[columnId])) {
+          counts.set(key, (counts.get(key) ?? 0) + 1);
+        }
+      }
+      const groups = Array.from(counts.entries(), ([key, count]) => ({ key, count }));
+      return { groups, version };
+    },
+    async find(query, search) {
+      if (delayMs > 0) await sleep(delayMs);
+      const folded = search.text.trim().normalize('NFKC').toLowerCase();
+      const version = { dataRevision, definitionRevision: 1, orderRevision: 1 };
+      if (!folded || search.columnIds.length === 0) return { indices: [], version };
+
+      const fastGroupOpt = canUseFastSyntheticStatusGroup(query);
+      const filtered = fastGroupOpt !== null ? null : resolveFilteredIndices(query);
+      const total =
+        fastGroupOpt !== null
+          ? totalRows > fastGroupOpt
+            ? Math.floor((totalRows - 1 - fastGroupOpt) / STATUS_OPTIONS.length) + 1
+            : 0
+          : filtered
+            ? filtered.length
+            : totalRows;
+
+      const hits: number[] = [];
+      for (let pos = Math.max(0, search.fromIndex); pos < total && hits.length < search.limit; pos += 1) {
+        const rawIdx =
+          fastGroupOpt !== null ? pos * STATUS_OPTIONS.length + fastGroupOpt : filtered ? filtered[pos] : pos;
+        const cells = rowSnapshot(rawIdx).cells;
+        const matched = search.columnIds.some(colId => {
+          const val = cells[colId];
+          return typeof val === 'string' && val.normalize('NFKC').toLowerCase().includes(folded);
+        });
+        if (matched) hits.push(pos);
+      }
+      return { indices: hits, version };
+    },
     async readWindow(query) {
       if (delayMs > 0) await sleep(delayMs);
+      const fastGroupOpt = canUseFastSyntheticStatusGroup(query);
+      if (fastGroupOpt !== null) {
+        const groupTotal =
+          totalRows > fastGroupOpt
+            ? Math.floor((totalRows - 1 - fastGroupOpt) / STATUS_OPTIONS.length) + 1
+            : 0;
+        const start =
+          query.window.kind === 'range'
+            ? Math.min(groupTotal, query.window.start)
+            : Math.min(groupTotal, Number(query.window.after) || 0);
+        const rows: BaseWindowRow[] = [];
+        for (let pos = start; pos < Math.min(groupTotal, start + query.window.limit); pos += 1) {
+          rows.push(projectWindowRow(pos * STATUS_OPTIONS.length + fastGroupOpt, query.columnIds));
+        }
+        const nextCursor = start + rows.length < groupTotal ? String(start + rows.length) : null;
+        return { start, rows, nextCursor };
+      }
+
+      const filtered = resolveFilteredIndices(query);
+      const total = filtered ? filtered.length : totalRows;
       const start =
         query.window.kind === 'range'
-          ? Math.min(totalRows, query.window.start)
-          : Math.min(totalRows, Number(query.window.after) || 0);
+          ? Math.min(total, query.window.start)
+          : Math.min(total, Number(query.window.after) || 0);
       const rows: BaseWindowRow[] = [];
-      for (let i = start; i < Math.min(totalRows, start + query.window.limit); i += 1) {
-        const snap = rowSnapshot(i);
-        const projectedCells: Record<string, JsonValue> = {};
-        for (const id of query.columnIds) {
-          projectedCells[id] = snap.cells[id] ?? null;
-        }
-        rows.push({
-          rowId: `r${i}`,
-          version: snap.version,
-          cells: projectedCells,
-          presentation: computePresentation(snap.cells),
-        });
+      for (let pos = start; pos < Math.min(total, start + query.window.limit); pos += 1) {
+        rows.push(projectWindowRow(filtered ? filtered[pos] : pos, query.columnIds));
       }
-      const nextCursor = start + rows.length < totalRows ? String(start + rows.length) : null;
+      const nextCursor = start + rows.length < total ? String(start + rows.length) : null;
       return { start, rows, nextCursor };
     },
-    async count() {
-      return totalRows;
+    async count(query) {
+      const fastGroupOpt = canUseFastSyntheticStatusGroup(query);
+      if (fastGroupOpt !== null) {
+        return totalRows > fastGroupOpt
+          ? Math.floor((totalRows - 1 - fastGroupOpt) / STATUS_OPTIONS.length) + 1
+          : 0;
+      }
+      const filtered = resolveFilteredIndices(query);
+      return filtered ? filtered.length : totalRows;
     },
-    async locate(_query, rowId) {
-      return parseIndex(rowId);
+    async locate(query, rowId) {
+      const rawIdx = parseIndex(rowId);
+      if (rawIdx === null) return null;
+      const fastGroupOpt = canUseFastSyntheticStatusGroup(query);
+      if (fastGroupOpt !== null) {
+        return rawIdx % STATUS_OPTIONS.length === fastGroupOpt
+          ? Math.floor(rawIdx / STATUS_OPTIONS.length)
+          : null;
+      }
+      const filtered = resolveFilteredIndices(query);
+      if (!filtered) return rawIdx;
+      const pos = filtered.indexOf(rawIdx);
+      return pos >= 0 ? pos : null;
     },
     subscribe(_id, listener) {
       listeners.add(listener);
@@ -388,6 +540,8 @@ export function createAllTypesDevPreset(options: {
         return { ok: false, code: 'version_conflict', message: '行版本已变化，请重新读取。' };
       }
       const nextVer = curVersion + 1;
+      dataRevision += 1;
+      cachedIndices = null;
       overrides.set(req.rowId, {
         version: nextVer,
         cells: { ...(prev?.cells ?? {}), [req.columnId]: req.value },

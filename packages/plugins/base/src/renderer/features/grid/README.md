@@ -37,3 +37,4 @@
 6. **列与行结构操作边界**：标题列固定在第一列，不可拖走、不可被其他列插到前面、不可隐藏；视图设有排序时禁止手动拖动行顺序并给出明确原因；列宽、列序、隐藏/恢复列走 `source.operations.saveViewColumns`，行新增走 `addRow`，多行删除与多行手动拖序走原子 `deleteRows` 与 `moveRows`（绝不前端逐行循环回退），删除后提供经 `restoreRow` 恢复的顶部横幅。
 7. **列头菜单与失效引用**：列改名、删除（提交后提供撤回）、编辑选项（`select`/`multi_select`/`status`）与改类型（先调用 `previewType` 展示受影响数、清空数与样例再确认；遇 `preview_stale` 自动重新预览）走 `source.columnOperations`；视图含 `invalidReferences` 时在网格顶部以 `role="status"` 明确提示。
 8. **行详情展开入口**：悬停或选中行时在冻结首列右侧显示紧凑展开按钮（使用 `@linnya/renderer-ui` 的 `IconButton` + `FullscreenIcon`），点击只向上发出 `openRowDetail(rowId)` 事件，不拦截单元格编辑也不耦合详情面板实现。
+9. **视图工具条与分组网格**：`BaseGridViewToolbar` 作为独立 UI 块导出，组合 `@linnya/renderer-ui` 的 `CommandBar`、`ToolbarButton`、`DropdownPanel`、`CustomSelect`、`CustomTextInput`、`TagChip` 与 `NavList`，提供一层嵌套条件组筛选（每列仅展示可用比较）、最多三列标量排序、单列非结构化分组与表内查找（仅检索文本/网址列、水位变化重查、上下跳转与命中计数），只向上发出配置变更事件与查找请求；分组网格按 `source.groups` 扁平化为统一行高的组头行与数据行，折叠状态只在本地维护。

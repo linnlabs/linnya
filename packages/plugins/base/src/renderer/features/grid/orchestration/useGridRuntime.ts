@@ -9,20 +9,40 @@ import type {
 } from '../definitions/gridTypes';
 import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
+import type { BaseWindowRow } from '@plugin/base/shared';
+import type { GridGroupSection } from '../functions/gridGrouping';
+import type { computeArithmeticRowWindow } from '../functions/rowPositionMapping';
 import { useGridColumnLayout } from './useGridColumnLayout';
 import { useGridColumnMenu } from './useGridColumnMenu';
 import { useGridCopyController } from './useGridCopyController';
 import { useGridEditController } from './useGridEditController';
+import { useGridFind } from './useGridFind';
+import { useGridGrouping } from './useGridGrouping';
 import { useGridPasteAndFill } from './useGridPasteAndFill';
 import { useGridSelectionAndKeyboard } from './useGridSelectionAndKeyboard';
 import { useGridStructureOps, type ColumnWidthPreview } from './useGridStructureOps';
 import { useGridViewportScroll } from './useGridViewportScroll';
 import { useRowWindowController } from './useRowWindowController';
 
+type GridRowSlot = ReturnType<typeof computeArithmeticRowWindow>['items'][number];
+
+export type GridRenderedRowItem =
+  | {
+      readonly kind: 'group-header';
+      readonly slot: GridRowSlot;
+      readonly section: GridGroupSection;
+    }
+  | {
+      readonly kind: 'data';
+      readonly slot: GridRowSlot;
+      readonly record: BaseWindowRow | undefined;
+    };
+
 export interface GridRuntimeOptions {
   readonly table: Ref<BaseGridTableSource>;
   readonly columns: Ref<readonly BaseGridColumn[] | undefined>;
   readonly hiddenColumns?: Ref<readonly BaseGridColumn[] | undefined>;
+  readonly groupColumnId?: Ref<string | undefined>;
   readonly editorRegistry: Ref<GridCellEditorRegistry>;
   readonly rowHeight: Ref<BaseGridRowHeight>;
   readonly prefetchEnabled: Ref<boolean>;
@@ -45,6 +65,9 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   const containerIdRef = computed(() => options.table.value.containerId);
   const filterRef = computed(() => options.table.value.filter);
   const sortsRef = computed(() => options.table.value.sorts ?? []);
+  const groupColumnIdRef = computed(
+    () => options.groupColumnId?.value ?? options.table.value.groupColumnId
+  );
 
   const columnLayout = useGridColumnLayout({
     table: options.table,
@@ -64,11 +87,64 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     prefetchEnabled: options.prefetchEnabled,
   });
 
+  const grouping = useGridGrouping({
+    source: sourceRef,
+    containerId: containerIdRef,
+    filter: filterRef,
+    sorts: sortsRef,
+    groupColumnId: groupColumnIdRef,
+    prefetchEnabled: options.prefetchEnabled,
+  });
+
+  const effectiveRowCount = computed(() =>
+    grouping.isGrouped.value ? grouping.totalFlatRows.value : windowController.rowCount.value
+  );
+
+  const effectiveRevision = computed(() =>
+    grouping.isGrouped.value ? grouping.revision.value : windowController.revision.value
+  );
+
+  const activeGroupColumn = computed(() => {
+    const id = groupColumnIdRef.value;
+    if (!id) return undefined;
+    return (
+      columnLayout.resolvedColumns.value.find(c => c.id === id) ??
+      options.hiddenColumns?.value?.find(c => c.id === id)
+    );
+  });
+
+  function getRowAtFlatIndex(flatIndex: number): BaseWindowRow | undefined {
+    return grouping.isGrouped.value
+      ? grouping.getDataRow(flatIndex)
+      : windowController.getRow(flatIndex);
+  }
+
+  function applyConfirmedWriteUnified(
+    rowId: string,
+    columnId: string,
+    value: JsonValue,
+    version: number
+  ): boolean {
+    if (grouping.isGrouped.value) {
+      return grouping.applyConfirmedCellWrite(rowId, columnId, value, version);
+    }
+    return windowController.applyConfirmedCellWrite(rowId, columnId, value, version);
+  }
+
+  function refreshActiveRows(): void {
+    if (grouping.isGrouped.value) {
+      void grouping.reloadGroups();
+    } else {
+      windowController.reset();
+    }
+    requestCurrentWindow();
+  }
+
   const viewportScroll = useGridViewportScroll({
     viewportRef,
     viewportWidth,
     scrollLeft,
-    rowCount: windowController.rowCount,
+    rowCount: effectiveRowCount,
     rowHeight: options.rowHeight,
     resolvedColumns: columnLayout.resolvedColumns,
     columnSplit: columnLayout.columnSplit,
@@ -80,18 +156,12 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     source: sourceRef,
     containerId: containerIdRef,
     registry: options.editorRegistry,
-    getRow: rowIndex => windowController.getRow(rowIndex),
+    getRow: getRowAtFlatIndex,
     applyConfirmedWrite: (rowId, columnId, value, version) => {
-      windowController.applyConfirmedCellWrite(rowId, columnId, value, version);
+      applyConfirmedWriteUnified(rowId, columnId, value, version);
     },
-    refreshAfterMissingRow: () => {
-      windowController.reset();
-      requestCurrentWindow();
-    },
-    refreshAfterStructuredWrite: () => {
-      windowController.reset();
-      requestCurrentWindow();
-    },
+    refreshAfterMissingRow: refreshActiveRows,
+    refreshAfterStructuredWrite: refreshActiveRows,
     translate: options.translate,
   });
 
@@ -105,8 +175,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     containerId: containerIdRef,
     filter: filterRef,
     sorts: sortsRef,
-    rowCount: windowController.rowCount,
-    windowRevision: windowController.revision,
+    rowCount: effectiveRowCount,
+    windowRevision: effectiveRevision,
     geometry: viewportScroll.geometry,
     rowWindow: viewportScroll.rowWindow,
     allColumnIds: columnLayout.allColumnIds,
@@ -114,7 +184,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     columnById: columnLayout.columnById,
     columnSplit: columnLayout.columnSplit,
     virtualColumnIds,
-    resolveRowIdAt: rowIndex => windowController.getRow(rowIndex)?.rowId ?? null,
+    resolveRowIdAt: rowIndex => getRowAtFlatIndex(rowIndex)?.rowId ?? null,
     revealCell: viewportScroll.revealCell,
     applyLogicalScrollTop: viewportScroll.applyLogicalScrollTop,
     editController,
@@ -138,9 +208,11 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     resolvedColumns: columnLayout.resolvedColumns,
     editorRegistry: options.editorRegistry,
     selectionBounds: selectionAndKeyboard.selectionBounds,
-    getCachedRow: rowIndex => windowController.getRow(rowIndex),
+    getCachedRow: getRowAtFlatIndex,
     isRangeLoaded: (first, last, columnIds) =>
-      windowController.isRangeLoaded(first, last, columnIds),
+      grouping.isGrouped.value
+        ? grouping.isRangeLoaded(first, last, columnIds)
+        : windowController.isRangeLoaded(first, last, columnIds),
     clipboardWriter: options.clipboardWriter,
     limits: options.copyLimits,
     translate: options.translate,
@@ -154,23 +226,21 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     containerId: containerIdRef,
     filter: filterRef,
     sorts: sortsRef,
-    rowCount: windowController.rowCount,
+    rowCount: effectiveRowCount,
     resolvedColumns: columnLayout.resolvedColumns,
     columnIndexById: columnLayout.columnIndexById,
     editorRegistry: options.editorRegistry,
     selectionBounds: selectionAndKeyboard.selectionBounds,
     activeCell: activeCellRef,
-    getCachedRow: rowIndex => windowController.getRow(rowIndex),
+    getCachedRow: getRowAtFlatIndex,
     isRangeLoaded: (first, last, columnIds) =>
-      windowController.isRangeLoaded(first, last, columnIds),
-    applyConfirmedCellWrite: (rowId, columnId, value, version) =>
-      windowController.applyConfirmedCellWrite(rowId, columnId, value, version),
+      grouping.isGrouped.value
+        ? grouping.isRangeLoaded(first, last, columnIds)
+        : windowController.isRangeLoaded(first, last, columnIds),
+    applyConfirmedCellWrite: applyConfirmedWriteUnified,
     selectRangeBounds: selectionAndKeyboard.selectRangeBounds,
     revealCell: viewportScroll.revealCell,
-    refreshAfterStructuredWrite: () => {
-      windowController.reset();
-      requestCurrentWindow();
-    },
+    refreshAfterStructuredWrite: refreshActiveRows,
     limits: options.pasteLimits,
     translate: options.translate,
   });
@@ -180,22 +250,19 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     containerId: containerIdRef,
     filter: filterRef,
     sorts: sortsRef,
-    rowCount: windowController.rowCount,
+    rowCount: effectiveRowCount,
     resolvedColumns: columnLayout.resolvedColumns,
     allColumnIds: columnLayout.allColumnIds,
     hiddenColumns: hiddenColumnsRef,
     editorRegistry: options.editorRegistry,
     selectionBounds: selectionAndKeyboard.selectionBounds,
     activeCell: activeCellRef,
-    getCachedRow: rowIndex => windowController.getRow(rowIndex),
+    getCachedRow: getRowAtFlatIndex,
     getLoadedRowRange: () => ({
       first: viewportScroll.rowWindow.value.renderFirst,
       last: viewportScroll.rowWindow.value.renderLast,
     }),
-    refreshWindow: () => {
-      windowController.reset();
-      requestCurrentWindow();
-    },
+    refreshWindow: refreshActiveRows,
     focusRowById: async rowId => {
       const located = await sourceRef.value.locate(
         {
@@ -205,11 +272,24 @@ export function useGridRuntime(options: GridRuntimeOptions) {
         },
         rowId
       );
-      if (located !== null) {
+      if (located !== null && !grouping.isGrouped.value) {
         selectionAndKeyboard.scrollToRow(located);
       }
     },
     translate: options.translate,
+  });
+
+  const gridFind = useGridFind({
+    source: sourceRef,
+    containerId: containerIdRef,
+    filter: filterRef,
+    sorts: sortsRef,
+    resolvedColumns: columnLayout.resolvedColumns,
+    isGrouped: grouping.isGrouped,
+    groupColumnId: groupColumnIdRef,
+    groupSections: grouping.sections,
+    expandGroup: grouping.expandGroup,
+    scrollToFlatRow: flatIdx => selectionAndKeyboard.scrollToRow(flatIdx),
   });
 
   const columnMenu = useGridColumnMenu({
@@ -221,10 +301,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     updateLayoutRevision: structureOps.updateLayoutRevision,
     hideColumn: structureOps.hideColumn,
     restoreHiddenColumn: structureOps.restoreHiddenColumn,
-    refreshWindow: () => {
-      windowController.reset();
-      requestCurrentWindow();
-    },
+    refreshWindow: refreshActiveRows,
     translate: options.translate,
   });
 
@@ -287,9 +364,23 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     return bounds.endRow === rowIndex && bounds.endCol === columnIndex;
   }
 
-  const renderedRows = computed(() => {
-    void windowController.revision.value;
+  const renderedRows = computed<readonly GridRenderedRowItem[]>(() => {
+    void effectiveRevision.value;
+    if (grouping.isGrouped.value) {
+      const out: GridRenderedRowItem[] = [];
+      for (const slot of viewportScroll.rowWindow.value.items) {
+        const resolved = grouping.resolveFlatRow(slot.index);
+        if (!resolved) continue;
+        if (resolved.kind === 'group-header') {
+          out.push({ kind: 'group-header', slot, section: resolved.section });
+        } else {
+          out.push({ kind: 'data', slot, record: resolved.record });
+        }
+      }
+      return out;
+    }
     return viewportScroll.rowWindow.value.items.map(slot => ({
+      kind: 'data' as const,
       slot,
       record: windowController.getRow(slot.index),
     }));
@@ -297,14 +388,18 @@ export function useGridRuntime(options: GridRuntimeOptions) {
 
   function requestCurrentWindow(): void {
     const { visibleFirst, visibleLast, renderFirst, renderLast } = viewportScroll.rowWindow.value;
-    if (renderLast >= renderFirst) {
-      windowController.syncViewport({
-        visibleFirst,
-        visibleLast,
-        renderFirst,
-        renderLast,
-        columnIds: columnLayout.projectedColumnIds.value,
-      });
+    if (renderLast < renderFirst) return;
+    const payload = {
+      visibleFirst,
+      visibleLast,
+      renderFirst,
+      renderLast,
+      columnIds: columnLayout.projectedColumnIds.value,
+    };
+    if (grouping.isGrouped.value) {
+      grouping.syncViewport(payload);
+    } else {
+      windowController.syncViewport(payload);
     }
   }
 
@@ -315,7 +410,9 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       () => viewportScroll.rowWindow.value.renderFirst,
       () => viewportScroll.rowWindow.value.renderLast,
       columnLayout.projectedColumnSignature,
-      () => windowController.rowCount.value,
+      effectiveRowCount,
+      grouping.isGrouped,
+      grouping.sections,
     ],
     requestCurrentWindow,
     { immediate: true }
@@ -351,7 +448,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     columnId: string,
     value: JsonValue
   ): Promise<boolean> {
-    const row = windowController.getRow(rowIndex);
+    const row = getRowAtFlatIndex(rowIndex);
     if (!row) return false;
     const receipt = await sourceRef.value.writeCell({
       containerId: containerIdRef.value,
@@ -361,17 +458,19 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       value,
     });
     if (!receipt.ok) return false;
-    windowController.applyConfirmedCellWrite(row.rowId, columnId, value, receipt.result.version);
+    applyConfirmedWriteUnified(row.rowId, columnId, value, receipt.result.version);
     return true;
   }
 
   function isVisibleRangeLoaded(): boolean {
     const { visibleFirst, visibleLast } = viewportScroll.rowWindow.value;
-    return windowController.isRangeLoaded(
-      visibleFirst,
-      visibleLast,
-      columnLayout.visibleColumnIds.value
-    );
+    return grouping.isGrouped.value
+      ? grouping.isRangeLoaded(visibleFirst, visibleLast, columnLayout.visibleColumnIds.value)
+      : windowController.isRangeLoaded(
+          visibleFirst,
+          visibleLast,
+          columnLayout.visibleColumnIds.value
+        );
   }
 
   function locateEditedCell(): void {
@@ -416,7 +515,10 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     scrollLeft,
     rowWindow: viewportScroll.rowWindow,
     renderedRows,
-    rowCount: windowController.rowCount,
+    rowCount: effectiveRowCount,
+    grouping,
+    activeGroupColumn,
+    gridFind,
     isActiveCellMounted: selectionAndKeyboard.isActiveCellMounted,
     editController,
     copyController,
@@ -495,8 +597,20 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       getPendingRowRestore: () => structureOps.pendingRowRestore.value,
       restoreLastDeletedRows: structureOps.restoreLastDeletedRows,
       reorderRowsByIndices: structureOps.reorderRowsByIndices,
-      getRequestCount: () => windowController.getStats().totalRequests,
-      getCacheStats: () => windowController.getStats(),
+      getRequestCount: () =>
+        grouping.isGrouped.value
+          ? grouping.getAggregatedStats().totalRequests
+          : windowController.getStats().totalRequests,
+      getCacheStats: () =>
+        grouping.isGrouped.value ? grouping.getAggregatedStats() : windowController.getStats(),
+      getFindState: () => gridFind.state.value,
+      openFind: gridFind.openFind,
+      setFindQuery: gridFind.setQuery,
+      nextFindMatch: gridFind.nextMatch,
+      prevFindMatch: gridFind.prevMatch,
+      closeFind: gridFind.closeFind,
+      toggleGroupCollapsed: grouping.toggleGroupCollapsed,
+      getGroups: () => grouping.sections.value,
       scrollToFraction: viewportScroll.scrollToFraction,
       scrollToRow: selectionAndKeyboard.scrollToRow,
       scrollToHorizontalFraction: viewportScroll.scrollToHorizontalFraction,

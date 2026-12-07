@@ -276,5 +276,41 @@ export type {
   GridEditSession,
   PreparedEditCommit,
 } from './functions/cellEditors';
+export {
+  GRID_COLUMN_COMPARISONS,
+  MAX_VIEW_SORTS,
+  buildBaseViewOrder,
+  countFilterConditions,
+  createConditionForOperator,
+  createDefaultConditionForColumn,
+  formatConditionSummary,
+  getAvailableComparisonsForColumn,
+  getComparisonMessageKey,
+  isColumnFindable,
+  isColumnGroupable,
+  isColumnSortable,
+  isConditionGroup,
+  normalizeFilterToBaseFilter,
+} from './functions/gridViewQuery';
+export type {
+  GridConditionGroup,
+  GridConditionKind,
+  GridFilterTerm,
+} from './functions/gridViewQuery';
+export {
+  buildGroupSections,
+  formatGroupHeaderPresentation,
+  intersectExpandedGroupRanges,
+  resolveGroupedFlatRow,
+  serializeGroupKey,
+} from './functions/gridGrouping';
+export type {
+  GridGroupBucket,
+  GridGroupHeaderPresentation,
+  GridGroupSection,
+  ResolvedGroupedFlatRow,
+} from './functions/gridGrouping';
+export type { GridFindMatch, GridFindToolbarState } from './orchestration/useGridFind';
 export type { GridPendingRowRestore } from './orchestration/useGridStructureOps';
 export { default as BaseGrid } from './ui/BaseGrid.vue';
+export { default as BaseGridViewToolbar } from './ui/BaseGridViewToolbar.vue';

@@ -32,6 +32,7 @@ import BaseGridCellEditor from './BaseGridCellEditor.vue';
 import BaseGridColumnDialogs from './BaseGridColumnDialogs.vue';
 import BaseGridColumnMenu from './BaseGridColumnMenu.vue';
 import BaseGridFloatingEditor from './BaseGridFloatingEditor.vue';
+import BaseGridGroupRow from './BaseGridGroupRow.vue';
 import BaseGridHeader from './BaseGridHeader.vue';
 import BaseGridStatusBanners from './BaseGridStatusBanners.vue';
 
@@ -87,6 +88,9 @@ const {
   rowWindow,
   renderedRows,
   rowCount,
+  grouping,
+  activeGroupColumn,
+  gridFind,
   isActiveCellMounted,
   editController,
   copyController,
@@ -125,6 +129,7 @@ const {
   table: computed(() => props.table),
   columns: computed(() => props.columns),
   hiddenColumns: computed(() => props.hiddenColumns ?? props.table.hiddenColumns),
+  groupColumnId: computed(() => props.groupColumnId ?? props.table.groupColumnId),
   editorRegistry: computed(() => props.editorRegistry),
   rowHeight: computed(() => props.rowHeight),
   prefetchEnabled: computed(() => props.prefetchEnabled),
@@ -358,25 +363,37 @@ defineExpose(exposed);
         @mousemove="onBodyMouseMove"
         @mouseleave="onBodyMouseLeave"
       >
-        <div
-          v-for="item in renderedRows"
-          :key="item.slot.index"
-          class="base-grid__row"
-          :class="{
-            'base-grid__row--editing': isRowEditing(item.record?.rowId),
-            'base-grid__row--dragging': structureOps.rowDrag.value?.draggedRowIndex === item.slot.index,
-          }"
-          role="row"
-          :aria-rowindex="item.slot.index + 2"
-          :data-row-index="item.slot.index"
-          :data-row-id="item.record?.rowId"
-          :data-row-drop="getRowDropSide(item.slot.index)"
-          :style="{
-            height: `${props.rowHeight}px`,
-            width: `${horizontalMetrics.renderedRowWidth}px`,
-            transform: `translateY(${item.slot.physicalTop}px)`,
-          }"
-        >
+        <template v-for="item in renderedRows" :key="item.slot.index">
+          <BaseGridGroupRow
+            v-if="item.kind === 'group-header'"
+            :section="item.section"
+            :group-column="activeGroupColumn"
+            :flat-row-index="item.slot.index"
+            :row-height="props.rowHeight"
+            :rendered-row-width="horizontalMetrics.renderedRowWidth"
+            :physical-top="item.slot.physicalTop"
+            :translate="translate"
+            @toggle="grouping.toggleGroupCollapsed"
+          />
+          <div
+            v-else
+            class="base-grid__row"
+            :class="{
+              'base-grid__row--editing': isRowEditing(item.record?.rowId),
+              'base-grid__row--dragging': structureOps.rowDrag.value?.draggedRowIndex === item.slot.index,
+            }"
+            role="row"
+            :aria-rowindex="item.slot.index + 2"
+            :data-row-index="item.slot.index"
+            :data-row-id="item.record?.rowId"
+            :data-row-drop="getRowDropSide(item.slot.index)"
+            :data-find-match="gridFind.state.value.activeFlatRowIndex === item.slot.index ? 'true' : undefined"
+            :style="{
+              height: `${props.rowHeight}px`,
+              width: `${horizontalMetrics.renderedRowWidth}px`,
+              transform: `translateY(${item.slot.physicalTop}px)`,
+            }"
+          >
           <div
             v-if="columnSplit.frozenLeftColumn && frozenLeftRegistration"
             class="base-grid__cell base-grid__cell--frozen-left"
@@ -615,7 +632,8 @@ defineExpose(exposed);
               </IconButton>
             </span>
           </div>
-        </div>
+          </div>
+        </template>
       </div>
     </div>
 

@@ -525,6 +525,7 @@ export class RowWindowCache {
       .readWindow({
         containerId: query.containerId,
         ...(query.filter ? { filter: query.filter } : {}),
+        ...(query.group ? { group: query.group } : {}),
         sorts: query.sorts,
         columnIds: missingColumns,
         window: windowSpec,

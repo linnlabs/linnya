@@ -1,5 +1,5 @@
 import type { JsonValue } from '@app/schemas';
-import type { BaseSort, BaseView } from '@plugin/base/shared';
+import type { BaseFilter, BaseSort, BaseView, BaseViewOrder } from '@plugin/base/shared';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import { createApp, defineComponent, h, shallowRef } from 'vue';
 import '@linnya/renderer-ui/tokens.css';
@@ -7,6 +7,7 @@ import '@linnya/renderer-ui/styles.css';
 import {
   BASE_GRID_DEFAULT_COLUMN_WIDTH,
   BaseGrid,
+  BaseGridViewToolbar,
   type BaseGridColumn,
   type BaseGridRowHeight,
   type BaseGridScrollMetrics,
@@ -18,6 +19,8 @@ import {
   type GridCopyState,
   type GridDropPlacement,
   type GridEditSession,
+  type GridFindToolbarState,
+  type GridGroupSection,
   type GridNormalizedBounds,
   type GridPasteAndFillState,
   type GridPendingRowRestore,
@@ -96,6 +99,14 @@ interface BaseGridDevHandle {
   stepRow(action: RowKeyboardStepAction): number;
   writeCellValue(rowIndex: number, columnId: string, value: JsonValue): Promise<boolean>;
   getExpandedRowDetailIds(): readonly string[];
+  getFindState(): GridFindToolbarState;
+  openFind(): void;
+  setFindQuery(text: string): void;
+  nextFindMatch(): void;
+  prevFindMatch(): void;
+  closeFind(): void;
+  toggleGroupCollapsed(keyId: string): void;
+  getGroups(): readonly GridGroupSection[];
 }
 
 declare global {
@@ -123,6 +134,8 @@ const rowHeight = parseRowHeight(params.get('rowHeight'));
 const prefetchEnabled = params.get('prefetch') !== '0';
 const readonlyColumnId = params.get('readonlyCol');
 const stalePreviewOnce = params.get('stalePreviewOnce') === '1';
+const showToolbar = params.get('toolbar') === '1';
+const initialGroupColumnId = params.get('groupBy') || undefined;
 const withInvalidRefs = params.get('invalidRefs') === '1';
 const withStatusColumn = params.get('statusCol') === '1';
 const isAllTypesPreset = params.get('preset') === 'allTypes';
@@ -247,13 +260,17 @@ const DevGridApp = defineComponent({
     const gridRef = shallowRef<BaseGridDevHandle | null>(null);
     const tableRef = shallowRef<BaseGridTableSource>(
       allTypesPreset
-        ? allTypesPreset.table
+        ? { ...allTypesPreset.table, groupColumnId: initialGroupColumnId }
         : {
             source: fixture.source,
             containerId: fixture.containerId,
             columnIds: fixture.columnIds,
             sorts: [],
+            groupColumnId: initialGroupColumnId,
           }
+    );
+    const groupRef = shallowRef<BaseView['group']>(
+      initialGroupColumnId ? { columnId: initialGroupColumnId } : null
     );
     let lastCopiedPayload: GridClipboardPayload | null = null;
     const expandedRowDetailIds: string[] = [];
@@ -398,14 +415,33 @@ const DevGridApp = defineComponent({
       writeCellValue: (rowIndex, columnId, value) =>
         gridRef.value?.writeCellValue(rowIndex, columnId, value) ?? Promise.resolve(false),
       getExpandedRowDetailIds: () => [...expandedRowDetailIds],
+      getFindState: () =>
+        gridRef.value?.getFindState() ?? {
+          open: false,
+          query: '',
+          loading: false,
+          matchCount: 0,
+          hasMore: false,
+          activeIndex: -1,
+          activeFlatRowIndex: null,
+          unavailable: false,
+        },
+      openFind: () => gridRef.value?.openFind(),
+      setFindQuery: text => gridRef.value?.setFindQuery(text),
+      nextFindMatch: () => gridRef.value?.nextFindMatch(),
+      prevFindMatch: () => gridRef.value?.prevFindMatch(),
+      closeFind: () => gridRef.value?.closeFind(),
+      toggleGroupCollapsed: keyId => gridRef.value?.toggleGroupCollapsed(keyId),
+      getGroups: () => gridRef.value?.getGroups() ?? [],
     };
 
-    return () =>
+    const gridNode = () =>
       h(BaseGrid, {
         ref: gridRef,
         table: tableRef.value,
         columns: columnsRef.value,
         hiddenColumns: hiddenColumnsRef.value,
+        groupColumnId: groupRef.value?.columnId,
         invalidReferences: initialInvalidReferences,
         rowHeight,
         prefetchEnabled,
@@ -415,6 +451,47 @@ const DevGridApp = defineComponent({
           expandedRowDetailIds.push(rowId);
         },
       });
+
+    return () => {
+      if (!showToolbar) return gridNode();
+      return h(
+        'div',
+        {
+          style: {
+            display: 'flex',
+            flexDirection: 'column',
+            height: '100%',
+            width: '100%',
+            minHeight: '0',
+          },
+        },
+        [
+          h(BaseGridViewToolbar, {
+            columns: [...columnsRef.value, ...hiddenColumnsRef.value],
+            filter: tableRef.value.filter,
+            sorts: tableRef.value.sorts ?? [],
+            group: groupRef.value,
+            findState: gridRef.value?.getFindState(),
+            'onUpdate:filter': (nextFilter: BaseFilter) => {
+              tableRef.value = { ...tableRef.value, filter: nextFilter };
+            },
+            'onUpdate:order': (nextOrder: BaseViewOrder) => {
+              tableRef.value = { ...tableRef.value, sorts: nextOrder.sorts };
+            },
+            'onUpdate:group': (nextGroup: BaseView['group']) => {
+              groupRef.value = nextGroup;
+              tableRef.value = { ...tableRef.value, groupColumnId: nextGroup?.columnId };
+            },
+            'onFind:open': () => gridRef.value?.openFind(),
+            'onFind:close': () => gridRef.value?.closeFind(),
+            'onFind:query': (text: string) => gridRef.value?.setFindQuery(text),
+            'onFind:next': () => gridRef.value?.nextFindMatch(),
+            'onFind:prev': () => gridRef.value?.prevFindMatch(),
+          }),
+          h('div', { style: { flex: '1 1 0', minHeight: '0', display: 'flex' } }, [gridNode()]),
+        ]
+      );
+    };
   },
 });
 
