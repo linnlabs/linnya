@@ -16,6 +16,8 @@
 
 项目身份与 VFS 文件树由 App 常驻的 `useWorkspaceVfsRuntimeContextSync` 同步。切项目先撤下旧节点并作废在途请求，再读取目标项目，覆盖对话、文档及项目概览等入口。
 
+已启用的文档类型可通过可选的 `prepareSurface` 提前准备编辑器。宿主只查看已经展开并加载的项目树，按类型在空闲时调用一次。类型离开树或停用时取消。正常打开独立工作，准备过程不读取正文、不创建文件会话。
+
 文档引用持有Workspace的`nodeType`，与界面注册的`activeDocumentType`不是同一个名称空间。引用、反向链接和插件文档卡通过`openDocumentByNodeType`交给Host registry映射，再复用`openDocumentTarget`的保存、停用、挂载与可用性检查。`openDocument`和`openDocumentTarget`的`type`只接受界面类型，不尝试另一种身份回退。
 
 知识库场景使用官方 `applicationSurface` 固定槽。Header、Sidebar、项目首页与概览只投影当前可用贡献，

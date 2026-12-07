@@ -1,0 +1,35 @@
+import { computed, onScopeDispose, watch } from 'vue';
+import { useCreatableDocumentTypes } from '@/app/plugins/composables';
+import type { DocumentTypeContribution } from '@/app/plugins/types';
+import { useWorkspaceTree } from '@/domains/workspace/tree';
+
+/** 按已展开的项目树准备文档类型。只消费已有节点，不发起树读取或文档会话。 */
+export function useProjectDocumentSurfacePreparation(): void {
+  const tree = useWorkspaceTree();
+  const enabled = useCreatableDocumentTypes();
+  const visibleTypes = computed(() => new Set(tree.flatProjectTree.map(node => node.type)));
+  const pending = new Map<DocumentTypeContribution, AbortController>();
+  watch(() => enabled.value.filter(type => type.prepareSurface && visibleTypes.value.has(type.nodeType)), types => {
+    for (const [type, controller] of pending) {
+      if (types.includes(type)) continue;
+      controller.abort();
+      pending.delete(type);
+    }
+    for (const type of types) {
+      const prepare = type.prepareSurface;
+      if (!prepare || pending.has(type)) continue;
+      const controller = new AbortController();
+      pending.set(type, controller);
+      // 空闲回调没有超时；前台交互优先，真正打开文档也不依赖该回调执行。
+      const idle = requestIdleCallback(() => {
+        void prepare(controller.signal).catch(error => {
+          if (!controller.signal.aborted) console.warn('[document-surface] 准备编辑器失败', type.nodeType, error);
+        });
+      });
+      controller.signal.addEventListener('abort', () => cancelIdleCallback(idle), { once: true });
+    }
+  }, { immediate: true, flush: 'post' });
+  onScopeDispose(() => {
+    for (const controller of pending.values()) controller.abort();
+  });
+}
