@@ -7,7 +7,11 @@ import {
   managementChanged,
   managementRequest,
 } from '../../shared/features/projectManagement/messages';
-import { projectManagement, waitingTasks } from '../features/projectManagement/overview';
+import {
+  readManagementWindow,
+  readManagementTables,
+} from '../features/projectManagement/taskWindow';
+import { projectManagement } from '../features/projectManagement/overview';
 import { broadcastRendererPluginMessage } from '@plugin/backend/pluginRendererPush';
 import { listProjectAgents } from '@plugin/backend/projectReadRuntime';
 import { editLayout } from '../features/baseDocument/editLayout';
@@ -170,8 +174,25 @@ export function rowIpc(
           { records } = rowsFor(db, msg.projectId).access;
         if (msg.op === 'read')
           return { success: true, data: projectManagement(db, msg.projectId, records) };
+        if (msg.op === 'window')
+          return {
+            success: true,
+            data: readManagementWindow(
+              db,
+              msg.projectId,
+              records,
+              msg.filter,
+              msg.start,
+              msg.limit
+            ),
+          };
+        if (msg.op === 'tables')
+          return { success: true, data: readManagementTables(db, msg.projectId, records) };
         if (msg.op === 'count')
-          return { success: true, data: waitingTasks(db, msg.projectId, records).length };
+          return {
+            success: true,
+            data: readManagementWindow(db, msg.projectId, records, 'waiting', 0, 0).total,
+          };
         if ('subscriptionId' in msg) {
           if (msg.op === 'watch')
             subscriptions.register(msg.subscriptionId, context, () =>

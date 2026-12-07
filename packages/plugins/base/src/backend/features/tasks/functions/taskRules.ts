@@ -27,6 +27,16 @@ export function assignedTo(value: SemanticRecordValue | undefined) {
     ? value.actor
     : null;
 }
+export function waitingForUser(
+  category: string | null | undefined,
+  assignee: ReturnType<typeof assignedTo>,
+  reviewAction: string | undefined
+) {
+  return (
+    category === 'review' ||
+    (category === 'todo' && assignee?.kind === 'user' && reviewAction === 'return')
+  );
+}
 export function candidateProblem(bindings: TaskBindings, row: SemanticRecord, caller: TaskCaller) {
   if (row.claimedByConversationId) return new TaskFailure('already_claimed', '任务已被领取。');
   if (categoryOf(bindings, row) !== 'todo')

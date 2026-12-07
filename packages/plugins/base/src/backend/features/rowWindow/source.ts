@@ -1,14 +1,11 @@
+import { readAt } from './readAt';
 import { statusEditProblem } from '../tasks/statusEdit';
 import { gridTaskProjection } from '../tasks/gridProjection';
 import { relationTitles } from './relationTitles';
 import { canGroup } from '../recordQuery/viewConditions';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { projectRow, readBaseBacklinks } from './presentation';
-import type {
-  SemanticRecordQuery,
-  SemanticRecordPort,
-  SemanticRecordPage,
-} from '@plugin/backend/semanticRecords';
+import type { SemanticRecordPage } from '@plugin/backend/semanticRecords';
 import { z } from 'zod';
 import type {
   BaseRowWindowSource,
@@ -38,23 +35,6 @@ const cursorSchema = z.strictObject({
     }),
   }),
 });
-function readAt(
-  records: SemanticRecordPort,
-  query: SemanticRecordQuery,
-  start: number,
-  limit: number,
-  fieldIds: readonly string[]
-) {
-  const location = records.locate(query, start);
-  if (location.kind !== 'located') throw new Error('无法定位请求的行号。');
-  if (!location.cursor) return null;
-  return records.readWindow({
-    query,
-    fieldIds,
-    limit,
-    start: { kind: 'at', cursor: location.cursor },
-  });
-}
 export function createRecordWindowSource(
   db: PluginSqliteDatabasePort,
   projectId: string,
