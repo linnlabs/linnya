@@ -2,6 +2,7 @@
 import type { JsonValue } from '@app/schemas';
 import { CustomCheckbox, TagChip } from '@linnya/renderer-ui';
 import {
+  AddIcon,
   ClockIcon,
   DocumentPersonIcon,
   ExternalLinkIcon,
@@ -128,7 +129,11 @@ function onUrlClick(event: MouseEvent): void {
     data-checkbox-toggle="true"
     :aria-label="tGrid('base.grid.checkbox.toggleAria', { column: column.label })"
   >
-    <CustomCheckbox :model-value="value === true" :disabled="readonly" />
+    <CustomCheckbox
+      :model-value="value === true"
+      :disabled="readonly"
+      :class-names="{ root: 'base-grid__cell-checkbox-control' }"
+    />
   </span>
 
   <!-- 网址列：合法协议渲染可点击链接，其余按纯文本展示 -->
@@ -261,6 +266,14 @@ function onUrlClick(event: MouseEvent): void {
         +{{ assetsModel.total - 2 }}
       </span>
     </template>
+    <span
+      v-else-if="!readonly"
+      class="base-grid__image-empty-trigger"
+      data-image-add-trigger="true"
+    >
+      <AddIcon class="base-grid__image-empty-icon" />
+      <span>{{ tGrid('base.grid.image.add') }}</span>
+    </span>
   </span>
 
   <span v-else class="base-grid__cell-plain">{{ formattedText }}</span>

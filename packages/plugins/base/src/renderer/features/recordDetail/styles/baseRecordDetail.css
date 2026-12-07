@@ -93,6 +93,15 @@
 }
 
 /* 与网格单元格一致：来源徽标不常驻占位，仅在悬停或聚焦该字段时浮出。 */
+.base-record-detail__field-actions {
+  position: absolute;
+  top: 50%;
+  right: var(--space-1-5);
+  display: inline-flex;
+  align-items: center;
+  transform: translateY(-50%);
+}
+
 .base-record-detail__source-pill {
   position: absolute;
   top: 50%;

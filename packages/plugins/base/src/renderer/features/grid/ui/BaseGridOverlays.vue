@@ -1,27 +1,36 @@
 <script setup lang="ts">
 import type { JsonValue } from '@app/schemas';
+import { computed } from 'vue';
 import type { GridTranslateFn } from '../definitions/gridMessages';
 import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
 import type { GridEditCommitReason } from '../functions/cellEditors';
+import type { GenerationKind } from '../functions/gridGeneration';
 import type { useGridColumnMenu } from '../orchestration/useGridColumnMenu';
 import type { useGridEditController } from '../orchestration/useGridEditController';
+import type { useGridGeneration } from '../orchestration/useGridGeneration';
 import BaseGridColumnDialogs from './BaseGridColumnDialogs.vue';
-import BaseGridColumnMenu from './BaseGridColumnMenu.vue';
+import BaseGridColumnMenu, { type GridColumnGenerationAction } from './BaseGridColumnMenu.vue';
 import BaseGridFloatingEditor from './BaseGridFloatingEditor.vue';
+import BaseGridGenerationDialog from './BaseGridGenerationDialog.vue';
 
 type GridEditController = ReturnType<typeof useGridEditController>;
 type GridColumnMenuController = ReturnType<typeof useGridColumnMenu>;
+type GridGenerationController = ReturnType<typeof useGridGeneration>;
 
-defineProps<{
+const props = defineProps<{
   table: BaseGridTableSource;
   viewportEl: HTMLDivElement | null;
   physicalScrollTop: number;
   scrollLeft: number;
   visibleFirstRow: number;
   visibleLastRow: number;
+  allColumns: readonly BaseGridColumn[];
   hiddenColumns: readonly BaseGridColumn[];
+  totalRowCount: number;
+  selectedRowIds: readonly string[];
   editController: GridEditController;
   columnMenu: GridColumnMenuController;
+  generation: GridGenerationController;
   translate: GridTranslateFn;
   onCommitEdit: (reason: GridEditCommitReason) => void;
   onCommitDirectValue: (value: JsonValue, reason: GridEditCommitReason) => void;
@@ -30,6 +39,41 @@ defineProps<{
   onConflictUseLatest: () => void;
   onLocateEditedCell: () => void;
 }>();
+
+const emit = defineEmits<{
+  openModelSettings: [kind: GenerationKind];
+}>();
+
+const openColumnGenHeaderState = computed(() => {
+  const menu = props.columnMenu.openMenu.value;
+  if (!menu || menu.kind !== 'column') return null;
+  return props.generation.getColumnHeaderState(menu.column);
+});
+
+const dialogStaleCount = computed(() => {
+  const dlg = props.generation.activeDialog.value;
+  if (!dlg || dlg.mode === 'create') return 0;
+  return props.generation.getColumnStaleCount(dlg.column.id);
+});
+
+const dialogActiveBatch = computed(() => {
+  const dlg = props.generation.activeDialog.value;
+  if (!dlg || dlg.mode === 'create') return null;
+  return props.generation.getColumnBatch(dlg.column.id);
+});
+
+function handleColumnGenerationAction(action: GridColumnGenerationAction): void {
+  const menu = props.columnMenu.openMenu.value;
+  if (!menu || menu.kind !== 'column') return;
+  const col = menu.column;
+  props.columnMenu.closeMenu();
+  if (action === 'createText') props.generation.openCreateDialog(col, 'text');
+  else if (action === 'createImage') props.generation.openCreateDialog(col, 'image');
+  else if (action === 'run') props.generation.openRunDialog(col);
+  else if (action === 'configure') props.generation.openConfigureDialog(col);
+  else if (action === 'stop') void props.generation.stopBatch(col.id);
+  else if (action === 'retry') void props.generation.retryFailed(col.id);
+}
 </script>
 
 <template>
@@ -59,9 +103,13 @@ defineProps<{
     :open-menu="columnMenu.openMenu.value"
     :column-actions="columnMenu.openMenuActions.value"
     :hidden-columns="hiddenColumns"
+    :can-create-ai-column="generation.canCreateAiColumn.value"
+    :has-generation-port="generation.hasGenerationPort.value"
+    :generation-header-state="openColumnGenHeaderState"
     :translate="translate"
     @close="columnMenu.closeMenu"
     @select-column-action="columnMenu.triggerColumnAction"
+    @select-generation-action="handleColumnGenerationAction"
     @restore-hidden-column="columnMenu.restoreHidden"
   />
 
@@ -81,5 +129,22 @@ defineProps<{
     @select-target-type="columnMenu.selectChangeTypeTarget"
     @refresh-type-preview="columnMenu.refreshTypePreview"
     @confirm-type-change="columnMenu.confirmTypeChange"
+  />
+
+  <BaseGridGenerationDialog
+    v-if="generation.activeDialog.value"
+    :dialog="generation.activeDialog.value"
+    :table="table"
+    :all-columns="allColumns"
+    :total-row-count="totalRowCount"
+    :selected-row-ids="selectedRowIds"
+    :stale-count="dialogStaleCount"
+    :active-batch="dialogActiveBatch"
+    :translate="translate"
+    @close="generation.closeDialog"
+    @submit-create-and-sample="generation.submitCreateAndSample"
+    @submit-rollout="generation.submitRollout"
+    @save-settings="generation.saveColumnSettings"
+    @open-model-settings="emit('openModelSettings', $event)"
   />
 </template>

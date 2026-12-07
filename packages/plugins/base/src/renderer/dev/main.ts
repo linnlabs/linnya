@@ -39,6 +39,7 @@ import '../features/recordDetail/styles/baseRecordDetail.css';
 import { baseText } from '../features/localization/messages';
 import { createAllTypesDevPreset } from './devAllTypesPreset';
 import { applyDevVisibleColumns, createDevGridFixture } from './devGridAdapter';
+import { enhanceDevPresetForR8 } from './devR8Features';
 
 interface BaseGridDevHandle {
   getVisibleRowRange(): BaseGridVisibleRowRange;
@@ -116,6 +117,9 @@ interface BaseGridDevHandle {
   closeFind(): void;
   toggleGroupCollapsed(keyId: string): void;
   getGroups(): readonly GridGroupSection[];
+  openGenerationCreateDialog?(column: BaseGridColumn, kind: 'text' | 'image'): void;
+  openGenerationRunDialog?(column: BaseGridColumn): void;
+  regenerateCell?(columnId: string, rowId: string): Promise<boolean>;
 }
 
 declare global {
@@ -160,6 +164,11 @@ const isAllTypesPreset = params.get('preset') === 'allTypes';
 const rawView = params.get('view');
 const viewMode: 'grid' | 'board' | 'gallery' =
   rawView === 'board' ? 'board' : rawView === 'gallery' ? 'gallery' : 'grid';
+const r8Flags = {
+  withAi: params.get('ai') === '1',
+  missingImageModel: params.get('missingImageModel') === '1',
+  withTasks: params.get('tasks') === '1',
+};
 
 const allColumnsRef = shallowRef<readonly BaseGridColumn[]>([]);
 const columnsRef = shallowRef<readonly BaseGridColumn[]>([]);
@@ -233,8 +242,21 @@ const allTypesPreset = isAllTypesPreset
     })
   : null;
 
-const initialColumns: BaseGridColumn[] = allTypesPreset
-  ? allTypesPreset.columns.map(col => ({
+const r8Enhanced = allTypesPreset
+  ? enhanceDevPresetForR8({
+      baseTable: allTypesPreset.table,
+      baseColumns: allTypesPreset.columns,
+      totalRows: Number(params.get('rows') ?? 200),
+      flags: r8Flags,
+      onColumnsChanged: next => {
+        allColumnsRef.value = next;
+        columnsRef.value = next;
+      },
+    })
+  : null;
+
+const initialColumns: BaseGridColumn[] = r8Enhanced
+  ? r8Enhanced.columns.map(col => ({
       ...col,
       readonly: readonlyColumnId === col.id ? true : col.readonly,
     }))
@@ -298,8 +320,8 @@ const DevGridApp = defineComponent({
       isAllTypesPreset ? ['c2', 'c3', 'c6'] : undefined
     );
     const tableRef = shallowRef<BaseGridTableSource>(
-      allTypesPreset
-        ? { ...allTypesPreset.table, groupColumnId: initialGroupColumnId }
+      r8Enhanced
+        ? { ...r8Enhanced.table, groupColumnId: initialGroupColumnId }
         : {
             source: fixture.source,
             containerId: fixture.containerId,
@@ -476,6 +498,11 @@ const DevGridApp = defineComponent({
       closeFind: () => gridRef.value?.closeFind(),
       toggleGroupCollapsed: keyId => gridRef.value?.toggleGroupCollapsed(keyId),
       getGroups: () => gridRef.value?.getGroups() ?? [],
+      openGenerationCreateDialog: (col, kind) =>
+        gridRef.value?.openGenerationCreateDialog?.(col, kind),
+      openGenerationRunDialog: col => gridRef.value?.openGenerationRunDialog?.(col),
+      regenerateCell: (colId, rowId) =>
+        gridRef.value?.regenerateCell?.(colId, rowId) ?? Promise.resolve(false),
     };
 
     window.baseBoardDev = {

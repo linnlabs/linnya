@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { IconButton } from '@linnya/renderer-ui';
+import { RefreshIcon } from '@linnya/renderer-ui/icons';
 import type { BaseWindowRow } from '@plugin/base/shared';
 import { computed, shallowRef } from 'vue';
 import {
   BaseGridCellDisplay,
   BaseGridCellEditor,
   formatCellSourceSummary,
+  formatGenerationMessage,
   resolveCellEditorRegistration,
   resolveGridText,
   shouldUseMultilineEditor,
@@ -42,6 +45,7 @@ const emit = defineEmits<{
   resolveConflictUseMine: [];
   resolveConflictUseLatest: [];
   blurOutside: [event: FocusEvent];
+  regenerateField: [columnId: string];
 }>();
 
 const registration = computed(() =>
@@ -204,7 +208,21 @@ function onActivateKeydown(event: KeyboardEvent): void {
         {{ formatRecordDetailMessage(translate, 'base.detail.emptyFieldValue') }}
       </span>
       <span
-        v-if="showSourcePill && sourceSummary"
+        v-if="showSourcePill && entry.column.generation && table.source.generation"
+        class="base-record-detail__field-actions"
+      >
+        <IconButton
+          size="xs"
+          variant="ghost"
+          :label="formatGenerationMessage(translate, 'base.grid.generation.cellRegenerateAria')"
+          :data-detail-regenerate="entry.column.id"
+          @click.stop="emit('regenerateField', entry.column.id)"
+        >
+          <RefreshIcon />
+        </IconButton>
+      </span>
+      <span
+        v-else-if="showSourcePill && sourceSummary"
         class="base-record-detail__source-pill"
         :class="`base-record-detail__source-pill--${sourceSummary.kind}`"
         data-detail-field-source="true"

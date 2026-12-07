@@ -1,10 +1,12 @@
 import type {
   BaseColumnOption,
   BaseColumnTypeId,
+  BaseGenerationSettings,
   BaseRowWindowSource,
   BaseSort,
   BaseView,
 } from '@plugin/base/shared';
+import type { BaseGridTaskPort } from './taskTypes';
 
 export type BaseGridRowHeight = BaseView['rowHeight'];
 
@@ -28,6 +30,11 @@ export interface BaseGridAssigneeCandidate {
   readonly subtitle?: string;
 }
 
+export interface BaseGridImageAssetCandidate {
+  readonly assetId: string;
+  readonly label: string;
+}
+
 export interface BaseGridColumn {
   readonly id: string;
   readonly label: string;
@@ -40,6 +47,10 @@ export interface BaseGridColumn {
   readonly targetTagId?: string;
   readonly targetTableId?: string;
   readonly options?: readonly BaseColumnOption[];
+  readonly generation?: {
+    readonly revision: number;
+    readonly settings: BaseGenerationSettings;
+  };
 }
 
 export interface BaseGridTableSource {
@@ -61,6 +72,22 @@ export interface BaseGridTableSource {
     containerId: string
   ) => Promise<readonly BaseGridAssigneeCandidate[]>;
   readonly resolveAssetUrl?: (assetId: string) => string | null;
+  readonly pickImageAssets?: (request: {
+    readonly containerId: string;
+    readonly rowId: string;
+    readonly columnId: string;
+    readonly existingAssetIds: readonly string[];
+  }) => Promise<readonly string[] | null>;
+  readonly listProjectImageAssets?: (request: {
+    readonly containerId: string;
+    readonly query: string;
+  }) => Promise<readonly BaseGridImageAssetCandidate[]>;
+  readonly generationAvailability?: {
+    readonly textModelUnavailableReason?: string | null;
+    readonly imageModelUnavailableReason?: string | null;
+  };
+  /** 可选：任务表协作投影与操作端口；未提供时网格不额外渲染任务列。 */
+  readonly tasks?: BaseGridTaskPort;
   readonly openExternalUrl?: (url: string) => void;
 }
 

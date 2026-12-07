@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { BaseButton } from '@linnya/renderer-ui';
+import type { GridTranslateFn } from '../definitions/gridMessages';
+import { formatTaskMessage } from '../definitions/taskMessages';
 import type { GridInvalidReferenceNotice } from '../functions/gridColumnMenu';
+import type { GenerationKind } from '../functions/gridGeneration';
+import type { ActiveGenerationBatch } from '../orchestration/useGridGeneration';
+import type { GridTaskNotice } from '../orchestration/useGridTasks';
+import BaseGridGenerationBar from './BaseGridGenerationBar.vue';
 
 export interface GridStatusBannerModel {
   readonly isError: boolean;
@@ -14,10 +20,45 @@ export interface GridStatusBannerModel {
 defineProps<{
   invalidReferenceNotices: readonly GridInvalidReferenceNotice[];
   statusBanner: GridStatusBannerModel | null;
+  generationBatch?: ActiveGenerationBatch | null;
+  taskNotice?: GridTaskNotice | null;
+  translate?: GridTranslateFn;
+}>();
+
+const emit = defineEmits<{
+  stopGeneration: [columnId: string];
+  retryGenerationFailed: [columnId: string];
+  openGenerationRollout: [columnId: string];
+  openModelSettings: [kind: GenerationKind];
+  dismissGeneration: [columnId: string];
+  clearTaskNotice: [];
 }>();
 </script>
 
 <template>
+  <BaseGridGenerationBar
+    v-if="generationBatch"
+    :batch="generationBatch"
+    :translate="translate"
+    @stop="emit('stopGeneration', $event)"
+    @retry-failed="emit('retryGenerationFailed', $event)"
+    @open-rollout="emit('openGenerationRollout', $event)"
+    @open-model-settings="emit('openModelSettings', $event)"
+    @dismiss="emit('dismissGeneration', $event)"
+  />
+  <div
+    v-if="taskNotice"
+    class="base-grid__status-bar base-grid__status-bar--error"
+    role="alert"
+    data-task-notice-banner="true"
+  >
+    <span class="base-grid__status-text">{{ taskNotice.text }}</span>
+    <span class="base-grid__status-actions">
+      <BaseButton variant="ghost" size="sm" @click="emit('clearTaskNotice')">
+        {{ formatTaskMessage(translate, 'base.grid.task.clearNoticeAria') }}
+      </BaseButton>
+    </span>
+  </div>
   <div
     v-if="invalidReferenceNotices.length > 0"
     class="base-grid__invalid-refs"

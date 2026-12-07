@@ -192,7 +192,7 @@ function onRenameKeydown(event: KeyboardEvent): void {
     v-else-if="dialog?.kind === 'options'"
     :is-visible="true"
     :title="tGrid('base.grid.column.optionsTitle', { column: dialog.column.label })"
-    width="560px"
+    width="580px"
     @close="emit('close')"
   >
     <div v-if="dialog?.kind === 'options'" class="base-grid__dialog-body" data-column-dialog="options">
@@ -203,33 +203,35 @@ function onRenameKeydown(event: KeyboardEvent): void {
           class="base-grid__option-row"
           :data-option-index="index"
         >
-          <CustomTextInput
-            class="base-grid__option-name"
-            size="compact"
-            :model-value="item.name"
-            :placeholder="tGrid('base.grid.column.optionsNamePlaceholder')"
-            :disabled="dialog.busy"
-            @update:model-value="emit('updateOption', item.key, { name: $event })"
-          />
-          <CustomSelect
-            v-if="dialog.column.type === 'status'"
-            class="base-grid__option-select"
-            :model-value="item.category"
-            :options="categorySelectOptions"
-            :placeholder="tGrid('base.grid.column.optionsCategoryPlaceholder')"
-            :disabled="dialog.busy"
-            use-portal-to-body
-            @update:model-value="emit('updateOption', item.key, { category: $event })"
-          />
-          <CustomSelect
-            class="base-grid__option-select"
-            :model-value="item.color"
-            :options="colorSelectOptions"
-            :placeholder="tGrid('base.grid.column.optionsColorPlaceholder')"
-            :disabled="dialog.busy"
-            use-portal-to-body
-            @update:model-value="emit('updateOption', item.key, { color: $event })"
-          />
+          <div class="base-grid__option-name">
+            <CustomTextInput
+              size="compact"
+              :model-value="item.name"
+              :placeholder="tGrid('base.grid.column.optionsNamePlaceholder')"
+              :disabled="dialog.busy"
+              @update:model-value="emit('updateOption', item.key, { name: $event })"
+            />
+          </div>
+          <div v-if="dialog.column.type === 'status'" class="base-grid__option-select">
+            <CustomSelect
+              :model-value="item.category"
+              :options="categorySelectOptions"
+              :placeholder="tGrid('base.grid.column.optionsCategoryPlaceholder')"
+              :disabled="dialog.busy"
+              use-portal-to-body
+              @update:model-value="emit('updateOption', item.key, { category: $event })"
+            />
+          </div>
+          <div class="base-grid__option-select">
+            <CustomSelect
+              :model-value="item.color"
+              :options="colorSelectOptions"
+              :placeholder="tGrid('base.grid.column.optionsColorPlaceholder')"
+              :disabled="dialog.busy"
+              use-portal-to-body
+              @update:model-value="emit('updateOption', item.key, { color: $event })"
+            />
+          </div>
           <div class="base-grid__option-row-actions">
             <IconButton
               size="xs"
@@ -271,8 +273,8 @@ function onRenameKeydown(event: KeyboardEvent): void {
           data-option-add="true"
           @click="emit('addOption')"
         >
-          <AddIcon />
-          <span>{{ tGrid('base.grid.column.optionsAdd') }}</span>
+          <template #icon><AddIcon /></template>
+          {{ tGrid('base.grid.column.optionsAdd') }}
         </BaseButton>
       </div>
 

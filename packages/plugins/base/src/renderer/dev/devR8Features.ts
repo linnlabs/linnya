@@ -1,0 +1,200 @@
+import type { JsonValue } from '@app/schemas';
+import type {
+  BaseColumnOperations,
+  BaseRowChange,
+  BaseRowWindowSource,
+  BaseWindowRow,
+} from '@plugin/base/shared';
+import type { BaseGridColumn, BaseGridTableSource } from '../features/grid';
+import { createDevGenerationPort } from './devGenerationPort';
+import { createDevTaskPort } from './devTaskPort';
+
+export interface DevR8FeatureFlags {
+  readonly withAi: boolean;
+  readonly missingImageModel: boolean;
+  readonly withTasks: boolean;
+}
+
+/**
+ * 为开发验收页按需叠加 AI 列假端口、列管理假端口与任务协作假端口，
+ * 默认关闭以保证 10 万行表格/画廊基准与原有夹具完全一致。
+ */
+export function enhanceDevPresetForR8(params: {
+  readonly baseTable: BaseGridTableSource;
+  readonly baseColumns: readonly BaseGridColumn[];
+  readonly totalRows: number;
+  readonly flags: DevR8FeatureFlags;
+  readonly onColumnsChanged: (next: readonly BaseGridColumn[]) => void;
+}): {
+  readonly table: BaseGridTableSource;
+  readonly columns: readonly BaseGridColumn[];
+} {
+  const { flags } = params;
+  if (!flags.withAi && !flags.withTasks && !flags.missingImageModel) {
+    return { table: params.baseTable, columns: params.baseColumns };
+  }
+
+  let columns: BaseGridColumn[] = [...params.baseColumns];
+  if (flags.withAi) {
+    columns = [
+      columns[0],
+      {
+        id: 'c_ai',
+        label: 'AI 摘要',
+        type: 'text',
+        width: 244,
+        generation: {
+          revision: 1,
+          settings: { kind: 'text', inputColumnIds: ['c0'], template: '概括任务要点：{{1}}' },
+        },
+      },
+      ...columns.slice(1),
+    ];
+  }
+
+  const aiCellOverrides = new Map<string, { value: JsonValue; batchId: string }>();
+  const statusOverrides = new Map<string, { version: number; statusId: string }>();
+  const listeners = new Set<(change: BaseRowChange) => void>();
+
+  function emitLocalChange(rowId: string, version: number): void {
+    for (const l of listeners) l({ containerId: params.baseTable.containerId, rowId, version });
+  }
+
+  const generation =
+    flags.withAi || flags.missingImageModel
+      ? createDevGenerationPort({
+          getRowCount: () => params.totalRows,
+          getRowCells: idx => ({ c0: `第 ${(idx % 6) + 1} 章关键任务 #${idx + 1}` }),
+          writeGeneratedCell: (rowId, columnId, value, batchId) => {
+            aiCellOverrides.set(`${rowId}:${columnId}`, { value, batchId });
+            emitLocalChange(rowId, 2);
+          },
+          getColumns: () => columns,
+          missingImageModel: flags.missingImageModel,
+        })
+      : undefined;
+
+  const columnOperations: BaseColumnOperations | undefined =
+    flags.withAi || flags.missingImageModel
+      ? {
+          readRoles: async () => ({ ok: true, result: { status: 'c2', assignee: 'c10', due: 'c6' } }),
+          setRoles: async () => ({ ok: true, result: { revision: 2, roles: {} } }),
+          listTags: async () => [{ id: 'tag_dev', name: '演示表' }],
+          previewType: async () => ({ ok: false, code: 'unsupported', message: '演示模式暂不预览改型。' }),
+          async apply(mutation) {
+            if (mutation.kind === 'create') {
+              const id = `c_ai_${columns.length}`;
+              const created: BaseGridColumn = {
+                id,
+                label: mutation.name,
+                type: mutation.type,
+                width: mutation.type === 'image' ? 148 : 220,
+                ...(mutation.generation
+                  ? { generation: { revision: 1, settings: mutation.generation } }
+                  : {}),
+              };
+              columns = [...columns, created];
+              params.onColumnsChanged(columns);
+              return { ok: true, result: { columnId: id, revision: 2, changeId: null } };
+            }
+            if (mutation.kind === 'options') {
+              columns = columns.map(col =>
+                col.id === mutation.columnId ? { ...col, options: mutation.options } : col
+              );
+              params.onColumnsChanged(columns);
+              return { ok: true, result: { columnId: mutation.columnId, revision: 2, changeId: null } };
+            }
+            return { ok: true, result: { columnId: 'c0', revision: 2, changeId: null } };
+          },
+        }
+      : params.baseTable.source.columnOperations;
+
+  const orig = params.baseTable.source;
+  const wrappedSource: BaseRowWindowSource = {
+    ...orig,
+    generation,
+    columnOperations,
+    subscribe(containerId, listener) {
+      listeners.add(listener);
+      const unsub = orig.subscribe(containerId, listener);
+      return () => {
+        listeners.delete(listener);
+        unsub();
+      };
+    },
+    async readWindow(req) {
+      const page = await orig.readWindow(req);
+      const rows: BaseWindowRow[] = page.rows.map(row => {
+        const nextCells: Record<string, JsonValue | undefined> = { ...row.cells };
+        const nextSources = { ...(row.sources ?? {}) };
+        if (flags.withAi && req.columnIds.includes('c_ai')) {
+          const override = aiCellOverrides.get(`${row.rowId}:c_ai`);
+          if (override) {
+            nextCells.c_ai = override.value;
+            nextSources.c_ai = {
+              kind: 'generation',
+              batchId: override.batchId,
+              settingsRevision: 1,
+              inputRevision: 1,
+              modelId: 'linnya-writer',
+            };
+          } else if (row.rowId === 'r0') {
+            nextCells.c_ai = '第 3 章关键帧审校要点摘要';
+            nextSources.c_ai = {
+              kind: 'generation',
+              batchId: 'seed_batch',
+              settingsRevision: 1,
+              inputRevision: 1,
+              modelId: 'linnya-writer',
+            };
+          } else if (row.rowId === 'r3') {
+            nextCells.c_ai = '人工定稿：核心镜头按 2.39:1 出图';
+            nextSources.c_ai = { kind: 'user' };
+          } else {
+            nextCells.c_ai = null;
+            nextSources.c_ai = null;
+          }
+        }
+        const statusOvr = statusOverrides.get(row.rowId);
+        if (statusOvr) {
+          nextCells.c2 = statusOvr.statusId;
+        }
+        return {
+          ...row,
+          version: statusOvr ? statusOvr.version : row.version,
+          cells: nextCells,
+          sources: nextSources,
+        };
+      });
+      return { ...page, rows };
+    },
+  };
+
+  const tasks = flags.withTasks
+    ? createDevTaskPort({
+        writeStatusCell: (rowId, statusId) => {
+          const nextVer = (statusOverrides.get(rowId)?.version ?? 1) + 1;
+          statusOverrides.set(rowId, { version: nextVer, statusId });
+          emitLocalChange(rowId, nextVer);
+          return nextVer;
+        },
+      })
+    : undefined;
+
+  const table: BaseGridTableSource = {
+    ...params.baseTable,
+    source: wrappedSource,
+    columnIds: columns.map(c => c.id),
+    ...(flags.missingImageModel
+      ? {
+          generationAvailability: {
+            imageModelUnavailableReason:
+              '尚未配置图片生成模型，请先在模型设置中启用或添加可用的图片模型。',
+          },
+        }
+      : {}),
+    ...(tasks ? { tasks } : {}),
+  };
+
+  return { table, columns };
+}

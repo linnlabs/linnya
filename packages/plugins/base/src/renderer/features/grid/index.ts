@@ -4,6 +4,61 @@ export {
   BASE_GRID_ROW_HEIGHTS,
 } from './definitions/gridTypes';
 export {
+  TASK_MESSAGES_EN,
+  TASK_MESSAGES_ZH,
+  defaultTaskTranslate,
+  formatTaskMessage,
+} from './definitions/taskMessages';
+export type { TaskMessageKey } from './definitions/taskMessages';
+export { BASE_GRID_TASK_ACTION_COLUMN_WIDTH } from './definitions/taskTypes';
+export type {
+  BaseGridTaskActionKind,
+  BaseGridTaskActionReceipt,
+  BaseGridTaskActionRequest,
+  BaseGridTaskActionState,
+  BaseGridTaskPort,
+  BaseGridTaskRowState,
+} from './definitions/taskTypes';
+export { formatTaskLastActivity, useGridTasks } from './orchestration/useGridTasks';
+export type { GridTaskNotice, UseGridTasksOptions } from './orchestration/useGridTasks';
+export {
+  GENERATION_MESSAGES_EN,
+  GENERATION_MESSAGES_ZH,
+  defaultGenerationTranslate,
+  formatGenerationMessage,
+} from './definitions/generationMessages';
+export type { GenerationMessageKey } from './definitions/generationMessages';
+export {
+  GENERATION_DEFAULT_IMAGE_SAMPLE,
+  GENERATION_DEFAULT_TEXT_SAMPLE,
+  GENERATION_IMAGE_ASPECT_RATIOS,
+  GENERATION_IMAGE_COUNTS,
+  GENERATION_SINGLE_BATCH_LIMIT,
+  buildGenerationSettingsFromDraft,
+  computeGenerationBatchStats,
+  defaultSampleLimitForKind,
+  detectModelMissingKind,
+  estimateGenerationScopeRows,
+  listReferenceEligibleColumns,
+  resolveGenerationCellState,
+} from './functions/gridGeneration';
+export type {
+  GenerationBatchStats,
+  GenerationCellState,
+  GenerationDraftInput,
+  GenerationKind,
+  GenerationRolloutScopeKind,
+  GenerationScopeEstimate,
+  GenerationStaleInfo,
+} from './functions/gridGeneration';
+export { useGridGeneration } from './orchestration/useGridGeneration';
+export type {
+  ActiveGenerationBatch,
+  ActiveGenerationDialog,
+  GenerationHeaderState,
+  UseGridGenerationOptions,
+} from './orchestration/useGridGeneration';
+export {
   GRID_MESSAGES_EN,
   GRID_MESSAGES_ZH,
   defaultGridMessageTranslate,
@@ -16,6 +71,7 @@ export type { GridMessageKey, GridTranslateFn } from './definitions/gridMessages
 export type {
   BaseGridAssigneeCandidate,
   BaseGridColumn,
+  BaseGridImageAssetCandidate,
   BaseGridRelationCandidate,
   BaseGridRowHeight,
   BaseGridScrollMetrics,
@@ -201,6 +257,7 @@ export type {
 } from './definitions/cellEditorRegistry';
 export {
   actorIdentityKey,
+  appendAssetsToValue,
   buildActorJsonValue,
   buildRelationJsonValue,
   buildScheduleValueFromRecurrenceDraft,

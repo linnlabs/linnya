@@ -312,6 +312,21 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
       return;
     }
 
+    if (
+      !event.shiftKey &&
+      hit.column.type === 'image' &&
+      reg.editable &&
+      !hit.column.readonly &&
+      eventTarget?.closest('[data-image-add-trigger="true"]')
+    ) {
+      event.preventDefault();
+      options.editController.startEdit({
+        rowIndex: hit.rowIndex,
+        column: hit.column,
+      });
+      return;
+    }
+
     if (!options.editController.isEditingCell(hit.rowId, hit.columnId)) {
       void focusActiveCellDom();
     }

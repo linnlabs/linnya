@@ -9,6 +9,7 @@ import {
   type BaseGridColumn,
   type BaseGridTableSource,
 } from '../definitions/gridTypes';
+import { BASE_GRID_TASK_ACTION_COLUMN_WIDTH } from '../definitions/taskTypes';
 import { resolveCellEditorRegistration } from '../functions/cellEditors';
 import {
   BASE_GRID_ACTION_COLUMN_WIDTH,
@@ -86,7 +87,10 @@ export function useGridColumnLayout(options: GridColumnLayoutOptions) {
   const allColumnIds = computed<readonly string[]>(() => resolvedColumns.value.map(col => col.id));
 
   const columnSplit = computed(() =>
-    splitGridColumns(resolvedColumns.value, BASE_GRID_ACTION_COLUMN_WIDTH)
+    splitGridColumns(
+      resolvedColumns.value,
+      options.table.value.tasks ? BASE_GRID_TASK_ACTION_COLUMN_WIDTH : BASE_GRID_ACTION_COLUMN_WIDTH
+    )
   );
 
   const columnVirtualizer = useVirtualizer(

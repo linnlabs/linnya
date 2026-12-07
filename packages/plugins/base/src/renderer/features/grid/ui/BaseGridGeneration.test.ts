@@ -1,0 +1,357 @@
+// @vitest-environment jsdom
+import type { JsonValue } from '@app/schemas';
+import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
+import type {
+  BaseGenerationOperations,
+  BaseGenerationProgress,
+  BaseGenerationScope,
+  BaseRowWindowSource,
+  BaseWindowRow,
+} from '@plugin/base/shared';
+import { createApp, h, nextTick, ref } from 'vue';
+import { describe, expect, it, vi } from 'vitest';
+import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
+import { appendAssetsToValue, parseAssetsValue } from '../functions/cellValueParsing';
+import type { GenerationKind } from '../functions/gridGeneration';
+import BaseGrid from './BaseGrid.vue';
+
+function createGenerationGridFixture(options?: {
+  readonly totalRows?: number;
+  readonly initialProgress?: BaseGenerationProgress;
+  readonly staleRows?: readonly { rowId: string; inputsChanged: boolean; settingsChanged: boolean }[];
+  readonly imageUnavailableReason?: string;
+}) {
+  const totalRows = options?.totalRows ?? 620;
+  const createdMutations: unknown[] = [];
+  const submitCalls: { columnId: string; scope: BaseGenerationScope }[] = [];
+  const retryCalls: { batchId: string; rowIds: readonly string[] }[] = [];
+  const stopCalls: string[] = [];
+  let currentProgress: BaseGenerationProgress = options?.initialProgress ?? {
+    state: 'running',
+    items: [
+      { id: 'r0', state: 'completed' },
+      { id: 'r1', state: 'running' },
+      { id: 'r2', state: 'failed', reason: 'provider_rejected' },
+    ],
+  };
+
+  const rows: BaseWindowRow[] = [
+    {
+      rowId: 'r0',
+      version: 1,
+      cells: { c0: '章节 1', c_ai: '已有摘要' },
+      sources: {
+        c_ai: {
+          kind: 'generation',
+          batchId: 'b0',
+          settingsRevision: 1,
+          inputRevision: 1,
+          modelId: 'm1',
+        },
+      },
+    },
+    {
+      rowId: 'r1',
+      version: 1,
+      cells: { c0: '章节 2', c_ai: null },
+      sources: { c_ai: null },
+    },
+    {
+      rowId: 'r2',
+      version: 1,
+      cells: { c0: '章节 3', c_ai: null },
+      sources: { c_ai: null },
+    },
+    {
+      rowId: 'r3',
+      version: 1,
+      cells: { c0: '章节 4', c_ai: '人工改过的摘要' },
+      sources: { c_ai: { kind: 'user' } },
+    },
+  ];
+
+  const generation: BaseGenerationOperations = {
+    async configure() {
+      return { revision: 2 };
+    },
+    async submit(req) {
+      submitCalls.push({ columnId: req.columnId, scope: req.scope });
+      return { status: 'started', batchId: 'batch_1' };
+    },
+    async retry(_containerId, batchId, rowIds) {
+      retryCalls.push({ batchId, rowIds });
+      currentProgress = {
+        state: 'finished',
+        items: currentProgress.items.map(item =>
+          rowIds.includes(item.id) ? { id: item.id, state: 'completed' } : item
+        ),
+      };
+      return { status: 'started', batchId };
+    },
+    async progress() {
+      return currentProgress;
+    },
+    async stop(_containerId, batchId) {
+      stopCalls.push(batchId);
+      currentProgress = { ...currentProgress, state: 'stopped' };
+    },
+    async cancelItem() {},
+    async release() {},
+    async stale() {
+      return {
+        rows: options?.staleRows ?? [{ rowId: 'r0', inputsChanged: true, settingsChanged: false }],
+        nextOffset: null,
+      };
+    },
+  };
+
+  const source: BaseRowWindowSource = {
+    layoutTarget: { viewId: 'v1', expectedLayoutRevision: 1 },
+    generation,
+    columnOperations: {
+      readRoles: async () => ({ ok: true, result: {} }),
+      setRoles: async () => ({ ok: true, result: { revision: 2, roles: {} } }),
+      listTags: async () => [{ id: 't1', name: '表' }],
+      previewType: async () => ({ ok: false, code: 'unsupported', message: 'stub' }),
+      async apply(mutation) {
+        createdMutations.push(mutation);
+        return {
+          ok: true,
+          result: { columnId: 'c_new_ai', revision: 2, changeId: null },
+        };
+      },
+    },
+    async readWindow(req) {
+      const start = req.window.kind === 'range' ? req.window.start : 0;
+      const limit = Math.min(req.window.limit, Math.max(0, totalRows - start));
+      const slice: BaseWindowRow[] = [];
+      for (let i = 0; i < limit; i += 1) {
+        const idx = start + i;
+        slice.push(
+          rows[idx] ?? {
+            rowId: `r${idx}`,
+            version: 1,
+            cells: { c0: `章节 ${idx + 1}`, c_ai: null },
+            sources: { c_ai: null },
+          }
+        );
+      }
+      return { start, rows: slice, nextCursor: null };
+    },
+    async count() {
+      return totalRows;
+    },
+    async locate() {
+      return 0;
+    },
+    subscribe() {
+      return () => {};
+    },
+    async writeCell(req) {
+      return {
+        ok: true,
+        result: { rowId: req.rowId, columnId: req.columnId, version: req.expectedVersion + 1 },
+      };
+    },
+  };
+
+  const columns: readonly BaseGridColumn[] = [
+    { id: 'c0', label: '章节', type: 'text', width: 160 },
+    {
+      id: 'c_ai',
+      label: 'AI 摘要',
+      type: 'text',
+      width: 240,
+      generation: {
+        revision: 1,
+        settings: { kind: 'text', inputColumnIds: ['c0'], template: '总结 {{1}}' },
+      },
+    },
+  ];
+
+  const table: BaseGridTableSource = {
+    source,
+    containerId: 'tbl_ai',
+    columnIds: columns.map(c => c.id),
+    ...(options?.imageUnavailableReason
+      ? { generationAvailability: { imageModelUnavailableReason: options.imageUnavailableReason } }
+      : {}),
+  };
+
+  return {
+    table,
+    columns,
+    createdMutations,
+    submitCalls,
+    retryCalls,
+    stopCalls,
+    setProgress(next: BaseGenerationProgress) {
+      currentProgress = next;
+    },
+  };
+}
+
+function mockViewportGeometry() {
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400);
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(900);
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(400);
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(900);
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+    x: 0,
+    y: 0,
+    top: 0,
+    left: 0,
+    right: 900,
+    bottom: 400,
+    width: 900,
+    height: 400,
+    toJSON: () => ({}),
+  });
+}
+
+describe('BaseGrid AI column UI', () => {
+  it('支持从列头菜单建列并默认试跑 5 行或改试 1 行、铺开超 500 行分次说明、且缺图片模型原样显示原因并派发去配置事件', async () => {
+    const backendReason = '当前工作区尚未在设置中配置图片生成模型（来自后端原样原因）。';
+    const fixture = createGenerationGridFixture({
+      totalRows: 620,
+      imageUnavailableReason: backendReason,
+    });
+    const modelSettingsEvents: GenerationKind[] = [];
+    const gridRef = ref<InstanceType<typeof BaseGrid> | null>(null);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseGrid, {
+          ref: gridRef,
+          table: fixture.table,
+          columns: fixture.columns,
+          prefetchEnabled: false,
+          onOpenModelSettings: (kind: GenerationKind) => modelSettingsEvents.push(kind),
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_k, fallback) => fallback,
+    });
+
+    try {
+      mockViewportGeometry();
+      app.mount(host);
+      await nextTick();
+
+      // 1. 打开 c0 列头菜单，进入“根据此列生成图片…”验证缺图片模型原因原样呈现 + 去配置事件
+      const headerCell = host.querySelector<HTMLElement>('.base-grid__header-cell[data-column-id="c0"]')!;
+      gridRef.value?.openColumnMenu('c0', headerCell);
+      await nextTick();
+      const createImageItem = document.querySelector<HTMLElement>(
+        '[data-column-menu-generation="createImage"]'
+      );
+      expect(createImageItem).not.toBeNull();
+      createImageItem?.click();
+      await nextTick();
+
+      const alert = document.querySelector<HTMLElement>('[data-generation-model-unavailable="true"]');
+      expect(alert?.textContent).toContain(backendReason);
+      document.querySelector<HTMLButtonElement>('[data-generation-configure-model="true"]')?.click();
+      expect(modelSettingsEvents).toEqual(['image']);
+
+      // 2. 切回文字模式 -> 默认试跑 5 行，切到仅试跑 1 行并提交（无自制确认弹窗，直接调用端口）
+      const textTab = document.querySelector<HTMLButtonElement>(
+        '[data-generation-kind-tabs="true"] button[role="tab"]'
+      )!;
+      textTab.click();
+      await nextTick();
+      expect(document.querySelector('[data-generation-submit="true"]')?.textContent).toContain('5');
+      const oneRadio = document.querySelector<HTMLInputElement>(
+        '[data-generation-sample-one="true"] input'
+      )!;
+      oneRadio.click();
+      await nextTick();
+      expect(document.querySelector('[data-generation-submit="true"]')?.textContent).toContain('1');
+      document.querySelector<HTMLButtonElement>('[data-generation-submit="true"]')?.click();
+
+      await vi.waitFor(() => {
+        expect(fixture.createdMutations).toHaveLength(1);
+        expect(fixture.submitCalls[0]).toEqual({
+          columnId: 'c_new_ai',
+          scope: { kind: 'sample', limit: 1 },
+        });
+      });
+
+      // 3. 打开 c_ai 的铺开对话框，选择“当前视图全部”（620 行 > 500 行），确认出现分次确认说明并直接提交
+      gridRef.value?.openGenerationRunDialog(fixture.columns[1]);
+      await nextTick();
+      document
+        .querySelector<HTMLInputElement>('[data-generation-scope="all"] input')
+        ?.click();
+      await nextTick();
+      expect(document.querySelector('[data-generation-over-limit="true"]')).not.toBeNull();
+      document.querySelector<HTMLButtonElement>('[data-generation-rollout-submit="true"]')?.click();
+
+      await vi.waitFor(() => {
+        expect(fixture.submitCalls[1]).toEqual({
+          columnId: 'c_ai',
+          scope: { kind: 'all' },
+        });
+      });
+
+      // 4. 列头显示进度且可停止；单格呈现已过期、生成中、失败（可重试）、人工改写过四态与重新生成
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-generation-header-progress="true"]')?.textContent).toContain(
+          '1/3'
+        );
+        expect(host.querySelector('[data-row-id="r1"] [data-generation-cell-state="running"]')).not.toBeNull();
+        expect(host.querySelector('[data-row-id="r2"] [data-generation-cell-state="failed"]')).not.toBeNull();
+        expect(host.querySelector('[data-row-id="r3"] [data-generation-cell-state="manual_override"]')).not.toBeNull();
+        expect(host.querySelector('[data-row-id="r0"] [data-generation-cell-state="stale"]')).not.toBeNull();
+      });
+
+      // 单格重试失败项
+      host
+        .querySelector<HTMLButtonElement>('[data-row-id="r2"] [data-generation-cell-retry="true"]')
+        ?.click();
+      await vi.waitFor(() => {
+        expect(fixture.retryCalls).toEqual([{ batchId: 'batch_1', rowIds: ['r2'] }]);
+      });
+
+      // 列头停止（重新触发运行中批次后点列头停止）
+      fixture.setProgress({
+        state: 'running',
+        items: [
+          { id: 'r0', state: 'completed' },
+          { id: 'r1', state: 'running' },
+        ],
+      });
+      await gridRef.value?.regenerateCell('c_ai', 'r3');
+      expect(fixture.submitCalls[fixture.submitCalls.length - 1]).toEqual({
+        columnId: 'c_ai',
+        scope: { kind: 'regenerateCell', rowId: 'r3' },
+      });
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-generation-header-stop="c_ai"]')).not.toBeNull();
+      });
+      host.querySelector<HTMLButtonElement>('[data-generation-header-stop="c_ai"]')?.click();
+      await vi.waitFor(() => {
+        expect(fixture.stopCalls).toEqual(['batch_1']);
+      });
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('图片 AI 列追加候选图时不覆盖原先选中的封面', () => {
+    const initial: JsonValue = {
+      kind: 'assets',
+      assetIds: ['asset_cover_orig'],
+      selectedAssetId: 'asset_cover_orig',
+    };
+    const next = appendAssetsToValue(parseAssetsValue(initial), ['asset_gen_1', 'asset_gen_2']);
+    expect(next).toEqual({
+      kind: 'assets',
+      assetIds: ['asset_cover_orig', 'asset_gen_1', 'asset_gen_2'],
+      selectedAssetId: 'asset_cover_orig',
+    });
+  });
+});
