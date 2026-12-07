@@ -275,10 +275,6 @@
   color: var(--color-text-secondary);
 }
 
-.base-grid-gen__bar-reason--alert {
-  color: var(--color-warning-text);
-}
-
 .base-grid-gen__bar-actions {
   display: inline-flex;
   align-items: center;

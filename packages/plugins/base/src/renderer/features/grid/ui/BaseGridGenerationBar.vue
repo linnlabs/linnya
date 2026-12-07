@@ -102,16 +102,17 @@ const formattedError = computed(() => {
           {{ tGen('base.grid.generation.barSkippedCount', { count: skippedCount }) }}
         </span>
       </template>
-      <span
-        v-if="formattedError"
-        class="base-grid-gen__bar-reason"
-        :class="{ 'base-grid-gen__bar-reason--alert': showFinishedFailureAlert }"
-        :title="formattedError.tooltip"
-        :data-linnya-tooltip="formattedError.tooltip"
-        data-generation-bar-reason="true"
-      >
-        {{ formattedError.text }}
-      </span>
+      <template v-if="formattedError">
+        <span class="base-grid-gen__bar-sep" aria-hidden="true">·</span>
+        <span
+          class="base-grid-gen__bar-reason"
+          :title="formattedError.tooltip"
+          :data-linnya-tooltip="formattedError.tooltip"
+          data-generation-bar-reason="true"
+        >
+          {{ formattedError.text }}
+        </span>
+      </template>
     </div>
 
     <div class="base-grid-gen__bar-actions">
