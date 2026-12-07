@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { applyTextareaAutoResize } from '@linnya/renderer-ui';
+import { BaseButton, applyTextareaAutoResize } from '@linnya/renderer-ui';
 import { nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue';
 import type { BaseGridRowHeight } from '../definitions/gridTypes';
 import {
   shouldBlockEditKeyForIme,
   type GridEditCommitReason,
+  type GridEditConflict,
 } from '../functions/cellEditors';
 
 const props = withDefaults(
@@ -13,6 +14,7 @@ const props = withDefaults(
     inputMode: 'text' | 'decimal';
     align: 'left' | 'right';
     errorMessage: string | null;
+    conflict?: GridEditConflict | null;
     submitting: boolean;
     fieldLabel: string;
     multiline?: boolean;
@@ -21,6 +23,7 @@ const props = withDefaults(
     openUpward?: boolean;
   }>(),
   {
+    conflict: null,
     multiline: false,
     rowHeight: 36,
     maxEditorHeight: 240,
@@ -32,9 +35,12 @@ const emit = defineEmits<{
   'update:draft': [value: string];
   commit: [reason: GridEditCommitReason];
   cancel: [];
+  resolveConflictUseMine: [];
+  resolveConflictUseLatest: [];
   blurOutside: [event: FocusEvent];
 }>();
 
+const shellRef = shallowRef<HTMLDivElement | null>(null);
 const inputRef = shallowRef<HTMLInputElement | null>(null);
 const textareaRef = shallowRef<HTMLTextAreaElement | null>(null);
 let isComposing = false;
@@ -91,11 +97,17 @@ function onKeydown(event: KeyboardEvent): void {
       return;
     }
     event.preventDefault();
+    if (props.conflict) {
+      return;
+    }
     emit('commit', 'enter');
     return;
   }
   if (event.key === 'Tab') {
     event.preventDefault();
+    if (props.conflict) {
+      return;
+    }
     emit('commit', event.shiftKey ? 'shiftTab' : 'tab');
     return;
   }
@@ -106,8 +118,10 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 function onBlur(event: FocusEvent): void {
-  // 滚动回收 DOM 或输入法组合期间不中断编辑态，保证草稿不丢。
-  if (isUnmounting || isComposing || props.submitting) return;
+  // 焦点切到冲突面板按钮、滚动回收 DOM 或输入法组合期间不中断编辑态，保证草稿不丢。
+  const nextTarget = event.relatedTarget;
+  if (nextTarget instanceof Node && shellRef.value?.contains(nextTarget)) return;
+  if (isUnmounting || isComposing || props.submitting || props.conflict) return;
   emit('blurOutside', event);
 }
 
@@ -137,9 +151,11 @@ onBeforeUnmount(() => {
 
 <template>
   <div
+    ref="shellRef"
     class="base-grid__editor-shell"
     :class="{
       'base-grid__editor-shell--invalid': Boolean(errorMessage),
+      'base-grid__editor-shell--conflict': Boolean(conflict),
       'base-grid__editor-shell--multiline': multiline,
       'base-grid__editor-shell--multiline-upward': multiline && openUpward,
     }"
@@ -153,7 +169,7 @@ onBeforeUnmount(() => {
       :value="draft"
       :disabled="submitting"
       :aria-label="fieldLabel"
-      :aria-invalid="errorMessage ? 'true' : undefined"
+      :aria-invalid="errorMessage || conflict ? 'true' : undefined"
       :title="errorMessage ?? undefined"
       @input="onInput"
       @compositionstart="onCompositionStart"
@@ -171,7 +187,7 @@ onBeforeUnmount(() => {
       :value="draft"
       :disabled="submitting"
       :aria-label="fieldLabel"
-      :aria-invalid="errorMessage ? 'true' : undefined"
+      :aria-invalid="errorMessage || conflict ? 'true' : undefined"
       :title="errorMessage ?? undefined"
       @input="onInput"
       @compositionstart="onCompositionStart"
@@ -180,11 +196,55 @@ onBeforeUnmount(() => {
       @blur="onBlur"
     />
     <span
-      v-if="errorMessage"
+      v-if="errorMessage && !conflict"
       class="base-grid__editor-error"
       role="alert"
     >
       {{ errorMessage }}
     </span>
+    <div
+      v-if="conflict"
+      class="base-grid__conflict-panel"
+      :class="{ 'base-grid__conflict-panel--upward': openUpward }"
+      role="alert"
+      data-conflict-panel="true"
+    >
+      <div class="base-grid__conflict-title">
+        {{ conflict.rowMissing ? '版本冲突：该行已不存在' : '版本冲突：单元格已被其他人更新' }}
+      </div>
+      <div v-if="!conflict.rowMissing" class="base-grid__conflict-row">
+        <span class="base-grid__conflict-label">对方最新值</span>
+        <span class="base-grid__conflict-value" data-conflict-latest="true">
+          {{ conflict.latestDisplay || '（空）' }}
+        </span>
+      </div>
+      <div class="base-grid__conflict-row">
+        <span class="base-grid__conflict-label">我的草稿</span>
+        <span class="base-grid__conflict-value" data-conflict-draft="true">
+          {{ draft || '（空）' }}
+        </span>
+      </div>
+      <div class="base-grid__conflict-actions">
+        <BaseButton
+          v-if="!conflict.rowMissing"
+          variant="primary"
+          size="sm"
+          :disabled="submitting"
+          data-conflict-action="use-mine"
+          @click="emit('resolveConflictUseMine')"
+        >
+          用我的
+        </BaseButton>
+        <BaseButton
+          variant="secondary"
+          size="sm"
+          :disabled="submitting"
+          data-conflict-action="use-latest"
+          @click="emit('resolveConflictUseLatest')"
+        >
+          用最新的
+        </BaseButton>
+      </div>
+    </div>
   </div>
 </template>

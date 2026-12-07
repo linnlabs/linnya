@@ -43,6 +43,8 @@ interface BaseGridDevHandle {
   getSelectionState(): GridSelectionState;
   getSelectionBounds(): GridNormalizedBounds | null;
   getEditSession(): GridEditSession | null;
+  resolveConflictUseMine(): Promise<boolean>;
+  resolveConflictUseLatest(): boolean;
   getCopyState(): GridCopyState;
   getLastCopiedPayload(): GridClipboardPayload | null;
   copySelection(): Promise<GridClipboardPayload | null>;
@@ -207,6 +209,9 @@ const DevGridApp = defineComponent({
         gridRef.value?.getSelectionState() ?? { active: null, anchor: null, focus: null },
       getSelectionBounds: () => gridRef.value?.getSelectionBounds() ?? null,
       getEditSession: () => gridRef.value?.getEditSession() ?? null,
+      resolveConflictUseMine: () =>
+        gridRef.value?.resolveConflictUseMine() ?? Promise.resolve(false),
+      resolveConflictUseLatest: () => gridRef.value?.resolveConflictUseLatest() ?? false,
       getCopyState: () =>
         gridRef.value?.getCopyState() ?? {
           active: false,

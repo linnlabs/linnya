@@ -48,6 +48,8 @@ export interface GridSelectionEditAdapter {
   }): boolean;
   cancelEdit(): void;
   commitEdit(): Promise<boolean>;
+  resolveConflictUseMine(): Promise<boolean>;
+  resolveConflictUseLatest(): boolean;
   isEditingCell(rowId: string | null, columnId: string): boolean;
 }
 
@@ -344,7 +346,22 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     void focusActiveCellDom();
   }
 
+  async function handleConflictUseMine(): Promise<void> {
+    const resolved = await options.editController.resolveConflictUseMine();
+    if (!resolved) return;
+    hadGridFocus = true;
+    void focusActiveCellDom();
+  }
+
+  function handleConflictUseLatest(): void {
+    if (!options.editController.resolveConflictUseLatest()) return;
+    hadGridFocus = true;
+    void focusActiveCellDom();
+  }
+
   function handleEditorBlurOutside(event: FocusEvent): void {
+    // 冲突尚未由用户二选一前，不得在失焦时静默覆盖对方改动。
+    if (options.editController.session.value?.conflict) return;
     const viewport = options.viewportRef.value;
     const nextTarget = event.relatedTarget;
     // 失焦目标为空（如拖动表格自身滚动条）或仍在网格容器内时保持草稿不提交。
@@ -522,6 +539,8 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     onViewportKeydown,
     handleEditorCommit,
     handleEditorCancel,
+    handleConflictUseMine,
+    handleConflictUseLatest,
     handleEditorBlurOutside,
     stepRow,
     scrollToRow,

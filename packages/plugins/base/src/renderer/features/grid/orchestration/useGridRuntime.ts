@@ -82,6 +82,10 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     applyConfirmedWrite: (rowId, columnId, value, version) => {
       windowController.applyConfirmedCellWrite(rowId, columnId, value, version);
     },
+    refreshAfterMissingRow: () => {
+      windowController.reset();
+      requestCurrentWindow();
+    },
   });
 
   const virtualColumnIds = computed(() =>
@@ -354,6 +358,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     onBodyDoubleClick: selectionAndKeyboard.onBodyDoubleClick,
     handleEditorCommit: selectionAndKeyboard.handleEditorCommit,
     handleEditorCancel: selectionAndKeyboard.handleEditorCancel,
+    handleConflictUseMine: selectionAndKeyboard.handleConflictUseMine,
+    handleConflictUseLatest: selectionAndKeyboard.handleConflictUseLatest,
     handleEditorBlurOutside: selectionAndKeyboard.handleEditorBlurOutside,
     isGridCellActive: selectionAndKeyboard.isGridCellActive,
     isGridCellSelected: selectionAndKeyboard.isGridCellSelected,
@@ -370,6 +376,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       getSelectionState: () => selectionAndKeyboard.selectionState.value,
       getSelectionBounds: () => selectionAndKeyboard.selectionBounds.value,
       getEditSession: () => editController.session.value,
+      resolveConflictUseMine: editController.resolveConflictUseMine,
+      resolveConflictUseLatest: editController.resolveConflictUseLatest,
       getCopyState: () => copyController.state.value,
       copySelection: copyController.copySelection,
       cancelCopy: copyController.cancelCopy,

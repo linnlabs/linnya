@@ -5,7 +5,10 @@ import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import {
   applyEditWriteReceipt,
+  attachEditConflict,
   beginCellEdit,
+  extractConflictLatestSync,
+  prepareConflictUseMine,
   prepareEditCommit,
   updateEditDraft,
   type GridEditSession,
@@ -22,10 +25,11 @@ export interface GridEditControllerOptions {
     value: JsonValue,
     version: number
   ) => void;
+  readonly refreshAfterMissingRow?: () => void;
 }
 
 /**
- * 编排单元格就地编辑的进入、草稿更新、提交写回与取消。
+ * 编排单元格就地编辑的进入、草稿更新、提交写回、取消与版本冲突处理。
  * 编辑状态按稳定 rowId + columnId 持有在组件外层，行 DOM 因滚动被虚拟化回收时草稿不会丢失。
  */
 export function useGridEditController(options: GridEditControllerOptions) {
@@ -70,6 +74,32 @@ export function useGridEditController(options: GridEditControllerOptions) {
     session.value = null;
   }
 
+  async function readLatestCellState(
+    rowId: string,
+    columnId: string
+  ): Promise<{ readonly latestValue: JsonValue; readonly latestVersion: number; readonly rowMissing: boolean }> {
+    // 使用容器级无筛选查询重读，确保即使对方改动让该行离开当前筛选，仍能取回真实最新值与版本。
+    const baseQuery = { containerId: options.containerId.value, sorts: [] as const };
+    const located = await options.source.value.locate(baseQuery, rowId);
+    if (located === null) {
+      return { latestValue: null, latestVersion: 0, rowMissing: true };
+    }
+    const page = await options.source.value.readWindow({
+      ...baseQuery,
+      columnIds: [columnId],
+      window: { kind: 'range', start: located, limit: 1 },
+    });
+    const row = page.rows[0];
+    if (!row || row.rowId !== rowId) {
+      return { latestValue: null, latestVersion: 0, rowMissing: true };
+    }
+    return {
+      latestValue: row.cells[columnId] ?? null,
+      latestVersion: row.version,
+      rowMissing: false,
+    };
+  }
+
   async function commitEdit(): Promise<boolean> {
     const current = session.value;
     if (!current) return true;
@@ -81,6 +111,13 @@ export function useGridEditController(options: GridEditControllerOptions) {
       return false;
     }
     if (prepared.kind === 'unchanged') {
+      // 若此前刚把基准版本推进到远端最新值且草稿与之相同，顺手同步缓存后结束编辑。
+      options.applyConfirmedWrite(
+        current.rowId,
+        current.columnId,
+        current.initialValue,
+        current.expectedVersion
+      );
       sessionGeneration += 1;
       session.value = null;
       return true;
@@ -114,8 +151,42 @@ export function useGridEditController(options: GridEditControllerOptions) {
       return true;
     }
 
+    if (!receipt.ok && receipt.code === 'version_conflict') {
+      const latest = await readLatestCellState(current.rowId, current.columnId);
+      if (myGeneration !== sessionGeneration) {
+        return false;
+      }
+      session.value = attachEditConflict(outcome.session, latest, options.registry.value);
+      return false;
+    }
+
     session.value = outcome.session;
     return false;
+  }
+
+  async function resolveConflictUseMine(): Promise<boolean> {
+    const current = session.value;
+    if (!current || current.submitting) return false;
+    const promoted = prepareConflictUseMine(current);
+    if (!promoted) return false;
+    session.value = promoted;
+    return commitEdit();
+  }
+
+  function resolveConflictUseLatest(): boolean {
+    const current = session.value;
+    if (!current || current.submitting) return false;
+    const sync = extractConflictLatestSync(current);
+    if (!sync) return false;
+
+    sessionGeneration += 1;
+    session.value = null;
+    if (sync.rowMissing) {
+      options.refreshAfterMissingRow?.();
+    } else {
+      options.applyConfirmedWrite(sync.rowId, sync.columnId, sync.value, sync.version);
+    }
+    return true;
   }
 
   function isEditingCell(rowId: string | null, columnId: string): boolean {
@@ -130,6 +201,8 @@ export function useGridEditController(options: GridEditControllerOptions) {
     setDraft,
     cancelEdit,
     commitEdit,
+    resolveConflictUseMine,
+    resolveConflictUseLatest,
     isEditingCell,
   };
 }

@@ -85,6 +85,8 @@ const {
   onBodyDoubleClick,
   handleEditorCommit,
   handleEditorCancel,
+  handleConflictUseMine,
+  handleConflictUseLatest,
   handleEditorBlurOutside,
   isGridCellActive,
   isGridCellSelected,
@@ -398,6 +400,7 @@ defineExpose(exposed);
               :input-mode="frozenLeftRegistration.inputMode"
               :align="frozenLeftRegistration.align"
               :error-message="editController.session.value.errorMessage"
+              :conflict="editController.session.value.conflict"
               :submitting="editController.session.value.submitting"
               :field-label="columnSplit.frozenLeftColumn.label"
               :multiline="
@@ -414,6 +417,8 @@ defineExpose(exposed);
               @update:draft="editController.setDraft"
               @commit="handleEditorCommit"
               @cancel="handleEditorCancel"
+              @resolve-conflict-use-mine="handleConflictUseMine"
+              @resolve-conflict-use-latest="handleConflictUseLatest"
               @blur-outside="handleEditorBlurOutside"
             />
             <span
@@ -520,6 +525,7 @@ defineExpose(exposed);
                 :input-mode="entry.registration.inputMode"
                 :align="entry.registration.align"
                 :error-message="editController.session.value.errorMessage"
+                :conflict="editController.session.value.conflict"
                 :submitting="editController.session.value.submitting"
                 :field-label="entry.column.label"
                 :multiline="
@@ -536,6 +542,8 @@ defineExpose(exposed);
                 @update:draft="editController.setDraft"
                 @commit="handleEditorCommit"
                 @cancel="handleEditorCancel"
+                @resolve-conflict-use-mine="handleConflictUseMine"
+                @resolve-conflict-use-latest="handleConflictUseLatest"
                 @blur-outside="handleEditorBlurOutside"
               />
               <span

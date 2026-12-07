@@ -11,6 +11,13 @@ const IME_PROCESS_KEY_CODE = 229;
 
 export type GridEditCommitReason = 'enter' | 'tab' | 'shiftTab' | 'blur';
 
+export interface GridEditConflict {
+  readonly latestValue: JsonValue;
+  readonly latestDisplay: string;
+  readonly latestVersion: number;
+  readonly rowMissing: boolean;
+}
+
 export interface GridEditSession {
   readonly rowId: string;
   readonly columnId: string;
@@ -20,6 +27,7 @@ export interface GridEditSession {
   readonly expectedVersion: number;
   readonly draft: string;
   readonly errorMessage: string | null;
+  readonly conflict: GridEditConflict | null;
   readonly submitting: boolean;
   readonly replaceOnEntry: boolean;
 }
@@ -146,6 +154,7 @@ export function beginCellEdit(input: BeginCellEditInput): GridEditSession | null
     expectedVersion: input.expectedVersion,
     draft,
     errorMessage: null,
+    conflict: null,
     submitting: false,
     replaceOnEntry,
   };
@@ -206,6 +215,68 @@ export function applyEditWriteReceipt(
       submitting: false,
       errorMessage: receipt.message,
     },
+  };
+}
+
+/**
+ * 提交遇到 version_conflict 并重读到远端最新值后，把冲突详情挂到当前编辑会话，
+ * 保留用户草稿以便在“用我的”与“用最新的”之间明确抉择。
+ */
+export function attachEditConflict(
+  session: GridEditSession,
+  latest: {
+    readonly latestValue: JsonValue;
+    readonly latestVersion: number;
+    readonly rowMissing?: boolean;
+  },
+  registry: GridCellEditorRegistry
+): GridEditSession {
+  const registration = resolveCellEditorRegistration(registry, session.columnType);
+  return {
+    ...session,
+    submitting: false,
+    errorMessage: null,
+    conflict: {
+      latestValue: latest.latestValue,
+      latestDisplay: registration.formatDisplay(latest.latestValue),
+      latestVersion: latest.latestVersion,
+      rowMissing: Boolean(latest.rowMissing),
+    },
+  };
+}
+
+/**
+ * 用户选择“用我的”：把基准版本推进到远端最新版本，以继续提交当前草稿。
+ */
+export function prepareConflictUseMine(session: GridEditSession): GridEditSession | null {
+  if (!session.conflict || session.conflict.rowMissing) return null;
+  return {
+    ...session,
+    initialValue: session.conflict.latestValue,
+    expectedVersion: session.conflict.latestVersion,
+    conflict: null,
+    errorMessage: null,
+    submitting: false,
+  };
+}
+
+/**
+ * 用户选择“用最新的”：产出需要同步回本地窗口缓存的远端最新值与版本。
+ */
+export function extractConflictLatestSync(session: GridEditSession): {
+  readonly rowId: string;
+  readonly columnId: string;
+  readonly value: JsonValue;
+  readonly version: number;
+  readonly rowMissing: boolean;
+} | null {
+  if (!session.conflict) return null;
+  return {
+    rowId: session.rowId,
+    columnId: session.columnId,
+    value: session.conflict.latestValue,
+    version: session.conflict.latestVersion,
+    rowMissing: session.conflict.rowMissing,
   };
 }
 

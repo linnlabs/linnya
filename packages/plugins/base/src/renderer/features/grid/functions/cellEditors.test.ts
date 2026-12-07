@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
   applyEditWriteReceipt,
+  attachEditConflict,
   beginCellEdit,
   computeMultilineEditorMaxHeight,
+  extractConflictLatestSync,
   isDirectTypeStartKey,
+  prepareConflictUseMine,
   prepareEditCommit,
   resolveCellEditorRegistration,
   resolveRowHeightLineClamp,
@@ -163,5 +166,57 @@ describe('cellEditors', () => {
         maxEditorHeight: 344,
       })
     ).toBe(true);
+  });
+
+  it('attaches remote latest value on version conflict and transitions cleanly for use-mine vs use-latest', () => {
+    const started = beginCellEdit({
+      rowId: 'r5',
+      columnId: 'c0',
+      columnType: 'text',
+      rowIndex: 5,
+      currentValue: '旧标题',
+      expectedVersion: 1,
+      registry: DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+    });
+    if (!started) throw new Error('expected edit session');
+    const edited = updateEditDraft(started, '我的新标题');
+
+    const withConflict = attachEditConflict(
+      edited,
+      { latestValue: '对方最新标题', latestVersion: 4 },
+      DEFAULT_GRID_CELL_EDITOR_REGISTRY
+    );
+    expect(withConflict.draft).toBe('我的新标题');
+    expect(withConflict.errorMessage).toBeNull();
+    expect(withConflict.conflict).toEqual({
+      latestValue: '对方最新标题',
+      latestDisplay: '对方最新标题',
+      latestVersion: 4,
+      rowMissing: false,
+    });
+
+    // 选择“用我的”：基准版本推进到 4，保留用户草稿以便重提
+    const useMine = prepareConflictUseMine(withConflict);
+    expect(useMine?.expectedVersion).toBe(4);
+    expect(useMine?.initialValue).toBe('对方最新标题');
+    expect(useMine?.draft).toBe('我的新标题');
+    expect(useMine?.conflict).toBeNull();
+
+    // 选择“用最新的”：提取远端最新值与版本写回本地缓存
+    expect(extractConflictLatestSync(withConflict)).toEqual({
+      rowId: 'r5',
+      columnId: 'c0',
+      value: '对方最新标题',
+      version: 4,
+      rowMissing: false,
+    });
+
+    // 行已被删除时禁止“用我的”覆盖
+    const missingConflict = attachEditConflict(
+      edited,
+      { latestValue: null, latestVersion: 0, rowMissing: true },
+      DEFAULT_GRID_CELL_EDITOR_REGISTRY
+    );
+    expect(prepareConflictUseMine(missingConflict)).toBeNull();
   });
 });

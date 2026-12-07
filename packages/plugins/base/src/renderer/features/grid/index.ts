@@ -169,11 +169,14 @@ export type {
 export {
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
   applyEditWriteReceipt,
+  attachEditConflict,
   beginCellEdit,
   computeMultilineEditorMaxHeight,
+  extractConflictLatestSync,
   isDirectTypeStartKey,
   isImeStartKey,
   numberCellEditorRegistration,
+  prepareConflictUseMine,
   prepareEditCommit,
   resolveCellEditorRegistration,
   resolveRowHeightLineClamp,
@@ -187,6 +190,7 @@ export type {
   BeginCellEditInput,
   EditWriteOutcome,
   GridEditCommitReason,
+  GridEditConflict,
   GridEditSession,
   PreparedEditCommit,
 } from './functions/cellEditors';
