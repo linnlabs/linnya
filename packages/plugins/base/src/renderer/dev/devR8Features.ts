@@ -1,10 +1,12 @@
 import type { JsonValue } from '@app/schemas';
 import type {
   BaseColumnOperations,
+  BaseRecoverableGenerationBatch,
   BaseRowChange,
   BaseRowWindowSource,
   BaseWindowRow,
 } from '@plugin/base/shared';
+import { shallowRef, type ShallowRef } from 'vue';
 import type { BaseGridColumn, BaseGridTableSource } from '../features/grid';
 import { createDevGenerationController } from './devGenerationPort';
 import { createDevTaskPort } from './devTaskPort';
@@ -15,6 +17,7 @@ export interface DevR8FeatureFlags {
   readonly withTasks: boolean;
   readonly imageShapeKind?: 'size' | 'aspect_ratio';
   readonly deferredStopDrain?: boolean;
+  readonly withRecoveredBatch?: boolean;
 }
 
 /**
@@ -30,6 +33,7 @@ export function enhanceDevPresetForR8(params: {
 }): {
   readonly table: BaseGridTableSource;
   readonly columns: readonly BaseGridColumn[];
+  readonly recoverableBatches?: ShallowRef<readonly BaseRecoverableGenerationBatch[]>;
   readonly settleGenerationInFlight?: (
     count?: number,
     opts?: { readonly failCount?: number; readonly batchId?: string }
@@ -87,6 +91,8 @@ export function enhanceDevPresetForR8(params: {
     ? null
     : (flags.imageShapeKind ?? 'aspect_ratio');
 
+  const recoverableBatches = shallowRef<readonly BaseRecoverableGenerationBatch[]>([]);
+
   const generationController =
     flags.withAi || flags.missingImageModel
       ? createDevGenerationController({
@@ -100,9 +106,19 @@ export function enhanceDevPresetForR8(params: {
           missingImageModel: flags.missingImageModel,
           modelImageShapeKind: effectiveImageShapeKind,
           deferredStopDrain: flags.deferredStopDrain,
+          onBatchesChanged: next => {
+            recoverableBatches.value = next;
+          },
         })
       : undefined;
   const generation = generationController?.port;
+  if (flags.withAi && flags.withRecoveredBatch && generationController) {
+    generationController.seedRunningBatch('c_ai', {
+      completedCount: 4,
+      inFlightCount: 3,
+      totalRows: Math.min(params.totalRows, 10),
+    });
+  }
 
   const columnOperations: BaseColumnOperations | undefined =
     flags.withAi || flags.missingImageModel
@@ -296,6 +312,11 @@ export function enhanceDevPresetForR8(params: {
   return {
     table,
     columns,
-    ...(generationController ? { settleGenerationInFlight: generationController.settleInFlight } : {}),
+    ...(generationController
+      ? {
+          recoverableBatches,
+          settleGenerationInFlight: generationController.settleInFlight,
+        }
+      : {}),
   };
 }
