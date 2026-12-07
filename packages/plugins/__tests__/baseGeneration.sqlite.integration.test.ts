@@ -172,6 +172,7 @@ it('trials a row, confirms six rows, retries only the provider failure and regen
   expect(first.items.filter(i => i.state === 'failed')).toEqual([
     { id: rows[4], state: 'failed', reason: 'provider_rejected' },
   ]);
+  expect(await s.invoke({ op: 'listRecoverable' })).toEqual([]);
   reject = false;
   expect(await s.invoke({ op: 'retry', batchId: all.batchId, rowIds: [rows[4]] })).toEqual({
     status: 'user_interface_required',
@@ -333,6 +334,13 @@ it.for([false, true])(
     );
     expect(calls).toEqual(ids);
     if (failOnce) {
+      expect(await readBatches()).toMatchObject([
+        {
+          batchId: run.batchId,
+          progress: { state: 'finished', inFlightCount: 0 },
+          actions: { stop: false, resume: false, retry: true },
+        },
+      ]);
       expect(await s.gesture({ op: 'retry', batchId: run.batchId, rowIds: [ids[9]] })).toEqual(run);
       await s.finish(run.batchId);
       expect(calls.slice(ids.length)).toEqual([ids[9]]);
@@ -672,58 +680,64 @@ it('creates the result field and its generation settings together and rolls both
   ).toMatchObject({ settings: { kind: 'text', inputColumnIds: [input] } });
 });
 
-it('delegates cancellation and stop to the confirmed batch and releases its progress handle', async ({
-  onTestFinished,
-}) => {
-  const gate = Promise.withResolvers<void>();
-  const s = await studio(async () => {
-    await gate.promise;
-    return { output: { kind: 'text', modelId: 'text-model', text: 'draft' } };
-  });
-  onTestFinished(s.close);
-  const input = s.field('输入', 'text'),
-    columnId = s.field('结果', 'text');
-  await s.invoke({
-    op: 'configure',
-    columnId,
-    expectedLayoutRevision: s.layout().revision,
-    settings: { kind: 'text', template: '{{1}}', inputColumnIds: [input] },
-  });
-  const rows = Array.from({ length: 6 }, (_, i) => {
-    const r = s.records.write({
-      kind: 'create',
-      containerId: s.tableId,
-      expectedRevision: 0,
-      positionKey: String(i),
-      cells: { [input]: { value: 'a' } },
+it.for([false, true])(
+  'keeps stopped work accessible until release, including repeated provider refusal: %s',
+  async (refuse, { onTestFinished }) => {
+    const gate = Promise.withResolvers<void>();
+    const s = await studio(async () => {
+      await gate.promise;
+      if (refuse) return { failure: 'provider_rejected' };
+      return { output: { kind: 'text', modelId: 'text-model', text: 'draft' } };
     });
-    assert(r.kind === 'written');
-    return r.receipt.id;
-  });
-  const run = await s.gesture({ op: 'submit', columnId, scope: { kind: 'all' } });
-  assert(run.status === 'started');
-  const { batchId } = run;
-  await s.invoke({ op: 'cancelItem', batchId, rowId: rows[5] });
-  expect(await s.invoke({ op: 'progress', batchId })).toMatchObject({
-    items: expect.arrayContaining([{ id: rows[5], state: 'failed', reason: 'cancelled' }]),
-  });
-  await s.invoke({ op: 'stop', batchId });
-  gate.resolve();
-  const stopped = await s.finish(batchId);
-  expect(stopped.state).toBe('stopped');
-  expect(stopped.items.slice(0, 4)).toEqual(
-    rows.slice(0, 4).map(id => ({ id, state: 'completed' }))
-  );
-  expect(stopped.items.slice(4)).toEqual([
-    { id: rows[4], state: 'not_started' },
-    { id: rows[5], state: 'failed', reason: 'cancelled' },
-  ]);
-  expect(rows.filter(id => s.records.read(id)?.values[columnId] !== undefined)).toEqual(
-    rows.slice(0, 4)
-  );
-  await s.invoke({ op: 'release', batchId });
-  await expect(s.invoke({ op: 'progress', batchId })).rejects.toThrow('没有这次生成记录');
-});
+    onTestFinished(s.close);
+    const input = s.field('输入', 'text'),
+      columnId = s.field('结果', 'text');
+    await s.invoke({
+      op: 'configure',
+      columnId,
+      expectedLayoutRevision: s.layout().revision,
+      settings: { kind: 'text', template: '{{1}}', inputColumnIds: [input] },
+    });
+    const rows = Array.from({ length: 6 }, (_, i) => {
+      const r = s.records.write({
+        kind: 'create',
+        containerId: s.tableId,
+        expectedRevision: 0,
+        positionKey: String(i),
+        cells: { [input]: { value: 'a' } },
+      });
+      assert(r.kind === 'written');
+      return r.receipt.id;
+    });
+    const run = await s.gesture({ op: 'submit', columnId, scope: { kind: 'all' } });
+    assert(run.status === 'started');
+    const { batchId } = run;
+    await s.invoke({ op: 'cancelItem', batchId, rowId: rows[5] });
+    expect(await s.invoke({ op: 'progress', batchId })).toMatchObject({
+      items: expect.arrayContaining([{ id: rows[5], state: 'failed', reason: 'cancelled' }]),
+    });
+    await s.invoke({ op: 'stop', batchId });
+    gate.resolve();
+    const stopped = await s.finish(batchId);
+    expect(stopped.state).toBe(refuse ? 'consecutive_failures' : 'stopped');
+    expect(stopped.items.slice(0, 4)).toMatchObject(
+      rows.slice(0, 4).map(id => ({ id, state: refuse ? 'failed' : 'completed' }))
+    );
+    expect(await s.invoke({ op: 'listRecoverable' })).toMatchObject([
+      { batchId, progress: stopped, actions: { stop: false, resume: true, retry: true } },
+    ]);
+    expect(stopped.items.slice(4)).toEqual([
+      { id: rows[4], state: 'not_started' },
+      { id: rows[5], state: 'failed', reason: 'cancelled' },
+    ]);
+    expect(rows.filter(id => s.records.read(id)?.values[columnId] !== undefined)).toEqual(
+      refuse ? [] : rows.slice(0, 4)
+    );
+    await s.invoke({ op: 'release', batchId });
+    expect(await s.invoke({ op: 'listRecoverable' })).toEqual([]);
+    await expect(s.invoke({ op: 'progress', batchId })).rejects.toThrow('没有这次生成记录');
+  }
+);
 
 it('waits for an interrupted execution to settle on deactivation and discards its late output', async ({
   onTestFinished,

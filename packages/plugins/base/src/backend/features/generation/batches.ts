@@ -21,6 +21,7 @@ type Entry = Pick<BaseRecoverableGenerationBatch, 'columnId' | 'kind' | 'viewId'
   containerId: string;
   handle: GenerationBatch;
   confirmations: number;
+  stopRequested: boolean;
   skipped: ReadonlyMap<string, BaseGenerationItem>;
 };
 function status(entry: Entry): BaseGenerationProgress {
@@ -35,12 +36,17 @@ function status(entry: Entry): BaseGenerationProgress {
     ],
   };
 }
-function actionsFor(progress: BaseGenerationProgress) {
-  const stopped = progress.state === 'stopped';
+function actionsFor(progress: BaseGenerationProgress, stopRequested: boolean) {
+  // 手动停止后的继续和重试是两组独立的工作。宿主派完最后一行后，仍须能找回之前的失败项。
+  const canRestart =
+    progress.state === 'stopped' ||
+    (stopRequested &&
+      (progress.state === 'finished' ||
+        (progress.state === 'consecutive_failures' && progress.inFlightCount === 0)));
   return {
     stop: progress.state === 'running',
-    resume: stopped && progress.items.some(item => item.state === 'not_started'),
-    retry: stopped && progress.items.some(item => item.state === 'failed'),
+    resume: canRestart && progress.items.some(item => item.state === 'not_started'),
+    retry: canRestart && progress.items.some(item => item.state === 'failed'),
   };
 }
 export function generationBatches(
@@ -55,9 +61,11 @@ export function generationBatches(
     void entry.handle.settled().then(() => {
       if (!discoverable.has(batchId)) return;
       const progress = entry.handle.progress();
-      const actions = actionsFor(progress);
+      const actions = actionsFor(progress, entry.stopRequested);
       if (!actions.stop && progress.state !== 'stopping' && !actions.resume && !actions.retry)
         discoverable.delete(batchId);
+      // 连续失败可能中断停止中的批次，不会产生写回通知。结算后要让各页重新读取可用动作。
+      if (entry.stopRequested) changed(entry.containerId);
     });
     changed(entry.containerId);
   }
@@ -70,7 +78,7 @@ export function generationBatches(
       for (const [batchId, entry] of discoverable) {
         if (entry.db !== db || entry.containerId !== containerId) continue;
         const progress = status(entry);
-        const actions = actionsFor(progress);
+        const actions = actionsFor(progress, entry.stopRequested);
         if (actions.stop || progress.state === 'stopping' || actions.resume || actions.retry) {
           const { columnId, kind, viewId, scope } = entry;
           result.push({ batchId, columnId, kind, viewId, scope, progress, actions });
@@ -117,6 +125,7 @@ export function generationBatches(
         containerId: msg.containerId,
         handle: result.batch,
         confirmations: 0,
+        stopRequested: false,
         skipped: plan.skipped,
       };
       entries.set(batchId, entry);
@@ -136,6 +145,7 @@ export function generationBatches(
           return status(entry);
         case 'stop':
           entry.handle.stop();
+          if (entry.handle.progress().state === 'stopping') entry.stopRequested = true;
           changed(entry.containerId);
           return null;
         case 'cancelItem':
