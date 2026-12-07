@@ -11,6 +11,7 @@ export function deriveUnattendedAgent(base: AgentDefinition): AgentDefinition {
   if (!availableTools || !buildPrompt) throw new Error(`Scheduled Agent ${id} requires an explicit tool list and prompt builder`);
   return {
     ...base,
+    assignable: false,
     id,
     promptKey: id,
     requestAdmission(request, context) {

@@ -1,3 +1,4 @@
+import { rowSchema } from '../base/src/shared/features/rowWindow/messages';
 import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -8,6 +9,7 @@ import * as push from '@plugin/backend/pluginRendererPush';
 import {
   invokePluginCliContribution,
   type PluginCliInvocationDependencies,
+  type PluginCliInvocationScope,
 } from 'src/app-hosts/linnya/application/plugin-cli-shell-bridge';
 import {
   activateDesiredBackendPluginClis,
@@ -15,7 +17,7 @@ import {
 } from 'src/app-hosts/linnya/plugin-registry/pluginCliInvocationRuntime';
 import { createConversationFileInputSession } from 'src/app-hosts/linnya/adapters/plugin-file-input';
 import { deriveConversationWorkDirectoryIdentity } from 'src/domains/conversation-files';
-import { baseProject, legacyBaseWorkspace } from './fixtures/baseProject';
+import { baseProject, baseWorkspace, legacyBaseWorkspace } from './fixtures/baseProject';
 
 async function withProjectCli(
   run: (fixture: Awaited<ReturnType<typeof cliFixture>>) => Promise<void>
@@ -68,7 +70,8 @@ async function attachProjectCli<Project extends Awaited<ReturnType<typeof legacy
     argv: string[],
     input?: unknown,
     expectedExitCode = 0,
-    readOnly = argv[0] === 'read'
+    readOnly = argv[0] === 'read',
+    actionActor?: PluginCliInvocationScope['actionActor']
   ): Promise<unknown> {
     if (input !== undefined) await writeFile(path, JSON.stringify(input));
     const result = await invokePluginCliContribution({
@@ -77,7 +80,8 @@ async function attachProjectCli<Project extends Awaited<ReturnType<typeof legacy
       dependencies,
       scope: {
         conversationId,
-        agentRunId: 'base-run',
+        agentRunId: actionActor?.kind === 'run' ? actionActor.runId : 'base-run',
+        actionActor,
         conversationRoot: dir,
         invocationIdPrefix: 'shell',
         permission: {
@@ -439,9 +443,6 @@ it('retains per-cell authors and values across trash and versioned restore throu
     const { createHostSemanticLayer } = await import(
       'src/app-hosts/linnya/application/semantic-schema'
     );
-    const { withPluginRecordActor } = await import(
-      'src/app-hosts/linnya/application/semantic-records/orchestration/pluginRecordActor'
-    );
     const tagId = createHostSemanticLayer(p.db).defineTag({ name: '报价来源' }).id;
     const table = p.tableId;
     const column = async (revision: string, name: string) =>
@@ -463,7 +464,7 @@ it('retains per-cell authors and values across trash and versioned restore throu
       runId,
       rootRunId: runId,
       parentRunId: null,
-      conversationId: 'review',
+      conversationId: 'base-test',
       toolCallId: 'read-quote',
     } as const;
     const { source } = createBaseRows()(p.db, p.projectId);
@@ -475,11 +476,18 @@ it('retains per-cell authors and values across trash and versioned restore throu
         window: { kind: 'range', start: 0, limit: 1 },
       });
     expect((await page()).rows[0].sources).toEqual({ [first]: { kind: 'user' } });
-    await withPluginRecordActor(actor, () =>
-      p.command(['write', 'set', table, id, String(revision), first, JSON.stringify('报价单')])
+    await p.command(
+      ['write', 'set', table, id, String(revision), first, JSON.stringify('报价单')],
+      undefined,
+      0,
+      false,
+      actor
     );
     const detail = () => p.command(['read', 'row', table, id]);
-    const sources = { [first]: { kind: 'run', runId }, [second]: null };
+    const sources = {
+      [first]: { kind: 'run', runId, toolCallId: actor.toolCallId },
+      [second]: null,
+    };
     expect(await detail()).toMatchObject({ inTrash: false, version: revision, sources });
     await p.command(['write', 'delete', table, id, String(revision)]);
     expect((await page()).rows).toEqual([]);
@@ -496,11 +504,11 @@ it('retains per-cell authors and values across trash and versioned restore throu
       await p.command(['write', 'restore', p.otherId, id, String(revision + 1)], undefined, 1)
     ).toMatchObject({ code: 'record_unavailable' });
     await p.command(['write', 'restore', table, id, String(revision + 1)]);
-    expect((await page()).rows[0]).toMatchObject({
+    expect(rowSchema.parse((await page()).rows[0])).toMatchObject({
       rowId: id,
       inTrash: false,
       version: revision + 2,
-      sources: { [first]: { kind: 'run', runId } },
+      sources: { [first]: { kind: 'run', runId, toolCallId: actor.toolCallId } },
     });
     await p.command(['write', 'set', table, id, String(revision + 2), first, 'null']);
     expect(await detail()).toMatchObject({
@@ -606,7 +614,6 @@ it('round-trips a saved review query, group windows and search offsets through t
 });
 
 it('registers work from a staged file and protects status in single and atomic batch commands', async () => {
-  const { baseWorkspace } = await import('./fixtures/baseProject');
   const p = await attachProjectCli(await baseWorkspace());
   try {
     const table = p.tableId;
@@ -635,7 +642,17 @@ it('registers work from a staged file and protects status in single and atomic b
     const registered = receipt.parse(
       await p.command(['write', 'add', table, '--file', p.locator], { [title]: '修订摘要' })
     ).receipts[0];
-    expect(await p.command(['task', 'next', table], undefined, 0, true)).toMatchObject({
+    const actor = {
+      kind: 'run',
+      runId: 'base-run',
+      rootRunId: 'base-run',
+      parentRunId: null,
+      toolCallId: null,
+      conversationId: 'base-test',
+    } as const;
+    const task = (argv: string[], readOnly = true) =>
+      p.command(['task', ...argv], undefined, 0, readOnly, actor);
+    expect(await task(['next', table])).toMatchObject({
       rowId: registered.id,
       status: 'todo',
       roles: { instructions: '修订摘要' },
@@ -664,11 +681,56 @@ it('registers work from a staged file and protects status in single and atomic b
         1
       )
     ).toMatchObject({ code: 'task_action_required', committed: 0, failedIndex: 1 });
-    expect(await p.command(['task', 'list', table], undefined, 0, true)).toHaveLength(1);
+    expect(await task(['list', table])).toHaveLength(1);
+    expect(await task(['claim', table, registered.id, '1', 'claim'], false)).toMatchObject({
+      action: 'claim',
+      version: 3,
+    });
+    expect(await task(['mine'])).toMatchObject([{ rowId: registered.id, status: 'doing' }]);
+  } finally {
+    await p.close();
+  }
+});
+
+it('reads all three gallery cover choices and restores automatic selection without changing card fields', async () => {
+  const p = await attachProjectCli(await baseWorkspace());
+  try {
+    const table = p.tableId;
+    const { columnId } = z
+      .object({ columnId: z.string() })
+      .parse(
+        await p.command(['structure', 'column-add', table, '0', '--file', p.locator], {
+          name: '样品图',
+          type: 'image',
+        })
+      );
+    const columns = [{ columnId }];
+    const read = () => p.command(['read', 'view', table, 'gallery']);
+    await p.command(['structure', 'view-add', table, '1', '--file', p.locator], {
+      id: 'gallery',
+      name: '样品',
+      type: 'gallery',
+      visibleColumns: columns,
+      coverColumnId: columnId,
+      rowHeight: 36,
+      filter: { kind: 'all', terms: [] },
+      group: null,
+      order: { hasSort: false, sorts: [] },
+    });
+    expect(await read()).toMatchObject({ revision: 2, view: { coverColumnId: columnId } });
+    await p.command(['structure', 'view-update', table, 'gallery', '2', '--file', p.locator], {
+      coverColumnId: null,
+    });
+    expect(await read()).toMatchObject({ revision: 3, view: { coverColumnId: null } });
+    await p.command(['structure', 'view-update', table, 'gallery', '3', '--auto-cover']);
+    const restored = z
+      .object({ revision: z.number(), view: z.looseObject({}) })
+      .parse(await read());
+    expect(restored).toMatchObject({ revision: 4, view: { visibleColumns: columns } });
+    expect(restored.view).not.toHaveProperty('coverColumnId');
     expect(
-      await p.command(['task', 'claim', table, registered.id, '1', 'claim'], undefined, 1)
-    ).toMatchObject({ code: 'claim_port_unavailable' });
-    expect(await p.command(['task', 'mine'], undefined, 0, true)).toEqual([]);
+      await p.command(['structure', 'view-update', table, 'gallery', '4', '--auto-cover'])
+    ).toMatchObject({ revision: 4 });
   } finally {
     await p.close();
   }

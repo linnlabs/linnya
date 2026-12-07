@@ -13,8 +13,9 @@ task list TABLE [--view VIEW] / task next TABLE [--view VIEW]
 task mine / task waiting
 mine 返回当前可信对话正在处理的行、最后活动时间。waiting 返回本项目待审核及退回给用户的待办。普通表没有任务结果。
 task claim TABLE ROW 行version 幂等键
+task release TABLE ROW 行version 幂等键
 task submit TABLE ROW 行version 幂等键 "交付说明"
-claim 需要待办、可用产出和已完成的前置；失败码 already_claimed、assignee_mismatch、prerequisites_incomplete、output_busy。submit 需要同一对话仍拥有进行中任务；失败码 not_claimant 或 claim_revoked。当前正式宿主缺少领取者的原子写入口，满足条件也会返回 claim_port_unavailable，取得成功回执后才能开工或交付。
+claim 需要待办、可用产出和已完成的前置；失败码 already_claimed、assignee_mismatch、prerequisites_incomplete、output_busy。submit 需要同一对话仍拥有进行中任务；失败码 not_claimant 或 claim_revoked。release 由原对话释放，状态回到待办。
 task approve TABLE ROW 行version 幂等键
 task return TABLE ROW 行version 幂等键 "退回意见"
 只有宿主确认的人类操作可以审核待审核行。Agent 和外部命令收到 human_review_required。版本过期先重新读取；重送原请求须沿用原键、版本和内容。
@@ -48,9 +49,10 @@ options.json 是完整的有序选项数组。保留选项必须带原 id（从 
 
 structure view-add TABLE 布局revision --file conversation:/view.json
 structure view-update TABLE VIEW 布局revision --file conversation:/patch.json
+structure view-update TABLE VIEW 布局revision --auto-cover 恢复画廊自动选封面
 structure view-delete TABLE VIEW 布局revision
 view.json 示例：{"id":"quotes","name":"报价","type":"grid","visibleColumns":[{"columnId":"price","width":160}],"filter":{"kind":"all","terms":[{"fieldId":"vendor","kind":"equals","value":"甲"}]},"order":{"hasSort":true,"sorts":[{"columnId":"price","direction":"desc"}]},"group":null,"rowHeight":36}
-patch.json 只写修改项，例如 {"name":"待复核","rowHeight":56}。列宽最小 64，行高 36/56/88。布局类型 grid/kanban/gallery。group 可写 {"columnId":"stage"}，支持标量或多选的原值键。隐藏列从 visibleColumns 移除。手动排序用 {"hasSort":false,"sorts":[]}。sorts 最多三个不同标量列，方向 asc/desc，空值始终最后。filter 的 kind 为 all 或 any，terms 可有一层子组，例如 {"kind":"any","terms":[{"fieldId":"price","kind":"between","min":20,"max":80}]}。
+patch.json 只写修改项，例如 {"name":"待复核","rowHeight":56}。列宽最小 64，行高 36/56/88。布局类型 grid/kanban/gallery。画廊 coverColumnId 传图片列 ID，建视图时省略自动取首个图片列，传 null 关闭封面。卡片字段使用本视图的 visibleColumns。group 可写 {"columnId":"stage"}，支持标量或多选的原值键。隐藏列从 visibleColumns 移除。手动排序用 {"hasSort":false,"sorts":[]}。sorts 最多三个不同标量列，方向 asc/desc，空值始终最后。filter 的 kind 为 all 或 any，terms 可有一层子组，例如 {"kind":"any","terms":[{"fieldId":"price","kind":"between","min":20,"max":80}]}。
 所有列支持 empty/not_empty。文本、网址支持 equals/not_equals/contains/not_contains；数字、日期、时刻支持 equals/not_equals/gt/lt/between。以上单值条件使用 value。勾选用 checked（false 含空）或 equals（false 不含空）。单选、状态支持 equals；这两类和多选均支持 any_of/none_of 并传 optionIds 数组。关系用 references 并传 target:{kind,id}；执行者用 actor_is 并传 actor:{kind,id}，external 仅传 kind。图片和周期只支持空值判断。多选不能排序，四种结构化列不能排序或分组。
 
 read generation-stale TABLE FIELD [--view VIEW] [--offset 0] [--limit 100]

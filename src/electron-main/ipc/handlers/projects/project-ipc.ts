@@ -1,5 +1,7 @@
+import { errorToString } from '@linnya/foundation';
+import { createTemplateProjects } from '@linnya/plugin-host-contract/backend/project-templates/orchestration/createTemplateProjects';
 import {
-  ProjectCreateInputSchema,
+  ProjectCreationRequestSchema,
   ProjectIdentityInputSchema,
   ProjectUpdateRequestSchema,
 } from '@app/schemas';
@@ -16,12 +18,18 @@ export function registerProjectHandlers(
   projects: () => ProjectLifecyclePort,
   ipc: BackendRendererIpcStyleRegistrarPort,
   deletion: ProjectDeletionUseCasePort,
+  availableTemplates: Parameters<typeof createTemplateProjects>[1],
 ): void {
+  const creation = createTemplateProjects(input => projects().create(input), availableTemplates);
+  ipc.handle('workspace:list-project-templates', () => {
+    try { return { success: true, data: creation.list() }; }
+    catch (error) { return { success: false, error: errorToString(error) }; }
+  });
   ipc.handle('workspace:create-project', async (_event, input: unknown) => {
     try {
       return {
         success: true,
-        data: { projectId: projects().create(ProjectCreateInputSchema.parse(input)) },
+        data: await creation.create(ProjectCreationRequestSchema.parse(input)),
       };
     } catch (error: unknown) {
       logger.error('[workspace:create-project] Failed', error);

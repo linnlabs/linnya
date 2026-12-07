@@ -232,6 +232,11 @@ export interface AgentRequestAdmissionContext {
  * - 低耦合：Flow/HistoryBuilder/Enrichment 只依赖 Registry 接口，不依赖业务实现
  */
 export interface AgentDefinition {
+  /** 面向项目执行者选择器的名称，与运行提示和调试说明独立。 */
+  displayName?: string;
+  /** 专用入口可保留运行身份，同时关闭作为记录执行者的新指派。 */
+  assignable?: boolean;
+
   /** 首次接纳时校验、物化业务请求；纯函数不执行工具，恢复不重跑。 */
   requestAdmission?: (
     request: AgentInvokeRequest,

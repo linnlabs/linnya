@@ -1,3 +1,5 @@
+import { BOARD_MESSAGES_ZH, BOARD_MESSAGES_EN } from '../board/definitions/boardMessages';
+import { GALLERY_MESSAGES_ZH, GALLERY_MESSAGES_EN } from '../gallery/definitions/galleryMessages';
 import type { MessageCatalogContribution } from '@app/localization';
 import { GRID_MESSAGES_EN, GRID_MESSAGES_ZH } from '../grid/definitions/gridMessages';
 import {
@@ -10,7 +12,17 @@ import manifest from '../../../../plugin.json';
 const [fileType] = manifest.ownedFileTypes;
 
 const zh = {
+  ...BOARD_MESSAGES_ZH,
+  ...GALLERY_MESSAGES_ZH,
   ...GRID_MESSAGES_ZH,
+  'base.document.addView': '新建视图',
+  'base.document.renameView': '重命名视图',
+  'base.document.removeView': '删除视图',
+  'base.document.name': '视图名称',
+  'base.document.grid': '表格',
+  'base.document.kanban': '看板',
+  'base.document.gallery': '画廊',
+
   ...RECORD_DETAIL_MESSAGES_ZH,
   'base.document.createSimilar': '确认新建相近名称的列',
   'base.document.localUser': '本机用户',
@@ -34,7 +46,17 @@ const zh = {
   'base.grid.readonlyType': '当前列类型暂不支持就地编辑',
 };
 const en: Record<keyof typeof zh, string> = {
+  ...BOARD_MESSAGES_EN,
+  ...GALLERY_MESSAGES_EN,
   ...GRID_MESSAGES_EN,
+  'base.document.addView': 'New view',
+  'base.document.renameView': 'Rename view',
+  'base.document.removeView': 'Delete view',
+  'base.document.name': 'View name',
+  'base.document.grid': 'Grid',
+  'base.document.kanban': 'Board',
+  'base.document.gallery': 'Gallery',
+
   ...RECORD_DETAIL_MESSAGES_EN,
   'base.document.createSimilar': 'Create the similarly named column',
   'base.document.localUser': 'Local user',

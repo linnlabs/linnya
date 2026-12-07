@@ -45,6 +45,10 @@ admission 前把它转换为正式 `host_tool_call`，固定 `yield_after_batch`
 `AGENT_NEW_RUN_UNAVAILABLE`，在运行注册和用户消息提交之前拒绝请求。此字段是入口可用性声明，不属于冻结执行配置；暂停继续、审批响应和历史解析仍保留原 Agent
 definition、promptKey 与 descriptor，不改为其它 Agent，也不删除恢复资源。
 
+Agent 定义的稳定 ID 在登记时必须唯一，同一贡献内也不能重复。重名的后来贡献整份被拒，诊断列出稳定 ID 和两方归属。停用保留身份归属，可选插件发生冲突时其余插件继续装配。
+
+项目执行者目录按活动项目读取当前工作区已启用的定义。稳定身份取定义 ID，显示名取 `displayName`，早期定义使用登记说明，空说明使用 ID。普通定义可以被指派，内部、已关闭新运行和显式声明 `assignable: false` 的定义仅供辨认。定时运行变体与内置的专用委派角色在各自定义上关闭指派。插件停用立即撤下其项目目录项，历史记录仍保留先前的身份。项目读取门面与执行者字段的写入校验共用[项目 Agent 目录](../application/project-agents/index.ts)。
+
 `agent-registry` 负责三件事：
 
 1. 声明产品可用的 `AgentDefinition / ChatDefinition / internal definition`

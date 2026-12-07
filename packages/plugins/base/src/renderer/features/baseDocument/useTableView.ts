@@ -141,6 +141,13 @@ export function useTableView() {
           for (const row of rows) for (const notify of listeners) notify(row);
         } else windowRevision.value++;
       },
+      actionTarget: {
+        containerId,
+        revision: layout.revision,
+        view,
+        columns: gridColumns(layout, layout.columns).columns,
+      },
+      autoCover: layout.columns.find(c => c.type === 'image')?.columnId,
       id: view?.id,
       view,
       saveSettings: (patch: ViewSettings) =>

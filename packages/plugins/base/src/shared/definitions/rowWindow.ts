@@ -124,6 +124,8 @@ export type BaseRowBatchReceipt = BaseCommandReceipt<
   readonly { readonly rowId: string; readonly version: number }[]
 >;
 export interface BaseGridOperations {
+  /** 手动排序下跨泳道落到指定卡位，分列值和位置须同时提交。 */
+  moveBoardCard?(request: BaseCellWrite & { readonly afterRowId: string | null }): Promise<BaseRowEditReceipt>;
   /** 同表一至五百行全成或全退；移动后的块内顺序与请求一致。 */
   deleteRows?(request: BaseGridRowBatch): Promise<BaseRowBatchReceipt>;
   moveRows?(

@@ -1,3 +1,4 @@
+import { relationTitles } from './relationTitles';
 import { canGroup } from '../recordQuery/viewConditions';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { projectRow, readBaseBacklinks } from './presentation';
@@ -141,7 +142,12 @@ export function createRecordWindowSource(
       return db
         .transaction(() => {
           const { start, nextCursor, rows, columns } = readPage(input);
-          return { start, nextCursor, rows: rows.map(row => projectRow(row, columns, access)) };
+          const title = relationTitles(db, records);
+          return {
+            start,
+            nextCursor,
+            rows: rows.map(row => projectRow(row, columns, access, title)),
+          };
         })
         .deferred();
     },
@@ -151,12 +157,13 @@ export function createRecordWindowSource(
           const { start, nextCursor, rows, columns } = readPage(input, true);
           const reusable = new Map(known.map(row => [row.rowId, row.version]));
           // 行身份顺序必须重新查询。筛选、排序可能让其他行进入本窗，只有缺少投影的行才展开格子。
+          const title = relationTitles(db, records);
           const updates = rows
             .filter(row => reusable.get(row.id) !== row.revision)
             .map(({ id }) => {
               const row = records.read(id);
               if (!row) throw new Error('无法读取当前窗口的记录。');
-              return projectRow(row, columns, access);
+              return projectRow(row, columns, access, title);
             });
           return { start, nextCursor, rowIds: rows.map(row => row.id), updates };
         })

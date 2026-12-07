@@ -41,6 +41,7 @@ function writePluginArtifact(params: {
   readonly pluginId?: string;
   readonly ipcMode?: 'valid' | 'undeclared' | 'foreign-owner';
   readonly withPluginCli?: boolean;
+  readonly agentId?: string;
 }): void {
   const pluginId = params.pluginId ?? PLUGIN_ID;
   writeJson(path.join(params.pluginDir, 'plugin.json'), {
@@ -70,6 +71,7 @@ function writePluginArtifact(params: {
           builtin: true,
           dependsOn: ['platform'],
         },
+        agentDefinitions: ${JSON.stringify(params.agentId ? [{ id: params.agentId, promptKey: pluginId, defaultMode: 'agent', description: 'Fixture' }] : [])},
         ipc: {
           channels: [${JSON.stringify(declaredChannel)}],
           register(_serviceManager, registrar) {
@@ -95,6 +97,7 @@ function writeActivePlugin(pluginRoot: string, options: {
   readonly pluginId?: string;
   readonly ipcMode?: 'valid' | 'undeclared' | 'foreign-owner';
   readonly withPluginCli?: boolean;
+  readonly agentId?: string;
 } = {}): string {
   const pluginId = options.pluginId ?? PLUGIN_ID;
   const pluginDir = path.join(pluginRoot, pluginId, '1.0.0');
@@ -135,6 +138,18 @@ afterEach(async () => {
 });
 
 describe('generic backend plugin composition', () => {
+  it('磁盘插件的 Agent ID 撞上既有定义时，其他可选插件仍完成装配', () => {
+    const root = makeTempRoot();
+    writeActivePlugin(root, { agentId: 'default' });
+    writeActivePlugin(root, { pluginId: SECOND_PLUGIN_ID, agentId: 'archive-reader' });
+    vi.stubEnv('LINNYA_PLUGIN_ROOT', root);
+    builtin.ensureBuiltinBackendPluginsRegistered({ applicationVersion: '0.0.38' });
+    expect(backendPluginRegistry.has(PLUGIN_ID)).toBe(false);
+    const agents = builtin.getRegisteredAgentDefinitions(new Set(['platform', PLUGIN_ID, SECOND_PLUGIN_ID]));
+    expect(agents.filter(agent => agent.id === 'default').map(agent => agent.promptKey)).toEqual(['default']);
+    expect(agents.some(agent => agent.id === 'archive-reader')).toBe(true);
+  });
+
   it('停用先封闭发布再取消 CLI，持久化收尾完成前不释放原资源', async () => {
     const unexpected = () => { throw new Error('fixture declares no hidden workers'); };
     installBackendHiddenWorkerRuntimePort({ registerHiddenWorker: unexpected,

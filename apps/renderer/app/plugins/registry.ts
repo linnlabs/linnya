@@ -403,6 +403,9 @@ export function registerRendererPlugin(
   if (options.applicationSurfaceSlot && applicationSurfaces.has(options.applicationSurfaceSlot)) {
     throw new Error('[rendererPluginRegistry] 应用页面槽已被占用');
   }
+  if (contribution.projectOverviewPage && !contribution.projectOverviewPage.id.trim()) {
+    throw new Error(`[rendererPluginRegistry] 项目概览页缺少稳定 ID: ${pluginId}`);
+  }
   validateSubrunWorkers(contribution);
   try {
     pluginMetas.set(pluginId, contribution.meta);
@@ -744,6 +747,15 @@ export function getConversationAgentChoiceById(
 }
 
 /** 配置启用与 renderer activate 均成功后才暴露可交互入口。 */
+export function listProjectOverviewPages(enabled: ReadonlySet<PluginId>) {
+  return Array.from(rendererPluginContributions).flatMap(([pluginId, plugin]) => {
+    const page = plugin.projectOverviewPage;
+    if (!page || !enabled.has(pluginId) || !readRendererPluginActiveState(pluginId)) return [];
+    const id = `plugin:${encodeURIComponent(pluginId)}:${encodeURIComponent(page.id)}` as const;
+    return [{ id, pluginId, page }];
+  });
+}
+
 export function getApplicationSurface(
   slot: 'knowledge-base',
   enabledPluginIds: ReadonlySet<PluginId>,

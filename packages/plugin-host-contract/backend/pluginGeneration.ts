@@ -15,7 +15,11 @@ export type PluginGenerationRequest = {
   | { readonly kind: 'text'; readonly items: readonly GenerationTextItem[] }
   | { readonly kind: 'image'; readonly items: readonly GenerationImageItem[] }
 );
-export type GenerationOutput = { readonly kind: 'text'; readonly text: string } | { readonly kind: 'image'; readonly assetIds: readonly string[] };
+/** 本项实际调用的 Host 模型 ID 随产物保存，重试写回时仍可识别原来源。 */
+export type GenerationOutput = { readonly modelId: string } & (
+  | { readonly kind: 'text'; readonly text: string }
+  | { readonly kind: 'image'; readonly assetIds: readonly string[] }
+);
 export type GenerationFailure = 'text_generation.model_not_configured' | 'image_generation.model_not_configured'
   | 'cancelled' | 'network' | 'provider_rejected' | 'invalid_response' | 'writeback_failed';
 export type GenerationItemStatus = { readonly id: string } & (

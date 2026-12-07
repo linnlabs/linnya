@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { computed, shallowRef, onBeforeUnmount, useTemplateRef, watch } from 'vue';
+import { BaseBoardView, resolveBoardGroupColumn } from '../board';
+import { BaseGalleryView } from '../gallery';
+import { groupedDetail } from './groupedDetail';
+import { cardFieldLayout } from './cardFieldLayout';
 import { BaseRecordDetailPanel } from '../recordDetail';
 import { useViewFind } from './useViewFind';
 import { preserveWindowScroll } from './windowScroll';
@@ -24,6 +28,7 @@ const props = defineProps<{
   table?: BaseGridTableSource;
   detailSource?: BaseGridTableSource['source'];
   view?: BaseView;
+  autoCover?: string;
   columns?: readonly BaseGridColumn[];
   rowHeight?: BaseGridRowHeight;
   undoRemove?: boolean;
@@ -36,6 +41,12 @@ const emit = defineEmits<{
 }>();
 const grid = useTemplateRef<InstanceType<typeof BaseGrid>>('grid');
 const detailRow = shallowRef<string | null>(null);
+watch(
+  () => props.view?.id,
+  () => {
+    detailRow.value = null;
+  }
+);
 const restoreGridFocus = () => grid.value?.focusActiveCell();
 preserveWindowScroll(grid, () => props.windowRevision);
 watch(
@@ -56,10 +67,45 @@ watch(
   { immediate: true, flush: 'sync' }
 );
 const tableWindow = computed(() => props.table && { ...props.table, sorts: windowSorts.value });
+const detailOccurrence = shallowRef(0);
+function selectDetail(id: string) {
+  // 同一行可在相邻的两个多选组出现；这次导航仍需要让面板重新接纳位置。
+  if (id === detailRow.value) detailOccurrence.value++;
+  detailRow.value = id;
+}
+const detailOpen = computed(() => Boolean(detailRow.value));
+const detailTable = computed(() => {
+  const table = tableWindow.value;
+  if (!table || !detailOpen.value) return;
+  const source = props.detailSource ?? table.source;
+  const group = props.view?.type === 'grid' && props.view.group;
+  const handle = grid.value;
+  return {
+    ...table,
+    source:
+      group && handle
+        ? groupedDetail(
+            source,
+            group.columnId,
+            handle.getGroups(),
+            () => handle.getSelectionState().active
+          )
+        : source,
+  };
+});
 const allColumns = computed(() => [
   ...(props.columns ?? []),
   ...(props.table?.hiddenColumns ?? []),
 ]);
+// 泳道的缓存以选项 ID 为键。切换分列字段时必须换一份缓存，旧字段的组键不能用于新查询。
+const boardKey = computed(() => {
+  const col = resolveBoardGroupColumn(allColumns.value, props.view?.group?.columnId);
+  return JSON.stringify([props.view?.id, col?.id, col?.options?.map(opt => opt.id)]);
+});
+function saveCardFields(ids: readonly string[]) {
+  if (props.view)
+    emit('settings', { visibleColumns: cardFieldLayout(props.view, ids, allColumns.value[0]?.id) });
+}
 const { find, closeFind } = useViewFind(
   grid,
   () => props.view,
@@ -84,8 +130,9 @@ const { find, closeFind } = useViewFind(
       {{ t({ ...baseText(`base.view.invalid.${ref.usage}`), params: { field: ref.label } }) }}
     </p>
   </template>
-  <template v-if="tableWindow?.columnIds.length">
+  <template v-if="tableWindow && (tableWindow.columnIds.length || (view && view.type !== 'grid'))">
     <BaseGridViewToolbar
+      v-if="!view || view.type === 'grid'"
       :columns="allColumns"
       :filter="toolbarFilter ?? view?.filter"
       :sorts="view?.order.sorts"
@@ -102,7 +149,33 @@ const { find, closeFind } = useViewFind(
       @find:prev="grid?.prevFindMatch()"
     />
     <div class="base-document__grid-detail">
+      <BaseBoardView
+        v-if="view?.type === 'kanban'"
+        :key="boardKey"
+        :table="tableWindow"
+        :columns="allColumns"
+        :card-column-ids="tableWindow.columnIds"
+        :group-column-id="view.group?.columnId"
+        :editor-registry="editorRegistry"
+        :translate="translate"
+        @open-row-detail="detailRow = $event"
+        @update:group-column-id="emit('settings', { group: { columnId: $event } })"
+        @update:card-column-ids="saveCardFields"
+      />
+      <BaseGalleryView
+        v-else-if="view?.type === 'gallery'"
+        :table="tableWindow"
+        :columns="allColumns"
+        :card-column-ids="tableWindow.columnIds"
+        :cover-column-id="view.coverColumnId === undefined ? autoCover : view.coverColumnId"
+        :editor-registry="editorRegistry"
+        :translate="translate"
+        @open-row-detail="detailRow = $event"
+        @update:cover-column-id="emit('settings', { coverColumnId: $event })"
+        @update:card-column-ids="saveCardFields"
+      />
       <BaseGrid
+        v-else
         ref="grid"
         @open-row-detail="detailRow = $event"
         :table="tableWindow"
@@ -114,15 +187,16 @@ const { find, closeFind } = useViewFind(
         :translate="translate"
       />
       <BaseRecordDetailPanel
-        v-if="detailRow"
-        :table="{ ...tableWindow, source: detailSource ?? tableWindow.source }"
+        v-if="detailRow && detailTable"
+        :key="detailOccurrence"
+        :table="detailTable"
         :row-id="detailRow"
         :columns="columns ?? []"
         :hidden-columns="tableWindow.hiddenColumns"
         :editor-registry="editorRegistry"
         :translate="translate"
         :restore-focus="restoreGridFocus"
-        @select-row="detailRow = $event"
+        @select-row="selectDetail"
         @close="detailRow = null"
       />
     </div>

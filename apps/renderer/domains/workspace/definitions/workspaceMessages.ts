@@ -281,6 +281,8 @@ export type WorkspaceMessageKey =
   | 'workspace.projectOverview.empty'
   | 'workspace.projectOverview.noMatch'
   | 'workspace.projectOverview.loading'
+  | 'workspace.projectOverview.page.failed'
+  | 'workspace.projectOverview.page.retry'
   | 'workspace.projectOverview.page.label'
   | 'workspace.projectOverview.page.files'
   | 'workspace.projectOverview.page.conversations'

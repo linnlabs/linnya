@@ -1,3 +1,4 @@
+import { relationTitles } from '../../../backend/features/rowWindow/relationTitles';
 import { readStale } from '../../../backend/features/generation/selection';
 import { actOnTask } from '../../../backend/features/tasks/actions';
 import { TaskFailure } from '../../../backend/features/tasks/functions/resolveTaskBindings';
@@ -37,25 +38,23 @@ export async function executeBaseCommand(
   const db = baseDatabase(context.hostContext);
   context.signal.throwIfAborted();
   const cli = { db, project: projectId, conversationId: context.conversationId };
-  function caller(): TaskCaller {
-    if (!context.conversationId)
+  function caller(records: ReturnType<BaseRowsFor>['access']['records']): TaskCaller {
+    const identity = records.readCaller();
+    if (!identity.conversationId || identity.conversationId !== context.conversationId)
       throw new TaskFailure('conversation_required', '任务命令需要宿主提供当前对话。');
     return {
-      kind: context.externalSender ? 'external' : 'agent',
-      conversationId: context.conversationId,
+      kind: identity.kind === 'external' ? 'external' : 'agent',
+      conversationId: identity.conversationId,
+      agentId: identity.agentId,
     };
   }
-  if (command.kind === 'taskProject')
+  if (command.kind === 'taskProject') {
+    const { records } = rowsFor(db, projectId).access;
     return {
       ok: true as const,
-      result: queryTasks(
-        db,
-        projectId,
-        rowsFor(db, projectId).access.records,
-        command.action,
-        caller()
-      ),
+      result: queryTasks(db, projectId, records, command.action, caller(records)),
     };
+  }
   const locator = command.table.startsWith('workspace:')
     ? parseFileLocator(command.table)
     : undefined;
@@ -76,11 +75,11 @@ export async function executeBaseCommand(
               projectId,
               access.records,
               command.action,
-              caller(),
+              caller(access.records),
               table,
               command.viewId
             )
-          : actOnTask(db, projectId, access, table, caller(), command.request),
+          : actOnTask(db, projectId, access, table, caller(access.records), command.request),
     };
   }
   if (command.kind === 'generationStale')
@@ -118,7 +117,11 @@ export async function executeBaseCommand(
       command.kind === 'viewAdd'
         ? { kind: 'add', view: file }
         : command.kind === 'viewUpdate'
-          ? { kind: 'update', id: command.viewId, patch: file }
+          ? {
+              kind: 'update',
+              id: command.viewId,
+              patch: command.file === undefined ? { coverColumnId: undefined } : file,
+            }
           : { kind: 'remove', id: command.viewId };
     const next = editLayout(
       db,
@@ -210,7 +213,12 @@ export async function executeBaseCommand(
           return {
             ok: true as const,
             result: {
-              ...projectRow(row, layout.columns, runtime.access),
+              ...projectRow(
+                row,
+                layout.columns,
+                runtime.access,
+                relationTitles(db, runtime.access.records)
+              ),
               positionKey: row.positionKey,
             },
           };

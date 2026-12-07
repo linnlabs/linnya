@@ -1,6 +1,6 @@
 import { JsonValueSchema } from '@app/schemas';
 import { z } from 'zod';
-import { visibleColumnSchema, viewSettingsSchema } from '../baseDocument/layout';
+import { viewChangeSchema, visibleColumnSchema, viewSettingsSchema } from '../baseDocument/layout';
 const id = z.string().min(1),
   version = z.int().nonnegative(),
   container = z.strictObject({ containerId: id });
@@ -10,6 +10,14 @@ const row = container.extend({ rowId: id, expectedVersion: version });
 const batch = container.extend({ rows: z.array(row.omit({ containerId: true })) });
 const paste = container.extend({ cells: z.array(cell) });
 export const gridMessageSchema = z.discriminatedUnion('op', [
+  z.strictObject({
+    op: z.literal('editView'),
+    request: container.extend({ expectedLayoutRevision: version, change: viewChangeSchema }),
+  }),
+  z.strictObject({
+    op: z.literal('moveBoardCard'),
+    request: container.extend({ ...cell.shape, afterRowId: id.nullable() }),
+  }),
   z.strictObject({
     op: z.literal('saveViewSettings'),
     request: container.extend({

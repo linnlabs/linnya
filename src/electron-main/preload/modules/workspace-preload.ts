@@ -61,6 +61,7 @@ export function buildWorkspacePreloadApi(ipcRenderer: IpcRenderer) {
     // --- Workspace ---
     'workspace:create-project': (args: CreateProjectArgs) => ipcRenderer.invoke('workspace:create-project', args),
     'workspace:ensure-default-project': () => ipcRenderer.invoke('workspace:ensure-default-project'),
+    'workspace:list-project-templates': () => ipcRenderer.invoke('workspace:list-project-templates'),
     'workspace:list-projects': () => ipcRenderer.invoke('workspace:list-projects'),
     'workspace:update-project': (args: UpdateProjectArgs) => ipcRenderer.invoke('workspace:update-project', args),
     'workspace:delete-project': (args: DeleteProjectArgs) => ipcRenderer.invoke('workspace:delete-project', args),

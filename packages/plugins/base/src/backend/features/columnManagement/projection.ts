@@ -90,6 +90,8 @@ export function projectFields(
       group && keep(group.columnId, 'group', Boolean(grouped && validGroup(grouped, group)));
     return {
       ...view,
+      ...(view.coverColumnId &&
+        active.get(view.coverColumnId)?.type !== 'image' && { coverColumnId: null }),
       visibleColumns: view.visibleColumns.filter(c => active.has(c.columnId)),
       filter,
       order: first ? { hasSort: true, sorts: [first, ...rest] } : { hasSort: false, sorts: [] },

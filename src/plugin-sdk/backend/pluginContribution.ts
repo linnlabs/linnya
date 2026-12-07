@@ -41,6 +41,7 @@ export type {
   BackendPluginToolContextDecorator,
   BackendPluginToolContextDecoratorParams,
   BackendPluginRuntimeContribution,
+  ProjectTemplateContribution,
   PluginBackendContributionBase,
   PluginBackendContribution,
   ToolClassCtor,

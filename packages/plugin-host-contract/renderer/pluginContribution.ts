@@ -154,7 +154,24 @@ export interface ConversationAgentChoiceContribution {
   readonly iconComponent: Component;
 }
 
+export interface ProjectOverviewPageHost {
+  invoke<T>(channel: string, payload: unknown): Promise<import('./pluginIpcClient').RendererPluginIpcResult<T>>;
+}
+
+export interface ProjectOverviewPageContribution {
+  /** 页 ID 在插件内稳定。Host 按插件登记顺序追加页签。 */
+  readonly id: string;
+  readonly title: Extract<LocalizedText, { key: string }>;
+  /** 页面接收 projectId 和绑定到本插件的 host；重新加载会再次调用此入口。 */
+  load(): Promise<Component>;
+  readonly count?: {
+    read(projectId: string, signal: AbortSignal): Promise<number>;
+    subscribe?(projectId: string, refresh: () => void): () => void;
+  };
+}
+
 export interface RendererPluginContribution {
+  readonly projectOverviewPage?: ProjectOverviewPageContribution;
   readonly meta: PluginMeta;
   readonly stylesheets?: readonly string[];
   readonly applicationSurface?: ApplicationSurfaceContribution;

@@ -23,6 +23,7 @@ const viewSchema = z.strictObject({
   id,
   name,
   type: z.enum(['grid', 'kanban', 'gallery']),
+  coverColumnId: id.nullable().optional(),
   visibleColumns: z.array(visibleColumnSchema),
   filter: filterSchema,
   order,
@@ -65,9 +66,18 @@ const columnSchema = z
 export type BaseColumn = z.infer<typeof columnSchema>;
 const editableView = viewSchema.omit({ invalidReferences: true });
 export const viewSettingsSchema = editableView
-  .pick({ filter: true, order: true, group: true, findText: true })
+  .pick({
+    filter: true,
+    order: true,
+    group: true,
+    findText: true,
+    coverColumnId: true,
+    visibleColumns: true,
+  })
   .partial();
-export type ViewSettings = Partial<Pick<BaseView, 'filter' | 'order' | 'group' | 'findText'>>;
+export type ViewSettings = Partial<
+  Pick<BaseView, 'filter' | 'order' | 'group' | 'findText' | 'coverColumnId' | 'visibleColumns'>
+>;
 const viewPatch = editableView.omit({ id: true }).partial();
 export const viewChangeSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('add'), view: editableView }),
@@ -102,6 +112,13 @@ function validateLayout(stored: boolean) {
         '视图中列重复'
       );
       const refs = [...visible, ...sorts, ...filterFields(view.filter)];
+      if (view.coverColumnId) {
+        const cover = fields.get(view.coverColumnId);
+        check(
+          view.type === 'gallery' && (cover?.type === 'image' || (stored && Boolean(cover?.tagId))),
+          '画廊封面须选本表的图片列'
+        );
+      }
       if (view.group) refs.push(view.group.columnId);
       check(
         refs.every(field => fields.has(field)),

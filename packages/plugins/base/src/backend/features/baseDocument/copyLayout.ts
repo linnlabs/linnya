@@ -113,6 +113,7 @@ export function copyBaseLayout(
     }),
     views: content.views.map(view => ({
       ...view,
+      ...(view.coverColumnId && { coverColumnId: field(view.coverColumnId) }),
       visibleColumns: view.visibleColumns.map(remap),
       filter: copiedFilter(view.filter, field, target),
       order: { ...view.order, sorts: view.order.sorts.map(remap) },

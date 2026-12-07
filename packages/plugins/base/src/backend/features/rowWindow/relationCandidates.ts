@@ -1,3 +1,4 @@
+import { titleField, recordTitle } from './relationTitles';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { SemanticRecordPort } from '@plugin/backend/semanticRecords';
 import {
@@ -30,25 +31,23 @@ export function relationCandidates(
     const layout = readLayout(db, table.id);
     const tags = layout.tableTagId ? [layout.tableTagId] : layout.columns.map(c => c.tagId);
     if (!tags.includes(column.targetTagId)) continue;
-    const title = layout.columns.find(c => c.type === 'text');
+    const title = titleField(layout.columns);
     if (text && !title) continue;
     const result = records.readWindow({
       query: {
         containerId: table.id,
         sort: { kind: 'manual' },
-        where:
-          text && title ? [{ kind: 'contains', fieldId: title.columnId, value: text }] : undefined,
+        where: text && title ? [{ kind: 'contains', fieldId: title, value: text }] : undefined,
       },
-      fieldIds: title ? [title.columnId] : [],
+      fieldIds: title ? [title] : [],
       limit: 50 - matches.length,
     });
     if (result.kind !== 'page') throw new Error('无法读取关系候选行。');
     for (const row of result.rows) {
-      const value = title && row.values[title.columnId];
       matches.push({
         kind: 'record',
         id: row.id,
-        title: typeof value === 'string' && value ? value : row.id,
+        title: recordTitle(row, title) ?? row.id,
         subtitle: table.name,
       });
     }

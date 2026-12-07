@@ -63,7 +63,8 @@ it('projects project-scoped references, assets, actors and computed recurrence f
       view: {
         id: 'linked',
         name: '供应商关系',
-        type: 'grid',
+        type: 'gallery',
+        coverColumnId: image,
         visibleColumns: [{ columnId: link, width: 224 }],
         rowHeight: 56,
         filter: { kind: 'all', terms: [{ kind: 'not_empty', fieldId: link }] },
@@ -71,6 +72,13 @@ it('projects project-scoped references, assets, actors and computed recurrence f
         group: null,
       },
     });
+    expect(() =>
+      editLayout(db, projectId, table, layout().revision, {
+        kind: 'update',
+        id: 'linked',
+        patch: { coverColumnId: owner },
+      })
+    ).toThrow('图片列');
     const originalLayout = layout();
     const copy = await duplicateWorkspaceDocument({
       workspace: context.workspaceService,
@@ -82,6 +90,7 @@ it('projects project-scoped references, assets, actors and computed recurrence f
     expect(copyLayout.views).toEqual([
       {
         ...originalLayout.views[0],
+        coverColumnId: copyLayout.columns[1].columnId,
         visibleColumns: [{ columnId: copiedLink, width: 224 }],
         filter: { kind: 'all', terms: [{ kind: 'not_empty', fieldId: copiedLink }] },
       },
@@ -112,6 +121,25 @@ it('projects project-scoped references, assets, actors and computed recurrence f
     };
     const from = seed(table),
       to = seed(dest);
+    const title = ok(
+      changeColumn(db, projectId, {
+        kind: 'create',
+        containerId: dest,
+        viewId: null,
+        expectedLayoutRevision: readLayout(db, dest).revision,
+        name: '商号',
+        type: 'text',
+      })
+    ).columnId;
+    expect(
+      await runtime.source.writeCell({
+        containerId: dest,
+        rowId: to,
+        columnId: title,
+        expectedVersion: 1,
+        value: '云帆印刷',
+      })
+    ).toMatchObject({ ok: true });
     const ref = { kind: 'record', id: from } as const,
       target = { kind: 'record', id: to } as const;
     const fields = createSemanticFieldPort(db, projectId, tag)
@@ -169,7 +197,10 @@ it('projects project-scoped references, assets, actors and computed recurrence f
     });
     expect(await run(['read', 'row', table, from])).toMatchObject({
       ok: true,
-      result: { cells: { [link]: relation } },
+      result: {
+        cells: { [link]: relation },
+        presentation: { [link]: { text: expect.stringContaining('云帆印刷、') } },
+      },
     });
     expect(await source.readBacklinks(dest, to)).toEqual([{ id: from, fieldId: link }]);
     expect(await source.readBacklinks(dest)).toEqual([{ id: from, fieldId: link }]);
@@ -262,4 +293,79 @@ it('projects project-scoped references, assets, actors and computed recurrence f
   } finally {
     p.close();
   }
+});
+
+it('moves a board card with its lane in one version-checked transaction', async ({
+  onTestFinished,
+}) => {
+  const p = await baseWorkspace();
+  onTestFinished(p.close);
+  const { tableId: containerId, db, projectId } = p;
+  const { columnId } = ok(
+    changeColumn(db, projectId, {
+      kind: 'create',
+      containerId,
+      viewId: null,
+      expectedLayoutRevision: 0,
+      type: 'select',
+      name: '状态',
+      options: [{ name: '待办' }, { name: '完成' }],
+    })
+  );
+  const options = readLayout(db, containerId).columns[0].options;
+  assert(options);
+  const runtime = createBaseRows()(db, projectId),
+    records = runtime.access.records;
+  const result = records.writeBatch(
+    ['a', 'b', 'c'].map(positionKey => ({
+      kind: 'create',
+      containerId,
+      expectedRevision: 0,
+      positionKey,
+      cells: { [columnId]: { value: options[0].id } },
+    }))
+  );
+  assert(result.kind === 'written');
+  const [a, b, c] = result.receipts;
+  const req = {
+    containerId,
+    rowId: a.id,
+    columnId,
+    value: options[1].id,
+    expectedVersion: a.revision,
+    afterRowId: b.id,
+  };
+  const { moveBoardCard } = await import(
+    '../base/src/backend/features/gridOperations/moveBoardCard'
+  );
+  expect(moveBoardCard(db, runtime, { ...req, afterRowId: 'missing' })).toMatchObject({
+    ok: false,
+  });
+  expect(records.read(a.id)?.values[columnId]).toBe(options[0].id);
+  // 在真实 SQLite 写完分列值之后让落位被拒，验证外层事务连同第一笔状态变更一起回滚。
+  const write = records.write.bind(records);
+  const rejectPlacement = vi
+    .spyOn(records, 'write')
+    .mockImplementation((change, options) =>
+      change.kind === 'move' ? { kind: 'invalid_position' } : write(change, options)
+    );
+  expect(moveBoardCard(db, runtime, req)).toMatchObject({ ok: false, code: 'invalid_position' });
+  rejectPlacement.mockRestore();
+  expect(records.read(a.id)).toMatchObject({
+    revision: a.revision,
+    values: { [columnId]: options[0].id },
+  });
+  expect(moveBoardCard(db, runtime, req).ok).toBe(true);
+  expect(records.read(a.id)?.values[columnId]).toBe(options[1].id);
+  expect(
+    (
+      await runtime.source.readWindow({
+        containerId,
+        sorts: [],
+        columnIds: [],
+        window: { kind: 'range', start: 0, limit: 3 },
+      })
+    ).rows.map(row => row.rowId)
+  ).toEqual([b.id, a.id, c.id]);
+  expect(moveBoardCard(db, runtime, req)).toMatchObject({ ok: false, code: 'revision_conflict' });
 });

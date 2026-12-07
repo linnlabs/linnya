@@ -25,7 +25,7 @@ const edge = z.object({
 const receipt = z.object({
   rowId: z.string(),
   version: z.number(),
-  action: z.enum(['claim', 'submit']),
+  action: z.enum(['claim', 'submit', 'release']),
   note: z.string(),
   inputs: z.array(edge),
   outputs: z.array(edge),

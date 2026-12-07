@@ -125,6 +125,7 @@ const WORKSPACE_CHANNELS = [
   'document-history:list',
   'document-history:restore',
   'workspace:ensure-default-project',
+  'workspace:list-project-templates',
   'workspace:list-projects',
   'workspace:update-project',
   'workspace:delete-project',

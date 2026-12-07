@@ -31,7 +31,7 @@ export function createPluginGenerationExecution(host: {
           messages: [{ role: 'user', content: [{ type: 'text', text: work.item.prompt }] }] });
         if (reply.finishReason === 'content_filter') return { failure: 'provider_rejected' };
         if (!reply.text.trim()) return { failure: 'invalid_response' };
-        return { output: { kind: 'text', text: reply.text } };
+        return { output: { kind: 'text', text: reply.text, modelId } };
       }
       const { item } = work;
       const appDataRoot = host.appDataRoot();
@@ -58,7 +58,7 @@ export function createPluginGenerationExecution(host: {
           registerGeneratedProjectAssets(db, projectId, ids);
           return ids;
         } }, { imageGeneration: host.image() });
-      return { output: { kind: 'image', assetIds } };
+      return { output: { kind: 'image', assetIds, modelId } };
     } catch (error) {
       if (signal.aborted) return { failure: 'cancelled' };
       // 用户确认后模型配置仍可能被移除，沿用用途未配置时的业务结果。

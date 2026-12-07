@@ -6,7 +6,9 @@ import type {
 import type { SemanticSelectOption } from '@app/schemas/semantic-field-values';
 import { TaskFailure, type TaskBindings } from './resolveTaskBindings';
 type Category = NonNullable<SemanticSelectOption['category']>;
-export type TaskCaller = { kind: 'user' } | { kind: 'agent' | 'external'; conversationId: string };
+export type TaskCaller =
+  | { kind: 'user' }
+  | { kind: 'agent' | 'external'; conversationId: string; agentId?: string | null };
 export function optionFor(bindings: TaskBindings, category: Category) {
   const option = bindings.status.options?.find(o => o.category === category);
   if (!option)
@@ -30,28 +32,34 @@ export function candidateProblem(bindings: TaskBindings, row: SemanticRecord, ca
   if (categoryOf(bindings, row) !== 'todo')
     return new TaskFailure('not_todo', '任务当前不在待办类别。');
   const assigned = assignedTo(fieldValue(row, bindings.roles.assignee));
-  // CLI 只交付运行和对话身份，不能拿运行 ID 或自报名称冒充某个具名 Agent。
-  if (assigned && (assigned.kind === 'agent' || assigned.kind !== caller.kind))
+  // 具名指派按宿主登记的 Agent 匹配，领取后的所有权仍归发起对话。
+  if (
+    assigned &&
+    (assigned.kind !== caller.kind ||
+      (assigned.kind === 'agent' && (caller.kind !== 'agent' || assigned.id !== caller.agentId)))
+  )
     return new TaskFailure('assignee_mismatch', '当前执行者身份与指派不符或无法核实。');
   return null;
 }
 export function transition(
-  action: 'claim' | 'submit' | 'approve' | 'return',
+  action: 'claim' | 'release' | 'submit' | 'approve' | 'return',
   bindings: TaskBindings,
   row: SemanticRecord,
   caller: TaskCaller
 ) {
   const category = categoryOf(bindings, row);
   if (action === 'claim') return optionFor(bindings, 'doing');
-  if (action === 'submit') {
+  if (action === 'submit' || action === 'release') {
     if (category !== 'doing' || !row.claimedByConversationId)
       throw new TaskFailure('claim_revoked', '任务已被收回或已离开进行中。');
     if (caller.kind === 'user' || row.claimedByConversationId !== caller.conversationId)
       throw new TaskFailure('not_claimant', '需要领取这条任务的对话。');
-    return optionFor(bindings, 'review');
+    return optionFor(bindings, action === 'submit' ? 'review' : 'todo');
   }
   if (caller.kind !== 'user')
     throw new TaskFailure('human_review_required', '通过和退回需要宿主确认的人类操作。');
+  if (row.claimedByConversationId)
+    throw new TaskFailure('already_claimed', '请先由领取对话交付，仍被领取的行不能审核。');
   if (category !== 'review')
     throw new TaskFailure('not_in_review', '只有待审核的任务可以通过或退回。');
   return optionFor(bindings, action === 'approve' ? 'done' : 'todo');

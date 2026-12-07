@@ -17,9 +17,9 @@ export function createStructuredDisplay(optionNames: () => ReadonlyMap<string, s
     const base = resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, type);
     return {
       ...base,
-      formatDisplay(value) {
+      formatDisplay(value, context) {
         const label = value && typeof value === 'object' ? labels.get(toRaw(value)) : undefined;
-        return label ? label() : base.formatDisplay(value);
+        return label ? label() : (context?.presentationText ?? base.formatDisplay(value, context));
       },
     };
   }
