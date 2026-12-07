@@ -34,7 +34,8 @@ export function parkCanvasApplication(app: Application): void {
     destroyCanvasApplication(app);
     return;
   }
-  for (const child of app.stage.removeChildren()) child.destroy({ children: true, texture: false });
+  for (const child of app.stage.removeChildren())
+    child.destroy({ children: true, texture: false, context: true });
   app.renderer.resize(1, 1, 1);
   const canvas = app.canvas;
   for (const name of canvas.getAttributeNames())
@@ -47,5 +48,5 @@ function isContextLost(app: Application): boolean {
 }
 
 function destroyCanvasApplication(app: Application): void {
-  app.destroy({ removeView: true }, { children: true, texture: false });
+  app.destroy({ removeView: true }, { children: true, texture: false, context: true });
 }

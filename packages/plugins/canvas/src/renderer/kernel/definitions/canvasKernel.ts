@@ -236,4 +236,4 @@ export type CanvasInteractionKernel = Pick<
   | 'setDragHints'
   | 'setDragPreview'
   | 'clearDragPreview'
->;
+> & { readonly readCard?: CanvasKernel['readCard'] };

@@ -121,6 +121,15 @@ export type {
   RendererUiOverlayLayer,
 } from './features/overlays';
 export { DataGrid, parseTabularText } from './features/data-grid';
+export {
+  BOARD_BODY_DRAGGING_CLASS,
+  BOARD_CARD_TRANSITION,
+  BOARD_CLASSES,
+  BOARD_LANES_PROPERTY,
+} from './features/board';
+export { DETAIL_PANE_CLASSES } from './features/detail-pane';
+export { FilterConditionChip, FilterMenu } from './features/filter-menu';
+export type { FilterConditionChipProps, FilterMenuProps } from './features/filter-menu';
 export { NavList, NavListItem } from './features/navigation-list';
 export type { NavListItemExposed, NavListItemProps, NavListItemSlots, NavListSlots } from './features/navigation-list';
 export type {
@@ -156,12 +165,19 @@ export type {
   TextPopoverTriggerMode,
 } from './features/select-menu';
 export {
+  localDateTimeToDate,
   MonthCalendar,
+  RecurrenceFields,
   SimpleDatePicker,
   TimePicker,
+  toggleRecurrenceWeekday,
+  toLocalTime,
 } from './features/date-time';
 export type {
   MonthCalendarProps,
+  RecurrenceDraft,
+  RecurrenceFieldsProps,
+  RecurrenceKind,
   SimpleDatePickerClassNames,
   SimpleDatePickerProps,
   TimePickerProps,

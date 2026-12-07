@@ -4,7 +4,10 @@ import { CanvasCardSchema, type CanvasCard, type CanvasCardId } from '@plugin/ca
 import type { CardRasterizer } from '../../capabilities/textRasterization';
 import type { CanvasRasterKernel } from '../../definitions/canvasRasterPresentation';
 import type { CanvasRasterMemory } from '../../features/rasterMemory';
-import { createCanvasRasterPresentation } from '../createCanvasRasterPresentation';
+import {
+  createCanvasRasterPresentation,
+  resolveCanvasRasterTierScale,
+} from '../createCanvasRasterPresentation';
 
 // 真实光栅器要浏览器的离屏绘制；这里只验证编排：谁先出、装入什么、何时替换。
 vi.mock('../../capabilities/textRasterization', async importOriginal => {
@@ -270,4 +273,95 @@ it('等旧画面的卡出图失败时放回身份牌', async () => {
   await vi.waitFor(() => expect(view.failures).toHaveLength(1));
   expect(again.dismissed).toEqual([report.id]);
   await vi.waitFor(() => expect(view.awaited.at(-1)).toEqual([]));
+});
+
+it('统一几何采样阶梯：40→41 卡不触发全屏换档重栅，缩小直接复用高档位图，编辑仍保持精确采样', async () => {
+  expect(resolveCanvasRasterTierScale(0.2)).toBe(0.5);
+  expect(resolveCanvasRasterTierScale(0.5)).toBe(0.5);
+  expect(resolveCanvasRasterTierScale(0.75)).toBe(1);
+  expect(resolveCanvasRasterTierScale(1.0)).toBe(1);
+  expect(resolveCanvasRasterTierScale(1.6)).toBe(2);
+  expect(resolveCanvasRasterTierScale(2.0001)).toBe(2);
+  expect(resolveCanvasRasterTierScale(2.5)).toBe(3);
+  expect(resolveCanvasRasterTierScale(10)).toBe(8);
+
+  const cards = Array.from({ length: 42 }, (_, index) =>
+    CanvasCardSchema.parse({
+      ...common,
+      id: `c${index + 1}`,
+      type: 'text',
+      data: { contentVersion: 1, content: { type: 'doc', content: [] } },
+    })
+  );
+  let visibleCount = 40;
+  let zoom = 0.8;
+  const installed = new Map<CanvasCardId, { key: string; scale: number }>();
+  const installs: { id: CanvasCardId; key: string; scale: number }[] = [];
+  const kernel: CanvasRasterKernel = {
+    canvas: document.createElement('canvas'),
+    readCamera: () => ({ x: 0, y: 0, zoom }),
+    readResolution: () => 2,
+    isMoving: () => false,
+    readRenderStatus: () => ({ limited: false, phase: 'ready', message: null }),
+    rasterCards: () => cards.slice(0, visibleCount),
+    readCard: id => cards.find(card => card.id === id) ?? null,
+    readVisibleCardRegions: id => {
+      const card = cards.slice(0, visibleCount).find(item => item.id === id);
+      return card ? [{ x: 0, y: 0, width: card.width, height: card.height }] : [];
+    },
+    readMissingBitmapRegions: (id, key, regions, options) => {
+      const existing = installed.get(id);
+      if (!existing || existing.key !== key) return regions;
+      if (options?.exact) return existing.scale === options.scale ? [] : regions;
+      return existing.scale >= (options?.scale ?? 1) ? [] : regions;
+    },
+    readRasterReceipt: () => null,
+    readSettledRaster: () => null,
+    setRasterTiles(id, _revision, key, tiles) {
+      const scale = tiles[0]?.scale ?? 1;
+      installed.set(id, { key, scale });
+      installs.push({ id, key, scale });
+      return true;
+    },
+    setRasterScope() {},
+    setRasterAwaited() {},
+    finishRasterFade() {},
+    screenToWorld: point => point,
+  };
+  const host = document.createElement('div');
+  document.body.append(host);
+  const raster = createCanvasRasterPresentation({
+    host,
+    kernel,
+    readAppearance: () => ({ dark: false, material: 'paper', overview: 'titles' }),
+    createContent: async () => document.createElement('div'),
+    reportFailure: vi.fn(),
+    suspendWhenHidden: false,
+  });
+  try {
+    raster.refresh();
+    await vi.waitFor(() => expect(installs).toHaveLength(40));
+    expect(installs.every(item => item.scale === 2)).toBe(true);
+
+    // 可见卡从 40 增到 41：既有 40 张完全不重栅，只补新进视口的那 1 张。
+    visibleCount = 41;
+    raster.refresh();
+    await vi.waitFor(() => expect(installs).toHaveLength(41));
+    expect(installs[40]).toMatchObject({ id: 'c41', scale: 2 });
+
+    // 缩小到 0.55（target 1.1 -> tier 1.5 <= 已装入 2）：直接复用高档位图，0 次新增补图。
+    zoom = 0.55;
+    raster.refresh();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(installs).toHaveLength(41);
+
+    // 准备编辑某张卡：仍强制按精确 camera.zoom * dpr 出图。
+    const status = await raster.prepareEditing('c1');
+    expect(status).toBe('ready');
+    expect(installs.at(-1)?.id).toBe('c1');
+    expect(installs.at(-1)?.scale).toBeCloseTo(1.1, 6);
+  } finally {
+    raster.dispose();
+    host.remove();
+  }
 });

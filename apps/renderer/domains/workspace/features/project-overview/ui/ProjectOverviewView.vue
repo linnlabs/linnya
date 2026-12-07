@@ -67,7 +67,7 @@
         >
           <template #icon><SearchIcon /></template>
         </CustomTextInput>
-        <ProjectOverviewFilterMenu
+        <FilterMenu
           :label="workspaceMessage('workspace.projectOverview.filter.type')"
           :value-text="typeFilterText"
           :active-text="filterText('workspace.projectOverview.filter.type', typeFilterText)"
@@ -77,7 +77,7 @@
           @update:model-value="setTypeFilter"
           @clear="setTypeFilter(ALL)"
         />
-        <ProjectOverviewFilterMenu
+        <FilterMenu
           :label="workspaceMessage('workspace.projectOverview.filter.modified')"
           :value-text="modifiedFilterText"
           :active-text="filterText('workspace.projectOverview.filter.modified', modifiedFilterText)"
@@ -87,7 +87,7 @@
           @update:model-value="setModifiedFilter"
           @clear="setModifiedFilter('any')"
         />
-        <ProjectOverviewFilterMenu
+        <FilterMenu
           :label="workspaceMessage('workspace.projectOverview.filter.location')"
           :value-text="locationFilterText"
           :active-text="filterText('workspace.projectOverview.filter.location', locationFilterText)"
@@ -98,7 +98,7 @@
           @update:model-value="setLocationFilter"
           @clear="setLocationFilter(ALL)"
         />
-        <ProjectOverviewFilterMenu
+        <FilterMenu
           v-if="tagOptions.length > 0"
           :label="workspaceMessage('workspace.projectOverview.filter.tag')"
           :value-text="tagFilterText"
@@ -109,7 +109,7 @@
           @update:model-value="setTagFilter"
           @clear="setTagFilter(ALL)"
         />
-        <ProjectOverviewConditionChip
+        <FilterConditionChip
           v-for="(condition, index) in filters.where"
           :key="`${condition.field}:${condition.op}:${index}`"
           :text="conditionText(condition)"
@@ -135,7 +135,7 @@
             {{ workspaceMessage('workspace.projectOverview.savedFilters.saveChanges') }}
           </BaseButton>
         </span>
-        <ProjectOverviewFilterMenu
+        <FilterMenu
           v-if="view.kind === 'board' && groupFieldOptions.length > 0"
           :label="workspaceMessage('workspace.projectOverview.board.groupBy')"
           :value-text="boardField?.name ?? null"
@@ -419,7 +419,7 @@
         <header class="project-overview__peek-head">
           <h2 class="project-overview__peek-title" :title="peekRow.title">{{ peekRow.title }}</h2>
           <div class="project-overview__peek-actions">
-            <ProjectOverviewFilterMenu
+            <FilterMenu
               v-if="boardField !== null && !boardField.readonly && peekFieldOptions.length > 0"
               :label="boardField.name"
               :value-text="peekFieldValueLabel"
@@ -464,7 +464,7 @@ import { computed, nextTick, onMounted, ref, shallowRef, toRef, watch } from 'vu
 import { useHistoryTime } from '@app/localization';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import { useOverlayScrollViewport } from '@linnya/renderer-ui/scroll';
-import { BaseButton, CustomTextInput, IconButton, SegmentedTabs, SkeletonRows, TagChip, useEscapeLayer, useTimer } from '@linnya/renderer-ui';
+import { BaseButton, CustomTextInput, FilterConditionChip, FilterMenu, IconButton, SegmentedTabs, SkeletonRows, TagChip, useEscapeLayer, useTimer } from '@linnya/renderer-ui';
 import type { CustomSelectOption, SegmentedTabItem } from '@linnya/renderer-ui';
 import type { SemanticSchemaOverview } from '@app/schemas';
 import { ChatIcon, ChevronIcon, CloseIcon, LibraryIcon, SaveIcon, SearchIcon } from '@linnya/renderer-ui/icons';
@@ -493,7 +493,6 @@ import { setProjectField } from '../infrastructure/projectOverviewGateway';
 import { useProjectFieldMatches } from '../orchestration/useProjectFieldMatches';
 import { useProjectOverviewSavedFilterState } from '../orchestration/useProjectOverviewSavedFilterState';
 import ProjectOverviewBoard from './ProjectOverviewBoard.vue';
-import ProjectOverviewConditionChip from './ProjectOverviewConditionChip.vue';
 import ProjectSaveFilterPopover from './ProjectSaveFilterPopover.vue';
 import ProjectSavedFiltersBar, { type ProjectSavedFiltersBarLabels } from './ProjectSavedFiltersBar.vue';
 import {
@@ -529,7 +528,6 @@ import { useProjectConversationsData } from '../orchestration/useProjectConversa
 import { formatStorageBytes } from '@app/localization';
 import ProjectConversationsPanel from './ProjectConversationsPanel.vue';
 import ProjectOverviewColumnsMenu from './ProjectOverviewColumnsMenu.vue';
-import ProjectOverviewFilterMenu from './ProjectOverviewFilterMenu.vue';
 import SemanticSchemaModal from '@/domains/workspace/features/semantic-schema/ui/SemanticSchemaModal.vue';
 
 const props = defineProps<{

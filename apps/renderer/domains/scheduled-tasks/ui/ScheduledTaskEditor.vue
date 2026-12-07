@@ -71,72 +71,7 @@
     </div>
 
     <div class="scheduled-task-editor__when">
-      <div class="scheduled-task-editor__row">
-        <CustomSelect
-          use-portal-to-body
-          :model-value="draft.kind"
-          :options="kindOptions"
-          :trigger-aria-label="scheduledTaskMessage('scheduledTasks.editor.repeat')"
-          @update:model-value="kind => patchDraft({ kind })"
-        />
-        <TimePicker
-          v-if="hasTimeOfDay"
-          :model-value="timeValue"
-          :aria-label="scheduledTaskMessage('scheduledTasks.editor.schedule')"
-          @update:model-value="setTime"
-        />
-      </div>
-
-      <div v-if="draft.kind === 'hourly'" class="scheduled-task-editor__row">
-        <CustomSelect
-          use-portal-to-body
-          :model-value="draft.everyHours"
-          :options="hourlyOptions"
-          :trigger-aria-label="scheduledTaskMessage('scheduledTasks.editor.interval')"
-          @update:model-value="everyHours => patchDraft({ everyHours })"
-        />
-        <CustomSelect
-          use-portal-to-body
-          :model-value="draft.minute"
-          :options="minuteOptions"
-          :trigger-aria-label="scheduledTaskMessage('scheduledTasks.editor.minute')"
-          @update:model-value="minute => patchDraft({ minute })"
-        />
-      </div>
-      <div
-        v-else-if="draft.kind === 'weekly'"
-        class="scheduled-task-editor__weekdays"
-        role="group"
-        :aria-label="scheduledTaskMessage('scheduledTasks.editor.weekdays')"
-      >
-        <button
-          v-for="day in ISO_WEEKDAYS"
-          :key="day"
-          type="button"
-          class="scheduled-task-editor__weekday"
-          :class="{ 'is-selected': draft.weekdays.includes(day) }"
-          :aria-pressed="draft.weekdays.includes(day)"
-          @click="patchDraft({ weekdays: toggleWeekday(draft.weekdays, day) })"
-        >{{ scheduledTaskMessage(weekdayKey(day)) }}</button>
-      </div>
-      <CustomSelect
-        v-else-if="draft.kind === 'monthly'"
-        use-portal-to-body
-        :model-value="String(draft.monthDay)"
-        :options="monthDayOptions"
-        :trigger-aria-label="scheduledTaskMessage('scheduledTasks.editor.date')"
-        @update:model-value="value => patchDraft({ monthDay: value === 'last' ? 'last' : Number(value) })"
-      />
-      <CustomTextInput
-        v-else-if="draft.kind === 'cron'"
-        control-class="scheduled-task-editor__cron"
-        :model-value="draft.expression"
-        :maxlength="120"
-        :placeholder="scheduledTaskMessage('scheduledTasks.editor.cronPlaceholder')"
-        :aria-label="scheduledTaskMessage('scheduledTasks.editor.preset.cron')"
-        data-testid="scheduled-task-cron"
-        @update:model-value="expression => patchDraft({ expression })"
-      />
+      <RecurrenceFields v-model="draft" :hourly-intervals="SCHEDULED_TASK_HOURLY_INTERVALS" />
 
       <MonthCalendar
         v-model:month="displayMonth"
@@ -182,8 +117,9 @@ import {
   CustomSelect,
   CustomTextarea,
   CustomTextInput,
+  localDateTimeToDate,
   MonthCalendar,
-  TimePicker,
+  RecurrenceFields,
   useTimer,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
@@ -193,18 +129,12 @@ import { buildConversationModelSelectOptions, useModelCatalogReadModel, useModel
 import { confirmPermissionLevelExpansion, useSettingsLocalization } from '@/domains/settings/public';
 import { useWorkspaceProjectsStore } from '@/domains/workspace/store';
 import { scheduledTasksClient } from '../adapters/scheduledTasksClient';
-import { weekdayKey } from '../functions/describeSchedule';
 import {
   createScheduleDraft,
-  localDateTimeToDate,
   scheduleFromDraft,
-  toggleWeekday,
   toLocalDate,
   toLocalMonthRange,
-  toLocalTime,
-  type HourlyInterval,
   type ScheduleDraft,
-  type ScheduleKind,
 } from '../functions/scheduleDraft';
 import { useScheduledTaskLocalization } from './useScheduledTaskLocalization';
 
@@ -223,7 +153,6 @@ const emit = defineEmits<{
   conflict: [];
 }>();
 
-const ISO_WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 const PERMISSION_LEVELS: readonly CommandPermissionLevel[] = ['read_only', 'standard', 'full_access'];
 const DEFAULT_MODEL = '';
 
@@ -268,13 +197,8 @@ function patchDraft(patch: Partial<ScheduleDraft>): void {
 }
 
 const today = new Date();
-const hasTimeOfDay = computed(() => draft.value.kind !== 'hourly' && draft.value.kind !== 'cron');
-const timeValue = computed(() => localDateTimeToDate(draft.value.date, draft.value.time));
 /** 只有“仅一次”在月历上选日子；其余方式月历只标出会运行的日子。 */
 const onceDate = computed(() => (draft.value.kind === 'once' ? localDateTimeToDate(draft.value.date, '00:00') : null));
-function setTime(value: Date | null): void {
-  if (value) patchDraft({ time: toLocalTime(value) });
-}
 
 /** 任务框底部一排选择器的共同写法：只有文字，与对话输入框一致。 */
 const barSelect = {
@@ -285,30 +209,6 @@ const barSelect = {
   showSelectedCheckmark: true,
   classNames: { trigger: 'scheduled-task-editor__bar-trigger', arrowIcon: 'scheduled-task-editor__bar-arrow' },
 } as const;
-
-const kindOptions = computed<CustomSelectOption<ScheduleKind>[]>(() => (
-  ['once', 'hourly', 'daily', 'weekdays', 'weekly', 'monthly', 'cron'] as const
-).map(kind => ({ value: kind, text: scheduledTaskMessage(`scheduledTasks.editor.preset.${kind}`) })));
-
-const hourlyOptions = computed<CustomSelectOption<HourlyInterval>[]>(() => SCHEDULED_TASK_HOURLY_INTERVALS.map(hours => ({
-  text: scheduledTaskMessage('scheduledTasks.editor.everyHours', { hours }),
-  value: hours,
-})));
-
-const minuteOptions = computed<CustomSelectOption<number>[]>(() => Array.from({ length: 60 }, (_, minute) => ({
-  text: minute === 0
-    ? scheduledTaskMessage('scheduledTasks.editor.onTheHour')
-    : scheduledTaskMessage('scheduledTasks.editor.atMinute', { minute }),
-  value: minute,
-})));
-
-const monthDayOptions = computed<CustomSelectOption<string>[]>(() => [
-  ...Array.from({ length: 28 }, (_, index) => ({
-    text: scheduledTaskMessage('scheduledTasks.editor.monthDay', { day: index + 1 }),
-    value: String(index + 1),
-  })),
-  { text: scheduledTaskMessage('scheduledTasks.editor.monthLast'), value: 'last' },
-]);
 
 const projectOptions = computed<CustomSelectOption<string>[]>(() =>
   projectsStore.projects.map(project => ({ text: project.name, value: project.id })));

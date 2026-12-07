@@ -18,7 +18,7 @@
         >
           <template #icon><SearchIcon /></template>
         </CustomTextInput>
-        <ProjectOverviewFilterMenu
+        <FilterMenu
           :label="message('workspace.projectOverview.conversations.filter.agent')"
           :value-text="agentFilterText"
           :active-text="filterText('workspace.projectOverview.conversations.filter.agent', agentFilterText)"
@@ -28,7 +28,7 @@
           @update:model-value="setAgentFilter"
           @clear="setAgentFilter(ALL)"
         />
-        <ProjectOverviewFilterMenu
+        <FilterMenu
           :label="message('workspace.projectOverview.conversations.filter.activity')"
           :value-text="activityFilterText"
           :active-text="filterText('workspace.projectOverview.conversations.filter.activity', activityFilterText)"
@@ -38,7 +38,7 @@
           @update:model-value="setActivityFilter"
           @clear="setActivityFilter('any')"
         />
-        <ProjectOverviewFilterMenu
+        <FilterMenu
           :label="message('workspace.projectOverview.conversations.filter.documents')"
           :value-text="documentsFilterText"
           :active-text="documentsFilterText ?? ''"
@@ -180,10 +180,10 @@
 
       <aside
         v-if="selectedRow"
-        class="project-conversations__detail"
+        :class="[DETAIL_PANE_CLASSES.root, 'project-conversations__detail']"
         :aria-label="titleText(selectedRow)"
       >
-        <div class="project-conversations__detail-head">
+        <div :class="DETAIL_PANE_CLASSES.head">
           <InlineTextInput
             v-if="renamingId === selectedRow.conversation_id"
             v-model="renameDraft"
@@ -192,21 +192,21 @@
             @commit="commitRename(selectedRow)"
             @cancel="renamingId = null"
           />
-          <h2 v-else class="project-conversations__detail-title">{{ titleText(selectedRow) }}</h2>
+          <h2 v-else :class="DETAIL_PANE_CLASSES.title">{{ titleText(selectedRow) }}</h2>
           <ProjectConversationMoreMenu
             :label="message('workspace.projectOverview.conversations.menu.more')"
             :options="menuOptions"
             @select="handleMenu"
           />
         </div>
-        <p class="project-conversations__detail-meta">{{ detailMetaText(selectedRow) }}</p>
+        <p :class="DETAIL_PANE_CLASSES.meta">{{ detailMetaText(selectedRow) }}</p>
 
-        <p v-if="detailStatus === 'error'" class="project-conversations__detail-note">
+        <p v-if="detailStatus === 'error'" :class="DETAIL_PANE_CLASSES.note">
           {{ message('workspace.projectOverview.conversations.detail.loadFailed') }}
         </p>
 
-        <section class="project-conversations__section">
-          <h3 class="project-conversations__label">{{ message('workspace.projectOverview.conversations.detail.agents') }}</h3>
+        <section :class="DETAIL_PANE_CLASSES.section">
+          <h3 :class="DETAIL_PANE_CLASSES.label">{{ message('workspace.projectOverview.conversations.detail.agents') }}</h3>
           <dl class="project-conversations__storage project-conversations__agents">
             <div>
               <dt>{{ message('workspace.projectOverview.conversations.detail.replied') }}</dt>
@@ -223,24 +223,24 @@
           </dl>
         </section>
 
-        <section v-if="selectedExcerpt" class="project-conversations__section">
-          <h3 class="project-conversations__label">{{ message('workspace.projectOverview.conversations.detail.match') }}</h3>
+        <section v-if="selectedExcerpt" :class="DETAIL_PANE_CLASSES.section">
+          <h3 :class="DETAIL_PANE_CLASSES.label">{{ message('workspace.projectOverview.conversations.detail.match') }}</h3>
           <p class="project-conversations__quote">{{ selectedExcerpt }}</p>
         </section>
 
-        <div v-if="detail" class="project-conversations__detail-body" :class="{ 'is-stale': detailIsStale }">
-          <section v-if="detail.first_question" class="project-conversations__section">
-            <h3 class="project-conversations__label">{{ message('workspace.projectOverview.conversations.detail.firstQuestion') }}</h3>
+        <div v-if="detail" :class="[DETAIL_PANE_CLASSES.body, { 'is-stale': detailIsStale }]">
+          <section v-if="detail.first_question" :class="DETAIL_PANE_CLASSES.section">
+            <h3 :class="DETAIL_PANE_CLASSES.label">{{ message('workspace.projectOverview.conversations.detail.firstQuestion') }}</h3>
             <p class="project-conversations__quote">{{ detail.first_question }}</p>
           </section>
-          <section v-if="detail.last_answer" class="project-conversations__section">
-            <h3 class="project-conversations__label">{{ message('workspace.projectOverview.conversations.detail.lastAnswer') }}</h3>
+          <section v-if="detail.last_answer" :class="DETAIL_PANE_CLASSES.section">
+            <h3 :class="DETAIL_PANE_CLASSES.label">{{ message('workspace.projectOverview.conversations.detail.lastAnswer') }}</h3>
             <p class="project-conversations__quote">{{ detail.last_answer }}</p>
           </section>
-          <section v-if="detail.changed_documents.length > 0" class="project-conversations__section">
-            <h3 class="project-conversations__label">
+          <section v-if="detail.changed_documents.length > 0" :class="DETAIL_PANE_CLASSES.section">
+            <h3 :class="DETAIL_PANE_CLASSES.label">
               {{ message('workspace.projectOverview.conversations.detail.documents') }}
-              <span class="project-conversations__label-count">{{ detail.changed_documents.length }}</span>
+              <span :class="DETAIL_PANE_CLASSES.labelCount">{{ detail.changed_documents.length }}</span>
             </h3>
             <ul class="project-conversations__docs">
               <li v-for="document in detail.changed_documents" :key="document.document_id">
@@ -274,10 +274,10 @@
           </section>
         </div>
 
-        <section class="project-conversations__section">
-          <h3 class="project-conversations__label">
+        <section :class="DETAIL_PANE_CLASSES.section">
+          <h3 :class="DETAIL_PANE_CLASSES.label">
             {{ message('workspace.projectOverview.conversations.detail.storage') }}
-            <span class="project-conversations__label-count">
+            <span :class="DETAIL_PANE_CLASSES.labelCount">
               {{ selectedStorage === null
                 ? message('workspace.projectOverview.conversations.detail.storageMeasuring')
                 : bytesText(projectConversationStorageBytes(selectedStorage)) }}
@@ -332,7 +332,15 @@
 import { computed, nextTick, onMounted, ref, toRef, watch } from 'vue';
 import { useHistoryTime } from '@app/localization';
 import { useOverlayScrollViewport } from '@linnya/renderer-ui/scroll';
-import { BaseButton, CustomTextInput, InlineTextInput, SkeletonRows, type CustomSelectOption } from '@linnya/renderer-ui';
+import {
+  BaseButton,
+  CustomTextInput,
+  DETAIL_PANE_CLASSES,
+  FilterMenu,
+  InlineTextInput,
+  SkeletonRows,
+  type CustomSelectOption,
+} from '@linnya/renderer-ui';
 import { ChatIcon, ChevronIcon, PinIcon, SearchIcon } from '@linnya/renderer-ui/icons';
 import {
   PROJECT_CONVERSATIONS_SEARCH_LIMIT,
@@ -373,7 +381,6 @@ import { useProjectConversationQuery } from '../orchestration/useProjectConversa
 import { useProjectOverviewColumnResize } from '../orchestration/useProjectOverviewColumnResize';
 import { useProjectConversationLayoutStore } from '../store/projectConversationLayoutStore';
 import ProjectConversationMoreMenu from './ProjectConversationMoreMenu.vue';
-import ProjectOverviewFilterMenu from './ProjectOverviewFilterMenu.vue';
 
 const props = defineProps<{
   projectId: string;
