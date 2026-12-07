@@ -1,12 +1,12 @@
 import { withPluginRecordActor } from '../orchestration/pluginRecordActor';
-import { createSqliteActionLedger, withActionActor } from 'src/domains/action-ledger';
+import { createSqliteActionLedger, currentActionActor, withActionActor } from 'src/domains/action-ledger';
 import { adaptDocumentTypeBackendDatabase } from 'src/app-hosts/linnya/plugin-registry/documentTypeBackendDatabaseAdapter';
 import assert from 'node:assert/strict';
 import { fork, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { defineSemanticRecordContract } from '@linnya/plugin-host-contract/backend/__tests__/semanticRecordContract';
+import { defineDocumentRecordTagContract, defineSemanticRecordContract } from '@linnya/plugin-host-contract/backend/__tests__/semanticRecordContract';
 import { DatabaseService } from 'src/electron-main/services/database';
 import { WorkspaceService } from 'src/electron-main/services/workspace/workspace';
 import { createProjectLifecycle } from 'src/domains/projects';
@@ -63,6 +63,14 @@ function arrange(path = ':memory:') {
   };
 }
 defineSemanticRecordContract('磁盘插件宿主的记录端口', arrange);
+
+defineDocumentRecordTagContract('工作区 Host', () => {
+  const {db, project, port, workspace, containerId} = arrange();
+  registerDocumentTypeBackendHook({docType:'owned-collection', displayName:'检验簿', ownsRecordTag:true});
+  cleanup.push(() => unregisterDocumentTypeBackendHook('owned-collection'));
+  const create = (name:string) => workspace.createDocument(project, name, null, 'owned-collection');
+  return {port, first:create('春'), second:create('夏'), manual:containerId, fields:tag => createSemanticFieldPort(db, project, tag)};
+});
 
 it('导入中途冲突时保留已提交的小批，并让其他连接在两批之间保存', async () => {
   const { port, containerId } = arrange();
@@ -381,4 +389,79 @@ it('插件命令和人可以用相同的意图键，字段创建者和格来源�
   expect(port.write({ ...patch, cells: { [number]: { value: null } } }, edit)).toEqual({
     kind: 'idempotency_conflict',
   });
+});
+
+it('同连接的工具、活动和容器生命周期在最外层提交后刷新，保存点和外层回滚不发', async () => {
+  const { db, project, port, layer, fields, workspace, containerId, otherContainerId, text } = arrange();
+  const events: import('@linnya/plugin-host-contract/backend/semanticRecords').SemanticRecordNotification[] = [];
+  const counts: number[] = [];
+  const observers: (string | undefined)[] = [];
+  const otherPort = createSemanticRecordPort(adaptDocumentTypeBackendDatabase(db), project);
+  const stop = otherPort.subscribe(null, event => { events.push(event); observers.push(currentActionActor()?.kind); counts.push(port.count({containerId}).total); });
+  const create = (container: string) => {
+    const result = port.write({kind:'create', expectedRevision:0, positionKey:'a0', containerId:container, cells:{}});
+    assert.equal(result.kind,'written');
+    return result.receipt.id;
+  };
+  const id = db.transaction(() => {
+    const id = create(containerId);
+    expect(() => db.transaction(() => { create(otherContainerId); throw Error('撤销保存点'); })()).toThrow();
+    fields.rename(text, '留样');
+    expect(events).toEqual([]);
+    return id;
+  }).immediate();
+  expect(() => db.transaction(() => { workspace.deleteNode(containerId); throw Error('撤销'); })()).toThrow();
+  await Promise.resolve();
+  expect(events.splice(0)).toEqual([{projectId:project, definitionChanged:true, containers:[{containerId,rowIds:[id]}]}]);
+  expect(counts).toEqual([1]);
+  const ref = {kind:'record',id} as const;
+  layer.setValues({projectId:project,ref,expectedRevision:1},{[text]:'检测'});
+  const actor = {kind:'run',runId:'run',rootRunId:'run',conversationId:'dialog',parentRunId:null,toolCallId:null} as const;
+  withActionActor(actor,() => layer.setRecordClaim({projectId:project,ref,expectedRevision:2},true));
+  await Promise.resolve();
+  expect(events.splice(0)).toHaveLength(2);
+  // 将保存的活动时间移到节流窗外；只观察随后的正式活动入口。
+  db.prepare('UPDATE semantic_record_activity SET last_activity=0 WHERE record_id=?').run(id);
+  await Promise.resolve();
+  events.length = 0;
+  withActionActor(actor, () => {
+    expect(layer.touchRecordActivity(project,id)).toBe(true);
+    expect(layer.touchRecordActivity(project,id)).toBe(false);
+  });
+  await Promise.resolve();
+  expect(events.splice(0)).toEqual([{projectId:project, definitionChanged:false, containers:[{containerId,rowIds:[id]}]}]);
+  expect(observers.every(kind => kind === undefined)).toBe(true);
+  workspace.deleteNode(containerId);
+  db.prepare('UPDATE workspace_nodes SET deleted_at=NULL WHERE id=?').run(containerId);
+  db.prepare('DELETE FROM workspace_nodes WHERE id=?').run(containerId);
+  await Promise.resolve();
+  expect(events.map(event => event.containers)).toEqual(Array.from({length:3}, () => [{containerId,rowIds:null}]));
+  stop();
+});
+
+it('首次订阅遇回滚仍能看到下一笔提交，跨项目转移分别使原、目标项目失效', async () => {
+  const {port, project, db, containerId} = arrange();
+  const target = createProjectLifecycle(db).create({name:'另一项目'});
+  const next = createSemanticRecordPort(adaptDocumentTypeBackendDatabase(db), target);
+  const events: import('@linnya/plugin-host-contract/backend/semanticRecords').SemanticRecordNotification[] = [];
+  const create = {kind:'create',containerId,positionKey:'a0',expectedRevision:0,cells:{}} as const;
+  expect(() => db.transaction(() => {
+    port.subscribe(null,event => events.push(event));
+    port.write(create);
+    throw Error('撤销');
+  })()).toThrow();
+  const stop = next.subscribe(null,event => events.push(event));
+  const made = port.write(create);
+  assert.equal(made.kind,'written');
+  db.prepare('UPDATE workspace_nodes SET project_id=? WHERE id=?').run(target,containerId);
+  await Promise.resolve();
+  expect(events.splice(0)).toEqual([
+    {projectId:project,definitionChanged:false,containers:[{containerId,rowIds:[made.receipt.id]}]},
+    {projectId:project,definitionChanged:false,containers:[{containerId,rowIds:null}]},
+    {projectId:target,definitionChanged:false,containers:[{containerId,rowIds:null}]},
+  ]);
+  next.write(create);
+  stop();
+  await Promise.resolve();
+  expect(events).toEqual([]);
 });

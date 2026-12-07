@@ -1,3 +1,5 @@
+import { readDocumentRecordTag } from './documentRecordTags';
+import { subscribeToRecordChanges } from './recordSubscriptions';
 import {storeCellSource} from './recordCellSources';
 import {recordFieldVisible} from './fieldOrder';
 import type { SemanticRecordCellSource } from '@linnya/plugin-host-contract/backend/semanticRecords';
@@ -158,6 +160,8 @@ export function createSqliteRecordPort(
     return { kind: 'written', receipt: { id, revision } };
   }
   return {
+    readOwnedTagId: container => active(container) ? readDocumentRecordTag(db, container) : null,
+    subscribe: (container, receive) => subscribeToRecordChanges(db, {project, container, receive, acceptsRecords:access.acceptsRecords}),
     find: rows.find,
     groups: rows.groups,
     count: rows.count,

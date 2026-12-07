@@ -1,3 +1,4 @@
+import { defineRecordSubscriptionScenarios } from './semanticRecordSubscriptionContract.ts';
 import { defineRecordQueryScenarios } from './semanticRecordQueryContract.ts';
 import type { SemanticFieldPort } from '../semanticFields.ts';
 import assert from 'node:assert/strict';
@@ -9,6 +10,7 @@ import type {
 
 /** 两个空的活动容器、双方共用的文本/数值/关系字段，由每个实现通过自己的正式入口准备。 */
 export interface SemanticRecordContractFixture {
+  project: string;
   fields: SemanticFieldPort;
   port: SemanticRecordPort;
   containerId: string;
@@ -37,6 +39,7 @@ export function defineSemanticRecordContract(name: string, arrange: () => Semant
       port = fixture.port;
       query = { containerId: fixture.containerId, sort: { kind: 'manual' } };
     });
+    defineRecordSubscriptionScenarios(() => fixture);
     defineRecordQueryScenarios(() => fixture);
     function create(positionKey: string, cells: Extract<SemanticRecordChange, { kind: 'create' }>['cells'] = {}, containerId = fixture.containerId) {
       return written(port.write({ kind: 'create', expectedRevision: 0, positionKey, cells, containerId }));
@@ -251,5 +254,27 @@ export function defineSemanticRecordContract(name: string, arrange: () => Semant
       expect(port.readCellSource(first.id, text)).toEqual({ kind: 'user' });
       expect(page(port.readWindow({ query, fieldIds: [], limit: 2 })).rows.map(row => row.id)).toEqual([first.id, last.id]);
     });
+  });
+}
+
+export function defineDocumentRecordTagContract(name: string, arrange: () => {
+  port: SemanticRecordPort;
+  first: string;
+  second: string;
+  manual: string;
+  fields(tagId: string): SemanticFieldPort;
+}) {
+  it(`${name}：两个新文档各自能立即建第一列，普通容器不取得专属标签`, () => {
+    const {port, first, second, manual, fields} = arrange();
+    const tag = port.readOwnedTagId(first);
+    assert(tag);
+    const otherTag = port.readOwnedTagId(second);
+    assert(otherTag && otherTag !== tag);
+    expect(port.readOwnedTagId(manual)).toBeNull();
+    const field = fields(tag).create({name:'检验结果',valueType:'text'});
+    const create = {kind:'create', expectedRevision:0, positionKey:'a0',cells:{[field.id]:{value:'待检'}}} as const;
+    const result = written(port.write({...create,containerId:first}));
+    expect(port.read(result.id)?.values).toEqual({[field.id]:'待检'});
+    expect(port.write({...create,containerId:second})).toMatchObject({kind:'invalid_cell',fieldId:field.id});
   });
 }
