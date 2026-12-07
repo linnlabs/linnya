@@ -27,6 +27,7 @@ import {
   isCellSelected,
   moveSelectionByKeyboard,
   reconcileSelectionAfterLocate,
+  selectAllCells,
   selectSingleCell,
   type GridCellAddress,
   type GridSelectionState,
@@ -69,6 +70,7 @@ export interface GridSelectionAndKeyboardOptions {
   readonly revealCell: (rowIndex: number | null, columnIndex: number | null) => void;
   readonly applyLogicalScrollTop: (nextLogical: number) => void;
   readonly editController: GridSelectionEditAdapter;
+  readonly onCopyRequested?: () => void;
 }
 
 /**
@@ -340,6 +342,26 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
           selectionState.value.active?.columnIndex ?? 0
         );
         void handleEditorCommit('enter');
+        return;
+      }
+    }
+
+    const primaryModKey = event.metaKey || event.ctrlKey;
+    if (primaryModKey && !event.altKey && !event.shiftKey) {
+      const lowerKey = event.key.toLowerCase();
+      if (lowerKey === 'a') {
+        event.preventDefault();
+        selectionState.value = selectAllCells({
+          state: selectionState.value,
+          rowCount: options.rowCount.value,
+          columnIds: options.allColumnIds.value,
+          resolveRowId: options.resolveRowIdAt,
+        });
+        return;
+      }
+      if (lowerKey === 'c' && options.onCopyRequested) {
+        event.preventDefault();
+        options.onCopyRequested();
         return;
       }
     }

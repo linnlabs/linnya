@@ -8,6 +8,7 @@ import {
   isCellSelected,
   moveSelectionByKeyboard,
   reconcileSelectionAfterLocate,
+  selectAllCells,
   selectSingleCell,
 } from './gridSelection';
 
@@ -184,5 +185,26 @@ describe('gridSelection', () => {
       columnIndex: 1,
     });
     expect(createEmptySelectionState().active).toBeNull();
+  });
+
+  it('selects the entire view including unloaded rows on Cmd/Ctrl+A', () => {
+    const start = selectSingleCell({ rowId: 'r2', columnId: 'c1', rowIndex: 2, columnIndex: 1 });
+    const all = selectAllCells({
+      state: start,
+      rowCount: 100_000,
+      columnIds: COLUMNS,
+      resolveRowId: idx => (idx < 200 ? `r${idx}` : null),
+    });
+    const bounds = getSelectionBounds(all, COLUMNS);
+    expect(bounds).toMatchObject({
+      startRow: 0,
+      endRow: 99_999,
+      startCol: 0,
+      endCol: 3,
+      rowCount: 100_000,
+      colCount: 4,
+    });
+    expect(all.active).toEqual(start.active);
+    expect(isCellSelected(all, 50_000, null, 'c2', 2, bounds)).toBe(true);
   });
 });

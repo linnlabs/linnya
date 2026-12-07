@@ -1,6 +1,7 @@
 import type { JsonValue } from '@app/schemas';
 import { createApp, defineComponent, h, shallowRef } from 'vue';
 import '@linnya/renderer-ui/tokens.css';
+import '@linnya/renderer-ui/styles.css';
 import {
   BASE_GRID_DEFAULT_COLUMN_WIDTH,
   BaseGrid,
@@ -8,6 +9,8 @@ import {
   type BaseGridRowHeight,
   type BaseGridScrollMetrics,
   type BaseGridVisibleRowRange,
+  type GridClipboardPayload,
+  type GridCopyState,
   type GridEditSession,
   type GridNormalizedBounds,
   type GridSelectionState,
@@ -29,6 +32,10 @@ interface BaseGridDevHandle {
   getSelectionState(): GridSelectionState;
   getSelectionBounds(): GridNormalizedBounds | null;
   getEditSession(): GridEditSession | null;
+  getCopyState(): GridCopyState;
+  getLastCopiedPayload(): GridClipboardPayload | null;
+  copySelection(): Promise<GridClipboardPayload | null>;
+  cancelCopy(): void;
   getRequestCount(): number;
   getCacheStats(): RowWindowCacheStats;
   scrollToFraction(fraction: number): void;
@@ -82,6 +89,30 @@ const DevGridApp = defineComponent({
   name: 'BaseGridDevApp',
   setup() {
     const gridRef = shallowRef<BaseGridDevHandle | null>(null);
+    let lastCopiedPayload: GridClipboardPayload | null = null;
+
+    async function devClipboardWriter(payload: GridClipboardPayload): Promise<void> {
+      lastCopiedPayload = payload;
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        try {
+          if (typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard.write === 'function') {
+            await navigator.clipboard.write([
+              new ClipboardItem({
+                'text/plain': new Blob([payload.text], { type: 'text/plain' }),
+                'text/html': new Blob([payload.html], { type: 'text/html' }),
+              }),
+            ]);
+            return;
+          }
+          if (typeof navigator.clipboard.writeText === 'function') {
+            await navigator.clipboard.writeText(payload.text);
+          }
+        } catch {
+          // 后台无焦点窗口里剪贴板 API 可能被浏览器拒写，仍保留 lastCopiedPayload 供探针核对。
+        }
+      }
+    }
+
     window.baseGridDev = {
       getVisibleRowRange: () => gridRef.value?.getVisibleRowRange() ?? { first: 0, last: -1 },
       isVisibleRangeLoaded: () => gridRef.value?.isVisibleRangeLoaded() ?? false,
@@ -111,6 +142,16 @@ const DevGridApp = defineComponent({
         gridRef.value?.getSelectionState() ?? { active: null, anchor: null, focus: null },
       getSelectionBounds: () => gridRef.value?.getSelectionBounds() ?? null,
       getEditSession: () => gridRef.value?.getEditSession() ?? null,
+      getCopyState: () =>
+        gridRef.value?.getCopyState() ?? {
+          active: false,
+          loadedRows: 0,
+          totalRows: 0,
+          errorMessage: null,
+        },
+      getLastCopiedPayload: () => lastCopiedPayload,
+      copySelection: () => gridRef.value?.copySelection() ?? Promise.resolve(null),
+      cancelCopy: () => gridRef.value?.cancelCopy(),
       getRequestCount: () => gridRef.value?.getRequestCount() ?? 0,
       getCacheStats: () =>
         gridRef.value?.getCacheStats() ?? {
@@ -137,6 +178,7 @@ const DevGridApp = defineComponent({
         columns,
         rowHeight,
         prefetchEnabled,
+        clipboardWriter: devClipboardWriter,
         emptyText: baseText('base.document.empty').fallback,
       });
   },

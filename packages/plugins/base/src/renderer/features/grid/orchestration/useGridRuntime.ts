@@ -6,7 +6,9 @@ import type {
   BaseGridRowHeight,
   BaseGridTableSource,
 } from '../definitions/gridTypes';
+import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
 import { useGridColumnLayout } from './useGridColumnLayout';
+import { useGridCopyController } from './useGridCopyController';
 import { useGridEditController } from './useGridEditController';
 import { useGridSelectionAndKeyboard } from './useGridSelectionAndKeyboard';
 import { useGridViewportScroll } from './useGridViewportScroll';
@@ -18,6 +20,8 @@ export interface GridRuntimeOptions {
   readonly editorRegistry: Ref<GridCellEditorRegistry>;
   readonly rowHeight: Ref<BaseGridRowHeight>;
   readonly prefetchEnabled: Ref<boolean>;
+  readonly clipboardWriter?: Ref<GridClipboardWriter | undefined>;
+  readonly copyLimits?: GridCopyLimits;
 }
 
 /**
@@ -95,7 +99,36 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     revealCell: viewportScroll.revealCell,
     applyLogicalScrollTop: viewportScroll.applyLogicalScrollTop,
     editController,
+    onCopyRequested: () => {
+      void copyController.copySelection();
+    },
   });
+
+  const copyController = useGridCopyController({
+    source: sourceRef,
+    containerId: containerIdRef,
+    filter: filterRef,
+    sorts: sortsRef,
+    resolvedColumns: columnLayout.resolvedColumns,
+    editorRegistry: options.editorRegistry,
+    selectionBounds: selectionAndKeyboard.selectionBounds,
+    getCachedRow: rowIndex => windowController.getRow(rowIndex),
+    isRangeLoaded: (first, last, columnIds) =>
+      windowController.isRangeLoaded(first, last, columnIds),
+    clipboardWriter: options.clipboardWriter,
+    limits: options.copyLimits,
+  });
+
+  function onViewportCopy(event: ClipboardEvent): void {
+    const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+    if (
+      editController.session.value &&
+      (activeEl instanceof HTMLInputElement || activeEl instanceof HTMLTextAreaElement)
+    ) {
+      return;
+    }
+    copyController.handleNativeCopyEvent(event);
+  }
 
   const renderedRows = computed(() => {
     void windowController.revision.value;
@@ -136,6 +169,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   });
 
   watch([sourceRef, containerIdRef], () => {
+    copyController.cancelCopy();
     editController.cancelEdit();
     viewportScroll.resetScrollPosition();
     selectionAndKeyboard.resetSelection();
@@ -143,6 +177,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   });
 
   watch([filterRef, sortsRef], () => {
+    copyController.cancelCopy();
     windowController.reset();
     void selectionAndKeyboard.relocateSelectionByStableIds();
   });
@@ -189,11 +224,13 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     rowCount: windowController.rowCount,
     isActiveCellMounted: selectionAndKeyboard.isActiveCellMounted,
     editController,
+    copyController,
     selectionState: selectionAndKeyboard.selectionState,
     selectionBounds: selectionAndKeyboard.selectionBounds,
     onViewportScroll: viewportScroll.onViewportScroll,
     onViewportWheel: viewportScroll.onViewportWheel,
     onViewportKeydown: selectionAndKeyboard.onViewportKeydown,
+    onViewportCopy,
     onViewportFocusIn: selectionAndKeyboard.onViewportFocusIn,
     onViewportFocusOut: selectionAndKeyboard.onViewportFocusOut,
     onBodyMouseDown: selectionAndKeyboard.onBodyMouseDown,
@@ -216,6 +253,9 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       getSelectionState: () => selectionAndKeyboard.selectionState.value,
       getSelectionBounds: () => selectionAndKeyboard.selectionBounds.value,
       getEditSession: () => editController.session.value,
+      getCopyState: () => copyController.state.value,
+      copySelection: copyController.copySelection,
+      cancelCopy: copyController.cancelCopy,
       getRequestCount: () => windowController.getStats().totalRequests,
       getCacheStats: () => windowController.getStats(),
       scrollToFraction: viewportScroll.scrollToFraction,

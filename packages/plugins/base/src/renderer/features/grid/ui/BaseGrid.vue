@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { BaseButton } from '@linnya/renderer-ui';
 import { computed } from 'vue';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import type {
@@ -12,6 +13,7 @@ import {
   shouldOpenMultilineEditorUpward,
   shouldUseMultilineEditor,
 } from '../functions/cellEditors';
+import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
 import { useGridRuntime } from '../orchestration/useGridRuntime';
 import BaseGridCellEditor from './BaseGridCellEditor.vue';
 
@@ -22,6 +24,8 @@ const props = withDefaults(
     editorRegistry?: GridCellEditorRegistry;
     rowHeight?: BaseGridRowHeight;
     prefetchEnabled?: boolean;
+    clipboardWriter?: GridClipboardWriter;
+    copyLimits?: GridCopyLimits;
     emptyText?: string;
     ariaLabel?: string;
   }>(),
@@ -30,6 +34,8 @@ const props = withDefaults(
     editorRegistry: () => DEFAULT_GRID_CELL_EDITOR_REGISTRY,
     rowHeight: 36,
     prefetchEnabled: true,
+    clipboardWriter: undefined,
+    copyLimits: undefined,
     emptyText: '还没有列',
     ariaLabel: '多维表格',
   }
@@ -49,9 +55,11 @@ const {
   rowCount,
   isActiveCellMounted,
   editController,
+  copyController,
   onViewportScroll,
   onViewportWheel,
   onViewportKeydown,
+  onViewportCopy,
   onViewportFocusIn,
   onViewportFocusOut,
   onBodyMouseDown,
@@ -68,6 +76,8 @@ const {
   editorRegistry: computed(() => props.editorRegistry),
   rowHeight: computed(() => props.rowHeight),
   prefetchEnabled: computed(() => props.prefetchEnabled),
+  clipboardWriter: computed(() => props.clipboardWriter),
+  copyLimits: props.copyLimits,
 });
 
 const maxEditorHeight = computed(() =>
@@ -99,6 +109,40 @@ defineExpose(exposed);
     :data-clip-left="horizontalMetrics.hasLeftClip ? 'true' : 'false'"
     :data-clip-right="horizontalMetrics.hasRightClip ? 'true' : 'false'"
   >
+    <div
+      v-if="copyController.state.value.active || copyController.state.value.errorMessage"
+      class="base-grid__status-bar"
+      :class="{
+        'base-grid__status-bar--error': Boolean(copyController.state.value.errorMessage),
+      }"
+      :role="copyController.state.value.errorMessage ? 'alert' : 'status'"
+    >
+      <span class="base-grid__status-text">
+        <template v-if="copyController.state.value.active">
+          正在准备复制内容：{{ copyController.state.value.loadedRows }} /
+          {{ copyController.state.value.totalRows }} 行
+        </template>
+        <template v-else>
+          {{ copyController.state.value.errorMessage }}
+        </template>
+      </span>
+      <BaseButton
+        v-if="copyController.state.value.active"
+        variant="ghost"
+        size="sm"
+        @click="copyController.cancelCopy"
+      >
+        取消
+      </BaseButton>
+      <BaseButton
+        v-else
+        variant="ghost"
+        size="sm"
+        @click="copyController.dismissError"
+      >
+        关闭
+      </BaseButton>
+    </div>
     <div v-if="resolvedColumns.length === 0" class="base-grid__empty">
       <p>{{ emptyText }}</p>
     </div>
@@ -115,6 +159,7 @@ defineExpose(exposed);
       @scroll="onViewportScroll"
       @wheel="onViewportWheel"
       @keydown="onViewportKeydown"
+      @copy="onViewportCopy"
       @focusin="onViewportFocusIn"
       @focusout="onViewportFocusOut"
     >

@@ -365,3 +365,37 @@ export function moveSelectionByKeyboard(input: GridKeyboardMoveInput): GridKeybo
     revealColumnIndex: nextCol,
   };
 }
+
+/**
+ * 选中当前视图的全部记录与全部可见列（包括尚未加载到窗口缓存的行），
+ * 保留活动格落在当前焦点或首格，便于后续整表复制或上限校验。
+ */
+export function selectAllCells(input: {
+  readonly state: GridSelectionState;
+  readonly rowCount: number;
+  readonly columnIds: readonly string[];
+  readonly resolveRowId: (rowIndex: number) => string | null;
+}): GridSelectionState {
+  if (input.rowCount <= 0 || input.columnIds.length === 0) {
+    return createEmptySelectionState();
+  }
+  const lastRow = input.rowCount - 1;
+  const lastCol = input.columnIds.length - 1;
+  const anchor: GridCellAddress = {
+    rowId: input.resolveRowId(0),
+    columnId: input.columnIds[0],
+    rowIndex: 0,
+    columnIndex: 0,
+  };
+  const focus: GridCellAddress = {
+    rowId: input.resolveRowId(lastRow),
+    columnId: input.columnIds[lastCol],
+    rowIndex: lastRow,
+    columnIndex: lastCol,
+  };
+  return {
+    active: input.state.active ?? anchor,
+    anchor,
+    focus,
+  };
+}

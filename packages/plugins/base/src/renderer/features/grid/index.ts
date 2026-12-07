@@ -75,8 +75,30 @@ export {
   isMultiCellSelection,
   moveSelectionByKeyboard,
   reconcileSelectionAfterLocate,
+  selectAllCells,
   selectSingleCell,
 } from './functions/gridSelection';
+export {
+  COPY_FETCH_CHUNK_ROWS,
+  DEFAULT_GRID_COPY_LIMITS,
+  DEFAULT_MAX_COPY_CELLS,
+  DEFAULT_MAX_COPY_ROWS,
+  escapeTsvField,
+  formatCellForClipboard,
+  neutralizeFormulaForExternalCopy,
+  serializeClipboardMatrix,
+  serializeClipboardMatrixToHtml,
+  serializeClipboardMatrixToTsv,
+  validateCopyRange,
+} from './functions/gridClipboard';
+export type {
+  GridClipboardCell,
+  GridClipboardPayload,
+  GridClipboardWriter,
+  GridCopyLimits,
+  GridCopyRangeValidation,
+} from './functions/gridClipboard';
+export type { GridCopyState } from './orchestration/useGridCopyController';
 export type {
   GridCellAddress,
   GridKeyboardMoveInput,
