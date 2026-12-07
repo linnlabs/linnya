@@ -17,6 +17,7 @@ import {
   generationChannel,
   generationStart,
   generationProgress,
+  recoverableBatch,
 } from '../base/src/shared/features/generation/messages';
 
 async function studio(execute: GenerationExecution) {
@@ -260,11 +261,31 @@ it.for([false, true])(
     assert(trial.status === 'started');
     await s.finish(trial.batchId);
     expect(calls).toEqual(ids.slice(0, 5));
+    const readBatches = async (containerId = s.tableId) =>
+      z.array(recoverableBatch).parse(await s.invoke({ op: 'listRecoverable', containerId }));
+    expect(await readBatches()).toEqual([]);
     const run = await s.gesture({ op: 'submit', columnId, scope: { kind: 'empty' } });
     assert(run.status === 'started');
     try {
       await vi.waitFor(() => expect(calls).toHaveLength(13));
-      await s.invoke({ op: 'stop', batchId: run.batchId });
+      const [found] = await readBatches();
+      expect(found).toMatchObject({
+        batchId: run.batchId,
+        columnId,
+        kind: 'text',
+        scope: { kind: 'empty' },
+        progress: { state: 'running', inFlightCount: 4 },
+        actions: { stop: true, resume: false, retry: false },
+      });
+      expect(await readBatches(s.otherId)).toEqual([]);
+      await s.invoke({ op: 'stop', batchId: found.batchId });
+      expect(await readBatches()).toMatchObject([
+        {
+          batchId: found.batchId,
+          progress: { state: 'stopping' },
+          actions: { stop: false, resume: false, retry: false },
+        },
+      ]);
       expect(await s.invoke({ op: 'progress', batchId: run.batchId })).toMatchObject({
         state: 'stopping',
         inFlightCount: 4,
@@ -286,6 +307,13 @@ it.for([false, true])(
     );
     const failed = failOnce ? [{ id: ids[9], state: 'failed', reason: 'provider_rejected' }] : [];
     expect(stopped.items.filter(item => item.state === 'failed')).toEqual(failed);
+    expect(await readBatches()).toMatchObject([
+      {
+        batchId: run.batchId,
+        progress: stopped,
+        actions: { stop: false, resume: true, retry: failOnce },
+      },
+    ]);
     const resume = { op: 'resume', batchId: run.batchId };
     expect(await s.invoke(resume)).toEqual({ status: 'user_interface_required' });
     expect(await s.gesture(resume)).toEqual(run);
@@ -298,6 +326,7 @@ it.for([false, true])(
       await s.finish(run.batchId);
       expect(calls.slice(ids.length)).toEqual([ids[9]]);
     }
+    expect(await readBatches()).toEqual([]);
     expect(ids.every(id => s.records.read(id)?.values[columnId] !== undefined)).toBe(true);
   }
 );

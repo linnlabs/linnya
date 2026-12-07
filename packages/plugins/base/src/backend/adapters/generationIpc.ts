@@ -22,6 +22,7 @@ export async function handleGeneration(
   });
   const msg = generationMessage.parse(payload);
   const project = requireBaseProject(db, msg.containerId);
+  if (msg.op === 'listRecoverable') return batches.listRecoverable(db, msg.containerId);
   if (msg.op === 'configure')
     return configureGeneration(
       db,

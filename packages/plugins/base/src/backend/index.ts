@@ -3,6 +3,9 @@ import { csvIpc } from './adapters/csvIpc';
 import { csvProgress } from '../shared/features/csv/messages';
 import { csvMigration } from './features/csv/importView';
 import { managementChanged } from '../shared/features/projectManagement/messages';
+import { broadcastRendererPluginMessage } from '@plugin/backend/pluginRendererPush';
+import { Logger } from '@plugin/backend/workspaceRuntime';
+import { generationChanged } from '../shared/features/generation/messages';
 import { submitPluginGeneration } from '@plugin/backend/pluginGeneration';
 import { generationBatches } from './features/generation/batches';
 import { taskNoteTimeMigration } from './features/tasks/noteHistory';
@@ -29,7 +32,15 @@ export function createBaseBackendPlugin(
   submit: typeof submitPluginGeneration = submitPluginGeneration
 ): PluginBackendContribution {
   const rowsFor = createBaseRows(open);
-  const batches = generationBatches(submit);
+  const logger = new Logger('BaseGeneration');
+  const batches = generationBatches(submit, containerId => {
+    try {
+      broadcastRendererPluginMessage(basePluginMeta.id, generationChanged, { containerId });
+    } catch (error) {
+      // 已确认的批次独立于窗口运行；通知失败不能把已启动的请求报告成未提交。
+      logger.error('生成批次窗口通知投递失败', { containerId, error: String(error) });
+    }
+  });
   const subscriptions = createRowSubscriptions();
   const csv = csvIpc(rowsFor);
   const ipc = rowIpc(rowsFor, subscriptions, batches, csv);
@@ -48,7 +59,7 @@ export function createBaseBackendPlugin(
       { id: 'base-generation-batches', activate() {}, deactivate: batches.close },
       { id: 'base-row-subscriptions', activate() {}, deactivate: subscriptions.close },
     ],
-    rendererPush: { channels: [rowChanged, managementChanged, csvProgress] },
+    rendererPush: { channels: [rowChanged, managementChanged, csvProgress, generationChanged] },
     // 磁盘安装的技能由宿主从制品目录发现，源码内联时须交付同一个资源根。
     skillResourceRoots: ['disk', 'disk-only'].includes(
       process.env.LINNYA_PLUGIN_BACKEND_LOADING ?? ''

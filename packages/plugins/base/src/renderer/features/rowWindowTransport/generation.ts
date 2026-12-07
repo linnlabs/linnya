@@ -8,6 +8,7 @@ import {
   generationChannel,
   generationMessage,
   generationStart,
+  recoverableBatch,
   generationProgress,
   stalePage,
 } from '../../../shared/features/generation/messages';
@@ -28,6 +29,9 @@ async function request(payload: unknown, confirmed = false) {
   return reply.data;
 }
 export const generationOperations: BaseGenerationOperations = {
+  async listRecoverable(containerId) {
+    return z.array(recoverableBatch).parse(await request({ op: 'listRecoverable', containerId }));
+  },
   async configure(target) {
     return z
       .strictObject({ revision: z.int() })

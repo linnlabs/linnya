@@ -2,12 +2,14 @@ import { z } from 'zod';
 import { BASE_DEFAULT_IMAGE_SHAPES } from '../../definitions/generation';
 import type {
   BaseGenerationSettings,
+  BaseRecoverableGenerationBatch,
   BaseGenerationStart,
   BaseGenerationProgress,
   BaseStalePage,
 } from '../../definitions/generation';
 
 export const generationChannel = 'base:generation';
+export const generationChanged = 'base:generation-changed';
 const id = z.string().min(1);
 const ids = z
   .array(id)
@@ -62,6 +64,7 @@ export const generationMessage = z.discriminatedUnion('op', [
     expectedLayoutRevision: z.int().nonnegative(),
     settings: settingsInputSchema,
   }),
+  z.strictObject({ op: z.literal('listRecoverable'), ...table }),
   z.strictObject({ op: z.literal('submit'), ...target, viewId: id.optional(), scope }),
   z.strictObject({
     op: z.literal('stale'),
@@ -102,6 +105,15 @@ export const generationProgress = z.strictObject({
   inFlightCount: z.int().nonnegative(),
   items: z.array(generationItem),
 }) satisfies z.ZodType<BaseGenerationProgress>;
+export const recoverableBatch = z.strictObject({
+  batchId: id,
+  columnId: id,
+  kind: z.enum(['text', 'image']),
+  viewId: id.optional(),
+  scope,
+  progress: generationProgress,
+  actions: z.strictObject({ stop: z.boolean(), resume: z.boolean(), retry: z.boolean() }),
+}) satisfies z.ZodType<BaseRecoverableGenerationBatch>;
 export const generationStart = z.discriminatedUnion('status', [
   z.strictObject({ status: z.literal('started'), batchId: id }),
   z.strictObject({ status: z.literal('nothing_to_generate'), items: z.array(generationItem) }),

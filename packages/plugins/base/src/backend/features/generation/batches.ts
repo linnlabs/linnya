@@ -9,13 +9,14 @@ import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { GenerationMessage } from '../../../shared/features/generation/messages';
 import type {
   BaseGenerationItem,
+  BaseRecoverableGenerationBatch,
   BaseGenerationProgress,
   BaseGenerationStart,
 } from '../../../shared/definitions/generation';
 import { planGeneration } from './selection';
 import { writeGenerationItem } from './writeback';
 
-type Entry = {
+type Entry = Pick<BaseRecoverableGenerationBatch, 'columnId' | 'kind' | 'viewId' | 'scope'> & {
   db: PluginSqliteDatabasePort;
   containerId: string;
   handle: GenerationBatch;
@@ -33,9 +34,49 @@ function status(entry: Entry): BaseGenerationProgress {
     ],
   };
 }
-export function generationBatches(submit: typeof submitPluginGeneration) {
-  const entries = new Map<string, Entry>();
+function actionsFor(progress: BaseGenerationProgress) {
+  const stopped = progress.state === 'stopped';
   return {
+    stop: progress.state === 'running',
+    resume: stopped && progress.items.some(item => item.state === 'not_started'),
+    retry: stopped && progress.items.some(item => item.state === 'failed'),
+  };
+}
+export function generationBatches(
+  submit: typeof submitPluginGeneration,
+  changed: (table: string) => void
+) {
+  const entries = new Map<string, Entry>();
+  // 原页面仍可读取已结束批次的总结；重开表只扫描还能操作的句柄。
+  const discoverable = new Map<string, Entry>();
+  function track(batchId: string, entry: Entry) {
+    discoverable.set(batchId, entry);
+    void entry.handle.settled().then(() => {
+      if (!discoverable.has(batchId)) return;
+      const progress = entry.handle.progress();
+      const actions = actionsFor(progress);
+      if (!actions.stop && progress.state !== 'stopping' && !actions.resume && !actions.retry)
+        discoverable.delete(batchId);
+    });
+    changed(entry.containerId);
+  }
+  return {
+    listRecoverable(
+      db: PluginSqliteDatabasePort,
+      containerId: string
+    ): BaseRecoverableGenerationBatch[] {
+      const result: BaseRecoverableGenerationBatch[] = [];
+      for (const [batchId, entry] of discoverable) {
+        if (entry.db !== db || entry.containerId !== containerId) continue;
+        const progress = status(entry);
+        const actions = actionsFor(progress);
+        if (actions.stop || progress.state === 'stopping' || actions.resume || actions.retry) {
+          const { columnId, kind, viewId, scope } = entry;
+          result.push({ batchId, columnId, kind, viewId, scope, progress, actions });
+        }
+      }
+      return result;
+    },
     async start(
       db: PluginSqliteDatabasePort,
       project: string,
@@ -66,12 +107,18 @@ export function generationBatches(submit: typeof submitPluginGeneration) {
         writeGenerationItem(db, project, port, msg, plan, batchId, id, output)
       );
       if (result.status !== 'started') return result;
-      entries.set(batchId, {
+      const entry: Entry = {
+        columnId: msg.columnId,
+        kind: settings.kind,
+        scope: msg.scope,
+        viewId: msg.viewId,
         db,
         containerId: msg.containerId,
         handle: result.batch,
         skipped: plan.skipped,
-      });
+      };
+      entries.set(batchId, entry);
+      track(batchId, entry);
       return { status: 'started', batchId };
     },
     async control(
@@ -87,6 +134,7 @@ export function generationBatches(submit: typeof submitPluginGeneration) {
           return status(entry);
         case 'stop':
           entry.handle.stop();
+          changed(entry.containerId);
           return null;
         case 'cancelItem':
           entry.handle.cancelItem(msg.rowId);
@@ -97,6 +145,8 @@ export function generationBatches(submit: typeof submitPluginGeneration) {
             throw new Error('请在批次结束后释放进度。');
           await entry.handle.settled();
           entries.delete(msg.batchId);
+          discoverable.delete(msg.batchId);
+          changed(entry.containerId);
           return null;
         }
         case 'resume':
@@ -105,13 +155,16 @@ export function generationBatches(submit: typeof submitPluginGeneration) {
             msg.op === 'retry'
               ? await entry.handle.retry(event, msg.rowIds)
               : await entry.handle.resume(event);
-          return result.status === 'started' ? { status: 'started', batchId: msg.batchId } : result;
+          if (result.status !== 'started') return result;
+          track(msg.batchId, entry);
+          return { status: 'started', batchId: msg.batchId };
         }
       }
     },
     async close() {
       const jobs = [...entries.values()];
       entries.clear();
+      discoverable.clear();
       for (const job of jobs) job.handle.abort();
       await Promise.all(jobs.map(job => job.handle.settled()));
     },
