@@ -1,3 +1,4 @@
+import { beginProjectFileNavigation } from './projectFileNavigationIntent';
 import { previewDocumentDeletionReferences } from '@plugin/renderer/documentReferences';
 import { confirm } from '@/shared/composables/confirmDialog';
 import { useWorkspaceLocalization } from '@/domains/workspace/ui/useWorkspaceLocalization';
@@ -145,6 +146,11 @@ export function createWorkspaceNodeDeletion(): WorkspaceNodeDeletionPort {
     },
 
     async ensureProjectPageSelection(projectId) {
+      const navigation = beginProjectFileNavigation();
+      if (navigation.ready) {
+        await navigation.ready;
+        if (!navigation.isCurrent()) return;
+      }
       const layoutStore = useLayoutStore();
       const activeDocument = layoutStore.state.activeDocument;
       if (activeDocument?.projectId === projectId) {
@@ -153,6 +159,7 @@ export function createWorkspaceNodeDeletion(): WorkspaceNodeDeletionPort {
       }
 
       const candidate = await findRecentProjectPage(projectId, new Set());
+      if (!navigation.isCurrent()) return;
       if (candidate) {
         await openWorkspacePage(candidate);
         return;

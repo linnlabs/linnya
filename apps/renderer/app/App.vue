@@ -4,6 +4,7 @@ import { useHoverTooltipService } from '@linnya/renderer-ui';
 
 // 布局组件
 import AppLayout from './layout/AppLayout.vue';
+import { trackInitialDocumentRegistration } from './layout/orchestration/projectFileNavigationIntent';
 
 // scene 互斥，按当前 scene 加载，避免把非首屏业务页面合进应用入口。
 const WorkspaceStage = defineAsyncComponent(() => import('./pages/WorkspaceStage/WorkspaceStage.vue'));
@@ -158,6 +159,10 @@ onMounted(async () => {
     console.error('[App.vue] 窗口关闭协议不可用，renderer 不会声明就绪');
   }
   
+  await trackInitialDocumentRegistration(initializeDocumentPlugins());
+});
+
+async function initializeDocumentPlugins() {
   // 中文说明：必须先读取后端插件启用态，再按这份启用态加载 renderer contribution。
   // 反过来会让“后端已启用、前端未注册”的状态变得难以判断。
   try {
@@ -190,8 +195,7 @@ onMounted(async () => {
       loader: getRuntimeRendererPluginLoaderDiagnostics(),
     });
   }
-  
-});
+}
 
 onBeforeUnmount(() => {
   disposeWindowCloseRequest();

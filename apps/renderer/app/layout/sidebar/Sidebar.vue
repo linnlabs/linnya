@@ -38,7 +38,8 @@
 </template>
 
 <script setup lang="ts">
-import { onUnmounted } from 'vue';
+import { onUnmounted, watch } from 'vue';
+import { cancelProjectFileNavigation } from '../orchestration/projectFileNavigationIntent';
 import { SIDEBAR_WIDTH_LIMITS, useUIStore } from '@/shared/stores/ui';
 import { useLayoutStore } from '@/app/layout/store/layoutStore';
 import { getWorkspaceNavigationPort } from '@/shared/ports/workspaceNavigationPort';
@@ -131,7 +132,19 @@ const handleViewSwitch = (view: string, payload?: Record<string, unknown>) => {
   // 目前保留扩展性
 };
 
+// 离开文件列表或项目后，刚才等待就绪的选择不能把用户拉回原处。
+watch(
+  [
+    () => navigationScope.currentProjectId,
+    () => layoutStore.state.sidebarMode,
+    () => layoutStore.state.scene.kind,
+    () => layoutStore.state.sidebarNav,
+  ],
+  cancelProjectFileNavigation,
+  { flush: 'sync' },
+);
 onUnmounted(() => {
+  cancelProjectFileNavigation();
   cleanupResize();
 });
 </script>

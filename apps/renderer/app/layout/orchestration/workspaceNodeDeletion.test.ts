@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beginProjectFileNavigation, cancelProjectFileNavigation, trackInitialDocumentRegistration } from './projectFileNavigationIntent';
 import type { WorkspaceNode } from '@/domains/workspace/definitions/workspaceTree';
 import {
   createWorkspaceNodeDeletion,
@@ -122,6 +123,34 @@ describe('workspaceNodeDeletion', () => {
     mocks.clearSelection.mockClear();
     mocks.getRecentDocuments.mockReset();
     mocks.getRecentDocuments.mockResolvedValue({ success: true, data: [] });
+  });
+
+  it('启动登记未完成时点文件优先于自动选最近页，离开列表取消等待的点击', async () => {
+    let finishRegistration = () => {};
+    const registration = trackInitialDocumentRegistration(
+      new Promise<void>(resolve => { finishRegistration = resolve; }),
+    );
+    const automatic = createWorkspaceNodeDeletion().ensureProjectPageSelection('p1');
+    const first = beginProjectFileNavigation();
+    const last = beginProjectFileNavigation();
+    expect(mocks.getRecentDocuments).not.toHaveBeenCalled();
+    expect(first.isCurrent()).toBe(false);
+    expect(last.isCurrent()).toBe(true);
+    cancelProjectFileNavigation();
+    finishRegistration();
+    await Promise.all([registration, automatic, last.ready]);
+    expect(last.isCurrent()).toBe(false);
+    expect(mocks.openEmptyProjectFiles).not.toHaveBeenCalled();
+    expect(mocks.openDocument).not.toHaveBeenCalled();
+  });
+
+  it('最近文件查询返回前已点另一份文件，保留后点的选择', async () => {
+    const automatic = createWorkspaceNodeDeletion().ensureProjectPageSelection('p1');
+    expect(mocks.getRecentDocuments).toHaveBeenCalledOnce();
+    beginProjectFileNavigation();
+    await automatic;
+    expect(mocks.clearSelection).not.toHaveBeenCalled();
+    expect(mocks.openEmptyProjectFiles).not.toHaveBeenCalled();
   });
 
   it('删除当前 page 后关闭旧会话并打开上方最近 page', async () => {
