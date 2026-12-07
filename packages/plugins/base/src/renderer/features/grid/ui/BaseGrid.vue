@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { BaseView, BaseWindowRow } from '@plugin/base/shared';
-import { IconButton, useHoverTooltipService } from '@linnya/renderer-ui';
-import { AddIcon, DeleteIcon } from '@linnya/renderer-ui/icons';
+import { useHoverTooltipService } from '@linnya/renderer-ui';
+import { AddIcon } from '@linnya/renderer-ui/icons';
 import { computed } from 'vue';
 import { defaultGridText } from '../../localization/messages';
 import type { GridCellEditorRegistration, GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
@@ -37,12 +37,14 @@ import BaseGridGroupRow from './BaseGridGroupRow.vue';
 import BaseGridHeader from './BaseGridHeader.vue';
 import BaseGridOverlays from './BaseGridOverlays.vue';
 import BaseGridStatusBanners from './BaseGridStatusBanners.vue';
-import BaseGridTaskRowCell from './BaseGridTaskRowCell.vue';
+import BaseGridRowActionCell from './BaseGridRowActionCell.vue';
 
 const emit = defineEmits<{
   openRowDetail: [rowId: string];
   openModelSettings: [kind: GenerationKind];
   taskAction: [request: BaseGridTaskActionRequest];
+  addRow: [];
+  addColumn: [];
 }>();
 
 const props = withDefaults(
@@ -60,6 +62,8 @@ const props = withDefaults(
     pasteLimits?: GridPasteLimits;
     emptyText?: string;
     ariaLabel?: string;
+    showAddRow?: boolean;
+    showAddColumn?: boolean;
     translate?: (message: string) => string;
   }>(),
   {
@@ -75,6 +79,8 @@ const props = withDefaults(
     pasteLimits: undefined,
     emptyText: undefined,
     ariaLabel: undefined,
+    showAddRow: undefined,
+    showAddColumn: undefined,
     translate: defaultGridText,
   }
 );
@@ -162,6 +168,10 @@ const canRestoreHiddenColumns = computed(() =>
   Boolean(props.table.source.operations?.saveViewColumns)
 );
 const canInsertRows = computed(() => Boolean(props.table.source.operations?.addRow));
+const shouldShowAddRow = computed(() => props.showAddRow ?? canInsertRows.value);
+const shouldShowAddColumn = computed(
+  () => props.showAddColumn ?? columnMenu.hasColumnOperations.value
+);
 const canDeleteRows = computed(() =>
   Boolean(props.table.source.operations?.deleteRow || props.table.source.operations?.deleteRows)
 );
@@ -408,6 +418,7 @@ defineExpose({
         :can-resize-columns="canResizeColumns"
         :can-reorder-columns="canReorderColumns"
         :can-hide-columns="canHideColumns"
+        :can-add-column="shouldShowAddColumn"
         :has-column-operations="columnMenu.hasColumnOperations.value"
         :has-generation-port="generation.hasGenerationPort.value"
         :has-task-port="tasks.hasTaskPort.value"
@@ -422,6 +433,7 @@ defineExpose({
         @reorder-start="structureOps.onColumnHeaderDragStart"
         @open-column-menu="columnMenu.openColumnMenu"
         @open-hidden-menu="columnMenu.openHiddenColumnsMenu"
+        @add-column="emit('addColumn')"
         @stop-generation="generation.stopBatch"
       />
 
@@ -614,49 +626,40 @@ defineExpose({
             </div>
           </div>
 
-          <div
-            class="base-grid__cell base-grid__cell--frozen-right"
-            role="gridcell"
-            :aria-colindex="resolvedColumns.length + 1"
-            :style="{ width: `${columnSplit.actionColumnWidth}px` }"
-          >
-            <BaseGridTaskRowCell
-              v-if="tasks.hasTaskPort.value && item.record && tasks.getRowState(item.record)"
-              :state="tasks.getRowState(item.record)!"
-              :busy="tasks.busyRowId.value === item.record.rowId"
-              :translate="translate"
-              @action="kind => item.record && tasks.executeTaskAction(item.record, kind)"
-            />
-            <span
-              v-if="!tasks.hasTaskPort.value && (canInsertRows || canDeleteRows) && isRowActive(item.slot.index)"
-              class="base-grid__row-actions"
-              @mousedown.stop
-            >
-              <IconButton
-                v-if="canInsertRows"
-                size="xs"
-                variant="ghost"
-                :label="tGrid('base.grid.row.insertBelowAria')"
-                data-row-action="insert-below"
-                @click.stop="structureOps.insertRowBelowActive()"
-              >
-                <AddIcon />
-              </IconButton>
-              <IconButton
-                v-if="canDeleteRows"
-                size="xs"
-                variant="ghost"
-                tone="danger"
-                :label="deleteSelectedLabel()"
-                data-row-action="delete-selected"
-                @click.stop="structureOps.deleteSelectedRows()"
-              >
-                <DeleteIcon />
-              </IconButton>
-            </span>
-          </div>
+          <BaseGridRowActionCell
+            :col-index="resolvedColumns.length + 1"
+            :width="columnSplit.actionColumnWidth"
+            :record="item.record"
+            :has-task-port="tasks.hasTaskPort.value"
+            :task-state="item.record ? tasks.getRowState(item.record) : null"
+            :task-busy="Boolean(item.record && tasks.busyRowId.value === item.record.rowId)"
+            :can-insert-rows="canInsertRows"
+            :can-delete-rows="canDeleteRows"
+            :is-row-active="isRowActive(item.slot.index)"
+            :delete-label="deleteSelectedLabel()"
+            :translate="translate"
+            @task-action="kind => item.record && tasks.executeTaskAction(item.record, kind)"
+            @insert-below="structureOps.insertRowBelowActive()"
+            @delete-selected="structureOps.deleteSelectedRows()"
+          />
           </div>
         </template>
+      </div>
+      <div
+        v-if="shouldShowAddRow"
+        class="base-grid__add-row"
+        :style="{ width: `${horizontalMetrics.renderedRowWidth}px` }"
+      >
+        <button
+          type="button"
+          class="base-grid__add-row-trigger"
+          data-grid-add-row="true"
+          @mousedown.stop
+          @click="emit('addRow')"
+        >
+          <AddIcon class="base-grid__add-row-icon" aria-hidden="true" />
+          <span>{{ tGrid('base.grid.row.addAtBottom') }}</span>
+        </button>
       </div>
     </div>
 

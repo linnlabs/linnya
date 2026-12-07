@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { IconButton } from '@linnya/renderer-ui';
-import { CloseIcon, EyeIcon, LoadingIcon, MoreIcon } from '@linnya/renderer-ui/icons';
+import { AddIcon, CloseIcon, EyeIcon, LoadingIcon, MoreIcon } from '@linnya/renderer-ui/icons';
 import { shallowRef } from 'vue';
 import type { GridCellEditorRegistration } from '../definitions/cellEditorRegistry';
 import {
@@ -31,6 +31,7 @@ const props = withDefaults(
     canResizeColumns: boolean;
     canReorderColumns: boolean;
     canHideColumns: boolean;
+    canAddColumn?: boolean;
     hasColumnOperations?: boolean;
     hasGenerationPort?: boolean;
     hasTaskPort?: boolean;
@@ -42,6 +43,7 @@ const props = withDefaults(
     translate?: GridTranslateFn;
   }>(),
   {
+    canAddColumn: false,
     hasColumnOperations: false,
     hasGenerationPort: false,
     hasTaskPort: false,
@@ -70,6 +72,7 @@ const emit = defineEmits<{
   reorderStart: [columnId: string, event: MouseEvent];
   openColumnMenu: [columnId: string, anchorEl: HTMLElement];
   openHiddenMenu: [anchorEl: HTMLElement];
+  addColumn: [];
   stopGeneration: [columnId: string];
 }>();
 
@@ -357,7 +360,21 @@ function onHeaderDoubleClick(event: MouseEvent): void {
         >
           <EyeIcon :visible="true" />
         </IconButton>
-        <span v-else-if="!hasTaskPort" aria-hidden="true">+</span>
+        <IconButton
+          v-if="canAddColumn"
+          size="xs"
+          variant="ghost"
+          :label="tGrid('base.grid.column.addAria')"
+          data-col-action="add-column"
+          @click.stop="emit('addColumn')"
+        >
+          <AddIcon />
+        </IconButton>
+        <span
+          v-else-if="!hasTaskPort && !(canRestoreHiddenColumns && hiddenColumnCount > 0)"
+          aria-hidden="true"
+          >+</span
+        >
       </div>
     </div>
   </div>
