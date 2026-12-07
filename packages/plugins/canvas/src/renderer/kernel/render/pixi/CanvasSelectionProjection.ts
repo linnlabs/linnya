@@ -38,6 +38,8 @@ export class CanvasSelectionProjection {
   private appearance: CanvasAppearance = { dark: false, material: 'paper', overview: 'titles' };
   private outlineStyle: CanvasSelectionOutline = CANVAS_SELECTION_OUTLINE.paper;
   private frame: CanvasSelectionFrame | null = null;
+  private guidesHasContent = false;
+  private selectionHasContent = false;
   /** 读取内核的实时卡片与选择集，不拥有、不复制它们。 */
   constructor(
     private readonly cards: ReadonlyMap<CanvasCardId, CanvasCard>,
@@ -111,7 +113,16 @@ export class CanvasSelectionProjection {
     this.brush = brush;
   }
   drawGuides(zoom: number): void {
+    const empty = !this.hints.sections.length && !this.hints.guides.length;
+    if (empty) {
+      if (this.guidesHasContent) {
+        this.guideLayer.clear();
+        this.guidesHasContent = false;
+      }
+      return;
+    }
     this.guideLayer.clear();
+    this.guidesHasContent = true;
     // 拖进分区的提示：与选中同色的 2px 描边，松手后卡就归入这个分区。参考线层在卡片之上，
     // 不能加底色，否则会把区内成员一起染色。
     for (const section of this.hints.sections)
@@ -120,12 +131,22 @@ export class CanvasSelectionProjection {
         .stroke({ width: 2 / zoom, color: this.accent, alpha: 0.9 });
     for (const guide of this.hints.guides)
       this.guideLayer.moveTo(guide.from.x, guide.from.y).lineTo(guide.to.x, guide.to.y);
-    this.guideLayer.stroke({ width: 1 / zoom, color: this.accent, alpha: 0.75 });
+    if (this.hints.guides.length)
+      this.guideLayer.stroke({ width: 1 / zoom, color: this.accent, alpha: 0.75 });
   }
   /** 选中、编辑、新建草稿与改尺寸预览都经这里画描边。 */
   drawSelection(zoom: number): void {
     const { cards, selected, frame } = this;
+    const empty = !this.brush && !selected.size && !frame;
+    if (empty) {
+      if (this.selectionHasContent) {
+        this.selectionLayer.clear();
+        this.selectionHasContent = false;
+      }
+      return;
+    }
     this.selectionLayer.clear();
+    this.selectionHasContent = true;
     if (this.brush)
       this.selectionLayer
         .rect(this.brush.x, this.brush.y, this.brush.width, this.brush.height)

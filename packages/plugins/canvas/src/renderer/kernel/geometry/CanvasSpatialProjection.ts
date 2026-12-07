@@ -134,18 +134,32 @@ export class CanvasSpatialProjection {
   }
   private viewportCells(viewport: CanvasRectangle): ReadonlyMap<string, CanvasSpatialCell> {
     const result = new Map<string, CanvasSpatialCell>();
-    for (const [key, cell] of this.cells)
-      if (intersectCanvasRegion(viewport, cell.bounds)) result.set(key, cell);
+    const left = Math.floor(viewport.x / canvasSpatialCellSize),
+      right = Math.ceil((viewport.x + viewport.width) / canvasSpatialCellSize) - 1;
+    const top = Math.floor(viewport.y / canvasSpatialCellSize),
+      bottom = Math.ceil((viewport.y + viewport.height) / canvasSpatialCellSize) - 1;
+    const gridCount = Math.max(0, right - left + 1) * Math.max(0, bottom - top + 1);
+    if (gridCount <= this.cells.size) {
+      for (let y = top; y <= bottom; y++)
+        for (let x = left; x <= right; x++) {
+          const key = `${x}:${y}`;
+          const cell = this.cells.get(key);
+          if (cell) result.set(key, cell);
+        }
+    } else {
+      for (const [key, cell] of this.cells)
+        if (intersectCanvasRegion(viewport, cell.bounds)) result.set(key, cell);
+    }
     // 长卡只为当前视口交集建立格，不把全文的数千个空格登记成长期索引。
     for (const entry of this.large) {
       const bounds = intersectCanvasRegion(viewport, entry.bounds);
       if (!bounds) continue;
-      const left = Math.floor(bounds.x / canvasSpatialCellSize),
-        right = Math.ceil((bounds.x + bounds.width) / canvasSpatialCellSize) - 1;
-      const top = Math.floor(bounds.y / canvasSpatialCellSize),
-        bottom = Math.ceil((bounds.y + bounds.height) / canvasSpatialCellSize) - 1;
-      for (let y = top; y <= bottom; y++)
-        for (let x = left; x <= right; x++) {
+      const l = Math.floor(bounds.x / canvasSpatialCellSize),
+        r = Math.ceil((bounds.x + bounds.width) / canvasSpatialCellSize) - 1;
+      const t = Math.floor(bounds.y / canvasSpatialCellSize),
+        b = Math.ceil((bounds.y + bounds.height) / canvasSpatialCellSize) - 1;
+      for (let y = t; y <= b; y++)
+        for (let x = l; x <= r; x++) {
           const key = `${x}:${y}`;
           if (!result.has(key)) result.set(key, canvasSpatialCell(key, x, y));
         }

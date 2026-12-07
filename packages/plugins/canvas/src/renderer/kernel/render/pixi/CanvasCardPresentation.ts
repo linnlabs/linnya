@@ -38,6 +38,8 @@ function identityStyle(card: CanvasCard): CanvasIdentityTextStyle {
 export class CanvasCardPresentation {
   private exposed: readonly CanvasCard[] = [];
   private exposedIds = new Set<CanvasCardId>();
+  private lastOrderedRef: readonly CanvasCard[] | null = null;
+  private readonly orderRanks = new Map<CanvasCardId, number>();
   private visibleRegions: ReadonlyMap<CanvasCardId, readonly CanvasRectangle[]> = new Map();
   private documentTitles: ReadonlyMap<string, string> = new Map();
   private thumbnailCards: ReadonlySet<CanvasCardId> = new Set();
@@ -348,7 +350,7 @@ export class CanvasCardPresentation {
   /** 与 createView 对应：释放身份牌和显示对象；位图与视图表由调用方处理。 */
   destroyView(view: CanvasCardView): void {
     this.options.identities.remove(view.label);
-    view.container.destroy({ children: true, texture: false });
+    view.container.destroy({ children: true, texture: false, context: true });
   }
   setRasterScope(id: CanvasCardId, scope: string): void {
     const view = this.options.views.get(id);
@@ -485,40 +487,96 @@ export class CanvasCardPresentation {
     this.options.schedule();
   }
 
+  private readOrderRanks(): ReadonlyMap<CanvasCardId, number> {
+    const ordered = this.options.readOrdered();
+    if (this.lastOrderedRef !== ordered) {
+      this.lastOrderedRef = ordered;
+      this.orderRanks.clear();
+      for (let index = 0; index < ordered.length; index++)
+        this.orderRanks.set(ordered[index].id, index);
+    }
+    return this.orderRanks;
+  }
+
+  private readViewport(): CanvasRectangle {
+    const camera = this.options.context.readCamera();
+    return {
+      x: -camera.x / camera.zoom,
+      y: -camera.y / camera.zoom,
+      width: this.options.context.readWidth() / camera.zoom,
+      height: this.options.context.readHeight() / camera.zoom,
+    };
+  }
+
+  private shouldTouchBitmap(card: CanvasCard): boolean {
+    return (
+      this.options.context.readCamera().zoom >= 0.3 ||
+      this.options.context.readAppearance().overview === 'thumbnails' ||
+      this.keepsThumbnail(card)
+    );
+  }
+
   projectCards(styleChanged: boolean): void {
-    const projection = this.options.spatial.project({
-      x: -this.options.context.readCamera().x / this.options.context.readCamera().zoom,
-      y: -this.options.context.readCamera().y / this.options.context.readCamera().zoom,
-      width: this.options.context.readWidth() / this.options.context.readCamera().zoom,
-      height: this.options.context.readHeight() / this.options.context.readCamera().zoom,
-    });
+    const viewport = this.readViewport();
+    const projection = this.options.spatial.project(viewport);
     if (projection !== this.visibleRegions) {
       this.visibleRegions = projection;
       this.options.maskChanged();
     }
-    this.exposed = this.options.readOrdered().flatMap(entry => {
-      const card = this.options.cards.get(entry.id);
-      return card && this.readVisibleCardRegions(card.id).length ? [card] : [];
-    });
-    this.exposedIds = new Set(this.exposed.map(card => card.id));
+    const previousExposedIds = this.exposedIds;
+    const ranks = this.readOrderRanks();
+    const exposed: CanvasCard[] = [];
+    const nextExposedIds = new Set<CanvasCardId>();
+    for (const id of this.visibleRegions.keys()) {
+      const card = this.options.cards.get(id);
+      if (card && this.readCardRegionsInViewport(id, viewport).length) {
+        exposed.push(card);
+        nextExposedIds.add(id);
+      }
+    }
+    exposed.sort((a, b) => (ranks.get(a.id) ?? 0) - (ranks.get(b.id) ?? 0));
+    this.exposed = exposed;
+    this.exposedIds = nextExposedIds;
+    if (styleChanged) {
+      this.syncAllViews();
+      return;
+    }
+    this.syncExposedViews(previousExposedIds, nextExposedIds);
+  }
+
+  private syncAllViews(): void {
     for (const view of this.options.views.values()) {
-      if (styleChanged) this.updateView(view);
-      else {
-        const wasVisible = view.container.visible;
-        view.container.visible = this.exposedIds.has(view.card.id);
-        if (!wasVisible && view.container.visible) {
-          view.visibleAfterRender = this.options.context.readRenders();
-          view.firstVisibleAfterRender = this.options.context.readRenders();
-        }
-        if (view.container.visible) {
-          view.label.visible = this.identityVisible(view.card);
-          this.updateMarks(view);
-        }
-      }
-      if (view.container.visible && this.options.context.readCamera().zoom >= 0.3) {
+      this.updateView(view);
+      if (view.container.visible && this.shouldTouchBitmap(view.card))
         this.options.bitmaps.touch(view.card.id);
-      }
       this.options.identities.setActive(view.label, view.container.visible && view.label.visible);
+    }
+  }
+
+  private syncExposedViews(
+    previousExposedIds: ReadonlySet<CanvasCardId>,
+    nextExposedIds: ReadonlySet<CanvasCardId>
+  ): void {
+    for (const id of previousExposedIds) {
+      if (nextExposedIds.has(id)) continue;
+      const view = this.options.views.get(id);
+      if (!view) continue;
+      view.container.visible = false;
+      this.options.identities.setActive(view.label, false);
+    }
+    for (const id of nextExposedIds) {
+      const view = this.options.views.get(id);
+      if (!view) continue;
+      const wasVisible = view.container.visible;
+      view.container.visible = true;
+      if (!wasVisible) {
+        view.visibleAfterRender = this.options.context.readRenders();
+        view.firstVisibleAfterRender = this.options.context.readRenders();
+      }
+      view.label.visible = this.identityVisible(view.card);
+      this.updateMarks(view);
+      if (this.shouldTouchBitmap(view.card)) this.options.bitmaps.touch(view.card.id);
+      this.options.identities.setActive(view.label, view.label.visible);
     }
   }
   private visible(card: CanvasCard): boolean {
@@ -553,38 +611,39 @@ export class CanvasCardPresentation {
       : cards.filter(card => this.keepsThumbnail(card));
   }
   readVisibleCardRegions(id: CanvasCardId): readonly CanvasRectangle[] {
+    return this.readCardRegionsInViewport(id, this.readViewport());
+  }
+  private readCardRegionsInViewport(
+    id: CanvasCardId,
+    viewport: CanvasRectangle
+  ): readonly CanvasRectangle[] {
     const card = this.options.cards.get(id);
     if (!card) return [];
-    const regions = this.visibleRegions.get(id) ?? [];
-    const viewport = {
-      x: -this.options.context.readCamera().x / this.options.context.readCamera().zoom,
-      y: -this.options.context.readCamera().y / this.options.context.readCamera().zoom,
-      width: this.options.context.readWidth() / this.options.context.readCamera().zoom,
-      height: this.options.context.readHeight() / this.options.context.readCamera().zoom,
-    };
-    return regions.flatMap(region => {
-      const visible = intersectCanvasRegion(region, viewport),
-        view = this.options.views.get(id);
-      if (!visible || !view) return [];
-      const scale = view.container.scale.x,
-        bounds = {
-          x: view.container.x,
-          y: view.container.y,
-          width: card.width * scale,
-          height: card.height * scale,
-        };
+    const regions = this.visibleRegions.get(id);
+    if (!regions?.length) return [];
+    const view = this.options.views.get(id);
+    if (!view) return [];
+    const scale = view.container.scale.x,
+      bounds = {
+        x: view.container.x,
+        y: view.container.y,
+        width: card.width * scale,
+        height: card.height * scale,
+      };
+    const result: CanvasRectangle[] = [];
+    for (const region of regions) {
+      const visible = intersectCanvasRegion(region, viewport);
+      if (!visible) continue;
       const part = intersectCanvasRegion(visible, bounds);
-      return part
-        ? [
-            {
-              x: (part.x - bounds.x) / scale,
-              y: (part.y - bounds.y) / scale,
-              width: part.width / scale,
-              height: part.height / scale,
-            },
-          ]
-        : [];
-    });
+      if (part)
+        result.push({
+          x: (part.x - bounds.x) / scale,
+          y: (part.y - bounds.y) / scale,
+          width: part.width / scale,
+          height: part.height / scale,
+        });
+    }
+    return result;
   }
   readRegions(): ReadonlyMap<CanvasCardId, readonly CanvasRectangle[]> {
     return this.visibleRegions;
