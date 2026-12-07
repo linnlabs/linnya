@@ -1,3 +1,4 @@
+import { copiedFilterTarget } from './copyFilterTargets';
 import { randomUUID } from 'node:crypto';
 import {
   createSemanticFieldPort,
@@ -5,7 +6,11 @@ import {
 } from '@plugin/backend/semanticFields';
 import { listSemanticTagNames } from '@plugin/backend/semanticTags';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
-import type { SemanticRecordCondition } from '@plugin/backend/semanticRecords';
+import type {
+  SemanticRecordCondition,
+  SemanticRecordPort,
+  SemanticRecordObjectRef,
+} from '@plugin/backend/semanticRecords';
 import type { BaseView } from '../../../shared/definitions/view';
 import { storedLayoutSchema } from '../../../shared/features/baseDocument/layout';
 import { saveFieldDisplay } from '../columnManagement/displaySnapshot';
@@ -15,14 +20,13 @@ import { readStoredContent } from './content';
 function copiedFilter(
   filter: BaseView['filter'],
   field: (id: string) => string,
-  source: string,
-  destination: string
+  target: (target: SemanticRecordObjectRef) => SemanticRecordObjectRef
 ): BaseView['filter'] {
   if ('conditions' in filter)
     return { ...filter, conditions: filter.conditions.map(c => ({ ...c, field: field(c.field) })) };
   function term(c: SemanticRecordCondition): SemanticRecordCondition {
-    if (c.kind === 'references' && c.target.kind === 'document' && c.target.id === source)
-      return { ...c, fieldId: field(c.fieldId), target: { kind: 'document', id: destination } };
+    if (c.kind === 'references')
+      return { ...c, fieldId: field(c.fieldId), target: target(c.target) };
     return { ...c, fieldId: field(c.fieldId) };
   }
   return {
@@ -33,6 +37,7 @@ function copiedFilter(
 
 export function copyBaseLayout(
   db: PluginSqliteDatabasePort,
+  records: SemanticRecordPort,
   project: string,
   source: string,
   destination: string,
@@ -41,6 +46,7 @@ export function copyBaseLayout(
 ) {
   const content = readStoredContent(db, source);
   if (content.formatVersion === 1) return { ...content, tableTagId };
+  const target = copiedFilterTarget(records, content.views, source, destination);
   const ids = new Map(Object.entries(copied));
   const definitions = new Map<string, { tagId: string; field: SemanticFieldDefinition }>();
   const needed = new Set(content.columns.flatMap(col => ids.get(col.columnId) ?? []));
@@ -87,7 +93,7 @@ export function copyBaseLayout(
     views: content.views.map(view => ({
       ...view,
       visibleColumns: view.visibleColumns.map(remap),
-      filter: copiedFilter(view.filter, field, source, destination),
+      filter: copiedFilter(view.filter, field, target),
       order: { ...view.order, sorts: view.order.sorts.map(remap) },
       group: view.group && remap(view.group),
       invalidReferences: view.invalidReferences?.map(remap),

@@ -71,7 +71,8 @@
 3. 双击「样品 001」，全选并输入「页面已核验」，按 Enter 提交。运行 `edit`，它先从 CLI 读回页面所写值，再将同一行的金额改为 701。确认打开的页面同时显示「页面已核验」和 701。运行 `hide` 与 `show`，每步确认阶段列依次消失和恢复。这两个步骤经 CLI 保存当前视图的显示列。
 4. 在「全部」点选「样品 002」，按两次 Shift+↓ 扩展到「样品 004」。运行 `delete`，夹具从真实网格选区读取三个行 ID，按当前版本经 CLI 原子回收，窗口应剩 197 行。将它输出的 `recycled` 作为 `restore` 步骤的最后一个参数。夹具先按 ID 读到 `inTrash: true`，再按回收后的版本恢复该行。页面应重新出现「样品 002」，共有 198 行。
 5. 运行 `CI=1 pnpm -s probe restart --name <实例>`，再次从项目「文件」打开「验收」。运行 `verify` 核对行数、首行两格、恢复行与三列显示顺序。切换到「待审 · 金额降序」，应有 99 条记录，首行为「样品 200 / 200 / 待审」。
-6. 在需要留证的步骤运行 `pnpm -s probe shot --selector .document-surface--base --name <实例>`，保存返回的 `artifacts[0].path`。用 `pnpm -s probe stop --name <实例>` 保留截图并结束该探针。
+6. 从文件树的「更多选项」为「验收」创建副本并打开。用 `read structure` 取副本自己的金额字段 ID 和布局版本，经 `structure column-delete` 删除该列。副本应剩品名和阶段，原表仍显示三列及原金额。分别打开两表截图。
+7. 在需要留证的步骤运行 `pnpm -s probe shot --selector .document-surface--base --name <实例>`，保存返回的 `artifacts[0].path`。用 `pnpm -s probe stop --name <实例>` 保留截图并结束该探针。
 
 ### 随包重启的登记诊断
 

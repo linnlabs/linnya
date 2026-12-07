@@ -88,6 +88,18 @@ it('opens filtered and grouped copies immediately and keeps edits, hidden column
       cells: { [link]: { value: ownLink(row.receipt.id) } },
     }).kind === 'written'
   );
+  editLayout(db, projectId, tableId, layout(tableId).revision, {
+    kind: 'update',
+    id: '内部',
+    patch: {
+      filter: {
+        kind: 'all',
+        terms: [
+          { kind: 'references', fieldId: link, target: { kind: 'record', id: row.receipt.id } },
+        ],
+      },
+    },
+  });
   const { nodeId: copy } = await duplicateWorkspaceDocument({
     workspace: context.workspaceService,
     resolveProvider: createWorkspaceDocumentLifecycleProviderResolver({ db, ...context }),

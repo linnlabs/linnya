@@ -37,6 +37,7 @@ function createBaseDocument(
       if (!params.readCopiedFieldIds) throw new Error('复制表格需要宿主提供字段映射。');
       content = copyBaseLayout(
         db,
+        records,
         params.projectId,
         params.sourceDocumentId,
         node.id,
