@@ -9,7 +9,10 @@ import type { BaseView } from '../../../shared/definitions/view';
 import { BASE_COLUMN_TYPE_IDS } from '../../../shared/definitions/columnTypes';
 import { baseColumnTypes } from '../columnTypes';
 
-type FieldDisplay = Pick<SemanticFieldDefinition, 'id' | 'valueType' | 'name' | 'options'>;
+type FieldDisplay = Pick<
+  SemanticFieldDefinition,
+  'id' | 'valueType' | 'name' | 'options' | 'targetTagId'
+>;
 export function presentedType(col: BaseColumn, field: Pick<SemanticFieldDefinition, 'valueType'>) {
   if (field.valueType === 'select')
     return col.selectStyle ?? (col.type === 'status' ? 'status' : 'select');
@@ -53,6 +56,7 @@ export function projectFields(
         ...col,
         type,
         label: field.name,
+        targetTagId: field.targetTagId,
         settings: type === col.type ? col.settings : undefined,
         options: [...field.options],
       },

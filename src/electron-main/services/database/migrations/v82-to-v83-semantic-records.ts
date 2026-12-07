@@ -2,7 +2,14 @@ import fs from 'node:fs';
 import type Database from 'better-sqlite3';
 import { semanticObjectTables } from '../../../../domains/semantic-layer/infrastructure/sqlite/semanticObjectTables';
 
-/** 保留原始表一个版本；旧 CHECK 放行过的无主行必须由 owner 核查，不猜测其归属。 */
+// 同 ID 的对象只要还存在（含回收站），原路径就可能读到内容，不能把它当成无主行隔离。
+const valid = `((object_kind='document' AND document_id IS object_id AND conversation_id IS NULL)
+  OR (object_kind='conversation' AND conversation_id IS object_id AND document_id IS NULL))`;
+const unowned = `(document_id IS NULL AND conversation_id IS NULL AND
+  ((object_kind='document' AND NOT EXISTS (SELECT 1 FROM workspace_nodes WHERE id=src.object_id)) OR
+   (object_kind='conversation' AND NOT EXISTS (SELECT 1 FROM conversations WHERE conversation_id=src.object_id))))`;
+
+/** 原所属对象确已不存在的行单列保管，其余有歧义的旧身份中止本步。 */
 export function migrateV82ToV83SemanticRecords(db: Database.Database): void {
   // 更早的发行库在迁移前已经由 provider 补建了当前空表。
   const pending = semanticObjectTables.filter(({ table }) =>
@@ -19,10 +26,9 @@ export function migrateV82ToV83SemanticRecords(db: Database.Database): void {
     const space = fs.statfsSync(db.name);
     if (space.bavail * space.bsize < required) throw new Error(`磁盘空间不足，语义对象升级预计需要 ${required} 字节`);
   }
-  for (const { table, archive, currentSchema } of pending) {
-    const orphan = db.prepare<[], { object_kind: string; object_id: string }>(`SELECT object_kind, object_id FROM ${table}
-      WHERE NOT ((object_kind = 'document' AND document_id IS object_id AND conversation_id IS NULL)
-        OR (object_kind = 'conversation' AND conversation_id IS object_id AND document_id IS NULL)) LIMIT 1`).get();
+  for (const { table, archive, currentSchema, quarantineKey, quarantineColumns } of pending) {
+    const orphan = db.prepare<[], { object_kind: string; object_id: string }>(`SELECT object_kind, object_id FROM ${table} AS src
+      WHERE NOT ${valid} AND NOT ${unowned} LIMIT 1`).get();
     if (orphan) throw new Error(`语义对象归属缺失：${table} ${orphan.object_kind}/${orphan.object_id}，请核查原库`);
     // 只替换 provider 预建的空归档占位表。原表通过改名留在库内，原始 JSONB 和版本均可核对。
     if (db.prepare(`SELECT 1 FROM ${archive} LIMIT 1`).get()) throw new Error(`语义对象升级归档已存在：${archive}`);
@@ -34,6 +40,8 @@ export function migrateV82ToV83SemanticRecords(db: Database.Database): void {
     db.exec(currentSchema);
     const columns = db.prepare<[string], { name: string }>('SELECT name FROM pragma_table_info(?) ORDER BY cid')
       .all(archive).map(col => `"${col.name.replace(/"/g, '""')}"`).join(', ');
-    db.exec(`INSERT INTO ${table} (${columns}) SELECT ${columns} FROM ${archive}`);
+    db.prepare(`INSERT INTO semantic_v82_quarantine(source_table,object_kind,object_id,entry_key,document_id,conversation_id,${quarantineColumns})
+      SELECT ?,object_kind,object_id,${quarantineKey},document_id,conversation_id,${quarantineColumns} FROM ${archive} AS src WHERE NOT ${valid}`).run(table);
+    db.exec(`INSERT INTO ${table} (${columns}) SELECT ${columns} FROM ${archive} WHERE ${valid}`);
   }
 }

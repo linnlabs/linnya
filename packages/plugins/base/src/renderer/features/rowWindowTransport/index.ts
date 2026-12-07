@@ -1,5 +1,7 @@
 import {
   tagsResult,
+  rolesResult,
+  setRolesResult,
   previewResult,
   changeResult,
 } from '../../../shared/features/columnManagement/messages';
@@ -19,6 +21,7 @@ import type {
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
 import {
   changesSchema,
+  backlinksResult,
   countSchema,
   pageSchema,
   rowChanged,
@@ -31,6 +34,11 @@ async function invoke(message: unknown) {
   if (!reply.success) throw new Error(reply.userMessage?.fallback ?? reply.error);
   return reply.data;
 }
+export function subscribeRelationTargetChanges(refresh: () => void) {
+  return onRendererPluginPush(basePluginMeta.id, rowChanged, payload => {
+    if (changesSchema.parse(payload).targetsChanged) refresh();
+  });
+}
 export async function readCurrentLayout(containerId: string) {
   return layoutSchema.parse(await invoke({ op: 'layout', request: { containerId } }));
 }
@@ -39,7 +47,18 @@ export function createBaseRendererRowSource(): BaseRowWindowSource & {
   columnOperations: BaseColumnOperations;
 } {
   return {
+    async readBacklinks(containerId, rowId) {
+      return backlinksResult.parse(
+        await invoke({ op: 'backlinks', request: { containerId, rowId } })
+      );
+    },
     columnOperations: {
+      async readRoles(request) {
+        return rolesResult.parse(await invoke({ op: 'columnRoles', request }));
+      },
+      async setRoles(request) {
+        return setRolesResult.parse(await invoke({ op: 'columnSetRoles', request }));
+      },
       async listTags(containerId) {
         return tagsResult.parse(await invoke({ op: 'columnTags', request: { containerId } }))
           .result;

@@ -15,6 +15,7 @@ export function publishCommittedRows(
       return change.kind === 'set' && row.revision === change.expectedRevision
         ? []
         : [{ containerId: table, rowId: row.id, version: row.revision }];
-    })
+    }),
+    changes.some(change => change.kind === 'trash' || change.kind === 'restore')
   );
 }

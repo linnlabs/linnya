@@ -160,3 +160,24 @@ export interface ActionRunAgents {
   readonly agentId: string | null;
   readonly rootAgentId: string | null;
 }
+
+export type RecordLedgerAction = ActionLedgerAction | 'move' | 'trash' | 'restore';
+/** documentId 指向容器，记录和同 ID 文档各自保有独立账目。 */
+export interface ActionLedgerRecordEntry extends Omit<ActionLedgerEntryInput,'action'> {
+  readonly recordId: string;
+  readonly fieldIds?: readonly string[];
+  readonly action: RecordLedgerAction;
+}
+export interface ObjectActionEntry {
+  readonly entryId: number;
+  readonly fieldIds: readonly string[];
+  readonly recordedAt: number;
+  readonly actorKind: ActionActorKind;
+  readonly action: RecordLedgerAction;
+  readonly runId: string | null;
+  readonly conversationId: string | null;
+  readonly pluginId: string | null;
+  readonly part: string | null;
+  readonly beforeRef: string | null;
+  readonly afterRef: string | null;
+}

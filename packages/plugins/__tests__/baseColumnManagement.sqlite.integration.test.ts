@@ -104,15 +104,9 @@ it('previews workspace values, rejects a stale confirmation and undoes a real co
       '面议',
     ]);
     for (const type of ['relation', 'image', 'assignee', 'recurrence'] as const) {
-      const failed = p.apply({ ...p.target(), kind: 'create', name: type, type, viewId: null });
-      expect(failed).toMatchObject({
-        ok: false,
-        code: 'invalid_definition',
-        message: expect.stringContaining('暂不可用'),
-      });
-      expect(previewColumnType(p.db, p.projectId, { ...target, type })).toMatchObject({
-        ok: false,
-        code: 'invalid_definition',
+      expect(ok(previewColumnType(p.db, p.projectId, { ...target, type }))).toMatchObject({
+        affected: 2,
+        cleared: 2,
       });
     }
     expect(p.fields.list()).toHaveLength(1);
@@ -348,5 +342,49 @@ it('adopts a pre-migration binding and restores its selected value from the save
     }
   } finally {
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it('resolves a legacy relation target from its unique existing tag and refuses an ambiguous target without creating a field', async () => {
+  const p = await arrange();
+  try {
+    const target = p.otherId;
+    const suppliers = p.layer.defineTag({ name: '供应商' }).id;
+    const bind = (tagId: string, name: string, revision: number) =>
+      ok(
+        p.apply({
+          kind: 'create',
+          containerId: target,
+          expectedLayoutRevision: revision,
+          tagId,
+          name,
+          type: 'text',
+          viewId: null,
+        })
+      );
+    bind(suppliers, '商号', 0);
+    const link = {
+      ...p.target(),
+      kind: 'create',
+      type: 'relation',
+      name: '供货方',
+      viewId: null,
+      targetTableId: target,
+    } as const;
+    expect(p.apply({ ...link, targetTableId: 'missing' })).toMatchObject({
+      ok: false,
+      code: 'table_unavailable',
+    });
+    ok(p.apply(link));
+    expect(p.fields.list()[0].targetTagId).toBe(suppliers);
+    bind(p.tagId, '历史报价', 1);
+    expect(p.apply({ ...link, expectedLayoutRevision: 1, name: '备用供货方' })).toMatchObject({
+      ok: false,
+      code: 'invalid_tag',
+    });
+    expect(p.layout().columns).toHaveLength(1);
+    expect(p.layout().revision).toBe(1);
+  } finally {
+    p.close();
   }
 });

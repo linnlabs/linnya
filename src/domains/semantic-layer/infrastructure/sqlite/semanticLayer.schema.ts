@@ -41,6 +41,13 @@ export const SEMANTIC_LAYER_SCHEMAS = [
     ON semantic_object_tags(tag_id, object_kind, object_id)`,
   `CREATE INDEX IF NOT EXISTS idx_semantic_object_tags_v82_tag
     ON semantic_object_tags_v82(tag_id, object_kind, object_id)`,
+  // 隔离行保留原 BLOB，不挂活动标签的外键；以后清空标签或核销归档也不能抹掉待查内容。
+  `CREATE TABLE IF NOT EXISTS semantic_v82_quarantine (
+    source_table TEXT NOT NULL, object_kind TEXT NOT NULL, object_id TEXT NOT NULL, entry_key TEXT NOT NULL,
+    document_id TEXT, conversation_id TEXT, tag_id TEXT, revision INTEGER, tag_ids_json TEXT,
+    property_values BLOB, created_at INTEGER, updated_at INTEGER, recorded_at INTEGER,
+    PRIMARY KEY(source_table,object_kind,object_id,entry_key)
+  ) WITHOUT ROWID`,
   ...recordTables,
   ...referenceTables,
   // 标签与字段本身的改动（改名、合并、删除、改类型、改选项），一批一行，供“最近改动”列出和整批撤回。

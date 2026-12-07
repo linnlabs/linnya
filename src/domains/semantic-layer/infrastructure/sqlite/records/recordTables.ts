@@ -10,6 +10,18 @@ export const recordTables = [
     position_key TEXT NOT NULL CHECK(length(position_key) > 0), deleted_at INTEGER,
     changed_revision INTEGER NOT NULL DEFAULT 0
   ) WITHOUT ROWID`,
+  `CREATE TABLE IF NOT EXISTS semantic_record_position_jobs (
+    container_id TEXT PRIMARY KEY REFERENCES semantic_record_containers(id) ON DELETE CASCADE
+  ) WITHOUT ROWID`,
+  `CREATE TABLE IF NOT EXISTS semantic_record_cell_sources (
+    record_id TEXT NOT NULL REFERENCES semantic_records(id) ON DELETE CASCADE,
+    field_id TEXT NOT NULL REFERENCES semantic_properties(id) ON DELETE CASCADE, source_json TEXT NOT NULL,
+    PRIMARY KEY(record_id, field_id)
+  ) WITHOUT ROWID`,
+  `CREATE TABLE IF NOT EXISTS semantic_record_receipts (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, actor_key TEXT NOT NULL, intent TEXT NOT NULL,
+    request_hash TEXT NOT NULL, result_json TEXT NOT NULL, PRIMARY KEY(project_id,actor_key,intent)
+  ) WITHOUT ROWID`,
   `CREATE INDEX IF NOT EXISTS idx_semantic_records_window ON semantic_records(container_id, deleted_at, position_key, id)`,
   `CREATE INDEX IF NOT EXISTS idx_semantic_records_changed ON semantic_records(container_id, changed_revision)`,
   `CREATE TRIGGER IF NOT EXISTS semantic_record_removed AFTER DELETE ON semantic_records BEGIN

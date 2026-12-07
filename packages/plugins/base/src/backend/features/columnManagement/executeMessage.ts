@@ -1,3 +1,4 @@
+import { readRoles, setRoles } from './roles';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
 import { listSemanticTagNames } from '@plugin/backend/semanticTags';
@@ -10,6 +11,10 @@ export function executeColumnMessage(
   recordChange?: BackendPluginDocumentChangeRecorder
 ) {
   switch (message.op) {
+    case 'columnRoles':
+      return readRoles(db, projectId, message.request);
+    case 'columnSetRoles':
+      return setRoles(db, projectId, message.request, recordChange);
     case 'columnTags':
       return { ok: true as const, result: listSemanticTagNames(db) };
     case 'columnPreview':

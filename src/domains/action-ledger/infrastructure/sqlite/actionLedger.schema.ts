@@ -7,12 +7,13 @@
  * root_agent_id 必须紧跟 agent_id、external_executor 再跟在其后，都放在列的最后：已有库由迁移 ALTER 补列，
  * SQLite 把新列接在最后一列之后，新建库的 DDL 要与之一致，升级测试按建表语句比较结构。
  */
-export const ACTION_LEDGER_SCHEMAS = [
-  `CREATE TABLE IF NOT EXISTS action_ledger_entries (
-    id INTEGER PRIMARY KEY,
+function entrySchema(record: boolean) {
+  const table = record ? 'action_ledger_record_entries' : 'action_ledger_entries';
+  return `CREATE TABLE IF NOT EXISTS ${table} (
+    id INTEGER PRIMARY KEY,${record ? '\n    record_id TEXT NOT NULL REFERENCES semantic_records(id) ON DELETE CASCADE, field_ids TEXT NOT NULL,' : ''}
     recorded_at INTEGER NOT NULL,
     project_id TEXT NOT NULL,
-    document_id TEXT NOT NULL REFERENCES workspace_nodes(id) ON DELETE CASCADE,
+    document_id TEXT NOT NULL${record ? '' : ' REFERENCES workspace_nodes(id) ON DELETE CASCADE'},
     document_type TEXT NOT NULL,
     action TEXT NOT NULL,
     granularity TEXT NOT NULL,
@@ -34,11 +35,16 @@ export const ACTION_LEDGER_SCHEMAS = [
     CHECK (actor_kind NOT IN ('run', 'subrun') OR (run_id IS NOT NULL AND root_run_id IS NOT NULL)),
     CHECK (actor_kind <> 'subrun' OR parent_run_id IS NOT NULL),
     CHECK (actor_kind <> 'plugin' OR actor_plugin_id IS NOT NULL)
-  )`,
+  )`;
+}
+export const ACTION_LEDGER_SCHEMAS = [
+  entrySchema(false),
   `CREATE INDEX IF NOT EXISTS idx_action_ledger_project_time
     ON action_ledger_entries(project_id, recorded_at)`,
   `CREATE INDEX IF NOT EXISTS idx_action_ledger_root_run
     ON action_ledger_entries(root_run_id, recorded_at) WHERE root_run_id IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS idx_action_ledger_document
     ON action_ledger_entries(document_id)`,
+  entrySchema(true),
+  `CREATE INDEX IF NOT EXISTS idx_action_ledger_record ON action_ledger_record_entries(record_id,id)`,
 ] as const;

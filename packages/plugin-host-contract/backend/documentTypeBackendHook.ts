@@ -155,6 +155,8 @@ export interface DocumentTypeBackendWriteObservationParams {
 }
 
 export interface DocumentTypeBackendHook {
+  /** 声明该类型能容纳记录；从容器自己的布局读取新行应带的活动标签 ID。 */
+  readonly readRecordTagIds?: (params: { readonly db: DocumentTypeBackendReadDatabase; readonly documentId: string }) => readonly string[];
   readonly preview?: import('@linnya/plugin-host-contract/backend/documentPreview').DocumentPreviewCapability;
   readonly history?: import('./documentHistory').DocumentHistoryCapability;
   readonly versionDiff?: import('./documentVersionDiff').DocumentVersionDiffCapability;

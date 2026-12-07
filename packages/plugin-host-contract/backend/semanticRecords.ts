@@ -171,3 +171,13 @@ export interface SemanticRecordPort {
   /** 1 至 500 项共用一份写前断言；按顺序应用，任一失败全部回滚。 */
   writeBatch(changes: readonly SemanticRecordChange[], options?: SemanticRecordWriteOptions): SemanticRecordBatchResult;
 }
+
+/** 数据库来自当前工作区，执行者取 Host 的调用上下文。 */
+export declare function createSemanticRecordPort(
+  database: import('./documentTypeBackendHook').DocumentTypeBackendReadDatabase,
+  projectId: string,
+): SemanticRecordPort;
+
+/** 导入等允许部分完成的操作按顺序提交，失败时交还已提交的行数和失败批的回执。 */
+export declare function writeSemanticRecordChunks(port: SemanticRecordPort, changes: readonly SemanticRecordChange[]):
+  Promise<{ readonly committed: number; readonly rejection: Extract<SemanticRecordBatchResult, { kind: 'rejected' }> | null }>;

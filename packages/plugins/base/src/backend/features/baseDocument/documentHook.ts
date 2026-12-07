@@ -1,4 +1,4 @@
-import type { OpenBaseRecords } from '../../adapters/baseHost';
+import type { OpenBaseRecords, CreateBaseTableTag } from '../../adapters/baseHost';
 import { createBasePreview, readSmallTable, smallTableText } from './preview';
 import type {
   DocumentTypeBackendCreateParams,
@@ -10,7 +10,11 @@ import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteT
 import { baseFileType, basePluginMeta } from '../../../shared/manifest/basePlugin';
 import { projectStructure, emptyBaseDocument, readBaseContent, readStoredContent } from './content';
 
-function createBaseDocument(params: DocumentTypeBackendCreateParams, sourceId?: string) {
+function createBaseDocument(
+  params: DocumentTypeBackendCreateParams,
+  createTag?: CreateBaseTableTag,
+  sourceId?: string
+) {
   const { databaseService, workspaceService } = params.context;
   if (!databaseService || !workspaceService) throw new Error('创建多维表格需要工作区文档服务。');
   const db = databaseService.getDb();
@@ -23,9 +27,16 @@ function createBaseDocument(params: DocumentTypeBackendCreateParams, sourceId?: 
       parentId: params.parentId,
       name: params.name,
     });
+    // 副本延用字段身份，表标签则属于新文档。两者不能因复制布局而混为一谈。
+    const tableTagId = createTag?.({
+      db,
+      projectId: params.projectId,
+      documentId: node.id,
+      name: params.name,
+    });
     db.prepare('INSERT INTO base_documents (node_id, content_json) VALUES (?, ?)').run(
       node.id,
-      JSON.stringify(content)
+      JSON.stringify({ ...content, tableTagId })
     );
     saveWorkspaceNodeTextSnapshot({
       db,
@@ -39,7 +50,10 @@ function createBaseDocument(params: DocumentTypeBackendCreateParams, sourceId?: 
   })();
 }
 
-export function createBaseDocumentHook(open?: OpenBaseRecords): DocumentTypeBackendHook {
+export function createBaseDocumentHook(
+  open?: OpenBaseRecords,
+  createTag?: CreateBaseTableTag
+): DocumentTypeBackendHook {
   return {
     preview: open ? createBasePreview(open) : undefined,
     docType: baseFileType.nodeType,
@@ -48,10 +62,10 @@ export function createBaseDocumentHook(open?: OpenBaseRecords): DocumentTypeBack
     isEnabled: () => isPluginRuntimeEnabled(basePluginMeta.id),
     createDocument(params) {
       if (params.content) throw new Error('多维表格只支持创建空表。');
-      return createBaseDocument(params);
+      return createBaseDocument(params, createTag);
     },
     duplicateDocument(params) {
-      return createBaseDocument(params, params.sourceDocumentId);
+      return createBaseDocument(params, createTag, params.sourceDocumentId);
     },
     readEditorDocument({ db, documentId }) {
       return { content: readBaseContent(db, documentId) };

@@ -1,3 +1,4 @@
+import {ACTION_LEDGER_SCHEMAS} from '../../action-ledger/infrastructure/sqlite/actionLedger.schema';
 import { createWorkspaceWriteTransaction } from '../../../infra/sqlite/workspaceWriteTransaction';
 import { withActionActor } from '../../action-ledger';
 import assert from 'node:assert/strict';
@@ -5,7 +6,7 @@ import Database from 'better-sqlite3';
 import { generateKeyBetween } from 'fractional-indexing';
 import { afterEach, expect, it } from 'vitest';
 import type { SemanticRecordQuery, SemanticRecordWindowResult } from '@linnya/plugin-host-contract/backend/semanticRecords';
-import { createSqliteRecordCollection, createSqliteSemanticLayer, type SemanticDocumentPort } from '..';
+import { createRecordPositionMaintenance, createSqliteRecordCollection, createSqliteSemanticLayer, type SemanticDocumentPort } from '..';
 import { SEMANTIC_LAYER_SCHEMAS } from '../infrastructure/sqlite/semanticLayer.schema';
 
 const databases: Database.Database[] = [];
@@ -17,7 +18,7 @@ function arrange() {
   db.exec(`CREATE TABLE workspace_nodes(id TEXT PRIMARY KEY, projectId TEXT, nodeType TEXT, deletedAt INTEGER);
     CREATE TABLE conversations(conversation_id TEXT PRIMARY KEY);
     INSERT INTO workspace_nodes VALUES ('book','p','collection',NULL), ('other','p','collection',NULL), ('note','p','note',NULL)`);
-  for (const ddl of SEMANTIC_LAYER_SCHEMAS) db.exec(ddl);
+  for (const ddl of [...SEMANTIC_LAYER_SCHEMAS,...ACTION_LEDGER_SCHEMAS]) db.exec(ddl);
   const read = db.prepare<[string], NonNullable<ReturnType<SemanticDocumentPort['read']>>>('SELECT projectId,nodeType,deletedAt FROM workspace_nodes WHERE id=?');
   const documents = { read: (id: string) => read.get(id) ?? null };
   const layer = createSqliteSemanticLayer(db, documents);
@@ -80,6 +81,8 @@ it('只整理超长键所在的容器，保留同键顺序、内容和历史；�
   const a = add('a0'), b = add('a0');
   collection.create('other', 'z-custom');
   const last = collection.create('book', 'a1' + 'V'.repeat(63));
+  const maintenance = createRecordPositionMaintenance(db);
+  while (maintenance.step(50)) { /* 每次独立提交 */ }
   const rows = page(collection.readWindow({ query, fieldIds: [], limit: 20 })).rows;
   expect(rows.map(row => row.id)).toEqual([...[a.ref.id, b.ref.id].sort(), last.id]);
   expect(rows.every(row => row.positionKey.length <= 64)).toBe(true);
@@ -121,11 +124,15 @@ it('在同一间隙连续插入一千次，整理后每个新身份仍在两个�
   const key = db.prepare<[string], { position_key: string }>('SELECT position_key FROM semantic_records WHERE id=?');
   let rightId = last.id;
   const inserted: string[] = [];
+  const maintenance = createRecordPositionMaintenance(db);
   for (let i = 0; i < 1000; i++) {
     const leftKey = key.get(left.id), rightKey = key.get(rightId);
     assert(leftKey && rightKey);
     rightId = collection.create('book', generateKeyBetween(leftKey.position_key, rightKey.position_key)).id;
     inserted.push(rightId);
+  }
+  while (maintenance.step(50)) {
+    expect(page(collection.readWindow({query,fieldIds:[],limit:1002})).rows.map(r=>r.id)).toEqual([left.id,...[...inserted].reverse(),last.id]);
   }
   const result = page(collection.readWindow({ query, fieldIds: [], limit: 1002 }));
   expect(result.version.orderRevision).toBeGreaterThan(0);

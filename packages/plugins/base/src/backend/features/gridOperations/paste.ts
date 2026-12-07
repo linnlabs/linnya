@@ -1,3 +1,5 @@
+import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
+import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import { JsonValueSchema, type JsonValue } from '@app/schemas';
 import type { SemanticRecordChange } from '@plugin/backend/semanticRecords';
 import type {
@@ -10,6 +12,7 @@ import { publishCommittedRows } from '../recordWrites/commit';
 
 type SetChange = Extract<SemanticRecordChange, { kind: 'set' }>;
 export function pasteCells(
+  db: PluginSqliteDatabasePort,
   runtime: ReturnType<BaseRowsFor>,
   table: string,
   cells: readonly BaseGridCellInput[]
@@ -64,7 +67,19 @@ export function pasteCells(
       throw error;
     }
   }
-  const result = runtime.access.records.writeBatch(changes);
+  // 周期可能被宿主重新计算。与写入共用事务读回，逐格回执才对应同一提交版本。
+  const result = createWorkspaceWriteTransaction(db, () => {
+    const batch = runtime.access.records.writeBatch(changes);
+    if (batch.kind === 'rejected') return batch;
+    const written = new Map(
+      batch.receipts.map(({ id, revision }) => {
+        const row = runtime.access.records.read(id);
+        if (!row || row.revision !== revision) throw new Error('记录回执与事务中的行版本不一致。');
+        return [id, row] as const;
+      })
+    );
+    return { ...batch, written };
+  })();
   if (result.kind === 'rejected') {
     const { failure, changeIndex } = result;
     return reject(
@@ -74,20 +89,20 @@ export function pasteCells(
       'fieldId' in failure ? failure.fieldId : undefined
     );
   }
+
   publishCommittedRows(runtime, table, changes, result.receipts);
-  const written = new Map(
-    changes.map((change, i) => [change.id, { change, version: result.receipts[i].revision }])
-  );
   return {
     ok: true,
     result: cells.map(({ rowId, columnId }) => {
-      const row = written.get(rowId);
+      const row = result.written.get(rowId);
       if (!row) throw new Error('提交回执缺少行。');
       return {
         rowId,
         columnId,
-        version: row.version,
-        value: JsonValueSchema.parse(row.change.cells[columnId].value),
+        version: row.revision,
+        value: JsonValueSchema.parse(
+          Object.prototype.hasOwnProperty.call(row.values, columnId) ? row.values[columnId] : null
+        ),
       };
     }),
   };

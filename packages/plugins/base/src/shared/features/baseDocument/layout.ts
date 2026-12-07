@@ -40,6 +40,7 @@ const columnSchema = z
   .strictObject({
     columnId: id,
     tagId: id.optional(),
+    targetTagId: id.optional(),
     selectStyle: z.enum(['status', 'select']).optional(),
     options: z.array(fieldOption).optional(),
     type: z.enum(BASE_COLUMN_TYPE_IDS),
@@ -71,6 +72,7 @@ export const viewChangeSchema = z.discriminatedUnion('kind', [
 ]);
 export type ViewChange = z.infer<typeof viewChangeSchema>;
 const layoutObject = z.strictObject({
+  tableTagId: id.optional(),
   formatVersion: z.literal(2),
   revision: z.int().nonnegative(),
   columns: z.array(columnSchema),
@@ -112,6 +114,7 @@ export const layoutSchema = validateLayout(false);
 export type BaseLayout = z.infer<typeof layoutSchema>;
 
 export const emptyContentSchema = z.strictObject({
+  tableTagId: id.optional(),
   formatVersion: z.literal(1),
   views: z.tuple([]),
 });
@@ -120,5 +123,5 @@ export const contentSchema = z.union([emptyContentSchema, layoutSchema]);
 export function documentLayout(content: z.infer<typeof contentSchema>): BaseLayout {
   return content.formatVersion === 2
     ? content
-    : { formatVersion: 2, revision: 0, columns: [], views: [] };
+    : { ...content, formatVersion: 2, revision: 0, columns: [], views: [] };
 }

@@ -321,15 +321,13 @@ it('manages shared columns through the CLI bridge and confirms a real SQLite rec
       id: tag.id,
       name: tag.name,
     });
-    const field = z
-      .object({ columnId: z.string(), revision: z.number() })
-      .parse(
-        await p.command(['structure', 'column-add', table, '0', '--file', p.locator], {
-          name: '总额',
-          type: 'text',
-          tagId: tag.id,
-        })
-      );
+    const field = z.object({ columnId: z.string(), revision: z.number() }).parse(
+      await p.command(['structure', 'column-add', table, '0', '--file', p.locator], {
+        name: '总额',
+        type: 'text',
+        tagId: tag.id,
+      })
+    );
     const { columnId } = field;
     const records = createSqliteRecordCollection(p.db, p.projectId, {
       documents,
@@ -369,16 +367,14 @@ it('manages shared columns through the CLI bridge and confirms a real SQLite rec
     await p.command(['structure', 'column-undo', table, '2', changeId]);
     expect(layer.readObject(p.projectId, ref).values[columnId]).toBe('1,200');
     await p.command(['structure', 'column-rename', table, columnId, '3', '报价总额']);
-    const added = z
-      .object({ columnId: z.string() })
-      .parse(
-        await p.command(['structure', 'column-add', table, '4', '--file', p.locator], {
-          name: '阶段',
-          type: 'status',
-          options: [{name:'待确认',category:'todo'}],
-          tagId: tag.id,
-        })
-      );
+    const added = z.object({ columnId: z.string() }).parse(
+      await p.command(['structure', 'column-add', table, '4', '--file', p.locator], {
+        name: '阶段',
+        type: 'status',
+        options: [{ name: '待确认', category: 'todo' }],
+        tagId: tag.id,
+      })
+    );
     await p.command(
       ['structure', 'column-options', table, added.columnId, '5', '--file', p.locator],
       [{ name: '已确认', category: 'done', color: 'green' }]
@@ -398,6 +394,48 @@ it('manages shared columns through the CLI bridge and confirms a real SQLite rec
     expect(layer.readObject(p.projectId, ref).values).toEqual({});
     await p.command(['structure', 'column-undo', table, '7', removed.changeId]);
     expect(layer.readObject(p.projectId, ref).values[columnId]).toBe('1,200');
+  } finally {
+    await p.close();
+  }
+});
+
+it('patches only base roles through the CLI and reports the bindings disabled by deleting a field', async () => {
+  const p = await attachProjectCli(await baseWorkspace());
+  try {
+    const { createHostSemanticLayer } = await import(
+      'src/app-hosts/linnya/application/semantic-schema'
+    );
+    const { createSemanticFieldPort } = await import('@plugin/backend/semanticFields');
+    const tagId = createHostSemanticLayer(p.db).defineTag({ name: '交付' }).id;
+    const table = p.tableId;
+    const add = async (revision: string, spec: unknown) =>
+      z
+        .object({ columnId: z.string() })
+        .parse(
+          await p.command(['structure', 'column-add', table, revision, '--file', p.locator], spec)
+        ).columnId;
+    const assignee = await add('0', { name: '负责人', type: 'assignee', tagId });
+    const due = await add('1', { name: '截止日', type: 'date' });
+    const port = createSemanticFieldPort(p.db, p.projectId, tagId);
+    port.setBindings('calendar', { end: due });
+    const set = (revision: string, roles: unknown, exit = 0) =>
+      p.command(['structure', 'column-roles', table, revision, '--file', p.locator], roles, exit);
+    await set('2', { assignee });
+    expect(await set('3', { due })).toEqual({ revision: 4, roles: { assignee, due } });
+    expect(await set('3', { assignee: null }, 1)).toMatchObject({ code: 'version_conflict' });
+    expect(await set('4', { assignee: 'unknown' }, 1)).toMatchObject({
+      code: 'field_not_available',
+    });
+    expect(await p.command(['read', 'column-roles', table])).toEqual({ assignee, due });
+    const removed = await p.command(['structure', 'column-delete', table, assignee, '4']);
+    expect(removed).toMatchObject({ removedBindings: [{ role: 'assignee', fieldId: assignee }] });
+    expect(await p.command(['read', 'column-roles', table])).toEqual({ due });
+    expect(port.bindings('calendar')).toEqual({ end: due });
+    const { changeId } = z.object({ changeId: z.string() }).parse(removed);
+    await p.command(['structure', 'column-undo', table, '5', changeId]);
+    expect(await p.command(['read', 'column-roles', table])).toEqual({ due, assignee });
+    expect(await set('6', { due: null })).toMatchObject({ roles: { assignee } });
+    expect(port.bindings('calendar')).toEqual({ end: due });
   } finally {
     await p.close();
   }

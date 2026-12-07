@@ -22,7 +22,9 @@ export type BaseColumnMutation = { readonly expectedLayoutRevision: number } & (
   | {
       readonly kind: 'create';
       readonly containerId: string;
-      readonly tagId: string;
+      readonly tagId?: string;
+      /** 关系列按目标表的标签核验引用。 */
+      readonly targetTableId?: string;
       readonly viewId: string | null;
       readonly type: BaseColumnTypeId;
       readonly name: string;
@@ -48,8 +50,28 @@ export interface BaseColumnChangeResult {
   /** 新建字段与已撤回的操作没有可撤回批次。 */
   readonly changeId: string | null;
   readonly savedFiltersSkipped?: number;
+  readonly removedBindings?: readonly { readonly role: string; readonly fieldId: string }[];
+}
+export const BASE_COLUMN_ROLES = ['status', 'assignee', 'due'] as const;
+export type BaseColumnRole = (typeof BASE_COLUMN_ROLES)[number];
+export interface BaseRoleTarget {
+  readonly containerId: string;
+  readonly tagId?: string;
 }
 export interface BaseColumnOperations {
+  readRoles(request: BaseRoleTarget): Promise<BaseCommandReceipt<Readonly<Record<string, string>>>>;
+  /** 只改指定的角色；null 解除该绑定。 */
+  setRoles(
+    request: BaseRoleTarget & {
+      readonly expectedLayoutRevision: number;
+      readonly roles: Readonly<Partial<Record<BaseColumnRole, string | null>>>;
+    }
+  ): Promise<
+    BaseCommandReceipt<{
+      readonly revision: number;
+      readonly roles: Readonly<Record<string, string>>;
+    }>
+  >;
   listTags(containerId: string): Promise<readonly { readonly id: string; readonly name: string }[]>;
   previewType(request: BaseColumnTypeTarget): Promise<BaseCommandReceipt<BaseColumnPreview>>;
   apply(request: BaseColumnMutation): Promise<BaseCommandReceipt<BaseColumnChangeResult>>;

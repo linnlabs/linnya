@@ -85,6 +85,9 @@ export function convertBaseCell(
   const value = parsed.value;
   if (value === null) return converted(null);
   if (from.type === to.type && !isChoice(to.type)) return converted(value);
+  // 结构化值转文字时保留身份与完整时间表，与字段端口的预览、确认一致。
+  if (to.type === 'text' && typeof value === 'object' && 'kind' in value)
+    return converted(JSON.stringify(value), '转为文字后失去结构化字段的行为');
   const raw = source.displayText(value, from);
   if (isChoice(to.type)) return convertChoices(from, to, value, raw);
   const text = raw.trim();

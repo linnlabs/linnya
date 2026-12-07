@@ -1,3 +1,6 @@
+import { basePluginMeta } from '../../../shared/manifest/basePlugin';
+import { columnReceipt } from './receipt';
+import { tableTag } from './tableTag';
 import { saveDisplaySnapshot } from './displaySnapshot';
 import { readSemanticTagNames } from '@plugin/backend/semanticTags';
 import { presentedType } from './projection';
@@ -15,45 +18,11 @@ import type {
 import type { BaseLayout, BaseColumn } from '../baseDocument/layout';
 import { documentLayout } from '../../../shared/features/baseDocument/layout';
 import { readStoredContent, requireBaseProject } from '../baseDocument/content';
-import { commitLayout, LayoutRevisionConflict } from '../baseDocument/editLayout';
+import { commitLayout } from '../baseDocument/editLayout';
 import { baseColumnTypes } from '../columnTypes';
 import { rememberChange, undoColumnChange } from './changeHistory';
 import { ColumnFailure, typePreview, stale } from './typePreview';
 
-function receipt<T>(
-  run: () => T,
-  request: BaseColumnMutation | BaseColumnTypeTarget
-): BaseCommandReceipt<T> {
-  try {
-    return { ok: true, result: run() };
-  } catch (error) {
-    if (error instanceof LayoutRevisionConflict) {
-      if ('kind' in request && request.kind === 'confirm')
-        return { ok: false, code: 'preview_stale', message: '表布局已变化，请重新预览。' };
-      return { ok: false, code: 'version_conflict', message: error.message };
-    }
-    // 字段门面可能来自磁盘插件之外的宿主模块，跨包按合同错误码读取。
-    if (
-      typeof error === 'object' &&
-      error !== null &&
-      'message' in error &&
-      typeof error.message === 'string' &&
-      'code' in error &&
-      typeof error.code === 'string'
-    ) {
-      const unavailable =
-        error.code === 'invalid_definition' &&
-        'type' in request &&
-        ['relation', 'image', 'assignee', 'recurrence'].includes(request.type);
-      return {
-        ok: false,
-        code: error.code,
-        message: unavailable ? `列类型 ${request.type} 暂不可用。${error.message}` : error.message,
-      };
-    }
-    throw error;
-  }
-}
 function resolveField(
   db: PluginSqliteDatabasePort,
   projectId: string,
@@ -78,17 +47,15 @@ export function previewColumnType(
   projectId: string,
   request: BaseColumnTypeTarget
 ) {
-  return receipt(
-    () =>
-      db
-        .transaction(() => {
-          requireBaseProject(db, request.containerId, projectId);
-          const layout = documentLayout(readStoredContent(db, request.containerId));
-          const { col, field, fields } = resolveField(db, projectId, layout, request);
-          return typePreview(fields, field, col, request.type, layout.revision);
-        })
-        .deferred(),
-    request
+  return columnReceipt(() =>
+    db
+      .transaction(() => {
+        requireBaseProject(db, request.containerId, projectId);
+        const layout = documentLayout(readStoredContent(db, request.containerId));
+        const { col, field, fields } = resolveField(db, projectId, layout, request);
+        return typePreview(fields, field, col, request.type, layout.revision);
+      })
+      .deferred()
   );
 }
 function mutate(
@@ -117,9 +84,20 @@ function mutate(
     const viewId = request.viewId ?? layout.views[0]?.id;
     if (viewId && !layout.views.some(v => v.id === viewId))
       throw new ColumnFailure('view_unavailable', '目标视图已不存在。');
-    const fields = fieldsFor(request.tagId);
+    const tagId = tableTag(db, layout, request.tagId, 'new-column');
+    let targetTagId: string | undefined;
+    if (request.type === 'relation') {
+      if (!request.targetTableId)
+        throw new ColumnFailure('invalid_definition', '关系列需要指定目标表 ID。');
+      requireBaseProject(db, request.targetTableId, projectId);
+      targetTagId = tableTag(db, documentLayout(readStoredContent(db, request.targetTableId)));
+    } else if (request.targetTableId) {
+      throw new ColumnFailure('invalid_definition', '只有关系列可以指定目标表。');
+    }
+    const fields = fieldsFor(tagId);
     const field = fields.create({
       name: request.name,
+      targetTagId,
       valueType: baseColumnTypes[request.type].storage,
       options: request.options,
       allowSimilar: request.allowSimilar,
@@ -129,7 +107,7 @@ function mutate(
       columnId: field.id,
       type: request.type,
       label: field.name,
-      tagId: request.tagId,
+      tagId,
     };
     const views = layout.views.map(v =>
       v.id === viewId ? { ...v, visibleColumns: [...v.visibleColumns, { columnId: field.id }] } : v
@@ -142,6 +120,7 @@ function mutate(
   }
   const { col, field, fields, tagId } = resolveField(db, projectId, layout, request);
   const next: BaseColumn = { ...col, tagId, label: field.name };
+  let removedBindings: BaseColumnChangeResult['removedBindings'];
   let changeId: string,
     local = false;
   switch (request.kind) {
@@ -149,9 +128,15 @@ function mutate(
       changeId = fields.rename(field.id, request.name, request.allowSimilar).changeId;
       next.label = request.name;
       break;
-    case 'remove':
+    case 'remove': {
+      const before = fields.bindings(basePluginMeta.id);
       changeId = fields.remove(field.id).changeId;
+      const after = fields.bindings(basePluginMeta.id);
+      removedBindings = Object.entries(before)
+        .filter(([role, id]) => id === field.id && !after[role])
+        .map(([role, fieldId]) => ({ role, fieldId }));
       break;
+    }
     case 'options':
       changeId = fields.updateOptions(field.id, request.options).changeId;
       break;
@@ -182,7 +167,7 @@ function mutate(
   rememberChange(db, table, changeId, col, tagId, next, local);
   return {
     layout: { ...layout, columns: layout.columns.map(c => (c === col ? next : c)) },
-    result: { columnId: field.id, changeId },
+    result: { columnId: field.id, changeId, removedBindings },
     changed: true,
   };
 }
@@ -192,7 +177,7 @@ export function changeColumn(
   request: BaseColumnMutation,
   recordChange?: BackendPluginDocumentChangeRecorder
 ): BaseCommandReceipt<BaseColumnChangeResult> {
-  return receipt(() => {
+  return columnReceipt(() => {
     const saved = commitLayout(
       db,
       projectId,
@@ -202,5 +187,5 @@ export function changeColumn(
       recordChange
     );
     return { ...saved.result, revision: saved.layout.revision };
-  }, request);
+  }, request.kind === 'confirm');
 }
