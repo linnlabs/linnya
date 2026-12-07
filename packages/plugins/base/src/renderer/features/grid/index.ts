@@ -32,4 +32,20 @@ export type {
   ScrollReconcileResult,
   VirtualRowSlot,
 } from './functions/rowPositionMapping';
+export {
+  DEFAULT_BLOCK_SIZE,
+  DEFAULT_MAX_CACHED_BLOCKS,
+  DEFAULT_MAX_CACHED_CELLS,
+  DEFAULT_MAX_PREFETCH_IN_FLIGHT,
+  RowWindowCache,
+  planWindowBlocks,
+} from './functions/rowWindowCache';
+export type {
+  RowWindowCacheOptions,
+  RowWindowCacheStats,
+  ScrollDirection,
+  ViewportDemand,
+  WindowBlockPlan,
+  WindowBlockPlanInput,
+} from './functions/rowWindowCache';
 export { default as BaseGrid } from './ui/BaseGrid.vue';

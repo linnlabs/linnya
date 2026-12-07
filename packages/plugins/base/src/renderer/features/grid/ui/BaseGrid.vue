@@ -38,12 +38,14 @@ const props = withDefaults(
     table: BaseGridTableSource;
     columns?: readonly BaseGridColumn[];
     rowHeight?: BaseGridRowHeight;
+    prefetchEnabled?: boolean;
     emptyText?: string;
     ariaLabel?: string;
   }>(),
   {
     columns: undefined,
     rowHeight: 36,
+    prefetchEnabled: true,
     emptyText: '还没有列',
     ariaLabel: '多维表格',
   }
@@ -75,12 +77,13 @@ const sourceRef = computed(() => props.table.source);
 const containerIdRef = computed(() => props.table.containerId);
 const sortsRef = computed(() => props.table.sorts ?? []);
 const columnIdsRef = computed(() => resolvedColumns.value.map(column => column.id));
+const prefetchEnabledRef = computed(() => props.prefetchEnabled);
 
 const windowController = useRowWindowController({
   source: sourceRef,
   containerId: containerIdRef,
   sorts: sortsRef,
-  columnIds: columnIdsRef,
+  prefetchEnabled: prefetchEnabledRef,
 });
 
 const geometry = computed(() =>
@@ -115,14 +118,22 @@ const renderedRows = computed(() => {
 });
 
 function requestCurrentWindow(): void {
-  const { renderFirst, renderLast } = rowWindow.value;
+  const { visibleFirst, visibleLast, renderFirst, renderLast } = rowWindow.value;
   if (renderLast >= renderFirst) {
-    windowController.ensureRange(renderFirst, renderLast, columnIdsRef.value);
+    windowController.syncViewport({
+      visibleFirst,
+      visibleLast,
+      renderFirst,
+      renderLast,
+      columnIds: columnIdsRef.value,
+    });
   }
 }
 
 watch(
   [
+    () => rowWindow.value.visibleFirst,
+    () => rowWindow.value.visibleLast,
     () => rowWindow.value.renderFirst,
     () => rowWindow.value.renderLast,
     columnIdsRef,
@@ -131,6 +142,10 @@ watch(
   requestCurrentWindow,
   { immediate: true }
 );
+
+watch(prefetchEnabledRef, enabled => {
+  windowController.setPrefetchEnabled(enabled);
+});
 
 watch(
   [sourceRef, containerIdRef, sortsRef],
@@ -285,7 +300,7 @@ function getVisibleRowRange(): BaseGridVisibleRowRange {
 
 function isVisibleRangeLoaded(): boolean {
   const { visibleFirst, visibleLast } = rowWindow.value;
-  return windowController.isRangeLoaded(visibleFirst, visibleLast);
+  return windowController.isRangeLoaded(visibleFirst, visibleLast, columnIdsRef.value);
 }
 
 function getScrollMetrics(): BaseGridScrollMetrics {
@@ -338,7 +353,8 @@ defineExpose({
   isVisibleRangeLoaded,
   getScrollMetrics,
   getActiveRowIndex: () => activeRowIndex.value,
-  getRequestCount: () => windowController.getRequestCount(),
+  getRequestCount: () => windowController.getStats().totalRequests,
+  getCacheStats: () => windowController.getStats(),
   scrollToFraction,
   scrollToRow,
   stepRow,

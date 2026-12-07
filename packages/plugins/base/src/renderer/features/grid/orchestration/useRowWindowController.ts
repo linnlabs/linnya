@@ -1,25 +1,30 @@
+import type { JsonValue } from '@app/schemas';
 import type { BaseRowQuery, BaseRowWindowSource, BaseSort, BaseWindowRow } from '@plugin/base/shared';
 import { onScopeDispose, shallowRef, triggerRef, type Ref } from 'vue';
+import { RowWindowCache, type RowWindowCacheStats } from '../functions/rowWindowCache';
 
 export interface RowWindowControllerOptions {
   readonly source: Ref<BaseRowWindowSource>;
   readonly containerId: Ref<string>;
   readonly sorts: Ref<readonly BaseSort[]>;
-  readonly columnIds: Ref<readonly string[]>;
+  readonly prefetchEnabled: Ref<boolean>;
 }
 
 /**
- * Step 1 阶段最小窗口读取控制器：负责读取总行数、按当前可见行区间直接取数和订阅变更。
- * 分块缓存、同块合并和按滚动方向预取在下一步接入。
+ * 把框架无关的 RowWindowCache 接入 Vue 生命周期，负责计数查询、变更订阅与世代同步。
  */
 export function useRowWindowController(options: RowWindowControllerOptions) {
   const rowCount = shallowRef(0);
   const revision = shallowRef(0);
-  const rowsByIndex = new Map<number, BaseWindowRow>();
-  let generation = 0;
-  let requestCount = 0;
-  let lastRequestedKey = '';
+  let countGeneration = 0;
   let unsubscribe: (() => void) | null = null;
+
+  const cache = new RowWindowCache({
+    prefetchEnabled: options.prefetchEnabled.value,
+    onUpdate: () => {
+      triggerRef(revision);
+    },
+  });
 
   function buildQuery(): BaseRowQuery {
     return {
@@ -28,19 +33,10 @@ export function useRowWindowController(options: RowWindowControllerOptions) {
     };
   }
 
-  function reset(): void {
-    generation += 1;
-    rowsByIndex.clear();
-    lastRequestedKey = '';
-    triggerRef(revision);
-    void refreshCount();
-    resubscribe();
-  }
-
   async function refreshCount(): Promise<void> {
-    const currentGeneration = generation;
+    const currentGeneration = countGeneration;
     const count = await options.source.value.count(buildQuery());
-    if (currentGeneration !== generation) return;
+    if (currentGeneration !== countGeneration) return;
     rowCount.value = count;
     triggerRef(revision);
   }
@@ -50,83 +46,81 @@ export function useRowWindowController(options: RowWindowControllerOptions) {
       unsubscribe();
       unsubscribe = null;
     }
-    unsubscribe = options.source.value.subscribe(options.containerId.value, () => {
-      rowsByIndex.clear();
-      lastRequestedKey = '';
-      triggerRef(revision);
+    unsubscribe = options.source.value.subscribe(options.containerId.value, change => {
+      cache.handleRowChange(change);
+      void refreshCount();
     });
   }
 
-  function ensureRange(first: number, last: number, columnIds: readonly string[]): void {
-    if (last < first || rowCount.value === 0 || columnIds.length === 0) return;
-    const start = Math.max(0, first);
-    const end = Math.min(rowCount.value - 1, last);
-    const limit = end - start + 1;
-    const key = `${generation}:${start}:${limit}:${columnIds.join(',')}`;
-    if (key === lastRequestedKey) return;
-    lastRequestedKey = key;
+  function reset(): void {
+    countGeneration += 1;
+    cache.setPrefetchEnabled(options.prefetchEnabled.value);
+    cache.resetQuery(options.source.value, buildQuery());
+    resubscribe();
+    void refreshCount();
+  }
 
-    const currentGeneration = generation;
-    requestCount += 1;
-    void options.source.value
-      .readWindow({
-        ...buildQuery(),
-        columnIds,
-        window: { kind: 'range', start, limit },
-      })
-      .then(page => {
-        if (currentGeneration !== generation) return;
-        for (let offset = 0; offset < page.rows.length; offset += 1) {
-          rowsByIndex.set(page.start + offset, page.rows[offset]);
-        }
-        // 避免无预取基线阶段无限堆积内存：仅保留当前窗口附近的行。
-        if (rowsByIndex.size > 4000) {
-          for (const index of rowsByIndex.keys()) {
-            if (index < start - 500 || index > end + 500) {
-              rowsByIndex.delete(index);
-            }
-          }
-        }
-        triggerRef(revision);
-      });
+  function setPrefetchEnabled(enabled: boolean): void {
+    cache.setPrefetchEnabled(enabled);
+  }
+
+  function syncViewport(params: {
+    readonly visibleFirst: number;
+    readonly visibleLast: number;
+    readonly renderFirst: number;
+    readonly renderLast: number;
+    readonly columnIds: readonly string[];
+  }): void {
+    cache.syncViewport({
+      totalRows: rowCount.value,
+      ...params,
+    });
   }
 
   function getRow(index: number): BaseWindowRow | undefined {
-    return rowsByIndex.get(index);
+    return cache.getRow(index);
   }
 
-  function isRangeLoaded(first: number, last: number): boolean {
+  function isRangeLoaded(first: number, last: number, columnIds?: readonly string[]): boolean {
     if (rowCount.value === 0) return true;
-    if (last < first) return false;
-    const clampedEnd = Math.min(rowCount.value - 1, last);
-    for (let index = Math.max(0, first); index <= clampedEnd; index += 1) {
-      if (!rowsByIndex.has(index)) return false;
-    }
-    return true;
+    return cache.isRangeLoaded(first, last, columnIds);
   }
 
-  function getRequestCount(): number {
-    return requestCount;
+  function applyConfirmedCellWrite(
+    rowId: string,
+    columnId: string,
+    value: JsonValue,
+    version: number
+  ): boolean {
+    return cache.applyConfirmedCellWrite(rowId, columnId, value, version);
   }
 
+  function getStats(): RowWindowCacheStats {
+    return cache.getStats();
+  }
+
+  cache.resetQuery(options.source.value, buildQuery());
   resubscribe();
   void refreshCount();
 
   onScopeDispose(() => {
-    generation += 1;
+    countGeneration += 1;
     if (unsubscribe) {
       unsubscribe();
       unsubscribe = null;
     }
+    cache.dispose();
   });
 
   return {
     rowCount,
     revision,
     reset,
-    ensureRange,
+    setPrefetchEnabled,
+    syncViewport,
     getRow,
     isRangeLoaded,
-    getRequestCount,
+    applyConfirmedCellWrite,
+    getStats,
   };
 }

@@ -8,6 +8,7 @@ import {
   type BaseGridScrollMetrics,
   type BaseGridVisibleRowRange,
   type RowKeyboardStepAction,
+  type RowWindowCacheStats,
 } from '../features/grid';
 import '../features/grid/styles/baseGrid.css';
 import { baseText } from '../features/localization/messages';
@@ -19,6 +20,7 @@ interface BaseGridDevHandle {
   getScrollMetrics(): BaseGridScrollMetrics;
   getActiveRowIndex(): number;
   getRequestCount(): number;
+  getCacheStats(): RowWindowCacheStats;
   scrollToFraction(fraction: number): void;
   scrollToRow(rowIndex: number): void;
   stepRow(action: RowKeyboardStepAction): number;
@@ -51,6 +53,7 @@ const fixture = createMemoryRowWindowSource({
   delayMs: Number(params.get('delayMs') ?? 0),
 });
 const rowHeight = parseRowHeight(params.get('rowHeight'));
+const prefetchEnabled = params.get('prefetch') !== '0';
 
 const columns: readonly BaseGridColumn[] = fixture.columnIds.map((id, index) => ({
   id,
@@ -82,6 +85,17 @@ const DevGridApp = defineComponent({
         },
       getActiveRowIndex: () => gridRef.value?.getActiveRowIndex() ?? 0,
       getRequestCount: () => gridRef.value?.getRequestCount() ?? 0,
+      getCacheStats: () =>
+        gridRef.value?.getCacheStats() ?? {
+          cachedBlocks: 0,
+          cachedCells: 0,
+          viewportRequests: 0,
+          prefetchRequests: 0,
+          totalRequests: 0,
+          mergedHits: 0,
+          droppedStaleResponses: 0,
+          evictedBlocks: 0,
+        },
       scrollToFraction: fraction => gridRef.value?.scrollToFraction(fraction),
       scrollToRow: rowIndex => gridRef.value?.scrollToRow(rowIndex),
       stepRow: action => gridRef.value?.stepRow(action) ?? -1,
@@ -92,6 +106,7 @@ const DevGridApp = defineComponent({
         table: fixture,
         columns,
         rowHeight,
+        prefetchEnabled,
         emptyText: baseText('base.document.empty').fallback,
       });
   },
