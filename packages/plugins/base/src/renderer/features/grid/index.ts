@@ -62,4 +62,24 @@ export type {
   RevealColumnScrollInput,
   SplitGridColumnsResult,
 } from './functions/columnLayout';
+export {
+  collapseSelectionToActive,
+  createEmptySelectionState,
+  extendSelectionTo,
+  getSelectionBounds,
+  hydrateSelectionRowIds,
+  isCellActive,
+  isCellSelected,
+  isMultiCellSelection,
+  moveSelectionByKeyboard,
+  reconcileSelectionAfterLocate,
+  selectSingleCell,
+} from './functions/gridSelection';
+export type {
+  GridCellAddress,
+  GridKeyboardMoveInput,
+  GridKeyboardMoveResult,
+  GridNormalizedBounds,
+  GridSelectionState,
+} from './functions/gridSelection';
 export { default as BaseGrid } from './ui/BaseGrid.vue';

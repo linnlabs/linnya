@@ -7,6 +7,8 @@ import {
   type BaseGridRowHeight,
   type BaseGridScrollMetrics,
   type BaseGridVisibleRowRange,
+  type GridNormalizedBounds,
+  type GridSelectionState,
   type HorizontalScrollMetrics,
   type RowKeyboardStepAction,
   type RowWindowCacheStats,
@@ -22,6 +24,8 @@ interface BaseGridDevHandle {
   getHorizontalMetrics(): HorizontalScrollMetrics;
   getMountedColumnCount(): number;
   getActiveRowIndex(): number;
+  getSelectionState(): GridSelectionState;
+  getSelectionBounds(): GridNormalizedBounds | null;
   getRequestCount(): number;
   getCacheStats(): RowWindowCacheStats;
   scrollToFraction(fraction: number): void;
@@ -98,6 +102,9 @@ const DevGridApp = defineComponent({
         },
       getMountedColumnCount: () => gridRef.value?.getMountedColumnCount() ?? 0,
       getActiveRowIndex: () => gridRef.value?.getActiveRowIndex() ?? 0,
+      getSelectionState: () =>
+        gridRef.value?.getSelectionState() ?? { active: null, anchor: null, focus: null },
+      getSelectionBounds: () => gridRef.value?.getSelectionBounds() ?? null,
       getRequestCount: () => gridRef.value?.getRequestCount() ?? 0,
       getCacheStats: () =>
         gridRef.value?.getCacheStats() ?? {

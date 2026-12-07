@@ -1,0 +1,188 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createEmptySelectionState,
+  extendSelectionTo,
+  getSelectionBounds,
+  hydrateSelectionRowIds,
+  isCellActive,
+  isCellSelected,
+  moveSelectionByKeyboard,
+  reconcileSelectionAfterLocate,
+  selectSingleCell,
+} from './gridSelection';
+
+const COLUMNS = ['c0', 'c1', 'c2', 'c3'] as const;
+
+describe('gridSelection', () => {
+  it('navigates with arrow keys, Tab wrap, Home/End, and Ctrl+Home/End across 1M rows', () => {
+    const resolveRowId = (rowIndex: number) => `r${rowIndex}`;
+    let state = selectSingleCell({ rowId: 'r0', columnId: 'c0', rowIndex: 0, columnIndex: 0 });
+
+    // Tab 横移并在行尾自动换行到下一行首格
+    for (let step = 0; step < 4; step += 1) {
+      const moved = moveSelectionByKeyboard({
+        state,
+        key: 'Tab',
+        shiftKey: false,
+        primaryModKey: false,
+        rowCount: 1_000_000,
+        columnIds: COLUMNS,
+        viewportHeight: 720,
+        rowHeight: 36,
+        resolveRowId,
+      });
+      expect(moved.handled).toBe(true);
+      state = moved.state;
+    }
+    expect(state.active).toEqual({ rowId: 'r1', columnId: 'c0', rowIndex: 1, columnIndex: 0 });
+
+    // Shift+Tab 回到上一行末格
+    const tabBack = moveSelectionByKeyboard({
+      state,
+      key: 'Tab',
+      shiftKey: true,
+      primaryModKey: false,
+      rowCount: 1_000_000,
+      columnIds: COLUMNS,
+      viewportHeight: 720,
+      rowHeight: 36,
+      resolveRowId,
+    });
+    expect(tabBack.state.active).toEqual({
+      rowId: 'r0',
+      columnId: 'c3',
+      rowIndex: 0,
+      columnIndex: 3,
+    });
+
+    // Home / End 行内首尾
+    const toHome = moveSelectionByKeyboard({
+      state: tabBack.state,
+      key: 'Home',
+      shiftKey: false,
+      primaryModKey: false,
+      rowCount: 1_000_000,
+      columnIds: COLUMNS,
+      viewportHeight: 720,
+      rowHeight: 36,
+      resolveRowId,
+    });
+    expect(toHome.state.active?.columnId).toBe('c0');
+    expect(toHome.state.active?.rowIndex).toBe(0);
+
+    // Ctrl+End 到百万行末格
+    const toTableEnd = moveSelectionByKeyboard({
+      state: toHome.state,
+      key: 'End',
+      shiftKey: false,
+      primaryModKey: true,
+      rowCount: 1_000_000,
+      columnIds: COLUMNS,
+      viewportHeight: 720,
+      rowHeight: 36,
+      resolveRowId,
+    });
+    expect(toTableEnd.state.active).toEqual({
+      rowId: 'r999999',
+      columnId: 'c3',
+      rowIndex: 999_999,
+      columnIndex: 3,
+    });
+
+    // 表尾格按 Tab 放行焦点移出网格，不锁死键盘
+    const exitTail = moveSelectionByKeyboard({
+      state: toTableEnd.state,
+      key: 'Tab',
+      shiftKey: false,
+      primaryModKey: false,
+      rowCount: 1_000_000,
+      columnIds: COLUMNS,
+      viewportHeight: 720,
+      rowHeight: 36,
+      resolveRowId,
+    });
+    expect(exitTail.handled).toBe(false);
+  });
+
+  it('maintains cross-window Shift range selection by stable rowId and columnId without mounted DOM', () => {
+    // 起点在首屏 r5/c1，然后跨过数十万未加载行 Shift 扩选到 r500010/c2
+    let state = selectSingleCell({ rowId: 'r5', columnId: 'c1', rowIndex: 5, columnIndex: 1 });
+    state = extendSelectionTo(state, {
+      rowId: null, // 模拟目标窗口尚未到货
+      columnId: 'c2',
+      rowIndex: 500_010,
+      columnIndex: 2,
+    });
+
+    // 数据到货后回填稳定 rowId
+    state = hydrateSelectionRowIds(state, index => (index === 500_010 ? 'r500010' : null));
+    expect(state.anchor?.rowId).toBe('r5');
+    expect(state.focus?.rowId).toBe('r500010');
+
+    const bounds = getSelectionBounds(state, COLUMNS);
+    expect(bounds).toMatchObject({
+      startRow: 5,
+      endRow: 500_010,
+      startCol: 1,
+      endCol: 2,
+      rowCount: 500_006,
+      colCount: 2,
+      anchorRowId: 'r5',
+      anchorColumnId: 'c1',
+      focusRowId: 'r500010',
+      focusColumnId: 'c2',
+    });
+
+    // 即使首行 r5 的 DOM 早已回收，中段和首尾格的选中判定仍然准确。
+    expect(isCellSelected(state, 5, 'r5', 'c1', 1, bounds)).toBe(true);
+    expect(isCellSelected(state, 250_000, 'r250000', 'c2', 2, bounds)).toBe(true);
+    expect(isCellSelected(state, 250_000, 'r250000', 'c0', 0, bounds)).toBe(false);
+    expect(isCellSelected(state, 500_011, 'r500011', 'c1', 1, bounds)).toBe(false);
+
+    // 按 Escape 收回单格选区
+    const collapsed = moveSelectionByKeyboard({
+      state,
+      key: 'Escape',
+      shiftKey: false,
+      primaryModKey: false,
+      rowCount: 1_000_000,
+      columnIds: COLUMNS,
+      viewportHeight: 720,
+      rowHeight: 36,
+      resolveRowId: index => `r${index}`,
+    });
+    expect(collapsed.handled).toBe(true);
+    expect(getSelectionBounds(collapsed.state, COLUMNS)?.rowCount).toBe(1);
+    expect(isCellActive(collapsed.state, 500_010, 'r500010', 'c2')).toBe(true);
+  });
+
+  it('tracks active cell by stable rowId after sort/locate moves it to a new index', () => {
+    const initial = selectSingleCell({ rowId: 'r10', columnId: 'c2', rowIndex: 10, columnIndex: 2 });
+    const located = new Map<string, number | null>([['r10', 42]]);
+
+    // 列顺序发生变化后依然按稳定 columnId 跟随。
+    const reorderedColumns = ['c0', 'c2', 'c1', 'c3'];
+    const reconciled = reconcileSelectionAfterLocate(initial, located, 100, reorderedColumns);
+    expect(reconciled.active).toEqual({
+      rowId: 'r10',
+      columnId: 'c2',
+      rowIndex: 42,
+      columnIndex: 1,
+    });
+
+    // 活动行离开当前视图时，焦点落在可解释的相邻行并清空失效 ID。
+    const removed = reconcileSelectionAfterLocate(
+      reconciled,
+      new Map<string, number | null>([['r10', null]]),
+      30,
+      reorderedColumns
+    );
+    expect(removed.active).toEqual({
+      rowId: null,
+      columnId: 'c2',
+      rowIndex: 29,
+      columnIndex: 1,
+    });
+    expect(createEmptySelectionState().active).toBeNull();
+  });
+});

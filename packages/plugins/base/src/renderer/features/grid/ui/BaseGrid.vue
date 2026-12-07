@@ -5,6 +5,7 @@ import { onNextFrame } from '@linnya/renderer-ui';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import {
   computed,
+  nextTick,
   onBeforeUnmount,
   onMounted,
   shallowRef,
@@ -24,9 +25,23 @@ import {
   DEFAULT_COLUMN_OVERSCAN,
   collectProjectedColumnIds,
   computeHorizontalScrollMetrics,
+  computeScrollLeftToRevealColumn,
   splitGridColumns,
   type HorizontalScrollMetrics,
 } from '../functions/columnLayout';
+import {
+  createEmptySelectionState,
+  extendSelectionTo,
+  getSelectionBounds,
+  hydrateSelectionRowIds,
+  isCellActive,
+  isCellSelected,
+  moveSelectionByKeyboard,
+  reconcileSelectionAfterLocate,
+  selectSingleCell,
+  type GridCellAddress,
+  type GridSelectionState,
+} from '../functions/gridSelection';
 import {
   DEFAULT_ROW_OVERSCAN,
   applyWheelLogicalDelta,
@@ -67,10 +82,12 @@ const maxPhysicalBodyHeight = shallowRef(15_000_000);
 const logicalScrollTop = shallowRef(0);
 const physicalScrollTop = shallowRef(0);
 const scrollLeft = shallowRef(0);
-const activeRowIndex = shallowRef(0);
+const selectionState = shallowRef<GridSelectionState>(createEmptySelectionState());
 
 // 记下最近一次程序写回的物理 scrollTop，避免原生 scroll 回调按比例反算覆盖近处滚轮的精确行位置。
 let lastSyncedPhysicalScrollTop = 0;
+let locateGeneration = 0;
+let hadGridFocus = false;
 let resizeObserver: ResizeObserver | null = null;
 let cancelInitialMeasureFrame: (() => void) | null = null;
 
@@ -83,6 +100,8 @@ const resolvedColumns = computed<readonly BaseGridColumn[]>(() => {
     width: BASE_GRID_DEFAULT_COLUMN_WIDTH,
   }));
 });
+
+const allColumnIds = computed<readonly string[]>(() => resolvedColumns.value.map(col => col.id));
 
 const columnSplit = computed(() =>
   splitGridColumns(resolvedColumns.value, BASE_GRID_ACTION_COLUMN_WIDTH)
@@ -125,7 +144,6 @@ const projectedColumnIds = computed<readonly string[]>(() => {
   const split = columnSplit.value;
   const virtualIndices = virtualColumns.value.map(entry => entry.virtual.index);
   if (virtualIndices.length === 0 && split.scrollableColumns.length > 0) {
-    // 首次尺寸测量前先请求首屏约前 10 列，避免挂载初帧只有标题列有数据。
     const fallbackCount = Math.min(split.scrollableColumns.length, 10);
     return collectProjectedColumnIds(
       split.frozenLeftColumn,
@@ -168,6 +186,10 @@ const rowWindow = computed(() =>
   )
 );
 
+const selectionBounds = computed(() =>
+  getSelectionBounds(selectionState.value, allColumnIds.value)
+);
+
 const renderedRows = computed(() => {
   void windowController.revision.value;
   return rowWindow.value.items.map(slot => ({
@@ -175,6 +197,19 @@ const renderedRows = computed(() => {
     record: windowController.getRow(slot.index),
   }));
 });
+
+const isActiveCellMounted = computed(() => {
+  const active = selectionState.value.active;
+  if (!active) return false;
+  const { renderFirst, renderLast } = rowWindow.value;
+  if (active.rowIndex < renderFirst || active.rowIndex > renderLast) return false;
+  if (columnSplit.value.frozenLeftColumn?.id === active.columnId) return true;
+  return virtualColumns.value.some(entry => entry.column.id === active.columnId);
+});
+
+function resolveRowIdAt(rowIndex: number): string | null {
+  return windowController.getRow(rowIndex)?.rowId ?? null;
+}
 
 function requestCurrentWindow(): void {
   const { visibleFirst, visibleLast, renderFirst, renderLast } = rowWindow.value;
@@ -202,18 +237,63 @@ watch(
   { immediate: true }
 );
 
+watch(
+  () => windowController.revision.value,
+  () => {
+    // 窗口数据到达后立刻补齐远跳或初始化阶段尚未锁定的稳定行 ID。
+    const current = selectionState.value;
+    if (!current.active && windowController.rowCount.value > 0 && allColumnIds.value.length > 0) {
+      selectionState.value = selectSingleCell({
+        rowId: resolveRowIdAt(0),
+        columnId: allColumnIds.value[0],
+        rowIndex: 0,
+        columnIndex: 0,
+      });
+      return;
+    }
+    const hydrated = hydrateSelectionRowIds(current, resolveRowIdAt);
+    if (hydrated !== current) {
+      selectionState.value = hydrated;
+    }
+  }
+);
+
 watch(prefetchEnabledRef, enabled => {
   windowController.setPrefetchEnabled(enabled);
 });
 
+async function relocateSelectionByStableIds(): Promise<void> {
+  const current = selectionState.value;
+  const rowIds = new Set<string>();
+  if (current.active?.rowId) rowIds.add(current.active.rowId);
+  if (current.anchor?.rowId) rowIds.add(current.anchor.rowId);
+  if (current.focus?.rowId) rowIds.add(current.focus.rowId);
+  if (rowIds.size === 0) return;
+
+  const myGeneration = ++locateGeneration;
+  const query = { containerId: containerIdRef.value, sorts: sortsRef.value };
+  const entries = await Promise.all(
+    Array.from(rowIds, async rowId => [rowId, await sourceRef.value.locate(query, rowId)] as const)
+  );
+  if (myGeneration !== locateGeneration) return;
+
+  selectionState.value = reconcileSelectionAfterLocate(
+    selectionState.value,
+    new Map(entries),
+    windowController.rowCount.value,
+    allColumnIds.value
+  );
+}
+
 watch(
-  [sourceRef, containerIdRef, sortsRef],
+  [sourceRef, containerIdRef],
   () => {
+    locateGeneration += 1;
     logicalScrollTop.value = 0;
     physicalScrollTop.value = 0;
     scrollLeft.value = 0;
     lastSyncedPhysicalScrollTop = 0;
-    activeRowIndex.value = 0;
+    selectionState.value = createEmptySelectionState();
     if (viewportRef.value) {
       viewportRef.value.scrollTop = 0;
       viewportRef.value.scrollLeft = 0;
@@ -221,6 +301,24 @@ watch(
     windowController.reset();
   }
 );
+
+watch(sortsRef, () => {
+  windowController.reset();
+  void relocateSelectionByStableIds();
+});
+
+// 活动格随滚轮移出渲染窗口被卸载时，把焦点保底留给网格容器，避免键盘导航断开。
+watch(isActiveCellMounted, mounted => {
+  const viewport = viewportRef.value;
+  if (!viewport || !hadGridFocus) return;
+  if (!mounted) {
+    if (!viewport.contains(document.activeElement) || document.activeElement === viewport) {
+      viewport.focus({ preventScroll: true });
+    }
+    return;
+  }
+  void focusActiveCellDom();
+});
 
 function syncViewportSize(): void {
   const el = viewportRef.value;
@@ -246,6 +344,72 @@ function applyLogicalScrollTop(nextLogical: number): void {
     lastSyncedPhysicalScrollTop = targetPhysical;
     physicalScrollTop.value = targetPhysical;
   }
+}
+
+function applyScrollLeft(nextScrollLeft: number): void {
+  const el = viewportRef.value;
+  const clamped = clamp(nextScrollLeft, 0, horizontalMetrics.value.maxScrollLeft);
+  if (el) {
+    el.scrollLeft = clamped;
+    scrollLeft.value = el.scrollLeft;
+  } else {
+    scrollLeft.value = clamped;
+  }
+}
+
+function revealCell(rowIndex: number | null, columnIndex: number | null): void {
+  if (rowIndex !== null) {
+    const nextLogical = computeScrollTopToRevealRow(geometry.value, logicalScrollTop.value, rowIndex);
+    applyLogicalScrollTop(nextLogical);
+  }
+  if (columnIndex !== null) {
+    const nextLeft = computeScrollLeftToRevealColumn({
+      columnIndex,
+      columns: resolvedColumns.value,
+      frozenLeftWidth: columnSplit.value.frozenLeftWidth,
+      actionColumnWidth: columnSplit.value.actionColumnWidth,
+      viewportWidth: viewportWidth.value,
+      currentScrollLeft: scrollLeft.value,
+      maxScrollLeft: horizontalMetrics.value.maxScrollLeft,
+    });
+    if (nextLeft !== scrollLeft.value) {
+      applyScrollLeft(nextLeft);
+    }
+  }
+}
+
+async function focusActiveCellDom(): Promise<void> {
+  await nextTick();
+  const viewport = viewportRef.value;
+  const active = selectionState.value.active;
+  if (!viewport || !active) return;
+
+  const selector = `.base-grid__cell[data-row-index="${active.rowIndex}"][data-column-id="${CSS.escape(active.columnId)}"]`;
+  const cellEl = viewport.querySelector<HTMLElement>(selector);
+  if (cellEl) {
+    // 使用 preventScroll 避免浏览器原生聚焦滚动打乱超长表的算术逻辑映射。
+    cellEl.focus({ preventScroll: true });
+    return;
+  }
+  viewport.focus({ preventScroll: true });
+}
+
+function onViewportFocusIn(): void {
+  hadGridFocus = true;
+}
+
+function onViewportFocusOut(event: FocusEvent): void {
+  const viewport = viewportRef.value;
+  const nextTarget = event.relatedTarget;
+  if (viewport && nextTarget instanceof Node && viewport.contains(nextTarget)) {
+    return;
+  }
+  // 当焦点是因为滚动卸载活动格而落到 null 时，仍保留焦点归属以便立即接管。
+  if (nextTarget === null && !isActiveCellMounted.value && viewport) {
+    viewport.focus({ preventScroll: true });
+    return;
+  }
+  hadGridFocus = false;
 }
 
 function onViewportScroll(): void {
@@ -290,55 +454,66 @@ function onViewportWheel(event: WheelEvent): void {
   applyLogicalScrollTop(nextLogical);
 }
 
+function onCellMouseDown(
+  event: MouseEvent,
+  rowIndex: number,
+  rowId: string | null,
+  columnId: string,
+  columnIndex: number
+): void {
+  if (event.button !== 0) return;
+  const target: GridCellAddress = { rowId, columnId, rowIndex, columnIndex };
+  selectionState.value = event.shiftKey
+    ? extendSelectionTo(selectionState.value, target)
+    : selectSingleCell(target);
+  hadGridFocus = true;
+  void focusActiveCellDom();
+}
+
+function onViewportKeydown(event: KeyboardEvent): void {
+  if (windowController.rowCount.value <= 0 || allColumnIds.value.length === 0) return;
+
+  const result = moveSelectionByKeyboard({
+    state: selectionState.value,
+    key: event.key,
+    shiftKey: event.shiftKey,
+    primaryModKey: event.metaKey || event.ctrlKey,
+    rowCount: windowController.rowCount.value,
+    columnIds: allColumnIds.value,
+    viewportHeight: geometry.value.viewportHeight,
+    rowHeight: geometry.value.rowHeight,
+    resolveRowId: resolveRowIdAt,
+  });
+  if (!result.handled) return;
+
+  event.preventDefault();
+  selectionState.value = result.state;
+  revealCell(result.revealRowIndex, result.revealColumnIndex);
+  hadGridFocus = true;
+  void focusActiveCellDom();
+}
+
 function stepRow(action: RowKeyboardStepAction): number {
   const count = windowController.rowCount.value;
-  if (count <= 0) return -1;
+  if (count <= 0 || allColumnIds.value.length === 0) return -1;
+  const currentRow = selectionState.value.active?.rowIndex ?? 0;
+  const currentColIdx = selectionState.value.active?.columnIndex ?? 0;
+  const currentColId = allColumnIds.value[currentColIdx] ?? allColumnIds.value[0];
   const nextRow = stepRowIndexByKeyboard(
-    activeRowIndex.value,
+    currentRow,
     count,
     geometry.value.viewportHeight,
     geometry.value.rowHeight,
     action
   );
-  activeRowIndex.value = nextRow;
-  const nextLogical = computeScrollTopToRevealRow(geometry.value, logicalScrollTop.value, nextRow);
-  applyLogicalScrollTop(nextLogical);
+  selectionState.value = selectSingleCell({
+    rowId: resolveRowIdAt(nextRow),
+    columnId: currentColId,
+    rowIndex: nextRow,
+    columnIndex: currentColIdx,
+  });
+  revealCell(nextRow, currentColIdx);
   return nextRow;
-}
-
-function onViewportKeydown(event: KeyboardEvent): void {
-  if (windowController.rowCount.value <= 0) return;
-  const hasPrimaryMod = event.metaKey || event.ctrlKey;
-
-  if (event.key === 'ArrowDown') {
-    event.preventDefault();
-    stepRow(hasPrimaryMod ? 'last' : 'down');
-    return;
-  }
-  if (event.key === 'ArrowUp') {
-    event.preventDefault();
-    stepRow(hasPrimaryMod ? 'first' : 'up');
-    return;
-  }
-  if (event.key === 'PageDown') {
-    event.preventDefault();
-    stepRow('pageDown');
-    return;
-  }
-  if (event.key === 'PageUp') {
-    event.preventDefault();
-    stepRow('pageUp');
-    return;
-  }
-  if (event.key === 'Home') {
-    event.preventDefault();
-    stepRow('first');
-    return;
-  }
-  if (event.key === 'End') {
-    event.preventDefault();
-    stepRow('last');
-  }
 }
 
 function scrollToFraction(fraction: number): void {
@@ -350,16 +525,21 @@ function scrollToRow(rowIndex: number): void {
   const count = windowController.rowCount.value;
   if (count <= 0) return;
   const target = clamp(Math.floor(rowIndex), 0, count - 1);
-  activeRowIndex.value = target;
+  const currentColIdx = selectionState.value.active?.columnIndex ?? 0;
+  const currentColId = allColumnIds.value[currentColIdx] ?? allColumnIds.value[0];
+  if (currentColId) {
+    selectionState.value = selectSingleCell({
+      rowId: resolveRowIdAt(target),
+      columnId: currentColId,
+      rowIndex: target,
+      columnIndex: currentColIdx,
+    });
+  }
   applyLogicalScrollTop(target * geometry.value.rowHeight);
 }
 
 function scrollToHorizontalFraction(fraction: number): void {
-  const el = viewportRef.value;
-  if (!el) return;
-  const target = clamp(fraction, 0, 1) * horizontalMetrics.value.maxScrollLeft;
-  el.scrollLeft = target;
-  scrollLeft.value = el.scrollLeft;
+  applyScrollLeft(clamp(fraction, 0, 1) * horizontalMetrics.value.maxScrollLeft);
 }
 
 function getVisibleRowRange(): BaseGridVisibleRowRange {
@@ -396,6 +576,26 @@ function formatCellValue(value: JsonValue | undefined): string {
   return JSON.stringify(value);
 }
 
+function isGridCellActive(rowIndex: number, rowId: string | null, columnId: string): boolean {
+  return isCellActive(selectionState.value, rowIndex, rowId, columnId);
+}
+
+function isGridCellSelected(
+  rowIndex: number,
+  rowId: string | null,
+  columnId: string,
+  columnIndex: number
+): boolean {
+  return isCellSelected(
+    selectionState.value,
+    rowIndex,
+    rowId,
+    columnId,
+    columnIndex,
+    selectionBounds.value
+  );
+}
+
 onMounted(() => {
   maxPhysicalBodyHeight.value = measureRuntimeMaxPhysicalBodyHeight();
   syncViewportSize();
@@ -409,6 +609,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  locateGeneration += 1;
   if (cancelInitialMeasureFrame) {
     cancelInitialMeasureFrame();
     cancelInitialMeasureFrame = null;
@@ -428,7 +629,9 @@ defineExpose({
     (columnSplit.value.frozenLeftColumn ? 1 : 0) +
     virtualColumns.value.length +
     (columnSplit.value.actionColumnWidth > 0 ? 1 : 0),
-  getActiveRowIndex: () => activeRowIndex.value,
+  getActiveRowIndex: () => selectionState.value.active?.rowIndex ?? 0,
+  getSelectionState: () => selectionState.value,
+  getSelectionBounds: () => selectionBounds.value,
   getRequestCount: () => windowController.getStats().totalRequests,
   getCacheStats: () => windowController.getStats(),
   scrollToFraction,
@@ -452,60 +655,65 @@ defineExpose({
       ref="viewportRef"
       class="base-grid__viewport"
       role="grid"
-      tabindex="0"
+      aria-multiselectable="true"
+      :tabindex="isActiveCellMounted ? -1 : 0"
       :aria-label="ariaLabel"
       :aria-rowcount="windowController.rowCount.value + 1"
       :aria-colcount="resolvedColumns.length + 1"
       @scroll="onViewportScroll"
       @wheel="onViewportWheel"
       @keydown="onViewportKeydown"
+      @focusin="onViewportFocusIn"
+      @focusout="onViewportFocusOut"
     >
-      <div
-        class="base-grid__header"
-        role="row"
-        aria-rowindex="1"
-        :style="{ width: `${horizontalMetrics.renderedRowWidth}px` }"
-      >
+      <div class="base-grid__header" role="rowgroup">
         <div
-          v-if="columnSplit.frozenLeftColumn"
-          class="base-grid__header-cell base-grid__header-cell--frozen-left"
-          role="columnheader"
-          aria-colindex="1"
-          :data-column-id="columnSplit.frozenLeftColumn.id"
-          :style="{ width: `${columnSplit.frozenLeftWidth}px` }"
-        >
-          <span class="base-grid__cell-text">{{ columnSplit.frozenLeftColumn.label }}</span>
-        </div>
-
-        <div
-          class="base-grid__scroll-track"
-          :style="{ minWidth: `${columnSplit.scrollableTotalWidth}px` }"
+          class="base-grid__header-row"
+          role="row"
+          aria-rowindex="1"
+          :style="{ width: `${horizontalMetrics.renderedRowWidth}px` }"
         >
           <div
-            v-for="entry in virtualColumns"
-            :key="entry.column.id"
-            class="base-grid__header-cell base-grid__header-cell--virtual"
-            :class="{ 'base-grid__header-cell--numeric': entry.column.type === 'number' }"
+            v-if="columnSplit.frozenLeftColumn"
+            class="base-grid__header-cell base-grid__header-cell--frozen-left"
             role="columnheader"
-            :aria-colindex="entry.columnIndex + 1"
-            :data-column-id="entry.column.id"
-            :style="{
-              width: `${entry.virtual.size}px`,
-              transform: `translateX(${entry.offsetInTrack}px)`,
-            }"
+            aria-colindex="1"
+            :data-column-id="columnSplit.frozenLeftColumn.id"
+            :style="{ width: `${columnSplit.frozenLeftWidth}px` }"
           >
-            <span class="base-grid__cell-text">{{ entry.column.label }}</span>
+            <span class="base-grid__cell-text">{{ columnSplit.frozenLeftColumn.label }}</span>
           </div>
-        </div>
 
-        <div
-          class="base-grid__header-cell base-grid__header-cell--frozen-right"
-          role="columnheader"
-          :aria-colindex="resolvedColumns.length + 1"
-          aria-label="操作"
-          :style="{ width: `${columnSplit.actionColumnWidth}px` }"
-        >
-          <span aria-hidden="true">+</span>
+          <div
+            class="base-grid__scroll-track"
+            :style="{ minWidth: `${columnSplit.scrollableTotalWidth}px` }"
+          >
+            <div
+              v-for="entry in virtualColumns"
+              :key="entry.column.id"
+              class="base-grid__header-cell base-grid__header-cell--virtual"
+              :class="{ 'base-grid__header-cell--numeric': entry.column.type === 'number' }"
+              role="columnheader"
+              :aria-colindex="entry.columnIndex + 1"
+              :data-column-id="entry.column.id"
+              :style="{
+                width: `${entry.virtual.size}px`,
+                transform: `translateX(${entry.offsetInTrack}px)`,
+              }"
+            >
+              <span class="base-grid__cell-text">{{ entry.column.label }}</span>
+            </div>
+          </div>
+
+          <div
+            class="base-grid__header-cell base-grid__header-cell--frozen-right"
+            role="columnheader"
+            :aria-colindex="resolvedColumns.length + 1"
+            aria-label="操作"
+            :style="{ width: `${columnSplit.actionColumnWidth}px` }"
+          >
+            <span aria-hidden="true">+</span>
+          </div>
         </div>
       </div>
 
@@ -521,16 +729,15 @@ defineExpose({
           v-for="item in renderedRows"
           :key="item.slot.index"
           class="base-grid__row"
-          :class="{ 'base-grid__row--active': item.slot.index === activeRowIndex }"
           role="row"
           :aria-rowindex="item.slot.index + 2"
           :data-row-index="item.slot.index"
+          :data-row-id="item.record?.rowId"
           :style="{
             height: `${props.rowHeight}px`,
             width: `${horizontalMetrics.renderedRowWidth}px`,
             transform: `translateY(${item.slot.physicalTop}px)`,
           }"
-          @click="activeRowIndex = item.slot.index"
         >
           <div
             v-if="columnSplit.frozenLeftColumn"
@@ -538,8 +745,57 @@ defineExpose({
             :class="{ 'base-grid__cell--pending': !item.record }"
             role="gridcell"
             aria-colindex="1"
+            :tabindex="
+              isGridCellActive(
+                item.slot.index,
+                item.record?.rowId ?? null,
+                columnSplit.frozenLeftColumn.id
+              )
+                ? 0
+                : -1
+            "
+            :aria-selected="
+              isGridCellSelected(
+                item.slot.index,
+                item.record?.rowId ?? null,
+                columnSplit.frozenLeftColumn.id,
+                0
+              )
+                ? 'true'
+                : 'false'
+            "
+            :data-row-index="item.slot.index"
+            :data-row-id="item.record?.rowId"
             :data-column-id="columnSplit.frozenLeftColumn.id"
+            :data-active="
+              isGridCellActive(
+                item.slot.index,
+                item.record?.rowId ?? null,
+                columnSplit.frozenLeftColumn.id
+              )
+                ? 'true'
+                : undefined
+            "
+            :data-selected="
+              isGridCellSelected(
+                item.slot.index,
+                item.record?.rowId ?? null,
+                columnSplit.frozenLeftColumn.id,
+                0
+              )
+                ? 'true'
+                : undefined
+            "
             :style="{ width: `${columnSplit.frozenLeftWidth}px` }"
+            @mousedown="
+              onCellMouseDown(
+                $event,
+                item.slot.index,
+                item.record?.rowId ?? null,
+                columnSplit.frozenLeftColumn.id,
+                0
+              )
+            "
           >
             <span class="base-grid__cell-text">
               {{ item.record ? formatCellValue(item.record.cells[columnSplit.frozenLeftColumn.id]) : '…' }}
@@ -560,11 +816,52 @@ defineExpose({
               }"
               role="gridcell"
               :aria-colindex="entry.columnIndex + 1"
+              :tabindex="
+                isGridCellActive(item.slot.index, item.record?.rowId ?? null, entry.column.id)
+                  ? 0
+                  : -1
+              "
+              :aria-selected="
+                isGridCellSelected(
+                  item.slot.index,
+                  item.record?.rowId ?? null,
+                  entry.column.id,
+                  entry.columnIndex
+                )
+                  ? 'true'
+                  : 'false'
+              "
+              :data-row-index="item.slot.index"
+              :data-row-id="item.record?.rowId"
               :data-column-id="entry.column.id"
+              :data-active="
+                isGridCellActive(item.slot.index, item.record?.rowId ?? null, entry.column.id)
+                  ? 'true'
+                  : undefined
+              "
+              :data-selected="
+                isGridCellSelected(
+                  item.slot.index,
+                  item.record?.rowId ?? null,
+                  entry.column.id,
+                  entry.columnIndex
+                )
+                  ? 'true'
+                  : undefined
+              "
               :style="{
                 width: `${entry.virtual.size}px`,
                 transform: `translateX(${entry.offsetInTrack}px)`,
               }"
+              @mousedown="
+                onCellMouseDown(
+                  $event,
+                  item.slot.index,
+                  item.record?.rowId ?? null,
+                  entry.column.id,
+                  entry.columnIndex
+                )
+              "
             >
               <span class="base-grid__cell-text">
                 {{ item.record ? formatCellValue(item.record.cells[entry.column.id]) : '' }}
