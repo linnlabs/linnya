@@ -1,3 +1,8 @@
+import {
+  GENERATION_MESSAGES_ZH,
+  GENERATION_MESSAGES_EN,
+} from '../grid/definitions/generationMessages';
+import { TASK_MESSAGES_ZH, TASK_MESSAGES_EN } from '../grid/definitions/taskMessages';
 import { BOARD_MESSAGES_ZH, BOARD_MESSAGES_EN } from '../board/definitions/boardMessages';
 import { GALLERY_MESSAGES_ZH, GALLERY_MESSAGES_EN } from '../gallery/definitions/galleryMessages';
 import type { MessageCatalogContribution } from '@app/localization';
@@ -61,6 +66,8 @@ const zh = {
 
   ...GALLERY_MESSAGES_ZH,
   ...GRID_MESSAGES_ZH,
+  ...GENERATION_MESSAGES_ZH,
+  ...TASK_MESSAGES_ZH,
   'base.document.addView': '新建视图',
   'base.document.renameView': '重命名视图',
   'base.document.removeView': '删除视图',
@@ -141,6 +148,8 @@ const en: Record<keyof typeof zh, string> = {
 
   ...GALLERY_MESSAGES_EN,
   ...GRID_MESSAGES_EN,
+  ...GENERATION_MESSAGES_EN,
+  ...TASK_MESSAGES_EN,
   'base.document.addView': 'New view',
   'base.document.renameView': 'Rename view',
   'base.document.removeView': 'Delete view',
