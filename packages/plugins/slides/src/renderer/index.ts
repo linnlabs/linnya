@@ -3,6 +3,7 @@ import type {
   RendererPluginContribution,
 } from '@plugin/renderer/pluginContribution';
 import { defineAsyncComponent, type Component } from 'vue';
+import { onBrowserIdle } from '@linnya/renderer-ui';
 import {
   SLIDES_ACTIVE_DOCUMENT_TYPE,
   SLIDES_DOCUMENT_TYPE,
@@ -54,15 +55,38 @@ export const SLIDES_RENDERER_AVAILABLE = true;
 
 // SlidesPage 会拉起 Konva、图表和整套文稿交互状态。contribution 入口只声明能力，
 // 进入含文稿的项目时可在空闲帧加载，页面挂载仍由打开动作触发。
-const slidesPageModules = import.meta.glob<{ default: Component }>('./page/SlidesPage.vue');
-async function loadSlidesPageComponent() {
+const slidesPageModules = import.meta.glob<{ default: Component; prepareSlideStage: () => void }>('./page/SlidesPage.vue');
+async function loadSlidesPageModule() {
   const loadSlidesPage = slidesPageModules['./page/SlidesPage.vue'];
   if (!loadSlidesPage) {
     throw new Error('[slides-renderer] SlidesPage chunk 未注册');
   }
-  return (await loadSlidesPage()).default;
+  return loadSlidesPage();
 }
-const SlidesPage = defineAsyncComponent(loadSlidesPageComponent);
+let needsStagePreparation = true;
+const SlidesPage = defineAsyncComponent(async () => {
+  // 前台已经要创建真实舞台，随后到达的空闲回调无需重复建一次。
+  needsStagePreparation = false;
+  return (await loadSlidesPageModule()).default;
+});
+
+async function prepareSlidesSurface(signal: AbortSignal): Promise<void> {
+  const page = await loadSlidesPageModule();
+  if (signal.aborted || !needsStagePreparation) return;
+  // 模块下载和求值结束时可能已经开始处理新输入，等新的空闲时机再触发原生绘图初始化。
+  await new Promise<void>(resolve => {
+    const cancelIdle = onBrowserIdle(finish);
+    function finish() {
+      cancelIdle();
+      signal.removeEventListener('abort', finish);
+      resolve();
+    }
+    signal.addEventListener('abort', finish, { once: true });
+  });
+  if (signal.aborted || !needsStagePreparation) return;
+  page.prepareSlideStage();
+  needsStagePreparation = false;
+}
 
 const slidesStylesheets = [
   editingCommandStylesheet,
@@ -109,7 +133,7 @@ export const slidesRendererPlugin: RendererPluginContribution = {
       createBackend: 'plugin-document',
       createHandlerId: 'slides.document-create',
       surfaceComponent: SlidesPage,
-      prepareSurface: async () => { await loadSlidesPageComponent(); },
+      prepareSurface: prepareSlidesSurface,
       readonlyPreviewComponent: defineAsyncComponent(() => import('./features/presentationPreview/ui/SlidesDocumentPreview.vue')),
       historyPreviewComponent: defineAsyncComponent(() => import('./features/presentationHistory/ui/SlidesHistoryPreview.vue')),
       shellClass: 'for-slides',
