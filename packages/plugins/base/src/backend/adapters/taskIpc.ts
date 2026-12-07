@@ -3,6 +3,7 @@ import { readBackendPluginRendererContext } from '@plugin/backend/pluginIpcRunti
 import { assertPluginRuntimeEnabled } from '@plugin/backend/pluginRuntime';
 import { basePluginMeta } from '../../shared/manifest/basePlugin';
 import { taskMessage } from '../../shared/features/tasks/messages';
+import { readTaskNotes } from '../features/tasks/noteHistory';
 import { actOnTask } from '../features/tasks/actions';
 import { TaskFailure } from '../features/tasks/functions/resolveTaskBindings';
 import { queryTasks } from '../features/tasks/query';
@@ -33,6 +34,11 @@ export function handleTaskRequest(
     request.action === 'waiting' ? request.projectId : requireBaseProject(db, request.table);
   const access = rowsFor(db, project).access;
   try {
+    if (request.action === 'notes')
+      return {
+        ok: true,
+        result: readTaskNotes(db, project, access.records, request.table, request.rowId),
+      };
     const result =
       request.action === 'waiting'
         ? queryTasks(db, project, access.records, 'waiting', { kind: 'user' })

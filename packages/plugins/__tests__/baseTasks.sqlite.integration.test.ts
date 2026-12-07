@@ -451,6 +451,23 @@ it('serializes competing task commands, rolls back a rejected host claim, and ke
   expect(await cli([...second.slice(0, -1), '换一份说明'], winner)).toMatchObject({
     code: 'idempotency_conflict',
   });
+  const history = () => ui({ action: 'notes', table, rowId: row });
+  expect(history()).toMatchObject({
+    ok: true,
+    result: [
+      { kind: 'submit', note: '原始出处已补齐', createdAt: expect.any(Number) },
+      { kind: 'return', note: '请补原始出处', createdAt: expect.any(Number) },
+      { kind: 'submit', note: '交付第一稿', createdAt: expect.any(Number) },
+    ],
+  });
+  expect(ui({ action: 'notes', table, rowId: p.seed({ [r.status]: p.todo }) })).toEqual({
+    ok: true,
+    result: [],
+  });
+  expect(ui({ action: 'notes', table, rowId: 'missing' })).toMatchObject({
+    ok: false,
+    code: 'record_unavailable',
+  });
   expect(await cli(first, winner)).toEqual(attempts.find(a => a.ok));
   expect(read()).toEqual(final);
   expect(await cli(['task', 'waiting'])).toMatchObject({ result: [] });

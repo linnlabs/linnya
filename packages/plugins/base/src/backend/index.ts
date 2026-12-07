@@ -5,6 +5,7 @@ import { csvMigration } from './features/csv/importView';
 import { managementChanged } from '../shared/features/projectManagement/messages';
 import { submitPluginGeneration } from '@plugin/backend/pluginGeneration';
 import { generationBatches } from './features/generation/batches';
+import { taskNoteTimeMigration } from './features/tasks/noteHistory';
 import { handoffMigration } from './features/tasks/handoffs';
 import path from 'node:path';
 import { reviewMigration } from './features/tasks/reviews';
@@ -63,6 +64,7 @@ export function createBaseBackendPlugin(
       handoffMigration,
       csvMigration,
       creatorMigration,
+      taskNoteTimeMigration,
     ],
     documentTypeHooks: [createBaseDocumentHook(open)],
     pluginCli: createBaseCli(rowsFor),
