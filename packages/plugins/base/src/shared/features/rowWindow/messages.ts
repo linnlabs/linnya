@@ -1,3 +1,4 @@
+import { taskRow } from '../tasks/messages';
 import { filterSchema } from './conditions';
 import { JsonValueSchema } from '@app/schemas';
 import { z } from 'zod';
@@ -69,6 +70,7 @@ export const rowMessageSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('write'), request: cellWrite }),
 ]);
 export const rowSchema = z.strictObject({
+  task: taskRow.optional(),
   rowId: id,
   version: index,
   cells: z.record(z.string(), JsonValueSchema),

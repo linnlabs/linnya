@@ -100,6 +100,7 @@ export function actOnTask(
       const edges = (col?: { columnId: string }) =>
         col ? [...records.readTargets(rowId, col.columnId)] : [];
       const saved = {
+        ...(action === 'claim' && caller.agentId ? { agentId: caller.agentId } : {}),
         rowId,
         version,
         action,

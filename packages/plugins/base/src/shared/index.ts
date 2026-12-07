@@ -4,3 +4,4 @@ export type * from './definitions/rowWindow';
 export type * from './definitions/view';
 export type * from './definitions/generation';
 export type * from './definitions/csv';
+export type * from './definitions/tasks';

@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { generationOperations } from './generation';
 import {
   tagsResult,
@@ -94,7 +95,9 @@ export async function readWindowDelta(
   return deltaSchema.parse(await invoke({ op: 'delta', request, known }));
 }
 export async function readCurrentLayout(containerId: string) {
-  return layoutSchema.parse(await invoke({ op: 'layout', request: { containerId } }));
+  return layoutSchema
+    .safeExtend({ taskTable: z.literal(true).optional() })
+    .parse(await invoke({ op: 'layout', request: { containerId } }));
 }
 export function createBaseRendererRowSource(): BaseRowWindowSource &
   Required<Pick<BaseRowWindowSource, 'groups' | 'find' | 'subscribeTable' | 'generation'>> & {

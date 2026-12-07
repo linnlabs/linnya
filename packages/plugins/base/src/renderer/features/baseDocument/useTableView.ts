@@ -1,3 +1,4 @@
+import { createTaskPort } from '../rowWindowTransport/tasks';
 import { useGenerationModels } from './generationModels';
 import { useLocalization } from '@app/localization';
 import { gridMessage } from '../localization/messages';
@@ -30,6 +31,7 @@ export function useTableView() {
       actionError.value = message;
     }
   );
+  const taskPort = createTaskPort();
   const transport = createBaseRendererRowSource();
   const generation = useGenerationModels(transport.generation);
   // 各页面独立接纳更新，否则同文档的另一页面可能在本页编辑期间替换布局。
@@ -161,6 +163,7 @@ export function useTableView() {
       table: {
         source,
         ...resources,
+        tasks: layout.taskTable ? taskPort : undefined,
         generationAvailability: generation.availability,
         ...query,
         hiddenColumns,

@@ -23,6 +23,7 @@ const edge = z.object({
   state: z.enum(['active', 'in_trash', 'dangling', 'hidden', 'tag_mismatch']),
 });
 const receipt = z.object({
+  agentId: z.string().optional(),
   rowId: z.string(),
   version: z.number(),
   action: z.enum(['claim', 'submit', 'release']),

@@ -4,7 +4,7 @@ import { readLayout, requireBaseProject } from '../baseDocument/content';
 import { createRecordWindowSource } from './source';
 
 export function createBaseRows(open: OpenBaseRecords = openBaseRecords) {
-  return (db: PluginSqliteDatabasePort, projectId: string) => {
+  return (db: PluginSqliteDatabasePort, projectId: string, projectTasks = false) => {
     const access = open({ db, projectId });
     const layoutFor = (id: string) => {
       requireBaseProject(db, id, projectId);
@@ -12,7 +12,7 @@ export function createBaseRows(open: OpenBaseRecords = openBaseRecords) {
     };
     return {
       access,
-      source: createRecordWindowSource(db, projectId, access, layoutFor),
+      source: createRecordWindowSource(db, projectId, access, layoutFor, projectTasks),
       layoutFor,
     };
   };

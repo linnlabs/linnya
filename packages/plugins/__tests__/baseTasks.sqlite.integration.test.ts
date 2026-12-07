@@ -479,3 +479,51 @@ it('summarizes active project tables and uses the task inbox for its badge', asy
   ]);
   expect(waitingTasks(p.db, p.projectId, p.records)).toHaveLength(1);
 });
+
+it('projects task controls with hidden role fields and uses only the host conversation for grid handoffs', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const id = p.seed({ [p.roles.status]: p.todo });
+  const window = () =>
+    p
+      .rowsFor(p.db, p.projectId, true)
+      .source.readWindow({
+        containerId: p.table,
+        sorts: [],
+        columnIds: [p.roles.instructions],
+        window: { kind: 'range', start: 0, limit: 1 },
+      });
+  const run = {
+    kind: 'run',
+    runId: 'editor-run',
+    rootRunId: 'editor-run',
+    parentRunId: null,
+    toolCallId: null,
+    conversationId: 'editor',
+  } as const;
+  const action = (action: 'claim' | 'release' | 'submit', key: string) =>
+    p.ui({ action, table: p.table, rowId: id, revision: p.records.read(id)?.revision, key });
+  expect((await window()).rows[0]).toMatchObject({
+    cells: { [p.roles.instructions]: null },
+    task: { actions: { claim: { visible: true, disabled: true } } },
+  });
+  expect(action('claim', 'without-conversation')).toMatchObject({
+    ok: false,
+    code: 'conversation_required',
+  });
+  expect(withActionActor(run, () => action('claim', 'take'))).toMatchObject({ ok: true });
+  expect((await window()).rows[0].task).toMatchObject({
+    claimantLabel: 'editor',
+    claimedByOther: true,
+    actions: { release: { disabled: true } },
+  });
+  expect(
+    withActionActor({ ...run, conversationId: 'other' }, () => action('claim', 'race'))
+  ).toMatchObject({ ok: false, code: 'already_claimed', claimedByLabel: 'editor' });
+  expect(withActionActor(run, () => action('release', 'pause'))).toMatchObject({ ok: true });
+  expect(withActionActor(run, () => action('claim', 'retake'))).toMatchObject({ ok: true });
+  expect(withActionActor(run, () => action('submit', 'deliver'))).toMatchObject({ ok: true });
+  expect(p.records.read(id)?.values[p.roles.status]).toBe(p.review);
+});
