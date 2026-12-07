@@ -26,10 +26,11 @@ it('用户的模型生成文本和项目资产，同项目可把资产作为参�
       text: () => ({ generate: text }), supportsReferences: async () => true });
     const signal = new AbortController().signal;
     const item = { id: 'cover', prompt: 'cover', shape: { kind: 'size' as const, size: '2K' }, count: 1 };
-    expect(await execute(project, { kind: 'text', item }, 'selected-text', signal)).toEqual({ output: { kind: 'text', text: 'draft' } });
+    expect(await execute(project, { kind: 'text', item }, 'selected-text', signal)).toEqual({ output: { kind: 'text', text: 'draft', modelId: 'selected-text' } });
     expect(text).toHaveBeenCalledWith(expect.objectContaining({ modelId: 'selected-text', signal }));
     const first = await execute(project, { kind: 'image', item }, 'selected-image', signal);
     if (!('output' in first) || first.output.kind !== 'image') throw new Error(JSON.stringify(first));
+    expect(first.output.modelId).toBe('selected-image');
     const [id] = first.output.assetIds;
     expect(db.prepare('SELECT asset_id FROM project_asset_links WHERE project_id=?').all(project)).toEqual([{ asset_id: id }]);
     const withRef = { kind: 'image' as const, item: { ...item, referenceAssetIds: [id] } };

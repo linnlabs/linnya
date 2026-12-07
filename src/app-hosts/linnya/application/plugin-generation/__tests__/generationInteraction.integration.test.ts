@@ -36,7 +36,7 @@ defineGenerationContract(execute => {
 });
 
 it('确认只能由原窗口结算一次；旧事件不能再次提交，重复确认只写回一次', async () => {
-  const execute = vi.fn(async () => ({ output: { kind: 'text' as const, text: 'generated' } }));
+  const execute = vi.fn(async () => ({ output: { kind: 'text' as const, modelId: 'model', text: 'generated' } }));
   const host = createGenerationInteraction(execute, () => 'Target', () => true);
   const origin = input();
   const saved = vi.fn();
