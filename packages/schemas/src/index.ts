@@ -166,6 +166,7 @@ export * from './tools/workspace-file-history';
 export * from './tools/resource-read';
 export * from './tools/skill';
 export * from './tools/image-generation';
+export * from './plugin-generation';
 export * from './tools/web-common';
 export * from './tools/web-search';
 export * from './tools/web-read';
@@ -229,3 +230,5 @@ export { countTextUnitsZhEn, sliceTextByUnitsZhEn, type TextUnitKind } from './t
 export { refIdFromDigest, normalizeRef, stripRefPrefix, isValidRef, BLOCK_REF_PREFIX, type RefIdOptions } from './block-reference';
 
 export { KnowledgeIndexJobStatusSchema, type KnowledgeIndexJobStatus } from './knowledge-base';
+export * from './project-trash';
+export * from './plugin-generation-confirmation';

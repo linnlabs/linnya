@@ -1,3 +1,4 @@
+import { registerProjectTrashRequests } from './registerProjectTrashRequests';
 import { registerScheduledTaskRequests } from './registerScheduledTaskRequests';
 import type { CredentialStoragePort } from '../../../../../shared/credential-storage';
 import { registerProjectHandlers } from 'src/electron-main/ipc/handlers/projects/project-ipc';
@@ -55,6 +56,7 @@ export async function registerCoreBackendRendererRequestHandlers(input: {
     input.runtimeOwner.getProjectDeletion()
   );
   registerWorkspaceHandlers(input.runtimeOwner, ipc);
+  registerProjectTrashRequests(input.registry, database, {publish: event => input.rendererIntegration.publishWorkspaceMutation(event)});
   registerDocumentHistoryRequests(database, input.registry);
   registerDocumentPreviewRequests(input.runtimeOwner, input.registry);
   registerDocumentReferenceRequests(input.runtimeOwner, input.registry);

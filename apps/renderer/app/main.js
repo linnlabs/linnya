@@ -51,6 +51,7 @@ import { ensureConversationLocalizationRegistered } from '../domains/conversatio
 import { ensureConversationObservabilityRegistered } from '../domains/conversation/registrations/ensureConversationObservabilityRegistered'
 import { ensureConversationWindowCollapseScopeRegistered } from '../domains/conversation/registrations/ensureConversationWindowCollapseScopeRegistered'
 import { ensureEditorLocalizationRegistered } from '../domains/editor/orchestration/ensureEditorLocalizationRegistered'
+import { installGenerationConfirmation } from './plugins/orchestration/confirmPluginGeneration'
 import { ensurePluginContributionLocalizationRegistered } from './plugins/orchestration/ensurePluginContributionLocalizationRegistered'
 import { ensureRendererPluginLoadLocalizationRegistered } from './plugins/orchestration/ensureRendererPluginLoadLocalizationRegistered'
 import { ensureTableFillLocalizationRegistered } from './workflows/table-fill/orchestration/ensureTableFillLocalizationRegistered'
@@ -164,6 +165,7 @@ if (initialTheme !== uiStore.theme) {
 app.config.globalProperties.$uiStore = uiStore
 
 if (!isConversationFixture) {
+  if (window.electronAPI) installGenerationConfirmation(window.electronAPI)
   // 夹具不启动业务后台任务，避免模型请求、知识库请求和 SSE 干扰逐帧测量。
   startModelCatalogLifecycle().then(() => {
     app.onUnmount(syncScheduledDefaultModel())

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { createDeferred } from './__fixtures__/deferred';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { ConversationAgentIds } from '@app/schemas';
@@ -65,19 +66,6 @@ import {
 } from './runtimeRendererPluginLoader';
 
 const TestComponent = { name: 'RuntimeRendererPluginLoaderTest', template: '<div />' };
-
-interface Deferred<T> {
-  readonly promise: Promise<T>;
-  readonly resolve: (value: T) => void;
-}
-
-function createDeferred<T>(): Deferred<T> {
-  let resolvePromise: (value: T) => void = () => undefined;
-  const promise = new Promise<T>((resolve) => {
-    resolvePromise = resolve;
-  });
-  return { promise, resolve: resolvePromise };
-}
 
 beforeEach(() => {
   setActivePinia(createPinia());

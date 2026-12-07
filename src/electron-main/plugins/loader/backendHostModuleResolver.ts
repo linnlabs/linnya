@@ -43,6 +43,7 @@ import * as textUnitRuntime from '../../../plugin-sdk/backend/textUnitRuntime';
 import * as toolRuntime from '../../../plugin-sdk/backend/toolRuntime';
 import * as workspaceDocumentProjection from '../../../plugin-sdk/backend/workspaceDocumentProjection';
 import * as semanticRecords from '../../../plugin-sdk/backend/semanticRecords';
+import * as pluginGeneration from '../../../plugin-sdk/backend/pluginGeneration';
 import * as semanticFields from '../../../plugin-sdk/backend/semanticFields';
 import * as semanticTags from '../../../plugin-sdk/backend/semanticTags';
 import * as workspaceRuntime from '../../../plugin-sdk/backend/workspaceRuntime';
@@ -79,6 +80,7 @@ const backendHostModules = new Map<string, unknown>([
   ['@plugin/backend/colorPalette', colorPalette],
   ['@plugin/backend/runInputQuote', runInputQuote],
   ['@plugin/backend/semanticRecords', semanticRecords],
+  ['@plugin/backend/pluginGeneration', pluginGeneration],
   ['@plugin/backend/semanticFields', semanticFields],
   ['@plugin/backend/semanticTags', semanticTags],
   ['@plugin/backend/documentTypeBackendHook', documentTypeBackendHook],

@@ -1,3 +1,5 @@
+import { recordPendingPurge } from './purgeRecords';
+import { setRecordTrashState } from './recordTrash';
 import { readDocumentRecordTag } from './documentRecordTags';
 import { subscribeToRecordChanges } from './recordSubscriptions';
 import {storeCellSource} from './recordCellSources';
@@ -137,6 +139,7 @@ export function createSqliteRecordPort(
       return { kind: 'record_unavailable', id };
     if (doc.deletedAt !== null)
       return { kind: 'container_unavailable', containerId: row.containerId };
+    if (change.kind === 'restore' && recordPendingPurge(db,id)) return {kind:'record_unavailable',id};
     if (row.revision !== change.expectedRevision)
       return { kind: 'revision_conflict', id, currentRevision: row.revision };
     const inTrash = row.deleted_at !== null;
@@ -150,12 +153,7 @@ export function createSqliteRecordPort(
     }
     let revision = row.revision;
     if (inTrash !== (change.kind === 'trash')) {
-      db.prepare('UPDATE semantic_records SET deleted_at=? WHERE id=?').run(
-        change.kind === 'trash' ? Date.now() : null,
-        id
-      );
-      revision = layer.snapshotRecordLifecycle(id);
-      layer.recordLifecycleAction(project,id,change.kind,row.revision,revision);
+      revision = setRecordTrashState(db,layer,project,id,revision,change.kind);
     }
     return { kind: 'written', receipt: { id, revision } };
   }

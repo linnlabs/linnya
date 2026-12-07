@@ -2,6 +2,11 @@ import type { MessageCatalogContribution } from '@app/localization';
 import type { PluginContributionMessageKey } from './pluginContributionMessages';
 
 export const PLUGIN_CONTRIBUTION_MESSAGE_FALLBACKS = {
+  'plugins.generation.title': '确认生成',
+  'plugins.generation.text': '“{pluginName}”请求在项目“{projectName}”中生成 {itemCount} 项文本。',
+  'plugins.generation.image': '“{pluginName}”请求在项目“{projectName}”中生成 {itemCount} 项图片，共 {imageCount} 张。',
+  'plugins.generation.start': '开始生成',
+  'plugins.generation.cancel': '取消',
   'plugins.contribution.documentType.document.label': '文档',
   'plugins.contribution.documentType.document.createLabel': '新建文档',
   'plugins.contribution.documentType.document.defaultName': '未命名文档',
@@ -24,6 +29,11 @@ export const PLUGIN_CONTRIBUTION_MESSAGE_CATALOG: MessageCatalogContribution = {
   catalogs: {
     'zh-CN': PLUGIN_CONTRIBUTION_MESSAGE_FALLBACKS,
     'en-US': {
+      'plugins.generation.title': 'Confirm generation',
+      'plugins.generation.text': '{pluginName} requests text generation in project “{projectName}”. Items requested ({itemCount}).',
+      'plugins.generation.image': '{pluginName} requests image generation in project “{projectName}”. Items requested ({itemCount}), total images ({imageCount}).',
+      'plugins.generation.start': 'Generate',
+      'plugins.generation.cancel': 'Cancel',
       'plugins.contribution.documentType.document.label': 'Document',
       'plugins.contribution.documentType.document.createLabel': 'New document',
       'plugins.contribution.documentType.document.defaultName': 'Untitled document',

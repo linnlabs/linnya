@@ -169,6 +169,8 @@ declare global {
        */
       invoke: (channel: string, data?: unknown) => Promise<unknown> | undefined;
       on: (channel: string, callback: (payload: unknown) => void) => (() => void) | undefined;
+      installGenerationConfirmation: (present: (prompt: import('@app/schemas').GenerationPrompt, confirmUserAction: () => boolean) => Promise<import('@app/schemas').GenerationDecision['answer']>) => void;
+      invokePluginGeneration: (pluginId: string, channel: string, payload: unknown) => Promise<unknown>;
       'plugin:invoke': (pluginId: string, channel: string, payload: unknown) => Promise<unknown>;
       'plugin:onPush': (
         pluginId: string,
@@ -307,6 +309,7 @@ declare global {
       setProjectField: (
         request: import('@app/schemas').ProjectOverviewSetFieldRequest
       ) => Promise<unknown>;
+      manageProjectTrash: (request: import('@app/schemas').ProjectTrashRequest) => Promise<import('@app/schemas').ProjectTrashResult>;
       manageSemanticSchema: (
         request: import('@app/schemas').SemanticSchemaManageRequest
       ) => Promise<unknown>;

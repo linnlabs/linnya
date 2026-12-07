@@ -19,7 +19,7 @@ export function readDocumentTypeRecoveryAction(
     store.enabledPluginIds,
     store.states
   );
-  if (availability.state === 'enabled') return null;
+  if (availability.state === 'enabled' || availability.state === 'loading') return null;
   if (availability.state === 'disabled') {
     return {
       label: resolveCurrentPluginContributionMessage('plugins.contribution.documentType.recovery.enable'),

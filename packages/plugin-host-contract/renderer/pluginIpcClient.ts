@@ -14,3 +14,6 @@ export declare function invokeRendererPluginIpc<T>(
   channel: string,
   payload: unknown
 ): Promise<RendererPluginIpcResult<T>>;
+
+/** 从生成或重试按钮调用。Host 自己确认插件后端提交的项目与项数，返回原 handler 的结果。 */
+export declare function invokeRendererPluginGeneration<T>(pluginId: string, channel: string, payload: unknown): Promise<RendererPluginIpcResult<T>>;

@@ -1,3 +1,4 @@
+import { buildGenerationPreloadApi } from './generation-preload';
 import type { IpcRenderer, IpcRendererEvent } from 'electron';
 import { PluginInstallProgressEventSchema, type PluginInstallProgressEvent } from '@app/schemas';
 
@@ -14,6 +15,7 @@ function isPluginPushEnvelope(value: unknown): value is {
 
 export function buildPluginsPreloadApi(ipcRenderer: IpcRenderer) {
   return {
+    ...buildGenerationPreloadApi(ipcRenderer),
     'plugin:invoke': (pluginId: string, channel: string, payload: unknown) =>
       ipcRenderer.invoke('plugin:invoke', { pluginId, channel, payload }),
     'plugin:onPush': (

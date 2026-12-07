@@ -1,3 +1,4 @@
+import { workspaceTrashSchemas } from 'src/features/workspace/recycle-bin/infrastructure/workspaceTrash.schema';
 import { withContendingWorkspaceWriter } from '../../../../infra/sqlite/testkit/withContendingWorkspaceWriter';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
@@ -23,6 +24,7 @@ function createWorkspaceSchema(db: Database.Database): void {
       tags TEXT
     )
   `);
+  for (const sql of workspaceTrashSchemas) db.exec(sql);
 }
 
 async function flushMutationQueue(): Promise<void> {

@@ -1,6 +1,11 @@
 import type { MessageParams } from '@app/localization';
 
 export type PluginContributionMessageKey =
+  | 'plugins.generation.title'
+  | 'plugins.generation.text'
+  | 'plugins.generation.image'
+  | 'plugins.generation.start'
+  | 'plugins.generation.cancel'
   | 'plugins.contribution.documentType.document.label'
   | 'plugins.contribution.documentType.document.createLabel'
   | 'plugins.contribution.documentType.document.defaultName'

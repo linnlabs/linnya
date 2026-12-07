@@ -27,7 +27,7 @@ Host 实现位于 `application/document-assets`，只删除指定 `document_asse
 
 | 关系                             | 语义                                              | 写入方                                |
 | -------------------------------- | ------------------------------------------------- | ------------------------------------- |
-| `project_asset_links`            | 历史项目级 asset membership；本身不是项目文档身份 | 历史迁移或未来明确建模的项目 workflow |
+| `project_asset_links`            | 项目级 asset membership | 历史迁移和用户确认的项目生成 |
 | `conversation_event_asset_links` | immutable user/tool event 引用的附件              | EventStore 事务                       |
 | `document_asset_links`           | 文档正文引用的资源                                | 对应文档 workflow                     |
 
@@ -189,10 +189,9 @@ body。
 
 ## 项目成员关系
 
-项目资源库 VFS 技术投影和图片生成工具的自动项目登记已经删除。代码与 Git 演进审计确认：仓库从未存在“用户选择普通文件 → 写入
-`project_asset_links`
-→ 进入项目资源库”的正式产品流程；该表唯一明确的 live 写入者曾是图片生成工具，现已退役。因此当前没有需要补回的通用项目资产入口，未知历史关系继续保留，不根据
-`role/origin` 猜测用户意图。
+项目资源库 VFS 技术投影和对话图片生成工具的自动项目登记已经删除。未知历史关系继续保留。
+
+用户确认的插件出图是显式的项目资源动作。Host 在同一项的全部图片通过受管图片准入后，在一个事务里登记 `project_asset_links`，成功回调返回资产 ID。参考图也可以来自本项目活动文档的资产归属。
 
 普通用户内容进入项目树时必须由文档类型接管并创建正式 VFS 节点；Markdown 内嵌图片则属于 Markdown 文档自己的媒体生命周期。未来如果产品确实引入 Image 文档类型或独立“加入项目”动作，再由 workspace/app
 workflow 在 asset 身份登记之外显式建立文档或 membership 关系。禁止给通用登记函数增加

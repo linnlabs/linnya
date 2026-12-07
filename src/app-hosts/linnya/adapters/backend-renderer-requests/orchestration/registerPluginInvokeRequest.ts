@@ -1,24 +1,45 @@
 import type Database from 'better-sqlite3';
+import { z } from 'zod';
+import { GENERATION_BEGIN_CHANNEL, GENERATION_DECIDE_CHANNEL, GenerationDecisionSchema } from '@app/schemas';
 import { invokeBackendPluginIpcHandler } from '@plugin/backend/pluginIpcRuntime';
 import { dispatchPluginInvoke } from 'src/electron-main/ipc/handlers/plugins/pluginInvokeDispatcher';
-import { getRegisteredBackendPluginIpcChannels } from '../../../plugin-registry/builtin';
-import { getPluginRuntimeState } from '../../../plugin-registry/pluginRuntimeState';
+import { createProjectLifecycle } from 'src/domains/projects';
+import { modelCatalog } from 'src/domains/model-catalog';
+import { getAppDataPath } from 'src/shared/utils/pathManager';
+import { createGenerationInteraction } from '../../../application/plugin-generation/orchestration/generationInteraction';
+import { createPluginGenerationExecution } from '../../../application/plugin-generation/orchestration/executePluginGeneration';
+import { createImageGenerationPort, describeImageGenerationModel } from '../../image-generation';
+import { createDefaultHostInferencePort, createTextGenerationPort } from '../../inference';
+import { getRegisteredBackendPluginIpcChannels, listRegisteredBackendPluginMetas } from '../../../plugin-registry/builtin';
+import { getPluginRuntimeState, isPluginRuntimeEnabled } from '../../../plugin-registry/pluginRuntimeState';
 import type { BackendRendererRequestRegistryPort } from '../definitions/backendRendererRequest';
 import { createPluginRendererEvent } from './createPluginRendererEvent';
 
-/**
- * 已启用插件的界面请求入口。插件拿到的事件由 Host 创建：会话、取消信号和行动账本登记口，
- * 不接受业务 payload 代填身份。
- */
-export function registerPluginInvokeRequest(
-  registry: BackendRendererRequestRegistryPort,
-  readDb: () => Database.Database,
-): void {
+const invokeRequest = z.object({ pluginId: z.string().min(1), channel: z.string().min(1), payload: z.unknown() }).strict();
+
+export function registerPluginInvokeRequest(registry: BackendRendererRequestRegistryPort, readDb: () => Database.Database): void {
+  const dispatch = { getRuntimeState: getPluginRuntimeState, listAllowedChannels: getRegisteredBackendPluginIpcChannels, invokeHandler: invokeBackendPluginIpcHandler };
   registry.handleWithContext('plugin:invoke', (context, request) =>
-    dispatchPluginInvoke(context && createPluginRendererEvent(context, readDb), request, {
-      getRuntimeState: getPluginRuntimeState,
-      listAllowedChannels: getRegisteredBackendPluginIpcChannels,
-      invokeHandler: invokeBackendPluginIpcHandler,
-    })
-  );
+    dispatchPluginInvoke(context && createPluginRendererEvent(context, readDb), request, dispatch));
+
+  const interaction = createGenerationInteraction(createPluginGenerationExecution({ db: readDb, appDataRoot: getAppDataPath,
+    text: () => createTextGenerationPort({ inferencePort: createDefaultHostInferencePort() }), image: createImageGenerationPort,
+    async supportsReferences(id) {
+      await modelCatalog.initialize();
+      return describeImageGenerationModel(modelCatalog.getModel(id)).referenceImages;
+    },
+  }), id => createProjectLifecycle(readDb()).get(id).name, isPluginRuntimeEnabled);
+  registry.handleWithContext(GENERATION_BEGIN_CHANNEL, (context, raw) => {
+    if (!context) throw new Error('user_interface_required');
+    const request = invokeRequest.parse(raw);
+    const event = createPluginRendererEvent(context, readDb);
+    const plugin = listRegisteredBackendPluginMetas().find(meta => meta.id === request.pluginId);
+    if (!plugin) throw new Error('generation_plugin_unavailable');
+    return interaction.begin({ event, pluginId: plugin.id, pluginName: plugin.name, sessionId: context.rendererSessionId, signal: context.signal },
+      () => dispatchPluginInvoke(event, request, dispatch));
+  });
+  registry.handleWithContext(GENERATION_DECIDE_CHANNEL, (context, raw) => {
+    if (!context) throw new Error('user_interface_required');
+    return interaction.decide(context.rendererSessionId, GenerationDecisionSchema.parse(raw));
+  });
 }
