@@ -51,3 +51,5 @@ source/container/project 身份交给贡献 `openSource`，授权与资料检索
 只委派贡献列出的选项，不拦截平台导出。Markdown 动作可获得仅针对该目标的 `readMarkdownSnapshot`：
 活动会话身份吻合时捕获允许的未保存内容，否则走正式文档读取；不向插件暴露 Editor、全局 store 或任意读取函数。
 选知识库前已经取得同一文档快照，切换项目、停用或关闭会取消未完成的本地动作。
+
+插件的生成按钮与重试按钮走独立的人工调用入口，Host 在启动时把已有全局确认框接到隔离 Preload。确认摘要只显示插件、项目、种类、项数与图片合计；插件不能提供确认文案或接收模型选择。执行规则见[生成请求](../../../../src/app-hosts/linnya/application/plugin-generation/README.md)。

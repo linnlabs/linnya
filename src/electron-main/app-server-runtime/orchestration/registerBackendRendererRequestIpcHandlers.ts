@@ -4,6 +4,7 @@ import {
   type IpcMainInvokeEvent,
   type WebContents,
 } from 'electron';
+import { GENERATION_DECIDE_CHANNEL } from '@app/schemas';
 import { randomUUID } from 'node:crypto';
 import { Logger } from '../../../shared/logger';
 
@@ -19,6 +20,7 @@ import { getMainWindow } from '../../window-manager';
 export const LONG_RUNNING_RENDERER_REQUEST_TIMEOUT_MS: Readonly<Record<string, number>> = Object.freeze({
   'plugins:installFromRemote': 60 * 60_000,
   'plugins:cleanup-data': 60 * 60_000,
+  [GENERATION_DECIDE_CHANNEL]: 60 * 60_000,
   'workspace:project-trash': 60 * 60_000,
 });
 

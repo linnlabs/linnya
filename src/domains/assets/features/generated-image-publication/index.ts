@@ -6,3 +6,4 @@ export type {
 } from './definitions/generatedImagePublication';
 export { GeneratedImagePublicationError } from './definitions/generatedImagePublication';
 export { publishGeneratedImage } from './orchestration/publishGeneratedImage';
+export { registerGeneratedProjectAssets } from './infrastructure/sqlite/registerProjectAssets';
