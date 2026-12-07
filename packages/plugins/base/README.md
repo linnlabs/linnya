@@ -64,14 +64,14 @@
 
 ## Desktop 有数据表冒烟
 
-从仓库根目录执行，使用新的探针名。种子只含一个通过宿主语义层创建的活动标签，供新表创建第一列。后续写入都发生在隔离 Desktop 的克隆库中。[Desktop 探针](../../../scripts/development/features/desktop-probe/README.md) · [冒烟夹具](../__tests__/fixtures/baseDesktopSmoke.ts)
+从仓库根目录运行。选一个从未使用的探针名，以 `CI=1 pnpm -s probe up --name <实例> --mode bundled --size 1400x900` 启动独立空库。`CI=1` 可避免本地改动触发 Vite 整页重载。建表前，用 `status` 返回的 `workspaceDb` 只读核对 `semantic_tags` 的行数为 0。[Desktop 探针](../../../scripts/development/features/desktop-probe/README.md) · [冒烟夹具](../__tests__/fixtures/baseDesktopSmoke.ts)
 
-1. 运行 `pnpm exec tsx packages/plugins/__tests__/fixtures/baseDesktopSmoke.ts seed <新目录>`，然后用 `pnpm -s probe up --name base-records-smoke --clone-data <新目录> --size 1400x900` 启动 Desktop。
-2. 运行 `pnpm exec tsx packages/plugins/__tests__/fixtures/baseDesktopSmoke.ts populate base-records-smoke`。夹具连接该探针的 `connectionFile`，经 `write_file` 新建 `验收.base`，经 `plugin_cli` 创建品名、金额和阶段三列，以及「全部」「待审 · 金额降序」两个视图。200 行从会话文件读入 `write batch --mode chunked`。夹具核对 4 批共 200 行的回执，并打印 `projectId`、`documentId` 和三个字段 ID。
-3. 用 `pnpm -s probe open <documentId> --name base-records-smoke` 打开表。「全部」应有 200 行，首行是「样品 001 / 1 / 完成」。后续探针命令都带同一 `--name`。执行 `scroll --selector '.base-grid__viewport' --dy 4600`，可看到金额超过 120 的记录。
-4. `click 'text=待审 · 金额降序'` 切换到 100 条偶数金额。前三行应为 200、198、196，阶段均为「待审」。`dblclick 'text=样品 200'` 后依次执行 `press Meta+A`、`type '已核验样品 200'`、`press Enter`。用 `shot --selector '.document-surface--base'` 截图，文件位置见 `artifacts[0].path`。
-5. 将 `LINNYA_CLI_CONNECTION_FILE` 设为该实例 `status` 中的 `connectionFile`。执行 `pnpm -s linnya:cli tools call plugin_cli --project <projectId> --args-json '<请求>'`。请求的 `plugin_id` 为 `base`，`argv` 为 `["read","rows","<documentId>","--view","pending","--limit","1"]`。首行品名应为改后的值，`sources` 中品名来自 `user`，其余两格保留导入时的 `runId`。按 `nextCursor` 翻页可以核对两个视图的全部记录。
-6. 关闭「验收」文档标签，确认 `.document-surface--base` 已卸载。用 `restart --name base-records-smoke` 重启实例，再 `open` 原 `documentId`。切回「待审 · 金额降序」，首行仍应为「已核验样品 200 / 200 / 待审」。执行 `pnpm -s probe stop --name base-records-smoke` 结束自己的实例并保留截图。
+1. 运行 `pnpm exec tsx packages/plugins/__tests__/fixtures/baseDesktopSmoke.ts create <实例>`。夹具经 `write_file` 建立 `验收.base`，经 `plugin_cli` 直接创建品名（文本）、金额（数字）、阶段（单选），并保存「全部」和「待审 · 金额降序」两个视图。记录输出的项目 ID 和文档 ID。后续每一步均以 `pnpm exec tsx packages/plugins/__tests__/fixtures/baseDesktopSmoke.ts <步骤> <实例> <项目ID> <文档ID>` 调用。
+2. 打开「表格冒烟」项目的「文件」及「验收」，确认三列表头已显示、数据行数为 0。保持这一页打开，运行 `populate`。夹具核对 4 批共 200 行的提交回执；页面应出现「样品 001 / 1 / 完成」。网格的 `aria-rowcount` 包含表头，此时为 201。
+3. 双击「样品 001」，全选并输入「页面已核验」，按 Enter 提交。运行 `edit`，它先从 CLI 读回页面所写值，再将同一行的金额改为 701。确认打开的页面同时显示「页面已核验」和 701。运行 `hide` 与 `show`，每步确认阶段列依次消失和恢复。这两个步骤经 CLI 保存当前视图的显示列。
+4. 在「全部」点选「样品 002」，按两次 Shift+↓ 扩展到「样品 004」。运行 `delete`，夹具从真实网格选区读取三个行 ID，按当前版本经 CLI 原子回收，窗口应剩 197 行。将它输出的 `recycled` 作为 `restore` 步骤的最后一个参数。夹具先按 ID 读到 `inTrash: true`，再按回收后的版本恢复该行。页面应重新出现「样品 002」，共有 198 行。
+5. 运行 `CI=1 pnpm -s probe restart --name <实例>`，再次从项目「文件」打开「验收」。运行 `verify` 核对行数、首行两格、恢复行与三列显示顺序。切换到「待审 · 金额降序」，应有 99 条记录，首行为「样品 200 / 200 / 待审」。
+6. 在需要留证的步骤运行 `pnpm -s probe shot --selector .document-surface--base --name <实例>`，保存返回的 `artifacts[0].path`。用 `pnpm -s probe stop --name <实例>` 保留截图并结束该探针。
 
 ## 视图与引用预览
 
