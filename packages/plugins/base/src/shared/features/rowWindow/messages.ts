@@ -56,7 +56,22 @@ const cellWrite = z.strictObject({
   expectedVersion: index,
   value: JsonValueSchema,
 });
-export const backlinksResult = z.array(z.object({ id, fieldId: id }));
+export const backlinksResult = z.array(
+  z.object({
+    id,
+    fieldId: id,
+    fieldLabel: z.string().optional(),
+    source: z
+      .object({
+        projectId: id,
+        containerId: id,
+        rowId: id,
+        tableName: z.string(),
+        rowTitle: z.string(),
+      })
+      .optional(),
+  })
+);
 export const rowMessageSchema = z.discriminatedUnion('op', [
   z.strictObject({
     op: z.literal('backlinks'),

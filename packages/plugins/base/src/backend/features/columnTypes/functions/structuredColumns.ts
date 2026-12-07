@@ -1,3 +1,4 @@
+import { formatHistoryDateTime } from '@app/schemas';
 import { ScheduledTaskScheduleSchema } from '@app/schemas/scheduled-tasks';
 import { z } from 'zod';
 import { defineColumnType } from './defineColumnType';
@@ -69,7 +70,9 @@ function recurrenceText({ schedule, nextAt }: z.infer<typeof recurrence>): strin
         break;
     }
   }
-  return nextAt === null ? label : `${label}（下次 ${new Date(nextAt).toISOString()}）`;
+  return nextAt === null
+    ? label
+    : `${label}（下次 ${formatHistoryDateTime(nextAt, { locale: 'zh-CN' })}）`;
 }
 
 export const structuredColumns = {
@@ -103,7 +106,9 @@ export const structuredColumns = {
     text: ({ actor }) =>
       actor.kind === 'external'
         ? '外部 Agent'
-        : `${actor.kind === 'user' ? '用户' : 'Agent'} ${actor.id}`,
+        : actor.kind === 'user' && actor.id === 'local'
+          ? '本机用户'
+          : `${actor.kind === 'user' ? '用户' : 'Agent'} ${actor.id}`,
     sort: ({ actor }) => (actor.kind === 'external' ? 'external' : `${actor.kind}:${actor.id}`),
   }),
   recurrence: defineColumnType('recurrence', {

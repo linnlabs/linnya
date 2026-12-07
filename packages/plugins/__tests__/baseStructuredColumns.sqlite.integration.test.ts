@@ -191,9 +191,21 @@ it('projects project-scoped references, assets, actors and computed recurrence f
       link,
       JSON.stringify(relation),
     ]);
+    const backlink = {
+      id: from,
+      fieldId: link,
+      fieldLabel: '供应商',
+      source: {
+        projectId,
+        containerId: table,
+        rowId: from,
+        tableName: '报价.base',
+        rowTitle: '未命名记录',
+      },
+    };
     expect(await run(['read', 'backlinks', dest, to])).toEqual({
       ok: true,
-      result: [{ id: from, fieldId: link }],
+      result: [backlink],
     });
     expect(await run(['read', 'row', table, from])).toMatchObject({
       ok: true,
@@ -202,8 +214,8 @@ it('projects project-scoped references, assets, actors and computed recurrence f
         presentation: { [link]: { text: expect.stringContaining('云帆印刷、') } },
       },
     });
-    expect(await source.readBacklinks(dest, to)).toEqual([{ id: from, fieldId: link }]);
-    expect(await source.readBacklinks(dest)).toEqual([{ id: from, fieldId: link }]);
+    expect(await source.readBacklinks(dest, to)).toEqual([backlink]);
+    expect(await source.readBacklinks(dest)).toEqual([backlink]);
     const asset = 'purchase-scan';
     db.prepare(
       "INSERT INTO assets(id,uri,storage_status,created_at) VALUES (?,'asset:scan','local',1)"

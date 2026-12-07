@@ -9,6 +9,6 @@ export function viewProjection(layout: BaseLayout, viewId?: string) {
 }
 export function requireColumn(layout: BaseLayout, id: string) {
   const col = layout.columns.find(c => c.columnId === id);
-  if (!col) throw new Error(`此表没有绑定字段 ${id}。`);
+  if (!col) throw new Error('此表没有绑定这个字段。');
   return col;
 }

@@ -124,7 +124,7 @@ function validateLayout(stored: boolean) {
       if (view.group) refs.push(view.group.columnId);
       check(
         refs.every(field => fields.has(field)),
-        `视图 ${view.id} 引用了未绑定的字段`
+        `视图「${view.name}」引用了未绑定的字段`
       );
       if (view.group?.dateUnit)
         check(

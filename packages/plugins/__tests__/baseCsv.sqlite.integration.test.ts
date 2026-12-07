@@ -49,8 +49,22 @@ it('preflights by name, resumes an interrupted chunk and exports only visible so
   const check = (text: string) => previewCsv(db, projectId, runtime, tableId, text);
   expect(check('标题,成本\na,xx')).toMatchObject({
     invalidCells: 1,
-    issues: [{ row: 2, column: '成本' }],
+    issues: [{ row: 2, column: '成本', reason: expect.stringContaining('成本') }],
   });
+  const invalid = await importCsv(db, projectId, runtime, {
+    containerId: tableId,
+    text: '标题,成本\na,xx',
+    key: 'invalid-cost',
+    expectedRevision: check(text).revision,
+    createColumns: [],
+  });
+  expect(invalid).toMatchObject({
+    ok: false,
+    committed: 0,
+    failedRow: 2,
+    message: expect.stringContaining('成本'),
+  });
+  expect(invalid.message).not.toContain(cost);
   const pre = check(text);
   expect(pre.sample).toHaveLength(20);
   expect(pre.invalidCells).toBe(0);
@@ -89,6 +103,7 @@ it('preflights by name, resumes an interrupted chunk and exports only visible so
     },
   });
   const csv = await exportCsv(db, runtime, tableId, 'filtered');
+  expect(Buffer.from(csv.text).subarray(0, 3).toString('hex')).toBe('efbbbf');
   expect(parseCsv(csv.text)).toEqual({
     names: ['成本', '标题'],
     rows: [

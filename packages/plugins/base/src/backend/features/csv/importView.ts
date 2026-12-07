@@ -172,7 +172,14 @@ export async function importCsv(
       return {
         op: 'add',
         cells: Object.fromEntries(
-          columns.flatMap((col, j) => (col ? [[col.columnId, decode(col, row[j])]] : []))
+          columns.flatMap((col, j) => {
+            if (!col) return [];
+            try {
+              return [[col.columnId, decode(col, row[j])]];
+            } catch (error) {
+              throw new Error(`CSV 列「${names[j]}」：${errorToString(error)}`);
+            }
+          })
         ),
       };
     });

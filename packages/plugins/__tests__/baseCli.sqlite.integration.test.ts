@@ -139,6 +139,58 @@ const pageSchema = z.object({
   nextCursor: z.string().nullable(),
 });
 
+it.each(['select', 'status'] as const)(
+  'reads %s groups in current option order, with the empty group last',
+  async type => {
+    const p = await attachProjectCli(await baseWorkspace());
+    try {
+      const table = p.tableId;
+      const { columnId } = z
+        .object({ columnId: z.string() })
+        .parse(
+          await p.command(['structure', 'column-add', table, '0', '--file', p.locator], {
+            name: '编辑阶段',
+            type,
+            options: [{ name: '排期' }, { name: '复核' }],
+          })
+        );
+      const shape = z.object({
+        columns: z.tuple([
+          z.object({ options: z.array(z.object({ id: z.string(), name: z.string() })) }),
+        ]),
+      });
+      const [first, second] = shape.parse(await p.command(['read', 'structure', table])).columns[0]
+        .options;
+      await p.command(['structure', 'view-add', table, '1', '--file', p.locator], {
+        id: 'grouped',
+        name: '编辑进度',
+        type: 'grid',
+        group: { columnId },
+        rowHeight: 36,
+        filter: { kind: 'all', terms: [] },
+        order: { hasSort: false, sorts: [] },
+      });
+      await p.command(
+        ['write', 'batch', table, '--file', p.locator],
+        [null, second.id, first.id].map(value => ({ op: 'add', cells: { [columnId]: value } }))
+      );
+      const read = () => p.command(['read', 'groups', table, '--view', 'grouped']);
+      expect(await read()).toMatchObject({
+        groups: [{ key: first.id }, { key: second.id }, { key: null }],
+      });
+      await p.command(
+        ['structure', 'column-options', table, columnId, '2', '--file', p.locator],
+        [second, first]
+      );
+      expect(await read()).toMatchObject({
+        groups: [{ key: second.id }, { key: first.id }, { key: null }],
+      });
+    } finally {
+      await p.close();
+    }
+  }
+);
+
 it('imports 5,000 quotes from a conversation file and reads every quote through its filtered, sorted view', async () => {
   await withProjectCli(async ({ tableId, command, records, locator, send }) => {
     const updated = vi

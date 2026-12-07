@@ -86,7 +86,7 @@ export function createChangePreparation(runtime: Runtime, table: string, layout:
     }
     const entries = Object.entries(item.cells).map(([field, value]) => {
       const col = columns.get(field);
-      if (!col) throw new InputFailure('invalid_cell', `此表没有绑定字段 ${field}`, field);
+      if (!col) throw new InputFailure('invalid_cell', '此表没有绑定这个字段。', field);
       const context = contexts.get(field) ?? columnContext(runtime.access, col);
       contexts.set(field, context);
       const result = baseColumnTypes[col.type].parse(value, context);

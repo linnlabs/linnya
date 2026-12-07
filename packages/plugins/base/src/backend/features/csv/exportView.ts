@@ -76,6 +76,7 @@ export async function exportCsv(
     : {};
   const missing = [...assetIds].filter(id => filenames[id] === undefined);
   const text =
+    '\uFEFF' +
     csvLine(names) +
     rows
       .map(row =>

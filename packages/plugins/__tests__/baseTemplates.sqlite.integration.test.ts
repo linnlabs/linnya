@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict';
+import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
 import { setTimeout as nextTurn } from 'node:timers/promises';
 import { it, expect, onTestFinished } from 'vitest';
 import { baseWorkspace } from './fixtures/baseProject';
@@ -24,6 +26,43 @@ it.each(['novel', 'research'] as const)(
       createSemanticRecordPort(p.db, p.projectId)
     );
     expect(result.tasks).toMatchObject([{ category: 'todo', table: '任务.base' }]);
+    const table = result.tables.find(t =>
+      readLayout(p.db, t.id).columns.some(c => c.type === 'status')
+    );
+    assert(table);
+    const status = readLayout(p.db, table.id).columns.find(c => c.type === 'status');
+    assert(status?.options);
+    const runtime = createBaseRows()(p.db, p.projectId);
+    expect(status.options.map(o => [o.category, o.color])).toEqual([
+      ['todo', 'gray'],
+      ['doing', 'blue'],
+      ['review', 'orange'],
+      ['done', 'green'],
+      ['canceled', 'red'],
+    ]);
+    for (const [i, value] of [
+      null,
+      ...status.options
+        .slice(1)
+        .reverse()
+        .map(o => o.id),
+    ].entries()) {
+      assert.equal(
+        runtime.access.records.write({
+          kind: 'create',
+          expectedRevision: 0,
+          containerId: table.id,
+          positionKey: String(i),
+          cells: { [status.columnId]: { value } },
+        }).kind,
+        'written'
+      );
+    }
+    expect(
+      (
+        await runtime.source.groups({ containerId: table.id, sorts: [] }, status.columnId)
+      ).groups.map(g => g.key)
+    ).toEqual([...status.options.map(o => o.id), null]);
     for (const t of result.tables.filter(t => t.total))
       expect(readLayout(p.db, t.id).views.length).toBeGreaterThan(0);
     expect(

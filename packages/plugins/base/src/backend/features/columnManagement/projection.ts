@@ -65,7 +65,7 @@ export function projectFields(
     ];
   });
   const active = new Map(columns.map(c => [c.columnId, c]));
-  const names = new Map(layout.columns.map(c => [c.columnId, c.label ?? c.columnId]));
+  const names = new Map(layout.columns.map(c => [c.columnId, c.label]));
   const views = layout.views.map((view): BaseLayout['views'][number] => {
     const invalid: NonNullable<BaseView['invalidReferences']>[number][] = [];
     function keep(
@@ -74,7 +74,7 @@ export function projectFields(
       usable = active.has(columnId)
     ) {
       if (!usable && !invalid.some(r => r.columnId === columnId && r.usage === usage))
-        invalid.push({ columnId, label: names.get(columnId) ?? columnId, usage });
+        invalid.push({ columnId, label: names.get(columnId) ?? '失效字段', usage });
       return usable;
     }
     const filter = viewFilter(active, view.filter, id => {

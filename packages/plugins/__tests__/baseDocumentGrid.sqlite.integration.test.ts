@@ -366,7 +366,18 @@ it('keeps the open source cell readable when a referenced row is trashed in anot
     if (from.kind !== 'written') throw new Error(from.kind);
     const transport = createBaseRendererRowSource();
     expect(await transport.readBacklinks?.(p.otherId, id)).toEqual([
-      { id: from.receipt.id, fieldId: 'link' },
+      {
+        id: from.receipt.id,
+        fieldId: 'link',
+        fieldLabel: '来源字段',
+        source: {
+          projectId: p.projectId,
+          containerId: p.tableId,
+          rowId: from.receipt.id,
+          tableName: '报价.base',
+          rowTitle: '未命名记录',
+        },
+      },
     ]);
     await baseFileHandler.open(session);
     app.mount(node);

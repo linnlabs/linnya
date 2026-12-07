@@ -38,7 +38,9 @@ export function viewFilter(
   columns: ReadonlyMap<string, BaseColumn>,
   filter: BaseView['filter'],
   invalid = (id: string): void => {
-    throw new Error(`字段 ${id} 未绑定或不支持此筛选条件，请核对列类型和比较值。`);
+    throw new Error(
+      `${columns.get(id)?.label ?? '此列'}未绑定或不支持此筛选条件，请核对列类型和比较值。`
+    );
   }
 ) {
   return resolveFilter(
@@ -60,7 +62,7 @@ export function checkSorts(
     throw new Error('排序最多使用三个不同的列。');
   for (const sort of sorts) {
     const col = fields.get(sort.columnId);
-    if (!col || !canSort(col)) throw new Error(`字段 ${sort.columnId} 不支持标量排序。`);
+    if (!col || !canSort(col)) throw new Error(`${col?.label ?? '此列'}不支持标量排序。`);
   }
 }
 export function validateViewChange(columns: readonly BaseColumn[], change: ViewChange): ViewChange {

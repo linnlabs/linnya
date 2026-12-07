@@ -36,7 +36,7 @@ read groups TABLE [--view VIEW]
 read find TABLE 搜索文字 [--view VIEW] [--field FIELD ...] [--group-key JSON] [--start 0] [--limit 50]
 read view 返回视图配置、失效引用和表 revision。groups 返回当前分组列的 groups 与 version；多选行可以属于多个组。--group-key 传返回的原始 JSON 键，例如 '"open"'、42 或 null。find 默认在可见文本和网址列中查子串，重复 --field 可指定查找列；indices 为当前视图或组内从零起的行号。用最后命中序号加一作为下一页的 --start，少于 limit 个即末页。比较 version，水位变化时从头查。
 read row TABLE ROW
-read backlinks TABLE [ROW]
+read backlinks TABLE [ROW]  省略 ROW 查引用表文档的来源。fieldLabel 为来源列名，source 给出可打开的项目、表和行。
 backlinks 返回引用目标行的来源记录 ID 和 fieldId，省略 ROW 查询表文档。结构化格的原值见 cells，显示文字与排序键见 presentation。
 省略 --view 使用第一个视图，无视图时按手动顺序取所有绑定列。下一页原样传回 nextCursor，null 是末页。更改表、筛选或排序后从行号重新读。read row 返回 positionKey 和 inTrash，也可按 ID 读回收行。sources 按所读字段列出当前来源：user、带 runId 的 run、带批次与模型的 generation，null 表示没有可读来源。
 

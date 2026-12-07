@@ -1,3 +1,4 @@
+import { formatHistoryDateTime } from '@app/schemas';
 import type { JsonValue } from '@app/schemas';
 import { createSemanticRecordTestRuntime } from '@linnya/plugin-host-contract/backend/semanticRecordTestRuntime';
 import type { SemanticRecordCellWrite } from '@plugin/backend/semanticRecords';
@@ -99,7 +100,7 @@ it('round-trips all columns on a review record and projects names, order and ins
         nextAt,
       });
       expect(type.displayText(parsed.value, column(id))).toBe(
-        `每月最后一天 09:00（下次 ${new Date(nextAt).toISOString()}）`
+        `每月最后一天 09:00（下次 ${formatHistoryDateTime(nextAt, { locale: 'zh-CN' })}）`
       );
       expect(type.sortKey(parsed.value, column(id))).toBe(nextAt);
       continue;

@@ -6,12 +6,13 @@ export function columnContext(access: BaseRecordAccess, col: BaseColumn) {
     if (col.options)
       return {
         columnId: col.columnId,
+        label: col.label,
         options: col.options.map(o => ({ id: o.id, label: o.name })),
       };
     if (!access.optionsFor) throw new Error('当前宿主未提供共享字段选项。');
-    return { columnId: col.columnId, options: access.optionsFor(col.columnId) };
+    return { columnId: col.columnId, label: col.label, options: access.optionsFor(col.columnId) };
   }
-  return { columnId: col.columnId, options: [] };
+  return { columnId: col.columnId, label: col.label, options: [] };
 }
 export {
   viewProjection,

@@ -36,7 +36,10 @@ export function defineColumnType<Id extends BaseColumnTypeId, T extends StoredCe
       if (!rule.accepts || rule.accepts(parsed.data, column))
         return { ok: true, value: parsed.data };
     }
-    return { ok: false, message: `列 ${column.columnId} 需要${rule.expected}。` };
+    return {
+      ok: false,
+      message: `${column.label ? `「${column.label}」` : '此列'}需要${rule.expected}。`,
+    };
   }
   function checked(value: JsonValue, column: BaseColumnContext) {
     const result = parse(value, column);

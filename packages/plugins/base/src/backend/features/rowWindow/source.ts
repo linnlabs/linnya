@@ -62,8 +62,8 @@ export function createRecordWindowSource(
     const query = compileRecordQuery(layout, input.containerId, input.sorts, input.filter);
     if (!input.group) return { layout, query };
     const { columnId, key } = input.group;
-    if (!canGroup(requireColumn(layout, columnId)))
-      throw new Error(`字段 ${columnId} 不支持分组。`);
+    const column = requireColumn(layout, columnId);
+    if (!canGroup(column)) throw new Error(`${column.label ?? '此列'}不支持分组。`);
     return { layout, query: { ...query, group: { fieldId: columnId, key } } };
   }
   // 值、行版本和逐格来源须对应同一 SQLite 快照。
@@ -127,9 +127,22 @@ export function createRecordWindowSource(
     async groups(input, columnId) {
       if (input.group) throw new Error('只支持一层分组，请从整个视图读取组列表。');
       const { layout, query } = queryFor(input);
-      if (!canGroup(requireColumn(layout, columnId)))
-        throw new Error(`字段 ${columnId} 不支持分组。`);
-      return records.groups({ containerId: query.containerId, where: query.where }, columnId);
+      const column = requireColumn(layout, columnId);
+      if (!canGroup(column)) throw new Error(`${column.label ?? '此列'}不支持分组。`);
+      const result = records.groups(
+        { containerId: query.containerId, where: query.where },
+        columnId
+      );
+      if (column.type !== 'select' && column.type !== 'status') return result;
+      const options = columnContext(access, column).options;
+      const ranks = new Map(options.map((option, index) => [option.id, index]));
+      const rank = ({ key }: (typeof result.groups)[number]) =>
+        key === null
+          ? options.length + 1
+          : typeof key === 'string'
+            ? (ranks.get(key) ?? options.length)
+            : options.length;
+      return { ...result, groups: [...result.groups].sort((a, b) => rank(a) - rank(b)) };
     },
     async find(input, { columnIds, text, fromIndex, limit }) {
       const { layout, query } = queryFor(input);
@@ -141,7 +154,7 @@ export function createRecordWindowSource(
     },
     async readBacklinks(containerId, rowId) {
       layoutFor(containerId);
-      return readBaseBacklinks(records, containerId, rowId);
+      return readBaseBacklinks(db, projectId, records, layoutFor, containerId, rowId);
     },
     async readWindow(input) {
       return db
