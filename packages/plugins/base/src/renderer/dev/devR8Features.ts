@@ -189,8 +189,16 @@ export function enhanceDevPresetForR8(params: {
 
   const tasks = flags.withTasks
     ? createDevTaskPort({
-        writeStatusCell: (rowId, statusId) => {
-          const nextVer = (statusOverrides.get(rowId)?.version ?? 1) + 1;
+        writeStatusCell: async (rowId, statusId) => {
+          const prevVer = statusOverrides.get(rowId)?.version ?? 1;
+          const res = await orig.writeCell({
+            containerId: params.baseTable.containerId,
+            rowId,
+            columnId: 'c2',
+            expectedVersion: prevVer,
+            value: statusId,
+          });
+          const nextVer = res.ok ? res.result.version : prevVer + 1;
           statusOverrides.set(rowId, { version: nextVer, statusId });
           emitLocalChange(rowId, nextVer);
           return nextVer;
