@@ -175,18 +175,28 @@ export async function executeBaseCommand(
   if (
     command.kind === 'viewAdd' ||
     command.kind === 'viewUpdate' ||
+    command.kind === 'viewReorder' ||
     command.kind === 'viewDelete'
   ) {
-    const change =
-      command.kind === 'viewAdd'
-        ? { kind: 'add', view: newView(readLayout(db, table), file) }
-        : command.kind === 'viewUpdate'
-          ? {
-              kind: 'update',
-              id: command.viewId,
-              patch: command.file === undefined ? { coverColumnId: undefined } : file,
-            }
-          : { kind: 'remove', id: command.viewId };
+    let change;
+    switch (command.kind) {
+      case 'viewAdd':
+        change = { kind: 'add', view: newView(readLayout(db, table), file) };
+        break;
+      case 'viewUpdate':
+        change = {
+          kind: 'update',
+          id: command.viewId,
+          patch: command.file === undefined ? { coverColumnId: undefined } : file,
+        };
+        break;
+      case 'viewReorder':
+        change = { kind: 'reorder', ids: file };
+        break;
+      case 'viewDelete':
+        change = { kind: 'remove', id: command.viewId };
+        break;
+    }
     const next = editLayout(
       db,
       projectId,

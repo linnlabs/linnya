@@ -73,12 +73,16 @@ export const viewSettingsSchema = editableView
     order: true,
     group: true,
     findText: true,
+    rowHeight: true,
     coverColumnId: true,
     visibleColumns: true,
   })
   .partial();
 export type ViewSettings = Partial<
-  Pick<BaseView, 'filter' | 'order' | 'group' | 'findText' | 'coverColumnId' | 'visibleColumns'>
+  Pick<
+    BaseView,
+    'filter' | 'order' | 'group' | 'findText' | 'coverColumnId' | 'visibleColumns' | 'rowHeight'
+  >
 >;
 const viewPatch = editableView.omit({ id: true }).partial();
 export const viewChangeSchema = z.discriminatedUnion('kind', [
@@ -88,6 +92,7 @@ export const viewChangeSchema = z.discriminatedUnion('kind', [
     id,
     patch: viewPatch.refine(v => Object.keys(v).length > 0),
   }),
+  z.strictObject({ kind: z.literal('reorder'), ids: z.array(id) }),
   z.strictObject({ kind: z.literal('remove'), id }),
   z.strictObject({ kind: z.literal('duplicate'), id, newId: id, name }),
 ]);

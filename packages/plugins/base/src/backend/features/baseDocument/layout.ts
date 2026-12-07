@@ -7,6 +7,16 @@ export {
   type ViewChange,
 } from '../../../shared/features/baseDocument/layout';
 export function applyViewChange(layout: BaseLayout, change: ViewChange) {
+  if (change.kind === 'reorder') {
+    const available = new Map(layout.views.map(v => [v.id, v]));
+    if (change.ids.length !== available.size) throw new Error('请按新顺序提供当前所有视图。');
+    return change.ids.map(id => {
+      const view = available.get(id);
+      if (!view) throw new Error('视图列表包含重复或失效的视图。');
+      available.delete(id);
+      return view;
+    });
+  }
   if (change.kind === 'add') return [...layout.views, change.view];
   const original = layout.views.find(v => v.id === change.id);
   if (!original) throw new Error('找不到目标视图。');

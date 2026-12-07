@@ -929,3 +929,50 @@ it('writes immediately to independent title fields while older empty tables stay
     await p.close();
   }
 });
+
+it('persists all three row heights and reorders complete view layouts with a revision check', async () => {
+  const p = await attachProjectCli(await baseWorkspace());
+  try {
+    let rev = 0;
+    for (const id of ['a', 'b', 'c']) {
+      await p.command(['structure', 'view-add', p.tableId, String(rev++), '--file', p.locator], {
+        id,
+        name: id,
+        type: 'grid',
+        filter: { kind: 'all', terms: [] },
+        order: { hasSort: false, sorts: [] },
+        group: null,
+        rowHeight: 36,
+      });
+    }
+    for (const rowHeight of [56, 88, 36]) {
+      await p.command(
+        ['structure', 'view-update', p.tableId, 'b', String(rev++), '--file', p.locator],
+        { rowHeight }
+      );
+      expect(await p.command(['read', 'view', p.tableId, 'b'])).toMatchObject({
+        view: { rowHeight },
+      });
+    }
+    const reorder = (ids: string[], revision: number, code = 0) =>
+      p.command(
+        ['structure', 'view-reorder', p.tableId, String(revision), '--file', p.locator],
+        ids,
+        code
+      );
+    await reorder(['c', 'a', 'b'], rev++);
+    for (const ids of [
+      ['a', 'b'],
+      ['a', 'b', 'b'],
+      ['a', 'b', 'x'],
+    ])
+      await reorder(ids, rev, 1);
+    await reorder(['b', 'a', 'c'], rev - 1, 1);
+    expect(await p.command(['read', 'structure', p.tableId])).toMatchObject({
+      revision: rev,
+      views: [{ id: 'c' }, { id: 'a' }, { id: 'b', rowHeight: 36 }],
+    });
+  } finally {
+    await p.close();
+  }
+});

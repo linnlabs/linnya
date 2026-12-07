@@ -153,11 +153,17 @@ export function parseBaseCommand(argv: readonly string[]) {
         window,
       } as const;
     }
+    case 'structure view-reorder':
     case 'structure view-add': {
       const [table, revision, , locator] = z
         .tuple([id, index, z.literal('--file'), file])
         .parse(args);
-      return { kind: 'viewAdd', table, revision, file: locator } as const;
+      return {
+        kind: action === 'view-reorder' ? 'viewReorder' : 'viewAdd',
+        table,
+        revision,
+        file: locator,
+      } as const;
     }
     case 'structure view-update': {
       const [table, viewId, revision, , locator] = z

@@ -59,6 +59,7 @@ options.json 是完整的有序选项数组。保留选项必须带原 id（从 
 structure view-add TABLE 布局revision --file conversation:/view.json
 structure view-update TABLE VIEW 布局revision --file conversation:/patch.json
 structure view-update TABLE VIEW 布局revision --auto-cover 恢复画廊自动选封面
+structure view-reorder TABLE 布局revision --file conversation:/order.json  文件中按新顺序列出全表视图 ID 的 JSON 数组
 structure view-delete TABLE VIEW 布局revision
 view.json 示例：{"id":"quotes","name":"报价","type":"grid","visibleColumns":[{"columnId":"price","width":160}],"filter":{"kind":"all","terms":[{"fieldId":"vendor","kind":"equals","value":"甲"}]},"order":{"hasSort":true,"sorts":[{"columnId":"price","direction":"desc"}]},"group":null,"rowHeight":36}
 patch.json 只写修改项，例如 {"name":"待复核","rowHeight":56}。列宽最小 64，行高 36/56/88。布局类型 grid/kanban/gallery。画廊 coverColumnId 传图片列 ID，建视图时省略自动取首个图片列，传 null 关闭封面。卡片字段使用本视图的 visibleColumns；新建时省略它会选标题和最多三个正文字段，显式传入可选更多。group 可写 {"columnId":"stage"}，支持标量或多选的原值键。隐藏列从 visibleColumns 移除。手动排序用 {"hasSort":false,"sorts":[]}。sorts 最多三个不同标量列，方向 asc/desc，空值始终最后。filter 的 kind 为 all 或 any，terms 可有一层子组，例如 {"kind":"any","terms":[{"fieldId":"price","kind":"between","min":20,"max":80}]}。

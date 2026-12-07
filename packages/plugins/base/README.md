@@ -289,3 +289,7 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 ### 项目任务窗口
 
 概览页通过 `base:project-management` 传 `{ op: 'window', projectId, filter, start, limit }`，收到 `{ start, total, rows }`。`start` 从零起，`limit` 为 1–500；超出末尾返回总数和空数组。`filter` 支持 `all`、`waiting`、`todo`、`doing`、`review`、`done`、`canceled`。按表 ID、表内手动行序排列，行沿用整页的任务字段。`op: 'tables'` 单独读取表汇总，`op: 'count'` 读取待处理数。现有项目变化订阅使窗口失效，刷新时使用原筛选和起始行号。各次调用分别读取一份数据库快照。
+
+### 视图顺序与行高
+
+`structure view-reorder TABLE REV --file conversation:/views.json` 接收按新顺序排列的全部视图 ID。重复、遗漏、未知 ID 或布局版本冲突会保留原顺序。界面使用 `editTableView(containerId, expectedLayoutRevision, { kind: 'reorder', ids })`。`saveViewSettings` 的 `patch.rowHeight` 与 CLI 的 `structure view-update` 同样接受 36、56、88，只更新指定视图。
