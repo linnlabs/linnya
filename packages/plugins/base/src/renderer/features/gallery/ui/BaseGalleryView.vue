@@ -1,18 +1,32 @@
 <script setup lang="ts">
-import type { BaseWindowRow } from '@plugin/base/shared';
-import { ImageIcon } from '@linnya/renderer-ui/icons';
+import type { BaseView, BaseWindowRow } from '@plugin/base/shared';
+import { TagChip } from '@linnya/renderer-ui';
+import {
+  ChevronIcon,
+  ClockIcon,
+  ImageIcon,
+  ProgressCircleIcon,
+  SubtractCircleIcon,
+} from '@linnya/renderer-ui/icons';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import {
   BaseGridCellDisplay,
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+  formatGroupHeaderPresentation,
+  isChoiceDisplayColumnType,
+  isColumnGroupable,
   resolveCellEditorRegistration,
+  resolveColumnChoiceDisplay,
   resolveVisibleCardFields,
   useGridFind,
+  useGridGrouping,
   useTableUndoHistory,
   type BaseGridColumn,
+  type BaseGridDateGroupUnit,
   type BaseGridTableSource,
   type GridCellEditorRegistration,
   type GridCellEditorRegistry,
+  type GridGroupSection,
   type GridTranslateFn,
   type ResolvedCardFields,
 } from '../../grid';
@@ -27,6 +41,7 @@ import {
   computeGalleryCardRowPitch,
   computeGalleryColumnsPerRow,
   computeGalleryVirtualWindow,
+  computeGroupedGalleryVirtualWindow,
   extractGalleryCoverAsset,
 } from '../functions/galleryModel';
 import { useGalleryRuntime } from '../orchestration/useGalleryRuntime';
@@ -39,6 +54,9 @@ const props = withDefaults(
     table: BaseGridTableSource;
     columns: readonly BaseGridColumn[];
     coverColumnId?: string | null;
+    groupColumnId?: string | null;
+    groupDateUnit?: BaseGridDateGroupUnit;
+    collapsedGroupKeys?: readonly string[];
     cardColumnIds?: readonly string[];
     editorRegistry?: GridCellEditorRegistry;
     prefetchEnabled?: boolean;
@@ -47,6 +65,9 @@ const props = withDefaults(
   }>(),
   {
     coverColumnId: undefined,
+    groupColumnId: undefined,
+    groupDateUnit: undefined,
+    collapsedGroupKeys: undefined,
     cardColumnIds: undefined,
     editorRegistry: () => DEFAULT_GRID_CELL_EDITOR_REGISTRY,
     prefetchEnabled: true,
@@ -58,6 +79,8 @@ const props = withDefaults(
 const emit = defineEmits<{
   openRowDetail: [rowId: string];
   'update:coverColumnId': [columnId: string | null];
+  'update:group': [group: BaseView['group']];
+  'update:collapsedGroupKeys': [keys: readonly string[]];
   'update:cardColumnIds': [columnIds: readonly string[]];
 }>();
 
@@ -75,6 +98,70 @@ const runtime = useGalleryRuntime({
   cardColumnIds: computed(() => props.cardColumnIds),
   prefetchEnabled: computed(() => props.prefetchEnabled),
 });
+
+const localGroupColumnId = shallowRef<string | null>(null);
+
+watch(
+  () => [props.table.containerId, props.table.viewId],
+  () => {
+    localGroupColumnId.value = null;
+  }
+);
+
+const hasGroupsPort = computed(() => typeof props.table.source.groups === 'function');
+const groupableColumns = computed(() => props.columns.filter(col => isColumnGroupable(col.type)));
+
+const effectiveGroupColumnId = computed<string | undefined>(() => {
+  const requested =
+    props.groupColumnId !== undefined
+      ? props.groupColumnId
+      : props.table.groupColumnId !== undefined
+        ? props.table.groupColumnId
+        : localGroupColumnId.value;
+  if (!requested) return undefined;
+  return groupableColumns.value.some(col => col.id === requested) ? requested : undefined;
+});
+
+const activeGroupColumn = computed<BaseGridColumn | null>(() => {
+  const id = effectiveGroupColumnId.value;
+  return id ? (groupableColumns.value.find(col => col.id === id) ?? null) : null;
+});
+
+const effectiveGroupDateUnit = computed<BaseGridDateGroupUnit | undefined>(
+  () => props.groupDateUnit ?? props.table.groupDateUnit
+);
+
+function handleSelectGroupColumn(columnId: string | null): void {
+  if (props.groupColumnId === undefined) {
+    localGroupColumnId.value = columnId;
+  }
+  if (!columnId) {
+    emit('update:group', null);
+    return;
+  }
+  const col = groupableColumns.value.find(c => c.id === columnId);
+  const dateUnit =
+    col && (col.type === 'date' || col.type === 'datetime')
+      ? (effectiveGroupDateUnit.value ?? 'day')
+      : undefined;
+  emit('update:group', dateUnit ? { columnId, dateUnit } : { columnId });
+}
+
+const grouping = useGridGrouping({
+  source: computed(() => props.table.source),
+  containerId: computed(() => props.table.containerId),
+  viewId: computed(() => props.table.viewId ?? props.table.source.layoutTarget?.viewId ?? null),
+  filter: computed(() => props.table.filter),
+  sorts: computed(() => props.table.sorts ?? []),
+  groupColumnId: effectiveGroupColumnId,
+  groupColumn: computed(() => activeGroupColumn.value ?? undefined),
+  groupDateUnit: effectiveGroupDateUnit,
+  collapsedGroupKeys: computed(() => props.collapsedGroupKeys),
+  onCollapsedGroupKeysChange: keys => emit('update:collapsedGroupKeys', keys),
+  prefetchEnabled: computed(() => props.prefetchEnabled),
+});
+
+const isGrouped = computed(() => grouping.isGrouped.value);
 
 const viewportRef = ref<HTMLDivElement | null>(null);
 const viewportWidth = shallowRef(1024);
@@ -101,6 +188,30 @@ const virtualWindow = computed(() =>
   })
 );
 
+const groupedVirtualWindow = computed(() =>
+  computeGroupedGalleryVirtualWindow({
+    sections: grouping.sections.value,
+    columnsPerRow: columnsPerRow.value,
+    rowPitch: pitch.value.rowPitch,
+    viewportHeight: viewportHeight.value,
+    physicalScrollTop: scrollTop.value,
+    overscanRows: 2,
+  })
+);
+
+const trackPhysicalHeight = computed(() =>
+  isGrouped.value
+    ? groupedVirtualWindow.value.physicalTotalHeight
+    : virtualWindow.value.physicalTotalHeight
+);
+
+const isEmptyGallery = computed(() => {
+  if (isGrouped.value) {
+    return !grouping.loadingGroups.value && grouping.sections.value.length === 0;
+  }
+  return !runtime.loading.value && runtime.totalRows.value === 0;
+});
+
 interface RenderedGalleryCard {
   readonly recordIndex: number;
   readonly row: BaseWindowRow | undefined;
@@ -109,32 +220,34 @@ interface RenderedGalleryCard {
   readonly fields: ResolvedCardFields;
 }
 
-const renderedRows = computed(() => {
-  void runtime.revision.value;
+function buildRenderedCard(recordIndex: number, row: BaseWindowRow | undefined): RenderedGalleryCard {
   const coverCol = runtime.activeCoverColumn.value;
   const resolveAssetUrl = props.table.resolveAssetUrl;
+  let coverUrl: string | null = null;
+  let coverTotalCount = 0;
+  if (row && coverCol) {
+    const extracted = extractGalleryCoverAsset(row.cells[coverCol.id]);
+    coverTotalCount = extracted.totalCount;
+    if (extracted.assetId && resolveAssetUrl) {
+      coverUrl = resolveAssetUrl(extracted.assetId);
+    }
+  }
+  const fields = resolveVisibleCardFields({
+    row,
+    columns: runtime.cardColumns.value,
+    editorRegistry: props.editorRegistry,
+    translate: props.translate,
+  });
+  return { recordIndex, row, coverUrl, coverTotalCount, fields };
+}
 
+const renderedRows = computed(() => {
+  void runtime.revision.value;
   return virtualWindow.value.rowSlots.map(slot => {
     const items: RenderedGalleryCard[] = [];
     for (let offset = 0; offset < slot.recordCount; offset += 1) {
       const recordIndex = slot.firstRecordIndex + offset;
-      const row = runtime.getRow(recordIndex);
-      let coverUrl: string | null = null;
-      let coverTotalCount = 0;
-      if (row && coverCol) {
-        const extracted = extractGalleryCoverAsset(row.cells[coverCol.id]);
-        coverTotalCount = extracted.totalCount;
-        if (extracted.assetId && resolveAssetUrl) {
-          coverUrl = resolveAssetUrl(extracted.assetId);
-        }
-      }
-      const fields = resolveVisibleCardFields({
-        row,
-        columns: runtime.cardColumns.value,
-        editorRegistry: props.editorRegistry,
-        translate: props.translate,
-      });
-      items.push({ recordIndex, row, coverUrl, coverTotalCount, fields });
+      items.push(buildRenderedCard(recordIndex, runtime.getRow(recordIndex)));
     }
     return {
       gridRowIndex: slot.gridRowIndex,
@@ -144,7 +257,61 @@ const renderedRows = computed(() => {
   });
 });
 
+const groupChoiceDisplay = computed(() =>
+  activeGroupColumn.value && isChoiceDisplayColumnType(activeGroupColumn.value.type)
+    ? resolveColumnChoiceDisplay(activeGroupColumn.value)
+    : null
+);
+
+const renderedGroupedSlots = computed(() => {
+  void grouping.revision.value;
+  const col = activeGroupColumn.value ?? undefined;
+  return groupedVirtualWindow.value.slots.map(slot => {
+    if (slot.kind === 'group-header') {
+      const presentation = formatGroupHeaderPresentation(
+        slot.section.key,
+        col,
+        props.translate,
+        slot.section.label,
+        effectiveGroupDateUnit.value
+      );
+      return {
+        kind: 'group-header' as const,
+        key: slot.key,
+        section: slot.section,
+        presentation,
+        physicalTop: slot.physicalTop,
+      };
+    }
+    const items: RenderedGalleryCard[] = [];
+    for (let offset = 0; offset < slot.recordCount; offset += 1) {
+      const flatIndex = slot.firstFlatIndex + offset;
+      const row = grouping.getDataRow(flatIndex);
+      items.push(buildRenderedCard(flatIndex, row));
+    }
+    return {
+      kind: 'card-row' as const,
+      key: slot.key,
+      section: slot.section,
+      physicalTop: slot.physicalTop,
+      items,
+    };
+  });
+});
+
 function syncViewportDemand(): void {
+  if (isGrouped.value) {
+    const win = groupedVirtualWindow.value;
+    if (win.renderLastFlat < win.renderFirstFlat) return;
+    grouping.syncViewport({
+      visibleFirst: win.visibleFirstFlat,
+      visibleLast: win.visibleLastFlat,
+      renderFirst: win.renderFirstFlat,
+      renderLast: win.renderLastFlat,
+      columnIds: runtime.requestedColumnIds.value,
+    });
+    return;
+  }
   const win = virtualWindow.value;
   if (win.renderLastRecord < win.renderFirstRecord) return;
   runtime.syncViewport({
@@ -304,6 +471,9 @@ const undoHistory = useTableUndoHistory({
   translate: computed(() => props.translate),
   onAfterApply: () => {
     void runtime.reloadGallery();
+    if (isGrouped.value) {
+      void grouping.reloadGroups();
+    }
   },
 });
 
@@ -313,10 +483,10 @@ const galleryFind = useGridFind({
   filter: computed(() => props.table.filter),
   sorts: computed(() => props.table.sorts ?? []),
   resolvedColumns: computed(() => props.columns),
-  isGrouped: computed(() => false),
-  groupColumnId: computed(() => undefined),
-  groupSections: computed(() => []),
-  expandGroup: () => {},
+  isGrouped,
+  groupColumnId: effectiveGroupColumnId,
+  groupSections: grouping.sections,
+  expandGroup: grouping.expandGroup,
   scrollToFlatRow: scrollToRow,
 });
 
@@ -353,6 +523,8 @@ const exposedHandle: BaseGalleryExposedHandle = {
   scrollToFraction,
   isVisibleRangeLoaded,
   getScrollMetrics,
+  getGroups: () => grouping.sections.value,
+  toggleGroupCollapsed: grouping.toggleGroupCollapsed,
   getFindState: () => galleryFind.state.value,
   openFind: galleryFind.openFind,
   closeFind: galleryFind.closeFind,
@@ -368,9 +540,13 @@ defineExpose(exposedHandle);
 
 watch(
   () => [
+    isGrouped.value,
     runtime.totalRows.value,
     virtualWindow.value.renderFirstRecord,
     virtualWindow.value.renderLastRecord,
+    grouping.sections.value.length,
+    groupedVirtualWindow.value.renderFirstFlat,
+    groupedVirtualWindow.value.renderLastFlat,
   ],
   () => {
     syncViewportDemand();
@@ -424,10 +600,14 @@ onBeforeUnmount(() => {
       v-if="showConfigBar"
       :image-columns="runtime.imageColumns.value"
       :active-cover-column="runtime.activeCoverColumn.value"
+      :groupable-columns="groupableColumns"
+      :active-group-column="activeGroupColumn"
+      :has-groups-port="hasGroupsPort"
       :all-columns="columns"
       :card-columns="runtime.cardColumns.value"
       :translate="translate"
       @update:cover-column-id="emit('update:coverColumnId', $event)"
+      @update:group-column-id="handleSelectGroupColumn"
       @update:card-column-ids="emit('update:cardColumnIds', $event)"
     />
 
@@ -435,7 +615,7 @@ onBeforeUnmount(() => {
       {{ runtime.errorMessage.value }}
     </div>
     <div
-      v-else-if="!runtime.loading.value && runtime.totalRows.value === 0"
+      v-else-if="isEmptyGallery"
       class="base-gallery__empty"
       data-gallery-empty="true"
     >
@@ -450,8 +630,193 @@ onBeforeUnmount(() => {
     >
       <div
         class="base-gallery__track"
-        :style="{ height: `${virtualWindow.physicalTotalHeight}px` }"
+        :style="{ height: `${trackPhysicalHeight}px` }"
       >
+        <template v-if="isGrouped">
+          <template v-for="slot in renderedGroupedSlots" :key="slot.key">
+            <div
+              v-if="slot.kind === 'group-header'"
+              class="base-gallery__group-header"
+              data-gallery-group-header="true"
+              :data-gallery-group-key="slot.section.keyId"
+              :data-gallery-group-collapsed="slot.section.collapsed ? 'true' : 'false'"
+              :style="{ transform: `translateY(${slot.physicalTop}px)` }"
+            >
+              <button
+                type="button"
+                class="base-gallery__group-toggle"
+                :aria-expanded="!slot.section.collapsed"
+                :aria-label="
+                  tGallery('base.gallery.groupToggleAria', { label: slot.presentation.label })
+                "
+                data-gallery-group-toggle="true"
+                @click="grouping.toggleGroupCollapsed(slot.section.keyId)"
+              >
+                <ChevronIcon
+                  :direction="slot.section.collapsed ? 'right' : 'down'"
+                  class="base-gallery__group-chevron"
+                  aria-hidden="true"
+                />
+                <TagChip
+                  v-if="
+                    groupChoiceDisplay === 'tag' &&
+                    !slot.presentation.isEmpty &&
+                    slot.presentation.optionTokens
+                  "
+                  :label="slot.presentation.label"
+                  :background-color="slot.presentation.optionTokens.bg"
+                  text-color="var(--color-text-primary)"
+                />
+                <template v-else>
+                  <template v-if="slot.presentation.statusCategory && slot.presentation.optionTokens">
+                    <ProgressCircleIcon
+                      v-if="slot.presentation.statusCategory === 'todo'"
+                      progress="empty"
+                      class="base-gallery__group-icon"
+                      :style="{ color: slot.presentation.optionTokens.dot }"
+                      aria-hidden="true"
+                    />
+                    <ProgressCircleIcon
+                      v-else-if="slot.presentation.statusCategory === 'doing'"
+                      progress="half"
+                      class="base-gallery__group-icon"
+                      :style="{ color: slot.presentation.optionTokens.dot }"
+                      aria-hidden="true"
+                    />
+                    <ClockIcon
+                      v-else-if="slot.presentation.statusCategory === 'review'"
+                      class="base-gallery__group-icon"
+                      :style="{ color: slot.presentation.optionTokens.dot }"
+                      aria-hidden="true"
+                    />
+                    <ProgressCircleIcon
+                      v-else-if="slot.presentation.statusCategory === 'done'"
+                      progress="complete"
+                      class="base-gallery__group-icon"
+                      :style="{ color: slot.presentation.optionTokens.dot }"
+                      aria-hidden="true"
+                    />
+                    <SubtractCircleIcon
+                      v-else
+                      class="base-gallery__group-icon"
+                      :style="{ color: slot.presentation.optionTokens.dot }"
+                      aria-hidden="true"
+                    />
+                  </template>
+                  <span
+                    v-else-if="slot.presentation.optionTokens"
+                    class="base-gallery__group-dot"
+                    :style="{ backgroundColor: slot.presentation.optionTokens.dot }"
+                    aria-hidden="true"
+                  />
+                  <span class="base-gallery__group-label">{{ slot.presentation.label }}</span>
+                </template>
+              </button>
+              <span class="base-gallery__group-count" data-gallery-group-count="true">
+                {{ tGallery('base.gallery.groupCount', { count: slot.section.count }) }}
+              </span>
+            </div>
+
+            <div
+              v-else
+              class="base-gallery__row"
+              :data-gallery-group-row="slot.section.keyId"
+              :style="{
+                gridTemplateColumns: `repeat(${columnsPerRow}, minmax(0, 1fr))`,
+                columnGap: `${GALLERY_CARD_GAP_PX}px`,
+                height: `${pitch.cardHeight}px`,
+                transform: `translateY(${slot.physicalTop}px)`,
+              }"
+            >
+              <article
+                v-for="item in slot.items"
+                :key="item.recordIndex"
+                class="base-gallery__card"
+                tabindex="0"
+                :aria-label="formatCardTitle(item.row)"
+                :data-gallery-card-index="item.recordIndex"
+                :data-gallery-card-row-id="item.row?.rowId"
+                :data-find-match="
+                  galleryFind.state.value.activeFlatRowIndex === item.recordIndex ? 'true' : undefined
+                "
+                @click="item.row && emit('openRowDetail', item.row.rowId)"
+                @keydown="onCardKeydown($event, item.row, item.recordIndex)"
+              >
+                <div v-if="hasCover" class="base-gallery__cover" data-gallery-card-cover="true">
+                  <img
+                    v-if="item.coverUrl"
+                    class="base-gallery__cover-img"
+                    :src="item.coverUrl"
+                    :alt="tGallery('base.gallery.coverAlt', { title: formatCardTitle(item.row) })"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  <div
+                    v-else
+                    class="base-gallery__cover-placeholder"
+                    data-gallery-cover-placeholder="true"
+                  >
+                    <ImageIcon class="base-gallery__cover-placeholder-icon" aria-hidden="true" />
+                    <span>
+                      {{
+                        item.row
+                          ? tGallery('base.gallery.noCoverPlaceholder')
+                          : tGallery('base.gallery.loadingCard')
+                      }}
+                    </span>
+                  </div>
+                  <span
+                    v-if="item.coverTotalCount > 1"
+                    class="base-gallery__cover-badge"
+                    data-gallery-cover-badge="true"
+                  >
+                    {{ tGallery('base.gallery.imageCountBadge', { count: item.coverTotalCount - 1 }) }}
+                  </span>
+                </div>
+
+                <div class="base-gallery__body">
+                  <h3 class="base-gallery__title">{{ formatCardTitle(item.row) }}</h3>
+                  <div
+                    v-if="item.row && item.fields.visible.length > 0"
+                    class="base-gallery__fields"
+                  >
+                    <div
+                      v-for="col in item.fields.visible"
+                      :key="col.id"
+                      class="base-gallery__field"
+                      :data-gallery-card-field="col.id"
+                    >
+                      <span class="base-gallery__field-label">{{ col.label }}</span>
+                      <span class="base-gallery__field-value">
+                        <BaseGridCellDisplay
+                          v-if="isRichDisplay(getRegistration(col))"
+                          :column="col"
+                          :registration="getRegistration(col)"
+                          :value="item.row.cells[col.id]"
+                          :presentation-text="item.row.presentation?.[col.id]?.text"
+                          readonly
+                          :resolve-asset-url="table.resolveAssetUrl"
+                          :open-external-url="table.openExternalUrl"
+                          :translate="translate"
+                        />
+                        <template v-else>{{ formatFieldPlain(item.row, col) }}</template>
+                      </span>
+                    </div>
+                    <div
+                      v-if="item.fields.omittedCount > 0"
+                      class="base-gallery__more"
+                      data-gallery-card-more="true"
+                    >
+                      {{ tGallery('base.gallery.moreFields', { count: item.fields.omittedCount }) }}
+                    </div>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </template>
+        </template>
+
+        <template v-else>
         <div
           v-for="slot in renderedRows"
           :key="slot.gridRowIndex"
@@ -549,6 +914,7 @@ onBeforeUnmount(() => {
             </div>
           </article>
         </div>
+        </template>
       </div>
     </div>
   </section>

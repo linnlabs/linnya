@@ -1,6 +1,7 @@
 import type {
   BaseChoiceDisplay,
   BaseColumnChangeResult,
+  BaseColumnFormat,
   BaseColumnMutation,
   BaseColumnPreview,
   BaseColumnTypeId,
@@ -26,6 +27,7 @@ import {
   createOptionDraftsFromColumn,
   findOptionByName,
   isChoiceDisplayColumnType,
+  isFormatEditableColumnType,
   isOptionEditableColumnType,
   normalizeEditableColumnOptions,
   pickNextOptionColor,
@@ -75,6 +77,17 @@ export type GridActiveColumnDialog =
       readonly previewLoading: boolean;
       readonly preview: BaseColumnPreview | null;
       readonly previewStale: boolean;
+      readonly busy: boolean;
+      readonly error: string | null;
+    }
+  | {
+      readonly kind: 'format';
+      readonly column: BaseGridColumn;
+      readonly multiline: boolean;
+      readonly decimalPlaces: number | null;
+      readonly useGrouping: boolean;
+      readonly prefix: string;
+      readonly suffix: string;
       readonly busy: boolean;
       readonly error: string | null;
     };
@@ -302,12 +315,85 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     };
   }
 
+  function openFormatDialog(column: BaseGridColumn): void {
+    if (!isFormatEditableColumnType(column.type)) return;
+    closeMenu();
+    const settings = column.settings;
+    const decimalPlaces =
+      typeof settings?.decimalPlaces === 'number'
+        ? settings.decimalPlaces
+        : typeof column.decimalPlaces === 'number'
+          ? column.decimalPlaces
+          : null;
+    activeDialog.value = {
+      kind: 'format',
+      column,
+      multiline: (settings?.multiline ?? column.multiline) === true,
+      decimalPlaces,
+      useGrouping: settings?.useGrouping === true,
+      prefix: settings?.prefix ?? '',
+      suffix: settings?.suffix ?? '',
+      busy: false,
+      error: null,
+    };
+  }
+
+  function updateFormatDraft(
+    patch: Partial<{
+      readonly multiline: boolean;
+      readonly decimalPlaces: number | null;
+      readonly useGrouping: boolean;
+      readonly prefix: string;
+      readonly suffix: string;
+    }>
+  ): void {
+    const dialog = activeDialog.value;
+    if (!dialog || dialog.kind !== 'format' || dialog.busy) return;
+    activeDialog.value = { ...dialog, ...patch, error: null };
+  }
+
+  async function submitFormat(): Promise<boolean> {
+    const dialog = activeDialog.value;
+    if (!dialog || dialog.kind !== 'format' || dialog.busy) return false;
+    const translate = getTranslate();
+    const settings: BaseColumnFormat =
+      dialog.column.type === 'text'
+        ? { multiline: dialog.multiline }
+        : {
+            ...(dialog.decimalPlaces !== null ? { decimalPlaces: dialog.decimalPlaces } : {}),
+            useGrouping: dialog.useGrouping,
+            ...(dialog.prefix.length > 0 ? { prefix: dialog.prefix } : {}),
+            ...(dialog.suffix.length > 0 ? { suffix: dialog.suffix } : {}),
+          };
+
+    activeDialog.value = { ...dialog, busy: true, error: null };
+    const receipt = await applyColumnMutation({
+      kind: 'format',
+      containerId: options.containerId.value,
+      columnId: dialog.column.id,
+      ...(dialog.column.tagId ? { tagId: dialog.column.tagId } : {}),
+      expectedLayoutRevision: options.getLayoutTarget().expectedLayoutRevision,
+      settings,
+    });
+    if (!receipt.ok) {
+      activeDialog.value = {
+        ...dialog,
+        busy: false,
+        error: resolveGridText(translate, receipt.message),
+      };
+      return false;
+    }
+    finishCommittedColumnMutation(receipt.result, dialog.column.label);
+    return true;
+  }
+
   async function triggerColumnAction(action: GridColumnMenuActionId): Promise<void> {
     const menu = openMenu.value;
     if (!menu || menu.kind !== 'column') return;
     const { column } = menu;
     closeMenu();
     if (action === 'rename') openRenameDialog(column);
+    else if (action === 'format') openFormatDialog(column);
     else if (action === 'options') openOptionsDialog(column);
     else if (action === 'changeType') openChangeTypeDialog(column);
     else if (action === 'hide') await options.hideColumn(column.id);
@@ -794,10 +880,13 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     setChoiceDisplay,
     restoreHidden,
     openRenameDialog,
+    openFormatDialog,
     openRemoveDialog,
     openOptionsDialog,
     openChangeTypeDialog,
     setRenameDraft,
+    updateFormatDraft,
+    submitFormat,
     submitRename,
     submitRemove,
     addOptionDraft,

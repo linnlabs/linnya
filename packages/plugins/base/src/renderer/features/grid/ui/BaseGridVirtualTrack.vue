@@ -150,6 +150,12 @@ const emit = defineEmits<{
           ? 'true'
           : undefined
       "
+      :data-text-single-line="
+        entry.column.type === 'text' &&
+        (entry.column.settings?.multiline ?? entry.column.multiline) === false
+          ? 'true'
+          : undefined
+      "
       :title="
         props.getCellIssue(props.rowIndex, props.record?.rowId ?? null, entry.column.id)?.message ??
         undefined
@@ -174,7 +180,7 @@ const emit = defineEmits<{
         :multiline="
           shouldUseMultilineEditor({
             registration: entry.registration,
-            columnMultiline: entry.column.multiline,
+            columnMultiline: entry.column.settings?.multiline ?? entry.column.multiline,
             rowHeight: props.rowHeight,
             draft: props.editSession.draft,
           })

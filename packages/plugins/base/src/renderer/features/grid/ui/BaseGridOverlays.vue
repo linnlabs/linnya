@@ -11,6 +11,7 @@ import type { useGridEditController } from '../orchestration/useGridEditControll
 import type { useGridGeneration } from '../orchestration/useGridGeneration';
 import type { useGridPasteAndFill } from '../orchestration/useGridPasteAndFill';
 import type { useGridTasks } from '../orchestration/useGridTasks';
+import BaseGridBatchEditDialog from './BaseGridBatchEditDialog.vue';
 import BaseGridColumnDialogs from './BaseGridColumnDialogs.vue';
 import BaseGridColumnMenu, { type GridColumnGenerationAction } from './BaseGridColumnMenu.vue';
 import BaseGridFloatingEditor from './BaseGridFloatingEditor.vue';
@@ -47,6 +48,11 @@ const props = defineProps<{
   canDuplicateRows?: boolean;
   canInsertRows?: boolean;
   canDeleteRows?: boolean;
+  batchEditOpen?: boolean;
+  batchEditColumns?: readonly BaseGridColumn[];
+  batchEditSelectedCount?: number;
+  batchEditSubmitting?: boolean;
+  batchEditError?: string | null;
   translate: GridTranslateFn;
   onCommitEdit: (reason: GridEditCommitReason) => void;
   onCommitDirectValue: (value: JsonValue, reason: GridEditCommitReason) => void;
@@ -62,6 +68,8 @@ const emit = defineEmits<{
   openModelSettings: [kind: GenerationKind];
   closeRowMenu: [];
   selectRowMenuAction: [action: GridRowMenuActionId];
+  closeBatchEdit: [];
+  submitBatchEdit: [payload: { readonly columnId: string; readonly value: JsonValue }];
 }>();
 
 function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
@@ -157,6 +165,18 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
     @select-action="emit('selectRowMenuAction', $event)"
   />
 
+  <BaseGridBatchEditDialog
+    v-if="batchEditOpen"
+    :table="table"
+    :columns="batchEditColumns ?? allColumns"
+    :selected-count="batchEditSelectedCount ?? 0"
+    :submitting="Boolean(batchEditSubmitting)"
+    :error-message="batchEditError ?? null"
+    :translate="translate"
+    @close="emit('closeBatchEdit')"
+    @submit="emit('submitBatchEdit', $event)"
+  />
+
   <BaseGridColumnDialogs
     v-if="columnMenu.activeDialog.value"
     :dialog="columnMenu.activeDialog.value"
@@ -173,6 +193,8 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
     @select-target-type="columnMenu.selectChangeTypeTarget"
     @refresh-type-preview="columnMenu.refreshTypePreview"
     @confirm-type-change="columnMenu.confirmTypeChange"
+    @update:format-draft="columnMenu.updateFormatDraft"
+    @submit-format="columnMenu.submitFormat"
   />
 
   <BaseGridGenerationDialog

@@ -190,16 +190,23 @@
   white-space: nowrap;
 }
 
-/* ---------- 展开为整页形态：居中阅读宽度、字段两栏排布、长文本与图片通栏占满 ---------- */
+/* ---------- 展开为整页形态：仅覆盖当前表所在文档区域，保留侧栏与对话区可见可用 ---------- */
+
+:has(> .base-record-detail--expanded) {
+  position: relative;
+}
 
 .base-record-detail--expanded {
-  position: fixed;
+  position: absolute;
   inset: 0;
-  z-index: var(--linnya-ui-layer-modal);
+  z-index: var(--linnya-ui-layer-floating-panel);
   width: auto;
   max-width: none;
-  padding: calc(var(--space-10) + var(--space-2)) var(--space-8) var(--space-8);
+  height: auto;
+  padding: var(--space-6) var(--space-6) var(--space-8);
   border-left: none;
+  container-type: inline-size;
+  container-name: base-record-detail;
 }
 
 .base-record-detail--expanded > .base-record-detail__head,
@@ -234,11 +241,7 @@
   height: 96px;
 }
 
-@media (max-width: 720px) {
-  .base-record-detail--expanded {
-    padding: var(--space-6) var(--space-4);
-  }
-
+@container base-record-detail (max-width: 640px) {
   .base-record-detail--expanded .base-record-detail__fields {
     grid-template-columns: minmax(0, 1fr);
   }

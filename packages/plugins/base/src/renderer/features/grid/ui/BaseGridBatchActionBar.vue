@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { BaseButton, IconButton } from '@linnya/renderer-ui';
-import { CloseIcon, CopyIcon, DeleteIcon } from '@linnya/renderer-ui/icons';
+import { CloseIcon, CopyIcon, DeleteIcon, EditIcon } from '@linnya/renderer-ui/icons';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -11,17 +11,20 @@ import {
 const props = withDefaults(
   defineProps<{
     selectedCount: number;
+    canEdit?: boolean;
     canDelete: boolean;
     busy?: boolean;
     translate?: GridTranslateFn;
   }>(),
   {
+    canEdit: false,
     busy: false,
     translate: defaultGridMessageTranslate,
   }
 );
 
 const emit = defineEmits<{
+  edit: [];
   copy: [];
   delete: [];
   clear: [];
@@ -44,6 +47,20 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
     </span>
 
     <div class="base-grid__batch-actions">
+      <BaseButton
+        v-if="canEdit"
+        size="sm"
+        variant="ghost"
+        :disabled="busy"
+        data-batch-action="edit"
+        @click="emit('edit')"
+      >
+        <template #icon>
+          <EditIcon aria-hidden="true" />
+        </template>
+        {{ tGrid('base.grid.batch.edit') }}
+      </BaseButton>
+
       <BaseButton
         size="sm"
         variant="ghost"

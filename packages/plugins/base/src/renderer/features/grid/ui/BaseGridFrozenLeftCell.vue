@@ -102,6 +102,11 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
     :data-selected="isSelected ? 'true' : undefined"
     :data-fill-preview="isFillPreview ? 'true' : undefined"
     :data-issue="issueMessage ? 'true' : undefined"
+    :data-text-single-line="
+      column.type === 'text' && (column.settings?.multiline ?? column.multiline) === false
+        ? 'true'
+        : undefined
+    "
     :title="issueMessage ?? undefined"
     :style="{ width: `${width}px` }"
   >
@@ -145,7 +150,7 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
       :multiline="
         shouldUseMultilineEditor({
           registration,
-          columnMultiline: column.multiline,
+          columnMultiline: column.settings?.multiline ?? column.multiline,
           rowHeight,
           draft: editSession.draft,
         })

@@ -771,10 +771,15 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
     readonly text?: string;
   }): Promise<boolean> {
     const parsed = parseClipboardGrid(input);
+    const fallbackActiveCell =
+      options.activeCell.value ??
+      (options.rowCount.value === 0 && options.resolvedColumns.value.length > 0
+        ? { rowIndex: 0, columnIndex: 0 }
+        : null);
     const expanded = expandPasteMatrixToTarget({
       matrix: parsed,
       selectionBounds: options.selectionBounds.value,
-      activeCell: options.activeCell.value,
+      activeCell: fallbackActiveCell,
     });
     if (!expanded) return false;
 

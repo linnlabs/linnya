@@ -21,7 +21,13 @@ import {
   isColumnSortable,
 } from './gridViewQuery';
 
-export type GridColumnMenuActionId = 'rename' | 'options' | 'changeType' | 'hide' | 'delete';
+export type GridColumnMenuActionId =
+  | 'rename'
+  | 'format'
+  | 'options'
+  | 'changeType'
+  | 'hide'
+  | 'delete';
 export type GridColumnMenuQueryActionId = 'sortAsc' | 'sortDesc' | 'filterBy' | 'groupBy';
 
 export type GridOptionCategory = NonNullable<BaseColumnOption['category']>;
@@ -159,6 +165,10 @@ export function isOptionEditableColumnType(
 
 export function isChoiceDisplayColumnType(type: BaseColumnTypeId): type is 'select' | 'status' {
   return type === 'select' || type === 'status';
+}
+
+export function isFormatEditableColumnType(type: BaseColumnTypeId): type is 'number' | 'text' {
+  return type === 'number' || type === 'text';
 }
 
 /**
@@ -379,6 +389,12 @@ export function buildColumnMenuActions(params: {
       id: 'rename',
       label: formatGridMessage(translate, 'base.grid.column.menu.rename'),
     });
+    if (isFormatEditableColumnType(params.column.type)) {
+      items.push({
+        id: 'format',
+        label: formatGridMessage(translate, 'base.grid.column.menu.format'),
+      });
+    }
     if (isOptionEditableColumnType(params.column.type)) {
       items.push({
         id: 'options',

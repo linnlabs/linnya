@@ -163,6 +163,21 @@ const fixture = createDevGridFixture({
       allColumnsRef.value = applyDisplay(allColumnsRef.value);
       columnsRef.value = applyDisplay(columnsRef.value);
       hiddenColumnsRef.value = applyDisplay(hiddenColumnsRef.value);
+    } else if (change.kind === 'format') {
+      const applyFormat = (list: readonly BaseGridColumn[]) =>
+        list.map(col =>
+          col.id === change.columnId
+            ? {
+                ...col,
+                settings: change.settings,
+                decimalPlaces: change.settings.decimalPlaces,
+                multiline: change.settings.multiline,
+              }
+            : col
+        );
+      allColumnsRef.value = applyFormat(allColumnsRef.value);
+      columnsRef.value = applyFormat(columnsRef.value);
+      hiddenColumnsRef.value = applyFormat(hiddenColumnsRef.value);
     }
   },
 });

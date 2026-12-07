@@ -24,11 +24,14 @@ import {
   BaseTaskActionDialogs,
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
   formatTaskMessage,
+  makeGroupCollapseSessionKey,
+  readRememberedCollapsedGroupKeys,
   resolveCellEditorRegistration,
   resolveVisibleCardFields,
   useGridFind,
   useGridTasks,
   useTableUndoHistory,
+  writeRememberedCollapsedGroupKeys,
   type BaseGridColumn,
   type BaseGridTableSource,
   type BaseGridTaskActionRequest,
@@ -52,6 +55,7 @@ const props = withDefaults(
     table: BaseGridTableSource;
     columns: readonly BaseGridColumn[];
     groupColumnId?: string | null;
+    collapsedGroupKeys?: readonly string[];
     cardColumnIds?: readonly string[];
     editorRegistry?: GridCellEditorRegistry;
     prefetchEnabled?: boolean;
@@ -60,6 +64,7 @@ const props = withDefaults(
   }>(),
   {
     groupColumnId: undefined,
+    collapsedGroupKeys: undefined,
     cardColumnIds: undefined,
     editorRegistry: () => DEFAULT_GRID_CELL_EDITOR_REGISTRY,
     prefetchEnabled: true,
@@ -72,6 +77,7 @@ const emit = defineEmits<{
   openRowDetail: [rowId: string];
   'update:groupColumnId': [columnId: string];
   'update:cardColumnIds': [columnIds: readonly string[]];
+  'update:collapsedGroupKeys': [keys: readonly string[]];
   taskAction: [request: BaseGridTaskActionRequest];
 }>();
 
@@ -124,9 +130,78 @@ const tasks = useGridTasks({
   },
 });
 
+const collapsedLaneKeys = ref<ReadonlySet<string>>(new Set());
+
+const laneCollapseSessionKey = computed<string | null>(() => {
+  const colId = runtime.activeGroupColumn.value?.id;
+  if (!colId) return null;
+  const viewId = props.table.viewId ?? props.table.source.layoutTarget?.viewId ?? null;
+  return makeGroupCollapseSessionKey({
+    containerId: props.table.containerId,
+    viewId: viewId ? `board:${viewId}` : 'board',
+    groupColumnId: colId,
+  });
+});
+
+watch(
+  [laneCollapseSessionKey, () => props.collapsedGroupKeys],
+  ([sessionKey, external]) => {
+    if (external !== undefined) {
+      collapsedLaneKeys.value = new Set(external);
+      return;
+    }
+    collapsedLaneKeys.value = sessionKey ? readRememberedCollapsedGroupKeys(sessionKey) : new Set();
+  },
+  { immediate: true, deep: true }
+);
+
+function isLaneCollapsed(laneKeyId: string): boolean {
+  return collapsedLaneKeys.value.has(laneKeyId);
+}
+
+function setLaneCollapsed(laneKeyId: string, collapsed: boolean): void {
+  const current = collapsedLaneKeys.value;
+  if (current.has(laneKeyId) === collapsed) return;
+  const next = new Set(current);
+  if (collapsed) next.add(laneKeyId);
+  else next.delete(laneKeyId);
+  collapsedLaneKeys.value = next;
+  if (laneCollapseSessionKey.value) {
+    writeRememberedCollapsedGroupKeys(laneCollapseSessionKey.value, next);
+  }
+  emit('update:collapsedGroupKeys', Array.from(next));
+  void nextTick(updateScrollFades);
+}
+
+function toggleLaneCollapsed(laneKeyId: string): void {
+  setLaneCollapsed(laneKeyId, !isLaneCollapsed(laneKeyId));
+}
+
+const boardGridStyle = computed<CSSProperties>(() => {
+  const lanes = runtime.lanes.value;
+  let expandedCount = 0;
+  let collapsedCount = 0;
+  const tracks = lanes.map(lane => {
+    if (isLaneCollapsed(lane.keyId)) {
+      collapsedCount += 1;
+      return '44px';
+    }
+    expandedCount += 1;
+    return 'minmax(220px, 1fr)';
+  });
+  const minWidthPx =
+    expandedCount * 220 + collapsedCount * 44 + Math.max(0, lanes.length - 1) * 16 + 32;
+  return {
+    [BOARD_LANES_PROPERTY]: lanes.length,
+    gridTemplateColumns: tracks.join(' '),
+    minWidth: `${minWidthPx}px`,
+  };
+});
+
 const boardGroupSections = computed<readonly GridGroupSection[]>(() => {
   let cursor = 0;
   return runtime.lanes.value.map((lane, groupIndex) => {
+    const collapsed = isLaneCollapsed(lane.keyId);
     const headerFlatIndex = cursor;
     const firstDataFlatIndex = cursor + 1;
     const endFlatIndex = headerFlatIndex + lane.count;
@@ -137,8 +212,8 @@ const boardGroupSections = computed<readonly GridGroupSection[]>(() => {
       keyId: lane.keyId,
       label: lane.name,
       count: lane.count,
-      visibleDataCount: lane.count,
-      collapsed: false,
+      visibleDataCount: collapsed ? 0 : lane.count,
+      collapsed,
       headerFlatIndex,
       firstDataFlatIndex,
       endFlatIndex,
@@ -173,12 +248,17 @@ const boardFind = useGridFind({
   isGrouped: computed(() => Boolean(runtime.activeGroupColumn.value)),
   groupColumnId: computed(() => runtime.activeGroupColumn.value?.id),
   groupSections: boardGroupSections,
-  expandGroup: () => {},
+  expandGroup: keyId => setLaneCollapsed(keyId, false),
   scrollToFlatRow: () => {},
   onJumpToMatch: match => {
     if (!match.groupKeyId) return;
+    if (isLaneCollapsed(match.groupKeyId)) {
+      setLaneCollapsed(match.groupKeyId, false);
+    }
     scrollLaneIntoHorizontalView(match.groupKeyId);
-    laneRefs.get(match.groupKeyId)?.scrollToCard(match.rowIndexInGroup);
+    void nextTick(() => {
+      laneRefs.get(match.groupKeyId!)?.scrollToCard(match.rowIndexInGroup);
+    });
   },
 });
 
@@ -467,6 +547,8 @@ const exposedHandle: BaseBoardExposedHandle = {
       .map(lane => laneRefs.get(lane.keyId)?.getMetrics())
       .filter((item): item is NonNullable<typeof item> => Boolean(item)),
   getLanes: () => runtime.lanes.value,
+  toggleLaneCollapsed,
+  getCollapsedLaneKeys: () => Array.from(collapsedLaneKeys.value),
   startSyntheticDrag(laneKeyId, cardIndex, targetLaneKeyId) {
     const row = runtime.getLaneCard(laneKeyId, cardIndex);
     const host = scrollHostRef.value;
@@ -588,7 +670,7 @@ onBeforeUnmount(() => {
             [BOARD_CLASSES.dragging]: dragController.drag.value?.active,
           },
         ]"
-        :style="{ [BOARD_LANES_PROPERTY]: runtime.lanes.value.length }"
+        :style="boardGridStyle"
       >
         <BaseBoardLane
           v-for="(lane, idx) in runtime.lanes.value"
@@ -609,6 +691,7 @@ onBeforeUnmount(() => {
               ? boardFind.activeMatch.value.rowIndexInGroup
               : null
           "
+          :collapsed="isLaneCollapsed(lane.keyId)"
           :can-add-card="runtime.canAddCard.value"
           :adding-card="runtime.addingLaneKeyId.value === lane.keyId"
           :get-card="runtime.getLaneCard"
@@ -620,6 +703,7 @@ onBeforeUnmount(() => {
           @open-card-menu="openCardMenu"
           @navigate-card="navigateCard"
           @create-card="(targetLane, title) => void handleCreateCardInLane(targetLane, title)"
+          @toggle-collapse="toggleLaneCollapsed"
         />
       </div>
     </div>

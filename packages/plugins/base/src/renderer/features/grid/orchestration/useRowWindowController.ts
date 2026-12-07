@@ -22,6 +22,7 @@ export interface RowWindowControllerOptions {
  */
 export function useRowWindowController(options: RowWindowControllerOptions) {
   const rowCount = shallowRef(0);
+  const countLoaded = shallowRef(false);
   const revision = shallowRef(0);
   let countGeneration = 0;
   let unsubscribe: (() => void) | null = null;
@@ -46,6 +47,7 @@ export function useRowWindowController(options: RowWindowControllerOptions) {
     const count = await options.source.value.count(buildQuery());
     if (currentGeneration !== countGeneration) return;
     rowCount.value = count;
+    countLoaded.value = true;
     revision.value += 1;
   }
 
@@ -62,6 +64,7 @@ export function useRowWindowController(options: RowWindowControllerOptions) {
 
   function reset(): void {
     countGeneration += 1;
+    countLoaded.value = false;
     cache.setPrefetchEnabled(options.prefetchEnabled.value);
     cache.resetQuery(options.source.value, buildQuery());
     resubscribe();
@@ -122,6 +125,7 @@ export function useRowWindowController(options: RowWindowControllerOptions) {
 
   return {
     rowCount,
+    countLoaded,
     revision,
     reset,
     refreshCount,

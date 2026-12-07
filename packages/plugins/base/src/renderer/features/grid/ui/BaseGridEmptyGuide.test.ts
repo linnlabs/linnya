@@ -1,0 +1,166 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createApp, h, nextTick, ref } from 'vue';
+import { createDevGridFixture } from '../../../dev/devGridAdapter';
+import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
+import BaseGrid from './BaseGrid.vue';
+
+function stubViewportGeometry(width = 720, height = 420) {
+  const spies = [
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width),
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(height),
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(width),
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(height),
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return {
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: width,
+        bottom: height,
+        width,
+        height,
+        toJSON: () => ({}),
+      };
+    }),
+  ];
+  return () => {
+    for (const spy of spies) spy.mockRestore();
+  };
+}
+
+describe('BaseGrid 空表引导', () => {
+  const cleanups: (() => void)[] = [];
+
+  afterEach(() => {
+    while (cleanups.length > 0) cleanups.pop()?.();
+  });
+
+  it('0 行空表在表头下方显示添加一行、从剪贴板粘贴表格、导入 CSV 三个引导操作，不遮挡表头', async () => {
+    cleanups.push(stubViewportGeometry());
+
+    const fixture = createDevGridFixture({ rows: 0, columns: 2, delayMs: 0 });
+    const columns: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '名称', type: 'text', width: 200 },
+      { id: 'c1', label: '金额', type: 'number', width: 140 },
+    ];
+    const tableRef = ref<BaseGridTableSource>({
+      source: fixture.source,
+      containerId: fixture.containerId,
+      columnIds: columns.map(c => c.id),
+      sorts: [],
+    });
+
+    const importCsvClicks: number[] = [];
+    const gridRef = ref<InstanceType<typeof BaseGrid> | null>(null);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    cleanups.push(() => host.remove());
+
+    const app = createApp({
+      render: () =>
+        h(BaseGrid, {
+          ref: gridRef,
+          table: tableRef.value,
+          columns,
+          onImportCsv: () => importCsvClicks.push(1),
+        }),
+    });
+    app.mount(host);
+    cleanups.push(() => app.unmount());
+
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-grid-empty-guide="empty"]')).not.toBeNull();
+    });
+
+    // 表头位于空表引导之前，不被遮挡
+    const header = host.querySelector('.base-grid__header')!;
+    const guide = host.querySelector('[data-grid-empty-guide="empty"]')!;
+    expect(header).not.toBeNull();
+    expect(header.compareDocumentPosition(guide) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    expect(host.querySelector('[data-empty-guide-action="add-row"]')).not.toBeNull();
+    expect(host.querySelector('[data-empty-guide-action="paste-table"]')).not.toBeNull();
+    expect(host.querySelector('[data-empty-guide-action="import-csv"]')).not.toBeNull();
+
+    // 1. 点击导入 CSV 触发事件
+    host.querySelector<HTMLButtonElement>('[data-empty-guide-action="import-csv"]')!.click();
+    await nextTick();
+    expect(importCsvClicks).toHaveLength(1);
+
+    // 2. 筛选条件导致 0 行时切换为筛选空态而非空表导入引导
+    tableRef.value = {
+      ...tableRef.value,
+      filter: {
+        kind: 'all',
+        terms: [{ kind: 'equals', fieldId: 'c0', value: '不存在' }],
+      },
+    };
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-grid-empty-guide="filtered"]')).not.toBeNull();
+    });
+    expect(host.querySelector('[data-empty-guide-action="import-csv"]')).toBeNull();
+
+    // 清除筛选回到空表引导
+    tableRef.value = { ...tableRef.value, filter: undefined };
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-grid-empty-guide="empty"]')).not.toBeNull();
+    });
+
+    // 3. 从剪贴板粘贴表格到 0 行表 -> 弹出追加确认并创建行后空表引导消失
+    const readTextSpy = vi.fn().mockResolvedValue('第一条\t100\n第二条\t200');
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { readText: readTextSpy },
+    });
+    host.querySelector<HTMLButtonElement>('[data-empty-guide-action="paste-table"]')!.click();
+    await vi.waitFor(() => {
+      expect(gridRef.value!.getPendingPasteAppend()?.missingRowCount).toBe(2);
+    });
+    const confirmed = await gridRef.value!.confirmPasteAppend();
+    expect(confirmed).toBe(true);
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-grid-empty-guide]')).toBeNull();
+      expect(host.querySelector('[data-grid-record-count="true"]')?.getAttribute('data-record-count')).toBe('2');
+    });
+  });
+
+  it('点击空表引导「添加一行」可直接新建首行并退出空态', async () => {
+    cleanups.push(stubViewportGeometry());
+
+    const fixture = createDevGridFixture({ rows: 0, columns: 2, delayMs: 0 });
+    const columns: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '名称', type: 'text', width: 200 },
+      { id: 'c1', label: '金额', type: 'number', width: 140 },
+    ];
+    const table: BaseGridTableSource = {
+      source: fixture.source,
+      containerId: fixture.containerId,
+      columnIds: columns.map(c => c.id),
+      sorts: [],
+    };
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    cleanups.push(() => host.remove());
+
+    const app = createApp({
+      render: () => h(BaseGrid, { table, columns }),
+    });
+    app.mount(host);
+    cleanups.push(() => app.unmount());
+
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-grid-empty-guide="empty"]')).not.toBeNull();
+    });
+
+    host.querySelector<HTMLButtonElement>('[data-empty-guide-action="add-row"]')!.click();
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-grid-empty-guide]')).toBeNull();
+      expect(host.querySelector('[data-grid-record-count="true"]')?.getAttribute('data-record-count')).toBe('1');
+    });
+  });
+});

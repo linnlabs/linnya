@@ -58,6 +58,8 @@ export interface BaseBoardExposedHandle {
   isAllVisibleLanesLoaded(): boolean;
   getLaneMetrics(): readonly BaseBoardLaneMetrics[];
   getLanes(): readonly BaseBoardLane[];
+  toggleLaneCollapsed?(laneKeyId: string): void;
+  getCollapsedLaneKeys?(): readonly string[];
   startSyntheticDrag(laneKeyId: string, cardIndex: number, targetLaneKeyId: string): boolean;
   cancelSyntheticDrag(): void;
   getFindState(): GridFindToolbarState;

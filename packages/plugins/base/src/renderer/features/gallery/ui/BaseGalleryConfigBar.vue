@@ -21,22 +21,30 @@ import {
 import type { BaseGalleryImageColumn } from '../definitions/galleryTypes';
 
 const COVER_NONE_VALUE = '__none__';
+const GROUP_NONE_VALUE = '__none__';
 
 const props = withDefaults(
   defineProps<{
     imageColumns: readonly BaseGalleryImageColumn[];
     activeCoverColumn: BaseGalleryImageColumn | null;
+    groupableColumns?: readonly BaseGridColumn[];
+    activeGroupColumn?: BaseGridColumn | null;
+    hasGroupsPort?: boolean;
     allColumns: readonly BaseGridColumn[];
     cardColumns: readonly BaseGridColumn[];
     translate?: GridTranslateFn;
   }>(),
   {
+    groupableColumns: () => [],
+    activeGroupColumn: null,
+    hasGroupsPort: false,
     translate: defaultGalleryTranslate,
   }
 );
 
 const emit = defineEmits<{
   'update:coverColumnId': [columnId: string | null];
+  'update:groupColumnId': [columnId: string | null];
   'update:cardColumnIds': [columnIds: readonly string[]];
 }>();
 
@@ -61,6 +69,21 @@ function onCoverSelect(value: string): void {
 
 function onCoverClear(): void {
   emit('update:coverColumnId', null);
+}
+
+const groupOptions = computed<readonly CustomSelectOption<string>[]>(() => [
+  { value: GROUP_NONE_VALUE, text: tGallery('base.gallery.groupNone') },
+  ...props.groupableColumns.map(col => ({ value: col.id, text: col.label })),
+]);
+const activeGroupValue = computed(() => props.activeGroupColumn?.id ?? GROUP_NONE_VALUE);
+const activeGroupText = computed<string | null>(() => props.activeGroupColumn?.label ?? null);
+
+function onGroupSelect(value: string): void {
+  emit('update:groupColumnId', value === GROUP_NONE_VALUE ? null : value);
+}
+
+function onGroupClear(): void {
+  emit('update:groupColumnId', null);
 }
 
 const titleId = computed(() => props.allColumns[0]?.id ?? null);
@@ -157,6 +180,24 @@ useEscapeLayer({
       data-gallery-cover-select="true"
       @update:model-value="onCoverSelect"
       @clear="onCoverClear"
+    />
+
+    <FilterMenu
+      v-if="hasGroupsPort && groupableColumns.length > 0"
+      :label="tGallery('base.gallery.groupLabel')"
+      :value-text="activeGroupText"
+      :active-text="
+        activeGroupText
+          ? `${tGallery('base.gallery.groupLabel')}：${activeGroupText}`
+          : tGallery('base.gallery.groupLabel')
+      "
+      :clear-label="tGallery('base.gallery.groupClearAria')"
+      :model-value="activeGroupValue"
+      :options="groupOptions"
+      menu-width="200px"
+      data-gallery-group-select="true"
+      @update:model-value="onGroupSelect"
+      @clear="onGroupClear"
     />
 
     <div v-if="configurableColumns.length > 0" class="base-gallery__config-fields">

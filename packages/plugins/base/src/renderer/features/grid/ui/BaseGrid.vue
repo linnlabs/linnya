@@ -6,7 +6,7 @@ import type {
   BaseWindowRow,
 } from '@plugin/base/shared';
 import { useHoverTooltipService } from '@linnya/renderer-ui';
-import { computed, shallowRef } from 'vue';
+import { computed, getCurrentInstance, shallowRef } from 'vue';
 import { defaultGridText } from '../../localization/messages';
 import type { GridCellEditorRegistration, GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import {
@@ -28,6 +28,7 @@ import {
 } from '../functions/cellEditors';
 import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
 import { formatInvalidReferenceNotices } from '../functions/gridColumnMenu';
+import { countFilterConditions } from '../functions/gridViewQuery';
 import type { GenerationCellState, GenerationKind } from '../functions/gridGeneration';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
 import { resolveGridStatusBanner } from '../functions/gridStatusBanner';
@@ -42,7 +43,9 @@ import BaseGridHeader from './BaseGridHeader.vue';
 import BaseGridOverlays from './BaseGridOverlays.vue';
 import BaseGridAddRowFooter from './BaseGridAddRowFooter.vue';
 import BaseGridBatchActionBar from './BaseGridBatchActionBar.vue';
+import BaseGridEmptyGuide from './BaseGridEmptyGuide.vue';
 import BaseGridStatusBanners from './BaseGridStatusBanners.vue';
+import BaseGridSummaryFooter from './BaseGridSummaryFooter.vue';
 import BaseGridRowActionCell from './BaseGridRowActionCell.vue';
 import type { GridOpenRowMenu, GridRowMenuActionId } from './BaseGridRowMenu.vue';
 import BaseGridVirtualTrack from './BaseGridVirtualTrack.vue';
@@ -53,6 +56,7 @@ const emit = defineEmits<{
   taskAction: [request: BaseGridTaskActionRequest];
   addRow: [];
   addColumn: [];
+  importCsv: [];
   'update:order': [order: BaseViewOrder];
   'update:group': [group: BaseView['group']];
   'update:collapsedGroupKeys': [keys: readonly string[]];
@@ -78,6 +82,7 @@ const props = withDefaults(
     ariaLabel?: string;
     showAddRow?: boolean;
     showAddColumn?: boolean;
+    showImportCsv?: boolean;
     recoverableGenerationBatches?: readonly BaseRecoverableGenerationBatch[];
     translate?: (message: string) => string;
   }>(),
@@ -98,6 +103,7 @@ const props = withDefaults(
     ariaLabel: undefined,
     showAddRow: undefined,
     showAddColumn: undefined,
+    showImportCsv: true,
     recoverableGenerationBatches: undefined,
     translate: defaultGridText,
   }
@@ -118,6 +124,7 @@ const {
   renderedRows,
   rowCount,
   totalRecordCount,
+  isCountLoaded,
   grouping,
   activeGroupColumn,
   groupDateUnit,
@@ -127,6 +134,14 @@ const {
   gridFind,
   rowSelection,
   batchActionBusy,
+  canBatchEdit,
+  batchEditDialogOpen,
+  batchEditError,
+  batchEditNotice,
+  openBatchEditDialog,
+  closeBatchEditDialog,
+  clearBatchEditNotice,
+  batchSetCheckedColumnValues,
   batchCopyCheckedRows,
   batchDeleteCheckedRows,
   isActiveCellMounted,
@@ -136,6 +151,7 @@ const {
   structureOps,
   undoHistory,
   columnMenu,
+  statistics,
   hiddenColumns,
   sorts,
   selectionState,
@@ -272,8 +288,58 @@ const canRestoreHiddenColumns = computed(() =>
   Boolean(props.table.source.operations?.saveViewColumns)
 );
 const canInsertRows = computed(() => Boolean(props.table.source.operations?.addRow));
+const canPasteTable = computed(() =>
+  Boolean(props.table.source.operations?.addRow && props.table.source.operations?.writeCells)
+);
 const canDuplicateRows = computed(() => Boolean(props.table.source.operations?.duplicateRow));
-const shouldShowAddRow = computed(() => props.showAddRow ?? canInsertRows.value);
+const hasActiveFilter = computed(() => countFilterConditions(props.table.filter) > 0);
+const showEmptyGuide = computed(
+  () => resolvedColumns.value.length > 0 && isCountLoaded.value && totalRecordCount.value === 0
+);
+const shouldShowAddRow = computed(
+  () => (props.showAddRow ?? canInsertRows.value) && !showEmptyGuide.value
+);
+const emptyGuideHint = shallowRef<string | null>(null);
+const currentInstance = getCurrentInstance();
+
+function handleEmptyGuideAddRow(): void {
+  emptyGuideHint.value = null;
+  const hasHostListener = Boolean(currentInstance?.vnode.props?.onAddRow);
+  if (hasHostListener) {
+    emit('addRow');
+  } else {
+    void structureOps.insertRowBelowActive();
+  }
+}
+
+async function handleEmptyGuidePasteTable(): Promise<void> {
+  emptyGuideHint.value = null;
+  try {
+    const readText =
+      typeof navigator !== 'undefined' && typeof navigator.clipboard?.readText === 'function'
+        ? navigator.clipboard.readText.bind(navigator.clipboard)
+        : null;
+    if (readText) {
+      const text = await readText();
+      if (text && text.trim().length > 0) {
+        await pasteAndFill.pasteClipboardData({ text });
+        return;
+      }
+    }
+  } catch {
+    // 剪贴板读取被拒时引导用户直接使用快捷键粘贴。
+  }
+  viewportRef.value?.focus({ preventScroll: true });
+  emptyGuideHint.value = tGrid('base.grid.emptyGuide.pasteHint');
+}
+
+function handleEmptyGuideImportCsv(): void {
+  emptyGuideHint.value = null;
+  emit('importCsv');
+  if (!currentInstance?.vnode.props?.onImportCsv) {
+    emptyGuideHint.value = tGrid('base.grid.emptyGuide.importCsvHint');
+  }
+}
 const shouldShowAddColumn = computed(
   () => props.showAddColumn ?? columnMenu.hasColumnOperations.value
 );
@@ -385,16 +451,25 @@ const statusBanner = computed(() =>
     pasteState: pasteAndFill.state.value,
     clearPasteIssues: pasteAndFill.clearIssues,
     structureNotice:
-      imageUploadNotice.value ?? rowSelection.noticeMessage.value ?? structureOps.noticeMessage.value,
+      imageUploadNotice.value ??
+      statistics.notice.value ??
+      rowSelection.noticeMessage.value ??
+      structureOps.noticeMessage.value,
     clearStructureNotice: () => {
       clearImageUploadNotice();
+      statistics.clearNotice();
       rowSelection.clearNotice();
       structureOps.clearNotice();
     },
     editTransientError: editController.transientError.value,
     clearEditTransientError: editController.clearTransientError,
-    columnNotice: columnMenu.notice.value,
-    clearColumnNotice: columnMenu.clearNotice,
+    columnNotice:
+      columnMenu.notice.value ??
+      (batchEditNotice.value ? { isError: false, text: batchEditNotice.value } : null),
+    clearColumnNotice: () => {
+      columnMenu.clearNotice();
+      clearBatchEditNotice();
+    },
     pendingColumnUndo: columnMenu.pendingUndo.value,
     undoLastColumnChange: () => void columnMenu.undoLastColumnChange(),
     clearPendingColumnUndo: columnMenu.clearPendingUndo,
@@ -580,9 +655,11 @@ defineExpose({
     <BaseGridBatchActionBar
       v-if="rowSelection.hasSelection.value"
       :selected-count="rowSelection.selectedCount.value"
+      :can-edit="canBatchEdit"
       :can-delete="canDeleteRows"
       :busy="batchActionBusy || rowSelection.busy.value"
       :translate="translate"
+      @edit="openBatchEditDialog"
       @copy="void batchCopyCheckedRows()"
       @delete="void batchDeleteCheckedRows()"
       @clear="rowSelection.clearSelection"
@@ -811,6 +888,18 @@ defineExpose({
           </div>
         </template>
       </div>
+      <BaseGridEmptyGuide
+        v-if="showEmptyGuide"
+        :has-active-filter="hasActiveFilter"
+        :can-add-row="props.showAddRow ?? canInsertRows"
+        :can-paste="canPasteTable"
+        :show-import-csv="props.showImportCsv"
+        :hint-message="emptyGuideHint"
+        :translate="translate"
+        @add-row="handleEmptyGuideAddRow"
+        @paste-table="void handleEmptyGuidePasteTable()"
+        @import-csv="handleEmptyGuideImportCsv"
+      />
       <BaseGridAddRowFooter
         v-if="shouldShowAddRow"
         :rendered-row-width="horizontalMetrics.renderedRowWidth"
@@ -819,19 +908,19 @@ defineExpose({
       />
     </div>
 
-    <footer
+    <BaseGridSummaryFooter
       v-if="resolvedColumns.length > 0"
-      class="base-grid__summary-footer"
-      data-grid-summary-footer="true"
-    >
-      <span
-        class="base-grid__record-count"
-        data-grid-record-count="true"
-        :data-record-count="totalRecordCount"
-      >
-        {{ tGrid('base.grid.footer.recordCount', { count: totalRecordCount }) }}
-      </span>
-    </footer>
+      :column-split="columnSplit"
+      :virtual-columns="virtualColumns"
+      :scroll-left="scrollLeft"
+      :total-record-count="totalRecordCount"
+      :selected-statistics="statistics.selectedMap.value"
+      :snapshot="statistics.snapshot.value"
+      :loading="statistics.loading.value"
+      :has-statistics-port="statistics.hasStatisticsPort.value"
+      :translate="translate"
+      @select-statistic="(columnId, choice) => void statistics.selectStatistic(columnId, choice)"
+    />
 
     <BaseGridOverlays
       :table="props.table"
@@ -853,6 +942,11 @@ defineExpose({
       :can-duplicate-rows="canDuplicateRows"
       :can-insert-rows="canInsertRows"
       :can-delete-rows="canDeleteRows"
+      :batch-edit-open="batchEditDialogOpen"
+      :batch-edit-columns="resolvedColumns"
+      :batch-edit-selected-count="rowSelection.selectedCount.value"
+      :batch-edit-submitting="batchActionBusy"
+      :batch-edit-error="batchEditError"
       :translate="translate"
       :on-commit-edit="handleEditorCommit"
       :on-commit-direct-value="commitDirectValueAndMove"
@@ -865,6 +959,8 @@ defineExpose({
       @open-model-settings="emit('openModelSettings', $event)"
       @close-row-menu="closeRowMenu"
       @select-row-menu-action="handleRowMenuAction"
+      @close-batch-edit="closeBatchEditDialog"
+      @submit-batch-edit="({ columnId, value }) => void batchSetCheckedColumnValues(columnId, value)"
     />
   </section>
 </template>

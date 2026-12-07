@@ -107,8 +107,9 @@ const isWideField = computed<boolean>(() => {
   const col = props.entry.column;
   if (col.type === 'image') return true;
   if (col.type === 'text') {
+    const colMultiline = col.settings?.multiline ?? col.multiline;
     return (
-      Boolean(col.multiline) ||
+      colMultiline === true ||
       formattedPlain.value.length >= 48 ||
       formattedPlain.value.includes('\n')
     );
@@ -193,7 +194,7 @@ function onActivateKeydown(event: KeyboardEvent): void {
         :multiline="
           shouldUseMultilineEditor({
             registration,
-            columnMultiline: entry.column.multiline,
+            columnMultiline: entry.column.settings?.multiline ?? entry.column.multiline,
             rowHeight: 56,
             draft: editSession.draft,
           })

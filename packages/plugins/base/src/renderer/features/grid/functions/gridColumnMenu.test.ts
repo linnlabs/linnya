@@ -38,7 +38,7 @@ describe('gridColumnMenu pure rules', () => {
         hasColumnOperations: true,
         hasSaveViewColumns: true,
       }).map(item => item.id)
-    ).toEqual(['rename', 'changeType', 'delete']);
+    ).toEqual(['rename', 'format', 'changeType', 'delete']);
 
     // 状态列展示编辑选项；非标题列且总列数 > 1 时可隐藏。
     expect(

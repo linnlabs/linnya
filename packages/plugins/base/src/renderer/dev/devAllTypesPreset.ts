@@ -4,6 +4,7 @@ import type { SemanticRecordCellSource } from '@plugin/backend/semanticRecords';
 import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
 import type {
   BaseColumnOption,
+  BaseColumnStatistics,
   BaseGridOperations,
   BaseRowChange,
   BaseRowQuery,
@@ -400,6 +401,49 @@ export function createAllTypesDevPreset(options: {
     async saveViewColumns() {
       return { ok: true, result: { viewId: 'v_all_types', revision: 2 } };
     },
+    async saveViewStatistics() {
+      return { ok: true, result: { viewId: 'v_all_types', revision: 2 } };
+    },
+    async setColumnValues(request) {
+      if (request.containerId !== containerId || !columnIds.includes(request.columnId)) {
+        return { ok: false, code: 'not_found', message: '找不到目标数据容器或列。' };
+      }
+      if (request.rows.length === 0 || request.rows.length > DEFAULT_MAX_PASTE_ROWS) {
+        return { ok: false, code: 'invalid_batch_size', message: '单次批量修改限于 1 至 500 行。' };
+      }
+      const seen = new Set<string>();
+      for (const target of request.rows) {
+        if (seen.has(target.rowId)) {
+          return { ok: false, code: 'duplicate_row', message: '批量改值不能重复指定同一行。' };
+        }
+        seen.add(target.rowId);
+        if (!rowExists(target.rowId)) {
+          return { ok: false, code: 'not_found', message: '找不到目标行。', rowId: target.rowId };
+        }
+        if (target.expectedVersion !== rowSnapshotById(target.rowId).version) {
+          return {
+            ok: false,
+            code: 'version_conflict',
+            message: '行版本已变化，整批未写入。',
+            rowId: target.rowId,
+          };
+        }
+      }
+      dataRevision += 1;
+      cachedRowIds = null;
+      const receipts: { readonly rowId: string; readonly version: number }[] = [];
+      for (const target of request.rows) {
+        const snap = rowSnapshotById(target.rowId);
+        const nextVer = snap.version + 1;
+        overrides.set(target.rowId, {
+          version: nextVer,
+          cells: { ...snap.cells, [request.columnId]: request.value },
+        });
+        receipts.push({ rowId: target.rowId, version: nextVer });
+      }
+      for (const item of receipts) emitChange(item.rowId, item.version);
+      return { ok: true, result: receipts };
+    },
     async writeCells(request) {
       const distinctRows = new Set(request.cells.map(c => c.rowId));
       if (distinctRows.size === 0 || distinctRows.size > DEFAULT_MAX_PASTE_ROWS) {
@@ -564,6 +608,47 @@ export function createAllTypesDevPreset(options: {
   const source: BaseRowWindowSource = {
     layoutTarget: { viewId: 'v_all_types', expectedLayoutRevision: 1 },
     operations,
+    async statistics(query) {
+      if (delayMs > 0) await sleep(delayMs);
+      const filtered = resolveFilteredRowIds({ ...query, sorts: [], group: undefined });
+      const count = filtered ? filtered.length : totalRows;
+      const statsByCol: Record<string, BaseColumnStatistics> = {};
+      for (const col of columns) {
+        let filled = 0;
+        let sum = 0;
+        let min = Infinity;
+        let max = -Infinity;
+        let numericCount = 0;
+        for (let i = 0; i < count; i += 1) {
+          const rowId = filtered ? filtered[i] : `r${i}`;
+          const val = rowSnapshotById(rowId).cells[col.id];
+          if (val !== null && val !== undefined && val !== '') {
+            filled += 1;
+            if (col.type === 'number' && typeof val === 'number') {
+              sum += val;
+              if (val < min) min = val;
+              if (val > max) max = val;
+              numericCount += 1;
+            }
+          }
+        }
+        statsByCol[col.id] = {
+          filled,
+          unfilled: count - filled,
+          ...(col.type === 'number'
+            ? {
+                numeric: {
+                  sum,
+                  average: numericCount > 0 ? sum / numericCount : null,
+                  min: numericCount > 0 ? min : null,
+                  max: numericCount > 0 ? max : null,
+                },
+              }
+            : {}),
+        };
+      }
+      return { count, columns: statsByCol };
+    },
     async readBacklinks(_containerId, rowId) {
       if (delayMs > 0) await sleep(delayMs);
       if (!rowId) return [];

@@ -4,6 +4,30 @@ export {
   BASE_GRID_ROW_HEIGHTS,
 } from './definitions/gridTypes';
 export {
+  formatNumberWithColumnFormat,
+  resolveColumnNumberFormat,
+} from './functions/numberFormat';
+export {
+  BATCH_SET_COLUMN_CHUNK_SIZE,
+  BATCH_SET_COLUMN_MAX_ROWS,
+  BATCH_SET_SUPPORTED_COLUMN_TYPES,
+  chunkBatchRows,
+  formatBatchConflictRowLabel,
+  isBatchEditableColumn,
+  listBatchEditableColumns,
+} from './functions/gridBatchSetValues';
+export type { ResolvedNumberFormat } from './functions/numberFormat';
+export {
+  formatStatisticCellDisplay,
+  getAvailableStatisticsForColumn,
+  getStatisticLabel,
+  isStatisticAllowedForColumn,
+  normalizeActiveStatisticsMap,
+} from './functions/gridStatistics';
+export type { FormattedStatisticCell, GridStatisticChoice } from './functions/gridStatistics';
+export { useGridStatistics } from './orchestration/useGridStatistics';
+export type { GridStatisticsSnapshot, UseGridStatisticsOptions } from './orchestration/useGridStatistics';
+export {
   TASK_MESSAGES_EN,
   TASK_MESSAGES_ZH,
   defaultTaskTranslate,
@@ -499,6 +523,8 @@ export { useGridEditController } from './orchestration/useGridEditController';
 export type { GridEditControllerOptions } from './orchestration/useGridEditController';
 export { waitForSyncedOptionId } from './orchestration/useInlineOptionCreation';
 export { useGridFind } from './orchestration/useGridFind';
+export { useGridGrouping } from './orchestration/useGridGrouping';
+export type { GridGroupedFlatEntry, GridGroupingOptions } from './orchestration/useGridGrouping';
 export type {
   GridFindMatch,
   GridFindOptions,
