@@ -66,7 +66,12 @@ export async function createPixiCanvasKernel(options: CanvasKernelOptions): Prom
     const gpu = readCanvasGpuMode(app.renderer);
     if (!parked) warmCanvasGraphicsPipeline(app.renderer);
     app.renderer.resize(bufferWidth, Math.max(1, height), resolution);
-    return new PixiCanvasKernel(app, options, { width, height, bufferWidth }, gpu, returnCanvasApplication);
+    return new PixiCanvasKernel(
+      app,
+      options,
+      { width, height, bufferWidth, software: gpu.software },
+      returnCanvasApplication
+    );
   } catch (error) {
     openingOrActive--;
     app?.destroy(true, { children: true, texture: true, textureSource: true });

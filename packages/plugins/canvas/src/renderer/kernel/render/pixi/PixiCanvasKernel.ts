@@ -113,17 +113,21 @@ export class PixiCanvasKernel implements CanvasKernel {
   private height: number;
 
   /**
-   * `size` 是显示尺寸与初始化时实际分配的缓冲宽度，`gpu` 是创建入口已读好的绘制方式（见 createPixiCanvasKernel）：
+   * 创建入口传入实际分配的尺寸与提前读到的绘制方式（见 createPixiCanvasKernel）。
    * 构造时不再同步询问 GPU，复用的应用此刻缓冲正在重新分配，问一次就要等它。
    */
   constructor(
     private readonly app: Application,
     options: CanvasKernelOptions,
-    size: { readonly width: number; readonly height: number; readonly bufferWidth: number },
-    gpu: { readonly software: boolean },
+    initial: {
+      readonly width: number;
+      readonly height: number;
+      readonly bufferWidth: number;
+      readonly software: boolean;
+    },
     private readonly returnApplication: (app: Application) => void
   ) {
-    const { width, height, bufferWidth } = size;
+    const { width, height, bufferWidth } = initial;
     this.width = width;
     this.height = height;
     this.text = options.text ?? DEFAULT_CANVAS_KERNEL_TEXT;
@@ -132,7 +136,7 @@ export class PixiCanvasKernel implements CanvasKernel {
     // 命中由空间索引和原生DOM事件负责，Pixi只绘制，避免第二套隐式全树扫描。
     app.stage.eventMode = 'none';
     this.capture = options.renderingMode === 'capture';
-    this.software = gpu.software;
+    this.software = initial.software;
     this.reduced = this.software && options.renderingMode !== 'capture';
     this.notify = options.onIntent;
     if (this.reduced) app.renderer.resize(Math.max(1, width), Math.max(1, height), 1);

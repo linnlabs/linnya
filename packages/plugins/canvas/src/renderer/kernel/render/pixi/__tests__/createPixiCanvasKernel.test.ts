@@ -48,7 +48,7 @@ vi.mock('../readCanvasGpuMode', () => ({
 vi.mock('../PixiCanvasKernel', () => ({
   PixiCanvasKernel: class {
     constructor(
-      private readonly app: Application, _options: unknown, _size: unknown, _gpu: unknown,
+      private readonly app: Application, _options: unknown, _initial: unknown,
       private readonly handBack: (app: Application) => void,
     ) {
       if (state.constructFailure) throw state.constructFailure;

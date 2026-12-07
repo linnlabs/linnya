@@ -37,7 +37,10 @@ export function takeParkedCanvasApplication(): Application | null {
  * kernel 销毁后交还应用。场景子节点按原来的销毁方式释放（纹理由各缓存 owner 自己释放），
  * 元素上上一张画布留下的属性、样式和类名全部去掉；监听器由各 owner 在关闭时自己移除。
  */
-export function parkCanvasApplication(app: Application, until = canvasSurfaceRetentionSignal()): void {
+export function parkCanvasApplication(
+  app: Application,
+  until = canvasSurfaceRetentionSignal()
+): void {
   if (until.aborted || parked || isContextLost(app)) {
     destroyCanvasApplication(app);
     return;
