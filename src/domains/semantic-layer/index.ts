@@ -22,3 +22,5 @@ export { findWorkspaceDefinition } from './functions/findWorkspaceDefinition';
 export { copyDocumentRecords } from './infrastructure/sqlite/records/copyDocumentRecords';
 
 export { listTrashedRecords, restoreTrashedRecord } from './infrastructure/sqlite/records/recordTrash';
+export { planRecordPurge, reservePurgeRecords, purgeRecordBatch } from './infrastructure/sqlite/records/purgeRecords';
+export { rememberPurgeHistory, purgeSchemaChangeHistoryBatch, forgetPurgeHistory } from './infrastructure/sqlite/purgeSchemaChangeHistory';

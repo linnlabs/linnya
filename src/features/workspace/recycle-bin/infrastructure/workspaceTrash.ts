@@ -114,7 +114,10 @@ export function restoreTrashedNode(
       'UPDATE workspace_nodes SET name=?,deleted_at=NULL,updated_at=? WHERE id=?'
     );
     const forget = db.prepare('DELETE FROM workspace_node_trash WHERE node_id=?');
+    const pending = db.prepare('SELECT 1 FROM workspace_purge_nodes WHERE node_id=?');
     for (const row of [...ancestors.reverse(), target, ...descendants]) {
+      if (pending.get(row.id))
+        throw new RestoreConflict({ kind: 'purge_blocked' });
       const name =
         decision?.kind === 'rename' && Object.prototype.hasOwnProperty.call(decision.names, row.id)
           ? decision.names[row.id]

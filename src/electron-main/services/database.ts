@@ -1,3 +1,4 @@
+import { getProjectTrashSchemaProviders } from 'src/app-hosts/linnya/adapters/persistence/project-trash/purgeJobs';
 import { installRecordSubscriptions } from '../../domains/semantic-layer/infrastructure/sqlite/records/recordSubscriptions';
 import { workspaceDocumentChangeSource } from '../../features/workspace/infrastructure/sqlite/workspaceDocumentChangeSource';
 import { WorkspaceDatabase } from '../../infra/sqlite/workspaceDatabase';
@@ -93,6 +94,7 @@ export class DatabaseService {
       ...getSemanticLayerSchemaProviders(),
       ...getColorPaletteSchemaProviders(),
       ...getProjectDeletionSchemaProviders(),
+      ...getProjectTrashSchemaProviders(),
       ...getProjectSavedFilterSchemaProviders(),
       ...getCitationRefClaimSchemaProviders(),
       ...getConversationFilesSchemaProviders(),

@@ -19,6 +19,7 @@ import { getMainWindow } from '../../window-manager';
 export const LONG_RUNNING_RENDERER_REQUEST_TIMEOUT_MS: Readonly<Record<string, number>> = Object.freeze({
   'plugins:installFromRemote': 60 * 60_000,
   'plugins:cleanup-data': 60 * 60_000,
+  'workspace:project-trash': 60 * 60_000,
 });
 
 interface ElectronInvokeRegistrarPort {

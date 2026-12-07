@@ -10,6 +10,15 @@ export const recordTables = [
     position_key TEXT NOT NULL CHECK(length(position_key) > 0), deleted_at INTEGER,
     changed_revision INTEGER NOT NULL DEFAULT 0
   ) WITHOUT ROWID`,
+  `CREATE TABLE IF NOT EXISTS semantic_purge_history_objects (
+    operation TEXT NOT NULL,project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,id TEXT NOT NULL, PRIMARY KEY(operation,kind,id)) WITHOUT ROWID`,
+  `CREATE INDEX IF NOT EXISTS idx_semantic_purge_history_project ON semantic_purge_history_objects(project_id)`,
+  `CREATE TABLE IF NOT EXISTS semantic_purge_records (
+    record_id TEXT PRIMARY KEY REFERENCES semantic_records(id) ON DELETE CASCADE, operation TEXT NOT NULL
+  ) WITHOUT ROWID`,
+  `CREATE INDEX IF NOT EXISTS idx_semantic_purge_records ON semantic_purge_records(operation,record_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_semantic_explicit_trash ON semantic_records(deleted_at DESC,id,container_id) WHERE deleted_at IS NOT NULL`,
   `CREATE TABLE IF NOT EXISTS semantic_record_position_jobs (
     container_id TEXT PRIMARY KEY REFERENCES semantic_record_containers(id) ON DELETE CASCADE
   ) WITHOUT ROWID`,

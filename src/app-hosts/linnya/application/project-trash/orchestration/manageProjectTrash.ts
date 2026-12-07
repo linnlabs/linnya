@@ -1,3 +1,4 @@
+import { purgeProjectTrash } from './purgeProjectTrash';
 import type Database from 'better-sqlite3';
 import type { ProjectTrashRequest, ProjectTrashResult } from '@app/schemas';
 import { listTrashedRecords, restoreTrashedRecord } from 'src/domains/semantic-layer';
@@ -11,11 +12,13 @@ import { createWorkspaceWriteTransaction } from 'src/infra/sqlite/workspaceWrite
 import { createHostSemanticLayer } from '../../semantic-schema';
 import { mergeTrashPage } from '../functions/mergeTrashPage';
 
-export function manageProjectTrash(
+export async function manageProjectTrash(
   db: Database.Database,
   request: ProjectTrashRequest,
   mutationPublisher?: WorkspaceMutationPublisher
-): ProjectTrashResult {
+): Promise<ProjectTrashResult> {
+  if (request.action !== 'restore' && request.action !== 'list')
+    return purgeProjectTrash(db, request);
   if (request.action === 'list') {
     if (
       request.cursor &&

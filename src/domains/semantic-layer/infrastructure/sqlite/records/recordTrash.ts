@@ -1,3 +1,4 @@
+import { recordPendingPurge } from './purgeRecords';
 import type Database from 'better-sqlite3';
 import type { ProjectTrashEntry, ProjectTrashList, ProjectTrashResult } from '@app/schemas';
 import { readRecordTrashActors, unknownTrashActor } from '../../../../action-ledger';
@@ -66,6 +67,7 @@ export function restoreTrashedRecord(
     .get(projectId, id);
   if (!row) return { kind: 'not_found' };
   if (row.deletedAt !== null) return { kind: 'restore_document_first', documentId: row.documentId };
+  if (recordPendingPurge(db, id)) return { kind: 'purge_blocked' };
   setRecordTrashState(db, layer(), projectId, id, row.revision, 'restore');
   return { kind: 'restored', ancestorIds: [], descendantIds: [] };
 }

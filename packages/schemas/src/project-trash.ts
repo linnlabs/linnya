@@ -24,7 +24,15 @@ const decision = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('cancel') }).strict(),
   z.object({ kind: z.literal('rename'), names: z.record(id, z.string().trim().min(1)) }).strict(),
 ]);
+const version = z.string().regex(/^[a-f0-9]{64}$/);
+const counts = z.object({
+  documents: z.number().int().nonnegative(),
+  records: z.number().int().nonnegative(),
+});
 export const ProjectTrashRequestSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('purge'), projectId: id, item }).strict(),
+  z.object({ action: z.literal('preview_clear'), projectId: id }).strict(),
+  z.object({ action: z.literal('confirm_clear'), projectId: id, version }).strict(),
   z
     .object({
       action: z.literal('list'),
@@ -39,6 +47,11 @@ export const ProjectTrashRequestSchema = z.discriminatedUnion('action', [
     .strict(),
 ]);
 export const ProjectTrashResultSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('preview'), version, counts }),
+  z.object({ kind: z.literal('purge_pending'), version, counts }),
+  z.object({ kind: z.literal('purged'), counts }),
+  z.object({ kind: z.literal('stale_preview') }),
+  z.object({ kind: z.literal('purge_blocked') }),
   z.object({ kind: z.literal('page'), items: z.array(entry), next: cursor.nullable() }),
   z.object({ kind: z.literal('restored'), ancestorIds: z.array(id), descendantIds: z.array(id) }),
   z.object({
