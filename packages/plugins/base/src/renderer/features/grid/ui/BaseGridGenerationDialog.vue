@@ -551,9 +551,6 @@ function handleRunRollout(): void {
         </div>
 
         <div class="base-grid-gen__sample-card" data-generation-created-summary="true">
-          <div class="base-grid-gen__sample-title">
-            {{ tGen('base.grid.generation.createdSampleTitle', { column: dialog.column.label }) }}
-          </div>
           <p class="base-grid-gen__hint">{{ tGen('base.grid.generation.createdSampleHint') }}</p>
         </div>
 
