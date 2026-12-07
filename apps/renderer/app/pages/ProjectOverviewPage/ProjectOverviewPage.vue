@@ -20,7 +20,7 @@
     @open-knowledge-base="handleOpenKnowledgeBase"
   >
     <template #extension-page="{ pageId }">
-      <ProjectExtensionPage v-for="entry in pages.filter(item => item.id === pageId)" :key="`${projectId}/${pageId}`"
+      <ProjectExtensionPage v-for="entry in pages.filter(item => item.id === pageId)" :key="`${projectId}/${entry.id}`"
         :entry="entry" :project-id="projectId" />
     </template>
     <template #peek-preview="{ target }">

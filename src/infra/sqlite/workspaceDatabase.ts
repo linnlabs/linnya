@@ -6,15 +6,14 @@ export class WorkspaceDatabase extends Database {
   private current = 0;
 
   private scope<F extends (...args: never[]) => unknown>(operation: F): F {
-    const db = this;
     return new Proxy(operation, {
-      apply(target, receiver, args) {
-        if (db.current) return Reflect.apply(target, receiver, args);
-        db.current = ++db.sequence;
+      apply: (target, receiver, args) => {
+        if (this.current) return Reflect.apply(target, receiver, args);
+        this.current = ++this.sequence;
         try {
           return Reflect.apply(target, receiver, args);
         } finally {
-          db.current = 0;
+          this.current = 0;
         }
       },
     });
