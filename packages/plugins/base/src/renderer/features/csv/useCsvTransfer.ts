@@ -87,6 +87,7 @@ export function useCsvTransfer(
         if (result.unresolvedAssetIds.length)
           summary.value += ` · ${label('missingAssets')} ${result.unresolvedAssetIds.length}`;
       } else if (preview.value) {
+        off = subscribe();
         const result = csvImportResult.parse(
           await invoke('import', {
             text,
@@ -107,20 +108,24 @@ export function useCsvTransfer(
     } catch (e) {
       error.value = errorToString(e);
     } finally {
+      off?.();
+      off = undefined;
       busy.value = false;
     }
   }
-  const off = onRendererPluginPush(basePluginMeta.id, csvProgress, msg => {
-    if (
-      typeof msg === 'object' &&
-      msg &&
-      'key' in msg &&
-      msg.key === key &&
-      'committed' in msg &&
-      typeof msg.committed === 'number'
-    )
-      committed.value = msg.committed;
-  });
+  let off: (() => void) | undefined;
+  const subscribe = () =>
+    onRendererPluginPush(basePluginMeta.id, csvProgress, msg => {
+      if (
+        typeof msg === 'object' &&
+        msg &&
+        'key' in msg &&
+        msg.key === key &&
+        'committed' in msg &&
+        typeof msg.committed === 'number'
+      )
+        committed.value = msg.committed;
+    });
   async function cancel() {
     try {
       if (busy.value && key) await invoke('cancel', { key });
@@ -131,7 +136,7 @@ export function useCsvTransfer(
   }
   onScopeDispose(() => {
     generation++;
-    off();
+    off?.();
     if (busy.value && mode.value === 'import' && key) void cancel();
   });
   return { mode, preview, create, busy, error, summary, committed, start, choose, run, cancel };

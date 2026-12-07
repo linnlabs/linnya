@@ -15,7 +15,7 @@ const { mode, preview, create, busy, error, summary, committed, start, choose, r
     ><BaseButton size="sm" variant="ghost" @click="start('export')">{{
       label('export')
     }}</BaseButton
-    ><span role="status">{{ summary }}</span>
+    ><span v-if="summary" role="status">{{ summary }}</span>
   </div>
   <Modal v-if="mode" :is-visible="true" :title="label(mode)" width="640px" @close="cancel"
     ><div class="base-document__fields">
