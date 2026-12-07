@@ -82,6 +82,18 @@
     "./renderer/__tests__/generationAvailabilityContract": {
       "types": "./renderer/__tests__/generationAvailabilityContract.ts",
       "default": "./renderer/__tests__/generationAvailabilityContract.ts"
+    },
+    "./backend/project-images/page": {
+      "types": "./backend/project-images/page.ts",
+      "default": "./backend/project-images/page.ts"
+    },
+    "./backend/project-images/testRuntime": {
+      "types": "./backend/project-images/testRuntime.ts",
+      "default": "./backend/project-images/testRuntime.ts"
+    },
+    "./backend/__tests__/projectImagesContract": {
+      "types": "./backend/__tests__/projectImagesContract.ts",
+      "default": "./backend/__tests__/projectImagesContract.ts"
     }
   },
   "scripts": {
