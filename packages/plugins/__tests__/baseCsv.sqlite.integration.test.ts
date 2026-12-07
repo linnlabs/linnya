@@ -399,6 +399,9 @@ it('remaps matched headers and resumes valid rows with typed columns and the ori
     createTypes,
     skipInvalidRows: true,
   };
+  const refused = await importCsv(db, projectId, runtime, { ...req, skipInvalidRows: false });
+  expect(refused).toMatchObject({ ok: false, committed: 0, failedRow: 6 });
+  expect(runtime.layoutFor(tableId).revision).toBe(pre.revision);
   const cancel = new AbortController();
   const partial = await importCsv(db, projectId, runtime, req, cancel.signal, undefined, () =>
     cancel.abort()

@@ -27,6 +27,22 @@ export const csvMigration: PluginMigrationDefinition = {
     );
   },
 };
+function* csvCellIssues(
+  rows: string[][],
+  columns: ReturnType<typeof planCsvColumns>,
+  decode: ReturnType<typeof csvDecoder>
+) {
+  for (const [i, row] of rows.entries()) {
+    for (const [j, { column, name }] of columns.entries()) {
+      if (!column) continue;
+      try {
+        decode(column, row[j]);
+      } catch (error) {
+        yield { row: i + 2, column: name, reason: errorToString(error) };
+      }
+    }
+  }
+}
 export function previewCsv(
   db: PluginSqliteDatabasePort,
   project: string,
@@ -39,21 +55,13 @@ export function previewCsv(
   const { names, rows } = parseCsv(text);
   const layout = runtime.layoutFor(table);
   const planned = planCsvColumns(layout, names, rows, { fields, createTypes });
-  const columns = planned.map(p => p.column);
   const decode = csvDecoder(db, project, runtime.access);
   let invalidCells = 0;
   const issues: BaseCsvPreview['issues'][number][] = [];
-  for (const [i, row] of rows.entries())
-    for (const [j, c] of columns.entries()) {
-      if (!c || c.type === 'image' || c.generation) continue;
-      try {
-        decode(c, row[j]);
-      } catch (error) {
-        invalidCells++;
-        if (issues.length < 20)
-          issues.push({ row: i + 2, column: names[j], reason: errorToString(error) });
-      }
-    }
+  for (const issue of csvCellIssues(rows, planned, decode)) {
+    invalidCells++;
+    if (issues.length < 20) issues.push(issue);
+  }
   return {
     revision: layout.revision,
     targets: layout.columns
@@ -124,19 +132,23 @@ export async function importCsv(
     const columns = planCsvColumns(layout, names, rows, { fields: req.fields, createTypes: types });
     if (revision !== req.expectedRevision) throw new Error('布局已变化，请重新预检。');
     const skipped: BaseCsvSkippedRow[] = [];
-    if (req.skipInvalidRows) {
-      const decode = csvDecoder(db, project, runtime.access);
-      for (const [index, row] of rows.entries()) {
-        const reasons: string[] = [];
-        for (const [j, { name, column }] of columns.entries())
-          if (column) {
-            try {
-              decode(column, row[j]);
-            } catch (error) {
-              reasons.push(`CSV 列「${name}」：${errorToString(error)}`);
-            }
-          }
-        if (reasons.length) skipped.push({ row: index + 2, reason: reasons.join('；') });
+    if (req.skipInvalidRows || columns.some(c => c.proposed)) {
+      // 新列与导入计划同时建立；严格导入遇到坏格时，表结构也应保持原样。
+      for (const issue of csvCellIssues(rows, columns, csvDecoder(db, project, runtime.access))) {
+        const reason = `CSV 列「${issue.column}」：${issue.reason}`;
+        if (!req.skipInvalidRows)
+          return {
+            ok: false as const,
+            committed: 0,
+            total: rows.length,
+            failedRow: issue.row,
+            message: reason,
+            skipped: [],
+          };
+        const last = skipped[skipped.length - 1];
+        if (last?.row === issue.row)
+          skipped[skipped.length - 1] = { row: issue.row, reason: `${last.reason}；${reason}` };
+        else skipped.push({ row: issue.row, reason });
       }
     }
     let version = revision;
@@ -162,6 +174,7 @@ export async function importCsv(
     db.prepare('INSERT INTO base_csv_imports VALUES (?,?,?,?,0)').run(table, key, digest, mapping);
     return { mapping, committed: 0 };
   })();
+  if ('ok' in state) return state;
   const idList = z.array(z.string().nullable());
   const { ids, skipped } = z
     .union([

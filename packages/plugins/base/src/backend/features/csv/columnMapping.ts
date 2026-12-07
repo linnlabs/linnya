@@ -24,6 +24,8 @@ function proposedColumn(
         /* 不可解析的单元格在逐行预检时计入该源行。 */
       }
     }
+    if (!names.size)
+      throw new Error(`CSV 列「${name}」没有可用于建选项的名称，请改映到已有字段或跳过该列。`);
     column.options = Array.from(names.values(), label => ({ id: label, name: label }));
   }
   return column;
