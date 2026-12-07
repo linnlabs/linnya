@@ -1,0 +1,226 @@
+// @vitest-environment jsdom
+import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
+import type {
+  BaseGenerationOperations,
+  BaseRowChange,
+  BaseRowWindowSource,
+  BaseWindowRow,
+} from '@plugin/base/shared';
+import { createApp, h, nextTick, ref } from 'vue';
+import { describe, expect, it, vi } from 'vitest';
+import type { BaseGridColumn } from '../definitions/gridTypes';
+import BaseGrid from './BaseGrid.vue';
+
+function mockViewportGeometry(): void {
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(480);
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1120);
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(480);
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1120);
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+    width: 1120,
+    height: 480,
+    top: 0,
+    left: 0,
+    right: 1120,
+    bottom: 480,
+    x: 0,
+    y: 0,
+    toJSON: () => ({}),
+  });
+}
+
+describe('BaseGrid AI 生成列反馈与过期刷新', () => {
+  it('改写依据列后立即按受影响行刷新过期标记且不重扫整列；无关列不查；外部编辑单行刷新', async () => {
+    const staleCalls: { columnId: string; offset: number; limit: number }[] = [];
+    const staleByRow = new Map<string, { inputsChanged: boolean; settingsChanged: boolean }>([
+      ['r0', { inputsChanged: true, settingsChanged: false }],
+    ]);
+    const listeners = new Set<(change: BaseRowChange) => void>();
+    const rows: BaseWindowRow[] = [
+      {
+        rowId: 'r0',
+        version: 1,
+        cells: { c0: '章节 1', c1: '备注 1', c_ai: '已有摘要 1' },
+        sources: {
+          c_ai: {
+            kind: 'generation',
+            batchId: 'b0',
+            settingsRevision: 1,
+            inputRevision: 1,
+            modelId: 'm1',
+          },
+        },
+      },
+      {
+        rowId: 'r1',
+        version: 1,
+        cells: { c0: '章节 2', c1: '备注 2', c_ai: '已有摘要 2' },
+        sources: {
+          c_ai: {
+            kind: 'generation',
+            batchId: 'b0',
+            settingsRevision: 1,
+            inputRevision: 1,
+            modelId: 'm1',
+          },
+        },
+      },
+      {
+        rowId: 'r2',
+        version: 1,
+        cells: { c0: '章节 3', c1: '备注 3', c_ai: '已有摘要 3' },
+        sources: {
+          c_ai: {
+            kind: 'generation',
+            batchId: 'b0',
+            settingsRevision: 1,
+            inputRevision: 1,
+            modelId: 'm1',
+          },
+        },
+      },
+    ];
+    const columns: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '章节', type: 'text', width: 160 },
+      { id: 'c1', label: '无关备注', type: 'text', width: 140 },
+      {
+        id: 'c_ai',
+        label: 'AI 摘要',
+        type: 'text',
+        width: 240,
+        generation: {
+          revision: 1,
+          settings: { kind: 'text', inputColumnIds: ['c0'], template: '总结 {{1}}' },
+        },
+      },
+    ];
+    const generation: BaseGenerationOperations = {
+      configure: async () => ({ revision: 2 }),
+      submit: async () => ({ status: 'nothing_to_generate', items: [] }),
+      retry: async () => ({ status: 'invalid_request' }),
+      progress: async () => ({ state: 'finished', items: [] }),
+      stop: async () => {},
+      cancelItem: async () => {},
+      release: async () => {},
+      async stale(target) {
+        staleCalls.push({ columnId: target.columnId, offset: target.offset, limit: target.limit });
+        const slice = rows.slice(target.offset, target.offset + target.limit);
+        const hits = slice
+          .map(r => {
+            const info = staleByRow.get(r.rowId);
+            return info ? { rowId: r.rowId, ...info } : null;
+          })
+          .filter((item): item is NonNullable<typeof item> => item !== null);
+        return {
+          rows: hits,
+          nextOffset: target.offset + target.limit < rows.length ? target.offset + target.limit : null,
+        };
+      },
+    };
+    const source: BaseRowWindowSource = {
+      layoutTarget: { viewId: 'v1', expectedLayoutRevision: 1 },
+      generation,
+      async readWindow(req) {
+        const start = req.window.kind === 'range' ? req.window.start : 0;
+        return { start, rows: rows.slice(start, start + req.window.limit), nextCursor: null };
+      },
+      async count() {
+        return rows.length;
+      },
+      async locate(_q, rowId) {
+        const idx = rows.findIndex(r => r.rowId === rowId);
+        return idx >= 0 ? idx : null;
+      },
+      subscribe(_containerId, listener) {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+      async writeCell(req) {
+        const idx = rows.findIndex(r => r.rowId === req.rowId);
+        if (idx < 0) return { ok: false, code: 'not_found', message: 'not found' };
+        const target = rows[idx];
+        const nextVersion = target.version + 1;
+        rows[idx] = {
+          ...target,
+          version: nextVersion,
+          cells: { ...target.cells, [req.columnId]: req.value },
+        };
+        if (req.columnId === 'c0') {
+          staleByRow.set(req.rowId, { inputsChanged: true, settingsChanged: false });
+        }
+        // 同步派发 subscribe 回声，验证本网格确认写回后不会对无关列重复查过期。
+        for (const fn of listeners) {
+          fn({ containerId: req.containerId, rowId: target.rowId, version: nextVersion });
+        }
+        return {
+          ok: true,
+          result: { rowId: target.rowId, columnId: req.columnId, version: nextVersion },
+        };
+      },
+    };
+
+    const gridRef = ref<InstanceType<typeof BaseGrid> | null>(null);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseGrid, {
+          ref: gridRef,
+          table: { source, containerId: 'tbl_stale', columnIds: columns.map(c => c.id) },
+          columns,
+          prefetchEnabled: false,
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_k, fallback) => fallback,
+    });
+
+    try {
+      mockViewportGeometry();
+      app.mount(host);
+      await nextTick();
+
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-row-id="r0"] [data-generation-cell-state="stale"]')).not.toBeNull();
+      });
+      expect(host.querySelector('[data-row-id="r1"] [data-generation-cell-state="stale"]')).toBeNull();
+      const initialCallCount = staleCalls.length;
+
+      // 1. 改写无关列 c1：即使同步触发 subscribe，也不发任何过期查询。
+      await gridRef.value?.writeCellValue(1, 'c1', '新备注');
+      await new Promise(resolve => {
+        globalThis.setTimeout(resolve, 20);
+      });
+      expect(staleCalls.length).toBe(initialCallCount);
+
+      // 2. 改写依据列 c0（r1）：立即按受影响行 offset=1, limit=1 查过期并出现“依据已变”。
+      await gridRef.value?.writeCellValue(1, 'c0', '章节 2（已改）');
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-row-id="r1"] [data-generation-cell-state="stale"]')).not.toBeNull();
+      });
+      expect(staleCalls.slice(initialCallCount)).toEqual([
+        { columnId: 'c_ai', offset: 1, limit: 1 },
+      ]);
+      expect(host.querySelector('[data-row-id="r0"] [data-generation-cell-state="stale"]')).not.toBeNull();
+
+      // 3. 模拟详情面板等外部途径修改 r2：仅查询 offset=2, limit=1。
+      const beforeExternal = staleCalls.length;
+      staleByRow.set('r2', { inputsChanged: true, settingsChanged: false });
+      for (const fn of listeners) {
+        fn({ containerId: 'tbl_stale', rowId: 'r2', version: 2 });
+      }
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-row-id="r2"] [data-generation-cell-state="stale"]')).not.toBeNull();
+      });
+      expect(staleCalls.slice(beforeExternal)).toEqual([
+        { columnId: 'c_ai', offset: 2, limit: 1 },
+      ]);
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
+    }
+  });
+});

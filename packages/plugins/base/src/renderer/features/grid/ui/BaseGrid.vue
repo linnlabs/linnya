@@ -149,6 +149,9 @@ const {
   copyLimits: props.copyLimits,
   pasteLimits: props.pasteLimits,
   translate: computed(() => props.translate),
+  onCellWriteConfirmed: (rowId, columnId, version) => {
+    generation.notifyCellWriteConfirmed(rowId, columnId, version);
+  },
 });
 
 function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
