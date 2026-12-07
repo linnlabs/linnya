@@ -1,3 +1,4 @@
+import { onBrowserIdle } from '@linnya/renderer-ui';
 import { computed, onScopeDispose, watch } from 'vue';
 import { useCreatableDocumentTypes } from '@/app/plugins/composables';
 import type { DocumentTypeContribution } from '@/app/plugins/types';
@@ -21,12 +22,13 @@ export function useProjectDocumentSurfacePreparation(): void {
       const controller = new AbortController();
       pending.set(type, controller);
       // 空闲回调没有超时；前台交互优先，真正打开文档也不依赖该回调执行。
-      const idle = requestIdleCallback(() => {
-        void prepare(controller.signal).catch(error => {
+      const cancel = onBrowserIdle(() => {
+        // 文档窗格本身也是异步模块，首个插件文档可与编辑器一同载入。
+        void Promise.all([import('../document/DocumentPane.vue'), prepare(controller.signal)]).catch(error => {
           if (!controller.signal.aborted) console.warn('[document-surface] 准备编辑器失败', type.nodeType, error);
         });
       });
-      controller.signal.addEventListener('abort', () => cancelIdleCallback(idle), { once: true });
+      controller.signal.addEventListener('abort', cancel, { once: true });
     }
   }, { immediate: true, flush: 'post' });
   onScopeDispose(() => {
