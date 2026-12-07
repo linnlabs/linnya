@@ -5,7 +5,7 @@ import type { BaseRowsFor } from '../rowWindow/runtime';
 import { compileRecordQuery } from '../recordQuery';
 import { viewProjection } from '../baseDocument/columns';
 import { relationTitles } from '../rowWindow/relationTitles';
-import { scanRecords } from './recordValues';
+import { scanRecords } from '../rowWindow/scanRecords';
 import { csvLine } from './delimitedText';
 export async function exportCsv(
   db: PluginSqliteDatabasePort,

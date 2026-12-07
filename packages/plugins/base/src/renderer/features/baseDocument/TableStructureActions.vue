@@ -29,22 +29,10 @@ const {
 const { sharedComponentMessage } = useSharedComponentLocalization();
 const types = computed(() => listColumnTypeSelectOptions(props.translate));
 const targets = computed(() => tables.value.map(t => ({ value: t.id, text: t.name })));
+defineExpose({ start, addRow });
 </script>
 <template>
-  <div class="base-document__actions">
-    <BaseButton size="sm" variant="ghost" @click="start">{{
-      sharedComponentMessage('shared.dataGrid.addColumn')
-    }}</BaseButton>
-    <BaseButton
-      v-if="table.columnIds.length"
-      size="sm"
-      variant="ghost"
-      :disabled="busy"
-      @click="addRow"
-      >{{ sharedComponentMessage('shared.dataGrid.addRow') }}</BaseButton
-    >
-    <p v-if="error && !open" role="alert">{{ error }}</p>
-  </div>
+  <p v-if="error && !open" role="alert">{{ error }}</p>
   <Modal
     v-if="open"
     :is-visible="true"

@@ -17,6 +17,7 @@ export function parseTaskCommand(action: string, args: readonly string[]) {
     }
     case 'claim':
     case 'release':
+    case 'reclaim':
     case 'approve':
     case 'return':
     case 'submit': {

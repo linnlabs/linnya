@@ -11,6 +11,7 @@ import { readLayout } from '../baseDocument/content';
 import { taskBindings } from './bindings';
 import { TaskFailure, type TaskBindings } from './functions/resolveTaskBindings';
 import {
+  waitingForUser,
   candidateProblem,
   assignedTo,
   categoryOf,
@@ -144,13 +145,7 @@ export function queryTasks(
             if ((mode === 'list' || mode === 'next') && scope.claimProblem(row, fields, caller))
               continue;
             const review = reviews.get(row.id) ?? null;
-            if (!status || !categories.includes(status)) continue;
-            if (
-              mode === 'waiting' &&
-              status !== 'review' &&
-              !(review?.action === 'return' && assigned?.kind === 'user')
-            )
-              continue;
+            if (mode === 'waiting' && !waitingForUser(status, assigned, review?.action)) continue;
             const priority =
               fields.roles.priority?.options?.findIndex(
                 o => o.id === fieldValue(row, fields.roles.priority)

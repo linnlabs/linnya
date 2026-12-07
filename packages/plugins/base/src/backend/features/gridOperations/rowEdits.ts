@@ -12,14 +12,17 @@ import { atomicRowLimit } from '../recordWrites/batch';
 import { positionsAfter } from './rowPlacement';
 type RowMessage = Extract<
   GridMessage,
-  { op: 'addRow' | 'moveRow' | 'deleteRow' | 'restoreRow' | 'moveRows' | 'deleteRows' }
+  {
+    op: 'appendRow' | 'addRow' | 'moveRow' | 'deleteRow' | 'restoreRow' | 'moveRows' | 'deleteRows';
+  }
 >;
 
 function rowChanges(runtime: ReturnType<BaseRowsFor>, msg: RowMessage): SemanticRecordChange[] {
   const { containerId } = msg.request,
     { records } = runtime.access;
-  if (msg.op === 'addRow') {
+  if (msg.op === 'appendRow' || msg.op === 'addRow') {
     const prepare = createChangePreparation(runtime, containerId, runtime.layoutFor(containerId));
+    if (msg.op === 'appendRow') return [prepare({ op: 'add', cells: {} })];
     const [positionKey] = positionsAfter(records, containerId, msg.request.afterRowId, new Set());
     return [prepare({ op: 'add', cells: msg.request.cells ?? {}, positionKey })];
   }

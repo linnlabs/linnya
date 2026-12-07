@@ -1,3 +1,4 @@
+import type { BaseGridTaskRowState } from './tasks';
 import type { BaseGenerationOperations } from './generation';
 import type {
   SemanticRecordCellSource,
@@ -20,6 +21,8 @@ export interface BaseRowQuery {
 }
 
 export interface BaseWindowRow {
+  /** 任务表按窗口投影协作状态，普通表省略。 */
+  readonly task?: BaseGridTaskRowState;
   readonly rowId: string;
   readonly version: number;
   /** 未请求的列没有键，请求到的空值是 null。 */
@@ -125,7 +128,9 @@ export type BaseRowBatchReceipt = BaseCommandReceipt<
 >;
 export interface BaseGridOperations {
   /** 手动排序下跨泳道落到指定卡位，分列值和位置须同时提交。 */
-  moveBoardCard?(request: BaseCellWrite & { readonly afterRowId: string | null }): Promise<BaseRowEditReceipt>;
+  moveBoardCard?(
+    request: BaseCellWrite & { readonly afterRowId: string | null }
+  ): Promise<BaseRowEditReceipt>;
   /** 同表一至五百行全成或全退；移动后的块内顺序与请求一致。 */
   deleteRows?(request: BaseGridRowBatch): Promise<BaseRowBatchReceipt>;
   moveRows?(

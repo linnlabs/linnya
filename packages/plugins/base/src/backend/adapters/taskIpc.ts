@@ -1,3 +1,4 @@
+import { gridTaskProjection, handoffCaller } from '../features/tasks/gridProjection';
 import { readBackendPluginRendererContext } from '@plugin/backend/pluginIpcRuntime';
 import { assertPluginRuntimeEnabled } from '@plugin/backend/pluginRuntime';
 import { basePluginMeta } from '../../shared/manifest/basePlugin';
@@ -16,7 +17,11 @@ export function handleTaskRequest(
 ) {
   const context = readBackendPluginRendererContext(event);
   if (!context)
-    return { ok: false, code: 'human_review_required', message: '此入口需要宿主确认的界面会话。' };
+    return {
+      ok: false,
+      code: 'user_interface_required',
+      message: '此入口需要宿主确认的界面会话。',
+    };
   context.signal.throwIfAborted();
   assertPluginRuntimeEnabled({
     pluginId: basePluginMeta.id,
@@ -31,16 +36,29 @@ export function handleTaskRequest(
     const result =
       request.action === 'waiting'
         ? queryTasks(db, project, access.records, 'waiting', { kind: 'user' })
-        : actOnTask(
-            db,
-            project,
-            access,
-            request.table,
-            { kind: 'user' },
-            { ...request, note: request.action === 'return' ? request.note : '' }
-          );
+        : actOnTask(db, project, access, request.table, handoffCaller(access.records), {
+            ...request,
+            note: 'note' in request ? (request.note ?? '') : '',
+          });
     return { ok: true, result };
   } catch (error) {
+    if (
+      error instanceof TaskFailure &&
+      error.code === 'already_claimed' &&
+      request.action === 'claim'
+    ) {
+      const row = access.records.read(request.rowId);
+      const label =
+        row &&
+        row.containerId === request.table &&
+        gridTaskProjection(db, project, access.records, request.table)?.row(row).claimantLabel;
+      return {
+        ok: false,
+        code: error.code,
+        message: error.message,
+        ...(label ? { claimedByLabel: label } : {}),
+      };
+    }
     if (error instanceof TaskFailure)
       return { ok: false, code: error.code, message: error.message };
     throw error;

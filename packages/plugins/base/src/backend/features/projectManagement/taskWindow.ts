@@ -1,0 +1,210 @@
+import type {
+  SemanticRecord,
+  SemanticRecordPort,
+  SemanticRecordQuery,
+  SemanticRecordPage,
+} from '@plugin/backend/semanticRecords';
+import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
+import { createWorkspaceService } from '@plugin/backend/workspaceRuntime';
+import type {
+  ManagementFilter,
+  ManagementWindow,
+  ManagementPage,
+} from '../../../shared/features/projectManagement/messages';
+import { readLayout } from '../baseDocument/content';
+import { readAt } from '../rowWindow/readAt';
+import { recordTitle, titleField } from '../rowWindow/relationTitles';
+import type { TaskBindings } from '../tasks/functions/resolveTaskBindings';
+import { waitingForUser, assignedTo, categoryOf, fieldValue } from '../tasks/functions/taskRules';
+import { taskScope } from '../tasks/query';
+import { submissionNotes } from '../tasks/handoffs';
+import { latestPageReviews } from '../tasks/reviews';
+import { creatorLabel } from './creator';
+
+function tableTasks(
+  db: PluginSqliteDatabasePort,
+  records: SemanticRecordPort,
+  id: string,
+  name: string,
+  fields: TaskBindings
+) {
+  const title = titleField(readLayout(db, id).columns);
+  const fieldIds = [
+    ...new Set(
+      [
+        title,
+        fields.status.columnId,
+        fields.roles.assignee?.columnId,
+        fields.roles.due?.columnId,
+      ].filter((f): f is string => !!f)
+    ),
+  ];
+  function queryFor(categories: readonly string[]): SemanticRecordQuery | null {
+    const base = { containerId: id, sort: { kind: 'manual' } } as const;
+    if (!categories.length) return base;
+    const optionIds = fields.status.options
+      ?.filter(o => o.category && categories.includes(o.category))
+      .map(o => o.id);
+    return optionIds?.length
+      ? { ...base, where: [{ kind: 'any_of', fieldId: fields.status.columnId, optionIds }] }
+      : null;
+  }
+  function project(rows: readonly SemanticRecord[]) {
+    const ids = rows.map(r => r.id),
+      reviews = latestPageReviews(db, id, ids),
+      notes = submissionNotes(db, id, ids);
+    return rows.map(row => {
+      const category = categoryOf(fields, row) ?? '',
+        actor = assignedTo(fieldValue(row, fields.roles.assignee)),
+        due = fieldValue(row, fields.roles.due),
+        review = reviews.get(row.id);
+      const waiting = waitingForUser(category, actor, review?.action);
+      return {
+        tableId: id,
+        table: name,
+        rowId: row.id,
+        title: recordTitle(row, title) ?? row.id,
+        status:
+          fields.status.options?.find(o => o.id === row.values[fields.status.columnId])?.name ?? '',
+        category,
+        waiting,
+        note: waiting
+          ? ((category === 'review' ? notes.get(row.id) : undefined) ?? review?.note ?? '')
+          : '',
+        assignee: actor ? ('id' in actor ? actor.id : actor.kind) : null,
+        due: typeof due === 'string' ? due : null,
+      };
+    });
+  }
+  return (filter: ManagementFilter, start: number, limit: number) => {
+    const rows: ManagementPage['tasks'] = [];
+    // 退回给人的待办取决于插件活动。只有这类表的待处理窗口需要在记录筛选后核对活动。
+    const checkReturns =
+      filter === 'waiting' &&
+      fields.roles.assignee &&
+      db
+        .prepare("SELECT 1 FROM base_task_reviews WHERE table_id=? AND action='return' LIMIT 1")
+        .get(id);
+    const query = queryFor(
+      filter === 'all'
+        ? []
+        : filter === 'waiting'
+          ? checkReturns
+            ? ['todo', 'review']
+            : ['review']
+          : [filter]
+    );
+    if (!query) return { total: 0, rows };
+    if (checkReturns && fields.roles.assignee) {
+      const eligibilityFields = [fields.status.columnId, fields.roles.assignee.columnId];
+      let total = 0,
+        after: SemanticRecordPage['last'] = null;
+      do {
+        const page = records.readWindow({
+          query,
+          fieldIds: rows.length < limit ? fieldIds : eligibilityFields,
+          limit: 200,
+          start: after ? { kind: 'after', cursor: after } : undefined,
+        });
+        if (page.kind !== 'page') throw new Error('读取待处理任务窗口失败。');
+        const reviews = latestPageReviews(
+          db,
+          id,
+          page.rows.map(row => row.id)
+        );
+        const selected = page.rows.filter(row =>
+          waitingForUser(
+            categoryOf(fields, row),
+            assignedTo(fieldValue(row, fields.roles.assignee)),
+            reviews.get(row.id)?.action
+          )
+        );
+        const offset = Math.max(0, start - total);
+        const visible = selected.slice(offset, offset + limit - rows.length);
+        if (visible.length) rows.push(...project(visible));
+        total += selected.length;
+        after = page.hasNext ? page.last : null;
+      } while (after);
+      return { total, rows };
+    }
+    const total = records.count(query).total;
+    for (let index = start; index < total && rows.length < limit; ) {
+      const page = readAt(
+        records,
+        query,
+        index,
+        Math.min(500, limit - rows.length, total - index),
+        fieldIds
+      );
+      if (page?.kind !== 'page' || !page.rows.length) throw new Error('项目任务计数与窗口不一致。');
+      rows.push(...project(page.rows));
+      index += page.rows.length;
+    }
+    return { total, rows };
+  };
+}
+
+export function readManagementWindow(
+  db: PluginSqliteDatabasePort,
+  project: string,
+  records: SemanticRecordPort,
+  filter: ManagementFilter,
+  start: number,
+  limit: number
+): ManagementWindow {
+  return db
+    .transaction(() => {
+      const scope = taskScope(db, project, records),
+        workspace = createWorkspaceService(db);
+      let total = 0;
+      const rows: ManagementPage['tasks'] = [];
+      // 跨表按稳定身份拼接，表内保持手动行序。对不相交的表只取计数。
+      for (const id of [...scope.tables].sort()) {
+        const fields = scope.bindings(id);
+        if (!fields) continue;
+        const node = workspace.getNode(id);
+        if (!node) continue;
+        const page = tableTasks(
+          db,
+          records,
+          id,
+          node.name,
+          fields
+        )(filter, Math.max(0, start - total), limit - rows.length);
+        total += page.total;
+        for (const row of page.rows) rows.push(row);
+      }
+      return { start: Math.min(start, total), rows, total };
+    })
+    .deferred();
+}
+export function readManagementTables(
+  db: PluginSqliteDatabasePort,
+  project: string,
+  records: SemanticRecordPort
+): ManagementPage['tables'] {
+  return db
+    .transaction(() => {
+      const scope = taskScope(db, project, records),
+        workspace = createWorkspaceService(db);
+      return [...scope.tables].sort().flatMap(id => {
+        const node = workspace.getNode(id);
+        if (!node) return [];
+        const fields = scope.bindings(id),
+          read = fields && tableTasks(db, records, id, node.name, fields);
+        return [
+          {
+            id,
+            name: node.name,
+            total: records.count({ containerId: id }).total,
+            done: read ? read('done', 0, 0).total : null,
+            doing: read ? read('doing', 0, 0).total : null,
+            waiting: read ? read('waiting', 0, 0).total : null,
+            updated: node.updated_at ?? null,
+            creator: creatorLabel(db, id),
+          },
+        ];
+      });
+    })
+    .deferred();
+}

@@ -1,3 +1,4 @@
+import { statusEditProblem } from '../tasks/statusEdit';
 import { JsonValueSchema } from '@app/schemas';
 import type { SemanticRecordChange, SemanticRecordPort } from '@plugin/backend/semanticRecords';
 import { z } from 'zod';
@@ -65,8 +66,8 @@ export function createChangePreparation(runtime: Runtime, table: string, layout:
   const contexts = new Map<string, ReturnType<typeof columnContext>>();
   return (raw: unknown): SemanticRecordChange => {
     const item = operation.parse(raw);
+    const row = item.op === 'add' ? null : runtime.access.records.read(item.rowId);
     if (item.op !== 'add') {
-      const row = runtime.access.records.read(item.rowId);
       if (!row || row.containerId !== table)
         throw new InputFailure('record_unavailable', '目标行已不在这张表。');
       if (item.op === 'restore' || item.op === 'delete')
@@ -93,6 +94,11 @@ export function createChangePreparation(runtime: Runtime, table: string, layout:
       return [field, { value: result.value }] as const;
     });
     const writes = Object.fromEntries(entries);
+    if (runtime.projectTasks && row?.claimedByConversationId) {
+      const values = Object.fromEntries(entries.map(([id, cell]) => [id, cell.value]));
+      const problem = statusEditProblem(runtime.db, runtime.projectId, layout, row, values);
+      if (problem) throw new InputFailure('reclaim_unavailable', problem.message, problem.fieldId);
+    }
     return item.op === 'add'
       ? {
           kind: 'create',

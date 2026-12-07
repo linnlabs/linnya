@@ -1,6 +1,8 @@
+import { z } from 'zod';
 import { generationOperations } from './generation';
 import {
   tagsResult,
+  columnMessage,
   rolesResult,
   setRolesResult,
   previewResult,
@@ -15,6 +17,8 @@ import { invokeRendererPluginIpc } from '@plugin/renderer/pluginIpcClient';
 import { onRendererPluginPush } from '@plugin/renderer/pluginPushClient';
 import {
   gridMessageSchema,
+  assetId,
+  imageChoices,
   agentChoices,
   tableChoices,
   relationChoices,
@@ -91,10 +95,12 @@ export async function readWindowDelta(
   return deltaSchema.parse(await invoke({ op: 'delta', request, known }));
 }
 export async function readCurrentLayout(containerId: string) {
-  return layoutSchema.parse(await invoke({ op: 'layout', request: { containerId } }));
+  return layoutSchema
+    .safeExtend({ taskTable: z.literal(true).optional() })
+    .parse(await invoke({ op: 'layout', request: { containerId } }));
 }
 export function createBaseRendererRowSource(): BaseRowWindowSource &
-  Required<Pick<BaseRowWindowSource, 'groups' | 'find' | 'subscribeTable'>> & {
+  Required<Pick<BaseRowWindowSource, 'groups' | 'find' | 'subscribeTable' | 'generation'>> & {
     operations: BaseGridOperations & Required<Pick<BaseGridOperations, 'moveRows' | 'deleteRows'>>;
     columnOperations: BaseColumnOperations;
   } {
@@ -120,7 +126,9 @@ export function createBaseRendererRowSource(): BaseRowWindowSource &
         return previewResult.parse(await invoke({ op: 'columnPreview', request }));
       },
       async apply(request) {
-        return changeResult.parse(await invoke({ op: 'columnChange', request }));
+        return changeResult.parse(
+          await invoke(columnMessage.parse({ op: 'columnChange', request }))
+        );
       },
     },
     operations: {
@@ -208,6 +216,9 @@ export async function saveViewSettings(request: {
   );
 }
 
+export async function appendTableRow(containerId: string) {
+  return rowEditSchema.parse(await invoke({ op: 'appendRow', request: { containerId } }));
+}
 export async function editTableView(
   containerId: string,
   expectedLayoutRevision: number,
@@ -220,4 +231,11 @@ export async function editTableView(
 
 export async function readAssignableAgents(containerId: string) {
   return agentChoices.parse(await invoke({ op: 'assigneeAgents', request: { containerId } }));
+}
+
+export async function adoptTableImage(containerId: string, bytes: string) {
+  return assetId.parse(await invoke({ op: 'adoptImage', request: { containerId, bytes } }));
+}
+export async function listProjectImageAssets(request: { containerId: string; query: string }) {
+  return imageChoices.parse(await invoke({ op: 'imageChoices', request }));
 }

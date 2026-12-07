@@ -235,7 +235,7 @@ it('reviews only from the authenticated user entry, replays receipts and returns
     result: expect.arrayContaining([expect.objectContaining({ rowId })]),
   });
   expect(await cli(['task', 'approve', table, rowId, '1', 'review'])).toMatchObject({
-    code: 'human_review_required',
+    code: 'user_interface_required',
   });
   const request = { action: 'return', table, rowId, revision: 1, key: 'r1', note: '请核对引文' };
   const returned = ui(request);
@@ -254,6 +254,13 @@ it('reviews only from the authenticated user entry, replays receipts and returns
   expect(ui({ action: 'waiting', projectId: 'unrelated' })).toEqual({ ok: true, result: [] });
   expect(await cli(['task', 'list', p.otherId])).toMatchObject({ code: 'not_task_table' });
   expect(await cli(['task', 'list', table])).toMatchObject({ result: [] });
+  const { readManagementWindow } = await import(
+    '../base/src/backend/features/projectManagement/taskWindow'
+  );
+  expect(readManagementWindow(p.db, p.projectId, records, 'waiting', 0, 1)).toMatchObject({
+    total: 1,
+    rows: [{ rowId, note: '请核对引文' }],
+  });
   const priorities = p.layout().columns.find(c => c.columnId === r.priority)?.options;
   assert(priorities);
   const early = seed({ [r.status]: p.todo, [r.priority]: priorities[0].id, [r.due]: '2026-12-01' });
@@ -294,7 +301,7 @@ it('requires an authenticated reviewer and rejects an invalid role change withou
   const request = { action: 'approve', table: p.table, rowId, revision: 1, key: 'audit' };
   expect(
     handleTaskRequest(p.db, createBaseRows(), { rendererSessionId: 'reviewer' }, request)
-  ).toMatchObject({ ok: false, code: 'human_review_required' });
+  ).toMatchObject({ ok: false, code: 'user_interface_required' });
   const before = p.layout().revision;
   expect(
     setRoles(p.db, p.projectId, {
@@ -454,6 +461,26 @@ it('matches a named assignee using the registered agent of the current run', asy
   const claim = ['task', 'claim', p.table, row, '1', 'start'];
   expect(await p.cli(claim, 'default')).toMatchObject({ code: 'assignee_mismatch' });
   expect(await p.cli(claim, 'owner')).toMatchObject({ ok: true, result: { action: 'claim' } });
+  const directory = await import('@plugin/backend/projectReadRuntime');
+  const { readProjectAgents } = await import('src/app-hosts/linnya/application/project-agents');
+  const list = vi
+    .spyOn(directory, 'listProjectAgents')
+    .mockImplementation(id => readProjectAgents(p.db, id));
+  onTestFinished(() => list.mockRestore());
+  const name = directory.listProjectAgents(p.projectId).find(a => a.id === 'default')?.displayName;
+  expect(name).toBeTruthy();
+  const page = await p.rowsFor(p.db, p.projectId, true).source.readWindow({
+    containerId: p.table,
+    sorts: [],
+    columnIds: [],
+    window: { kind: 'range', start: 0, limit: 1 },
+  });
+  const { createTaskPort } = await import('../base/src/renderer/features/rowWindowTransport/tasks');
+  const gridTasks = createTaskPort(200);
+  gridTasks.accept(page);
+  expect(
+    gridTasks.port.getRowState({ rowId: row, version: page.rows[0].version, cells: {} })
+  ).toMatchObject({ claimantLabel: name, claimedByOther: true });
 });
 
 it('summarizes active project tables and uses the task inbox for its badge', async ({
@@ -461,7 +488,7 @@ it('summarizes active project tables and uses the task inbox for its badge', asy
 }) => {
   const p = await tasks();
   onTestFinished(p.close);
-  const { projectManagement, waitingTasks } = await import(
+  const { projectManagement } = await import(
     '../base/src/backend/features/projectManagement/overview'
   );
   const review = p.seed({ [p.roles.status]: p.review, [p.roles.instructions]: '核对结尾' });
@@ -477,5 +504,175 @@ it('summarizes active project tables and uses the task inbox for its badge', asy
   expect(result.tasks.filter(t => t.waiting)).toMatchObject([
     { rowId: review, title: '核对结尾', status: '校稿' },
   ]);
-  expect(waitingTasks(p.db, p.projectId, p.records)).toHaveLength(1);
+  const { readManagementWindow } = await import(
+    '../base/src/backend/features/projectManagement/taskWindow'
+  );
+  const at = vi.spyOn(p.records, 'readWindow');
+  const window = readManagementWindow(p.db, p.projectId, p.records, 'all', 1, 1);
+  expect(window).toEqual({ start: 1, total: 3, rows: result.tasks.slice(1, 2) });
+  expect(at.mock.calls.map(([r]) => r.limit)).toEqual([1]);
+  expect(readManagementWindow(p.db, p.projectId, p.records, 'waiting', 0, 4)).toMatchObject({
+    total: 1,
+    rows: [{ rowId: review }],
+  });
+  expect(readManagementWindow(p.db, p.projectId, p.records, 'done', 20, 1)).toEqual({
+    start: 1,
+    total: 1,
+    rows: [],
+  });
+  expect(readManagementWindow(p.db, 'another-project', p.records, 'all', 0, 4)).toEqual({
+    start: 0,
+    total: 0,
+    rows: [],
+  });
+});
+
+it('reads a task window spanning two tables in stable table and manual row order', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  p.seed({ [p.roles.status]: p.todo });
+  p.seed({ [p.roles.status]: p.done });
+  const col = changeColumn(p.db, p.projectId, {
+    containerId: p.otherId,
+    expectedLayoutRevision: 0,
+    kind: 'create',
+    viewId: null,
+    name: '流程',
+    type: 'status',
+    options: [{ name: '待审', category: 'review' }],
+  });
+  assert(col.ok);
+  const roles = setRoles(p.db, p.projectId, {
+    containerId: p.otherId,
+    expectedLayoutRevision: col.result.revision,
+    roles: { status: col.result.columnId },
+  });
+  assert(roles.ok);
+  for (const key of ['b', 'a'])
+    assert.equal(
+      p.records.write({
+        kind: 'create',
+        containerId: p.otherId,
+        expectedRevision: 0,
+        positionKey: key,
+        cells: {},
+      }).kind,
+      'written'
+    );
+  const { readManagementWindow } = await import(
+    '../base/src/backend/features/projectManagement/taskWindow'
+  );
+  const page = (start: number, limit: number) =>
+    readManagementWindow(p.db, p.projectId, p.records, 'all', start, limit);
+  const all = page(0, 4);
+  const at = vi.spyOn(p.records, 'readWindow');
+  const middle = page(1, 2);
+  expect(middle.rows).toEqual(all.rows.slice(1, 3));
+  expect(middle.rows.map(r => r.tableId)).toEqual([p.table, p.otherId].sort());
+  expect(at.mock.calls.map(([r]) => r.limit)).toEqual([1, 1]);
+});
+
+it('projects task controls with hidden role fields and uses only the host conversation for grid handoffs', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const id = p.seed({ [p.roles.status]: p.todo });
+  const window = () =>
+    p.rowsFor(p.db, p.projectId, true).source.readWindow({
+      containerId: p.table,
+      sorts: [],
+      columnIds: [p.roles.instructions],
+      window: { kind: 'range', start: 0, limit: 1 },
+    });
+  const run = {
+    kind: 'run',
+    runId: 'editor-run',
+    rootRunId: 'editor-run',
+    parentRunId: null,
+    toolCallId: null,
+    conversationId: 'editor',
+  } as const;
+  const action = (action: 'claim' | 'release' | 'submit', key: string) =>
+    p.ui({ action, table: p.table, rowId: id, revision: p.records.read(id)?.revision, key });
+  expect((await window()).rows[0]).toMatchObject({
+    cells: { [p.roles.instructions]: null },
+    task: { actions: { claim: { visible: true, disabled: true } } },
+  });
+  expect(action('claim', 'without-conversation')).toMatchObject({
+    ok: false,
+    code: 'conversation_required',
+  });
+  expect(withActionActor(run, () => action('claim', 'take'))).toMatchObject({ ok: true });
+  expect((await window()).rows[0].task).toMatchObject({
+    claimantLabel: 'editor',
+    claimedByOther: true,
+    actions: { release: { disabled: true } },
+  });
+  expect(
+    withActionActor({ ...run, conversationId: 'other' }, () => action('claim', 'race'))
+  ).toMatchObject({ ok: false, code: 'already_claimed', claimedByLabel: 'editor' });
+  expect(withActionActor(run, () => action('release', 'pause'))).toMatchObject({ ok: true });
+  expect(withActionActor(run, () => action('claim', 'retake'))).toMatchObject({ ok: true });
+  expect(withActionActor(run, () => action('submit', 'deliver'))).toMatchObject({ ok: true });
+  expect(p.records.read(id)?.values[p.roles.status]).toBe(p.review);
+});
+
+it('keeps ownership and status together when a person reclaims or edits a task', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const rowId = p.seed({ [p.roles.status]: p.todo });
+  const request = { action: 'reclaim', table: p.table, rowId, revision: 3, key: 'take-back' };
+  expect(await p.cli(['task', 'claim', p.table, rowId, '1', 'start'])).toMatchObject({ ok: true });
+  expect(p.records.write({ kind: 'release', id: rowId, expectedRevision: 3 })).toMatchObject({
+    kind: 'caller_unavailable',
+  });
+  expect(p.ui(request)).toMatchObject({ ok: false, code: 'reclaim_unavailable' });
+  const source = p.rowsFor(p.db, p.projectId, true).source;
+  const edit = {
+    containerId: p.table,
+    rowId,
+    expectedVersion: 3,
+    columnId: p.roles.status,
+    value: p.done,
+  };
+  expect(await source.writeCell(edit)).toMatchObject({
+    ok: false,
+    message: expect.stringContaining('领取对话'),
+  });
+  expect(p.records.read(rowId)).toMatchObject({
+    revision: 3,
+    claimedByConversationId: 'editor',
+    values: { [p.roles.status]: p.doing },
+  });
+  for (const action of ['reclaim', 'approve', 'return'])
+    expect(
+      await p.cli([
+        'task',
+        action,
+        p.table,
+        rowId,
+        '3',
+        'audit',
+        ...(action === 'return' ? ['再核对'] : []),
+      ])
+    ).toMatchObject({ code: 'user_interface_required' });
+  const manual = p.seed({ [p.roles.status]: p.doing });
+  expect(p.ui({ ...request, rowId: manual, revision: 1 })).toMatchObject({
+    ok: true,
+    result: { version: 2 },
+  });
+  expect(p.ui({ ...request, rowId: manual, revision: 1 })).toMatchObject({
+    ok: true,
+    result: { version: 2 },
+  });
+  const pending = p.seed({ [p.roles.status]: p.review });
+  expect(
+    p.ui({ ...request, action: 'return', rowId: pending, revision: 1, note: '  ' })
+  ).toMatchObject({ code: 'note_required' });
+  expect(p.records.read(pending)?.revision).toBe(1);
 });

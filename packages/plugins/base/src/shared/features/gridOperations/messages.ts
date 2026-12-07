@@ -26,6 +26,14 @@ export const gridMessageSchema = z.discriminatedUnion('op', [
       patch: viewSettingsSchema,
     }),
   }),
+  z.strictObject({
+    op: z.literal('adoptImage'),
+    request: container.extend({ bytes: z.base64().min(1) }),
+  }),
+  z.strictObject({
+    op: z.literal('imageChoices'),
+    request: container.extend({ query: z.string() }),
+  }),
   z.strictObject({ op: z.literal('assigneeAgents'), request: container }),
   z.strictObject({ op: z.literal('relationTables'), request: container }),
   z.strictObject({
@@ -39,6 +47,7 @@ export const gridMessageSchema = z.discriminatedUnion('op', [
       cells: z.record(id, JsonValueSchema).optional(),
     }),
   }),
+  z.strictObject({ op: z.literal('appendRow'), request: container }),
   z.strictObject({ op: z.literal('deleteRows'), request: batch }),
   z.strictObject({
     op: z.literal('moveRows'),
@@ -97,3 +106,6 @@ export const relationChoices = z.array(
 );
 
 export const agentChoices = z.array(z.strictObject({ id, displayName: id }));
+
+export const assetId = id;
+export const imageChoices = z.array(z.strictObject({ assetId: id, label: id }));

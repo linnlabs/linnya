@@ -1,3 +1,5 @@
+import { gridTaskBindings } from '../features/tasks/gridProjection';
+import { adoptTableImage, listTableImages } from '../features/imageAssets/tableImages';
 import type { csvIpc } from './csvIpc';
 import { csvChannel } from '../../shared/features/csv/messages';
 import {
@@ -5,7 +7,11 @@ import {
   managementChanged,
   managementRequest,
 } from '../../shared/features/projectManagement/messages';
-import { projectManagement, waitingTasks } from '../features/projectManagement/overview';
+import {
+  readManagementWindow,
+  readManagementTables,
+} from '../features/projectManagement/taskWindow';
+import { projectManagement } from '../features/projectManagement/overview';
 import { broadcastRendererPluginMessage } from '@plugin/backend/pluginRendererPush';
 import { listProjectAgents } from '@plugin/backend/projectReadRuntime';
 import { editLayout } from '../features/baseDocument/editLayout';
@@ -74,7 +80,17 @@ function handleRowRequest(
       msg.request.change,
       context?.recordDocumentChange
     ).revision;
-  if (msg.op === 'layout') return readLayout(db, msg.request.containerId);
+  if (msg.op === 'adoptImage')
+    return adoptTableImage(db, msg.request.containerId, msg.request.bytes);
+  if (msg.op === 'layout') {
+    const layout = readLayout(db, msg.request.containerId);
+    return {
+      ...layout,
+      ...(gridTaskBindings(db, projectId, msg.request.containerId, layout)
+        ? { taskTable: true }
+        : {}),
+    };
+  }
   if (msg.op === 'assigneeAgents')
     return listProjectAgents(projectId)
       .filter(agent => agent.assignable)
@@ -90,12 +106,14 @@ function handleRowRequest(
     msg.op === 'columnChange'
   )
     return executeColumnMessage(db, projectId, msg, context?.recordDocumentChange);
-  const runtime = rowsFor(db, projectId);
+  const runtime = rowsFor(db, projectId, true);
   const { source } = runtime;
   switch (msg.op) {
     case 'watch':
       subscriptions.watch(runtime, msg.request.containerId, msg.request.subscriptionId, context);
       return null;
+    case 'imageChoices':
+      return listTableImages(db, projectId, runtime.access.records, msg.request.query);
     case 'relationCandidates':
       return relationCandidates(db, projectId, runtime.access.records, msg.request);
     case 'backlinks':
@@ -104,6 +122,7 @@ function handleRowRequest(
       return moveBoardCard(db, runtime, msg.request);
     case 'moveRows':
     case 'deleteRows':
+    case 'appendRow':
     case 'addRow':
     case 'moveRow':
     case 'restoreRow':
@@ -155,8 +174,25 @@ export function rowIpc(
           { records } = rowsFor(db, msg.projectId).access;
         if (msg.op === 'read')
           return { success: true, data: projectManagement(db, msg.projectId, records) };
+        if (msg.op === 'window')
+          return {
+            success: true,
+            data: readManagementWindow(
+              db,
+              msg.projectId,
+              records,
+              msg.filter,
+              msg.start,
+              msg.limit
+            ),
+          };
+        if (msg.op === 'tables')
+          return { success: true, data: readManagementTables(db, msg.projectId, records) };
         if (msg.op === 'count')
-          return { success: true, data: waitingTasks(db, msg.projectId, records).length };
+          return {
+            success: true,
+            data: readManagementWindow(db, msg.projectId, records, 'waiting', 0, 0).total,
+          };
         if ('subscriptionId' in msg) {
           if (msg.op === 'watch')
             subscriptions.register(msg.subscriptionId, context, () =>

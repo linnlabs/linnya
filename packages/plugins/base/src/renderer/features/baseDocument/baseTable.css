@@ -20,16 +20,16 @@
 
 .base-document__actions {
   display: flex;
-  gap: 4px;
+  gap: var(--space-1);
   align-items: center;
 }
 .base-document__fields,
 .base-document__fields label {
   display: grid;
-  gap: 6px;
+  gap: var(--space-1-5);
 }
 .base-document__fields {
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .base-document__grid-detail {
@@ -39,4 +39,25 @@
 .base-document__grid-detail > :is(.base-grid, .base-board, .base-gallery) {
   flex: 1;
   min-width: 0;
+}
+
+.base-document__tabs {
+  display: flex;
+  align-items: center;
+}
+.base-document__tabs > nav {
+  min-width: 0;
+  flex: 1;
+}
+.base-document__more {
+  position: relative;
+}
+.base-document__more .base-document__csv-menu {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+  width: max-content;
+}
+.base-document__csv-menu .base-document__actions {
+  flex-direction: column;
+  align-items: stretch;
 }

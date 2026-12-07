@@ -2,8 +2,16 @@ import { z } from 'zod';
 export const managementChannel = 'base:project-management';
 export const managementChanged = 'base:project-management-changed';
 const project = z.strictObject({ projectId: z.string().min(1) });
+const filter = z.enum(['all', 'waiting', 'todo', 'doing', 'review', 'done', 'canceled']);
+export type ManagementFilter = z.infer<typeof filter>;
 export const managementRequest = z.discriminatedUnion('op', [
-  project.extend({ op: z.enum(['read', 'count']) }),
+  project.extend({ op: z.enum(['read', 'count', 'tables']) }),
+  project.extend({
+    op: z.literal('window'),
+    filter,
+    start: z.int().nonnegative(),
+    limit: z.int().min(1).max(500),
+  }),
   project.extend({ op: z.enum(['watch', 'unwatch']), subscriptionId: z.uuid() }),
 ]);
 export const managementPage = z.object({
@@ -35,3 +43,10 @@ export const managementPage = z.object({
   ),
 });
 export type ManagementPage = z.infer<typeof managementPage>;
+
+export const managementWindow = z.object({
+  start: z.int().nonnegative(),
+  total: z.int().nonnegative(),
+  rows: managementPage.shape.tasks,
+});
+export type ManagementWindow = z.infer<typeof managementWindow>;

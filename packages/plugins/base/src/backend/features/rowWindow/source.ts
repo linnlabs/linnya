@@ -1,12 +1,11 @@
+import { readAt } from './readAt';
+import { statusEditProblem } from '../tasks/statusEdit';
+import { gridTaskProjection } from '../tasks/gridProjection';
 import { relationTitles } from './relationTitles';
 import { canGroup } from '../recordQuery/viewConditions';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { projectRow, readBaseBacklinks } from './presentation';
-import type {
-  SemanticRecordQuery,
-  SemanticRecordPort,
-  SemanticRecordPage,
-} from '@plugin/backend/semanticRecords';
+import type { SemanticRecordPage } from '@plugin/backend/semanticRecords';
 import { z } from 'zod';
 import type {
   BaseRowWindowSource,
@@ -36,28 +35,12 @@ const cursorSchema = z.strictObject({
     }),
   }),
 });
-function readAt(
-  records: SemanticRecordPort,
-  query: SemanticRecordQuery,
-  start: number,
-  limit: number,
-  fieldIds: readonly string[]
-) {
-  const location = records.locate(query, start);
-  if (location.kind !== 'located') throw new Error('无法定位请求的行号。');
-  if (!location.cursor) return null;
-  return records.readWindow({
-    query,
-    fieldIds,
-    limit,
-    start: { kind: 'at', cursor: location.cursor },
-  });
-}
 export function createRecordWindowSource(
   db: PluginSqliteDatabasePort,
   projectId: string,
   access: BaseRecordAccess,
-  layoutFor: (id: string) => BaseLayout
+  layoutFor: (id: string) => BaseLayout,
+  projectTasks = false
 ): BaseRowWindowSource &
   Required<Pick<BaseRowWindowSource, 'readBacklinks' | 'groups' | 'find' | 'subscribeTable'>> & {
     delta(
@@ -81,7 +64,14 @@ export function createRecordWindowSource(
     const { query, layout } = queryFor(request);
     const columns = request.columnIds.map(id => requireColumn(layout, id));
     const { window } = request;
-    const columnIds = identitiesOnly ? [] : request.columnIds;
+    const tasks = projectTasks
+      ? gridTaskProjection(db, projectId, records, input.containerId, layout)
+      : undefined;
+    const columnIds = identitiesOnly
+      ? []
+      : tasks
+        ? [...new Set([...request.columnIds, ...tasks.fieldIds])]
+        : request.columnIds;
     // 记录游标是宿主的不透明值；附带原查询和下一行号，以便水位过期后重取同一窗口。
     const scope = JSON.stringify([projectId, query]);
     let start: number, page: ReturnType<typeof readAt>;
@@ -106,12 +96,14 @@ export function createRecordWindowSource(
         rows: [],
         nextCursor: null,
         columns,
+        tasks,
       };
     if (page.kind !== 'page') throw new Error('记录查询已变化，请重新读取窗口。');
     return {
       start,
       rows: page.rows,
       columns,
+      tasks,
       nextCursor:
         page.hasNext && page.last
           ? JSON.stringify({ scope, index: start + page.rows.length, cursor: page.last })
@@ -141,12 +133,15 @@ export function createRecordWindowSource(
     async readWindow(input) {
       return db
         .transaction(() => {
-          const { start, nextCursor, rows, columns } = readPage(input);
+          const { start, nextCursor, rows, columns, tasks } = readPage(input);
           const title = relationTitles(db, records);
           return {
             start,
             nextCursor,
-            rows: rows.map(row => projectRow(row, columns, access, title)),
+            rows: rows.map(row => ({
+              ...projectRow(row, columns, access, title),
+              ...(tasks ? { task: tasks.row(row) } : {}),
+            })),
           };
         })
         .deferred();
@@ -154,7 +149,7 @@ export function createRecordWindowSource(
     delta(input, known) {
       return db
         .transaction(() => {
-          const { start, nextCursor, rows, columns } = readPage(input, true);
+          const { start, nextCursor, rows, columns, tasks } = readPage(input, true);
           const reusable = new Map(known.map(row => [row.rowId, row.version]));
           // 行身份顺序必须重新查询。筛选、排序可能让其他行进入本窗，只有缺少投影的行才展开格子。
           const title = relationTitles(db, records);
@@ -163,7 +158,10 @@ export function createRecordWindowSource(
             .map(({ id }) => {
               const row = records.read(id);
               if (!row) throw new Error('无法读取当前窗口的记录。');
-              return projectRow(row, columns, access, title);
+              return {
+                ...projectRow(row, columns, access, title),
+                ...(tasks ? { task: tasks.row(row) } : {}),
+              };
             });
           return { start, nextCursor, rowIds: rows.map(row => row.id), updates };
         })
@@ -209,6 +207,9 @@ export function createRecordWindowSource(
         return { ok: false, code: 'not_found', message: '目标单元格已不在。' };
       const parsed = baseColumnTypes[col.type].parse(value, columnContext(access, col));
       if (!parsed.ok) return { ok: false, code: 'invalid_value', message: parsed.message };
+      const problem =
+        projectTasks && statusEditProblem(db, projectId, layout, row, { [columnId]: parsed.value });
+      if (problem) return { ok: false, code: 'invalid_value', message: problem.message };
       const result = records.write({
         kind: 'set',
         id: rowId,

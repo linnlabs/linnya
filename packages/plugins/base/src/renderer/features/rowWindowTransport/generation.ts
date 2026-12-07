@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { BaseGenerationOperations } from '../../../shared/definitions/generation';
 import {
   generationChannel,
+  generationMessage,
   generationStart,
   generationProgress,
   stalePage,
@@ -14,7 +15,11 @@ import { basePluginMeta } from '../../../shared/manifest/basePlugin';
 async function request(payload: unknown, confirmed = false) {
   // 必须在按钮的当前输入事件中同步进入专用门面；普通 IPC 没有确认资格。
   const invoke = confirmed ? invokeRendererPluginGeneration : invokeRendererPluginIpc;
-  const reply = await invoke<unknown>(basePluginMeta.id, generationChannel, payload);
+  const reply = await invoke<unknown>(
+    basePluginMeta.id,
+    generationChannel,
+    generationMessage.parse(payload)
+  );
   if (!reply.success) {
     if (confirmed && reply.error === 'user_interface_required')
       return { status: 'user_interface_required' };

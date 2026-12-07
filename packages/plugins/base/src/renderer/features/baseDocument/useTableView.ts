@@ -1,3 +1,6 @@
+import { DEFAULT_BLOCK_SIZE, DEFAULT_MAX_CACHED_BLOCKS } from '../grid';
+import { createTaskPort } from '../rowWindowTransport/tasks';
+import { useGenerationModels } from './generationModels';
 import { useLocalization } from '@app/localization';
 import { gridMessage } from '../localization/messages';
 import { gridResources } from './gridResources';
@@ -30,6 +33,7 @@ export function useTableView() {
     }
   );
   const transport = createBaseRendererRowSource();
+  const generation = useGenerationModels(transport.generation);
   // 各页面独立接纳更新，否则同文档的另一页面可能在本页编辑期间替换布局。
   const document = shallowRef(openedTable.value);
   watch(openedTable, value => {
@@ -51,9 +55,7 @@ export function useTableView() {
   const display = createStructuredDisplay(() => optionNames.value);
   const selected = shallowRef<string>();
   const windowRevision = shallowRef(0);
-  const tabs = computed(
-    () => document.value?.layout.views.map(v => ({ id: v.id, label: v.name })) ?? []
-  );
+  const tabs = computed(() => document.value?.layout.views ?? []);
   const projection = computed(() => {
     const doc = document.value;
     if (!doc) return null;
@@ -62,6 +64,9 @@ export function useTableView() {
       layout,
       tabs.value.some(v => v.id === selected.value) ? selected.value : undefined
     );
+    const tasks = layout.taskTable
+      ? createTaskPort(DEFAULT_BLOCK_SIZE * DEFAULT_MAX_CACHED_BLOCKS)
+      : undefined;
     const { columns, hiddenColumns } = gridColumns(layout, bindings, view);
     const query = { containerId, sorts: view?.order.sorts ?? [], filter: view?.filter };
     const filter = query.filter;
@@ -78,6 +83,7 @@ export function useTableView() {
     const listeners = new Set<(change: BaseRowChange) => void>();
     const source: BaseRowWindowSource = {
       ...transport,
+      generation: generation.operations,
       columnOperations: {
         ...transport.columnOperations,
         async apply(request) {
@@ -109,7 +115,7 @@ export function useTableView() {
       },
       async readWindow(request) {
         try {
-          return await display.read(
+          const page = await display.read(
             reloadTargets =>
               reloadTargets
                 ? transport.readWindow({ ...request, ...query })
@@ -118,6 +124,7 @@ export function useTableView() {
               error.value = errorToString(e);
             }
           );
+          return tasks ? tasks.accept(page) : page;
         } catch (e) {
           error.value = errorToString(e);
           throw e;
@@ -158,6 +165,8 @@ export function useTableView() {
       table: {
         source,
         ...resources,
+        tasks: tasks?.port,
+        generationAvailability: generation.availability,
         ...query,
         hiddenColumns,
         columnIds: columns.map(c => c.id),
@@ -177,6 +186,7 @@ export function useTableView() {
   );
   const error = computed(() => reloadError.value || projection.value?.error.value);
   return {
+    openModelSettings: generation.openSettings,
     tabs,
     selected,
     projection,

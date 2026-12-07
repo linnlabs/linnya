@@ -10,7 +10,10 @@ import { readStale } from '../../../backend/features/generation/selection';
 import { actOnTask } from '../../../backend/features/tasks/actions';
 import { TaskFailure } from '../../../backend/features/tasks/functions/resolveTaskBindings';
 import { queryTasks } from '../../../backend/features/tasks/query';
-import type { TaskCaller } from '../../../backend/features/tasks/functions/taskRules';
+import {
+  isHumanAction,
+  type TaskCaller,
+} from '../../../backend/features/tasks/functions/taskRules';
 import { executeColumnMessage } from '../../../backend/features/columnManagement/executeMessage';
 import { readFile } from 'node:fs/promises';
 import { parseFileLocator } from '@app/schemas/file-locator';
@@ -56,6 +59,8 @@ export async function executeBaseCommand(
       agentId: identity.agentId,
     };
   }
+  if (command.kind === 'taskAction' && isHumanAction(command.request.action))
+    throw new TaskFailure('user_interface_required', '请在界面上收回或审核任务。');
   if (command.kind === 'taskProject') {
     const { records } = rowsFor(db, projectId).access;
     return {
