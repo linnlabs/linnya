@@ -309,6 +309,30 @@ it('requires an authenticated reviewer and rejects an invalid role change withou
   });
   expect(p.ui({ ...request, revision: 0 })).toMatchObject({ ok: false, code: 'revision_conflict' });
   expect(p.ui(request)).toMatchObject({ ok: true, result: { version: 2 } });
+  // 其他记录客户端可以独立于状态列领行，审核不能遗留已完成但仍被占用的任务。
+  const occupied = p.seed({ [p.roles.status]: p.review });
+  withActionActor(
+    {
+      kind: 'run',
+      conversationId: 'editor',
+      runId: 'r',
+      rootRunId: 'r',
+      parentRunId: null,
+      toolCallId: null,
+    },
+    () =>
+      expect(p.records.write({ kind: 'claim', id: occupied, expectedRevision: 1 }).kind).toBe(
+        'written'
+      )
+  );
+  expect(p.ui({ ...request, rowId: occupied, revision: 2, key: 'occupied' })).toMatchObject({
+    code: 'already_claimed',
+  });
+  expect(p.records.read(occupied)).toMatchObject({
+    revision: 2,
+    claimedByConversationId: 'editor',
+    values: { [p.roles.status]: p.review },
+  });
 });
 
 it('serializes competing task commands, rolls back a rejected host claim, and keeps delivery and review receipts through a second claim', async ({

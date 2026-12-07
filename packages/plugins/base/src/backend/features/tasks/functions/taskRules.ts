@@ -58,6 +58,8 @@ export function transition(
   }
   if (caller.kind !== 'user')
     throw new TaskFailure('human_review_required', '通过和退回需要宿主确认的人类操作。');
+  if (row.claimedByConversationId)
+    throw new TaskFailure('already_claimed', '请先由领取对话交付，仍被领取的行不能审核。');
   if (category !== 'review')
     throw new TaskFailure('not_in_review', '只有待审核的任务可以通过或退回。');
   return optionFor(bindings, action === 'approve' ? 'done' : 'todo');
