@@ -9,23 +9,30 @@ import {
 } from '@plugin/renderer/modelConfiguration';
 import { baseText } from '../localization/messages';
 
+// 预检会同步宿主模型目录，同步本身也会通知所有打开的表。各页面共享这一次正在读取的快照。
+let pending: Promise<GenerationAvailability> | undefined;
+function readSnapshot() {
+  pending ??= readGenerationAvailability().finally(() => {
+    pending = undefined;
+  });
+  return pending;
+}
+
 export function useGenerationModels() {
   const { t, message } = useLocalization();
   const snapshot = shallowRef<GenerationAvailability>();
-  let revision = 0;
+  let closed = false;
   let unsubscribe: (() => void) | undefined;
   async function refresh() {
-    const current = ++revision;
-    const next = await readGenerationAvailability();
-    // 设置页可以连续更换模型。慢到的旧目录不能替换刚选好的配置。
-    if (current === revision) snapshot.value = next;
+    const next = await readSnapshot();
+    if (!closed) snapshot.value = next;
   }
   onBeforeMount(() => {
     unsubscribe = subscribeModelConfigurationChanges(refresh);
     void refresh();
   });
   onScopeDispose(() => {
-    revision++;
+    closed = true;
     unsubscribe?.();
   });
   function unavailable(model?: GenerationReadiness) {
