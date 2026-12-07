@@ -3,6 +3,7 @@ import {
   BASE_COLUMN_QUERY_CAPABILITIES,
   type BaseColumnTypeId,
   type BaseFilter,
+  type BaseRelativeDateCondition,
   type BaseSort,
   type BaseView,
   type BaseViewOrder,
@@ -22,8 +23,48 @@ import { formatDateTimeDisplay, formatLocalIsoInstant } from './cellValueParsing
 export const MAX_VIEW_SORTS = 3;
 
 export type GridConditionKind = SemanticRecordCondition['kind'];
+export type GridRelativeDatePeriod = BaseRelativeDateCondition['period'];
+export type GridRelativeDateOperator = `relative:${GridRelativeDatePeriod}`;
+export type GridFilterOperator = GridConditionKind | GridRelativeDateOperator;
 export type GridFilterTerm = BaseFilter['terms'][number];
 export type GridConditionGroup = Extract<GridFilterTerm, { readonly terms: readonly unknown[] }>;
+
+export const GRID_RELATIVE_DATE_PERIODS: readonly GridRelativeDatePeriod[] = [
+  'today',
+  'this_week',
+  'this_month',
+  'overdue',
+  'next_days',
+  'past_days',
+];
+
+export function supportsRelativeDateFilter(typeId: BaseColumnTypeId): boolean {
+  return typeId === 'date' || typeId === 'datetime';
+}
+
+export function isRelativeDateOperator(op: GridFilterOperator): op is GridRelativeDateOperator {
+  return op.startsWith('relative:');
+}
+
+export function parseRelativeDatePeriodFromOperator(
+  op: GridFilterOperator
+): GridRelativeDatePeriod | null {
+  if (!isRelativeDateOperator(op)) return null;
+  const raw = op.slice('relative:'.length);
+  return (GRID_RELATIVE_DATE_PERIODS as readonly string[]).includes(raw)
+    ? (raw as GridRelativeDatePeriod)
+    : null;
+}
+
+export function toRelativeDateOperator(period: GridRelativeDatePeriod): GridRelativeDateOperator {
+  return `relative:${period}`;
+}
+
+export function isRollingRelativeDatePeriod(
+  period: GridRelativeDatePeriod
+): period is 'next_days' | 'past_days' {
+  return period === 'next_days' || period === 'past_days';
+}
 
 /**
  * 直接从共享 `BASE_COLUMN_QUERY_CAPABILITIES` 投影各列可用比较清单，避免前端另行维护一份能力表。
@@ -84,9 +125,11 @@ export function normalizeFilterToBaseFilter(filter: BaseView['filter'] | undefin
 
 export function countFilterConditions(filter: BaseView['filter'] | undefined): number {
   const normalized = normalizeFilterToBaseFilter(filter);
-  let total = 0;
+  let total = normalized.relativeDates?.length ?? 0;
   for (const term of normalized.terms) {
-    total += isConditionGroup(term) ? term.terms.length : 1;
+    total += isConditionGroup(term)
+      ? term.terms.length + (term.relativeDates?.length ?? 0)
+      : 1;
   }
   return total;
 }
@@ -96,9 +139,13 @@ function isTemporalColumnType(typeId: BaseColumnTypeId | undefined): boolean {
 }
 
 export function getComparisonMessageKey(
-  kind: GridConditionKind,
+  kind: GridFilterOperator,
   columnType?: BaseColumnTypeId
 ): GridMessageKey | GridSharedFallbackKey {
+  if (isRelativeDateOperator(kind)) {
+    const relPeriod = parseRelativeDatePeriodFromOperator(kind) ?? 'today';
+    return `base.grid.filter.rel.${relPeriod}`;
+  }
   if (kind === 'lt' && isTemporalColumnType(columnType)) {
     return 'base.grid.filter.op.before';
   }
@@ -106,6 +153,28 @@ export function getComparisonMessageKey(
     return 'base.grid.filter.op.after';
   }
   return `base.grid.filter.op.${kind}`;
+}
+
+export function formatRelativeDateSummary(
+  condition: BaseRelativeDateCondition,
+  column: BaseGridColumn | undefined,
+  translate: GridTranslateFn = defaultGridMessageTranslate
+): string {
+  const fieldLabel = column?.label ?? condition.fieldId;
+  if (condition.period === 'next_days') {
+    const suffix = formatGridMessage(translate, 'base.grid.filter.rel.next_daysSummary', {
+      days: condition.days,
+    });
+    return `${fieldLabel} ${suffix}`;
+  }
+  if (condition.period === 'past_days') {
+    const suffix = formatGridMessage(translate, 'base.grid.filter.rel.past_daysSummary', {
+      days: condition.days,
+    });
+    return `${fieldLabel} ${suffix}`;
+  }
+  const periodLabel = formatGridMessage(translate, `base.grid.filter.rel.${condition.period}`);
+  return `${fieldLabel} ${periodLabel}`;
 }
 
 /** 将 Unix 毫秒时间戳格式化为与日期时间列一致的本地可读时刻。 */

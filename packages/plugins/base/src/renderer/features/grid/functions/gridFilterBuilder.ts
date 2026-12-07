@@ -3,6 +3,7 @@ import type { SemanticRecordCondition } from '@app/schemas/semantic-field-values
 import {
   BASE_COLUMN_QUERY_CAPABILITIES,
   type BaseFilter,
+  type BaseRelativeDateCondition,
 } from '@plugin/base/shared';
 import {
   defaultGridMessageTranslate,
@@ -21,17 +22,23 @@ import {
   parseNumberCellInput,
 } from './cellValueParsing';
 import {
+  GRID_RELATIVE_DATE_PERIODS,
   getAvailableComparisonsForColumn,
   isConditionGroup,
+  isRollingRelativeDatePeriod,
   normalizeFilterToBaseFilter,
+  parseRelativeDatePeriodFromOperator,
+  supportsRelativeDateFilter,
+  toRelativeDateOperator,
   type GridConditionGroup,
   type GridConditionKind,
+  type GridFilterOperator,
 } from './gridViewQuery';
 
 export interface GridFilterDraftRow {
   readonly id: string;
   readonly fieldId: string;
-  readonly kind: GridConditionKind;
+  readonly kind: GridFilterOperator;
   readonly textValue: string;
   readonly minText: string;
   readonly maxText: string;
@@ -42,14 +49,32 @@ export interface GridFilterDraftRow {
   readonly actorKind: 'user' | 'agent' | 'external';
   readonly actorId: string;
   readonly asOfMs: number;
+  readonly relativeDaysText: string;
 }
 
 export type CompileFilterDraftResult =
   | { readonly ok: true; readonly condition: SemanticRecordCondition }
   | { readonly ok: false; readonly message: string };
 
-export function isValueFreeOperator(kind: GridConditionKind): boolean {
-  return kind === 'empty' || kind === 'not_empty' || kind === 'due';
+export type CompileFilterEntryResult =
+  | { readonly ok: true; readonly target: 'term'; readonly condition: SemanticRecordCondition }
+  | { readonly ok: true; readonly target: 'relativeDate'; readonly condition: BaseRelativeDateCondition }
+  | { readonly ok: false; readonly message: string };
+
+const DEFAULT_RELATIVE_DAYS = '7';
+
+export function getAvailableFilterOperatorsForColumn(
+  columnType: BaseGridColumn['type']
+): readonly GridFilterOperator[] {
+  const base: readonly GridFilterOperator[] = getAvailableComparisonsForColumn(columnType);
+  if (!supportsRelativeDateFilter(columnType)) return base;
+  return [...base, ...GRID_RELATIVE_DATE_PERIODS.map(toRelativeDateOperator)];
+}
+
+export function isValueFreeOperator(kind: GridFilterOperator): boolean {
+  if (kind === 'empty' || kind === 'not_empty' || kind === 'due') return true;
+  const relPeriod = parseRelativeDatePeriodFromOperator(kind);
+  return relPeriod !== null && !isRollingRelativeDatePeriod(relPeriod);
 }
 
 function defaultDateText(nowMs: number): string {
@@ -115,6 +140,36 @@ export function createFilterDraftForColumn(
     actorKind: 'user',
     actorId: '',
     asOfMs: Math.round(nowMs),
+    relativeDaysText: DEFAULT_RELATIVE_DAYS,
+  };
+}
+
+/**
+ * 将已持久化的相对日期条件解码为筛选面板可编辑草稿行。
+ */
+export function relativeDateConditionToFilterDraft(
+  condition: BaseRelativeDateCondition,
+  column: BaseGridColumn | undefined,
+  draftId: string,
+  nowMs = Date.now()
+): GridFilterDraftRow {
+  const dateSeed = defaultDateText(nowMs);
+  const dateTimeSeed = defaultDateTimeText(nowMs);
+  return {
+    id: draftId,
+    fieldId: condition.fieldId,
+    kind: toRelativeDateOperator(condition.period),
+    textValue: column?.type === 'datetime' ? dateTimeSeed : dateSeed,
+    minText: column?.type === 'datetime' ? dateTimeSeed : dateSeed,
+    maxText: column?.type === 'datetime' ? dateTimeSeed : dateSeed,
+    boolValue: true,
+    optionIds: firstValidOptionId(column),
+    targetKind: 'record',
+    targetId: '',
+    actorKind: 'user',
+    actorId: '',
+    asOfMs: Math.round(nowMs),
+    relativeDaysText: 'days' in condition ? String(condition.days) : DEFAULT_RELATIVE_DAYS,
   };
 }
 
@@ -143,6 +198,7 @@ export function conditionToFilterDraft(
     actorKind: 'user',
     actorId: '',
     asOfMs: Math.round(nowMs),
+    relativeDaysText: DEFAULT_RELATIVE_DAYS,
   };
 
   switch (condition.kind) {
@@ -229,15 +285,22 @@ export function switchFilterDraftField(
 export function switchFilterDraftOperator(
   draft: GridFilterDraftRow,
   column: BaseGridColumn,
-  nextKind: GridConditionKind,
+  nextKind: GridFilterOperator,
   nowMs = Date.now()
 ): GridFilterDraftRow {
-  const comparisons = getAvailableComparisonsForColumn(column.type);
-  if (!comparisons.includes(nextKind)) return draft;
+  const available = getAvailableFilterOperatorsForColumn(column.type);
+  if (!available.includes(nextKind)) return draft;
   const next: GridFilterDraftRow = {
     ...draft,
     kind: nextKind,
   };
+  const relPeriod = parseRelativeDatePeriodFromOperator(nextKind);
+  if (relPeriod) {
+    if (isRollingRelativeDatePeriod(relPeriod) && !draft.relativeDaysText.trim()) {
+      return { ...next, relativeDaysText: DEFAULT_RELATIVE_DAYS };
+    }
+    return next;
+  }
   if (nextKind === 'due') {
     return { ...next, asOfMs: Math.round(nowMs) };
   }
@@ -269,6 +332,51 @@ export function switchFilterDraftOperator(
 }
 
 /**
+ * 统一编译单条筛选草稿（普通条件或相对日期条件）。
+ */
+export function compileFilterDraftEntry(
+  draft: GridFilterDraftRow,
+  column: BaseGridColumn | undefined,
+  translate: GridTranslateFn = defaultGridMessageTranslate
+): CompileFilterEntryResult {
+  const relPeriod = parseRelativeDatePeriodFromOperator(draft.kind);
+  if (relPeriod) {
+    if (!column || !supportsRelativeDateFilter(column.type)) {
+      return { ok: false, message: formatGridMessage(translate, 'base.grid.filter.incompleteHint') };
+    }
+    if (isRollingRelativeDatePeriod(relPeriod)) {
+      const raw = draft.relativeDaysText.trim();
+      if (!/^\d+$/.test(raw)) {
+        return {
+          ok: false,
+          message: formatGridMessage(translate, 'base.grid.filter.rel.invalidDays'),
+        };
+      }
+      const parsed = Number(raw);
+      if (!Number.isSafeInteger(parsed) || parsed < 1) {
+        return {
+          ok: false,
+          message: formatGridMessage(translate, 'base.grid.filter.rel.invalidDays'),
+        };
+      }
+      return {
+        ok: true,
+        target: 'relativeDate',
+        condition: { fieldId: column.id, period: relPeriod, days: parsed },
+      };
+    }
+    return {
+      ok: true,
+      target: 'relativeDate',
+      condition: { fieldId: column.id, period: relPeriod },
+    };
+  }
+  const termResult = compileFilterDraftToCondition(draft, column, translate);
+  if (!termResult.ok) return termResult;
+  return { ok: true, target: 'term', condition: termResult.condition };
+}
+
+/**
  * 严格按共享 `BASE_COLUMN_QUERY_CAPABILITIES` 与后端 `validateRecordCondition` 合同校验草稿行，
  * 只有完全合法的条件才输出为 `SemanticRecordCondition`，避免向后端发出 `invalid_query`。
  */
@@ -280,15 +388,19 @@ export function compileFilterDraftToCondition(
   if (!column) {
     return { ok: false, message: formatGridMessage(translate, 'base.grid.filter.incompleteHint') };
   }
+  if (parseRelativeDatePeriodFromOperator(draft.kind) !== null) {
+    return { ok: false, message: formatGridMessage(translate, 'base.grid.filter.incompleteHint') };
+  }
+  const termKind = draft.kind as GridConditionKind;
   const { comparisons } = BASE_COLUMN_QUERY_CAPABILITIES[column.type];
-  if (!comparisons.includes(draft.kind)) {
+  if (!comparisons.includes(termKind)) {
     return { ok: false, message: formatGridMessage(translate, 'base.grid.filter.incompleteHint') };
   }
 
-  switch (draft.kind) {
+  switch (termKind) {
     case 'empty':
     case 'not_empty':
-      return { ok: true, condition: { kind: draft.kind, fieldId: column.id } };
+      return { ok: true, condition: { kind: termKind, fieldId: column.id } };
 
     case 'due':
       return {
@@ -309,7 +421,7 @@ export function compileFilterDraftToCondition(
       }
       return {
         ok: true,
-        condition: { kind: draft.kind, fieldId: column.id, value: draft.textValue },
+        condition: { kind: termKind, fieldId: column.id, value: draft.textValue },
       };
     }
 
@@ -318,7 +430,7 @@ export function compileFilterDraftToCondition(
     case 'gt':
     case 'lt': {
       if (column.type === 'checkbox') {
-        if (draft.kind !== 'equals') {
+        if (termKind !== 'equals') {
           return {
             ok: false,
             message: formatGridMessage(translate, 'base.grid.filter.incompleteHint'),
@@ -338,7 +450,7 @@ export function compileFilterDraftToCondition(
         }
         return {
           ok: true,
-          condition: { kind: draft.kind, fieldId: column.id, value: draft.textValue },
+          condition: { kind: termKind, fieldId: column.id, value: draft.textValue },
         };
       }
       if (column.type === 'number') {
@@ -359,7 +471,7 @@ export function compileFilterDraftToCondition(
         }
         return {
           ok: true,
-          condition: { kind: draft.kind, fieldId: column.id, value: parsed.value },
+          condition: { kind: termKind, fieldId: column.id, value: parsed.value },
         };
       }
       if (column.type === 'date') {
@@ -380,7 +492,7 @@ export function compileFilterDraftToCondition(
         }
         return {
           ok: true,
-          condition: { kind: draft.kind, fieldId: column.id, value: parsed.value },
+          condition: { kind: termKind, fieldId: column.id, value: parsed.value },
         };
       }
       if (column.type === 'datetime') {
@@ -401,7 +513,7 @@ export function compileFilterDraftToCondition(
         }
         return {
           ok: true,
-          condition: { kind: draft.kind, fieldId: column.id, value: parsed.value },
+          condition: { kind: termKind, fieldId: column.id, value: parsed.value },
         };
       }
       if (column.type === 'recurrence') {
@@ -429,7 +541,7 @@ export function compileFilterDraftToCondition(
         }
         return {
           ok: true,
-          condition: { kind: draft.kind, fieldId: column.id, value: Math.round(date.getTime()) },
+          condition: { kind: termKind, fieldId: column.id, value: Math.round(date.getTime()) },
         };
       }
       if (column.type === 'select' || column.type === 'status') {
@@ -444,7 +556,7 @@ export function compileFilterDraftToCondition(
         }
         return {
           ok: true,
-          condition: { kind: draft.kind, fieldId: column.id, value: chosen },
+          condition: { kind: termKind, fieldId: column.id, value: chosen },
         };
       }
       return {
@@ -590,7 +702,7 @@ export function compileFilterDraftToCondition(
       }
       return {
         ok: true,
-        condition: { kind: draft.kind, fieldId: column.id, optionIds: selected },
+        condition: { kind: termKind, fieldId: column.id, optionIds: selected },
       };
     }
 
@@ -663,6 +775,9 @@ export function decomposeFilterToDrafts(
       drafts.push(conditionToFilterDraft(term, colById.get(term.fieldId), nextId(), nowMs));
     }
   }
+  for (const rel of normalized.relativeDates ?? []) {
+    drafts.push(relativeDateConditionToFilterDraft(rel, colById.get(rel.fieldId), nextId(), nowMs));
+  }
 
   return {
     kind: normalized.kind,
@@ -679,15 +794,23 @@ export function buildFilterFromDrafts(
   drafts: readonly GridFilterDraftRow[],
   preservedGroups: readonly GridConditionGroup[],
   columns: readonly BaseGridColumn[],
-  translate: GridTranslateFn = defaultGridMessageTranslate
+  translate: GridTranslateFn = defaultGridMessageTranslate,
+  options?: { readonly includeEmptyRelativeDates?: boolean }
 ): BaseFilter {
   const colById = new Map(columns.map(col => [col.id, col]));
   const validTerms: BaseFilter['terms'][number][] = [...preservedGroups];
+  const validRelativeDates: BaseRelativeDateCondition[] = [];
   for (const draft of drafts) {
-    const compiled = compileFilterDraftToCondition(draft, colById.get(draft.fieldId), translate);
-    if (compiled.ok) {
+    const compiled = compileFilterDraftEntry(draft, colById.get(draft.fieldId), translate);
+    if (!compiled.ok) continue;
+    if (compiled.target === 'relativeDate') {
+      validRelativeDates.push(compiled.condition);
+    } else {
       validTerms.push(compiled.condition);
     }
+  }
+  if (validRelativeDates.length > 0 || options?.includeEmptyRelativeDates) {
+    return { kind, terms: validTerms, relativeDates: validRelativeDates };
   }
   return { kind, terms: validTerms };
 }

@@ -233,8 +233,15 @@ function onFilterMenuClear(menu: GridToolbarFilterMenuModel): void {
   onFilterMenuSelect(menu, TOOLBAR_FILTER_ALL_VALUE);
 }
 
-function removeFilterChip(termIndex: number): void {
-  const terms = normalizedFilter.value.terms.filter((_, idx) => idx !== termIndex);
+function removeFilterChip(chip: { readonly termIndex: number; readonly relativeDateIndex?: number }): void {
+  if (chip.relativeDateIndex !== undefined) {
+    const nextRelativeDates = (normalizedFilter.value.relativeDates ?? []).filter(
+      (_, idx) => idx !== chip.relativeDateIndex
+    );
+    emit('update:filter', { ...normalizedFilter.value, relativeDates: nextRelativeDates });
+    return;
+  }
+  const terms = normalizedFilter.value.terms.filter((_, idx) => idx !== chip.termIndex);
   emit('update:filter', { ...normalizedFilter.value, terms });
 }
 
@@ -396,7 +403,7 @@ onBeforeUnmount(() => {
             :text="chip.text"
             :clear-label="tGrid('base.grid.filter.clearAria')"
             data-toolbar-condition-chip="true"
-            @clear="removeFilterChip(chip.termIndex)"
+            @clear="removeFilterChip(chip)"
           />
         </div>
       </ToolbarGroup>

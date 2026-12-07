@@ -223,7 +223,7 @@
 }
 
 .base-grid-toolbar__filter-op {
-  flex: 0 0 108px;
+  flex: 0 0 118px;
   min-width: 0;
 }
 
@@ -262,6 +262,19 @@
   flex: 0 0 auto;
   color: var(--color-text-muted);
   font-size: var(--font-size-footnote);
+}
+
+.base-grid-toolbar__filter-rel-days {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.base-grid-toolbar__filter-rel-unit {
+  flex: 0 0 auto;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
 }
 
 .base-grid-toolbar__filter-options {

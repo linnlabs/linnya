@@ -3,7 +3,12 @@ import type {
   SemanticRecordCondition,
   SemanticRecordGroupKey,
 } from '@app/schemas/semantic-field-values';
-import type { BaseFilter, BaseRowQuery, BaseSort } from '@plugin/base/shared';
+import type {
+  BaseFilter,
+  BaseRelativeDateCondition,
+  BaseRowQuery,
+  BaseSort,
+} from '@plugin/base/shared';
 import {
   isConditionGroup,
   normalizeFilterToBaseFilter,
@@ -147,24 +152,86 @@ function matchesCondition(
   }
 }
 
+function formatDateBoundary(date: Date, isDateTime: boolean): string {
+  if (isDateTime) return date.toISOString();
+  return `${String(date.getFullYear()).padStart(4, '0')}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function matchesRelativeDateCondition(
+  cells: Readonly<Record<string, JsonValue>>,
+  cond: BaseRelativeDateCondition,
+  asOf = Date.now()
+): boolean {
+  const val = cells[cond.fieldId];
+  if (typeof val !== 'string' || val.length === 0) return false;
+  const isDateTime = val.includes('T');
+  const start = new Date(asOf);
+  if (cond.period === 'overdue') {
+    if (isDateTime) {
+      const valMs = Date.parse(val);
+      return Number.isFinite(valMs) && valMs < asOf;
+    }
+    return val < formatDateBoundary(start, false);
+  }
+  const rolling = cond.period === 'next_days' || cond.period === 'past_days';
+  if (!rolling || !isDateTime) start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
+  switch (cond.period) {
+    case 'today':
+      end.setDate(start.getDate() + 1);
+      break;
+    case 'this_week':
+      start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+      end.setTime(start.getTime());
+      end.setDate(end.getDate() + 7);
+      break;
+    case 'this_month':
+      start.setDate(1);
+      end.setMonth(end.getMonth() + 1, 1);
+      break;
+    case 'next_days':
+      end.setDate(end.getDate() + cond.days);
+      break;
+    case 'past_days':
+      start.setDate(start.getDate() - cond.days + (isDateTime ? 0 : 1));
+      if (!isDateTime) end.setDate(end.getDate() + 1);
+      break;
+  }
+  if (!rolling || !isDateTime) end.setTime(end.getTime() - 1);
+  if (isDateTime) {
+    const valMs = Date.parse(val);
+    return Number.isFinite(valMs) && valMs >= start.getTime() && valMs <= end.getTime();
+  }
+  const minDay = formatDateBoundary(start, false);
+  const maxDay = formatDateBoundary(end, false);
+  return val >= minDay && val <= maxDay;
+}
+
 export function matchesAllTypesFilter(
   cells: Readonly<Record<string, JsonValue>>,
-  filter: BaseRowQuery['filter']
+  filter: BaseRowQuery['filter'],
+  asOf = Date.now()
 ): boolean {
   const normalized: BaseFilter = normalizeFilterToBaseFilter(filter);
-  if (normalized.terms.length === 0) return true;
+  const rootRelativeDates = normalized.relativeDates ?? [];
+  if (normalized.terms.length === 0 && rootRelativeDates.length === 0) return true;
   const evalTerm = (term: BaseFilter['terms'][number]): boolean => {
     if (isConditionGroup(term)) {
-      if (term.terms.length === 0) return term.kind === 'all';
-      return term.kind === 'all'
-        ? term.terms.every(c => matchesCondition(cells, c))
-        : term.terms.some(c => matchesCondition(cells, c));
+      const childRel = term.relativeDates ?? [];
+      if (term.terms.length === 0 && childRel.length === 0) return term.kind === 'all';
+      const checks = [
+        ...term.terms.map(c => matchesCondition(cells, c)),
+        ...childRel.map(r => matchesRelativeDateCondition(cells, r, asOf)),
+      ];
+      return term.kind === 'all' ? checks.every(Boolean) : checks.some(Boolean);
     }
     return matchesCondition(cells, term);
   };
-  return normalized.kind === 'all'
-    ? normalized.terms.every(evalTerm)
-    : normalized.terms.some(evalTerm);
+  const rootChecks = [
+    ...normalized.terms.map(evalTerm),
+    ...rootRelativeDates.map(r => matchesRelativeDateCondition(cells, r, asOf)),
+  ];
+  return normalized.kind === 'all' ? rootChecks.every(Boolean) : rootChecks.some(Boolean);
 }
 
 export function groupKeysEqual(a: SemanticRecordGroupKey, b: SemanticRecordGroupKey): boolean {

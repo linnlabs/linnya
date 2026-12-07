@@ -354,14 +354,18 @@ export {
 } from './functions/gridToolbarFilters';
 export {
   buildFilterFromDrafts,
+  compileFilterDraftEntry,
   compileFilterDraftToCondition,
   conditionToFilterDraft,
   createFilterDraftForColumn,
   decomposeFilterToDrafts,
+  getAvailableFilterOperatorsForColumn,
   isValueFreeOperator,
+  relativeDateConditionToFilterDraft,
   switchFilterDraftField,
   switchFilterDraftOperator,
   type CompileFilterDraftResult,
+  type CompileFilterEntryResult,
   type GridFilterDraftRow,
 } from './functions/gridFilterBuilder';
 export { resolveFloatingEditorAnchor } from './functions/gridFloatingEditorAnchor';
@@ -414,24 +418,35 @@ export type {
 } from './functions/cellEditors';
 export {
   GRID_COLUMN_COMPARISONS,
+  GRID_RELATIVE_DATE_PERIODS,
   MAX_VIEW_SORTS,
   buildBaseViewOrder,
   countFilterConditions,
   createConditionForOperator,
   createDefaultConditionForColumn,
   formatConditionSummary,
+  formatRelativeDateSummary,
+  formatUnixMsForDisplay,
   getAvailableComparisonsForColumn,
   getComparisonMessageKey,
   isColumnFindable,
   isColumnGroupable,
   isColumnSortable,
   isConditionGroup,
+  isRelativeDateOperator,
+  isRollingRelativeDatePeriod,
   normalizeFilterToBaseFilter,
+  parseRelativeDatePeriodFromOperator,
+  supportsRelativeDateFilter,
+  toRelativeDateOperator,
 } from './functions/gridViewQuery';
 export type {
   GridConditionGroup,
   GridConditionKind,
+  GridFilterOperator,
   GridFilterTerm,
+  GridRelativeDateOperator,
+  GridRelativeDatePeriod,
 } from './functions/gridViewQuery';
 export {
   buildGroupSections,

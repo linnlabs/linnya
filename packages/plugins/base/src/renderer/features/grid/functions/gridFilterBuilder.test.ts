@@ -6,15 +6,19 @@ import {
 } from '@plugin/base/shared';
 import { describe, expect, it } from 'vitest';
 import type { BaseGridColumn } from '../definitions/gridTypes';
+import { filterSchema } from '../../../../shared/features/rowWindow/conditions';
 import {
   buildFilterFromDrafts,
+  compileFilterDraftEntry,
   compileFilterDraftToCondition,
   conditionToFilterDraft,
   createFilterDraftForColumn,
   decomposeFilterToDrafts,
+  getAvailableFilterOperatorsForColumn,
   switchFilterDraftField,
   switchFilterDraftOperator,
 } from './gridFilterBuilder';
+import { countFilterConditions, formatRelativeDateSummary } from './gridViewQuery';
 
 const STORAGE_BY_TYPE: Readonly<Record<BaseColumnTypeId, Parameters<typeof validateRecordCondition>[0]['valueType']>> = {
   text: 'text',
@@ -198,5 +202,102 @@ describe('gridFilterBuilder', () => {
         { kind: 'not_empty', fieldId: 'c_img' },
       ],
     });
+  });
+
+  it('supports relative date operators for date and datetime columns and round-trips through filterSchema', () => {
+    const dateCol = ALL_COLUMNS.find(c => c.id === 'c_date')!;
+    const dtCol = ALL_COLUMNS.find(c => c.id === 'c_dt')!;
+    const textCol = ALL_COLUMNS.find(c => c.id === 'c_text')!;
+
+    expect(getAvailableFilterOperatorsForColumn(dateCol.type)).toEqual(
+      expect.arrayContaining([
+        'relative:today',
+        'relative:this_week',
+        'relative:this_month',
+        'relative:overdue',
+        'relative:next_days',
+        'relative:past_days',
+      ])
+    );
+    expect(getAvailableFilterOperatorsForColumn(dtCol.type)).toContain('relative:next_days');
+    expect(getAvailableFilterOperatorsForColumn(textCol.type)).not.toContain('relative:today');
+
+    const saved: BaseFilter = {
+      kind: 'all',
+      terms: [
+        {
+          kind: 'any',
+          terms: [{ kind: 'equals', fieldId: 'c_status', value: 'st_todo' }],
+          relativeDates: [{ fieldId: 'c_dt', period: 'overdue' }],
+        },
+      ],
+      relativeDates: [
+        { fieldId: 'c_date', period: 'next_days', days: 7 },
+        { fieldId: 'c_dt', period: 'this_week' },
+      ],
+    };
+
+    expect(countFilterConditions(saved)).toBe(4);
+    expect(formatRelativeDateSummary({ fieldId: 'c_date', period: 'next_days', days: 7 }, dateCol)).toBe(
+      '日期 未来 7 天内'
+    );
+    expect(formatRelativeDateSummary({ fieldId: 'c_dt', period: 'overdue' }, dtCol)).toBe('时刻 已过期');
+
+    let seq = 0;
+    const decomposed = decomposeFilterToDrafts(saved, ALL_COLUMNS, () => `r_${++seq}`);
+    expect(decomposed.preservedGroups).toHaveLength(1);
+    expect(decomposed.preservedGroups[0]?.relativeDates).toEqual([
+      { fieldId: 'c_dt', period: 'overdue' },
+    ]);
+    expect(decomposed.drafts).toHaveLength(2);
+    expect(decomposed.drafts[0]).toMatchObject({
+      fieldId: 'c_date',
+      kind: 'relative:next_days',
+      relativeDaysText: '7',
+    });
+    expect(decomposed.drafts[1]).toMatchObject({
+      fieldId: 'c_dt',
+      kind: 'relative:this_week',
+    });
+
+    // 非法天数（0、负数、小数、空串）不得编译为非法查询。
+    expect(
+      compileFilterDraftEntry({ ...decomposed.drafts[0], relativeDaysText: '0' }, dateCol).ok
+    ).toBe(false);
+    expect(
+      compileFilterDraftEntry({ ...decomposed.drafts[0], relativeDaysText: '3.5' }, dateCol).ok
+    ).toBe(false);
+    expect(
+      compileFilterDraftEntry({ ...decomposed.drafts[0], relativeDaysText: '' }, dateCol).ok
+    ).toBe(false);
+
+    const edited = [
+      { ...decomposed.drafts[0], relativeDaysText: '14' },
+      switchFilterDraftOperator(decomposed.drafts[1], dtCol, 'relative:past_days'),
+    ];
+    const rebuilt = buildFilterFromDrafts(
+      'any',
+      edited,
+      decomposed.preservedGroups,
+      ALL_COLUMNS,
+      undefined,
+      { includeEmptyRelativeDates: true }
+    );
+    expect(() => filterSchema.parse(rebuilt)).not.toThrow();
+    expect(rebuilt).toEqual({
+      kind: 'any',
+      terms: saved.terms,
+      relativeDates: [
+        { fieldId: 'c_date', period: 'next_days', days: 14 },
+        { fieldId: 'c_dt', period: 'past_days', days: 7 },
+      ],
+    });
+
+    // 清空根相对日期时显式输出空数组以覆盖已保存条件。
+    const cleared = buildFilterFromDrafts('all', [], [], ALL_COLUMNS, undefined, {
+      includeEmptyRelativeDates: true,
+    });
+    expect(() => filterSchema.parse(cleared)).not.toThrow();
+    expect(cleared).toEqual({ kind: 'all', terms: [], relativeDates: [] });
   });
 });

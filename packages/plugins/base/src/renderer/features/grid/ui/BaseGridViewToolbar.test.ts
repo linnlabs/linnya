@@ -517,4 +517,102 @@ describe('BaseGridViewToolbar', () => {
       host.remove();
     }
   });
+
+  it('edits, displays, preserves, and clears relativeDates for date and datetime columns', async () => {
+    const filterRef = ref<BaseFilter>({
+      kind: 'all',
+      terms: [],
+      relativeDates: [{ fieldId: 'c_date', period: 'next_days', days: 7 }],
+    });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    const openSelectAndChoose = async (triggerContainer: Element | null, label: string) => {
+      const trigger = triggerContainer?.querySelector<HTMLElement>(
+        'button, .select-trigger, [role="combobox"]'
+      );
+      expect(trigger).not.toBeNull();
+      trigger?.click();
+      await nextTick();
+      const panelId = trigger?.getAttribute('aria-controls');
+      const panel = panelId ? document.getElementById(panelId) : document;
+      const option = Array.from(
+        (panel ?? document).querySelectorAll<HTMLElement>('[role="option"]')
+      ).find(el => el.textContent?.trim() === label);
+      expect(option, `missing option "${label}"`).not.toBeUndefined();
+      option?.click();
+      await nextTick();
+    };
+
+    const app = createApp({
+      render: () =>
+        h(BaseGridViewToolbar, {
+          columns: allColumns,
+          filter: filterRef.value,
+          'onUpdate:filter': (next: BaseFilter) => {
+            filterRef.value = next;
+          },
+        }),
+    });
+
+    try {
+      app.mount(host);
+      await nextTick();
+
+      // 1. 已有相对日期条件在工具行摘要芯片和角标计数中正确呈现。
+      expect(host.querySelector('[data-toolbar-badge="filter"]')?.textContent?.trim()).toBe('1');
+      expect(host.querySelector('[data-toolbar-condition-chip="true"]')?.textContent).toContain(
+        '日期 未来 7 天内'
+      );
+
+      // 2. 打开筛选面板能回显已有相对日期行且可修改天数。
+      host.querySelector<HTMLButtonElement>('[data-toolbar-trigger="filter"]')?.click();
+      await nextTick();
+      const popover = document.querySelector<HTMLElement>('[data-toolbar-popover="filter"]');
+      expect(popover?.querySelectorAll('[data-filter-row-index]')).toHaveLength(1);
+      const daysInput = popover?.querySelector<HTMLInputElement>('input[data-filter-relative-days="true"]');
+      expect(daysInput?.value).toBe('7');
+      if (daysInput) {
+        daysInput.value = '14';
+        daysInput.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      await nextTick();
+      expect(filterRef.value).toEqual({
+        kind: 'all',
+        terms: [],
+        relativeDates: [{ fieldId: 'c_date', period: 'next_days', days: 14 }],
+      });
+      expect(host.querySelector('[data-toolbar-condition-chip="true"]')?.textContent).toContain(
+        '日期 未来 14 天内'
+      );
+
+      // 3. 切到不带天数的“已过期”，隐藏天数输入且不输出 days 字段。
+      const row0 = popover?.querySelector<HTMLElement>('[data-filter-row-index="0"]');
+      await openSelectAndChoose(row0?.querySelector('[data-filter-row-op="true"]') ?? null, '已过期');
+      expect(row0?.querySelector('[data-filter-relative-days="true"]')).toBeNull();
+      expect(filterRef.value).toEqual({
+        kind: 'all',
+        terms: [],
+        relativeDates: [{ fieldId: 'c_date', period: 'overdue' }],
+      });
+      expect(host.querySelector('[data-toolbar-condition-chip="true"]')?.textContent).toContain(
+        '日期 已过期'
+      );
+
+      // 4. 点芯片清除后显式输出 relativeDates: []。
+      host
+        .querySelector<HTMLButtonElement>('[data-toolbar-condition-chip="true"] button')
+        ?.click();
+      await nextTick();
+      expect(filterRef.value).toEqual({
+        kind: 'all',
+        terms: [],
+        relativeDates: [],
+      });
+      expect(host.querySelector('[data-toolbar-badge="filter"]')).toBeNull();
+    } finally {
+      app.unmount();
+      host.remove();
+    }
+  });
 });

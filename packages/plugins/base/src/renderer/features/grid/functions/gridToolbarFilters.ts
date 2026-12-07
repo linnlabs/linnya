@@ -14,6 +14,7 @@ import {
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import {
   formatConditionSummary,
+  formatRelativeDateSummary,
   formatUnixMsForDisplay,
   getComparisonMessageKey,
   isColumnGroupable,
@@ -48,6 +49,7 @@ export interface GridToolbarConditionChipModel {
   readonly key: string;
   readonly text: string;
   readonly termIndex: number;
+  readonly relativeDateIndex?: number;
 }
 
 export interface GridToolbarGroupMenuModel {
@@ -286,15 +288,23 @@ function replaceOrAppendCondition(
   }
 
   // 若原筛选为 any 且含多个分支，将原分支包裹为嵌套组并附加新条件，确保新筛选以 AND 叠加。
-  if (filter.kind === 'any' && filter.terms.length > 0) {
+  if (filter.kind === 'any' && (filter.terms.length > 0 || (filter.relativeDates?.length ?? 0) > 0)) {
     const canWrap = filter.terms.every(term => !isConditionGroup(term));
     if (canWrap) {
       const leafTerms = filter.terms.filter(
         (term): term is SemanticRecordCondition => !isConditionGroup(term)
       );
+      const wrappedGroup = {
+        kind: 'any' as const,
+        terms: leafTerms,
+        ...(filter.relativeDates && filter.relativeDates.length > 0
+          ? { relativeDates: filter.relativeDates }
+          : {}),
+      };
       return {
         kind: 'all',
-        terms: [{ kind: 'any', terms: leafTerms }, nextCondition],
+        terms: [wrappedGroup, nextCondition],
+        ...(filter.relativeDates && filter.relativeDates.length > 0 ? { relativeDates: [] } : {}),
       };
     }
   }
@@ -302,6 +312,7 @@ function replaceOrAppendCondition(
   return {
     kind: 'all',
     terms: [...filter.terms, nextCondition],
+    ...(filter.relativeDates !== undefined ? { relativeDates: filter.relativeDates } : {}),
   };
 }
 
@@ -389,9 +400,15 @@ export function buildToolbarFilterView(
   filter.terms.forEach((term, termIndex) => {
     if (boundIndices.has(termIndex)) return;
     if (isConditionGroup(term)) {
-      const inner = term.terms
-        .map(child => formatConditionSummary(child, colById.get(child.fieldId), translate))
-        .join(term.kind === 'any' ? ' / ' : ' & ');
+      const innerParts = [
+        ...term.terms.map(child =>
+          formatConditionSummary(child, colById.get(child.fieldId), translate)
+        ),
+        ...(term.relativeDates ?? []).map(rel =>
+          formatRelativeDateSummary(rel, colById.get(rel.fieldId), translate)
+        ),
+      ];
+      const inner = innerParts.join(term.kind === 'any' ? ' / ' : ' & ');
       if (inner) {
         chips.push({ key: `g:${termIndex}`, text: `(${inner})`, termIndex });
       }
@@ -401,6 +418,15 @@ export function buildToolbarFilterView(
       key: `c:${termIndex}`,
       text: formatConditionSummary(term, colById.get(term.fieldId), translate),
       termIndex,
+    });
+  });
+
+  (filter.relativeDates ?? []).forEach((rel, relativeDateIndex) => {
+    chips.push({
+      key: `rd:${relativeDateIndex}`,
+      text: formatRelativeDateSummary(rel, colById.get(rel.fieldId), translate),
+      termIndex: -1,
+      relativeDateIndex,
     });
   });
 
