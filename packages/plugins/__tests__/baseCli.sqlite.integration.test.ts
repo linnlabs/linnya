@@ -8,6 +8,7 @@ import * as push from '@plugin/backend/pluginRendererPush';
 import {
   invokePluginCliContribution,
   type PluginCliInvocationDependencies,
+  type PluginCliInvocationScope,
 } from 'src/app-hosts/linnya/application/plugin-cli-shell-bridge';
 import {
   activateDesiredBackendPluginClis,
@@ -68,7 +69,8 @@ async function attachProjectCli<Project extends Awaited<ReturnType<typeof legacy
     argv: string[],
     input?: unknown,
     expectedExitCode = 0,
-    readOnly = argv[0] === 'read'
+    readOnly = argv[0] === 'read',
+    actionActor?: PluginCliInvocationScope['actionActor']
   ): Promise<unknown> {
     if (input !== undefined) await writeFile(path, JSON.stringify(input));
     const result = await invokePluginCliContribution({
@@ -78,6 +80,7 @@ async function attachProjectCli<Project extends Awaited<ReturnType<typeof legacy
       scope: {
         conversationId,
         agentRunId: 'base-run',
+        actionActor,
         conversationRoot: dir,
         invocationIdPrefix: 'shell',
         permission: {
@@ -439,9 +442,6 @@ it('retains per-cell authors and values across trash and versioned restore throu
     const { createHostSemanticLayer } = await import(
       'src/app-hosts/linnya/application/semantic-schema'
     );
-    const { withPluginRecordActor } = await import(
-      'src/app-hosts/linnya/application/semantic-records/orchestration/pluginRecordActor'
-    );
     const tagId = createHostSemanticLayer(p.db).defineTag({ name: '报价来源' }).id;
     const table = p.tableId;
     const column = async (revision: string, name: string) =>
@@ -463,7 +463,7 @@ it('retains per-cell authors and values across trash and versioned restore throu
       runId,
       rootRunId: runId,
       parentRunId: null,
-      conversationId: 'review',
+      conversationId: 'base-test',
       toolCallId: 'read-quote',
     } as const;
     const { source } = createBaseRows()(p.db, p.projectId);
@@ -475,11 +475,12 @@ it('retains per-cell authors and values across trash and versioned restore throu
         window: { kind: 'range', start: 0, limit: 1 },
       });
     expect((await page()).rows[0].sources).toEqual({ [first]: { kind: 'user' } });
-    await withPluginRecordActor(actor, () =>
-      p.command(['write', 'set', table, id, String(revision), first, JSON.stringify('报价单')])
+    await p.command(
+      ['write', 'set', table, id, String(revision), first, JSON.stringify('报价单')],
+      undefined, 0, false, actor
     );
     const detail = () => p.command(['read', 'row', table, id]);
-    const sources = { [first]: { kind: 'run', runId }, [second]: null };
+    const sources = { [first]: { kind: 'run', runId, toolCallId: actor.toolCallId }, [second]: null };
     expect(await detail()).toMatchObject({ inTrash: false, version: revision, sources });
     await p.command(['write', 'delete', table, id, String(revision)]);
     expect((await page()).rows).toEqual([]);
@@ -500,7 +501,7 @@ it('retains per-cell authors and values across trash and versioned restore throu
       rowId: id,
       inTrash: false,
       version: revision + 2,
-      sources: { [first]: { kind: 'run', runId } },
+      sources: { [first]: { kind: 'run', runId, toolCallId: actor.toolCallId } },
     });
     await p.command(['write', 'set', table, id, String(revision + 2), first, 'null']);
     expect(await detail()).toMatchObject({

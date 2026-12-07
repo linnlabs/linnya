@@ -190,14 +190,6 @@ it('checks a real task against prerequisites, deliverable occupancy and conversa
       true
     )
   );
-  const time = records.read(active)?.lastActivityAt;
-  assert(typeof time === 'number');
-  vi.useFakeTimers({ toFake: ['Date'] });
-  onTestFinished(() => vi.useRealTimers());
-  vi.setSystemTime(time + 90 * 60_000);
-  expect(await cli(['task', 'mine'])).toMatchObject({
-    result: [{ rowId: active, claimedByConversationId: 'editor', lastActivityAt: time }],
-  });
   expect(await cli(['task', 'mine'], 'other')).toMatchObject({ result: [] });
   expect(await claim(active, 'other')).toMatchObject({ code: 'already_claimed' });
   expect(
@@ -221,6 +213,22 @@ it('checks a real task against prerequisites, deliverable occupancy and conversa
     code: 'claim_revoked',
   });
 });
+
+it('preserves the inactivity timestamp when the owning conversation lists its tasks', async ({ onTestFinished }) => {
+  const p = await tasks(true);
+  onTestFinished(p.close);
+  const { records, cli } = p;
+  const active = p.seed({ [p.roles.status]: p.todo });
+  expect(await cli(['task', 'claim', p.table, active, '1', 'begin'])).toMatchObject({ ok: true });
+  const time = records.read(active)?.lastActivityAt;
+  assert(typeof time === 'number');
+  vi.useFakeTimers({ toFake: ['Date'] });
+  onTestFinished(() => vi.useRealTimers());
+  vi.setSystemTime(time + 90 * 60_000);
+  expect(await cli(['task', 'mine'])).toMatchObject({
+    result: [{ rowId: active, claimedByConversationId: 'editor', lastActivityAt: time }],
+  });
+ });
 
 it('reviews only from the authenticated user entry, replays receipts and returns work to its assignee', async ({
   onTestFinished,
