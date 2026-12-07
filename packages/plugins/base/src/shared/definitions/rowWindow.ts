@@ -142,6 +142,8 @@ export interface BaseGridOperations {
     readonly afterRowId: string | null;
     readonly cells?: Readonly<Record<string, JsonValue>>;
   }): Promise<BaseRowEditReceipt>;
+  /** 按看到的源行版本复制。手动位置无间隙时，副本追加到表尾。 */
+  duplicateRow?(request: BaseGridRowTarget): Promise<BaseRowEditReceipt>;
   deleteRow(request: BaseGridRowTarget): Promise<BaseRowEditReceipt>;
   restoreRow?(request: BaseGridRowTarget): Promise<BaseRowEditReceipt>;
   moveRow(
@@ -165,16 +167,27 @@ export interface BaseGridOperations {
   ): Promise<BaseCommandReceipt<{ readonly viewId: string; readonly revision: number }>>;
 }
 
+export interface BaseRowBacklink {
+  readonly id: string;
+  readonly fieldId: string;
+  readonly fieldLabel?: string;
+  /** 仅可打开的来源表携带定位目标；旧数据源仍可只给记录和字段身份。 */
+  readonly source?: {
+    readonly projectId: string;
+    readonly containerId: string;
+    readonly rowId: string;
+    readonly tableName: string;
+    readonly rowTitle: string;
+  };
+}
+
 /** 行号从零起算。定位和窗口使用同一个排序；通知使已缓存的旧窗口失效。 */
 export interface BaseRowWindowSource {
   readonly generation?: BaseGenerationOperations;
   /** 独立合成源可只实现窗口与单格编辑；正式表通过此端口交付结构操作。 */
   readonly columnOperations?: BaseColumnOperations;
   /** 省略行 ID 时查询表文档本身的被引用记录。 */
-  readBacklinks?(
-    containerId: string,
-    rowId?: string
-  ): Promise<readonly { readonly id: string; readonly fieldId: string }[]>;
+  readBacklinks?(containerId: string, rowId?: string): Promise<readonly BaseRowBacklink[]>;
   readonly operations?: BaseGridOperations;
   readonly layoutTarget?: BaseViewLayoutTarget;
   groups?(

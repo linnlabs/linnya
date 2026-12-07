@@ -32,6 +32,7 @@ export type BaseValidationResult =
 /** 选项名称与排序由调用方提供，同一种列类型可以同时用于多个字段。 */
 export interface BaseColumnContext {
   readonly columnId: string;
+  readonly label?: string;
   readonly options: readonly { readonly id: string; readonly label: string }[];
 }
 
