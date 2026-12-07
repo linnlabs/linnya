@@ -1,4 +1,8 @@
-import type { SemanticRecordCellSource } from '@plugin/backend/semanticRecords';
+import type {
+  SemanticRecordCellSource,
+  SemanticRecordGroupKey,
+  SemanticRecordWindowVersion,
+} from '@plugin/backend/semanticRecords';
 import type { BaseColumnOperations } from './columnOperations';
 export type * from './columnOperations';
 import type { JsonValue } from '@app/schemas';
@@ -8,6 +12,8 @@ export interface BaseRowQuery {
   readonly containerId: string;
   /** 省略时读取整个容器。计数、定位和游标翻页共用同一组视图条件。 */
   readonly filter?: BaseView['filter'];
+  /** 分组键来自 groups；null 是空值组，省略 group 读取整个视图。 */
+  readonly group?: { readonly columnId: string; readonly key: SemanticRecordGroupKey };
   /** 空数组按记录的手动顺序；显式排序值相同时按稳定记录身份排序。 */
   readonly sorts: readonly BaseSort[];
 }
@@ -102,7 +108,19 @@ export type BaseGridChunkReceipt =
       readonly columnId?: string;
     };
 
+export interface BaseGridRowBatch {
+  readonly containerId: string;
+  readonly rows: readonly Omit<BaseGridRowTarget, 'containerId'>[];
+}
+export type BaseRowBatchReceipt = BaseCommandReceipt<
+  readonly { readonly rowId: string; readonly version: number }[]
+>;
 export interface BaseGridOperations {
+  /** 同表一至五百行全成或全退；移动后的块内顺序与请求一致。 */
+  deleteRows?(request: BaseGridRowBatch): Promise<BaseRowBatchReceipt>;
+  moveRows?(
+    request: BaseGridRowBatch & { readonly afterRowId: string | null }
+  ): Promise<BaseRowBatchReceipt>;
   /** afterRowId 是手动行序中的稳定身份；null 表示表头。 */
   addRow(request: {
     readonly containerId: string;
@@ -123,7 +141,7 @@ export interface BaseGridOperations {
     readonly containerId: string;
     readonly cells: readonly BaseGridCellInput[];
   }): Promise<BaseGridChunkReceipt>;
-  /** 提交当前可见列的完整排列与宽度；没有保存视图时第一次调整会建立视图。 */
+  /** 提交活动列的可见子集与宽度，标题列固定在首位；没有保存视图时第一次调整会建立视图。 */
   saveViewColumns(
     request: BaseViewLayoutTarget & {
       readonly containerId: string;
@@ -143,6 +161,26 @@ export interface BaseRowWindowSource {
   ): Promise<readonly { readonly id: string; readonly fieldId: string }[]>;
   readonly operations?: BaseGridOperations;
   readonly layoutTarget?: BaseViewLayoutTarget;
+  groups?(
+    query: BaseRowQuery,
+    columnId: string
+  ): Promise<{
+    readonly groups: readonly { readonly key: SemanticRecordGroupKey; readonly count: number }[];
+    readonly version: SemanticRecordWindowVersion;
+  }>;
+  /** 返回当前视图（或组）中的行号，续页从最后命中行号加一开始，水位变更须从头查。 */
+  find?(
+    query: BaseRowQuery,
+    search: {
+      readonly columnIds: readonly string[];
+      readonly text: string;
+      readonly fromIndex: number;
+      readonly limit: number;
+    }
+  ): Promise<{
+    readonly indices: readonly number[];
+    readonly version: SemanticRecordWindowVersion;
+  }>;
   readWindow(request: BaseRowWindowRequest): Promise<BaseRowWindow>;
   count(query: BaseRowQuery): Promise<number>;
   locate(query: BaseRowQuery, rowId: string): Promise<number | null>;

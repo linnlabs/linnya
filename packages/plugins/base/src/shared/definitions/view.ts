@@ -1,4 +1,19 @@
 import type { ProjectFieldCondition } from '@app/schemas';
+import type { SemanticRecordCondition } from '@app/schemas/semantic-field-values';
+
+/** 新视图直接使用记录条件树；旧格式只在读取历史配置与接收旧调用时解释。 */
+interface BaseConditionGroup {
+  readonly kind: 'all' | 'any';
+  readonly terms: readonly SemanticRecordCondition[];
+}
+export interface BaseFilter {
+  readonly kind: 'all' | 'any';
+  readonly terms: readonly (SemanticRecordCondition | BaseConditionGroup)[];
+}
+export interface BaseLegacyFilter {
+  readonly match: 'all' | 'any';
+  readonly conditions: readonly ProjectFieldCondition[];
+}
 
 export interface BaseSort {
   readonly columnId: string;
@@ -15,10 +30,7 @@ export interface BaseView {
   readonly name: string;
   readonly type: 'grid' | 'kanban' | 'gallery';
   readonly visibleColumns: readonly { readonly columnId: string; readonly width?: number }[];
-  readonly filter: {
-    readonly match: 'all' | 'any';
-    readonly conditions: readonly ProjectFieldCondition[];
-  };
+  readonly filter: BaseFilter | BaseLegacyFilter;
   readonly order: BaseViewOrder;
   readonly group: {
     readonly columnId: string;

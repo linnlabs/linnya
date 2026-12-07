@@ -12,6 +12,8 @@ export interface BaseColumnTarget {
 }
 export type BaseColumnTypeTarget = BaseColumnTarget & { readonly type: BaseColumnTypeId };
 export interface BaseColumnConfirmation {
+  /** 确认沿用预览观察到的布局版本。 */
+  readonly expectedLayoutRevision: number;
   readonly definitionRevision: number;
   readonly impactKey: string;
   /** select 和 status 共享存储，确认还须与预览时的呈现类型一致。 */
