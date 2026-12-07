@@ -1,20 +1,58 @@
 import { isRecord } from '@linnya/foundation';
-import type {
-  BaseGenerationItem,
-  BaseGenerationProgress,
-  BaseGenerationSettings,
-  BaseWindowRow,
+import {
+  BASE_DEFAULT_IMAGE_SHAPES,
+  type BaseGenerationItem,
+  type BaseGenerationProgress,
+  type BaseGenerationSettings,
+  type BaseWindowRow,
 } from '@plugin/base/shared';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 
 export const GENERATION_DEFAULT_TEXT_SAMPLE = 5;
 export const GENERATION_DEFAULT_IMAGE_SAMPLE = 3;
 export const GENERATION_SINGLE_BATCH_LIMIT = 500;
-export const GENERATION_IMAGE_ASPECT_RATIOS = ['1:1', '16:9', '9:16', '4:3', '3:4'] as const;
+export const GENERATION_IMAGE_SIZES = ['1024x1024', '1024x1536', '1536x1024'] as const;
+export const GENERATION_IMAGE_ASPECT_RATIOS = ['1:1', '3:4', '4:3', '9:16', '16:9'] as const;
 export const GENERATION_IMAGE_COUNTS = [1, 2, 3, 4] as const;
 
 export type GenerationKind = 'text' | 'image';
 export type GenerationRolloutScopeKind = 'empty' | 'selected' | 'all' | 'stale';
+export type GenerationImageShape = Extract<BaseGenerationSettings, { kind: 'image' }>['shape'];
+export type GenerationImageShapeKind = GenerationImageShape['kind'];
+
+const POSITIVE_IMAGE_SIZE_RE = /^([1-9]\d*)x([1-9]\d*)$/u;
+
+export function normalizeImageSizeInput(raw: string): string {
+  return raw.trim().replace(/\s*[×xX]\s*/gu, 'x');
+}
+
+export function isValidPositiveImageSize(raw: string): boolean {
+  const normalized = normalizeImageSizeInput(raw);
+  const match = POSITIVE_IMAGE_SIZE_RE.exec(normalized);
+  if (!match) return false;
+  const width = Number(match[1]);
+  const height = Number(match[2]);
+  return Number.isSafeInteger(width) && Number.isSafeInteger(height) && width > 0 && height > 0;
+}
+
+export function defaultImageShapeForKind(
+  shapeKind: GenerationImageShapeKind
+): GenerationImageShape {
+  return shapeKind === 'size'
+    ? { ...BASE_DEFAULT_IMAGE_SHAPES.size }
+    : { ...BASE_DEFAULT_IMAGE_SHAPES.aspect_ratio };
+}
+
+export function isImageShapeMismatched(
+  savedShape: GenerationImageShape | null,
+  modelShapeKind: GenerationImageShapeKind | null
+): boolean {
+  return Boolean(savedShape && modelShapeKind && savedShape.kind !== modelShapeKind);
+}
+
+export function formatImageShapeValue(shape: GenerationImageShape): string {
+  return shape.kind === 'size' ? shape.size : shape.aspectRatio;
+}
 
 export interface GenerationStaleInfo {
   readonly inputsChanged: boolean;
@@ -50,6 +88,8 @@ export interface GenerationBatchStats {
   readonly firstFailureMessage: string | null;
   readonly skippedCount: number;
   readonly skippedManualCount: number;
+  readonly inFlightCount: number;
+  readonly isStopping: boolean;
   readonly isRunning: boolean;
 }
 
@@ -122,6 +162,8 @@ export function computeGenerationBatchStats(
     firstFailureMessage,
     skippedCount,
     skippedManualCount,
+    inFlightCount: progress.inFlightCount,
+    isStopping: progress.state === 'stopping',
     isRunning: progress.state === 'running' || progress.state === 'stopping',
   };
 }
@@ -154,6 +196,7 @@ export function resolveGenerationCellState(params: {
   if (item?.state === 'skipped' && item.reason === 'manual_value') {
     return { kind: 'manual_override' };
   }
+  // not_started 与 completed 均不标失败或运行中，继续按人工改写/过期/正常态回落。
 
   const source = params.row.sources?.[params.column.id];
   if (source?.kind === 'user') {
@@ -203,7 +246,7 @@ export interface GenerationDraftInput {
   readonly kind: GenerationKind;
   readonly inputColumnIds: readonly string[];
   readonly template: string;
-  readonly aspectRatio: string;
+  readonly imageShape?: GenerationImageShape | null;
   readonly imageCount: number;
   readonly referenceColumnId: string;
   readonly referenceFieldId: string;
@@ -220,8 +263,21 @@ export function buildGenerationSettingsFromDraft(
     return { kind: 'text', template, inputColumnIds };
   }
 
+  const rawShape = draft.imageShape;
+  if (!rawShape) return null;
+
+  let shape: GenerationImageShape;
+  if (rawShape.kind === 'size') {
+    const normalized = normalizeImageSizeInput(rawShape.size);
+    if (!isValidPositiveImageSize(normalized)) return null;
+    shape = { kind: 'size', size: normalized };
+  } else {
+    const aspectRatio = rawShape.aspectRatio.trim();
+    if (!aspectRatio) return null;
+    shape = { kind: 'aspect_ratio', aspectRatio };
+  }
+
   const clampedCount = Math.max(1, Math.min(4, Math.floor(draft.imageCount || 1)));
-  const aspectRatio = draft.aspectRatio.trim() || '1:1';
   const refCol = draft.referenceColumnId.trim();
   const refField = draft.referenceFieldId.trim();
   return {
@@ -229,7 +285,7 @@ export function buildGenerationSettingsFromDraft(
     template,
     inputColumnIds,
     count: clampedCount,
-    shape: { kind: 'aspect_ratio', aspectRatio },
+    shape,
     ...(refCol ? { referenceColumnId: refCol } : {}),
     ...(refCol && refField ? { referenceFieldId: refField } : {}),
   };

@@ -2,11 +2,16 @@ import type { BaseGenerationProgress, BaseWindowRow } from '@plugin/base/shared'
 import { describe, expect, it } from 'vitest';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import {
+  GENERATION_IMAGE_ASPECT_RATIOS,
+  GENERATION_IMAGE_SIZES,
   GENERATION_SINGLE_BATCH_LIMIT,
   buildGenerationSettingsFromDraft,
   computeGenerationBatchStats,
+  defaultImageShapeForKind,
   defaultSampleLimitForKind,
   estimateGenerationScopeRows,
+  isImageShapeMismatched,
+  isValidPositiveImageSize,
   resolveGenerationCellState,
 } from './gridGeneration';
 import { defaultGenerationTranslate } from '../definitions/generationMessages';
@@ -30,16 +35,23 @@ const AI_COL: BaseGridColumn = {
 };
 
 describe('gridGeneration pure functions', () => {
-  it('默认试跑行数为文字 5 行、图片 3 行，并正确构建生成配置', () => {
+  it('默认试跑行数为文字 5 行、图片 3 行，并按尺寸/比例两种形状正确构建与校验图片配置', () => {
     expect(defaultSampleLimitForKind('text')).toBe(5);
     expect(defaultSampleLimitForKind('image')).toBe(3);
+    expect(GENERATION_IMAGE_SIZES).toEqual(['1024x1024', '1024x1536', '1536x1024']);
+    expect(GENERATION_IMAGE_ASPECT_RATIOS).toEqual(['1:1', '3:4', '4:3', '9:16', '16:9']);
+    expect(defaultImageShapeForKind('size')).toEqual({ kind: 'size', size: '1024x1024' });
+    expect(defaultImageShapeForKind('aspect_ratio')).toEqual({
+      kind: 'aspect_ratio',
+      aspectRatio: '1:1',
+    });
 
     expect(
       buildGenerationSettingsFromDraft({
         kind: 'image',
         inputColumnIds: ['c0', 'c0'],
         template: '  电影级画面 {{1}}  ',
-        aspectRatio: '16:9',
+        imageShape: { kind: 'aspect_ratio', aspectRatio: '16:9' },
         imageCount: 2,
         referenceColumnId: 'c_ref',
         referenceFieldId: '',
@@ -52,6 +64,58 @@ describe('gridGeneration pure functions', () => {
       shape: { kind: 'aspect_ratio', aspectRatio: '16:9' },
       referenceColumnId: 'c_ref',
     });
+
+    expect(
+      buildGenerationSettingsFromDraft({
+        kind: 'image',
+        inputColumnIds: ['c0'],
+        template: '生成封面 {{1}}',
+        imageShape: { kind: 'size', size: ' 1024X1536 ' },
+        imageCount: 1,
+        referenceColumnId: '',
+        referenceFieldId: '',
+      })
+    ).toEqual({
+      kind: 'image',
+      inputColumnIds: ['c0'],
+      template: '生成封面 {{1}}',
+      count: 1,
+      shape: { kind: 'size', size: '1024x1536' },
+    });
+
+    // 非法像素尺寸或缺少形状信息均拒绝构造，绝不静默退回 1:1。
+    expect(isValidPositiveImageSize('1024x1024')).toBe(true);
+    expect(isValidPositiveImageSize('0x1024')).toBe(false);
+    expect(isValidPositiveImageSize('-512x512')).toBe(false);
+    expect(isValidPositiveImageSize('1024.5x1024')).toBe(false);
+    expect(isValidPositiveImageSize('16:9')).toBe(false);
+    expect(
+      buildGenerationSettingsFromDraft({
+        kind: 'image',
+        inputColumnIds: ['c0'],
+        template: '生成封面 {{1}}',
+        imageShape: { kind: 'size', size: '0x1024' },
+        imageCount: 1,
+        referenceColumnId: '',
+        referenceFieldId: '',
+      })
+    ).toBeNull();
+    expect(
+      buildGenerationSettingsFromDraft({
+        kind: 'image',
+        inputColumnIds: ['c0'],
+        template: '生成封面 {{1}}',
+        imageShape: null,
+        imageCount: 1,
+        referenceColumnId: '',
+        referenceFieldId: '',
+      })
+    ).toBeNull();
+    expect(isImageShapeMismatched({ kind: 'aspect_ratio', aspectRatio: '16:9' }, 'size')).toBe(
+      true
+    );
+    expect(isImageShapeMismatched({ kind: 'size', size: '1024x1024' }, 'size')).toBe(false);
+    expect(isImageShapeMismatched({ kind: 'size', size: '1024x1024' }, null)).toBe(false);
   });
 
   it('超过 500 行时准确标记 exceedsBatchLimit', () => {
@@ -166,6 +230,13 @@ describe('gridGeneration pure functions', () => {
       text: '账户额度不足，请检查余额',
       tooltip: '账户额度不足，请检查余额 · 错误代码：provider_rejected',
       rawCode: 'provider_rejected',
+    });
+
+    expect(formatGenerationFailureReason('image_shape_mismatch', defaultGenerationTranslate)).toEqual({
+      text: '图片尺寸形式与当前模型不匹配。请更换尺寸形式或图片模型后重试。',
+      tooltip:
+        '图片尺寸形式与当前模型不匹配。请更换尺寸形式或图片模型后重试。 · 错误代码：image_shape_mismatch',
+      rawCode: 'image_shape_mismatch',
     });
 
     expect(formatGenerationFailureReason('upstream_rate_cap_99', defaultGenerationTranslate)).toEqual({

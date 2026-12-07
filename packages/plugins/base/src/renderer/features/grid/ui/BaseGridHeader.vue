@@ -276,7 +276,20 @@ function onHeaderDoubleClick(event: MouseEvent): void {
             :data-generation-header="entry.column.id"
           >
             <template v-if="resolveGenState(entry.column)?.isRunning">
-              <span class="base-grid-gen__header-pill" data-generation-header-progress="true">
+              <span
+                class="base-grid-gen__header-pill"
+                data-generation-header-progress="true"
+                :data-generation-header-stopping="
+                  resolveGenState(entry.column)?.isStopping ? 'true' : undefined
+                "
+                :data-linnya-tooltip="
+                  resolveGenState(entry.column)?.isStopping
+                    ? tGen('base.grid.generation.barStopping', {
+                        count: resolveGenState(entry.column)?.inFlightCount ?? 0,
+                      })
+                    : undefined
+                "
+              >
                 <LoadingIcon class="base-grid-gen__cell-spinner" aria-hidden="true" />
                 {{
                   tGen('base.grid.generation.headerProgress', {
@@ -286,6 +299,7 @@ function onHeaderDoubleClick(event: MouseEvent): void {
                 }}
               </span>
               <IconButton
+                v-if="!resolveGenState(entry.column)?.isStopping"
                 size="xs"
                 variant="ghost"
                 :label="tGen('base.grid.generation.headerStopAria', { column: entry.column.label })"

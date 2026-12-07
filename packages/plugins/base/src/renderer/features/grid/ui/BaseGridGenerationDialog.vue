@@ -3,12 +3,10 @@ import {
   BaseButton,
   CustomCheckbox,
   CustomRadio,
-  CustomSelect,
   CustomTextInput,
   Modal,
   SegmentedTabs,
   TagChip,
-  type CustomSelectOption,
 } from '@linnya/renderer-ui';
 import { SettingsIcon } from '@linnya/renderer-ui/icons';
 import type { BaseGenerationScope, BaseGenerationSettings } from '@plugin/base/shared';
@@ -21,13 +19,14 @@ import {
 import { formatGridMessage, type GridMessageKey, type GridTranslateFn } from '../definitions/gridMessages';
 import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
 import {
-  GENERATION_IMAGE_ASPECT_RATIOS,
-  GENERATION_IMAGE_COUNTS,
   GENERATION_SINGLE_BATCH_LIMIT,
   buildGenerationSettingsFromDraft,
+  defaultImageShapeForKind,
   defaultSampleLimitForKind,
   estimateGenerationScopeRows,
-  listReferenceEligibleColumns,
+  isValidPositiveImageSize,
+  type GenerationImageShape,
+  type GenerationImageShapeKind,
   type GenerationKind,
   type GenerationRolloutScopeKind,
 } from '../functions/gridGeneration';
@@ -43,6 +42,7 @@ import {
   type GenerationPromptSegment,
 } from '../functions/gridGenerationPrompt';
 import type { ActiveGenerationBatch, ActiveGenerationDialog } from '../orchestration/useGridGeneration';
+import BaseGridGenerationImageFields from './BaseGridGenerationImageFields.vue';
 import BaseGridGenerationPromptEditor from './BaseGridGenerationPromptEditor.vue';
 import BaseGridGenerationRolloutPanel from './BaseGridGenerationRolloutPanel.vue';
 
@@ -93,13 +93,17 @@ const nameTouched = ref(false);
 const inputColumnIds = ref<string[]>([]);
 const promptSegments = ref<readonly GenerationPromptSegment[]>([]);
 const promptEditorRef = ref<InstanceType<typeof BaseGridGenerationPromptEditor> | null>(null);
-const aspectRatio = ref('1:1');
+const imageShape = ref<GenerationImageShape | null>(null);
 const imageCount = ref(1);
 const referenceColumnId = ref('');
 const referenceFieldId = ref('');
 const sampleMode = ref<'default' | 'one'>('default');
 const scopeKind = ref<GenerationRolloutScopeKind>('empty');
 const validationError = ref<string | null>(null);
+
+const modelImageShapeKind = computed<GenerationImageShapeKind | null>(
+  () => props.table.generationAvailability?.image?.shape ?? null
+);
 
 watch(
   () => props.dialog,
@@ -117,7 +121,9 @@ watch(
       );
       inputColumnIds.value = [dlg.sourceColumn.id];
       promptSegments.value = [{ kind: 'column', columnId: dlg.sourceColumn.id }];
-      aspectRatio.value = '1:1';
+      imageShape.value = modelImageShapeKind.value
+        ? defaultImageShapeForKind(modelImageShapeKind.value)
+        : null;
       imageCount.value = 1;
       referenceColumnId.value = '';
       referenceFieldId.value = '';
@@ -139,8 +145,8 @@ watch(
         existing.inputColumnIds
       );
       if (existing.kind === 'image') {
-        aspectRatio.value =
-          existing.shape.kind === 'aspect_ratio' ? existing.shape.aspectRatio : '1:1';
+        // 保留已保存的尺寸形式，绝不在打开列设置时按当前模型静默改写。
+        imageShape.value = { ...existing.shape };
         imageCount.value = existing.count;
         referenceColumnId.value = existing.referenceColumnId ?? '';
         referenceFieldId.value = existing.referenceFieldId ?? '';
@@ -151,6 +157,18 @@ watch(
   },
   { immediate: true }
 );
+
+watch(modelImageShapeKind, nextShapeKind => {
+  // 仅在新建列时响应预检完成或模型切换；已保存列的设置由用户在不一致提示里显式决定。
+  if (props.dialog?.mode !== 'create') return;
+  if (!nextShapeKind) {
+    imageShape.value = null;
+    return;
+  }
+  if (!imageShape.value || imageShape.value.kind !== nextShapeKind) {
+    imageShape.value = defaultImageShapeForKind(nextShapeKind);
+  }
+});
 
 watch(kind, nextKind => {
   if (props.dialog?.mode === 'create' && !nameTouched.value) {
@@ -167,31 +185,6 @@ const kindTabs = computed(() => [
   { id: 'text', label: tGen('base.grid.generation.kindText') },
   { id: 'image', label: tGen('base.grid.generation.kindImage') },
 ]);
-
-const aspectRatioOptions = computed<readonly CustomSelectOption<string>[]>(() =>
-  GENERATION_IMAGE_ASPECT_RATIOS.map(ratio => ({ value: ratio, text: ratio }))
-);
-
-const imageCountOptions = computed<readonly CustomSelectOption<number>[]>(() =>
-  GENERATION_IMAGE_COUNTS.map(n => ({ value: n, text: String(n) }))
-);
-
-const referenceColumns = computed(() =>
-  listReferenceEligibleColumns(
-    props.allColumns,
-    props.dialog && props.dialog.mode !== 'create' ? props.dialog.column.id : undefined
-  )
-);
-
-const referenceColumnOptions = computed<readonly CustomSelectOption<string>[]>(() => [
-  { value: '', text: tGen('base.grid.generation.referenceColumnNone') },
-  ...referenceColumns.value.map(col => ({ value: col.id, text: col.label })),
-]);
-
-const selectedReferenceIsRelation = computed(() => {
-  if (!referenceColumnId.value) return false;
-  return referenceColumns.value.find(c => c.id === referenceColumnId.value)?.type === 'relation';
-});
 
 const inputEligibleColumns = computed(() => {
   const excludeId =
@@ -314,11 +307,22 @@ function buildValidatedSettings(): BaseGenerationSettings | null {
     validationError.value = tGen('base.grid.generation.validationEmptyPrompt');
     return null;
   }
+  if (kind.value === 'image') {
+    if (!imageShape.value) {
+      validationError.value =
+        unavailableModelReason.value ?? tGen('base.grid.generation.validationMissingImageShape');
+      return null;
+    }
+    if (imageShape.value.kind === 'size' && !isValidPositiveImageSize(imageShape.value.size)) {
+      validationError.value = tGen('base.grid.generation.validationInvalidImageSize');
+      return null;
+    }
+  }
   return buildGenerationSettingsFromDraft({
     kind: kind.value,
     inputColumnIds: serialized.inputColumnIds,
     template: serialized.template,
-    aspectRatio: aspectRatio.value,
+    imageShape: imageShape.value,
     imageCount: imageCount.value,
     referenceColumnId: referenceColumnId.value,
     referenceFieldId: referenceFieldId.value,
@@ -366,6 +370,7 @@ function handleRunRollout(): void {
     :is-visible="true"
     :title="dialogTitle"
     width="560px"
+    max-height="720px"
     @close="emit('close')"
   >
     <div class="base-grid-gen__dialog" :data-generation-dialog="dialog.mode">
@@ -455,53 +460,23 @@ function handleRunRollout(): void {
           />
         </div>
 
-        <div v-if="kind === 'image'" class="base-grid-gen__image-grid">
-          <label class="base-grid-gen__field">
-            <span class="base-grid-gen__label">{{ tGen('base.grid.generation.imageShapeLabel') }}</span>
-            <CustomSelect
-              :model-value="aspectRatio"
-              :options="aspectRatioOptions"
-              :disabled="dialog.busy"
-              use-portal-to-body
-              @update:model-value="aspectRatio = $event"
-            />
-          </label>
-          <label class="base-grid-gen__field">
-            <span class="base-grid-gen__label">{{ tGen('base.grid.generation.imageCountLabel') }}</span>
-            <CustomSelect
-              :model-value="imageCount"
-              :options="imageCountOptions"
-              :disabled="dialog.busy"
-              use-portal-to-body
-              @update:model-value="imageCount = $event"
-            />
-          </label>
-          <label class="base-grid-gen__field base-grid-gen__field--wide">
-            <span class="base-grid-gen__label">
-              {{ tGen('base.grid.generation.referenceColumnLabel') }}
-            </span>
-            <CustomSelect
-              :model-value="referenceColumnId"
-              :options="referenceColumnOptions"
-              :disabled="dialog.busy"
-              use-portal-to-body
-              @update:model-value="referenceColumnId = $event"
-            />
-          </label>
-          <label
-            v-if="selectedReferenceIsRelation"
-            class="base-grid-gen__field base-grid-gen__field--wide"
-          >
-            <span class="base-grid-gen__label">
-              {{ tGen('base.grid.generation.referenceFieldLabel') }}
-            </span>
-            <CustomTextInput
-              :model-value="referenceFieldId"
-              :disabled="dialog.busy"
-              @update:model-value="referenceFieldId = $event"
-            />
-          </label>
-        </div>
+        <BaseGridGenerationImageFields
+          v-if="kind === 'image'"
+          :shape="imageShape"
+          :model-shape-kind="modelImageShapeKind"
+          :unavailable-reason="unavailableModelReason"
+          :image-count="imageCount"
+          :reference-column-id="referenceColumnId"
+          :reference-field-id="referenceFieldId"
+          :all-columns="allColumns"
+          :exclude-column-id="dialog.mode !== 'create' ? dialog.column.id : undefined"
+          :disabled="dialog.busy"
+          :translate="translate"
+          @update:shape="imageShape = $event"
+          @update:image-count="imageCount = $event"
+          @update:reference-column-id="referenceColumnId = $event"
+          @update:reference-field-id="referenceFieldId = $event"
+        />
 
         <div v-if="dialog.mode === 'create'" class="base-grid-gen__field">
           <span class="base-grid-gen__label">
@@ -623,7 +598,9 @@ function handleRunRollout(): void {
           <BaseButton
             variant="primary"
             size="sm"
-            :disabled="dialog.busy || Boolean(unavailableModelReason)"
+            :disabled="
+              dialog.busy || Boolean(unavailableModelReason) || (kind === 'image' && !imageShape)
+            "
             data-generation-submit="true"
             @click="handleCreateSubmit"
           >
@@ -659,7 +636,9 @@ function handleRunRollout(): void {
           <BaseButton
             variant="secondary"
             size="sm"
-            :disabled="dialog.busy || Boolean(unavailableModelReason)"
+            :disabled="
+              dialog.busy || Boolean(unavailableModelReason) || Boolean(activeBatch?.stats.isStopping)
+            "
             data-generation-run-sample="true"
             @click="handleRunSample"
           >
@@ -668,7 +647,12 @@ function handleRunRollout(): void {
           <BaseButton
             variant="primary"
             size="sm"
-            :disabled="dialog.busy || scopeEstimate.count === 0 || Boolean(unavailableModelReason)"
+            :disabled="
+              dialog.busy ||
+              scopeEstimate.count === 0 ||
+              Boolean(unavailableModelReason) ||
+              Boolean(activeBatch?.stats.isStopping)
+            "
             data-generation-rollout-submit="true"
             @click="handleRunRollout"
           >

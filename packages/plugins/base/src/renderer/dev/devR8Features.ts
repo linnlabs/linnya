@@ -13,6 +13,8 @@ export interface DevR8FeatureFlags {
   readonly withAi: boolean;
   readonly missingImageModel: boolean;
   readonly withTasks: boolean;
+  readonly imageShapeKind?: 'size' | 'aspect_ratio';
+  readonly deferredStopDrain?: boolean;
 }
 
 /**
@@ -28,6 +30,10 @@ export function enhanceDevPresetForR8(params: {
 }): {
   readonly table: BaseGridTableSource;
   readonly columns: readonly BaseGridColumn[];
+  readonly settleGenerationInFlight?: (
+    count?: number,
+    opts?: { readonly failCount?: number; readonly batchId?: string }
+  ) => number;
 } {
   const { flags } = params;
   if (!flags.withAi && !flags.withTasks && !flags.missingImageModel) {
@@ -48,6 +54,22 @@ export function enhanceDevPresetForR8(params: {
           settings: { kind: 'text', inputColumnIds: ['c0'], template: '概括任务要点：{{1}}' },
         },
       },
+      {
+        id: 'c_ai_img',
+        label: 'AI 封面图',
+        type: 'image',
+        width: 244,
+        generation: {
+          revision: 1,
+          settings: {
+            kind: 'image',
+            inputColumnIds: ['c0'],
+            template: '根据标题绘制概念封面：{{1}}',
+            count: 1,
+            shape: { kind: 'aspect_ratio', aspectRatio: '16:9' },
+          },
+        },
+      },
       ...columns.slice(1),
     ];
   }
@@ -61,6 +83,10 @@ export function enhanceDevPresetForR8(params: {
     for (const l of listeners) l({ containerId: params.baseTable.containerId, rowId, version });
   }
 
+  const effectiveImageShapeKind: 'size' | 'aspect_ratio' | null = flags.missingImageModel
+    ? null
+    : (flags.imageShapeKind ?? 'aspect_ratio');
+
   const generationController =
     flags.withAi || flags.missingImageModel
       ? createDevGenerationController({
@@ -72,6 +98,8 @@ export function enhanceDevPresetForR8(params: {
           },
           getColumns: () => columns,
           missingImageModel: flags.missingImageModel,
+          modelImageShapeKind: effectiveImageShapeKind,
+          deferredStopDrain: flags.deferredStopDrain,
         })
       : undefined;
   const generation = generationController?.port;
@@ -248,16 +276,26 @@ export function enhanceDevPresetForR8(params: {
     ...params.baseTable,
     source: wrappedSource,
     columnIds: columns.map(c => c.id),
-    ...(flags.missingImageModel
+    ...(flags.withAi || flags.missingImageModel
       ? {
-          generationAvailability: {
-            imageModelUnavailableReason:
-              '尚未配置图片生成模型，请先在模型设置中启用或添加可用的图片模型。',
-          },
+          generationAvailability: flags.missingImageModel
+            ? {
+                image: null,
+                imageModelUnavailableReason:
+                  '尚未配置图片生成模型，请先在模型设置中启用或添加可用的图片模型。',
+              }
+            : {
+                image: { shape: effectiveImageShapeKind ?? 'aspect_ratio' },
+                imageModelUnavailableReason: null,
+              },
         }
       : {}),
     ...(tasks ? { tasks } : {}),
   };
 
-  return { table, columns };
+  return {
+    table,
+    columns,
+    ...(generationController ? { settleGenerationInFlight: generationController.settleInFlight } : {}),
+  };
 }

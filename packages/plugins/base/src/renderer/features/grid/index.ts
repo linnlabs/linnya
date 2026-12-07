@@ -40,25 +40,36 @@ export {
   defaultGenerationTranslate,
   formatGenerationMessage,
 } from './definitions/generationMessages';
-export type { GenerationMessageKey } from './definitions/generationMessages';
+export type {
+  GenerationMessageKey,
+  GenerationSharedMessageKey,
+} from './definitions/generationMessages';
 export {
   GENERATION_DEFAULT_IMAGE_SAMPLE,
   GENERATION_DEFAULT_TEXT_SAMPLE,
   GENERATION_IMAGE_ASPECT_RATIOS,
   GENERATION_IMAGE_COUNTS,
+  GENERATION_IMAGE_SIZES,
   GENERATION_SINGLE_BATCH_LIMIT,
   buildGenerationSettingsFromDraft,
   computeGenerationBatchStats,
+  defaultImageShapeForKind,
   defaultSampleLimitForKind,
   detectModelMissingKind,
   estimateGenerationScopeRows,
+  formatImageShapeValue,
+  isImageShapeMismatched,
+  isValidPositiveImageSize,
   listReferenceEligibleColumns,
+  normalizeImageSizeInput,
   resolveGenerationCellState,
 } from './functions/gridGeneration';
 export type {
   GenerationBatchStats,
   GenerationCellState,
   GenerationDraftInput,
+  GenerationImageShape,
+  GenerationImageShapeKind,
   GenerationKind,
   GenerationRolloutScopeKind,
   GenerationScopeEstimate,

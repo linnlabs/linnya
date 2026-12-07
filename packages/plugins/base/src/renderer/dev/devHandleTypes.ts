@@ -100,4 +100,8 @@ export interface BaseGridDevHandle {
   openGenerationCreateDialog?(column: BaseGridColumn, kind: 'text' | 'image'): void;
   openGenerationRunDialog?(column: BaseGridColumn): void;
   regenerateCell?(columnId: string, rowId: string): Promise<boolean>;
+  settleGenerationInFlight?(
+    count?: number,
+    opts?: { readonly failCount?: number; readonly batchId?: string }
+  ): number;
 }

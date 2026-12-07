@@ -154,7 +154,7 @@ watch(
         >
           <template v-if="hasGenerationPort && openMenu.column.generation">
             <NavListItem
-              v-if="generationHeaderState?.isRunning"
+              v-if="generationHeaderState?.isRunning && !generationHeaderState?.isStopping"
               role="menuitem"
               data-column-menu-generation="stop"
               @click="emit('selectGenerationAction', 'stop')"
@@ -163,7 +163,9 @@ watch(
               {{ tGen('base.grid.generation.menuStop') }}
             </NavListItem>
             <NavListItem
-              v-else-if="(generationHeaderState?.failedCount ?? 0) > 0"
+              v-else-if="
+                !generationHeaderState?.isRunning && (generationHeaderState?.failedCount ?? 0) > 0
+              "
               role="menuitem"
               data-column-menu-generation="retry"
               @click="emit('selectGenerationAction', 'retry')"

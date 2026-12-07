@@ -47,8 +47,11 @@ const skippedCount = computed(() => props.batch.stats.skippedCount);
 const baseSummaryText = computed(() => {
   const b = props.batch;
   if (b.notice) return b.notice;
+  if (b.progress.state === 'stopping') {
+    return tGen('base.grid.generation.barStopping', { count: b.progress.inFlightCount });
+  }
   const key: GenerationMessageKey =
-    b.stats.isRunning
+    b.progress.state === 'running'
       ? 'base.grid.generation.barRunning'
       : b.progress.state === 'stopped'
         ? notStartedCount.value > 0
@@ -169,7 +172,7 @@ const formattedError = computed(() => {
       </BaseButton>
 
       <BaseButton
-        v-if="!batch.stats.isRunning && batch.isSample"
+        v-if="!batch.stats.isRunning && batch.isSample && batch.stats.total > 0"
         variant="primary"
         size="sm"
         data-generation-bar-rollout="true"

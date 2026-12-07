@@ -67,7 +67,20 @@ function tGen(
   </div>
 
   <div
-    v-if="activeBatch && activeBatch.isSample"
+    v-if="activeBatch && activeBatch.stats.isStopping"
+    class="base-grid-gen__sample-card"
+    role="status"
+    data-generation-rollout-stopping="true"
+  >
+    <p class="base-grid-gen__hint">
+      {{ tGen('base.grid.generation.barStopping', { count: activeBatch.progress.inFlightCount }) }}
+    </p>
+  </div>
+
+  <div
+    v-else-if="
+      activeBatch && activeBatch.isSample && !activeBatch.stats.isRunning && activeBatch.stats.total > 0
+    "
     class="base-grid-gen__sample-card"
     data-generation-sample-summary="true"
   >

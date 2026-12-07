@@ -1,6 +1,7 @@
 import type {
   BaseColumnOption,
   BaseColumnTypeId,
+  BaseGenerationAvailability,
   BaseGenerationSettings,
   BaseRowWindowSource,
   BaseSort,
@@ -82,10 +83,13 @@ export interface BaseGridTableSource {
     readonly containerId: string;
     readonly query: string;
   }) => Promise<readonly BaseGridImageAssetCandidate[]>;
-  readonly generationAvailability?: {
-    readonly textModelUnavailableReason?: string | null;
-    readonly imageModelUnavailableReason?: string | null;
-  };
+  readonly generationAvailability?:
+    | BaseGenerationAvailability
+    | {
+        readonly textModelUnavailableReason?: string | null;
+        readonly imageModelUnavailableReason?: string | null;
+        readonly image?: BaseGenerationAvailability['image'];
+      };
   /** 可选：任务表协作投影与操作端口；未提供时网格不额外渲染任务列。 */
   readonly tasks?: BaseGridTaskPort;
   readonly openExternalUrl?: (url: string) => void;
