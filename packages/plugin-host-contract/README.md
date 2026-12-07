@@ -55,9 +55,11 @@ Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件�
 
 字段端口支持八种基础存储及对象引用、资产引用、执行者、周期。创建对象引用字段可以指定目标标签。改型到结构存储时，已填的异类值计入预览的清空数；结构值转文本保留完整 JSON。标签可按插件命名空间读写角色与字段 ID 的绑定。字段创建者及按稳定选项 ID 查询的创建者来自宿主上下文，旧定义可能没有记录。
 
-- 窗口限定一个活动容器，支持手动顺序或单字段排序、按字段投影和双向翻页。并列时按记录 ID 升序，未设置的排序值排最后。总数和从零开始的行定位各自带读取水位。定位命中后用 `at` 读取包含该行的一窗。游标绑定项目、查询、排序及数据、字段定义、容器顺序水位。收到 `repaginate` 时丢弃该查询的旧锚点，重新取窗。
+- 窗口限定一个活动容器，支持手动顺序或一至三个标量字段排序、按字段投影和双向翻页。每列的空值在升降序均排最后，全列并列时按行位置和 ID 升序。总数和从零开始的行定位各自带读取水位。定位命中后用 `at` 读取包含该行的一窗。游标绑定项目、查询、排序及数据、字段定义、容器顺序水位。收到 `repaginate` 时丢弃该查询的旧锚点，重新取窗。
+- `where` 接受原来的条件数组（全满足），或 `all`、`any` 组合，根下最多再放一层条件组。文本和网址可比较、查子串；数字和日期可比较、查闭区间；`checked` 查是否勾选，未勾选包括未填；`equals(false)` 只匹配显式保存的 `false`；选项用稳定 ID 列表匹配任一或都没有；关系用目标种类和 ID、执行者用身份匹配。空格可以显式筛选。不可见字段不命中筛选。
+- `groups` 按标量字段或多选字段返回键与数量。多选行可进入多个组。把返回的键和字段 ID 放进 `group` 即可在组内取窗、查找或定位。`find` 在指定文本、网址字段中查子串，返回当前显示顺序中从零起算的行号，同一行只交付一次。下一页的 `fromIndex` 是上次最后一个行号加一；比较响应水位，水位变动后从头查。
 - 创建由存储分配记录 ID，期望版本为 0。创建和移动接收非空、按二进制顺序比较的位置键，同键用 ID 定序。移动只更新容器顺序水位。回收与恢复各推进一次内容版本，保留原位置、字段值、关系、领取者和来源。单条详情可读回收行，普通窗口和计数只含活动行。
-- 单写和 1–500 项的原子批共用变更类型。取得写锁后先重验整份请求的断言，再逐项按期望版本执行。计数支持字段等值、关系指向以及两者的交集，省略容器时覆盖已绑定的项目。断言失败返回从零开始的断言序号和实际版本或行数，批内失败另带变更序号。同一幂等键重送同一命令及负载返回原回执，包括业务拒绝。换负载返回 `idempotency_conflict`。
+- 单写和 1–500 项的原子批共用变更类型。取得写锁后先重验整份请求的断言，再逐项按期望版本执行。计数与窗口共用筛选和分组条件，省略容器时覆盖已绑定的项目。断言失败返回从零开始的断言序号和实际版本或行数，批内失败另带变更序号。同一幂等键重送同一命令及负载返回原回执，包括业务拒绝。换负载返回 `idempotency_conflict`。
 - 每格只保留当前来源。改值和来源同提交，值相同而来源改变时保留行版本。普通写入由调用上下文记为人或运行，生成写入可附批次、设置版本、输入版本和模型 ID。来源按 UTF-8 JSON 限为 4 KiB。
 
 插件不得 deep import 其它插件、Host 内部实现或本包未导出的文件。`src/plugin-sdk/` 是带行为的 Host facade，不是第二份合同 owner；它必须从本包导入类型。
@@ -184,9 +186,9 @@ Backend runtime effect 可选实现同步、幂等的 `beginDeactivation`：只�
 装配。测试不得直接 import Host 的 `pluginRuntimeState`、Workspace publisher registry 或其它全局状态；
 生产 contribution 也不得依赖 test runtime。
 
-记录的插件测试通过 `@linnya/plugin-host-contract/backend/semanticRecordTestRuntime` 创建独立的内存端口。夹具指定项目、可用文档和容器，可预置已领取的记录；每次创建有独立的数据和回执。内存查询按存储形状处理文本、数值和勾选。字段定义、选项次序、有时区的时间比较及资产、调度的完整校验归实际 owner。见[测试工厂](./backend/semanticRecordTestRuntime.ts)与[语义层查询规则](../../src/domains/semantic-layer/README.md#查询)。
+记录的插件测试通过 `@linnya/plugin-host-contract/backend/semanticRecordTestRuntime` 创建独立的内存端口。夹具指定项目、可用文档和容器，可预置已领取的记录；每次创建有独立的数据和回执。用字段管理端口建测试字段后，筛选、选项次序、日期时间和分组均按定义解释。见[测试工厂](./backend/semanticRecordTestRuntime.ts)与[语义层查询规则](../../src/domains/semantic-layer/README.md#查询)。
 
-任何实现都可在 Vitest 中注册 `defineSemanticRecordContract`。每个场景由调用方提供人类写入上下文的端口、同项目两个空容器，以及二者共用的文本、数字和关系字段 ID。用例只经端口验证分页、冲突、回放、来源和事务结果。运行入口见[共用场景](./backend/__tests__/semanticRecordContract.ts)与[内存实现的接法](./backend/__tests__/semanticRecords.test.ts)。
+任何实现都可在 Vitest 中注册 `defineSemanticRecordContract`。每个场景由调用方提供人类写入上下文的端口、同项目两个空容器，字段管理端口，以及二者共用的文本、数字和关系字段 ID。用例只经端口验证分页、冲突、回放、来源和事务结果。运行入口见[共用场景](./backend/__tests__/semanticRecordContract.ts)与[内存实现的接法](./backend/__tests__/semanticRecords.test.ts)。
 
 字段管理用例通过 `defineSemanticFieldContract` 注册。内存工厂的 `tags` 指定标签与容器的对应关系，`fields(tagId)` 取得字段管理端口，改型后的值可从同一工厂的记录端口读回。见[共用字段场景](./backend/__tests__/semanticFieldContract.ts)。
 
