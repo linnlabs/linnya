@@ -1,3 +1,5 @@
+import { taskInvoke } from '../../shared/features/tasks/messages';
+import { handleTaskRequest } from './taskIpc';
 import type { createRowSubscriptions } from './rowSubscriptions';
 import { columnMessage } from '../../shared/features/columnManagement/messages';
 import { executeColumnMessage } from '../features/columnManagement/executeMessage';
@@ -16,6 +18,16 @@ import { readLayout, requireBaseProject } from '../features/baseDocument/content
 import { baseDatabase } from './baseHost';
 
 const messageSchema = z.union([rowMessageSchema, gridMessageSchema, columnMessage]);
+function workspaceDatabase(manager: unknown) {
+  if (
+    !manager ||
+    typeof manager !== 'object' ||
+    !('getServices' in manager) ||
+    typeof manager.getServices !== 'function'
+  )
+    throw new Error('缺少工作区服务。');
+  return baseDatabase(manager.getServices());
+}
 function handleRowRequest(
   manager: unknown,
   rowsFor: BaseRowsFor,
@@ -35,14 +47,7 @@ function handleRowRequest(
     action: '读取或更新行',
   });
   context?.signal.throwIfAborted();
-  if (
-    !manager ||
-    typeof manager !== 'object' ||
-    !('getServices' in manager) ||
-    typeof manager.getServices !== 'function'
-  )
-    throw new Error('缺少工作区服务。');
-  const db = baseDatabase(manager.getServices());
+  const db = workspaceDatabase(manager);
   const projectId = requireBaseProject(db, msg.request.containerId);
   if (msg.op === 'layout') return readLayout(db, msg.request.containerId);
   if (msg.op === 'saveViewColumns')
@@ -95,8 +100,12 @@ export function rowIpc(
   subscriptions: ReturnType<typeof createRowSubscriptions>
 ): BackendPluginIpcContribution {
   return {
-    channels: [rowInvoke],
+    channels: [rowInvoke, taskInvoke],
     register(manager, register) {
+      register(basePluginMeta.id, taskInvoke, (event, payload) => ({
+        success: true,
+        data: handleTaskRequest(workspaceDatabase(manager), rowsFor, event, payload),
+      }));
       register(basePluginMeta.id, rowInvoke, async (event, payload) => ({
         success: true,
         data: await handleRowRequest(manager, rowsFor, subscriptions, event, payload),

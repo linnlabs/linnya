@@ -1,0 +1,89 @@
+import type {
+  SemanticRecord,
+  SemanticRecordChange,
+  SemanticRecordValue,
+} from '@plugin/backend/semanticRecords';
+import type { SemanticSelectOption } from '@app/schemas/semantic-field-values';
+import { TaskFailure, type TaskBindings } from './resolveTaskBindings';
+type Category = NonNullable<SemanticSelectOption['category']>;
+export type TaskCaller = { kind: 'user' } | { kind: 'agent' | 'external'; conversationId: string };
+export function optionFor(bindings: TaskBindings, category: Category) {
+  const option = bindings.status.options?.find(o => o.category === category);
+  if (!option)
+    throw new TaskFailure('missing_status_option', `状态列缺少 ${category} 类别的选项。`);
+  return option.id;
+}
+export function categoryOf(bindings: TaskBindings, row: SemanticRecord) {
+  return bindings.status.options?.find(o => o.id === row.values[bindings.status.columnId])
+    ?.category;
+}
+export function fieldValue(row: SemanticRecord, col?: { columnId: string }) {
+  return col ? row.values[col.columnId] : undefined;
+}
+export function assignedTo(value: SemanticRecordValue | undefined) {
+  return typeof value === 'object' && 'kind' in value && value.kind === 'actor'
+    ? value.actor
+    : null;
+}
+export function candidateProblem(bindings: TaskBindings, row: SemanticRecord, caller: TaskCaller) {
+  if (row.claimedByConversationId) return new TaskFailure('already_claimed', '任务已被领取。');
+  if (categoryOf(bindings, row) !== 'todo')
+    return new TaskFailure('not_todo', '任务当前不在待办类别。');
+  const assigned = assignedTo(fieldValue(row, bindings.roles.assignee));
+  // CLI 只交付运行和对话身份，不能拿运行 ID 或自报名称冒充某个具名 Agent。
+  if (assigned && (assigned.kind === 'agent' || assigned.kind !== caller.kind))
+    return new TaskFailure('assignee_mismatch', '当前执行者身份与指派不符或无法核实。');
+  return null;
+}
+export function transition(
+  action: 'claim' | 'submit' | 'approve' | 'return',
+  bindings: TaskBindings,
+  row: SemanticRecord,
+  caller: TaskCaller
+) {
+  const category = categoryOf(bindings, row);
+  if (action === 'claim') return optionFor(bindings, 'doing');
+  if (action === 'submit') {
+    if (category !== 'doing' || !row.claimedByConversationId)
+      throw new TaskFailure('claim_revoked', '任务已被收回或已离开进行中。');
+    if (caller.kind === 'user' || row.claimedByConversationId !== caller.conversationId)
+      throw new TaskFailure('not_claimant', '需要领取这条任务的对话。');
+    return optionFor(bindings, 'review');
+  }
+  if (caller.kind !== 'user')
+    throw new TaskFailure('human_review_required', '通过和退回需要宿主确认的人类操作。');
+  if (category !== 'review')
+    throw new TaskFailure('not_in_review', '只有待审核的任务可以通过或退回。');
+  return optionFor(bindings, action === 'approve' ? 'done' : 'todo');
+}
+
+/** 普通格子与批量命令也受同一状态约定约束，否则可以跳过审核或替其他对话写回。 */
+export function guardAgentWrite(
+  change: SemanticRecordChange,
+  bindings: TaskBindings,
+  current: SemanticRecord | null,
+  conversationId: string | undefined
+): SemanticRecordChange {
+  if (current?.claimedByConversationId && current.claimedByConversationId !== conversationId)
+    throw new TaskFailure('already_claimed', '任务已由其他对话领取。');
+  if (change.kind !== 'create' && change.kind !== 'set') return change;
+  for (const col of [bindings.roles.due, bindings.roles.priority])
+    if (col && Object.prototype.hasOwnProperty.call(change.cells, col.columnId))
+      throw new TaskFailure('human_field', '到期和优先级由人设置。');
+  const status = bindings.status.columnId;
+  if (change.kind === 'set') {
+    if (Object.prototype.hasOwnProperty.call(change.cells, status))
+      throw new TaskFailure('task_action_required', '状态变更请使用任务命令。');
+    return change;
+  }
+  const value = change.cells[status]?.value;
+  if (
+    value !== undefined &&
+    !bindings.status.options?.some(o => o.id === value && o.category === 'todo')
+  )
+    throw new TaskFailure('not_todo', '登记必须选择待办类别。');
+  return {
+    ...change,
+    cells: { ...change.cells, [status]: { value: value ?? optionFor(bindings, 'todo') } },
+  };
+}

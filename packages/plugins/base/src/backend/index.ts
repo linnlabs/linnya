@@ -1,3 +1,4 @@
+import { reviewMigration } from './features/tasks/reviews';
 import { rowChanged } from '../shared/features/rowWindow/messages';
 import { createRowSubscriptions } from './adapters/rowSubscriptions';
 import { rowIpc } from './adapters/rowIpc';
@@ -25,7 +26,7 @@ export function createBaseBackendPlugin(
     rendererPush: { channels: [rowChanged] },
     meta: basePluginMeta,
     ownedTables: baseManifest.ownedTables,
-    pluginMigrations: [baseDocumentMigration, baseColumnChangeMigration],
+    pluginMigrations: [baseDocumentMigration, baseColumnChangeMigration, reviewMigration],
     documentTypeHooks: [createBaseDocumentHook(open)],
     pluginCli: createBaseCli(rowsFor),
   };

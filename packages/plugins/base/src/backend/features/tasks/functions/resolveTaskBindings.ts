@@ -1,0 +1,47 @@
+import {
+  BASE_COLUMN_ROLES,
+  type BaseColumnRole,
+} from '../../../../shared/definitions/columnOperations';
+import type { BaseColumn } from '../../baseDocument/layout';
+export class TaskFailure extends Error {
+  constructor(
+    readonly code: string,
+    message: string
+  ) {
+    super(message);
+  }
+}
+const types: Record<BaseColumnRole, readonly BaseColumn['type'][]> = {
+  status: ['status', 'select'],
+  assignee: ['assignee'],
+  due: ['date'],
+  priority: ['select'],
+  inputs: ['relation'],
+  outputs: ['relation'],
+  prerequisites: ['relation'],
+  instructions: ['text'],
+};
+export interface TaskBindings {
+  status: BaseColumn;
+  roles: Partial<Record<BaseColumnRole, BaseColumn>>;
+}
+export function resolveTaskBindings(
+  assigned: Readonly<Record<string, string>>,
+  columns: readonly BaseColumn[]
+): TaskBindings | null {
+  if (!assigned.status) return null;
+  const roles: TaskBindings['roles'] = {};
+  for (const role of BASE_COLUMN_ROLES) {
+    const id = assigned[role];
+    if (!id) continue;
+    const col = columns.find(c => c.columnId === id);
+    if (!col || !types[role].includes(col.type))
+      throw new TaskFailure(
+        'invalid_task_roles',
+        `角色 ${role} 需要本表的 ${types[role].join('/')} 列。`
+      );
+    roles[role] = col;
+  }
+  if (!roles.status) return null;
+  return { status: roles.status, roles };
+}

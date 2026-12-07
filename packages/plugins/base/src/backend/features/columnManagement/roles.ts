@@ -1,3 +1,4 @@
+import { resolveTaskBindings } from '../tasks/functions/resolveTaskBindings';
 import { documentLayout } from '../../../shared/features/baseDocument/layout';
 import { createSemanticFieldPort } from '@plugin/backend/semanticFields';
 import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
@@ -48,7 +49,10 @@ export function setRoles(
         }
         // 合同按命名空间整体替换。保留调用方未触及的角色，包括其他版本登记的角色。
         const changed = Object.keys(request.roles).some(role => before[role] !== roles[role]);
-        if (changed) scope.fields.setBindings(basePluginMeta.id, roles);
+        if (changed) {
+          resolveTaskBindings(roles, active.columns);
+          scope.fields.setBindings(basePluginMeta.id, roles);
+        }
         return { layout, result: roles, changed };
       },
       recordChange

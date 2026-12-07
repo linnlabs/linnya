@@ -1,0 +1,85 @@
+import type { SemanticRecordPort } from '@plugin/backend/semanticRecords';
+import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
+import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
+import { requireBaseProject } from '../baseDocument/content';
+import { transition, type TaskCaller } from './functions/taskRules';
+import { TaskFailure } from './functions/resolveTaskBindings';
+import { taskScope } from './query';
+import { priorReview } from './reviews';
+export interface TaskAction {
+  action: 'claim' | 'submit' | 'approve' | 'return';
+  rowId: string;
+  revision: number;
+  key: string;
+  note: string;
+}
+export function actOnTask(
+  db: PluginSqliteDatabasePort,
+  project: string,
+  records: SemanticRecordPort,
+  table: string,
+  caller: TaskCaller,
+  request: TaskAction
+) {
+  return createWorkspaceWriteTransaction(db, () => {
+    requireBaseProject(db, table, project);
+    const { action, rowId, revision, key, note } = request;
+    if (action === 'approve' || action === 'return') {
+      if (caller.kind !== 'user')
+        throw new TaskFailure('human_review_required', '只有宿主确认的人类可以审核。');
+      const previous = priorReview(db, table, key);
+      if (previous) {
+        if (
+          previous.rowId !== rowId ||
+          previous.action !== action ||
+          previous.note !== note ||
+          previous.version !== revision + 1
+        )
+          throw new TaskFailure('idempotency_conflict', '该幂等键已经用于另一项审核。');
+        return { rowId, version: previous.version, action, note };
+      }
+    }
+    const scope = taskScope(db, project, records),
+      fields = scope.requireBindings(table);
+    const row = records.read(rowId);
+    if (!row || row.containerId !== table || row.inTrash)
+      throw new TaskFailure('record_unavailable', '当前表中没有这条活动任务。');
+    if (action === 'claim') {
+      const problem = scope.claimProblem(row, fields, caller);
+      if (problem) throw problem;
+    }
+    const status = transition(action, fields, row, caller);
+    if (row.revision !== revision)
+      throw new TaskFailure('revision_conflict', `任务已变更，当前版本 ${row.revision}。`);
+    // 状态与系统领取者必须在同一笔写入中一起改变。只提交普通格子会留下无人拥有的进行中任务。
+    if (action === 'claim' || action === 'submit' || row.claimedByConversationId)
+      throw new TaskFailure(
+        'claim_port_unavailable',
+        '当前记录端口不能原子登记或释放领取者；任务保持原状。'
+      );
+    const result = records.write(
+      {
+        kind: 'set',
+        id: rowId,
+        expectedRevision: revision,
+        cells: { [fields.status.columnId]: { value: status } },
+      },
+      {
+        assertions: [
+          {
+            kind: 'object_revision',
+            object: { kind: 'record', id: rowId },
+            expectedRevision: revision,
+          },
+        ],
+        idempotencyKey: `base:review:${table}:${key}`,
+      }
+    );
+    if (result.kind !== 'written') throw new TaskFailure(result.kind, `审核未提交：${result.kind}`);
+    const version = result.receipt.revision;
+    db.prepare(
+      'INSERT INTO base_task_reviews(table_id,row_id,version,action,note,intent) VALUES(?,?,?,?,?,?)'
+    ).run(table, rowId, version, action, note, key);
+    return { rowId, version, action, note };
+  })();
+}
