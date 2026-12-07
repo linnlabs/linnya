@@ -410,7 +410,32 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
     },
   };
 
+  const roleBindings = new Map<string, string>();
+
   const columnOperations: BaseColumnOperations = {
+    async readRoles(request) {
+      if (request.containerId !== containerId) {
+        return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
+      }
+      return { ok: true, result: Object.fromEntries(roleBindings) };
+    },
+    async setRoles(request) {
+      if (request.containerId !== containerId) {
+        return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
+      }
+      if (request.expectedLayoutRevision !== layoutRevision) {
+        return { ok: false, code: 'version_conflict', message: '视图布局已变更，请刷新后重试。' };
+      }
+      for (const [role, fieldId] of Object.entries(request.roles)) {
+        if (fieldId === null) roleBindings.delete(role);
+        else if (typeof fieldId === 'string') roleBindings.set(role, fieldId);
+      }
+      layoutRevision += 1;
+      return {
+        ok: true,
+        result: { revision: layoutRevision, roles: Object.fromEntries(roleBindings) },
+      };
+    },
     async listTags(id) {
       requireContainer(id);
       return [{ id: 'tag_dev', name: '开发标签' }];
