@@ -20,18 +20,6 @@ import manifest from '../../../../plugin.json';
 // 侧栏把默认名称原样交给 Workspace，名称须带扩展名才能按文件路径访问。
 const [fileType] = manifest.ownedFileTypes;
 
-// 独立开发页保留自己的回退目录；正式页面只登记仍对用户开放的任务操作。
-function reviewMessages({
-  'base.grid.task.actionClaim': _claim,
-  'base.grid.task.actionSubmit': _submit,
-  'base.grid.task.actionRelease': _release,
-  'base.grid.task.submitNotePlaceholder': _submitNote,
-  'base.grid.task.claimConflict': _conflict,
-  ...active
-}: typeof TASK_MESSAGES_EN) {
-  return active;
-}
-
 const zh = {
   ...VIEW_TABS_MESSAGES_ZH,
   'base.image.untitled': '未命名图片',
@@ -100,7 +88,7 @@ const zh = {
   ...GENERATION_MESSAGES_ZH,
   'base.grid.generation.failureImageShapeMismatch':
     '图片尺寸形式与当前模型不匹配。请更换尺寸形式或图片模型后重试。',
-  ...reviewMessages(TASK_MESSAGES_ZH),
+  ...TASK_MESSAGES_ZH,
   'base.document.addView': '新建视图',
   'base.document.renameView': '重命名视图',
   'base.document.removeView': '删除视图',
@@ -199,7 +187,7 @@ const en: Record<keyof typeof zh, string> = {
   ...GENERATION_MESSAGES_EN,
   'base.grid.generation.failureImageShapeMismatch':
     'This image model does not accept the selected size format. Change the size format or image model, then retry.',
-  ...reviewMessages(TASK_MESSAGES_EN),
+  ...TASK_MESSAGES_EN,
   'base.document.addView': 'New view',
   'base.document.renameView': 'Rename view',
   'base.document.removeView': 'Delete view',
