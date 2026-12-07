@@ -1,5 +1,10 @@
+import type { UserFacingMessage } from '@app/schemas';
 import { errorToString } from '@linnya/foundation';
 import type { ProjectOverviewPageHost } from '@plugin/renderer/pluginContribution';
+import type {
+  CreateWorkspaceDocumentOutput,
+  OperationResultWithData,
+} from '@plugin/renderer/workspaceRuntime';
 import {
   computed,
   ref,
@@ -15,6 +20,7 @@ import {
   managementWindow,
   type ManagementWindow,
 } from '../../../shared/features/projectManagement/messages';
+import { baseFileType } from '../../../shared/manifest/basePlugin';
 import { baseText } from '../localization/messages';
 import {
   countsFromTables,
@@ -35,13 +41,21 @@ import {
 
 const EXTRA_COUNT_FILTERS = ['todo', 'review', 'canceled'] as const;
 
+export type CreateProjectTableResult = OperationResultWithData<CreateWorkspaceDocumentOutput>;
+
+export type CreateProjectTableOutcome =
+  | { readonly ok: true; readonly documentId: string }
+  | { readonly ok: false; readonly message: string };
+
 export interface ProjectManagementStateOptions {
   readonly projectId: Ref<string>;
   readonly host: Ref<ProjectOverviewPageHost>;
   readonly resolveText: (text: ReturnType<typeof baseText>) => string;
+  readonly resolveUserMessage?: (message: UserFacingMessage) => string;
   readonly formatScheduledDate: (isoDateTime: string) => string;
   readonly observeProject?: (projectId: string, refresh: () => void) => () => void;
   readonly openDocument?: (id: string, name: string, rowId?: string) => Promise<void>;
+  readonly createTable?: (name: string) => Promise<CreateProjectTableResult>;
   readonly prefetchEnabled?: boolean;
 }
 
@@ -55,11 +69,13 @@ export interface ProjectManagementStateResult {
   readonly physicalBodyHeight: ComputedRef<number>;
   readonly visibleSlots: ComputedRef<readonly VirtualManagementTaskSlot[]>;
   readonly viewportRef: ShallowRef<HTMLDivElement | null>;
+  readonly canCreateTable: ComputedRef<boolean>;
   readonly setFilter: (value: string) => void;
   readonly setViewportElement: (el: HTMLDivElement | null) => void;
   readonly onViewportScroll: () => void;
   readonly onViewportWheel: (event: WheelEvent) => void;
   readonly open: (id: string, name: string, rowId?: string) => Promise<void>;
+  readonly createTable: (name: string) => Promise<CreateProjectTableOutcome>;
   readonly refreshNow: () => Promise<void>;
   readonly isVisibleRangeLoaded: () => boolean;
 }
@@ -262,6 +278,37 @@ export function useProjectManagementState(
     }
   }
 
+  const canCreateTable = computed(() => Boolean(options.createTable));
+
+  async function createTable(rawName: string): Promise<CreateProjectTableOutcome> {
+    if (!options.createTable) {
+      return { ok: false, message: '当前环境不支持新建表。' };
+    }
+    const trimmed = rawName.trim();
+    if (!trimmed) {
+      return { ok: false, message: '请输入表名。' };
+    }
+    try {
+      const result = await options.createTable(trimmed);
+      if (!result.success) {
+        const message = result.userMessage
+          ? (options.resolveUserMessage?.(result.userMessage) ??
+            result.userMessage.fallback ??
+            result.error)
+          : result.error;
+        return { ok: false, message };
+      }
+      const displayName = trimmed.endsWith(baseFileType.extension)
+        ? trimmed
+        : `${trimmed}${baseFileType.extension}`;
+      await open(result.data.documentId, displayName);
+      if (activeRefresh) void activeRefresh();
+      return { ok: true, documentId: result.data.documentId };
+    } catch (err) {
+      return { ok: false, message: errorToString(err) };
+    }
+  }
+
   const tables = computed(() => rawTables.value.map(presentTable));
 
   return {
@@ -274,11 +321,13 @@ export function useProjectManagementState(
     physicalBodyHeight: taskWindow.physicalBodyHeight,
     visibleSlots: taskWindow.visibleSlots,
     viewportRef,
+    canCreateTable,
     setFilter,
     setViewportElement,
     onViewportScroll: taskWindow.onViewportScroll,
     onViewportWheel: taskWindow.onViewportWheel,
     open,
+    createTable,
     refreshNow: async () => {
       if (activeRefresh) await activeRefresh();
     },
