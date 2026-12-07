@@ -1,3 +1,4 @@
+import { compareRecordWriteTimes } from './compare-record-write-times';
 import {
   benchmarkRecordConditions,
   conditionCells,
@@ -131,7 +132,17 @@ try {
       );
     });
   }
-  if (conditions) {
+  if (process.argv.includes('--write-times')) {
+    const batch = ['book', ...Array.from({length:99},(_,i) => `empty-${i}`)];
+    const addDocument = db.prepare("INSERT INTO workspace_nodes VALUES (?,'project','container',NULL)");
+    for (const id of batch.slice(1)) addDocument.run(id);
+    console.log({containers:batch.length,readTimesMs:time(() => {
+      const times = reader.readLastWrittenAt(batch);
+      assert.equal(Object.keys(times).length,batch.length);
+      assert.equal(typeof times.book,'number');
+    })});
+    compareRecordWriteTimes(db);
+  } else if (conditions) {
     console.log(
       JSON.stringify({
         rows: count,

@@ -20,6 +20,7 @@ import {
   createSqliteDocumentAssetOwnership,
   DocumentImageAssetRuntimeError,
 } from '../index';
+import { readProjectUploadNames } from 'src/domains/assets/features/document-asset-facts';
 import { registerDocumentAssetOwnership } from '../../document-assets';
 
 const STORE_ID = '265a3086-9470-4e32-8262-3e281f748e2f';
@@ -52,9 +53,10 @@ describe('document image asset runtime', () => {
     db = new Database(':memory:');
     db.pragma('foreign_keys = ON');
     db.exec(`
-      CREATE TABLE workspace_nodes (id TEXT PRIMARY KEY);
+      CREATE TABLE projects (id TEXT PRIMARY KEY); INSERT INTO projects VALUES ('p');
+      CREATE TABLE workspace_nodes (id TEXT PRIMARY KEY,project_id TEXT,deleted_at INTEGER);
       ${ASSET_LEDGER_SCHEMAS.join(';')};
-      INSERT INTO workspace_nodes (id) VALUES ('slides-1');
+      INSERT INTO workspace_nodes (id,project_id,deleted_at) VALUES ('slides-1','p',NULL);
     `);
   });
 
@@ -98,6 +100,7 @@ describe('document image asset runtime', () => {
         database: db,
         documentId: 'slides-1',
         assetIds: [prepared.assetId],
+        fileNames:{[prepared.assetId]:'原图.png'},
         usageHint: 'image',
       });
     expect(register).toThrow('transaction');
@@ -108,7 +111,9 @@ describe('document image asset runtime', () => {
       })()
     ).toThrow('content rejected');
     expect(db.prepare('SELECT * FROM document_asset_links').all()).toEqual([]);
+    expect(readProjectUploadNames(db,'p',[prepared.assetId])).toEqual([]);
     db.transaction(register)();
+    expect(readProjectUploadNames(db,'p',[prepared.assetId])).toEqual([{assetId:prepared.assetId,name:'原图.png'}]);
     expect(
       await runtime.readOwnedImage({ documentId: 'slides-1', assetId: prepared.assetId })
     ).toEqual(prepared);
@@ -137,6 +142,7 @@ describe('document image asset runtime', () => {
       displayHeight: 9,
     });
     expect(reread).toEqual(adopted);
+    expect(readProjectUploadNames(db,'p',[adopted.assetId])).toEqual([{assetId:adopted.assetId,name:'source.png'}]);
     expect(
       db
         .prepare(

@@ -8,7 +8,6 @@ import {
 import type {
   SemanticRecordCursor,
   SemanticRecordPort,
-  SemanticRecordQuery,
   SemanticRecordWindowVersion,
 } from '@linnya/plugin-host-contract/backend/semanticRecords';
 import type { RecordContainerAccess } from '../../../features/records/definitions/recordStorage';
@@ -19,6 +18,7 @@ import {
 } from '../../../features/records/functions/recordSeek';
 import { canReadContainer } from './recordPositions';
 import { projectRecordRows } from './recordProjection';
+import { createRecordRelationGroups } from './relationGroups';
 import { createRecordSelection } from './recordSelection';
 import { groupExpression, recordPredicate } from './recordPredicates';
 
@@ -40,6 +40,9 @@ export function createRecordWindows(
   projectId: string,
   access: RecordContainerAccess
 ): Pick<SemanticRecordPort, 'readWindow' | 'count' | 'locate' | 'groups' | 'find'> {
+  let relationReader: ReturnType<typeof createRecordRelationGroups> | undefined;
+  const relations = () => relationReader ??= createRecordRelationGroups(db,projectId,access);
+  const selection = () => createRecordSelection(db,relations);
   const clock = db.prepare<[string], SemanticRecordWindowVersion>(`SELECT
     coalesce(c.data_revision, 0) AS dataRevision, coalesce(c.order_revision, 0) AS orderRevision,
     coalesce((SELECT revision FROM semantic_record_definition_clock WHERE id=1), 0) AS definitionRevision
@@ -51,12 +54,12 @@ export function createRecordWindows(
     return row;
   }
   function cursor(
-    query: SemanticRecordQuery,
+    queryKey: string,
     mark: SemanticRecordWindowVersion,
     hit?: Hit
   ): SemanticRecordCursor | null {
     return hit
-      ? { queryKey: recordQueryIdentity(projectId, query), version: mark, key: hit.id }
+      ? { queryKey, version: mark, key: hit.id }
       : null;
   }
   function scan(
@@ -91,7 +94,7 @@ export function createRecordWindows(
               total: 0,
               version: { dataRevision: 0, definitionRevision: 0, orderRevision: 0 },
             };
-          const s = createRecordSelection(db).select(query);
+          const s = selection().select(query);
           const row = db
             .prepare<unknown[], { total: number }>(`SELECT count(*) AS total ${s.from}`)
             .get(...s.params);
@@ -105,14 +108,14 @@ export function createRecordWindows(
           .transaction(() => {
             if (!Number.isSafeInteger(index) || index < 0) invalidRecordQuery('无效的行序号');
             const mark = version(query.containerId);
-            const s = createRecordSelection(db).select(query, query.sort, mark);
+            const s = selection().select(query, query.sort, mark);
             const hit = db
               .prepare<
                 unknown[],
                 Hit
               >(`SELECT r.id ${s.from} ORDER BY ${orderSql(s.order)} LIMIT 1 OFFSET ?`)
               .get(...s.params, index);
-            return { kind: 'located', cursor: cursor(query, mark, hit), version: mark } as const;
+            return { kind: 'located', cursor: cursor(recordQueryIdentity(projectId,query,s.membership), mark, hit), version: mark } as const;
           })
           .deferred()
       ),
@@ -122,12 +125,13 @@ export function createRecordWindows(
           .transaction(() => {
             if (!Number.isSafeInteger(limit) || limit < 1) invalidRecordQuery('无效的窗口大小');
             const mark = version(query.containerId);
-            const s = createRecordSelection(db).select(query, query.sort, mark);
+            const s = selection().select(query, query.sort, mark);
+            const queryKey = recordQueryIdentity(projectId,query,s.membership);
             let anchor: RecordSqlValue[] | undefined;
             if (start && start.kind !== 'last') {
               const prior = start.cursor.version;
               if (
-                start.cursor.queryKey !== recordQueryIdentity(projectId, query) ||
+                start.cursor.queryKey !== queryKey ||
                 prior.dataRevision !== mark.dataRevision ||
                 prior.definitionRevision !== mark.definitionRevision ||
                 prior.orderRevision !== mark.orderRevision
@@ -159,22 +163,23 @@ export function createRecordWindows(
                 hits.map(h => h.id),
                 fieldIds
               ),
-              first: cursor(query, mark, hits[0]),
-              last: cursor(query, mark, hits[hits.length - 1]),
+              first: cursor(queryKey, mark, hits[0]),
+              last: cursor(queryKey, mark, hits[hits.length - 1]),
               hasPrevious: reverse ? more : preceding,
               hasNext: reverse ? preceding : more,
             } as const;
           })
           .deferred()
       ),
-    groups: (query, id) =>
+    groups: (query, id, displayField) =>
       db
         .transaction(() => {
           const mark = version(query.containerId);
-          const { select, field } = createRecordSelection(db);
+          const { select, field } = selection();
           const s = select(query);
-          const raw = groupExpression(field, 'r.id', id);
           const type = field(id).valueType;
+          if (type === 'object_refs') return {version:mark,groups:relations().groups(s,id,displayField)};
+          const raw = groupExpression(field, 'r.id', id);
           const source = `(SELECT ${raw.sql} AS cell ${s.from}) cells`;
           const multi = type === 'multi_select';
           const rows = db
@@ -196,7 +201,7 @@ export function createRecordWindows(
       db
         .transaction(() => {
           const mark = version(query.containerId);
-          const { select, field } = createRecordSelection(db);
+          const { select, field } = selection();
           validateRecordSearch(search, field);
           const s = select(query, query.sort, mark);
           // 从显示序号向后顺读，仅交付命中标志；找到一页即停止 SQLite 迭代。

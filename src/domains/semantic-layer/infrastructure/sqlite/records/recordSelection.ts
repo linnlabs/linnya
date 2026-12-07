@@ -11,7 +11,9 @@ import { registerSemanticFold } from '../../../features/query/orchestration/runS
 import { positionOrder, prepareFieldOrder } from './fieldOrder';
 import { recordFilters } from './recordPredicates';
 
-export function createRecordSelection(db: Database.Database) {
+import type { createRecordRelationGroups } from './relationGroups';
+
+export function createRecordSelection(db: Database.Database, relations: () => ReturnType<typeof createRecordRelationGroups>) {
   registerSemanticFold(db);
   const definition = db.prepare<
     [string],
@@ -43,8 +45,9 @@ export function createRecordSelection(db: Database.Database) {
     const order = indexed
       ? prepareFieldOrder(db, query.containerId, fields, field, mark)
       : positionOrder;
-    const filters = recordFilters(query, field, 'r.id');
+    const filters = recordFilters(query, field, 'r.id', (id,key) => relations().filter(query.containerId,id,key));
     return {
+      membership: filters.membership,
       from: `FROM ${indexed ? 'temp.semantic_window_order' : 'semantic_records'} r WHERE r.container_id=? AND r.deleted_at IS NULL AND ${filters.sql}`,
       params: [query.containerId, ...filters.params],
       order,

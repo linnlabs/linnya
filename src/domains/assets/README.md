@@ -272,3 +272,5 @@ storage workflow 中明确统一的受管展示引用，而不是在读取端加
   domain 应只通过窄路径 port 消费已装配根，不继续把生命周期规则写回 pathManager。
 
 历史预算通过 `documentAssetOwnership.listDocumentAssetByteFacts` 读取仍归属本文档的实际字节事实，不让插件读取账本或物理路径。缺失归属或字节事实明确失败，不能以零字节继续裁剪。登记和精确释放仍使用调用方 SQLite 连接，版本重链与归属释放可以一起回滚。
+
+项目原名按项目与资产的联合主键保存，优先取文档接管时登记的原名。缺名时可从本项目既有用户上传事件取最早的 basename，但只交付已有项目归属或活动文档归属的资产。对 K 个不同 ID，读取沿资产、项目归属、文档归属及事件资产索引查找，成本与 K 和命中的归属、事件数相关。十万条无关资产不会触发全表扫描。可用 `pnpm exec tsx scripts/benchmark/project-asset-names.ts` 在十万资产夹具上复测批量读取。

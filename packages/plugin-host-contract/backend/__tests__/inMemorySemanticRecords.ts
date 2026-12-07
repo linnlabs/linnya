@@ -16,11 +16,12 @@ import { relationTargets, selectedRows, valueAt } from './semanticRecordSelectio
 export interface SemanticRecordTestRuntimeOptions {
   readonly projectId: string;
   /** 都是当前项目的文档，只有声明容器能力的活动文档能接收新记录。 */
-  readonly documents: readonly { readonly id: string; readonly revision: number; readonly inTrash: boolean; readonly container: boolean; readonly ownsRecordTag?: true }[];
+  readonly documents: readonly { readonly id: string; readonly name?: string; readonly revision: number; readonly inTrash: boolean; readonly container: boolean; readonly ownsRecordTag?: true }[];
   readonly tags?: readonly TestFieldTag[];
   readonly runId?: string;
   /** 仅供测试宿主绑定当前调用，与插件写入参数分开。 */
   readonly caller?: () => SemanticRecordCaller & { readonly toolCallId?: string };
+  readonly assetOriginalNames?: ReadonlyMap<string,string>;
   readonly assetIds?: readonly string[];
   readonly agentIds?: readonly string[];
   /** 测试宿主提供实时目录，以便同一端口反映插件启停。 */
@@ -30,6 +31,7 @@ export interface SemanticRecordTestRuntimeOptions {
 }
 
 interface State {
+  writtenAt: Map<string,number>;
   rows: Map<string, SemanticRecord>;
   sources: Map<string, ReadonlyMap<string, SemanticRecordCellSource>>;
   versions: Map<string, SemanticRecordWindowVersion>;
@@ -51,6 +53,7 @@ function storedValue(value: SemanticRecordValue | null): SemanticRecordValue | u
 }
 
 interface RecordTestRuntime extends SemanticRecordPort {
+  listProjectAssetOriginalNames(projectId: string, ids: readonly string[]): Readonly<Record<string,string>>;
   listProjectAgents(projectId: string): readonly ProjectAgentEntry[];
   fields(tagId: string): SemanticFieldPort;
   duplicateDocument(source: string): { documentId: string; fieldIds: Readonly<Record<string,string>> };
@@ -70,6 +73,7 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
   }
   const receipts = new Map<string, { request: Request; result: SemanticRecordBatchResult }>();
   let state: State = {
+    writtenAt: new Map(),
     rows: new Map(options.records?.map(row => [row.id, structuredClone(row)])), sources: new Map(), versions: new Map(),
   };
 
@@ -106,7 +110,17 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
   function project(row: SemanticRecord): SemanticRecord {
     return { ...row, values: Object.fromEntries(Object.entries(row.values).filter(([id]) => fields.available(id, row.containerId))) };
   }
-  const schema = { available: fields.available, field(id: string,inferred:SemanticValueType='text'): RecordQueryField {
+  const schema = { available: fields.available,
+    targetActive: (target: SemanticRecordObjectRef,id:string) => targetState(target,id) === 'active',
+    label(target:SemanticRecordObjectRef, display?:string) {
+      if (target.kind === 'document') return documents.get(target.id)?.name ?? null;
+      const row = state.rows.get(target.id);
+      if (row) for (const id of fields.textFields(row.containerId)) {
+        const value = row.values[id];
+        if ((!display || display === id) && typeof value === 'string' && value.length) return value;
+      }
+      return null;
+    }, field(id: string,inferred:SemanticValueType='text'): RecordQueryField {
     const field = fields.property(id);
     if (field) return field;
     // 早期无定义夹具允许直接写字段 ID；仅在这种夹具中从实际存储值识别基础类型。
@@ -155,8 +169,12 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
   function version(store: State, containerId: string): SemanticRecordWindowVersion {
     return { dataRevision: 0, orderRevision: 0, ...store.versions.get(containerId), definitionRevision: fields.revision() };
   }
+  function stampWrite(store: State, container: string) {
+    store.writtenAt.set(container,Math.max(store.writtenAt.get(container) ?? 0,Date.now()));
+  }
   function advance(store: State, containerId: string, key: 'dataRevision' | 'orderRevision'): void {
     const previous = version(store, containerId);
+    stampWrite(store,containerId);
     store.versions.set(containerId, { ...previous, [key]: previous[key] + 1 });
   }
 
@@ -291,7 +309,7 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     const failure = assertionFailure(assertions);
     if (failure) return { kind: 'rejected', changeIndex: null, failure };
     // 行、来源和水位都只替换、从不原地改。最后一起发布，前面成功的项才不会从失败批次漏出。
-    const draft = { rows: new Map(state.rows), sources: new Map(state.sources), versions: new Map(state.versions) };
+    const draft = { writtenAt:new Map(state.writtenAt), rows: new Map(state.rows), sources: new Map(state.sources), versions: new Map(state.versions) };
     const written: SemanticRecordWriteReceipt[] = [];
     const facts: RecordNotificationFact[] = [];
     for (const [changeIndex, change] of changes.entries()) {
@@ -303,6 +321,7 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       const after = saved && touch(draft,saved,Date.now());
       if (after && (before?.revision !== after.revision || before.lastActivityAt !== after.lastActivityAt || before.positionKey !== after.positionKey || !isDeepStrictEqual(sources ?? new Map(), draft.sources.get(after.id) ?? new Map()))) {
         facts.push({projectId, containerId: after.containerId, rowId: change.kind === 'move' || change.kind === 'trash' || change.kind === 'restore' ? null : after.id});
+        stampWrite(draft,after.containerId);
       }
       written.push(result.receipt);
     }
@@ -359,9 +378,23 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       return {documentId,fieldIds:Object.fromEntries(columns)};
     },
     fields: fields.port,
+    listProjectAssetOriginalNames(project,ids) {
+      if (project !== projectId) throw new Error('项目不存在');
+      return Object.fromEntries([...new Set(ids)].flatMap(id => {
+        const name = options.assetOriginalNames?.get(id);
+        return name && assets.has(id) ? [[id,name]] : [];
+      }));
+    },
     listProjectAgents(id) {
       if (id !== projectId) throw new Error('项目不存在');
       return agents().map(({id,displayName,assignable}) => ({id,displayName,assignable}));
+    },
+    readLastWrittenAt(ids, by = 'container') {
+      const owners = by === 'owned_tag' ? new Map(Array.from(ownedTags,([container,tag]) => [String(tag),container])) : null;
+      return Object.fromEntries([...new Set(ids)].flatMap(id => {
+        const container = owners ? owners.get(id) : id;
+        return container && activeContainer(container) ? [[id,state.writtenAt.get(container) ?? null]] : [];
+      }));
     },
     readCaller() {
       const { kind, conversationId, runId, agentId } = caller();
@@ -385,8 +418,8 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     locate(query, index) { return activeContainer(query.containerId) ? queryResult(() => locateRecord(availableRows(state),projectId,schema,query,version(state,query.containerId),index)) : {kind:'invalid_query'}; },
     find(query,search) { if (!activeContainer(query.containerId)) invalidRecordQuery('容器不可用');
       return {indices:findRecords(availableRows(state),schema,query,search),version:version(state,query.containerId)}; },
-    groups(query,id) { if (!activeContainer(query.containerId)) invalidRecordQuery('容器不可用');
-      return {groups:groupRecords(availableRows(state),schema,query,id),version:version(state,query.containerId)}; },
+    groups(query,id,displayField) { if (!activeContainer(query.containerId)) invalidRecordQuery('容器不可用');
+      return {groups:groupRecords(availableRows(state),schema,query,id,displayField),version:version(state,query.containerId)}; },
     readTargets(id, fieldId) {
       const row = record(state, id);
       if (!row) return [];

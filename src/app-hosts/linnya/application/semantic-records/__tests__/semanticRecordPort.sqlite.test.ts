@@ -394,6 +394,12 @@ it('记录在容器回收、恢复和清空后保有正确的领取、附件、�
   expect(port.readCellSource(id, text)).toEqual(source);
   expect(port.read(discarded.receipt.id)?.inTrash).toBe(true);
   expect(targets()[0].state).toBe('active');
+  const groups = () => port.groups({containerId:otherContainerId},links,text).groups;
+  expect(groups()).toEqual([{key:object,count:1,label:'来源'}]);
+  const movedTo = createProjectLifecycle(db).create({name:'独立项目'});
+  db.prepare('UPDATE workspace_nodes SET project_id=? WHERE id=?').run(movedTo,containerId);
+  expect(groups()).toEqual([{key:{kind:'unavailable'},count:1}]);
+  db.prepare('UPDATE workspace_nodes SET project_id=? WHERE id=?').run(project,containerId);
   workspace.deleteNode(containerId);
   db.prepare('UPDATE workspace_nodes SET deleted_at=NULL WHERE id=?').run(containerId);
   expect(port.count({ containerId }).total).toBe(1);

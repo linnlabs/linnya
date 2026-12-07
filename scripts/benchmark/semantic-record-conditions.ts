@@ -14,6 +14,7 @@ export const conditionFieldTypes = [
   'multi_select',
   'actor',
   'object_refs',
+  'schedule',
 ] as const;
 export const benchOptions = [
   { id: 'x', name: '东' },
@@ -24,13 +25,14 @@ export function conditionCells(index: number): Record<string, SemanticRecordValu
   const day = `2026-12-${String((index % 28) + 1).padStart(2, '0')}`;
   return {
     f012: day,
+    f019: {kind:'schedule',schedule:{kind:'daily',time:'12:00'},nextAt:index%31 ? 1_800_000_000_000+index*1000 : null},
     f013: day + 'T10:00:00Z',
     f014: index % 2 === 0,
     f015: index % 3 ? 'x' : 'y',
     f016: index % 3 ? ['x'] : ['x', 'y'],
     f017: { kind: 'actor', actor: { kind: 'user', id: `u${index % 13}` } },
     ...(index % 5 === 0
-      ? { f018: { kind: 'relation', targets: [{ kind: 'document', id: 'book' }] } as const }
+      ? { f018: { kind: 'relation', targets: [{ kind: 'document', id: 'book' },{kind:'record',id:`r${String((index/5)%300).padStart(6,'0')}` }] } as const }
       : {}),
   };
 }
@@ -73,7 +75,15 @@ export function benchmarkRecordConditions(
     { kind: 'none_of', fieldId: 'f016', optionIds: ['y'] },
     { kind: 'actor_is', fieldId: 'f017', actor: { kind: 'user', id: 'u5' } },
     { kind: 'references', fieldId: 'f018', target: { kind: 'document', id: 'book' } },
+    { kind:'due',fieldId:'f019',asOf:1_800_050_000_000 },
+    { kind:'gt',fieldId:'f019',value:1_800_050_000_000 },
+    { kind:'lt',fieldId:'f019',value:1_800_050_000_000 },
   ];
+  measure('schedule sorted window', () => {
+    const page = reader.readWindow({query:{...manual,sort:{kind:'field',fieldId:'f019',direction:'asc'}},limit:200,fieldIds:[]});
+    assert.equal(page.kind,'page');
+    return page.rows.length;
+  });
   for (const term of cases)
     measure(`${term.fieldId} ${term.kind}`, () => reader.count({ ...manual, where: [term] }).total);
   measure(
@@ -89,6 +99,9 @@ export function benchmarkRecordConditions(
     assert.equal(page.kind, 'page');
     return page.rows.length;
   });
+  measure('relation groups', () => reader.groups(manual,'f018','f001').groups.length);
+  measure('relation group count', () => reader.count({...manual,group:{fieldId:'f018',key:{kind:'record',id:'r000001'}}}).total);
+  measure('unavailable targets', () => reader.count({...manual,group:{fieldId:'f018',key:{kind:'unavailable'}}}).total);
   measure('groups', () => reader.groups(manual, 'f016').groups.length);
   measure('locate in group', () => {
     const hit = reader.locate({ ...sorted, group: { fieldId: 'f016', key: 'y' } }, 10000);

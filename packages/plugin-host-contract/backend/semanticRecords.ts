@@ -156,6 +156,8 @@ export interface SemanticRecordRelationTarget {
 
 /** 由宿主绑定项目和执行者后交付。同步调用以便断言、改值、来源和回执共享一次事务。 */
 export interface SemanticRecordPort {
+  /** 批量读取最后一次已提交写入的 Unix 毫秒。空容器为 null，不可见的身份省略。 */
+  readLastWrittenAt(ids: readonly string[], by?: 'container' | 'owned_tag'): Readonly<Record<string,number|null>>;
   readCaller(): SemanticRecordCaller;
   /** null 订阅当前项目；容器订阅也接收工作区定义水位变化。每次提交至多通知一次。 */
   subscribe(containerId: string | null, listener: (event: SemanticRecordNotification) => void): () => void;
@@ -167,9 +169,9 @@ export interface SemanticRecordPort {
   count(query: Omit<SemanticRecordQuery, 'sort'>): { readonly total: number; readonly version: SemanticRecordWindowVersion };
   /** 从 0 开始，超出结果集返回空锚点；命中时以 at 取包含该行的一窗。 */
   locate(query: SemanticRecordQuery, index: number): SemanticRecordLocation;
-  /** 按一个标量字段或多选项汇总；返回的键可原样用作 selection.group。 */
-  groups(query: Omit<SemanticRecordQuery, 'sort' | 'group'>, fieldId: string): {
-    readonly groups: readonly { readonly key: SemanticRecordGroupKey; readonly count: number }[];
+  /** 按标量、多选项或关系目标汇总。关系组可指定目标的显示文本字段，组键可原样交回 selection.group。 */
+  groups(query: Omit<SemanticRecordQuery, 'sort' | 'group'>, fieldId: string, displayFieldId?: string): {
+    readonly groups: readonly { readonly key: SemanticRecordGroupKey; readonly count: number; readonly label?: string|null }[];
     readonly version: SemanticRecordWindowVersion;
   };
   /** 返回从零起算的显示序号。下一页使用上一页最后的序号加一；水位变化后重查。 */

@@ -1,4 +1,5 @@
 import { documentRecordTagTables } from './records/documentRecordTagTables';
+import { containerWriteTimeSchema } from './records/containerWriteTimes';
 import { referenceTables } from './records/referenceTables';
 import { semanticObjectTables } from './semanticObjectTables';
 import { recordTables } from './records/recordTables';
@@ -51,6 +52,7 @@ export const SEMANTIC_LAYER_SCHEMAS = [
   ) WITHOUT ROWID`,
   ...recordTables,
   ...referenceTables,
+  ...containerWriteTimeSchema,
   ...documentRecordTagTables,
   // 标签与字段本身的改动（改名、合并、删除、改类型、改选项），一批一行，供“最近改动”列出和整批撤回。
   // undo_json 是撤回所需的差量；attachments_json 由调用方附上自己的部分（如保存的筛选改写前的定义）。

@@ -175,6 +175,7 @@ export function createSqliteRecordPort(
   }
   return {
     readCaller: layer.readRecordCaller,
+    readLastWrittenAt: rows.readLastWrittenAt,
     readOwnedTagId: container => active(container) ? readDocumentRecordTag(db, container) : null,
     subscribe: (container, receive) => subscribeToRecordChanges(db, {project, container, receive, acceptsRecords:access.acceptsRecords}),
     find: rows.find,

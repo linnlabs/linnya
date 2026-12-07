@@ -1,3 +1,4 @@
+import { listProjectAssetOriginalNames as readNames } from 'src/app-hosts/linnya/application/document-assets';
 import { readProjectAgents } from 'src/app-hosts/linnya/application/project-agents';
 import type { PluginProjectReadPort, ProjectAgentEntry } from '@linnya/plugin-host-contract/backend/projectReadRuntime';
 import { createProjectLifecycle, ProjectNotFoundError } from 'src/domains/projects';
@@ -34,4 +35,8 @@ export type { ProjectAgentEntry } from '@linnya/plugin-host-contract/backend/pro
 
 export function listProjectAgents(projectId: string): readonly ProjectAgentEntry[] {
   return readProjectAgents(getDatabaseService().getDb(), projectId);
+}
+
+export function listProjectAssetOriginalNames(projectId: string, assetIds: readonly string[]) {
+  return readNames(getDatabaseService().getDb(),projectId,assetIds);
 }

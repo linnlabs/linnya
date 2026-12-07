@@ -9,6 +9,7 @@ export function releaseDocumentAssetOwnership(input: { readonly database: unknow
 }
 
 export function registerDocumentAssetOwnership(input: {
+  readonly fileNames?: Readonly<Record<string,string>>;
   readonly database: unknown; readonly documentId: string; readonly assetIds: readonly string[]; readonly usageHint: string;
 }): void {
   register({ ...input, database: requirePluginHostDatabase(input.database, 'Document asset runtime') });

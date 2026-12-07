@@ -18,3 +18,6 @@ export interface ProjectAgentEntry {
 
 /** 读取活动项目当前启用的 Agent；不存在的项目报错。 */
 export declare function listProjectAgents(projectId: string): readonly ProjectAgentEntry[];
+
+/** 只交付本项目可用且有上传原名的资产，缺名的身份省略。 */
+export declare function listProjectAssetOriginalNames(projectId: string, assetIds: readonly string[]): Readonly<Record<string,string>>;

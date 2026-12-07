@@ -58,6 +58,7 @@ export interface SemanticObjectState {
 export interface SemanticDocumentPort {
   read(documentId: string): {
     readonly projectId: string | null;
+    readonly name?: string;
     readonly nodeType: string;
     readonly deletedAt: number | null;
   } | null;
