@@ -34,6 +34,7 @@ export function parseBaseCommand(argv: readonly string[]) {
         options: {
           file: { type: 'string' },
           create: { type: 'string', multiple: true },
+          fields: { type: 'string' },
           key: { type: 'string' },
           revision: { type: 'string' },
           view: { type: 'string' },
@@ -41,7 +42,9 @@ export function parseBaseCommand(argv: readonly string[]) {
       });
       const [table] = z.tuple([id]).parse(positionals);
       const input = file.parse(values.file);
-      if (action === 'preview') return { kind: 'csvPreview', table, file: input } as const;
+      const fields =
+        values.fields === undefined ? undefined : z.record(id, id).parse(JSON.parse(values.fields));
+      if (action === 'preview') return { kind: 'csvPreview', table, file: input, fields } as const;
       return {
         kind: 'csvImport',
         table,
@@ -49,6 +52,7 @@ export function parseBaseCommand(argv: readonly string[]) {
         key: id.max(180).parse(values.key),
         expectedRevision: index.parse(values.revision),
         createColumns: values.create ?? [],
+        fields,
         viewId: values.view,
       } as const;
     }
