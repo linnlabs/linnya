@@ -1,0 +1,149 @@
+/*
+ * CSV 导入导出弹窗。行式表单：左列是名称，右列是值或选择，与插件里其他弹窗的字段同一排法；
+ * 预览表只读、紧凑，超宽时在自己的框里横向滚动，不撑开弹窗。
+ */
+.base-csv {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-block: var(--space-1) var(--space-2);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  color: var(--color-text-secondary);
+}
+
+.base-csv__field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  column-gap: var(--space-4);
+  align-items: center;
+  min-height: var(--control-height-md);
+}
+
+.base-csv__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.base-csv__column-name {
+  color: var(--color-text-primary);
+}
+
+/* 去向已定的列不给下拉，只写出去向；左边距对齐下拉框里的文字。 */
+.base-csv__locked {
+  min-width: 0;
+  overflow: hidden;
+  padding-inline-start: var(--space-2-5);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.base-csv__value {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.base-csv__file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-primary);
+}
+
+.base-csv__summary,
+.base-csv__progress,
+.base-csv__error {
+  margin: 0;
+}
+
+.base-csv__summary {
+  color: var(--color-text-tertiary);
+}
+
+.base-csv__progress {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+}
+
+.base-csv__error {
+  color: var(--color-error-text);
+  overflow-wrap: anywhere;
+}
+
+.base-csv__issues {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-error-text);
+}
+
+.base-csv__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.base-csv__heading {
+  margin: 0;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-body);
+  color: var(--color-text-primary);
+}
+
+.base-csv__sample {
+  max-height: 200px;
+  overflow: auto;
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-md);
+}
+
+.base-csv__sample table {
+  min-width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.base-csv__sample th,
+.base-csv__sample td {
+  max-width: 240px;
+  overflow: hidden;
+  padding: var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--color-border-light);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 表头吸顶，纵向滚动时仍能对上列名。 */
+.base-csv__sample th {
+  position: sticky;
+  top: 0;
+  font-weight: var(--font-weight-regular);
+  color: var(--color-text-tertiary);
+  background-color: var(--color-bg-surface);
+}
+
+.base-csv__sample tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.base-csv__footer {
+  justify-content: flex-end;
+}
+
+.base-csv__done {
+  margin-left: var(--space-2);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  color: var(--color-text-tertiary);
+}

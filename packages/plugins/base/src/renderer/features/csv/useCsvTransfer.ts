@@ -1,4 +1,4 @@
-import { onScopeDispose, ref, shallowRef } from 'vue';
+import { computed, onScopeDispose, ref, shallowRef } from 'vue';
 import { errorToString } from '@linnya/foundation';
 import { invokeRendererPluginIpc } from '@plugin/renderer/pluginIpcClient';
 import { onRendererPluginPush } from '@plugin/renderer/pluginPushClient';
@@ -22,7 +22,10 @@ export function useCsvTransfer(
     busy = ref(false),
     error = ref(''),
     summary = ref(''),
-    committed = ref(0);
+    committed = ref(0),
+    fileName = ref('');
+  // 只有真正在写入时才显示进度和“停止导入”；读文件做预检时 preview 已清空，不算导入中。
+  const importing = computed(() => busy.value && mode.value === 'import' && !!preview.value);
   let text = '',
     key = '',
     generation = 0;
@@ -43,11 +46,15 @@ export function useCsvTransfer(
     error.value = '';
     summary.value = '';
     committed.value = 0;
+    fileName.value = '';
   }
   async function choose(event: Event) {
     if (!(event.target instanceof HTMLInputElement)) return;
     const file = event.target.files?.[0];
     if (!file) return;
+    // 清空选择，用户改完同一个文件后再选一次仍会触发 change。
+    event.target.value = '';
+    fileName.value = file.name;
     const ticket = ++generation;
     preview.value = undefined;
     error.value = '';
@@ -135,10 +142,29 @@ export function useCsvTransfer(
       error.value = errorToString(e);
     }
   }
+  // 弹窗的关闭钮、Esc 和遮罩只在空闲时生效；写入中要关掉只能走“停止导入”，免得用户以为已经取消。
+  function dismiss() {
+    if (!busy.value) mode.value = undefined;
+  }
   onScopeDispose(() => {
     generation++;
     off?.();
     if (busy.value && mode.value === 'import' && key) void cancel();
   });
-  return { mode, preview, create, busy, error, summary, committed, start, choose, run, cancel };
+  return {
+    mode,
+    preview,
+    create,
+    busy,
+    importing,
+    error,
+    summary,
+    committed,
+    fileName,
+    start,
+    choose,
+    run,
+    cancel,
+    dismiss,
+  };
 }
