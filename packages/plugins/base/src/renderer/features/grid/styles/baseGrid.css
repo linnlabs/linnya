@@ -583,14 +583,14 @@
 
 .base-grid__cell--with-row-drag.base-grid__cell--with-row-select:not(.base-grid__cell--editing),
 .base-grid__header-cell--with-row-drag.base-grid__header-cell--with-row-select {
-  padding-left: var(--space-8);
+  padding-left: var(--space-10);
 }
 
 .base-grid[data-row-height='56']
   .base-grid__cell--with-row-drag.base-grid__cell--with-row-select:not(.base-grid__cell--editing),
 .base-grid[data-row-height='88']
   .base-grid__cell--with-row-drag.base-grid__cell--with-row-select:not(.base-grid__cell--editing) {
-  padding-left: var(--space-8);
+  padding-left: var(--space-10);
 }
 
 .base-grid__row-select,
@@ -610,7 +610,7 @@
 
 .base-grid__cell--with-row-drag .base-grid__row-select,
 .base-grid__header-cell--with-row-drag .base-grid__header-select {
-  left: var(--space-3);
+  left: var(--space-4);
 }
 
 .base-grid__row:hover .base-grid__row-select,
