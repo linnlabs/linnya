@@ -58,6 +58,7 @@ const props = defineProps<{
     column: BaseGridColumn,
     record: BaseWindowRow | undefined
   ) => GenerationCellState | null;
+  isGenerationColumnActive?: (columnId: string) => boolean;
   isCellHoveredOrActive: (rowIndex: number, columnId: string) => boolean;
   getHoveredCellSource: (
     rowIndex: number,
@@ -206,6 +207,7 @@ const emit = defineEmits<{
         v-if="props.getVisibleGenerationBadge(props.rowIndex, entry.column, props.record) && props.record"
         :state="props.getVisibleGenerationBadge(props.rowIndex, entry.column, props.record)!"
         :can-regenerate="props.hasGenerationPort"
+        :retry-disabled="props.isGenerationColumnActive?.(entry.column.id) ?? false"
         :show-hover-action="props.isCellHoveredOrActive(props.rowIndex, entry.column.id)"
         :translate="props.translate"
         @retry="emit('retryGeneration', entry.column.id, props.record.rowId)"

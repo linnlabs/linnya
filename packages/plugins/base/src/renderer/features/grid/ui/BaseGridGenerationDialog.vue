@@ -636,7 +636,9 @@ function handleRunRollout(): void {
           <BaseButton
             variant="secondary"
             size="sm"
-            :disabled="dialog.busy || Boolean(unavailableModelReason)"
+            :disabled="
+              dialog.busy || Boolean(unavailableModelReason) || Boolean(activeBatch?.stats.isStopping)
+            "
             data-generation-run-sample="true"
             @click="handleRunSample"
           >
@@ -645,7 +647,12 @@ function handleRunRollout(): void {
           <BaseButton
             variant="primary"
             size="sm"
-            :disabled="dialog.busy || scopeEstimate.count === 0 || Boolean(unavailableModelReason)"
+            :disabled="
+              dialog.busy ||
+              scopeEstimate.count === 0 ||
+              Boolean(unavailableModelReason) ||
+              Boolean(activeBatch?.stats.isStopping)
+            "
             data-generation-rollout-submit="true"
             @click="handleRunRollout"
           >

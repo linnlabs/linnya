@@ -40,6 +40,8 @@ export interface ActiveGenerationBatch {
 export interface GenerationHeaderState {
   readonly isAiColumn: boolean;
   readonly isRunning: boolean;
+  readonly isStopping: boolean;
+  readonly inFlightCount: number;
   readonly completed: number;
   readonly total: number;
   readonly failedCount: number;
@@ -101,7 +103,10 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
     allColumns: options.allColumns,
     isRowInRunningBatch: (columnId, rowId) => {
       const batch = batchesByColumn.value.get(columnId);
-      return Boolean(batch?.stats.isRunning && batch.itemsByRowId.has(rowId));
+      if (!batch?.stats.isRunning) return false;
+      const item = batch.itemsByRowId.get(rowId);
+      // 仅屏蔽仍在途或排队中的行，避免停止期间外部修改 not_started 行被误跳过过期刷新。
+      return Boolean(item && (item.state === 'running' || item.state === 'queued'));
     },
   });
   const {
@@ -184,11 +189,18 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
     };
   }
 
-  async function pollOneBatch(batch: ActiveGenerationBatch): Promise<void> {
+  const pollingColumns = new Set<string>();
+  const stoppingColumns = new Set<string>();
+
+  async function pollOneBatch(batch: ActiveGenerationBatch, force = false): Promise<void> {
     const gen = options.table.value.source.generation;
     if (!gen || !batch.batchId) return;
+    if (!force && pollingColumns.has(batch.columnId)) return;
+    pollingColumns.add(batch.columnId);
     try {
       const progress = await gen.progress(options.table.value.containerId, batch.batchId);
+      const latest = batchesByColumn.value.get(batch.columnId);
+      if (!latest || latest.batchId !== batch.batchId) return;
       const updated = buildBatchRecord({
         batchId: batch.batchId,
         columnId: batch.columnId,
@@ -202,12 +214,16 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
         void refreshStaleForColumn(batch.columnId);
       }
     } catch (error) {
+      const latest = batchesByColumn.value.get(batch.columnId);
+      if (!latest || latest.batchId !== batch.batchId) return;
       const reason = errorToString(error);
       setBatch(batch.columnId, {
-        ...batch,
+        ...latest,
         errorReason: reason,
         modelMissingKind: detectModelMissingKind(reason),
       });
+    } finally {
+      pollingColumns.delete(batch.columnId);
     }
   }
 
@@ -293,17 +309,16 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
 
       if (started.status === 'started') {
         const progress = await gen.progress(options.table.value.containerId, started.batchId);
-        setBatch(
-          params.columnId,
-          buildBatchRecord({
-            batchId: started.batchId,
-            columnId: params.columnId,
-            columnLabel: params.columnLabel,
-            kind: params.kind,
-            isSample,
-            progress,
-          })
-        );
+        const record = buildBatchRecord({
+          batchId: started.batchId,
+          columnId: params.columnId,
+          columnLabel: params.columnLabel,
+          kind: params.kind,
+          isSample,
+          progress,
+        });
+        setBatch(params.columnId, record);
+        if (!record.stats.isRunning) void refreshStaleForColumn(params.columnId);
         return true;
       }
 
@@ -537,17 +552,16 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
           : await gen.retry(containerId, batch.batchId, targetIds);
       if (started.status === 'started') {
         const progress = await gen.progress(options.table.value.containerId, started.batchId);
-        setBatch(
-          columnId,
-          buildBatchRecord({
-            batchId: started.batchId,
-            columnId: batch.columnId,
-            columnLabel: batch.columnLabel,
-            kind: batch.kind,
-            isSample: batch.isSample,
-            progress,
-          })
-        );
+        const record = buildBatchRecord({
+          batchId: started.batchId,
+          columnId: batch.columnId,
+          columnLabel: batch.columnLabel,
+          kind: batch.kind,
+          isSample: batch.isSample,
+          progress,
+        });
+        setBatch(columnId, record);
+        if (!record.stats.isRunning) void refreshStaleForColumn(columnId);
         return true;
       }
       return false;
@@ -573,9 +587,16 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
   async function stopBatch(columnId: string): Promise<void> {
     const gen = options.table.value.source.generation;
     const batch = batchesByColumn.value.get(columnId);
-    if (!gen || !batch?.batchId) return;
-    await gen.stop(options.table.value.containerId, batch.batchId);
-    await pollOneBatch(batch);
+    if (!gen || !batch?.batchId || batch.progress.state !== 'running' || stoppingColumns.has(columnId)) {
+      return;
+    }
+    stoppingColumns.add(columnId);
+    try {
+      await gen.stop(options.table.value.containerId, batch.batchId);
+      await pollOneBatch(batch, true);
+    } finally {
+      stoppingColumns.delete(columnId);
+    }
   }
 
   async function dismissBatch(columnId: string): Promise<void> {
@@ -599,6 +620,8 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
     return {
       isAiColumn: true,
       isRunning: batch?.stats.isRunning ?? false,
+      isStopping: batch?.stats.isStopping ?? false,
+      inFlightCount: batch?.stats.inFlightCount ?? 0,
       completed: batch?.stats.completed ?? 0,
       total: batch?.stats.total ?? 0,
       failedCount: batch?.stats.failedRowIds.length ?? 0,

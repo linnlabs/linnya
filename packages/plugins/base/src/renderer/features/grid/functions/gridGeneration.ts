@@ -88,6 +88,8 @@ export interface GenerationBatchStats {
   readonly firstFailureMessage: string | null;
   readonly skippedCount: number;
   readonly skippedManualCount: number;
+  readonly inFlightCount: number;
+  readonly isStopping: boolean;
   readonly isRunning: boolean;
 }
 
@@ -160,6 +162,8 @@ export function computeGenerationBatchStats(
     firstFailureMessage,
     skippedCount,
     skippedManualCount,
+    inFlightCount: progress.inFlightCount,
+    isStopping: progress.state === 'stopping',
     isRunning: progress.state === 'running' || progress.state === 'stopping',
   };
 }
@@ -192,6 +196,7 @@ export function resolveGenerationCellState(params: {
   if (item?.state === 'skipped' && item.reason === 'manual_value') {
     return { kind: 'manual_override' };
   }
+  // not_started 与 completed 均不标失败或运行中，继续按人工改写/过期/正常态回落。
 
   const source = params.row.sources?.[params.column.id];
   if (source?.kind === 'user') {

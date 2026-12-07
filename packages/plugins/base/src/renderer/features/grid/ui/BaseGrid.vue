@@ -254,6 +254,10 @@ function getVisibleGenerationBadge(
   return null;
 }
 
+function isGenerationColumnActive(columnId: string): boolean {
+  return generation.getColumnBatch(columnId)?.stats.isRunning ?? false;
+}
+
 function openGenerationRolloutById(columnId: string): void {
   const col = allColumns.value.find(c => c.id === columnId);
   if (col) generation.openRunDialog(col);
@@ -548,6 +552,7 @@ defineExpose({
             :format-plain-cell="formatPlainCell"
             :is-rich-cell-display="isRichCellDisplay"
             :get-visible-generation-badge="getVisibleGenerationBadge"
+            :is-generation-column-active="isGenerationColumnActive"
             :is-cell-hovered-or-active="isCellHoveredOrActive"
             :get-hovered-cell-source="getHoveredCellSource"
             @update:draft="editController.setDraft"

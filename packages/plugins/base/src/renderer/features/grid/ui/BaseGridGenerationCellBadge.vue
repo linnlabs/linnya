@@ -16,9 +16,11 @@ const props = withDefaults(
     state: GenerationCellState;
     canRegenerate: boolean;
     showHoverAction: boolean;
+    retryDisabled?: boolean;
     translate?: GridTranslateFn;
   }>(),
   {
+    retryDisabled: false,
     translate: defaultGenerationTranslate,
   }
 );
@@ -85,6 +87,7 @@ const formattedFailure = computed(() => {
     <IconButton
       size="xs"
       variant="ghost"
+      :disabled="retryDisabled"
       :label="tGen('base.grid.generation.cellRetry')"
       data-generation-cell-retry="true"
       @mousedown.stop.prevent
