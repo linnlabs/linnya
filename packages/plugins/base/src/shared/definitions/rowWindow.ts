@@ -135,6 +135,8 @@ export interface BaseGridOperations {
   ): Promise<BaseRowEditReceipt>;
   /** 同表一至五百行全成或全退；移动后的块内顺序与请求一致。 */
   deleteRows?(request: BaseGridRowBatch): Promise<BaseRowBatchReceipt>;
+  /** 批量撤销回收时共用一次版本核对，避免只有部分行回到表内。 */
+  restoreRows?(request: BaseGridRowBatch): Promise<BaseRowBatchReceipt>;
   moveRows?(
     request: BaseGridRowBatch & { readonly afterRowId: string | null }
   ): Promise<BaseRowBatchReceipt>;
