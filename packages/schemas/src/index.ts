@@ -212,6 +212,7 @@ export * from './project';
 export * from './project-overview';
 export * from './project-saved-filters';
 export * from './semantic-schema-management';
+export * from './semantic-value-parsing';
 export * from './history-time';
 export * from './project-conversations';
 export * from './conversation-activity';

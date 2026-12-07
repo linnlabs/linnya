@@ -7,6 +7,7 @@
 | 位置 | 职责 |
 | --- | --- |
 | [`src/backend/features/baseDocument`](./src/backend/features/baseDocument) | 文档类型钩子、内容校验和 `base_documents` 迁移。创建或复制时，节点、正文、只读文本快照在同一工作区事务里提交。 |
+| [`src/backend/features/columnTypes`](./src/backend/features/columnTypes) | 13 种列的存储映射、校验、排序、文字投影与逐格改型规则。 |
 | [`src/cli`](./src/cli) | `linnya-base` 和独立 CLI 共用帮助入口。当前只提供 `--help`，不申请工作区数据权限。 |
 | [`src/renderer/features/baseDocument`](./src/renderer/features/baseDocument) | 文件会话读取正文，打开成功后挂载表格根组件。当前页面显示“还没有列”。 |
 | [`src/renderer/dev`](./src/renderer/dev) | 开发页的挂载入口、合成数据源及其合同测试。独立页面的 HTML 和 Vite 配置在 [`dev/renderer`](./dev/renderer)。 |
@@ -19,6 +20,25 @@
 - [列类型登记表](./src/shared/definitions/columnTypes.ts)定义首批 13 个标识及登记项。每项声明底层存储、校验、排序键、文字投影和可转换的目标类型。显示类型和存储分开命名，状态可复用单选存储。
 - [行窗口数据源](./src/shared/definitions/rowWindow.ts)定义按容器、排序和可见列读取窗口、计数、按稳定行 ID 定位、订阅变更和带期望行版本的单格写入。行号从零开始，`limit` 为正的最大行数，游标从上一页末行之后继续。末页返回 `null`。变更通知后重取受影响的窗口，取消订阅使用 `subscribe` 返回的函数。
 - [视图与命令回执](./src/shared/definitions/view.ts)定义网格、看板和画廊的布局描述，列的顺序与宽度、筛选、排序、单层分组和三档行高。筛选条件沿用公开的 `ProjectFieldCondition`。未设排序的视图没有排序条件，手动行序归记录。通用回执按 `ok` 区分成功结果与错误码、说明。骨架阶段尚未保存非空视图。
+
+## 列值与改型
+
+后端通过[列类型入口](./src/backend/features/columnTypes/index.ts)按类型取登记项。`parse` 校验命令输入或存储值，成功后得到可直接交给记录端口的值。`null` 清格。读取没有值的存储键时，调用方传入 `null`。空文字、空选项与空引用列表也归为清格，`0`、`false` 和“不重复”的周期有值。
+
+| 列 | 存储与写入 | 显示和排序 |
+| --- | --- | --- |
+| 文字、网址、数字、勾选 | 与列同名的存储。网址带协议，数字有限，勾选用布尔值。 | 文字和网址按 NFKC 折叠后的小写文字排序，数字按数值，勾选显示是或否。 |
+| 日期、日期时间 | 日历日，或带时区且最多精确到毫秒的时刻。 | 保留原时区文字，时刻按绝对毫秒排序。 |
+| 单选、状态、多选 | 单选和状态用 `select`，多选用 `multi_select`。写稳定选项 ID。 | 显示选项名，单选和状态按定义次序排序。多选保留选择顺序。 |
+| 关系、图片 | `object_refs` 保存带种类的目标，`asset_refs` 保存资产 ID 及选定图片。 | 显示身份、保留次序，并标出选定图片。多选、关系和图片没有单值排序键。 |
+| 交给谁、周期 | `actor` 保存执行者身份，`schedule` 保存时间表和下次时刻。不重复用空时间表，每天、工作日、每周、每月复用现有时间表。 | 执行者按种类与 ID 排序，周期按下次时刻排序。 |
+
+`canConvertTo` 判断类型之间是否有转换路径。`convertBaseCell` 对一个原值给出结果，可转换时返回确切的新值和可能损失的说明，无法表示时返回清格及原因。原值损坏、类型不兼容或缺少当地零点偏移会中止转换。两者都不读写存储。
+
+- 例如报价 `00123` 得到数字 `123` 并报告前导零会丢失。超出安全范围的整数、十进制读回不一致的数和“面议”都列为将清空。
+- 单选、状态、多选互转沿用 ID。多项缩为单项会清格。文字转选项只使用目标定义中能唯一匹配的名称。生成新选项属于字段定义变更。
+- 关系、图片、执行者和周期可投影为文字，回执标出身份或结构损失。反向转换需要真实目标身份，文字不能直接转成这些列。目标是否可用由记录端口在写入时核验。
+- 日期转时刻时，调用方提供指定日期当地零点的时区偏移。预览得到的带偏移值可原样提交。时刻转日期保留原偏移下的日历日并报告丢失时刻和时区。
 
 ## 独立开发页
 
@@ -37,4 +57,4 @@
 
 ## 验证
 
-插件包内的 `typecheck` 和 `test` 分别检查四层源码及开发数据源。仓库根目录的 `pnpm run smoke:plugin:base:artifact` 构建插件并在隔离环境验证磁盘加载、迁移与启停、卸载重装。文档操作经过真实 Workspace 的用例见[文档生命周期集成测试](../__tests__/baseDocument.sqlite.integration.test.ts)。
+插件包内的 `typecheck` 和 `test` 分别检查四层源码以及列值与开发数据源。列值用例通过记录合同的[公开内存工厂](../../plugin-host-contract/backend/semanticRecordTestRuntime.ts)验证存储往返、改型值、版本冲突和目标失效时的原子回滚。仓库根目录的 `pnpm run smoke:plugin:base:artifact` 构建插件并在隔离环境验证磁盘加载、迁移与启停、卸载重装。文档操作经过真实 Workspace 的用例见[文档生命周期集成测试](../__tests__/baseDocument.sqlite.integration.test.ts)。

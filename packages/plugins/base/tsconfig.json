@@ -2,6 +2,7 @@
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "strict": true,
+    "allowImportingTsExtensions": true,
     "types": ["node", "vite/client"],
     "paths": {
       "@app/localization": ["packages/plugin-host-contract/renderer/localization.ts"],
