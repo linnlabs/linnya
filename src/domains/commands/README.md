@@ -165,7 +165,7 @@ Zod schema 结构性限制：
 
 `CommandOutputArtifactPort` 保存原始 byte。pipe 的 stdout/stderr 分开，PTY 是 terminal 单流；每个流都有 source completion、observed bytes、sequence 和存储完整性。
 
-默认 writer 预算：
+默认宿主侧 inline writer 预算：
 
 ```text
 maxPendingEvents = 1024
@@ -173,6 +173,8 @@ maxPendingBytes  = 4 MiB
 ```
 
 这是内存中的 pending 准入预算，不是命令总输出、磁盘总量或用户可配置的硬配额。首次 writer failure 或 overloaded 后熔断接纳，但继续 drain、校验 sequence 和记录 observed bytes。
+
+对于 pipe 模式，`CommandOutputArtifactWriter` 还提供可选的直写能力（`prepareDirectPipeWriteTargets`、`observeDirectPipeInlineChunk`、`finalizeDirectPipeWrite`）：宿主独占创建流文件并关闭句柄后，将绝对路径经私有 runner wire 移交一次性 runner 直接顺序落盘；封口时宿主核验盘面大小、SHA-256 与已落盘前缀再发布标准 `manifest.json`，不支持该能力的自定义/桩 port 自动回退到宿主侧 `append()`。
 
 ### 6.2 Agent text
 

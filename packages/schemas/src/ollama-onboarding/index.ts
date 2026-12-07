@@ -24,6 +24,7 @@ const OllamaServiceUrlSchema = NonEmptyStringSchema.transform((value, context) =
 });
 
 export const OLLAMA_ONBOARDING_ERROR_CODES = [
+  'model_catalog.user_configuration_unavailable',
   'ollama_onboarding.invalid_command',
   'ollama_onboarding.provider_not_found',
   'ollama_onboarding.provider_not_supported',

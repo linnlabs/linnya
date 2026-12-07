@@ -2,8 +2,11 @@ import {
   hasSameCommandExecutionIdentity,
   type CommandPipeOutputChannel,
   type CommandRunnerEventV1,
+  type CommandRunnerOutputStreamSettlementV1,
 } from '@app/schemas/commands';
 import type {
+  CommandOutputArtifactDirectPipeRunnerReport,
+  CommandOutputArtifactDirectPipeWriteTargets,
   CommandOutputArtifactOpenResult,
   CommandOutputArtifactWriter,
 } from '../../../../../../domains/commands';
@@ -11,6 +14,7 @@ import type {
 import {
   COMMAND_OUTPUT_ARTIFACT_RETENTION_MS,
   type CommandRunnerOutputEventV1,
+  type CommandRunnerRawProgressEventV1,
   type CommandRunnerStartedEventV1,
   type PipeCommandOutputAcceptResult,
   type PipeCommandOutputArtifactSettlement,
@@ -19,6 +23,7 @@ import {
   type PipeCommandOutputSession,
   type PipeCommandOutputSettlement,
 } from '../definitions/pipeCommandOutputSession';
+import type { PipeCommandTextSettlement } from '../definitions/pipeCommandTextSink';
 import { createPipeCommandTextSink } from './createPipeCommandTextSink';
 import {
   createPipeCommandPrelaunchFailureTerminal,
@@ -30,19 +35,50 @@ import {
   type PipeCommandOutputReceipt,
 } from '../functions/validatePipeCommandRunnerTerminal';
 
+/** 非自然结束（取消/超时/宿主结束/失联）时，收口阶段继续做文本投影的最大剩余字节预算。 */
+const MAX_INTERRUPTED_REMAINING_TEXT_BYTES = 256 * 1024;
+
 interface MutablePipeCommandOutputReceipt {
   nextSequence: number;
   receivedBytes: number;
+  rawProgressSeen: boolean;
+  lastReportedPersistedBytes: number;
 }
 
 function createReceipt(): MutablePipeCommandOutputReceipt {
-  return { nextSequence: 0, receivedBytes: 0 };
+  return {
+    nextSequence: 0,
+    receivedBytes: 0,
+    rawProgressSeen: false,
+    lastReportedPersistedBytes: 0,
+  };
 }
 
 function readEventIdentity(event: Exclude<CommandRunnerEventV1, {
   readonly kind: 'command_runner_terminal';
 }>): CommandRunnerStartedEventV1['identity'] {
   return event.identity;
+}
+
+function toDirectPipeRunnerReport(
+  source: CommandRunnerOutputStreamSettlementV1 | undefined,
+): CommandOutputArtifactDirectPipeRunnerReport | undefined {
+  const directWrite = source?.direct_raw_write;
+  if (!source || !directWrite) return undefined;
+  if (directWrite.status === 'persisted') {
+    return {
+      status: 'persisted',
+      observedBytes: source.observed_bytes,
+      persistedBytes: directWrite.persisted_bytes,
+      sha256: directWrite.sha256,
+    };
+  }
+  return {
+    status: 'failed',
+    observedBytes: source.observed_bytes,
+    persistedBytes: directWrite.persisted_bytes,
+    failure: directWrite.failure,
+  };
 }
 
 /**
@@ -78,6 +114,23 @@ export async function createPipeCommandOutputSession(
     opened.status === 'unavailable'
       ? { status: 'unavailable', failure: opened.failure }
       : undefined;
+  let directRawOutputTargets: CommandOutputArtifactDirectPipeWriteTargets | undefined;
+  if (
+    input.enableDirectRawOutput
+    && writer?.prepareDirectPipeWriteTargets
+    && writer.observeDirectPipeInlineChunk
+    && writer.finalizeDirectPipeWrite
+  ) {
+    try {
+      directRawOutputTargets = await writer.prepareDirectPipeWriteTargets();
+    } catch (error: unknown) {
+      await Promise.allSettled([
+        writer.discardBeforeSourceStart(),
+        textSink.settleBeforeSourceStart(),
+      ]);
+      throw error;
+    }
+  }
   const stdout = createReceipt();
   const stderr = createReceipt();
   let sourceStarted = false;
@@ -97,7 +150,10 @@ export async function createPipeCommandOutputSession(
   }
 
   function acceptIdentity(
-    event: CommandRunnerStartedEventV1 | CommandRunnerOutputEventV1,
+    event:
+      | CommandRunnerStartedEventV1
+      | CommandRunnerOutputEventV1
+      | CommandRunnerRawProgressEventV1,
   ): PipeCommandOutputAcceptResult | undefined {
     if (settled) return { status: 'ignored', reason: 'settled' };
     if (protocolFailure) return { status: 'ignored', reason: 'protocol_failed' };
@@ -151,9 +207,111 @@ export async function createPipeCommandOutputSession(
     return settlementPromise;
   }
 
+  async function settleDirectOutputs(params: {
+    readonly sealedAtMs: number;
+    readonly stdoutCompletion: 'complete' | 'interrupted';
+    readonly stderrCompletion: 'complete' | 'interrupted';
+    readonly stdoutSource?: CommandRunnerOutputStreamSettlementV1;
+    readonly stderrSource?: CommandRunnerOutputStreamSettlementV1;
+    readonly maxRemainingTextBytes?: number;
+  }): Promise<{
+    readonly artifact: PipeCommandOutputArtifactSettlement;
+    readonly text: PipeCommandTextSettlement;
+  }> {
+    if (!writer?.finalizeDirectPipeWrite) {
+      const [artifact, text] = await Promise.all([
+        finalizeArtifact({
+          sealedAtMs: params.sealedAtMs,
+          stdoutCompletion: params.stdoutCompletion,
+          stderrCompletion: params.stderrCompletion,
+        }),
+        textSink.settle({
+          stdoutCompletion: params.stdoutCompletion,
+          stderrCompletion: params.stderrCompletion,
+        }),
+      ]);
+      return { artifact, text };
+    }
+
+    const stdoutReport = toDirectPipeRunnerReport(params.stdoutSource);
+    const stderrReport = toDirectPipeRunnerReport(params.stderrSource);
+    const stdoutReplay = textSink.isStreamOverloaded('stdout');
+    const stderrReplay = textSink.isStreamOverloaded('stderr');
+    let textPromise: Promise<PipeCommandTextSettlement> | undefined;
+
+    try {
+      const artifact = await writer.finalizeDirectPipeWrite({
+        sealedAtMs: params.sealedAtMs,
+        retentionUntilMs: params.sealedAtMs + retentionMs,
+        stdout: {
+          sourceCompletion: params.stdoutCompletion,
+          ...(stdoutReport ? { runnerReport: stdoutReport } : {}),
+          ...(params.maxRemainingTextBytes !== undefined
+            ? { maxRemainingTextBytes: params.maxRemainingTextBytes }
+            : {}),
+          ...(stdoutReplay
+            ? {
+                replayFromOffsetZero: true,
+                onReplayChunk: (bytes, chunkOffset) => textSink.acceptReplayChunk(
+                  'stdout',
+                  bytes,
+                  stdout.receivedBytes,
+                  chunkOffset,
+                ),
+              }
+            : {
+                onSpilledChunk: bytes => textSink.acceptSpilledChunk('stdout', bytes),
+              }),
+        },
+        stderr: {
+          sourceCompletion: params.stderrCompletion,
+          ...(stderrReport ? { runnerReport: stderrReport } : {}),
+          ...(params.maxRemainingTextBytes !== undefined
+            ? { maxRemainingTextBytes: params.maxRemainingTextBytes }
+            : {}),
+          ...(stderrReplay
+            ? {
+                replayFromOffsetZero: true,
+                onReplayChunk: (bytes, chunkOffset) => textSink.acceptReplayChunk(
+                  'stderr',
+                  bytes,
+                  stderr.receivedBytes,
+                  chunkOffset,
+                ),
+              }
+            : {
+                onSpilledChunk: bytes => textSink.acceptSpilledChunk('stderr', bytes),
+              }),
+        },
+        onBeforePublishManifest(verification) {
+          textPromise = textSink.settle({
+            stdoutCompletion: params.stdoutCompletion === 'complete' && verification.stdoutTextComplete
+              ? 'complete'
+              : 'interrupted',
+            stderrCompletion: params.stderrCompletion === 'complete' && verification.stderrTextComplete
+              ? 'complete'
+              : 'interrupted',
+          });
+        },
+      });
+      const text = await (textPromise ?? textSink.settle({
+        stdoutCompletion: 'interrupted',
+        stderrCompletion: 'interrupted',
+      }));
+      return { artifact, text };
+    } catch (error: unknown) {
+      await (textPromise ?? textSink.settle({
+        stdoutCompletion: 'interrupted',
+        stderrCompletion: 'interrupted',
+      })).catch(() => undefined);
+      throw error;
+    }
+  }
+
   const session: PipeCommandOutputSession = {
     owner: input.owner,
     observation: textSink.observation,
+    ...(directRawOutputTargets ? { directRawOutputTargets } : {}),
 
     acceptStarted(event) {
       const identity = acceptIdentity(event);
@@ -169,19 +327,55 @@ export async function createPipeCommandOutputSession(
       if (!sourceStarted) return failProtocol({ code: 'output_before_start' });
 
       const channelReceipt = receipt(event.channel);
-      if (event.sequence !== channelReceipt.nextSequence) {
+      if (channelReceipt.rawProgressSeen || event.sequence !== channelReceipt.nextSequence) {
         return failProtocol({ code: 'sequence_mismatch', channel: event.channel });
       }
       channelReceipt.nextSequence += 1;
       channelReceipt.receivedBytes += event.bytes.byteLength;
-      writer?.append({
-        mode: 'pipe',
-        channel: event.channel,
-        sequence: event.sequence,
-        bytes: event.bytes,
-      });
+      if (directRawOutputTargets && writer?.observeDirectPipeInlineChunk) {
+        // 直写模式下 runner 已直接顺序落盘，宿主不再二次写盘，仅维护 inline 校验摘要。
+        writer.observeDirectPipeInlineChunk({
+          mode: 'pipe',
+          channel: event.channel,
+          sequence: event.sequence,
+          bytes: event.bytes,
+        });
+      } else {
+        writer?.append({
+          mode: 'pipe',
+          channel: event.channel,
+          sequence: event.sequence,
+          bytes: event.bytes,
+        });
+      }
       // raw writer 必须先取得同一 byte 的所有权；文本层失败不能反向丢失原始证据。
       textSink.accept(event.channel, event.bytes);
+      return { status: 'accepted' };
+    },
+
+    acceptRawProgress(event) {
+      const identity = acceptIdentity(event);
+      if (identity) return identity;
+      if (!sourceStarted) return failProtocol({ code: 'output_before_start' });
+      if (!directRawOutputTargets) {
+        return failProtocol({ code: 'terminal_source_mismatch', channel: event.channel });
+      }
+      const channelReceipt = receipt(event.channel);
+      if (
+        event.persisted_bytes <= channelReceipt.receivedBytes
+        || event.persisted_bytes < channelReceipt.lastReportedPersistedBytes
+      ) {
+        return failProtocol({ code: 'terminal_source_mismatch', channel: event.channel });
+      }
+      channelReceipt.rawProgressSeen = true;
+      channelReceipt.lastReportedPersistedBytes = event.persisted_bytes;
+      if (!textSink.isStreamOverloaded(event.channel)) {
+        writer?.notifyDirectPipeProgress?.({
+          channel: event.channel,
+          persistedBytes: event.persisted_bytes,
+          onSpilledChunk: bytes => textSink.acceptSpilledChunk(event.channel, bytes),
+        });
+      }
       return { status: 'accepted' };
     },
 
@@ -194,6 +388,7 @@ export async function createPipeCommandOutputSession(
           stdout: stdout satisfies PipeCommandOutputReceipt,
           stderr: stderr satisfies PipeCommandOutputReceipt,
           event,
+          directRawActive: Boolean(directRawOutputTargets),
         });
         if (validation.status === 'protocol_failure') {
           protocolFailure ??= validation.failure;
@@ -221,14 +416,31 @@ export async function createPipeCommandOutputSession(
         const stderrCompletion = protocolFailure
           ? 'interrupted' as const
           : pipeOutputSources?.stderr.source_completion ?? 'interrupted';
-        const [artifact, text] = await Promise.all([
-          finalizeArtifact({
-            sealedAtMs: settlement.sealedAtMs,
-            stdoutCompletion,
-            stderrCompletion,
-          }),
-          textSink.settle({ stdoutCompletion, stderrCompletion }),
-        ]);
+        const isInterruptedTermination = protocolFailure !== undefined
+          || event.terminal.outcome !== 'execution_ended'
+          || event.terminal.termination_cause !== 'natural_exit';
+        const { artifact, text } = directRawOutputTargets
+          ? await settleDirectOutputs({
+              sealedAtMs: settlement.sealedAtMs,
+              stdoutCompletion,
+              stderrCompletion,
+              stdoutSource: protocolFailure ? undefined : pipeOutputSources?.stdout,
+              stderrSource: protocolFailure ? undefined : pipeOutputSources?.stderr,
+              ...(isInterruptedTermination
+                ? { maxRemainingTextBytes: MAX_INTERRUPTED_REMAINING_TEXT_BYTES }
+                : {}),
+            })
+          : await (async () => {
+              const [settledArtifact, settledText] = await Promise.all([
+                finalizeArtifact({
+                  sealedAtMs: settlement.sealedAtMs,
+                  stdoutCompletion,
+                  stderrCompletion,
+                }),
+                textSink.settle({ stdoutCompletion, stderrCompletion }),
+              ]);
+              return { artifact: settledArtifact, text: settledText };
+            })();
         if (!protocolFailure) return { terminal: event.terminal, artifact, text };
 
         const candidate = hasSameCommandExecutionIdentity(
@@ -251,17 +463,27 @@ export async function createPipeCommandOutputSession(
 
     settleRuntimeLoss(runtimeLoss) {
       return beginSettlement(async () => {
-        const [artifact, text] = await Promise.all([
-          finalizeArtifact({
-            sealedAtMs: runtimeLoss.settledAtMs,
-            stdoutCompletion: 'interrupted',
-            stderrCompletion: 'interrupted',
-          }),
-          textSink.settle({
-            stdoutCompletion: 'interrupted',
-            stderrCompletion: 'interrupted',
-          }),
-        ]);
+        const { artifact, text } = directRawOutputTargets
+          ? await settleDirectOutputs({
+              sealedAtMs: runtimeLoss.settledAtMs,
+              stdoutCompletion: 'interrupted',
+              stderrCompletion: 'interrupted',
+              maxRemainingTextBytes: MAX_INTERRUPTED_REMAINING_TEXT_BYTES,
+            })
+          : await (async () => {
+              const [settledArtifact, settledText] = await Promise.all([
+                finalizeArtifact({
+                  sealedAtMs: runtimeLoss.settledAtMs,
+                  stdoutCompletion: 'interrupted',
+                  stderrCompletion: 'interrupted',
+                }),
+                textSink.settle({
+                  stdoutCompletion: 'interrupted',
+                  stderrCompletion: 'interrupted',
+                }),
+              ]);
+              return { artifact: settledArtifact, text: settledText };
+            })();
         return {
           terminal: createPipeCommandRuntimeLostTerminal({
             identity: input.owner.identity,

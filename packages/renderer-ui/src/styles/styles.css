@@ -27,11 +27,14 @@
 @import '../features/data-grid/styles/DataGrid.css';
 @import '../features/navigation-list/styles/NavList.css';
 @import '../features/date-time/styles/index.css';
+@import '../features/filter-menu/styles/FilterMenu.css';
 @import '../features/color-selection/styles/index.css';
 @import '../features/floating-panels/styles/index.css';
 @import '../features/toolbars/styles/CommandBar.css';
 @import '../features/toolbars/styles/FloatingToolbar.css';
 @import '../features/toolbars/styles/ToolbarButton.css';
 @import '../features/toolbars/styles/ToolbarMenuButton.css';
+@import '../features/board/styles/Board.css';
+@import '../features/detail-pane/styles/DetailPane.css';
 
 /* Host 只加载这个完整入口；插件不重复装载 package CSS。 */

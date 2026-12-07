@@ -3,6 +3,8 @@
 `provider-configuration` 是正式 Provider
 connection 本地配置身份与模型归属的唯一 owner。它回答“用户已经配置了供应商品牌下的哪条接入方式、哪些本地 ModelConfig 来自该 connection”，但不保存 Provider 展示资料、secret、endpoint、route 或模型能力。
 
+用户模型文件不可读时，启动只载入既有归属，保留在途操作记录，待身份恢复可读后再对账。
+
 ## 边界
 
 - `ProviderDefinition` 与 `ProviderModelDefinition` 仍属于 `provider-catalog`；

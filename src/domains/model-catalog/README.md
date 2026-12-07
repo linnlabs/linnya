@@ -297,10 +297,10 @@ Provider 接入用例的添加与账号同步跳过停用成员、普通刷新�
 删除 Provider 时界面把停用成员一起逐个删除（确认框列出）；Ollama 再添加、在线发现等仍按归属找成员的入口，在停用成员删除或修复后恢复正常。
 停用条目也不参与开发期一次性的旧 Provider 归属迁移（只在 `provider_configurations.json` 不存在时运行）：这条模型拿不到正式归属，
 日后恢复准入时会被归入自定义 API 分组。能力查询变化（例如 SDK 更新）或手工修好文件后，下次启动同一条目重新准入。
-`user_models.json` 本身无法读取、envelope、连接或分组不合法时仍按下段整体失败。
+`user_models.json` 本身无法读取、envelope、连接或分组不合法时，本次启动仅停用自配来源。默认目录和独立账号模型仍可用；启动诊断和自配管理请求会说明需修复的文件路径。修复前拒绝写入，跳过依赖用户模型身份的 Provider 归属对账、选择器偏好清理与迁移。修复文件后重新启动即恢复准入。
 
 初始化失败时恢复到初始化前的内存状态，再次初始化报告同一原因，而不是已载入半截的“重复连接”。并发调用共用同一次载入，不会各自载入后互相撞“重复连接”；载入失败后，下一次调用重新载入。
-初始化没有成功时（例如 `user_models.json` 无法读取，错误里写明文件名），目录拒绝任何写入用户配置的操作，原文件保持不变；初始化自身在连接与分组全部通过准入后回写一次迁移结果不受此限。启动把模型配置当作可停掉的能力，见 [Backend 启动步骤](../../app-hosts/linnya/backend-runtime/README.md#启动步骤分两类)。
+整个模型目录初始化没有成功时，目录拒绝任何写入用户配置的操作，原文件保持不变；初始化自身在连接与分组全部通过准入后回写一次迁移结果不受此限。启动把模型配置当作可停掉的能力，见 [Backend 启动步骤](../../app-hosts/linnya/backend-runtime/README.md#启动步骤分两类)。
 
 Model
 Catalog 不再保存或归一化顶层通用 API 地址。用户输入地址的格式处理属于对应 onboarding
@@ -357,7 +357,7 @@ default 配置”的顺序修改。只改 catalog JSON 或 Provider 下拉项不
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | Catalog admission   | route/identity 一致性、capability、reasoning、credential 引用                                                                 |
 | Default path        | 只接受已存在绝对路径、开发/发布资产唯一选择、缺失时失败                                                                       |
-| User persistence    | v4 envelope、端点引用、损坏文件失败、原子写入、停用条目原样写回；停用条目删除、随分组删除、按定义替换（含写盘失败回滚与重启，见 `user-model-persistence/__tests__/unadmittedUserModels.integration.test.ts`） |
+| User persistence    | v4 envelope、端点引用、损坏用户文件隔离、原子写入、停用条目原样写回；停用条目删除、随分组删除、按定义替换（含写盘失败回滚与重启，见 `user-model-persistence/__tests__/unadmittedUserModels.integration.test.ts`） |
 | Endpoint credential | 统一文件、重启读取、文件权限、损坏保留、原子提交与删除                                                                                    |
 | Registry            | 来源优先级、端点/模型一致性、端点复用、最后模型/分组引用删除时清理端点与凭据、改绑与原位换 Key、写盘失败不提交内存并撤销凭据变更、单个用户模型准入失败只停用它（写盘与迁移原样带回、连接与凭据不回收）、初始化失败回滚 |
 

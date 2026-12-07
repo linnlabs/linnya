@@ -267,6 +267,9 @@ async function runScenario(input: {
         ));
         return;
       }
+      if (event.kind === 'command_runner_raw_progress') {
+        return;
+      }
       terminalSeen = true;
       if (!startedSeen) {
         started.reject(new Error(

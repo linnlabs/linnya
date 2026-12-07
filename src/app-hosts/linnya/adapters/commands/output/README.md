@@ -51,7 +51,7 @@ output/
 4. 分别等待 raw artifact、text sink、PTY projection 和 presentation settlement。
 5. 只有 terminal facts 与 sink 结果都已明确，才写 durable card/audit settlement。
 
-慢 writer 不能堵住 child pipe 的 IPC handler；IPC accept/offer 只做同步入队，真正 I/O 在之后执行。sink 失败只标记对应层 incomplete，不改写 process exit、tree cleanup 或 resource release。
+慢 writer 不能堵住 child pipe 的 IPC handler；IPC accept/offer 只做同步入队，真正 I/O 在之后执行。pipe 模式启用 direct-raw 直写后，inline 窗口内（默认每流 256 KiB）的字节同步更新实时 observation 与文本投影；某条流切入 `raw_spill_only` 溢写后，runner 发来轻量进度帧（`command_runner_raw_progress`），宿主在运行期即按流独立背压尾随 `stdout.bin`/`stderr.bin` 并调用 `PipeCommandTextSink.acceptSpilledChunk()` 实时刷新 observation 与 `ToolOutputStore`（另一条未溢写流仍可继续 inline 投递），封口阶段仅补完剩余尾部（自然退出 100% 全量投影；取消/超时/失联时保持全量 raw SHA-256 核验并对剩余文本投影设 256 KiB 有界预算标 `incomplete`；如 inline 阶段曾因自定义小队列过载，则通过 `acceptReplayChunk()` 从偏移 0 回放重建干净文本 blob）。sink 失败只标记对应层 incomplete，不改写 process exit、tree cleanup 或 resource release。
 
 ## 5. 容量和失败
 

@@ -1,7 +1,7 @@
 import { watch } from 'vue';
-import { formatScheduledDate, formatScheduledTime } from '@app/schemas';
+import { formatScheduledTime } from '@app/schemas';
 import type { CommandPermissionLevel } from '@app/schemas/commands';
-import type { ConversationRunScheduledTask, ScheduledTask } from '@app/schemas/scheduled-tasks';
+import { describeSchedule, type ConversationRunScheduledTask, type ScheduledTask } from '@app/schemas/scheduled-tasks';
 import { useLocalization } from '@app/localization';
 import { useNotificationStore } from '@/app/notification';
 import type {
@@ -9,7 +9,6 @@ import type {
   RunScheduledTasksPort,
 } from '@/domains/conversation/features/run-scheduled-tasks';
 import {
-  describeSchedule,
   presentTaskState,
   scheduledTasksClient,
   useScheduledTaskLocalization,
@@ -56,7 +55,7 @@ export function createRunScheduledTasksPort(): RunScheduledTasksPort {
     const nextRun = task.next_run_at === null ? null : formatScheduledTime(task.next_run_at, { locale, now });
     const meta = [
       ...(item.action === 'updated' ? [scheduledTaskMessage('scheduledTasks.card.updated')] : []),
-      describeSchedule(task.schedule, scheduledTaskMessage, value => formatScheduledDate(value, { locale, now })),
+      describeSchedule(task.schedule, { locale, now }),
       presentTaskState(task, scheduledTaskMessage, nextRun).text,
       levelLabel(task.permission_level),
     ].join(' · ');

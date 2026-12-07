@@ -390,7 +390,9 @@ describe('自定义 API 分组连接生命周期', () => {
       models: [model('broken')],
     });
     await fs.writeFile(path.join(paths.directory, 'user_models.json'), invalid);
-    await expect(openRegistry()).rejects.toThrow('不存在的 InferenceEndpoint');
+    catalog = await openRegistry();
+    expect(catalog.getModel('mock-debug-chat')).toBeDefined();
+    expect(catalog.getModel('broken')).toBeUndefined();
     expect(await readCatalogFile()).toBe(invalid);
   });
 });

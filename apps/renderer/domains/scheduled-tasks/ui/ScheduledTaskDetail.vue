@@ -62,12 +62,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useHistoryTime } from '@app/localization';
-import type { ScheduledTask } from '@app/schemas/scheduled-tasks';
+import { describeSchedule, type ScheduledTask } from '@app/schemas/scheduled-tasks';
 import { BaseButton, Switch } from '@linnya/renderer-ui';
 import { ChevronIcon } from '@linnya/renderer-ui/icons';
 import { useSettingsLocalization } from '@/domains/settings/public';
 import { PERMISSION_LEVEL_LABEL_KEYS } from '../functions/permissionLevelMessages';
-import { describeSchedule } from '../functions/describeSchedule';
 import {
   isTaskEnabled,
   presentTaskState,
@@ -94,8 +93,8 @@ const emit = defineEmits<{
   'open-conversation': [conversationId: string];
 }>();
 
-const { scheduledTaskMessage } = useScheduledTaskLocalization();
-const { scheduledTime, scheduledDate } = useHistoryTime();
+const { currentLocale, scheduledTaskMessage } = useScheduledTaskLocalization();
+const { now, scheduledTime } = useHistoryTime();
 const { settingsMessage } = useSettingsLocalization();
 const { busy, setEnabled, runNow, deleteTask } = useScheduledTaskActions(() => props.task);
 
@@ -106,7 +105,7 @@ const banner = computed(() => resolveTaskBanner(props.task, scheduledTaskMessage
 const summaryLine = computed(() => {
   const nextRun = props.task.next_run_at === null ? null : scheduledTime(props.task.next_run_at);
   return [
-    describeSchedule(props.task.schedule, scheduledTaskMessage, scheduledDate),
+    describeSchedule(props.task.schedule, { locale: currentLocale.value, now: now.value }),
     presentTaskState(props.task, scheduledTaskMessage, nextRun).text,
   ].join(' · ');
 });

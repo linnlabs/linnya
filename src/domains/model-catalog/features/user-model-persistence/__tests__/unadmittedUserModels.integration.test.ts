@@ -128,6 +128,35 @@ describe('启动时停用的用户模型：删除、随分组删除与按定义�
     await fs.rm(paths.directory, { recursive: true, force: true });
   });
 
+  it('用户文件损坏只停用自配模型，拒绝写入且修复后重启恢复', async () => {
+    const original = await openRegistry();
+    const model = chatModel('my-model', 'relay');
+    await original.registerUserModel(model, createEndpoint('relay', 'fixture-secret'));
+    const healthy = await fs.readFile(userModelsPath(), 'utf8');
+    const credentials = await fs.readFile(credentialsPath(), 'utf8');
+    const config = await readUserModelsFile();
+    for (const invalid of [
+      '{ invalid json', JSON.stringify({ ...config, models: null }),
+      JSON.stringify({ ...config, inference_endpoints: [...readArray(config, 'inference_endpoints'), {}] }),
+      JSON.stringify({ ...config, custom_api_groups: [{ name: 'Broken', inference_endpoint_ids: ['absent'] }] }),
+    ]) {
+      await fs.writeFile(userModelsPath(), invalid);
+      const catalog = await openRegistry().catch(() => undefined);
+      expect(catalog?.getModel('mock-debug-chat')?.catalog_source).toBe('default');
+      if (!catalog) throw new Error('默认目录未启动');
+      expect(catalog.getModel('my-model')).toBeUndefined();
+      expect(catalog.getInferenceEndpoints()).toEqual([]);
+      await expect(catalog.registerUserModel(model, createEndpoint('new', 'new-secret'))).rejects.toThrow('user_models.json');
+      expect(await fs.readFile(userModelsPath(), 'utf8')).toBe(invalid);
+      expect(await fs.readFile(credentialsPath(), 'utf8')).toBe(credentials);
+    }
+    await fs.writeFile(userModelsPath(), healthy);
+    const repaired = await openRegistry();
+    expect(repaired.getModel('my-model')?.catalog_source).toBe('user');
+    await repaired.removeModel('my-model');
+    expect(fileModelIds(await readUserModelsFile())).toEqual([]);
+  });
+
   it('分组内与未归类的停用条目分别可见；删除单条与删除分组都连同连接和独占 Key 一起清掉，失败不改文件', async () => {
     let catalog = await openRegistry();
     await catalog.registerCustomApiModels(
