@@ -4,6 +4,7 @@ import { SegmentedTabs } from '@linnya/renderer-ui';
 import { baseText } from '../localization/messages';
 import TableViewActions from './TableViewActions.vue';
 import BaseTable from './BaseTable.vue';
+import { openedTable } from './openedTable';
 import { useTableView } from './useTableView';
 const { t } = useLocalization();
 const {
@@ -36,6 +37,7 @@ const {
     <BaseTable
       v-if="!error"
       :key="projection.table.containerId"
+      :initial-row-id="openedTable?.rowId"
       :view="projection.view"
       :auto-cover="projection.autoCover"
       :toolbar-filter="toolbarFilter"

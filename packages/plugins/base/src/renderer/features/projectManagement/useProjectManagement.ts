@@ -1,0 +1,77 @@
+import { computed, ref, shallowRef, watch } from 'vue';
+import { errorToString } from '@linnya/foundation';
+import type { ProjectOverviewPageHost } from '@plugin/renderer/pluginContribution';
+import { getWorkspaceNavigationPort } from '@plugin/renderer/workspaceNavigation';
+import {
+  managementChannel,
+  managementPage,
+  type ManagementPage,
+} from '../../../shared/features/projectManagement/messages';
+import { observeProject } from './contribution';
+export function useProjectManagement(props: { projectId: string; host: ProjectOverviewPageHost }) {
+  const page = shallowRef<ManagementPage>(),
+    error = ref(''),
+    filter = ref('waiting');
+  watch(
+    () => props.projectId,
+    (projectId, _, clean) => {
+      page.value = undefined;
+      error.value = '';
+      filter.value = 'waiting';
+      let live = true,
+        loading = false,
+        dirty = false;
+      async function refresh() {
+        dirty = true;
+        if (loading) return;
+        loading = true;
+        try {
+          while (live && dirty) {
+            dirty = false;
+            const response = await props.host.invoke<unknown>(managementChannel, {
+              op: 'read',
+              projectId,
+            });
+            if (!live) return;
+            if (!response.success) throw new Error(response.error);
+            page.value = managementPage.parse(response.data);
+            error.value = '';
+          }
+        } catch (e) {
+          if (live) error.value = errorToString(e);
+        } finally {
+          loading = false;
+        }
+      }
+      const stop = observeProject(projectId, refresh);
+      void refresh();
+      clean(() => {
+        live = false;
+        stop();
+      });
+    },
+    { immediate: true }
+  );
+  const tasks = computed(
+    () =>
+      page.value?.tasks.filter(
+        t =>
+          filter.value === 'all' ||
+          (filter.value === 'waiting' ? t.waiting : t.category === filter.value)
+      ) ?? []
+  );
+  async function open(id: string, name: string, rowId?: string) {
+    try {
+      await getWorkspaceNavigationPort().openDocumentTarget({
+        type: 'base',
+        projectId: props.projectId,
+        documentId: id,
+        displayName: name,
+        parameters: rowId ? { rowId } : undefined,
+      });
+    } catch (e) {
+      error.value = errorToString(e);
+    }
+  }
+  return { page, error, filter, tasks, open };
+}

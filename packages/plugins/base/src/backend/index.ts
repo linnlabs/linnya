@@ -1,3 +1,4 @@
+import { managementChanged } from '../shared/features/projectManagement/messages';
 import { submitPluginGeneration } from '@plugin/backend/pluginGeneration';
 import { generationBatches } from './features/generation/batches';
 import { handoffMigration } from './features/tasks/handoffs';
@@ -30,7 +31,7 @@ export function createBaseBackendPlugin(
       { id: 'base-generation-batches', activate() {}, deactivate: batches.close },
       { id: 'base-row-subscriptions', activate() {}, deactivate: subscriptions.close },
     ],
-    rendererPush: { channels: [rowChanged] },
+    rendererPush: { channels: [rowChanged, managementChanged] },
     // 磁盘安装的技能由宿主从制品目录发现，源码内联时须交付同一个资源根。
     skillResourceRoots: ['disk', 'disk-only'].includes(
       process.env.LINNYA_PLUGIN_BACKEND_LOADING ?? ''

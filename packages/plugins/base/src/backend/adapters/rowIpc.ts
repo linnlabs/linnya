@@ -1,3 +1,10 @@
+import {
+  managementChannel,
+  managementChanged,
+  managementRequest,
+} from '../../shared/features/projectManagement/messages';
+import { projectManagement, waitingTasks } from '../features/projectManagement/overview';
+import { broadcastRendererPluginMessage } from '@plugin/backend/pluginRendererPush';
 import { listProjectAgents } from '@plugin/backend/projectReadRuntime';
 import { editLayout } from '../features/baseDocument/editLayout';
 import { moveBoardCard } from '../features/gridOperations/moveBoardCard';
@@ -126,8 +133,36 @@ export function rowIpc(
   batches: ReturnType<typeof generationBatches>
 ): BackendPluginIpcContribution {
   return {
-    channels: [rowInvoke, taskInvoke, generationChannel],
+    channels: [rowInvoke, taskInvoke, generationChannel, managementChannel],
     register(manager, register) {
+      register(basePluginMeta.id, managementChannel, (event, payload) => {
+        assertPluginRuntimeEnabled({
+          pluginId: basePluginMeta.id,
+          pluginName: basePluginMeta.name,
+          action: '查看项目管理',
+        });
+        const msg = managementRequest.parse(payload),
+          context = readBackendPluginRendererContext(event);
+        context?.signal.throwIfAborted();
+        const db = workspaceDatabase(manager),
+          { records } = rowsFor(db, msg.projectId).access;
+        if (msg.op === 'read')
+          return { success: true, data: projectManagement(db, msg.projectId, records) };
+        if (msg.op === 'count')
+          return { success: true, data: waitingTasks(db, msg.projectId, records).length };
+        if ('subscriptionId' in msg) {
+          if (msg.op === 'watch')
+            subscriptions.register(msg.subscriptionId, context, () =>
+              records.subscribe(null, () =>
+                broadcastRendererPluginMessage(basePluginMeta.id, managementChanged, {
+                  subscriptionId: msg.subscriptionId,
+                })
+              )
+            );
+          else subscriptions.release(msg.subscriptionId, context);
+        }
+        return { success: true, data: null };
+      });
       register(basePluginMeta.id, generationChannel, async (event, payload) => ({
         success: true,
         data: await handleGeneration(workspaceDatabase(manager), rowsFor, batches, event, payload),

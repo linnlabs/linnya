@@ -455,3 +455,27 @@ it('matches a named assignee using the registered agent of the current run', asy
   expect(await p.cli(claim, 'default')).toMatchObject({ code: 'assignee_mismatch' });
   expect(await p.cli(claim, 'owner')).toMatchObject({ ok: true, result: { action: 'claim' } });
 });
+
+it('summarizes active project tables and uses the task inbox for its badge', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const { projectManagement, waitingTasks } = await import(
+    '../base/src/backend/features/projectManagement/overview'
+  );
+  const review = p.seed({ [p.roles.status]: p.review, [p.roles.instructions]: '核对结尾' });
+  p.seed({ [p.roles.status]: p.done });
+  p.seed({ [p.roles.status]: p.doing });
+  const result = projectManagement(p.db, p.projectId, p.records);
+  expect(result.tables).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: p.table, total: 3, done: 1, doing: 1, waiting: 1 }),
+      expect.objectContaining({ id: p.otherId, total: 0, done: null }),
+    ])
+  );
+  expect(result.tasks.filter(t => t.waiting)).toMatchObject([
+    { rowId: review, title: '核对结尾', status: '校稿' },
+  ]);
+  expect(waitingTasks(p.db, p.projectId, p.records)).toHaveLength(1);
+});

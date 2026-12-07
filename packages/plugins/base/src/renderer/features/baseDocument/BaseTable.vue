@@ -22,6 +22,7 @@ import type { BaseView } from '../../../shared/definitions/view';
 import type { ViewSettings } from '../../../shared/features/baseDocument/layout';
 import TableStructureActions from './TableStructureActions.vue';
 const props = defineProps<{
+  initialRowId?: string;
   windowRevision?: number;
   emptyText: string;
   editorRegistry?: GridCellEditorRegistry;
@@ -40,7 +41,13 @@ const emit = defineEmits<{
   undo: [];
 }>();
 const grid = useTemplateRef<InstanceType<typeof BaseGrid>>('grid');
-const detailRow = shallowRef<string | null>(null);
+const detailRow = shallowRef<string | null>(props.initialRowId ?? null);
+watch(
+  () => props.initialRowId,
+  id => {
+    if (id) detailRow.value = id;
+  }
+);
 watch(
   () => props.view?.id,
   () => {
