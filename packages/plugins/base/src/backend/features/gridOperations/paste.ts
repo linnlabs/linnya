@@ -100,8 +100,14 @@ export function pasteCells(
       if (change.kind !== 'set') throw new Error('格子编辑必须生成 set 操作。');
       changes.push(change);
     } catch (error) {
-      if (error instanceof InputFailure)
-        return reject(error.code, error.message, row.rowId, error.fieldId);
+      if (error instanceof InputFailure) {
+        // 这里还在准备原子批次。提示应让用户知道标出的任务和普通行都没有写入。
+        const message =
+          error.code === 'user_interface_required'
+            ? '整批未写入，请先收回标出的任务，再重新粘贴。'
+            : error.message;
+        return reject(error.code, message, row.rowId, error.fieldId);
+      }
       throw error;
     }
   }

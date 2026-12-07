@@ -1,4 +1,4 @@
-import { settingsSchema } from '../generation/messages';
+import { settingsInputSchema } from '../generation/messages';
 import { z } from 'zod';
 import {
   SEMANTIC_OPTION_CATEGORIES,
@@ -45,7 +45,7 @@ export const mutation = z.discriminatedUnion('kind', [
   createSpec.extend({
     kind: z.literal('create'),
     containerId: id,
-    generation: settingsSchema.optional(),
+    generation: settingsInputSchema.optional(),
     ...version,
   }),
   target.extend({

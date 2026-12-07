@@ -74,6 +74,12 @@ export function resolveImageGenerationSize(
   return size;
 }
 
+/** 预检和执行读取同一份目录约束；只有非空的宽高比清单才限制模型按比例生成。 */
+export function readImageGenerationShapeConstraint(constraints: ImageGenerationConstraints | undefined) {
+  const ratios = constraints?.allowed_aspect_ratios;
+  return ratios?.length ? { kind: 'aspect_ratio' as const, ratios } : { kind: 'size' as const };
+}
+
 /**
  * 按模型约束准入画面形状：声明了宽高比列表的模型只接宽高比，其余只接尺寸。
  * 形状与模型不符时请求前失败，不替 Agent 换算（16:9 换成哪个 WxH 由 Provider 决定，换算等于猜）。
@@ -82,8 +88,8 @@ export function resolveImageGenerationShape(
   shape: ImageGenerationShape,
   constraints: ImageGenerationConstraints | undefined,
 ): ImageGenerationShape {
-  const aspectRatios = constraints?.allowed_aspect_ratios;
-  if (aspectRatios && aspectRatios.length > 0) {
+  const accepted = readImageGenerationShapeConstraint(constraints);
+  if (accepted.kind === 'aspect_ratio') {
     if (shape.kind !== 'aspect_ratio') {
       throw new ImageGenerationFailure(
         'protocol',
@@ -93,7 +99,7 @@ export function resolveImageGenerationShape(
       );
     }
     const aspectRatio = shape.aspectRatio.trim();
-    if (!aspectRatios.includes(aspectRatio)) {
+    if (!accepted.ratios.includes(aspectRatio)) {
       throw new ImageGenerationFailure(
         'protocol',
         'image_aspect_ratio_not_allowed',

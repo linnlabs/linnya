@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { registerDocumentAssetOwnership } from '@plugin/backend/documentAssetOwnership';
 import type { GenerationOutput } from '@plugin/backend/pluginGeneration';
 import type { SemanticRecordPort, SemanticRecordValue } from '@plugin/backend/semanticRecords';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
@@ -90,6 +91,14 @@ export function writeGenerationItem(
       if (result.kind === 'record_unavailable' || result.kind === 'container_unavailable')
         return 'row_unavailable';
       if (result.kind !== 'written') throw new Error(result.kind);
+      // 宿主生成时登记项目归属；表内预览还需要文档归属，只能在格子接受结果后一起提交。
+      if (output.kind === 'image')
+        registerDocumentAssetOwnership({
+          database: db,
+          documentId: target.containerId,
+          assetIds: output.assetIds,
+          usageHint: 'base-cell-image',
+        });
     }
   )();
   if (reason) plan.skipped.set(id, { id, state: 'skipped', reason });

@@ -61,6 +61,10 @@ export function createPluginGenerationExecution(host: {
       return { output: { kind: 'image', assetIds, modelId } };
     } catch (error) {
       if (signal.aborted) return { failure: 'cancelled' };
+      // 尺寸形式在供应商请求前校验，插件需要这个原因才能引导用户修改输入。
+      if (error instanceof ImageGenerationFailure && error.code === 'image_shape_mismatch') {
+        return { failure: error.code };
+      }
       // 用户确认后模型配置仍可能被移除，沿用用途未配置时的业务结果。
       if (error instanceof ImageGenerationFailure && (error.code === 'model_not_found' || error.code === 'route_missing')) {
         return { failure: IMAGE_GENERATION_TOOL_ERROR_CODES.modelNotConfigured };

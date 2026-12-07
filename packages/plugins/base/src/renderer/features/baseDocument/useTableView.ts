@@ -108,10 +108,37 @@ export function useTableView() {
     const listeners = new Set<(change: BaseRowChange) => void>();
     const source: BaseRowWindowSource = {
       ...transport,
+      generation: {
+        ...transport.generation,
+        async progress(id, batchId) {
+          const progress = await transport.generation.progress(id, batchId);
+          return {
+            ...progress,
+            items: progress.items.map(item =>
+              item.state === 'failed' && item.reason === 'image_shape_mismatch'
+                ? { ...item, message: translate('base.grid.generation.failureImageShapeMismatch') }
+                : item
+            ),
+          };
+        },
+        configure(request) {
+          const previous = layout.columns.find(
+            col => col.columnId === request.columnId
+          )?.generation;
+          return transport.generation.configure({
+            ...request,
+            settings: generation.settingsFromForm(request.settings, previous?.settings),
+          });
+        },
+      },
       columnOperations: {
         ...transport.columnOperations,
         async apply(request) {
-          const result = await transport.columnOperations.apply(request);
+          const result = await transport.columnOperations.apply(
+            request.kind === 'create' && request.generation
+              ? { ...request, generation: generation.settingsFromForm(request.generation) }
+              : request
+          );
           if (result.ok)
             undo.value =
               request.kind === 'remove' && result.result.changeId

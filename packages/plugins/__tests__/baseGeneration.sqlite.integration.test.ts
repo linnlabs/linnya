@@ -7,6 +7,7 @@ import type { GenerationStart } from '@plugin/backend/pluginGeneration';
 import type { BackendPluginIpcHandler } from '@plugin/backend/pluginIpcRuntime';
 import { duplicateWorkspaceDocument } from 'src/features/workspace/document-lifecycle/orchestration/duplicateWorkspaceDocument';
 import { createWorkspaceDocumentLifecycleProviderResolver } from 'src/app-hosts/linnya/adapters/document-lifecycle/createWorkspaceDocumentLifecycleProviderResolver';
+import { registerGeneratedProjectAssets } from 'src/domains/assets/features/generated-image-publication';
 import { baseWorkspace } from './fixtures/baseProject';
 import { createBaseBackendPlugin } from '../base/src/backend';
 import { openBaseRecords } from '../base/src/backend/adapters/baseHost';
@@ -205,6 +206,61 @@ it('trials a row, confirms six rows, retries only the provider failure and regen
   expect((await s.finish(returned.batchId)).items[0].state).toBe('completed');
 });
 
+it('counts only remaining empty cells after a five-row sample and keeps stopped rows out of failures', async ({
+  onTestFinished,
+}) => {
+  const hold = Promise.withResolvers<void>();
+  const calls: string[] = [];
+  const s = await studio(async (_project, work) => {
+    calls.push(work.item.id);
+    // 让前五条样稿和四条铺开结果写回，余下的请求停在模型端，稳定复现用户中途停止。
+    if (calls.length > 9) await hold.promise;
+    return { output: { kind: 'text', modelId: 'fixture', text: work.item.prompt } };
+  });
+  onTestFinished(s.close);
+  const input = s.field('提示词', 'text'),
+    columnId = s.field('摘要', 'text');
+  await s.invoke({
+    op: 'configure',
+    columnId,
+    expectedLayoutRevision: s.layout().revision,
+    settings: { kind: 'text', template: '{{1}}', inputColumnIds: [input] },
+  });
+  const ids = Array.from({ length: 21 }, (_, i) => {
+    const positionKey = String(i).padStart(2, '0');
+    const written = s.records.write({
+      kind: 'create',
+      containerId: s.tableId,
+      expectedRevision: 0,
+      positionKey,
+      cells: { [input]: { value: `材料 ${positionKey}` } },
+    });
+    assert(written.kind === 'written');
+    return written.receipt.id;
+  });
+  const trial = await s.gesture({ op: 'submit', columnId, scope: { kind: 'sample' } });
+  assert(trial.status === 'started');
+  await s.finish(trial.batchId);
+  expect(calls).toEqual(ids.slice(0, 5));
+  const run = await s.gesture({ op: 'submit', columnId, scope: { kind: 'empty' } });
+  assert(run.status === 'started');
+  try {
+    await vi.waitFor(() => expect(calls).toHaveLength(13));
+    await s.invoke({ op: 'stop', batchId: run.batchId });
+  } finally {
+    hold.resolve();
+  }
+  const stopped = await s.finish(run.batchId);
+  expect(s.host.summaries.map(summary => summary.itemCount)).toEqual([5, 16]);
+  expect(stopped.items.map(item => item.id)).toEqual(ids.slice(5));
+  expect(stopped.items.filter(item => item.state === 'completed')).toHaveLength(4);
+  expect(
+    stopped.items.filter(item => item.state === 'failed' && item.reason === 'cancelled')
+  ).toHaveLength(12);
+  expect(new Set(calls).size).toBe(calls.length);
+  expect(ids.filter(id => s.records.read(id)?.values[columnId] !== undefined)).toHaveLength(9);
+});
+
 it('keeps concurrent edits and trash intact while confirmed model calls finish', async ({
   onTestFinished,
 }) => {
@@ -248,6 +304,98 @@ it('keeps concurrent edits and trash intact while confirmed model calls finish',
     { id: rows[1].id, state: 'skipped', reason: 'row_changed' },
   ]);
   expect(s.records.read(rows[1].id)?.values[columnId]).toBeUndefined();
+});
+
+it('persists a concrete image shape at configuration and submits exactly that shape', async ({
+  onTestFinished,
+}) => {
+  const execute = vi.fn<GenerationExecution>(async () => ({
+    output: { kind: 'image', modelId: 'fixture', assetIds: ['cover'] },
+  }));
+  const s = await studio(execute);
+  onTestFinished(s.close);
+  const input = s.field('画面', 'text'),
+    columnId = s.field('封面', 'image');
+  s.db
+    .prepare(
+      "INSERT INTO assets(id,uri,storage_status,created_at) VALUES ('cover','asset:cover','local',1)"
+    )
+    .run();
+  registerGeneratedProjectAssets(s.db, s.projectId, ['cover']);
+  const row = s.records.write({
+    kind: 'create',
+    containerId: s.tableId,
+    expectedRevision: 0,
+    positionKey: 'a',
+    cells: { [input]: { value: '星空' } },
+  });
+  assert(row.kind === 'written');
+  for (const [draft, saved] of [
+    [{ kind: 'size' }, { kind: 'size', size: '1024x1024' }],
+    [
+      { kind: 'size', size: '512x768' },
+      { kind: 'size', size: '512x768' },
+    ],
+    [{ kind: 'aspect_ratio' }, { kind: 'aspect_ratio', aspectRatio: '1:1' }],
+    [
+      { kind: 'aspect_ratio', aspectRatio: '16:9' },
+      { kind: 'aspect_ratio', aspectRatio: '16:9' },
+    ],
+  ]) {
+    await s.invoke({
+      op: 'configure',
+      columnId,
+      expectedLayoutRevision: s.layout().revision,
+      settings: {
+        kind: 'image',
+        template: '{{1}}',
+        inputColumnIds: [input],
+        shape: draft,
+        count: 1,
+      },
+    });
+    expect(
+      s.layout().columns.find(col => col.columnId === columnId)?.generation?.settings
+    ).toMatchObject({ shape: saved });
+    const run = await s.gesture({ op: 'submit', columnId, scope: { kind: 'all' } });
+    assert(run.status === 'started');
+    expect((await s.finish(run.batchId)).items).toEqual([
+      { id: row.receipt.id, state: 'completed' },
+    ]);
+    expect(execute.mock.lastCall?.[1].item).toMatchObject({ shape: saved });
+  }
+});
+
+it('preserves the shape mismatch when a different model confirms a saved ratio', async ({
+  onTestFinished,
+}) => {
+  const execute = vi.fn<GenerationExecution>(async () => ({ failure: 'image_shape_mismatch' }));
+  const s = await studio(execute);
+  onTestFinished(s.close);
+  const input = s.field('场景', 'text'),
+    columnId = s.field('图片', 'image');
+  const shape = { kind: 'aspect_ratio', aspectRatio: '16:9' };
+  await s.invoke({
+    op: 'configure',
+    columnId,
+    expectedLayoutRevision: s.layout().revision,
+    settings: { kind: 'image', template: '{{1}}', inputColumnIds: [input], count: 1, shape },
+  });
+  const row = s.records.write({
+    kind: 'create',
+    containerId: s.tableId,
+    expectedRevision: 0,
+    positionKey: 'a',
+    cells: { [input]: { value: '月亮' } },
+  });
+  assert(row.kind === 'written');
+  const run = await s.gesture({ op: 'submit', columnId, scope: { kind: 'sample' } }, 'pixel-only');
+  assert(run.status === 'started');
+  expect((await s.finish(run.batchId)).items).toEqual([
+    { id: row.receipt.id, state: 'failed', reason: 'image_shape_mismatch' },
+  ]);
+  expect(execute.mock.lastCall?.[1].item).toMatchObject({ shape });
+  expect(s.records.read(row.receipt.id)?.values[columnId]).toBeUndefined();
 });
 
 it('forwards the missing image model reason and appends project assets on a confirmed retry', async ({
@@ -297,15 +445,22 @@ it('forwards the missing image model reason and appends project assets on a conf
     s.db
       .prepare("INSERT INTO assets(id,uri,storage_status,created_at) VALUES (?,?,'local',1)")
       .run(id, `asset:${id}`);
-    s.db
-      .prepare('INSERT INTO document_asset_links(document_node_id,asset_id) VALUES (?,?)')
-      .run(s.tableId, id);
   }
+  // 正式生成端口先发布到项目；只有成功写回的结果才属于这张表。
+  registerGeneratedProjectAssets(s.db, s.projectId, ['frame', 'frame2']);
+  const linked = () =>
+    s.db
+      .prepare(
+        'SELECT asset_id FROM document_asset_links WHERE document_node_id=? ORDER BY asset_id'
+      )
+      .all(s.tableId);
+  expect(linked()).toEqual([]);
   expect(await s.gesture({ op: 'retry', batchId: run.batchId, rowIds: [r.receipt.id] })).toEqual(
     run
   );
   expect((await s.finish(run.batchId)).items[0].state).toBe('completed');
   expect(execute).toHaveBeenCalledTimes(1);
+  expect(linked()).toEqual([{ asset_id: 'frame' }]);
   expect(s.records.readCellSource(r.receipt.id, columnId)).toMatchObject({
     modelId: 'first-model',
   });
@@ -320,6 +475,7 @@ it('forwards the missing image model reason and appends project assets on a conf
     kind: 'assets',
     assetIds: ['frame', 'frame2'],
   });
+  expect(linked()).toEqual([{ asset_id: 'frame' }, { asset_id: 'frame2' }]);
 });
 
 it('marks only shots using the changed reference image and separates settings changes from input changes', async ({

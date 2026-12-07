@@ -17,6 +17,9 @@ export const PluginGenerationRequestSchema = z.discriminatedUnion('kind', [
 
 // Renderer 持有用途绑定，App Server 持有执行准入事实。内网接口只交换选中的身份和安全结论。
 export const GenerationBindingQuerySchema = z.object({ text: id.optional(), image: id.optional() }).strict();
-const readiness = z.union([z.boolean(), z.enum(['capability_missing', 'route_missing', 'credential_missing'])]);
-export const GenerationReadinessFactsSchema = z.object({ text: readiness, image: readiness }).strict();
+const unavailable = z.union([z.literal(false), z.enum(['capability_missing', 'route_missing', 'credential_missing'])]);
+export const GenerationReadinessFactsSchema = z.object({
+  text: z.union([z.literal(true), unavailable]),
+  image: z.union([z.object({ shape: z.enum(['size', 'aspect_ratio']) }).strict(), unavailable]),
+}).strict();
 export type GenerationReadinessFacts = z.infer<typeof GenerationReadinessFactsSchema>;

@@ -11,6 +11,7 @@ import { latestPageReviews } from '../base/src/backend/features/tasks/reviews';
 import { withActionActor } from 'src/domains/action-ledger';
 import { baseWorkspace } from './fixtures/baseProject';
 import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
+import { pasteCells } from '../base/src/backend/features/gridOperations/paste';
 import { handleTaskRequest } from '../base/src/backend/adapters/taskIpc';
 import { editLayout } from '../base/src/backend/features/baseDocument/editLayout';
 import { readLayout } from '../base/src/backend/features/baseDocument/content';
@@ -663,6 +664,39 @@ it('projects human review controls even when the status column is hidden', async
   expect((await window()).rows[0].task?.actions.approve).toMatchObject({
     visible: true,
     disabled: false,
+  });
+});
+
+it('explains why a claimed task blocks the entire paste, including preceding ordinary rows', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const status = p.roles.status;
+  const ordinary = p.seed({ [status]: p.todo });
+  const claimed = p.seed({ [status]: p.todo });
+  expect(await p.cli(['task', 'claim', p.table, claimed, '1', 'start'])).toMatchObject({
+    ok: true,
+  });
+
+  const receipt = pasteCells(p.db, p.rowsFor(p.db, p.projectId, true), p.table, [
+    { rowId: ordinary, columnId: status, expectedVersion: 1, value: p.done },
+    { rowId: claimed, columnId: status, expectedVersion: 3, value: p.done },
+  ]);
+  expect(receipt).toEqual({
+    ok: false,
+    code: 'user_interface_required',
+    message: '整批未写入，请先收回标出的任务，再重新粘贴。',
+    cells: [
+      { rowId: ordinary, columnId: status, code: 'rolled_back' },
+      { rowId: claimed, columnId: status, code: 'user_interface_required' },
+    ],
+  });
+  expect(p.records.read(ordinary)).toMatchObject({ revision: 1, values: { [status]: p.todo } });
+  expect(p.records.read(claimed)).toMatchObject({
+    revision: 3,
+    claimedByConversationId: 'editor',
+    values: { [status]: p.doing },
   });
 });
 
