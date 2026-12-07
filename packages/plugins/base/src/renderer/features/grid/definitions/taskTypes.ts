@@ -1,39 +1,44 @@
-import type { BaseWindowRow } from '@plugin/base/shared';
+import type {
+  BaseGridTaskActionKind,
+  BaseGridTaskActionReceipt as SharedBaseGridTaskActionReceipt,
+  BaseGridTaskActionRequest,
+  BaseGridTaskActionState,
+  BaseGridTaskPort as SharedBaseGridTaskPort,
+  BaseGridTaskRowState as SharedBaseGridTaskRowState,
+  BaseWindowRow,
+} from '@plugin/base/shared';
 
 export const BASE_GRID_TASK_ACTION_COLUMN_WIDTH = 344;
 
-export type BaseGridTaskActionKind = 'claim' | 'submit' | 'release';
+export type {
+  BaseGridTaskActionKind,
+  BaseGridTaskActionRequest,
+  BaseGridTaskActionState,
+};
 
-export interface BaseGridTaskActionState {
-  readonly visible: boolean;
-  readonly disabled: boolean;
-  readonly disabledReason?: string;
+/** 界面上由人执行的三类任务动作：收回、通过、退回。领取/提交/释放仅由对话里的 Agent 执行。 */
+export type BaseGridHumanTaskActionKind = 'reclaim' | 'approve' | 'return';
+
+export type BaseGridTaskNoteKind = 'return' | 'submit';
+
+/**
+ * 详情面板展示的任务审核/交付说明条目。
+ */
+export interface BaseGridTaskNoteEntry {
+  readonly id: string;
+  readonly kind: BaseGridTaskNoteKind;
+  readonly note: string;
+  /** 活动时间戳（Unix 毫秒），用于按时间倒序排列。 */
+  readonly createdAt: number | null;
+  /** 可选：填写者名称（如领取该任务的 Agent 或审核人）。 */
+  readonly authorLabel?: string | null;
 }
 
 /**
- * 单行任务运行态投影：全部由宿主或后端端口交付，界面只负责展示与派发，不在前端判断任务状态机或权限规则。
+ * 兼容共享 `BaseGridTaskRowState` 的渲染端行投影；当端口额外提供 `notes` 时详情面板自动展示。
  */
-export interface BaseGridTaskRowState {
-  readonly rowId: string;
-  /** 领取者展示名；未领取时为 null。 */
-  readonly claimantLabel: string | null;
-  /** 是否由当前操作者之外的他人或对话领取。 */
-  readonly claimedByOther?: boolean;
-  /** 最近活动时间戳（Unix 毫秒），无活动时为 null。 */
-  readonly lastActivityAt: number | null;
-  readonly actions: {
-    readonly claim: BaseGridTaskActionState;
-    readonly submit: BaseGridTaskActionState;
-    readonly release: BaseGridTaskActionState;
-  };
-}
-
-export interface BaseGridTaskActionRequest {
-  readonly containerId: string;
-  readonly rowId: string;
-  readonly version: number;
-  readonly action: BaseGridTaskActionKind;
-  readonly note?: string;
+export interface BaseGridTaskRowState extends SharedBaseGridTaskRowState {
+  readonly notes?: readonly BaseGridTaskNoteEntry[];
 }
 
 export type BaseGridTaskActionReceipt =
@@ -42,18 +47,19 @@ export type BaseGridTaskActionReceipt =
       readonly version: number;
       readonly rowState?: BaseGridTaskRowState;
     }
-  | {
-      readonly ok: false;
-      readonly code: string;
-      readonly message: string;
-      readonly claimedByLabel?: string;
-    };
+  | Extract<SharedBaseGridTaskActionReceipt, { readonly ok: false }>;
 
-export interface BaseGridTaskPort {
-  /** 同步读取当前行的任务协作投影，供十万行虚拟列表零阻塞渲染。 */
+/**
+ * 兼容共享 `BaseGridTaskPort` 的渲染端任务端口；不改动共享定义即可向后兼容 `notes` / `readNotes`。
+ */
+export interface BaseGridTaskPort extends SharedBaseGridTaskPort {
   readonly getRowState: (row: BaseWindowRow) => BaseGridTaskRowState | null;
-  /** 可选：调用后端端口执行领取、提交或释放；未提供时界面仍派发事件交由宿主接管。 */
   readonly executeAction?: (
     request: BaseGridTaskActionRequest
   ) => Promise<BaseGridTaskActionReceipt>;
+  /** 可选：按行异步读取退回意见与交付说明历史，供详情面板倒序展示与折叠。 */
+  readonly readNotes?: (
+    containerId: string,
+    rowId: string
+  ) => Promise<readonly BaseGridTaskNoteEntry[]>;
 }

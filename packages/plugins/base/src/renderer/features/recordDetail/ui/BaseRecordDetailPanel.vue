@@ -13,13 +13,13 @@ import { ChevronIcon, CloseIcon, LinkIcon } from '@linnya/renderer-ui/icons';
 import { computed, nextTick, ref, watch } from 'vue';
 import {
   BaseGridCellEditor,
+  BaseTaskActionDialogs,
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
   resolveCellEditorRegistration,
   resolveGridText,
   useGridTasks,
   type BaseGridColumn,
   type BaseGridTableSource,
-  type BaseGridTaskActionKind,
   type BaseGridTaskActionRequest,
   type GridCellEditorRegistry,
   type GridEditCommitReason,
@@ -90,10 +90,22 @@ const tasks = useGridTasks({
 
 const taskRowState = computed(() => tasks.getRowState(detail.record.value ?? undefined));
 
-function handleDetailTaskAction(kind: BaseGridTaskActionKind, note?: string): void {
+function handleDetailApprove(): void {
   const rec = detail.record.value;
   if (!rec) return;
-  void tasks.executeTaskAction(rec, kind, note);
+  void tasks.executeTaskAction(rec, 'approve');
+}
+
+function handleDetailRequestReclaim(): void {
+  const rec = detail.record.value;
+  if (!rec) return;
+  tasks.requestHumanAction(rec, 'reclaim');
+}
+
+async function handleDetailSubmitReturn(note: string): Promise<boolean> {
+  const rec = detail.record.value;
+  if (!rec) return false;
+  return tasks.executeTaskAction(rec, 'return', note);
 }
 
 const titleRegistration = computed(() =>
@@ -382,8 +394,10 @@ useEscapeLayer({
               ? tasks.taskNotice.value
               : null
           "
+          :submit-return="handleDetailSubmitReturn"
           :translate="translate"
-          @action="handleDetailTaskAction"
+          @approve="handleDetailApprove"
+          @request-reclaim="handleDetailRequestReclaim"
           @clear-notice="tasks.clearNotice"
         />
 
@@ -474,6 +488,16 @@ useEscapeLayer({
       @cancel="handleCancelEdit"
       @resolve-conflict-use-mine="() => void detail.editController.resolveConflictUseMine()"
       @resolve-conflict-use-latest="detail.editController.resolveConflictUseLatest"
+    />
+
+    <BaseTaskActionDialogs
+      :pending-reclaim="tasks.pendingReclaim.value"
+      :pending-return="null"
+      :show-return-popover="false"
+      :busy="Boolean(tasks.busyRowId.value)"
+      :translate="translate"
+      @confirm-reclaim="() => void tasks.confirmReclaim()"
+      @cancel="tasks.cancelPendingDialog"
     />
   </aside>
 </template>

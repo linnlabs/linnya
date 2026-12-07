@@ -576,7 +576,9 @@ defineExpose({
             :is-row-active="isRowActive(item.slot.index)"
             :delete-label="deleteSelectedLabel()"
             :translate="translate"
-            @task-action="kind => item.record && tasks.executeTaskAction(item.record, kind)"
+            @task-action="
+              (kind, anchorEl) => item.record && tasks.requestHumanAction(item.record, kind, anchorEl)
+            "
             @insert-below="structureOps.insertRowBelowActive()"
             @delete-selected="structureOps.deleteSelectedRows()"
           />
@@ -605,6 +607,7 @@ defineExpose({
       :edit-controller="editController"
       :column-menu="columnMenu"
       :generation="generation"
+      :tasks="tasks"
       :translate="translate"
       :on-commit-edit="handleEditorCommit"
       :on-commit-direct-value="commitDirectValueAndMove"

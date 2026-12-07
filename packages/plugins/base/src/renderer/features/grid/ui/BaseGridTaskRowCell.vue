@@ -8,7 +8,10 @@ import {
   formatTaskMessage,
   type TaskMessageKey,
 } from '../definitions/taskMessages';
-import type { BaseGridTaskActionKind, BaseGridTaskRowState } from '../definitions/taskTypes';
+import type {
+  BaseGridHumanTaskActionKind,
+  BaseGridTaskRowState,
+} from '../definitions/taskTypes';
 import { formatTaskLastActivity } from '../orchestration/useGridTasks';
 
 const props = withDefaults(
@@ -26,7 +29,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-  action: [kind: BaseGridTaskActionKind];
+  action: [kind: BaseGridHumanTaskActionKind, anchorEl: HTMLElement | null];
 }>();
 
 function tTask(
@@ -47,6 +50,20 @@ const claimantText = computed(() => {
 const activityText = computed(() =>
   formatTaskLastActivity(props.state.lastActivityAt, props.translate)
 );
+
+const reclaimAction = computed(() => props.state.actions.reclaim);
+const approveAction = computed(() => props.state.actions.approve);
+const returnAction = computed(() => props.state.actions.return);
+
+// 动作可见性严格以端口状态为准，待办/已完成/已取消无动作时不挂载操作区。
+const hasAnyHumanAction = computed(() =>
+  Boolean(reclaimAction.value?.visible || approveAction.value?.visible || returnAction.value?.visible)
+);
+
+function triggerAction(kind: BaseGridHumanTaskActionKind, event: MouseEvent): void {
+  const anchorEl = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  emit('action', kind, anchorEl);
+}
 </script>
 
 <template>
@@ -69,7 +86,7 @@ const activityText = computed(() =>
           'base-grid-task__claimant--empty': !state.claimantLabel,
         }"
         data-task-claimant="true"
-        :title="claimantText"
+        :data-linnya-tooltip="claimantText"
       >
         <DocumentPersonIcon class="base-grid-task__icon" aria-hidden="true" />
         <span class="base-grid-task__claimant-text">{{ claimantText }}</span>
@@ -80,40 +97,53 @@ const activityText = computed(() =>
       </span>
     </div>
 
-    <div class="base-grid-task__actions">
-      <BaseButton
-        v-if="state.actions.claim.visible"
-        size="sm"
-        variant="secondary"
-        :disabled="busy || state.actions.claim.disabled"
-        :title="state.actions.claim.disabledReason"
-        data-task-action="claim"
-        @click.stop="emit('action', 'claim')"
+    <div v-if="hasAnyHumanAction" class="base-grid-task__actions">
+      <span
+        v-if="approveAction?.visible"
+        class="base-grid-task__action-wrap"
+        :data-linnya-tooltip="approveAction.disabled ? approveAction.disabledReason : undefined"
       >
-        {{ tTask('base.grid.task.actionClaim') }}
-      </BaseButton>
-      <BaseButton
-        v-if="state.actions.submit.visible"
-        size="sm"
-        variant="primary"
-        :disabled="busy || state.actions.submit.disabled"
-        :title="state.actions.submit.disabledReason"
-        data-task-action="submit"
-        @click.stop="emit('action', 'submit')"
+        <BaseButton
+          size="sm"
+          variant="primary"
+          :disabled="busy || approveAction.disabled"
+          data-task-action="approve"
+          @click.stop="triggerAction('approve', $event)"
+        >
+          {{ tTask('base.grid.task.actionApprove') }}
+        </BaseButton>
+      </span>
+      <span
+        v-if="returnAction?.visible"
+        class="base-grid-task__action-wrap"
+        :data-linnya-tooltip="returnAction.disabled ? returnAction.disabledReason : undefined"
       >
-        {{ tTask('base.grid.task.actionSubmit') }}
-      </BaseButton>
-      <BaseButton
-        v-if="state.actions.release.visible"
-        size="sm"
-        variant="ghost"
-        :disabled="busy || state.actions.release.disabled"
-        :title="state.actions.release.disabledReason"
-        data-task-action="release"
-        @click.stop="emit('action', 'release')"
+        <BaseButton
+          size="sm"
+          variant="secondary"
+          :disabled="busy || returnAction.disabled"
+          data-task-action="return"
+          @click.stop="triggerAction('return', $event)"
+        >
+          {{ tTask('base.grid.task.actionReturn') }}
+        </BaseButton>
+      </span>
+      <span
+        v-if="reclaimAction?.visible"
+        class="base-grid-task__action-wrap"
+        :data-linnya-tooltip="reclaimAction.disabled ? reclaimAction.disabledReason : undefined"
       >
-        {{ tTask('base.grid.task.actionRelease') }}
-      </BaseButton>
+        <BaseButton
+          size="sm"
+          variant="ghost"
+          tone="danger"
+          :disabled="busy || reclaimAction.disabled"
+          data-task-action="reclaim"
+          @click.stop="triggerAction('reclaim', $event)"
+        >
+          {{ tTask('base.grid.task.actionReclaim') }}
+        </BaseButton>
+      </span>
     </div>
   </div>
 </template>

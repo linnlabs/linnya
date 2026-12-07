@@ -1,4 +1,4 @@
-/* 任务表行上与详情面板的领取者、最近活动及领取/提交/释放样式（全部消费 @linnya/renderer-ui 令牌）。 */
+/* 任务表行上与详情面板的领取者、最近活动及收回/通过/退回审核样式（全部消费 @linnya/renderer-ui 令牌）。 */
 
 /* 任务协作列不固定在右缘，作为正常表尾列随表横向排布，绝不遮挡相邻数据列。 */
 .base-grid__cell--task-end,
@@ -156,9 +156,84 @@
   line-height: var(--line-height-caption);
 }
 
+.base-grid-task__action-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.base-grid-task__return-popover {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 300px;
+  max-width: min(340px, calc(100vw - var(--space-6)));
+  padding: var(--space-3);
+  font-family: var(--font-family-default);
+}
+
+.base-grid-task__return-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.base-grid-task__return-title {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  font-weight: var(--font-weight-semibold);
+}
+
+.base-grid-task__return-hint,
+.base-detail-task__return-hint {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.base-grid-task__return-error {
+  margin: 0;
+  color: var(--color-error-text);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.base-grid-task__return-actions,
+.base-detail-task__return-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1-5);
+}
+
 .base-detail-task__actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1-5);
+}
+
+.base-detail-task__disabled-reason {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.base-detail-task__return-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  padding: var(--space-2);
+  border: var(--border-width-hairline) solid var(--color-border-light);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-subtle);
+}
+
+.base-detail-task__return-label {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  font-weight: var(--font-weight-medium);
 }

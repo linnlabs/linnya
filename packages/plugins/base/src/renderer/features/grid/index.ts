@@ -12,15 +12,23 @@ export {
 export type { TaskMessageKey } from './definitions/taskMessages';
 export { BASE_GRID_TASK_ACTION_COLUMN_WIDTH } from './definitions/taskTypes';
 export type {
+  BaseGridHumanTaskActionKind,
   BaseGridTaskActionKind,
   BaseGridTaskActionReceipt,
   BaseGridTaskActionRequest,
   BaseGridTaskActionState,
+  BaseGridTaskNoteEntry,
+  BaseGridTaskNoteKind,
   BaseGridTaskPort,
   BaseGridTaskRowState,
 } from './definitions/taskTypes';
 export { formatTaskLastActivity, useGridTasks } from './orchestration/useGridTasks';
-export type { GridTaskNotice, UseGridTasksOptions } from './orchestration/useGridTasks';
+export type {
+  GridTaskNotice,
+  PendingTaskReclaim,
+  PendingTaskReturn,
+  UseGridTasksOptions,
+} from './orchestration/useGridTasks';
 export {
   GENERATION_MESSAGES_EN,
   GENERATION_MESSAGES_ZH,
@@ -413,3 +421,4 @@ export { default as BaseGridCellSourceBadge } from './ui/BaseGridCellSourceBadge
 export { default as BaseGridChoiceAndDateEditor } from './ui/editors/BaseGridChoiceAndDateEditor.vue';
 export { default as BaseGridStructuredEditor } from './ui/editors/BaseGridStructuredEditor.vue';
 export { default as BaseGridViewToolbar } from './ui/BaseGridViewToolbar.vue';
+export { default as BaseTaskActionDialogs } from './ui/BaseTaskActionDialogs.vue';
