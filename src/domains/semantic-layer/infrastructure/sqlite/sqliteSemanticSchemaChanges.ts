@@ -1,3 +1,5 @@
+import type { DefaultChange, ObjectValueChange, RevertAdjustments, UndoData, ValueBefore } from '../../features/schema-changes/definitions/semanticChangeUndo';
+import { previewInRolledBackTransaction } from '../../../../shared/database/previewInRolledBackTransaction';
 import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 
@@ -57,43 +59,7 @@ interface ChangeRow {
   readonly root_agent_id: string | null;
 }
 
-interface TaggedObject { readonly kind: SemanticObjectKind; readonly id: string; readonly createdAt: number }
-interface ValueBefore { readonly kind: SemanticObjectKind; readonly id: string; readonly before: SemanticValue }
-/** 旧批次只保存 before；新批次保存实际写入值，避免撤回时依赖当时的时区或转换规则。 */
-interface ObjectValueChange extends ValueBefore { readonly after?: SemanticValue | null }
-/** 标签字段默认值的改前、改后；`null` 表示没有默认值。撤回时只在当前仍是 after 时改回 before。 */
-interface DefaultChange { readonly tagId: string; readonly before: SemanticValue; readonly after: SemanticValue | null }
 interface DefaultRow { readonly tag_id: string; readonly default_json: string }
-/** 撤回改类型、改选项时，不在差量里的值与默认值按回退后的定义整理掉的部分；旧值另在对象版本里。 */
-interface RevertAdjustments { readonly values: readonly ValueBefore[]; readonly defaults: readonly DefaultChange[] }
-
-/** 撤回所需的差量，按种类各一种形状；只在本文件内读写。 */
-type UndoData =
-  | { readonly kind: 'rename_tag'; readonly tagId: string; readonly from: string; readonly to: string }
-  | {
-    readonly kind: 'merge_tags'; readonly sourceId: string; readonly targetId: string;
-    readonly objects: readonly (TaggedObject & { readonly hadTarget: boolean })[];
-    readonly addedFields: readonly string[];
-  }
-  | { readonly kind: 'delete_tag'; readonly tagId: string; readonly objects: readonly TaggedObject[] }
-  | { readonly kind: 'rename_property'; readonly propertyId: string; readonly from: string; readonly to: string }
-  | { readonly kind: 'delete_property'; readonly propertyId: string }
-  | {
-    readonly kind: 'change_property_type'; readonly propertyId: string;
-    readonly from: { readonly valueType: SemanticValueType; readonly options: readonly SemanticSelectOption[] };
-    readonly to: { readonly valueType: SemanticValueType; readonly options: readonly SemanticSelectOption[] };
-    readonly values: readonly ObjectValueChange[];
-    /** 迁移前的改动没有这一项。 */
-    readonly defaults?: readonly DefaultChange[];
-    readonly reverted?: RevertAdjustments;
-  }
-  | {
-    readonly kind: 'update_options'; readonly propertyId: string;
-    readonly before: readonly SemanticSelectOption[]; readonly after: readonly SemanticSelectOption[];
-    readonly values: readonly ObjectValueChange[];
-    readonly defaults?: readonly DefaultChange[];
-    readonly reverted?: RevertAdjustments;
-  };
 
 export interface SemanticSchemaChangeContext {
   readonly db: Database.Database;
@@ -163,8 +129,8 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
   );
   const writeDefault = db.prepare('UPDATE semantic_tag_fields SET default_json = ? WHERE tag_id = ? AND property_id = ?');
   const insertObjectTag = db.prepare(`
-    INSERT OR IGNORE INTO semantic_object_tags (object_kind, object_id, document_id, conversation_id, tag_id, created_at)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT OR IGNORE INTO semantic_object_tags (object_kind, object_id, document_id, conversation_id, record_id, tag_id, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
   `);
   const deleteObjectTag = db.prepare('DELETE FROM semantic_object_tags WHERE object_kind = ? AND object_id = ? AND tag_id = ?');
 
@@ -172,6 +138,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
 
   /** 对象仍在（文档没被物理删除）。对话对象第一版不开放，按不存在处理。 */
   function objectExists(kind: SemanticObjectKind, id: string): boolean {
+    if (kind === 'record') return !!db.prepare('SELECT 1 FROM semantic_records WHERE id = ?').get(id);
     return kind === 'document' && documents.read(id) !== null;
   }
 
@@ -469,6 +436,64 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
     }
   }
 
+  // 正式执行与试做共用改动集合。文档管理入口只显示其中的文档数量，记录可与文档同 ID。
+  const updateOptions = createWorkspaceWriteTransaction(db, (idOrName: string, input: readonly SemanticOptionInput[]) => {
+    const property = editableProperty(idOrName);
+    if (property.valueType !== 'select' && property.valueType !== 'multi_select') {
+      throw new SemanticLayerError('invalid_definition', `“${property.name}”不是单选或多选，没有选项`);
+    }
+    const after = input.map(option => {
+      if (option.id !== undefined && !property.options.some(existing => existing.id === option.id)) {
+        throw new SemanticLayerError('invalid_definition', `“${property.name}”没有选项 ${option.id}`);
+      }
+      return { id: option.id ?? newId(), name: cleanSemanticName(option.name) };
+    });
+    if (after.length === 0) throw new SemanticLayerError('invalid_definition', '至少要留一个选项');
+    const keys = after.map(option => option.name.normalize('NFKC').toLowerCase());
+    if (new Set(keys).size !== keys.length) throw new SemanticLayerError('invalid_definition', '选项名重复');
+    const kept = new Set(after.map(option => option.id));
+    if (kept.size !== after.length) throw new SemanticLayerError('invalid_definition', '同一个已有选项不能对应多个名称');
+    const removed = property.options.filter(option => !kept.has(option.id));
+    const removedIds = new Set(removed.map(option => option.id));
+    const at = now();
+    writeOptions(property.id, property.valueType, after);
+    const values: ObjectValueChange[] = [];
+    if (removedIds.size) {
+      for (const row of valuedWith.all(property.id)) {
+        const before = (JSON.parse(row.property_values) as Values)[property.id];
+        if (before === undefined) continue;
+        const list = Array.isArray(before) ? before : [before];
+        if (!list.some(id => typeof id === 'string' && removedIds.has(id))) continue;
+        const next = keepExistingOptions({ ...property, options: after }, before);
+        values.push({ kind: row.object_kind, id: row.object_id, before, after: next ?? null });
+        bumpObject(row.object_kind, row.object_id, at, current => next === undefined
+          ? withoutKey(current, property.id) : { ...current, [property.id]: next });
+      }
+    }
+    const defaults = removedIds.size ? rewriteDefaults(property.id, value => {
+      const list = Array.isArray(value) ? value : [value];
+      const rest = list.filter(id => typeof id === 'string' && !removedIds.has(id));
+      if (rest.length === list.length) return value;
+      return property.valueType === 'multi_select' && rest.length ? rest : undefined;
+    }) : [];
+    const beforeById = new Map(property.options.map(option => [option.id, option.name]));
+    const change = record(
+      {
+        kind: 'update_options', property: property.name,
+        added: after.filter(option => !beforeById.has(option.id)).map(option => option.name),
+        renamed: after.flatMap(option => {
+          const from = beforeById.get(option.id);
+          return from !== undefined && from !== option.name ? [{ from, to: option.name }] : [];
+        }),
+        removed: removed.map(option => option.name),
+        objects: values.length,
+      },
+      { kind: 'update_options', propertyId: property.id, before: property.options, after, values, defaults },
+      at,
+    );
+    return { change, impact: { removed: removed.map(option => option.name), documents: values.filter(v => v.kind === 'document').length } };
+  });
+
   return {
     renameTag(idOrName: string, name: string, options: { readonly allowSimilar?: boolean } = {}): SemanticSchemaChange {
       return rename('tag', idOrName, name, options.allowSimilar === true);
@@ -589,66 +614,11 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
       })();
     },
 
-    /**
-     * 编辑单选、多选的选项：带 ID 的保留（可改名、调顺序），不带 ID 的新建，没列出的删除；
-     * 用到被删选项的值随之清除（多选只去掉那一项），原值记进这批改动。
-     */
-    updatePropertyOptions(idOrName: string, input: readonly SemanticOptionInput[]): SemanticSchemaChange {
-      return createWorkspaceWriteTransaction(db, (): SemanticSchemaChange => {
-        const property = editableProperty(idOrName);
-        if (property.valueType !== 'select' && property.valueType !== 'multi_select') {
-          throw new SemanticLayerError('invalid_definition', `“${property.name}”不是单选或多选，没有选项`);
-        }
-        const after = input.map(option => {
-          if (option.id !== undefined && !property.options.some(existing => existing.id === option.id)) {
-            throw new SemanticLayerError('invalid_definition', `“${property.name}”没有选项 ${option.id}`);
-          }
-          return { id: option.id ?? newId(), name: cleanSemanticName(option.name) };
-        });
-        if (after.length === 0) throw new SemanticLayerError('invalid_definition', '至少要留一个选项');
-        const keys = after.map(option => option.name.normalize('NFKC').toLowerCase());
-        if (new Set(keys).size !== keys.length) throw new SemanticLayerError('invalid_definition', '选项名重复');
-        const kept = new Set(after.map(option => option.id));
-        if (kept.size !== after.length) throw new SemanticLayerError('invalid_definition', '同一个已有选项不能对应多个名称');
-        const removed = property.options.filter(option => !kept.has(option.id));
-        const removedIds = new Set(removed.map(option => option.id));
-        const at = now();
-        writeOptions(property.id, property.valueType, after);
-        const values: ObjectValueChange[] = [];
-        if (removedIds.size) {
-          for (const row of valuedWith.all(property.id)) {
-            const before = (JSON.parse(row.property_values) as Values)[property.id];
-            if (before === undefined) continue;
-            const list = Array.isArray(before) ? before : [before];
-            if (!list.some(id => typeof id === 'string' && removedIds.has(id))) continue;
-            const next = keepExistingOptions({ ...property, options: after }, before);
-            values.push({ kind: row.object_kind, id: row.object_id, before, after: next ?? null });
-            bumpObject(row.object_kind, row.object_id, at, current => next === undefined
-              ? withoutKey(current, property.id) : { ...current, [property.id]: next });
-          }
-        }
-        const defaults = removedIds.size ? rewriteDefaults(property.id, value => {
-          const list = Array.isArray(value) ? value : [value];
-          const rest = list.filter(id => typeof id === 'string' && !removedIds.has(id));
-          if (rest.length === list.length) return value;
-          return property.valueType === 'multi_select' && rest.length ? rest : undefined;
-        }) : [];
-        const beforeById = new Map(property.options.map(option => [option.id, option.name]));
-        return record(
-          {
-            kind: 'update_options', property: property.name,
-            added: after.filter(option => !beforeById.has(option.id)).map(option => option.name),
-            renamed: after.flatMap(option => {
-              const from = beforeById.get(option.id);
-              return from !== undefined && from !== option.name ? [{ from, to: option.name }] : [];
-            }),
-            removed: removed.map(option => option.name),
-            objects: values.length,
-          },
-          { kind: 'update_options', propertyId: property.id, before: property.options, after, values, defaults },
-          at,
-        );
-      })();
+    updatePropertyOptions(idOrName: string, input: readonly SemanticOptionInput[]) {
+      return updateOptions(idOrName, input).change;
+    },
+    previewPropertyOptions(idOrName: string, input: readonly SemanticOptionInput[]) {
+      return previewInRolledBackTransaction(db, () => updateOptions(idOrName, input).impact);
     },
 
     /** 最近的改动，新的在前。 */

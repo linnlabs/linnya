@@ -222,3 +222,20 @@ describe('删除与改类型', () => {
     expect(manage({ action: 'undo', change_id: 'missing' })).toMatchObject({ ok: false, code: 'change_not_found' });
   });
 });
+
+it('共用字段的记录与文档同 ID 时，标签管理预览只把真正的文档当作文档', () => {
+  const { db, research, a, c, status, year, research2 } = seed();
+  db.prepare('INSERT INTO semantic_record_containers(id) VALUES (?)').run(c);
+  db.prepare('INSERT INTO semantic_records(id,container_id,position_key) VALUES (?,?,?)').run(a, c, 'a0');
+  const layer = createSqliteSemanticLayer(db, { read: id => readWorkspaceDocumentIdentity(db, id) });
+  const write = { projectId: research, ref: { kind: 'record', id: a }, expectedRevision: 0 } as const;
+  const tagged = layer.tagObject(write, [research2.id]);
+  layer.setValues({ ...write, expectedRevision: tagged.revision }, { [year.id]: '2099', [status.id]: status.options[1].id });
+  expect(ok('preview', { action: 'preview', operation: { op: 'delete_tag', tag: research2.id } }).preview)
+    .toMatchObject({ kind: 'tag', documents: 2 });
+  expect(ok('preview', { action: 'preview', operation: {
+    op: 'update_options', property: status.id, options: [status.options[0]],
+  } }).preview).toMatchObject({ kind: 'options', documents: 1 });
+  const preview = ok('preview', { action: 'preview', operation: { op: 'change_property_type', property: year.id, value_type: 'number' } }).preview;
+  expect(preview).toMatchObject({ kind: 'type', total: 3, samples: { converted: [{ from: '2021' }] } });
+});

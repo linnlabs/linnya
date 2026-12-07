@@ -13,3 +13,5 @@ export { compileSemanticQuery, type CompiledSemanticQuery, type SemanticQueryDef
 export { matchSemanticQuery, registerSemanticFold, runSemanticQuery } from './features/query/orchestration/runSemanticQuery';
 export * from './features/schema-changes/definitions/semanticSchemaChanges';
 export { convertSemanticValue, optionsForConversion, semanticValueText, MAX_GENERATED_OPTIONS } from './features/schema-changes/functions/convertSemanticValue';
+export type { RecordContainerAccess } from './features/records/definitions/recordStorage';
+export { createSqliteRecordCollection } from './infrastructure/sqlite/records/createSqliteRecordCollection';

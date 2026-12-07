@@ -26,7 +26,6 @@ import {
   type SqliteSemanticLayer,
 } from 'src/domains/semantic-layer';
 import { readWorkspaceDocumentIdentity } from 'src/features/workspace/infrastructure/sqlite/workspaceDocumentProjection';
-import { previewInRolledBackTransaction } from 'src/shared/database/previewInRolledBackTransaction';
 import { createSqliteSavedFilterStore } from '../../../adapters/persistence/saved-filters';
 import { rewriteSavedFilterDefinition, type SavedFilterRewrite } from '../functions/rewriteSavedFilterDefinition';
 
@@ -75,7 +74,7 @@ function documentItem(row: DocumentRow) {
 
 function liveDocumentIds(db: Database.Database, refs: readonly SemanticObjectRef[]): string[] {
   const documents = readDocuments(db, refs.filter(ref => ref.kind === 'document').map(ref => ref.id));
-  return refs.filter(ref => documents.has(ref.id)).map(ref => ref.id);
+  return [...documents.keys()];
 }
 
 function conversationTitles(db: Database.Database, ids: readonly (string | null)[]): Map<string, string | null> {
@@ -267,9 +266,9 @@ export function previewSemanticSchemaOperation(db: Database.Database, operation:
       const preview = layer.previewPropertyType(operation.property, operation.value_type);
       const documents = readDocuments(db, [
         ...preview.samples.converted, ...preview.samples.failed, ...preview.samples.emptied,
-      ].map(sample => sample.ref.id), true);
+      ].filter(sample => sample.ref.kind === 'document').map(sample => sample.ref.id), true);
       const samples = (list: typeof preview.samples.converted) => list.flatMap(sample => {
-        const document = documents.get(sample.ref.id);
+        const document = sample.ref.kind === 'document' ? documents.get(sample.ref.id) : undefined;
         return document ? [{ document: documentItem(document), from: sample.from, to: sample.to }] : [];
       });
       return {
@@ -281,10 +280,8 @@ export function previewSemanticSchemaOperation(db: Database.Database, operation:
       };
     }
     case 'update_options': {
-      // 试做一次取到准确的影响，再整体回滚。
-      const summary = previewInRolledBackTransaction(db, () => layer.updatePropertyOptions(operation.property, operation.options).summary);
-      if (summary.kind !== 'update_options') throw new Error('选项预览得到了别的改动');
-      return { kind: 'options', removed: [...summary.removed], documents: summary.objects, saved_filters: savedFilters };
+      const impact = layer.previewPropertyOptions(operation.property, operation.options);
+      return { kind: 'options', removed: impact.removed, documents: impact.documents, saved_filters: savedFilters };
     }
     case 'rename_tag':
     case 'rename_property':

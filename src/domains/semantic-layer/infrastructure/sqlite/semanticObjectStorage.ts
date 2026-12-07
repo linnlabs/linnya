@@ -9,7 +9,7 @@ export const KEPT_SEMANTIC_VERSIONS = 50;
 
 /** 对象行的身份列：文档对象记 document_id，对话对象记 conversation_id，便于随所属对象级联删除。 */
 export function semanticObjectColumns(kind: SemanticObjectKind, id: string) {
-  return [kind, id, kind === 'document' ? id : null, kind === 'conversation' ? id : null] as const;
+  return [kind, id, kind === 'document' ? id : null, kind === 'conversation' ? id : null, kind === 'record' ? id : null] as const;
 }
 
 /**
@@ -26,14 +26,14 @@ export function recordSemanticObjectVersion(db: Database.Database, input: {
 }): void {
   const columns = semanticObjectColumns(input.kind, input.id);
   db.prepare(`
-    INSERT INTO semantic_object_values (object_kind, object_id, document_id, conversation_id, revision, property_values, updated_at)
-    VALUES (?, ?, ?, ?, ?, jsonb(?), ?)
+    INSERT INTO semantic_object_values (object_kind, object_id, document_id, conversation_id, record_id, revision, property_values, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, jsonb(?), ?)
     ON CONFLICT (object_kind, object_id) DO UPDATE SET
       revision = excluded.revision, property_values = excluded.property_values, updated_at = excluded.updated_at
   `).run(...columns, input.revision, input.valuesJson, input.at);
   db.prepare(`
-    INSERT INTO semantic_object_versions (object_kind, object_id, document_id, conversation_id, revision, tag_ids_json, property_values, recorded_at)
-    VALUES (?, ?, ?, ?, ?, ?, jsonb(?), ?)
+    INSERT INTO semantic_object_versions (object_kind, object_id, document_id, conversation_id, record_id, revision, tag_ids_json, property_values, recorded_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, jsonb(?), ?)
   `).run(...columns, input.revision, JSON.stringify(input.tagIds), input.valuesJson, input.at);
   db.prepare('DELETE FROM semantic_object_versions WHERE object_kind = ? AND object_id = ? AND revision <= ?')
     .run(input.kind, input.id, input.revision - KEPT_SEMANTIC_VERSIONS);

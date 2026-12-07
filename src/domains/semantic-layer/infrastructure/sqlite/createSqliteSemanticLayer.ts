@@ -254,11 +254,17 @@ export function createSqliteSemanticLayer(
   }
 
   /** 读写共用的对象检查；文档必须在调用方的项目内。写入另要求不在回收站。 */
-  function admitDocument(projectId: string, ref: SemanticObjectRef, forWrite: boolean) {
-    if (ref.kind !== 'document') {
-      throw new SemanticLayerError('unsupported_kind', '第一版只支持给文档打标签', { kind: ref.kind });
+  function admitObject(projectId: string, ref: SemanticObjectRef, forWrite: boolean) {
+    if (ref.kind === 'conversation') {
+      throw new SemanticLayerError('unsupported_kind', '对话暂不开放语义对象读写', { kind: ref.kind });
     }
-    const document = documents.read(ref.id);
+    const record = ref.kind === 'record' ? db.prepare<[string], { container_id: string; deleted_at: number | null }>(
+      'SELECT container_id, deleted_at FROM semantic_records WHERE id = ?').get(ref.id) : undefined;
+    if (ref.kind === 'record' && (!record || (forWrite && record.deleted_at !== null))) {
+      throw new SemanticLayerError('object_not_found', '记录不可用');
+    }
+    const document = documents.read(record?.container_id ?? ref.id);
+    if (record && document?.deletedAt !== null) throw new SemanticLayerError('object_not_found', '记录容器不可用');
     if (!document || (forWrite && document.deletedAt !== null)) {
       throw new SemanticLayerError('object_not_found', `找不到文档 ${ref.id}`);
     }
@@ -279,7 +285,7 @@ export function createSqliteSemanticLayer(
     change: (current: ObjectDraft) => ObjectDraft
   ): SemanticObjectState {
     return createWorkspaceWriteTransaction(db, (): SemanticObjectState => {
-      const document = admitDocument(write.projectId, write.ref, true);
+      const document = admitObject(write.projectId, write.ref, true);
       const current = readDraft(write.ref);
       if (current.revision !== write.expectedRevision) {
         throw new SemanticLayerError('revision_conflict', '对象已被改过，请重新读取后再写', {
@@ -300,8 +306,8 @@ export function createSqliteSemanticLayer(
       const removeTag = db.prepare('DELETE FROM semantic_object_tags WHERE object_kind = ? AND object_id = ? AND tag_id = ?');
       for (const id of removed) removeTag.run(write.ref.kind, write.ref.id, id);
       const insertTag = db.prepare(`
-        INSERT INTO semantic_object_tags (object_kind, object_id, document_id, conversation_id, tag_id, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO semantic_object_tags (object_kind, object_id, document_id, conversation_id, record_id, tag_id, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
       `);
       // 标签按打上的先后排序；同一批按传入顺序，created_at 依次加一。
       added.forEach((id, index) => insertTag.run(...columns, id, at + index));
@@ -309,7 +315,7 @@ export function createSqliteSemanticLayer(
         kind: write.ref.kind, id: write.ref.id, revision, tagIds: next.tagIds, valuesJson: JSON.stringify(next.values), at,
       });
       const actor = currentActionActor();
-      if (actor && document.projectId) {
+      if (actor && write.ref.kind === 'document' && document.projectId) {
         ledger ??= createSqliteActionLedger(db, { now });
         ledger.recorderFor(actor, 'fine').record({
           projectId: document.projectId,
@@ -462,7 +468,7 @@ export function createSqliteSemanticLayer(
     },
 
     readObject(projectId: string, ref: SemanticObjectRef): SemanticObjectState {
-      admitDocument(projectId, ref, false);
+      admitObject(projectId, ref, false);
       const draft = readDraft(ref);
       return project(ref, draft.revision, draft);
     },

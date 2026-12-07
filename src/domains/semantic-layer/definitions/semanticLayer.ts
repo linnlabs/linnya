@@ -5,8 +5,8 @@
  * 字段列表实时跟随标签，值只在填写时存；标签增删字段不迁移数据。
  */
 
-/** 对象种类由 Core 登记，插件不能新增。第一版只开放文档；对话的表结构已预留。 */
-export const SEMANTIC_OBJECT_KINDS = ['document', 'conversation'] as const;
+/** 对象种类由 Core 登记，插件不能新增。文档与记录各有归属；对话只预留表结构。 */
+export const SEMANTIC_OBJECT_KINDS = ['document', 'conversation', 'record'] as const;
 export type SemanticObjectKind = (typeof SEMANTIC_OBJECT_KINDS)[number];
 
 /** 第一版字段类型。关系字段随来龙去脉（关系表）一起做，公式与 AI 字段后置。 */
