@@ -38,6 +38,7 @@ export function formatNumberWithColumnFormat(
   options?: { readonly fallbackMaxFractionDigits?: number }
 ): string {
   if (!Number.isFinite(value)) return String(value);
+  const safeValue = Object.is(value, -0) ? 0 : value;
   const { prefix, suffix, decimalPlaces, useGrouping } = resolveColumnNumberFormat(column);
   const precision: Intl.NumberFormatOptions =
     decimalPlaces !== undefined
@@ -52,6 +53,6 @@ export function formatNumberWithColumnFormat(
         : {
             maximumSignificantDigits: 21,
           };
-  const formatted = new Intl.NumberFormat('en-US', { useGrouping, ...precision }).format(value);
+  const formatted = new Intl.NumberFormat('en-US', { useGrouping, ...precision }).format(safeValue);
   return `${prefix}${formatted}${suffix}`;
 }
