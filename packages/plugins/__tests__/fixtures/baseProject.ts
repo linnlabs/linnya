@@ -10,7 +10,7 @@ import {
 } from 'src/plugin-sdk/backend/testRuntime';
 import type { OpenBaseRecords } from '../../base/src/backend/adapters/baseHost';
 
-export async function baseProject() {
+export async function baseWorkspace() {
   const databaseService = new DatabaseService(':memory:');
   installPluginHostTestRuntime({
     installedPluginIds: ['platform', 'base'],
@@ -35,6 +35,22 @@ export async function baseProject() {
   if (!table || !other) throw new Error('未能创建表');
   const tableId = table.documentId,
     otherId = other.documentId;
+  return {
+    db,
+    context,
+    projectId,
+    tableId,
+    otherId,
+    plugin,
+    close() {
+      databaseService.close();
+      resetPluginHostTestRuntime();
+    },
+  };
+}
+export async function baseProject() {
+  const workspace = await baseWorkspace();
+  const { db, projectId, tableId, otherId } = workspace;
   const records = createSemanticRecordTestRuntime({
     projectId,
     documents: [tableId, otherId].map(id => ({ id, revision: 1, inTrash: false, container: true })),
@@ -52,18 +68,5 @@ export async function baseProject() {
       { columnId: 'link', type: 'relation' },
     ],
   });
-  return {
-    db,
-    context,
-    records,
-    open,
-    projectId,
-    tableId,
-    otherId,
-    plugin: createBaseBackendPlugin(open),
-    close() {
-      databaseService.close();
-      resetPluginHostTestRuntime();
-    },
-  };
+  return { ...workspace, records, open, plugin: createBaseBackendPlugin(open) };
 }

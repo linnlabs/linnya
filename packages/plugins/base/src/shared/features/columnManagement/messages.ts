@@ -1,0 +1,86 @@
+import { z } from 'zod';
+import {
+  SEMANTIC_OPTION_CATEGORIES,
+  SEMANTIC_OPTION_COLORS,
+} from '@app/schemas/semantic-field-values';
+import { BASE_COLUMN_TYPE_IDS } from '../../definitions/columnTypes';
+import type {
+  BaseColumnMutation,
+  BaseColumnPreview,
+  BaseColumnTypeTarget,
+  BaseColumnChangeResult,
+} from '../../definitions/columnOperations';
+
+const id = z.string().min(1),
+  name = z.string().trim().min(1),
+  revision = z.int().nonnegative();
+const type = z.enum(BASE_COLUMN_TYPE_IDS);
+export const newOption = z.strictObject({
+  name,
+  category: z.enum(SEMANTIC_OPTION_CATEGORIES).nullish(),
+  color: z.enum(SEMANTIC_OPTION_COLORS).nullish(),
+});
+export const fieldOption = newOption.extend({ id });
+const target = z.strictObject({ containerId: id, columnId: id, tagId: id.optional() });
+export const typeTarget = target.extend({ type }) satisfies z.ZodType<BaseColumnTypeTarget>;
+export const confirmation = z.object({ type, definitionRevision: revision, impactKey: id });
+const version = { expectedLayoutRevision: revision };
+export const mutation = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('create'),
+    containerId: id,
+    tagId: id,
+    viewId: id.nullable(),
+    type,
+    name,
+    options: z.array(newOption).optional(),
+    allowSimilar: z.boolean().optional(),
+    ...version,
+  }),
+  target.extend({
+    kind: z.literal('rename'),
+    name,
+    allowSimilar: z.boolean().optional(),
+    ...version,
+  }),
+  target.extend({ kind: z.literal('remove'), ...version }),
+  target.extend({
+    kind: z.literal('options'),
+    options: z.array(newOption.extend({ id: id.optional() })),
+    ...version,
+  }),
+  typeTarget.extend({ kind: z.literal('confirm'), confirmation, ...version }),
+  z.strictObject({ kind: z.literal('undo'), containerId: id, changeId: id, ...version }),
+]) satisfies z.ZodType<BaseColumnMutation>;
+export const columnMessage = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('columnTags'), request: z.strictObject({ containerId: id }) }),
+  z.strictObject({ op: z.literal('columnPreview'), request: typeTarget }),
+  z.strictObject({ op: z.literal('columnChange'), request: mutation }),
+]);
+export const tagsResult = z.array(z.strictObject({ id, name }));
+const preview = confirmation.extend({
+  affected: revision,
+  cleared: revision,
+  samples: z.array(
+    z.strictObject({
+      object: z.strictObject({ kind: z.enum(['document', 'record']), id }),
+      from: z.string(),
+      to: z.string().nullable(),
+    })
+  ),
+}) satisfies z.ZodType<BaseColumnPreview>;
+const changed = z.strictObject({
+  columnId: id,
+  revision,
+  changeId: id.nullable(),
+  savedFiltersSkipped: revision.optional(),
+}) satisfies z.ZodType<BaseColumnChangeResult>;
+const rejected = z.strictObject({ ok: z.literal(false), code: id, message: id });
+export const previewResult = z.discriminatedUnion('ok', [
+  rejected,
+  z.strictObject({ ok: z.literal(true), result: preview }),
+]);
+export const changeResult = z.discriminatedUnion('ok', [
+  rejected,
+  z.strictObject({ ok: z.literal(true), result: changed }),
+]);

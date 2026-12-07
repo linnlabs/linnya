@@ -3,6 +3,11 @@ import type { BaseColumn } from './layout';
 
 export function columnContext(access: BaseRecordAccess, col: BaseColumn) {
   if (col.type === 'select' || col.type === 'multi_select' || col.type === 'status') {
+    if (col.options)
+      return {
+        columnId: col.columnId,
+        options: col.options.map(o => ({ id: o.id, label: o.name })),
+      };
     if (!access.optionsFor) throw new Error('当前宿主未提供共享字段选项。');
     return { columnId: col.columnId, options: access.optionsFor(col.columnId) };
   }

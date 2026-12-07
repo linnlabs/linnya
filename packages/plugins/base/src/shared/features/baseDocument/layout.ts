@@ -1,3 +1,4 @@
+import { fieldOption } from '../columnManagement/messages';
 import { sortSchema, filterSchema } from '../rowWindow/messages';
 import { z } from 'zod';
 import { BASE_COLUMN_TYPE_IDS } from '../../definitions/columnTypes';
@@ -26,6 +27,11 @@ const viewSchema = z.strictObject({
   group: z
     .strictObject({ columnId: id, dateUnit: z.enum(['day', 'week', 'month']).optional() })
     .nullable(),
+  invalidReferences: z
+    .array(
+      z.strictObject({ columnId: id, label: name, usage: z.enum(['filter', 'sort', 'group']) })
+    )
+    .optional(),
   rowHeight: z.union([z.literal(36), z.literal(56), z.literal(88)]),
 }) satisfies z.ZodType<BaseView>;
 
@@ -33,6 +39,9 @@ const viewSchema = z.strictObject({
 const columnSchema = z
   .strictObject({
     columnId: id,
+    tagId: id.optional(),
+    selectStyle: z.enum(['status', 'select']).optional(),
+    options: z.array(fieldOption).optional(),
     type: z.enum(BASE_COLUMN_TYPE_IDS),
     label: name.optional(),
     settings: z
@@ -49,9 +58,10 @@ const columnSchema = z
     '列设置与显示类型不符'
   );
 export type BaseColumn = z.infer<typeof columnSchema>;
-const viewPatch = viewSchema.omit({ id: true }).partial();
+const editableView = viewSchema.omit({ invalidReferences: true });
+const viewPatch = editableView.omit({ id: true }).partial();
 export const viewChangeSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('add'), view: viewSchema }),
+  z.strictObject({ kind: z.literal('add'), view: editableView }),
   z.strictObject({
     kind: z.literal('update'),
     id,
@@ -89,7 +99,8 @@ export const layoutSchema = z
       );
       if (view.group?.dateUnit)
         check(
-          ['date', 'datetime'].includes(fields.get(view.group.columnId)?.type ?? ''),
+          Boolean(fields.get(view.group.columnId)?.tagId) ||
+            ['date', 'datetime'].includes(fields.get(view.group.columnId)?.type ?? ''),
           '按日期分组需要日期列'
         );
     }

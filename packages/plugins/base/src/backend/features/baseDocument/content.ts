@@ -1,3 +1,6 @@
+import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
+import { readDisplaySnapshot } from '../columnManagement/displaySnapshot';
+import { projectManagedLayout } from '../columnManagement/projection';
 import { z } from 'zod';
 import type { DocumentTypeBackendReadDatabase } from '@plugin/backend/documentTypeBackendHook';
 import { readWorkspaceDocumentIdentity } from '@plugin/backend/workspaceDocumentProjection';
@@ -27,7 +30,7 @@ export function requireBaseProject(
     throw new Error('当前项目中找不到这张表。');
   return node.projectId;
 }
-export function readBaseContent(db: DocumentTypeBackendReadDatabase, documentId: string) {
+export function readStoredContent(db: DocumentTypeBackendReadDatabase, documentId: string) {
   const row = db
     .prepare('SELECT content_json FROM base_documents WHERE node_id = ?')
     .get(documentId);
@@ -37,14 +40,26 @@ export function readBaseContent(db: DocumentTypeBackendReadDatabase, documentId:
   if (!result.success) throw new Error('当前插件无法打开此多维表格格式。');
   return result.data;
 }
-export function readLayout(db: DocumentTypeBackendReadDatabase, id: string): BaseLayout {
-  return documentLayout(readBaseContent(db, id));
+export function readBaseContent(db: DocumentTypeBackendReadDatabase, id: string) {
+  const content = readStoredContent(db, id);
+  return content.formatVersion === 2 && content.columns.some(c => c.tagId)
+    ? readDisplaySnapshot(db, content)
+    : content;
+}
+export function readLayout(db: PluginSqliteDatabasePort, id: string): BaseLayout {
+  const layout = documentLayout(readStoredContent(db, id));
+  return layout.columns.some(c => c.tagId)
+    ? projectManagedLayout(db, requireBaseProject(db, id), layout)
+    : layout;
 }
 export function projectStructure(content: z.infer<typeof contentSchema>) {
   if (content.formatVersion === 1) return '多维表格 · 还没有列';
   return [
     '多维表格 · 只读',
     ...content.columns.map(c => `${c.label ?? c.columnId} [${c.columnId}] (${c.type})`),
-    ...content.views.map(v => `视图 ${v.name} [${v.id}]`),
+    ...content.views.flatMap(v => [
+      `视图 ${v.name} [${v.id}]`,
+      ...(v.invalidReferences ?? []).map(r => `失效条件：${r.label} [${r.columnId}] (${r.usage})`),
+    ]),
   ].join('\n');
 }

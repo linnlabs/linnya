@@ -9,7 +9,13 @@ import {
   saveWorkspaceNodeTextSnapshot,
 } from '@plugin/backend/workspaceRuntime';
 import { baseFileType, basePluginMeta } from '../../../shared/manifest/basePlugin';
-import { projectStructure, readLayout, requireBaseProject } from './content';
+import { documentLayout } from '../../../shared/features/baseDocument/layout';
+import {
+  projectStructure,
+  readBaseContent,
+  readStoredContent,
+  requireBaseProject,
+} from './content';
 import { layoutSchema, applyViewChange, type ViewChange, type BaseColumn } from './layout';
 
 export class LayoutRevisionConflict extends Error {
@@ -27,18 +33,40 @@ export function editLayout(
   edit: LayoutEdit,
   recordChange?: BackendPluginDocumentChangeRecorder
 ) {
+  return commitLayout(
+    db,
+    projectId,
+    id,
+    expectedRevision,
+    layout => {
+      const update =
+        edit.kind === 'bind' ? { columns: edit.columns } : { views: applyViewChange(layout, edit) };
+      const next = layoutSchema.parse({ ...layout, ...update });
+      return { layout: next, result: undefined, changed: !isDeepStrictEqual(next, layout) };
+    },
+    recordChange
+  ).layout;
+}
+/** 字段端口使用同一个 SQLite 连接。布局、Core 变更批次与撤回凭据一起落库后才发布通知。 */
+export function commitLayout<T>(
+  db: PluginSqliteDatabasePort,
+  projectId: string,
+  id: string,
+  expectedRevision: number,
+  mutate: (raw: ReturnType<typeof documentLayout>) => {
+    layout: ReturnType<typeof documentLayout>;
+    result: T;
+    changed: boolean;
+  },
+  recordChange?: BackendPluginDocumentChangeRecorder
+) {
   const saved = createWorkspaceWriteTransaction(db, () => {
     requireBaseProject(db, id, projectId);
-    const layout = readLayout(db, id);
+    const layout = documentLayout(readStoredContent(db, id));
     if (layout.revision !== expectedRevision) throw new LayoutRevisionConflict(layout.revision);
-    const update =
-      edit.kind === 'bind' ? { columns: edit.columns } : { views: applyViewChange(layout, edit) };
-    const next = layoutSchema.parse({ ...layout, ...update, revision: layout.revision + 1 });
-    if (
-      isDeepStrictEqual(next.views, layout.views) &&
-      isDeepStrictEqual(next.columns, layout.columns)
-    )
-      return layout;
+    const { layout: updated, result, changed } = mutate(layout);
+    if (!changed) return { layout, result };
+    const next = layoutSchema.parse({ ...updated, revision: layout.revision + 1 });
     const updatedAt = Date.now();
     touchWorkspaceDocument(db, id, updatedAt);
     db.prepare('UPDATE base_documents SET content_json = ? WHERE node_id = ?').run(
@@ -48,7 +76,7 @@ export function editLayout(
     saveWorkspaceNodeTextSnapshot({
       db,
       nodeId: id,
-      text: projectStructure(next),
+      text: projectStructure(readBaseContent(db, id)),
       updatedAt,
       contentType: 'text/plain',
       sourceNodeType: baseFileType.nodeType,
@@ -61,17 +89,17 @@ export function editLayout(
       beforeRef: String(layout.revision),
       afterRef: String(next.revision),
     });
-    return next;
+    return { layout: next, result };
   })();
   // CLI 与 Renderer 共用提交入口。布局落库后才通知，空改动不触发重新打开。
-  if (saved.revision !== expectedRevision) {
+  if (saved.layout.revision !== expectedRevision) {
     try {
       publishWorkspaceDocumentUpdated({
         projectId,
         documentId: id,
         nodeType: baseFileType.nodeType,
         mutationKind: 'incremental',
-        versionNumber: saved.revision,
+        versionNumber: saved.layout.revision,
       });
     } catch (error) {
       new Logger('BaseDocument').error('布局已提交，文档更新通知失败', {

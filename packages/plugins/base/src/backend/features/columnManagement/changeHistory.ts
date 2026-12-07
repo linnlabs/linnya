@@ -1,0 +1,68 @@
+import { saveDisplaySnapshot } from './displaySnapshot';
+import { z } from 'zod';
+import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
+import type { SemanticFieldPort } from '@plugin/backend/semanticFields';
+import type { BaseColumn } from '../baseDocument/layout';
+import { ColumnFailure } from './typePreview';
+const style = z.enum(['status', 'select']).nullable();
+const entry = z.object({
+  field_id: z.string(),
+  tag_id: z.string(),
+  local_only: z.union([z.literal(0), z.literal(1)]),
+  before_style: style,
+  after_style: style,
+});
+export function rememberChange(
+  db: PluginSqliteDatabasePort,
+  table: string,
+  changeId: string,
+  col: BaseColumn,
+  tagId: string,
+  after: BaseColumn,
+  local: boolean
+) {
+  db.prepare(
+    'INSERT INTO base_column_changes(change_id,node_id,field_id,tag_id,local_only,before_style,after_style) VALUES(?,?,?,?,?,?,?)'
+  ).run(
+    changeId,
+    table,
+    col.columnId,
+    tagId,
+    Number(local),
+    col.selectStyle ?? null,
+    after.selectStyle ?? null
+  );
+}
+export function undoColumnChange(
+  db: PluginSqliteDatabasePort,
+  table: string,
+  changeId: string,
+  columns: BaseColumn[],
+  fieldsFor: (tag: string) => SemanticFieldPort
+) {
+  const saved = db
+    .prepare('SELECT * FROM base_column_changes WHERE change_id = ? AND node_id = ?')
+    .get(changeId, table);
+  if (!saved) throw new ColumnFailure('change_not_found', '当前表中找不到可撤回的改动。');
+  const history = entry.parse(saved);
+  const col = columns.find(c => c.columnId === history.field_id);
+  if (!col) throw new ColumnFailure('undo_conflict', '字段绑定已移除。');
+  const styleChanged = history.before_style !== history.after_style;
+  if (styleChanged && (col.selectStyle ?? null) !== history.after_style)
+    throw new ColumnFailure('undo_conflict', '呈现类型已被后续操作修改。');
+  const fields = fieldsFor(history.tag_id);
+  if (history.local_only && fields.list().find(f => f.id === col.columnId)?.valueType !== 'select')
+    throw new ColumnFailure('undo_conflict', '字段存储已变化，不能撤回呈现方式。');
+  const savedFiltersSkipped = history.local_only ? 0 : fields.undo(changeId).savedFiltersSkipped;
+  saveDisplaySnapshot(db, fields, col.columnId);
+  db.prepare('DELETE FROM base_column_changes WHERE change_id = ?').run(changeId);
+  return {
+    columns: styleChanged
+      ? columns.map(c =>
+          c === col ? { ...col, selectStyle: history.before_style ?? undefined } : c
+        )
+      : columns,
+    columnId: col.columnId,
+    savedFiltersSkipped,
+  };
+}

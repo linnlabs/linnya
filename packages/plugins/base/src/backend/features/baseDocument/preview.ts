@@ -1,10 +1,11 @@
+import { documentLayout } from '../../../shared/features/baseDocument/layout';
 import { JsonValueSchema } from '@app/schemas';
 import type { DocumentTypeBackendReadDatabase } from '@plugin/backend/documentTypeBackendHook';
 import type { DocumentPreviewCapability } from '@plugin/backend/documentPreview';
 import { baseDatabase, type OpenBaseRecords } from '../../adapters/baseHost';
 import { baseColumnTypes } from '../columnTypes';
 import { compileRecordQuery } from '../recordQuery';
-import { readLayout, requireBaseProject } from './content';
+import { readBaseContent, requireBaseProject } from './content';
 import {columnContext,viewProjection} from './columns';
 
 const previewRows = 8;
@@ -15,7 +16,7 @@ function previewInput(
   viewId?: string
 ) {
   const projectId = requireBaseProject(db, id);
-  const layout = readLayout(db, id);
+  const layout = documentLayout(readBaseContent(db, id));
   const access = open({ db, projectId });
   const { view, columns } = viewProjection(layout, viewId);
   const query = compileRecordQuery(layout, id, view?.order.sorts ?? [], view?.filter);

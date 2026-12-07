@@ -6,7 +6,10 @@ import type { PluginBackendContribution } from '@plugin/backend/pluginContributi
 import { createBaseCli } from '../cli';
 import { baseManifest, basePluginMeta } from '../shared/manifest/basePlugin';
 import { createBaseDocumentHook } from './features/baseDocument/documentHook';
-import { baseDocumentMigration } from './features/baseDocument/migration';
+import {
+  baseDocumentMigration,
+  baseColumnChangeMigration,
+} from './features/baseDocument/migration';
 
 export function createBaseBackendPlugin(open?: OpenBaseRecords): PluginBackendContribution {
   const rowsFor = createBaseRows(open);
@@ -15,7 +18,7 @@ export function createBaseBackendPlugin(open?: OpenBaseRecords): PluginBackendCo
     rendererPush: { channels: [rowChanged] },
     meta: basePluginMeta,
     ownedTables: baseManifest.ownedTables,
-    pluginMigrations: [baseDocumentMigration],
+    pluginMigrations: [baseDocumentMigration, baseColumnChangeMigration],
     documentTypeHooks: [createBaseDocumentHook(open)],
     pluginCli: createBaseCli(rowsFor),
   };
