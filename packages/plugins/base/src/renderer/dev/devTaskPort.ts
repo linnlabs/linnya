@@ -35,7 +35,7 @@ export function createDevTaskPort(options: DevTaskPortOptions): BaseGridTaskPort
     const existing = notesByRow.get(rowId);
     if (existing) return existing;
     const now = nowFn();
-    if (rowId === 'r2') {
+    if (rowId === 'r2' || rowId === 'r3') {
       // 预置 5 条时间乱序的交付说明与退回意见，验证详情面板按时间倒序展示最近 3 条并折叠其余 2 条。
       const seeded: BaseGridTaskNoteEntry[] = [
         {
@@ -145,49 +145,36 @@ export function createDevTaskPort(options: DevTaskPortOptions): BaseGridTaskPort
     const rawIdx = Number(row.rowId.slice(1));
     const idx = Number.isSafeInteger(rawIdx) && rawIdx >= 0 ? rawIdx : 0;
     const statusVal = row.cells.c2;
-    const statusId = typeof statusVal === 'string' ? statusVal : 'st_todo';
+    const statusId = typeof statusVal === 'string' ? statusVal : '';
     const now = nowFn();
 
-    if (idx === 0) {
-      return { claimantLabel: null, claimedByOther: false, lastActivityAt: null, statusId };
-    }
-    if (idx === 1) {
+    // 严格跟随行本身的状态列（网格 5 状态与看板 5 列均保持状态和动作完全一致）。
+    if (statusId === 'st_doing') {
+      // 第二条进行中行（网格 r6 / 看板 r7）演示端口返回「收回暂不可用」的禁态原因。
+      const isLockedSample = idx === 6 || idx === 7;
       return {
-        claimantLabel: '写作 Agent',
+        claimantLabel: isLockedSample ? '研究 Agent' : idx <= 2 ? '写作 Agent' : '分镜 Agent',
         claimedByOther: true,
-        lastActivityAt: now - 5 * 60_000,
-        statusId: 'st_doing',
+        lastActivityAt: now - (isLockedSample ? 14 : idx <= 2 ? 5 : ((idx % 6) + 1) * 8) * 60_000,
+        statusId,
+        ...(isLockedSample ? { reclaimDisabledReason: RECLAIM_LOCKED_REASON } : {}),
       };
     }
-    if (idx === 2) {
+
+    if (statusId === 'st_review') {
       return {
         claimantLabel: null,
         claimedByOther: false,
-        lastActivityAt: now - 4 * 60_000,
-        statusId: 'st_review',
+        lastActivityAt: now - (idx <= 3 ? 4 : ((idx % 5) + 2) * 5) * 60_000,
+        statusId,
       };
     }
-    if (idx === 6) {
-      return {
-        claimantLabel: '研究 Agent',
-        claimedByOther: true,
-        lastActivityAt: now - 14 * 60_000,
-        statusId: 'st_doing',
-        reclaimDisabledReason: RECLAIM_LOCKED_REASON,
-      };
-    }
-    if (idx === 7) {
-      return {
-        claimantLabel: null,
-        claimedByOther: false,
-        lastActivityAt: now - 9 * 60_000,
-        statusId: 'st_review',
-      };
-    }
+
     return {
-      claimantLabel: statusId === 'st_doing' ? '分镜 Agent' : null,
-      claimedByOther: statusId === 'st_doing',
-      lastActivityAt: statusId === 'st_todo' ? null : now - ((idx % 6) + 1) * 8 * 60_000,
+      claimantLabel: null,
+      claimedByOther: false,
+      lastActivityAt:
+        statusId === 'st_todo' || statusId === '' ? null : now - ((idx % 6) + 1) * 8 * 60_000,
       statusId,
     };
   }
