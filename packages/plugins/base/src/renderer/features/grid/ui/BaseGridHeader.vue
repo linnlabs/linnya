@@ -239,7 +239,11 @@ function onHeaderDoubleClick(event: MouseEvent): void {
 
       <div
         class="base-grid__scroll-track"
-        :style="{ minWidth: `${columnSplit.scrollableTotalWidth}px` }"
+        :style="
+          columnSplit.isActionColumnSticky
+            ? { minWidth: `${columnSplit.scrollableTotalWidth}px` }
+            : { flex: '0 0 auto', width: `${columnSplit.scrollableTotalWidth}px` }
+        "
       >
         <div
           v-for="entry in virtualColumns"
@@ -341,10 +345,16 @@ function onHeaderDoubleClick(event: MouseEvent): void {
       </div>
 
       <div
-        class="base-grid__header-cell base-grid__header-cell--frozen-right"
+        class="base-grid__header-cell"
+        :class="
+          columnSplit.isActionColumnSticky
+            ? 'base-grid__header-cell--frozen-right'
+            : 'base-grid__header-cell--task-end'
+        "
         role="columnheader"
         :aria-colindex="resolvedColumns.length + 1"
         :aria-label="actionsLabel"
+        :data-task-column-sticky="hasTaskPort ? String(columnSplit.isActionColumnSticky) : undefined"
         :style="{ width: `${columnSplit.actionColumnWidth}px` }"
       >
         <span v-if="hasTaskPort" class="base-grid-task__header-label">

@@ -205,12 +205,24 @@ describe('Task claim / submit / release UI', () => {
         expect(host.querySelector('[data-task-row="r_other"]')).not.toBeNull();
       });
 
-      // 他人领取的行：说明是谁且按钮不可用
+      // 任务协作列不固定在右缘，避免遮挡相邻数据列；未悬停/未选中行默认收起操作按钮，领取者与活动时间常显。
+      const taskHeader = host.querySelector<HTMLElement>('[data-task-column-sticky="false"]');
+      expect(taskHeader).not.toBeNull();
+      expect(taskHeader?.classList.contains('base-grid__header-cell--frozen-right')).toBe(false);
+
       const otherRow = host.querySelector<HTMLElement>('[data-task-row="r_other"]')!;
+      expect(otherRow.closest('[data-task-column-sticky="false"]')).not.toBeNull();
+      expect(otherRow.dataset.taskActionsVisible).toBeUndefined();
       expect(otherRow.querySelector('[data-task-claimant="true"]')?.textContent).toContain(
         '写作 Agent'
       );
       expect(otherRow.querySelector('[data-task-activity="true"]')?.textContent?.trim().length).toBeGreaterThan(0);
+
+      // 悬停该行后操作按钮显露，他人领取行保持禁态说明。
+      const otherRowEl = otherRow.closest<HTMLElement>('.base-grid__row')!;
+      otherRowEl.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+      await nextTick();
+      expect(otherRow.dataset.taskActionsVisible).toBe('true');
       const otherClaimBtn = otherRow.querySelector<HTMLButtonElement>('[data-task-action="claim"]')!;
       expect(otherClaimBtn.disabled).toBe(true);
 

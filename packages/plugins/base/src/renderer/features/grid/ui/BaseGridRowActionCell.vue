@@ -14,10 +14,12 @@ const props = withDefaults(
   defineProps<{
     colIndex: number;
     width: number;
+    isSticky: boolean;
     record: BaseWindowRow | undefined;
     hasTaskPort: boolean;
     taskState: BaseGridTaskRowState | null;
     taskBusy: boolean;
+    showTaskActions: boolean;
     canInsertRows: boolean;
     canDeleteRows: boolean;
     isRowActive: boolean;
@@ -38,15 +40,18 @@ const emit = defineEmits<{
 
 <template>
   <div
-    class="base-grid__cell base-grid__cell--frozen-right"
+    class="base-grid__cell"
+    :class="isSticky ? 'base-grid__cell--frozen-right' : 'base-grid__cell--task-end'"
     role="gridcell"
     :aria-colindex="colIndex"
+    :data-task-column-sticky="hasTaskPort ? String(isSticky) : undefined"
     :style="{ width: `${width}px` }"
   >
     <BaseGridTaskRowCell
       v-if="hasTaskPort && record && taskState"
       :state="taskState"
       :busy="taskBusy"
+      :show-actions="showTaskActions"
       :translate="translate"
       @action="emit('taskAction', $event)"
     />

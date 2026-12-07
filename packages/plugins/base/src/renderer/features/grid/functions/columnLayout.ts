@@ -14,6 +14,8 @@ export interface SplitGridColumnsResult {
   readonly frozenLeftWidth: number;
   readonly scrollableTotalWidth: number;
   readonly actionColumnWidth: number;
+  /** 右侧列是否贴边固定；任务协作列较宽时不固定，避免遮挡相邻数据列。 */
+  readonly isActionColumnSticky: boolean;
 }
 
 export interface HorizontalScrollMetricsInput {
@@ -22,6 +24,7 @@ export interface HorizontalScrollMetricsInput {
   readonly actionColumnWidth: number;
   readonly viewportWidth: number;
   readonly scrollLeft: number;
+  readonly isActionColumnSticky?: boolean;
 }
 
 export interface HorizontalScrollMetrics {
@@ -47,7 +50,8 @@ export interface RevealColumnScrollInput {
 
 export function splitGridColumns(
   columns: readonly BaseGridColumn[],
-  actionColumnWidth: number = BASE_GRID_ACTION_COLUMN_WIDTH
+  actionColumnWidth: number = BASE_GRID_ACTION_COLUMN_WIDTH,
+  isActionColumnSticky = true
 ): SplitGridColumnsResult {
   if (columns.length === 0) {
     return {
@@ -56,6 +60,7 @@ export function splitGridColumns(
       frozenLeftWidth: 0,
       scrollableTotalWidth: 0,
       actionColumnWidth: 0,
+      isActionColumnSticky,
     };
   }
 
@@ -72,6 +77,7 @@ export function splitGridColumns(
     frozenLeftWidth: frozenLeftColumn.width,
     scrollableTotalWidth,
     actionColumnWidth,
+    isActionColumnSticky,
   };
 }
 
@@ -79,6 +85,7 @@ export function computeHorizontalScrollMetrics(
   input: HorizontalScrollMetricsInput
 ): HorizontalScrollMetrics {
   const viewportWidth = Math.max(0, input.viewportWidth);
+  const isActionColumnSticky = input.isActionColumnSticky ?? true;
   const totalContentWidth =
     input.frozenLeftWidth + input.scrollableTotalWidth + input.actionColumnWidth;
   const renderedRowWidth = Math.max(viewportWidth, totalContentWidth);
@@ -92,7 +99,8 @@ export function computeHorizontalScrollMetrics(
     maxScrollLeft,
     scrollLeft,
     hasLeftClip: canClip && scrollLeft > HORIZONTAL_CLIP_EPSILON_PX,
-    hasRightClip: canClip && scrollLeft < maxScrollLeft - HORIZONTAL_CLIP_EPSILON_PX,
+    hasRightClip:
+      isActionColumnSticky && canClip && scrollLeft < maxScrollLeft - HORIZONTAL_CLIP_EPSILON_PX,
   };
 }
 

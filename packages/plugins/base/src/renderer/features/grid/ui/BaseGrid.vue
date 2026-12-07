@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { BaseView, BaseWindowRow } from '@plugin/base/shared';
 import { useHoverTooltipService } from '@linnya/renderer-ui';
-import { AddIcon } from '@linnya/renderer-ui/icons';
 import { computed } from 'vue';
 import { defaultGridText } from '../../localization/messages';
 import type { GridCellEditorRegistration, GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
@@ -36,6 +35,7 @@ import BaseGridGenerationCellBadge from './BaseGridGenerationCellBadge.vue';
 import BaseGridGroupRow from './BaseGridGroupRow.vue';
 import BaseGridHeader from './BaseGridHeader.vue';
 import BaseGridOverlays from './BaseGridOverlays.vue';
+import BaseGridAddRowFooter from './BaseGridAddRowFooter.vue';
 import BaseGridStatusBanners from './BaseGridStatusBanners.vue';
 import BaseGridRowActionCell from './BaseGridRowActionCell.vue';
 
@@ -192,6 +192,7 @@ const rowReorderCheck = computed(() => checkManualRowReorderAllowed(sorts.value,
 useHoverTooltipService();
 
 const {
+  hoveredRowIndex,
   hoveredCell,
   onBodyMouseMove,
   onBodyMouseLeave,
@@ -324,6 +325,12 @@ function isRowEditing(rowId: string | undefined): boolean {
 
 function isRowActive(rowIndex: number): boolean {
   return selectionState.value.active?.rowIndex === rowIndex;
+}
+
+function isRowTaskActionsVisible(rowIndex: number): boolean {
+  if (hoveredRowIndex.value === rowIndex || isRowActive(rowIndex)) return true;
+  const bounds = selectionBounds.value;
+  return Boolean(bounds && rowIndex >= bounds.startRow && rowIndex <= bounds.endRow);
 }
 
 function getRowDropSide(rowIndex: number): 'before' | 'after' | undefined {
@@ -520,7 +527,11 @@ defineExpose({
 
           <div
             class="base-grid__scroll-track"
-            :style="{ minWidth: `${columnSplit.scrollableTotalWidth}px` }"
+            :style="
+              columnSplit.isActionColumnSticky
+                ? { minWidth: `${columnSplit.scrollableTotalWidth}px` }
+                : { flex: '0 0 auto', width: `${columnSplit.scrollableTotalWidth}px` }
+            "
           >
             <div
               v-for="entry in virtualColumns"
@@ -629,10 +640,12 @@ defineExpose({
           <BaseGridRowActionCell
             :col-index="resolvedColumns.length + 1"
             :width="columnSplit.actionColumnWidth"
+            :is-sticky="columnSplit.isActionColumnSticky"
             :record="item.record"
             :has-task-port="tasks.hasTaskPort.value"
             :task-state="item.record ? tasks.getRowState(item.record) : null"
             :task-busy="Boolean(item.record && tasks.busyRowId.value === item.record.rowId)"
+            :show-task-actions="isRowTaskActionsVisible(item.slot.index)"
             :can-insert-rows="canInsertRows"
             :can-delete-rows="canDeleteRows"
             :is-row-active="isRowActive(item.slot.index)"
@@ -645,22 +658,12 @@ defineExpose({
           </div>
         </template>
       </div>
-      <div
+      <BaseGridAddRowFooter
         v-if="shouldShowAddRow"
-        class="base-grid__add-row"
-        :style="{ width: `${horizontalMetrics.renderedRowWidth}px` }"
-      >
-        <button
-          type="button"
-          class="base-grid__add-row-trigger"
-          data-grid-add-row="true"
-          @mousedown.stop
-          @click="emit('addRow')"
-        >
-          <AddIcon class="base-grid__add-row-icon" aria-hidden="true" />
-          <span>{{ tGrid('base.grid.row.addAtBottom') }}</span>
-        </button>
-      </div>
+        :rendered-row-width="horizontalMetrics.renderedRowWidth"
+        :label="tGrid('base.grid.row.addAtBottom')"
+        @add-row="emit('addRow')"
+      />
     </div>
 
     <BaseGridOverlays

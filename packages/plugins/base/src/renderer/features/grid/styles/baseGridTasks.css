@@ -1,5 +1,14 @@
 /* 任务表行上与详情面板的领取者、最近活动及领取/提交/释放样式（全部消费 @linnya/renderer-ui 令牌）。 */
 
+/* 任务协作列不固定在右缘，作为正常表尾列随表横向排布，绝不遮挡相邻数据列。 */
+.base-grid__cell--task-end,
+.base-grid__header-cell--task-end {
+  position: relative;
+  flex: 0 0 auto;
+  border-right: none;
+  background-color: transparent;
+}
+
 .base-grid-task__header-label {
   flex: 1 1 auto;
   min-width: 0;
@@ -70,11 +79,22 @@
   height: var(--space-3);
 }
 
+/* 领取者与最近活动常显；操作按钮仅在行悬停、选中、聚焦或提交中显现，避免满屏按钮墙。 */
 .base-grid-task__actions {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
   flex: 0 0 auto;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-micro) var(--ease-standard);
+}
+
+.base-grid__row:hover .base-grid-task__actions,
+.base-grid__row:focus-within .base-grid-task__actions,
+.base-grid-task__row-cell--actions-visible .base-grid-task__actions {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 /* 详情面板任务协作区块 */
