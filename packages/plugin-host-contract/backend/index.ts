@@ -30,6 +30,7 @@ export type * from './toolRuntime';
 export type * from './workspaceRuntime';
 export type * from './runInputQuote';
 export type * from './semanticTags';
+export type * from './semanticRecords';
 export type * from './documentReferences';
 export type { DocumentPreviewReader, DocumentPreviewCapability, DocumentPreviewProviderInput } from './documentPreview';
 

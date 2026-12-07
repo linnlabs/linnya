@@ -1,0 +1,235 @@
+import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import type {
+  SemanticRecord, SemanticRecordAssertion, SemanticRecordBatchResult, SemanticRecordCellSource, SemanticRecordChange,
+  SemanticRecordObjectRef, SemanticRecordPort, SemanticRecordValue, SemanticRecordWindowVersion,
+  SemanticRecordWriteFailure, SemanticRecordWriteOptions, SemanticRecordWriteReceipt, SemanticRecordWriteResult,
+} from '../semanticRecords.ts';
+import { locateRecord, recordWindow, relationTargets, selectedRows, valueAt } from './semanticRecordWindows.ts';
+
+export interface SemanticRecordTestRuntimeOptions {
+  readonly projectId: string;
+  /** 都是当前项目的文档，只有声明容器能力的活动文档能接收新记录。 */
+  readonly documents: readonly { readonly id: string; readonly revision: number; readonly inTrash: boolean; readonly container: boolean }[];
+  readonly runId?: string;
+  readonly assetIds?: readonly string[];
+  readonly agentIds?: readonly string[];
+  /** 测试可预置宿主已领取的行；插件本身没有写系统列的端口。 */
+  readonly records?: readonly SemanticRecord[];
+}
+
+interface State {
+  rows: Map<string, SemanticRecord>;
+  sources: Map<string, ReadonlyMap<string, SemanticRecordCellSource>>;
+  versions: Map<string, SemanticRecordWindowVersion>;
+}
+interface Request {
+  command: 'write' | 'batch';
+  changes: readonly SemanticRecordChange[];
+  assertions: readonly SemanticRecordAssertion[];
+}
+
+/** 空集合随清空值一起省略；显式的 false 和 0 都必须保存。 */
+function storedValue(value: SemanticRecordValue | null): SemanticRecordValue | undefined {
+  if (value === null || value === '') return undefined;
+  if (typeof value !== 'object') return value;
+  if (!('kind' in value)) return value.length ? value : undefined;
+  if (value.kind === 'relation' && !value.targets.length) return undefined;
+  if (value.kind === 'assets' && !value.assetIds.length) return undefined;
+  return value;
+}
+
+export function createSemanticRecordTestRuntime(options: SemanticRecordTestRuntimeOptions): SemanticRecordPort {
+  const documents = new Map(options.documents.map(doc => [doc.id, structuredClone(doc)]));
+  const assets = new Set(options.assetIds);
+  const agents = new Set(options.agentIds);
+  const projectId = options.projectId;
+  const defaultSource: SemanticRecordCellSource = options.runId === undefined ? { kind: 'user' } : { kind: 'run', runId: options.runId };
+  const receipts = new Map<string, { request: Request; result: SemanticRecordBatchResult }>();
+  let state: State = {
+    rows: new Map(options.records?.map(row => [row.id, structuredClone(row)])), sources: new Map(), versions: new Map(),
+  };
+
+  function activeContainer(id: string): boolean {
+    const doc = documents.get(id);
+    return doc?.container === true && !doc.inTrash;
+  }
+  function availableRows(store: State): SemanticRecord[] {
+    return Array.from(store.rows.values()).filter(row => activeContainer(row.containerId));
+  }
+  function record(store: State, id: string): SemanticRecord | undefined {
+    const row = store.rows.get(id);
+    return row && activeContainer(row.containerId) ? row : undefined;
+  }
+  function lookup(store: State, ref: SemanticRecordObjectRef) {
+    return ref.kind === 'document' ? documents.get(ref.id) : record(store, ref.id);
+  }
+  function targetState(ref: SemanticRecordObjectRef) {
+    if (ref.kind === 'record') {
+      const row = state.rows.get(ref.id);
+      // 容器进回收站时仍拥有记录，保留下来的边不能误报为悬空。
+      if (row && documents.get(row.containerId)?.inTrash) return 'in_trash';
+    }
+    const object = lookup(state, ref);
+    if (!object) return 'dangling';
+    return object.inTrash ? 'in_trash' : 'active';
+  }
+  function version(store: State, containerId: string): SemanticRecordWindowVersion {
+    return store.versions.get(containerId) ?? { dataRevision: 0, orderRevision: 0, definitionRevision: 0 };
+  }
+  function advance(store: State, containerId: string, key: 'dataRevision' | 'orderRevision'): void {
+    const previous = version(store, containerId);
+    store.versions.set(containerId, { ...previous, [key]: previous[key] + 1 });
+  }
+
+  function validateValue(store: State, fieldId: string, value: SemanticRecordValue | null): SemanticRecordWriteFailure | null {
+    const invalid = { kind: 'invalid_cell', fieldId } as const;
+    if (typeof value === 'number' && !Number.isFinite(value)) return invalid;
+    if (!value || typeof value !== 'object' || !('kind' in value)) return null;
+    switch (value.kind) {
+      case 'relation': {
+        const seen = new Set<string>();
+        for (const target of value.targets) {
+          const object = lookup(store, target);
+          if (!object || object.inTrash) return { kind: 'target_unavailable', fieldId, target };
+          const key = JSON.stringify([target.kind, target.id]);
+          if (seen.has(key)) return invalid;
+          seen.add(key);
+        }
+        return null;
+      }
+      case 'assets':
+        return value.assetIds.every(id => assets.has(id)) && new Set(value.assetIds).size === value.assetIds.length
+          && (value.selectedAssetId === null || value.assetIds.includes(value.selectedAssetId)) ? null : invalid;
+      case 'actor': return value.actor.kind !== 'agent' || agents.has(value.actor.id) ? null : invalid;
+      case 'schedule': return value.nextAt === null || Number.isSafeInteger(value.nextAt) ? null : invalid;
+    }
+  }
+
+  function applyCells(store: State, row: SemanticRecord,
+    change: Extract<SemanticRecordChange, { kind: 'create' | 'set' }>): SemanticRecordWriteResult {
+    const values = new Map(Object.entries(row.values));
+    const sources = new Map(store.sources.get(row.id));
+    let changed = change.kind === 'create';
+    for (const [fieldId, cell] of Object.entries(change.cells)) {
+      if (fieldId === 'claimedByConversationId' || fieldId === 'lastActivityAt') {
+        return { kind: 'readonly_system_field', fieldId };
+      }
+      const failure = validateValue(store, fieldId, cell.value);
+      if (failure) return failure;
+      const source = cell.source ?? defaultSource;
+      if (Buffer.byteLength(JSON.stringify(source)) > 4096) return { kind: 'source_too_large', fieldId };
+      const value = storedValue(cell.value);
+      if (!isDeepStrictEqual(values.get(fieldId), value)) changed = true;
+      if (value === undefined) values.delete(fieldId);
+      else values.set(fieldId, structuredClone(value));
+      sources.set(fieldId, structuredClone(source));
+    }
+    const updated = { ...row, values: Object.fromEntries(values), revision: row.revision + Number(changed) };
+    store.rows.set(row.id, updated);
+    store.sources.set(row.id, sources);
+    if (changed) advance(store, row.containerId, 'dataRevision');
+    return { kind: 'written', receipt: { id: row.id, revision: updated.revision } };
+  }
+
+  function apply(store: State, change: SemanticRecordChange): SemanticRecordWriteResult {
+    if (change.kind === 'create') {
+      if (!activeContainer(change.containerId)) return { kind: 'container_unavailable', containerId: change.containerId };
+      if (!change.positionKey.length) return { kind: 'invalid_position' };
+      return applyCells(store, { id: randomUUID(), containerId: change.containerId, positionKey: change.positionKey,
+        revision: 0, inTrash: false, claimedByConversationId: null, lastActivityAt: null, values: {} }, change);
+    }
+    const row = store.rows.get(change.id);
+    const container = row && documents.get(row.containerId);
+    if (!row || !container?.container) return { kind: 'record_unavailable', id: change.id };
+    if (container.inTrash) return { kind: 'container_unavailable', containerId: row.containerId };
+    if (row.revision !== change.expectedRevision) return { kind: 'revision_conflict', id: row.id, currentRevision: row.revision };
+    if (row.inTrash && (change.kind === 'set' || change.kind === 'move')) return { kind: 'record_unavailable', id: row.id };
+    if (change.kind === 'set') return applyCells(store, row, change);
+    if (change.kind === 'move') {
+      if (!change.positionKey.length) return { kind: 'invalid_position' };
+      if (row.positionKey !== change.positionKey) {
+        store.rows.set(row.id, { ...row, positionKey: change.positionKey });
+        advance(store, row.containerId, 'orderRevision');
+      }
+    } else if (row.inTrash !== (change.kind === 'trash')) {
+      const revision = row.revision + 1;
+      store.rows.set(row.id, { ...row, inTrash: change.kind === 'trash', revision });
+      advance(store, row.containerId, 'dataRevision');
+      return { kind: 'written', receipt: { id: row.id, revision } };
+    }
+    return { kind: 'written', receipt: { id: row.id, revision: row.revision } };
+  }
+
+  function assertionFailure(assertions: readonly SemanticRecordAssertion[]): SemanticRecordWriteFailure | null {
+    for (const [assertionIndex, assertion] of assertions.entries()) {
+      if (assertion.kind === 'object_revision') {
+        const object = lookup(state, assertion.object);
+        const actual = object && !object.inTrash ? object.revision : null;
+        if (actual !== assertion.expectedRevision) return { kind: 'assertion_failed', assertionIndex, actual };
+      } else {
+        const actual = selectedRows(availableRows(state), assertion.query).length;
+        if (actual !== assertion.expectedCount) return { kind: 'assertion_failed', assertionIndex, actual };
+      }
+    }
+    return null;
+  }
+
+  function transact({ changes, assertions }: Request): SemanticRecordBatchResult {
+    if (!changes.length || changes.length > 500) return { kind: 'rejected', changeIndex: null, failure: { kind: 'invalid_batch_size' } };
+    const failure = assertionFailure(assertions);
+    if (failure) return { kind: 'rejected', changeIndex: null, failure };
+    // 行、来源和水位都只替换、从不原地改。最后一起发布，前面成功的项才不会从失败批次漏出。
+    const draft = { rows: new Map(state.rows), sources: new Map(state.sources), versions: new Map(state.versions) };
+    const written: SemanticRecordWriteReceipt[] = [];
+    for (const [changeIndex, change] of changes.entries()) {
+      const result = apply(draft, change);
+      if (result.kind !== 'written') return { kind: 'rejected', changeIndex, failure: result };
+      written.push(result.receipt);
+    }
+    state = draft;
+    return { kind: 'written', receipts: written };
+  }
+
+  function execute(command: Request['command'], changes: Request['changes'], options: SemanticRecordWriteOptions = {}): SemanticRecordBatchResult {
+    const request = { command, changes, assertions: options.assertions ?? [] };
+    const key = options.idempotencyKey;
+    if (key === undefined) return transact(request);
+    // 在重验版本之前认出重放，才能在行已被别人修改时仍然交付原回执。
+    const previous = receipts.get(key);
+    if (previous) {
+      if (isDeepStrictEqual(previous.request, request)) return structuredClone(previous.result);
+      return { kind: 'rejected', changeIndex: null, failure: { kind: 'idempotency_conflict' } };
+    }
+    const result = transact(request);
+    receipts.set(key, structuredClone({ request, result }));
+    return result;
+  }
+
+  return {
+    read(id) { return structuredClone(record(state, id) ?? null); },
+    readWindow(request) { return recordWindow(availableRows(state), projectId, { ...version(state, request.query.containerId) }, request); },
+    count(query) { return { total: selectedRows(availableRows(state), query).length, version: { ...version(state, query.containerId) } }; },
+    locate(query, index) { return locateRecord(availableRows(state), projectId, query, { ...version(state, query.containerId) }, index); },
+    readTargets(id, fieldId) {
+      const row = record(state, id);
+      if (!row) return [];
+      return relationTargets(valueAt(row, fieldId)).map(target => ({ target: { ...target }, state: targetState(target) }));
+    },
+    readBacklinks(target) {
+      if (!lookup(state, target)) return [];
+      return selectedRows(availableRows(state), {}).flatMap(row => Object.entries(row.values)
+        .filter(([, value]) => relationTargets(value).some(ref => ref.kind === target.kind && ref.id === target.id))
+        .map(([fieldId]) => ({ id: row.id, fieldId })));
+    },
+    readCellSource(id, fieldId) {
+      if (!record(state, id)) return null;
+      return structuredClone(state.sources.get(id)?.get(fieldId) ?? null);
+    },
+    write(change, options) {
+      const result = execute('write', [change], options);
+      return result.kind === 'written' ? { kind: 'written', receipt: result.receipts[0] } : result.failure;
+    },
+    writeBatch(changes, options) { return execute('batch', changes, options); },
+  };
+}

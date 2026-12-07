@@ -1,0 +1,173 @@
+import type { ScheduledTaskSchedule } from '@app/schemas/scheduled-tasks';
+
+/** 两种对象可以同 ID，关系和版本断言都必须保留种类。 */
+export interface SemanticRecordObjectRef {
+  readonly kind: 'record' | 'document';
+  readonly id: string;
+}
+
+export type SemanticRecordValue =
+  | string | number | boolean | readonly string[]
+  | { readonly kind: 'relation'; readonly targets: readonly SemanticRecordObjectRef[] }
+  | { readonly kind: 'assets'; readonly assetIds: readonly string[]; readonly selectedAssetId: string | null }
+  | {
+    readonly kind: 'actor';
+    readonly actor: { readonly kind: 'user' | 'agent'; readonly id: string } | { readonly kind: 'external' };
+  }
+  | { readonly kind: 'schedule'; readonly schedule: ScheduledTaskSchedule | null; readonly nextAt: number | null };
+
+export interface SemanticRecord {
+  readonly id: string;
+  readonly containerId: string;
+  readonly positionKey: string;
+  readonly revision: number;
+  readonly inTrash: boolean;
+  /** 只有宿主可以从可信调用上下文更新这两个系统列。时刻单位为 Unix 毫秒。 */
+  readonly claimedByConversationId: string | null;
+  readonly lastActivityAt: number | null;
+  /** 键为稳定字段 ID。窗口只交付投影中有值的字段。 */
+  readonly values: Readonly<Record<string, SemanticRecordValue>>;
+}
+
+export type SemanticRecordCondition =
+  | { readonly kind: 'equals'; readonly fieldId: string; readonly value: string | number | boolean }
+  | { readonly kind: 'references'; readonly fieldId: string; readonly target: SemanticRecordObjectRef };
+
+export interface SemanticRecordSelection {
+  /** 计数断言可覆盖当前项目的多个容器，窗口始终限于一个容器。 */
+  readonly containerId?: string;
+  readonly where?: readonly SemanticRecordCondition[];
+}
+
+export interface SemanticRecordQuery extends SemanticRecordSelection {
+  readonly containerId: string;
+  readonly sort:
+    | { readonly kind: 'manual' }
+    | { readonly kind: 'field'; readonly fieldId: string; readonly direction: 'asc' | 'desc' };
+}
+
+export interface SemanticRecordWindowVersion {
+  readonly dataRevision: number;
+  readonly definitionRevision: number;
+  readonly orderRevision: number;
+}
+
+export interface SemanticRecordCursor {
+  /** 宿主绑定项目、容器、条件和排序；投影和窗口大小可在翻页间改变。 */
+  readonly queryKey: string;
+  readonly version: SemanticRecordWindowVersion;
+  /** 包含空值标志、排序值和最终 ID 的不透明键。调用方只原样传回。 */
+  readonly key: string;
+}
+
+export interface SemanticRecordWindowRequest {
+  readonly query: SemanticRecordQuery;
+  readonly fieldIds: readonly string[];
+  readonly limit: number;
+  /** 省略从头读；before 从锚点之前向前取，交付时仍按显示顺序。 */
+  readonly start?:
+    | { readonly kind: 'last' }
+    | { readonly kind: 'before' | 'after' | 'at'; readonly cursor: SemanticRecordCursor };
+}
+
+export interface SemanticRecordPage {
+  readonly kind: 'page';
+  readonly rows: readonly SemanticRecord[];
+  readonly version: SemanticRecordWindowVersion;
+  readonly first: SemanticRecordCursor | null;
+  readonly last: SemanticRecordCursor | null;
+  readonly hasPrevious: boolean;
+  readonly hasNext: boolean;
+}
+
+export type SemanticRecordWindowResult = SemanticRecordPage
+  | { readonly kind: 'repaginate' }
+  | { readonly kind: 'invalid_query' };
+
+export type SemanticRecordLocation =
+  | { readonly kind: 'located'; readonly cursor: SemanticRecordCursor | null; readonly version: SemanticRecordWindowVersion }
+  | { readonly kind: 'invalid_query' };
+
+export interface SemanticRecordGeneratedSource {
+  readonly kind: 'generation';
+  readonly batchId: string;
+  readonly settingsRevision: number;
+  readonly inputRevision: number;
+  readonly modelId: string;
+}
+export type SemanticRecordCellSource =
+  | { readonly kind: 'user' }
+  | { readonly kind: 'run'; readonly runId: string }
+  | SemanticRecordGeneratedSource;
+
+export interface SemanticRecordCellWrite {
+  /** null 清空值。值与来源同提交；只换来源时交回原值，不占内容版本。 */
+  readonly value: SemanticRecordValue | null;
+  /** 省略时由宿主绑定的用户或运行身份填入。来源的 UTF-8 JSON 上限为 4 KiB。 */
+  readonly source?: SemanticRecordGeneratedSource;
+}
+
+type CellWrites = Readonly<Record<string, SemanticRecordCellWrite>>;
+export type SemanticRecordChange =
+  | {
+    readonly kind: 'create';
+    readonly expectedRevision: 0;
+    readonly containerId: string;
+    readonly positionKey: string;
+    readonly cells: CellWrites;
+  }
+  | { readonly kind: 'set'; readonly expectedRevision: number; readonly id: string; readonly cells: CellWrites }
+  | { readonly kind: 'trash' | 'restore'; readonly expectedRevision: number; readonly id: string }
+  | { readonly kind: 'move'; readonly expectedRevision: number; readonly id: string; readonly positionKey: string };
+
+export type SemanticRecordAssertion =
+  | { readonly kind: 'object_revision'; readonly object: SemanticRecordObjectRef; readonly expectedRevision: number }
+  | { readonly kind: 'query_count'; readonly query: SemanticRecordSelection; readonly expectedCount: number };
+
+export interface SemanticRecordWriteOptions {
+  readonly assertions?: readonly SemanticRecordAssertion[];
+  /** 同一项目和可信执行上下文内重放原命令。换负载须换键。 */
+  readonly idempotencyKey?: string;
+}
+
+export type SemanticRecordWriteFailure =
+  | { readonly kind: 'revision_conflict'; readonly id: string; readonly currentRevision: number }
+  | { readonly kind: 'assertion_failed'; readonly assertionIndex: number; readonly actual: number | null }
+  | { readonly kind: 'idempotency_conflict' | 'invalid_batch_size' }
+  | { readonly kind: 'record_unavailable'; readonly id: string }
+  | { readonly kind: 'container_unavailable'; readonly containerId: string }
+  | { readonly kind: 'target_unavailable'; readonly fieldId: string; readonly target: SemanticRecordObjectRef }
+  | { readonly kind: 'invalid_cell' | 'readonly_system_field' | 'source_too_large'; readonly fieldId: string }
+  | { readonly kind: 'invalid_position' };
+
+export interface SemanticRecordWriteReceipt {
+  readonly id: string;
+  readonly revision: number;
+}
+export type SemanticRecordWriteResult =
+  | { readonly kind: 'written'; readonly receipt: SemanticRecordWriteReceipt }
+  | SemanticRecordWriteFailure;
+export type SemanticRecordBatchResult =
+  | { readonly kind: 'written'; readonly receipts: readonly SemanticRecordWriteReceipt[] }
+  | { readonly kind: 'rejected'; readonly changeIndex: number | null; readonly failure: SemanticRecordWriteFailure };
+
+export interface SemanticRecordRelationTarget {
+  readonly target: SemanticRecordObjectRef;
+  /** 目标之后失去可见性或标签时保留边，仅交付身份与状态。 */
+  readonly state: 'active' | 'in_trash' | 'dangling' | 'hidden' | 'tag_mismatch';
+}
+
+/** 由宿主绑定项目和执行者后交付。同步调用以便断言、改值、来源和回执共享一次事务。 */
+export interface SemanticRecordPort {
+  read(id: string): SemanticRecord | null;
+  readWindow(request: SemanticRecordWindowRequest): SemanticRecordWindowResult;
+  count(query: Omit<SemanticRecordQuery, 'sort'>): { readonly total: number; readonly version: SemanticRecordWindowVersion };
+  /** 从 0 开始，超出结果集返回空锚点；命中时以 at 取包含该行的一窗。 */
+  locate(query: SemanticRecordQuery, index: number): SemanticRecordLocation;
+  readTargets(id: string, fieldId: string): readonly SemanticRecordRelationTarget[];
+  readBacklinks(target: SemanticRecordObjectRef): readonly { readonly id: string; readonly fieldId: string }[];
+  readCellSource(id: string, fieldId: string): SemanticRecordCellSource | null;
+  write(change: SemanticRecordChange, options?: SemanticRecordWriteOptions): SemanticRecordWriteResult;
+  /** 1 至 500 项共用一份写前断言；按顺序应用，任一失败全部回滚。 */
+  writeBatch(changes: readonly SemanticRecordChange[], options?: SemanticRecordWriteOptions): SemanticRecordBatchResult;
+}
