@@ -1,6 +1,7 @@
 import { sleep } from '@linnya/foundation';
 import type { JsonValue } from '@app/schemas';
 import type {
+  BaseColumnStatistics,
   BaseGridOperations,
   BaseRowChange,
   BaseRowQuery,
@@ -522,6 +523,20 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
       if (!batch.ok) return batch;
       return { ok: true, result: batch.result[0] };
     },
+
+    async saveViewStatistics(request) {
+      if (request.containerId !== containerId) {
+        return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
+      }
+      if (request.expectedLayoutRevision !== layoutRevision) {
+        return { ok: false, code: 'version_conflict', message: '视图版本已变化，请刷新后再试。' };
+      }
+      layoutRevision += 1;
+      return {
+        ok: true,
+        result: { viewId: request.viewId ?? 'v_sample', revision: layoutRevision },
+      };
+    },
   };
 
   const columnOperations = createDevColumnOperations({
@@ -600,6 +615,49 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
     async count(query) {
       const orderedIds = resolveQueryOrder(query);
       return orderedIds ? orderedIds.length : initialRows;
+    },
+    async statistics(query) {
+      if (options.delayMs > 0) await sleep(options.delayMs);
+      const orderedIds = resolveQueryOrder(query);
+      const count = orderedIds ? orderedIds.length : initialRows;
+      const statsByCol: Record<string, BaseColumnStatistics> = {};
+      for (let c = 0; c < columnIds.length; c += 1) {
+        const colId = columnIds[c];
+        let filled = 0;
+        let sum = 0;
+        let min = Infinity;
+        let max = -Infinity;
+        let numericCount = 0;
+        for (let i = 0; i < count; i += 1) {
+          const val = orderedIds
+            ? valueForRowId(orderedIds[i], c)
+            : valueForSynthetic(i, `r${i}`, c);
+          if (val !== null && val !== undefined && val !== '') {
+            filled += 1;
+            if (typeof val === 'number') {
+              sum += val;
+              if (val < min) min = val;
+              if (val > max) max = val;
+              numericCount += 1;
+            }
+          }
+        }
+        statsByCol[colId] = {
+          filled,
+          unfilled: count - filled,
+          ...(c === 1
+            ? {
+                numeric: {
+                  sum,
+                  average: numericCount > 0 ? sum / numericCount : null,
+                  min: numericCount > 0 ? min : null,
+                  max: numericCount > 0 ? max : null,
+                },
+              }
+            : {}),
+        };
+      }
+      return { count, columns: statsByCol };
     },
     async locate(query, rowId) {
       if (!rowExists(rowId)) return null;

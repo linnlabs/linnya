@@ -390,6 +390,19 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.source.runDetail': '来源：Agent / 导入（运行 {runId}）',
   'base.grid.source.generationShort': '生成',
   'base.grid.source.generationDetail': '来源：模型生成（{modelId} · 批次 {batchId}）',
+  'base.grid.statistics.calculate': '统计',
+  'base.grid.statistics.none': '不统计',
+  'base.grid.statistics.filled': '已填',
+  'base.grid.statistics.unfilled': '未填',
+  'base.grid.statistics.sum': '求和',
+  'base.grid.statistics.average': '平均',
+  'base.grid.statistics.min': '最小',
+  'base.grid.statistics.max': '最大',
+  'base.grid.statistics.columnTriggerAria': '选择「{column}」列统计方式',
+  'base.grid.statistics.menuAria': '「{column}」列统计方式',
+  'base.grid.statistics.loadFailed': '加载列统计失败：{reason}',
+  'base.grid.statistics.saveFailed': '保存列统计设置失败。',
+  'base.grid.statistics.saveFailedReason': '保存列统计设置失败：{reason}',
 } as const;
 
 export type GridMessageKey = keyof typeof GRID_MESSAGES_ZH;
@@ -798,6 +811,19 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.source.runDetail': 'Source: Agent / Import (run {runId})',
   'base.grid.source.generationShort': 'Generated',
   'base.grid.source.generationDetail': 'Source: Generated ({modelId} · batch {batchId})',
+  'base.grid.statistics.calculate': 'Calculate',
+  'base.grid.statistics.none': 'None',
+  'base.grid.statistics.filled': 'Filled',
+  'base.grid.statistics.unfilled': 'Empty',
+  'base.grid.statistics.sum': 'Sum',
+  'base.grid.statistics.average': 'Average',
+  'base.grid.statistics.min': 'Min',
+  'base.grid.statistics.max': 'Max',
+  'base.grid.statistics.columnTriggerAria': 'Choose statistic for column “{column}”',
+  'base.grid.statistics.menuAria': 'Statistics for column “{column}”',
+  'base.grid.statistics.loadFailed': 'Failed to load column statistics: {reason}',
+  'base.grid.statistics.saveFailed': 'Failed to save column statistics.',
+  'base.grid.statistics.saveFailedReason': 'Failed to save column statistics: {reason}',
 };
 
 export const GRID_SHARED_MESSAGE_FALLBACKS = {

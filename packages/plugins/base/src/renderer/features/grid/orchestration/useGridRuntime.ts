@@ -48,6 +48,7 @@ import { useGridGrouping } from './useGridGrouping';
 import { useGridPasteAndFill } from './useGridPasteAndFill';
 import { useGridRowSelection } from './useGridRowSelection';
 import { useGridSelectionAndKeyboard } from './useGridSelectionAndKeyboard';
+import { useGridStatistics } from './useGridStatistics';
 import { useGridStructureOps, type ColumnWidthPreview } from './useGridStructureOps';
 import { useGridViewportScroll } from './useGridViewportScroll';
 import { waitForSyncedOptionId } from './useInlineOptionCreation';
@@ -169,6 +170,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       : windowController.getRow(flatIndex);
   }
 
+  let notifyStatisticsDataChanged: (() => void) | null = null;
+
   function applyConfirmedWriteUnified(
     rowId: string,
     columnId: string,
@@ -179,6 +182,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       ? grouping.applyConfirmedCellWrite(rowId, columnId, value, version)
       : windowController.applyConfirmedCellWrite(rowId, columnId, value, version);
     options.onCellWriteConfirmed?.(rowId, columnId, version);
+    notifyStatisticsDataChanged?.();
     return applied;
   }
 
@@ -189,6 +193,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       windowController.reset();
     }
     requestCurrentWindow();
+    notifyStatisticsDataChanged?.();
   }
 
   const viewportScroll = useGridViewportScroll({
@@ -518,6 +523,19 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     refreshWindow: refreshActiveRows,
     translate: options.translate,
   });
+
+  const statistics = useGridStatistics({
+    source: sourceRef,
+    containerId: containerIdRef,
+    filter: filterRef,
+    sorts: sortsRef,
+    resolvedColumns: columnLayout.resolvedColumns,
+    savedStatistics: computed(() => options.table.value.statistics),
+    getLayoutTarget: structureOps.currentLayoutTarget,
+    updateLayoutRevision: structureOps.updateLayoutRevision,
+    translate: options.translate,
+  });
+  notifyStatisticsDataChanged = statistics.notifyDataChanged;
 
   watch(structureOps.columnWidthPreview, preview => {
     columnWidthPreviewRef.value = preview;
@@ -1133,6 +1151,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     structureOps,
     undoHistory,
     columnMenu,
+    statistics,
     hiddenColumns: hiddenColumnsRef,
     sorts: sortsRef,
     selectionState: selectionAndKeyboard.selectionState,
@@ -1245,6 +1264,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       },
       getFindState: () => gridFind.state.value,
       getTotalRecordCount: () => totalRecordCount.value,
+      getStatisticsRequestCount: () => statistics.requestCount.value,
       openFind: gridFind.openFind,
       setFindQuery: gridFind.setQuery,
       nextFindMatch: gridFind.nextMatch,

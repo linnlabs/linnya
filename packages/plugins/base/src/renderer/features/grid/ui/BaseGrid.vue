@@ -43,6 +43,7 @@ import BaseGridOverlays from './BaseGridOverlays.vue';
 import BaseGridAddRowFooter from './BaseGridAddRowFooter.vue';
 import BaseGridBatchActionBar from './BaseGridBatchActionBar.vue';
 import BaseGridStatusBanners from './BaseGridStatusBanners.vue';
+import BaseGridSummaryFooter from './BaseGridSummaryFooter.vue';
 import BaseGridRowActionCell from './BaseGridRowActionCell.vue';
 import type { GridOpenRowMenu, GridRowMenuActionId } from './BaseGridRowMenu.vue';
 import BaseGridVirtualTrack from './BaseGridVirtualTrack.vue';
@@ -136,6 +137,7 @@ const {
   structureOps,
   undoHistory,
   columnMenu,
+  statistics,
   hiddenColumns,
   sorts,
   selectionState,
@@ -385,9 +387,13 @@ const statusBanner = computed(() =>
     pasteState: pasteAndFill.state.value,
     clearPasteIssues: pasteAndFill.clearIssues,
     structureNotice:
-      imageUploadNotice.value ?? rowSelection.noticeMessage.value ?? structureOps.noticeMessage.value,
+      imageUploadNotice.value ??
+      statistics.notice.value ??
+      rowSelection.noticeMessage.value ??
+      structureOps.noticeMessage.value,
     clearStructureNotice: () => {
       clearImageUploadNotice();
+      statistics.clearNotice();
       rowSelection.clearNotice();
       structureOps.clearNotice();
     },
@@ -819,19 +825,19 @@ defineExpose({
       />
     </div>
 
-    <footer
+    <BaseGridSummaryFooter
       v-if="resolvedColumns.length > 0"
-      class="base-grid__summary-footer"
-      data-grid-summary-footer="true"
-    >
-      <span
-        class="base-grid__record-count"
-        data-grid-record-count="true"
-        :data-record-count="totalRecordCount"
-      >
-        {{ tGrid('base.grid.footer.recordCount', { count: totalRecordCount }) }}
-      </span>
-    </footer>
+      :column-split="columnSplit"
+      :virtual-columns="virtualColumns"
+      :scroll-left="scrollLeft"
+      :total-record-count="totalRecordCount"
+      :selected-statistics="statistics.selectedMap.value"
+      :snapshot="statistics.snapshot.value"
+      :loading="statistics.loading.value"
+      :has-statistics-port="statistics.hasStatisticsPort.value"
+      :translate="translate"
+      @select-statistic="(columnId, choice) => void statistics.selectStatistic(columnId, choice)"
+    />
 
     <BaseGridOverlays
       :table="props.table"

@@ -23,6 +23,7 @@ import {
   parseStructuredPasteInput,
   parseUrlCellInput,
 } from './cellValueParsing';
+import { formatNumberWithColumnFormat } from './numberFormat';
 
 function stringifyFallback(value: JsonValue | undefined): string {
   if (value === undefined || value === null) return '';
@@ -92,8 +93,7 @@ export const numberCellEditorRegistration: GridCellEditorRegistration = {
     if (context?.presentationText !== undefined) return context.presentationText;
     if (value === undefined || value === null) return '';
     if (typeof value === 'number') {
-      const decimals = context?.column?.decimalPlaces;
-      return typeof decimals === 'number' ? value.toFixed(decimals) : String(value);
+      return formatNumberWithColumnFormat(value, context?.column);
     }
     return stringifyFallback(value);
   },

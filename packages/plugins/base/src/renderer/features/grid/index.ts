@@ -4,6 +4,21 @@ export {
   BASE_GRID_ROW_HEIGHTS,
 } from './definitions/gridTypes';
 export {
+  formatNumberWithColumnFormat,
+  resolveColumnNumberFormat,
+} from './functions/numberFormat';
+export type { ResolvedNumberFormat } from './functions/numberFormat';
+export {
+  formatStatisticCellDisplay,
+  getAvailableStatisticsForColumn,
+  getStatisticLabel,
+  isStatisticAllowedForColumn,
+  normalizeActiveStatisticsMap,
+} from './functions/gridStatistics';
+export type { FormattedStatisticCell, GridStatisticChoice } from './functions/gridStatistics';
+export { useGridStatistics } from './orchestration/useGridStatistics';
+export type { GridStatisticsSnapshot, UseGridStatisticsOptions } from './orchestration/useGridStatistics';
+export {
   TASK_MESSAGES_EN,
   TASK_MESSAGES_ZH,
   defaultTaskTranslate,

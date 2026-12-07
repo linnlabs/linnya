@@ -4,6 +4,7 @@ import type { SemanticRecordCellSource } from '@plugin/backend/semanticRecords';
 import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
 import type {
   BaseColumnOption,
+  BaseColumnStatistics,
   BaseGridOperations,
   BaseRowChange,
   BaseRowQuery,
@@ -400,6 +401,9 @@ export function createAllTypesDevPreset(options: {
     async saveViewColumns() {
       return { ok: true, result: { viewId: 'v_all_types', revision: 2 } };
     },
+    async saveViewStatistics() {
+      return { ok: true, result: { viewId: 'v_all_types', revision: 2 } };
+    },
     async writeCells(request) {
       const distinctRows = new Set(request.cells.map(c => c.rowId));
       if (distinctRows.size === 0 || distinctRows.size > DEFAULT_MAX_PASTE_ROWS) {
@@ -564,6 +568,47 @@ export function createAllTypesDevPreset(options: {
   const source: BaseRowWindowSource = {
     layoutTarget: { viewId: 'v_all_types', expectedLayoutRevision: 1 },
     operations,
+    async statistics(query) {
+      if (delayMs > 0) await sleep(delayMs);
+      const filtered = resolveFilteredRowIds({ ...query, sorts: [], group: undefined });
+      const count = filtered ? filtered.length : totalRows;
+      const statsByCol: Record<string, BaseColumnStatistics> = {};
+      for (const col of columns) {
+        let filled = 0;
+        let sum = 0;
+        let min = Infinity;
+        let max = -Infinity;
+        let numericCount = 0;
+        for (let i = 0; i < count; i += 1) {
+          const rowId = filtered ? filtered[i] : `r${i}`;
+          const val = rowSnapshotById(rowId).cells[col.id];
+          if (val !== null && val !== undefined && val !== '') {
+            filled += 1;
+            if (col.type === 'number' && typeof val === 'number') {
+              sum += val;
+              if (val < min) min = val;
+              if (val > max) max = val;
+              numericCount += 1;
+            }
+          }
+        }
+        statsByCol[col.id] = {
+          filled,
+          unfilled: count - filled,
+          ...(col.type === 'number'
+            ? {
+                numeric: {
+                  sum,
+                  average: numericCount > 0 ? sum / numericCount : null,
+                  min: numericCount > 0 ? min : null,
+                  max: numericCount > 0 ? max : null,
+                },
+              }
+            : {}),
+        };
+      }
+      return { count, columns: statsByCol };
+    },
     async readBacklinks(_containerId, rowId) {
       if (delayMs > 0) await sleep(delayMs);
       if (!rowId) return [];

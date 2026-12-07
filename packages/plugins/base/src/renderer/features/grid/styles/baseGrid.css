@@ -794,23 +794,170 @@
   height: 14px;
 }
 
-/* 表格底部记录统计条：固定贴底，不受虚拟行滚动或横向滚动影响。 */
+/* 表格底部统计行：固定贴底，与列宽对齐并跟随横向偏移，不随滚动重算。 */
 .base-grid__summary-footer {
   flex: 0 0 auto;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  height: 28px;
-  padding: 0 var(--space-3);
+  align-items: stretch;
+  height: 32px;
   border-top: var(--border-width-hairline) solid var(--color-border-light);
   background-color: var(--color-bg-subtle);
   color: var(--color-text-secondary);
   font-size: var(--font-size-caption);
   line-height: var(--line-height-caption);
   font-variant-numeric: tabular-nums;
+  overflow: hidden;
+}
+
+.base-grid__summary-cell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  box-sizing: border-box;
+  border-right: var(--border-width-hairline) solid var(--color-border-light);
+}
+
+.base-grid__summary-cell--frozen-left {
+  flex: 0 0 auto;
+  justify-content: space-between;
+  gap: var(--space-1-5);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  background-color: var(--color-bg-subtle);
+  z-index: 2;
+}
+
+.base-grid__summary-track {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.base-grid__summary-track-inner {
+  position: relative;
+  height: 100%;
+  will-change: transform;
+}
+
+.base-grid__summary-cell--virtual {
+  position: absolute;
+  top: 0;
+  bottom: 0;
 }
 
 .base-grid__record-count {
+  flex: 0 0 auto;
   white-space: nowrap;
+  color: var(--color-text-secondary);
+}
+
+.base-grid__summary-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 0 var(--space-2-5);
+  border: none;
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--duration-micro), opacity var(--duration-micro);
+}
+
+.base-grid__summary-trigger--compact {
+  width: auto;
+  max-width: 58%;
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-xs);
+}
+
+.base-grid__summary-trigger:hover,
+.base-grid__summary-trigger:focus-visible {
+  background-color: var(--color-bg-hover);
+  outline: none;
+}
+
+.base-grid__summary-trigger--loading {
+  opacity: 0.56;
+}
+
+.base-grid__summary-placeholder {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0-5);
+  color: var(--color-text-tertiary);
+  opacity: 0;
+  white-space: nowrap;
+  transition: opacity var(--duration-micro);
+}
+
+.base-grid__summary-cell:hover .base-grid__summary-placeholder,
+.base-grid__summary-trigger:focus-visible .base-grid__summary-placeholder,
+.base-grid__summary-trigger[aria-expanded='true'] .base-grid__summary-placeholder {
+  opacity: 1;
+}
+
+.base-grid__summary-chevron {
+  width: 12px;
+  height: 12px;
+}
+
+.base-grid__summary-label {
+  flex: 0 0 auto;
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+}
+
+.base-grid__summary-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
+}
+
+.base-grid__summary-menu {
+  min-width: 136px;
+  padding: var(--space-1);
+}
+
+.base-grid__summary-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-1-5) var(--space-2-5);
+  border: none;
+  border-radius: var(--radius-sm);
+  background-color: transparent;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  text-align: left;
+  cursor: pointer;
+}
+
+.base-grid__summary-menu-item:hover,
+.base-grid__summary-menu-item:focus-visible {
+  background-color: var(--color-bg-hover);
+  outline: none;
+}
+
+.base-grid__summary-menu-item.is-selected {
+  color: var(--color-accent);
+  font-weight: var(--font-weight-medium);
+}
+
+.base-grid__summary-menu-check {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
 }

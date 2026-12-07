@@ -1,5 +1,6 @@
 import type {
   BaseChoiceDisplay,
+  BaseColumnFormat,
   BaseColumnOption,
   BaseColumnTypeId,
   BaseGenerationAvailability,
@@ -46,6 +47,7 @@ export interface BaseGridColumn {
   readonly readonly?: boolean;
   readonly multiline?: boolean;
   readonly decimalPlaces?: number;
+  readonly settings?: BaseColumnFormat;
   readonly tagId?: string;
   readonly targetTagId?: string;
   readonly targetTableId?: string;
@@ -67,6 +69,7 @@ export interface BaseGridTableSource {
   readonly viewId?: string | null;
   readonly groupColumnId?: string;
   readonly groupDateUnit?: BaseGridDateGroupUnit;
+  readonly statistics?: BaseView['statistics'];
   readonly invalidReferences?: BaseView['invalidReferences'];
   readonly searchRelationTargets?: (request: {
     readonly containerId: string;
