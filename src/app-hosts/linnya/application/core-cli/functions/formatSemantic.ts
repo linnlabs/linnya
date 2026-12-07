@@ -1,9 +1,10 @@
-import type {
-  SemanticLayerError,
-  SemanticObjectState,
-  SemanticPropertyDefinition,
-  SemanticTagDefinition,
-  SemanticValueType,
+import {
+  assertDistinctFieldNames,
+  type SemanticLayerError,
+  type SemanticObjectState,
+  type SemanticPropertyDefinition,
+  type SemanticTagDefinition,
+  type SemanticValueType,
 } from 'src/domains/semantic-layer';
 import { displayValue, jsonValue } from './semanticCliValues';
 
@@ -74,15 +75,21 @@ export function formatObject(path: string, state: SemanticObjectState): string {
   return `${lines.join('\n')}\n`;
 }
 
-export function objectJson(path: string, state: SemanticObjectState) {
+export function fieldValuesJson(properties: readonly SemanticPropertyDefinition[], values: Readonly<Record<string, unknown>>, key: 'name' | 'id') {
+  return Object.fromEntries(properties.flatMap(property => {
+    const value = values[property.id];
+    return value === undefined ? [] : [[property[key], jsonValue(property, value)] as const];
+  }));
+}
+
+export function objectJson(path: string, state: SemanticObjectState, key: 'name' | 'id') {
+  const properties = state.fields.map(field => field.property);
+  if (key === 'name') assertDistinctFieldNames(properties);
   return {
     path, revision: state.revision,
     tags: state.tags.map(tag => tag.name),
-    fields: state.fields.map(field => field.property.name),
-    values: Object.fromEntries(state.fields.flatMap(field => {
-      const value = state.values[field.property.id];
-      return value === undefined ? [] : [[field.property.name, jsonValue(field.property, value)]];
-    })),
+    fields: properties.map(property => property[key]),
+    values: fieldValuesJson(properties, state.values, key),
   };
 }
 
@@ -126,6 +133,15 @@ export function formatSemanticError(error: SemanticLayerError, path?: string): s
   const lines = [`${error.code} ${path ? `${path}：` : ''}${error.message}`];
   for (const [key, label] of Object.entries(DETAIL_LABELS)) {
     const value = error.details?.[key];
+    if (key === 'candidates' && error.code === 'name_conflict' && Array.isArray(value)) {
+      const candidates: readonly unknown[] = value;
+      for (const field of candidates) {
+        if (typeof field === 'object' && field !== null && 'name' in field && 'id' in field)
+          lines.push(`字段：${field.name}（${field.id}）`);
+      }
+      lines.push('字段参数可传 ID，按字段 ID 输出 JSON 用 --json-by-id。');
+      continue;
+    }
     if (value !== undefined && !(Array.isArray(value) && value.length === 0)) lines.push(`${label}：${detailText(value)}`);
   }
   const hint = HINTS[error.code];

@@ -2,6 +2,12 @@ import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import type { SqliteSemanticLayer } from '../createSqliteSemanticLayer';
 
+/** 文档的主标签和随文档复制的布局标签都由文档生命周期管理。 */
+export function isDocumentRecordTag(db: Database.Database, tagId: string): boolean {
+  return !!db.prepare(`SELECT 1 FROM semantic_record_container_tags WHERE tag_id=@tagId
+    UNION ALL SELECT 1 FROM semantic_record_layout_copies WHERE tag_id=@tagId LIMIT 1`).get({ tagId });
+}
+
 export function readDocumentRecordTag(db: Database.Database, containerId: string): string | null {
   return (
     db

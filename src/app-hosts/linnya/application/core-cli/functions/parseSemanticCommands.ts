@@ -6,6 +6,7 @@ export const SCHEMA_USAGE = [
   'linnya schema add-field 名称 --type text|number|date|datetime|checkbox|select|multi_select|url [--option 选项,...] [--allow-similar]',
   'linnya schema add-tag 名称 [--field 字段[=默认值]]... [--allow-similar]',
   'linnya schema set-fields 标签 [--field 字段[=默认值]]...   整体替换标签带的字段',
+  '  工作区裸名指向全局字段，文档专属标签里的局部字段请传字段 ID',
   '管理（标签和字段整个工作区共用，改动影响所有项目；不加 --yes 只预览影响，加上才执行，执行后可整批撤回）：',
   'linnya schema rename-tag 标签 新名 [--allow-similar] [--yes]',
   'linnya schema merge-tags 来源标签 目标标签 [--yes]   来源的文档改带目标，目标补上来源的字段，来源删除',
@@ -19,7 +20,8 @@ export const SCHEMA_USAGE = [
 ].join('\n');
 
 export const PROPS_USAGE = [
-  'linnya props get 路径 [--json]',
+  'linnya props get 路径 [--json | --json-by-id]',
+  '  --json-by-id 按字段 ID 列出字段和取值，可读取同名字段',
   'linnya props tag 路径... --tag 标签,... [--rev 版本,...]',
   'linnya props untag 路径... --tag 标签,... [--rev 版本,...]',
   'linnya props set 路径... 字段=值... [--rev 版本,...]   值留空即清除；多选用逗号分隔',
@@ -29,7 +31,8 @@ export const PROPS_USAGE = [
 ].join('\n');
 
 export const QUERY_USAGE = [
-  'linnya query [--tag 标签]... [--where 条件]... [--sort [-]字段]... [--group 字段] [--limit 1..200] [--json] [--save 名称 [--suggest]]',
+  'linnya query [--tag 标签]... [--where 条件]... [--sort [-]字段]... [--group 字段] [--limit 1..200] [--json | --json-by-id] [--save 名称 [--suggest]]',
+  '  局部字段用字段 ID 指定。--json-by-id 用字段 ID 作结果键，可读取同名字段',
   '  --save 把条件存成项目概览文件页的筛选（用户明确要求时）；--suggest 只放进“Agent 建议”，用户点固定才上那一排',
   '  一次性问题直接查完回答，不要保存；按单选字段 --group 时保存为看板',
   '  条件：字段=值 字段!=值 字段>值 字段>=值 字段<值 字段<=值 字段~值（包含） 字段!~值（不包含）',
@@ -77,7 +80,7 @@ export type PropsChange =
 
 export type PropsCommand =
   | { readonly kind: 'help' }
-  | { readonly kind: 'get'; readonly path: string; readonly json: boolean }
+  | { readonly kind: 'get'; readonly path: string; readonly json: false | 'name' | 'id' }
   | {
     readonly kind: 'write'; readonly paths: readonly string[]; readonly change: PropsChange;
     /** 与路径一一对应的期望版本；为空时只预览。 */
@@ -96,7 +99,7 @@ export type QueryCommand =
   | {
     readonly kind: 'query'; readonly tags: readonly string[]; readonly where: readonly RawQueryFilter[];
     readonly sort: readonly { readonly field: string; readonly direction: 'asc' | 'desc' }[];
-    readonly groupBy: string | null; readonly limit: number; readonly json: boolean;
+    readonly groupBy: string | null; readonly limit: number; readonly json: false | 'name' | 'id';
     /** 存成保存的筛选；null 为只查询。 */
     readonly save: { readonly name: string; readonly suggest: boolean } | null;
   };
@@ -221,15 +224,16 @@ export function parsePropsCommand(argv: readonly string[]): PropsCommand {
   const [sub, ...rest] = argv;
   const { values, positionals } = parseArgs({
     args: rest, allowPositionals: true, options: {
-      json: { type: 'boolean', default: false }, tag: { type: 'string', multiple: true },
+      json: { type: 'boolean', default: false }, 'json-by-id': { type: 'boolean' }, tag: { type: 'string', multiple: true },
       rev: { type: 'string' }, to: { type: 'string' },
     },
   });
   if (sub === 'get') {
     const path = single(positionals, '文档路径');
     if (!isWorkspacePath(path)) throw new Error(`路径须以 workspace:/ 开头：${path}`);
-    return { kind: 'get', path, json: values.json };
+    return { kind: 'get', path, json: jsonFieldMode(values) };
   }
+  if (values['json-by-id']) throw new Error('--json-by-id 只用于 props get');
   const paths = positionals.filter(isWorkspacePath);
   const others = positionals.filter(value => !isWorkspacePath(value));
   if (!paths.length) throw new Error('需要至少一个 workspace:/ 开头的文档路径');
@@ -301,13 +305,18 @@ function joinDashValues(argv: readonly string[], option: string): string[] {
   return result;
 }
 
+function jsonFieldMode(flags: { json: boolean; 'json-by-id'?: boolean }): false | 'name' | 'id' {
+  if (flags['json-by-id']) return 'id';
+  return flags.json && 'name';
+}
+
 export function parseQueryCommand(argv: readonly string[]): QueryCommand {
   if (isHelp(argv)) return { kind: 'help' };
   const { values, positionals } = parseArgs({
     args: joinDashValues(argv, '--sort'), allowPositionals: true, options: {
       tag: { type: 'string', multiple: true }, where: { type: 'string', multiple: true },
       sort: { type: 'string', multiple: true }, group: { type: 'string' },
-      limit: { type: 'string', default: '50' }, json: { type: 'boolean', default: false },
+      limit: { type: 'string', default: '50' }, json: { type: 'boolean', default: false }, 'json-by-id': { type: 'boolean' },
       save: { type: 'string' }, suggest: { type: 'boolean', default: false },
     },
   });
@@ -326,7 +335,7 @@ export function parseQueryCommand(argv: readonly string[]): QueryCommand {
     }),
     groupBy: values.group?.trim() || null,
     limit: limitOf(values.limit),
-    json: values.json,
+    json: jsonFieldMode(values),
     save: saveName ? { name: saveName, suggest: values.suggest } : null,
   };
 }

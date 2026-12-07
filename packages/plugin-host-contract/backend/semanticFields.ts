@@ -29,7 +29,7 @@ export interface SemanticFieldTypePreview extends SemanticFieldConfirmation {
 }
 export interface SemanticFieldChange { readonly changeId: string }
 
-/** 标签和字段定义在整个工作区共享。端口只接受当前标签中的稳定字段 ID。 */
+/** 端口按标签成员的稳定 ID 操作。文档专属标签上新建的字段在标签内判重名与相近名。 */
 export interface SemanticFieldPort {
   /** 每个命名空间独立替换，值只能指向当前标签的活动字段。 */
   bindings(namespace: string): Readonly<Record<string, string>>;

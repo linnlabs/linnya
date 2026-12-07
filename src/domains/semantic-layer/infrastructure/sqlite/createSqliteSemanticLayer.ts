@@ -1,4 +1,6 @@
 import { propertyNamePeers } from './propertyNamePeers';
+import { isDocumentRecordTag } from './records/documentRecordTags';
+import { assertDistinctFieldNames } from '../../functions/assertDistinctFieldNames';
 import { findWorkspaceDefinition } from '../../functions/findWorkspaceDefinition';
 import {storeCellSource} from './records/recordCellSources';
 import {recordCaller} from '../../features/records/functions/recordRequestIdentity';
@@ -415,7 +417,8 @@ export function createSqliteSemanticLayer(
           valueTypes: [...SEMANTIC_VALUE_TYPES],
         });
       }
-      const local = tagId !== null && !!db.prepare('SELECT 1 FROM semantic_record_layout_copies WHERE tag_id=?').get(tagId);
+      // 只在创建时确定名称范围。旧字段可能被多个对象按工作区名称使用，绑定标签不会改变其名称键。
+      const local = tagId !== null && isDocumentRecordTag(db, tagId);
       assertNewSemanticName('property', name, propertyNamePeers(db,null,tagId,local), input.allowSimilar === true);
       validateRelationTag(input.valueType,input.targetTagId,id => tags().some(tag => tag.id === id));
       const by = creator();
@@ -534,7 +537,7 @@ export function createSqliteSemanticLayer(
 
     /** 新建前查相近名称，给调用方提示复用。 */
     findSimilar(kind: 'tag' | 'property', name: string) {
-      const existing: readonly { readonly id: string; readonly name: string }[] = kind === 'tag' ? tags() : properties();
+      const existing = kind === 'tag' ? tags() : propertyNamePeers(db, null, null, false);
       return findSimilarSemanticNames(name, existing).map(item => ({ id: item.id, name: item.name }));
     },
 
@@ -575,6 +578,7 @@ export function createSqliteSemanticLayer(
       return createWorkspaceWriteTransaction(db, () => {
         const tag = resolveTag(tags(), tagIdOrName);
         const next = normalizeFields(fields, properties());
+        if (isDocumentRecordTag(db, tag.id)) assertDistinctFieldNames(next.map(field => field.property));
         const removedBindings = bindings.detach(tag.id,new Set(next.map(f => f.property.id)));
         writeTagFields(tag.id,next);
         return { ...resolveTag(tags(), tag.id), removedBindings };

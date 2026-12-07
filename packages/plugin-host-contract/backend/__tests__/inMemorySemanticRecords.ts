@@ -95,7 +95,7 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
   }
   const ownedTags = new Map(options.documents.filter(doc => doc.container && doc.ownsRecordTag).map(doc => [doc.id, randomUUID()]));
   const tags = [...options.tags ?? [], ...Array.from(ownedTags, ([containerId, id]) => ({id, containerIds:[containerId]}))];
-  const fields = createInMemorySemanticFields(tags, {
+  const fields = createInMemorySemanticFields(tags, ownedTags.values(), {
     changed: cells => notify(cells.flatMap(({id}) => {
       const row = state.rows.get(id);
       return row ? [{projectId, containerId: row.containerId, rowId: id}] : [];

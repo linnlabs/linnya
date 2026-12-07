@@ -78,9 +78,11 @@ list/read 都给 `activity`：running、awaiting_answer、awaiting_approval、in
 - `linnya schema rename-tag | merge-tags | delete-tag | rename-field | delete-field | retype-field | set-options`：管理标签和字段本身。不加 `--yes` 只预览影响（文档数、合并补上的字段、改类型时每个值能否转换及样例、要改写的保存的筛选），加上才执行，需要 Shell 写权限。`set-options` 按给出的顺序，`旧名=新名` 改名，没列出的删除。执行与界面同一条路径（[标签管理](../semantic-schema/README.md)），保存的筛选一起改写；输出改动编号。新建标签与这些改动都记下发起的运行与对话。
 - 可见范围只到当前项目：标签、字段名与个数是整个工作区共用的定义照常输出；改类型预览的样例（文档名与原值）、要改写的保存的筛选名只列当前项目的，其他项目的只计入个数；改动记录里的对话标题只在对话属于当前项目时显示，否则写“其他项目的对话”。没有所属项目的对话只看到定义与个数。跨项目处理归将来的顶层 Agent，不在这里放开。
 - `linnya schema changes [--limit n]` 列出最近的改动；`linnya schema undo 编号 [--yes]` 整批撤回，之后又被改过的保存的筛选不恢复并说明个数。
-- `linnya props get 路径`：当前版本、标签和全部字段（未设置的显示“（空）”）。
+- 工作区 `schema` 与 `query` 优先识别精确 ID。裸名指向同名全局字段。只有局部字段匹配时，命令要求提供字段 ID；有多个局部候选时报 `name_conflict` 并列出其 ID。`--tag` 只限定查询的文档。`props set` 在该文档的可见字段中按名匹配，遇到歧义也列出候选 ID。
+- `linnya props get 路径`：当前版本、标签和全部字段（未设置的显示“（空）”）。`--json` 用显示名作 `values` 的键；`--json-by-id` 用稳定 ID 交付 `fields` 列表与 `values` 键，值和字段顺序沿用原格式。
 - `linnya props tag|untag 路径... --tag 标签,...`、`set 路径... 字段=值...`、`restore 路径 --to 版本`。`set` 里值留空即清除，多选用逗号分隔，勾选写 `true`/`false`。
 - `linnya query [--tag 标签]... [--where 条件]... [--sort [-]字段]... [--group 字段] [--limit 1..200] [--json]`：条件写成 `字段=值`、`!=`、`>`、`>=`、`<`、`<=`、`~`（包含）、`!~`（不包含）；`字段=` 为空、`字段!=` 不为空。内建字段 `name`、`type`、`created`、`updated`。默认 50 份，超过时首行给出总数。
+- `query --json-by-id` 用字段 ID 作每行 `values` 的键。默认 `--json` 要求本次结果里输出的每个规范化名称只指向一个字段 ID。`props get` 检查可见字段（含未填字段），`query` 检查这一页实际返回的已填字段；同一字段出现在多行可以正常输出。遇到歧义时整次报 `name_conflict`、列出候选 ID，随查询请求的保存筛选也在输出检查通过后才执行。
 - `linnya query ... --save 名称 [--suggest]`：查询成功后把条件存成项目概览文件页的“保存的筛选”。标签、字段和选项存 ID，改名不失效；按单选字段 `--group` 时存成按它分列的看板。用户明确要求时直接固定到文件页那一排，`--suggest` 只放进“Agent 建议”，用户点“固定”才上去，30 天没打开会自动清理。用户要保存（不带 `--suggest`）时，同名或条件相同的 Agent 建议会被固定并换成这次的条件，不并排出现两个；其余条件相同的不重复保存、输出它的名称，同名的已有筛选不覆盖。一次性问题直接查完回答，不要保存。保存需要 Shell 写权限，不进行动账本。
 - `linnya links 路径`：引用这份文档的文档和它引用的文档，同项目、不在回收站。
 

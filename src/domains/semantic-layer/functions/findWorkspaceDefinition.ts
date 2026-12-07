@@ -1,6 +1,6 @@
 import { SemanticLayerError, semanticNameKey } from '@app/schemas/semantic-field-values';
 
-/** 工作区命令可以用 ID 访问所有定义。独立副本的列名只在表内有效，不能截获原字段的按名操作。 */
+/** 工作区裸名保留给全局定义，避免新建、删除同名字段后，旧命令悄悄作用于其他文档的字段。 */
 export function findWorkspaceDefinition<T extends { id: string; name: string; localName?: true }>(
   items: readonly T[],
   raw: string,
@@ -14,12 +14,15 @@ export function findWorkspaceDefinition<T extends { id: string; name: string; lo
   } catch {
     return undefined;
   }
-  const candidates = items.filter(
-    item => (scope === 'object' || !item.localName) && semanticNameKey(item.name) === key
-  );
+  const named = items.filter(item => semanticNameKey(item.name) === key);
+  const global = scope === 'workspace' ? named.filter(item => !item.localName) : [];
+  const candidates = global.length ? global : named;
   if (candidates.length > 1)
     throw new SemanticLayerError('name_conflict', `有多个字段叫“${raw}”，请指定字段 ID`, {
       candidates: candidates.map(({ id, name }) => ({ id, name })),
     });
-  return candidates[0];
+  const field = candidates[0];
+  if (scope === 'workspace' && field?.localName) throw new SemanticLayerError('unknown_property',
+    `“${raw}”是局部字段，请指定字段 ID ${field.id}`);
+  return field;
 }
