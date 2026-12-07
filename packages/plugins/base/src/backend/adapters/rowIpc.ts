@@ -43,7 +43,13 @@ export function rowIpc(rowsFor: BaseRowsFor): BackendPluginIpcContribution {
             msg.request,
             readBackendPluginRendererContext(event)?.recordDocumentChange
           );
-        if (msg.op === 'columnTags' || msg.op === 'columnPreview' || msg.op === 'columnChange')
+        if (
+          msg.op === 'columnRoles' ||
+          msg.op === 'columnSetRoles' ||
+          msg.op === 'columnTags' ||
+          msg.op === 'columnPreview' ||
+          msg.op === 'columnChange'
+        )
           return executeColumnMessage(
             db,
             projectId,

@@ -4,6 +4,7 @@ import {
   SEMANTIC_OPTION_COLORS,
 } from '@app/schemas/semantic-field-values';
 import { BASE_COLUMN_TYPE_IDS } from '../../definitions/columnTypes';
+import { BASE_COLUMN_ROLES } from '../../definitions/columnOperations';
 import type {
   BaseColumnMutation,
   BaseColumnPreview,
@@ -51,8 +52,15 @@ export const mutation = z.discriminatedUnion('kind', [
   typeTarget.extend({ kind: z.literal('confirm'), confirmation, ...version }),
   z.strictObject({ kind: z.literal('undo'), containerId: id, changeId: id, ...version }),
 ]) satisfies z.ZodType<BaseColumnMutation>;
+const roleTarget = z.strictObject({ containerId: id, tagId: id.optional() });
+export const rolePatch = z.partialRecord(z.enum(BASE_COLUMN_ROLES), id.nullable());
 export const columnMessage = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('columnTags'), request: z.strictObject({ containerId: id }) }),
+  z.strictObject({ op: z.literal('columnRoles'), request: roleTarget }),
+  z.strictObject({
+    op: z.literal('columnSetRoles'),
+    request: roleTarget.extend({ ...version, roles: rolePatch }),
+  }),
   z.strictObject({ op: z.literal('columnPreview'), request: typeTarget }),
   z.strictObject({ op: z.literal('columnChange'), request: mutation }),
 ]);
@@ -77,6 +85,7 @@ const changed = z.strictObject({
   revision,
   changeId: id.nullable(),
   savedFiltersSkipped: revision.optional(),
+  removedBindings: z.array(z.strictObject({ role: id, fieldId: id })).optional(),
 }) satisfies z.ZodType<BaseColumnChangeResult>;
 const rejected = z.strictObject({ ok: z.literal(false), code: id, message: id });
 export const previewResult = z.discriminatedUnion('ok', [
@@ -86,4 +95,14 @@ export const previewResult = z.discriminatedUnion('ok', [
 export const changeResult = z.discriminatedUnion('ok', [
   rejected,
   z.strictObject({ ok: z.literal(true), result: changed }),
+]);
+
+const roles = z.record(id, id);
+export const rolesResult = z.discriminatedUnion('ok', [
+  rejected,
+  z.strictObject({ ok: z.literal(true), result: roles }),
+]);
+export const setRolesResult = z.discriminatedUnion('ok', [
+  rejected,
+  z.strictObject({ ok: z.literal(true), result: z.strictObject({ roles, revision }) }),
 ]);

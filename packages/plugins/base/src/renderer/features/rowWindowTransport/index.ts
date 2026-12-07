@@ -1,5 +1,7 @@
 import {
   tagsResult,
+  rolesResult,
+  setRolesResult,
   previewResult,
   changeResult,
 } from '../../../shared/features/columnManagement/messages';
@@ -40,6 +42,12 @@ export function createBaseRendererRowSource(): BaseRowWindowSource & {
 } {
   return {
     columnOperations: {
+      async readRoles(request) {
+        return rolesResult.parse(await invoke({ op: 'columnRoles', request }));
+      },
+      async setRoles(request) {
+        return setRolesResult.parse(await invoke({ op: 'columnSetRoles', request }));
+      },
       async listTags(containerId) {
         return tagsResult.parse(await invoke({ op: 'columnTags', request: { containerId } }))
           .result;

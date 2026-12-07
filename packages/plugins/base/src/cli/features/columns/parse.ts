@@ -2,7 +2,11 @@ import { parseArgs } from 'node:util';
 import { ConversationFileLocatorSchema } from '@app/schemas/file-locator';
 import { z } from 'zod';
 import { BASE_COLUMN_TYPE_IDS } from '../../../shared/definitions/columnTypes';
-import { columnMessage, createSpec } from '../../../shared/features/columnManagement/messages';
+import {
+  columnMessage,
+  createSpec,
+  rolePatch,
+} from '../../../shared/features/columnManagement/messages';
 
 const id = z.string().min(1),
   type = z.enum(BASE_COLUMN_TYPE_IDS);
@@ -18,6 +22,44 @@ export function parseColumnCommand(command: string, args: string[]): ColumnComma
   const fileOption = { file: { type: 'string' } } as const,
     tagOption = { tag: { type: 'string' } } as const;
   switch (command) {
+    case 'read column-roles': {
+      const { positionals, values } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: tagOption,
+      });
+      const [table] = z.tuple([id]).parse(positionals);
+      return {
+        kind: 'column',
+        table,
+        message: containerId => ({
+          op: 'columnRoles',
+          request: { containerId, tagId: values.tag },
+        }),
+      };
+    }
+    case 'structure column-roles': {
+      const { positionals, values } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: { ...tagOption, ...fileOption },
+      });
+      const [table, expectedLayoutRevision] = z.tuple([id, revision]).parse(positionals);
+      return {
+        kind: 'column',
+        table,
+        file: ConversationFileLocatorSchema.parse(values.file),
+        message: (containerId, input) => ({
+          op: 'columnSetRoles',
+          request: {
+            containerId,
+            expectedLayoutRevision,
+            tagId: values.tag,
+            roles: rolePatch.parse(input),
+          },
+        }),
+      };
+    }
     case 'read column-tags': {
       const [table] = z.tuple([id]).parse(args);
       return {

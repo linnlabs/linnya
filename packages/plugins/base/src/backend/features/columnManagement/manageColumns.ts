@@ -1,3 +1,4 @@
+import { basePluginMeta } from '../../../shared/manifest/basePlugin';
 import { columnReceipt } from './receipt';
 import { tableTag } from './tableTag';
 import { saveDisplaySnapshot } from './displaySnapshot';
@@ -119,6 +120,7 @@ function mutate(
   }
   const { col, field, fields, tagId } = resolveField(db, projectId, layout, request);
   const next: BaseColumn = { ...col, tagId, label: field.name };
+  let removedBindings: BaseColumnChangeResult['removedBindings'];
   let changeId: string,
     local = false;
   switch (request.kind) {
@@ -126,9 +128,15 @@ function mutate(
       changeId = fields.rename(field.id, request.name, request.allowSimilar).changeId;
       next.label = request.name;
       break;
-    case 'remove':
+    case 'remove': {
+      const before = fields.bindings(basePluginMeta.id);
       changeId = fields.remove(field.id).changeId;
+      const after = fields.bindings(basePluginMeta.id);
+      removedBindings = Object.entries(before)
+        .filter(([role, id]) => id === field.id && !after[role])
+        .map(([role, fieldId]) => ({ role, fieldId }));
       break;
+    }
     case 'options':
       changeId = fields.updateOptions(field.id, request.options).changeId;
       break;
@@ -159,7 +167,7 @@ function mutate(
   rememberChange(db, table, changeId, col, tagId, next, local);
   return {
     layout: { ...layout, columns: layout.columns.map(c => (c === col ? next : c)) },
-    result: { columnId: field.id, changeId },
+    result: { columnId: field.id, changeId, removedBindings },
     changed: true,
   };
 }
