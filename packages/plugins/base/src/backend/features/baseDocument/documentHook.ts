@@ -1,4 +1,5 @@
-import type { OpenBaseRecords, CreateBaseTableTag } from '../../adapters/baseHost';
+import type { OpenBaseRecords } from '../../adapters/baseHost';
+import { createSemanticRecordPort } from '@plugin/backend/semanticRecords';
 import { createBasePreview, readSmallTable, smallTableText } from './preview';
 import type {
   DocumentTypeBackendCreateParams,
@@ -11,33 +12,47 @@ import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteT
 import { baseFileType, basePluginMeta } from '../../../shared/manifest/basePlugin';
 import { projectStructure, emptyBaseDocument, readBaseContent, readStoredContent } from './content';
 
-function createBaseDocument(
-  params: DocumentTypeBackendCreateParams,
-  createTag?: CreateBaseTableTag,
-  sourceId?: string
+// 宿主目前复制标签成员时沿用字段身份。独立字段合同到达后，在这里同时映射列和视图引用。
+function copyBaseLayout(
+  content: ReturnType<typeof readStoredContent>,
+  sourceTag: string | null,
+  tableTagId: string
 ) {
+  if (content.formatVersion === 1) return { ...content, tableTagId };
+  return {
+    ...content,
+    tableTagId,
+    columns: content.columns.map(col =>
+      sourceTag && col.tagId === sourceTag ? { ...col, tagId: tableTagId } : col
+    ),
+  };
+}
+function createBaseDocument(params: DocumentTypeBackendCreateParams, sourceId?: string) {
   const { databaseService, workspaceService } = params.context;
   if (!databaseService || !workspaceService) throw new Error('创建多维表格需要工作区文档服务。');
   const db = databaseService.getDb();
   // 新节点、正文和只读快照必须同时可见。复制也在同一事务里读源文档。
   return createWorkspaceWriteTransaction(db, () => {
-    const content = sourceId === undefined ? emptyBaseDocument : readStoredContent(db, sourceId);
+    const records = createSemanticRecordPort(db, params.projectId);
     const node = workspaceService.createNode({
       type: baseFileType.nodeType,
       projectId: params.projectId,
       parentId: params.parentId,
       name: params.name,
     });
-    // 副本延用字段身份，表标签则属于新文档。两者不能因复制布局而混为一谈。
-    const tableTagId = createTag?.({
-      db,
-      projectId: params.projectId,
-      documentId: node.id,
-      name: params.name,
-    });
+    const tableTagId = records.readOwnedTagId(node.id);
+    if (!tableTagId) throw new Error('宿主未分配表文档专属标签。');
+    const content =
+      sourceId === undefined
+        ? { ...emptyBaseDocument, tableTagId }
+        : copyBaseLayout(
+            readStoredContent(db, sourceId),
+            records.readOwnedTagId(sourceId),
+            tableTagId
+          );
     db.prepare('INSERT INTO base_documents (node_id, content_json) VALUES (?, ?)').run(
       node.id,
-      JSON.stringify({ ...content, tableTagId })
+      JSON.stringify(content)
     );
     saveWorkspaceNodeTextSnapshot({
       db,
@@ -51,11 +66,9 @@ function createBaseDocument(
   })();
 }
 
-export function createBaseDocumentHook(
-  open: OpenBaseRecords,
-  createTag?: CreateBaseTableTag
-): DocumentTypeBackendHook {
+export function createBaseDocumentHook(open: OpenBaseRecords): DocumentTypeBackendHook {
   return {
+    ownsRecordTag: true,
     preview: createBasePreview(open),
     readRecordTagIds({ db, documentId }) {
       const content = readStoredContent(db, documentId);
@@ -71,10 +84,10 @@ export function createBaseDocumentHook(
     isEnabled: () => isPluginRuntimeEnabled(basePluginMeta.id),
     createDocument(params) {
       if (params.content) throw new Error('多维表格只支持创建空表。');
-      return createBaseDocument(params, createTag);
+      return createBaseDocument(params);
     },
     duplicateDocument(params) {
-      return createBaseDocument(params, createTag, params.sourceDocumentId);
+      return createBaseDocument(params, params.sourceDocumentId);
     },
     readEditorDocument({ db, documentId }) {
       return { content: readBaseContent(db, documentId) };

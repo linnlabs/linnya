@@ -16,13 +16,6 @@ export type OpenBaseRecords = (scope: {
 export const openBaseRecords: OpenBaseRecords = ({ db, projectId }) => ({
   records: createSemanticRecordPort(db, projectId),
 });
-/** 与建文档共用事务，由标签 owner 创建独立标签并绑定到新文档。 */
-export type CreateBaseTableTag = (scope: {
-  db: PluginSqliteDatabasePort;
-  projectId: string;
-  documentId: string;
-  name: string;
-}) => string;
 export function baseDatabase(context: unknown): PluginSqliteDatabasePort {
   if (typeof context !== 'object' || !context || !('databaseService' in context))
     throw new Error('缺少工作区数据库。');

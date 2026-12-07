@@ -7,7 +7,8 @@ import { openBaseRecords } from '../base/src/backend/adapters/baseHost';
 import { createSemanticFieldPort } from '@plugin/backend/semanticFields';
 import { createHostSemanticLayer } from 'src/app-hosts/linnya/application/semantic-schema';
 import { baseWorkspace } from './fixtures/baseProject';
-import { createBaseBackendPlugin } from '../base/src/backend';
+import { duplicateWorkspaceDocument } from 'src/features/workspace/document-lifecycle/orchestration/duplicateWorkspaceDocument';
+import { createWorkspaceDocumentLifecycleProviderResolver } from 'src/app-hosts/linnya/adapters/document-lifecycle/createWorkspaceDocumentLifecycleProviderResolver';
 import { readLayout } from '../base/src/backend/features/baseDocument/content';
 import {
   changeColumn,
@@ -34,28 +35,8 @@ it('projects project-scoped references, assets, actors and computed recurrence f
   const { db, projectId, context } = p;
   try {
     const layer = createHostSemanticLayer(db);
-    const plugin = createBaseBackendPlugin(undefined, ({ documentId, name }) => {
-      const tag = layer.defineTag({ name, allowSimilar: true });
-      layer.tagObject(
-        { projectId, ref: { kind: 'document', id: documentId }, expectedRevision: 0 },
-        [tag.id]
-      );
-      return tag.id;
-    });
-    const hook = plugin.documentTypeHooks?.[0];
-    assert(hook?.createDocument && hook.duplicateDocument);
-    const { documentId: table } = await hook.createDocument({
-      context,
-      projectId,
-      name: '采购',
-      parentId: null,
-    });
-    const { documentId: dest } = await hook.createDocument({
-      context,
-      projectId,
-      name: '供应商名册',
-      parentId: null,
-    });
+    const table = p.tableId,
+      dest = p.otherId;
     const layout = () => readLayout(db, table);
     const add = (name: string, type: BaseColumnTypeId, targetTableId?: string) =>
       ok(
@@ -76,15 +57,17 @@ it('projects project-scoped references, assets, actors and computed recurrence f
     const tag = layout().tableTagId,
       targetTag = readLayout(db, dest).tableTagId;
     assert(tag && targetTag && tag !== targetTag);
-    const copy = await hook.duplicateDocument({
-      context,
-      projectId,
-      sourceDocumentId: table,
-      name: '采购副本',
-      parentId: null,
+    const copy = await duplicateWorkspaceDocument({
+      workspace: context.workspaceService,
+      resolveProvider: createWorkspaceDocumentLifecycleProviderResolver({ db, ...context }),
+      nodeId: table,
     });
-    assert(copy);
-    const copyLayout = readLayout(db, copy.documentId);
+    const copyLayout = readLayout(db, copy.nodeId);
+    expect(copyLayout.columns.map(c => c.tagId)).toEqual(Array(4).fill(copyLayout.tableTagId));
+    // 标签限定的是目标对象；文档拥有行标签不等于文档自身带有这个标签。
+    layer.tagObject({ projectId, ref: { kind: 'document', id: dest }, expectedRevision: 0 }, [
+      targetTag,
+    ]);
     expect(copyLayout.tableTagId).toBeTruthy();
     expect(copyLayout.tableTagId).not.toBe(tag);
     expect(copyLayout.columns.map(c => c.columnId)).toEqual([link, image, owner, cycle]);
@@ -235,11 +218,19 @@ it('projects project-scoped references, assets, actors and computed recurrence f
     context.workspaceService.deleteNode(dest);
     expect(small().revisionKey).not.toBe(beforeTrash.revisionKey);
     expect(small().rows[0][0]).toContain('已移入回收站');
+    db.prepare('UPDATE workspace_nodes SET deleted_at=NULL WHERE id=?').run(dest);
+    expect(readLayout(db, dest).tableTagId).toBe(targetTag);
+    context.workspaceService.deleteNode(dest);
     const after = await read();
     expect(after.cells[link]).toEqual(before.cells[link]);
     expect(after.presentation?.[link].text).toBe(
       `记录 ${to}（已移入回收站）、文档 ${dest}（已移入回收站）`
     );
+    // 永久清除原表时布局随节点级联删除，副本的标签成员与列布局仍可读取。
+    context.workspaceService.deleteNode(table);
+    db.prepare('DELETE FROM workspace_nodes WHERE id=?').run(table);
+    expect(() => readLayout(db, table)).toThrow('正文');
+    expect(readLayout(db, copy.nodeId)).toEqual(copyLayout);
   } finally {
     p.close();
   }

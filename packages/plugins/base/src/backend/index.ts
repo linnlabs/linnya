@@ -1,11 +1,7 @@
 import { rowChanged } from '../shared/features/rowWindow/messages';
 import { rowIpc } from './adapters/rowIpc';
 import { createBaseRows } from './features/rowWindow/runtime';
-import {
-  openBaseRecords,
-  type OpenBaseRecords,
-  type CreateBaseTableTag,
-} from './adapters/baseHost';
+import { openBaseRecords, type OpenBaseRecords } from './adapters/baseHost';
 import type { PluginBackendContribution } from '@plugin/backend/pluginContribution';
 import { createBaseCli } from '../cli';
 import { baseManifest, basePluginMeta } from '../shared/manifest/basePlugin';
@@ -16,8 +12,7 @@ import {
 } from './features/baseDocument/migration';
 
 export function createBaseBackendPlugin(
-  open: OpenBaseRecords = openBaseRecords,
-  createTag?: CreateBaseTableTag
+  open: OpenBaseRecords = openBaseRecords
 ): PluginBackendContribution {
   const rowsFor = createBaseRows(open);
   return {
@@ -26,7 +21,7 @@ export function createBaseBackendPlugin(
     meta: basePluginMeta,
     ownedTables: baseManifest.ownedTables,
     pluginMigrations: [baseDocumentMigration, baseColumnChangeMigration],
-    documentTypeHooks: [createBaseDocumentHook(open, createTag)],
+    documentTypeHooks: [createBaseDocumentHook(open)],
     pluginCli: createBaseCli(rowsFor),
   };
 }

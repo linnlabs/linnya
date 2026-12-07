@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import type { BackendPluginIpcHandler } from '@plugin/backend/pluginIpcRuntime';
 import type { BaseRowQuery } from '../base/src/shared/definitions/rowWindow';
-import { baseProject, baseWorkspace } from './fixtures/baseProject';
+import { baseProject, legacyBaseWorkspace } from './fixtures/baseProject';
 import { createBaseRendererRowSource } from '../base/src/renderer/features/rowWindowTransport';
 import * as push from '@plugin/backend/pluginRendererPush';
 
@@ -249,7 +249,7 @@ it('inserts after stable rows, moves and deletes with versions, and pastes a rec
 });
 
 it('keeps atomic paste intact and reports the committed prefix of an opted-in split paste on SQLite', async () => {
-  const { baseWorkspace } = await import('./fixtures/baseProject');
+  const { legacyBaseWorkspace } = await import('./fixtures/baseProject');
   const { createBaseRows } = await import('../base/src/backend/features/rowWindow/runtime');
   const { changeColumn } = await import(
     '../base/src/backend/features/columnManagement/manageColumns'
@@ -257,7 +257,7 @@ it('keeps atomic paste intact and reports the committed prefix of an opted-in sp
   const { createHostSemanticLayer } = await import(
     'src/app-hosts/linnya/application/semantic-schema'
   );
-  const p = await baseWorkspace();
+  const p = await legacyBaseWorkspace();
   try {
     const { db, projectId, tableId: containerId } = p;
     const tagId = createHostSemanticLayer(db).defineTag({ name: '盘点' }).id;
@@ -354,7 +354,7 @@ it('keeps atomic paste intact and reports the committed prefix of an opted-in sp
 });
 
 it('moves a selection across a page boundary and recycles up to 500 rows in one SQLite transaction', async () => {
-  const p = await baseWorkspace();
+  const p = await legacyBaseWorkspace();
   try {
     const { createSemanticRecordPort } = await import('@plugin/backend/semanticRecords');
     const records = createSemanticRecordPort(p.db, p.projectId),

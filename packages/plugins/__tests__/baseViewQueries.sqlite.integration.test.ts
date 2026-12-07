@@ -8,7 +8,7 @@ import type {
   SemanticRecordChange,
 } from '@plugin/backend/semanticRecords';
 import { createHostSemanticLayer } from 'src/app-hosts/linnya/application/semantic-schema';
-import { baseWorkspace } from './fixtures/baseProject';
+import { legacyBaseWorkspace } from './fixtures/baseProject';
 import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
 import { readLayout } from '../base/src/backend/features/baseDocument/content';
 import { editLayout } from '../base/src/backend/features/baseDocument/editLayout';
@@ -19,7 +19,7 @@ function purchaseColumns({
   db,
   projectId,
   tableId: containerId,
-}: Awaited<ReturnType<typeof baseWorkspace>>) {
+}: Awaited<ReturnType<typeof legacyBaseWorkspace>>) {
   const tagId = createHostSemanticLayer(db).defineTag({ name: '采购' }).id;
   const layout = () => readLayout(db, containerId);
   const add = (name: string, type: BaseColumnTypeId, choice = false) => {
@@ -40,7 +40,7 @@ function purchaseColumns({
 }
 
 it('filters a purchase register by each scalar storage and retains nested conditions across field deletion and undo', async () => {
-  const p = await baseWorkspace();
+  const p = await legacyBaseWorkspace();
   try {
     const { db, projectId, tableId: containerId } = p;
     const { add, layout } = purchaseColumns(p);
@@ -166,7 +166,7 @@ it('filters a purchase register by each scalar storage and retains nested condit
 });
 
 it('pages search hits within a multi-select group in the same three-key order as its SQLite windows', async () => {
-  const p = await baseWorkspace();
+  const p = await legacyBaseWorkspace();
   try {
     const { add, layout } = purchaseColumns(p);
     const amount = add('金额', 'number'),

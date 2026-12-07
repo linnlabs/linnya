@@ -207,8 +207,8 @@ it('saves visible column widths and order without the record port, retains the h
 });
 
 it('opens a view with a deleted filter, names the skipped condition and keeps the empty table usable', async () => {
-  const { baseWorkspace } = await import('./fixtures/baseProject');
-  const p = await baseWorkspace();
+  const { legacyBaseWorkspace } = await import('./fixtures/baseProject');
+  const p = await legacyBaseWorkspace();
   const { createSqliteSemanticLayer } = await import('src/domains/semantic-layer');
   const { readWorkspaceDocumentIdentity } = await import(
     'src/features/workspace/infrastructure/sqlite/workspaceDocumentProjection'

@@ -14,7 +14,10 @@ import {
 } from 'src/plugin-sdk/backend/testRuntime';
 import type { OpenBaseRecords } from '../../base/src/backend/adapters/baseHost';
 
-export async function baseWorkspace(path = ':memory:', schemaVersion?: number) {
+export function legacyBaseWorkspace(path = ':memory:', schemaVersion?: number) {
+  return baseWorkspace(path, schemaVersion, true);
+}
+export async function baseWorkspace(path = ':memory:', schemaVersion?: number, historical = false) {
   const databaseService = new DatabaseService(path);
   installPluginHostTestRuntime({
     installedPluginIds: ['platform', 'base'],
@@ -34,11 +37,20 @@ export async function baseWorkspace(path = ':memory:', schemaVersion?: number) {
   const projectId = createProjectLifecycle(db).create({ name: '供应商' });
   const hook = plugin.documentTypeHooks?.[0];
   if (!hook?.createDocument) throw new Error('文档入口缺失');
-  registerDocumentTypeBackendHook(hook);
-  const create = (name: string) =>
-    hook.createDocument?.({ context, projectId, name, parentId: null });
+  if (!historical) registerDocumentTypeBackendHook(hook);
+  const create = (name: string) => {
+    if (!historical) return hook.createDocument?.({ context, projectId, name, parentId: null });
+    // 声明生效前的表只有初版正文；启用新版插件不能偷偷补建标签。
+    const node = workspaceService.createNode({ type: 'base', projectId, name, parentId: null });
+    db.prepare('INSERT INTO base_documents VALUES (?, ?)').run(
+      node.id,
+      JSON.stringify({ formatVersion: 1, views: [] })
+    );
+    return { documentId: node.id };
+  };
   const table = await create('报价.base'),
     other = await create('备选.base');
+  if (historical) registerDocumentTypeBackendHook(hook);
   if (!table || !other) throw new Error('未能创建表');
   const tableId = table.documentId,
     otherId = other.documentId;

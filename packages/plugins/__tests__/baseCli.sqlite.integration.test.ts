@@ -15,7 +15,7 @@ import {
 } from 'src/app-hosts/linnya/plugin-registry/pluginCliInvocationRuntime';
 import { createConversationFileInputSession } from 'src/app-hosts/linnya/adapters/plugin-file-input';
 import { deriveConversationWorkDirectoryIdentity } from 'src/domains/conversation-files';
-import { baseProject, baseWorkspace } from './fixtures/baseProject';
+import { baseProject, legacyBaseWorkspace } from './fixtures/baseProject';
 
 async function withProjectCli(
   run: (fixture: Awaited<ReturnType<typeof cliFixture>>) => Promise<void>
@@ -30,7 +30,7 @@ async function withProjectCli(
 async function cliFixture() {
   return attachProjectCli(await baseProject());
 }
-async function attachProjectCli<Project extends Awaited<ReturnType<typeof baseWorkspace>>>(
+async function attachProjectCli<Project extends Awaited<ReturnType<typeof legacyBaseWorkspace>>>(
   p: Project
 ) {
   const dir = await mkdtemp(join(process.cwd(), '.base-cli-test-'));
@@ -307,7 +307,7 @@ it('keeps stale edits and missing relation targets out of atomic batches, and re
 });
 
 it('manages shared columns through the CLI bridge and confirms a real SQLite record conversion from a staged preview', async () => {
-  const p = await attachProjectCli(await baseWorkspace());
+  const p = await attachProjectCli(await legacyBaseWorkspace());
   try {
     const { createHostSemanticLayer } = await import(
       'src/app-hosts/linnya/application/semantic-schema'
@@ -391,7 +391,7 @@ it('manages shared columns through the CLI bridge and confirms a real SQLite rec
 });
 
 it('patches only base roles through the CLI and reports the bindings disabled by deleting a field', async () => {
-  const p = await attachProjectCli(await baseWorkspace());
+  const p = await attachProjectCli(await legacyBaseWorkspace());
   try {
     const { createHostSemanticLayer } = await import(
       'src/app-hosts/linnya/application/semantic-schema'
@@ -433,7 +433,7 @@ it('patches only base roles through the CLI and reports the bindings disabled by
 });
 
 it('retains per-cell authors and values across trash and versioned restore through the production ports', async () => {
-  const p = await attachProjectCli(await baseWorkspace());
+  const p = await attachProjectCli(await legacyBaseWorkspace());
   try {
     const { createHostSemanticLayer } = await import(
       'src/app-hosts/linnya/application/semantic-schema'
@@ -512,7 +512,7 @@ it('retains per-cell authors and values across trash and versioned restore throu
 });
 
 it('round-trips a saved review query, group windows and search offsets through the project CLI', async () => {
-  const p = await attachProjectCli(await baseWorkspace());
+  const p = await attachProjectCli(await legacyBaseWorkspace());
   try {
     const { createHostSemanticLayer } = await import(
       'src/app-hosts/linnya/application/semantic-schema'

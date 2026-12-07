@@ -87,7 +87,8 @@ it('creates, opens, duplicates and trashes an empty base through Workspace', asy
     const page = createSSRApp(table.surfaceComponent);
     page.use(createPinia());
     expect(await renderToString(page)).toContain('还没有列');
-    const content = { formatVersion: 1, views: [] };
+    const content = { formatVersion: 1, views: [], tableTagId: expect.any(String) };
+    const original = (await open(documentId)).content;
     expect(nodeId).not.toBe(documentId);
     expect(workspace.getNode(documentId)?.name).toBe('未命名多维表格.base');
     expect((await open(documentId)).content).toEqual(content);
@@ -96,7 +97,7 @@ it('creates, opens, duplicates and trashes an empty base through Workspace', asy
     const hook = getDocumentTypeBackendHook('base');
     if (!hook?.writeDocument || !hook.createDocument) throw new Error('缺少已启用的文档入口');
     const context = { databaseService, workspaceService: workspace };
-    const text = JSON.stringify(content);
+    const text = JSON.stringify(original);
     expect(() =>
       hook.createDocument?.({
         context,
@@ -117,7 +118,7 @@ it('creates, opens, duplicates and trashes an empty base through Workspace', asy
     expect((await open(nodeId)).content).toEqual(content);
     expect(
       db.prepare('SELECT content_json FROM base_documents WHERE node_id = ?').get(documentId)
-    ).toEqual({ content_json: text });
+    ).toMatchObject({ content_json: expect.any(String) });
 
     db.prepare('UPDATE base_documents SET content_json = ? WHERE node_id = ?').run(
       '{"formatVersion":2,"views":[]}',

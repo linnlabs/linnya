@@ -12,7 +12,7 @@ import {
 } from 'src/domains/semantic-layer';
 import { readWorkspaceDocumentIdentity } from 'src/features/workspace/infrastructure/sqlite/workspaceDocumentProjection';
 import { createSemanticFieldPort } from '@plugin/backend/semanticFields';
-import { baseWorkspace } from './fixtures/baseProject';
+import { legacyBaseWorkspace } from './fixtures/baseProject';
 import {
   changeColumn,
   previewColumnType,
@@ -26,7 +26,7 @@ function ok<T>(receipt: BaseCommandReceipt<T>) {
   return receipt.result;
 }
 async function arrange() {
-  const w = await baseWorkspace();
+  const w = await legacyBaseWorkspace();
   const { db, projectId, tableId: containerId } = w;
   const documents = { read: (id: string) => readWorkspaceDocumentIdentity(db, id) };
   const layer = createSqliteSemanticLayer(db, documents);
@@ -283,7 +283,7 @@ it('adopts a pre-migration binding and restores its selected value from the save
   const directory = await mkdtemp(join(process.cwd(), '.base-fields-test-'));
   const path = join(directory, 'workspace.sqlite');
   async function upgradeAndClose() {
-    const p = await baseWorkspace(path, 1);
+    const p = await legacyBaseWorkspace(path, 1);
     try {
       const { db, projectId, tableId: containerId } = p;
       const documents = { read: (id: string) => readWorkspaceDocumentIdentity(db, id) };
