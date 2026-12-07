@@ -106,7 +106,7 @@
 
 ## 项目会话里的命令
 
-`linnya-base --help` 列出三组命令、可用参数、视图与操作文件的 JSON 示例和失败回执的读法。`read structure` 读取本表绑定和布局修订。`structure view-add`、`view-update`、`view-delete` 以该修订为前提。`read rows` 分页读取指定视图，`read row` 按稳定行 ID 取已绑定列。`write delete` 把行移入回收站。活动窗口随即移除这行，`read row` 仍可按 ID 读取其 `inTrash`、值、位置和新版本。`write restore` 用该版本恢复原行。移动修改手动行序，显式排序的视图仍按列值排序。数据命令由当前 App 的 CLI bridge 传入项目和执行者身份。独立程序可查看帮助。
+`linnya-base --help` 列出三组命令、可用参数、视图与操作文件的 JSON 示例和失败回执的读法。`read structure` 读取本表绑定和布局修订。`structure view-add`、`view-update`、`view-delete` 以该修订为前提。`read view` 取单个视图与布局修订，`read groups` 列出当前视图的组键与计数，`read find` 分页返回命中行号。`read rows`、`read find` 可用 `--group-key` 指定返回的 JSON 组键。`read rows` 分页读取指定视图，`read row` 按稳定行 ID 取已绑定列。`write delete` 把行移入回收站。活动窗口随即移除这行，`read row` 仍可按 ID 读取其 `inTrash`、值、位置和新版本。`write restore` 用该版本恢复原行。移动修改手动行序，显式排序的视图仍按列值排序。数据命令由当前 App 的 CLI bridge 传入项目和执行者身份。独立程序可查看帮助。
 
 视图规格、补丁、新行和批量操作从 `conversation:/` 文件读取。`write batch` 默认在 500 项以内一次原子提交，超过 500 项或显式 `--mode chunked` 时使用宿主的 `writeSemanticRecordChunks`。它每批至多写 50 项，批间释放写锁并等待至少 5 毫秒。导入先校验文件与列值，输入错误在首次写入前返回。开始分批后，每次等待结束都会再核对表归属、字段绑定和追加位置。发生业务拒绝时返回失败项下标和首个未提交下标，已提交的前缀保留。单批成功返回按输入顺序排列的行 ID 与版本，大文件分批成功返回批数和总项数。每个已提交批次向 Renderer 推送一次变更集合。
 

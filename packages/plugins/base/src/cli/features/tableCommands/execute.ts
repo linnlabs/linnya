@@ -48,6 +48,13 @@ export async function executeBaseCommand(
       command.message(table, file),
       context.recordDocumentChange
     );
+  if (command.kind === 'view') {
+    const layout = readLayout(db, table);
+    return {
+      ok: true as const,
+      result: { revision: layout.revision, view: viewProjection(layout, command.viewId).view },
+    };
+  }
   if (command.kind === 'layout')
     return { ok: true as const, result: { tableId: table, ...readLayout(db, table) } };
   if (
@@ -81,19 +88,59 @@ export async function executeBaseCommand(
         ok: true as const,
         result: await runtime.source.readBacklinks(table, command.rowId),
       };
-    case 'rows': {
+    case 'rows':
+    case 'groups':
+    case 'find': {
       const { view, columns } = viewProjection(runtime.layoutFor(table), command.viewId);
+      const query = { containerId: table, sorts: view?.order.sorts ?? [], filter: view?.filter };
+      const notices = view?.invalidReferences ? { invalidReferences: view.invalidReferences } : {};
+      const groupKey = command.kind === 'groups' ? undefined : command.groupKey;
+      function groupColumnId() {
+        if (view?.group) return view.group.columnId;
+        const missing = view?.invalidReferences?.find(r => r.usage === 'group');
+        throw new Error(
+          missing ? `分组字段「${missing.label}」已失效。` : '当前视图未设置分组列。'
+        );
+      }
+      if (command.kind === 'groups')
+        return {
+          ok: true as const,
+          result: { ...(await runtime.source.groups(query, groupColumnId())), ...notices },
+        };
+      const scoped = {
+        ...query,
+        group: groupKey !== undefined ? { columnId: groupColumnId(), key: groupKey } : undefined,
+      };
+      if (command.kind === 'find') {
+        const columnIds =
+          command.columnIds ??
+          columns.filter(c => c.type === 'text' || c.type === 'url').map(c => c.columnId);
+        if (!columnIds.length)
+          throw new Error(
+            '此视图没有可查找的可见文本或网址列，请用 --field 指定表中的文本或网址列。'
+          );
+        return {
+          ok: true as const,
+          result: {
+            ...(await runtime.source.find(scoped, {
+              columnIds,
+              text: command.text,
+              fromIndex: command.fromIndex,
+              limit: command.limit,
+            })),
+            ...notices,
+          },
+        };
+      }
       return {
         ok: true as const,
         result: {
           ...(await runtime.source.readWindow({
-            containerId: table,
-            sorts: view?.order.sorts ?? [],
-            filter: view?.filter,
+            ...scoped,
             columnIds: columns.map(c => c.columnId),
             window: command.window,
           })),
-          ...(view?.invalidReferences ? { invalidReferences: view.invalidReferences } : {}),
+          ...notices,
         },
       };
     }

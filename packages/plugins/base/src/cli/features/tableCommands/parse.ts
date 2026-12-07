@@ -1,3 +1,4 @@
+import { groupKey } from '../../../shared/features/rowWindow/messages';
 import { parseColumnCommand } from '../columns/parse';
 import { parseArgs } from 'node:util';
 import { ConversationFileLocatorSchema } from '@app/schemas/file-locator';
@@ -7,6 +8,9 @@ import type { BatchMode } from '../../../backend/features/recordWrites/batch';
 const id = z.string().min(1),
   file = ConversationFileLocatorSchema;
 const index = z.string().regex(/^\d+$/u).transform(Number).pipe(z.int().nonnegative());
+function readGroupKey(value?: string) {
+  return value === undefined ? undefined : groupKey.parse(JSON.parse(value));
+}
 export function parseBaseCommand(argv: readonly string[]) {
   const [group, action, ...args] = argv;
   if (action?.startsWith('column-')) return parseColumnCommand(`${group} ${action}`, args);
@@ -23,6 +27,43 @@ export function parseBaseCommand(argv: readonly string[]) {
       const [table, rowId] = z.tuple([id, id]).parse(args);
       return { kind: 'row', table, rowId } as const;
     }
+    case 'read view': {
+      const [table, viewId] = z.tuple([id, id]).parse(args);
+      return { kind: 'view', table, viewId } as const;
+    }
+    case 'read groups': {
+      const { values, positionals } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: { view: { type: 'string' } },
+      });
+      const [table] = z.tuple([id]).parse(positionals);
+      return { kind: 'groups', table, viewId: values.view } as const;
+    }
+    case 'read find': {
+      const { values, positionals } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: {
+          view: { type: 'string' },
+          field: { type: 'string', multiple: true },
+          'group-key': { type: 'string' },
+          start: { type: 'string' },
+          limit: { type: 'string' },
+        },
+      });
+      const [table, text] = z.tuple([id, id]).parse(positionals);
+      return {
+        kind: 'find',
+        table,
+        text,
+        viewId: values.view,
+        columnIds: values.field,
+        groupKey: readGroupKey(values['group-key']),
+        fromIndex: index.parse(values.start ?? '0'),
+        limit: index.pipe(z.int().positive()).parse(values.limit ?? '50'),
+      } as const;
+    }
     case 'read rows': {
       const { values, positionals } = parseArgs({
         args,
@@ -32,6 +73,7 @@ export function parseBaseCommand(argv: readonly string[]) {
           limit: { type: 'string' },
           start: { type: 'string' },
           cursor: { type: 'string' },
+          'group-key': { type: 'string' },
         },
       });
       const [table] = z.tuple([id]).parse(positionals);
@@ -42,7 +84,13 @@ export function parseBaseCommand(argv: readonly string[]) {
         values.cursor !== undefined
           ? ({ kind: 'cursor', after: id.parse(values.cursor), limit } as const)
           : ({ kind: 'range', start: index.parse(values.start ?? '0'), limit } as const);
-      return { kind: 'rows', table, viewId: values.view, window } as const;
+      return {
+        kind: 'rows',
+        table,
+        viewId: values.view,
+        groupKey: readGroupKey(values['group-key']),
+        window,
+      } as const;
     }
     case 'structure view-add': {
       const [table, revision, , locator] = z

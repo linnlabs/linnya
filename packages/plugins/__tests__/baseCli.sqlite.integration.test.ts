@@ -510,3 +510,96 @@ it('retains per-cell authors and values across trash and versioned restore throu
     await p.close();
   }
 });
+
+it('round-trips a saved review query, group windows and search offsets through the project CLI', async () => {
+  const p = await attachProjectCli(await baseWorkspace());
+  try {
+    const { createHostSemanticLayer } = await import(
+      'src/app-hosts/linnya/application/semantic-schema'
+    );
+    const tagId = createHostSemanticLayer(p.db).defineTag({ name: '收货' }).id;
+    const table = p.tableId;
+    const field = z.object({ columnId: z.string() });
+    const title = field.parse(
+      await p.command(['structure', 'column-add', table, '0', '--file', p.locator], {
+        tagId,
+        type: 'text',
+        name: '品名',
+      })
+    ).columnId;
+    const amount = field.parse(
+      await p.command(['structure', 'column-add', table, '1', '--file', p.locator], {
+        tagId,
+        type: 'number',
+        name: '金额',
+      })
+    ).columnId;
+    await p.command(
+      ['write', 'batch', table, '--file', p.locator],
+      [
+        ['货箱', 12],
+        ['货架', 12],
+        ['货签', 1],
+        ['样品', null],
+      ].map(([label, value]) => ({ op: 'add', cells: { [title]: label, [amount]: value } }))
+    );
+    const filter = {
+      kind: 'any',
+      terms: [
+        { kind: 'gt', fieldId: amount, value: 5 },
+        {
+          kind: 'all',
+          terms: [
+            { kind: 'empty', fieldId: amount },
+            { kind: 'equals', fieldId: title, value: '样品' },
+          ],
+        },
+      ],
+    };
+    const group = { columnId: amount };
+    await p.command(['structure', 'view-add', table, '2', '--file', p.locator], {
+      id: 'review',
+      name: '收货复核',
+      type: 'grid',
+      rowHeight: 36,
+      visibleColumns: [{ columnId: title }],
+      order: { hasSort: false, sorts: [] },
+      filter: { kind: 'all', terms: [] },
+      group: null,
+    });
+    await p.command(['structure', 'view-update', table, 'review', '3', '--file', p.locator], {
+      filter,
+      group,
+    });
+    expect(await p.command(['read', 'view', table, 'review'])).toMatchObject({
+      revision: 4,
+      view: { filter, group },
+    });
+    expect(await p.command(['read', 'groups', table])).toMatchObject({
+      groups: [
+        { key: 12, count: 2 },
+        { key: null, count: 1 },
+      ],
+    });
+    expect(await p.command(['read', 'rows', table, '--group-key', 'null'])).toMatchObject({
+      rows: [{ cells: { [title]: '样品' } }],
+    });
+    const find = [
+      'read',
+      'find',
+      table,
+      '货',
+      '--field',
+      title,
+      '--group-key',
+      '12',
+      '--limit',
+      '1',
+    ];
+    expect(await p.command(find)).toMatchObject({ indices: [0] });
+    expect(await p.command([...find, '--start', '1'])).toMatchObject({ indices: [1] });
+    expect(await p.command([...find, '--start', '2'])).toMatchObject({ indices: [] });
+  } finally {
+    await p.close();
+  }
+});
