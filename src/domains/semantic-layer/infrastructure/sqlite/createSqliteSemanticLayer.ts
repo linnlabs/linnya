@@ -80,6 +80,7 @@ interface ObjectDraft {
 
 export interface SemanticLayerOptions {
   readonly references?: SemanticReferenceAccess;
+  readonly acceptsRecords?: (nodeType:string) => boolean;
   readonly now?: () => number;
   readonly newId?: () => string;
 }
@@ -113,7 +114,7 @@ export function createSqliteSemanticLayer(
   options: SemanticLayerOptions = {}
 ) {
   const activity = createRecordActivity(db);
-  const references = createRecordReferences(db, documents);
+  const references = createRecordReferences(db, documents, options.acceptsRecords);
   const bindings = createRoleBindings(db);
   const now = options.now ?? Date.now;
   const newId = options.newId ?? randomUUID;
@@ -325,9 +326,14 @@ export function createSqliteSemanticLayer(
     })();
   }
 
-  function taggedDraft(write: SemanticObjectWrite, current: ObjectDraft, tagIdsOrNames: readonly string[]) {
+  function taggedDraft(write: SemanticObjectWrite, current: ObjectDraft, tagIdsOrNames: readonly string[], idsOnly = false) {
     const all = tags();
-    const adding = tagIdsOrNames.map(item => resolveTag(all, item)).filter(tag => !current.tagIds.includes(tag.id));
+    const adding = tagIdsOrNames.map(item => {
+      if (!idsOnly) return resolveTag(all,item);
+      const tag = all.find(t=>t.id===item);
+      if (!tag) throw new SemanticLayerError('unknown_tag','记录容器的标签已不可用');
+      return tag;
+    }).filter(tag => !current.tagIds.includes(tag.id));
     const values = { ...current.values };
     const allProperties = properties();
     for (const tag of adding) {
@@ -418,7 +424,7 @@ export function createSqliteSemanticLayer(
     ...schemaChanges,
     writeRecordValues(write: SemanticObjectWrite, patch: Readonly<Record<string, unknown>>, initialTags?: readonly string[]) {
       return commit(write, initialTags ? 'create' : 'set_props', current => {
-        const draft = initialTags ? taggedDraft(write, current, initialTags) : current;
+        const draft = initialTags ? taggedDraft(write, current, initialTags, true) : current;
         return patchedDraft(write, draft, patch, true);
       });
     },

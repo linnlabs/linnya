@@ -14,7 +14,7 @@ export interface SemanticReferenceAccess {
   readonly hasAgent: (agentId: string) => boolean;
 }
 
-export function createRecordReferences(db: Database.Database, documents: SemanticDocumentPort) {
+export function createRecordReferences(db: Database.Database, documents: SemanticDocumentPort, acceptsRecords?: (nodeType:string)=>boolean) {
   const record = db.prepare<[string], { container_id: string; deleted_at: number | null }>(
     'SELECT container_id,deleted_at FROM semantic_records WHERE id=?'
   );
@@ -39,6 +39,7 @@ export function createRecordReferences(db: Database.Database, documents: Semanti
     if (target.kind === 'record' && !row) return 'dangling';
     const node = documents.read(row?.container_id ?? target.id);
     if (!node) return 'dangling';
+    if (row && acceptsRecords && !acceptsRecords(node.nodeType)) return 'hidden';
     if (node.projectId !== projectId || node.nodeType === 'folder') return 'hidden';
     if (node.deletedAt !== null || row?.deleted_at != null) return 'in_trash';
     if (tag && !tagged.get(target.kind, target.id, tag)) return 'tag_mismatch';

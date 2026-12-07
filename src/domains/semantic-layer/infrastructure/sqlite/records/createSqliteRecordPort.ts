@@ -107,6 +107,7 @@ export function createSqliteRecordPort(
       return { kind: 'written', receipt };
     } catch (error) {
       if (!(error instanceof SemanticLayerError)) throw error;
+      if (change.kind === 'create' && error.code === 'unknown_tag') return {kind:'container_unavailable',containerId:change.containerId};
       const fieldId = error.details?.fieldId;
       if (typeof fieldId !== 'string') throw error;
       const target = SemanticTargetSchema.safeParse(error.details?.target);

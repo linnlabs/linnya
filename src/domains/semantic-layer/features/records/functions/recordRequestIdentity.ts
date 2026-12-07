@@ -3,15 +3,19 @@ import { isRecord } from '@linnya/foundation';
 import type { ActionActor } from '../../../../action-ledger';
 
 export function recordRequestHash(request: unknown) {
-  const sorted = JSON.stringify(request, (_key, value: unknown) =>
-    isRecord(value)
-      ? Object.fromEntries(
-          Object.keys(value)
-            .sort()
-            .map(k => [k, value[k]])
-        )
-      : value
-  );
+  // JSON.stringify 会把 NaN 和 Infinity 都变成 null；失败的数字写入也必须和真正的清空命令区分。
+  function canonical(value: unknown): string {
+    if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+    if (isRecord(value))
+      return `{${Object.keys(value)
+        .filter(k => value[k] !== undefined)
+        .sort()
+        .map(k => JSON.stringify(k) + ':' + canonical(value[k]))
+        .join(',')}}`;
+    if (typeof value === 'number' && !Number.isFinite(value)) return String(value);
+    return JSON.stringify(value);
+  }
+  const sorted = canonical(request);
   return createHash('sha256').update(sorted).digest('hex');
 }
 

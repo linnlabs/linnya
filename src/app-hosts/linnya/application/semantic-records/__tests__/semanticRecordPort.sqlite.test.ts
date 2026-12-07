@@ -1,3 +1,4 @@
+import { withPluginRecordActor } from '../orchestration/pluginRecordActor';
 import { createSqliteActionLedger, withActionActor } from 'src/domains/action-ledger';
 import { adaptDocumentTypeBackendDatabase } from 'src/app-hosts/linnya/plugin-registry/documentTypeBackendDatabaseAdapter';
 import assert from 'node:assert/strict';
@@ -58,6 +59,7 @@ function arrange(path = ':memory:') {
     links,
     project,
     db,
+    service,
   };
 }
 defineSemanticRecordContract('磁盘插件宿主的记录端口', arrange);
@@ -288,4 +290,95 @@ it('记录在容器回收、恢复和清空后保有正确的领取、附件、�
   expect(history()).toEqual([]);
   expect(targets()).toEqual([{ target: object, state: 'dangling' }]);
   expect(port.readCellSource(id, files)).toBeNull();
+});
+
+it('工作区重新打开后交还原成功和失败回执；容器能力停用时隐藏记录和正反向关系', () => {
+  const dir = mkdtempSync(join(process.cwd(), '.tmp-record-reopen-'));
+  cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'workspace.sqlite');
+  const { port, containerId, project, service, links } = arrange(path);
+  const options = { idempotencyKey: 'replay' };
+  const create = {
+    kind: 'create',
+    containerId,
+    positionKey: 'a0',
+    expectedRevision: 0,
+    cells: {},
+  } as const;
+  const first = port.write(create, options);
+  assert.equal(first.kind, 'written');
+  const target = { kind: 'record', id: first.receipt.id } as const;
+  const edit = {
+    kind: 'set',
+    id: target.id,
+    expectedRevision: 1,
+    cells: { [links]: { value: { kind: 'relation', targets: [target] } } },
+  } as const;
+  const failed = {
+    assertions: [{ kind: 'query_count', query: { containerId }, expectedCount: 2 }],
+    idempotencyKey: 'old-attempt',
+  } as const;
+  const original = port.write(edit, failed);
+  expect(original).toMatchObject({ kind: 'assertion_failed', actual: 1 });
+  expect(port.write(create).kind).toBe('written');
+  expect(port.write(edit).kind).toBe('written');
+  service.close();
+  const reopened = new DatabaseService(path);
+  reopened.initialize();
+  cleanup.push(() => reopened.close());
+  const again = createSemanticRecordPort(
+    adaptDocumentTypeBackendDatabase(reopened.getDb()),
+    project
+  );
+  expect(again.write(create, options)).toEqual(first);
+  expect(again.write(edit, failed)).toEqual(original);
+  expect(again.count({ containerId }).total).toBe(2);
+  expect(again.readBacklinks(target)).toEqual([{ id: target.id, fieldId: links }]);
+  unregisterDocumentTypeBackendHook('collection');
+  expect(again.read(target.id)).toBeNull();
+  expect(again.readBacklinks(target)).toEqual([]);
+  expect(again.readTargets(target.id, links)).toEqual([]);
+});
+
+it('插件命令和人可以用相同的意图键，字段创建者和格来源按实际调用的身份保存', () => {
+  const { port, fields, containerId, text, number } = arrange();
+  const actor = {
+    kind: 'run',
+    runId: 'r',
+    rootRunId: 'r',
+    parentRunId: null,
+    conversationId: 'dialog',
+    toolCallId: null,
+  } as const;
+  const create = {
+    kind: 'create',
+    containerId,
+    expectedRevision: 0,
+    positionKey: 'a0',
+    cells: { [text]: { value: '人工核对' } },
+  } as const;
+  const intent = { idempotencyKey: 'sample' };
+  const human = port.write(create, intent);
+  assert.equal(human.kind, 'written');
+  const agent = withPluginRecordActor(actor, () => {
+    const field = fields.create({ name: '等级', valueType: 'select', options: [{ name: '优' }] });
+    expect(field.createdBy).toMatchObject({ kind: 'run', conversationId: 'dialog' });
+    expect(field.optionCreators?.[field.options[0].id]).toMatchObject({
+      kind: 'run',
+      conversationId: 'dialog',
+    });
+    return port.write(create, intent);
+  });
+  assert.equal(agent.kind, 'written');
+  expect(agent.receipt.id).not.toBe(human.receipt.id);
+  expect(port.readCellSource(agent.receipt.id, text)).toEqual({ kind: 'run', runId: 'r' });
+  const patch = { kind: 'set', id: human.receipt.id, expectedRevision: 1 } as const;
+  const edit = { idempotencyKey: 'price' };
+  expect(port.write({ ...patch, cells: { [number]: { value: NaN } } }, edit)).toEqual({
+    kind: 'invalid_cell',
+    fieldId: number,
+  });
+  expect(port.write({ ...patch, cells: { [number]: { value: null } } }, edit)).toEqual({
+    kind: 'idempotency_conflict',
+  });
 });

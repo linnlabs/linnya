@@ -1,5 +1,5 @@
-import {adaptDocumentTypeBackendDatabase} from '../../../plugin-registry/documentTypeBackendDatabaseAdapter';
-import {runPluginRecordWrite} from './pluginRecordActor';
+import { adaptDocumentTypeBackendDatabase } from '../../../plugin-registry/documentTypeBackendDatabaseAdapter';
+import { runPluginRecordWrite } from './pluginRecordActor';
 import type Database from 'better-sqlite3';
 import {
   createSqliteRecordPort,
@@ -33,14 +33,15 @@ function schedule(
 export function createHostRecordPort(db: Database.Database, project: string) {
   const hookDb = adaptDocumentTypeBackendDatabase(db);
   const documents = { read: (id: string) => readWorkspaceDocumentIdentity(db, id) };
-  const port = createSqliteRecordPort(db, project, createHostSemanticLayer(db), {
+  const acceptsRecords = (type: string) => !!getDocumentTypeBackendHook(type)?.readRecordTagIds;
+  const port = createSqliteRecordPort(db, project, createHostSemanticLayer(db, acceptsRecords), {
     documents,
-    acceptsRecords: type => !!getDocumentTypeBackendHook(type)?.readRecordTagIds,
+    acceptsRecords,
     tagIds(documentId) {
       const node = documents.read(documentId);
       const reader = node && getDocumentTypeBackendHook(node.nodeType)?.readRecordTagIds;
       if (!reader) throw new Error('记录容器的标签读取能力不可用');
-      return reader({ db:hookDb, documentId });
+      return reader({ db: hookDb, documentId });
     },
   });
   const maintenance = createRecordPositionMaintenance(db);
