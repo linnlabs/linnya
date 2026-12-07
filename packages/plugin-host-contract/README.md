@@ -277,3 +277,9 @@ Worker 不继承主线程临时安装的 Module._load 解析器，不能将此�
 `backend/loggingRuntime` 只提供既有 Logger 的四个写入方法；Worker 必须使用内联 `backend/worker/loggingRuntime`，自动经既有诊断 envelope 转发。插件不能设置级别、文件或 sink。详见 [诊断日志 owner](../../src/shared/logging/README.md)。
 
 `backend/inferenceFailures` 只重导 Host 原 EmbeddingFailure/RerankingFailure 类，不带 Provider 或目录实现。跨 Worker 依旧先走现有结构化错误消息再在本 isolate 重建，不能直接传递异常 prototype。PDF 页数限制函数由 documentParsingRuntime 薄重导原 OCR owner。
+
+### 界面发起的生成
+
+生成按钮和失败项重试按钮通过 `invokeRendererPluginGeneration` 进入已登记的插件 handler。后端把本次事件、项目、同一种类的项和写回函数交给 `submitPluginGeneration`。单项就是长度为一的批次。Host 持有确认内容，每次确认只启动该次冻结的项。普通插件 IPC、命令、Worker 和后台任务不能发起确认。
+
+插件持有返回的进程内句柄，可读每项进度、停止、取消单项或等待写回结束。重试只接纳本插件已结算批次中的失败项，重新打开确认框。每项写回成功后才算完成，写回函数应按项 ID 幂等。写回失败的重试使用已生成的结果。`generation/testRuntime` 提供可注入假执行端的内存宿主，`generationContract` 是可复用的业务场景。

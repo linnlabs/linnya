@@ -166,6 +166,7 @@ export * from './tools/workspace-file-history';
 export * from './tools/resource-read';
 export * from './tools/skill';
 export * from './tools/image-generation';
+export * from './plugin-generation';
 export * from './tools/web-common';
 export * from './tools/web-search';
 export * from './tools/web-read';

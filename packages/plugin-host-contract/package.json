@@ -34,7 +34,19 @@
     "./renderer/*": {
       "types": "./renderer/*.ts"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./backend/generation/runtime": {
+      "types": "./backend/generation/runtime.ts",
+      "default": "./backend/generation/runtime.ts"
+    },
+    "./backend/generation/testRuntime": {
+      "types": "./backend/generation/testRuntime.ts",
+      "default": "./backend/generation/testRuntime.ts"
+    },
+    "./backend/__tests__/generationContract": {
+      "types": "./backend/__tests__/generationContract.ts",
+      "default": "./backend/__tests__/generationContract.ts"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"
