@@ -67,7 +67,7 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
         advance(state, row.containerId, 'dataRevision');
       }
     },
-  });
+  }, {kind: options.runId === undefined ? 'user' : 'run', conversationId:null, agentId:null, rootAgentId:null});
   function project(row: SemanticRecord): SemanticRecord {
     return { ...row, values: Object.fromEntries(Object.entries(row.values).filter(([id]) => fields.available(id, row.containerId))) };
   }
@@ -85,7 +85,7 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
   function lookup(store: State, ref: SemanticRecordObjectRef) {
     return ref.kind === 'document' ? documents.get(ref.id) : record(store, ref.id);
   }
-  function targetState(ref: SemanticRecordObjectRef) {
+  function targetState(ref: SemanticRecordObjectRef, fieldId: string) {
     if (ref.kind === 'record') {
       const row = state.rows.get(ref.id);
       // 容器进回收站时仍拥有记录，保留下来的边不能误报为悬空。
@@ -93,7 +93,9 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     }
     const object = lookup(state, ref);
     if (!object) return 'dangling';
-    return object.inTrash ? 'in_trash' : 'active';
+    if (object.inTrash) return 'in_trash';
+    const tag = fields.targetTag(fieldId);
+    return tag && !('containerId' in object && fields.hasTag(tag,object.containerId)) ? 'tag_mismatch' : 'active';
   }
   function version(store: State, containerId: string): SemanticRecordWindowVersion {
     return { dataRevision: 0, orderRevision: 0, ...store.versions.get(containerId), definitionRevision: fields.revision() };
@@ -112,7 +114,8 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
         const seen = new Set<string>();
         for (const target of value.targets) {
           const object = lookup(store, target);
-          if (!object || object.inTrash) return { kind: 'target_unavailable', fieldId, target };
+          const tag = fields.targetTag(fieldId);
+          if (!object || object.inTrash || (tag && !('containerId' in object && fields.hasTag(tag,object.containerId)))) return { kind: 'target_unavailable', fieldId, target };
           const key = JSON.stringify([target.kind, target.id]);
           if (seen.has(key)) return invalid;
           seen.add(key);
@@ -246,7 +249,7 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     readTargets(id, fieldId) {
       const row = record(state, id);
       if (!row) return [];
-      return relationTargets(valueAt(row, fieldId)).map(target => ({ target: { ...target }, state: targetState(target) }));
+      return relationTargets(valueAt(row, fieldId)).map(target => ({ target: { ...target }, state: targetState(target, fieldId) }));
     },
     readBacklinks(target) {
       if (!lookup(state, target)) return [];

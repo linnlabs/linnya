@@ -1195,6 +1195,9 @@ importers:
 
   packages/schemas:
     dependencies:
+      croner:
+        specifier: 11.0.0
+        version: 11.0.0
       semver:
         specifier: 7.7.3
         version: 7.7.3

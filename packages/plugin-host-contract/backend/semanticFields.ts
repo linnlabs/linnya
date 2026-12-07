@@ -3,7 +3,7 @@ import type { SemanticRecordObjectRef } from './semanticRecords';
 import type { PluginSqliteDatabaseLike } from './workspaceRuntime';
 
 export type { SemanticFieldStorageType } from '@app/schemas/semantic-field-values';
-export interface SemanticFieldDefinition extends Pick<SemanticPropertyDefinition, 'id' | 'name' | 'options' | 'ownerPluginId'> {
+export interface SemanticFieldDefinition extends Pick<SemanticPropertyDefinition, 'id' | 'name' | 'options' | 'ownerPluginId' | 'targetTagId' | 'createdBy' | 'optionCreators'> {
   readonly valueType: SemanticFieldStorageType;
 }
 export type SemanticFieldOptionInput = Omit<SemanticSelectOption, 'id'> & { readonly id?: string };
@@ -11,6 +11,7 @@ export interface SemanticFieldCreate {
   readonly name: string;
   readonly valueType: SemanticFieldStorageType;
   readonly options?: readonly Omit<SemanticSelectOption, 'id'>[];
+  readonly targetTagId?: string;
   readonly allowSimilar?: boolean;
 }
 
@@ -30,6 +31,9 @@ export interface SemanticFieldChange { readonly changeId: string }
 
 /** 标签和字段定义在整个工作区共享。端口只接受当前标签中的稳定字段 ID。 */
 export interface SemanticFieldPort {
+  /** 每个命名空间独立替换，值只能指向当前标签的活动字段。 */
+  bindings(namespace: string): Readonly<Record<string, string>>;
+  setBindings(namespace: string, roles: Readonly<Record<string, string>>): void;
   list(): readonly SemanticFieldDefinition[];
   create(input: SemanticFieldCreate): SemanticFieldDefinition;
   rename(fieldId: string, name: string, allowSimilar?: boolean): SemanticFieldChange;
