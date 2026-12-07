@@ -676,3 +676,48 @@ it('keeps ownership and status together when a person reclaims or edits a task',
   ).toMatchObject({ code: 'note_required' });
   expect(p.records.read(pending)?.revision).toBe(1);
 });
+
+it('shows project assignees by name and keeps the record write time when a table is renamed', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const directory = await import('@plugin/backend/projectReadRuntime');
+  const agents = vi
+    .spyOn(directory, 'listProjectAgents')
+    .mockReturnValue([{ id: 'default', displayName: '研究助理', assignable: false }]);
+  onTestFinished(() => agents.mockRestore());
+  const { readManagementTables, readManagementWindow } = await import(
+    '../base/src/backend/features/projectManagement/taskWindow'
+  );
+  const window = () => readManagementWindow(p.db, p.projectId, p.records, 'all', 0, 20).rows;
+  const written = () =>
+    readManagementTables(p.db, p.projectId, p.records).find(t => t.id === p.table)?.updated;
+  expect(written()).toBeNull();
+  const human = p.seed({
+    [p.roles.assignee]: { kind: 'actor', actor: { kind: 'user', id: 'local' } },
+    [p.roles.due]: '2027-01-03',
+  });
+  const agent = p.seed({
+    [p.roles.assignee]: { kind: 'actor', actor: { kind: 'agent', id: 'default' } },
+  });
+  expect(window()).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        rowId: human,
+        assignee: { label: 'base.creator.user' },
+        due: '2027-01-03',
+      }),
+      expect.objectContaining({ rowId: agent, assignee: '研究助理' }),
+    ])
+  );
+  expect(agents).toHaveBeenCalledExactlyOnceWith(p.projectId);
+  const at = written();
+  expect(at).toEqual(expect.any(Number));
+  p.context.workspaceService.renameNode(p.table, '修改表名.base');
+  expect(written()).toBe(at);
+  agents.mockReturnValue([]);
+  expect(window().find(row => row.rowId === agent)?.assignee).toEqual({
+    label: 'base.management.unknownAssignee',
+  });
+});

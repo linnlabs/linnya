@@ -59,6 +59,7 @@ const zh = {
   'base.template.research.description': '信息源、研究资料、判断与跟进任务',
 
   'base.management.title': '项目管理',
+  'base.management.unknownAssignee': '未知执行者',
   'base.management.tasks': '项目任务',
   'base.management.tables': '项目里的表',
   'base.management.task': '任务',
@@ -116,6 +117,7 @@ const zh = {
 };
 const en: Record<keyof typeof zh, string> = {
   ...VIEW_TABS_MESSAGES_EN,
+  'base.management.unknownAssignee': 'Unknown assignee',
   'base.group.unavailable': 'Unavailable target',
   'base.group.untitled': 'Untitled target',
   'base.management.noTables': 'There are no tables in this project yet.',
