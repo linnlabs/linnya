@@ -1,19 +1,32 @@
 <script setup lang="ts">
-import type { BaseRowWindowSource } from '@plugin/base/shared';
+import { useLocalization } from '@app/localization';
+import {
+  BaseGrid,
+  type BaseGridTableSource,
+  type BaseGridColumn,
+  type BaseGridRowHeight,
+} from '../grid';
+import { gridMessage } from '../localization/messages';
 
 defineProps<{
   emptyText: string;
-  /** 独立开发页从这里注入数据，正式空表尚无记录源。 */
-  table?: {
-    readonly source: BaseRowWindowSource;
-    readonly containerId: string;
-    readonly columnIds: readonly string[];
-  };
+  table?: BaseGridTableSource;
+  columns?: readonly BaseGridColumn[];
+  rowHeight?: BaseGridRowHeight;
 }>();
+const { t } = useLocalization();
+const translate = (message: string) => t(gridMessage(message));
 </script>
-
 <template>
-  <section class="base-table">
+  <BaseGrid
+    v-if="table?.columnIds.length"
+    :table="table"
+    :columns="columns"
+    :row-height="rowHeight"
+    :empty-text="emptyText"
+    :translate="translate"
+  />
+  <section v-else class="base-table">
     <p>{{ emptyText }}</p>
   </section>
 </template>

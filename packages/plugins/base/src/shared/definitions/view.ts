@@ -24,6 +24,12 @@ export interface BaseView {
     readonly columnId: string;
     readonly dateUnit?: 'day' | 'week' | 'month';
   } | null;
+  /** 实际查询跳过的失效引用，仍按原字段身份说明原因。 */
+  readonly invalidReferences?: readonly {
+    readonly columnId: string;
+    readonly label: string;
+    readonly usage: 'filter' | 'sort' | 'group';
+  }[];
   readonly rowHeight: 36 | 56 | 88;
 }
 

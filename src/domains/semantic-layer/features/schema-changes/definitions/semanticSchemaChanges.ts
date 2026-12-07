@@ -67,10 +67,7 @@ export interface SemanticSchemaChange {
 }
 
 /** 选项编辑：带 ID 的是已有选项（可改名、调顺序），不带的是新选项；没列出的已有选项被删除。 */
-export interface SemanticOptionInput {
-  readonly id?: string;
-  readonly name: string;
-}
+export type SemanticOptionInput = Omit<SemanticSelectOption, 'id'> & { readonly id?: string };
 
 export interface SemanticConversionSample {
   readonly ref: SemanticObjectRef;

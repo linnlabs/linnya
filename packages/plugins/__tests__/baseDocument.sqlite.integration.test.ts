@@ -2,6 +2,11 @@ import { expect, it, vi } from 'vitest';
 import * as workspaceRuntime from '@plugin/renderer/workspaceRuntime';
 import { backendPlugin } from '@plugin/base/backend';
 import { rendererPlugin } from '@plugin/base/renderer';
+import {
+  registerDocumentType,
+  getRegisteredDocumentTypeByCreateRequestType,
+  clearRegisteredDocumentTypesForTest,
+} from '@/app/plugins/documentTypeRegistry';
 import { createPinia } from 'pinia';
 import { createSSRApp } from 'vue';
 import { renderToString } from 'vue/server-renderer';
@@ -44,7 +49,9 @@ it('creates, opens, duplicates and trashes an empty base through Workspace', asy
       db,
       mutationPublisher: { publish() {} },
     });
-    const table = rendererPlugin.documentTypes?.[0];
+    for (const contribution of rendererPlugin.documentTypes ?? [])
+      registerDocumentType(contribution);
+    const table = getRegisteredDocumentTypeByCreateRequestType('base');
     if (!table?.fileHandler) throw new Error('缺少多维表格的文件会话');
     const create = () =>
       createWorkspaceDocument({
@@ -126,6 +133,7 @@ it('creates, opens, duplicates and trashes an empty base through Workspace', asy
     await expect(create()).rejects.toThrow();
     await expect(copy(nodeId)).rejects.toThrow();
   } finally {
+    clearRegisteredDocumentTypesForTest();
     vi.restoreAllMocks();
     backendPluginRegistry.clear();
     resetPluginHostTestRuntime();

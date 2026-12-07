@@ -1,3 +1,8 @@
+import { createRecordActivity } from './records/recordActivity';
+import { createRoleBindings, fieldMetadata, registerOptionCreators } from './fieldMetadata';
+import { createRecordReferences, type SemanticReferenceAccess } from './records/recordReferences';
+import { validateRelationTag } from '@app/schemas/semantic-field-values';
+import { readSemanticValueRows, readSemanticValues } from './records/referenceValues';
 import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
@@ -20,11 +25,16 @@ import {
   type SemanticTagField,
   type SemanticValue,
 } from '../../definitions/semanticLayer';
-import { findSimilarSemanticNames } from '../../functions/findSimilarSemanticNames';
-import { cleanSemanticName, semanticNameKey } from '../../functions/normalizeSemanticName';
-import { normalizeSemanticValue } from '../../functions/normalizeSemanticValue';
-import { assertNotBuiltinFieldName } from '../../functions/reservedSemanticNames';
-import { conformSemanticValue } from '../../features/schema-changes/functions/convertSemanticValue';
+import {
+  assertNewSemanticName,
+  findSimilarSemanticNames,
+  cleanSemanticName,
+  semanticNameKey,
+  editSemanticOptions,
+  normalizeSemanticValue,
+  assertNotBuiltinFieldName,
+  conformSemanticValue,
+} from '@app/schemas/semantic-field-values';
 import {
   createSemanticActorReader, KEPT_SEMANTIC_VERSIONS, recordSemanticObjectVersion, semanticObjectColumns,
 } from './semanticObjectStorage';
@@ -61,11 +71,13 @@ interface ValueRow { readonly revision: number; readonly property_values: string
 type Values = Record<string, SemanticValue>;
 
 interface ObjectDraft {
+  readonly claimedBy?: string | null;
   readonly tagIds: readonly string[];
   readonly values: Values;
 }
 
 export interface SemanticLayerOptions {
+  readonly references?: SemanticReferenceAccess;
   readonly now?: () => number;
   readonly newId?: () => string;
 }
@@ -98,6 +110,9 @@ export function createSqliteSemanticLayer(
   documents: SemanticDocumentPort,
   options: SemanticLayerOptions = {}
 ) {
+  const activity = createRecordActivity(db);
+  const references = createRecordReferences(db, documents);
+  const bindings = createRoleBindings(db);
   const now = options.now ?? Date.now;
   const newId = options.newId ?? randomUUID;
   const readActor = createSemanticActorReader(db);
@@ -135,7 +150,7 @@ export function createSqliteSemanticLayer(
   `);
 
   function properties(): SemanticPropertyDefinition[] {
-    return listPropertyRows.all().map(toProperty);
+    return listPropertyRows.all().map(toProperty).map(fieldMetadata(db));
   }
 
   function tags(): SemanticTagDefinition[] {
@@ -178,28 +193,6 @@ export function createSqliteSemanticLayer(
     return tag;
   }
 
-  function assertNewName(
-    kind: 'tag' | 'property',
-    name: string,
-    existing: readonly { readonly id: string; readonly name: string }[],
-    allowSimilar: boolean
-  ): void {
-    const key = semanticNameKey(name);
-    const same = existing.find(item => semanticNameKey(item.name) === key);
-    if (same) {
-      throw new SemanticLayerError('name_conflict', `已有${kind === 'tag' ? '标签' : '字段'}“${same.name}”`, {
-        existing: { id: same.id, name: same.name },
-      });
-    }
-    if (allowSimilar) return;
-    const similar = findSimilarSemanticNames(name, existing);
-    if (similar.length) {
-      throw new SemanticLayerError('similar_name', `已有相近的${kind === 'tag' ? '标签' : '字段'}，确认不是同一个再新建`, {
-        candidates: similar.map(item => ({ id: item.id, name: item.name })),
-      });
-    }
-  }
-
   function normalizeFields(
     fields: readonly SemanticTagField[],
     all: readonly SemanticPropertyDefinition[]
@@ -230,7 +223,7 @@ export function createSqliteSemanticLayer(
     const row = readValueRow.get(ref.kind, ref.id);
     return {
       revision: row?.revision ?? 0,
-      values: row ? JSON.parse(row.property_values) as Values : {},
+      values: row ? readSemanticValues(db, ref, row.property_values) : {},
       tagIds: readObjectTagIds.all(ref.kind, ref.id).map(item => item.tag_id),
     };
   }
@@ -254,11 +247,17 @@ export function createSqliteSemanticLayer(
   }
 
   /** 读写共用的对象检查；文档必须在调用方的项目内。写入另要求不在回收站。 */
-  function admitDocument(projectId: string, ref: SemanticObjectRef, forWrite: boolean) {
-    if (ref.kind !== 'document') {
-      throw new SemanticLayerError('unsupported_kind', '第一版只支持给文档打标签', { kind: ref.kind });
+  function admitObject(projectId: string, ref: SemanticObjectRef, forWrite: boolean) {
+    if (ref.kind === 'conversation') {
+      throw new SemanticLayerError('unsupported_kind', '对话暂不开放语义对象读写', { kind: ref.kind });
     }
-    const document = documents.read(ref.id);
+    const record = ref.kind === 'record' ? db.prepare<[string], { container_id: string; deleted_at: number | null }>(
+      'SELECT container_id, deleted_at FROM semantic_records WHERE id = ?').get(ref.id) : undefined;
+    if (ref.kind === 'record' && (!record || (forWrite && record.deleted_at !== null))) {
+      throw new SemanticLayerError('object_not_found', '记录不可用');
+    }
+    const document = documents.read(record?.container_id ?? ref.id);
+    if (record && document?.deletedAt !== null) throw new SemanticLayerError('object_not_found', '记录容器不可用');
     if (!document || (forWrite && document.deletedAt !== null)) {
       throw new SemanticLayerError('object_not_found', `找不到文档 ${ref.id}`);
     }
@@ -279,7 +278,7 @@ export function createSqliteSemanticLayer(
     change: (current: ObjectDraft) => ObjectDraft
   ): SemanticObjectState {
     return createWorkspaceWriteTransaction(db, (): SemanticObjectState => {
-      const document = admitDocument(write.projectId, write.ref, true);
+      const document = admitObject(write.projectId, write.ref, true);
       const current = readDraft(write.ref);
       if (current.revision !== write.expectedRevision) {
         throw new SemanticLayerError('revision_conflict', '对象已被改过，请重新读取后再写', {
@@ -289,10 +288,12 @@ export function createSqliteSemanticLayer(
       const next = change(current);
       const sameTags = next.tagIds.length === current.tagIds.length &&
         next.tagIds.every(id => current.tagIds.includes(id));
-      if (sameTags && sameValues(next.values, current.values)) {
+      const claimChanged = write.ref.kind === 'record' && next.claimedBy !== undefined && next.claimedBy !== activity.claimant(write.ref.id);
+      if (!claimChanged && sameTags && sameValues(next.values, current.values)) {
         return project(write.ref, current.revision, current);
       }
       const at = now();
+      if (claimChanged && next.claimedBy !== undefined) activity.set(write.ref.id,next.claimedBy,at);
       const revision = current.revision + 1;
       const columns = objectColumns(write.ref);
       const removed = current.tagIds.filter(id => !next.tagIds.includes(id));
@@ -300,16 +301,16 @@ export function createSqliteSemanticLayer(
       const removeTag = db.prepare('DELETE FROM semantic_object_tags WHERE object_kind = ? AND object_id = ? AND tag_id = ?');
       for (const id of removed) removeTag.run(write.ref.kind, write.ref.id, id);
       const insertTag = db.prepare(`
-        INSERT INTO semantic_object_tags (object_kind, object_id, document_id, conversation_id, tag_id, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO semantic_object_tags (object_kind, object_id, document_id, conversation_id, record_id, tag_id, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
       `);
       // 标签按打上的先后排序；同一批按传入顺序，created_at 依次加一。
       added.forEach((id, index) => insertTag.run(...columns, id, at + index));
       recordSemanticObjectVersion(db, {
-        kind: write.ref.kind, id: write.ref.id, revision, tagIds: next.tagIds, valuesJson: JSON.stringify(next.values), at,
+        kind: write.ref.kind, id: write.ref.id, revision, tagIds: next.tagIds, values: next.values, previous: current.values, at,
       });
       const actor = currentActionActor();
-      if (actor && document.projectId) {
+      if (actor && write.ref.kind === 'document' && document.projectId) {
         ledger ??= createSqliteActionLedger(db, { now });
         ledger.recorderFor(actor, 'fine').record({
           projectId: document.projectId,
@@ -331,13 +332,61 @@ export function createSqliteSemanticLayer(
   }
 
   const schemaChanges = createSqliteSemanticSchemaChanges({
-    db, now, newId, documents, tags, properties, resolveTag, resolveProperty, assertNewName,
+    db, now, newId, documents, tags, properties, resolveTag, resolveProperty, assertNewName: assertNewSemanticName,
   });
+
+  function defineProperty(input: DefineSemanticPropertyInput): SemanticPropertyDefinition {
+    return createWorkspaceWriteTransaction(db, (): SemanticPropertyDefinition => {
+      const name = cleanSemanticName(input.name);
+      // 带点的名称留给插件字段（`slides.pageCount`），用户和 Agent 新建的字段不能占用。
+      if (name.includes('.')) {
+        throw new SemanticLayerError('reserved_name', '字段名不能含“.”：带点的名称留给插件声明的字段');
+      }
+      assertNotBuiltinFieldName(name);
+      if (!SEMANTIC_VALUE_TYPES.includes(input.valueType)) {
+        throw new SemanticLayerError('invalid_definition', `不支持的字段类型：${String(input.valueType)}`, {
+          valueTypes: [...SEMANTIC_VALUE_TYPES],
+        });
+      }
+      assertNewSemanticName('property', name, properties(), input.allowSimilar === true);
+      validateRelationTag(input.valueType,input.targetTagId,id => tags().some(tag => tag.id === id));
+      const by = creator();
+      const property: SemanticPropertyDefinition = {
+        id: newId(), name, valueType: input.valueType, ownerPluginId: null, createdAt: now(),
+        options: editSemanticOptions(input.valueType, [], (input.options ?? []).map(option =>
+          typeof option === 'string' ? { name: option } : option), newId),
+      };
+      db.prepare(`
+        INSERT INTO semantic_properties (id, name, name_key, value_type, options_json, owner_plugin_id, created_at)
+        VALUES (?, ?, ?, ?, ?, NULL, ?)
+      `).run(property.id, name, semanticNameKey(name), property.valueType, JSON.stringify(property.options), property.createdAt);
+      db.prepare('INSERT INTO semantic_field_metadata(field_id,creator_json,target_tag_id) VALUES (?,?,?)').run(property.id,JSON.stringify(by),input.targetTagId ?? null);
+      registerOptionCreators(db,property.id,[],property.options,by);
+      return fieldMetadata(db)(property);
+    })();
+  }
 
   return {
     ...schemaChanges,
-    listProperties: properties,
-    listTags: tags,
+    setRecordClaim(write: SemanticObjectWrite, claimed: boolean) {
+      if (write.ref.kind !== 'record') throw new SemanticLayerError('unsupported_kind','领取者属于记录');
+      return commit(write,'set_props',current => ({ ...current, claimedBy: claimed ? activity.claimForCaller() : null }));
+    },
+    touchRecordActivity: createWorkspaceWriteTransaction(db, (projectId: string,id: string) => {
+      admitObject(projectId,{kind:'record',id},true);
+      return activity.touch(id,now());
+    }),
+    readTargets: db.transaction(references.readTargets).deferred,
+    readBacklinks: db.transaction(references.readBacklinks).deferred,
+    assetBacklinks: db.transaction(references.assetBacklinks).deferred,
+    listBindings: bindings.list,
+    setBindings: createWorkspaceWriteTransaction(db, (tagId: string, namespace: string, roles: Readonly<Record<string,string>>) => {
+      const tag = tags().find(item => item.id === tagId);
+      if (!tag) throw new SemanticLayerError('unknown_tag', '标签不存在');
+      bindings.set(tag.id,namespace,roles,new Set(tag.fields.map(f => f.propertyId)));
+    }),
+    listProperties: db.transaction(properties).deferred,
+    listTags: db.transaction(tags).deferred,
 
     /**
      * 一批对象各自的标签，按打标签的先后；给列表一次读出，不逐个 readObject。
@@ -365,7 +414,7 @@ export function createSqliteSemanticLayer(
      * 一批对象各自的版本与字段值，只含当前标签带来的字段（与 readObject 一致）；给列表一次读出。
      * 从未写过的对象不在结果里，调用方按版本 0、没有值处理。范围由调用方给出的 ID 决定。
      */
-    listObjectValues(kind: SemanticObjectKind, objectIds: readonly string[]): ReadonlyMap<string, { readonly revision: number; readonly values: Readonly<Values> }> {
+    listObjectValues: db.transaction((kind: SemanticObjectKind, objectIds: readonly string[]): ReadonlyMap<string, { readonly revision: number; readonly values: Readonly<Values> }> => {
       const result = new Map<string, { revision: number; values: Values }>();
       if (!objectIds.length) return result;
       const wantedJson = JSON.stringify([...new Set(objectIds)]);
@@ -378,18 +427,16 @@ export function createSqliteSemanticLayer(
         tagIdsByObject.set(row.object_id, [...(tagIdsByObject.get(row.object_id) ?? []), row.tag_id]);
       }
       const fieldsByTag = new Map(tags().map(tag => [tag.id, tag.fields.map(field => field.propertyId)]));
-      for (const row of db.prepare<[string, string], { object_id: string; revision: number; property_values: string }>(`
-        SELECT object_id, revision, json(property_values) AS property_values
+      const rows = db.prepare<[string, string], { id: string; revision: number; property_values: string }>(`
+        SELECT object_id AS id, revision, json(property_values) AS property_values
         FROM semantic_object_values WHERE object_kind = ? AND object_id IN (SELECT value FROM json_each(?))
-      `).all(kind, wantedJson)) {
-        const visible = new Set((tagIdsByObject.get(row.object_id) ?? []).flatMap(id => fieldsByTag.get(id) ?? []));
-        const all = JSON.parse(row.property_values) as Values;
-        const values: Values = {};
-        for (const [id, value] of Object.entries(all)) if (visible.has(id)) values[id] = value;
-        result.set(row.object_id, { revision: row.revision, values });
+      `).all(kind, wantedJson);
+      for (const {row,values} of readSemanticValueRows(db,kind,rows)) {
+        const visible = new Set((tagIdsByObject.get(row.id) ?? []).flatMap(id => fieldsByTag.get(id) ?? []));
+        result.set(row.id, { revision: row.revision, values: Object.fromEntries(Object.entries(values).filter(([id]) => visible.has(id))) });
       }
       return result;
-    },
+    }).deferred,
 
     /** 新建前查相近名称，给调用方提示复用。 */
     findSimilar(kind: 'tag' | 'property', name: string) {
@@ -397,48 +444,12 @@ export function createSqliteSemanticLayer(
       return findSimilarSemanticNames(name, existing).map(item => ({ id: item.id, name: item.name }));
     },
 
-    defineProperty(input: DefineSemanticPropertyInput): SemanticPropertyDefinition {
-      return createWorkspaceWriteTransaction(db, (): SemanticPropertyDefinition => {
-        const name = cleanSemanticName(input.name);
-        // 带点的名称留给插件字段（`slides.pageCount`），用户和 Agent 新建的字段不能占用。
-        if (name.includes('.')) {
-          throw new SemanticLayerError('reserved_name', '字段名不能含“.”：带点的名称留给插件声明的字段');
-        }
-        assertNotBuiltinFieldName(name);
-        if (!SEMANTIC_VALUE_TYPES.includes(input.valueType)) {
-          throw new SemanticLayerError('invalid_definition', `不支持的字段类型：${String(input.valueType)}`, {
-            valueTypes: [...SEMANTIC_VALUE_TYPES],
-          });
-        }
-        assertNewName('property', name, properties(), input.allowSimilar === true);
-        const choice = input.valueType === 'select' || input.valueType === 'multi_select';
-        const optionNames = (input.options ?? []).map(cleanSemanticName);
-        if (choice && optionNames.length === 0) {
-          throw new SemanticLayerError('invalid_definition', '单选、多选字段至少要有一个选项');
-        }
-        if (!choice && optionNames.length) {
-          throw new SemanticLayerError('invalid_definition', '只有单选、多选字段有选项');
-        }
-        const optionKeys = optionNames.map(option => option.toLowerCase());
-        if (new Set(optionKeys).size !== optionKeys.length) {
-          throw new SemanticLayerError('invalid_definition', '选项名重复');
-        }
-        const property: SemanticPropertyDefinition = {
-          id: newId(), name, valueType: input.valueType, ownerPluginId: null, createdAt: now(),
-          options: optionNames.map(option => ({ id: newId(), name: option })),
-        };
-        db.prepare(`
-          INSERT INTO semantic_properties (id, name, name_key, value_type, options_json, owner_plugin_id, created_at)
-          VALUES (?, ?, ?, ?, ?, NULL, ?)
-        `).run(property.id, name, semanticNameKey(name), property.valueType, JSON.stringify(property.options), property.createdAt);
-        return property;
-      })();
-    },
+    defineProperty,
 
     defineTag(input: DefineSemanticTagInput): SemanticTagDefinition {
       return createWorkspaceWriteTransaction(db, (): SemanticTagDefinition => {
         const name = cleanSemanticName(input.name);
-        assertNewName('tag', name, tags(), input.allowSimilar === true);
+        assertNewSemanticName('tag', name, tags(), input.allowSimilar === true);
         const fields = normalizeFields(input.fields ?? [], properties());
         const tag = { id: newId(), name, createdAt: now() };
         const by = creator();
@@ -452,20 +463,35 @@ export function createSqliteSemanticLayer(
       })();
     },
 
+    /** 直接追加，软删除字段仍保留自己的位置，之后撤回能重新显示。 */
+    defineTagProperty: createWorkspaceWriteTransaction(db, (tagId: string, input: DefineSemanticPropertyInput) => {
+      if (!tags().some(tag => tag.id === tagId)) throw new SemanticLayerError('unknown_tag', '标签不存在');
+      const property = defineProperty(input);
+      db.prepare(`INSERT INTO semantic_tag_fields (tag_id, property_id, position)
+        SELECT ?, ?, coalesce(max(position) + 1, 0) FROM semantic_tag_fields WHERE tag_id = ?`).run(tagId, property.id, tagId);
+      return property;
+    }),
+
+    readDefinitionRevision(): number {
+      return db.prepare<[], { revision: number }>('SELECT revision FROM semantic_record_definition_clock WHERE id=1').get()?.revision ?? 0;
+    },
+
     /** 替换标签带的字段。对象的字段随之实时变化；已存的值不动，字段移回来时恢复显示。 */
-    setTagFields(tagIdOrName: string, fields: readonly SemanticTagField[]): SemanticTagDefinition {
-      return createWorkspaceWriteTransaction(db, (): SemanticTagDefinition => {
+    setTagFields(tagIdOrName: string, fields: readonly SemanticTagField[]) {
+      return createWorkspaceWriteTransaction(db, () => {
         const tag = resolveTag(tags(), tagIdOrName);
-        writeTagFields(tag.id, normalizeFields(fields, properties()));
-        return resolveTag(tags(), tag.id);
+        const next = normalizeFields(fields, properties());
+        const removedBindings = bindings.detach(tag.id,new Set(next.map(f => f.property.id)));
+        writeTagFields(tag.id,next);
+        return { ...resolveTag(tags(), tag.id), removedBindings };
       })();
     },
 
-    readObject(projectId: string, ref: SemanticObjectRef): SemanticObjectState {
-      admitDocument(projectId, ref, false);
+    readObject: db.transaction((projectId: string, ref: SemanticObjectRef): SemanticObjectState => {
+      admitObject(projectId, ref, false);
       const draft = readDraft(ref);
       return project(ref, draft.revision, draft);
-    },
+    }).deferred,
 
     /** 打标签：新标签的字段默认值只在对象还没有该值时写一次。 */
     tagObject(write: SemanticObjectWrite, tagIdsOrNames: readonly string[]): SemanticObjectState {
@@ -478,7 +504,7 @@ export function createSqliteSemanticLayer(
           for (const field of tag.fields) {
             if (field.defaultValue === undefined || values[field.propertyId] !== undefined) continue;
             const property = allProperties.find(item => item.id === field.propertyId);
-            const value = property && normalizeSemanticValue(property, field.defaultValue);
+            const value = property && references.admit(write.projectId,property,normalizeSemanticValue(property,field.defaultValue),options.references,now());
             if (value !== undefined) values[field.propertyId] = value;
           }
         }
@@ -501,7 +527,7 @@ export function createSqliteSemanticLayer(
      */
     restoreObject(write: SemanticObjectWrite, toRevision: number): SemanticObjectState {
       return commit(write, 'set_props', () => {
-        if (toRevision === 0) return { tagIds: [], values: {} };
+        if (toRevision === 0) return { tagIds: [], values: {}, claimedBy: null };
         const row = db.prepare<[string, string, number], { tag_ids_json: string; property_values: string }>(`
           SELECT tag_ids_json, json(property_values) AS property_values FROM semantic_object_versions
           WHERE object_kind = ? AND object_id = ? AND revision = ?
@@ -520,6 +546,7 @@ export function createSqliteSemanticLayer(
           if (conformed !== undefined) values[propertyId] = conformed;
         }
         return {
+          ...(write.ref.kind === 'record' ? { claimedBy: activity.previous(write.ref.id,toRevision) } : {}),
           tagIds: (JSON.parse(row.tag_ids_json) as string[]).filter(id => active.has(id)),
           values,
         };
@@ -533,6 +560,9 @@ export function createSqliteSemanticLayer(
         const available = state.fields.map(field => field.property);
         const values = { ...current.values };
         for (const [key, raw] of Object.entries(patch)) {
+          if (write.ref.kind === 'record' && (key === 'claimedByConversationId' || key === 'lastActivityAt')) {
+            throw new SemanticLayerError('readonly_property','系统列只由宿主维护',{fieldId:key});
+          }
           const property = available.find(item => item.id === key) ??
             available.find(item => semanticNameKey(item.name) === safeKey(key));
           if (!property) {
@@ -546,7 +576,7 @@ export function createSqliteSemanticLayer(
           if (property.ownerPluginId) {
             throw new SemanticLayerError('readonly_property', `字段“${property.name}”由插件维护，只读`);
           }
-          const value = normalizeSemanticValue(property, raw);
+          const value = references.admit(write.projectId,property,normalizeSemanticValue(property,raw),options.references,now());
           if (value === undefined) delete values[property.id];
           else values[property.id] = value;
         }

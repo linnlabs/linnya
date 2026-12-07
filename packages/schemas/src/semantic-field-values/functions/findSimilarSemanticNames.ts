@@ -1,3 +1,4 @@
+import { SemanticLayerError } from '../definitions/semanticFieldValue';
 import { semanticNameKey } from './normalizeSemanticName';
 
 /** 比较时忽略空格、连字符、下划线与点：`to-do`、`to do`、`todo` 视为相近。 */
@@ -41,4 +42,26 @@ export function findSimilarSemanticNames<T extends { readonly name: string }>(
     const allowed = Math.max(keyChars.length, otherChars.length) >= 6 ? 2 : 1;
     return editDistance(keyChars, otherChars) <= allowed;
   });
+}
+
+export function assertNewSemanticName(
+  kind: 'tag' | 'property',
+  name: string,
+  existing: readonly { readonly id: string; readonly name: string }[],
+  allowSimilar: boolean
+): void {
+  const key = semanticNameKey(name);
+  const same = existing.find(item => semanticNameKey(item.name) === key);
+  if (same) {
+    throw new SemanticLayerError('name_conflict', `已有${kind === 'tag' ? '标签' : '字段'}“${same.name}”`, {
+      existing: { id: same.id, name: same.name },
+    });
+  }
+  if (allowSimilar) return;
+  const similar = findSimilarSemanticNames(name, existing);
+  if (similar.length) {
+    throw new SemanticLayerError('similar_name', `已有相近的${kind === 'tag' ? '标签' : '字段'}，确认不是同一个再新建`, {
+      candidates: similar.map(item => ({ id: item.id, name: item.name })),
+    });
+  }
 }

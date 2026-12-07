@@ -1,0 +1,56 @@
+import type { SemanticSelectOption } from '@app/schemas/semantic-field-values';
+import type { SemanticFieldTypePreview } from '@plugin/backend/semanticFields';
+import type { BaseColumnTypeId } from './columnTypes';
+import type { BaseCommandReceipt } from './view';
+
+export type BaseColumnOption = Omit<SemanticSelectOption, 'id'> & { readonly id?: string };
+export interface BaseColumnTarget {
+  readonly containerId: string;
+  readonly columnId: string;
+  /** 旧绑定首次管理时指定真实所属标签；已登记的绑定可省略。 */
+  readonly tagId?: string;
+}
+export type BaseColumnTypeTarget = BaseColumnTarget & { readonly type: BaseColumnTypeId };
+export interface BaseColumnConfirmation {
+  readonly definitionRevision: number;
+  readonly impactKey: string;
+  /** select 和 status 共享存储，确认还须与预览时的呈现类型一致。 */
+  readonly type: BaseColumnTypeId;
+}
+export type BaseColumnPreview = SemanticFieldTypePreview & BaseColumnConfirmation;
+export type BaseColumnMutation = { readonly expectedLayoutRevision: number } & (
+  | {
+      readonly kind: 'create';
+      readonly containerId: string;
+      readonly tagId: string;
+      readonly viewId: string | null;
+      readonly type: BaseColumnTypeId;
+      readonly name: string;
+      readonly options?: readonly Omit<SemanticSelectOption, 'id'>[];
+      readonly allowSimilar?: boolean;
+    }
+  | (BaseColumnTarget & {
+      readonly kind: 'rename';
+      readonly name: string;
+      readonly allowSimilar?: boolean;
+    })
+  | (BaseColumnTarget & { readonly kind: 'remove' })
+  | (BaseColumnTarget & { readonly kind: 'options'; readonly options: readonly BaseColumnOption[] })
+  | (BaseColumnTypeTarget & {
+      readonly kind: 'confirm';
+      readonly confirmation: BaseColumnConfirmation;
+    })
+  | { readonly kind: 'undo'; readonly containerId: string; readonly changeId: string }
+);
+export interface BaseColumnChangeResult {
+  readonly columnId: string;
+  readonly revision: number;
+  /** 新建字段与已撤回的操作没有可撤回批次。 */
+  readonly changeId: string | null;
+  readonly savedFiltersSkipped?: number;
+}
+export interface BaseColumnOperations {
+  listTags(containerId: string): Promise<readonly { readonly id: string; readonly name: string }[]>;
+  previewType(request: BaseColumnTypeTarget): Promise<BaseCommandReceipt<BaseColumnPreview>>;
+  apply(request: BaseColumnMutation): Promise<BaseCommandReceipt<BaseColumnChangeResult>>;
+}

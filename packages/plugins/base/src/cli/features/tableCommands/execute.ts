@@ -1,8 +1,7 @@
+import { executeColumnMessage } from '../../../backend/features/columnManagement/executeMessage';
 import { readFile } from 'node:fs/promises';
 import { parseFileLocator } from '@app/schemas/file-locator';
 import type { BackendPluginCliExecutionContext } from '@plugin/backend/pluginCli';
-import { Logger, publishWorkspaceDocumentUpdated } from '@plugin/backend/workspaceRuntime';
-import { baseFileType } from '../../../shared/manifest/basePlugin';
 import { resolveWorkspaceDocumentPath } from '@plugin/backend/workspaceDocumentProjection';
 import { z } from 'zod';
 import { baseDatabase } from '../../../backend/adapters/baseHost';
@@ -42,6 +41,13 @@ export async function executeBaseCommand(
   requireBaseProject(db, table, projectId);
   const file = command.file !== undefined ? await readInput(context, command.file) : undefined;
   context.signal.throwIfAborted();
+  if (command.kind === 'column')
+    return executeColumnMessage(
+      db,
+      projectId,
+      command.message(table, file),
+      context.recordDocumentChange
+    );
   if (command.kind === 'layout')
     return { ok: true as const, result: { tableId: table, ...readLayout(db, table) } };
   if (
@@ -63,26 +69,9 @@ export async function executeBaseCommand(
       viewChangeSchema.parse(change),
       context.recordDocumentChange
     );
-    if (next.revision !== command.revision) {
-      // 命令持有最外层事务。提交后再通知打开该表的消费者，以免它们重读到旧布局。
-      try {
-        publishWorkspaceDocumentUpdated({
-          projectId,
-          documentId: table,
-          nodeType: baseFileType.nodeType,
-          mutationKind: 'incremental',
-          versionNumber: next.revision,
-        });
-      } catch (error) {
-        new Logger('BaseDocument').error('布局已提交，文档更新通知失败', {
-          documentId: table,
-          error: String(error),
-        });
-      }
-    }
     return {
       ok: true as const,
-      result: { tableId: table, revision: next.revision, views: next.views },
+      result: { tableId: table, revision: next.revision, views: readLayout(db, table).views },
     };
   }
   const runtime = rowsFor(db, projectId, {
@@ -94,13 +83,16 @@ export async function executeBaseCommand(
       const { view, columns } = viewProjection(runtime.layoutFor(table), command.viewId);
       return {
         ok: true as const,
-        result: await runtime.source.readWindow({
-          containerId: table,
-          sorts: view?.order.sorts ?? [],
-          filter: view?.filter,
-          columnIds: columns.map(c => c.columnId),
-          window: command.window,
-        }),
+        result: {
+          ...(await runtime.source.readWindow({
+            containerId: table,
+            sorts: view?.order.sorts ?? [],
+            filter: view?.filter,
+            columnIds: columns.map(c => c.columnId),
+            window: command.window,
+          })),
+          ...(view?.invalidReferences ? { invalidReferences: view.invalidReferences } : {}),
+        },
       };
     }
     case 'row': {

@@ -1,0 +1,159 @@
+import { parseArgs } from 'node:util';
+import { ConversationFileLocatorSchema } from '@app/schemas/file-locator';
+import { z } from 'zod';
+import { BASE_COLUMN_TYPE_IDS } from '../../../shared/definitions/columnTypes';
+import { columnMessage, createSpec } from '../../../shared/features/columnManagement/messages';
+
+const id = z.string().min(1),
+  type = z.enum(BASE_COLUMN_TYPE_IDS);
+const revision = z.string().regex(/^\d+$/u).transform(Number).pipe(z.int().nonnegative());
+export interface ColumnCommand {
+  kind: 'column';
+  table: string;
+  file?: string;
+  message: (containerId: string, input: unknown) => z.infer<typeof columnMessage>;
+}
+/** 文件由宿主暂存之后才能取内容；表身份始终使用已在项目内解析的 ID。 */
+export function parseColumnCommand(command: string, args: string[]): ColumnCommand {
+  const fileOption = { file: { type: 'string' } } as const,
+    tagOption = { tag: { type: 'string' } } as const;
+  switch (command) {
+    case 'read column-tags': {
+      const [table] = z.tuple([id]).parse(args);
+      return {
+        kind: 'column',
+        table,
+        message: containerId => ({ op: 'columnTags', request: { containerId } }),
+      };
+    }
+    case 'read column-preview': {
+      const { positionals, values } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: tagOption,
+      });
+      const [table, columnId, to] = z.tuple([id, id, type]).parse(positionals);
+      return {
+        kind: 'column',
+        table,
+        message: containerId => ({
+          op: 'columnPreview',
+          request: { containerId, columnId, tagId: values.tag, type: to },
+        }),
+      };
+    }
+    case 'structure column-add': {
+      const { positionals, values } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: fileOption,
+      });
+      const [table, expectedLayoutRevision] = z.tuple([id, revision]).parse(positionals);
+      return {
+        kind: 'column',
+        table,
+        file: ConversationFileLocatorSchema.parse(values.file),
+        message: (containerId, input) => ({
+          op: 'columnChange',
+          request: {
+            ...createSpec.parse(input),
+            kind: 'create',
+            expectedLayoutRevision,
+            containerId,
+          },
+        }),
+      };
+    }
+    case 'structure column-undo': {
+      const [table, expectedLayoutRevision, changeId] = z.tuple([id, revision, id]).parse(args);
+      return {
+        kind: 'column',
+        table,
+        message: containerId => ({
+          op: 'columnChange',
+          request: { kind: 'undo', containerId, expectedLayoutRevision, changeId },
+        }),
+      };
+    }
+    case 'structure column-rename': {
+      const { positionals, values } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: { ...tagOption, 'allow-similar': { type: 'boolean' } },
+      });
+      const [table, columnId, expectedLayoutRevision, name] = z
+        .tuple([id, id, revision, id])
+        .parse(positionals);
+      return {
+        kind: 'column',
+        table,
+        message: containerId => ({
+          op: 'columnChange',
+          request: {
+            kind: 'rename',
+            containerId,
+            columnId,
+            expectedLayoutRevision,
+            name,
+            tagId: values.tag,
+            allowSimilar: values['allow-similar'],
+          },
+        }),
+      };
+    }
+    case 'structure column-delete': {
+      const { positionals, values } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: tagOption,
+      });
+      const [table, columnId, expectedLayoutRevision] = z
+        .tuple([id, id, revision])
+        .parse(positionals);
+      return {
+        kind: 'column',
+        table,
+        message: containerId => ({
+          op: 'columnChange',
+          request: {
+            kind: 'remove',
+            containerId,
+            columnId,
+            expectedLayoutRevision,
+            tagId: values.tag,
+          },
+        }),
+      };
+    }
+    case 'structure column-options':
+    case 'structure column-confirm': {
+      const { positionals, values } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: { ...tagOption, ...fileOption },
+      });
+      const targetArgs = z.tuple([id, id, revision]);
+      const [table, columnId, expectedLayoutRevision, to] =
+        command === 'structure column-options'
+          ? targetArgs.parse(positionals)
+          : z.tuple([id, id, revision, type]).parse(positionals);
+      return {
+        kind: 'column',
+        table,
+        file: ConversationFileLocatorSchema.parse(values.file),
+        message(containerId, input) {
+          const target = { containerId, columnId, tagId: values.tag, expectedLayoutRevision };
+          return columnMessage.parse({
+            op: 'columnChange',
+            request:
+              to === undefined
+                ? { ...target, kind: 'options', options: input }
+                : { ...target, kind: 'confirm', type: to, confirmation: input },
+          });
+        },
+      };
+    }
+    default:
+      throw new Error('未知列命令，请运行 linnya-base --help。');
+  }
+}

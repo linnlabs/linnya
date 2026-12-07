@@ -16,8 +16,13 @@ const options: Options = {
     /^@plugin\/backend\//,
     'electron',
   ],
-  // 周期 schema 没有宿主运行时门面，随使用它的列规则打包。
-  noExternal: ['zod', '@app/schemas/scheduled-tasks', '@linnya/foundation'],
+  // 周期与字段选项的 schema 子路径随列规则打包，字段操作本身走宿主门面。
+  noExternal: [
+    'zod',
+    '@app/schemas/scheduled-tasks',
+    '@app/schemas/semantic-field-values',
+    '@linnya/foundation',
+  ],
   outExtension: () => ({ js: '.cjs' }),
 };
 

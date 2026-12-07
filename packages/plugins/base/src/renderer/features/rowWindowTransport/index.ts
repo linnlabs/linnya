@@ -1,6 +1,21 @@
+import {
+  tagsResult,
+  previewResult,
+  changeResult,
+} from '../../../shared/features/columnManagement/messages';
+import { layoutSchema } from '../../../shared/features/baseDocument/layout';
 import { invokeRendererPluginIpc } from '@plugin/renderer/pluginIpcClient';
 import { onRendererPluginPush } from '@plugin/renderer/pluginPushClient';
-import type { BaseRowWindowSource } from '../../../shared/definitions/rowWindow';
+import {
+  rowEditSchema,
+  pasteReceiptSchema,
+  savedColumnsSchema,
+} from '../../../shared/features/gridOperations/messages';
+import type {
+  BaseRowWindowSource,
+  BaseColumnOperations,
+  BaseGridOperations,
+} from '../../../shared/definitions/rowWindow';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
 import {
   changesSchema,
@@ -11,13 +26,48 @@ import {
   writeReceiptSchema,
 } from '../../../shared/features/rowWindow/messages';
 
-export function createBaseRendererRowSource(): BaseRowWindowSource {
-  async function invoke(message: unknown) {
-    const reply = await invokeRendererPluginIpc<unknown>(basePluginMeta.id, rowInvoke, message);
-    if (!reply.success) throw new Error(reply.userMessage?.fallback ?? reply.error);
-    return reply.data;
-  }
+async function invoke(message: unknown) {
+  const reply = await invokeRendererPluginIpc<unknown>(basePluginMeta.id, rowInvoke, message);
+  if (!reply.success) throw new Error(reply.userMessage?.fallback ?? reply.error);
+  return reply.data;
+}
+export async function readCurrentLayout(containerId: string) {
+  return layoutSchema.parse(await invoke({ op: 'layout', request: { containerId } }));
+}
+export function createBaseRendererRowSource(): BaseRowWindowSource & {
+  operations: BaseGridOperations;
+  columnOperations: BaseColumnOperations;
+} {
   return {
+    columnOperations: {
+      async listTags(containerId) {
+        return tagsResult.parse(await invoke({ op: 'columnTags', request: { containerId } }))
+          .result;
+      },
+      async previewType(request) {
+        return previewResult.parse(await invoke({ op: 'columnPreview', request }));
+      },
+      async apply(request) {
+        return changeResult.parse(await invoke({ op: 'columnChange', request }));
+      },
+    },
+    operations: {
+      async addRow(request) {
+        return rowEditSchema.parse(await invoke({ op: 'addRow', request }));
+      },
+      async moveRow(request) {
+        return rowEditSchema.parse(await invoke({ op: 'moveRow', request }));
+      },
+      async deleteRow(request) {
+        return rowEditSchema.parse(await invoke({ op: 'deleteRow', request }));
+      },
+      async writeCells(request) {
+        return pasteReceiptSchema.parse(await invoke({ op: 'writeCells', request }));
+      },
+      async saveViewColumns(request) {
+        return savedColumnsSchema.parse(await invoke({ op: 'saveViewColumns', request }));
+      },
+    },
     async readWindow(request) {
       return pageSchema.parse(await invoke({ op: 'window', request }));
     },

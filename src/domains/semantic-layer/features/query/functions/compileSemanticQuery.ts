@@ -4,7 +4,7 @@ import {
   type SemanticTagDefinition,
 } from '../../../definitions/semanticLayer';
 import { isSemanticCalendarDate, semanticInstantMillis } from '../../../functions/semanticCalendar';
-import { semanticNameKey } from '../../../functions/normalizeSemanticName';
+import { isStructuredStorage, semanticNameKey } from '@app/schemas/semantic-field-values';
 import {
   SEMANTIC_QUERY_BUILTIN_FIELDS,
   SEMANTIC_QUERY_MAX_LIMIT,
@@ -126,6 +126,10 @@ function propertyCondition(property: SemanticPropertyDefinition, filter: Semanti
   const scoped = ([sql, params]: [string, unknown[]]): [string, unknown[]] => [`(${availableFor(property)} AND ${sql})`, params];
   const name = property.name;
   switch (property.valueType) {
+    case 'object_refs': case 'asset_refs': case 'actor': case 'schedule': {
+      if (filter.op !== 'empty' && filter.op !== 'not_empty') return unsupported(name,filter.op,property.valueType);
+      return scoped([`json_type(value.property_values,'$."${safeId(property)}"') IS ${filter.op === 'empty' ? '' : 'NOT '}NULL`,[]]);
+    }
     case 'text':
     case 'url':
       return scoped(textCondition(expression, filter, name, property.valueType));
@@ -252,6 +256,7 @@ export function compileSemanticQuery(query: SemanticQuery, definitions: Semantic
       continue;
     }
     const property = field.property;
+    if (isStructuredStorage(property.valueType)) queryError(`结构字段“${property.name}”不能排序`);
     if (property.valueType === 'multi_select') queryError(`多选字段“${property.name}”不能排序`);
     let expression = `CASE WHEN ${availableFor(property)} THEN ${valueOf(property)} END`;
     const expressionParams: unknown[] = [];

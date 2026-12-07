@@ -125,3 +125,123 @@ it('reads a sorted filtered window through renderer IPC, relocates stale cursors
     p.close();
   }
 });
+
+it('inserts after stable rows, moves and deletes with versions, and pastes a rectangle as one atomic record batch', async () => {
+  const p = await baseProject(),
+    containerId = p.tableId;
+  try {
+    p.plugin.ipc?.register({ getServices: () => p.context }, (_id, channel, handler) =>
+      handlers.set(channel, handler)
+    );
+    const notify = vi.spyOn(push, 'broadcastRendererPluginMessage').mockImplementation(() => {});
+    const source = createBaseRendererRowSource(),
+      ops = source.operations;
+    const add = async (name: string, afterRowId: string | null) => {
+      const added = await ops.addRow({ containerId, afterRowId, cells: { vendor: name } });
+      if (!added.ok) throw new Error(added.message);
+      return added.result.rowId;
+    };
+    const page = () =>
+      source.readWindow({
+        containerId,
+        columnIds: ['vendor', 'price'],
+        sorts: [],
+        window: { kind: 'range', start: 0, limit: 8 },
+      });
+    const a = await add('甲', null),
+      c = await add('丙', a),
+      b = await add('乙', a),
+      head = await add('首', null);
+    expect((await page()).rows.map(r => r.rowId)).toEqual([head, a, b, c]);
+    expect(
+      await ops.moveRow({ containerId, rowId: c, afterRowId: head, expectedVersion: 1 })
+    ).toMatchObject({ ok: true, result: { rowId: c, version: 1 } });
+    expect((await page()).rows.map(r => r.rowId)).toEqual([head, c, a, b]);
+    const cell = (
+      rowId: string,
+      columnId: string,
+      value: string | number,
+      expectedVersion = 1
+    ) => ({ rowId, columnId, value, expectedVersion });
+    const values = [cell(a, 'price', 8), cell(b, 'vendor', ''), cell(a, 'vendor', '甲一')];
+    const write = vi.spyOn(p.records, 'writeBatch');
+    notify.mockClear();
+    expect(await ops.writeCells({ containerId, cells: values })).toEqual({
+      ok: true,
+      result: [
+        { rowId: a, columnId: 'price', version: 2, value: 8 },
+        { rowId: b, columnId: 'vendor', version: 2, value: null },
+        { rowId: a, columnId: 'vendor', version: 2, value: '甲一' },
+      ],
+    });
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(write.mock.calls[0][0]).toHaveLength(2);
+    expect(notify).toHaveBeenCalledTimes(1);
+    notify.mockClear();
+    expect(
+      await ops.writeCells({
+        containerId,
+        cells: [cell(a, 'price', 12, 2), cell(b, 'vendor', '再试')],
+      })
+    ).toMatchObject({
+      ok: false,
+      cells: [
+        { rowId: a, code: 'rolled_back' },
+        { rowId: b, code: 'revision_conflict' },
+      ],
+    });
+    expect(
+      await ops.writeCells({
+        containerId,
+        cells: [cell(a, 'vendor', '丢弃', 2), cell(a, 'price', '面议', 2)],
+      })
+    ).toMatchObject({
+      ok: false,
+      cells: [
+        { columnId: 'vendor', code: 'rolled_back' },
+        { columnId: 'price', code: 'invalid_cell' },
+      ],
+    });
+    expect((await page()).rows.find(r => r.rowId === a)).toEqual({
+      rowId: a,
+      version: 2,
+      cells: { price: 8, vendor: '甲一' },
+    });
+    expect(await ops.deleteRow({ containerId, rowId: a, expectedVersion: 1 })).toMatchObject({
+      ok: false,
+      code: 'revision_conflict',
+    });
+    expect(notify).not.toHaveBeenCalled();
+    expect(await ops.deleteRow({ containerId, rowId: a, expectedVersion: 2 })).toMatchObject({
+      ok: true,
+    });
+    expect(await ops.addRow({ containerId, afterRowId: a })).toMatchObject({
+      ok: false,
+      code: 'record_unavailable',
+    });
+    expect((await page()).rows.map(r => r.rowId)).toEqual([head, c, b]);
+    let newest = head;
+    for (let i = 0; i < 32; i++) newest = await add('补入', null);
+    expect((await page()).rows[0].rowId).toBe(newest);
+    const ties = p.records.writeBatch(
+      [1, 2].map(() => ({
+        kind: 'create',
+        containerId: p.otherId,
+        expectedRevision: 0,
+        positionKey: 'same',
+        cells: {},
+      }))
+    );
+    if (ties.kind !== 'written') throw new Error('未创建同位置记录');
+    const first = ties.receipts.map(r => r.id).sort()[0];
+    expect(await ops.addRow({ containerId: p.otherId, afterRowId: first })).toMatchObject({
+      ok: false,
+      code: 'position_unavailable',
+    });
+    expect(p.records.count({ containerId: p.otherId }).total).toBe(2);
+  } finally {
+    handlers.clear();
+    vi.restoreAllMocks();
+    p.close();
+  }
+});

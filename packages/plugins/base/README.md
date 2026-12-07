@@ -9,9 +9,10 @@
 | [`src/backend/features/baseDocument`](./src/backend/features/baseDocument) | 文档类型钩子、内容校验和 `base_documents` 迁移。创建或复制时，节点、正文、只读文本快照在同一工作区事务里提交。 |
 | [`src/backend/features/columnTypes`](./src/backend/features/columnTypes) | 13 种列的存储映射、校验、排序、文字投影与逐格改型规则。 |
 | [`src/backend/features/recordQuery`](./src/backend/features/recordQuery)、[`rowWindow`](./src/backend/features/rowWindow) | 将视图条件翻译为记录查询，执行分页、定位、单格编辑，通过插件 IPC 交付窗口与变更。 |
+| [`src/backend/features/columnManagement`](./src/backend/features/columnManagement) | 在同一个工作区事务内调用字段端口，更新布局、展示投影和可撤回凭据。 |
 | [`src/backend/features/recordWrites`](./src/backend/features/recordWrites) | 按表绑定的列类型准备记录操作，调用记录端口原子提交，交付批次回执。 |
 | [`src/cli`](./src/cli) | `linnya-base` 解析视图、查询与行编辑命令，按每条命令实际需要声明项目与会话文件权限。 |
-| [`src/renderer/features/baseDocument`](./src/renderer/features/baseDocument) | 文件会话读取正文，打开成功后挂载表格根组件。当前页面显示“还没有列”。 |
+| [`src/renderer/features/baseDocument`](./src/renderer/features/baseDocument) | 文件会话打开时读取布局。当前视图决定可见列、列宽、行高和查询条件；没有可见列时显示“还没有列”。 |
 | [`src/renderer/dev`](./src/renderer/dev) | 开发页的挂载入口、合成数据源及其合同测试。独立页面的 HTML 和 Vite 配置在 [`dev/renderer`](./dev/renderer)。 |
 | [`src/shared`](./src/shared) | 跨层定义及从插件声明派生的元数据。插件使用现有 Workspace 文档接口，文本投影仅供读取。 |
 
@@ -46,7 +47,7 @@
 
 在仓库根目录运行 `pnpm --filter @plugin/base dev`。在 Vite 打印的本地地址打开 `/dev/renderer/?rows=100000&columns=100&delayMs=20`。`rows`、`columns`、`delayMs` 均为非负整数，默认是 100000 行、12 列、0 毫秒。每次窗口请求独立延迟指定时长。
 
-页面把同一份 `{ containerId, columnIds, source }` 作为 `table` 属性传给 `BaseTable.vue`，也通过 `window.baseFixture` 暴露给浏览器探针。容器是 `sample`，行 ID 从 `r0` 起，列 ID 从 `c0` 起。合成值由行列位置决定，手动顺序只生成请求的行列。显式排序会在内存建立一份全表行号索引。写入仅保留本次页面内的改动，过期版本会收到冲突回执。
+页面把同一份 `{ containerId, columnIds, source }` 作为 `table` 属性传给 `BaseGrid`，也通过 `window.baseFixture` 暴露给浏览器探针。容器是 `sample`，行 ID 从 `r0` 起，列 ID 从 `c0` 起。合成值由行列位置决定，手动顺序只生成请求的行列。显式排序会在内存建立一份全表行号索引。写入仅保留本次页面内的改动，过期版本会收到冲突回执。
 
 ## 并行修改约定
 
@@ -61,11 +62,17 @@
 
 插件包内的 `typecheck` 和 `test` 分别检查四层源码以及列值与开发数据源。列值用例通过记录合同的[公开内存工厂](../../plugin-host-contract/backend/semanticRecordTestRuntime.ts)验证存储往返、改型值、版本冲突和目标失效时的原子回滚。仓库根目录的 `pnpm run smoke:plugin:base:artifact` 构建插件并在隔离环境验证磁盘加载、迁移与启停、卸载重装。文档操作经过真实 Workspace 的用例见[文档生命周期集成测试](../__tests__/baseDocument.sqlite.integration.test.ts)。
 
+用 `pnpm -s probe up --name base-grid-surface` 启动隔离 Desktop，在项目的「文件」侧栏选择「新建」→「多维表格」。打开的标签页应对应新建的 `.base` 文件，文档区应显示「还没有列」。用探针检查 `.document-surface--base .base-table` 可见，且页面样式表包含 `.base-grid__viewport` 规则，最后用 `pnpm -s probe stop --name base-grid-surface` 停止实例。空表无需记录端口。有字段的场景由页面集成测试挂载网格、切换视图，并通过记录通道读取筛选排序后的行。[Desktop 探针](../../../scripts/development/features/desktop-probe/README.md) · [表格页面集成测试](../__tests__/baseDocumentGrid.sqlite.integration.test.ts)
+
 ## 视图与引用预览
 
 第一次修改布局会把空文档升级为格式 2。正文保存布局修订号、已有字段 ID 的呈现绑定和各视图。绑定可指定本表的列标题、文字多行或数字小数位设置。`editLayout` 在工作区写事务里校验期望修订、保存正文与只读快照。共享字段的定义、选项和格子值归宿主。复制布局会引用原字段 ID，删除视图保留记录。
 
 引用读取所选视图的可见列、前 8 行与匹配总数。宿主文档预览默认取第一个视图，无视图时按手动顺序取表的列。通过 `createBaseBackendPlugin` 注入当前项目与执行者的记录端口后，预览和 VFS 可以投影行值。内存工厂仅供测试使用。
+
+## 表格页面
+
+页面默认打开第一个保存视图，可在同一表内切换。未保存视图时按本表的字段绑定和手动行序展示。不同视图共用 `createBaseRendererRowSource` 的真实记录通道；切换后重新读取新视图，已经提交的布局变更通过工作区通知刷新。网格与空状态的样式均随插件声明加载。列虚拟化库 `@tanstack/vue-virtual` 是插件运行依赖，由 Vite 打入 Renderer，Vue 复用宿主提供的实例。
 
 ## 记录窗口
 
@@ -74,6 +81,14 @@
 范围请求用 `locate` 取得包含起始行的游标，翻页只投影指定列。水位过期时重新定位原窗口行号。按行 ID 反查名次需要分页读取身份，当前端口不交付反向索引。插件写入提交后按容器推送变更，订阅者重新获取窗口。其他写入方的实时通知需要宿主记录订阅入口。
 
 
+## 网格编辑入口
+
+正式页面从 `table.source.operations` 取得新增、移动、删除行、矩形写入和保存可见列的通道。合成开发源保留窗口和单格编辑。新增与移动的 `afterRowId` 指向同表的前一行，`null` 放在表头；位置按手动行序解释，显式排序的视图不提供手动拖动。若旧数据相邻位置键相同，无法保证精确插入时返回 `position_unavailable`，其他行的位置保持原样。
+
+`writeCells` 按行合并待写的格子，最多 500 个不同的行，一次提交。成功时每格获得规范化后的值与新行版本；业务拒绝时返回失败格与其余已回滚的格子，顺序与输入一致。传输失败或宿主没有确认提交时，调用方应重读窗口再决定是否重试。
+
+列宽与顺序写入带上 `source.layoutTarget` 的视图 ID 和布局版本，提交当前所有可见列的完整排列。没有保存视图时，首次调整建立一个网格视图。版本过期返回 `version_conflict`，已有视图中的隐藏列、筛选及排序保留。
+
 ## 项目会话里的命令
 
 `linnya-base --help` 列出三组命令、可用参数、视图与操作文件的 JSON 示例和失败回执的读法。`read structure` 读取本表绑定和布局修订。`structure view-add`、`view-update`、`view-delete` 以该修订为前提。`read rows` 分页读取指定视图，`read row` 按稳定行 ID 取已绑定列。`write` 支持新增、改单元格、删除与移动行。移动修改手动行序，显式排序的视图仍按列值排序。数据命令由当前 App 的 CLI bridge 传入项目和执行者身份。独立程序可查看帮助。
@@ -81,3 +96,13 @@
 视图规格、补丁、新行和批量操作从 `conversation:/` 文件读取。`write batch` 默认在 500 项以内一次原子提交，超过 500 项每批至多 50 项，批间等待至少 5 毫秒。发生业务拒绝时返回失败项下标和首个未提交下标，已提交的前缀保留。单批成功返回按输入顺序排列的行 ID 与版本，大文件分批成功返回批数和总项数。每个已提交批次向 Renderer 推送一次变更集合。
 
 [命令集成测试](../__tests__/baseCli.sqlite.integration.test.ts) 经宿主的 CLI bridge 和会话文件暂存，从预置字段的项目文档库与记录内存合同读写，核对 5,000 行报价分批后的次序、视图投影、版本冲突与失败回滚。[窗口集成测试](../__tests__/baseRowWindows.sqlite.integration.test.ts) 覆盖 Renderer 请求经插件 IPC 到达同一记录端口和提交后的推送。[视图集成测试](../__tests__/baseViews.sqlite.integration.test.ts) 覆盖布局与引用预览。
+
+## 字段管理与删除后的视图
+
+建列时选择一个已有标签。字段的身份、名称、存储、选项及值由宿主管理，表保存标签 ID、字段 ID 和呈现方式。新列追加到当前视图的可见列末尾，其他视图保留原布局。省略视图时使用第一视图，没有已存视图时显示本表的所有活动绑定。字段改名、删除、选项修改和存储改型影响工作区内共享此字段的对象。选项使用稳定 ID，类别和颜色省略时保留，传 `null` 清除。
+
+删除字段后，各视图从可见列中移除它，读取时跳过引用它的筛选、排序和分组。筛选失效可能使返回的行增多。页面指出失效的字段与用途，命令的 `invalidReferences` 和引用预览也交付提示。表保留引用的原 ID、列宽与顺序，撤回后能恢复。期间只改视图名或行高会保留原条件；显式替换可见列、筛选、排序或分组，以新提交为准。同名新字段有自己的 ID。
+
+存储改型先预览全工作区受影响数、清空数和当前项目的活动样例。确认交回原预览，若返回 `preview_stale` 须重新查看影响再确认。状态与单选之间的切换只改本表呈现，受影响值为零。已提交的改名、删除、改选项和改型可凭原表的 `changeId` 撤回；新建字段的合同不产生撤回批次，可用删除并保留删除回执。关系列、图片、交给谁与周期列的可用性由宿主的存储能力决定。
+
+网格从 `source.columnOperations` 取得标签列表、改型预览和列变更入口，确认和撤回带当前布局版本。CLI 的 `read column-tags`、`read column-preview` 与 `structure column-*` 走同一后端，参数和会话文件样例见 `linnya-base --help`。文档 Hook 只能读取插件保存的展示快照，打开页面和 `read structure` 会通过完整连接重新读取宿主定义。其他入口改动字段后，离线文本投影可能落后于实时结构。

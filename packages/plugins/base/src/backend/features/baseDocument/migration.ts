@@ -11,3 +11,18 @@ export const baseDocumentMigration: PluginMigrationDefinition = {
     )`);
   },
 };
+
+export const baseColumnChangeMigration: PluginMigrationDefinition = {
+  version: 2,
+  description: 'Column change receipts',
+  up(db) {
+    // 凭据归发起操作的表。复制文档可以读取同一字段，但不能代原表撤回其批次。
+    db.exec(`CREATE TABLE base_column_changes (
+      change_id TEXT PRIMARY KEY,
+      node_id TEXT NOT NULL REFERENCES base_documents(node_id) ON DELETE CASCADE,
+      field_id TEXT NOT NULL, tag_id TEXT NOT NULL, local_only INTEGER NOT NULL,
+      before_style TEXT, after_style TEXT
+    );
+    CREATE TABLE base_field_display (field_id TEXT PRIMARY KEY, display_json TEXT NOT NULL)`);
+  },
+};

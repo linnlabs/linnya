@@ -60,7 +60,7 @@ describe('cellEditors', () => {
     expect(invalid.kind).toBe('invalid');
     if (invalid.kind === 'invalid') {
       expect(invalid.session.draft).toBe('面议');
-      expect(invalid.session.errorMessage).toBe('请输入有效数字');
+      expect(invalid.session.errorMessage).toBe('base.grid.invalidNumber');
     }
 
     // 改为合法数字后产生写回请求，遇到版本冲突时保留草稿并提示原因

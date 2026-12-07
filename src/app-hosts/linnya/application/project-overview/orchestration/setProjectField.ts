@@ -1,7 +1,7 @@
+import { createHostSemanticLayer } from '../../semantic-schema';
 import type Database from 'better-sqlite3';
 import type { ProjectOverviewSetFieldRequest, ProjectOverviewSetFieldResult } from '@app/schemas';
-import { createSqliteSemanticLayer, SemanticLayerError } from 'src/domains/semantic-layer';
-import { readWorkspaceDocumentIdentity } from 'src/features/workspace/infrastructure/sqlite/workspaceDocumentProjection';
+import { SemanticLayerError } from 'src/domains/semantic-layer';
 
 /**
  * 看板拖动改值：按期望版本写一个字段。执行者由 Renderer 请求入口绑定为用户，改动记进行动账本，
@@ -11,7 +11,7 @@ export function setProjectField(
   db: Database.Database,
   request: ProjectOverviewSetFieldRequest,
 ): ProjectOverviewSetFieldResult {
-  const layer = createSqliteSemanticLayer(db, { read: id => readWorkspaceDocumentIdentity(db, id) });
+  const layer = createHostSemanticLayer(db);
   try {
     const state = layer.setValues(
       { projectId: request.project_id, ref: { kind: 'document', id: request.document_id }, expectedRevision: request.expected_revision },

@@ -4,3 +4,16 @@
   place-items: center;
   color: var(--color-text-secondary);
 }
+
+.base-document {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+.base-document > .base-grid,
+.base-document > .base-table {
+  flex: 1;
+  min-height: 0;
+}

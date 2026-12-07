@@ -9,7 +9,7 @@ import { displayValue, jsonValue } from './semanticCliValues';
 
 const TYPE_LABELS: Record<SemanticValueType, string> = {
   text: '文本', number: '数字', date: '日期', datetime: '日期时间', checkbox: '勾选',
-  select: '单选', multi_select: '多选', url: '网址',
+  select: '单选', multi_select: '多选', url: '网址', object_refs: '对象引用', asset_refs: '资产引用', actor: '执行者', schedule: '周期',
 };
 
 /** 超出 Shell 展示预算时停在整行，并明说结果不完整。 */

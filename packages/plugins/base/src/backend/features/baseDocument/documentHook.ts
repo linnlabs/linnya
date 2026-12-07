@@ -8,7 +8,7 @@ import { isPluginRuntimeEnabled } from '@plugin/backend/pluginRuntime';
 import { saveWorkspaceNodeTextSnapshot } from '@plugin/backend/workspaceRuntime';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import { baseFileType, basePluginMeta } from '../../../shared/manifest/basePlugin';
-import { projectStructure, emptyBaseDocument, readBaseContent } from './content';
+import { projectStructure, emptyBaseDocument, readBaseContent, readStoredContent } from './content';
 
 function createBaseDocument(params: DocumentTypeBackendCreateParams, sourceId?: string) {
   const { databaseService, workspaceService } = params.context;
@@ -16,7 +16,7 @@ function createBaseDocument(params: DocumentTypeBackendCreateParams, sourceId?: 
   const db = databaseService.getDb();
   // 新节点、正文和只读快照必须同时可见。复制也在同一事务里读源文档。
   return createWorkspaceWriteTransaction(db, () => {
-    const content = sourceId === undefined ? emptyBaseDocument : readBaseContent(db, sourceId);
+    const content = sourceId === undefined ? emptyBaseDocument : readStoredContent(db, sourceId);
     const node = workspaceService.createNode({
       type: baseFileType.nodeType,
       projectId: params.projectId,
@@ -30,7 +30,7 @@ function createBaseDocument(params: DocumentTypeBackendCreateParams, sourceId?: 
     saveWorkspaceNodeTextSnapshot({
       db,
       nodeId: node.id,
-      text: projectStructure(content),
+      text: projectStructure(readBaseContent(db, node.id)),
       contentType: 'text/plain',
       sourceNodeType: baseFileType.nodeType,
       sourcePluginId: basePluginMeta.id,

@@ -650,6 +650,7 @@
     "electron-updater": "^6.8.9",
     "express": "^5.1.0",
     "fontkit": "^2.0.4",
+    "fractional-indexing": "4.0.0",
     "harfbuzzjs": "1.4.0",
     "helmet": "^8.1.0",
     "highlight.js": "^11.11.1",

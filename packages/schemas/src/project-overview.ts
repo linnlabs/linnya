@@ -1,3 +1,4 @@
+import { SEMANTIC_VALUE_TYPES } from './semantic-field-values/definitions/semanticFieldValue';
 import { z } from 'zod';
 import { ReadModelRootAgentSchema } from './conversation/selected-agent';
 
@@ -75,7 +76,7 @@ export const ProjectOverviewDocumentSchema = z.object({
 export const ProjectOverviewFieldSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
-  value_type: z.enum(['text', 'number', 'date', 'datetime', 'checkbox', 'select', 'multi_select', 'url']),
+  value_type: z.enum(SEMANTIC_VALUE_TYPES),
   options: z.array(z.object({ id: z.string().min(1), name: z.string().min(1) }).strict()),
   /** 插件声明的字段，用户不能改。 */
   readonly: z.boolean(),

@@ -3,6 +3,7 @@ import { TableIcon } from '@linnya/renderer-ui/icons';
 import type { RendererPluginContribution } from '@plugin/renderer/pluginContribution';
 import { baseFileType, basePluginMeta } from '../shared/manifest/basePlugin';
 import BaseDocumentPage from './features/baseDocument/BaseDocumentPage.vue';
+import baseGridStyles from './features/grid/styles/baseGrid.css?url';
 import baseTableStyles from './features/baseDocument/baseTable.css?url';
 import { baseFileHandler } from './features/baseDocument/fileHandler';
 import { baseMessages, baseText } from './features/localization/messages';
@@ -12,7 +13,7 @@ const createLabelText = baseText('base.document.create');
 const defaultNameText = baseText('base.document.untitled');
 export const rendererPlugin: RendererPluginContribution = {
   meta: basePluginMeta,
-  stylesheets: [baseTableStyles],
+  stylesheets: [baseTableStyles, baseGridStyles],
   activate() {
     registerMessageCatalogs(baseMessages);
   },
@@ -36,7 +37,9 @@ export const rendererPlugin: RendererPluginContribution = {
       iconComponent: TableIcon,
       iconClass: 'base-table-icon',
       createPriority: 26,
-      entityReferences: [],
+      entityReferences: [
+        { kind: 'document', uriPattern: 'linnya://base/{documentId}', description: '多维表格文档' },
+      ],
     },
   ],
 };

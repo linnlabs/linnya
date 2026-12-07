@@ -1,7 +1,7 @@
 # Host 数据库基线与迁移
 
 本目录只管理 Linnya Host 在 `workspace.sqlite` 中拥有的 Schema。当前不兼容开发基线是
-v61；v1-v60 的运行时迁移实现和专项测试已经删除。当前 Schema 版本为 v82。
+v61；v1-v60 的运行时迁移实现和专项测试已经删除。当前 Schema 版本为 v83。
 
 v67→v68 为 image_blocks 增加默认空字符串的 caption；已有 alt/title、尺寸、来源保持不变，旧图片不会自动显示文件名题注。
 
@@ -40,6 +40,8 @@ v81→v82 给行动账本加可空的 `external_executor`，存外部调用方�
 UI read model 重建失败记录 `conversation_ui_projection_failures`（见 [UI projection](../../../../app-hosts/linnya/adapters/persistence/event-store/ui-projection/README.md#重建失败)）由 conversation schema provider 在 v82 内创建，已有库启动时补建空表，不提升版本、没有迁移步骤。
 
 配色的“最近用过”（`color_palette_suggestions`、`color_palette_uses`，见 [color-palette domain](../../../../domains/color-palette/README.md#最近用过)）由 schema provider 创建，已有库启动时补建空表，不提升版本、没有迁移步骤。
+
+v82→v83 扩展语义对象的标签、当前值与快照，以支持记录。升级在一个事务中保留三张原表（后缀 `_v82`），逐行原样复制身份、标签、版本与 JSONB。运行时只使用新表。原表保留所属文档、对话与标签的级联外键。新库的三张归档表为空。升级前按三张表及其索引、WAL 和可复用空闲页估算磁盘需求，空间不足时拒绝迁移。旧行缺少所选外键时，迁移报告表与对象身份并回滚，交由数据 owner 核查。清理旧表需另行迁移。
 
 ## 升级耗时与启动进度
 

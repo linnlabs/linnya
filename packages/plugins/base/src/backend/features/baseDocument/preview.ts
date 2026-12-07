@@ -1,11 +1,12 @@
+import { documentLayout } from '../../../shared/features/baseDocument/layout';
 import { JsonValueSchema } from '@app/schemas';
 import type { DocumentTypeBackendReadDatabase } from '@plugin/backend/documentTypeBackendHook';
 import type { DocumentPreviewCapability } from '@plugin/backend/documentPreview';
 import { baseDatabase, type OpenBaseRecords } from '../../adapters/baseHost';
 import { baseColumnTypes } from '../columnTypes';
 import { compileRecordQuery } from '../recordQuery';
-import { readLayout, requireBaseProject } from './content';
-import {columnContext,viewProjection} from './columns';
+import { readBaseContent, requireBaseProject } from './content';
+import { columnContext, viewProjection } from './columns';
 
 const previewRows = 8;
 function previewInput(
@@ -15,7 +16,7 @@ function previewInput(
   viewId?: string
 ) {
   const projectId = requireBaseProject(db, id);
-  const layout = readLayout(db, id);
+  const layout = documentLayout(readBaseContent(db, id));
   const access = open({ db, projectId });
   const { view, columns } = viewProjection(layout, viewId);
   const query = compileRecordQuery(layout, id, view?.order.sorts ?? [], view?.filter);
@@ -27,7 +28,7 @@ function previewInput(
     version.orderRevision,
     version.definitionRevision,
   ]);
-  return { access, query, columns, total, revisionKey };
+  return { access, query, columns, total, revisionKey, invalidReferences: view?.invalidReferences };
 }
 export function readSmallTable(
   db: DocumentTypeBackendReadDatabase,
@@ -35,7 +36,12 @@ export function readSmallTable(
   open: OpenBaseRecords,
   viewId?: string
 ) {
-  const { access, query, columns, total, revisionKey } = previewInput(db, id, open, viewId);
+  const { access, query, columns, total, revisionKey, invalidReferences } = previewInput(
+    db,
+    id,
+    open,
+    viewId
+  );
   const page = access.records.readWindow({
     query,
     fieldIds: columns.map(c => c.columnId),
@@ -57,12 +63,14 @@ export function readSmallTable(
   return {
     columns: columns.map(c => ({ id: c.columnId, label: c.label ?? c.columnId })),
     rows,
+    invalidReferences,
     total,
     revisionKey,
   };
 }
 export function smallTableText(table: ReturnType<typeof readSmallTable>) {
   return [
+    ...(table.invalidReferences ?? []).map(r => `失效条件：${r.label} (${r.usage})`),
     `前 ${table.rows.length} 条，共 ${table.total} 条`,
     table.columns.map(c => c.label).join('\t'),
     ...table.rows.map(r => r.map(v => v.replace(/[\t\r\n]/gu, ' ')).join('\t')),

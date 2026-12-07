@@ -1,12 +1,12 @@
-import { parseSemanticCalendarDay, parseSemanticCheckbox, parseSemanticNumber, semanticInstantMillis } from '@app/schemas';
-import { normalizeSemanticValue } from '../../../functions/normalizeSemanticValue';
+import { parseSemanticCalendarDay, parseSemanticCheckbox, parseSemanticNumber, semanticInstantMillis } from '../../semantic-value-parsing';
+import { isStructuredStorage, normalizeSemanticValue } from './normalizeSemanticValue';
 import {
   SemanticLayerError,
   type SemanticPropertyDefinition,
   type SemanticSelectOption,
   type SemanticValue,
   type SemanticValueType,
-} from '../../../definitions/semanticLayer';
+} from '../definitions/semanticFieldValue';
 
 /** 改成单选、多选时，从已有文字生成的选项最多这么多；更多说明这个字段不是在分类。 */
 export const MAX_GENERATED_OPTIONS = 50;
@@ -22,6 +22,7 @@ const optionKey = (name: string) => name.normalize('NFKC').trim().toLowerCase();
 
 /** 值的文字形式：改类型统一先转成文字再按目标类型解析，也用作预览样例。 */
 export function semanticValueText(property: SemanticPropertyDefinition, value: SemanticValue): string {
+  if (typeof value === 'object' && 'kind' in value) return JSON.stringify(value);
   const optionName = (id: string) => property.options.find(option => option.id === id)?.name ?? '';
   switch (property.valueType) {
     case 'checkbox':
@@ -64,6 +65,7 @@ export function optionsForConversion(
   newId: () => string
 ): SemanticSelectOption[] {
   if (toType !== 'select' && toType !== 'multi_select') return [];
+  if (isStructuredStorage(from.valueType)) return [];
   if (from.valueType === 'select' || from.valueType === 'multi_select') return [...from.options];
   const names = new Map<string, string>();
   for (const text of texts) {
@@ -87,6 +89,9 @@ export function convertSemanticValue(
   toType: SemanticValueType,
   toOptions: readonly SemanticSelectOption[]
 ): ConversionOutcome {
+  // 身份、归属和时间表都不能从一段显示文字推断。转出时只有文字能完整保留原结构。
+  if (isStructuredStorage(from.valueType)) return toType === 'text' ? { kind: 'converted', value: semanticValueText(from, value) } : { kind: 'failed' };
+  if (isStructuredStorage(toType)) return { kind: 'failed' };
   if (from.valueType === 'select' && toType === 'multi_select' && typeof value === 'string') {
     return { kind: 'converted', value: [value] };
   }
@@ -160,6 +165,7 @@ export function conformSemanticValue(
   } catch (error) {
     if (!(error instanceof SemanticLayerError) || error.code !== 'invalid_value') throw error;
   }
+  if (typeof value === 'object' && 'kind' in value) return property.valueType === 'text' ? JSON.stringify(value) : undefined;
   if (Array.isArray(value)) return property.valueType === 'multi_select' ? keepExistingOptions(property, value) : undefined;
   const fromType: SemanticValueType = typeof value === 'number' ? 'number' : typeof value === 'boolean' ? 'checkbox' : 'text';
   const outcome = convertSemanticValue(

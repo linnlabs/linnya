@@ -1,7 +1,7 @@
 export * from './definitions/semanticLayer';
-export { cleanSemanticName, semanticNameKey } from './functions/normalizeSemanticName';
-export { findSimilarSemanticNames } from './functions/findSimilarSemanticNames';
-export { normalizeSemanticValue } from './functions/normalizeSemanticValue';
+export { cleanSemanticName, semanticNameKey } from '@app/schemas/semantic-field-values';
+export { findSimilarSemanticNames } from '@app/schemas/semantic-field-values';
+export { normalizeSemanticValue } from '@app/schemas/semantic-field-values';
 export {
   createSqliteSemanticLayer,
   type SemanticLayerOptions,
@@ -12,4 +12,6 @@ export * from './features/query/definitions/semanticQuery';
 export { compileSemanticQuery, type CompiledSemanticQuery, type SemanticQueryDefinitions } from './features/query/functions/compileSemanticQuery';
 export { matchSemanticQuery, registerSemanticFold, runSemanticQuery } from './features/query/orchestration/runSemanticQuery';
 export * from './features/schema-changes/definitions/semanticSchemaChanges';
-export { convertSemanticValue, optionsForConversion, semanticValueText, MAX_GENERATED_OPTIONS } from './features/schema-changes/functions/convertSemanticValue';
+export { convertSemanticValue, optionsForConversion, semanticValueText, MAX_GENERATED_OPTIONS } from '@app/schemas/semantic-field-values';
+export type { RecordContainerAccess } from './features/records/definitions/recordStorage';
+export { createSqliteRecordCollection } from './infrastructure/sqlite/records/createSqliteRecordCollection';

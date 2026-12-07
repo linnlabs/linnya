@@ -1,4 +1,4 @@
-import { SemanticLayerError } from '../definitions/semanticLayer';
+import { SemanticLayerError } from '../definitions/semanticFieldValue';
 
 const MAX_NAME_LENGTH = 64;
 

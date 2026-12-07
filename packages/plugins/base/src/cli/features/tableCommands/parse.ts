@@ -1,3 +1,4 @@
+import { parseColumnCommand } from '../columns/parse';
 import { parseArgs } from 'node:util';
 import { ConversationFileLocatorSchema } from '@app/schemas/file-locator';
 import { z } from 'zod';
@@ -8,6 +9,7 @@ const id = z.string().min(1),
 const index = z.string().regex(/^\d+$/u).transform(Number).pipe(z.int().nonnegative());
 export function parseBaseCommand(argv: readonly string[]) {
   const [group, action, ...args] = argv;
+  if (action?.startsWith('column-')) return parseColumnCommand(`${group} ${action}`, args);
   switch (`${group} ${action}`) {
     case 'read structure': {
       const [table] = z.tuple([id]).parse(args);
