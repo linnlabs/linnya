@@ -1,4 +1,4 @@
-import { storageComparisons } from './queryCapabilities';
+import { BASE_COLUMN_QUERY_CAPABILITIES } from '../../../../shared/definitions/queryCapabilities';
 import type { JsonValue } from '@app/schemas';
 import type { SemanticRecordValue } from '@plugin/backend/semanticRecords';
 import type { z } from 'zod';
@@ -46,7 +46,7 @@ export function defineColumnType<Id extends BaseColumnTypeId, T extends StoredCe
   const definition: BaseColumnTypeDefinition<Id> = {
     id,
     storage: rule.storage,
-    comparisons: storageComparisons(rule.storage),
+    comparisons: BASE_COLUMN_QUERY_CAPABILITIES[id].comparisons,
     validate(input, column) {
       const parsed = parse(input, column);
       return parsed.ok ? { ok: true } : parsed;

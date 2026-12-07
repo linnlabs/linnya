@@ -1,5 +1,5 @@
+import { BASE_COLUMN_QUERY_CAPABILITIES } from '../../../shared/definitions/queryCapabilities';
 import {
-  isStructuredStorage,
   validateRecordCondition,
   SemanticLayerError,
   type SemanticRecordCondition,
@@ -9,11 +9,8 @@ import type { BaseView } from '../../../shared/definitions/view';
 import type { BaseColumn, ViewChange } from '../baseDocument/layout';
 import { baseColumnTypes } from '../columnTypes';
 
-export const canGroup = (col: BaseColumn) =>
-  col.type === 'relation' || !isStructuredStorage(baseColumnTypes[col.type].storage);
-export const canSort = (col: BaseColumn) =>
-  col.type === 'recurrence' ||
-  (!isStructuredStorage(baseColumnTypes[col.type].storage) && col.type !== 'multi_select');
+export const canGroup = (col: BaseColumn) => BASE_COLUMN_QUERY_CAPABILITIES[col.type].groupable;
+export const canSort = (col: BaseColumn) => BASE_COLUMN_QUERY_CAPABILITIES[col.type].sortable;
 export function validGroup(col: BaseColumn, group: NonNullable<BaseView['group']>) {
   return canGroup(col) && (!group.dateUnit || (col.type === 'date' && group.dateUnit === 'day'));
 }
