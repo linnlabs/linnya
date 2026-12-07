@@ -1,4 +1,5 @@
 import type { JsonValue } from '@app/schemas';
+import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
 import type {
   BaseRowChange,
   BaseRowQuery,
@@ -8,12 +9,18 @@ import type {
   BaseWindowRow,
 } from '@plugin/base/shared';
 import { computed, onScopeDispose, shallowRef, watch, type ComputedRef, type Ref } from 'vue';
+import type { BaseGridColumn, BaseGridDateGroupUnit } from '../definitions/gridTypes';
 import {
+  aggregateDateGroupBuckets,
   buildGroupSections,
   intersectExpandedGroupRanges,
+  makeGroupCollapseSessionKey,
+  readRememberedCollapsedGroupKeys,
   resolveGroupedFlatRow,
+  writeRememberedCollapsedGroupKeys,
   type GridGroupBucket,
   type GridGroupSection,
+  type GridGroupSubBucket,
 } from '../functions/gridGrouping';
 import { countFilterConditions } from '../functions/gridViewQuery';
 import { RowWindowCache, type RowWindowCacheStats } from '../functions/rowWindowCache';
@@ -21,9 +28,14 @@ import { RowWindowCache, type RowWindowCacheStats } from '../functions/rowWindow
 export interface GridGroupingOptions {
   readonly source: Ref<BaseRowWindowSource>;
   readonly containerId: Ref<string>;
+  readonly viewId?: ComputedRef<string | null | undefined>;
   readonly filter: Ref<BaseView['filter'] | undefined>;
   readonly sorts: Ref<readonly BaseSort[]>;
   readonly groupColumnId: ComputedRef<string | undefined>;
+  readonly groupColumn?: ComputedRef<BaseGridColumn | undefined>;
+  readonly groupDateUnit?: ComputedRef<BaseGridDateGroupUnit | undefined>;
+  readonly collapsedGroupKeys?: ComputedRef<readonly string[] | undefined>;
+  readonly onCollapsedGroupKeysChange?: (keys: readonly string[]) => void;
   readonly prefetchEnabled: Ref<boolean>;
 }
 
@@ -46,6 +58,34 @@ export function useGridGrouping(options: GridGroupingOptions) {
   const revision = shallowRef(0);
   const loadingGroups = shallowRef(false);
 
+  const collapseSessionKey = computed<string | null>(() => {
+    const colId = options.groupColumnId.value;
+    if (!colId) return null;
+    const viewId = options.viewId?.value ?? options.source.value.layoutTarget?.viewId ?? null;
+    return makeGroupCollapseSessionKey({
+      containerId: options.containerId.value,
+      viewId,
+      groupColumnId: colId,
+      dateUnit: options.groupDateUnit?.value,
+    });
+  });
+
+  function hydrateCollapsedKeys(): void {
+    const external = options.collapsedGroupKeys?.value;
+    if (external !== undefined) {
+      collapsedKeyIds.value = new Set(external);
+      return;
+    }
+    const key = collapseSessionKey.value;
+    collapsedKeyIds.value = key ? readRememberedCollapsedGroupKeys(key) : new Set();
+  }
+
+  function persistCollapsedKeys(next: ReadonlySet<string>): void {
+    const key = collapseSessionKey.value;
+    if (key) writeRememberedCollapsedGroupKeys(key, next);
+    options.onCollapsedGroupKeysChange?.(Array.from(next));
+  }
+
   const groupCaches = new Map<string, RowWindowCache>();
   const localConfirmedRowVersions = new Map<string, number>();
   let pendingRowChanges: BaseRowChange[] = [];
@@ -64,7 +104,14 @@ export function useGridGrouping(options: GridGroupingOptions) {
     Boolean(options.groupColumnId.value && options.source.value.groups)
   );
 
-  const layout = computed(() => buildGroupSections(buckets.value, collapsedKeyIds.value));
+  const aggregatedBuckets = computed(() =>
+    aggregateDateGroupBuckets(
+      buckets.value,
+      options.groupColumn?.value,
+      options.groupDateUnit?.value
+    )
+  );
+  const layout = computed(() => buildGroupSections(aggregatedBuckets.value, collapsedKeyIds.value));
   const sections = computed<readonly GridGroupSection[]>(() => layout.value.sections);
   const totalFlatRows = computed(() => layout.value.totalFlatRows);
 
@@ -80,8 +127,8 @@ export function useGridGrouping(options: GridGroupingOptions) {
     groupCaches.clear();
   }
 
-  function ensureGroupCache(section: GridGroupSection): RowWindowCache {
-    const existing = groupCaches.get(section.keyId);
+  function ensureCacheForKey(keyId: string, key: SemanticRecordGroupKey): RowWindowCache {
+    const existing = groupCaches.get(keyId);
     if (existing) return existing;
     const colId = options.groupColumnId.value;
     const cache = new RowWindowCache({
@@ -93,11 +140,54 @@ export function useGridGrouping(options: GridGroupingOptions) {
     if (colId) {
       cache.resetQuery(options.source.value, {
         ...buildBaseQuery(),
-        group: { columnId: colId, key: section.key },
+        group: { columnId: colId, key },
       });
     }
-    groupCaches.set(section.keyId, cache);
+    groupCaches.set(keyId, cache);
     return cache;
+  }
+
+  function resolveSubBucketAt(
+    section: GridGroupSection,
+    rowIndexInGroup: number
+  ): { readonly keyId: string; readonly key: SemanticRecordGroupKey; readonly indexInSub: number } | null {
+    const subs = section.subBuckets;
+    if (!subs || subs.length === 0) {
+      return { keyId: section.keyId, key: section.key, indexInSub: rowIndexInGroup };
+    }
+    for (const sub of subs) {
+      if (rowIndexInGroup >= sub.startInSection && rowIndexInGroup < sub.startInSection + sub.count) {
+        return { keyId: sub.keyId, key: sub.key, indexInSub: rowIndexInGroup - sub.startInSection };
+      }
+    }
+    return null;
+  }
+
+  function intersectSectionSubBuckets(
+    subs: readonly GridGroupSubBucket[],
+    firstInGroup: number,
+    lastInGroup: number
+  ): readonly {
+    readonly sub: GridGroupSubBucket;
+    readonly firstInSub: number;
+    readonly lastInSub: number;
+  }[] {
+    const hits: {
+      readonly sub: GridGroupSubBucket;
+      readonly firstInSub: number;
+      readonly lastInSub: number;
+    }[] = [];
+    for (const sub of subs) {
+      const subEnd = sub.startInSection + sub.count - 1;
+      if (subEnd < firstInGroup) continue;
+      if (sub.startInSection > lastInGroup) break;
+      const start = Math.max(firstInGroup, sub.startInSection) - sub.startInSection;
+      const end = Math.min(lastInGroup, subEnd) - sub.startInSection;
+      if (start <= end) {
+        hits.push({ sub, firstInSub: start, lastInSub: end });
+      }
+    }
+    return hits;
   }
 
   function syncCurrentViewportToGroups(): void {
@@ -107,7 +197,6 @@ export function useGridGrouping(options: GridGroupingOptions) {
 
     const overlaps = intersectExpandedGroupRanges(sections.value, renderFirst, renderLast);
     for (const item of overlaps) {
-      const cache = ensureGroupCache(item.section);
       const visStart = Math.max(visibleFirst, item.section.firstDataFlatIndex);
       const visEnd = Math.min(visibleLast, item.section.endFlatIndex);
       const visFirstInGroup =
@@ -115,6 +204,27 @@ export function useGridGrouping(options: GridGroupingOptions) {
       const visLastInGroup =
         visStart <= visEnd ? visEnd - item.section.firstDataFlatIndex : item.lastInGroup;
 
+      const subs = item.section.subBuckets;
+      if (subs && subs.length > 0) {
+        const subHits = intersectSectionSubBuckets(subs, item.firstInGroup, item.lastInGroup);
+        for (const hit of subHits) {
+          const cache = ensureCacheForKey(hit.sub.keyId, hit.sub.key);
+          const subEnd = hit.sub.startInSection + hit.sub.count - 1;
+          const vStart = Math.max(visFirstInGroup, hit.sub.startInSection);
+          const vEnd = Math.min(visLastInGroup, subEnd);
+          cache.syncViewport({
+            totalRows: hit.sub.count,
+            visibleFirst: vStart <= vEnd ? vStart - hit.sub.startInSection : hit.firstInSub,
+            visibleLast: vStart <= vEnd ? vEnd - hit.sub.startInSection : hit.lastInSub,
+            renderFirst: hit.firstInSub,
+            renderLast: hit.lastInSub,
+            columnIds,
+          });
+        }
+        continue;
+      }
+
+      const cache = ensureCacheForKey(item.section.keyId, item.section.key);
       cache.syncViewport({
         totalRows: item.section.count,
         visibleFirst: visFirstInGroup,
@@ -158,6 +268,7 @@ export function useGridGrouping(options: GridGroupingOptions) {
     if (next.has(keyId)) next.delete(keyId);
     else next.add(keyId);
     collapsedKeyIds.value = next;
+    persistCollapsedKeys(next);
     revision.value += 1;
     syncCurrentViewportToGroups();
   }
@@ -167,6 +278,7 @@ export function useGridGrouping(options: GridGroupingOptions) {
     const next = new Set(collapsedKeyIds.value);
     next.delete(keyId);
     collapsedKeyIds.value = next;
+    persistCollapsedKeys(next);
     revision.value += 1;
     syncCurrentViewportToGroups();
   }
@@ -186,12 +298,13 @@ export function useGridGrouping(options: GridGroupingOptions) {
     const resolved = resolveGroupedFlatRow(sections.value, flatIndex);
     if (!resolved) return null;
     if (resolved.kind === 'group-header') return resolved;
-    const cache = groupCaches.get(resolved.section.keyId);
+    const subTarget = resolveSubBucketAt(resolved.section, resolved.rowIndexInGroup);
+    const cache = subTarget ? groupCaches.get(subTarget.keyId) : undefined;
     return {
       kind: 'data',
       section: resolved.section,
       rowIndexInGroup: resolved.rowIndexInGroup,
-      record: cache?.getRow(resolved.rowIndexInGroup),
+      record: subTarget ? cache?.getRow(subTarget.indexInSub) : undefined,
     };
   }
 
@@ -207,6 +320,17 @@ export function useGridGrouping(options: GridGroupingOptions) {
   ): boolean {
     const overlaps = intersectExpandedGroupRanges(sections.value, first, last);
     for (const item of overlaps) {
+      const subs = item.section.subBuckets;
+      if (subs && subs.length > 0) {
+        const subHits = intersectSectionSubBuckets(subs, item.firstInGroup, item.lastInGroup);
+        for (const hit of subHits) {
+          const cache = groupCaches.get(hit.sub.keyId);
+          if (!cache || !cache.isRangeLoaded(hit.firstInSub, hit.lastInSub, requiredColumnIds)) {
+            return false;
+          }
+        }
+        continue;
+      }
       const cache = groupCaches.get(item.section.keyId);
       if (!cache || !cache.isRangeLoaded(item.firstInGroup, item.lastInGroup, requiredColumnIds)) {
         return false;
@@ -310,9 +434,20 @@ export function useGridGrouping(options: GridGroupingOptions) {
   }
 
   watch(
-    [options.containerId, options.groupColumnId],
+    [collapseSessionKey, () => options.collapsedGroupKeys?.value],
     () => {
-      collapsedKeyIds.value = new Set();
+      hydrateCollapsedKeys();
+      revision.value += 1;
+      syncCurrentViewportToGroups();
+    },
+    { immediate: true, deep: true }
+  );
+
+  watch(
+    () => options.groupDateUnit?.value,
+    () => {
+      revision.value += 1;
+      syncCurrentViewportToGroups();
     }
   );
 

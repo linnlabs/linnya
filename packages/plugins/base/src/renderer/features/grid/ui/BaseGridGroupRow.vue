@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { IconButton, TagChip } from '@linnya/renderer-ui';
 import {
+  AddIcon,
   ChevronIcon,
   ClockIcon,
   ProgressCircleIcon,
@@ -13,7 +14,7 @@ import {
   type GridMessageKey,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import type { BaseGridColumn } from '../definitions/gridTypes';
+import type { BaseGridColumn, BaseGridDateGroupUnit } from '../definitions/gridTypes';
 import {
   isChoiceDisplayColumnType,
   resolveColumnChoiceDisplay,
@@ -27,6 +28,9 @@ const props = withDefaults(
   defineProps<{
     section: GridGroupSection;
     groupColumn: BaseGridColumn | undefined;
+    dateUnit?: BaseGridDateGroupUnit;
+    canAddRow?: boolean;
+    addingRow?: boolean;
     flatRowIndex: number;
     rowHeight: number;
     renderedRowWidth: number;
@@ -34,12 +38,16 @@ const props = withDefaults(
     translate?: GridTranslateFn;
   }>(),
   {
+    dateUnit: undefined,
+    canAddRow: false,
+    addingRow: false,
     translate: defaultGridMessageTranslate,
   }
 );
 
 const emit = defineEmits<{
   toggle: [keyId: string];
+  addRow: [section: GridGroupSection];
 }>();
 
 function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
@@ -51,7 +59,8 @@ const presentation = computed(() =>
     props.section.key,
     props.groupColumn,
     props.translate,
-    props.section.label
+    props.section.label,
+    props.dateUnit
   )
 );
 
@@ -143,6 +152,19 @@ const groupChoiceDisplay = computed(() =>
       <span class="base-grid__group-count" data-group-count="true">
         {{ tGrid('base.grid.group.rowCount', { count: section.count }) }}
       </span>
+
+      <IconButton
+        v-if="canAddRow"
+        size="xs"
+        variant="ghost"
+        :disabled="addingRow"
+        :label="tGrid('base.grid.group.addRowAria', { label: presentation.label })"
+        data-group-add-row="true"
+        :data-group-add-key="section.keyId"
+        @click.stop="emit('addRow', section)"
+      >
+        <AddIcon />
+      </IconButton>
     </div>
   </div>
 </template>

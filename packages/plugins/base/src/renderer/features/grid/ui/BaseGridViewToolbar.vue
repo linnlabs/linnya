@@ -31,6 +31,7 @@ import {
 import type {
   BaseGridAssigneeCandidate,
   BaseGridColumn,
+  BaseGridDateGroupUnit,
   BaseGridRelationCandidate,
   BaseGridRowHeight,
   BaseGridTableSource,
@@ -290,6 +291,31 @@ const filterView = computed(() =>
 const groupMenu = computed(() =>
   buildToolbarGroupMenu(props.columns, props.group, props.translate)
 );
+const activeGroupColumn = computed(() =>
+  props.group ? props.columns.find(col => col.id === props.group?.columnId) ?? null : null
+);
+const showGroupDateUnit = computed(
+  () =>
+    props.showGroup &&
+    Boolean(
+      props.group &&
+        activeGroupColumn.value &&
+        (activeGroupColumn.value.type === 'date' || activeGroupColumn.value.type === 'datetime')
+    )
+);
+const activeGroupDateUnit = computed<BaseGridDateGroupUnit>(
+  () => props.group?.dateUnit ?? 'day'
+);
+const groupDateUnitOptions = computed<readonly CustomSelectOption<BaseGridDateGroupUnit>[]>(() => [
+  { value: 'day', text: tGrid('base.grid.group.dateUnitDay') },
+  { value: 'week', text: tGrid('base.grid.group.dateUnitWeek') },
+  { value: 'month', text: tGrid('base.grid.group.dateUnitMonth') },
+]);
+const groupDateUnitButtonText = computed(() => {
+  if (activeGroupDateUnit.value === 'week') return tGrid('base.grid.group.dateUnitWeek');
+  if (activeGroupDateUnit.value === 'month') return tGrid('base.grid.group.dateUnitMonth');
+  return tGrid('base.grid.group.dateUnitDay');
+});
 const sortCount = computed(() => props.sorts.length);
 const shouldShowColumnsButton = computed(
   () => (props.showColumnsButton ?? props.visibleColumnIds !== undefined) && props.columns.length > 0
@@ -411,7 +437,22 @@ function removeFilterChip(chip: { readonly termIndex: number; readonly relativeD
 }
 
 function onGroupSelect(columnId: string): void {
-  emit('update:group', columnId === TOOLBAR_FILTER_ALL_VALUE ? null : { columnId });
+  if (columnId === TOOLBAR_FILTER_ALL_VALUE) {
+    emit('update:group', null);
+    return;
+  }
+  const col = props.columns.find(item => item.id === columnId);
+  if (col?.type === 'date') {
+    emit('update:group', { columnId, dateUnit: props.group?.columnId === columnId ? activeGroupDateUnit.value : 'day' });
+    return;
+  }
+  emit('update:group', { columnId });
+}
+
+function onGroupDateUnitSelect(dateUnit: BaseGridDateGroupUnit): void {
+  if (!props.group) return;
+  if (props.group.dateUnit === dateUnit) return;
+  emit('update:group', { columnId: props.group.columnId, dateUnit });
 }
 
 function onGroupClear(): void {
@@ -641,6 +682,19 @@ onBeforeUnmount(() => {
           @update:model-value="onGroupSelect"
           @clear="onGroupClear"
         />
+
+        <ToolbarMenuButton
+          v-if="showGroupDateUnit"
+          :label="tGrid('base.grid.group.dateUnitAria')"
+          :model-value="activeGroupDateUnit"
+          :options="groupDateUnitOptions"
+          :show-selected-checkmark="true"
+          min-width="112px"
+          data-toolbar-group-date-unit="true"
+          @select="onGroupDateUnitSelect"
+        >
+          <span class="base-grid-toolbar__btn-text">{{ groupDateUnitButtonText }}</span>
+        </ToolbarMenuButton>
 
         <ToolbarMenuButton
           v-if="rowHeight !== undefined"

@@ -580,6 +580,7 @@ const DevGridApp = defineComponent({
         columns: columnsRef.value,
         hiddenColumns: hiddenColumnsRef.value,
         groupColumnId: groupRef.value?.columnId,
+        groupDateUnit: groupRef.value?.dateUnit,
         invalidReferences: initialInvalidReferences,
         rowHeight: rowHeightRef.value,
         prefetchEnabled,
@@ -594,7 +595,11 @@ const DevGridApp = defineComponent({
         },
         'onUpdate:group': (nextGroup: BaseView['group']) => {
           groupRef.value = nextGroup;
-          tableRef.value = { ...tableRef.value, groupColumnId: nextGroup?.columnId };
+          tableRef.value = {
+            ...tableRef.value,
+            groupColumnId: nextGroup?.columnId,
+            groupDateUnit: nextGroup?.dateUnit,
+          };
         },
         onFilterByColumn: (columnId: string) => {
           toolbarRef.value?.openFilterForColumn(columnId);
@@ -756,7 +761,11 @@ const DevGridApp = defineComponent({
                   },
                   'onUpdate:group': (nextGroup: BaseView['group']) => {
                     groupRef.value = nextGroup;
-                    tableRef.value = { ...tableRef.value, groupColumnId: nextGroup?.columnId };
+                    tableRef.value = {
+                      ...tableRef.value,
+                      groupColumnId: nextGroup?.columnId,
+                      groupDateUnit: nextGroup?.dateUnit,
+                    };
                   },
                   'onUpdate:rowHeight': (nextHeight: BaseGridRowHeight) => {
                     rowHeightRef.value = nextHeight;

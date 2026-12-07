@@ -14,7 +14,12 @@ import {
   resolveGridText,
   type GridMessageKey,
 } from '../definitions/gridMessages';
-import type { BaseGridColumn, BaseGridRowHeight, BaseGridTableSource } from '../definitions/gridTypes';
+import type {
+  BaseGridColumn,
+  BaseGridDateGroupUnit,
+  BaseGridRowHeight,
+  BaseGridTableSource,
+} from '../definitions/gridTypes';
 import type { BaseGridTaskActionRequest } from '../definitions/taskTypes';
 import {
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
@@ -49,6 +54,7 @@ const emit = defineEmits<{
   addColumn: [];
   'update:order': [order: BaseViewOrder];
   'update:group': [group: BaseView['group']];
+  'update:collapsedGroupKeys': [keys: readonly string[]];
   filterByColumn: [columnId: string];
 }>();
 
@@ -58,6 +64,8 @@ const props = withDefaults(
     columns?: readonly BaseGridColumn[];
     hiddenColumns?: readonly BaseGridColumn[];
     groupColumnId?: string;
+    groupDateUnit?: BaseGridDateGroupUnit;
+    collapsedGroupKeys?: readonly string[];
     invalidReferences?: BaseView['invalidReferences'];
     editorRegistry?: GridCellEditorRegistry;
     rowHeight?: BaseGridRowHeight;
@@ -76,6 +84,8 @@ const props = withDefaults(
     columns: undefined,
     hiddenColumns: undefined,
     groupColumnId: undefined,
+    groupDateUnit: undefined,
+    collapsedGroupKeys: undefined,
     invalidReferences: undefined,
     editorRegistry: () => DEFAULT_GRID_CELL_EDITOR_REGISTRY,
     rowHeight: 36,
@@ -109,6 +119,10 @@ const {
   totalRecordCount,
   grouping,
   activeGroupColumn,
+  groupDateUnit,
+  addingGroupKeyId,
+  canAddRowInGroup,
+  createRowInGroup,
   gridFind,
   isActiveCellMounted,
   editController,
@@ -154,6 +168,8 @@ const {
   columns: computed(() => props.columns),
   hiddenColumns: computed(() => props.hiddenColumns ?? props.table.hiddenColumns),
   groupColumnId: computed(() => props.groupColumnId ?? props.table.groupColumnId),
+  groupDateUnit: computed(() => props.groupDateUnit ?? props.table.groupDateUnit),
+  collapsedGroupKeys: computed(() => props.collapsedGroupKeys),
   editorRegistry: computed(() => props.editorRegistry),
   rowHeight: computed(() => props.rowHeight),
   prefetchEnabled: computed(() => props.prefetchEnabled),
@@ -172,6 +188,9 @@ const {
   },
   onUpdateGroup: group => {
     emit('update:group', group);
+  },
+  onUpdateCollapsedGroupKeys: keys => {
+    emit('update:collapsedGroupKeys', keys);
   },
   onFilterByColumn: columnId => {
     emit('filterByColumn', columnId);
@@ -605,12 +624,16 @@ defineExpose({
             v-if="item.kind === 'group-header'"
             :section="item.section"
             :group-column="activeGroupColumn"
+            :date-unit="groupDateUnit"
+            :can-add-row="canAddRowInGroup(item.section)"
+            :adding-row="addingGroupKeyId === item.section.keyId"
             :flat-row-index="item.slot.index"
             :row-height="props.rowHeight"
             :rendered-row-width="horizontalMetrics.renderedRowWidth"
             :physical-top="item.slot.physicalTop"
             :translate="translate"
             @toggle="grouping.toggleGroupCollapsed"
+            @add-row="section => void createRowInGroup(section)"
           />
           <div
             v-else

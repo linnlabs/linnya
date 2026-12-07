@@ -110,6 +110,7 @@ export type { GridMessageKey, GridTranslateFn } from './definitions/gridMessages
 export type {
   BaseGridAssigneeCandidate,
   BaseGridColumn,
+  BaseGridDateGroupUnit,
   BaseGridImageAssetCandidate,
   BaseGridRelationCandidate,
   BaseGridRowHeight,
@@ -463,16 +464,26 @@ export type {
   GridRelativeDatePeriod,
 } from './functions/gridViewQuery';
 export {
+  aggregateDateGroupBuckets,
+  buildGroupNewRowCells,
   buildGroupSections,
+  clearRememberedCollapsedGroupKeys,
+  extractLocalCalendarDate,
   formatGroupHeaderPresentation,
   intersectExpandedGroupRanges,
+  isoWeekRangeYmd,
+  makeGroupCollapseSessionKey,
+  readRememberedCollapsedGroupKeys,
   resolveGroupedFlatRow,
   serializeGroupKey,
+  toIsoWeekKey,
+  writeRememberedCollapsedGroupKeys,
 } from './functions/gridGrouping';
 export type {
   GridGroupBucket,
   GridGroupHeaderPresentation,
   GridGroupSection,
+  GridGroupSubBucket,
   ResolvedGroupedFlatRow,
 } from './functions/gridGrouping';
 export { formatCellSourceSummary } from './functions/gridCellSource';
