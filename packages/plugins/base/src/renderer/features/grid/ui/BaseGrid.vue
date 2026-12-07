@@ -628,7 +628,7 @@ defineExpose({
               @action="kind => item.record && tasks.executeTaskAction(item.record, kind)"
             />
             <span
-              v-if="(canInsertRows || canDeleteRows) && isRowActive(item.slot.index)"
+              v-if="!tasks.hasTaskPort.value && (canInsertRows || canDeleteRows) && isRowActive(item.slot.index)"
               class="base-grid__row-actions"
               @mousedown.stop
             >

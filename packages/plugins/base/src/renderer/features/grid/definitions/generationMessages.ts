@@ -78,7 +78,8 @@ export const GENERATION_MESSAGES_ZH = {
   'base.grid.generation.cellRetry': '重试',
   'base.grid.generation.cellStaleInputs': '依据已变',
   'base.grid.generation.cellStaleSettings': '设置已改',
-  'base.grid.generation.cellManualOverride': '人工改写过（批量跳过）',
+  'base.grid.generation.cellManualOverride': '人工改写过',
+  'base.grid.generation.cellManualOverrideHint': '人工改写过（批量会跳过）',
   'base.grid.generation.cellRegenerate': '重新生成',
   'base.grid.generation.cellRegenerateAria': '重新生成该格',
 } as const;
@@ -156,7 +157,8 @@ export const GENERATION_MESSAGES_EN: Readonly<Record<GenerationMessageKey, strin
   'base.grid.generation.cellRetry': 'Retry',
   'base.grid.generation.cellStaleInputs': 'Inputs changed',
   'base.grid.generation.cellStaleSettings': 'Settings changed',
-  'base.grid.generation.cellManualOverride': 'Manual edit (skipped in batch)',
+  'base.grid.generation.cellManualOverride': 'Manual edit',
+  'base.grid.generation.cellManualOverrideHint': 'Manually edited (skipped in batch)',
   'base.grid.generation.cellRegenerate': 'Regenerate',
   'base.grid.generation.cellRegenerateAria': 'Regenerate cell',
 };

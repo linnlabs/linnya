@@ -110,6 +110,8 @@ function tGen(
     v-else-if="state.kind === 'manual_override'"
     class="base-grid-gen__cell-pill base-grid-gen__cell-pill--manual"
     data-generation-cell-state="manual_override"
+    :title="tGen('base.grid.generation.cellManualOverrideHint')"
+    :data-linnya-tooltip="tGen('base.grid.generation.cellManualOverrideHint')"
   >
     <span>{{ tGen('base.grid.generation.cellManualOverride') }}</span>
     <IconButton

@@ -120,12 +120,15 @@ export function createDevGenerationPort(options: DevGenerationPortOptions): Base
 
       const batchId = `dev_batch_${batchSeq++}`;
       const items: BaseGenerationItem[] = rowIds.map((id, idx) => {
-        // 演示中留第 2 条运行中、第 3 条失败，便于展示进度条、停止、重试和单格四态。
+        // 演示中留第 2 条运行中、第 3 条失败、第 4 条人工改写跳过，同屏展示进度条、停止、重试和单格四态。
         if (target.scope.kind === 'sample' && rowIds.length >= 3 && idx === 1) {
           return { id, state: 'running' };
         }
         if (target.scope.kind === 'sample' && rowIds.length >= 3 && idx === 2) {
           return { id, state: 'failed', reason: 'provider_rejected' };
+        }
+        if (id === 'r3' && target.scope.kind !== 'regenerateCell') {
+          return { id, state: 'skipped', reason: 'manual_value' };
         }
         return applyRowGeneration(id, target.columnId, config.settings, batchId);
       });

@@ -40,13 +40,13 @@ export function createDevTaskPort(options: DevTaskPortOptions): BaseGridTaskPort
           disabledReason: otherReason,
         },
         submit: {
-          visible: isDoing,
-          disabled: claimedByOther || !rec.claimantLabel,
+          visible: isDoing && !claimedByOther,
+          disabled: !rec.claimantLabel,
           disabledReason: otherReason,
         },
         release: {
-          visible: isDoing,
-          disabled: claimedByOther || !rec.claimantLabel,
+          visible: isDoing && !claimedByOther,
+          disabled: !rec.claimantLabel,
           disabledReason: otherReason,
         },
       },
