@@ -48,6 +48,8 @@ interface BaseGridDevHandle {
   cancelCopy(): void;
   getPasteState(): GridPasteAndFillState;
   pasteClipboardData(input: { readonly html?: string; readonly text?: string }): Promise<boolean>;
+  clearSelection(): Promise<boolean>;
+  cutSelection(): Promise<boolean>;
   fillToCell(targetRowIndex: number, targetColumnIndex: number): Promise<boolean>;
   clearPasteIssues(): void;
   getStructureNotice(): string | null;
@@ -309,6 +311,8 @@ const DevGridApp = defineComponent({
         },
       pasteClipboardData: input =>
         gridRef.value?.pasteClipboardData(input) ?? Promise.resolve(false),
+      clearSelection: () => gridRef.value?.clearSelection() ?? Promise.resolve(false),
+      cutSelection: () => gridRef.value?.cutSelection() ?? Promise.resolve(false),
       fillToCell: (targetRowIndex, targetColumnIndex) =>
         gridRef.value?.fillToCell(targetRowIndex, targetColumnIndex) ?? Promise.resolve(false),
       clearPasteIssues: () => gridRef.value?.clearPasteIssues(),

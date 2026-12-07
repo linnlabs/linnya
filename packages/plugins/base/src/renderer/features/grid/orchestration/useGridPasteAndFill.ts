@@ -23,8 +23,10 @@ import {
   expandPasteMatrixToTarget,
   parseClipboardGrid,
   planBatchCellChanges,
+  planClearSelectionChanges,
   type GridBatchCellIssue,
   type GridBatchCellIssueCode,
+  type GridBatchPlanResult,
   type GridFillPreview,
   type GridPasteLimits,
   type GridRectBounds,
@@ -201,10 +203,12 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
     return rowsByIndex;
   }
 
-  async function executeBatchWrite(input: {
+  async function executeBatchPlan(input: {
     readonly targetBounds: GridRectBounds;
-    readonly matrix: readonly (readonly string[])[];
     readonly selectAfterSuccess: GridRectBounds;
+    readonly buildPlan: (
+      getRow: (index: number) => BaseWindowRow | undefined
+    ) => GridBatchPlanResult;
   }): Promise<boolean> {
     const writeCells = options.source.value.operations?.writeCells;
     const translate = getTranslate();
@@ -217,18 +221,9 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
       return false;
     }
 
-    const rowCount = input.matrix.length;
+    const rowCount = input.targetBounds.endRow - input.targetBounds.startRow + 1;
     if (rowCount > limits.maxRows) {
-      const rejected = planBatchCellChanges({
-        targetBounds: input.targetBounds,
-        matrix: input.matrix,
-        visibleRowCount: options.rowCount.value,
-        visibleColumns: options.resolvedColumns.value,
-        registry: options.editorRegistry.value,
-        getRow: () => undefined,
-        limits,
-        translate,
-      });
+      const rejected = input.buildPlan(() => undefined);
       if (!rejected.ok) {
         state.value = {
           busy: false,
@@ -258,16 +253,7 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
         input.targetBounds.endRow,
         neededColumnIds
       );
-      const plan = planBatchCellChanges({
-        targetBounds: input.targetBounds,
-        matrix: input.matrix,
-        visibleRowCount: options.rowCount.value,
-        visibleColumns,
-        registry: options.editorRegistry.value,
-        getRow: index => loadedRows.get(index) ?? options.getCachedRow(index),
-        limits,
-        translate,
-      });
+      const plan = input.buildPlan(index => loadedRows.get(index) ?? options.getCachedRow(index));
 
       if (!plan.ok) {
         state.value = {
@@ -337,6 +323,57 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
       };
       return false;
     }
+  }
+
+  async function executeBatchWrite(input: {
+    readonly targetBounds: GridRectBounds;
+    readonly matrix: readonly (readonly string[])[];
+    readonly selectAfterSuccess: GridRectBounds;
+  }): Promise<boolean> {
+    const translate = getTranslate();
+    return executeBatchPlan({
+      targetBounds: input.targetBounds,
+      selectAfterSuccess: input.selectAfterSuccess,
+      buildPlan: getRow =>
+        planBatchCellChanges({
+          targetBounds: input.targetBounds,
+          matrix: input.matrix,
+          visibleRowCount: options.rowCount.value,
+          visibleColumns: options.resolvedColumns.value,
+          registry: options.editorRegistry.value,
+          getRow,
+          limits,
+          translate,
+        }),
+    });
+  }
+
+  async function clearBounds(bounds: GridRectBounds): Promise<boolean> {
+    const translate = getTranslate();
+    return executeBatchPlan({
+      targetBounds: bounds,
+      selectAfterSuccess: bounds,
+      buildPlan: getRow =>
+        planClearSelectionChanges({
+          targetBounds: bounds,
+          visibleRowCount: options.rowCount.value,
+          visibleColumns: options.resolvedColumns.value,
+          getRow,
+          limits,
+          translate,
+        }),
+    });
+  }
+
+  async function clearSelection(): Promise<boolean> {
+    const bounds = options.selectionBounds.value;
+    if (!bounds || options.rowCount.value <= 0) return false;
+    return clearBounds({
+      startRow: bounds.startRow,
+      endRow: bounds.endRow,
+      startCol: bounds.startCol,
+      endCol: bounds.endCol,
+    });
   }
 
   async function pasteClipboardData(input: {
@@ -485,6 +522,8 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
     getCellIssue,
     isCellInFillPreview,
     executeBatchWrite,
+    clearBounds,
+    clearSelection,
     pasteClipboardData,
     handleNativePasteEvent,
     onFillHandleMouseDown,

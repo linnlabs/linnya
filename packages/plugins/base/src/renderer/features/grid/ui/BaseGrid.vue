@@ -90,6 +90,7 @@ const {
   onViewportWheel,
   onViewportKeydown,
   onViewportCopy,
+  onViewportCut,
   onViewportPaste,
   onFillHandleMouseDown,
   getCellIssue,
@@ -302,6 +303,7 @@ defineExpose(exposed);
       @wheel="onViewportWheel"
       @keydown="onViewportKeydown"
       @copy="onViewportCopy"
+      @cut="onViewportCut"
       @paste="onViewportPaste"
       @focusin="onViewportFocusIn"
       @focusout="onViewportFocusOut"

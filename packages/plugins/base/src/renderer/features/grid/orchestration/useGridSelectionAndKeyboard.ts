@@ -73,6 +73,8 @@ export interface GridSelectionAndKeyboardOptions {
   readonly applyLogicalScrollTop: (nextLogical: number) => void;
   readonly editController: GridSelectionEditAdapter;
   readonly onCopyRequested?: () => void;
+  readonly onCutRequested?: () => void;
+  readonly onClearRequested?: () => void;
 }
 
 /**
@@ -409,6 +411,26 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
         options.onCopyRequested();
         return;
       }
+      if (lowerKey === 'x' && options.onCutRequested && !offscreenSession) {
+        event.preventDefault();
+        options.onCutRequested();
+        return;
+      }
+    }
+
+    if (
+      !offscreenSession &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !event.shiftKey &&
+      !event.isComposing &&
+      (event.key === 'Delete' || event.key === 'Backspace') &&
+      options.onClearRequested
+    ) {
+      event.preventDefault();
+      options.onClearRequested();
+      return;
     }
 
     if (event.key === 'Enter' || event.key === 'F2') {

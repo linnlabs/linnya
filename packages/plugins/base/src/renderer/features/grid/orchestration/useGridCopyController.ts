@@ -287,13 +287,13 @@ export function useGridCopyController(options: GridCopyControllerOptions) {
     );
   }
 
-  function handleNativeCopyEvent(event: ClipboardEvent): void {
+  function handleNativeCopyEvent(event: ClipboardEvent): Promise<boolean> {
     const context = resolveCopySelectionContext();
     if (!context) {
       if (state.value.errorMessage) {
         event.preventDefault();
       }
-      return;
+      return Promise.resolve(false);
     }
 
     const cachedPayload = tryBuildCachedPayload(
@@ -310,17 +310,17 @@ export function useGridCopyController(options: GridCopyControllerOptions) {
         void customWriter(cachedPayload);
       }
       state.value = createIdleCopyState();
-      return;
+      return Promise.resolve(true);
     }
 
     // 选区包含未加载行时阻止默认空复制，改为按块拉齐后写入剪贴板。
     event.preventDefault();
-    void fetchAndWriteSelection(
+    return fetchAndWriteSelection(
       context.bounds,
       context.selectedColumns,
       context.columnIds,
       context.totalRows
-    );
+    ).then(payload => payload !== null);
   }
 
   onScopeDispose(() => {

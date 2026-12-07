@@ -11,7 +11,9 @@ import { computed, effectScope, ref } from 'vue';
 import { describe, expect, it } from 'vitest';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import { DEFAULT_GRID_CELL_EDITOR_REGISTRY } from '../functions/cellEditors';
+import type { GridClipboardPayload } from '../functions/gridClipboard';
 import type { GridCellAddress, GridNormalizedBounds } from '../functions/gridSelection';
+import { useGridCopyController } from './useGridCopyController';
 import { useGridPasteAndFill } from './useGridPasteAndFill';
 
 function createVisibleViewHarness() {
@@ -318,6 +320,99 @@ describe('useGridPasteAndFill', () => {
     expect(filledDown).toBe(true);
     expect(harness.writeRequests).toHaveLength(1);
     expect(harness.store.get('r0')?.cells).toMatchObject({ c0: '明川', c1: 200 });
+    scope.stop();
+  });
+
+  it('clears multi-cell selection via writeCells and keeps data intact when copy fails during cut', async () => {
+    const harness = createVisibleViewHarness();
+    const appliedWrites: Array<{ rowId: string; columnId: string; value: JsonValue; version: number }> = [];
+    const scope = effectScope();
+    const bounds = computed<GridNormalizedBounds>(() => ({
+      startRow: 0,
+      endRow: 1,
+      startCol: 0,
+      endCol: 1,
+      rowCount: 2,
+      colCount: 2,
+      anchorRowId: 'r2',
+      anchorColumnId: 'c0',
+      focusRowId: 'r0',
+      focusColumnId: 'c1',
+    }));
+
+    const pasteController = scope.run(() =>
+      useGridPasteAndFill({
+        source: ref(harness.source),
+        containerId: ref('t1'),
+        filter: ref(undefined),
+        sorts: ref([]),
+        rowCount: ref(2),
+        resolvedColumns: computed(() => columns),
+        columnIndexById: computed(() => new Map(columns.map((c, i) => [c.id, i]))),
+        editorRegistry: ref(DEFAULT_GRID_CELL_EDITOR_REGISTRY),
+        selectionBounds: bounds,
+        activeCell: computed<GridCellAddress>(() => ({
+          rowId: 'r2',
+          columnId: 'c0',
+          rowIndex: 0,
+          columnIndex: 0,
+        })),
+        getCachedRow: () => undefined,
+        isRangeLoaded: () => false,
+        applyConfirmedCellWrite: (rowId, columnId, value, version) => {
+          appliedWrites.push({ rowId, columnId, value, version });
+          return true;
+        },
+        selectRangeBounds: () => {},
+        revealCell: () => {},
+      })
+    );
+    if (!pasteController) throw new Error('expected paste controller');
+
+    // 先测剪切时剪贴板写入失败：不得触发 writeCells，原值保持完整。
+    let failCopy = true;
+    const copiedPayloads: GridClipboardPayload[] = [];
+    const copyController = scope.run(() =>
+      useGridCopyController({
+        source: ref(harness.source),
+        containerId: ref('t1'),
+        filter: ref(undefined),
+        sorts: ref([]),
+        resolvedColumns: computed(() => columns),
+        editorRegistry: ref(DEFAULT_GRID_CELL_EDITOR_REGISTRY),
+        selectionBounds: bounds,
+        getCachedRow: () => undefined,
+        isRangeLoaded: () => false,
+        clipboardWriter: ref(async payload => {
+          if (failCopy) throw new Error('剪贴板拒写');
+          copiedPayloads.push(payload);
+        }),
+      })
+    );
+    if (!copyController) throw new Error('expected copy controller');
+
+    const failedCutCopy = await copyController.copySelection();
+    expect(failedCutCopy).toBeNull();
+    expect(harness.writeRequests).toHaveLength(0);
+    expect(harness.store.get('r2')?.cells.c0).toBe('明川');
+
+    // 复制成功后走同一条 writeCells 清格，四格全部写入 null 并推进版本，未筛选出的 r1 不受影响。
+    failCopy = false;
+    const succeededCutCopy = await copyController.copySelection();
+    expect(succeededCutCopy?.text).toBe('明川\t200\n海岳\t100');
+    expect(copiedPayloads).toHaveLength(1);
+    expect(await pasteController.clearSelection()).toBe(true);
+    expect(harness.writeRequests).toHaveLength(1);
+    expect(harness.writeRequests[0].cells.map(c => `${c.rowId}:${c.columnId}=${String(c.value)}`)).toEqual([
+      'r2:c0=null',
+      'r2:c1=null',
+      'r0:c0=null',
+      'r0:c1=null',
+    ]);
+    expect(harness.store.get('r2')?.cells).toEqual({ c0: null, c1: null, c2: '备注B' });
+    expect(harness.store.get('r0')?.cells).toEqual({ c0: null, c1: null, c2: '备注A' });
+    expect(harness.store.get('r1')?.cells).toEqual({ c0: '已筛除行', c1: 150, c2: '不应被改' });
+    expect(appliedWrites.every(item => item.value === null)).toBe(true);
     scope.stop();
   });
 });

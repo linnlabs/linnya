@@ -11,6 +11,7 @@ import {
   parseHtmlTableToMatrix,
   parseTsvToMatrix,
   planBatchCellChanges,
+  planClearSelectionChanges,
 } from './gridPasteAndFill';
 
 describe('gridPasteAndFill', () => {
@@ -179,5 +180,48 @@ describe('gridPasteAndFill', () => {
       ['乙', '2'],
       ['甲', '1'],
     ]);
+  });
+
+  it('plans clear-selection changes as null writes and rejects readonly columns or >maxRows atomically', () => {
+    const visibleRows: readonly BaseWindowRow[] = [
+      { rowId: 'r0', version: 2, cells: { c0: '海岳', c1: 100, c2: '备注', c3: 'sys' } },
+      { rowId: 'r2', version: 5, cells: { c0: '明川', c1: 200, c2: '备注2', c3: 'sys' } },
+    ];
+
+    const ok = planClearSelectionChanges({
+      targetBounds: { startRow: 0, endRow: 1, startCol: 0, endCol: 1 },
+      visibleRowCount: visibleRows.length,
+      visibleColumns: columns,
+      getRow: idx => visibleRows[idx],
+    });
+    expect(ok.ok).toBe(true);
+    if (!ok.ok) throw new Error('expected clear plan success');
+    expect(ok.changes).toEqual([
+      { rowIndex: 0, rowId: 'r0', columnId: 'c0', expectedVersion: 2, value: null },
+      { rowIndex: 0, rowId: 'r0', columnId: 'c1', expectedVersion: 2, value: null },
+      { rowIndex: 1, rowId: 'r2', columnId: 'c0', expectedVersion: 5, value: null },
+      { rowIndex: 1, rowId: 'r2', columnId: 'c1', expectedVersion: 5, value: null },
+    ]);
+
+    const readonlyFail = planClearSelectionChanges({
+      targetBounds: { startRow: 0, endRow: 1, startCol: 2, endCol: 3 },
+      visibleRowCount: visibleRows.length,
+      visibleColumns: columns,
+      getRow: idx => visibleRows[idx],
+    });
+    expect(readonlyFail.ok).toBe(false);
+    if (readonlyFail.ok) throw new Error('expected readonly clear rejection');
+    expect(readonlyFail.issues.map(i => `${i.rowIndex}:${i.columnId}:${i.code}`)).toEqual([
+      '0:c3:readonly',
+      '1:c3:readonly',
+    ]);
+
+    const overLimit = planClearSelectionChanges({
+      targetBounds: { startRow: 0, endRow: 500, startCol: 0, endCol: 0 },
+      visibleRowCount: 600,
+      visibleColumns: columns,
+      getRow: () => undefined,
+    });
+    expect(overLimit.ok).toBe(false);
   });
 });

@@ -117,6 +117,12 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     onCopyRequested: () => {
       void copyController.copySelection();
     },
+    onCutRequested: () => {
+      void cutSelection();
+    },
+    onClearRequested: () => {
+      void pasteAndFill.clearSelection();
+    },
   });
 
   const copyController = useGridCopyController({
@@ -225,9 +231,39 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     );
   }
 
+  async function cutSelection(): Promise<boolean> {
+    const bounds = selectionAndKeyboard.selectionBounds.value;
+    if (!bounds) return false;
+    const targetBounds = {
+      startRow: bounds.startRow,
+      endRow: bounds.endRow,
+      startCol: bounds.startCol,
+      endCol: bounds.endCol,
+    };
+    // 剪切必须先成功写入剪贴板，再经同一条 writeCells 批次清格；复制失败或取消时不得清空原值。
+    const copied = await copyController.copySelection();
+    if (!copied) return false;
+    return pasteAndFill.clearBounds(targetBounds);
+  }
+
   function onViewportCopy(event: ClipboardEvent): void {
     if (isEditingDomInput()) return;
-    copyController.handleNativeCopyEvent(event);
+    void copyController.handleNativeCopyEvent(event);
+  }
+
+  function onViewportCut(event: ClipboardEvent): void {
+    if (isEditingDomInput()) return;
+    const bounds = selectionAndKeyboard.selectionBounds.value;
+    if (!bounds) return;
+    const targetBounds = {
+      startRow: bounds.startRow,
+      endRow: bounds.endRow,
+      startCol: bounds.startCol,
+      endCol: bounds.endCol,
+    };
+    void copyController.handleNativeCopyEvent(event).then(copied => {
+      if (copied) void pasteAndFill.clearBounds(targetBounds);
+    });
   }
 
   function onViewportPaste(event: ClipboardEvent): void {
@@ -371,6 +407,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     onViewportWheel: viewportScroll.onViewportWheel,
     onViewportKeydown: selectionAndKeyboard.onViewportKeydown,
     onViewportCopy,
+    onViewportCut,
     onViewportPaste,
     onFillHandleMouseDown: pasteAndFill.onFillHandleMouseDown,
     getCellIssue: pasteAndFill.getCellIssue,
@@ -407,6 +444,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       cancelCopy: copyController.cancelCopy,
       getPasteState: () => pasteAndFill.state.value,
       pasteClipboardData: pasteAndFill.pasteClipboardData,
+      clearSelection: pasteAndFill.clearSelection,
+      cutSelection,
       fillToCell: pasteAndFill.fillToCell,
       clearPasteIssues: pasteAndFill.clearIssues,
       getStructureNotice: () => structureOps.noticeMessage.value,

@@ -538,3 +538,135 @@ export function planBatchCellChanges(input: {
     targetBounds: input.targetBounds,
   };
 }
+
+/**
+ * 规划选区清空（Delete / Backspace / Cmd+X）批次：统一按协议写入 `null` 清格，
+ * 与粘贴/填充共用同一上限（500 行）与全成/全退校验语义；显式只读列前置拒绝并逐格标出原因。
+ */
+export function planClearSelectionChanges(input: {
+  readonly targetBounds: GridRectBounds;
+  readonly visibleRowCount: number;
+  readonly visibleColumns: readonly BaseGridColumn[];
+  readonly getRow: (rowIndex: number) => BaseWindowRow | undefined;
+  readonly limits?: GridPasteLimits;
+  readonly translate?: GridTranslateFn;
+}): GridBatchPlanResult {
+  const limits = input.limits ?? DEFAULT_GRID_PASTE_LIMITS;
+  const translate = input.translate ?? defaultGridMessageTranslate;
+  const rowCount = input.targetBounds.endRow - input.targetBounds.startRow + 1;
+  const colCount = input.targetBounds.endCol - input.targetBounds.startCol + 1;
+  if (rowCount <= 0 || colCount <= 0) {
+    return {
+      ok: false,
+      summaryMessage: formatGridMessage(translate, 'base.grid.batch.emptyClipboard'),
+      issues: [],
+      targetBounds: null,
+    };
+  }
+
+  if (rowCount > limits.maxRows) {
+    return {
+      ok: false,
+      summaryMessage: formatGridMessage(translate, 'base.grid.batch.tooManyRows', {
+        maxRows: limits.maxRows,
+        rowCount,
+      }),
+      issues: [],
+      targetBounds: input.targetBounds,
+    };
+  }
+
+  const changes: GridBatchCellChange[] = [];
+  const issues: GridBatchCellIssue[] = [];
+
+  for (let r = 0; r < rowCount; r += 1) {
+    const rowIndex = input.targetBounds.startRow + r;
+    const isRowOutOfBounds = rowIndex < 0 || rowIndex >= input.visibleRowCount;
+    const row = isRowOutOfBounds ? undefined : input.getRow(rowIndex);
+
+    for (let c = 0; c < colCount; c += 1) {
+      const colIndex = input.targetBounds.startCol + c;
+      const column = input.visibleColumns[colIndex];
+
+      if (isRowOutOfBounds) {
+        issues.push({
+          rowIndex,
+          rowId: null,
+          columnId: column?.id ?? null,
+          code: 'out_of_bounds',
+          message: formatGridMessage(translate, 'base.grid.batch.rowOutOfBounds', {
+            row: rowIndex + 1,
+            total: input.visibleRowCount,
+          }),
+        });
+        continue;
+      }
+
+      if (!column) {
+        issues.push({
+          rowIndex,
+          rowId: row?.rowId ?? null,
+          columnId: null,
+          code: 'out_of_bounds',
+          message: formatGridMessage(translate, 'base.grid.batch.colOutOfBounds', {
+            col: colIndex + 1,
+            total: input.visibleColumns.length,
+          }),
+        });
+        continue;
+      }
+
+      if (!row) {
+        issues.push({
+          rowIndex,
+          rowId: null,
+          columnId: column.id,
+          code: 'not_found',
+          message: formatGridMessage(translate, 'base.grid.batch.rowUnavailable', {
+            row: rowIndex + 1,
+          }),
+        });
+        continue;
+      }
+
+      if (column.readonly) {
+        issues.push({
+          rowIndex,
+          rowId: row.rowId,
+          columnId: column.id,
+          code: 'readonly',
+          message: formatGridMessage(translate, 'base.grid.batch.readonlyColumn', {
+            column: column.label,
+          }),
+        });
+        continue;
+      }
+
+      changes.push({
+        rowIndex,
+        rowId: row.rowId,
+        columnId: column.id,
+        expectedVersion: row.version,
+        value: null,
+      });
+    }
+  }
+
+  if (issues.length > 0) {
+    return {
+      ok: false,
+      summaryMessage: formatGridMessage(translate, 'base.grid.batch.summaryRejected', {
+        count: issues.length,
+        first: issues[0].message,
+      }),
+      issues,
+      targetBounds: input.targetBounds,
+    };
+  }
+
+  return {
+    ok: true,
+    changes,
+    targetBounds: input.targetBounds,
+  };
+}

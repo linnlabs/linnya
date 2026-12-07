@@ -167,6 +167,7 @@ export {
   parseHtmlTableToMatrix,
   parseTsvToMatrix,
   planBatchCellChanges,
+  planClearSelectionChanges,
 } from './functions/gridPasteAndFill';
 export type {
   GridBatchCellChange,
