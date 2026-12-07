@@ -77,6 +77,9 @@ export function createBaseRendererRowSource(): BaseRowWindowSource & {
       async moveRow(request) {
         return rowEditSchema.parse(await invoke({ op: 'moveRow', request }));
       },
+      async restoreRow(request) {
+        return rowEditSchema.parse(await invoke({ op: 'restoreRow', request }));
+      },
       async deleteRow(request) {
         return rowEditSchema.parse(await invoke({ op: 'deleteRow', request }));
       },

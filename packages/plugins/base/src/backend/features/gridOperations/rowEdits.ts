@@ -4,7 +4,7 @@ import type { BaseRowsFor } from '../rowWindow/runtime';
 import { createChangePreparation, InputFailure } from '../recordWrites/prepareChange';
 import { publishCommittedRows } from '../recordWrites/commit';
 import { positionAfter } from './rowPlacement';
-type RowMessage = Extract<GridMessage, { op: 'addRow' | 'moveRow' | 'deleteRow' }>;
+type RowMessage = Extract<GridMessage, { op: 'addRow' | 'moveRow' | 'deleteRow' | 'restoreRow' }>;
 export function editGridRow(runtime: ReturnType<BaseRowsFor>, msg: RowMessage): BaseRowEditReceipt {
   const { containerId } = msg.request;
   const prepare = createChangePreparation(runtime, containerId, runtime.layoutFor(containerId));
@@ -29,9 +29,10 @@ export function editGridRow(runtime: ReturnType<BaseRowsFor>, msg: RowMessage): 
             msg.request.rowId
           ),
         });
+      case 'restoreRow':
       case 'deleteRow':
         return prepare({
-          op: 'delete',
+          op: msg.op === 'restoreRow' ? 'restore' : 'delete',
           rowId: msg.request.rowId,
           revision: msg.request.expectedVersion,
         });

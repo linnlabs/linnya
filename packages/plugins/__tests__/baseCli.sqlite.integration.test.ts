@@ -1,3 +1,4 @@
+import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
@@ -267,8 +268,9 @@ it('keeps stale edits and missing relation targets out of atomic batches, and re
       failure: { kind: 'record_unavailable' },
     });
     expect(await command(['write', 'delete', tableId, id, '2'])).toMatchObject({ committed: 1 });
-    expect(await command(['read', 'row', tableId, id], undefined, 1)).toMatchObject({
-      code: 'record_unavailable',
+    expect(await command(['read', 'row', tableId, id])).toMatchObject({
+      inTrash: true,
+      cells: { price: 20 },
     });
     const missing = {
       op: 'add',
@@ -436,6 +438,87 @@ it('patches only base roles through the CLI and reports the bindings disabled by
     expect(await p.command(['read', 'column-roles', table])).toEqual({ due, assignee });
     expect(await set('6', { due: null })).toMatchObject({ roles: { assignee } });
     expect(port.bindings('calendar')).toEqual({ end: due });
+  } finally {
+    await p.close();
+  }
+});
+
+it('retains per-cell authors and values across trash and versioned restore through the production ports', async () => {
+  const p = await attachProjectCli(await baseWorkspace());
+  try {
+    const { createHostSemanticLayer } = await import(
+      'src/app-hosts/linnya/application/semantic-schema'
+    );
+    const { withPluginRecordActor } = await import(
+      'src/app-hosts/linnya/application/semantic-records/orchestration/pluginRecordActor'
+    );
+    const tagId = createHostSemanticLayer(p.db).defineTag({ name: '报价来源' }).id;
+    const table = p.tableId;
+    const column = async (revision: string, name: string) =>
+      z
+        .object({ columnId: z.string() })
+        .parse(
+          await p.command(['structure', 'column-add', table, revision, '--file', p.locator], {
+            tagId,
+            type: 'text',
+            name,
+          })
+        ).columnId;
+    const first = await column('0', '询价'),
+      second = await column('1', '备注');
+    const { id, revision } = receipt.parse(
+      await p.command(['write', 'add', table, '--file', p.locator], { [first]: '报价单' })
+    ).receipts[0];
+    const runId = 'quote-review';
+    const actor = {
+      kind: 'run',
+      runId,
+      rootRunId: runId,
+      parentRunId: null,
+      conversationId: 'review',
+      toolCallId: 'read-quote',
+    } as const;
+    const { source } = createBaseRows()(p.db, p.projectId);
+    const page = () =>
+      source.readWindow({
+        containerId: table,
+        sorts: [],
+        columnIds: [first],
+        window: { kind: 'range', start: 0, limit: 1 },
+      });
+    expect((await page()).rows[0].sources).toEqual({ [first]: { kind: 'user' } });
+    await withPluginRecordActor(actor, () =>
+      p.command(['write', 'set', table, id, String(revision), first, JSON.stringify('报价单')])
+    );
+    const detail = () => p.command(['read', 'row', table, id]);
+    const sources = { [first]: { kind: 'run', runId }, [second]: null };
+    expect(await detail()).toMatchObject({ inTrash: false, version: revision, sources });
+    await p.command(['write', 'delete', table, id, String(revision)]);
+    expect((await page()).rows).toEqual([]);
+    expect(await detail()).toMatchObject({
+      inTrash: true,
+      version: revision + 1,
+      cells: { [first]: '报价单' },
+      sources,
+    });
+    expect(
+      await p.command(['write', 'restore', table, id, String(revision)], undefined, 1)
+    ).toMatchObject({ code: 'revision_conflict' });
+    expect(
+      await p.command(['write', 'restore', p.otherId, id, String(revision + 1)], undefined, 1)
+    ).toMatchObject({ code: 'record_unavailable' });
+    await p.command(['write', 'restore', table, id, String(revision + 1)]);
+    expect((await page()).rows[0]).toMatchObject({
+      rowId: id,
+      inTrash: false,
+      version: revision + 2,
+      sources: { [first]: { kind: 'run', runId } },
+    });
+    await p.command(['write', 'set', table, id, String(revision + 2), first, 'null']);
+    expect(await detail()).toMatchObject({
+      cells: { [first]: null },
+      sources: { [first]: { kind: 'user' } },
+    });
   } finally {
     await p.close();
   }

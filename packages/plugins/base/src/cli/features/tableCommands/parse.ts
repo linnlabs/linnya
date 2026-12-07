@@ -73,9 +73,10 @@ export function parseBaseCommand(argv: readonly string[]) {
         item: { op: 'set', rowId, revision, cells: { [field]: value } },
       } as const;
     }
+    case 'write restore':
     case 'write delete': {
       const [table, rowId, revision] = z.tuple([id, id, index]).parse(args);
-      return { kind: 'single', table, item: { op: 'delete', rowId, revision } } as const;
+      return { kind: 'single', table, item: { op: action, rowId, revision } } as const;
     }
     case 'write move': {
       const [table, rowId, revision, positionKey] = z.tuple([id, id, index, id]).parse(args);

@@ -205,6 +205,8 @@ it('inserts after stable rows, moves and deletes with versions, and pastes a rec
     expect((await page()).rows.find(r => r.rowId === a)).toEqual({
       rowId: a,
       version: 2,
+      inTrash: false,
+      sources: { price: { kind: 'user' }, vendor: { kind: 'user' } },
       cells: { price: 8, vendor: '甲一' },
     });
     expect(await ops.deleteRow({ containerId, rowId: a, expectedVersion: 1 })).toMatchObject({

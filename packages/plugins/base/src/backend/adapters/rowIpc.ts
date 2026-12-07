@@ -63,6 +63,7 @@ export function rowIpc(rowsFor: BaseRowsFor): BackendPluginIpcContribution {
             return source.readBacklinks(msg.request.containerId, msg.request.rowId);
           case 'addRow':
           case 'moveRow':
+          case 'restoreRow':
           case 'deleteRow':
             return editGridRow(runtime, msg);
           case 'writeCells':

@@ -29,7 +29,7 @@ export function createBaseRows(open: OpenBaseRecords = openBaseRecords) {
     return {
       access,
       events,
-      source: createRecordWindowSource(projectId, access, layoutFor, events),
+      source: createRecordWindowSource(db, projectId, access, layoutFor, events),
       layoutFor,
     };
   };

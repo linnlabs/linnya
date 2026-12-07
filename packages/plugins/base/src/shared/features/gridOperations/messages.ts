@@ -15,6 +15,7 @@ export const gridMessageSchema = z.discriminatedUnion('op', [
       cells: z.record(id, JsonValueSchema).optional(),
     }),
   }),
+  z.strictObject({ op: z.literal('restoreRow'), request: row }),
   z.strictObject({ op: z.literal('deleteRow'), request: row }),
   z.strictObject({ op: z.literal('moveRow'), request: row.extend({ afterRowId: id.nullable() }) }),
   z.strictObject({

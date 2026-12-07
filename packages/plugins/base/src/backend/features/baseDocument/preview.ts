@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { documentLayout } from '../../../shared/features/baseDocument/layout';
-import { projectRow } from '../rowWindow/presentation';
+import { projectRowValues } from '../rowWindow/presentation';
 import type { DocumentTypeBackendReadDatabase } from '@plugin/backend/documentTypeBackendHook';
 import type { DocumentPreviewCapability } from '@plugin/backend/documentPreview';
 import { baseDatabase, type OpenBaseRecords } from '../../adapters/baseHost';
@@ -40,7 +40,7 @@ function projectSmallTable(input: ReturnType<typeof previewInput>) {
   });
   if (page.kind !== 'page') throw new Error('无法读取引用表的行窗口。');
   const rows = page.rows.map(row => {
-    const { cells, presentation } = projectRow(row, columns, access);
+    const { cells, presentation } = projectRowValues(row, columns, access);
     return columns.map(col =>
       cells[col.columnId] === null
         ? ''

@@ -97,19 +97,26 @@ export async function executeBaseCommand(
         },
       };
     }
-    case 'row': {
-      const layout = runtime.layoutFor(table),
-        row = runtime.access.records.read(command.rowId);
-      if (!row || row.inTrash || row.containerId !== table)
-        return { ok: false as const, code: 'record_unavailable', message: '目标行已不在这张表。' };
-      return {
-        ok: true as const,
-        result: {
-          ...projectRow(row, layout.columns, runtime.access),
-          positionKey: row.positionKey,
-        },
-      };
-    }
+    case 'row':
+      return db
+        .transaction(() => {
+          const layout = runtime.layoutFor(table),
+            row = runtime.access.records.read(command.rowId);
+          if (!row || row.containerId !== table)
+            return {
+              ok: false as const,
+              code: 'record_unavailable',
+              message: '目标行已不在这张表。',
+            };
+          return {
+            ok: true as const,
+            result: {
+              ...projectRow(row, layout.columns, runtime.access),
+              positionKey: row.positionKey,
+            },
+          };
+        })
+        .deferred();
     case 'batch':
       return writeRowBatch(
         runtime,

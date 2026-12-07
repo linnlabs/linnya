@@ -13,7 +13,7 @@ read rows TABLE [--view VIEW] [--start 0 | --cursor TOKEN] [--limit 50]
 read row TABLE ROW
 read backlinks TABLE [ROW]
 backlinks 返回引用目标行的来源记录 ID 和 fieldId，省略 ROW 查询表文档。结构化格的原值见 cells，显示文字与排序键见 presentation。
-省略 --view 使用第一个视图，无视图时按手动顺序取所有绑定列。下一页原样传回 nextCursor，null 是末页。更改表、筛选或排序后从行号重新读。read row 返回 positionKey。
+省略 --view 使用第一个视图，无视图时按手动顺序取所有绑定列。下一页原样传回 nextCursor，null 是末页。更改表、筛选或排序后从行号重新读。read row 返回 positionKey 和 inTrash，也可按 ID 读回收行。sources 按所读字段列出当前来源：user、带 runId 的 run、带批次与模型的 generation，null 表示没有可读来源。
 
 read column-tags TABLE
 read column-roles TABLE [--tag 标签ID]
@@ -39,6 +39,8 @@ patch.json 只写修改项，例如 {"name":"待复核","rowHeight":56}。列宽
 write add TABLE --file conversation:/cells.json
 write set TABLE ROW 行version FIELD JSON值
 write delete TABLE ROW 行version
+write restore TABLE ROW 行version
+delete 将行移入回收站；恢复时用 read row 返回的当前版本。批量文件也可用 op 为 restore。
 write move TABLE ROW 行version 新位置键
 write batch TABLE --file conversation:/rows.json [--mode auto|atomic|chunked]
 cells.json 示例：{"vendor":"甲","price":12.5}。数字与布尔值使用 JSON 原类型，文本使用双引号，null 清格。单选和状态用选项 ID，多选用 ID 列表。日期用 YYYY-MM-DD，时刻带时区。

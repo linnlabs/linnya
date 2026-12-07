@@ -46,6 +46,23 @@ export const rowSchema = z.strictObject({
   rowId: id,
   version: index,
   cells: z.record(z.string(), JsonValueSchema),
+  inTrash: z.boolean(),
+  sources: z.record(
+    id,
+    z
+      .discriminatedUnion('kind', [
+        z.strictObject({ kind: z.literal('user') }),
+        z.strictObject({ kind: z.literal('run'), runId: id }),
+        z.strictObject({
+          kind: z.literal('generation'),
+          batchId: id,
+          modelId: id,
+          inputRevision: index,
+          settingsRevision: index,
+        }),
+      ])
+      .nullable()
+  ),
   presentation: z
     .record(
       id,
