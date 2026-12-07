@@ -146,13 +146,19 @@ const drafts = ref<GridFilterDraftRow[]>([]);
 const preservedGroups = ref<GridConditionGroup[]>([]);
 let lastEmittedSignature: string | null = null;
 
-function serializeFilter(filter: BaseFilter): string {
-  return JSON.stringify(filter);
+function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, entry]) => entry !== undefined)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`;
 }
 
 function hydrateFromPropFilter(filter: BaseFilter): void {
-  const sig = serializeFilter(filter);
+  const sig = canonicalJson(filter);
   if (sig === lastEmittedSignature) return;
+  lastEmittedSignature = sig;
   const decomposed = decomposeFilterToDrafts(filter, props.columns, makeDraftId);
   matchKind.value = decomposed.kind;
   drafts.value = [...decomposed.drafts];
@@ -175,7 +181,9 @@ function commitCurrentFilter(): void {
     props.columns,
     props.translate
   );
-  lastEmittedSignature = serializeFilter(built);
+  const sig = canonicalJson(built);
+  if (sig === lastEmittedSignature) return;
+  lastEmittedSignature = sig;
   emit('update:filter', built);
 }
 

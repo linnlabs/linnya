@@ -467,4 +467,54 @@ describe('BaseGridViewToolbar', () => {
       host.remove();
     }
   });
+
+  it('preserves incomplete draft rows when host echoes filter with reordered JSON keys', async () => {
+    const filterRef = ref<BaseFilter>({
+      kind: 'all',
+      terms: [{ fieldId: 'c_text', value: '发布', kind: 'contains' }],
+    });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseGridViewToolbar, {
+          columns: allColumns,
+          filter: filterRef.value,
+          'onUpdate:filter': (next: BaseFilter) => {
+            // 模拟后端 schema 重排键序后异步回流。
+            filterRef.value = {
+              terms: next.terms.map(term =>
+                'value' in term
+                  ? ({ fieldId: term.fieldId, value: term.value, kind: term.kind } as typeof term)
+                  : term
+              ),
+              kind: next.kind,
+            };
+          },
+        }),
+    });
+
+    try {
+      app.mount(host);
+      await nextTick();
+      host.querySelector<HTMLButtonElement>('[data-toolbar-trigger="filter"]')?.click();
+      await nextTick();
+
+      const popover = document.querySelector<HTMLElement>('[data-toolbar-popover="filter"]');
+      popover?.querySelector<HTMLButtonElement>('[data-filter-add="true"]')?.click();
+      await nextTick();
+      expect(popover?.querySelectorAll('[data-filter-row-index]')).toHaveLength(2);
+
+      // 模拟宿主异步回流键序重排的同一条件，未填完的第 2 行草稿不得被清空。
+      filterRef.value = {
+        terms: [{ fieldId: 'c_text', value: '发布', kind: 'contains' }],
+        kind: 'all',
+      };
+      await nextTick();
+      expect(popover?.querySelectorAll('[data-filter-row-index]')).toHaveLength(2);
+    } finally {
+      app.unmount();
+      host.remove();
+    }
+  });
 });

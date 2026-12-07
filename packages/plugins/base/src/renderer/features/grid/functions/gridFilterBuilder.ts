@@ -113,7 +113,7 @@ export function createFilterDraftForColumn(
     targetKind: 'record',
     targetId: '',
     actorKind: 'user',
-    actorId: 'local',
+    actorId: '',
     asOfMs: Math.round(nowMs),
   };
 }
@@ -141,7 +141,7 @@ export function conditionToFilterDraft(
     targetKind: 'record',
     targetId: '',
     actorKind: 'user',
-    actorId: 'local',
+    actorId: '',
     asOfMs: Math.round(nowMs),
   };
 
