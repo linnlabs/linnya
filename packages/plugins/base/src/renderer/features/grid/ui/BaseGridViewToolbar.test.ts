@@ -303,4 +303,168 @@ describe('BaseGridViewToolbar', () => {
       host.remove();
     }
   });
+
+  it('builds multi-column all/any filters in filter popover and coexists with quick FilterMenu dropdowns', async () => {
+    const filterRef = ref<BaseFilter>({ kind: 'all', terms: [] });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    const openSelectAndChoose = async (triggerContainer: Element | null, label: string) => {
+      const trigger = triggerContainer?.querySelector<HTMLElement>(
+        'button, .select-trigger, [role="combobox"]'
+      );
+      expect(trigger).not.toBeNull();
+      trigger?.click();
+      await nextTick();
+      const panelId = trigger?.getAttribute('aria-controls');
+      const panel = panelId ? document.getElementById(panelId) : document;
+      const option = Array.from(
+        (panel ?? document).querySelectorAll<HTMLElement>('[role="option"]')
+      ).find(el => el.textContent?.trim() === label);
+      expect(option, `missing option "${label}"`).not.toBeUndefined();
+      option?.click();
+      await nextTick();
+    };
+
+    const app = createApp({
+      render: () =>
+        h(BaseGridViewToolbar, {
+          columns: allColumns,
+          filter: filterRef.value,
+          containerId: 'tbl_1',
+          searchRelationTargets: async () => [
+            { kind: 'record' as const, id: 'rec_1', title: '分镜 01' },
+            { kind: 'document' as const, id: 'doc_2', title: '脚本文档' },
+          ],
+          listAssigneeCandidates: async () => [
+            { actor: { kind: 'user' as const, id: 'local' }, label: '我' },
+            { actor: { kind: 'agent' as const, id: 'agent_1' }, label: '审稿助手' },
+          ],
+          'onUpdate:filter': (next: BaseFilter) => {
+            filterRef.value = next;
+          },
+        }),
+    });
+
+    try {
+      app.mount(host);
+      await nextTick();
+
+      // 1. 先通过快捷 FilterMenu 选中状态=进行中。
+      const statusTrigger = host.querySelector<HTMLButtonElement>(
+        '[data-toolbar-filter-field="c_status"] .linnya-ui-filter-menu__trigger'
+      );
+      statusTrigger?.click();
+      await nextTick();
+      Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+        .find(el => el.textContent?.includes('进行中'))
+        ?.click();
+      await nextTick();
+      expect(filterRef.value).toEqual({
+        kind: 'all',
+        terms: [{ kind: 'equals', fieldId: 'c_status', value: 'st_doing' }],
+      });
+      expect(host.querySelector('[data-toolbar-badge="filter"]')?.textContent?.trim()).toBe('1');
+
+      // 2. 打开“筛选”面板，能看到已有状态条件。
+      host.querySelector<HTMLButtonElement>('[data-toolbar-trigger="filter"]')?.click();
+      await nextTick();
+      await nextTick();
+      const popover = document.querySelector<HTMLElement>('[data-toolbar-popover="filter"]');
+      expect(popover).not.toBeNull();
+      expect(popover?.querySelectorAll('[data-filter-row-index]')).toHaveLength(1);
+
+      // 3. 添加第 2 条条件：默认是标题列（text -> contains），输入文本后即写入 filter 并以 chip 共存。
+      popover?.querySelector<HTMLButtonElement>('[data-filter-add="true"]')?.click();
+      await nextTick();
+      const row1 = popover?.querySelector<HTMLElement>('[data-filter-row-index="1"]');
+      const textInput = row1?.querySelector<HTMLInputElement>('input[data-filter-value-input="true"]');
+      expect(textInput).not.toBeNull();
+      if (textInput) {
+        textInput.value = '开场';
+        textInput.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      await nextTick();
+      expect(filterRef.value.terms).toEqual([
+        { kind: 'equals', fieldId: 'c_status', value: 'st_doing' },
+        { kind: 'contains', fieldId: 'c_text', value: '开场' },
+      ]);
+      expect(host.querySelector('[data-toolbar-badge="filter"]')?.textContent?.trim()).toBe('2');
+
+      // 4. 添加第 3 条条件：切到金额列 -> 介于 -> 输入合法区间。
+      popover?.querySelector<HTMLButtonElement>('[data-filter-add="true"]')?.click();
+      await nextTick();
+      const row2 = popover?.querySelector<HTMLElement>('[data-filter-row-index="2"]');
+      await openSelectAndChoose(row2?.querySelector('[data-filter-row-field="true"]') ?? null, '金额');
+      await openSelectAndChoose(row2?.querySelector('[data-filter-row-op="true"]') ?? null, '介于');
+      const minInput = row2?.querySelector<HTMLInputElement>('input[data-filter-min-input="true"]');
+      const maxInput = row2?.querySelector<HTMLInputElement>('input[data-filter-max-input="true"]');
+      expect(minInput).not.toBeNull();
+      expect(maxInput).not.toBeNull();
+      if (minInput && maxInput) {
+        minInput.value = '100';
+        minInput.dispatchEvent(new Event('input', { bubbles: true }));
+        maxInput.value = '50';
+        maxInput.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      await nextTick();
+      // 非法区间（100 > 50）显示提示且不写入非法条件。
+      expect(row2?.querySelector('[data-filter-row-hint="true"]')?.textContent).toContain('不能大于');
+      expect(filterRef.value.terms).toHaveLength(2);
+
+      if (maxInput) {
+        maxInput.value = '500';
+        maxInput.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      await nextTick();
+      expect(row2?.querySelector('[data-filter-row-hint="true"]')).toBeNull();
+      expect(filterRef.value.terms[2]).toEqual({
+        kind: 'between',
+        fieldId: 'c_num',
+        min: 100,
+        max: 500,
+      });
+
+      // 5. 添加第 4 条条件：切到图片列，仅提供空值比较符且立即生效。
+      popover?.querySelector<HTMLButtonElement>('[data-filter-add="true"]')?.click();
+      await nextTick();
+      const row3 = popover?.querySelector<HTMLElement>('[data-filter-row-index="3"]');
+      await openSelectAndChoose(row3?.querySelector('[data-filter-row-field="true"]') ?? null, '图片');
+      expect(filterRef.value.terms[3]).toEqual({ kind: 'not_empty', fieldId: 'c_img' });
+
+      // 6. 添加第 5 条条件：切到关联列，从候选中选择“分镜 01”。
+      popover?.querySelector<HTMLButtonElement>('[data-filter-add="true"]')?.click();
+      await nextTick();
+      const row4 = popover?.querySelector<HTMLElement>('[data-filter-row-index="4"]');
+      await openSelectAndChoose(row4?.querySelector('[data-filter-row-field="true"]') ?? null, '关联');
+      await nextTick();
+      await nextTick();
+      await openSelectAndChoose(
+        row4?.querySelector('[data-filter-relation-select="true"]') ?? null,
+        '分镜 01'
+      );
+      expect(filterRef.value.terms[4]).toEqual({
+        kind: 'references',
+        fieldId: 'c_rel',
+        target: { kind: 'record', id: 'rec_1' },
+      });
+
+      // 7. 切到“任一满足”。
+      await openSelectAndChoose(
+        popover?.querySelector('[data-filter-match-select="true"]') ?? null,
+        '任一条件'
+      );
+      expect(filterRef.value.kind).toBe('any');
+      expect(filterRef.value.terms).toHaveLength(5);
+
+      // 8. 清空全部条件，快捷下拉回到“状态”未激活态。
+      popover?.querySelector<HTMLButtonElement>('[data-filter-clear="true"]')?.click();
+      await nextTick();
+      expect(filterRef.value).toEqual({ kind: 'all', terms: [] });
+      expect(host.querySelector('[data-toolbar-badge="filter"]')).toBeNull();
+    } finally {
+      app.unmount();
+      host.remove();
+    }
+  });
 });

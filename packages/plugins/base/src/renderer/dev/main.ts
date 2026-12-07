@@ -593,6 +593,9 @@ const DevGridApp = defineComponent({
                   filter: tableRef.value.filter,
                   sorts: tableRef.value.sorts ?? [],
                   group: groupRef.value,
+                  containerId: tableRef.value.containerId,
+                  searchRelationTargets: tableRef.value.searchRelationTargets,
+                  listAssigneeCandidates: tableRef.value.listAssigneeCandidates,
                   findState: gridRef.value?.getFindState(),
                   'onUpdate:filter': (nextFilter: BaseFilter) => {
                     tableRef.value = { ...tableRef.value, filter: nextFilter };

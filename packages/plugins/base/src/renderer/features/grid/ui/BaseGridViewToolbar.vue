@@ -9,7 +9,7 @@ import {
   ToolbarButton,
   ToolbarGroup,
 } from '@linnya/renderer-ui';
-import { ArrangeIcon, ChevronIcon, CloseIcon, SearchIcon } from '@linnya/renderer-ui/icons';
+import { ArrangeIcon, ChevronIcon, CloseIcon, FilterIcon, SearchIcon } from '@linnya/renderer-ui/icons';
 import { computed, nextTick, ref } from 'vue';
 import {
   defaultGridMessageTranslate,
@@ -17,7 +17,7 @@ import {
   type GridMessageKey,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import type { BaseGridColumn } from '../definitions/gridTypes';
+import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
 import {
   TOOLBAR_FILTER_ALL_VALUE,
   applyToolbarDateTimeFilterSelection,
@@ -27,9 +27,10 @@ import {
   resolveDateTimeComparisonSelection,
   type GridToolbarFilterMenuModel,
 } from '../functions/gridToolbarFilters';
-import { normalizeFilterToBaseFilter } from '../functions/gridViewQuery';
+import { countFilterConditions, normalizeFilterToBaseFilter } from '../functions/gridViewQuery';
 import type { GridFindToolbarState } from '../orchestration/useGridFind';
 import BaseGridDateTimeFilterPopover from './BaseGridDateTimeFilterPopover.vue';
+import BaseGridFilterPopover from './BaseGridFilterPopover.vue';
 import BaseGridSortPopover from './BaseGridSortPopover.vue';
 
 const props = withDefaults(
@@ -39,6 +40,9 @@ const props = withDefaults(
     sorts?: readonly BaseSort[];
     group?: BaseView['group'];
     findState?: GridFindToolbarState;
+    containerId?: string;
+    searchRelationTargets?: BaseGridTableSource['searchRelationTargets'];
+    listAssigneeCandidates?: BaseGridTableSource['listAssigneeCandidates'];
     translate?: GridTranslateFn;
   }>(),
   {
@@ -55,6 +59,9 @@ const props = withDefaults(
       activeFlatRowIndex: null,
       unavailable: false,
     }),
+    containerId: undefined,
+    searchRelationTargets: undefined,
+    listAssigneeCandidates: undefined,
     translate: defaultGridMessageTranslate,
   }
 );
@@ -75,6 +82,8 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
 }
 
 const toolbarRootRef = ref<HTMLElement | null>(null);
+const filterPopoverOpen = ref(false);
+const filterAnchorEl = ref<HTMLElement | null>(null);
 const sortPopoverOpen = ref(false);
 const sortAnchorEl = ref<HTMLElement | null>(null);
 const findInputRef = ref<{ focus: () => void } | null>(null);
@@ -85,6 +94,7 @@ const pendingDateTimeFilter = ref<{
 } | null>(null);
 
 const normalizedFilter = computed(() => normalizeFilterToBaseFilter(props.filter));
+const filterCount = computed(() => countFilterConditions(normalizedFilter.value));
 const filterView = computed(() =>
   buildToolbarFilterView(props.columns, normalizedFilter.value, props.translate)
 );
@@ -166,6 +176,25 @@ function onGroupClear(): void {
   emit('update:group', null);
 }
 
+function toggleFilterPopover(event: MouseEvent): void {
+  if (filterPopoverOpen.value) {
+    filterPopoverOpen.value = false;
+    filterAnchorEl.value = null;
+    return;
+  }
+  const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  if (!target) return;
+  closeSortPopover();
+  closeDateTimeFilterPopover();
+  filterAnchorEl.value = target;
+  filterPopoverOpen.value = true;
+}
+
+function closeFilterPopover(): void {
+  filterPopoverOpen.value = false;
+  filterAnchorEl.value = null;
+}
+
 function toggleSortPopover(event: MouseEvent): void {
   if (sortPopoverOpen.value) {
     sortPopoverOpen.value = false;
@@ -174,6 +203,8 @@ function toggleSortPopover(event: MouseEvent): void {
   }
   const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
   if (!target) return;
+  closeFilterPopover();
+  closeDateTimeFilterPopover();
   sortAnchorEl.value = target;
   sortPopoverOpen.value = true;
 }
@@ -188,6 +219,7 @@ function toggleFindBar(): void {
     emit('find:close');
     return;
   }
+  closeFilterPopover();
   closeSortPopover();
   emit('find:open');
   void nextTick(() => {
@@ -214,6 +246,23 @@ function onFindKeydown(event: KeyboardEvent): void {
   <div ref="toolbarRootRef" class="base-grid-toolbar" data-base-grid-toolbar="true">
     <CommandBar :aria-label="tGrid('base.grid.toolbar.aria')" class="base-grid-toolbar__bar">
       <ToolbarGroup class="base-grid-toolbar__filters">
+        <ToolbarButton
+          :active="filterPopoverOpen || filterCount > 0"
+          :label="tGrid('base.grid.toolbar.filter')"
+          data-toolbar-trigger="filter"
+          @click="toggleFilterPopover"
+        >
+          <FilterIcon class="base-grid-toolbar__btn-icon" />
+          <span class="base-grid-toolbar__btn-text">{{ tGrid('base.grid.toolbar.filter') }}</span>
+          <span
+            v-if="filterCount > 0"
+            class="base-grid-toolbar__badge"
+            data-toolbar-badge="filter"
+          >
+            {{ filterCount }}
+          </span>
+        </ToolbarButton>
+
         <FilterMenu
           v-for="menu in filterView.menus"
           :key="menu.column.id"
@@ -336,6 +385,19 @@ function onFindKeydown(event: KeyboardEvent): void {
         </ToolbarButton>
       </ToolbarGroup>
     </CommandBar>
+
+    <BaseGridFilterPopover
+      v-if="filterPopoverOpen && filterAnchorEl"
+      :anchor-el="filterAnchorEl"
+      :columns="columns"
+      :filter="normalizedFilter"
+      :container-id="containerId"
+      :search-relation-targets="searchRelationTargets"
+      :list-assignee-candidates="listAssigneeCandidates"
+      :translate="translate"
+      @update:filter="emit('update:filter', $event)"
+      @close="closeFilterPopover"
+    />
 
     <BaseGridSortPopover
       v-if="sortPopoverOpen && sortAnchorEl"

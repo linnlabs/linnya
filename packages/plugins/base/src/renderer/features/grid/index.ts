@@ -337,6 +337,18 @@ export {
   type GridToolbarFilterMenuModel,
   type GridToolbarGroupMenuModel,
 } from './functions/gridToolbarFilters';
+export {
+  buildFilterFromDrafts,
+  compileFilterDraftToCondition,
+  conditionToFilterDraft,
+  createFilterDraftForColumn,
+  decomposeFilterToDrafts,
+  isValueFreeOperator,
+  switchFilterDraftField,
+  switchFilterDraftOperator,
+  type CompileFilterDraftResult,
+  type GridFilterDraftRow,
+} from './functions/gridFilterBuilder';
 export { resolveFloatingEditorAnchor } from './functions/gridFloatingEditorAnchor';
 export type {
   FloatingAnchorRect,
@@ -438,5 +450,6 @@ export { default as BaseGridCellEditor } from './ui/BaseGridCellEditor.vue';
 export { default as BaseGridCellSourceBadge } from './ui/BaseGridCellSourceBadge.vue';
 export { default as BaseGridChoiceAndDateEditor } from './ui/editors/BaseGridChoiceAndDateEditor.vue';
 export { default as BaseGridStructuredEditor } from './ui/editors/BaseGridStructuredEditor.vue';
+export { default as BaseGridFilterPopover } from './ui/BaseGridFilterPopover.vue';
 export { default as BaseGridViewToolbar } from './ui/BaseGridViewToolbar.vue';
 export { default as BaseTaskActionDialogs } from './ui/BaseTaskActionDialogs.vue';
