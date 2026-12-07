@@ -11,7 +11,7 @@ import type { BaseCommandReceipt } from '../shared/definitions/view';
 import { basePluginMeta } from '../shared/manifest/basePlugin';
 import { parseBaseCommand } from './features/tableCommands/parse';
 import { executeBaseCommand } from './features/tableCommands/execute';
-import { baseCliUsage } from './features/usage/baseCliUsage';
+import { baseCliHelp } from './features/usage/baseCliUsage';
 
 function reply(receipt: BaseCommandReceipt<unknown>, exitCode: number): BackendPluginCliResult {
   return { exitCode, stdout: JSON.stringify(receipt) + '\n', stderr: '' };
@@ -19,8 +19,8 @@ function reply(receipt: BaseCommandReceipt<unknown>, exitCode: number): BackendP
 export function createBaseCli(rowsFor: BaseRowsFor): BackendPluginCliContribution {
   return {
     prepare({ argv, conversationRoot }) {
-      if (!argv.length || (argv.length === 1 && argv[0] === '--help'))
-        return { status: 'completed', result: baseCliUsage(argv) };
+      const help = baseCliHelp(argv);
+      if (help) return { status: 'completed', result: help };
       if (argv[0] === 'generation' && ['submit', 'retry'].includes(argv[1]))
         return {
           status: 'completed',

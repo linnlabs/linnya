@@ -190,7 +190,7 @@ Agent 用 `write add` 或 `write batch` 登记。任务命令以行 ID、内容�
 
 本地 Renderer 可通过 `base:tasks` 读取项目待处理项、发出通过或退回命令。审核会把行改到完成或待办，保留指派。退回意见、版本和幂等回执在同一笔事务里保存。收回、通过、退回仅允许界面上的人操作，CLI 返回 `user_interface_required`。退回需要非空意见，下次领取回执带出 `returnNote`。手动设为进行中且没有领取者的行可直接收回。有领取对话时，用户点击收回会将任务改回待办。直接在状态格选择其他类别会保留所选状态。这两种操作通过宿主的一次性用户授权，在同一事务中清除领取、变更状态并记录收回原因。原对话再提交会收到 `claim_revoked`。若任务仍可领，原对话须用当前版本和新的幂等键显式领取后才能继续交付。领取、提交和主动释放在同一事务中变更状态与宿主领取者。具名指派取当前运行的 Agent ID，释放后其他对话可重新领取。
 
-命令入口、错误处置和随包技能见 [CLI 帮助](./src/cli/features/usage/baseCliUsage.ts) 和 [任务技能](./resources/skills/base-tasks/SKILL.md)。
+命令入口、错误处置和随包技能见 [CLI 帮助](./src/cli/features/usage/baseCliUsage.ts)、[普通表技能](./resources/skills/base-tables/SKILL.md) 和 [任务技能](./resources/skills/base-tasks/SKILL.md)。
 
 详情面板在打开任务或行版本变化时单独读取该行的交付说明与退回意见。交接重试沿用原记录。行窗口只携带协作状态；历史记录按行版本倒序，升级前没有保存的活动时间留空。
 
