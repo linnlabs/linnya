@@ -18,6 +18,11 @@ export const GALLERY_MESSAGES_ZH = {
   'base.gallery.imageCountBadge': '+{count}',
   'base.gallery.coverAlt': '{title} 封面图片',
   'base.gallery.moreFields': '还有 {count} 项',
+  'base.gallery.groupLabel': '分组',
+  'base.gallery.groupNone': '不分组',
+  'base.gallery.groupClearAria': '取消分组',
+  'base.gallery.groupToggleAria': '折叠或展开分组：{label}',
+  'base.gallery.groupCount': '{count}',
 } as const;
 
 export type GalleryMessageKey = keyof typeof GALLERY_MESSAGES_ZH;
@@ -36,6 +41,11 @@ export const GALLERY_MESSAGES_EN: Readonly<Record<GalleryMessageKey, string>> = 
   'base.gallery.imageCountBadge': '+{count}',
   'base.gallery.coverAlt': 'Cover image for {title}',
   'base.gallery.moreFields': '+{count} more',
+  'base.gallery.groupLabel': 'Group by',
+  'base.gallery.groupNone': 'None',
+  'base.gallery.groupClearAria': 'Clear grouping',
+  'base.gallery.groupToggleAria': 'Toggle group: {label}',
+  'base.gallery.groupCount': '{count}',
 };
 
 export function formatGalleryMessage(

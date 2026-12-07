@@ -1,6 +1,7 @@
 import type {
   BaseGridColumn,
   GridFindToolbarState,
+  GridGroupSection,
   GridUndoToolbarState,
   TableUndoRunResult,
 } from '../../grid';
@@ -24,6 +25,8 @@ export interface BaseGalleryExposedHandle {
   scrollToFraction(fraction: number): void;
   isVisibleRangeLoaded(): boolean;
   getScrollMetrics(): BaseGalleryScrollMetrics;
+  getGroups?(): readonly GridGroupSection[];
+  toggleGroupCollapsed?(keyId: string): void;
   getFindState(): GridFindToolbarState;
   openFind(): void;
   closeFind(): void;

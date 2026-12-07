@@ -4,11 +4,15 @@ import {
   computeCardFieldsBlockHeight,
   parseAssetsValue,
   type BaseGridColumn,
+  type GridGroupSection,
 } from '../../grid';
 import type { BaseGalleryImageColumn } from '../definitions/galleryTypes';
 
 export const GALLERY_MIN_CARD_WIDTH_PX = 236;
 export const GALLERY_CARD_GAP_PX = 16;
+export const GALLERY_GROUP_HEADER_HEIGHT_PX = 36;
+const GALLERY_GROUP_HEADER_GAP_PX = 10;
+const GALLERY_GROUP_SECTION_GAP_PX = 12;
 // 封面高度 148px + 底边线 1px；正文基础高度含卡片上下边框(2) + 内边距(20) + 标题行高(20) + 余量(6)。
 const GALLERY_COVER_HEIGHT_PX = 149;
 const GALLERY_BODY_BASE_HEIGHT_PX = 48;
@@ -202,5 +206,197 @@ export function computeGalleryVirtualWindow(params: {
     renderFirstRecord,
     renderLastRecord,
     rowSlots,
+  };
+}
+
+export type GroupedGalleryVirtualSlot =
+  | {
+      readonly kind: 'group-header';
+      readonly key: string;
+      readonly section: GridGroupSection;
+      readonly physicalTop: number;
+    }
+  | {
+      readonly kind: 'card-row';
+      readonly key: string;
+      readonly section: GridGroupSection;
+      readonly rowInGroupStart: number;
+      readonly recordCount: number;
+      readonly firstFlatIndex: number;
+      readonly physicalTop: number;
+    };
+
+export interface GroupedGalleryVirtualWindow {
+  readonly totalGridRows: number;
+  readonly logicalTotalHeight: number;
+  readonly physicalTotalHeight: number;
+  readonly isScaled: boolean;
+  readonly visibleFirstFlat: number;
+  readonly visibleLastFlat: number;
+  readonly renderFirstFlat: number;
+  readonly renderLastFlat: number;
+  readonly slots: readonly GroupedGalleryVirtualSlot[];
+}
+
+/**
+ * 分组画廊虚拟窗口计算：与网格共用 `GridGroupSection` 分组段结构，按分组头 + 组内多列卡片行排布并按视口裁剪。
+ */
+export function computeGroupedGalleryVirtualWindow(params: {
+  readonly sections: readonly GridGroupSection[];
+  readonly columnsPerRow: number;
+  readonly rowPitch: number;
+  readonly viewportHeight: number;
+  readonly physicalScrollTop: number;
+  readonly overscanRows?: number;
+  readonly maxPhysicalHeight?: number;
+}): GroupedGalleryVirtualWindow {
+  const {
+    sections,
+    columnsPerRow,
+    rowPitch,
+    viewportHeight,
+    physicalScrollTop,
+    overscanRows = 2,
+    maxPhysicalHeight = DEFAULT_MAX_PHYSICAL_BODY_HEIGHT,
+  } = params;
+
+  if (sections.length === 0 || columnsPerRow <= 0 || rowPitch <= 0) {
+    return {
+      totalGridRows: 0,
+      logicalTotalHeight: 0,
+      physicalTotalHeight: 0,
+      isScaled: false,
+      visibleFirstFlat: 0,
+      visibleLastFlat: -1,
+      renderFirstFlat: 0,
+      renderLastFlat: -1,
+      slots: [],
+    };
+  }
+
+  interface SectionSpan {
+    readonly section: GridGroupSection;
+    readonly headerTop: number;
+    readonly cardsTop: number;
+    readonly gridRowCount: number;
+    readonly endBottom: number;
+  }
+
+  const spans: SectionSpan[] = [];
+  let cursorY = 0;
+  let totalGridRows = 0;
+
+  for (const section of sections) {
+    const headerTop = cursorY;
+    cursorY += GALLERY_GROUP_HEADER_HEIGHT_PX;
+    const gridRowCount =
+      section.collapsed || section.visibleDataCount <= 0
+        ? 0
+        : Math.ceil(section.visibleDataCount / columnsPerRow);
+    const cardsTop = cursorY + (gridRowCount > 0 ? GALLERY_GROUP_HEADER_GAP_PX : 0);
+    if (gridRowCount > 0) {
+      cursorY = cardsTop + gridRowCount * rowPitch;
+      totalGridRows += gridRowCount;
+    }
+    const endBottom = cursorY;
+    cursorY += GALLERY_GROUP_SECTION_GAP_PX;
+    spans.push({ section, headerTop, cardsTop, gridRowCount, endBottom });
+  }
+
+  const logicalTotalHeight = Math.max(0, cursorY - GALLERY_GROUP_SECTION_GAP_PX);
+  const safeViewport = Math.max(rowPitch, viewportHeight);
+  const isScaled = logicalTotalHeight > maxPhysicalHeight;
+  const physicalTotalHeight = isScaled ? maxPhysicalHeight : logicalTotalHeight;
+
+  const logicalMaxTop = Math.max(0, logicalTotalHeight - safeViewport);
+  const physicalMaxTop = Math.max(0, physicalTotalHeight - safeViewport);
+  const clampedPhysicalTop = Math.max(0, Math.min(physicalMaxTop, physicalScrollTop));
+  const logicalScrollTop =
+    isScaled && physicalMaxTop > 0
+      ? (clampedPhysicalTop / physicalMaxTop) * logicalMaxTop
+      : clampedPhysicalTop;
+
+  const visibleTop = logicalScrollTop;
+  const visibleBottom = logicalScrollTop + safeViewport;
+  const overscanPx = overscanRows * rowPitch;
+  const renderTop = Math.max(0, visibleTop - overscanPx);
+  const renderBottom = visibleBottom + overscanPx;
+
+  const toPhysical = (logicalY: number) =>
+    isScaled ? clampedPhysicalTop + (logicalY - logicalScrollTop) : logicalY;
+
+  const slots: GroupedGalleryVirtualSlot[] = [];
+  let visibleFirstFlat = Number.POSITIVE_INFINITY;
+  let visibleLastFlat = -1;
+  let renderFirstFlat = Number.POSITIVE_INFINITY;
+  let renderLastFlat = -1;
+
+  for (const span of spans) {
+    if (span.endBottom < renderTop) continue;
+    if (span.headerTop > renderBottom) break;
+
+    const headerBottom = span.headerTop + GALLERY_GROUP_HEADER_HEIGHT_PX;
+    if (headerBottom >= renderTop && span.headerTop <= renderBottom) {
+      slots.push({
+        kind: 'group-header',
+        key: `gh:${span.section.keyId}`,
+        section: span.section,
+        physicalTop: toPhysical(span.headerTop),
+      });
+      renderFirstFlat = Math.min(renderFirstFlat, span.section.headerFlatIndex);
+      renderLastFlat = Math.max(renderLastFlat, span.section.headerFlatIndex);
+      if (headerBottom >= visibleTop && span.headerTop <= visibleBottom) {
+        visibleFirstFlat = Math.min(visibleFirstFlat, span.section.headerFlatIndex);
+        visibleLastFlat = Math.max(visibleLastFlat, span.section.headerFlatIndex);
+      }
+    }
+
+    if (span.gridRowCount === 0) continue;
+    const firstRenderRow = Math.max(
+      0,
+      Math.floor((renderTop - span.cardsTop) / rowPitch)
+    );
+    const lastRenderRow = Math.min(
+      span.gridRowCount - 1,
+      Math.ceil((renderBottom - span.cardsTop) / rowPitch) - 1
+    );
+    if (lastRenderRow < firstRenderRow) continue;
+
+    for (let r = firstRenderRow; r <= lastRenderRow; r += 1) {
+      const rowLogicalTop = span.cardsTop + r * rowPitch;
+      const rowLogicalBottom = rowLogicalTop + rowPitch;
+      const rowInGroupStart = r * columnsPerRow;
+      const recordCount = Math.min(columnsPerRow, span.section.visibleDataCount - rowInGroupStart);
+      if (recordCount <= 0) continue;
+      const firstFlatIndex = span.section.firstDataFlatIndex + rowInGroupStart;
+      const lastFlatIndex = firstFlatIndex + recordCount - 1;
+      slots.push({
+        kind: 'card-row',
+        key: `gr:${span.section.keyId}:${r}`,
+        section: span.section,
+        rowInGroupStart,
+        recordCount,
+        firstFlatIndex,
+        physicalTop: toPhysical(rowLogicalTop),
+      });
+      renderFirstFlat = Math.min(renderFirstFlat, firstFlatIndex);
+      renderLastFlat = Math.max(renderLastFlat, lastFlatIndex);
+      if (rowLogicalBottom >= visibleTop && rowLogicalTop <= visibleBottom) {
+        visibleFirstFlat = Math.min(visibleFirstFlat, firstFlatIndex);
+        visibleLastFlat = Math.max(visibleLastFlat, lastFlatIndex);
+      }
+    }
+  }
+
+  return {
+    totalGridRows,
+    logicalTotalHeight,
+    physicalTotalHeight,
+    isScaled,
+    visibleFirstFlat: Number.isFinite(visibleFirstFlat) ? visibleFirstFlat : 0,
+    visibleLastFlat,
+    renderFirstFlat: Number.isFinite(renderFirstFlat) ? renderFirstFlat : 0,
+    renderLastFlat,
+    slots,
   };
 }

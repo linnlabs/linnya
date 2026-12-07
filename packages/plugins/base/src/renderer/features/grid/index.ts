@@ -523,6 +523,8 @@ export { useGridEditController } from './orchestration/useGridEditController';
 export type { GridEditControllerOptions } from './orchestration/useGridEditController';
 export { waitForSyncedOptionId } from './orchestration/useInlineOptionCreation';
 export { useGridFind } from './orchestration/useGridFind';
+export { useGridGrouping } from './orchestration/useGridGrouping';
+export type { GridGroupedFlatEntry, GridGroupingOptions } from './orchestration/useGridGrouping';
 export type {
   GridFindMatch,
   GridFindOptions,

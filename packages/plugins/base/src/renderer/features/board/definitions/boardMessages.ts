@@ -31,6 +31,8 @@ export const BOARD_MESSAGES_ZH = {
   'base.board.addCardConfirm': '创建',
   'base.board.addCardCancel': '取消',
   'base.board.addCardFailed': '新建卡片失败：{reason}',
+  'base.board.collapseLaneAria': '折叠「{lane}」列',
+  'base.board.expandLaneAria': '展开「{lane}」列',
 } as const;
 
 export type BoardMessageKey = keyof typeof BOARD_MESSAGES_ZH;
@@ -63,6 +65,8 @@ export const BOARD_MESSAGES_EN: Readonly<Record<BoardMessageKey, string>> = {
   'base.board.addCardConfirm': 'Create',
   'base.board.addCardCancel': 'Cancel',
   'base.board.addCardFailed': 'Failed to create card: {reason}',
+  'base.board.collapseLaneAria': 'Collapse column "{lane}"',
+  'base.board.expandLaneAria': 'Expand column "{lane}"',
 };
 
 export function formatBoardMessage(

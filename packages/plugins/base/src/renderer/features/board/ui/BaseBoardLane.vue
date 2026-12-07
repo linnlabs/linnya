@@ -3,6 +3,7 @@ import type { BaseWindowRow } from '@plugin/base/shared';
 import { BOARD_CLASSES, BaseButton, CustomTextInput, IconButton, TagChip } from '@linnya/renderer-ui';
 import {
   AddIcon,
+  ChevronIcon,
   ClockIcon,
   MoreIcon,
   ProgressCircleIcon,
@@ -39,6 +40,7 @@ const props = withDefaults(
     drag: BaseBoardDragState | null;
     openMenuRowId: string | null;
     activeFindCardIndex?: number | null;
+    collapsed?: boolean;
     canAddCard?: boolean;
     addingCard?: boolean;
     getCard: (laneKeyId: string, cardIndex: number) => BaseWindowRow | undefined;
@@ -47,6 +49,7 @@ const props = withDefaults(
   {
     groupColumn: null,
     activeFindCardIndex: null,
+    collapsed: false,
     canAddCard: false,
     addingCard: false,
     translate: defaultBoardTranslate,
@@ -78,6 +81,7 @@ const emit = defineEmits<{
     direction: 'up' | 'down' | 'left' | 'right',
   ];
   createCard: [lane: BaseBoardLane, title: string];
+  toggleCollapse: [laneKeyId: string];
 }>();
 
 const composingCard = shallowRef(false);
@@ -161,6 +165,7 @@ const isDropTarget = computed(
 );
 
 function emitViewportDemand(): void {
+  if (props.collapsed) return;
   emit('syncViewport', props.lane.keyId, {
     visibleFirst: cardWindow.value.visibleFirst,
     visibleLast: cardWindow.value.visibleLast,
@@ -287,6 +292,7 @@ watch(
   () => [
     props.lane.keyId,
     props.lane.count,
+    props.collapsed,
     cardWindow.value.renderFirst,
     cardWindow.value.renderLast,
   ],
@@ -327,12 +333,35 @@ defineExpose({ scrollToCard, scrollToFraction, focusCardAt, getMetrics });
       'base-board__lane-shell',
       {
         [BOARD_CLASSES.laneUnset]: lane.isEmpty,
+        'base-board__lane-shell--collapsed': collapsed,
         'is-drop-target': isDropTarget,
       },
     ]"
     :data-board-lane-key="lane.keyId"
+    :data-board-lane-collapsed="collapsed ? 'true' : undefined"
     :aria-label="lane.name"
   >
+    <div
+      v-if="collapsed"
+      class="base-board__lane-collapsed-strip"
+      data-board-lane-collapsed-strip="true"
+      @click="emit('toggleCollapse', lane.keyId)"
+    >
+      <IconButton
+        size="xs"
+        variant="ghost"
+        class="base-board__lane-collapse-btn"
+        :label="formatBoardMessage(translate, 'base.board.expandLaneAria', { lane: lane.name })"
+        data-board-lane-toggle-collapse="true"
+        @click.stop="emit('toggleCollapse', lane.keyId)"
+      >
+        <ChevronIcon direction="right" />
+      </IconButton>
+      <span :class="BOARD_CLASSES.count" data-board-lane-count="true">{{ lane.count }}</span>
+      <span class="base-board__lane-collapsed-title">{{ lane.name }}</span>
+    </div>
+
+    <template v-else>
     <p
       :class="BOARD_CLASSES.head"
       :data-board-lane-choice-display="!lane.isEmpty ? laneChoiceDisplay : undefined"
@@ -392,6 +421,16 @@ defineExpose({ scrollToCard, scrollToFraction, focusCardAt, getMetrics });
         <span :class="BOARD_CLASSES.name">{{ lane.name }}</span>
       </template>
       <span :class="BOARD_CLASSES.count" data-board-lane-count="true">{{ lane.count }}</span>
+      <IconButton
+        size="xs"
+        variant="ghost"
+        class="base-board__lane-collapse-btn"
+        :label="formatBoardMessage(translate, 'base.board.collapseLaneAria', { lane: lane.name })"
+        data-board-lane-toggle-collapse="true"
+        @click="emit('toggleCollapse', lane.keyId)"
+      >
+        <ChevronIcon direction="left" />
+      </IconButton>
     </p>
 
     <div
@@ -554,5 +593,6 @@ defineExpose({ scrollToCard, scrollToFraction, focusCardAt, getMetrics });
         </BaseButton>
       </div>
     </div>
+    </template>
   </section>
 </template>
