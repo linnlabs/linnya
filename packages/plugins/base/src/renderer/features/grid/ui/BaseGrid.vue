@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { BaseView, BaseWindowRow } from '@plugin/base/shared';
 import { IconButton } from '@linnya/renderer-ui';
-import { AddIcon, DeleteIcon } from '@linnya/renderer-ui/icons';
+import { AddIcon, DeleteIcon, FullscreenIcon } from '@linnya/renderer-ui/icons';
 import { computed, shallowRef } from 'vue';
 import { defaultGridText } from '../../localization/messages';
 import type { GridCellEditorRegistration, GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
@@ -24,6 +24,7 @@ import {
 import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
 import { formatInvalidReferenceNotices } from '../functions/gridColumnMenu';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
+import { resolveGridStatusBanner } from '../functions/gridStatusBanner';
 import { checkManualRowReorderAllowed } from '../functions/gridStructureOps';
 import { useGridRuntime } from '../orchestration/useGridRuntime';
 import BaseGridCellDisplay from './BaseGridCellDisplay.vue';
@@ -32,7 +33,11 @@ import BaseGridColumnDialogs from './BaseGridColumnDialogs.vue';
 import BaseGridColumnMenu from './BaseGridColumnMenu.vue';
 import BaseGridFloatingEditor from './BaseGridFloatingEditor.vue';
 import BaseGridHeader from './BaseGridHeader.vue';
-import BaseGridStatusBanners, { type GridStatusBannerModel } from './BaseGridStatusBanners.vue';
+import BaseGridStatusBanners from './BaseGridStatusBanners.vue';
+
+const emit = defineEmits<{
+  openRowDetail: [rowId: string];
+}>();
 
 const props = withDefaults(
   defineProps<{
@@ -182,69 +187,30 @@ function shouldShowRowDragHandle(rowIndex: number, rowId: string | undefined): b
   );
 }
 
-const statusBanner = computed<GridStatusBannerModel | null>(() => {
-  const copy = copyController.state.value;
-  if (copy.active) {
-    return {
-      isError: false,
-      text: tGrid('base.grid.copy.progress', { loaded: copy.loadedRows, total: copy.totalRows }),
-      actionLabel: tGrid('base.grid.action.cancel'),
-      onAction: copyController.cancelCopy,
-    };
-  }
-  if (copy.errorMessage) {
-    return {
-      isError: true,
-      text: resolveGridText(props.translate, copy.errorMessage),
-      actionLabel: tGrid('base.grid.action.close'),
-      onAction: copyController.dismissError,
-    };
-  }
-  if (pasteAndFill.state.value.summaryMessage) {
-    return {
-      isError: true,
-      text: resolveGridText(props.translate, pasteAndFill.state.value.summaryMessage),
-      actionLabel: tGrid('base.grid.action.clearIssues'),
-      onAction: pasteAndFill.clearIssues,
-    };
-  }
-  if (structureOps.noticeMessage.value) {
-    return {
-      isError: true,
-      text: resolveGridText(props.translate, structureOps.noticeMessage.value),
-      actionLabel: tGrid('base.grid.action.close'),
-      onAction: structureOps.clearNotice,
-    };
-  }
-  if (editController.transientError.value) {
-    return {
-      isError: true,
-      text: editController.transientError.value,
-      actionLabel: tGrid('base.grid.action.close'),
-      onAction: editController.clearTransientError,
-    };
-  }
-  if (columnMenu.notice.value) {
-    return {
-      isError: columnMenu.notice.value.isError,
-      text: columnMenu.notice.value.text,
-      actionLabel: tGrid('base.grid.action.close'),
-      onAction: columnMenu.clearNotice,
-    };
-  }
-  const undo = columnMenu.pendingUndo.value;
-  if (undo) {
-    return {
-      isError: false,
-      text: tGrid('base.grid.column.undoPrompt', { column: undo.columnLabel }),
-      actionLabel: tGrid('base.grid.action.undo'),
-      onAction: () => void columnMenu.undoLastColumnChange(),
-      secondaryLabel: tGrid('base.grid.action.close'),
-      onSecondaryAction: columnMenu.clearPendingUndo,
-    };
-  }
-  return null;
-});
+function shouldShowRowExpandButton(rowIndex: number, rowId: string | undefined): boolean {
+  if (!rowId || isRowEditing(rowId)) return false;
+  return hoveredRowIndex.value === rowIndex || isRowActive(rowIndex);
+}
+
+const statusBanner = computed(() =>
+  resolveGridStatusBanner({
+    translate: props.translate,
+    copyState: copyController.state.value,
+    cancelCopy: copyController.cancelCopy,
+    dismissCopyError: copyController.dismissError,
+    pasteState: pasteAndFill.state.value,
+    clearPasteIssues: pasteAndFill.clearIssues,
+    structureNotice: structureOps.noticeMessage.value,
+    clearStructureNotice: structureOps.clearNotice,
+    editTransientError: editController.transientError.value,
+    clearEditTransientError: editController.clearTransientError,
+    columnNotice: columnMenu.notice.value,
+    clearColumnNotice: columnMenu.clearNotice,
+    pendingColumnUndo: columnMenu.pendingUndo.value,
+    undoLastColumnChange: () => void columnMenu.undoLastColumnChange(),
+    clearPendingColumnUndo: columnMenu.clearPendingUndo,
+  })
+);
 
 const activeEditErrorMessage = computed(() => {
   const raw = editController.session.value?.errorMessage;
@@ -412,8 +378,8 @@ defineExpose(exposed);
             :class="{
               'base-grid__cell--numeric': frozenLeftRegistration.numeric,
               'base-grid__cell--pending': !item.record,
-              'base-grid__cell--editing': editController.isEditingCell(
-                item.record?.rowId ?? null,
+              'base-grid__cell--editing': isInlineEditingCell(
+                item.record?.rowId,
                 columnSplit.frozenLeftColumn.id
               ),
               'base-grid__cell--with-row-drag': hasRowReorderPort,
@@ -491,6 +457,23 @@ defineExpose(exposed);
             <template v-else>{{
               formatPlainCell(item.record, columnSplit.frozenLeftColumn, frozenLeftRegistration, '…')
             }}</template>
+            <span
+              v-if="shouldShowRowExpandButton(item.slot.index, item.record?.rowId) && item.record"
+              class="base-grid__row-expand"
+              @mousedown.stop
+              @dblclick.stop
+            >
+              <IconButton
+                size="xs"
+                variant="ghost"
+                :label="tGrid('base.grid.row.expandDetailAria')"
+                data-row-action="expand-detail"
+                :data-row-id="item.record.rowId"
+                @click.stop="emit('openRowDetail', item.record.rowId)"
+              >
+                <FullscreenIcon />
+              </IconButton>
+            </span>
             <div
               v-if="isFillHandleCell(item.slot.index, 0)"
               class="base-grid__fill-handle"
@@ -511,8 +494,8 @@ defineExpose(exposed);
               :class="{
                 'base-grid__cell--numeric': entry.registration.numeric,
                 'base-grid__cell--pending': !item.record,
-                'base-grid__cell--editing': editController.isEditingCell(
-                  item.record?.rowId ?? null,
+                'base-grid__cell--editing': isInlineEditingCell(
+                  item.record?.rowId,
                   entry.column.id
                 ),
               }"

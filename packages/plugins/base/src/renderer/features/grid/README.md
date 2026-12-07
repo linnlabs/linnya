@@ -36,3 +36,4 @@
    - 粘贴、填充（向下、向右循环照抄，不推断序列）、`Delete`/`Backspace` 选区清空与 `Cmd/Ctrl+X` 剪切（先复制成功后再清格，复制失败或取消不改动数据）统一映射到当前视图的可见行与可见列（筛选掉的行不受影响、隐藏列不占输入格、可见只读列占位并报错），非文本列按 `CellEditorRegistry` 登记的共享语义规则（复用 `@app/schemas` 数字、日期、日期时间、勾选解析及选项名匹配）转换粘贴文本，结构化列（关系、图片、交给谁、周期）允许空串清空、拒绝非空纯文本粘贴且支持同列向下无损填充；单次上限 500 行，经 `source.operations.writeCells` 原子提交（全成或全退），任一格不合格即整批不写并逐格标出真正失败的单元格（忽略仅标记为 `rolled_back` 的回滚格）。
 6. **列与行结构操作边界**：标题列固定在第一列，不可拖走、不可被其他列插到前面、不可隐藏；视图设有排序时禁止手动拖动行顺序并给出明确原因；列宽、列序、隐藏/恢复列走 `source.operations.saveViewColumns`，行新增、删除与手动拖序分别走 `source.operations.addRow`、`deleteRow` 与 `moveRow`。
 7. **列头菜单与失效引用**：列改名、删除（提交后提供撤回）、编辑选项（`select`/`multi_select`/`status`）与改类型（先调用 `previewType` 展示受影响数、清空数与样例再确认；遇 `preview_stale` 自动重新预览）走 `source.columnOperations`；视图含 `invalidReferences` 时在网格顶部以 `role="status"` 明确提示。
+8. **行详情展开入口**：悬停或选中行时在冻结首列右侧显示紧凑展开按钮（使用 `@linnya/renderer-ui` 的 `IconButton` + `FullscreenIcon`），点击只向上发出 `openRowDetail(rowId)` 事件，不拦截单元格编辑也不耦合详情面板实现。

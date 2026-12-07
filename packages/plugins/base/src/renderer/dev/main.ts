@@ -1,5 +1,6 @@
 import type { JsonValue } from '@app/schemas';
 import type { BaseSort, BaseView } from '@plugin/base/shared';
+import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import { createApp, defineComponent, h, shallowRef } from 'vue';
 import '@linnya/renderer-ui/tokens.css';
 import '@linnya/renderer-ui/styles.css';
@@ -91,6 +92,7 @@ interface BaseGridDevHandle {
   scrollToHorizontalFraction(fraction: number): void;
   stepRow(action: RowKeyboardStepAction): number;
   writeCellValue(rowIndex: number, columnId: string, value: JsonValue): Promise<boolean>;
+  getExpandedRowDetailIds(): readonly string[];
 }
 
 declare global {
@@ -251,6 +253,7 @@ const DevGridApp = defineComponent({
           }
     );
     let lastCopiedPayload: GridClipboardPayload | null = null;
+    const expandedRowDetailIds: string[] = [];
 
     async function devClipboardWriter(payload: GridClipboardPayload): Promise<void> {
       lastCopiedPayload = payload;
@@ -389,6 +392,7 @@ const DevGridApp = defineComponent({
       stepRow: action => gridRef.value?.stepRow(action) ?? -1,
       writeCellValue: (rowIndex, columnId, value) =>
         gridRef.value?.writeCellValue(rowIndex, columnId, value) ?? Promise.resolve(false),
+      getExpandedRowDetailIds: () => [...expandedRowDetailIds],
     };
 
     return () =>
@@ -402,8 +406,21 @@ const DevGridApp = defineComponent({
         prefetchEnabled,
         clipboardWriter: devClipboardWriter,
         emptyText: baseText('base.document.empty').fallback,
+        onOpenRowDetail: (rowId: string) => {
+          expandedRowDetailIds.push(rowId);
+        },
       });
   },
 });
 
-createApp(DevGridApp).mount('#app');
+const app = createApp(DevGridApp);
+app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+  message: (_key, fallback, params) => {
+    if (!params) return fallback;
+    return fallback.replace(/\{(\w+)\}/g, (match, name: string) => {
+      const value = params[name];
+      return value === undefined ? match : String(value);
+    });
+  },
+});
+app.mount('#app');
