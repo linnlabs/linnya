@@ -20,6 +20,7 @@ import {
   isColumnGroupable,
   isConditionGroup,
   normalizeFilterToBaseFilter,
+  type GridFilterSummaryLabelResolvers,
 } from './gridViewQuery';
 
 export const TOOLBAR_FILTER_ALL_VALUE = '__all__';
@@ -323,7 +324,8 @@ function replaceOrAppendCondition(
 export function buildToolbarFilterView(
   columns: readonly BaseGridColumn[],
   rawFilter: BaseView['filter'] | undefined,
-  translate: GridTranslateFn = defaultGridMessageTranslate
+  translate: GridTranslateFn = defaultGridMessageTranslate,
+  labelResolvers?: GridFilterSummaryLabelResolvers
 ): {
   readonly menus: readonly GridToolbarFilterMenuModel[];
   readonly chips: readonly GridToolbarConditionChipModel[];
@@ -402,7 +404,7 @@ export function buildToolbarFilterView(
     if (isConditionGroup(term)) {
       const innerParts = [
         ...term.terms.map(child =>
-          formatConditionSummary(child, colById.get(child.fieldId), translate)
+          formatConditionSummary(child, colById.get(child.fieldId), translate, labelResolvers)
         ),
         ...(term.relativeDates ?? []).map(rel =>
           formatRelativeDateSummary(rel, colById.get(rel.fieldId), translate)
@@ -416,7 +418,7 @@ export function buildToolbarFilterView(
     }
     chips.push({
       key: `c:${termIndex}`,
-      text: formatConditionSummary(term, colById.get(term.fieldId), translate),
+      text: formatConditionSummary(term, colById.get(term.fieldId), translate, labelResolvers),
       termIndex,
     });
   });

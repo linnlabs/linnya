@@ -69,6 +69,7 @@ import {
   isRelativeDateOperator,
   type GridConditionGroup,
   type GridFilterOperator,
+  type GridFilterSummaryLabelResolvers,
 } from '../functions/gridViewQuery';
 
 const props = withDefaults(
@@ -79,18 +80,22 @@ const props = withDefaults(
     containerId?: string;
     searchRelationTargets?: BaseGridTableSource['searchRelationTargets'];
     listAssigneeCandidates?: BaseGridTableSource['listAssigneeCandidates'];
+    labelResolvers?: GridFilterSummaryLabelResolvers;
     translate?: GridTranslateFn;
   }>(),
   {
     containerId: undefined,
     searchRelationTargets: undefined,
     listAssigneeCandidates: undefined,
+    labelResolvers: undefined,
     translate: defaultGridMessageTranslate,
   }
 );
 
 const emit = defineEmits<{
   'update:filter': [filter: BaseFilter];
+  cacheRelationLabels: [columnId: string, items: readonly BaseGridRelationCandidate[]];
+  cacheAssigneeLabels: [items: readonly BaseGridAssigneeCandidate[]];
   close: [];
 }>();
 
@@ -207,7 +212,9 @@ const loadingRelationCols = new Set<string>();
 async function loadAssigneeCandidates(): Promise<void> {
   if (!props.listAssigneeCandidates || !props.containerId) return;
   try {
-    assigneeCandidates.value = await props.listAssigneeCandidates(props.containerId);
+    const items = await props.listAssigneeCandidates(props.containerId);
+    assigneeCandidates.value = items;
+    if (items.length > 0) emit('cacheAssigneeLabels', items);
   } catch {
     assigneeCandidates.value = [];
   }
@@ -228,6 +235,7 @@ async function ensureRelationCandidates(column: BaseGridColumn): Promise<void> {
       ...relationCandidatesByCol.value,
       [column.id]: items,
     };
+    if (items.length > 0) emit('cacheRelationLabels', column.id, items);
   } catch {
     relationCandidatesByCol.value = {
       ...relationCandidatesByCol.value,
@@ -545,7 +553,12 @@ function applyPickedTime(
 function formatPreservedGroupSummary(group: GridConditionGroup): string {
   const innerParts = [
     ...group.terms.map(term =>
-      formatConditionSummary(term, colById.value.get(term.fieldId), props.translate)
+      formatConditionSummary(
+        term,
+        colById.value.get(term.fieldId),
+        props.translate,
+        props.labelResolvers
+      )
     ),
     ...(group.relativeDates ?? []).map(rel =>
       formatRelativeDateSummary(rel, colById.value.get(rel.fieldId), props.translate)

@@ -444,6 +444,7 @@ export type {
   GridConditionGroup,
   GridConditionKind,
   GridFilterOperator,
+  GridFilterSummaryLabelResolvers,
   GridFilterTerm,
   GridRelativeDateOperator,
   GridRelativeDatePeriod,

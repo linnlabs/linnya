@@ -615,4 +615,55 @@ describe('BaseGridViewToolbar', () => {
       host.remove();
     }
   });
+
+  it('displays human-readable relation target titles and assignee names in collapsed filter chips', async () => {
+    const filterRef = ref<BaseFilter>({
+      kind: 'all',
+      terms: [
+        { kind: 'references', fieldId: 'c_rel', target: { kind: 'record', id: 'uuid-record-001' } },
+        { kind: 'actor_is', fieldId: 'c_actor', actor: { kind: 'user', id: 'local' } },
+        { kind: 'actor_is', fieldId: 'c_actor', actor: { kind: 'agent', id: 'agent_reviewer' } },
+      ],
+    });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    const app = createApp({
+      render: () =>
+        h(BaseGridViewToolbar, {
+          columns: allColumns,
+          filter: filterRef.value,
+          containerId: 'tbl_readable',
+          searchRelationTargets: async () => [
+            { kind: 'record' as const, id: 'uuid-record-001', title: '深空工坊' },
+          ],
+          listAssigneeCandidates: async () => [
+            { actor: { kind: 'user' as const, id: 'local' }, label: '我（当前用户）' },
+            { actor: { kind: 'agent' as const, id: 'agent_reviewer' }, label: '审校 Agent' },
+          ],
+        }),
+    });
+
+    try {
+      app.mount(host);
+      await nextTick();
+      await Promise.resolve();
+      await nextTick();
+
+      const chipTexts = Array.from(
+        host.querySelectorAll<HTMLElement>('[data-toolbar-condition-chip="true"]')
+      ).map(el => el.textContent?.trim() ?? '');
+
+      expect(chipTexts).toEqual([
+        expect.stringContaining('深空工坊'),
+        expect.stringContaining('我（当前用户）'),
+        expect.stringContaining('审校 Agent'),
+      ]);
+      expect(chipTexts.join(' ')).not.toContain('uuid-record-001');
+      expect(chipTexts.join(' ')).not.toContain('local');
+    } finally {
+      app.unmount();
+      host.remove();
+    }
+  });
 });

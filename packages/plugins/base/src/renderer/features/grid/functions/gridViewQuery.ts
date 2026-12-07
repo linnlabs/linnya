@@ -280,10 +280,23 @@ export function buildBaseViewOrder(
   return { hasSort: true, sorts: [first, ...rest] };
 }
 
+export interface GridFilterSummaryLabelResolvers {
+  readonly resolveRelationTargetLabel?: (
+    columnId: string,
+    target: { readonly kind: 'record' | 'document'; readonly id: string }
+  ) => string | undefined;
+  readonly resolveAssigneeLabel?: (
+    actor:
+      | { readonly kind: 'user' | 'agent'; readonly id: string }
+      | { readonly kind: 'external' }
+  ) => string | undefined;
+}
+
 export function formatConditionSummary(
   condition: SemanticRecordCondition,
   column: BaseGridColumn | undefined,
-  translate: GridTranslateFn = defaultGridMessageTranslate
+  translate: GridTranslateFn = defaultGridMessageTranslate,
+  labelResolvers?: GridFilterSummaryLabelResolvers
 ): string {
   const fieldLabel = column?.label ?? condition.fieldId;
   const opLabel = resolveGridText(translate, getComparisonMessageKey(condition.kind, column?.type));
@@ -315,13 +328,20 @@ export function formatConditionSummary(
     return `${fieldLabel} ${opLabel} ${names.join('、')}`;
   }
   if (condition.kind === 'references') {
-    return `${fieldLabel} ${opLabel} ${condition.target.id}`;
+    const resolved = labelResolvers
+      ?.resolveRelationTargetLabel?.(condition.fieldId, condition.target)
+      ?.trim();
+    return `${fieldLabel} ${opLabel} ${resolved || condition.target.id}`;
   }
   if (condition.kind === 'actor_is') {
+    const resolved = labelResolvers?.resolveAssigneeLabel?.(condition.actor)?.trim();
     const label =
-      condition.actor.kind === 'external'
+      resolved ||
+      (condition.actor.kind === 'external'
         ? formatGridMessage(translate, 'base.grid.filter.actorExternal')
-        : condition.actor.id;
+        : condition.actor.kind === 'user' && condition.actor.id === 'local'
+          ? formatGridMessage(translate, 'base.grid.filter.actorLocal')
+          : condition.actor.id);
     return `${fieldLabel} ${opLabel} ${label}`;
   }
   if (!('value' in condition)) {

@@ -27,7 +27,14 @@ import {
   type GridMessageKey,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import type { BaseGridColumn, BaseGridRowHeight, BaseGridTableSource } from '../definitions/gridTypes';
+import type {
+  BaseGridAssigneeCandidate,
+  BaseGridColumn,
+  BaseGridRelationCandidate,
+  BaseGridRowHeight,
+  BaseGridTableSource,
+} from '../definitions/gridTypes';
+import { actorIdentityKey } from '../functions/cellValueParsing';
 import {
   TOOLBAR_FILTER_ALL_VALUE,
   applyToolbarDateTimeFilterSelection,
@@ -37,7 +44,12 @@ import {
   resolveDateTimeComparisonSelection,
   type GridToolbarFilterMenuModel,
 } from '../functions/gridToolbarFilters';
-import { countFilterConditions, normalizeFilterToBaseFilter } from '../functions/gridViewQuery';
+import {
+  countFilterConditions,
+  isConditionGroup,
+  normalizeFilterToBaseFilter,
+  type GridFilterSummaryLabelResolvers,
+} from '../functions/gridViewQuery';
 import type { GridFindToolbarState } from '../orchestration/useGridFind';
 import type { GridUndoToolbarState } from '../orchestration/useTableUndoHistory';
 import BaseGridDateTimeFilterPopover from './BaseGridDateTimeFilterPopover.vue';
@@ -130,8 +142,140 @@ const pendingDateTimeFilter = ref<{
 
 const normalizedFilter = computed(() => normalizeFilterToBaseFilter(props.filter));
 const filterCount = computed(() => countFilterConditions(normalizedFilter.value));
+
+// ---------- 关系目标标题与负责人名称缓存（供收起后的条件标签与嵌套组摘要展示可读名称）----------
+const relationLabelMap = ref<Readonly<Record<string, string>>>({});
+const assigneeLabelMap = ref<Readonly<Record<string, string>>>({});
+const loadedRelationLabelCols = new Set<string>();
+let loadedAssigneeLabelsContainerId: string | null = null;
+let summaryLabelLoadGen = 0;
+
+function cacheRelationLabels(columnId: string, items: readonly BaseGridRelationCandidate[]): void {
+  if (items.length === 0) return;
+  const next = { ...relationLabelMap.value };
+  let changed = false;
+  for (const item of items) {
+    const key = `${columnId}:${item.kind}:${item.id}`;
+    if (item.title && next[key] !== item.title) {
+      next[key] = item.title;
+      changed = true;
+    }
+  }
+  if (changed) relationLabelMap.value = next;
+}
+
+function cacheAssigneeLabels(items: readonly BaseGridAssigneeCandidate[]): void {
+  if (items.length === 0) return;
+  const next = { ...assigneeLabelMap.value };
+  let changed = false;
+  for (const item of items) {
+    const key = actorIdentityKey(item.actor);
+    if (item.label && next[key] !== item.label) {
+      next[key] = item.label;
+      changed = true;
+    }
+  }
+  if (changed) assigneeLabelMap.value = next;
+}
+
+const summaryLabelResolvers = computed<GridFilterSummaryLabelResolvers>(() => {
+  const relMap = relationLabelMap.value;
+  const actorMap = assigneeLabelMap.value;
+  return {
+    resolveRelationTargetLabel: (columnId, target) => relMap[`${columnId}:${target.kind}:${target.id}`],
+    resolveAssigneeLabel: actor => actorMap[actorIdentityKey(actor)],
+  };
+});
+
+async function hydrateFilterSummaryLabels(): Promise<void> {
+  const containerId = props.containerId;
+  if (!containerId) return;
+  const myGen = summaryLabelLoadGen;
+  const allTerms = normalizedFilter.value.terms.flatMap(term =>
+    isConditionGroup(term) ? term.terms : [term]
+  );
+
+  const relationColIds = new Set<string>();
+  let needsAssignees = false;
+  for (const term of allTerms) {
+    if (term.kind === 'references') {
+      const key = `${term.fieldId}:${term.target.kind}:${term.target.id}`;
+      if (!relationLabelMap.value[key]) relationColIds.add(term.fieldId);
+    } else if (term.kind === 'actor_is') {
+      const key = actorIdentityKey(term.actor);
+      if (!assigneeLabelMap.value[key]) needsAssignees = true;
+    }
+  }
+
+  if (
+    needsAssignees &&
+    props.listAssigneeCandidates &&
+    loadedAssigneeLabelsContainerId !== containerId
+  ) {
+    loadedAssigneeLabelsContainerId = containerId;
+    try {
+      const items = await props.listAssigneeCandidates(containerId);
+      if (myGen === summaryLabelLoadGen) cacheAssigneeLabels(items);
+    } catch {
+      if (loadedAssigneeLabelsContainerId === containerId) {
+        loadedAssigneeLabelsContainerId = null;
+      }
+    }
+  }
+
+  if (relationColIds.size > 0 && props.searchRelationTargets) {
+    const colById = new Map(props.columns.map(col => [col.id, col]));
+    for (const columnId of relationColIds) {
+      const loadKey = `${containerId}:${columnId}`;
+      if (loadedRelationLabelCols.has(loadKey)) continue;
+      loadedRelationLabelCols.add(loadKey);
+      const col = colById.get(columnId);
+      try {
+        const items = await props.searchRelationTargets({
+          containerId,
+          columnId,
+          targetTableId: col?.targetTableId,
+          query: '',
+        });
+        if (myGen === summaryLabelLoadGen) cacheRelationLabels(columnId, items);
+      } catch {
+        loadedRelationLabelCols.delete(loadKey);
+      }
+    }
+  }
+}
+
+watch(
+  () => props.containerId,
+  () => {
+    summaryLabelLoadGen += 1;
+    relationLabelMap.value = {};
+    assigneeLabelMap.value = {};
+    loadedRelationLabelCols.clear();
+    loadedAssigneeLabelsContainerId = null;
+  }
+);
+
+watch(
+  () => [
+    props.containerId,
+    props.searchRelationTargets,
+    props.listAssigneeCandidates,
+    normalizedFilter.value,
+  ] as const,
+  () => {
+    void hydrateFilterSummaryLabels();
+  },
+  { immediate: true, deep: true }
+);
+
 const filterView = computed(() =>
-  buildToolbarFilterView(props.columns, normalizedFilter.value, props.translate)
+  buildToolbarFilterView(
+    props.columns,
+    normalizedFilter.value,
+    props.translate,
+    summaryLabelResolvers.value
+  )
 );
 const groupMenu = computed(() =>
   buildToolbarGroupMenu(props.columns, props.group, props.translate)
@@ -552,8 +696,11 @@ onBeforeUnmount(() => {
       :container-id="containerId"
       :search-relation-targets="searchRelationTargets"
       :list-assignee-candidates="listAssigneeCandidates"
+      :label-resolvers="summaryLabelResolvers"
       :translate="translate"
       @update:filter="emit('update:filter', $event)"
+      @cache-relation-labels="cacheRelationLabels"
+      @cache-assignee-labels="cacheAssigneeLabels"
       @close="closeFilterPopover"
     />
 
