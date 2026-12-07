@@ -65,13 +65,21 @@ export async function executeBaseCommand(
   if (!table) throw new Error('找不到当前项目的表路径。');
   requireBaseProject(db, table, projectId);
   if (command.kind === 'taskList' || command.kind === 'taskAction') {
-    const { records } = rowsFor(db, projectId).access;
+    const access = rowsFor(db, projectId).access;
     return {
       ok: true as const,
       result:
         command.kind === 'taskList'
-          ? queryTasks(db, projectId, records, command.action, caller(), table, command.viewId)
-          : actOnTask(db, projectId, records, table, caller(), command.request),
+          ? queryTasks(
+              db,
+              projectId,
+              access.records,
+              command.action,
+              caller(),
+              table,
+              command.viewId
+            )
+          : actOnTask(db, projectId, access, table, caller(), command.request),
     };
   }
   const file = command.file !== undefined ? await readInput(context, command.file) : undefined;

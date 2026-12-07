@@ -1,3 +1,4 @@
+import { handoffMigration } from './features/tasks/handoffs';
 import path from 'node:path';
 import { reviewMigration } from './features/tasks/reviews';
 import { rowChanged } from '../shared/features/rowWindow/messages';
@@ -33,7 +34,12 @@ export function createBaseBackendPlugin(
       : [path.resolve(process.cwd(), 'packages/plugins/base/resources/skills')],
     meta: basePluginMeta,
     ownedTables: baseManifest.ownedTables,
-    pluginMigrations: [baseDocumentMigration, baseColumnChangeMigration, reviewMigration],
+    pluginMigrations: [
+      baseDocumentMigration,
+      baseColumnChangeMigration,
+      reviewMigration,
+      handoffMigration,
+    ],
     documentTypeHooks: [createBaseDocumentHook(open)],
     pluginCli: createBaseCli(rowsFor),
   };

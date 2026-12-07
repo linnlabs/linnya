@@ -14,7 +14,7 @@
   },
   "dependsOn": ["platform"],
   "compat": { "minApp": "0.3.0", "rendererUi": "^3.27.0" },
-  "ownedTables": ["base_documents", "base_column_changes", "base_field_display", "base_task_reviews"],
+  "ownedTables": ["base_documents", "base_column_changes", "base_field_display", "base_task_reviews", "base_task_handoffs"],
   "ownedFileTypes": [{ "nodeType": "base", "extension": ".base", "label": "多维表格" }],
-  "migrations": [{ "version": 1, "description": "Base document content" }, { "version": 2, "description": "Column change receipts" }, { "version": 3, "description": "Task review activity" }]
+  "migrations": [{ "version": 1, "description": "Base document content" }, { "version": 2, "description": "Column change receipts" }, { "version": 3, "description": "Task review activity" }, { "version": 4, "description": "Task handoff receipts" }]
 }

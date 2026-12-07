@@ -1,3 +1,6 @@
+import { createBaseCli } from '../base/src/cli';
+import { openBaseRecords } from '../base/src/backend/adapters/baseHost';
+import { actOnTask } from '../base/src/backend/features/tasks/actions';
 import assert from 'node:assert/strict';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -14,10 +17,21 @@ import { changeColumn } from '../base/src/backend/features/columnManagement/mana
 import { setRoles } from '../base/src/backend/features/columnManagement/roles';
 import type { BaseColumnMutation } from '../base/src/shared/definitions/columnOperations';
 
-async function tasks() {
+async function tasks(hostClaims = false) {
   const p = await baseWorkspace(),
     { tableId: table, db, projectId } = p,
-    rowsFor = createBaseRows();
+    rowsFor = hostClaims
+      ? createBaseRows(scope => ({
+          ...openBaseRecords(scope),
+          // 合同暂未导出这项能力。仅此 SQLite 夹具使用宿主实现；领取者仍由真实执行上下文决定。
+          setClaimForCaller: (id, expectedRevision, claimed) =>
+            createHostSemanticLayer(db).setRecordClaim(
+              { projectId, ref: { kind: 'record', id }, expectedRevision },
+              claimed
+            ).revision,
+        }))
+      : createBaseRows();
+  const commandLine = createBaseCli(rowsFor);
   const { records } = rowsFor(db, projectId).access;
   const layout = () => readLayout(db, table);
   function add(
@@ -75,20 +89,31 @@ async function tasks() {
     return result.receipt.id;
   }
   async function cli(argv: string[], conversationId = 'editor', external = false) {
-    const command = p.plugin.pluginCli?.prepare({
+    const command = commandLine.prepare({
       argv,
       conversationRoot: process.cwd(),
       invocationId: 'tasks',
     });
     assert(command?.status === 'ready');
-    const result = await command.plan.execute({
-      hostContext: p.context,
-      projectId,
-      conversationId,
-      agentRunId: `run-${conversationId}`,
-      externalSender: external ? { entry: 'linnya_cli', name: '编辑' } : undefined,
-      signal: new AbortController().signal,
-    });
+    const result = await withActionActor(
+      {
+        kind: 'run',
+        runId: `run-${conversationId}`,
+        rootRunId: `run-${conversationId}`,
+        parentRunId: null,
+        toolCallId: null,
+        conversationId,
+      },
+      () =>
+        command.plan.execute({
+          hostContext: p.context,
+          projectId,
+          conversationId,
+          agentRunId: `run-${conversationId}`,
+          externalSender: external ? { entry: 'linnya_cli', name: '编辑' } : undefined,
+          signal: new AbortController().signal,
+        })
+    );
     return z
       .object({
         ok: z.boolean(),
@@ -103,7 +128,7 @@ async function tasks() {
     signal: new AbortController().signal,
   });
   const ui = (request: unknown) => handleTaskRequest(db, rowsFor, event, request);
-  return { ...p, table, records, roles, seed, cli, ui, todo, doing, review, done, layout };
+  return { ...p, table, rowsFor, records, roles, seed, cli, ui, todo, doing, review, done, layout };
 }
 
 it('checks a real task against prerequisites, deliverable occupancy and conversation ownership without stealing an inactive claim', async ({
@@ -286,4 +311,101 @@ it('requires an authenticated reviewer and rejects an invalid role change withou
   });
   expect(p.ui({ ...request, revision: 0 })).toMatchObject({ ok: false, code: 'revision_conflict' });
   expect(p.ui(request)).toMatchObject({ ok: true, result: { version: 2 } });
+});
+
+it('serializes competing task commands, rolls back a rejected host claim, and keeps delivery and review receipts through a second claim', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks(true);
+  onTestFinished(p.close);
+  const { table, records, cli, ui, roles: r } = p;
+  const row = p.seed({ [r.status]: p.todo });
+  const fields = (action: string, version: number, key: string, note?: string) => [
+    'task',
+    action,
+    table,
+    row,
+    String(version),
+    key,
+    ...(note ? [note] : []),
+  ];
+  // 即使插件收到了对话字符串，Core 缺少真实调用者也会拒绝。验证先写的状态和幂等回执一起回滚。
+  expect(() =>
+    actOnTask(
+      p.db,
+      p.projectId,
+      p.rowsFor(p.db, p.projectId).access,
+      table,
+      { kind: 'agent', conversationId: 'candidate-a' },
+      { action: 'claim', rowId: row, revision: 1, key: 'first', note: '' }
+    )
+  ).toThrow('对话');
+  expect(records.read(row)).toMatchObject({
+    revision: 1,
+    claimedByConversationId: null,
+    values: { [r.status]: p.todo },
+  });
+  const callers = ['candidate-a', 'candidate-b', 'candidate-c'];
+  const candidates = await Promise.all(callers.map(who => cli(['task', 'next', table], who)));
+  for (const next of candidates) expect(next).toMatchObject({ result: { rowId: row, version: 1 } });
+  const first = fields('claim', 1, 'first');
+  const attempts = await Promise.all(callers.map(who => cli(first, who)));
+  const winner = callers[attempts.findIndex(a => a.ok)];
+  expect(attempts.filter(a => a.ok)).toHaveLength(1);
+  expect(attempts.filter(a => !a.ok).map(a => a.code)).toEqual([
+    'already_claimed',
+    'already_claimed',
+  ]);
+  const read = () => {
+    const result = records.read(row);
+    assert(result);
+    return result;
+  };
+  expect(read()).toMatchObject({
+    claimedByConversationId: winner,
+    values: { [r.status]: p.doing },
+    lastActivityAt: expect.any(Number),
+  });
+  const submit = fields('submit', read().revision, 'delivery', '交付第一稿');
+  expect(
+    await cli(
+      submit,
+      callers.find(who => who !== winner)
+    )
+  ).toMatchObject({ code: 'not_claimant' });
+  expect(await cli(submit, winner)).toMatchObject({
+    ok: true,
+    result: { action: 'submit', note: '交付第一稿' },
+  });
+  expect(await cli(['task', 'waiting'])).toMatchObject({
+    result: [{ rowId: row, submissionNote: '交付第一稿' }],
+  });
+  expect(read()).toMatchObject({ claimedByConversationId: null, values: { [r.status]: p.review } });
+  expect(
+    ui({
+      action: 'return',
+      table,
+      rowId: row,
+      revision: read().revision,
+      key: 'review-1',
+      note: '请补原始出处',
+    })
+  ).toMatchObject({ ok: true });
+  const back = await cli(fields('claim', read().revision, 'second'), winner);
+  expect(back).toMatchObject({ ok: true, result: { returnNote: '请补原始出处' } });
+  const second = fields('submit', read().revision, 'resubmit', '原始出处已补齐');
+  const sent = await cli(second, winner);
+  expect(sent.ok).toBe(true);
+  expect(
+    ui({ action: 'approve', table, rowId: row, revision: read().revision, key: 'review-2' })
+  ).toMatchObject({ ok: true });
+  const final = read();
+  expect(final.values[r.status]).toBe(p.done);
+  expect(await cli(second, winner)).toEqual(sent);
+  expect(await cli([...second.slice(0, -1), '换一份说明'], winner)).toMatchObject({
+    code: 'idempotency_conflict',
+  });
+  expect(await cli(first, winner)).toEqual(attempts.find(a => a.ok));
+  expect(read()).toEqual(final);
+  expect(await cli(['task', 'waiting'])).toMatchObject({ result: [] });
 });

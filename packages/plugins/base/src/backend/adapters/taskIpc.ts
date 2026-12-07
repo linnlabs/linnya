@@ -26,15 +26,15 @@ export function handleTaskRequest(
   const request = taskMessage.parse(payload);
   const project =
     request.action === 'waiting' ? request.projectId : requireBaseProject(db, request.table);
-  const { records } = rowsFor(db, project).access;
+  const access = rowsFor(db, project).access;
   try {
     const result =
       request.action === 'waiting'
-        ? queryTasks(db, project, records, 'waiting', { kind: 'user' })
+        ? queryTasks(db, project, access.records, 'waiting', { kind: 'user' })
         : actOnTask(
             db,
             project,
-            records,
+            access,
             request.table,
             { kind: 'user' },
             { ...request, note: request.action === 'return' ? request.note : '' }

@@ -1,3 +1,4 @@
+import { submissionNotes } from './handoffs';
 import { compileRecordQuery } from '../recordQuery';
 import type {
   SemanticRecord,
@@ -128,11 +129,9 @@ export function queryTasks(
           });
           if (page.kind !== 'page')
             throw new TaskFailure('invalid_task_query', '读取任务窗口失败。');
-          const reviews = latestPageReviews(
-            db,
-            id,
-            page.rows.map(row => row.id)
-          );
+          const ids = page.rows.map(row => row.id);
+          const reviews = latestPageReviews(db, id, ids);
+          const submitted = mode === 'waiting' ? submissionNotes(db, id, ids) : undefined;
           for (const row of page.rows) {
             const assigned = assignedTo(fieldValue(row, fields.roles.assignee));
             const status = categoryOf(fields, row);
@@ -176,6 +175,7 @@ export function queryTasks(
                   ])
                 ),
                 lastReview: review,
+                ...(status === 'review' ? { submissionNote: submitted?.get(row.id) ?? null } : {}),
               },
             });
           }

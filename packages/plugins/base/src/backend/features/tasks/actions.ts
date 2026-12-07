@@ -1,11 +1,12 @@
-import type { SemanticRecordPort } from '@plugin/backend/semanticRecords';
+import type { BaseRecordAccess } from '../../adapters/baseHost';
+import { replayHandoff, saveHandoff } from './handoffs';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import { requireBaseProject } from '../baseDocument/content';
 import { transition, type TaskCaller } from './functions/taskRules';
 import { TaskFailure } from './functions/resolveTaskBindings';
 import { taskScope } from './query';
-import { priorReview } from './reviews';
+import { priorReview, latestPageReviews } from './reviews';
 export interface TaskAction {
   action: 'claim' | 'submit' | 'approve' | 'return';
   rowId: string;
@@ -16,13 +17,14 @@ export interface TaskAction {
 export function actOnTask(
   db: PluginSqliteDatabasePort,
   project: string,
-  records: SemanticRecordPort,
+  access: BaseRecordAccess,
   table: string,
   caller: TaskCaller,
   request: TaskAction
 ) {
   return createWorkspaceWriteTransaction(db, () => {
     requireBaseProject(db, table, project);
+    const { records } = access;
     const { action, rowId, revision, key, note } = request;
     if (action === 'approve' || action === 'return') {
       if (caller.kind !== 'user')
@@ -39,6 +41,13 @@ export function actOnTask(
         return { rowId, version: previous.version, action, note };
       }
     }
+    const handoff = action === 'claim' || action === 'submit';
+    if (handoff) {
+      if (caller.kind === 'user')
+        throw new TaskFailure('conversation_required', '领取和交付需要可信对话。');
+      const previous = replayHandoff(db, table, caller.conversationId, request);
+      if (previous) return previous;
+    }
     const scope = taskScope(db, project, records),
       fields = scope.requireBindings(table);
     const row = records.read(rowId);
@@ -52,7 +61,7 @@ export function actOnTask(
     if (row.revision !== revision)
       throw new TaskFailure('revision_conflict', `任务已变更，当前版本 ${row.revision}。`);
     // 状态与系统领取者必须在同一笔写入中一起改变。只提交普通格子会留下无人拥有的进行中任务。
-    if (action === 'claim' || action === 'submit' || row.claimedByConversationId)
+    if ((handoff && !access.setClaimForCaller) || (!handoff && row.claimedByConversationId))
       throw new TaskFailure(
         'claim_port_unavailable',
         '当前记录端口不能原子登记或释放领取者；任务保持原状。'
@@ -72,10 +81,31 @@ export function actOnTask(
             expectedRevision: revision,
           },
         ],
-        idempotencyKey: `base:review:${table}:${key}`,
+        idempotencyKey:
+          caller.kind === 'user'
+            ? `base:review:${table}:${key}`
+            : JSON.stringify(['base:handoff', table, caller.conversationId, key]),
       }
     );
-    if (result.kind !== 'written') throw new TaskFailure(result.kind, `审核未提交：${result.kind}`);
+    if (result.kind !== 'written')
+      throw new TaskFailure(result.kind, `任务操作未提交：${result.kind}`);
+    if (handoff && caller.kind !== 'user' && access.setClaimForCaller) {
+      const version = access.setClaimForCaller(rowId, result.receipt.revision, action === 'claim');
+      const review = latestPageReviews(db, table, [rowId]).get(rowId);
+      const edges = (col?: { columnId: string }) =>
+        col ? [...records.readTargets(rowId, col.columnId)] : [];
+      const saved = {
+        rowId,
+        version,
+        action,
+        note,
+        inputs: edges(fields.roles.inputs),
+        outputs: edges(fields.roles.outputs),
+        returnNote: review?.action === 'return' ? review.note : null,
+      };
+      saveHandoff(db, table, caller.conversationId, request, saved);
+      return saved;
+    }
     const version = result.receipt.revision;
     db.prepare(
       'INSERT INTO base_task_reviews(table_id,row_id,version,action,note,intent) VALUES(?,?,?,?,?,?)'

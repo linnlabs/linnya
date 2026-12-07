@@ -5,6 +5,8 @@ import type { BaseColumnContext } from '../../shared/definitions/columnTypes';
 
 export interface BaseRecordAccess {
   records: SemanticRecordPort;
+  /** 与记录共享当前写事务。领取身份只能取自宿主，调用者只能指明领取或释放。 */
+  setClaimForCaller?: (rowId: string, expectedVersion: number, claim: boolean) => number;
   /** 共享选项来自字段所有者。基础标量读写无须解析选项。 */
   optionsFor?(fieldId: string): BaseColumnContext['options'];
 }
