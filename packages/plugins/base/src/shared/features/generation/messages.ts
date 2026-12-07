@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BASE_DEFAULT_IMAGE_SHAPES } from '../../definitions/generation';
 import type {
   BaseGenerationSettings,
   BaseGenerationStart,
@@ -14,20 +15,33 @@ const ids = z
   .refine(list => new Set(list).size === list.length);
 const count = z.int().positive().max(500);
 const template = { template: z.string().trim().min(1), inputColumnIds: ids };
+const textSettings = z.strictObject({ kind: z.literal('text'), ...template });
+const sizeShape = z.strictObject({ kind: z.literal('size'), size: id });
+const ratioShape = z.strictObject({ kind: z.literal('aspect_ratio'), aspectRatio: id });
+const imageSettings = z.strictObject({
+  kind: z.literal('image'),
+  ...template,
+  count: z.int().min(1).max(4),
+  shape: z.discriminatedUnion('kind', [sizeShape, ratioShape]),
+  referenceColumnId: id.optional(),
+  referenceFieldId: id.optional(),
+});
 export const settingsSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('text'), ...template }),
-  z.strictObject({
-    kind: z.literal('image'),
-    ...template,
-    count: z.int().min(1).max(4),
-    shape: z.discriminatedUnion('kind', [
-      z.strictObject({ kind: z.literal('size'), size: id }),
-      z.strictObject({ kind: z.literal('aspect_ratio'), aspectRatio: id }),
-    ]),
-    referenceColumnId: id.optional(),
-    referenceFieldId: id.optional(),
-  }),
+  textSettings,
+  imageSettings,
 ]) satisfies z.ZodType<BaseGenerationSettings>;
+// 默认值只在写入设置时确定；读取旧列或提交生成时始终使用表中保存的具体值。
+export const settingsInputSchema = z.discriminatedUnion('kind', [
+  textSettings,
+  imageSettings.extend({
+    shape: z.discriminatedUnion('kind', [
+      sizeShape.extend({ size: id.default(BASE_DEFAULT_IMAGE_SHAPES.size.size) }),
+      ratioShape.extend({
+        aspectRatio: id.default(BASE_DEFAULT_IMAGE_SHAPES.aspect_ratio.aspectRatio),
+      }),
+    ]),
+  }),
+]);
 export const generationDefinition = z.strictObject({
   revision: z.int().positive(),
   settings: settingsSchema,
@@ -46,7 +60,7 @@ export const generationMessage = z.discriminatedUnion('op', [
     op: z.literal('configure'),
     ...target,
     expectedLayoutRevision: z.int().nonnegative(),
-    settings: settingsSchema,
+    settings: settingsInputSchema,
   }),
   z.strictObject({ op: z.literal('submit'), ...target, viewId: id.optional(), scope }),
   z.strictObject({

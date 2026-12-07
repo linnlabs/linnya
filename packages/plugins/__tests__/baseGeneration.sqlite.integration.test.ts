@@ -306,6 +306,66 @@ it('keeps concurrent edits and trash intact while confirmed model calls finish',
   expect(s.records.read(rows[1].id)?.values[columnId]).toBeUndefined();
 });
 
+it('persists a concrete image shape at configuration and submits exactly that shape', async ({
+  onTestFinished,
+}) => {
+  const execute = vi.fn<GenerationExecution>(async () => ({
+    output: { kind: 'image', modelId: 'fixture', assetIds: ['cover'] },
+  }));
+  const s = await studio(execute);
+  onTestFinished(s.close);
+  const input = s.field('画面', 'text'),
+    columnId = s.field('封面', 'image');
+  s.db
+    .prepare(
+      "INSERT INTO assets(id,uri,storage_status,created_at) VALUES ('cover','asset:cover','local',1)"
+    )
+    .run();
+  registerGeneratedProjectAssets(s.db, s.projectId, ['cover']);
+  const row = s.records.write({
+    kind: 'create',
+    containerId: s.tableId,
+    expectedRevision: 0,
+    positionKey: 'a',
+    cells: { [input]: { value: '星空' } },
+  });
+  assert(row.kind === 'written');
+  for (const [draft, saved] of [
+    [{ kind: 'size' }, { kind: 'size', size: '1024x1024' }],
+    [
+      { kind: 'size', size: '512x768' },
+      { kind: 'size', size: '512x768' },
+    ],
+    [{ kind: 'aspect_ratio' }, { kind: 'aspect_ratio', aspectRatio: '1:1' }],
+    [
+      { kind: 'aspect_ratio', aspectRatio: '16:9' },
+      { kind: 'aspect_ratio', aspectRatio: '16:9' },
+    ],
+  ]) {
+    await s.invoke({
+      op: 'configure',
+      columnId,
+      expectedLayoutRevision: s.layout().revision,
+      settings: {
+        kind: 'image',
+        template: '{{1}}',
+        inputColumnIds: [input],
+        shape: draft,
+        count: 1,
+      },
+    });
+    expect(
+      s.layout().columns.find(col => col.columnId === columnId)?.generation?.settings
+    ).toMatchObject({ shape: saved });
+    const run = await s.gesture({ op: 'submit', columnId, scope: { kind: 'all' } });
+    assert(run.status === 'started');
+    expect((await s.finish(run.batchId)).items).toEqual([
+      { id: row.receipt.id, state: 'completed' },
+    ]);
+    expect(execute.mock.lastCall?.[1].item).toMatchObject({ shape: saved });
+  }
+});
+
 it('forwards the missing image model reason and appends project assets on a confirmed retry', async ({
   onTestFinished,
 }) => {
