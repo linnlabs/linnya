@@ -4,7 +4,7 @@ import {
   type SemanticTagDefinition,
 } from '../../../definitions/semanticLayer';
 import { isSemanticCalendarDate, semanticInstantMillis } from '../../../functions/semanticCalendar';
-import { semanticNameKey } from '../../../functions/normalizeSemanticName';
+import { semanticNameKey } from '@app/schemas/semantic-field-values';
 import {
   SEMANTIC_QUERY_BUILTIN_FIELDS,
   SEMANTIC_QUERY_MAX_LIMIT,

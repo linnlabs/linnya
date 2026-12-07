@@ -31,6 +31,7 @@ export type * from './workspaceRuntime';
 export type * from './runInputQuote';
 export type * from './semanticTags';
 export type * from './semanticRecords';
+export type * from './semanticFields';
 export type * from './documentReferences';
 export type { DocumentPreviewReader, DocumentPreviewCapability, DocumentPreviewProviderInput } from './documentPreview';
 

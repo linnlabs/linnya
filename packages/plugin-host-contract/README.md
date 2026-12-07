@@ -47,6 +47,12 @@ Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件�
 
 `SemanticRecordPort` 由 Host 绑定项目和执行者。记录的字段以稳定 ID 寻址，领取对话和最后活动时间由 Host 维护。记录可以引用同项目的记录或文档，正向读取保留目标顺序，反查返回活动来源的记录与字段。目标进回收站时保留边，读到 `in_trash`，恢复后重新显示为活动目标。存储值、端口与全部结果类型见[记录合同](./backend/semanticRecords.ts)。
 
+`@plugin/backend/semanticFields` 的 `createSemanticFieldPort` 接受当前连接、项目 ID 与标签 ID。插件可列出该标签的字段，创建、改名、软删除字段，以及编辑单选和多选的选项。省略选项的类别或色相会保留已有设置，传 `null` 清除。字段是工作区级定义，修改共享字段会影响使用它的所有项目。见[字段管理合同](./backend/semanticFields.ts)。
+
+整列改型先调用 `previewType`。`affected` 包含全部已填对象，`cleared` 包含转换失败与转为空的对象。样例仅来自当前项目中字段可见的活动对象，每类最多五个。确认时交回预览的定义水位与影响摘要。`preview_stale` 要求重新预览。成功返回的批次 ID 用于整批撤回，后来的编辑按语义层既有差量规则处理。新建字段与追加到标签共用事务，沿用定义新建入口的语义。
+
+当前可创建和改型的是八种基础存储。字段合同也登记了 `object_refs`、`asset_refs`、`actor`、`schedule`，对应记录值合同中的关系、附件、执行者和周期。它们的持久化接入前，字段命令报 `invalid_definition`，现有定义和值保持原样。
+
 - 窗口限定一个活动容器，支持手动顺序或单字段排序、按字段投影和双向翻页。并列时按记录 ID 升序，未设置的排序值排最后。总数和从零开始的行定位各自带读取水位。定位命中后用 `at` 读取包含该行的一窗。游标绑定项目、查询、排序及数据、字段定义、容器顺序水位。收到 `repaginate` 时丢弃该查询的旧锚点，重新取窗。
 - 创建由存储分配记录 ID，期望版本为 0。创建和移动接收非空、按二进制顺序比较的位置键，同键用 ID 定序。移动只更新容器顺序水位。回收与恢复各推进一次内容版本，保留原位置、字段值、关系、领取者和来源。单条详情可读回收行，普通窗口和计数只含活动行。
 - 单写和 1–500 项的原子批共用变更类型。取得写锁后先重验整份请求的断言，再逐项按期望版本执行。计数支持字段等值、关系指向以及两者的交集，省略容器时覆盖已绑定的项目。断言失败返回从零开始的断言序号和实际版本或行数，批内失败另带变更序号。同一幂等键重送同一命令及负载返回原回执，包括业务拒绝。换负载返回 `idempotency_conflict`。
@@ -179,6 +185,8 @@ Backend runtime effect 可选实现同步、幂等的 `beginDeactivation`：只�
 记录的插件测试通过 `@linnya/plugin-host-contract/backend/semanticRecordTestRuntime` 创建独立的内存端口。夹具指定项目、可用文档和容器，可预置已领取的记录；每次创建有独立的数据和回执。内存查询按存储形状处理文本、数值和勾选。字段定义、选项次序、有时区的时间比较及资产、调度的完整校验归实际 owner。见[测试工厂](./backend/semanticRecordTestRuntime.ts)与[语义层查询规则](../../src/domains/semantic-layer/README.md#查询)。
 
 任何实现都可在 Vitest 中注册 `defineSemanticRecordContract`。每个场景由调用方提供人类写入上下文的端口、同项目两个空容器，以及二者共用的文本、数字和关系字段 ID。用例只经端口验证分页、冲突、回放、来源和事务结果。运行入口见[共用场景](./backend/__tests__/semanticRecordContract.ts)与[内存实现的接法](./backend/__tests__/semanticRecords.test.ts)。
+
+字段管理用例通过 `defineSemanticFieldContract` 注册。内存工厂的 `tags` 指定标签与容器的对应关系，`fields(tagId)` 取得字段管理端口，改型后的值可从同一工厂的记录端口读回。见[共用字段场景](./backend/__tests__/semanticFieldContract.ts)。
 
 ## 8. 变更纪律
 

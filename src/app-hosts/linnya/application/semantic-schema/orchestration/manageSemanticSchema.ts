@@ -231,14 +231,14 @@ function rewriteFor(layer: SqliteSemanticLayer, operation: SemanticSchemaOperati
   }
 }
 
-function runOperation(layer: SqliteSemanticLayer, operation: SemanticSchemaOperation): SemanticSchemaChange {
+function runOperation(layer: SqliteSemanticLayer, operation: SemanticSchemaOperation, expectedImpact?: string): SemanticSchemaChange {
   switch (operation.op) {
     case 'rename_tag': return layer.renameTag(operation.tag, operation.name, { allowSimilar: operation.allow_similar });
     case 'merge_tags': return layer.mergeTags(operation.source, operation.target);
     case 'delete_tag': return layer.deleteTag(operation.tag);
     case 'rename_property': return layer.renameProperty(operation.property, operation.name, { allowSimilar: operation.allow_similar });
     case 'delete_property': return layer.deleteProperty(operation.property);
-    case 'change_property_type': return layer.changePropertyType(operation.property, operation.value_type);
+    case 'change_property_type': return layer.changePropertyType(operation.property, operation.value_type, expectedImpact);
     case 'update_options': return layer.updatePropertyOptions(operation.property, operation.options);
   }
 }
@@ -291,11 +291,11 @@ export function previewSemanticSchemaOperation(db: Database.Database, operation:
 }
 
 /** 执行一次改动：语义层的改动和保存的筛选的改写在同一事务里；筛选改写前后的定义附在这批改动上。 */
-export function applySemanticSchemaOperation(db: Database.Database, operation: SemanticSchemaOperation): SemanticSchemaChangeItem {
+export function applySemanticSchemaOperation(db: Database.Database, operation: SemanticSchemaOperation, expectedImpact?: string): SemanticSchemaChangeItem {
   const layer = layerOf(db);
   const change = createWorkspaceWriteTransaction(db, (): SemanticSchemaChange => {
     const rewrite = rewriteFor(layer, operation);
-    const result = runOperation(layer, operation);
+    const result = runOperation(layer, operation, expectedImpact);
     if (rewrite === null) return result;
     const store = createSqliteSavedFilterStore(db);
     const records: SavedFilterRecord[] = [];

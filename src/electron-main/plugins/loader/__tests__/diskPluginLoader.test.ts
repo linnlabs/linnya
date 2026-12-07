@@ -268,13 +268,14 @@ describe('disk plugin backend loader', () => {
     const sdkSpecifiers = new Set(
       fs
         .readdirSync(backendContractDir)
-        // pluginCli 只有 contribution 类型合同；testRuntime 只服务源码测试。
-        // 两者都不是生产插件 artifact 可 require 的宿主运行时模块。
+        // 贡献和记录端口的纯类型在编译时擦除；两个测试工厂只服务源码测试。
         .filter(
           fileName =>
             fileName.endsWith('.ts') &&
             fileName !== 'index.ts' &&
             fileName !== 'pluginCli.ts' &&
+            fileName !== 'semanticRecords.ts' &&
+            fileName !== 'semanticRecordTestRuntime.ts' &&
             fileName !== 'testRuntime.ts'
         )
         .map(fileName => `@plugin/backend/${fileName.replace(/\.ts$/, '')}`)
@@ -287,6 +288,7 @@ describe('disk plugin backend loader', () => {
     expect(registeredSpecifiers).toContain('@app/schemas');
     expect(registeredSpecifiers).toContain('@app/schemas/file-locator');
     expect(registeredSpecifiers).not.toContain('@plugin/backend/electronStoreCredentialRuntime');
+    expect(registeredSpecifiers).not.toContain('@plugin/backend/semanticRecordTestRuntime');
   });
 
   it('rolls back an active version that fails to load and retries the previous version', () => {

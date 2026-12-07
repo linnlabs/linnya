@@ -43,6 +43,12 @@
       "require": "./dist/api-dtos.js",
       "default": "./dist/esm/api-dtos.js"
     },
+    "./semantic-field-values": {
+      "types": "./dist/semantic-field-values/index.d.ts",
+      "import": "./dist/esm/semantic-field-values/index.js",
+      "require": "./dist/semantic-field-values/index.js",
+      "default": "./dist/esm/semantic-field-values/index.js"
+    },
     "./color-palette": {
       "types": "./dist/color-palette.d.ts",
       "import": "./dist/esm/color-palette.js",

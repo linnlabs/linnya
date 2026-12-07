@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { DefaultChange, ObjectValueChange, RevertAdjustments, UndoData, ValueBefore } from '../../features/schema-changes/definitions/semanticChangeUndo';
 import { previewInRolledBackTransaction } from '../../../../shared/database/previewInRolledBackTransaction';
 import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/workspaceWriteTransaction';
@@ -14,12 +15,22 @@ import {
   type SemanticValue,
   type SemanticValueType,
 } from '../../definitions/semanticLayer';
-import { cleanSemanticName, semanticNameKey } from '../../functions/normalizeSemanticName';
-import { assertNotBuiltinFieldName, builtinFieldNamed } from '../../functions/reservedSemanticNames';
+import {
+  cleanSemanticName,
+  semanticNameKey,
+  assertNotBuiltinFieldName,
+  builtinFieldNamed,
+  convertSemanticValue,
+  keepExistingOptions,
+  editSemanticOptions,
+  planSemanticTypeChange,
+  assertEditedValueCanRevert,
+  reconstructLegacySchemaChangeValue,
+  translateSchemaChangeValue,
+} from '@app/schemas/semantic-field-values';
 import {
   SEMANTIC_SCHEMA_CHANGE_KINDS,
   type SemanticChangeActor,
-  type SemanticConversionSample,
   type SemanticOptionInput,
   type SemanticSchemaChange,
   type SemanticSchemaChangeKind,
@@ -28,16 +39,7 @@ import {
   type SemanticTypeChangePreview,
   type SemanticUndoResult,
 } from '../../features/schema-changes/definitions/semanticSchemaChanges';
-import {
-  convertSemanticValue,
-  keepExistingOptions,
-  optionsForConversion,
-  semanticValueText,
-} from '../../features/schema-changes/functions/convertSemanticValue';
-import { assertEditedValueCanRevert, reconstructLegacySchemaChangeValue, translateSchemaChangeValue } from '../../features/schema-changes/functions/revertSemanticValue';
 import { createSemanticActorReader, recordSemanticObjectVersion, semanticObjectColumns } from './semanticObjectStorage';
-
-const SAMPLE_LIMIT = 5;
 
 type Values = Record<string, SemanticValue>;
 
@@ -117,7 +119,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
   const valuedWith = db.prepare<[string], ValuedRow>(`
     SELECT object_kind, object_id, json(property_values) AS property_values FROM semantic_object_values
     WHERE json_type(property_values, '$."' || ? || '"') IS NOT NULL
-    ORDER BY updated_at, object_id
+    ORDER BY updated_at, object_id, object_kind
   `);
   // 含已软删除标签的字段：撤回删除标签后默认值也要和字段定义一致。
   const defaultsOf = db.prepare<[string], DefaultRow>(`
@@ -300,39 +302,30 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
   }
 
   /** 预览改类型：逐个已填的值试转，不写库。 */
-  function typePreview(idOrName: string, toType: SemanticValueType) {
+  function typePreview(idOrName: string, toType: SemanticValueType, projectId?: string, expectedImpact?: string) {
     const property = editableProperty(idOrName);
-    if (property.valueType === toType) {
-      throw new SemanticLayerError('invalid_definition', `“${property.name}”已经是这个类型`);
-    }
     const rows = valuedWith.all(property.id).map(row => ({
-      ...row, value: (JSON.parse(row.property_values) as Values)[property.id],
-    })).filter((row): row is typeof row & { value: SemanticValue } => row.value !== undefined);
-    // 标签默认值与已填的值按同一规则转换，生成选项时也算上默认值的文字。
-    const defaultTexts = propertyDefaults(property.id).map(item => semanticValueText(property, item.value));
-    const toOptions = optionsForConversion(
-      property, toType, [...rows.map(row => semanticValueText(property, row.value)), ...defaultTexts], newId,
-    );
-    const target: SemanticPropertyDefinition = { ...property, valueType: toType, options: toOptions };
-    const outcomes = rows.map(row => ({ row, outcome: convertSemanticValue(property, row.value, toType, toOptions) }));
-    const sample = (kind: 'converted' | 'failed' | 'emptied'): SemanticConversionSample[] => outcomes
-      .filter(item => item.outcome.kind === kind).slice(0, SAMPLE_LIMIT)
-      .map(({ row, outcome }) => ({
-        ref: { kind: row.object_kind, id: row.object_id },
-        from: semanticValueText(property, row.value),
-        to: outcome.kind === 'converted' ? semanticValueText(target, outcome.value) : null,
-      }));
-    const preview: SemanticTypeChangePreview = {
-      property: { id: property.id, name: property.name, valueType: property.valueType },
-      toType,
-      toOptions,
-      total: outcomes.length,
-      converted: outcomes.filter(item => item.outcome.kind === 'converted').length,
-      failed: outcomes.filter(item => item.outcome.kind === 'failed').length,
-      emptied: outcomes.filter(item => item.outcome.kind === 'emptied').length,
-      samples: { converted: sample('converted'), failed: sample('failed'), emptied: sample('emptied') },
+      ref: { kind: row.object_kind, id: row.object_id }, value: (JSON.parse(row.property_values) as Values)[property.id],
+    }));
+    // 只比较目标列；其他字段的编辑继续保留。生成选项沿用读取次序，所以顺序也在确认范围内。
+    const digest = projectId !== undefined || expectedImpact !== undefined ? createHash('sha256') : null;
+    digest?.update(JSON.stringify([property.id, toType]));
+    if (digest) for (const row of rows) digest.update(JSON.stringify([row.ref.kind, row.ref.id, row.value]));
+    const impactKey = digest?.digest('hex');
+    if (expectedImpact !== undefined && expectedImpact !== impactKey) {
+      throw new SemanticLayerError('revision_conflict', '这一列的值已变化，请重新预览');
+    }
+    const container = db.prepare<[string], { container_id: string }>('SELECT container_id FROM semantic_records WHERE id=? AND deleted_at IS NULL');
+    const visibleField = db.prepare(`SELECT 1 FROM semantic_object_tags ot
+      JOIN semantic_tag_fields f ON f.tag_id=ot.tag_id AND f.property_id=? JOIN semantic_tags t ON t.id=f.tag_id AND t.deleted_at IS NULL
+      WHERE ot.object_kind=? AND ot.object_id=? LIMIT 1`);
+    const visible = (ref: SemanticObjectRef) => {
+      if (projectId === undefined) return true;
+      const documentId = ref.kind === 'record' ? container.get(ref.id)?.container_id : ref.kind === 'document' ? ref.id : undefined;
+      const document = documentId === undefined ? null : documents.read(documentId);
+      return document?.projectId === projectId && document.deletedAt === null && Boolean(visibleField.get(property.id, ref.kind, ref.id));
     };
-    return { property, preview, outcomes };
+    return { ...planSemanticTypeChange(property, toType, rows, propertyDefaults(property.id).map(item => item.value), newId, visible), impactKey };
   }
 
   function undoData(row: ChangeRow): UndoData {
@@ -442,17 +435,8 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
     if (property.valueType !== 'select' && property.valueType !== 'multi_select') {
       throw new SemanticLayerError('invalid_definition', `“${property.name}”不是单选或多选，没有选项`);
     }
-    const after = input.map(option => {
-      if (option.id !== undefined && !property.options.some(existing => existing.id === option.id)) {
-        throw new SemanticLayerError('invalid_definition', `“${property.name}”没有选项 ${option.id}`);
-      }
-      return { id: option.id ?? newId(), name: cleanSemanticName(option.name) };
-    });
-    if (after.length === 0) throw new SemanticLayerError('invalid_definition', '至少要留一个选项');
-    const keys = after.map(option => option.name.normalize('NFKC').toLowerCase());
-    if (new Set(keys).size !== keys.length) throw new SemanticLayerError('invalid_definition', '选项名重复');
+    const after = editSemanticOptions(property.valueType, property.options, input, newId);
     const kept = new Set(after.map(option => option.id));
-    if (kept.size !== after.length) throw new SemanticLayerError('invalid_definition', '同一个已有选项不能对应多个名称');
     const removed = property.options.filter(option => !kept.has(option.id));
     const removedIds = new Set(removed.map(option => option.id));
     const at = now();
@@ -579,10 +563,16 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
       return typePreview(idOrName, toType).preview;
     },
 
+    previewProjectPropertyType(id: string, toType: SemanticValueType, projectId: string) {
+      const { preview, impactKey } = typePreview(id, toType, projectId);
+      if (impactKey === undefined) throw new Error('预览缺少字段影响摘要');
+      return { preview, impactKey };
+    },
+
     /** 改类型：能转的换成新类型的值，转不了与变空的清除；原值全部记进这批改动，撤回时恢复。 */
-    changePropertyType(idOrName: string, toType: SemanticValueType): SemanticSchemaChange {
+    changePropertyType(idOrName: string, toType: SemanticValueType, expectedImpact?: string): SemanticSchemaChange {
       return createWorkspaceWriteTransaction(db, (): SemanticSchemaChange => {
-        const { property, preview, outcomes } = typePreview(idOrName, toType);
+        const { property, preview, outcomes } = typePreview(idOrName, toType, undefined, expectedImpact);
         const at = now();
         writeOptions(property.id, toType, preview.toOptions);
         const defaults = rewriteDefaults(property.id, value => {
@@ -590,7 +580,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
           return outcome.kind === 'converted' ? outcome.value : undefined;
         });
         for (const { row, outcome } of outcomes) {
-          bumpObject(row.object_kind, row.object_id, at, values => {
+          bumpObject(row.ref.kind, row.ref.id, at, values => {
             return outcome.kind === 'converted' ? { ...values, [property.id]: outcome.value } : withoutKey(values, property.id);
           });
         }
@@ -604,7 +594,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
             from: { valueType: property.valueType, options: property.options },
             to: { valueType: toType, options: preview.toOptions },
             values: outcomes.map(({ row, outcome }) => ({
-              kind: row.object_kind, id: row.object_id, before: row.value,
+              kind: row.ref.kind, id: row.ref.id, before: row.value,
               after: outcome.kind === 'converted' ? outcome.value : null,
             })),
             defaults,

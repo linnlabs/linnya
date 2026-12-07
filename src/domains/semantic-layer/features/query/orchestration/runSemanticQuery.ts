@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3';
 
 import type { SemanticTagDefinition } from '../../../definitions/semanticLayer';
 import { semanticInstantMillis } from '../../../functions/semanticCalendar';
-import { semanticNameKey } from '../../../functions/normalizeSemanticName';
+import { semanticNameKey } from '@app/schemas/semantic-field-values';
 import { compileSemanticQuery, type SemanticQueryDefinitions } from '../functions/compileSemanticQuery';
 import type { SemanticQuery, SemanticQueryGroup, SemanticQueryResult, SemanticQueryRow } from '../definitions/semanticQuery';
 

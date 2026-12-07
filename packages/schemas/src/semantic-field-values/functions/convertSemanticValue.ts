@@ -1,21 +1,17 @@
-import { parseSemanticNumber } from './parseSemanticNumber';
-import { isSemanticCalendarDate, semanticInstantMillis } from '../../../functions/semanticCalendar';
-import { normalizeSemanticValue } from '../../../functions/normalizeSemanticValue';
+import { parseSemanticCalendarDay, parseSemanticCheckbox, parseSemanticNumber, semanticInstantMillis } from '../../semantic-value-parsing';
+import { normalizeSemanticValue } from './normalizeSemanticValue';
 import {
   SemanticLayerError,
   type SemanticPropertyDefinition,
   type SemanticSelectOption,
   type SemanticValue,
   type SemanticValueType,
-} from '../../../definitions/semanticLayer';
+} from '../definitions/semanticFieldValue';
 
 /** 改成单选、多选时，从已有文字生成的选项最多这么多；更多说明这个字段不是在分类。 */
 export const MAX_GENERATED_OPTIONS = 50;
 
 const LIST_SEPARATOR = /[,，、;；]/;
-const TRUE_WORDS = new Set(['是', 'true', 'yes', 'y', '1', '✓', '√']);
-const FALSE_WORDS = new Set(['否', 'false', 'no', 'n', '0', '✗', '×']);
-const DATE = /^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?$/;
 
 export type ConversionOutcome =
   | { readonly kind: 'converted'; readonly value: SemanticValue }
@@ -43,13 +39,6 @@ export function semanticValueText(property: SemanticPropertyDefinition, value: S
 
 function pad(value: string): string {
   return value.padStart(2, '0');
-}
-
-function calendarDate(text: string): string | null {
-  const match = DATE.exec(text);
-  if (!match) return null;
-  const date = `${match[1]}-${pad(match[2])}-${pad(match[3])}`;
-  return isSemanticCalendarDate(date) ? date : null;
 }
 
 /** 只有日期时补当地零点，带上那一天的时区偏移，不存没有时区的钟面时间。 */
@@ -116,18 +105,16 @@ export function convertSemanticValue(
       return number === undefined ? { kind: 'failed' } : { kind: 'converted', value: number };
     }
     case 'checkbox': {
-      const word = text.toLowerCase();
-      if (TRUE_WORDS.has(word)) return { kind: 'converted', value: true };
-      if (FALSE_WORDS.has(word)) return { kind: 'converted', value: false };
-      return { kind: 'failed' };
+      const checked = parseSemanticCheckbox(text);
+      return checked === undefined ? { kind: 'failed' } : { kind: 'converted', value: checked };
     }
     case 'date': {
-      const date = semanticInstantMillis(text) !== null ? text.slice(0, 10) : calendarDate(text);
+      const date = semanticInstantMillis(text) !== null ? text.slice(0, 10) : parseSemanticCalendarDay(text);
       return date ? { kind: 'converted', value: date } : { kind: 'failed' };
     }
     case 'datetime': {
       if (semanticInstantMillis(text) !== null) return { kind: 'converted', value: text };
-      const date = calendarDate(text);
+      const date = parseSemanticCalendarDay(text);
       return date ? { kind: 'converted', value: localMidnight(date) } : { kind: 'failed' };
     }
     case 'url':
