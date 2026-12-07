@@ -17,7 +17,7 @@ import {
 } from 'src/app-hosts/linnya/plugin-registry/pluginCliInvocationRuntime';
 import { createConversationFileInputSession } from 'src/app-hosts/linnya/adapters/plugin-file-input';
 import { deriveConversationWorkDirectoryIdentity } from 'src/domains/conversation-files';
-import { baseProject, legacyBaseWorkspace } from './fixtures/baseProject';
+import { baseProject, baseWorkspace, legacyBaseWorkspace } from './fixtures/baseProject';
 
 async function withProjectCli(
   run: (fixture: Awaited<ReturnType<typeof cliFixture>>) => Promise<void>
@@ -80,7 +80,7 @@ async function attachProjectCli<Project extends Awaited<ReturnType<typeof legacy
       dependencies,
       scope: {
         conversationId,
-        agentRunId: 'base-run',
+        agentRunId: actionActor?.kind === 'run' ? actionActor.runId : 'base-run',
         actionActor,
         conversationRoot: dir,
         invocationIdPrefix: 'shell',
@@ -614,7 +614,6 @@ it('round-trips a saved review query, group windows and search offsets through t
 });
 
 it('registers work from a staged file and protects status in single and atomic batch commands', async () => {
-  const { baseWorkspace } = await import('./fixtures/baseProject');
   const p = await attachProjectCli(await baseWorkspace());
   try {
     const table = p.tableId;
@@ -688,6 +687,50 @@ it('registers work from a staged file and protects status in single and atomic b
       version: 3,
     });
     expect(await task(['mine'])).toMatchObject([{ rowId: registered.id, status: 'doing' }]);
+  } finally {
+    await p.close();
+  }
+});
+
+it('reads all three gallery cover choices and restores automatic selection without changing card fields', async () => {
+  const p = await attachProjectCli(await baseWorkspace());
+  try {
+    const table = p.tableId;
+    const { columnId } = z
+      .object({ columnId: z.string() })
+      .parse(
+        await p.command(['structure', 'column-add', table, '0', '--file', p.locator], {
+          name: '样品图',
+          type: 'image',
+        })
+      );
+    const columns = [{ columnId }];
+    const read = () => p.command(['read', 'view', table, 'gallery']);
+    await p.command(['structure', 'view-add', table, '1', '--file', p.locator], {
+      id: 'gallery',
+      name: '样品',
+      type: 'gallery',
+      visibleColumns: columns,
+      coverColumnId: columnId,
+      rowHeight: 36,
+      filter: { kind: 'all', terms: [] },
+      group: null,
+      order: { hasSort: false, sorts: [] },
+    });
+    expect(await read()).toMatchObject({ revision: 2, view: { coverColumnId: columnId } });
+    await p.command(['structure', 'view-update', table, 'gallery', '2', '--file', p.locator], {
+      coverColumnId: null,
+    });
+    expect(await read()).toMatchObject({ revision: 3, view: { coverColumnId: null } });
+    await p.command(['structure', 'view-update', table, 'gallery', '3', '--auto-cover']);
+    const restored = z
+      .object({ revision: z.number(), view: z.looseObject({}) })
+      .parse(await read());
+    expect(restored).toMatchObject({ revision: 4, view: { visibleColumns: columns } });
+    expect(restored.view).not.toHaveProperty('coverColumnId');
+    expect(
+      await p.command(['structure', 'view-update', table, 'gallery', '4', '--auto-cover'])
+    ).toMatchObject({ revision: 4 });
   } finally {
     await p.close();
   }

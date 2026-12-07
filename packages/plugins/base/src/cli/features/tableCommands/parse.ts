@@ -122,7 +122,10 @@ export function parseBaseCommand(argv: readonly string[]) {
     }
     case 'structure view-update': {
       const [table, viewId, revision, , locator] = z
-        .tuple([id, id, index, z.literal('--file'), file])
+        .union([
+          z.tuple([id, id, index, z.literal('--file'), file]),
+          z.tuple([id, id, index, z.literal('--auto-cover')]),
+        ])
         .parse(args);
       return { kind: 'viewUpdate', table, viewId, revision, file: locator } as const;
     }

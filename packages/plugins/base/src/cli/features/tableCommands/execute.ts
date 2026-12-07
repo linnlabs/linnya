@@ -117,7 +117,11 @@ export async function executeBaseCommand(
       command.kind === 'viewAdd'
         ? { kind: 'add', view: file }
         : command.kind === 'viewUpdate'
-          ? { kind: 'update', id: command.viewId, patch: file }
+          ? {
+              kind: 'update',
+              id: command.viewId,
+              patch: command.file === undefined ? { coverColumnId: undefined } : file,
+            }
           : { kind: 'remove', id: command.viewId };
     const next = editLayout(
       db,
