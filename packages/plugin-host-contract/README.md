@@ -273,3 +273,5 @@ Worker 不继承主线程临时安装的 Module._load 解析器，不能将此�
 `backend/loggingRuntime` 只提供既有 Logger 的四个写入方法；Worker 必须使用内联 `backend/worker/loggingRuntime`，自动经既有诊断 envelope 转发。插件不能设置级别、文件或 sink。详见 [诊断日志 owner](../../src/shared/logging/README.md)。
 
 `backend/inferenceFailures` 只重导 Host 原 EmbeddingFailure/RerankingFailure 类，不带 Provider 或目录实现。跨 Worker 依旧先走现有结构化错误消息再在本 isolate 重建，不能直接传递异常 prototype。PDF 页数限制函数由 documentParsingRuntime 薄重导原 OCR owner。
+
+记录端口的 `subscribe` 用 `null` 监听当前项目，传容器 ID 则只接收该容器的变化。每次提交后异步交付一次，事件含项目 ID、各容器去重的行 ID 和工作区定义变化标志。移动、回收、恢复、清空或单个容器一次超过 100 行时，`rowIds` 为 `null`，调用方重取窗口。定义变化也会送达容器订阅。关闭页面时调用返回的取消函数。订阅范围是当前 Host 连接的存续期。

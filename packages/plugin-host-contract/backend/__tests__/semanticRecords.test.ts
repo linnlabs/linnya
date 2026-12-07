@@ -8,6 +8,6 @@ defineSemanticRecordContract('记录存储 · 内存', () => {
     id, revision: 0, inTrash: false, container: true,
   })) });
   const fields = port.fields('samples');
-  return { port, containerId, otherContainerId, fields, text: fields.create({name:'品名',valueType:'text'}).id, number: fields.create({name:'价格',valueType:'number'}).id, links: fields.create({name:'参照',valueType:'object_refs'}).id };
+  return { project:'project', port, containerId, otherContainerId, fields, text: fields.create({name:'品名',valueType:'text'}).id, number: fields.create({name:'价格',valueType:'number'}).id, links: fields.create({name:'参照',valueType:'object_refs'}).id };
 
 });

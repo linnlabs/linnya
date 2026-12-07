@@ -1,4 +1,4 @@
-import { invalidRecordQuery, type RecordQueryField, type SemanticValueType, SemanticLayerError } from '@app/schemas/semantic-field-values';
+import { recordNotification, type RecordNotificationFact, type SemanticRecordNotification, invalidRecordQuery, type RecordQueryField, type SemanticValueType, SemanticLayerError } from '@app/schemas/semantic-field-values';
 import type { SemanticFieldPort } from '../semanticFields.ts';
 import { createInMemorySemanticFields, type TestFieldTag } from './inMemorySemanticFields.ts';
 import { randomUUID } from 'node:crypto';
@@ -56,7 +56,21 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     rows: new Map(options.records?.map(row => [row.id, structuredClone(row)])), sources: new Map(), versions: new Map(),
   };
 
+  const listeners = new Set<{ container: string | null; receive(event: SemanticRecordNotification): void }>();
+  function notify(facts: RecordNotificationFact[], definitionChanged = false) {
+    for (const subscription of listeners) {
+      const event = recordNotification(projectId, subscription.container, definitionChanged, facts);
+      if (event) queueMicrotask(() => {
+        if (!listeners.has(subscription)) return;
+        try { void Promise.resolve(subscription.receive(event)).catch(() => undefined); } catch { /* 插件的展示故障不影响已提交内容或其他订阅。 */ }
+      });
+    }
+  }
   const fields = createInMemorySemanticFields(options.tags ?? [], {
+    changed: cells => notify(cells.flatMap(({id}) => {
+      const row = state.rows.get(id);
+      return row ? [{projectId, containerId: row.containerId, rowId: id}] : [];
+    }), true),
     read: () => state.rows.values(), visible: row => activeContainer(row.containerId),
     apply(fieldId, cells) {
       for (const cell of cells) {
@@ -236,12 +250,20 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     // 行、来源和水位都只替换、从不原地改。最后一起发布，前面成功的项才不会从失败批次漏出。
     const draft = { rows: new Map(state.rows), sources: new Map(state.sources), versions: new Map(state.versions) };
     const written: SemanticRecordWriteReceipt[] = [];
+    const facts: RecordNotificationFact[] = [];
     for (const [changeIndex, change] of changes.entries()) {
+      const before = change.kind === 'create' ? undefined : draft.rows.get(change.id);
+      const sources = before && draft.sources.get(before.id);
       const result = apply(draft, change);
       if (result.kind !== 'written') return { kind: 'rejected', changeIndex, failure: result };
+      const after = draft.rows.get(result.receipt.id);
+      if (after && (before?.revision !== after.revision || before.positionKey !== after.positionKey || !isDeepStrictEqual(sources ?? new Map(), draft.sources.get(after.id) ?? new Map()))) {
+        facts.push({projectId, containerId: after.containerId, rowId: change.kind === 'create' || change.kind === 'set' ? after.id : null});
+      }
       written.push(result.receipt);
     }
     state = draft;
+    notify(facts);
     return { kind: 'written', receipts: written };
   }
 
@@ -262,6 +284,11 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
 
   return {
     fields: fields.port,
+    subscribe(container, receive) {
+      const subscription = {container, receive};
+      listeners.add(subscription);
+      return () => { listeners.delete(subscription); };
+    },
     read(id) {
       const row = record(state, id);
       return row ? structuredClone(project(row)) : null;

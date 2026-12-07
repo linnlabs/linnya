@@ -1,3 +1,4 @@
+import { defineRecordSubscriptionScenarios } from './semanticRecordSubscriptionContract.ts';
 import { defineRecordQueryScenarios } from './semanticRecordQueryContract.ts';
 import type { SemanticFieldPort } from '../semanticFields.ts';
 import assert from 'node:assert/strict';
@@ -9,6 +10,7 @@ import type {
 
 /** 两个空的活动容器、双方共用的文本/数值/关系字段，由每个实现通过自己的正式入口准备。 */
 export interface SemanticRecordContractFixture {
+  project: string;
   fields: SemanticFieldPort;
   port: SemanticRecordPort;
   containerId: string;
@@ -37,6 +39,7 @@ export function defineSemanticRecordContract(name: string, arrange: () => Semant
       port = fixture.port;
       query = { containerId: fixture.containerId, sort: { kind: 'manual' } };
     });
+    defineRecordSubscriptionScenarios(() => fixture);
     defineRecordQueryScenarios(() => fixture);
     function create(positionKey: string, cells: Extract<SemanticRecordChange, { kind: 'create' }>['cells'] = {}, containerId = fixture.containerId) {
       return written(port.write({ kind: 'create', expectedRevision: 0, positionKey, cells, containerId }));

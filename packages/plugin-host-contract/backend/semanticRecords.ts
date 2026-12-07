@@ -1,3 +1,5 @@
+import type { SemanticRecordNotification } from '@app/schemas/semantic-field-values';
+export type { SemanticRecordNotification } from '@app/schemas/semantic-field-values';
 import type { ScheduledTaskSchedule } from '@app/schemas/scheduled-tasks';
 
 /** 两种对象可以同 ID，关系和版本断言都必须保留种类。 */
@@ -145,6 +147,8 @@ export interface SemanticRecordRelationTarget {
 
 /** 由宿主绑定项目和执行者后交付。同步调用以便断言、改值、来源和回执共享一次事务。 */
 export interface SemanticRecordPort {
+  /** null 订阅当前项目；容器订阅也接收工作区定义水位变化。每次提交至多通知一次。 */
+  subscribe(containerId: string | null, listener: (event: SemanticRecordNotification) => void): () => void;
   /** 按稳定身份读当前版与所有可见值，不受筛选、排序或窗口影响。 */
   read(id: string): SemanticRecord | null;
   readWindow(request: SemanticRecordWindowRequest): SemanticRecordWindowResult;
