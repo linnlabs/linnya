@@ -76,3 +76,5 @@ Backend 先生成稳定业务错误和可选的 `UserFacingMessage`，跨进程�
 - `pnpm run guard:public-source-sanitization`：检查公开源码中的路径和敏感信息。
 
 审计结果用于定位真实用户文案，不要求把日志、测试 fixture、协议常量和开发诊断机械地搬进 catalog。目录变化、支持语言或跨边界合同变化时，同步更新本 README 与对应 owner 文档。
+
+插件 Renderer 在组件 setup 中通过 `@app/localization` 的 `useHistoryTime()` 读取历史时间。它与宿主共用当前语言和同一个 30 秒时钟，最后一个使用者卸载后时钟停止。

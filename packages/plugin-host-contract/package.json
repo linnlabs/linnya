@@ -58,6 +58,18 @@
     "./backend/__tests__/projectTemplateContract": {
       "types": "./backend/__tests__/projectTemplateContract.ts",
       "default": "./backend/__tests__/projectTemplateContract.ts"
+    },
+    "./renderer/history-time/view": {
+      "types": "./renderer/history-time/view.ts",
+      "default": "./renderer/history-time/view.ts"
+    },
+    "./renderer/history-time/testRuntime": {
+      "types": "./renderer/history-time/testRuntime.ts",
+      "default": "./renderer/history-time/testRuntime.ts"
+    },
+    "./renderer/__tests__/historyTimeContract": {
+      "types": "./renderer/__tests__/historyTimeContract.ts",
+      "default": "./renderer/__tests__/historyTimeContract.ts"
     }
   },
   "scripts": {

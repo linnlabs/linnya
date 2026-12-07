@@ -21,6 +21,9 @@ it('磁盘插件使用同一 Vue 的作用域释放、只读状态与已注册�
   const response = await handler(new Request('plugin://host/vue.js'));
   expect(response.status).toBe(200);
   const shimUrl = `data:text/javascript;base64,${Buffer.from(await response.text()).toString('base64')}`;
+  const localization = await handler(new Request('plugin://host/app-localization.js'));
+  expect(localization.status).toBe(200);
+  const localizationUrl = `data:text/javascript;base64,${Buffer.from(await localization.text()).toString('base64')}`;
   const require = createRequire(import.meta.url);
   // 浏览器原生 ESM 会在执行前检查 named exports；Worker 同样真实链接协议返回的模块，避免 Vite alias 绕过它。
   const worker = new Worker(
@@ -28,8 +31,9 @@ it('磁盘插件使用同一 Vue 的作用域释放、只读状态与已注册�
     const { parentPort, workerData } = require('node:worker_threads');
     const { createRequire } = require('node:module');
     const vue = require(workerData.vuePath);
-    globalThis.__LINNYA_RENDERER_PLUGIN_HOST_MODULES__ = { vue };
-    const plugin = 'import { effectScope, readonly, ref, watch, resolveDirective } from '+JSON.stringify(workerData.shimUrl)+'; export { effectScope, readonly, ref, watch, resolveDirective };';
+    const now = vue.readonly(vue.ref(0));
+    globalThis.__LINNYA_RENDERER_PLUGIN_HOST_MODULES__ = { vue, modules: { '@app/localization': { useHistoryTime: () => ({ now }) } } };
+    const plugin = 'export { useHistoryTime } from '+JSON.stringify(workerData.localizationUrl)+'; import { effectScope, readonly, ref, watch, resolveDirective } from '+JSON.stringify(workerData.shimUrl)+'; export { effectScope, readonly, ref, watch, resolveDirective };';
     (async () => {
       const api = await import('data:text/javascript;base64,'+Buffer.from(plugin).toString('base64'));
       const state = api.ref(0);
@@ -46,10 +50,10 @@ it('磁盘插件使用同一 Vue 的作用域释放、只读状态与已注册�
       }});
       app.directive('plugin-label', { getSSRProps: () => ({ 'data-plugin-label': 'registered' }) });
       const { renderToString } = createRequire(workerData.vuePath)('@vue/server-renderer');
-      parentPort.postMessage({ updates, value: readOnlyState.value, isReadonly: vue.isReadonly(readOnlyState), html: await renderToString(app) });
+      parentPort.postMessage({ hostClock: api.useHistoryTime().now === now, updates, value: readOnlyState.value, isReadonly: vue.isReadonly(readOnlyState), html: await renderToString(app) });
     })().catch(error => { throw error; });
   `,
-    { eval: true, workerData: { shimUrl, vuePath: require.resolve('vue') } }
+    { eval: true, workerData: { shimUrl, localizationUrl, vuePath: require.resolve('vue') } }
   );
   try {
     const result = await new Promise<unknown>((resolve, reject) => {
@@ -60,6 +64,7 @@ it('磁盘插件使用同一 Vue 的作用域释放、只读状态与已注册�
       });
     });
     expect(result).toEqual({
+      hostClock: true,
       updates: 1,
       value: 2,
       isReadonly: true,

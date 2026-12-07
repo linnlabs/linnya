@@ -123,6 +123,7 @@ const rendererHostShims = new Map<string, string>([
     'resolveRegisteredMessage',
     'useLocalization',
     'useLocalizationStore',
+    'useHistoryTime',
     'formatStorageBytes',
   ])],
   ['/plugin-renderer/pluginIpcClient.js', buildNamedHostShim('@plugin/renderer/pluginIpcClient', ['invokeRendererPluginIpc', 'invokeRendererPluginGeneration'])],
