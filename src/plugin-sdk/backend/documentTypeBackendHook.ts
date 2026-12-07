@@ -13,6 +13,7 @@ import type {
   DocumentTypeBackendCreateObservationParams,
   DocumentTypeBackendCreateResult,
   DocumentTypeBackendDatabase,
+  DocumentTypeBackendDuplicateParams,
   DocumentTypeBackendDuplicateResult,
   DocumentTypeBackendEditorReadParams,
   DocumentTypeBackendEditorReadResult,
@@ -35,6 +36,7 @@ export type {
   DocumentTypeBackendCreateObservationParams,
   DocumentTypeBackendCreateResult,
   DocumentTypeBackendDatabase,
+  DocumentTypeBackendDuplicateParams,
   DocumentTypeBackendDuplicateResult,
   DocumentTypeBackendEditorReadParams,
   DocumentTypeBackendEditorReadResult,
@@ -74,13 +76,7 @@ export interface DocumentTypeBackendWriteParams {
   readonly expectedSourceKey?: string;
 }
 
-export interface DocumentTypeBackendDuplicateParams {
-  readonly context: PluginToolContext;
-  readonly sourceDocumentId: string;
-  readonly projectId: string;
-  readonly parentId: string | null;
-  readonly name: string;
-}
+
 
 export interface DocumentTypeBackendToolReadParams {
   readonly context: PluginToolContext;

@@ -278,3 +278,5 @@ export function defineDocumentRecordTagContract(name: string, arrange: () => {
     expect(port.write({...create,containerId:second})).toMatchObject({kind:'invalid_cell',fieldId:field.id});
   });
 }
+
+export { defineDocumentRecordCopyContract } from './documentRecordCopyContract.ts';
