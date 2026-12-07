@@ -1,3 +1,5 @@
+import { storeReferenceCells } from './records/referenceValues';
+import type { SemanticValue } from '@app/schemas/semantic-field-values';
 import type Database from 'better-sqlite3';
 
 import { createRunAgentsReader, currentActionActor } from '../../../action-ledger';
@@ -21,20 +23,27 @@ export function recordSemanticObjectVersion(db: Database.Database, input: {
   readonly id: string;
   readonly revision: number;
   readonly tagIds: readonly string[];
-  readonly valuesJson: string;
+  readonly values: Readonly<Record<string, SemanticValue>>;
+  readonly previous?: Readonly<Record<string, SemanticValue>>;
   readonly at: number;
 }): void {
+  const current = storeReferenceCells(db, input, input.values, input.previous ?? {});
   const columns = semanticObjectColumns(input.kind, input.id);
   db.prepare(`
     INSERT INTO semantic_object_values (object_kind, object_id, document_id, conversation_id, record_id, revision, property_values, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, jsonb(?), ?)
     ON CONFLICT (object_kind, object_id) DO UPDATE SET
       revision = excluded.revision, property_values = excluded.property_values, updated_at = excluded.updated_at
-  `).run(...columns, input.revision, input.valuesJson, input.at);
+  `).run(...columns, input.revision, JSON.stringify(current), input.at);
   db.prepare(`
     INSERT INTO semantic_object_versions (object_kind, object_id, document_id, conversation_id, record_id, revision, tag_ids_json, property_values, recorded_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, jsonb(?), ?)
-  `).run(...columns, input.revision, JSON.stringify(input.tagIds), input.valuesJson, input.at);
+  `).run(...columns, input.revision, JSON.stringify(input.tagIds), JSON.stringify(input.values), input.at);
+  if (input.kind === 'record') {
+    db.prepare(`INSERT INTO semantic_record_claim_versions SELECT record_id, ?, claimed_by FROM semantic_record_activity
+      WHERE record_id=? AND claimed_by IS NOT NULL`).run(input.revision,input.id);
+    db.prepare('DELETE FROM semantic_record_claim_versions WHERE record_id=? AND revision<=?').run(input.id,input.revision-KEPT_SEMANTIC_VERSIONS);
+  }
   db.prepare('DELETE FROM semantic_object_versions WHERE object_kind = ? AND object_id = ? AND revision <= ?')
     .run(input.kind, input.id, input.revision - KEPT_SEMANTIC_VERSIONS);
 }

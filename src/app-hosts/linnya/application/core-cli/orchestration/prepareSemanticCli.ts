@@ -1,3 +1,4 @@
+import { createHostSemanticLayer } from '../../semantic-schema';
 import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';
 import type {
@@ -9,7 +10,6 @@ import type {
 import { readStoredCommandActor, withActionActor, type ActionActor } from 'src/domains/action-ledger';
 import { createDocumentReferenceOperations } from 'src/domains/document-references';
 import {
-  createSqliteSemanticLayer,
   runSemanticQuery,
   SemanticLayerError,
   type SemanticObjectState,
@@ -97,7 +97,7 @@ interface Runtime {
 }
 
 function createRuntime(db: Database.Database, maxOutputCharacters: number): Runtime {
-  return { db, maxOutputCharacters, layer: createSqliteSemanticLayer(db, { read: id => readWorkspaceDocumentIdentity(db, id) }) };
+  return { db, maxOutputCharacters, layer: createHostSemanticLayer(db) };
 }
 
 function pathOf(db: Database.Database, documentId: string): string {

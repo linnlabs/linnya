@@ -1,15 +1,15 @@
+import { createHostSemanticLayer } from './createHostSemanticLayer';
 import type Database from 'better-sqlite3';
 import type { SemanticSchemaOperation } from '@app/schemas';
 import { requireSupportedFieldStorage } from '@app/schemas/semantic-field-values';
 import type { SemanticFieldPort } from '@linnya/plugin-host-contract/backend/semanticFields';
-import { createSqliteSemanticLayer, SemanticLayerError } from 'src/domains/semantic-layer';
-import { readWorkspaceDocumentIdentity } from 'src/features/workspace/infrastructure/sqlite/workspaceDocumentProjection';
+import { SemanticLayerError } from 'src/domains/semantic-layer';
 import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import { applySemanticSchemaOperation, undoSemanticSchemaChange } from './manageSemanticSchema';
 
 /** 标签是工作区级定义。调用方给出项目只界定预览可以展示的值；保存筛选随原改动批次一起提交、撤回。 */
 export function createSemanticFieldPort(db: Database.Database, projectId: string, tagId: string): SemanticFieldPort {
-  const layer = createSqliteSemanticLayer(db, { read: id => readWorkspaceDocumentIdentity(db, id) });
+  const layer = createHostSemanticLayer(db);
   function tag() {
     const match = layer.listTags().find(item => item.id === tagId);
     if (!match) throw new SemanticLayerError('unknown_tag', '标签不存在');
@@ -25,6 +25,8 @@ export function createSemanticFieldPort(db: Database.Database, projectId: string
     return { changeId: change.id };
   }
   return {
+    bindings: namespace => Object.fromEntries(layer.listBindings(tag().id).filter(item => item.namespace === namespace).map(item => [item.role,item.fieldId])),
+    setBindings: (namespace,roles) => layer.setBindings(tagId,namespace,roles),
     list: db.transaction(() => {
       const fields = tag().fields;
       const byId = new Map(layer.listProperties().map(field => [field.id, field]));

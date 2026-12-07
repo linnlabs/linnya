@@ -21,6 +21,10 @@ const TYPE_KEYS: Record<SemanticValueTypeValue, WorkspaceMessageKey> = {
   select: 'workspace.semanticSchema.type.select',
   multi_select: 'workspace.semanticSchema.type.multiSelect',
   url: 'workspace.semanticSchema.type.url',
+  object_refs: 'workspace.semanticSchema.type.object_refs',
+  asset_refs: 'workspace.semanticSchema.type.asset_refs',
+  actor: 'workspace.semanticSchema.type.actor',
+  schedule: 'workspace.semanticSchema.type.schedule',
 };
 
 export function valueTypeLabel(type: SemanticValueTypeValue, message: WorkspaceMessageResolver): string {
