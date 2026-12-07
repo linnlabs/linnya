@@ -2,6 +2,7 @@
 import { BaseButton } from '@linnya/renderer-ui';
 import { computed } from 'vue';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
+import type { BaseGridMutationPort } from '../definitions/gridMutationPort';
 import type {
   BaseGridColumn,
   BaseGridRowHeight,
@@ -14,6 +15,7 @@ import {
   shouldUseMultilineEditor,
 } from '../functions/cellEditors';
 import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
+import type { GridPasteLimits } from '../functions/gridPasteAndFill';
 import { useGridRuntime } from '../orchestration/useGridRuntime';
 import BaseGridCellEditor from './BaseGridCellEditor.vue';
 
@@ -24,8 +26,10 @@ const props = withDefaults(
     editorRegistry?: GridCellEditorRegistry;
     rowHeight?: BaseGridRowHeight;
     prefetchEnabled?: boolean;
+    mutationPort?: BaseGridMutationPort;
     clipboardWriter?: GridClipboardWriter;
     copyLimits?: GridCopyLimits;
+    pasteLimits?: GridPasteLimits;
     emptyText?: string;
     ariaLabel?: string;
   }>(),
@@ -34,8 +38,10 @@ const props = withDefaults(
     editorRegistry: () => DEFAULT_GRID_CELL_EDITOR_REGISTRY,
     rowHeight: 36,
     prefetchEnabled: true,
+    mutationPort: undefined,
     clipboardWriter: undefined,
     copyLimits: undefined,
+    pasteLimits: undefined,
     emptyText: '还没有列',
     ariaLabel: '多维表格',
   }
@@ -56,10 +62,16 @@ const {
   isActiveCellMounted,
   editController,
   copyController,
+  pasteAndFill,
   onViewportScroll,
   onViewportWheel,
   onViewportKeydown,
   onViewportCopy,
+  onViewportPaste,
+  onFillHandleMouseDown,
+  getCellIssue,
+  isCellInFillPreview,
+  isFillHandleCell,
   onViewportFocusIn,
   onViewportFocusOut,
   onBodyMouseDown,
@@ -76,8 +88,10 @@ const {
   editorRegistry: computed(() => props.editorRegistry),
   rowHeight: computed(() => props.rowHeight),
   prefetchEnabled: computed(() => props.prefetchEnabled),
+  mutationPort: computed(() => props.mutationPort),
   clipboardWriter: computed(() => props.clipboardWriter),
   copyLimits: props.copyLimits,
+  pasteLimits: props.pasteLimits,
 });
 
 const maxEditorHeight = computed(() =>
@@ -110,20 +124,33 @@ defineExpose(exposed);
     :data-clip-right="horizontalMetrics.hasRightClip ? 'true' : 'false'"
   >
     <div
-      v-if="copyController.state.value.active || copyController.state.value.errorMessage"
+      v-if="
+        copyController.state.value.active ||
+        copyController.state.value.errorMessage ||
+        pasteAndFill.state.value.summaryMessage
+      "
       class="base-grid__status-bar"
       :class="{
-        'base-grid__status-bar--error': Boolean(copyController.state.value.errorMessage),
+        'base-grid__status-bar--error': Boolean(
+          copyController.state.value.errorMessage || pasteAndFill.state.value.summaryMessage
+        ),
       }"
-      :role="copyController.state.value.errorMessage ? 'alert' : 'status'"
+      :role="
+        copyController.state.value.errorMessage || pasteAndFill.state.value.summaryMessage
+          ? 'alert'
+          : 'status'
+      "
     >
       <span class="base-grid__status-text">
         <template v-if="copyController.state.value.active">
           正在准备复制内容：{{ copyController.state.value.loadedRows }} /
           {{ copyController.state.value.totalRows }} 行
         </template>
-        <template v-else>
+        <template v-else-if="copyController.state.value.errorMessage">
           {{ copyController.state.value.errorMessage }}
+        </template>
+        <template v-else>
+          {{ pasteAndFill.state.value.summaryMessage }}
         </template>
       </span>
       <BaseButton
@@ -135,12 +162,20 @@ defineExpose(exposed);
         取消
       </BaseButton>
       <BaseButton
-        v-else
+        v-else-if="copyController.state.value.errorMessage"
         variant="ghost"
         size="sm"
         @click="copyController.dismissError"
       >
         关闭
+      </BaseButton>
+      <BaseButton
+        v-else
+        variant="ghost"
+        size="sm"
+        @click="pasteAndFill.clearIssues"
+      >
+        清除标注
       </BaseButton>
     </div>
     <div v-if="resolvedColumns.length === 0" class="base-grid__empty">
@@ -160,6 +195,7 @@ defineExpose(exposed);
       @wheel="onViewportWheel"
       @keydown="onViewportKeydown"
       @copy="onViewportCopy"
+      @paste="onViewportPaste"
       @focusin="onViewportFocusIn"
       @focusout="onViewportFocusOut"
     >
@@ -303,6 +339,23 @@ defineExpose(exposed);
                 ? 'true'
                 : undefined
             "
+            :data-fill-preview="isCellInFillPreview(item.slot.index, 0) ? 'true' : undefined"
+            :data-issue="
+              getCellIssue(
+                item.slot.index,
+                item.record?.rowId ?? null,
+                columnSplit.frozenLeftColumn.id
+              )
+                ? 'true'
+                : undefined
+            "
+            :title="
+              getCellIssue(
+                item.slot.index,
+                item.record?.rowId ?? null,
+                columnSplit.frozenLeftColumn.id
+              )?.message ?? undefined
+            "
             :style="{ width: `${columnSplit.frozenLeftWidth}px` }"
           >
             <BaseGridCellEditor
@@ -352,6 +405,13 @@ defineExpose(exposed);
                   )
                 : '…'
             }}</template>
+            <div
+              v-if="isFillHandleCell(item.slot.index, 0)"
+              class="base-grid__fill-handle"
+              data-fill-handle="true"
+              role="presentation"
+              @mousedown.stop.prevent="onFillHandleMouseDown"
+            />
           </div>
 
           <div
@@ -406,6 +466,18 @@ defineExpose(exposed);
                   ? 'true'
                   : undefined
               "
+              :data-fill-preview="
+                isCellInFillPreview(item.slot.index, entry.columnIndex) ? 'true' : undefined
+              "
+              :data-issue="
+                getCellIssue(item.slot.index, item.record?.rowId ?? null, entry.column.id)
+                  ? 'true'
+                  : undefined
+              "
+              :title="
+                getCellIssue(item.slot.index, item.record?.rowId ?? null, entry.column.id)
+                  ?.message ?? undefined
+              "
               :style="{
                 width: `${entry.virtual.size}px`,
                 transform: `translateX(${entry.offsetInTrack}px)`,
@@ -451,6 +523,13 @@ defineExpose(exposed);
                   ? entry.registration.formatDisplay(item.record.cells[entry.column.id])
                   : ''
               }}</template>
+              <div
+                v-if="isFillHandleCell(item.slot.index, entry.columnIndex)"
+                class="base-grid__fill-handle"
+                data-fill-handle="true"
+                role="presentation"
+                @mousedown.stop.prevent="onFillHandleMouseDown"
+              />
             </div>
           </div>
 

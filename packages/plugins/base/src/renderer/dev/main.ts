@@ -1,4 +1,5 @@
 import type { JsonValue } from '@app/schemas';
+import type { BaseSort, BaseView } from '@plugin/base/shared';
 import { createApp, defineComponent, h, shallowRef } from 'vue';
 import '@linnya/renderer-ui/tokens.css';
 import '@linnya/renderer-ui/styles.css';
@@ -8,11 +9,13 @@ import {
   type BaseGridColumn,
   type BaseGridRowHeight,
   type BaseGridScrollMetrics,
+  type BaseGridTableSource,
   type BaseGridVisibleRowRange,
   type GridClipboardPayload,
   type GridCopyState,
   type GridEditSession,
   type GridNormalizedBounds,
+  type GridPasteAndFillState,
   type GridSelectionState,
   type HorizontalScrollMetrics,
   type RowKeyboardStepAction,
@@ -20,7 +23,7 @@ import {
 } from '../features/grid';
 import '../features/grid/styles/baseGrid.css';
 import { baseText } from '../features/localization/messages';
-import { createMemoryRowWindowSource } from './memoryRowWindowSource';
+import { createDevGridFixture } from './devGridAdapter';
 
 interface BaseGridDevHandle {
   getVisibleRowRange(): BaseGridVisibleRowRange;
@@ -36,6 +39,14 @@ interface BaseGridDevHandle {
   getLastCopiedPayload(): GridClipboardPayload | null;
   copySelection(): Promise<GridClipboardPayload | null>;
   cancelCopy(): void;
+  getPasteState(): GridPasteAndFillState;
+  pasteClipboardData(input: { readonly html?: string; readonly text?: string }): Promise<boolean>;
+  fillToCell(targetRowIndex: number, targetColumnIndex: number): Promise<boolean>;
+  clearPasteIssues(): void;
+  setQuery(next: {
+    readonly filter?: BaseView['filter'];
+    readonly sorts?: readonly BaseSort[];
+  }): void;
   getRequestCount(): number;
   getCacheStats(): RowWindowCacheStats;
   scrollToFraction(fraction: number): void;
@@ -47,7 +58,7 @@ interface BaseGridDevHandle {
 
 declare global {
   interface Window {
-    baseFixture: ReturnType<typeof createMemoryRowWindowSource>;
+    baseFixture: ReturnType<typeof createDevGridFixture>;
     baseGridDev?: BaseGridDevHandle;
   }
 }
@@ -66,13 +77,14 @@ function parseTheme(raw: string | null): 'light' | 'dark' | 'moon-blue' {
 const params = new URLSearchParams(location.search);
 document.documentElement.dataset.linnyaUiTheme = parseTheme(params.get('theme'));
 
-const fixture = createMemoryRowWindowSource({
+const fixture = createDevGridFixture({
   rows: Number(params.get('rows') ?? 100000),
   columns: Number(params.get('columns') ?? 12),
   delayMs: Number(params.get('delayMs') ?? 0),
 });
 const rowHeight = parseRowHeight(params.get('rowHeight'));
 const prefetchEnabled = params.get('prefetch') !== '0';
+const readonlyColumnId = params.get('readonlyCol');
 
 const columns: readonly BaseGridColumn[] = fixture.columnIds.map((id, index) => ({
   id,
@@ -80,6 +92,7 @@ const columns: readonly BaseGridColumn[] = fixture.columnIds.map((id, index) => 
   type: index > 0 && index % 2 === 1 ? 'number' : 'text',
   width: index === 0 ? 180 : BASE_GRID_DEFAULT_COLUMN_WIDTH,
   multiline: index > 0 && index % 2 === 0,
+  readonly: readonlyColumnId === id,
 }));
 
 // 探针和根组件共享同一个实例，写入、通知和再次读取都观察同一份数据。
@@ -89,6 +102,12 @@ const DevGridApp = defineComponent({
   name: 'BaseGridDevApp',
   setup() {
     const gridRef = shallowRef<BaseGridDevHandle | null>(null);
+    const tableRef = shallowRef<BaseGridTableSource>({
+      source: fixture.source,
+      containerId: fixture.containerId,
+      columnIds: fixture.columnIds,
+      sorts: [],
+    });
     let lastCopiedPayload: GridClipboardPayload | null = null;
 
     async function devClipboardWriter(payload: GridClipboardPayload): Promise<void> {
@@ -152,6 +171,26 @@ const DevGridApp = defineComponent({
       getLastCopiedPayload: () => lastCopiedPayload,
       copySelection: () => gridRef.value?.copySelection() ?? Promise.resolve(null),
       cancelCopy: () => gridRef.value?.cancelCopy(),
+      getPasteState: () =>
+        gridRef.value?.getPasteState() ?? {
+          busy: false,
+          summaryMessage: null,
+          issues: [],
+        },
+      pasteClipboardData: input =>
+        gridRef.value?.pasteClipboardData(input) ?? Promise.resolve(false),
+      fillToCell: (targetRowIndex, targetColumnIndex) =>
+        gridRef.value?.fillToCell(targetRowIndex, targetColumnIndex) ?? Promise.resolve(false),
+      clearPasteIssues: () => gridRef.value?.clearPasteIssues(),
+      setQuery: next => {
+        tableRef.value = {
+          source: fixture.source,
+          containerId: fixture.containerId,
+          columnIds: fixture.columnIds,
+          filter: next.filter,
+          sorts: next.sorts ?? [],
+        };
+      },
       getRequestCount: () => gridRef.value?.getRequestCount() ?? 0,
       getCacheStats: () =>
         gridRef.value?.getCacheStats() ?? {
@@ -171,13 +210,15 @@ const DevGridApp = defineComponent({
       writeCellValue: (rowIndex, columnId, value) =>
         gridRef.value?.writeCellValue(rowIndex, columnId, value) ?? Promise.resolve(false),
     };
+
     return () =>
       h(BaseGrid, {
         ref: gridRef,
-        table: fixture,
+        table: tableRef.value,
         columns,
         rowHeight,
         prefetchEnabled,
+        mutationPort: fixture.mutationPort,
         clipboardWriter: devClipboardWriter,
         emptyText: baseText('base.document.empty').fallback,
       });

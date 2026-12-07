@@ -100,6 +100,35 @@ export type {
 } from './functions/gridClipboard';
 export type { GridCopyState } from './orchestration/useGridCopyController';
 export type {
+  BaseGridMutationPort,
+  GridBatchCellChange,
+  GridBatchCellIssue,
+  GridBatchCellIssueCode,
+  GridBatchCellReceipt,
+  GridBatchWriteRequest,
+  GridBatchWriteResult,
+} from './definitions/gridMutationPort';
+export {
+  DEFAULT_GRID_PASTE_LIMITS,
+  DEFAULT_MAX_PASTE_CELLS,
+  DEFAULT_MAX_PASTE_ROWS,
+  buildFillTargetMatrix,
+  computeFillPreviewBounds,
+  expandPasteMatrixToTarget,
+  parseClipboardGrid,
+  parseHtmlTableToMatrix,
+  parseTsvToMatrix,
+  planBatchCellChanges,
+} from './functions/gridPasteAndFill';
+export type {
+  GridBatchPlanResult,
+  GridFillDirection,
+  GridFillPreview,
+  GridPasteLimits,
+  GridRectBounds,
+} from './functions/gridPasteAndFill';
+export type { GridPasteAndFillState } from './orchestration/useGridPasteAndFill';
+export type {
   GridCellAddress,
   GridKeyboardMoveInput,
   GridKeyboardMoveResult,

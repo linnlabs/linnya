@@ -353,9 +353,10 @@ export class RowWindowCache {
     if (!this.query || change.containerId !== this.query.containerId) return;
 
     const location = this.rowLocationById.get(change.rowId);
-    const hasSort = this.query.sorts.length > 0;
+    const hasDynamicView =
+      this.query.sorts.length > 0 || Boolean(this.query.filter && this.query.filter.conditions.length > 0);
 
-    if (!hasSort && location) {
+    if (!hasDynamicView && location) {
       const block = this.blocks.get(location.blockIndex);
       const row = block?.rows[location.offset];
       if (row && row.rowId === change.rowId && row.version >= change.version) {
@@ -371,8 +372,8 @@ export class RowWindowCache {
       return;
     }
 
-    if (hasSort) {
-      // 排序视图下字段变化可能改变行位置和游标，递增世代使全部旧块与旧游标失效。
+    if (hasDynamicView) {
+      // 排序或筛选视图下字段变化可能改变行位置、可见性与游标，递增世代使全部旧块与旧游标失效。
       this.generation += 1;
       this.prefetchEpoch += 1;
       this.blocks.clear();
@@ -505,6 +506,7 @@ export class RowWindowCache {
     void source
       .readWindow({
         containerId: query.containerId,
+        ...(query.filter ? { filter: query.filter } : {}),
         sorts: query.sorts,
         columnIds: missingColumns,
         window: windowSpec,

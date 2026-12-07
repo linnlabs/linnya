@@ -144,6 +144,34 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     selectionState.value = createEmptySelectionState();
   }
 
+  function selectRangeBounds(bounds: {
+    readonly startRow: number;
+    readonly endRow: number;
+    readonly startCol: number;
+    readonly endCol: number;
+  }): void {
+    const count = options.rowCount.value;
+    const cols = options.allColumnIds.value;
+    if (count <= 0 || cols.length === 0) return;
+    const startRow = clamp(bounds.startRow, 0, count - 1);
+    const endRow = clamp(bounds.endRow, startRow, count - 1);
+    const startCol = clamp(bounds.startCol, 0, cols.length - 1);
+    const endCol = clamp(bounds.endCol, startCol, cols.length - 1);
+    const anchor: GridCellAddress = {
+      rowId: options.resolveRowIdAt(startRow),
+      columnId: cols[startCol],
+      rowIndex: startRow,
+      columnIndex: startCol,
+    };
+    const focus: GridCellAddress = {
+      rowId: options.resolveRowIdAt(endRow),
+      columnId: cols[endCol],
+      rowIndex: endRow,
+      columnIndex: endCol,
+    };
+    selectionState.value = { active: anchor, anchor, focus };
+  }
+
   watch(
     [() => options.windowRevision.value, () => options.rowCount.value],
     () => {
@@ -484,6 +512,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     selectionBounds,
     isActiveCellMounted,
     resetSelection,
+    selectRangeBounds,
     relocateSelectionByStableIds,
     focusActiveCellDom,
     onViewportFocusIn,

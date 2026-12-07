@@ -327,4 +327,34 @@ describe('rowWindowCache', () => {
     expect(withoutPrefetch).toBeGreaterThan(10);
     expect(withPrefetch).toBeLessThan(withoutPrefetch / 2);
   });
+
+  it('forwards query.filter to readWindow and invalidates blocks on row change when filtered', async () => {
+    const controlled = createControlledSource(1000);
+    const cache = new RowWindowCache({ blockSize: 200, prefetchEnabled: false });
+    const filter = {
+      match: 'all' as const,
+      conditions: [{ field: 'c2', op: 'eq' as const, value: '分组 4' }],
+    };
+    cache.resetQuery(controlled.source, { containerId: 'sample', filter, sorts: [] });
+    cache.syncViewport({
+      totalRows: 100,
+      visibleFirst: 0,
+      visibleLast: 10,
+      renderFirst: 0,
+      renderLast: 15,
+      columnIds: ['c0', 'c2'],
+    });
+
+    expect(controlled.pending).toHaveLength(1);
+    expect(controlled.pending[0].request.filter).toEqual(filter);
+    controlled.pending[0].resolve();
+    await Promise.resolve();
+    expect(cache.getRow(0)?.rowId).toBe('r0');
+
+    // 筛选视图下任意行变更可能改变匹配集合，应触发全块失效并按同一筛选重取。
+    cache.handleRowChange({ containerId: 'sample', rowId: 'r999', version: 2 });
+    expect(cache.getRow(0)).toBeUndefined();
+    expect(controlled.pending).toHaveLength(2);
+    expect(controlled.pending[1].request.filter).toEqual(filter);
+  });
 });

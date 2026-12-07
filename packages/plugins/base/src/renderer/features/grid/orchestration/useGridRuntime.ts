@@ -1,15 +1,18 @@
 import type { JsonValue } from '@app/schemas';
 import { computed, shallowRef, watch, type Ref } from 'vue';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
+import type { BaseGridMutationPort } from '../definitions/gridMutationPort';
 import type {
   BaseGridColumn,
   BaseGridRowHeight,
   BaseGridTableSource,
 } from '../definitions/gridTypes';
 import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
+import type { GridPasteLimits } from '../functions/gridPasteAndFill';
 import { useGridColumnLayout } from './useGridColumnLayout';
 import { useGridCopyController } from './useGridCopyController';
 import { useGridEditController } from './useGridEditController';
+import { useGridPasteAndFill } from './useGridPasteAndFill';
 import { useGridSelectionAndKeyboard } from './useGridSelectionAndKeyboard';
 import { useGridViewportScroll } from './useGridViewportScroll';
 import { useRowWindowController } from './useRowWindowController';
@@ -20,8 +23,10 @@ export interface GridRuntimeOptions {
   readonly editorRegistry: Ref<GridCellEditorRegistry>;
   readonly rowHeight: Ref<BaseGridRowHeight>;
   readonly prefetchEnabled: Ref<boolean>;
+  readonly mutationPort?: Ref<BaseGridMutationPort | undefined>;
   readonly clipboardWriter?: Ref<GridClipboardWriter | undefined>;
   readonly copyLimits?: GridCopyLimits;
+  readonly pasteLimits?: GridPasteLimits;
 }
 
 /**
@@ -119,15 +124,54 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     limits: options.copyLimits,
   });
 
-  function onViewportCopy(event: ClipboardEvent): void {
+  const activeCellRef = computed(() => selectionAndKeyboard.selectionState.value.active);
+  const mutationPortRef = computed(() => options.mutationPort?.value);
+
+  const pasteAndFill = useGridPasteAndFill({
+    source: sourceRef,
+    containerId: containerIdRef,
+    filter: filterRef,
+    sorts: sortsRef,
+    rowCount: windowController.rowCount,
+    resolvedColumns: columnLayout.resolvedColumns,
+    columnIndexById: columnLayout.columnIndexById,
+    editorRegistry: options.editorRegistry,
+    mutationPort: mutationPortRef,
+    selectionBounds: selectionAndKeyboard.selectionBounds,
+    activeCell: activeCellRef,
+    getCachedRow: rowIndex => windowController.getRow(rowIndex),
+    isRangeLoaded: (first, last, columnIds) =>
+      windowController.isRangeLoaded(first, last, columnIds),
+    applyConfirmedCellWrite: (rowId, columnId, value, version) =>
+      windowController.applyConfirmedCellWrite(rowId, columnId, value, version),
+    selectRangeBounds: selectionAndKeyboard.selectRangeBounds,
+    revealCell: viewportScroll.revealCell,
+    limits: options.pasteLimits,
+  });
+
+  function isEditingDomInput(): boolean {
     const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
-    if (
+    return Boolean(
       editController.session.value &&
-      (activeEl instanceof HTMLInputElement || activeEl instanceof HTMLTextAreaElement)
-    ) {
-      return;
-    }
+        (activeEl instanceof HTMLInputElement || activeEl instanceof HTMLTextAreaElement)
+    );
+  }
+
+  function onViewportCopy(event: ClipboardEvent): void {
+    if (isEditingDomInput()) return;
     copyController.handleNativeCopyEvent(event);
+  }
+
+  function onViewportPaste(event: ClipboardEvent): void {
+    if (isEditingDomInput()) return;
+    pasteAndFill.handleNativePasteEvent(event);
+  }
+
+  function isFillHandleCell(rowIndex: number, columnIndex: number): boolean {
+    if (editController.session.value) return false;
+    const bounds = selectionAndKeyboard.selectionBounds.value;
+    if (!bounds) return false;
+    return bounds.endRow === rowIndex && bounds.endCol === columnIndex;
   }
 
   const renderedRows = computed(() => {
@@ -170,6 +214,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
 
   watch([sourceRef, containerIdRef], () => {
     copyController.cancelCopy();
+    pasteAndFill.clearIssues();
     editController.cancelEdit();
     viewportScroll.resetScrollPosition();
     selectionAndKeyboard.resetSelection();
@@ -178,6 +223,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
 
   watch([filterRef, sortsRef], () => {
     copyController.cancelCopy();
+    pasteAndFill.clearIssues();
     windowController.reset();
     void selectionAndKeyboard.relocateSelectionByStableIds();
   });
@@ -225,12 +271,18 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     isActiveCellMounted: selectionAndKeyboard.isActiveCellMounted,
     editController,
     copyController,
+    pasteAndFill,
     selectionState: selectionAndKeyboard.selectionState,
     selectionBounds: selectionAndKeyboard.selectionBounds,
     onViewportScroll: viewportScroll.onViewportScroll,
     onViewportWheel: viewportScroll.onViewportWheel,
     onViewportKeydown: selectionAndKeyboard.onViewportKeydown,
     onViewportCopy,
+    onViewportPaste,
+    onFillHandleMouseDown: pasteAndFill.onFillHandleMouseDown,
+    getCellIssue: pasteAndFill.getCellIssue,
+    isCellInFillPreview: pasteAndFill.isCellInFillPreview,
+    isFillHandleCell,
     onViewportFocusIn: selectionAndKeyboard.onViewportFocusIn,
     onViewportFocusOut: selectionAndKeyboard.onViewportFocusOut,
     onBodyMouseDown: selectionAndKeyboard.onBodyMouseDown,
@@ -256,6 +308,10 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       getCopyState: () => copyController.state.value,
       copySelection: copyController.copySelection,
       cancelCopy: copyController.cancelCopy,
+      getPasteState: () => pasteAndFill.state.value,
+      pasteClipboardData: pasteAndFill.pasteClipboardData,
+      fillToCell: pasteAndFill.fillToCell,
+      clearPasteIssues: pasteAndFill.clearIssues,
       getRequestCount: () => windowController.getStats().totalRequests,
       getCacheStats: () => windowController.getStats(),
       scrollToFraction: viewportScroll.scrollToFraction,
