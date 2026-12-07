@@ -8,16 +8,18 @@ import {
   IconButton,
   ToolbarButton,
   ToolbarGroup,
+  ToolbarMenuButton,
+  type CustomSelectOption,
 } from '@linnya/renderer-ui';
 import { ArrangeIcon, ChevronIcon, CloseIcon, FilterIcon, SearchIcon } from '@linnya/renderer-ui/icons';
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
   type GridMessageKey,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
+import type { BaseGridColumn, BaseGridRowHeight, BaseGridTableSource } from '../definitions/gridTypes';
 import {
   TOOLBAR_FILTER_ALL_VALUE,
   applyToolbarDateTimeFilterSelection,
@@ -39,6 +41,7 @@ const props = withDefaults(
     filter?: BaseView['filter'];
     sorts?: readonly BaseSort[];
     group?: BaseView['group'];
+    rowHeight?: BaseGridRowHeight;
     findState?: GridFindToolbarState;
     containerId?: string;
     searchRelationTargets?: BaseGridTableSource['searchRelationTargets'];
@@ -49,6 +52,7 @@ const props = withDefaults(
     filter: undefined,
     sorts: () => [],
     group: null,
+    rowHeight: undefined,
     findState: () => ({
       open: false,
       query: '',
@@ -70,6 +74,7 @@ const emit = defineEmits<{
   'update:filter': [filter: BaseFilter];
   'update:order': [order: BaseViewOrder];
   'update:group': [group: BaseView['group']];
+  'update:rowHeight': [rowHeight: BaseGridRowHeight];
   'find:open': [];
   'find:close': [];
   'find:query': [text: string];
@@ -102,6 +107,41 @@ const groupMenu = computed(() =>
   buildToolbarGroupMenu(props.columns, props.group, props.translate)
 );
 const sortCount = computed(() => props.sorts.length);
+
+const rowHeightOptions = computed<readonly CustomSelectOption<BaseGridRowHeight>[]>(() => [
+  { value: 36, text: tGrid('base.grid.toolbar.rowHeightOptionShort') },
+  { value: 56, text: tGrid('base.grid.toolbar.rowHeightOptionMedium') },
+  { value: 88, text: tGrid('base.grid.toolbar.rowHeightOptionTall') },
+]);
+
+const rowHeightButtonText = computed(() => {
+  const shortLabel =
+    props.rowHeight === 88
+      ? tGrid('base.grid.toolbar.rowHeightTall')
+      : props.rowHeight === 56
+        ? tGrid('base.grid.toolbar.rowHeightMedium')
+        : tGrid('base.grid.toolbar.rowHeightShort');
+  return tGrid('base.grid.toolbar.rowHeightActive', { label: shortLabel });
+});
+
+function onRowHeightSelect(nextHeight: BaseGridRowHeight): void {
+  if (nextHeight === props.rowHeight) return;
+  emit('update:rowHeight', nextHeight);
+}
+
+// 快捷键（如 Cmd/Ctrl+F）直接拉起表内查找时，同步把焦点移入查找输入框。
+watch(
+  () => [props.findState.open, props.findState.focusNonce ?? 0] as const,
+  ([open]) => {
+    if (!open) return;
+    closeFilterPopover();
+    closeSortPopover();
+    closeDateTimeFilterPopover();
+    void nextTick(() => {
+      findInputRef.value?.focus();
+    });
+  }
+);
 
 const findCounterText = computed(() => {
   if (!props.findState.query.trim()) return '';
@@ -313,6 +353,19 @@ function onFindKeydown(event: KeyboardEvent): void {
           @update:model-value="onGroupSelect"
           @clear="onGroupClear"
         />
+
+        <ToolbarMenuButton
+          v-if="rowHeight !== undefined"
+          :label="tGrid('base.grid.toolbar.rowHeight')"
+          :model-value="rowHeight"
+          :options="rowHeightOptions"
+          :show-selected-checkmark="true"
+          min-width="148px"
+          data-toolbar-row-height="true"
+          @select="onRowHeightSelect"
+        >
+          <span class="base-grid-toolbar__btn-text">{{ rowHeightButtonText }}</span>
+        </ToolbarMenuButton>
       </ToolbarGroup>
 
       <ToolbarGroup class="base-grid-toolbar__right">

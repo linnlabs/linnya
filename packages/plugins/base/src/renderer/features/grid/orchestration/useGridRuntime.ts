@@ -57,6 +57,7 @@ export interface GridRuntimeOptions {
   readonly pasteLimits?: GridPasteLimits;
   readonly translate?: Ref<GridTranslateFn>;
   readonly onCellWriteConfirmed?: (rowId: string, columnId: string, version: number) => void;
+  readonly onOpenRowDetail?: (rowId: string) => void;
 }
 
 /**
@@ -205,6 +206,12 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     },
     onClearRequested: () => {
       void pasteAndFill.clearSelection();
+    },
+    onFindRequested: () => {
+      gridFind.openFind();
+    },
+    onOpenRowDetailRequested: (_rowIndex, rowId) => {
+      options.onOpenRowDetail?.(rowId);
     },
   });
 
@@ -664,6 +671,12 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     return true;
   }
 
+  const totalRecordCount = computed(() =>
+    grouping.isGrouped.value
+      ? grouping.sections.value.reduce((acc, section) => acc + section.count, 0)
+      : windowController.rowCount.value
+  );
+
   function ensureRowActiveForDetail(rowIndex: number): void {
     const current = selectionAndKeyboard.selectionState.value.active;
     if (current && current.rowIndex === rowIndex) return;
@@ -689,6 +702,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     rowWindow: viewportScroll.rowWindow,
     renderedRows,
     rowCount: effectiveRowCount,
+    totalRecordCount,
     grouping,
     activeGroupColumn,
     gridFind,
@@ -784,6 +798,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       getCacheStats: () =>
         grouping.isGrouped.value ? grouping.getAggregatedStats() : windowController.getStats(),
       getFindState: () => gridFind.state.value,
+      getTotalRecordCount: () => totalRecordCount.value,
       openFind: gridFind.openFind,
       setFindQuery: gridFind.setQuery,
       nextFindMatch: gridFind.nextMatch,

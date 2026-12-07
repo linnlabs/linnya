@@ -52,7 +52,7 @@ function parseTheme(raw: string | null): 'light' | 'dark' | 'moon-blue' {
 const params = new URLSearchParams(location.search);
 document.documentElement.dataset.linnyaUiTheme = parseTheme(params.get('theme'));
 
-const rowHeight = parseRowHeight(params.get('rowHeight'));
+const rowHeightRef = shallowRef<BaseGridRowHeight>(parseRowHeight(params.get('rowHeight')));
 const prefetchEnabled = params.get('prefetch') !== '0';
 const readonlyColumnId = params.get('readonlyCol');
 const stalePreviewOnce = params.get('stalePreviewOnce') === '1';
@@ -315,7 +315,7 @@ const DevGridApp = defineComponent({
       getScrollMetrics: () =>
         gridRef.value?.getScrollMetrics() ?? {
           rowCount: 0,
-          rowHeight,
+          rowHeight: rowHeightRef.value,
           viewportHeight: 0,
           logicalScrollTop: 0,
           logicalMaxScrollTop: 0,
@@ -525,7 +525,7 @@ const DevGridApp = defineComponent({
         hiddenColumns: hiddenColumnsRef.value,
         groupColumnId: groupRef.value?.columnId,
         invalidReferences: initialInvalidReferences,
-        rowHeight,
+        rowHeight: rowHeightRef.value,
         prefetchEnabled,
         clipboardWriter: devClipboardWriter,
         emptyText: baseText('base.document.empty').fallback,
@@ -647,6 +647,7 @@ const DevGridApp = defineComponent({
                   filter: tableRef.value.filter,
                   sorts: tableRef.value.sorts ?? [],
                   group: groupRef.value,
+                  rowHeight: rowHeightRef.value,
                   containerId: tableRef.value.containerId,
                   searchRelationTargets: tableRef.value.searchRelationTargets,
                   listAssigneeCandidates: tableRef.value.listAssigneeCandidates,
@@ -660,6 +661,9 @@ const DevGridApp = defineComponent({
                   'onUpdate:group': (nextGroup: BaseView['group']) => {
                     groupRef.value = nextGroup;
                     tableRef.value = { ...tableRef.value, groupColumnId: nextGroup?.columnId };
+                  },
+                  'onUpdate:rowHeight': (nextHeight: BaseGridRowHeight) => {
+                    rowHeightRef.value = nextHeight;
                   },
                   'onFind:open': () => gridRef.value?.openFind(),
                   'onFind:close': () => gridRef.value?.closeFind(),

@@ -22,6 +22,8 @@ export interface GridFindToolbarState {
   readonly activeIndex: number;
   readonly activeFlatRowIndex: number | null;
   readonly unavailable: boolean;
+  /** 每次显式触发打开/聚焦查找条时递增，驱动工具条聚焦输入框。 */
+  readonly focusNonce?: number;
 }
 
 export interface GridFindOptions {
@@ -60,6 +62,7 @@ export function useGridFind(options: GridFindOptions) {
   const matches = shallowRef<readonly GridFindMatch[]>([]);
   const hasMore = shallowRef(false);
   const activeIndex = shallowRef(-1);
+  const focusNonce = shallowRef(0);
 
   let searchGeneration = 0;
 
@@ -93,6 +96,7 @@ export function useGridFind(options: GridFindOptions) {
     activeIndex: activeIndex.value,
     activeFlatRowIndex: activeFlatRowIndex.value,
     unavailable: unavailable.value,
+    focusNonce: focusNonce.value,
   }));
 
   function buildBaseQuery(): BaseRowQuery {
@@ -231,6 +235,7 @@ export function useGridFind(options: GridFindOptions) {
 
   function openFind(): void {
     open.value = true;
+    focusNonce.value += 1;
     if (queryText.value.trim()) void runSearch();
   }
 
