@@ -60,9 +60,10 @@ options.json 是完整的有序选项数组。保留选项必须带原 id（从 
 structure view-add TABLE 布局revision --file conversation:/view.json
 structure view-update TABLE VIEW 布局revision --file conversation:/patch.json
 structure view-update TABLE VIEW 布局revision --auto-cover 恢复画廊自动选封面
-structure view-reorder TABLE 布局revision --file conversation:/order.json  文件中按新顺序列出全表视图 ID 的 JSON 数组
+structure view-reorder TABLE 布局revision --file conversation:/order.json  文件中按新顺序列出全表视图 ID 的 JSON 数组，与拖动页签保存的顺序一致。
 structure view-delete TABLE VIEW 布局revision
 view.json 示例：{"id":"quotes","name":"报价","type":"grid","visibleColumns":[{"columnId":"price","width":160}],"filter":{"kind":"all","terms":[{"fieldId":"vendor","kind":"equals","value":"甲"}]},"order":{"hasSort":true,"sorts":[{"columnId":"price","direction":"desc"}]},"group":null,"rowHeight":36}
+三种视图分别保存 filter、order 和 findText。表格工具条另可设置行高和分组，看板用 group 指定分列字段。
 patch.json 只写修改项，例如 {"name":"待复核","rowHeight":56}。列宽最小 64，行高 36/56/88。布局类型 grid/kanban/gallery。画廊 coverColumnId 传图片列 ID，建视图时省略自动取首个图片列，传 null 关闭封面。卡片字段使用本视图的 visibleColumns；新建时省略它会选标题和最多三个正文字段，显式传入可选更多。group 可写 {"columnId":"stage"}，支持标量或多选的原值键。隐藏列从 visibleColumns 移除。手动排序用 {"hasSort":false,"sorts":[]}。sorts 最多三个不同标量列，方向 asc/desc，空值始终最后。filter 的 kind 为 all 或 any，terms 可有一层子组，例如 {"kind":"any","terms":[{"fieldId":"price","kind":"between","min":20,"max":80}]}。
 日期与时刻列可在根或一层子组的 relativeDates 里保存相对条件，例如 {"kind":"all","terms":[],"relativeDates":[{"fieldId":"deadline","period":"next_days","days":7}]}。period 可选 today、this_week、this_month、overdue、next_days、past_days；后两种必须传正整数 days。以查询开始的本地时刻为准，周一起算，翻页沿用首窗时刻。日期滚动范围含今天共 N 天；时刻滚动范围从当前时刻向前或向后 N 个日历日。
 所有列支持 empty/not_empty。文本、网址支持 equals/not_equals/contains/not_contains；数字、日期、时刻支持 equals/not_equals/gt/lt/between。以上单值条件使用 value。勾选用 checked（false 含空）或 equals（false 不含空）。单选、状态支持 equals；这两类和多选均支持 any_of/none_of 并传 optionIds 数组。关系用 references 并传 target:{kind,id}；执行者用 actor_is 并传 actor:{kind,id}，external 仅传 kind。图片只支持空值判断。周期支持 gt/lt（value 为下次时刻的 Unix 毫秒）与 due（asOf 为 Unix 毫秒；保存的视图在查询开始时取当前时刻）。周期可排序，空时刻排最后。关系可分组，--group-key 原样传回组键；目标不可用时键为 {"kind":"unavailable"}。多选不能排序，执行者与附件不能排序或分组。
@@ -75,7 +76,7 @@ write set TABLE ROW 行version FIELD JSON值
 write duplicate TABLE ROW 行version  在源行之后创建副本（相邻位置无间隙时追加表尾），返回新 rowId、version。任务副本回到待办。
 write delete TABLE ROW 行version
 write restore TABLE ROW 行version
-delete 将行移入回收站；恢复时用 read row 返回的当前版本。批量文件也可用 op 为 restore。
+delete 将行移入回收站；恢复时用 read row 返回的当前版本。要一起恢复多行，用 write batch --mode atomic 传 1–500 个 {"op":"restore","rowId":"行ID","revision":回收后的版本}。任一行版本过期时整批不写。命令行写入不进入界面撤销栈。
 write move TABLE ROW 行version 新位置键
 write batch TABLE --file conversation:/rows.json [--mode auto|atomic|chunked]
 cells.json 示例：{"vendor":"甲","price":12.5}。数字与布尔值使用 JSON 原类型，文本使用双引号，null 清格。单选和状态用选项 ID，多选用 ID 列表。日期用 YYYY-MM-DD，时刻带时区。

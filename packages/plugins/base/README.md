@@ -45,7 +45,7 @@
 
 ## 独立开发页
 
-在仓库根目录运行 `pnpm --filter @plugin/base dev`。在 Vite 打印的本地地址打开 `/dev/renderer/?rows=100000&columns=100&delayMs=20`。`rows`、`columns`、`delayMs` 均为非负整数，默认是 100000 行、12 列、0 毫秒。每次窗口请求独立延迟指定时长。
+在仓库根目录运行 `pnpm --filter @plugin/base dev:grid`。独立页用地址栏的 `documentId` 和 `rowId` 记录引用跳转目标，正式页面由宿主打开目标文档。在 Vite 打印的本地地址打开 `/dev/renderer/?rows=100000&columns=100&delayMs=20`。`rows`、`columns`、`delayMs` 均为非负整数，默认是 100000 行、12 列、0 毫秒。每次窗口请求独立延迟指定时长。
 
 页面把同一份 `{ containerId, columnIds, source }` 作为 `table` 属性传给 `BaseGrid`，也通过 `window.baseFixture` 暴露给浏览器探针。容器是 `sample`，行 ID 从 `r0` 起，列 ID 从 `c0` 起。合成值由行列位置决定，手动顺序只生成请求的行列。显式排序会在内存建立一份全表行号索引。写入仅保留本次页面内的改动，过期版本会收到冲突回执。
 
@@ -296,7 +296,15 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 
 ### 视图顺序与行高
 
-`structure view-reorder TABLE REV --file conversation:/views.json` 接收按新顺序排列的全部视图 ID。重复、遗漏、未知 ID 或布局版本冲突会保留原顺序。界面使用 `editTableView(containerId, expectedLayoutRevision, { kind: 'reorder', ids })`。`saveViewSettings` 的 `patch.rowHeight` 与 CLI 的 `structure view-update` 同样接受 36、56、88，只更新指定视图。
+`structure view-reorder TABLE REV --file conversation:/views.json` 接收按新顺序排列的全部视图 ID。拖动页签也会保存这个顺序。重复、遗漏、未知 ID 或布局版本冲突会保留原顺序。界面使用 `editTableView(containerId, expectedLayoutRevision, { kind: 'reorder', ids })`。`saveViewSettings` 的 `patch.rowHeight` 与 CLI 的 `structure view-update` 同样接受 36、56、88，只更新指定视图。
+
+表格、看板和画廊的工具条按当前视图保存筛选、排序和查找词。看板用自己的分列设置，行高和表格分组只在表格工具条显示。
+
+### 行编辑的撤销与重做
+
+打开同一张表时，三个视图共用最近 100 步的内存历史。工具条操作当前表的历史，支持改格、粘贴、增删或复制行、拖动手动行序和跨列移动卡片。命令行写入不进入界面历史；撤销发现目标行版本已被其他调用方更改，会跳过并提示。
+
+批量恢复可调用 `source.operations.restoreRows({containerId, rows})`，每行给出 `rowId` 与回收后的 `expectedVersion`。1–500 个不同的回收行在一个事务内恢复，成功回执按输入顺序给出行 ID 和版本；任何行版本过期、属于其他表或已恢复，整批保留原状。
 
 ### 复制行
 
