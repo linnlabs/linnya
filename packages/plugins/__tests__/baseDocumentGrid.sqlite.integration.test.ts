@@ -5,6 +5,7 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import type { BackendPluginIpcHandler } from '@plugin/backend/pluginIpcRuntime';
 import * as models from '@plugin/renderer/modelConfiguration';
 import * as workspace from '@plugin/renderer/workspaceRuntime';
+import { rowChanged } from '../base/src/shared/features/rowWindow/messages';
 import { baseProject } from './fixtures/baseProject';
 import { editLayout } from '../base/src/backend/features/baseDocument/editLayout';
 import { readBaseContent, readLayout } from '../base/src/backend/features/baseDocument/content';
@@ -317,7 +318,8 @@ it('keeps the open source cell readable when a referenced row is trashed in anot
       '../base/src/renderer/features/rowWindowTransport'
     );
     const listeners = new Set<(event: unknown) => void>();
-    vi.spyOn(rendererPush, 'onRendererPluginPush').mockImplementation((_id, _channel, cb) => {
+    vi.spyOn(rendererPush, 'onRendererPluginPush').mockImplementation((_id, channel, cb) => {
+      if (channel !== rowChanged) return () => {};
       listeners.add(cb);
       return () => {
         listeners.delete(cb);
@@ -430,7 +432,8 @@ it('refreshes two open pages from committed SQLite changes and preserves a draft
     }));
     vi.spyOn(workspace, 'notifyWorkspaceDocumentOpened').mockResolvedValue({ success: true });
     vi.spyOn(workspace, 'subscribeWorkspaceMutations').mockReturnValue(() => {});
-    vi.spyOn(renderer, 'onRendererPluginPush').mockImplementation((_id, _channel, cb) => {
+    vi.spyOn(renderer, 'onRendererPluginPush').mockImplementation((_id, channel, cb) => {
+      if (channel !== rowChanged) return () => {};
       listeners.add(cb);
       return () => listeners.delete(cb);
     });

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { createGenerationTestRuntime } from '@linnya/plugin-host-contract/backend/generation/testRuntime';
 import type { GenerationExecution } from '@linnya/plugin-host-contract/backend/generation/runtime';
 import type { GenerationStart } from '@plugin/backend/pluginGeneration';
+import { broadcastRendererPluginMessage } from '@plugin/backend/pluginRendererPush';
 import type { BackendPluginIpcHandler } from '@plugin/backend/pluginIpcRuntime';
 import { duplicateWorkspaceDocument } from 'src/features/workspace/document-lifecycle/orchestration/duplicateWorkspaceDocument';
 import { createWorkspaceDocumentLifecycleProviderResolver } from 'src/app-hosts/linnya/adapters/document-lifecycle/createWorkspaceDocumentLifecycleProviderResolver';
@@ -15,10 +16,14 @@ import { changeColumn } from '../base/src/backend/features/columnManagement/mana
 import { readLayout } from '../base/src/backend/features/baseDocument/content';
 import {
   generationChannel,
+  generationChanged,
   generationStart,
   generationProgress,
   recoverableBatch,
 } from '../base/src/shared/features/generation/messages';
+
+// 离线宿主没有桌面窗口；捕获正式频道的失效通知，读写仍走真实 SQLite。
+vi.mock('@plugin/backend/pluginRendererPush', () => ({ broadcastRendererPluginMessage: vi.fn() }));
 
 async function studio(execute: GenerationExecution) {
   const p = await baseWorkspace(),
@@ -268,6 +273,9 @@ it.for([false, true])(
     assert(run.status === 'started');
     try {
       await vi.waitFor(() => expect(calls).toHaveLength(13));
+      expect(broadcastRendererPluginMessage).toHaveBeenCalledWith('base', generationChanged, {
+        containerId: s.tableId,
+      });
       const [found] = await readBatches();
       expect(found).toMatchObject({
         batchId: run.batchId,

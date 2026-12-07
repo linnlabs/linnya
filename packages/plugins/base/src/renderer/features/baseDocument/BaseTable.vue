@@ -2,6 +2,8 @@
 import { computed, shallowRef, onBeforeUnmount, useTemplateRef, watch } from 'vue';
 import { BaseBoardView, resolveBoardGroupColumn } from '../board';
 import { BaseGalleryView } from '../gallery';
+import BaseGridGenerationBar from '../grid/ui/BaseGridGenerationBar.vue';
+import { useRecoveredGeneration } from './recoveredGeneration';
 import { groupedDetail } from './groupedDetail';
 import { cardFieldLayout } from './cardFieldLayout';
 import { BaseRecordDetailPanel } from '../recordDetail';
@@ -107,6 +109,17 @@ const allColumns = computed(() => [
   ...(props.columns ?? []),
   ...(props.table?.hiddenColumns ?? []),
 ]);
+const {
+  banners,
+  hideNative,
+  error: generationError,
+  act,
+} = useRecoveredGeneration(
+  () => props.table,
+  () => allColumns.value,
+  () => grid.value,
+  translate
+);
 // 泳道的缓存以选项 ID 为键。切换分列字段时必须换一份缓存，旧字段的组键不能用于新查询。
 const boardKey = computed(() => {
   const col = resolveBoardGroupColumn(allColumns.value, props.view?.group?.columnId);
@@ -136,6 +149,19 @@ const { find, closeFind } = useViewFind(
     @click="emit('undo')"
     >{{ translate('base.document.undoRemove') }}</BaseButton
   >
+  <p v-if="generationError" role="alert">{{ generationError }}</p>
+  <BaseGridGenerationBar
+    v-for="{ id, banner, column } in banners"
+    :key="id"
+    :batch="banner"
+    :translate="translate"
+    @stop="act(id, 'stop')"
+    @retry-failed="act(id, 'retry')"
+    @continue-remaining="act(id, 'resume')"
+    @dismiss="act(id, 'release')"
+    @open-model-settings="emit('openModelSettings')"
+    @open-rollout="column && grid?.openGenerationRunDialog(column)"
+  />
   <template v-if="!table?.columnIds.length">
     <p v-for="ref in table?.invalidReferences" :key="ref.usage + ref.columnId" role="status">
       {{ t({ ...baseText(`base.view.invalid.${ref.usage}`), params: { field: ref.label } }) }}
@@ -188,6 +214,7 @@ const { find, closeFind } = useViewFind(
       <BaseGrid
         v-else
         ref="grid"
+        :class="{ 'base-document__superseded-generation': hideNative }"
         @add-column="structure?.start()"
         @add-row="structure?.addRow()"
         @open-model-settings="emit('openModelSettings')"

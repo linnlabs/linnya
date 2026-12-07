@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import type { BaseRecoverableGenerationBatch } from '../base/src/shared/definitions/generation';
 import { createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { createPinia } from 'pinia';
@@ -59,4 +60,111 @@ it('keeps attachment identities in the media protocol and delegates a web link t
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it('reattaches two document pages to one externally started batch and controls the original handle', async () => {
+  const { createApp } = await import('vue');
+  const push = await import('@plugin/renderer/pluginPushClient');
+  const { generationOperations } = await import(
+    '../base/src/renderer/features/rowWindowTransport/generation'
+  );
+  const { generationChanged } = await import('../base/src/shared/features/generation/messages');
+  const listeners = new Set<(message: unknown) => void>();
+  const memory = createMemoryRowWindowSource({ rows: 2, columns: 1, delayMs: 0 });
+  const { containerId } = memory;
+  const batchId = 'external-batch';
+  let snapshots: readonly BaseRecoverableGenerationBatch[] = [];
+  const update = (next: typeof snapshots) => {
+    snapshots = next;
+    listeners.forEach(notify => notify({ containerId }));
+  };
+  const running: BaseRecoverableGenerationBatch = {
+    batchId,
+    columnId: 'c0',
+    kind: 'text',
+    scope: { kind: 'empty' },
+    progress: {
+      state: 'running',
+      inFlightCount: 1,
+      items: [
+        { id: 'r0', state: 'running' },
+        { id: 'r1', state: 'queued' },
+      ],
+    },
+    actions: { stop: true, resume: false, retry: false },
+  };
+  const stopped: BaseRecoverableGenerationBatch = {
+    ...running,
+    progress: {
+      state: 'stopped',
+      inFlightCount: 0,
+      items: [
+        { id: 'r0', state: 'failed', reason: 'network' },
+        { id: 'r1', state: 'not_started' },
+      ],
+    },
+    actions: { stop: false, resume: true, retry: true },
+  };
+  const stop = vi.fn(async () => update([stopped]));
+  const retry = vi.fn(async () => {
+    update([running]);
+    return { status: 'started', batchId } as const;
+  });
+  const listRecoverable = vi.fn(async () => snapshots);
+  const generation = { ...generationOperations, stop, retry, listRecoverable };
+  const table = { ...memory, source: { ...memory.source, generation } };
+  vi.spyOn(push, 'onRendererPluginPush').mockImplementation((_plugin, channel, listener) => {
+    expect(channel).toBe(generationChanged);
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  });
+  const pages = new Map<HTMLElement, ReturnType<typeof createApp>>();
+  const mount = () => {
+    const root = document.createElement('main');
+    const app = createApp({
+      render: () =>
+        h(BaseTable, {
+          table,
+          emptyText: '',
+          columns: [{ id: 'c0', type: 'text', label: '摘要', width: 160 }],
+        }),
+    }).use(createPinia());
+    app.mount(root);
+    pages.set(root, app);
+    return root;
+  };
+  try {
+    const first = mount();
+    expect(first.querySelector('[data-generation-bar]')).toBeNull();
+    update([running]);
+    await vi.waitFor(() =>
+      expect(first.querySelectorAll('[data-generation-bar-stop]')).toHaveLength(1)
+    );
+    pages.get(first)?.unmount();
+    pages.delete(first);
+    const reopened = mount(),
+      second = mount();
+    await vi.waitFor(() =>
+      expect(reopened.querySelectorAll('[data-generation-bar-stop]')).toHaveLength(1)
+    );
+    reopened.querySelector<HTMLButtonElement>('[data-generation-bar-stop]')?.click();
+    await vi.waitFor(() =>
+      expect(second.querySelectorAll('[data-generation-bar-retry]')).toHaveLength(1)
+    );
+    expect(stop.mock.calls).toEqual([[containerId, batchId]]);
+    expect(reopened.querySelector('[data-generation-bar-continue]')).toBeTruthy();
+    second.querySelector<HTMLButtonElement>('[data-generation-bar-retry]')?.click();
+    await vi.waitFor(() =>
+      expect(reopened.querySelectorAll('[data-generation-bar-stop]')).toHaveLength(1)
+    );
+    expect(retry.mock.calls).toEqual([[containerId, batchId, ['r0']]]);
+    update([]);
+    await vi.waitFor(() =>
+      expect([...pages.keys()].every(p => !p.querySelector('[data-generation-bar]'))).toBe(true)
+    );
+  } finally {
+    for (const app of pages.values()) app.unmount();
+    vi.restoreAllMocks();
+  }
+  expect(listeners.size).toBe(0);
 });

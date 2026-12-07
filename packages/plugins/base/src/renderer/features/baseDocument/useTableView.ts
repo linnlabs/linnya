@@ -1,6 +1,7 @@
 import { atQueryTime } from '../../../shared/features/rowWindow/filter';
 import { DEFAULT_BLOCK_SIZE, DEFAULT_MAX_CACHED_BLOCKS } from '../grid';
 import { createTaskPort } from '../rowWindowTransport/tasks';
+import { localizeGenerationProgress } from './recoveredGeneration';
 import { useGenerationModels } from './generationModels';
 import { useLocalization } from '@app/localization';
 import { gridMessage } from '../localization/messages';
@@ -106,14 +107,7 @@ export function useTableView() {
         ...transport.generation,
         async progress(id, batchId) {
           const progress = await transport.generation.progress(id, batchId);
-          return {
-            ...progress,
-            items: progress.items.map(item =>
-              item.state === 'failed' && item.reason === 'image_shape_mismatch'
-                ? { ...item, message: translate('base.grid.generation.failureImageShapeMismatch') }
-                : item
-            ),
-          };
+          return localizeGenerationProgress(progress, translate);
         },
         configure(request) {
           const previous = layout.columns.find(
