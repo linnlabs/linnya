@@ -256,6 +256,8 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.row.restorePrompt': '已将 {count} 行移入回收站',
   'base.grid.row.restoreAction': '恢复',
   'base.grid.row.restoreUnavailable': '当前数据源不支持恢复已删除的行',
+  'base.grid.row.restoreBatchUnavailable': '当前数据源不支持整批恢复已删除的行',
+  'base.grid.row.restoreBatchConflict': '部分行已被改动或不在回收站，整批 {count} 行未恢复',
   'base.grid.row.restorePartialFailed': '已恢复 {restored}/{total} 行：{reason}',
   'base.grid.toolbar.aria': '视图工具条',
   'base.grid.toolbar.filter': '筛选',
@@ -643,6 +645,10 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.row.restorePrompt': 'Moved {count} row(s) to trash',
   'base.grid.row.restoreAction': 'Restore',
   'base.grid.row.restoreUnavailable': 'Current data source does not support restoring deleted rows',
+  'base.grid.row.restoreBatchUnavailable':
+    'Current data source does not support restoring deleted rows in a batch',
+  'base.grid.row.restoreBatchConflict':
+    'Some rows changed or left the trash; none of the {count} rows were restored',
   'base.grid.row.restorePartialFailed': 'Restored {restored}/{total} row(s): {reason}',
   'base.grid.toolbar.aria': 'View toolbar',
   'base.grid.toolbar.filter': 'Filter',

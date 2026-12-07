@@ -317,7 +317,10 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
       }))
     );
     pendingRowRestore.value =
-      operations.restoreRow && deletedEntries.length > 0 ? { rows: deletedEntries } : null;
+      (operations.restoreRows || (deletedEntries.length === 1 && operations.restoreRow)) &&
+      deletedEntries.length > 0
+        ? { rows: deletedEntries }
+        : null;
     options.refreshWindow();
     return deletedEntries.length;
   }
@@ -345,61 +348,75 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     const translate = getTranslate();
     const pending = pendingRowRestore.value;
     if (!pending || pending.rows.length === 0) return 0;
-    const restoreRow = options.source.value.operations?.restoreRow;
-    if (!restoreRow) {
+    const operations = options.source.value.operations;
+    const batchMode = pending.rows.length > 1 || Boolean(operations?.restoreRows);
+
+    if (batchMode && pending.rows.length > 1 && !operations?.restoreRows) {
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.restoreBatchUnavailable');
+      pendingRowRestore.value = null;
+      return 0;
+    }
+
+    if (!operations?.restoreRows && !operations?.restoreRow) {
       noticeMessage.value = formatGridMessage(translate, 'base.grid.row.restoreUnavailable');
       pendingRowRestore.value = null;
       return 0;
     }
 
-    let restoredCount = 0;
-    let firstRestoredId: string | null = null;
-    let failureMessage: string | null = null;
-    const remaining: { readonly rowId: string; readonly version: number }[] = [];
-
-    for (let i = 0; i < pending.rows.length; i += 1) {
-      const target = pending.rows[i];
-      try {
-        const receipt = await restoreRow({
+    let restoredEntries: readonly { readonly rowId: string; readonly version: number }[] = [];
+    try {
+      if (operations.restoreRows) {
+        const receipt = await operations.restoreRows({
           containerId: options.containerId.value,
-          rowId: target.rowId,
-          expectedVersion: target.version,
+          rows: pending.rows.map(target => ({
+            rowId: target.rowId,
+            expectedVersion: target.version,
+          })),
         });
         if (!receipt.ok) {
-          failureMessage = resolveGridText(translate, receipt.message);
-          remaining.push(...pending.rows.slice(i));
-          break;
+          const isConflict =
+            receipt.code === 'version_conflict' ||
+            receipt.code === 'revision_conflict' ||
+            receipt.code === 'record_unavailable' ||
+            receipt.code === 'not_found';
+          noticeMessage.value = isConflict
+            ? formatGridMessage(translate, 'base.grid.row.restoreBatchConflict', {
+                count: pending.rows.length,
+              })
+            : resolveGridText(translate, receipt.message);
+          pendingRowRestore.value = null;
+          return 0;
         }
-        restoredCount += 1;
-        if (!firstRestoredId) firstRestoredId = receipt.result.rowId;
-      } catch (error) {
-        failureMessage =
-          error instanceof Error
-            ? resolveGridText(translate, error.message)
-            : formatGridMessage(translate, 'base.grid.row.restoreUnavailable');
-        remaining.push(...pending.rows.slice(i));
-        break;
+        restoredEntries = receipt.result;
+      } else if (operations.restoreRow) {
+        const single = pending.rows[0];
+        const receipt = await operations.restoreRow({
+          containerId: options.containerId.value,
+          rowId: single.rowId,
+          expectedVersion: single.version,
+        });
+        if (!receipt.ok) {
+          noticeMessage.value = resolveGridText(translate, receipt.message);
+          pendingRowRestore.value = null;
+          return 0;
+        }
+        restoredEntries = [receipt.result];
       }
+    } catch (error) {
+      noticeMessage.value =
+        error instanceof Error
+          ? resolveGridText(translate, error.message)
+          : formatGridMessage(translate, 'base.grid.row.restoreUnavailable');
+      return 0;
     }
 
-    pendingRowRestore.value = remaining.length > 0 ? { rows: remaining } : null;
-    if (failureMessage) {
-      noticeMessage.value =
-        restoredCount > 0
-          ? formatGridMessage(translate, 'base.grid.row.restorePartialFailed', {
-              restored: restoredCount,
-              total: pending.rows.length,
-              reason: failureMessage,
-            })
-          : failureMessage;
-    } else {
-      noticeMessage.value = null;
-    }
-    if (restoredCount > 0) {
+    pendingRowRestore.value = null;
+    noticeMessage.value = null;
+    if (restoredEntries.length > 0) {
       options.refreshWindow();
-      if (firstRestoredId) await options.focusRowById(firstRestoredId);
+      await options.focusRowById(restoredEntries[0].rowId);
     }
-    return restoredCount;
+    return restoredEntries.length;
   }
 
   // ---------- 拖动改手动行顺序（多行走原子 moveRows；排序时禁止并说明原因）----------

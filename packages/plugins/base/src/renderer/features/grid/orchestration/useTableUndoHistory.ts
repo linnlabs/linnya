@@ -131,6 +131,7 @@ export function hasTableUndoHistory(containerId: string): boolean {
 function isConflictFailureCode(code: string): boolean {
   return (
     code === 'version_conflict' ||
+    code === 'revision_conflict' ||
     code === 'not_found' ||
     code === 'record_unavailable' ||
     code === 'user_interface_required'
@@ -141,6 +142,7 @@ interface ApplyOutcome {
   readonly appliedCount: number;
   readonly skippedCount: number;
   readonly errorMessage: string | null;
+  readonly conflictNotice?: string | null;
 }
 
 /**
@@ -393,8 +395,65 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     activeStep: TableUndoStep,
     rows: readonly TableUndoRowVersion[]
   ): Promise<ApplyOutcome> {
-    const restoreRow = options.source.value.operations?.restoreRow;
+    if (rows.length === 0) {
+      return { appliedCount: 0, skippedCount: 0, errorMessage: null };
+    }
+    const ops = options.source.value.operations;
     const containerId = options.containerId.value;
+    const batchMode = rows.length > 1 || Boolean(ops?.restoreRows);
+
+    if (batchMode) {
+      if (rows.length > 1 && !ops?.restoreRows) {
+        return {
+          appliedCount: 0,
+          skippedCount: 0,
+          errorMessage: formatGridMessage(getTranslate(), 'base.grid.row.restoreBatchUnavailable'),
+        };
+      }
+      if (rows.some(row => row.externalConflict)) {
+        return {
+          appliedCount: 0,
+          skippedCount: rows.length,
+          errorMessage: null,
+          conflictNotice: formatGridMessage(getTranslate(), 'base.grid.row.restoreBatchConflict', {
+            count: rows.length,
+          }),
+        };
+      }
+      if (ops?.restoreRows) {
+        const batch = await ops.restoreRows({
+          containerId,
+          rows: rows.map(row => ({ rowId: row.rowId, expectedVersion: row.version })),
+        });
+        if (batch.ok) {
+          for (let i = 0; i < batch.result.length; i += 1) {
+            const res = batch.result[i];
+            const src = rows[i];
+            if (src) {
+              syncRowVersionAcrossStacks(bucket.state, res.rowId, src.version, res.version, activeStep);
+            }
+          }
+          return { appliedCount: batch.result.length, skippedCount: 0, errorMessage: null };
+        }
+        if (isConflictFailureCode(batch.code)) {
+          return {
+            appliedCount: 0,
+            skippedCount: rows.length,
+            errorMessage: null,
+            conflictNotice: formatGridMessage(getTranslate(), 'base.grid.row.restoreBatchConflict', {
+              count: rows.length,
+            }),
+          };
+        }
+        return {
+          appliedCount: 0,
+          skippedCount: 0,
+          errorMessage: resolveGridText(getTranslate(), batch.message),
+        };
+      }
+    }
+
+    const restoreRow = ops?.restoreRow;
     if (!restoreRow) {
       return {
         appliedCount: 0,
@@ -403,29 +462,33 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
       };
     }
 
-    let appliedCount = 0;
-    let skippedCount = 0;
-    let errorMessage: string | null = null;
-    for (const row of rows) {
-      if (row.externalConflict) {
-        skippedCount += 1;
-        continue;
-      }
-      const receipt = await restoreRow({
-        containerId,
-        rowId: row.rowId,
-        expectedVersion: row.version,
-      });
-      if (receipt.ok) {
-        syncRowVersionAcrossStacks(bucket.state, row.rowId, row.version, receipt.result.version, activeStep);
-        appliedCount += 1;
-      } else if (isConflictFailureCode(receipt.code)) {
-        skippedCount += 1;
-      } else {
-        errorMessage ??= resolveGridText(getTranslate(), receipt.message);
-      }
+    const single = rows[0];
+    if (single.externalConflict) {
+      return { appliedCount: 0, skippedCount: 1, errorMessage: null };
     }
-    return { appliedCount, skippedCount, errorMessage };
+    const receipt = await restoreRow({
+      containerId,
+      rowId: single.rowId,
+      expectedVersion: single.version,
+    });
+    if (receipt.ok) {
+      syncRowVersionAcrossStacks(
+        bucket.state,
+        single.rowId,
+        single.version,
+        receipt.result.version,
+        activeStep
+      );
+      return { appliedCount: 1, skippedCount: 0, errorMessage: null };
+    }
+    if (isConflictFailureCode(receipt.code)) {
+      return { appliedCount: 0, skippedCount: 1, errorMessage: null };
+    }
+    return {
+      appliedCount: 0,
+      skippedCount: 0,
+      errorMessage: resolveGridText(getTranslate(), receipt.message),
+    };
   }
 
   async function applyMoveRows(
@@ -581,6 +644,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     let appliedCount = 0;
     let skippedCount = 0;
     let errorMessage: string | null = null;
+    let conflictNotice: string | null = null;
     let structural = false;
     let restoredDelete = false;
 
@@ -590,6 +654,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         appliedCount = res.appliedCount;
         skippedCount = res.skippedCount;
         errorMessage = res.errorMessage;
+        conflictNotice = res.conflictNotice ?? null;
       } else if (step.kind === 'pasteAppend') {
         structural = true;
         if (direction === 'undo') {
@@ -598,12 +663,14 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
           appliedCount = cellRes.appliedCount + rowRes.appliedCount;
           skippedCount = cellRes.skippedCount + rowRes.skippedCount;
           errorMessage = cellRes.errorMessage ?? rowRes.errorMessage;
+          conflictNotice = cellRes.conflictNotice ?? rowRes.conflictNotice ?? null;
         } else {
           const rowRes = await applyRestoreRows(bucket, step, step.createdRows);
           const cellRes = await applyCellEntries(bucket, step, step.existingCells, 'redo');
           appliedCount = rowRes.appliedCount + cellRes.appliedCount;
           skippedCount = rowRes.skippedCount + cellRes.skippedCount;
           errorMessage = rowRes.errorMessage ?? cellRes.errorMessage;
+          conflictNotice = rowRes.conflictNotice ?? cellRes.conflictNotice ?? null;
         }
       } else if (step.kind === 'addRows') {
         structural = true;
@@ -614,6 +681,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         appliedCount = res.appliedCount;
         skippedCount = res.skippedCount;
         errorMessage = res.errorMessage;
+        conflictNotice = res.conflictNotice ?? null;
       } else if (step.kind === 'deleteRows') {
         structural = true;
         restoredDelete = direction === 'undo';
@@ -624,18 +692,21 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         appliedCount = res.appliedCount;
         skippedCount = res.skippedCount;
         errorMessage = res.errorMessage;
+        conflictNotice = res.conflictNotice ?? null;
       } else if (step.kind === 'moveRows') {
         structural = true;
         const res = await applyMoveRows(bucket, step, direction);
         appliedCount = res.appliedCount;
         skippedCount = res.skippedCount;
         errorMessage = res.errorMessage;
+        conflictNotice = res.conflictNotice ?? null;
       } else if (step.kind === 'moveBoardCard') {
         structural = true;
         const res = await applyMoveBoardCard(bucket, step, direction);
         appliedCount = res.appliedCount;
         skippedCount = res.skippedCount;
         errorMessage = res.errorMessage;
+        conflictNotice = res.conflictNotice ?? null;
       }
 
       if (appliedCount > 0) {
@@ -647,11 +718,13 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
 
       let resolvedNotice: string | null = null;
       if (skippedCount > 0) {
-        resolvedNotice = formatGridMessage(
-          getTranslate(),
-          direction === 'undo' ? 'base.grid.undo.partialSkipped' : 'base.grid.redo.partialSkipped',
-          { count: skippedCount }
-        );
+        resolvedNotice =
+          conflictNotice ??
+          formatGridMessage(
+            getTranslate(),
+            direction === 'undo' ? 'base.grid.undo.partialSkipped' : 'base.grid.redo.partialSkipped',
+            { count: skippedCount }
+          );
       } else if (errorMessage) {
         resolvedNotice = errorMessage;
       }
