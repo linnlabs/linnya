@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { JsonValue } from '@app/schemas';
+import { getWorkspaceNavigationPort } from '@plugin/renderer/workspaceNavigation';
 import {
   DETAIL_PANE_CLASSES,
   IconButton,
@@ -36,6 +37,10 @@ import {
   formatRecordDetailMessage,
   type RecordDetailMessageKey,
 } from '../definitions/recordDetailMessages';
+import type {
+  BaseRecordDetailBacklinkItem,
+  BaseRecordDetailBacklinkSource,
+} from '../definitions/recordDetailTypes';
 import { useRecordDetail } from '../orchestration/useRecordDetail';
 import BaseRecordDetailFieldRow from './BaseRecordDetailFieldRow.vue';
 import BaseRecordDetailPopover from './BaseRecordDetailPopover.vue';
@@ -49,12 +54,14 @@ const props = withDefaults(
     hiddenColumns?: readonly BaseGridColumn[];
     editorRegistry?: GridCellEditorRegistry;
     restoreFocus?: () => void;
+    openExternalDocument?: (source: BaseRecordDetailBacklinkSource) => Promise<void> | void;
     translate?: GridTranslateFn;
   }>(),
   {
     hiddenColumns: () => [],
     editorRegistry: () => DEFAULT_GRID_CELL_EDITOR_REGISTRY,
     restoreFocus: undefined,
+    openExternalDocument: undefined,
     translate: defaultRecordDetailTranslate,
   }
 );
@@ -62,6 +69,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   close: [];
   selectRow: [rowId: string];
+  openExternalRecord: [source: BaseRecordDetailBacklinkSource];
   taskAction: [request: BaseGridTaskActionRequest];
 }>();
 
@@ -378,6 +386,31 @@ async function handleCreateInlineOption(rawName: string): Promise<void> {
   }
 }
 
+async function handleBacklinkClick(item: BaseRecordDetailBacklinkItem): Promise<void> {
+  if (item.inSameTable) {
+    emit('selectRow', item.rowId);
+    return;
+  }
+  const source = item.source;
+  if (!source) return;
+  emit('openExternalRecord', source);
+  if (props.openExternalDocument) {
+    await props.openExternalDocument(source);
+    return;
+  }
+  try {
+    await getWorkspaceNavigationPort().openDocumentTarget({
+      type: 'base',
+      projectId: source.projectId,
+      documentId: source.containerId,
+      displayName: source.tableName,
+      parameters: { rowId: source.rowId },
+    });
+  } catch {
+    // 非宿主环境未注册导航端口时静默降级。
+  }
+}
+
 function handleRegenerateField(columnId: string): void {
   const gen = props.table.source.generation;
   const rec = detail.record.value;
@@ -598,17 +631,25 @@ useEscapeLayer({
           <NavList v-else role="list" :aria-label="tDetail('base.detail.backlinksSection')">
             <NavListItem
               v-for="item in detail.backlinks.value"
-              :key="`${item.rowId}:${item.fieldId}`"
+              :key="`${item.source?.containerId ?? ''}:${item.rowId}:${item.fieldId}`"
               role="listitem"
-              :disabled="!item.inSameTable"
+              :disabled="!item.navigable"
               :data-detail-backlink-row="item.rowId"
-              @click="item.inSameTable && emit('selectRow', item.rowId)"
+              :data-detail-backlink-table="item.source?.containerId"
+              @click="item.navigable && void handleBacklinkClick(item)"
             >
               <template #icon><LinkIcon /></template>
               {{ item.title }}
               <template #trailing>
                 <span class="base-record-detail__backlink-meta">
-                  {{ tDetail('base.detail.backlinkFieldPrefix', { field: item.fieldLabel }) }}
+                  {{
+                    item.tableName
+                      ? tDetail('base.detail.backlinkCrossTableMeta', {
+                          table: item.tableName,
+                          field: item.fieldLabel,
+                        })
+                      : tDetail('base.detail.backlinkFieldPrefix', { field: item.fieldLabel })
+                  }}
                 </span>
               </template>
             </NavListItem>

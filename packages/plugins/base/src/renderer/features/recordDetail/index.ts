@@ -7,6 +7,7 @@ export {
 export type { RecordDetailMessageKey } from './definitions/recordDetailMessages';
 export type {
   BaseRecordDetailBacklinkItem,
+  BaseRecordDetailBacklinkSource,
   BaseRecordDetailFieldEntry,
   BaseRecordDetailNavigationState,
 } from './definitions/recordDetailTypes';

@@ -147,7 +147,7 @@ describe('useRecordDetail', () => {
     // 在降序视图里，r0 排在末尾（index=2, total=3）：只能上一条，不能下一条。
     expect(detail.nav.value).toEqual({ index: 2, total: 3, canPrev: true, canNext: false });
 
-    // 反向引用：同表行 r2 解析出标题与字段名，跨表行回退为原 ID 且不可本表跳转。
+    // 反向引用：同表行 r2 解析出标题与字段名，未带来源目标的跨表行回退为原 ID 且不可跳转。
     expect(detail.backlinks.value).toEqual([
       {
         rowId: 'r2',
@@ -155,6 +155,7 @@ describe('useRecordDetail', () => {
         fieldLabel: '关联任务',
         title: '引用方任务',
         inSameTable: true,
+        navigable: true,
       },
       {
         rowId: 'ext_doc_row_9',
@@ -162,6 +163,7 @@ describe('useRecordDetail', () => {
         fieldLabel: 'ext_field',
         title: 'ext_doc_row_9',
         inSameTable: false,
+        navigable: false,
       },
     ]);
 

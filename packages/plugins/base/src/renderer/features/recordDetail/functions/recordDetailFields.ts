@@ -40,12 +40,15 @@ export function splitDetailTitleAndFields(entries: readonly BaseRecordDetailFiel
 }
 
 /**
- * 将反查条目中的字段 ID 尽量解析为本表列标题；跨表字段回退为原字段 ID。
+ * 优先使用后端返回的 `fieldLabel`，否则按本表列标题兜底，避免跨表引用露出原始字段 UUID。
  */
 export function resolveBacklinkFieldLabel(
   fieldId: string,
-  entries: readonly BaseRecordDetailFieldEntry[]
+  entries: readonly BaseRecordDetailFieldEntry[],
+  fieldLabel?: string
 ): string {
+  const trimmed = fieldLabel?.trim();
+  if (trimmed) return trimmed;
   const matched = entries.find(entry => entry.column.id === fieldId);
   return matched ? matched.column.label : fieldId;
 }
