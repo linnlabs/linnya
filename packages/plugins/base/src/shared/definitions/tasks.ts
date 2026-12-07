@@ -1,6 +1,6 @@
 import type { BaseWindowRow } from './rowWindow';
 
-export type BaseGridTaskActionKind = 'claim' | 'submit' | 'release';
+export type BaseGridTaskActionKind = 'claim' | 'submit' | 'release' | 'reclaim' | 'approve' | 'return';
 
 export interface BaseGridTaskActionState {
   readonly visible: boolean;
@@ -23,6 +23,10 @@ export interface BaseGridTaskRowState {
     readonly claim: BaseGridTaskActionState;
     readonly submit: BaseGridTaskActionState;
     readonly release: BaseGridTaskActionState;
+    /** 界面审核能力由数据源显式交付，旧数据源可省略。 */
+    readonly reclaim?: BaseGridTaskActionState;
+    readonly approve?: BaseGridTaskActionState;
+    readonly return?: BaseGridTaskActionState;
   };
 }
 
@@ -31,6 +35,7 @@ export interface BaseGridTaskActionRequest {
   readonly rowId: string;
   readonly version: number;
   readonly action: BaseGridTaskActionKind;
+  /** 退回需要非空意见，下一次领取时交给执行者。 */
   readonly note?: string;
 }
 
@@ -50,7 +55,7 @@ export type BaseGridTaskActionReceipt =
 export interface BaseGridTaskPort {
   /** 同步读取当前行的任务协作投影，供十万行虚拟列表零阻塞渲染。 */
   readonly getRowState: (row: BaseWindowRow) => BaseGridTaskRowState | null;
-  /** 可选：调用后端端口执行领取、提交或释放；未提供时界面仍派发事件交由宿主接管。 */
+  /** 可选：调用后端端口执行版本化的交接或审核；未提供时界面仍派发事件交由宿主接管。 */
   readonly executeAction?: (
     request: BaseGridTaskActionRequest
   ) => Promise<BaseGridTaskActionReceipt>;
