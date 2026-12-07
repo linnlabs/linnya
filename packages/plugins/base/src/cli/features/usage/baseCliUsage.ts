@@ -9,11 +9,11 @@ const usage = `linnya-base — 在当前 App 的已授权项目中操作多维�
 建空表先用宿主 write_file，参数 {"locator":"workspace:/选题库.base","content":""}。新表已有“标题”文本列与“表格”视图，用 read structure 取 ID。已有表直接读取。规格文件写在当前会话目录，命令用 conversation:/文件名 引用。
 TABLE 用表的节点 ID 或 workspace:/ 路径。字段、视图和行都用稳定 ID。数据命令成功时从 JSON 的 result 取结果，失败时看 code 和 message。先用 read structure 查看字段绑定、视图和布局 revision；read rows 和 read row 返回行 version。以下每行以 linnya-base 开头。
 
-csv preview TABLE --file conversation:/rows.csv [--fields JSON]
-csv import TABLE --file conversation:/rows.csv --revision 预检revision --key 原幂等键 [--create 未匹配列名 ...] [--fields JSON] [--view VIEW]
+csv preview TABLE --file conversation:/rows.csv [--fields JSON] [--create-types JSON]
+csv import TABLE --file conversation:/rows.csv --revision 预检revision --key 原幂等键 [--create 未匹配列名 ...] [--fields JSON] [--create-types JSON] [--skip-invalid] [--view VIEW]
 csv export TABLE [--view VIEW]
-表头默认按目标表的列名匹配。表头与目标列名不同时，预检和导入都传 --fields '{"CSV表头":"目标字段ID"}'，其余列仍按名称匹配。
-预检返回按名称匹配的字段、前 20 行及错误数。每个 --create 新建一个文本字段，其余未知列跳过。导入失败用相同文件、选择和键续写，回执的 committed 是数据行数。导出写入会话中新文件，读取 result.file。附件只导出名称，关系按唯一标题匹配。
+表头默认按目标表的列名匹配。表头与目标列名不同时，预检和导入都传 --fields '{"CSV表头":"目标字段ID"}'，把目标 ID 设为 null 会跳过该表头，其余列仍按名称匹配。
+预检返回按名称匹配的字段、前 20 行及错误数。--create-types '{"数量":"number","标签":"multi_select"}' 可为未知表头指定 text、number、date、select、multi_select。选项从文件值收集，多选用 JSON 名称数组。--create 仍可新建文本列。--skip-invalid 跳过整行，result.skipped 给出源行号和原因；默认遇到坏格停止。导入失败用相同文件、选择和键续写，回执的 committed 是数据行数。导出写入会话中新文件，读取 result.file。附件只导出名称，关系按唯一标题匹配。
 
 task list TABLE [--view VIEW] / task next TABLE [--view VIEW]
 列出符合当前执行者的待办，next 取第一条或 null。先按指派，再按优先选项顺序、到期日、行 ID。前置未完成、产出文档正在使用、已领取的任务均不会入选。具名 Agent 指派按宿主提供的当前 Agent ID 匹配；外部终端使用外部执行者身份。
@@ -56,7 +56,7 @@ structure column-delete TABLE FIELD 布局revision [--tag 标签ID]
 structure column-options TABLE FIELD 布局revision --file conversation:/options.json [--tag 标签ID]
 structure column-confirm TABLE FIELD 布局revision 目标列类型 --file conversation:/preview.json [--tag 标签ID]
 structure column-undo TABLE 布局revision changeId
-column.json 示例：{"viewId":"quotes","type":"status","name":"阶段","options":[{"name":"待办","category":"todo","color":"blue"}]}。select、multi_select 和 status 新建时至少提供一个选项。表有专属标签时直接建列，旧表已有唯一字段标签时自动沿用。归属未定的旧表在规格中写 tagId，可用 read column-tags 查询。关系列规格须写 targetTableId（本项目目标表节点 ID）。省略 viewId 用首视图。创建与改名遇到相似名称时，确认后可用 allowSimilar:true 或 --allow-similar。旧绑定首次管理时用 --tag 指定所属标签。列类型：${BASE_COLUMN_TYPE_IDS.join('/')}。
+column.json 示例：{"viewId":"quotes","type":"status","name":"阶段","options":[{"name":"待办","category":"todo","color":"blue"}]}。select、multi_select 和 status 新建时至少提供一个选项。表有专属标签时直接建列，旧表已有唯一字段标签时自动沿用。归属未定的旧表在规格中写 tagId，可用 read column-tags 查询。关系列规格写 targetTableId（本项目目标表节点 ID），或写 targetDocuments:true 以选择项目文档。省略 viewId 用首视图。创建与改名遇到相似名称时，确认后可用 allowSimilar:true 或 --allow-similar。旧绑定首次管理时用 --tag 指定所属标签。列类型：${BASE_COLUMN_TYPE_IDS.join('/')}。
 read structure 的 columns[].label 是显示名，columnId 用于读写。不同普通表可以各建“状态”和“标签”。同一专属标签内已有同名字段时返回 name_conflict，读取本表结构后复用或另取列名。allowSimilar 仅允许近似名称。普通标签和旧全局字段仍按工作区名称判重。
 options.json 是完整的有序选项数组。保留选项必须带原 id（从 read structure 的 columns[].options 读取）；新项省略 id，移除一项也会清掉共享对象中相应的选择。类别 ${SEMANTIC_OPTION_CATEGORIES.join('/')}；颜色 ${SEMANTIC_OPTION_COLORS.join('/')}。已有选项省略类别或颜色表示保留，null 表示清除。
 整列影响覆盖整个工作区。先 read column-preview，看 result.affected、cleared 和当前项目的 samples；确认后将原 result 对象保存到 preview.json，再用 result.expectedLayoutRevision、相同 FIELD 和目标类型运行 column-confirm。遇到 preview_stale 必须重新预览并确认新影响。改名、删除、选项修改、改型返回 changeId，可在原表传当前布局 revision 撤回；建列返回 columnId，新建无撤回批次。删除使各视图的对应条件失效，read rows 的 invalidReferences 说明被跳过的筛选、排序及分组。

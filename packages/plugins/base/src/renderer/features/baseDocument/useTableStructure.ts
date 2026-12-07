@@ -9,7 +9,10 @@ import type { BaseCommandReceipt } from '../../../shared/definitions/view';
 import type { BaseColumnTypeId } from '../../../shared/definitions/columnTypes';
 import { appendTableRow, readRelationTables } from '../rowWindowTransport';
 
-export function useTableStructure(current: () => BaseGridTableSource) {
+export function useTableStructure(
+  current: () => BaseGridTableSource,
+  translate: (key: string) => string
+) {
   const open = ref(false),
     busy = ref(false),
     error = ref('');
@@ -29,7 +32,11 @@ export function useTableStructure(current: () => BaseGridTableSource) {
     });
     try {
       const list = await readRelationTables(current().containerId);
-      if (active) tables.value = list;
+      if (active)
+        tables.value = [
+          ...list,
+          { id: 'project:documents', name: translate('base.document.projectDocuments') },
+        ];
     } catch (e) {
       if (active) error.value = errorToString(e);
     }
@@ -75,6 +82,9 @@ export function useTableStructure(current: () => BaseGridTableSource) {
         layout &&
         source.columnOperations?.apply({
           ...spec,
+          ...(spec.targetTableId === 'project:documents'
+            ? { targetTableId: undefined, targetDocuments: true }
+            : {}),
           containerId,
           ...layout,
           kind: 'create',

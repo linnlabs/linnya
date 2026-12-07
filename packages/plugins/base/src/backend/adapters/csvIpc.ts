@@ -26,7 +26,16 @@ export function csvIpc(rowsFor: BaseRowsFor) {
         runtime = rowsFor(db, project);
       const ctx = readBackendPluginRendererContext(event);
       ctx?.signal.throwIfAborted();
-      if (msg.op === 'preview') return previewCsv(db, project, runtime, msg.containerId, msg.text);
+      if (msg.op === 'preview')
+        return previewCsv(
+          db,
+          project,
+          runtime,
+          msg.containerId,
+          msg.text,
+          msg.fields,
+          msg.createTypes
+        );
       if (msg.op === 'export') {
         const { text, count, unresolvedAssetIds } = await exportCsv(
           db,

@@ -216,7 +216,7 @@ Agent 用 `write add` 或 `write batch` 登记。任务命令以行 ID、内容�
 
 ### 正式页面中的图片、生成和任务操作
 
-图片格的本地选择器把所选文件交给宿主核验并接管。项目图片按上传原名搜索，包含只有项目或其他活动文档持有、尚未写进任何表格的图片。目录按资产游标分页；当前选择器接收扁平候选，页面续读匹配页并显示宿主的缩略图。不同记录选中同一图片时共享原资产 ID。
+图片格的文件选择、剪贴板粘贴及文件拖入共用宿主的文档图片接管入口。多张图按输入顺序追加，保留原有选择。项目图片按上传原名搜索，包含只有项目或其他活动文档持有、尚未写进任何表格的图片。目录按资产游标分页；当前选择器接收扁平候选，页面续读匹配页并显示宿主的缩略图。不同记录选中同一图片时共享原资产 ID。
 
 AI 列从依据列的列头菜单创建。打开表时即向宿主预检文字和图片两种用途。建列弹窗按当前用途显示宿主给出的原因，「去配置」打开宿主模型设置。目录变化会重新预检，最终生成使用确认时的配置。生成弹窗和单格重新生成使用宿主的一次性确认。建列后停在「开始试跑」，用户可以稍后再试。编辑依据后，格子和列头刷新过期标记。停止批次时，进度条分别显示已完成和未生成的行数。
 
@@ -253,7 +253,7 @@ AI 列从依据列的列头菜单创建。打开表时即向宿主预检文字�
 
 ### CSV 交换
 
-在表文档选择「导出 CSV」或 `linnya-base csv export TABLE [--view VIEW]`。导出使用同一读快照的筛选、排序及可见列顺序；文件以 UTF-8 BOM 开头。CLI 将它写到当前会话并返回定位符，导入也接受无 BOM 的文件。导入已有表时先选文件预览，或用 `csv preview TABLE --file conversation:/rows.csv`。按目标表的列名精确匹配，预检给出字段类型、前 20 行、无效格总数及前 20 个问题。未知列可分别选为新文本列，未选择的跳过。重复表头及列数不一致会报错。CSV 表头与目标列名不同的情况下，CLI 预检和导入均可传 `--fields '{"原表头":"目标字段ID"}'`。映射按目标字段的类型解释原文件，同一导入键须沿用同一映射。
+在表文档选择「导出 CSV」或 `linnya-base csv export TABLE [--view VIEW]`。导出使用同一读快照的筛选、排序及可见列顺序；文件以 UTF-8 BOM 开头。CLI 将它写到当前会话并返回定位符，导入也接受无 BOM 的文件。导入已有表时先选文件预览，或用 `csv preview TABLE --file conversation:/rows.csv`。按目标表的列名精确匹配，预检给出字段类型、前 20 行、无效格总数及前 20 个问题。已匹配表头可以改映到本表另一列或跳过。未知表头可以新建文字、数字、日期、单选或多选列，选择项从文件值生成。勾选跳过坏行后只导入可解析的整行，完成清单逐行给出含表头在内的记录序号及原因。语法损坏或列数不齐的文件仍须先修正。重复表头及列数不一致会报错。CSV 表头与目标列名不同的情况下，CLI 预检和导入均可传 `--fields '{"原表头":"目标字段ID"}'`。目标 ID 为 `null` 表示跳过。`--create-types` 接收表头到新列类型的 JSON 映射。`--skip-invalid` 返回 `skipped` 清单，`committed` 只计实际写入；相同文件、选项与幂等键可继续未完成的批次。
 
 | 列 | CSV 表示 |
 | --- | --- |
@@ -321,3 +321,7 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 `structure column-format TABLE FIELD REV --file conversation:/format.json` 替换本表列的显示设置。数字支持 `decimalPlaces`（0–20）、`useGrouping`、`prefix`、`suffix`，文字支持 `multiline`。例如给金额设两位小数、千分位及货币前缀后，`presentation` 提供格式化文字，`cells`、排序、统计和 CSV 继续使用存储原值。百分号和“万”按单位文字显示，数值换算由录入者决定。传空对象恢复默认格式。
 
 `operations.setColumnValues({containerId,columnId,rows,value})` 及 `write set-column TABLE FIELD --file conversation:/changes.json` 可给 1–500 行设置相同值。文件包含 `rows`（每项有 `rowId`、`expectedVersion`）和 `value`。多选传完整选项 ID 数组，负责人传执行者值。成功按输入顺序返回行 ID 和新版本。版本冲突会返回 `revision_conflict` 和首个冲突的 `rowId`，整批未写入。绑定为任务状态的字段保留任务动作约束。
+
+表记录关系列可调用 `source.operations.createLinkedRow({containerId,rowId,columnId,expectedVersion,targetTableId,title})`。`readRelationTables(containerId,columnId)` 只给出符合字段目标标签的表；新目标的标题和来源行追加的边一起提交，成功回执给出 `targetRowId` 和来源行的 `version`。建关系列时也可选择“项目文档”，搜索本项目的 Markdown、画布和演示文稿，回收的文档不参与候选。
+
+概览页可调用 Renderer 导出的 `createProjectTable(projectId,name)` 在项目根目录创建普通表。成功从 `data.documentId` 打开；同名时宿主返回错误，新表按文档生命周期建立标题列和默认视图。

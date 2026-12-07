@@ -31,15 +31,6 @@
   color: var(--color-text-primary);
 }
 
-/* 去向已定的列不给下拉，只写出去向；左边距对齐下拉框里的文字。 */
-.base-csv__locked {
-  min-width: 0;
-  overflow: hidden;
-  padding-inline-start: var(--space-2-5);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .base-csv__value {
   display: flex;
   align-items: center;

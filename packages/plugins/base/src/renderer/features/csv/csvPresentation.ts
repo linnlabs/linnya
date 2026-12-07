@@ -1,79 +1,44 @@
-import type { BaseCsvPreview } from '../../../shared/definitions/csv';
+import {
+  CSV_CREATE_TYPES,
+  type BaseCsvMapping,
+  type BaseCsvPreview,
+  type BaseCsvCreateType,
+} from '../../../shared/definitions/csv';
 
-type CsvColumn = BaseCsvPreview['columns'][number];
-export type CsvColumnChoice = 'match' | 'create' | 'skip';
-
-export function isCsvColumnChoice(value: unknown): value is CsvColumnChoice {
-  return value === 'match' || value === 'create' || value === 'skip';
-}
-
-export interface CsvColumnRow {
-  readonly name: string;
-  readonly choice: CsvColumnChoice;
-  /** 后端已经定好去向的列（匹配到已有列，或图片、生成列只能跳过），只展示不让改。 */
-  readonly locked: boolean;
-  readonly options: readonly { value: CsvColumnChoice; text: string }[];
-}
-
-export interface CsvColumnText {
-  readonly match: string;
-  readonly create: string;
-  readonly skip: string;
-  readonly type: (type: CsvColumn['type']) => string;
-}
-
-/**
- * 把预检给的每一列投影成“左边列名、右边去向”的一行。导入请求只认 createColumns：
- * 匹配列总会写入、标为跳过的列总不写入，只有未知列能在“新建文本列 / 跳过”之间选，默认跳过。
- */
 export function csvColumnRows(
-  preview: BaseCsvPreview,
-  create: readonly string[],
-  text: CsvColumnText
-): CsvColumnRow[] {
-  return preview.columns.map(column => {
-    const typed = (base: string) => `${base} · ${text.type(column.type)}`;
-    if (column.action === 'match')
-      return {
-        name: column.name,
-        choice: 'match',
-        locked: true,
-        options: [{ value: 'match', text: typed(text.match) }],
-      };
-    if (column.action === 'skip')
-      return {
-        name: column.name,
-        choice: 'skip',
-        locked: true,
-        options: [{ value: 'skip', text: typed(text.skip) }],
-      };
-    return {
-      name: column.name,
-      choice: create.includes(column.name) ? 'create' : 'skip',
-      locked: false,
-      options: [
-        { value: 'create', text: text.create },
-        { value: 'skip', text: text.skip },
-      ],
-    };
-  });
-}
-
-export function applyColumnChoice(
-  create: readonly string[],
-  name: string,
-  choice: CsvColumnChoice
+  initial: BaseCsvPreview,
+  choices: Readonly<Record<string, string>>,
+  label: (key: string) => string,
+  typeLabel: (key: string) => string
 ) {
-  const rest = create.filter(item => item !== name);
-  return choice === 'create' ? [...rest, name] : rest;
+  return initial.columns.map(col => ({
+    name: col.name,
+    choice: choices[col.name] ?? (col.action === 'match' ? `field:${col.fieldId}` : 'skip'),
+    options: [
+      { value: 'skip', text: label('skip') },
+      ...initial.targets.map(t => ({
+        value: `field:${t.fieldId}`,
+        text: `${t.label} · ${typeLabel(t.type)}`,
+      })),
+      ...(!col.fieldId
+        ? CSV_CREATE_TYPES.map(t => ({
+            value: `create:${t}`,
+            text: `${label('create')} · ${typeLabel(t)}`,
+          }))
+        : []),
+    ],
+  }));
 }
-
-/** 预检后能否导入：有无法解析的格子时先让用户修文件，不导一半。 */
-export function canRunTransfer(
-  mode: 'import' | 'export',
-  busy: boolean,
-  preview: BaseCsvPreview | undefined
-) {
-  if (busy) return false;
-  return mode === 'export' || (!!preview && preview.invalidCells === 0);
+export function csvMapping(choices: Readonly<Record<string, string>>): BaseCsvMapping {
+  const fields: [string, string | null][] = [],
+    createTypes: [string, BaseCsvCreateType][] = [];
+  for (const [name, choice] of Object.entries(choices)) {
+    if (choice === 'skip') fields.push([name, null]);
+    else if (choice.startsWith('field:')) fields.push([name, choice.slice(6)]);
+    else {
+      const type = CSV_CREATE_TYPES.find(t => choice === `create:${t}`);
+      if (type) createTypes.push([name, type]);
+    }
+  }
+  return { fields: Object.fromEntries(fields), createTypes: Object.fromEntries(createTypes) };
 }

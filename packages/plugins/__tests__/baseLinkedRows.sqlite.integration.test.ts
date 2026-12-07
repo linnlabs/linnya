@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import { expect, it } from 'vitest';
+import { baseWorkspace } from './fixtures/baseProject';
+import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
+import { changeColumn } from '../base/src/backend/features/columnManagement/manageColumns';
+import { createLinkedRow } from '../base/src/backend/features/rowWindow/createLinkedRow';
+import { relationCandidates } from '../base/src/backend/features/rowWindow/relationCandidates';
+
+it('appends linked targets atomically and keeps same-project document choices distinct from table rows', async ({
+  onTestFinished,
+}) => {
+  const p = await baseWorkspace();
+  onTestFinished(p.close);
+  const runtime = createBaseRows()(p.db, p.projectId),
+    records = runtime.access.records;
+  function field(
+    table: string,
+    name: string,
+    spec: { type: 'relation' | 'text'; targetTableId?: string; targetDocuments?: true }
+  ) {
+    const r = changeColumn(p.db, p.projectId, {
+      kind: 'create',
+      containerId: table,
+      name,
+      ...spec,
+      viewId: null,
+      expectedLayoutRevision: runtime.layoutFor(table).revision,
+    });
+    assert(r.ok);
+    return r.result.columnId;
+  }
+  const title = field(p.otherId, '资料标题', { type: 'text' });
+  const link = field(p.tableId, '关联资料', { type: 'relation', targetTableId: p.otherId });
+  const docs = field(p.tableId, '项目文档', { type: 'relation', targetDocuments: true });
+  const source = records.write({
+    kind: 'create',
+    containerId: p.tableId,
+    expectedRevision: 0,
+    positionKey: 'a',
+    cells: {},
+  });
+  assert(source.kind === 'written');
+  const req = {
+    containerId: p.tableId,
+    rowId: source.receipt.id,
+    expectedVersion: source.receipt.revision,
+    columnId: link,
+    targetTableId: p.otherId,
+    title: '初稿',
+  };
+  const a = createLinkedRow(runtime, req);
+  assert(a.ok);
+  expect(createLinkedRow(runtime, req)).toMatchObject({ ok: false, code: 'revision_conflict' });
+  expect(records.count({ containerId: p.otherId }).total).toBe(1);
+  const b = createLinkedRow(runtime, { ...req, expectedVersion: a.result.version, title: '复核' });
+  assert(b.ok);
+  expect(records.read(b.result.targetRowId)?.values[title]).toBe('复核');
+  expect(records.read(req.rowId)?.values[link]).toEqual({
+    kind: 'relation',
+    targets: [a, b].map(x => ({ kind: 'record', id: x.result.targetRowId })),
+  });
+  const targets = ['document', 'canvas', 'presentation'].map(type =>
+    p.context.workspaceService.createNode({ type, name: `出版-${type}`, projectId: p.projectId })
+  );
+  const choices = relationCandidates(p.db, p.projectId, records, {
+    containerId: p.tableId,
+    columnId: docs,
+    query: '出版',
+  });
+  expect(choices.map(c => [c.kind, c.id])).toEqual(targets.map(d => ['document', d.id]));
+  expect(
+    records.write({
+      kind: 'set',
+      id: req.rowId,
+      expectedRevision: b.result.version,
+      cells: {
+        [docs]: {
+          value: { kind: 'relation', targets: choices.map(({ kind, id }) => ({ kind, id })) },
+        },
+      },
+    }).kind
+  ).toBe('written');
+  expect(records.readTargets(req.rowId, docs).map(t => t.state)).toEqual([
+    'active',
+    'active',
+    'active',
+  ]);
+});

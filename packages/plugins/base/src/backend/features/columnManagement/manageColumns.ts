@@ -91,11 +91,15 @@ function mutate(
     const tagId = tableTag(db, layout, request.tagId, 'new-column');
     let targetTagId: string | undefined;
     if (request.type === 'relation') {
-      if (!request.targetTableId)
+      if (!request.targetTableId && !request.targetDocuments)
         throw new ColumnFailure('invalid_definition', '关系列需要指定目标表 ID。');
-      requireBaseProject(db, request.targetTableId, projectId);
-      targetTagId = tableTag(db, documentLayout(readStoredContent(db, request.targetTableId)));
-    } else if (request.targetTableId) {
+      if (request.targetTableId) {
+        if (request.targetDocuments)
+          throw new ColumnFailure('invalid_definition', '请选择项目文档或一张目标表。');
+        requireBaseProject(db, request.targetTableId, projectId);
+        targetTagId = tableTag(db, documentLayout(readStoredContent(db, request.targetTableId)));
+      }
+    } else if (request.targetTableId || request.targetDocuments) {
       throw new ColumnFailure('invalid_definition', '只有关系列可以指定目标表。');
     }
     const fields = fieldsFor(tagId);

@@ -48,6 +48,7 @@ const version = { expectedLayoutRevision: revision };
 export const createSpec = z.strictObject({
   tagId: id.optional(),
   targetTableId: id.optional(),
+  targetDocuments: z.literal(true).optional(),
   viewId: id.nullable().default(null),
   type,
   name,

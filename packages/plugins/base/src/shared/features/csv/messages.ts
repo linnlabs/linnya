@@ -1,14 +1,22 @@
 import { z } from 'zod';
 import { BASE_COLUMN_TYPE_IDS } from '../../definitions/columnTypes';
+import { CSV_CREATE_TYPES } from '../../definitions/csv';
 import type { BaseCsvPreview, BaseCsvImportRequest } from '../../definitions/csv';
 export const csvProgress = 'base:csv-progress';
 export const csvChannel = 'base:csv';
 const container = z.strictObject({ containerId: z.string().min(1) });
-const source = container.extend({ text: z.string() });
+export const csvFields = z.record(z.string().min(1), z.string().min(1).nullable());
+export const csvCreateTypes = z.record(z.string().min(1), z.enum(CSV_CREATE_TYPES));
+const source = container.extend({
+  text: z.string(),
+  fields: csvFields.optional(),
+  createTypes: csvCreateTypes.optional(),
+});
 const importRequest = source.extend({
   viewId: z.string().optional(),
   key: z.string().min(1).max(180),
   expectedRevision: z.int().nonnegative(),
+  skipInvalidRows: z.boolean().optional(),
   createColumns: z.array(z.string()),
 }) satisfies z.ZodType<BaseCsvImportRequest>;
 export const csvMessage = z.discriminatedUnion('op', [
@@ -23,6 +31,9 @@ export const csvMessage = z.discriminatedUnion('op', [
 ]);
 export const csvPreview = z.object({
   revision: z.number(),
+  targets: z.array(
+    z.object({ fieldId: z.string(), label: z.string(), type: z.enum(BASE_COLUMN_TYPE_IDS) })
+  ),
   count: z.number(),
   columns: z.array(
     z.object({
@@ -46,5 +57,6 @@ export const csvImportResult = z.object({
   committed: z.number(),
   total: z.number(),
   message: z.string().optional(),
+  skipped: z.array(z.object({ row: z.int(), reason: z.string() })),
   failedRow: z.number().nullable().optional(),
 });

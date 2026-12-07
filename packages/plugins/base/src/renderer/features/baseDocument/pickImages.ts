@@ -11,6 +11,15 @@ export async function pickImages({ containerId }: { containerId: string }) {
     picker.onchange = () => resolve(Array.from(picker.files ?? []));
     picker.click();
   });
+  return uploadImageFiles({ containerId, files });
+}
+export async function uploadImageFiles({
+  containerId,
+  files,
+}: {
+  containerId: string;
+  files: readonly File[];
+}) {
   const ids: string[] = [];
   for (const file of files) {
     const bytes = await new Promise<string>((resolve, reject) => {

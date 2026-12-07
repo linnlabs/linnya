@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createProjectTable } from '../base/src/renderer/features/baseDocument/createProjectTable';
 import * as rowTransport from '../base/src/renderer/features/rowWindowTransport';
 import { readLayout, readStoredContent } from '../base/src/backend/features/baseDocument/content';
 import { expect, it, vi } from 'vitest';
@@ -73,7 +74,21 @@ it('creates, opens, duplicates and trashes an empty base through Workspace', asy
         workspaceService: workspace,
         resolveProvider: editor,
       });
-    const { documentId } = await create();
+    vi.spyOn(workspaceRuntime, 'createWorkspaceDocument').mockImplementation(async args => ({
+      success: true,
+      data: await createWorkspaceDocument({
+        workspace,
+        resolveProvider,
+        rawType: args.type,
+        projectId: args.projectId,
+        parentId: null,
+        name: args.name,
+        nameConflict: args.nameConflict,
+      }),
+    }));
+    const created = await createProjectTable(projectId, '未命名多维表格');
+    if (!created.success || !created.data) throw new Error('未能从项目概览创建表');
+    const { documentId } = created.data;
     const { nodeId } = await copy(documentId);
     // 只替换 IPC 传输，两端仍运行真实文件会话和 Workspace 的打开流程。
     vi.spyOn(workspaceRuntime, 'readWorkspaceDocument').mockImplementation(async target => ({

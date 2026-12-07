@@ -112,7 +112,15 @@ export async function executeBaseCommand(
     if (command.kind === 'csvPreview')
       return {
         ok: true as const,
-        result: previewCsv(db, projectId, runtime, table, text, command.fields),
+        result: previewCsv(
+          db,
+          projectId,
+          runtime,
+          table,
+          text,
+          command.fields,
+          command.createTypes
+        ),
       };
     const result = await importCsv(
       db,
