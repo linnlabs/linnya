@@ -1,3 +1,4 @@
+import { createLinkedRow } from '../../../backend/features/rowWindow/createLinkedRow';
 import { duplicateRow } from '../../../backend/features/gridOperations/duplicateRow';
 import { readCursorTime } from '../../../backend/features/rowWindow/source';
 import { atQueryTime } from '../../../shared/features/rowWindow/filter';
@@ -73,15 +74,17 @@ export async function executeBaseCommand(
       result: queryTasks(db, projectId, records, command.action, caller(records)),
     };
   }
-  const locator = command.table.startsWith('workspace:')
-    ? parseFileLocator(command.table)
-    : undefined;
-  const table =
-    locator?.kind === 'workspace'
-      ? resolveWorkspaceDocumentPath(db, { projectId, path: locator.locator })?.id
-      : command.table;
-  if (!table) throw new Error('找不到当前项目的表路径。');
-  requireBaseProject(db, table, projectId);
+  function tableId(input: string, project: string) {
+    const locator = input.startsWith('workspace:') ? parseFileLocator(input) : undefined;
+    const id =
+      locator?.kind === 'workspace'
+        ? resolveWorkspaceDocumentPath(db, { projectId: project, path: locator.locator })?.id
+        : input;
+    if (!id) throw new Error('找不到当前项目的表路径。');
+    requireBaseProject(db, id, project);
+    return id;
+  }
+  const table = tableId(command.table, projectId);
   if (command.kind === 'csvExport') {
     const { text, count, unresolvedAssetIds } = await exportCsv(
       db,
@@ -230,6 +233,15 @@ export async function executeBaseCommand(
         { kind: 'cli', conversationId: context.conversationId },
         context.signal
       );
+    case 'createLinkedRow':
+      return createLinkedRow(runtime, {
+        containerId: table,
+        columnId: command.columnId,
+        rowId: command.rowId,
+        expectedVersion: command.expectedVersion,
+        targetTableId: tableId(command.targetTable, projectId),
+        title: command.title,
+      });
     case 'duplicateRow':
       return duplicateRow(runtime, {
         containerId: table,

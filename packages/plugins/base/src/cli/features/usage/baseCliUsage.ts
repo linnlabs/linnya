@@ -12,7 +12,7 @@ TABLE 用表的节点 ID 或 workspace:/ 路径。字段、视图和行都用稳
 csv preview TABLE --file conversation:/rows.csv [--fields JSON] [--create-types JSON]
 csv import TABLE --file conversation:/rows.csv --revision 预检revision --key 原幂等键 [--create 未匹配列名 ...] [--fields JSON] [--create-types JSON] [--skip-invalid] [--view VIEW]
 csv export TABLE [--view VIEW]
-表头默认按目标表的列名匹配。表头与目标列名不同时，预检和导入都传 --fields '{"CSV表头":"目标字段ID"}'，把目标 ID 设为 null 会跳过该表头，其余列仍按名称匹配。
+表头默认按目标表的列名匹配。要改映已匹配列或指定异名列，预检和导入都传 --fields '{"CSV表头":"目标字段ID"}'，把目标 ID 设为 null 会跳过该表头，其余列仍按名称匹配。
 预检返回按名称匹配的字段、前 20 行及错误数。--create-types '{"数量":"number","标签":"multi_select"}' 可为未知表头指定 text、number、date、select、multi_select。选项从文件值收集，多选用 JSON 名称数组。--create 仍可新建文本列。--skip-invalid 跳过整行，result.skipped 给出源行号和原因；默认遇到坏格停止。导入失败用相同文件、选择和键续写，回执的 committed 是数据行数。导出写入会话中新文件，读取 result.file。附件只导出名称，关系按唯一标题匹配。
 
 task list TABLE [--view VIEW] / task next TABLE [--view VIEW]
@@ -67,7 +67,7 @@ structure view-update TABLE VIEW 布局revision --auto-cover 恢复画廊自动�
 structure view-reorder TABLE 布局revision --file conversation:/order.json  文件中按新顺序列出全表视图 ID 的 JSON 数组，与拖动页签保存的顺序一致。
 structure view-delete TABLE VIEW 布局revision
 view.json 示例：{"id":"quotes","name":"报价","type":"grid","visibleColumns":[{"columnId":"price","width":160}],"filter":{"kind":"all","terms":[{"fieldId":"vendor","kind":"equals","value":"甲"}]},"order":{"hasSort":true,"sorts":[{"columnId":"price","direction":"desc"}]},"group":null,"rowHeight":36}
-三种视图分别保存 filter、order 和 findText。表格工具条另可设置行高和分组，看板用 group 指定分列字段。
+三种视图分别保存 filter、order 和 findText。表格工具条可设置行高和分组；看板用 group 指定分列字段，画廊用 group 组织卡片。三个视图分别保存 collapsedGroupKeys；更换分组字段或日期粒度会清空旧折叠键。
 patch.json 只写修改项，例如 {"name":"待复核","rowHeight":56}。列宽最小 64，行高 36/56/88。布局类型 grid/kanban/gallery。画廊 coverColumnId 传图片列 ID，建视图时省略自动取首个图片列，传 null 关闭封面。卡片字段使用本视图的 visibleColumns；新建时省略它会选标题和最多三个正文字段，显式传入可选更多。group 可写 {"columnId":"stage"}，支持标量或多选的原值键。隐藏列从 visibleColumns 移除。手动排序用 {"hasSort":false,"sorts":[]}。sorts 最多三个不同标量列，方向 asc/desc，空值始终最后。filter 的 kind 为 all 或 any，terms 可有一层子组，例如 {"kind":"any","terms":[{"fieldId":"price","kind":"between","min":20,"max":80}]}。
 日期与时刻列可在根或一层子组的 relativeDates 里保存相对条件，例如 {"kind":"all","terms":[],"relativeDates":[{"fieldId":"deadline","period":"next_days","days":7}]}。period 可选 today、this_week、this_month、overdue、next_days、past_days；后两种必须传正整数 days。以查询开始的本地时刻为准，周一起算，翻页沿用首窗时刻。日期滚动范围含今天共 N 天；时刻滚动范围从当前时刻向前或向后 N 个日历日。
 所有列支持 empty/not_empty。文本、网址支持 equals/not_equals/contains/not_contains；数字、日期、时刻支持 equals/not_equals/gt/lt/between。以上单值条件使用 value。勾选用 checked（false 含空）或 equals（false 不含空）。单选、状态支持 equals；这两类和多选均支持 any_of/none_of 并传 optionIds 数组。关系用 references 并传 target:{kind,id}；执行者用 actor_is 并传 actor:{kind,id}，external 仅传 kind。图片只支持空值判断。周期支持 gt/lt（value 为下次时刻的 Unix 毫秒）与 due（asOf 为 Unix 毫秒；保存的视图在查询开始时取当前时刻）。周期可排序，空时刻排最后。关系可分组，--group-key 原样传回组键；目标不可用时键为 {"kind":"unavailable"}。多选不能排序，执行者与附件不能排序或分组。
@@ -79,6 +79,8 @@ write set-column TABLE FIELD --file conversation:/changes.json
 文件含 rows（1–500 个 {rowId,expectedVersion}）和 value。多选提交完整选项 ID 数组；版本冲突时整批未写，rowId 指明冲突行。任务表状态角色列使用任务命令。
 write add TABLE --file conversation:/cells.json
 write set TABLE ROW 行version FIELD JSON值
+write link-new TABLE ROW 行version FIELD TARGET_TABLE "新行标题"
+在关系列接受的目标表创建一行，并追加到来源格已有关系。两个表都可用节点 ID 或 workspace:/ 路径。回执中的 targetRowId 是新行，version 属于来源行。revision_conflict 时两表都没写，先重读来源行。关联已有项目文档用 write set，提交要保留的完整 targets 数组。
 write duplicate TABLE ROW 行version  在源行之后创建副本（相邻位置无间隙时追加表尾），返回新 rowId、version。任务副本回到待办。
 write delete TABLE ROW 行version
 write restore TABLE ROW 行version

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { z } from 'zod';
+import { attachProjectCli } from './fixtures/baseCli';
 import { expect, it } from 'vitest';
 import { baseWorkspace } from './fixtures/baseProject';
 import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
@@ -9,7 +11,7 @@ import { relationCandidates } from '../base/src/backend/features/rowWindow/relat
 it('appends linked targets atomically and keeps same-project document choices distinct from table rows', async ({
   onTestFinished,
 }) => {
-  const p = await baseWorkspace();
+  const p = await attachProjectCli(await baseWorkspace());
   onTestFinished(p.close);
   const runtime = createBaseRows()(p.db, p.projectId),
     records = runtime.access.records;
@@ -52,13 +54,26 @@ it('appends linked targets atomically and keeps same-project document choices di
   assert(a.ok);
   expect(createLinkedRow(runtime, req)).toMatchObject({ ok: false, code: 'revision_conflict' });
   expect(records.count({ containerId: p.otherId }).total).toBe(1);
-  const b = createLinkedRow(runtime, { ...req, expectedVersion: a.result.version, title: '复核' });
-  assert(b.ok);
-  expect(records.read(b.result.targetRowId)?.values[title]).toBe('复核');
+  const linkCommand = [
+    'write',
+    'link-new',
+    'workspace:/报价.base',
+    req.rowId,
+    String(a.result.version),
+    link,
+    'workspace:/备选.base',
+    '复核',
+  ];
+  const b = z
+    .object({ targetRowId: z.string(), version: z.number() })
+    .parse(await p.command(linkCommand));
+  expect(records.read(b.targetRowId)?.values[title]).toBe('复核');
   expect(records.read(req.rowId)?.values[link]).toEqual({
     kind: 'relation',
-    targets: [a, b].map(x => ({ kind: 'record', id: x.result.targetRowId })),
+    targets: [a.result.targetRowId, b.targetRowId].map(id => ({ kind: 'record', id })),
   });
+  expect(await p.command(linkCommand, undefined, 1)).toMatchObject({ code: 'revision_conflict' });
+  expect(records.count({ containerId: p.otherId }).total).toBe(2);
   const targets = ['document', 'canvas', 'presentation'].map(type =>
     p.context.workspaceService.createNode({ type, name: `出版-${type}`, projectId: p.projectId })
   );
@@ -72,7 +87,7 @@ it('appends linked targets atomically and keeps same-project document choices di
     records.write({
       kind: 'set',
       id: req.rowId,
-      expectedRevision: b.result.version,
+      expectedRevision: b.version,
       cells: {
         [docs]: {
           value: { kind: 'relation', targets: choices.map(({ kind, id }) => ({ kind, id })) },

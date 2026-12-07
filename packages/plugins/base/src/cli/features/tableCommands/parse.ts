@@ -208,6 +208,20 @@ export function parseBaseCommand(argv: readonly string[]) {
         item: { op: 'set', rowId, revision, cells: { [field]: value } },
       } as const;
     }
+    case 'write link-new': {
+      const [table, rowId, expectedVersion, columnId, targetTable, title] = z
+        .tuple([id, id, index, id, id, z.string().trim().min(1)])
+        .parse(args);
+      return {
+        kind: 'createLinkedRow',
+        table,
+        rowId,
+        expectedVersion,
+        columnId,
+        targetTable,
+        title,
+      } as const;
+    }
     case 'write duplicate': {
       const [table, rowId, expectedVersion] = z.tuple([id, id, index]).parse(args);
       return { kind: 'duplicateRow', table, rowId, expectedVersion } as const;
