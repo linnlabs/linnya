@@ -54,16 +54,36 @@ export function useBoardDrag(options: UseBoardDragOptions) {
 
     const laneKeyId = matchedLane.dataset.boardLaneKey;
     const cardEls = matchedLane.querySelectorAll<HTMLElement>('[data-board-card-index]');
+    let firstCard: { readonly index: number; readonly top: number } | null = null;
+    let lastCard: { readonly index: number; readonly bottom: number } | null = null;
+    let prevCardAbove: { readonly index: number; readonly bottom: number } | null = null;
+
     for (const cardEl of cardEls) {
+      const idx = Number(cardEl.dataset.boardCardIndex);
+      if (!Number.isSafeInteger(idx)) continue;
       const rect = cardEl.getBoundingClientRect();
-      if (clientY >= rect.top && clientY <= rect.bottom) {
-        const idx = Number(cardEl.dataset.boardCardIndex);
-        if (Number.isSafeInteger(idx)) {
-          const placement: 'before' | 'after' =
-            clientY < rect.top + rect.height / 2 ? 'before' : 'after';
-          return { laneKeyId, cardIndex: idx, placement };
-        }
+      if (!firstCard || rect.top < firstCard.top) {
+        firstCard = { index: idx, top: rect.top };
       }
+      if (!lastCard || rect.bottom > lastCard.bottom) {
+        lastCard = { index: idx, bottom: rect.bottom };
+      }
+      if (clientY >= rect.top && clientY <= rect.bottom) {
+        const placement: 'before' | 'after' =
+          clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+        return { laneKeyId, cardIndex: idx, placement };
+      }
+      if (rect.bottom < clientY && (!prevCardAbove || rect.bottom > prevCardAbove.bottom)) {
+        prevCardAbove = { index: idx, bottom: rect.bottom };
+      }
+    }
+
+    // 落在卡片间隙或列尾空白时贴靠相邻卡位，只有空列才落到列顶（cardIndex = null）。
+    if (prevCardAbove) {
+      return { laneKeyId, cardIndex: prevCardAbove.index, placement: 'after' };
+    }
+    if (firstCard) {
+      return { laneKeyId, cardIndex: firstCard.index, placement: 'before' };
     }
     return { laneKeyId, cardIndex: null, placement: 'before' };
   }

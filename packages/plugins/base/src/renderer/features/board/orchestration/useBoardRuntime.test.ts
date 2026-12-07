@@ -6,11 +6,25 @@ import { serializeGroupKey, type BaseGridColumn, type BaseGridTableSource } from
 import { defaultBoardTranslate } from '../definitions/boardMessages';
 import { useBoardRuntime } from './useBoardRuntime';
 
-function createBoardSource(initialRows: readonly BaseWindowRow[], conflictRowId?: string) {
+function createBoardSource(
+  initialRows: readonly BaseWindowRow[],
+  options?: {
+    readonly conflictRowId?: string;
+    readonly withAtomicMoveBoardCard?: boolean;
+    readonly failMoveBoardCard?: { readonly rowId: string; readonly code: string; readonly message: string };
+  }
+) {
   let rows = initialRows.map(r => ({ ...r, cells: { ...r.cells } }));
   const writeCalls: { rowId: string; columnId: string; expectedVersion: number; value: JsonValue }[] =
     [];
   const moveRowsCalls: { rowIds: readonly string[]; afterRowId: string | null }[] = [];
+  const moveBoardCardCalls: {
+    rowId: string;
+    columnId: string;
+    expectedVersion: number;
+    value: JsonValue;
+    afterRowId: string | null;
+  }[] = [];
 
   const source: BaseRowWindowSource = {
     async groups(_q, colId) {
@@ -53,7 +67,7 @@ function createBoardSource(initialRows: readonly BaseWindowRow[], conflictRowId?
         expectedVersion: req.expectedVersion,
         value: req.value,
       });
-      if (req.rowId === conflictRowId) {
+      if (req.rowId === options?.conflictRowId) {
         return { ok: false, code: 'version_conflict', message: '行版本已变为 9。' };
       }
       const hit = rows.find(r => r.rowId === req.rowId);
@@ -78,6 +92,49 @@ function createBoardSource(initialRows: readonly BaseWindowRow[], conflictRowId?
       async saveViewColumns() {
         return { ok: false, code: 'unsupported', message: 'stub' };
       },
+      ...(options?.withAtomicMoveBoardCard
+        ? {
+            async moveBoardCard(req) {
+              moveBoardCardCalls.push({
+                rowId: req.rowId,
+                columnId: req.columnId,
+                expectedVersion: req.expectedVersion,
+                value: req.value,
+                afterRowId: req.afterRowId,
+              });
+              if (options.failMoveBoardCard && req.rowId === options.failMoveBoardCard.rowId) {
+                return {
+                  ok: false,
+                  code: options.failMoveBoardCard.code,
+                  message: options.failMoveBoardCard.message,
+                };
+              }
+              const idx = rows.findIndex(r => r.rowId === req.rowId);
+              if (idx < 0) return { ok: false, code: 'not_found', message: 'not found' };
+              const target = rows[idx];
+              if (target.version !== req.expectedVersion) {
+                return { ok: false, code: 'version_conflict', message: '行版本已变化。' };
+              }
+              const updated: BaseWindowRow = {
+                ...target,
+                version: target.version + 1,
+                cells: { ...target.cells, [req.columnId]: req.value },
+              };
+              const rest = rows.filter(r => r.rowId !== req.rowId);
+              if (req.afterRowId === null) {
+                rows = [updated, ...rest];
+              } else {
+                const pos = rest.findIndex(r => r.rowId === req.afterRowId);
+                if (pos < 0) {
+                  return { ok: false, code: 'record_unavailable', message: '指定的前一行已不在这张表。' };
+                }
+                rest.splice(pos + 1, 0, updated);
+                rows = rest;
+              }
+              return { ok: true, result: { rowId: updated.rowId, version: updated.version } };
+            },
+          }
+        : {}),
       async moveRows(req) {
         moveRowsCalls.push({
           rowIds: req.rows.map(r => r.rowId),
@@ -101,7 +158,7 @@ function createBoardSource(initialRows: readonly BaseWindowRow[], conflictRowId?
     },
   };
 
-  return { source, writeCalls, moveRowsCalls };
+  return { source, writeCalls, moveRowsCalls, moveBoardCardCalls, getRowOrder: () => rows.map(r => r.rowId) };
 }
 
 describe('useBoardRuntime', () => {
@@ -127,7 +184,7 @@ describe('useBoardRuntime', () => {
         { rowId: 'r1', version: 2, cells: { c0: '卡片 B', c2: 'st_todo', c1: 200 } },
         { rowId: 'r2', version: 1, cells: { c0: '卡片 C', c2: 'st_todo', c1: 300 } },
       ],
-      'r0'
+      { conflictRowId: 'r0' }
     );
 
     const tableRef = ref<BaseGridTableSource>({
@@ -229,6 +286,129 @@ describe('useBoardRuntime', () => {
       })
     ).toBe(false);
     expect(runtime.notice.value).toContain('排序');
+
+    scope.stop();
+  });
+
+  it('uses atomic operations.moveBoardCard once for manual cross-lane placement and rolls back cleanly with notice on failure', async () => {
+    const fixture = createBoardSource(
+      [
+        { rowId: 'r0', version: 1, cells: { c0: '卡片 0', c2: 'st_todo', c1: 100 } },
+        { rowId: 'r1', version: 2, cells: { c0: '卡片 1', c2: 'st_todo', c1: 200 } },
+        { rowId: 'r2', version: 3, cells: { c0: '卡片 2', c2: 'st_doing', c1: 300 } },
+        { rowId: 'r3', version: 4, cells: { c0: '卡片 3', c2: 'st_doing', c1: 400 } },
+      ],
+      {
+        withAtomicMoveBoardCard: true,
+        failMoveBoardCard: {
+          rowId: 'r1',
+          code: 'position_unavailable',
+          message: '相邻记录的位置键没有间隙，无法在这里插入。',
+        },
+      }
+    );
+
+    const tableRef = ref<BaseGridTableSource>({
+      source: fixture.source,
+      containerId: 'tbl_atomic',
+      columnIds: columns.map(c => c.id),
+      sorts: [],
+    });
+
+    const scope = effectScope();
+    const runtime = scope.run(() =>
+      useBoardRuntime({
+        table: computed(() => tableRef.value),
+        columns: computed(() => columns),
+        groupColumnId: computed(() => 'c2'),
+        cardColumnIds: computed(() => ['c1']),
+        prefetchEnabled: computed(() => false),
+        translate: computed(() => defaultBoardTranslate),
+      })
+    );
+    if (!runtime) throw new Error('expected runtime');
+
+    const todoKeyId = serializeGroupKey('st_todo');
+    const doingKeyId = serializeGroupKey('st_doing');
+
+    for (let i = 0; i < 6; i += 1) await Promise.resolve();
+    runtime.syncLaneViewport(todoKeyId, {
+      visibleFirst: 0,
+      visibleLast: 1,
+      renderFirst: 0,
+      renderLast: 1,
+    });
+    runtime.syncLaneViewport(doingKeyId, {
+      visibleFirst: 0,
+      visibleLast: 1,
+      renderFirst: 0,
+      renderLast: 1,
+    });
+    for (let i = 0; i < 6; i += 1) await Promise.resolve();
+
+    // 1. 失败场景：r1 拖到 st_doing 的 r2 之后，原子接口拒绝，整张卡停留在原列原位并弹出提示，且未发 writeCell 或 moveRows。
+    const row1 = runtime.getLaneCard(todoKeyId, 1)!;
+    const failed = await runtime.moveCardToLane({
+      row: row1,
+      sourceLaneKeyId: todoKeyId,
+      targetLaneKey: 'st_doing',
+      targetLaneKeyId: doingKeyId,
+      targetIndex: 0,
+      placement: 'after',
+    });
+    expect(failed).toBe(false);
+    expect(fixture.writeCalls).toHaveLength(0);
+    expect(fixture.moveRowsCalls).toHaveLength(0);
+    expect(fixture.moveBoardCardCalls).toEqual([
+      {
+        rowId: 'r1',
+        columnId: 'c2',
+        expectedVersion: 2,
+        value: 'st_doing',
+        afterRowId: 'r2',
+      },
+    ]);
+    expect(runtime.notice.value).toContain('位置键没有间隙');
+    expect(fixture.getRowOrder()).toEqual(['r0', 'r1', 'r2', 'r3']);
+    expect(runtime.lanes.value.map(l => l.count)).toEqual([0, 2, 2]);
+
+    // 2. 成功场景：r0 拖到 st_doing 的 r2 之后，一次 moveBoardCard 同时改值并落到 r2 与 r3 之间。
+    for (let i = 0; i < 6; i += 1) await Promise.resolve();
+    const row0 = runtime.getLaneCard(todoKeyId, 0)!;
+    const ok = await runtime.moveCardToLane({
+      row: row0,
+      sourceLaneKeyId: todoKeyId,
+      targetLaneKey: 'st_doing',
+      targetLaneKeyId: doingKeyId,
+      targetIndex: 0,
+      placement: 'after',
+    });
+    expect(ok).toBe(true);
+    expect(fixture.writeCalls).toHaveLength(0);
+    expect(fixture.moveRowsCalls).toHaveLength(0);
+    expect(fixture.moveBoardCardCalls[1]).toEqual({
+      rowId: 'r0',
+      columnId: 'c2',
+      expectedVersion: 1,
+      value: 'st_doing',
+      afterRowId: 'r2',
+    });
+    expect(fixture.getRowOrder()).toEqual(['r1', 'r2', 'r0', 'r3']);
+    expect(runtime.lanes.value.map(l => l.count)).toEqual([0, 1, 3]);
+
+    // 3. 视图存在排序时：跨列改值不要求落位，只调 writeCell。
+    tableRef.value = { ...tableRef.value, sorts: [{ columnId: 'c1', direction: 'asc' }] };
+    for (let i = 0; i < 6; i += 1) await Promise.resolve();
+    const row1Reloaded = runtime.getLaneCard(todoKeyId, 0)!;
+    const sortedOk = await runtime.moveCardToLane({
+      row: row1Reloaded,
+      sourceLaneKeyId: todoKeyId,
+      targetLaneKey: 'st_doing',
+      targetLaneKeyId: doingKeyId,
+    });
+    expect(sortedOk).toBe(true);
+    expect(fixture.writeCalls).toHaveLength(1);
+    expect(fixture.moveBoardCardCalls).toHaveLength(2);
 
     scope.stop();
   });

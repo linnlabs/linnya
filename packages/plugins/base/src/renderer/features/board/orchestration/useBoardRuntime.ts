@@ -37,7 +37,8 @@ interface LaneViewportDemand {
 
 /**
  * 看板视图运行态：经共用合同 `source.groups` 读取各列行数、为每列懒建分块 `RowWindowCache`，
- * 并编排跨列单格改值（版本冲突回弹提示）与手动排序下的列内 `moveRows` 调整。
+ * 手动排序跨泳道拖动走原子 `operations.moveBoardCard` 一次提交改值与落位（失败整卡回原处并提示），
+ * 同泳道排序走 `operations.moveRows`。
  */
 export function useBoardRuntime(options: UseBoardRuntimeOptions) {
   const buckets = shallowRef<readonly GridGroupBucket[]>([]);
@@ -201,16 +202,52 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
       return false;
     }
 
+    const moveBoardCard = options.table.value.source.operations?.moveBoardCard;
+    const useAtomicPlacement = isManualOrder.value && Boolean(moveBoardCard);
+    let atomicAfterRowId: string | null | undefined;
+    if (useAtomicPlacement) {
+      if (params.targetIndex !== undefined && params.placement) {
+        const targetCache = laneCaches.get(params.targetLaneKeyId);
+        atomicAfterRowId = computeBoardIntraLaneAfterRowId({
+          draggedRowId: params.row.rowId,
+          targetIndex: params.targetIndex,
+          placement: params.placement,
+          getRowIdAt: idx => targetCache?.getRow(idx)?.rowId,
+        });
+        // 目标锚点尚未落进窗口缓存时拒绝半成写入，回到原处并提示刷新重试。
+        if (atomicAfterRowId === undefined) {
+          notice.value = formatBoardMessage(options.translate.value, 'base.board.moveFailed', {
+            reason: formatBoardMessage(options.translate.value, 'base.board.loadingCard'),
+          });
+          await reloadBoard();
+          return false;
+        }
+      } else {
+        // 拖入空泳道或卡片菜单移列时：在目标泳道顶部一次完成改值与落位。
+        atomicAfterRowId = null;
+      }
+    }
+
     movingRowId.value = params.row.rowId;
     notice.value = null;
     try {
-      const receipt = await options.table.value.source.writeCell({
-        containerId: options.table.value.containerId,
-        rowId: params.row.rowId,
-        columnId: col.id,
-        expectedVersion: params.row.version,
-        value: params.targetLaneKey,
-      });
+      const receipt =
+        useAtomicPlacement && moveBoardCard && atomicAfterRowId !== undefined
+          ? await moveBoardCard({
+              containerId: options.table.value.containerId,
+              rowId: params.row.rowId,
+              columnId: col.id,
+              expectedVersion: params.row.version,
+              value: params.targetLaneKey,
+              afterRowId: atomicAfterRowId,
+            })
+          : await options.table.value.source.writeCell({
+              containerId: options.table.value.containerId,
+              rowId: params.row.rowId,
+              columnId: col.id,
+              expectedVersion: params.row.version,
+              value: params.targetLaneKey,
+            });
 
       if (!receipt.ok) {
         notice.value = formatBoardMessage(
@@ -220,30 +257,6 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
         );
         await reloadBoard();
         return false;
-      }
-
-      // 跨列放下且处于手动排序时，若指定了目标卡位则顺手调用 moveRows 对齐顺序。
-      const moveRows = options.table.value.source.operations?.moveRows;
-      if (
-        isManualOrder.value &&
-        moveRows &&
-        params.targetIndex !== undefined &&
-        params.placement
-      ) {
-        const targetCache = laneCaches.get(params.targetLaneKeyId);
-        const afterRowId = computeBoardIntraLaneAfterRowId({
-          draggedRowId: params.row.rowId,
-          targetIndex: params.targetIndex,
-          placement: params.placement,
-          getRowIdAt: idx => targetCache?.getRow(idx)?.rowId,
-        });
-        if (afterRowId !== undefined) {
-          await moveRows({
-            containerId: options.table.value.containerId,
-            rows: [{ rowId: params.row.rowId, expectedVersion: receipt.result.version }],
-            afterRowId,
-          });
-        }
       }
 
       await reloadBoard();
