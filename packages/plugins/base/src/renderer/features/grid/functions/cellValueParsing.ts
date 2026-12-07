@@ -11,7 +11,6 @@ import {
 import {
   SCHEDULED_TASK_HOURLY_INTERVALS,
   ScheduledTaskScheduleSchema,
-  presetFromCron,
   type ScheduledTaskSchedule,
 } from '@app/schemas/scheduled-tasks';
 import type { BaseColumnOption, BaseColumnTypeId } from '@plugin/base/shared';
@@ -526,12 +525,8 @@ function scheduleToRecurrenceDraft(
       return { ...base, kind: 'weekly', weekdays: [...schedule.weekdays], time: schedule.time };
     case 'monthly':
       return { ...base, kind: 'monthly', monthDay: schedule.day, time: schedule.time };
-    case 'cron': {
-      const preset = presetFromCron(schedule.expression);
-      return preset
-        ? { ...scheduleToRecurrenceDraft(preset, now), expression: schedule.expression }
-        : { ...base, kind: 'cron', expression: schedule.expression };
-    }
+    case 'cron':
+      return { ...base, kind: 'cron', expression: schedule.expression };
   }
 }
 

@@ -414,9 +414,7 @@ const DevGridApp = defineComponent({
         Promise.resolve(false),
       setQuery: next => {
         tableRef.value = {
-          source: fixture.source,
-          containerId: fixture.containerId,
-          columnIds: fixture.columnIds,
+          ...tableRef.value,
           filter: next.filter,
           sorts: next.sorts ?? [],
         };
