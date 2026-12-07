@@ -207,6 +207,9 @@
   position: sticky;
   right: 0;
   z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 auto;
   text-align: center;
   border-right: none;
@@ -319,6 +322,12 @@
 .base-grid[data-row-height='88'] .base-grid__cell--numeric:not(.base-grid__cell--editing) {
   justify-content: flex-end;
   white-space: nowrap;
+}
+
+.base-grid[data-row-height='56'] .base-grid__cell--frozen-right:not(.base-grid__cell--editing),
+.base-grid[data-row-height='88'] .base-grid__cell--frozen-right:not(.base-grid__cell--editing) {
+  align-items: center;
+  justify-content: center;
 }
 
 .base-grid__cell-clamp {

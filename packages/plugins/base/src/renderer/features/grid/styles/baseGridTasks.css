@@ -1,12 +1,20 @@
 /* 任务表行上与详情面板的领取者、最近活动及收回/通过/退回审核样式（全部消费 @linnya/renderer-ui 令牌）。 */
 
 /* 任务协作列不固定在右缘，作为正常表尾列随表横向排布，绝不遮挡相邻数据列。 */
-.base-grid__cell--task-end,
-.base-grid__header-cell--task-end {
+.base-grid__cell.base-grid__cell--task-end,
+.base-grid__header-cell.base-grid__header-cell--task-end {
   position: relative;
+  display: flex;
+  align-items: center;
   flex: 0 0 auto;
   border-right: none;
   background-color: transparent;
+}
+
+.base-grid[data-row-height='56'] .base-grid__cell--task-end:not(.base-grid__cell--editing),
+.base-grid[data-row-height='88'] .base-grid__cell--task-end:not(.base-grid__cell--editing) {
+  align-items: center;
+  white-space: nowrap;
 }
 
 .base-grid-task__header-label {
