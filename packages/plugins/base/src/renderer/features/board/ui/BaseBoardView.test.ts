@@ -510,4 +510,87 @@ describe('BaseBoardView', () => {
       vi.restoreAllMocks();
     }
   });
+
+  it('keeps scroll-fade mask on outer scroll host instead of inner board grid when horizontally scrolled in narrow viewport', async () => {
+    const { source } = createLargeBoardSource(5);
+    const columns: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '任务标题', type: 'text', width: 180 },
+      {
+        id: 'c2',
+        label: '状态',
+        type: 'status',
+        width: 120,
+        options: [
+          { id: 'st_todo', name: '待办', category: 'todo', color: 'gray' },
+          { id: 'st_doing', name: '进行中', category: 'doing', color: 'blue' },
+          { id: 'st_review', name: '待审核', category: 'review', color: 'orange' },
+          { id: 'st_done', name: '已完成', category: 'done', color: 'green' },
+        ],
+      },
+    ];
+    const table: BaseGridTableSource = {
+      source,
+      containerId: 'tbl_board_narrow',
+      columnIds: columns.map(c => c.id),
+      sorts: [],
+    };
+    const host = document.createElement('div');
+    host.style.width = '700px';
+    host.style.height = '640px';
+    document.body.appendChild(host);
+
+    const app = createApp({
+      render: () =>
+        h(BaseBoardView, {
+          table,
+          columns,
+          groupColumnId: 'c2',
+        }),
+    });
+
+    app.mount(host);
+    try {
+      await vi.waitFor(() => {
+        const lanes = host.querySelectorAll('[data-board-lane-key]');
+        expect(lanes.length).toBe(5);
+      });
+
+      const scrollHost = host.querySelector<HTMLElement>('.base-board__scroll-host')!;
+      const boardGrid = host.querySelector<HTMLElement>('.base-board__grid')!;
+
+      // 模拟窄容器（700px）横向溢出（5 列总宽 1196px），并滚到最右侧。
+      Object.defineProperty(scrollHost, 'clientWidth', { configurable: true, value: 700 });
+      Object.defineProperty(scrollHost, 'scrollWidth', { configurable: true, value: 1196 });
+      scrollHost.scrollLeft = 0;
+      scrollHost.dispatchEvent(new Event('scroll'));
+      await nextTick();
+
+      expect(scrollHost.classList.contains('base-board__scroll-host--fade-right')).toBe(true);
+      expect(scrollHost.classList.contains('base-board__scroll-host--fade-left')).toBe(false);
+      // 内层 grid 绝不能挂 can-scroll-left/right（否则 BOARD_CLASSES 的 mask-image 会按窄框宽度裁掉右侧列）。
+      expect(boardGrid.classList.contains('can-scroll-left')).toBe(false);
+      expect(boardGrid.classList.contains('can-scroll-right')).toBe(false);
+
+      // 横滚到最右端：仅外层滚动容器左侧渐隐，非空最右列的首张卡片菜单可正常打开。
+      scrollHost.scrollLeft = 496;
+      scrollHost.dispatchEvent(new Event('scroll'));
+      await nextTick();
+
+      expect(scrollHost.classList.contains('base-board__scroll-host--fade-left')).toBe(true);
+      expect(scrollHost.classList.contains('base-board__scroll-host--fade-right')).toBe(false);
+      expect(boardGrid.classList.contains('can-scroll-left')).toBe(false);
+      expect(boardGrid.classList.contains('can-scroll-right')).toBe(false);
+
+      const doingLane = host.querySelector<HTMLElement>('[data-board-lane-key="s:st_doing"]')!;
+      const firstCardMore = doingLane.querySelector<HTMLButtonElement>(
+        '[data-board-card-index="0"] button[aria-label]'
+      )!;
+      firstCardMore.click();
+      await nextTick();
+      expect(document.body.querySelector('[data-board-card-menu-panel="true"]')).not.toBeNull();
+    } finally {
+      app.unmount();
+      host.remove();
+    }
+  });
 });
