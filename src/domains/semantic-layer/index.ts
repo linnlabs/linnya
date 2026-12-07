@@ -19,6 +19,7 @@ export { createSqliteRecordPort } from './infrastructure/sqlite/records/createSq
 export { createRecordPositionMaintenance } from './infrastructure/sqlite/records/recordPositionMaintenance';
 export { createDocumentRecordTag, readDocumentRecordTag, resolveDocumentRecordLayout } from './infrastructure/sqlite/records/documentRecordTags';
 export { findWorkspaceDefinition } from './functions/findWorkspaceDefinition';
+export { assertDistinctFieldNames } from './functions/assertDistinctFieldNames';
 export { copyDocumentRecords } from './infrastructure/sqlite/records/copyDocumentRecords';
 
 export { listTrashedRecords, restoreTrashedRecord } from './infrastructure/sqlite/records/recordTrash';

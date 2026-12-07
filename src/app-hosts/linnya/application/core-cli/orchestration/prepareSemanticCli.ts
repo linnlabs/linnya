@@ -11,6 +11,7 @@ import { readStoredCommandActor, withActionActor, type ActionActor } from 'src/d
 import { createDocumentReferenceOperations } from 'src/domains/document-references';
 import {
   runSemanticQuery,
+  assertDistinctFieldNames,
   findWorkspaceDefinition,
   SemanticLayerError,
   type SemanticObjectState,
@@ -28,6 +29,7 @@ import { previewInRolledBackTransaction } from 'src/shared/database/previewInRol
 import {
   describeChange,
   fitLines,
+  fieldValuesJson,
   formatObject,
   formatSchema,
   formatSemanticError,
@@ -52,7 +54,7 @@ import {
   type SchemaCommand,
   type SchemaManageOperation,
 } from '../functions/parseSemanticCommands';
-import { coerceCliValue, coerceQueryFilter, displayValue, findProperty, jsonValue } from '../functions/semanticCliValues';
+import { coerceCliValue, coerceQueryFilter, displayValue, findProperty } from '../functions/semanticCliValues';
 import { savedFilterFromQuery } from '../functions/savedFilterFromQuery';
 import { projectSavedFilterConditionKey, SemanticSchemaChangeSummarySchema, type SemanticSchemaOperation } from '@app/schemas';
 import { createSqliteSavedFilterStore } from '../../../adapters/persistence/saved-filters';
@@ -283,7 +285,7 @@ function executeProps(
   const id = resolveDocument(runtime.db, projectId, command.path);
   try {
     const state = runtime.layer.readObject(projectId, { kind: 'document', id });
-    return command.json ? json(objectJson(command.path, state)) : ok(formatObject(command.path, state));
+    return command.json ? json(objectJson(command.path, state, command.json)) : ok(formatObject(command.path, state));
   } catch (error) {
     if (error instanceof SemanticLayerError) throw new DocumentFailure(command.path, error);
     throw error;
@@ -353,7 +355,6 @@ function executeQuery(
   const groupLabel = (key: string | boolean | null) => key === null
     ? '（空）'
     : groupProperty ? displayValue(groupProperty, key) : String(key);
-  const saved = saveQuery(runtime, projectId, conversationId, command, where);
   const rows = result.rows.map(row => ({
     row,
     path: pathOf(runtime.db, row.documentId),
@@ -361,12 +362,16 @@ function executeQuery(
     values: [...new Set(row.tagIds.flatMap(id => tags.find(tag => tag.id === id)?.fields.map(field => field.propertyId) ?? []))]
       .flatMap(id => properties.filter(property => property.id === id && row.values[id] !== undefined)),
   }));
-  if (command.json) {
+  const key = command.json;
+  // 一页结果的同一键应当始终指向同一字段；先核对再保存筛选，以免失败后留下写入。
+  if (key === 'name') assertDistinctFieldNames(rows.flatMap(row => row.values));
+  const saved = saveQuery(runtime, projectId, conversationId, command, where);
+  if (key) {
     return json({
       total: result.total, truncated: result.truncated,
       rows: rows.map(({ row, path, values }) => ({
         path, name: row.name, type: row.nodeType, revision: row.revision, tags: row.tagIds.map(tagName),
-        values: Object.fromEntries(values.map(property => [property.name, jsonValue(property, row.values[property.id])])),
+        values: fieldValuesJson(values, row.values, key),
       })),
       ...(result.groups ? { groups: result.groups.map(group => ({ key: groupLabel(group.key), count: group.count })) } : {}),
       ...(saved ? { saved } : {}),

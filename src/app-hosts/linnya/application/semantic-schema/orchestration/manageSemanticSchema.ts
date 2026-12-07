@@ -275,8 +275,12 @@ export function previewSemanticSchemaOperation(db: Database.Database, operation:
       const impact = layer.previewPropertyOptions(operation.property, operation.options);
       return { kind: 'options', removed: impact.removed, documents: impact.documents, saved_filters: savedFilters };
     }
-    case 'rename_tag':
     case 'rename_property':
+      // 改名没有值的影响样例，但预览也必须确定正在改哪个字段。
+      if (!resolveId(layer.listProperties(), operation.property))
+        throw new SemanticLayerError('unknown_property', `没有字段“${operation.property}”`);
+      return { kind: 'simple', saved_filters: savedFilters };
+    case 'rename_tag':
     case 'delete_property':
       return { kind: 'simple', saved_filters: savedFilters };
   }
