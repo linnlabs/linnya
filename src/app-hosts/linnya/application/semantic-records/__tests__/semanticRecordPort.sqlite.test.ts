@@ -1,4 +1,5 @@
-import {adaptDocumentTypeBackendDatabase} from 'src/app-hosts/linnya/plugin-registry/documentTypeBackendDatabaseAdapter';
+import { createSqliteActionLedger, withActionActor } from 'src/domains/action-ledger';
+import { adaptDocumentTypeBackendDatabase } from 'src/app-hosts/linnya/plugin-registry/documentTypeBackendDatabaseAdapter';
 import assert from 'node:assert/strict';
 import { fork, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -48,6 +49,10 @@ function arrange(path = ':memory:') {
     port: createSemanticRecordPort(adaptDocumentTypeBackendDatabase(db), project),
     containerId: create('春季'),
     otherContainerId: create('秋季'),
+    layer,
+    fields,
+    workspace,
+    tag,
     text,
     number,
     links,
@@ -163,3 +168,124 @@ it('八个独立进程同时按相同版本写一条记录，连续十二轮每�
     );
   }
 }, 60000);
+
+it('记录在容器回收、恢复和清空后保有正确的领取、附件、来源、关系与独立账目', () => {
+  const {
+    db,
+    project,
+    workspace,
+    port,
+    layer,
+    fields,
+    containerId,
+    otherContainerId,
+    text,
+    links,
+  } = arrange();
+  const files = fields.create({ name: '原件', valueType: 'asset_refs' }).id;
+  const assetId = 'scan';
+  db.prepare(
+    "INSERT INTO assets(id,uri,storage_status,created_at) VALUES (?,'asset:scan','local',1)"
+  ).run(assetId);
+  db.prepare('INSERT INTO document_asset_links(document_node_id,asset_id) VALUES (?,?)').run(
+    containerId,
+    assetId
+  );
+  const source = {
+    kind: 'generation',
+    batchId: 'generation',
+    settingsRevision: 2,
+    inputRevision: 1,
+    modelId: 'model',
+  } as const;
+  const attachment = { kind: 'assets', assetIds: [assetId], selectedAssetId: assetId } as const;
+  const run = {
+    kind: 'run',
+    runId: 'job',
+    rootRunId: 'job',
+    parentRunId: null,
+    conversationId: 'dialog',
+    toolCallId: null,
+  } as const;
+  const created = withActionActor(run, () =>
+    port.write({
+      kind: 'create',
+      containerId,
+      positionKey: 'a0',
+      expectedRevision: 0,
+      cells: { [files]: { value: attachment }, [text]: { value: '来源', source } },
+    })
+  );
+  assert.equal(created.kind, 'written');
+  const { id } = created.receipt;
+  const object = { kind: 'record', id } as const;
+  const actionLedger = createSqliteActionLedger(db);
+  const history = () => actionLedger.listObjectActions(project, object, 20);
+  expect(port.readCellSource(id, files)).toEqual({ kind: 'run', runId: 'job' });
+  expect(history()).toMatchObject([{ action: 'create', runId: 'job', afterRef: '1' }]);
+  expect(
+    actionLedger.listDocumentChanges({ projectId: project, rootRunId: 'job', limit: 10 }).changes
+  ).toEqual([]);
+  const from = port.write({
+    kind: 'create',
+    containerId: otherContainerId,
+    positionKey: 'a0',
+    expectedRevision: 0,
+    cells: { [links]: { value: { kind: 'relation', targets: [object] } } },
+  });
+  assert.equal(from.kind, 'written');
+  const targets = () => port.readTargets(from.receipt.id, links);
+  withActionActor(run, () =>
+    layer.setRecordClaim({ projectId: project, ref: object, expectedRevision: 1 }, true)
+  );
+  const trash = () => port.write({ kind: 'trash', expectedRevision: 2, id });
+  const discarded = port.write({
+    kind: 'create',
+    containerId,
+    positionKey: 'a1',
+    expectedRevision: 0,
+    cells: {},
+  });
+  assert.equal(discarded.kind, 'written');
+  port.write({ kind: 'trash', id: discarded.receipt.id, expectedRevision: 1 });
+  expect(trash()).toMatchObject({ receipt: { revision: 3 } });
+  expect(targets()[0].state).toBe('in_trash');
+  expect(history()[0]).toMatchObject({
+    action: 'trash',
+    actorKind: 'user',
+    beforeRef: '2',
+    afterRef: '3',
+  });
+  workspace.deleteNode(containerId);
+  const restore = () => port.write({ kind: 'restore', expectedRevision: 3, id });
+  expect(restore()).toEqual({ kind: 'container_unavailable', containerId });
+  expect(port.read(id)).toBeNull();
+  db.prepare('UPDATE workspace_nodes SET deleted_at=NULL WHERE id=?').run(containerId);
+  expect(port.count({ containerId }).total).toBe(0);
+  expect(restore()).toMatchObject({ receipt: { revision: 4 } });
+  expect(port.read(id)).toMatchObject({
+    positionKey: 'a0',
+    claimedByConversationId: 'dialog',
+    values: { [files]: attachment },
+  });
+  expect(port.readCellSource(id, text)).toEqual(source);
+  expect(port.read(discarded.receipt.id)?.inTrash).toBe(true);
+  expect(targets()[0].state).toBe('active');
+  workspace.deleteNode(containerId);
+  db.prepare('UPDATE workspace_nodes SET deleted_at=NULL WHERE id=?').run(containerId);
+  expect(port.count({ containerId }).total).toBe(1);
+  layer.setValues({ projectId: project, ref: object, expectedRevision: 4 }, { [text]: '来源' });
+  expect(port.readCellSource(id, text)).toEqual({ kind: 'user' });
+  expect(port.read(id)?.revision).toBe(4);
+  fields.remove(text);
+  expect(port.readCellSource(id, text)).toBeNull();
+  expect(history().map(e => e.action)).toEqual(['restore', 'trash', 'set_props', 'create']);
+  const before = history();
+  expect(actionLedger.listObjectActions(project, object, 1, before[1].entryId)).toEqual([
+    before[2],
+  ]);
+  db.prepare('DELETE FROM workspace_nodes WHERE id=?').run(containerId);
+  expect(history()).toEqual([]);
+  expect(targets()).toEqual([{ target: object, state: 'dangling' }]);
+  expect(port.readCellSource(id, files)).toBeNull();
+});

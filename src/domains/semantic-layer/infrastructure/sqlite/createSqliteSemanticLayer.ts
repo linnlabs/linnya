@@ -1,3 +1,5 @@
+import {storeCellSource} from './records/recordCellSources';
+import {recordCaller} from '../../features/records/functions/recordRequestIdentity';
 import { createRecordActivity } from './records/recordActivity';
 import { createRoleBindings, fieldMetadata, registerOptionCreators } from './fieldMetadata';
 import { createRecordReferences, type SemanticReferenceAccess } from './records/recordReferences';
@@ -7,7 +9,7 @@ import { createWorkspaceWriteTransaction } from '../../../../infra/sqlite/worksp
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 
-import { createSqliteActionLedger, currentActionActor, type ActionLedgerAction } from '../../../action-ledger';
+import { createSqliteActionLedger, currentActionActor, type ActionLedgerAction, type RecordLedgerAction } from '../../../action-ledger';
 import {
   SEMANTIC_VALUE_TYPES,
   SemanticLayerError,
@@ -267,7 +269,7 @@ export function createSqliteSemanticLayer(
     if (document.nodeType === 'folder') {
       throw new SemanticLayerError('unsupported_kind', '文件夹不能打标签');
     }
-    return document;
+    return { ...document, containerId:record?.container_id ?? ref.id };
   }
 
   const objectColumns = (ref: SemanticObjectRef) => semanticObjectColumns(ref.kind, ref.id);
@@ -310,22 +312,14 @@ export function createSqliteSemanticLayer(
         kind: write.ref.kind, id: write.ref.id, revision, tagIds: next.tagIds, values: next.values, previous: current.values, at,
       });
       const actor = currentActionActor();
-      if (actor && write.ref.kind === 'document' && document.projectId) {
+      if ((actor || write.ref.kind === 'record') && document.projectId) {
         ledger ??= createSqliteActionLedger(db, { now });
-        ledger.recorderFor(actor, 'fine').record({
-          projectId: document.projectId,
-          documentId: write.ref.id,
-          documentType: document.nodeType,
-          action,
-          part: 'properties',
-          beforeRef: String(current.revision),
-          afterRef: String(revision),
-          summary: {
-            tagsAdded: added.length,
-            tagsRemoved: removed.length,
-            valuesChanged: changedValueCount(current.values, next.values),
-          },
-        });
+        const fieldIds = changedFields(current.values,next.values);
+        const entry = {projectId:document.projectId, documentId:document.containerId, documentType:document.nodeType,
+          action, part:'properties', beforeRef:String(current.revision), afterRef:String(revision),
+          summary:{tagsAdded:added.length,tagsRemoved:removed.length,valuesChanged:fieldIds.length}};
+        if (write.ref.kind === 'record') ledger.recordRecordAction(actor ?? {kind:'user'}, {...entry,recordId:write.ref.id,fieldIds});
+        else if (actor) ledger.recorderFor(actor,'fine').record(entry);
       }
       return project(write.ref, revision, next);
     })();
@@ -375,6 +369,10 @@ export function createSqliteSemanticLayer(
         if (!(error instanceof SemanticLayerError)) throw error;
         throw new SemanticLayerError(error.code, error.message, { ...error.details, fieldId: key });
       }
+      if (write.ref.kind === 'record' && !idsOnly && JSON.stringify(value) === JSON.stringify(current.values[property.id])) {
+        // 人重新确认相同的值时也接管来源，内容版本保持不变。
+        storeCellSource(db,write.ref.id,property.id,recordCaller(currentActionActor()).source);
+      }
       if (value === undefined) delete values[property.id];
       else values[property.id] = value;
     }
@@ -423,6 +421,12 @@ export function createSqliteSemanticLayer(
         const draft = initialTags ? taggedDraft(write, current, initialTags) : current;
         return patchedDraft(write, draft, patch, true);
       });
+    },
+    recordLifecycleAction(project: string, id: string, action: Extract<RecordLedgerAction,'move'|'trash'|'restore'>, before:number, after:number) {
+      const doc = admitObject(project,{kind:'record',id},false);
+      ledger ??= createSqliteActionLedger(db,{now});
+      ledger.recordRecordAction(currentActionActor() ?? {kind:'user'}, {projectId:project,recordId:id,documentId:doc.containerId,documentType:doc.nodeType,
+        action,part:action==='move'?'position':'lifecycle',beforeRef:String(before),afterRef:String(after)});
     },
     snapshotRecordLifecycle(id: string) {
       // 回收与恢复也推进版本，快照要保留隐藏字段和关系目标。
@@ -609,9 +613,9 @@ export function createSqliteSemanticLayer(
   };
 }
 
-function changedValueCount(before: Values, after: Values): number {
+function changedFields(before: Values, after: Values) {
   const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
-  return [...keys].filter(key => JSON.stringify(before[key]) !== JSON.stringify(after[key])).length;
+  return [...keys].filter(key => JSON.stringify(before[key]) !== JSON.stringify(after[key]));
 }
 
 /** 查找时名称不合法就当作找不到，不让查询报“名称不合法”。 */

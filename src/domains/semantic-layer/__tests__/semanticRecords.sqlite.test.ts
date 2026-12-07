@@ -1,3 +1,4 @@
+import {ACTION_LEDGER_SCHEMAS} from '../../action-ledger/infrastructure/sqlite/actionLedger.schema';
 import { createWorkspaceWriteTransaction } from '../../../infra/sqlite/workspaceWriteTransaction';
 import { withActionActor } from '../../action-ledger';
 import assert from 'node:assert/strict';
@@ -17,7 +18,7 @@ function arrange() {
   db.exec(`CREATE TABLE workspace_nodes(id TEXT PRIMARY KEY, projectId TEXT, nodeType TEXT, deletedAt INTEGER);
     CREATE TABLE conversations(conversation_id TEXT PRIMARY KEY);
     INSERT INTO workspace_nodes VALUES ('book','p','collection',NULL), ('other','p','collection',NULL), ('note','p','note',NULL)`);
-  for (const ddl of SEMANTIC_LAYER_SCHEMAS) db.exec(ddl);
+  for (const ddl of [...SEMANTIC_LAYER_SCHEMAS,...ACTION_LEDGER_SCHEMAS]) db.exec(ddl);
   const read = db.prepare<[string], NonNullable<ReturnType<SemanticDocumentPort['read']>>>('SELECT projectId,nodeType,deletedAt FROM workspace_nodes WHERE id=?');
   const documents = { read: (id: string) => read.get(id) ?? null };
   const layer = createSqliteSemanticLayer(db, documents);

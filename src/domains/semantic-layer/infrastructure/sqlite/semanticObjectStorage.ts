@@ -1,3 +1,4 @@
+import {attributeChangedCells} from './records/recordCellSources';
 import { storeReferenceCells } from './records/referenceValues';
 import type { SemanticValue } from '@app/schemas/semantic-field-values';
 import type Database from 'better-sqlite3';
@@ -40,6 +41,7 @@ export function recordSemanticObjectVersion(db: Database.Database, input: {
     VALUES (?, ?, ?, ?, ?, ?, ?, jsonb(?), ?)
   `).run(...columns, input.revision, JSON.stringify(input.tagIds), JSON.stringify(input.values), input.at);
   if (input.kind === 'record') {
+    if (input.previous) attributeChangedCells(db,input.id,input.previous,input.values);
     db.prepare(`INSERT INTO semantic_record_claim_versions SELECT record_id, ?, claimed_by FROM semantic_record_activity
       WHERE record_id=? AND claimed_by IS NOT NULL`).run(input.revision,input.id);
     db.prepare('DELETE FROM semantic_record_claim_versions WHERE record_id=? AND revision<=?').run(input.id,input.revision-KEPT_SEMANTIC_VERSIONS);

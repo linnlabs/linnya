@@ -1,4 +1,5 @@
 export type {
+  ActionLedgerRecordEntry, ObjectActionEntry, RecordLedgerAction,
   ActionActor,
   ActionActorKind,
   ActionExternalActor,

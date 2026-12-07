@@ -1,3 +1,6 @@
+import {storeCellSource} from './recordCellSources';
+import {recordFieldVisible} from './fieldOrder';
+import type { SemanticRecordCellSource } from '@linnya/plugin-host-contract/backend/semanticRecords';
 import type Database from 'better-sqlite3';
 import { SemanticLayerError, SemanticTargetSchema } from '@app/schemas/semantic-field-values';
 import type {
@@ -36,12 +39,10 @@ export function createSqliteRecordPort(
     FROM semantic_records r JOIN semantic_object_values v ON v.object_kind='record' AND v.object_id=r.id
     LEFT JOIN semantic_record_activity a ON a.record_id=r.id WHERE r.id=?`);
   const containers = db.prepare<[], { id: string }>('SELECT id FROM semantic_record_containers');
-  const sourceFor = db.prepare<[string, string], { source_json: string }>(
-    'SELECT source_json FROM semantic_record_cell_sources WHERE record_id=? AND field_id=?'
+  const sourceFor = db.prepare<[string, string, string], { source_json: string }>(
+    `SELECT source_json FROM semantic_record_cell_sources s JOIN semantic_properties p ON p.id=s.field_id AND p.deleted_at IS NULL
+     WHERE s.record_id=? AND s.field_id=? AND ${recordFieldVisible('s.record_id')}`
   );
-  const saveSource =
-    db.prepare(`INSERT INTO semantic_record_cell_sources(record_id,field_id,source_json) VALUES(?,?,?)
-    ON CONFLICT(record_id,field_id) DO UPDATE SET source_json=excluded.source_json`);
   const active = (id: string) => canReadContainer(access, project, id);
   function actual(assertion: SemanticRecordAssertion) {
     if (assertion.kind === 'query_count') {
@@ -70,7 +71,7 @@ export function createSqliteRecordPort(
   function cells(
     change: Extract<SemanticRecordChange, { kind: 'create' | 'set' }>
   ): SemanticRecordWriteResult {
-    const sources = new Map<string, string>();
+    const sources = new Map<string, SemanticRecordCellSource>();
     const caller = recordCaller(currentActionActor());
     for (const [fieldId, cell] of Object.entries(change.cells)) {
       const source = cell.source ?? caller.source;
@@ -78,7 +79,7 @@ export function createSqliteRecordPort(
       if (Buffer.byteLength(json) > 4096) return { kind: 'source_too_large', fieldId };
       if (cell.source !== undefined && !generatedSource.safeParse(cell.source).success)
         return { kind: 'invalid_cell', fieldId };
-      sources.set(fieldId, json);
+      sources.set(fieldId, source);
     }
     const patch = Object.fromEntries(
       Object.entries(change.cells).map(([field, cell]) => [field, cell.value])
@@ -93,7 +94,7 @@ export function createSqliteRecordPort(
         patch,
         initialTags
       );
-      for (const [field, json] of sources) saveSource.run(id, field, json);
+      for (const [field, source] of sources) storeCellSource(db,id,field,source);
       return { id, revision };
     }
     try {
@@ -139,8 +140,11 @@ export function createSqliteRecordPort(
     if (inTrash && (change.kind === 'set' || change.kind === 'move'))
       return { kind: 'record_unavailable', id };
     if (change.kind === 'set') return cells(change);
-    if (change.kind === 'move')
-      return { kind: 'written', receipt: rows.move(id, row.revision, change.positionKey) };
+    if (change.kind === 'move') {
+      const receipt = rows.move(id,row.revision,change.positionKey);
+      if (change.positionKey !== row.positionKey) layer.recordLifecycleAction(project,id,'move',row.revision,row.revision);
+      return {kind:'written',receipt};
+    }
     let revision = row.revision;
     if (inTrash !== (change.kind === 'trash')) {
       db.prepare('UPDATE semantic_records SET deleted_at=? WHERE id=?').run(
@@ -148,6 +152,7 @@ export function createSqliteRecordPort(
         id
       );
       revision = layer.snapshotRecordLifecycle(id);
+      layer.recordLifecycleAction(project,id,change.kind,row.revision,revision);
     }
     return { kind: 'written', receipt: { id, revision } };
   }
@@ -170,7 +175,7 @@ export function createSqliteRecordPort(
     readCellSource: db.transaction((id: string, fieldId: string) => {
       const row = lookup.get(id);
       if (!row || !active(row.containerId)) return null;
-      const source = sourceFor.get(id, fieldId);
+      const source = sourceFor.get(id, fieldId, fieldId);
       return source ? cellSource.parse(JSON.parse(source.source_json)) : null;
     }).deferred,
     readTargets: (id, fieldId) => layer.readTargets(project, { kind: 'record', id }, fieldId),
