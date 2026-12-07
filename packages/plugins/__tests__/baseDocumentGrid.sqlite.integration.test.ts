@@ -369,3 +369,174 @@ it('keeps the open source cell readable when a referenced row is trashed in anot
     p.close();
   }
 });
+
+it('refreshes two open pages from committed SQLite changes and preserves a draft through a conflicting edit', async () => {
+  const { baseWorkspace } = await import('./fixtures/baseProject');
+  const { createSemanticRecordPort } = await import('@plugin/backend/semanticRecords');
+  const { createSemanticFieldPort } = await import('@plugin/backend/semanticFields');
+  const { changeColumn } = await import(
+    '../base/src/backend/features/columnManagement/manageColumns'
+  );
+  const renderer = await import('@plugin/renderer/pluginPushClient');
+  const backend = await import('@plugin/backend/pluginRendererPush');
+  const p = await baseWorkspace();
+  const { db, projectId, tableId: containerId } = p;
+  const records = createSemanticRecordPort(db, projectId);
+  const session = { type: 'base', documentId: containerId };
+  const listeners = new Set<(event: unknown) => void>();
+  const opened = new Map<HTMLElement, ReturnType<typeof createApp>>();
+  // jsdom 缺少 CSS.escape，测试使用的字段 ID 是宿主生成的 UUID。
+  vi.stubGlobal('CSS', { escape: (id: string) => encodeURIComponent(id) });
+  const deltas: unknown[] = [];
+  function mount() {
+    const node = document.createElement('section');
+    document.body.append(node);
+    const app = createApp(BaseDocumentPage).use(createPinia());
+    app.mount(node);
+    opened.set(node, app);
+    return node;
+  }
+  function close(node: HTMLElement) {
+    opened.get(node)?.unmount();
+    opened.delete(node);
+    node.remove();
+  }
+  try {
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(600);
+    vi.spyOn(workspace, 'readWorkspaceDocument').mockImplementation(async () => ({
+      success: true,
+      data: { content: readBaseContent(db, containerId) },
+    }));
+    vi.spyOn(workspace, 'notifyWorkspaceDocumentOpened').mockResolvedValue({ success: true });
+    vi.spyOn(workspace, 'subscribeWorkspaceMutations').mockReturnValue(() => {});
+    vi.spyOn(renderer, 'onRendererPluginPush').mockImplementation((_id, _channel, cb) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    });
+    const pushes = vi
+      .spyOn(backend, 'broadcastRendererPluginMessage')
+      .mockImplementation((_id, _channel, payload) => {
+        for (const notify of listeners) notify(payload);
+      });
+    p.plugin.ipc?.register({ getServices: () => p.context }, (_id, channel, handler) =>
+      handlers.set(channel, async (event, payload) => {
+        const response = await handler(event, payload);
+        if (typeof payload === 'object' && payload && 'op' in payload && payload.op === 'delta')
+          deltas.push(response);
+        return response;
+      })
+    );
+    const added = changeColumn(db, projectId, {
+      kind: 'create',
+      containerId,
+      expectedLayoutRevision: 0,
+      name: '交付说明',
+      type: 'text',
+      viewId: null,
+    });
+    if (!added.ok) throw new Error(added.message);
+    const field = added.result.columnId;
+    await baseFileHandler.open(session);
+    const a = mount(),
+      b = mount();
+    const count = (node: HTMLElement) =>
+      node.querySelector('[role=grid]')?.getAttribute('aria-rowcount');
+    await vi.waitFor(() => expect(count(b)).toBe('1'));
+    const batch = records.writeBatch(
+      Array.from({ length: 101 }, (_, i) => ({
+        kind: 'create',
+        containerId,
+        positionKey: String(i).padStart(3, '0'),
+        expectedRevision: 0,
+        cells: { [field]: { value: `交付 ${i}` } },
+      }))
+    );
+    if (batch.kind !== 'written') throw new Error(batch.failure.kind);
+    const id = batch.receipts[0].id;
+    const cell = (node: HTMLElement) =>
+      node.querySelector<HTMLElement>(`[role=gridcell][data-row-id="${id}"]`);
+    await vi.waitFor(() => {
+      expect(count(a)).toBe('102');
+      expect(cell(b)?.textContent?.trim()).toBe('交付 0');
+    });
+    expect(pushes).toHaveBeenCalledWith(
+      'base',
+      'base:row-changed',
+      expect.objectContaining({ rows: null })
+    );
+    // 第一页编辑的同时，第二页通过正式 IPC 写同一格。草稿和焦点属于第一页，版本由后端裁决。
+    cell(a)?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await nextTick();
+    const input = a.querySelector<HTMLInputElement>('input.base-grid__editor-input');
+    if (!input) throw new Error('缺少格子编辑器');
+    input.focus();
+    input.value = '本页草稿';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    const { createBaseRendererRowSource } = await import(
+      '../base/src/renderer/features/rowWindowTransport'
+    );
+    const otherPage = createBaseRendererRowSource();
+    expect(
+      await otherPage.writeCell({
+        containerId,
+        rowId: id,
+        columnId: field,
+        expectedVersion: 1,
+        value: '另一页已确认',
+      })
+    ).toMatchObject({ ok: true });
+    await vi.waitFor(() => expect(cell(b)?.textContent?.trim()).toBe('另一页已确认'));
+    expect(deltas).toContainEqual(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          rowIds: expect.arrayContaining([id]),
+          updates: [expect.objectContaining({ rowId: id })],
+        }),
+      })
+    );
+    const tag = records.readOwnedTagId(containerId);
+    if (!tag) throw new Error('缺少专属标签');
+    createSemanticFieldPort(db, projectId, tag).rename(field, '已改名的说明');
+    await vi.waitFor(() =>
+      expect(b.querySelector('[role=columnheader]')?.textContent).toContain('已改名的说明')
+    );
+    expect(a.querySelector('input.base-grid__editor-input')).toBe(input);
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('本页草稿');
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await vi.waitFor(() => expect(a.textContent).toContain('行版本已变为'));
+    expect(records.read(id)?.values[field]).toBe('另一页已确认');
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await vi.waitFor(() => {
+      expect(cell(a)?.textContent?.trim()).toBe('另一页已确认');
+      expect(a.querySelector('[role=columnheader]')?.textContent).toContain('已改名的说明');
+    });
+    close(a);
+    await vi.waitFor(() => expect(listeners.size).toBe(1));
+    pushes.mockClear();
+    const trashed = records.write({ kind: 'trash', id, expectedRevision: 2 });
+    if (trashed.kind !== 'written') throw new Error(trashed.kind);
+    await vi.waitFor(() => expect(count(b)).toBe('101'));
+    expect(pushes).toHaveBeenCalledTimes(1);
+    expect(
+      records.write({ kind: 'restore', id, expectedRevision: trashed.receipt.revision }).kind
+    ).toBe('written');
+    await vi.waitFor(() => {
+      expect(count(b)).toBe('102');
+      expect(cell(b)?.textContent?.trim()).toBe('另一页已确认');
+    });
+    close(b);
+    await new Promise<void>(resolve => queueMicrotask(resolve));
+    pushes.mockClear();
+    createSemanticFieldPort(db, projectId, tag).rename(field, '终版');
+    await new Promise<void>(resolve => queueMicrotask(resolve));
+    expect(pushes).not.toHaveBeenCalled();
+  } finally {
+    for (const node of opened.keys()) close(node);
+    await baseFileHandler.close?.(session);
+    handlers.clear();
+    vi.restoreAllMocks();
+    p.close();
+  }
+});

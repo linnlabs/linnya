@@ -8,7 +8,6 @@ import type {
 import type { GridMessage } from '../../../shared/features/gridOperations/messages';
 import type { BaseRowsFor } from '../rowWindow/runtime';
 import { createChangePreparation, InputFailure } from '../recordWrites/prepareChange';
-import { publishCommittedRows } from '../recordWrites/commit';
 import { atomicRowLimit } from '../recordWrites/batch';
 import { positionsAfter } from './rowPlacement';
 type RowMessage = Extract<
@@ -46,12 +45,11 @@ export function editGridRows(
   runtime: ReturnType<BaseRowsFor>,
   msg: RowMessage
 ): BaseRowEditReceipt | BaseRowBatchReceipt {
-  const { containerId } = msg.request;
   try {
     // 锁内按同一份手动顺序定位锚点并核对表归属；任一行版本过期由记录批次整批回滚。
-    const { changes, batch } = createWorkspaceWriteTransaction(db, () => {
+    const batch = createWorkspaceWriteTransaction(db, () => {
       const changes = rowChanges(runtime, msg);
-      return { changes, batch: runtime.access.records.writeBatch(changes) };
+      return runtime.access.records.writeBatch(changes);
     })();
     if (batch.kind === 'rejected')
       return {
@@ -59,7 +57,6 @@ export function editGridRows(
         code: batch.failure.kind,
         message: `行操作失败（${batch.failure.kind}）。`,
       };
-    publishCommittedRows(runtime, containerId, changes, batch.receipts);
     const rows = batch.receipts.map(({ id, revision }) => ({ rowId: id, version: revision }));
     if (msg.op === 'moveRows' || msg.op === 'deleteRows') return { ok: true, result: rows };
     return { ok: true, result: rows[0] };

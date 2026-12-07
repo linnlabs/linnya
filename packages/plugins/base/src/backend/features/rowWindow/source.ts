@@ -11,6 +11,7 @@ import type {
   BaseRowWindowSource,
   BaseRowQuery,
   BaseRowWindowRequest,
+  BaseWindowRow,
 } from '../../../shared/definitions/rowWindow';
 import { windowRequestSchema } from '../../../shared/features/rowWindow/messages';
 import type { BaseRecordAccess } from '../../adapters/baseHost';
@@ -18,7 +19,7 @@ import { columnContext, requireColumn } from '../baseDocument/columns';
 import type { BaseLayout } from '../baseDocument/layout';
 import { baseColumnTypes } from '../columnTypes';
 import { compileRecordQuery } from '../recordQuery';
-import type { RowEvents } from './events';
+import { subscribeTable } from './events';
 
 const natural = z.int().nonnegative();
 const cursorSchema = z.strictObject({
@@ -55,9 +56,14 @@ export function createRecordWindowSource(
   db: PluginSqliteDatabasePort,
   projectId: string,
   access: BaseRecordAccess,
-  layoutFor: (id: string) => BaseLayout,
-  events: RowEvents
-): BaseRowWindowSource & Required<Pick<BaseRowWindowSource, 'readBacklinks' | 'groups' | 'find'>> {
+  layoutFor: (id: string) => BaseLayout
+): BaseRowWindowSource &
+  Required<Pick<BaseRowWindowSource, 'readBacklinks' | 'groups' | 'find' | 'subscribeTable'>> & {
+    delta(
+      input: BaseRowWindowRequest,
+      known: readonly Pick<BaseWindowRow, 'rowId' | 'version'>[]
+    ): { start: number; nextCursor: string | null; rowIds: string[]; updates: BaseWindowRow[] };
+  } {
   const { records } = access;
   function queryFor(input: BaseRowQuery) {
     const layout = layoutFor(input.containerId);
@@ -69,11 +75,12 @@ export function createRecordWindowSource(
     return { layout, query: { ...query, group: { fieldId: columnId, key } } };
   }
   // 值、行版本和逐格来源须对应同一 SQLite 快照。
-  function readWindow(input: BaseRowWindowRequest) {
+  function readPage(input: BaseRowWindowRequest, identitiesOnly = false) {
     const request = windowRequestSchema.parse(input);
     const { query, layout } = queryFor(request);
     const columns = request.columnIds.map(id => requireColumn(layout, id));
-    const { window, columnIds } = request;
+    const { window } = request;
+    const columnIds = identitiesOnly ? [] : request.columnIds;
     // 记录游标是宿主的不透明值；附带原查询和下一行号，以便水位过期后重取同一窗口。
     const scope = JSON.stringify([projectId, query]);
     let start: number, page: ReturnType<typeof readAt>;
@@ -93,11 +100,17 @@ export function createRecordWindowSource(
     }
     if (page?.kind === 'repaginate') page = readAt(records, query, start, window.limit, columnIds);
     if (page === null)
-      return { start: Math.min(start, records.count(query).total), rows: [], nextCursor: null };
+      return {
+        start: Math.min(start, records.count(query).total),
+        rows: [],
+        nextCursor: null,
+        columns,
+      };
     if (page.kind !== 'page') throw new Error('记录查询已变化，请重新读取窗口。');
     return {
       start,
-      rows: page.rows.map(row => projectRow(row, columns, access)),
+      rows: page.rows,
+      columns,
       nextCursor:
         page.hasNext && page.last
           ? JSON.stringify({ scope, index: start + page.rows.length, cursor: page.last })
@@ -125,7 +138,29 @@ export function createRecordWindowSource(
       return readBaseBacklinks(records, containerId, rowId);
     },
     async readWindow(input) {
-      return db.transaction(() => readWindow(input)).deferred();
+      return db
+        .transaction(() => {
+          const { start, nextCursor, rows, columns } = readPage(input);
+          return { start, nextCursor, rows: rows.map(row => projectRow(row, columns, access)) };
+        })
+        .deferred();
+    },
+    delta(input, known) {
+      return db
+        .transaction(() => {
+          const { start, nextCursor, rows, columns } = readPage(input, true);
+          const reusable = new Map(known.map(row => [row.rowId, row.version]));
+          // 行身份顺序必须重新查询。筛选、排序可能让其他行进入本窗，只有缺少投影的行才展开格子。
+          const updates = rows
+            .filter(row => reusable.get(row.id) !== row.revision)
+            .map(({ id }) => {
+              const row = records.read(id);
+              if (!row) throw new Error('无法读取当前窗口的记录。');
+              return projectRow(row, columns, access);
+            });
+          return { start, nextCursor, rowIds: rows.map(row => row.id), updates };
+        })
+        .deferred();
     },
     async count(input) {
       return records.count(queryFor(input).query).total;
@@ -150,9 +185,13 @@ export function createRecordWindowSource(
       } while (after);
       return null;
     },
+    subscribeTable(id, listener) {
+      layoutFor(id);
+      return subscribeTable(records, id, listener);
+    },
     subscribe(id, listener) {
       layoutFor(id);
-      return events.subscribe(id, listener);
+      return subscribeTable(records, id, event => event.rows?.forEach(listener));
     },
     async writeCell(request) {
       const { containerId, rowId, columnId, value, expectedVersion } = request;
@@ -171,8 +210,6 @@ export function createRecordWindowSource(
       });
       if (result.kind === 'written') {
         const version = result.receipt.revision;
-        // 同值写入也可能把来源从运行切换为用户，缓存需要刷新。
-        events.publish([{ containerId, rowId, version }]);
         return { ok: true, result: { rowId, columnId, version } };
       }
       if (result.kind === 'revision_conflict')

@@ -1,4 +1,5 @@
 import { rowChanged } from '../shared/features/rowWindow/messages';
+import { createRowSubscriptions } from './adapters/rowSubscriptions';
 import { rowIpc } from './adapters/rowIpc';
 import { createBaseRows } from './features/rowWindow/runtime';
 import { openBaseRecords, type OpenBaseRecords } from './adapters/baseHost';
@@ -15,8 +16,12 @@ export function createBaseBackendPlugin(
   open: OpenBaseRecords = openBaseRecords
 ): PluginBackendContribution {
   const rowsFor = createBaseRows(open);
+  const subscriptions = createRowSubscriptions();
   return {
-    ipc: rowIpc(rowsFor),
+    ipc: rowIpc(rowsFor, subscriptions),
+    runtimeEffects: [
+      { id: 'base-row-subscriptions', activate() {}, deactivate: subscriptions.close },
+    ],
     rendererPush: { channels: [rowChanged] },
     meta: basePluginMeta,
     ownedTables: baseManifest.ownedTables,

@@ -50,7 +50,10 @@ export function createStructuredDisplay(optionNames: () => ReadonlyMap<string, s
     invalidateRelations() {
       generation.value++;
     },
-    async read(load: () => Promise<BaseRowWindow>, onError: (error: unknown) => void) {
+    async read(
+      load: (reloadTargets?: boolean) => Promise<BaseRowWindow>,
+      onError: (error: unknown) => void
+    ) {
       let loaded = generation.value;
       const page = await load();
       const refreshed = shallowRef(
@@ -62,7 +65,7 @@ export function createStructuredDisplay(optionNames: () => ReadonlyMap<string, s
           // 一窗共用一次重读，只有仍在显示的窗才发请求。目标变动不应打断另一格的草稿或滚动。
           loaded = current;
           void Promise.resolve()
-            .then(load)
+            .then(() => load(true))
             .then(next => {
               if (generation.value === current)
                 refreshed.value = new Map(next.rows.map(row => [row.rowId, row.presentation]));

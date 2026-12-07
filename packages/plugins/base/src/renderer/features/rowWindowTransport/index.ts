@@ -19,10 +19,14 @@ import type {
   BaseRowWindowSource,
   BaseColumnOperations,
   BaseGridOperations,
+  BaseTableChange,
+  BaseRowWindowRequest,
+  BaseWindowRow,
 } from '../../../shared/definitions/rowWindow';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
 import {
   changesSchema,
+  deltaSchema,
   backlinksResult,
   countSchema,
   groupsResult,
@@ -38,16 +42,50 @@ async function invoke(message: unknown) {
   if (!reply.success) throw new Error(reply.userMessage?.fallback ?? reply.error);
   return reply.data;
 }
-export function subscribeRelationTargetChanges(refresh: () => void) {
-  return onRendererPluginPush(basePluginMeta.id, rowChanged, payload => {
-    if (changesSchema.parse(payload).targetsChanged) refresh();
+export function subscribeRendererTable(
+  containerId: string,
+  listener: (change: BaseTableChange) => void,
+  onError: (error: unknown) => void,
+  ready?: () => void
+) {
+  const subscriptionId = crypto.randomUUID();
+  const request = { containerId, subscriptionId };
+  let closed = false;
+  const off = onRendererPluginPush(basePluginMeta.id, rowChanged, payload => {
+    const change = changesSchema.parse(payload);
+    if (change.subscriptionId === subscriptionId) listener(change);
   });
+  const registered = invoke({ op: 'watch', request });
+  void registered
+    .then(() => {
+      if (!closed) ready?.();
+    })
+    .catch(error => {
+      if (!closed) onError(error);
+    });
+  return () => {
+    closed = true;
+    off();
+    // 快速切页可能早于登记回执。先确认登记完成再释放，以免遗留后端监听。
+    void registered
+      .then(
+        () => invoke({ op: 'unwatch', request }),
+        () => undefined
+      )
+      .catch(onError);
+  };
+}
+export async function readWindowDelta(
+  request: BaseRowWindowRequest,
+  known: readonly Pick<BaseWindowRow, 'rowId' | 'version'>[]
+) {
+  return deltaSchema.parse(await invoke({ op: 'delta', request, known }));
 }
 export async function readCurrentLayout(containerId: string) {
   return layoutSchema.parse(await invoke({ op: 'layout', request: { containerId } }));
 }
 export function createBaseRendererRowSource(): BaseRowWindowSource &
-  Required<Pick<BaseRowWindowSource, 'groups' | 'find'>> & {
+  Required<Pick<BaseRowWindowSource, 'groups' | 'find' | 'subscribeTable'>> & {
     operations: BaseGridOperations & Required<Pick<BaseGridOperations, 'moveRows' | 'deleteRows'>>;
     columnOperations: BaseColumnOperations;
   } {
@@ -122,11 +160,13 @@ export function createBaseRendererRowSource(): BaseRowWindowSource &
     async writeCell(request) {
       return writeReceiptSchema.parse(await invoke({ op: 'write', request }));
     },
+    subscribeTable: subscribeRendererTable,
     subscribe(containerId, listener) {
-      return onRendererPluginPush(basePluginMeta.id, rowChanged, payload => {
-        for (const change of changesSchema.parse(payload).changes)
-          if (change.containerId === containerId) listener(change);
-      });
+      return subscribeRendererTable(
+        containerId,
+        event => event.rows?.forEach(listener),
+        error => console.error(error)
+      );
     },
   };
 }

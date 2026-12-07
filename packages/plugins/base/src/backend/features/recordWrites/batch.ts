@@ -1,4 +1,3 @@
-import { publishCommittedRows } from './commit';
 import { errorToString } from '@linnya/foundation';
 import {
   writeSemanticRecordChunks,
@@ -66,7 +65,6 @@ export async function writeRowBatch(
       committed += result.receipts.length;
       batches++;
       receipts = result.receipts;
-      publishCommittedRows(runtime, table, changes, receipts);
     }
     return result;
   }

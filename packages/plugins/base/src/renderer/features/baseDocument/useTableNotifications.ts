@@ -1,0 +1,114 @@
+import { onBeforeMount, onScopeDispose, shallowRef, watch, type ShallowRef } from 'vue';
+import { RECORD_NOTIFICATION_ROW_LIMIT } from '@app/schemas/semantic-field-values';
+import { errorToString } from '@linnya/foundation';
+import { subscribeWorkspaceMutations } from '@plugin/renderer/workspaceRuntime';
+import type { BaseTableChange } from '../../../shared/definitions/rowWindow';
+import type { BaseLayout } from '../../../shared/features/baseDocument/layout';
+import { subscribeRendererTable } from '../rowWindowTransport';
+import { readTableLayout } from './openedTable';
+
+export function useTableNotifications(
+  document: ShallowRef<{ documentId: string; layout: BaseLayout } | null>,
+  rowsChanged: (change: BaseTableChange) => void,
+  relationsChanged: () => void,
+  windowChanged: () => void
+) {
+  const reloadError = shallowRef('');
+  let generation = 0;
+  let editing = false;
+  let pending: BaseTableChange | undefined;
+  const empty = { rows: [], definitionChanged: false, relationTargetsChanged: false } as const;
+  async function reloadLayout() {
+    const doc = document.value;
+    if (!doc) return;
+    const request = ++generation;
+    try {
+      const layout = await readTableLayout(doc.documentId);
+      if (generation !== request || document.value?.documentId !== doc.documentId) return;
+      if (editing) {
+        receive({ ...empty, definitionChanged: true });
+        return;
+      }
+      document.value = { documentId: doc.documentId, layout };
+      windowChanged();
+      reloadError.value = '';
+    } catch (error) {
+      if (request === generation) reloadError.value = errorToString(error);
+    }
+  }
+  function receive(change: BaseTableChange) {
+    if (editing) {
+      const merged = new Map((pending?.rows ?? []).map(row => [row.rowId, row]));
+      for (const row of change.rows ?? []) merged.set(row.rowId, row);
+      pending = {
+        rows:
+          pending?.rows === null ||
+          change.rows === null ||
+          merged.size > RECORD_NOTIFICATION_ROW_LIMIT
+            ? null
+            : [...merged.values()],
+        definitionChanged: Boolean(pending?.definitionChanged || change.definitionChanged),
+        relationTargetsChanged: Boolean(
+          pending?.relationTargetsChanged || change.relationTargetsChanged
+        ),
+      };
+      return;
+    }
+    if (change.relationTargetsChanged) relationsChanged();
+    if (change.definitionChanged) {
+      void reloadLayout();
+      return;
+    }
+    if (change.rows === null || change.rows.length) rowsChanged(change);
+  }
+  function setEditing(value: boolean) {
+    editing = value;
+    if (!value && pending) {
+      const change = pending;
+      pending = undefined;
+      receive(change);
+    }
+  }
+  let stopWorkspace: (() => void) | undefined;
+  onBeforeMount(() => {
+    watch(
+      () => document.value?.documentId,
+      (id, _, cleanup) => {
+        generation++;
+        pending = undefined;
+        editing = false;
+        if (!id) return;
+        // 登记后补读快照，覆盖文件打开与订阅建立之间已提交的字段和值。
+        cleanup(
+          subscribeRendererTable(
+            id,
+            receive,
+            error => {
+              if (document.value?.documentId === id) reloadError.value = errorToString(error);
+            },
+            () => receive({ ...empty, definitionChanged: true })
+          )
+        );
+      },
+      { immediate: true, flush: 'sync' }
+    );
+    stopWorkspace = subscribeWorkspaceMutations(event => {
+      if (
+        event.type === 'workspace.document.updated' &&
+        event.documentId === document.value?.documentId
+      )
+        receive({ ...empty, definitionChanged: true });
+      else if (
+        event.type === 'workspace.node.deleted' ||
+        event.type === 'workspace.node.transferred' ||
+        event.type === 'workspace.node.created'
+      )
+        receive({ ...empty, relationTargetsChanged: true });
+    });
+  });
+  onScopeDispose(() => {
+    generation++;
+    stopWorkspace?.();
+  });
+  return { reloadError, setEditing };
+}

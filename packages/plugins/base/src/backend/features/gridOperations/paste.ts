@@ -9,7 +9,6 @@ import type {
 } from '../../../shared/definitions/rowWindow';
 import type { BaseRowsFor } from '../rowWindow/runtime';
 import { createChangePreparation, InputFailure } from '../recordWrites/prepareChange';
-import { publishCommittedRows } from '../recordWrites/commit';
 import { atomicRowLimit, writeRowBatch } from '../recordWrites/batch';
 
 type SetChange = Extract<SemanticRecordChange, { kind: 'set' }>;
@@ -129,7 +128,6 @@ export function pasteCells(
     );
   }
 
-  publishCommittedRows(runtime, table, changes, result.receipts);
   return {
     ok: true,
     result: cells.map(({ rowId, columnId }) => {

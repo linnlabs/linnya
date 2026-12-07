@@ -1,3 +1,4 @@
+import type { createRowSubscriptions } from './rowSubscriptions';
 import { columnMessage } from '../../shared/features/columnManagement/messages';
 import { executeColumnMessage } from '../features/columnManagement/executeMessage';
 import { z } from 'zod';
@@ -18,17 +19,22 @@ const messageSchema = z.union([rowMessageSchema, gridMessageSchema, columnMessag
 function handleRowRequest(
   manager: unknown,
   rowsFor: BaseRowsFor,
+  subscriptions: ReturnType<typeof createRowSubscriptions>,
   event: unknown,
   payload: unknown
 ) {
+  const context = readBackendPluginRendererContext(event);
+  const msg = messageSchema.parse(payload);
+  if (msg.op === 'unwatch') {
+    subscriptions.release(msg.request.subscriptionId, context);
+    return null;
+  }
   assertPluginRuntimeEnabled({
     pluginId: basePluginMeta.id,
     pluginName: basePluginMeta.name,
     action: '读取或更新行',
   });
-  const context = readBackendPluginRendererContext(event);
   context?.signal.throwIfAborted();
-  const msg = messageSchema.parse(payload);
   if (
     !manager ||
     typeof manager !== 'object' ||
@@ -52,6 +58,9 @@ function handleRowRequest(
   const runtime = rowsFor(db, projectId);
   const { source } = runtime;
   switch (msg.op) {
+    case 'watch':
+      subscriptions.watch(runtime, msg.request.containerId, msg.request.subscriptionId, context);
+      return null;
     case 'backlinks':
       return source.readBacklinks(msg.request.containerId, msg.request.rowId);
     case 'moveRows':
@@ -65,6 +74,8 @@ function handleRowRequest(
       return pasteCellChunks(runtime, msg.request.containerId, msg.request.cells, context?.signal);
     case 'writeCells':
       return pasteCells(db, runtime, msg.request.containerId, msg.request.cells);
+    case 'delta':
+      return source.delta(msg.request, msg.known);
     case 'window':
       return source.readWindow(msg.request);
     case 'groups':
@@ -79,13 +90,16 @@ function handleRowRequest(
       return source.writeCell(msg.request);
   }
 }
-export function rowIpc(rowsFor: BaseRowsFor): BackendPluginIpcContribution {
+export function rowIpc(
+  rowsFor: BaseRowsFor,
+  subscriptions: ReturnType<typeof createRowSubscriptions>
+): BackendPluginIpcContribution {
   return {
     channels: [rowInvoke],
     register(manager, register) {
       register(basePluginMeta.id, rowInvoke, async (event, payload) => ({
         success: true,
-        data: await handleRowRequest(manager, rowsFor, event, payload),
+        data: await handleRowRequest(manager, rowsFor, subscriptions, event, payload),
       }));
     },
   };

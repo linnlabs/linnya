@@ -5,7 +5,8 @@ import { baseText } from '../localization/messages';
 import BaseTable from './BaseTable.vue';
 import { useTableView } from './useTableView';
 const { t } = useLocalization();
-const { tabs, selected, projection, error, editorRegistry } = useTableView();
+const { tabs, selected, projection, windowRevision, setEditing, error, editorRegistry } =
+  useTableView();
 </script>
 <template>
   <section v-if="projection" class="base-document">
@@ -21,6 +22,8 @@ const { tabs, selected, projection, error, editorRegistry } = useTableView();
       v-else
       :key="projection.id"
       :table="projection.table"
+      :window-revision="windowRevision"
+      @editing="setEditing"
       :columns="projection.columns"
       :editor-registry="editorRegistry"
       :row-height="projection.rowHeight"

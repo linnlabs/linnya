@@ -136,6 +136,7 @@ it('inserts after stable rows, moves and deletes with versions, and pastes a rec
     const notify = vi.spyOn(push, 'broadcastRendererPluginMessage').mockImplementation(() => {});
     const source = createBaseRendererRowSource(),
       ops = source.operations;
+    const unsubscribe = source.subscribe(containerId, () => {});
     const add = async (name: string, afterRowId: string | null) => {
       const added = await ops.addRow({ containerId, afterRowId, cells: { vendor: name } });
       if (!added.ok) throw new Error(added.message);
@@ -241,6 +242,7 @@ it('inserts after stable rows, moves and deletes with versions, and pastes a rec
       code: 'position_unavailable',
     });
     expect(p.records.count({ containerId: p.otherId }).total).toBe(2);
+    unsubscribe();
   } finally {
     handlers.clear();
     vi.restoreAllMocks();
@@ -379,6 +381,7 @@ it('moves a selection across a page boundary and recycles up to 500 rows in one 
     );
     const pushed = vi.spyOn(push, 'broadcastRendererPluginMessage').mockImplementation(() => {});
     const { operations: ops, ...source } = createBaseRendererRowSource();
+    const unsubscribe = source.subscribe(containerId, () => {});
     const query = { containerId, sorts: [] };
     const segment = async () =>
       (
@@ -444,6 +447,59 @@ it('moves a selection across a page boundary and recycles up to 500 rows in one 
     ).toMatchObject({ ok: false, code: 'record_unavailable' });
     expect(await source.count(query)).toBe(2);
     expect(pushed).toHaveBeenCalledTimes(2);
+    unsubscribe();
+  } finally {
+    handlers.clear();
+    vi.restoreAllMocks();
+    p.close();
+  }
+});
+
+it('stops delivery for a closed renderer session and releases remaining pages when the plugin stops', async () => {
+  const p = await baseProject();
+  const { createBackendPluginRendererEvent } = await import(
+    'src/plugin-sdk/backend/pluginIpcRuntime'
+  );
+  try {
+    p.plugin.ipc?.register({ getServices: () => p.context }, (_id, channel, handler) =>
+      handlers.set(channel, handler)
+    );
+    const handler = handlers.get('base:rows');
+    if (!handler) throw new Error('缺少行通道');
+    const received = vi.spyOn(push, 'broadcastRendererPluginMessage').mockImplementation(() => {});
+    const a = new AbortController(),
+      b = new AbortController();
+    for (const [session, controller] of [
+      ['first', a],
+      ['second', b],
+    ] as const) {
+      await handler(
+        createBackendPluginRendererEvent({ rendererSessionId: session, signal: controller.signal }),
+        { op: 'watch', request: { containerId: p.tableId, subscriptionId: session } }
+      );
+    }
+    const append = () =>
+      p.records.write({
+        kind: 'create',
+        expectedRevision: 0,
+        containerId: p.tableId,
+        positionKey: 'b',
+        cells: {},
+      });
+    a.abort();
+    expect(append().kind).toBe('written');
+    await Promise.resolve();
+    expect(received).toHaveBeenCalledTimes(1);
+    expect(received).toHaveBeenCalledWith(
+      'base',
+      'base:row-changed',
+      expect.objectContaining({ subscriptionId: 'second' })
+    );
+    for (const effect of p.plugin.runtimeEffects ?? [])
+      await effect.deactivate('plugin-deactivation');
+    expect(append().kind).toBe('written');
+    await Promise.resolve();
+    expect(received).toHaveBeenCalledTimes(1);
   } finally {
     handlers.clear();
     vi.restoreAllMocks();

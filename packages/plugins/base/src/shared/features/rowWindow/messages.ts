@@ -51,7 +51,16 @@ export const rowMessageSchema = z.discriminatedUnion('op', [
     op: z.literal('backlinks'),
     request: z.strictObject({ containerId: id, rowId: id.optional() }),
   }),
+  z.strictObject({
+    op: z.enum(['watch', 'unwatch']),
+    request: z.strictObject({ containerId: id, subscriptionId: id }),
+  }),
   z.strictObject({ op: z.literal('layout'), request: z.strictObject({ containerId: id }) }),
+  z.strictObject({
+    op: z.literal('delta'),
+    request: windowRequestSchema,
+    known: z.array(z.strictObject({ rowId: id, version: index })),
+  }),
   z.strictObject({ op: z.literal('window'), request: windowRequestSchema }),
   z.strictObject({ op: z.literal('groups'), request: querySchema, columnId: id }),
   z.strictObject({ op: z.literal('find'), request: querySchema, search }),
@@ -92,6 +101,9 @@ export const pageSchema = z.strictObject({
   rows: z.array(rowSchema),
   nextCursor: id.nullable(),
 });
+export const deltaSchema = pageSchema
+  .omit({ rows: true })
+  .extend({ rowIds: z.array(id), updates: z.array(rowSchema) });
 export const countSchema = index;
 export const changeSchema = z.strictObject({ containerId: id, rowId: id, version: index });
 export const writeReceiptSchema = z.discriminatedUnion('ok', [
@@ -107,6 +119,8 @@ export const writeReceiptSchema = z.discriminatedUnion('ok', [
 ]);
 
 export const changesSchema = z.strictObject({
-  changes: z.array(changeSchema),
-  targetsChanged: z.literal(true).optional(),
+  subscriptionId: id,
+  rows: z.array(changeSchema).nullable(),
+  definitionChanged: z.boolean(),
+  relationTargetsChanged: z.boolean(),
 });

@@ -179,7 +179,8 @@ it('imports 5,000 quotes from a conversation file and reads every quote through 
       committed: 5000,
       batches: 100,
     });
-    expect(send).toHaveBeenCalledTimes(100);
+    // 没有页面订阅时 CLI 只提交记录，不能无条件广播到 Renderer。
+    expect(send).not.toHaveBeenCalled();
     expect(timing).toHaveLength(100);
     for (const [i, batch] of timing.entries()) {
       expect(batch.size).toBe(50);
