@@ -1,5 +1,6 @@
 import { createSemanticRecordTestRuntime } from '@linnya/plugin-host-contract/backend/semanticRecordTestRuntime';
-import { defineDocumentRecordCopyContract, defineDocumentRecordTagContract, defineSemanticRecordContract } from '@linnya/plugin-host-contract/backend/__tests__/semanticRecordContract';
+import type { SemanticRecordCaller } from '../semanticRecords.ts';
+import { defineRecordClaimContract, defineDocumentRecordCopyContract, defineDocumentRecordTagContract, defineSemanticRecordContract } from '@linnya/plugin-host-contract/backend/__tests__/semanticRecordContract';
 
 defineSemanticRecordContract('记录存储 · 内存', () => {
   const containerId = 'container-a';
@@ -21,4 +22,19 @@ defineDocumentRecordTagContract('内存', () => {
 defineDocumentRecordCopyContract('内存', () => {
   const port = createSemanticRecordTestRuntime({projectId:'p',tags:[{id:'common',containerIds:['samples','archive']}],documents:['samples','archive'].map(id => ({id,revision:0,inTrash:false,container:true,ownsRecordTag:true}))});
   return {port,original:'samples',external:'archive',sharedTag:'common',fields:port.fields,duplicate:async id => port.duplicateDocument(id)};
+});
+
+
+defineRecordClaimContract('内存记录领取', () => {
+  const containerId = 'specimens';
+  let caller: SemanticRecordCaller & {toolCallId?:string} = {kind:'user',conversationId:null,runId:null,agentId:null};
+  const port = createSemanticRecordTestRuntime({projectId:'p', caller:() => caller,
+    documents:[{id:containerId,container:true,inTrash:false,revision:0}], tags:[{id:'samples',containerIds:[containerId]}]});
+  const text = port.fields('samples').create({name:'说明',valueType:'text'}).id;
+  return {port,containerId,text,withCaller(who,toolCallId,operation) {
+    const previous = caller;
+    caller = {kind:who === 'owner' ? 'subrun' : who === 'peer' ? 'run' : 'external',
+      conversationId:who,runId:`${who}-run`,agentId:who === 'external' ? null : 'reviewer',toolCallId};
+    try { return operation(); } finally { caller = previous; }
+  }};
 });

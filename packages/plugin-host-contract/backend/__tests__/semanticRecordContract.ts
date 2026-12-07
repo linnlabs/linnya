@@ -280,3 +280,5 @@ export function defineDocumentRecordTagContract(name: string, arrange: () => {
 }
 
 export { defineDocumentRecordCopyContract } from './documentRecordCopyContract.ts';
+
+export { defineRecordClaimContract } from './semanticRecordClaimContract.ts';

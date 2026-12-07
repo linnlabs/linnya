@@ -1,4 +1,4 @@
-import type { SemanticRecordNotification } from '@app/schemas/semantic-field-values';
+import type { SemanticCreator, SemanticRecordNotification } from '@app/schemas/semantic-field-values';
 export type { SemanticRecordNotification } from '@app/schemas/semantic-field-values';
 import type { ScheduledTaskSchedule } from '@app/schemas/scheduled-tasks';
 
@@ -83,9 +83,13 @@ export interface SemanticRecordGeneratedSource {
   readonly inputRevision: number;
   readonly modelId: string;
 }
+/** 每次调用从 Host 的执行范围读取；agentId 是当前运行所用定义的稳定 ID。 */
+export interface SemanticRecordCaller extends Pick<SemanticCreator, 'kind' | 'conversationId' | 'agentId'> {
+  readonly runId: string | null;
+}
 export type SemanticRecordCellSource =
   | { readonly kind: 'user' }
-  | { readonly kind: 'run'; readonly runId: string }
+  | { readonly kind: 'run'; readonly runId: string; readonly toolCallId?: string }
   | SemanticRecordGeneratedSource;
 
 export interface SemanticRecordCellWrite {
@@ -106,6 +110,8 @@ export type SemanticRecordChange =
   }
   | { readonly kind: 'set'; readonly expectedRevision: number; readonly id: string; readonly cells: CellWrites }
   | { readonly kind: 'trash' | 'restore'; readonly expectedRevision: number; readonly id: string }
+  | { readonly kind: 'claim'; readonly expectedRevision: number; readonly id: string }
+  | { readonly kind: 'release'; readonly expectedRevision: number; readonly id: string }
   | { readonly kind: 'move'; readonly expectedRevision: number; readonly id: string; readonly positionKey: string };
 
 export type SemanticRecordAssertion =
@@ -120,6 +126,8 @@ export interface SemanticRecordWriteOptions {
 
 export type SemanticRecordWriteFailure =
   | { readonly kind: 'revision_conflict'; readonly id: string; readonly currentRevision: number }
+  | { readonly kind: 'claimed_by_other'; readonly id: string; readonly currentRevision: number }
+  | { readonly kind: 'caller_unavailable' }
   | { readonly kind: 'assertion_failed'; readonly assertionIndex: number; readonly actual: number | null }
   | { readonly kind: 'idempotency_conflict' | 'invalid_batch_size' }
   | { readonly kind: 'record_unavailable'; readonly id: string }
@@ -147,6 +155,7 @@ export interface SemanticRecordRelationTarget {
 
 /** 由宿主绑定项目和执行者后交付。同步调用以便断言、改值、来源和回执共享一次事务。 */
 export interface SemanticRecordPort {
+  readCaller(): SemanticRecordCaller;
   /** null 订阅当前项目；容器订阅也接收工作区定义水位变化。每次提交至多通知一次。 */
   subscribe(containerId: string | null, listener: (event: SemanticRecordNotification) => void): () => void;
   /** 当前项目活动容器由 Host 分配的标签；普通文档和只声明自有标签读取器的容器返回 null。 */
