@@ -1,3 +1,4 @@
+import { relationTitles } from '../../../backend/features/rowWindow/relationTitles';
 import { readStale } from '../../../backend/features/generation/selection';
 import { actOnTask } from '../../../backend/features/tasks/actions';
 import { TaskFailure } from '../../../backend/features/tasks/functions/resolveTaskBindings';
@@ -208,7 +209,12 @@ export async function executeBaseCommand(
           return {
             ok: true as const,
             result: {
-              ...projectRow(row, layout.columns, runtime.access),
+              ...projectRow(
+                row,
+                layout.columns,
+                runtime.access,
+                relationTitles(db, runtime.access.records)
+              ),
               positionKey: row.positionKey,
             },
           };

@@ -121,6 +121,25 @@ it('projects project-scoped references, assets, actors and computed recurrence f
     };
     const from = seed(table),
       to = seed(dest);
+    const title = ok(
+      changeColumn(db, projectId, {
+        kind: 'create',
+        containerId: dest,
+        viewId: null,
+        expectedLayoutRevision: readLayout(db, dest).revision,
+        name: '商号',
+        type: 'text',
+      })
+    ).columnId;
+    expect(
+      await runtime.source.writeCell({
+        containerId: dest,
+        rowId: to,
+        columnId: title,
+        expectedVersion: 1,
+        value: '云帆印刷',
+      })
+    ).toMatchObject({ ok: true });
     const ref = { kind: 'record', id: from } as const,
       target = { kind: 'record', id: to } as const;
     const fields = createSemanticFieldPort(db, projectId, tag)
@@ -178,7 +197,10 @@ it('projects project-scoped references, assets, actors and computed recurrence f
     });
     expect(await run(['read', 'row', table, from])).toMatchObject({
       ok: true,
-      result: { cells: { [link]: relation } },
+      result: {
+        cells: { [link]: relation },
+        presentation: { [link]: { text: expect.stringContaining('云帆印刷、') } },
+      },
     });
     expect(await source.readBacklinks(dest, to)).toEqual([{ id: from, fieldId: link }]);
     expect(await source.readBacklinks(dest)).toEqual([{ id: from, fieldId: link }]);

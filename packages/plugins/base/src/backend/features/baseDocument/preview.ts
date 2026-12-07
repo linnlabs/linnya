@@ -1,3 +1,4 @@
+import { relationTitles } from '../rowWindow/relationTitles';
 import { createHash } from 'node:crypto';
 import { documentLayout } from '../../../shared/features/baseDocument/layout';
 import { projectRowValues } from '../rowWindow/presentation';
@@ -29,7 +30,15 @@ function previewInput(
     version.orderRevision,
     version.definitionRevision,
   ]);
-  return { access, query, columns, total, revisionKey, invalidReferences: view?.invalidReferences };
+  return {
+    title: relationTitles(db, access.records),
+    access,
+    query,
+    columns,
+    total,
+    revisionKey,
+    invalidReferences: view?.invalidReferences,
+  };
 }
 function projectSmallTable(input: ReturnType<typeof previewInput>) {
   const { access, query, columns, total, revisionKey, invalidReferences } = input;
@@ -40,7 +49,7 @@ function projectSmallTable(input: ReturnType<typeof previewInput>) {
   });
   if (page.kind !== 'page') throw new Error('无法读取引用表的行窗口。');
   const rows = page.rows.map(row => {
-    const { cells, presentation } = projectRowValues(row, columns, access);
+    const { cells, presentation } = projectRowValues(row, columns, access, input.title);
     return columns.map(col =>
       cells[col.columnId] === null
         ? ''
