@@ -593,3 +593,51 @@
   width: 100%;
   height: 100%;
 }
+
+/* 表格底部「＋ 新增一行」入口，横向滚动时保持贴左可见，不参与虚拟行号计算。 */
+.base-grid__add-row {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  height: var(--control-height-lg);
+  box-sizing: border-box;
+  border-bottom: var(--border-width-hairline) solid var(--color-border-light);
+  background-color: var(--color-bg-default);
+}
+
+.base-grid__add-row-trigger {
+  position: sticky;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  height: 100%;
+  padding: 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--duration-micro) var(--ease-standard),
+    background-color var(--duration-micro) var(--ease-standard);
+}
+
+.base-grid__add-row-trigger:hover {
+  color: var(--color-text-primary);
+  background-color: var(--color-bg-hover);
+}
+
+.base-grid__add-row-trigger:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.base-grid__add-row-icon {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+}

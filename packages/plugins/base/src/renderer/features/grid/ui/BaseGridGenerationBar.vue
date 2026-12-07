@@ -8,6 +8,9 @@ import {
   type GenerationMessageKey,
 } from '../definitions/generationMessages';
 import { formatGridMessage, type GridTranslateFn } from '../definitions/gridMessages';
+import {
+  formatGenerationFailureReason,
+} from '../functions/gridGenerationPrompt';
 import type { GenerationKind } from '../functions/gridGeneration';
 import type { ActiveGenerationBatch } from '../orchestration/useGridGeneration';
 
@@ -36,7 +39,7 @@ function tGen(
   return formatGenerationMessage(props.translate, key, params);
 }
 
-const summaryText = computed(() => {
+const baseSummaryText = computed(() => {
   const b = props.batch;
   if (b.notice) return b.notice;
   const key: GenerationMessageKey =
@@ -47,43 +50,69 @@ const summaryText = computed(() => {
         : b.progress.state === 'consecutive_failures'
           ? 'base.grid.generation.barConsecutiveFailures'
           : 'base.grid.generation.barFinished';
-  let text = tGen(key, {
+  return tGen(key, {
     column: b.columnLabel,
     done: b.stats.completed,
     total: b.stats.total,
   });
-  if (b.stats.failedRowIds.length > 0) {
-    text += tGen('base.grid.generation.barFailedSuffix', { count: b.stats.failedRowIds.length });
-  }
-  if (b.stats.skippedCount > 0) {
-    text += tGen('base.grid.generation.barSkippedSuffix', { count: b.stats.skippedCount });
-  }
-  return text;
 });
 
-const hasError = computed(
-  () => props.batch.stats.failedRowIds.length > 0 || Boolean(props.batch.errorReason)
+const failedCount = computed(() => props.batch.stats.failedRowIds.length);
+const skippedCount = computed(() => props.batch.stats.skippedCount);
+
+// 进行中保持中性底色与中性文案；只有全部结束且存在失败项时，才以警示色标出失败数这一段。
+const showFinishedFailureAlert = computed(
+  () => !props.batch.stats.isRunning && (failedCount.value > 0 || Boolean(props.batch.errorReason))
 );
+
+const formattedError = computed(() => {
+  const b = props.batch;
+  if (!b.errorReason && !b.errorMessage) return null;
+  return formatGenerationFailureReason(
+    { code: b.errorReason, message: b.errorMessage },
+    props.translate
+  );
+});
 </script>
 
 <template>
   <div
     class="base-grid-gen__bar"
-    :class="{ 'base-grid-gen__bar--error': hasError }"
-    :role="hasError ? 'alert' : 'status'"
+    :role="showFinishedFailureAlert ? 'alert' : 'status'"
     data-generation-bar="true"
     :data-generation-bar-state="batch.progress.state"
   >
     <div class="base-grid-gen__bar-main">
       <LoadingIcon v-if="batch.stats.isRunning" class="base-grid-gen__spinner" aria-hidden="true" />
-      <span class="base-grid-gen__bar-text">{{ summaryText }}</span>
-      <span
-        v-if="batch.errorReason"
-        class="base-grid-gen__bar-reason"
-        data-generation-bar-reason="true"
-      >
-        {{ batch.errorReason }}
-      </span>
+      <span class="base-grid-gen__bar-text">{{ baseSummaryText }}</span>
+      <template v-if="!batch.notice && failedCount > 0">
+        <span class="base-grid-gen__bar-sep" aria-hidden="true">·</span>
+        <span
+          class="base-grid-gen__bar-failed"
+          :class="{ 'base-grid-gen__bar-failed--alert': showFinishedFailureAlert }"
+          data-generation-bar-failed="true"
+          :data-generation-bar-failed-alert="showFinishedFailureAlert ? 'true' : undefined"
+        >
+          {{ tGen('base.grid.generation.barFailedCount', { count: failedCount }) }}
+        </span>
+      </template>
+      <template v-if="!batch.notice && skippedCount > 0">
+        <span class="base-grid-gen__bar-sep" aria-hidden="true">·</span>
+        <span class="base-grid-gen__bar-skipped" data-generation-bar-skipped="true">
+          {{ tGen('base.grid.generation.barSkippedCount', { count: skippedCount }) }}
+        </span>
+      </template>
+      <template v-if="formattedError">
+        <span class="base-grid-gen__bar-sep" aria-hidden="true">·</span>
+        <span
+          class="base-grid-gen__bar-reason"
+          :title="formattedError.tooltip"
+          :data-linnya-tooltip="formattedError.tooltip"
+          data-generation-bar-reason="true"
+        >
+          {{ formattedError.text }}
+        </span>
+      </template>
     </div>
 
     <div class="base-grid-gen__bar-actions">

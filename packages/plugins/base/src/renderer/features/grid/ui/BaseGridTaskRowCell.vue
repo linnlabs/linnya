@@ -15,10 +15,12 @@ const props = withDefaults(
   defineProps<{
     state: BaseGridTaskRowState;
     busy?: boolean;
+    showActions?: boolean;
     translate?: GridTranslateFn;
   }>(),
   {
     busy: false,
+    showActions: false,
     translate: defaultTaskTranslate,
   }
 );
@@ -50,8 +52,12 @@ const activityText = computed(() =>
 <template>
   <div
     class="base-grid-task__row-cell"
+    :class="{
+      'base-grid-task__row-cell--actions-visible': showActions || busy,
+    }"
     :data-task-row="state.rowId"
     :data-task-claimed-other="state.claimedByOther ? 'true' : undefined"
+    :data-task-actions-visible="showActions || busy ? 'true' : undefined"
     @mousedown.stop
     @dblclick.stop
   >

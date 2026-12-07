@@ -1,5 +1,6 @@
 import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
 import {
+  computeCardFieldsBlockHeight,
   serializeGroupKey,
   type BaseGridColumn,
   type GridGroupBucket,
@@ -10,8 +11,8 @@ import type { BaseBoardLane, BaseBoardSelectableColumn } from '../definitions/bo
 
 const DEFAULT_MAX_CARD_FIELDS = 3;
 export const BOARD_CARD_GAP_PX = 8;
-const BOARD_CARD_BASE_HEIGHT_PX = 52;
-const BOARD_CARD_FIELD_LINE_PX = 24;
+// 看板卡片固定头部基础高度：上下内边距（10+8）+ 标题操作行（24）+ 底部余量（6）。
+const BOARD_CARD_BASE_HEIGHT_PX = 48;
 
 /** 仅允许单选（select）或状态（status）列作为看板分列依据。 */
 export function isBoardGroupableColumn(column: BaseGridColumn): column is BaseBoardSelectableColumn {
@@ -129,14 +130,15 @@ export function resolveBoardCardColumns(
 }
 
 /**
- * 固定行高模型下计算每张卡片的虚拟槽位步进高度（卡片本体 + 间距），供列内算术虚拟滚动直接使用。
+ * 统一槽位高度模型：按视图配置的卡片字段数（受上限与省略行约束）精确计算卡片与槽位步进高度，
+ * 既支持列内万级卡片 O(1) 算术虚拟滚动，也确保多字段配置下底部不被截断。
  */
 export function computeBoardCardSlotPitch(cardFieldCount: number): {
   readonly cardHeight: number;
   readonly slotPitch: number;
 } {
-  const clamped = Math.max(0, Math.min(8, Math.floor(cardFieldCount)));
-  const cardHeight = BOARD_CARD_BASE_HEIGHT_PX + clamped * BOARD_CARD_FIELD_LINE_PX;
+  const { blockHeight } = computeCardFieldsBlockHeight(cardFieldCount);
+  const cardHeight = BOARD_CARD_BASE_HEIGHT_PX + blockHeight;
   return { cardHeight, slotPitch: cardHeight + BOARD_CARD_GAP_PX };
 }
 

@@ -263,4 +263,108 @@ describe('BaseGalleryView', () => {
       vi.restoreAllMocks();
     }
   });
+
+  it('不显示空值字段，11 个字段时截断上限并提示剩余项且行高留足标题与正文空间', async () => {
+    const extraCols: BaseGridColumn[] = Array.from({ length: 11 }, (_, idx) => ({
+      id: `f${idx}`,
+      label: `属性${idx + 1}`,
+      type: 'text',
+      width: 120,
+    }));
+    const cols: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '名称', type: 'text', width: 180 },
+      { id: 'c_img', label: '封面', type: 'image', width: 120 },
+      ...extraCols,
+    ];
+    const source: BaseRowWindowSource = {
+      async count() {
+        return 2;
+      },
+      async locate() {
+        return 0;
+      },
+      async readWindow() {
+        return {
+          start: 0,
+          rows: [
+            {
+              rowId: 'g_full',
+              version: 1,
+              cells: {
+                c0: '十一字段画廊卡',
+                c_img: { kind: 'assets', assetIds: ['a1'] },
+                ...Object.fromEntries(extraCols.map((c, i) => [c.id, `内容 ${i + 1}`])),
+              },
+            },
+            {
+              rowId: 'g_sparse',
+              version: 1,
+              cells: {
+                c0: '空字段过滤卡',
+                c_img: null,
+                f0: '仅有一项',
+                f1: '',
+                f2: null,
+              },
+            },
+          ],
+          nextCursor: null,
+        };
+      },
+      async writeCell() {
+        return { ok: true, result: { rowId: 'g_full', columnId: 'c0', version: 2 } };
+      },
+      subscribe() {
+        return () => {};
+      },
+    };
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseGalleryView, {
+          table: {
+            source,
+            containerId: 'tbl_gallery_11',
+            columnIds: cols.map(c => c.id),
+            resolveAssetUrl: id => `data:image/svg+xml,<svg id="${id}"/>`,
+          },
+          columns: cols,
+          cardColumnIds: extraCols.map(c => c.id),
+          prefetchEnabled: false,
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_key, fallback) => fallback,
+    });
+
+    try {
+      vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1080);
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(700);
+      app.mount(host);
+      await nextTick();
+
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-gallery-card-row-id="g_full"]')).not.toBeNull();
+        expect(host.querySelector('[data-gallery-card-row-id="g_sparse"]')).not.toBeNull();
+      });
+
+      const fullCard = host.querySelector<HTMLElement>('[data-gallery-card-row-id="g_full"]')!;
+      expect(fullCard.querySelector('.base-gallery__title')?.textContent?.trim()).toBe('十一字段画廊卡');
+      expect(fullCard.querySelectorAll('[data-gallery-card-field]')).toHaveLength(6);
+      expect(fullCard.querySelector('[data-gallery-card-more]')?.textContent?.trim()).toBe('还有 5 项');
+
+      const sparseCard = host.querySelector<HTMLElement>('[data-gallery-card-row-id="g_sparse"]')!;
+      expect(sparseCard.querySelectorAll('[data-gallery-card-field]')).toHaveLength(1);
+      expect(sparseCard.querySelector('[data-gallery-card-more]')).toBeNull();
+
+      const rowEl = fullCard.closest<HTMLElement>('.base-gallery__row')!;
+      expect(Number.parseInt(rowEl.style.height, 10)).toBeGreaterThanOrEqual(370);
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
+    }
+  });
 });

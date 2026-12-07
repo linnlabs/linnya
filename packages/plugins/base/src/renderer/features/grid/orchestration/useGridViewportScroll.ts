@@ -138,7 +138,9 @@ export function useGridViewportScroll(options: GridViewportScrollOptions) {
         columnIndex,
         columns: options.resolvedColumns.value,
         frozenLeftWidth: options.columnSplit.value.frozenLeftWidth,
-        actionColumnWidth: options.columnSplit.value.actionColumnWidth,
+        actionColumnWidth: options.columnSplit.value.isActionColumnSticky
+          ? options.columnSplit.value.actionColumnWidth
+          : 0,
         viewportWidth: options.viewportWidth.value,
         currentScrollLeft: options.scrollLeft.value,
         maxScrollLeft: options.horizontalMetrics.value.maxScrollLeft,

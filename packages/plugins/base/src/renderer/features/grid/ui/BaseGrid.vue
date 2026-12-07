@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { BaseView, BaseWindowRow } from '@plugin/base/shared';
-import { IconButton, useHoverTooltipService } from '@linnya/renderer-ui';
-import { AddIcon, DeleteIcon } from '@linnya/renderer-ui/icons';
+import { useHoverTooltipService } from '@linnya/renderer-ui';
 import { computed } from 'vue';
 import { defaultGridText } from '../../localization/messages';
 import type { GridCellEditorRegistration, GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
@@ -36,13 +35,16 @@ import BaseGridGenerationCellBadge from './BaseGridGenerationCellBadge.vue';
 import BaseGridGroupRow from './BaseGridGroupRow.vue';
 import BaseGridHeader from './BaseGridHeader.vue';
 import BaseGridOverlays from './BaseGridOverlays.vue';
+import BaseGridAddRowFooter from './BaseGridAddRowFooter.vue';
 import BaseGridStatusBanners from './BaseGridStatusBanners.vue';
-import BaseGridTaskRowCell from './BaseGridTaskRowCell.vue';
+import BaseGridRowActionCell from './BaseGridRowActionCell.vue';
 
 const emit = defineEmits<{
   openRowDetail: [rowId: string];
   openModelSettings: [kind: GenerationKind];
   taskAction: [request: BaseGridTaskActionRequest];
+  addRow: [];
+  addColumn: [];
 }>();
 
 const props = withDefaults(
@@ -60,6 +62,8 @@ const props = withDefaults(
     pasteLimits?: GridPasteLimits;
     emptyText?: string;
     ariaLabel?: string;
+    showAddRow?: boolean;
+    showAddColumn?: boolean;
     translate?: (message: string) => string;
   }>(),
   {
@@ -75,6 +79,8 @@ const props = withDefaults(
     pasteLimits: undefined,
     emptyText: undefined,
     ariaLabel: undefined,
+    showAddRow: undefined,
+    showAddColumn: undefined,
     translate: defaultGridText,
   }
 );
@@ -162,6 +168,10 @@ const canRestoreHiddenColumns = computed(() =>
   Boolean(props.table.source.operations?.saveViewColumns)
 );
 const canInsertRows = computed(() => Boolean(props.table.source.operations?.addRow));
+const shouldShowAddRow = computed(() => props.showAddRow ?? canInsertRows.value);
+const shouldShowAddColumn = computed(
+  () => props.showAddColumn ?? columnMenu.hasColumnOperations.value
+);
 const canDeleteRows = computed(() =>
   Boolean(props.table.source.operations?.deleteRow || props.table.source.operations?.deleteRows)
 );
@@ -182,6 +192,7 @@ const rowReorderCheck = computed(() => checkManualRowReorderAllowed(sorts.value,
 useHoverTooltipService();
 
 const {
+  hoveredRowIndex,
   hoveredCell,
   onBodyMouseMove,
   onBodyMouseLeave,
@@ -316,6 +327,12 @@ function isRowActive(rowIndex: number): boolean {
   return selectionState.value.active?.rowIndex === rowIndex;
 }
 
+function isRowTaskActionsVisible(rowIndex: number): boolean {
+  if (hoveredRowIndex.value === rowIndex || isRowActive(rowIndex)) return true;
+  const bounds = selectionBounds.value;
+  return Boolean(bounds && rowIndex >= bounds.startRow && rowIndex <= bounds.endRow);
+}
+
 function getRowDropSide(rowIndex: number): 'before' | 'after' | undefined {
   const drag = structureOps.rowDrag.value;
   if (!drag || drag.targetRowIndex !== rowIndex || drag.draggedRowIndex === rowIndex) {
@@ -408,6 +425,7 @@ defineExpose({
         :can-resize-columns="canResizeColumns"
         :can-reorder-columns="canReorderColumns"
         :can-hide-columns="canHideColumns"
+        :can-add-column="shouldShowAddColumn"
         :has-column-operations="columnMenu.hasColumnOperations.value"
         :has-generation-port="generation.hasGenerationPort.value"
         :has-task-port="tasks.hasTaskPort.value"
@@ -422,6 +440,7 @@ defineExpose({
         @reorder-start="structureOps.onColumnHeaderDragStart"
         @open-column-menu="columnMenu.openColumnMenu"
         @open-hidden-menu="columnMenu.openHiddenColumnsMenu"
+        @add-column="emit('addColumn')"
         @stop-generation="generation.stopBatch"
       />
 
@@ -508,7 +527,11 @@ defineExpose({
 
           <div
             class="base-grid__scroll-track"
-            :style="{ minWidth: `${columnSplit.scrollableTotalWidth}px` }"
+            :style="
+              columnSplit.isActionColumnSticky
+                ? { minWidth: `${columnSplit.scrollableTotalWidth}px` }
+                : { flex: '0 0 auto', width: `${columnSplit.scrollableTotalWidth}px` }
+            "
           >
             <div
               v-for="entry in virtualColumns"
@@ -614,50 +637,33 @@ defineExpose({
             </div>
           </div>
 
-          <div
-            class="base-grid__cell base-grid__cell--frozen-right"
-            role="gridcell"
-            :aria-colindex="resolvedColumns.length + 1"
-            :style="{ width: `${columnSplit.actionColumnWidth}px` }"
-          >
-            <BaseGridTaskRowCell
-              v-if="tasks.hasTaskPort.value && item.record && tasks.getRowState(item.record)"
-              :state="tasks.getRowState(item.record)!"
-              :busy="tasks.busyRowId.value === item.record.rowId"
-              :translate="translate"
-              @action="kind => item.record && tasks.executeTaskAction(item.record, kind)"
-            />
-            <span
-              v-if="!tasks.hasTaskPort.value && (canInsertRows || canDeleteRows) && isRowActive(item.slot.index)"
-              class="base-grid__row-actions"
-              @mousedown.stop
-            >
-              <IconButton
-                v-if="canInsertRows"
-                size="xs"
-                variant="ghost"
-                :label="tGrid('base.grid.row.insertBelowAria')"
-                data-row-action="insert-below"
-                @click.stop="structureOps.insertRowBelowActive()"
-              >
-                <AddIcon />
-              </IconButton>
-              <IconButton
-                v-if="canDeleteRows"
-                size="xs"
-                variant="ghost"
-                tone="danger"
-                :label="deleteSelectedLabel()"
-                data-row-action="delete-selected"
-                @click.stop="structureOps.deleteSelectedRows()"
-              >
-                <DeleteIcon />
-              </IconButton>
-            </span>
-          </div>
+          <BaseGridRowActionCell
+            :col-index="resolvedColumns.length + 1"
+            :width="columnSplit.actionColumnWidth"
+            :is-sticky="columnSplit.isActionColumnSticky"
+            :record="item.record"
+            :has-task-port="tasks.hasTaskPort.value"
+            :task-state="item.record ? tasks.getRowState(item.record) : null"
+            :task-busy="Boolean(item.record && tasks.busyRowId.value === item.record.rowId)"
+            :show-task-actions="isRowTaskActionsVisible(item.slot.index)"
+            :can-insert-rows="canInsertRows"
+            :can-delete-rows="canDeleteRows"
+            :is-row-active="isRowActive(item.slot.index)"
+            :delete-label="deleteSelectedLabel()"
+            :translate="translate"
+            @task-action="kind => item.record && tasks.executeTaskAction(item.record, kind)"
+            @insert-below="structureOps.insertRowBelowActive()"
+            @delete-selected="structureOps.deleteSelectedRows()"
+          />
           </div>
         </template>
       </div>
+      <BaseGridAddRowFooter
+        v-if="shouldShowAddRow"
+        :rendered-row-width="horizontalMetrics.renderedRowWidth"
+        :label="tGrid('base.grid.row.addAtBottom')"
+        @add-row="emit('addRow')"
+      />
     </div>
 
     <BaseGridOverlays

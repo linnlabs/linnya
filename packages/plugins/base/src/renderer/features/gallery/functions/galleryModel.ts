@@ -1,6 +1,7 @@
 import type { JsonValue } from '@app/schemas';
 import {
   DEFAULT_MAX_PHYSICAL_BODY_HEIGHT,
+  computeCardFieldsBlockHeight,
   parseAssetsValue,
   type BaseGridColumn,
 } from '../../grid';
@@ -8,9 +9,9 @@ import type { BaseGalleryImageColumn } from '../definitions/galleryTypes';
 
 export const GALLERY_MIN_CARD_WIDTH_PX = 236;
 export const GALLERY_CARD_GAP_PX = 16;
-const GALLERY_COVER_HEIGHT_PX = 148;
-const GALLERY_BODY_BASE_HEIGHT_PX = 52;
-const GALLERY_FIELD_ROW_HEIGHT_PX = 22;
+// 封面高度 148px + 底边线 1px；正文基础高度含卡片上下边框(2) + 内边距(20) + 标题行高(20) + 余量(6)。
+const GALLERY_COVER_HEIGHT_PX = 149;
+const GALLERY_BODY_BASE_HEIGHT_PX = 48;
 const DEFAULT_MAX_CARD_FIELDS = 3;
 
 export function isGalleryImageColumn(column: BaseGridColumn): column is BaseGalleryImageColumn {
@@ -92,9 +93,9 @@ export function computeGalleryCardRowPitch(hasCover: boolean, fieldCount: number
   readonly cardHeight: number;
   readonly rowPitch: number;
 } {
-  const clampedFields = Math.max(0, Math.min(8, Math.floor(fieldCount)));
+  const { blockHeight } = computeCardFieldsBlockHeight(fieldCount);
   const cover = hasCover ? GALLERY_COVER_HEIGHT_PX : 0;
-  const cardHeight = cover + GALLERY_BODY_BASE_HEIGHT_PX + clampedFields * GALLERY_FIELD_ROW_HEIGHT_PX;
+  const cardHeight = cover + GALLERY_BODY_BASE_HEIGHT_PX + blockHeight;
   return { cardHeight, rowPitch: cardHeight + GALLERY_CARD_GAP_PX };
 }
 

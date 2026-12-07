@@ -17,6 +17,7 @@ export const GALLERY_MESSAGES_ZH = {
   'base.gallery.noCoverPlaceholder': '暂无图片',
   'base.gallery.imageCountBadge': '+{count}',
   'base.gallery.coverAlt': '{title} 封面图片',
+  'base.gallery.moreFields': '还有 {count} 项',
 } as const;
 
 export type GalleryMessageKey = keyof typeof GALLERY_MESSAGES_ZH;
@@ -34,6 +35,7 @@ export const GALLERY_MESSAGES_EN: Readonly<Record<GalleryMessageKey, string>> = 
   'base.gallery.noCoverPlaceholder': 'No image',
   'base.gallery.imageCountBadge': '+{count}',
   'base.gallery.coverAlt': 'Cover image for {title}',
+  'base.gallery.moreFields': '+{count} more',
 };
 
 export function formatGalleryMessage(

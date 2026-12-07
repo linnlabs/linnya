@@ -86,12 +86,14 @@ export function useGridColumnLayout(options: GridColumnLayoutOptions) {
 
   const allColumnIds = computed<readonly string[]>(() => resolvedColumns.value.map(col => col.id));
 
-  const columnSplit = computed(() =>
-    splitGridColumns(
+  const columnSplit = computed(() => {
+    const hasTaskPort = Boolean(options.table.value.tasks);
+    return splitGridColumns(
       resolvedColumns.value,
-      options.table.value.tasks ? BASE_GRID_TASK_ACTION_COLUMN_WIDTH : BASE_GRID_ACTION_COLUMN_WIDTH
-    )
-  );
+      hasTaskPort ? BASE_GRID_TASK_ACTION_COLUMN_WIDTH : BASE_GRID_ACTION_COLUMN_WIDTH,
+      !hasTaskPort
+    );
+  });
 
   const columnVirtualizer = useVirtualizer(
     computed(() => ({
@@ -150,6 +152,7 @@ export function useGridColumnLayout(options: GridColumnLayoutOptions) {
       actionColumnWidth: columnSplit.value.actionColumnWidth,
       viewportWidth: options.viewportWidth.value,
       scrollLeft: options.scrollLeft.value,
+      isActionColumnSticky: columnSplit.value.isActionColumnSticky,
     })
   );
 
@@ -174,7 +177,7 @@ export function useGridColumnLayout(options: GridColumnLayoutOptions) {
       columnSplit.value.frozenLeftColumn,
       columnSplit.value.scrollableColumns,
       columnSplit.value.frozenLeftWidth,
-      columnSplit.value.actionColumnWidth,
+      columnSplit.value.isActionColumnSticky ? columnSplit.value.actionColumnWidth : 0,
       options.viewportWidth.value,
       options.scrollLeft.value
     )

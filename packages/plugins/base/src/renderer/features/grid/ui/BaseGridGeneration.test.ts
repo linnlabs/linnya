@@ -295,7 +295,7 @@ describe('BaseGrid AI column UI', () => {
         });
       });
 
-      // 4. 列头显示进度且可停止；单格呈现已过期、生成中、失败（可重试）、人工改写过四态与重新生成
+      // 4. 列头显示进度且可停止；单格呈现已过期、生成中、失败（可读文案 + 可重试）、人工改写过四态与重新生成
       await vi.waitFor(() => {
         expect(host.querySelector('[data-generation-header-progress="true"]')?.textContent).toContain(
           '1/3'
@@ -305,6 +305,31 @@ describe('BaseGrid AI column UI', () => {
         expect(host.querySelector('[data-row-id="r3"] [data-generation-cell-state="manual_override"]')).not.toBeNull();
         expect(host.querySelector('[data-row-id="r0"] [data-generation-cell-state="stale"]')).not.toBeNull();
       });
+
+      // 进行中顶部进度条保持中性底色，失败数段暂不挂警示色；失败原因不裸露 provider_rejected 代码。
+      const runningBar = host.querySelector<HTMLElement>('[data-generation-bar="true"]')!;
+      expect(runningBar.classList.contains('base-grid-gen__bar--error')).toBe(false);
+      expect(runningBar.querySelector('[data-generation-bar-failed-alert="true"]')).toBeNull();
+      expect(runningBar.textContent).not.toContain('provider_rejected');
+      expect(runningBar.querySelector('[data-generation-bar-reason]')?.textContent?.trim()).toBe(
+        '模型服务拒绝了本次请求'
+      );
+
+      const failedCellPill = host.querySelector<HTMLElement>(
+        '[data-row-id="r2"] [data-generation-cell-state="failed"]'
+      )!;
+      expect(failedCellPill.textContent).toContain('模型服务拒绝了本次请求');
+      expect(failedCellPill.textContent).not.toContain('provider_rejected');
+      expect(failedCellPill.getAttribute('title')).toContain('provider_rejected');
+
+      // 停止后（不再运行且仍有失败项）：整条仍中性，只有失败数那一段挂警示色。
+      host.querySelector<HTMLButtonElement>('[data-generation-bar-stop="true"]')?.click();
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-generation-bar-failed-alert="true"]')).not.toBeNull();
+      });
+      expect(
+        host.querySelector<HTMLElement>('[data-generation-bar="true"]')?.classList.contains('base-grid-gen__bar--error')
+      ).toBe(false);
 
       // 单格重试失败项
       host
@@ -332,7 +357,80 @@ describe('BaseGrid AI column UI', () => {
       });
       host.querySelector<HTMLButtonElement>('[data-generation-header-stop="c_ai"]')?.click();
       await vi.waitFor(() => {
-        expect(fixture.stopCalls).toEqual(['batch_1']);
+        expect(fixture.stopCalls).toEqual(['batch_1', 'batch_1']);
+      });
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('提示词输入框插入列名引用块并隐藏 {{1}} 编号，勾选与引用块保持一致，底层仍提交稳定引用', async () => {
+    const fixture = createGenerationGridFixture({ totalRows: 10 });
+    const gridRef = ref<InstanceType<typeof BaseGrid> | null>(null);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseGrid, {
+          ref: gridRef,
+          table: fixture.table,
+          columns: fixture.columns,
+          prefetchEnabled: false,
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_k, fallback) => fallback,
+    });
+
+    try {
+      mockViewportGeometry();
+      app.mount(host);
+      await nextTick();
+
+      gridRef.value?.openGenerationCreateDialog(fixture.columns[0], 'text');
+      await nextTick();
+
+      const dialog = document.querySelector<HTMLElement>('[data-generation-dialog="create"]')!;
+      expect(dialog.textContent).not.toContain('{{1}}');
+
+      // 初始依据列 c0 已自动以列名引用块形式出现在提示词输入框内
+      const promptInput = dialog.querySelector<HTMLElement>('[data-generation-prompt-input="true"]')!;
+      const initialChips = promptInput.querySelectorAll<HTMLElement>('[data-prompt-ref-col]');
+      expect(initialChips).toHaveLength(1);
+      expect(initialChips[0].dataset.promptRefCol).toBe('c0');
+      expect(initialChips[0].textContent).toContain('章节');
+
+      // 勾选第二依据列 c_ai，提示词同步追加列名引用块
+      dialog.querySelector<HTMLElement>('[data-generation-input-col="c_ai"]')?.click();
+      await nextTick();
+      expect(promptInput.querySelectorAll('[data-prompt-ref-col]')).toHaveLength(2);
+      expect(promptInput.querySelector('[data-prompt-ref-col="c_ai"]')?.textContent).toContain(
+        'AI 摘要'
+      );
+
+      // 删除提示词中 c_ai 的引用块，依据列勾选同步取消
+      promptInput.querySelector<HTMLButtonElement>('[data-prompt-ref-remove="c_ai"]')?.click();
+      await nextTick();
+      expect(promptInput.querySelectorAll('[data-prompt-ref-col]')).toHaveLength(1);
+      expect(dialog.querySelector('[data-generation-insert-col="c_ai"]')).toBeNull();
+
+      // 重新点击勾选 c_ai 并提交：底层仍持久化为稳定顺序引用 {{1}} {{2}}
+      dialog.querySelector<HTMLElement>('[data-generation-input-col="c_ai"]')?.click();
+      await nextTick();
+      document.querySelector<HTMLButtonElement>('[data-generation-submit="true"]')?.click();
+
+      await vi.waitFor(() => {
+        expect(fixture.createdMutations).toHaveLength(1);
+      });
+      expect(fixture.createdMutations[0]).toMatchObject({
+        kind: 'create',
+        generation: {
+          kind: 'text',
+          inputColumnIds: ['c0', 'c_ai'],
+          template: '{{1}} {{2}}',
+        },
       });
     } finally {
       app.unmount();

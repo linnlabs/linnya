@@ -149,4 +149,32 @@ describe('columnLayout', () => {
     // 列 2 左沿偏移 = 1 * 140 = 140
     expect(scrolledBack).toBe(140);
   });
+
+  it('non-sticky task column reserves horizontal scroll width without right clip or viewport occlusion', () => {
+    const columns = makeColumns(8);
+    const split = splitGridColumns(columns, 344, false);
+    expect(split.isActionColumnSticky).toBe(false);
+
+    const metrics = computeHorizontalScrollMetrics({
+      frozenLeftWidth: split.frozenLeftWidth,
+      scrollableTotalWidth: split.scrollableTotalWidth,
+      actionColumnWidth: split.actionColumnWidth,
+      viewportWidth: 800,
+      scrollLeft: 0,
+      isActionColumnSticky: false,
+    });
+    expect(metrics.totalContentWidth).toBe(180 + 7 * 140 + 344);
+    expect(metrics.hasRightClip).toBe(false);
+
+    // 非固定任务列不扣除视口右侧 344px，相邻滚动列保持完整可见。
+    const visibleWithoutSticky = collectVisibleColumnIds(
+      split.frozenLeftColumn,
+      split.scrollableColumns,
+      split.frozenLeftWidth,
+      0,
+      800,
+      0
+    );
+    expect(visibleWithoutSticky).toEqual(['c0', 'c1', 'c2', 'c3', 'c4', 'c5']);
+  });
 });

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { IconButton } from '@linnya/renderer-ui';
 import { LoadingIcon, RefreshIcon, SettingsIcon } from '@linnya/renderer-ui/icons';
+import { computed } from 'vue';
 import {
   defaultGenerationTranslate,
   formatGenerationMessage,
@@ -8,6 +9,7 @@ import {
 } from '../definitions/generationMessages';
 import type { GridTranslateFn } from '../definitions/gridMessages';
 import type { GenerationCellState, GenerationKind } from '../functions/gridGeneration';
+import { formatGenerationFailureReason } from '../functions/gridGenerationPrompt';
 
 const props = withDefaults(
   defineProps<{
@@ -33,6 +35,14 @@ function tGen(
 ): string {
   return formatGenerationMessage(props.translate, key, params);
 }
+
+const formattedFailure = computed(() => {
+  if (props.state.kind !== 'failed') return null;
+  return formatGenerationFailureReason(
+    { code: props.state.reason, message: props.state.message },
+    props.translate
+  );
+});
 </script>
 
 <template>
@@ -55,9 +65,12 @@ function tGen(
     v-else-if="state.kind === 'failed'"
     class="base-grid-gen__cell-pill base-grid-gen__cell-pill--failed"
     data-generation-cell-state="failed"
-    :title="state.reason"
+    :title="formattedFailure?.tooltip ?? state.reason"
+    :data-linnya-tooltip="formattedFailure?.tooltip ?? state.reason"
   >
-    <span class="base-grid-gen__cell-reason">{{ state.reason }}</span>
+    <span class="base-grid-gen__cell-reason">
+      {{ formattedFailure?.text ?? tGen('base.grid.generation.cellFailed') }}
+    </span>
     <IconButton
       v-if="state.modelMissingKind"
       size="xs"

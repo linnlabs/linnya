@@ -51,6 +51,21 @@ export type {
   GenerationScopeEstimate,
   GenerationStaleInfo,
 } from './functions/gridGeneration';
+export {
+  appendColumnSegment,
+  countColumnReferences,
+  extractReferencedColumnIds,
+  formatGenerationFailureReason,
+  hasPromptSegmentsContent,
+  normalizePromptSegments,
+  parseGenerationTemplateToSegments,
+  removeColumnSegments,
+  serializePromptSegmentsToSettings,
+} from './functions/gridGenerationPrompt';
+export type {
+  FormattedGenerationFailure,
+  GenerationPromptSegment,
+} from './functions/gridGenerationPrompt';
 export { useGridGeneration } from './orchestration/useGridGeneration';
 export type {
   ActiveGenerationBatch,
@@ -380,6 +395,13 @@ export type {
 } from './functions/gridGrouping';
 export { formatCellSourceSummary } from './functions/gridCellSource';
 export type { GridCellSourceSummary } from './functions/gridCellSource';
+export {
+  CARD_MAX_VISIBLE_FIELDS,
+  computeCardFieldsBlockHeight,
+  hasCardFieldValue,
+  resolveVisibleCardFields,
+} from './functions/cardFieldDisplay';
+export type { ResolvedCardFields } from './functions/cardFieldDisplay';
 export { useGridEditController } from './orchestration/useGridEditController';
 export type { GridEditControllerOptions } from './orchestration/useGridEditController';
 export type { GridFindMatch, GridFindToolbarState } from './orchestration/useGridFind';
