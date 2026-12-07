@@ -41,17 +41,17 @@ function tGen(
 }
 
 const failedCount = computed(() => props.batch.stats.failedRowIds.length);
-const cancelledCount = computed(() => props.batch.stats.cancelledRowIds.length);
+const notStartedCount = computed(() => props.batch.stats.notStartedRowIds.length);
 const skippedCount = computed(() => props.batch.stats.skippedCount);
 
 const baseSummaryText = computed(() => {
   const b = props.batch;
   if (b.notice) return b.notice;
   const key: GenerationMessageKey =
-    b.progress.state === 'running'
+    b.stats.isRunning
       ? 'base.grid.generation.barRunning'
       : b.progress.state === 'stopped'
-        ? cancelledCount.value > 0
+        ? notStartedCount.value > 0
           ? 'base.grid.generation.barStoppedDone'
           : 'base.grid.generation.barStopped'
         : b.progress.state === 'consecutive_failures'
@@ -89,10 +89,10 @@ const formattedError = computed(() => {
     <div class="base-grid-gen__bar-main">
       <LoadingIcon v-if="batch.stats.isRunning" class="base-grid-gen__spinner" aria-hidden="true" />
       <span class="base-grid-gen__bar-text">{{ baseSummaryText }}</span>
-      <template v-if="!batch.notice && cancelledCount > 0">
+      <template v-if="!batch.notice && !batch.stats.isRunning && notStartedCount > 0">
         <span class="base-grid-gen__bar-sep" aria-hidden="true">·</span>
         <span class="base-grid-gen__bar-cancelled" data-generation-bar-cancelled="true">
-          {{ tGen('base.grid.generation.barStoppedRemaining', { count: cancelledCount }) }}
+          {{ tGen('base.grid.generation.barStoppedRemaining', { count: notStartedCount }) }}
         </span>
       </template>
       <template v-if="!batch.notice && failedCount > 0">
@@ -138,7 +138,7 @@ const formattedError = computed(() => {
       </BaseButton>
 
       <BaseButton
-        v-if="batch.stats.isRunning"
+        v-if="batch.progress.state === 'running'"
         variant="secondary"
         size="sm"
         data-generation-bar-stop="true"
@@ -148,13 +148,13 @@ const formattedError = computed(() => {
       </BaseButton>
 
       <BaseButton
-        v-if="!batch.stats.isRunning && cancelledCount > 0"
+        v-if="!batch.stats.isRunning && notStartedCount > 0"
         variant="secondary"
         size="sm"
         data-generation-bar-continue="true"
         @click="emit('continueRemaining', batch.columnId)"
       >
-        {{ tGen('base.grid.generation.barContinueRemaining', { count: cancelledCount }) }}
+        {{ tGen('base.grid.generation.barContinueRemaining', { count: notStartedCount }) }}
       </BaseButton>
 
       <BaseButton

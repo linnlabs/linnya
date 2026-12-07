@@ -72,11 +72,11 @@ export const generationMessage = z.discriminatedUnion('op', [
   }),
   z.strictObject({ op: z.literal('retry'), ...batch, rowIds: ids.max(500) }),
   z.strictObject({ op: z.literal('cancelItem'), ...batch, rowId: id }),
-  z.strictObject({ op: z.enum(['stop', 'progress', 'release']), ...batch }),
+  z.strictObject({ op: z.enum(['stop', 'progress', 'release', 'resume']), ...batch }),
 ]);
 export type GenerationMessage = z.infer<typeof generationMessage>;
 export const generationItem = z.discriminatedUnion('state', [
-  z.strictObject({ id, state: z.enum(['queued', 'running', 'completed']) }),
+  z.strictObject({ id, state: z.enum(['queued', 'running', 'completed', 'not_started']) }),
   z.strictObject({
     id,
     state: z.literal('skipped'),
@@ -98,7 +98,8 @@ export const generationItem = z.discriminatedUnion('state', [
   }),
 ]);
 export const generationProgress = z.strictObject({
-  state: z.enum(['running', 'finished', 'stopped', 'consecutive_failures']),
+  state: z.enum(['running', 'stopping', 'finished', 'stopped', 'consecutive_failures']),
+  inFlightCount: z.int().nonnegative(),
   items: z.array(generationItem),
 }) satisfies z.ZodType<BaseGenerationProgress>;
 export const generationStart = z.discriminatedUnion('status', [

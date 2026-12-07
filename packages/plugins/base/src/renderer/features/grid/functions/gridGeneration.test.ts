@@ -143,6 +143,7 @@ describe('gridGeneration pure functions', () => {
   it('汇总批次统计并识别缺图片模型失败原因', () => {
     const progress: BaseGenerationProgress = {
       state: 'finished',
+      inFlightCount: 0,
       items: [
         { id: 'r0', state: 'completed' },
         { id: 'r1', state: 'failed', reason: 'image_generation.model_not_configured' },
@@ -269,35 +270,37 @@ describe('gridGeneration pure functions', () => {
     });
   });
 
-  it('停止产生的 cancelled 项单独计入 cancelledRowIds，不计为失败且格子不显示失败标记', () => {
+  it('停止产生的 not_started 项单独计入 notStartedRowIds，不计为失败且格子不显示失败标记', () => {
     const progress: BaseGenerationProgress = {
       state: 'stopped',
+      inFlightCount: 0,
       items: [
         { id: 'r0', state: 'completed' },
-        { id: 'r1', state: 'failed', reason: 'cancelled' },
-        { id: 'r2', state: 'failed', reason: 'cancelled' },
+        { id: 'r1', state: 'not_started' },
+        { id: 'r2', state: 'not_started' },
         { id: 'r3', state: 'failed', reason: 'provider_rejected' },
       ],
     };
     const stats = computeGenerationBatchStats(progress);
     expect(stats.completed).toBe(1);
     expect(stats.failedRowIds).toEqual(['r3']);
-    expect(stats.cancelledRowIds).toEqual(['r1', 'r2']);
+    expect(stats.notStartedRowIds).toEqual(['r1', 'r2']);
     expect(stats.firstFailureReason).toBe('provider_rejected');
 
-    // 只有 cancelled 且无真实失败时，firstFailureReason 必须为空。
+    // 只有未派发项且无真实失败时，firstFailureReason 必须为空。
     const stoppedOnly = computeGenerationBatchStats({
       state: 'stopped',
+      inFlightCount: 0,
       items: [
         { id: 'r0', state: 'completed' },
-        { id: 'r1', state: 'failed', reason: 'cancelled' },
+        { id: 'r1', state: 'not_started' },
       ],
     });
     expect(stoppedOnly.failedRowIds).toEqual([]);
-    expect(stoppedOnly.cancelledRowIds).toEqual(['r1']);
+    expect(stoppedOnly.notStartedRowIds).toEqual(['r1']);
     expect(stoppedOnly.firstFailureReason).toBeNull();
 
-    // 格子里 cancelled 不返回 failed 状态（保持空格或原值）。
+    // 格子里未派发项不返回 failed 状态（保持空格或原值）。
     const cancelledRow: BaseWindowRow = {
       rowId: 'r1',
       version: 1,
@@ -308,7 +311,7 @@ describe('gridGeneration pure functions', () => {
       resolveGenerationCellState({
         column: AI_COL,
         row: cancelledRow,
-        batchItem: { id: 'r1', state: 'failed', reason: 'cancelled' },
+        batchItem: { id: 'r1', state: 'not_started' },
       })
     ).toEqual({ kind: 'idle' });
   });

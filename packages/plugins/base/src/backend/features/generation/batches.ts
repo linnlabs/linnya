@@ -22,10 +22,11 @@ type Entry = {
   skipped: ReadonlyMap<string, BaseGenerationItem>;
 };
 function status(entry: Entry): BaseGenerationProgress {
-  const { state, items } = entry.handle.progress();
+  const { state, inFlightCount, items } = entry.handle.progress();
   const submittedIds = new Set(items.map(item => item.id));
   return {
     state,
+    inFlightCount,
     items: [
       ...items.map(item => entry.skipped.get(item.id) ?? item),
       ...Array.from(entry.skipped.values()).filter(item => !submittedIds.has(item.id)),
@@ -90,14 +91,20 @@ export function generationBatches(submit: typeof submitPluginGeneration) {
         case 'cancelItem':
           entry.handle.cancelItem(msg.rowId);
           return null;
-        case 'release':
-          if (entry.handle.progress().state === 'running')
+        case 'release': {
+          const { state } = entry.handle.progress();
+          if (state === 'running' || state === 'stopping')
             throw new Error('请在批次结束后释放进度。');
           await entry.handle.settled();
           entries.delete(msg.batchId);
           return null;
+        }
+        case 'resume':
         case 'retry': {
-          const result = await entry.handle.retry(event, msg.rowIds);
+          const result =
+            msg.op === 'retry'
+              ? await entry.handle.retry(event, msg.rowIds)
+              : await entry.handle.resume(event);
           return result.status === 'started' ? { status: 'started', batchId: msg.batchId } : result;
         }
       }
@@ -105,7 +112,7 @@ export function generationBatches(submit: typeof submitPluginGeneration) {
     async close() {
       const jobs = [...entries.values()];
       entries.clear();
-      for (const job of jobs) job.handle.stop();
+      for (const job of jobs) job.handle.abort();
       await Promise.all(jobs.map(job => job.handle.settled()));
     },
   };

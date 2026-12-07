@@ -25,9 +25,11 @@ function createGenerationGridFixture(options?: {
   const createdMutations: unknown[] = [];
   const submitCalls: { columnId: string; scope: BaseGenerationScope }[] = [];
   const retryCalls: { batchId: string; rowIds: readonly string[] }[] = [];
+  const resumeCalls: string[] = [];
   const stopCalls: string[] = [];
   let currentProgress: BaseGenerationProgress = options?.initialProgress ?? {
     state: 'running',
+    inFlightCount: 1,
     items: [
       { id: 'r0', state: 'completed' },
       { id: 'r1', state: 'running' },
@@ -78,10 +80,15 @@ function createGenerationGridFixture(options?: {
       submitCalls.push({ columnId: req.columnId, scope: req.scope });
       return { status: 'started', batchId: 'batch_1' };
     },
+    async resume(_containerId, batchId) {
+      resumeCalls.push(batchId);
+      return { status: 'started', batchId };
+    },
     async retry(_containerId, batchId, rowIds) {
       retryCalls.push({ batchId, rowIds });
       currentProgress = {
         state: 'finished',
+        inFlightCount: 0,
         items: currentProgress.items.map(item =>
           rowIds.includes(item.id) ? { id: item.id, state: 'completed' } : item
         ),
@@ -184,6 +191,7 @@ function createGenerationGridFixture(options?: {
     createdMutations,
     submitCalls,
     retryCalls,
+    resumeCalls,
     stopCalls,
     setProgress(next: BaseGenerationProgress) {
       currentProgress = next;
@@ -352,6 +360,7 @@ describe('BaseGrid AI column UI', () => {
       // 列头停止（重新触发运行中批次后点列头停止）
       fixture.setProgress({
         state: 'running',
+        inFlightCount: 1,
         items: [
           { id: 'r0', state: 'completed' },
           { id: 'r1', state: 'running' },
@@ -529,21 +538,21 @@ describe('BaseGrid AI column UI', () => {
     }
   });
 
-  it('停止后未生成的 cancelled 行在进度条中性显示「已停止，未生成 N 行」与「继续生成剩余 N 行」，格子里不显示失败标记', async () => {
-    const cancelledItems = Array.from({ length: 16 }, (_, idx) => ({
+  it('停止后未生成的 not_started 行在进度条中性显示「已停止，未生成 N 行」与「继续生成剩余 N 行」，格子里不显示失败标记', async () => {
+    const notStartedItems = Array.from({ length: 16 }, (_, idx) => ({
       id: `r${idx + 2}`,
-      state: 'failed' as const,
-      reason: 'cancelled' as const,
+      state: 'not_started' as const,
     }));
     const fixture = createGenerationGridFixture({
       totalRows: 20,
       staleRows: [],
       initialProgress: {
         state: 'stopped',
+        inFlightCount: 0,
         items: [
           { id: 'r0', state: 'completed' },
           { id: 'r1', state: 'completed' },
-          ...cancelledItems,
+          ...notStartedItems,
         ],
       },
     });
@@ -598,9 +607,8 @@ describe('BaseGrid AI column UI', () => {
       continueBtn.click();
 
       await vi.waitFor(() => {
-        expect(fixture.retryCalls).toEqual([
-          { batchId: 'batch_1', rowIds: cancelledItems.map(item => item.id) },
-        ]);
+        expect(fixture.resumeCalls).toEqual(['batch_1']);
+        expect(fixture.retryCalls).toEqual([]);
       });
     } finally {
       app.unmount();

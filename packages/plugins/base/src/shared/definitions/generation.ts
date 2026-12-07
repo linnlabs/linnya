@@ -45,8 +45,7 @@ export type BaseGenerationItem =
       readonly state: 'skipped';
       readonly reason: 'manual_value' | 'row_changed' | 'row_unavailable' | 'settings_changed';
     };
-export interface BaseGenerationProgress {
-  readonly state: GenerationProgress['state'];
+export interface BaseGenerationProgress extends Pick<GenerationProgress, 'state' | 'inFlightCount'> {
   readonly items: readonly BaseGenerationItem[];
 }
 export type BaseGenerationStart =
@@ -67,6 +66,8 @@ export interface BaseGenerationOperations {
   submit(
     target: BaseGenerationTarget & { viewId?: string; scope: BaseGenerationScope }
   ): Promise<BaseGenerationStart>;
+  /** 使用原批次再次确认，宿主只派发手动停止前从未开始的项。 */
+  resume(containerId: string, batchId: string): Promise<BaseGenerationStart>;
   retry(
     containerId: string,
     batchId: string,

@@ -23,11 +23,13 @@ export type GenerationOutput = { readonly modelId: string } & (
 export type GenerationFailure = 'text_generation.model_not_configured' | 'image_generation.model_not_configured'
   | 'image_shape_mismatch' | 'cancelled' | 'network' | 'provider_rejected' | 'invalid_response' | 'writeback_failed';
 export type GenerationItemStatus = { readonly id: string } & (
-  | { readonly state: 'queued' | 'running' | 'completed' }
+  | { readonly state: 'queued' | 'running' | 'completed' | 'not_started' }
   | { readonly state: 'failed'; readonly reason: GenerationFailure }
 );
 export interface GenerationProgress {
-  readonly state: 'running' | 'finished' | 'stopped' | 'consecutive_failures';
+  readonly state: 'running' | 'stopping' | 'finished' | 'stopped' | 'consecutive_failures';
+  /** 已派发且仍在等待模型或写回的项数。 */
+  readonly inFlightCount: number;
   readonly items: readonly GenerationItemStatus[];
 }
 export type GenerationStart = { readonly status: 'started'; readonly batch: GenerationBatch }
@@ -36,7 +38,12 @@ export interface GenerationBatch {
   progress(): GenerationProgress;
   /** 等待当前轮的模型调用与插件写回都结算。 */
   settled(): Promise<void>;
+  /** 用户停止派发，在途结果继续结算。 */
   stop(): void;
+  /** 生命周期结束时立即取消排队和在途请求，已经开始的写回仍须等待。 */
+  abort(): void;
+  /** 用新的界面事件确认，只继续手动停止时从未派发的项。 */
+  resume(event: unknown): Promise<GenerationStart>;
   cancelItem(id: string): void;
   retry(event: unknown, failedItemIds: readonly string[]): Promise<GenerationStart>;
 }

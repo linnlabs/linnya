@@ -98,8 +98,9 @@ describe('BaseGrid AI 生成列反馈与过期刷新', () => {
     const generation: BaseGenerationOperations = {
       configure: async () => ({ revision: 2 }),
       submit: async () => ({ status: 'nothing_to_generate', items: [] }),
+      resume: async () => ({ status: 'invalid_request' }),
       retry: async () => ({ status: 'invalid_request' }),
-      progress: async () => ({ state: 'finished', items: [] }),
+      progress: async () => ({ state: 'finished', inFlightCount: 0, items: [] }),
       stop: async () => {},
       cancelItem: async () => {},
       release: async () => {},
@@ -228,12 +229,12 @@ describe('BaseGrid AI 生成列反馈与过期刷新', () => {
   it('列头状态按口径区分：用户停止未生成不标异常；真失败显示可读「失败 N」而非「!N」；过期显示「过期 N」', async () => {
     let currentProgress: BaseGenerationProgress = {
       state: 'stopped',
+      inFlightCount: 0,
       items: [
         { id: 'r0', state: 'completed' },
         ...Array.from({ length: 16 }, (_, idx) => ({
           id: `r${idx + 1}`,
-          state: 'failed' as const,
-          reason: 'cancelled' as const,
+          state: 'not_started' as const,
         })),
       ],
     };
@@ -260,6 +261,7 @@ describe('BaseGrid AI 生成列反馈与过期刷新', () => {
     const generation: BaseGenerationOperations = {
       configure: async () => ({ revision: 2 }),
       submit: async () => ({ status: 'started', batchId: 'b_hdr', total: currentProgress.items.length, skipped: 0 }),
+      resume: async () => ({ status: 'invalid_request' }),
       retry: async () => ({ status: 'started', batchId: 'b_hdr', total: 2, skipped: 0 }),
       progress: async () => currentProgress,
       stop: async () => {},
@@ -313,7 +315,7 @@ describe('BaseGrid AI 生成列反馈与过期刷新', () => {
       app.mount(host);
       await nextTick();
 
-      // 场景 1：仅停止取消（16 行 cancelled，0 真失败）——列头绝不出现异常角标，也不挂空容器。
+      // 场景 1：仅停止取消（16 行未派发，0 真失败）——列头绝不出现异常角标，也不挂空容器。
       gridRef.value?.openGenerationRunDialog(columns[1]);
       await nextTick();
       document.body.querySelector<HTMLButtonElement>('[data-generation-run-sample="true"]')?.click();
@@ -326,6 +328,7 @@ describe('BaseGrid AI 生成列反馈与过期刷新', () => {
       // 场景 2：真失败 2 行——列头显示可读「失败 2」（绝非「!2」），悬停提示说明详情。
       currentProgress = {
         state: 'finished',
+        inFlightCount: 0,
         items: [
           { id: 'r0', state: 'completed' },
           { id: 'r1', state: 'failed', reason: 'provider_rejected' },
@@ -346,6 +349,7 @@ describe('BaseGrid AI 生成列反馈与过期刷新', () => {
       // 场景 3：无失败但有 2 行过期——列头显示可读「过期 2」（绝非孤零零的数字「2」）。
       currentProgress = {
         state: 'finished',
+        inFlightCount: 0,
         items: [{ id: 'r0', state: 'completed' }],
       };
       staleRows = [
@@ -365,6 +369,7 @@ describe('BaseGrid AI 生成列反馈与过期刷新', () => {
       // 场景 4：运行中——列头显示进度与停止钮，不显示失败角标。
       currentProgress = {
         state: 'running',
+        inFlightCount: 1,
         items: [
           { id: 'r0', state: 'completed' },
           { id: 'r1', state: 'running' },

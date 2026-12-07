@@ -4,6 +4,7 @@ import type {
   BaseGenerationOperations,
   BaseGenerationProgress,
   BaseGenerationSettings,
+  BaseGenerationStart,
 } from '@plugin/base/shared';
 import type { BaseGridColumn } from '../features/grid';
 import { appendAssetsToValue, parseAssetsValue } from '../features/grid';
@@ -102,6 +103,24 @@ export function createDevGenerationController(
     return { id: rowId, state: 'completed' };
   }
 
+  function completeItems(
+    batchId: string,
+    rowIds: readonly string[]
+  ): BaseGenerationStart {
+    const batch = batches.get(batchId);
+    if (!batch) return { status: 'invalid_request' };
+    const col = options.getColumns().find(c => c.id === batch.columnId);
+    const config = settingsByCol.get(batch.columnId) ?? col?.generation;
+    if (!config) return { status: 'invalid_request' };
+    batch.items = batch.items.map(item =>
+      rowIds.includes(item.id)
+        ? applyRowGeneration(item.id, batch.columnId, config.settings, batchId)
+        : item
+    );
+    batch.state = batch.items.some(i => i.state === 'running') ? 'running' : 'finished';
+    return { status: 'started', batchId };
+  }
+
   const port: BaseGenerationOperations = {
     async configure(target) {
       const prev = settingsByCol.get(target.columnId);
@@ -170,34 +189,40 @@ export function createDevGenerationController(
       });
       return { status: 'started', batchId };
     },
-    async retry(_containerId, batchId, rowIds) {
+    async resume(_containerId, batchId) {
       const batch = batches.get(batchId);
-      if (!batch) return { status: 'invalid_request' };
-      const col = options.getColumns().find(c => c.id === batch.columnId);
-      const config = settingsByCol.get(batch.columnId) ?? col?.generation;
-      if (!config) return { status: 'invalid_request' };
-      batch.items = batch.items.map(item =>
-        rowIds.includes(item.id)
-          ? applyRowGeneration(item.id, batch.columnId, config.settings, batchId)
-          : item
+      if (!batch || batch.state !== 'stopped') return { status: 'invalid_request' };
+      return completeItems(
+        batchId,
+        batch.items.filter(i => i.state === 'not_started').map(i => i.id)
       );
-      batch.state = batch.items.some(i => i.state === 'running') ? 'running' : 'finished';
-      return { status: 'started', batchId };
+    },
+    async retry(_containerId, batchId, rowIds) {
+      const items = batches.get(batchId)?.items;
+      if (!rowIds.every(id => items?.some(item => item.id === id && item.state === 'failed')))
+        return { status: 'invalid_request' };
+      return completeItems(batchId, rowIds);
     },
     async progress(_containerId, batchId) {
       const batch = batches.get(batchId);
-      if (!batch) return { state: 'finished', items: [] };
-      return { state: batch.state, items: [...batch.items] };
+      if (!batch) return { state: 'finished', inFlightCount: 0, items: [] };
+      return {
+        state: batch.state,
+        inFlightCount: batch.items.filter(i => i.state === 'running').length,
+        items: [...batch.items],
+      };
     },
     async stop(_containerId, batchId) {
       const batch = batches.get(batchId);
       if (!batch) return;
-      batch.state = 'stopped';
-      batch.items = batch.items.map(item =>
-        item.state === 'running' || item.state === 'queued'
-          ? { id: item.id, state: 'failed', reason: 'cancelled' }
-          : item
+      completeItems(
+        batchId,
+        batch.items.filter(i => i.state === 'running').map(i => i.id)
       );
+      batch.items = batch.items.map(item =>
+        item.state === 'queued' ? { id: item.id, state: 'not_started' } : item
+      );
+      batch.state = 'stopped';
     },
     async cancelItem(_containerId, batchId, rowId) {
       const batch = batches.get(batchId);
