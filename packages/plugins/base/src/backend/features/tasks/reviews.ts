@@ -17,7 +17,7 @@ export const reviewMigration: PluginMigrationDefinition = {
 const review = z.object({
   rowId: z.string(),
   version: z.number(),
-  action: z.enum(['return', 'approve']),
+  action: z.enum(['return', 'approve', 'reclaim']),
   note: z.string(),
 });
 export function latestPageReviews(

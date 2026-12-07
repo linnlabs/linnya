@@ -235,7 +235,7 @@ it('reviews only from the authenticated user entry, replays receipts and returns
     result: expect.arrayContaining([expect.objectContaining({ rowId })]),
   });
   expect(await cli(['task', 'approve', table, rowId, '1', 'review'])).toMatchObject({
-    code: 'human_review_required',
+    code: 'user_interface_required',
   });
   const request = { action: 'return', table, rowId, revision: 1, key: 'r1', note: '请核对引文' };
   const returned = ui(request);
@@ -294,7 +294,7 @@ it('requires an authenticated reviewer and rejects an invalid role change withou
   const request = { action: 'approve', table: p.table, rowId, revision: 1, key: 'audit' };
   expect(
     handleTaskRequest(p.db, createBaseRows(), { rendererSessionId: 'reviewer' }, request)
-  ).toMatchObject({ ok: false, code: 'human_review_required' });
+  ).toMatchObject({ ok: false, code: 'user_interface_required' });
   const before = p.layout().revision;
   expect(
     setRoles(p.db, p.projectId, {
@@ -544,4 +544,61 @@ it('projects task controls with hidden role fields and uses only the host conver
   expect(withActionActor(run, () => action('claim', 'retake'))).toMatchObject({ ok: true });
   expect(withActionActor(run, () => action('submit', 'deliver'))).toMatchObject({ ok: true });
   expect(p.records.read(id)?.values[p.roles.status]).toBe(p.review);
+});
+
+it('keeps ownership and status together when a person reclaims or edits a task', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const rowId = p.seed({ [p.roles.status]: p.todo });
+  const request = { action: 'reclaim', table: p.table, rowId, revision: 3, key: 'take-back' };
+  expect(await p.cli(['task', 'claim', p.table, rowId, '1', 'start'])).toMatchObject({ ok: true });
+  expect(p.records.write({ kind: 'release', id: rowId, expectedRevision: 3 })).toMatchObject({
+    kind: 'caller_unavailable',
+  });
+  expect(p.ui(request)).toMatchObject({ ok: false, code: 'reclaim_unavailable' });
+  const source = p.rowsFor(p.db, p.projectId, true).source;
+  const edit = {
+    containerId: p.table,
+    rowId,
+    expectedVersion: 3,
+    columnId: p.roles.status,
+    value: p.done,
+  };
+  expect(await source.writeCell(edit)).toMatchObject({
+    ok: false,
+    message: expect.stringContaining('领取对话'),
+  });
+  expect(p.records.read(rowId)).toMatchObject({
+    revision: 3,
+    claimedByConversationId: 'editor',
+    values: { [p.roles.status]: p.doing },
+  });
+  for (const action of ['reclaim', 'approve', 'return'])
+    expect(
+      await p.cli([
+        'task',
+        action,
+        p.table,
+        rowId,
+        '3',
+        'audit',
+        ...(action === 'return' ? ['再核对'] : []),
+      ])
+    ).toMatchObject({ code: 'user_interface_required' });
+  const manual = p.seed({ [p.roles.status]: p.doing });
+  expect(p.ui({ ...request, rowId: manual, revision: 1 })).toMatchObject({
+    ok: true,
+    result: { version: 2 },
+  });
+  expect(p.ui({ ...request, rowId: manual, revision: 1 })).toMatchObject({
+    ok: true,
+    result: { version: 2 },
+  });
+  const pending = p.seed({ [p.roles.status]: p.review });
+  expect(
+    p.ui({ ...request, action: 'return', rowId: pending, revision: 1, note: '  ' })
+  ).toMatchObject({ code: 'note_required' });
+  expect(p.records.read(pending)?.revision).toBe(1);
 });

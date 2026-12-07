@@ -13,8 +13,9 @@ export const taskMessage = z.discriminatedUnion('action', [
   reviewTarget.extend({ action: z.literal('claim') }),
   reviewTarget.extend({ action: z.literal('release') }),
   reviewTarget.extend({ action: z.literal('submit'), note: z.string().optional() }),
+  reviewTarget.extend({ action: z.literal('reclaim') }),
   reviewTarget.extend({ action: z.literal('approve') }),
-  reviewTarget.extend({ action: z.literal('return'), note: z.string().trim().min(1) }),
+  reviewTarget.extend({ action: z.literal('return'), note: z.string().trim() }),
 ]);
 
 const button = z.strictObject({
@@ -27,7 +28,14 @@ export const taskRow = z.strictObject({
   claimantLabel: z.string().nullable(),
   claimedByOther: z.boolean().optional(),
   lastActivityAt: z.number().nullable(),
-  actions: z.strictObject({ claim: button, submit: button, release: button }),
+  actions: z.strictObject({
+    claim: button,
+    submit: button,
+    release: button,
+    reclaim: button.optional(),
+    approve: button.optional(),
+    return: button.optional(),
+  }),
 });
 export const taskReply = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(true), result: z.object({ version: z.int() }) }),

@@ -3,12 +3,12 @@ import { replayHandoff, saveHandoff } from './handoffs';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
 import { requireBaseProject } from '../baseDocument/content';
-import { transition, type TaskCaller } from './functions/taskRules';
+import { isHumanAction, transition, type TaskCaller } from './functions/taskRules';
 import { TaskFailure } from './functions/resolveTaskBindings';
 import { taskScope } from './query';
 import { priorReview, latestPageReviews } from './reviews';
 export interface TaskAction {
-  action: 'claim' | 'release' | 'submit' | 'approve' | 'return';
+  action: 'claim' | 'release' | 'submit' | 'approve' | 'return' | 'reclaim';
   rowId: string;
   revision: number;
   key: string;
@@ -26,9 +26,11 @@ export function actOnTask(
     requireBaseProject(db, table, project);
     const { records } = access;
     const { action, rowId, revision, key, note } = request;
-    if (action === 'approve' || action === 'return') {
+    if (isHumanAction(action)) {
       if (caller.kind !== 'user')
-        throw new TaskFailure('human_review_required', '只有宿主确认的人类可以审核。');
+        throw new TaskFailure('user_interface_required', '请在界面上收回或审核任务。');
+      if (action === 'return' && !note.trim())
+        throw new TaskFailure('note_required', '请填写退回意见。');
       const previous = priorReview(db, table, key);
       if (previous) {
         if (

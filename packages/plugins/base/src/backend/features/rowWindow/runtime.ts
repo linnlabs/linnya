@@ -11,6 +11,9 @@ export function createBaseRows(open: OpenBaseRecords = openBaseRecords) {
       return readLayout(db, id);
     };
     return {
+      db,
+      projectId,
+      projectTasks,
       access,
       source: createRecordWindowSource(db, projectId, access, layoutFor, projectTasks),
       layoutFor,

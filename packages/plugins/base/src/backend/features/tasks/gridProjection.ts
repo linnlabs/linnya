@@ -3,7 +3,7 @@ import { listProjectAgents, type ProjectAgentEntry } from '@plugin/backend/proje
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { BaseGridTaskRowState } from '../../../shared/definitions/tasks';
 import { taskScope } from './query';
-import { categoryOf, type TaskCaller } from './functions/taskRules';
+import { reclaimUnavailable, categoryOf, type TaskCaller } from './functions/taskRules';
 import { taskBindings } from './bindings';
 import { readLayout } from '../baseDocument/content';
 import type { BaseLayout } from '../baseDocument/layout';
@@ -86,6 +86,18 @@ export function gridTaskProjection(
           claim: state(status === 'todo', claimReason),
           submit: state(status === 'doing', ownerReason),
           release: state(status === 'doing', ownerReason),
+          reclaim: state(
+            caller.kind === 'user' && status === 'doing',
+            owner ? reclaimUnavailable : undefined
+          ),
+          approve: state(
+            caller.kind === 'user' && status === 'review',
+            owner ? '任务仍由对话领取。' : undefined
+          ),
+          return: state(
+            caller.kind === 'user' && status === 'review',
+            owner ? '任务仍由对话领取。' : undefined
+          ),
         },
       };
     },

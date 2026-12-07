@@ -184,7 +184,7 @@ Agent 用 `write add` 或 `write batch` 登记。任务命令以行 ID、内容�
 
 领取、释放与交付按表、对话和幂等键保存原回执。领取回执带依据、产出和最近退回意见；提交保存交付说明，供人审核时读取。SQLite 集成用例和生产 CLI 共用记录端口的 `readCaller`、`claim` 和 `release`；三份同版本请求只成功一份。
 
-本地 Renderer 可通过 `base:tasks` 读取项目待处理项、发出通过或退回命令。审核会把行改到完成或待办，保留指派。退回意见、版本和幂等回执在同一笔事务里保存。Agent CLI 的审核请求返回 `human_review_required`。领取、提交和主动释放在同一事务中变更状态与宿主领取者。具名指派取当前运行的 Agent ID，释放后其他对话可重新领取。
+本地 Renderer 可通过 `base:tasks` 读取项目待处理项、发出通过或退回命令。审核会把行改到完成或待办，保留指派。退回意见、版本和幂等回执在同一笔事务里保存。收回、通过、退回仅允许界面上的人操作，CLI 返回 `user_interface_required`。退回需要非空意见，下次领取回执带出 `returnNote`。手动设为进行中且没有领取者的行可直接收回。若有领取对话，宿主目前只支持由原对话释放，收回返回 `reclaim_unavailable`，行版本、状态和领取者一起保留。领取、提交和主动释放在同一事务中变更状态与宿主领取者。具名指派取当前运行的 Agent ID，释放后其他对话可重新领取。
 
 命令入口、错误处置和随包技能见 [CLI 帮助](./src/cli/features/usage/baseCliUsage.ts) 和 [任务技能](./resources/skills/base-tasks/SKILL.md)。
 

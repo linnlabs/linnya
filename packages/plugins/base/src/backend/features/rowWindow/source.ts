@@ -1,3 +1,4 @@
+import { statusEditProblem } from '../tasks/statusEdit';
 import { gridTaskProjection } from '../tasks/gridProjection';
 import { relationTitles } from './relationTitles';
 import { canGroup } from '../recordQuery/viewConditions';
@@ -226,6 +227,9 @@ export function createRecordWindowSource(
         return { ok: false, code: 'not_found', message: '目标单元格已不在。' };
       const parsed = baseColumnTypes[col.type].parse(value, columnContext(access, col));
       if (!parsed.ok) return { ok: false, code: 'invalid_value', message: parsed.message };
+      const problem =
+        projectTasks && statusEditProblem(db, projectId, layout, row, { [columnId]: parsed.value });
+      if (problem) return { ok: false, code: 'invalid_value', message: problem.message };
       const result = records.write({
         kind: 'set',
         id: rowId,
