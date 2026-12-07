@@ -4,7 +4,7 @@ import {
 } from '@plugin/renderer/pluginIpcClient';
 import type { BaseCellWrite, BaseRowWindow } from '../../../shared/definitions/rowWindow';
 import type { BaseGridTaskRowState, BaseGridTaskPort } from '../../../shared/definitions/tasks';
-import { taskInvoke, taskReply } from '../../../shared/features/tasks/messages';
+import { taskInvoke, taskNotesReply, taskReply } from '../../../shared/features/tasks/messages';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
 
 export function createTaskPort(maxRows: number, target?: { projectId: string; statusId: string }) {
@@ -28,6 +28,17 @@ export function createTaskPort(maxRows: number, target?: { projectId: string; st
     getRowState(row) {
       const saved = states.get(row.rowId);
       return row.task ?? (saved?.version === row.version ? saved.task : null);
+    },
+    async readNotes(table, rowId) {
+      const reply = await invokeRendererPluginIpc<unknown>(basePluginMeta.id, taskInvoke, {
+        action: 'notes',
+        table,
+        rowId,
+      });
+      if (!reply.success) throw new Error(reply.userMessage?.fallback ?? reply.error);
+      const result = taskNotesReply.parse(reply.data);
+      if (!result.ok) throw new Error(result.message);
+      return result.result;
     },
     async executeAction({ containerId: table, rowId, version: revision, action, note }) {
       const intent = JSON.stringify([table, rowId, revision, action, note]);

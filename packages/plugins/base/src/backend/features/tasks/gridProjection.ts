@@ -2,7 +2,6 @@ import type { SemanticRecord, SemanticRecordPort } from '@plugin/backend/semanti
 import { listProjectAgents, type ProjectAgentEntry } from '@plugin/backend/projectReadRuntime';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { BaseGridTaskRowState } from '../../../shared/definitions/tasks';
-import { taskScope } from './query';
 import { categoryOf, type TaskCaller } from './functions/taskRules';
 import { taskBindings } from './bindings';
 import { readLayout } from '../baseDocument/content';
@@ -37,8 +36,7 @@ export function gridTaskProjection(
 ) {
   const fields = gridTaskBindings(db, project, table, layout);
   if (!fields) return;
-  const caller = handoffCaller(records),
-    scope = taskScope(db, project, records);
+  const caller = handoffCaller(records);
   let agents: readonly ProjectAgentEntry[] | undefined;
   const readClaim = db.prepare(
     `SELECT json_extract(receipt_json,'$.agentId') AS agentId FROM base_task_handoffs WHERE table_id=? AND row_id=? AND action='claim' AND conversation_id=? ORDER BY version DESC LIMIT 1`
@@ -62,16 +60,6 @@ export function gridTaskProjection(
         }
       }
       const status = categoryOf(fields, row);
-      const claimReason = owner
-        ? '任务已被领取。'
-        : caller.kind === 'user'
-          ? '领取需要宿主提供当前对话。'
-          : scope.claimProblem(row, fields, caller)?.message;
-      const ownerReason = other
-        ? '只有领取对话可以交付或释放。'
-        : !owner
-          ? '任务尚未领取。'
-          : undefined;
       const state = (visible: boolean, disabledReason?: string) => ({
         visible,
         disabled: !!disabledReason,
@@ -83,9 +71,6 @@ export function gridTaskProjection(
         claimedByOther: other,
         lastActivityAt: row.lastActivityAt,
         actions: {
-          claim: state(status === 'todo', claimReason),
-          submit: state(status === 'doing', ownerReason),
-          release: state(status === 'doing', ownerReason),
           reclaim: state(caller.kind === 'user' && status === 'doing'),
           approve: state(
             caller.kind === 'user' && status === 'review',

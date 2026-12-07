@@ -50,8 +50,8 @@ export function saveReview(
   key: string
 ) {
   db.prepare(
-    'INSERT INTO base_task_reviews(table_id,row_id,version,action,note,intent) VALUES(?,?,?,?,?,?)'
-  ).run(table, rowId, version, action, note, key);
+    'INSERT INTO base_task_reviews(table_id,row_id,version,action,note,intent,created_at) VALUES(?,?,?,?,?,?,?)'
+  ).run(table, rowId, version, action, note, key, Date.now());
 }
 export function priorReview(db: PluginSqliteDatabasePort, table: string, key: string) {
   const raw = db

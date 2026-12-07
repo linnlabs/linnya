@@ -65,7 +65,7 @@ export function saveHandoff(
   result: HandoffReceipt
 ) {
   db.prepare(
-    'INSERT INTO base_task_handoffs(table_id,conversation_id,intent,row_id,from_version,version,action,note,receipt_json) VALUES(?,?,?,?,?,?,?,?,?)'
+    'INSERT INTO base_task_handoffs(table_id,conversation_id,intent,row_id,from_version,version,action,note,receipt_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)'
   ).run(
     table,
     conversation,
@@ -75,7 +75,8 @@ export function saveHandoff(
     result.version,
     result.action,
     result.note,
-    JSON.stringify(result)
+    JSON.stringify(result),
+    Date.now()
   );
 }
 export function submissionNotes(

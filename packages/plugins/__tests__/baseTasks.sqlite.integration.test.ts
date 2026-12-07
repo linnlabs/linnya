@@ -451,6 +451,23 @@ it('serializes competing task commands, rolls back a rejected host claim, and ke
   expect(await cli([...second.slice(0, -1), '换一份说明'], winner)).toMatchObject({
     code: 'idempotency_conflict',
   });
+  const history = () => ui({ action: 'notes', table, rowId: row });
+  expect(history()).toMatchObject({
+    ok: true,
+    result: [
+      { kind: 'submit', note: '原始出处已补齐', createdAt: expect.any(Number) },
+      { kind: 'return', note: '请补原始出处', createdAt: expect.any(Number) },
+      { kind: 'submit', note: '交付第一稿', createdAt: expect.any(Number) },
+    ],
+  });
+  expect(ui({ action: 'notes', table, rowId: p.seed({ [r.status]: p.todo }) })).toEqual({
+    ok: true,
+    result: [],
+  });
+  expect(ui({ action: 'notes', table, rowId: 'missing' })).toMatchObject({
+    ok: false,
+    code: 'record_unavailable',
+  });
   expect(await cli(first, winner)).toEqual(attempts.find(a => a.ok));
   expect(read()).toEqual(final);
   expect(await cli(['task', 'waiting'])).toMatchObject({ result: [] });
@@ -612,7 +629,7 @@ it('reads a task window spanning two tables in stable table and manual row order
   expect(at.mock.calls.map(([r]) => r.limit)).toEqual([1, 1]);
 });
 
-it('projects task controls with hidden role fields and uses only the host conversation for grid handoffs', async ({
+it('projects human review controls even when the status column is hidden', async ({
   onTestFinished,
 }) => {
   const p = await tasks();
@@ -625,37 +642,28 @@ it('projects task controls with hidden role fields and uses only the host conver
       columnIds: [p.roles.instructions],
       window: { kind: 'range', start: 0, limit: 1 },
     });
-  const run = {
-    kind: 'run',
-    runId: 'editor-run',
-    rootRunId: 'editor-run',
-    parentRunId: null,
-    toolCallId: null,
-    conversationId: 'editor',
-  } as const;
-  const action = (action: 'claim' | 'release' | 'submit', key: string) =>
-    p.ui({ action, table: p.table, rowId: id, revision: p.records.read(id)?.revision, key });
   expect((await window()).rows[0]).toMatchObject({
     cells: { [p.roles.instructions]: null },
-    task: { actions: { claim: { visible: true, disabled: true } } },
+    task: { actions: { reclaim: { visible: false } } },
   });
-  expect(action('claim', 'without-conversation')).toMatchObject({
-    ok: false,
-    code: 'conversation_required',
-  });
-  expect(withActionActor(run, () => action('claim', 'take'))).toMatchObject({ ok: true });
-  expect((await window()).rows[0].task).toMatchObject({
+  for (const action of ['claim', 'release', 'submit']) {
+    expect(() => p.ui({ action, table: p.table, rowId: id, revision: 1, key: action })).toThrow();
+  }
+  expect(await p.cli(['task', 'claim', p.table, id, '1', 'take'])).toMatchObject({ ok: true });
+  const owned = (await window()).rows[0];
+  expect(owned.task).toMatchObject({
     claimantLabel: 'editor',
     claimedByOther: true,
-    actions: { release: { disabled: true } },
+    actions: { reclaim: { visible: true, disabled: false } },
   });
+  expect(owned.task?.actions).not.toHaveProperty('claim');
   expect(
-    withActionActor({ ...run, conversationId: 'other' }, () => action('claim', 'race'))
-  ).toMatchObject({ ok: false, code: 'already_claimed', claimedByLabel: 'editor' });
-  expect(withActionActor(run, () => action('release', 'pause'))).toMatchObject({ ok: true });
-  expect(withActionActor(run, () => action('claim', 'retake'))).toMatchObject({ ok: true });
-  expect(withActionActor(run, () => action('submit', 'deliver'))).toMatchObject({ ok: true });
-  expect(p.records.read(id)?.values[p.roles.status]).toBe(p.review);
+    await p.cli(['task', 'submit', p.table, id, String(owned.version), 'deliver', '校稿已完成'])
+  ).toMatchObject({ ok: true });
+  expect((await window()).rows[0].task?.actions.approve).toMatchObject({
+    visible: true,
+    disabled: false,
+  });
 });
 
 it('keeps ownership and status together when a person reclaims or edits a task', async ({
