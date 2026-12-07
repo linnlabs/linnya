@@ -27,9 +27,6 @@ function createDetailNotesFixture(options?: {
     claimedByOther: false,
     lastActivityAt: Date.now() - 60_000,
     actions: {
-      claim: { visible: false, disabled: true },
-      submit: { visible: false, disabled: true },
-      release: { visible: false, disabled: true },
       reclaim: { visible: false, disabled: false },
       approve: { visible: true, disabled: false },
       return: { visible: true, disabled: false },

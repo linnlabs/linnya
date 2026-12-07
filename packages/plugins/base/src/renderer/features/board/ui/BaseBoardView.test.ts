@@ -305,9 +305,6 @@ describe('BaseBoardView', () => {
         claimantLabel: null,
         lastActivityAt: null,
         actions: {
-          claim: { visible: true, disabled: true },
-          submit: { visible: false, disabled: true },
-          release: { visible: false, disabled: true },
           reclaim: { visible: false, disabled: false },
           approve: { visible: false, disabled: false },
           return: { visible: false, disabled: false },
@@ -319,9 +316,6 @@ describe('BaseBoardView', () => {
         claimedByOther: true,
         lastActivityAt: Date.now() - 60_000,
         actions: {
-          claim: { visible: false, disabled: true },
-          submit: { visible: false, disabled: true },
-          release: { visible: false, disabled: true },
           reclaim: { visible: true, disabled: false },
           approve: { visible: false, disabled: false },
           return: { visible: false, disabled: false },
@@ -333,9 +327,6 @@ describe('BaseBoardView', () => {
         claimedByOther: false,
         lastActivityAt: Date.now() - 30_000,
         actions: {
-          claim: { visible: false, disabled: true },
-          submit: { visible: false, disabled: true },
-          release: { visible: false, disabled: true },
           reclaim: { visible: false, disabled: false },
           approve: { visible: true, disabled: false },
           return: { visible: true, disabled: false },
