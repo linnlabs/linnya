@@ -101,83 +101,15 @@
   color: var(--color-text-tertiary);
 }
 
-/*
- * 筛选按钮。触发器是组件库 CustomSelect 的 minimal 触发器，这里只给两种状态的外观：
- * - 未筛选：安静的文字按钮；悬停或菜单打开时出现 hover 底色，文字提到主文字色。
- * - 已筛选：中性浅底的标签配主文字色（不用强调色，免得工具条上一片绿）；文字段和清除按钮各自悬停时加深一档。
- * 悬停规则带 :not(:disabled)，与组件库触发器的悬停规则同权重，靠本文件后加载生效；改选择器时保持权重。
- */
-.project-overview-filter {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  height: var(--control-height-md);
-  border-radius: var(--radius-md);
-}
-
-.project-overview-filter.is-active {
-  background-color: var(--color-bg-subtle);
-  /* 清除按钮叠在有底色的标签上，悬停用高一档的底色才看得出来。 */
-  --linnya-ui-icon-button-hover-bg: var(--linnya-ui-icon-button-hover-bg-raised);
-}
-
-.project-overview-filter .project-overview-filter__trigger {
-  height: var(--control-height-md);
-  /* 右侧给组件库的箭头留位：箭头距边 10px、宽 14px，再留 4px 与文字的间隙，共 28px。 */
-  padding: 0 calc(var(--space-6) + var(--space-1)) 0 var(--space-2-5);
-  border-radius: var(--radius-md);
-  color: var(--color-text-secondary);
-  transition:
-    color var(--duration-micro) var(--ease-standard),
-    background-color var(--duration-micro) var(--ease-standard);
-}
-
-.project-overview-filter .project-overview-filter__trigger:hover:not(:disabled),
-.project-overview-filter .project-overview-filter__trigger[aria-expanded='true'] {
-  color: var(--color-text-primary);
-  background-color: var(--color-bg-hover);
-}
-
-/* 组件库的触发器关掉了默认焦点环，minimal 又没有边框可变色，这里补回键盘焦点环。 */
-.project-overview-filter .project-overview-filter__trigger:focus-visible {
-  outline: var(--focus-ring-width) solid var(--color-focus-ring);
-  outline-offset: var(--focus-ring-offset);
-}
-
-.project-overview-filter.is-active .project-overview-filter__trigger {
-  padding: 0 var(--space-1-5) 0 var(--space-2-5);
-  color: var(--color-text-primary);
-}
-
-.project-overview-filter__text {
-  max-width: 220px;
-}
-
-.project-overview-filter__clear {
-  margin-right: var(--space-1-5);
-}
-
-/* 只能清除的字段条件：与已筛选的标签同一外观，文字不可点。 */
-.project-overview-condition__text {
-  max-width: 220px;
-  padding: 0 var(--space-1-5) 0 var(--space-2-5);
-  overflow: hidden;
-  font-size: var(--font-size-body);
-  color: var(--color-text-primary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* 保存的筛选“更多”菜单、合并目标菜单等手动定位的菜单外壳。 */
 .project-overview-filter__menu {
   position: fixed;
   z-index: var(--linnya-ui-layer-popover);
 }
 
-
 /*
  * 手动定位的菜单（套在上面的外壳里）按内容在这个范围内伸缩。
- * 工具条筛选菜单由组件库挂到 body，宽度由 ProjectOverviewFilterMenu 的 menuWidth 定，不受这里影响。
+ * 工具条筛选是组件库的 FilterMenu，菜单挂到 body，宽度由它的 menuWidth 定，不受这里影响。
  */
 .project-overview-filter__menu .project-overview-filter__options {
   min-width: 180px;

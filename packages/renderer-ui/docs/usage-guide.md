@@ -66,7 +66,9 @@ canvasContext.font = `24px ${font.resolvedFamily}`;
 | 页块标题 | `@linnya/renderer-ui` 的 `PageSectionHeader` | 页面或面板分区标题。 |
 | 回到底部按钮 | `@linnya/renderer-ui` 的 `ScrollToBottomButton` | 长滚动内容的吸底辅助按钮。 |
 | 字数统计 | `@linnya/renderer-ui` 的 `CharacterCount` | 表单输入限制提示。 |
+| 工具条筛选 | `@linnya/renderer-ui` 的 `FilterMenu`、`FilterConditionChip` | 按一个字段在选项里选一项的筛选按钮，筛选后变成带清除的标签；只能清除的条件用 `FilterConditionChip`。字段与条件的含义归调用方。 |
 | 日期/时间 | `@linnya/renderer-ui` 的 `SimpleDatePicker`、`TimePicker`、`MonthCalendar` | 图标打开的日期面板、可直接输入的时间框、平铺在界面里的月历（选日或只标日期）；日期触发器业务样式通过 `classNames.trigger` 扩展。 |
+| 周期编辑 | `@linnya/renderer-ui` 的 `RecurrenceFields` | 重复方式、钟点、间隔、星期、几号与自定义写法的编辑行；受控草稿，转换与校验归调用方。 |
 | 颜色选择 | `@linnya/renderer-ui` 的 `ColorPickerPanel` | 文本/背景色选择；业务 owner 提供色板定义、标题、清除文案与 `labelResolver`。 |
 
 ## 组件家族与防绕行对照表

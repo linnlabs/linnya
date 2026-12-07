@@ -18,7 +18,7 @@
         >
           <template #icon><SearchIcon /></template>
         </CustomTextInput>
-        <ProjectOverviewFilterMenu
+        <FilterMenu
           :label="message('workspace.projectOverview.conversations.filter.agent')"
           :value-text="agentFilterText"
           :active-text="filterText('workspace.projectOverview.conversations.filter.agent', agentFilterText)"
@@ -28,7 +28,7 @@
           @update:model-value="setAgentFilter"
           @clear="setAgentFilter(ALL)"
         />
-        <ProjectOverviewFilterMenu
+        <FilterMenu
           :label="message('workspace.projectOverview.conversations.filter.activity')"
           :value-text="activityFilterText"
           :active-text="filterText('workspace.projectOverview.conversations.filter.activity', activityFilterText)"
@@ -38,7 +38,7 @@
           @update:model-value="setActivityFilter"
           @clear="setActivityFilter('any')"
         />
-        <ProjectOverviewFilterMenu
+        <FilterMenu
           :label="message('workspace.projectOverview.conversations.filter.documents')"
           :value-text="documentsFilterText"
           :active-text="documentsFilterText ?? ''"
@@ -332,7 +332,7 @@
 import { computed, nextTick, onMounted, ref, toRef, watch } from 'vue';
 import { useHistoryTime } from '@app/localization';
 import { useOverlayScrollViewport } from '@linnya/renderer-ui/scroll';
-import { BaseButton, CustomTextInput, InlineTextInput, SkeletonRows, type CustomSelectOption } from '@linnya/renderer-ui';
+import { BaseButton, CustomTextInput, FilterMenu, InlineTextInput, SkeletonRows, type CustomSelectOption } from '@linnya/renderer-ui';
 import { ChatIcon, ChevronIcon, PinIcon, SearchIcon } from '@linnya/renderer-ui/icons';
 import {
   PROJECT_CONVERSATIONS_SEARCH_LIMIT,
@@ -373,7 +373,6 @@ import { useProjectConversationQuery } from '../orchestration/useProjectConversa
 import { useProjectOverviewColumnResize } from '../orchestration/useProjectOverviewColumnResize';
 import { useProjectConversationLayoutStore } from '../store/projectConversationLayoutStore';
 import ProjectConversationMoreMenu from './ProjectConversationMoreMenu.vue';
-import ProjectOverviewFilterMenu from './ProjectOverviewFilterMenu.vue';
 
 const props = defineProps<{
   projectId: string;

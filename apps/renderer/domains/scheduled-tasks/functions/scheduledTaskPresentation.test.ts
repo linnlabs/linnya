@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ScheduledTask, ScheduledTaskRun } from '@app/schemas/scheduled-tasks';
 import { SCHEDULED_TASK_MESSAGE_FALLBACKS } from '../definitions/scheduledTaskMessageCatalog';
 import type { ScheduledTaskMessageResolver } from '../definitions/scheduledTaskMessages';
-import { createScheduleDraft, scheduleFromDraft, toggleWeekday, toLocalMonthRange } from './scheduleDraft';
+import { createScheduleDraft, scheduleFromDraft, toLocalMonthRange } from './scheduleDraft';
 import { formatScheduledTaskNotification } from './formatScheduledTaskNotification';
 import { groupTasksByProject, presentRun, presentTaskState, resolveTaskBanner } from './presentScheduledTask';
 
@@ -44,12 +44,6 @@ describe('表单草稿', () => {
     expect(scheduleFromDraft(draft)).toEqual({ kind: 'weekdays', time: '08:30' });
     expect(scheduleFromDraft({ ...draft, kind: 'cron' })).toEqual({ kind: 'cron', expression: '30 8 * * 1-5' });
     expect(createScheduleDraft({ kind: 'cron', expression: '0 9 1,15 * *' }, now).kind).toBe('cron');
-  });
-
-  it('星期至少留一天', () => {
-    expect(toggleWeekday([1], 1)).toEqual([1]);
-    expect(toggleWeekday([1], 5)).toEqual([1, 5]);
-    expect(toggleWeekday([1, 5], 1)).toEqual([5]);
   });
 
   it('月历按整月问运行日期，平闰年与大小月的末尾都对', () => {

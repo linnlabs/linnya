@@ -18,7 +18,7 @@ deep import，或重新建立 Host 级通用组件杂物目录。完整消费示
 
 ## 公开入口
 
-- 包根：BaseButton、IconButton、`resolveIconButtonElement`、Skeleton、SkeletonBlock、SkeletonRows、CommandBar、FloatingToolbar、ToolbarGroup、ToolbarButton、ToolbarColorButton、ToolbarColorSymbol、ToolbarMenuButton、`containsWithControlledPopups`、DropdownPanel、DropdownTransition、ActionButtons、CharacterCount、CustomCheckbox、CustomRadio、Switch、TagChip、SegmentedTabs、PageSectionHeader、ScrollToBottomButton、CustomTextInput、InlineTextInput、SecretInput、CustomTextarea、CustomNumberInput、CustomSlider、CustomSelect、BaseDropdown、TextPopover、Modal、AlertDialog、ImagePreviewModal、DataGrid（及纯函数 `parseTabularText`）、NavList、NavListItem、`useModalPresence`、MonthCalendar、SimpleDatePicker、TimePicker、ColorPickerPanel、DraggablePanel、HoverTooltip、NotificationBar、`applyTextareaAutoResize`、锚定浮层定位（`useAnchoredPosition` 等，见“锚定浮层定位”）、颜色/面板/Tooltip 定位纯函数、Tooltip 窗口焦点 port、`useHoverTooltipService`、浮层栈（`useModalOverlay`、`useEscapeLayer`，弃用的 `useModalFocus`，见“浮层栈”）、`useImagePreviewSource`、界面调度函数（见“界面时序”）、Renderer UI overlay layer 常量/纯函数，以及对应公开 props/value/variant/option/section/geometry/notification/classNames 类型。`CustomSelect` 可通过 `optionLabelOverflow` 为受宽度约束的选项启用省略或 hover 滚动，通过 `showOptionLabelTooltip` 控制被截断的长选项是否使用浏览器原生 tooltip（只在悬停时标签确实被截断才出现，文字完整可见的选项没有提示；信息面板的值也不拿值本身当提示），通过 `optionsMotionDirection` 指定面板在触发器下方还是上方（Portal 面板以它为首选、放不下翻到另一侧），`optionsGap` 指定面板离触发器的距离（默认 4px，工具条与底栏上的按钮式菜单传 8），`optionsAlign` 指定面板左沿（`start`，默认）还是右沿（`end`）对齐触发器，入场按它从对应的角长出来；`showSelectedCheckmark` 在可直接选中的选项右侧为选中项显示对勾（预留定宽槽位，默认关闭）。`usePortalToBody` 时面板默认与触发器同宽，以像素给出的 `minWidth` 可以撑宽（不超过视口），翻转与收边都按这个宽度计算。选项可用 `description` 在标签下方加一行说明；`variant` 除 `danger` 外还有 `warning`，用警示色加粗标签，表达需要留意但不是破坏性的选项。`selected-value` 插槽可把触发器内容换成图标等；`triggerTooltip` 让触发器改用共享提示服务的悬停提示（不再有原生 `title`），没有 `triggerAriaLabel` 时它也是可访问名称。默认值保持既有菜单行为。新增导出必须属于跨业务稳定 UI 能力，并同步 runtime entry catalog。
+- 包根：BaseButton、IconButton、`resolveIconButtonElement`、Skeleton、SkeletonBlock、SkeletonRows、CommandBar、FloatingToolbar、ToolbarGroup、ToolbarButton、ToolbarColorButton、ToolbarColorSymbol、ToolbarMenuButton、`containsWithControlledPopups`、DropdownPanel、DropdownTransition、ActionButtons、CharacterCount、CustomCheckbox、CustomRadio、Switch、TagChip、SegmentedTabs、PageSectionHeader、ScrollToBottomButton、CustomTextInput、InlineTextInput、SecretInput、CustomTextarea、CustomNumberInput、CustomSlider、CustomSelect、BaseDropdown、TextPopover、Modal、AlertDialog、ImagePreviewModal、DataGrid（及纯函数 `parseTabularText`）、FilterMenu、FilterConditionChip、NavList、NavListItem、`useModalPresence`、MonthCalendar、SimpleDatePicker、TimePicker、RecurrenceFields（及纯函数 `localDateTimeToDate`、`toLocalTime`、`toggleRecurrenceWeekday`）、ColorPickerPanel、DraggablePanel、HoverTooltip、NotificationBar、`applyTextareaAutoResize`、锚定浮层定位（`useAnchoredPosition` 等，见“锚定浮层定位”）、颜色/面板/Tooltip 定位纯函数、Tooltip 窗口焦点 port、`useHoverTooltipService`、浮层栈（`useModalOverlay`、`useEscapeLayer`，弃用的 `useModalFocus`，见“浮层栈”）、`useImagePreviewSource`、界面调度函数（见“界面时序”）、Renderer UI overlay layer 常量/纯函数，以及对应公开 props/value/variant/option/section/geometry/notification/classNames 类型。`CustomSelect` 可通过 `optionLabelOverflow` 为受宽度约束的选项启用省略或 hover 滚动，通过 `showOptionLabelTooltip` 控制被截断的长选项是否使用浏览器原生 tooltip（只在悬停时标签确实被截断才出现，文字完整可见的选项没有提示；信息面板的值也不拿值本身当提示），通过 `optionsMotionDirection` 指定面板在触发器下方还是上方（Portal 面板以它为首选、放不下翻到另一侧），`optionsGap` 指定面板离触发器的距离（默认 4px，工具条与底栏上的按钮式菜单传 8），`optionsAlign` 指定面板左沿（`start`，默认）还是右沿（`end`）对齐触发器，入场按它从对应的角长出来；`showSelectedCheckmark` 在可直接选中的选项右侧为选中项显示对勾（预留定宽槽位，默认关闭）。`usePortalToBody` 时面板默认与触发器同宽，以像素给出的 `minWidth` 可以撑宽（不超过视口），翻转与收边都按这个宽度计算。选项可用 `description` 在标签下方加一行说明；`variant` 除 `danger` 外还有 `warning`，用警示色加粗标签，表达需要留意但不是破坏性的选项。`selected-value` 插槽可把触发器内容换成图标等；`triggerTooltip` 让触发器改用共享提示服务的悬停提示（不再有原生 `title`），没有 `triggerAriaLabel` 时它也是可访问名称。默认值保持既有菜单行为。新增导出必须属于跨业务稳定 UI 能力，并同步 runtime entry catalog。
 - `/font-stack`：Office/CJK/Latin 候选字体栈、CSS `font-family` 格式化与公开结果类型；这是无 Vue、DOM、CSS、Host 状态的纯叶子入口。
 - `/icons`：无业务语义的平台图标。
 - `/localization`：组件 message、fallback、resolver 与注入合同。
@@ -258,6 +258,8 @@ Alert 与 portal menu 同为 2100，视觉前后仍由同层 DOM 顺序决定；
 
 `TimePicker` 是可以直接输入的时间框：9、930、0930、9:30 和全角冒号都认，回车或离开时生效，认不出或超出一天就退回原值。点开是半小时一格的列表，选中即生效；列表以外的分钟直接输入，已有值不舍入。生效时只替换时分并清零秒与毫秒，没有变化时不发事件。
 
+`RecurrenceFields` 是周期的编辑行：重复方式与钟点一行，随方式出现每隔几小时与第几分钟、星期按钮组、每月几号（1–28 号与最后一天，避免小月不跑）或自定义写法输入框。它受控，每次改动发出完整的新草稿 `RecurrenceDraft`；草稿和合同之间的转换、一次性任务的日子、下次运行预览与校验都归调用方。组件是多根节点、不包外层元素，行距由调用方的纵向布局决定；可选的小时间隔由调用方以 `hourlyIntervals` 传入，草稿的间隔类型随之收窄。
+
 日期和时间面板都挂在 body 上按视口定位（与 Portal 下拉一样由 `useAnchoredPosition` 贴着触发器摆放），不受祖先滚动容器裁切；点面板以外的地方关闭，Escape 参与浮层归属，在弹窗里只关面板。
 
 ## 颜色选择
@@ -312,6 +314,10 @@ CustomNumberInput 同样把普通 `class` / `style` 留给根节点，原生 num
 原样落在按钮上，所以同一种行可以是导航按钮、页签或列表选项，语义与键盘编排都归调用方。选中底色是组件 token
 `--linnya-ui-nav-item-selected-bg`（不透明），Host 的导航高亮 `--color-bg-navigation-highlight` 引用它。规格见
 [设计规范 9.6](./docs/design.md#96-列表行)，用法见[使用指南](./docs/usage-guide.md#导航列表)。
+
+## 筛选菜单
+
+`FilterMenu` 是工具条上按一个字段筛选的按钮：未筛选时显示字段名和下拉箭头，筛选后变成中性浅底的“字段：值”标签，右侧带清除；菜单挂在 body，带选中对勾，长选项截断，`menuWidth` 定宽（默认 180px）。它只接收字段名、选项、选中值和组合好的文字，发出选中值与 `clear`；字段怎样变成筛选条件、哪一项代表“全部”由调用方决定，组件不读任何业务字段定义。`FilterConditionChip` 用同一外观展示只能清除的条件，例如保存的筛选里带来的字段条件。触发器与菜单的类名（`linnya-ui-filter-menu__trigger`、`linnya-ui-filter-menu__options`）是验收脚本找筛选的依据，改名时同步各验收场景。
 
 ## 数据表格
 

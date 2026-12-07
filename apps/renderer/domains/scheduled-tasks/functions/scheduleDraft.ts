@@ -1,29 +1,17 @@
+import type { RecurrenceDraft } from '@linnya/renderer-ui';
 import {
   presetFromCron,
   SCHEDULED_TASK_HOURLY_INTERVALS,
   type ScheduledTaskSchedule,
 } from '@app/schemas/scheduled-tasks';
 
-export type ScheduleKind = ScheduledTaskSchedule['kind'];
 export type HourlyInterval = (typeof SCHEDULED_TASK_HOURLY_INTERVALS)[number];
 
 /**
- * 编辑表单里的时间表草稿：每种重复方式各自的字段都保留，切换方式时不丢用户填过的值，
- * 保存时只取当前方式需要的字段。
+ * 编辑表单里的时间表草稿，就是周期编辑行（`RecurrenceFields`）的取值：每种重复方式各自的字段都保留，
+ * 切换方式时不丢用户填过的值，保存时只取当前方式需要的字段。
  */
-export interface ScheduleDraft {
-  readonly kind: ScheduleKind;
-  /** 本地日期 YYYY-MM-DD，一次性用。 */
-  readonly date: string;
-  /** 本地钟点 HH:MM。 */
-  readonly time: string;
-  readonly everyHours: HourlyInterval;
-  readonly minute: number;
-  /** ISO 星期，1 是周一。 */
-  readonly weekdays: readonly number[];
-  readonly monthDay: number | 'last';
-  readonly expression: string;
-}
+export type ScheduleDraft = RecurrenceDraft<HourlyInterval>;
 
 function pad(value: number): string {
   return String(value).padStart(2, '0');
@@ -33,22 +21,11 @@ export function toLocalDate(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-export function toLocalTime(date: Date): string {
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
 /** 这一天所在月份的首尾两天。 */
 export function toLocalMonthRange(date: Date): { readonly from: string; readonly to: string } {
   const year = date.getFullYear();
   const month = date.getMonth();
   return { from: toLocalDate(new Date(year, month, 1)), to: toLocalDate(new Date(year, month + 1, 0)) };
-}
-
-/** 把本地日期与钟点合成一个 Date，给日期、时间选择器用。 */
-export function localDateTimeToDate(date: string, time: string): Date {
-  const [year, month, day] = date.split('-').map(Number);
-  const [hours, minutes] = time.split(':').map(Number);
-  return new Date(year, month - 1, day, hours, minutes);
 }
 
 /**
@@ -107,12 +84,4 @@ export function scheduleFromDraft(draft: ScheduleDraft): ScheduledTaskSchedule {
     case 'cron':
       return { kind: 'cron', expression: draft.expression.trim().replace(/\s+/gu, ' ') };
   }
-}
-
-/** 至少保留一天：取消最后一个选中的星期时不生效。 */
-export function toggleWeekday(weekdays: readonly number[], day: number): readonly number[] {
-  if (weekdays.includes(day)) {
-    return weekdays.length === 1 ? weekdays : weekdays.filter(value => value !== day);
-  }
-  return [...weekdays, day].sort((a, b) => a - b);
 }
