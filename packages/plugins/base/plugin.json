@@ -1,0 +1,19 @@
+{
+  "id": "base",
+  "version": "0.1.0",
+  "name": "多维表格",
+  "description": "在项目文档树中创建和打开多维表格。",
+  "developer": "Linnya",
+  "details": ["每张表在项目中有独立的文档身份，副本和原表可以分别打开。"],
+  "releaseNotes": [{ "version": "0.1.0", "title": "空表文档", "description": "支持新建、打开、复制和移入回收站。" }],
+  "entry": {
+    "backend": "./dist/backend/index.cjs",
+    "renderer": "./dist/renderer/index.js",
+    "command": "./dist/cli/base-cli.cjs"
+  },
+  "dependsOn": ["platform"],
+  "compat": { "minApp": "0.3.0", "rendererUi": "^3.27.0" },
+  "ownedTables": ["base_documents"],
+  "ownedFileTypes": [{ "nodeType": "base", "extension": ".base", "label": "多维表格" }],
+  "migrations": [{ "version": 1, "description": "Base document content" }]
+}

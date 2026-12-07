@@ -384,6 +384,8 @@
     "test:production-package-lock": "vitest run scripts/build/functions/productionPackageManifest.test.ts scripts/build/functions/productionPackageLock.test.ts",
     "release:checklist": "node --import tsx ./scripts/release/orchestration/printUploadChecklist.ts",
     "guard:canvas": "pnpm --filter @plugin/canvas guard",
+    "package:plugin:base": "pnpm --dir packages/plugins/base run package:artifact",
+    "smoke:plugin:base:artifact": "node scripts/release/run-official-plugin-scripts.mjs prepare-smoke base && node scripts/release/smoke-plugin-artifact.mjs base --require-renderer-assets",
     "package:plugin:canvas": "pnpm --dir packages/plugins/canvas run package:artifact",
     "smoke:plugin:canvas:artifact": "node scripts/release/run-official-plugin-scripts.mjs prepare-smoke canvas && node packages/plugins/canvas/scripts/smoke-artifact.mjs",
     "guard:module-barrel-boundary": "node --import tsx scripts/guards/module-barrel-boundary-guard.ts",

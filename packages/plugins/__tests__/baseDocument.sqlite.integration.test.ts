@@ -1,0 +1,134 @@
+import { expect, it, vi } from 'vitest';
+import * as workspaceRuntime from '@plugin/renderer/workspaceRuntime';
+import { backendPlugin } from '@plugin/base/backend';
+import { rendererPlugin } from '@plugin/base/renderer';
+import { createPinia } from 'pinia';
+import { createSSRApp } from 'vue';
+import { renderToString } from 'vue/server-renderer';
+import { getDocumentTypeBackendHook } from '@plugin/backend/documentTypeBackendHook';
+import { createWorkspaceDocumentEditorProviderResolver } from 'src/app-hosts/linnya/adapters/document-editor/createWorkspaceDocumentEditorProviderResolver';
+import { createWorkspaceDocumentLifecycleProviderResolver } from 'src/app-hosts/linnya/adapters/document-lifecycle/createWorkspaceDocumentLifecycleProviderResolver';
+import { backendPluginRegistry } from 'src/app-hosts/linnya/plugin-registry/registry';
+import { createProjectLifecycle } from 'src/domains/projects';
+import { DatabaseService } from 'src/electron-main/services/database';
+import { WorkspaceService } from 'src/electron-main/services/workspace/workspace';
+import { readWorkspaceEditorDocument } from 'src/features/workspace/document-editor/orchestration/readWorkspaceEditorDocument';
+import { createWorkspaceDocument } from 'src/features/workspace/document-lifecycle/orchestration/createWorkspaceDocument';
+import { duplicateWorkspaceDocument } from 'src/features/workspace/document-lifecycle/orchestration/duplicateWorkspaceDocument';
+import { readWorkspaceNodeTextSnapshot } from 'src/features/workspace/infrastructure/sqlite/node-text-snapshot/nodeTextSnapshot.service';
+import {
+  installPluginHostTestRuntime,
+  resetPluginHostTestRuntime,
+} from 'src/plugin-sdk/backend/testRuntime';
+
+it('creates, opens, duplicates and trashes an empty base through Workspace', async () => {
+  const databaseService = new DatabaseService(':memory:');
+  const installedPluginIds = ['platform', backendPlugin.meta.id];
+  installPluginHostTestRuntime({ installedPluginIds, enabledPluginIds: installedPluginIds });
+  try {
+    backendPluginRegistry.register(backendPlugin, { allowPluginCli: true });
+    databaseService.initialize({
+      lifecycleBootstrap(db) {
+        for (const migration of backendPlugin.pluginMigrations ?? []) migration.up(db);
+      },
+    });
+    const db = databaseService.getDb();
+    const workspace = new WorkspaceService(db);
+    const projectId = createProjectLifecycle(db).create({ name: '资料' });
+    const resolveProvider = createWorkspaceDocumentLifecycleProviderResolver({
+      db,
+      databaseService,
+      workspaceService: workspace,
+    });
+    const editor = createWorkspaceDocumentEditorProviderResolver({
+      db,
+      mutationPublisher: { publish() {} },
+    });
+    const table = rendererPlugin.documentTypes?.[0];
+    if (!table?.fileHandler) throw new Error('缺少多维表格的文件会话');
+    const create = () =>
+      createWorkspaceDocument({
+        workspace,
+        resolveProvider,
+        rawType: table.createRequestType,
+        projectId,
+        parentId: null,
+        name: table.defaultName,
+      });
+    const copy = (nodeId: string) =>
+      duplicateWorkspaceDocument({ workspace, resolveProvider, nodeId });
+    const open = (documentId: string) =>
+      readWorkspaceEditorDocument({
+        documentId,
+        workspaceService: workspace,
+        resolveProvider: editor,
+      });
+    const { documentId } = await create();
+    const { nodeId } = await copy(documentId);
+    // 只替换 IPC 传输，两端仍运行真实文件会话和 Workspace 的打开流程。
+    vi.spyOn(workspaceRuntime, 'readWorkspaceDocument').mockImplementation(async target => ({
+      success: true,
+      data: await open(target.documentId),
+    }));
+    vi.spyOn(workspaceRuntime, 'notifyWorkspaceDocumentOpened').mockImplementation(async target => {
+      workspace.notifyDocumentOpened(target.documentId);
+      return { success: true };
+    });
+    const session = { type: table.fileHandler.type, documentId };
+    await table.fileHandler.open(session);
+    expect(workspace.getNode(documentId)?.access_count).toBe(1);
+    const page = createSSRApp(table.surfaceComponent);
+    page.use(createPinia());
+    expect(await renderToString(page)).toContain('还没有列');
+    const content = { formatVersion: 1, views: [] };
+    expect(nodeId).not.toBe(documentId);
+    expect(workspace.getNode(documentId)?.name).toBe('未命名多维表格.base');
+    expect((await open(documentId)).content).toEqual(content);
+    expect((await open(nodeId)).content).toEqual(content);
+    expect(readWorkspaceNodeTextSnapshot(db, nodeId)?.text).toContain('还没有列');
+    const hook = getDocumentTypeBackendHook('base');
+    if (!hook?.writeDocument || !hook.createDocument) throw new Error('缺少已启用的文档入口');
+    const context = { databaseService, workspaceService: workspace };
+    const text = JSON.stringify(content);
+    expect(() =>
+      hook.createDocument?.({
+        context,
+        projectId,
+        parentId: null,
+        name: '导入.base',
+        content: text,
+      })
+    ).toThrow('空表');
+    expect(() =>
+      hook.writeDocument?.({ context, projectId, documentId, documentName: '表', content: text })
+    ).toThrow('只读');
+    expect(editor('base')?.write).toBeUndefined();
+
+    workspace.deleteNode(documentId);
+    await expect(open(documentId)).rejects.toThrow();
+    await expect(copy(documentId)).rejects.toThrow();
+    expect((await open(nodeId)).content).toEqual(content);
+    expect(
+      db.prepare('SELECT content_json FROM base_documents WHERE node_id = ?').get(documentId)
+    ).toEqual({ content_json: text });
+
+    db.prepare('UPDATE base_documents SET content_json = ? WHERE node_id = ?').run(
+      '{"formatVersion":2,"views":[]}',
+      nodeId
+    );
+    await expect(table.fileHandler.open({ ...session, documentId: nodeId })).rejects.toThrow(
+      '格式'
+    );
+    expect(workspace.getNode(nodeId)?.access_count).toBe(0);
+    await expect(copy(nodeId)).rejects.toThrow('格式');
+    expect(workspace.getChildNodes(null, projectId)).toHaveLength(1);
+    installPluginHostTestRuntime({ installedPluginIds, enabledPluginIds: ['platform'] });
+    await expect(create()).rejects.toThrow();
+    await expect(copy(nodeId)).rejects.toThrow();
+  } finally {
+    vi.restoreAllMocks();
+    backendPluginRegistry.clear();
+    resetPluginHostTestRuntime();
+    databaseService.close();
+  }
+});

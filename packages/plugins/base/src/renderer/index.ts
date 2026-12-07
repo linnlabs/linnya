@@ -1,0 +1,42 @@
+import { registerMessageCatalogs } from '@app/localization';
+import { TableIcon } from '@linnya/renderer-ui/icons';
+import type { RendererPluginContribution } from '@plugin/renderer/pluginContribution';
+import { baseFileType, basePluginMeta } from '../shared/manifest/basePlugin';
+import BaseDocumentPage from './features/baseDocument/BaseDocumentPage.vue';
+import baseTableStyles from './features/baseDocument/baseTable.css?url';
+import { baseFileHandler } from './features/baseDocument/fileHandler';
+import { baseMessages, baseText } from './features/localization/messages';
+
+const { nodeType, label } = baseFileType;
+const createLabelText = baseText('base.document.create');
+const defaultNameText = baseText('base.document.untitled');
+export const rendererPlugin: RendererPluginContribution = {
+  meta: basePluginMeta,
+  stylesheets: [baseTableStyles],
+  activate() {
+    registerMessageCatalogs(baseMessages);
+  },
+  documentTypes: [
+    {
+      pluginId: basePluginMeta.id,
+      nodeType,
+      activeDocumentType: nodeType,
+      fileSessionType: nodeType,
+      createRequestType: nodeType,
+      createBackend: 'workspace-document',
+      fileHandler: baseFileHandler,
+      deferSurfaceUntilOpen: true,
+      surfaceComponent: BaseDocumentPage,
+      label,
+      labelText: baseText('base.document.label'),
+      createLabel: createLabelText.fallback,
+      createLabelText,
+      defaultName: defaultNameText.fallback,
+      defaultNameText,
+      iconComponent: TableIcon,
+      iconClass: 'base-table-icon',
+      createPriority: 26,
+      entityReferences: [],
+    },
+  ],
+};

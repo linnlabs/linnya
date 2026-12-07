@@ -30,6 +30,10 @@ export const pluginCiTargets = new Map<string, PluginCiTarget>([
     preparation: [['run', 'build:schemas'], ['--filter', '@plugin/decision', 'run', 'build']],
     hostTests: [`${host}decision`],
   }],
+  ['base', {
+    preparation: [['run', 'smoke:plugin:base:artifact']],
+    hostTests: [...documentHostTests, `${host}baseDocument.sqlite`],
+  }],
   ['canvas', {
     // 三平台工作流已含此包的 lint、类型、业务、实际 Worker、图像与隔离产物门禁。
     regressionWorkflow: 'canvas-regression',
