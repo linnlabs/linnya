@@ -6,7 +6,11 @@ import {
   previewResult,
   changeResult,
 } from '../../../shared/features/columnManagement/messages';
-import { layoutSchema, type ViewSettings } from '../../../shared/features/baseDocument/layout';
+import {
+  layoutSchema,
+  type ViewChange,
+  type ViewSettings,
+} from '../../../shared/features/baseDocument/layout';
 import { invokeRendererPluginIpc } from '@plugin/renderer/pluginIpcClient';
 import { onRendererPluginPush } from '@plugin/renderer/pluginPushClient';
 import {
@@ -119,6 +123,9 @@ export function createBaseRendererRowSource(): BaseRowWindowSource &
       },
     },
     operations: {
+      async moveBoardCard(request) {
+        return rowEditSchema.parse(await invoke({ op: 'moveBoardCard', request }));
+      },
       async addRow(request) {
         return rowEditSchema.parse(await invoke({ op: 'addRow', request }));
       },
@@ -197,5 +204,15 @@ export async function saveViewSettings(request: {
 }) {
   return savedColumnsSchema.parse(
     await invoke(gridMessageSchema.parse({ op: 'saveViewSettings', request }))
+  );
+}
+
+export async function editTableView(
+  containerId: string,
+  expectedLayoutRevision: number,
+  change: ViewChange
+) {
+  return countSchema.parse(
+    await invoke({ op: 'editView', request: { containerId, expectedLayoutRevision, change } })
   );
 }

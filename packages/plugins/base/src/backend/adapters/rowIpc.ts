@@ -1,3 +1,5 @@
+import { editLayout } from '../features/baseDocument/editLayout';
+import { moveBoardCard } from '../features/gridOperations/moveBoardCard';
 import { generationChannel } from '../../shared/features/generation/messages';
 import type { generationBatches } from '../features/generation/batches';
 import { handleGeneration } from './generationIpc';
@@ -53,6 +55,15 @@ function handleRowRequest(
   context?.signal.throwIfAborted();
   const db = workspaceDatabase(manager);
   const projectId = requireBaseProject(db, msg.request.containerId);
+  if (msg.op === 'editView')
+    return editLayout(
+      db,
+      projectId,
+      msg.request.containerId,
+      msg.request.expectedLayoutRevision,
+      msg.request.change,
+      context?.recordDocumentChange
+    ).revision;
   if (msg.op === 'layout') return readLayout(db, msg.request.containerId);
   if (msg.op === 'relationTables') return relationTables(db, projectId);
   if (msg.op === 'saveViewColumns' || msg.op === 'saveViewSettings')
@@ -75,6 +86,8 @@ function handleRowRequest(
       return relationCandidates(db, projectId, runtime.access.records, msg.request);
     case 'backlinks':
       return source.readBacklinks(msg.request.containerId, msg.request.rowId);
+    case 'moveBoardCard':
+      return moveBoardCard(db, runtime, msg.request);
     case 'moveRows':
     case 'deleteRows':
     case 'addRow':

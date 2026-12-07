@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed, shallowRef, onBeforeUnmount, useTemplateRef, watch } from 'vue';
+import { BaseBoardView } from '../board';
+import { BaseGalleryView } from '../gallery';
+import { cardFieldLayout } from './cardFieldLayout';
 import { BaseRecordDetailPanel } from '../recordDetail';
 import { useViewFind } from './useViewFind';
 import { preserveWindowScroll } from './windowScroll';
@@ -24,6 +27,7 @@ const props = defineProps<{
   table?: BaseGridTableSource;
   detailSource?: BaseGridTableSource['source'];
   view?: BaseView;
+  autoCover?: string;
   columns?: readonly BaseGridColumn[];
   rowHeight?: BaseGridRowHeight;
   undoRemove?: boolean;
@@ -36,6 +40,12 @@ const emit = defineEmits<{
 }>();
 const grid = useTemplateRef<InstanceType<typeof BaseGrid>>('grid');
 const detailRow = shallowRef<string | null>(null);
+watch(
+  () => props.view?.id,
+  () => {
+    detailRow.value = null;
+  }
+);
 const restoreGridFocus = () => grid.value?.focusActiveCell();
 preserveWindowScroll(grid, () => props.windowRevision);
 watch(
@@ -60,6 +70,10 @@ const allColumns = computed(() => [
   ...(props.columns ?? []),
   ...(props.table?.hiddenColumns ?? []),
 ]);
+function saveCardFields(ids: readonly string[]) {
+  if (props.view)
+    emit('settings', { visibleColumns: cardFieldLayout(props.view, ids, allColumns.value[0]?.id) });
+}
 const { find, closeFind } = useViewFind(
   grid,
   () => props.view,
@@ -84,8 +98,9 @@ const { find, closeFind } = useViewFind(
       {{ t({ ...baseText(`base.view.invalid.${ref.usage}`), params: { field: ref.label } }) }}
     </p>
   </template>
-  <template v-if="tableWindow?.columnIds.length">
+  <template v-if="tableWindow && (tableWindow.columnIds.length || (view && view.type !== 'grid'))">
     <BaseGridViewToolbar
+      v-if="!view || view.type === 'grid'"
       :columns="allColumns"
       :filter="toolbarFilter ?? view?.filter"
       :sorts="view?.order.sorts"
@@ -102,7 +117,32 @@ const { find, closeFind } = useViewFind(
       @find:prev="grid?.prevFindMatch()"
     />
     <div class="base-document__grid-detail">
+      <BaseBoardView
+        v-if="view?.type === 'kanban'"
+        :table="tableWindow"
+        :columns="allColumns"
+        :card-column-ids="tableWindow.columnIds"
+        :group-column-id="view.group?.columnId"
+        :editor-registry="editorRegistry"
+        :translate="translate"
+        @open-row-detail="detailRow = $event"
+        @update:group-column-id="emit('settings', { group: { columnId: $event } })"
+        @update:card-column-ids="saveCardFields"
+      />
+      <BaseGalleryView
+        v-else-if="view?.type === 'gallery'"
+        :table="tableWindow"
+        :columns="allColumns"
+        :card-column-ids="tableWindow.columnIds"
+        :cover-column-id="view.coverColumnId === undefined ? autoCover : view.coverColumnId"
+        :editor-registry="editorRegistry"
+        :translate="translate"
+        @open-row-detail="detailRow = $event"
+        @update:cover-column-id="emit('settings', { coverColumnId: $event })"
+        @update:card-column-ids="saveCardFields"
+      />
       <BaseGrid
+        v-else
         ref="grid"
         @open-row-detail="detailRow = $event"
         :table="tableWindow"

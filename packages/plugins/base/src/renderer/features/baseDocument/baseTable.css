@@ -36,7 +36,7 @@
   display: flex;
   min-width: 0;
 }
-.base-document__grid-detail > .base-grid {
+.base-document__grid-detail > :is(.base-grid, .base-board, .base-gallery) {
   flex: 1;
   min-width: 0;
 }

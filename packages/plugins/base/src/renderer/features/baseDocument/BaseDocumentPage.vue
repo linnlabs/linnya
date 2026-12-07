@@ -2,6 +2,7 @@
 import { useLocalization } from '@app/localization';
 import { SegmentedTabs } from '@linnya/renderer-ui';
 import { baseText } from '../localization/messages';
+import TableViewActions from './TableViewActions.vue';
 import BaseTable from './BaseTable.vue';
 import { useTableView } from './useTableView';
 const { t } = useLocalization();
@@ -22,6 +23,7 @@ const {
 </script>
 <template>
   <section v-if="projection" class="base-document">
+    <TableViewActions :target="projection.actionTarget" @select="selected = $event" />
     <SegmentedTabs
       v-if="tabs.length > 1 && projection.id"
       :model-value="projection.id"
@@ -35,6 +37,7 @@ const {
       v-if="!error"
       :key="projection.table.containerId"
       :view="projection.view"
+      :auto-cover="projection.autoCover"
       :toolbar-filter="toolbarFilter"
       :undo-remove="Boolean(pendingUndo)"
       @settings="projection.saveSettings"

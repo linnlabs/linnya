@@ -272,3 +272,65 @@ it('projects project-scoped references, assets, actors and computed recurrence f
     p.close();
   }
 });
+
+it('moves a board card with its lane in one version-checked transaction', async ({
+  onTestFinished,
+}) => {
+  const p = await baseWorkspace();
+  onTestFinished(p.close);
+  const { tableId: containerId, db, projectId } = p;
+  const { columnId } = ok(
+    changeColumn(db, projectId, {
+      kind: 'create',
+      containerId,
+      viewId: null,
+      expectedLayoutRevision: 0,
+      type: 'select',
+      name: '状态',
+      options: [{ name: '待办' }, { name: '完成' }],
+    })
+  );
+  const options = readLayout(db, containerId).columns[0].options;
+  assert(options);
+  const runtime = createBaseRows()(db, projectId),
+    records = runtime.access.records;
+  const result = records.writeBatch(
+    ['a', 'b', 'c'].map(positionKey => ({
+      kind: 'create',
+      containerId,
+      expectedRevision: 0,
+      positionKey,
+      cells: { [columnId]: { value: options[0].id } },
+    }))
+  );
+  assert(result.kind === 'written');
+  const [a, b, c] = result.receipts;
+  const req = {
+    containerId,
+    rowId: a.id,
+    columnId,
+    value: options[1].id,
+    expectedVersion: a.revision,
+    afterRowId: b.id,
+  };
+  const { moveBoardCard } = await import(
+    '../base/src/backend/features/gridOperations/moveBoardCard'
+  );
+  expect(moveBoardCard(db, runtime, { ...req, afterRowId: 'missing' })).toMatchObject({
+    ok: false,
+  });
+  expect(records.read(a.id)?.values[columnId]).toBe(options[0].id);
+  expect(moveBoardCard(db, runtime, req).ok).toBe(true);
+  expect(records.read(a.id)?.values[columnId]).toBe(options[1].id);
+  expect(
+    (
+      await runtime.source.readWindow({
+        containerId,
+        sorts: [],
+        columnIds: [],
+        window: { kind: 'range', start: 0, limit: 3 },
+      })
+    ).rows.map(row => row.rowId)
+  ).toEqual([b.id, a.id, c.id]);
+  expect(moveBoardCard(db, runtime, req)).toMatchObject({ ok: false, code: 'revision_conflict' });
+});
