@@ -16,10 +16,12 @@ import {
   BaseGridCellEditor,
   BaseTaskActionDialogs,
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+  executeCreateLinkedRow,
   findOptionByName,
   formatGridMessage,
   isOptionEditableColumnType,
   pickNextOptionColor,
+  recordTableUndoStep,
   resolveCellEditorRegistration,
   resolveGridText,
   useGridTasks,
@@ -28,6 +30,7 @@ import {
   type BaseGridTableSource,
   type BaseGridTaskActionRequest,
   type BaseGridTaskNoteEntry,
+  type CreateLinkedRowRequestPayload,
   type GridCellEditorRegistry,
   type GridEditCommitReason,
   type GridTranslateFn,
@@ -327,6 +330,44 @@ watch(allDetailColumns, cols => {
 });
 
 const creatingInlineOption = shallowRef(false);
+const creatingLinkedRow = shallowRef(false);
+
+async function handleCreateLinkedRow(payload: CreateLinkedRowRequestPayload): Promise<void> {
+  const session = detail.editController.session.value;
+  if (!session || session.columnType !== 'relation' || creatingLinkedRow.value) return;
+  creatingLinkedRow.value = true;
+  try {
+    const outcome = await executeCreateLinkedRow({
+      table: props.table,
+      session,
+      targetTableId: payload.targetTableId,
+      title: payload.title,
+      translate: props.translate,
+      applyConfirmedWrite: detail.applyConfirmedWrite,
+      recordUndoStep: step => recordTableUndoStep(props.table.containerId, step),
+      refreshAfterWrite: () => {
+        void detail.reload();
+      },
+    });
+    if (!outcome.ok) {
+      detail.editController.setSessionError(outcome.message);
+      return;
+    }
+    detail.editController.cancelEdit();
+    popoverAnchorEl.value = null;
+  } catch (error) {
+    const reason = error instanceof Error && error.message.trim() ? error.message.trim() : '';
+    detail.editController.setSessionError(
+      reason
+        ? formatGridMessage(props.translate, 'base.grid.edit.submitFailed', {
+            reason: resolveGridText(props.translate, reason),
+          })
+        : formatGridMessage(props.translate, 'base.grid.edit.submitUnknownError')
+    );
+  } finally {
+    creatingLinkedRow.value = false;
+  }
+}
 
 async function handleCreateInlineOption(rawName: string): Promise<void> {
   const session = detail.editController.session.value;
@@ -593,17 +634,25 @@ useEscapeLayer({
       </div>
     </div>
 
-    <p :class="DETAIL_PANE_CLASSES.meta" data-detail-position="true">
+    <p :class="[DETAIL_PANE_CLASSES.meta, 'base-record-detail__meta']" data-detail-position="true">
       {{ positionText }}
       <span v-if="detail.record.value?.inTrash" class="base-record-detail__trash-badge">
         {{ tDetail('base.detail.inTrash') }}
       </span>
     </p>
 
-    <p v-if="detail.loadError.value" :class="DETAIL_PANE_CLASSES.note" role="alert">
+    <p
+      v-if="detail.loadError.value"
+      :class="[DETAIL_PANE_CLASSES.note, 'base-record-detail__note']"
+      role="alert"
+    >
       {{ detail.loadError.value }}
     </p>
-    <p v-else-if="detail.notFound.value" :class="DETAIL_PANE_CLASSES.note" role="status">
+    <p
+      v-else-if="detail.notFound.value"
+      :class="[DETAIL_PANE_CLASSES.note, 'base-record-detail__note']"
+      role="status"
+    >
       {{ tDetail('base.detail.notFound') }}
     </p>
     <p v-if="transientEditError" class="base-record-detail__error" role="alert">
@@ -611,7 +660,11 @@ useEscapeLayer({
     </p>
 
     <div
-      :class="[DETAIL_PANE_CLASSES.body, { 'is-stale': detail.isStale.value }]"
+      :class="[
+        DETAIL_PANE_CLASSES.body,
+        'base-record-detail__body',
+        { 'is-stale': detail.isStale.value },
+      ]"
       data-detail-body="true"
     >
       <SkeletonRows
@@ -727,6 +780,7 @@ useEscapeLayer({
       :anchor-el="popoverAnchorEl"
       :can-create-option="Boolean(table.source.columnOperations)"
       :creating-option="creatingInlineOption"
+      :creating-linked-row="creatingLinkedRow"
       :elevated="isExpanded"
       :translate="translate"
       @update:draft="detail.editController.setDraft"
@@ -735,6 +789,7 @@ useEscapeLayer({
       @commit="handleCommit"
       @commit-value="handleCommitValue"
       @create-option="name => void handleCreateInlineOption(name)"
+      @create-linked-row="payload => void handleCreateLinkedRow(payload)"
       @cancel="handleCancelEdit"
       @resolve-conflict-use-mine="() => void detail.editController.resolveConflictUseMine()"
       @resolve-conflict-use-latest="detail.editController.resolveConflictUseLatest"

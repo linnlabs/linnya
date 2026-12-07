@@ -16,7 +16,10 @@ import {
   type ManagementTask,
 } from './managementPresentation';
 import ProjectManagementView from './ProjectManagementView.vue';
-import { useProjectManagementState } from './useProjectManagementState';
+import {
+  useProjectManagementState,
+  type CreateProjectTableResult,
+} from './useProjectManagementState';
 
 interface RecordedRequest {
   readonly op: string;
@@ -123,6 +126,7 @@ function createHarness(options: {
   readonly totalTasks: number;
   readonly deferWindow?: (req: RecordedRequest) => Promise<void> | null;
   readonly failNextWindow?: () => boolean;
+  readonly createTable?: (name: string) => Promise<CreateProjectTableResult>;
 }) {
   const dataset = buildMockDataset(options.totalTasks);
   const requests: RecordedRequest[] = [];
@@ -190,6 +194,7 @@ function createHarness(options: {
         openDocument: async (id, name, rowId) => {
           opened.push({ id, name, rowId });
         },
+        createTable: options.createTable,
       });
       return () =>
         h(ProjectManagementView, {
@@ -201,6 +206,8 @@ function createHarness(options: {
           taskTotal: state.taskTotal.value,
           physicalBodyHeight: state.physicalBodyHeight.value,
           visibleSlots: state.visibleSlots.value,
+          canCreateTable: state.canCreateTable.value,
+          onCreateTable: state.createTable,
           label: (key: string) => readMessageFallback(gridMessage(`base.management.${key}`)),
           creatorText: (key: string) => readMessageFallback(gridMessage(key)),
           historyTime: () => '刚刚',
@@ -441,6 +448,75 @@ describe('ProjectManagement windowed rendering', () => {
     const { container, unmount } = createHarness({ totalTasks: 20, failNextWindow: spy });
     await flushUi();
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('window read failed');
+    unmount();
+  });
+
+  it('creates a new table from the tables section header and opens data.documentId on success', async () => {
+    const createCalls: string[] = [];
+    const { container, opened, unmount } = createHarness({
+      totalTasks: 5,
+      createTable: async name => {
+        createCalls.push(name);
+        if (name === '重名表') {
+          return {
+            success: false,
+            error: 'duplicate',
+            userMessage: { key: 'workspace.duplicate', fallback: '已存在同名文件：重名表.base' },
+          };
+        }
+        return { success: true, data: { documentId: 'doc_created_99' } };
+      },
+    });
+    await flushUi();
+
+    const trigger = container.querySelector<HTMLButtonElement>('[data-management-create-table="true"]');
+    expect(trigger).not.toBeNull();
+    expect(trigger!.textContent).toContain('新建表');
+
+    trigger!.click();
+    await flushUi();
+
+    const input = document.body.querySelector<HTMLInputElement>(
+      '[data-management-create-name-input="true"] input, input[data-management-create-name-input="true"]'
+    );
+    const submitBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-management-create-submit="true"]'
+    );
+    expect(input).not.toBeNull();
+    expect(submitBtn).not.toBeNull();
+
+    // 空名校验不调用后端创建。
+    submitBtn!.click();
+    await flushUi();
+    expect(createCalls).toHaveLength(0);
+    expect(document.body.querySelector('[data-management-create-error="true"]')?.textContent).toContain(
+      '请输入表名'
+    );
+
+    // 重名失败保留弹窗与输入并展示可读错误。
+    input!.value = '重名表';
+    input!.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushUi();
+    submitBtn!.click();
+    await flushUi();
+    expect(createCalls).toEqual(['重名表']);
+    expect(document.body.querySelector('[data-management-create-dialog="true"]')).not.toBeNull();
+    expect(document.body.querySelector('[data-management-create-error="true"]')?.textContent).toContain(
+      '已存在同名文件'
+    );
+
+    // 合法表名创建成功后用 data.documentId 打开并关闭弹窗。
+    input!.value = '项目跟踪';
+    input!.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushUi();
+    submitBtn!.click();
+    await flushUi();
+    await new Promise(resolve => setTimeout(resolve, 260));
+    await nextTick();
+
+    expect(createCalls).toEqual(['重名表', '项目跟踪']);
+    expect(opened).toEqual([{ id: 'doc_created_99', name: '项目跟踪.base', rowId: undefined }]);
+    expect(document.body.querySelector('[data-management-create-dialog="true"]')).toBeNull();
     unmount();
   });
 });

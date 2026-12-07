@@ -181,6 +181,8 @@ const {
   handleEditorCancel,
   creatingInlineOption,
   createInlineOption,
+  creatingLinkedRow,
+  createLinkedRowInSession,
   locateEditedCell,
   handleConflictUseMine,
   handleConflictUseLatest,
@@ -474,6 +476,7 @@ const statusBanner = computed(() =>
     undoLastColumnChange: () => void columnMenu.undoLastColumnChange(),
     clearPendingColumnUndo: columnMenu.clearPendingUndo,
     undoNotice: undoHistory.notice.value,
+    undoNoticeIsError: undoHistory.noticeIsError.value,
     clearUndoNotice: undoHistory.clearNotice,
     pendingRowRestore: structureOps.pendingRowRestore.value,
     restoreLastDeletedRows: () => void structureOps.restoreLastDeletedRows(),
@@ -953,6 +956,8 @@ defineExpose({
       :on-cancel-edit="handleEditorCancel"
       :creating-inline-option="creatingInlineOption"
       :on-create-inline-option="name => void createInlineOption(name)"
+      :creating-linked-row="creatingLinkedRow"
+      :on-create-linked-row="payload => void createLinkedRowInSession(payload)"
       :on-conflict-use-mine="handleConflictUseMine"
       :on-conflict-use-latest="handleConflictUseLatest"
       :on-locate-edited-cell="locateEditedCell"

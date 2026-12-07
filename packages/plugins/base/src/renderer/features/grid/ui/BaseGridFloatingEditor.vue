@@ -20,6 +20,7 @@ import {
 import { BASE_GRID_HEADER_HEIGHT, type BaseGridTableSource } from '../definitions/gridTypes';
 import type { GridEditCommitReason, GridEditSession } from '../functions/cellEditors';
 import { resolveFloatingEditorAnchor } from '../functions/gridFloatingEditorAnchor';
+import type { CreateLinkedRowRequestPayload } from '../functions/gridLinkedRow';
 import BaseGridChoiceAndDateEditor from './editors/BaseGridChoiceAndDateEditor.vue';
 import BaseGridStructuredEditor from './editors/BaseGridStructuredEditor.vue';
 
@@ -34,11 +35,13 @@ const props = withDefaults(
     visibleLastRow: number;
     canCreateOption?: boolean;
     creatingOption?: boolean;
+    creatingLinkedRow?: boolean;
     translate?: GridTranslateFn;
   }>(),
   {
     canCreateOption: false,
     creatingOption: false,
+    creatingLinkedRow: false,
     translate: defaultGridMessageTranslate,
   }
 );
@@ -50,6 +53,7 @@ const emit = defineEmits<{
   commit: [reason: GridEditCommitReason];
   commitValue: [value: JsonValue, reason: GridEditCommitReason];
   createOption: [name: string];
+  createLinkedRow: [payload: CreateLinkedRowRequestPayload];
   cancel: [];
   resolveConflictUseMine: [];
   resolveConflictUseLatest: [];
@@ -83,7 +87,11 @@ const anchorState = computed<{
   const viewport = props.viewportEl;
   if (!viewport) return { anchor: null, offscreen: false, edge: null };
 
-  const selector = `.base-grid__cell[data-row-id="${CSS.escape(props.session.rowId)}"][data-column-id="${CSS.escape(props.session.columnId)}"]`;
+  const escapeAttr = (value: string) =>
+    typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+      ? CSS.escape(value)
+      : value.replace(/["\\]/g, '\\$&');
+  const selector = `.base-grid__cell[data-row-id="${escapeAttr(props.session.rowId)}"][data-column-id="${escapeAttr(props.session.columnId)}"]`;
   const cellEl = viewport.querySelector<HTMLElement>(selector);
   const vpRect = viewport.getBoundingClientRect();
   const cellRect = cellEl ? cellEl.getBoundingClientRect() : null;
@@ -222,11 +230,13 @@ watch(
         v-else
         :session="session"
         :table="table"
+        :creating-linked-row="creatingLinkedRow"
         :translate="translate"
         @update:draft-value="emit('update:draftValue', $event)"
         @update:filter-query="emit('update:filterQuery', $event)"
         @commit="emit('commit', $event)"
         @commit-value="(val, reason) => emit('commitValue', val, reason)"
+        @create-linked-row="emit('createLinkedRow', $event)"
         @cancel="emit('cancel')"
       />
 

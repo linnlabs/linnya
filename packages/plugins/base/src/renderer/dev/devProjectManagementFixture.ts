@@ -100,7 +100,7 @@ export function createDevProjectManagementHost(options: {
     if (waiting) st.waiting += 1;
   }
 
-  const tables: ManagementPage['tables'] = [
+  const tables: ManagementPage['tables'][number][] = [
     ...TABLE_SPECS.map((spec, idx) => {
       const st = tableStats.get(spec.id)!;
       return {
@@ -171,14 +171,15 @@ export function createDevProjectManagementHost(options: {
     },
   };
 
-  return { host, ipcCalls };
+  return { host, ipcCalls, tables };
 }
 
 export function createDevProjectManagementApp(options: {
   readonly rows: number;
   readonly delayMs: number;
 }) {
-  const { host } = createDevProjectManagementHost(options);
+  const { host, tables } = createDevProjectManagementHost(options);
+  let createdSeq = 0;
   return defineComponent({
     name: 'DevProjectManagementApp',
     setup() {
@@ -194,6 +195,31 @@ export function createDevProjectManagementApp(options: {
           if (Number.isNaN(parsed.getTime())) return iso.slice(0, 10);
           return `${parsed.getMonth() + 1}月${parsed.getDate()}日`;
         },
+        createTable: async name => {
+          const filename = name.endsWith('.base') ? name : `${name}.base`;
+          if (tables.some(item => item.name === filename)) {
+            return {
+              success: false,
+              error: `同名文件已存在：${filename}`,
+              userMessage: { key: 'workspace.duplicate', fallback: `同名文件已存在：${filename}` },
+            };
+          }
+          const documentId = `tbl_new_${++createdSeq}`;
+          tables.unshift({
+            id: documentId,
+            name: filename,
+            total: 0,
+            done: null,
+            doing: null,
+            waiting: null,
+            updated: Date.now(),
+            creator: 'base.creator.user',
+          });
+          return { success: true, data: { documentId } };
+        },
+        openDocument: async (id, name) => {
+          location.hash = new URLSearchParams({ documentId: id, name }).toString();
+        },
       });
       return () =>
         h(ProjectManagementView, {
@@ -205,6 +231,8 @@ export function createDevProjectManagementApp(options: {
           taskTotal: state.taskTotal.value,
           physicalBodyHeight: state.physicalBodyHeight.value,
           visibleSlots: state.visibleSlots.value,
+          canCreateTable: state.canCreateTable.value,
+          onCreateTable: state.createTable,
           label: (key: string) => readFallback(gridMessage(`base.management.${key}`)),
           creatorText: (key: string) => readFallback(gridMessage(key)),
           historyTime: (value: number | null | undefined) =>

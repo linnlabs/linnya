@@ -210,10 +210,10 @@
 }
 
 .base-record-detail--expanded > .base-record-detail__head,
-.base-record-detail--expanded > .linnya-ui-detail-pane__meta,
-.base-record-detail--expanded > .linnya-ui-detail-pane__note,
+.base-record-detail--expanded > .base-record-detail__meta,
+.base-record-detail--expanded > .base-record-detail__note,
 .base-record-detail--expanded > .base-record-detail__error,
-.base-record-detail--expanded > .linnya-ui-detail-pane__body {
+.base-record-detail--expanded > .base-record-detail__body {
   width: 100%;
   max-width: 960px;
   margin-inline: auto;

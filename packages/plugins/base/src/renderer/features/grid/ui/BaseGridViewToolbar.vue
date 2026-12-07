@@ -288,6 +288,9 @@ const filterView = computed(() =>
     summaryLabelResolvers.value
   )
 );
+const hasFilterStrip = computed(
+  () => filterView.value.menus.length > 0 || filterView.value.chips.length > 0
+);
 const groupMenu = computed(() =>
   buildToolbarGroupMenu(props.columns, props.group, props.translate)
 );
@@ -599,15 +602,21 @@ onBeforeUnmount(() => {
 <template>
   <div ref="toolbarRootRef" class="base-grid-toolbar" data-base-grid-toolbar="true">
     <CommandBar :aria-label="tGrid('base.grid.toolbar.aria')" class="base-grid-toolbar__bar">
-      <ToolbarGroup class="base-grid-toolbar__filters">
+      <ToolbarGroup
+        class="base-grid-toolbar__filters"
+        :class="{ 'base-grid-toolbar__filters--solo': !hasFilterStrip }"
+      >
         <ToolbarButton
           :active="filterPopoverOpen || filterCount > 0"
           :label="tGrid('base.grid.toolbar.filter')"
+          data-linnya-tooltip-placement="top"
           data-toolbar-trigger="filter"
           @click="toggleFilterPopover"
         >
           <FilterIcon class="base-grid-toolbar__btn-icon" />
-          <span class="base-grid-toolbar__btn-text">{{ tGrid('base.grid.toolbar.filter') }}</span>
+          <span class="base-grid-toolbar__btn-text base-grid-toolbar__btn-text--compact-hide">
+            {{ tGrid('base.grid.toolbar.filter') }}
+          </span>
           <span
             v-if="filterCount > 0"
             class="base-grid-toolbar__badge"
@@ -618,7 +627,7 @@ onBeforeUnmount(() => {
         </ToolbarButton>
 
         <div
-          v-if="filterView.menus.length > 0 || filterView.chips.length > 0"
+          v-if="hasFilterStrip"
           ref="filterStripRef"
           :class="[
             'base-grid-toolbar__filter-strip',
@@ -659,11 +668,14 @@ onBeforeUnmount(() => {
         <ToolbarButton
           :active="sortPopoverOpen || sortCount > 0"
           :label="tGrid('base.grid.toolbar.sort')"
+          data-linnya-tooltip-placement="top"
           data-toolbar-trigger="sort"
           @click="toggleSortPopover"
         >
           <ArrangeIcon class="base-grid-toolbar__btn-icon" />
-          <span class="base-grid-toolbar__btn-text">{{ tGrid('base.grid.toolbar.sort') }}</span>
+          <span class="base-grid-toolbar__btn-text base-grid-toolbar__btn-text--compact-hide">
+            {{ tGrid('base.grid.toolbar.sort') }}
+          </span>
           <span v-if="sortCount > 0" class="base-grid-toolbar__badge" data-toolbar-badge="sort">
             {{ sortCount }}
           </span>
@@ -686,6 +698,7 @@ onBeforeUnmount(() => {
         <ToolbarMenuButton
           v-if="showGroupDateUnit"
           :label="tGrid('base.grid.group.dateUnitAria')"
+          tooltip=""
           :model-value="activeGroupDateUnit"
           :options="groupDateUnitOptions"
           :show-selected-checkmark="true"
@@ -699,6 +712,7 @@ onBeforeUnmount(() => {
         <ToolbarMenuButton
           v-if="rowHeight !== undefined"
           :label="tGrid('base.grid.toolbar.rowHeight')"
+          tooltip=""
           :model-value="rowHeight"
           :options="rowHeightOptions"
           :show-selected-checkmark="true"
@@ -713,11 +727,14 @@ onBeforeUnmount(() => {
           v-if="shouldShowColumnsButton"
           :active="columnsPopoverOpen || hiddenColumnCount > 0"
           :label="tGrid('base.grid.toolbar.columns')"
+          data-linnya-tooltip-placement="top"
           data-toolbar-trigger="columns"
           @click="toggleColumnsPopover"
         >
           <EyeIcon :visible="true" class="base-grid-toolbar__btn-icon" />
-          <span class="base-grid-toolbar__btn-text">{{ tGrid('base.grid.toolbar.columns') }}</span>
+          <span class="base-grid-toolbar__btn-text base-grid-toolbar__btn-text--compact-hide">
+            {{ tGrid('base.grid.toolbar.columns') }}
+          </span>
           <span
             v-if="hiddenColumnCount > 0"
             class="base-grid-toolbar__badge"
@@ -735,6 +752,7 @@ onBeforeUnmount(() => {
             variant="ghost"
             :disabled="!undoState.canUndo || undoState.busy"
             :label="tGrid('base.grid.toolbar.undoAria')"
+            data-linnya-tooltip-placement="top"
             data-toolbar-trigger="undo"
             @click="emit('undo')"
           >
@@ -745,6 +763,7 @@ onBeforeUnmount(() => {
             variant="ghost"
             :disabled="!undoState.canRedo || undoState.busy"
             :label="tGrid('base.grid.toolbar.redoAria')"
+            data-linnya-tooltip-placement="top"
             data-toolbar-trigger="redo"
             @click="emit('redo')"
           >
@@ -784,6 +803,7 @@ onBeforeUnmount(() => {
             variant="ghost"
             :disabled="findState.matchCount === 0"
             :label="tGrid('base.grid.find.prevAria')"
+            data-linnya-tooltip-placement="top"
             data-toolbar-find-prev="true"
             @click="emit('find:prev')"
           >
@@ -794,6 +814,7 @@ onBeforeUnmount(() => {
             variant="ghost"
             :disabled="findState.matchCount === 0"
             :label="tGrid('base.grid.find.nextAria')"
+            data-linnya-tooltip-placement="top"
             data-toolbar-find-next="true"
             @click="emit('find:next')"
           >
@@ -803,6 +824,7 @@ onBeforeUnmount(() => {
             size="xs"
             variant="ghost"
             :label="tGrid('base.grid.find.closeAria')"
+            data-linnya-tooltip-placement="top"
             data-toolbar-find-close="true"
             @click="emit('find:close')"
           >
@@ -813,11 +835,14 @@ onBeforeUnmount(() => {
         <ToolbarButton
           v-else
           :label="tGrid('base.grid.toolbar.find')"
+          data-linnya-tooltip-placement="top"
           data-toolbar-trigger="find"
           @click="toggleFindBar"
         >
           <SearchIcon class="base-grid-toolbar__btn-icon" />
-          <span class="base-grid-toolbar__btn-text">{{ tGrid('base.grid.toolbar.find') }}</span>
+          <span class="base-grid-toolbar__btn-text base-grid-toolbar__btn-text--compact-hide">
+            {{ tGrid('base.grid.toolbar.find') }}
+          </span>
         </ToolbarButton>
       </ToolbarGroup>
     </CommandBar>

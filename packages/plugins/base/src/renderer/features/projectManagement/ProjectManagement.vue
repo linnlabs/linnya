@@ -2,6 +2,10 @@
 import type { ProjectOverviewPageHost } from '@plugin/renderer/pluginContribution';
 import { useLocalization } from '@app/localization';
 import { gridMessage } from '../localization/messages';
+import {
+  isManagementCreateMessageKey,
+  resolveManagementCreateMessage,
+} from './managementMessages';
 import ProjectManagementView from './ProjectManagementView.vue';
 import { useProjectManagement } from './useProjectManagement';
 
@@ -15,17 +19,22 @@ const {
   taskTotal,
   physicalBodyHeight,
   visibleSlots,
+  canCreateTable,
   setFilter,
   setViewportElement,
   onViewportScroll,
   onViewportWheel,
   open,
+  createTable,
   historyTime,
   historyDateTime,
 } = useProjectManagement(props);
 
-const { t } = useLocalization();
-const label = (key: string) => t(gridMessage(`base.management.${key}`));
+const { t, currentLocale } = useLocalization();
+const label = (key: string) =>
+  isManagementCreateMessageKey(key)
+    ? resolveManagementCreateMessage(key, currentLocale.value)
+    : t(gridMessage(`base.management.${key}`));
 const creatorText = (creatorKey: string) => t(gridMessage(creatorKey));
 </script>
 
@@ -39,6 +48,8 @@ const creatorText = (creatorKey: string) => t(gridMessage(creatorKey));
     :task-total="taskTotal"
     :physical-body-height="physicalBodyHeight"
     :visible-slots="visibleSlots"
+    :can-create-table="canCreateTable"
+    :on-create-table="createTable"
     :label="label"
     :creator-text="creatorText"
     :history-time="historyTime"

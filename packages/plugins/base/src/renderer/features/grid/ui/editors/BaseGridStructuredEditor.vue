@@ -11,7 +11,7 @@ import {
   TagChip,
   localDateTimeToDate,
 } from '@linnya/renderer-ui';
-import { CheckmarkIcon, DocumentPersonIcon, LinkIcon } from '@linnya/renderer-ui/icons';
+import { AddIcon, CheckmarkIcon, DocumentPersonIcon, LinkIcon } from '@linnya/renderer-ui/icons';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import {
   defaultGridMessageTranslate,
@@ -22,9 +22,14 @@ import {
 import type {
   BaseGridAssigneeCandidate,
   BaseGridRelationCandidate,
+  BaseGridRelationTargetTable,
   BaseGridTableSource,
 } from '../../definitions/gridTypes';
 import type { GridEditCommitReason, GridEditSession } from '../../functions/cellEditors';
+import {
+  resolveRelationTargetTables,
+  type CreateLinkedRowRequestPayload,
+} from '../../functions/gridLinkedRow';
 import {
   actorIdentityKey,
   buildActorJsonValue,
@@ -42,9 +47,11 @@ const props = withDefaults(
   defineProps<{
     session: GridEditSession;
     table: BaseGridTableSource;
+    creatingLinkedRow?: boolean;
     translate?: GridTranslateFn;
   }>(),
   {
+    creatingLinkedRow: false,
     translate: defaultGridMessageTranslate,
   }
 );
@@ -54,6 +61,7 @@ const emit = defineEmits<{
   'update:filterQuery': [value: string];
   commit: [reason: GridEditCommitReason];
   commitValue: [value: JsonValue, reason: GridEditCommitReason];
+  createLinkedRow: [payload: CreateLinkedRowRequestPayload];
   cancel: [];
 }>();
 
@@ -64,19 +72,100 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
 const searchInputRef = ref<{ focus: () => void } | null>(null);
 const highlightedIndex = ref(0);
 
-// ---------- 关系列搜索 ----------
+// ---------- 关系列搜索与合法目标表解析 ----------
 const relationLoading = ref(false);
 const relationCandidates = ref<readonly BaseGridRelationCandidate[]>([]);
 const relationTitleCache = ref<Readonly<Record<string, BaseGridRelationCandidate>>>({});
+const relationTargetTables = ref<readonly BaseGridRelationTargetTable[]>([]);
+const relationTablesLoading = ref(false);
 let relationSearchGen = 0;
+let relationTablesGen = 0;
 
 const selectedRelationTargets = computed(
   () => parseRelationValue(props.session.draftValue)?.targets ?? []
 );
 
+const isRelationBusy = computed(() => props.session.submitting || props.creatingLinkedRow);
+
 const canSearchRelation = computed(() =>
   Boolean(props.table.searchRelationTargets || props.session.column?.targetTableId)
 );
+
+const canCreateLinkedRowOp = computed(() =>
+  Boolean(!props.session.column?.readonly && props.table.source.operations?.createLinkedRow)
+);
+
+async function loadRelationTargetTables(): Promise<void> {
+  if (props.session.columnType !== 'relation' || !canCreateLinkedRowOp.value) {
+    relationTargetTables.value = [];
+    relationTablesLoading.value = false;
+    return;
+  }
+  const myGen = ++relationTablesGen;
+  relationTablesLoading.value = true;
+  try {
+    const tables = await resolveRelationTargetTables(
+      props.table,
+      props.session.columnId,
+      props.session.column
+    );
+    if (myGen !== relationTablesGen) return;
+    relationTargetTables.value = tables;
+  } catch {
+    if (myGen !== relationTablesGen) return;
+    relationTargetTables.value = [];
+  } finally {
+    if (myGen === relationTablesGen) relationTablesLoading.value = false;
+  }
+}
+
+watch(
+  () =>
+    [
+      props.session.columnType,
+      props.table.containerId,
+      props.session.columnId,
+      canCreateLinkedRowOp.value,
+    ] as const,
+  ([type]) => {
+    if (type === 'relation') {
+      void loadRelationTargetTables();
+    } else {
+      relationTargetTables.value = [];
+      relationTablesLoading.value = false;
+    }
+  },
+  { immediate: true }
+);
+
+const creatableRelationTitle = computed<string | null>(() => {
+  if (props.session.columnType !== 'relation') return null;
+  if (!canCreateLinkedRowOp.value) return null;
+  if (relationLoading.value || relationTablesLoading.value) return null;
+  if (relationTargetTables.value.length === 0) return null;
+  if (relationCandidates.value.length > 0) return null;
+  const trimmed = props.session.filterQuery.trim();
+  return trimmed.length > 0 ? trimmed : null;
+});
+
+function formatCreateLinkedRowLabel(targetTable: BaseGridRelationTargetTable, title: string): string {
+  if (props.creatingLinkedRow) {
+    return tGrid('base.grid.relation.creatingLinkedRow', { title });
+  }
+  if (relationTargetTables.value.length > 1) {
+    return tGrid('base.grid.relation.createLinkedRowInTable', {
+      title,
+      table: targetTable.name,
+    });
+  }
+  return tGrid('base.grid.relation.createLinkedRow', { title });
+}
+
+function triggerCreateLinkedRow(targetTable: BaseGridRelationTargetTable): void {
+  const title = creatableRelationTitle.value;
+  if (!title || isRelationBusy.value) return;
+  emit('createLinkedRow', { targetTableId: targetTable.id, title });
+}
 
 async function loadRelationCandidates(query: string): Promise<void> {
   if (props.session.columnType !== 'relation') return;
@@ -137,7 +226,7 @@ function isRelationTargetSelected(kind: 'record' | 'document', id: string): bool
 }
 
 function toggleRelationTarget(candidate: BaseGridRelationCandidate): void {
-  if (props.session.submitting) return;
+  if (isRelationBusy.value) return;
   const current = selectedRelationTargets.value;
   const exists = current.some(t => t.kind === candidate.kind && t.id === candidate.id);
   const next = exists
@@ -147,6 +236,7 @@ function toggleRelationTarget(candidate: BaseGridRelationCandidate): void {
 }
 
 function removeRelationTarget(kind: 'record' | 'document', id: string): void {
+  if (isRelationBusy.value) return;
   const next = selectedRelationTargets.value.filter(t => !(t.kind === kind && t.id === id));
   emit('update:draftValue', buildRelationJsonValue(next));
 }
@@ -154,26 +244,37 @@ function removeRelationTarget(kind: 'record' | 'document', id: string): void {
 function onRelationKeydown(event: KeyboardEvent): void {
   if (event.isComposing) return;
   const list = relationCandidates.value;
+  const creatableTables = creatableRelationTitle.value ? relationTargetTables.value : [];
+  const navigableCount = list.length > 0 ? list.length : creatableTables.length;
   if (event.key === 'ArrowDown') {
     event.preventDefault();
-    if (list.length > 0) highlightedIndex.value = (highlightedIndex.value + 1) % list.length;
+    if (navigableCount > 0) highlightedIndex.value = (highlightedIndex.value + 1) % navigableCount;
     return;
   }
   if (event.key === 'ArrowUp') {
     event.preventDefault();
-    if (list.length > 0) {
-      highlightedIndex.value = (highlightedIndex.value - 1 + list.length) % list.length;
+    if (navigableCount > 0) {
+      highlightedIndex.value = (highlightedIndex.value - 1 + navigableCount) % navigableCount;
     }
     return;
   }
   if (event.key === 'Enter') {
     event.preventDefault();
-    if (event.metaKey || event.ctrlKey || list.length === 0) {
+    if (event.metaKey || event.ctrlKey) {
       emit('commit', 'enter');
       return;
     }
-    const target = list[highlightedIndex.value];
-    if (target) toggleRelationTarget(target);
+    if (list.length > 0) {
+      const target = list[highlightedIndex.value];
+      if (target) toggleRelationTarget(target);
+      return;
+    }
+    if (creatableTables.length > 0) {
+      const targetTable = creatableTables[highlightedIndex.value] ?? creatableTables[0];
+      if (targetTable) triggerCreateLinkedRow(targetTable);
+      return;
+    }
+    emit('commit', 'enter');
     return;
   }
   if (event.key === 'Tab') {
@@ -320,7 +421,7 @@ onMounted(() => {
       size="compact"
       :model-value="session.filterQuery"
       :placeholder="tGrid('base.grid.relation.searchPlaceholder')"
-      :disabled="session.submitting || !canSearchRelation"
+      :disabled="isRelationBusy || !canSearchRelation"
       data-relation-search="true"
       @update:model-value="emit('update:filterQuery', $event)"
     />
@@ -330,6 +431,34 @@ onMounted(() => {
     </div>
     <div v-else-if="relationLoading" class="base-grid__popover-empty">
       {{ tGrid('base.grid.relation.loading') }}
+    </div>
+    <div
+      v-else-if="relationCandidates.length === 0 && creatableRelationTitle"
+      class="base-grid__choice-scroll"
+      data-linnya-scrollbar="small"
+    >
+      <div class="base-grid__choice-create-section base-grid__choice-create-section--solo">
+        <NavList role="listbox">
+          <NavListItem
+            v-for="(targetTable, index) in relationTargetTables"
+            :key="targetTable.id"
+            role="option"
+            :selected="index === highlightedIndex"
+            :disabled="isRelationBusy"
+            data-relation-create-row="true"
+            :data-relation-create-table-id="targetTable.id"
+            @mouseenter="highlightedIndex = index"
+            @click="triggerCreateLinkedRow(targetTable)"
+          >
+            <template #icon>
+              <AddIcon />
+            </template>
+            <span class="base-grid__choice-create-label">
+              <span>{{ formatCreateLinkedRowLabel(targetTable, creatableRelationTitle) }}</span>
+            </span>
+          </NavListItem>
+        </NavList>
+      </div>
     </div>
     <div v-else-if="relationCandidates.length === 0" class="base-grid__popover-empty">
       {{ tGrid('base.grid.relation.empty') }}
@@ -367,7 +496,7 @@ onMounted(() => {
       <BaseButton
         variant="ghost"
         size="sm"
-        :disabled="session.submitting"
+        :disabled="isRelationBusy"
         @click="emit('commitValue', null, 'enter')"
       >
         {{ tGrid('base.grid.choice.clear') }}
@@ -375,7 +504,7 @@ onMounted(() => {
       <BaseButton
         variant="primary"
         size="sm"
-        :disabled="session.submitting"
+        :disabled="isRelationBusy"
         data-popover-confirm="true"
         @click="emit('commit', 'enter')"
       >

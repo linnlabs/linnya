@@ -26,6 +26,7 @@ export interface GridStatusBannerInput {
   readonly undoLastColumnChange: () => void;
   readonly clearPendingColumnUndo: () => void;
   readonly undoNotice?: string | null;
+  readonly undoNoticeIsError?: boolean;
   readonly clearUndoNotice?: () => void;
   readonly pendingRowRestore?: GridPendingRowRestore | null;
   readonly restoreLastDeletedRows?: () => void;
@@ -74,7 +75,7 @@ export function resolveGridStatusBanner(input: GridStatusBannerInput): GridStatu
   }
   if (input.undoNotice) {
     return {
-      isError: true,
+      isError: input.undoNoticeIsError ?? true,
       text: resolveGridText(translate, input.undoNotice),
       actionLabel: formatGridMessage(translate, 'base.grid.action.close'),
       onAction: input.clearUndoNotice ?? (() => {}),

@@ -1,6 +1,17 @@
 <script setup lang="ts">
-import { PageSectionHeader, SegmentedTabs } from '@linnya/renderer-ui';
-import { computed, ref, watch } from 'vue';
+import {
+  BaseButton,
+  CustomTextInput,
+  Modal,
+  PageSectionHeader,
+  SegmentedTabs,
+} from '@linnya/renderer-ui';
+import { AddIcon } from '@linnya/renderer-ui/icons';
+import { computed, nextTick, ref, watch } from 'vue';
+import {
+  MANAGEMENT_CREATE_MESSAGES_ZH,
+  type ManagementCreateMessageKey,
+} from './managementMessages';
 import {
   managementFilters,
   type ManagementFilter,
@@ -8,6 +19,7 @@ import {
   type PresentedManagementTable,
 } from './managementPresentation';
 import type { VirtualManagementTaskSlot } from './useManagementTaskWindow';
+import type { CreateProjectTableOutcome } from './useProjectManagementState';
 
 const props = defineProps<{
   ready: boolean;
@@ -18,6 +30,8 @@ const props = defineProps<{
   taskTotal: number;
   physicalBodyHeight: number;
   visibleSlots: readonly VirtualManagementTaskSlot[];
+  canCreateTable?: boolean;
+  onCreateTable?: (name: string) => Promise<CreateProjectTableOutcome>;
   label: (key: string) => string;
   creatorText: (creatorKey: string) => string;
   historyTime: (value: number | null | undefined) => string;
@@ -49,6 +63,58 @@ const filterTabs = computed(() =>
 const taskColumns = ['task', 'table', 'status', 'assignee', 'due', 'note'] as const;
 const tableColumns = ['table', 'total', 'progress', 'doing', 'waiting', 'updated', 'creator'];
 const numericColumns = new Set(['total', 'doing', 'waiting']);
+
+const createDialogOpen = ref(false);
+const createTableName = ref('');
+const createTableBusy = ref(false);
+const createTableError = ref<string | null>(null);
+const createNameInputRef = ref<{ focus: () => void } | null>(null);
+
+function createLabel(key: ManagementCreateMessageKey): string {
+  const resolved = props.label(key);
+  if (!resolved || resolved === key || resolved === `base.management.${key}`) {
+    return MANAGEMENT_CREATE_MESSAGES_ZH[key];
+  }
+  return resolved;
+}
+
+function openCreateDialog(): void {
+  if (!props.canCreateTable || !props.onCreateTable) return;
+  createTableName.value = '';
+  createTableError.value = null;
+  createDialogOpen.value = true;
+  void nextTick(() => {
+    createNameInputRef.value?.focus();
+  });
+}
+
+function closeCreateDialog(): void {
+  if (createTableBusy.value) return;
+  createDialogOpen.value = false;
+  createTableError.value = null;
+}
+
+async function submitCreateTable(): Promise<void> {
+  if (!props.onCreateTable || createTableBusy.value) return;
+  const trimmed = createTableName.value.trim();
+  if (!trimmed) {
+    createTableError.value = createLabel('newTableNameRequired');
+    return;
+  }
+  createTableBusy.value = true;
+  createTableError.value = null;
+  try {
+    const outcome = await props.onCreateTable(trimmed);
+    if (!outcome.ok) {
+      createTableError.value = outcome.message;
+      return;
+    }
+    createDialogOpen.value = false;
+    createTableName.value = '';
+  } finally {
+    createTableBusy.value = false;
+  }
+}
 </script>
 
 <template>
@@ -166,7 +232,19 @@ const numericColumns = new Set(['total', 'doing', 'waiting']);
           :title="label('tables')"
           :heading-level="2"
           title-size="compact"
-        />
+        >
+          <template v-if="canCreateTable && onCreateTable" #actions>
+            <BaseButton
+              variant="secondary"
+              size="sm"
+              data-management-create-table="true"
+              @click="openCreateDialog"
+            >
+              <template #icon><AddIcon /></template>
+              {{ createLabel('newTable') }}
+            </BaseButton>
+          </template>
+        </PageSectionHeader>
         <p v-if="!tables.length" class="base-management__empty">
           {{ label('noTables') }}
         </p>
@@ -229,5 +307,63 @@ const numericColumns = new Set(['total', 'doing', 'waiting']);
         </div>
       </template>
     </div>
+
+    <Modal
+      :is-visible="createDialogOpen"
+      :title="createLabel('newTableTitle')"
+      width="400px"
+      @close="closeCreateDialog"
+    >
+      <form
+        class="base-management__create-form"
+        data-management-create-dialog="true"
+        @submit.prevent="void submitCreateTable()"
+      >
+        <label class="base-management__create-field">
+          <span class="base-management__create-label">{{ createLabel('newTableNameLabel') }}</span>
+          <CustomTextInput
+            ref="createNameInputRef"
+            :model-value="createTableName"
+            :placeholder="createLabel('newTableNamePlaceholder')"
+            :disabled="createTableBusy"
+            data-management-create-name-input="true"
+            @update:model-value="
+              val => {
+                createTableName = val;
+                if (createTableError) createTableError = null;
+              }
+            "
+          />
+        </label>
+        <p
+          v-if="createTableError"
+          class="base-management__create-error"
+          role="alert"
+          data-management-create-error="true"
+        >
+          {{ createTableError }}
+        </p>
+        <div class="base-management__create-actions">
+          <BaseButton
+            variant="ghost"
+            size="sm"
+            :disabled="createTableBusy"
+            data-management-create-cancel="true"
+            @click="closeCreateDialog"
+          >
+            {{ createLabel('newTableCancel') }}
+          </BaseButton>
+          <BaseButton
+            type="submit"
+            variant="primary"
+            size="sm"
+            :disabled="createTableBusy"
+            data-management-create-submit="true"
+          >
+            {{ createTableBusy ? createLabel('newTableCreating') : createLabel('newTableConfirm') }}
+          </BaseButton>
+        </div>
+      </form>
+    </Modal>
   </section>
 </template>

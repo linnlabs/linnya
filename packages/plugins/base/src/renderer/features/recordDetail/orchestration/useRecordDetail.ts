@@ -470,6 +470,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
     backlinksError,
     backlinksAvailable,
     editController,
+    applyConfirmedWrite,
     goPrev: () => navigateBy(-1),
     goNext: () => navigateBy(1),
     reload: () => {

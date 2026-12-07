@@ -44,6 +44,10 @@ import {
   hasImageFilesInDataTransfer,
 } from '../functions/gridImageFiles';
 import { buildGroupNewRowCells, type GridGroupSection } from '../functions/gridGrouping';
+import {
+  executeCreateLinkedRow,
+  type CreateLinkedRowRequestPayload,
+} from '../functions/gridLinkedRow';
 import type { computeArithmeticRowWindow } from '../functions/rowPositionMapping';
 import { cloneUndoJsonValue, type TableUndoCellEntry } from '../functions/tableUndoStack';
 import { useGridColumnLayout } from './useGridColumnLayout';
@@ -716,6 +720,52 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   });
 
   const creatingInlineOption = shallowRef(false);
+  const creatingLinkedRow = shallowRef(false);
+
+  async function createLinkedRowInSession(
+    payload: CreateLinkedRowRequestPayload
+  ): Promise<boolean> {
+    const session = editController.session.value;
+    if (!session || session.columnType !== 'relation' || creatingLinkedRow.value) return false;
+    creatingLinkedRow.value = true;
+    try {
+      const translate = options.translate?.value ?? defaultGridMessageTranslate;
+      const outcome = await executeCreateLinkedRow({
+        table: options.table.value,
+        session,
+        targetTableId: payload.targetTableId,
+        title: payload.title,
+        translate,
+        applyConfirmedWrite: applyConfirmedWriteUnified,
+        recordUndoStep: step => undoHistory.recordStep(step),
+        refreshAfterWrite: () => {
+          refreshActiveRows();
+        },
+      });
+      if (!outcome.ok) {
+        editController.setSessionError(outcome.message);
+        return false;
+      }
+      editController.cancelEdit();
+      void nextTick(() => {
+        viewportRef.value?.focus({ preventScroll: true });
+      });
+      return true;
+    } catch (error) {
+      const translate = options.translate?.value ?? defaultGridMessageTranslate;
+      const reason = error instanceof Error && error.message.trim() ? error.message.trim() : '';
+      editController.setSessionError(
+        reason
+          ? formatGridMessage(translate, 'base.grid.edit.submitFailed', {
+              reason: resolveGridText(translate, reason),
+            })
+          : formatGridMessage(translate, 'base.grid.edit.submitUnknownError')
+      );
+      return false;
+    } finally {
+      creatingLinkedRow.value = false;
+    }
+  }
 
   async function createInlineOption(rawName: string): Promise<boolean> {
     const session = editController.session.value;
@@ -1360,6 +1410,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     handleEditorCancel: selectionAndKeyboard.handleEditorCancel,
     creatingInlineOption,
     createInlineOption,
+    creatingLinkedRow,
+    createLinkedRowInSession,
     locateEditedCell,
     handleConflictUseMine: selectionAndKeyboard.handleConflictUseMine,
     handleConflictUseLatest: selectionAndKeyboard.handleConflictUseLatest,

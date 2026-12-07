@@ -4,6 +4,15 @@ export {
   BASE_GRID_ROW_HEIGHTS,
 } from './definitions/gridTypes';
 export {
+  executeCreateLinkedRow,
+  resolveRelationTargetTables,
+} from './functions/gridLinkedRow';
+export type {
+  CreateLinkedRowRequestPayload,
+  ExecuteCreateLinkedRowInput,
+  ExecuteCreateLinkedRowResult,
+} from './functions/gridLinkedRow';
+export {
   formatNumberWithColumnFormat,
   resolveColumnNumberFormat,
 } from './functions/numberFormat';
@@ -137,6 +146,7 @@ export type {
   BaseGridDateGroupUnit,
   BaseGridImageAssetCandidate,
   BaseGridRelationCandidate,
+  BaseGridRelationTargetTable,
   BaseGridRowHeight,
   BaseGridScrollMetrics,
   BaseGridTableSource,

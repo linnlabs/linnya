@@ -666,4 +666,53 @@ describe('BaseGridViewToolbar', () => {
       host.remove();
     }
   });
+
+  it('suppresses redundant row-height tooltip and places toolbar tooltips above headers', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    const app = createApp({
+      render: () =>
+        h(BaseGridViewToolbar, {
+          columns: [
+            { id: 'c_title', label: '标题', type: 'text', width: 160 },
+            { id: 'c_num', label: '金额', type: 'number', width: 120 },
+          ],
+          visibleColumnIds: ['c_title', 'c_num'],
+          rowHeight: 36,
+          undoState: { canUndo: true, canRedo: false, busy: false },
+        }),
+    });
+
+    try {
+      app.mount(host);
+      await nextTick();
+
+      // 带图标的工具条按钮在窄栏下经容器查询收起文字，避免“筛选”等文字被裁成半字。
+      for (const trigger of ['filter', 'sort', 'columns', 'find']) {
+        const textSpan = host.querySelector<HTMLElement>(
+          `[data-toolbar-trigger="${trigger}"] .base-grid-toolbar__btn-text`
+        );
+        expect(textSpan?.classList.contains('base-grid-toolbar__btn-text--compact-hide')).toBe(true);
+      }
+
+      // 行高按钮已显示“行高：紧凑”，去掉多余的下方悬浮提示避免遮挡列头。
+      const rowHeightBtn = host.querySelector<HTMLButtonElement>(
+        '[data-toolbar-row-height="true"] button'
+      );
+      expect(rowHeightBtn).not.toBeNull();
+      expect(rowHeightBtn!.getAttribute('data-linnya-tooltip')).toBe('');
+      expect(rowHeightBtn!.getAttribute('aria-label')).toBeTruthy();
+
+      // 其他工具条图标按钮的提示统一放到上方。
+      for (const trigger of ['filter', 'sort', 'columns', 'undo', 'redo', 'find']) {
+        const el = host.querySelector<HTMLElement>(`[data-toolbar-trigger="${trigger}"]`);
+        expect(el).not.toBeNull();
+        expect(el!.getAttribute('data-linnya-tooltip-placement')).toBe('top');
+      }
+    } finally {
+      app.unmount();
+      host.remove();
+    }
+  });
 });
