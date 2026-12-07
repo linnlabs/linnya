@@ -155,6 +155,8 @@ export interface DocumentTypeBackendWriteObservationParams {
 }
 
 export interface DocumentTypeBackendHook {
+  /** Host 随文档节点分配专属记录标签，复制时沿用字段身份。 */
+  readonly ownsRecordTag?: true;
   /** 声明该类型能容纳记录；从容器自己的布局读取新行应带的活动标签 ID。 */
   readonly readRecordTagIds?: (params: { readonly db: DocumentTypeBackendReadDatabase; readonly documentId: string }) => readonly string[];
   readonly preview?: import('@linnya/plugin-host-contract/backend/documentPreview').DocumentPreviewCapability;

@@ -256,3 +256,25 @@ export function defineSemanticRecordContract(name: string, arrange: () => Semant
     });
   });
 }
+
+export function defineDocumentRecordTagContract(name: string, arrange: () => {
+  port: SemanticRecordPort;
+  first: string;
+  second: string;
+  manual: string;
+  fields(tagId: string): SemanticFieldPort;
+}) {
+  it(`${name}：两个新文档各自能立即建第一列，普通容器不取得专属标签`, () => {
+    const {port, first, second, manual, fields} = arrange();
+    const tag = port.readOwnedTagId(first);
+    assert(tag);
+    const otherTag = port.readOwnedTagId(second);
+    assert(otherTag && otherTag !== tag);
+    expect(port.readOwnedTagId(manual)).toBeNull();
+    const field = fields(tag).create({name:'检验结果',valueType:'text'});
+    const create = {kind:'create', expectedRevision:0, positionKey:'a0',cells:{[field.id]:{value:'待检'}}} as const;
+    const result = written(port.write({...create,containerId:first}));
+    expect(port.read(result.id)?.values).toEqual({[field.id]:'待检'});
+    expect(port.write({...create,containerId:second})).toMatchObject({kind:'invalid_cell',fieldId:field.id});
+  });
+}

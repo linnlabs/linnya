@@ -149,6 +149,8 @@ export interface SemanticRecordRelationTarget {
 export interface SemanticRecordPort {
   /** null 订阅当前项目；容器订阅也接收工作区定义水位变化。每次提交至多通知一次。 */
   subscribe(containerId: string | null, listener: (event: SemanticRecordNotification) => void): () => void;
+  /** 当前项目活动容器由 Host 分配的标签；普通文档和只声明自有标签读取器的容器返回 null。 */
+  readOwnedTagId(containerId: string): string | null;
   /** 按稳定身份读当前版与所有可见值，不受筛选、排序或窗口影响。 */
   read(id: string): SemanticRecord | null;
   readWindow(request: SemanticRecordWindowRequest): SemanticRecordWindowResult;

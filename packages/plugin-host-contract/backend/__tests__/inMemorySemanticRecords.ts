@@ -15,7 +15,7 @@ import { relationTargets, selectedRows, valueAt } from './semanticRecordSelectio
 export interface SemanticRecordTestRuntimeOptions {
   readonly projectId: string;
   /** 都是当前项目的文档，只有声明容器能力的活动文档能接收新记录。 */
-  readonly documents: readonly { readonly id: string; readonly revision: number; readonly inTrash: boolean; readonly container: boolean }[];
+  readonly documents: readonly { readonly id: string; readonly revision: number; readonly inTrash: boolean; readonly container: boolean; readonly ownsRecordTag?: true }[];
   readonly tags?: readonly TestFieldTag[];
   readonly runId?: string;
   readonly assetIds?: readonly string[];
@@ -66,7 +66,9 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       });
     }
   }
-  const fields = createInMemorySemanticFields(options.tags ?? [], {
+  const ownedTags = new Map(options.documents.filter(doc => doc.container && doc.ownsRecordTag).map(doc => [doc.id, randomUUID()]));
+  const tags = [...options.tags ?? [], ...Array.from(ownedTags, ([containerId, id]) => ({id, containerIds:[containerId]}))];
+  const fields = createInMemorySemanticFields(tags, {
     changed: cells => notify(cells.flatMap(({id}) => {
       const row = state.rows.get(id);
       return row ? [{projectId, containerId: row.containerId, rowId: id}] : [];
@@ -91,14 +93,14 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     const field = fields.property(id);
     if (field) return field;
     // 早期无定义夹具允许直接写字段 ID；仅在这种夹具中从实际存储值识别基础类型。
-    if (!options.tags?.length) for (const row of state.rows.values()) {
+    if (!tags.length) for (const row of state.rows.values()) {
       const value = valueAt(row,id);
       if (typeof value === 'string') return {valueType:'text',options:[]};
       if (typeof value === 'number') return {valueType:'number',options:[]};
       if (typeof value === 'boolean') return {valueType:'checkbox',options:[]};
       if (typeof value === 'object' && 'kind' in value && value.kind === 'relation') return {valueType:'object_refs',options:[]};
     }
-    if (!options.tags?.length) return {valueType:inferred,options:[]};
+    if (!tags.length) return {valueType:inferred,options:[]};
     return invalidRecordQuery('没有该字段的活动定义');
   }};
   function queryResult<T>(run: () => T) {
@@ -284,6 +286,7 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
 
   return {
     fields: fields.port,
+    readOwnedTagId: container => activeContainer(container) ? ownedTags.get(container) ?? null : null,
     subscribe(container, receive) {
       const subscription = {container, receive};
       listeners.add(subscription);
