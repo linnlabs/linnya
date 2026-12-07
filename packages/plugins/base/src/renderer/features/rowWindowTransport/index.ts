@@ -25,6 +25,7 @@ import {
   agentChoices,
   tableChoices,
   relationChoices,
+  linkedRowSchema,
   rowEditSchema,
   rowBatchSchema,
   setColumnResult,
@@ -164,6 +165,9 @@ export function createBaseRendererRowSource(
       async deleteRows(request) {
         return rowBatchSchema.parse(await invoke({ op: 'deleteRows', request }));
       },
+      async createLinkedRow(request) {
+        return linkedRowSchema.parse(await invoke({ op: 'createLinkedRow', request }));
+      },
       async duplicateRow(request) {
         return rowEditSchema.parse(await invoke({ op: 'duplicateRow', request }));
       },
@@ -238,8 +242,10 @@ export function createBaseRendererRowSource(
   };
 }
 
-export async function readRelationTables(containerId: string) {
-  return tableChoices.parse(await invoke({ op: 'relationTables', request: { containerId } }));
+export async function readRelationTables(containerId: string, columnId?: string) {
+  return tableChoices.parse(
+    await invoke({ op: 'relationTables', request: { containerId, columnId } })
+  );
 }
 export async function searchRelationTargets(request: {
   containerId: string;

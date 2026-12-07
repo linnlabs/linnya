@@ -37,7 +37,10 @@ export const gridMessageSchema = z.discriminatedUnion('op', [
   }),
   z.strictObject({ op: z.literal('imageThumbnail'), request: container.extend({ assetId: id }) }),
   z.strictObject({ op: z.literal('assigneeAgents'), request: container }),
-  z.strictObject({ op: z.literal('relationTables'), request: container }),
+  z.strictObject({
+    op: z.literal('relationTables'),
+    request: container.extend({ columnId: id.optional() }),
+  }),
   z.strictObject({
     op: z.literal('relationCandidates'),
     request: container.extend({ columnId: id, query: z.string() }),
@@ -48,6 +51,10 @@ export const gridMessageSchema = z.discriminatedUnion('op', [
       afterRowId: id.nullable(),
       cells: z.record(id, JsonValueSchema).optional(),
     }),
+  }),
+  z.strictObject({
+    op: z.literal('createLinkedRow'),
+    request: row.extend({ columnId: id, targetTableId: id, title: z.string().trim().min(1) }),
   }),
   z.strictObject({ op: z.literal('appendRow'), request: container }),
   z.strictObject({
@@ -89,6 +96,10 @@ export const rowEditSchema = z.discriminatedUnion('ok', [
   rowFailure,
   z.strictObject({ ok: z.literal(true), result: z.strictObject({ rowId: id, version }) }),
 ]);
+export const linkedRowSchema = z.discriminatedUnion('ok', [
+  rowFailure,
+  z.strictObject({ ok: z.literal(true), result: z.strictObject({ targetRowId: id, version }) }),
+]);
 const writtenRows = z.strictObject({
   ok: z.literal(true),
   result: z.array(z.strictObject({ rowId: id, version })),
@@ -120,7 +131,7 @@ export const chunkReceiptSchema = z.discriminatedUnion('ok', [
 
 export const tableChoices = z.array(z.strictObject({ id, name: id }));
 export const relationChoices = z.array(
-  z.strictObject({ kind: z.literal('record'), id, title: id, subtitle: id })
+  z.strictObject({ kind: z.enum(['record', 'document']), id, title: id, subtitle: id })
 );
 
 export const agentChoices = z.array(z.strictObject({ id, displayName: id }));

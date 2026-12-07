@@ -1,3 +1,4 @@
+import { createLinkedRow } from '../features/rowWindow/createLinkedRow';
 import { setColumnValues } from '../features/gridOperations/setColumnValues';
 import { duplicateRow } from '../features/gridOperations/duplicateRow';
 import { gridTaskBindings } from '../features/tasks/gridProjection';
@@ -114,7 +115,14 @@ function handleRowRequest(
     return listProjectAgents(projectId)
       .filter(agent => agent.assignable)
       .map(({ id, displayName }) => ({ id, displayName }));
-  if (msg.op === 'relationTables') return relationTables(db, projectId);
+  if (msg.op === 'relationTables')
+    return relationTables(
+      db,
+      projectId,
+      msg.request.columnId
+        ? { containerId: msg.request.containerId, columnId: msg.request.columnId }
+        : undefined
+    );
   if (msg.op === 'saveViewColumns' || msg.op === 'saveViewSettings')
     return saveGridView(db, projectId, msg.request, context?.recordDocumentChange);
   if (
@@ -135,6 +143,8 @@ function handleRowRequest(
       return relationCandidates(db, projectId, runtime.access.records, msg.request);
     case 'backlinks':
       return source.readBacklinks(msg.request.containerId, msg.request.rowId);
+    case 'createLinkedRow':
+      return createLinkedRow(runtime, msg.request);
     case 'duplicateRow':
       return duplicateRow(runtime, msg.request);
     case 'moveBoardCard':
