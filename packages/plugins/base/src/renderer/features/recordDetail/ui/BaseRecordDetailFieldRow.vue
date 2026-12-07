@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { BaseWindowRow } from '@plugin/base/shared';
-import { computed } from 'vue';
+import { computed, shallowRef } from 'vue';
 import {
   BaseGridCellDisplay,
   BaseGridCellEditor,
@@ -84,6 +84,19 @@ const sourceSummary = computed(() =>
   formatCellSourceSummary(props.record.sources?.[props.entry.column.id], props.translate)
 );
 
+const isHovered = shallowRef(false);
+const isFocused = shallowRef(false);
+const showSourcePill = computed(
+  () => Boolean(sourceSummary.value && (isHovered.value || isFocused.value) && !isInlineEditing.value)
+);
+
+function onFieldFocusOut(event: FocusEvent): void {
+  const host = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  const next = event.relatedTarget instanceof Node ? event.relatedTarget : null;
+  if (host && next && host.contains(next)) return;
+  isFocused.value = false;
+}
+
 const editErrorMessage = computed(() => {
   const raw = props.editSession?.errorMessage;
   return raw ? resolveGridText(props.translate, raw) : null;
@@ -113,32 +126,20 @@ function onActivateKeydown(event: KeyboardEvent): void {
     class="base-record-detail__field"
     :data-detail-field-id="entry.column.id"
     :data-detail-field-hidden="entry.hidden ? 'true' : undefined"
+    @mouseenter="isHovered = true"
+    @mouseleave="isHovered = false"
+    @focusin="isFocused = true"
+    @focusout="onFieldFocusOut"
   >
     <div class="base-record-detail__field-key">
       <span class="base-record-detail__field-name">{{ entry.column.label }}</span>
-      <div
-        v-if="entry.hidden || sourceSummary"
-        class="base-record-detail__field-badges"
+      <span
+        v-if="entry.hidden"
+        class="base-record-detail__hidden-tag"
+        data-detail-hidden-tag="true"
       >
-        <span
-          v-if="entry.hidden"
-          class="base-record-detail__hidden-tag"
-          data-detail-hidden-tag="true"
-        >
-          {{ formatRecordDetailMessage(translate, 'base.detail.hiddenColumnTag') }}
-        </span>
-        <span
-          v-if="sourceSummary"
-          class="base-record-detail__source-pill"
-          :class="`base-record-detail__source-pill--${sourceSummary.kind}`"
-          data-detail-field-source="true"
-          :data-detail-source-kind="sourceSummary.kind"
-          :data-linnya-tooltip="sourceSummary.detailText"
-          :aria-label="sourceSummary.detailText"
-        >
-          {{ sourceSummary.shortLabel }}
-        </span>
-      </div>
+        {{ formatRecordDetailMessage(translate, 'base.detail.hiddenColumnTag') }}
+      </span>
     </div>
 
     <div
@@ -201,6 +202,17 @@ function onActivateKeydown(event: KeyboardEvent): void {
       </span>
       <span v-else class="base-record-detail__field-empty">
         {{ formatRecordDetailMessage(translate, 'base.detail.emptyFieldValue') }}
+      </span>
+      <span
+        v-if="showSourcePill && sourceSummary"
+        class="base-record-detail__source-pill"
+        :class="`base-record-detail__source-pill--${sourceSummary.kind}`"
+        data-detail-field-source="true"
+        :data-detail-source-kind="sourceSummary.kind"
+        :data-linnya-tooltip="sourceSummary.detailText"
+        :aria-label="sourceSummary.detailText"
+      >
+        {{ sourceSummary.shortLabel }}
       </span>
     </div>
   </div>

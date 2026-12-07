@@ -59,7 +59,14 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       {
         rowId: 'r0',
         version: 1,
-        cells: { c0: '章节审校', c1: 1200, c2: '隐藏字段内容', c_chk: false, c_rel: null },
+        cells: {
+          c0: '章节审校',
+          c1: 1200,
+          c2: '隐藏字段内容',
+          c_date: '2026-12-01',
+          c_chk: false,
+          c_rel: null,
+        },
         sources: {
           c0: { kind: 'user' },
           c1: { kind: 'run', runId: 'run_42' },
@@ -75,13 +82,21 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       {
         rowId: 'r1',
         version: 1,
-        cells: { c0: '下游任务', c1: 2400, c2: '另一条隐藏内容', c_chk: true, c_rel: null },
+        cells: {
+          c0: '下游任务',
+          c1: 2400,
+          c2: '另一条隐藏内容',
+          c_date: '2026-12-02',
+          c_chk: true,
+          c_rel: null,
+        },
       },
     ]);
 
     const visibleColumns: readonly BaseGridColumn[] = [
       { id: 'c0', label: '任务标题', type: 'text', width: 180 },
       { id: 'c1', label: '预算', type: 'number', width: 120 },
+      { id: 'c_date', label: '截止日期', type: 'date', width: 126 },
       { id: 'c_chk', label: '已审核', type: 'checkbox', width: 80 },
     ];
     const hiddenColumns: readonly BaseGridColumn[] = [
@@ -180,14 +195,28 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       expect(panel.querySelector(`.${DETAIL_PANE_CLASSES.body}`)).not.toBeNull();
       expect(panel.querySelector(`.${DETAIL_PANE_CLASSES.section}`)).not.toBeNull();
 
-      // 隐藏列 c2 在详情面板里完整呈现并带隐藏标记和生成来源徽标。
-      const hiddenField = panel.querySelector<HTMLElement>('[data-detail-field-id="c2"]');
-      expect(hiddenField?.textContent).toContain('隐藏字段内容');
-      expect(hiddenField?.querySelector('[data-detail-hidden-tag="true"]')).not.toBeNull();
+      // 日期字段与网格使用完全相同的 ASCII 短横线显示文字，不出现连接号。
       expect(
-        hiddenField?.querySelector<HTMLElement>('[data-detail-field-source="true"]')?.dataset
+        panel.querySelector('[data-detail-field-id="c_date"] .base-grid__cell-date')?.textContent?.trim()
+      ).toBe('2026-12-01');
+
+      // 静止态不常驻任何来源徽标，顶部标题也不出现含糊的“人工”标签；仅在悬停或聚焦字段时显示。
+      expect(panel.querySelectorAll('[data-detail-field-source="true"]')).toHaveLength(0);
+      expect(panel.querySelector('[data-detail-title-source="true"]')).toBeNull();
+
+      // 隐藏列 c2 在详情面板里完整呈现并带隐藏标记；悬停后浮出生成来源徽标，离开即消失。
+      const hiddenField = panel.querySelector<HTMLElement>('[data-detail-field-id="c2"]')!;
+      expect(hiddenField.textContent).toContain('隐藏字段内容');
+      expect(hiddenField.querySelector('[data-detail-hidden-tag="true"]')).not.toBeNull();
+      hiddenField.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+      await nextTick();
+      expect(
+        hiddenField.querySelector<HTMLElement>('[data-detail-field-source="true"]')?.dataset
           .detailSourceKind
       ).toBe('generation');
+      hiddenField.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+      await nextTick();
+      expect(panel.querySelectorAll('[data-detail-field-source="true"]')).toHaveLength(0);
 
       // 被引用列表显示 r1 经“前置任务”字段指向 r0。
       await vi.waitFor(() => {

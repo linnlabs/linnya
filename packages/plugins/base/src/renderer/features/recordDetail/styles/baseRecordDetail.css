@@ -1,57 +1,33 @@
 /*
  * 记录详情面板的业务布局样式。详情栏外观本身完全复用 @linnya/renderer-ui 的 DETAIL_PANE_CLASSES
- * （.linnya-ui-detail-pane*），此处只定义栏宽、顶部操作条、字段行与每格来源的内联排布。
+ * （.linnya-ui-detail-pane*），此处只声明与网格一致的字体栈、栏宽、顶部/右侧留白及字段行布局。
  */
 
 .base-record-detail {
   width: 380px;
   max-width: 48vw;
-  height: 100%;
-  padding-right: var(--space-4);
-  padding-bottom: var(--space-5);
+  padding-top: var(--space-4);
+  padding-right: var(--space-5);
+  padding-bottom: var(--space-6);
   background-color: var(--color-bg-default);
+  font-family: var(--font-family-default);
   outline: none;
 }
 
-.base-record-detail__title-wrap {
+.base-record-detail__title-editable {
   flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.base-record-detail__title-row {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-1-5);
-  min-width: 0;
-}
-
-.base-record-detail__title-trigger {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: var(--space-0-5) var(--space-1);
-  margin: calc(-1 * var(--space-0-5)) calc(-1 * var(--space-1));
   border-radius: var(--radius-sm);
   cursor: text;
 }
 
-.base-record-detail__title-trigger:hover {
+.base-record-detail__title-editable:hover {
   background-color: var(--color-bg-hover);
-}
-
-.base-record-detail__title-trigger--readonly {
-  cursor: default;
-}
-
-.base-record-detail__title-trigger--readonly:hover {
-  background-color: transparent;
 }
 
 .base-record-detail__title-editor {
   position: relative;
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   min-height: var(--control-height-lg);
 }
 
@@ -60,21 +36,12 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-0-5);
-  margin-top: var(--space-0-5);
-}
-
-.base-record-detail__nav-counter {
-  padding: 0 var(--space-1);
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 .base-record-detail__trash-badge {
   display: inline-flex;
   align-items: center;
+  margin-left: var(--space-1-5);
   padding: 0 var(--space-1-5);
   border-radius: var(--radius-sm);
   background-color: var(--color-warning-bg);
@@ -86,7 +53,7 @@
 .base-record-detail__fields {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1-5);
+  gap: var(--space-1);
 }
 
 .base-record-detail__field {
@@ -100,8 +67,9 @@
 
 .base-record-detail__field-key {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-0-5);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
   min-width: 0;
   padding-top: var(--space-1);
 }
@@ -111,13 +79,6 @@
   font-size: var(--font-size-footnote);
   line-height: var(--line-height-footnote);
   overflow-wrap: anywhere;
-}
-
-.base-record-detail__field-badges {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1);
 }
 
 .base-record-detail__hidden-tag {
@@ -131,10 +92,16 @@
   line-height: var(--line-height-caption);
 }
 
+/* 与网格单元格一致：来源徽标不常驻占位，仅在悬停或聚焦该字段时浮出。 */
 .base-record-detail__source-pill {
+  position: absolute;
+  top: 50%;
+  right: var(--space-1-5);
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   padding: 0 var(--space-1-5);
+  transform: translateY(-50%);
   border: var(--border-width-hairline) solid var(--color-border-light);
   border-radius: var(--radius-full);
   background-color: var(--color-bg-elevated);

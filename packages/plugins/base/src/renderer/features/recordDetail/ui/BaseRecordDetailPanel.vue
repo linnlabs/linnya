@@ -14,7 +14,6 @@ import { computed, nextTick, ref, watch } from 'vue';
 import {
   BaseGridCellEditor,
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
-  formatCellSourceSummary,
   resolveCellEditorRegistration,
   resolveGridText,
   type BaseGridColumn,
@@ -112,13 +111,6 @@ const isEditingTitle = computed(() => {
       session.interactionMode === 'inline-text' &&
       session.columnId === entry.column.id
   );
-});
-
-const titleSourceSummary = computed(() => {
-  const rec = detail.record.value;
-  const entry = detail.titleEntry.value;
-  if (!rec || !entry) return null;
-  return formatCellSourceSummary(rec.sources?.[entry.column.id], props.translate);
 });
 
 const titleEditError = computed(() => {
@@ -246,55 +238,46 @@ useEscapeLayer({
     data-record-detail-panel="true"
     :data-record-detail-row-id="rowId"
   >
-    <header :class="DETAIL_PANE_CLASSES.head">
-      <div class="base-record-detail__title-wrap">
-        <div
-          v-if="detail.titleEntry.value && detail.record.value && isEditingTitle && detail.editController.session.value"
-          class="base-record-detail__title-editor"
-        >
-          <BaseGridCellEditor
-            :draft="detail.editController.session.value.draft"
-            :input-mode="titleRegistration?.inputMode ?? 'text'"
-            :align="titleRegistration?.align ?? 'left'"
-            :error-message="titleEditError"
-            :conflict="detail.editController.session.value.conflict"
-            :submitting="detail.editController.session.value.submitting"
-            :field-label="detail.titleEntry.value.column.label"
-            :translate="translate"
-            @update:draft="detail.editController.setDraft"
-            @commit="handleCommit"
-            @cancel="handleCancelEdit"
-            @resolve-conflict-use-mine="() => void detail.editController.resolveConflictUseMine()"
-            @resolve-conflict-use-latest="detail.editController.resolveConflictUseLatest"
-            @blur-outside="handleBlurOutside"
-          />
-        </div>
-        <div v-else class="base-record-detail__title-row">
-          <h2
-            :class="[
-              DETAIL_PANE_CLASSES.title,
-              'base-record-detail__title-trigger',
-              { 'base-record-detail__title-trigger--readonly': !titleEditable },
-            ]"
-            :tabindex="titleEditable ? 0 : undefined"
-            data-detail-title="true"
-            @click="activateTitleEdit"
-            @keydown.enter.prevent="activateTitleEdit"
-          >
-            {{ titleText || tDetail('base.detail.loading') }}
-          </h2>
-          <span
-            v-if="titleSourceSummary"
-            class="base-record-detail__source-pill"
-            :class="`base-record-detail__source-pill--${titleSourceSummary.kind}`"
-            data-detail-title-source="true"
-            :data-linnya-tooltip="titleSourceSummary.detailText"
-            :aria-label="titleSourceSummary.detailText"
-          >
-            {{ titleSourceSummary.shortLabel }}
-          </span>
-        </div>
+    <div :class="DETAIL_PANE_CLASSES.head">
+      <div
+        v-if="
+          detail.titleEntry.value &&
+          detail.record.value &&
+          isEditingTitle &&
+          detail.editController.session.value
+        "
+        class="base-record-detail__title-editor"
+      >
+        <BaseGridCellEditor
+          :draft="detail.editController.session.value.draft"
+          :input-mode="titleRegistration?.inputMode ?? 'text'"
+          :align="titleRegistration?.align ?? 'left'"
+          :error-message="titleEditError"
+          :conflict="detail.editController.session.value.conflict"
+          :submitting="detail.editController.session.value.submitting"
+          :field-label="detail.titleEntry.value.column.label"
+          :translate="translate"
+          @update:draft="detail.editController.setDraft"
+          @commit="handleCommit"
+          @cancel="handleCancelEdit"
+          @resolve-conflict-use-mine="() => void detail.editController.resolveConflictUseMine()"
+          @resolve-conflict-use-latest="detail.editController.resolveConflictUseLatest"
+          @blur-outside="handleBlurOutside"
+        />
       </div>
+      <h2
+        v-else
+        :class="[
+          DETAIL_PANE_CLASSES.title,
+          { 'base-record-detail__title-editable': titleEditable },
+        ]"
+        :tabindex="titleEditable ? 0 : undefined"
+        data-detail-title="true"
+        @click="activateTitleEdit"
+        @keydown.enter.prevent="activateTitleEdit"
+      >
+        {{ titleText || tDetail('base.detail.loading') }}
+      </h2>
 
       <div class="base-record-detail__head-actions">
         <IconButton
@@ -327,7 +310,7 @@ useEscapeLayer({
           <CloseIcon />
         </IconButton>
       </div>
-    </header>
+    </div>
 
     <p :class="DETAIL_PANE_CLASSES.meta" data-detail-position="true">
       {{ positionText }}
