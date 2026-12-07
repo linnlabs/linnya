@@ -447,6 +447,35 @@ it('moves a selection across a page boundary and recycles up to 500 rows in one 
     ).toMatchObject({ ok: false, code: 'record_unavailable' });
     expect(await source.count(query)).toBe(2);
     expect(pushed).toHaveBeenCalledTimes(2);
+    const recycled = deleted.result.map(({ rowId, version }) => ({
+      rowId,
+      expectedVersion: version,
+    }));
+    const restore = (selection: typeof recycled) =>
+      ops.restoreRows({ containerId, rows: selection });
+    expect(
+      await restore([...recycled.slice(0, -1), { ...recycled[499], expectedVersion: 99 }])
+    ).toMatchObject({ ok: false, code: 'revision_conflict' });
+    expect(await restore([recycled[0], rows[500]])).toMatchObject({
+      ok: false,
+      code: 'record_unavailable',
+    });
+    expect(await restore([recycled[0], foreign])).toMatchObject({
+      ok: false,
+      code: 'record_unavailable',
+    });
+    expect(await restore([...recycled, rows[500]])).toMatchObject({
+      ok: false,
+      code: 'invalid_batch_size',
+    });
+    expect(await source.count(query)).toBe(2);
+    expect(pushed).toHaveBeenCalledTimes(2);
+    expect(await restore(recycled)).toEqual({
+      ok: true,
+      result: recycled.map(r => ({ rowId: r.rowId, version: r.expectedVersion + 1 })),
+    });
+    expect(await source.count(query)).toBe(502);
+    expect(pushed).toHaveBeenCalledTimes(3);
     unsubscribe();
   } finally {
     handlers.clear();

@@ -110,7 +110,8 @@ export function createBaseRendererRowSource(
   revocationProject?: (request: BaseCellWrite) => string | undefined
 ): BaseRowWindowSource &
   Required<Pick<BaseRowWindowSource, 'groups' | 'find' | 'subscribeTable' | 'generation'>> & {
-    operations: BaseGridOperations & Required<Pick<BaseGridOperations, 'moveRows' | 'deleteRows'>>;
+    operations: BaseGridOperations &
+      Required<Pick<BaseGridOperations, 'moveRows' | 'deleteRows' | 'restoreRows'>>;
     columnOperations: BaseColumnOperations;
   } {
   return {
@@ -152,6 +153,9 @@ export function createBaseRendererRowSource(
       },
       async moveRows(request) {
         return rowBatchSchema.parse(await invoke({ op: 'moveRows', request }));
+      },
+      async restoreRows(request) {
+        return rowBatchSchema.parse(await invoke({ op: 'restoreRows', request }));
       },
       async deleteRows(request) {
         return rowBatchSchema.parse(await invoke({ op: 'deleteRows', request }));

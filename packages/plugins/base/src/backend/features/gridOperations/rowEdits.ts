@@ -13,7 +13,15 @@ import { positionsAfter } from './rowPlacement';
 type RowMessage = Extract<
   GridMessage,
   {
-    op: 'appendRow' | 'addRow' | 'moveRow' | 'deleteRow' | 'restoreRow' | 'moveRows' | 'deleteRows';
+    op:
+      | 'appendRow'
+      | 'addRow'
+      | 'moveRow'
+      | 'deleteRow'
+      | 'restoreRow'
+      | 'moveRows'
+      | 'deleteRows'
+      | 'restoreRows';
   }
 >;
 
@@ -39,8 +47,14 @@ function rowChanges(runtime: ReturnType<BaseRowsFor>, msg: RowMessage): Semantic
     const row = records.read(id);
     if (!row || row.containerId !== containerId || (msg.op === 'deleteRows' && row.inTrash))
       throw new InputFailure('record_unavailable', '目标行已不在这张表的活动选区。');
+    if (msg.op === 'restoreRows' && !row.inTrash)
+      throw new InputFailure('record_unavailable', '目标行已不在回收站。');
     if (positions) return { kind: 'move', id, expectedRevision, positionKey: positions[i] };
-    return { kind: msg.op === 'restoreRow' ? 'restore' : 'trash', id, expectedRevision };
+    return {
+      kind: msg.op === 'restoreRow' || msg.op === 'restoreRows' ? 'restore' : 'trash',
+      id,
+      expectedRevision,
+    };
   });
 }
 export function editGridRows(
@@ -61,7 +75,7 @@ export function editGridRows(
         message: `行操作失败（${batch.failure.kind}）。`,
       };
     const rows = batch.receipts.map(({ id, revision }) => ({ rowId: id, version: revision }));
-    if (msg.op === 'moveRows' || msg.op === 'deleteRows') return { ok: true, result: rows };
+    if ('rows' in msg.request) return { ok: true, result: rows };
     return { ok: true, result: rows[0] };
   } catch (error) {
     if (error instanceof InputFailure)

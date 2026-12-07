@@ -50,6 +50,7 @@ export const gridMessageSchema = z.discriminatedUnion('op', [
   }),
   z.strictObject({ op: z.literal('appendRow'), request: container }),
   z.strictObject({ op: z.literal('deleteRows'), request: batch }),
+  z.strictObject({ op: z.literal('restoreRows'), request: batch }),
   z.strictObject({
     op: z.literal('moveRows'),
     request: batch.extend({ afterRowId: id.nullable() }),
