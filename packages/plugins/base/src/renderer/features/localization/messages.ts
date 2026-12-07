@@ -1,10 +1,12 @@
 import type { MessageCatalogContribution } from '@app/localization';
+import { GRID_MESSAGES_EN, GRID_MESSAGES_ZH } from '../grid/definitions/gridMessages';
 import manifest from '../../../../plugin.json';
 
 // 侧栏把默认名称原样交给 Workspace，名称须带扩展名才能按文件路径访问。
 const [fileType] = manifest.ownedFileTypes;
 
 const zh = {
+  ...GRID_MESSAGES_ZH,
   'base.document.label': fileType.label,
   'base.document.create': '新建多维表格',
   'base.document.untitled': `未命名多维表格${fileType.extension}`,
@@ -19,6 +21,7 @@ const zh = {
   'base.grid.readonlyType': '当前列类型暂不支持就地编辑',
 };
 const en: Record<keyof typeof zh, string> = {
+  ...GRID_MESSAGES_EN,
   'base.document.label': 'Multidimensional table',
   'base.document.create': 'New multidimensional table',
   'base.document.untitled': `Untitled multidimensional table${fileType.extension}`,
