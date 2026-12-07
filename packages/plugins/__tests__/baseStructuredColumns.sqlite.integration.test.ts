@@ -197,6 +197,22 @@ it('projects project-scoped references, assets, actors and computed recurrence f
       [cycle]: { text: expect.stringContaining('每天 09:00（下次'), sortKey: expect.any(Number) },
     });
     expect(before.cells[image]).toEqual(attachment);
+    for (const condition of [
+      { fieldId: link, kind: 'references', target },
+      { fieldId: owner, kind: 'actor_is', actor: { kind: 'agent', id: 'default' } },
+      { fieldId: image, kind: 'not_empty' },
+      { fieldId: cycle, kind: 'not_empty' },
+    ] as const) {
+      const query = {
+        containerId: table,
+        sorts: [],
+        filter: { kind: 'all', terms: [condition] },
+      } as const;
+      expect(await source.count(query)).toBe(1);
+      await expect(
+        source.count({ ...query, sorts: [{ columnId: condition.fieldId, direction: 'asc' }] })
+      ).rejects.toThrow('不支持标量排序');
+    }
     expect(
       await write(owner, { kind: 'actor', actor: { kind: 'agent', id: 'missing' } })
     ).toMatchObject({ ok: false });

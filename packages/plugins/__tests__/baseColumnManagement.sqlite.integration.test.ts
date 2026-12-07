@@ -214,7 +214,7 @@ it('inserts into the selected view only; deletion disables saved references and 
           visibleColumns: [],
           group: null,
           order: { hasSort: false },
-          filter: { conditions: [] },
+          filter: { terms: [] },
           invalidReferences: ['filter', 'sort', 'group'].map(usage => ({ columnId, usage })),
         },
       ],
@@ -232,7 +232,11 @@ it('inserts into the selected view only; deletion disables saved references and 
       patch: { name: '本周报价' },
     });
     ok(p.apply({ ...p.target(), kind: 'undo', changeId: removed.changeId }));
-    expect(p.layout().views[1]).toMatchObject({ ...patch, name: '本周报价' });
+    expect(p.layout().views[1]).toMatchObject({
+      ...patch,
+      filter: { kind: 'all', terms: [{ kind: 'equals', fieldId: columnId, value: opt.id }] },
+      name: '本周报价',
+    });
     expect(p.layout().views[1].invalidReferences).toBeUndefined();
     const local = ok(
       previewColumnType(p.db, p.projectId, { containerId: p.containerId, columnId, type: 'select' })

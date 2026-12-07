@@ -1,3 +1,4 @@
+import { validateViewChange } from '../recordQuery/viewConditions';
 import { isDeepStrictEqual } from 'node:util';
 import { touchWorkspaceDocument } from '@plugin/backend/workspaceDocumentProjection';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
@@ -45,9 +46,10 @@ export function editLayout(
     expectedRevision,
     layout => {
       // 不能把已删除字段重新设为条件；先对活动投影验证，再只把用户修改的部分写回原布局。
-      if (edit.kind !== 'bind' && layout.columns.some(c => c.tagId)) {
+      if (edit.kind !== 'bind') {
         const active = readLayout(db, id);
         layoutSchema.parse({ ...active, views: applyViewChange(active, edit) });
+        edit = validateViewChange(active.columns, edit);
       }
       const update =
         edit.kind === 'bind' ? { columns: edit.columns } : { views: applyViewChange(layout, edit) };

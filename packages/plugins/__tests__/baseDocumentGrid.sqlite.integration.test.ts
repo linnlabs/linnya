@@ -128,8 +128,8 @@ it('opens saved columns and switches the grid to a filtered, sorted price list t
       expect.objectContaining({
         fieldIds: ['price'],
         query: expect.objectContaining({
-          where: [{ kind: 'equals', fieldId: 'stage', value: 'open' }],
-          sort: { kind: 'field', fieldId: 'price', direction: 'desc' },
+          where: { kind: 'all', terms: [{ kind: 'equals', fieldId: 'stage', value: 'open' }] },
+          sort: { kind: 'fields', fields: [{ fieldId: 'price', direction: 'desc' }] },
         }),
       })
     );

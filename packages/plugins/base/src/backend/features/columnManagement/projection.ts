@@ -1,3 +1,4 @@
+import { canSort, validGroup, viewFilter } from '../recordQuery/viewConditions';
 import { readSemanticTagNames } from '@plugin/backend/semanticTags';
 import {
   createSemanticFieldPort,
@@ -75,23 +76,23 @@ export function projectFields(
         invalid.push({ columnId, label: names.get(columnId) ?? columnId, usage });
       return usable;
     }
-    const conditions = view.filter.conditions.filter(c => keep(c.field, 'filter'));
-    const [first, ...rest] = view.order.sorts.filter(s => keep(s.columnId, 'sort'));
-    const group = view.group;
-    const validGroup =
-      group &&
-      keep(
-        group.columnId,
-        'group',
-        active.has(group.columnId) &&
-          (!group.dateUnit || ['date', 'datetime'].includes(active.get(group.columnId)?.type ?? ''))
-      );
+    const filter = viewFilter(active, view.filter, id => {
+      keep(id, 'filter', false);
+    });
+    const [first, ...rest] = view.order.sorts.filter(s => {
+      const col = active.get(s.columnId);
+      return keep(s.columnId, 'sort', Boolean(col && canSort(col)));
+    });
+    const group = view.group,
+      grouped = group && active.get(group.columnId);
+    const groupAvailable =
+      group && keep(group.columnId, 'group', Boolean(grouped && validGroup(grouped, group)));
     return {
       ...view,
       visibleColumns: view.visibleColumns.filter(c => active.has(c.columnId)),
-      filter: { ...view.filter, conditions },
+      filter,
       order: first ? { hasSort: true, sorts: [first, ...rest] } : { hasSort: false, sorts: [] },
-      group: validGroup ? group : null,
+      group: groupAvailable ? group : null,
       ...(invalid.length ? { invalidReferences: invalid } : {}),
     };
   });

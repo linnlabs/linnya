@@ -1,4 +1,4 @@
-import { equalityTerms } from '../../shared/features/rowWindow/filter';
+import { resolveFilter } from '../../shared/features/rowWindow/filter';
 import { sleep } from '@linnya/foundation';
 import type {
   BaseRowChange,
@@ -68,10 +68,15 @@ export function createMemoryRowWindowSource(options: MemorySourceOptions) {
   function orderFor(query: BaseRowQuery) {
     requireContainer(query.containerId);
     // 手动顺序直接按行号定位，即使百万行也不分配全表。显式排序只缓存一份行号索引。
-    const terms = equalityTerms(query.filter).map(t => ({
-      ...t,
-      column: requireColumn(t.fieldId),
-    }));
+    const unsupported = (): never => {
+      throw new Error('合成数据源只支持标量等值合取。');
+    };
+    const filter = query.filter && resolveFilter(query.filter, () => true, unsupported);
+    if (query.group || (filter?.kind === 'any' && filter.terms.length !== 1)) unsupported();
+    const terms = (filter?.terms ?? []).map(t => {
+      if (t.kind !== 'equals') return unsupported();
+      return { fieldId: t.fieldId, value: t.value, column: requireColumn(t.fieldId) };
+    });
     if (!query.sorts.length && !terms.length) return undefined;
     const keys = query.sorts.map(
       sort => [requireColumn(sort.columnId), sort.direction === 'asc' ? 1 : -1] as const

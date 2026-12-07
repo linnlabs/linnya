@@ -1,14 +1,11 @@
-import { JsonValueSchema, ProjectFieldConditionSchema } from '@app/schemas';
+import { filterSchema } from './conditions';
+import { JsonValueSchema } from '@app/schemas';
 import { z } from 'zod';
 export const rowInvoke = 'base:rows';
 export const rowChanged = 'base:row-changed';
 const id = z.string().min(1),
   index = z.int().nonnegative();
 export const sortSchema = z.strictObject({ columnId: id, direction: z.enum(['asc', 'desc']) });
-export const filterSchema = z.strictObject({
-  match: z.enum(['all', 'any']),
-  conditions: z.array(ProjectFieldConditionSchema),
-});
 export const querySchema = z.strictObject({
   containerId: id,
   sorts: z.array(sortSchema),

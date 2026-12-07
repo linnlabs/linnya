@@ -117,7 +117,7 @@ it('reads a sorted filtered window through renderer IPC, relocates stale cursors
         ...query,
         filter: { match: 'all', conditions: [{ field: 'price', op: 'gt', value: 0 }] },
       })
-    ).rejects.toThrow('等值');
+    ).resolves.toBe(5);
   } finally {
     handlers.clear();
     listeners.clear();

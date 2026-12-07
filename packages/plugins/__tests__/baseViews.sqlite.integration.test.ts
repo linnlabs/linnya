@@ -43,7 +43,10 @@ it('persists independent view layouts and reads a bounded, filtered reference wi
     expect(() =>
       edit(3, { kind: 'update', id: 'review', patch: { visibleColumns: [{ columnId: 'gone' }] } })
     ).toThrow('未绑定');
-    expect(readLayout(db, tableId).views[0]).toMatchObject(patch);
+    expect(readLayout(db, tableId).views[0]).toMatchObject({
+      ...patch,
+      filter: { kind: 'all', terms: [{ fieldId: 'stage', kind: 'equals', value: 'open' }] },
+    });
     expect(readWorkspaceNodeTextSnapshot(db, tableId)?.text).toContain('复核报价');
     expect(
       records.writeBatch(
@@ -91,6 +94,87 @@ it('persists independent view layouts and reads a bounded, filtered reference wi
     edit(3, { kind: 'remove', id: 'review' });
     expect(readLayout(db, tableId).views).toEqual([]);
     expect(records.count({ containerId: tableId }).total).toBe(12);
+  } finally {
+    p.close();
+  }
+});
+
+it('opens historical view conditions without rewriting their stored intent and upgrades explicit edits', async () => {
+  const p = await baseProject();
+  try {
+    const { db, projectId, tableId } = p;
+    const initial = readLayout(db, tableId);
+    const filter = {
+      match: 'all',
+      conditions: [
+        { op: 'gte', field: 'price', value: 10 },
+        { op: 'gte', field: 'vendor', value: '甲' },
+      ],
+    };
+    const group = { columnId: 'due', dateUnit: 'month' };
+    const old = {
+      ...initial,
+      columns: [...initial.columns, { columnId: 'due', type: 'date' }],
+      views: [
+        {
+          id: 'old',
+          name: '旧报价',
+          type: 'grid',
+          visibleColumns: [{ columnId: 'vendor' }],
+          filter,
+          order: { hasSort: false, sorts: [] },
+          group,
+          rowHeight: 36,
+        },
+      ],
+    };
+    // 由旧版本持久化的布局可能含有当时允许保存、却无法执行的条件。
+    db.prepare('UPDATE base_documents SET content_json=? WHERE node_id=?').run(
+      JSON.stringify(old),
+      tableId
+    );
+    const view = () => readLayout(db, tableId).views[0];
+    const valid = {
+      kind: 'all',
+      terms: [
+        {
+          kind: 'any',
+          terms: [
+            { kind: 'gt', fieldId: 'price', value: 10 },
+            { kind: 'equals', fieldId: 'price', value: 10 },
+          ],
+        },
+      ],
+    };
+    expect(view()).toMatchObject({
+      filter: valid,
+      group: null,
+      invalidReferences: [
+        { columnId: 'vendor', usage: 'filter' },
+        { columnId: 'due', usage: 'group' },
+      ],
+    });
+    editLayout(db, projectId, tableId, initial.revision, {
+      kind: 'update',
+      id: 'old',
+      patch: { rowHeight: 56 },
+    });
+    const { readStoredContent } = await import('../base/src/backend/features/baseDocument/content');
+    expect(readStoredContent(db, tableId)).toMatchObject({
+      views: [{ filter, group, rowHeight: 56 }],
+    });
+    editLayout(db, projectId, tableId, initial.revision + 1, {
+      kind: 'update',
+      id: 'old',
+      patch: {
+        filter: { match: 'all', conditions: [{ op: 'gte', field: 'price', value: 10 }] },
+        group: null,
+      },
+    });
+    expect(readStoredContent(db, tableId)).toMatchObject({
+      views: [{ filter: valid, group: null }],
+    });
+    expect(view().invalidReferences).toBeUndefined();
   } finally {
     p.close();
   }
