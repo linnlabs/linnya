@@ -13,7 +13,7 @@ import type {
   BaseView,
   BaseWindowRow,
 } from '@plugin/base/shared';
-import { equalityTerms } from '../../shared/features/rowWindow/filter';
+import { resolveFilter } from '../../shared/features/rowWindow/filter';
 import { DEFAULT_MAX_PASTE_ROWS, type BaseGridColumn } from '../features/grid';
 
 interface DevGridFixtureOptions {
@@ -156,10 +156,18 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
 
   function resolveQueryOrder(query: BaseRowQuery): string[] | null {
     requireContainer(query.containerId);
-    const terms = equalityTerms(query.filter).map(t => ({
-      ...t,
-      column: requireColumn(t.fieldId),
-    }));
+    const resolvedFilter =
+      query.filter &&
+      resolveFilter(
+        query.filter,
+        () => true,
+        () => {}
+      );
+    const terms = (resolvedFilter?.terms ?? []).flatMap(term =>
+      !('terms' in term) && term.kind === 'equals'
+        ? [{ fieldId: term.fieldId, value: term.value, column: requireColumn(term.fieldId) }]
+        : []
+    );
     if (!query.sorts.length && !terms.length) {
       return manualOrder;
     }
@@ -447,6 +455,7 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
       const affected = Math.min(initialRows, 12);
       const cleared = request.type === 'number' ? Math.min(affected, 3) : 0;
       const preview: BaseColumnPreview = {
+        expectedLayoutRevision: layoutRevision,
         definitionRevision: columnDefRevision,
         impactKey: `${request.columnId}:${request.type}:r${columnDefRevision}`,
         type: request.type,

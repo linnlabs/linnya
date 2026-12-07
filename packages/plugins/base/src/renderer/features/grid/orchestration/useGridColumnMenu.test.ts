@@ -25,6 +25,7 @@ function createColumnOpsHarness(overrides?: Partial<BaseColumnOperations>) {
     previewType: async req => {
       previewCalls += 1;
       const preview: BaseColumnPreview = {
+        expectedLayoutRevision: revision,
         definitionRevision: previewCalls,
         impactKey: `impact_${previewCalls}`,
         type: req.type,
@@ -212,6 +213,8 @@ describe('useGridColumnMenu', () => {
         if (req.kind === 'confirm') {
           confirmCalls += 1;
           if (confirmCalls === 1) {
+            // 模拟别的端改了布局使版本升到 4，重新预览后应沿用新预览返回的 expectedLayoutRevision。
+            harness.setRevision(4);
             return { ok: false, code: 'preview_stale', message: '表布局已变化，请重新预览。' };
           }
         }
@@ -260,7 +263,7 @@ describe('useGridColumnMenu', () => {
       expect(menu.activeDialog.value.preview?.impactKey).toBe('impact_2');
     }
 
-    // 用户复核最新预览后再次确认，带着 impact_2 与 definitionRevision: 2 成功落库。
+    // 用户复核最新预览后再次确认，原样交回最新预览并使用 preview.expectedLayoutRevision（4）。
     expect(await menu.confirmTypeChange()).toBe(true);
     expect(menu.activeDialog.value).toBeNull();
     expect(harness.applied[0]).toEqual({
@@ -270,11 +273,15 @@ describe('useGridColumnMenu', () => {
       tagId: 'tag_1',
       type: 'number',
       confirmation: {
+        expectedLayoutRevision: 4,
         definitionRevision: 2,
         impactKey: 'impact_2',
         type: 'number',
+        affected: 15,
+        cleared: 3,
+        samples: [{ object: { kind: 'record', id: 'r0' }, from: '面议', to: null }],
       },
-      expectedLayoutRevision: 3,
+      expectedLayoutRevision: 4,
     });
   });
 });

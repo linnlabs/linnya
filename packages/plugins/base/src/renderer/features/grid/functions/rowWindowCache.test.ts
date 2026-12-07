@@ -430,4 +430,30 @@ describe('rowWindowCache', () => {
     expect(cache.getRow(0)?.presentation?.c9?.text).toBe('人物 · 顾清川（已移入回收站）');
     expect(cache.getRow(0)?.presentation?.c11).toBeUndefined();
   });
+
+  it('invalidates cached blocks on row change for new BaseFilter tree and grouped queries', async () => {
+    const controlled = createControlledSource(100);
+    const cache = new RowWindowCache({ blockSize: 50, prefetchEnabled: false });
+    const filter = {
+      kind: 'all' as const,
+      terms: [{ kind: 'equals' as const, fieldId: 'c2', value: '分组 2' }],
+    };
+    cache.resetQuery(controlled.source, { containerId: 'sample', filter, sorts: [] });
+    cache.syncViewport({
+      totalRows: 20,
+      visibleFirst: 0,
+      visibleLast: 5,
+      renderFirst: 0,
+      renderLast: 10,
+      columnIds: ['c0', 'c2'],
+    });
+    controlled.pending[0].resolve();
+    await Promise.resolve();
+    expect(cache.getRow(0)?.rowId).toBe('r0');
+
+    cache.handleRowChange({ containerId: 'sample', rowId: 'r99', version: 2 });
+    expect(cache.getRow(0)).toBeUndefined();
+    expect(controlled.pending).toHaveLength(2);
+    expect(controlled.pending[1].request.filter).toEqual(filter);
+  });
 });

@@ -557,12 +557,8 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       columnId: dialog.column.id,
       ...(dialog.column.tagId ? { tagId: dialog.column.tagId } : {}),
       type: dialog.targetType,
-      confirmation: {
-        definitionRevision: preview.definitionRevision,
-        impactKey: preview.impactKey,
-        type: preview.type,
-      },
-      expectedLayoutRevision: options.getLayoutTarget().expectedLayoutRevision,
+      confirmation: preview,
+      expectedLayoutRevision: preview.expectedLayoutRevision,
     });
 
     if (!receipt.ok) {

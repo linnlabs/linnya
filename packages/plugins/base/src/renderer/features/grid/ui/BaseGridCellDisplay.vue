@@ -65,7 +65,7 @@ const singleOption = computed(() => {
   if (typeof props.value !== 'string' || props.value.length === 0) return null;
   const matched = props.column.options?.find(opt => opt.id === props.value);
   return {
-    name: matched?.name ?? props.presentationText ?? props.value,
+    name: matched?.name ?? (formattedText.value || props.value),
     category: matched?.category ?? 'todo',
     tokens: resolveOptionColorTokens(matched?.color),
   };
@@ -88,8 +88,9 @@ const multiOptions = computed(() => {
 
 const relationChips = computed(() => {
   const parsed = parseRelationValue(props.value);
-  if (!parsed && !props.presentationText) return [];
-  return splitRelationPresentationItems(props.presentationText, parsed?.targets ?? []);
+  const text = formattedText.value;
+  if (!parsed && !text) return [];
+  return splitRelationPresentationItems(text, parsed?.targets ?? []);
 });
 
 const assetsModel = computed(() => {

@@ -87,6 +87,12 @@ interface QueuedPrefetchItem {
   readonly columnIds: readonly string[];
 }
 
+function hasActiveFilter(filter: BaseRowQuery['filter']): boolean {
+  if (!filter) return false;
+  if ('conditions' in filter) return filter.conditions.length > 0;
+  return filter.terms.length > 0;
+}
+
 /**
  * 纯规划函数：把当前渲染行范围拆成必取的视口块，并按滚动方向与速率规划由近到远的预取块。
  */
@@ -364,7 +370,9 @@ export class RowWindowCache {
 
     const location = this.rowLocationById.get(change.rowId);
     const hasDynamicView =
-      this.query.sorts.length > 0 || Boolean(this.query.filter && this.query.filter.conditions.length > 0);
+      this.query.sorts.length > 0 ||
+      Boolean(this.query.group) ||
+      hasActiveFilter(this.query.filter);
 
     if (!hasDynamicView && location) {
       const block = this.blocks.get(location.blockIndex);
