@@ -156,7 +156,7 @@ it('saves visible column widths and order without the record port, retains the h
       (_id, channel, handler) => handlers.set(channel, handler)
     );
     const { saveViewColumns } = createBaseRendererRowSource().operations;
-    const full = ['link', 'price', 'vendor', 'stage'].map(columnId => ({ columnId, width: 150 }));
+    const full = ['vendor', 'price', 'link', 'stage'].map(columnId => ({ columnId, width: 150 }));
     const saved = await saveViewColumns({
       containerId,
       viewId: null,
@@ -165,29 +165,32 @@ it('saves visible column widths and order without the record port, retains the h
     });
     if (!saved.ok) throw new Error(saved.message);
     const { viewId, revision } = saved.result;
-    const selected = full.slice(1, 3);
-    editLayout(p.db, p.projectId, containerId, revision, {
-      kind: 'update',
-      id: viewId,
-      patch: { visibleColumns: selected },
-    });
-    const request = { containerId, viewId, expectedLayoutRevision: revision + 1 };
-    expect(await saveViewColumns({ ...request, visibleColumns: full })).toMatchObject({
-      ok: false,
-      code: 'invalid_columns',
+    const request = { containerId, viewId, expectedLayoutRevision: revision };
+    for (const invalid of [
+      [],
+      full.slice(1),
+      [full[0], full[0]],
+      [full[0], { columnId: 'gone' }],
+    ]) {
+      expect(await saveViewColumns({ ...request, visibleColumns: invalid })).toMatchObject({
+        ok: false,
+        code: 'invalid_columns',
+      });
+    }
+    expect(await saveViewColumns({ ...request, visibleColumns: [full[0]] })).toMatchObject({
+      ok: true,
     });
     const visibleColumns = [
       { columnId: 'vendor', width: 173 },
-      { columnId: 'price', width: 220 },
+      { columnId: 'stage', width: 220 },
     ];
     expect(await saveViewColumns({ ...request, visibleColumns })).toMatchObject({
-      ok: true,
-      result: { viewId, revision: revision + 2 },
-    });
-    expect(await saveViewColumns({ ...request, visibleColumns: selected })).toMatchObject({
       ok: false,
       code: 'version_conflict',
     });
+    expect(
+      await saveViewColumns({ ...request, expectedLayoutRevision: revision + 1, visibleColumns })
+    ).toMatchObject({ ok: true, result: { viewId, revision: revision + 2 } });
     expect(readBaseContent(p.db, containerId)).toMatchObject({
       views: [{ id: viewId, visibleColumns }],
       columns: [
