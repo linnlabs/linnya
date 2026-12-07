@@ -13,8 +13,9 @@ task list TABLE [--view VIEW] / task next TABLE [--view VIEW]
 task mine / task waiting
 mine 返回当前可信对话正在处理的行、最后活动时间。waiting 返回本项目待审核及退回给用户的待办。普通表没有任务结果。
 task claim TABLE ROW 行version 幂等键
+task release TABLE ROW 行version 幂等键
 task submit TABLE ROW 行version 幂等键 "交付说明"
-claim 需要待办、可用产出和已完成的前置；失败码 already_claimed、assignee_mismatch、prerequisites_incomplete、output_busy。submit 需要同一对话仍拥有进行中任务；失败码 not_claimant 或 claim_revoked。当前正式宿主缺少领取者的原子写入口，满足条件也会返回 claim_port_unavailable，取得成功回执后才能开工或交付。
+claim 需要待办、可用产出和已完成的前置；失败码 already_claimed、assignee_mismatch、prerequisites_incomplete、output_busy。submit 需要同一对话仍拥有进行中任务；失败码 not_claimant 或 claim_revoked。release 由原对话释放，状态回到待办。
 task approve TABLE ROW 行version 幂等键
 task return TABLE ROW 行version 幂等键 "退回意见"
 只有宿主确认的人类操作可以审核待审核行。Agent 和外部命令收到 human_review_required。版本过期先重新读取；重送原请求须沿用原键、版本和内容。

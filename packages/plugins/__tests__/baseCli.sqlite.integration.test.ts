@@ -1,3 +1,4 @@
+import { rowSchema } from '../base/src/shared/features/rowWindow/messages';
 import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -477,10 +478,16 @@ it('retains per-cell authors and values across trash and versioned restore throu
     expect((await page()).rows[0].sources).toEqual({ [first]: { kind: 'user' } });
     await p.command(
       ['write', 'set', table, id, String(revision), first, JSON.stringify('报价单')],
-      undefined, 0, false, actor
+      undefined,
+      0,
+      false,
+      actor
     );
     const detail = () => p.command(['read', 'row', table, id]);
-    const sources = { [first]: { kind: 'run', runId, toolCallId: actor.toolCallId }, [second]: null };
+    const sources = {
+      [first]: { kind: 'run', runId, toolCallId: actor.toolCallId },
+      [second]: null,
+    };
     expect(await detail()).toMatchObject({ inTrash: false, version: revision, sources });
     await p.command(['write', 'delete', table, id, String(revision)]);
     expect((await page()).rows).toEqual([]);
@@ -497,7 +504,7 @@ it('retains per-cell authors and values across trash and versioned restore throu
       await p.command(['write', 'restore', p.otherId, id, String(revision + 1)], undefined, 1)
     ).toMatchObject({ code: 'record_unavailable' });
     await p.command(['write', 'restore', table, id, String(revision + 1)]);
-    expect((await page()).rows[0]).toMatchObject({
+    expect(rowSchema.parse((await page()).rows[0])).toMatchObject({
       rowId: id,
       inTrash: false,
       version: revision + 2,
@@ -636,7 +643,17 @@ it('registers work from a staged file and protects status in single and atomic b
     const registered = receipt.parse(
       await p.command(['write', 'add', table, '--file', p.locator], { [title]: '修订摘要' })
     ).receipts[0];
-    expect(await p.command(['task', 'next', table], undefined, 0, true)).toMatchObject({
+    const actor = {
+      kind: 'run',
+      runId: 'base-run',
+      rootRunId: 'base-run',
+      parentRunId: null,
+      toolCallId: null,
+      conversationId: 'base-test',
+    } as const;
+    const task = (argv: string[], readOnly = true) =>
+      p.command(['task', ...argv], undefined, 0, readOnly, actor);
+    expect(await task(['next', table])).toMatchObject({
       rowId: registered.id,
       status: 'todo',
       roles: { instructions: '修订摘要' },
@@ -665,11 +682,12 @@ it('registers work from a staged file and protects status in single and atomic b
         1
       )
     ).toMatchObject({ code: 'task_action_required', committed: 0, failedIndex: 1 });
-    expect(await p.command(['task', 'list', table], undefined, 0, true)).toHaveLength(1);
-    expect(
-      await p.command(['task', 'claim', table, registered.id, '1', 'claim'], undefined, 1)
-    ).toMatchObject({ code: 'claim_port_unavailable' });
-    expect(await p.command(['task', 'mine'], undefined, 0, true)).toEqual([]);
+    expect(await task(['list', table])).toHaveLength(1);
+    expect(await task(['claim', table, registered.id, '1', 'claim'], false)).toMatchObject({
+      action: 'claim',
+      version: 3,
+    });
+    expect(await task(['mine'])).toMatchObject([{ rowId: registered.id, status: 'doing' }]);
   } finally {
     await p.close();
   }

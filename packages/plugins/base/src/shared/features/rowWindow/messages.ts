@@ -78,7 +78,11 @@ export const rowSchema = z.strictObject({
     z
       .discriminatedUnion('kind', [
         z.strictObject({ kind: z.literal('user') }),
-        z.strictObject({ kind: z.literal('run'), runId: z.string() }),
+        z.strictObject({
+          kind: z.literal('run'),
+          runId: z.string(),
+          toolCallId: z.string().optional(),
+        }),
         z.strictObject({
           kind: z.literal('generation'),
           batchId: z.string(),

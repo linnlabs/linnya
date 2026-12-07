@@ -1,5 +1,4 @@
 import { createBaseCli } from '../base/src/cli';
-import { openBaseRecords } from '../base/src/backend/adapters/baseHost';
 import { actOnTask } from '../base/src/backend/features/tasks/actions';
 import assert from 'node:assert/strict';
 import { expect, it, vi } from 'vitest';
@@ -17,20 +16,10 @@ import { changeColumn } from '../base/src/backend/features/columnManagement/mana
 import { setRoles } from '../base/src/backend/features/columnManagement/roles';
 import type { BaseColumnMutation } from '../base/src/shared/definitions/columnOperations';
 
-async function tasks(hostClaims = false) {
+async function tasks() {
   const p = await baseWorkspace(),
     { tableId: table, db, projectId } = p,
-    rowsFor = hostClaims
-      ? createBaseRows(scope => ({
-          ...openBaseRecords(scope),
-          // 合同暂未导出这项能力。仅此 SQLite 夹具使用宿主实现；领取者仍由真实执行上下文决定。
-          setClaimForCaller: (id, expectedRevision, claimed) =>
-            createHostSemanticLayer(db).setRecordClaim(
-              { projectId, ref: { kind: 'record', id }, expectedRevision },
-              claimed
-            ).revision,
-        }))
-      : createBaseRows();
+    rowsFor = createBaseRows();
   const commandLine = createBaseCli(rowsFor);
   const { records } = rowsFor(db, projectId).access;
   const layout = () => readLayout(db, table);
@@ -95,24 +84,23 @@ async function tasks(hostClaims = false) {
       invocationId: 'tasks',
     });
     assert(command?.status === 'ready');
-    const result = await withActionActor(
-      {
-        kind: 'run',
-        runId: `run-${conversationId}`,
-        rootRunId: `run-${conversationId}`,
-        parentRunId: null,
-        toolCallId: null,
+    const run = {
+      kind: 'run' as const,
+      runId: `run-${conversationId}`,
+      rootRunId: `run-${conversationId}`,
+      parentRunId: null,
+      toolCallId: null,
+      conversationId,
+    };
+    const result = await withActionActor(external ? { kind: 'external', run } : run, () =>
+      command.plan.execute({
+        hostContext: p.context,
+        projectId,
         conversationId,
-      },
-      () =>
-        command.plan.execute({
-          hostContext: p.context,
-          projectId,
-          conversationId,
-          agentRunId: `run-${conversationId}`,
-          externalSender: external ? { entry: 'linnya_cli', name: '编辑' } : undefined,
-          signal: new AbortController().signal,
-        })
+        agentRunId: `run-${conversationId}`,
+        externalSender: external ? { entry: 'linnya_cli', name: '编辑' } : undefined,
+        signal: new AbortController().signal,
+      })
     );
     return z
       .object({
@@ -195,27 +183,29 @@ it('checks a real task against prerequisites, deliverable occupancy and conversa
   expect(
     await cli(['task', 'submit', table, active, '2', 'send', '已补完章节'], 'other')
   ).toMatchObject({ code: 'not_claimant' });
-  expect(await cli(['task', 'submit', table, active, '2', 'send', '已补完章节'])).toMatchObject({
-    code: 'claim_port_unavailable',
-  });
   expect(
     await cli(['write', 'set', table, active, '2', r.instructions, '"越权"'], 'other')
   ).toMatchObject({ code: 'already_claimed' });
-  const fresh = seed({ [r.status]: p.todo });
-  const attempts = await Promise.all([claim(fresh), claim(fresh, 'other')]);
-  expect(attempts.map(a => a.code)).toEqual(['claim_port_unavailable', 'claim_port_unavailable']);
-  expect(records.read(fresh)).toMatchObject({
-    claimedByConversationId: null,
-    revision: 1,
-    values: { [r.status]: p.todo },
+  expect(await cli(['task', 'submit', table, active, '2', 'send', '已补完章节'])).toMatchObject({
+    ok: true,
   });
+  const fresh = seed({ [r.status]: p.todo });
   expect(await cli(['task', 'submit', table, fresh, '1', 'x', '已完成'])).toMatchObject({
     code: 'claim_revoked',
   });
+  expect(await claim(fresh)).toMatchObject({ ok: true });
+  expect(await cli(['task', 'release', table, fresh, '3', 'release'])).toMatchObject({ ok: true });
+  expect(records.read(fresh)).toMatchObject({
+    claimedByConversationId: null,
+    values: { [r.status]: p.todo },
+  });
+  expect(await claim(fresh, 'other')).toMatchObject({ ok: true });
 });
 
-it('preserves the inactivity timestamp when the owning conversation lists its tasks', async ({ onTestFinished }) => {
-  const p = await tasks(true);
+it('preserves the inactivity timestamp when the owning conversation lists its tasks', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
   onTestFinished(p.close);
   const { records, cli } = p;
   const active = p.seed({ [p.roles.status]: p.todo });
@@ -228,7 +218,7 @@ it('preserves the inactivity timestamp when the owning conversation lists its ta
   expect(await cli(['task', 'mine'])).toMatchObject({
     result: [{ rowId: active, claimedByConversationId: 'editor', lastActivityAt: time }],
   });
- });
+});
 
 it('reviews only from the authenticated user entry, replays receipts and returns work to its assignee', async ({
   onTestFinished,
@@ -324,7 +314,7 @@ it('requires an authenticated reviewer and rejects an invalid role change withou
 it('serializes competing task commands, rolls back a rejected host claim, and keeps delivery and review receipts through a second claim', async ({
   onTestFinished,
 }) => {
-  const p = await tasks(true);
+  const p = await tasks();
   onTestFinished(p.close);
   const { table, records, cli, ui, roles: r } = p;
   const row = p.seed({ [r.status]: p.todo });
@@ -416,4 +406,28 @@ it('serializes competing task commands, rolls back a rejected host claim, and ke
   expect(await cli(first, winner)).toEqual(attempts.find(a => a.ok));
   expect(read()).toEqual(final);
   expect(await cli(['task', 'waiting'])).toMatchObject({ result: [] });
+});
+
+it('matches a named assignee using the registered agent of the current run', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  p.db
+    .prepare(
+      'INSERT INTO conversations(conversation_id,project_id,created_at,last_event_at) VALUES(?,?,1,1)'
+    )
+    .run('owner', p.projectId);
+  p.db
+    .prepare(
+      "INSERT INTO runs(id,conversation_id,kind,status,start_ts,agent_spec_id) VALUES(?,?,'agent','running',1,?)"
+    )
+    .run('run-owner', 'owner', 'default');
+  const row = p.seed({
+    [p.roles.status]: p.todo,
+    [p.roles.assignee]: { kind: 'actor', actor: { kind: 'agent', id: 'default' } },
+  });
+  const claim = ['task', 'claim', p.table, row, '1', 'start'];
+  expect(await p.cli(claim, 'default')).toMatchObject({ code: 'assignee_mismatch' });
+  expect(await p.cli(claim, 'owner')).toMatchObject({ ok: true, result: { action: 'claim' } });
 });

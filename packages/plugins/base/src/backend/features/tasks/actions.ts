@@ -8,7 +8,7 @@ import { TaskFailure } from './functions/resolveTaskBindings';
 import { taskScope } from './query';
 import { priorReview, latestPageReviews } from './reviews';
 export interface TaskAction {
-  action: 'claim' | 'submit' | 'approve' | 'return';
+  action: 'claim' | 'release' | 'submit' | 'approve' | 'return';
   rowId: string;
   revision: number;
   key: string;
@@ -41,7 +41,7 @@ export function actOnTask(
         return { rowId, version: previous.version, action, note };
       }
     }
-    const handoff = action === 'claim' || action === 'submit';
+    const handoff = action === 'claim' || action === 'submit' || action === 'release';
     if (handoff) {
       if (caller.kind === 'user')
         throw new TaskFailure('conversation_required', '领取和交付需要可信对话。');
@@ -61,11 +61,6 @@ export function actOnTask(
     if (row.revision !== revision)
       throw new TaskFailure('revision_conflict', `任务已变更，当前版本 ${row.revision}。`);
     // 状态与系统领取者必须在同一笔写入中一起改变。只提交普通格子会留下无人拥有的进行中任务。
-    if ((handoff && !access.setClaimForCaller) || (!handoff && row.claimedByConversationId))
-      throw new TaskFailure(
-        'claim_port_unavailable',
-        '当前记录端口不能原子登记或释放领取者；任务保持原状。'
-      );
     const result = records.write(
       {
         kind: 'set',
@@ -89,8 +84,18 @@ export function actOnTask(
     );
     if (result.kind !== 'written')
       throw new TaskFailure(result.kind, `任务操作未提交：${result.kind}`);
-    if (handoff && caller.kind !== 'user' && access.setClaimForCaller) {
-      const version = access.setClaimForCaller(rowId, result.receipt.revision, action === 'claim');
+    if (handoff && caller.kind !== 'user') {
+      const ownership = records.write({
+        kind: action === 'claim' ? 'claim' : 'release',
+        id: rowId,
+        expectedRevision: result.receipt.revision,
+      });
+      if (ownership.kind !== 'written')
+        throw new TaskFailure(
+          ownership.kind === 'claimed_by_other' ? 'already_claimed' : ownership.kind,
+          `宿主未能登记对话领取者：${ownership.kind}`
+        );
+      const version = ownership.receipt.revision;
       const review = latestPageReviews(db, table, [rowId]).get(rowId);
       const edges = (col?: { columnId: string }) =>
         col ? [...records.readTargets(rowId, col.columnId)] : [];
