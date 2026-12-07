@@ -9,7 +9,7 @@
       <div class="project-overview__head">
         <div class="project-overview__heading">
           <h1 class="project-overview__title" :title="displayProjectName">{{ displayProjectName }}</h1>
-          <p class="project-overview__stats">{{ page === 'files' ? statsText : conversationStatsText }}</p>
+          <p class="project-overview__stats">{{ page === 'files' ? statsText : page === 'conversations' ? conversationStatsText : '' }}</p>
         </div>
         <BaseButton
           v-if="knowledgeBaseAvailable"
@@ -28,7 +28,7 @@
 
       <nav class="project-overview__pages" role="tablist" :aria-label="workspaceMessage('workspace.projectOverview.page.label')">
         <button
-          v-for="item in PAGES"
+          v-for="item in tabs"
           :key="item.id"
           type="button"
           role="tab"
@@ -37,8 +37,8 @@
           :aria-selected="page === item.id"
           @click="setPage(item.id)"
         >
-          {{ workspaceMessage(item.key) }}
-          <span v-if="pageCount(item.id) !== null" class="project-overview__page-count">{{ pageCount(item.id) }}</span>
+          {{ item.label }}
+          <span v-if="item.count !== null" class="project-overview__page-count">{{ item.count }}</span>
         </button>
       </nav>
 
@@ -374,6 +374,8 @@
       @remeasure="remeasureConversation"
     />
 
+    <slot v-if="page !== 'files' && page !== 'conversations'" name="extension-page" :page-id="page" />
+
     <ProjectSaveFilterPopover
       :open="saveDialog !== null"
       :anchor="saveDialog?.anchor ?? null"
@@ -455,10 +457,6 @@
   </section>
 </template>
 
-<script lang="ts">
-const lastPageByProject = new Map<string, 'files' | 'conversations'>();
-</script>
-
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, shallowRef, toRef, watch } from 'vue';
 import { useHistoryTime } from '@app/localization';
@@ -523,8 +521,9 @@ import {
   useProjectOverviewContentSearch,
 } from '../orchestration/useProjectOverviewContentSearch';
 import { useProjectOverviewLayoutStore } from '../store/projectOverviewLayoutStore';
-import type { ProjectConversationActions, ProjectOverviewPage } from '../definitions/projectConversations';
+import type { ProjectConversationActions, ProjectOverviewExtensionTab } from '../definitions/projectConversations';
 import { projectConversationsTotalBytes } from '../functions/projectConversationRows';
+import { useProjectOverviewSelection } from '../orchestration/useProjectOverviewSelection';
 import { useProjectConversationsData } from '../orchestration/useProjectConversationsData';
 import { formatStorageBytes } from '@app/localization';
 import ProjectConversationsPanel from './ProjectConversationsPanel.vue';
@@ -535,6 +534,7 @@ import SemanticSchemaModal from '@/domains/workspace/features/semantic-schema/ui
 const props = defineProps<{
   projectId: string;
   projectName: string | null;
+  extensionTabs: readonly ProjectOverviewExtensionTab[];
   knowledgeBaseCount: number | null;
   knowledgeBaseAvailable: boolean;
   presentation: ProjectOverviewPresentation;
@@ -560,19 +560,7 @@ const layoutStore = useProjectOverviewLayoutStore();
 const projectIdRef = toRef(props, 'projectId');
 const { rows, fields, folderCount, characterCount, status, revision, refreshDocuments, reloadAll } = useProjectOverviewData(projectIdRef);
 
-// 页：每个项目记住上次看的页（本次运行内）。对话页第一次打开时才挂载。
-const PAGES: readonly { readonly id: ProjectOverviewPage; readonly key: WorkspaceMessageKey }[] = [
-  { id: 'files', key: 'workspace.projectOverview.page.files' },
-  { id: 'conversations', key: 'workspace.projectOverview.page.conversations' },
-];
-const page = ref<ProjectOverviewPage>(lastPageByProject.get(props.projectId) ?? 'files');
-const conversationsMounted = ref(page.value === 'conversations');
-function setPage(next: ProjectOverviewPage): void {
-  page.value = next;
-  lastPageByProject.set(props.projectId, next);
-  if (next === 'conversations') conversationsMounted.value = true;
-}
-watch(projectIdRef, projectId => { setPage(lastPageByProject.get(projectId) ?? 'files'); });
+const { page, setPage, conversationsMounted } = useProjectOverviewSelection(projectIdRef, toRef(props, 'extensionTabs'));
 
 const {
   rows: conversationRows,
@@ -594,10 +582,11 @@ const conversationStatsText = computed(() => {
       : workspaceMessage('workspace.projectOverview.conversations.stats.storage', { size: formatStorageBytes(total, currentLocale.value) }),
   ].join(' · ');
 });
-function pageCount(id: ProjectOverviewPage): number | null {
-  if (id === 'files') return status.value === 'ready' ? allRows.value.length : null;
-  return conversationStatus.value === 'ready' ? conversationRows.value.length : null;
-}
+const tabs = computed(() => [
+  { id: 'files' as const, label: workspaceMessage('workspace.projectOverview.page.files'), count: status.value === 'ready' ? allRows.value.length : null },
+  { id: 'conversations' as const, label: workspaceMessage('workspace.projectOverview.page.conversations'), count: conversationStatus.value === 'ready' ? conversationRows.value.length : null },
+  ...props.extensionTabs,
+]);
 
 const filters = ref<ProjectOverviewFilters>({ ...EMPTY_PROJECT_OVERVIEW_FILTERS });
 const sort = ref<ProjectOverviewSort>(DEFAULT_PROJECT_OVERVIEW_SORT);
