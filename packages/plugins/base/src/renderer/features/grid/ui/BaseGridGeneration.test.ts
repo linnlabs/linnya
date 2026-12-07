@@ -529,6 +529,86 @@ describe('BaseGrid AI column UI', () => {
     }
   });
 
+  it('停止后未生成的 cancelled 行在进度条中性显示「已停止，未生成 N 行」与「继续生成剩余 N 行」，格子里不显示失败标记', async () => {
+    const cancelledItems = Array.from({ length: 16 }, (_, idx) => ({
+      id: `r${idx + 2}`,
+      state: 'failed' as const,
+      reason: 'cancelled' as const,
+    }));
+    const fixture = createGenerationGridFixture({
+      totalRows: 20,
+      staleRows: [],
+      initialProgress: {
+        state: 'stopped',
+        items: [
+          { id: 'r0', state: 'completed' },
+          { id: 'r1', state: 'completed' },
+          ...cancelledItems,
+        ],
+      },
+    });
+    const gridRef = ref<InstanceType<typeof BaseGrid> | null>(null);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseGrid, {
+          ref: gridRef,
+          table: fixture.table,
+          columns: fixture.columns,
+          prefetchEnabled: false,
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_k, fallback) => fallback,
+    });
+
+    try {
+      mockViewportGeometry();
+      app.mount(host);
+      await nextTick();
+
+      gridRef.value?.openGenerationRunDialog(fixture.columns[1]);
+      await nextTick();
+      document.querySelector<HTMLButtonElement>('[data-generation-run-sample="true"]')?.click();
+
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-generation-bar="true"]')).not.toBeNull();
+      });
+
+      const bar = host.querySelector<HTMLElement>('[data-generation-bar="true"]')!;
+      // 中性显示“已停止，未生成 16 行”，绝不写成“16 行失败”，不挂警示色，不出现“重试失败项”。
+      expect(bar.getAttribute('role')).toBe('status');
+      expect(bar.querySelector('[data-generation-bar-failed-alert="true"]')).toBeNull();
+      expect(bar.querySelector('[data-generation-bar-failed="true"]')).toBeNull();
+      expect(bar.querySelector('[data-generation-bar-cancelled="true"]')?.textContent?.trim()).toBe(
+        '已停止，未生成 16 行'
+      );
+      expect(bar.querySelector('[data-generation-bar-retry="true"]')).toBeNull();
+
+      // 未生成行 r2 在格子里不显示红色失败徽标。
+      expect(host.querySelector('[data-row-id="r2"] [data-generation-cell-state="failed"]')).toBeNull();
+
+      // 进度条按钮为“继续生成剩余 16 行”，点击直接继续这些剩余行。
+      const continueBtn = bar.querySelector<HTMLButtonElement>(
+        '[data-generation-bar-continue="true"]'
+      )!;
+      expect(continueBtn).not.toBeNull();
+      expect(continueBtn.textContent).toContain('继续生成剩余 16 行');
+      continueBtn.click();
+
+      await vi.waitFor(() => {
+        expect(fixture.retryCalls).toEqual([
+          { batchId: 'batch_1', rowIds: cancelledItems.map(item => item.id) },
+        ]);
+      });
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
+    }
+  });
+
   it('图片 AI 列追加候选图时不覆盖原先选中的封面', () => {
     const initial: JsonValue = {
       kind: 'assets',

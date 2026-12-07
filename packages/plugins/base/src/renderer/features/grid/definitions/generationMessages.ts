@@ -71,6 +71,9 @@ export const GENERATION_MESSAGES_ZH = {
   'base.grid.generation.barRunning': '正在生成「{column}」 · 已完成 {done}/{total}',
   'base.grid.generation.barFinished': '「{column}」生成完成 · 成功 {done}/{total}',
   'base.grid.generation.barStopped': '「{column}」已停止 · 完成 {done}/{total}',
+  'base.grid.generation.barStoppedDone': '「{column}」已完成 {done}/{total}',
+  'base.grid.generation.barStoppedRemaining': '已停止，未生成 {count} 行',
+  'base.grid.generation.barContinueRemaining': '继续生成剩余 {count} 行',
   'base.grid.generation.barConsecutiveFailures':
     '「{column}」因连续失败暂停 · 完成 {done}/{total}',
   'base.grid.generation.barFailedSuffix': ' · {count} 行失败',
@@ -171,6 +174,9 @@ export const GENERATION_MESSAGES_EN: Readonly<Record<GenerationMessageKey, strin
   'base.grid.generation.barRunning': 'Generating "{column}" · {done}/{total} done',
   'base.grid.generation.barFinished': '"{column}" finished · {done}/{total} done',
   'base.grid.generation.barStopped': '"{column}" stopped · {done}/{total} done',
+  'base.grid.generation.barStoppedDone': '"{column}" · {done}/{total} done',
+  'base.grid.generation.barStoppedRemaining': 'Stopped, {count} not generated',
+  'base.grid.generation.barContinueRemaining': 'Continue remaining ({count})',
   'base.grid.generation.barConsecutiveFailures':
     '"{column}" paused after consecutive failures · {done}/{total} done',
   'base.grid.generation.barFailedSuffix': ' · {count} failed',

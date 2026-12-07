@@ -596,6 +596,12 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
     }
   }
 
+  async function continueRemaining(columnId: string): Promise<boolean> {
+    const batch = batchesByColumn.value.get(columnId);
+    if (!batch || batch.stats.cancelledRowIds.length === 0) return false;
+    return await retryFailed(columnId, batch.stats.cancelledRowIds);
+  }
+
   async function stopBatch(columnId: string): Promise<void> {
     const gen = options.table.value.source.generation;
     const batch = batchesByColumn.value.get(columnId);
@@ -673,6 +679,7 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
     saveColumnSettings,
     regenerateCell,
     retryFailed,
+    continueRemaining,
     stopBatch,
     dismissBatch,
     refreshStaleForColumn,

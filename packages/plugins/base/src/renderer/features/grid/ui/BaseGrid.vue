@@ -388,6 +388,7 @@ defineExpose({
       :translate="translate"
       @stop-generation="generation.stopBatch"
       @retry-generation-failed="generation.retryFailed"
+      @continue-generation-remaining="generation.continueRemaining"
       @open-generation-rollout="openGenerationRolloutById"
       @open-model-settings="emit('openModelSettings', $event)"
       @dismiss-generation="generation.dismissBatch"

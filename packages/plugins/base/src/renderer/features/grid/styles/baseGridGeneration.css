@@ -250,6 +250,7 @@
   color: var(--color-text-tertiary);
 }
 
+.base-grid-gen__bar-cancelled,
 .base-grid-gen__bar-failed {
   white-space: nowrap;
   color: var(--color-text-secondary);

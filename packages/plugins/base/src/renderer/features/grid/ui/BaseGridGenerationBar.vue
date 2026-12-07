@@ -27,6 +27,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   stop: [columnId: string];
   retryFailed: [columnId: string];
+  continueRemaining: [columnId: string];
   openRollout: [columnId: string];
   openModelSettings: [kind: GenerationKind];
   dismiss: [columnId: string];
@@ -39,6 +40,10 @@ function tGen(
   return formatGenerationMessage(props.translate, key, params);
 }
 
+const failedCount = computed(() => props.batch.stats.failedRowIds.length);
+const cancelledCount = computed(() => props.batch.stats.cancelledRowIds.length);
+const skippedCount = computed(() => props.batch.stats.skippedCount);
+
 const baseSummaryText = computed(() => {
   const b = props.batch;
   if (b.notice) return b.notice;
@@ -46,7 +51,9 @@ const baseSummaryText = computed(() => {
     b.progress.state === 'running'
       ? 'base.grid.generation.barRunning'
       : b.progress.state === 'stopped'
-        ? 'base.grid.generation.barStopped'
+        ? cancelledCount.value > 0
+          ? 'base.grid.generation.barStoppedDone'
+          : 'base.grid.generation.barStopped'
         : b.progress.state === 'consecutive_failures'
           ? 'base.grid.generation.barConsecutiveFailures'
           : 'base.grid.generation.barFinished';
@@ -57,10 +64,7 @@ const baseSummaryText = computed(() => {
   });
 });
 
-const failedCount = computed(() => props.batch.stats.failedRowIds.length);
-const skippedCount = computed(() => props.batch.stats.skippedCount);
-
-// 进行中保持中性底色与中性文案；只有全部结束且存在失败项时，才以警示色标出失败数这一段。
+// 进行中与停止未生成均保持中性；只有全部结束且存在真实失败项时，才以警示色标出失败数这一段。
 const showFinishedFailureAlert = computed(
   () => !props.batch.stats.isRunning && (failedCount.value > 0 || Boolean(props.batch.errorReason))
 );
@@ -85,6 +89,12 @@ const formattedError = computed(() => {
     <div class="base-grid-gen__bar-main">
       <LoadingIcon v-if="batch.stats.isRunning" class="base-grid-gen__spinner" aria-hidden="true" />
       <span class="base-grid-gen__bar-text">{{ baseSummaryText }}</span>
+      <template v-if="!batch.notice && cancelledCount > 0">
+        <span class="base-grid-gen__bar-sep" aria-hidden="true">·</span>
+        <span class="base-grid-gen__bar-cancelled" data-generation-bar-cancelled="true">
+          {{ tGen('base.grid.generation.barStoppedRemaining', { count: cancelledCount }) }}
+        </span>
+      </template>
       <template v-if="!batch.notice && failedCount > 0">
         <span class="base-grid-gen__bar-sep" aria-hidden="true">·</span>
         <span
@@ -135,6 +145,16 @@ const formattedError = computed(() => {
         @click="emit('stop', batch.columnId)"
       >
         {{ tGen('base.grid.generation.barStop') }}
+      </BaseButton>
+
+      <BaseButton
+        v-if="!batch.stats.isRunning && cancelledCount > 0"
+        variant="secondary"
+        size="sm"
+        data-generation-bar-continue="true"
+        @click="emit('continueRemaining', batch.columnId)"
+      >
+        {{ tGen('base.grid.generation.barContinueRemaining', { count: cancelledCount }) }}
       </BaseButton>
 
       <BaseButton
