@@ -1,4 +1,4 @@
-import { rememberProjectAssetName } from 'src/domains/assets/features/document-asset-facts';
+import { rememberProjectAssetName } from 'src/domains/assets/features/document-asset-facts/registerUploadName';
 import { readWorkspaceDocumentMetadata } from 'src/features/workspace/infrastructure/sqlite/workspaceDocumentProjection';
 import { createWorkspaceWriteTransaction } from 'src/infra/sqlite/workspaceWriteTransaction';
 import type Database from 'better-sqlite3';

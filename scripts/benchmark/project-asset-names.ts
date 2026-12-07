@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { DatabaseService } from '../../src/electron-main/services/database';
-import { listProjectAssetOriginalNames } from '../../src/app-hosts/linnya/application/document-assets';
+import { listProjectAssetOriginalNames } from '../../src/app-hosts/linnya/application/document-assets/projectReads';
 
 const service = new DatabaseService(':memory:');
 try {
