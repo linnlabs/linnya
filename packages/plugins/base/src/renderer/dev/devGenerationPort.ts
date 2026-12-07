@@ -27,11 +27,19 @@ export interface DevGenerationPortOptions {
   readonly missingImageModel?: boolean;
 }
 
+export interface DevGenerationController {
+  readonly port: BaseGenerationOperations;
+  /** 当某行依据列被人工改写后，把依赖该列的生成列对应行标记为 inputsChanged=true。 */
+  readonly markInputColumnEdited: (rowId: string, editedColumnId: string) => void;
+}
+
 /**
- * 开发页假 AI 列端口：模拟建列试跑（默认 5/3 行或 1 行）、铺开、单格四态、图片追加候选且保留选中封面，
- * 供交互自检、单测与 Electron 实机截图使用。
+ * 开发页假 AI 列控制器：模拟建列试跑（默认 5/3 行或 1 行）、铺开、停止取消、单格四态、
+ * 按表行偏移精确查过期，供交互自检、单测与 Electron 实机截图使用。
  */
-export function createDevGenerationPort(options: DevGenerationPortOptions): BaseGenerationOperations {
+export function createDevGenerationController(
+  options: DevGenerationPortOptions
+): DevGenerationController {
   const settingsByCol = new Map<string, { revision: number; settings: BaseGenerationSettings }>();
   const batches = new Map<string, MockBatch>();
   const staleByCol = new Map<
@@ -87,7 +95,7 @@ export function createDevGenerationPort(options: DevGenerationPortOptions): Base
     return { id: rowId, state: 'completed' };
   }
 
-  return {
+  const port: BaseGenerationOperations = {
     async configure(target) {
       const prev = settingsByCol.get(target.columnId);
       const nextRev = (prev?.revision ?? 0) + 1;
@@ -119,8 +127,15 @@ export function createDevGenerationPort(options: DevGenerationPortOptions): Base
       }
 
       const batchId = `dev_batch_${batchSeq++}`;
+      const isLargeBatchDemo =
+        (target.scope.kind === 'all' || target.scope.kind === 'empty') && rowIds.length >= 16;
       const items: BaseGenerationItem[] = rowIds.map((id, idx) => {
-        // 演示中留第 2 条运行中、第 3 条失败、第 4 条人工改写跳过，同屏展示进度条、停止、重试和单格四态。
+        if (isLargeBatchDemo) {
+          // 批量铺开演示：前 4 条完成，剩余保持运行/排队，点击停止可复现“已停止，未生成 N 行”且零失败。
+          if (idx < 4) return applyRowGeneration(id, target.columnId, config.settings, batchId);
+          return idx === 4 ? { id, state: 'running' } : { id, state: 'queued' };
+        }
+        // 试跑演示中留第 2 条运行中、第 3 条真失败、第 4 条人工改写跳过，同屏展示四态与列头失败数。
         if (target.scope.kind === 'sample' && rowIds.length >= 3 && idx === 1) {
           return { id, state: 'running' };
         }
@@ -182,14 +197,46 @@ export function createDevGenerationPort(options: DevGenerationPortOptions): Base
     },
     async stale(target) {
       const map = staleByCol.get(target.columnId);
-      const rows = map
-        ? Array.from(map.entries(), ([rowId, info]) => ({
-            rowId,
-            inputsChanged: info.inputsChanged,
-            settingsChanged: info.settingsChanged,
-          }))
-        : [];
-      return { rows: rows.slice(target.offset, target.offset + target.limit), nextOffset: null };
+      const total = options.getRowCount();
+      const end = Math.min(total, target.offset + target.limit);
+      const rows: { rowId: string; inputsChanged: boolean; settingsChanged: boolean }[] = [];
+      if (map) {
+        for (let i = target.offset; i < end; i += 1) {
+          const rowId = `r${i}`;
+          const info = map.get(rowId);
+          if (info) {
+            rows.push({
+              rowId,
+              inputsChanged: info.inputsChanged,
+              settingsChanged: info.settingsChanged,
+            });
+          }
+        }
+      }
+      return { rows, nextOffset: end < total ? end : null };
     },
   };
+
+  function markInputColumnEdited(rowId: string, editedColumnId: string): void {
+    for (const col of options.getColumns()) {
+      const settings = settingsByCol.get(col.id)?.settings ?? col.generation?.settings;
+      if (!settings) continue;
+      const depends =
+        settings.inputColumnIds.includes(editedColumnId) ||
+        (settings.kind === 'image' && settings.referenceColumnId === editedColumnId);
+      if (!depends) continue;
+      let colMap = staleByCol.get(col.id);
+      if (!colMap) {
+        colMap = new Map();
+        staleByCol.set(col.id, colMap);
+      }
+      colMap.set(rowId, { inputsChanged: true, settingsChanged: false });
+    }
+  }
+
+  return { port, markInputColumnEdited };
+}
+
+export function createDevGenerationPort(options: DevGenerationPortOptions): BaseGenerationOperations {
+  return createDevGenerationController(options).port;
 }
