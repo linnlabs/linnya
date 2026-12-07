@@ -97,7 +97,7 @@ it('trials a row, confirms six rows, retries only the provider failure and regen
   let reject = false;
   const execute = vi.fn<GenerationExecution>(async (_project, work) => {
     if (reject && work.item.prompt === '场景 4') return { failure: 'provider_rejected' };
-    return { output: { kind: 'text', text: `成稿 ${work.item.prompt}` } };
+    return { output: { kind: 'text', modelId: 'text-model', text: `成稿 ${work.item.prompt}` } };
   });
   const s = await studio(execute);
   onTestFinished(s.close);
@@ -211,7 +211,7 @@ it('keeps concurrent edits and trash intact while confirmed model calls finish',
   const gate = Promise.withResolvers<void>();
   const s = await studio(async () => {
     await gate.promise;
-    return { output: { kind: 'text', text: 'late' } };
+    return { output: { kind: 'text', modelId: 'text-model', text: 'late' } };
   });
   onTestFinished(s.close);
   const input = s.field('题目', 'text'),
@@ -254,7 +254,7 @@ it('forwards the missing image model reason and appends project assets on a conf
   onTestFinished,
 }) => {
   const execute = vi.fn<GenerationExecution>(async () => ({
-    output: { kind: 'image', assetIds: ['frame'] },
+    output: { kind: 'image', modelId: 'first-model', assetIds: ['frame'] },
   }));
   const s = await studio(execute);
   onTestFinished(s.close);
@@ -286,6 +286,13 @@ it('forwards the missing image model reason and appends project assets on a conf
     { id: r.receipt.id, state: 'failed', reason: 'image_generation.model_not_configured' },
   ]);
   expect(execute).not.toHaveBeenCalled();
+  expect(await s.gesture({ op: 'retry', batchId: run.batchId, rowIds: [r.receipt.id] })).toEqual(
+    run
+  );
+  expect((await s.finish(run.batchId)).items[0]).toMatchObject({
+    state: 'failed',
+    reason: 'writeback_failed',
+  });
   for (const id of ['frame', 'frame2']) {
     s.db
       .prepare("INSERT INTO assets(id,uri,storage_status,created_at) VALUES (?,?,'local',1)")
@@ -298,10 +305,17 @@ it('forwards the missing image model reason and appends project assets on a conf
     run
   );
   expect((await s.finish(run.batchId)).items[0].state).toBe('completed');
-  execute.mockResolvedValueOnce({ output: { kind: 'image', assetIds: ['frame2'] } });
+  expect(execute).toHaveBeenCalledTimes(1);
+  expect(s.records.readCellSource(r.receipt.id, columnId)).toMatchObject({
+    modelId: 'first-model',
+  });
+  execute.mockResolvedValueOnce({
+    output: { kind: 'image', modelId: 'new-model', assetIds: ['frame2'] },
+  });
   const more = await s.gesture({ op: 'submit', columnId, scope: { kind: 'all' } });
   assert(more.status === 'started');
   await s.finish(more.batchId);
+  expect(s.records.readCellSource(r.receipt.id, columnId)).toMatchObject({ modelId: 'new-model' });
   expect(s.records.read(r.receipt.id)?.values[columnId]).toMatchObject({
     kind: 'assets',
     assetIds: ['frame', 'frame2'],
@@ -312,7 +326,7 @@ it('marks only shots using the changed reference image and separates settings ch
   onTestFinished,
 }) => {
   const execute = vi.fn<GenerationExecution>(async () => ({
-    output: { kind: 'image', assetIds: ['shot'] },
+    output: { kind: 'image', modelId: 'image-model', assetIds: ['shot'] },
   }));
   const s = await studio(execute);
   onTestFinished(s.close);
@@ -427,7 +441,7 @@ it('delegates cancellation and stop to the confirmed batch and releases its prog
   const gate = Promise.withResolvers<void>();
   const s = await studio(async () => {
     await gate.promise;
-    return { output: { kind: 'text', text: 'draft' } };
+    return { output: { kind: 'text', modelId: 'text-model', text: 'draft' } };
   });
   onTestFinished(s.close);
   const input = s.field('输入', 'text'),

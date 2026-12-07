@@ -74,13 +74,12 @@ export function writeGenerationItem(
           cells: {
             [target.columnId]: {
               value: generatedValue(output, row.values[target.columnId]),
-              // 宿主未交付确认时实际选中的模型；空值代表未知，不能用当前默认模型冒充。
               source: {
                 kind: 'generation',
                 batchId,
                 settingsRevision: plan.config.revision,
                 inputRevision: item.inputs.revision,
-                modelId: '',
+                modelId: output.modelId,
               },
             },
           },
