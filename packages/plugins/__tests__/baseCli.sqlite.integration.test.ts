@@ -309,15 +309,10 @@ it('keeps stale edits and missing relation targets out of atomic batches, and re
 it('manages shared columns through the CLI bridge and confirms a real SQLite record conversion from a staged preview', async () => {
   const p = await attachProjectCli(await baseWorkspace());
   try {
-    const { createSqliteSemanticLayer, createSqliteRecordCollection } = await import(
-      'src/domains/semantic-layer'
+    const { createHostSemanticLayer } = await import(
+      'src/app-hosts/linnya/application/semantic-schema'
     );
-    const { readWorkspaceDocumentIdentity } = await import(
-      'src/features/workspace/infrastructure/sqlite/workspaceDocumentProjection'
-    );
-    const documents = { read: (id: string) => readWorkspaceDocumentIdentity(p.db, id) };
-    const layer = createSqliteSemanticLayer(p.db, documents),
-      tag = layer.defineTag({ name: '合同报价' });
+    const tag = createHostSemanticLayer(p.db).defineTag({ name: '合同报价' });
     const table = 'workspace:/报价.base';
     expect(await p.command(['read', 'column-tags', table])).toContainEqual({
       id: tag.id,
@@ -331,20 +326,14 @@ it('manages shared columns through the CLI bridge and confirms a real SQLite rec
       })
     );
     const { columnId } = field;
-    const records = createSqliteRecordCollection(p.db, p.projectId, {
-      documents,
-      acceptsRecords: nodeType => nodeType === 'base',
-    });
-    const row = records.create(p.tableId),
-      ref = { kind: 'record' as const, id: row.id };
-    const tagged = layer.tagObject(
-      { ref, projectId: p.projectId, expectedRevision: row.revision },
-      [tag.id]
-    );
-    layer.setValues(
-      { ref, projectId: p.projectId, expectedRevision: tagged.revision },
-      { [columnId]: '1,200' }
-    );
+    const { id } = receipt.parse(
+      await p.command(['write', 'add', table, '--file', p.locator], { [columnId]: '1,200' })
+    ).receipts[0];
+    const ref = { kind: 'record', id } as const;
+    const values = async () =>
+      z
+        .object({ cells: z.record(z.string(), z.unknown()) })
+        .parse(await p.command(['read', 'row', table, id])).cells;
     const preview = await p.command(['read', 'column-preview', table, columnId, 'number']);
     expect(preview).toMatchObject({
       affected: 1,
@@ -364,10 +353,10 @@ it('manages shared columns through the CLI bridge and confirms a real SQLite rec
     const { changeId } = z
       .object({ changeId: z.string() })
       .parse(await p.command(confirm, preview));
-    expect(layer.readObject(p.projectId, ref).values[columnId]).toBe(1200);
+    expect((await values())[columnId]).toBe(1200);
     expect(await p.command(confirm, preview, 1)).toMatchObject({ code: 'preview_stale' });
     await p.command(['structure', 'column-undo', table, '2', changeId]);
-    expect(layer.readObject(p.projectId, ref).values[columnId]).toBe('1,200');
+    expect((await values())[columnId]).toBe('1,200');
     await p.command(['structure', 'column-rename', table, columnId, '3', '报价总额']);
     const added = z.object({ columnId: z.string() }).parse(
       await p.command(['structure', 'column-add', table, '4', '--file', p.locator], {
@@ -393,9 +382,9 @@ it('manages shared columns through the CLI bridge and confirms a real SQLite rec
     const removed = z
       .object({ changeId: z.string() })
       .parse(await p.command(['structure', 'column-delete', table, columnId, '6']));
-    expect(layer.readObject(p.projectId, ref).values).toEqual({});
+    expect(await values()).not.toHaveProperty(columnId);
     await p.command(['structure', 'column-undo', table, '7', removed.changeId]);
-    expect(layer.readObject(p.projectId, ref).values[columnId]).toBe('1,200');
+    expect((await values())[columnId]).toBe('1,200');
   } finally {
     await p.close();
   }
@@ -455,15 +444,13 @@ it('retains per-cell authors and values across trash and versioned restore throu
     const tagId = createHostSemanticLayer(p.db).defineTag({ name: '报价来源' }).id;
     const table = p.tableId;
     const column = async (revision: string, name: string) =>
-      z
-        .object({ columnId: z.string() })
-        .parse(
-          await p.command(['structure', 'column-add', table, revision, '--file', p.locator], {
-            tagId,
-            type: 'text',
-            name,
-          })
-        ).columnId;
+      z.object({ columnId: z.string() }).parse(
+        await p.command(['structure', 'column-add', table, revision, '--file', p.locator], {
+          tagId,
+          type: 'text',
+          name,
+        })
+      ).columnId;
     const first = await column('0', '询价'),
       second = await column('1', '备注');
     const { id, revision } = receipt.parse(
