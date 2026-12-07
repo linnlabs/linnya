@@ -1,4 +1,5 @@
 import type { JsonValue } from '@app/schemas';
+import type { GridMessageKey } from '../definitions/gridMessages';
 
 export const TABLE_UNDO_MAX_STEPS = 100;
 
@@ -26,6 +27,8 @@ export type TableUndoStep =
   | {
       readonly kind: 'cellWrites';
       readonly cells: readonly TableUndoCellEntry[];
+      /** 撤销该步成功后向用户展示的非错误提示（如新建关联行撤销仅解除关联）。 */
+      readonly undoNoticeKey?: GridMessageKey;
     }
   | {
       readonly kind: 'pasteAppend';

@@ -10,6 +10,8 @@ export default defineConfig({
         import.meta.dirname,
         'workspaceNavigation.ts'
       ),
+      '@plugin/renderer/pluginIpcClient': path.resolve(import.meta.dirname, 'pluginIpcClient.ts'),
+      '@plugin/renderer/pluginPushClient': path.resolve(import.meta.dirname, 'pluginPushClient.ts'),
     },
   },
   server: { open: '/dev/renderer/' },

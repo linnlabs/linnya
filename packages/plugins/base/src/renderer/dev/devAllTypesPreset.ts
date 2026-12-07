@@ -507,7 +507,47 @@ export function createAllTypesDevPreset(options: {
         })),
       };
     },
+    async createLinkedRow(request) {
+      if (delayMs > 0) await sleep(delayMs);
+      const snap = rowSnapshotById(request.rowId);
+      if (request.expectedVersion !== snap.version) {
+        return { ok: false, code: 'version_conflict', message: '来源行已变化，请刷新后重试。' };
+      }
+      const targetRowId = `rel_new_${++createdRelationSeq}`;
+      createdRelationTargets.push({
+        kind: 'record',
+        id: targetRowId,
+        title: request.title.trim(),
+        subtitle: '需求池',
+      });
+      const prev = snap.cells[request.columnId];
+      const prevTargets =
+        prev && typeof prev === 'object' && !Array.isArray(prev) && prev.kind === 'relation' && Array.isArray(prev.targets)
+          ? prev.targets
+          : [];
+      const nextVal: JsonValue = {
+        kind: 'relation',
+        targets: [...prevTargets, { kind: 'record', id: targetRowId }],
+      };
+      const nextVer = snap.version + 1;
+      overrides.set(request.rowId, {
+        version: nextVer,
+        cells: { ...snap.cells, [request.columnId]: nextVal },
+      });
+      dataRevision += 1;
+      cachedRowIds = null;
+      emitChange(request.rowId, nextVer);
+      return { ok: true, result: { targetRowId, version: nextVer } };
+    },
   };
+
+  let createdRelationSeq = 0;
+  const createdRelationTargets: {
+    readonly kind: 'record';
+    readonly id: string;
+    readonly title: string;
+    readonly subtitle: string;
+  }[] = [];
 
   let dataRevision = 1;
   let cachedRowIds: { key: string; rowIds: string[] } | null = null;
@@ -846,15 +886,17 @@ export function createAllTypesDevPreset(options: {
     columnIds,
     sorts: [],
     searchRelationTargets: async ({ query }) => {
+      const catalog = [...RELATION_CATALOG, ...createdRelationTargets];
       const folded = query.trim().toLowerCase();
       return folded
-        ? RELATION_CATALOG.filter(
+        ? catalog.filter(
             item =>
               item.title.toLowerCase().includes(folded) ||
               (item.subtitle?.toLowerCase().includes(folded) ?? false)
           )
-        : RELATION_CATALOG;
+        : catalog;
     },
+    listRelationTargetTables: async () => [{ id: 'targets', name: '需求池' }],
     listAssigneeCandidates: async () => ASSIGNEE_CATALOG,
     resolveAssetUrl: assetId => uploadedAssetUrls.get(assetId) ?? ASSET_URLS[assetId] ?? null,
     listProjectImageAssets: async ({ query }) => {

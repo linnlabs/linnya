@@ -53,6 +53,7 @@ interface TableUndoBucket {
   readonly canRedo: ShallowRef<boolean>;
   readonly busy: ShallowRef<boolean>;
   readonly notice: ShallowRef<string | null>;
+  readonly noticeIsError: ShallowRef<boolean>;
   refCount: number;
 }
 
@@ -72,6 +73,7 @@ function getOrCreateBucket(containerId: string): TableUndoBucket {
       canRedo: shallowRef(false),
       busy: shallowRef(false),
       notice: shallowRef<string | null>(null),
+      noticeIsError: shallowRef(true),
       refCount: 0,
     };
     tableUndoBuckets.set(containerId, bucket);
@@ -115,6 +117,7 @@ export function recordTableUndoStep(
   if (!bucket || bucket.busy.value) return;
   pushTableUndoStep(bucket.state, step, maxSteps);
   bucket.notice.value = null;
+  bucket.noticeIsError.value = true;
   syncBucketFlags(bucket);
 }
 
@@ -175,9 +178,11 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
   }));
 
   const notice = computed<string | null>(() => bucketRef.value.notice.value);
+  const noticeIsError = computed<boolean>(() => bucketRef.value.noticeIsError.value);
 
   function clearNotice(): void {
     bucketRef.value.notice.value = null;
+    bucketRef.value.noticeIsError.value = true;
   }
 
   function recordStep(step: TableUndoStep): void {
@@ -185,6 +190,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     if (bucket.busy.value) return;
     pushTableUndoStep(bucket.state, step, TABLE_UNDO_MAX_STEPS);
     bucket.notice.value = null;
+    bucket.noticeIsError.value = true;
     syncBucketFlags(bucket);
   }
 
@@ -736,6 +742,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
       }
 
       let resolvedNotice: string | null = null;
+      let resolvedNoticeIsError = true;
       if (skippedCount > 0) {
         resolvedNotice =
           conflictNotice ??
@@ -746,8 +753,17 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
           );
       } else if (errorMessage) {
         resolvedNotice = errorMessage;
+      } else if (
+        appliedCount > 0 &&
+        direction === 'undo' &&
+        step.kind === 'cellWrites' &&
+        step.undoNoticeKey
+      ) {
+        resolvedNotice = formatGridMessage(getTranslate(), step.undoNoticeKey);
+        resolvedNoticeIsError = false;
       }
       bucket.notice.value = resolvedNotice;
+      bucket.noticeIsError.value = resolvedNoticeIsError;
 
       if (appliedCount > 0 || structural) {
         options.onAfterApply?.({ structural, restoredDelete });
@@ -769,6 +785,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
               direction === 'undo' ? 'base.grid.undo.unavailable' : 'base.grid.redo.unavailable'
             );
       bucket.notice.value = msg;
+      bucket.noticeIsError.value = true;
       return { performed: false, appliedCount: 0, skippedCount: 0, notice: msg };
     } finally {
       bucket.busy.value = false;
@@ -779,6 +796,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
   return {
     toolbarState,
     notice,
+    noticeIsError,
     clearNotice,
     recordStep,
     undo: () => runDirection('undo'),

@@ -15,6 +15,7 @@ import {
   formatGridMessage,
   resolveGridText,
   type BaseGridTableSource,
+  type CreateLinkedRowRequestPayload,
   type GridEditCommitReason,
   type GridEditSession,
   type GridMessageKey,
@@ -29,12 +30,14 @@ const props = withDefaults(
     anchorEl: HTMLElement;
     canCreateOption?: boolean;
     creatingOption?: boolean;
+    creatingLinkedRow?: boolean;
     elevated?: boolean;
     translate?: GridTranslateFn;
   }>(),
   {
     canCreateOption: false,
     creatingOption: false,
+    creatingLinkedRow: false,
     elevated: false,
     translate: defaultRecordDetailTranslate,
   }
@@ -47,6 +50,7 @@ const emit = defineEmits<{
   commit: [reason: GridEditCommitReason];
   commitValue: [value: JsonValue, reason: GridEditCommitReason];
   createOption: [name: string];
+  createLinkedRow: [payload: CreateLinkedRowRequestPayload];
   cancel: [];
   resolveConflictUseMine: [];
   resolveConflictUseLatest: [];
@@ -142,11 +146,13 @@ useEscapeLayer({
         v-else
         :session="session"
         :table="table"
+        :creating-linked-row="creatingLinkedRow"
         :translate="translate"
         @update:draft-value="emit('update:draftValue', $event)"
         @update:filter-query="emit('update:filterQuery', $event)"
         @commit="emit('commit', $event)"
         @commit-value="(val, reason) => emit('commitValue', val, reason)"
+        @create-linked-row="emit('createLinkedRow', $event)"
         @cancel="emit('cancel')"
       />
 

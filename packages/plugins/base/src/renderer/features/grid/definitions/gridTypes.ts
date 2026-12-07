@@ -26,6 +26,11 @@ export interface BaseGridRelationCandidate {
   readonly inTrash?: boolean;
 }
 
+export interface BaseGridRelationTargetTable {
+  readonly id: string;
+  readonly name: string;
+}
+
 export interface BaseGridAssigneeCandidate {
   readonly actor:
     | { readonly kind: 'user' | 'agent'; readonly id: string }
@@ -77,6 +82,10 @@ export interface BaseGridTableSource {
     readonly targetTableId?: string;
     readonly query: string;
   }) => Promise<readonly BaseGridRelationCandidate[]>;
+  readonly listRelationTargetTables?: (
+    containerId: string,
+    columnId: string
+  ) => Promise<readonly BaseGridRelationTargetTable[]>;
   readonly listAssigneeCandidates?: (
     containerId: string
   ) => Promise<readonly BaseGridAssigneeCandidate[]>;

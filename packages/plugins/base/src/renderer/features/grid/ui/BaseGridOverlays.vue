@@ -6,6 +6,7 @@ import { formatGridMessage, type GridMessageKey, type GridTranslateFn } from '..
 import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
 import type { GridEditCommitReason } from '../functions/cellEditors';
 import type { GenerationKind } from '../functions/gridGeneration';
+import type { CreateLinkedRowRequestPayload } from '../functions/gridLinkedRow';
 import type { useGridColumnMenu } from '../orchestration/useGridColumnMenu';
 import type { useGridEditController } from '../orchestration/useGridEditController';
 import type { useGridGeneration } from '../orchestration/useGridGeneration';
@@ -59,6 +60,8 @@ const props = defineProps<{
   onCancelEdit: () => void;
   creatingInlineOption?: boolean;
   onCreateInlineOption?: (name: string) => void;
+  creatingLinkedRow?: boolean;
+  onCreateLinkedRow?: (payload: CreateLinkedRowRequestPayload) => void;
   onConflictUseMine: () => void;
   onConflictUseLatest: () => void;
   onLocateEditedCell: () => void;
@@ -122,6 +125,7 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
     :visible-last-row="visibleLastRow"
     :can-create-option="columnMenu.hasColumnOperations.value"
     :creating-option="Boolean(creatingInlineOption)"
+    :creating-linked-row="Boolean(creatingLinkedRow)"
     :translate="translate"
     @update:draft="editController.setDraft"
     @update:draft-value="editController.setDraftValue"
@@ -129,6 +133,7 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
     @commit="onCommitEdit"
     @commit-value="onCommitDirectValue"
     @create-option="name => onCreateInlineOption?.(name)"
+    @create-linked-row="payload => onCreateLinkedRow?.(payload)"
     @cancel="onCancelEdit"
     @resolve-conflict-use-mine="onConflictUseMine"
     @resolve-conflict-use-latest="onConflictUseLatest"
