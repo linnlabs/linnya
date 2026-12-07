@@ -1,5 +1,5 @@
 import { projectImageCatalog } from './projectImageCatalog';
-import { pickImages } from './pickImages';
+import { pickImages, uploadImageFiles } from './pickImages';
 import { errorToString } from '@linnya/foundation';
 import { isSafeClickableUrl } from '../grid';
 import type { BaseGridTableSource } from '../grid';
@@ -14,6 +14,7 @@ export function gridResources(
   const catalog = projectImageCatalog(translate, report);
   return {
     ...catalog,
+    uploadImageFiles,
     async pickImageAssets(request) {
       try {
         return await pickImages(request);
@@ -61,6 +62,7 @@ export function gridResources(
   } satisfies Pick<
     BaseGridTableSource,
     | 'pickImageAssets'
+    | 'uploadImageFiles'
     | 'listProjectImageAssets'
     | 'searchRelationTargets'
     | 'listAssigneeCandidates'
