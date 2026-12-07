@@ -285,14 +285,6 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     store.rows.set(row.id,updated);
     return updated;
   }
-  function readActiveRows(rows: readonly SemanticRecord[]) {
-    const facts: RecordNotificationFact[] = [];
-    const at = Date.now();
-    for (const row of rows) {
-      if (touch(state,row,at) !== row) facts.push({projectId,containerId:row.containerId,rowId:row.id});
-    }
-    if (facts.length) notify(facts);
-  }
 
   function transact({ changes, assertions }: Request): SemanticRecordBatchResult {
     if (!changes.length || changes.length > 500) return { kind: 'rejected', changeIndex: null, failure: { kind: 'invalid_batch_size' } };
@@ -383,17 +375,11 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     },
     read(id) {
       const row = record(state, id);
-      if (!row) return null;
-      readActiveRows([row]);
-      return structuredClone(project(state.rows.get(id) ?? row));
+      return row ? structuredClone(project(row)) : null;
     },
     readWindow(request) {
       if (!activeContainer(request.query.containerId)) return {kind:'invalid_query'};
-      const page = queryResult(() => recordWindow(availableRows(state),projectId,schema,version(state,request.query.containerId),request));
-      if (page.kind !== 'page') return page;
-      // 窗口只含投影；更新活动时必须保留行中没有交付的字段。
-      readActiveRows(page.rows.flatMap(row => state.rows.get(row.id) ?? []));
-      return {...page,rows:page.rows.map(row => ({...row,lastActivityAt:state.rows.get(row.id)?.lastActivityAt ?? null}))};
+      return queryResult(() => recordWindow(availableRows(state),projectId,schema,version(state,request.query.containerId),request));
     },
     count(query) { return { total: selectedRows(availableRows(state), query,schema).length, version: { ...version(state, query.containerId) } }; },
     locate(query, index) { return activeContainer(query.containerId) ? queryResult(() => locateRecord(availableRows(state),projectId,schema,query,version(state,query.containerId),index)) : {kind:'invalid_query'}; },
@@ -404,7 +390,6 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     readTargets(id, fieldId) {
       const row = record(state, id);
       if (!row) return [];
-      readActiveRows([row]);
       return relationTargets(valueAt(row, fieldId)).map(target => ({ target: { ...target }, state: targetState(target, fieldId) }));
     },
     readBacklinks(target) {
@@ -416,7 +401,6 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     readCellSource(id, fieldId) {
       const row = record(state,id);
       if (!row) return null;
-      readActiveRows([row]);
       return structuredClone(state.sources.get(id)?.get(fieldId) ?? null);
     },
     write(change, options) {
