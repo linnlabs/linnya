@@ -12,7 +12,7 @@
   min-height: 0;
   min-width: 0;
 }
-.base-document > .base-grid,
+.base-document__grid-detail,
 .base-document > .base-table {
   flex: 1;
   min-height: 0;
@@ -30,4 +30,13 @@
 }
 .base-document__fields {
   gap: 12px;
+}
+
+.base-document__grid-detail {
+  display: flex;
+  min-width: 0;
+}
+.base-document__grid-detail > .base-grid {
+  flex: 1;
+  min-width: 0;
 }

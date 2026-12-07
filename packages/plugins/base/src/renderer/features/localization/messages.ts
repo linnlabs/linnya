@@ -1,5 +1,9 @@
 import type { MessageCatalogContribution } from '@app/localization';
 import { GRID_MESSAGES_EN, GRID_MESSAGES_ZH } from '../grid/definitions/gridMessages';
+import {
+  RECORD_DETAIL_MESSAGES_EN,
+  RECORD_DETAIL_MESSAGES_ZH,
+} from '../recordDetail/definitions/recordDetailMessages';
 import manifest from '../../../../plugin.json';
 
 // 侧栏把默认名称原样交给 Workspace，名称须带扩展名才能按文件路径访问。
@@ -7,6 +11,7 @@ const [fileType] = manifest.ownedFileTypes;
 
 const zh = {
   ...GRID_MESSAGES_ZH,
+  ...RECORD_DETAIL_MESSAGES_ZH,
   'base.document.createSimilar': '确认新建相近名称的列',
   'base.document.localUser': '本机用户',
   'base.document.linkUnavailable': '无法使用系统浏览器打开此链接',
@@ -30,6 +35,7 @@ const zh = {
 };
 const en: Record<keyof typeof zh, string> = {
   ...GRID_MESSAGES_EN,
+  ...RECORD_DETAIL_MESSAGES_EN,
   'base.document.createSimilar': 'Create the similarly named column',
   'base.document.localUser': 'Local user',
   'base.document.linkUnavailable': 'Could not open this link with the system browser',

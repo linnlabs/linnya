@@ -176,6 +176,17 @@ export function useTableView() {
     windowRevision,
     setEditing,
     error,
+    // 详情分别使用视图查询与全表查询，后者用于解析被当前筛选排除的引用。
+    detailSource: {
+      ...transport,
+      readWindow: (request: Parameters<typeof transport.readWindow>[0]) =>
+        display.read(
+          () => transport.readWindow(request),
+          e => {
+            actionError.value = errorToString(e);
+          }
+        ),
+    },
     editorRegistry: display.registry,
     actionError: computed(() => actionError.value || saveError.value),
     toolbarFilter: computed(() => {

@@ -180,3 +180,7 @@ Agent 用 `write add` 或 `write batch` 登记。任务命令以行 ID、内容�
 本地 Renderer 可通过 `base:tasks` 读取项目待处理项、发出通过或退回命令。审核会把行改到完成或待办，保留指派。退回意见、版本和幂等回执在同一笔事务里保存。Agent CLI 的审核请求返回 `human_review_required`。当前记录端口可以读取系统领取者和活动时间；需要同时更新领取者与状态时，命令返回 `claim_port_unavailable`。运行身份尚未包含具名 Agent 的稳定 ID，定向给具名 Agent 的行会排除在其候选之外。
 
 命令入口、错误处置和随包技能见 [CLI 帮助](./src/cli/features/usage/baseCliUsage.ts) 和 [任务技能](./resources/skills/base-tasks/SKILL.md)。
+
+### 记录详情冒烟
+
+在同一张表准备两条以上记录和一条指向其中一行的关系。悬停目标行的首格，点击展开，在右栏核对标题、隐藏字段、被引用的行与字段。点击上下条，序号应跟随当前筛选和排序。按 Escape 后，在打开详情时的格子按方向键，焦点应继续在网格内移动。

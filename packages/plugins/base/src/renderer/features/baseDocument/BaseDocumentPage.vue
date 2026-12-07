@@ -12,6 +12,7 @@ const {
   windowRevision,
   setEditing,
   error,
+  detailSource,
   editorRegistry,
   actionError,
   undoRemove,
@@ -42,6 +43,7 @@ const {
       :window-revision="windowRevision"
       @editing="setEditing"
       :columns="projection.columns"
+      :detail-source="detailSource"
       :editor-registry="editorRegistry"
       :row-height="projection.rowHeight"
       :empty-text="t(baseText('base.document.empty'))"

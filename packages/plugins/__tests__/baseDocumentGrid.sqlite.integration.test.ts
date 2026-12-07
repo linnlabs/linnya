@@ -12,15 +12,16 @@ import BaseDocumentPage from '../base/src/renderer/features/baseDocument/BaseDoc
 
 const handlers = new Map<string, BackendPluginIpcHandler>();
 // 只替换跨进程传输。SDK 必须检查后端原样返回的响应，才能发现真机无法打开文档的问题。
-beforeEach(() =>
+beforeEach(() => {
+  vi.stubGlobal('CSS', { escape: (id: string) => encodeURIComponent(id) });
   vi.stubGlobal('electronAPI', {
     'plugin:invoke': async (_plugin: string, channel: string, request: unknown) => {
       const handler = handlers.get(channel);
       if (!handler) throw new Error('缺少行窗口通道');
       return handler({}, request);
     },
-  })
-);
+  });
+});
 afterEach(() => vi.unstubAllGlobals());
 vi.mock('@plugin/renderer/pluginPushClient', () => ({ onRendererPluginPush: () => () => {} }));
 it('opens saved columns and switches the grid to a filtered, sorted price list through the record channel', async () => {
@@ -133,6 +134,20 @@ it('opens saved columns and switches the grid to a filtered, sorted price list t
         }),
       })
     );
+    const origin = node.querySelector<HTMLElement>('[role=gridcell][data-column-id=price]');
+    origin?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    await nextTick();
+    const expand = node.querySelector<HTMLButtonElement>('[data-row-action="expand-detail"]');
+    expect(expand).toBeTruthy();
+    expand?.click();
+    const position = () => node.querySelector('[data-detail-position]')?.textContent;
+    await vi.waitFor(() => expect(position()).toContain('1 / 2'));
+    node.querySelector<HTMLButtonElement>('[data-detail-nav=next]')?.click();
+    await vi.waitFor(() => expect(position()).toContain('2 / 2'));
+    node.querySelector<HTMLButtonElement>('[data-detail-nav=prev]')?.click();
+    await vi.waitFor(() => expect(position()).toContain('1 / 2'));
+    node.querySelector<HTMLButtonElement>('[data-detail-close]')?.click();
+    await vi.waitFor(() => expect(document.activeElement).toBe(origin));
   } finally {
     app.unmount();
     node.remove();
@@ -386,7 +401,6 @@ it('refreshes two open pages from committed SQLite changes and preserves a draft
   const listeners = new Set<(event: unknown) => void>();
   const opened = new Map<HTMLElement, ReturnType<typeof createApp>>();
   // jsdom 缺少 CSS.escape，测试使用的字段 ID 是宿主生成的 UUID。
-  vi.stubGlobal('CSS', { escape: (id: string) => encodeURIComponent(id) });
   const deltas: unknown[] = [];
   function mount() {
     const node = document.createElement('section');

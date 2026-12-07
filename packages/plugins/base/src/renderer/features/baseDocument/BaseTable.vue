@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, shallowRef, onBeforeUnmount, useTemplateRef, watch } from 'vue';
+import { BaseRecordDetailPanel } from '../recordDetail';
 import { useViewFind } from './useViewFind';
 import { preserveWindowScroll } from './windowScroll';
 import { useLocalization } from '@app/localization';
@@ -21,6 +22,7 @@ const props = defineProps<{
   emptyText: string;
   editorRegistry?: GridCellEditorRegistry;
   table?: BaseGridTableSource;
+  detailSource?: BaseGridTableSource['source'];
   view?: BaseView;
   columns?: readonly BaseGridColumn[];
   rowHeight?: BaseGridRowHeight;
@@ -33,6 +35,8 @@ const emit = defineEmits<{
   undo: [];
 }>();
 const grid = useTemplateRef<InstanceType<typeof BaseGrid>>('grid');
+const detailRow = shallowRef<string | null>(null);
+const restoreGridFocus = () => grid.value?.focusActiveCell();
 preserveWindowScroll(grid, () => props.windowRevision);
 watch(
   () => Boolean(grid.value?.getEditSession()),
@@ -97,16 +101,31 @@ const { find, closeFind } = useViewFind(
       @find:next="grid?.nextFindMatch()"
       @find:prev="grid?.prevFindMatch()"
     />
-    <BaseGrid
-      ref="grid"
-      :table="tableWindow"
-      :hidden-columns="tableWindow.hiddenColumns"
-      :editor-registry="editorRegistry"
-      :columns="columns"
-      :row-height="rowHeight"
-      :empty-text="emptyText"
-      :translate="translate"
-    />
+    <div class="base-document__grid-detail">
+      <BaseGrid
+        ref="grid"
+        @open-row-detail="detailRow = $event"
+        :table="tableWindow"
+        :hidden-columns="tableWindow.hiddenColumns"
+        :editor-registry="editorRegistry"
+        :columns="columns"
+        :row-height="rowHeight"
+        :empty-text="emptyText"
+        :translate="translate"
+      />
+      <BaseRecordDetailPanel
+        v-if="detailRow"
+        :table="{ ...tableWindow, source: detailSource ?? tableWindow.source }"
+        :row-id="detailRow"
+        :columns="columns ?? []"
+        :hidden-columns="tableWindow.hiddenColumns"
+        :editor-registry="editorRegistry"
+        :translate="translate"
+        :restore-focus="restoreGridFocus"
+        @select-row="detailRow = $event"
+        @close="detailRow = null"
+      />
+    </div>
   </template>
   <section v-else class="base-table">
     <p>{{ emptyText }}</p>
