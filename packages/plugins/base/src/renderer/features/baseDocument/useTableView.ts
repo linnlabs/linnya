@@ -110,6 +110,17 @@ export function useTableView() {
       ...transport,
       generation: {
         ...transport.generation,
+        async progress(id, batchId) {
+          const progress = await transport.generation.progress(id, batchId);
+          return {
+            ...progress,
+            items: progress.items.map(item =>
+              item.state === 'failed' && item.reason === 'image_shape_mismatch'
+                ? { ...item, message: translate('base.grid.generation.failureImageShapeMismatch') }
+                : item
+            ),
+          };
+        },
         configure(request) {
           const previous = layout.columns.find(
             col => col.columnId === request.columnId

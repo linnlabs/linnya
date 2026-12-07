@@ -366,6 +366,38 @@ it('persists a concrete image shape at configuration and submits exactly that sh
   }
 });
 
+it('preserves the shape mismatch when a different model confirms a saved ratio', async ({
+  onTestFinished,
+}) => {
+  const execute = vi.fn<GenerationExecution>(async () => ({ failure: 'image_shape_mismatch' }));
+  const s = await studio(execute);
+  onTestFinished(s.close);
+  const input = s.field('场景', 'text'),
+    columnId = s.field('图片', 'image');
+  const shape = { kind: 'aspect_ratio', aspectRatio: '16:9' };
+  await s.invoke({
+    op: 'configure',
+    columnId,
+    expectedLayoutRevision: s.layout().revision,
+    settings: { kind: 'image', template: '{{1}}', inputColumnIds: [input], count: 1, shape },
+  });
+  const row = s.records.write({
+    kind: 'create',
+    containerId: s.tableId,
+    expectedRevision: 0,
+    positionKey: 'a',
+    cells: { [input]: { value: '月亮' } },
+  });
+  assert(row.kind === 'written');
+  const run = await s.gesture({ op: 'submit', columnId, scope: { kind: 'sample' } }, 'pixel-only');
+  assert(run.status === 'started');
+  expect((await s.finish(run.batchId)).items).toEqual([
+    { id: row.receipt.id, state: 'failed', reason: 'image_shape_mismatch' },
+  ]);
+  expect(execute.mock.lastCall?.[1].item).toMatchObject({ shape });
+  expect(s.records.read(row.receipt.id)?.values[columnId]).toBeUndefined();
+});
+
 it('forwards the missing image model reason and appends project assets on a confirmed retry', async ({
   onTestFinished,
 }) => {

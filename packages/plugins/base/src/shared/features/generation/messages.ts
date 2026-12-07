@@ -91,6 +91,7 @@ export const generationItem = z.discriminatedUnion('state', [
       'cancelled',
       'network',
       'provider_rejected',
+      'image_shape_mismatch',
       'invalid_response',
       'writeback_failed',
     ]),
