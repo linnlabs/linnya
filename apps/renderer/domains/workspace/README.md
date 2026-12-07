@@ -4,6 +4,7 @@ apps/renderer/domains/workspace/
 ├── README.md
 ├── features/
 │   ├── project-catalog/                      # 项目事实通知后的只读列表刷新
+│   ├── project-templates/                    # 新建弹窗的插件模板：读取、选项与提交值归一
 │   ├── import-export/
 │   ├── todo/
 │   ├── tree-loading/                          # VFS 树加载、展开恢复与刷新编排

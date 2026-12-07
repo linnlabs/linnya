@@ -116,6 +116,7 @@
       :show="showCreateProjectDialog"
       :is-edit-mode="isEditMode"
       :initial-data="editProjectData"
+      :templates="projectTemplates"
       @close="closeProjectDialog"
       @confirm="handleProjectDialogConfirm"
       @ai-create="handleAiCreateProject"
@@ -287,6 +288,7 @@ const {
   showCreateProjectDialog,
   isEditMode,
   editProjectData,
+  projectTemplates,
   promptAndCreateProject,
   promptEditProject,
   promptEditSpecificProject,
@@ -388,7 +390,7 @@ const handleCreateProjectRequest = () => {
     top: 0,
     behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
   });
-  promptAndCreateProject();
+  void promptAndCreateProject();
 };
 
 const projectCreateOptions = computed(() => [
