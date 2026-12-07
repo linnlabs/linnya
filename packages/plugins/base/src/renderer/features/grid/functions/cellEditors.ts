@@ -4,6 +4,7 @@ import type {
   GridCellEditorRegistration,
   GridCellEditorRegistry,
 } from '../definitions/cellEditorRegistry';
+import type { BaseGridRowHeight } from '../definitions/gridTypes';
 
 const STRICT_NUMBER_PATTERN = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 const IME_PROCESS_KEY_CODE = 229;
@@ -58,6 +59,7 @@ export const textCellEditorRegistration: GridCellEditorRegistration = {
   numeric: false,
   inputMode: 'text',
   editable: true,
+  supportsMultiline: true,
   formatDisplay(value) {
     return stringifyFallback(value);
   },
@@ -75,6 +77,7 @@ export const numberCellEditorRegistration: GridCellEditorRegistration = {
   numeric: true,
   inputMode: 'decimal',
   editable: true,
+  supportsMultiline: false,
   formatDisplay(value) {
     if (value === undefined || value === null) return '';
     return typeof value === 'number' ? String(value) : stringifyFallback(value);
@@ -238,4 +241,54 @@ export function isDirectTypeStartKey(event: {
 }): boolean {
   if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return false;
   return event.key.length === 1 && event.key !== ' ';
+}
+
+/**
+ * 固定三档行高各自对应的正文可见行数：36px 显 1 行，56px 显 2 行，88px 显 4 行。
+ */
+export function resolveRowHeightLineClamp(rowHeight: BaseGridRowHeight): 1 | 2 | 4 {
+  if (rowHeight === 88) return 4;
+  if (rowHeight === 56) return 2;
+  return 1;
+}
+
+/**
+ * 仅在列类型支持多行编辑时，按列配置、多行行高档位或现有换行符决定是否展开多行编辑器，
+ * 避免单行 `<input>` 在编辑已有换行文本时悄悄丢掉换行符。
+ */
+export function shouldUseMultilineEditor(input: {
+  readonly registration: GridCellEditorRegistration;
+  readonly columnMultiline?: boolean;
+  readonly rowHeight: BaseGridRowHeight;
+  readonly draft: string;
+}): boolean {
+  if (!input.registration.supportsMultiline) return false;
+  return input.columnMultiline === true || input.rowHeight > 36 || input.draft.includes('\n');
+}
+
+/**
+ * 多行就地编辑器随内容增高，上限为视口主体高度的一半，且不小于当前行高。
+ */
+export function computeMultilineEditorMaxHeight(
+  viewportHeight: number,
+  rowHeight: BaseGridRowHeight
+): number {
+  const halfViewport = Math.floor(Math.max(0, viewportHeight) * 0.5);
+  return Math.max(rowHeight, halfViewport);
+}
+
+/**
+ * 当编辑行靠近视口底部、下方不足以展开多行编辑器且上方空间更宽裕时，改为向上锚定展开。
+ */
+export function shouldOpenMultilineEditorUpward(input: {
+  readonly cellPhysicalTop: number;
+  readonly physicalScrollTop: number;
+  readonly viewportHeight: number;
+  readonly rowHeight: BaseGridRowHeight;
+  readonly maxEditorHeight: number;
+}): boolean {
+  const cellTopInViewport = input.cellPhysicalTop - input.physicalScrollTop;
+  const spaceBelow = input.viewportHeight - cellTopInViewport;
+  const spaceAbove = cellTopInViewport + input.rowHeight;
+  return spaceBelow < input.maxEditorHeight && spaceAbove > spaceBelow;
 }

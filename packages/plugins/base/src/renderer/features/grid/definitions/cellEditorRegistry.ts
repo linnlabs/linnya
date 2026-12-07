@@ -15,6 +15,7 @@ export interface GridCellEditorRegistration {
   readonly numeric: boolean;
   readonly inputMode: 'text' | 'decimal';
   readonly editable: boolean;
+  readonly supportsMultiline?: boolean;
   formatDisplay(value: JsonValue | undefined): string;
   toDraft(value: JsonValue | undefined): string;
   parseDraft(draft: string): GridCellParseResult;

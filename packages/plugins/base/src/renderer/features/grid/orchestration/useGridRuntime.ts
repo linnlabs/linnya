@@ -183,6 +183,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     virtualColumns: columnLayout.virtualColumns,
     horizontalMetrics: columnLayout.horizontalMetrics,
     geometry: viewportScroll.geometry,
+    viewportHeight: viewportScroll.viewportHeight,
+    physicalScrollTop: viewportScroll.physicalScrollTop,
     renderedRows,
     rowCount: windowController.rowCount,
     isActiveCellMounted: selectionAndKeyboard.isActiveCellMounted,

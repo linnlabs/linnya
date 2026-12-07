@@ -49,7 +49,8 @@
 
 .base-grid__body {
   position: relative;
-  overflow: clip;
+  overflow-x: clip;
+  overflow-y: visible;
   contain: layout style;
 }
 
@@ -63,6 +64,11 @@
   border-bottom: var(--border-width-hairline) solid var(--color-border-light);
   background-color: var(--color-bg-default);
   contain: layout style;
+}
+
+/* 正在展开多行编辑器的行抬升层级，避免被下方 transform 行的独立层叠上下文遮挡。 */
+.base-grid__row--editing {
+  z-index: 5;
 }
 
 .base-grid__row:hover {
@@ -190,6 +196,46 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 56/88 两档行高统一顶对齐，保证每列首行基线一致，同时由内层 clamp 严格限定 2/4 行不渗入下边距。 */
+.base-grid[data-row-height='56'] .base-grid__cell:not(.base-grid__cell--editing) {
+  display: flex;
+  align-items: flex-start;
+  padding: var(--space-1-5) var(--space-2-5);
+  white-space: normal;
+}
+
+.base-grid[data-row-height='88'] .base-grid__cell:not(.base-grid__cell--editing) {
+  display: flex;
+  align-items: flex-start;
+  padding: var(--space-1) var(--space-2-5) var(--space-0-5);
+  white-space: normal;
+}
+
+.base-grid[data-row-height='56'] .base-grid__cell--numeric:not(.base-grid__cell--editing),
+.base-grid[data-row-height='88'] .base-grid__cell--numeric:not(.base-grid__cell--editing) {
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+
+.base-grid__cell-clamp {
+  display: -webkit-box;
+  width: 100%;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.base-grid[data-row-height='56'] .base-grid__cell-clamp {
+  -webkit-line-clamp: 2;
+  max-height: calc(var(--line-height-body) * 2);
+}
+
+.base-grid[data-row-height='88'] .base-grid__cell-clamp {
+  -webkit-line-clamp: 4;
+  max-height: calc(var(--line-height-body) * 4);
+}
+
 .base-grid__cell--pending {
   color: var(--color-text-muted);
 }
@@ -216,6 +262,50 @@
 
 .base-grid__editor-shell--invalid {
   box-shadow: inset 0 0 0 1.5px var(--color-error);
+}
+
+.base-grid__editor-shell--multiline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: auto;
+  min-height: 100%;
+  z-index: 6;
+  align-items: stretch;
+  box-shadow:
+    inset 0 0 0 1.5px var(--color-accent),
+    var(--shadow-floating-panel);
+}
+
+.base-grid__editor-shell--multiline-upward {
+  top: auto;
+  bottom: 0;
+}
+
+.base-grid__editor-shell--multiline.base-grid__editor-shell--invalid {
+  box-shadow:
+    inset 0 0 0 1.5px var(--color-error),
+    var(--shadow-floating-panel);
+}
+
+.base-grid__editor-textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+  padding: var(--space-1-5) var(--space-2-5);
+  margin: 0;
+  border: none;
+  box-sizing: border-box;
+  resize: none;
+  background-color: transparent;
+  color: var(--color-text-primary);
+  font-family: inherit;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  outline: none;
+  user-select: text;
 }
 
 .base-grid__editor-input {

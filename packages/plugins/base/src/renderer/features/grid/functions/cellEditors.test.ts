@@ -3,10 +3,14 @@ import {
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
   applyEditWriteReceipt,
   beginCellEdit,
+  computeMultilineEditorMaxHeight,
   isDirectTypeStartKey,
   prepareEditCommit,
   resolveCellEditorRegistration,
+  resolveRowHeightLineClamp,
   shouldBlockEditKeyForIme,
+  shouldOpenMultilineEditorUpward,
+  shouldUseMultilineEditor,
   updateEditDraft,
 } from './cellEditors';
 
@@ -101,5 +105,63 @@ describe('cellEditors', () => {
     expect(
       isDirectTypeStartKey({ key: 'c', ctrlKey: true, metaKey: false, altKey: false, isComposing: false })
     ).toBe(false);
+  });
+
+  it('resolves row height line clamps and multiline editor bounds for 36/56/88 heights', () => {
+    expect(resolveRowHeightLineClamp(36)).toBe(1);
+    expect(resolveRowHeightLineClamp(56)).toBe(2);
+    expect(resolveRowHeightLineClamp(88)).toBe(4);
+
+    const textReg = resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, 'text');
+    const numberReg = resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, 'number');
+
+    expect(
+      shouldUseMultilineEditor({ registration: textReg, rowHeight: 36, draft: '单行标题' })
+    ).toBe(false);
+    expect(
+      shouldUseMultilineEditor({
+        registration: textReg,
+        columnMultiline: true,
+        rowHeight: 36,
+        draft: '长文本列',
+      })
+    ).toBe(true);
+    expect(
+      shouldUseMultilineEditor({ registration: textReg, rowHeight: 56, draft: '普通文本' })
+    ).toBe(true);
+    expect(
+      shouldUseMultilineEditor({ registration: textReg, rowHeight: 36, draft: '第一行\n第二行' })
+    ).toBe(true);
+    expect(
+      shouldUseMultilineEditor({
+        registration: numberReg,
+        columnMultiline: true,
+        rowHeight: 88,
+        draft: '123',
+      })
+    ).toBe(false);
+
+    expect(computeMultilineEditorMaxHeight(720, 56)).toBe(360);
+    expect(computeMultilineEditorMaxHeight(120, 88)).toBe(88);
+
+    // 位于视口顶部时向下展开，贴近底部且上方空间更宽裕时向上展开。
+    expect(
+      shouldOpenMultilineEditorUpward({
+        cellPhysicalTop: 0,
+        physicalScrollTop: 0,
+        viewportHeight: 688,
+        rowHeight: 56,
+        maxEditorHeight: 344,
+      })
+    ).toBe(false);
+    expect(
+      shouldOpenMultilineEditorUpward({
+        cellPhysicalTop: 620,
+        physicalScrollTop: 0,
+        viewportHeight: 688,
+        rowHeight: 56,
+        maxEditorHeight: 344,
+      })
+    ).toBe(true);
   });
 });

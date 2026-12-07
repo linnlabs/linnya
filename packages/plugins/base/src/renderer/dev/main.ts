@@ -72,6 +72,7 @@ const columns: readonly BaseGridColumn[] = fixture.columnIds.map((id, index) => 
   label: index === 0 ? '标题' : index % 2 === 1 ? `数值 ${index}` : `文本 ${index}`,
   type: index > 0 && index % 2 === 1 ? 'number' : 'text',
   width: index === 0 ? 180 : BASE_GRID_DEFAULT_COLUMN_WIDTH,
+  multiline: index > 0 && index % 2 === 0,
 }));
 
 // 探针和根组件共享同一个实例，写入、通知和再次读取都观察同一份数据。

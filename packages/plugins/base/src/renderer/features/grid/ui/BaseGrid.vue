@@ -6,7 +6,12 @@ import type {
   BaseGridRowHeight,
   BaseGridTableSource,
 } from '../definitions/gridTypes';
-import { DEFAULT_GRID_CELL_EDITOR_REGISTRY } from '../functions/cellEditors';
+import {
+  DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+  computeMultilineEditorMaxHeight,
+  shouldOpenMultilineEditorUpward,
+  shouldUseMultilineEditor,
+} from '../functions/cellEditors';
 import { useGridRuntime } from '../orchestration/useGridRuntime';
 import BaseGridCellEditor from './BaseGridCellEditor.vue';
 
@@ -38,6 +43,8 @@ const {
   virtualColumns,
   horizontalMetrics,
   geometry,
+  viewportHeight,
+  physicalScrollTop,
   renderedRows,
   rowCount,
   isActiveCellMounted,
@@ -63,12 +70,32 @@ const {
   prefetchEnabled: computed(() => props.prefetchEnabled),
 });
 
+const maxEditorHeight = computed(() =>
+  computeMultilineEditorMaxHeight(viewportHeight.value, props.rowHeight)
+);
+
+function isRowEditing(rowId: string | undefined): boolean {
+  const session = editController.session.value;
+  return Boolean(session && rowId && session.rowId === rowId);
+}
+
+function isEditorUpward(physicalTop: number): boolean {
+  return shouldOpenMultilineEditorUpward({
+    cellPhysicalTop: physicalTop,
+    physicalScrollTop: physicalScrollTop.value,
+    viewportHeight: viewportHeight.value,
+    rowHeight: props.rowHeight,
+    maxEditorHeight: maxEditorHeight.value,
+  });
+}
+
 defineExpose(exposed);
 </script>
 
 <template>
   <section
     class="base-grid"
+    :data-row-height="props.rowHeight"
     :data-clip-left="horizontalMetrics.hasLeftClip ? 'true' : 'false'"
     :data-clip-right="horizontalMetrics.hasRightClip ? 'true' : 'false'"
   >
@@ -161,6 +188,7 @@ defineExpose(exposed);
           v-for="item in renderedRows"
           :key="item.slot.index"
           class="base-grid__row"
+          :class="{ 'base-grid__row--editing': isRowEditing(item.record?.rowId) }"
           role="row"
           :aria-rowindex="item.slot.index + 2"
           :data-row-index="item.slot.index"
@@ -246,11 +274,32 @@ defineExpose(exposed);
               :error-message="editController.session.value.errorMessage"
               :submitting="editController.session.value.submitting"
               :field-label="columnSplit.frozenLeftColumn.label"
+              :multiline="
+                shouldUseMultilineEditor({
+                  registration: frozenLeftRegistration,
+                  columnMultiline: columnSplit.frozenLeftColumn.multiline,
+                  rowHeight: props.rowHeight,
+                  draft: editController.session.value.draft,
+                })
+              "
+              :row-height="props.rowHeight"
+              :max-editor-height="maxEditorHeight"
+              :open-upward="isEditorUpward(item.slot.physicalTop)"
               @update:draft="editController.setDraft"
               @commit="handleEditorCommit"
               @cancel="handleEditorCancel"
               @blur-outside="handleEditorBlurOutside"
             />
+            <span
+              v-else-if="props.rowHeight > 36 && !frozenLeftRegistration.numeric"
+              class="base-grid__cell-clamp"
+            >{{
+              item.record
+                ? frozenLeftRegistration.formatDisplay(
+                    item.record.cells[columnSplit.frozenLeftColumn.id]
+                  )
+                : '…'
+            }}</span>
             <template v-else>{{
               item.record
                 ? frozenLeftRegistration.formatDisplay(
@@ -328,11 +377,30 @@ defineExpose(exposed);
                 :error-message="editController.session.value.errorMessage"
                 :submitting="editController.session.value.submitting"
                 :field-label="entry.column.label"
+                :multiline="
+                  shouldUseMultilineEditor({
+                    registration: entry.registration,
+                    columnMultiline: entry.column.multiline,
+                    rowHeight: props.rowHeight,
+                    draft: editController.session.value.draft,
+                  })
+                "
+                :row-height="props.rowHeight"
+                :max-editor-height="maxEditorHeight"
+                :open-upward="isEditorUpward(item.slot.physicalTop)"
                 @update:draft="editController.setDraft"
                 @commit="handleEditorCommit"
                 @cancel="handleEditorCancel"
                 @blur-outside="handleEditorBlurOutside"
               />
+              <span
+                v-else-if="props.rowHeight > 36 && !entry.registration.numeric"
+                class="base-grid__cell-clamp"
+              >{{
+                item.record
+                  ? entry.registration.formatDisplay(item.record.cells[entry.column.id])
+                  : ''
+              }}</span>
               <template v-else>{{
                 item.record
                   ? entry.registration.formatDisplay(item.record.cells[entry.column.id])

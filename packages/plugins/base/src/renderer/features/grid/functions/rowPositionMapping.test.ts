@@ -175,4 +175,35 @@ describe('rowPositionMapping', () => {
     expect(normalizeWheelDeltaY(1, 2, 36, 800)).toBe(800);
     expect(normalizeWheelDeltaY(Number.NaN, 0, 36, 800)).toBe(0);
   });
+
+  it('keeps 100k unscaled and 1M scaled accurately for both 56px and 88px row heights', () => {
+    for (const rowHeight of [56, 88] as const) {
+      const hundredK = computeRowScrollGeometry({
+        rowCount: 100_000,
+        rowHeight,
+        viewportHeight: 688,
+        maxPhysicalHeight: 15_000_000,
+      });
+      expect(hundredK.isScaled).toBe(false);
+      expect(hundredK.physicalTotalHeight).toBe(100_000 * rowHeight);
+
+      const million = computeRowScrollGeometry({
+        rowCount: 1_000_000,
+        rowHeight,
+        viewportHeight: 688,
+        maxPhysicalHeight: 15_000_000,
+      });
+      expect(million.isScaled).toBe(true);
+      expect(million.physicalTotalHeight).toBe(15_000_000);
+
+      // 中段每次滚轮前进精确一行，56px 与 88px 下均不跳行。
+      let logicalTop = 500_000 * rowHeight;
+      for (let i = 1; i <= 15; i += 1) {
+        logicalTop = applyWheelLogicalDelta(million, logicalTop, rowHeight);
+        const roundedPhysical = Math.round(logicalToPhysicalScrollTop(million, logicalTop));
+        const win = computeArithmeticRowWindow(million, logicalTop, roundedPhysical, 2);
+        expect(win.visibleFirst).toBe(500_000 + i);
+      }
+    }
+  });
 });

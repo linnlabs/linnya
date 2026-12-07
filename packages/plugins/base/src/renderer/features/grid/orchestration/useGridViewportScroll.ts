@@ -4,6 +4,7 @@ import {
   onBeforeUnmount,
   onMounted,
   shallowRef,
+  watch,
   type ComputedRef,
   type Ref,
   type ShallowRef,
@@ -219,6 +220,13 @@ export function useGridViewportScroll(options: GridViewportScrollOptions) {
       isScaled: current.isScaled,
     };
   }
+
+  watch(options.rowHeight, (nextHeight, prevHeight) => {
+    if (nextHeight === prevHeight || prevHeight <= 0) return;
+    // 切换行高档位时保持视口首行不变，避免滚动偏移按旧行高解释而跳到别的行。
+    const anchorRow = Math.floor(logicalScrollTop.value / prevHeight);
+    applyLogicalScrollTop(anchorRow * nextHeight);
+  });
 
   onMounted(() => {
     maxPhysicalBodyHeight.value = measureRuntimeMaxPhysicalBodyHeight();

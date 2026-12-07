@@ -12,6 +12,7 @@ export interface BaseGridColumn {
   readonly type: BaseColumnTypeId;
   readonly width: number;
   readonly readonly?: boolean;
+  readonly multiline?: boolean;
 }
 
 export interface BaseGridTableSource {
