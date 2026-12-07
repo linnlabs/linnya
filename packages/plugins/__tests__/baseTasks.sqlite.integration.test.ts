@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import type { SemanticRecordValue } from '@plugin/backend/semanticRecords';
 import { createBackendPluginRendererEvent } from 'src/plugin-sdk/backend/pluginIpcRuntime';
+import { createHostSemanticLayer } from 'src/app-hosts/linnya/application/semantic-schema';
+import { withActionActor } from 'src/domains/action-ledger';
 import { baseWorkspace } from './fixtures/baseProject';
 import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
 import { handleTaskRequest } from '../base/src/backend/adapters/taskIpc';
+import { editLayout } from '../base/src/backend/features/baseDocument/editLayout';
 import { readLayout } from '../base/src/backend/features/baseDocument/content';
 import { changeColumn } from '../base/src/backend/features/columnManagement/manageColumns';
 import { setRoles } from '../base/src/backend/features/columnManagement/roles';
@@ -70,13 +74,193 @@ async function tasks() {
     assert(result.kind === 'written', JSON.stringify(result));
     return result.receipt.id;
   }
+  async function cli(argv: string[], conversationId = 'editor', external = false) {
+    const command = p.plugin.pluginCli?.prepare({
+      argv,
+      conversationRoot: process.cwd(),
+      invocationId: 'tasks',
+    });
+    assert(command?.status === 'ready');
+    const result = await command.plan.execute({
+      hostContext: p.context,
+      projectId,
+      conversationId,
+      agentRunId: `run-${conversationId}`,
+      externalSender: external ? { entry: 'linnya_cli', name: '编辑' } : undefined,
+      signal: new AbortController().signal,
+    });
+    return z
+      .object({
+        ok: z.boolean(),
+        code: z.string().optional(),
+        result: z.unknown().optional(),
+        message: z.string().optional(),
+      })
+      .parse(JSON.parse(result.stdout));
+  }
   const event = createBackendPluginRendererEvent({
     rendererSessionId: 'reviewer',
     signal: new AbortController().signal,
   });
   const ui = (request: unknown) => handleTaskRequest(db, rowsFor, event, request);
-  return { ...p, table, records, roles, seed, ui, todo, doing, review, done, layout };
+  return { ...p, table, records, roles, seed, cli, ui, todo, doing, review, done, layout };
 }
+
+it('checks a real task against prerequisites, deliverable occupancy and conversation ownership without stealing an inactive claim', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const { table, records, roles: r, cli, seed } = p;
+  const prereq = seed({ [r.status]: p.todo }),
+    candidate = seed({
+      [r.status]: p.todo,
+      [r.prerequisites]: { kind: 'relation', targets: [{ kind: 'record', id: prereq }] },
+    });
+  const claim = (id: string, who = 'editor') =>
+    cli(['task', 'claim', table, id, String(records.read(id)?.revision), 'attempt'], who);
+  expect(await claim(candidate)).toMatchObject({
+    code: 'prerequisites_incomplete',
+    message: expect.stringContaining(prereq),
+  });
+  const set = (id: string, field: string, value: SemanticRecordValue) => {
+    const row = records.read(id);
+    assert(row);
+    assert(
+      records.write({
+        kind: 'set',
+        id,
+        expectedRevision: row.revision,
+        cells: { [field]: { value } },
+      }).kind === 'written'
+    );
+  };
+  set(prereq, r.status, p.done);
+  const destTag = readLayout(p.db, p.otherId).tableTagId;
+  assert(destTag);
+  const layer = createHostSemanticLayer(p.db);
+  layer.tagObject(
+    { projectId: p.projectId, ref: { kind: 'document', id: p.otherId }, expectedRevision: 0 },
+    [destTag]
+  );
+  const output = { kind: 'relation', targets: [{ kind: 'document', id: p.otherId }] } as const;
+  set(candidate, r.outputs, output);
+  const active = seed({ [r.status]: p.doing, [r.outputs]: output });
+  expect(await claim(candidate)).toMatchObject({
+    code: 'output_busy',
+    message: expect.stringContaining(active),
+  });
+  // 经宿主自身入口建立已领取的 SQLite 事实。插件读该行，不能借测试装配取得领取写权限。
+  const owner = {
+    kind: 'run',
+    runId: 'r',
+    rootRunId: 'r',
+    parentRunId: null,
+    toolCallId: null,
+    conversationId: 'editor',
+  } as const;
+  withActionActor(owner, () =>
+    layer.setRecordClaim(
+      { projectId: p.projectId, ref: { kind: 'record', id: active }, expectedRevision: 1 },
+      true
+    )
+  );
+  const time = records.read(active)?.lastActivityAt;
+  assert(typeof time === 'number');
+  vi.useFakeTimers({ toFake: ['Date'] });
+  onTestFinished(() => vi.useRealTimers());
+  vi.setSystemTime(time + 90 * 60_000);
+  expect(await cli(['task', 'mine'])).toMatchObject({
+    result: [{ rowId: active, claimedByConversationId: 'editor', lastActivityAt: time }],
+  });
+  expect(await cli(['task', 'mine'], 'other')).toMatchObject({ result: [] });
+  expect(await claim(active, 'other')).toMatchObject({ code: 'already_claimed' });
+  expect(
+    await cli(['task', 'submit', table, active, '2', 'send', '已补完章节'], 'other')
+  ).toMatchObject({ code: 'not_claimant' });
+  expect(await cli(['task', 'submit', table, active, '2', 'send', '已补完章节'])).toMatchObject({
+    code: 'claim_port_unavailable',
+  });
+  expect(
+    await cli(['write', 'set', table, active, '2', r.instructions, '"越权"'], 'other')
+  ).toMatchObject({ code: 'already_claimed' });
+  const fresh = seed({ [r.status]: p.todo });
+  const attempts = await Promise.all([claim(fresh), claim(fresh, 'other')]);
+  expect(attempts.map(a => a.code)).toEqual(['claim_port_unavailable', 'claim_port_unavailable']);
+  expect(records.read(fresh)).toMatchObject({
+    claimedByConversationId: null,
+    revision: 1,
+    values: { [r.status]: p.todo },
+  });
+  expect(await cli(['task', 'submit', table, fresh, '1', 'x', '已完成'])).toMatchObject({
+    code: 'claim_revoked',
+  });
+});
+
+it('reviews only from the authenticated user entry, replays receipts and returns work to its assignee', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const { table, roles: r, records, cli, ui, seed } = p;
+  const rowId = seed({
+    [r.status]: p.review,
+    [r.assignee]: { kind: 'actor', actor: { kind: 'user', id: 'local' } },
+  });
+  const ready = seed({ [r.status]: p.review });
+  expect(await cli(['task', 'waiting'])).toMatchObject({
+    result: expect.arrayContaining([expect.objectContaining({ rowId })]),
+  });
+  expect(await cli(['task', 'approve', table, rowId, '1', 'review'])).toMatchObject({
+    code: 'human_review_required',
+  });
+  const request = { action: 'return', table, rowId, revision: 1, key: 'r1', note: '请核对引文' };
+  const returned = ui(request);
+  expect(returned).toMatchObject({ ok: true, result: { action: 'return', version: 2 } });
+  expect(ui(request)).toEqual(returned);
+  expect(ui({ ...request, note: '另一份意见' })).toMatchObject({ code: 'idempotency_conflict' });
+  expect(records.read(rowId)).toMatchObject({ revision: 2, values: { [r.status]: p.todo } });
+  expect(ui({ action: 'approve', table, rowId: ready, revision: 1, key: 'r2' })).toMatchObject({
+    ok: true,
+    result: { version: 2 },
+  });
+  expect(records.read(ready)?.values[r.status]).toBe(p.done);
+  expect(await cli(['task', 'waiting'])).toMatchObject({
+    result: [{ rowId, lastReview: { action: 'return', note: '请核对引文' } }],
+  });
+  expect(ui({ action: 'waiting', projectId: 'unrelated' })).toEqual({ ok: true, result: [] });
+  expect(await cli(['task', 'list', p.otherId])).toMatchObject({ code: 'not_task_table' });
+  expect(await cli(['task', 'list', table])).toMatchObject({ result: [] });
+  const priorities = p.layout().columns.find(c => c.columnId === r.priority)?.options;
+  assert(priorities);
+  const early = seed({ [r.status]: p.todo, [r.priority]: priorities[0].id, [r.due]: '2026-12-01' });
+  seed({ [r.status]: p.todo, [r.priority]: priorities[1].id, [r.due]: '2026-11-01' });
+  seed({ [r.status]: p.todo, [r.priority]: priorities[0].id, [r.due]: '2026-12-05' });
+  editLayout(p.db, p.projectId, table, p.layout().revision, {
+    kind: 'add',
+    view: {
+      id: 'later',
+      name: '后续交期',
+      type: 'grid',
+      visibleColumns: [{ columnId: r.due }],
+      rowHeight: 36,
+      filter: { kind: 'all', terms: [{ kind: 'gt', fieldId: r.due, value: '2026-12-02' }] },
+      order: { hasSort: false, sorts: [] },
+      group: null,
+    },
+  });
+  expect(await cli(['task', 'next', table, '--view', 'later'])).toMatchObject({
+    result: { roles: { due: '2026-12-05' } },
+  });
+  const targeted = seed({
+    [r.status]: p.todo,
+    [r.assignee]: { kind: 'actor', actor: { kind: 'external' } },
+  });
+  expect(await cli(['task', 'next', table])).toMatchObject({ result: { rowId: early } });
+  expect(await cli(['task', 'next', table], 'external-conversation', true)).toMatchObject({
+    result: { rowId: targeted },
+  });
+});
 
 it('requires an authenticated reviewer and rejects an invalid role change without disabling pending work', async ({
   onTestFinished,

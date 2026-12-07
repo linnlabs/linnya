@@ -8,6 +8,18 @@ import type { BackendPluginCliResult } from '@plugin/backend/pluginCli';
 const usage = `linnya-base — 在当前 App 的已授权项目中操作多维表格
 TABLE 用表的节点 ID 或 workspace:/ 路径。字段、视图和行都用稳定 ID。数据命令成功时从 JSON 的 result 取结果，失败时看 code 和 message。先用 read structure 查看字段绑定、视图和布局 revision；read rows 和 read row 返回行 version。以下每行以 linnya-base 开头。
 
+task list TABLE [--view VIEW] / task next TABLE [--view VIEW]
+列出符合当前执行者的待办，next 取第一条或 null。先按指派，再按优先选项顺序、到期日、行 ID。前置未完成、产出文档正在使用、已领取的任务均不会入选。当前宿主只能核实外部入口这一类指派，具名 Agent 指派暂不进入结果。
+task mine / task waiting
+mine 返回当前可信对话正在处理的行、最后活动时间。waiting 返回本项目待审核及退回给用户的待办。普通表没有任务结果。
+task claim TABLE ROW 行version 幂等键
+task submit TABLE ROW 行version 幂等键 "交付说明"
+claim 需要待办、可用产出和已完成的前置；失败码 already_claimed、assignee_mismatch、prerequisites_incomplete、output_busy。submit 需要同一对话仍拥有进行中任务；失败码 not_claimant 或 claim_revoked。当前正式宿主缺少领取者的原子写入口，满足条件也会返回 claim_port_unavailable，取得成功回执后才能开工或交付。
+task approve TABLE ROW 行version 幂等键
+task return TABLE ROW 行version 幂等键 "退回意见"
+只有宿主确认的人类操作可以审核待审核行。Agent 和外部命令收到 human_review_required。版本过期先重新读取；重送原请求须沿用原键、版本和内容。
+任务表由状态角色启用，角色可选 assignee、due、priority、inputs、outputs、prerequisites、instructions。write add / write batch 登记时默认取第一个 todo 类别的选项。需要变更状态时使用任务命令。到期和优先级由人填写。
+
 read structure TABLE
 read view TABLE VIEW
 read rows TABLE [--view VIEW] [--group-key JSON] [--start 0 | --cursor TOKEN] [--limit 50]

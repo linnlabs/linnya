@@ -1,3 +1,8 @@
+import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
+import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
+import { taskBindings } from '../tasks/bindings';
+import { TaskFailure } from '../tasks/functions/resolveTaskBindings';
+import { guardAgentWrite } from '../tasks/functions/taskRules';
 import { errorToString } from '@linnya/foundation';
 import {
   writeSemanticRecordChunks,
@@ -17,7 +22,8 @@ export async function writeRowBatch(
   table: string,
   items: readonly unknown[],
   mode: BatchMode,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  cli?: { db: PluginSqliteDatabasePort; project: string; conversationId?: string }
 ) {
   let committed = 0,
     batches = 0;
@@ -58,9 +64,31 @@ export async function writeRowBatch(
     if (signal?.aborted) throw new InputFailure('cancelled', '命令已取消。');
     // 等待期间其他连接可能追加行或修改字段；按新的表尾及活动定义解释这一批。
     const changes = committed ? prepare(items.slice(committed, committed + batch.length)) : batch;
-    writing = true;
-    const result = records.writeBatch(changes);
-    writing = false;
+    function write(changesToWrite: readonly SemanticRecordChange[]) {
+      writing = true;
+      const result = records.writeBatch(changesToWrite);
+      writing = false;
+      return result;
+    }
+    // 在写锁里核对最新角色及领取者，成批写也不能绕过任务审核。
+    const result = cli
+      ? createWorkspaceWriteTransaction(cli.db, () => {
+          const bindings = taskBindings(cli.db, cli.project, table, runtime.layoutFor(table));
+          const guarded = bindings
+            ? changes.map((change, index) => {
+                preparingIndex = committed + index;
+                return guardAgentWrite(
+                  change,
+                  bindings,
+                  change.kind === 'create' ? null : records.read(change.id),
+                  cli.conversationId
+                );
+              })
+            : changes;
+          preparingIndex = null;
+          return write(guarded);
+        })()
+      : write(changes);
     if (result.kind === 'written') {
       committed += result.receipts.length;
       batches++;
@@ -83,6 +111,8 @@ export async function writeRowBatch(
   } catch (error) {
     if (writing)
       return rejected(null, { kind: 'commit_unknown', message: errorToString(error) }, null);
+    if (error instanceof TaskFailure)
+      return rejected(preparingIndex, { kind: error.code, message: error.message });
     if (error instanceof InputFailure)
       return rejected(preparingIndex, {
         kind: error.code,

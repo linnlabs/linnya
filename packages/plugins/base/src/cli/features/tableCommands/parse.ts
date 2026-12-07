@@ -1,3 +1,4 @@
+import { parseTaskCommand } from '../tasks/parse';
 import { groupKey } from '../../../shared/features/rowWindow/messages';
 import { parseColumnCommand } from '../columns/parse';
 import { parseArgs } from 'node:util';
@@ -13,6 +14,7 @@ function readGroupKey(value?: string) {
 }
 export function parseBaseCommand(argv: readonly string[]) {
   const [group, action, ...args] = argv;
+  if (group === 'task') return parseTaskCommand(action ?? '', args);
   if (action?.startsWith('column-')) return parseColumnCommand(`${group} ${action}`, args);
   switch (`${group} ${action}`) {
     case 'read structure': {

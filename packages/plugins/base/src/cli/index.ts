@@ -1,3 +1,4 @@
+import { TaskFailure } from '../backend/features/tasks/functions/resolveTaskBindings';
 import type {
   BackendPluginCliContribution,
   BackendPluginCliResult,
@@ -26,8 +27,11 @@ export function createBaseCli(rowsFor: BaseRowsFor): BackendPluginCliContributio
           status: 'ready',
           plan: {
             access: {
-              internalDataAccess: argv[0] === 'read' ? 'required' : 'write',
-              conversationFiles: command.file !== undefined ? 'read' : 'none',
+              internalDataAccess:
+                argv[0] === 'read' || command.kind === 'taskProject' || command.kind === 'taskList'
+                  ? 'required'
+                  : 'write',
+              conversationFiles: 'file' in command && command.file !== undefined ? 'read' : 'none',
               externalFiles: 'denied',
               network: 'denied',
               guiControl: 'denied',
@@ -47,9 +51,11 @@ export function createBaseCli(rowsFor: BaseRowsFor): BackendPluginCliContributio
                   {
                     ok: false,
                     code:
-                      error instanceof LayoutRevisionConflict
-                        ? 'version_conflict'
-                        : 'command_failed',
+                      error instanceof TaskFailure
+                        ? error.code
+                        : error instanceof LayoutRevisionConflict
+                          ? 'version_conflict'
+                          : 'command_failed',
                     message: errorToString(error),
                   },
                   1

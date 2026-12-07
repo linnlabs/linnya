@@ -1,3 +1,7 @@
+import { actOnTask } from '../../../backend/features/tasks/actions';
+import { TaskFailure } from '../../../backend/features/tasks/functions/resolveTaskBindings';
+import { queryTasks } from '../../../backend/features/tasks/query';
+import type { TaskCaller } from '../../../backend/features/tasks/functions/taskRules';
 import { executeColumnMessage } from '../../../backend/features/columnManagement/executeMessage';
 import { readFile } from 'node:fs/promises';
 import { parseFileLocator } from '@app/schemas/file-locator';
@@ -30,6 +34,27 @@ export async function executeBaseCommand(
   const projectId = context.projectId;
   if (!projectId) throw new Error('需要当前会话的项目身份。');
   const db = baseDatabase(context.hostContext);
+  context.signal.throwIfAborted();
+  const cli = { db, project: projectId, conversationId: context.conversationId };
+  function caller(): TaskCaller {
+    if (!context.conversationId)
+      throw new TaskFailure('conversation_required', '任务命令需要宿主提供当前对话。');
+    return {
+      kind: context.externalSender ? 'external' : 'agent',
+      conversationId: context.conversationId,
+    };
+  }
+  if (command.kind === 'taskProject')
+    return {
+      ok: true as const,
+      result: queryTasks(
+        db,
+        projectId,
+        rowsFor(db, projectId).access.records,
+        command.action,
+        caller()
+      ),
+    };
   const locator = command.table.startsWith('workspace:')
     ? parseFileLocator(command.table)
     : undefined;
@@ -39,6 +64,16 @@ export async function executeBaseCommand(
       : command.table;
   if (!table) throw new Error('找不到当前项目的表路径。');
   requireBaseProject(db, table, projectId);
+  if (command.kind === 'taskList' || command.kind === 'taskAction') {
+    const { records } = rowsFor(db, projectId).access;
+    return {
+      ok: true as const,
+      result:
+        command.kind === 'taskList'
+          ? queryTasks(db, projectId, records, command.action, caller(), table, command.viewId)
+          : actOnTask(db, projectId, records, table, caller(), command.request),
+    };
+  }
   const file = command.file !== undefined ? await readInput(context, command.file) : undefined;
   context.signal.throwIfAborted();
   if (command.kind === 'column')
@@ -170,11 +205,19 @@ export async function executeBaseCommand(
         table,
         z.array(z.unknown()).parse(file),
         command.mode,
-        context.signal
+        context.signal,
+        cli
       );
     case 'single':
-      return writeRowBatch(runtime, table, [command.item], 'atomic', context.signal);
+      return writeRowBatch(runtime, table, [command.item], 'atomic', context.signal, cli);
     case 'add':
-      return writeRowBatch(runtime, table, [{ op: 'add', cells: file }], 'atomic', context.signal);
+      return writeRowBatch(
+        runtime,
+        table,
+        [{ op: 'add', cells: file }],
+        'atomic',
+        context.signal,
+        cli
+      );
   }
 }

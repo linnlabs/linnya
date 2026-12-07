@@ -604,3 +604,72 @@ it('round-trips a saved review query, group windows and search offsets through t
     await p.close();
   }
 });
+
+it('registers work from a staged file and protects status in single and atomic batch commands', async () => {
+  const { baseWorkspace } = await import('./fixtures/baseProject');
+  const p = await attachProjectCli(await baseWorkspace());
+  try {
+    const table = p.tableId;
+    const field = (value: unknown) => z.object({ columnId: z.string() }).parse(value).columnId;
+    const title = field(
+      await p.command(['structure', 'column-add', table, '0', '--file', p.locator], {
+        type: 'text',
+        name: '标题',
+      })
+    );
+    const status = field(
+      await p.command(['structure', 'column-add', table, '1', '--file', p.locator], {
+        type: 'status',
+        name: '状态',
+        options: [
+          { name: '排期', category: 'todo' },
+          { name: '编辑中', category: 'doing' },
+          { name: '验收完成', category: 'done' },
+        ],
+      })
+    );
+    await p.command(['structure', 'column-roles', table, '2', '--file', p.locator], {
+      status,
+      instructions: title,
+    });
+    const registered = receipt.parse(
+      await p.command(['write', 'add', table, '--file', p.locator], { [title]: '修订摘要' })
+    ).receipts[0];
+    expect(await p.command(['task', 'next', table], undefined, 0, true)).toMatchObject({
+      rowId: registered.id,
+      status: 'todo',
+      roles: { instructions: '修订摘要' },
+    });
+    const layout = z
+      .object({
+        columns: z.array(
+          z.object({
+            columnId: z.string(),
+            options: z.array(z.object({ id: z.string(), category: z.string() })).optional(),
+          })
+        ),
+      })
+      .parse(await p.command(['read', 'structure', table]));
+    const done = layout.columns
+      .find(c => c.columnId === status)
+      ?.options?.find(o => o.category === 'done');
+    if (!done) throw new Error('缺少完成选项');
+    expect(
+      await p.command(
+        ['write', 'batch', table, '--mode', 'atomic', '--file', p.locator],
+        [
+          { op: 'add', cells: { [title]: '不应登记' } },
+          { op: 'set', rowId: registered.id, revision: 1, cells: { [status]: done.id } },
+        ],
+        1
+      )
+    ).toMatchObject({ code: 'task_action_required', committed: 0, failedIndex: 1 });
+    expect(await p.command(['task', 'list', table], undefined, 0, true)).toHaveLength(1);
+    expect(
+      await p.command(['task', 'claim', table, registered.id, '1', 'claim'], undefined, 1)
+    ).toMatchObject({ code: 'claim_port_unavailable' });
+    expect(await p.command(['task', 'mine'], undefined, 0, true)).toEqual([]);
+  } finally {
+    await p.close();
+  }
+});
