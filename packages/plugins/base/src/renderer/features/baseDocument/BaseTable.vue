@@ -2,6 +2,7 @@
 import { computed, shallowRef, onBeforeUnmount, useTemplateRef, watch } from 'vue';
 import { BaseBoardView } from '../board';
 import { BaseGalleryView } from '../gallery';
+import { groupedDetail } from './groupedDetail';
 import { cardFieldLayout } from './cardFieldLayout';
 import { BaseRecordDetailPanel } from '../recordDetail';
 import { useViewFind } from './useViewFind';
@@ -66,6 +67,32 @@ watch(
   { immediate: true, flush: 'sync' }
 );
 const tableWindow = computed(() => props.table && { ...props.table, sorts: windowSorts.value });
+const detailOccurrence = shallowRef(0);
+function selectDetail(id: string) {
+  // 同一行可在相邻的两个多选组出现；这次导航仍需要让面板重新接纳位置。
+  if (id === detailRow.value) detailOccurrence.value++;
+  detailRow.value = id;
+}
+const detailOpen = computed(() => Boolean(detailRow.value));
+const detailTable = computed(() => {
+  const table = tableWindow.value;
+  if (!table || !detailOpen.value) return;
+  const source = props.detailSource ?? table.source;
+  const group = props.view?.type === 'grid' && props.view.group;
+  const handle = grid.value;
+  return {
+    ...table,
+    source:
+      group && handle
+        ? groupedDetail(
+            source,
+            group.columnId,
+            handle.getGroups(),
+            () => handle.getSelectionState().active
+          )
+        : source,
+  };
+});
 const allColumns = computed(() => [
   ...(props.columns ?? []),
   ...(props.table?.hiddenColumns ?? []),
@@ -154,15 +181,16 @@ const { find, closeFind } = useViewFind(
         :translate="translate"
       />
       <BaseRecordDetailPanel
-        v-if="detailRow"
-        :table="{ ...tableWindow, source: detailSource ?? tableWindow.source }"
+        v-if="detailRow && detailTable"
+        :key="detailOccurrence"
+        :table="detailTable"
         :row-id="detailRow"
         :columns="columns ?? []"
         :hidden-columns="tableWindow.hiddenColumns"
         :editor-registry="editorRegistry"
         :translate="translate"
         :restore-focus="restoreGridFocus"
-        @select-row="detailRow = $event"
+        @select-row="selectDetail"
         @close="detailRow = null"
       />
     </div>

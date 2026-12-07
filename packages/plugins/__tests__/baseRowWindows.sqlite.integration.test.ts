@@ -506,3 +506,50 @@ it('stops delivery for a closed renderer session and releases remaining pages wh
     p.close();
   }
 });
+
+it('navigates expanded groups in screen order while backlinks retain container order', async ({
+  onTestFinished,
+}) => {
+  const p = await baseProject();
+  onTestFinished(p.close);
+  const runtime = p.records;
+  const created = runtime.writeBatch(
+    [null, 'open', 'open'].map((stage, i) => ({
+      kind: 'create',
+      containerId: p.tableId,
+      positionKey: String(i),
+      expectedRevision: 0,
+      cells: { stage: { value: stage } },
+    }))
+  );
+  if (created.kind !== 'written') throw new Error(created.failure.kind);
+  const { createBaseRows } = await import('../base/src/backend/features/rowWindow/runtime');
+  const { groupedDetail } = await import(
+    '../base/src/renderer/features/baseDocument/groupedDetail'
+  );
+  const { buildGroupSections } = await import(
+    '../base/src/renderer/features/grid/functions/gridGrouping'
+  );
+  const { source } = createBaseRows(p.open)(p.db, p.projectId);
+  const query = { containerId: p.tableId, sorts: [], filter: { kind: 'all', terms: [] } } as const;
+  const { groups } = await source.groups(query, 'stage');
+  const view = (closed: Set<string>) =>
+    groupedDetail(source, 'stage', buildGroupSections(groups, closed).sections, () => null);
+  const [empty, first, second] = created.receipts;
+  const all = view(new Set());
+  expect(await all.locate(query, empty.id)).toBe(2);
+  expect(
+    (
+      await all.readWindow({
+        ...query,
+        columnIds: [],
+        window: { kind: 'range', start: 1, limit: 2 },
+      })
+    ).rows.map(r => r.rowId)
+  ).toEqual([second.id, empty.id]);
+  const collapsed = view(new Set(['s:open']));
+  expect(await collapsed.count(query)).toBe(1);
+  expect(await collapsed.locate(query, first.id)).toBeNull();
+  expect(await collapsed.locate(query, empty.id)).toBe(0);
+  expect(await collapsed.locate({ containerId: p.tableId, sorts: [] }, first.id)).toBe(1);
+});
