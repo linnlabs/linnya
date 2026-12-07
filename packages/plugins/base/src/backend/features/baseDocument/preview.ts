@@ -1,0 +1,91 @@
+import { JsonValueSchema } from '@app/schemas';
+import type { DocumentTypeBackendReadDatabase } from '@plugin/backend/documentTypeBackendHook';
+import type { DocumentPreviewCapability } from '@plugin/backend/documentPreview';
+import { baseDatabase, type OpenBaseRecords } from '../../adapters/baseHost';
+import { baseColumnTypes } from '../columnTypes';
+import { compileRecordQuery } from '../recordQuery';
+import { readLayout, requireBaseProject } from './content';
+import {columnContext,viewProjection} from './columns';
+
+const previewRows = 8;
+function previewInput(
+  db: DocumentTypeBackendReadDatabase,
+  id: string,
+  open: OpenBaseRecords,
+  viewId?: string
+) {
+  const projectId = requireBaseProject(db, id);
+  const layout = readLayout(db, id);
+  const access = open({ db, projectId });
+  const { view, columns } = viewProjection(layout, viewId);
+  const query = compileRecordQuery(layout, id, view?.order.sorts ?? [], view?.filter);
+  const { total, version } = access.records.count(query);
+  const revisionKey = JSON.stringify([
+    layout.revision,
+    view?.id,
+    version.dataRevision,
+    version.orderRevision,
+    version.definitionRevision,
+  ]);
+  return { access, query, columns, total, revisionKey };
+}
+export function readSmallTable(
+  db: DocumentTypeBackendReadDatabase,
+  id: string,
+  open: OpenBaseRecords,
+  viewId?: string
+) {
+  const { access, query, columns, total, revisionKey } = previewInput(db, id, open, viewId);
+  const page = access.records.readWindow({
+    query,
+    fieldIds: columns.map(c => c.columnId),
+    limit: previewRows,
+  });
+  if (page.kind !== 'page') throw new Error('无法读取引用表的行窗口。');
+  const rows = page.rows.map(row =>
+    columns.map(col => {
+      const value = JsonValueSchema.parse(
+        Object.prototype.hasOwnProperty.call(row.values, col.columnId)
+          ? row.values[col.columnId]
+          : null
+      );
+      return value === null
+        ? ''
+        : baseColumnTypes[col.type].displayText(value, columnContext(access, col));
+    })
+  );
+  return {
+    columns: columns.map(c => ({ id: c.columnId, label: c.label ?? c.columnId })),
+    rows,
+    total,
+    revisionKey,
+  };
+}
+export function smallTableText(table: ReturnType<typeof readSmallTable>) {
+  return [
+    `前 ${table.rows.length} 条，共 ${table.total} 条`,
+    table.columns.map(c => c.label).join('\t'),
+    ...table.rows.map(r => r.map(v => v.replace(/[\t\r\n]/gu, ' ')).join('\t')),
+  ].join('\n');
+}
+export function createBasePreview(open: OpenBaseRecords): DocumentPreviewCapability {
+  return {
+    sizeIndependent: true,
+    getRevision({ context, documentId }) {
+      return previewInput(baseDatabase(context), documentId, open).revisionKey;
+    },
+    render({ context, documentId }) {
+      const db = baseDatabase(context);
+      return db
+        .transaction(() => {
+          const table = readSmallTable(db, documentId, open);
+          return {
+            revisionKey: table.revisionKey,
+            summary: `多维表格 · 共 ${table.total} 条`,
+            detail: { format: 'text' as const, text: smallTableText(table).slice(0, 1000000) },
+          };
+        })
+        .deferred();
+    },
+  };
+}
