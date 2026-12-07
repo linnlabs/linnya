@@ -334,6 +334,7 @@ describe('Image generation shape control and image_shape_mismatch feedback', () 
     const expectedText = '图片尺寸形式与当前模型不匹配。请更换尺寸形式或图片模型后重试。';
     const progress: BaseGenerationProgress = {
       state: 'finished',
+      inFlightCount: 0,
       items: [{ id: 'r0', state: 'failed', reason: 'image_shape_mismatch' }],
     };
     const stats = computeGenerationBatchStats(progress);
