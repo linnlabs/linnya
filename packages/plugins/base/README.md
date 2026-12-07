@@ -46,7 +46,7 @@
 
 在仓库根目录运行 `pnpm --filter @plugin/base dev`。在 Vite 打印的本地地址打开 `/dev/renderer/?rows=100000&columns=100&delayMs=20`。`rows`、`columns`、`delayMs` 均为非负整数，默认是 100000 行、12 列、0 毫秒。每次窗口请求独立延迟指定时长。
 
-页面把同一份 `{ containerId, columnIds, source }` 作为 `table` 属性传给 `BaseTable.vue`，也通过 `window.baseFixture` 暴露给浏览器探针。容器是 `sample`，行 ID 从 `r0` 起，列 ID 从 `c0` 起。合成值由行列位置决定，手动顺序只生成请求的行列。显式排序会在内存建立一份全表行号索引。写入仅保留本次页面内的改动，过期版本会收到冲突回执。
+页面把同一份 `{ containerId, columnIds, source }` 作为 `table` 属性传给 `BaseGrid`，也通过 `window.baseFixture` 暴露给浏览器探针。容器是 `sample`，行 ID 从 `r0` 起，列 ID 从 `c0` 起。合成值由行列位置决定，手动顺序只生成请求的行列。显式排序会在内存建立一份全表行号索引。写入仅保留本次页面内的改动，过期版本会收到冲突回执。
 
 ## 并行修改约定
 
@@ -60,6 +60,8 @@
 ## 验证
 
 插件包内的 `typecheck` 和 `test` 分别检查四层源码以及列值与开发数据源。列值用例通过记录合同的[公开内存工厂](../../plugin-host-contract/backend/semanticRecordTestRuntime.ts)验证存储往返、改型值、版本冲突和目标失效时的原子回滚。仓库根目录的 `pnpm run smoke:plugin:base:artifact` 构建插件并在隔离环境验证磁盘加载、迁移与启停、卸载重装。文档操作经过真实 Workspace 的用例见[文档生命周期集成测试](../__tests__/baseDocument.sqlite.integration.test.ts)。
+
+用 `pnpm -s probe up --name base-grid-surface` 启动隔离 Desktop，在项目的「文件」侧栏选择「新建」→「多维表格」。打开的标签页应对应新建的 `.base` 文件，文档区应显示「还没有列」。用探针检查 `.document-surface--base .base-table` 可见，且页面样式表包含 `.base-grid__viewport` 规则，最后用 `pnpm -s probe stop --name base-grid-surface` 停止实例。空表无需记录端口。有字段的场景由页面集成测试挂载网格、切换视图，并通过记录通道读取筛选排序后的行。[Desktop 探针](../../../scripts/development/features/desktop-probe/README.md) · [表格页面集成测试](../__tests__/baseDocumentGrid.sqlite.integration.test.ts)
 
 ## 视图与引用预览
 
