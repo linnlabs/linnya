@@ -97,6 +97,7 @@ const {
   rowWindow,
   renderedRows,
   rowCount,
+  totalRecordCount,
   grouping,
   activeGroupColumn,
   gridFind,
@@ -127,6 +128,8 @@ const {
   handleEditorCommit,
   commitDirectValueAndMove,
   handleEditorCancel,
+  creatingInlineOption,
+  createInlineOption,
   locateEditedCell,
   handleConflictUseMine,
   handleConflictUseLatest,
@@ -150,7 +153,23 @@ const {
   onCellWriteConfirmed: (rowId, columnId, version) => {
     generation.notifyCellWriteConfirmed(rowId, columnId, version);
   },
+  onOpenRowDetail: rowId => {
+    emit('openRowDetail', rowId);
+  },
 });
+
+function onGridRootKeydown(event: KeyboardEvent): void {
+  if (event.defaultPrevented) return;
+  if (
+    (event.metaKey || event.ctrlKey) &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.key.toLowerCase() === 'f'
+  ) {
+    event.preventDefault();
+    gridFind.openFind();
+  }
+}
 
 function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
   return formatGridMessage(props.translate, key, params);
@@ -385,6 +404,7 @@ defineExpose({
     :data-clip-left="horizontalMetrics.hasLeftClip ? 'true' : 'false'"
     :data-clip-right="horizontalMetrics.hasRightClip ? 'true' : 'false'"
     :data-row-reorder-disabled="!rowReorderCheck.allowed ? 'true' : undefined"
+    @keydown="onGridRootKeydown"
   >
     <BaseGridStatusBanners
       :invalid-reference-notices="invalidReferenceNotices"
@@ -602,6 +622,20 @@ defineExpose({
       />
     </div>
 
+    <footer
+      v-if="resolvedColumns.length > 0"
+      class="base-grid__summary-footer"
+      data-grid-summary-footer="true"
+    >
+      <span
+        class="base-grid__record-count"
+        data-grid-record-count="true"
+        :data-record-count="totalRecordCount"
+      >
+        {{ tGrid('base.grid.footer.recordCount', { count: totalRecordCount }) }}
+      </span>
+    </footer>
+
     <BaseGridOverlays
       :table="props.table"
       :viewport-el="viewportRef"
@@ -616,11 +650,14 @@ defineExpose({
       :edit-controller="editController"
       :column-menu="columnMenu"
       :generation="generation"
+      :paste-and-fill="pasteAndFill"
       :tasks="tasks"
       :translate="translate"
       :on-commit-edit="handleEditorCommit"
       :on-commit-direct-value="commitDirectValueAndMove"
       :on-cancel-edit="handleEditorCancel"
+      :creating-inline-option="creatingInlineOption"
+      :on-create-inline-option="name => void createInlineOption(name)"
       :on-conflict-use-mine="handleConflictUseMine"
       :on-conflict-use-latest="handleConflictUseLatest"
       :on-locate-edited-cell="locateEditedCell"

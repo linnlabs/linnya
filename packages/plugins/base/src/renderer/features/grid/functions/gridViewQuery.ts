@@ -229,7 +229,15 @@ export function formatConditionSummary(
     return `${fieldLabel} ${opLabel} ${val}`;
   }
   if (condition.kind === 'between') {
-    return `${fieldLabel} ${opLabel} ${String(condition.min)} ~ ${String(condition.max)}`;
+    const minText =
+      column?.type === 'datetime' && typeof condition.min === 'string'
+        ? formatDateTimeDisplay(condition.min)
+        : String(condition.min);
+    const maxText =
+      column?.type === 'datetime' && typeof condition.max === 'string'
+        ? formatDateTimeDisplay(condition.max)
+        : String(condition.max);
+    return `${fieldLabel} ${opLabel} ${minText} ~ ${maxText}`;
   }
   if (condition.kind === 'any_of' || condition.kind === 'none_of') {
     const names = condition.optionIds.map(
@@ -263,6 +271,9 @@ export function formatConditionSummary(
     typeof condition.value === 'number'
   ) {
     return `${fieldLabel} ${opLabel} ${formatUnixMsForDisplay(condition.value)}`;
+  }
+  if (column?.type === 'datetime' && typeof condition.value === 'string') {
+    return `${fieldLabel} ${opLabel} ${formatDateTimeDisplay(condition.value)}`;
   }
   const optionName =
     (column?.type === 'select' || column?.type === 'status') && typeof condition.value === 'string'

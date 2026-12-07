@@ -23,8 +23,11 @@ import {
   expandPasteMatrixToTarget,
   parseClipboardGrid,
   planBatchCellChanges,
+  planBatchPasteWithAppend,
   planClearSelectionChanges,
   planFillCellChanges,
+  type GridBatchAppendRow,
+  type GridBatchCellChange,
   type GridBatchCellIssue,
   type GridBatchCellIssueCode,
   type GridBatchPlanResult,
@@ -33,8 +36,20 @@ import {
   type GridRectBounds,
 } from '../functions/gridPasteAndFill';
 import type { GridCellAddress, GridNormalizedBounds } from '../functions/gridSelection';
+import { countFilterConditions, normalizeFilterToBaseFilter } from '../functions/gridViewQuery';
 
 const PASTE_FETCH_CHUNK_ROWS = 200;
+
+export interface GridPendingPasteAppend {
+  readonly missingRowCount: number;
+  readonly hasSortOrFilter: boolean;
+  readonly targetBounds: GridRectBounds;
+  readonly existingChanges: readonly GridBatchCellChange[];
+  readonly appendRows: readonly GridBatchAppendRow[];
+  readonly lastExistingRowId: string | null;
+  readonly selectAfterSuccess: GridRectBounds;
+  readonly busy: boolean;
+}
 
 export interface GridPasteAndFillState {
   readonly busy: boolean;
@@ -64,6 +79,7 @@ export interface GridPasteAndFillOptions {
   readonly selectRangeBounds: (bounds: GridRectBounds) => void;
   readonly revealCell: (rowIndex: number | null, columnIndex: number | null) => void;
   readonly refreshAfterStructuredWrite?: () => void;
+  readonly refreshWindow?: () => void;
   readonly limits?: GridPasteLimits;
   readonly translate?: Ref<GridTranslateFn>;
 }
@@ -103,6 +119,7 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
     issues: [],
   });
   const fillPreview = shallowRef<GridFillPreview | null>(null);
+  const pendingPasteAppend = shallowRef<GridPendingPasteAppend | null>(null);
 
   let activeFillSource: GridRectBounds | null = null;
 
@@ -205,6 +222,80 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
     return rowsByIndex;
   }
 
+  function applyFailedWriteReceipt(params: {
+    readonly receipt: Extract<
+      Awaited<ReturnType<NonNullable<BaseRowWindowSource['operations']>['writeCells']>>,
+      { readonly ok: false }
+    >;
+    readonly rowIndexByRowId: ReadonlyMap<string, number>;
+    readonly fallbackStartRow: number;
+  }): void {
+    const translate = getTranslate();
+    // 后端原子回滚会在未出错格上填 rolled_back，界面只标真正触发失败的格。
+    const directFailures = params.receipt.cells.filter(item => item.code !== 'rolled_back');
+    const failingEntries = directFailures.length > 0 ? directFailures : params.receipt.cells;
+    const hasRolledBackCells = params.receipt.cells.some(item => item.code === 'rolled_back');
+    const isWholeBatchRollback = hasRolledBackCells || params.rowIndexByRowId.size > 1;
+    const isClaimedTaskRejection =
+      params.receipt.code === 'user_interface_required' ||
+      failingEntries.some(item => item.code === 'user_interface_required');
+    const resolvedMessage = resolveGridText(translate, params.receipt.message);
+    // 多行粘贴触发后端原子回滚时，顶部摘要明确告知整批未写入，避免误以为普通行已落库。
+    const summaryMessage =
+      isWholeBatchRollback && isClaimedTaskRejection
+        ? formatGridMessage(translate, 'base.grid.batch.claimedTaskRejected')
+        : isWholeBatchRollback
+          ? formatGridMessage(translate, 'base.grid.batch.atomicRollbackRejected', {
+              reason: resolvedMessage,
+            })
+          : resolvedMessage;
+    const mappedIssues: GridBatchCellIssue[] = failingEntries.map(item => ({
+      rowIndex: params.rowIndexByRowId.get(item.rowId) ?? params.fallbackStartRow,
+      rowId: item.rowId,
+      columnId: item.columnId,
+      code: normalizeReceiptIssueCode(item.code),
+      message: resolvedMessage,
+    }));
+    state.value = {
+      busy: false,
+      summaryMessage,
+      issues: mappedIssues,
+    };
+    revealFirstIssue(mappedIssues);
+  }
+
+  async function rollbackCreatedRows(
+    createdRows: readonly { readonly rowId: string; readonly version: number }[]
+  ): Promise<void> {
+    if (createdRows.length === 0) return;
+    const ops = options.source.value.operations;
+    if (!ops) return;
+    try {
+      if (ops.deleteRows) {
+        await ops.deleteRows({
+          containerId: options.containerId.value,
+          rows: createdRows.map(row => ({ rowId: row.rowId, expectedVersion: row.version })),
+        });
+        return;
+      }
+      for (let i = createdRows.length - 1; i >= 0; i -= 1) {
+        const row = createdRows[i];
+        await ops.deleteRow({
+          containerId: options.containerId.value,
+          rowId: row.rowId,
+          expectedVersion: row.version,
+        });
+      }
+    } catch {
+      // 尽力回滚已新建空行，避免掩盖原始失败信息。
+    }
+  }
+
+  function hasActiveSortOrFilter(): boolean {
+    if (options.sorts.value.length > 0) return true;
+    return countFilterConditions(normalizeFilterToBaseFilter(options.filter.value)) > 0;
+  }
+
   async function executeBatchPlan(input: {
     readonly targetBounds: GridRectBounds;
     readonly selectAfterSuccess: GridRectBounds;
@@ -283,37 +374,11 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
         for (const change of plan.changes) {
           rowIndexByRowId.set(change.rowId, change.rowIndex);
         }
-        // 后端原子回滚会在未出错格上填 rolled_back，界面只标真正触发失败的格。
-        const directFailures = receipt.cells.filter(item => item.code !== 'rolled_back');
-        const failingEntries = directFailures.length > 0 ? directFailures : receipt.cells;
-        const hasRolledBackCells = receipt.cells.some(item => item.code === 'rolled_back');
-        const isWholeBatchRollback = hasRolledBackCells || rowIndexByRowId.size > 1;
-        const isClaimedTaskRejection =
-          receipt.code === 'user_interface_required' ||
-          failingEntries.some(item => item.code === 'user_interface_required');
-        const resolvedMessage = resolveGridText(translate, receipt.message);
-        // 多行粘贴触发后端原子回滚时，顶部摘要明确告知整批未写入，避免误以为普通行已落库。
-        const summaryMessage =
-          isWholeBatchRollback && isClaimedTaskRejection
-            ? formatGridMessage(translate, 'base.grid.batch.claimedTaskRejected')
-            : isWholeBatchRollback
-              ? formatGridMessage(translate, 'base.grid.batch.atomicRollbackRejected', {
-                  reason: resolvedMessage,
-                })
-              : resolvedMessage;
-        const mappedIssues: GridBatchCellIssue[] = failingEntries.map(item => ({
-          rowIndex: rowIndexByRowId.get(item.rowId) ?? input.targetBounds.startRow,
-          rowId: item.rowId,
-          columnId: item.columnId,
-          code: normalizeReceiptIssueCode(item.code),
-          message: resolvedMessage,
-        }));
-        state.value = {
-          busy: false,
-          summaryMessage,
-          issues: mappedIssues,
-        };
-        revealFirstIssue(mappedIssues);
+        applyFailedWriteReceipt({
+          receipt,
+          rowIndexByRowId,
+          fallbackStartRow: input.targetBounds.startRow,
+        });
         return false;
       }
 
@@ -400,6 +465,244 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
     });
   }
 
+  async function preparePasteBeyondBottom(input: {
+    readonly targetBounds: GridRectBounds;
+    readonly matrix: readonly (readonly string[])[];
+    readonly selectAfterSuccess: GridRectBounds;
+  }): Promise<boolean> {
+    const ops = options.source.value.operations;
+    const translate = getTranslate();
+    if (!ops?.writeCells) {
+      state.value = {
+        busy: false,
+        summaryMessage: formatGridMessage(translate, 'base.grid.batch.writeUnavailable'),
+        issues: [],
+      };
+      return false;
+    }
+
+    const totalRows = input.matrix.length;
+    if (totalRows > limits.maxRows) {
+      const rejected = planBatchPasteWithAppend({
+        targetBounds: input.targetBounds,
+        matrix: input.matrix,
+        visibleRowCount: options.rowCount.value,
+        visibleColumns: options.resolvedColumns.value,
+        registry: options.editorRegistry.value,
+        getRow: () => undefined,
+        limits,
+        translate,
+      });
+      if (!rejected.ok) {
+        state.value = {
+          busy: false,
+          summaryMessage: rejected.summaryMessage,
+          issues: rejected.issues,
+        };
+      }
+      return false;
+    }
+
+    const visibleColumns = options.resolvedColumns.value;
+    const neededColumnIds: string[] = [];
+    for (let c = input.targetBounds.startCol; c <= input.targetBounds.endCol; c += 1) {
+      const col = visibleColumns[c];
+      if (col) neededColumnIds.push(col.id);
+    }
+    const anchorColIds =
+      neededColumnIds.length > 0
+        ? neededColumnIds
+        : visibleColumns[0]
+          ? [visibleColumns[0].id]
+          : [];
+
+    state.value = { busy: true, summaryMessage: null, issues: [] };
+    try {
+      const visibleRowCount = options.rowCount.value;
+      const loadedRows =
+        visibleRowCount > 0 && input.targetBounds.startRow < visibleRowCount
+          ? await ensureVisibleRowsLoaded(
+              input.targetBounds.startRow,
+              visibleRowCount - 1,
+              anchorColIds
+            )
+          : new Map<number, BaseWindowRow>();
+
+      let lastExistingRowId: string | null = null;
+      if (visibleRowCount > 0) {
+        const lastIndex = visibleRowCount - 1;
+        const cachedLast = loadedRows.get(lastIndex) ?? options.getCachedRow(lastIndex);
+        if (cachedLast) {
+          lastExistingRowId = cachedLast.rowId;
+        } else if (anchorColIds.length > 0) {
+          const tailMap = await ensureVisibleRowsLoaded(lastIndex, lastIndex, [anchorColIds[0]]);
+          lastExistingRowId = tailMap.get(lastIndex)?.rowId ?? null;
+        }
+      }
+
+      const plan = planBatchPasteWithAppend({
+        targetBounds: input.targetBounds,
+        matrix: input.matrix,
+        visibleRowCount,
+        visibleColumns,
+        registry: options.editorRegistry.value,
+        getRow: index => loadedRows.get(index) ?? options.getCachedRow(index),
+        limits,
+        translate,
+      });
+
+      if (!plan.ok) {
+        state.value = {
+          busy: false,
+          summaryMessage: plan.summaryMessage,
+          issues: plan.issues,
+        };
+        revealFirstIssue(plan.issues);
+        return false;
+      }
+
+      state.value = { busy: false, summaryMessage: null, issues: [] };
+      pendingPasteAppend.value = {
+        missingRowCount: plan.missingRowCount,
+        hasSortOrFilter: hasActiveSortOrFilter(),
+        targetBounds: plan.targetBounds,
+        existingChanges: plan.existingChanges,
+        appendRows: plan.appendRows,
+        lastExistingRowId,
+        selectAfterSuccess: input.selectAfterSuccess,
+        busy: false,
+      };
+      return false;
+    } catch (error) {
+      state.value = {
+        busy: false,
+        summaryMessage:
+          error instanceof Error
+            ? resolveGridText(translate, error.message)
+            : formatGridMessage(translate, 'base.grid.batch.writeFailed'),
+        issues: [],
+      };
+      return false;
+    }
+  }
+
+  function cancelPasteAppend(): void {
+    if (pendingPasteAppend.value?.busy) return;
+    pendingPasteAppend.value = null;
+  }
+
+  async function confirmPasteAppend(): Promise<boolean> {
+    const pending = pendingPasteAppend.value;
+    if (!pending || pending.busy) return false;
+    const ops = options.source.value.operations;
+    const translate = getTranslate();
+    if (!ops?.addRow || !ops.writeCells) {
+      pendingPasteAppend.value = null;
+      state.value = {
+        busy: false,
+        summaryMessage: formatGridMessage(translate, 'base.grid.batch.writeUnavailable'),
+        issues: [],
+      };
+      return false;
+    }
+
+    pendingPasteAppend.value = { ...pending, busy: true };
+    state.value = { busy: true, summaryMessage: null, issues: [] };
+
+    const createdRows: Array<{ readonly rowId: string; readonly version: number }> = [];
+    try {
+      let afterRowId = pending.lastExistingRowId;
+      for (let i = 0; i < pending.appendRows.length; i += 1) {
+        const added = await ops.addRow({
+          containerId: options.containerId.value,
+          afterRowId,
+        });
+        if (!added.ok) {
+          await rollbackCreatedRows(createdRows);
+          pendingPasteAppend.value = null;
+          state.value = {
+            busy: false,
+            summaryMessage: formatGridMessage(translate, 'base.grid.batch.appendAddRowFailed', {
+              index: i + 1,
+              reason: resolveGridText(translate, added.message),
+            }),
+            issues: [],
+          };
+          return false;
+        }
+        createdRows.push(added.result);
+        afterRowId = added.result.rowId;
+      }
+
+      const cells: BaseGridCellInput[] = [];
+      const rowIndexByRowId = new Map<string, number>();
+
+      for (const change of pending.existingChanges) {
+        rowIndexByRowId.set(change.rowId, change.rowIndex);
+        cells.push({
+          rowId: change.rowId,
+          columnId: change.columnId,
+          expectedVersion: change.expectedVersion,
+          value: change.value,
+        });
+      }
+      for (let i = 0; i < pending.appendRows.length; i += 1) {
+        const created = createdRows[i];
+        const rowPlan = pending.appendRows[i];
+        rowIndexByRowId.set(created.rowId, rowPlan.targetRowIndex);
+        for (const cell of rowPlan.cells) {
+          cells.push({
+            rowId: created.rowId,
+            columnId: cell.columnId,
+            expectedVersion: created.version,
+            value: cell.value,
+          });
+        }
+      }
+
+      const receipt = await ops.writeCells({
+        containerId: options.containerId.value,
+        cells,
+      });
+
+      if (!receipt.ok) {
+        await rollbackCreatedRows(createdRows);
+        pendingPasteAppend.value = null;
+        applyFailedWriteReceipt({
+          receipt,
+          rowIndexByRowId,
+          fallbackStartRow: pending.targetBounds.startRow,
+        });
+        return false;
+      }
+
+      for (const item of receipt.result) {
+        options.applyConfirmedCellWrite(item.rowId, item.columnId, item.value, item.version);
+      }
+
+      pendingPasteAppend.value = null;
+      state.value = { busy: false, summaryMessage: null, issues: [] };
+      options.refreshWindow?.();
+      options.refreshAfterStructuredWrite?.();
+      if (!pending.hasSortOrFilter) {
+        options.selectRangeBounds(pending.selectAfterSuccess);
+      }
+      return true;
+    } catch (error) {
+      await rollbackCreatedRows(createdRows);
+      pendingPasteAppend.value = null;
+      state.value = {
+        busy: false,
+        summaryMessage:
+          error instanceof Error
+            ? resolveGridText(translate, error.message)
+            : formatGridMessage(translate, 'base.grid.batch.writeFailed'),
+        issues: [],
+      };
+      return false;
+    }
+  }
+
   async function pasteClipboardData(input: {
     readonly html?: string;
     readonly text?: string;
@@ -411,6 +714,17 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
       activeCell: options.activeCell.value,
     });
     if (!expanded) return false;
+
+    if (
+      expanded.targetBounds.endRow >= options.rowCount.value &&
+      Boolean(options.source.value.operations?.addRow)
+    ) {
+      return preparePasteBeyondBottom({
+        targetBounds: expanded.targetBounds,
+        matrix: expanded.expandedMatrix,
+        selectAfterSuccess: expanded.targetBounds,
+      });
+    }
 
     return executeBatchWrite({
       targetBounds: expanded.targetBounds,
@@ -546,6 +860,7 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
   return {
     state,
     fillPreview,
+    pendingPasteAppend,
     hasIssues,
     clearIssues,
     getCellIssue,
@@ -554,6 +869,8 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
     clearBounds,
     clearSelection,
     pasteClipboardData,
+    confirmPasteAppend,
+    cancelPasteAppend,
     handleNativePasteEvent,
     onFillHandleMouseDown,
     fillToCell,

@@ -15,9 +15,14 @@ import {
   BaseGridCellEditor,
   BaseTaskActionDialogs,
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+  findOptionByName,
+  formatGridMessage,
+  isOptionEditableColumnType,
+  pickNextOptionColor,
   resolveCellEditorRegistration,
   resolveGridText,
   useGridTasks,
+  waitForSyncedOptionId,
   type BaseGridColumn,
   type BaseGridTableSource,
   type BaseGridTaskActionRequest,
@@ -281,6 +286,98 @@ function handleBlurOutside(): void {
   });
 }
 
+const allDetailColumns = computed(() => [
+  ...props.columns,
+  ...(props.hiddenColumns ?? props.table.hiddenColumns ?? []),
+]);
+
+watch(allDetailColumns, cols => {
+  const active = detail.editController.session.value;
+  if (!active) return;
+  const live = cols.find(col => col.id === active.columnId);
+  if (live) detail.editController.syncSessionColumn(live);
+});
+
+const creatingInlineOption = shallowRef(false);
+
+async function handleCreateInlineOption(rawName: string): Promise<void> {
+  const session = detail.editController.session.value;
+  const ops = props.table.source.columnOperations;
+  if (!session || !ops || creatingInlineOption.value) return;
+  const liveCol = allDetailColumns.value.find(col => col.id === session.columnId) ?? session.column;
+  if (!liveCol || !isOptionEditableColumnType(liveCol.type)) return;
+  const trimmed = rawName.trim();
+  if (!trimmed) return;
+
+  const existing = findOptionByName(liveCol.options, trimmed);
+  if (existing?.id) {
+    if (session.columnType === 'multi_select') {
+      const cur = Array.isArray(session.draftValue)
+        ? session.draftValue.filter((id): id is string => typeof id === 'string')
+        : [];
+      if (!cur.includes(existing.id)) detail.editController.setDraftValue([...cur, existing.id]);
+      detail.editController.setFilterQuery('');
+    } else {
+      handleCommitValue(existing.id, 'enter');
+    }
+    return;
+  }
+
+  creatingInlineOption.value = true;
+  try {
+    const existingOpts = liveCol.options ?? [];
+    const nextColor = pickNextOptionColor(existingOpts.map(opt => opt.color));
+    const receipt = await ops.apply({
+      kind: 'options',
+      containerId: props.table.containerId,
+      columnId: liveCol.id,
+      ...(liveCol.tagId ? { tagId: liveCol.tagId } : {}),
+      options: [
+        ...existingOpts,
+        {
+          name: trimmed,
+          color: nextColor,
+          ...(liveCol.type === 'status' ? { category: 'todo' as const } : {}),
+        },
+      ],
+      expectedLayoutRevision: props.table.source.layoutTarget?.expectedLayoutRevision ?? 0,
+    });
+    if (!receipt.ok) {
+      detail.editController.setSessionError(
+        formatGridMessage(props.translate, 'base.grid.choice.createOptionFailed', {
+          reason: resolveGridText(props.translate, receipt.message),
+        })
+      );
+      return;
+    }
+
+    const createdId = await waitForSyncedOptionId({
+      getOptions: () => allDetailColumns.value.find(col => col.id === liveCol.id)?.options,
+      watchSource: allDetailColumns,
+      optionName: trimmed,
+    });
+    if (!createdId) {
+      detail.editController.setSessionError(
+        formatGridMessage(props.translate, 'base.grid.choice.createOptionSyncFailed')
+      );
+      return;
+    }
+    const latestSession = detail.editController.session.value;
+    if (!latestSession || latestSession.columnId !== liveCol.id) return;
+    if (latestSession.columnType === 'multi_select') {
+      const cur = Array.isArray(latestSession.draftValue)
+        ? latestSession.draftValue.filter((id): id is string => typeof id === 'string')
+        : [];
+      if (!cur.includes(createdId)) detail.editController.setDraftValue([...cur, createdId]);
+      detail.editController.setFilterQuery('');
+    } else {
+      handleCommitValue(createdId, 'enter');
+    }
+  } finally {
+    creatingInlineOption.value = false;
+  }
+}
+
 function handleRegenerateField(columnId: string): void {
   const gen = props.table.source.generation;
   const rec = detail.record.value;
@@ -525,12 +622,15 @@ useEscapeLayer({
       :session="detail.editController.session.value"
       :table="table"
       :anchor-el="popoverAnchorEl"
+      :can-create-option="Boolean(table.source.columnOperations)"
+      :creating-option="creatingInlineOption"
       :translate="translate"
       @update:draft="detail.editController.setDraft"
       @update:draft-value="detail.editController.setDraftValue"
       @update:filter-query="detail.editController.setFilterQuery"
       @commit="handleCommit"
       @commit-value="handleCommitValue"
+      @create-option="name => void handleCreateInlineOption(name)"
       @cancel="handleCancelEdit"
       @resolve-conflict-use-mine="() => void detail.editController.resolveConflictUseMine()"
       @resolve-conflict-use-latest="detail.editController.resolveConflictUseLatest"

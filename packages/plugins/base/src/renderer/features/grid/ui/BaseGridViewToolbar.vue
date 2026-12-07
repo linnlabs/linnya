@@ -8,16 +8,18 @@ import {
   IconButton,
   ToolbarButton,
   ToolbarGroup,
+  ToolbarMenuButton,
+  type CustomSelectOption,
 } from '@linnya/renderer-ui';
-import { ArrangeIcon, ChevronIcon, CloseIcon, SearchIcon } from '@linnya/renderer-ui/icons';
-import { computed, nextTick, ref } from 'vue';
+import { ArrangeIcon, ChevronIcon, CloseIcon, FilterIcon, SearchIcon } from '@linnya/renderer-ui/icons';
+import { computed, nextTick, ref, watch } from 'vue';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
   type GridMessageKey,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import type { BaseGridColumn } from '../definitions/gridTypes';
+import type { BaseGridColumn, BaseGridRowHeight, BaseGridTableSource } from '../definitions/gridTypes';
 import {
   TOOLBAR_FILTER_ALL_VALUE,
   applyToolbarDateTimeFilterSelection,
@@ -27,9 +29,10 @@ import {
   resolveDateTimeComparisonSelection,
   type GridToolbarFilterMenuModel,
 } from '../functions/gridToolbarFilters';
-import { normalizeFilterToBaseFilter } from '../functions/gridViewQuery';
+import { countFilterConditions, normalizeFilterToBaseFilter } from '../functions/gridViewQuery';
 import type { GridFindToolbarState } from '../orchestration/useGridFind';
 import BaseGridDateTimeFilterPopover from './BaseGridDateTimeFilterPopover.vue';
+import BaseGridFilterPopover from './BaseGridFilterPopover.vue';
 import BaseGridSortPopover from './BaseGridSortPopover.vue';
 
 const props = withDefaults(
@@ -38,13 +41,18 @@ const props = withDefaults(
     filter?: BaseView['filter'];
     sorts?: readonly BaseSort[];
     group?: BaseView['group'];
+    rowHeight?: BaseGridRowHeight;
     findState?: GridFindToolbarState;
+    containerId?: string;
+    searchRelationTargets?: BaseGridTableSource['searchRelationTargets'];
+    listAssigneeCandidates?: BaseGridTableSource['listAssigneeCandidates'];
     translate?: GridTranslateFn;
   }>(),
   {
     filter: undefined,
     sorts: () => [],
     group: null,
+    rowHeight: undefined,
     findState: () => ({
       open: false,
       query: '',
@@ -55,6 +63,9 @@ const props = withDefaults(
       activeFlatRowIndex: null,
       unavailable: false,
     }),
+    containerId: undefined,
+    searchRelationTargets: undefined,
+    listAssigneeCandidates: undefined,
     translate: defaultGridMessageTranslate,
   }
 );
@@ -63,6 +74,7 @@ const emit = defineEmits<{
   'update:filter': [filter: BaseFilter];
   'update:order': [order: BaseViewOrder];
   'update:group': [group: BaseView['group']];
+  'update:rowHeight': [rowHeight: BaseGridRowHeight];
   'find:open': [];
   'find:close': [];
   'find:query': [text: string];
@@ -75,6 +87,8 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
 }
 
 const toolbarRootRef = ref<HTMLElement | null>(null);
+const filterPopoverOpen = ref(false);
+const filterAnchorEl = ref<HTMLElement | null>(null);
 const sortPopoverOpen = ref(false);
 const sortAnchorEl = ref<HTMLElement | null>(null);
 const findInputRef = ref<{ focus: () => void } | null>(null);
@@ -85,6 +99,7 @@ const pendingDateTimeFilter = ref<{
 } | null>(null);
 
 const normalizedFilter = computed(() => normalizeFilterToBaseFilter(props.filter));
+const filterCount = computed(() => countFilterConditions(normalizedFilter.value));
 const filterView = computed(() =>
   buildToolbarFilterView(props.columns, normalizedFilter.value, props.translate)
 );
@@ -92,6 +107,41 @@ const groupMenu = computed(() =>
   buildToolbarGroupMenu(props.columns, props.group, props.translate)
 );
 const sortCount = computed(() => props.sorts.length);
+
+const rowHeightOptions = computed<readonly CustomSelectOption<BaseGridRowHeight>[]>(() => [
+  { value: 36, text: tGrid('base.grid.toolbar.rowHeightOptionShort') },
+  { value: 56, text: tGrid('base.grid.toolbar.rowHeightOptionMedium') },
+  { value: 88, text: tGrid('base.grid.toolbar.rowHeightOptionTall') },
+]);
+
+const rowHeightButtonText = computed(() => {
+  const shortLabel =
+    props.rowHeight === 88
+      ? tGrid('base.grid.toolbar.rowHeightTall')
+      : props.rowHeight === 56
+        ? tGrid('base.grid.toolbar.rowHeightMedium')
+        : tGrid('base.grid.toolbar.rowHeightShort');
+  return tGrid('base.grid.toolbar.rowHeightActive', { label: shortLabel });
+});
+
+function onRowHeightSelect(nextHeight: BaseGridRowHeight): void {
+  if (nextHeight === props.rowHeight) return;
+  emit('update:rowHeight', nextHeight);
+}
+
+// 快捷键（如 Cmd/Ctrl+F）直接拉起表内查找时，同步把焦点移入查找输入框。
+watch(
+  () => [props.findState.open, props.findState.focusNonce ?? 0] as const,
+  ([open]) => {
+    if (!open) return;
+    closeFilterPopover();
+    closeSortPopover();
+    closeDateTimeFilterPopover();
+    void nextTick(() => {
+      findInputRef.value?.focus();
+    });
+  }
+);
 
 const findCounterText = computed(() => {
   if (!props.findState.query.trim()) return '';
@@ -166,6 +216,25 @@ function onGroupClear(): void {
   emit('update:group', null);
 }
 
+function toggleFilterPopover(event: MouseEvent): void {
+  if (filterPopoverOpen.value) {
+    filterPopoverOpen.value = false;
+    filterAnchorEl.value = null;
+    return;
+  }
+  const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  if (!target) return;
+  closeSortPopover();
+  closeDateTimeFilterPopover();
+  filterAnchorEl.value = target;
+  filterPopoverOpen.value = true;
+}
+
+function closeFilterPopover(): void {
+  filterPopoverOpen.value = false;
+  filterAnchorEl.value = null;
+}
+
 function toggleSortPopover(event: MouseEvent): void {
   if (sortPopoverOpen.value) {
     sortPopoverOpen.value = false;
@@ -174,6 +243,8 @@ function toggleSortPopover(event: MouseEvent): void {
   }
   const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
   if (!target) return;
+  closeFilterPopover();
+  closeDateTimeFilterPopover();
   sortAnchorEl.value = target;
   sortPopoverOpen.value = true;
 }
@@ -188,6 +259,7 @@ function toggleFindBar(): void {
     emit('find:close');
     return;
   }
+  closeFilterPopover();
   closeSortPopover();
   emit('find:open');
   void nextTick(() => {
@@ -214,6 +286,23 @@ function onFindKeydown(event: KeyboardEvent): void {
   <div ref="toolbarRootRef" class="base-grid-toolbar" data-base-grid-toolbar="true">
     <CommandBar :aria-label="tGrid('base.grid.toolbar.aria')" class="base-grid-toolbar__bar">
       <ToolbarGroup class="base-grid-toolbar__filters">
+        <ToolbarButton
+          :active="filterPopoverOpen || filterCount > 0"
+          :label="tGrid('base.grid.toolbar.filter')"
+          data-toolbar-trigger="filter"
+          @click="toggleFilterPopover"
+        >
+          <FilterIcon class="base-grid-toolbar__btn-icon" />
+          <span class="base-grid-toolbar__btn-text">{{ tGrid('base.grid.toolbar.filter') }}</span>
+          <span
+            v-if="filterCount > 0"
+            class="base-grid-toolbar__badge"
+            data-toolbar-badge="filter"
+          >
+            {{ filterCount }}
+          </span>
+        </ToolbarButton>
+
         <FilterMenu
           v-for="menu in filterView.menus"
           :key="menu.column.id"
@@ -264,6 +353,19 @@ function onFindKeydown(event: KeyboardEvent): void {
           @update:model-value="onGroupSelect"
           @clear="onGroupClear"
         />
+
+        <ToolbarMenuButton
+          v-if="rowHeight !== undefined"
+          :label="tGrid('base.grid.toolbar.rowHeight')"
+          :model-value="rowHeight"
+          :options="rowHeightOptions"
+          :show-selected-checkmark="true"
+          min-width="148px"
+          data-toolbar-row-height="true"
+          @select="onRowHeightSelect"
+        >
+          <span class="base-grid-toolbar__btn-text">{{ rowHeightButtonText }}</span>
+        </ToolbarMenuButton>
       </ToolbarGroup>
 
       <ToolbarGroup class="base-grid-toolbar__right">
@@ -336,6 +438,19 @@ function onFindKeydown(event: KeyboardEvent): void {
         </ToolbarButton>
       </ToolbarGroup>
     </CommandBar>
+
+    <BaseGridFilterPopover
+      v-if="filterPopoverOpen && filterAnchorEl"
+      :anchor-el="filterAnchorEl"
+      :columns="columns"
+      :filter="normalizedFilter"
+      :container-id="containerId"
+      :search-relation-targets="searchRelationTargets"
+      :list-assignee-candidates="listAssigneeCandidates"
+      :translate="translate"
+      @update:filter="emit('update:filter', $event)"
+      @close="closeFilterPopover"
+    />
 
     <BaseGridSortPopover
       v-if="sortPopoverOpen && sortAnchorEl"

@@ -81,6 +81,8 @@ export interface GridSelectionAndKeyboardOptions {
   readonly onCopyRequested?: () => void;
   readonly onCutRequested?: () => void;
   readonly onClearRequested?: () => void;
+  readonly onFindRequested?: () => void;
+  readonly onOpenRowDetailRequested?: (rowIndex: number, rowId: string) => void;
 }
 
 /**
@@ -457,6 +459,19 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
   }
 
   function onViewportKeydown(event: KeyboardEvent): void {
+    const primaryModKey = event.metaKey || event.ctrlKey;
+    if (
+      primaryModKey &&
+      !event.altKey &&
+      !event.shiftKey &&
+      event.key.toLowerCase() === 'f' &&
+      options.onFindRequested
+    ) {
+      event.preventDefault();
+      options.onFindRequested();
+      return;
+    }
+
     if (options.rowCount.value <= 0 || options.allColumnIds.value.length === 0) return;
 
     const offscreenSession = options.editController.session.value;
@@ -477,7 +492,6 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
       }
     }
 
-    const primaryModKey = event.metaKey || event.ctrlKey;
     if (primaryModKey && !event.altKey && !event.shiftKey) {
       const lowerKey = event.key.toLowerCase();
       if (lowerKey === 'a') {
@@ -524,7 +538,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
       return;
     }
 
-    // 勾选格支持空格键直接切换勾选状态。
+    // 勾选格空格直接切换勾选；非勾选格空格打开当前记录详情。
     if (
       !offscreenSession &&
       event.key === ' ' &&
@@ -536,15 +550,22 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     ) {
       const active = selectionState.value.active;
       const column = active ? options.columnById.value.get(active.columnId) : undefined;
-      if (
-        active &&
-        column &&
-        resolveCellEditorRegistration(options.editorRegistry.value, column.type).interactionMode ===
-          'checkbox-toggle'
-      ) {
-        event.preventDefault();
-        void options.editController.toggleCheckboxCell({ rowIndex: active.rowIndex, column });
-        return;
+      if (active && column) {
+        const mode = resolveCellEditorRegistration(
+          options.editorRegistry.value,
+          column.type
+        ).interactionMode;
+        if (mode === 'checkbox-toggle') {
+          event.preventDefault();
+          void options.editController.toggleCheckboxCell({ rowIndex: active.rowIndex, column });
+          return;
+        }
+        const rowId = active.rowId ?? options.resolveRowIdAt(active.rowIndex);
+        if (rowId && options.onOpenRowDetailRequested) {
+          event.preventDefault();
+          options.onOpenRowDetailRequested(active.rowIndex, rowId);
+          return;
+        }
       }
     }
 

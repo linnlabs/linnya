@@ -17,8 +17,12 @@ import {
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import {
   buildColumnMenuActions,
+  createNextOptionDraft,
   createOptionDraftsFromColumn,
+  findOptionByName,
+  isOptionEditableColumnType,
   normalizeEditableColumnOptions,
+  pickNextOptionColor,
   type EditableColumnOptionDraft,
   type GridColumnMenuActionId,
   type GridOptionCategory,
@@ -161,6 +165,10 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
 
   function clearNotice(): void {
     notice.value = null;
+  }
+
+  function showNotice(text: string, isError = false): void {
+    notice.value = { text, isError };
   }
 
   function clearPendingUndo(): void {
@@ -358,14 +366,77 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     const dialog = activeDialog.value;
     if (!dialog || dialog.kind !== 'options' || dialog.busy) return;
     nextOptionDraftSeq += 1;
+    const colType = isOptionEditableColumnType(dialog.column.type) ? dialog.column.type : 'select';
     activeDialog.value = {
       ...dialog,
       drafts: [
         ...dialog.drafts,
-        { key: `new:${nextOptionDraftSeq}`, name: '', category: '', color: '' },
+        createNextOptionDraft(dialog.drafts, colType, `new:${nextOptionDraftSeq}`),
       ],
       error: null,
     };
+  }
+
+  /**
+   * 格内编辑浮层即时追加一个新选项（自动轮换取色，状态列默认归入 todo 类别）。
+   */
+  async function appendOptionToColumn(
+    column: BaseGridColumn,
+    rawName: string
+  ): Promise<
+    | { readonly ok: true; readonly revision: number; readonly alreadyExisted: boolean }
+    | { readonly ok: false; readonly message: string }
+  > {
+    const translate = getTranslate();
+    if (!isOptionEditableColumnType(column.type)) {
+      return {
+        ok: false,
+        message: formatGridMessage(translate, 'base.grid.column.operationsUnavailable'),
+      };
+    }
+    const trimmed = rawName.trim();
+    if (!trimmed) {
+      return {
+        ok: false,
+        message: formatGridMessage(translate, 'base.grid.column.optionsBlankName', { index: 1 }),
+      };
+    }
+    const existing = column.options ?? [];
+    if (findOptionByName(existing, trimmed)) {
+      return {
+        ok: true,
+        revision: options.getLayoutTarget().expectedLayoutRevision,
+        alreadyExisted: true,
+      };
+    }
+    const nextColor = pickNextOptionColor(existing.map(opt => opt.color));
+    const nextOptions = [
+      ...existing,
+      {
+        name: trimmed,
+        color: nextColor,
+        ...(column.type === 'status' ? { category: 'todo' as const } : {}),
+      },
+    ];
+    const receipt = await applyColumnMutation({
+      kind: 'options',
+      containerId: options.containerId.value,
+      columnId: column.id,
+      ...(column.tagId ? { tagId: column.tagId } : {}),
+      options: nextOptions,
+      expectedLayoutRevision: options.getLayoutTarget().expectedLayoutRevision,
+    });
+    if (!receipt.ok) {
+      return {
+        ok: false,
+        message: formatGridMessage(translate, 'base.grid.choice.createOptionFailed', {
+          reason: resolveGridText(translate, receipt.message),
+        }),
+      };
+    }
+    options.updateLayoutRevision(receipt.result.revision);
+    options.refreshWindow();
+    return { ok: true, revision: receipt.result.revision, alreadyExisted: false };
   }
 
   function removeOptionDraft(key: string): void {
@@ -632,6 +703,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     closeDialog,
     resetAll,
     clearNotice,
+    showNotice,
     clearPendingUndo,
     triggerColumnAction,
     restoreHidden,
@@ -647,6 +719,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     updateOptionDraft,
     moveOptionDraft,
     submitOptions,
+    appendOptionToColumn,
     selectChangeTypeTarget,
     refreshTypePreview,
     confirmTypeChange,

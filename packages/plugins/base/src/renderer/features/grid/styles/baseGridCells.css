@@ -355,6 +355,25 @@
   border-radius: var(--radius-full);
 }
 
+.base-grid__choice-create-section {
+  border-top: var(--border-width-hairline) solid var(--color-border-light);
+  margin-top: var(--space-1);
+  padding-top: var(--space-1);
+}
+
+.base-grid__choice-create-section--solo {
+  border-top: none;
+  margin-top: 0;
+  padding-top: 0;
+}
+
+.base-grid__choice-create-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
 .base-grid__popover-empty {
   padding: var(--space-3) var(--space-2);
   text-align: center;

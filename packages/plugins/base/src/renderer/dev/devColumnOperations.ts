@@ -7,6 +7,14 @@ import type {
 } from '@plugin/base/shared';
 
 export type DevColumnChangeEvent =
+  | {
+      readonly kind: 'create';
+      readonly columnId: string;
+      readonly name: string;
+      readonly type: BaseColumnTypeId;
+      readonly options?: readonly BaseColumnOption[];
+      readonly targetTableId?: string;
+    }
   | { readonly kind: 'rename'; readonly columnId: string; readonly name: string }
   | { readonly kind: 'remove'; readonly columnId: string }
   | {
@@ -32,8 +40,12 @@ export interface DevColumnOpsDeps {
 export function createDevColumnOperations(deps: DevColumnOpsDeps): BaseColumnOperations {
   let columnDefRevision = 1;
   let columnChangeSeq = 0;
+  let optionIdSeq = 0;
+  let createdColSeq = 0;
   let forceStaleOnce = Boolean(deps.stalePreviewOnce);
   const roleBindings = new Map<string, string>();
+  const assignOptionIds = (options: readonly BaseColumnOption[] | undefined) =>
+    options?.map(opt => (opt.id ? opt : { ...opt, id: `opt_dev_${++optionIdSeq}` }));
 
   return {
     async readRoles(request) {
@@ -129,7 +141,19 @@ export function createDevColumnOperations(deps: DevColumnOpsDeps): BaseColumnOpe
         };
       }
       if (request.kind === 'create') {
-        return { ok: false, code: 'unsupported', message: '开发页暂未启用新建列。' };
+        const revision = deps.bumpLayoutRevision();
+        createdColSeq += 1;
+        const columnId = `c_dev_${createdColSeq}`;
+        const assignedOptions = assignOptionIds(request.options);
+        deps.onColumnChange?.({
+          kind: 'create',
+          columnId,
+          name: request.name,
+          type: request.type,
+          ...(assignedOptions ? { options: assignedOptions } : {}),
+          ...(request.targetTableId ? { targetTableId: request.targetTableId } : {}),
+        });
+        return { ok: true, result: { columnId, revision, changeId: null } };
       }
       if (!deps.columnIndex.has(request.columnId)) {
         return { ok: false, code: 'field_not_available', message: '找不到目标列。' };
@@ -145,7 +169,7 @@ export function createDevColumnOperations(deps: DevColumnOpsDeps): BaseColumnOpe
         deps.onColumnChange?.({
           kind: 'options',
           columnId: request.columnId,
-          options: request.options,
+          options: assignOptionIds(request.options) ?? [],
         });
       }
       return { ok: true, result: { columnId: request.columnId, revision, changeId } };

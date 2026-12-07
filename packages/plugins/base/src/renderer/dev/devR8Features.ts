@@ -120,40 +120,66 @@ export function enhanceDevPresetForR8(params: {
     });
   }
 
-  const columnOperations: BaseColumnOperations | undefined =
-    flags.withAi || flags.missingImageModel
-      ? {
-          readRoles: async () => ({ ok: true, result: { status: 'c2', assignee: 'c10', due: 'c6' } }),
-          setRoles: async () => ({ ok: true, result: { revision: 2, roles: {} } }),
-          listTags: async () => [{ id: 'tag_dev', name: '演示表' }],
-          previewType: async () => ({ ok: false, code: 'unsupported', message: '演示模式暂不预览改型。' }),
-          async apply(mutation) {
-            if (mutation.kind === 'create') {
-              const id = `c_ai_${columns.length}`;
-              const created: BaseGridColumn = {
-                id,
-                label: mutation.name,
-                type: mutation.type,
-                width: mutation.type === 'image' ? 148 : 220,
-                ...(mutation.generation
-                  ? { generation: { revision: 1, settings: mutation.generation } }
-                  : {}),
-              };
-              columns = [...columns, created];
-              params.onColumnsChanged(columns);
-              return { ok: true, result: { columnId: id, revision: 2, changeId: null } };
-            }
-            if (mutation.kind === 'options') {
-              columns = columns.map(col =>
-                col.id === mutation.columnId ? { ...col, options: mutation.options } : col
-              );
-              params.onColumnsChanged(columns);
-              return { ok: true, result: { columnId: mutation.columnId, revision: 2, changeId: null } };
-            }
-            return { ok: true, result: { columnId: 'c0', revision: 2, changeId: null } };
-          },
-        }
-      : params.baseTable.source.columnOperations;
+  let optionIdSeq = 0;
+  let layoutRevision = params.baseTable.source.layoutTarget?.expectedLayoutRevision ?? 1;
+  const assignOptionIds = (options: readonly NonNullable<BaseGridColumn['options']>[number][] | undefined) =>
+    options?.map(opt => (opt.id ? opt : { ...opt, id: `opt_dev_${++optionIdSeq}` }));
+
+  const columnOperations: BaseColumnOperations = {
+    readRoles: async () => ({ ok: true, result: { status: 'c2', assignee: 'c10', due: 'c6' } }),
+    setRoles: async () => ({ ok: true, result: { revision: ++layoutRevision, roles: {} } }),
+    listTags: async () => [{ id: 'tag_dev', name: '演示表' }],
+    previewType: async () => ({ ok: false, code: 'unsupported', message: '演示模式暂不预览改型。' }),
+    async apply(mutation) {
+      if (mutation.kind === 'create') {
+        const id = mutation.generation ? `c_ai_${columns.length}` : `c_custom_${columns.length}`;
+        const created: BaseGridColumn = {
+          id,
+          label: mutation.name,
+          type: mutation.type,
+          width: mutation.type === 'image' ? 148 : 180,
+          ...(mutation.options ? { options: assignOptionIds(mutation.options) } : {}),
+          ...(mutation.targetTableId ? { targetTableId: mutation.targetTableId } : {}),
+          ...(mutation.generation
+            ? { generation: { revision: 1, settings: mutation.generation } }
+            : {}),
+        };
+        columns = [...columns, created];
+        params.onColumnsChanged(columns);
+        return { ok: true, result: { columnId: id, revision: ++layoutRevision, changeId: null } };
+      }
+      if (mutation.kind === 'rename') {
+        columns = columns.map(col =>
+          col.id === mutation.columnId ? { ...col, label: mutation.name } : col
+        );
+        params.onColumnsChanged(columns);
+        return {
+          ok: true,
+          result: { columnId: mutation.columnId, revision: ++layoutRevision, changeId: null },
+        };
+      }
+      if (mutation.kind === 'remove') {
+        columns = columns.filter(col => col.id !== mutation.columnId);
+        params.onColumnsChanged(columns);
+        return {
+          ok: true,
+          result: { columnId: mutation.columnId, revision: ++layoutRevision, changeId: null },
+        };
+      }
+      if (mutation.kind === 'options') {
+        const assigned = assignOptionIds(mutation.options) ?? [];
+        columns = columns.map(col =>
+          col.id === mutation.columnId ? { ...col, options: assigned } : col
+        );
+        params.onColumnsChanged(columns);
+        return {
+          ok: true,
+          result: { columnId: mutation.columnId, revision: ++layoutRevision, changeId: null },
+        };
+      }
+      return { ok: true, result: { columnId: 'c0', revision: ++layoutRevision, changeId: null } };
+    },
+  };
 
   const orig = params.baseTable.source;
 

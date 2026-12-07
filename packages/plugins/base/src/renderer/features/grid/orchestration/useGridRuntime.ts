@@ -1,13 +1,18 @@
 import type { JsonValue } from '@app/schemas';
-import { computed, shallowRef, watch, type Ref } from 'vue';
+import { computed, nextTick, shallowRef, watch, type Ref } from 'vue';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
-import type { GridTranslateFn } from '../definitions/gridMessages';
+import {
+  defaultGridMessageTranslate,
+  formatGridMessage,
+  type GridTranslateFn,
+} from '../definitions/gridMessages';
 import type {
   BaseGridColumn,
   BaseGridRowHeight,
   BaseGridTableSource,
 } from '../definitions/gridTypes';
 import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
+import { findOptionByName } from '../functions/gridColumnMenu';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
 import type { BaseWindowRow } from '@plugin/base/shared';
 import type { GridGroupSection } from '../functions/gridGrouping';
@@ -22,6 +27,7 @@ import { useGridPasteAndFill } from './useGridPasteAndFill';
 import { useGridSelectionAndKeyboard } from './useGridSelectionAndKeyboard';
 import { useGridStructureOps, type ColumnWidthPreview } from './useGridStructureOps';
 import { useGridViewportScroll } from './useGridViewportScroll';
+import { waitForSyncedOptionId } from './useInlineOptionCreation';
 import { useRowWindowController } from './useRowWindowController';
 
 type GridRowSlot = ReturnType<typeof computeArithmeticRowWindow>['items'][number];
@@ -51,6 +57,7 @@ export interface GridRuntimeOptions {
   readonly pasteLimits?: GridPasteLimits;
   readonly translate?: Ref<GridTranslateFn>;
   readonly onCellWriteConfirmed?: (rowId: string, columnId: string, version: number) => void;
+  readonly onOpenRowDetail?: (rowId: string) => void;
 }
 
 /**
@@ -200,6 +207,12 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     onClearRequested: () => {
       void pasteAndFill.clearSelection();
     },
+    onFindRequested: () => {
+      gridFind.openFind();
+    },
+    onOpenRowDetailRequested: (_rowIndex, rowId) => {
+      options.onOpenRowDetail?.(rowId);
+    },
   });
 
   const copyController = useGridCopyController({
@@ -243,6 +256,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     selectRangeBounds: selectionAndKeyboard.selectRangeBounds,
     revealCell: viewportScroll.revealCell,
     refreshAfterStructuredWrite: refreshActiveRows,
+    refreshWindow: refreshActiveRows,
     limits: options.pasteLimits,
     translate: options.translate,
   });
@@ -310,6 +324,147 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   watch(structureOps.columnWidthPreview, preview => {
     columnWidthPreviewRef.value = preview;
   });
+
+  // 列选项等元数据变化时，同步更新打开中编辑会话里的列快照。
+  watch(columnLayout.resolvedColumns, cols => {
+    const active = editController.session.value;
+    if (!active) return;
+    const live = cols.find(col => col.id === active.columnId);
+    if (live) editController.syncSessionColumn(live);
+  });
+
+  const creatingInlineOption = shallowRef(false);
+
+  async function createInlineOption(rawName: string): Promise<boolean> {
+    const session = editController.session.value;
+    if (!session || creatingInlineOption.value) return false;
+    const liveCol = columnLayout.columnById.value.get(session.columnId) ?? session.column;
+    if (!liveCol) return false;
+    const trimmed = rawName.trim();
+    if (!trimmed) return false;
+
+    const existing = findOptionByName(liveCol.options, trimmed);
+    if (existing?.id) {
+      if (session.columnType === 'multi_select') {
+        const cur = Array.isArray(session.draftValue)
+          ? session.draftValue.filter((id): id is string => typeof id === 'string')
+          : [];
+        if (!cur.includes(existing.id)) {
+          editController.setDraftValue([...cur, existing.id]);
+        }
+        editController.setFilterQuery('');
+        return true;
+      }
+      await selectionAndKeyboard.commitDirectValueAndMove(existing.id, 'enter');
+      return true;
+    }
+
+    const snapshotRowIndex = session.rowIndex;
+    const snapshotRowId = session.rowId;
+    const snapshotColId = session.columnId;
+    const snapshotColType = session.columnType;
+    const snapshotVersion = session.expectedVersion;
+    const snapshotMultiIds = Array.isArray(session.draftValue)
+      ? session.draftValue.filter((id): id is string => typeof id === 'string')
+      : [];
+
+    creatingInlineOption.value = true;
+    try {
+      const appended = await columnMenu.appendOptionToColumn(liveCol, trimmed);
+      if (!appended.ok) {
+        editController.setSessionError(appended.message);
+        return false;
+      }
+
+      const readOptionIdNow = (): string | null => {
+        const col = columnLayout.columnById.value.get(snapshotColId);
+        const found = findOptionByName(col?.options, trimmed);
+        return typeof found?.id === 'string' && found.id.length > 0 ? found.id : null;
+      };
+
+      // 先看是否已同步更新（开发页 / 立即回写宿主）。
+      let createdId = readOptionIdNow();
+      if (!createdId) {
+        await nextTick();
+        createdId = readOptionIdNow();
+      }
+
+      if (createdId && editController.session.value?.rowId === snapshotRowId) {
+        if (snapshotColType === 'multi_select') {
+          const nextIds = snapshotMultiIds.includes(createdId)
+            ? snapshotMultiIds
+            : [...snapshotMultiIds, createdId];
+          editController.setDraftValue(nextIds);
+          editController.setFilterQuery('');
+          return true;
+        }
+        await selectionAndKeyboard.commitDirectValueAndMove(createdId, 'enter');
+        return true;
+      }
+
+      // 正式页在编辑会话开启期间可能暂缓重读布局：先结束当前会话放行布局刷新，再等待新选项 ID 落位并写入/重开。
+      if (editController.session.value?.rowId === snapshotRowId) {
+        editController.cancelEdit();
+      }
+
+      createdId = await waitForSyncedOptionId({
+        getOptions: () => columnLayout.columnById.value.get(snapshotColId)?.options,
+        watchSource: columnLayout.resolvedColumns,
+        optionName: trimmed,
+      });
+
+      if (!createdId) {
+        const translate = options.translate?.value ?? defaultGridMessageTranslate;
+        columnMenu.showNotice(
+          formatGridMessage(translate, 'base.grid.choice.createOptionSyncFailed'),
+          true
+        );
+        return false;
+      }
+
+      const updatedCol = columnLayout.columnById.value.get(snapshotColId);
+      if (snapshotColType === 'multi_select') {
+        const nextIds = snapshotMultiIds.includes(createdId)
+          ? snapshotMultiIds
+          : [...snapshotMultiIds, createdId];
+        if (updatedCol && editController.startEdit({ rowIndex: snapshotRowIndex, column: updatedCol })) {
+          editController.setDraftValue(nextIds);
+          editController.setFilterQuery('');
+          return true;
+        }
+        const liveRow = getRowAtFlatIndex(snapshotRowIndex);
+        const receipt = await sourceRef.value.writeCell({
+          containerId: containerIdRef.value,
+          rowId: snapshotRowId,
+          columnId: snapshotColId,
+          expectedVersion: liveRow?.version ?? snapshotVersion,
+          value: nextIds,
+        });
+        if (receipt.ok) {
+          applyConfirmedWriteUnified(snapshotRowId, snapshotColId, nextIds, receipt.result.version);
+          return true;
+        }
+        return false;
+      }
+
+      const liveRow = getRowAtFlatIndex(snapshotRowIndex);
+      const receipt = await sourceRef.value.writeCell({
+        containerId: containerIdRef.value,
+        rowId: snapshotRowId,
+        columnId: snapshotColId,
+        expectedVersion: liveRow?.version ?? snapshotVersion,
+        value: createdId,
+      });
+      if (receipt.ok) {
+        applyConfirmedWriteUnified(snapshotRowId, snapshotColId, createdId, receipt.result.version);
+        refreshActiveRows();
+        return true;
+      }
+      return false;
+    } finally {
+      creatingInlineOption.value = false;
+    }
+  }
 
   function isEditingDomInput(): boolean {
     const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
@@ -516,6 +671,12 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     return true;
   }
 
+  const totalRecordCount = computed(() =>
+    grouping.isGrouped.value
+      ? grouping.sections.value.reduce((acc, section) => acc + section.count, 0)
+      : windowController.rowCount.value
+  );
+
   function ensureRowActiveForDetail(rowIndex: number): void {
     const current = selectionAndKeyboard.selectionState.value.active;
     if (current && current.rowIndex === rowIndex) return;
@@ -541,6 +702,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     rowWindow: viewportScroll.rowWindow,
     renderedRows,
     rowCount: effectiveRowCount,
+    totalRecordCount,
     grouping,
     activeGroupColumn,
     gridFind,
@@ -571,6 +733,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     handleEditorCommit: selectionAndKeyboard.handleEditorCommit,
     commitDirectValueAndMove: selectionAndKeyboard.commitDirectValueAndMove,
     handleEditorCancel: selectionAndKeyboard.handleEditorCancel,
+    creatingInlineOption,
+    createInlineOption,
     locateEditedCell,
     handleConflictUseMine: selectionAndKeyboard.handleConflictUseMine,
     handleConflictUseLatest: selectionAndKeyboard.handleConflictUseLatest,
@@ -598,7 +762,10 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       copySelection: copyController.copySelection,
       cancelCopy: copyController.cancelCopy,
       getPasteState: () => pasteAndFill.state.value,
+      getPendingPasteAppend: () => pasteAndFill.pendingPasteAppend.value,
       pasteClipboardData: pasteAndFill.pasteClipboardData,
+      confirmPasteAppend: pasteAndFill.confirmPasteAppend,
+      cancelPasteAppend: pasteAndFill.cancelPasteAppend,
       clearSelection: pasteAndFill.clearSelection,
       cutSelection,
       fillToCell: pasteAndFill.fillToCell,
@@ -631,6 +798,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       getCacheStats: () =>
         grouping.isGrouped.value ? grouping.getAggregatedStats() : windowController.getStats(),
       getFindState: () => gridFind.state.value,
+      getTotalRecordCount: () => totalRecordCount.value,
       openFind: gridFind.openFind,
       setFindQuery: gridFind.setQuery,
       nextFindMatch: gridFind.nextMatch,

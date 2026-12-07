@@ -4,11 +4,9 @@ import {
   BaseButton,
   CustomSelect,
   CustomTextInput,
-  IconButton,
   Modal,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
-import { AddIcon, ChevronIcon, DeleteIcon } from '@linnya/renderer-ui/icons';
 import type { BaseColumnTypeId } from '@plugin/base/shared';
 import { computed } from 'vue';
 import {
@@ -18,14 +16,15 @@ import {
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import {
+  findRemovedExistingOptions,
   formatPreviewSampleValue,
+  isOptionEditableColumnType,
   listColumnTypeSelectOptions,
-  listOptionCategorySelectOptions,
-  listOptionColorSelectOptions,
   type GridOptionCategory,
   type GridOptionColor,
 } from '../functions/gridColumnMenu';
 import type { GridActiveColumnDialog } from '../orchestration/useGridColumnMenu';
+import BaseGridOptionListEditor from './BaseGridOptionListEditor.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -70,19 +69,19 @@ const typeSelectOptions = computed<readonly CustomSelectOption<BaseColumnTypeId>
   }))
 );
 
-const categorySelectOptions = computed<readonly CustomSelectOption<GridOptionCategory | ''>[]>(() =>
-  listOptionCategorySelectOptions(props.translate).map(item => ({
-    value: item.value,
-    text: item.text,
-  }))
-);
+const optionsDialogColumnType = computed<'select' | 'multi_select' | 'status'>(() => {
+  const dlg = props.dialog;
+  if (dlg?.kind === 'options' && isOptionEditableColumnType(dlg.column.type)) {
+    return dlg.column.type;
+  }
+  return 'select';
+});
 
-const colorSelectOptions = computed<readonly CustomSelectOption<GridOptionColor | ''>[]>(() =>
-  listOptionColorSelectOptions(props.translate).map(item => ({
-    value: item.value,
-    text: item.text,
-  }))
-);
+const removedExistingOptionNames = computed<readonly string[]>(() => {
+  const dlg = props.dialog;
+  if (!dlg || dlg.kind !== 'options') return [];
+  return findRemovedExistingOptions(dlg.column.options, dlg.drafts).map(opt => opt.name);
+});
 
 const changeTypeSummaryText = computed(() => {
   const dlg = props.dialog;
@@ -196,87 +195,17 @@ function onRenameKeydown(event: KeyboardEvent): void {
     @close="emit('close')"
   >
     <div v-if="dialog?.kind === 'options'" class="base-grid__dialog-body" data-column-dialog="options">
-      <div class="base-grid__option-list">
-        <div
-          v-for="(item, index) in dialog.drafts"
-          :key="item.key"
-          class="base-grid__option-row"
-          :data-option-index="index"
-        >
-          <div class="base-grid__option-name">
-            <CustomTextInput
-              size="compact"
-              :model-value="item.name"
-              :placeholder="tGrid('base.grid.column.optionsNamePlaceholder')"
-              :disabled="dialog.busy"
-              @update:model-value="emit('updateOption', item.key, { name: $event })"
-            />
-          </div>
-          <div v-if="dialog.column.type === 'status'" class="base-grid__option-select">
-            <CustomSelect
-              :model-value="item.category"
-              :options="categorySelectOptions"
-              :placeholder="tGrid('base.grid.column.optionsCategoryPlaceholder')"
-              :disabled="dialog.busy"
-              use-portal-to-body
-              @update:model-value="emit('updateOption', item.key, { category: $event })"
-            />
-          </div>
-          <div class="base-grid__option-select">
-            <CustomSelect
-              :model-value="item.color"
-              :options="colorSelectOptions"
-              :placeholder="tGrid('base.grid.column.optionsColorPlaceholder')"
-              :disabled="dialog.busy"
-              use-portal-to-body
-              @update:model-value="emit('updateOption', item.key, { color: $event })"
-            />
-          </div>
-          <div class="base-grid__option-row-actions">
-            <IconButton
-              size="xs"
-              variant="ghost"
-              :disabled="dialog.busy || index === 0"
-              :label="tGrid('base.grid.column.optionsMoveUpAria')"
-              @click="emit('moveOption', index, -1)"
-            >
-              <ChevronIcon direction="up" />
-            </IconButton>
-            <IconButton
-              size="xs"
-              variant="ghost"
-              :disabled="dialog.busy || index === dialog.drafts.length - 1"
-              :label="tGrid('base.grid.column.optionsMoveDownAria')"
-              @click="emit('moveOption', index, 1)"
-            >
-              <ChevronIcon direction="down" />
-            </IconButton>
-            <IconButton
-              size="xs"
-              variant="ghost"
-              tone="danger"
-              :disabled="dialog.busy"
-              :label="tGrid('base.grid.column.optionsRemoveAria')"
-              @click="emit('removeOption', item.key)"
-            >
-              <DeleteIcon />
-            </IconButton>
-          </div>
-        </div>
-      </div>
-
-      <div class="base-grid__option-toolbar">
-        <BaseButton
-          variant="secondary"
-          size="sm"
-          :disabled="dialog.busy"
-          data-option-add="true"
-          @click="emit('addOption')"
-        >
-          <template #icon><AddIcon /></template>
-          {{ tGrid('base.grid.column.optionsAdd') }}
-        </BaseButton>
-      </div>
+      <BaseGridOptionListEditor
+        :column-type="optionsDialogColumnType"
+        :drafts="dialog.drafts"
+        :busy="dialog.busy"
+        :removed-existing-names="removedExistingOptionNames"
+        :translate="translate"
+        @add-option="emit('addOption')"
+        @remove-option="emit('removeOption', $event)"
+        @update-option="(key, patch) => emit('updateOption', key, patch)"
+        @move-option="(index, delta) => emit('moveOption', index, delta)"
+      />
 
       <p v-if="dialog.error" class="base-grid__dialog-error" role="alert">
         {{ dialog.error }}
