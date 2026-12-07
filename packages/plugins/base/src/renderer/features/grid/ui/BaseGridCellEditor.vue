@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { BaseButton, applyTextareaAutoResize } from '@linnya/renderer-ui';
 import { nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue';
+import {
+  defaultGridMessageTranslate,
+  formatGridMessage,
+  type GridMessageKey,
+  type GridTranslateFn,
+} from '../definitions/gridMessages';
 import type { BaseGridRowHeight } from '../definitions/gridTypes';
 import {
   shouldBlockEditKeyForIme,
@@ -21,6 +27,7 @@ const props = withDefaults(
     rowHeight?: BaseGridRowHeight;
     maxEditorHeight?: number;
     openUpward?: boolean;
+    translate?: GridTranslateFn;
   }>(),
   {
     conflict: null,
@@ -28,8 +35,13 @@ const props = withDefaults(
     rowHeight: 36,
     maxEditorHeight: 240,
     openUpward: false,
+    translate: defaultGridMessageTranslate,
   }
 );
+
+function tGrid(key: GridMessageKey): string {
+  return formatGridMessage(props.translate, key);
+}
 
 const emit = defineEmits<{
   'update:draft': [value: string];
@@ -210,18 +222,22 @@ onBeforeUnmount(() => {
       data-conflict-panel="true"
     >
       <div class="base-grid__conflict-title">
-        {{ conflict.rowMissing ? '版本冲突：该行已不存在' : '版本冲突：单元格已被其他人更新' }}
+        {{
+          conflict.rowMissing
+            ? tGrid('base.grid.conflict.titleMissing')
+            : tGrid('base.grid.conflict.titleUpdated')
+        }}
       </div>
       <div v-if="!conflict.rowMissing" class="base-grid__conflict-row">
-        <span class="base-grid__conflict-label">对方最新值</span>
+        <span class="base-grid__conflict-label">{{ tGrid('base.grid.conflict.latestLabel') }}</span>
         <span class="base-grid__conflict-value" data-conflict-latest="true">
-          {{ conflict.latestDisplay || '（空）' }}
+          {{ conflict.latestDisplay || tGrid('base.grid.conflict.emptyValue') }}
         </span>
       </div>
       <div class="base-grid__conflict-row">
-        <span class="base-grid__conflict-label">我的草稿</span>
+        <span class="base-grid__conflict-label">{{ tGrid('base.grid.conflict.draftLabel') }}</span>
         <span class="base-grid__conflict-value" data-conflict-draft="true">
-          {{ draft || '（空）' }}
+          {{ draft || tGrid('base.grid.conflict.emptyValue') }}
         </span>
       </div>
       <div class="base-grid__conflict-actions">
@@ -233,7 +249,7 @@ onBeforeUnmount(() => {
           data-conflict-action="use-mine"
           @click="emit('resolveConflictUseMine')"
         >
-          用我的
+          {{ tGrid('base.grid.conflict.useMine') }}
         </BaseButton>
         <BaseButton
           variant="secondary"
@@ -242,7 +258,7 @@ onBeforeUnmount(() => {
           data-conflict-action="use-latest"
           @click="emit('resolveConflictUseLatest')"
         >
-          用最新的
+          {{ tGrid('base.grid.conflict.useLatest') }}
         </BaseButton>
       </div>
     </div>

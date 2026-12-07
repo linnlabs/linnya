@@ -1,6 +1,7 @@
 import type { JsonValue } from '@app/schemas';
 import { computed, shallowRef, watch, type Ref } from 'vue';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
+import type { GridTranslateFn } from '../definitions/gridMessages';
 import type { BaseGridMutationPort } from '../definitions/gridMutationPort';
 import type {
   BaseGridColumn,
@@ -28,6 +29,7 @@ export interface GridRuntimeOptions {
   readonly clipboardWriter?: Ref<GridClipboardWriter | undefined>;
   readonly copyLimits?: GridCopyLimits;
   readonly pasteLimits?: GridPasteLimits;
+  readonly translate?: Ref<GridTranslateFn>;
 }
 
 /**
@@ -129,6 +131,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       windowController.isRangeLoaded(first, last, columnIds),
     clipboardWriter: options.clipboardWriter,
     limits: options.copyLimits,
+    translate: options.translate,
   });
 
   const activeCellRef = computed(() => selectionAndKeyboard.selectionState.value.active);
@@ -154,6 +157,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     selectRangeBounds: selectionAndKeyboard.selectRangeBounds,
     revealCell: viewportScroll.revealCell,
     limits: options.pasteLimits,
+    translate: options.translate,
   });
 
   const structureOps = useGridStructureOps({
@@ -190,6 +194,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
         selectionAndKeyboard.scrollToRow(located);
       }
     },
+    translate: options.translate,
   });
 
   watch(structureOps.columnWidthPreview, preview => {

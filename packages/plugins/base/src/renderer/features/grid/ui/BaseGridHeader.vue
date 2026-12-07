@@ -3,23 +3,39 @@ import { IconButton } from '@linnya/renderer-ui';
 import { CloseIcon } from '@linnya/renderer-ui/icons';
 import { shallowRef } from 'vue';
 import type { GridCellEditorRegistration } from '../definitions/cellEditorRegistry';
+import {
+  defaultGridMessageTranslate,
+  formatGridMessage,
+  type GridMessageKey,
+  type GridTranslateFn,
+} from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import type { HorizontalScrollMetrics, SplitGridColumnsResult } from '../functions/columnLayout';
 import type { VirtualColumnEntry } from '../orchestration/useGridColumnLayout';
 import type { ColumnDragState } from '../orchestration/useGridStructureOps';
 
-const props = defineProps<{
-  resolvedColumns: readonly BaseGridColumn[];
-  columnSplit: SplitGridColumnsResult;
-  frozenLeftRegistration: GridCellEditorRegistration | null;
-  virtualColumns: readonly VirtualColumnEntry[];
-  horizontalMetrics: HorizontalScrollMetrics;
-  columnDrag: ColumnDragState | null;
-  canResizeColumns: boolean;
-  canReorderColumns: boolean;
-  canHideColumns: boolean;
-  actionsLabel: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    resolvedColumns: readonly BaseGridColumn[];
+    columnSplit: SplitGridColumnsResult;
+    frozenLeftRegistration: GridCellEditorRegistration | null;
+    virtualColumns: readonly VirtualColumnEntry[];
+    horizontalMetrics: HorizontalScrollMetrics;
+    columnDrag: ColumnDragState | null;
+    canResizeColumns: boolean;
+    canReorderColumns: boolean;
+    canHideColumns: boolean;
+    actionsLabel: string;
+    translate?: GridTranslateFn;
+  }>(),
+  {
+    translate: defaultGridMessageTranslate,
+  }
+);
+
+function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
+  return formatGridMessage(props.translate, key, params);
+}
 
 const emit = defineEmits<{
   resizeStart: [columnId: string, currentWidth: number, event: MouseEvent];
@@ -124,7 +140,9 @@ function onHeaderDoubleClick(event: MouseEvent): void {
           :data-column-id="columnSplit.frozenLeftColumn.id"
           role="separator"
           aria-orientation="vertical"
-          :aria-label="`调整列宽：${columnSplit.frozenLeftColumn.label}`"
+          :aria-label="
+            tGrid('base.grid.column.resizeAria', { column: columnSplit.frozenLeftColumn.label })
+          "
         />
       </div>
 
@@ -158,7 +176,7 @@ function onHeaderDoubleClick(event: MouseEvent): void {
             <IconButton
               size="xs"
               variant="ghost"
-              :label="`隐藏列：${entry.column.label}`"
+              :label="tGrid('base.grid.column.hideAria', { column: entry.column.label })"
               data-col-action="hide"
               :data-column-id="entry.column.id"
               @click.stop="emit('hideColumn', entry.column.id)"
@@ -173,7 +191,7 @@ function onHeaderDoubleClick(event: MouseEvent): void {
             :data-column-id="entry.column.id"
             role="separator"
             aria-orientation="vertical"
-            :aria-label="`调整列宽：${entry.column.label}`"
+            :aria-label="tGrid('base.grid.column.resizeAria', { column: entry.column.label })"
           />
         </div>
       </div>

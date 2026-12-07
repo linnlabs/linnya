@@ -8,6 +8,12 @@ import type {
 } from '@plugin/base/shared';
 import { computed, onBeforeUnmount, shallowRef, type ComputedRef, type Ref } from 'vue';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
+import {
+  defaultGridMessageTranslate,
+  formatGridMessage,
+  resolveGridText,
+  type GridTranslateFn,
+} from '../definitions/gridMessages';
 import type {
   BaseGridMutationPort,
   GridBatchCellIssue,
@@ -57,6 +63,7 @@ export interface GridPasteAndFillOptions {
   readonly selectRangeBounds: (bounds: GridRectBounds) => void;
   readonly revealCell: (rowIndex: number | null, columnIndex: number | null) => void;
   readonly limits?: GridPasteLimits;
+  readonly translate?: Ref<GridTranslateFn>;
 }
 
 function buildIssueKeyByIndex(rowIndex: number, columnId: string): string {
@@ -73,6 +80,8 @@ function buildIssueKeyById(rowId: string, columnId: string): string {
  */
 export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
   const limits = options.limits ?? DEFAULT_GRID_PASTE_LIMITS;
+  const getTranslate = (): GridTranslateFn =>
+    options.translate?.value ?? defaultGridMessageTranslate;
   const state = shallowRef<GridPasteAndFillState>({
     busy: false,
     summaryMessage: null,
@@ -188,10 +197,11 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
     readonly selectAfterSuccess: GridRectBounds;
   }): Promise<boolean> {
     const port = options.mutationPort.value;
+    const translate = getTranslate();
     if (!port?.writeCellBatch) {
       state.value = {
         busy: false,
-        summaryMessage: '当前视图未接入批量写入能力，未写入任何单元格。',
+        summaryMessage: formatGridMessage(translate, 'base.grid.batch.writeUnavailable'),
         issues: [],
       };
       return false;
@@ -208,6 +218,7 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
         registry: options.editorRegistry.value,
         getRow: () => undefined,
         limits,
+        translate,
       });
       if (!rejected.ok) {
         state.value = {
@@ -246,6 +257,7 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
         registry: options.editorRegistry.value,
         getRow: index => loadedRows.get(index) ?? options.getCachedRow(index),
         limits,
+        translate,
       });
 
       if (!plan.ok) {
@@ -295,7 +307,10 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
     } catch (error) {
       state.value = {
         busy: false,
-        summaryMessage: error instanceof Error ? error.message : '批量写入失败，未写入任何单元格。',
+        summaryMessage:
+          error instanceof Error
+            ? resolveGridText(translate, error.message)
+            : formatGridMessage(translate, 'base.grid.batch.writeFailed'),
         issues: [],
       };
       return false;

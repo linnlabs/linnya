@@ -3,6 +3,16 @@ export {
   BASE_GRID_HEADER_HEIGHT,
   BASE_GRID_ROW_HEIGHTS,
 } from './definitions/gridTypes';
+export {
+  GRID_MESSAGES_EN,
+  GRID_MESSAGES_ZH,
+  defaultGridMessageTranslate,
+  formatGridMessage,
+  interpolateGridMessage,
+  isGridMessageKey,
+  resolveGridText,
+} from './definitions/gridMessages';
+export type { GridMessageKey, GridTranslateFn } from './definitions/gridMessages';
 export type {
   BaseGridColumn,
   BaseGridRowHeight,

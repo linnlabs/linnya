@@ -1,6 +1,12 @@
 import type { JsonValue } from '@app/schemas';
 import type { BaseWindowRow } from '@plugin/base/shared';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
+import {
+  defaultGridMessageTranslate,
+  formatGridMessage,
+  resolveGridText,
+  type GridTranslateFn,
+} from '../definitions/gridMessages';
 import type {
   GridBatchCellChange,
   GridBatchCellIssue,
@@ -374,8 +380,10 @@ export function planBatchCellChanges(input: {
   readonly registry: GridCellEditorRegistry;
   readonly getRow: (rowIndex: number) => BaseWindowRow | undefined;
   readonly limits?: GridPasteLimits;
+  readonly translate?: GridTranslateFn;
 }): GridBatchPlanResult {
   const limits = input.limits ?? DEFAULT_GRID_PASTE_LIMITS;
+  const translate = input.translate ?? defaultGridMessageTranslate;
   const rowCount = input.matrix.length;
   const colCount = rowCount > 0 ? input.matrix[0].length : 0;
   const cellCount = rowCount * colCount;
@@ -383,7 +391,7 @@ export function planBatchCellChanges(input: {
   if (rowCount === 0 || colCount === 0) {
     return {
       ok: false,
-      summaryMessage: '剪贴板里没有可粘贴的单元格内容。',
+      summaryMessage: formatGridMessage(translate, 'base.grid.batch.emptyClipboard'),
       issues: [],
       targetBounds: null,
     };
@@ -392,7 +400,10 @@ export function planBatchCellChanges(input: {
   if (rowCount > limits.maxRows) {
     return {
       ok: false,
-      summaryMessage: `单次批量写入上限为 ${limits.maxRows} 行，当前为 ${rowCount} 行，未写入任何单元格，请缩小范围或改用导入。`,
+      summaryMessage: formatGridMessage(translate, 'base.grid.batch.tooManyRows', {
+        maxRows: limits.maxRows,
+        rowCount,
+      }),
       issues: [],
       targetBounds: input.targetBounds,
     };
@@ -400,7 +411,10 @@ export function planBatchCellChanges(input: {
   if (cellCount > limits.maxCells) {
     return {
       ok: false,
-      summaryMessage: `单次批量写入上限为 ${limits.maxCells.toLocaleString('en-US')} 个单元格，当前为 ${cellCount.toLocaleString('en-US')} 个，未写入任何单元格，请缩小范围或改用导入。`,
+      summaryMessage: formatGridMessage(translate, 'base.grid.batch.tooManyCells', {
+        maxCells: limits.maxCells.toLocaleString('en-US'),
+        cellCount: cellCount.toLocaleString('en-US'),
+      }),
       issues: [],
       targetBounds: input.targetBounds,
     };
@@ -425,7 +439,10 @@ export function planBatchCellChanges(input: {
           rowId: null,
           columnId: column?.id ?? null,
           code: 'out_of_bounds',
-          message: `第 ${rowIndex + 1} 行超出当前视图可见行数（共 ${input.visibleRowCount} 行）`,
+          message: formatGridMessage(translate, 'base.grid.batch.rowOutOfBounds', {
+            row: rowIndex + 1,
+            total: input.visibleRowCount,
+          }),
         });
         continue;
       }
@@ -436,7 +453,10 @@ export function planBatchCellChanges(input: {
           rowId: row?.rowId ?? null,
           columnId: null,
           code: 'out_of_bounds',
-          message: `第 ${colIndex + 1} 列超出当前视图可见列数（共 ${input.visibleColumns.length} 列）`,
+          message: formatGridMessage(translate, 'base.grid.batch.colOutOfBounds', {
+            col: colIndex + 1,
+            total: input.visibleColumns.length,
+          }),
         });
         continue;
       }
@@ -447,7 +467,9 @@ export function planBatchCellChanges(input: {
           rowId: null,
           columnId: column.id,
           code: 'not_found',
-          message: `第 ${rowIndex + 1} 行未加载或已离开当前视图`,
+          message: formatGridMessage(translate, 'base.grid.batch.rowUnavailable', {
+            row: rowIndex + 1,
+          }),
         });
         continue;
       }
@@ -459,7 +481,9 @@ export function planBatchCellChanges(input: {
           rowId: row.rowId,
           columnId: column.id,
           code: 'readonly',
-          message: `列“${column.label}”为只读，无法写入`,
+          message: formatGridMessage(translate, 'base.grid.batch.readonlyColumn', {
+            column: column.label,
+          }),
         });
         continue;
       }
@@ -471,7 +495,10 @@ export function planBatchCellChanges(input: {
           rowId: row.rowId,
           columnId: column.id,
           code: 'invalid_value',
-          message: `${column.label}：${parsed.message}`,
+          message: formatGridMessage(translate, 'base.grid.batch.invalidCell', {
+            column: column.label,
+            reason: resolveGridText(translate, parsed.message),
+          }),
         });
         continue;
       }
@@ -490,7 +517,10 @@ export function planBatchCellChanges(input: {
   if (issues.length > 0) {
     return {
       ok: false,
-      summaryMessage: `整批未写入：发现 ${issues.length} 处问题（首处：${issues[0].message}）`,
+      summaryMessage: formatGridMessage(translate, 'base.grid.batch.summaryRejected', {
+        count: issues.length,
+        first: issues[0].message,
+      }),
       issues,
       targetBounds: input.targetBounds,
     };

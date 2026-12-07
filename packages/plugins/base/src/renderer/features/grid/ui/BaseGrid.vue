@@ -4,6 +4,11 @@ import { AddIcon, DeleteIcon } from '@linnya/renderer-ui/icons';
 import { computed, shallowRef } from 'vue';
 import { defaultGridText } from '../../localization/messages';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
+import {
+  formatGridMessage,
+  resolveGridText,
+  type GridMessageKey,
+} from '../definitions/gridMessages';
 import type { BaseGridMutationPort } from '../definitions/gridMutationPort';
 import type {
   BaseGridColumn,
@@ -104,7 +109,12 @@ const {
   clipboardWriter: computed(() => props.clipboardWriter),
   copyLimits: props.copyLimits,
   pasteLimits: props.pasteLimits,
+  translate: computed(() => props.translate),
 });
+
+function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
+  return formatGridMessage(props.translate, key, params);
+}
 
 const maxEditorHeight = computed(() =>
   computeMultilineEditorMaxHeight(viewportHeight.value, props.rowHeight)
@@ -118,7 +128,7 @@ const canHideColumns = computed(
 const canInsertRows = computed(() => Boolean(props.mutationPort?.insertRowBelow));
 const canDeleteRows = computed(() => Boolean(props.mutationPort?.deleteRows));
 const hasRowReorderPort = computed(() => Boolean(props.mutationPort?.reorderRows));
-const rowReorderCheck = computed(() => checkManualRowReorderAllowed(sorts.value));
+const rowReorderCheck = computed(() => checkManualRowReorderAllowed(sorts.value, props.translate));
 const hoveredRowIndex = shallowRef<number | null>(null);
 
 function onBodyMouseMove(event: MouseEvent): void {
@@ -149,32 +159,35 @@ const statusBanner = computed(() => {
   if (copyController.state.value.active) {
     return {
       isError: false,
-      text: `正在准备复制内容：${copyController.state.value.loadedRows} / ${copyController.state.value.totalRows} 行`,
-      actionLabel: '取消',
+      text: tGrid('base.grid.copy.progress', {
+        loaded: copyController.state.value.loadedRows,
+        total: copyController.state.value.totalRows,
+      }),
+      actionLabel: tGrid('base.grid.action.cancel'),
       onAction: copyController.cancelCopy,
     };
   }
   if (copyController.state.value.errorMessage) {
     return {
       isError: true,
-      text: copyController.state.value.errorMessage,
-      actionLabel: '关闭',
+      text: resolveGridText(props.translate, copyController.state.value.errorMessage),
+      actionLabel: tGrid('base.grid.action.close'),
       onAction: copyController.dismissError,
     };
   }
   if (pasteAndFill.state.value.summaryMessage) {
     return {
       isError: true,
-      text: pasteAndFill.state.value.summaryMessage,
-      actionLabel: '清除标注',
+      text: resolveGridText(props.translate, pasteAndFill.state.value.summaryMessage),
+      actionLabel: tGrid('base.grid.action.clearIssues'),
       onAction: pasteAndFill.clearIssues,
     };
   }
   if (structureOps.noticeMessage.value) {
     return {
       isError: true,
-      text: structureOps.noticeMessage.value,
-      actionLabel: '关闭',
+      text: resolveGridText(props.translate, structureOps.noticeMessage.value),
+      actionLabel: tGrid('base.grid.action.close'),
       onAction: structureOps.clearNotice,
     };
   }
@@ -210,7 +223,9 @@ function isEditorUpward(physicalTop: number): boolean {
 
 function deleteSelectedLabel(): string {
   const count = selectionBounds.value?.rowCount ?? 1;
-  return count > 1 ? `删除选中的 ${count} 行` : '删除当前行';
+  return count > 1
+    ? tGrid('base.grid.row.deleteSelectedAria', { count })
+    : tGrid('base.grid.row.deleteCurrentAria');
 }
 
 defineExpose(exposed);
@@ -267,6 +282,7 @@ defineExpose(exposed);
         :can-reorder-columns="canReorderColumns"
         :can-hide-columns="canHideColumns"
         :actions-label="translate('base.grid.actions')"
+        :translate="translate"
         @resize-start="structureOps.onColumnResizeMouseDown"
         @resize-auto-fit="structureOps.autoFitColumnWidth"
         @reorder-start="structureOps.onColumnHeaderDragStart"
@@ -390,7 +406,7 @@ defineExpose(exposed);
               :data-row-index="item.slot.index"
               :data-disabled="!rowReorderCheck.allowed ? 'true' : undefined"
               :aria-disabled="!rowReorderCheck.allowed ? 'true' : undefined"
-              :title="rowReorderCheck.reason ?? '拖动调整行顺序'"
+              :title="rowReorderCheck.reason ?? tGrid('base.grid.row.dragHandleTitle')"
             />
             <BaseGridCellEditor
               v-if="
@@ -405,12 +421,13 @@ defineExpose(exposed);
               :align="frozenLeftRegistration.align"
               :error-message="
                 editController.session.value.errorMessage
-                  ? translate(editController.session.value.errorMessage)
+                  ? resolveGridText(translate, editController.session.value.errorMessage)
                   : null
               "
               :conflict="editController.session.value.conflict"
               :submitting="editController.session.value.submitting"
               :field-label="columnSplit.frozenLeftColumn.label"
+              :translate="translate"
               :multiline="
                 shouldUseMultilineEditor({
                   registration: frozenLeftRegistration,
@@ -534,12 +551,13 @@ defineExpose(exposed);
                 :align="entry.registration.align"
                 :error-message="
                   editController.session.value.errorMessage
-                    ? translate(editController.session.value.errorMessage)
+                    ? resolveGridText(translate, editController.session.value.errorMessage)
                     : null
                 "
                 :conflict="editController.session.value.conflict"
                 :submitting="editController.session.value.submitting"
                 :field-label="entry.column.label"
+                :translate="translate"
                 :multiline="
                   shouldUseMultilineEditor({
                     registration: entry.registration,
@@ -596,7 +614,7 @@ defineExpose(exposed);
                 v-if="canInsertRows"
                 size="xs"
                 variant="ghost"
-                label="在当前行下方新增一行"
+                :label="tGrid('base.grid.row.insertBelowAria')"
                 data-row-action="insert-below"
                 @click.stop="structureOps.insertRowBelowActive()"
               >

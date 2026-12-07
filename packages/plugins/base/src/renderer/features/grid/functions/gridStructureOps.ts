@@ -1,5 +1,10 @@
 import { clamp } from '@linnya/foundation';
 import type { BaseSort } from '@plugin/base/shared';
+import {
+  defaultGridMessageTranslate,
+  formatGridMessage,
+  type GridTranslateFn,
+} from '../definitions/gridMessages';
 
 export const BASE_GRID_MIN_COLUMN_WIDTH = 64;
 export const BASE_GRID_MAX_COLUMN_WIDTH = 640;
@@ -92,19 +97,27 @@ export function planColumnReorder(input: {
   readonly draggedColumnId: string;
   readonly targetColumnId: string;
   readonly placement: GridDropPlacement;
+  readonly translate?: GridTranslateFn;
 }): ColumnReorderPlan {
   const { columnIds, draggedColumnId, targetColumnId, placement } = input;
+  const translate = input.translate ?? defaultGridMessageTranslate;
   const fromIndex = columnIds.indexOf(draggedColumnId);
   const targetIndex = columnIds.indexOf(targetColumnId);
 
   if (fromIndex < 0 || targetIndex < 0) {
-    return { ok: false, message: '找不到要调整顺序的列。' };
+    return { ok: false, message: formatGridMessage(translate, 'base.grid.column.reorderNotFound') };
   }
   if (fromIndex === 0) {
-    return { ok: false, message: '标题列固定在首列，不能调整顺序。' };
+    return {
+      ok: false,
+      message: formatGridMessage(translate, 'base.grid.column.titlePinnedReorder'),
+    };
   }
   if (targetIndex === 0 && placement === 'before') {
-    return { ok: false, message: '标题列始终保持在第一列，不能把其他列拖到它前面。' };
+    return {
+      ok: false,
+      message: formatGridMessage(translate, 'base.grid.column.titlePinnedBefore'),
+    };
   }
   if (draggedColumnId === targetColumnId) {
     return { ok: true, changed: false, orderedColumnIds: columnIds.slice() };
@@ -127,17 +140,18 @@ export function planColumnReorder(input: {
  */
 export function planColumnHide(
   columnIds: readonly string[],
-  columnId: string
+  columnId: string,
+  translate: GridTranslateFn = defaultGridMessageTranslate
 ): ColumnHidePlan {
   const index = columnIds.indexOf(columnId);
   if (index < 0) {
-    return { ok: false, message: '找不到要隐藏的列。' };
+    return { ok: false, message: formatGridMessage(translate, 'base.grid.column.hideNotFound') };
   }
   if (index === 0) {
-    return { ok: false, message: '标题列不能隐藏。' };
+    return { ok: false, message: formatGridMessage(translate, 'base.grid.column.titleCannotHide') };
   }
   if (columnIds.length <= 1) {
-    return { ok: false, message: '表格至少需要保留一列。' };
+    return { ok: false, message: formatGridMessage(translate, 'base.grid.column.keepAtLeastOne') };
   }
   return {
     ok: true,
@@ -149,12 +163,13 @@ export function planColumnHide(
  * 视图设有任意显式排序时，行的先后由排序规则决定，禁止手动拖动行顺序并给出明确原因。
  */
 export function checkManualRowReorderAllowed(
-  sorts: readonly BaseSort[]
+  sorts: readonly BaseSort[],
+  translate: GridTranslateFn = defaultGridMessageTranslate
 ): ManualRowReorderCheck {
   if (sorts.length > 0) {
     return {
       allowed: false,
-      reason: '当前视图已设置排序，不能拖动调整手动顺序；请先清除排序后再拖动行。',
+      reason: formatGridMessage(translate, 'base.grid.row.reorderBlockedSorted'),
     };
   }
   return { allowed: true, reason: null };
@@ -172,8 +187,10 @@ export function planRowDragReorder(input: {
   readonly selectionRowRange: { readonly startRow: number; readonly endRow: number } | null;
   readonly totalRows: number;
   readonly maxBatchRows?: number;
+  readonly translate?: GridTranslateFn;
 }): RowDragReorderPlan {
   const maxBatchRows = input.maxBatchRows ?? DEFAULT_MAX_ROW_STRUCTURE_BATCH;
+  const translate = input.translate ?? defaultGridMessageTranslate;
   if (input.totalRows <= 1) {
     return { ok: true, changed: false, movingRowIndices: [], beforeRowIndex: null, afterRowIndex: null };
   }
@@ -183,7 +200,7 @@ export function planRowDragReorder(input: {
     input.targetRowIndex < 0 ||
     input.targetRowIndex >= input.totalRows
   ) {
-    return { ok: false, message: '拖动目标超出当前视图行数范围。' };
+    return { ok: false, message: formatGridMessage(translate, 'base.grid.row.dragOutOfBounds') };
   }
 
   const dragInSelection =
@@ -198,7 +215,10 @@ export function planRowDragReorder(input: {
   if (moveCount > maxBatchRows) {
     return {
       ok: false,
-      message: `单次最多拖动 ${maxBatchRows} 行，当前选中 ${moveCount} 行，请缩小选区。`,
+      message: formatGridMessage(translate, 'base.grid.row.dragTooMany', {
+        maxRows: maxBatchRows,
+        count: moveCount,
+      }),
     };
   }
 

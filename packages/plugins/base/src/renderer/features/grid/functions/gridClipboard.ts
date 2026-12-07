@@ -1,5 +1,10 @@
 import type { JsonValue } from '@app/schemas';
 import type { GridCellEditorRegistration } from '../definitions/cellEditorRegistry';
+import {
+  defaultGridMessageTranslate,
+  formatGridMessage,
+  type GridTranslateFn,
+} from '../definitions/gridMessages';
 import type { GridNormalizedBounds } from './gridSelection';
 
 export const DEFAULT_MAX_COPY_ROWS = 10_000;
@@ -51,7 +56,8 @@ export type GridClipboardWriter = (payload: GridClipboardPayload) => Promise<voi
 
 export function validateCopyRange(
   bounds: Pick<GridNormalizedBounds, 'startRow' | 'endRow' | 'startCol' | 'endCol'>,
-  limits: GridCopyLimits = DEFAULT_GRID_COPY_LIMITS
+  limits: GridCopyLimits = DEFAULT_GRID_COPY_LIMITS,
+  translate: GridTranslateFn = defaultGridMessageTranslate
 ): GridCopyRangeValidation {
   const rowCount = Math.max(0, bounds.endRow - bounds.startRow + 1);
   const colCount = Math.max(0, bounds.endCol - bounds.startCol + 1);
@@ -64,7 +70,10 @@ export function validateCopyRange(
       rowCount,
       colCount,
       cellCount,
-      message: `单次复制上限为 ${limits.maxRows.toLocaleString('en-US')} 行，当前选中 ${rowCount.toLocaleString('en-US')} 行，请缩小选区或改用导出。`,
+      message: formatGridMessage(translate, 'base.grid.copy.tooManyRows', {
+        maxRows: limits.maxRows.toLocaleString('en-US'),
+        rowCount: rowCount.toLocaleString('en-US'),
+      }),
     };
   }
   if (cellCount > limits.maxCells) {
@@ -74,7 +83,10 @@ export function validateCopyRange(
       rowCount,
       colCount,
       cellCount,
-      message: `单次复制上限为 ${limits.maxCells.toLocaleString('en-US')} 个单元格，当前选中 ${cellCount.toLocaleString('en-US')} 个，请缩小选区或改用导出。`,
+      message: formatGridMessage(translate, 'base.grid.copy.tooManyCells', {
+        maxCells: limits.maxCells.toLocaleString('en-US'),
+        cellCount: cellCount.toLocaleString('en-US'),
+      }),
     };
   }
   return {

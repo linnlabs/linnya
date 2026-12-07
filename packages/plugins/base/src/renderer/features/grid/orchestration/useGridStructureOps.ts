@@ -7,6 +7,11 @@ import type {
 } from '@plugin/base/shared';
 import { onBeforeUnmount, shallowRef, type ComputedRef, type Ref } from 'vue';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
+import {
+  defaultGridMessageTranslate,
+  formatGridMessage,
+  type GridTranslateFn,
+} from '../definitions/gridMessages';
 import type { BaseGridMutationPort } from '../definitions/gridMutationPort';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import { resolveCellEditorRegistration } from '../functions/cellEditors';
@@ -57,6 +62,7 @@ export interface GridStructureOpsOptions {
   readonly getLoadedRowRange: () => { readonly first: number; readonly last: number };
   readonly refreshWindow: () => void;
   readonly focusRowById: (rowId: string) => Promise<void>;
+  readonly translate?: Ref<GridTranslateFn>;
 }
 
 /**
@@ -64,6 +70,8 @@ export interface GridStructureOpsOptions {
  * 所有持久化变更统一交由 `BaseGridMutationPort` 窄入口落库。
  */
 export function useGridStructureOps(options: GridStructureOpsOptions) {
+  const getTranslate = (): GridTranslateFn =>
+    options.translate?.value ?? defaultGridMessageTranslate;
   const noticeMessage = shallowRef<string | null>(null);
   const columnWidthPreview = shallowRef<ColumnWidthPreview | null>(null);
   const columnDrag = shallowRef<ColumnDragState | null>(null);
@@ -136,7 +144,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
   async function commitColumnWidth(columnId: string, rawWidth: number): Promise<boolean> {
     const port = options.mutationPort.value;
     if (!port?.resizeColumn) {
-      noticeMessage.value = '当前视图未接入列宽保存能力。';
+      noticeMessage.value = formatGridMessage(getTranslate(), 'base.grid.column.resizeUnavailable');
       return false;
     }
     const width = clampColumnWidth(rawWidth);
@@ -211,11 +219,13 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     targetColumnId: string,
     placement: GridDropPlacement
   ): Promise<boolean> {
+    const translate = getTranslate();
     const plan = planColumnReorder({
       columnIds: options.allColumnIds.value,
       draggedColumnId,
       targetColumnId,
       placement,
+      translate,
     });
     if (!plan.ok) {
       noticeMessage.value = plan.message;
@@ -225,7 +235,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
 
     const port = options.mutationPort.value;
     if (!port?.reorderColumns) {
-      noticeMessage.value = '当前视图未接入列顺序保存能力。';
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.column.reorderUnavailable');
       return false;
     }
     const result = await port.reorderColumns({
@@ -294,7 +304,10 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
   function onColumnHeaderDragStart(columnId: string, event: MouseEvent): void {
     if (event.button !== 0) return;
     if (columnId === options.allColumnIds.value[0]) {
-      noticeMessage.value = '标题列固定在首列，不能调整顺序。';
+      noticeMessage.value = formatGridMessage(
+        getTranslate(),
+        'base.grid.column.titlePinnedReorder'
+      );
       return;
     }
     columnDrag.value = {
@@ -310,14 +323,15 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
 
   // ---------- 隐藏列 ----------
   async function hideColumn(columnId: string): Promise<boolean> {
-    const plan = planColumnHide(options.allColumnIds.value, columnId);
+    const translate = getTranslate();
+    const plan = planColumnHide(options.allColumnIds.value, columnId, translate);
     if (!plan.ok) {
       noticeMessage.value = plan.message;
       return false;
     }
     const port = options.mutationPort.value;
     if (!port?.hideColumn) {
-      noticeMessage.value = '当前视图未接入隐藏列保存能力。';
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.column.hideUnavailable');
       return false;
     }
     const result = await port.hideColumn({
@@ -336,7 +350,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
   async function insertRowBelowActive(): Promise<string | null> {
     const port = options.mutationPort.value;
     if (!port?.insertRowBelow) {
-      noticeMessage.value = '当前视图未接入新增行能力。';
+      noticeMessage.value = formatGridMessage(getTranslate(), 'base.grid.row.insertUnavailable');
       return null;
     }
     const active = options.activeCell.value;
@@ -362,22 +376,26 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
 
   // ---------- 删除选中的行 ----------
   async function deleteSelectedRows(): Promise<number> {
+    const translate = getTranslate();
     const port = options.mutationPort.value;
     if (!port?.deleteRows) {
-      noticeMessage.value = '当前视图未接入删除行能力。';
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.deleteUnavailable');
       return 0;
     }
     const bounds = options.selectionBounds.value;
     if (!bounds || options.rowCount.value <= 0) return 0;
 
     if (bounds.rowCount > DEFAULT_MAX_ROW_STRUCTURE_BATCH) {
-      noticeMessage.value = `单次最多删除 ${DEFAULT_MAX_ROW_STRUCTURE_BATCH} 行，当前选中 ${bounds.rowCount} 行，请缩小选区。`;
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.deleteTooMany', {
+        maxRows: DEFAULT_MAX_ROW_STRUCTURE_BATCH,
+        count: bounds.rowCount,
+      });
       return 0;
     }
 
     const rowIds = await resolveRowIdsForRange(bounds.startRow, bounds.endRow);
     if (!rowIds || rowIds.length === 0) {
-      noticeMessage.value = '未能读取全部选中行的稳定身份，未删除任何行。';
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.deleteResolveFailed');
       return 0;
     }
 
@@ -400,7 +418,8 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     targetRowIndex: number,
     placement: GridDropPlacement
   ): Promise<boolean> {
-    const allowedCheck = checkManualRowReorderAllowed(options.sorts.value);
+    const translate = getTranslate();
+    const allowedCheck = checkManualRowReorderAllowed(options.sorts.value, translate);
     if (!allowedCheck.allowed) {
       noticeMessage.value = allowedCheck.reason;
       return false;
@@ -413,6 +432,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
       placement,
       selectionRowRange: bounds ? { startRow: bounds.startRow, endRow: bounds.endRow } : null,
       totalRows: options.rowCount.value,
+      translate,
     });
     if (!plan.ok) {
       noticeMessage.value = plan.message;
@@ -422,7 +442,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
 
     const port = options.mutationPort.value;
     if (!port?.reorderRows) {
-      noticeMessage.value = '当前视图未接入手动排序保存能力。';
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.reorderUnavailable');
       return false;
     }
 
@@ -434,7 +454,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
       resolveSingleRowId(plan.afterRowIndex),
     ]);
     if (!movingRowIds || movingRowIds.length !== plan.movingRowIndices.length) {
-      noticeMessage.value = '未能读取待移动行的稳定身份，未调整顺序。';
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.reorderResolveFailed');
       return false;
     }
 
@@ -504,7 +524,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
 
   function onRowDragHandleMouseDown(rowIndex: number, event: MouseEvent): void {
     if (event.button !== 0) return;
-    const allowedCheck = checkManualRowReorderAllowed(options.sorts.value);
+    const allowedCheck = checkManualRowReorderAllowed(options.sorts.value, getTranslate());
     if (!allowedCheck.allowed) {
       noticeMessage.value = allowedCheck.reason;
       return;

@@ -7,6 +7,12 @@ import type {
 } from '@plugin/base/shared';
 import { onScopeDispose, shallowRef, type ComputedRef, type Ref } from 'vue';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
+import {
+  defaultGridMessageTranslate,
+  formatGridMessage,
+  resolveGridText,
+  type GridTranslateFn,
+} from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import { resolveCellEditorRegistration } from '../functions/cellEditors';
 import {
@@ -41,11 +47,15 @@ export interface GridCopyControllerOptions {
   readonly isRangeLoaded: (first: number, last: number, columnIds?: readonly string[]) => boolean;
   readonly clipboardWriter?: Ref<GridClipboardWriter | undefined>;
   readonly limits?: GridCopyLimits;
+  readonly translate?: Ref<GridTranslateFn>;
 }
 
-async function writeToSystemClipboard(payload: GridClipboardPayload): Promise<void> {
+async function writeToSystemClipboard(
+  payload: GridClipboardPayload,
+  translate: GridTranslateFn
+): Promise<void> {
   if (typeof navigator === 'undefined' || !navigator.clipboard) {
-    throw new Error('当前环境不支持写入剪贴板');
+    throw new Error(formatGridMessage(translate, 'base.grid.copy.clipboardUnavailable'));
   }
   if (typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard.write === 'function') {
     const item = new ClipboardItem({
@@ -59,7 +69,7 @@ async function writeToSystemClipboard(payload: GridClipboardPayload): Promise<vo
     await navigator.clipboard.writeText(payload.text);
     return;
   }
-  throw new Error('当前环境不支持写入剪贴板');
+  throw new Error(formatGridMessage(translate, 'base.grid.copy.clipboardUnavailable'));
 }
 
 function createIdleCopyState(): GridCopyState {
@@ -77,6 +87,8 @@ function createIdleCopyState(): GridCopyState {
 export function useGridCopyController(options: GridCopyControllerOptions) {
   const state = shallowRef<GridCopyState>(createIdleCopyState());
   const limits = options.limits ?? DEFAULT_GRID_COPY_LIMITS;
+  const getTranslate = (): GridTranslateFn =>
+    options.translate?.value ?? defaultGridMessageTranslate;
   let activeJobId = 0;
 
   function cancelCopy(): void {
@@ -111,7 +123,7 @@ export function useGridCopyController(options: GridCopyControllerOptions) {
       await customWriter(payload);
       return;
     }
-    await writeToSystemClipboard(payload);
+    await writeToSystemClipboard(payload, getTranslate());
   }
 
   function resolveCopySelectionContext() {
@@ -121,7 +133,7 @@ export function useGridCopyController(options: GridCopyControllerOptions) {
     const selectedColumns = allCols.slice(bounds.startCol, bounds.endCol + 1);
     if (selectedColumns.length === 0) return null;
 
-    const validation = validateCopyRange(bounds, limits);
+    const validation = validateCopyRange(bounds, limits, getTranslate());
     if (!validation.ok) {
       activeJobId += 1;
       state.value = {
@@ -221,11 +233,15 @@ export function useGridCopyController(options: GridCopyControllerOptions) {
       return payload;
     } catch (error) {
       if (jobId !== activeJobId) return null;
+      const translate = getTranslate();
       state.value = {
         active: false,
         loadedRows,
         totalRows,
-        errorMessage: error instanceof Error ? error.message : '复制失败，请重试。',
+        errorMessage:
+          error instanceof Error
+            ? resolveGridText(translate, error.message)
+            : formatGridMessage(translate, 'base.grid.copy.failed'),
       };
       return null;
     }
@@ -248,11 +264,15 @@ export function useGridCopyController(options: GridCopyControllerOptions) {
         return jobId === activeJobId ? cachedPayload : null;
       } catch (error) {
         if (jobId === activeJobId) {
+          const translate = getTranslate();
           state.value = {
             active: false,
             loadedRows: context.totalRows,
             totalRows: context.totalRows,
-            errorMessage: error instanceof Error ? error.message : '写入剪贴板失败。',
+            errorMessage:
+              error instanceof Error
+                ? resolveGridText(translate, error.message)
+                : formatGridMessage(translate, 'base.grid.copy.writeFailed'),
           };
         }
         return null;
