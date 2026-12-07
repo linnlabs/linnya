@@ -15,6 +15,7 @@ import { invokeRendererPluginIpc } from '@plugin/renderer/pluginIpcClient';
 import { onRendererPluginPush } from '@plugin/renderer/pluginPushClient';
 import {
   gridMessageSchema,
+  agentChoices,
   tableChoices,
   relationChoices,
   rowEditSchema,
@@ -215,4 +216,8 @@ export async function editTableView(
   return countSchema.parse(
     await invoke({ op: 'editView', request: { containerId, expectedLayoutRevision, change } })
   );
+}
+
+export async function readAssignableAgents(containerId: string) {
+  return agentChoices.parse(await invoke({ op: 'assigneeAgents', request: { containerId } }));
 }

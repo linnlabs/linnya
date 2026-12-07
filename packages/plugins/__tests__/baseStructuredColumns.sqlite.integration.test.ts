@@ -369,3 +369,34 @@ it('moves a board card with its lane in one version-checked transaction', async 
   ).toEqual([b.id, a.id, c.id]);
   expect(moveBoardCard(db, runtime, req)).toMatchObject({ ok: false, code: 'revision_conflict' });
 });
+
+it('reads the current project directory on each assignment without changing stored IDs', async ({
+  onTestFinished,
+}) => {
+  const directory = await import('@plugin/backend/projectReadRuntime');
+  const p = await baseWorkspace();
+  onTestFinished(p.close);
+  const list = vi.spyOn(directory, 'listProjectAgents').mockReturnValue([
+    { id: 'writer', displayName: '作者', assignable: true },
+    { id: 'internal', displayName: '内部', assignable: false },
+  ]);
+  onTestFinished(() => list.mockRestore());
+  const handlers = new Map<
+    string,
+    import('@plugin/backend/pluginIpcRuntime').BackendPluginIpcHandler
+  >();
+  p.plugin.ipc?.register({ getServices: () => p.context }, (_, channel, fn) =>
+    handlers.set(channel, fn)
+  );
+  const handler = handlers.get('base:rows');
+  assert(handler);
+  const candidates = () =>
+    handler({}, { op: 'assigneeAgents', request: { containerId: p.tableId } });
+  expect(await candidates()).toEqual({
+    success: true,
+    data: [{ id: 'writer', displayName: '作者' }],
+  });
+  list.mockReturnValue([]);
+  expect(await candidates()).toEqual({ success: true, data: [] });
+  expect(list).toHaveBeenLastCalledWith(p.projectId);
+});

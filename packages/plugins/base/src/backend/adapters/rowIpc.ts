@@ -1,3 +1,4 @@
+import { listProjectAgents } from '@plugin/backend/projectReadRuntime';
 import { editLayout } from '../features/baseDocument/editLayout';
 import { moveBoardCard } from '../features/gridOperations/moveBoardCard';
 import { generationChannel } from '../../shared/features/generation/messages';
@@ -65,6 +66,10 @@ function handleRowRequest(
       context?.recordDocumentChange
     ).revision;
   if (msg.op === 'layout') return readLayout(db, msg.request.containerId);
+  if (msg.op === 'assigneeAgents')
+    return listProjectAgents(projectId)
+      .filter(agent => agent.assignable)
+      .map(({ id, displayName }) => ({ id, displayName }));
   if (msg.op === 'relationTables') return relationTables(db, projectId);
   if (msg.op === 'saveViewColumns' || msg.op === 'saveViewSettings')
     return saveGridView(db, projectId, msg.request, context?.recordDocumentChange);
