@@ -22,6 +22,15 @@ function matchesCondition(
       return isCellEmpty(val);
     case 'not_empty':
       return !isCellEmpty(val);
+    case 'due':
+      return (
+        typeof val === 'object' &&
+        val !== null &&
+        !Array.isArray(val) &&
+        val.kind === 'schedule' &&
+        typeof val.nextAt === 'number' &&
+        val.nextAt <= cond.asOf
+      );
     case 'checked':
       return (val === true) === cond.value;
     case 'equals':
@@ -131,10 +140,14 @@ export function matchesAllTypesFilter(
     : normalized.terms.some(evalTerm);
 }
 
-export function extractGroupKeysForCell(val: JsonValue | undefined): readonly SemanticRecordGroupKey[] {
+export function extractGroupKeysForCell(
+  val: JsonValue | undefined
+): readonly SemanticRecordGroupKey[] {
   if (val === undefined || val === null || val === '') return [null];
   if (Array.isArray(val)) {
-    const strIds = val.filter((item): item is string => typeof item === 'string' && item.length > 0);
+    const strIds = val.filter(
+      (item): item is string => typeof item === 'string' && item.length > 0
+    );
     return strIds.length > 0 ? strIds : [null];
   }
   if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') {

@@ -22,6 +22,7 @@ const [fileType] = manifest.ownedFileTypes;
 
 const zh = {
   ...VIEW_TABS_MESSAGES_ZH,
+  'base.grid.filter.op.due': '已到期',
   'base.document.more': '表格操作',
   'base.document.copyName': '{name} 副本',
   ...BOARD_MESSAGES_ZH,
@@ -107,6 +108,7 @@ const zh = {
 };
 const en: Record<keyof typeof zh, string> = {
   ...VIEW_TABS_MESSAGES_EN,
+  'base.grid.filter.op.due': 'Due',
   'base.document.more': 'Table actions',
   'base.document.copyName': 'Copy of {name}',
   ...BOARD_MESSAGES_EN,
