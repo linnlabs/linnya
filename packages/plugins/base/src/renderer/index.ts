@@ -37,7 +37,9 @@ export const rendererPlugin: RendererPluginContribution = {
       iconComponent: TableIcon,
       iconClass: 'base-table-icon',
       createPriority: 26,
-      entityReferences: [],
+      entityReferences: [
+        { kind: 'document', uriPattern: 'linnya://base/{documentId}', description: '多维表格文档' },
+      ],
     },
   ],
 };
