@@ -4,7 +4,7 @@ import { errorToString } from '@linnya/foundation';
 import { subscribeWorkspaceMutations } from '@plugin/renderer/workspaceRuntime';
 import type { BaseRowWindowSource, BaseRowQuery } from '../../../shared/definitions/rowWindow';
 import { viewProjection } from '../../../shared/features/baseDocument/viewProjection';
-import { BASE_GRID_DEFAULT_COLUMN_WIDTH } from '../grid';
+import { gridColumns } from './gridColumns';
 import { createBaseRendererRowSource, subscribeRelationTargetChanges } from '../rowWindowTransport';
 import { openedTable, readTableLayout } from './openedTable';
 
@@ -77,13 +77,7 @@ export function useTableView(transport: BaseRowWindowSource = createBaseRenderer
       layout,
       tabs.value.some(v => v.id === selected.value) ? selected.value : undefined
     );
-    const widths = new Map(view?.visibleColumns.map(c => [c.columnId, c.width]));
-    const columns = bindings.map(col => ({
-      id: col.columnId,
-      label: col.label ?? col.columnId,
-      type: col.type,
-      width: widths.get(col.columnId) ?? BASE_GRID_DEFAULT_COLUMN_WIDTH,
-    }));
+    const { columns, hiddenColumns } = gridColumns(layout, bindings, view);
     const query = { containerId, sorts: view?.order.sorts ?? [], filter: view?.filter };
     const viewQuery = (input: BaseRowQuery) => ({ ...input, ...query });
     const { groups, find } = transport;
@@ -126,11 +120,17 @@ export function useTableView(transport: BaseRowWindowSource = createBaseRenderer
     };
     return {
       id: view?.id,
-      invalidReferences: view?.invalidReferences ?? [],
       revision: layout.revision,
       columns,
       rowHeight: view?.rowHeight ?? 36,
-      table: { source, containerId, columnIds: columns.map(c => c.id), sorts: query.sorts },
+      table: {
+        source,
+        ...query,
+        hiddenColumns,
+        columnIds: columns.map(c => c.id),
+        groupColumnId: view?.group?.columnId,
+        invalidReferences: view?.invalidReferences,
+      },
       error,
     };
   });
