@@ -73,6 +73,10 @@
 5. 运行 `CI=1 pnpm -s probe restart --name <实例>`，再次从项目「文件」打开「验收」。运行 `verify` 核对行数、首行两格、恢复行与三列显示顺序。切换到「待审 · 金额降序」，应有 99 条记录，首行为「样品 200 / 200 / 待审」。
 6. 在需要留证的步骤运行 `pnpm -s probe shot --selector .document-surface--base --name <实例>`，保存返回的 `artifacts[0].path`。用 `pnpm -s probe stop --name <实例>` 保留截图并结束该探针。
 
+### 随包重启的登记诊断
+
+带有表文档的项目重启时，Host 可能先记录一次 `document-type-load-failed-diagnostics`。本次探针读到 `nodeType=base`、插件已启用、`loader.status=not-published`，随后 loader 为 `success`，失败数为 0，原表可以打开。宿主的可用性查询在启用状态已到达而文档类型尚未登记时发出这条诊断；loader 在异步导入入口完成后才登记文档类型。复查时同时看这条诊断的 `loader` 字段、最终的加载结果和能否打开原文档。[Host 可用性查询](../../../apps/renderer/app/plugins/registry.ts) · [Renderer 插件导入与登记](../../../apps/renderer/app/plugins/loader/runtimeRendererPluginLoader.ts)
+
 ## 视图与引用预览
 
 第一次修改布局会把空文档升级为格式 2。正文保存布局修订号、已有字段 ID 的呈现绑定和各视图。绑定可指定本表的列标题、文字多行或数字小数位设置。`editLayout` 在工作区写事务里校验期望修订、保存正文与只读快照。共享字段的定义、选项和格子值归宿主。复制布局会引用原字段 ID，删除视图保留记录。
