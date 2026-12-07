@@ -178,10 +178,25 @@ it.each(['select', 'status'] as const)(
       expect(await read()).toMatchObject({
         groups: [{ key: first.id }, { key: second.id }, { key: null }],
       });
-      await p.command(
+      const options = await p.command(
         ['structure', 'column-options', table, columnId, '2', '--file', p.locator],
         [second, first]
       );
+      expect(options).toMatchObject({ options: [second, first] });
+      const row = await p.command(['read', 'rows', table, '--view', 'grouped']);
+      for (const [revision, display] of [
+        ['3', 'tag'],
+        ['4', 'symbol_text'],
+      ]) {
+        await p.command(['structure', 'column-display', table, columnId, revision, display]);
+        expect(await p.command(['read', 'structure', table])).toMatchObject({
+          columns: [{ columnId, type, choiceDisplay: display, options: [second, first] }],
+        });
+        expect(await p.command(['read', 'rows', table, '--view', 'grouped'])).toEqual(row);
+      }
+      expect(
+        await p.command(['structure', 'column-display', table, columnId, '3', 'tag'], undefined, 1)
+      ).toMatchObject({ code: 'version_conflict' });
       expect(await read()).toMatchObject({
         groups: [{ key: second.id }, { key: first.id }, { key: null }],
       });

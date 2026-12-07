@@ -65,7 +65,7 @@ function mutate(
   projectId: string,
   layout: BaseLayout,
   request: BaseColumnMutation
-): { layout: BaseLayout; result: Omit<BaseColumnChangeResult, 'revision'>; changed: true } {
+): { layout: BaseLayout; result: Omit<BaseColumnChangeResult, 'revision'>; changed: boolean } {
   const table = request.containerId;
   const fieldsFor = (tag: string) => createSemanticFieldPort(db, projectId, tag);
   if (request.kind === 'undo') {
@@ -134,6 +134,22 @@ function mutate(
       changed: true,
     };
   }
+  if (request.kind === 'display') {
+    const active = readLayout(db, table).columns.find(c => c.columnId === request.columnId);
+    if (!active) throw new ColumnFailure('field_not_available', '字段未绑定到当前表。');
+    if (active.type !== 'select' && active.type !== 'status')
+      throw new ColumnFailure('invalid_definition', '只有单选和状态列可切换选项显示方式。');
+    return {
+      layout: {
+        ...layout,
+        columns: layout.columns.map(c =>
+          c.columnId === active.columnId ? { ...c, choiceDisplay: request.choiceDisplay } : c
+        ),
+      },
+      result: { columnId: active.columnId, changeId: null },
+      changed: active.choiceDisplay !== request.choiceDisplay,
+    };
+  }
   const { col, field, fields, tagId } = resolveField(db, projectId, layout, request);
   const next: BaseColumn = { ...col, tagId, label: field.name };
   let removedBindings: BaseColumnChangeResult['removedBindings'];
@@ -180,11 +196,16 @@ function mutate(
       break;
     }
   }
-  saveDisplaySnapshot(db, fields, field.id);
+  const updated = saveDisplaySnapshot(db, fields, field.id);
   rememberChange(db, table, changeId, col, tagId, next, local);
   return {
     layout: { ...layout, columns: layout.columns.map(c => (c === col ? next : c)) },
-    result: { columnId: field.id, changeId, removedBindings },
+    result: {
+      columnId: field.id,
+      changeId,
+      removedBindings,
+      ...(request.kind === 'options' && { options: updated?.options }),
+    },
     changed: true,
   };
 }

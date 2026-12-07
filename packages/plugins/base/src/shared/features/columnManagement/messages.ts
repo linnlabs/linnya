@@ -5,7 +5,7 @@ import {
   SEMANTIC_OPTION_COLORS,
 } from '@app/schemas/semantic-field-values';
 import { BASE_COLUMN_TYPE_IDS } from '../../definitions/columnTypes';
-import { BASE_COLUMN_ROLES } from '../../definitions/columnOperations';
+import { BASE_CHOICE_DISPLAYS, BASE_COLUMN_ROLES } from '../../definitions/columnOperations';
 import type {
   BaseColumnMutation,
   BaseColumnPreview,
@@ -54,6 +54,11 @@ export const mutation = z.discriminatedUnion('kind', [
     allowSimilar: z.boolean().optional(),
     ...version,
   }),
+  target.extend({
+    kind: z.literal('display'),
+    choiceDisplay: z.enum(BASE_CHOICE_DISPLAYS),
+    ...version,
+  }),
   target.extend({ kind: z.literal('remove'), ...version }),
   target.extend({
     kind: z.literal('options'),
@@ -95,6 +100,7 @@ const changed = z.strictObject({
   columnId: id,
   revision,
   changeId: id.nullable(),
+  options: z.array(fieldOption).optional(),
   savedFiltersSkipped: revision.optional(),
   removedBindings: z.array(z.strictObject({ role: id, fieldId: id })).optional(),
 }) satisfies z.ZodType<BaseColumnChangeResult>;

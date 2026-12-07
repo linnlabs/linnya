@@ -46,6 +46,7 @@ structure column-roles TABLE 布局revision --file conversation:/roles.json [--t
 roles.json 示例：{"status":"状态字段ID","assignee":"执行者字段ID","due":null}。省略的角色保留，null 解除。删列回执的 removedBindings 列出失效角色。
 read column-preview TABLE FIELD 目标列类型 [--tag 标签ID]
 structure column-add TABLE 布局revision --file conversation:/column.json [--allow-similar]
+structure column-display TABLE FIELD 布局revision symbol_text|tag  设置本表单选或状态列的图形加文字或标签外观，read structure 读取 choiceDisplay。
 structure column-rename TABLE FIELD 布局revision 新名 [--tag 标签ID] [--allow-similar]
 structure column-delete TABLE FIELD 布局revision [--tag 标签ID]
 structure column-options TABLE FIELD 布局revision --file conversation:/options.json [--tag 标签ID]

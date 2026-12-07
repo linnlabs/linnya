@@ -25,6 +25,7 @@ export function saveDisplaySnapshot(
     return;
   }
   saveFieldDisplay(db, field);
+  return field;
 }
 export function saveFieldDisplay(
   db: DocumentTypeBackendReadDatabase,

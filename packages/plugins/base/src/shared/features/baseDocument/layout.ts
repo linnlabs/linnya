@@ -3,6 +3,7 @@ import { fieldOption } from '../columnManagement/messages';
 import { sortSchema } from '../rowWindow/messages';
 import { filterSchema, filterFields } from '../rowWindow/conditions';
 import { z } from 'zod';
+import { BASE_CHOICE_DISPLAYS } from '../../definitions/columnOperations';
 import { BASE_COLUMN_TYPE_IDS } from '../../definitions/columnTypes';
 import type { BaseView } from '../../definitions/view';
 
@@ -45,6 +46,7 @@ const columnSchema = z
     columnId: id,
     tagId: id.optional(),
     targetTagId: id.optional(),
+    choiceDisplay: z.enum(BASE_CHOICE_DISPLAYS).optional(),
     selectStyle: z.enum(['status', 'select']).optional(),
     options: z.array(fieldOption).optional(),
     type: z.enum(BASE_COLUMN_TYPE_IDS),

@@ -1,3 +1,4 @@
+export { BASE_CHOICE_DISPLAYS } from './definitions/columnOperations';
 export {
   BASE_COLUMN_QUERY_CAPABILITIES,
   type BaseColumnQueryCapabilities,

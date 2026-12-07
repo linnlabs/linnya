@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util';
 import { ConversationFileLocatorSchema } from '@app/schemas/file-locator';
 import { z } from 'zod';
+import { BASE_CHOICE_DISPLAYS } from '../../../shared/definitions/columnOperations';
 import { BASE_COLUMN_TYPE_IDS } from '../../../shared/definitions/columnTypes';
 import {
   columnMessage,
@@ -115,6 +116,25 @@ export function parseColumnCommand(command: string, args: string[]): ColumnComma
         message: containerId => ({
           op: 'columnChange',
           request: { kind: 'undo', containerId, expectedLayoutRevision, changeId },
+        }),
+      };
+    }
+    case 'structure column-display': {
+      const [table, columnId, expectedLayoutRevision, choiceDisplay] = z
+        .tuple([id, id, revision, z.enum(BASE_CHOICE_DISPLAYS)])
+        .parse(args);
+      return {
+        kind: 'column',
+        table,
+        message: containerId => ({
+          op: 'columnChange',
+          request: {
+            kind: 'display',
+            containerId,
+            columnId,
+            expectedLayoutRevision,
+            choiceDisplay,
+          },
         }),
       };
     }
