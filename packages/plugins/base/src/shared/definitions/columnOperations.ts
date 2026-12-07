@@ -54,7 +54,16 @@ export interface BaseColumnChangeResult {
   readonly savedFiltersSkipped?: number;
   readonly removedBindings?: readonly { readonly role: string; readonly fieldId: string }[];
 }
-export const BASE_COLUMN_ROLES = ['status', 'assignee', 'due'] as const;
+export const BASE_COLUMN_ROLES = [
+  'status',
+  'assignee',
+  'due',
+  'priority',
+  'inputs',
+  'outputs',
+  'prerequisites',
+  'instructions',
+] as const;
 export type BaseColumnRole = (typeof BASE_COLUMN_ROLES)[number];
 export interface BaseRoleTarget {
   readonly containerId: string;
