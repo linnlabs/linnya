@@ -300,6 +300,34 @@ export function defineDocumentRecordTagContract(name: string, arrange: () => {
     expect(port.read(result.id)?.values).toEqual({[field.id]:'待检'});
     expect(port.write({...create,containerId:second})).toMatchObject({kind:'invalid_cell',fieldId:field.id});
   });
+  it(`${name}：专属标签分别管理同名字段，重名和相近名称只与本标签成员比较`, () => {
+    const { port, first, second, fields } = arrange();
+    const firstTag = port.readOwnedTagId(first), secondTag = port.readOwnedTagId(second);
+    assert(firstTag && secondTag);
+    const left = fields(firstTag), right = fields(secondTag);
+    const text = (name: string) => ({ name, valueType: 'text' as const });
+    const leftStatus = left.create(text('状态')).id;
+    const note = right.create(text('状态说明'));
+    expect(() => right.create(text('状态'))).toThrow(expect.objectContaining({
+      code: 'similar_name', details: { candidates: [{ id: note.id, name: note.name }] },
+    }));
+    const rightStatus = right.create({ ...text('状态'), allowSimilar: true }).id;
+    expect(leftStatus).not.toBe(rightStatus);
+    expect(() => left.create({ ...text(' 状态 '), allowSimilar: true })).toThrow(expect.objectContaining({ code: 'name_conflict' }));
+    expect(() => right.rename(note.id, '状态', true)).toThrow(expect.objectContaining({ code: 'name_conflict' }));
+    expect(() => right.rename(note.id, '当前状态')).toThrow(expect.objectContaining({ code: 'similar_name' }));
+
+    const add = (containerId: string, field: string, value: string) => written(port.write({ kind: 'create',
+      containerId, expectedRevision: 0, positionKey: 'a0', cells: { [field]: { value } } }));
+    const a = add(first, leftStatus, '待审'), b = add(second, rightStatus, '已审');
+    const rename = left.rename(leftStatus, note.name);
+    expect(left.list().map(f => f.name)).toEqual(['状态说明']);
+    left.undo(rename.changeId);
+    expect(left.list().map(f => f.name)).toEqual(['状态']);
+    expect(right.list().map(f => f.name)).toEqual(['状态说明', '状态']);
+    expect(port.read(a.id)?.values).toEqual({ [leftStatus]: '待审' });
+    expect(port.read(b.id)?.values).toEqual({ [rightStatus]: '已审' });
+  });
 }
 
 export { defineDocumentRecordCopyContract } from './documentRecordCopyContract.ts';

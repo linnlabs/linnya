@@ -3,7 +3,7 @@ export { SEMANTIC_VALUE_TYPES, SemanticLayerError } from '@app/schemas/semantic-
 export type { SemanticCreator, SemanticValueType, SemanticValue, SemanticSelectOption, SemanticLayerErrorCode } from '@app/schemas/semantic-field-values';
 
 export interface SemanticPropertyDefinition extends FieldDefinition {
-  /** 副本列名只在标签内有效，工作区操作按 ID 寻址。 */
+  /** 文档专属标签的新字段使用局部名称，工作区操作按 ID 寻址。 */
   readonly localName?: true;
 }
 

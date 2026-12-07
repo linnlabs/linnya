@@ -103,6 +103,24 @@ defineDocumentRecordCopyContract('工作区 Host', () => {
   return { ...fixture, sharedTag };
 });
 
+it('旧全局字段绑定到专属标签后仍按工作区名称管理，新字段只占本标签的名字', () => {
+  const { db, port, original, external, fields } = arrange();
+  const layer = createHostSemanticLayer(db);
+  const first = port.readOwnedTagId(original), second = port.readOwnedTagId(external);
+  assert(first && second);
+  const legacy = layer.defineProperty({ name: '状态', valueType: 'text' });
+  layer.setTagFields(first, [{ propertyId: legacy.id }]);
+  const other = fields(second).create({ name: '状态', valueType: 'text' });
+  const reserved = layer.defineProperty({ name: '备注', valueType: 'text' });
+  expect(() => fields(first).rename(legacy.id, reserved.name)).toThrow(expect.objectContaining({ code: 'name_conflict' }));
+  expect(() => fields(first).create({ name: '状态', valueType: 'text' })).toThrow(expect.objectContaining({ code: 'name_conflict' }));
+  expect(() => layer.setTagFields(first, [{ propertyId: legacy.id }, { propertyId: other.id }]))
+    .toThrow(expect.objectContaining({ code: 'name_conflict' }));
+  layer.renameProperty('状态', '进展');
+  expect(fields(first).list()).toMatchObject([{ id: legacy.id, name: '进展' }]);
+  expect(fields(second).list()).toMatchObject([{ id: other.id, name: '状态' }]);
+});
+
 it('共享列和布局随副本独立；第二次复制仍可按原布局建行，项目筛选仍指向原列', async () => {
   const { db, workspace, project, port, original, layoutTags, fields, pluginLayout, duplicate } =
     arrange();

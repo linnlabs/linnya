@@ -1,4 +1,5 @@
 import { propertyNamePeers } from './propertyNamePeers';
+import { isDocumentRecordTag } from './records/documentRecordTags';
 import { registerOptionCreators } from './fieldMetadata';
 import { readSemanticValues } from './records/referenceValues';
 import { createHash } from 'node:crypto';
@@ -294,8 +295,7 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
     const all = context.tags();
     const source = context.resolveTag(all, sourceIdOrName);
     const target = targetIdOrName === undefined ? undefined : context.resolveTag(all, targetIdOrName);
-    const owned = db.prepare('SELECT 1 FROM semantic_record_container_tags WHERE tag_id=@id UNION ALL SELECT 1 FROM semantic_record_layout_copies WHERE tag_id=@id');
-    if (owned.get({id:source.id}) || (target && owned.get({id:target.id}))) {
+    if (isDocumentRecordTag(db, source.id) || (target && isDocumentRecordTag(db, target.id))) {
       throw new SemanticLayerError('invalid_definition', '文档专属标签随文档管理，不能单独删除或合并');
     }
     if (target && target.id === source.id) {

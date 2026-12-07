@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 
-/** 普通名称继续占工作区唯一键。复制列用保留前缀和稳定 ID 占键，显示名只在同标签的成员间查重。 */
+/** 普通名称占工作区唯一键。局部字段用保留前缀和稳定 ID 占键，显示名与同标签成员查重。 */
 export function propertyNamePeers(
   db: Database.Database,
   fieldId: string | null,
