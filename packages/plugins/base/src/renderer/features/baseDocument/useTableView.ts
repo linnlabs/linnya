@@ -9,7 +9,7 @@ import { gridResources } from './gridResources';
 import type { ViewSettings } from '../../../shared/features/baseDocument/layout';
 import { useViewSettings } from './useViewSettings';
 import { createStructuredDisplay } from './structuredDisplay';
-import { computed, shallowRef, watch } from 'vue';
+import { computed, onScopeDispose, shallowRef, watch } from 'vue';
 import { createWindowUpdates } from './windowUpdates';
 import { errorToString } from '@linnya/foundation';
 import { useTableNotifications } from './useTableNotifications';
@@ -28,12 +28,13 @@ export function useTableView() {
   const { t } = useLocalization();
   const actionError = shallowRef('');
   const undo = shallowRef<{ containerId: string; changeId: string } | null>(null);
-  const resources = gridResources(
-    key => t(gridMessage(key)),
-    message => {
-      actionError.value = message;
-    }
-  );
+  const makeResources = () =>
+    gridResources(
+      key => t(gridMessage(key)),
+      message => {
+        actionError.value = message;
+      }
+    );
   const translate = (key: string) => t(gridMessage(key));
   const transport = createBaseRendererRowSource(table =>
     document.value?.documentId === table ? document.value.layout.taskTarget : undefined
@@ -65,6 +66,7 @@ export function useTableView() {
     const doc = document.value;
     if (!doc) return null;
     const { layout, documentId: containerId } = doc;
+    const resources = makeResources();
     const { view, columns: bindings } = viewProjection(
       layout,
       tabs.value.some(v => v.id === selected.value) ? selected.value : undefined
@@ -199,6 +201,8 @@ export function useTableView() {
       error,
     };
   });
+  watch(projection, (_, previous) => previous?.table.closeImageCatalog());
+  onScopeDispose(() => projection.value?.table.closeImageCatalog());
   const { reloadLayout, reloadError, setEditing } = useTableNotifications(
     document,
     change => projection.value?.refresh(change),
@@ -217,7 +221,10 @@ export function useTableView() {
     selected,
     projection,
     windowRevision,
-    setEditing,
+    setEditing(active: boolean) {
+      if (!active) projection.value?.table.closeImageCatalog();
+      setEditing(active);
+    },
     error,
     // 详情分别使用视图查询与全表查询，后者用于解析被当前筛选排除的引用。
     detailSource: {

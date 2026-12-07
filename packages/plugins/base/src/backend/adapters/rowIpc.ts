@@ -1,5 +1,5 @@
 import { gridTaskBindings } from '../features/tasks/gridProjection';
-import { adoptTableImage, listTableImages } from '../features/imageAssets/tableImages';
+import { adoptTableImage } from '../features/imageAssets/tableImages';
 import type { csvIpc } from './csvIpc';
 import { csvChannel } from '../../shared/features/csv/messages';
 import {
@@ -13,7 +13,11 @@ import {
 } from '../features/projectManagement/taskWindow';
 import { projectManagement } from '../features/projectManagement/overview';
 import { broadcastRendererPluginMessage } from '@plugin/backend/pluginRendererPush';
-import { listProjectAgents } from '@plugin/backend/projectReadRuntime';
+import {
+  listProjectAgents,
+  listProjectImages,
+  readProjectImageThumbnail,
+} from '@plugin/backend/projectReadRuntime';
 import { editLayout } from '../features/baseDocument/editLayout';
 import { moveBoardCard } from '../features/gridOperations/moveBoardCard';
 import { generationChannel } from '../../shared/features/generation/messages';
@@ -80,6 +84,18 @@ function handleRowRequest(
       msg.request.change,
       context?.recordDocumentChange
     ).revision;
+  if (msg.op === 'imageChoices') {
+    const page = listProjectImages(projectId, {
+      search: msg.request.query,
+      afterAssetId: msg.request.afterAssetId,
+    });
+    return {
+      items: page.items.map(({ assetId, originalName }) => ({ assetId, originalName })),
+      nextAfterAssetId: page.nextAfterAssetId,
+    };
+  }
+  if (msg.op === 'imageThumbnail')
+    return readProjectImageThumbnail({ projectId, assetId: msg.request.assetId });
   if (msg.op === 'adoptImage')
     return adoptTableImage(db, msg.request.containerId, msg.request.bytes, msg.request.fileName);
   if (msg.op === 'layout') {
@@ -113,8 +129,6 @@ function handleRowRequest(
     case 'watch':
       subscriptions.watch(runtime, msg.request.containerId, msg.request.subscriptionId, context);
       return null;
-    case 'imageChoices':
-      return listTableImages(db, projectId, runtime.access.records, msg.request.query);
     case 'relationCandidates':
       return relationCandidates(db, projectId, runtime.access.records, msg.request);
     case 'backlinks':

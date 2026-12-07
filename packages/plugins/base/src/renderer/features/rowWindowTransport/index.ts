@@ -263,6 +263,17 @@ export async function adoptTableImage(containerId: string, bytes: string, fileNa
     await invoke({ op: 'adoptImage', request: { containerId, bytes, fileName } })
   );
 }
-export async function listProjectImageAssets(request: { containerId: string; query: string }) {
+export async function listProjectImagePage(request: {
+  containerId: string;
+  query: string;
+  afterAssetId?: string;
+}) {
   return imageChoices.parse(await invoke({ op: 'imageChoices', request }));
+}
+export async function readImageThumbnail(containerId: string, assetId: string) {
+  return z
+    .string()
+    .startsWith('data:image/png;base64,')
+    .nullable()
+    .parse(await invoke({ op: 'imageThumbnail', request: { containerId, assetId } }));
 }

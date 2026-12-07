@@ -32,8 +32,9 @@ export const gridMessageSchema = z.discriminatedUnion('op', [
   }),
   z.strictObject({
     op: z.literal('imageChoices'),
-    request: container.extend({ query: z.string() }),
+    request: container.extend({ query: z.string(), afterAssetId: id.optional() }),
   }),
+  z.strictObject({ op: z.literal('imageThumbnail'), request: container.extend({ assetId: id }) }),
   z.strictObject({ op: z.literal('assigneeAgents'), request: container }),
   z.strictObject({ op: z.literal('relationTables'), request: container }),
   z.strictObject({
@@ -108,4 +109,7 @@ export const relationChoices = z.array(
 export const agentChoices = z.array(z.strictObject({ id, displayName: id }));
 
 export const assetId = id;
-export const imageChoices = z.array(z.strictObject({ assetId: id, label: id }));
+export const imageChoices = z.strictObject({
+  items: z.array(z.strictObject({ assetId: id, originalName: id.nullable() })),
+  nextAfterAssetId: id.nullable(),
+});
