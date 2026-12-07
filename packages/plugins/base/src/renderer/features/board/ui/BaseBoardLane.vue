@@ -1,0 +1,426 @@
+<script setup lang="ts">
+import type { BaseWindowRow } from '@plugin/base/shared';
+import { BOARD_CLASSES, IconButton } from '@linnya/renderer-ui';
+import {
+  ClockIcon,
+  MoreIcon,
+  ProgressCircleIcon,
+  SubtractCircleIcon,
+} from '@linnya/renderer-ui/icons';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import {
+  BaseGridCellDisplay,
+  resolveCellEditorRegistration,
+  resolveOptionColorTokens,
+  type BaseGridColumn,
+  type BaseGridTableSource,
+  type GridCellEditorRegistration,
+  type GridCellEditorRegistry,
+  type GridOptionColor,
+  type GridTranslateFn,
+} from '../../grid';
+import { defaultBoardTranslate, formatBoardMessage } from '../definitions/boardMessages';
+import type { BaseBoardDragState, BaseBoardLane, BaseBoardLaneMetrics } from '../definitions/boardTypes';
+import { computeBoardCardSlotPitch, computeBoardLaneVirtualWindow } from '../functions/boardModel';
+
+const props = withDefaults(
+  defineProps<{
+    lane: BaseBoardLane;
+    laneIndex: number;
+    table: BaseGridTableSource;
+    titleColumn: BaseGridColumn | null;
+    cardColumns: readonly BaseGridColumn[];
+    editorRegistry: GridCellEditorRegistry;
+    revision: number;
+    drag: BaseBoardDragState | null;
+    openMenuRowId: string | null;
+    getCard: (laneKeyId: string, cardIndex: number) => BaseWindowRow | undefined;
+    translate?: GridTranslateFn;
+  }>(),
+  {
+    translate: defaultBoardTranslate,
+  }
+);
+
+const emit = defineEmits<{
+  syncViewport: [
+    laneKeyId: string,
+    demand: {
+      readonly visibleFirst: number;
+      readonly visibleLast: number;
+      readonly renderFirst: number;
+      readonly renderLast: number;
+    },
+  ];
+  cardPointerDown: [
+    event: PointerEvent,
+    row: BaseWindowRow,
+    laneKeyId: string,
+    cardIndex: number,
+  ];
+  cardClickCapture: [event: MouseEvent];
+  openDetail: [rowId: string];
+  openCardMenu: [event: MouseEvent, row: BaseWindowRow, laneKeyId: string];
+  navigateCard: [
+    laneIndex: number,
+    cardIndex: number,
+    direction: 'up' | 'down' | 'left' | 'right',
+  ];
+}>();
+
+const viewportRef = ref<HTMLDivElement | null>(null);
+const viewportHeight = shallowRef(560);
+const scrollTop = shallowRef(0);
+let resizeObserver: ResizeObserver | null = null;
+
+const pitch = computed(() => computeBoardCardSlotPitch(props.cardColumns.length));
+const cardWindow = computed(() =>
+  computeBoardLaneVirtualWindow({
+    totalCount: props.lane.count,
+    slotPitch: pitch.value.slotPitch,
+    viewportHeight: viewportHeight.value,
+    scrollTop: scrollTop.value,
+    overscan: 4,
+  })
+);
+
+const renderedCards = computed(() => {
+  void props.revision;
+  return cardWindow.value.slots.map(slot => ({
+    slot,
+    row: props.getCard(props.lane.keyId, slot.index),
+  }));
+});
+
+const laneTokens = computed(() =>
+  resolveOptionColorTokens((props.lane.color as GridOptionColor | null) ?? undefined)
+);
+
+const isDropTarget = computed(
+  () => Boolean(props.drag?.active && props.drag.dropLaneKeyId === props.lane.keyId)
+);
+
+function emitViewportDemand(): void {
+  emit('syncViewport', props.lane.keyId, {
+    visibleFirst: cardWindow.value.visibleFirst,
+    visibleLast: cardWindow.value.visibleLast,
+    renderFirst: cardWindow.value.renderFirst,
+    renderLast: cardWindow.value.renderLast,
+  });
+}
+
+function onScroll(): void {
+  const el = viewportRef.value;
+  if (!el) return;
+  scrollTop.value = el.scrollTop;
+}
+
+function formatCardTitle(row: BaseWindowRow | undefined): string {
+  if (!row) return formatBoardMessage(props.translate, 'base.board.loadingCard');
+  const col = props.titleColumn;
+  if (!col) return row.rowId;
+  const reg = resolveCellEditorRegistration(props.editorRegistry, col.type);
+  const text = reg
+    .formatDisplay(row.cells[col.id], {
+      column: col,
+      presentationText: row.presentation?.[col.id]?.text,
+      translate: props.translate,
+    })
+    .trim();
+  return text || formatBoardMessage(props.translate, 'base.board.emptyCardTitle');
+}
+
+function getRegistration(column: BaseGridColumn): GridCellEditorRegistration {
+  return resolveCellEditorRegistration(props.editorRegistry, column.type);
+}
+
+function isRichDisplay(reg: GridCellEditorRegistration): boolean {
+  const kind = reg.displayKind;
+  return kind !== undefined && kind !== 'text' && kind !== 'number';
+}
+
+function formatFieldPlain(row: BaseWindowRow, column: BaseGridColumn): string {
+  const reg = getRegistration(column);
+  return reg.formatDisplay(row.cells[column.id], {
+    column,
+    presentationText: row.presentation?.[column.id]?.text,
+    translate: props.translate,
+  });
+}
+
+function cardDropSide(cardIndex: number): 'before' | 'after' | undefined {
+  if (!isDropTarget.value || props.drag?.dropCardIndex !== cardIndex) return undefined;
+  return props.drag.dropPlacement;
+}
+
+function onCardKeydown(event: KeyboardEvent, row: BaseWindowRow | undefined, cardIndex: number): void {
+  if (event.key === 'Enter' && row) {
+    event.preventDefault();
+    emit('openDetail', row.rowId);
+    return;
+  }
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    emit('navigateCard', props.laneIndex, cardIndex, 'down');
+    return;
+  }
+  if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    emit('navigateCard', props.laneIndex, cardIndex, 'up');
+    return;
+  }
+  if (event.key === 'ArrowLeft') {
+    event.preventDefault();
+    emit('navigateCard', props.laneIndex, cardIndex, 'left');
+    return;
+  }
+  if (event.key === 'ArrowRight') {
+    event.preventDefault();
+    emit('navigateCard', props.laneIndex, cardIndex, 'right');
+  }
+}
+
+function scrollToCard(cardIndex: number): void {
+  const el = viewportRef.value;
+  if (!el || props.lane.count === 0) return;
+  const clamped = Math.max(0, Math.min(props.lane.count - 1, cardIndex));
+  const top = clamped * pitch.value.slotPitch;
+  if (top < el.scrollTop) {
+    el.scrollTop = top;
+  } else if (top + pitch.value.cardHeight > el.scrollTop + viewportHeight.value) {
+    el.scrollTop = Math.max(0, top + pitch.value.slotPitch - viewportHeight.value);
+  }
+  scrollTop.value = el.scrollTop;
+  emitViewportDemand();
+}
+
+function scrollToFraction(fraction: number): void {
+  const el = viewportRef.value;
+  if (!el) return;
+  const clamped = Math.max(0, Math.min(1, fraction));
+  const maxTop = Math.max(0, cardWindow.value.totalHeight - viewportHeight.value);
+  el.scrollTop = clamped * maxTop;
+  scrollTop.value = el.scrollTop;
+  emitViewportDemand();
+}
+
+function focusCardAt(cardIndex: number): boolean {
+  const el = viewportRef.value;
+  if (!el) return false;
+  const target = el.querySelector<HTMLElement>(`[data-board-card-index="${cardIndex}"]`);
+  if (!target) return false;
+  target.focus({ preventScroll: true });
+  return true;
+}
+
+function getMetrics(): BaseBoardLaneMetrics {
+  return {
+    laneKeyId: props.lane.keyId,
+    totalCards: props.lane.count,
+    visibleFirst: cardWindow.value.visibleFirst,
+    visibleLast: cardWindow.value.visibleLast,
+    mountedCards: renderedCards.value.length,
+  };
+}
+
+watch(
+  () => [
+    props.lane.keyId,
+    props.lane.count,
+    cardWindow.value.renderFirst,
+    cardWindow.value.renderLast,
+  ],
+  () => {
+    emitViewportDemand();
+  },
+  { immediate: true }
+);
+
+onMounted(() => {
+  const el = viewportRef.value;
+  if (!el) return;
+  viewportHeight.value = el.clientHeight > 0 ? el.clientHeight : 560;
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(entries => {
+      const h = entries[0]?.contentRect.height ?? el.clientHeight;
+      if (h > 0 && h !== viewportHeight.value) {
+        viewportHeight.value = h;
+      }
+    });
+    resizeObserver.observe(el);
+  }
+  emitViewportDemand();
+});
+
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+});
+
+defineExpose({ scrollToCard, scrollToFraction, focusCardAt, getMetrics });
+</script>
+
+<template>
+  <section
+    :class="[
+      BOARD_CLASSES.lane,
+      'base-board__lane-shell',
+      {
+        [BOARD_CLASSES.laneUnset]: lane.isEmpty,
+        'is-drop-target': isDropTarget,
+      },
+    ]"
+    :data-board-lane-key="lane.keyId"
+    :aria-label="lane.name"
+  >
+    <p :class="BOARD_CLASSES.head">
+      <template v-if="lane.isEmpty">
+        <ProgressCircleIcon progress="empty" :class="BOARD_CLASSES.laneIcon" aria-hidden="true" />
+      </template>
+      <template v-else-if="lane.statusCategory">
+        <ProgressCircleIcon
+          v-if="lane.statusCategory === 'todo'"
+          progress="empty"
+          :class="BOARD_CLASSES.laneIcon"
+          :style="{ color: laneTokens.dot }"
+          aria-hidden="true"
+        />
+        <ProgressCircleIcon
+          v-else-if="lane.statusCategory === 'doing'"
+          progress="half"
+          :class="BOARD_CLASSES.laneIcon"
+          :style="{ color: laneTokens.dot }"
+          aria-hidden="true"
+        />
+        <ClockIcon
+          v-else-if="lane.statusCategory === 'review'"
+          :class="BOARD_CLASSES.laneIcon"
+          :style="{ color: laneTokens.dot }"
+          aria-hidden="true"
+        />
+        <ProgressCircleIcon
+          v-else-if="lane.statusCategory === 'done'"
+          progress="complete"
+          :class="BOARD_CLASSES.laneIcon"
+          :style="{ color: laneTokens.dot }"
+          aria-hidden="true"
+        />
+        <SubtractCircleIcon
+          v-else
+          :class="BOARD_CLASSES.laneIcon"
+          :style="{ color: laneTokens.dot }"
+          aria-hidden="true"
+        />
+      </template>
+      <span
+        v-else
+        class="base-board__lane-dot"
+        :style="{ backgroundColor: laneTokens.dot }"
+        aria-hidden="true"
+      />
+      <span :class="BOARD_CLASSES.name">{{ lane.name }}</span>
+      <span :class="BOARD_CLASSES.count" data-board-lane-count="true">{{ lane.count }}</span>
+    </p>
+
+    <div
+      v-if="isDropTarget && drag?.dropCardIndex === null"
+      :class="BOARD_CLASSES.dropLine"
+      data-board-drop-line="true"
+      aria-hidden="true"
+    />
+
+    <div ref="viewportRef" class="base-board__lane-viewport" @scroll="onScroll">
+      <div v-if="lane.count === 0" class="base-board__lane-empty">
+        {{ formatBoardMessage(translate, 'base.board.emptyLaneHint') }}
+      </div>
+      <div
+        v-else
+        :class="[BOARD_CLASSES.cards, 'base-board__lane-track']"
+        :style="{ height: `${cardWindow.totalHeight}px` }"
+      >
+        <div
+          v-for="item in renderedCards"
+          :key="item.slot.index"
+          class="base-board__card-slot"
+          :data-drop-side="cardDropSide(item.slot.index)"
+          :style="{
+            height: `${pitch.cardHeight}px`,
+            transform: `translateY(${item.slot.top}px)`,
+          }"
+        >
+          <article
+            :class="[
+              BOARD_CLASSES.card,
+              'base-board__card-inner',
+              {
+                'is-source': drag?.active && item.row && drag.row.rowId === item.row.rowId,
+                'is-menu-open': Boolean(item.row && openMenuRowId === item.row.rowId),
+              },
+            ]"
+            tabindex="0"
+            :aria-label="formatCardTitle(item.row)"
+            :data-board-card-index="item.slot.index"
+            :data-board-card-row-id="item.row?.rowId"
+            @pointerdown="
+              item.row && emit('cardPointerDown', $event, item.row, lane.keyId, item.slot.index)
+            "
+            @click.capture="emit('cardClickCapture', $event)"
+            @click="item.row && emit('openDetail', item.row.rowId)"
+            @keydown="onCardKeydown($event, item.row, item.slot.index)"
+          >
+            <div :class="BOARD_CLASSES.cardHead">
+              <button
+                type="button"
+                tabindex="-1"
+                :class="BOARD_CLASSES.title"
+                @click.stop="item.row && emit('openDetail', item.row.rowId)"
+              >
+                {{ formatCardTitle(item.row) }}
+              </button>
+              <IconButton
+                v-if="item.row"
+                size="xs"
+                variant="ghost"
+                :class="BOARD_CLASSES.more"
+                :active="openMenuRowId === item.row.rowId"
+                :label="formatBoardMessage(translate, 'base.board.cardActionsAria')"
+                aria-haspopup="menu"
+                :aria-expanded="openMenuRowId === item.row.rowId"
+                :data-board-card-menu="item.row.rowId"
+                @pointerdown.stop
+                @click.stop="emit('openCardMenu', $event, item.row, lane.keyId)"
+              >
+                <MoreIcon />
+              </IconButton>
+            </div>
+
+            <div v-if="item.row && cardColumns.length > 0" class="base-board__card-fields">
+              <div
+                v-for="col in cardColumns"
+                :key="col.id"
+                class="base-board__card-field"
+                :data-board-card-field="col.id"
+              >
+                <span class="base-board__card-field-label">{{ col.label }}</span>
+                <span class="base-board__card-field-value">
+                  <BaseGridCellDisplay
+                    v-if="isRichDisplay(getRegistration(col))"
+                    :column="col"
+                    :registration="getRegistration(col)"
+                    :value="item.row.cells[col.id]"
+                    :presentation-text="item.row.presentation?.[col.id]?.text"
+                    readonly
+                    :resolve-asset-url="table.resolveAssetUrl"
+                    :open-external-url="table.openExternalUrl"
+                    :translate="translate"
+                  />
+                  <template v-else>{{ formatFieldPlain(item.row, col) }}</template>
+                </span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </div>
+  </section>
+</template>

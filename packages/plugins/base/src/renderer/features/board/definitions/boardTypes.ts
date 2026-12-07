@@ -1,0 +1,62 @@
+import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
+import type { BaseWindowRow } from '@plugin/base/shared';
+import type { BaseGridColumn } from '../../grid';
+
+export interface BaseBoardLane {
+  readonly key: SemanticRecordGroupKey;
+  readonly keyId: string;
+  readonly name: string;
+  readonly isEmpty: boolean;
+  readonly count: number;
+  readonly color?: string | null;
+  readonly statusCategory?: string | null;
+}
+
+export interface BaseBoardDragState {
+  readonly row: BaseWindowRow;
+  readonly sourceLaneKeyId: string;
+  readonly sourceIndex: number;
+  readonly startX: number;
+  readonly startY: number;
+  readonly offsetX: number;
+  readonly offsetY: number;
+  readonly width: number;
+  x: number;
+  y: number;
+  active: boolean;
+  dropLaneKeyId: string | null;
+  dropCardIndex: number | null;
+  dropPlacement: 'before' | 'after';
+}
+
+export interface BaseBoardCardFocusTarget {
+  readonly laneKeyId: string;
+  readonly cardIndex: number;
+}
+
+export interface BaseBoardConfigChange {
+  readonly groupColumnId?: string;
+  readonly cardColumnIds?: readonly string[];
+}
+
+export interface BaseBoardLaneMetrics {
+  readonly laneKeyId: string;
+  readonly totalCards: number;
+  readonly visibleFirst: number;
+  readonly visibleLast: number;
+  readonly mountedCards: number;
+}
+
+export interface BaseBoardExposedHandle {
+  scrollLaneToCard(laneKeyId: string, cardIndex: number): void;
+  scrollLaneToFraction(laneKeyId: string, fraction: number): void;
+  isAllVisibleLanesLoaded(): boolean;
+  getLaneMetrics(): readonly BaseBoardLaneMetrics[];
+  getLanes(): readonly BaseBoardLane[];
+  startSyntheticDrag(laneKeyId: string, cardIndex: number, targetLaneKeyId: string): boolean;
+  cancelSyntheticDrag(): void;
+}
+
+export type BaseBoardSelectableColumn = BaseGridColumn & {
+  readonly type: 'select' | 'status';
+};

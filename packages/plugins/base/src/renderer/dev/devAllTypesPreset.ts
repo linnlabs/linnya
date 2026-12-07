@@ -29,16 +29,16 @@ import {
   matchesAllTypesFilter,
 } from './devAllTypesQuery';
 
-function svgThumbDataUri(accentHex: string, label: string): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><rect width="96" height="96" rx="12" fill="${accentHex}"/><circle cx="34" cy="34" r="10" fill="rgba(255,255,255,0.45)"/><path d="M12 76 L38 48 L58 66 L72 52 L88 76 Z" fill="rgba(255,255,255,0.6)"/><text x="48" y="24" text-anchor="middle" font-size="11" font-family="sans-serif" fill="#ffffff">${label}</text></svg>`;
+function svgThumbDataUri(accentHex: string, tintHex: string, label: string): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${accentHex}"/><stop offset="100%" stop-color="${tintHex}"/></linearGradient></defs><rect width="320" height="180" fill="url(#g)"/><circle cx="88" cy="64" r="24" fill="rgba(255,255,255,0.28)"/><path d="M0 152 L92 84 L164 134 L228 72 L320 144 L320 180 L0 180 Z" fill="rgba(255,255,255,0.24)"/><path d="M0 164 L120 112 L208 156 L276 116 L320 154 L320 180 L0 180 Z" fill="rgba(255,255,255,0.18)"/><rect x="16" y="14" width="44" height="22" rx="6" fill="rgba(15,23,42,0.28)"/><text x="38" y="29" text-anchor="middle" font-size="11" font-weight="600" font-family="sans-serif" fill="#ffffff">${label}</text></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
 const ASSET_URLS: Readonly<Record<string, string>> = {
-  asset_keyframe_1: svgThumbDataUri('#3d825d', 'KF1'),
-  asset_keyframe_2: svgThumbDataUri('#2563eb', 'KF2'),
-  asset_keyframe_3: svgThumbDataUri('#d9730d', 'KF3'),
-  asset_portrait_1: svgThumbDataUri('#9065b0', 'P1'),
+  asset_keyframe_1: svgThumbDataUri('#3d825d', '#24583f', 'KF1'),
+  asset_keyframe_2: svgThumbDataUri('#2563eb', '#1d4ed8', 'KF2'),
+  asset_keyframe_3: svgThumbDataUri('#d9730d', '#9a4f06', 'KF3'),
+  asset_portrait_1: svgThumbDataUri('#7c5a9e', '#4c3568', 'P1'),
 };
 
 const RELATION_CATALOG: readonly BaseGridRelationCandidate[] = [
@@ -171,15 +171,23 @@ function computePresentation(
 export function createAllTypesDevPreset(options: {
   readonly rows: number;
   readonly delayMs: number;
+  readonly boardFiveLanes?: boolean;
 }) {
   const totalRows = Math.max(0, Math.floor(options.rows));
   const delayMs = Math.max(0, Math.floor(options.delayMs));
+  const boardFiveLanes = options.boardFiveLanes === true;
   const containerId = 'sample_all_types';
+  const activeStatusOptions: readonly BaseColumnOption[] = boardFiveLanes
+    ? STATUS_OPTIONS.slice(0, 4)
+    : STATUS_OPTIONS;
+  const syntheticStatusKeys: readonly (string | null)[] = boardFiveLanes
+    ? [null, 'st_todo', 'st_doing', 'st_review', 'st_done']
+    : STATUS_OPTIONS.map(opt => opt.id ?? null);
 
   const columns: readonly BaseGridColumn[] = [
     { id: 'c0', label: '任务标题', type: 'text', width: 196, multiline: true, tagId: 'tag_dev' },
     { id: 'c1', label: '预算', type: 'number', width: 110, tagId: 'tag_dev' },
-    { id: 'c2', label: '状态', type: 'status', width: 132, options: STATUS_OPTIONS, tagId: 'tag_dev' },
+    { id: 'c2', label: '状态', type: 'status', width: 132, options: activeStatusOptions, tagId: 'tag_dev' },
     { id: 'c3', label: '优先级', type: 'select', width: 112, options: PRIORITY_OPTIONS, tagId: 'tag_dev' },
     { id: 'c4', label: '标签', type: 'multi_select', width: 176, options: TAG_OPTIONS, tagId: 'tag_dev' },
     { id: 'c5', label: '已审核', type: 'checkbox', width: 84, tagId: 'tag_dev' },
@@ -197,7 +205,7 @@ export function createAllTypesDevPreset(options: {
   const listeners = new Set<(change: BaseRowChange) => void>();
 
   function syntheticCells(index: number): Record<string, JsonValue> {
-    const statusOpt = STATUS_OPTIONS[index % STATUS_OPTIONS.length];
+    const statusValue = syntheticStatusKeys[index % syntheticStatusKeys.length];
     const prioOpt = PRIORITY_OPTIONS[index % PRIORITY_OPTIONS.length];
     const multiIds =
       index % 3 === 0
@@ -249,7 +257,7 @@ export function createAllTypesDevPreset(options: {
     return {
       c0: `${TITLES[index % TITLES.length]} #${index + 1}`,
       c1: (index + 1) * 1250.5,
-      c2: statusOpt.id ?? null,
+      c2: statusValue,
       c3: prioOpt.id ?? null,
       c4: multiIds,
       c5: index % 2 === 0,
@@ -366,12 +374,13 @@ export function createAllTypesDevPreset(options: {
       overrides.size > 0 ||
       query.sorts.length > 0 ||
       countFilterConditions(query.filter) > 0 ||
-      query.group?.columnId !== 'c2' ||
-      typeof query.group.key !== 'string'
+      query.group?.columnId !== 'c2'
     ) {
       return null;
     }
-    const optIndex = STATUS_OPTIONS.findIndex(opt => opt.id === query.group?.key);
+    const key = query.group.key;
+    if (key !== null && typeof key !== 'string') return null;
+    const optIndex = syntheticStatusKeys.indexOf(key);
     return optIndex >= 0 ? optIndex : null;
   }
 
@@ -462,13 +471,15 @@ export function createAllTypesDevPreset(options: {
     async groups(query, columnId) {
       if (delayMs > 0) await sleep(delayMs);
       const version = { dataRevision, definitionRevision: 1, orderRevision: 1 };
-      // O(1) 快速路径：10 万行按状态列分组且无筛选与改动时直接按模算计数，支持 10 万行分组压测。
+      // O(1) 快速路径：海量行按状态列分组且无筛选与改动时直接按模算计数，支持 10 万行分组与看板压测。
       if (columnId === 'c2' && overrides.size === 0 && countFilterConditions(query.filter) === 0) {
-        const groups = STATUS_OPTIONS.map((opt, idx) => ({
-          key: opt.id ?? null,
-          count:
-            totalRows > idx ? Math.floor((totalRows - 1 - idx) / STATUS_OPTIONS.length) + 1 : 0,
-        })).filter(g => g.count > 0);
+        const stride = syntheticStatusKeys.length;
+        const groups = syntheticStatusKeys
+          .map((key, idx) => ({
+            key,
+            count: totalRows > idx ? Math.floor((totalRows - 1 - idx) / stride) + 1 : 0,
+          }))
+          .filter(g => g.count > 0);
         return { groups, version };
       }
       const counts = new Map<SemanticRecordGroupKey, number>();
@@ -491,10 +502,11 @@ export function createAllTypesDevPreset(options: {
 
       const fastGroupOpt = canUseFastSyntheticStatusGroup(query);
       const filtered = fastGroupOpt !== null ? null : resolveFilteredIndices(query);
+      const stride = syntheticStatusKeys.length;
       const total =
         fastGroupOpt !== null
           ? totalRows > fastGroupOpt
-            ? Math.floor((totalRows - 1 - fastGroupOpt) / STATUS_OPTIONS.length) + 1
+            ? Math.floor((totalRows - 1 - fastGroupOpt) / stride) + 1
             : 0
           : filtered
             ? filtered.length
@@ -503,7 +515,7 @@ export function createAllTypesDevPreset(options: {
       const hits: number[] = [];
       for (let pos = Math.max(0, search.fromIndex); pos < total && hits.length < search.limit; pos += 1) {
         const rawIdx =
-          fastGroupOpt !== null ? pos * STATUS_OPTIONS.length + fastGroupOpt : filtered ? filtered[pos] : pos;
+          fastGroupOpt !== null ? pos * stride + fastGroupOpt : filtered ? filtered[pos] : pos;
         const cells = rowSnapshot(rawIdx).cells;
         const matched = search.columnIds.some(colId => {
           const val = cells[colId];
@@ -517,9 +529,10 @@ export function createAllTypesDevPreset(options: {
       if (delayMs > 0) await sleep(delayMs);
       const fastGroupOpt = canUseFastSyntheticStatusGroup(query);
       if (fastGroupOpt !== null) {
+        const stride = syntheticStatusKeys.length;
         const groupTotal =
           totalRows > fastGroupOpt
-            ? Math.floor((totalRows - 1 - fastGroupOpt) / STATUS_OPTIONS.length) + 1
+            ? Math.floor((totalRows - 1 - fastGroupOpt) / stride) + 1
             : 0;
         const start =
           query.window.kind === 'range'
@@ -527,7 +540,7 @@ export function createAllTypesDevPreset(options: {
             : Math.min(groupTotal, Number(query.window.after) || 0);
         const rows: BaseWindowRow[] = [];
         for (let pos = start; pos < Math.min(groupTotal, start + query.window.limit); pos += 1) {
-          rows.push(projectWindowRow(pos * STATUS_OPTIONS.length + fastGroupOpt, query.columnIds));
+          rows.push(projectWindowRow(pos * stride + fastGroupOpt, query.columnIds));
         }
         const nextCursor = start + rows.length < groupTotal ? String(start + rows.length) : null;
         return { start, rows, nextCursor };
@@ -549,8 +562,9 @@ export function createAllTypesDevPreset(options: {
     async count(query) {
       const fastGroupOpt = canUseFastSyntheticStatusGroup(query);
       if (fastGroupOpt !== null) {
+        const stride = syntheticStatusKeys.length;
         return totalRows > fastGroupOpt
-          ? Math.floor((totalRows - 1 - fastGroupOpt) / STATUS_OPTIONS.length) + 1
+          ? Math.floor((totalRows - 1 - fastGroupOpt) / stride) + 1
           : 0;
       }
       const filtered = resolveFilteredIndices(query);
@@ -561,8 +575,9 @@ export function createAllTypesDevPreset(options: {
       if (rawIdx === null) return null;
       const fastGroupOpt = canUseFastSyntheticStatusGroup(query);
       if (fastGroupOpt !== null) {
-        return rawIdx % STATUS_OPTIONS.length === fastGroupOpt
-          ? Math.floor(rawIdx / STATUS_OPTIONS.length)
+        const stride = syntheticStatusKeys.length;
+        return rawIdx % stride === fastGroupOpt
+          ? Math.floor(rawIdx / stride)
           : null;
       }
       const filtered = resolveFilteredIndices(query);
