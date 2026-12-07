@@ -1,6 +1,7 @@
 import {
   formatGenerationMessage,
   type GenerationMessageKey,
+  type GenerationSharedMessageKey,
 } from '../definitions/generationMessages';
 import type { GridTranslateFn } from '../definitions/gridMessages';
 
@@ -167,9 +168,12 @@ export function serializePromptSegmentsToSettings(
   };
 }
 
-const KNOWN_FAILURE_CODE_KEYS: Readonly<Record<string, GenerationMessageKey>> = {
+const KNOWN_FAILURE_CODE_KEYS: Readonly<
+  Record<string, GenerationMessageKey | GenerationSharedMessageKey>
+> = {
   'text_generation.model_not_configured': 'base.grid.generation.failureModelNotConfiguredText',
   'image_generation.model_not_configured': 'base.grid.generation.failureModelNotConfiguredImage',
+  image_shape_mismatch: 'base.grid.generation.failureImageShapeMismatch',
   cancelled: 'base.grid.generation.failureCancelled',
   network: 'base.grid.generation.failureNetwork',
   provider_rejected: 'base.grid.generation.failureProviderRejected',

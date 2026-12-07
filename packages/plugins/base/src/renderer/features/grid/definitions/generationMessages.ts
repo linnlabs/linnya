@@ -32,6 +32,16 @@ export const GENERATION_MESSAGES_ZH = {
   'base.grid.generation.promptRemoveRefAria': '移除「{column}」引用',
   'base.grid.generation.promptUnknownColumn': '已删除列',
   'base.grid.generation.imageShapeLabel': '画面比例',
+  'base.grid.generation.imageSizeLabel': '图片尺寸',
+  'base.grid.generation.imageSizeCustomOption': '自定义尺寸…',
+  'base.grid.generation.imageSizeCustomPlaceholder': '例如 1024x1024（宽x高）',
+  'base.grid.generation.imageShapeUnavailable': '暂无可用的图片尺寸形式，请先配置图片模型。',
+  'base.grid.generation.imageShapeMismatchToSize':
+    '当前列保存的是画面比例（{current}），与当前图片模型要求的像素尺寸不一致，请切换后再生成。',
+  'base.grid.generation.imageShapeMismatchToRatio':
+    '当前列保存的是像素尺寸（{current}），与当前图片模型要求的画面比例不一致，请切换后再生成。',
+  'base.grid.generation.imageShapeSwitchToSize': '改用像素尺寸（1024x1024）',
+  'base.grid.generation.imageShapeSwitchToRatio': '改用画面比例（1:1）',
   'base.grid.generation.imageCountLabel': '每行张数',
   'base.grid.generation.referenceColumnLabel': '参考图列（可选）',
   'base.grid.generation.referenceColumnNone': '不使用参考图',
@@ -64,6 +74,9 @@ export const GENERATION_MESSAGES_ZH = {
   'base.grid.generation.validationEmptyName': '请输入新列名称。',
   'base.grid.generation.validationEmptyPrompt': '请输入提示词。',
   'base.grid.generation.validationNoInputs': '请至少选择一个依据列。',
+  'base.grid.generation.validationInvalidImageSize': '请输入正整数像素尺寸，格式如 1024x1024。',
+  'base.grid.generation.validationMissingImageShape':
+    '当前未检测到可用的图片模型尺寸形式，请先配置图片模型。',
   'base.grid.generation.headerProgress': '{done}/{total}',
   'base.grid.generation.headerFailed': '失败 {count}',
   'base.grid.generation.headerStale': '过期 {count}',
@@ -137,6 +150,17 @@ export const GENERATION_MESSAGES_EN: Readonly<Record<GenerationMessageKey, strin
   'base.grid.generation.promptRemoveRefAria': 'Remove "{column}" reference',
   'base.grid.generation.promptUnknownColumn': 'Removed column',
   'base.grid.generation.imageShapeLabel': 'Aspect ratio',
+  'base.grid.generation.imageSizeLabel': 'Image size',
+  'base.grid.generation.imageSizeCustomOption': 'Custom size…',
+  'base.grid.generation.imageSizeCustomPlaceholder': 'e.g. 1024x1024 (WxH)',
+  'base.grid.generation.imageShapeUnavailable':
+    'No image size format is available. Configure an image model first.',
+  'base.grid.generation.imageShapeMismatchToSize':
+    'This column saves aspect ratio ({current}), which does not match the current image model’s pixel size format. Update it before generating.',
+  'base.grid.generation.imageShapeMismatchToRatio':
+    'This column saves pixel size ({current}), which does not match the current image model’s aspect ratio format. Update it before generating.',
+  'base.grid.generation.imageShapeSwitchToSize': 'Switch to pixel size (1024x1024)',
+  'base.grid.generation.imageShapeSwitchToRatio': 'Switch to aspect ratio (1:1)',
   'base.grid.generation.imageCountLabel': 'Images per row',
   'base.grid.generation.referenceColumnLabel': 'Reference image column (optional)',
   'base.grid.generation.referenceColumnNone': 'No reference image',
@@ -169,6 +193,10 @@ export const GENERATION_MESSAGES_EN: Readonly<Record<GenerationMessageKey, strin
   'base.grid.generation.validationEmptyName': 'Enter a column name.',
   'base.grid.generation.validationEmptyPrompt': 'Enter a prompt.',
   'base.grid.generation.validationNoInputs': 'Select at least one input column.',
+  'base.grid.generation.validationInvalidImageSize':
+    'Enter a positive integer pixel size in WxH format, e.g. 1024x1024.',
+  'base.grid.generation.validationMissingImageShape':
+    'No image size format is available from the current model. Configure an image model first.',
   'base.grid.generation.headerProgress': '{done}/{total}',
   'base.grid.generation.headerFailed': '{count} failed',
   'base.grid.generation.headerStale': '{count} stale',
@@ -215,19 +243,34 @@ export const GENERATION_MESSAGES_EN: Readonly<Record<GenerationMessageKey, strin
   'base.grid.generation.cellRegenerateAria': 'Regenerate cell',
 };
 
+// 正式目录（localization/messages.ts）已单独登记的共享失败键，这里仅放独立运行时的兜底中文，
+// 避免与 localization/messages.ts 展开合并时产生重复键冲突。
+const GENERATION_SHARED_MESSAGE_FALLBACKS = {
+  'base.grid.generation.failureImageShapeMismatch':
+    '图片尺寸形式与当前模型不匹配。请更换尺寸形式或图片模型后重试。',
+} as const;
+
+export type GenerationSharedMessageKey = keyof typeof GENERATION_SHARED_MESSAGE_FALLBACKS;
+
 export function formatGenerationMessage(
   translate: GridTranslateFn | undefined,
-  key: GenerationMessageKey,
+  key: GenerationMessageKey | GenerationSharedMessageKey,
   params?: Readonly<Record<string, string | number>>
 ): string {
   const fromHost = translate ? translate(key) : key;
-  const template = fromHost && fromHost !== key ? fromHost : GENERATION_MESSAGES_ZH[key];
+  const fallback = Object.prototype.hasOwnProperty.call(GENERATION_MESSAGES_ZH, key)
+    ? GENERATION_MESSAGES_ZH[key as GenerationMessageKey]
+    : GENERATION_SHARED_MESSAGE_FALLBACKS[key as GenerationSharedMessageKey];
+  const template = fromHost && fromHost !== key ? fromHost : fallback;
   return interpolateGridMessage(template, params);
 }
 
 export const defaultGenerationTranslate: GridTranslateFn = key => {
   if (Object.prototype.hasOwnProperty.call(GENERATION_MESSAGES_ZH, key)) {
     return GENERATION_MESSAGES_ZH[key as GenerationMessageKey];
+  }
+  if (Object.prototype.hasOwnProperty.call(GENERATION_SHARED_MESSAGE_FALLBACKS, key)) {
+    return GENERATION_SHARED_MESSAGE_FALLBACKS[key as GenerationSharedMessageKey];
   }
   return defaultGridMessageTranslate(key);
 };
