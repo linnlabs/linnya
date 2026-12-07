@@ -14,3 +14,4 @@ export * from './definitions/recordQuery';
 export * from './functions/recordQuery';
 export * from './definitions/recordNotification';
 export * from './functions/recordNotification';
+export * from './functions/copyRecordValue';

@@ -1,8 +1,8 @@
+import type { SemanticPropertyDefinition } from '../../definitions/semanticLayer';
 import type Database from 'better-sqlite3';
 import {
   validateRoleBindings,
   type SemanticCreator,
-  type SemanticPropertyDefinition,
   type SemanticSelectOption,
 } from '@app/schemas/semantic-field-values';
 

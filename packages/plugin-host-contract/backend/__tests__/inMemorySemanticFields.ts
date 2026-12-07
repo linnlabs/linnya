@@ -9,7 +9,7 @@ import type { SemanticFieldPort } from '../semanticFields.ts';
 import type { SemanticRecord, SemanticRecordValue } from '../semanticRecords.ts';
 
 export interface TestFieldTag { readonly id: string; readonly containerIds: readonly string[] }
-interface FieldState { tagId: string; property: SemanticPropertyDefinition; deleted: boolean }
+interface FieldState { localName?: true; tagId: string; property: SemanticPropertyDefinition; deleted: boolean }
 interface CellChange { id: string; before: SemanticValue | undefined; after: SemanticValue | undefined }
 interface Batch {
   kind: 'rename' | 'remove' | 'change_property_type' | 'update_options';
@@ -25,11 +25,13 @@ interface Rows {
 /** 夹具中每个容器携带指定的标签。字段改动和正常记录读写共用一份行状态。 */
 export function createInMemorySemanticFields(tags: readonly TestFieldTag[], rows: Rows, creator: SemanticCreator) {
   const byTag = new Map(tags.map(tag => [tag.id, new Set(tag.containerIds)]));
-  const roleMaps = new Map<string, Readonly<Record<string,string>>>();
+  const copiedTags = new Set<string>();
+  const copiedLayoutTags = new Map<string,string>();
+  const roleMaps = new Map<string, Map<string, Readonly<Record<string,string>>>>();
   const optionCreators = new Map<string, SemanticCreator>();
   function definition(property: SemanticPropertyDefinition) {
     const pairs = property.options.flatMap(option => {
-      const who = optionCreators.get(option.id);
+      const who = optionCreators.get(JSON.stringify([property.id,option.id]));
       return who ? [[option.id, who] as const] : [];
     });
     const {targetTagId, ...field} = property;
@@ -41,10 +43,10 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], rows
   const undone = new Set<string>();
   let revision = 0;
 
-  function assertName(name: string, id: string, allowSimilar = false) {
+  function assertName(name: string, id: string, tagId: string, allowSimilar = false) {
     if (name.includes('.')) throw new SemanticLayerError('reserved_name', '字段名不能含点号');
     assertNotBuiltinFieldName(name);
-    const others = Array.from(fields.values()).filter(f => !f.deleted && f.property.id !== id).map(f => f.property);
+    const others = Array.from(fields.values()).filter(f => !f.deleted && f.property.id !== id && (f.tagId === tagId || (!(fields.get(id)?.localName ?? copiedTags.has(tagId)) && !f.localName))).map(f => f.property);
     assertNewSemanticName('property', name, others, allowSimilar);
   }
   function valued(fieldId: string) {
@@ -56,7 +58,10 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], rows
   }
   function publish(batch: Batch) {
     const changeId = randomUUID();
-    for (const option of batch.after.property.options) if (!optionCreators.has(option.id)) optionCreators.set(option.id,creator);
+    for (const option of batch.after.property.options) {
+      const key = JSON.stringify([batch.after.property.id,option.id]);
+      if (!optionCreators.has(key)) optionCreators.set(key,creator);
+    }
     fields.set(batch.after.property.id, batch.after);
     rows.apply(batch.after.property.id, batch.cells);
     changes.set(changeId, batch);
@@ -85,18 +90,19 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], rows
       const visible = new Set(input.values.filter(row => row.visible).map(row => row.ref.id));
       return planSemanticTypeChange(input.before.property, toType, input.values, [], randomUUID, ref => visible.has(ref.id));
     }
-    const bindingKey = (namespace: string) => JSON.stringify([tagId,namespace]);
+
     return {
       bindings(namespace) {
         requireTag();
-        return Object.fromEntries(Object.entries(roleMaps.get(bindingKey(namespace)) ?? {}).filter(([,id]) => !fields.get(id)?.deleted));
+        return Object.fromEntries(Object.entries(roleMaps.get(tagId)?.get(namespace) ?? {}).filter(([,id]) => !fields.get(id)?.deleted));
       },
       setBindings(namespace,roles) {
         requireTag();
         validateRoleBindings(namespace,roles,new Set(this.list().map(field => field.id)));
-        const key = bindingKey(namespace);
-        if (!Object.keys(roles).length && !Object.keys(roleMaps.get(key) ?? {}).length) return;
-        roleMaps.set(key,{...roles});
+        const namespaces = roleMaps.get(tagId) ?? new Map<string, Readonly<Record<string,string>>>();
+        if (!Object.keys(roles).length && !Object.keys(namespaces.get(namespace) ?? {}).length) return;
+        namespaces.set(namespace,{...roles});
+        roleMaps.set(tagId, namespaces);
         revision++;
         rows.changed([]);
       },
@@ -108,14 +114,14 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], rows
         requireTag();
         const id = randomUUID();
         const name = cleanSemanticName(input.name);
-        assertName(name, id, input.allowSimilar);
+        assertName(name, id, tagId, input.allowSimilar);
         const valueType = requireSupportedFieldStorage(input.valueType);
         validateRelationTag(valueType,input.targetTagId,id => byTag.has(id));
         const property = { id, name, valueType, createdBy:creator,...(input.targetTagId ? {targetTagId:input.targetTagId} : {}), ownerPluginId: null, createdAt: Date.now(),
           options: editSemanticOptions(valueType, [], input.options ?? [], randomUUID) };
-        fields.set(id, { tagId, property, deleted: false });
+        fields.set(id, { tagId, ...(copiedTags.has(tagId) ? {localName:true} : {}), property, deleted: false });
         revision++;
-        for (const option of property.options) optionCreators.set(option.id,creator);
+        for (const option of property.options) optionCreators.set(JSON.stringify([id,option.id]),creator);
         rows.changed([]);
         return definition(property);
       },
@@ -123,7 +129,7 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], rows
         const before = requireField(fieldId);
         const name = cleanSemanticName(rawName);
         if (name === before.property.name) throw new SemanticLayerError('invalid_definition', '新名称与原名称相同');
-        assertName(name, fieldId, allowSimilar);
+        assertName(name, fieldId, tagId, allowSimilar);
         return publish({ kind: 'rename', before, after: { ...before, property: { ...before.property, name } }, cells: [] });
       },
       remove(fieldId) {
@@ -171,7 +177,7 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], rows
         const cells: CellChange[] = [];
         if (batch.kind === 'rename' || batch.kind === 'remove') {
           if (property.name !== batch.after.property.name) throw conflict();
-          assertName(batch.before.property.name, fieldId, true);
+          assertName(batch.before.property.name, fieldId, tagId, true);
           property = { ...property, name: batch.before.property.name };
         } else {
           if (property.valueType !== batch.after.property.valueType || !isDeepStrictEqual(property.options, batch.after.property.options)) throw conflict();
@@ -201,9 +207,41 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], rows
     const field = fields.get(fieldId);
     return !field || (!field.deleted && byTag.get(field.tagId)?.has(containerId) === true);
   }
-  return { port, property: (id: string) => { const entry = fields.get(id); return entry && !entry.deleted ? entry.property : undefined; }, revision: () => revision, available,
+  function copyTag(from: string, to: string, container: string, sourceContainer: string) {
+    const ids = new Map<string,string>();
+    const memberTags = [from, ...Array.from(byTag.keys()).filter(tag => tag !== from && byTag.get(tag)?.has(sourceContainer))];
+    const tags = new Map(memberTags.map(tag => [tag,tag === from ? to : randomUUID()]));
+    const localTargets = new Map([...tags].filter(([tag]) => tag === from || copiedTags.has(tag)));
+    for (const [tag,local] of tags) {
+      byTag.set(local,new Set([container]));
+      copiedTags.add(local);
+      if (tag !== from) copiedLayoutTags.set(local,copiedLayoutTags.get(tag) ?? tag);
+      for (const field of port(tag).list()) {
+        const state = fields.get(field.id);
+        if (!state) continue;
+        const id = randomUUID();
+        ids.set(field.id,id);
+        const target = state.property.targetTagId;
+        const property = {...structuredClone(state.property),id,
+          ...(target ? {targetTagId:localTargets.get(target) ?? target} : {})};
+        fields.set(id,{tagId:local,localName:true,property,deleted:false});
+        for (const [option,who] of Object.entries(field.optionCreators ?? {})) optionCreators.set(JSON.stringify([id,option]),who);
+      }
+      const roles = new Map<string,Readonly<Record<string,string>>>();
+      for (const [namespace,bindings] of roleMaps.get(tag) ?? []) {
+        roles.set(namespace,Object.fromEntries(Object.entries(bindings).flatMap(([role,field]) => {
+          const id = ids.get(field);
+          return id ? [[role,id]] : [];
+        })));
+      }
+      roleMaps.set(local,roles);
+    }
+    revision++;
+    return ids;
+  }
+  return { port, copyTag, property: (id: string) => { const entry = fields.get(id); return entry && !entry.deleted ? entry.property : undefined; }, revision: () => revision, available,
     targetTag: (id: string) => fields.get(id)?.property.targetTagId,
-    hasTag: (id: string,container: string) => byTag.get(id)?.has(container) === true,
+    hasTag: (id: string,container: string) => byTag.get(id)?.has(container) === true || Array.from(copiedLayoutTags).some(([local,layout]) => layout === id && byTag.get(local)?.has(container)),
     normalize(id: string, value: SemanticRecordValue | null) {
       const field = fields.get(id);
       return scheduleSemanticValue(field ? normalizeSemanticValue(field.property,value) : value ?? undefined,Date.now());

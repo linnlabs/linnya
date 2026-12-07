@@ -1,3 +1,4 @@
+import {findWorkspaceDefinition} from '../../../functions/findWorkspaceDefinition';
 import {
   SemanticLayerError,
   type SemanticPropertyDefinition,
@@ -217,8 +218,7 @@ export function compileSemanticQuery(query: SemanticQuery, definitions: Semantic
       }
       return { kind: 'builtin', name: builtin };
     }
-    const property = definitions.properties.find(candidate => candidate.id === raw) ??
-      definitions.properties.find(candidate => semanticNameKey(candidate.name) === key);
+    const property = findWorkspaceDefinition(definitions.properties,raw);
     if (!property) throw new SemanticLayerError('unknown_property', `没有字段“${raw}”`, { available });
     return { kind: 'property', property };
   };

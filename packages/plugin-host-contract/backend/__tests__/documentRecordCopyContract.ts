@@ -1,0 +1,220 @@
+import assert from 'node:assert/strict';
+import { expect, it } from 'vitest';
+import type { SemanticRecordPort, SemanticRecordWriteResult } from '../semanticRecords.ts';
+import type { SemanticFieldPort } from '../semanticFields.ts';
+
+interface CopyFixture {
+  port: SemanticRecordPort;
+  original: string;
+  external: string;
+  sharedTag: string;
+  fields(tag: string): SemanticFieldPort;
+  duplicate(
+    source: string
+  ): Promise<{ documentId: string; fieldIds: Readonly<Record<string, string>> }>;
+}
+
+function written(result: SemanticRecordWriteResult) {
+  assert.equal(result.kind, 'written');
+  return result.receipt.id;
+}
+
+export function defineDocumentRecordCopyContract(name: string, arrange: () => CopyFixture) {
+  it(`${name}：独立复制列、行来源和内外关系，两边改定义和撤回各自生效`, async () => {
+    const { port, original, external, fields, duplicate } = arrange();
+    const tag = port.readOwnedTagId(original);
+    assert(tag);
+    const source = fields(tag);
+    const text = source.create({ name: '检验单', valueType: 'text' });
+    const status = source.create({
+      name: '阶段',
+      valueType: 'select',
+      options: [{ name: '待检', category: 'todo', color: 'teal' }],
+    });
+    const self = source.create({ name: '复核样本', valueType: 'object_refs', targetTagId: tag });
+    const links = source.create({ name: '参照', valueType: 'object_refs' });
+    source.setBindings('specimens', { stage: status.id });
+    const create = {
+      kind: 'create',
+      expectedRevision: 0,
+      positionKey: 'a0',
+      containerId: original,
+    } as const;
+    const generated = {
+      kind: 'generation',
+      batchId: 'batch',
+      inputRevision: 2,
+      settingsRevision: 1,
+      modelId: 'model',
+    } as const;
+    const sample = written(
+      port.write({
+        ...create,
+        cells: {
+          [text.id]: { value: '未读', source: generated },
+          [status.id]: { value: status.options[0].id },
+        },
+      })
+    );
+    const other = written(port.write({ ...create, containerId: external, cells: {} }));
+    const ref = { kind: 'record', id: sample } as const;
+    written(
+      port.write({
+        kind: 'set',
+        id: sample,
+        expectedRevision: 1,
+        cells: {
+          [self.id]: { value: { kind: 'relation', targets: [ref] } },
+          [links.id]: {
+            value: {
+              kind: 'relation',
+              targets: [
+                { kind: 'document', id: original },
+                { kind: 'record', id: other },
+              ],
+            },
+          },
+        },
+      })
+    );
+    const discarded = written(port.write({ ...create, cells: {} }));
+    written(port.write({ kind: 'trash', id: discarded, expectedRevision: 1 }));
+    const before = source.list();
+    const { documentId, fieldIds } = await duplicate(original);
+    const copyTag = port.readOwnedTagId(documentId);
+    assert(copyTag && copyTag !== tag);
+    const copied = fields(copyTag);
+    expect(copied.list().map(f => f.id)).toEqual(before.map(f => fieldIds[f.id]));
+    for (const field of before) {
+      expect(fieldIds[field.id]).not.toBe(field.id);
+      expect(copied.list().find(f => f.id === fieldIds[field.id])).toMatchObject({
+        name: field.name,
+        valueType: field.valueType,
+        options: field.options,
+        createdBy: field.createdBy,
+        ...(field.optionCreators ? { optionCreators: field.optionCreators } : {}),
+      });
+    }
+    expect(copied.bindings('specimens')).toEqual({ stage: fieldIds[status.id] });
+    expect(copied.list().find(f => f.id === fieldIds[self.id])?.targetTagId).toBe(copyTag);
+    const window = port.readWindow({
+      query: { containerId: documentId, sort: { kind: 'manual' } },
+      fieldIds: Object.values(fieldIds),
+      limit: 10,
+    });
+    assert.equal(window.kind, 'page');
+    expect(window.rows).toHaveLength(1);
+    const row = window.rows[0];
+    expect(row.id).not.toBe(sample);
+    expect(row.revision).toBe(1);
+    expect(port.readCellSource(row.id, fieldIds[text.id])).toEqual(generated);
+    expect(port.readTargets(row.id, fieldIds[self.id])).toEqual([
+      { target: { kind: 'record', id: row.id }, state: 'active' },
+    ]);
+    expect(port.readTargets(row.id, fieldIds[links.id])).toEqual([
+      { target: { kind: 'document', id: documentId }, state: 'active' },
+      { target: { kind: 'record', id: other }, state: 'active' },
+    ]);
+    for (const [local, remote, id, remoteId, title, stage] of [
+      [copied, source, row.id, sample, fieldIds[text.id], fieldIds[status.id]],
+      [source, copied, sample, row.id, text.id, status.id],
+    ] as const) {
+      const otherFields = remote.list(),
+        otherRow = port.read(remoteId);
+      const isolated = () => {
+        expect(remote.list()).toEqual(otherFields);
+        expect(port.read(remoteId)).toEqual(otherRow);
+      };
+      const renamed = local.rename(title, '批号');
+      expect(local.list().find(f => f.id === title)?.name).toBe('批号');
+      isolated();
+      local.undo(renamed.changeId);
+      const preview = local.previewType(title, 'number');
+      expect([preview.affected, preview.cleared]).toEqual([1, 1]);
+      const converted = local.confirmType(title, 'number', preview);
+      assert.equal(converted.kind, 'changed');
+      expect(port.read(id)?.values[title]).toBeUndefined();
+      isolated();
+      expect(() => remote.undo(converted.changeId)).toThrow();
+      local.undo(converted.changeId);
+      expect(port.read(id)?.values[title]).toBe('未读');
+      const options = local.updateOptions(stage, [
+        { name: '完成', category: 'done', color: 'green' },
+      ]);
+      expect(port.read(id)?.values[stage]).toBeUndefined();
+      isolated();
+      local.undo(options.changeId);
+      expect(port.read(id)?.values[stage]).toBe(status.options[0].id);
+      const removed = local.remove(stage);
+      expect(local.list().some(f => f.id === stage)).toBe(false);
+      isolated();
+      local.undo(removed.changeId);
+      isolated();
+    }
+    const replacement = copied.remove(fieldIds[text.id]);
+    const newColumn = copied.create({ name: text.name, valueType: 'number' });
+    expect(newColumn.id).not.toBe(text.id);
+    expect(() => copied.undo(replacement.changeId)).toThrow();
+    expect(source.list().find(f => f.id === text.id)?.name).toBe(text.name);
+  });
+  it(`${name}：共享标签的列只复制一次，并列位置的两行和相互引用保持顺序`, async () => {
+    const { port, original, external, sharedTag, fields, duplicate } = arrange();
+    const common = fields(sharedTag);
+    const title = common.create({ name: '编号', valueType: 'text' }).id;
+    const ref = common.create({
+      name: '对照件',
+      valueType: 'object_refs',
+      targetTagId: sharedTag,
+    }).id;
+    const create = { kind: 'create', expectedRevision: 0, positionKey: 'a0' } as const;
+    const add = (containerId: string, value: string) =>
+      written(port.write({ ...create, containerId, cells: { [title]: { value } } }));
+    const a = add(original, '甲'),
+      b = add(original, '乙'),
+      other = add(external, '外部');
+    const link = (id: string, targets: string[]) =>
+      written(
+        port.write({
+          kind: 'set',
+          id,
+          expectedRevision: 1,
+          cells: {
+            [ref]: {
+              value: { kind: 'relation', targets: targets.map(id => ({ kind: 'record', id })) },
+            },
+          },
+        })
+      );
+    link(a, [b, other]);
+    link(b, [a]);
+    const { documentId, fieldIds } = await duplicate(original);
+    const read = (containerId: string, column: string) => {
+      const page = port.readWindow({
+        query: { containerId, sort: { kind: 'manual' } },
+        limit: 2,
+        fieldIds: [column],
+      });
+      assert.equal(page.kind, 'page');
+      return page.rows;
+    };
+    const copy = read(documentId, fieldIds[title]);
+    expect(copy.map(row => row.values[fieldIds[title]])).toEqual(
+      read(original, title).map(row => row.values[title])
+    );
+    const first = copy.find(row => row.values[fieldIds[title]] === '甲');
+    const second = copy.find(row => row.values[fieldIds[title]] === '乙');
+    assert(first && second);
+    const target = (id: string) => ({ target: { kind: 'record', id }, state: 'active' });
+    expect(port.readTargets(first.id, fieldIds[ref])).toEqual([target(second.id), target(other)]);
+    expect(port.readTargets(second.id, fieldIds[ref])).toEqual([target(first.id)]);
+    common.remove(title);
+    expect(port.read(first.id)).toMatchObject({ revision: 1, values: { [fieldIds[title]]: '甲' } });
+    expect(
+      port.write({
+        ...create,
+        containerId: documentId,
+        cells: { [fieldIds[title]]: { value: '后续' } },
+      }).kind
+    ).toBe('written');
+  });
+}

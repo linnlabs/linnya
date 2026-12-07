@@ -4,6 +4,7 @@ import type Database from 'better-sqlite3';
 import {
   createSqliteRecordPort,
   readDocumentRecordTag,
+  resolveDocumentRecordLayout,
   SemanticLayerError,
   createRecordPositionMaintenance,
 } from 'src/domains/semantic-layer';
@@ -49,7 +50,7 @@ export function createHostRecordPort(db: Database.Database, project: string) {
       if (!hook?.ownsRecordTag) return layout;
       const owned = readDocumentRecordTag(db, documentId);
       if (!owned && !hook.readRecordTagIds) throw new SemanticLayerError('unknown_tag', '该文档创建时没有专属标签');
-      return owned ? [...new Set([owned, ...layout])] : layout;
+      return owned ? [...new Set([owned, ...resolveDocumentRecordLayout(db,documentId,layout)])] : layout;
     },
   });
   const maintenance = createRecordPositionMaintenance(db);

@@ -1,5 +1,5 @@
 import { createSemanticRecordTestRuntime } from '@linnya/plugin-host-contract/backend/semanticRecordTestRuntime';
-import { defineDocumentRecordTagContract, defineSemanticRecordContract } from '@linnya/plugin-host-contract/backend/__tests__/semanticRecordContract';
+import { defineDocumentRecordCopyContract, defineDocumentRecordTagContract, defineSemanticRecordContract } from '@linnya/plugin-host-contract/backend/__tests__/semanticRecordContract';
 
 defineSemanticRecordContract('记录存储 · 内存', () => {
   const containerId = 'container-a';
@@ -16,4 +16,9 @@ defineDocumentRecordTagContract('内存', () => {
   const port = createSemanticRecordTestRuntime({projectId:'p', documents:['first','second','manual'].map(id => ({id,container:true,
     revision:0,inTrash:false,...(id !== 'manual' ? {ownsRecordTag:true as const} : {})}))});
   return {port, first:'first', second:'second', manual:'manual', fields:port.fields};
+});
+
+defineDocumentRecordCopyContract('内存', () => {
+  const port = createSemanticRecordTestRuntime({projectId:'p',tags:[{id:'common',containerIds:['samples','archive']}],documents:['samples','archive'].map(id => ({id,revision:0,inTrash:false,container:true,ownsRecordTag:true}))});
+  return {port,original:'samples',external:'archive',sharedTag:'common',fields:port.fields,duplicate:async id => port.duplicateDocument(id)};
 });

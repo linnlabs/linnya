@@ -1,4 +1,4 @@
-import { recordNotification, type RecordNotificationFact, type SemanticRecordNotification, invalidRecordQuery, type RecordQueryField, type SemanticValueType, SemanticLayerError } from '@app/schemas/semantic-field-values';
+import { copyRecordValue, recordNotification, type RecordNotificationFact, type SemanticRecordNotification, invalidRecordQuery, type RecordQueryField, type SemanticValueType, SemanticLayerError } from '@app/schemas/semantic-field-values';
 import type { SemanticFieldPort } from '../semanticFields.ts';
 import { createInMemorySemanticFields, type TestFieldTag } from './inMemorySemanticFields.ts';
 import { randomUUID } from 'node:crypto';
@@ -8,7 +8,7 @@ import type {
   SemanticRecordObjectRef, SemanticRecordPort, SemanticRecordValue, SemanticRecordWindowVersion,
   SemanticRecordWriteFailure, SemanticRecordWriteOptions, SemanticRecordWriteReceipt, SemanticRecordWriteResult,
 } from '../semanticRecords.ts';
-import { findRecords, groupRecords, locateRecord, recordWindow } from './semanticRecordWindows.ts';
+import { sortedRecords, findRecords, groupRecords, locateRecord, recordWindow } from './semanticRecordWindows.ts';
 
 import { relationTargets, selectedRows, valueAt } from './semanticRecordSelection.ts';
 
@@ -45,7 +45,11 @@ function storedValue(value: SemanticRecordValue | null): SemanticRecordValue | u
   return value;
 }
 
-export function createSemanticRecordTestRuntime(options: SemanticRecordTestRuntimeOptions): SemanticRecordPort & { fields(tagId: string): SemanticFieldPort } {
+interface RecordTestRuntime extends SemanticRecordPort {
+  fields(tagId: string): SemanticFieldPort;
+  duplicateDocument(source: string): { documentId: string; fieldIds: Readonly<Record<string,string>> };
+}
+export function createSemanticRecordTestRuntime(options: SemanticRecordTestRuntimeOptions): RecordTestRuntime {
   const documents = new Map(options.documents.map(doc => [doc.id, structuredClone(doc)]));
   const assets = new Set(options.assetIds);
   const agents = new Set(options.agentIds);
@@ -285,6 +289,36 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
   }
 
   return {
+    duplicateDocument(source) {
+      const tag = ownedTags.get(source);
+      const doc = documents.get(source);
+      if (!doc || doc.inTrash || !tag) throw new Error('来源文档没有活动专属标签');
+      const documentId = randomUUID(), newTag = randomUUID();
+      const originals = sortedRecords(availableRows(state), {containerId:source,sort:{kind:'manual'}}, schema);
+      // 相同位置键以 ID 兜底；按源行顺序分配已排序的新 ID 可保留并列行的顺序。
+      const fresh = originals.map(() => randomUUID()).sort();
+      const ids = new Map(originals.map((row,index) => [row.id,fresh[index]]));
+      documents.set(documentId,{...doc,id:documentId});
+      ownedTags.set(documentId,newTag);
+      const columns = fields.copyTag(tag,newTag,documentId,source);
+      for (const [index,row] of originals.entries()) {
+        const id = fresh[index];
+        const values = Object.fromEntries(Object.entries(row.values).flatMap(([field,value]) => {
+          const column = columns.get(field);
+          return column ? [[column,copyRecordValue(value,source,documentId,ids)]] : [];
+        }));
+        state.rows.set(id,{...row,containerId:documentId,id,revision:1,claimedByConversationId:null,lastActivityAt:null,values:structuredClone(values)});
+        const sources = new Map<string,SemanticRecordCellSource>();
+        for (const [field,source] of state.sources.get(row.id) ?? []) {
+          const column = columns.get(field);
+          if (column) sources.set(column,structuredClone(source));
+        }
+        state.sources.set(id,sources);
+        advance(state,documentId,'dataRevision');
+      }
+      notify(originals.length ? [{projectId,containerId:documentId,rowId:null}] : [],true);
+      return {documentId,fieldIds:Object.fromEntries(columns)};
+    },
     fields: fields.port,
     readOwnedTagId: container => activeContainer(container) ? ownedTags.get(container) ?? null : null,
     subscribe(container, receive) {

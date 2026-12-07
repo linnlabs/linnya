@@ -1,6 +1,11 @@
-import type { SemanticCreator, SemanticPropertyDefinition, SemanticSelectOption, SemanticValue, SemanticValueType } from '@app/schemas/semantic-field-values';
+import type { SemanticCreator, SemanticPropertyDefinition as FieldDefinition, SemanticSelectOption, SemanticValue, SemanticValueType } from '@app/schemas/semantic-field-values';
 export { SEMANTIC_VALUE_TYPES, SemanticLayerError } from '@app/schemas/semantic-field-values';
-export type { SemanticCreator, SemanticValueType, SemanticValue, SemanticSelectOption, SemanticPropertyDefinition, SemanticLayerErrorCode } from '@app/schemas/semantic-field-values';
+export type { SemanticCreator, SemanticValueType, SemanticValue, SemanticSelectOption, SemanticLayerErrorCode } from '@app/schemas/semantic-field-values';
+
+export interface SemanticPropertyDefinition extends FieldDefinition {
+  /** 副本列名只在标签内有效，工作区操作按 ID 寻址。 */
+  readonly localName?: true;
+}
 
 /**
  * 语义层公共合同：工作区级的标签与字段定义，以及对象（种类，ID）上的标签和字段值。

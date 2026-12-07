@@ -1,9 +1,9 @@
+import {findWorkspaceDefinition} from '../../../functions/findWorkspaceDefinition';
 import { readSemanticValueRows } from '../../../infrastructure/sqlite/records/referenceValues';
 import type Database from 'better-sqlite3';
 
 import type { SemanticTagDefinition } from '../../../definitions/semanticLayer';
 import { semanticInstantMillis } from '../../../functions/semanticCalendar';
-import { semanticNameKey } from '@app/schemas/semantic-field-values';
 import { compileSemanticQuery, type SemanticQueryDefinitions } from '../functions/compileSemanticQuery';
 import type { SemanticQuery, SemanticQueryGroup, SemanticQueryResult, SemanticQueryRow } from '../definitions/semanticQuery';
 
@@ -83,8 +83,7 @@ function readQuerySnapshot(db: Database.Database, query: SemanticQuery, definiti
       count: row.count,
     }));
     // 数量相同时按选项顺序（单选、多选），空组最后；不按随机生成的选项 ID 排。
-    const property = definitions.properties.find(candidate => candidate.id === query.groupBy)
-      ?? definitions.properties.find(candidate => semanticNameKey(candidate.name) === semanticNameKey(query.groupBy ?? ''));
+    const property = findWorkspaceDefinition(definitions.properties,query.groupBy ?? '');
     const rank = (key: SemanticQueryGroup['key']) => {
       if (key === null) return Number.MAX_SAFE_INTEGER;
       return property?.options.findIndex(option => option.id === key) ?? -1;

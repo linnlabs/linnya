@@ -46,7 +46,7 @@ function sortValue(row: SemanticRecord, id: string, field: RecordQueryField) {
   if (field.valueType !== 'select' || key === null) return key;
   return field.options.findIndex(o => o.id === key);
 }
-function sorted(
+export function sortedRecords(
   rows: Iterable<SemanticRecord>,
   query: SemanticRecordQuery,
   schema: MemoryQuerySchema
@@ -74,7 +74,7 @@ export function findRecords(
   search: Parameters<SemanticRecordPort['find']>[1]
 ) {
   validateRecordSearch(search, schema.field);
-  const ordered = sorted(rows, query, schema);
+  const ordered = sortedRecords(rows, query, schema);
   const needle = foldRecordText(search.text);
   const hits: number[] = [];
   for (
@@ -125,7 +125,7 @@ export function locateRecord(
   index: number
 ): SemanticRecordLocation {
   if (!Number.isSafeInteger(index) || index < 0) return { kind: 'invalid_query' };
-  const entries = sorted(rows, query, schema);
+  const entries = sortedRecords(rows, query, schema);
   const cursor = entries[index]
     ? { queryKey: recordQueryIdentity(projectId, query), version, key: entries[index].id }
     : null;
@@ -148,7 +148,7 @@ export function recordWindow(
   ) {
     return { kind: 'repaginate' };
   }
-  const entries = sorted(rows, query, schema);
+  const entries = sortedRecords(rows, query, schema);
   let from = 0;
   let to = entries.length;
   if (start?.kind === 'last') from = Math.max(0, to - limit);
