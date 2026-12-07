@@ -36,6 +36,9 @@ export const generationOperations: BaseGenerationOperations = {
   async submit(target) {
     return generationStart.parse(await request({ op: 'submit', ...target }, true));
   },
+  async resume(containerId, batchId) {
+    return generationStart.parse(await request({ op: 'resume', containerId, batchId }, true));
+  },
   async retry(containerId, batchId, rowIds) {
     return generationStart.parse(
       await request({ op: 'retry', containerId, batchId, rowIds }, true)

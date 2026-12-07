@@ -89,7 +89,23 @@ async function studio(execute: GenerationExecution) {
     const receipt: unknown = JSON.parse(result.stdout);
     return receipt;
   }
-  return { ...p, containerId, host, records, field, layout, invoke, gesture, finish, cli };
+  async function deactivate() {
+    for (const effect of plugin.runtimeEffects ?? [])
+      await effect.deactivate('plugin-deactivation');
+  }
+  return {
+    ...p,
+    containerId,
+    host,
+    records,
+    field,
+    layout,
+    invoke,
+    gesture,
+    finish,
+    cli,
+    deactivate,
+  };
 }
 
 it('trials a row, confirms six rows, retries only the provider failure and regenerates only changed inputs', async ({
@@ -206,60 +222,85 @@ it('trials a row, confirms six rows, retries only the provider failure and regen
   expect((await s.finish(returned.batchId)).items[0].state).toBe('completed');
 });
 
-it('counts only remaining empty cells after a five-row sample and keeps stopped rows out of failures', async ({
-  onTestFinished,
-}) => {
-  const hold = Promise.withResolvers<void>();
-  const calls: string[] = [];
-  const s = await studio(async (_project, work) => {
-    calls.push(work.item.id);
-    // 让前五条样稿和四条铺开结果写回，余下的请求停在模型端，稳定复现用户中途停止。
-    if (calls.length > 9) await hold.promise;
-    return { output: { kind: 'text', modelId: 'fixture', text: work.item.prompt } };
-  });
-  onTestFinished(s.close);
-  const input = s.field('提示词', 'text'),
-    columnId = s.field('摘要', 'text');
-  await s.invoke({
-    op: 'configure',
-    columnId,
-    expectedLayoutRevision: s.layout().revision,
-    settings: { kind: 'text', template: '{{1}}', inputColumnIds: [input] },
-  });
-  const ids = Array.from({ length: 21 }, (_, i) => {
-    const positionKey = String(i).padStart(2, '0');
-    const written = s.records.write({
-      kind: 'create',
-      containerId: s.tableId,
-      expectedRevision: 0,
-      positionKey,
-      cells: { [input]: { value: `材料 ${positionKey}` } },
+it.for([false, true])(
+  'drains paid requests and resumes only undispatched rows (in-flight failure: %s)',
+  async (failOnce, { onTestFinished }) => {
+    const hold = Promise.withResolvers<void>();
+    const calls: string[] = [];
+    const s = await studio(async (_project, work) => {
+      calls.push(work.item.id);
+      // 让前五条样稿和四条铺开结果写回，余下的请求停在模型端，稳定复现用户中途停止。
+      const reject = failOnce && calls.length === 10;
+      if (calls.length > 9) await hold.promise;
+      if (reject) return { failure: 'provider_rejected' };
+      return { output: { kind: 'text', modelId: 'fixture', text: work.item.prompt } };
     });
-    assert(written.kind === 'written');
-    return written.receipt.id;
-  });
-  const trial = await s.gesture({ op: 'submit', columnId, scope: { kind: 'sample' } });
-  assert(trial.status === 'started');
-  await s.finish(trial.batchId);
-  expect(calls).toEqual(ids.slice(0, 5));
-  const run = await s.gesture({ op: 'submit', columnId, scope: { kind: 'empty' } });
-  assert(run.status === 'started');
-  try {
-    await vi.waitFor(() => expect(calls).toHaveLength(13));
-    await s.invoke({ op: 'stop', batchId: run.batchId });
-  } finally {
-    hold.resolve();
+    onTestFinished(s.close);
+    const input = s.field('提示词', 'text'),
+      columnId = s.field('摘要', 'text');
+    await s.invoke({
+      op: 'configure',
+      columnId,
+      expectedLayoutRevision: s.layout().revision,
+      settings: { kind: 'text', template: '{{1}}', inputColumnIds: [input] },
+    });
+    const ids = Array.from({ length: 15 }, (_, i) => {
+      const positionKey = String(i).padStart(2, '0');
+      const written = s.records.write({
+        kind: 'create',
+        containerId: s.tableId,
+        expectedRevision: 0,
+        positionKey,
+        cells: { [input]: { value: `材料 ${positionKey}` } },
+      });
+      assert(written.kind === 'written');
+      return written.receipt.id;
+    });
+    const trial = await s.gesture({ op: 'submit', columnId, scope: { kind: 'sample' } });
+    assert(trial.status === 'started');
+    await s.finish(trial.batchId);
+    expect(calls).toEqual(ids.slice(0, 5));
+    const run = await s.gesture({ op: 'submit', columnId, scope: { kind: 'empty' } });
+    assert(run.status === 'started');
+    try {
+      await vi.waitFor(() => expect(calls).toHaveLength(13));
+      await s.invoke({ op: 'stop', batchId: run.batchId });
+      expect(await s.invoke({ op: 'progress', batchId: run.batchId })).toMatchObject({
+        state: 'stopping',
+        inFlightCount: 4,
+      });
+      await expect(s.invoke({ op: 'release', batchId: run.batchId })).rejects.toThrow('批次结束');
+      expect(await s.gesture({ op: 'resume', batchId: run.batchId })).toEqual({
+        status: 'invalid_request',
+      });
+    } finally {
+      hold.resolve();
+    }
+    const stopped = await s.finish(run.batchId);
+    expect(stopped).toMatchObject({ state: 'stopped', inFlightCount: 0 });
+    expect(s.host.summaries.map(summary => summary.itemCount)).toEqual([5, 10]);
+    expect(stopped.items.map(item => item.id)).toEqual(ids.slice(5));
+    expect(stopped.items.filter(item => item.state === 'completed')).toHaveLength(failOnce ? 7 : 8);
+    expect(stopped.items.filter(item => item.state === 'not_started').map(item => item.id)).toEqual(
+      ids.slice(13)
+    );
+    const failed = failOnce ? [{ id: ids[9], state: 'failed', reason: 'provider_rejected' }] : [];
+    expect(stopped.items.filter(item => item.state === 'failed')).toEqual(failed);
+    const resume = { op: 'resume', batchId: run.batchId };
+    expect(await s.invoke(resume)).toEqual({ status: 'user_interface_required' });
+    expect(await s.gesture(resume)).toEqual(run);
+    expect((await s.finish(run.batchId)).items.filter(item => item.state === 'failed')).toEqual(
+      failed
+    );
+    expect(calls).toEqual(ids);
+    if (failOnce) {
+      expect(await s.gesture({ op: 'retry', batchId: run.batchId, rowIds: [ids[9]] })).toEqual(run);
+      await s.finish(run.batchId);
+      expect(calls.slice(ids.length)).toEqual([ids[9]]);
+    }
+    expect(ids.every(id => s.records.read(id)?.values[columnId] !== undefined)).toBe(true);
   }
-  const stopped = await s.finish(run.batchId);
-  expect(s.host.summaries.map(summary => summary.itemCount)).toEqual([5, 16]);
-  expect(stopped.items.map(item => item.id)).toEqual(ids.slice(5));
-  expect(stopped.items.filter(item => item.state === 'completed')).toHaveLength(4);
-  expect(
-    stopped.items.filter(item => item.state === 'failed' && item.reason === 'cancelled')
-  ).toHaveLength(12);
-  expect(new Set(calls).size).toBe(calls.length);
-  expect(ids.filter(id => s.records.read(id)?.values[columnId] !== undefined)).toHaveLength(9);
-});
+);
 
 it('keeps concurrent edits and trash intact while confirmed model calls finish', async ({
   onTestFinished,
@@ -630,10 +671,61 @@ it('delegates cancellation and stop to the confirmed batch and releases its prog
   gate.resolve();
   const stopped = await s.finish(batchId);
   expect(stopped.state).toBe('stopped');
-  expect(stopped.items.every(i => i.state === 'failed' && i.reason === 'cancelled')).toBe(true);
-  expect(rows.every(id => s.records.read(id)?.values[columnId] === undefined)).toBe(true);
+  expect(stopped.items.slice(0, 4)).toEqual(
+    rows.slice(0, 4).map(id => ({ id, state: 'completed' }))
+  );
+  expect(stopped.items.slice(4)).toEqual([
+    { id: rows[4], state: 'not_started' },
+    { id: rows[5], state: 'failed', reason: 'cancelled' },
+  ]);
+  expect(rows.filter(id => s.records.read(id)?.values[columnId] !== undefined)).toEqual(
+    rows.slice(0, 4)
+  );
   await s.invoke({ op: 'release', batchId });
   await expect(s.invoke({ op: 'progress', batchId })).rejects.toThrow('没有这次生成记录');
+});
+
+it('waits for an interrupted execution to settle on deactivation and discards its late output', async ({
+  onTestFinished,
+}) => {
+  const aborted = Promise.withResolvers<void>();
+  const output = Promise.withResolvers<void>();
+  const s = await studio(async (_project, _work, _model, signal) => {
+    signal.addEventListener('abort', () => aborted.resolve(), { once: true });
+    await output.promise;
+    return { output: { kind: 'text', modelId: 'fixture', text: '迟到的结果' } };
+  });
+  onTestFinished(s.close);
+  const input = s.field('标题', 'text'),
+    columnId = s.field('简介', 'text');
+  await s.invoke({
+    op: 'configure',
+    columnId,
+    expectedLayoutRevision: s.layout().revision,
+    settings: { kind: 'text', template: '{{1}}', inputColumnIds: [input] },
+  });
+  const row = s.records.write({
+    kind: 'create',
+    containerId: s.tableId,
+    expectedRevision: 0,
+    positionKey: '1',
+    cells: { [input]: { value: '海岸' } },
+  });
+  assert(row.kind === 'written');
+  const run = await s.gesture({ op: 'submit', columnId, scope: { kind: 'sample' } });
+  assert(run.status === 'started');
+  let closed = false;
+  const closing = s.deactivate().then(() => {
+    closed = true;
+  });
+  await aborted.promise;
+  expect(closed).toBe(false);
+  output.resolve();
+  await closing;
+  expect(s.records.read(row.receipt.id)?.values[columnId]).toBeUndefined();
+  await expect(s.invoke({ op: 'progress', batchId: run.batchId })).rejects.toThrow(
+    '没有这次生成记录'
+  );
 });
 
 it('copies generation inputs and self-related reference-image fields onto independent field IDs', async ({
