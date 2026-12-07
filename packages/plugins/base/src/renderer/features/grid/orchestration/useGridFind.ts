@@ -37,6 +37,7 @@ export interface GridFindOptions {
   readonly groupSections: ComputedRef<readonly GridGroupSection[]>;
   readonly expandGroup: (keyId: string) => void;
   readonly scrollToFlatRow: (flatRowIndex: number) => void;
+  readonly onJumpToMatch?: (match: GridFindMatch) => void;
 }
 
 function sameVersion(
@@ -82,10 +83,14 @@ export function useGridFind(options: GridFindOptions) {
     return section.firstDataFlatIndex + match.rowIndexInGroup;
   }
 
-  const activeFlatRowIndex = computed<number | null>(() => {
+  const activeMatch = computed<GridFindMatch | null>(() => {
     if (activeIndex.value < 0 || activeIndex.value >= matches.value.length) return null;
-    return resolveMatchFlatIndex(matches.value[activeIndex.value]);
+    return matches.value[activeIndex.value] ?? null;
   });
+
+  const activeFlatRowIndex = computed<number | null>(() =>
+    resolveMatchFlatIndex(activeMatch.value ?? undefined)
+  );
 
   const state = computed<GridFindToolbarState>(() => ({
     open: open.value,
@@ -159,6 +164,7 @@ export function useGridFind(options: GridFindOptions) {
     if (flatIdx !== null) {
       options.scrollToFlatRow(flatIdx);
     }
+    options.onJumpToMatch?.(match);
   }
 
   async function runSearch(): Promise<void> {
@@ -267,14 +273,25 @@ export function useGridFind(options: GridFindOptions) {
     jumpToMatchAt(prev);
   }
 
+  const querySignature = computed(() =>
+    JSON.stringify([
+      options.containerId.value,
+      options.filter.value ?? null,
+      options.sorts.value,
+      options.groupColumnId.value ?? null,
+      options.isGrouped.value
+        ? options.groupSections.value.map(s => `${s.keyId}:${s.count}`)
+        : null,
+    ])
+  );
+
   watch(
-    [options.source, options.containerId, options.filter, options.sorts, options.groupColumnId],
+    [options.source, querySignature],
     () => {
       if (open.value && queryText.value.trim()) {
         void runSearch();
       }
-    },
-    { deep: true }
+    }
   );
 
   onScopeDispose(() => {
@@ -283,6 +300,7 @@ export function useGridFind(options: GridFindOptions) {
 
   return {
     state,
+    activeMatch,
     openFind,
     closeFind,
     setQuery,

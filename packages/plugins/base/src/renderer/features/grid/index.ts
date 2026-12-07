@@ -458,7 +458,12 @@ export type { ResolvedCardFields } from './functions/cardFieldDisplay';
 export { useGridEditController } from './orchestration/useGridEditController';
 export type { GridEditControllerOptions } from './orchestration/useGridEditController';
 export { waitForSyncedOptionId } from './orchestration/useInlineOptionCreation';
-export type { GridFindMatch, GridFindToolbarState } from './orchestration/useGridFind';
+export { useGridFind } from './orchestration/useGridFind';
+export type {
+  GridFindMatch,
+  GridFindOptions,
+  GridFindToolbarState,
+} from './orchestration/useGridFind';
 export type { GridPendingRowRestore } from './orchestration/useGridStructureOps';
 export { default as BaseGrid } from './ui/BaseGrid.vue';
 export { default as BaseGridCellDisplay } from './ui/BaseGridCellDisplay.vue';

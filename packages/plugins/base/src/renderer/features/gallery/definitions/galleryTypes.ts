@@ -1,4 +1,4 @@
-import type { BaseGridColumn } from '../../grid';
+import type { BaseGridColumn, GridFindToolbarState } from '../../grid';
 
 export type BaseGalleryImageColumn = BaseGridColumn & {
   readonly type: 'image';
@@ -19,4 +19,10 @@ export interface BaseGalleryExposedHandle {
   scrollToFraction(fraction: number): void;
   isVisibleRangeLoaded(): boolean;
   getScrollMetrics(): BaseGalleryScrollMetrics;
+  getFindState(): GridFindToolbarState;
+  openFind(): void;
+  closeFind(): void;
+  setFindQuery(text: string): void;
+  nextFindMatch(): void;
+  prevFindMatch(): void;
 }

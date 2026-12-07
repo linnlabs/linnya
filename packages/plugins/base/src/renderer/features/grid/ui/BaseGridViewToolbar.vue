@@ -41,6 +41,7 @@ const props = withDefaults(
     filter?: BaseView['filter'];
     sorts?: readonly BaseSort[];
     group?: BaseView['group'];
+    showGroup?: boolean;
     rowHeight?: BaseGridRowHeight;
     findState?: GridFindToolbarState;
     containerId?: string;
@@ -52,6 +53,7 @@ const props = withDefaults(
     filter: undefined,
     sorts: () => [],
     group: null,
+    showGroup: true,
     rowHeight: undefined,
     findState: () => ({
       open: false,
@@ -342,6 +344,7 @@ function onFindKeydown(event: KeyboardEvent): void {
         </ToolbarButton>
 
         <FilterMenu
+          v-if="showGroup"
           :label="groupMenu.label"
           :value-text="groupMenu.valueText"
           :active-text="groupMenu.activeText"

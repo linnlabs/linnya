@@ -1,6 +1,6 @@
 import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
 import type { BaseWindowRow } from '@plugin/base/shared';
-import type { BaseGridColumn } from '../../grid';
+import type { BaseGridColumn, GridFindToolbarState } from '../../grid';
 
 export interface BaseBoardLane {
   readonly key: SemanticRecordGroupKey;
@@ -55,6 +55,12 @@ export interface BaseBoardExposedHandle {
   getLanes(): readonly BaseBoardLane[];
   startSyntheticDrag(laneKeyId: string, cardIndex: number, targetLaneKeyId: string): boolean;
   cancelSyntheticDrag(): void;
+  getFindState(): GridFindToolbarState;
+  openFind(): void;
+  closeFind(): void;
+  setFindQuery(text: string): void;
+  nextFindMatch(): void;
+  prevFindMatch(): void;
 }
 
 export type BaseBoardSelectableColumn = BaseGridColumn & {

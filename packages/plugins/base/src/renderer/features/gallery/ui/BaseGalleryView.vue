@@ -7,6 +7,7 @@ import {
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
   resolveCellEditorRegistration,
   resolveVisibleCardFields,
+  useGridFind,
   type BaseGridColumn,
   type BaseGridTableSource,
   type GridCellEditorRegistration,
@@ -296,11 +297,43 @@ function isVisibleRangeLoaded(): boolean {
   return runtime.isRangeLoaded(win.visibleFirstRecord, win.visibleLastRecord);
 }
 
+const galleryFind = useGridFind({
+  source: computed(() => props.table.source),
+  containerId: computed(() => props.table.containerId),
+  filter: computed(() => props.table.filter),
+  sorts: computed(() => props.table.sorts ?? []),
+  resolvedColumns: computed(() => props.columns),
+  isGrouped: computed(() => false),
+  groupColumnId: computed(() => undefined),
+  groupSections: computed(() => []),
+  expandGroup: () => {},
+  scrollToFlatRow: scrollToRow,
+});
+
+function onGalleryRootKeydown(event: KeyboardEvent): void {
+  if (event.defaultPrevented) return;
+  if (
+    (event.metaKey || event.ctrlKey) &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.key.toLowerCase() === 'f'
+  ) {
+    event.preventDefault();
+    galleryFind.openFind();
+  }
+}
+
 const exposedHandle: BaseGalleryExposedHandle = {
   scrollToRow,
   scrollToFraction,
   isVisibleRangeLoaded,
   getScrollMetrics,
+  getFindState: () => galleryFind.state.value,
+  openFind: galleryFind.openFind,
+  closeFind: galleryFind.closeFind,
+  setFindQuery: galleryFind.setQuery,
+  nextFindMatch: galleryFind.nextMatch,
+  prevFindMatch: galleryFind.prevMatch,
 };
 
 defineExpose(exposedHandle);
@@ -357,6 +390,7 @@ onBeforeUnmount(() => {
     role="region"
     :aria-label="tGallery('base.gallery.aria')"
     data-base-gallery="true"
+    @keydown="onGalleryRootKeydown"
   >
     <BaseGalleryConfigBar
       v-if="showConfigBar"
@@ -410,6 +444,9 @@ onBeforeUnmount(() => {
             :aria-label="formatCardTitle(item.row)"
             :data-gallery-card-index="item.recordIndex"
             :data-gallery-card-row-id="item.row?.rowId"
+            :data-find-match="
+              galleryFind.state.value.activeFlatRowIndex === item.recordIndex ? 'true' : undefined
+            "
             @click="item.row && emit('openRowDetail', item.row.rowId)"
             @keydown="onCardKeydown($event, item.row, item.recordIndex)"
           >

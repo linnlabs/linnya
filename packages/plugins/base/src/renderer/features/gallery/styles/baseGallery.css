@@ -121,6 +121,11 @@
   outline-offset: var(--focus-ring-offset);
 }
 
+.base-gallery__card[data-find-match='true'] {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--color-accent);
+}
+
 .base-gallery__cover {
   position: relative;
   flex: 0 0 148px;

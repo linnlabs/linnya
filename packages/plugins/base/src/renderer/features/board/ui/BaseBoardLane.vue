@@ -36,12 +36,14 @@ const props = withDefaults(
     revision: number;
     drag: BaseBoardDragState | null;
     openMenuRowId: string | null;
+    activeFindCardIndex?: number | null;
     canAddCard?: boolean;
     addingCard?: boolean;
     getCard: (laneKeyId: string, cardIndex: number) => BaseWindowRow | undefined;
     translate?: GridTranslateFn;
   }>(),
   {
+    activeFindCardIndex: null,
     canAddCard: false,
     addingCard: false,
     translate: defaultBoardTranslate,
@@ -411,6 +413,7 @@ defineExpose({ scrollToCard, scrollToFraction, focusCardAt, getMetrics });
             :aria-label="formatCardTitle(item.row)"
             :data-board-card-index="item.slot.index"
             :data-board-card-row-id="item.row?.rowId"
+            :data-find-match="activeFindCardIndex === item.slot.index ? 'true' : undefined"
             @pointerdown="
               item.row && emit('cardPointerDown', $event, item.row, lane.keyId, item.slot.index)
             "

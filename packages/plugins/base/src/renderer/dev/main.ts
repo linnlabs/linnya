@@ -449,6 +449,17 @@ const DevGridApp = defineComponent({
         r8Enhanced?.settleGenerationInFlight?.(count, opts) ?? 0,
     };
 
+    const emptyFindState = {
+      open: false,
+      query: '',
+      loading: false,
+      matchCount: 0,
+      hasMore: false,
+      activeIndex: -1,
+      activeFlatRowIndex: null,
+      unavailable: false,
+    };
+
     window.baseBoardDev = {
       scrollLaneToCard: (laneKeyId, cardIndex) =>
         boardRef.value?.scrollLaneToCard(laneKeyId, cardIndex),
@@ -460,6 +471,12 @@ const DevGridApp = defineComponent({
       startSyntheticDrag: (laneKeyId, cardIndex, targetLaneKeyId) =>
         boardRef.value?.startSyntheticDrag(laneKeyId, cardIndex, targetLaneKeyId) ?? false,
       cancelSyntheticDrag: () => boardRef.value?.cancelSyntheticDrag(),
+      getFindState: () => boardRef.value?.getFindState() ?? emptyFindState,
+      openFind: () => boardRef.value?.openFind(),
+      closeFind: () => boardRef.value?.closeFind(),
+      setFindQuery: text => boardRef.value?.setFindQuery(text),
+      nextFindMatch: () => boardRef.value?.nextFindMatch(),
+      prevFindMatch: () => boardRef.value?.prevFindMatch(),
     };
 
     window.baseGalleryDev = {
@@ -476,6 +493,12 @@ const DevGridApp = defineComponent({
           mountedCards: 0,
           isScaled: false,
         },
+      getFindState: () => galleryRef.value?.getFindState() ?? emptyFindState,
+      openFind: () => galleryRef.value?.openFind(),
+      closeFind: () => galleryRef.value?.closeFind(),
+      setFindQuery: text => galleryRef.value?.setFindQuery(text),
+      nextFindMatch: () => galleryRef.value?.nextFindMatch(),
+      prevFindMatch: () => galleryRef.value?.prevFindMatch(),
     };
 
     const handleOpenDetail = (rowId: string) => {
@@ -636,22 +659,38 @@ const DevGridApp = defineComponent({
       if (!showToolbar && !showViewTabs && !openDetailRowIdRef.value && !createColOpenRef.value) {
         return primaryViewNode();
       }
+      const activeType = viewTabsHarness
+        ? viewTabsHarness.activeViewType()
+        : viewMode === 'board'
+          ? 'kanban'
+          : viewMode === 'gallery'
+            ? 'gallery'
+            : 'grid';
+      const activeFindHandle =
+        activeType === 'kanban'
+          ? boardRef.value
+          : activeType === 'gallery'
+            ? galleryRef.value
+            : gridRef.value;
+
       return h(
         'div',
         { style: { display: 'flex', flexDirection: 'column', height: '100%', width: '100%', minHeight: '0' } },
         [
           ...(viewTabsHarness ? [viewTabsHarness.renderTabs()] : []),
-          ...(showToolbar ? [
+          ...(showToolbar
+            ? [
                 h(BaseGridViewToolbar, {
                   columns: [...columnsRef.value, ...hiddenColumnsRef.value],
                   filter: tableRef.value.filter,
                   sorts: tableRef.value.sorts ?? [],
                   group: groupRef.value,
-                  rowHeight: rowHeightRef.value,
+                  showGroup: activeType === 'grid',
+                  ...(activeType === 'grid' ? { rowHeight: rowHeightRef.value } : {}),
                   containerId: tableRef.value.containerId,
                   searchRelationTargets: tableRef.value.searchRelationTargets,
                   listAssigneeCandidates: tableRef.value.listAssigneeCandidates,
-                  findState: gridRef.value?.getFindState(),
+                  findState: activeFindHandle?.getFindState(),
                   'onUpdate:filter': (nextFilter: BaseFilter) => {
                     tableRef.value = { ...tableRef.value, filter: nextFilter };
                   },
@@ -665,11 +704,11 @@ const DevGridApp = defineComponent({
                   'onUpdate:rowHeight': (nextHeight: BaseGridRowHeight) => {
                     rowHeightRef.value = nextHeight;
                   },
-                  'onFind:open': () => gridRef.value?.openFind(),
-                  'onFind:close': () => gridRef.value?.closeFind(),
-                  'onFind:query': (text: string) => gridRef.value?.setFindQuery(text),
-                  'onFind:next': () => gridRef.value?.nextFindMatch(),
-                  'onFind:prev': () => gridRef.value?.prevFindMatch(),
+                  'onFind:open': () => activeFindHandle?.openFind(),
+                  'onFind:close': () => activeFindHandle?.closeFind(),
+                  'onFind:query': (text: string) => activeFindHandle?.setFindQuery(text),
+                  'onFind:next': () => activeFindHandle?.nextFindMatch(),
+                  'onFind:prev': () => activeFindHandle?.prevFindMatch(),
                 }),
               ]
             : []),

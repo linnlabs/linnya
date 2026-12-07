@@ -180,6 +180,11 @@
   overflow: hidden;
 }
 
+.base-board__card-inner[data-find-match='true'] {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--color-accent);
+}
+
 .base-board__card-slot[data-drop-side='before']::before,
 .base-board__card-slot[data-drop-side='after']::after {
   content: '';

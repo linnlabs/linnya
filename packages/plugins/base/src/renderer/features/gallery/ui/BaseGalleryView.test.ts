@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import type { BaseRowWindow, BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
-import { createApp, h, nextTick, ref } from 'vue';
+import { createApp, h, nextTick, ref, shallowRef } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
-import type { BaseGridColumn, BaseGridTableSource } from '../../grid';
+import { BaseGridViewToolbar, type BaseGridColumn, type BaseGridTableSource } from '../../grid';
 import type { BaseGalleryExposedHandle } from '../definitions/galleryTypes';
 import BaseGalleryView from './BaseGalleryView.vue';
 
@@ -361,6 +361,112 @@ describe('BaseGalleryView', () => {
 
       const rowEl = fullCard.closest<HTMLElement>('.base-gallery__row')!;
       expect(Number.parseInt(rowEl.style.height, 10)).toBeGreaterThanOrEqual(370);
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('复用筛选、排序、查找工具条且不显示行高和分组开关，支持查找跳转与高亮卡片', async () => {
+    const rows = [
+      { rowId: 'g0', version: 1, cells: { c0: '蓝调海报', c1: 10, c2: null, c3: 'opt_a' } },
+      { rowId: 'g1', version: 1, cells: { c0: '暖光场景', c1: 20, c2: null, c3: 'opt_b' } },
+      { rowId: 'g2', version: 1, cells: { c0: '蓝调角色', c1: 30, c2: null, c3: 'opt_a' } },
+    ];
+    const source: BaseRowWindowSource = {
+      async count() {
+        return rows.length;
+      },
+      async locate() {
+        return 0;
+      },
+      async readWindow() {
+        return { start: 0, rows, nextCursor: null };
+      },
+      async find(_q, search) {
+        const q = search.text.trim().toLowerCase();
+        const indices = rows.flatMap((r, idx) =>
+          String(r.cells.c0 ?? '').toLowerCase().includes(q) ? [idx] : []
+        );
+        return { indices, version: { dataRevision: 1, definitionRevision: 1, orderRevision: 1 } };
+      },
+      subscribe() {
+        return () => {};
+      },
+      async writeCell() {
+        return { ok: true, result: { rowId: 'g0', columnId: 'c0', version: 2 } };
+      },
+    };
+    const galleryRef = shallowRef<BaseGalleryExposedHandle | null>(null);
+    const table: BaseGridTableSource = {
+      containerId: 'tbl_gallery_find',
+      columnIds: COLUMNS.map(c => c.id),
+      source,
+    };
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h('div', [
+          h(BaseGridViewToolbar, {
+            columns: COLUMNS,
+            showGroup: false,
+            findState: galleryRef.value?.getFindState(),
+            'onFind:open': () => galleryRef.value?.openFind(),
+            'onFind:close': () => galleryRef.value?.closeFind(),
+            'onFind:query': (text: string) => galleryRef.value?.setFindQuery(text),
+            'onFind:next': () => galleryRef.value?.nextFindMatch(),
+            'onFind:prev': () => galleryRef.value?.prevFindMatch(),
+          }),
+          h(BaseGalleryView, {
+            ref: inst => {
+              galleryRef.value = inst as BaseGalleryExposedHandle | null;
+            },
+            table,
+            columns: COLUMNS,
+            coverColumnId: null,
+            prefetchEnabled: false,
+          }),
+        ]),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_k, fallback) => fallback,
+    });
+
+    try {
+      vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1080);
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(640);
+      app.mount(host);
+      await nextTick();
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-gallery-card-row-id="g0"]')).not.toBeNull();
+      });
+
+      expect(host.querySelector('[data-toolbar-trigger="filter"]')).not.toBeNull();
+      expect(host.querySelector('[data-toolbar-trigger="sort"]')).not.toBeNull();
+      expect(host.querySelector('[data-toolbar-trigger="find"]')).not.toBeNull();
+      expect(host.querySelector('[data-toolbar-row-height="true"]')).toBeNull();
+      expect(host.querySelector('[data-toolbar-group-menu="true"]')).toBeNull();
+
+      host.querySelector<HTMLButtonElement>('[data-toolbar-trigger="find"]')?.click();
+      await nextTick();
+      const input = host.querySelector<HTMLInputElement>('[data-toolbar-find-input="true"]')!;
+      input.value = '蓝调';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-toolbar-find-counter="true"]')?.textContent?.trim()).toBe('1 / 2');
+      });
+      expect(
+        host.querySelector('[data-gallery-card-row-id="g0"]')?.getAttribute('data-find-match')
+      ).toBe('true');
+
+      host.querySelector<HTMLButtonElement>('[data-toolbar-find-next="true"]')?.click();
+      await nextTick();
+      expect(host.querySelector('[data-toolbar-find-counter="true"]')?.textContent?.trim()).toBe('2 / 2');
+      expect(
+        host.querySelector('[data-gallery-card-row-id="g2"]')?.getAttribute('data-find-match')
+      ).toBe('true');
     } finally {
       app.unmount();
       host.remove();

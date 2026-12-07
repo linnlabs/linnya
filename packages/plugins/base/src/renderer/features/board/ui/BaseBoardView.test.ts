@@ -2,15 +2,17 @@
 import { BOARD_CLASSES } from '@linnya/renderer-ui';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import type { BaseRowWindowSource } from '@plugin/base/shared';
-import { createApp, h, nextTick } from 'vue';
+import { createApp, h, nextTick, shallowRef } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
-import type {
-  BaseGridColumn,
-  BaseGridTableSource,
-  BaseGridTaskActionRequest,
-  BaseGridTaskPort,
-  BaseGridTaskRowState,
+import {
+  BaseGridViewToolbar,
+  type BaseGridColumn,
+  type BaseGridTableSource,
+  type BaseGridTaskActionRequest,
+  type BaseGridTaskPort,
+  type BaseGridTaskRowState,
 } from '../../grid';
+import type { BaseBoardExposedHandle } from '../definitions/boardTypes';
 import BaseBoardView from './BaseBoardView.vue';
 
 function createLargeBoardSource(totalPerLane: number) {
@@ -731,6 +733,139 @@ describe('BaseBoardView', () => {
         afterRowId: null,
         cells: { c0: '未归类事项', c2: null },
       });
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('supports shared toolbar filter, sort, and find on board without rendering row height or group switcher', async () => {
+    const allRows = [
+      { rowId: 'r0', version: 1, cells: { c0: '首页改版方案', c2: 'st_todo' } },
+      { rowId: 'r1', version: 1, cells: { c0: '登录鉴权联调', c2: 'st_doing' } },
+      { rowId: 'r2', version: 1, cells: { c0: '首页动画验收', c2: 'st_doing' } },
+    ];
+    const source: BaseRowWindowSource = {
+      async groups() {
+        return {
+          groups: [
+            { key: 'st_todo', count: 1 },
+            { key: 'st_doing', count: 2 },
+          ],
+          version: { dataRevision: 1, definitionRevision: 1, orderRevision: 1 },
+        };
+      },
+      async readWindow(req) {
+        const key = req.group?.key ?? null;
+        const matched = allRows.filter(r => r.cells.c2 === key);
+        return { start: 0, rows: matched, nextCursor: null };
+      },
+      async find(req, search) {
+        const key = req.group?.key ?? null;
+        const matched = allRows.filter(r => r.cells.c2 === key);
+        const q = search.text.trim().toLowerCase();
+        const indices = matched.flatMap((r, idx) =>
+          String(r.cells.c0 ?? '').toLowerCase().includes(q) ? [idx] : []
+        );
+        return { indices, version: { dataRevision: 1, definitionRevision: 1, orderRevision: 1 } };
+      },
+      async count() {
+        return allRows.length;
+      },
+      async locate() {
+        return 0;
+      },
+      subscribe() {
+        return () => {};
+      },
+      async writeCell() {
+        return { ok: true, result: { rowId: 'r0', columnId: 'c2', version: 2 } };
+      },
+    };
+    const columns: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '标题', type: 'text', width: 180 },
+      {
+        id: 'c2',
+        label: '状态',
+        type: 'status',
+        width: 120,
+        options: [
+          { id: 'st_todo', name: '待办', category: 'todo', color: 'gray' },
+          { id: 'st_doing', name: '进行中', category: 'doing', color: 'blue' },
+        ],
+      },
+    ];
+    const boardRef = shallowRef<BaseBoardExposedHandle | null>(null);
+    const table: BaseGridTableSource = {
+      source,
+      containerId: 'tbl_board_find',
+      columnIds: ['c0', 'c2'],
+      sorts: [],
+    };
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h('div', [
+          h(BaseGridViewToolbar, {
+            columns,
+            showGroup: false,
+            findState: boardRef.value?.getFindState(),
+            'onFind:open': () => boardRef.value?.openFind(),
+            'onFind:close': () => boardRef.value?.closeFind(),
+            'onFind:query': (text: string) => boardRef.value?.setFindQuery(text),
+            'onFind:next': () => boardRef.value?.nextFindMatch(),
+            'onFind:prev': () => boardRef.value?.prevFindMatch(),
+          }),
+          h(BaseBoardView, {
+            ref: inst => {
+              boardRef.value = inst as BaseBoardExposedHandle | null;
+            },
+            table,
+            columns,
+            groupColumnId: 'c2',
+          }),
+        ]),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_k, fallback) => fallback,
+    });
+
+    try {
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600);
+      app.mount(host);
+      await nextTick();
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-board-card-row-id="r0"]')).not.toBeNull();
+      });
+
+      // 工具条在看板下显示筛选、排序、查找，不显示行高和分组菜单
+      expect(host.querySelector('[data-toolbar-trigger="filter"]')).not.toBeNull();
+      expect(host.querySelector('[data-toolbar-trigger="sort"]')).not.toBeNull();
+      expect(host.querySelector('[data-toolbar-trigger="find"]')).not.toBeNull();
+      expect(host.querySelector('[data-toolbar-row-height="true"]')).toBeNull();
+      expect(host.querySelector('[data-toolbar-group-menu="true"]')).toBeNull();
+
+      // 查找“首页”命中两张跨泳道卡片并可切换高亮
+      host.querySelector<HTMLButtonElement>('[data-toolbar-trigger="find"]')?.click();
+      await nextTick();
+      const input = host.querySelector<HTMLInputElement>('[data-toolbar-find-input="true"]')!;
+      input.value = '首页';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-toolbar-find-counter="true"]')?.textContent?.trim()).toBe('1 / 2');
+      });
+      expect(
+        host.querySelector('[data-board-card-row-id="r0"]')?.getAttribute('data-find-match')
+      ).toBe('true');
+
+      host.querySelector<HTMLButtonElement>('[data-toolbar-find-next="true"]')?.click();
+      await nextTick();
+      expect(host.querySelector('[data-toolbar-find-counter="true"]')?.textContent?.trim()).toBe('2 / 2');
+      expect(
+        host.querySelector('[data-board-card-row-id="r2"]')?.getAttribute('data-find-match')
+      ).toBe('true');
     } finally {
       app.unmount();
       host.remove();

@@ -26,11 +26,13 @@ import {
   formatTaskMessage,
   resolveCellEditorRegistration,
   resolveVisibleCardFields,
+  useGridFind,
   useGridTasks,
   type BaseGridColumn,
   type BaseGridTableSource,
   type BaseGridTaskActionRequest,
   type GridCellEditorRegistry,
+  type GridGroupSection,
   type GridTranslateFn,
 } from '../../grid';
 import {
@@ -110,6 +112,77 @@ const tasks = useGridTasks({
     void runtime.reloadBoard();
   },
 });
+
+const boardGroupSections = computed<readonly GridGroupSection[]>(() => {
+  let cursor = 0;
+  return runtime.lanes.value.map((lane, groupIndex) => {
+    const headerFlatIndex = cursor;
+    const firstDataFlatIndex = cursor + 1;
+    const endFlatIndex = headerFlatIndex + lane.count;
+    cursor = endFlatIndex + 1;
+    return {
+      groupIndex,
+      key: lane.key,
+      keyId: lane.keyId,
+      label: lane.name,
+      count: lane.count,
+      visibleDataCount: lane.count,
+      collapsed: false,
+      headerFlatIndex,
+      firstDataFlatIndex,
+      endFlatIndex,
+    };
+  });
+});
+
+function scrollLaneIntoHorizontalView(laneKeyId: string): void {
+  const host = scrollHostRef.value;
+  if (!host) return;
+  const laneEl = Array.from(host.querySelectorAll<HTMLElement>('[data-board-lane-key]')).find(
+    el => el.getAttribute('data-board-lane-key') === laneKeyId
+  );
+  if (!laneEl) return;
+  const hostRect = host.getBoundingClientRect();
+  const laneRect = laneEl.getBoundingClientRect();
+  if (laneRect.left < hostRect.left) {
+    host.scrollLeft = Math.max(0, host.scrollLeft - (hostRect.left - laneRect.left) - 16);
+    updateScrollFades();
+  } else if (laneRect.right > hostRect.right) {
+    host.scrollLeft += laneRect.right - hostRect.right + 16;
+    updateScrollFades();
+  }
+}
+
+const boardFind = useGridFind({
+  source: computed(() => props.table.source),
+  containerId: computed(() => props.table.containerId),
+  filter: computed(() => props.table.filter),
+  sorts: computed(() => props.table.sorts ?? []),
+  resolvedColumns: computed(() => props.columns),
+  isGrouped: computed(() => Boolean(runtime.activeGroupColumn.value)),
+  groupColumnId: computed(() => runtime.activeGroupColumn.value?.id),
+  groupSections: boardGroupSections,
+  expandGroup: () => {},
+  scrollToFlatRow: () => {},
+  onJumpToMatch: match => {
+    if (!match.groupKeyId) return;
+    scrollLaneIntoHorizontalView(match.groupKeyId);
+    laneRefs.get(match.groupKeyId)?.scrollToCard(match.rowIndexInGroup);
+  },
+});
+
+function onBoardRootKeydown(event: KeyboardEvent): void {
+  if (event.defaultPrevented) return;
+  if (
+    (event.metaKey || event.ctrlKey) &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.key.toLowerCase() === 'f'
+  ) {
+    event.preventDefault();
+    boardFind.openFind();
+  }
+}
 
 const activeNoticeText = computed(() => tasks.taskNotice.value?.text ?? runtime.notice.value);
 
@@ -389,6 +462,12 @@ const exposedHandle: BaseBoardExposedHandle = {
     return true;
   },
   cancelSyntheticDrag: () => dragController.cancelDrag(),
+  getFindState: () => boardFind.state.value,
+  openFind: boardFind.openFind,
+  closeFind: boardFind.closeFind,
+  setFindQuery: boardFind.setQuery,
+  nextFindMatch: boardFind.nextMatch,
+  prevFindMatch: boardFind.prevMatch,
 };
 
 defineExpose(exposedHandle);
@@ -420,6 +499,7 @@ onBeforeUnmount(() => {
     role="region"
     :aria-label="tBoard('base.board.aria')"
     data-base-board="true"
+    @keydown="onBoardRootKeydown"
   >
     <BaseBoardConfigBar
       v-if="showConfigBar && runtime.activeGroupColumn.value"
@@ -490,6 +570,11 @@ onBeforeUnmount(() => {
           :revision="runtime.revision.value"
           :drag="dragController.drag.value"
           :open-menu-row-id="cardMenu?.row.rowId ?? null"
+          :active-find-card-index="
+            boardFind.activeMatch.value?.groupKeyId === lane.keyId
+              ? boardFind.activeMatch.value.rowIndexInGroup
+              : null
+          "
           :can-add-card="runtime.canAddCard.value"
           :adding-card="runtime.addingLaneKeyId.value === lane.keyId"
           :get-card="runtime.getLaneCard"
