@@ -1,4 +1,4 @@
-import { gridTaskProjection, handoffCaller } from '../features/tasks/gridProjection';
+import { handoffCaller } from '../features/tasks/gridProjection';
 import { readBackendPluginRendererContext } from '@plugin/backend/pluginIpcRuntime';
 import { assertPluginRuntimeEnabled } from '@plugin/backend/pluginRuntime';
 import { basePluginMeta } from '../../shared/manifest/basePlugin';
@@ -58,23 +58,6 @@ export function handleTaskRequest(
           );
     return { ok: true, result };
   } catch (error) {
-    if (
-      error instanceof TaskFailure &&
-      error.code === 'already_claimed' &&
-      request.action === 'claim'
-    ) {
-      const row = access.records.read(request.rowId);
-      const label =
-        row &&
-        row.containerId === request.table &&
-        gridTaskProjection(db, project, access.records, request.table)?.row(row).claimantLabel;
-      return {
-        ok: false,
-        code: error.code,
-        message: error.message,
-        ...(label ? { claimedByLabel: label } : {}),
-      };
-    }
     if (error instanceof TaskFailure)
       return { ok: false, code: error.code, message: error.message };
     throw error;
