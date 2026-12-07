@@ -48,8 +48,66 @@ export interface BaseRowChange {
   readonly version: number;
 }
 
+export interface BaseViewLayoutTarget {
+  readonly viewId: string | null;
+  readonly expectedLayoutRevision: number;
+}
+export interface BaseGridRowTarget {
+  readonly containerId: string;
+  readonly rowId: string;
+  readonly expectedVersion: number;
+}
+export type BaseRowEditReceipt = BaseCommandReceipt<{
+  readonly rowId: string;
+  readonly version: number;
+}>;
+export type BaseGridCellInput = Omit<BaseCellWrite, 'containerId'>;
+export type BaseGridCellAddress = Pick<BaseGridCellInput, 'rowId' | 'columnId'>;
+/** 逐格回执与输入同序；同一行多个格子共用一次行版本更新。 */
+export type BaseGridPasteReceipt =
+  | {
+      readonly ok: true;
+      readonly result: readonly (BaseGridCellAddress & {
+        readonly version: number;
+        readonly value: JsonValue;
+      })[];
+    }
+  | {
+      readonly ok: false;
+      readonly code: string;
+      readonly message: string;
+      readonly cells: readonly (BaseGridCellAddress & { readonly code: string })[];
+    };
+
+export interface BaseGridOperations {
+  /** afterRowId 是手动行序中的稳定身份；null 表示表头。 */
+  addRow(request: {
+    readonly containerId: string;
+    readonly afterRowId: string | null;
+    readonly cells?: Readonly<Record<string, JsonValue>>;
+  }): Promise<BaseRowEditReceipt>;
+  deleteRow(request: BaseGridRowTarget): Promise<BaseRowEditReceipt>;
+  moveRow(
+    request: BaseGridRowTarget & { readonly afterRowId: string | null }
+  ): Promise<BaseRowEditReceipt>;
+  writeCells(request: {
+    readonly containerId: string;
+    readonly cells: readonly BaseGridCellInput[];
+  }): Promise<BaseGridPasteReceipt>;
+  /** 提交当前可见列的完整排列与宽度；没有保存视图时第一次调整会建立视图。 */
+  saveViewColumns(
+    request: BaseViewLayoutTarget & {
+      readonly containerId: string;
+      readonly visibleColumns: BaseView['visibleColumns'];
+    }
+  ): Promise<BaseCommandReceipt<{ readonly viewId: string; readonly revision: number }>>;
+}
+
 /** 行号从零起算。定位和窗口使用同一个排序；通知使已缓存的旧窗口失效。 */
 export interface BaseRowWindowSource {
+  /** 独立合成源可只实现窗口与单格编辑；正式表通过此端口交付结构操作。 */
+  readonly operations?: BaseGridOperations;
+  readonly layoutTarget?: BaseViewLayoutTarget;
   readWindow(request: BaseRowWindowRequest): Promise<BaseRowWindow>;
   count(query: BaseRowQuery): Promise<number>;
   locate(query: BaseRowQuery, rowId: string): Promise<number | null>;
