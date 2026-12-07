@@ -8,10 +8,16 @@ import {
   type ManagementPage,
 } from '../../../shared/features/projectManagement/messages';
 import { observeProject } from './contribution';
+import {
+  filterCounts,
+  isManagementFilter,
+  matchesFilter,
+  type ManagementFilter,
+} from './managementPresentation';
 export function useProjectManagement(props: { projectId: string; host: ProjectOverviewPageHost }) {
   const page = shallowRef<ManagementPage>(),
     error = ref(''),
-    filter = ref('waiting');
+    filter = ref<ManagementFilter>('waiting');
   watch(
     () => props.projectId,
     (projectId, _, clean) => {
@@ -52,14 +58,12 @@ export function useProjectManagement(props: { projectId: string; host: ProjectOv
     },
     { immediate: true }
   );
-  const tasks = computed(
-    () =>
-      page.value?.tasks.filter(
-        t =>
-          filter.value === 'all' ||
-          (filter.value === 'waiting' ? t.waiting : t.category === filter.value)
-      ) ?? []
-  );
+  const tasks = computed(() => page.value?.tasks.filter(t => matchesFilter(t, filter.value)) ?? []);
+  const counts = computed(() => filterCounts(page.value?.tasks ?? []));
+  // 分段标签只回传字符串，按已知筛选项收窄后再写入。
+  function setFilter(value: string) {
+    if (isManagementFilter(value)) filter.value = value;
+  }
   async function open(id: string, name: string, rowId?: string) {
     try {
       await getWorkspaceNavigationPort().openDocumentTarget({
@@ -73,5 +77,5 @@ export function useProjectManagement(props: { projectId: string; host: ProjectOv
       error.value = errorToString(e);
     }
   }
-  return { page, error, filter, tasks, open };
+  return { page, error, filter, setFilter, counts, tasks, open };
 }
