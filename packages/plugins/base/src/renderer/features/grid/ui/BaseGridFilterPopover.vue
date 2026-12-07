@@ -344,9 +344,15 @@ function updateMatchKind(value: CustomSelectOptionValue): void {
 function addCondition(): void {
   const defaultColumn = props.columns[0];
   if (!defaultColumn) return;
-  const nextDraft = createFilterDraftForColumn(defaultColumn, makeDraftId());
+  addConditionForColumn(defaultColumn.id);
+}
+
+function addConditionForColumn(columnId: string): void {
+  const targetColumn = colById.value.get(columnId) ?? props.columns[0];
+  if (!targetColumn) return;
+  const nextDraft = createFilterDraftForColumn(targetColumn, makeDraftId());
   drafts.value = [...drafts.value, nextDraft];
-  const compiled = compileFilterDraftEntry(nextDraft, defaultColumn, props.translate);
+  const compiled = compileFilterDraftEntry(nextDraft, targetColumn, props.translate);
   if (compiled.ok) {
     commitCurrentFilter();
   }
@@ -569,6 +575,10 @@ function formatPreservedGroupSummary(group: GridConditionGroup): string {
 }
 
 const hasAnyEntries = computed(() => drafts.value.length > 0 || preservedGroups.value.length > 0);
+
+defineExpose({
+  addConditionForColumn,
+});
 </script>
 
 <template>

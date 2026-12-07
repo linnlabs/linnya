@@ -14,7 +14,12 @@ import type {
 import type { GridClipboardWriter, GridCopyLimits } from '../functions/gridClipboard';
 import { findOptionByName } from '../functions/gridColumnMenu';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
-import type { BaseRowQuery, BaseWindowRow } from '@plugin/base/shared';
+import type {
+  BaseRowQuery,
+  BaseView,
+  BaseViewOrder,
+  BaseWindowRow,
+} from '@plugin/base/shared';
 import { isStructuredColumnType } from '../functions/cellValueParsing';
 import type { GridGroupSection } from '../functions/gridGrouping';
 import type { computeArithmeticRowWindow } from '../functions/rowPositionMapping';
@@ -61,6 +66,9 @@ export interface GridRuntimeOptions {
   readonly translate?: Ref<GridTranslateFn>;
   readonly onCellWriteConfirmed?: (rowId: string, columnId: string, version: number) => void;
   readonly onOpenRowDetail?: (rowId: string) => void;
+  readonly onUpdateOrder?: (order: BaseViewOrder) => void;
+  readonly onUpdateGroup?: (group: BaseView['group']) => void;
+  readonly onFilterByColumn?: (columnId: string) => void;
 }
 
 /**
@@ -393,6 +401,11 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     containerId: containerIdRef,
     resolvedColumns: columnLayout.resolvedColumns,
     hiddenColumns: hiddenColumnsRef,
+    sorts: sortsRef,
+    groupColumnId: groupColumnIdRef,
+    onUpdateOrder: options.onUpdateOrder,
+    onUpdateGroup: options.onUpdateGroup,
+    onFilterByColumn: options.onFilterByColumn,
     getLayoutTarget: structureOps.currentLayoutTarget,
     updateLayoutRevision: structureOps.updateLayoutRevision,
     hideColumn: structureOps.hideColumn,

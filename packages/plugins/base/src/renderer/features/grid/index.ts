@@ -230,6 +230,7 @@ export {
   OPTION_CATEGORY_LABEL_KEYS,
   OPTION_COLOR_LABEL_KEYS,
   buildColumnMenuActions,
+  buildColumnMenuQueryActions,
   createDefaultOptionDraftsForColumnType,
   createDefaultStatusOptionDrafts,
   createNextOptionDraft,
@@ -253,11 +254,20 @@ export type {
   EditableColumnOptionDraft,
   GridColumnMenuActionId,
   GridColumnMenuActionItem,
+  GridColumnMenuQueryActionId,
+  GridColumnMenuQueryActionItem,
   GridInvalidReferenceNotice,
   GridOptionCategory,
   GridOptionColor,
   NormalizeColumnOptionsResult,
 } from './functions/gridColumnMenu';
+export {
+  buildColumnVisibilityList,
+  reorderVisibleColumnInLayout,
+  showAllColumnsInLayout,
+  toggleVisibleColumnInLayout,
+} from './functions/gridVisibleColumns';
+export type { GridColumnVisibilityEntry } from './functions/gridVisibleColumns';
 export type {
   GridActiveColumnDialog,
   GridColumnMenuNotice,
@@ -422,6 +432,7 @@ export {
   GRID_COLUMN_COMPARISONS,
   GRID_RELATIVE_DATE_PERIODS,
   MAX_VIEW_SORTS,
+  applyColumnSortToOrder,
   buildBaseViewOrder,
   countFilterConditions,
   createConditionForOperator,
@@ -512,6 +523,8 @@ export { default as BaseGridCellDisplay } from './ui/BaseGridCellDisplay.vue';
 export { default as BaseGridCellEditor } from './ui/BaseGridCellEditor.vue';
 export { default as BaseGridCellSourceBadge } from './ui/BaseGridCellSourceBadge.vue';
 export { default as BaseGridChoiceAndDateEditor } from './ui/editors/BaseGridChoiceAndDateEditor.vue';
+export { default as BaseGridColumnTypeIcon } from './ui/BaseGridColumnTypeIcon.vue';
+export { default as BaseGridColumnsPopover } from './ui/BaseGridColumnsPopover.vue';
 export { default as BaseGridCreateColumnDialog } from './ui/BaseGridCreateColumnDialog.vue';
 export type { BaseGridCreateColumnSubmitPayload } from './ui/BaseGridCreateColumnDialog.vue';
 export { default as BaseGridOptionListEditor } from './ui/BaseGridOptionListEditor.vue';

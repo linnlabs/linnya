@@ -15,6 +15,7 @@ import {
   ArrangeIcon,
   ChevronIcon,
   CloseIcon,
+  EyeIcon,
   FilterIcon,
   RedoIcon,
   SearchIcon,
@@ -52,6 +53,7 @@ import {
 } from '../functions/gridViewQuery';
 import type { GridFindToolbarState } from '../orchestration/useGridFind';
 import type { GridUndoToolbarState } from '../orchestration/useTableUndoHistory';
+import BaseGridColumnsPopover from './BaseGridColumnsPopover.vue';
 import BaseGridDateTimeFilterPopover from './BaseGridDateTimeFilterPopover.vue';
 import BaseGridFilterPopover from './BaseGridFilterPopover.vue';
 import BaseGridSortPopover from './BaseGridSortPopover.vue';
@@ -59,6 +61,8 @@ import BaseGridSortPopover from './BaseGridSortPopover.vue';
 const props = withDefaults(
   defineProps<{
     columns: readonly BaseGridColumn[];
+    visibleColumnIds?: readonly string[];
+    showColumnsButton?: boolean;
     filter?: BaseView['filter'];
     sorts?: readonly BaseSort[];
     group?: BaseView['group'];
@@ -72,6 +76,8 @@ const props = withDefaults(
     translate?: GridTranslateFn;
   }>(),
   {
+    visibleColumnIds: undefined,
+    showColumnsButton: undefined,
     filter: undefined,
     sorts: () => [],
     group: null,
@@ -99,6 +105,7 @@ const emit = defineEmits<{
   'update:filter': [filter: BaseFilter];
   'update:order': [order: BaseViewOrder];
   'update:group': [group: BaseView['group']];
+  'update:visibleColumns': [visibleColumns: BaseView['visibleColumns']];
   'update:rowHeight': [rowHeight: BaseGridRowHeight];
   undo: [];
   redo: [];
@@ -131,8 +138,11 @@ function updateFilterStripFades(): void {
 }
 const filterPopoverOpen = ref(false);
 const filterAnchorEl = ref<HTMLElement | null>(null);
+const filterPopoverRef = ref<{ addConditionForColumn: (columnId: string) => void } | null>(null);
 const sortPopoverOpen = ref(false);
 const sortAnchorEl = ref<HTMLElement | null>(null);
+const columnsPopoverOpen = ref(false);
+const columnsAnchorEl = ref<HTMLElement | null>(null);
 const findInputRef = ref<{ focus: () => void } | null>(null);
 const pendingDateTimeFilter = ref<{
   readonly menu: GridToolbarFilterMenuModel;
@@ -281,6 +291,16 @@ const groupMenu = computed(() =>
   buildToolbarGroupMenu(props.columns, props.group, props.translate)
 );
 const sortCount = computed(() => props.sorts.length);
+const shouldShowColumnsButton = computed(
+  () => (props.showColumnsButton ?? props.visibleColumnIds !== undefined) && props.columns.length > 0
+);
+const effectiveVisibleColumnIds = computed<readonly string[]>(
+  () => props.visibleColumnIds ?? props.columns.map(col => col.id)
+);
+const hiddenColumnCount = computed(() => {
+  const visibleSet = new Set(effectiveVisibleColumnIds.value);
+  return props.columns.filter(col => !visibleSet.has(col.id)).length;
+});
 
 const rowHeightOptions = computed<readonly CustomSelectOption<BaseGridRowHeight>[]>(() => [
   { value: 36, text: tGrid('base.grid.toolbar.rowHeightOptionShort') },
@@ -310,6 +330,7 @@ watch(
     if (!open) return;
     closeFilterPopover();
     closeSortPopover();
+    closeColumnsPopover();
     closeDateTimeFilterPopover();
     void nextTick(() => {
       findInputRef.value?.focus();
@@ -406,6 +427,7 @@ function toggleFilterPopover(event: MouseEvent): void {
   const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
   if (!target) return;
   closeSortPopover();
+  closeColumnsPopover();
   closeDateTimeFilterPopover();
   filterAnchorEl.value = target;
   filterPopoverOpen.value = true;
@@ -414,6 +436,21 @@ function toggleFilterPopover(event: MouseEvent): void {
 function closeFilterPopover(): void {
   filterPopoverOpen.value = false;
   filterAnchorEl.value = null;
+}
+
+function openFilterForColumn(columnId: string): void {
+  const anchor =
+    toolbarRootRef.value?.querySelector<HTMLElement>('[data-toolbar-trigger="filter"]') ??
+    toolbarRootRef.value;
+  if (!anchor) return;
+  closeSortPopover();
+  closeColumnsPopover();
+  closeDateTimeFilterPopover();
+  filterAnchorEl.value = anchor;
+  filterPopoverOpen.value = true;
+  void nextTick(() => {
+    filterPopoverRef.value?.addConditionForColumn(columnId);
+  });
 }
 
 function toggleSortPopover(event: MouseEvent): void {
@@ -425,6 +462,7 @@ function toggleSortPopover(event: MouseEvent): void {
   const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
   if (!target) return;
   closeFilterPopover();
+  closeColumnsPopover();
   closeDateTimeFilterPopover();
   sortAnchorEl.value = target;
   sortPopoverOpen.value = true;
@@ -434,6 +472,30 @@ function closeSortPopover(): void {
   sortPopoverOpen.value = false;
   sortAnchorEl.value = null;
 }
+
+function toggleColumnsPopover(event: MouseEvent): void {
+  if (columnsPopoverOpen.value) {
+    columnsPopoverOpen.value = false;
+    columnsAnchorEl.value = null;
+    return;
+  }
+  const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  if (!target) return;
+  closeFilterPopover();
+  closeSortPopover();
+  closeDateTimeFilterPopover();
+  columnsAnchorEl.value = target;
+  columnsPopoverOpen.value = true;
+}
+
+function closeColumnsPopover(): void {
+  columnsPopoverOpen.value = false;
+  columnsAnchorEl.value = null;
+}
+
+defineExpose({
+  openFilterForColumn,
+});
 
 function toggleFindBar(): void {
   if (props.findState.open) {
@@ -592,6 +654,24 @@ onBeforeUnmount(() => {
         >
           <span class="base-grid-toolbar__btn-text">{{ rowHeightButtonText }}</span>
         </ToolbarMenuButton>
+
+        <ToolbarButton
+          v-if="shouldShowColumnsButton"
+          :active="columnsPopoverOpen || hiddenColumnCount > 0"
+          :label="tGrid('base.grid.toolbar.columns')"
+          data-toolbar-trigger="columns"
+          @click="toggleColumnsPopover"
+        >
+          <EyeIcon :visible="true" class="base-grid-toolbar__btn-icon" />
+          <span class="base-grid-toolbar__btn-text">{{ tGrid('base.grid.toolbar.columns') }}</span>
+          <span
+            v-if="hiddenColumnCount > 0"
+            class="base-grid-toolbar__badge"
+            data-toolbar-badge="columns"
+          >
+            {{ effectiveVisibleColumnIds.length }}/{{ columns.length }}
+          </span>
+        </ToolbarButton>
       </ToolbarGroup>
 
       <ToolbarGroup class="base-grid-toolbar__right">
@@ -690,6 +770,7 @@ onBeforeUnmount(() => {
 
     <BaseGridFilterPopover
       v-if="filterPopoverOpen && filterAnchorEl"
+      ref="filterPopoverRef"
       :anchor-el="filterAnchorEl"
       :columns="columns"
       :filter="normalizedFilter"
@@ -702,6 +783,16 @@ onBeforeUnmount(() => {
       @cache-relation-labels="cacheRelationLabels"
       @cache-assignee-labels="cacheAssigneeLabels"
       @close="closeFilterPopover"
+    />
+
+    <BaseGridColumnsPopover
+      v-if="columnsPopoverOpen && columnsAnchorEl"
+      :anchor-el="columnsAnchorEl"
+      :columns="columns"
+      :visible-column-ids="effectiveVisibleColumnIds"
+      :translate="translate"
+      @update:visible-columns="emit('update:visibleColumns', $event)"
+      @close="closeColumnsPopover"
     />
 
     <BaseGridSortPopover

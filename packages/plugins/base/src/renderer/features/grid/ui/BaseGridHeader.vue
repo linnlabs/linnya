@@ -19,6 +19,7 @@ import type { HorizontalScrollMetrics, SplitGridColumnsResult } from '../functio
 import type { VirtualColumnEntry } from '../orchestration/useGridColumnLayout';
 import type { GenerationHeaderState } from '../orchestration/useGridGeneration';
 import type { ColumnDragState } from '../orchestration/useGridStructureOps';
+import BaseGridColumnTypeIcon from './BaseGridColumnTypeIcon.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -33,6 +34,7 @@ const props = withDefaults(
     canHideColumns: boolean;
     canAddColumn?: boolean;
     hasColumnOperations?: boolean;
+    hasColumnQueryActions?: boolean;
     hasGenerationPort?: boolean;
     hasTaskPort?: boolean;
     getGenerationHeaderState?: (column: BaseGridColumn) => GenerationHeaderState | null;
@@ -45,6 +47,7 @@ const props = withDefaults(
   {
     canAddColumn: false,
     hasColumnOperations: false,
+    hasColumnQueryActions: true,
     hasGenerationPort: false,
     hasTaskPort: false,
     getGenerationHeaderState: undefined,
@@ -91,8 +94,11 @@ function dropIndicatorSide(
 
 function shouldShowMenuTrigger(columnId: string, isTitleColumn: boolean): boolean {
   const hasAnyAction = isTitleColumn
-    ? props.hasColumnOperations || props.hasGenerationPort
-    : props.hasColumnOperations || props.canHideColumns || props.hasGenerationPort;
+    ? props.hasColumnOperations || props.hasGenerationPort || props.hasColumnQueryActions
+    : props.hasColumnOperations ||
+      props.canHideColumns ||
+      props.hasGenerationPort ||
+      props.hasColumnQueryActions;
   if (!hasAnyAction) return false;
   return interactiveColumnId.value === columnId || props.activeMenuColumnId === columnId;
 }
@@ -140,8 +146,11 @@ function onHeaderContextMenu(event: MouseEvent): void {
   if (!headerCell || !columnId) return;
   const isTitle = columnId === props.columnSplit.frozenLeftColumn?.id;
   const hasAnyAction = isTitle
-    ? props.hasColumnOperations || props.hasGenerationPort
-    : props.hasColumnOperations || props.canHideColumns || props.hasGenerationPort;
+    ? props.hasColumnOperations || props.hasGenerationPort || props.hasColumnQueryActions
+    : props.hasColumnOperations ||
+      props.canHideColumns ||
+      props.hasGenerationPort ||
+      props.hasColumnQueryActions;
   if (!hasAnyAction) return;
   event.preventDefault();
   emit('openColumnMenu', columnId, headerCell);
@@ -212,6 +221,10 @@ function onHeaderDoubleClick(event: MouseEvent): void {
         :data-drop-side="dropIndicatorSide(columnDrag, columnSplit.frozenLeftColumn.id)"
         :style="{ width: `${columnSplit.frozenLeftWidth}px` }"
       >
+        <BaseGridColumnTypeIcon
+          :type="columnSplit.frozenLeftColumn.type"
+          class="base-grid__header-type-icon"
+        />
         <span class="base-grid__header-label">{{ columnSplit.frozenLeftColumn.label }}</span>
         <span
           v-if="shouldShowMenuTrigger(columnSplit.frozenLeftColumn.id, true)"
@@ -269,6 +282,10 @@ function onHeaderDoubleClick(event: MouseEvent): void {
             transform: `translateX(${entry.offsetInTrack}px)`,
           }"
         >
+          <BaseGridColumnTypeIcon
+            :type="entry.column.type"
+            class="base-grid__header-type-icon"
+          />
           <span class="base-grid__header-label">{{ entry.column.label }}</span>
           <span
             v-if="hasVisibleGenState(entry.column)"

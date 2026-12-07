@@ -280,6 +280,19 @@ export function buildBaseViewOrder(
   return { hasSort: true, sorts: [first, ...rest] };
 }
 
+/**
+ * 将指定列以升序/降序设为首要排序，保留其余合法排序并沿用 `buildBaseViewOrder` 的去重与上限。
+ */
+export function applyColumnSortToOrder(
+  currentSorts: readonly BaseSort[],
+  columnId: string,
+  direction: 'asc' | 'desc',
+  columns: readonly BaseGridColumn[]
+): BaseViewOrder {
+  const rest = currentSorts.filter(item => item.columnId !== columnId);
+  return buildBaseViewOrder([{ columnId, direction }, ...rest], columns);
+}
+
 export interface GridFilterSummaryLabelResolvers {
   readonly resolveRelationTargetLabel?: (
     columnId: string,

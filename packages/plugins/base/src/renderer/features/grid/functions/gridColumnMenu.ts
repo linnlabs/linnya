@@ -4,6 +4,7 @@ import {
   type BaseChoiceDisplay,
   type BaseColumnOption,
   type BaseColumnTypeId,
+  type BaseSort,
   type BaseView,
 } from '@plugin/base/shared';
 import {
@@ -14,8 +15,14 @@ import {
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
+import {
+  getAvailableComparisonsForColumn,
+  isColumnGroupable,
+  isColumnSortable,
+} from './gridViewQuery';
 
 export type GridColumnMenuActionId = 'rename' | 'options' | 'changeType' | 'hide' | 'delete';
+export type GridColumnMenuQueryActionId = 'sortAsc' | 'sortDesc' | 'filterBy' | 'groupBy';
 
 export type GridOptionCategory = NonNullable<BaseColumnOption['category']>;
 export type GridOptionColor = NonNullable<BaseColumnOption['color']>;
@@ -69,6 +76,12 @@ export interface GridColumnMenuActionItem {
   readonly id: GridColumnMenuActionId;
   readonly label: string;
   readonly danger?: boolean;
+}
+
+export interface GridColumnMenuQueryActionItem {
+  readonly id: GridColumnMenuQueryActionId;
+  readonly label: string;
+  readonly active?: boolean;
 }
 
 export interface EditableColumnOptionDraft {
@@ -301,6 +314,53 @@ export function listOptionColorSelectOptions(
       text: formatGridMessage(translate, OPTION_COLOR_LABEL_KEYS[color]),
     })),
   ];
+}
+
+export function buildColumnMenuQueryActions(params: {
+  readonly column: BaseGridColumn;
+  readonly sorts?: readonly BaseSort[];
+  readonly groupColumnId?: string;
+  readonly translate?: GridTranslateFn;
+}): readonly GridColumnMenuQueryActionItem[] {
+  const translate = params.translate ?? defaultGridMessageTranslate;
+  const items: GridColumnMenuQueryActionItem[] = [];
+  const primarySort = params.sorts?.[0];
+
+  if (isColumnSortable(params.column.type)) {
+    items.push(
+      {
+        id: 'sortAsc',
+        label: formatGridMessage(translate, 'base.grid.column.menu.sortAsc'),
+        active: primarySort?.columnId === params.column.id && primarySort.direction === 'asc',
+      },
+      {
+        id: 'sortDesc',
+        label: formatGridMessage(translate, 'base.grid.column.menu.sortDesc'),
+        active: primarySort?.columnId === params.column.id && primarySort.direction === 'desc',
+      }
+    );
+  }
+
+  if (getAvailableComparisonsForColumn(params.column.type).length > 0) {
+    items.push({
+      id: 'filterBy',
+      label: formatGridMessage(translate, 'base.grid.column.menu.filterBy'),
+    });
+  }
+
+  if (isColumnGroupable(params.column.type)) {
+    const groupedByThis = params.groupColumnId === params.column.id;
+    items.push({
+      id: 'groupBy',
+      label: formatGridMessage(
+        translate,
+        groupedByThis ? 'base.grid.column.menu.ungroup' : 'base.grid.column.menu.groupBy'
+      ),
+      active: groupedByThis,
+    });
+  }
+
+  return items;
 }
 
 export function buildColumnMenuActions(params: {

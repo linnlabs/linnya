@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import type { BaseRecoverableGenerationBatch, BaseView, BaseWindowRow } from '@plugin/base/shared';
+import type {
+  BaseRecoverableGenerationBatch,
+  BaseView,
+  BaseViewOrder,
+  BaseWindowRow,
+} from '@plugin/base/shared';
 import { useHoverTooltipService } from '@linnya/renderer-ui';
 import { computed, shallowRef } from 'vue';
 import { defaultGridText } from '../../localization/messages';
@@ -42,6 +47,9 @@ const emit = defineEmits<{
   taskAction: [request: BaseGridTaskActionRequest];
   addRow: [];
   addColumn: [];
+  'update:order': [order: BaseViewOrder];
+  'update:group': [group: BaseView['group']];
+  filterByColumn: [columnId: string];
 }>();
 
 const props = withDefaults(
@@ -158,6 +166,15 @@ const {
   },
   onOpenRowDetail: rowId => {
     emit('openRowDetail', rowId);
+  },
+  onUpdateOrder: order => {
+    emit('update:order', order);
+  },
+  onUpdateGroup: group => {
+    emit('update:group', group);
+  },
+  onFilterByColumn: columnId => {
+    emit('filterByColumn', columnId);
   },
 });
 
