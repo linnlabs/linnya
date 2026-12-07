@@ -1,3 +1,4 @@
+import { createGenerationReadinessReader } from 'src/app-hosts/linnya/application/plugin-generation/orchestration/readGenerationReadiness';
 import { bindMarkdownDocumentReferenceCapabilities } from 'src/app-hosts/linnya/application/markdown-document-references';
 import { clearDocumentReferenceMarkdownReader } from 'src/plugin-sdk/backend/documentReferences';
 import { withActionActor } from 'src/domains/action-ledger';
@@ -517,7 +518,7 @@ export async function configureRoutes(
   });
   app.use('/api/v1/ollama-onboarding', createOllamaOnboardingRouter(ollamaOnboardingUseCase));
   logger.info('✅ Ollama onboarding 路由已挂载: /api/v1/ollama-onboarding');
-  app.use('/api/v1/models', createModelRouter(configuredModelRemoval));
+  app.use('/api/v1/models', createModelRouter(configuredModelRemoval, modelsFailure ? null : createGenerationReadinessReader(modelCatalog, providerAccountRegistry)));
   logger.info('✅ 模型管理路由已挂载: /api/v1/models');
   const modelPickerUseCase = createModelPickerUseCase({
     discoveredModels: discoveredProviderModels,

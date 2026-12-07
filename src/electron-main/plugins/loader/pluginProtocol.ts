@@ -130,7 +130,7 @@ const rendererHostShims = new Map<string, string>([
   ['/plugin-renderer/pluginPushClient.js', buildNamedHostShim('@plugin/renderer/pluginPushClient', ['onRendererPluginPush'])],
   ['/plugin-renderer/pluginMultipartUpload.js', buildNamedHostShim('@plugin/renderer/pluginMultipartUpload', ['uploadRendererPluginMultipart'])],
   ['/plugin-renderer/modelConfiguration.js', buildNamedHostShim('@plugin/renderer/modelConfiguration', [
-    'readPurposeModelId', 'readAuxiliaryModelId', 'readModelDisplayName',
+    'readGenerationAvailability', 'readPurposeModelId', 'readAuxiliaryModelId', 'readModelDisplayName',
     'subscribeModelConfigurationChanges', 'openModelConfiguration', 'openEmbeddingModelRegistration',
     'registerEmbeddingIndexChangeImpactPort',
   ])],

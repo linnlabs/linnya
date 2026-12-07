@@ -305,3 +305,5 @@ Backend 的 `projectTemplates` 声明插件内稳定的模板 ID、名称和说�
 对 `object_refs` 调用 `groups` 时，组键为目标 `{kind,id}`。多目标来源可计入多组，同名目标各有一组。文档组的 `label` 取节点名，记录组可在第三个参数传目标的显示字段 ID（可见文本或网址）；省略时按标签及字段顺序取首个非空文本，未填写时 `label` 为 `null`。空关系仍用 `null` 键。回收、已清空、跨项目、容器停用或失去目标标签的边归入 `{kind:'unavailable'}`，该组不交付目标身份或名字，同一来源只计一次。组键可原样用于窗口、计数、定位或写前断言。跨容器目标可能单独改变状态，展示分组时可用项目级订阅重新读取。
 
 插件 Renderer 在组件 setup 中通过 `@app/localization` 的 `useHistoryTime()` 读取历史时间。它与宿主共用当前语言和同一个 30 秒时钟，最后一个使用者卸载后时钟停止。
+
+插件 Renderer 在提交前可经 `@plugin/renderer/modelConfiguration` 调 `readGenerationAvailability()`。Host 同步目录，按确认时使用的文字与图片用途复用 App Server 的运行准入，分别检查当前绑定、能力、路由和本机凭据状态；失败返回原因码与中英文文案键。预检只反映本地配置，不探测供应商网络、额度或远端对凭据的接受情况。确认时仍按当时的配置执行。

@@ -70,6 +70,18 @@
     "./renderer/__tests__/historyTimeContract": {
       "types": "./renderer/__tests__/historyTimeContract.ts",
       "default": "./renderer/__tests__/historyTimeContract.ts"
+    },
+    "./renderer/generation/availability": {
+      "types": "./renderer/generation/availability.ts",
+      "default": "./renderer/generation/availability.ts"
+    },
+    "./renderer/generation/testRuntime": {
+      "types": "./renderer/generation/testRuntime.ts",
+      "default": "./renderer/generation/testRuntime.ts"
+    },
+    "./renderer/__tests__/generationAvailabilityContract": {
+      "types": "./renderer/__tests__/generationAvailabilityContract.ts",
+      "default": "./renderer/__tests__/generationAvailabilityContract.ts"
     }
   },
   "scripts": {

@@ -19,6 +19,9 @@ function port(): RendererModelConfigurationPort {
   return registeredPort;
 }
 
+export function readGenerationAvailability() {
+  return port().readGenerationAvailability();
+}
 export function readPurposeModelId(purpose: PluginModelPurpose): string | null {
   return port().readPurposeModelId(purpose);
 }
