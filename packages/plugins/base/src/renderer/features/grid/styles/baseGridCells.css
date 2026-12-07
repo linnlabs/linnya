@@ -25,6 +25,41 @@
   background-color: var(--color-bg-default);
 }
 
+.base-grid__cell-source {
+  position: absolute;
+  top: 50%;
+  right: var(--space-1-5);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-1-5);
+  transform: translateY(-50%);
+  border: var(--border-width-hairline) solid var(--color-border-light);
+  border-radius: var(--radius-full);
+  background-color: var(--color-bg-elevated);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  pointer-events: auto;
+  white-space: nowrap;
+}
+
+.base-grid__cell-source--with-expand {
+  right: var(--space-8);
+}
+
+.base-grid__cell-source--run {
+  border-color: var(--color-border-accent-light);
+  background-color: var(--color-accent-bg-subtle);
+  color: var(--color-accent);
+}
+
+.base-grid__cell-source--generation {
+  border-color: var(--color-warning);
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+
 .base-grid__cell-url {
   display: inline-flex;
   align-items: center;

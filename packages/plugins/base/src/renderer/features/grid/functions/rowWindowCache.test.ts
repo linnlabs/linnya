@@ -456,4 +456,78 @@ describe('rowWindowCache', () => {
     expect(controlled.pending).toHaveLength(2);
     expect(controlled.pending[1].request.filter).toEqual(filter);
   });
+
+  it('merges per-cell sources across incremental column fetches and updates local writes to user', async () => {
+    const genSource = {
+      kind: 'generation' as const,
+      modelId: 'm1',
+      batchId: 'b1',
+      settingsRevision: 1,
+      inputRevision: 1,
+    };
+    const source: BaseRowWindowSource = {
+      async readWindow(req) {
+        const cols = new Set(req.columnIds);
+        const cells: Record<string, string | number> = {};
+        const sources: Record<string, { kind: 'run'; runId: string } | typeof genSource | null> =
+          {};
+        if (cols.has('c0')) {
+          cells.c0 = '标题';
+          sources.c0 = { kind: 'run', runId: 'run_1' };
+        }
+        if (cols.has('c1')) {
+          cells.c1 = 42;
+          sources.c1 = genSource;
+        }
+        return {
+          start: 0,
+          nextCursor: null,
+          rows: [{ rowId: 'r0', version: 1, cells, sources }],
+        };
+      },
+      async count() {
+        return 1;
+      },
+      async locate() {
+        return 0;
+      },
+      subscribe() {
+        return () => {};
+      },
+      async writeCell() {
+        return { ok: false, code: 'not_found', message: 'stub' };
+      },
+    };
+
+    const cache = new RowWindowCache({ blockSize: 50, prefetchEnabled: false });
+    cache.resetQuery(source, { containerId: 'sample', sorts: [] });
+    cache.syncViewport({
+      totalRows: 1,
+      visibleFirst: 0,
+      visibleLast: 0,
+      renderFirst: 0,
+      renderLast: 0,
+      columnIds: ['c0'],
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(cache.getRow(0)?.sources?.c0).toEqual({ kind: 'run', runId: 'run_1' });
+
+    cache.syncViewport({
+      totalRows: 1,
+      visibleFirst: 0,
+      visibleLast: 0,
+      renderFirst: 0,
+      renderLast: 0,
+      columnIds: ['c0', 'c1'],
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(cache.getRow(0)?.sources?.c0).toEqual({ kind: 'run', runId: 'run_1' });
+    expect(cache.getRow(0)?.sources?.c1).toEqual(genSource);
+
+    cache.applyConfirmedCellWrite('r0', 'c0', '人工改写', 2);
+    expect(cache.getRow(0)?.sources?.c0).toEqual({ kind: 'user' });
+    expect(cache.getRow(0)?.sources?.c1).toEqual(genSource);
+  });
 });

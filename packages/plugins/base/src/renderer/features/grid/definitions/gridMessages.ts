@@ -265,6 +265,12 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.find.counter': '{current} / {total}',
   'base.grid.find.counterMore': '{current} / {total}+',
   'base.grid.find.unavailable': '当前数据源未提供查找入口',
+  'base.grid.source.userShort': '人工',
+  'base.grid.source.userDetail': '来源：人工写入',
+  'base.grid.source.runShort': 'Agent',
+  'base.grid.source.runDetail': '来源：Agent / 导入（运行 {runId}）',
+  'base.grid.source.generationShort': '生成',
+  'base.grid.source.generationDetail': '来源：模型生成（{modelId} · 批次 {batchId}）',
 } as const;
 
 export type GridMessageKey = keyof typeof GRID_MESSAGES_ZH;
@@ -540,6 +546,12 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.find.counter': '{current} / {total}',
   'base.grid.find.counterMore': '{current} / {total}+',
   'base.grid.find.unavailable': 'Find is not available on this data source',
+  'base.grid.source.userShort': 'User',
+  'base.grid.source.userDetail': 'Source: Edited by user',
+  'base.grid.source.runShort': 'Agent',
+  'base.grid.source.runDetail': 'Source: Agent / Import (run {runId})',
+  'base.grid.source.generationShort': 'Generated',
+  'base.grid.source.generationDetail': 'Source: Generated ({modelId} · batch {batchId})',
 };
 
 export function isGridMessageKey(value: string): value is GridMessageKey {

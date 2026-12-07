@@ -1,5 +1,6 @@
 import { isRecord, sleep } from '@linnya/foundation';
 import type { JsonValue } from '@app/schemas';
+import type { SemanticRecordCellSource } from '@plugin/backend/semanticRecords';
 import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
 import type {
   BaseColumnOption,
@@ -395,6 +396,31 @@ export function createAllTypesDevPreset(options: {
     return matched;
   }
 
+  function computeDevSources(
+    index: number,
+    reqColumnIds: readonly string[]
+  ): Readonly<Record<string, SemanticRecordCellSource | null>> {
+    const out: Record<string, SemanticRecordCellSource | null> = {};
+    for (const id of reqColumnIds) {
+      if (id === 'c0') {
+        out[id] = { kind: 'user' };
+      } else if (id === 'c1') {
+        out[id] = { kind: 'run', runId: `run_import_${(index % 3) + 1}` };
+      } else if (id === 'c2') {
+        out[id] = {
+          kind: 'generation',
+          batchId: 'batch_01',
+          settingsRevision: 1,
+          inputRevision: 2,
+          modelId: 'linnya-writer',
+        };
+      } else {
+        out[id] = null;
+      }
+    }
+    return out;
+  }
+
   function projectWindowRow(index: number, reqColumnIds: readonly string[]): BaseWindowRow {
     const snap = rowSnapshot(index);
     const projectedCells: Record<string, JsonValue> = {};
@@ -405,6 +431,7 @@ export function createAllTypesDevPreset(options: {
       rowId: `r${index}`,
       version: snap.version,
       cells: projectedCells,
+      sources: computeDevSources(index, reqColumnIds),
       presentation: computePresentation(snap.cells),
     };
   }

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { BaseView, BaseWindowRow } from '@plugin/base/shared';
-import { IconButton } from '@linnya/renderer-ui';
+import { IconButton, useHoverTooltipService } from '@linnya/renderer-ui';
 import { AddIcon, DeleteIcon, FullscreenIcon } from '@linnya/renderer-ui/icons';
-import { computed, shallowRef } from 'vue';
+import { computed } from 'vue';
 import { defaultGridText } from '../../localization/messages';
 import type { GridCellEditorRegistration, GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import {
@@ -26,14 +26,14 @@ import { formatInvalidReferenceNotices } from '../functions/gridColumnMenu';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
 import { resolveGridStatusBanner } from '../functions/gridStatusBanner';
 import { checkManualRowReorderAllowed } from '../functions/gridStructureOps';
+import { useGridHoverState } from '../orchestration/useGridHoverState';
 import { useGridRuntime } from '../orchestration/useGridRuntime';
 import BaseGridCellDisplay from './BaseGridCellDisplay.vue';
 import BaseGridCellEditor from './BaseGridCellEditor.vue';
-import BaseGridColumnDialogs from './BaseGridColumnDialogs.vue';
-import BaseGridColumnMenu from './BaseGridColumnMenu.vue';
-import BaseGridFloatingEditor from './BaseGridFloatingEditor.vue';
+import BaseGridCellSourceBadge from './BaseGridCellSourceBadge.vue';
 import BaseGridGroupRow from './BaseGridGroupRow.vue';
 import BaseGridHeader from './BaseGridHeader.vue';
+import BaseGridOverlays from './BaseGridOverlays.vue';
 import BaseGridStatusBanners from './BaseGridStatusBanners.vue';
 
 const emit = defineEmits<{
@@ -156,8 +156,12 @@ const canRestoreHiddenColumns = computed(() =>
   Boolean(props.table.source.operations?.saveViewColumns)
 );
 const canInsertRows = computed(() => Boolean(props.table.source.operations?.addRow));
-const canDeleteRows = computed(() => Boolean(props.table.source.operations?.deleteRow));
-const hasRowReorderPort = computed(() => Boolean(props.table.source.operations?.moveRow));
+const canDeleteRows = computed(() =>
+  Boolean(props.table.source.operations?.deleteRow || props.table.source.operations?.deleteRows)
+);
+const hasRowReorderPort = computed(() =>
+  Boolean(props.table.source.operations?.moveRow || props.table.source.operations?.moveRows)
+);
 const activeMenuColumnId = computed(() =>
   columnMenu.openMenu.value?.kind === 'column' ? columnMenu.openMenu.value.column.id : null
 );
@@ -168,36 +172,22 @@ const invalidReferenceNotices = computed(() =>
   )
 );
 const rowReorderCheck = computed(() => checkManualRowReorderAllowed(sorts.value, props.translate));
-const hoveredRowIndex = shallowRef<number | null>(null);
 
-function onBodyMouseMove(event: MouseEvent): void {
-  const target = event.target;
-  if (!(target instanceof Element)) return;
-  const rowEl = target.closest<HTMLElement>('.base-grid__row[data-row-index]');
-  if (!rowEl || rowEl.dataset.rowIndex === undefined) return;
-  const next = Number(rowEl.dataset.rowIndex);
-  if (Number.isSafeInteger(next) && hoveredRowIndex.value !== next) {
-    hoveredRowIndex.value = next;
-  }
-}
+useHoverTooltipService();
 
-function onBodyMouseLeave(): void {
-  hoveredRowIndex.value = null;
-}
-
-function shouldShowRowDragHandle(rowIndex: number, rowId: string | undefined): boolean {
-  if (!hasRowReorderPort.value || isRowEditing(rowId)) return false;
-  return (
-    hoveredRowIndex.value === rowIndex ||
-    isRowActive(rowIndex) ||
-    structureOps.rowDrag.value?.draggedRowIndex === rowIndex
-  );
-}
-
-function shouldShowRowExpandButton(rowIndex: number, rowId: string | undefined): boolean {
-  if (!rowId || isRowEditing(rowId)) return false;
-  return hoveredRowIndex.value === rowIndex || isRowActive(rowIndex);
-}
+const {
+  onBodyMouseMove,
+  onBodyMouseLeave,
+  getHoveredCellSource,
+  shouldShowRowDragHandle,
+  shouldShowRowExpandButton,
+} = useGridHoverState({
+  hasRowReorderPort,
+  getDraggedRowIndex: () => structureOps.rowDrag.value?.draggedRowIndex ?? null,
+  isRowActive,
+  isRowEditing,
+  isInlineEditingCell,
+});
 
 const statusBanner = computed(() =>
   resolveGridStatusBanner({
@@ -479,6 +469,24 @@ defineExpose(exposed);
             <template v-else>{{
               formatPlainCell(item.record, columnSplit.frozenLeftColumn, frozenLeftRegistration, '…')
             }}</template>
+            <BaseGridCellSourceBadge
+              v-if="
+                getHoveredCellSource(
+                  item.slot.index,
+                  item.record,
+                  columnSplit.frozenLeftColumn.id
+                )
+              "
+              :source="
+                getHoveredCellSource(
+                  item.slot.index,
+                  item.record,
+                  columnSplit.frozenLeftColumn.id
+                )
+              "
+              :with-expand="shouldShowRowExpandButton(item.slot.index, item.record?.rowId)"
+              :translate="translate"
+            />
             <span
               v-if="shouldShowRowExpandButton(item.slot.index, item.record?.rowId) && item.record"
               class="base-grid__row-expand"
@@ -588,6 +596,11 @@ defineExpose(exposed);
               <template v-else>{{
                 formatPlainCell(item.record, entry.column, entry.registration, '')
               }}</template>
+              <BaseGridCellSourceBadge
+                v-if="getHoveredCellSource(item.slot.index, item.record, entry.column.id)"
+                :source="getHoveredCellSource(item.slot.index, item.record, entry.column.id)"
+                :translate="translate"
+              />
               <div
                 v-if="isFillHandleCell(item.slot.index, entry.columnIndex)"
                 class="base-grid__fill-handle"
@@ -637,54 +650,23 @@ defineExpose(exposed);
       </div>
     </div>
 
-    <BaseGridFloatingEditor
-      v-if="editController.session.value?.interactionMode === 'popover'"
-      :session="editController.session.value"
+    <BaseGridOverlays
       :table="props.table"
       :viewport-el="viewportRef"
       :physical-scroll-top="physicalScrollTop"
       :scroll-left="scrollLeft"
       :visible-first-row="rowWindow.visibleFirst"
       :visible-last-row="rowWindow.visibleLast"
-      :translate="translate"
-      @update:draft="editController.setDraft"
-      @update:draft-value="editController.setDraftValue"
-      @update:filter-query="editController.setFilterQuery"
-      @commit="handleEditorCommit"
-      @commit-value="commitDirectValueAndMove"
-      @cancel="handleEditorCancel"
-      @resolve-conflict-use-mine="handleConflictUseMine"
-      @resolve-conflict-use-latest="handleConflictUseLatest"
-      @locate-cell="locateEditedCell"
-    />
-
-    <BaseGridColumnMenu
-      v-if="columnMenu.openMenu.value"
-      :open-menu="columnMenu.openMenu.value"
-      :column-actions="columnMenu.openMenuActions.value"
       :hidden-columns="hiddenColumns"
+      :edit-controller="editController"
+      :column-menu="columnMenu"
       :translate="translate"
-      @close="columnMenu.closeMenu"
-      @select-column-action="columnMenu.triggerColumnAction"
-      @restore-hidden-column="columnMenu.restoreHidden"
-    />
-
-    <BaseGridColumnDialogs
-      v-if="columnMenu.activeDialog.value"
-      :dialog="columnMenu.activeDialog.value"
-      :translate="translate"
-      @close="columnMenu.closeDialog"
-      @update:rename-draft="columnMenu.setRenameDraft"
-      @submit-rename="columnMenu.submitRename"
-      @submit-remove="columnMenu.submitRemove"
-      @add-option="columnMenu.addOptionDraft"
-      @remove-option="columnMenu.removeOptionDraft"
-      @update-option="columnMenu.updateOptionDraft"
-      @move-option="columnMenu.moveOptionDraft"
-      @submit-options="columnMenu.submitOptions"
-      @select-target-type="columnMenu.selectChangeTypeTarget"
-      @refresh-type-preview="columnMenu.refreshTypePreview"
-      @confirm-type-change="columnMenu.confirmTypeChange"
+      :on-commit-edit="handleEditorCommit"
+      :on-commit-direct-value="commitDirectValueAndMove"
+      :on-cancel-edit="handleEditorCancel"
+      :on-conflict-use-mine="handleConflictUseMine"
+      :on-conflict-use-latest="handleConflictUseLatest"
+      :on-locate-edited-cell="locateEditedCell"
     />
   </section>
 </template>

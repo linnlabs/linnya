@@ -310,6 +310,8 @@ export type {
   GridGroupSection,
   ResolvedGroupedFlatRow,
 } from './functions/gridGrouping';
+export { formatCellSourceSummary } from './functions/gridCellSource';
+export type { GridCellSourceSummary } from './functions/gridCellSource';
 export type { GridFindMatch, GridFindToolbarState } from './orchestration/useGridFind';
 export type { GridPendingRowRestore } from './orchestration/useGridStructureOps';
 export { default as BaseGrid } from './ui/BaseGrid.vue';

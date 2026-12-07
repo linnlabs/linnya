@@ -1,3 +1,4 @@
+import type { SemanticRecordCellSource } from '@plugin/backend/semanticRecords';
 import type { JsonValue } from '@app/schemas';
 import type {
   BaseRowChange,
@@ -62,7 +63,20 @@ interface MutableCachedRow {
   rowId: string;
   version: number;
   cells: Partial<Record<string, JsonValue>>;
+  sources?: Record<string, SemanticRecordCellSource | null>;
+  inTrash?: boolean;
   presentation?: Record<string, { readonly text: string; readonly sortKey: string | number | null }>;
+}
+
+function cloneCachedRow(row: BaseWindowRow): MutableCachedRow {
+  return {
+    rowId: row.rowId,
+    version: row.version,
+    cells: { ...row.cells },
+    ...(row.sources ? { sources: { ...row.sources } } : {}),
+    ...(row.inTrash !== undefined ? { inTrash: row.inTrash } : {}),
+    ...(row.presentation ? { presentation: { ...row.presentation } } : {}),
+  };
 }
 
 interface CachedBlock {
@@ -350,10 +364,15 @@ export class RowWindowCache {
       }
       if (Object.keys(rest).length > 0) nextPresentation = rest;
     }
+    const updatedSources = existing.sources
+      ? { ...existing.sources, [columnId]: { kind: 'user' as const } }
+      : undefined;
     block.rows[location.offset] = {
       rowId: existing.rowId,
       version,
       cells: updatedCells,
+      ...(updatedSources ? { sources: updatedSources } : {}),
+      ...(existing.inTrash !== undefined ? { inTrash: existing.inTrash } : {}),
       ...(nextPresentation ? { presentation: nextPresentation } : {}),
     };
     block.loadedColumns.add(columnId);
@@ -578,12 +597,7 @@ export class RowWindowCache {
     const existing = this.blocks.get(record.blockIndex);
     if (!existing) {
       const loadedColumns = new Set(fetchedColumns);
-      const rows: MutableCachedRow[] = page.rows.map(row => ({
-        rowId: row.rowId,
-        version: row.version,
-        cells: { ...row.cells },
-        ...(row.presentation ? { presentation: { ...row.presentation } } : {}),
-      }));
+      const rows: MutableCachedRow[] = page.rows.map(cloneCachedRow);
       const cellCount = rows.length * loadedColumns.size;
       const block: CachedBlock = {
         blockIndex: record.blockIndex,
@@ -607,16 +621,17 @@ export class RowWindowCache {
         const incoming = page.rows[offset];
         const prev = existing.rows[offset];
         if (!prev || prev.rowId !== incoming.rowId) {
-          existing.rows[offset] = {
-            rowId: incoming.rowId,
-            version: incoming.version,
-            cells: { ...incoming.cells },
-            ...(incoming.presentation ? { presentation: { ...incoming.presentation } } : {}),
-          };
+          existing.rows[offset] = cloneCachedRow(incoming);
         } else {
           // 同行增量补列直接合入块内私有映射，避免横滚期间重复复制大对象引发 GC 尖峰。
           prev.version = incoming.version;
           Object.assign(prev.cells, incoming.cells);
+          if (incoming.sources) {
+            prev.sources = prev.sources
+              ? { ...prev.sources, ...incoming.sources }
+              : { ...incoming.sources };
+          }
+          if (incoming.inTrash !== undefined) prev.inTrash = incoming.inTrash;
           if (incoming.presentation) {
             prev.presentation = prev.presentation
               ? { ...prev.presentation, ...incoming.presentation }
