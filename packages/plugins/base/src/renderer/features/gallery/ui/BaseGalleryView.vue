@@ -6,11 +6,13 @@ import {
   BaseGridCellDisplay,
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
   resolveCellEditorRegistration,
+  resolveVisibleCardFields,
   type BaseGridColumn,
   type BaseGridTableSource,
   type GridCellEditorRegistration,
   type GridCellEditorRegistry,
   type GridTranslateFn,
+  type ResolvedCardFields,
 } from '../../grid';
 import {
   defaultGalleryTranslate,
@@ -102,6 +104,7 @@ interface RenderedGalleryCard {
   readonly row: BaseWindowRow | undefined;
   readonly coverUrl: string | null;
   readonly coverTotalCount: number;
+  readonly fields: ResolvedCardFields;
 }
 
 const renderedRows = computed(() => {
@@ -123,7 +126,13 @@ const renderedRows = computed(() => {
           coverUrl = resolveAssetUrl(extracted.assetId);
         }
       }
-      items.push({ recordIndex, row, coverUrl, coverTotalCount });
+      const fields = resolveVisibleCardFields({
+        row,
+        columns: runtime.cardColumns.value,
+        editorRegistry: props.editorRegistry,
+        translate: props.translate,
+      });
+      items.push({ recordIndex, row, coverUrl, coverTotalCount, fields });
     }
     return {
       gridRowIndex: slot.gridRowIndex,
@@ -439,11 +448,11 @@ onBeforeUnmount(() => {
             <div class="base-gallery__body">
               <h3 class="base-gallery__title">{{ formatCardTitle(item.row) }}</h3>
               <div
-                v-if="item.row && runtime.cardColumns.value.length > 0"
+                v-if="item.row && item.fields.visible.length > 0"
                 class="base-gallery__fields"
               >
                 <div
-                  v-for="col in runtime.cardColumns.value"
+                  v-for="col in item.fields.visible"
                   :key="col.id"
                   class="base-gallery__field"
                   :data-gallery-card-field="col.id"
@@ -463,6 +472,13 @@ onBeforeUnmount(() => {
                     />
                     <template v-else>{{ formatFieldPlain(item.row, col) }}</template>
                   </span>
+                </div>
+                <div
+                  v-if="item.fields.omittedCount > 0"
+                  class="base-gallery__more"
+                  data-gallery-card-more="true"
+                >
+                  {{ tGallery('base.gallery.moreFields', { count: item.fields.omittedCount }) }}
                 </div>
               </div>
             </div>

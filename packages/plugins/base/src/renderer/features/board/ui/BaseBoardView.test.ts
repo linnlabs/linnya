@@ -164,4 +164,116 @@ describe('BaseBoardView', () => {
       vi.restoreAllMocks();
     }
   });
+
+  it('hides empty-value fields on cards, caps 11 fields with overflow hint, and sizes slot height accordingly', async () => {
+    const extraCols: BaseGridColumn[] = Array.from({ length: 11 }, (_, idx) => ({
+      id: `f${idx}`,
+      label: `字段${idx + 1}`,
+      type: 'text',
+      width: 120,
+    }));
+    const columns: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '标题', type: 'text', width: 180 },
+      {
+        id: 'c2',
+        label: '状态',
+        type: 'status',
+        width: 120,
+        options: [{ id: 'st_todo', name: '待办', category: 'todo', color: 'gray' }],
+      },
+      ...extraCols,
+    ];
+    const source: BaseRowWindowSource = {
+      async groups() {
+        return {
+          groups: [{ key: 'st_todo', count: 2 }],
+          version: { dataRevision: 1, definitionRevision: 1, orderRevision: 1 },
+        };
+      },
+      async readWindow(req) {
+        if (req.group?.key !== 'st_todo') return { start: 0, rows: [], nextCursor: null };
+        return {
+          start: 0,
+          rows: [
+            {
+              rowId: 'r_full',
+              version: 1,
+              cells: {
+                c0: '满字段卡片',
+                c2: 'st_todo',
+                ...Object.fromEntries(extraCols.map((c, i) => [c.id, `值 ${i + 1}`])),
+              },
+            },
+            {
+              rowId: 'r_sparse',
+              version: 1,
+              cells: {
+                c0: '稀疏卡片',
+                c2: 'st_todo',
+                f0: '仅有两项之一',
+                f1: '',
+                f2: null,
+                f3: '仅有两项之二',
+              },
+            },
+          ],
+          nextCursor: null,
+        };
+      },
+      async count() {
+        return 2;
+      },
+      async locate() {
+        return 0;
+      },
+      subscribe() {
+        return () => {};
+      },
+      async writeCell() {
+        return { ok: true, result: { rowId: 'r_full', columnId: 'c2', version: 2 } };
+      },
+    };
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseBoardView, {
+          table: { source, containerId: 'tbl_many', columnIds: columns.map(c => c.id), sorts: [] },
+          columns,
+          groupColumnId: 'c2',
+          cardColumnIds: extraCols.map(c => c.id),
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_key, fallback) => fallback,
+    });
+
+    try {
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600);
+      app.mount(host);
+      await nextTick();
+
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-board-card-row-id="r_full"]')).not.toBeNull();
+        expect(host.querySelector('[data-board-card-row-id="r_sparse"]')).not.toBeNull();
+      });
+
+      const fullCard = host.querySelector<HTMLElement>('[data-board-card-row-id="r_full"]')!;
+      expect(fullCard.querySelectorAll('[data-board-card-field]')).toHaveLength(6);
+      expect(fullCard.querySelector('[data-board-card-more]')?.textContent?.trim()).toBe('还有 5 项');
+
+      const sparseCard = host.querySelector<HTMLElement>('[data-board-card-row-id="r_sparse"]')!;
+      expect(sparseCard.querySelectorAll('[data-board-card-field]')).toHaveLength(2);
+      expect(sparseCard.querySelector('[data-board-card-more]')).toBeNull();
+
+      // 槽位高度为 11 字段配置（6 字段 + 省略行）预留足够空间，不被固定截断。
+      const slot = fullCard.closest<HTMLElement>('.base-board__card-slot')!;
+      expect(Number.parseInt(slot.style.height, 10)).toBeGreaterThanOrEqual(220);
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
+    }
+  });
 });

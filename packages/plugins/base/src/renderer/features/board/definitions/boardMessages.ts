@@ -24,6 +24,7 @@ export const BOARD_MESSAGES_ZH = {
   'base.board.reorderUnavailable': '当前数据源不支持手动调整卡片顺序',
   'base.board.reorderFailed': '调整顺序失败：{reason}',
   'base.board.clearNoticeAria': '关闭提示',
+  'base.board.moreFields': '还有 {count} 项',
 } as const;
 
 export type BoardMessageKey = keyof typeof BOARD_MESSAGES_ZH;
@@ -49,6 +50,7 @@ export const BOARD_MESSAGES_EN: Readonly<Record<BoardMessageKey, string>> = {
   'base.board.reorderUnavailable': 'Current data source does not support manual card reordering',
   'base.board.reorderFailed': 'Failed to reorder card: {reason}',
   'base.board.clearNoticeAria': 'Dismiss notice',
+  'base.board.moreFields': '+{count} more',
 };
 
 export function formatBoardMessage(

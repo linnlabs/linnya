@@ -12,6 +12,7 @@ import {
   BaseGridCellDisplay,
   resolveCellEditorRegistration,
   resolveOptionColorTokens,
+  resolveVisibleCardFields,
   type BaseGridColumn,
   type BaseGridTableSource,
   type GridCellEditorRegistration,
@@ -86,10 +87,16 @@ const cardWindow = computed(() =>
 
 const renderedCards = computed(() => {
   void props.revision;
-  return cardWindow.value.slots.map(slot => ({
-    slot,
-    row: props.getCard(props.lane.keyId, slot.index),
-  }));
+  return cardWindow.value.slots.map(slot => {
+    const row = props.getCard(props.lane.keyId, slot.index);
+    const fields = resolveVisibleCardFields({
+      row,
+      columns: props.cardColumns,
+      editorRegistry: props.editorRegistry,
+      translate: props.translate,
+    });
+    return { slot, row, fields };
+  });
 });
 
 const laneTokens = computed(() =>
@@ -368,7 +375,7 @@ defineExpose({ scrollToCard, scrollToFraction, focusCardAt, getMetrics });
             @click="item.row && emit('openDetail', item.row.rowId)"
             @keydown="onCardKeydown($event, item.row, item.slot.index)"
           >
-            <div :class="BOARD_CLASSES.cardHead">
+            <div :class="[BOARD_CLASSES.cardHead, 'base-board__card-head']">
               <button
                 type="button"
                 tabindex="-1"
@@ -394,9 +401,9 @@ defineExpose({ scrollToCard, scrollToFraction, focusCardAt, getMetrics });
               </IconButton>
             </div>
 
-            <div v-if="item.row && cardColumns.length > 0" class="base-board__card-fields">
+            <div v-if="item.row && item.fields.visible.length > 0" class="base-board__card-fields">
               <div
-                v-for="col in cardColumns"
+                v-for="col in item.fields.visible"
                 :key="col.id"
                 class="base-board__card-field"
                 :data-board-card-field="col.id"
@@ -416,6 +423,13 @@ defineExpose({ scrollToCard, scrollToFraction, focusCardAt, getMetrics });
                   />
                   <template v-else>{{ formatFieldPlain(item.row, col) }}</template>
                 </span>
+              </div>
+              <div
+                v-if="item.fields.omittedCount > 0"
+                class="base-board__card-more"
+                data-board-card-more="true"
+              >
+                {{ formatBoardMessage(translate, 'base.board.moreFields', { count: item.fields.omittedCount }) }}
               </div>
             </div>
           </article>

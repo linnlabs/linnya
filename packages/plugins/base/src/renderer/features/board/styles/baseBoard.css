@@ -175,21 +175,40 @@
   bottom: calc(-1 * var(--space-1));
 }
 
+.base-board__card-head {
+  flex: 0 0 auto;
+}
+
 .base-board__card-fields {
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   margin-top: var(--space-1-5);
   min-width: 0;
+  overflow: hidden;
 }
 
 .base-board__card-field {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: var(--space-1-5);
   min-width: 0;
-  height: 20px;
+  height: 22px;
   overflow: hidden;
+}
+
+.base-board__card-more {
+  flex: 0 0 auto;
+  height: 18px;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .base-board__card-field-label {

@@ -15,6 +15,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, type CSSProperties
 import {
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
   resolveCellEditorRegistration,
+  resolveVisibleCardFields,
   type BaseGridColumn,
   type BaseGridTableSource,
   type GridCellEditorRegistry,
@@ -235,8 +236,15 @@ function formatFloatingTitle(row: BaseWindowRow): string {
 }
 
 function formatFloatingMeta(row: BaseWindowRow): string {
+  const { visible } = resolveVisibleCardFields({
+    row,
+    columns: runtime.cardColumns.value,
+    editorRegistry: props.editorRegistry,
+    translate: props.translate,
+    maxFields: 2,
+  });
   const parts: string[] = [];
-  for (const col of runtime.cardColumns.value.slice(0, 2)) {
+  for (const col of visible) {
     const reg = resolveCellEditorRegistration(props.editorRegistry, col.type);
     const text = reg
       .formatDisplay(row.cells[col.id], {
