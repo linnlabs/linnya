@@ -7,6 +7,7 @@ import {
   formatGenerationMessage,
   type GenerationMessageKey,
 } from '../definitions/generationMessages';
+import { formatTaskMessage } from '../definitions/taskMessages';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -32,6 +33,7 @@ const props = withDefaults(
     canHideColumns: boolean;
     hasColumnOperations?: boolean;
     hasGenerationPort?: boolean;
+    hasTaskPort?: boolean;
     getGenerationHeaderState?: (column: BaseGridColumn) => GenerationHeaderState | null;
     hiddenColumnCount?: number;
     canRestoreHiddenColumns?: boolean;
@@ -42,6 +44,7 @@ const props = withDefaults(
   {
     hasColumnOperations: false,
     hasGenerationPort: false,
+    hasTaskPort: false,
     getGenerationHeaderState: undefined,
     hiddenColumnCount: 0,
     canRestoreHiddenColumns: false,
@@ -341,6 +344,9 @@ function onHeaderDoubleClick(event: MouseEvent): void {
         :aria-label="actionsLabel"
         :style="{ width: `${columnSplit.actionColumnWidth}px` }"
       >
+        <span v-if="hasTaskPort" class="base-grid-task__header-label">
+          {{ formatTaskMessage(translate, 'base.grid.task.headerLabel') }}
+        </span>
         <IconButton
           v-if="canRestoreHiddenColumns && hiddenColumnCount > 0"
           size="xs"
@@ -351,7 +357,7 @@ function onHeaderDoubleClick(event: MouseEvent): void {
         >
           <EyeIcon :visible="true" />
         </IconButton>
-        <span v-else aria-hidden="true">+</span>
+        <span v-else-if="!hasTaskPort" aria-hidden="true">+</span>
       </div>
     </div>
   </div>

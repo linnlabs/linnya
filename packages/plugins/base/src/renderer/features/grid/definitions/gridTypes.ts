@@ -6,6 +6,7 @@ import type {
   BaseSort,
   BaseView,
 } from '@plugin/base/shared';
+import type { BaseGridTaskPort } from './taskTypes';
 
 export type BaseGridRowHeight = BaseView['rowHeight'];
 
@@ -85,6 +86,8 @@ export interface BaseGridTableSource {
     readonly textModelUnavailableReason?: string | null;
     readonly imageModelUnavailableReason?: string | null;
   };
+  /** 可选：任务表协作投影与操作端口；未提供时网格不额外渲染任务列。 */
+  readonly tasks?: BaseGridTaskPort;
   readonly openExternalUrl?: (url: string) => void;
 }
 

@@ -10,11 +10,8 @@ import {
   resolveGridText,
   type GridMessageKey,
 } from '../definitions/gridMessages';
-import type {
-  BaseGridColumn,
-  BaseGridRowHeight,
-  BaseGridTableSource,
-} from '../definitions/gridTypes';
+import type { BaseGridColumn, BaseGridRowHeight, BaseGridTableSource } from '../definitions/gridTypes';
+import type { BaseGridTaskActionRequest } from '../definitions/taskTypes';
 import {
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
   computeMultilineEditorMaxHeight,
@@ -30,6 +27,7 @@ import { checkManualRowReorderAllowed } from '../functions/gridStructureOps';
 import { useGridGeneration } from '../orchestration/useGridGeneration';
 import { useGridHoverState } from '../orchestration/useGridHoverState';
 import { useGridRuntime } from '../orchestration/useGridRuntime';
+import { useGridTasks } from '../orchestration/useGridTasks';
 import BaseGridCellDisplay from './BaseGridCellDisplay.vue';
 import BaseGridCellEditor from './BaseGridCellEditor.vue';
 import BaseGridCellSourceBadge from './BaseGridCellSourceBadge.vue';
@@ -39,10 +37,12 @@ import BaseGridGroupRow from './BaseGridGroupRow.vue';
 import BaseGridHeader from './BaseGridHeader.vue';
 import BaseGridOverlays from './BaseGridOverlays.vue';
 import BaseGridStatusBanners from './BaseGridStatusBanners.vue';
+import BaseGridTaskRowCell from './BaseGridTaskRowCell.vue';
 
 const emit = defineEmits<{
   openRowDetail: [rowId: string];
   openModelSettings: [kind: GenerationKind];
+  taskAction: [request: BaseGridTaskActionRequest];
 }>();
 
 const props = withDefaults(
@@ -217,6 +217,11 @@ const generation = useGridGeneration({
   selectedRowIds,
   translate: computed(() => props.translate),
 });
+const tasks = useGridTasks({
+  table: computed(() => props.table),
+  translate: computed(() => props.translate),
+  onEmitAction: req => emit('taskAction', req),
+});
 
 function isCellHoveredOrActive(rowIndex: number, columnId: string): boolean {
   const h = hoveredCell.value;
@@ -362,12 +367,14 @@ defineExpose({
       :invalid-reference-notices="invalidReferenceNotices"
       :status-banner="statusBanner"
       :generation-batch="generation.activeBannerBatch.value"
+      :task-notice="tasks.taskNotice.value"
       :translate="translate"
       @stop-generation="generation.stopBatch"
       @retry-generation-failed="generation.retryFailed"
       @open-generation-rollout="openGenerationRolloutById"
       @open-model-settings="emit('openModelSettings', $event)"
       @dismiss-generation="generation.dismissBatch"
+      @clear-task-notice="tasks.clearNotice"
     />
     <div v-if="resolvedColumns.length === 0" class="base-grid__empty">
       <p>{{ emptyText ?? translate('base.document.empty') }}</p>
@@ -403,6 +410,7 @@ defineExpose({
         :can-hide-columns="canHideColumns"
         :has-column-operations="columnMenu.hasColumnOperations.value"
         :has-generation-port="generation.hasGenerationPort.value"
+        :has-task-port="tasks.hasTaskPort.value"
         :get-generation-header-state="generation.getColumnHeaderState"
         :hidden-column-count="hiddenColumns.length"
         :can-restore-hidden-columns="canRestoreHiddenColumns"
@@ -612,6 +620,13 @@ defineExpose({
             :aria-colindex="resolvedColumns.length + 1"
             :style="{ width: `${columnSplit.actionColumnWidth}px` }"
           >
+            <BaseGridTaskRowCell
+              v-if="tasks.hasTaskPort.value && item.record && tasks.getRowState(item.record)"
+              :state="tasks.getRowState(item.record)!"
+              :busy="tasks.busyRowId.value === item.record.rowId"
+              :translate="translate"
+              @action="kind => item.record && tasks.executeTaskAction(item.record, kind)"
+            />
             <span
               v-if="(canInsertRows || canDeleteRows) && isRowActive(item.slot.index)"
               class="base-grid__row-actions"

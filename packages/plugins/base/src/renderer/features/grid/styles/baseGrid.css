@@ -2,6 +2,7 @@
 @import './baseGridCells.css';
 @import './baseGridToolbar.css';
 @import './baseGridGeneration.css';
+@import './baseGridTasks.css';
 
 .base-grid {
   position: relative;

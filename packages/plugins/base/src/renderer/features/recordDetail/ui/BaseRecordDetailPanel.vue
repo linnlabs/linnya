@@ -16,8 +16,11 @@ import {
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
   resolveCellEditorRegistration,
   resolveGridText,
+  useGridTasks,
   type BaseGridColumn,
   type BaseGridTableSource,
+  type BaseGridTaskActionKind,
+  type BaseGridTaskActionRequest,
   type GridCellEditorRegistry,
   type GridEditCommitReason,
   type GridTranslateFn,
@@ -30,6 +33,7 @@ import {
 import { useRecordDetail } from '../orchestration/useRecordDetail';
 import BaseRecordDetailFieldRow from './BaseRecordDetailFieldRow.vue';
 import BaseRecordDetailPopover from './BaseRecordDetailPopover.vue';
+import BaseRecordDetailTaskSection from './BaseRecordDetailTaskSection.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -52,6 +56,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   close: [];
   selectRow: [rowId: string];
+  taskAction: [request: BaseGridTaskActionRequest];
 }>();
 
 function tDetail(
@@ -76,6 +81,20 @@ const detail = useRecordDetail({
   translate: computed(() => props.translate),
   onSelectRow: nextRowId => emit('selectRow', nextRowId),
 });
+
+const tasks = useGridTasks({
+  table: computed(() => props.table),
+  translate: computed(() => props.translate),
+  onEmitAction: req => emit('taskAction', req),
+});
+
+const taskRowState = computed(() => tasks.getRowState(detail.record.value ?? undefined));
+
+function handleDetailTaskAction(kind: BaseGridTaskActionKind, note?: string): void {
+  const rec = detail.record.value;
+  if (!rec) return;
+  void tasks.executeTaskAction(rec, kind, note);
+}
 
 const titleRegistration = computed(() =>
   detail.titleEntry.value
@@ -354,6 +373,20 @@ useEscapeLayer({
       />
 
       <template v-else-if="detail.record.value">
+        <BaseRecordDetailTaskSection
+          v-if="taskRowState"
+          :state="taskRowState"
+          :busy="tasks.busyRowId.value === detail.record.value.rowId"
+          :notice="
+            tasks.taskNotice.value?.rowId === detail.record.value.rowId
+              ? tasks.taskNotice.value
+              : null
+          "
+          :translate="translate"
+          @action="handleDetailTaskAction"
+          @clear-notice="tasks.clearNotice"
+        />
+
         <section :class="DETAIL_PANE_CLASSES.section" data-detail-section="fields">
           <h3 :class="DETAIL_PANE_CLASSES.label">
             {{ tDetail('base.detail.fieldsSection') }}
