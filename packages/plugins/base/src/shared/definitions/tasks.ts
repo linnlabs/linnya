@@ -32,10 +32,6 @@ export interface BaseGridTaskRowState {
   readonly lastActivityAt: number | null;
   readonly notes?: readonly BaseGridTaskNoteEntry[];
   readonly actions: {
-    /** 旧数据源可附带对话状态，界面不能执行这些交接动作。 */
-    readonly claim?: BaseGridTaskActionState;
-    readonly submit?: BaseGridTaskActionState;
-    readonly release?: BaseGridTaskActionState;
     /** 界面审核能力由数据源显式交付，旧数据源可省略。 */
     readonly reclaim?: BaseGridTaskActionState;
     readonly approve?: BaseGridTaskActionState;
