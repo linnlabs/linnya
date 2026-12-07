@@ -246,9 +246,11 @@ Composer 的页面命令端口只开放引用增删和 `focusComposerInput()`。
 
 `renderer/documentPreview.mountDocumentPreview({element,documentId,projectId,mode?,widthPx?,blockId?,signal?,onReady?})` 是行内引用、Composer 与 Canvas 共用的 Renderer 本地只读挂载口（first-screen 或 detail），返回 Promise<dispose>。`blockId` 只对 Markdown 正文生效：只预览这一节或这一段，标题写成“文档 › 小节”，块已不在时正文换成一句说明；其他文档类型忽略。Host 在 import 前后核对当前项目，signal 可在 Promise/插件组件加载中取消；旧 disposer 不会移除同容器后来挂载的目标。DOM 和 AbortSignal 不过 IPC，插件不得借此打开可写 surface 或批量挂载远景组件。自己呈现 `readDocumentPreview` 结果的插件，Markdown 正文里的图片用同一门面的 `acquireDocumentPreviewImage({documentId,projectId,source,maxEdgePx,signal?})` 取：预览结果只带图片清单（来源、原始像素尺寸），字节按长边 512/1024/2048 分档另取；返回页面内地址与 `release`，与 Host 预览共用、按引用计数回收，Host 未安装该能力时抛错。Backend 对应 `createDocumentPreviewReader(db).readImage`；提供方合同 `DocumentPreviewCapability` 的 `readImage` 与 `sizeIndependent` 都是可选项。同一门面的 `readDocumentPreviewTypeIcon(nodeType)` 返回与文件树相同的类型图标，Host 未安装时返回 null，由调用方兜底。
 
-### 项目摘要读取
+### 项目摘要与执行者目录
 
-`backend/projectReadRuntime` 仅开放 `get(projectId)` 的项目摘要。项目的存在性、软删除和字段投影仍由 Host 的 Projects owner 决定；插件不能借这个口创建、删除项目或取得 Projects repository。知识库关联表只持有项目 ID/FK，通过此口校验并投影关联列表。
+`backend/projectReadRuntime` 的 `getPluginProjectReadPort()` 支持按 ID 读取项目摘要和列出活动项目。项目的存在性、软删除和字段投影由 Host 的 Projects owner 决定。
+
+插件后端通过 `@plugin/backend/projectReadRuntime` 的 `listProjectAgents(projectId)` 读取活动项目的 Agent 目录。每项只含稳定 ID、显示名和 `assignable`。选择器提交稳定 ID，执行者字段在写入时按最新目录核对可指派性。停用插件撤下其目录项，已保存的执行者值保留原 ID。Agent 定义可登记 `displayName`，也可用 `assignable: false` 关闭新指派。
 
 ### 非 Agent 模型推理与受管 Worker
 

@@ -1,6 +1,6 @@
 import { createSemanticRecordTestRuntime } from '@linnya/plugin-host-contract/backend/semanticRecordTestRuntime';
 import type { SemanticRecordCaller } from '../semanticRecords.ts';
-import { defineRecordClaimContract, defineDocumentRecordCopyContract, defineDocumentRecordTagContract, defineSemanticRecordContract } from '@linnya/plugin-host-contract/backend/__tests__/semanticRecordContract';
+import { defineProjectAgentDirectoryContract, defineRecordClaimContract, defineDocumentRecordCopyContract, defineDocumentRecordTagContract, defineSemanticRecordContract } from '@linnya/plugin-host-contract/backend/__tests__/semanticRecordContract';
 
 defineSemanticRecordContract('记录存储 · 内存', () => {
   const containerId = 'container-a';
@@ -37,4 +37,21 @@ defineRecordClaimContract('内存记录领取', () => {
       conversationId:who,runId:`${who}-run`,agentId:who === 'external' ? null : 'reviewer',toolCallId};
     try { return operation(); } finally { caller = previous; }
   }};
+});
+
+defineProjectAgentDirectoryContract('内存', () => {
+  const projectId = 'specimens';
+  const containerId = 'collection';
+  let enabled = true;
+  const port = createSemanticRecordTestRuntime({
+    projectId,
+    documents: [{ id: containerId, revision: 0, inTrash: false, container: true }],
+    tags: [{ id: 'samples', containerIds: [containerId] }],
+    agentDirectory: () => enabled ? [
+      { id: 'specimen-reader', displayName: '检验员', assignable: true },
+      { id: 'specimen-archive', displayName: '归档', assignable: false },
+    ] : [],
+  });
+  const fieldId = port.fields('samples').create({ name: '执行者', valueType: 'actor' }).id;
+  return { projectId, containerId, fieldId, port, list: port.listProjectAgents, setEnabled(next) { enabled = next; } };
 });

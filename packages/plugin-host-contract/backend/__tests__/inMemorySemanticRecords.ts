@@ -1,4 +1,5 @@
 import { recordClaimFailure, recordActivityDue, copyRecordValue, recordNotification, type RecordNotificationFact, type SemanticRecordNotification, invalidRecordQuery, type RecordQueryField, type SemanticValueType, SemanticLayerError } from '@app/schemas/semantic-field-values';
+import type { ProjectAgentEntry } from '../projectReadRuntime.ts';
 import type { SemanticFieldPort } from '../semanticFields.ts';
 import { createInMemorySemanticFields, type TestFieldTag } from './inMemorySemanticFields.ts';
 import { randomUUID } from 'node:crypto';
@@ -22,6 +23,8 @@ export interface SemanticRecordTestRuntimeOptions {
   readonly caller?: () => SemanticRecordCaller & { readonly toolCallId?: string };
   readonly assetIds?: readonly string[];
   readonly agentIds?: readonly string[];
+  /** 测试宿主提供实时目录，以便同一端口反映插件启停。 */
+  readonly agentDirectory?: () => readonly ProjectAgentEntry[];
   /** 测试可预置带系统列的历史行。 */
   readonly records?: readonly SemanticRecord[];
 }
@@ -48,13 +51,15 @@ function storedValue(value: SemanticRecordValue | null): SemanticRecordValue | u
 }
 
 interface RecordTestRuntime extends SemanticRecordPort {
+  listProjectAgents(projectId: string): readonly ProjectAgentEntry[];
   fields(tagId: string): SemanticFieldPort;
   duplicateDocument(source: string): { documentId: string; fieldIds: Readonly<Record<string,string>> };
 }
 export function createSemanticRecordTestRuntime(options: SemanticRecordTestRuntimeOptions): RecordTestRuntime {
   const documents = new Map(options.documents.map(doc => [doc.id, structuredClone(doc)]));
   const assets = new Set(options.assetIds);
-  const agents = new Set(options.agentIds);
+  const legacyAgents = (options.agentIds ?? []).map(id => ({id, displayName:id, assignable:true}));
+  const agents = options.agentDirectory ?? (() => legacyAgents);
   const projectId = options.projectId;
   const caller: NonNullable<SemanticRecordTestRuntimeOptions['caller']> = options.caller ?? (() => ({
     kind: options.runId ? 'run' : 'user', runId: options.runId ?? null, conversationId: null, agentId: null,
@@ -175,7 +180,10 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       case 'assets':
         return value.assetIds.every(id => assets.has(id)) && new Set(value.assetIds).size === value.assetIds.length
           && (value.selectedAssetId === null || value.assetIds.includes(value.selectedAssetId)) ? null : invalid;
-      case 'actor': return value.actor.kind !== 'agent' || agents.has(value.actor.id) ? null : invalid;
+      case 'actor': {
+        const actor = value.actor;
+        return actor.kind !== 'agent' || agents().some(entry => entry.id === actor.id && entry.assignable) ? null : invalid;
+      }
       case 'schedule': return value.nextAt === null || Number.isSafeInteger(value.nextAt) ? null : invalid;
     }
   }
@@ -359,6 +367,10 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       return {documentId,fieldIds:Object.fromEntries(columns)};
     },
     fields: fields.port,
+    listProjectAgents(id) {
+      if (id !== projectId) throw new Error('项目不存在');
+      return agents().map(({id,displayName,assignable}) => ({id,displayName,assignable}));
+    },
     readCaller() {
       const { kind, conversationId, runId, agentId } = caller();
       return {kind,conversationId,runId,agentId};
