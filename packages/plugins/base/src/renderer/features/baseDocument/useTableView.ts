@@ -63,6 +63,7 @@ export function useTableView(transport: BaseRowWindowSource = createBaseRenderer
     const error = shallowRef('');
     const source: BaseRowWindowSource = {
       ...transport,
+      layoutTarget: { viewId: view?.id ?? null, expectedLayoutRevision: layout.revision },
       async count() {
         try {
           return await transport.count(query);

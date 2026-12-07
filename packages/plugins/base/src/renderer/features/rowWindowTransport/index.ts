@@ -1,6 +1,14 @@
 import { invokeRendererPluginIpc } from '@plugin/renderer/pluginIpcClient';
 import { onRendererPluginPush } from '@plugin/renderer/pluginPushClient';
-import type { BaseRowWindowSource } from '../../../shared/definitions/rowWindow';
+import {
+  rowEditSchema,
+  pasteReceiptSchema,
+  savedColumnsSchema,
+} from '../../../shared/features/gridOperations/messages';
+import type {
+  BaseRowWindowSource,
+  BaseGridOperations,
+} from '../../../shared/definitions/rowWindow';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
 import {
   changesSchema,
@@ -11,13 +19,32 @@ import {
   writeReceiptSchema,
 } from '../../../shared/features/rowWindow/messages';
 
-export function createBaseRendererRowSource(): BaseRowWindowSource {
+export function createBaseRendererRowSource(): BaseRowWindowSource & {
+  operations: BaseGridOperations;
+} {
   async function invoke(message: unknown) {
     const reply = await invokeRendererPluginIpc<unknown>(basePluginMeta.id, rowInvoke, message);
     if (!reply.success) throw new Error(reply.userMessage?.fallback ?? reply.error);
     return reply.data;
   }
   return {
+    operations: {
+      async addRow(request) {
+        return rowEditSchema.parse(await invoke({ op: 'addRow', request }));
+      },
+      async moveRow(request) {
+        return rowEditSchema.parse(await invoke({ op: 'moveRow', request }));
+      },
+      async deleteRow(request) {
+        return rowEditSchema.parse(await invoke({ op: 'deleteRow', request }));
+      },
+      async writeCells(request) {
+        return pasteReceiptSchema.parse(await invoke({ op: 'writeCells', request }));
+      },
+      async saveViewColumns(request) {
+        return savedColumnsSchema.parse(await invoke({ op: 'saveViewColumns', request }));
+      },
+    },
     async readWindow(request) {
       return pageSchema.parse(await invoke({ op: 'window', request }));
     },

@@ -3,7 +3,11 @@ import { touchWorkspaceDocument } from '@plugin/backend/workspaceDocumentProject
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { BackendPluginDocumentChangeRecorder } from '@plugin/backend/documentChange';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
-import { saveWorkspaceNodeTextSnapshot } from '@plugin/backend/workspaceRuntime';
+import {
+  Logger,
+  publishWorkspaceDocumentUpdated,
+  saveWorkspaceNodeTextSnapshot,
+} from '@plugin/backend/workspaceRuntime';
 import { baseFileType, basePluginMeta } from '../../../shared/manifest/basePlugin';
 import { projectStructure, readLayout, requireBaseProject } from './content';
 import { layoutSchema, applyViewChange, type ViewChange, type BaseColumn } from './layout';
@@ -23,7 +27,7 @@ export function editLayout(
   edit: LayoutEdit,
   recordChange?: BackendPluginDocumentChangeRecorder
 ) {
-  return createWorkspaceWriteTransaction(db, () => {
+  const saved = createWorkspaceWriteTransaction(db, () => {
     requireBaseProject(db, id, projectId);
     const layout = readLayout(db, id);
     if (layout.revision !== expectedRevision) throw new LayoutRevisionConflict(layout.revision);
@@ -59,4 +63,22 @@ export function editLayout(
     });
     return next;
   })();
+  // CLI 与 Renderer 共用提交入口。布局落库后才通知，空改动不触发重新打开。
+  if (saved.revision !== expectedRevision) {
+    try {
+      publishWorkspaceDocumentUpdated({
+        projectId,
+        documentId: id,
+        nodeType: baseFileType.nodeType,
+        mutationKind: 'incremental',
+        versionNumber: saved.revision,
+      });
+    } catch (error) {
+      new Logger('BaseDocument').error('布局已提交，文档更新通知失败', {
+        documentId: id,
+        error: String(error),
+      });
+    }
+  }
+  return saved;
 }

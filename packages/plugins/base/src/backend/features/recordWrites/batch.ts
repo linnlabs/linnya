@@ -1,3 +1,4 @@
+import { publishCommittedRows } from './commit';
 import { sleep, errorToString } from '@linnya/foundation';
 import type {
   SemanticRecordChange,
@@ -86,14 +87,7 @@ export async function writeRowBatch(
     committed += changes.length;
     batches++;
     receipts = result.receipts;
-    runtime.events.publish(
-      result.receipts.flatMap((row, i) => {
-        const change = changes[i];
-        return change.kind === 'set' && row.revision === change.expectedRevision
-          ? []
-          : [{ containerId: table, rowId: row.id, version: row.revision }];
-      })
-    );
+    publishCommittedRows(runtime, table, changes, receipts);
   }
   // 大文件的回执保持有界，精确数据按视图分页读；单批交付每一项的 ID 与版本。
   return {

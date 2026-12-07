@@ -125,3 +125,63 @@ it('opens saved columns and switches the grid to a filtered, sorted price list t
     p.close();
   }
 });
+
+it('saves visible column widths and order without the record port, retains the hidden fields and rejects stale layout edits', async () => {
+  const p = await baseProject(),
+    containerId = p.tableId;
+  try {
+    const { createBaseBackendPlugin } = await import('../base/src/backend');
+    const { createBaseRendererRowSource } = await import(
+      '../base/src/renderer/features/rowWindowTransport'
+    );
+    createBaseBackendPlugin().ipc?.register(
+      { getServices: () => p.context },
+      (_id, channel, handler) => handlers.set(channel, handler)
+    );
+    const { saveViewColumns } = createBaseRendererRowSource().operations;
+    const full = ['link', 'price', 'vendor', 'stage'].map(columnId => ({ columnId, width: 150 }));
+    const saved = await saveViewColumns({
+      containerId,
+      viewId: null,
+      expectedLayoutRevision: 1,
+      visibleColumns: full,
+    });
+    if (!saved.ok) throw new Error(saved.message);
+    const { viewId, revision } = saved.result;
+    const selected = full.slice(1, 3);
+    editLayout(p.db, p.projectId, containerId, revision, {
+      kind: 'update',
+      id: viewId,
+      patch: { visibleColumns: selected },
+    });
+    const request = { containerId, viewId, expectedLayoutRevision: revision + 1 };
+    expect(await saveViewColumns({ ...request, visibleColumns: full })).toMatchObject({
+      ok: false,
+      code: 'invalid_columns',
+    });
+    const visibleColumns = [
+      { columnId: 'vendor', width: 173 },
+      { columnId: 'price', width: 220 },
+    ];
+    expect(await saveViewColumns({ ...request, visibleColumns })).toMatchObject({
+      ok: true,
+      result: { viewId, revision: revision + 2 },
+    });
+    expect(await saveViewColumns({ ...request, visibleColumns: selected })).toMatchObject({
+      ok: false,
+      code: 'version_conflict',
+    });
+    expect(readBaseContent(p.db, containerId)).toMatchObject({
+      views: [{ id: viewId, visibleColumns }],
+      columns: [
+        { columnId: 'vendor' },
+        { columnId: 'price' },
+        { columnId: 'stage' },
+        { columnId: 'link' },
+      ],
+    });
+  } finally {
+    handlers.clear();
+    p.close();
+  }
+});

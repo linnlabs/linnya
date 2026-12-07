@@ -1,8 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { parseFileLocator } from '@app/schemas/file-locator';
 import type { BackendPluginCliExecutionContext } from '@plugin/backend/pluginCli';
-import { Logger, publishWorkspaceDocumentUpdated } from '@plugin/backend/workspaceRuntime';
-import { baseFileType } from '../../../shared/manifest/basePlugin';
 import { resolveWorkspaceDocumentPath } from '@plugin/backend/workspaceDocumentProjection';
 import { z } from 'zod';
 import { baseDatabase } from '../../../backend/adapters/baseHost';
@@ -63,23 +61,6 @@ export async function executeBaseCommand(
       viewChangeSchema.parse(change),
       context.recordDocumentChange
     );
-    if (next.revision !== command.revision) {
-      // 命令持有最外层事务。提交后再通知打开该表的消费者，以免它们重读到旧布局。
-      try {
-        publishWorkspaceDocumentUpdated({
-          projectId,
-          documentId: table,
-          nodeType: baseFileType.nodeType,
-          mutationKind: 'incremental',
-          versionNumber: next.revision,
-        });
-      } catch (error) {
-        new Logger('BaseDocument').error('布局已提交，文档更新通知失败', {
-          documentId: table,
-          error: String(error),
-        });
-      }
-    }
     return {
       ok: true as const,
       result: { tableId: table, revision: next.revision, views: next.views },

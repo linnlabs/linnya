@@ -17,6 +17,12 @@ const operation = z.discriminatedUnion('op', [
 ]);
 type Runtime = ReturnType<BaseRowsFor>;
 
+export function nextAppendKey(tail: string) {
+  const suffix = /\d{10}$/u.exec(tail)?.[0];
+  return suffix && suffix !== '9999999999'
+    ? tail.slice(0, -10) + String(Number(suffix) + 1).padStart(10, '0')
+    : tail + '0000000001';
+}
 /** 记录位置键可由别的入口生成；任意已有键都可以在其后追加一段有序的十进制尾数。 */
 function appendPositions(records: SemanticRecordPort, containerId: string) {
   let tail: string | undefined,
@@ -38,18 +44,15 @@ function appendPositions(records: SemanticRecordPort, containerId: string) {
       tail = last.rows[0]?.positionKey ?? '';
     }
     if (Buffer.compare(Buffer.from(explicitMax), Buffer.from(tail)) > 0) tail = explicitMax;
-    const suffix = /\d{10}$/u.exec(tail)?.[0];
-    tail =
-      suffix && suffix !== '9999999999'
-        ? tail.slice(0, -10) + String(Number(suffix) + 1).padStart(10, '0')
-        : tail + '0000000001';
+    tail = nextAppendKey(tail);
     return tail;
   };
 }
 export class InputFailure extends Error {
   constructor(
     readonly code: string,
-    message: string
+    message: string,
+    readonly fieldId?: string
   ) {
     super(message);
   }
@@ -77,11 +80,11 @@ export function createChangePreparation(runtime: Runtime, table: string, layout:
     }
     const entries = Object.entries(item.cells).map(([field, value]) => {
       const col = columns.get(field);
-      if (!col) throw new InputFailure('invalid_cell', `此表没有绑定字段 ${field}`);
+      if (!col) throw new InputFailure('invalid_cell', `此表没有绑定字段 ${field}`, field);
       const context = contexts.get(field) ?? columnContext(runtime.access, col);
       contexts.set(field, context);
       const result = baseColumnTypes[col.type].parse(value, context);
-      if (!result.ok) throw new InputFailure('invalid_cell', result.message);
+      if (!result.ok) throw new InputFailure('invalid_cell', result.message, field);
       return [field, { value: result.value }] as const;
     });
     const writes = Object.fromEntries(entries);
