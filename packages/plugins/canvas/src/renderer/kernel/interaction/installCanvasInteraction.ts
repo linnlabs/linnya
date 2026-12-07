@@ -5,6 +5,7 @@ import {
   type CanvasKernelIntent,
 } from '../definitions/canvasKernel';
 import type {
+  CanvasInteractionControl,
   CanvasInteractionOptions,
   CanvasPointerGesture,
   CanvasSnapTargets,
@@ -393,7 +394,7 @@ class CanvasPointerInteraction {
   ) {
     this.canvas = kernel.canvas;
   }
-  install(): () => void {
+  install(): CanvasInteractionControl {
     this.surfaceRoot = this.canvas.closest<HTMLElement>('.linnya-canvas');
     const resizeObserver =
       typeof ResizeObserver !== 'undefined' ? new ResizeObserver(this.invalidateRect) : null;
@@ -414,7 +415,7 @@ class CanvasPointerInteraction {
     window.addEventListener('keydown', this.keyDown);
     window.addEventListener('keyup', this.keyUp);
     window.addEventListener('blur', this.cancel);
-    return () => {
+    const dispose = () => {
       resizeObserver?.disconnect();
       this.cachedRect = null;
       this.lastCursor = null;
@@ -438,6 +439,7 @@ class CanvasPointerInteraction {
       window.removeEventListener('keyup', this.keyUp);
       window.removeEventListener('blur', this.cancel);
     };
+    return { press: this.down, dispose };
   }
 }
 
@@ -445,6 +447,6 @@ export function installCanvasInteraction(
   kernel: CanvasInteractionKernel,
   onIntent: (intent: CanvasKernelIntent) => void,
   options: CanvasInteractionOptions = {}
-): () => void {
+): CanvasInteractionControl {
   return new CanvasPointerInteraction(kernel, onIntent, options).install();
 }

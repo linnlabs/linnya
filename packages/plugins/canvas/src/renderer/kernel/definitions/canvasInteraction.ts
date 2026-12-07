@@ -16,6 +16,15 @@ export interface CanvasInteractionOptions {
   readonly readReadonly?: () => boolean;
   readonly readPreferences?: () => CanvasInteractionPreferences;
 }
+/** 画布手势的安装结果。 */
+export interface CanvasInteractionControl {
+  /**
+   * 盖在卡面上的 DOM 叠层（选中文档卡的近景详情）挡住了 canvas：叠层把收到的按下交给同一套手势，
+   * 之后的移动和松手由 canvas 捕获指针接着处理，拖卡、Shift 点选、Alt 拖复制都与直接按在卡上一致。
+   */
+  press(event: PointerEvent): void;
+  dispose(): void;
+}
 export interface CanvasSnapAxisTarget {
   readonly value: number;
   readonly start: number;

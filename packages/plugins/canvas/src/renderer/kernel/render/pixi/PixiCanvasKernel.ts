@@ -33,6 +33,7 @@ import type {
   CanvasSelectionFrame,
 } from '../../definitions/canvasKernel';
 import { installCanvasInteraction } from '../../interaction/installCanvasInteraction';
+import type { CanvasInteractionControl } from '../../definitions/canvasInteraction';
 import { CanvasMapLabels } from './CanvasMapLabels';
 import { CanvasLines } from './CanvasLines';
 import { CanvasSpatialProjection } from '../../geometry/CanvasSpatialProjection';
@@ -96,7 +97,7 @@ export class PixiCanvasKernel implements CanvasKernel {
   private readonly spatial = new CanvasSpatialProjection();
   private camera: CanvasCamera = { x: 0, y: 0, zoom: 1 };
   private appearance: CanvasAppearance = { dark: false, material: 'paper', overview: 'titles' };
-  private readonly removeInteraction: () => void;
+  private readonly interaction: CanvasInteractionControl;
   private readonly reduced: boolean;
   private readonly capture: boolean;
   private readonly motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
@@ -219,13 +220,13 @@ export class PixiCanvasKernel implements CanvasKernel {
     });
     this.motionChanged();
     this.motionPreference.addEventListener('change', this.motionChanged);
-    this.removeInteraction = options.onIntent
+    this.interaction = options.onIntent
       ? installCanvasInteraction(this, options.onIntent, {
           readonly: options.readonly,
           readReadonly: options.readReadonly,
           readPreferences: options.readInteractionPreferences,
         })
-      : () => undefined;
+      : { press: () => undefined, dispose: () => undefined };
   }
   private mountStageLayers(): void {
     this.world.addChild(this.cardLayer);
@@ -586,6 +587,9 @@ export class PixiCanvasKernel implements CanvasKernel {
   readCard(id: CanvasCardId): CanvasCard | null {
     return this.cards.get(id) ?? null;
   }
+  press(event: PointerEvent): void {
+    this.interaction.press(event);
+  }
   readMissingBitmapRegions(
     id: CanvasCardId,
     key: string,
@@ -637,7 +641,7 @@ export class PixiCanvasKernel implements CanvasKernel {
     this.drawing.stop();
     this.scene.dispose();
     this.motionPreference.removeEventListener('change', this.motionChanged);
-    this.drawing.dispose(this.removeInteraction);
+    this.drawing.dispose(this.interaction.dispose);
     this.invalidateBitmaps();
     clearCanvasKernelState({
       presentation: this.presentation,

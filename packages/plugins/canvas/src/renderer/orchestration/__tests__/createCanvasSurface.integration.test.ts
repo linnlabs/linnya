@@ -112,6 +112,7 @@ function mockKernel(previewCleared = vi.fn(), drag: FakeDrag = { ids: [], positi
       fit() {},
       hitTest: () => null,
       hitTestEdge: () => null,
+      press: () => undefined,
       setSelectedEdge() {},
       setHoveredCard() {},
       setDocumentTitles() {},

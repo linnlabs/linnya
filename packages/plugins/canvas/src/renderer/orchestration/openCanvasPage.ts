@@ -133,7 +133,6 @@ export function openCanvasPage(
       mediaPort,
       hosts,
       callbacks,
-      markViewed,
     });
     return attached.parts;
   };
@@ -158,9 +157,8 @@ function attachCanvasPageParts(input: {
   readonly mediaPort: CanvasCardMediaPort;
   readonly hosts: CanvasPageHosts;
   readonly callbacks: CanvasPageCallbacks;
-  readonly markViewed: (id: CanvasCardId) => void;
 }) {
-  const { surface, content, mediaPort, hosts, callbacks, markViewed } = input;
+  const { surface, content, mediaPort, hosts, callbacks } = input;
   const removeReferenceFocus = registerCanvasReferenceFocus(input.documentId, async ids => {
     await surface.select(ids);
     surface.fit(true);
@@ -173,12 +171,8 @@ function attachCanvasPageParts(input: {
     prepare: surface.prepareDetail,
     visible: surface.setDetailVisible,
     navigate: surface.navigate,
+    press: surface.press,
     focus: surface.focus,
-    // 与 kernel 的卡身双击/右键同一规则：只读画布不响应。
-    open: card =>
-      surface.readonly.value
-        ? Promise.resolve()
-        : callbacks.run(() => content.open(card, markViewed)),
     context: (id, client) => surface.openContext(id, client),
   };
   const wheelSuggestion = installCanvasWheelSuggestion(hosts.stage);

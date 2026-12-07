@@ -161,6 +161,8 @@ export interface CanvasKernel {
   fit(rectangles: readonly CanvasRectangle[]): void;
   hitTest(point: CanvasPoint): CanvasCard | null;
   hitTestEdge(point: CanvasPoint): CanvasEdge | null;
+  /** 盖住卡面的 DOM 叠层把收到的按下交给画布手势；没有安装交互（只读预览、出图 worker）时不做事。 */
+  press(event: PointerEvent): void;
   setSelectedEdge(id: CanvasEdgeId | null): void;
   setHoveredCard(id: CanvasCardId | null): void;
   /** 指针下的连线：按与选中卡相连的线同一种加深样式画出，提示这条线可以点选。 */
