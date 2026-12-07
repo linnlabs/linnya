@@ -1,6 +1,6 @@
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import { readDisplaySnapshot } from '../columnManagement/displaySnapshot';
-import { projectManagedLayout } from '../columnManagement/projection';
+import { projectManagedLayout, projectFields } from '../columnManagement/projection';
 import { z } from 'zod';
 import type { DocumentTypeBackendReadDatabase } from '@plugin/backend/documentTypeBackendHook';
 import { readWorkspaceDocumentIdentity } from '@plugin/backend/workspaceDocumentProjection';
@@ -46,15 +46,16 @@ export function readStoredContent(db: DocumentTypeBackendReadDatabase, documentI
 }
 export function readBaseContent(db: DocumentTypeBackendReadDatabase, id: string) {
   const content = readStoredContent(db, id);
-  return content.formatVersion === 2 && content.columns.some(c => c.tagId)
+  if (content.formatVersion === 1) return content;
+  return content.columns.some(c => c.tagId)
     ? readDisplaySnapshot(db, content)
-    : content;
+    : projectFields(content, () => undefined);
 }
 export function readLayout(db: PluginSqliteDatabasePort, id: string): BaseLayout {
   const layout = documentLayout(readStoredContent(db, id));
   return layout.columns.some(c => c.tagId)
     ? projectManagedLayout(db, requireBaseProject(db, id), layout)
-    : layout;
+    : projectFields(layout, () => undefined);
 }
 export function projectStructure(content: z.infer<typeof contentSchema>) {
   if (content.formatVersion === 1) return '多维表格 · 还没有列';

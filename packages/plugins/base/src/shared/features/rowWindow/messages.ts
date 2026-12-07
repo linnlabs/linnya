@@ -1,17 +1,32 @@
-import { JsonValueSchema, ProjectFieldConditionSchema } from '@app/schemas';
+import { filterSchema } from './conditions';
+import { JsonValueSchema } from '@app/schemas';
 import { z } from 'zod';
 export const rowInvoke = 'base:rows';
 export const rowChanged = 'base:row-changed';
 const id = z.string().min(1),
   index = z.int().nonnegative();
 export const sortSchema = z.strictObject({ columnId: id, direction: z.enum(['asc', 'desc']) });
-export const filterSchema = z.strictObject({
-  match: z.enum(['all', 'any']),
-  conditions: z.array(ProjectFieldConditionSchema),
+export const groupKey = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+const version = z.strictObject({
+  dataRevision: index,
+  definitionRevision: index,
+  orderRevision: index,
+});
+export const groupsResult = z.strictObject({
+  groups: z.array(z.strictObject({ key: groupKey, count: index })),
+  version,
+});
+export const findResult = z.strictObject({ indices: z.array(index), version });
+const search = z.strictObject({
+  columnIds: z.array(id).min(1),
+  text: id,
+  fromIndex: index,
+  limit: z.int().positive(),
 });
 export const querySchema = z.strictObject({
   containerId: id,
-  sorts: z.array(sortSchema),
+  sorts: z.array(sortSchema).max(3),
+  group: z.strictObject({ columnId: id, key: groupKey }).optional(),
   filter: filterSchema.optional(),
 });
 const limit = z.int().positive();
@@ -38,6 +53,8 @@ export const rowMessageSchema = z.discriminatedUnion('op', [
   }),
   z.strictObject({ op: z.literal('layout'), request: z.strictObject({ containerId: id }) }),
   z.strictObject({ op: z.literal('window'), request: windowRequestSchema }),
+  z.strictObject({ op: z.literal('groups'), request: querySchema, columnId: id }),
+  z.strictObject({ op: z.literal('find'), request: querySchema, search }),
   z.strictObject({ op: z.literal('count'), request: querySchema }),
   z.strictObject({ op: z.literal('locate'), request: querySchema, rowId: id }),
   z.strictObject({ op: z.literal('write'), request: cellWrite }),
@@ -46,6 +63,23 @@ export const rowSchema = z.strictObject({
   rowId: id,
   version: index,
   cells: z.record(z.string(), JsonValueSchema),
+  inTrash: z.boolean(),
+  sources: z.record(
+    id,
+    z
+      .discriminatedUnion('kind', [
+        z.strictObject({ kind: z.literal('user') }),
+        z.strictObject({ kind: z.literal('run'), runId: z.string() }),
+        z.strictObject({
+          kind: z.literal('generation'),
+          batchId: z.string(),
+          modelId: z.string(),
+          inputRevision: z.int(),
+          settingsRevision: z.int(),
+        }),
+      ])
+      .nullable()
+  ),
   presentation: z
     .record(
       id,

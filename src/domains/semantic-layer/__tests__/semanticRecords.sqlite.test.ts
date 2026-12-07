@@ -113,7 +113,7 @@ it('字段排序随另一写入口的编辑增量更新，改标签定义与回�
   assert(anchor);
   layer.setTagFields(tag, [{ propertyId: label }]);
   expect(collection.readWindow({ ...request, start: { kind: 'at', cursor: anchor } })).toEqual({ kind: 'repaginate' });
-  expect(ids()).toEqual([a.ref.id, b.ref.id].sort());
+  expect(ids()).toEqual([a.ref.id, b.ref.id]);
   expect(page(collection.readWindow(request)).rows.map(r => r.values)).toEqual([{}, {}]);
 });
 

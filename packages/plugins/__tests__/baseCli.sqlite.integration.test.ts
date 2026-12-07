@@ -1,3 +1,4 @@
+import { createBaseRows } from '../base/src/backend/features/rowWindow/runtime';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
@@ -267,8 +268,9 @@ it('keeps stale edits and missing relation targets out of atomic batches, and re
       failure: { kind: 'record_unavailable' },
     });
     expect(await command(['write', 'delete', tableId, id, '2'])).toMatchObject({ committed: 1 });
-    expect(await command(['read', 'row', tableId, id], undefined, 1)).toMatchObject({
-      code: 'record_unavailable',
+    expect(await command(['read', 'row', tableId, id])).toMatchObject({
+      inTrash: true,
+      cells: { price: 20 },
     });
     const missing = {
       op: 'add',
@@ -307,15 +309,10 @@ it('keeps stale edits and missing relation targets out of atomic batches, and re
 it('manages shared columns through the CLI bridge and confirms a real SQLite record conversion from a staged preview', async () => {
   const p = await attachProjectCli(await baseWorkspace());
   try {
-    const { createSqliteSemanticLayer, createSqliteRecordCollection } = await import(
-      'src/domains/semantic-layer'
+    const { createHostSemanticLayer } = await import(
+      'src/app-hosts/linnya/application/semantic-schema'
     );
-    const { readWorkspaceDocumentIdentity } = await import(
-      'src/features/workspace/infrastructure/sqlite/workspaceDocumentProjection'
-    );
-    const documents = { read: (id: string) => readWorkspaceDocumentIdentity(p.db, id) };
-    const layer = createSqliteSemanticLayer(p.db, documents),
-      tag = layer.defineTag({ name: '合同报价' });
+    const tag = createHostSemanticLayer(p.db).defineTag({ name: '合同报价' });
     const table = 'workspace:/报价.base';
     expect(await p.command(['read', 'column-tags', table])).toContainEqual({
       id: tag.id,
@@ -329,20 +326,14 @@ it('manages shared columns through the CLI bridge and confirms a real SQLite rec
       })
     );
     const { columnId } = field;
-    const records = createSqliteRecordCollection(p.db, p.projectId, {
-      documents,
-      acceptsRecords: nodeType => nodeType === 'base',
-    });
-    const row = records.create(p.tableId),
-      ref = { kind: 'record' as const, id: row.id };
-    const tagged = layer.tagObject(
-      { ref, projectId: p.projectId, expectedRevision: row.revision },
-      [tag.id]
-    );
-    layer.setValues(
-      { ref, projectId: p.projectId, expectedRevision: tagged.revision },
-      { [columnId]: '1,200' }
-    );
+    const { id } = receipt.parse(
+      await p.command(['write', 'add', table, '--file', p.locator], { [columnId]: '1,200' })
+    ).receipts[0];
+    const ref = { kind: 'record', id } as const;
+    const values = async () =>
+      z
+        .object({ cells: z.record(z.string(), z.unknown()) })
+        .parse(await p.command(['read', 'row', table, id])).cells;
     const preview = await p.command(['read', 'column-preview', table, columnId, 'number']);
     expect(preview).toMatchObject({
       affected: 1,
@@ -362,10 +353,10 @@ it('manages shared columns through the CLI bridge and confirms a real SQLite rec
     const { changeId } = z
       .object({ changeId: z.string() })
       .parse(await p.command(confirm, preview));
-    expect(layer.readObject(p.projectId, ref).values[columnId]).toBe(1200);
+    expect((await values())[columnId]).toBe(1200);
     expect(await p.command(confirm, preview, 1)).toMatchObject({ code: 'preview_stale' });
     await p.command(['structure', 'column-undo', table, '2', changeId]);
-    expect(layer.readObject(p.projectId, ref).values[columnId]).toBe('1,200');
+    expect((await values())[columnId]).toBe('1,200');
     await p.command(['structure', 'column-rename', table, columnId, '3', '报价总额']);
     const added = z.object({ columnId: z.string() }).parse(
       await p.command(['structure', 'column-add', table, '4', '--file', p.locator], {
@@ -391,9 +382,9 @@ it('manages shared columns through the CLI bridge and confirms a real SQLite rec
     const removed = z
       .object({ changeId: z.string() })
       .parse(await p.command(['structure', 'column-delete', table, columnId, '6']));
-    expect(layer.readObject(p.projectId, ref).values).toEqual({});
+    expect(await values()).not.toHaveProperty(columnId);
     await p.command(['structure', 'column-undo', table, '7', removed.changeId]);
-    expect(layer.readObject(p.projectId, ref).values[columnId]).toBe('1,200');
+    expect((await values())[columnId]).toBe('1,200');
   } finally {
     await p.close();
   }
@@ -436,6 +427,178 @@ it('patches only base roles through the CLI and reports the bindings disabled by
     expect(await p.command(['read', 'column-roles', table])).toEqual({ due, assignee });
     expect(await set('6', { due: null })).toMatchObject({ roles: { assignee } });
     expect(port.bindings('calendar')).toEqual({ end: due });
+  } finally {
+    await p.close();
+  }
+});
+
+it('retains per-cell authors and values across trash and versioned restore through the production ports', async () => {
+  const p = await attachProjectCli(await baseWorkspace());
+  try {
+    const { createHostSemanticLayer } = await import(
+      'src/app-hosts/linnya/application/semantic-schema'
+    );
+    const { withPluginRecordActor } = await import(
+      'src/app-hosts/linnya/application/semantic-records/orchestration/pluginRecordActor'
+    );
+    const tagId = createHostSemanticLayer(p.db).defineTag({ name: '报价来源' }).id;
+    const table = p.tableId;
+    const column = async (revision: string, name: string) =>
+      z.object({ columnId: z.string() }).parse(
+        await p.command(['structure', 'column-add', table, revision, '--file', p.locator], {
+          tagId,
+          type: 'text',
+          name,
+        })
+      ).columnId;
+    const first = await column('0', '询价'),
+      second = await column('1', '备注');
+    const { id, revision } = receipt.parse(
+      await p.command(['write', 'add', table, '--file', p.locator], { [first]: '报价单' })
+    ).receipts[0];
+    const runId = 'quote-review';
+    const actor = {
+      kind: 'run',
+      runId,
+      rootRunId: runId,
+      parentRunId: null,
+      conversationId: 'review',
+      toolCallId: 'read-quote',
+    } as const;
+    const { source } = createBaseRows()(p.db, p.projectId);
+    const page = () =>
+      source.readWindow({
+        containerId: table,
+        sorts: [],
+        columnIds: [first],
+        window: { kind: 'range', start: 0, limit: 1 },
+      });
+    expect((await page()).rows[0].sources).toEqual({ [first]: { kind: 'user' } });
+    await withPluginRecordActor(actor, () =>
+      p.command(['write', 'set', table, id, String(revision), first, JSON.stringify('报价单')])
+    );
+    const detail = () => p.command(['read', 'row', table, id]);
+    const sources = { [first]: { kind: 'run', runId }, [second]: null };
+    expect(await detail()).toMatchObject({ inTrash: false, version: revision, sources });
+    await p.command(['write', 'delete', table, id, String(revision)]);
+    expect((await page()).rows).toEqual([]);
+    expect(await detail()).toMatchObject({
+      inTrash: true,
+      version: revision + 1,
+      cells: { [first]: '报价单' },
+      sources,
+    });
+    expect(
+      await p.command(['write', 'restore', table, id, String(revision)], undefined, 1)
+    ).toMatchObject({ code: 'revision_conflict' });
+    expect(
+      await p.command(['write', 'restore', p.otherId, id, String(revision + 1)], undefined, 1)
+    ).toMatchObject({ code: 'record_unavailable' });
+    await p.command(['write', 'restore', table, id, String(revision + 1)]);
+    expect((await page()).rows[0]).toMatchObject({
+      rowId: id,
+      inTrash: false,
+      version: revision + 2,
+      sources: { [first]: { kind: 'run', runId } },
+    });
+    await p.command(['write', 'set', table, id, String(revision + 2), first, 'null']);
+    expect(await detail()).toMatchObject({
+      cells: { [first]: null },
+      sources: { [first]: { kind: 'user' } },
+    });
+  } finally {
+    await p.close();
+  }
+});
+
+it('round-trips a saved review query, group windows and search offsets through the project CLI', async () => {
+  const p = await attachProjectCli(await baseWorkspace());
+  try {
+    const { createHostSemanticLayer } = await import(
+      'src/app-hosts/linnya/application/semantic-schema'
+    );
+    const tagId = createHostSemanticLayer(p.db).defineTag({ name: '收货' }).id;
+    const table = p.tableId;
+    const field = z.object({ columnId: z.string() });
+    const title = field.parse(
+      await p.command(['structure', 'column-add', table, '0', '--file', p.locator], {
+        tagId,
+        type: 'text',
+        name: '品名',
+      })
+    ).columnId;
+    const amount = field.parse(
+      await p.command(['structure', 'column-add', table, '1', '--file', p.locator], {
+        tagId,
+        type: 'number',
+        name: '金额',
+      })
+    ).columnId;
+    await p.command(
+      ['write', 'batch', table, '--file', p.locator],
+      [
+        ['货箱', 12],
+        ['货架', 12],
+        ['货签', 1],
+        ['样品', null],
+      ].map(([label, value]) => ({ op: 'add', cells: { [title]: label, [amount]: value } }))
+    );
+    const filter = {
+      kind: 'any',
+      terms: [
+        { kind: 'gt', fieldId: amount, value: 5 },
+        {
+          kind: 'all',
+          terms: [
+            { kind: 'empty', fieldId: amount },
+            { kind: 'equals', fieldId: title, value: '样品' },
+          ],
+        },
+      ],
+    };
+    const group = { columnId: amount };
+    await p.command(['structure', 'view-add', table, '2', '--file', p.locator], {
+      id: 'review',
+      name: '收货复核',
+      type: 'grid',
+      rowHeight: 36,
+      visibleColumns: [{ columnId: title }],
+      order: { hasSort: false, sorts: [] },
+      filter: { kind: 'all', terms: [] },
+      group: null,
+    });
+    await p.command(['structure', 'view-update', table, 'review', '3', '--file', p.locator], {
+      filter,
+      group,
+    });
+    expect(await p.command(['read', 'view', table, 'review'])).toMatchObject({
+      revision: 4,
+      view: { filter, group },
+    });
+    expect(await p.command(['read', 'groups', table])).toMatchObject({
+      groups: [
+        { key: 12, count: 2 },
+        { key: null, count: 1 },
+      ],
+    });
+    expect(await p.command(['read', 'rows', table, '--group-key', 'null'])).toMatchObject({
+      rows: [{ cells: { [title]: '样品' } }],
+    });
+    const find = [
+      'read',
+      'find',
+      table,
+      '货',
+      '--field',
+      title,
+      '--group-key',
+      '12',
+      '--limit',
+      '1',
+    ];
+    expect(await p.command(find)).toMatchObject({ indices: [0] });
+    expect(await p.command([...find, '--start', '1'])).toMatchObject({ indices: [1] });
+    expect(await p.command([...find, '--start', '2'])).toMatchObject({ indices: [] });
   } finally {
     await p.close();
   }

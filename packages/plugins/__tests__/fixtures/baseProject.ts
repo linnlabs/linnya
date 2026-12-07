@@ -1,3 +1,7 @@
+import {
+  registerDocumentTypeBackendHook,
+  unregisterDocumentTypeBackendHook,
+} from '@plugin/backend/documentTypeBackendHook';
 import { createSemanticRecordTestRuntime } from '@linnya/plugin-host-contract/backend/semanticRecordTestRuntime';
 import { DatabaseService } from 'src/electron-main/services/database';
 import { WorkspaceService } from 'src/electron-main/services/workspace/workspace';
@@ -30,6 +34,7 @@ export async function baseWorkspace(path = ':memory:', schemaVersion?: number) {
   const projectId = createProjectLifecycle(db).create({ name: '供应商' });
   const hook = plugin.documentTypeHooks?.[0];
   if (!hook?.createDocument) throw new Error('文档入口缺失');
+  registerDocumentTypeBackendHook(hook);
   const create = (name: string) =>
     hook.createDocument?.({ context, projectId, name, parentId: null });
   const table = await create('报价.base'),
@@ -45,6 +50,7 @@ export async function baseWorkspace(path = ':memory:', schemaVersion?: number) {
     otherId,
     plugin,
     close() {
+      unregisterDocumentTypeBackendHook(hook.docType, hook);
       databaseService.close();
       resetPluginHostTestRuntime();
     },

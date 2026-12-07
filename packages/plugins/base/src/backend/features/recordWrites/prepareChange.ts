@@ -13,6 +13,7 @@ const operation = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('add'), cells, positionKey: id.optional() }),
   z.strictObject({ op: z.literal('set'), rowId: id, revision, cells }),
   z.strictObject({ op: z.literal('delete'), rowId: id, revision }),
+  z.strictObject({ op: z.literal('restore'), rowId: id, revision }),
   z.strictObject({ op: z.literal('move'), rowId: id, revision, positionKey: id }),
 ]);
 type Runtime = ReturnType<BaseRowsFor>;
@@ -66,10 +67,14 @@ export function createChangePreparation(runtime: Runtime, table: string, layout:
     const item = operation.parse(raw);
     if (item.op !== 'add') {
       const row = runtime.access.records.read(item.rowId);
-      if (!row || row.containerId !== table || row.inTrash)
+      if (!row || row.containerId !== table)
         throw new InputFailure('record_unavailable', '目标行已不在这张表。');
-      if (item.op === 'delete')
-        return { kind: 'trash', id: item.rowId, expectedRevision: item.revision };
+      if (item.op === 'restore' || item.op === 'delete')
+        return {
+          kind: item.op === 'delete' ? 'trash' : 'restore',
+          id: item.rowId,
+          expectedRevision: item.revision,
+        };
       if (item.op === 'move')
         return {
           kind: 'move',

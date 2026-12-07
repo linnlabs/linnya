@@ -142,7 +142,8 @@ function mutate(
       break;
     case 'confirm': {
       const { type, confirmation } = request;
-      if (confirmation.type !== type) stale();
+      if (confirmation.type !== type || confirmation.expectedLayoutRevision !== layout.revision)
+        stale();
       const storage = baseColumnTypes[type].storage;
       if (storage === field.valueType) {
         if (storage !== 'select' || presentedType(col, field) === type) stale();

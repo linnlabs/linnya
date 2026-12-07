@@ -1,23 +1,27 @@
 // @vitest-environment jsdom
 import { createApp, nextTick } from 'vue';
 import { createPinia } from 'pinia';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import type { BackendPluginIpcHandler } from '@plugin/backend/pluginIpcRuntime';
 import * as workspace from '@plugin/renderer/workspaceRuntime';
 import { baseProject } from './fixtures/baseProject';
 import { editLayout } from '../base/src/backend/features/baseDocument/editLayout';
-import { readBaseContent } from '../base/src/backend/features/baseDocument/content';
+import { readBaseContent, readLayout } from '../base/src/backend/features/baseDocument/content';
 import { baseFileHandler } from '../base/src/renderer/features/baseDocument/fileHandler';
 import BaseDocumentPage from '../base/src/renderer/features/baseDocument/BaseDocumentPage.vue';
 
 const handlers = new Map<string, BackendPluginIpcHandler>();
-vi.mock('@plugin/renderer/pluginIpcClient', () => ({
-  invokeRendererPluginIpc: async (_plugin: string, channel: string, request: unknown) => {
-    const handler = handlers.get(channel);
-    if (!handler) throw new Error('缺少行窗口通道');
-    return { success: true, data: await handler({}, request) };
-  },
-}));
+// 只替换跨进程传输。SDK 必须检查后端原样返回的响应，才能发现真机无法打开文档的问题。
+beforeEach(() =>
+  vi.stubGlobal('electronAPI', {
+    'plugin:invoke': async (_plugin: string, channel: string, request: unknown) => {
+      const handler = handlers.get(channel);
+      if (!handler) throw new Error('缺少行窗口通道');
+      return handler({}, request);
+    },
+  })
+);
+afterEach(() => vi.unstubAllGlobals());
 vi.mock('@plugin/renderer/pluginPushClient', () => ({ onRendererPluginPush: () => () => {} }));
 it('opens saved columns and switches the grid to a filtered, sorted price list through the record channel', async () => {
   const p = await baseProject(),
@@ -36,7 +40,7 @@ it('opens saved columns and switches the grid to a filtered, sorted price list t
       id: 'all',
       type: 'grid',
       name: '全部',
-      visibleColumns: [{ columnId: 'vendor', width: 185 }],
+      visibleColumns: [{ columnId: 'stage', width: 185 }, { columnId: 'vendor' }],
       filter: { match: 'all', conditions: [] },
       order: { hasSort: false, sorts: [] },
       group: null,
@@ -63,6 +67,14 @@ it('opens saved columns and switches the grid to a filtered, sorted price list t
         order: { hasSort: true, sorts: [{ columnId: 'price', direction: 'desc' }] },
       },
     });
+    editLayout(p.db, p.projectId, p.tableId, 3, {
+      kind: 'bind',
+      columns: readLayout(p.db, p.tableId).columns.map(col =>
+        col.columnId === 'stage'
+          ? { ...col, label: '阶段', options: [{ id: 'open', name: '待核实' }] }
+          : col
+      ),
+    });
     p.records.writeBatch(
       [2, 8, 9].map((price, i) => ({
         kind: 'create',
@@ -88,7 +100,12 @@ it('opens saved columns and switches the grid to a filtered, sorted price list t
     await vi.waitFor(() =>
       expect(node.querySelector('[role="grid"]')?.getAttribute('aria-rowcount')).toBe('4')
     );
-    expect(node.querySelector('[role="columnheader"]')?.textContent).toContain('供应商');
+    expect(node.querySelector('[role="columnheader"]')?.textContent).toContain('阶段');
+    await vi.waitFor(() =>
+      expect(node.querySelector('[role=gridcell][data-column-id=stage]')?.textContent?.trim()).toBe(
+        '待核实'
+      )
+    );
     const tab = Array.from(node.querySelectorAll('button')).find(b => b.textContent === '待核实');
     expect(tab).toBeDefined();
     tab?.click();
@@ -111,8 +128,8 @@ it('opens saved columns and switches the grid to a filtered, sorted price list t
       expect.objectContaining({
         fieldIds: ['price'],
         query: expect.objectContaining({
-          where: [{ kind: 'equals', fieldId: 'stage', value: 'open' }],
-          sort: { kind: 'field', fieldId: 'price', direction: 'desc' },
+          where: { kind: 'all', terms: [{ kind: 'equals', fieldId: 'stage', value: 'open' }] },
+          sort: { kind: 'fields', fields: [{ fieldId: 'price', direction: 'desc' }] },
         }),
       })
     );
@@ -139,7 +156,7 @@ it('saves visible column widths and order without the record port, retains the h
       (_id, channel, handler) => handlers.set(channel, handler)
     );
     const { saveViewColumns } = createBaseRendererRowSource().operations;
-    const full = ['link', 'price', 'vendor', 'stage'].map(columnId => ({ columnId, width: 150 }));
+    const full = ['vendor', 'price', 'link', 'stage'].map(columnId => ({ columnId, width: 150 }));
     const saved = await saveViewColumns({
       containerId,
       viewId: null,
@@ -148,29 +165,32 @@ it('saves visible column widths and order without the record port, retains the h
     });
     if (!saved.ok) throw new Error(saved.message);
     const { viewId, revision } = saved.result;
-    const selected = full.slice(1, 3);
-    editLayout(p.db, p.projectId, containerId, revision, {
-      kind: 'update',
-      id: viewId,
-      patch: { visibleColumns: selected },
-    });
-    const request = { containerId, viewId, expectedLayoutRevision: revision + 1 };
-    expect(await saveViewColumns({ ...request, visibleColumns: full })).toMatchObject({
-      ok: false,
-      code: 'invalid_columns',
+    const request = { containerId, viewId, expectedLayoutRevision: revision };
+    for (const invalid of [
+      [],
+      full.slice(1),
+      [full[0], full[0]],
+      [full[0], { columnId: 'gone' }],
+    ]) {
+      expect(await saveViewColumns({ ...request, visibleColumns: invalid })).toMatchObject({
+        ok: false,
+        code: 'invalid_columns',
+      });
+    }
+    expect(await saveViewColumns({ ...request, visibleColumns: [full[0]] })).toMatchObject({
+      ok: true,
     });
     const visibleColumns = [
       { columnId: 'vendor', width: 173 },
-      { columnId: 'price', width: 220 },
+      { columnId: 'stage', width: 220 },
     ];
     expect(await saveViewColumns({ ...request, visibleColumns })).toMatchObject({
-      ok: true,
-      result: { viewId, revision: revision + 2 },
-    });
-    expect(await saveViewColumns({ ...request, visibleColumns: selected })).toMatchObject({
       ok: false,
       code: 'version_conflict',
     });
+    expect(
+      await saveViewColumns({ ...request, expectedLayoutRevision: revision + 1, visibleColumns })
+    ).toMatchObject({ ok: true, result: { viewId, revision: revision + 2 } });
     expect(readBaseContent(p.db, containerId)).toMatchObject({
       views: [{ id: viewId, visibleColumns }],
       columns: [

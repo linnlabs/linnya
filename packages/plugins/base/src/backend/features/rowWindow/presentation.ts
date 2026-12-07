@@ -17,7 +17,7 @@ const stateText = {
   hidden: '（不可见）',
   tag_mismatch: '（目标标签已变更）',
 } satisfies Record<SemanticRecordRelationTarget['state'], string>;
-export function projectRow(
+export function projectRowValues(
   row: SemanticRecord,
   columns: readonly BaseColumn[],
   access: BaseRecordAccess
@@ -57,6 +57,18 @@ export function projectRow(
     cells,
     ...(Object.keys(presentation).length ? { presentation } : {}),
   };
+}
+
+export function projectRow(
+  row: SemanticRecord,
+  columns: readonly BaseColumn[],
+  access: BaseRecordAccess
+) {
+  // 清空格子也会留下来源；只查本次窗口请求的字段。
+  const sources = Object.fromEntries(
+    columns.map(({ columnId }) => [columnId, access.records.readCellSource(row.id, columnId)])
+  );
+  return { ...projectRowValues(row, columns, access), inTrash: row.inTrash, sources };
 }
 
 /** 行 ID 由外部传入，先核对归属。反查本身交给宿主裁剪当前项目可见的来源。 */

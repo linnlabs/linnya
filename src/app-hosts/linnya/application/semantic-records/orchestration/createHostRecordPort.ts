@@ -3,6 +3,8 @@ import { runPluginRecordWrite } from './pluginRecordActor';
 import type Database from 'better-sqlite3';
 import {
   createSqliteRecordPort,
+  readDocumentRecordTag,
+  SemanticLayerError,
   createRecordPositionMaintenance,
 } from 'src/domains/semantic-layer';
 import { readWorkspaceDocumentIdentity } from 'src/features/workspace/infrastructure/sqlite/workspaceDocumentProjection';
@@ -33,15 +35,21 @@ function schedule(
 export function createHostRecordPort(db: Database.Database, project: string) {
   const hookDb = adaptDocumentTypeBackendDatabase(db);
   const documents = { read: (id: string) => readWorkspaceDocumentIdentity(db, id) };
-  const acceptsRecords = (type: string) => !!getDocumentTypeBackendHook(type)?.readRecordTagIds;
+  const acceptsRecords = (type: string) => {
+    const hook = getDocumentTypeBackendHook(type);
+    return !!(hook?.ownsRecordTag || hook?.readRecordTagIds);
+  };
   const port = createSqliteRecordPort(db, project, createHostSemanticLayer(db, acceptsRecords), {
     documents,
     acceptsRecords,
     tagIds(documentId) {
       const node = documents.read(documentId);
-      const reader = node && getDocumentTypeBackendHook(node.nodeType)?.readRecordTagIds;
-      if (!reader) throw new Error('记录容器的标签读取能力不可用');
-      return reader({ db: hookDb, documentId });
+      const hook = node && getDocumentTypeBackendHook(node.nodeType);
+      const layout = hook?.readRecordTagIds?.({ db:hookDb, documentId }) ?? [];
+      if (!hook?.ownsRecordTag) return layout;
+      const owned = readDocumentRecordTag(db, documentId);
+      if (!owned && !hook.readRecordTagIds) throw new SemanticLayerError('unknown_tag', '该文档创建时没有专属标签');
+      return owned ? [...new Set([owned, ...layout])] : layout;
     },
   });
   const maintenance = createRecordPositionMaintenance(db);

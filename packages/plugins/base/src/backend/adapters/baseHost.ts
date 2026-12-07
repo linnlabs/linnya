@@ -1,6 +1,6 @@
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
 import type { DocumentTypeBackendReadDatabase } from '@plugin/backend/documentTypeBackendHook';
-import type { SemanticRecordPort } from '@plugin/backend/semanticRecords';
+import { createSemanticRecordPort, type SemanticRecordPort } from '@plugin/backend/semanticRecords';
 import type { BaseColumnContext } from '../../shared/definitions/columnTypes';
 
 export interface BaseRecordAccess {
@@ -12,9 +12,10 @@ export interface BaseRecordAccess {
 export type OpenBaseRecords = (scope: {
   db: DocumentTypeBackendReadDatabase;
   projectId: string;
-  agentRunId?: string;
-  conversationId?: string;
 }) => BaseRecordAccess;
+export const openBaseRecords: OpenBaseRecords = ({ db, projectId }) => ({
+  records: createSemanticRecordPort(db, projectId),
+});
 /** 与建文档共用事务，由标签 owner 创建独立标签并绑定到新文档。 */
 export type CreateBaseTableTag = (scope: {
   db: PluginSqliteDatabasePort;

@@ -22,7 +22,7 @@
 
 - [列类型登记表](./src/shared/definitions/columnTypes.ts)定义首批 13 个标识及登记项。每项声明底层存储、校验、排序键、文字投影和可转换的目标类型。显示类型和存储分开命名，状态可复用单选存储。
 - [行窗口数据源](./src/shared/definitions/rowWindow.ts)定义按容器、筛选、排序和可见列读取窗口、计数、按稳定行 ID 定位、订阅变更和带期望行版本的单格写入。行号从零开始，`limit` 为正的最大行数，游标从上一页末行之后继续。末页返回 `null`。变更通知后重取受影响的窗口，取消订阅使用 `subscribe` 返回的函数。
-- [视图与命令回执](./src/shared/definitions/view.ts)定义网格、看板和画廊的布局描述，列的顺序与宽度、筛选、排序、单层分组和三档行高。筛选条件沿用公开的 `ProjectFieldCondition`。未设排序的视图没有排序条件，手动行序归记录。通用回执按 `ok` 区分成功结果与错误码、说明。布局写入后，同一文档可以保存多个独立视图。
+- [视图与命令回执](./src/shared/definitions/view.ts)定义网格、看板和画廊的布局描述，列的顺序与宽度、筛选、排序、单层分组和三档行高。筛选使用记录合同的 `all` / `any` 条件树，根下可以再嵌套一层。未设排序的视图没有排序条件，手动行序归记录。通用回执按 `ok` 区分成功结果与错误码、说明。布局写入后，同一文档可以保存多个独立视图。
 
 ## 列值与改型
 
@@ -62,13 +62,22 @@
 
 插件包内的 `typecheck` 和 `test` 分别检查四层源码以及列值与开发数据源。列值用例通过记录合同的[公开内存工厂](../../plugin-host-contract/backend/semanticRecordTestRuntime.ts)验证存储往返、改型值、版本冲突和目标失效时的原子回滚。仓库根目录的 `pnpm run smoke:plugin:base:artifact` 构建插件并在隔离环境验证磁盘加载、迁移与启停、卸载重装。文档操作经过真实 Workspace 的用例见[文档生命周期集成测试](../__tests__/baseDocument.sqlite.integration.test.ts)。
 
-用 `pnpm -s probe up --name base-grid-surface` 启动隔离 Desktop，在项目的「文件」侧栏选择「新建」→「多维表格」。打开的标签页应对应新建的 `.base` 文件，文档区应显示「还没有列」。用探针检查 `.document-surface--base .base-table` 可见，且页面样式表包含 `.base-grid__viewport` 规则，最后用 `pnpm -s probe stop --name base-grid-surface` 停止实例。空表无需记录端口。有字段的场景由页面集成测试挂载网格、切换视图，并通过记录通道读取筛选排序后的行。[Desktop 探针](../../../scripts/development/features/desktop-probe/README.md) · [表格页面集成测试](../__tests__/baseDocumentGrid.sqlite.integration.test.ts)
+## Desktop 有数据表冒烟
+
+从仓库根目录执行，使用新的探针名。种子只含一个通过宿主语义层创建的活动标签，供新表创建第一列。后续写入都发生在隔离 Desktop 的克隆库中。[Desktop 探针](../../../scripts/development/features/desktop-probe/README.md) · [冒烟夹具](../__tests__/fixtures/baseDesktopSmoke.ts)
+
+1. 运行 `pnpm exec tsx packages/plugins/__tests__/fixtures/baseDesktopSmoke.ts seed <新目录>`，然后用 `pnpm -s probe up --name base-records-smoke --clone-data <新目录> --size 1400x900` 启动 Desktop。
+2. 运行 `pnpm exec tsx packages/plugins/__tests__/fixtures/baseDesktopSmoke.ts populate base-records-smoke`。夹具连接该探针的 `connectionFile`，经 `write_file` 新建 `验收.base`，经 `plugin_cli` 创建品名、金额和阶段三列，以及「全部」「待审 · 金额降序」两个视图。200 行从会话文件读入 `write batch --mode chunked`。夹具核对 4 批共 200 行的回执，并打印 `projectId`、`documentId` 和三个字段 ID。
+3. 用 `pnpm -s probe open <documentId> --name base-records-smoke` 打开表。「全部」应有 200 行，首行是「样品 001 / 1 / 完成」。后续探针命令都带同一 `--name`。执行 `scroll --selector '.base-grid__viewport' --dy 4600`，可看到金额超过 120 的记录。
+4. `click 'text=待审 · 金额降序'` 切换到 100 条偶数金额。前三行应为 200、198、196，阶段均为「待审」。`dblclick 'text=样品 200'` 后依次执行 `press Meta+A`、`type '已核验样品 200'`、`press Enter`。用 `shot --selector '.document-surface--base'` 截图，文件位置见 `artifacts[0].path`。
+5. 将 `LINNYA_CLI_CONNECTION_FILE` 设为该实例 `status` 中的 `connectionFile`。执行 `pnpm -s linnya:cli tools call plugin_cli --project <projectId> --args-json '<请求>'`。请求的 `plugin_id` 为 `base`，`argv` 为 `["read","rows","<documentId>","--view","pending","--limit","1"]`。首行品名应为改后的值，`sources` 中品名来自 `user`，其余两格保留导入时的 `runId`。按 `nextCursor` 翻页可以核对两个视图的全部记录。
+6. 关闭「验收」文档标签，确认 `.document-surface--base` 已卸载。用 `restart --name base-records-smoke` 重启实例，再 `open` 原 `documentId`。切回「待审 · 金额降序」，首行仍应为「已核验样品 200 / 200 / 待审」。执行 `pnpm -s probe stop --name base-records-smoke` 结束自己的实例并保留截图。
 
 ## 视图与引用预览
 
 第一次修改布局会把空文档升级为格式 2。正文保存布局修订号、已有字段 ID 的呈现绑定和各视图。绑定可指定本表的列标题、文字多行或数字小数位设置。`editLayout` 在工作区写事务里校验期望修订、保存正文与只读快照。共享字段的定义、选项和格子值归宿主。复制布局会引用原字段 ID，删除视图保留记录。
 
-引用读取所选视图的可见列、前 8 行与匹配总数。宿主文档预览默认取第一个视图，无视图时按手动顺序取表的列。通过 `createBaseBackendPlugin` 注入当前项目与执行者的记录端口后，预览和 VFS 可以投影行值。内存工厂仅供测试使用。
+引用读取所选视图的可见列、前 8 行与匹配总数。宿主文档预览默认取第一个视图，无视图时按手动顺序取表的列。窗口、引用预览、VFS 和 CLI 均通过 `createSemanticRecordPort` 访问当前工作区与项目，写入执行者由 Host 绑定。字段通过同一工作区的 `createSemanticFieldPort` 读取。
 
 ## 表格页面
 
@@ -76,24 +85,32 @@
 
 ## 记录窗口
 
-`createBaseRendererRowSource()` 把网格的 `BaseRowWindowSource` 接到插件 IPC。读取、计数和定位共享容器、条件与排序。当前记录端口能执行多个标量等值条件的交集，以及手动顺序或单列文字、网址、数字、日期、勾选排序。超出端口能力的视图可以保存，读取时会说明具体限制。
+`createBaseRendererRowSource()` 把网格的 `BaseRowWindowSource` 接到插件 IPC。读取、计数和定位共享容器、条件与排序。视图最多保存三个不同的标量排序字段。每列的空值在升降序中均排最后，全键相同按手动位置和行 ID 排序。单选与状态按选项次序，时刻按绝对毫秒。多选和四种结构化列不能作为排序字段。分组只选一个标量或多选字段，使用原值分组。
+
+列类型登记项的 `comparisons` 给出可用的记录比较。所有列均支持 `empty`、`not_empty`。文本与网址支持等值、否定和子串，数值、日期、时刻支持等值、否定、大小及闭区间，勾选支持 `checked` 和显式 `equals`，单选与状态支持等值和选项集合，多选支持选项集合，关系支持 `references`，执行者支持 `actor_is`。图片和周期只支持空值判断。比较值和选项身份遵循记录合同。
+
+历史 `match/conditions` 视图在读取时映射到条件树，更新筛选时保存新格式。旧 `eq false` 仍要求显式写入 false；`gte/lte` 展开成含等号的任选子组。仅当子组因字段失效而变空时跳过整个子组；原本为空的新版 `any` 匹配零行。已不能解释的历史比较或日期分桶（例如按月）保留在正文，读取时返回 `invalidReferences`。新建、替换条件时直接报告不可用。
+
+`groups(query, columnId)` 返回组键、行数和查询水位。多选行进入每个已选组，未填的组键是 `null`。把返回键作为 `group: {columnId, key}` 用于计数、定位、窗口和查找。`find(query, {columnIds, text, fromIndex, limit})` 在所选文本与网址字段中找子串，返回当前视图或组内从零开始的行号；同一行只算一次。续页从最后一个命中行号加一开始，水位改变后从头查。
 
 范围请求用 `locate` 取得包含起始行的游标，翻页只投影指定列。水位过期时重新定位原窗口行号。按行 ID 反查名次需要分页读取身份，当前端口不交付反向索引。插件写入提交后按容器推送变更，订阅者重新获取窗口。其他写入方的实时通知需要宿主记录订阅入口。
 
 
 ## 网格编辑入口
 
-正式页面从 `table.source.operations` 取得新增、移动、删除行、矩形写入和保存可见列的通道。合成开发源保留窗口和单格编辑。新增与移动的 `afterRowId` 指向同表的前一行，`null` 放在表头；位置按手动行序解释，显式排序的视图不提供手动拖动。若旧数据相邻位置键相同，无法保证精确插入时返回 `position_unavailable`，其他行的位置保持原样。
+正式页面从 `table.source.operations` 取得新增、移动、回收与恢复行、矩形写入和保存可见列的通道。合成开发源保留窗口和单格编辑。新增与移动的 `afterRowId` 指向同表的前一行，`null` 放在表头；位置按手动行序解释，显式排序的视图不提供手动拖动。若旧数据相邻位置键相同，无法保证精确插入时返回 `position_unavailable`，其他行的位置保持原样。
 
-`writeCells` 按行合并待写的格子，最多 500 个不同的行，一次提交。成功时每格获得规范化后的值与新行版本；业务拒绝时返回失败格与其余已回滚的格子，顺序与输入一致。传输失败或宿主没有确认提交时，调用方应重读窗口再决定是否重试。
+`moveRows`、`deleteRows` 接受同表 1 至 500 个不同的活动行及各自版本。移动按传入次序把整个块放到选区外的锚点之后，`null` 为表头。成功回执与输入同序。目标已回收、跨表、版本冲突或没有位置间隙时整批保持原状；提交成功后才一次推送变更。
 
-列宽与顺序写入带上 `source.layoutTarget` 的视图 ID 和布局版本，提交当前所有可见列的完整排列。没有保存视图时，首次调整建立一个网格视图。版本过期返回 `version_conflict`，已有视图中的隐藏列、筛选及排序保留。
+`writeCells` 按行合并待写的格子，最多 500 个不同的行，一次提交。成功时每格获得规范化后的值与新行版本；业务拒绝时返回失败格与其余已回滚的格子，顺序与输入一致。传输失败或宿主没有确认提交时，调用方应重读窗口再决定是否重试。允许保留部分结果的大批粘贴显式调用 `writeCellChunks`。它按输入中各行首次出现的次序提交，`committedRows` 是已确认的行数。同一行的多个格子共用一个事务。
+
+列宽与顺序写入带上 `source.layoutTarget` 的视图 ID 和布局版本，提交希望显示的活动列及宽度，至少一列。标题列固定在首位，沿用当前视图首列，没有可见列时取表的第一个活动字段。隐藏和恢复列均使用同一入口。没有保存视图时，首次调整建立一个网格视图。版本过期返回 `version_conflict`，已有视图中的隐藏列、筛选及排序保留。
 
 ## 项目会话里的命令
 
-`linnya-base --help` 列出三组命令、可用参数、视图与操作文件的 JSON 示例和失败回执的读法。`read structure` 读取本表绑定和布局修订。`structure view-add`、`view-update`、`view-delete` 以该修订为前提。`read rows` 分页读取指定视图，`read row` 按稳定行 ID 取已绑定列。`write` 支持新增、改单元格、删除与移动行。移动修改手动行序，显式排序的视图仍按列值排序。数据命令由当前 App 的 CLI bridge 传入项目和执行者身份。独立程序可查看帮助。
+`linnya-base --help` 列出三组命令、可用参数、视图与操作文件的 JSON 示例和失败回执的读法。`read structure` 读取本表绑定和布局修订。`structure view-add`、`view-update`、`view-delete` 以该修订为前提。`read view` 取单个视图与布局修订，`read groups` 列出当前视图的组键与计数，`read find` 分页返回命中行号。`read rows`、`read find` 可用 `--group-key` 指定返回的 JSON 组键。`read rows` 分页读取指定视图，`read row` 按稳定行 ID 取已绑定列。`write delete` 把行移入回收站。活动窗口随即移除这行，`read row` 仍可按 ID 读取其 `inTrash`、值、位置和新版本。`write restore` 用该版本恢复原行。移动修改手动行序，显式排序的视图仍按列值排序。数据命令由当前 App 的 CLI bridge 传入项目和执行者身份。独立程序可查看帮助。
 
-视图规格、补丁、新行和批量操作从 `conversation:/` 文件读取。`write batch` 默认在 500 项以内一次原子提交，超过 500 项每批至多 50 项，批间等待至少 5 毫秒。发生业务拒绝时返回失败项下标和首个未提交下标，已提交的前缀保留。单批成功返回按输入顺序排列的行 ID 与版本，大文件分批成功返回批数和总项数。每个已提交批次向 Renderer 推送一次变更集合。
+视图规格、补丁、新行和批量操作从 `conversation:/` 文件读取。`write batch` 默认在 500 项以内一次原子提交，超过 500 项或显式 `--mode chunked` 时使用宿主的 `writeSemanticRecordChunks`。它每批至多写 50 项，批间释放写锁并等待至少 5 毫秒。导入先校验文件与列值，输入错误在首次写入前返回。开始分批后，每次等待结束都会再核对表归属、字段绑定和追加位置。发生业务拒绝时返回失败项下标和首个未提交下标，已提交的前缀保留。单批成功返回按输入顺序排列的行 ID 与版本，大文件分批成功返回批数和总项数。每个已提交批次向 Renderer 推送一次变更集合。
 
 [命令集成测试](../__tests__/baseCli.sqlite.integration.test.ts) 经宿主的 CLI bridge 和会话文件暂存，从预置字段的项目文档库与记录内存合同读写，核对 5,000 行报价分批后的次序、视图投影、版本冲突与失败回滚。[窗口集成测试](../__tests__/baseRowWindows.sqlite.integration.test.ts) 覆盖 Renderer 请求经插件 IPC 到达同一记录端口和提交后的推送。[视图集成测试](../__tests__/baseViews.sqlite.integration.test.ts) 覆盖布局与引用预览。
 
@@ -109,7 +126,7 @@
 
 ## 表标签与角色绑定
 
-文档创建入口接受 `CreateBaseTableTag`。装配后，新建和复制都在建节点的同一事务中创建标签、给文档打标签，并把返回的 ID 保存为 `tableTagId`。副本保留原字段身份，拥有独立的表标签。宿主新建记录时也需要给行赋予表标签以及该行使用的旧字段标签。当前公开的标签接口只提供查询，正式插件入口还缺创建标签的能力。此时空表仍可创建，首列需要显式指定已有标签。
+文档创建入口接受 `CreateBaseTableTag`。装配后，新建和复制都在建节点的同一事务中创建标签、给文档打标签，并把返回的 ID 保存为 `tableTagId`。副本保留原字段身份，拥有独立的表标签。宿主新建记录时通过 `readRecordTagIds` 读取表标签和布局中的字段标签，跟随已合并的标签、跳过已删除的标签并去重。标签、默认值和显式值在同一次记录事务里提交。当前公开的标签接口只提供查询，正式插件入口还缺创建标签的能力。新建空表可正常打开，首列需要指定已有标签的 `tagId`。要让全新工作区直接建列，宿主须提供按项目和文档身份幂等创建专属标签、给表文档赋标签并返回活动标签 ID 的事务内入口。
 
 有专属标签时，建列只需表 ID、字段规格与布局版本。旧表只有一种字段标签时自动沿用，多标签或未绑定的旧表可在建列规格中传 `tagId`。已有字段首次管理仍可用 `--tag`。关系列必须提供当前项目的 `targetTableId`，由插件解析目标表的活动标签。旧目标表归属不明确时返回 `invalid_tag`。标签约束对所有带该标签的对象生效，旧表共用标签时也遵循这条规则。字段改型合同只接受目标存储类型，改成关系时无法同时指定目标标签。
 
@@ -121,4 +138,10 @@
 
 关系通过 `readTargets` 显示当前状态，目标进入回收站时保留身份并显示“已移入回收站”。小表引用的缓存键包含可见关系状态。`read backlinks TABLE [ROW]` 使用记录端口的 `readBacklinks` 查当前项目可见的来源记录，省略行 ID 时查询表文档。整列改型使用字段端口的真实预览；结构化值转文字保留 JSON，文字转结构化值的清空数量在确认前交付。
 
-[结构化列 SQLite 业务测试](../__tests__/baseStructuredColumns.sqlite.integration.test.ts)通过字段端口创建列，并将真实标签、记录窗口、语义值写入与引用反查装配到测试上下文。在项目内写行、查反向引用、读取小表和预览改型使用同一份数据。正式插件加载器仍需提供绑定当前项目和执行者的记录端口。
+[结构化列 SQLite 业务测试](../__tests__/baseStructuredColumns.sqlite.integration.test.ts)通过字段端口创建列，并将真实标签、记录窗口、语义值写入与引用反查装配到测试上下文。在项目内写行、查反向引用、读取小表和预览改型使用同一份数据。测试与磁盘插件使用同一记录门面。
+
+## 每格来源
+
+`read row` 和 `read rows` 在 `sources` 中按投影字段 ID 返回当前来源。值、版本和来源取自同一 SQLite 读事务；未写过或没有可读来源时为 `null`。`user` 表示人，`run` 携带宿主绑定的 `runId`，`generation` 携带批次、模型和输入、设置版本。清格也可能有来源。相同值由另一个执行者写入时，来源可以改变而内容版本保持原值。
+
+外部 CLI 调用的工具回执同时给出 `run_id` 和命令 `argv`，可以与格子的 `runId` 对照。一个 Agent 运行里可以有多次工具调用。按格区分具体 Agent 或命令，需要宿主提供与该次写入关联、按项目裁剪的执行者和工具调用身份。行的回收、恢复与字段写入由宿主账本登记。

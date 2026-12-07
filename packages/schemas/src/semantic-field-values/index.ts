@@ -10,3 +10,7 @@ export * from './functions/planSemanticTypeChange';
 export * from './functions/reservedSemanticNames';
 export * from './definitions/structuredSemanticValue';
 export * from './functions/admitStructuredField';
+export * from './definitions/recordQuery';
+export * from './functions/recordQuery';
+export * from './definitions/recordNotification';
+export * from './functions/recordNotification';

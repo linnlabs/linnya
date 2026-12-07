@@ -4,6 +4,7 @@ import type {
   DocumentTypeBackendCreateParams,
   DocumentTypeBackendHook,
 } from '@plugin/backend/documentTypeBackendHook';
+import { readSemanticTagNames } from '@plugin/backend/semanticTags';
 import { isPluginRuntimeEnabled } from '@plugin/backend/pluginRuntime';
 import { saveWorkspaceNodeTextSnapshot } from '@plugin/backend/workspaceRuntime';
 import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteTransaction';
@@ -51,11 +52,19 @@ function createBaseDocument(
 }
 
 export function createBaseDocumentHook(
-  open?: OpenBaseRecords,
+  open: OpenBaseRecords,
   createTag?: CreateBaseTableTag
 ): DocumentTypeBackendHook {
   return {
-    preview: open ? createBasePreview(open) : undefined,
+    preview: createBasePreview(open),
+    readRecordTagIds({ db, documentId }) {
+      const content = readStoredContent(db, documentId);
+      // 副本和旧表的字段可能来自其他标签；新行需要所有仍然活动的标签。
+      const ids = new Set(content.tableTagId ? [content.tableTagId] : []);
+      if (content.formatVersion === 2)
+        for (const column of content.columns) if (column.tagId) ids.add(column.tagId);
+      return [...new Set([...readSemanticTagNames(db, [...ids]).values()].map(tag => tag.id))];
+    },
     docType: baseFileType.nodeType,
     displayName: baseFileType.label,
     fileExtension: baseFileType.extension,
@@ -75,7 +84,7 @@ export function createBaseDocumentHook(
       const text = projectStructure(content);
       return {
         contentType: 'text/plain',
-        text: open ? `${text}\n${smallTableText(readSmallTable(db, nodeId, open))}` : text,
+        text: `${text}\n${smallTableText(readSmallTable(db, nodeId, open))}`,
         metadata: { readOnlyProjection: true },
       };
     },

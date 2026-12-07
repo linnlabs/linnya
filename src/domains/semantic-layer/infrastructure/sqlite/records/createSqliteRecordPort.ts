@@ -1,3 +1,5 @@
+import { readDocumentRecordTag } from './documentRecordTags';
+import { subscribeToRecordChanges } from './recordSubscriptions';
 import {storeCellSource} from './recordCellSources';
 import {recordFieldVisible} from './fieldOrder';
 import type { SemanticRecordCellSource } from '@linnya/plugin-host-contract/backend/semanticRecords';
@@ -46,13 +48,13 @@ export function createSqliteRecordPort(
   const active = (id: string) => canReadContainer(access, project, id);
   function actual(assertion: SemanticRecordAssertion) {
     if (assertion.kind === 'query_count') {
-      const { containerId, where } = assertion.query;
+      const { containerId } = assertion.query;
       try {
         if (containerId !== undefined)
-          return active(containerId) ? rows.count({ containerId, where }).total : null;
+          return active(containerId) ? rows.count({ ...assertion.query,containerId }).total : null;
         return containers
           .all()
-          .reduce((sum, { id }) => sum + rows.count({ containerId: id, where }).total, 0);
+          .reduce((sum, { id }) => sum + rows.count({ ...assertion.query,containerId: id }).total, 0);
       } catch (error) {
         if (error instanceof SemanticLayerError && error.code === 'invalid_query') return null;
         throw error;
@@ -158,6 +160,10 @@ export function createSqliteRecordPort(
     return { kind: 'written', receipt: { id, revision } };
   }
   return {
+    readOwnedTagId: container => active(container) ? readDocumentRecordTag(db, container) : null,
+    subscribe: (container, receive) => subscribeToRecordChanges(db, {project, container, receive, acceptsRecords:access.acceptsRecords}),
+    find: rows.find,
+    groups: rows.groups,
     count: rows.count,
     locate: rows.locate,
     readWindow: rows.readWindow,

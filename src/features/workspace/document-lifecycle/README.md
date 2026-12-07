@@ -8,3 +8,5 @@ Host resolver 组合两类实现：
 - 插件 provider 适配 `createDocument` / `duplicateDocument` hook，插件拥有节点和内容的原子性。
 
 两类 provider 共享动作合同，不共享事务实现。禁止在 `better-sqlite3` 同步事务回调中 `await` 插件 hook；那会在 Promise 完成前提交事务，形成伪原子写入。
+
+声明 `ownsRecordTag` 的文档类型通过 Workspace 创建节点时，由 Host 在同一事务分配记录标签。复制钩子以请求的项目、父目录、类型、名称创建目标节点，字段成员与默认值在该节点返回前就绪，便于在钩子里继续复制行。回收与恢复保留原标签。见[语义层的专属记录标签](../../../domains/semantic-layer/README.md#文档专属记录标签)。

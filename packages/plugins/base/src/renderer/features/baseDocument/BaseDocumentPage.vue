@@ -16,9 +16,6 @@ const { tabs, selected, projection, error, editorRegistry } = useTableView();
       :aria-label="t(baseText('base.document.views'))"
       @update:model-value="selected = $event"
     />
-    <p v-for="ref in projection.invalidReferences" :key="ref.usage + ref.columnId" role="status">
-      {{ t({ ...baseText(`base.view.invalid.${ref.usage}`), params: { field: ref.label } }) }}
-    </p>
     <p v-if="error" role="alert">{{ error }}</p>
     <BaseTable
       v-else

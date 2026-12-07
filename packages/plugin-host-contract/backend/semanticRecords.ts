@@ -1,3 +1,5 @@
+import type { SemanticRecordNotification } from '@app/schemas/semantic-field-values';
+export type { SemanticRecordNotification } from '@app/schemas/semantic-field-values';
 import type { ScheduledTaskSchedule } from '@app/schemas/scheduled-tasks';
 
 /** 两种对象可以同 ID，关系和版本断言都必须保留种类。 */
@@ -29,22 +31,8 @@ export interface SemanticRecord {
   readonly values: Readonly<Record<string, SemanticRecordValue>>;
 }
 
-export type SemanticRecordCondition =
-  | { readonly kind: 'equals'; readonly fieldId: string; readonly value: string | number | boolean }
-  | { readonly kind: 'references'; readonly fieldId: string; readonly target: SemanticRecordObjectRef };
-
-export interface SemanticRecordSelection {
-  /** 计数断言可覆盖当前项目的多个容器，窗口始终限于一个容器。 */
-  readonly containerId?: string;
-  readonly where?: readonly SemanticRecordCondition[];
-}
-
-export interface SemanticRecordQuery extends SemanticRecordSelection {
-  readonly containerId: string;
-  readonly sort:
-    | { readonly kind: 'manual' }
-    | { readonly kind: 'field'; readonly fieldId: string; readonly direction: 'asc' | 'desc' };
-}
+import type { SemanticRecordQuery, SemanticRecordSelection, SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
+export type { SemanticRecordCondition, SemanticRecordWhere, SemanticRecordQuery, SemanticRecordSelection, SemanticRecordGroupKey, SemanticRecordSortField } from '@app/schemas/semantic-field-values';
 
 export interface SemanticRecordWindowVersion {
   readonly dataRevision: number;
@@ -56,7 +44,7 @@ export interface SemanticRecordCursor {
   /** 宿主绑定项目、容器、条件和排序；投影和窗口大小可在翻页间改变。 */
   readonly queryKey: string;
   readonly version: SemanticRecordWindowVersion;
-  /** 包含空值标志、排序值和最终 ID 的不透明键。调用方只原样传回。 */
+  /** 同一份查询快照内定位一行的不透明键。调用方只原样传回。 */
   readonly key: string;
 }
 
@@ -159,11 +147,25 @@ export interface SemanticRecordRelationTarget {
 
 /** 由宿主绑定项目和执行者后交付。同步调用以便断言、改值、来源和回执共享一次事务。 */
 export interface SemanticRecordPort {
+  /** null 订阅当前项目；容器订阅也接收工作区定义水位变化。每次提交至多通知一次。 */
+  subscribe(containerId: string | null, listener: (event: SemanticRecordNotification) => void): () => void;
+  /** 当前项目活动容器由 Host 分配的标签；普通文档和只声明自有标签读取器的容器返回 null。 */
+  readOwnedTagId(containerId: string): string | null;
+  /** 按稳定身份读当前版与所有可见值，不受筛选、排序或窗口影响。 */
   read(id: string): SemanticRecord | null;
   readWindow(request: SemanticRecordWindowRequest): SemanticRecordWindowResult;
   count(query: Omit<SemanticRecordQuery, 'sort'>): { readonly total: number; readonly version: SemanticRecordWindowVersion };
   /** 从 0 开始，超出结果集返回空锚点；命中时以 at 取包含该行的一窗。 */
   locate(query: SemanticRecordQuery, index: number): SemanticRecordLocation;
+  /** 按一个标量字段或多选项汇总；返回的键可原样用作 selection.group。 */
+  groups(query: Omit<SemanticRecordQuery, 'sort' | 'group'>, fieldId: string): {
+    readonly groups: readonly { readonly key: SemanticRecordGroupKey; readonly count: number }[];
+    readonly version: SemanticRecordWindowVersion;
+  };
+  /** 返回从零起算的显示序号。下一页使用上一页最后的序号加一；水位变化后重查。 */
+  find(query: SemanticRecordQuery, search: { readonly fieldIds: readonly string[]; readonly text: string; readonly fromIndex: number; readonly limit: number }): {
+    readonly indices: readonly number[]; readonly version: SemanticRecordWindowVersion;
+  };
   readTargets(id: string, fieldId: string): readonly SemanticRecordRelationTarget[];
   readBacklinks(target: SemanticRecordObjectRef): readonly { readonly id: string; readonly fieldId: string }[];
   readCellSource(id: string, fieldId: string): SemanticRecordCellSource | null;

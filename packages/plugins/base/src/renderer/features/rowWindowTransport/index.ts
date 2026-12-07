@@ -10,7 +10,9 @@ import { invokeRendererPluginIpc } from '@plugin/renderer/pluginIpcClient';
 import { onRendererPluginPush } from '@plugin/renderer/pluginPushClient';
 import {
   rowEditSchema,
+  rowBatchSchema,
   pasteReceiptSchema,
+  chunkReceiptSchema,
   savedColumnsSchema,
 } from '../../../shared/features/gridOperations/messages';
 import type {
@@ -23,6 +25,8 @@ import {
   changesSchema,
   backlinksResult,
   countSchema,
+  groupsResult,
+  findResult,
   pageSchema,
   rowChanged,
   rowInvoke,
@@ -42,10 +46,11 @@ export function subscribeRelationTargetChanges(refresh: () => void) {
 export async function readCurrentLayout(containerId: string) {
   return layoutSchema.parse(await invoke({ op: 'layout', request: { containerId } }));
 }
-export function createBaseRendererRowSource(): BaseRowWindowSource & {
-  operations: BaseGridOperations;
-  columnOperations: BaseColumnOperations;
-} {
+export function createBaseRendererRowSource(): BaseRowWindowSource &
+  Required<Pick<BaseRowWindowSource, 'groups' | 'find'>> & {
+    operations: BaseGridOperations & Required<Pick<BaseGridOperations, 'moveRows' | 'deleteRows'>>;
+    columnOperations: BaseColumnOperations;
+  } {
   return {
     async readBacklinks(containerId, rowId) {
       return backlinksResult.parse(
@@ -77,8 +82,20 @@ export function createBaseRendererRowSource(): BaseRowWindowSource & {
       async moveRow(request) {
         return rowEditSchema.parse(await invoke({ op: 'moveRow', request }));
       },
+      async moveRows(request) {
+        return rowBatchSchema.parse(await invoke({ op: 'moveRows', request }));
+      },
+      async deleteRows(request) {
+        return rowBatchSchema.parse(await invoke({ op: 'deleteRows', request }));
+      },
+      async restoreRow(request) {
+        return rowEditSchema.parse(await invoke({ op: 'restoreRow', request }));
+      },
       async deleteRow(request) {
         return rowEditSchema.parse(await invoke({ op: 'deleteRow', request }));
+      },
+      async writeCellChunks(request) {
+        return chunkReceiptSchema.parse(await invoke({ op: 'writeCellChunks', request }));
       },
       async writeCells(request) {
         return pasteReceiptSchema.parse(await invoke({ op: 'writeCells', request }));
@@ -89,6 +106,12 @@ export function createBaseRendererRowSource(): BaseRowWindowSource & {
     },
     async readWindow(request) {
       return pageSchema.parse(await invoke({ op: 'window', request }));
+    },
+    async groups(request, columnId) {
+      return groupsResult.parse(await invoke({ op: 'groups', request, columnId }));
+    },
+    async find(request, search) {
+      return findResult.parse(await invoke({ op: 'find', request, search }));
     },
     async count(request) {
       return countSchema.parse(await invoke({ op: 'count', request }));

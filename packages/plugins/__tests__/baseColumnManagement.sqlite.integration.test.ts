@@ -84,7 +84,24 @@ it('previews workspace values, rejects a stale confirmation and undoes a real co
     expect(confirm(stale)).toMatchObject({ ok: false, code: 'preview_stale' });
     expect(p.layout().revision).toBe(1);
     expect(read(first).values[columnId]).toBe('1,200');
+    const beforeLayoutEdit = preview();
+    expect(beforeLayoutEdit.expectedLayoutRevision).toBe(1);
+    editLayout(p.db, p.projectId, p.containerId, 1, {
+      kind: 'add',
+      view: {
+        id: 'audit',
+        name: '复核',
+        type: 'grid',
+        visibleColumns: [{ columnId }],
+        order: { hasSort: false, sorts: [] },
+        filter: { match: 'all', conditions: [] },
+        group: null,
+        rowHeight: 36,
+      },
+    });
+    expect(confirm(beforeLayoutEdit)).toMatchObject({ ok: false, code: 'preview_stale' });
     const final = preview();
+    expect(final.expectedLayoutRevision).toBe(2);
     expect(final.samples).toEqual(
       expect.arrayContaining([
         { object: first, from: '1,200', to: '1200' },
@@ -197,7 +214,7 @@ it('inserts into the selected view only; deletion disables saved references and 
           visibleColumns: [],
           group: null,
           order: { hasSort: false },
-          filter: { conditions: [] },
+          filter: { terms: [] },
           invalidReferences: ['filter', 'sort', 'group'].map(usage => ({ columnId, usage })),
         },
       ],
@@ -215,7 +232,11 @@ it('inserts into the selected view only; deletion disables saved references and 
       patch: { name: '本周报价' },
     });
     ok(p.apply({ ...p.target(), kind: 'undo', changeId: removed.changeId }));
-    expect(p.layout().views[1]).toMatchObject({ ...patch, name: '本周报价' });
+    expect(p.layout().views[1]).toMatchObject({
+      ...patch,
+      filter: { kind: 'all', terms: [{ kind: 'equals', fieldId: columnId, value: opt.id }] },
+      name: '本周报价',
+    });
     expect(p.layout().views[1].invalidReferences).toBeUndefined();
     const local = ok(
       previewColumnType(p.db, p.projectId, { containerId: p.containerId, columnId, type: 'select' })

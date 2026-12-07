@@ -1,20 +1,15 @@
 import { broadcastRendererPluginMessage } from '@plugin/backend/pluginRendererPush';
 import type { PluginSqliteDatabasePort } from '@plugin/backend/toolRuntime';
-import type { OpenBaseRecords } from '../../adapters/baseHost';
+import { openBaseRecords, type OpenBaseRecords } from '../../adapters/baseHost';
 import { readLayout, requireBaseProject } from '../baseDocument/content';
 import { basePluginMeta } from '../../../shared/manifest/basePlugin';
 import { rowChanged } from '../../../shared/features/rowWindow/messages';
 import { createRowEvents, type RowEvents } from './events';
 import { createRecordWindowSource } from './source';
 
-export function createBaseRows(open?: OpenBaseRecords) {
+export function createBaseRows(open: OpenBaseRecords = openBaseRecords) {
   const hubs = new WeakMap<PluginSqliteDatabasePort, RowEvents>();
-  return (
-    db: PluginSqliteDatabasePort,
-    projectId: string,
-    actor: { agentRunId?: string; conversationId?: string } = {}
-  ) => {
-    if (!open) throw new Error('当前宿主未装配项目记录端口。');
+  return (db: PluginSqliteDatabasePort, projectId: string) => {
     let events = hubs.get(db);
     if (!events) {
       events = createRowEvents((changes, targetsChanged) =>
@@ -26,7 +21,7 @@ export function createBaseRows(open?: OpenBaseRecords) {
       );
       hubs.set(db, events);
     }
-    const access = open({ db, projectId, ...actor });
+    const access = open({ db, projectId });
     const layoutFor = (id: string) => {
       requireBaseProject(db, id, projectId);
       return readLayout(db, id);
@@ -34,7 +29,7 @@ export function createBaseRows(open?: OpenBaseRecords) {
     return {
       access,
       events,
-      source: createRecordWindowSource(projectId, access, layoutFor, events),
+      source: createRecordWindowSource(db, projectId, access, layoutFor, events),
       layoutFor,
     };
   };

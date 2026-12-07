@@ -10,12 +10,7 @@ export function publishCommittedRows(
   receipts: readonly SemanticRecordWriteReceipt[]
 ) {
   runtime.events.publish(
-    receipts.flatMap((row, i) => {
-      const change = changes[i];
-      return change.kind === 'set' && row.revision === change.expectedRevision
-        ? []
-        : [{ containerId: table, rowId: row.id, version: row.revision }];
-    }),
+    receipts.map(row => ({ containerId: table, rowId: row.id, version: row.revision })),
     changes.some(change => change.kind === 'trash' || change.kind === 'restore')
   );
 }

@@ -1,0 +1,136 @@
+import {
+  compileRecordWhere,
+  foldRecordText,
+  recordOperand,
+  validateRecordCondition,
+  recordGroupField,
+  validateRecordGroupKey,
+  type RecordQueryFields,
+  type SemanticRecordCondition,
+  type SemanticRecordSelection,
+} from '@app/schemas/semantic-field-values';
+import { recordFieldVisible, scalarKey } from './fieldOrder';
+import type { RecordSqlValue } from '../../../features/records/functions/recordSeek';
+
+export interface Predicate {
+  sql: string;
+  params: RecordSqlValue[];
+}
+const path = (id: string) => `$.${JSON.stringify(id)}`;
+const valueSource = (row: string) =>
+  `FROM semantic_object_values v WHERE v.object_kind='record' AND v.object_id=${row}`;
+export function recordPredicate(
+  field: RecordQueryFields,
+  row: string,
+  t: SemanticRecordCondition
+): Predicate {
+  const def = field(t.fieldId);
+  validateRecordCondition(def, t);
+  const visible = recordFieldVisible(row);
+  if (t.kind === 'references')
+    return {
+      sql: `(${visible} AND ${row} IN (SELECT source_id FROM semantic_relations WHERE target_kind=? AND target_id=? AND field_id=? AND source_kind='record'))`,
+      params: [t.fieldId, t.target.kind, t.target.id, t.fieldId],
+    };
+  const raw = '(v.property_values ->> ?)';
+  const key = scalarKey(def.valueType, raw);
+  const args: RecordSqlValue[] = [t.fieldId, path(t.fieldId)];
+  let comparison: string;
+  switch (t.kind) {
+    case 'checked':
+      comparison = `coalesce(${raw},0)=?`;
+      args.push(Number(t.value));
+      break;
+    case 'empty':
+    case 'not_empty':
+      // 引用格在 JSON 中存 null 占位；只有路径本身不存在才是空格。
+      comparison = `json_type(v.property_values,?) IS ${t.kind === 'empty' ? '' : 'NOT '}NULL`;
+      break;
+    case 'actor_is':
+      comparison = `json_extract(${raw},'$.actor.kind')=?`;
+      args.push(t.actor.kind);
+      if ('id' in t.actor) {
+        comparison += ` AND json_extract(${raw},'$.actor.id')=?`;
+        args.push(path(t.fieldId), t.actor.id);
+      }
+      break;
+    case 'any_of':
+    case 'none_of': {
+      const neg = t.kind === 'none_of';
+      comparison =
+        def.valueType === 'multi_select'
+          ? `${neg ? 'NOT ' : ''}EXISTS (SELECT 1 FROM json_each(v.property_values,?) choice WHERE choice.value IN (SELECT value FROM json_each(?)))`
+          : `coalesce(${raw} IN (SELECT value FROM json_each(?)),0)=${neg ? 0 : 1}`;
+      args.push(JSON.stringify(t.optionIds));
+      break;
+    }
+    case 'contains':
+    case 'not_contains':
+      comparison = `coalesce(instr(${key},?),0) ${t.kind === 'contains' ? '>' : '='} 0`;
+      args.push(foldRecordText(t.value));
+      break;
+    case 'between':
+      comparison = `${key} BETWEEN ? AND ?`;
+      args.push(recordOperand(def, t.min), recordOperand(def, t.max));
+      break;
+    default: {
+      const operator = { equals: '=', not_equals: 'IS NOT', gt: '>', lt: '<' }[t.kind];
+      comparison = `${key} ${operator} ?`;
+      args.push(recordOperand(def, t.value));
+      break;
+    }
+  }
+  return {
+    sql: `(${visible} AND EXISTS (SELECT 1 ${valueSource(row)} AND ${comparison}))`,
+    params: args,
+  };
+}
+
+export function groupExpression(field: RecordQueryFields, row: string, id: string): Predicate {
+  const def = recordGroupField(field(id));
+  const cell = `(SELECT v.property_values ->> ? ${valueSource(row)})`;
+  return {
+    sql: `CASE WHEN ${recordFieldVisible(row)} THEN ${scalarKey(def.valueType, cell)} END`,
+    params: [id, path(id)],
+  };
+}
+export function recordFilters(
+  query: SemanticRecordSelection,
+  field: RecordQueryFields,
+  row: string
+): Predicate {
+  const filter = compileRecordWhere(
+    query.where,
+    t => recordPredicate(field, row, t),
+    (kind, parts) => ({
+      sql: parts.length
+        ? `(${parts.map(p => p.sql).join(kind === 'all' ? ' AND ' : ' OR ')})`
+        : kind === 'all'
+          ? '1'
+          : '0',
+      params: parts.flatMap(p => p.params),
+    })
+  );
+  const group = query.group;
+  if (!group) return filter;
+  const def = field(group.fieldId);
+  validateRecordGroupKey(def, group.key);
+  const raw = groupExpression(field, row, group.fieldId);
+  const multi = def.valueType === 'multi_select' && group.key !== null;
+  const test =
+    group.key === null
+      ? `(${raw.sql}) IS NULL`
+      : multi
+        ? `EXISTS (SELECT 1 FROM json_each(${raw.sql}) WHERE value=?)`
+        : `(${raw.sql}) IS ?`;
+  return {
+    sql: `${filter.sql} AND ${test}`,
+    params: [
+      ...filter.params,
+      ...raw.params,
+      ...(group.key === null
+        ? []
+        : [typeof group.key === 'boolean' ? Number(group.key) : group.key]),
+    ],
+  };
+}

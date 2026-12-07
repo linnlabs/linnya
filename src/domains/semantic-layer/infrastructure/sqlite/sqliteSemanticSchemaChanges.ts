@@ -284,6 +284,10 @@ export function createSqliteSemanticSchemaChanges(context: SemanticSchemaChangeC
     const all = context.tags();
     const source = context.resolveTag(all, sourceIdOrName);
     const target = targetIdOrName === undefined ? undefined : context.resolveTag(all, targetIdOrName);
+    const owned = db.prepare('SELECT 1 FROM semantic_record_container_tags WHERE tag_id=?');
+    if (owned.get(source.id) || (target && owned.get(target.id))) {
+      throw new SemanticLayerError('invalid_definition', '文档专属标签随文档管理，不能单独删除或合并');
+    }
     if (target && target.id === source.id) {
       throw new SemanticLayerError('invalid_definition', '不能把标签合并到它自己');
     }

@@ -9,11 +9,15 @@ const usage = `linnya-base — 在当前 App 的已授权项目中操作多维�
 TABLE 用表的节点 ID 或 workspace:/ 路径。字段、视图和行都用稳定 ID。数据命令成功时从 JSON 的 result 取结果，失败时看 code 和 message。先用 read structure 查看字段绑定、视图和布局 revision；read rows 和 read row 返回行 version。以下每行以 linnya-base 开头。
 
 read structure TABLE
-read rows TABLE [--view VIEW] [--start 0 | --cursor TOKEN] [--limit 50]
+read view TABLE VIEW
+read rows TABLE [--view VIEW] [--group-key JSON] [--start 0 | --cursor TOKEN] [--limit 50]
+read groups TABLE [--view VIEW]
+read find TABLE 搜索文字 [--view VIEW] [--field FIELD ...] [--group-key JSON] [--start 0] [--limit 50]
+read view 返回视图配置、失效引用和表 revision。groups 返回当前分组列的 groups 与 version；多选行可以属于多个组。--group-key 传返回的原始 JSON 键，例如 '"open"'、42 或 null。find 默认在可见文本和网址列中查子串，重复 --field 可指定查找列；indices 为当前视图或组内从零起的行号。用最后命中序号加一作为下一页的 --start，少于 limit 个即末页。比较 version，水位变化时从头查。
 read row TABLE ROW
 read backlinks TABLE [ROW]
 backlinks 返回引用目标行的来源记录 ID 和 fieldId，省略 ROW 查询表文档。结构化格的原值见 cells，显示文字与排序键见 presentation。
-省略 --view 使用第一个视图，无视图时按手动顺序取所有绑定列。下一页原样传回 nextCursor，null 是末页。更改表、筛选或排序后从行号重新读。read row 返回 positionKey。
+省略 --view 使用第一个视图，无视图时按手动顺序取所有绑定列。下一页原样传回 nextCursor，null 是末页。更改表、筛选或排序后从行号重新读。read row 返回 positionKey 和 inTrash，也可按 ID 读回收行。sources 按所读字段列出当前来源：user、带 runId 的 run、带批次与模型的 generation，null 表示没有可读来源。
 
 read column-tags TABLE
 read column-roles TABLE [--tag 标签ID]
@@ -28,17 +32,20 @@ structure column-confirm TABLE FIELD 布局revision 目标列类型 --file conve
 structure column-undo TABLE 布局revision changeId
 column.json 示例：{"viewId":"quotes","type":"status","name":"阶段","options":[{"name":"待办","category":"todo","color":"blue"}]}。select、multi_select 和 status 新建时至少提供一个选项。表有专属标签时直接建列，旧表已有唯一字段标签时自动沿用。归属未定的旧表在规格中写 tagId，可用 read column-tags 查询。关系列规格须写 targetTableId（本项目目标表节点 ID）。省略 viewId 用首视图。创建与改名遇到相似名称时，确认后可用 allowSimilar:true 或 --allow-similar。旧绑定首次管理时用 --tag 指定所属标签。列类型：${BASE_COLUMN_TYPE_IDS.join('/')}。
 options.json 是完整的有序选项数组。保留选项必须带原 id（从 read structure 的 columns[].options 读取）；新项省略 id，移除一项也会清掉共享对象中相应的选择。类别 ${SEMANTIC_OPTION_CATEGORIES.join('/')}；颜色 ${SEMANTIC_OPTION_COLORS.join('/')}。已有选项省略类别或颜色表示保留，null 表示清除。
-整列影响覆盖整个工作区。先 read column-preview，看 result.affected、cleared 和当前项目的 samples；确认后将原 result 对象保存到 preview.json，再用相同 FIELD 和目标类型运行 column-confirm。遇到 preview_stale 必须重新预览并确认新影响。改名、删除、选项修改、改型返回 changeId，可在原表传当前布局 revision 撤回；建列返回 columnId，新建无撤回批次。删除使各视图的对应条件失效，read rows 的 invalidReferences 说明被跳过的筛选、排序及分组。
+整列影响覆盖整个工作区。先 read column-preview，看 result.affected、cleared 和当前项目的 samples；确认后将原 result 对象保存到 preview.json，再用 result.expectedLayoutRevision、相同 FIELD 和目标类型运行 column-confirm。遇到 preview_stale 必须重新预览并确认新影响。改名、删除、选项修改、改型返回 changeId，可在原表传当前布局 revision 撤回；建列返回 columnId，新建无撤回批次。删除使各视图的对应条件失效，read rows 的 invalidReferences 说明被跳过的筛选、排序及分组。
 
 structure view-add TABLE 布局revision --file conversation:/view.json
 structure view-update TABLE VIEW 布局revision --file conversation:/patch.json
 structure view-delete TABLE VIEW 布局revision
-view.json 示例：{"id":"quotes","name":"报价","type":"grid","visibleColumns":[{"columnId":"price","width":160}],"filter":{"match":"all","conditions":[{"field":"vendor","op":"eq","value":"甲"}]},"order":{"hasSort":true,"sorts":[{"columnId":"price","direction":"desc"}]},"group":null,"rowHeight":36}
-patch.json 只写修改项，例如 {"name":"待复核","rowHeight":56}。列宽最小 64，行高 36/56/88。布局类型 grid/kanban/gallery。group 可写 {"columnId":"stage"}，日期可加 dateUnit day/week/month。隐藏列从 visibleColumns 移除。手动排序用 {"hasSort":false,"sorts":[]}。当前行查询支持标量 eq 合取和一个基础标量排序键（text/url/number/date/checkbox），方向 asc/desc。
+view.json 示例：{"id":"quotes","name":"报价","type":"grid","visibleColumns":[{"columnId":"price","width":160}],"filter":{"kind":"all","terms":[{"fieldId":"vendor","kind":"equals","value":"甲"}]},"order":{"hasSort":true,"sorts":[{"columnId":"price","direction":"desc"}]},"group":null,"rowHeight":36}
+patch.json 只写修改项，例如 {"name":"待复核","rowHeight":56}。列宽最小 64，行高 36/56/88。布局类型 grid/kanban/gallery。group 可写 {"columnId":"stage"}，支持标量或多选的原值键。隐藏列从 visibleColumns 移除。手动排序用 {"hasSort":false,"sorts":[]}。sorts 最多三个不同标量列，方向 asc/desc，空值始终最后。filter 的 kind 为 all 或 any，terms 可有一层子组，例如 {"kind":"any","terms":[{"fieldId":"price","kind":"between","min":20,"max":80}]}。
+所有列支持 empty/not_empty。文本、网址支持 equals/not_equals/contains/not_contains；数字、日期、时刻支持 equals/not_equals/gt/lt/between。以上单值条件使用 value。勾选用 checked（false 含空）或 equals（false 不含空）。单选、状态支持 equals；这两类和多选均支持 any_of/none_of 并传 optionIds 数组。关系用 references 并传 target:{kind,id}；执行者用 actor_is 并传 actor:{kind,id}，external 仅传 kind。图片和周期只支持空值判断。多选不能排序，四种结构化列不能排序或分组。
 
 write add TABLE --file conversation:/cells.json
 write set TABLE ROW 行version FIELD JSON值
 write delete TABLE ROW 行version
+write restore TABLE ROW 行version
+delete 将行移入回收站；恢复时用 read row 返回的当前版本。批量文件也可用 op 为 restore。
 write move TABLE ROW 行version 新位置键
 write batch TABLE --file conversation:/rows.json [--mode auto|atomic|chunked]
 cells.json 示例：{"vendor":"甲","price":12.5}。数字与布尔值使用 JSON 原类型，文本使用双引号，null 清格。单选和状态用选项 ID，多选用 ID 列表。日期用 YYYY-MM-DD，时刻带时区。

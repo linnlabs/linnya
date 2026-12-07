@@ -26,14 +26,14 @@ function between(lower: string, upper: string | null) {
   // 相邻键完全相同（由 ID 打破平局）或无可用间隙时不能保证精确落位。
   throw new InputFailure('position_unavailable', '相邻记录的位置键没有间隙，无法在这里插入。');
 }
-export function positionAfter(
+function placementGap(
   records: SemanticRecordPort,
   containerId: string,
   afterRowId: string | null,
-  movingId?: string
+  moving: ReadonlySet<string>
 ) {
-  if (movingId === afterRowId)
-    throw new InputFailure('invalid_position', '不能把一行移到自己之后。');
+  if (afterRowId !== null && moving.has(afterRowId))
+    throw new InputFailure('invalid_position', '不能把行移到选区内的行之后。');
   let lower: string | null = afterRowId === null ? '' : null;
   let after: SemanticRecordCursor | null = null;
   do {
@@ -45,12 +45,27 @@ export function positionAfter(
     });
     if (page.kind !== 'page') throw new InputFailure('order_changed', '行序已变化，请刷新后重试。');
     for (const row of page.rows) {
-      if (row.id === movingId) continue;
-      if (lower !== null) return between(lower, row.positionKey);
+      if (moving.has(row.id)) continue;
+      if (lower !== null) return { lower, upper: row.positionKey };
       if (row.id === afterRowId) lower = row.positionKey;
     }
     after = page.hasNext ? page.last : null;
   } while (after);
   if (lower === null) throw new InputFailure('record_unavailable', '指定的前一行已不在这张表。');
-  return between(lower, null);
+  return { lower, upper: null };
+}
+
+export function positionsAfter(
+  records: SemanticRecordPort,
+  containerId: string,
+  afterRowId: string | null,
+  moving: ReadonlySet<string>
+) {
+  // 同一块只扫描一次手动行序。先排除所有待移动行，再在同一对邻居之间按输入次序分配位置。
+  const gap = placementGap(records, containerId, afterRowId, moving);
+  let lower = gap.lower;
+  return Array.from({ length: Math.max(1, moving.size) }, () => {
+    lower = between(lower, gap.upper);
+    return lower;
+  });
 }

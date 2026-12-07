@@ -1,5 +1,6 @@
 import { fieldOption } from '../columnManagement/messages';
-import { sortSchema, filterSchema } from '../rowWindow/messages';
+import { sortSchema } from '../rowWindow/messages';
+import { filterSchema, filterFields } from '../rowWindow/conditions';
 import { z } from 'zod';
 import { BASE_COLUMN_TYPE_IDS } from '../../definitions/columnTypes';
 import type { BaseView } from '../../definitions/view';
@@ -93,7 +94,7 @@ function validateLayout(stored: boolean) {
         new Set(visible).size === visible.length && new Set(sorts).size === sorts.length,
         '视图中列重复'
       );
-      const refs = [...visible, ...sorts, ...view.filter.conditions.map(c => c.field)];
+      const refs = [...visible, ...sorts, ...filterFields(view.filter)];
       if (view.group) refs.push(view.group.columnId);
       check(
         refs.every(field => fields.has(field)),

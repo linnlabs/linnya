@@ -16,6 +16,7 @@ interface Batch {
   before: FieldState; after: FieldState; cells: readonly CellChange[];
 }
 interface Rows {
+  changed(cells: readonly CellChange[]): void;
   read(): Iterable<SemanticRecord>;
   visible(row: SemanticRecord): boolean;
   apply(fieldId: string, cells: readonly CellChange[]): void;
@@ -60,6 +61,7 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], rows
     rows.apply(batch.after.property.id, batch.cells);
     changes.set(changeId, batch);
     revision++;
+    rows.changed(batch.cells);
     return { changeId };
   }
   function port(tagId: string): SemanticFieldPort {
@@ -92,8 +94,11 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], rows
       setBindings(namespace,roles) {
         requireTag();
         validateRoleBindings(namespace,roles,new Set(this.list().map(field => field.id)));
-        roleMaps.set(bindingKey(namespace),{...roles});
+        const key = bindingKey(namespace);
+        if (!Object.keys(roles).length && !Object.keys(roleMaps.get(key) ?? {}).length) return;
+        roleMaps.set(key,{...roles});
         revision++;
+        rows.changed([]);
       },
       list() {
         requireTag();
@@ -111,6 +116,7 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], rows
         fields.set(id, { tagId, property, deleted: false });
         revision++;
         for (const option of property.options) optionCreators.set(option.id,creator);
+        rows.changed([]);
         return definition(property);
       },
       rename(fieldId, rawName, allowSimilar) {
@@ -186,6 +192,7 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], rows
         fields.set(fieldId, { ...current, property, deleted: false });
         undone.add(changeId);
         revision++;
+        rows.changed(cells);
         return { savedFiltersSkipped: 0 };
       },
     };
@@ -194,7 +201,7 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], rows
     const field = fields.get(fieldId);
     return !field || (!field.deleted && byTag.get(field.tagId)?.has(containerId) === true);
   }
-  return { port, revision: () => revision, available,
+  return { port, property: (id: string) => { const entry = fields.get(id); return entry && !entry.deleted ? entry.property : undefined; }, revision: () => revision, available,
     targetTag: (id: string) => fields.get(id)?.property.targetTagId,
     hasTag: (id: string,container: string) => byTag.get(id)?.has(container) === true,
     normalize(id: string, value: SemanticRecordValue | null) {

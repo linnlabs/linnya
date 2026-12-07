@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import type { BackendPluginIpcHandler } from '@plugin/backend/pluginIpcRuntime';
 import type { BaseRowQuery } from '../base/src/shared/definitions/rowWindow';
-import { baseProject } from './fixtures/baseProject';
+import { baseProject, baseWorkspace } from './fixtures/baseProject';
 import { createBaseRendererRowSource } from '../base/src/renderer/features/rowWindowTransport';
 import * as push from '@plugin/backend/pluginRendererPush';
 
@@ -11,7 +11,7 @@ vi.mock('@plugin/renderer/pluginIpcClient', () => ({
   invokeRendererPluginIpc: async (_plugin: string, channel: string, msg: unknown) => {
     const handler = handlers.get(channel);
     if (!handler) throw new Error('未登记的 IPC');
-    return { success: true, data: await handler({}, msg) };
+    return handler({}, msg);
   },
 }));
 vi.mock('@plugin/renderer/pluginPushClient', () => ({
@@ -117,7 +117,7 @@ it('reads a sorted filtered window through renderer IPC, relocates stale cursors
         ...query,
         filter: { match: 'all', conditions: [{ field: 'price', op: 'gt', value: 0 }] },
       })
-    ).rejects.toThrow('等值');
+    ).resolves.toBe(5);
   } finally {
     handlers.clear();
     listeners.clear();
@@ -205,6 +205,8 @@ it('inserts after stable rows, moves and deletes with versions, and pastes a rec
     expect((await page()).rows.find(r => r.rowId === a)).toEqual({
       rowId: a,
       version: 2,
+      inTrash: false,
+      sources: { price: { kind: 'user' }, vendor: { kind: 'user' } },
       cells: { price: 8, vendor: '甲一' },
     });
     expect(await ops.deleteRow({ containerId, rowId: a, expectedVersion: 1 })).toMatchObject({
@@ -239,6 +241,209 @@ it('inserts after stable rows, moves and deletes with versions, and pastes a rec
       code: 'position_unavailable',
     });
     expect(p.records.count({ containerId: p.otherId }).total).toBe(2);
+  } finally {
+    handlers.clear();
+    vi.restoreAllMocks();
+    p.close();
+  }
+});
+
+it('keeps atomic paste intact and reports the committed prefix of an opted-in split paste on SQLite', async () => {
+  const { baseWorkspace } = await import('./fixtures/baseProject');
+  const { createBaseRows } = await import('../base/src/backend/features/rowWindow/runtime');
+  const { changeColumn } = await import(
+    '../base/src/backend/features/columnManagement/manageColumns'
+  );
+  const { createHostSemanticLayer } = await import(
+    'src/app-hosts/linnya/application/semantic-schema'
+  );
+  const p = await baseWorkspace();
+  try {
+    const { db, projectId, tableId: containerId } = p;
+    const tagId = createHostSemanticLayer(db).defineTag({ name: '盘点' }).id;
+    vi.spyOn(push, 'broadcastRendererPluginMessage').mockImplementation(() => {});
+    const field = changeColumn(db, projectId, {
+      kind: 'create',
+      containerId,
+      viewId: null,
+      tagId,
+      name: '数量',
+      type: 'number',
+      expectedLayoutRevision: 0,
+    });
+    if (!field.ok) throw new Error(field.message);
+    const columnId = field.result.columnId;
+    const records = createBaseRows()(db, projectId).access.records;
+    const seeded = records.writeBatch(
+      Array.from({ length: 52 }, (_, i) => ({
+        kind: 'create',
+        containerId,
+        expectedRevision: 0,
+        positionKey: String(i),
+        cells: { [columnId]: { value: 0 } },
+      }))
+    );
+    if (seeded.kind !== 'written') throw new Error(seeded.failure.kind);
+    p.plugin.ipc?.register({ getServices: () => p.context }, (_id, channel, handler) =>
+      handlers.set(channel, handler)
+    );
+    const ops = createBaseRendererRowSource().operations;
+    if (!ops.writeCellChunks || !ops.restoreRow) throw new Error('正式表缺少批量粘贴或恢复能力');
+    const cells = seeded.receipts.map(({ id, revision }, i) => ({
+      rowId: id,
+      columnId,
+      value: 1,
+      expectedVersion: i === 51 ? 0 : revision,
+    }));
+    const row = (i: number) => records.read(cells[i].rowId);
+    expect(await ops.writeCells({ containerId, cells })).toMatchObject({
+      ok: false,
+      code: 'revision_conflict',
+    });
+    expect(row(0)?.values[columnId]).toBe(0);
+    expect(await ops.writeCellChunks({ containerId, cells })).toMatchObject({
+      ok: false,
+      code: 'revision_conflict',
+      committedRows: 50,
+      rowId: cells[51].rowId,
+    });
+    expect(row(49)?.values[columnId]).toBe(1);
+    expect(row(50)?.values[columnId]).toBe(0);
+    expect(
+      await ops.writeCellChunks({
+        containerId,
+        cells: cells.slice(50).map(c => ({ ...c, expectedVersion: 1 })),
+      })
+    ).toEqual({ ok: true, result: { committedRows: 2 } });
+    const target = { containerId, rowId: cells[51].rowId };
+    expect(await ops.deleteRow({ ...target, expectedVersion: 2 })).toMatchObject({ ok: true });
+    expect(await ops.restoreRow({ ...target, expectedVersion: 3 })).toMatchObject({
+      ok: true,
+      result: { version: 4 },
+    });
+    expect(row(51)).toMatchObject({ inTrash: false, values: { [columnId]: 1 } });
+    const generated = {
+      kind: 'generation',
+      batchId: 'recount',
+      modelId: 'counter',
+      inputRevision: 4,
+      settingsRevision: 1,
+    } as const;
+    expect(
+      records.write({
+        kind: 'set',
+        id: target.rowId,
+        expectedRevision: 4,
+        cells: { [columnId]: { value: 1, source: generated } },
+      })
+    ).toMatchObject({ kind: 'written', receipt: { revision: 4 } });
+    const page = await createBaseRendererRowSource().readWindow({
+      containerId,
+      columnIds: [columnId],
+      sorts: [],
+      window: { kind: 'range', start: 0, limit: 52 },
+    });
+    expect(page.rows.find(r => r.rowId === target.rowId)?.sources).toEqual({
+      [columnId]: generated,
+    });
+  } finally {
+    handlers.clear();
+    vi.restoreAllMocks();
+    p.close();
+  }
+});
+
+it('moves a selection across a page boundary and recycles up to 500 rows in one SQLite transaction', async () => {
+  const p = await baseWorkspace();
+  try {
+    const { createSemanticRecordPort } = await import('@plugin/backend/semanticRecords');
+    const records = createSemanticRecordPort(p.db, p.projectId),
+      containerId = p.tableId;
+    const seed = (table: string, offset: number, length: number) => {
+      const batch = records.writeBatch(
+        Array.from({ length }, (_, i) => ({
+          kind: 'create',
+          containerId: table,
+          expectedRevision: 0,
+          positionKey: String(offset + i).padStart(5, '0'),
+          cells: {},
+        }))
+      );
+      if (batch.kind !== 'written') throw new Error(batch.failure.kind);
+      return batch.receipts.map(r => ({ rowId: r.id, expectedVersion: r.revision }));
+    };
+    const rows = [...seed(containerId, 0, 500), ...seed(containerId, 500, 2)];
+    const [foreign] = seed(p.otherId, 0, 1);
+    p.plugin.ipc?.register({ getServices: () => p.context }, (_id, channel, handler) =>
+      handlers.set(channel, handler)
+    );
+    const pushed = vi.spyOn(push, 'broadcastRendererPluginMessage').mockImplementation(() => {});
+    const { operations: ops, ...source } = createBaseRendererRowSource();
+    const query = { containerId, sorts: [] };
+    const segment = async () =>
+      (
+        await source.readWindow({
+          ...query,
+          columnIds: [],
+          window: { kind: 'range', start: 298, limit: 6 },
+        })
+      ).rows.map(r => r.rowId);
+    const before = await segment();
+    const block = [rows[499], rows[0], rows[298]];
+    const afterRowId = rows[300].rowId;
+    expect(
+      await ops.moveRows({ containerId, rows: block, afterRowId: block[1].rowId })
+    ).toMatchObject({ ok: false, code: 'invalid_position' });
+    expect(
+      await ops.moveRows({
+        containerId,
+        rows: [block[0], { ...block[1], expectedVersion: 99 }],
+        afterRowId,
+      })
+    ).toMatchObject({ ok: false, code: 'revision_conflict' });
+    expect(await segment()).toEqual(before);
+    expect(await ops.deleteRows({ containerId, rows: [rows[1], foreign] })).toMatchObject({
+      ok: false,
+      code: 'record_unavailable',
+    });
+    expect(
+      await ops.deleteRows({ containerId, rows: [rows[1], { ...rows[2], expectedVersion: 99 }] })
+    ).toMatchObject({ ok: false, code: 'revision_conflict' });
+    expect(await ops.deleteRows({ containerId, rows: rows.slice(0, 501) })).toMatchObject({
+      ok: false,
+      code: 'invalid_batch_size',
+    });
+    expect(await ops.moveRows({ containerId, rows: [rows[1], rows[1]], afterRowId })).toMatchObject(
+      { ok: false, code: 'invalid_input' }
+    );
+    expect(await source.count(query)).toBe(502);
+    expect(pushed).not.toHaveBeenCalled();
+    const moved = await ops.moveRows({ containerId, rows: block, afterRowId });
+    if (!moved.ok) throw new Error(moved.message);
+    expect(moved.result.map(r => r.rowId)).toEqual(block.map(r => r.rowId));
+    expect(await segment()).toEqual([
+      afterRowId,
+      ...block.map(r => r.rowId),
+      rows[301].rowId,
+      rows[302].rowId,
+    ]);
+    expect(pushed).toHaveBeenCalledTimes(1);
+    const deleted = await ops.deleteRows({ containerId, rows: rows.slice(0, 500) });
+    if (!deleted.ok) throw new Error(deleted.message);
+    expect(deleted.result).toHaveLength(500);
+    expect(await source.count(query)).toBe(2);
+    expect(records.read(block[0].rowId)?.inTrash).toBe(true);
+    expect(
+      await ops.deleteRows({
+        containerId,
+        rows: [
+          rows[500],
+          { rowId: deleted.result[0].rowId, expectedVersion: deleted.result[0].version },
+        ],
+      })
+    ).toMatchObject({ ok: false, code: 'record_unavailable' });
+    expect(await source.count(query)).toBe(2);
+    expect(pushed).toHaveBeenCalledTimes(2);
   } finally {
     handlers.clear();
     vi.restoreAllMocks();

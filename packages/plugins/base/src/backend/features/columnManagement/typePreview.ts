@@ -27,10 +27,19 @@ export function typePreview(
   if (presentedType(col, field) === type)
     throw new ColumnFailure('invalid_definition', '该列已经是这个类型。');
   const storage = baseColumnTypes[type].storage;
-  if (storage !== field.valueType) return { ...fields.previewType(field.id, storage), type };
+  if (storage !== field.valueType)
+    return { ...fields.previewType(field.id, storage), expectedLayoutRevision: revision, type };
   // 状态与单选共用存储。只有本表的呈现改变，无须让 Core 重写相同类型的整列值。
   const impactKey = createHash('sha256')
     .update(JSON.stringify([field, col, type, revision]))
     .digest('hex');
-  return { type, affected: 0, cleared: 0, samples: [], definitionRevision: revision, impactKey };
+  return {
+    type,
+    expectedLayoutRevision: revision,
+    affected: 0,
+    cleared: 0,
+    samples: [],
+    definitionRevision: revision,
+    impactKey,
+  };
 }

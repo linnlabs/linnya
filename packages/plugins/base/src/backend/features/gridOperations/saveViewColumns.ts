@@ -21,15 +21,18 @@ export function saveViewColumns(
     const view = layout.views.find(v => v.id === request.viewId);
     if (!view && (request.viewId !== null || layout.views.length))
       return { ok: false, code: 'view_unavailable', message: '目标视图已变化。' };
-    const current = new Set((view?.visibleColumns ?? layout.columns).map(c => c.columnId));
+    // 网格固定当前视图的第一列；旧视图可以有不同的标题列。
+    const title = view?.visibleColumns[0]?.columnId ?? layout.columns[0]?.columnId;
+    const active = new Set(layout.columns.map(c => c.columnId));
     if (
-      visibleColumns.length !== current.size ||
-      !visibleColumns.every(c => current.delete(c.columnId))
+      !visibleColumns.length ||
+      visibleColumns[0].columnId !== title ||
+      !visibleColumns.every(c => active.delete(c.columnId))
     )
       return {
         ok: false,
         code: 'invalid_columns',
-        message: '列顺序必须包含当前可见列，且每列恰好出现一次。',
+        message: '可见列须来自当前表且不能重复，标题列须保留在首位。',
       };
     const viewId = view?.id ?? randomUUID();
     const next = editLayout(

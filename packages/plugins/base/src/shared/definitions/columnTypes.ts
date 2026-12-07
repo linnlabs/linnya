@@ -1,3 +1,4 @@
+import type { SemanticRecordCondition } from '@app/schemas/semantic-field-values';
 import type { JsonValue, SemanticValueTypeValue } from '@app/schemas';
 
 export const BASE_COLUMN_TYPE_IDS = [
@@ -37,6 +38,7 @@ export interface BaseColumnContext {
 export interface BaseColumnTypeDefinition<Id extends BaseColumnTypeId = BaseColumnTypeId> {
   readonly id: Id;
   readonly storage: BaseStorageKind;
+  readonly comparisons: readonly SemanticRecordCondition['kind'][];
   validate(value: JsonValue, column: BaseColumnContext): BaseValidationResult;
   sortKey(value: JsonValue, column: BaseColumnContext): string | number | null;
   displayText(value: JsonValue, column: BaseColumnContext): string;

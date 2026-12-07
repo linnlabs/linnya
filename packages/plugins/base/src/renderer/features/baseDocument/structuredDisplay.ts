@@ -7,7 +7,7 @@ import {
   type GridCellEditorRegistration,
 } from '../grid';
 
-export function createStructuredDisplay() {
+export function createStructuredDisplay(optionNames: () => ReadonlyMap<string, string>) {
   // 展示状态跟窗口里的原值实例一起淘汰，编辑和复制仍能取到完整的原值。
   const labels = new WeakMap<object, () => string>();
   const generation = shallowRef(0);
@@ -23,8 +23,23 @@ export function createStructuredDisplay() {
       },
     };
   }
+  function choice(type: 'select' | 'status'): GridCellEditorRegistration {
+    const base = resolveCellEditorRegistration(DEFAULT_GRID_CELL_EDITOR_REGISTRY, type);
+    return {
+      ...base,
+      formatDisplay(value) {
+        // 宿主给每个新选项分配稳定 ID。界面跟随字段的当前名称，写回仍使用原 ID。
+        return (
+          (typeof value === 'string' ? optionNames().get(value) : undefined) ??
+          base.formatDisplay(value)
+        );
+      },
+    };
+  }
   const registry: GridCellEditorRegistry = {
     ...DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+    select: choice('select'),
+    status: choice('status'),
     relation: registration('relation'),
     image: registration('image'),
     assignee: registration('assignee'),

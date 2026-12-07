@@ -1,38 +1,30 @@
 import { publishCommittedRows } from './commit';
-import { sleep, errorToString } from '@linnya/foundation';
-import type {
-  SemanticRecordChange,
-  SemanticRecordWriteReceipt,
-  SemanticRecordBatchResult,
-  SemanticRecordWriteFailure,
+import { errorToString } from '@linnya/foundation';
+import {
+  writeSemanticRecordChunks,
+  type SemanticRecordChange,
+  type SemanticRecordWriteReceipt,
+  type SemanticRecordBatchResult,
+  type SemanticRecordWriteFailure,
 } from '@plugin/backend/semanticRecords';
 import { ZodError } from 'zod';
 import type { BaseRowsFor } from '../rowWindow/runtime';
 import { InputFailure, createChangePreparation } from './prepareChange';
 
 export type BatchMode = 'auto' | 'atomic' | 'chunked';
-const atomicLimit = 500,
-  chunkSize = 50,
-  intervalMs = 5;
-async function yieldBetweenChunks() {
-  // 定时器唤醒可能略早；以单调时钟核实从上一批提交到下一批至少经过 5 毫秒。
-  const until = performance.now() + intervalMs;
-  do {
-    await sleep(Math.ceil(until - performance.now()));
-  } while (performance.now() < until);
-}
+export const atomicRowLimit = 500;
 export async function writeRowBatch(
   runtime: ReturnType<BaseRowsFor>,
   table: string,
   items: readonly unknown[],
   mode: BatchMode,
-  signal: AbortSignal
+  signal?: AbortSignal
 ) {
   let committed = 0,
     batches = 0;
   const rejected = (
     failedIndex: number | null,
-    failure: SemanticRecordWriteFailure | { kind: string; message: string },
+    failure: SemanticRecordWriteFailure | { kind: string; message: string; fieldId?: string },
     firstUncommitted: number | null = committed
   ) => ({
     ok: false as const,
@@ -44,52 +36,65 @@ export async function writeRowBatch(
     failedIndex,
     failure,
   });
-  if (!items.length || (mode === 'atomic' && items.length > atomicLimit))
+  if (!items.length || (mode === 'atomic' && items.length > atomicRowLimit))
     return rejected(null, {
       kind: 'invalid_batch_size',
       message: '原子批次需要 1 至 500 项操作。',
     });
-  const chunked = mode === 'chunked' || items.length > atomicLimit;
+  const chunked = mode === 'chunked' || items.length > atomicRowLimit;
+  let preparingIndex: number | null = null;
+  function prepare(itemsToWrite: readonly unknown[]) {
+    const convert = createChangePreparation(runtime, table, runtime.layoutFor(table));
+    const changes = itemsToWrite.map((item, index) => {
+      preparingIndex = committed + index;
+      return convert(item);
+    });
+    preparingIndex = null;
+    return changes;
+  }
+  const records = runtime.access.records;
   let receipts: readonly SemanticRecordWriteReceipt[] = [];
-  while (committed < items.length) {
-    if (batches) await yieldBetweenChunks();
-    if (signal.aborted) return rejected(null, { kind: 'cancelled', message: '命令已取消。' });
-    const changes: SemanticRecordChange[] = [];
-    try {
-      // 每批重新检查表归属与字段绑定。等待期间表可能已被移入回收站。
-      const prepare = createChangePreparation(runtime, table, runtime.layoutFor(table));
-      for (const raw of items.slice(committed, committed + (chunked ? chunkSize : atomicLimit)))
-        changes.push(prepare(raw));
-    } catch (error) {
-      const code =
-        error instanceof InputFailure
-          ? error.code
-          : error instanceof ZodError
-            ? 'invalid_input'
-            : 'preparation_failed';
-      return rejected(code === 'preparation_failed' ? null : committed + changes.length, {
-        kind: code,
-        message: errorToString(error),
-      });
+  let writing = false;
+  function commit(batch: readonly SemanticRecordChange[]): SemanticRecordBatchResult {
+    if (signal?.aborted) throw new InputFailure('cancelled', '命令已取消。');
+    // 等待期间其他连接可能追加行或修改字段；按新的表尾及活动定义解释这一批。
+    const changes = committed ? prepare(items.slice(committed, committed + batch.length)) : batch;
+    writing = true;
+    const result = records.writeBatch(changes);
+    writing = false;
+    if (result.kind === 'written') {
+      committed += result.receipts.length;
+      batches++;
+      receipts = result.receipts;
+      publishCommittedRows(runtime, table, changes, receipts);
     }
-    let result: SemanticRecordBatchResult;
-    try {
-      result = runtime.access.records.writeBatch(changes);
-    } catch (error) {
-      // 只有合同的 rejected 能证明整批回滚；宿主异常时不能指示调用方重送新增行。
-      return rejected(null, { kind: 'commit_unknown', message: errorToString(error) }, null);
-    }
-    if (result.kind === 'rejected')
+    return result;
+  }
+  try {
+    if (signal?.aborted) throw new InputFailure('cancelled', '命令已取消。');
+    // 宿主接收已解析的记录操作，输入不合法时在启动导入前就给出文件行号。
+    const changes = prepare(items);
+    const result = chunked
+      ? (await writeSemanticRecordChunks({ ...records, writeBatch: commit }, changes)).rejection
+      : commit(changes);
+    if (result?.kind === 'rejected')
       return rejected(
         result.changeIndex === null ? null : committed + result.changeIndex,
         result.failure
       );
-    committed += changes.length;
-    batches++;
-    receipts = result.receipts;
-    publishCommittedRows(runtime, table, changes, receipts);
+  } catch (error) {
+    if (writing)
+      return rejected(null, { kind: 'commit_unknown', message: errorToString(error) }, null);
+    if (error instanceof InputFailure)
+      return rejected(preparingIndex, {
+        kind: error.code,
+        message: error.message,
+        fieldId: error.fieldId,
+      });
+    if (error instanceof ZodError)
+      return rejected(preparingIndex, { kind: 'invalid_input', message: error.message });
+    return rejected(null, { kind: 'preparation_failed', message: errorToString(error) });
   }
-  // 大文件的回执保持有界，精确数据按视图分页读；单批交付每一项的 ID 与版本。
   return {
     ok: true as const,
     result: chunked ? { committed, batches } : { committed, batches, receipts },
