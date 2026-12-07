@@ -9,6 +9,7 @@ import { createHostSemanticLayer } from 'src/app-hosts/linnya/application/semant
 import { baseWorkspace } from './fixtures/baseProject';
 import { duplicateWorkspaceDocument } from 'src/features/workspace/document-lifecycle/orchestration/duplicateWorkspaceDocument';
 import { createWorkspaceDocumentLifecycleProviderResolver } from 'src/app-hosts/linnya/adapters/document-lifecycle/createWorkspaceDocumentLifecycleProviderResolver';
+import { editLayout } from '../base/src/backend/features/baseDocument/editLayout';
 import { readLayout } from '../base/src/backend/features/baseDocument/content';
 import {
   changeColumn,
@@ -57,12 +58,27 @@ it('projects project-scoped references, assets, actors and computed recurrence f
     const tag = layout().tableTagId,
       targetTag = readLayout(db, dest).tableTagId;
     assert(tag && targetTag && tag !== targetTag);
+    editLayout(db, projectId, table, layout().revision, {
+      kind: 'add',
+      view: {
+        id: 'linked',
+        name: '供应商关系',
+        type: 'grid',
+        visibleColumns: [{ columnId: link, width: 224 }],
+        rowHeight: 56,
+        filter: { kind: 'all', terms: [{ kind: 'not_empty', fieldId: link }] },
+        order: { hasSort: false, sorts: [] },
+        group: null,
+      },
+    });
+    const originalLayout = layout();
     const copy = await duplicateWorkspaceDocument({
       workspace: context.workspaceService,
       resolveProvider: createWorkspaceDocumentLifecycleProviderResolver({ db, ...context }),
       nodeId: table,
     });
     const copyLayout = readLayout(db, copy.nodeId);
+    expect(copyLayout.views).toEqual(originalLayout.views);
     expect(copyLayout.columns.map(c => c.tagId)).toEqual(Array(4).fill(copyLayout.tableTagId));
     // 标签限定的是目标对象；文档拥有行标签不等于文档自身带有这个标签。
     layer.tagObject({ projectId, ref: { kind: 'document', id: dest }, expectedRevision: 0 }, [
@@ -227,6 +243,9 @@ it('projects project-scoped references, assets, actors and computed recurrence f
       `记录 ${to}（已移入回收站）、文档 ${dest}（已移入回收站）`
     );
     // 永久清除原表时布局随节点级联删除，副本的标签成员与列布局仍可读取。
+    context.workspaceService.deleteNode(table);
+    db.prepare('UPDATE workspace_nodes SET deleted_at=NULL WHERE id=?').run(table);
+    expect(layout()).toEqual(originalLayout);
     context.workspaceService.deleteNode(table);
     db.prepare('DELETE FROM workspace_nodes WHERE id=?').run(table);
     expect(() => readLayout(db, table)).toThrow('正文');

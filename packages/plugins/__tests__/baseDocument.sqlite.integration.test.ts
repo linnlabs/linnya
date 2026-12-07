@@ -116,9 +116,13 @@ it('creates, opens, duplicates and trashes an empty base through Workspace', asy
     await expect(open(documentId)).rejects.toThrow();
     await expect(copy(documentId)).rejects.toThrow();
     expect((await open(nodeId)).content).toEqual(content);
-    expect(
-      db.prepare('SELECT content_json FROM base_documents WHERE node_id = ?').get(documentId)
-    ).toMatchObject({ content_json: expect.any(String) });
+    const stored = db
+      .prepare<
+        [string],
+        { content_json: string }
+      >('SELECT content_json FROM base_documents WHERE node_id = ?')
+      .get(documentId);
+    expect(stored && JSON.parse(stored.content_json)).toEqual(original);
 
     db.prepare('UPDATE base_documents SET content_json = ? WHERE node_id = ?').run(
       '{"formatVersion":2,"views":[]}',
