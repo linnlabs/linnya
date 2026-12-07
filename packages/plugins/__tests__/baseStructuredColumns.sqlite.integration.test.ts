@@ -377,7 +377,7 @@ it('reads the current project directory on each assignment without changing stor
   const p = await baseWorkspace();
   onTestFinished(p.close);
   const list = vi.spyOn(directory, 'listProjectAgents').mockReturnValue([
-    { id: 'writer', displayName: '作者', assignable: true },
+    { id: 'default', displayName: '作者', assignable: true },
     { id: 'internal', displayName: '内部', assignable: false },
   ]);
   onTestFinished(() => list.mockRestore());
@@ -394,9 +394,30 @@ it('reads the current project directory on each assignment without changing stor
     handler({}, { op: 'assigneeAgents', request: { containerId: p.tableId } });
   expect(await candidates()).toEqual({
     success: true,
-    data: [{ id: 'writer', displayName: '作者' }],
+    data: [{ id: 'default', displayName: '作者' }],
   });
+  const field = ok(
+    changeColumn(p.db, p.projectId, {
+      kind: 'create',
+      type: 'assignee',
+      name: '经办人',
+      viewId: null,
+      containerId: p.tableId,
+      expectedLayoutRevision: 0,
+    })
+  ).columnId;
+  const { records } = openBaseRecords({ db: p.db, projectId: p.projectId });
+  const value = { kind: 'actor', actor: { kind: 'agent', id: 'default' } } as const;
+  const row = records.write({
+    kind: 'create',
+    containerId: p.tableId,
+    expectedRevision: 0,
+    positionKey: 'a',
+    cells: { [field]: { value } },
+  });
+  assert(row.kind === 'written');
   list.mockReturnValue([]);
   expect(await candidates()).toEqual({ success: true, data: [] });
   expect(list).toHaveBeenLastCalledWith(p.projectId);
+  expect(records.read(row.receipt.id)?.values[field]).toEqual(value);
 });
