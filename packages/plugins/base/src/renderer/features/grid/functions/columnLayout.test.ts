@@ -3,6 +3,7 @@ import type { BaseGridColumn } from '../definitions/gridTypes';
 import {
   BASE_GRID_ACTION_COLUMN_WIDTH,
   collectProjectedColumnIds,
+  collectVisibleColumnIds,
   computeHorizontalScrollMetrics,
   computeScrollLeftToRevealColumn,
   splitGridColumns,
@@ -75,14 +76,27 @@ describe('columnLayout', () => {
     expect(wideEnd.hasRightClip).toBe(false);
   });
 
-  it('projects only frozen title column and currently virtualized scrollable columns', () => {
+  it('projects frozen title column plus chunk-aligned scrollable columns and tracks visible columns separately', () => {
     const split = splitGridColumns(makeColumns(100));
     const projected = collectProjectedColumnIds(
       split.frozenLeftColumn,
       split.scrollableColumns,
-      [10, 11, 12]
+      [10, 11, 12],
+      8
     );
-    expect(projected).toEqual(['c0', 'c11', 'c12', 'c13']);
+    // 索引 10..12 落在第 2 个 8 列块（8..15），映射到数据列 c9..c16
+    expect(projected).toEqual(['c0', 'c9', 'c10', 'c11', 'c12', 'c13', 'c14', 'c15', 'c16']);
+
+    const visible = collectVisibleColumnIds(
+      split.frozenLeftColumn,
+      split.scrollableColumns,
+      split.frozenLeftWidth,
+      split.actionColumnWidth,
+      600,
+      0
+    );
+    // 可视滚动宽 = 600 - 180 - 72 = 348px -> 覆盖前 3 个 140px 滚动列（c1, c2, c3）
+    expect(visible).toEqual(['c0', 'c1', 'c2', 'c3']);
   });
 
   it('computes scrollLeft to reveal target columns clear of both frozen edges', () => {

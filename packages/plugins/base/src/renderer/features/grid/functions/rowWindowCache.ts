@@ -58,10 +58,16 @@ export interface ViewportDemand {
   readonly columnIds: readonly string[];
 }
 
+interface MutableCachedRow {
+  rowId: string;
+  version: number;
+  cells: Partial<Record<string, JsonValue>>;
+}
+
 interface CachedBlock {
   readonly blockIndex: number;
   readonly start: number;
-  readonly rows: BaseWindowRow[];
+  readonly rows: MutableCachedRow[];
   readonly loadedColumns: Set<string>;
   nextCursor: string | null;
   cellCount: number;
@@ -578,18 +584,16 @@ export class RowWindowCache {
       for (let offset = 0; offset < page.rows.length; offset += 1) {
         const incoming = page.rows[offset];
         const prev = existing.rows[offset];
-        if (!prev || prev.rowId !== incoming.rowId || prev.version !== incoming.version) {
+        if (!prev || prev.rowId !== incoming.rowId) {
           existing.rows[offset] = {
             rowId: incoming.rowId,
             version: incoming.version,
-            cells: { ...(prev && prev.rowId === incoming.rowId ? prev.cells : {}), ...incoming.cells },
+            cells: { ...incoming.cells },
           };
         } else {
-          existing.rows[offset] = {
-            rowId: prev.rowId,
-            version: prev.version,
-            cells: { ...prev.cells, ...incoming.cells },
-          };
+          // 同行增量补列直接合入块内私有映射，避免横滚期间重复复制大对象引发 GC 尖峰。
+          prev.version = incoming.version;
+          Object.assign(prev.cells, incoming.cells);
         }
       }
       existing.cellCount = existing.rows.length * existing.loadedColumns.size;

@@ -4,6 +4,7 @@ import type { BaseGridColumn } from '../definitions/gridTypes';
 /** 行尾冻结操作列及表头最右槽位的固定预留宽度，出现行操作时不推动正文。 */
 export const BASE_GRID_ACTION_COLUMN_WIDTH = 72;
 export const DEFAULT_COLUMN_OVERSCAN = 3;
+export const DEFAULT_COLUMN_FETCH_CHUNK_SIZE = 8;
 
 const HORIZONTAL_CLIP_EPSILON_PX = 0.5;
 
@@ -96,23 +97,75 @@ export function computeHorizontalScrollMetrics(
 }
 
 /**
- * 汇总当前需要向数据源请求的列集合（冻结首列 + 横向虚拟窗口中的滚动列），
- * 宽表场景下只投影可见与缓冲列，避免整行百列传输与堆膨胀。
+ * 汇总当前需要向数据源请求的列集合（冻结首列 + 按列块对齐的滚动列范围）。
+ * 按 8 列分块对齐后，宽表横滚不会每移 1 列就发一次碎请求，同时仍远小于整行百列传输。
  */
 export function collectProjectedColumnIds(
   frozenLeftColumn: BaseGridColumn | null,
   scrollableColumns: readonly BaseGridColumn[],
-  virtualScrollableIndices: readonly number[]
+  virtualScrollableIndices: readonly number[],
+  chunkSize: number = DEFAULT_COLUMN_FETCH_CHUNK_SIZE
 ): readonly string[] {
   const result: string[] = [];
   if (frozenLeftColumn) {
     result.push(frozenLeftColumn.id);
   }
-  for (const scrollableIndex of virtualScrollableIndices) {
-    const column = scrollableColumns[scrollableIndex];
-    if (column) {
+  if (scrollableColumns.length === 0 || virtualScrollableIndices.length === 0) {
+    return result;
+  }
+
+  let minIndex = scrollableColumns.length - 1;
+  let maxIndex = 0;
+  for (const index of virtualScrollableIndices) {
+    if (index < minIndex) minIndex = index;
+    if (index > maxIndex) maxIndex = index;
+  }
+
+  const safeChunk = Math.max(1, Math.floor(chunkSize));
+  const alignedStart = Math.max(0, Math.floor(minIndex / safeChunk) * safeChunk);
+  const alignedEnd = Math.min(
+    scrollableColumns.length - 1,
+    (Math.floor(maxIndex / safeChunk) + 1) * safeChunk - 1
+  );
+
+  for (let index = alignedStart; index <= alignedEnd; index += 1) {
+    result.push(scrollableColumns[index].id);
+  }
+  return result;
+}
+
+/**
+ * 计算当前真正在左右冻结列之间可见的数据列 ID（不含屏外缓冲列），供数据就绪判断使用。
+ */
+export function collectVisibleColumnIds(
+  frozenLeftColumn: BaseGridColumn | null,
+  scrollableColumns: readonly BaseGridColumn[],
+  frozenLeftWidth: number,
+  actionColumnWidth: number,
+  viewportWidth: number,
+  scrollLeft: number
+): readonly string[] {
+  const result: string[] = [];
+  if (frozenLeftColumn) {
+    result.push(frozenLeftColumn.id);
+  }
+  if (scrollableColumns.length === 0 || viewportWidth <= 0) {
+    return result;
+  }
+
+  const visibleStart = scrollLeft;
+  const visibleEnd = Math.max(
+    visibleStart,
+    scrollLeft + Math.max(0, viewportWidth - frozenLeftWidth - actionColumnWidth)
+  );
+  let offset = 0;
+  for (const column of scrollableColumns) {
+    const colEnd = offset + column.width;
+    if (colEnd > visibleStart && offset < visibleEnd) {
       result.push(column.id);
     }
+    offset = colEnd;
+    if (offset >= visibleEnd) break;
   }
   return result;
 }

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { JsonValue } from '@app/schemas';
 import { clamp } from '@linnya/foundation';
-import { onNextFrame } from '@linnya/renderer-ui';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import {
   computed,
@@ -35,6 +34,7 @@ import {
   BASE_GRID_ACTION_COLUMN_WIDTH,
   DEFAULT_COLUMN_OVERSCAN,
   collectProjectedColumnIds,
+  collectVisibleColumnIds,
   computeHorizontalScrollMetrics,
   computeScrollLeftToRevealColumn,
   splitGridColumns,
@@ -104,7 +104,6 @@ let lastSyncedPhysicalScrollTop = 0;
 let locateGeneration = 0;
 let hadGridFocus = false;
 let resizeObserver: ResizeObserver | null = null;
-let cancelInitialMeasureFrame: (() => void) | null = null;
 
 const resolvedColumns = computed<readonly BaseGridColumn[]>(() => {
   if (props.columns && props.columns.length > 0) return props.columns;
@@ -145,14 +144,26 @@ const columnVirtualizer = useVirtualizer(
   }))
 );
 
+const frozenLeftRegistration = computed<GridCellEditorRegistration | null>(() => {
+  const column = columnSplit.value.frozenLeftColumn;
+  if (!column) return null;
+  return getColumnRegistration(column);
+});
+
 const virtualColumns = computed(() => {
   const split = columnSplit.value;
-  return columnVirtualizer.value.getVirtualItems().map(item => ({
-    virtual: item,
-    column: split.scrollableColumns[item.index],
-    columnIndex: item.index + 1,
-    offsetInTrack: item.start - split.frozenLeftWidth,
-  }));
+  return columnVirtualizer.value.getVirtualItems().map(item => {
+    const column = split.scrollableColumns[item.index];
+    const registration = getColumnRegistration(column);
+    return {
+      virtual: item,
+      column,
+      registration,
+      columnIndex: item.index + 1,
+      offsetInTrack: item.start - split.frozenLeftWidth,
+      readonly: !registration.editable || Boolean(column.readonly),
+    };
+  });
 });
 
 const horizontalMetrics = computed<HorizontalScrollMetrics>(() =>
@@ -180,6 +191,17 @@ const projectedColumnIds = computed<readonly string[]>(() => {
 });
 
 const projectedColumnSignature = computed(() => projectedColumnIds.value.join('\u0000'));
+
+const visibleColumnIds = computed<readonly string[]>(() =>
+  collectVisibleColumnIds(
+    columnSplit.value.frozenLeftColumn,
+    columnSplit.value.scrollableColumns,
+    columnSplit.value.frozenLeftWidth,
+    columnSplit.value.actionColumnWidth,
+    viewportWidth.value,
+    scrollLeft.value
+  )
+);
 
 const sourceRef = computed(() => props.table.source);
 const containerIdRef = computed(() => props.table.containerId);
@@ -251,10 +273,6 @@ function getColumnRegistration(column: BaseGridColumn): GridCellEditorRegistrati
     columnRegistrations.value.get(column.id) ??
     resolveCellEditorRegistration(editorRegistryRef.value, column.type)
   );
-}
-
-function formatCellByColumn(column: BaseGridColumn, value: JsonValue | undefined): string {
-  return getColumnRegistration(column).formatDisplay(value);
 }
 
 function requestCurrentWindow(): void {
@@ -733,7 +751,7 @@ function getVisibleRowRange(): BaseGridVisibleRowRange {
 
 function isVisibleRangeLoaded(): boolean {
   const { visibleFirst, visibleLast } = rowWindow.value;
-  return windowController.isRangeLoaded(visibleFirst, visibleLast, projectedColumnIds.value);
+  return windowController.isRangeLoaded(visibleFirst, visibleLast, visibleColumnIds.value);
 }
 
 function getScrollMetrics(): BaseGridScrollMetrics {
@@ -773,7 +791,6 @@ function isGridCellSelected(
 onMounted(() => {
   maxPhysicalBodyHeight.value = measureRuntimeMaxPhysicalBodyHeight();
   syncViewportSize();
-  cancelInitialMeasureFrame = onNextFrame(syncViewportSize);
 
   const el = viewportRef.value;
   if (el && typeof ResizeObserver !== 'undefined') {
@@ -784,10 +801,6 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   locateGeneration += 1;
-  if (cancelInitialMeasureFrame) {
-    cancelInitialMeasureFrame();
-    cancelInitialMeasureFrame = null;
-  }
   if (resizeObserver) {
     resizeObserver.disconnect();
     resizeObserver = null;
@@ -850,10 +863,10 @@ defineExpose({
           :style="{ width: `${horizontalMetrics.renderedRowWidth}px` }"
         >
           <div
-            v-if="columnSplit.frozenLeftColumn"
+            v-if="columnSplit.frozenLeftColumn && frozenLeftRegistration"
             class="base-grid__header-cell base-grid__header-cell--frozen-left"
             :class="{
-              'base-grid__header-cell--numeric': getColumnRegistration(columnSplit.frozenLeftColumn).numeric,
+              'base-grid__header-cell--numeric': frozenLeftRegistration.numeric,
             }"
             role="columnheader"
             aria-colindex="1"
@@ -872,7 +885,7 @@ defineExpose({
               :key="entry.column.id"
               class="base-grid__header-cell base-grid__header-cell--virtual"
               :class="{
-                'base-grid__header-cell--numeric': getColumnRegistration(entry.column).numeric,
+                'base-grid__header-cell--numeric': entry.registration.numeric,
               }"
               role="columnheader"
               :aria-colindex="entry.columnIndex + 1"
@@ -921,10 +934,10 @@ defineExpose({
           }"
         >
           <div
-            v-if="columnSplit.frozenLeftColumn"
+            v-if="columnSplit.frozenLeftColumn && frozenLeftRegistration"
             class="base-grid__cell base-grid__cell--frozen-left"
             :class="{
-              'base-grid__cell--numeric': getColumnRegistration(columnSplit.frozenLeftColumn).numeric,
+              'base-grid__cell--numeric': frozenLeftRegistration.numeric,
               'base-grid__cell--pending': !item.record,
               'base-grid__cell--editing': editController.isEditingCell(
                 item.record?.rowId ?? null,
@@ -953,8 +966,7 @@ defineExpose({
                 : 'false'
             "
             :aria-readonly="
-              !getColumnRegistration(columnSplit.frozenLeftColumn).editable ||
-              columnSplit.frozenLeftColumn.readonly
+              !frozenLeftRegistration.editable || columnSplit.frozenLeftColumn.readonly
                 ? 'true'
                 : undefined
             "
@@ -1008,8 +1020,8 @@ defineExpose({
                 )
               "
               :draft="editController.session.value.draft"
-              :input-mode="getColumnRegistration(columnSplit.frozenLeftColumn).inputMode"
-              :align="getColumnRegistration(columnSplit.frozenLeftColumn).align"
+              :input-mode="frozenLeftRegistration.inputMode"
+              :align="frozenLeftRegistration.align"
               :error-message="editController.session.value.errorMessage"
               :submitting="editController.session.value.submitting"
               :field-label="columnSplit.frozenLeftColumn.label"
@@ -1021,8 +1033,7 @@ defineExpose({
             <span v-else class="base-grid__cell-text">
               {{
                 item.record
-                  ? formatCellByColumn(
-                      columnSplit.frozenLeftColumn,
+                  ? frozenLeftRegistration.formatDisplay(
                       item.record.cells[columnSplit.frozenLeftColumn.id]
                     )
                   : '…'
@@ -1039,7 +1050,7 @@ defineExpose({
               :key="entry.column.id"
               class="base-grid__cell base-grid__cell--virtual"
               :class="{
-                'base-grid__cell--numeric': getColumnRegistration(entry.column).numeric,
+                'base-grid__cell--numeric': entry.registration.numeric,
                 'base-grid__cell--pending': !item.record,
                 'base-grid__cell--editing': editController.isEditingCell(
                   item.record?.rowId ?? null,
@@ -1063,11 +1074,7 @@ defineExpose({
                   ? 'true'
                   : 'false'
               "
-              :aria-readonly="
-                !getColumnRegistration(entry.column).editable || entry.column.readonly
-                  ? 'true'
-                  : undefined
-              "
+              :aria-readonly="entry.readonly ? 'true' : undefined"
               :data-row-index="item.slot.index"
               :data-row-id="item.record?.rowId"
               :data-column-id="entry.column.id"
@@ -1114,8 +1121,8 @@ defineExpose({
                   editController.isEditingCell(item.record?.rowId ?? null, entry.column.id)
                 "
                 :draft="editController.session.value.draft"
-                :input-mode="getColumnRegistration(entry.column).inputMode"
-                :align="getColumnRegistration(entry.column).align"
+                :input-mode="entry.registration.inputMode"
+                :align="entry.registration.align"
                 :error-message="editController.session.value.errorMessage"
                 :submitting="editController.session.value.submitting"
                 :field-label="entry.column.label"
@@ -1127,7 +1134,7 @@ defineExpose({
               <span v-else class="base-grid__cell-text">
                 {{
                   item.record
-                    ? formatCellByColumn(entry.column, item.record.cells[entry.column.id])
+                    ? entry.registration.formatDisplay(item.record.cells[entry.column.id])
                     : ''
                 }}
               </span>

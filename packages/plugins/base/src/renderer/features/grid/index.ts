@@ -50,8 +50,10 @@ export type {
 } from './functions/rowWindowCache';
 export {
   BASE_GRID_ACTION_COLUMN_WIDTH,
+  DEFAULT_COLUMN_FETCH_CHUNK_SIZE,
   DEFAULT_COLUMN_OVERSCAN,
   collectProjectedColumnIds,
+  collectVisibleColumnIds,
   computeHorizontalScrollMetrics,
   computeScrollLeftToRevealColumn,
   splitGridColumns,
