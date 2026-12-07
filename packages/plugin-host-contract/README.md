@@ -1,6 +1,6 @@
 # @linnya/plugin-host-contract
 
-本包是 Linnya Host 与插件包之间的**纯类型公开合同**。它让 backend 插件、renderer 插件和 Host SDK facade 依赖同一组窄接口，不承载实现、状态或业务流程。
+本包的生产入口是 Linnya Host 与插件包之间的**纯类型公开合同**。Backend 插件、Renderer 插件和 Host SDK facade 依赖同一组窄接口。记录的内存实现与合同测试有各自的测试入口，见下文的「测试运行态」。
 
 Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件（目前只有知识库）借用工作区连接的 prepare/transaction 和产品映射的数据目录；连接覆盖整个工作区库，插件只能读写 manifest `ownedTables` 声明的表，运行时不按表拦截，新插件需要独立存储时不要用它。它不提供 exec、close 或任意路径。`vectorRuntime` 只创建产品已装配的本地向量进程，暴露按需就绪与停止，不开放 binary、端口或环境；目前同样只向知识库开放。两者的准入都沿 App 已准入的官方来源判定，不依赖插件自报 ID 或 builtin。`modelConfiguration` 仅返回当前实际消费的默认 OCR 角色和显示名；Host 不发布功能默认模型，用户显式用途选择由请求冻结，不把它混同于默认 capability，也不输出目录或凭据。
 
@@ -42,6 +42,15 @@ Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件�
 - `renderer/workspaceRuntime` 的 `WorkspaceTreeDragTypes`：宿主文件树拖出条目时写进 DataTransfer 的类型名（条目 id，以及只在拖文件夹时出现的文件夹标记），取值是字面量类型。常量由 Host workspace 定义并用 `satisfies` 对齐，插件经 `@plugin/renderer/workspaceRuntime` 的 `WORKSPACE_TREE_DRAG_TYPES` 读取，不自己写字面量；任一边改名都会在类型检查时报错。节点类型标记只供宿主文件树内部判断落点，不在合同里。
 - `renderer/workspaceRuntime` 的建文档、列文件夹与删文档：`createWorkspaceDocument` 可带 `markdown` 初始正文（只限 Markdown 文档，宿主解析后与节点同一事务落库，其他类型带正文整次失败），`nameConflict: 'reject'` 让同一文件夹重名时不建、返回可直接显示的重名说明，缺省仍自动加序号；`listWorkspaceFolders({projectId,documentId})` 返回项目全部文件夹和该文档所在文件夹，供“保存到哪里”一类选择；`deleteWorkspaceDocument` 与侧栏删除同一条路径，界面上没有恢复入口，插件调用前要像侧栏一样让用户确认，或只删自己刚建、用户还没见过的文档。失败的 `userMessage.fallback` 已按当前语言填好。
 - 包根：仅用于确实同时适用于两端的类型聚合；业务代码优先使用明确子入口。
+
+### 项目内的记录存储
+
+`SemanticRecordPort` 由 Host 绑定项目和执行者。记录的字段以稳定 ID 寻址，领取对话和最后活动时间由 Host 维护。记录可以引用同项目的记录或文档，正向读取保留目标顺序，反查返回活动来源的记录与字段。目标进回收站时保留边，读到 `in_trash`，恢复后重新显示为活动目标。存储值、端口与全部结果类型见[记录合同](./backend/semanticRecords.ts)。
+
+- 窗口限定一个活动容器，支持手动顺序或单字段排序、按字段投影和双向翻页。并列时按记录 ID 升序，未设置的排序值排最后。总数和从零开始的行定位各自带读取水位。定位命中后用 `at` 读取包含该行的一窗。游标绑定项目、查询、排序及数据、字段定义、容器顺序水位。收到 `repaginate` 时丢弃该查询的旧锚点，重新取窗。
+- 创建由存储分配记录 ID，期望版本为 0。创建和移动接收非空、按二进制顺序比较的位置键，同键用 ID 定序。移动只更新容器顺序水位。回收与恢复各推进一次内容版本，保留原位置、字段值、关系、领取者和来源。单条详情可读回收行，普通窗口和计数只含活动行。
+- 单写和 1–500 项的原子批共用变更类型。取得写锁后先重验整份请求的断言，再逐项按期望版本执行。计数支持字段等值、关系指向以及两者的交集，省略容器时覆盖已绑定的项目。断言失败返回从零开始的断言序号和实际版本或行数，批内失败另带变更序号。同一幂等键重送同一命令及负载返回原回执，包括业务拒绝。换负载返回 `idempotency_conflict`。
+- 每格只保留当前来源。改值和来源同提交，值相同而来源改变时保留行版本。普通写入由调用上下文记为人或运行，生成写入可附批次、设置版本、输入版本和模型 ID。来源按 UTF-8 JSON 限为 4 KiB。
 
 插件不得 deep import 其它插件、Host 内部实现或本包未导出的文件。`src/plugin-sdk/` 是带行为的 Host facade，不是第二份合同 owner；它必须从本包导入类型。
 
@@ -114,7 +123,7 @@ Host 只传递已经由 durable `tool_output.attachments` 映射出的 `ToolUiIm
 
 工具可以在 `ToolUiConfig.activity` 声明运行中的活动类别（`search` 查找、`read` 阅读、`edit` 编辑文档、`command` 运行命令、`delegate` 深入研究、`plan` 规划、`image` 生成图片）。字段可选，省略时 Conversation 底部状态行显示通用的“努力工作中”；旧插件无需修改。类别只由工具 owner 声明，Host 不维护工具名到类别的映射，也不从参数或标题推断。`image` 另有一层含义：生成的图片是交付给用户的成果，本轮结束、工作过程折叠成一行时它留在外面。该字段只影响 Conversation 的状态文字与折叠，不改变工具卡渲染、wire 或持久化。
 
-通用类别说不清时，工具可以再声明 `ToolUiConfig.runStatus`：`text` 是这个工具运行时状态行的专用文字（和工具卡标题一样写成延迟本地化文本，文案由插件注册）。设了 `holdUntil` 表示这个工具开始一段要调用很多次工具才做完的工作：本次运行从它开始，状态行一直显示 `text`，模型思考、调用别的工具、写回答时都不换，直到 `holdUntil` 里列出的某个工具（同一 owner 的 uiKey）开始；暂停、等回答、等批准、整理上下文和重试仍优先显示。“开始”指界面上出现这条工具消息：`holdUntil` 里的工具声明了 Linnkit 的 `streaming` 占位（`emitPlaceholder`）时，模型一开始写这个调用就算开始；没声明的要等参数写完。参数很长的结束工具应声明占位，否则模型写参数的那段时间仍显示前一段工作的文字。本包是 `private` 的纯类型包，没有独立版本号与 CHANGELOG；这类可选新增按向后兼容处理，消费方随同一提交更新。
+通用类别说不清时，工具可以再声明 `ToolUiConfig.runStatus`：`text` 是这个工具运行时状态行的专用文字（和工具卡标题一样写成延迟本地化文本，文案由插件注册）。设了 `holdUntil` 表示这个工具开始一段要调用很多次工具才做完的工作：本次运行从它开始，状态行一直显示 `text`，模型思考、调用别的工具、写回答时都不换，直到 `holdUntil` 里列出的某个工具（同一 owner 的 uiKey）开始；暂停、等回答、等批准、整理上下文和重试仍优先显示。“开始”指界面上出现这条工具消息：`holdUntil` 里的工具声明了 Linnkit 的 `streaming` 占位（`emitPlaceholder`）时，模型一开始写这个调用就算开始；没声明的要等参数写完。参数很长的结束工具应声明占位，否则模型写参数的那段时间仍显示前一段工作的文字。本包为 `private`，没有独立版本号与 CHANGELOG；这类可选新增按向后兼容处理，消费方随同一提交更新。
 
 工具默认沿用通用错误卡。`retainPresentationOnError` 是可选的 Renderer 布局能力，省略等同 `false`；不改变 wire、SQLite 或工具 API payload，旧插件无需修改。只有显式声明 `ToolUiConfig.layout.retainPresentationOnError` 的卡片，错误态才保留已 admission 的标题与专用内容；标准 `ToolErrorCard` 仍负责错误原因与修复动作。该开关不允许读取原始 payload，也不把错误结果解释为已保存产物。过程卡可继续展示正式子运行索引；单次提交卡可明确本次失败语义。未声明的工具错误展示不变。
 
@@ -166,6 +175,10 @@ Backend runtime effect 可选实现同步、幂等的 `beginDeactivation`：只�
 `@plugin/backend/testRuntime` 的 `installPluginHostTestRuntime()` / `resetPluginHostTestRuntime()`
 装配。测试不得直接 import Host 的 `pluginRuntimeState`、Workspace publisher registry 或其它全局状态；
 生产 contribution 也不得依赖 test runtime。
+
+记录的插件测试通过 `@linnya/plugin-host-contract/backend/semanticRecordTestRuntime` 创建独立的内存端口。夹具指定项目、可用文档和容器，可预置已领取的记录；每次创建有独立的数据和回执。内存查询按存储形状处理文本、数值和勾选。字段定义、选项次序、有时区的时间比较及资产、调度的完整校验归实际 owner。见[测试工厂](./backend/semanticRecordTestRuntime.ts)与[语义层查询规则](../../src/domains/semantic-layer/README.md#查询)。
+
+任何实现都可在 Vitest 中注册 `defineSemanticRecordContract`。每个场景由调用方提供人类写入上下文的端口、同项目两个空容器，以及二者共用的文本、数字和关系字段 ID。用例只经端口验证分页、冲突、回放、来源和事务结果。运行入口见[共用场景](./backend/__tests__/semanticRecordContract.ts)与[内存实现的接法](./backend/__tests__/semanticRecords.test.ts)。
 
 ## 8. 变更纪律
 

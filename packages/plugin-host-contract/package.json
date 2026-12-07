@@ -13,6 +13,14 @@
     "./backend": {
       "types": "./backend/index.ts"
     },
+    "./backend/semanticRecordTestRuntime": {
+      "types": "./backend/semanticRecordTestRuntime.ts",
+      "default": "./backend/semanticRecordTestRuntime.ts"
+    },
+    "./backend/__tests__/semanticRecordContract": {
+      "types": "./backend/__tests__/semanticRecordContract.ts",
+      "default": "./backend/__tests__/semanticRecordContract.ts"
+    },
     "./backend/*": {
       "types": "./backend/*.ts"
     },
