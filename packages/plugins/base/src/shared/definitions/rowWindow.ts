@@ -1,3 +1,4 @@
+import type { BaseGenerationOperations } from './generation';
 import type {
   SemanticRecordCellSource,
   SemanticRecordGroupKey,
@@ -159,6 +160,7 @@ export interface BaseGridOperations {
 
 /** 行号从零起算。定位和窗口使用同一个排序；通知使已缓存的旧窗口失效。 */
 export interface BaseRowWindowSource {
+  readonly generation?: BaseGenerationOperations;
   /** 独立合成源可只实现窗口与单格编辑；正式表通过此端口交付结构操作。 */
   readonly columnOperations?: BaseColumnOperations;
   /** 省略行 ID 时查询表文档本身的被引用记录。 */

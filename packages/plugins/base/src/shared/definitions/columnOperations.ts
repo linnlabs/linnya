@@ -1,3 +1,4 @@
+import type { BaseGenerationSettings } from './generation';
 import type { SemanticSelectOption } from '@app/schemas/semantic-field-values';
 import type { SemanticFieldTypePreview } from '@plugin/backend/semanticFields';
 import type { BaseColumnTypeId } from './columnTypes';
@@ -29,6 +30,8 @@ export type BaseColumnMutation = { readonly expectedLayoutRevision: number } & (
       readonly targetTableId?: string;
       readonly viewId: string | null;
       readonly type: BaseColumnTypeId;
+      /** 界面可把生成设置和结果字段一次建好。 */
+      readonly generation?: BaseGenerationSettings;
       readonly name: string;
       readonly options?: readonly Omit<SemanticSelectOption, 'id'>[];
       readonly allowSimilar?: boolean;
