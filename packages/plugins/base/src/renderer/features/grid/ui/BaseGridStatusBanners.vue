@@ -28,6 +28,7 @@ defineProps<{
 const emit = defineEmits<{
   stopGeneration: [columnId: string];
   retryGenerationFailed: [columnId: string];
+  continueGenerationRemaining: [columnId: string];
   openGenerationRollout: [columnId: string];
   openModelSettings: [kind: GenerationKind];
   dismissGeneration: [columnId: string];
@@ -42,6 +43,7 @@ const emit = defineEmits<{
     :translate="translate"
     @stop="emit('stopGeneration', $event)"
     @retry-failed="emit('retryGenerationFailed', $event)"
+    @continue-remaining="emit('continueGenerationRemaining', $event)"
     @open-rollout="emit('openGenerationRollout', $event)"
     @open-model-settings="emit('openModelSettings', $event)"
     @dismiss="emit('dismissGeneration', $event)"

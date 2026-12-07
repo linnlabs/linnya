@@ -4,7 +4,13 @@ import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/loca
 import type { BaseRowWindowSource } from '@plugin/base/shared';
 import { createApp, h, nextTick } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
-import type { BaseGridColumn, BaseGridTableSource } from '../../grid';
+import type {
+  BaseGridColumn,
+  BaseGridTableSource,
+  BaseGridTaskActionRequest,
+  BaseGridTaskPort,
+  BaseGridTaskRowState,
+} from '../../grid';
 import BaseBoardView from './BaseBoardView.vue';
 
 function createLargeBoardSource(totalPerLane: number) {
@@ -270,6 +276,234 @@ describe('BaseBoardView', () => {
       // 槽位高度为 11 字段配置（6 字段 + 省略行）预留足够空间，不被固定截断。
       const slot = fullCard.closest<HTMLElement>('.base-board__card-slot')!;
       expect(Number.parseInt(slot.style.height, 10)).toBeGreaterThanOrEqual(220);
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('看板卡片正面不堆按钮，卡片菜单按端口动作状态提供待审核的通过/退回与进行中的收回入口', async () => {
+    const taskCalls: BaseGridTaskActionRequest[] = [];
+    const statusByRow = new Map<string, string>([
+      ['r_todo', 'st_todo'],
+      ['r_doing', 'st_doing'],
+      ['r_review', 'st_review'],
+    ]);
+    const rowsByLane = () => {
+      const all = [
+        { rowId: 'r_todo', version: 1, cells: { c0: '待办卡片', c2: statusByRow.get('r_todo')! } },
+        { rowId: 'r_doing', version: 2, cells: { c0: '进行中卡片', c2: statusByRow.get('r_doing')! } },
+        { rowId: 'r_review', version: 3, cells: { c0: '待审核卡片', c2: statusByRow.get('r_review')! } },
+      ];
+      return all;
+    };
+
+    const taskStates: Record<string, BaseGridTaskRowState> = {
+      r_todo: {
+        rowId: 'r_todo',
+        claimantLabel: null,
+        lastActivityAt: null,
+        actions: {
+          claim: { visible: true, disabled: true },
+          submit: { visible: false, disabled: true },
+          release: { visible: false, disabled: true },
+          reclaim: { visible: false, disabled: false },
+          approve: { visible: false, disabled: false },
+          return: { visible: false, disabled: false },
+        },
+      },
+      r_doing: {
+        rowId: 'r_doing',
+        claimantLabel: '写作 Agent',
+        claimedByOther: true,
+        lastActivityAt: Date.now() - 60_000,
+        actions: {
+          claim: { visible: false, disabled: true },
+          submit: { visible: false, disabled: true },
+          release: { visible: false, disabled: true },
+          reclaim: { visible: true, disabled: false },
+          approve: { visible: false, disabled: false },
+          return: { visible: false, disabled: false },
+        },
+      },
+      r_review: {
+        rowId: 'r_review',
+        claimantLabel: null,
+        claimedByOther: false,
+        lastActivityAt: Date.now() - 30_000,
+        actions: {
+          claim: { visible: false, disabled: true },
+          submit: { visible: false, disabled: true },
+          release: { visible: false, disabled: true },
+          reclaim: { visible: false, disabled: false },
+          approve: { visible: true, disabled: false },
+          return: { visible: true, disabled: false },
+        },
+      },
+    };
+
+    const tasks: BaseGridTaskPort = {
+      getRowState: row => taskStates[row.rowId] ?? null,
+      async executeAction(req) {
+        taskCalls.push(req);
+        if (req.action === 'return') {
+          statusByRow.set(req.rowId, 'st_todo');
+          taskStates[req.rowId] = { ...taskStates.r_todo, rowId: req.rowId };
+        } else if (req.action === 'reclaim') {
+          statusByRow.set(req.rowId, 'st_todo');
+          taskStates[req.rowId] = { ...taskStates.r_todo, rowId: req.rowId };
+        }
+        return { ok: true, version: req.version + 1, rowState: taskStates[req.rowId] };
+      },
+    };
+
+    const source: BaseRowWindowSource = {
+      async groups() {
+        const all = rowsByLane();
+        return {
+          groups: ['st_todo', 'st_doing', 'st_review'].map(key => ({
+            key,
+            count: all.filter(r => r.cells.c2 === key).length,
+          })),
+          version: { dataRevision: 1, definitionRevision: 1, orderRevision: 1 },
+        };
+      },
+      async readWindow(req) {
+        const key = req.group?.key;
+        const matched = rowsByLane().filter(r => r.cells.c2 === key);
+        return { start: 0, rows: matched, nextCursor: null };
+      },
+      async count() {
+        return 3;
+      },
+      async locate() {
+        return 0;
+      },
+      subscribe() {
+        return () => {};
+      },
+      async writeCell(req) {
+        return {
+          ok: true,
+          result: { rowId: req.rowId, columnId: req.columnId, version: req.expectedVersion + 1 },
+        };
+      },
+    };
+
+    const columns: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '任务标题', type: 'text', width: 180 },
+      {
+        id: 'c2',
+        label: '状态',
+        type: 'status',
+        width: 120,
+        options: [
+          { id: 'st_todo', name: '待办', category: 'todo', color: 'gray' },
+          { id: 'st_doing', name: '进行中', category: 'doing', color: 'blue' },
+          { id: 'st_review', name: '待审核', category: 'review', color: 'orange' },
+        ],
+      },
+    ];
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseBoardView, {
+          table: {
+            source,
+            containerId: 'tbl_board_tasks',
+            columnIds: columns.map(c => c.id),
+            sorts: [],
+            tasks,
+          },
+          columns,
+          groupColumnId: 'c2',
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_key, fallback) => fallback,
+    });
+
+    try {
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600);
+      app.mount(host);
+      await nextTick();
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-board-card-row-id="r_review"]')).not.toBeNull();
+        expect(host.querySelector('[data-board-card-row-id="r_doing"]')).not.toBeNull();
+      });
+
+      // 卡片正面不堆审批/收回按钮：只有标题按钮和「…」更多按钮。
+      const reviewCard = host.querySelector<HTMLElement>('[data-board-card-row-id="r_review"]')!;
+      expect(reviewCard.querySelectorAll('button')).toHaveLength(2);
+      expect(reviewCard.textContent).not.toContain('通过');
+      expect(reviewCard.textContent).not.toContain('退回');
+
+      // 待办卡片菜单不含任务动作。
+      host.querySelector<HTMLButtonElement>('[data-board-card-menu="r_todo"]')?.click();
+      await nextTick();
+      const todoMenu = document.body.querySelector<HTMLElement>('[data-board-card-menu-panel="true"]')!;
+      expect(todoMenu.textContent).not.toContain('通过');
+      expect(todoMenu.textContent).not.toContain('收回');
+      expect(todoMenu.textContent).not.toContain('领取');
+      host.querySelector<HTMLButtonElement>('[data-board-card-menu="r_todo"]')?.click();
+      await nextTick();
+
+      // 待审核卡片菜单含“通过”“退回”；点“退回”弹出意见浮层并阻止空提交。
+      host.querySelector<HTMLButtonElement>('[data-board-card-menu="r_review"]')?.click();
+      await nextTick();
+      const reviewMenu = document.body.querySelector<HTMLElement>('[data-board-card-menu-panel="true"]')!;
+      expect(reviewMenu.textContent).toContain('通过');
+      expect(reviewMenu.textContent).toContain('退回');
+      const returnOpt = Array.from(reviewMenu.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+        el => el.textContent?.trim() === '退回'
+      )!;
+      returnOpt.click();
+      await nextTick();
+
+      const popover = document.body.querySelector<HTMLElement>('[data-task-return-popover="true"]')!;
+      expect(popover).not.toBeNull();
+      const submitBtn = popover.querySelector<HTMLButtonElement>('[data-task-return-submit="true"]')!;
+      expect(submitBtn.disabled).toBe(true);
+      const textarea = popover.querySelector<HTMLTextAreaElement>('textarea')!;
+      textarea.value = '请补充数据来源说明';
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+      submitBtn.click();
+
+      await vi.waitFor(() => {
+        expect(taskCalls).toContainEqual(
+          expect.objectContaining({
+            rowId: 'r_review',
+            action: 'return',
+            note: '请补充数据来源说明',
+          })
+        );
+      });
+
+      // 进行中卡片菜单含“收回”；点击弹出 AlertDialog 确认后执行 reclaim。
+      host.querySelector<HTMLButtonElement>('[data-board-card-menu="r_doing"]')?.click();
+      await nextTick();
+      const doingMenu = document.body.querySelector<HTMLElement>('[data-board-card-menu-panel="true"]')!;
+      expect(doingMenu.textContent).toContain('收回');
+      const reclaimOpt = Array.from(doingMenu.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+        el => el.textContent?.trim() === '收回'
+      )!;
+      reclaimOpt.click();
+      await nextTick();
+
+      expect(document.body.textContent).toContain('原领取者之后的提交会被拒绝');
+      const confirmBtn = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button')).find(
+        btn => btn.textContent?.trim() === '确认收回'
+      )!;
+      confirmBtn.click();
+      await vi.waitFor(() => {
+        expect(taskCalls).toContainEqual(
+          expect.objectContaining({ rowId: 'r_doing', action: 'reclaim' })
+        );
+      });
     } finally {
       app.unmount();
       host.remove();

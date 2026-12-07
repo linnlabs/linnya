@@ -50,6 +50,7 @@ export interface GridRuntimeOptions {
   readonly copyLimits?: GridCopyLimits;
   readonly pasteLimits?: GridPasteLimits;
   readonly translate?: Ref<GridTranslateFn>;
+  readonly onCellWriteConfirmed?: (rowId: string, columnId: string, version: number) => void;
 }
 
 /**
@@ -125,10 +126,11 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     value: JsonValue,
     version: number
   ): boolean {
-    if (grouping.isGrouped.value) {
-      return grouping.applyConfirmedCellWrite(rowId, columnId, value, version);
-    }
-    return windowController.applyConfirmedCellWrite(rowId, columnId, value, version);
+    const applied = grouping.isGrouped.value
+      ? grouping.applyConfirmedCellWrite(rowId, columnId, value, version)
+      : windowController.applyConfirmedCellWrite(rowId, columnId, value, version);
+    options.onCellWriteConfirmed?.(rowId, columnId, version);
+    return applied;
   }
 
   function refreshActiveRows(): void {

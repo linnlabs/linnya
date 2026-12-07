@@ -8,14 +8,17 @@ import type { GenerationKind } from '../functions/gridGeneration';
 import type { useGridColumnMenu } from '../orchestration/useGridColumnMenu';
 import type { useGridEditController } from '../orchestration/useGridEditController';
 import type { useGridGeneration } from '../orchestration/useGridGeneration';
+import type { useGridTasks } from '../orchestration/useGridTasks';
 import BaseGridColumnDialogs from './BaseGridColumnDialogs.vue';
 import BaseGridColumnMenu, { type GridColumnGenerationAction } from './BaseGridColumnMenu.vue';
 import BaseGridFloatingEditor from './BaseGridFloatingEditor.vue';
 import BaseGridGenerationDialog from './BaseGridGenerationDialog.vue';
+import BaseTaskActionDialogs from './BaseTaskActionDialogs.vue';
 
 type GridEditController = ReturnType<typeof useGridEditController>;
 type GridColumnMenuController = ReturnType<typeof useGridColumnMenu>;
 type GridGenerationController = ReturnType<typeof useGridGeneration>;
+type GridTasksController = ReturnType<typeof useGridTasks>;
 
 const props = defineProps<{
   table: BaseGridTableSource;
@@ -31,6 +34,7 @@ const props = defineProps<{
   editController: GridEditController;
   columnMenu: GridColumnMenuController;
   generation: GridGenerationController;
+  tasks: GridTasksController;
   translate: GridTranslateFn;
   onCommitEdit: (reason: GridEditCommitReason) => void;
   onCommitDirectValue: (value: JsonValue, reason: GridEditCommitReason) => void;
@@ -146,5 +150,16 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
     @submit-rollout="generation.submitRollout"
     @save-settings="generation.saveColumnSettings"
     @open-model-settings="emit('openModelSettings', $event)"
+  />
+
+  <BaseTaskActionDialogs
+    :pending-reclaim="tasks.pendingReclaim.value"
+    :pending-return="tasks.pendingReturn.value"
+    :busy="Boolean(tasks.busyRowId.value)"
+    :translate="translate"
+    @confirm-reclaim="() => void tasks.confirmReclaim()"
+    @update:return-draft="tasks.updateReturnDraft"
+    @submit-return="() => void tasks.submitPendingReturn()"
+    @cancel="tasks.cancelPendingDialog"
   />
 </template>

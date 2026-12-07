@@ -10,17 +10,18 @@ import {
   useHoverTooltipService,
 } from '@linnya/renderer-ui';
 import { ChevronIcon, CloseIcon, LinkIcon } from '@linnya/renderer-ui/icons';
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, watch } from 'vue';
 import {
   BaseGridCellEditor,
+  BaseTaskActionDialogs,
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
   resolveCellEditorRegistration,
   resolveGridText,
   useGridTasks,
   type BaseGridColumn,
   type BaseGridTableSource,
-  type BaseGridTaskActionKind,
   type BaseGridTaskActionRequest,
+  type BaseGridTaskNoteEntry,
   type GridCellEditorRegistry,
   type GridEditCommitReason,
   type GridTranslateFn,
@@ -90,10 +91,66 @@ const tasks = useGridTasks({
 
 const taskRowState = computed(() => tasks.getRowState(detail.record.value ?? undefined));
 
-function handleDetailTaskAction(kind: BaseGridTaskActionKind, note?: string): void {
+// 端口既可在 getRowState 内联交付 notes，也可通过 readNotes 按行按需异步加载历史意见与交付说明。
+const asyncTaskNotes = shallowRef<readonly BaseGridTaskNoteEntry[] | null>(null);
+let taskNotesLoadGen = 0;
+
+async function refreshTaskNotes(): Promise<void> {
+  const port = props.table.tasks;
+  const rec = detail.record.value;
+  if (!port?.readNotes || !rec) {
+    asyncTaskNotes.value = null;
+    return;
+  }
+  const gen = ++taskNotesLoadGen;
+  try {
+    const entries = await port.readNotes(props.table.containerId, rec.rowId);
+    if (gen !== taskNotesLoadGen) return;
+    asyncTaskNotes.value = entries;
+  } catch {
+    if (gen === taskNotesLoadGen) {
+      asyncTaskNotes.value = null;
+    }
+  }
+}
+
+watch(
+  () => [
+    props.table.tasks,
+    props.table.containerId,
+    detail.record.value?.rowId,
+    detail.record.value?.version,
+  ],
+  () => {
+    void refreshTaskNotes();
+  },
+  { immediate: true }
+);
+
+const taskNotes = computed<readonly BaseGridTaskNoteEntry[]>(
+  () => asyncTaskNotes.value ?? taskRowState.value?.notes ?? []
+);
+
+function handleDetailApprove(): void {
   const rec = detail.record.value;
   if (!rec) return;
-  void tasks.executeTaskAction(rec, kind, note);
+  void tasks.executeTaskAction(rec, 'approve');
+}
+
+function handleDetailRequestReclaim(): void {
+  const rec = detail.record.value;
+  if (!rec) return;
+  tasks.requestHumanAction(rec, 'reclaim');
+}
+
+async function handleDetailSubmitReturn(note: string): Promise<boolean> {
+  const rec = detail.record.value;
+  if (!rec) return false;
+  const ok = await tasks.executeTaskAction(rec, 'return', note);
+  if (ok) {
+    void refreshTaskNotes();
+  }
+  return ok;
 }
 
 const titleRegistration = computed(() =>
@@ -376,14 +433,17 @@ useEscapeLayer({
         <BaseRecordDetailTaskSection
           v-if="taskRowState"
           :state="taskRowState"
+          :notes="taskNotes"
           :busy="tasks.busyRowId.value === detail.record.value.rowId"
           :notice="
             tasks.taskNotice.value?.rowId === detail.record.value.rowId
               ? tasks.taskNotice.value
               : null
           "
+          :submit-return="handleDetailSubmitReturn"
           :translate="translate"
-          @action="handleDetailTaskAction"
+          @approve="handleDetailApprove"
+          @request-reclaim="handleDetailRequestReclaim"
           @clear-notice="tasks.clearNotice"
         />
 
@@ -474,6 +534,16 @@ useEscapeLayer({
       @cancel="handleCancelEdit"
       @resolve-conflict-use-mine="() => void detail.editController.resolveConflictUseMine()"
       @resolve-conflict-use-latest="detail.editController.resolveConflictUseLatest"
+    />
+
+    <BaseTaskActionDialogs
+      :pending-reclaim="tasks.pendingReclaim.value"
+      :pending-return="null"
+      :show-return-popover="false"
+      :busy="Boolean(tasks.busyRowId.value)"
+      :translate="translate"
+      @confirm-reclaim="() => void tasks.confirmReclaim()"
+      @cancel="tasks.cancelPendingDialog"
     />
   </aside>
 </template>

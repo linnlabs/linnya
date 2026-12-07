@@ -197,4 +197,48 @@ describe('gridGeneration pure functions', () => {
       template: '请结合 {{1}} 和  写摘要 {{2}}',
     });
   });
+
+  it('停止产生的 cancelled 项单独计入 cancelledRowIds，不计为失败且格子不显示失败标记', () => {
+    const progress: BaseGenerationProgress = {
+      state: 'stopped',
+      items: [
+        { id: 'r0', state: 'completed' },
+        { id: 'r1', state: 'failed', reason: 'cancelled' },
+        { id: 'r2', state: 'failed', reason: 'cancelled' },
+        { id: 'r3', state: 'failed', reason: 'provider_rejected' },
+      ],
+    };
+    const stats = computeGenerationBatchStats(progress);
+    expect(stats.completed).toBe(1);
+    expect(stats.failedRowIds).toEqual(['r3']);
+    expect(stats.cancelledRowIds).toEqual(['r1', 'r2']);
+    expect(stats.firstFailureReason).toBe('provider_rejected');
+
+    // 只有 cancelled 且无真实失败时，firstFailureReason 必须为空。
+    const stoppedOnly = computeGenerationBatchStats({
+      state: 'stopped',
+      items: [
+        { id: 'r0', state: 'completed' },
+        { id: 'r1', state: 'failed', reason: 'cancelled' },
+      ],
+    });
+    expect(stoppedOnly.failedRowIds).toEqual([]);
+    expect(stoppedOnly.cancelledRowIds).toEqual(['r1']);
+    expect(stoppedOnly.firstFailureReason).toBeNull();
+
+    // 格子里 cancelled 不返回 failed 状态（保持空格或原值）。
+    const cancelledRow: BaseWindowRow = {
+      rowId: 'r1',
+      version: 1,
+      cells: { c_ai: null },
+      sources: { c_ai: null },
+    };
+    expect(
+      resolveGenerationCellState({
+        column: AI_COL,
+        row: cancelledRow,
+        batchItem: { id: 'r1', state: 'failed', reason: 'cancelled' },
+      })
+    ).toEqual({ kind: 'idle' });
+  });
 });

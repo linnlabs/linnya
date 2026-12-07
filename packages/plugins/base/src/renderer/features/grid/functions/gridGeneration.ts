@@ -44,6 +44,7 @@ export interface GenerationBatchStats {
   readonly running: number;
   readonly queued: number;
   readonly failedRowIds: readonly string[];
+  readonly cancelledRowIds: readonly string[];
   readonly failedModelMissingKind: GenerationKind | null;
   readonly firstFailureReason: string | null;
   readonly firstFailureMessage: string | null;
@@ -81,6 +82,7 @@ export function computeGenerationBatchStats(
   let skippedCount = 0;
   let skippedManualCount = 0;
   const failedRowIds: string[] = [];
+  const cancelledRowIds: string[] = [];
   let failedModelMissingKind: GenerationKind | null = null;
   let firstFailureReason: string | null = null;
   let firstFailureMessage: string | null = null;
@@ -96,6 +98,11 @@ export function computeGenerationBatchStats(
       skippedCount += 1;
       if (item.reason === 'manual_value') skippedManualCount += 1;
     } else if (item.state === 'failed') {
+      // 主动停止产生的 cancelled 属于未执行行，单独统计，不计为真实失败。
+      if (item.reason === 'cancelled') {
+        cancelledRowIds.push(item.id);
+        continue;
+      }
       failedRowIds.push(item.id);
       if (firstFailureReason === null) {
         firstFailureReason = item.reason;
@@ -112,6 +119,7 @@ export function computeGenerationBatchStats(
     running,
     queued,
     failedRowIds,
+    cancelledRowIds,
     failedModelMissingKind,
     firstFailureReason,
     firstFailureMessage,
@@ -123,7 +131,8 @@ export function computeGenerationBatchStats(
 
 /**
  * 汇总 AI 列单个单元格的四种状态（生成中、失败、已过期、人工改写过）及空态。
- * 优先级：运行中/排队 > 失败 > 人工改写（批量会跳过） > 已过期（依据/设置已变） > 正常态。
+ * 优先级：运行中/排队 > 真实失败 > 人工改写（批量会跳过） > 已过期（依据/设置已变） > 正常态。
+ * 停止导致的 cancelled 不显示失败徽标，保持空格或原值。
  */
 export function resolveGenerationCellState(params: {
   readonly column: BaseGridColumn;
@@ -136,7 +145,7 @@ export function resolveGenerationCellState(params: {
   const item = params.batchItem;
   if (item?.state === 'running') return { kind: 'running' };
   if (item?.state === 'queued') return { kind: 'queued' };
-  if (item?.state === 'failed') {
+  if (item?.state === 'failed' && item.reason !== 'cancelled') {
     const message = extractFailedItemMessage(item);
     return {
       kind: 'failed',

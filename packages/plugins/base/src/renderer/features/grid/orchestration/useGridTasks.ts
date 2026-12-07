@@ -6,6 +6,7 @@ import type { GridTranslateFn } from '../definitions/gridMessages';
 import type { BaseGridTableSource } from '../definitions/gridTypes';
 import { formatTaskMessage } from '../definitions/taskMessages';
 import type {
+  BaseGridHumanTaskActionKind,
   BaseGridTaskActionKind,
   BaseGridTaskActionRequest,
   BaseGridTaskRowState,
@@ -17,10 +18,24 @@ export interface GridTaskNotice {
   readonly text: string;
 }
 
+export interface PendingTaskReclaim {
+  readonly row: BaseWindowRow;
+  readonly state: BaseGridTaskRowState;
+}
+
+export interface PendingTaskReturn {
+  readonly row: BaseWindowRow;
+  readonly state: BaseGridTaskRowState;
+  readonly anchorEl: HTMLElement | null;
+  readonly draft: string;
+  readonly error: string | null;
+}
+
 export interface UseGridTasksOptions {
   readonly table: ComputedRef<BaseGridTableSource>;
   readonly translate: ComputedRef<GridTranslateFn>;
   readonly onEmitAction?: (request: BaseGridTaskActionRequest) => void;
+  readonly onActionCommitted?: (rowId: string, action: BaseGridTaskActionKind) => void;
 }
 
 export function formatTaskLastActivity(
@@ -41,11 +56,15 @@ export function formatTaskLastActivity(
 }
 
 /**
- * 任务表交互编排：只读取宿主/端口提供的行投影并派发或转发动作，不在前端推断任务状态机或权限规则。
+ * 任务表协作与人工审核编排：
+ * - 只读取端口提供的动作状态，不在前端推断任务状态机或权限规则；
+ * - 统一收口“收回二次确认”“退回必填意见”与“通过”的执行流程，供网格、详情面板与看板共享。
  */
 export function useGridTasks(options: UseGridTasksOptions) {
   const busyRowId = shallowRef<string | null>(null);
   const taskNotice = shallowRef<GridTaskNotice | null>(null);
+  const pendingReclaim = shallowRef<PendingTaskReclaim | null>(null);
+  const pendingReturn = shallowRef<PendingTaskReturn | null>(null);
   const stateOverrides = shallowRef<
     ReadonlyMap<string, { readonly version: number; readonly state: BaseGridTaskRowState }>
   >(new Map());
@@ -57,6 +76,8 @@ export function useGridTasks(options: UseGridTasksOptions) {
     () => {
       stateOverrides.value = new Map();
       taskNotice.value = null;
+      pendingReclaim.value = null;
+      pendingReturn.value = null;
     }
   );
 
@@ -74,22 +95,37 @@ export function useGridTasks(options: UseGridTasksOptions) {
     taskNotice.value = null;
   }
 
+  function cancelPendingDialog(): void {
+    pendingReclaim.value = null;
+    pendingReturn.value = null;
+  }
+
+  function updateReturnDraft(nextDraft: string): void {
+    const current = pendingReturn.value;
+    if (!current) return;
+    pendingReturn.value = { ...current, draft: nextDraft, error: null };
+  }
+
   async function executeTaskAction(
     row: BaseWindowRow,
     action: BaseGridTaskActionKind,
     note?: string
   ): Promise<boolean> {
+    const trimmedNote = note?.trim() ?? '';
     const request: BaseGridTaskActionRequest = {
       containerId: options.table.value.containerId,
       rowId: row.rowId,
       version: row.version,
       action,
-      ...(note && note.trim().length > 0 ? { note: note.trim() } : {}),
+      ...(trimmedNote.length > 0 ? { note: trimmedNote } : {}),
     };
     options.onEmitAction?.(request);
 
     const exec = options.table.value.tasks?.executeAction;
-    if (!exec) return true;
+    if (!exec) {
+      options.onActionCommitted?.(row.rowId, action);
+      return true;
+    }
 
     busyRowId.value = row.rowId;
     taskNotice.value = null;
@@ -98,7 +134,7 @@ export function useGridTasks(options: UseGridTasksOptions) {
       if (!receipt.ok) {
         const text =
           receipt.code === 'already_claimed' && receipt.claimedByLabel
-            ? formatTaskMessage(options.translate.value, 'base.grid.task.claimConflict', {
+            ? formatTaskMessage(options.translate.value, 'base.grid.task.claimedByOtherConflict', {
                 claimant: receipt.claimedByLabel,
                 reason: receipt.message,
               })
@@ -114,6 +150,7 @@ export function useGridTasks(options: UseGridTasksOptions) {
         next.set(row.rowId, { version: receipt.version, state: receipt.rowState });
         stateOverrides.value = next;
       }
+      options.onActionCommitted?.(row.rowId, action);
       return true;
     } catch (error) {
       taskNotice.value = {
@@ -129,12 +166,76 @@ export function useGridTasks(options: UseGridTasksOptions) {
     }
   }
 
+  /**
+   * 入口动作分发：通过直接执行；收回弹出确认框；退回打开意见输入浮层（详情面板可走就地表单直接调 `executeTaskAction`）。
+   */
+  function requestHumanAction(
+    row: BaseWindowRow,
+    action: BaseGridHumanTaskActionKind,
+    anchorEl?: HTMLElement | null
+  ): void {
+    const state = getRowState(row);
+    if (!state) return;
+    if (action === 'approve') {
+      cancelPendingDialog();
+      void executeTaskAction(row, 'approve');
+      return;
+    }
+    if (action === 'reclaim') {
+      pendingReturn.value = null;
+      pendingReclaim.value = { row, state };
+      return;
+    }
+    pendingReclaim.value = null;
+    pendingReturn.value = {
+      row,
+      state,
+      anchorEl: anchorEl ?? null,
+      draft: '',
+      error: null,
+    };
+  }
+
+  async function confirmReclaim(): Promise<boolean> {
+    const target = pendingReclaim.value;
+    if (!target) return false;
+    pendingReclaim.value = null;
+    return executeTaskAction(target.row, 'reclaim');
+  }
+
+  async function submitPendingReturn(): Promise<boolean> {
+    const target = pendingReturn.value;
+    if (!target) return false;
+    const trimmed = target.draft.trim();
+    if (!trimmed) return false;
+    const ok = await executeTaskAction(target.row, 'return', trimmed);
+    if (ok) {
+      pendingReturn.value = null;
+      return true;
+    }
+    // 端口拒绝时保留用户刚写的意见，并把原因原样反馈到浮层内。
+    if (pendingReturn.value?.row.rowId === target.row.rowId) {
+      pendingReturn.value = {
+        ...pendingReturn.value,
+        error: taskNotice.value?.text ?? null,
+      };
+    }
+    return false;
+  }
+
   return {
     hasTaskPort,
     busyRowId,
     taskNotice,
+    pendingReclaim,
+    pendingReturn,
     getRowState,
     clearNotice,
+    cancelPendingDialog,
+    updateReturnDraft,
+    requestHumanAction,
+    confirmReclaim,
+    submitPendingReturn,
     executeTaskAction,
   };
 }

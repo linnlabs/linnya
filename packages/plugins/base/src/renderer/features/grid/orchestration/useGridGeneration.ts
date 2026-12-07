@@ -19,8 +19,8 @@ import {
   type GenerationBatchStats,
   type GenerationCellState,
   type GenerationKind,
-  type GenerationStaleInfo,
 } from '../functions/gridGeneration';
+import { useGridGenerationStale } from './useGridGenerationStale';
 
 export interface ActiveGenerationBatch {
   readonly batchId: string | null;
@@ -56,6 +56,14 @@ export type ActiveGenerationDialog =
       readonly modelMissingKind: GenerationKind | null;
     }
   | {
+      readonly mode: 'createdSample';
+      readonly column: BaseGridColumn;
+      readonly initialSampleLimit: number;
+      readonly busy: boolean;
+      readonly errorReason: string | null;
+      readonly modelMissingKind: GenerationKind | null;
+    }
+  | {
       readonly mode: 'run';
       readonly column: BaseGridColumn;
       readonly busy: boolean;
@@ -86,11 +94,24 @@ export interface UseGridGenerationOptions {
 export function useGridGeneration(options: UseGridGenerationOptions) {
   const activeDialog = ref<ActiveGenerationDialog | null>(null);
   const batchesByColumn = shallowRef<ReadonlyMap<string, ActiveGenerationBatch>>(new Map());
-  const staleByColumn = shallowRef<ReadonlyMap<string, ReadonlyMap<string, GenerationStaleInfo>>>(
-    new Map()
-  );
   const focusedBannerColumnId = shallowRef<string | null>(null);
-  let staleGen = 0;
+
+  const staleTracker = useGridGenerationStale({
+    table: options.table,
+    allColumns: options.allColumns,
+    isRowInRunningBatch: (columnId, rowId) => {
+      const batch = batchesByColumn.value.get(columnId);
+      return Boolean(batch?.stats.isRunning && batch.itemsByRowId.has(rowId));
+    },
+  });
+  const {
+    staleByColumn,
+    notifyCellWriteConfirmed,
+    refreshStaleForColumn,
+    refreshAllStaleColumns,
+    getRowStaleInfo,
+    getColumnStaleCount,
+  } = staleTracker;
 
   const hasGenerationPort = computed(() => Boolean(options.table.value.source.generation));
   const canCreateAiColumn = computed(() =>
@@ -205,62 +226,6 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
     running => {
       if (running) poller.start(pollRunningBatches, 240);
       else poller.stop();
-    },
-    { immediate: true }
-  );
-
-  async function refreshStaleForColumn(columnId: string): Promise<void> {
-    const gen = options.table.value.source.generation;
-    if (!gen) return;
-    const myGen = ++staleGen;
-    const rowsMap = new Map<string, GenerationStaleInfo>();
-    let offset: number | null = 0;
-    try {
-      while (offset !== null) {
-        const page = await gen.stale({
-          containerId: options.table.value.containerId,
-          columnId,
-          ...(options.table.value.source.layoutTarget?.viewId
-            ? { viewId: options.table.value.source.layoutTarget.viewId }
-            : {}),
-          offset,
-          limit: 500,
-        });
-        if (myGen !== staleGen) return;
-        for (const row of page.rows) {
-          rowsMap.set(row.rowId, {
-            inputsChanged: row.inputsChanged,
-            settingsChanged: row.settingsChanged,
-          });
-        }
-        offset = page.nextOffset;
-        if (rowsMap.size >= 5000) break;
-      }
-      const next = new Map(staleByColumn.value);
-      next.set(columnId, rowsMap);
-      staleByColumn.value = next;
-    } catch {
-      // 过期查询失败时保留上次状态，不阻断表格交互。
-    }
-  }
-
-  function refreshAllStaleColumns(): void {
-    if (!options.table.value.source.generation) return;
-    for (const col of options.allColumns.value) {
-      if (col.generation) {
-        void refreshStaleForColumn(col.id);
-      }
-    }
-  }
-
-  watch(
-    () =>
-      options.allColumns.value
-        .filter(c => Boolean(c.generation))
-        .map(c => `${c.id}:${c.generation?.revision ?? 0}`)
-        .join(','),
-    () => {
-      refreshAllStaleColumns();
     },
     { immediate: true }
   );
@@ -460,13 +425,16 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
         generation: { revision: 1, settings: params.settings },
       };
       options.onColumnCreated?.(createdCol);
-      activeDialog.value = null;
-      return await submitScope({
-        columnId: createdCol.id,
-        columnLabel: createdCol.label,
-        kind: params.settings.kind,
-        scope: { kind: 'sample', limit: params.sampleLimit },
-      });
+      // 建列是异步写回，已脱离原点击手势；停留在“试跑”步骤等待用户二次点击，满足宿主用户手势确认要求。
+      activeDialog.value = {
+        mode: 'createdSample',
+        column: createdCol,
+        initialSampleLimit: params.sampleLimit,
+        busy: false,
+        errorReason: null,
+        modelMissingKind: null,
+      };
+      return true;
     } catch (error) {
       const reason = errorToString(error);
       activeDialog.value = {
@@ -480,10 +448,12 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
   }
 
   async function submitRollout(columnId: string, scope: BaseGenerationScope): Promise<boolean> {
-    const col = findColumn(columnId);
-    if (!col?.generation) return false;
     const dlg = activeDialog.value;
-    if (dlg?.mode === 'run') {
+    const col =
+      findColumn(columnId) ??
+      (dlg?.mode === 'createdSample' && dlg.column.id === columnId ? dlg.column : undefined);
+    if (!col?.generation) return false;
+    if (dlg?.mode === 'run' || dlg?.mode === 'createdSample') {
       activeDialog.value = { ...dlg, busy: true, errorReason: null, modelMissingKind: null };
     }
     const ok = await submitScope({
@@ -492,8 +462,17 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
       kind: col.generation.settings.kind,
       scope,
     });
-    if (ok && activeDialog.value?.mode === 'run') {
+    const cur = activeDialog.value;
+    const isSameDialog =
+      cur &&
+      dlg &&
+      cur.mode === dlg.mode &&
+      (cur.mode === 'run' || cur.mode === 'createdSample') &&
+      cur.column.id === col.id;
+    if (ok && isSameDialog) {
       activeDialog.value = null;
+    } else if (!ok && isSameDialog && cur.busy) {
+      activeDialog.value = { ...cur, busy: false };
     }
     return ok;
   }
@@ -574,6 +553,12 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
     }
   }
 
+  async function continueRemaining(columnId: string): Promise<boolean> {
+    const batch = batchesByColumn.value.get(columnId);
+    if (!batch || batch.stats.cancelledRowIds.length === 0) return false;
+    return await retryFailed(columnId, batch.stats.cancelledRowIds);
+  }
+
   async function stopBatch(columnId: string): Promise<void> {
     const gen = options.table.value.source.generation;
     const batch = batchesByColumn.value.get(columnId);
@@ -613,7 +598,7 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
   function getCellState(column: BaseGridColumn, row: BaseWindowRow | undefined): GenerationCellState {
     if (!column.generation || !row) return { kind: 'idle' };
     const batch = batchesByColumn.value.get(column.id);
-    const staleInfo = staleByColumn.value.get(column.id)?.get(row.rowId);
+    const staleInfo = getRowStaleInfo(column.id, row.rowId);
     return resolveGenerationCellState({
       column,
       row,
@@ -626,13 +611,8 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
     return batchesByColumn.value.get(columnId) ?? null;
   }
 
-  function getColumnStaleCount(columnId: string): number {
-    return staleByColumn.value.get(columnId)?.size ?? 0;
-  }
-
   onScopeDispose(() => {
     poller.stop();
-    staleGen += 1;
   });
 
   return {
@@ -651,8 +631,10 @@ export function useGridGeneration(options: UseGridGenerationOptions) {
     saveColumnSettings,
     regenerateCell,
     retryFailed,
+    continueRemaining,
     stopBatch,
     dismissBatch,
+    notifyCellWriteConfirmed,
     refreshStaleForColumn,
     refreshAllStaleColumns,
     getColumnHeaderState,

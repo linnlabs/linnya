@@ -1,12 +1,18 @@
 <script setup lang="ts">
-import { BaseButton, CustomTextInput, DETAIL_PANE_CLASSES, IconButton } from '@linnya/renderer-ui';
+import {
+  BaseButton,
+  CustomTextarea,
+  DETAIL_PANE_CLASSES,
+  IconButton,
+} from '@linnya/renderer-ui';
 import { ClockIcon, CloseIcon, DocumentPersonIcon } from '@linnya/renderer-ui/icons';
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import {
   defaultTaskTranslate,
   formatTaskLastActivity,
   formatTaskMessage,
-  type BaseGridTaskActionKind,
+  sortAndSliceTaskNotes,
+  type BaseGridTaskNoteEntry,
   type BaseGridTaskRowState,
   type GridTaskNotice,
   type GridTranslateFn,
@@ -16,23 +22,55 @@ import {
 const props = withDefaults(
   defineProps<{
     state: BaseGridTaskRowState;
+    notes?: readonly BaseGridTaskNoteEntry[];
     busy?: boolean;
     notice?: GridTaskNotice | null;
+    submitReturn?: (note: string) => Promise<boolean>;
     translate?: GridTranslateFn;
   }>(),
   {
+    notes: () => [],
     busy: false,
     notice: null,
+    submitReturn: undefined,
     translate: defaultTaskTranslate,
   }
 );
 
 const emit = defineEmits<{
-  action: [kind: BaseGridTaskActionKind, note?: string];
+  approve: [];
+  requestReclaim: [];
   clearNotice: [];
 }>();
 
-const submitNote = ref('');
+const returnFormOpen = ref(false);
+const returnDraft = ref('');
+const returnFormRef = ref<HTMLElement | null>(null);
+const notesExpanded = ref(false);
+
+watch(
+  () => props.state.rowId,
+  () => {
+    returnFormOpen.value = false;
+    returnDraft.value = '';
+    notesExpanded.value = false;
+  }
+);
+
+const slicedNotes = computed(() => sortAndSliceTaskNotes(props.notes));
+const displayedNotes = computed(() =>
+  notesExpanded.value ? slicedNotes.value.all : slicedNotes.value.recent
+);
+
+watch(
+  () => props.state.actions.return?.visible,
+  visible => {
+    if (!visible) {
+      returnFormOpen.value = false;
+      returnDraft.value = '';
+    }
+  }
+);
 
 function tTask(
   key: TaskMessageKey,
@@ -45,18 +83,65 @@ const activityText = computed(() =>
   formatTaskLastActivity(props.state.lastActivityAt, props.translate)
 );
 
-const canShowSubmitNote = computed(
-  () => props.state.actions.submit.visible && !props.state.actions.submit.disabled
+const reclaimAction = computed(() => props.state.actions.reclaim);
+const approveAction = computed(() => props.state.actions.approve);
+const returnAction = computed(() => props.state.actions.return);
+
+const hasAnyHumanAction = computed(() =>
+  Boolean(reclaimAction.value?.visible || approveAction.value?.visible || returnAction.value?.visible)
 );
 
-function handleAction(kind: BaseGridTaskActionKind): void {
-  if (kind === 'submit') {
-    const note = submitNote.value.trim();
-    emit('action', 'submit', note || undefined);
-    submitNote.value = '';
-    return;
+// 直接汇总端口返回的不可用原因并去重，界面不自行推断权限或状态机规则。
+const visibleDisabledReasons = computed<readonly string[]>(() => {
+  const seen = new Set<string>();
+  const list: string[] = [];
+  for (const act of [approveAction.value, returnAction.value, reclaimAction.value]) {
+    const reason = act?.visible && act.disabled ? act.disabledReason?.trim() : '';
+    if (reason && !seen.has(reason)) {
+      seen.add(reason);
+      list.push(reason);
+    }
   }
-  emit('action', kind);
+  return list;
+});
+
+const canSubmitReturn = computed(
+  () =>
+    !props.busy &&
+    Boolean(returnAction.value?.visible && !returnAction.value.disabled) &&
+    returnDraft.value.trim().length > 0
+);
+
+function openReturnForm(): void {
+  if (props.busy || !returnAction.value?.visible || returnAction.value.disabled) return;
+  returnFormOpen.value = true;
+  void nextTick(() => {
+    returnFormRef.value?.querySelector<HTMLTextAreaElement>('textarea')?.focus({
+      preventScroll: true,
+    });
+  });
+}
+
+function cancelReturnForm(): void {
+  returnFormOpen.value = false;
+  returnDraft.value = '';
+}
+
+async function confirmReturn(): Promise<void> {
+  if (!canSubmitReturn.value || !props.submitReturn) return;
+  const note = returnDraft.value.trim();
+  const ok = await props.submitReturn(note);
+  if (ok) {
+    returnFormOpen.value = false;
+    returnDraft.value = '';
+  }
+}
+
+function handleReturnKeydown(event: KeyboardEvent): void {
+  if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && canSubmitReturn.value) {
+    event.preventDefault();
+    void confirmReturn();
+  }
 }
 </script>
 
@@ -114,49 +199,166 @@ function handleAction(kind: BaseGridTaskActionKind): void {
         </IconButton>
       </div>
 
-      <CustomTextInput
-        v-if="canShowSubmitNote"
-        size="compact"
-        :model-value="submitNote"
-        :placeholder="tTask('base.grid.task.submitNotePlaceholder')"
-        :disabled="busy"
-        data-detail-task-note="true"
-        @update:model-value="submitNote = $event"
-      />
+      <div v-if="hasAnyHumanAction" class="base-detail-task__actions">
+        <span
+          v-if="approveAction?.visible"
+          class="base-grid-task__action-wrap"
+          :data-linnya-tooltip="approveAction.disabled ? approveAction.disabledReason : undefined"
+        >
+          <BaseButton
+            size="sm"
+            variant="primary"
+            :disabled="busy || approveAction.disabled"
+            data-detail-task-action="approve"
+            @click="emit('approve')"
+          >
+            {{ tTask('base.grid.task.actionApprove') }}
+          </BaseButton>
+        </span>
+        <span
+          v-if="returnAction?.visible"
+          class="base-grid-task__action-wrap"
+          :data-linnya-tooltip="returnAction.disabled ? returnAction.disabledReason : undefined"
+        >
+          <BaseButton
+            size="sm"
+            variant="secondary"
+            :disabled="busy || returnAction.disabled"
+            data-detail-task-action="return"
+            @click="openReturnForm"
+          >
+            {{ tTask('base.grid.task.actionReturn') }}
+          </BaseButton>
+        </span>
+        <span
+          v-if="reclaimAction?.visible"
+          class="base-grid-task__action-wrap"
+          :data-linnya-tooltip="reclaimAction.disabled ? reclaimAction.disabledReason : undefined"
+        >
+          <BaseButton
+            size="sm"
+            variant="ghost"
+            tone="danger"
+            :disabled="busy || reclaimAction.disabled"
+            data-detail-task-action="reclaim"
+            @click="emit('requestReclaim')"
+          >
+            {{ tTask('base.grid.task.actionReclaim') }}
+          </BaseButton>
+        </span>
+      </div>
 
-      <div class="base-detail-task__actions">
+      <p
+        v-for="reason in visibleDisabledReasons"
+        :key="reason"
+        class="base-detail-task__disabled-reason"
+        data-detail-task-disabled-reason="true"
+      >
+        {{ reason }}
+      </p>
+
+      <div
+        v-if="returnFormOpen && returnAction?.visible && !returnAction.disabled"
+        ref="returnFormRef"
+        class="base-detail-task__return-form"
+        data-detail-task-return-form="true"
+      >
+        <label class="base-detail-task__return-label">
+          {{ tTask('base.grid.task.returnNoteLabel') }}
+        </label>
+        <CustomTextarea
+          size="compact"
+          :rows="2"
+          :auto-grow="true"
+          :model-value="returnDraft"
+          :placeholder="tTask('base.grid.task.returnNotePlaceholder')"
+          :disabled="busy"
+          data-detail-task-return-input="true"
+          @update:model-value="returnDraft = $event"
+          @keydown="handleReturnKeydown"
+        />
+        <p class="base-detail-task__return-hint">
+          {{ tTask('base.grid.task.returnNoteHint') }}
+        </p>
+        <div class="base-detail-task__return-actions">
+          <BaseButton
+            size="sm"
+            variant="ghost"
+            :disabled="busy"
+            data-detail-task-return-cancel="true"
+            @click="cancelReturnForm"
+          >
+            {{ tTask('base.grid.task.cancel') }}
+          </BaseButton>
+          <BaseButton
+            size="sm"
+            variant="primary"
+            :disabled="!canSubmitReturn"
+            data-detail-task-return-submit="true"
+            @click="() => void confirmReturn()"
+          >
+            {{ tTask('base.grid.task.returnConfirm') }}
+          </BaseButton>
+        </div>
+      </div>
+
+      <div
+        v-if="slicedNotes.all.length > 0"
+        class="base-detail-task__notes"
+        data-detail-task-notes="true"
+      >
+        <div class="base-detail-task__notes-head">
+          <span class="base-detail-task__notes-heading">
+            {{ tTask('base.grid.task.notesHeading') }}
+          </span>
+          <span class="base-detail-task__notes-count">{{ slicedNotes.all.length }}</span>
+        </div>
+        <ul class="base-detail-task__notes-list">
+          <li
+            v-for="entry in displayedNotes"
+            :key="entry.id"
+            class="base-detail-task__note-item"
+            data-detail-task-note-item="true"
+            :data-detail-task-note-kind="entry.kind"
+          >
+            <div class="base-detail-task__note-meta">
+              <span
+                class="base-detail-task__note-badge"
+                :class="
+                  entry.kind === 'return'
+                    ? 'base-detail-task__note-badge--return'
+                    : 'base-detail-task__note-badge--submit'
+                "
+              >
+                {{
+                  entry.kind === 'return'
+                    ? tTask('base.grid.task.noteKindReturn')
+                    : tTask('base.grid.task.noteKindSubmit')
+                }}
+              </span>
+              <span v-if="entry.authorLabel" class="base-detail-task__note-author">
+                {{ entry.authorLabel }}
+              </span>
+              <span v-if="entry.createdAt !== null" class="base-detail-task__note-time">
+                {{ formatTaskLastActivity(entry.createdAt, translate) }}
+              </span>
+            </div>
+            <p class="base-detail-task__note-body">{{ entry.note }}</p>
+          </li>
+        </ul>
         <BaseButton
-          v-if="state.actions.claim.visible"
-          size="sm"
-          variant="secondary"
-          :disabled="busy || state.actions.claim.disabled"
-          :title="state.actions.claim.disabledReason"
-          data-detail-task-action="claim"
-          @click="handleAction('claim')"
-        >
-          {{ tTask('base.grid.task.actionClaim') }}
-        </BaseButton>
-        <BaseButton
-          v-if="state.actions.submit.visible"
-          size="sm"
-          variant="primary"
-          :disabled="busy || state.actions.submit.disabled"
-          :title="state.actions.submit.disabledReason"
-          data-detail-task-action="submit"
-          @click="handleAction('submit')"
-        >
-          {{ tTask('base.grid.task.actionSubmit') }}
-        </BaseButton>
-        <BaseButton
-          v-if="state.actions.release.visible"
+          v-if="slicedNotes.hiddenCount > 0"
           size="sm"
           variant="ghost"
-          :disabled="busy || state.actions.release.disabled"
-          :title="state.actions.release.disabledReason"
-          data-detail-task-action="release"
-          @click="handleAction('release')"
+          class="base-detail-task__notes-toggle"
+          data-detail-task-notes-toggle="true"
+          @click="notesExpanded = !notesExpanded"
         >
-          {{ tTask('base.grid.task.actionRelease') }}
+          {{
+            notesExpanded
+              ? tTask('base.grid.task.notesCollapse')
+              : tTask('base.grid.task.notesExpandMore', { count: slicedNotes.hiddenCount })
+          }}
         </BaseButton>
       </div>
     </div>

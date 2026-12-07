@@ -7,7 +7,7 @@ import {
   formatGridMessage,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import type { BaseGridTaskActionKind, BaseGridTaskRowState } from '../definitions/taskTypes';
+import type { BaseGridHumanTaskActionKind, BaseGridTaskRowState } from '../definitions/taskTypes';
 import BaseGridTaskRowCell from './BaseGridTaskRowCell.vue';
 
 const props = withDefaults(
@@ -32,7 +32,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-  taskAction: [kind: BaseGridTaskActionKind];
+  taskAction: [kind: BaseGridHumanTaskActionKind, anchorEl: HTMLElement | null];
   insertBelow: [];
   deleteSelected: [];
 }>();
@@ -53,7 +53,7 @@ const emit = defineEmits<{
       :busy="taskBusy"
       :show-actions="showTaskActions"
       :translate="translate"
-      @action="emit('taskAction', $event)"
+      @action="(kind, anchorEl) => emit('taskAction', kind, anchorEl)"
     />
     <span
       v-else-if="!hasTaskPort && (canInsertRows || canDeleteRows) && isRowActive"

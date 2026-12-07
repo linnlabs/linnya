@@ -124,6 +124,12 @@ watch(
       sampleMode.value = 'default';
       return;
     }
+    if (dlg.mode === 'createdSample') {
+      const createdSettings = dlg.column.generation?.settings;
+      if (createdSettings) kind.value = createdSettings.kind;
+      sampleMode.value = dlg.initialSampleLimit === 1 ? 'one' : 'default';
+      return;
+    }
     const existing = dlg.column.generation?.settings;
     if (existing) {
       kind.value = existing.kind;
@@ -231,6 +237,9 @@ const dialogTitle = computed(() => {
   if (dlg.mode === 'create') {
     return tGen('base.grid.generation.createTitle', { column: dlg.sourceColumn.label });
   }
+  if (dlg.mode === 'createdSample') {
+    return tGen('base.grid.generation.createdSampleTitle', { column: dlg.column.label });
+  }
   if (dlg.mode === 'run') {
     return tGen('base.grid.generation.runTitle', { column: dlg.column.label });
   }
@@ -334,7 +343,7 @@ function handleSaveConfigure(): void {
 }
 
 function handleRunSample(): void {
-  if (props.dialog?.mode !== 'run') return;
+  if (props.dialog?.mode !== 'run' && props.dialog?.mode !== 'createdSample') return;
   emit('submitRollout', props.dialog.column.id, {
     kind: 'sample',
     limit: effectiveSampleLimit.value,
@@ -521,6 +530,57 @@ function handleRunRollout(): void {
         </div>
       </template>
 
+      <!-- 建列成功后的试跑确认步骤：由用户二次点击直接触发宿主确认与试跑 -->
+      <template v-else-if="dialog.mode === 'createdSample'">
+        <div
+          v-if="unavailableModelReason"
+          class="base-grid-gen__model-alert"
+          role="alert"
+          data-generation-model-unavailable="true"
+        >
+          <span class="base-grid-gen__model-alert-text">{{ unavailableModelReason }}</span>
+          <BaseButton
+            variant="secondary"
+            size="sm"
+            data-generation-configure-model="true"
+            @click="emit('openModelSettings', kind)"
+          >
+            <template #icon><SettingsIcon /></template>
+            {{ tGen('base.grid.generation.openModelSettings') }}
+          </BaseButton>
+        </div>
+
+        <div class="base-grid-gen__sample-card" data-generation-created-summary="true">
+          <p class="base-grid-gen__hint">{{ tGen('base.grid.generation.createdSampleHint') }}</p>
+        </div>
+
+        <div class="base-grid-gen__field">
+          <span class="base-grid-gen__label">
+            {{ tGen('base.grid.generation.sampleSectionLabel') }}
+          </span>
+          <div class="base-grid-gen__radio-row">
+            <CustomRadio
+              :model-value="sampleMode"
+              value="default"
+              name="gen-created-sample-size"
+              data-generation-sample-default="true"
+              @update:model-value="sampleMode = $event"
+            >
+              {{ tGen('base.grid.generation.sampleDefault', { count: defaultSampleCount }) }}
+            </CustomRadio>
+            <CustomRadio
+              :model-value="sampleMode"
+              value="one"
+              name="gen-created-sample-size"
+              data-generation-sample-one="true"
+              @update:model-value="sampleMode = $event"
+            >
+              {{ tGen('base.grid.generation.sampleOne') }}
+            </CustomRadio>
+          </div>
+        </div>
+      </template>
+
       <!-- 试跑后铺开 / 批量生成 -->
       <BaseGridGenerationRolloutPanel
         v-else-if="dialog.mode === 'run'"
@@ -552,7 +612,11 @@ function handleRunRollout(): void {
     <template #footer>
       <div class="base-grid__dialog-footer">
         <BaseButton variant="secondary" size="sm" :disabled="dialog.busy" @click="emit('close')">
-          {{ tGrid('base.grid.action.cancel') }}
+          {{
+            dialog.mode === 'createdSample'
+              ? tGen('base.grid.generation.sampleLater')
+              : tGrid('base.grid.action.cancel')
+          }}
         </BaseButton>
 
         <template v-if="dialog.mode === 'create'">
@@ -563,7 +627,19 @@ function handleRunRollout(): void {
             data-generation-submit="true"
             @click="handleCreateSubmit"
           >
-            {{ tGen('base.grid.generation.createAndSample', { count: effectiveSampleLimit }) }}
+            {{ tGen('base.grid.generation.createColumn') }}
+          </BaseButton>
+        </template>
+
+        <template v-else-if="dialog.mode === 'createdSample'">
+          <BaseButton
+            variant="primary"
+            size="sm"
+            :disabled="dialog.busy || Boolean(unavailableModelReason)"
+            data-generation-start-sample="true"
+            @click="handleRunSample"
+          >
+            {{ tGen('base.grid.generation.startSample', { count: effectiveSampleLimit }) }}
           </BaseButton>
         </template>
 

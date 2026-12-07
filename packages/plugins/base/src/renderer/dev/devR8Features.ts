@@ -6,7 +6,7 @@ import type {
   BaseWindowRow,
 } from '@plugin/base/shared';
 import type { BaseGridColumn, BaseGridTableSource } from '../features/grid';
-import { createDevGenerationPort } from './devGenerationPort';
+import { createDevGenerationController } from './devGenerationPort';
 import { createDevTaskPort } from './devTaskPort';
 
 export interface DevR8FeatureFlags {
@@ -60,9 +60,9 @@ export function enhanceDevPresetForR8(params: {
     for (const l of listeners) l({ containerId: params.baseTable.containerId, rowId, version });
   }
 
-  const generation =
+  const generationController =
     flags.withAi || flags.missingImageModel
-      ? createDevGenerationPort({
+      ? createDevGenerationController({
           getRowCount: () => params.totalRows,
           getRowCells: idx => ({ c0: `第 ${(idx % 6) + 1} 章关键任务 #${idx + 1}` }),
           writeGeneratedCell: (rowId, columnId, value, batchId) => {
@@ -73,6 +73,7 @@ export function enhanceDevPresetForR8(params: {
           missingImageModel: flags.missingImageModel,
         })
       : undefined;
+  const generation = generationController?.port;
 
   const columnOperations: BaseColumnOperations | undefined =
     flags.withAi || flags.missingImageModel
@@ -122,6 +123,13 @@ export function enhanceDevPresetForR8(params: {
         unsub();
       };
     },
+    async writeCell(req) {
+      const res = await orig.writeCell(req);
+      if (res.ok) {
+        generationController?.markInputColumnEdited(req.rowId, req.columnId);
+      }
+      return res;
+    },
     async readWindow(req) {
       const page = await orig.readWindow(req);
       const rows: BaseWindowRow[] = page.rows.map(row => {
@@ -140,6 +148,15 @@ export function enhanceDevPresetForR8(params: {
             };
           } else if (row.rowId === 'r0') {
             nextCells.c_ai = '第 3 章关键帧审校要点摘要';
+            nextSources.c_ai = {
+              kind: 'generation',
+              batchId: 'seed_batch',
+              settingsRevision: 1,
+              inputRevision: 1,
+              modelId: 'linnya-writer',
+            };
+          } else if (row.rowId === 'r1') {
+            nextCells.c_ai = '第 2 章分镜节奏与配乐要点';
             nextSources.c_ai = {
               kind: 'generation',
               batchId: 'seed_batch',
@@ -172,8 +189,16 @@ export function enhanceDevPresetForR8(params: {
 
   const tasks = flags.withTasks
     ? createDevTaskPort({
-        writeStatusCell: (rowId, statusId) => {
-          const nextVer = (statusOverrides.get(rowId)?.version ?? 1) + 1;
+        writeStatusCell: async (rowId, statusId) => {
+          const prevVer = statusOverrides.get(rowId)?.version ?? 1;
+          const res = await orig.writeCell({
+            containerId: params.baseTable.containerId,
+            rowId,
+            columnId: 'c2',
+            expectedVersion: prevVer,
+            value: statusId,
+          });
+          const nextVer = res.ok ? res.result.version : prevVer + 1;
           statusOverrides.set(rowId, { version: nextVer, statusId });
           emitLocalChange(rowId, nextVer);
           return nextVer;

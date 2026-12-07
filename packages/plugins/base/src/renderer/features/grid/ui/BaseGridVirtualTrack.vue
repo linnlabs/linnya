@@ -1,0 +1,229 @@
+<script setup lang="ts">
+import type { BaseWindowRow } from '@plugin/base/shared';
+import type { SemanticRecordCellSource } from '@plugin/backend/semanticRecords';
+import type { GridCellEditorRegistration } from '../definitions/cellEditorRegistry';
+import type { GridTranslateFn } from '../definitions/gridMessages';
+import type { BaseGridColumn, BaseGridRowHeight, BaseGridTableSource } from '../definitions/gridTypes';
+import {
+  shouldUseMultilineEditor,
+  type GridEditCommitReason,
+  type GridEditSession,
+} from '../functions/cellEditors';
+import type { GenerationCellState, GenerationKind } from '../functions/gridGeneration';
+import type { GridBatchCellIssue } from '../functions/gridPasteAndFill';
+import type { VirtualColumnEntry } from '../orchestration/useGridColumnLayout';
+import BaseGridCellDisplay from './BaseGridCellDisplay.vue';
+import BaseGridCellEditor from './BaseGridCellEditor.vue';
+import BaseGridCellSourceBadge from './BaseGridCellSourceBadge.vue';
+import BaseGridGenerationCellBadge from './BaseGridGenerationCellBadge.vue';
+
+const props = defineProps<{
+  rowIndex: number;
+  record: BaseWindowRow | undefined;
+  virtualColumns: readonly VirtualColumnEntry[];
+  scrollableTotalWidth: number;
+  isActionColumnSticky: boolean;
+  rowHeight: BaseGridRowHeight;
+  maxEditorHeight: number;
+  openUpward: boolean;
+  table: BaseGridTableSource;
+  editSession: GridEditSession | null;
+  activeEditErrorMessage: string | null;
+  hasGenerationPort: boolean;
+  translate: GridTranslateFn;
+  isInlineEditingCell: (rowId: string | undefined, columnId: string) => boolean;
+  isGridCellActive: (rowIndex: number, rowId: string | null, columnId: string) => boolean;
+  isGridCellSelected: (
+    rowIndex: number,
+    rowId: string | null,
+    columnId: string,
+    columnIndex: number
+  ) => boolean;
+  isCellInFillPreview: (rowIndex: number, columnIndex: number) => boolean;
+  isFillHandleCell: (rowIndex: number, columnIndex: number) => boolean;
+  getCellIssue: (
+    rowIndex: number,
+    rowId: string | null,
+    columnId: string
+  ) => GridBatchCellIssue | null | undefined;
+  formatPlainCell: (
+    record: BaseWindowRow | undefined,
+    column: BaseGridColumn,
+    registration: GridCellEditorRegistration,
+    pendingPlaceholder: string
+  ) => string;
+  isRichCellDisplay: (registration: GridCellEditorRegistration) => boolean;
+  getVisibleGenerationBadge: (
+    rowIndex: number,
+    column: BaseGridColumn,
+    record: BaseWindowRow | undefined
+  ) => GenerationCellState | null;
+  isCellHoveredOrActive: (rowIndex: number, columnId: string) => boolean;
+  getHoveredCellSource: (
+    rowIndex: number,
+    record: BaseWindowRow | undefined,
+    columnId: string
+  ) => SemanticRecordCellSource | null;
+}>();
+
+const emit = defineEmits<{
+  'update:draft': [value: string];
+  commit: [reason: GridEditCommitReason];
+  cancel: [];
+  resolveConflictUseMine: [];
+  resolveConflictUseLatest: [];
+  blurOutside: [event: FocusEvent];
+  fillHandleMouseDown: [event: MouseEvent];
+  retryGeneration: [columnId: string, rowId: string];
+  regenerateCell: [columnId: string, rowId: string];
+  openModelSettings: [kind: GenerationKind];
+}>();
+</script>
+
+<template>
+  <div
+    class="base-grid__scroll-track"
+    :style="
+      props.isActionColumnSticky
+        ? { minWidth: `${props.scrollableTotalWidth}px` }
+        : { flex: '0 0 auto', width: `${props.scrollableTotalWidth}px` }
+    "
+  >
+    <div
+      v-for="entry in props.virtualColumns"
+      :key="entry.column.id"
+      class="base-grid__cell base-grid__cell--virtual"
+      :class="{
+        'base-grid__cell--numeric': entry.registration.numeric,
+        'base-grid__cell--pending': !props.record,
+        'base-grid__cell--editing': props.isInlineEditingCell(
+          props.record?.rowId,
+          entry.column.id
+        ),
+      }"
+      role="gridcell"
+      :aria-colindex="entry.columnIndex + 1"
+      :tabindex="
+        props.isGridCellActive(props.rowIndex, props.record?.rowId ?? null, entry.column.id)
+          ? 0
+          : -1
+      "
+      :aria-selected="
+        props.isGridCellSelected(
+          props.rowIndex,
+          props.record?.rowId ?? null,
+          entry.column.id,
+          entry.columnIndex
+        )
+          ? 'true'
+          : 'false'
+      "
+      :aria-readonly="entry.readonly ? 'true' : undefined"
+      :data-row-index="props.rowIndex"
+      :data-row-id="props.record?.rowId"
+      :data-column-id="entry.column.id"
+      :data-active="
+        props.isGridCellActive(props.rowIndex, props.record?.rowId ?? null, entry.column.id)
+          ? 'true'
+          : undefined
+      "
+      :data-selected="
+        props.isGridCellSelected(
+          props.rowIndex,
+          props.record?.rowId ?? null,
+          entry.column.id,
+          entry.columnIndex
+        )
+          ? 'true'
+          : undefined
+      "
+      :data-fill-preview="
+        props.isCellInFillPreview(props.rowIndex, entry.columnIndex) ? 'true' : undefined
+      "
+      :data-issue="
+        props.getCellIssue(props.rowIndex, props.record?.rowId ?? null, entry.column.id)
+          ? 'true'
+          : undefined
+      "
+      :title="
+        props.getCellIssue(props.rowIndex, props.record?.rowId ?? null, entry.column.id)?.message ??
+        undefined
+      "
+      :style="{
+        width: `${entry.virtual.size}px`,
+        transform: `translateX(${entry.offsetInTrack}px)`,
+      }"
+    >
+      <BaseGridCellEditor
+        v-if="
+          props.editSession && props.isInlineEditingCell(props.record?.rowId, entry.column.id)
+        "
+        :draft="props.editSession.draft"
+        :input-mode="entry.registration.inputMode"
+        :align="entry.registration.align"
+        :error-message="props.activeEditErrorMessage"
+        :conflict="props.editSession.conflict"
+        :submitting="props.editSession.submitting"
+        :field-label="entry.column.label"
+        :translate="props.translate"
+        :multiline="
+          shouldUseMultilineEditor({
+            registration: entry.registration,
+            columnMultiline: entry.column.multiline,
+            rowHeight: props.rowHeight,
+            draft: props.editSession.draft,
+          })
+        "
+        :row-height="props.rowHeight"
+        :max-editor-height="props.maxEditorHeight"
+        :open-upward="props.openUpward"
+        @update:draft="emit('update:draft', $event)"
+        @commit="emit('commit', $event)"
+        @cancel="emit('cancel')"
+        @resolve-conflict-use-mine="emit('resolveConflictUseMine')"
+        @resolve-conflict-use-latest="emit('resolveConflictUseLatest')"
+        @blur-outside="emit('blurOutside', $event)"
+      />
+      <BaseGridCellDisplay
+        v-else-if="props.record && props.isRichCellDisplay(entry.registration)"
+        :column="entry.column"
+        :registration="entry.registration"
+        :value="props.record.cells[entry.column.id]"
+        :presentation-text="props.record.presentation?.[entry.column.id]?.text"
+        :readonly="entry.readonly"
+        :resolve-asset-url="props.table.resolveAssetUrl"
+        :open-external-url="props.table.openExternalUrl"
+        :translate="props.translate"
+      />
+      <span
+        v-else-if="props.rowHeight > 36 && !entry.registration.numeric"
+        class="base-grid__cell-clamp"
+      >{{ props.formatPlainCell(props.record, entry.column, entry.registration, '') }}</span>
+      <template v-else>{{
+        props.formatPlainCell(props.record, entry.column, entry.registration, '')
+      }}</template>
+      <BaseGridGenerationCellBadge
+        v-if="props.getVisibleGenerationBadge(props.rowIndex, entry.column, props.record) && props.record"
+        :state="props.getVisibleGenerationBadge(props.rowIndex, entry.column, props.record)!"
+        :can-regenerate="props.hasGenerationPort"
+        :show-hover-action="props.isCellHoveredOrActive(props.rowIndex, entry.column.id)"
+        :translate="props.translate"
+        @retry="emit('retryGeneration', entry.column.id, props.record.rowId)"
+        @regenerate="emit('regenerateCell', entry.column.id, props.record.rowId)"
+        @open-model-settings="emit('openModelSettings', $event)"
+      />
+      <BaseGridCellSourceBadge
+        v-else-if="props.getHoveredCellSource(props.rowIndex, props.record, entry.column.id)"
+        :source="props.getHoveredCellSource(props.rowIndex, props.record, entry.column.id)"
+        :translate="props.translate"
+      />
+      <div
+        v-if="props.isFillHandleCell(props.rowIndex, entry.columnIndex)"
+        class="base-grid__fill-handle"
+        data-fill-handle="true"
+        role="presentation"
+        @mousedown.stop.prevent="emit('fillHandleMouseDown', $event)"
+      />
+    </div>
+  </div>
+</template>
