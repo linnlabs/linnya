@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import type { BaseRecoverableGenerationBatch } from '../base/src/shared/definitions/generation';
+import type { BaseView } from '../base/src/shared/definitions/view';
 import { createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { createPinia } from 'pinia';
@@ -16,12 +17,13 @@ it('mounts the grid with named columns in the active language and keeps a column
   useLocalizationStore(pinia).setCurrentLocale('en-US');
   const table = createMemoryRowWindowSource({ rows: 3, columns: 1, delayMs: 0 });
   const count = vi.spyOn(table.source, 'count');
-  const render = (columnIds: readonly string[]) =>
+  const render = (columnIds: readonly string[], view?: BaseView) =>
     renderToString(
       createSSRApp({
         render: () =>
           h(BaseTable, {
             table: { ...table, columnIds },
+            view,
             columns: [{ id: 'c0', label: 'Supplier', type: 'text', width: 170 }],
             rowHeight: 56,
             emptyText: 'No columns yet',
@@ -37,6 +39,21 @@ it('mounts the grid with named columns in the active language and keeps a column
   expect(grid).toContain('aria-label="Actions"');
   expect(grid).toContain('aria-label="Multidimensional table"');
   expect(count).toHaveBeenCalledOnce();
+  expect(grid).toContain('data-toolbar-trigger="columns"');
+  for (const type of ['kanban', 'gallery'] as const) {
+    const cards = await render(table.columnIds, {
+      id: type,
+      name: type,
+      type,
+      visibleColumns: [{ columnId: 'c0' }],
+      order: { hasSort: false, sorts: [] },
+      filter: { kind: 'all', terms: [] },
+      group: null,
+      rowHeight: 36,
+    });
+    expect(cards).toContain('data-toolbar-trigger="filter"');
+    expect(cards).not.toContain('data-toolbar-trigger="columns"');
+  }
 });
 
 it('keeps attachment identities in the media protocol and delegates a web link to the system browser', async () => {
