@@ -1,6 +1,10 @@
 import { ref, watch } from 'vue';
 import { errorToString } from '@linnya/foundation';
-import type { BaseGridCreateColumnSubmitPayload, BaseGridTableSource } from '../grid';
+import {
+  recordTableUndoStep,
+  type BaseGridCreateColumnSubmitPayload,
+  type BaseGridTableSource,
+} from '../grid';
 import type { BaseCommandReceipt } from '../../../shared/definitions/view';
 import type { BaseColumnTypeId } from '../../../shared/definitions/columnTypes';
 import { appendTableRow, readRelationTables } from '../rowWindowTransport';
@@ -52,7 +56,16 @@ export function useTableStructure(current: () => BaseGridTableSource) {
     }
   }
   function addRow() {
-    return submit(() => appendTableRow(current().containerId));
+    const { containerId } = current();
+    return submit(async () => {
+      const receipt = await appendTableRow(containerId);
+      if (receipt.ok)
+        recordTableUndoStep(containerId, {
+          kind: 'addRows',
+          rows: [{ ...receipt.result, baseVersion: 0 }],
+        });
+      return receipt;
+    });
   }
   function addColumn(spec: BaseGridCreateColumnSubmitPayload) {
     const { source, containerId } = current();

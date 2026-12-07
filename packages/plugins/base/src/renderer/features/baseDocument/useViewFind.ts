@@ -2,13 +2,17 @@ import { watch, type Ref } from 'vue';
 import type { BaseGrid } from '../grid';
 import type { BaseView } from '../../../shared/definitions/view';
 
+type GridHandle = InstanceType<typeof BaseGrid>;
+type FindHandle = Pick<GridHandle, 'getFindState' | 'setFindQuery' | 'closeFind'>;
+
 export function useViewFind(
-  grid: Readonly<Ref<InstanceType<typeof BaseGrid> | null>>,
+  active: Readonly<Ref<FindHandle | null>>,
+  gridGroups: () => ReturnType<GridHandle['getGroups']> | undefined,
   view: () => BaseView | undefined,
   save: (text: string) => void
 ) {
   watch(
-    [grid, () => view()?.id, () => view()?.findText ?? ''],
+    [active, () => view()?.id, () => view()?.findText ?? ''],
     ([instance, id, text], [oldInstance, oldId, oldText]) => {
       if (!instance) return;
       const state = instance.getFindState();
@@ -26,21 +30,21 @@ export function useViewFind(
     { flush: 'post' }
   );
   watch(
-    () => JSON.stringify(grid.value?.getGroups().map(group => [group.keyId, group.count])),
+    () => JSON.stringify(gridGroups()?.map(group => [group.keyId, group.count])),
     () => {
-      const state = grid.value?.getFindState();
+      const state = active.value?.getFindState();
       // 组的计数异步到达，跨组查找必须等网格有了组内序号才能定位。
-      if (view()?.group && state?.open && state.query) grid.value?.setFindQuery(state.query);
+      if (view()?.group && state?.open && state.query) active.value?.setFindQuery(state.query);
     },
     { flush: 'post' }
   );
   return {
     find(text: string) {
-      grid.value?.setFindQuery(text);
+      active.value?.setFindQuery(text);
       save(text);
     },
     closeFind() {
-      grid.value?.closeFind();
+      active.value?.closeFind();
       save('');
     },
   };

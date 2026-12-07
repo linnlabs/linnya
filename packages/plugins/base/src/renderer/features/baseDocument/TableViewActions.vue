@@ -10,7 +10,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ select: [id?: string] }>();
 const { t } = useLocalization();
-const { busy, error, create, rename, duplicate, remove } = useViewActions(
+const { busy, error, create, rename, duplicate, reorder, remove } = useViewActions(
   () => props.target,
   id => emit('select', id)
 );
@@ -30,6 +30,7 @@ function duplicateView(id: string) {
     @create="create($event, t(baseText(`base.document.${$event}`)), views)"
     @rename="rename($event.viewId, $event.name)"
     @duplicate="duplicateView"
+    @reorder="reorder($event, activeViewId)"
     @delete="remove"
   />
   <p v-if="error" role="alert">{{ error }}</p>

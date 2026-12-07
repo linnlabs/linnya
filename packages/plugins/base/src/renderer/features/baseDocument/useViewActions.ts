@@ -59,6 +59,8 @@ export function useViewActions(current: () => ViewActionTarget, select: (id?: st
     error,
     create,
     duplicate,
+    reorder: (ids: readonly string[], active?: string) =>
+      save({ kind: 'reorder', ids: [...ids] }, active),
     rename: (id: string, name: string) => save({ kind: 'update', id, patch: { name } }, id),
     remove: (id: string) => save({ kind: 'remove', id }),
   };

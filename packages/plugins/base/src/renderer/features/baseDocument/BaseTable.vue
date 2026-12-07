@@ -47,6 +47,16 @@ const emit = defineEmits<{
 }>();
 const structure = useTemplateRef<InstanceType<typeof TableStructureActions>>('structure');
 const grid = useTemplateRef<InstanceType<typeof BaseGrid>>('grid');
+const board = useTemplateRef<InstanceType<typeof BaseBoardView>>('board');
+const gallery = useTemplateRef<InstanceType<typeof BaseGalleryView>>('gallery');
+const isGrid = computed(() => !props.view || props.view.type === 'grid');
+const activeView = computed(() =>
+  props.view?.type === 'kanban'
+    ? board.value
+    : props.view?.type === 'gallery'
+      ? gallery.value
+      : grid.value
+);
 const detailRow = shallowRef<string | null>(props.initialRowId ?? null);
 watch(
   () => props.initialRowId,
@@ -122,7 +132,8 @@ function saveCardFields(ids: readonly string[]) {
     emit('settings', { visibleColumns: cardFieldLayout(props.view, ids, allColumns.value[0]?.id) });
 }
 const { find, closeFind } = useViewFind(
-  grid,
+  activeView,
+  () => grid.value?.getGroups(),
   () => props.view,
   findText => emit('settings', { findText })
 );
@@ -149,31 +160,35 @@ const { find, closeFind } = useViewFind(
   </template>
   <template v-if="tableWindow && (tableWindow.columnIds.length || (view && view.type !== 'grid'))">
     <BaseGridViewToolbar
-      v-if="!view || view.type === 'grid'"
+      :show-group="isGrid"
       :columns="allColumns"
       :container-id="tableWindow.containerId"
       :search-relation-targets="tableWindow.searchRelationTargets"
       :list-assignee-candidates="tableWindow.listAssigneeCandidates"
-      :row-height="rowHeight"
+      :row-height="isGrid ? rowHeight : undefined"
       @update:row-height="emit('settings', { rowHeight: $event })"
       :filter="toolbarFilter ?? view?.filter"
       :sorts="view?.order.sorts"
       :group="view?.group"
-      :find-state="grid?.getFindState()"
+      :find-state="activeView?.getFindState()"
+      :undo-state="activeView?.getUndoState()"
+      @undo="activeView?.undo()"
+      @redo="activeView?.redo()"
       :translate="translate"
       @update:filter="
         emit('settings', { filter: withSavedRelativeDates(toolbarFilter ?? view?.filter, $event) })
       "
       @update:order="emit('settings', { order: $event })"
       @update:group="emit('settings', { group: $event })"
-      @find:open="grid?.openFind()"
+      @find:open="activeView?.openFind()"
       @find:close="closeFind"
       @find:query="find"
-      @find:next="grid?.nextFindMatch()"
-      @find:prev="grid?.prevFindMatch()"
+      @find:next="activeView?.nextFindMatch()"
+      @find:prev="activeView?.prevFindMatch()"
     />
     <div class="base-document__grid-detail">
       <BaseBoardView
+        ref="board"
         v-if="view?.type === 'kanban'"
         :key="boardKey"
         :table="tableWindow"
@@ -187,6 +202,7 @@ const { find, closeFind } = useViewFind(
         @update:card-column-ids="saveCardFields"
       />
       <BaseGalleryView
+        ref="gallery"
         v-else-if="view?.type === 'gallery'"
         :table="tableWindow"
         :columns="allColumns"
