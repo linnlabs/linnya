@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+
 import { createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { createPinia } from 'pinia';
