@@ -6,8 +6,10 @@ import '@linnya/renderer-ui/styles.css';
 import {
   BASE_GRID_DEFAULT_COLUMN_WIDTH,
   BaseGrid,
+  BaseGridCreateColumnDialog,
   BaseGridViewToolbar,
   type BaseGridColumn,
+  type BaseGridCreateColumnSubmitPayload,
   type BaseGridRowHeight,
   type BaseGridTableSource,
   type GridClipboardPayload,
@@ -118,7 +120,18 @@ const fixture = createDevGridFixture({
       return;
     }
     rememberColumnSnapshot();
-    if (change.kind === 'rename') {
+    if (change.kind === 'create') {
+      const created: BaseGridColumn = {
+        id: change.columnId,
+        label: change.name,
+        type: change.type,
+        width: BASE_GRID_DEFAULT_COLUMN_WIDTH,
+        ...(change.options ? { options: change.options } : {}),
+        ...(change.targetTableId ? { targetTableId: change.targetTableId } : {}),
+      };
+      allColumnsRef.value = [...allColumnsRef.value, created];
+      columnsRef.value = [...columnsRef.value, created];
+    } else if (change.kind === 'rename') {
       const applyRename = (list: readonly BaseGridColumn[]) =>
         list.map(col => (col.id === change.columnId ? { ...col, label: change.name } : col));
       allColumnsRef.value = applyRename(allColumnsRef.value);
@@ -470,6 +483,40 @@ const DevGridApp = defineComponent({
       openDetailRowIdRef.value = rowId;
     };
 
+    const createColOpenRef = shallowRef(false);
+    const createColBusyRef = shallowRef(false);
+    const createColErrorRef = shallowRef<string | null>(null);
+
+    const handleCreateColumnSubmit = async (payload: BaseGridCreateColumnSubmitPayload) => {
+      const ops = tableRef.value.source.columnOperations;
+      if (!ops || createColBusyRef.value) return;
+      createColBusyRef.value = true;
+      createColErrorRef.value = null;
+      try {
+        const layout = tableRef.value.source.layoutTarget ?? {
+          viewId: null,
+          expectedLayoutRevision: 1,
+        };
+        const receipt = await ops.apply({
+          kind: 'create',
+          containerId: tableRef.value.containerId,
+          ...layout,
+          name: payload.name,
+          type: payload.type,
+          ...(payload.options ? { options: payload.options } : {}),
+          ...(payload.targetTableId ? { targetTableId: payload.targetTableId } : {}),
+          ...(payload.allowSimilar ? { allowSimilar: true } : {}),
+        });
+        if (!receipt.ok) {
+          createColErrorRef.value = receipt.message;
+          return;
+        }
+        createColOpenRef.value = false;
+      } finally {
+        createColBusyRef.value = false;
+      }
+    };
+
     const gridNode = () =>
       h(BaseGrid, {
         ref: gridRef,
@@ -490,8 +537,13 @@ const DevGridApp = defineComponent({
           void gridRef.value?.insertRowBelowActive();
         },
         onAddColumn: () => {
-          const first = columnsRef.value[0];
-          if (first) gridRef.value?.openGenerationCreateDialog?.(first, 'text');
+          if (r8Flags.withAi) {
+            const first = columnsRef.value[0];
+            if (first) gridRef.value?.openGenerationCreateDialog?.(first, 'text');
+            return;
+          }
+          createColErrorRef.value = null;
+          createColOpenRef.value = true;
         },
       });
 
@@ -581,7 +633,9 @@ const DevGridApp = defineComponent({
     };
 
     return () => {
-      if (!showToolbar && !showViewTabs && !openDetailRowIdRef.value) return primaryViewNode();
+      if (!showToolbar && !showViewTabs && !openDetailRowIdRef.value && !createColOpenRef.value) {
+        return primaryViewNode();
+      }
       return h(
         'div',
         { style: { display: 'flex', flexDirection: 'column', height: '100%', width: '100%', minHeight: '0' } },
@@ -616,6 +670,19 @@ const DevGridApp = defineComponent({
               ]
             : []),
           splitBodyNode(),
+          h(BaseGridCreateColumnDialog, {
+            visible: createColOpenRef.value,
+            busy: createColBusyRef.value,
+            error: createColErrorRef.value,
+            relationTables: [{ id: tableRef.value.containerId, name: '当前开发表' }],
+            defaultTargetTableId: tableRef.value.containerId,
+            onClose: () => {
+              createColOpenRef.value = false;
+            },
+            onSubmit: (payload: BaseGridCreateColumnSubmitPayload) => {
+              void handleCreateColumnSubmit(payload);
+            },
+          }),
         ]
       );
     };

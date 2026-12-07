@@ -10,6 +10,7 @@ import {
   TimePicker,
 } from '@linnya/renderer-ui';
 import {
+  AddIcon,
   CheckmarkIcon,
   ClockIcon,
   ProgressCircleIcon,
@@ -34,7 +35,12 @@ import {
   parseInstantToLocalDate,
   resolveOptionColorTokens,
 } from '../../functions/cellValueParsing';
-import { OPTION_CATEGORY_LABEL_KEYS, type GridOptionCategory } from '../../functions/gridColumnMenu';
+import {
+  OPTION_CATEGORY_LABEL_KEYS,
+  hasMatchingOptionName,
+  pickNextOptionColor,
+  type GridOptionCategory,
+} from '../../functions/gridColumnMenu';
 
 const STATUS_CATEGORY_ORDER: readonly GridOptionCategory[] = [
   'todo',
@@ -47,9 +53,13 @@ const STATUS_CATEGORY_ORDER: readonly GridOptionCategory[] = [
 const props = withDefaults(
   defineProps<{
     session: GridEditSession;
+    canCreateOption?: boolean;
+    creatingOption?: boolean;
     translate?: GridTranslateFn;
   }>(),
   {
+    canCreateOption: false,
+    creatingOption: false,
     translate: defaultGridMessageTranslate,
   }
 );
@@ -60,6 +70,7 @@ const emit = defineEmits<{
   'update:filterQuery': [value: string];
   commit: [reason: GridEditCommitReason];
   commitValue: [value: JsonValue, reason: GridEditCommitReason];
+  createOption: [name: string];
   cancel: [];
 }>();
 
@@ -120,15 +131,36 @@ const flatOrderedOptions = computed(() =>
   statusGroupedOptions.value.flatMap(group => group.items.map(item => item.option))
 );
 
+const creatableOptionName = computed<string | null>(() => {
+  if (!props.canCreateOption || props.session.column?.readonly) return null;
+  const trimmed = props.session.filterQuery.trim();
+  if (!trimmed) return null;
+  if (hasMatchingOptionName(allOptions.value, trimmed)) return null;
+  return trimmed;
+});
+
+const nextCreatedColorTokens = computed(() =>
+  resolveOptionColorTokens(pickNextOptionColor(allOptions.value.map(opt => opt.color)))
+);
+
+const totalNavigableCount = computed(
+  () => flatOrderedOptions.value.length + (creatableOptionName.value ? 1 : 0)
+);
+
+const isBusy = computed(() => props.session.submitting || props.creatingOption);
+
 const selectedMultiIds = computed<readonly string[]>(() =>
   Array.isArray(props.session.draftValue)
     ? props.session.draftValue.filter((id): id is string => typeof id === 'string')
     : []
 );
 
-watch(flatOrderedOptions, next => {
-  if (highlightedIndex.value >= next.length) {
-    highlightedIndex.value = Math.max(0, next.length - 1);
+watch([flatOrderedOptions, creatableOptionName], ([nextOptions, creatable]) => {
+  const total = nextOptions.length + (creatable ? 1 : 0);
+  if (total === 0) {
+    highlightedIndex.value = 0;
+  } else if (highlightedIndex.value >= total) {
+    highlightedIndex.value = Math.max(0, total - 1);
   }
 });
 
@@ -161,7 +193,7 @@ function isOptionSelected(id: string | undefined): boolean {
 }
 
 function selectOption(option: BaseColumnOption, reason: GridEditCommitReason = 'enter'): void {
-  if (!option.id || props.session.submitting) return;
+  if (!option.id || isBusy.value) return;
   if (props.session.columnType === 'multi_select') {
     const current = selectedMultiIds.value;
     const next = current.includes(option.id)
@@ -173,28 +205,43 @@ function selectOption(option: BaseColumnOption, reason: GridEditCommitReason = '
   emit('commitValue', option.id, reason);
 }
 
+function triggerCreateOption(): void {
+  const name = creatableOptionName.value;
+  if (!name || isBusy.value) return;
+  emit('createOption', name);
+}
+
 function clearSelectionValue(): void {
-  if (props.session.submitting) return;
+  if (isBusy.value) return;
   emit('commitValue', null, 'enter');
 }
 
 function onChoiceKeydown(event: KeyboardEvent): void {
   if (event.isComposing) return;
   const list = flatOrderedOptions.value;
+  const total = totalNavigableCount.value;
   if (event.key === 'ArrowDown') {
     event.preventDefault();
-    if (list.length > 0) highlightedIndex.value = (highlightedIndex.value + 1) % list.length;
+    if (total > 0) highlightedIndex.value = (highlightedIndex.value + 1) % total;
     return;
   }
   if (event.key === 'ArrowUp') {
     event.preventDefault();
-    if (list.length > 0) {
-      highlightedIndex.value = (highlightedIndex.value - 1 + list.length) % list.length;
+    if (total > 0) {
+      highlightedIndex.value = (highlightedIndex.value - 1 + total) % total;
     }
     return;
   }
   if (event.key === 'Enter') {
     event.preventDefault();
+    if (
+      creatableOptionName.value &&
+      !(props.session.columnType === 'multi_select' && (event.metaKey || event.ctrlKey)) &&
+      (list.length === 0 || highlightedIndex.value === list.length)
+    ) {
+      triggerCreateOption();
+      return;
+    }
     if (props.session.columnType === 'multi_select') {
       if (event.metaKey || event.ctrlKey || list.length === 0) {
         emit('commit', 'enter');
@@ -309,12 +356,12 @@ onMounted(() => {
       size="compact"
       :model-value="session.filterQuery"
       :placeholder="tGrid('base.grid.choice.searchPlaceholder')"
-      :disabled="session.submitting"
+      :disabled="isBusy"
       data-choice-search="true"
       @update:model-value="emit('update:filterQuery', $event)"
     />
 
-    <div v-if="flatOrderedOptions.length === 0" class="base-grid__popover-empty">
+    <div v-if="flatOrderedOptions.length === 0 && !creatableOptionName" class="base-grid__popover-empty">
       {{ tGrid('base.grid.choice.empty') }}
     </div>
 
@@ -323,7 +370,11 @@ onMounted(() => {
         <div v-if="group.heading" class="base-grid__choice-group-title">
           {{ group.heading }}
         </div>
-        <NavList role="listbox" :aria-multiselectable="session.columnType === 'multi_select' ? 'true' : undefined">
+        <NavList
+          v-if="group.items.length > 0"
+          role="listbox"
+          :aria-multiselectable="session.columnType === 'multi_select' ? 'true' : undefined"
+        >
           <NavListItem
             v-for="entry in group.items"
             :key="entry.option.id"
@@ -373,17 +424,55 @@ onMounted(() => {
           </NavListItem>
         </NavList>
       </template>
+
+      <div
+        v-if="creatableOptionName"
+        class="base-grid__choice-create-section"
+        :class="{ 'base-grid__choice-create-section--solo': flatOrderedOptions.length === 0 }"
+      >
+        <NavList role="listbox">
+          <NavListItem
+            role="option"
+            :selected="highlightedIndex === flatOrderedOptions.length"
+            :disabled="isBusy"
+            data-choice-create-option="true"
+            @mouseenter="highlightedIndex = flatOrderedOptions.length"
+            @click="triggerCreateOption"
+          >
+            <template #icon>
+              <AddIcon />
+            </template>
+            <span class="base-grid__choice-create-label">
+              <span
+                class="base-grid__option-dot"
+                :style="{ backgroundColor: nextCreatedColorTokens.dot }"
+                aria-hidden="true"
+              />
+              <span>
+                {{
+                  tGrid(
+                    creatingOption
+                      ? 'base.grid.choice.creatingOption'
+                      : 'base.grid.choice.createOption',
+                    { name: creatableOptionName }
+                  )
+                }}
+              </span>
+            </span>
+          </NavListItem>
+        </NavList>
+      </div>
     </div>
 
     <div class="base-grid__popover-footer">
-      <BaseButton variant="ghost" size="sm" :disabled="session.submitting" @click="clearSelectionValue">
+      <BaseButton variant="ghost" size="sm" :disabled="isBusy" @click="clearSelectionValue">
         {{ tGrid('base.grid.choice.clear') }}
       </BaseButton>
       <BaseButton
         v-if="session.columnType === 'multi_select'"
         variant="primary"
         size="sm"
-        :disabled="session.submitting"
+        :disabled="isBusy"
         data-popover-confirm="true"
         @click="emit('commit', 'enter')"
       >

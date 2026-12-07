@@ -186,6 +186,18 @@ export function useGridEditController(options: GridEditControllerOptions) {
     session.value = updateEditFilterQuery(current, nextQuery);
   }
 
+  function syncSessionColumn(column: BaseGridColumn): void {
+    const current = session.value;
+    if (!current || current.columnId !== column.id || current.column === column) return;
+    session.value = { ...current, column };
+  }
+
+  function setSessionError(message: string | null): void {
+    const current = session.value;
+    if (!current) return;
+    session.value = { ...current, errorMessage: message };
+  }
+
   function cancelEdit(): void {
     if (!session.value) return;
     sessionGeneration += 1;
@@ -440,6 +452,8 @@ export function useGridEditController(options: GridEditControllerOptions) {
     setDraft,
     setDraftValue,
     setFilterQuery,
+    syncSessionColumn,
+    setSessionError,
     cancelEdit,
     commitEdit,
     commitValue,

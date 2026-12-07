@@ -39,6 +39,8 @@ const props = defineProps<{
   onCommitEdit: (reason: GridEditCommitReason) => void;
   onCommitDirectValue: (value: JsonValue, reason: GridEditCommitReason) => void;
   onCancelEdit: () => void;
+  creatingInlineOption?: boolean;
+  onCreateInlineOption?: (name: string) => void;
   onConflictUseMine: () => void;
   onConflictUseLatest: () => void;
   onLocateEditedCell: () => void;
@@ -90,12 +92,15 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
     :scroll-left="scrollLeft"
     :visible-first-row="visibleFirstRow"
     :visible-last-row="visibleLastRow"
+    :can-create-option="columnMenu.hasColumnOperations.value"
+    :creating-option="Boolean(creatingInlineOption)"
     :translate="translate"
     @update:draft="editController.setDraft"
     @update:draft-value="editController.setDraftValue"
     @update:filter-query="editController.setFilterQuery"
     @commit="onCommitEdit"
     @commit-value="onCommitDirectValue"
+    @create-option="name => onCreateInlineOption?.(name)"
     @cancel="onCancelEdit"
     @resolve-conflict-use-mine="onConflictUseMine"
     @resolve-conflict-use-latest="onConflictUseLatest"

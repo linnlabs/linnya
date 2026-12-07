@@ -127,6 +127,8 @@ const {
   handleEditorCommit,
   commitDirectValueAndMove,
   handleEditorCancel,
+  creatingInlineOption,
+  createInlineOption,
   locateEditedCell,
   handleConflictUseMine,
   handleConflictUseLatest,
@@ -621,6 +623,8 @@ defineExpose({
       :on-commit-edit="handleEditorCommit"
       :on-commit-direct-value="commitDirectValueAndMove"
       :on-cancel-edit="handleEditorCancel"
+      :creating-inline-option="creatingInlineOption"
+      :on-create-inline-option="name => void createInlineOption(name)"
       :on-conflict-use-mine="handleConflictUseMine"
       :on-conflict-use-latest="handleConflictUseLatest"
       :on-locate-edited-cell="locateEditedCell"

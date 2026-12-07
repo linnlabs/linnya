@@ -45,6 +45,25 @@ const OPTION_COLOR_ORDER: readonly GridOptionColor[] = [
   'crimson',
 ];
 
+/** 新建选项自动取色的优先轮换顺序（优先鲜明易区分色相，避免连续撞色）。 */
+const AUTO_OPTION_COLOR_CYCLE: readonly GridOptionColor[] = [
+  'blue',
+  'green',
+  'orange',
+  'purple',
+  'teal',
+  'pink',
+  'yellow',
+  'indigo',
+  'red',
+  'mint',
+  'lime',
+  'crimson',
+  'brown',
+  'slate',
+  'gray',
+];
+
 export interface GridColumnMenuActionItem {
   readonly id: GridColumnMenuActionId;
   readonly label: string;
@@ -118,8 +137,120 @@ export const OPTION_COLOR_LABEL_KEYS: Readonly<Record<GridOptionColor, GridMessa
   crimson: 'base.grid.optionColor.crimson',
 };
 
-export function isOptionEditableColumnType(type: BaseColumnTypeId): boolean {
+export function isOptionEditableColumnType(
+  type: BaseColumnTypeId
+): type is 'select' | 'multi_select' | 'status' {
   return OPTION_EDITABLE_TYPES.has(type);
+}
+
+export function normalizeOptionNameKey(name: string): string {
+  return name.trim().normalize('NFKC').toLowerCase();
+}
+
+export function findOptionByName(
+  options: readonly BaseColumnOption[] | undefined,
+  name: string
+): BaseColumnOption | undefined {
+  const key = normalizeOptionNameKey(name);
+  if (!key) return undefined;
+  return (options ?? []).find(opt => normalizeOptionNameKey(opt.name) === key);
+}
+
+export function hasMatchingOptionName(
+  options: readonly BaseColumnOption[] | undefined,
+  query: string
+): boolean {
+  return Boolean(findOptionByName(options, query));
+}
+
+/**
+ * 为新选项自动轮换取色：从优先色相队列中选择当前出现次数最少的颜色，避免连续撞色。
+ */
+export function pickNextOptionColor(
+  existingColors: readonly (GridOptionColor | '' | null | undefined)[]
+): GridOptionColor {
+  const counts = new Map<GridOptionColor, number>();
+  for (const color of AUTO_OPTION_COLOR_CYCLE) counts.set(color, 0);
+  for (const raw of existingColors) {
+    if (raw && counts.has(raw)) {
+      counts.set(raw, (counts.get(raw) ?? 0) + 1);
+    }
+  }
+  let chosen: GridOptionColor = AUTO_OPTION_COLOR_CYCLE[0];
+  let bestCount = Number.POSITIVE_INFINITY;
+  for (const color of AUTO_OPTION_COLOR_CYCLE) {
+    const count = counts.get(color) ?? 0;
+    if (count < bestCount) {
+      bestCount = count;
+      chosen = color;
+    }
+  }
+  return chosen;
+}
+
+/**
+ * 状态列建列时的默认预填选项：待办（gray/todo）、进行中（blue/doing）、已完成（green/done）。
+ */
+export function createDefaultStatusOptionDrafts(
+  translate: GridTranslateFn = defaultGridMessageTranslate
+): readonly EditableColumnOptionDraft[] {
+  return [
+    {
+      key: 'default:todo',
+      name: formatGridMessage(translate, 'base.grid.optionDefault.todo'),
+      category: 'todo',
+      color: 'gray',
+    },
+    {
+      key: 'default:doing',
+      name: formatGridMessage(translate, 'base.grid.optionDefault.doing'),
+      category: 'doing',
+      color: 'blue',
+    },
+    {
+      key: 'default:done',
+      name: formatGridMessage(translate, 'base.grid.optionDefault.done'),
+      category: 'done',
+      color: 'green',
+    },
+  ];
+}
+
+export function createNextOptionDraft(
+  existingDrafts: readonly EditableColumnOptionDraft[],
+  columnType: 'select' | 'multi_select' | 'status',
+  key: string
+): EditableColumnOptionDraft {
+  return {
+    key,
+    name: '',
+    category: columnType === 'status' ? 'todo' : '',
+    color: pickNextOptionColor(existingDrafts.map(item => item.color)),
+  };
+}
+
+export function createDefaultOptionDraftsForColumnType(
+  columnType: 'select' | 'multi_select' | 'status',
+  translate: GridTranslateFn = defaultGridMessageTranslate
+): readonly EditableColumnOptionDraft[] {
+  if (columnType === 'status') {
+    return createDefaultStatusOptionDrafts(translate);
+  }
+  return [createNextOptionDraft([], columnType, 'default:opt_1')];
+}
+
+/**
+ * 找出已被从草稿中删除的“已有选项”（带持久化 id），用于保存前提示会清空使用这些选项的单元格。
+ */
+export function findRemovedExistingOptions(
+  originalOptions: readonly BaseColumnOption[] | undefined,
+  currentDrafts: readonly EditableColumnOptionDraft[]
+): readonly BaseColumnOption[] {
+  if (!originalOptions || originalOptions.length === 0) return [];
+  const keptIds = new Set(
+    currentDrafts.map(draft => draft.id).filter((id): id is string => typeof id === 'string')
+  );
+  return originalOptions.filter(opt => typeof opt.id === 'string' && !keptIds.has(opt.id));
 }
 
 export function listColumnTypeSelectOptions(

@@ -32,9 +32,13 @@ const props = withDefaults(
     scrollLeft: number;
     visibleFirstRow: number;
     visibleLastRow: number;
+    canCreateOption?: boolean;
+    creatingOption?: boolean;
     translate?: GridTranslateFn;
   }>(),
   {
+    canCreateOption: false,
+    creatingOption: false,
     translate: defaultGridMessageTranslate,
   }
 );
@@ -45,6 +49,7 @@ const emit = defineEmits<{
   'update:filterQuery': [value: string];
   commit: [reason: GridEditCommitReason];
   commitValue: [value: JsonValue, reason: GridEditCommitReason];
+  createOption: [name: string];
   cancel: [];
   resolveConflictUseMine: [];
   resolveConflictUseLatest: [];
@@ -201,12 +206,15 @@ watch(
       <BaseGridChoiceAndDateEditor
         v-if="isChoiceOrDate"
         :session="session"
+        :can-create-option="canCreateOption"
+        :creating-option="creatingOption"
         :translate="translate"
         @update:draft="emit('update:draft', $event)"
         @update:draft-value="emit('update:draftValue', $event)"
         @update:filter-query="emit('update:filterQuery', $event)"
         @commit="emit('commit', $event)"
         @commit-value="(val, reason) => emit('commitValue', val, reason)"
+        @create-option="emit('createOption', $event)"
         @cancel="emit('cancel')"
       />
 
