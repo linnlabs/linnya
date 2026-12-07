@@ -1,48 +1,49 @@
-import { reactive, onScopeDispose } from 'vue';
+import { computed, onBeforeMount, onScopeDispose, shallowRef } from 'vue';
+import { useLocalization } from '@app/localization';
 import {
   openModelConfiguration,
+  readGenerationAvailability,
   subscribeModelConfigurationChanges,
+  type GenerationAvailability,
+  type GenerationReadiness,
 } from '@plugin/renderer/modelConfiguration';
-import type { BaseGenerationOperations } from '../../../shared/definitions/generation';
+import { baseText } from '../localization/messages';
 
-export function useGenerationModels(operations: BaseGenerationOperations) {
-  const availability = reactive({
-    textModelUnavailableReason: '',
-    imageModelUnavailableReason: '',
-  });
+export function useGenerationModels() {
+  const { t, message } = useLocalization();
+  const snapshot = shallowRef<GenerationAvailability>();
+  let revision = 0;
   let unsubscribe: (() => void) | undefined;
-  function clear() {
-    availability.textModelUnavailableReason = '';
-    availability.imageModelUnavailableReason = '';
-    unsubscribe?.();
-    unsubscribe = undefined;
+  async function refresh() {
+    const current = ++revision;
+    const next = await readGenerationAvailability();
+    // 设置页可以连续更换模型。慢到的旧目录不能替换刚选好的配置。
+    if (current === revision) snapshot.value = next;
   }
-  onScopeDispose(clear);
+  onBeforeMount(() => {
+    unsubscribe = subscribeModelConfigurationChanges(refresh);
+    void refresh();
+  });
+  onScopeDispose(() => {
+    revision++;
+    unsubscribe?.();
+  });
+  function unavailable(model?: GenerationReadiness) {
+    if (!model) return t(baseText('base.generation.checking'));
+    return model.available ? null : message(model.messageKey, model.reason);
+  }
+  // 网格保持同一个数据源，单独响应预检结果和语言变化。
+  const text = computed(() => unavailable(snapshot.value?.text));
+  const image = computed(() => unavailable(snapshot.value?.image));
   return {
-    availability,
-    openSettings() {
-      clear();
-      openModelConfiguration();
-    },
-    operations: {
-      ...operations,
-      async progress(containerId, batchId) {
-        const progress = await operations.progress(containerId, batchId);
-        // 主模型和图片用途尚无预检合同，只把宿主实际返回的缺配原因交给弹窗。
-        for (const item of progress.items) {
-          if (item.state !== 'failed') continue;
-          if (item.reason === 'text_generation.model_not_configured')
-            availability.textModelUnavailableReason = item.reason;
-          if (item.reason === 'image_generation.model_not_configured')
-            availability.imageModelUnavailableReason = item.reason;
-        }
-        if (
-          (availability.textModelUnavailableReason || availability.imageModelUnavailableReason) &&
-          !unsubscribe
-        )
-          unsubscribe = subscribeModelConfigurationChanges(clear);
-        return progress;
+    availability: {
+      get textModelUnavailableReason() {
+        return text.value;
       },
-    } satisfies BaseGenerationOperations,
+      get imageModelUnavailableReason() {
+        return image.value;
+      },
+    },
+    openSettings: openModelConfiguration,
   };
 }

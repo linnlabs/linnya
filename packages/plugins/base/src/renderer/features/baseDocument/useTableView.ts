@@ -38,7 +38,7 @@ export function useTableView() {
   const transport = createBaseRendererRowSource(table =>
     document.value?.documentId === table ? document.value.layout.taskTarget : undefined
   );
-  const generation = useGenerationModels(transport.generation);
+  const generation = useGenerationModels();
   // 各页面独立接纳更新，否则同文档的另一页面可能在本页编辑期间替换布局。
   const document = shallowRef(openedTable.value);
   watch(openedTable, value => {
@@ -100,7 +100,6 @@ export function useTableView() {
     const listeners = new Set<(change: BaseRowChange) => void>();
     const source: BaseRowWindowSource = {
       ...transport,
-      generation: generation.operations,
       columnOperations: {
         ...transport.columnOperations,
         async apply(request) {

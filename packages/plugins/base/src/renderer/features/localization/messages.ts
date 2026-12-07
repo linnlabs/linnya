@@ -22,6 +22,7 @@ const [fileType] = manifest.ownedFileTypes;
 
 const zh = {
   ...VIEW_TABS_MESSAGES_ZH,
+  'base.generation.checking': '正在检查生成配置…',
   'base.group.unavailable': '目标不可用',
   'base.group.untitled': '未命名目标',
   'base.management.noTables': '项目里还没有表。',
@@ -117,6 +118,7 @@ const zh = {
 };
 const en: Record<keyof typeof zh, string> = {
   ...VIEW_TABS_MESSAGES_EN,
+  'base.generation.checking': 'Checking generation settings…',
   'base.management.unknownAssignee': 'Unknown assignee',
   'base.group.unavailable': 'Unavailable target',
   'base.group.untitled': 'Untitled target',
