@@ -1,0 +1,260 @@
+// @vitest-environment jsdom
+import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
+import type { BaseRowWindow, BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
+import { createApp, h, nextTick, ref } from 'vue';
+import { describe, expect, it, vi } from 'vitest';
+import type { BaseGridColumn, BaseGridTableSource } from '../../grid';
+import type { BaseGalleryExposedHandle } from '../definitions/galleryTypes';
+import BaseGalleryView from './BaseGalleryView.vue';
+
+const COLUMNS: readonly BaseGridColumn[] = [
+  { id: 'c0', label: '任务', type: 'text', width: 200 },
+  {
+    id: 'c1',
+    label: '状态',
+    type: 'status',
+    width: 120,
+    options: [{ id: 'st_doing', name: '进行中', color: 'blue', category: 'doing' }],
+  },
+  { id: 'c2', label: '封面', type: 'image', width: 120 },
+  { id: 'c3', label: '预算', type: 'number', width: 100 },
+];
+
+function createSyntheticGallerySource(totalCount: number): {
+  source: BaseRowWindowSource;
+  readCount: () => number;
+} {
+  let reads = 0;
+  const source: BaseRowWindowSource = {
+    async count() {
+      return totalCount;
+    },
+    async locate() {
+      return 0;
+    },
+    async readWindow(request): Promise<BaseRowWindow> {
+      reads += 1;
+      const start = request.window.kind === 'range' ? request.window.start : 0;
+      const limit = request.window.limit;
+      const rows: BaseWindowRow[] = [];
+      const end = Math.min(totalCount, start + limit);
+      for (let i = start; i < end; i += 1) {
+        rows.push({
+          rowId: `r_${i}`,
+          version: 1,
+          cells: {
+            c0: `设计稿 #${i}`,
+            c1: 'st_doing',
+            // 每 3 张里第 1 张单图、第 2 张三图（显式选中第 2 张作为封面）、第 3 张无图（占位图）
+            c2:
+              i % 3 === 0
+                ? { kind: 'assets', assetIds: [`asset_${i}`] }
+                : i % 3 === 1
+                  ? {
+                      kind: 'assets',
+                      assetIds: [`asset_${i}_a`, `asset_${i}_b`, `asset_${i}_c`],
+                      selectedAssetId: `asset_${i}_b`,
+                    }
+                  : null,
+            c3: (i + 1) * 1000,
+          },
+        });
+      }
+      return { start, rows, nextCursor: null };
+    },
+    async writeCell() {
+      return {
+        ok: true,
+        result: { rowId: 'r_0', columnId: 'c0', version: 2 },
+      };
+    },
+    subscribe() {
+      return () => undefined;
+    },
+  };
+  return { source, readCount: () => reads };
+}
+
+describe('BaseGalleryView', () => {
+  it('10 万行仅挂载当前视口卡片，展示封面图、多图角标与无图占位，并能跳到末尾', async () => {
+    const fixture = createSyntheticGallerySource(100_000);
+    const table: BaseGridTableSource = {
+      containerId: 'tbl_gallery_100k',
+      columnIds: COLUMNS.map(col => col.id),
+      source: fixture.source,
+      resolveAssetUrl: id => `data:image/svg+xml,<svg id="${id}"/>`,
+    };
+
+    const viewRef = ref<BaseGalleryExposedHandle | null>(null);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseGalleryView, {
+          ref: viewRef,
+          table,
+          columns: COLUMNS,
+          cardColumnIds: ['c1', 'c3'],
+          prefetchEnabled: false,
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_key, fallback) => fallback,
+    });
+
+    try {
+      vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1080);
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(640);
+      app.mount(host);
+      await nextTick();
+
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-gallery-card-row-id="r_0"]')).not.toBeNull();
+      });
+
+      const handle = viewRef.value!;
+      const metrics = handle.getScrollMetrics();
+      expect(metrics.totalRows).toBe(100_000);
+      expect(metrics.mountedCards).toBeGreaterThan(0);
+      expect(metrics.mountedCards).toBeLessThan(60);
+      expect(fixture.readCount()).toBeLessThanOrEqual(2);
+
+      // 第 0 张有封面图
+      const card0 = host.querySelector<HTMLElement>('[data-gallery-card-index="0"]')!;
+      expect(card0.querySelector('img.base-gallery__cover-img')).not.toBeNull();
+      expect(card0.querySelector('[data-gallery-cover-badge]')).toBeNull();
+
+      // 第 1 张有 3 张图 -> 封面优先取 selectedAssetId 且显示 +2 角标
+      const card1 = host.querySelector<HTMLElement>('[data-gallery-card-index="1"]')!;
+      expect(card1.querySelector('img.base-gallery__cover-img')?.getAttribute('src')).toContain(
+        'asset_1_b'
+      );
+      expect(card1.querySelector('[data-gallery-cover-badge]')?.textContent?.trim()).toBe('+2');
+
+      // 第 2 张无图 -> 显示干净占位
+      const card2 = host.querySelector<HTMLElement>('[data-gallery-card-index="2"]')!;
+      expect(card2.querySelector('[data-gallery-cover-placeholder]')).not.toBeNull();
+      expect(card2.querySelector('img.base-gallery__cover-img')).toBeNull();
+
+      // 跳转到末尾，确认能加载最后一条记录 r_99999
+      handle.scrollToFraction(1);
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-gallery-card-row-id="r_99999"]')).not.toBeNull();
+      });
+      expect(handle.getScrollMetrics().visibleLastRow).toBe(99_999);
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('点击或按回车打开详情，支持方向键移动并派发配置更新事件', async () => {
+    const fixture = createSyntheticGallerySource(20);
+    const table: BaseGridTableSource = {
+      containerId: 'tbl_gallery_small',
+      columnIds: COLUMNS.map(col => col.id),
+      source: fixture.source,
+      resolveAssetUrl: id => `data:image/svg+xml,<svg id="${id}"/>`,
+    };
+    const openedDetails: string[] = [];
+    const emittedFields: (readonly string[])[] = [];
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseGalleryView, {
+          table,
+          columns: COLUMNS,
+          cardColumnIds: ['c1'],
+          prefetchEnabled: false,
+          onOpenRowDetail: (id: string) => openedDetails.push(id),
+          'onUpdate:cardColumnIds': (ids: readonly string[]) => emittedFields.push(ids),
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_key, fallback) => fallback,
+    });
+
+    try {
+      vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1080);
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(640);
+      app.mount(host);
+      await nextTick();
+
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-gallery-card-row-id="r_0"]')).not.toBeNull();
+      });
+
+      const card0 = host.querySelector<HTMLElement>('[data-gallery-card-index="0"]')!;
+      card0.click();
+      await nextTick();
+      expect(openedDetails).toEqual(['r_0']);
+
+      card0.focus();
+      card0.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      await nextTick();
+      expect((document.activeElement as HTMLElement | null)?.dataset.galleryCardIndex).toBe('1');
+
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
+      );
+      await nextTick();
+      expect(openedDetails).toEqual(['r_0', 'r_1']);
+
+      // 通过配置条勾选额外卡片字段 c3
+      host.querySelector<HTMLButtonElement>('[data-gallery-fields-trigger="true"]')?.click();
+      await nextTick();
+      document.querySelector<HTMLElement>('[data-gallery-field-toggle="c3"]')?.click();
+      await nextTick();
+      expect(emittedFields).toEqual([['c1', 'c3']]);
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('无封面配置（coverColumnId = null）时不渲染封面区', async () => {
+    const fixture = createSyntheticGallerySource(6);
+    const table: BaseGridTableSource = {
+      containerId: 'tbl_gallery_nocover',
+      columnIds: COLUMNS.map(col => col.id),
+      source: fixture.source,
+    };
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseGalleryView, {
+          table,
+          columns: COLUMNS,
+          coverColumnId: null,
+          prefetchEnabled: false,
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_key, fallback) => fallback,
+    });
+
+    try {
+      vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1080);
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(640);
+      app.mount(host);
+      await nextTick();
+
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-gallery-card-row-id="r_0"]')).not.toBeNull();
+      });
+
+      expect(host.querySelector('[data-gallery-card-cover]')).toBeNull();
+      expect(host.querySelectorAll('.base-gallery__card')).toHaveLength(6);
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
+    }
+  });
+});
