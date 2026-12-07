@@ -1,5 +1,5 @@
 import * as projectReadRuntime from '@plugin/backend/projectReadRuntime';
-import { listProjectAssetOriginalNames } from 'src/app-hosts/linnya/application/document-assets';
+import { listProjectAssetOriginalNames } from 'src/app-hosts/linnya/application/document-assets/projectReads';
 import { registerDocumentAssetOwnership } from '@plugin/backend/documentAssetOwnership';
 import assert from 'node:assert/strict';
 import { expect, it, vi } from 'vitest';
