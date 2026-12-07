@@ -1,3 +1,4 @@
+import { compareRecordIndexes } from './compare-semantic-record-indexes';
 /** 磁盘工作区、稠密的合成值。取样走正式读取入口，建库和首次预热均不计入读延迟。 */
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, statSync } from 'node:fs';
@@ -81,7 +82,7 @@ try {
   const firstFieldWindowMs = performance.now() - firstStart;
   console.log(JSON.stringify({ firstFieldWindowMs, rows: count, active: total, fields: fields.length, bytes: statSync(path).size,
     manualWindow: window(manual), fieldWindow: window(byField), count: time(() => assert.equal(reader.count(manual).total, total)),
-    locate90: time(() => assert.equal(reader.locate(manual, Math.floor(total * .9)).kind, 'located')) }, null, 2));
+    locate90: time(() => assert.equal(reader.locate(manual, Math.floor(total * .9)).kind, 'located')), indexComparison: compareRecordIndexes(path,fieldIds) }, null, 2));
 } finally {
   db.close();
   rmSync(dir, { recursive: true, force: true });

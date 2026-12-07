@@ -1,5 +1,4 @@
 import type Database from 'better-sqlite3';
-import { generateNKeysBetween } from 'fractional-indexing';
 import { randomUUID } from 'node:crypto';
 import { createWorkspaceWriteTransaction } from '../../../../../infra/sqlite/workspaceWriteTransaction';
 import { SemanticLayerError } from '../../../definitions/semanticLayer';
@@ -10,15 +9,6 @@ import { recordSemanticObjectVersion } from '../semanticObjectStorage';
 export function canReadContainer(access: RecordContainerAccess, projectId: string, containerId: string): boolean {
   const node = access.documents.read(containerId);
   return !!node && node.projectId === projectId && node.deletedAt === null && access.acceptsRecords(node.nodeType);
-}
-
-/** 按 (位置, ID) 保留同键记录的次序，回收行也要保住原来的插入位置。调用方持有写锁。 */
-function compactPositions(db: Database.Database, containerId: string): void {
-  const rows = db.prepare<[string], { id: string }>(`SELECT id FROM semantic_records
-    WHERE container_id = ? ORDER BY position_key, id`).all(containerId);
-  const keys = generateNKeysBetween(null, null, rows.length);
-  const update = db.prepare('UPDATE semantic_records SET position_key = ? WHERE id = ? AND position_key <> ?');
-  rows.forEach(({ id }, index) => update.run(keys[index], id, keys[index]));
 }
 
 export function createRecordPositions(db: Database.Database, projectId: string, access: RecordContainerAccess) {
@@ -33,18 +23,19 @@ export function createRecordPositions(db: Database.Database, projectId: string, 
     JOIN semantic_object_values v ON v.object_kind = 'record' AND v.object_id = r.id WHERE r.id = ?`);
 
   function afterPosition(containerId: string, key: string): void {
-    if (key.length > 64) compactPositions(db, containerId);
+    if (key.length > 64) db.prepare('INSERT OR IGNORE INTO semantic_record_position_jobs(container_id) VALUES (?)').run(containerId);
     advanceOrder.run(containerId);
   }
   return {
-    create: createWorkspaceWriteTransaction(db, (containerId: string, positionKey?: string) => {
+    create: createWorkspaceWriteTransaction(db, (containerId: string, positionKey?: string, initialize?: (id: string) => void) => {
       assertContainer(containerId);
       if (positionKey === '') throw new SemanticLayerError('invalid_value', '记录位置不能为空');
       db.prepare('INSERT INTO semantic_record_containers (id) VALUES (?) ON CONFLICT DO NOTHING').run(containerId);
       const key = positionKey ?? nextRecordPosition(last.get(containerId)?.position_key ?? null);
       const id = randomUUID();
       db.prepare('INSERT INTO semantic_records (id, container_id, position_key) VALUES (?, ?, ?)').run(id, containerId, key);
-      recordSemanticObjectVersion(db, { kind: 'record', id, revision: 1, tagIds: [], values: {}, at: Date.now() });
+      if (initialize) initialize(id);
+      else recordSemanticObjectVersion(db, { kind: 'record', id, revision: 1, tagIds: [], values: {}, at: Date.now() });
       if (key.length > 64) afterPosition(containerId, key);
       return { id, revision: 1 };
     }),

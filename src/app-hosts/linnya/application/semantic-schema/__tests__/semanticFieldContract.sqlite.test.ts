@@ -1,3 +1,7 @@
+import assert from 'node:assert/strict';
+import {createSemanticRecordPort} from 'src/plugin-sdk/backend/semanticRecords';
+import {registerDocumentTypeBackendHook,unregisterDocumentTypeBackendHook} from 'src/plugin-sdk/backend/documentTypeBackendHook';
+import {adaptDocumentTypeBackendDatabase} from '../../../plugin-registry/documentTypeBackendDatabaseAdapter';
 import { readProjectOverview } from '../../project-overview/orchestration/readProjectOverview';
 import { setPluginRuntimeStateForTests, clearPluginRuntimeStateForTests } from '../../../plugin-registry/pluginRuntimeState';
 import { registerDocumentAssetOwnership } from '../../document-assets';
@@ -54,7 +58,22 @@ function arrange() {
   return { assetId, collection, book, fields, otherTag: fieldFacade.createSemanticFieldPort(db, project, other), add, read, set, db, projects, project, workspace, layer, tag };
 }
 
-defineSemanticFieldContract('字段管理 · Host SQLite', arrange);
+afterEach(()=>unregisterDocumentTypeBackendHook('field-contract'));
+defineSemanticFieldContract('字段管理 · Host SQLite', () => {
+  const fixture = arrange();
+  const {db, project, tag, workspace} = fixture;
+  const containerId = workspace.createNode({projectId:project,type:'field-contract',name:'库存册'}).id;
+  registerDocumentTypeBackendHook({docType:'field-contract',displayName:'库存册',readRecordTagIds:()=>[tag]});
+  const port = createSemanticRecordPort(adaptDocumentTypeBackendDatabase(db),project);
+  const cells = (values:Readonly<Record<string,SemanticRecordValue>>) => Object.fromEntries(Object.entries(values).map(([id,value])=>[id,{value}]));
+  function read(id:string) { const row=port.read(id);assert(row);return {revision:row.revision,values:row.values}; }
+  return {...fixture,read, add(values) {
+    const result = port.write({kind:'create',expectedRevision:0,containerId,positionKey:'a0',cells:cells(values)});
+    assert.equal(result.kind,'written');return result.receipt.id;
+  },set(id,values) {
+    assert.equal(port.write({kind:'set',id,expectedRevision:read(id).revision,cells:cells(values)}).kind,'written');
+  }};
+});
 
 it('共享字段统计其他项目但只展示本项目样例；中途失败整批回滚，随后提交与撤回连同保存筛选一起生效', () => {
   expect(resolveBackendPluginHostModuleForTest('@plugin/backend/semanticFields')).toBe(fieldFacade);

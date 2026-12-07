@@ -83,3 +83,32 @@ it('磁盘空间不足时保留原始历史，释放空间后可以重新升级'
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it('确无所属文档或对话的孤行按原主键和原始字节隔离，其他内容继续可用', () => {
+  const db = previous();
+  db.exec(`INSERT INTO semantic_object_tags VALUES ('document','gone',NULL,NULL,'tag',7);
+    INSERT INTO semantic_object_values VALUES ('conversation','gone',NULL,NULL,9,jsonb('{"note":"原文"}'),8);
+    INSERT INTO semantic_object_versions VALUES ('document','gone',NULL,NULL,2,'["tag"]',X'00EF',10)`);
+  const bytes = db.prepare("SELECT property_values FROM semantic_object_values WHERE object_id='gone'").get();
+  // 最后一张表里的活动对象仍能读出旧快照；前面表已隔离的行也必须随整步回滚。
+  db.exec("UPDATE semantic_object_versions SET document_id=NULL WHERE object_id='owner' AND revision=2");
+  const upgrade = db.transaction(()=>migrateV82ToV83SemanticRecords(db)).immediate;
+  expect(upgrade).toThrow(/semantic_object_versions document\/owner/);
+  expect(db.prepare('SELECT * FROM semantic_v82_quarantine').all()).toEqual([]);
+  expect(db.prepare("SELECT tag_id FROM semantic_object_tags WHERE object_id='gone'").get()).toEqual({tag_id:'tag'});
+  db.exec("UPDATE semantic_object_versions SET document_id='owner' WHERE object_id='owner' AND revision=2");
+  upgrade();
+  for (const sql of SEMANTIC_LAYER_SCHEMAS) db.exec(sql);
+  expect(db.prepare('SELECT source_table,object_kind,object_id,entry_key FROM semantic_v82_quarantine ORDER BY source_table').all()).toEqual([
+    {source_table:'semantic_object_tags',object_kind:'document',object_id:'gone',entry_key:'tag'},
+    {source_table:'semantic_object_values',object_kind:'conversation',object_id:'gone',entry_key:''},
+    {source_table:'semantic_object_versions',object_kind:'document',object_id:'gone',entry_key:'2'},
+  ]);
+  expect(db.prepare("SELECT property_values FROM semantic_v82_quarantine WHERE source_table='semantic_object_values'").get()).toEqual(bytes);
+  expect(db.prepare("SELECT hex(property_values) AS raw,tag_ids_json,recorded_at FROM semantic_v82_quarantine WHERE entry_key='2'").get()).toEqual({raw:'00EF',tag_ids_json:'["tag"]',recorded_at:10});
+  expect(db.prepare("SELECT count(*) AS total FROM semantic_object_values WHERE object_id='owner'").get()).toEqual({total:2});
+  expect(db.prepare("SELECT count(*) AS total FROM semantic_object_versions WHERE object_id='gone'").get()).toEqual({total:0});
+  db.exec("DELETE FROM semantic_tags WHERE id='tag'");
+  expect(db.prepare("SELECT tag_id,created_at FROM semantic_v82_quarantine WHERE entry_key='tag'").get()).toEqual({tag_id:'tag',created_at:7});
+  expect(db.pragma('foreign_key_check')).toEqual([]);
+});

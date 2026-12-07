@@ -1,0 +1,62 @@
+import { adaptDocumentTypeBackendDatabase } from '../../../plugin-registry/documentTypeBackendDatabaseAdapter';
+import { runPluginRecordWrite } from './pluginRecordActor';
+import type Database from 'better-sqlite3';
+import {
+  createSqliteRecordPort,
+  createRecordPositionMaintenance,
+} from 'src/domains/semantic-layer';
+import { readWorkspaceDocumentIdentity } from 'src/features/workspace/infrastructure/sqlite/workspaceDocumentProjection';
+import { getDocumentTypeBackendHook } from 'src/plugin-sdk/backend/documentTypeBackendHook';
+import { getLogger } from 'src/shared/logger';
+import { createHostSemanticLayer } from '../../semantic-schema/orchestration/createHostSemanticLayer';
+import { pauseRecordWrites, RECORD_CHUNK_SIZE } from './recordWriteChunks';
+
+const running = new WeakSet<Database.Database>();
+function schedule(
+  db: Database.Database,
+  maintenance: ReturnType<typeof createRecordPositionMaintenance>
+) {
+  if (running.has(db) || !maintenance.pending()) return;
+  running.add(db);
+  // 调用者可能还有外层事务；只在下一个事件循环看到已提交的任务后开始整理。
+  void (async () => {
+    do {
+      await pauseRecordWrites();
+    } while (db.open && maintenance.step(RECORD_CHUNK_SIZE));
+  })()
+    .catch(error =>
+      getLogger('SemanticRecords').error('位置整理中断，任务在下次打开或写入时续做', error)
+    )
+    .finally(() => running.delete(db));
+}
+
+export function createHostRecordPort(db: Database.Database, project: string) {
+  const hookDb = adaptDocumentTypeBackendDatabase(db);
+  const documents = { read: (id: string) => readWorkspaceDocumentIdentity(db, id) };
+  const acceptsRecords = (type: string) => !!getDocumentTypeBackendHook(type)?.readRecordTagIds;
+  const port = createSqliteRecordPort(db, project, createHostSemanticLayer(db, acceptsRecords), {
+    documents,
+    acceptsRecords,
+    tagIds(documentId) {
+      const node = documents.read(documentId);
+      const reader = node && getDocumentTypeBackendHook(node.nodeType)?.readRecordTagIds;
+      if (!reader) throw new Error('记录容器的标签读取能力不可用');
+      return reader({ db: hookDb, documentId });
+    },
+  });
+  const maintenance = createRecordPositionMaintenance(db);
+  schedule(db, maintenance);
+  return {
+    ...port,
+    write(...args: Parameters<typeof port.write>) {
+      const result = runPluginRecordWrite(() => port.write(...args));
+      schedule(db, maintenance);
+      return result;
+    },
+    writeBatch(...args: Parameters<typeof port.writeBatch>) {
+      const result = runPluginRecordWrite(() => port.writeBatch(...args));
+      schedule(db, maintenance);
+      return result;
+    },
+  };
+}
