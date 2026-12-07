@@ -30,7 +30,7 @@ import * as pluginIpcClient from '@plugin/renderer/pluginIpcClient';
 import * as pluginPushClient from '@plugin/renderer/pluginPushClient';
 import { uploadRendererPluginMultipart } from '@plugin/renderer/pluginMultipartUpload';
 import {
-  readPurposeModelId, readAuxiliaryModelId, readModelDisplayName,
+  readGenerationAvailability, readPurposeModelId, readAuxiliaryModelId, readModelDisplayName,
   subscribeModelConfigurationChanges, openModelConfiguration, openEmbeddingModelRegistration,
   registerEmbeddingIndexChangeImpactPort,
 } from '@plugin/renderer/modelConfiguration';
@@ -101,7 +101,7 @@ export function installRendererPluginHostModules(): void {
       '@plugin/renderer/pluginPushClient': pluginPushClient,
       '@plugin/renderer/pluginMultipartUpload': { uploadRendererPluginMultipart },
       '@plugin/renderer/modelConfiguration': {
-        readPurposeModelId, readAuxiliaryModelId, readModelDisplayName,
+        readGenerationAvailability, readPurposeModelId, readAuxiliaryModelId, readModelDisplayName,
         subscribeModelConfigurationChanges, openModelConfiguration, openEmbeddingModelRegistration,
         registerEmbeddingIndexChangeImpactPort,
       },

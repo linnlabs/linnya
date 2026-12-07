@@ -12,6 +12,7 @@
  * 所有接口都遵循RESTful设计规范
  */
 
+import { GenerationBindingQuerySchema, type GenerationReadinessFacts } from '@app/schemas';
 import { Router, Request, Response } from 'express';
 import { modelCatalog, parseEditableModelPatch, type ModelConfig } from 'src/domains/model-catalog';
 import type { ConfiguredModelRemovalUseCase } from 'src/app-hosts/linnya/application/configured-model-removal';
@@ -33,7 +34,8 @@ function paramIdToString(id: string | string[] | undefined): string | undefined 
  *
  * @returns 配置好的Router实例
  */
-export function createModelRouter(modelRemoval: ConfiguredModelRemovalUseCase): Router {
+export function createModelRouter(modelRemoval: ConfiguredModelRemovalUseCase,
+  readiness: ((ids: { text?: string; image?: string }) => GenerationReadinessFacts) | null): Router {
   const router = Router();
 
   /**
@@ -59,6 +61,15 @@ export function createModelRouter(modelRemoval: ConfiguredModelRemovalUseCase): 
       timestamp: new Date().toISOString(),
     });
   }
+
+  // 预检只检查两个已选用途；启动降级或目录异常时不下发配置、错误原文或陈旧的可用状态。
+  router.get('/generation-availability', (req, res) => {
+    const query = GenerationBindingQuerySchema.safeParse(req.query);
+    if (!query.success) { res.sendStatus(400); return; }
+    if (!readiness) { res.sendStatus(503); return; }
+    res.set('Cache-Control', 'no-store');
+    try { res.json(readiness(query.data)); } catch { res.sendStatus(503); }
+  });
 
   // ==================== 模型管理 API ====================
 

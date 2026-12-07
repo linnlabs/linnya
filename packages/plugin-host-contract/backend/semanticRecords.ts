@@ -101,6 +101,11 @@ export interface SemanticRecordCellWrite {
 }
 
 type CellWrites = Readonly<Record<string, SemanticRecordCellWrite>>;
+export interface SemanticRecordClaimRevocation {
+  readonly id: string;
+  readonly expectedRevision: number;
+  readonly cells: CellWrites;
+}
 export type SemanticRecordChange =
   | {
     readonly kind: 'create';
@@ -128,6 +133,9 @@ export interface SemanticRecordWriteOptions {
 export type SemanticRecordWriteFailure =
   | { readonly kind: 'revision_conflict'; readonly id: string; readonly currentRevision: number }
   | { readonly kind: 'claimed_by_other'; readonly id: string; readonly currentRevision: number }
+  | { readonly kind: 'not_claimed'; readonly id: string; readonly currentRevision: number }
+  | { readonly kind: 'claim_revoked'; readonly id: string; readonly currentRevision: number }
+  | { readonly kind: 'user_interface_required' }
   | { readonly kind: 'caller_unavailable' }
   | { readonly kind: 'assertion_failed'; readonly assertionIndex: number; readonly actual: number | null }
   | { readonly kind: 'idempotency_conflict' | 'invalid_batch_size' }
@@ -181,6 +189,8 @@ export interface SemanticRecordPort {
   readTargets(id: string, fieldId: string): readonly SemanticRecordRelationTarget[];
   readBacklinks(target: SemanticRecordObjectRef): readonly { readonly id: string; readonly fieldId: string }[];
   readCellSource(id: string, fieldId: string): SemanticRecordCellSource | null;
+  /** 仅接受本次界面操作的原始事件。清除领取和写入格子共用一个版本，可加入插件外层事务。 */
+  revokeClaim(event: unknown, change: SemanticRecordClaimRevocation): SemanticRecordWriteResult;
   write(change: SemanticRecordChange, options?: SemanticRecordWriteOptions): SemanticRecordWriteResult;
   /** 1 至 500 项共用一份写前断言；按顺序应用，任一失败全部回滚。 */
   writeBatch(changes: readonly SemanticRecordChange[], options?: SemanticRecordWriteOptions): SemanticRecordBatchResult;

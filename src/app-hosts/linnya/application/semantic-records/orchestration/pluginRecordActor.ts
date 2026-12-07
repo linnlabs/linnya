@@ -4,6 +4,8 @@ import { withActionActor, type ActionActor } from 'src/domains/action-ledger';
 // 端口可由插件缓存；身份与命令声明的写权限随每次执行进入，不能在打开端口时捕获。
 type Caller = ActionActor | undefined | (() => ActionActor | undefined);
 const caller = new AsyncLocalStorage<{ actor: Caller; writable: boolean }>();
+/** 命令和工具可以嵌套在其他调用中，不能继承外层界面事件的收回权。 */
+export function inPluginRecordExecution(): boolean { return caller.getStore() !== undefined; }
 export function withPluginRecordActor<T>(actor: Caller, operation: () => T, writable = true): T {
   return caller.run({actor,writable}, operation);
 }

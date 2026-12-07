@@ -119,3 +119,5 @@ Agent 通过 [Shell 内建命令](../../app-hosts/linnya/application/core-cli/RE
 pnpm exec vitest run src/domains/action-ledger src/tools/workspace/shared/__tests__/fileToolActionLedger.integration.test.ts
 pnpm exec vitest run src/tools/agent_control/subrun/subagent packages/plugins/__tests__/databaseUpgrade.sqlite.integration.test.ts
 ```
+
+界面用户收回记录领取时，语义层在记录账本登记一笔 `revoke_claim`。该笔包含用户身份、发生时间、前后版本和修改过的字段 ID。只清除领取时字段列表为空，外层事务回滚会一并撤销这笔账目。

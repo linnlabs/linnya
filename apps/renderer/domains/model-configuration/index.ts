@@ -12,6 +12,7 @@ export type {
 } from './features/provider-catalog';
 export {
   loadModelCatalog,
+  synchronizeModelCatalogSnapshot,
   modelAcceptsUserImageInput,
   startModelCatalogLifecycle,
   stopModelCatalogLifecycle,

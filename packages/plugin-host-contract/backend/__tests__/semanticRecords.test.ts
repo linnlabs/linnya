@@ -1,6 +1,7 @@
 import { createSemanticRecordTestRuntime } from '@linnya/plugin-host-contract/backend/semanticRecordTestRuntime';
+import type { RecordClaimFixture } from './semanticRecordClaimContract.ts';
 import type { SemanticRecordCaller } from '../semanticRecords.ts';
-import { defineProjectAgentDirectoryContract, defineRecordClaimContract, defineDocumentRecordCopyContract, defineDocumentRecordTagContract, defineSemanticRecordContract } from '@linnya/plugin-host-contract/backend/__tests__/semanticRecordContract';
+import { defineRecordClaimRevocationContract, defineProjectAgentDirectoryContract, defineRecordClaimContract, defineDocumentRecordCopyContract, defineDocumentRecordTagContract, defineSemanticRecordContract } from '@linnya/plugin-host-contract/backend/__tests__/semanticRecordContract';
 
 defineSemanticRecordContract('记录存储 · 内存', () => {
   const containerId = 'container-a';
@@ -25,19 +26,24 @@ defineDocumentRecordCopyContract('内存', () => {
 });
 
 
-defineRecordClaimContract('内存记录领取', () => {
+function claimFixture() {
   const containerId = 'specimens';
   let caller: SemanticRecordCaller & {toolCallId?:string} = {kind:'user',conversationId:null,runId:null,agentId:null};
   const port = createSemanticRecordTestRuntime({projectId:'p', caller:() => caller,
     documents:[{id:containerId,container:true,inTrash:false,revision:0}], tags:[{id:'samples',containerIds:[containerId]}]});
   const text = port.fields('samples').create({name:'说明',valueType:'text'}).id;
-  return {port,containerId,text,withCaller(who,toolCallId,operation) {
+  const reason = port.fields('samples').create({ name: '处理原因', valueType: 'text' }).id;
+  const withCaller: RecordClaimFixture['withCaller'] = (who,toolCallId,operation) => {
     const previous = caller;
     caller = {kind:who === 'owner' ? 'subrun' : who === 'peer' ? 'run' : 'external',
       conversationId:who,runId:`${who}-run`,agentId:who === 'external' ? null : 'reviewer',toolCallId};
     try { return operation(); } finally { caller = previous; }
-  }};
-});
+  };
+  const state = port.fields('samples').create({ name: '处理状态', valueType: 'text' }).id;
+  return { port, containerId, text, state, reason, project: 'p', withCaller, withUserAction: port.withUserClaimRevocation };
+}
+defineRecordClaimContract('内存记录领取', claimFixture);
+defineRecordClaimRevocationContract('内存收回领取', claimFixture);
 
 defineProjectAgentDirectoryContract('内存', () => {
   const projectId = 'specimens';

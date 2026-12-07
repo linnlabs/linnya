@@ -35,6 +35,10 @@
       "types": "./renderer/*.ts"
     },
     "./package.json": "./package.json",
+    "./backend/record-claims/interaction": {
+      "types": "./backend/record-claims/interaction.ts",
+      "default": "./backend/record-claims/interaction.ts"
+    },
     "./backend/generation/runtime": {
       "types": "./backend/generation/runtime.ts",
       "default": "./backend/generation/runtime.ts"
@@ -58,6 +62,42 @@
     "./backend/__tests__/projectTemplateContract": {
       "types": "./backend/__tests__/projectTemplateContract.ts",
       "default": "./backend/__tests__/projectTemplateContract.ts"
+    },
+    "./renderer/history-time/view": {
+      "types": "./renderer/history-time/view.ts",
+      "default": "./renderer/history-time/view.ts"
+    },
+    "./renderer/history-time/testRuntime": {
+      "types": "./renderer/history-time/testRuntime.ts",
+      "default": "./renderer/history-time/testRuntime.ts"
+    },
+    "./renderer/__tests__/historyTimeContract": {
+      "types": "./renderer/__tests__/historyTimeContract.ts",
+      "default": "./renderer/__tests__/historyTimeContract.ts"
+    },
+    "./renderer/generation/availability": {
+      "types": "./renderer/generation/availability.ts",
+      "default": "./renderer/generation/availability.ts"
+    },
+    "./renderer/generation/testRuntime": {
+      "types": "./renderer/generation/testRuntime.ts",
+      "default": "./renderer/generation/testRuntime.ts"
+    },
+    "./renderer/__tests__/generationAvailabilityContract": {
+      "types": "./renderer/__tests__/generationAvailabilityContract.ts",
+      "default": "./renderer/__tests__/generationAvailabilityContract.ts"
+    },
+    "./backend/project-images/page": {
+      "types": "./backend/project-images/page.ts",
+      "default": "./backend/project-images/page.ts"
+    },
+    "./backend/project-images/testRuntime": {
+      "types": "./backend/project-images/testRuntime.ts",
+      "default": "./backend/project-images/testRuntime.ts"
+    },
+    "./backend/__tests__/projectImagesContract": {
+      "types": "./backend/__tests__/projectImagesContract.ts",
+      "default": "./backend/__tests__/projectImagesContract.ts"
     }
   },
   "scripts": {

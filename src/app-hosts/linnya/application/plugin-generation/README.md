@@ -9,3 +9,5 @@
 设备侧输入验收可先运行 `pnpm run build:preload`，再运行 `node scripts/e2e/electron-runtime/plugin-generation-confirmation.e2e.cjs`。该场景使用隔离的 Electron 窗口、本地页面和假执行端。
 
 每项写回携带实际传给推理端口的 Host 模型 ID，与用量记录的模型身份一致。仅重试写回会保留原产物的模型 ID，重新生成才使用本次确认的模型。
+
+插件 Renderer 在提交前可经 `@plugin/renderer/modelConfiguration` 调 `readGenerationAvailability()`。Host 同步目录，按确认时使用的文字与图片用途复用 App Server 的运行准入，分别检查当前绑定、能力、路由和本机凭据状态；失败返回原因码与中英文文案键。预检只反映本地配置，不探测供应商网络、额度或远端对凭据的接受情况。确认时仍按当时的配置执行。

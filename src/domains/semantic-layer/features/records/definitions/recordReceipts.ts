@@ -16,7 +16,7 @@ export const cellSource = z.union([
   z.object({ kind: z.literal('run'), runId: z.string(), toolCallId: z.string().optional() }),
 ]);
 const failure = z.union([
-  z.object({ kind: z.enum(['revision_conflict','claimed_by_other']), id: z.string(), currentRevision: z.number() }),
+  z.object({ kind: z.enum(['revision_conflict','claimed_by_other','claim_revoked']), id: z.string(), currentRevision: z.number() }),
   z.object({
     kind: z.literal('assertion_failed'),
     assertionIndex: z.number(),

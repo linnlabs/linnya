@@ -12,6 +12,12 @@ async function runWindow({ BrowserWindow, ipcMain, app }) {
   } });
   win.webContents.on('preload-error', (_event, _file, error) => console.error(error));
   win.webContents.on('console-message', details => { if (details.level === 'error') console.error(details.message); });
+  let revocations = 0;
+  ipcMain.handle('plugins:record-claim-revocation', (_event, { target }) => {
+    assert.deepEqual(target, { projectId: 'p', id: 'r', expectedRevision: 2 });
+    revocations++;
+    return { success: true };
+  });
   let begins = 0;
   const answers = [];
   ipcMain.handle('plugins:generation-begin', () => {
@@ -26,7 +32,7 @@ async function runWindow({ BrowserWindow, ipcMain, app }) {
   });
   try {
     const fixture = path.join(app.getPath('userData'), 'generation.html');
-    fs.writeFileSync(fixture, '<button id="start">Start</button><button id="approve">Approve</button>');
+    fs.writeFileSync(fixture, '<button id="start">Start</button><button id="approve">Approve</button><button id="revoke">Revoke</button>');
     await win.loadFile(fixture);
     const page = async code => {
       try { return await win.webContents.executeJavaScript(code); }
@@ -48,6 +54,13 @@ async function runWindow({ BrowserWindow, ipcMain, app }) {
         request = invoke();
         background = new Promise(resolve => setTimeout(() => resolve(invoke()), 0));
       };
+      const revokeClaim = () => window.electronAPI.invokePluginClaimRevocation('fixture', 'review', { projectId: 'p', id: 'r', expectedRevision: 2 }, {});
+      let revokeResult, deferredRevoke;
+      revoke.onclick = () => {
+        revokeResult = revokeClaim();
+        deferredRevoke = new Promise(resolve => setTimeout(() => resolve(revokeClaim()), 0));
+      };
+      revoke.click();
       start.click();
     `);
     assert.equal((await page('request')).error, 'user_interface_required');
@@ -58,6 +71,12 @@ async function runWindow({ BrowserWindow, ipcMain, app }) {
         await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type, button: 'left', x, y, clickCount: 1 });
       }
     }
+    assert.equal((await page('revokeResult')).error, 'user_interface_required');
+    assert.equal(revocations, 0);
+    await click('revoke');
+    assert.deepEqual(await page('revokeResult'), { success: true });
+    assert.equal((await page('deferredRevoke')).error, 'user_interface_required');
+    assert.equal(revocations, 1);
     await click('start');
     await page('presented');
     assert.equal((await page('background')).error, 'user_interface_required');
@@ -78,7 +97,7 @@ if (process.versions.electron) {
     electron.app.exit(1);
   });
 } else {
-  const profile = fs.mkdtempSync(path.join(root, 'dist/generation-confirmation-'));
+  const profile = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'plugin-user-gesture-'));
   try {
     const env = { ...process.env };
     delete env.ELECTRON_RUN_AS_NODE;
