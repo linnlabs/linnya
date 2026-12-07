@@ -3,7 +3,7 @@ import type {
   SemanticRecordCursor,
   SemanticRecordWindowResult,
 } from '@plugin/backend/semanticRecords';
-import { InputFailure, nextAppendKey } from '../recordWrites/prepareChange';
+import { InputFailure, nextAppendKey, lastPositionKey } from '../recordWrites/prepareChange';
 
 // 合同允许 CLI 提供任意非空位置键，不能假设历史键来自同一种序号生成器。
 function between(lower: string, upper: string | null) {
@@ -24,7 +24,7 @@ function between(lower: string, upper: string | null) {
   }
   if (suffix.length > 1) return lower + suffix.slice(0, -1);
   // 相邻键完全相同（由 ID 打破平局）或无可用间隙时不能保证精确落位。
-  throw new InputFailure('position_unavailable', '相邻记录的位置键没有间隙，无法在这里插入。');
+  return null;
 }
 function placementGap(
   records: SemanticRecordPort,
@@ -55,6 +55,16 @@ function placementGap(
   return { lower, upper: null };
 }
 
+export function positionForDuplicate(
+  records: SemanticRecordPort,
+  containerId: string,
+  sourceId: string
+) {
+  const { lower, upper } = placementGap(records, containerId, sourceId, new Set());
+  // 复制要保留内容；历史相邻键不可分时追加到表尾，不调整其他行的位置。
+  return between(lower, upper) ?? nextAppendKey(lastPositionKey(records, containerId));
+}
+
 export function positionsAfter(
   records: SemanticRecordPort,
   containerId: string,
@@ -65,7 +75,10 @@ export function positionsAfter(
   const gap = placementGap(records, containerId, afterRowId, moving);
   let lower = gap.lower;
   return Array.from({ length: Math.max(1, moving.size) }, () => {
-    lower = between(lower, gap.upper);
+    const next = between(lower, gap.upper);
+    if (next === null)
+      throw new InputFailure('position_unavailable', '相邻记录的位置键没有间隙，无法在这里插入。');
+    lower = next;
     return lower;
   });
 }

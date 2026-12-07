@@ -191,6 +191,10 @@ export function parseBaseCommand(argv: readonly string[]) {
         item: { op: 'set', rowId, revision, cells: { [field]: value } },
       } as const;
     }
+    case 'write duplicate': {
+      const [table, rowId, expectedVersion] = z.tuple([id, id, index]).parse(args);
+      return { kind: 'duplicateRow', table, rowId, expectedVersion } as const;
+    }
     case 'write restore':
     case 'write delete': {
       const [table, rowId, revision] = z.tuple([id, id, index]).parse(args);

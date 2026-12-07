@@ -25,6 +25,16 @@ export function nextAppendKey(tail: string) {
     ? tail.slice(0, -10) + String(Number(suffix) + 1).padStart(10, '0')
     : tail + '0000000001';
 }
+export function lastPositionKey(records: SemanticRecordPort, containerId: string) {
+  const last = records.readWindow({
+    query: { containerId, sort: { kind: 'manual' } },
+    fieldIds: [],
+    limit: 1,
+    start: { kind: 'last' },
+  });
+  if (last.kind !== 'page') throw new Error('无法读取表尾位置');
+  return last.rows[0]?.positionKey ?? '';
+}
 /** 记录位置键可由别的入口生成；任意已有键都可以在其后追加一段有序的十进制尾数。 */
 function appendPositions(records: SemanticRecordPort, containerId: string) {
   let tail: string | undefined,
@@ -36,14 +46,7 @@ function appendPositions(records: SemanticRecordPort, containerId: string) {
       return explicit;
     }
     if (tail === undefined) {
-      const last = records.readWindow({
-        query: { containerId, sort: { kind: 'manual' } },
-        fieldIds: [],
-        limit: 1,
-        start: { kind: 'last' },
-      });
-      if (last.kind !== 'page') throw new Error('无法读取表尾位置');
-      tail = last.rows[0]?.positionKey ?? '';
+      tail = lastPositionKey(records, containerId);
     }
     if (Buffer.compare(Buffer.from(explicitMax), Buffer.from(tail)) > 0) tail = explicitMax;
     tail = nextAppendKey(tail);

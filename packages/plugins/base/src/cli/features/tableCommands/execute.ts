@@ -1,3 +1,4 @@
+import { duplicateRow } from '../../../backend/features/gridOperations/duplicateRow';
 import { readCursorTime } from '../../../backend/features/rowWindow/source';
 import { atQueryTime } from '../../../shared/features/rowWindow/filter';
 import { newView } from '../../../backend/features/baseDocument/newView';
@@ -212,6 +213,12 @@ export async function executeBaseCommand(
   }
   const runtime = rowsFor(db, projectId);
   switch (command.kind) {
+    case 'duplicateRow':
+      return duplicateRow(runtime, {
+        containerId: table,
+        rowId: command.rowId,
+        expectedVersion: command.expectedVersion,
+      });
     case 'backlinks':
       return {
         ok: true as const,

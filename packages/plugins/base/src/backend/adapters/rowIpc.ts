@@ -1,3 +1,4 @@
+import { duplicateRow } from '../features/gridOperations/duplicateRow';
 import { gridTaskBindings } from '../features/tasks/gridProjection';
 import { adoptTableImage } from '../features/imageAssets/tableImages';
 import type { csvIpc } from './csvIpc';
@@ -133,6 +134,8 @@ function handleRowRequest(
       return relationCandidates(db, projectId, runtime.access.records, msg.request);
     case 'backlinks':
       return source.readBacklinks(msg.request.containerId, msg.request.rowId);
+    case 'duplicateRow':
+      return duplicateRow(runtime, msg.request);
     case 'moveBoardCard':
       return moveBoardCard(db, runtime, msg.request);
     case 'moveRows':

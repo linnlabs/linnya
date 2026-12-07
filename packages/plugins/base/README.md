@@ -293,3 +293,7 @@ CSV 的耗时主要在解析和校验，大量短格也会让内存峰值明显�
 ### 视图顺序与行高
 
 `structure view-reorder TABLE REV --file conversation:/views.json` 接收按新顺序排列的全部视图 ID。重复、遗漏、未知 ID 或布局版本冲突会保留原顺序。界面使用 `editTableView(containerId, expectedLayoutRevision, { kind: 'reorder', ids })`。`saveViewSettings` 的 `patch.rowHeight` 与 CLI 的 `structure view-update` 同样接受 36、56、88，只更新指定视图。
+
+### 复制行
+
+`write duplicate TABLE ROW VERSION` 与界面的 `source.operations.duplicateRow({containerId,rowId,expectedVersion})` 在同一写事务中核对源行并将副本插在其后。历史相邻行的位置键没有间隙时，副本追加到表尾。普通值、关联目标和图片资产沿用原值。有生成来源的生成列沿用模型与依据摘要，无需重新生成。新记录有独立的身份、版本和活动历史。任务表沿用指派字段，在第一个待办选项重新开始，领取者为空。源行被回收或版本过期时返回失败，整次复制不写入。

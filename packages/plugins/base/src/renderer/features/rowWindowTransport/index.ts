@@ -156,6 +156,9 @@ export function createBaseRendererRowSource(
       async deleteRows(request) {
         return rowBatchSchema.parse(await invoke({ op: 'deleteRows', request }));
       },
+      async duplicateRow(request) {
+        return rowEditSchema.parse(await invoke({ op: 'duplicateRow', request }));
+      },
       async restoreRow(request) {
         return rowEditSchema.parse(await invoke({ op: 'restoreRow', request }));
       },

@@ -55,6 +55,7 @@ export const gridMessageSchema = z.discriminatedUnion('op', [
     request: batch.extend({ afterRowId: id.nullable() }),
   }),
   z.strictObject({ op: z.literal('restoreRow'), request: row }),
+  z.strictObject({ op: z.literal('duplicateRow'), request: row }),
   z.strictObject({ op: z.literal('deleteRow'), request: row }),
   z.strictObject({ op: z.literal('moveRow'), request: row.extend({ afterRowId: id.nullable() }) }),
   z.strictObject({ op: z.literal('writeCellChunks'), request: paste }),

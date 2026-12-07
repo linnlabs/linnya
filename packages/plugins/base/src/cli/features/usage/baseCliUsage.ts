@@ -70,6 +70,7 @@ AI 列配置在 read structure 的 columns[].generation。用 read row 读取结
 
 write add TABLE --file conversation:/cells.json
 write set TABLE ROW 行version FIELD JSON值
+write duplicate TABLE ROW 行version  在源行之后创建副本（相邻位置无间隙时追加表尾），返回新 rowId、version。任务副本回到待办。
 write delete TABLE ROW 行version
 write restore TABLE ROW 行version
 delete 将行移入回收站；恢复时用 read row 返回的当前版本。批量文件也可用 op 为 restore。

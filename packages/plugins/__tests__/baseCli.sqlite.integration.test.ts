@@ -1,3 +1,4 @@
+import { changeColumn } from '../base/src/backend/features/columnManagement/manageColumns';
 import { setTimeout as nextTurn } from 'node:timers/promises';
 import {
   listWorkspaceDocumentIds,
@@ -145,15 +146,13 @@ it.each(['select', 'status'] as const)(
     const p = await attachProjectCli(await baseWorkspace());
     try {
       const table = p.tableId;
-      const { columnId } = z
-        .object({ columnId: z.string() })
-        .parse(
-          await p.command(['structure', 'column-add', table, '0', '--file', p.locator], {
-            name: '编辑阶段',
-            type,
-            options: [{ name: '排期' }, { name: '复核' }],
-          })
-        );
+      const { columnId } = z.object({ columnId: z.string() }).parse(
+        await p.command(['structure', 'column-add', table, '0', '--file', p.locator], {
+          name: '编辑阶段',
+          type,
+          options: [{ name: '排期' }, { name: '复核' }],
+        })
+      );
       const shape = z.object({
         columns: z.tuple([
           z.object({ options: z.array(z.object({ id: z.string(), name: z.string() })) }),
@@ -971,6 +970,130 @@ it('persists all three row heights and reorders complete view layouts with a rev
     expect(await p.command(['read', 'structure', p.tableId])).toMatchObject({
       revision: rev,
       views: [{ id: 'c' }, { id: 'a' }, { id: 'b', rowHeight: 36 }],
+    });
+  } finally {
+    await p.close();
+  }
+});
+
+it('copies ordinary, relation, asset and generated cells next to the original through the CLI bridge', async () => {
+  const p = await attachProjectCli(await baseWorkspace());
+  try {
+    const table = p.tableId;
+    let revision = 0;
+    const addColumn = async (spec: unknown) =>
+      z
+        .object({ columnId: z.string() })
+        .parse(
+          await p.command(
+            ['structure', 'column-add', table, String(revision++), '--file', p.locator],
+            spec
+          )
+        ).columnId;
+    const title = await addColumn({ name: '条目', type: 'text' });
+    const links = await addColumn({ name: '供应商', type: 'relation', targetTableId: p.otherId });
+    const image = await addColumn({ name: '样张', type: 'image' });
+    const generatedField = changeColumn(p.db, p.projectId, {
+      kind: 'create',
+      containerId: table,
+      viewId: null,
+      expectedLayoutRevision: revision++,
+      name: '摘要',
+      type: 'text',
+      generation: { kind: 'text', template: '{{1}}', inputColumnIds: [title] },
+    });
+    if (!generatedField.ok) throw new Error(generatedField.message);
+    const generated = generatedField.result.columnId;
+    const { records } = createBaseRows()(p.db, p.projectId).access;
+    const target = records.write({
+      kind: 'create',
+      containerId: p.otherId,
+      expectedRevision: 0,
+      cells: {},
+      positionKey: 'a',
+    });
+    if (target.kind !== 'written') throw new Error(target.kind);
+    const asset = 'sample-print';
+    p.db
+      .prepare(
+        "INSERT INTO assets(id,uri,storage_status,created_at) VALUES (?,'asset:sample','local',1)"
+      )
+      .run(asset);
+    p.db
+      .prepare('INSERT INTO document_asset_links(document_node_id,asset_id) VALUES (?,?)')
+      .run(table, asset);
+    const author = {
+      kind: 'run',
+      runId: 'source-run',
+      rootRunId: 'source-run',
+      parentRunId: null,
+      conversationId: 'base-test',
+      toolCallId: 'source-edit',
+    } as const;
+    const { id } = receipt.parse(
+      await p.command(
+        ['write', 'add', table, '--file', p.locator],
+        {
+          [title]: '春刊',
+          [links]: { kind: 'relation', targets: [{ kind: 'record', id: target.receipt.id }] },
+          [image]: { kind: 'assets', assetIds: [asset], selectedAssetId: asset },
+        },
+        0,
+        false,
+        author
+      )
+    ).receipts[0];
+    const source = {
+      kind: 'generation',
+      inputRevision: 79,
+      settingsRevision: revision,
+      batchId: 'first-print',
+      modelId: 'test-model',
+    } as const;
+    expect(
+      records.write({
+        kind: 'set',
+        id,
+        expectedRevision: 1,
+        cells: { [generated]: { value: '春刊提要', source } },
+      }).kind
+    ).toBe('written');
+    const tail = receipt.parse(
+      await p.command(['write', 'add', table, '--file', p.locator], { [title]: '夏刊' })
+    ).receipts[0].id;
+    expect(await p.command(['write', 'duplicate', table, id, '1'], undefined, 1)).toMatchObject({
+      code: 'revision_conflict',
+    });
+    const copy = z
+      .object({ rowId: z.string(), version: z.literal(1) })
+      .parse(await p.command(['write', 'duplicate', table, id, '2']));
+    expect(await p.command(['read', 'rows', table])).toMatchObject({
+      rows: [{ rowId: id }, { rowId: copy.rowId }, { rowId: tail }],
+    });
+    expect(records.read(copy.rowId)?.values).toEqual(records.read(id)?.values);
+    expect(await p.command(['read', 'row', table, copy.rowId])).toMatchObject({
+      sources: { [generated]: source, [title]: { kind: 'user' } },
+    });
+    expect(records.readCellSource(id, title)).toMatchObject({ kind: 'run', runId: 'source-run' });
+    await p.command(['write', 'delete', table, id, '2']);
+    expect(await p.command(['write', 'duplicate', table, id, '3'], undefined, 1)).toMatchObject({
+      code: 'record_unavailable',
+    });
+    expect(records.count({ containerId: table }).total).toBe(2);
+    // 导入的历史行可共用位置键；二者之间放不下副本时仍能保留全部值。
+    await p.command(
+      ['write', 'batch', table, '--file', p.locator],
+      [
+        { op: 'move', rowId: copy.rowId, revision: 1, positionKey: 'a' },
+        { op: 'move', rowId: tail, revision: 1, positionKey: 'a' },
+      ]
+    );
+    const tied = [copy.rowId, tail].sort();
+    const appended = z
+      .object({ rowId: z.string() })
+      .parse(await p.command(['write', 'duplicate', table, tied[0], '1']));
+    expect(await p.command(['read', 'rows', table])).toMatchObject({
+      rows: [{ rowId: tied[0] }, { rowId: tied[1] }, { rowId: appended.rowId }],
     });
   } finally {
     await p.close();

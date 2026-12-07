@@ -848,3 +848,25 @@ it('shows project assignees by name and keeps the record write time when a table
     label: 'base.management.unknownAssignee',
   });
 });
+
+it('duplicates a claimed task into the first todo option without transferring its claim or history', async ({
+  onTestFinished,
+}) => {
+  const p = await tasks();
+  onTestFinished(p.close);
+  const id = p.seed({ [p.roles.status]: p.todo, [p.roles.instructions]: '校对初稿' });
+  expect(await p.cli(['task', 'claim', p.table, id, '1', 'claim-original'])).toMatchObject({
+    ok: true,
+  });
+  const original = p.records.read(id);
+  assert(original);
+  const copied = await p.cli(['write', 'duplicate', p.table, id, String(original.revision)]);
+  expect(copied.ok).toBe(true);
+  const { rowId } = z.object({ rowId: z.string(), version: z.literal(1) }).parse(copied.result);
+  expect(p.records.read(rowId)).toMatchObject({
+    claimedByConversationId: null,
+    lastActivityAt: null,
+    values: { [p.roles.status]: p.todo, [p.roles.instructions]: '校对初稿' },
+  });
+  expect(p.records.read(id)).toEqual(original);
+});
