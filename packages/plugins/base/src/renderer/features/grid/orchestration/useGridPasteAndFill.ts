@@ -1,5 +1,6 @@
 import type { JsonValue } from '@app/schemas';
 import type {
+  BaseGridCellInput,
   BaseRowQuery,
   BaseRowWindowSource,
   BaseSort,
@@ -14,10 +15,6 @@ import {
   resolveGridText,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import type {
-  BaseGridMutationPort,
-  GridBatchCellIssue,
-} from '../definitions/gridMutationPort';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import {
   DEFAULT_GRID_PASTE_LIMITS,
@@ -26,6 +23,8 @@ import {
   expandPasteMatrixToTarget,
   parseClipboardGrid,
   planBatchCellChanges,
+  type GridBatchCellIssue,
+  type GridBatchCellIssueCode,
   type GridFillPreview,
   type GridPasteLimits,
   type GridRectBounds,
@@ -49,7 +48,6 @@ export interface GridPasteAndFillOptions {
   readonly resolvedColumns: ComputedRef<readonly BaseGridColumn[]>;
   readonly columnIndexById: ComputedRef<ReadonlyMap<string, number>>;
   readonly editorRegistry: Ref<GridCellEditorRegistry>;
-  readonly mutationPort: Ref<BaseGridMutationPort | undefined>;
   readonly selectionBounds: ComputedRef<GridNormalizedBounds | null>;
   readonly activeCell: ComputedRef<GridCellAddress | null>;
   readonly getCachedRow: (rowIndex: number) => BaseWindowRow | undefined;
@@ -74,9 +72,22 @@ function buildIssueKeyById(rowId: string, columnId: string): string {
   return `id:${rowId}:${columnId}`;
 }
 
+function normalizeReceiptIssueCode(code: string): GridBatchCellIssueCode {
+  if (
+    code === 'invalid_value' ||
+    code === 'readonly' ||
+    code === 'out_of_bounds' ||
+    code === 'version_conflict' ||
+    code === 'not_found'
+  ) {
+    return code;
+  }
+  return 'rejected';
+}
+
 /**
- * 编排剪贴板粘贴与填充柄拖拽：补齐跨窗口目标可见行、执行整批原子校验、经窄端口落库，
- * 失败时整批不写并逐格标注错误原因。
+ * 编排剪贴板粘贴、填充柄拖拽与选区清空：补齐跨窗口目标可见行、执行前置校验、
+ * 经 `source.operations.writeCells` 原子落库，失败时逐格标注非回滚的真正问题格。
  */
 export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
   const limits = options.limits ?? DEFAULT_GRID_PASTE_LIMITS;
@@ -191,14 +202,13 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
   }
 
   async function executeBatchWrite(input: {
-    readonly origin: 'paste' | 'fill';
     readonly targetBounds: GridRectBounds;
     readonly matrix: readonly (readonly string[])[];
     readonly selectAfterSuccess: GridRectBounds;
   }): Promise<boolean> {
-    const port = options.mutationPort.value;
+    const writeCells = options.source.value.operations?.writeCells;
     const translate = getTranslate();
-    if (!port?.writeCellBatch) {
+    if (!writeCells) {
       state.value = {
         busy: false,
         summaryMessage: formatGridMessage(translate, 'base.grid.batch.writeUnavailable'),
@@ -208,8 +218,7 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
     }
 
     const rowCount = input.matrix.length;
-    const colCount = rowCount > 0 ? input.matrix[0].length : 0;
-    if (rowCount > limits.maxRows || rowCount * colCount > limits.maxCells) {
+    if (rowCount > limits.maxRows) {
       const rejected = planBatchCellChanges({
         targetBounds: input.targetBounds,
         matrix: input.matrix,
@@ -270,31 +279,44 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
         return false;
       }
 
-      const result = await port.writeCellBatch({
+      const cells: BaseGridCellInput[] = plan.changes.map(change => ({
+        rowId: change.rowId,
+        columnId: change.columnId,
+        expectedVersion: change.expectedVersion,
+        value: change.value,
+      }));
+      const receipt = await writeCells({
         containerId: options.containerId.value,
-        origin: input.origin,
-        changes: plan.changes,
+        cells,
       });
 
-      if (!result.ok) {
+      if (!receipt.ok) {
+        const rowIndexByRowId = new Map<string, number>();
+        for (const change of plan.changes) {
+          rowIndexByRowId.set(change.rowId, change.rowIndex);
+        }
+        // 后端原子回滚会在未出错格上填 rolled_back，界面只标真正触发失败的格。
+        const directFailures = receipt.cells.filter(item => item.code !== 'rolled_back');
+        const failingEntries = directFailures.length > 0 ? directFailures : receipt.cells;
+        const resolvedMessage = resolveGridText(translate, receipt.message);
+        const mappedIssues: GridBatchCellIssue[] = failingEntries.map(item => ({
+          rowIndex: rowIndexByRowId.get(item.rowId) ?? input.targetBounds.startRow,
+          rowId: item.rowId,
+          columnId: item.columnId,
+          code: normalizeReceiptIssueCode(item.code),
+          message: resolvedMessage,
+        }));
         state.value = {
           busy: false,
-          summaryMessage: result.message,
-          issues: result.issues,
+          summaryMessage: resolvedMessage,
+          issues: mappedIssues,
         };
-        revealFirstIssue(result.issues);
+        revealFirstIssue(mappedIssues);
         return false;
       }
 
-      const valueByKey = new Map<string, JsonValue>();
-      for (const change of plan.changes) {
-        valueByKey.set(`${change.rowId}:${change.columnId}`, change.value);
-      }
-      for (const receipt of result.receipts) {
-        const value = valueByKey.get(`${receipt.rowId}:${receipt.columnId}`);
-        if (value !== undefined) {
-          options.applyConfirmedCellWrite(receipt.rowId, receipt.columnId, value, receipt.version);
-        }
+      for (const item of receipt.result) {
+        options.applyConfirmedCellWrite(item.rowId, item.columnId, item.value, item.version);
       }
 
       state.value = {
@@ -330,7 +352,6 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
     if (!expanded) return false;
 
     return executeBatchWrite({
-      origin: 'paste',
       targetBounds: expanded.targetBounds,
       matrix: expanded.expandedMatrix,
       selectAfterSuccess: expanded.targetBounds,
@@ -367,7 +388,6 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
     });
 
     return executeBatchWrite({
-      origin: 'fill',
       targetBounds: preview.targetBounds,
       matrix: fillMatrix,
       selectAfterSuccess: preview.fullBounds,
@@ -464,6 +484,7 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
     clearIssues,
     getCellIssue,
     isCellInFillPreview,
+    executeBatchWrite,
     pasteClipboardData,
     handleNativePasteEvent,
     onFillHandleMouseDown,

@@ -1,15 +1,12 @@
-import type { BaseRowWindowSource, BaseSort, BaseWindowRow } from '@plugin/base/shared';
-import { computed, effectScope, ref, shallowRef } from 'vue';
-import { describe, expect, it } from 'vitest';
 import type {
-  BaseGridMutationPort,
-  GridColumnHideRequest,
-  GridColumnReorderRequest,
-  GridColumnResizeRequest,
-  GridDeleteRowsRequest,
-  GridInsertRowRequest,
-  GridReorderRowsRequest,
-} from '../definitions/gridMutationPort';
+  BaseGridOperations,
+  BaseRowWindowSource,
+  BaseSort,
+  BaseView,
+  BaseWindowRow,
+} from '@plugin/base/shared';
+import { computed, effectScope, ref } from 'vue';
+import { describe, expect, it } from 'vitest';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import { DEFAULT_GRID_CELL_EDITOR_REGISTRY } from '../functions/cellEditors';
 import type { GridCellAddress, GridNormalizedBounds } from '../functions/gridSelection';
@@ -25,21 +22,61 @@ describe('useGridStructureOps', () => {
   function createHarness(initialSorts: readonly BaseSort[] = []) {
     const rows: BaseWindowRow[] = [
       { rowId: 'r0', version: 1, cells: { c0: '海岳', c1: 100, c2: '第一行' } },
-      { rowId: 'r1', version: 1, cells: { c0: '明川', c1: 200, c2: '第二行很长的备注文字示例' } },
-      { rowId: 'r2', version: 1, cells: { c0: '远山', c1: 300, c2: '第三行' } },
+      { rowId: 'r1', version: 2, cells: { c0: '明川', c1: 200, c2: '第二行很长的备注文字示例' } },
+      { rowId: 'r2', version: 3, cells: { c0: '远山', c1: 300, c2: '第三行' } },
     ];
+    let layoutRevision = 5;
     const calls = {
-      resized: [] as GridColumnResizeRequest[],
-      reorderedCols: [] as GridColumnReorderRequest[],
-      hiddenCols: [] as GridColumnHideRequest[],
-      insertedRows: [] as GridInsertRowRequest[],
-      deletedRows: [] as GridDeleteRowsRequest[],
-      reorderedRows: [] as GridReorderRowsRequest[],
+      savedColumns: [] as Array<{
+        readonly viewId: string | null;
+        readonly expectedLayoutRevision: number;
+        readonly visibleColumns: BaseView['visibleColumns'];
+      }>,
+      addedRows: [] as Array<{ readonly containerId: string; readonly afterRowId: string | null }>,
+      deletedRows: [] as Array<{ readonly rowId: string; readonly expectedVersion: number }>,
+      movedRows: [] as Array<{
+        readonly rowId: string;
+        readonly expectedVersion: number;
+        readonly afterRowId: string | null;
+      }>,
       refreshed: 0,
       focusedIds: [] as string[],
     };
 
+    const operations: BaseGridOperations = {
+      async saveViewColumns(req) {
+        calls.savedColumns.push({
+          viewId: req.viewId,
+          expectedLayoutRevision: req.expectedLayoutRevision,
+          visibleColumns: req.visibleColumns,
+        });
+        layoutRevision += 1;
+        return { ok: true, result: { viewId: req.viewId ?? 'v1', revision: layoutRevision } };
+      },
+      async addRow(req) {
+        calls.addedRows.push({ containerId: req.containerId, afterRowId: req.afterRowId });
+        return { ok: true, result: { rowId: 'r_new_1', version: 1 } };
+      },
+      async deleteRow(req) {
+        calls.deletedRows.push({ rowId: req.rowId, expectedVersion: req.expectedVersion });
+        return { ok: true, result: { rowId: req.rowId, version: req.expectedVersion + 1 } };
+      },
+      async moveRow(req) {
+        calls.movedRows.push({
+          rowId: req.rowId,
+          expectedVersion: req.expectedVersion,
+          afterRowId: req.afterRowId,
+        });
+        return { ok: true, result: { rowId: req.rowId, version: req.expectedVersion + 1 } };
+      },
+      async writeCells() {
+        return { ok: true, result: [] };
+      },
+    };
+
     const source: BaseRowWindowSource = {
+      operations,
+      layoutTarget: { viewId: 'v1', expectedLayoutRevision: layoutRevision },
       async readWindow(req) {
         const start = req.window.kind === 'range' ? req.window.start : 0;
         return { start, rows: rows.slice(start, start + req.window.limit), nextCursor: null };
@@ -59,33 +96,6 @@ describe('useGridStructureOps', () => {
       },
     };
 
-    const mutationPort: BaseGridMutationPort = {
-      async resizeColumn(req) {
-        calls.resized.push(req);
-        return { ok: true };
-      },
-      async reorderColumns(req) {
-        calls.reorderedCols.push(req);
-        return { ok: true };
-      },
-      async hideColumn(req) {
-        calls.hiddenCols.push(req);
-        return { ok: true };
-      },
-      async insertRowBelow(req) {
-        calls.insertedRows.push(req);
-        return { ok: true, data: { rowId: 'r_new_1' } };
-      },
-      async deleteRows(req) {
-        calls.deletedRows.push(req);
-        return { ok: true, data: { deletedCount: req.rowIds.length } };
-      },
-      async reorderRows(req) {
-        calls.reorderedRows.push(req);
-        return { ok: true };
-      },
-    };
-
     const sortsRef = ref<readonly BaseSort[]>(initialSorts);
     const scope = effectScope();
     const ops = scope.run(() =>
@@ -97,8 +107,8 @@ describe('useGridStructureOps', () => {
         rowCount: ref(rows.length),
         resolvedColumns: computed(() => columns),
         allColumnIds: computed(() => columns.map(c => c.id)),
+        hiddenColumns: computed(() => [{ id: 'c3', label: '隐藏列', type: 'text', width: 120 }]),
         editorRegistry: ref(DEFAULT_GRID_CELL_EDITOR_REGISTRY),
-        mutationPort: shallowRef<BaseGridMutationPort | undefined>(mutationPort),
         selectionBounds: computed<GridNormalizedBounds>(() => ({
           startRow: 0,
           endRow: 1,
@@ -131,53 +141,71 @@ describe('useGridStructureOps', () => {
     return { ops, calls, sortsRef, stop: () => scope.stop() };
   }
 
-  it('delegates column resize, auto-fit, reorder, and hide through narrow mutation port', async () => {
+  it('saves column width, auto-fit, reorder, hide, and restore via source.operations.saveViewColumns with advancing layout revisions', async () => {
     const h = createHarness();
 
     expect(await h.ops.commitColumnWidth('c1', 40)).toBe(true);
-    expect(h.calls.resized[0]).toEqual({ containerId: 'sample', columnId: 'c1', width: 64 });
-
-    expect(await h.ops.autoFitColumnWidth('c2')).toBe(true);
-    expect(h.calls.resized[1].width).toBeGreaterThan(100);
-
-    expect(await h.ops.reorderColumns('c2', 'c1', 'before')).toBe(true);
-    expect(h.calls.reorderedCols[0]).toEqual({
-      containerId: 'sample',
-      orderedColumnIds: ['c0', 'c2', 'c1'],
+    expect(h.calls.savedColumns[0]).toEqual({
+      viewId: 'v1',
+      expectedLayoutRevision: 5,
+      visibleColumns: [
+        { columnId: 'c0', width: 180 },
+        { columnId: 'c1', width: 64 },
+        { columnId: 'c2', width: 140 },
+      ],
     });
 
-    // 标题列不可隐藏
+    // 连续保存自动推进修订号到 6
+    expect(await h.ops.autoFitColumnWidth('c2')).toBe(true);
+    expect(h.calls.savedColumns[1].expectedLayoutRevision).toBe(6);
+    expect(h.calls.savedColumns[1].visibleColumns[2].width).toBeGreaterThan(100);
+
+    expect(await h.ops.reorderColumns('c2', 'c1', 'before')).toBe(true);
+    expect(h.calls.savedColumns[2].expectedLayoutRevision).toBe(7);
+    expect(h.calls.savedColumns[2].visibleColumns.map(c => c.columnId)).toEqual(['c0', 'c2', 'c1']);
+
+    // 标题列不可隐藏；非标题列通过 saveViewColumns 提交剩余列
     expect(await h.ops.hideColumn('c0')).toBe(false);
     expect(h.ops.noticeMessage.value).toContain('标题列');
     expect(await h.ops.hideColumn('c2')).toBe(true);
-    expect(h.calls.hiddenCols[0]).toEqual({ containerId: 'sample', columnId: 'c2' });
+    expect(h.calls.savedColumns[3].visibleColumns.map(c => c.columnId)).toEqual(['c0', 'c1']);
+
+    // 恢复隐藏列
+    expect(await h.ops.restoreHiddenColumn('c3')).toBe(true);
+    expect(h.calls.savedColumns[4].visibleColumns.map(c => c.columnId)).toEqual([
+      'c0',
+      'c1',
+      'c2',
+      'c3',
+    ]);
     h.stop();
   });
 
-  it('inserts row below active, deletes selected rows, and blocks manual drag reorder when sorted', async () => {
+  it('adds, deletes, and manually reorders rows via source.operations and blocks dragging when sorted', async () => {
     const h = createHarness();
 
     expect(await h.ops.insertRowBelowActive()).toBe('r_new_1');
-    expect(h.calls.insertedRows[0]).toEqual({ containerId: 'sample', afterRowId: 'r1' });
+    expect(h.calls.addedRows[0]).toEqual({ containerId: 'sample', afterRowId: 'r1' });
     expect(h.calls.focusedIds).toEqual(['r_new_1']);
 
     expect(await h.ops.deleteSelectedRows()).toBe(2);
-    expect(h.calls.deletedRows[0]).toEqual({ containerId: 'sample', rowIds: ['r0', 'r1'] });
+    expect(h.calls.deletedRows).toEqual([
+      { rowId: 'r0', expectedVersion: 1 },
+      { rowId: 'r1', expectedVersion: 2 },
+    ]);
 
-    // 未排序时允许拖动选中的 [r0, r1] 到 r2 之后
+    // 未排序时按次序把选中的 [r0, r1] 移到 r2 之后（首尾相接保持顺序）
     expect(await h.ops.reorderRowsByIndices(0, 2, 'after')).toBe(true);
-    expect(h.calls.reorderedRows[0]).toEqual({
-      containerId: 'sample',
-      rowIds: ['r0', 'r1'],
-      afterRowId: 'r2',
-      beforeRowId: null,
-    });
+    expect(h.calls.movedRows).toEqual([
+      { rowId: 'r0', expectedVersion: 1, afterRowId: 'r2' },
+      { rowId: 'r1', expectedVersion: 2, afterRowId: 'r0' },
+    ]);
 
-    // 启用排序后禁止拖动，并写明原因，不调用 reorderRows 端口
+    // 启用排序后禁止拖动，并写明原因，不调用 moveRow
     h.sortsRef.value = [{ columnId: 'c1', direction: 'asc' }];
     expect(await h.ops.reorderRowsByIndices(0, 2, 'after')).toBe(false);
     expect(h.ops.noticeMessage.value).toContain('排序');
-    expect(h.calls.reorderedRows).toHaveLength(1);
+    expect(h.calls.movedRows).toHaveLength(2);
     h.stop();
   });
 });

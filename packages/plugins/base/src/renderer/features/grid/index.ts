@@ -109,22 +109,6 @@ export type {
   GridCopyRangeValidation,
 } from './functions/gridClipboard';
 export type { GridCopyState } from './orchestration/useGridCopyController';
-export type {
-  BaseGridMutationPort,
-  GridBatchCellChange,
-  GridBatchCellIssue,
-  GridBatchCellIssueCode,
-  GridBatchCellReceipt,
-  GridBatchWriteRequest,
-  GridBatchWriteResult,
-  GridColumnHideRequest,
-  GridColumnReorderRequest,
-  GridColumnResizeRequest,
-  GridDeleteRowsRequest,
-  GridInsertRowRequest,
-  GridReorderRowsRequest,
-  GridStructureMutationResult,
-} from './definitions/gridMutationPort';
 export {
   BASE_GRID_AUTOFIT_MAX_COLUMN_WIDTH,
   BASE_GRID_MAX_COLUMN_WIDTH,
@@ -146,7 +130,6 @@ export type {
 } from './functions/gridStructureOps';
 export {
   DEFAULT_GRID_PASTE_LIMITS,
-  DEFAULT_MAX_PASTE_CELLS,
   DEFAULT_MAX_PASTE_ROWS,
   buildFillTargetMatrix,
   computeFillPreviewBounds,
@@ -157,6 +140,9 @@ export {
   planBatchCellChanges,
 } from './functions/gridPasteAndFill';
 export type {
+  GridBatchCellChange,
+  GridBatchCellIssue,
+  GridBatchCellIssueCode,
   GridBatchPlanResult,
   GridFillDirection,
   GridFillPreview,

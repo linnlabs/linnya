@@ -1,12 +1,12 @@
 # Base 多维表格网格
 
-本目录承载 `@plugin/base` 的虚拟化网格，消费共用合同 `BaseRowWindowSource`（来自 `@plugin/base/shared`），并通过窄变更端口 `BaseGridMutationPort` 向宿主页面移交批量写回与列/行结构持久化，不直接接触数据库、IPC 或宿主内部域。
+本目录承载 `@plugin/base` 的虚拟化网格，统一消费共用合同 `BaseRowWindowSource`（含 `operations`、`columnOperations` 与 `layoutTarget`，来自 `@plugin/base/shared`），不直接接触数据库、IPC 或宿主内部域。
 
 ## 目录结构
 
 | 目录 / 文件 | 职责 |
 | --- | --- |
-| [`definitions/`](./definitions) | 网格公开类型、按 `BaseColumnTypeId` 索引的列显示/编辑登记表接口，以及批量写入与列/行结构变更的窄端口 `BaseGridMutationPort` |
+| [`definitions/`](./definitions) | 网格公开类型、本地文案键与中英文默认值表，以及按 `BaseColumnTypeId` 索引的列显示/编辑登记表接口 |
 | [`functions/rowPositionMapping.ts`](./functions/rowPositionMapping.ts) | 固定三档行高（36 / 56 / 88）下的算术行窗口计算、超长表物理高度比例映射、近处 1:1 滚轮增量与键盘步进 |
 | [`functions/rowWindowCache.ts`](./functions/rowWindowCache.ts) | 分块窗口缓存（默认每块 200 行）、同块合并请求、块数与单元预算上限淘汰、按滚动方向预取、筛选/排序条件透传与世代丢弃 |
 | [`functions/columnLayout.ts`](./functions/columnLayout.ts) | 首列标题左冻结、行尾操作列右冻结、可见列投影集合与单侧遮挡细线计算 |
@@ -27,5 +27,5 @@
 4. **输入法、多行编辑与版本冲突**：组合输入期间阻止 `Enter`、`Tab` 与 `Escape` 触发提交或取消；多行文本在格内展开自动增高 `<textarea>`（上限为视口主体一半，`Shift+Enter` 换行、`Enter` 提交）；提交遇到 `version_conflict` 时按容器无筛选重读远端最新值与版本，保留草稿并由用户明确选择「用我的」或「用最新的」。
 5. **复制、粘贴与填充边界**：
    - 复制同时写入 `text/plain`（TSV）与 `text/html`（表格），保留引号、换行、空格子与前导零，对外正文对以 `=`、`+`、`-`、`@` 等开头的非数字文本加前导 `'` 防止表格软件按公式执行，并在 `data-base-raw` 保留原值供表内回贴无损还原；跨窗口复制按块拉齐并暴露进度与取消，上限为 10,000 行 / 50,000 格。
-   - 粘贴与填充（向下、向右循环照抄，不推断序列）统一映射到当前视图的可见行与可见列（筛选掉的行不受影响、隐藏列不占输入格、可见只读列占位并报错），单次上限 500 行 / 2,000 格，经 `BaseGridMutationPort.writeCellBatch` 原子提交（全成或全退），任一格不合格即整批不写并逐格标出原因。
-6. **列与行结构操作边界**：标题列固定在第一列，不可拖走、不可被其他列插到前面、不可隐藏；视图设有排序时禁止手动拖动行顺序并给出明确原因；所有列宽、列序、隐藏列、行新增/删除与手动拖序均经 `BaseGridMutationPort` 交由宿主保存。
+   - 粘贴与填充（向下、向右循环照抄，不推断序列）统一映射到当前视图的可见行与可见列（筛选掉的行不受影响、隐藏列不占输入格、可见只读列占位并报错），单次上限 500 行，经 `source.operations.writeCells` 原子提交（全成或全退），任一格不合格即整批不写并逐格标出真正失败的单元格（忽略仅标记为 `rolled_back` 的回滚格）。
+6. **列与行结构操作边界**：标题列固定在第一列，不可拖走、不可被其他列插到前面、不可隐藏；视图设有排序时禁止手动拖动行顺序并给出明确原因；列宽、列序、隐藏/恢复列走 `source.operations.saveViewColumns`，行新增、删除与手动拖序分别走 `source.operations.addRow`、`deleteRow` 与 `moveRow`。

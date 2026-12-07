@@ -9,7 +9,6 @@ import {
   resolveGridText,
   type GridMessageKey,
 } from '../definitions/gridMessages';
-import type { BaseGridMutationPort } from '../definitions/gridMutationPort';
 import type {
   BaseGridColumn,
   BaseGridRowHeight,
@@ -32,10 +31,10 @@ const props = withDefaults(
   defineProps<{
     table: BaseGridTableSource;
     columns?: readonly BaseGridColumn[];
+    hiddenColumns?: readonly BaseGridColumn[];
     editorRegistry?: GridCellEditorRegistry;
     rowHeight?: BaseGridRowHeight;
     prefetchEnabled?: boolean;
-    mutationPort?: BaseGridMutationPort;
     clipboardWriter?: GridClipboardWriter;
     copyLimits?: GridCopyLimits;
     pasteLimits?: GridPasteLimits;
@@ -45,10 +44,10 @@ const props = withDefaults(
   }>(),
   {
     columns: undefined,
+    hiddenColumns: undefined,
     editorRegistry: () => DEFAULT_GRID_CELL_EDITOR_REGISTRY,
     rowHeight: 36,
     prefetchEnabled: true,
-    mutationPort: undefined,
     clipboardWriter: undefined,
     copyLimits: undefined,
     pasteLimits: undefined,
@@ -102,10 +101,10 @@ const {
 } = useGridRuntime({
   table: computed(() => props.table),
   columns: computed(() => props.columns),
+  hiddenColumns: computed(() => props.hiddenColumns),
   editorRegistry: computed(() => props.editorRegistry),
   rowHeight: computed(() => props.rowHeight),
   prefetchEnabled: computed(() => props.prefetchEnabled),
-  mutationPort: computed(() => props.mutationPort),
   clipboardWriter: computed(() => props.clipboardWriter),
   copyLimits: props.copyLimits,
   pasteLimits: props.pasteLimits,
@@ -120,14 +119,14 @@ const maxEditorHeight = computed(() =>
   computeMultilineEditorMaxHeight(viewportHeight.value, props.rowHeight)
 );
 
-const canResizeColumns = computed(() => Boolean(props.mutationPort?.resizeColumn));
-const canReorderColumns = computed(() => Boolean(props.mutationPort?.reorderColumns));
+const canResizeColumns = computed(() => Boolean(props.table.source.operations?.saveViewColumns));
+const canReorderColumns = computed(() => Boolean(props.table.source.operations?.saveViewColumns));
 const canHideColumns = computed(
-  () => Boolean(props.mutationPort?.hideColumn) && resolvedColumns.value.length > 1
+  () => Boolean(props.table.source.operations?.saveViewColumns) && resolvedColumns.value.length > 1
 );
-const canInsertRows = computed(() => Boolean(props.mutationPort?.insertRowBelow));
-const canDeleteRows = computed(() => Boolean(props.mutationPort?.deleteRows));
-const hasRowReorderPort = computed(() => Boolean(props.mutationPort?.reorderRows));
+const canInsertRows = computed(() => Boolean(props.table.source.operations?.addRow));
+const canDeleteRows = computed(() => Boolean(props.table.source.operations?.deleteRow));
+const hasRowReorderPort = computed(() => Boolean(props.table.source.operations?.moveRow));
 const rowReorderCheck = computed(() => checkManualRowReorderAllowed(sorts.value, props.translate));
 const hoveredRowIndex = shallowRef<number | null>(null);
 

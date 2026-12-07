@@ -1,4 +1,10 @@
-import type { BaseColumnTypeId, BaseRowWindowSource, BaseSort, BaseView } from '@plugin/base/shared';
+import type {
+  BaseColumnOption,
+  BaseColumnTypeId,
+  BaseRowWindowSource,
+  BaseSort,
+  BaseView,
+} from '@plugin/base/shared';
 
 export type BaseGridRowHeight = BaseView['rowHeight'];
 
@@ -13,6 +19,8 @@ export interface BaseGridColumn {
   readonly width: number;
   readonly readonly?: boolean;
   readonly multiline?: boolean;
+  readonly tagId?: string;
+  readonly options?: readonly BaseColumnOption[];
 }
 
 export interface BaseGridTableSource {
@@ -21,6 +29,7 @@ export interface BaseGridTableSource {
   readonly columnIds: readonly string[];
   readonly filter?: BaseView['filter'];
   readonly sorts?: readonly BaseSort[];
+  readonly invalidReferences?: BaseView['invalidReferences'];
 }
 
 export interface BaseGridVisibleRowRange {

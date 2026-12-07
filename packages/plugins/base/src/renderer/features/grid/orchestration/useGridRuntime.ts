@@ -2,7 +2,6 @@ import type { JsonValue } from '@app/schemas';
 import { computed, shallowRef, watch, type Ref } from 'vue';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import type { GridTranslateFn } from '../definitions/gridMessages';
-import type { BaseGridMutationPort } from '../definitions/gridMutationPort';
 import type {
   BaseGridColumn,
   BaseGridRowHeight,
@@ -22,10 +21,10 @@ import { useRowWindowController } from './useRowWindowController';
 export interface GridRuntimeOptions {
   readonly table: Ref<BaseGridTableSource>;
   readonly columns: Ref<readonly BaseGridColumn[] | undefined>;
+  readonly hiddenColumns?: Ref<readonly BaseGridColumn[] | undefined>;
   readonly editorRegistry: Ref<GridCellEditorRegistry>;
   readonly rowHeight: Ref<BaseGridRowHeight>;
   readonly prefetchEnabled: Ref<boolean>;
-  readonly mutationPort?: Ref<BaseGridMutationPort | undefined>;
   readonly clipboardWriter?: Ref<GridClipboardWriter | undefined>;
   readonly copyLimits?: GridCopyLimits;
   readonly pasteLimits?: GridPasteLimits;
@@ -135,7 +134,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   });
 
   const activeCellRef = computed(() => selectionAndKeyboard.selectionState.value.active);
-  const mutationPortRef = computed(() => options.mutationPort?.value);
+  const hiddenColumnsRef = computed(() => options.hiddenColumns?.value ?? []);
 
   const pasteAndFill = useGridPasteAndFill({
     source: sourceRef,
@@ -146,7 +145,6 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     resolvedColumns: columnLayout.resolvedColumns,
     columnIndexById: columnLayout.columnIndexById,
     editorRegistry: options.editorRegistry,
-    mutationPort: mutationPortRef,
     selectionBounds: selectionAndKeyboard.selectionBounds,
     activeCell: activeCellRef,
     getCachedRow: rowIndex => windowController.getRow(rowIndex),
@@ -168,8 +166,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     rowCount: windowController.rowCount,
     resolvedColumns: columnLayout.resolvedColumns,
     allColumnIds: columnLayout.allColumnIds,
+    hiddenColumns: hiddenColumnsRef,
     editorRegistry: options.editorRegistry,
-    mutationPort: mutationPortRef,
     selectionBounds: selectionAndKeyboard.selectionBounds,
     activeCell: activeCellRef,
     getCachedRow: rowIndex => windowController.getRow(rowIndex),
@@ -396,6 +394,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       autoFitColumnWidth: structureOps.autoFitColumnWidth,
       reorderColumns: structureOps.reorderColumns,
       hideColumn: structureOps.hideColumn,
+      restoreHiddenColumn: structureOps.restoreHiddenColumn,
       insertRowBelowActive: structureOps.insertRowBelowActive,
       deleteSelectedRows: structureOps.deleteSelectedRows,
       reorderRowsByIndices: structureOps.reorderRowsByIndices,

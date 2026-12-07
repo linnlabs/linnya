@@ -7,25 +7,43 @@ import {
   resolveGridText,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import type {
-  GridBatchCellChange,
-  GridBatchCellIssue,
-} from '../definitions/gridMutationPort';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import { resolveCellEditorRegistration } from './cellEditors';
 import type { GridNormalizedBounds } from './gridSelection';
 
+/** 与共享端口 `BaseGridOperations.writeCells` 保持一致：单批最多 500 个不同行。 */
 export const DEFAULT_MAX_PASTE_ROWS = 500;
-export const DEFAULT_MAX_PASTE_CELLS = 2_000;
+
+export type GridBatchCellIssueCode =
+  | 'invalid_value'
+  | 'readonly'
+  | 'out_of_bounds'
+  | 'version_conflict'
+  | 'not_found'
+  | 'rejected';
+
+export interface GridBatchCellChange {
+  readonly rowIndex: number;
+  readonly rowId: string;
+  readonly columnId: string;
+  readonly expectedVersion: number;
+  readonly value: JsonValue;
+}
+
+export interface GridBatchCellIssue {
+  readonly rowIndex: number;
+  readonly rowId: string | null;
+  readonly columnId: string | null;
+  readonly code: GridBatchCellIssueCode;
+  readonly message: string;
+}
 
 export interface GridPasteLimits {
   readonly maxRows: number;
-  readonly maxCells: number;
 }
 
 export const DEFAULT_GRID_PASTE_LIMITS: GridPasteLimits = {
   maxRows: DEFAULT_MAX_PASTE_ROWS,
-  maxCells: DEFAULT_MAX_PASTE_CELLS,
 };
 
 export interface GridRectBounds {
@@ -386,7 +404,6 @@ export function planBatchCellChanges(input: {
   const translate = input.translate ?? defaultGridMessageTranslate;
   const rowCount = input.matrix.length;
   const colCount = rowCount > 0 ? input.matrix[0].length : 0;
-  const cellCount = rowCount * colCount;
 
   if (rowCount === 0 || colCount === 0) {
     return {
@@ -403,17 +420,6 @@ export function planBatchCellChanges(input: {
       summaryMessage: formatGridMessage(translate, 'base.grid.batch.tooManyRows', {
         maxRows: limits.maxRows,
         rowCount,
-      }),
-      issues: [],
-      targetBounds: input.targetBounds,
-    };
-  }
-  if (cellCount > limits.maxCells) {
-    return {
-      ok: false,
-      summaryMessage: formatGridMessage(translate, 'base.grid.batch.tooManyCells', {
-        maxCells: limits.maxCells.toLocaleString('en-US'),
-        cellCount: cellCount.toLocaleString('en-US'),
       }),
       issues: [],
       targetBounds: input.targetBounds,

@@ -21,8 +21,6 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.batch.emptyClipboard': '剪贴板里没有可粘贴的单元格内容。',
   'base.grid.batch.tooManyRows':
     '单次批量写入上限为 {maxRows} 行，当前为 {rowCount} 行，未写入任何单元格，请缩小范围或改用导入。',
-  'base.grid.batch.tooManyCells':
-    '单次批量写入上限为 {maxCells} 个单元格，当前为 {cellCount} 个，未写入任何单元格，请缩小范围或改用导入。',
   'base.grid.batch.rowOutOfBounds': '第 {row} 行超出当前视图可见行数（共 {total} 行）',
   'base.grid.batch.colOutOfBounds': '第 {col} 列超出当前视图可见列数（共 {total} 列）',
   'base.grid.batch.rowUnavailable': '第 {row} 行未加载或已离开当前视图',
@@ -84,8 +82,6 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.batch.emptyClipboard': 'Clipboard has no cell content to paste.',
   'base.grid.batch.tooManyRows':
     'Batch write limit is {maxRows} rows ({rowCount} requested). Nothing was written; narrow the range or use import.',
-  'base.grid.batch.tooManyCells':
-    'Batch write limit is {maxCells} cells ({cellCount} requested). Nothing was written; narrow the range or use import.',
   'base.grid.batch.rowOutOfBounds': 'Row {row} exceeds visible row count ({total})',
   'base.grid.batch.colOutOfBounds': 'Column {col} exceeds visible column count ({total})',
   'base.grid.batch.rowUnavailable': 'Row {row} is not loaded or left the current view',

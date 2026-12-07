@@ -24,12 +24,7 @@ import {
 } from '../features/grid';
 import '../features/grid/styles/baseGrid.css';
 import { baseText } from '../features/localization/messages';
-import {
-  applyDevColumnHide,
-  applyDevColumnReorder,
-  applyDevColumnResize,
-  createDevGridFixture,
-} from './devGridAdapter';
+import { applyDevVisibleColumns, createDevGridFixture } from './devGridAdapter';
 
 interface BaseGridDevHandle {
   getVisibleRowRange(): BaseGridVisibleRowRange;
@@ -63,6 +58,7 @@ interface BaseGridDevHandle {
     placement: GridDropPlacement
   ): Promise<boolean>;
   hideColumn(columnId: string): Promise<boolean>;
+  restoreHiddenColumn(columnId: string): Promise<boolean>;
   insertRowBelowActive(): Promise<string | null>;
   deleteSelectedRows(): Promise<number>;
   reorderRowsByIndices(
@@ -108,28 +104,22 @@ const rowHeight = parseRowHeight(params.get('rowHeight'));
 const prefetchEnabled = params.get('prefetch') !== '0';
 const readonlyColumnId = params.get('readonlyCol');
 
+const allColumnsRef = shallowRef<readonly BaseGridColumn[]>([]);
 const columnsRef = shallowRef<readonly BaseGridColumn[]>([]);
-const hiddenColumnIds: string[] = [];
+const hiddenColumnsRef = shallowRef<readonly BaseGridColumn[]>([]);
 
 const fixture = createDevGridFixture({
   rows: Number(params.get('rows') ?? 100000),
   columns: Number(params.get('columns') ?? 12),
   delayMs: Number(params.get('delayMs') ?? 0),
-  onColumnResize: ({ columnId, width }) => {
-    columnsRef.value = applyDevColumnResize(columnsRef.value, columnId, width);
-  },
-  onColumnReorder: ({ orderedColumnIds }) => {
-    columnsRef.value = applyDevColumnReorder(columnsRef.value, orderedColumnIds);
-  },
-  onColumnHide: ({ columnId }) => {
-    columnsRef.value = applyDevColumnHide(columnsRef.value, columnId);
-    if (!hiddenColumnIds.includes(columnId)) {
-      hiddenColumnIds.push(columnId);
-    }
+  onSaveViewColumns: visibleColumns => {
+    const next = applyDevVisibleColumns(allColumnsRef.value, visibleColumns);
+    columnsRef.value = next.visible;
+    hiddenColumnsRef.value = next.hidden;
   },
 });
 
-columnsRef.value = fixture.columnIds.map((id, index) => ({
+const initialColumns: BaseGridColumn[] = fixture.columnIds.map((id, index) => ({
   id,
   label: index === 0 ? '标题' : index % 2 === 1 ? `数值 ${index}` : `文本 ${index}`,
   type: index > 0 && index % 2 === 1 ? 'number' : 'text',
@@ -137,6 +127,8 @@ columnsRef.value = fixture.columnIds.map((id, index) => ({
   multiline: index > 0 && index % 2 === 0,
   readonly: readonlyColumnId === id,
 }));
+allColumnsRef.value = initialColumns;
+columnsRef.value = initialColumns;
 
 // 探针和根组件共享同一个实例，写入、通知和再次读取都观察同一份数据。
 window.baseFixture = fixture;
@@ -203,7 +195,7 @@ const DevGridApp = defineComponent({
         },
       getMountedColumnCount: () => gridRef.value?.getMountedColumnCount() ?? 0,
       getColumns: () => columnsRef.value,
-      getHiddenColumnIds: () => hiddenColumnIds.slice(),
+      getHiddenColumnIds: () => hiddenColumnsRef.value.map(col => col.id),
       getActiveRowIndex: () => gridRef.value?.getActiveRowIndex() ?? 0,
       getSelectionState: () =>
         gridRef.value?.getSelectionState() ?? { active: null, anchor: null, focus: null },
@@ -243,6 +235,8 @@ const DevGridApp = defineComponent({
         gridRef.value?.reorderColumns(draggedColumnId, targetColumnId, placement) ??
         Promise.resolve(false),
       hideColumn: columnId => gridRef.value?.hideColumn(columnId) ?? Promise.resolve(false),
+      restoreHiddenColumn: columnId =>
+        gridRef.value?.restoreHiddenColumn(columnId) ?? Promise.resolve(false),
       insertRowBelowActive: () => gridRef.value?.insertRowBelowActive() ?? Promise.resolve(null),
       deleteSelectedRows: () => gridRef.value?.deleteSelectedRows() ?? Promise.resolve(0),
       reorderRowsByIndices: (draggedRowIndex, targetRowIndex, placement) =>
@@ -282,9 +276,9 @@ const DevGridApp = defineComponent({
         ref: gridRef,
         table: tableRef.value,
         columns: columnsRef.value,
+        hiddenColumns: hiddenColumnsRef.value,
         rowHeight,
         prefetchEnabled,
-        mutationPort: fixture.mutationPort,
         clipboardWriter: devClipboardWriter,
         emptyText: baseText('base.document.empty').fallback,
       });
