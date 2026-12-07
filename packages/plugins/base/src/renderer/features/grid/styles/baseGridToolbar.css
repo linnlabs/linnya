@@ -1,34 +1,99 @@
 /* 视图工具条、排序浮层与分组网格组头样式（全部消费 @linnya/renderer-ui 令牌）。 */
 
 .base-grid-toolbar {
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   padding: var(--space-1-5) var(--space-2-5);
   border-bottom: var(--border-width-hairline) solid var(--color-border-light);
   background-color: var(--color-bg-default);
   font-family: var(--font-family-default);
 }
 
+/* 单行布局：窄宽度分栏下绝不折成多行挤压表头，快捷筛选与条件标签放入可横向滚动的收纳条。 */
 .base-grid-toolbar__bar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1-5);
   width: 100%;
+  min-width: 0;
+  min-height: var(--control-height-sm);
   padding: 0;
   border: none;
   background-color: transparent;
+  overflow: hidden;
 }
 
-.base-grid-toolbar__filters,
+.base-grid-toolbar__filters {
+  display: inline-flex;
+  flex: 1 1 0;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.base-grid-toolbar__filters > [data-toolbar-trigger='filter'] {
+  flex: 0 0 auto;
+}
+
+.base-grid-toolbar__filter-strip {
+  display: inline-flex;
+  flex: 1 1 0;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.base-grid-toolbar__filter-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.base-grid-toolbar__filter-strip > * {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.base-grid-toolbar__filter-strip--fade-left {
+  mask-image: linear-gradient(to right, transparent, currentColor var(--space-4));
+}
+
+.base-grid-toolbar__filter-strip--fade-right {
+  mask-image: linear-gradient(to left, transparent, currentColor var(--space-4));
+}
+
+.base-grid-toolbar__filter-strip--fade-left.base-grid-toolbar__filter-strip--fade-right {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    currentColor var(--space-4),
+    currentColor calc(100% - var(--space-4)),
+    transparent
+  );
+}
+
 .base-grid-toolbar__view-controls {
   display: inline-flex;
-  flex-wrap: wrap;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-1);
 }
 
 .base-grid-toolbar__right {
+  display: inline-flex;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-0-5);
   margin-left: auto;
 }
 
@@ -42,6 +107,7 @@
   margin-left: var(--space-1);
   font-size: var(--font-size-footnote);
   line-height: var(--line-height-footnote);
+  white-space: nowrap;
 }
 
 .base-grid-toolbar__badge {
@@ -65,7 +131,7 @@
 }
 
 .base-grid-toolbar__find-input {
-  width: 220px;
+  width: clamp(120px, 18vw, 220px);
 }
 
 .base-grid-toolbar__find-counter {
