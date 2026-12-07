@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SEMANTIC_VALUE_TYPES } from './semantic-field-values/definitions/semanticFieldValue';
 import { ReadModelRootAgentSchema } from './conversation/selected-agent';
 
 /**
@@ -7,9 +8,7 @@ import { ReadModelRootAgentSchema } from './conversation/selected-agent';
  */
 export const SEMANTIC_SCHEMA_MANAGE_CHANNEL = 'semantic-schema:manage' as const;
 
-export const SemanticValueTypeSchema = z.enum([
-  'text', 'number', 'date', 'datetime', 'checkbox', 'select', 'multi_select', 'url',
-]);
+export const SemanticValueTypeSchema = z.enum(SEMANTIC_VALUE_TYPES);
 
 const Ref = z.string().trim().min(1);
 const Name = z.string().trim().min(1);

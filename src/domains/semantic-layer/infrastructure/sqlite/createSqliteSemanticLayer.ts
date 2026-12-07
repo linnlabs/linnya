@@ -20,11 +20,16 @@ import {
   type SemanticTagField,
   type SemanticValue,
 } from '../../definitions/semanticLayer';
-import { findSimilarSemanticNames } from '../../functions/findSimilarSemanticNames';
-import { cleanSemanticName, semanticNameKey } from '../../functions/normalizeSemanticName';
-import { normalizeSemanticValue } from '../../functions/normalizeSemanticValue';
-import { assertNotBuiltinFieldName } from '../../functions/reservedSemanticNames';
-import { conformSemanticValue } from '../../features/schema-changes/functions/convertSemanticValue';
+import {
+  assertNewSemanticName,
+  findSimilarSemanticNames,
+  cleanSemanticName,
+  semanticNameKey,
+  editSemanticOptions,
+  normalizeSemanticValue,
+  assertNotBuiltinFieldName,
+  conformSemanticValue,
+} from '@app/schemas/semantic-field-values';
 import {
   createSemanticActorReader, KEPT_SEMANTIC_VERSIONS, recordSemanticObjectVersion, semanticObjectColumns,
 } from './semanticObjectStorage';
@@ -178,28 +183,6 @@ export function createSqliteSemanticLayer(
     return tag;
   }
 
-  function assertNewName(
-    kind: 'tag' | 'property',
-    name: string,
-    existing: readonly { readonly id: string; readonly name: string }[],
-    allowSimilar: boolean
-  ): void {
-    const key = semanticNameKey(name);
-    const same = existing.find(item => semanticNameKey(item.name) === key);
-    if (same) {
-      throw new SemanticLayerError('name_conflict', `已有${kind === 'tag' ? '标签' : '字段'}“${same.name}”`, {
-        existing: { id: same.id, name: same.name },
-      });
-    }
-    if (allowSimilar) return;
-    const similar = findSimilarSemanticNames(name, existing);
-    if (similar.length) {
-      throw new SemanticLayerError('similar_name', `已有相近的${kind === 'tag' ? '标签' : '字段'}，确认不是同一个再新建`, {
-        candidates: similar.map(item => ({ id: item.id, name: item.name })),
-      });
-    }
-  }
-
   function normalizeFields(
     fields: readonly SemanticTagField[],
     all: readonly SemanticPropertyDefinition[]
@@ -254,11 +237,17 @@ export function createSqliteSemanticLayer(
   }
 
   /** 读写共用的对象检查；文档必须在调用方的项目内。写入另要求不在回收站。 */
-  function admitDocument(projectId: string, ref: SemanticObjectRef, forWrite: boolean) {
-    if (ref.kind !== 'document') {
-      throw new SemanticLayerError('unsupported_kind', '第一版只支持给文档打标签', { kind: ref.kind });
+  function admitObject(projectId: string, ref: SemanticObjectRef, forWrite: boolean) {
+    if (ref.kind === 'conversation') {
+      throw new SemanticLayerError('unsupported_kind', '对话暂不开放语义对象读写', { kind: ref.kind });
     }
-    const document = documents.read(ref.id);
+    const record = ref.kind === 'record' ? db.prepare<[string], { container_id: string; deleted_at: number | null }>(
+      'SELECT container_id, deleted_at FROM semantic_records WHERE id = ?').get(ref.id) : undefined;
+    if (ref.kind === 'record' && (!record || (forWrite && record.deleted_at !== null))) {
+      throw new SemanticLayerError('object_not_found', '记录不可用');
+    }
+    const document = documents.read(record?.container_id ?? ref.id);
+    if (record && document?.deletedAt !== null) throw new SemanticLayerError('object_not_found', '记录容器不可用');
     if (!document || (forWrite && document.deletedAt !== null)) {
       throw new SemanticLayerError('object_not_found', `找不到文档 ${ref.id}`);
     }
@@ -279,7 +268,7 @@ export function createSqliteSemanticLayer(
     change: (current: ObjectDraft) => ObjectDraft
   ): SemanticObjectState {
     return createWorkspaceWriteTransaction(db, (): SemanticObjectState => {
-      const document = admitDocument(write.projectId, write.ref, true);
+      const document = admitObject(write.projectId, write.ref, true);
       const current = readDraft(write.ref);
       if (current.revision !== write.expectedRevision) {
         throw new SemanticLayerError('revision_conflict', '对象已被改过，请重新读取后再写', {
@@ -300,8 +289,8 @@ export function createSqliteSemanticLayer(
       const removeTag = db.prepare('DELETE FROM semantic_object_tags WHERE object_kind = ? AND object_id = ? AND tag_id = ?');
       for (const id of removed) removeTag.run(write.ref.kind, write.ref.id, id);
       const insertTag = db.prepare(`
-        INSERT INTO semantic_object_tags (object_kind, object_id, document_id, conversation_id, tag_id, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO semantic_object_tags (object_kind, object_id, document_id, conversation_id, record_id, tag_id, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
       `);
       // 标签按打上的先后排序；同一批按传入顺序，created_at 依次加一。
       added.forEach((id, index) => insertTag.run(...columns, id, at + index));
@@ -309,7 +298,7 @@ export function createSqliteSemanticLayer(
         kind: write.ref.kind, id: write.ref.id, revision, tagIds: next.tagIds, valuesJson: JSON.stringify(next.values), at,
       });
       const actor = currentActionActor();
-      if (actor && document.projectId) {
+      if (actor && write.ref.kind === 'document' && document.projectId) {
         ledger ??= createSqliteActionLedger(db, { now });
         ledger.recorderFor(actor, 'fine').record({
           projectId: document.projectId,
@@ -331,8 +320,35 @@ export function createSqliteSemanticLayer(
   }
 
   const schemaChanges = createSqliteSemanticSchemaChanges({
-    db, now, newId, documents, tags, properties, resolveTag, resolveProperty, assertNewName,
+    db, now, newId, documents, tags, properties, resolveTag, resolveProperty, assertNewName: assertNewSemanticName,
   });
+
+  function defineProperty(input: DefineSemanticPropertyInput): SemanticPropertyDefinition {
+    return createWorkspaceWriteTransaction(db, (): SemanticPropertyDefinition => {
+      const name = cleanSemanticName(input.name);
+      // 带点的名称留给插件字段（`slides.pageCount`），用户和 Agent 新建的字段不能占用。
+      if (name.includes('.')) {
+        throw new SemanticLayerError('reserved_name', '字段名不能含“.”：带点的名称留给插件声明的字段');
+      }
+      assertNotBuiltinFieldName(name);
+      if (!SEMANTIC_VALUE_TYPES.includes(input.valueType)) {
+        throw new SemanticLayerError('invalid_definition', `不支持的字段类型：${String(input.valueType)}`, {
+          valueTypes: [...SEMANTIC_VALUE_TYPES],
+        });
+      }
+      assertNewSemanticName('property', name, properties(), input.allowSimilar === true);
+      const property: SemanticPropertyDefinition = {
+        id: newId(), name, valueType: input.valueType, ownerPluginId: null, createdAt: now(),
+        options: editSemanticOptions(input.valueType, [], (input.options ?? []).map(option =>
+          typeof option === 'string' ? { name: option } : option), newId),
+      };
+      db.prepare(`
+        INSERT INTO semantic_properties (id, name, name_key, value_type, options_json, owner_plugin_id, created_at)
+        VALUES (?, ?, ?, ?, ?, NULL, ?)
+      `).run(property.id, name, semanticNameKey(name), property.valueType, JSON.stringify(property.options), property.createdAt);
+      return property;
+    })();
+  }
 
   return {
     ...schemaChanges,
@@ -397,48 +413,12 @@ export function createSqliteSemanticLayer(
       return findSimilarSemanticNames(name, existing).map(item => ({ id: item.id, name: item.name }));
     },
 
-    defineProperty(input: DefineSemanticPropertyInput): SemanticPropertyDefinition {
-      return createWorkspaceWriteTransaction(db, (): SemanticPropertyDefinition => {
-        const name = cleanSemanticName(input.name);
-        // 带点的名称留给插件字段（`slides.pageCount`），用户和 Agent 新建的字段不能占用。
-        if (name.includes('.')) {
-          throw new SemanticLayerError('reserved_name', '字段名不能含“.”：带点的名称留给插件声明的字段');
-        }
-        assertNotBuiltinFieldName(name);
-        if (!SEMANTIC_VALUE_TYPES.includes(input.valueType)) {
-          throw new SemanticLayerError('invalid_definition', `不支持的字段类型：${String(input.valueType)}`, {
-            valueTypes: [...SEMANTIC_VALUE_TYPES],
-          });
-        }
-        assertNewName('property', name, properties(), input.allowSimilar === true);
-        const choice = input.valueType === 'select' || input.valueType === 'multi_select';
-        const optionNames = (input.options ?? []).map(cleanSemanticName);
-        if (choice && optionNames.length === 0) {
-          throw new SemanticLayerError('invalid_definition', '单选、多选字段至少要有一个选项');
-        }
-        if (!choice && optionNames.length) {
-          throw new SemanticLayerError('invalid_definition', '只有单选、多选字段有选项');
-        }
-        const optionKeys = optionNames.map(option => option.toLowerCase());
-        if (new Set(optionKeys).size !== optionKeys.length) {
-          throw new SemanticLayerError('invalid_definition', '选项名重复');
-        }
-        const property: SemanticPropertyDefinition = {
-          id: newId(), name, valueType: input.valueType, ownerPluginId: null, createdAt: now(),
-          options: optionNames.map(option => ({ id: newId(), name: option })),
-        };
-        db.prepare(`
-          INSERT INTO semantic_properties (id, name, name_key, value_type, options_json, owner_plugin_id, created_at)
-          VALUES (?, ?, ?, ?, ?, NULL, ?)
-        `).run(property.id, name, semanticNameKey(name), property.valueType, JSON.stringify(property.options), property.createdAt);
-        return property;
-      })();
-    },
+    defineProperty,
 
     defineTag(input: DefineSemanticTagInput): SemanticTagDefinition {
       return createWorkspaceWriteTransaction(db, (): SemanticTagDefinition => {
         const name = cleanSemanticName(input.name);
-        assertNewName('tag', name, tags(), input.allowSimilar === true);
+        assertNewSemanticName('tag', name, tags(), input.allowSimilar === true);
         const fields = normalizeFields(input.fields ?? [], properties());
         const tag = { id: newId(), name, createdAt: now() };
         const by = creator();
@@ -452,6 +432,19 @@ export function createSqliteSemanticLayer(
       })();
     },
 
+    /** 直接追加，软删除字段仍保留自己的位置，之后撤回能重新显示。 */
+    defineTagProperty: createWorkspaceWriteTransaction(db, (tagId: string, input: DefineSemanticPropertyInput) => {
+      if (!tags().some(tag => tag.id === tagId)) throw new SemanticLayerError('unknown_tag', '标签不存在');
+      const property = defineProperty(input);
+      db.prepare(`INSERT INTO semantic_tag_fields (tag_id, property_id, position)
+        SELECT ?, ?, coalesce(max(position) + 1, 0) FROM semantic_tag_fields WHERE tag_id = ?`).run(tagId, property.id, tagId);
+      return property;
+    }),
+
+    readDefinitionRevision(): number {
+      return db.prepare<[], { revision: number }>('SELECT revision FROM semantic_record_definition_clock WHERE id=1').get()?.revision ?? 0;
+    },
+
     /** 替换标签带的字段。对象的字段随之实时变化；已存的值不动，字段移回来时恢复显示。 */
     setTagFields(tagIdOrName: string, fields: readonly SemanticTagField[]): SemanticTagDefinition {
       return createWorkspaceWriteTransaction(db, (): SemanticTagDefinition => {
@@ -462,7 +455,7 @@ export function createSqliteSemanticLayer(
     },
 
     readObject(projectId: string, ref: SemanticObjectRef): SemanticObjectState {
-      admitDocument(projectId, ref, false);
+      admitObject(projectId, ref, false);
       const draft = readDraft(ref);
       return project(ref, draft.revision, draft);
     },

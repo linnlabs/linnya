@@ -7,3 +7,4 @@ export {
   undoSemanticSchemaChange,
 } from './orchestration/manageSemanticSchema';
 export { rewriteSavedFilterDefinition, type SavedFilterRewrite } from './functions/rewriteSavedFilterDefinition';
+export { createSemanticFieldPort } from './orchestration/createSemanticFieldPort';

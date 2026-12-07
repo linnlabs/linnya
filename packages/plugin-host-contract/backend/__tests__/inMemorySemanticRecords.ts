@@ -1,3 +1,6 @@
+import { SemanticLayerError } from '@app/schemas/semantic-field-values';
+import type { SemanticFieldPort } from '../semanticFields.ts';
+import { createInMemorySemanticFields, type TestFieldTag } from './inMemorySemanticFields.ts';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import type {
@@ -11,6 +14,7 @@ export interface SemanticRecordTestRuntimeOptions {
   readonly projectId: string;
   /** 都是当前项目的文档，只有声明容器能力的活动文档能接收新记录。 */
   readonly documents: readonly { readonly id: string; readonly revision: number; readonly inTrash: boolean; readonly container: boolean }[];
+  readonly tags?: readonly TestFieldTag[];
   readonly runId?: string;
   readonly assetIds?: readonly string[];
   readonly agentIds?: readonly string[];
@@ -39,7 +43,7 @@ function storedValue(value: SemanticRecordValue | null): SemanticRecordValue | u
   return value;
 }
 
-export function createSemanticRecordTestRuntime(options: SemanticRecordTestRuntimeOptions): SemanticRecordPort {
+export function createSemanticRecordTestRuntime(options: SemanticRecordTestRuntimeOptions): SemanticRecordPort & { fields(tagId: string): SemanticFieldPort } {
   const documents = new Map(options.documents.map(doc => [doc.id, structuredClone(doc)]));
   const assets = new Set(options.assetIds);
   const agents = new Set(options.agentIds);
@@ -50,12 +54,29 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     rows: new Map(options.records?.map(row => [row.id, structuredClone(row)])), sources: new Map(), versions: new Map(),
   };
 
+  const fields = createInMemorySemanticFields(options.tags ?? [], {
+    read: () => state.rows.values(), visible: row => activeContainer(row.containerId),
+    apply(fieldId, cells) {
+      for (const cell of cells) {
+        const row = state.rows.get(cell.id);
+        if (!row) continue;
+        const values = { ...row.values };
+        if (cell.after === undefined) delete values[fieldId];
+        else values[fieldId] = structuredClone(cell.after);
+        state.rows.set(row.id, { ...row, values, revision: row.revision + 1 });
+        advance(state, row.containerId, 'dataRevision');
+      }
+    },
+  });
+  function project(row: SemanticRecord): SemanticRecord {
+    return { ...row, values: Object.fromEntries(Object.entries(row.values).filter(([id]) => fields.available(id, row.containerId))) };
+  }
   function activeContainer(id: string): boolean {
     const doc = documents.get(id);
     return doc?.container === true && !doc.inTrash;
   }
   function availableRows(store: State): SemanticRecord[] {
-    return Array.from(store.rows.values()).filter(row => activeContainer(row.containerId));
+    return Array.from(store.rows.values()).filter(row => activeContainer(row.containerId)).map(project);
   }
   function record(store: State, id: string): SemanticRecord | undefined {
     const row = store.rows.get(id);
@@ -75,7 +96,7 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
     return object.inTrash ? 'in_trash' : 'active';
   }
   function version(store: State, containerId: string): SemanticRecordWindowVersion {
-    return store.versions.get(containerId) ?? { dataRevision: 0, orderRevision: 0, definitionRevision: 0 };
+    return { dataRevision: 0, orderRevision: 0, ...store.versions.get(containerId), definitionRevision: fields.revision() };
   }
   function advance(store: State, containerId: string, key: 'dataRevision' | 'orderRevision'): void {
     const previous = version(store, containerId);
@@ -119,7 +140,14 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       if (failure) return failure;
       const source = cell.source ?? defaultSource;
       if (Buffer.byteLength(JSON.stringify(source)) > 4096) return { kind: 'source_too_large', fieldId };
-      const value = storedValue(cell.value);
+      if (!fields.available(fieldId, row.containerId)) return { kind: 'invalid_cell', fieldId };
+      let value: SemanticRecordValue | undefined;
+      try {
+        value = storedValue(fields.normalize(fieldId, cell.value) ?? null);
+      } catch (error) {
+        if (error instanceof SemanticLayerError && error.code === 'invalid_value') return { kind: 'invalid_cell', fieldId };
+        throw error;
+      }
       if (!isDeepStrictEqual(values.get(fieldId), value)) changed = true;
       if (value === undefined) values.delete(fieldId);
       else values.set(fieldId, structuredClone(value));
@@ -207,7 +235,11 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
   }
 
   return {
-    read(id) { return structuredClone(record(state, id) ?? null); },
+    fields: fields.port,
+    read(id) {
+      const row = record(state, id);
+      return row ? structuredClone(project(row)) : null;
+    },
     readWindow(request) { return recordWindow(availableRows(state), projectId, { ...version(state, request.query.containerId) }, request); },
     count(query) { return { total: selectedRows(availableRows(state), query).length, version: { ...version(state, query.containerId) } }; },
     locate(query, index) { return locateRecord(availableRows(state), projectId, query, { ...version(state, query.containerId) }, index); },

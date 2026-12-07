@@ -21,6 +21,10 @@
       "types": "./backend/__tests__/semanticRecordContract.ts",
       "default": "./backend/__tests__/semanticRecordContract.ts"
     },
+    "./backend/__tests__/semanticFieldContract": {
+      "types": "./backend/__tests__/semanticFieldContract.ts",
+      "default": "./backend/__tests__/semanticFieldContract.ts"
+    },
     "./backend/*": {
       "types": "./backend/*.ts"
     },

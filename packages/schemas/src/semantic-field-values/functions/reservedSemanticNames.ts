@@ -1,6 +1,9 @@
-import { SemanticLayerError } from '../definitions/semanticLayer';
-import { SEMANTIC_QUERY_BUILTIN_FIELDS, type SemanticQueryBuiltinField } from '../features/query/definitions/semanticQuery';
+import { SemanticLayerError } from '../definitions/semanticFieldValue';
 import { semanticNameKey } from './normalizeSemanticName';
+
+/** 内建字段：文档自身的事实，不是语义层字段。 */
+export const SEMANTIC_QUERY_BUILTIN_FIELDS = ['name', 'type', 'created', 'updated'] as const;
+export type SemanticQueryBuiltinField = (typeof SEMANTIC_QUERY_BUILTIN_FIELDS)[number];
 
 /** 名称（按名称唯一性同一规则归一）是否与查询的内建字段同名。 */
 export function builtinFieldNamed(name: string): SemanticQueryBuiltinField | undefined {

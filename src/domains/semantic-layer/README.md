@@ -12,13 +12,23 @@
 
 ## 对象 =（种类，ID）
 
-标签和值挂在（种类，ID）上。种类由 Core 登记：`document`（`workspace_nodes.id`）第一版开放；`conversation`
+标签和值挂在（种类，ID）上。种类由 Core 登记。`document`（`workspace_nodes.id`）和 `record`（`semantic_records.id`）有各自的归属。`conversation`
 （`conversations.conversation_id`）表结构已接受，读写入口暂不开放。插件不能新增种类；文档内的部分（如画布卡片）
 仍按“文档 ID + 部分”处理，不算新种类。
 
-每种对象各有一列外键（`document_id`、`conversation_id`），只有与种类相符的那一列有值。文档或对话被物理删除时，
+每种对象各有一列外键（`document_id`、`conversation_id`、`record_id`），只有与种类相符的那一列有值。文档或对话被物理删除时，
 无论经回收站清空、项目删除还是其他路径，标签、值与版本都随之级联删除，不靠各 owner 记得调用清理。
 移入回收站时保留。新增种类时加一列外键并扩展 CHECK。
+
+## 记录与容器窗口
+
+Host 通过文档类型证明容器能力。每个记录归一个容器，操作时从容器文档读取当前项目与回收状态。清空容器会级联清除记录、标签、值与历史。记录和文档可用相同 ID，两者的内容版本、标签和身份分开。
+
+`createSqliteRecordCollection` 提供创建、移动、取窗、计数和从零开始的定位。创建分配身份，默认用 fractional-indexing 排在末尾。手动顺序按位置键和 ID 比较；同一容器有键超过 64 个字符时，整理包括回收行在内的位置键。位置更新推进顺序水位，保留内容版本与历史。
+
+每次窗口读取在同一读事务内核对项目、活动容器、查询、数据、定义与顺序水位。移动行、编辑字段或变更定义后，旧游标要求重新分页。手动定位与总数使用含容器、回收标记、位置及 ID 的覆盖索引。字段排序在连接的临时库物化当前容器的一列（含空值），首次排序或更换字段需扫描该容器。重复取窗复用索引，内容写入按变过的行增量更新。定义或顺序水位改变时重建。先读有值的标量键，再读未设置或当前不可见的字段；两个方向都以 ID 打破并列。查询按稳定字段 ID 投影，仅返回对象当前标签允许的值。选项排序取当前定义里的顺序。
+
+在十万行、一百个字段的容器上，第一次按字段排序实测用时 1.34 秒，同机繁忙时两次复测分别为 2.81 和 2.68 秒。当前 `readWindow` 同步建立临时索引，调用方会在完成后收到窗口，其间收不到建索引进度。
 
 ## 定义
 
@@ -123,6 +133,8 @@ Agent 与根运行 Agent 由账本的同一规则从运行记录查出，子任�
 旧值留在对象版本里，被整理掉的值另记进这批改动的撤回差量。调用方可在同一事务里用
 `attachToChange` 附上自己的撤回数据，`undoChange` 原样交还。已撤回的再撤回报 `already_undone`，找不到报 `change_not_found`。
 
+标签字段管理端口沿用相同的改型、差量撤回和保存筛选事务。工作区定义水位涵盖标签、字段和选项；预览的影响摘要绑定字段、目标存储类型及有值对象的身份和原值。确认在写锁内重算，期间新增或更改的值会使确认过期。单选、多选的可选类别与色相随选项 ID 一起保存。见 [Host 字段管理](../../app-hosts/linnya/application/semantic-schema/README.md)。
+
 ## 存储
 
 值每个对象一行 JSONB（`semantic_object_values.property_values`），键是字段 ID。按本机实测，万级文档任意字段
@@ -131,10 +143,10 @@ Agent 与根运行 Agent 由账本的同一规则从运行记录查出，子任�
 ## 目录与验证
 
 - `definitions/`：合同、错误码与入口参数。
-- `functions/`：名称归一化、相近名称、值校验。
+- 基础存储的名称、值与选项校验，改型试转和撤回转换由 Core 与插件测试运行态共用。见[字段值合同](../../../packages/schemas/src/semantic-field-values/index.ts)。
 - `infrastructure/sqlite/`：表结构、schema provider 与读写实现。
 - `features/query/`：查询描述、编译器与执行。
-- `features/schema-changes/`：改动种类、摘要与预览合同，值的类型转换。
+- `features/schema-changes/`：改动种类、摘要、撤回差量与预览合同。
 
 ```bash
 pnpm exec vitest run src/domains/semantic-layer src/domains/action-ledger

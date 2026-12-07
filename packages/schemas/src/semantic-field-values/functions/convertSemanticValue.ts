@@ -1,12 +1,12 @@
-import { parseSemanticCalendarDay, parseSemanticCheckbox, parseSemanticNumber, semanticInstantMillis } from '@app/schemas';
-import { normalizeSemanticValue } from '../../../functions/normalizeSemanticValue';
+import { parseSemanticCalendarDay, parseSemanticCheckbox, parseSemanticNumber, semanticInstantMillis } from '../../semantic-value-parsing';
+import { normalizeSemanticValue } from './normalizeSemanticValue';
 import {
   SemanticLayerError,
   type SemanticPropertyDefinition,
   type SemanticSelectOption,
   type SemanticValue,
   type SemanticValueType,
-} from '../../../definitions/semanticLayer';
+} from '../definitions/semanticFieldValue';
 
 /** 改成单选、多选时，从已有文字生成的选项最多这么多；更多说明这个字段不是在分类。 */
 export const MAX_GENERATED_OPTIONS = 50;

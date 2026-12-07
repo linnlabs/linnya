@@ -1,4 +1,4 @@
-import { SemanticLayerError, type SemanticPropertyDefinition, type SemanticValue } from '../../../definitions/semanticLayer';
+import { SemanticLayerError, type SemanticPropertyDefinition, type SemanticValue } from '../definitions/semanticFieldValue';
 import { convertSemanticValue, keepExistingOptions, semanticValueText } from './convertSemanticValue';
 
 /** 把后来写入的值按撤回后的定义转换。 */

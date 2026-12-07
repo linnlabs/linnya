@@ -1,9 +1,9 @@
-import { isSemanticCalendarDate, semanticInstantMillis } from './semanticCalendar';
+import { isSemanticCalendarDate, semanticInstantMillis } from '../../semantic-value-parsing';
 import {
   SemanticLayerError,
   type SemanticPropertyDefinition,
   type SemanticValue,
-} from '../definitions/semanticLayer';
+} from '../definitions/semanticFieldValue';
 
 const MAX_TEXT_LENGTH = 10_000;
 
