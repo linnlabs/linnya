@@ -37,6 +37,7 @@ export interface GridEditConflict {
   readonly latestDisplay: string;
   readonly latestVersion: number;
   readonly rowMissing: boolean;
+  readonly message?: string;
 }
 
 export interface GridEditSession {
@@ -223,11 +224,13 @@ export function attachEditConflict(
     readonly latestVersion: number;
     readonly presentationText?: string;
     readonly rowMissing?: boolean;
+    readonly message?: string;
   },
   registry: GridCellEditorRegistry,
   translate?: GridTranslateFn
 ): GridEditSession {
   const registration = resolveCellEditorRegistration(registry, session.columnType);
+  const message = latest.message ?? session.errorMessage ?? undefined;
   return {
     ...session,
     submitting: false,
@@ -241,6 +244,7 @@ export function attachEditConflict(
       }),
       latestVersion: latest.latestVersion,
       rowMissing: Boolean(latest.rowMissing),
+      ...(message ? { message } : {}),
     },
   };
 }
