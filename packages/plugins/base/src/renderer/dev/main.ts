@@ -30,6 +30,10 @@ import {
   type RowWindowCacheStats,
 } from '../features/grid';
 import '../features/grid/styles/baseGrid.css';
+import { BaseBoardView, type BaseBoardExposedHandle } from '../features/board';
+import '../features/board/styles/baseBoard.css';
+import { BaseGalleryView, type BaseGalleryExposedHandle } from '../features/gallery';
+import '../features/gallery/styles/baseGallery.css';
 import { BaseRecordDetailPanel } from '../features/recordDetail';
 import '../features/recordDetail/styles/baseRecordDetail.css';
 import { baseText } from '../features/localization/messages';
@@ -118,6 +122,8 @@ declare global {
   interface Window {
     baseFixture: ReturnType<typeof createDevGridFixture>;
     baseGridDev?: BaseGridDevHandle;
+    baseBoardDev?: BaseBoardExposedHandle;
+    baseGalleryDev?: BaseGalleryExposedHandle;
   }
 }
 
@@ -151,6 +157,9 @@ const initialHiddenColIds = new Set(
 const withInvalidRefs = params.get('invalidRefs') === '1';
 const withStatusColumn = params.get('statusCol') === '1';
 const isAllTypesPreset = params.get('preset') === 'allTypes';
+const rawView = params.get('view');
+const viewMode: 'grid' | 'board' | 'gallery' =
+  rawView === 'board' ? 'board' : rawView === 'gallery' ? 'gallery' : 'grid';
 
 const allColumnsRef = shallowRef<readonly BaseGridColumn[]>([]);
 const columnsRef = shallowRef<readonly BaseGridColumn[]>([]);
@@ -220,6 +229,7 @@ const allTypesPreset = isAllTypesPreset
   ? createAllTypesDevPreset({
       rows: Number(params.get('rows') ?? 200),
       delayMs: Number(params.get('delayMs') ?? 0),
+      boardFiveLanes: viewMode === 'board',
     })
   : null;
 
@@ -277,6 +287,16 @@ const DevGridApp = defineComponent({
   name: 'BaseGridDevApp',
   setup() {
     const gridRef = shallowRef<BaseGridDevHandle | null>(null);
+    const boardRef = shallowRef<BaseBoardExposedHandle | null>(null);
+    const galleryRef = shallowRef<BaseGalleryExposedHandle | null>(null);
+    const boardGroupColRef = shallowRef<string | null | undefined>(initialGroupColumnId);
+    const boardCardColIdsRef = shallowRef<readonly string[] | undefined>(
+      isAllTypesPreset ? ['c3', 'c6', 'c10'] : undefined
+    );
+    const galleryCoverColRef = shallowRef<string | null | undefined>(undefined);
+    const galleryCardColIdsRef = shallowRef<readonly string[] | undefined>(
+      isAllTypesPreset ? ['c2', 'c3', 'c6'] : undefined
+    );
     const tableRef = shallowRef<BaseGridTableSource>(
       allTypesPreset
         ? { ...allTypesPreset.table, groupColumnId: initialGroupColumnId }
@@ -458,6 +478,40 @@ const DevGridApp = defineComponent({
       getGroups: () => gridRef.value?.getGroups() ?? [],
     };
 
+    window.baseBoardDev = {
+      scrollLaneToCard: (laneKeyId, cardIndex) =>
+        boardRef.value?.scrollLaneToCard(laneKeyId, cardIndex),
+      scrollLaneToFraction: (laneKeyId, fraction) =>
+        boardRef.value?.scrollLaneToFraction(laneKeyId, fraction),
+      isAllVisibleLanesLoaded: () => boardRef.value?.isAllVisibleLanesLoaded() ?? false,
+      getLaneMetrics: () => boardRef.value?.getLaneMetrics() ?? [],
+      getLanes: () => boardRef.value?.getLanes() ?? [],
+      startSyntheticDrag: (laneKeyId, cardIndex, targetLaneKeyId) =>
+        boardRef.value?.startSyntheticDrag(laneKeyId, cardIndex, targetLaneKeyId) ?? false,
+      cancelSyntheticDrag: () => boardRef.value?.cancelSyntheticDrag(),
+    };
+
+    window.baseGalleryDev = {
+      scrollToRow: rowIndex => galleryRef.value?.scrollToRow(rowIndex),
+      scrollToFraction: fraction => galleryRef.value?.scrollToFraction(fraction),
+      isVisibleRangeLoaded: () => galleryRef.value?.isVisibleRangeLoaded() ?? false,
+      getScrollMetrics: () =>
+        galleryRef.value?.getScrollMetrics() ?? {
+          totalRows: 0,
+          columnsPerRow: 1,
+          totalGridRows: 0,
+          visibleFirstRow: 0,
+          visibleLastRow: -1,
+          mountedCards: 0,
+          isScaled: false,
+        },
+    };
+
+    const handleOpenDetail = (rowId: string) => {
+      expandedRowDetailIds.push(rowId);
+      openDetailRowIdRef.value = rowId;
+    };
+
     const gridNode = () =>
       h(BaseGrid, {
         ref: gridRef,
@@ -470,18 +524,53 @@ const DevGridApp = defineComponent({
         prefetchEnabled,
         clipboardWriter: devClipboardWriter,
         emptyText: baseText('base.document.empty').fallback,
-        onOpenRowDetail: (rowId: string) => {
-          expandedRowDetailIds.push(rowId);
-          openDetailRowIdRef.value = rowId;
-        },
+        onOpenRowDetail: handleOpenDetail,
       });
+
+    const primaryViewNode = () => {
+      if (viewMode === 'board') {
+        return h(BaseBoardView, {
+          ref: boardRef,
+          table: tableRef.value,
+          columns: allColumnsRef.value,
+          groupColumnId: boardGroupColRef.value,
+          cardColumnIds: boardCardColIdsRef.value,
+          prefetchEnabled,
+          onOpenRowDetail: handleOpenDetail,
+          'onUpdate:groupColumnId': (columnId: string) => {
+            boardGroupColRef.value = columnId;
+          },
+          'onUpdate:cardColumnIds': (columnIds: readonly string[]) => {
+            boardCardColIdsRef.value = columnIds;
+          },
+        });
+      }
+      if (viewMode === 'gallery') {
+        return h(BaseGalleryView, {
+          ref: galleryRef,
+          table: tableRef.value,
+          columns: allColumnsRef.value,
+          coverColumnId: galleryCoverColRef.value,
+          cardColumnIds: galleryCardColIdsRef.value,
+          prefetchEnabled,
+          onOpenRowDetail: handleOpenDetail,
+          'onUpdate:coverColumnId': (columnId: string | null) => {
+            galleryCoverColRef.value = columnId;
+          },
+          'onUpdate:cardColumnIds': (columnIds: readonly string[]) => {
+            galleryCardColIdsRef.value = columnIds;
+          },
+        });
+      }
+      return gridNode();
+    };
 
     const splitBodyNode = () => {
       if (!openDetailRowIdRef.value) {
         return h(
           'div',
           { style: { flex: '1 1 0', minHeight: '0', minWidth: '0', display: 'flex' } },
-          [gridNode()]
+          [primaryViewNode()]
         );
       }
       return h(
@@ -497,7 +586,7 @@ const DevGridApp = defineComponent({
         },
         [
           h('div', { style: { flex: '1 1 0', minWidth: '0', minHeight: '0', display: 'flex' } }, [
-            gridNode(),
+            primaryViewNode(),
           ]),
           h(BaseRecordDetailPanel, {
             table: tableRef.value,
@@ -519,7 +608,7 @@ const DevGridApp = defineComponent({
     };
 
     return () => {
-      if (!showToolbar && !openDetailRowIdRef.value) return gridNode();
+      if (!showToolbar && !openDetailRowIdRef.value) return primaryViewNode();
       return h(
         'div',
         {
