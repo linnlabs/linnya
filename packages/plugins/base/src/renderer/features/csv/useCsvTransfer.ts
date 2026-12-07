@@ -92,7 +92,8 @@ export function useCsvTransfer(
           await invoke('import', {
             text,
             key,
-            createColumns: create.value,
+            // IPC 只接收可结构化复制的值，不能把 Vue 代理数组交给 Preload。
+            createColumns: [...create.value],
             expectedRevision: preview.value.revision,
             viewId: props.viewId,
           })
