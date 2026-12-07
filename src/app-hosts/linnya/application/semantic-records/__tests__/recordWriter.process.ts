@@ -1,3 +1,5 @@
+import { withActionActor } from '../../../../../domains/action-ledger';
+import { z } from 'zod';
 import Database from 'better-sqlite3';
 import { createSqliteRecordPort } from '../../../../../domains/semantic-layer/infrastructure/sqlite/records/createSqliteRecordPort';
 import { createSqliteSemanticLayer } from '../../../../../domains/semantic-layer/infrastructure/sqlite/createSqliteSemanticLayer';
@@ -14,7 +16,13 @@ const port = createSqliteRecordPort(db, project, createSqliteSemanticLayer(db, d
   tagIds: () => [],
 });
 process.on('message', (revision: unknown) => {
-  if (typeof revision !== 'number') throw new Error('缺少期望版本');
+  if (typeof revision !== 'number') {
+    const request = z.object({kind:z.enum(['claim','release']),revision:z.number().int()}).parse(revision);
+    const result = withActionActor({kind:'run',runId:`r-${process.pid}`,rootRunId:`r-${process.pid}`,parentRunId:null,
+      conversationId:`dialog-${process.pid}`,toolCallId:null}, () => port.write({kind:request.kind,id,expectedRevision:request.revision}));
+    process.send?.(result.kind);
+    return;
+  }
   const result = port.write({
     kind: 'set',
     id,

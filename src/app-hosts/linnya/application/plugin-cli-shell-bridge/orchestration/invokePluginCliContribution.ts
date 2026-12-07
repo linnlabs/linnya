@@ -142,9 +142,9 @@ export async function invokePluginCliContribution(input: {
     // 执行者由入口给出，Shell 桥没给就按运行记录得出；项目由这里绑定，插件只给文档与计数。
     const actionLedger = dependencies.actionLedger;
     let recordDocumentChange: BackendPluginDocumentChangeRecorder | undefined;
-    const actor = access.internalDataAccess === 'write' && projectId
-      ? scope.actionActor ?? actionLedger?.actorForRun(scope.agentRunId, scope.conversationId) : undefined;
-    if (actor && projectId && actionLedger) {
+    const actor = projectId
+      ? scope.actionActor ?? actionLedger?.actorForRun(scope.agentRunId, scope.conversationId, scope.originToolCallId) : undefined;
+    if (access.internalDataAccess === 'write' && actor && projectId && actionLedger) {
       recordDocumentChange = change => actionLedger.record(actor, { ...change, projectId });
     }
     const modelPurposeSnapshot = scope.hostInference.status === 'available'
@@ -175,7 +175,7 @@ export async function invokePluginCliContribution(input: {
         : Object.freeze({}),
       signal: executionSignal,
       ...(fileInput ? { stageConversationFile: fileInput.stage } : {}),
-    }));
+    }), access.internalDataAccess === 'write');
     signals.signal.throwIfAborted();
     stage = 'project_result';
     return parsePluginCliExecutionResult(result);

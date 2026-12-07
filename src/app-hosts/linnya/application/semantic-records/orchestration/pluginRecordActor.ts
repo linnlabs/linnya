@@ -1,12 +1,18 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { withActionActor, type ActionActor } from 'src/domains/action-ledger';
 
-// Shell 插件命令只在进入记录或字段写事务时继承这里的身份，其他文档 owner 仍沿用各自的入口。
-const caller = new AsyncLocalStorage<ActionActor>();
-export function withPluginRecordActor<T>(actor: ActionActor | undefined, operation: () => T): T {
-  return actor ? caller.run(actor, operation) : operation();
+// 端口可由插件缓存；身份与命令声明的写权限随每次执行进入，不能在打开端口时捕获。
+type Caller = ActionActor | undefined | (() => ActionActor | undefined);
+const caller = new AsyncLocalStorage<{ actor: Caller; writable: boolean }>();
+export function withPluginRecordActor<T>(actor: Caller, operation: () => T, writable = true): T {
+  return caller.run({actor,writable}, operation);
+}
+export function runPluginRecordRead<T>(operation: () => T): T {
+  const bound = caller.getStore()?.actor;
+  const actor = typeof bound === 'function' ? bound() : bound;
+  return actor ? withActionActor(actor, operation) : operation();
 }
 export function runPluginRecordWrite<T>(operation: () => T): T {
-  const actor = caller.getStore();
-  return actor ? withActionActor(actor, operation) : operation();
+  if (caller.getStore()?.writable === false) throw new Error('插件命令未获准写入内部数据');
+  return runPluginRecordRead(operation);
 }

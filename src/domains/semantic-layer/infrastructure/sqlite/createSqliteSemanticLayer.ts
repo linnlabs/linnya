@@ -425,6 +425,10 @@ export function createSqliteSemanticLayer(
 
   return {
     ...schemaChanges,
+    readRecordCaller() {
+      const {kind,conversationId,runId,agentId} = readActor();
+      return {kind,conversationId,runId,agentId};
+    },
     writeRecordValues(write: SemanticObjectWrite, patch: Readonly<Record<string, unknown>>, initialTags?: readonly string[]) {
       return commit(write, initialTags ? 'create' : 'set_props', current => {
         const draft = initialTags ? taggedDraft(write, current, initialTags, true) : current;
