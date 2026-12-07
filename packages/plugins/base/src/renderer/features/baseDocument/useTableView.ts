@@ -1,3 +1,8 @@
+import { useLocalization } from '@app/localization';
+import { gridMessage } from '../localization/messages';
+import { gridResources } from './gridResources';
+import type { ViewSettings } from '../../../shared/features/baseDocument/layout';
+import { useViewSettings } from './useViewSettings';
 import { createStructuredDisplay } from './structuredDisplay';
 import { computed, shallowRef, watch } from 'vue';
 import { createWindowUpdates } from './windowUpdates';
@@ -15,6 +20,15 @@ import { createBaseRendererRowSource } from '../rowWindowTransport';
 import { openedTable } from './openedTable';
 
 export function useTableView() {
+  const { t } = useLocalization();
+  const actionError = shallowRef('');
+  const undo = shallowRef<{ containerId: string; changeId: string } | null>(null);
+  const resources = gridResources(
+    key => t(gridMessage(key)),
+    message => {
+      actionError.value = message;
+    }
+  );
   const transport = createBaseRendererRowSource();
   // 各页面独立接纳更新，否则同文档的另一页面可能在本页编辑期间替换布局。
   const document = shallowRef(openedTable.value);
@@ -22,6 +36,10 @@ export function useTableView() {
     document.value = value;
   });
 
+  const { save, saveError, filterDraft } = useViewSettings(async (id, revision) => {
+    if (document.value?.documentId === id && document.value.layout.revision < revision)
+      await reloadLayout();
+  });
   const optionNames = computed(
     () =>
       new Map(
@@ -60,6 +78,18 @@ export function useTableView() {
     const listeners = new Set<(change: BaseRowChange) => void>();
     const source: BaseRowWindowSource = {
       ...transport,
+      columnOperations: {
+        ...transport.columnOperations,
+        async apply(request) {
+          const result = await transport.columnOperations.apply(request);
+          if (result.ok)
+            undo.value =
+              request.kind === 'remove' && result.result.changeId
+                ? { containerId, changeId: result.result.changeId }
+                : null;
+          return result;
+        },
+      },
       subscribe(_id, listener) {
         listeners.add(listener);
         return () => {
@@ -112,11 +142,15 @@ export function useTableView() {
         } else windowRevision.value++;
       },
       id: view?.id,
+      view,
+      saveSettings: (patch: ViewSettings) =>
+        save(containerId, view?.id ?? null, layout.revision, patch),
       revision: layout.revision,
       columns,
       rowHeight: view?.rowHeight ?? 36,
       table: {
         source,
+        ...resources,
         ...query,
         hiddenColumns,
         columnIds: columns.map(c => c.id),
@@ -126,7 +160,7 @@ export function useTableView() {
       error,
     };
   });
-  const { reloadError, setEditing } = useTableNotifications(
+  const { reloadLayout, reloadError, setEditing } = useTableNotifications(
     document,
     change => projection.value?.refresh(change),
     display.invalidateRelations,
@@ -143,5 +177,35 @@ export function useTableView() {
     setEditing,
     error,
     editorRegistry: display.registry,
+    actionError: computed(() => actionError.value || saveError.value),
+    toolbarFilter: computed(() => {
+      const draft = filterDraft.value,
+        table = projection.value;
+      return draft &&
+        draft.containerId === table?.table.containerId &&
+        draft.viewId === (table.id ?? null)
+        ? draft.filter
+        : table?.view?.filter;
+    }),
+    pendingUndo: computed(() =>
+      undo.value?.containerId === document.value?.documentId ? undo.value : null
+    ),
+    async undoRemove() {
+      const target = undo.value;
+      const doc = document.value;
+      if (!doc || !target || target.containerId !== doc.documentId) return;
+      try {
+        const result = await transport.columnOperations.apply({
+          ...target,
+          kind: 'undo',
+          expectedLayoutRevision: doc.layout.revision,
+        });
+        if (!result.ok) throw new Error(result.message);
+        undo.value = null;
+        actionError.value = '';
+      } catch (error) {
+        actionError.value = errorToString(error);
+      }
+    },
   };
 }

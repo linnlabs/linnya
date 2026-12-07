@@ -121,7 +121,7 @@ it('opens saved columns and switches the grid to a filtered, sorted price list t
         Array.from(node.querySelectorAll('.base-grid__cell[data-column-id="price"]')).map(el =>
           el.textContent?.trim()
         )
-      ).toEqual(['8', '2'])
+      ).toEqual(['8.00', '2.00'])
     );
     expect(node.querySelector<HTMLElement>('.base-grid__row')?.style.height).toBe('56px');
     expect(reads).toHaveBeenCalledWith(

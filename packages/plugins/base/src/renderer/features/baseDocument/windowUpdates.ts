@@ -41,7 +41,9 @@ export function createWindowUpdates(transport: BaseRowWindowSource) {
       window.kind === 'range'
         ? window.start
         : [...pages.values()].find(p => p.nextCursor === window.after)?.nextStart;
-    return start === undefined ? undefined : pages.get(JSON.stringify([start, request.columnIds]));
+    return start === undefined
+      ? undefined
+      : pages.get(JSON.stringify([request.group, start, request.columnIds]));
   }
   async function read(request: BaseRowWindowRequest): Promise<BaseRowWindow> {
     reading++;
@@ -67,7 +69,7 @@ export function createWindowUpdates(transport: BaseRowWindowSource) {
         };
       } else page = await transport.readWindow(request);
       if (current === generation) {
-        const key = JSON.stringify([page.start, request.columnIds]);
+        const key = JSON.stringify([request.group, page.start, request.columnIds]);
         pages.delete(key);
         pages.set(key, {
           nextCursor: page.nextCursor,

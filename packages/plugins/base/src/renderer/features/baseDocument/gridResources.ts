@@ -1,0 +1,47 @@
+import { PromptKeys } from '@app/schemas';
+import { isSafeClickableUrl } from '../grid';
+import type { BaseGridTableSource } from '../grid';
+import { searchRelationTargets } from '../rowWindowTransport';
+import { isRecord } from '@linnya/foundation';
+
+/** 地址只编码不透明资产身份，归属与内容完整性由 Desktop 媒体协议核对。 */
+export function gridResources(
+  translate: (key: string) => string,
+  report: (message: string) => void
+) {
+  return {
+    searchRelationTargets,
+    async listAssigneeCandidates() {
+      return [
+        { actor: { kind: 'user', id: 'local' }, label: translate('base.document.localUser') },
+        { actor: { kind: 'agent', id: PromptKeys.DEFAULT }, label: 'Linnya Agent' },
+        { actor: { kind: 'external' }, label: translate('base.grid.assignee.external') },
+      ];
+    },
+    resolveAssetUrl(id) {
+      const bytes = new TextEncoder().encode(id);
+      return `media://load/asset-image/${btoa(String.fromCharCode(...bytes))
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '')}`;
+    },
+    async openExternalUrl(url) {
+      if (!isSafeClickableUrl(url)) return;
+      const system = 'electronAPI' in window ? window.electronAPI : undefined;
+      if (!isRecord(system) || typeof system.openExternalUrl !== 'function') {
+        report(translate('base.document.linkUnavailable'));
+        return;
+      }
+      try {
+        const result: unknown = await system.openExternalUrl(url);
+        if (!isRecord(result) || result.success !== true)
+          report(translate('base.document.linkUnavailable'));
+      } catch {
+        report(translate('base.document.linkUnavailable'));
+      }
+    },
+  } satisfies Pick<
+    BaseGridTableSource,
+    'searchRelationTargets' | 'listAssigneeCandidates' | 'openExternalUrl' | 'resolveAssetUrl'
+  >;
+}

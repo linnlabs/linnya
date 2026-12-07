@@ -17,3 +17,17 @@
   flex: 1;
   min-height: 0;
 }
+
+.base-document__actions {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.base-document__fields,
+.base-document__fields label {
+  display: grid;
+  gap: 6px;
+}
+.base-document__fields {
+  gap: 12px;
+}

@@ -110,5 +110,5 @@ export function useTableNotifications(
     generation++;
     stopWorkspace?.();
   });
-  return { reloadError, setEditing };
+  return { reloadLayout, reloadError, setEditing };
 }

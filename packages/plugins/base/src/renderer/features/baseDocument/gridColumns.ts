@@ -12,6 +12,8 @@ export function gridColumns(layout: BaseLayout, visible: readonly BaseColumn[], 
     type: col.type,
     width: widths.get(col.columnId) ?? BASE_GRID_DEFAULT_COLUMN_WIDTH,
     tagId: col.tagId,
+    targetTagId: col.targetTagId,
+    decimalPlaces: col.settings?.decimalPlaces,
     options: col.options,
     multiline: col.settings?.multiline,
   });

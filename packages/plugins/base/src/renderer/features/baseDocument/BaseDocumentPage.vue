@@ -5,8 +5,19 @@ import { baseText } from '../localization/messages';
 import BaseTable from './BaseTable.vue';
 import { useTableView } from './useTableView';
 const { t } = useLocalization();
-const { tabs, selected, projection, windowRevision, setEditing, error, editorRegistry } =
-  useTableView();
+const {
+  tabs,
+  selected,
+  projection,
+  windowRevision,
+  setEditing,
+  error,
+  editorRegistry,
+  actionError,
+  undoRemove,
+  pendingUndo,
+  toolbarFilter,
+} = useTableView();
 </script>
 <template>
   <section v-if="projection" class="base-document">
@@ -18,9 +29,15 @@ const { tabs, selected, projection, windowRevision, setEditing, error, editorReg
       @update:model-value="selected = $event"
     />
     <p v-if="error" role="alert">{{ error }}</p>
+    <p v-if="actionError" role="alert">{{ actionError }}</p>
     <BaseTable
-      v-else
-      :key="projection.id"
+      v-if="!error"
+      :key="projection.table.containerId"
+      :view="projection.view"
+      :toolbar-filter="toolbarFilter"
+      :undo-remove="Boolean(pendingUndo)"
+      @settings="projection.saveSettings"
+      @undo="undoRemove"
       :table="projection.table"
       :window-revision="windowRevision"
       @editing="setEditing"
