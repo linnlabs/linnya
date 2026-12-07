@@ -2,6 +2,7 @@ import {
   registerDocumentTypeBackendHook,
   unregisterDocumentTypeBackendHook,
 } from '@plugin/backend/documentTypeBackendHook';
+import { createSemanticRecordPort } from '@plugin/backend/semanticRecords';
 import { createSemanticRecordTestRuntime } from '@linnya/plugin-host-contract/backend/semanticRecordTestRuntime';
 import { DatabaseService } from 'src/electron-main/services/database';
 import { WorkspaceService } from 'src/electron-main/services/workspace/workspace';
@@ -39,12 +40,17 @@ export async function baseWorkspace(path = ':memory:', schemaVersion?: number, h
   if (!hook?.createDocument) throw new Error('文档入口缺失');
   if (!historical) registerDocumentTypeBackendHook(hook);
   const create = (name: string) => {
-    if (!historical) return hook.createDocument?.({ context, projectId, name, parentId: null });
-    // 声明生效前的表只有初版正文；启用新版插件不能偷偷补建标签。
+    // 现有业务场景从旧版空表开始，覆盖有专属标签和更早无标签的正文。
     const node = workspaceService.createNode({ type: 'base', projectId, name, parentId: null });
     db.prepare('INSERT INTO base_documents (node_id,content_json) VALUES (?, ?)').run(
       node.id,
-      JSON.stringify({ formatVersion: 1, views: [] })
+      JSON.stringify({
+        formatVersion: 1,
+        views: [],
+        ...(!historical && {
+          tableTagId: createSemanticRecordPort(db, projectId).readOwnedTagId(node.id),
+        }),
+      })
     );
     return { documentId: node.id };
   };

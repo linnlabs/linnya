@@ -27,7 +27,7 @@ function duplicateView(id: string) {
     :disabled="busy"
     :translate="key => t(gridMessage(key))"
     @select="emit('select', $event)"
-    @create="create($event, t(baseText(`base.document.${$event}`)))"
+    @create="create($event, t(baseText(`base.document.${$event}`)), views)"
     @rename="rename($event.viewId, $event.name)"
     @duplicate="duplicateView"
     @delete="remove"

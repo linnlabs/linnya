@@ -14,7 +14,7 @@ import type {
 import type { BaseView } from '../../../shared/definitions/view';
 import { storedLayoutSchema } from '../../../shared/features/baseDocument/layout';
 import { saveFieldDisplay } from '../columnManagement/displaySnapshot';
-import { readStoredContent } from './content';
+import { readLayout, readStoredContent } from './content';
 
 /** 只替换字段身份；选项 ID、筛选文字、视图 ID 都有自己的生命周期。 */
 function copiedFilter(
@@ -63,6 +63,11 @@ export function copyBaseLayout(
       if (!needed.size) break;
     }
   if (needed.size) throw new Error('找不到副本字段的所属标签。');
+  const titleBinding = content.columns.find(col => col.defaultTitleFieldName);
+  const retainsTitle =
+    titleBinding &&
+    readLayout(db, source).columns.find(col => col.columnId === titleBinding.columnId)?.label ===
+      '标题';
   const columns = content.columns.map(col => {
     const fresh = ids.get(col.columnId);
     const local = fresh && definitions.get(fresh);
@@ -70,6 +75,9 @@ export function copyBaseLayout(
       saveFieldDisplay(db, local.field);
       return {
         ...col,
+        ...(col.defaultTitleFieldName && {
+          defaultTitleFieldName: retainsTitle ? local.field.name : undefined,
+        }),
         columnId: local.field.id,
         tagId: local.tagId,
         targetTagId: local.field.targetTagId,

@@ -872,3 +872,60 @@ it('lets an agent discover how to create a similarly named field without overrid
     await p.close();
   }
 });
+
+it('writes immediately to independent title fields while older empty tables stay empty', async () => {
+  const p = await attachProjectCli(await baseWorkspace());
+  try {
+    expect(await p.command(['read', 'structure', p.tableId])).toMatchObject({
+      columns: [],
+      views: [],
+    });
+    const create = p.plugin.documentTypeHooks?.[0]?.createDocument;
+    if (!create) throw new Error('缺少建表入口');
+    const titles: string[] = [];
+    for (const name of ['甲表.base', `${'印刷进度'.repeat(17)}.base`]) {
+      const { documentId: id } = await create({
+        context: p.context,
+        projectId: p.projectId,
+        parentId: null,
+        name,
+        content: '',
+      });
+      const data = z
+        .object({
+          columns: z.tuple([z.object({ columnId: z.string(), label: z.literal('标题') })]),
+          views: z.tuple([z.object({ id: z.string(), name: z.literal('表格') })]),
+        })
+        .parse(await p.command(['read', 'structure', id]));
+      const title = data.columns[0].columnId;
+      titles.push(title);
+      await p.command(['write', 'add', id, '--file', p.locator], { [title]: name });
+      expect(await p.command(['read', 'rows', id, '--view', data.views[0].id])).toMatchObject({
+        rows: [{ cells: { [title]: name } }],
+      });
+      const rename = z
+        .object({ changeId: z.string() })
+        .parse(
+          await p.command([
+            'structure',
+            'column-rename',
+            id,
+            title,
+            '0',
+            `名称${titles.length}`,
+            '--allow-similar',
+          ])
+        );
+      expect(await p.command(['read', 'structure', id])).toMatchObject({
+        columns: [{ label: `名称${titles.length}` }],
+      });
+      await p.command(['structure', 'column-undo', id, '1', rename.changeId]);
+      expect(await p.command(['read', 'structure', id])).toMatchObject({
+        columns: [{ label: '标题' }],
+      });
+    }
+    expect(new Set(titles).size).toBe(2);
+  } finally {
+    await p.close();
+  }
+});

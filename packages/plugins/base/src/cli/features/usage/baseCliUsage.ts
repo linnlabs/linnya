@@ -6,7 +6,7 @@ import { BASE_COLUMN_TYPE_IDS } from '../../../shared/definitions/columnTypes';
 import type { BackendPluginCliResult } from '@plugin/backend/pluginCli';
 
 const usage = `linnya-base — 在当前 App 的已授权项目中操作多维表格
-建空表先用宿主 write_file，参数 {"locator":"workspace:/选题库.base","content":""}。已有表直接读取。规格文件写在当前会话目录，命令用 conversation:/文件名 引用。
+建空表先用宿主 write_file，参数 {"locator":"workspace:/选题库.base","content":""}。新表已有“标题”文本列与“表格”视图，用 read structure 取 ID。已有表直接读取。规格文件写在当前会话目录，命令用 conversation:/文件名 引用。
 TABLE 用表的节点 ID 或 workspace:/ 路径。字段、视图和行都用稳定 ID。数据命令成功时从 JSON 的 result 取结果，失败时看 code 和 message。先用 read structure 查看字段绑定、视图和布局 revision；read rows 和 read row 返回行 version。以下每行以 linnya-base 开头。
 
 csv preview TABLE --file conversation:/rows.csv [--fields JSON]

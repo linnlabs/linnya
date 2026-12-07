@@ -28,7 +28,10 @@ export function useViewActions(current: () => ViewActionTarget, select: (id?: st
       busy.value = false;
     }
   }
-  function create(type: BaseView['type'], name: string) {
+  function create(type: BaseView['type'], base: string, views: readonly Pick<BaseView, 'name'>[]) {
+    const names = new Set(views.map(view => view.name));
+    let name = base;
+    for (let i = 2; names.has(name); i++) name = `${base} ${i}`;
     const id = crypto.randomUUID();
     return save(
       {

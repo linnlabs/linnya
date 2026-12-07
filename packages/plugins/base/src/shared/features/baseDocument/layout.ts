@@ -49,6 +49,7 @@ const columnSchema = z
     options: z.array(fieldOption).optional(),
     type: z.enum(BASE_COLUMN_TYPE_IDS),
     label: name.optional(),
+    defaultTitleFieldName: name.optional(),
     generation: generationDefinition.optional(),
     settings: z
       .strictObject({

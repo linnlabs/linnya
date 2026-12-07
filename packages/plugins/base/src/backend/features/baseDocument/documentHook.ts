@@ -14,6 +14,7 @@ import { createWorkspaceWriteTransaction } from '@plugin/backend/workspaceWriteT
 import { baseFileType, basePluginMeta } from '../../../shared/manifest/basePlugin';
 import { projectStructure, emptyBaseDocument, readBaseContent, readStoredContent } from './content';
 
+import { initialLayout } from './initialLayout';
 import { copyBaseLayout } from './copyLayout';
 
 export function createBaseDocument(
@@ -46,7 +47,10 @@ export function createBaseDocument(
         tableTagId,
         params.readCopiedFieldIds(node.id)
       );
-    } else content = { ...emptyBaseDocument, tableTagId };
+    } else
+      content = template
+        ? { ...emptyBaseDocument, tableTagId }
+        : initialLayout(db, params.projectId, tableTagId, params.name);
     db.prepare(
       'INSERT INTO base_documents (node_id, content_json,creator_json) VALUES (?, ?, ?)'
     ).run(node.id, JSON.stringify(content), tableCreator(records.readCaller(), template));

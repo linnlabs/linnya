@@ -1,3 +1,6 @@
+// @vitest-environment jsdom
+import * as rowTransport from '../base/src/renderer/features/rowWindowTransport';
+import { readLayout, readStoredContent } from '../base/src/backend/features/baseDocument/content';
 import { expect, it, vi } from 'vitest';
 import * as workspaceRuntime from '@plugin/renderer/workspaceRuntime';
 import { backendPlugin } from '@plugin/base/backend';
@@ -81,19 +84,27 @@ it('creates, opens, duplicates and trashes an empty base through Workspace', asy
       workspace.notifyDocumentOpened(target.documentId);
       return { success: true };
     });
+    vi.spyOn(rowTransport, 'readCurrentLayout').mockImplementation(async id => readLayout(db, id));
     const session = { type: table.fileHandler.type, documentId };
     await table.fileHandler.open(session);
     expect(workspace.getNode(documentId)?.access_count).toBe(1);
     const page = createSSRApp(table.surfaceComponent);
     page.use(createPinia());
-    expect(await renderToString(page)).toContain('还没有列');
-    const content = { formatVersion: 1, views: [], tableTagId: expect.any(String) };
+    expect(await renderToString(page)).toContain('标题');
+    const content = {
+      formatVersion: 2,
+      revision: 0,
+      columns: [{ type: 'text', label: '标题' }],
+      views: [{ id: 'grid', name: '表格' }],
+      tableTagId: expect.any(String),
+    };
+    const storedBeforeTrash = readStoredContent(db, documentId);
     const original = (await open(documentId)).content;
     expect(nodeId).not.toBe(documentId);
     expect(workspace.getNode(documentId)?.name).toBe('未命名多维表格.base');
-    expect((await open(documentId)).content).toEqual(content);
-    expect((await open(nodeId)).content).toEqual(content);
-    expect(readWorkspaceNodeTextSnapshot(db, nodeId)?.text).toContain('还没有列');
+    expect((await open(documentId)).content).toMatchObject(content);
+    expect((await open(nodeId)).content).toMatchObject(content);
+    expect(readWorkspaceNodeTextSnapshot(db, nodeId)?.text).toContain('标题');
     const hook = getDocumentTypeBackendHook('base');
     if (!hook?.writeDocument || !hook.createDocument) throw new Error('缺少已启用的文档入口');
     const context = { databaseService, workspaceService: workspace };
@@ -115,14 +126,8 @@ it('creates, opens, duplicates and trashes an empty base through Workspace', asy
     workspace.deleteNode(documentId);
     await expect(open(documentId)).rejects.toThrow();
     await expect(copy(documentId)).rejects.toThrow();
-    expect((await open(nodeId)).content).toEqual(content);
-    const stored = db
-      .prepare<
-        [string],
-        { content_json: string }
-      >('SELECT content_json FROM base_documents WHERE node_id = ?')
-      .get(documentId);
-    expect(stored && JSON.parse(stored.content_json)).toEqual(original);
+    expect((await open(nodeId)).content).toMatchObject(content);
+    expect(readStoredContent(db, documentId)).toEqual(storedBeforeTrash);
 
     db.prepare('UPDATE base_documents SET content_json = ? WHERE node_id = ?').run(
       '{"formatVersion":2,"views":[]}',

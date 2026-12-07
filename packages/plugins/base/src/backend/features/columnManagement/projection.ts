@@ -56,7 +56,7 @@ export function projectFields(
       {
         ...col,
         type,
-        label: field.name,
+        label: col.defaultTitleFieldName === field.name ? '标题' : field.name,
         generation: col.generation?.settings.kind === type ? col.generation : undefined,
         targetTagId: field.targetTagId,
         settings: type === col.type ? col.settings : undefined,
