@@ -231,3 +231,10 @@ Agent 用 `write add` 或 `write batch` 登记。任务命令以行 ID、内容�
 | 生成列 | 可导出已生成的值；导入跳过该列。 |
 
 `csv import TABLE --revision REV --file conversation:/rows.csv --key KEY [--create 列名 ...]` 按宿主每批至多 50 行、批间至少 5 毫秒写入。每批的记录和断点同事务提交；原文件、原键及相同选择可从已提交处继续。相同键不能换文件或映射。停止后已提交的行保留。CLI 写入仍受任务角色与生成列写入规则约束。
+
+### 项目管理、模板与 CSV 的 Desktop 冒烟
+
+1. 按「Desktop 有数据表冒烟」启动独立空库。用探针调用 Desktop 的 `workspace:list-project-templates`，确认有 `base/novel` 和 `base/research`。分别用 `workspace:create-project` 传项目名与 `template: { pluginId: 'base', id: 'novel' }` 或 `research`。核对返回的 `initialization.status` 为 `completed`，再到两个项目的「项目管理」核对五张和六张表、各表的示例行及创建者。此路径可独立验证模板初始化。
+2. 在其中一个项目的会话里领取任务表示例行，再提交一句交付说明。打开「项目管理」，核对页签计数为一、交付说明可见；点任务标题，应该进入对应表的该条记录详情。停用多维表格，核对概览的文件和对话页签仍在、项目管理页签消失。重新启用后继续验 CSV。
+3. 建一张单文本列表，用复制空表得到相同列名的第二张表。准备含该表头和 `00000` 到 `09999` 的 UTF-8 CSV，使用 CRLF 行尾。运行 `csv preview`，再带其布局版本和独立幂等键 `csv import`。运行 `csv export`，在**同一会话**把回执中的 `result.file` 直接用于第二张表的预检与导入，再次导出。记录各次命令耗时，核对两表各一万行、三个文件字节数与 SHA-256 一致。
+4. 在界面从第一张表选择「导出 CSV」，保存后与源文件比对。另用一份有两个未匹配表头的小文件测试「导入 CSV」，从预检中选一列新建，跳过另一列，确认导入并核对带前导零的值。用 `probe shot` 保存各关键画面，最后仅停止本次启动的探针。
