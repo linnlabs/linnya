@@ -52,10 +52,9 @@
 .base-document__more {
   position: relative;
 }
-.base-document__csv-menu {
-  position: absolute;
+.base-document__more .base-document__csv-menu {
+  inset-inline-start: auto;
   inset-inline-end: 0;
-  z-index: 1;
   width: max-content;
 }
 .base-document__csv-menu .base-document__actions {
