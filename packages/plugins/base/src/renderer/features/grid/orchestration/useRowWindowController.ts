@@ -124,6 +124,7 @@ export function useRowWindowController(options: RowWindowControllerOptions) {
     rowCount,
     revision,
     reset,
+    refreshCount,
     setPrefetchEnabled,
     syncViewport,
     getRow,

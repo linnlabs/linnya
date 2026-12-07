@@ -1,6 +1,6 @@
 import { errorToString } from '@linnya/foundation';
 import type { JsonValue } from '@app/schemas';
-import type { BaseRowChange, BaseRowQuery, BaseWindowRow } from '@plugin/base/shared';
+import type { BaseRowBacklink, BaseRowChange, BaseRowQuery, BaseWindowRow } from '@plugin/base/shared';
 import {
   computed,
   onScopeDispose,
@@ -9,6 +9,7 @@ import {
   type ComputedRef,
 } from 'vue';
 import {
+  recordTableUndoStep,
   resolveCellEditorRegistration,
   useGridEditController,
   type BaseGridColumn,
@@ -124,6 +125,9 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
     registry: options.editorRegistry,
     getRow: () => record.value ?? undefined,
     applyConfirmedWrite,
+    onCellWriteCommitted: edit => {
+      recordTableUndoStep(containerIdRef.value, { kind: 'cellWrites', cells: [edit] });
+    },
     refreshAfterMissingRow: () => {
       if (options.rowId.value) void loadRecord(options.rowId.value, false);
     },
@@ -134,10 +138,30 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
   });
 
   async function resolveBacklinkItem(
-    link: { readonly id: string; readonly fieldId: string },
+    link: BaseRowBacklink,
     index: number
   ): Promise<BaseRecordDetailBacklinkItem> {
-    const fieldLabel = resolveBacklinkFieldLabel(link.fieldId, allFieldEntries.value);
+    const fieldLabel = resolveBacklinkFieldLabel(
+      link.fieldId,
+      allFieldEntries.value,
+      link.fieldLabel
+    );
+    const untitled = formatRecordDetailMessage(options.translate.value, 'base.detail.untitled');
+
+    if (link.source) {
+      const inSameTable = link.source.containerId === options.table.value.containerId;
+      return {
+        rowId: link.source.rowId || link.id,
+        fieldId: link.fieldId,
+        fieldLabel,
+        title: link.source.rowTitle.trim() || untitled,
+        inSameTable,
+        navigable: true,
+        ...(inSameTable ? {} : { tableName: link.source.tableName }),
+        source: link.source,
+      };
+    }
+
     const titleCol = splitFields.value.titleEntry?.column;
     if (!titleCol || index >= MAX_BACKLINK_TITLE_RESOLVES) {
       return {
@@ -146,6 +170,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
         fieldLabel,
         title: link.id,
         inSameTable: false,
+        navigable: false,
       };
     }
 
@@ -162,6 +187,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
           fieldLabel,
           title: link.id,
           inSameTable: false,
+          navigable: false,
         };
       }
       const win = await options.table.value.source.readWindow({
@@ -184,8 +210,9 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
         rowId: link.id,
         fieldId: link.fieldId,
         fieldLabel,
-        title: formatted || formatRecordDetailMessage(options.translate.value, 'base.detail.untitled'),
+        title: formatted || untitled,
         inSameTable: true,
+        navigable: true,
       };
     } catch {
       return {
@@ -194,6 +221,7 @@ export function useRecordDetail(options: UseRecordDetailOptions) {
         fieldLabel,
         title: link.id,
         inSameTable: false,
+        navigable: false,
       };
     }
   }

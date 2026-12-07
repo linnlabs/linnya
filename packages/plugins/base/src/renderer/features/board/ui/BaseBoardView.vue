@@ -26,11 +26,14 @@ import {
   formatTaskMessage,
   resolveCellEditorRegistration,
   resolveVisibleCardFields,
+  useGridFind,
   useGridTasks,
+  useTableUndoHistory,
   type BaseGridColumn,
   type BaseGridTableSource,
   type BaseGridTaskActionRequest,
   type GridCellEditorRegistry,
+  type GridGroupSection,
   type GridTranslateFn,
 } from '../../grid';
 import {
@@ -38,7 +41,7 @@ import {
   formatBoardMessage,
   type BoardMessageKey,
 } from '../definitions/boardMessages';
-import type { BaseBoardExposedHandle } from '../definitions/boardTypes';
+import type { BaseBoardExposedHandle, BaseBoardLane as BaseBoardLaneModel } from '../definitions/boardTypes';
 import { useBoardDrag } from '../orchestration/useBoardDrag';
 import { useBoardRuntime } from '../orchestration/useBoardRuntime';
 import BaseBoardConfigBar from './BaseBoardConfigBar.vue';
@@ -93,6 +96,15 @@ function setLaneRef(keyId: string, instance: unknown): void {
   }
 }
 
+const undoHistory = useTableUndoHistory({
+  containerId: computed(() => props.table.containerId),
+  source: computed(() => props.table.source),
+  translate: computed(() => props.translate),
+  onAfterApply: () => {
+    void runtime.reloadBoard();
+  },
+});
+
 const runtime = useBoardRuntime({
   table: computed(() => props.table),
   columns: computed(() => props.columns),
@@ -100,6 +112,7 @@ const runtime = useBoardRuntime({
   cardColumnIds: computed(() => props.cardColumnIds),
   prefetchEnabled: computed(() => props.prefetchEnabled),
   translate: computed(() => props.translate),
+  onRecordUndoStep: step => undoHistory.recordStep(step),
 });
 
 const tasks = useGridTasks({
@@ -111,11 +124,110 @@ const tasks = useGridTasks({
   },
 });
 
-const activeNoticeText = computed(() => tasks.taskNotice.value?.text ?? runtime.notice.value);
+const boardGroupSections = computed<readonly GridGroupSection[]>(() => {
+  let cursor = 0;
+  return runtime.lanes.value.map((lane, groupIndex) => {
+    const headerFlatIndex = cursor;
+    const firstDataFlatIndex = cursor + 1;
+    const endFlatIndex = headerFlatIndex + lane.count;
+    cursor = endFlatIndex + 1;
+    return {
+      groupIndex,
+      key: lane.key,
+      keyId: lane.keyId,
+      label: lane.name,
+      count: lane.count,
+      visibleDataCount: lane.count,
+      collapsed: false,
+      headerFlatIndex,
+      firstDataFlatIndex,
+      endFlatIndex,
+    };
+  });
+});
+
+function scrollLaneIntoHorizontalView(laneKeyId: string): void {
+  const host = scrollHostRef.value;
+  if (!host) return;
+  const laneEl = Array.from(host.querySelectorAll<HTMLElement>('[data-board-lane-key]')).find(
+    el => el.getAttribute('data-board-lane-key') === laneKeyId
+  );
+  if (!laneEl) return;
+  const hostRect = host.getBoundingClientRect();
+  const laneRect = laneEl.getBoundingClientRect();
+  if (laneRect.left < hostRect.left) {
+    host.scrollLeft = Math.max(0, host.scrollLeft - (hostRect.left - laneRect.left) - 16);
+    updateScrollFades();
+  } else if (laneRect.right > hostRect.right) {
+    host.scrollLeft += laneRect.right - hostRect.right + 16;
+    updateScrollFades();
+  }
+}
+
+const boardFind = useGridFind({
+  source: computed(() => props.table.source),
+  containerId: computed(() => props.table.containerId),
+  filter: computed(() => props.table.filter),
+  sorts: computed(() => props.table.sorts ?? []),
+  resolvedColumns: computed(() => props.columns),
+  isGrouped: computed(() => Boolean(runtime.activeGroupColumn.value)),
+  groupColumnId: computed(() => runtime.activeGroupColumn.value?.id),
+  groupSections: boardGroupSections,
+  expandGroup: () => {},
+  scrollToFlatRow: () => {},
+  onJumpToMatch: match => {
+    if (!match.groupKeyId) return;
+    scrollLaneIntoHorizontalView(match.groupKeyId);
+    laneRefs.get(match.groupKeyId)?.scrollToCard(match.rowIndexInGroup);
+  },
+});
+
+function isEditableBoardTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return Boolean(target.closest('input, textarea, [contenteditable="true"]'));
+}
+
+function onBoardRootKeydown(event: KeyboardEvent): void {
+  if (event.defaultPrevented) return;
+  const mod = event.metaKey || event.ctrlKey;
+  if (!mod || event.altKey) return;
+  const lowerKey = event.key.toLowerCase();
+  if (!event.shiftKey && lowerKey === 'f') {
+    event.preventDefault();
+    boardFind.openFind();
+    return;
+  }
+  if (isEditableBoardTarget(event.target)) return;
+  if (lowerKey === 'z') {
+    event.preventDefault();
+    if (event.shiftKey) void undoHistory.redo();
+    else void undoHistory.undo();
+    return;
+  }
+  if (event.ctrlKey && !event.metaKey && !event.shiftKey && lowerKey === 'y') {
+    event.preventDefault();
+    void undoHistory.redo();
+  }
+}
+
+const activeNoticeText = computed(
+  () => tasks.taskNotice.value?.text ?? undoHistory.notice.value ?? runtime.notice.value
+);
 
 function clearActiveNotice(): void {
   tasks.clearNotice();
+  undoHistory.clearNotice();
   runtime.clearNotice();
+}
+
+async function handleCreateCardInLane(lane: BaseBoardLaneModel, title: string): Promise<void> {
+  const created = await runtime.createCardInLane({ lane, title });
+  if (!created) return;
+  await nextTick();
+  const updatedLane = runtime.lanes.value.find(item => item.keyId === lane.keyId);
+  if (updatedLane && updatedLane.count > 0) {
+    laneRefs.get(lane.keyId)?.scrollToCard(updatedLane.count - 1);
+  }
 }
 
 function updateScrollFades(): void {
@@ -138,6 +250,7 @@ const dragController = useBoardDrag({
     void runtime.moveCardToLane({
       row: state.row,
       sourceLaneKeyId: state.sourceLaneKeyId,
+      sourceIndex: state.sourceIndex,
       targetLaneKey: targetLane.key,
       targetLaneKeyId: targetLane.keyId,
       ...(state.dropCardIndex !== null
@@ -379,6 +492,15 @@ const exposedHandle: BaseBoardExposedHandle = {
     return true;
   },
   cancelSyntheticDrag: () => dragController.cancelDrag(),
+  getFindState: () => boardFind.state.value,
+  openFind: boardFind.openFind,
+  closeFind: boardFind.closeFind,
+  setFindQuery: boardFind.setQuery,
+  nextFindMatch: boardFind.nextMatch,
+  prevFindMatch: boardFind.prevMatch,
+  getUndoState: () => undoHistory.toolbarState.value,
+  undo: () => undoHistory.undo(),
+  redo: () => undoHistory.redo(),
 };
 
 defineExpose(exposedHandle);
@@ -410,6 +532,7 @@ onBeforeUnmount(() => {
     role="region"
     :aria-label="tBoard('base.board.aria')"
     data-base-board="true"
+    @keydown="onBoardRootKeydown"
   >
     <BaseBoardConfigBar
       v-if="showConfigBar && runtime.activeGroupColumn.value"
@@ -480,6 +603,13 @@ onBeforeUnmount(() => {
           :revision="runtime.revision.value"
           :drag="dragController.drag.value"
           :open-menu-row-id="cardMenu?.row.rowId ?? null"
+          :active-find-card-index="
+            boardFind.activeMatch.value?.groupKeyId === lane.keyId
+              ? boardFind.activeMatch.value.rowIndexInGroup
+              : null
+          "
+          :can-add-card="runtime.canAddCard.value"
+          :adding-card="runtime.addingLaneKeyId.value === lane.keyId"
           :get-card="runtime.getLaneCard"
           :translate="translate"
           @sync-viewport="runtime.syncLaneViewport"
@@ -488,6 +618,7 @@ onBeforeUnmount(() => {
           @open-detail="emit('openRowDetail', $event)"
           @open-card-menu="openCardMenu"
           @navigate-card="navigateCard"
+          @create-card="(targetLane, title) => void handleCreateCardInLane(targetLane, title)"
         />
       </div>
     </div>

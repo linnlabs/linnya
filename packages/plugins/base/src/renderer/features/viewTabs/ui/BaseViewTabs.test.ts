@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import { createApp, h, nextTick, ref } from 'vue';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type {
   BaseViewTabItem,
   BaseViewTabKind,
   BaseViewTabRenamePayload,
 } from '../definitions/viewTabsTypes';
+import { reorderViewIds, resolveTabDropTarget } from '../functions/viewTabReorder';
 import BaseViewTabs from './BaseViewTabs.vue';
 
 describe('BaseViewTabs', () => {
@@ -159,5 +160,153 @@ describe('BaseViewTabs', () => {
       app.unmount();
       host.remove();
     }
+  });
+
+  it('支持拖动页签换序并派发完整新顺序，未跨过阈值时保持普通点击切换', async () => {
+    const views = ref<readonly BaseViewTabItem[]>([...initialViews]);
+    const activeId = ref('v_grid');
+    const selected: string[] = [];
+    const reordered: (readonly string[])[] = [];
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseViewTabs, {
+          views: views.value,
+          activeViewId: activeId.value,
+          onSelect: (id: string) => {
+            selected.push(id);
+            activeId.value = id;
+          },
+          onReorder: (ids: readonly string[]) => {
+            reordered.push(ids);
+            const byId = new Map(views.value.map(v => [v.id, v] as const));
+            views.value = ids.map(id => byId.get(id)!);
+          },
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_k, fallback) => fallback,
+    });
+
+    function mockTabGeometry() {
+      const tabs = Array.from(host.querySelectorAll<HTMLElement>('[data-view-tab]'));
+      tabs.forEach((tab, idx) => {
+        const left = idx * 100;
+        vi.spyOn(tab, 'getBoundingClientRect').mockReturnValue({
+          left,
+          right: left + 96,
+          top: 0,
+          bottom: 28,
+          width: 96,
+          height: 28,
+          x: left,
+          y: 0,
+          toJSON: () => ({}),
+        });
+      });
+    }
+
+    const createPointer = (type: string, init: MouseEventInit & { pointerId?: number; isPrimary?: boolean }) => {
+      const ev = new MouseEvent(type, { bubbles: true, cancelable: true, ...init });
+      Object.defineProperty(ev, 'pointerId', { value: init.pointerId ?? 1 });
+      Object.defineProperty(ev, 'isPrimary', { value: init.isPrimary ?? true });
+      return ev;
+    };
+
+    try {
+      app.mount(host);
+      await nextTick();
+      mockTabGeometry();
+
+      // 1. 拖动首个页签 v_grid 越过第三个页签 v_gallery 中点，派发新顺序并抑制尾部 click。
+      const gridTrigger = host.querySelector<HTMLButtonElement>('[data-view-tab-trigger="v_grid"]')!;
+      gridTrigger.dispatchEvent(createPointer('pointerdown', { button: 0, clientX: 40, clientY: 14 }));
+      window.dispatchEvent(createPointer('pointermove', { clientX: 270, clientY: 14 }));
+      await nextTick();
+
+      expect(
+        host.querySelector('[data-view-tab="v_grid"]')?.getAttribute('data-view-tab-dragging')
+      ).toBe('true');
+      expect(
+        host.querySelector('[data-view-tab="v_gallery"]')?.getAttribute('data-view-tab-drop')
+      ).toBe('after');
+
+      window.dispatchEvent(createPointer('pointerup', { clientX: 270, clientY: 14 }));
+      gridTrigger.click();
+      await nextTick();
+
+      expect(reordered).toEqual([['v_board', 'v_gallery', 'v_grid']]);
+      expect(selected).toEqual([]);
+
+      // 2. 拖动末尾页签到最左侧前，支持右向左换序。
+      mockTabGeometry();
+      const movedGridTrigger = host.querySelector<HTMLButtonElement>(
+        '[data-view-tab-trigger="v_grid"]'
+      )!;
+      movedGridTrigger.dispatchEvent(
+        createPointer('pointerdown', { button: 0, clientX: 240, clientY: 14 })
+      );
+      window.dispatchEvent(createPointer('pointermove', { clientX: 15, clientY: 14 }));
+      window.dispatchEvent(createPointer('pointerup', { clientX: 15, clientY: 14 }));
+      await nextTick();
+
+      expect(reordered).toEqual([
+        ['v_board', 'v_gallery', 'v_grid'],
+        ['v_grid', 'v_board', 'v_gallery'],
+      ]);
+
+      // 3. Alt+ArrowRight 键盘换序。
+      const firstTrigger = host.querySelector<HTMLButtonElement>('[data-view-tab-trigger="v_grid"]')!;
+      firstTrigger.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true })
+      );
+      await nextTick();
+      expect(reordered[2]).toEqual(['v_board', 'v_grid', 'v_gallery']);
+
+      // 4. 轻点（未超拖动阈值）仍正常切换选中。
+      const galleryTrigger = host.querySelector<HTMLButtonElement>(
+        '[data-view-tab-trigger="v_gallery"]'
+      )!;
+      galleryTrigger.dispatchEvent(
+        createPointer('pointerdown', { button: 0, clientX: 220, clientY: 14 })
+      );
+      window.dispatchEvent(createPointer('pointermove', { clientX: 222, clientY: 14 }));
+      window.dispatchEvent(createPointer('pointerup', { clientX: 222, clientY: 14 }));
+      galleryTrigger.click();
+      await nextTick();
+      expect(selected).toEqual(['v_gallery']);
+    } finally {
+      app.unmount();
+      host.remove();
+    }
+  });
+
+  it('reorderViewIds 与 resolveTabDropTarget 对原位落点返回 null', () => {
+    expect(reorderViewIds(['a', 'b', 'c'], 'a', 'b', 'before')).toBeNull();
+    expect(reorderViewIds(['a', 'b', 'c'], 'a', 'b', 'after')).toEqual(['b', 'a', 'c']);
+    expect(
+      resolveTabDropTarget(
+        [
+          { id: 'a', left: 0, right: 90 },
+          { id: 'b', left: 100, right: 190 },
+          { id: 'c', left: 200, right: 290 },
+        ],
+        'a',
+        110
+      )
+    ).toBeNull();
+    expect(
+      resolveTabDropTarget(
+        [
+          { id: 'a', left: 0, right: 90 },
+          { id: 'b', left: 100, right: 190 },
+          { id: 'c', left: 200, right: 290 },
+        ],
+        'a',
+        170
+      )
+    ).toEqual({ targetId: 'b', placement: 'after' });
   });
 });

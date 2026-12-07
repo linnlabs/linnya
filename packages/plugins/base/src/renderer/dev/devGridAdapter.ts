@@ -18,6 +18,7 @@ interface DevGridFixtureOptions {
   readonly rows: number;
   readonly columns: number;
   readonly delayMs: number;
+  readonly containerId?: string;
   readonly stalePreviewOnce?: boolean;
   readonly onSaveViewColumns?: (visibleColumns: BaseView['visibleColumns']) => void;
   readonly onColumnChange?: (change: DevColumnChangeEvent) => void;
@@ -59,7 +60,7 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
   const initialRows = natural(options.rows, 'rows');
   const columns = natural(options.columns, 'columns');
   const delay = natural(options.delayMs, 'delayMs');
-  const containerId = 'sample';
+  const containerId = options.containerId ?? 'sample';
   const columnIds = Array.from({ length: columns }, (_, index) => `c${index}`);
   const columnIndex = new Map(columnIds.map((id, index) => [id, index]));
 
@@ -336,6 +337,35 @@ export function createDevGridFixture(options: DevGridFixtureOptions) {
         } else {
           order.push(newRowId);
         }
+      }
+      invalidateOrder();
+      emitChange(newRowId, 1);
+      return { ok: true, result: { rowId: newRowId, version: 1 } };
+    },
+
+    async duplicateRow(request) {
+      if (request.containerId !== containerId) {
+        return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
+      }
+      if (!rowExists(request.rowId)) {
+        return { ok: false, code: 'not_found', message: '找不到目标行。' };
+      }
+      if (request.expectedVersion !== versionForRowId(request.rowId)) {
+        return { ok: false, code: 'version_conflict', message: '行版本已变化，请刷新后再试。' };
+      }
+      const order = ensureManualOrder();
+      nextInsertedSeq += 1;
+      const newRowId = `r_dup_${nextInsertedSeq}`;
+      const cells = new Map<string, SampleValue>();
+      for (let c = 0; c < columnIds.length; c += 1) {
+        cells.set(columnIds[c], valueForRowId(request.rowId, c));
+      }
+      recordById.set(newRowId, { version: 1, cells });
+      const idx = order.indexOf(request.rowId);
+      if (idx >= 0) {
+        order.splice(idx + 1, 0, newRowId);
+      } else {
+        order.push(newRowId);
       }
       invalidateOrder();
       emitChange(newRowId, 1);

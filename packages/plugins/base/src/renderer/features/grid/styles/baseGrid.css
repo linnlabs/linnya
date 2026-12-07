@@ -4,6 +4,76 @@
 @import './baseGridGeneration.css';
 @import './baseGridTasks.css';
 
+/* 选项用户标记色独立兜底令牌（与 workspaceColors 15 色保持一致，避免未挂载编辑器时多色回落到同一语义色）。 */
+:root,
+[data-linnya-ui-theme='light'] {
+  --base-option-bg-gray: #f1f1ef;
+  --base-option-bg-brown: #f4eeee;
+  --base-option-bg-orange: #faebdd;
+  --base-option-bg-yellow: #fef3c7;
+  --base-option-bg-green: #edf7ed;
+  --base-option-bg-blue: #e7f3f8;
+  --base-option-bg-purple: #f3effd;
+  --base-option-bg-pink: #fce8f3;
+  --base-option-bg-red: #ffe2dd;
+  --base-option-bg-indigo: #eef2ff;
+  --base-option-bg-teal: #f0fdfa;
+  --base-option-bg-mint: #f0fdf4;
+  --base-option-bg-slate: #f1f5f9;
+  --base-option-bg-lime: #f7fee7;
+  --base-option-bg-crimson: #fff1f2;
+
+  --base-option-text-gray: #787774;
+  --base-option-text-brown: #9f6b53;
+  --base-option-text-orange: #d9730d;
+  --base-option-text-yellow: #cb912f;
+  --base-option-text-green: #448361;
+  --base-option-text-blue: #337ea9;
+  --base-option-text-purple: #9065b0;
+  --base-option-text-pink: #c14c8a;
+  --base-option-text-red: #d44c47;
+  --base-option-text-indigo: #5c6ac4;
+  --base-option-text-teal: #14b8a6;
+  --base-option-text-mint: #22c55e;
+  --base-option-text-slate: #64748b;
+  --base-option-text-lime: #84cc16;
+  --base-option-text-crimson: #e11d48;
+}
+
+[data-linnya-ui-theme='dark'] {
+  --base-option-bg-gray: #454b4e;
+  --base-option-bg-brown: #4d3d35;
+  --base-option-bg-orange: #5c4328;
+  --base-option-bg-yellow: #59563b;
+  --base-option-bg-green: #354c4b;
+  --base-option-bg-blue: #364954;
+  --base-option-bg-purple: #443f57;
+  --base-option-bg-pink: #533b4c;
+  --base-option-bg-red: #594141;
+  --base-option-bg-indigo: #4338ca;
+  --base-option-bg-teal: #115e59;
+  --base-option-bg-mint: #166534;
+  --base-option-bg-slate: #475569;
+  --base-option-bg-lime: #4d7c0f;
+  --base-option-bg-crimson: #9f1239;
+
+  --base-option-text-gray: #9b9a97;
+  --base-option-text-brown: #c79c86;
+  --base-option-text-orange: #d9a679;
+  --base-option-text-yellow: #e8d889;
+  --base-option-text-green: #76c9a0;
+  --base-option-text-blue: #69b5e6;
+  --base-option-text-purple: #c299ff;
+  --base-option-text-pink: #f588c5;
+  --base-option-text-red: #ff7369;
+  --base-option-text-indigo: #a5b4fc;
+  --base-option-text-teal: #5eead4;
+  --base-option-text-mint: #86efac;
+  --base-option-text-slate: #cbd5e1;
+  --base-option-text-lime: #bef264;
+  --base-option-text-crimson: #fda4af;
+}
+
 .base-grid {
   position: relative;
   display: flex;
@@ -137,6 +207,9 @@
   position: sticky;
   right: 0;
   z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 auto;
   text-align: center;
   border-right: none;
@@ -249,6 +322,12 @@
 .base-grid[data-row-height='88'] .base-grid__cell--numeric:not(.base-grid__cell--editing) {
   justify-content: flex-end;
   white-space: nowrap;
+}
+
+.base-grid[data-row-height='56'] .base-grid__cell--frozen-right:not(.base-grid__cell--editing),
+.base-grid[data-row-height='88'] .base-grid__cell--frozen-right:not(.base-grid__cell--editing) {
+  align-items: center;
+  justify-content: center;
 }
 
 .base-grid__cell-clamp {
@@ -592,6 +671,27 @@
   gap: var(--space-0-5);
   width: 100%;
   height: 100%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-micro) var(--ease-standard);
+}
+
+.base-grid__row-actions--task {
+  flex: 0 0 auto;
+  width: auto;
+  margin-left: var(--space-1);
+}
+
+.base-grid__row:hover .base-grid__row-actions,
+.base-grid__row:focus-within .base-grid__row-actions,
+.base-grid__cell--row-actions-visible .base-grid__row-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.base-grid__row-menu {
+  min-width: 168px;
+  padding: var(--space-1);
 }
 
 /* 表格底部「＋ 新增一行」入口，横向滚动时保持贴左可见，不参与虚拟行号计算。 */

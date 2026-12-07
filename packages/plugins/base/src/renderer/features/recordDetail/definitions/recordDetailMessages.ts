@@ -24,6 +24,7 @@ export const RECORD_DETAIL_MESSAGES_ZH = {
   'base.detail.backlinksUnavailable': '当前数据源未提供反向引用查询',
   'base.detail.backlinksLoadFailed': '读取被引用列表失败：{reason}',
   'base.detail.backlinkFieldPrefix': '字段：{field}',
+  'base.detail.backlinkCrossTableMeta': '{table} · {field}',
 } as const;
 
 export type RecordDetailMessageKey = keyof typeof RECORD_DETAIL_MESSAGES_ZH;
@@ -48,6 +49,7 @@ export const RECORD_DETAIL_MESSAGES_EN: Readonly<Record<RecordDetailMessageKey, 
   'base.detail.backlinksUnavailable': 'Backlinks are not available on this data source',
   'base.detail.backlinksLoadFailed': 'Failed to load references: {reason}',
   'base.detail.backlinkFieldPrefix': 'Field: {field}',
+  'base.detail.backlinkCrossTableMeta': '{table} · {field}',
 };
 
 export function formatRecordDetailMessage(

@@ -1,13 +1,16 @@
+import type { JsonValue } from '@app/schemas';
 import { errorToString } from '@linnya/foundation';
 import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
 import type { BaseRowChange, BaseRowQuery, BaseWindowRow } from '@plugin/base/shared';
 import { computed, onScopeDispose, shallowRef, watch, type ComputedRef } from 'vue';
 import {
   RowWindowCache,
+  cloneUndoJsonValue,
   type BaseGridColumn,
   type BaseGridTableSource,
   type GridGroupBucket,
   type GridTranslateFn,
+  type TableUndoStep,
 } from '../../grid';
 import { formatBoardMessage } from '../definitions/boardMessages';
 import type { BaseBoardLane } from '../definitions/boardTypes';
@@ -26,6 +29,7 @@ export interface UseBoardRuntimeOptions {
   readonly cardColumnIds: ComputedRef<readonly string[] | undefined>;
   readonly prefetchEnabled: ComputedRef<boolean>;
   readonly translate: ComputedRef<GridTranslateFn>;
+  readonly onRecordUndoStep?: (step: TableUndoStep) => void;
 }
 
 interface LaneViewportDemand {
@@ -65,7 +69,9 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
     )
   );
   const hasGroupsPort = computed(() => Boolean(options.table.value.source.groups));
+  const canAddCard = computed(() => Boolean(options.table.value.source.operations?.addRow));
   const isManualOrder = computed(() => (options.table.value.sorts?.length ?? 0) === 0);
+  const addingLaneKeyId = shallowRef<string | null>(null);
 
   const requestedColumnIds = computed<readonly string[]>(() => {
     const ids = new Set<string>();
@@ -183,6 +189,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
   async function moveCardToLane(params: {
     readonly row: BaseWindowRow;
     readonly sourceLaneKeyId: string;
+    readonly sourceIndex?: number;
     readonly targetLaneKey: SemanticRecordGroupKey;
     readonly targetLaneKeyId: string;
     readonly targetIndex?: number;
@@ -194,6 +201,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
       if (params.targetIndex !== undefined && params.placement) {
         return reorderCardInLane({
           laneKeyId: params.sourceLaneKeyId,
+          sourceIndex: params.sourceIndex,
           row: params.row,
           targetIndex: params.targetIndex,
           placement: params.placement,
@@ -201,6 +209,13 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
       }
       return false;
     }
+
+    const beforeValue = cloneUndoJsonValue(params.row.cells[col.id]);
+    const sourceCache = laneCaches.get(params.sourceLaneKeyId);
+    const previousAfterRowId =
+      params.sourceIndex !== undefined && params.sourceIndex > 0
+        ? (sourceCache?.getRow(params.sourceIndex - 1)?.rowId ?? null)
+        : null;
 
     const moveBoardCard = options.table.value.source.operations?.moveBoardCard;
     const useAtomicPlacement = isManualOrder.value && Boolean(moveBoardCard);
@@ -231,8 +246,9 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
     movingRowId.value = params.row.rowId;
     notice.value = null;
     try {
+      const usedAtomicMove = Boolean(useAtomicPlacement && moveBoardCard && atomicAfterRowId !== undefined);
       const receipt =
-        useAtomicPlacement && moveBoardCard && atomicAfterRowId !== undefined
+        usedAtomicMove && moveBoardCard && atomicAfterRowId !== undefined
           ? await moveBoardCard({
               containerId: options.table.value.containerId,
               rowId: params.row.rowId,
@@ -259,6 +275,34 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
         return false;
       }
 
+      if (usedAtomicMove && atomicAfterRowId !== undefined) {
+        options.onRecordUndoStep?.({
+          kind: 'moveBoardCard',
+          rowId: params.row.rowId,
+          columnId: col.id,
+          beforeValue,
+          afterValue: cloneUndoJsonValue(params.targetLaneKey),
+          previousAfterRowId,
+          nextAfterRowId: atomicAfterRowId,
+          baseVersion: params.row.version,
+          version: receipt.result.version,
+        });
+      } else {
+        options.onRecordUndoStep?.({
+          kind: 'cellWrites',
+          cells: [
+            {
+              rowId: params.row.rowId,
+              columnId: col.id,
+              beforeValue,
+              afterValue: cloneUndoJsonValue(params.targetLaneKey),
+              baseVersion: params.row.version,
+              version: receipt.result.version,
+            },
+          ],
+        });
+      }
+
       await reloadBoard();
       return true;
     } catch (error) {
@@ -274,6 +318,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
 
   async function reorderCardInLane(params: {
     readonly laneKeyId: string;
+    readonly sourceIndex?: number;
     readonly row: BaseWindowRow;
     readonly targetIndex: number;
     readonly placement: 'before' | 'after';
@@ -288,6 +333,10 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
       return false;
     }
     const cache = laneCaches.get(params.laneKeyId);
+    const previousAfterRowId =
+      params.sourceIndex !== undefined && params.sourceIndex > 0
+        ? (cache?.getRow(params.sourceIndex - 1)?.rowId ?? null)
+        : null;
     const afterRowId = computeBoardIntraLaneAfterRowId({
       draggedRowId: params.row.rowId,
       targetIndex: params.targetIndex,
@@ -311,6 +360,19 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
         await reloadBoard();
         return false;
       }
+      const nextVersion = receipt.result[0]?.version ?? params.row.version + 1;
+      options.onRecordUndoStep?.({
+        kind: 'moveRows',
+        rows: [
+          {
+            rowId: params.row.rowId,
+            baseVersion: params.row.version,
+            version: nextVersion,
+          },
+        ],
+        previousAfterRowId,
+        nextAfterRowId: afterRowId,
+      });
       await reloadBoard();
       return true;
     } catch (error) {
@@ -321,6 +383,73 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
       return false;
     } finally {
       movingRowId.value = null;
+    }
+  }
+
+  async function createCardInLane(params: {
+    readonly lane: BaseBoardLane;
+    readonly title?: string;
+  }): Promise<{ readonly rowId: string; readonly version: number } | null> {
+    const col = activeGroupColumn.value;
+    const addRow = options.table.value.source.operations?.addRow;
+    if (!col || !addRow) return null;
+
+    addingLaneKeyId.value = params.lane.keyId;
+    notice.value = null;
+    try {
+      let afterRowId: string | null = null;
+      if (params.lane.count > 0) {
+        const lastIndex = params.lane.count - 1;
+        const cachedLast = laneCaches.get(params.lane.keyId)?.getRow(lastIndex);
+        if (cachedLast) {
+          afterRowId = cachedLast.rowId;
+        } else {
+          try {
+            const page = await options.table.value.source.readWindow({
+              ...buildBaseQuery(),
+              group: { columnId: col.id, key: params.lane.key },
+              columnIds: [col.id],
+              window: { kind: 'range', start: lastIndex, limit: 1 },
+            });
+            afterRowId = page.rows[0]?.rowId ?? null;
+          } catch {
+            afterRowId = null;
+          }
+        }
+      }
+
+      const cells: Record<string, JsonValue> = {
+        [col.id]: params.lane.key,
+      };
+      const trimmedTitle = params.title?.trim() ?? '';
+      if (trimmedTitle && titleColumn.value && titleColumn.value.id !== col.id) {
+        cells[titleColumn.value.id] = trimmedTitle;
+      }
+
+      const receipt = await addRow({
+        containerId: options.table.value.containerId,
+        afterRowId,
+        cells,
+      });
+      if (!receipt.ok) {
+        notice.value = formatBoardMessage(options.translate.value, 'base.board.addCardFailed', {
+          reason: receipt.message,
+        });
+        return null;
+      }
+      options.onRecordUndoStep?.({
+        kind: 'addRows',
+        rows: [{ rowId: receipt.result.rowId, baseVersion: 0, version: receipt.result.version }],
+      });
+      await reloadBoard();
+      return receipt.result;
+    } catch (error) {
+      notice.value = formatBoardMessage(options.translate.value, 'base.board.addCardFailed', {
+        reason: errorToString(error),
+      });
+      return null;
+    } finally {
+      addingLaneKeyId.value = null;
     }
   }
 
@@ -382,6 +511,8 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
     cardColumns,
     lanes,
     hasGroupsPort,
+    canAddCard,
+    addingLaneKeyId,
     isManualOrder,
     loading,
     revision,
@@ -394,6 +525,7 @@ export function useBoardRuntime(options: UseBoardRuntimeOptions) {
     isAllVisibleLanesLoaded,
     moveCardToLane,
     reorderCardInLane,
+    createCardInLane,
     reloadBoard,
   };
 }

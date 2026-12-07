@@ -7,6 +7,8 @@ import {
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
   resolveCellEditorRegistration,
   resolveVisibleCardFields,
+  useGridFind,
+  useTableUndoHistory,
   type BaseGridColumn,
   type BaseGridTableSource,
   type GridCellEditorRegistration,
@@ -296,11 +298,70 @@ function isVisibleRangeLoaded(): boolean {
   return runtime.isRangeLoaded(win.visibleFirstRecord, win.visibleLastRecord);
 }
 
+const undoHistory = useTableUndoHistory({
+  containerId: computed(() => props.table.containerId),
+  source: computed(() => props.table.source),
+  translate: computed(() => props.translate),
+  onAfterApply: () => {
+    void runtime.reloadGallery();
+  },
+});
+
+const galleryFind = useGridFind({
+  source: computed(() => props.table.source),
+  containerId: computed(() => props.table.containerId),
+  filter: computed(() => props.table.filter),
+  sorts: computed(() => props.table.sorts ?? []),
+  resolvedColumns: computed(() => props.columns),
+  isGrouped: computed(() => false),
+  groupColumnId: computed(() => undefined),
+  groupSections: computed(() => []),
+  expandGroup: () => {},
+  scrollToFlatRow: scrollToRow,
+});
+
+function isEditableGalleryTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return Boolean(target.closest('input, textarea, [contenteditable="true"]'));
+}
+
+function onGalleryRootKeydown(event: KeyboardEvent): void {
+  if (event.defaultPrevented) return;
+  const mod = event.metaKey || event.ctrlKey;
+  if (!mod || event.altKey) return;
+  const lowerKey = event.key.toLowerCase();
+  if (!event.shiftKey && lowerKey === 'f') {
+    event.preventDefault();
+    galleryFind.openFind();
+    return;
+  }
+  if (isEditableGalleryTarget(event.target)) return;
+  if (lowerKey === 'z') {
+    event.preventDefault();
+    if (event.shiftKey) void undoHistory.redo();
+    else void undoHistory.undo();
+    return;
+  }
+  if (event.ctrlKey && !event.metaKey && !event.shiftKey && lowerKey === 'y') {
+    event.preventDefault();
+    void undoHistory.redo();
+  }
+}
+
 const exposedHandle: BaseGalleryExposedHandle = {
   scrollToRow,
   scrollToFraction,
   isVisibleRangeLoaded,
   getScrollMetrics,
+  getFindState: () => galleryFind.state.value,
+  openFind: galleryFind.openFind,
+  closeFind: galleryFind.closeFind,
+  setFindQuery: galleryFind.setQuery,
+  nextFindMatch: galleryFind.nextMatch,
+  prevFindMatch: galleryFind.prevMatch,
+  getUndoState: () => undoHistory.toolbarState.value,
+  undo: () => undoHistory.undo(),
+  redo: () => undoHistory.redo(),
 };
 
 defineExpose(exposedHandle);
@@ -357,6 +418,7 @@ onBeforeUnmount(() => {
     role="region"
     :aria-label="tGallery('base.gallery.aria')"
     data-base-gallery="true"
+    @keydown="onGalleryRootKeydown"
   >
     <BaseGalleryConfigBar
       v-if="showConfigBar"
@@ -410,6 +472,9 @@ onBeforeUnmount(() => {
             :aria-label="formatCardTitle(item.row)"
             :data-gallery-card-index="item.recordIndex"
             :data-gallery-card-row-id="item.row?.rowId"
+            :data-find-match="
+              galleryFind.state.value.activeFlatRowIndex === item.recordIndex ? 'true' : undefined
+            "
             @click="item.row && emit('openRowDetail', item.row.rowId)"
             @keydown="onCardKeydown($event, item.row, item.recordIndex)"
           >

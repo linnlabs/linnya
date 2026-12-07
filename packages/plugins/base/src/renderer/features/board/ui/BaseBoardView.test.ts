@@ -2,15 +2,17 @@
 import { BOARD_CLASSES } from '@linnya/renderer-ui';
 import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
 import type { BaseRowWindowSource } from '@plugin/base/shared';
-import { createApp, h, nextTick } from 'vue';
+import { createApp, h, nextTick, shallowRef } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
-import type {
-  BaseGridColumn,
-  BaseGridTableSource,
-  BaseGridTaskActionRequest,
-  BaseGridTaskPort,
-  BaseGridTaskRowState,
+import {
+  BaseGridViewToolbar,
+  type BaseGridColumn,
+  type BaseGridTableSource,
+  type BaseGridTaskActionRequest,
+  type BaseGridTaskPort,
+  type BaseGridTaskRowState,
 } from '../../grid';
+import type { BaseBoardExposedHandle } from '../definitions/boardTypes';
 import BaseBoardView from './BaseBoardView.vue';
 
 function createLargeBoardSource(totalPerLane: number) {
@@ -66,7 +68,7 @@ function createLargeBoardSource(totalPerLane: number) {
 }
 
 describe('BaseBoardView', () => {
-  it('renders BOARD_CLASSES lanes with unset first, virtualizes large lanes, supports arrow/Enter keyboard nav and card move menu', async () => {
+  it('renders BOARD_CLASSES lanes with unset last, virtualizes large lanes, supports arrow/Enter keyboard nav and card move menu', async () => {
     const { source, moved } = createLargeBoardSource(2000);
     const columns: readonly BaseGridColumn[] = [
       { id: 'c0', label: '任务标题', type: 'text', width: 180 },
@@ -117,15 +119,15 @@ describe('BaseBoardView', () => {
         expect(host.querySelector('[data-board-card-row-id="unset_0"]')).not.toBeNull();
       });
 
-      // 空值列排最前且带 laneUnset 类；2000 行的“待办”列只虚拟挂载少量卡片。
+      // 声明选项列排在前面，空值列排在最后且带 laneUnset 类；2000 行的“待办”列只虚拟挂载少量卡片。
       const laneEls = Array.from(host.querySelectorAll<HTMLElement>(`.${BOARD_CLASSES.lane}`));
-      expect(laneEls[0].classList.contains(BOARD_CLASSES.laneUnset)).toBe(true);
-      expect(laneEls[1].querySelector('[data-board-lane-count]')?.textContent?.trim()).toBe('2000');
-      const todoMountedCards = laneEls[1].querySelectorAll(`.${BOARD_CLASSES.card}`);
+      expect(laneEls[laneEls.length - 1].classList.contains(BOARD_CLASSES.laneUnset)).toBe(true);
+      expect(laneEls[0].querySelector('[data-board-lane-count]')?.textContent?.trim()).toBe('2000');
+      const todoMountedCards = laneEls[0].querySelectorAll(`.${BOARD_CLASSES.card}`);
       expect(todoMountedCards.length).toBeGreaterThan(0);
       expect(todoMountedCards.length).toBeLessThan(30);
 
-      // 键盘方向键导航：下移到同列第 2 张、右移到“待办”列、回车打开详情。
+      // 键盘方向键导航：下移到同列第 2 张、左移到“进行中”列、回车打开详情。
       const firstCard = host.querySelector<HTMLElement>('[data-board-card-row-id="unset_0"]')!;
       firstCard.focus();
       firstCard.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
@@ -133,18 +135,18 @@ describe('BaseBoardView', () => {
       expect((document.activeElement as HTMLElement | null)?.dataset.boardCardRowId).toBe('unset_1');
 
       document.activeElement?.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })
+        new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })
       );
       await nextTick();
       expect((document.activeElement as HTMLElement | null)?.dataset.boardCardRowId).toBe(
-        'st_todo_1'
+        'st_doing_1'
       );
 
       document.activeElement?.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
       );
       await nextTick();
-      expect(openedDetails).toEqual(['st_todo_1']);
+      expect(openedDetails).toEqual(['st_doing_1']);
 
       // 卡片菜单“移到「进行中」”触发单格写入。
       host.querySelector<HTMLButtonElement>('[data-board-card-menu="unset_0"]')?.click();
@@ -582,6 +584,292 @@ describe('BaseBoardView', () => {
     } finally {
       app.unmount();
       host.remove();
+    }
+  });
+
+  it('supports creating a new card at the bottom of any lane carrying that lane value', async () => {
+    const rows: Array<{ rowId: string; version: number; cells: Record<string, string | null> }> = [
+      { rowId: 'r_doing_0', version: 1, cells: { c0: '已有进行中卡片', c2: 'st_doing' } },
+    ];
+    const addRowSpy = vi.fn(
+      async (req: {
+        readonly containerId: string;
+        readonly afterRowId: string | null;
+        readonly cells?: Readonly<Record<string, unknown>>;
+      }) => {
+        const nextId = `r_new_${rows.length + 1}`;
+        rows.push({
+          rowId: nextId,
+          version: 1,
+          cells: {
+            c0: (req.cells?.c0 as string | null) ?? '',
+            c2: (req.cells?.c2 as string | null) ?? null,
+          },
+        });
+        return { ok: true as const, result: { rowId: nextId, version: 1 } };
+      }
+    );
+
+    const source: BaseRowWindowSource = {
+      operations: {
+        addRow: addRowSpy,
+        deleteRow: async () => ({ ok: false, code: 'unsupported', message: 'unsupported' }),
+        moveRow: async () => ({ ok: false, code: 'unsupported', message: 'unsupported' }),
+        saveViewColumns: async () => ({ ok: true, result: { viewId: 'v', revision: 1 } }),
+        writeCells: async () => ({ ok: true, result: [] }),
+      },
+      async groups() {
+        const counts = new Map<string | null, number>();
+        for (const r of rows) {
+          const k = r.cells.c2 ?? null;
+          counts.set(k, (counts.get(k) ?? 0) + 1);
+        }
+        return {
+          groups: Array.from(counts.entries()).map(([key, count]) => ({ key, count })),
+          version: { dataRevision: rows.length, definitionRevision: 1, orderRevision: 1 },
+        };
+      },
+      async readWindow(req) {
+        const key = req.group?.key ?? null;
+        const matched = rows.filter(r => (r.cells.c2 ?? null) === key);
+        const start = req.window.kind === 'range' ? req.window.start : 0;
+        return { start, rows: matched.slice(start, start + req.window.limit), nextCursor: null };
+      },
+      async count() {
+        return rows.length;
+      },
+      async locate() {
+        return 0;
+      },
+      subscribe() {
+        return () => {};
+      },
+      async writeCell() {
+        return { ok: true, result: { rowId: 'r_doing_0', columnId: 'c2', version: 2 } };
+      },
+    };
+
+    const columns: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '任务标题', type: 'text', width: 180 },
+      {
+        id: 'c2',
+        label: '状态',
+        type: 'status',
+        width: 120,
+        options: [
+          { id: 'st_todo', name: '待办', category: 'todo', color: 'gray' },
+          { id: 'st_doing', name: '进行中', category: 'doing', color: 'blue' },
+        ],
+      },
+    ];
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseBoardView, {
+          table: {
+            source,
+            containerId: 'tbl_board_add',
+            columnIds: columns.map(c => c.id),
+            sorts: [],
+          },
+          columns,
+          groupColumnId: 'c2',
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_key, fallback) => fallback,
+    });
+
+    try {
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600);
+      app.mount(host);
+      await nextTick();
+      await vi.waitFor(() => {
+        expect(host.querySelectorAll('[data-board-lane-add="true"]')).toHaveLength(3);
+      });
+
+      // 1. 在“进行中”列底部点“新建”，输入标题并回车创建 -> 带入 c2: 'st_doing' 且 afterRowId 为该列尾卡。
+      host
+        .querySelector<HTMLButtonElement>('[data-board-lane-add-key="s:st_doing"]')
+        ?.click();
+      await nextTick();
+      const input = host.querySelector<HTMLInputElement>(
+        '[data-board-lane-composer-key="s:st_doing"] input'
+      )!;
+      expect(input).not.toBeNull();
+      input.value = '补齐看板新建卡';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await vi.waitFor(() => {
+        expect(addRowSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(addRowSpy).toHaveBeenLastCalledWith({
+        containerId: 'tbl_board_add',
+        afterRowId: 'r_doing_0',
+        cells: { c0: '补齐看板新建卡', c2: 'st_doing' },
+      });
+      await vi.waitFor(() => {
+        const doingLane = host.querySelector<HTMLElement>('[data-board-lane-key="s:st_doing"]')!;
+        expect(doingLane.querySelector('[data-board-lane-count]')?.textContent?.trim()).toBe('2');
+        expect(doingLane.textContent).toContain('补齐看板新建卡');
+      });
+
+      // 2. 在末尾“未设置”列点“新建”并创建 -> 带入 c2: null。
+      host.querySelector<HTMLButtonElement>('[data-board-lane-add-key="null"]')?.click();
+      await nextTick();
+      const unsetInput = host.querySelector<HTMLInputElement>(
+        '[data-board-lane-composer-key="null"] input'
+      )!;
+      unsetInput.value = '未归类事项';
+      unsetInput.dispatchEvent(new Event('input', { bubbles: true }));
+      host.querySelector<HTMLButtonElement>('[data-board-lane-composer-submit="true"]')?.click();
+      await vi.waitFor(() => {
+        expect(addRowSpy).toHaveBeenCalledTimes(2);
+      });
+      expect(addRowSpy).toHaveBeenLastCalledWith({
+        containerId: 'tbl_board_add',
+        afterRowId: null,
+        cells: { c0: '未归类事项', c2: null },
+      });
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('supports shared toolbar filter, sort, and find on board without rendering row height or group switcher', async () => {
+    const allRows = [
+      { rowId: 'r0', version: 1, cells: { c0: '首页改版方案', c2: 'st_todo' } },
+      { rowId: 'r1', version: 1, cells: { c0: '登录鉴权联调', c2: 'st_doing' } },
+      { rowId: 'r2', version: 1, cells: { c0: '首页动画验收', c2: 'st_doing' } },
+    ];
+    const source: BaseRowWindowSource = {
+      async groups() {
+        return {
+          groups: [
+            { key: 'st_todo', count: 1 },
+            { key: 'st_doing', count: 2 },
+          ],
+          version: { dataRevision: 1, definitionRevision: 1, orderRevision: 1 },
+        };
+      },
+      async readWindow(req) {
+        const key = req.group?.key ?? null;
+        const matched = allRows.filter(r => r.cells.c2 === key);
+        return { start: 0, rows: matched, nextCursor: null };
+      },
+      async find(req, search) {
+        const key = req.group?.key ?? null;
+        const matched = allRows.filter(r => r.cells.c2 === key);
+        const q = search.text.trim().toLowerCase();
+        const indices = matched.flatMap((r, idx) =>
+          String(r.cells.c0 ?? '').toLowerCase().includes(q) ? [idx] : []
+        );
+        return { indices, version: { dataRevision: 1, definitionRevision: 1, orderRevision: 1 } };
+      },
+      async count() {
+        return allRows.length;
+      },
+      async locate() {
+        return 0;
+      },
+      subscribe() {
+        return () => {};
+      },
+      async writeCell() {
+        return { ok: true, result: { rowId: 'r0', columnId: 'c2', version: 2 } };
+      },
+    };
+    const columns: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '标题', type: 'text', width: 180 },
+      {
+        id: 'c2',
+        label: '状态',
+        type: 'status',
+        width: 120,
+        options: [
+          { id: 'st_todo', name: '待办', category: 'todo', color: 'gray' },
+          { id: 'st_doing', name: '进行中', category: 'doing', color: 'blue' },
+        ],
+      },
+    ];
+    const boardRef = shallowRef<BaseBoardExposedHandle | null>(null);
+    const table: BaseGridTableSource = {
+      source,
+      containerId: 'tbl_board_find',
+      columnIds: ['c0', 'c2'],
+      sorts: [],
+    };
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h('div', [
+          h(BaseGridViewToolbar, {
+            columns,
+            showGroup: false,
+            findState: boardRef.value?.getFindState(),
+            'onFind:open': () => boardRef.value?.openFind(),
+            'onFind:close': () => boardRef.value?.closeFind(),
+            'onFind:query': (text: string) => boardRef.value?.setFindQuery(text),
+            'onFind:next': () => boardRef.value?.nextFindMatch(),
+            'onFind:prev': () => boardRef.value?.prevFindMatch(),
+          }),
+          h(BaseBoardView, {
+            ref: inst => {
+              boardRef.value = inst as BaseBoardExposedHandle | null;
+            },
+            table,
+            columns,
+            groupColumnId: 'c2',
+          }),
+        ]),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_k, fallback) => fallback,
+    });
+
+    try {
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600);
+      app.mount(host);
+      await nextTick();
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-board-card-row-id="r0"]')).not.toBeNull();
+      });
+
+      // 工具条在看板下显示筛选、排序、查找，不显示行高和分组菜单
+      expect(host.querySelector('[data-toolbar-trigger="filter"]')).not.toBeNull();
+      expect(host.querySelector('[data-toolbar-trigger="sort"]')).not.toBeNull();
+      expect(host.querySelector('[data-toolbar-trigger="find"]')).not.toBeNull();
+      expect(host.querySelector('[data-toolbar-row-height="true"]')).toBeNull();
+      expect(host.querySelector('[data-toolbar-group-menu="true"]')).toBeNull();
+
+      // 查找“首页”命中两张跨泳道卡片并可切换高亮
+      host.querySelector<HTMLButtonElement>('[data-toolbar-trigger="find"]')?.click();
+      await nextTick();
+      const input = host.querySelector<HTMLInputElement>('[data-toolbar-find-input="true"]')!;
+      input.value = '首页';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-toolbar-find-counter="true"]')?.textContent?.trim()).toBe('1 / 2');
+      });
+      expect(
+        host.querySelector('[data-board-card-row-id="r0"]')?.getAttribute('data-find-match')
+      ).toBe('true');
+
+      host.querySelector<HTMLButtonElement>('[data-toolbar-find-next="true"]')?.click();
+      await nextTick();
+      expect(host.querySelector('[data-toolbar-find-counter="true"]')?.textContent?.trim()).toBe('2 / 2');
+      expect(
+        host.querySelector('[data-board-card-row-id="r2"]')?.getAttribute('data-find-match')
+      ).toBe('true');
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
     }
   });
 });

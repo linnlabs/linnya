@@ -25,6 +25,12 @@ export const BOARD_MESSAGES_ZH = {
   'base.board.reorderFailed': '调整顺序失败：{reason}',
   'base.board.clearNoticeAria': '关闭提示',
   'base.board.moreFields': '还有 {count} 项',
+  'base.board.addCard': '新建',
+  'base.board.addCardAria': '在「{lane}」列新建卡片',
+  'base.board.addCardPlaceholder': '输入卡片标题…',
+  'base.board.addCardConfirm': '创建',
+  'base.board.addCardCancel': '取消',
+  'base.board.addCardFailed': '新建卡片失败：{reason}',
 } as const;
 
 export type BoardMessageKey = keyof typeof BOARD_MESSAGES_ZH;
@@ -51,6 +57,12 @@ export const BOARD_MESSAGES_EN: Readonly<Record<BoardMessageKey, string>> = {
   'base.board.reorderFailed': 'Failed to reorder card: {reason}',
   'base.board.clearNoticeAria': 'Dismiss notice',
   'base.board.moreFields': '+{count} more',
+  'base.board.addCard': 'New',
+  'base.board.addCardAria': 'New card in "{lane}"',
+  'base.board.addCardPlaceholder': 'Card title…',
+  'base.board.addCardConfirm': 'Create',
+  'base.board.addCardCancel': 'Cancel',
+  'base.board.addCardFailed': 'Failed to create card: {reason}',
 };
 
 export function formatBoardMessage(

@@ -8,17 +8,21 @@ import type {
 import { createApp, h, nextTick, ref, shallowRef, type ShallowRef } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
+import { resolveOptionColorTokens } from '../functions/cellValueParsing';
 import {
+  OPTION_COLOR_LABEL_KEYS,
   createDefaultStatusOptionDrafts,
   findRemovedExistingOptions,
   hasMatchingOptionName,
   pickNextOptionColor,
+  type GridOptionColor,
 } from '../functions/gridColumnMenu';
 import BaseGrid from './BaseGrid.vue';
 import BaseGridColumnDialogs from './BaseGridColumnDialogs.vue';
 import BaseGridCreateColumnDialog, {
   type BaseGridCreateColumnSubmitPayload,
 } from './BaseGridCreateColumnDialog.vue';
+import BaseGridViewToolbar from './BaseGridViewToolbar.vue';
 
 function createInteractiveChoiceSource(options: {
   readonly columnsRef: ShallowRef<readonly BaseGridColumn[]>;
@@ -466,6 +470,84 @@ describe('inline option creation in BaseGrid cell editor popover', () => {
       app.unmount();
       host.remove();
       for (const spy of spies) spy.mockRestore();
+    }
+  });
+
+  it('resolves distinct fallback CSS variables for all 15 option colors without collapsing brown/orange/yellow or blue/indigo/purple', () => {
+    const allColors = Object.keys(OPTION_COLOR_LABEL_KEYS) as readonly GridOptionColor[];
+    const dots = new Set<string>();
+    const bgs = new Set<string>();
+    for (const color of allColors) {
+      const tokens = resolveOptionColorTokens(color);
+      dots.add(tokens.dot);
+      bgs.add(tokens.bg);
+      expect(tokens.dot).toContain(`--base-option-text-${color}`);
+      expect(tokens.bg).toContain(`--base-option-bg-${color}`);
+    }
+    expect(dots.size).toBe(allColors.length);
+    expect(bgs.size).toBe(allColors.length);
+    expect(resolveOptionColorTokens('brown').dot).not.toBe(resolveOptionColorTokens('orange').dot);
+    expect(resolveOptionColorTokens('orange').dot).not.toBe(resolveOptionColorTokens('yellow').dot);
+    expect(resolveOptionColorTokens('blue').dot).not.toBe(resolveOptionColorTokens('purple').dot);
+    expect(resolveOptionColorTokens('blue').dot).not.toBe(resolveOptionColorTokens('indigo').dot);
+  });
+
+  it('keeps filter chips inside a horizontally scrollable single-row strip with overflow fade classes in narrow toolbars', async () => {
+    const columns: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '名称', type: 'text', width: 160 },
+      {
+        id: 'c1',
+        label: '状态',
+        type: 'status',
+        width: 120,
+        options: [{ id: 'st_1', name: '进行中', category: 'doing', color: 'blue' }],
+      },
+      {
+        id: 'c2',
+        label: '优先级',
+        type: 'select',
+        width: 120,
+        options: [{ id: 'p_1', name: '高优', color: 'red' }],
+      },
+    ];
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseGridViewToolbar, {
+          columns,
+          filter: {
+            kind: 'all',
+            terms: [
+              { kind: 'contains', fieldId: 'c0', value: '方案' },
+              { kind: 'not_empty', fieldId: 'c0' },
+            ],
+          },
+        }),
+    });
+    try {
+      app.mount(host);
+      await nextTick();
+      const strip = host.querySelector<HTMLElement>('[data-toolbar-filter-strip="true"]')!;
+      expect(strip).not.toBeNull();
+      expect(strip.querySelectorAll('[data-toolbar-condition-chip="true"]')).toHaveLength(2);
+
+      Object.defineProperty(strip, 'clientWidth', { configurable: true, value: 180 });
+      Object.defineProperty(strip, 'scrollWidth', { configurable: true, value: 460 });
+      strip.scrollLeft = 0;
+      strip.dispatchEvent(new Event('scroll'));
+      await nextTick();
+      expect(strip.classList.contains('base-grid-toolbar__filter-strip--fade-right')).toBe(true);
+      expect(strip.classList.contains('base-grid-toolbar__filter-strip--fade-left')).toBe(false);
+
+      strip.scrollLeft = 100;
+      strip.dispatchEvent(new Event('scroll'));
+      await nextTick();
+      expect(strip.classList.contains('base-grid-toolbar__filter-strip--fade-left')).toBe(true);
+      expect(strip.classList.contains('base-grid-toolbar__filter-strip--fade-right')).toBe(true);
+    } finally {
+      app.unmount();
+      host.remove();
     }
   });
 });

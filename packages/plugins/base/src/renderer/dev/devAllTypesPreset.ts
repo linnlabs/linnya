@@ -157,13 +157,18 @@ export function createAllTypesDevPreset(options: {
     };
   }
 
-  function rowSnapshot(index: number): { version: number; cells: Record<string, JsonValue> } {
-    const rowId = `r${index}`;
-    const base = syntheticCells(index);
+  function rowSnapshotById(rowId: string): { version: number; cells: Record<string, JsonValue> } {
+    const idx = parseIndex(rowId);
     const saved = overrides.get(rowId);
+    if (idx !== null) {
+      const base = syntheticCells(idx);
+      return saved
+        ? { version: saved.version, cells: { ...base, ...saved.cells } }
+        : { version: 1, cells: base };
+    }
     return saved
-      ? { version: saved.version, cells: { ...base, ...saved.cells } }
-      : { version: 1, cells: base };
+      ? { version: saved.version, cells: { ...saved.cells } }
+      : { version: 1, cells: {} };
   }
 
   function parseIndex(rowId: string): number | null {
@@ -172,36 +177,194 @@ export function createAllTypesDevPreset(options: {
     return Number.isSafeInteger(n) && n >= 0 && n < totalRows ? n : null;
   }
 
+  let customOrder: string[] | null = null;
+  let extraSeq = 0;
+  const trashed = new Map<
+    string,
+    { version: number; prevIndex: number; cells: Record<string, JsonValue> }
+  >();
+
+  function ensureOrder(): string[] {
+    if (!customOrder) {
+      customOrder = Array.from({ length: totalRows }, (_, i) => `r${i}`);
+    }
+    return customOrder;
+  }
+
+  function rowExists(rowId: string): boolean {
+    if (customOrder) return customOrder.includes(rowId);
+    return parseIndex(rowId) !== null;
+  }
+
   function emitChange(rowId: string, version: number): void {
     for (const listener of listeners) listener({ containerId, rowId, version });
   }
 
   const operations: BaseGridOperations = {
-    async addRow() {
-      return { ok: false, code: 'unsupported', message: 'allTypes 演示夹具不支持新增行。' };
+    async addRow(req) {
+      if (req.containerId !== containerId) {
+        return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
+      }
+      const order = ensureOrder();
+      extraSeq += 1;
+      const newRowId = `r_new_${extraSeq}`;
+      const cells: Record<string, JsonValue> = {
+        c0: `新建记录 #${extraSeq}`,
+        ...(req.cells ?? {}),
+      };
+      overrides.set(newRowId, { version: 1, cells });
+      if (req.afterRowId === null) {
+        order.unshift(newRowId);
+      } else {
+        const afterIdx = order.indexOf(req.afterRowId);
+        if (afterIdx >= 0) order.splice(afterIdx + 1, 0, newRowId);
+        else order.push(newRowId);
+      }
+      dataRevision += 1;
+      cachedRowIds = null;
+      emitChange(newRowId, 1);
+      return { ok: true, result: { rowId: newRowId, version: 1 } };
     },
-    async deleteRow() {
-      return { ok: false, code: 'unsupported', message: 'allTypes 演示夹具不支持删除行。' };
+    async duplicateRow(req) {
+      if (req.containerId !== containerId) {
+        return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
+      }
+      if (!rowExists(req.rowId)) {
+        return { ok: false, code: 'not_found', message: '找不到目标行。' };
+      }
+      const snap = rowSnapshotById(req.rowId);
+      if (req.expectedVersion !== snap.version) {
+        return { ok: false, code: 'version_conflict', message: '行版本已变化，请刷新后再试。' };
+      }
+      const order = ensureOrder();
+      extraSeq += 1;
+      const newRowId = `r_dup_${extraSeq}`;
+      overrides.set(newRowId, { version: 1, cells: { ...snap.cells } });
+      const idx = order.indexOf(req.rowId);
+      if (idx >= 0) order.splice(idx + 1, 0, newRowId);
+      else order.push(newRowId);
+      dataRevision += 1;
+      cachedRowIds = null;
+      emitChange(newRowId, 1);
+      return { ok: true, result: { rowId: newRowId, version: 1 } };
     },
-    async moveRow() {
-      return { ok: false, code: 'unsupported', message: 'allTypes 演示夹具不支持拖行。' };
+    async deleteRows(req) {
+      if (req.containerId !== containerId) {
+        return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
+      }
+      for (const target of req.rows) {
+        if (!rowExists(target.rowId)) {
+          return { ok: false, code: 'not_found', message: '找不到目标行。' };
+        }
+        if (target.expectedVersion !== rowSnapshotById(target.rowId).version) {
+          return { ok: false, code: 'version_conflict', message: '行版本已变化，请刷新后再试。' };
+        }
+      }
+      const order = ensureOrder();
+      const receipts: { readonly rowId: string; readonly version: number }[] = [];
+      for (const target of req.rows) {
+        const snap = rowSnapshotById(target.rowId);
+        const idx = order.indexOf(target.rowId);
+        if (idx >= 0) order.splice(idx, 1);
+        const nextVer = snap.version + 1;
+        trashed.set(target.rowId, { version: nextVer, prevIndex: Math.max(0, idx), cells: snap.cells });
+        overrides.delete(target.rowId);
+        receipts.push({ rowId: target.rowId, version: nextVer });
+      }
+      dataRevision += 1;
+      cachedRowIds = null;
+      for (const item of receipts) emitChange(item.rowId, item.version);
+      return { ok: true, result: receipts };
+    },
+    async deleteRow(req) {
+      const batch = await operations.deleteRows!({
+        containerId: req.containerId,
+        rows: [{ rowId: req.rowId, expectedVersion: req.expectedVersion }],
+      });
+      if (!batch.ok) return batch;
+      return { ok: true, result: batch.result[0] };
+    },
+    async restoreRow(req) {
+      if (req.containerId !== containerId) {
+        return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
+      }
+      const item = trashed.get(req.rowId);
+      if (!item) {
+        return { ok: false, code: 'not_found', message: '找不到可恢复的已删除行。' };
+      }
+      if (req.expectedVersion !== item.version) {
+        return { ok: false, code: 'version_conflict', message: '行版本已变化，无法恢复。' };
+      }
+      const order = ensureOrder();
+      order.splice(Math.min(item.prevIndex, order.length), 0, req.rowId);
+      const nextVer = item.version + 1;
+      trashed.delete(req.rowId);
+      overrides.set(req.rowId, { version: nextVer, cells: { ...item.cells } });
+      dataRevision += 1;
+      cachedRowIds = null;
+      emitChange(req.rowId, nextVer);
+      return { ok: true, result: { rowId: req.rowId, version: nextVer } };
+    },
+    async moveRows(req) {
+      if (req.containerId !== containerId) {
+        return { ok: false, code: 'not_found', message: '找不到目标数据容器。' };
+      }
+      const movingSet = new Set<string>();
+      for (const target of req.rows) {
+        if (movingSet.has(target.rowId) || !rowExists(target.rowId)) {
+          return { ok: false, code: 'not_found', message: '找不到待移动的行。' };
+        }
+        movingSet.add(target.rowId);
+        if (target.expectedVersion !== rowSnapshotById(target.rowId).version) {
+          return { ok: false, code: 'version_conflict', message: '行版本已变化，请刷新后再试。' };
+        }
+      }
+      const order = ensureOrder();
+      const remaining = order.filter(id => !movingSet.has(id));
+      const insertIdx =
+        req.afterRowId === null
+          ? 0
+          : remaining.indexOf(req.afterRowId) >= 0
+            ? remaining.indexOf(req.afterRowId) + 1
+            : remaining.length;
+      const movingIds = req.rows.map(r => r.rowId);
+      remaining.splice(insertIdx, 0, ...movingIds);
+      customOrder = remaining;
+      const receipts: { readonly rowId: string; readonly version: number }[] = [];
+      for (const target of req.rows) {
+        const snap = rowSnapshotById(target.rowId);
+        const nextVer = snap.version + 1;
+        overrides.set(target.rowId, { version: nextVer, cells: snap.cells });
+        receipts.push({ rowId: target.rowId, version: nextVer });
+      }
+      dataRevision += 1;
+      cachedRowIds = null;
+      for (const item of receipts) emitChange(item.rowId, item.version);
+      return { ok: true, result: receipts };
+    },
+    async moveRow(req) {
+      const batch = await operations.moveRows!({
+        containerId: req.containerId,
+        rows: [{ rowId: req.rowId, expectedVersion: req.expectedVersion }],
+        afterRowId: req.afterRowId,
+      });
+      if (!batch.ok) return batch;
+      return { ok: true, result: batch.result[0] };
     },
     async moveBoardCard(req) {
-      const idx = parseIndex(req.rowId);
-      if (idx === null || !columnIds.includes(req.columnId)) {
+      if (!rowExists(req.rowId) || !columnIds.includes(req.columnId)) {
         return { ok: false, code: 'not_found', message: '找不到目标卡片。' };
       }
-      const prev = overrides.get(req.rowId);
-      const curVersion = prev?.version ?? 1;
-      if (req.expectedVersion !== curVersion) {
+      const snap = rowSnapshotById(req.rowId);
+      if (req.expectedVersion !== snap.version) {
         return { ok: false, code: 'version_conflict', message: '行版本已变化，请重新读取。' };
       }
-      const nextVer = curVersion + 1;
+      const nextVer = snap.version + 1;
       dataRevision += 1;
-      cachedIndices = null;
+      cachedRowIds = null;
       overrides.set(req.rowId, {
         version: nextVer,
-        cells: { ...(prev?.cells ?? {}), [req.columnId]: req.value },
+        cells: { ...snap.cells, [req.columnId]: req.value },
       });
       emitChange(req.rowId, nextVer);
       return { ok: true, result: { rowId: req.rowId, version: nextVer } };
@@ -220,8 +383,7 @@ export function createAllTypesDevPreset(options: {
         };
       }
       for (const cell of request.cells) {
-        const idx = parseIndex(cell.rowId);
-        if (idx === null) {
+        if (!rowExists(cell.rowId) || !columnIds.includes(cell.columnId)) {
           return {
             ok: false,
             code: 'not_found',
@@ -233,7 +395,7 @@ export function createAllTypesDevPreset(options: {
             })),
           };
         }
-        const curVersion = overrides.get(cell.rowId)?.version ?? 1;
+        const curVersion = rowSnapshotById(cell.rowId).version;
         if (cell.expectedVersion !== curVersion) {
           return {
             ok: false,
@@ -253,12 +415,15 @@ export function createAllTypesDevPreset(options: {
 
       const nextVersions = new Map<string, number>();
       for (const cell of request.cells) {
-        const prev = overrides.get(cell.rowId);
-        const nextVer = nextVersions.get(cell.rowId) ?? (prev?.version ?? 1) + 1;
+        const snap = rowSnapshotById(cell.rowId);
+        const nextVer = nextVersions.get(cell.rowId) ?? snap.version + 1;
         nextVersions.set(cell.rowId, nextVer);
-        const cells = { ...(prev?.cells ?? {}), [cell.columnId]: cell.value };
+        const prevCells = overrides.get(cell.rowId)?.cells ?? snap.cells;
+        const cells = { ...prevCells, [cell.columnId]: cell.value };
         overrides.set(cell.rowId, { version: nextVer, cells });
       }
+      dataRevision += 1;
+      cachedRowIds = null;
       for (const [rowId, ver] of nextVersions) emitChange(rowId, ver);
       return {
         ok: true,
@@ -273,10 +438,11 @@ export function createAllTypesDevPreset(options: {
   };
 
   let dataRevision = 1;
-  let cachedIndices: { key: string; indices: number[] } | null = null;
+  let cachedRowIds: { key: string; rowIds: string[] } | null = null;
 
   function canUseFastSyntheticStatusGroup(query: BaseRowQuery): number | null {
     if (
+      customOrder !== null ||
       overrides.size > 0 ||
       query.sorts.length > 0 ||
       countFilterConditions(query.filter) > 0 ||
@@ -290,15 +456,16 @@ export function createAllTypesDevPreset(options: {
     return optIndex >= 0 ? optIndex : null;
   }
 
-  function resolveFilteredIndices(query: BaseRowQuery): number[] | null {
+  function resolveFilteredRowIds(query: BaseRowQuery): string[] | null {
     const hasFilter = countFilterConditions(query.filter) > 0;
-    if (!hasFilter && query.sorts.length === 0 && !query.group) return null;
+    if (!hasFilter && query.sorts.length === 0 && !query.group) return customOrder;
     const cacheKey = JSON.stringify([dataRevision, query.filter, query.sorts, query.group]);
-    if (cachedIndices?.key === cacheKey) return cachedIndices.indices;
+    if (cachedRowIds?.key === cacheKey) return cachedRowIds.rowIds;
 
-    const matched: number[] = [];
-    for (let i = 0; i < totalRows; i += 1) {
-      const cells = rowSnapshot(i).cells;
+    const baseIds = customOrder ?? Array.from({ length: totalRows }, (_, i) => `r${i}`);
+    const matched: string[] = [];
+    for (const rowId of baseIds) {
+      const cells = rowSnapshotById(rowId).cells;
       if (hasFilter && !matchesAllTypesFilter(cells, query.filter)) continue;
       if (query.group) {
         const keys = extractGroupKeysForCell(
@@ -307,20 +474,21 @@ export function createAllTypesDevPreset(options: {
         );
         if (!keys.some(k => groupKeysEqual(k, query.group!.key))) continue;
       }
-      matched.push(i);
+      matched.push(rowId);
     }
     if (query.sorts.length > 0) {
-      matched.sort((ia, ib) => {
-        const ca = rowSnapshot(ia).cells;
-        const cb = rowSnapshot(ib).cells;
+      const posMap = new Map(baseIds.map((id, idx) => [id, idx]));
+      matched.sort((idA, idB) => {
+        const ca = rowSnapshotById(idA).cells;
+        const cb = rowSnapshotById(idB).cells;
         for (const s of query.sorts) {
           const cmp = compareCellValuesForSort(ca[s.columnId], cb[s.columnId], s.direction);
           if (cmp !== 0) return cmp;
         }
-        return ia - ib;
+        return (posMap.get(idA) ?? 0) - (posMap.get(idB) ?? 0);
       });
     }
-    cachedIndices = { key: cacheKey, indices: matched };
+    cachedRowIds = { key: cacheKey, rowIds: matched };
     return matched;
   }
 
@@ -349,17 +517,18 @@ export function createAllTypesDevPreset(options: {
     return out;
   }
 
-  function projectWindowRow(index: number, reqColumnIds: readonly string[]): BaseWindowRow {
-    const snap = rowSnapshot(index);
+  function projectWindowRow(rowId: string, reqColumnIds: readonly string[]): BaseWindowRow {
+    const snap = rowSnapshotById(rowId);
     const projectedCells: Record<string, JsonValue> = {};
     for (const id of reqColumnIds) {
       projectedCells[id] = snap.cells[id] ?? null;
     }
+    const sourceIndex = parseIndex(rowId) ?? 0;
     return {
-      rowId: `r${index}`,
+      rowId,
       version: snap.version,
       cells: projectedCells,
-      sources: computeDevSources(index, reqColumnIds),
+      sources: computeDevSources(sourceIndex, reqColumnIds),
       presentation: computeAllTypesPresentation(snap.cells),
     };
   }
@@ -381,7 +550,12 @@ export function createAllTypesDevPreset(options: {
       if (delayMs > 0) await sleep(delayMs);
       const version = { dataRevision, definitionRevision: 1, orderRevision: 1 };
       // O(1) 快速路径：海量行按状态列分组且无筛选与改动时直接按模算计数，支持 10 万行分组与看板压测。
-      if (columnId === 'c2' && overrides.size === 0 && countFilterConditions(query.filter) === 0) {
+      if (
+        customOrder === null &&
+        columnId === 'c2' &&
+        overrides.size === 0 &&
+        countFilterConditions(query.filter) === 0
+      ) {
         const stride = syntheticStatusKeys.length;
         const groups = syntheticStatusKeys
           .map((key, idx) => ({
@@ -397,8 +571,9 @@ export function createAllTypesDevPreset(options: {
       >();
       const hasFilter = countFilterConditions(query.filter) > 0;
       const unavailableSet = columnId === 'c9' ? UNAVAILABLE_RELATION_KEYS : undefined;
-      for (let i = 0; i < totalRows; i += 1) {
-        const cells = rowSnapshot(i).cells;
+      const baseIds = customOrder ?? Array.from({ length: totalRows }, (_, i) => `r${i}`);
+      for (const rowId of baseIds) {
+        const cells = rowSnapshotById(rowId).cells;
         if (hasFilter && !matchesAllTypesFilter(cells, query.filter)) continue;
         for (const key of extractGroupKeysForCell(cells[columnId], unavailableSet)) {
           const keyId = serializeGroupKey(key);
@@ -421,7 +596,7 @@ export function createAllTypesDevPreset(options: {
       if (!folded || search.columnIds.length === 0) return { indices: [], version };
 
       const fastGroupOpt = canUseFastSyntheticStatusGroup(query);
-      const filtered = fastGroupOpt !== null ? null : resolveFilteredIndices(query);
+      const filtered = fastGroupOpt !== null ? null : resolveFilteredRowIds(query);
       const stride = syntheticStatusKeys.length;
       const total =
         fastGroupOpt !== null
@@ -434,9 +609,13 @@ export function createAllTypesDevPreset(options: {
 
       const hits: number[] = [];
       for (let pos = Math.max(0, search.fromIndex); pos < total && hits.length < search.limit; pos += 1) {
-        const rawIdx =
-          fastGroupOpt !== null ? pos * stride + fastGroupOpt : filtered ? filtered[pos] : pos;
-        const cells = rowSnapshot(rawIdx).cells;
+        const rowId =
+          fastGroupOpt !== null
+            ? `r${pos * stride + fastGroupOpt}`
+            : filtered
+              ? filtered[pos]
+              : `r${pos}`;
+        const cells = rowSnapshotById(rowId).cells;
         const matched = search.columnIds.some(colId => {
           const val = cells[colId];
           return typeof val === 'string' && val.normalize('NFKC').toLowerCase().includes(folded);
@@ -460,13 +639,13 @@ export function createAllTypesDevPreset(options: {
             : Math.min(groupTotal, Number(query.window.after) || 0);
         const rows: BaseWindowRow[] = [];
         for (let pos = start; pos < Math.min(groupTotal, start + query.window.limit); pos += 1) {
-          rows.push(projectWindowRow(pos * stride + fastGroupOpt, query.columnIds));
+          rows.push(projectWindowRow(`r${pos * stride + fastGroupOpt}`, query.columnIds));
         }
         const nextCursor = start + rows.length < groupTotal ? String(start + rows.length) : null;
         return { start, rows, nextCursor };
       }
 
-      const filtered = resolveFilteredIndices(query);
+      const filtered = resolveFilteredRowIds(query);
       const total = filtered ? filtered.length : totalRows;
       const start =
         query.window.kind === 'range'
@@ -474,7 +653,7 @@ export function createAllTypesDevPreset(options: {
           : Math.min(total, Number(query.window.after) || 0);
       const rows: BaseWindowRow[] = [];
       for (let pos = start; pos < Math.min(total, start + query.window.limit); pos += 1) {
-        rows.push(projectWindowRow(filtered ? filtered[pos] : pos, query.columnIds));
+        rows.push(projectWindowRow(filtered ? filtered[pos] : `r${pos}`, query.columnIds));
       }
       const nextCursor = start + rows.length < total ? String(start + rows.length) : null;
       return { start, rows, nextCursor };
@@ -487,22 +666,23 @@ export function createAllTypesDevPreset(options: {
           ? Math.floor((totalRows - 1 - fastGroupOpt) / stride) + 1
           : 0;
       }
-      const filtered = resolveFilteredIndices(query);
+      const filtered = resolveFilteredRowIds(query);
       return filtered ? filtered.length : totalRows;
     },
     async locate(query, rowId) {
-      const rawIdx = parseIndex(rowId);
-      if (rawIdx === null) return null;
+      if (!rowExists(rowId)) return null;
       const fastGroupOpt = canUseFastSyntheticStatusGroup(query);
       if (fastGroupOpt !== null) {
+        const rawIdx = parseIndex(rowId);
+        if (rawIdx === null) return null;
         const stride = syntheticStatusKeys.length;
         return rawIdx % stride === fastGroupOpt
           ? Math.floor(rawIdx / stride)
           : null;
       }
-      const filtered = resolveFilteredIndices(query);
-      if (!filtered) return rawIdx;
-      const pos = filtered.indexOf(rawIdx);
+      const filtered = resolveFilteredRowIds(query);
+      if (!filtered) return parseIndex(rowId);
+      const pos = filtered.indexOf(rowId);
       return pos >= 0 ? pos : null;
     },
     subscribe(_id, listener) {
@@ -512,21 +692,19 @@ export function createAllTypesDevPreset(options: {
       };
     },
     async writeCell(req) {
-      const idx = parseIndex(req.rowId);
-      if (idx === null || !columnIds.includes(req.columnId)) {
+      if (!rowExists(req.rowId) || !columnIds.includes(req.columnId)) {
         return { ok: false, code: 'not_found', message: '找不到目标单元格。' };
       }
-      const prev = overrides.get(req.rowId);
-      const curVersion = prev?.version ?? 1;
-      if (req.expectedVersion !== curVersion) {
+      const snap = rowSnapshotById(req.rowId);
+      if (req.expectedVersion !== snap.version) {
         return { ok: false, code: 'version_conflict', message: '行版本已变化，请重新读取。' };
       }
-      const nextVer = curVersion + 1;
+      const nextVer = snap.version + 1;
       dataRevision += 1;
-      cachedIndices = null;
+      cachedRowIds = null;
       overrides.set(req.rowId, {
         version: nextVer,
-        cells: { ...(prev?.cells ?? {}), [req.columnId]: req.value },
+        cells: { ...snap.cells, [req.columnId]: req.value },
       });
       emitChange(req.rowId, nextVer);
       return { ok: true, result: { rowId: req.rowId, columnId: req.columnId, version: nextVer } };

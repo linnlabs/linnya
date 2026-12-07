@@ -57,6 +57,19 @@ export interface GridStructureOpsOptions {
   readonly getLoadedRowRange: () => { readonly first: number; readonly last: number };
   readonly refreshWindow: () => void;
   readonly focusRowById: (rowId: string) => Promise<void>;
+  readonly onRowAdded?: (row: { readonly rowId: string; readonly version: number }) => void;
+  readonly onRowsDeleted?: (
+    rows: readonly { readonly rowId: string; readonly baseVersion: number; readonly version: number }[]
+  ) => void;
+  readonly onRowsMoved?: (payload: {
+    readonly rows: readonly {
+      readonly rowId: string;
+      readonly baseVersion: number;
+      readonly version: number;
+    }[];
+    readonly previousAfterRowId: string | null;
+    readonly nextAfterRowId: string | null;
+  }) => void;
   readonly translate?: Ref<GridTranslateFn>;
 }
 
@@ -150,17 +163,18 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     return fetched?.[0]?.rowId ?? null;
   }
 
-  // ---------- 新增一行（在当前行下方）----------
-  async function insertRowBelowActive(): Promise<string | null> {
+  // ---------- 新增一行（在指定行或当前行下方）----------
+  async function insertRowBelowIndex(rowIndex: number | null): Promise<string | null> {
     const translate = getTranslate();
     const addRow = options.source.value.operations?.addRow;
     if (!addRow) {
       noticeMessage.value = formatGridMessage(translate, 'base.grid.row.insertUnavailable');
       return null;
     }
-    const active = options.activeCell.value;
     const afterRowId =
-      active?.rowId ?? (active ? await resolveSingleRowId(active.rowIndex) : null);
+      rowIndex !== null
+        ? (options.getCachedRow(rowIndex)?.rowId ?? (await resolveSingleRowId(rowIndex)))
+        : null;
 
     try {
       const receipt = await addRow({
@@ -172,6 +186,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
         return null;
       }
       noticeMessage.value = null;
+      options.onRowAdded?.({ rowId: receipt.result.rowId, version: receipt.result.version });
       options.refreshWindow();
       const newRowId = receipt.result.rowId;
       await options.focusRowById(newRowId);
@@ -185,26 +200,71 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     }
   }
 
-  // ---------- 删除选中的行（多行走原子 deleteRows，删除后提供可恢复提示）----------
-  async function deleteSelectedRows(): Promise<number> {
+  async function insertRowBelowActive(): Promise<string | null> {
+    const active = options.activeCell.value;
+    return insertRowBelowIndex(active ? active.rowIndex : null);
+  }
+
+  // ---------- 复制指定行（落库并定位到副本）----------
+  async function duplicateRowAt(rowIndex: number): Promise<string | null> {
+    const translate = getTranslate();
+    const duplicateRow = options.source.value.operations?.duplicateRow;
+    if (!duplicateRow) {
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.duplicateUnavailable');
+      return null;
+    }
+    const snapshots = await resolveRowSnapshotsForRange(rowIndex, rowIndex);
+    const target = snapshots?.[0];
+    if (!target) {
+      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.duplicateUnavailable');
+      return null;
+    }
+
+    try {
+      const receipt = await duplicateRow({
+        containerId: options.containerId.value,
+        rowId: target.rowId,
+        expectedVersion: target.version,
+      });
+      if (!receipt.ok) {
+        noticeMessage.value = resolveGridText(translate, receipt.message);
+        return null;
+      }
+      noticeMessage.value = null;
+      options.onRowAdded?.({ rowId: receipt.result.rowId, version: receipt.result.version });
+      options.refreshWindow();
+      const duplicatedRowId = receipt.result.rowId;
+      await options.focusRowById(duplicatedRowId);
+      return duplicatedRowId;
+    } catch (error) {
+      noticeMessage.value =
+        error instanceof Error
+          ? resolveGridText(translate, error.message)
+          : formatGridMessage(translate, 'base.grid.row.duplicateUnavailable');
+      return null;
+    }
+  }
+
+  // ---------- 删除指定区间或选中的行（多行走原子 deleteRows，删除后提供可恢复提示）----------
+  async function deleteRowRange(startRow: number, endRow: number): Promise<number> {
     const translate = getTranslate();
     const operations = options.source.value.operations;
     if (!operations) {
       noticeMessage.value = formatGridMessage(translate, 'base.grid.row.deleteUnavailable');
       return 0;
     }
-    const bounds = options.selectionBounds.value;
-    if (!bounds || options.rowCount.value <= 0) return 0;
+    const count = endRow - startRow + 1;
+    if (count <= 0 || options.rowCount.value <= 0) return 0;
 
-    if (bounds.rowCount > DEFAULT_MAX_ROW_STRUCTURE_BATCH) {
+    if (count > DEFAULT_MAX_ROW_STRUCTURE_BATCH) {
       noticeMessage.value = formatGridMessage(translate, 'base.grid.row.deleteTooMany', {
         maxRows: DEFAULT_MAX_ROW_STRUCTURE_BATCH,
-        count: bounds.rowCount,
+        count,
       });
       return 0;
     }
 
-    const targets = await resolveRowSnapshotsForRange(bounds.startRow, bounds.endRow);
+    const targets = await resolveRowSnapshotsForRange(startRow, endRow);
     if (!targets || targets.length === 0) {
       noticeMessage.value = formatGridMessage(translate, 'base.grid.row.deleteResolveFailed');
       return 0;
@@ -249,10 +309,36 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     }
 
     noticeMessage.value = null;
+    options.onRowsDeleted?.(
+      deletedEntries.map((entry, idx) => ({
+        rowId: entry.rowId,
+        baseVersion: targets[idx]?.version ?? Math.max(0, entry.version - 1),
+        version: entry.version,
+      }))
+    );
     pendingRowRestore.value =
       operations.restoreRow && deletedEntries.length > 0 ? { rows: deletedEntries } : null;
     options.refreshWindow();
     return deletedEntries.length;
+  }
+
+  async function deleteSelectedRows(): Promise<number> {
+    const bounds = options.selectionBounds.value;
+    if (!bounds || options.rowCount.value <= 0) return 0;
+    return deleteRowRange(bounds.startRow, bounds.endRow);
+  }
+
+  async function deleteRowAt(rowIndex: number): Promise<number> {
+    const bounds = options.selectionBounds.value;
+    if (
+      bounds &&
+      bounds.rowCount > 1 &&
+      rowIndex >= bounds.startRow &&
+      rowIndex <= bounds.endRow
+    ) {
+      return deleteRowRange(bounds.startRow, bounds.endRow);
+    }
+    return deleteRowRange(rowIndex, rowIndex);
   }
 
   async function restoreLastDeletedRows(): Promise<number> {
@@ -352,9 +438,10 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
 
     const moveStart = plan.movingRowIndices[0];
     const moveEnd = plan.movingRowIndices[plan.movingRowIndices.length - 1];
-    const [movingRows, initialAfterRowId] = await Promise.all([
+    const [movingRows, initialAfterRowId, previousAfterRowId] = await Promise.all([
       resolveRowSnapshotsForRange(moveStart, moveEnd),
       resolveSingleRowId(plan.afterRowIndex),
+      moveStart > 0 ? resolveSingleRowId(moveStart - 1) : Promise.resolve(null),
     ]);
     if (!movingRows || movingRows.length !== plan.movingRowIndices.length) {
       noticeMessage.value = formatGridMessage(translate, 'base.grid.row.reorderResolveFailed');
@@ -366,6 +453,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
       return false;
     }
 
+    let movedReceipts: readonly { readonly rowId: string; readonly version: number }[] = [];
     try {
       const receipt = operations.moveRows
         ? await operations.moveRows({
@@ -383,6 +471,7 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
         noticeMessage.value = resolveGridText(translate, receipt.message);
         return false;
       }
+      movedReceipts = Array.isArray(receipt.result) ? receipt.result : [receipt.result];
     } catch (error) {
       noticeMessage.value =
         error instanceof Error
@@ -392,6 +481,15 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     }
 
     noticeMessage.value = null;
+    options.onRowsMoved?.({
+      rows: movedReceipts.map((entry, idx) => ({
+        rowId: entry.rowId,
+        baseVersion: movingRows[idx]?.version ?? Math.max(0, entry.version - 1),
+        version: entry.version,
+      })),
+      previousAfterRowId,
+      nextAfterRowId: initialAfterRowId,
+    });
     options.refreshWindow();
     return true;
   }
@@ -485,7 +583,10 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     onColumnHeaderDragStart: columnOps.onColumnHeaderDragStart,
     hideColumn: columnOps.hideColumn,
     restoreHiddenColumn: columnOps.restoreHiddenColumn,
+    insertRowBelowIndex,
     insertRowBelowActive,
+    duplicateRowAt,
+    deleteRowAt,
     deleteSelectedRows,
     restoreLastDeletedRows,
     reorderRowsByIndices,

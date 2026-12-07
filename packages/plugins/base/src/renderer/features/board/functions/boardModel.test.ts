@@ -45,17 +45,17 @@ describe('boardModel', () => {
     expect(resolveBoardGroupColumn(COLUMNS, 'c4')?.id).toBe('c2');
   });
 
-  it('always places empty-value lane first followed by all declared options including zero-count lanes', () => {
+  it('places all declared options first including zero-count lanes and places empty-value lane last', () => {
     const groupCol = resolveBoardGroupColumn(COLUMNS, 'c2')!;
     const lanes = buildBoardLanes(groupCol, [
       { key: 'st_doing', count: 12 },
       { key: null, count: 3 },
     ]);
     expect(lanes.map(l => [l.key, l.isEmpty, l.count])).toEqual([
-      [null, true, 3],
       ['st_todo', false, 0],
       ['st_doing', false, 12],
       ['st_done', false, 0],
+      [null, true, 3],
     ]);
   });
 

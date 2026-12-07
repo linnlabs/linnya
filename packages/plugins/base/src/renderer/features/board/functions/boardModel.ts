@@ -39,8 +39,8 @@ export function resolveBoardGroupColumn(
 }
 
 /**
- * 构建看板分列列表：空值列始终置顶放最前，随后按选项定义顺序输出全部选项列（含 0 卡片空列，便于拖入），
- * 再追加数据源返回但未在当前选项表中的遗留分桶。
+ * 构建看板分列列表：按选项定义顺序输出全部选项列（含 0 卡片空列，便于拖入），
+ * 追加数据源返回但未在当前选项表中的遗留分桶，最后放置空值列（“未设置”）。
  */
 export function buildBoardLanes(
   groupColumn: BaseBoardSelectableColumn,
@@ -57,18 +57,7 @@ export function buildBoardLanes(
 
   const lanes: BaseBoardLane[] = [];
   const emitted = new Set<string>();
-
   const emptyKeyId = serializeGroupKey(null);
-  lanes.push({
-    key: null,
-    keyId: emptyKeyId,
-    name: formatBoardMessage(translate, 'base.board.emptyLane'),
-    isEmpty: true,
-    count: countByKeyId.get(emptyKeyId) ?? 0,
-    color: null,
-    statusCategory: null,
-  });
-  emitted.add(emptyKeyId);
 
   for (const option of groupColumn.options ?? []) {
     if (typeof option.id !== 'string' || option.id.length === 0) continue;
@@ -87,18 +76,30 @@ export function buildBoardLanes(
   }
 
   for (const [keyId, count] of countByKeyId.entries()) {
-    if (emitted.has(keyId)) continue;
+    if (emitted.has(keyId) || keyId === emptyKeyId) continue;
     const key = keyByKeyId.get(keyId) ?? null;
+    if (key === null) continue;
+    emitted.add(keyId);
     lanes.push({
       key,
       keyId,
-      name: key === null ? formatBoardMessage(translate, 'base.board.emptyLane') : String(key),
-      isEmpty: key === null,
+      name: String(key),
+      isEmpty: false,
       count,
       color: null,
       statusCategory: groupColumn.type === 'status' ? 'todo' : null,
     });
   }
+
+  lanes.push({
+    key: null,
+    keyId: emptyKeyId,
+    name: formatBoardMessage(translate, 'base.board.emptyLane'),
+    isEmpty: true,
+    count: countByKeyId.get(emptyKeyId) ?? 0,
+    color: null,
+    statusCategory: null,
+  });
 
   return lanes;
 }

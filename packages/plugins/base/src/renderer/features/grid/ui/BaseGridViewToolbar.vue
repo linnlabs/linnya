@@ -11,8 +11,16 @@ import {
   ToolbarMenuButton,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
-import { ArrangeIcon, ChevronIcon, CloseIcon, FilterIcon, SearchIcon } from '@linnya/renderer-ui/icons';
-import { computed, nextTick, ref, watch } from 'vue';
+import {
+  ArrangeIcon,
+  ChevronIcon,
+  CloseIcon,
+  FilterIcon,
+  RedoIcon,
+  SearchIcon,
+  UndoIcon,
+} from '@linnya/renderer-ui/icons';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -31,6 +39,7 @@ import {
 } from '../functions/gridToolbarFilters';
 import { countFilterConditions, normalizeFilterToBaseFilter } from '../functions/gridViewQuery';
 import type { GridFindToolbarState } from '../orchestration/useGridFind';
+import type { GridUndoToolbarState } from '../orchestration/useTableUndoHistory';
 import BaseGridDateTimeFilterPopover from './BaseGridDateTimeFilterPopover.vue';
 import BaseGridFilterPopover from './BaseGridFilterPopover.vue';
 import BaseGridSortPopover from './BaseGridSortPopover.vue';
@@ -41,7 +50,9 @@ const props = withDefaults(
     filter?: BaseView['filter'];
     sorts?: readonly BaseSort[];
     group?: BaseView['group'];
+    showGroup?: boolean;
     rowHeight?: BaseGridRowHeight;
+    undoState?: GridUndoToolbarState;
     findState?: GridFindToolbarState;
     containerId?: string;
     searchRelationTargets?: BaseGridTableSource['searchRelationTargets'];
@@ -52,7 +63,9 @@ const props = withDefaults(
     filter: undefined,
     sorts: () => [],
     group: null,
+    showGroup: true,
     rowHeight: undefined,
+    undoState: undefined,
     findState: () => ({
       open: false,
       query: '',
@@ -75,6 +88,8 @@ const emit = defineEmits<{
   'update:order': [order: BaseViewOrder];
   'update:group': [group: BaseView['group']];
   'update:rowHeight': [rowHeight: BaseGridRowHeight];
+  undo: [];
+  redo: [];
   'find:open': [];
   'find:close': [];
   'find:query': [text: string];
@@ -87,6 +102,21 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
 }
 
 const toolbarRootRef = ref<HTMLElement | null>(null);
+const filterStripRef = ref<HTMLDivElement | null>(null);
+const canScrollFiltersLeft = ref(false);
+const canScrollFiltersRight = ref(false);
+let filterStripObserver: ResizeObserver | null = null;
+
+function updateFilterStripFades(): void {
+  const el = filterStripRef.value;
+  if (!el) {
+    canScrollFiltersLeft.value = false;
+    canScrollFiltersRight.value = false;
+    return;
+  }
+  canScrollFiltersLeft.value = el.scrollLeft > 2;
+  canScrollFiltersRight.value = el.scrollWidth - el.clientWidth - el.scrollLeft > 2;
+}
 const filterPopoverOpen = ref(false);
 const filterAnchorEl = ref<HTMLElement | null>(null);
 const sortPopoverOpen = ref(false);
@@ -280,6 +310,36 @@ function onFindKeydown(event: KeyboardEvent): void {
     emit('find:close');
   }
 }
+
+function attachFilterStripObserver(el: HTMLDivElement | null): void {
+  filterStripObserver?.disconnect();
+  filterStripObserver = null;
+  updateFilterStripFades();
+  if (el && typeof ResizeObserver !== 'undefined') {
+    filterStripObserver = new ResizeObserver(updateFilterStripFades);
+    filterStripObserver.observe(el);
+  }
+}
+
+watch(filterStripRef, el => {
+  attachFilterStripObserver(el);
+});
+
+watch(
+  () => [filterView.value.menus.length, filterView.value.chips.length] as const,
+  () => {
+    void nextTick(updateFilterStripFades);
+  }
+);
+
+onMounted(() => {
+  attachFilterStripObserver(filterStripRef.value);
+});
+
+onBeforeUnmount(() => {
+  filterStripObserver?.disconnect();
+  filterStripObserver = null;
+});
 </script>
 
 <template>
@@ -303,28 +363,42 @@ function onFindKeydown(event: KeyboardEvent): void {
           </span>
         </ToolbarButton>
 
-        <FilterMenu
-          v-for="menu in filterView.menus"
-          :key="menu.column.id"
-          :label="menu.label"
-          :value-text="menu.valueText"
-          :active-text="menu.activeText"
-          :clear-label="tGrid('base.grid.filter.clearAria')"
-          :model-value="menu.modelValue"
-          :options="menu.options"
-          :data-toolbar-filter-field="menu.column.id"
-          @update:model-value="onFilterMenuSelect(menu, $event)"
-          @clear="onFilterMenuClear(menu)"
-        />
+        <div
+          v-if="filterView.menus.length > 0 || filterView.chips.length > 0"
+          ref="filterStripRef"
+          :class="[
+            'base-grid-toolbar__filter-strip',
+            {
+              'base-grid-toolbar__filter-strip--fade-left': canScrollFiltersLeft,
+              'base-grid-toolbar__filter-strip--fade-right': canScrollFiltersRight,
+            },
+          ]"
+          data-toolbar-filter-strip="true"
+          @scroll="updateFilterStripFades"
+        >
+          <FilterMenu
+            v-for="menu in filterView.menus"
+            :key="menu.column.id"
+            :label="menu.label"
+            :value-text="menu.valueText"
+            :active-text="menu.activeText"
+            :clear-label="tGrid('base.grid.filter.clearAria')"
+            :model-value="menu.modelValue"
+            :options="menu.options"
+            :data-toolbar-filter-field="menu.column.id"
+            @update:model-value="onFilterMenuSelect(menu, $event)"
+            @clear="onFilterMenuClear(menu)"
+          />
 
-        <FilterConditionChip
-          v-for="chip in filterView.chips"
-          :key="chip.key"
-          :text="chip.text"
-          :clear-label="tGrid('base.grid.filter.clearAria')"
-          data-toolbar-condition-chip="true"
-          @clear="removeFilterChip(chip.termIndex)"
-        />
+          <FilterConditionChip
+            v-for="chip in filterView.chips"
+            :key="chip.key"
+            :text="chip.text"
+            :clear-label="tGrid('base.grid.filter.clearAria')"
+            data-toolbar-condition-chip="true"
+            @clear="removeFilterChip(chip.termIndex)"
+          />
+        </div>
       </ToolbarGroup>
 
       <ToolbarGroup class="base-grid-toolbar__view-controls">
@@ -342,6 +416,7 @@ function onFindKeydown(event: KeyboardEvent): void {
         </ToolbarButton>
 
         <FilterMenu
+          v-if="showGroup"
           :label="groupMenu.label"
           :value-text="groupMenu.valueText"
           :active-text="groupMenu.activeText"
@@ -369,6 +444,29 @@ function onFindKeydown(event: KeyboardEvent): void {
       </ToolbarGroup>
 
       <ToolbarGroup class="base-grid-toolbar__right">
+        <template v-if="undoState">
+          <IconButton
+            size="xs"
+            variant="ghost"
+            :disabled="!undoState.canUndo || undoState.busy"
+            :label="tGrid('base.grid.toolbar.undoAria')"
+            data-toolbar-trigger="undo"
+            @click="emit('undo')"
+          >
+            <UndoIcon />
+          </IconButton>
+          <IconButton
+            size="xs"
+            variant="ghost"
+            :disabled="!undoState.canRedo || undoState.busy"
+            :label="tGrid('base.grid.toolbar.redoAria')"
+            data-toolbar-trigger="redo"
+            @click="emit('redo')"
+          >
+            <RedoIcon />
+          </IconButton>
+        </template>
+
         <div
           v-if="findState.open"
           class="base-grid-toolbar__find"

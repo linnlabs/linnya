@@ -16,9 +16,11 @@ import type {
   GridPasteAndFillState,
   GridPendingRowRestore,
   GridSelectionState,
+  GridUndoToolbarState,
   HorizontalScrollMetrics,
   RowKeyboardStepAction,
   RowWindowCacheStats,
+  TableUndoRunResult,
 } from '../features/grid';
 
 export interface BaseGridDevHandle {
@@ -97,6 +99,9 @@ export interface BaseGridDevHandle {
   closeFind(): void;
   toggleGroupCollapsed(keyId: string): void;
   getGroups(): readonly GridGroupSection[];
+  getUndoState(): GridUndoToolbarState;
+  undo(): Promise<TableUndoRunResult>;
+  redo(): Promise<TableUndoRunResult>;
   openGenerationCreateDialog?(column: BaseGridColumn, kind: 'text' | 'image'): void;
   openGenerationRunDialog?(column: BaseGridColumn): void;
   regenerateCell?(columnId: string, rowId: string): Promise<boolean>;

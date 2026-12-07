@@ -10,4 +10,10 @@ export type {
   BaseViewTabKind,
   BaseViewTabRenamePayload,
 } from './definitions/viewTabsTypes';
+export { reorderViewIds, resolveTabDropTarget } from './functions/viewTabReorder';
+export type {
+  ViewTabDropPlacement,
+  ViewTabDropTarget,
+  ViewTabGeometryRect,
+} from './functions/viewTabReorder';
 export { default as BaseViewTabs } from './ui/BaseViewTabs.vue';

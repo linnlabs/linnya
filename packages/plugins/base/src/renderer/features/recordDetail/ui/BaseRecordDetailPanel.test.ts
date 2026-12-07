@@ -268,4 +268,116 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       vi.restoreAllMocks();
     }
   });
+
+  it('displays backlink fieldLabel instead of UUID and opens cross-table source documents with rowId', async () => {
+    const openedTargets: Array<{
+      readonly projectId: string;
+      readonly containerId: string;
+      readonly rowId: string;
+      readonly tableName: string;
+      readonly rowTitle: string;
+    }> = [];
+    const emittedExternal: Array<typeof openedTargets[number]> = [];
+
+    const source: BaseRowWindowSource = {
+      async readWindow() {
+        return {
+          start: 0,
+          rows: [{ rowId: 'r_target', version: 1, cells: { c0: '主角档案' } }],
+          nextCursor: null,
+        };
+      },
+      async count() {
+        return 1;
+      },
+      async locate(_q, rowId) {
+        return rowId === 'r_target' ? 0 : null;
+      },
+      async readBacklinks() {
+        return [
+          {
+            id: 'r_cross_1',
+            fieldId: '8f13c2a4-5b91-4d00-9f12-001122334455',
+            fieldLabel: '关联人物',
+            source: {
+              projectId: 'proj_1',
+              containerId: 'doc_scenes',
+              rowId: 'r_cross_1',
+              tableName: '分镜表',
+              rowTitle: '第 1 场 开场独白',
+            },
+          },
+        ];
+      },
+      subscribe() {
+        return () => {};
+      },
+      async writeCell(req) {
+        return {
+          ok: true,
+          result: { rowId: req.rowId, columnId: req.columnId, version: req.expectedVersion + 1 },
+        };
+      },
+    };
+
+    const columns: readonly BaseGridColumn[] = [{ id: 'c0', label: '姓名', type: 'text', width: 160 }];
+    const table: BaseGridTableSource = {
+      source,
+      containerId: 'doc_chars',
+      columnIds: ['c0'],
+      sorts: [],
+    };
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseRecordDetailPanel, {
+          table,
+          rowId: 'r_target',
+          columns,
+          openExternalDocument: target => {
+            openedTargets.push(target);
+          },
+          onOpenExternalRecord: target => {
+            emittedExternal.push(target);
+          },
+        }),
+    });
+
+    try {
+      app.mount(host);
+      await nextTick();
+
+      const item = await vi.waitFor(() => {
+        const el = host.querySelector<HTMLElement>(
+          '[data-detail-backlink-row="r_cross_1"][data-detail-backlink-table="doc_scenes"]'
+        );
+        expect(el).not.toBeNull();
+        return el!;
+      });
+
+      expect(item.textContent).toContain('第 1 场 开场独白');
+      expect(item.textContent).toContain('分镜表 · 关联人物');
+      expect(item.textContent).not.toContain('8f13c2a4-5b91-4d00-9f12-001122334455');
+      expect(item.getAttribute('aria-disabled')).not.toBe('true');
+
+      item.click();
+      await nextTick();
+
+      expect(openedTargets).toEqual([
+        {
+          projectId: 'proj_1',
+          containerId: 'doc_scenes',
+          rowId: 'r_cross_1',
+          tableName: '分镜表',
+          rowTitle: '第 1 场 开场独白',
+        },
+      ]);
+      expect(emittedExternal).toEqual(openedTargets);
+    } finally {
+      app.unmount();
+      host.remove();
+    }
+  });
 });
