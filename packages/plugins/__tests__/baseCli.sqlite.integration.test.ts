@@ -101,6 +101,7 @@ async function attachProjectCli<Project extends Awaited<ReturnType<typeof legacy
     });
     expect(result.exitCode, result.stderr || result.stdout).toBe(expectedExitCode);
     if (!result.stdout) return result.stderr;
+    if (argv.includes('--help') && expectedExitCode === 0) return result.stdout;
     const output: unknown = JSON.parse(result.stdout);
     if (expectedExitCode === 0)
       return z.object({ ok: z.literal(true), result: z.unknown() }).parse(output).result;
@@ -797,6 +798,25 @@ it('evaluates a saved due view at query time and keeps its cutoff across CLI pag
     }
   } finally {
     await nextTurn(0);
+    await p.close();
+  }
+});
+
+it('lets an agent discover how to create a similarly named field without overriding an exact name', async () => {
+  const p = await attachProjectCli(await baseWorkspace());
+  try {
+    const command = ['structure', 'column-add'];
+    expect(await p.command([...command, '--help'])).toContain('--allow-similar');
+    const args = [...command, p.tableId, '0', '--file', p.locator];
+    await p.command(args, { name: '选题状态', type: 'text' });
+    const next = [...command, p.tableId, '1', '--file', p.locator];
+    const similar = { name: '专题状态', type: 'text' };
+    expect(await p.command(next, similar, 1)).toMatchObject({ code: 'similar_name' });
+    expect(
+      await p.command([...next, '--allow-similar'], { ...similar, name: '选题状态' }, 1)
+    ).toMatchObject({ code: 'name_conflict' });
+    expect(await p.command([...next, '--allow-similar'], similar)).toMatchObject({ revision: 2 });
+  } finally {
     await p.close();
   }
 });

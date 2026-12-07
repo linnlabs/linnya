@@ -45,7 +45,7 @@ read column-roles TABLE [--tag 标签ID]
 structure column-roles TABLE 布局revision --file conversation:/roles.json [--tag 标签ID]
 roles.json 示例：{"status":"状态字段ID","assignee":"执行者字段ID","due":null}。省略的角色保留，null 解除。删列回执的 removedBindings 列出失效角色。
 read column-preview TABLE FIELD 目标列类型 [--tag 标签ID]
-structure column-add TABLE 布局revision --file conversation:/column.json
+structure column-add TABLE 布局revision --file conversation:/column.json [--allow-similar]
 structure column-rename TABLE FIELD 布局revision 新名 [--tag 标签ID] [--allow-similar]
 structure column-delete TABLE FIELD 布局revision [--tag 标签ID]
 structure column-options TABLE FIELD 布局revision --file conversation:/options.json [--tag 标签ID]
@@ -84,14 +84,17 @@ export function baseCliHelp(argv: readonly string[]): BackendPluginCliResult | u
   if (argv.length === 0 || (argv.length === 1 && argv[0] === '--help'))
     return { exitCode: 0, stdout: usage, stderr: '' };
   if (
-    argv.length !== 2 ||
-    argv[1] !== '--help' ||
+    (argv.length !== 2 && argv.length !== 3) ||
+    argv[argv.length - 1] !== '--help' ||
     !['structure', 'read', 'write', 'task', 'csv'].includes(argv[0])
   )
     return undefined;
+  const prefix = argv.slice(0, -1).join(' ') + ' ';
   const [intro, ...sections] = usage.split('\n\n');
   const matching = sections.filter(section =>
-    section.split('\n').some(line => line.startsWith(`${argv[0]} `))
+    section
+      .split('\n')
+      .some(line => line.split(' / ').some(form => (form + ' ').startsWith(prefix)))
   );
   if (matching.length)
     return { exitCode: 0, stdout: [intro, ...matching].join('\n\n') + '\n', stderr: '' };

@@ -88,7 +88,7 @@ export function parseColumnCommand(command: string, args: string[]): ColumnComma
       const { positionals, values } = parseArgs({
         args,
         allowPositionals: true,
-        options: fileOption,
+        options: { ...fileOption, 'allow-similar': { type: 'boolean' } },
       });
       const [table, expectedLayoutRevision] = z.tuple([id, revision]).parse(positionals);
       return {
@@ -99,6 +99,7 @@ export function parseColumnCommand(command: string, args: string[]): ColumnComma
           op: 'columnChange',
           request: {
             ...createSpec.parse(input),
+            ...(values['allow-similar'] ? { allowSimilar: true } : {}),
             kind: 'create',
             expectedLayoutRevision,
             containerId,
