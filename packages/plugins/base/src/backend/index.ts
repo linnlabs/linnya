@@ -1,13 +1,23 @@
+import { rowChanged } from '../shared/features/rowWindow/messages';
+import { rowIpc } from './adapters/rowIpc';
+import { createBaseRows } from './features/rowWindow/runtime';
+import type { OpenBaseRecords } from './adapters/baseHost';
 import type { PluginBackendContribution } from '@plugin/backend/pluginContribution';
-import { basePluginCli } from '../cli';
+import { createBaseCli } from '../cli';
 import { baseManifest, basePluginMeta } from '../shared/manifest/basePlugin';
-import { baseDocumentHook } from './features/baseDocument/documentHook';
+import { createBaseDocumentHook } from './features/baseDocument/documentHook';
 import { baseDocumentMigration } from './features/baseDocument/migration';
 
-export const backendPlugin: PluginBackendContribution = {
-  meta: basePluginMeta,
-  ownedTables: baseManifest.ownedTables,
-  pluginMigrations: [baseDocumentMigration],
-  documentTypeHooks: [baseDocumentHook],
-  pluginCli: basePluginCli,
-};
+export function createBaseBackendPlugin(open?: OpenBaseRecords): PluginBackendContribution {
+  const rowsFor = createBaseRows(open);
+  return {
+    ipc: rowIpc(rowsFor),
+    rendererPush: { channels: [rowChanged] },
+    meta: basePluginMeta,
+    ownedTables: baseManifest.ownedTables,
+    pluginMigrations: [baseDocumentMigration],
+    documentTypeHooks: [createBaseDocumentHook(open)],
+    pluginCli: createBaseCli(rowsFor),
+  };
+}
+export const backendPlugin = createBaseBackendPlugin();

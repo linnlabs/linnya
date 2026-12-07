@@ -1,0 +1,301 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import * as workspace from '@plugin/backend/workspaceRuntime';
+import * as push from '@plugin/backend/pluginRendererPush';
+import {
+  invokePluginCliContribution,
+  type PluginCliInvocationDependencies,
+} from 'src/app-hosts/linnya/application/plugin-cli-shell-bridge';
+import {
+  activateDesiredBackendPluginClis,
+  clearBackendPluginClisForTests,
+} from 'src/app-hosts/linnya/plugin-registry/pluginCliInvocationRuntime';
+import { createConversationFileInputSession } from 'src/app-hosts/linnya/adapters/plugin-file-input';
+import { deriveConversationWorkDirectoryIdentity } from 'src/domains/conversation-files';
+import { baseProject } from './fixtures/baseProject';
+
+async function withProjectCli(
+  run: (fixture: Awaited<ReturnType<typeof cliFixture>>) => Promise<void>
+) {
+  const fixture = await cliFixture();
+  try {
+    await run(fixture);
+  } finally {
+    await fixture.close();
+  }
+}
+async function cliFixture() {
+  const p = await baseProject();
+  const dir = await mkdtemp(join(process.cwd(), '.base-cli-test-'));
+  const send = vi.spyOn(push, 'broadcastRendererPluginMessage').mockImplementation(() => {});
+  const locator = 'conversation:/input.json';
+  const name = 'input.json',
+    path = join(dir, name);
+  const temporaryDirectory = join(dir, '.staging');
+  await mkdir(temporaryDirectory);
+  if (!p.plugin.pluginCli) throw new Error('缺少命令入口');
+  const registration = { pluginId: 'base' as const, cli: p.plugin.pluginCli };
+  activateDesiredBackendPluginClis([registration]);
+  const conversationId = 'base-test';
+  const dependencies: PluginCliInvocationDependencies = {
+    resolveCli: id => (id === registration.pluginId ? registration : undefined),
+    internalDataContext: p.context,
+    readConversationProjectId: async () => p.projectId,
+    createConversationInput: ({ signal }) =>
+      createConversationFileInputSession({
+        conversationId,
+        signal,
+        temporaryDirectory,
+        admission: {
+          withAdmission: async (request, admitted) =>
+            admitted({
+              identity: deriveConversationWorkDirectoryIdentity(request.conversationId),
+              absolutePath: dir,
+              status: 'existing',
+            }),
+        },
+      }),
+    createInvocationId: () => crypto.randomUUID(),
+  };
+  async function command(
+    argv: string[],
+    input?: unknown,
+    expectedExitCode = 0,
+    readOnly = argv[0] === 'read'
+  ): Promise<unknown> {
+    if (input !== undefined) await writeFile(path, JSON.stringify(input));
+    const result = await invokePluginCliContribution({
+      argv,
+      target: { kind: 'plugin', pluginId: 'base' },
+      dependencies,
+      scope: {
+        conversationId,
+        agentRunId: 'base-run',
+        conversationRoot: dir,
+        invocationIdPrefix: 'shell',
+        permission: {
+          internalDataAccess: 'allowed',
+          effectiveLevel: readOnly ? 'read_only' : 'standard',
+        },
+        permissionSubject: 'test shell',
+        hostInference: { status: 'unavailable', reason: '测试会话' },
+        signals: [],
+      },
+    });
+    expect(result.exitCode, result.stderr || result.stdout).toBe(expectedExitCode);
+    if (!result.stdout) return result.stderr;
+    const output: unknown = JSON.parse(result.stdout);
+    if (expectedExitCode === 0)
+      return z.object({ ok: z.literal(true), result: z.unknown() }).parse(output).result;
+    expect(output).toMatchObject({
+      ok: false,
+      code: expect.any(String),
+      message: expect.any(String),
+    });
+    return output;
+  }
+  return {
+    ...p,
+    command,
+    locator,
+    send,
+    async close() {
+      await clearBackendPluginClisForTests();
+      vi.restoreAllMocks();
+      p.close();
+      await rm(dir, { recursive: true, force: true });
+    },
+  };
+}
+const receipt = z.object({
+  receipts: z.tuple([z.object({ id: z.string(), revision: z.number() })]),
+});
+const pageSchema = z.object({
+  start: z.number(),
+  rows: z.array(
+    z.object({
+      rowId: z.string(),
+      cells: z.strictObject({ price: z.number(), vendor: z.string(), stage: z.literal('open') }),
+    })
+  ),
+  nextCursor: z.string().nullable(),
+});
+
+it('imports 5,000 quotes from a conversation file and reads every quote through its filtered, sorted view', async () => {
+  await withProjectCli(async ({ tableId, command, records, locator, send }) => {
+    const updated = vi
+      .spyOn(workspace, 'publishWorkspaceDocumentUpdated')
+      .mockImplementation(() => {});
+    const write = records.writeBatch.bind(records);
+    const timing: { start: number; end: number; size: number }[] = [];
+    vi.spyOn(records, 'writeBatch').mockImplementation((changes, options) => {
+      const start = performance.now();
+      const result = write(changes, options);
+      timing.push({ start, end: performance.now(), size: changes.length });
+      return result;
+    });
+    const structure = await command(['read', 'structure', 'workspace:/报价.base']);
+    expect(structure).toMatchObject({
+      tableId,
+      revision: 1,
+      columns: [
+        { columnId: 'vendor' },
+        { columnId: 'price' },
+        { columnId: 'stage' },
+        { columnId: 'link' },
+      ],
+    });
+    const vendors = ['甲', '乙'];
+    for (const [i, vendor] of vendors.entries()) {
+      const view = {
+        id: `v${i}`,
+        name: vendor,
+        type: 'grid',
+        visibleColumns: [{ columnId: 'price' }, { columnId: 'vendor' }, { columnId: 'stage' }],
+        filter: { match: 'all', conditions: [{ field: 'vendor', op: 'eq', value: vendor }] },
+        order: {
+          hasSort: true,
+          sorts: [{ columnId: 'price', direction: i === 0 ? 'asc' : 'desc' }],
+        },
+        rowHeight: 36,
+        group: null,
+      };
+      expect(
+        await command(['structure', 'view-add', tableId, String(1 + i), '--file', locator], view)
+      ).toMatchObject({ revision: 2 + i });
+    }
+    const rows = Array.from({ length: 5000 }, (_, price) => ({
+      op: 'add',
+      cells: { price, vendor: vendors[price % 2], stage: 'open' },
+    }));
+    expect(await command(['write', 'batch', tableId, '--file', locator], rows)).toEqual({
+      committed: 5000,
+      batches: 100,
+    });
+    expect(send).toHaveBeenCalledTimes(100);
+    expect(timing).toHaveLength(100);
+    for (const [i, batch] of timing.entries()) {
+      expect(batch.size).toBe(50);
+      if (i) expect(batch.start - timing[i - 1].end).toBeGreaterThanOrEqual(5);
+    }
+    const ids = new Set<string>();
+    for (const [i, vendor] of vendors.entries()) {
+      const values: { price: number; vendor: string; stage: string }[] = [];
+      let cursor: string | null = null;
+      do {
+        const args = ['read', 'rows', tableId, '--view', `v${i}`, '--limit', '317'];
+        if (cursor !== null) args.push('--cursor', cursor);
+        const page = pageSchema.parse(await command(args));
+        expect(page.start).toBe(values.length);
+        expect(page.rows.length).toBeGreaterThan(0);
+        for (const row of page.rows) {
+          ids.add(row.rowId);
+          values.push(row.cells);
+        }
+        cursor = page.nextCursor;
+      } while (cursor !== null);
+      expect(values).toEqual(
+        Array.from({ length: 2500 }, (_, j) => ({
+          vendor,
+          stage: 'open',
+          price: i === 0 ? j * 2 : 4999 - j * 2,
+        }))
+      );
+    }
+    expect(ids.size).toBe(5000);
+    expect(
+      await command(['structure', 'view-update', tableId, 'v0', '3', '--file', locator], {
+        name: '优先报价',
+        rowHeight: 56,
+      })
+    ).toMatchObject({ revision: 4 });
+    expect(
+      await command(['structure', 'view-update', tableId, 'v0', '4', '--file', locator], {
+        name: '优先报价',
+      })
+    ).toMatchObject({ revision: 4 });
+    expect(
+      await command(['structure', 'view-delete', tableId, 'v1', '3'], undefined, 1)
+    ).toMatchObject({ code: 'version_conflict' });
+    expect(updated).toHaveBeenCalledTimes(3);
+    expect(await command(['structure', 'view-delete', tableId, 'v1', '4'])).toMatchObject({
+      revision: 5,
+      views: [{ id: 'v0', name: '优先报价', rowHeight: 56 }],
+    });
+  });
+}, 60000);
+
+it('keeps stale edits and missing relation targets out of atomic batches, and reports where a split import can resume', async () => {
+  await withProjectCli(async ({ tableId, otherId, records, command, locator }) => {
+    await expect(
+      command(['write', 'add', tableId, '--file', locator], { price: 99 }, 1, true)
+    ).rejects.toMatchObject({ code: 'permission_denied' });
+    const { id, revision } = receipt.parse(
+      await command(['write', 'add', tableId, '--file', locator], { price: 10 })
+    ).receipts[0];
+    expect(
+      await command(['write', 'set', tableId, id, String(revision), 'price', '20'])
+    ).toMatchObject({ receipts: [{ id, revision: 2 }] });
+    expect(await command(['write', 'move', tableId, id, '2', '001'])).toMatchObject({
+      receipts: [{ id, revision: 2 }],
+    });
+    expect(await command(['read', 'row', tableId, id])).toMatchObject({
+      rowId: id,
+      version: 2,
+      cells: { price: 20 },
+      positionKey: '001',
+    });
+    const batch = (rows: unknown[], mode = 'auto', exitCode = 1) =>
+      command(['write', 'batch', tableId, '--mode', mode, '--file', locator], rows, exitCode);
+    const add = { op: 'add', cells: { price: 1 } };
+    expect(
+      await batch([add, { op: 'set', rowId: id, revision: 1, cells: { price: 40 } }])
+    ).toMatchObject({
+      ok: false,
+      committed: 0,
+      failedIndex: 1,
+      failure: { kind: 'revision_conflict', currentRevision: 2 },
+    });
+    expect(records.count({ containerId: tableId }).total).toBe(1);
+    expect(await command(['write', 'delete', otherId, id, '2'], undefined, 1)).toMatchObject({
+      failure: { kind: 'record_unavailable' },
+    });
+    expect(await command(['write', 'delete', tableId, id, '2'])).toMatchObject({ committed: 1 });
+    expect(await command(['read', 'row', tableId, id], undefined, 1)).toMatchObject({
+      code: 'record_unavailable',
+    });
+    const missing = {
+      op: 'add',
+      cells: { link: { kind: 'relation', targets: [{ kind: 'record', id }] } },
+    };
+    expect(await batch([add, missing])).toMatchObject({
+      ok: false,
+      committed: 0,
+      failedIndex: 1,
+      failure: { kind: 'target_unavailable', target: { kind: 'record', id } },
+    });
+    expect(
+      await batch(
+        Array.from({ length: 501 }, () => add),
+        'atomic'
+      )
+    ).toMatchObject({ committed: 0, failure: { kind: 'invalid_batch_size' } });
+    expect(records.count({ containerId: tableId }).total).toBe(0);
+    const chunked = [...Array.from({ length: 51 }, () => add), missing];
+    expect(await batch(chunked, 'chunked')).toMatchObject({
+      committed: 50,
+      batches: 1,
+      firstUncommitted: 50,
+      failedIndex: 51,
+      failure: { kind: 'target_unavailable' },
+    });
+    expect(records.count({ containerId: tableId }).total).toBe(50);
+    expect(await batch([add, add], 'auto', 0)).toMatchObject({ committed: 2, batches: 1 });
+    expect(records.count({ containerId: tableId }).total).toBe(52);
+    const full = Array.from({ length: 500 }, () => add);
+    expect(await batch(full, 'auto', 0)).toMatchObject({ committed: 500, batches: 1 });
+    expect(records.count({ containerId: tableId }).total).toBe(552);
+  });
+});

@@ -1,23 +1,50 @@
 import { z } from 'zod';
 import type { DocumentTypeBackendReadDatabase } from '@plugin/backend/documentTypeBackendHook';
+import { readWorkspaceDocumentIdentity } from '@plugin/backend/workspaceDocumentProjection';
+import { baseFileType } from '../../../shared/manifest/basePlugin';
+import { layoutSchema, type BaseLayout } from './layout';
 
-// 骨架只会写出空视图列表，读到新版内容时必须拒绝打开和复制，不能覆盖为一张空表。
-const contentSchema = z.strictObject({ formatVersion: z.literal(1), views: z.tuple([]) });
+const emptySchema = z.strictObject({ formatVersion: z.literal(1), views: z.tuple([]) });
+const contentSchema = z.union([emptySchema, layoutSchema]);
 const contentRow = z.object({ content_json: z.string() });
-type BaseDocumentContent = z.infer<typeof contentSchema>;
-export const emptyBaseDocument: BaseDocumentContent = { formatVersion: 1, views: [] };
-export const baseTextProjection = '多维表格 · 还没有列';
-
-export function readBaseContent(
+export const emptyBaseDocument = emptySchema.parse({ formatVersion: 1, views: [] });
+export function requireBaseProject(
   db: DocumentTypeBackendReadDatabase,
-  documentId: string
-): BaseDocumentContent {
+  id: string,
+  projectId?: string
+) {
+  const node = readWorkspaceDocumentIdentity(db, id);
+  if (
+    !node ||
+    node.deletedAt !== null ||
+    node.nodeType !== baseFileType.nodeType ||
+    !node.projectId ||
+    (projectId !== undefined && node.projectId !== projectId)
+  )
+    throw new Error('当前项目中找不到这张表。');
+  return node.projectId;
+}
+export function readBaseContent(db: DocumentTypeBackendReadDatabase, documentId: string) {
   const row = db
     .prepare('SELECT content_json FROM base_documents WHERE node_id = ?')
     .get(documentId);
   if (!row) throw new Error('找不到多维表格正文。');
-  const content: unknown = JSON.parse(contentRow.parse(row).content_json);
-  const result = contentSchema.safeParse(content);
+  const raw: unknown = JSON.parse(contentRow.parse(row).content_json);
+  const result = contentSchema.safeParse(raw);
   if (!result.success) throw new Error('当前插件无法打开此多维表格格式。');
   return result.data;
+}
+export function readLayout(db: DocumentTypeBackendReadDatabase, id: string): BaseLayout {
+  const content = readBaseContent(db, id);
+  return content.formatVersion === 2
+    ? content
+    : { formatVersion: 2, revision: 0, columns: [], views: [] };
+}
+export function projectStructure(content: z.infer<typeof contentSchema>) {
+  if (content.formatVersion === 1) return '多维表格 · 还没有列';
+  return [
+    '多维表格 · 只读',
+    ...content.columns.map(c => `${c.label ?? c.columnId} [${c.columnId}] (${c.type})`),
+    ...content.views.map(v => `视图 ${v.name} [${v.id}]`),
+  ].join('\n');
 }

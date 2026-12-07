@@ -1,3 +1,4 @@
+import { equalityTerms } from '../../shared/features/rowWindow/filter';
 import { sleep } from '@linnya/foundation';
 import type {
   BaseRowChange,
@@ -67,13 +68,26 @@ export function createMemoryRowWindowSource(options: MemorySourceOptions) {
   function orderFor(query: BaseRowQuery) {
     requireContainer(query.containerId);
     // 手动顺序直接按行号定位，即使百万行也不分配全表。显式排序只缓存一份行号索引。
-    if (!query.sorts.length) return undefined;
+    const terms = equalityTerms(query.filter).map(t => ({
+      ...t,
+      column: requireColumn(t.fieldId),
+    }));
+    if (!query.sorts.length && !terms.length) return undefined;
     const keys = query.sorts.map(
       sort => [requireColumn(sort.columnId), sort.direction === 'asc' ? 1 : -1] as const
     );
-    const key = JSON.stringify(keys);
+    const key = JSON.stringify([keys, terms]);
     if (sorted?.key !== key) {
-      const indices = Array.from({ length: rows }, (_, index) => index);
+      const indices = Array.from({ length: rows }, (_, index) => index).filter(i =>
+        terms.every(t => {
+          const value = valueAt(i, t.column);
+          if (typeof value === 'string' && typeof t.value === 'string')
+            return (
+              value.normalize('NFKC').toLowerCase() === t.value.normalize('NFKC').toLowerCase()
+            );
+          return value === t.value;
+        })
+      );
       indices.sort((a, b) => {
         for (const [column, direction] of keys) {
           const cmp = compareSample(valueAt(a, column), valueAt(b, column));
@@ -94,17 +108,25 @@ export function createMemoryRowWindowSource(options: MemorySourceOptions) {
       if (delay > 0) await sleep(delay);
       const order = orderFor(query);
       const prefix = `${order?.key ?? 'manual'}:`;
+      const total = order?.indices.length ?? rows;
       let start: number;
       if (window.kind === 'range') {
-        start = Math.min(rows, natural(window.start, 'start'));
+        start = Math.min(total, natural(window.start, 'start'));
       } else {
-        const anchor = rowNumber(window.after.slice(prefix.length));
-        if (!window.after.startsWith(prefix) || anchor === null)
+        const offset = window.after.slice(prefix.length);
+        const next = Number(offset);
+        if (
+          !window.after.startsWith(prefix) ||
+          !Number.isSafeInteger(next) ||
+          next < 0 ||
+          String(next) !== offset
+        )
           throw new RangeError('游标不属于当前窗口查询。');
-        start = (order ? order.indices.indexOf(anchor) : anchor) + 1;
+        // 编辑可使锚行退出筛选。与记录端口重定位一致，继续读取原窗口的下一行号。
+        start = Math.min(next, total);
       }
       const page: BaseWindowRow[] = [];
-      for (let i = start; i < Math.min(rows, start + window.limit); i++) {
+      for (let i = start; i < Math.min(total, start + window.limit); i++) {
         const index = order ? order.indices[i] : i;
         page.push({
           rowId: `r${index}`,
@@ -112,17 +134,18 @@ export function createMemoryRowWindowSource(options: MemorySourceOptions) {
           cells: Object.fromEntries(projection.map(([id, column]) => [id, valueAt(index, column)])),
         });
       }
-      const nextCursor = start + page.length < rows ? prefix + page[page.length - 1].rowId : null;
+      const nextCursor = start + page.length < total ? prefix + (start + page.length) : null;
       return { start, rows: page, nextCursor };
     },
     async count(query) {
-      requireContainer(query.containerId);
-      return rows;
+      return orderFor(query)?.indices.length ?? rows;
     },
     async locate(query, rowId) {
       const order = orderFor(query);
       const index = rowNumber(rowId);
-      return index === null || !order ? index : order.indices.indexOf(index);
+      if (index === null || !order) return index;
+      const position = order.indices.indexOf(index);
+      return position < 0 ? null : position;
     },
     subscribe(id, listener) {
       requireContainer(id);

@@ -1,8 +1,10 @@
 import type { JsonValue } from '@app/schemas';
-import type { BaseCommandReceipt, BaseSort } from './view';
+import type { BaseCommandReceipt, BaseSort, BaseView } from './view';
 
 export interface BaseRowQuery {
   readonly containerId: string;
+  /** 省略时读取整个容器。计数、定位和游标翻页共用同一组视图条件。 */
+  readonly filter?: BaseView['filter'];
   /** 空数组按记录的手动顺序；显式排序值相同时按稳定记录身份排序。 */
   readonly sorts: readonly BaseSort[];
 }

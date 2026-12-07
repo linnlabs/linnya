@@ -1,0 +1,92 @@
+import { parseArgs } from 'node:util';
+import { ConversationFileLocatorSchema } from '@app/schemas/file-locator';
+import { z } from 'zod';
+import type { BatchMode } from '../../../backend/features/recordWrites/batch';
+
+const id = z.string().min(1),
+  file = ConversationFileLocatorSchema;
+const index = z.string().regex(/^\d+$/u).transform(Number).pipe(z.int().nonnegative());
+export function parseBaseCommand(argv: readonly string[]) {
+  const [group, action, ...args] = argv;
+  switch (`${group} ${action}`) {
+    case 'read structure': {
+      const [table] = z.tuple([id]).parse(args);
+      return { kind: 'layout', table } as const;
+    }
+    case 'read row': {
+      const [table, rowId] = z.tuple([id, id]).parse(args);
+      return { kind: 'row', table, rowId } as const;
+    }
+    case 'read rows': {
+      const { values, positionals } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: {
+          view: { type: 'string' },
+          limit: { type: 'string' },
+          start: { type: 'string' },
+          cursor: { type: 'string' },
+        },
+      });
+      const [table] = z.tuple([id]).parse(positionals);
+      if (values.start !== undefined && values.cursor !== undefined)
+        throw new Error('行号和游标只能选一个。');
+      const limit = index.pipe(z.int().positive()).parse(values.limit ?? '50');
+      const window =
+        values.cursor !== undefined
+          ? ({ kind: 'cursor', after: id.parse(values.cursor), limit } as const)
+          : ({ kind: 'range', start: index.parse(values.start ?? '0'), limit } as const);
+      return { kind: 'rows', table, viewId: values.view, window } as const;
+    }
+    case 'structure view-add': {
+      const [table, revision, , locator] = z
+        .tuple([id, index, z.literal('--file'), file])
+        .parse(args);
+      return { kind: 'viewAdd', table, revision, file: locator } as const;
+    }
+    case 'structure view-update': {
+      const [table, viewId, revision, , locator] = z
+        .tuple([id, id, index, z.literal('--file'), file])
+        .parse(args);
+      return { kind: 'viewUpdate', table, viewId, revision, file: locator } as const;
+    }
+    case 'structure view-delete': {
+      const [table, viewId, revision] = z.tuple([id, id, index]).parse(args);
+      return { kind: 'viewDelete', table, viewId, revision } as const;
+    }
+    case 'write add': {
+      const [table, , locator] = z.tuple([id, z.literal('--file'), file]).parse(args);
+      return { kind: 'add', table, file: locator } as const;
+    }
+    case 'write set': {
+      const [table, rowId, revision, field, json] = z.tuple([id, id, index, id, id]).parse(args);
+      const value: unknown = JSON.parse(json);
+      return {
+        kind: 'single',
+        table,
+        item: { op: 'set', rowId, revision, cells: { [field]: value } },
+      } as const;
+    }
+    case 'write delete': {
+      const [table, rowId, revision] = z.tuple([id, id, index]).parse(args);
+      return { kind: 'single', table, item: { op: 'delete', rowId, revision } } as const;
+    }
+    case 'write move': {
+      const [table, rowId, revision, positionKey] = z.tuple([id, id, index, id]).parse(args);
+      return { kind: 'single', table, item: { op: 'move', rowId, revision, positionKey } } as const;
+    }
+    case 'write batch': {
+      const { values, positionals } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: { file: { type: 'string' }, mode: { type: 'string' } },
+      });
+      const [table] = z.tuple([id]).parse(positionals);
+      const mode: BatchMode = z.enum(['auto', 'atomic', 'chunked']).parse(values.mode ?? 'auto');
+      return { kind: 'batch', table, file: file.parse(values.file), mode } as const;
+    }
+    default:
+      throw new Error('未知命令，请运行 linnya-base --help。');
+  }
+}
+export type BaseCommand = ReturnType<typeof parseBaseCommand>;
