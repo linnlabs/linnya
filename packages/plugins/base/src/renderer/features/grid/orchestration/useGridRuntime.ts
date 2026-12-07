@@ -87,6 +87,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       windowController.reset();
       requestCurrentWindow();
     },
+    translate: options.translate,
   });
 
   const virtualColumnIds = computed(() =>

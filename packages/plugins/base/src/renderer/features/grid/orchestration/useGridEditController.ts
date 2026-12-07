@@ -1,7 +1,14 @@
+import { createTimer } from '@linnya/renderer-ui';
 import type { JsonValue } from '@app/schemas';
 import type { BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
-import { shallowRef, type Ref } from 'vue';
+import { getCurrentScope, onScopeDispose, shallowRef, type Ref } from 'vue';
 import type { GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
+import {
+  defaultGridMessageTranslate,
+  formatGridMessage,
+  resolveGridText,
+  type GridTranslateFn,
+} from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import {
   applyEditWriteReceipt,
@@ -13,6 +20,9 @@ import {
   updateEditDraft,
   type GridEditSession,
 } from '../functions/cellEditors';
+
+/** 单格写入默认超时：防止 IPC 异常断开后调用永不返回，导致编辑器长期锁死在提交中。 */
+export const DEFAULT_EDIT_COMMIT_TIMEOUT_MS = 15_000;
 
 export interface GridEditControllerOptions {
   readonly source: Ref<BaseRowWindowSource>;
@@ -26,15 +36,94 @@ export interface GridEditControllerOptions {
     version: number
   ) => void;
   readonly refreshAfterMissingRow?: () => void;
+  readonly commitTimeoutMs?: number;
+  readonly translate?: Ref<GridTranslateFn>;
 }
+
+type TimedResult<T> =
+  | { readonly kind: 'ok'; readonly value: T }
+  | { readonly kind: 'timeout' };
 
 /**
  * 编排单元格就地编辑的进入、草稿更新、提交写回、取消与版本冲突处理。
- * 编辑状态按稳定 rowId + columnId 持有在组件外层，行 DOM 因滚动被虚拟化回收时草稿不会丢失。
+ * 编辑状态按稳定 rowId + columnId 持有在组件外层，行 DOM 因滚动被虚拟化回收时草稿不会丢失；
+ * 写入与冲突重读均带异常捕获与超时退出，避免 IPC 异常断开时编辑器停留在提交中。
  */
 export function useGridEditController(options: GridEditControllerOptions) {
   const session = shallowRef<GridEditSession | null>(null);
+  const timeoutMs =
+    typeof options.commitTimeoutMs === 'number' && options.commitTimeoutMs > 0
+      ? options.commitTimeoutMs
+      : DEFAULT_EDIT_COMMIT_TIMEOUT_MS;
+  const getTranslate = (): GridTranslateFn =>
+    options.translate?.value ?? defaultGridMessageTranslate;
+
+  const commitTimer = createTimer();
   let sessionGeneration = 0;
+  let commitAttemptId = 0;
+
+  function invalidatePendingAttempts(): void {
+    commitAttemptId += 1;
+    commitTimer.cancel();
+  }
+
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      sessionGeneration += 1;
+      invalidatePendingAttempts();
+    });
+  }
+
+  function runWithTimeout<T>(operation: () => Promise<T>): Promise<TimedResult<T>> {
+    return new Promise<TimedResult<T>>((resolve, reject) => {
+      let settled = false;
+      commitTimer.start(() => {
+        if (settled) return;
+        settled = true;
+        resolve({ kind: 'timeout' });
+      }, timeoutMs);
+
+      let promise: Promise<T>;
+      try {
+        promise = operation();
+      } catch (error) {
+        commitTimer.cancel();
+        if (!settled) {
+          settled = true;
+          reject(error);
+        }
+        return;
+      }
+
+      promise.then(
+        value => {
+          commitTimer.cancel();
+          if (settled) return;
+          settled = true;
+          resolve({ kind: 'ok', value });
+        },
+        (error: unknown) => {
+          commitTimer.cancel();
+          if (settled) return;
+          settled = true;
+          reject(error);
+        }
+      );
+    });
+  }
+
+  function formatTransportError(
+    error: unknown,
+    withReasonKey: 'base.grid.edit.submitFailed' | 'base.grid.edit.conflictReadFailed'
+  ): string {
+    const translate = getTranslate();
+    if (error instanceof Error && error.message.trim().length > 0) {
+      return formatGridMessage(translate, withReasonKey, {
+        reason: resolveGridText(translate, error.message.trim()),
+      });
+    }
+    return formatGridMessage(translate, 'base.grid.edit.submitUnknownError');
+  }
 
   function startEdit(params: {
     readonly rowIndex: number;
@@ -58,6 +147,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
     if (!next) return false;
 
     sessionGeneration += 1;
+    invalidatePendingAttempts();
     session.value = next;
     return true;
   }
@@ -71,13 +161,18 @@ export function useGridEditController(options: GridEditControllerOptions) {
   function cancelEdit(): void {
     if (!session.value) return;
     sessionGeneration += 1;
+    invalidatePendingAttempts();
     session.value = null;
   }
 
   async function readLatestCellState(
     rowId: string,
     columnId: string
-  ): Promise<{ readonly latestValue: JsonValue; readonly latestVersion: number; readonly rowMissing: boolean }> {
+  ): Promise<{
+    readonly latestValue: JsonValue;
+    readonly latestVersion: number;
+    readonly rowMissing: boolean;
+  }> {
     // 使用容器级无筛选查询重读，确保即使对方改动让该行离开当前筛选，仍能取回真实最新值与版本。
     const baseQuery = { containerId: options.containerId.value, sorts: [] as const };
     const located = await options.source.value.locate(baseQuery, rowId);
@@ -119,25 +214,55 @@ export function useGridEditController(options: GridEditControllerOptions) {
         current.expectedVersion
       );
       sessionGeneration += 1;
+      invalidatePendingAttempts();
       session.value = null;
       return true;
     }
 
     const myGeneration = sessionGeneration;
+    commitAttemptId += 1;
+    const myAttempt = commitAttemptId;
     session.value = prepared.session;
 
-    const receipt = await options.source.value.writeCell({
-      containerId: options.containerId.value,
-      rowId: current.rowId,
-      columnId: current.columnId,
-      expectedVersion: current.expectedVersion,
-      value: prepared.value,
-    });
-
-    if (myGeneration !== sessionGeneration) {
+    let writeResult: TimedResult<Awaited<ReturnType<BaseRowWindowSource['writeCell']>>>;
+    try {
+      writeResult = await runWithTimeout(() =>
+        options.source.value.writeCell({
+          containerId: options.containerId.value,
+          rowId: current.rowId,
+          columnId: current.columnId,
+          expectedVersion: current.expectedVersion,
+          value: prepared.value,
+        })
+      );
+    } catch (error) {
+      if (myGeneration !== sessionGeneration || myAttempt !== commitAttemptId) {
+        return false;
+      }
+      session.value = {
+        ...prepared.session,
+        submitting: false,
+        errorMessage: formatTransportError(error, 'base.grid.edit.submitFailed'),
+      };
       return false;
     }
 
+    if (myGeneration !== sessionGeneration || myAttempt !== commitAttemptId) {
+      return false;
+    }
+
+    if (writeResult.kind === 'timeout') {
+      // 推进尝试号，确保超时之后迟到的旧回执不会覆盖用户后续重试结果。
+      commitAttemptId += 1;
+      session.value = {
+        ...prepared.session,
+        submitting: false,
+        errorMessage: formatGridMessage(getTranslate(), 'base.grid.edit.submitTimeout'),
+      };
+      return false;
+    }
+
+    const receipt = writeResult.value;
     const outcome = applyEditWriteReceipt(prepared.session, receipt);
     if (outcome.done) {
       options.applyConfirmedWrite(
@@ -147,16 +272,44 @@ export function useGridEditController(options: GridEditControllerOptions) {
         outcome.version
       );
       sessionGeneration += 1;
+      invalidatePendingAttempts();
       session.value = null;
       return true;
     }
 
     if (!receipt.ok && receipt.code === 'version_conflict') {
-      const latest = await readLatestCellState(current.rowId, current.columnId);
-      if (myGeneration !== sessionGeneration) {
+      let latestResult: TimedResult<Awaited<ReturnType<typeof readLatestCellState>>>;
+      try {
+        latestResult = await runWithTimeout(() =>
+          readLatestCellState(current.rowId, current.columnId)
+        );
+      } catch (error) {
+        if (myGeneration !== sessionGeneration || myAttempt !== commitAttemptId) {
+          return false;
+        }
+        session.value = {
+          ...outcome.session,
+          submitting: false,
+          errorMessage: formatTransportError(error, 'base.grid.edit.conflictReadFailed'),
+        };
         return false;
       }
-      session.value = attachEditConflict(outcome.session, latest, options.registry.value);
+
+      if (myGeneration !== sessionGeneration || myAttempt !== commitAttemptId) {
+        return false;
+      }
+
+      if (latestResult.kind === 'timeout') {
+        commitAttemptId += 1;
+        session.value = {
+          ...outcome.session,
+          submitting: false,
+          errorMessage: formatGridMessage(getTranslate(), 'base.grid.edit.conflictReadTimeout'),
+        };
+        return false;
+      }
+
+      session.value = attachEditConflict(outcome.session, latestResult.value, options.registry.value);
       return false;
     }
 
@@ -180,6 +333,7 @@ export function useGridEditController(options: GridEditControllerOptions) {
     if (!sync) return false;
 
     sessionGeneration += 1;
+    invalidatePendingAttempts();
     session.value = null;
     if (sync.rowMissing) {
       options.refreshAfterMissingRow?.();

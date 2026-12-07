@@ -61,6 +61,11 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.conflict.emptyValue': '（空）',
   'base.grid.conflict.useMine': '用我的',
   'base.grid.conflict.useLatest': '用最新的',
+  'base.grid.edit.submitFailed': '提交失败：{reason}，可重试。',
+  'base.grid.edit.submitUnknownError': '提交失败，连接可能已断开，可重试。',
+  'base.grid.edit.submitTimeout': '提交超时，连接可能已断开，可重试或取消。',
+  'base.grid.edit.conflictReadFailed': '检测到版本冲突，但读取最新值失败：{reason}，可重试。',
+  'base.grid.edit.conflictReadTimeout': '检测到版本冲突，但读取最新值超时，请稍后重试。',
 } as const;
 
 export type GridMessageKey = keyof typeof GRID_MESSAGES_ZH;
@@ -127,6 +132,13 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.conflict.emptyValue': '(Empty)',
   'base.grid.conflict.useMine': 'Use mine',
   'base.grid.conflict.useLatest': 'Use latest',
+  'base.grid.edit.submitFailed': 'Submit failed: {reason}. You can retry.',
+  'base.grid.edit.submitUnknownError': 'Submit failed. Connection may have been lost; please retry.',
+  'base.grid.edit.submitTimeout': 'Submit timed out. Connection may have been lost; retry or cancel.',
+  'base.grid.edit.conflictReadFailed':
+    'Version conflict detected, but loading the latest value failed: {reason}. You can retry.',
+  'base.grid.edit.conflictReadTimeout':
+    'Version conflict detected, but loading the latest value timed out. Please retry.',
 };
 
 export function isGridMessageKey(value: string): value is GridMessageKey {

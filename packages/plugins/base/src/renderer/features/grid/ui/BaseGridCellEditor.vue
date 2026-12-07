@@ -145,6 +145,18 @@ watch(
   }
 );
 
+watch(
+  () => props.submitting,
+  (submitting, wasSubmitting) => {
+    // 提交抛错或超时退回可重试态时，输入框由 disabled 恢复，自动归还焦点方便直接按键重试。
+    if (!wasSubmitting || submitting || props.conflict) return;
+    void nextTick(() => {
+      const el = props.multiline ? textareaRef.value : inputRef.value;
+      el?.focus({ preventScroll: true });
+    });
+  }
+);
+
 onMounted(() => {
   const el = props.multiline ? textareaRef.value : inputRef.value;
   if (!el) return;
