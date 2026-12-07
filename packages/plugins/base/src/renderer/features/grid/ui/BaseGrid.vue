@@ -124,6 +124,7 @@ const {
   handleEditorBlurOutside,
   isGridCellActive,
   isGridCellSelected,
+  ensureRowActiveForDetail,
   exposed,
 } = useGridRuntime({
   table: computed(() => props.table),
@@ -279,6 +280,11 @@ function deleteSelectedLabel(): string {
   return count > 1
     ? tGrid('base.grid.row.deleteSelectedAria', { count })
     : tGrid('base.grid.row.deleteCurrentAria');
+}
+
+function handleOpenRowDetail(rowIndex: number, rowId: string): void {
+  ensureRowActiveForDetail(rowIndex);
+  emit('openRowDetail', rowId);
 }
 
 defineExpose(exposed);
@@ -499,7 +505,7 @@ defineExpose(exposed);
                 :label="tGrid('base.grid.row.expandDetailAria')"
                 data-row-action="expand-detail"
                 :data-row-id="item.record.rowId"
-                @click.stop="emit('openRowDetail', item.record.rowId)"
+                @click.stop="handleOpenRowDetail(item.slot.index, item.record.rowId)"
               >
                 <FullscreenIcon />
               </IconButton>

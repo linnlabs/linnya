@@ -1,0 +1,448 @@
+<script setup lang="ts">
+import type { JsonValue } from '@app/schemas';
+import {
+  DETAIL_PANE_CLASSES,
+  IconButton,
+  NavList,
+  NavListItem,
+  SkeletonRows,
+  useEscapeLayer,
+  useHoverTooltipService,
+} from '@linnya/renderer-ui';
+import { ChevronIcon, CloseIcon, LinkIcon } from '@linnya/renderer-ui/icons';
+import { computed, nextTick, ref, watch } from 'vue';
+import {
+  BaseGridCellEditor,
+  DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+  formatCellSourceSummary,
+  resolveCellEditorRegistration,
+  resolveGridText,
+  type BaseGridColumn,
+  type BaseGridTableSource,
+  type GridCellEditorRegistry,
+  type GridEditCommitReason,
+  type GridTranslateFn,
+} from '../../grid';
+import {
+  defaultRecordDetailTranslate,
+  formatRecordDetailMessage,
+  type RecordDetailMessageKey,
+} from '../definitions/recordDetailMessages';
+import { useRecordDetail } from '../orchestration/useRecordDetail';
+import BaseRecordDetailFieldRow from './BaseRecordDetailFieldRow.vue';
+import BaseRecordDetailPopover from './BaseRecordDetailPopover.vue';
+
+const props = withDefaults(
+  defineProps<{
+    table: BaseGridTableSource;
+    rowId: string | null;
+    columns: readonly BaseGridColumn[];
+    hiddenColumns?: readonly BaseGridColumn[];
+    editorRegistry?: GridCellEditorRegistry;
+    restoreFocus?: () => void;
+    translate?: GridTranslateFn;
+  }>(),
+  {
+    hiddenColumns: () => [],
+    editorRegistry: () => DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+    restoreFocus: undefined,
+    translate: defaultRecordDetailTranslate,
+  }
+);
+
+const emit = defineEmits<{
+  close: [];
+  selectRow: [rowId: string];
+}>();
+
+function tDetail(
+  key: RecordDetailMessageKey,
+  params?: Readonly<Record<string, string | number>>
+): string {
+  return formatRecordDetailMessage(props.translate, key, params);
+}
+
+useHoverTooltipService();
+
+const panelRef = ref<HTMLElement | null>(null);
+const popoverAnchorEl = ref<HTMLElement | null>(null);
+let savedFocusTarget: HTMLElement | null = null;
+
+const detail = useRecordDetail({
+  table: computed(() => props.table),
+  rowId: computed(() => props.rowId),
+  columns: computed(() => props.columns),
+  hiddenColumns: computed(() => props.hiddenColumns ?? props.table.hiddenColumns ?? []),
+  editorRegistry: computed(() => props.editorRegistry),
+  translate: computed(() => props.translate),
+  onSelectRow: nextRowId => emit('selectRow', nextRowId),
+});
+
+const titleRegistration = computed(() =>
+  detail.titleEntry.value
+    ? resolveCellEditorRegistration(props.editorRegistry, detail.titleEntry.value.column.type)
+    : null
+);
+
+const titleText = computed(() => {
+  const rec = detail.record.value;
+  const entry = detail.titleEntry.value;
+  const reg = titleRegistration.value;
+  if (!rec || !entry || !reg) return '';
+  const text = reg
+    .formatDisplay(rec.cells[entry.column.id], {
+      column: entry.column,
+      presentationText: rec.presentation?.[entry.column.id]?.text,
+      translate: props.translate,
+    })
+    .trim();
+  return text || tDetail('base.detail.untitled');
+});
+
+const titleEditable = computed(() =>
+  Boolean(titleRegistration.value?.editable && !detail.titleEntry.value?.column.readonly)
+);
+
+const isEditingTitle = computed(() => {
+  const session = detail.editController.session.value;
+  const entry = detail.titleEntry.value;
+  return Boolean(
+    session &&
+      entry &&
+      session.interactionMode === 'inline-text' &&
+      session.columnId === entry.column.id
+  );
+});
+
+const titleSourceSummary = computed(() => {
+  const rec = detail.record.value;
+  const entry = detail.titleEntry.value;
+  if (!rec || !entry) return null;
+  return formatCellSourceSummary(rec.sources?.[entry.column.id], props.translate);
+});
+
+const titleEditError = computed(() => {
+  const raw = detail.editController.session.value?.errorMessage;
+  return raw ? resolveGridText(props.translate, raw) : null;
+});
+
+const transientEditError = computed(() => {
+  const raw = detail.editController.transientError.value;
+  return raw ? resolveGridText(props.translate, raw) : null;
+});
+
+const positionText = computed(() => {
+  const { index, total } = detail.nav.value;
+  if (index === null) return tDetail('base.detail.outOfView');
+  return tDetail('base.detail.position', { current: index + 1, total });
+});
+
+function captureOriginFocus(): void {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement)) {
+    savedFocusTarget = null;
+    return;
+  }
+  const cell = active.closest<HTMLElement>('[role="gridcell"]');
+  savedFocusTarget = cell ?? active;
+}
+
+function restoreOriginFocus(): void {
+  const target = savedFocusTarget;
+  savedFocusTarget = null;
+  if (props.restoreFocus) {
+    props.restoreFocus();
+    return;
+  }
+  if (target && target.isConnected) {
+    target.focus({ preventScroll: true });
+  }
+}
+
+function requestClose(): void {
+  detail.editController.cancelEdit();
+  popoverAnchorEl.value = null;
+  emit('close');
+  void nextTick(() => {
+    restoreOriginFocus();
+  });
+}
+
+function activateField(column: BaseGridColumn, anchorEl: HTMLElement): void {
+  const rec = detail.record.value;
+  if (!rec) return;
+  const reg = resolveCellEditorRegistration(props.editorRegistry, column.type);
+  if (!reg.editable || column.readonly) return;
+
+  if (reg.interactionMode === 'checkbox-toggle') {
+    void detail.editController.toggleCheckboxCell({ rowIndex: 0, column });
+    return;
+  }
+
+  popoverAnchorEl.value = reg.interactionMode === 'popover' ? anchorEl : null;
+  detail.editController.startEdit({ rowIndex: 0, column });
+}
+
+function activateTitleEdit(): void {
+  const entry = detail.titleEntry.value;
+  if (!entry || !titleEditable.value || isEditingTitle.value) return;
+  popoverAnchorEl.value = null;
+  detail.editController.startEdit({ rowIndex: 0, column: entry.column });
+}
+
+function handleCommit(_reason: GridEditCommitReason): void {
+  void detail.editController.commitEdit().then(done => {
+    if (done) popoverAnchorEl.value = null;
+  });
+}
+
+function handleCommitValue(value: JsonValue, _reason: GridEditCommitReason): void {
+  void detail.editController.commitValue(value).then(done => {
+    if (done) popoverAnchorEl.value = null;
+  });
+}
+
+function handleCancelEdit(): void {
+  detail.editController.cancelEdit();
+  popoverAnchorEl.value = null;
+}
+
+function handleBlurOutside(): void {
+  void detail.editController.commitEdit().then(done => {
+    if (done) popoverAnchorEl.value = null;
+  });
+}
+
+watch(
+  () => props.rowId,
+  (nextId, prevId) => {
+    if (nextId && !prevId) {
+      captureOriginFocus();
+      void nextTick(() => {
+        panelRef.value?.focus({ preventScroll: true });
+      });
+    }
+    if (!nextId) {
+      popoverAnchorEl.value = null;
+    }
+  },
+  { immediate: true }
+);
+
+useEscapeLayer({
+  active: computed(() => Boolean(props.rowId) && !detail.editController.session.value),
+  onEscape: requestClose,
+});
+</script>
+
+<template>
+  <aside
+    v-if="rowId"
+    ref="panelRef"
+    :class="[DETAIL_PANE_CLASSES.root, 'base-record-detail']"
+    role="complementary"
+    tabindex="-1"
+    :aria-label="tDetail('base.detail.aria')"
+    data-record-detail-panel="true"
+    :data-record-detail-row-id="rowId"
+  >
+    <header :class="DETAIL_PANE_CLASSES.head">
+      <div class="base-record-detail__title-wrap">
+        <div
+          v-if="detail.titleEntry.value && detail.record.value && isEditingTitle && detail.editController.session.value"
+          class="base-record-detail__title-editor"
+        >
+          <BaseGridCellEditor
+            :draft="detail.editController.session.value.draft"
+            :input-mode="titleRegistration?.inputMode ?? 'text'"
+            :align="titleRegistration?.align ?? 'left'"
+            :error-message="titleEditError"
+            :conflict="detail.editController.session.value.conflict"
+            :submitting="detail.editController.session.value.submitting"
+            :field-label="detail.titleEntry.value.column.label"
+            :translate="translate"
+            @update:draft="detail.editController.setDraft"
+            @commit="handleCommit"
+            @cancel="handleCancelEdit"
+            @resolve-conflict-use-mine="() => void detail.editController.resolveConflictUseMine()"
+            @resolve-conflict-use-latest="detail.editController.resolveConflictUseLatest"
+            @blur-outside="handleBlurOutside"
+          />
+        </div>
+        <div v-else class="base-record-detail__title-row">
+          <h2
+            :class="[
+              DETAIL_PANE_CLASSES.title,
+              'base-record-detail__title-trigger',
+              { 'base-record-detail__title-trigger--readonly': !titleEditable },
+            ]"
+            :tabindex="titleEditable ? 0 : undefined"
+            data-detail-title="true"
+            @click="activateTitleEdit"
+            @keydown.enter.prevent="activateTitleEdit"
+          >
+            {{ titleText || tDetail('base.detail.loading') }}
+          </h2>
+          <span
+            v-if="titleSourceSummary"
+            class="base-record-detail__source-pill"
+            :class="`base-record-detail__source-pill--${titleSourceSummary.kind}`"
+            data-detail-title-source="true"
+            :data-linnya-tooltip="titleSourceSummary.detailText"
+            :aria-label="titleSourceSummary.detailText"
+          >
+            {{ titleSourceSummary.shortLabel }}
+          </span>
+        </div>
+      </div>
+
+      <div class="base-record-detail__head-actions">
+        <IconButton
+          size="xs"
+          variant="ghost"
+          :disabled="!detail.nav.value.canPrev"
+          :label="tDetail('base.detail.prevAria')"
+          data-detail-nav="prev"
+          @click="() => void detail.goPrev()"
+        >
+          <ChevronIcon direction="up" />
+        </IconButton>
+        <IconButton
+          size="xs"
+          variant="ghost"
+          :disabled="!detail.nav.value.canNext"
+          :label="tDetail('base.detail.nextAria')"
+          data-detail-nav="next"
+          @click="() => void detail.goNext()"
+        >
+          <ChevronIcon direction="down" />
+        </IconButton>
+        <IconButton
+          size="xs"
+          variant="ghost"
+          :label="tDetail('base.detail.closeAria')"
+          data-detail-close="true"
+          @click="requestClose"
+        >
+          <CloseIcon />
+        </IconButton>
+      </div>
+    </header>
+
+    <p :class="DETAIL_PANE_CLASSES.meta" data-detail-position="true">
+      {{ positionText }}
+      <span v-if="detail.record.value?.inTrash" class="base-record-detail__trash-badge">
+        {{ tDetail('base.detail.inTrash') }}
+      </span>
+    </p>
+
+    <p v-if="detail.loadError.value" :class="DETAIL_PANE_CLASSES.note" role="alert">
+      {{ detail.loadError.value }}
+    </p>
+    <p v-else-if="detail.notFound.value" :class="DETAIL_PANE_CLASSES.note" role="status">
+      {{ tDetail('base.detail.notFound') }}
+    </p>
+    <p v-if="transientEditError" class="base-record-detail__error" role="alert">
+      {{ transientEditError }}
+    </p>
+
+    <div
+      :class="[DETAIL_PANE_CLASSES.body, { 'is-stale': detail.isStale.value }]"
+      data-detail-body="true"
+    >
+      <SkeletonRows
+        v-if="detail.loading.value && !detail.record.value"
+        :label="tDetail('base.detail.loading')"
+        :rows="6"
+      />
+
+      <template v-else-if="detail.record.value">
+        <section :class="DETAIL_PANE_CLASSES.section" data-detail-section="fields">
+          <h3 :class="DETAIL_PANE_CLASSES.label">
+            {{ tDetail('base.detail.fieldsSection') }}
+            <span :class="DETAIL_PANE_CLASSES.labelCount">
+              {{ detail.fieldEntries.value.length }}
+            </span>
+          </h3>
+          <div class="base-record-detail__fields">
+            <BaseRecordDetailFieldRow
+              v-for="entry in detail.fieldEntries.value"
+              :key="entry.column.id"
+              :entry="entry"
+              :record="detail.record.value"
+              :table="table"
+              :editor-registry="editorRegistry"
+              :edit-session="detail.editController.session.value"
+              :translate="translate"
+              @activate="anchor => activateField(entry.column, anchor)"
+              @update:draft="detail.editController.setDraft"
+              @commit="handleCommit"
+              @cancel="handleCancelEdit"
+              @resolve-conflict-use-mine="() => void detail.editController.resolveConflictUseMine()"
+              @resolve-conflict-use-latest="detail.editController.resolveConflictUseLatest"
+              @blur-outside="handleBlurOutside"
+            />
+          </div>
+        </section>
+
+        <section :class="DETAIL_PANE_CLASSES.section" data-detail-section="backlinks">
+          <h3 :class="DETAIL_PANE_CLASSES.label">
+            {{ tDetail('base.detail.backlinksSection') }}
+            <span :class="DETAIL_PANE_CLASSES.labelCount" data-detail-backlinks-count="true">
+              {{ detail.backlinks.value.length }}
+            </span>
+          </h3>
+
+          <p v-if="!detail.backlinksAvailable.value" :class="DETAIL_PANE_CLASSES.note">
+            {{ tDetail('base.detail.backlinksUnavailable') }}
+          </p>
+          <p v-else-if="detail.backlinksError.value" :class="DETAIL_PANE_CLASSES.note" role="alert">
+            {{ detail.backlinksError.value }}
+          </p>
+          <SkeletonRows
+            v-else-if="detail.backlinksLoading.value && detail.backlinks.value.length === 0"
+            :label="tDetail('base.detail.loading')"
+            :rows="2"
+          />
+          <p v-else-if="detail.backlinks.value.length === 0" :class="DETAIL_PANE_CLASSES.note">
+            {{ tDetail('base.detail.backlinksEmpty') }}
+          </p>
+          <NavList v-else role="list" :aria-label="tDetail('base.detail.backlinksSection')">
+            <NavListItem
+              v-for="item in detail.backlinks.value"
+              :key="`${item.rowId}:${item.fieldId}`"
+              role="listitem"
+              :disabled="!item.inSameTable"
+              :data-detail-backlink-row="item.rowId"
+              @click="item.inSameTable && emit('selectRow', item.rowId)"
+            >
+              <template #icon><LinkIcon /></template>
+              {{ item.title }}
+              <template #trailing>
+                <span class="base-record-detail__backlink-meta">
+                  {{ tDetail('base.detail.backlinkFieldPrefix', { field: item.fieldLabel }) }}
+                </span>
+              </template>
+            </NavListItem>
+          </NavList>
+        </section>
+      </template>
+    </div>
+
+    <BaseRecordDetailPopover
+      v-if="detail.editController.session.value?.interactionMode === 'popover' && popoverAnchorEl"
+      :session="detail.editController.session.value"
+      :table="table"
+      :anchor-el="popoverAnchorEl"
+      :translate="translate"
+      @update:draft="detail.editController.setDraft"
+      @update:draft-value="detail.editController.setDraftValue"
+      @update:filter-query="detail.editController.setFilterQuery"
+      @commit="handleCommit"
+      @commit-value="handleCommitValue"
+      @cancel="handleCancelEdit"
+      @resolve-conflict-use-mine="() => void detail.editController.resolveConflictUseMine()"
+      @resolve-conflict-use-latest="detail.editController.resolveConflictUseLatest"
+    />
+  </aside>
+</template>

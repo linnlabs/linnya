@@ -1,0 +1,215 @@
+/*
+ * 记录详情面板的业务布局样式。详情栏外观本身完全复用 @linnya/renderer-ui 的 DETAIL_PANE_CLASSES
+ * （.linnya-ui-detail-pane*），此处只定义栏宽、顶部操作条、字段行与每格来源的内联排布。
+ */
+
+.base-record-detail {
+  width: 380px;
+  max-width: 48vw;
+  height: 100%;
+  padding-right: var(--space-4);
+  padding-bottom: var(--space-5);
+  background-color: var(--color-bg-default);
+  outline: none;
+}
+
+.base-record-detail__title-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.base-record-detail__title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.base-record-detail__title-trigger {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: var(--space-0-5) var(--space-1);
+  margin: calc(-1 * var(--space-0-5)) calc(-1 * var(--space-1));
+  border-radius: var(--radius-sm);
+  cursor: text;
+}
+
+.base-record-detail__title-trigger:hover {
+  background-color: var(--color-bg-hover);
+}
+
+.base-record-detail__title-trigger--readonly {
+  cursor: default;
+}
+
+.base-record-detail__title-trigger--readonly:hover {
+  background-color: transparent;
+}
+
+.base-record-detail__title-editor {
+  position: relative;
+  width: 100%;
+  min-height: var(--control-height-lg);
+}
+
+.base-record-detail__head-actions {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0-5);
+  margin-top: var(--space-0-5);
+}
+
+.base-record-detail__nav-counter {
+  padding: 0 var(--space-1);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.base-record-detail__trash-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning-text);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.base-record-detail__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.base-record-detail__field {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  border-bottom: var(--border-width-hairline) solid var(--color-border-light);
+}
+
+.base-record-detail__field-key {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+  padding-top: var(--space-1);
+}
+
+.base-record-detail__field-name {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  overflow-wrap: anywhere;
+}
+
+.base-record-detail__field-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.base-record-detail__hidden-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-subtle);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.base-record-detail__source-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-1-5);
+  border: var(--border-width-hairline) solid var(--color-border-light);
+  border-radius: var(--radius-full);
+  background-color: var(--color-bg-elevated);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  white-space: nowrap;
+}
+
+.base-record-detail__source-pill--run {
+  border-color: var(--color-border-accent-light);
+  background-color: var(--color-accent-bg-subtle);
+  color: var(--color-accent);
+}
+
+.base-record-detail__source-pill--generation {
+  border-color: var(--color-warning);
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+
+.base-record-detail__field-value {
+  position: relative;
+  min-width: 0;
+  min-height: var(--control-height-sm);
+  display: flex;
+  align-items: center;
+  padding: var(--space-0-5) var(--space-1-5);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+  overflow-wrap: anywhere;
+}
+
+.base-record-detail__field-value--editable {
+  cursor: pointer;
+}
+
+.base-record-detail__field-value--editable:hover {
+  background-color: var(--color-bg-hover);
+}
+
+.base-record-detail__field-value--editing {
+  padding: 0;
+  background-color: transparent;
+}
+
+.base-record-detail__field-value--editing:hover {
+  background-color: transparent;
+}
+
+.base-record-detail__field-empty {
+  color: var(--color-text-muted);
+}
+
+.base-record-detail__field-plain {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.base-record-detail__field-plain--numeric {
+  font-variant-numeric: tabular-nums;
+}
+
+.base-record-detail__error {
+  margin: var(--space-1-5) 0 0;
+  color: var(--color-error-text);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+}
+
+.base-record-detail__backlink-meta {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  white-space: nowrap;
+}

@@ -502,6 +502,29 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     void selectionAndKeyboard.onBodyMouseDown(event);
   }
 
+  function focusActiveCell(): boolean {
+    const viewport = viewportRef.value;
+    if (!viewport) return false;
+    const activeCell = viewport.querySelector<HTMLElement>('[role="gridcell"][tabindex="0"]');
+    if (activeCell) {
+      activeCell.focus({ preventScroll: true });
+      return true;
+    }
+    viewport.focus({ preventScroll: true });
+    return true;
+  }
+
+  function ensureRowActiveForDetail(rowIndex: number): void {
+    const current = selectionAndKeyboard.selectionState.value.active;
+    if (current && current.rowIndex === rowIndex) return;
+    selectionAndKeyboard.selectRangeBounds({
+      startRow: rowIndex,
+      endRow: rowIndex,
+      startCol: 0,
+      endCol: 0,
+    });
+  }
+
   return {
     viewportRef,
     resolvedColumns: columnLayout.resolvedColumns,
@@ -552,7 +575,9 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     handleEditorBlurOutside: selectionAndKeyboard.handleEditorBlurOutside,
     isGridCellActive: selectionAndKeyboard.isGridCellActive,
     isGridCellSelected: selectionAndKeyboard.isGridCellSelected,
+    ensureRowActiveForDetail,
     exposed: {
+      focusActiveCell,
       getVisibleRowRange: viewportScroll.getVisibleRowRange,
       isVisibleRangeLoaded,
       getScrollMetrics: viewportScroll.getScrollMetrics,

@@ -1,0 +1,242 @@
+// @vitest-environment jsdom
+import type { JsonValue } from '@app/schemas';
+import { DETAIL_PANE_CLASSES } from '@linnya/renderer-ui';
+import { SHARED_COMPONENT_LOCALIZATION_PORT_KEY } from '@linnya/renderer-ui/localization';
+import type { BaseRowWindowSource, BaseWindowRow } from '@plugin/base/shared';
+import { createApp, h, nextTick, ref } from 'vue';
+import { describe, expect, it, vi } from 'vitest';
+import { BaseGrid, type BaseGridColumn, type BaseGridTableSource } from '../../grid';
+import BaseRecordDetailPanel from './BaseRecordDetailPanel.vue';
+
+function createSharedFixture(initialRows: readonly BaseWindowRow[]) {
+  const rows = initialRows.map(r => ({ ...r, cells: { ...r.cells } }));
+  const writes: { readonly rowId: string; readonly columnId: string; readonly value: JsonValue }[] =
+    [];
+
+  const source: BaseRowWindowSource = {
+    async readWindow(req) {
+      const start = req.window.kind === 'range' ? req.window.start : 0;
+      return {
+        start,
+        rows: rows.slice(start, start + req.window.limit).map(r => {
+          const cells: Record<string, JsonValue> = {};
+          for (const id of req.columnIds) cells[id] = r.cells[id] ?? null;
+          return { ...r, cells };
+        }),
+        nextCursor: null,
+      };
+    },
+    async count() {
+      return rows.length;
+    },
+    async locate(_q, rowId) {
+      const idx = rows.findIndex(r => r.rowId === rowId);
+      return idx >= 0 ? idx : null;
+    },
+    async readBacklinks(_cid, rowId) {
+      if (rowId === 'r0') return [{ id: 'r1', fieldId: 'c_rel' }];
+      return [];
+    },
+    subscribe() {
+      return () => {};
+    },
+    async writeCell(req) {
+      const row = rows.find(r => r.rowId === req.rowId);
+      if (!row) return { ok: false, code: 'not_found', message: 'not found' };
+      row.version += 1;
+      row.cells = { ...row.cells, [req.columnId]: req.value };
+      writes.push({ rowId: req.rowId, columnId: req.columnId, value: req.value });
+      return { ok: true, result: { rowId: row.rowId, columnId: req.columnId, version: row.version } };
+    },
+  };
+
+  return { source, writes };
+}
+
+describe('BaseRecordDetailPanel with BaseGrid', () => {
+  it('opens from row expand, uses DETAIL_PANE_CLASSES, edits hidden & visible fields with shared editors, navigates rows, and restores focus to original grid cell on Escape', async () => {
+    const { source, writes } = createSharedFixture([
+      {
+        rowId: 'r0',
+        version: 1,
+        cells: { c0: '章节审校', c1: 1200, c2: '隐藏字段内容', c_chk: false, c_rel: null },
+        sources: {
+          c0: { kind: 'user' },
+          c1: { kind: 'run', runId: 'run_42' },
+          c2: {
+            kind: 'generation',
+            modelId: 'linnya-writer',
+            batchId: 'b_9',
+            settingsRevision: 1,
+            inputRevision: 1,
+          },
+        },
+      },
+      {
+        rowId: 'r1',
+        version: 1,
+        cells: { c0: '下游任务', c1: 2400, c2: '另一条隐藏内容', c_chk: true, c_rel: null },
+      },
+    ]);
+
+    const visibleColumns: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '任务标题', type: 'text', width: 180 },
+      { id: 'c1', label: '预算', type: 'number', width: 120 },
+      { id: 'c_chk', label: '已审核', type: 'checkbox', width: 80 },
+    ];
+    const hiddenColumns: readonly BaseGridColumn[] = [
+      { id: 'c2', label: '内部说明', type: 'text', width: 160 },
+      { id: 'c_rel', label: '前置任务', type: 'relation', width: 180 },
+    ];
+    const table: BaseGridTableSource = {
+      source,
+      containerId: 'tbl_detail',
+      columnIds: visibleColumns.map(c => c.id),
+      hiddenColumns,
+      sorts: [],
+    };
+
+    const openRowId = ref<string | null>(null);
+    const gridRef = ref<InstanceType<typeof BaseGrid> | null>(null);
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h('div', { style: { display: 'flex' } }, [
+          h(BaseGrid, {
+            ref: gridRef,
+            table,
+            columns: visibleColumns,
+            hiddenColumns,
+            onOpenRowDetail: (id: string) => {
+              openRowId.value = id;
+            },
+          }),
+          h(BaseRecordDetailPanel, {
+            table,
+            rowId: openRowId.value,
+            columns: visibleColumns,
+            hiddenColumns,
+            restoreFocus: () => {
+              gridRef.value?.focusActiveCell();
+            },
+            onClose: () => {
+              openRowId.value = null;
+            },
+            onSelectRow: (id: string) => {
+              openRowId.value = id;
+            },
+          }),
+        ]),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_key, fallback) => fallback,
+    });
+
+    try {
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(360);
+      vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800);
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(360);
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(800);
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 800,
+        bottom: 360,
+        width: 800,
+        height: 360,
+        toJSON: () => ({}),
+      });
+
+      app.mount(host);
+      await nextTick();
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-row-id="r0"][data-column-id="c0"]')).not.toBeNull();
+      });
+
+      // 悬停第 0 行并点行首“展开”按钮打开右侧详情面板。
+      const row0 = host.querySelector<HTMLElement>('.base-grid__row[data-row-index="0"]')!;
+      row0.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+      await nextTick();
+      const expandBtn = host.querySelector<HTMLButtonElement>(
+        '[data-row-action="expand-detail"][data-row-id="r0"]'
+      );
+      expect(expandBtn).not.toBeNull();
+      expandBtn?.click();
+      await nextTick();
+
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-detail-title="true"]')?.textContent?.trim()).toBe('章节审校');
+      });
+
+      // 校验使用 @linnya/renderer-ui 的 DETAIL_PANE_CLASSES 外观原语。
+      const panel = host.querySelector<HTMLElement>('[data-record-detail-panel="true"]')!;
+      expect(panel.classList.contains(DETAIL_PANE_CLASSES.root)).toBe(true);
+      expect(panel.querySelector(`.${DETAIL_PANE_CLASSES.head}`)).not.toBeNull();
+      expect(panel.querySelector(`.${DETAIL_PANE_CLASSES.title}`)).not.toBeNull();
+      expect(panel.querySelector(`.${DETAIL_PANE_CLASSES.body}`)).not.toBeNull();
+      expect(panel.querySelector(`.${DETAIL_PANE_CLASSES.section}`)).not.toBeNull();
+
+      // 隐藏列 c2 在详情面板里完整呈现并带隐藏标记和生成来源徽标。
+      const hiddenField = panel.querySelector<HTMLElement>('[data-detail-field-id="c2"]');
+      expect(hiddenField?.textContent).toContain('隐藏字段内容');
+      expect(hiddenField?.querySelector('[data-detail-hidden-tag="true"]')).not.toBeNull();
+      expect(
+        hiddenField?.querySelector<HTMLElement>('[data-detail-field-source="true"]')?.dataset
+          .detailSourceKind
+      ).toBe('generation');
+
+      // 被引用列表显示 r1 经“前置任务”字段指向 r0。
+      await vi.waitFor(() => {
+        expect(panel.querySelector('[data-detail-backlink-row="r1"]')?.textContent).toContain(
+          '下游任务'
+        );
+      });
+
+      // 点击勾选列直接复用同一套编辑控制器切换值。
+      panel.querySelector<HTMLElement>('[data-detail-value-trigger="c_chk"]')?.click();
+      await vi.waitFor(() => {
+        expect(writes).toContainEqual({ rowId: 'r0', columnId: 'c_chk', value: true });
+      });
+
+      // 点击隐藏列进入编辑态后，先按一次 Esc 只取消编辑，面板保持打开。
+      panel.querySelector<HTMLElement>('[data-detail-value-trigger="c2"]')?.click();
+      await nextTick();
+      const editorInput = panel.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+        '.base-grid__editor-input, .base-grid__editor-textarea'
+      );
+      expect(editorInput).not.toBeNull();
+      editorInput?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await nextTick();
+      expect(openRowId.value).toBe('r0');
+
+      // 点击“下一条”切换到 r1，再点“上一条”回到 r0。
+      panel.querySelector<HTMLButtonElement>('[data-detail-nav="next"]')?.click();
+      await vi.waitFor(() => {
+        expect(openRowId.value).toBe('r1');
+        expect(host.querySelector('[data-detail-title="true"]')?.textContent?.trim()).toBe('下游任务');
+      });
+      panel.querySelector<HTMLButtonElement>('[data-detail-nav="prev"]')?.click();
+      await vi.waitFor(() => {
+        expect(openRowId.value).toBe('r0');
+      });
+
+      // 非编辑态按 Esc 关闭面板，并把焦点归还到原网格单元格。
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await nextTick();
+      await nextTick();
+      expect(openRowId.value).toBeNull();
+      expect(host.querySelector('[data-record-detail-panel="true"]')).toBeNull();
+      const focused = document.activeElement as HTMLElement | null;
+      expect(focused?.getAttribute('role')).toBe('gridcell');
+      expect(focused?.dataset.rowId).toBe('r0');
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
+    }
+  });
+});

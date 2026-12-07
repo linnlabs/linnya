@@ -449,6 +449,16 @@ export function createAllTypesDevPreset(options: {
   const source: BaseRowWindowSource = {
     layoutTarget: { viewId: 'v_all_types', expectedLayoutRevision: 1 },
     operations,
+    async readBacklinks(_containerId, rowId) {
+      if (delayMs > 0) await sleep(delayMs);
+      if (!rowId) return [];
+      const idx = parseIndex(rowId);
+      if (idx === null) return [];
+      const links: { readonly id: string; readonly fieldId: string }[] = [];
+      if (idx + 1 < totalRows) links.push({ id: `r${idx + 1}`, fieldId: 'c9' });
+      if (idx + 3 < totalRows) links.push({ id: `r${idx + 3}`, fieldId: 'c9' });
+      return links;
+    },
     async groups(query, columnId) {
       if (delayMs > 0) await sleep(delayMs);
       const version = { dataRevision, definitionRevision: 1, orderRevision: 1 };

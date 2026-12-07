@@ -323,7 +323,14 @@ export type {
 } from './functions/gridGrouping';
 export { formatCellSourceSummary } from './functions/gridCellSource';
 export type { GridCellSourceSummary } from './functions/gridCellSource';
+export { useGridEditController } from './orchestration/useGridEditController';
+export type { GridEditControllerOptions } from './orchestration/useGridEditController';
 export type { GridFindMatch, GridFindToolbarState } from './orchestration/useGridFind';
 export type { GridPendingRowRestore } from './orchestration/useGridStructureOps';
 export { default as BaseGrid } from './ui/BaseGrid.vue';
+export { default as BaseGridCellDisplay } from './ui/BaseGridCellDisplay.vue';
+export { default as BaseGridCellEditor } from './ui/BaseGridCellEditor.vue';
+export { default as BaseGridCellSourceBadge } from './ui/BaseGridCellSourceBadge.vue';
+export { default as BaseGridChoiceAndDateEditor } from './ui/editors/BaseGridChoiceAndDateEditor.vue';
+export { default as BaseGridStructuredEditor } from './ui/editors/BaseGridStructuredEditor.vue';
 export { default as BaseGridViewToolbar } from './ui/BaseGridViewToolbar.vue';

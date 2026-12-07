@@ -30,12 +30,17 @@ import {
   type RowWindowCacheStats,
 } from '../features/grid';
 import '../features/grid/styles/baseGrid.css';
+import { BaseRecordDetailPanel } from '../features/recordDetail';
+import '../features/recordDetail/styles/baseRecordDetail.css';
 import { baseText } from '../features/localization/messages';
 import { createAllTypesDevPreset } from './devAllTypesPreset';
 import { applyDevVisibleColumns, createDevGridFixture } from './devGridAdapter';
 
 interface BaseGridDevHandle {
   getVisibleRowRange(): BaseGridVisibleRowRange;
+  focusActiveCell(): boolean;
+  getOpenDetailRowId(): string | null;
+  setOpenDetailRowId(rowId: string | null): void;
   isVisibleRangeLoaded(): boolean;
   getScrollMetrics(): BaseGridScrollMetrics;
   getHorizontalMetrics(): HorizontalScrollMetrics;
@@ -136,6 +141,13 @@ const readonlyColumnId = params.get('readonlyCol');
 const stalePreviewOnce = params.get('stalePreviewOnce') === '1';
 const showToolbar = params.get('toolbar') === '1';
 const initialGroupColumnId = params.get('groupBy') || undefined;
+const initialDetailRowId = params.get('detailRow') || null;
+const initialHiddenColIds = new Set(
+  (params.get('hiddenCols') ?? '')
+    .split(',')
+    .map(item => item.trim())
+    .filter(Boolean)
+);
 const withInvalidRefs = params.get('invalidRefs') === '1';
 const withStatusColumn = params.get('statusCol') === '1';
 const isAllTypesPreset = params.get('preset') === 'allTypes';
@@ -242,7 +254,14 @@ const initialColumns: BaseGridColumn[] = allTypesPreset
       };
     });
 allColumnsRef.value = initialColumns;
-columnsRef.value = initialColumns;
+columnsRef.value =
+  initialHiddenColIds.size > 0
+    ? initialColumns.filter((col, idx) => idx === 0 || !initialHiddenColIds.has(col.id))
+    : initialColumns;
+hiddenColumnsRef.value =
+  initialHiddenColIds.size > 0
+    ? initialColumns.filter((col, idx) => idx > 0 && initialHiddenColIds.has(col.id))
+    : [];
 
 const initialInvalidReferences: BaseView['invalidReferences'] = withInvalidRefs
   ? [
@@ -274,6 +293,7 @@ const DevGridApp = defineComponent({
     );
     let lastCopiedPayload: GridClipboardPayload | null = null;
     const expandedRowDetailIds: string[] = [];
+    const openDetailRowIdRef = shallowRef<string | null>(initialDetailRowId);
 
     async function devClipboardWriter(payload: GridClipboardPayload): Promise<void> {
       lastCopiedPayload = payload;
@@ -302,6 +322,11 @@ const DevGridApp = defineComponent({
 
     window.baseGridDev = {
       getVisibleRowRange: () => gridRef.value?.getVisibleRowRange() ?? { first: 0, last: -1 },
+      focusActiveCell: () => gridRef.value?.focusActiveCell() ?? false,
+      getOpenDetailRowId: () => openDetailRowIdRef.value,
+      setOpenDetailRowId: (rowId: string | null) => {
+        openDetailRowIdRef.value = rowId;
+      },
       isVisibleRangeLoaded: () => gridRef.value?.isVisibleRangeLoaded() ?? false,
       getScrollMetrics: () =>
         gridRef.value?.getScrollMetrics() ?? {
@@ -449,11 +474,54 @@ const DevGridApp = defineComponent({
         emptyText: baseText('base.document.empty').fallback,
         onOpenRowDetail: (rowId: string) => {
           expandedRowDetailIds.push(rowId);
+          openDetailRowIdRef.value = rowId;
         },
       });
 
+    const splitBodyNode = () => {
+      if (!openDetailRowIdRef.value) {
+        return h(
+          'div',
+          { style: { flex: '1 1 0', minHeight: '0', minWidth: '0', display: 'flex' } },
+          [gridNode()]
+        );
+      }
+      return h(
+        'div',
+        {
+          style: {
+            flex: '1 1 0',
+            minHeight: '0',
+            minWidth: '0',
+            display: 'flex',
+            overflow: 'hidden',
+          },
+        },
+        [
+          h('div', { style: { flex: '1 1 0', minWidth: '0', minHeight: '0', display: 'flex' } }, [
+            gridNode(),
+          ]),
+          h(BaseRecordDetailPanel, {
+            table: tableRef.value,
+            rowId: openDetailRowIdRef.value,
+            columns: columnsRef.value,
+            hiddenColumns: hiddenColumnsRef.value,
+            restoreFocus: () => {
+              gridRef.value?.focusActiveCell();
+            },
+            onClose: () => {
+              openDetailRowIdRef.value = null;
+            },
+            onSelectRow: (nextRowId: string) => {
+              openDetailRowIdRef.value = nextRowId;
+            },
+          }),
+        ]
+      );
+    };
+
     return () => {
-      if (!showToolbar) return gridNode();
+      if (!showToolbar && !openDetailRowIdRef.value) return gridNode();
       return h(
         'div',
         {
@@ -466,29 +534,33 @@ const DevGridApp = defineComponent({
           },
         },
         [
-          h(BaseGridViewToolbar, {
-            columns: [...columnsRef.value, ...hiddenColumnsRef.value],
-            filter: tableRef.value.filter,
-            sorts: tableRef.value.sorts ?? [],
-            group: groupRef.value,
-            findState: gridRef.value?.getFindState(),
-            'onUpdate:filter': (nextFilter: BaseFilter) => {
-              tableRef.value = { ...tableRef.value, filter: nextFilter };
-            },
-            'onUpdate:order': (nextOrder: BaseViewOrder) => {
-              tableRef.value = { ...tableRef.value, sorts: nextOrder.sorts };
-            },
-            'onUpdate:group': (nextGroup: BaseView['group']) => {
-              groupRef.value = nextGroup;
-              tableRef.value = { ...tableRef.value, groupColumnId: nextGroup?.columnId };
-            },
-            'onFind:open': () => gridRef.value?.openFind(),
-            'onFind:close': () => gridRef.value?.closeFind(),
-            'onFind:query': (text: string) => gridRef.value?.setFindQuery(text),
-            'onFind:next': () => gridRef.value?.nextFindMatch(),
-            'onFind:prev': () => gridRef.value?.prevFindMatch(),
-          }),
-          h('div', { style: { flex: '1 1 0', minHeight: '0', display: 'flex' } }, [gridNode()]),
+          ...(showToolbar
+            ? [
+                h(BaseGridViewToolbar, {
+                  columns: [...columnsRef.value, ...hiddenColumnsRef.value],
+                  filter: tableRef.value.filter,
+                  sorts: tableRef.value.sorts ?? [],
+                  group: groupRef.value,
+                  findState: gridRef.value?.getFindState(),
+                  'onUpdate:filter': (nextFilter: BaseFilter) => {
+                    tableRef.value = { ...tableRef.value, filter: nextFilter };
+                  },
+                  'onUpdate:order': (nextOrder: BaseViewOrder) => {
+                    tableRef.value = { ...tableRef.value, sorts: nextOrder.sorts };
+                  },
+                  'onUpdate:group': (nextGroup: BaseView['group']) => {
+                    groupRef.value = nextGroup;
+                    tableRef.value = { ...tableRef.value, groupColumnId: nextGroup?.columnId };
+                  },
+                  'onFind:open': () => gridRef.value?.openFind(),
+                  'onFind:close': () => gridRef.value?.closeFind(),
+                  'onFind:query': (text: string) => gridRef.value?.setFindQuery(text),
+                  'onFind:next': () => gridRef.value?.nextFindMatch(),
+                  'onFind:prev': () => gridRef.value?.prevFindMatch(),
+                }),
+              ]
+            : []),
+          splitBodyNode(),
         ]
       );
     };
