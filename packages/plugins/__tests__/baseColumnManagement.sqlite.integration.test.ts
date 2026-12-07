@@ -1,7 +1,11 @@
+import Database from 'better-sqlite3';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { adaptDocumentTypeBackendDatabase } from 'src/app-hosts/linnya/plugin-registry/documentTypeBackendDatabaseAdapter';
 import type { ViewChange } from '../base/src/backend/features/baseDocument/layout';
 import assert from 'node:assert/strict';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import * as workspace from '@plugin/backend/workspaceRuntime';
 import {
   createSqliteRecordCollection,
   createSqliteSemanticLayer,
@@ -257,5 +261,92 @@ it('rolls back the shared field when the document cannot save and rejects anothe
     expect(p.fields.list()[0].name).toBe('补充');
   } finally {
     p.close();
+  }
+});
+
+it('adopts a pre-migration binding and restores its selected value from the saved receipt after reopening the SQLite file', async () => {
+  const directory = await mkdtemp(join(process.cwd(), '.base-fields-test-'));
+  const path = join(directory, 'workspace.sqlite');
+  async function upgradeAndClose() {
+    const p = await baseWorkspace(path, 1);
+    try {
+      const { db, projectId, tableId: containerId } = p;
+      const documents = { read: (id: string) => readWorkspaceDocumentIdentity(db, id) };
+      const layer = createSqliteSemanticLayer(db, documents);
+      const tagId = layer.defineTag({ name: '样品' }).id;
+      const field = createSemanticFieldPort(db, projectId, tagId).create({
+        name: '检查结果',
+        valueType: 'select',
+        options: [{ name: '通过', category: 'done', color: 'green' }],
+      });
+      const row = createSqliteRecordCollection(db, projectId, {
+        documents,
+        acceptsRecords: type => type === 'base',
+      }).create(containerId);
+      const ref = { kind: 'record' as const, id: row.id };
+      const tagged = layer.tagObject({ projectId, ref, expectedRevision: row.revision }, [tagId]);
+      layer.setValues(
+        { projectId, ref, expectedRevision: tagged.revision },
+        { [field.id]: field.options[0].id }
+      );
+      editLayout(db, projectId, containerId, 0, {
+        kind: 'bind',
+        columns: [{ columnId: field.id, type: 'status' }],
+      });
+      const migration = p.plugin.pluginMigrations?.find(m => m.version === 2);
+      assert(migration);
+      migration.up(db);
+      const options = {
+        kind: 'options',
+        columnId: field.id,
+        containerId,
+        expectedLayoutRevision: 1,
+        options: [{ name: '待复检', category: 'review', color: 'orange' }],
+      } as const;
+      expect(changeColumn(db, projectId, options)).toMatchObject({
+        ok: false,
+        code: 'invalid_tag',
+      });
+      const edited = ok(changeColumn(db, projectId, { ...options, tagId }));
+      assert(edited.changeId);
+      expect(layer.readObject(projectId, ref).values).toEqual({});
+      return { containerId, projectId, ref, field, changeId: edited.changeId };
+    } finally {
+      p.close();
+    }
+  }
+  try {
+    const { containerId, projectId, ref, field, changeId } = await upgradeAndClose();
+    const db = new Database(path, { fileMustExist: true });
+    const publish = vi
+      .spyOn(workspace, 'publishWorkspaceDocumentUpdated')
+      .mockImplementation(() => {});
+    try {
+      expect(readLayout(db, containerId).columns[0]).toMatchObject({
+        type: 'status',
+        options: [{ name: '待复检', category: 'review', color: 'orange' }],
+      });
+      ok(
+        changeColumn(db, projectId, {
+          kind: 'undo',
+          containerId,
+          changeId,
+          expectedLayoutRevision: 2,
+        })
+      );
+      expect(readLayout(db, containerId).columns[0].options).toEqual(field.options);
+      const layer = createSqliteSemanticLayer(db, {
+        read: id => readWorkspaceDocumentIdentity(db, id),
+      });
+      expect(layer.readObject(projectId, ref).values[field.id]).toBe(field.options[0].id);
+      expect(publish).toHaveBeenCalledWith(
+        expect.objectContaining({ documentId: containerId, versionNumber: 3 })
+      );
+    } finally {
+      publish.mockRestore();
+      db.close();
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
   }
 });

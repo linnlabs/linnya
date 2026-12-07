@@ -10,8 +10,8 @@ import {
 } from 'src/plugin-sdk/backend/testRuntime';
 import type { OpenBaseRecords } from '../../base/src/backend/adapters/baseHost';
 
-export async function baseWorkspace() {
-  const databaseService = new DatabaseService(':memory:');
+export async function baseWorkspace(path = ':memory:', schemaVersion?: number) {
+  const databaseService = new DatabaseService(path);
   installPluginHostTestRuntime({
     installedPluginIds: ['platform', 'base'],
     enabledPluginIds: ['platform', 'base'],
@@ -19,7 +19,9 @@ export async function baseWorkspace() {
   const plugin = createBaseBackendPlugin();
   databaseService.initialize({
     lifecycleBootstrap(db) {
-      for (const migration of plugin.pluginMigrations ?? []) migration.up(db);
+      for (const migration of plugin.pluginMigrations ?? []) {
+        if (schemaVersion === undefined || migration.version <= schemaVersion) migration.up(db);
+      }
     },
   });
   const db = databaseService.getDb();

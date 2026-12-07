@@ -9,6 +9,7 @@
 | [`src/backend/features/baseDocument`](./src/backend/features/baseDocument) | 文档类型钩子、内容校验和 `base_documents` 迁移。创建或复制时，节点、正文、只读文本快照在同一工作区事务里提交。 |
 | [`src/backend/features/columnTypes`](./src/backend/features/columnTypes) | 13 种列的存储映射、校验、排序、文字投影与逐格改型规则。 |
 | [`src/backend/features/recordQuery`](./src/backend/features/recordQuery)、[`rowWindow`](./src/backend/features/rowWindow) | 将视图条件翻译为记录查询，执行分页、定位、单格编辑，通过插件 IPC 交付窗口与变更。 |
+| [`src/backend/features/columnManagement`](./src/backend/features/columnManagement) | 在同一个工作区事务内调用字段端口，更新布局、展示投影和可撤回凭据。 |
 | [`src/backend/features/recordWrites`](./src/backend/features/recordWrites) | 按表绑定的列类型准备记录操作，调用记录端口原子提交，交付批次回执。 |
 | [`src/cli`](./src/cli) | `linnya-base` 解析视图、查询与行编辑命令，按每条命令实际需要声明项目与会话文件权限。 |
 | [`src/renderer/features/baseDocument`](./src/renderer/features/baseDocument) | 文件会话打开时读取布局。当前视图决定可见列、列宽、行高和查询条件；没有可见列时显示“还没有列”。 |
@@ -103,3 +104,5 @@
 删除字段后，各视图从可见列中移除它，读取时跳过引用它的筛选、排序和分组。筛选失效可能使返回的行增多。页面指出失效的字段与用途，命令的 `invalidReferences` 和引用预览也交付提示。表保留引用的原 ID、列宽与顺序，撤回后能恢复。期间只改视图名或行高会保留原条件；显式替换可见列、筛选、排序或分组，以新提交为准。同名新字段有自己的 ID。
 
 存储改型先预览全工作区受影响数、清空数和当前项目的活动样例。确认交回原预览，若返回 `preview_stale` 须重新查看影响再确认。状态与单选之间的切换只改本表呈现，受影响值为零。已提交的改名、删除、改选项和改型可凭原表的 `changeId` 撤回；新建字段的合同不产生撤回批次，可用删除并保留删除回执。关系列、图片、交给谁与周期列的可用性由宿主的存储能力决定。
+
+网格从 `source.columnOperations` 取得标签列表、改型预览和列变更入口，确认和撤回带当前布局版本。CLI 的 `read column-tags`、`read column-preview` 与 `structure column-*` 走同一后端，参数和会话文件样例见 `linnya-base --help`。文档 Hook 只能读取插件保存的展示快照，打开页面和 `read structure` 会通过完整连接重新读取宿主定义。其他入口改动字段后，离线文本投影可能落后于实时结构。
