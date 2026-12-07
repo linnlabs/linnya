@@ -286,9 +286,13 @@ Worker 不继承主线程临时安装的 Module._load 解析器，不能将此�
 
 ### 界面发起的生成
 
-生成按钮和失败项重试按钮通过 `invokeRendererPluginGeneration` 进入已登记的插件 handler。后端把本次事件、项目、同一种类的项和写回函数交给 `submitPluginGeneration`。单项就是长度为一的批次。Host 持有确认内容，每次确认只启动该次冻结的项。普通插件 IPC、命令、Worker 和后台任务不能发起确认。
+生成、继续和失败项重试按钮通过 `invokeRendererPluginGeneration` 进入已登记的插件 handler。后端把本次事件、项目、同一种类的项和写回函数交给 `submitPluginGeneration`。单项就是长度为一的批次。Host 持有确认内容，每次确认只启动该次冻结的项。普通插件 IPC、命令、Worker 和后台任务不能发起确认。
 
-插件持有返回的进程内句柄，可读每项进度、停止、取消单项或等待写回结束。重试只接纳本插件已结算批次中的失败项，重新打开确认框。每项写回成功后才算完成，写回函数应按项 ID 幂等。每项回调中的 `modelId` 是 Host 实际执行该项所用的模型 ID。写回失败的重试沿用原产物及其模型 ID。`generation/testRuntime` 提供可注入假执行端的内存宿主，`generationContract` 是可复用的业务场景。
+插件持有返回的进程内句柄。用户点停止时调用 `batch.stop()`，批次进入 `stopping`，立即停止派发。已经派发的项继续等模型返回和写回，`progress().inFlightCount` 是这两步还没结算的项数。写回成功记 `completed`，失败保留 `failed` 和原因。所有在途项结算后进入 `stopped`，`settled()` 随之完成。
+
+停止时从未派发的项在 `progress().items` 中标为 `not_started`。用户点继续时传新的界面事件给同一句柄的 `resume(event)`，Host 只为这些项显示确认并执行。`retry(event, failedItemIds)` 只接受失败项；一次重试在派发前被手动停止，该项仍保留先前的失败原因。每项回调中的 `modelId` 是 Host 实际执行所用的模型 ID。写回函数应按项 ID 幂等；写回失败的重试沿用原产物和模型 ID。
+
+插件停用或关闭时调用 `batch.abort()` 再等待 `settled()`。宿主撤销执行作用域、连续失败触发中止及显式取消单项都会取消相应的在途调用；已开始的写回等待提交。`generation/testRuntime` 提供可注入假执行端的内存宿主，`generationContract` 提供可复用的业务场景。
 
 ### 项目概览页与项目模板
 

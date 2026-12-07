@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { defineGenerationContract } from '@linnya/plugin-host-contract/backend/__tests__/generationContract';
-import type { GenerationSummary } from '@linnya/plugin-host-contract/backend/generation/runtime';
+import type { GenerationExecution, GenerationSummary } from '@linnya/plugin-host-contract/backend/generation/runtime';
 import type { GenerationStart } from '@linnya/plugin-host-contract/backend/pluginGeneration';
 import { GENERATION_BEGIN_CHANNEL, GENERATION_DECIDE_CHANNEL, GenerationDecisionSchema } from '@app/schemas';
 import { buildGenerationPreloadApi } from 'src/electron-main/preload/modules/generation-preload';
@@ -95,4 +95,30 @@ it.each(['close', 'disable'])('等待确认时原窗口关闭或插件停用，�
   }
   await vi.waitFor(() => expect(done).toHaveBeenCalledWith('cancelled'));
   expect(execute).not.toHaveBeenCalled();
+});
+
+it('手动停止等待结果时宿主撤销作用域，仍中断在途项并丢弃迟到响应', async () => {
+  const controller = new AbortController();
+  const origin = { ...input(), signal: controller.signal };
+  const execute = vi.fn<GenerationExecution>(async (_project, _work, modelId, signal) => {
+    await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
+    return { output: { kind: 'text', modelId, text: 'late' } };
+  });
+  const writeback = vi.fn();
+  const host = createGenerationInteraction(execute, () => 'Target', () => true);
+  const prompt = await host.begin(origin, async () => {
+    const start = await submitPluginGeneration(origin.event, { kind: 'text', projectId: 'project', maxConcurrency: 1,
+      items: [{ id: 'one', prompt: 'draft' }] }, writeback);
+    if (start.status !== 'started') throw new Error(start.status);
+    start.batch.stop();
+    expect(start.batch.progress()).toMatchObject({ state: 'stopping', inFlightCount: 1 });
+    controller.abort();
+    await start.batch.settled();
+    return start.batch.progress();
+  });
+  if (prompt.stage !== 'confirm') throw new Error('应先确认本次请求');
+  expect(await host.decide(origin.sessionId, { id: prompt.id, answer: { modelId: 'model' } })).toEqual({
+    stage: 'result', value: { state: 'stopped', inFlightCount: 0, items: [{ id: 'one', state: 'failed', reason: 'cancelled' }] },
+  });
+  expect(writeback).not.toHaveBeenCalled();
 });
