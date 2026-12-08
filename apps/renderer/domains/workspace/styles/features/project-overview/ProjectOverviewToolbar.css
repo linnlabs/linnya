@@ -13,8 +13,14 @@
   position: relative;
   z-index: 2;
   margin-top: var(--space-3);
-  /* 窄宽规则按这一行的宽度判断（对话页里它只占左栏），见文件末尾的容器查询。 */
-  container-type: inline-size;
+}
+
+/*
+ * 窄宽规则只给文件页：按这一行的宽度判断，见下方的容器查询。
+ * 对话页工具条只有搜索、筛选、排序和结果数，左栏最窄时也放得下文字，不收成图标。
+ */
+.project-overview__toolbar-row--files {
+  container: project-overview-files-toolbar / inline-size;
 }
 
 /*
@@ -100,11 +106,11 @@
 }
 
 /*
- * 窄宽（对话栏打开时主区约 860px）一条放不下全部文字：工具条那一行 ≤ 900px 时，
+ * 窄宽（对话栏打开时主区约 860px）文件页工具条一条放不下全部文字：这一行 ≤ 900px 时，
  * 筛选、排序、显示的列 / 分列只留图标（数量角标保留，完整说明在悬停提示里），结果数隐藏、搜索框收到 180px；
  * “保存修改”这类动作和布局切换保留文字。
  */
-@container (max-width: 900px) {
+@container project-overview-files-toolbar (max-width: 900px) {
   .project-overview-toolbar__text--collapsible,
   .project-overview-toolbar__result {
     display: none;
@@ -274,4 +280,10 @@
   padding-left: var(--space-2);
   font-size: var(--font-size-footnote);
   color: var(--color-text-tertiary);
+}
+
+/* “筛选”按钮的外层只是定位锚点，排进工具条与其他按钮一样。 */
+.project-overview-filter-button {
+  display: inline-flex;
+  flex: none;
 }

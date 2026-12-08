@@ -31,28 +31,18 @@
               </CustomTextInput>
             </ToolbarGroup>
             <ToolbarGroup class="project-overview-toolbar__rest">
-              <ToolbarMenuButton
+              <ProjectOverviewFilterButton
                 :label="filterCount > 0
                   ? message('workspace.projectOverview.toolbar.filterCount', { count: filterCount })
                   : message('workspace.projectOverview.toolbar.filter')"
-                :active="filterCount > 0"
-                :arrow="false"
-              >
-                <FilterIcon />
-                <span class="project-overview-toolbar__text project-overview-toolbar__text--collapsible">
-                  {{ message('workspace.projectOverview.toolbar.filter') }}
-                </span>
-                <span v-if="filterCount > 0" class="project-overview-toolbar__count">{{ filterCount }}</span>
-                <template #panel>
-                  <ProjectOverviewFilterPanel
-                    :rows="filterRows"
-                    :labels="filterPanelLabels"
-                    @change="setFilterField"
-                    @clear="clearFilterField"
-                    @clear-all="clearFilterConditions"
-                  />
-                </template>
-              </ToolbarMenuButton>
+                :text="message('workspace.projectOverview.toolbar.filter')"
+                :count="filterCount"
+                :rows="filterRows"
+                :labels="filterPanelLabels"
+                @change="setFilterField"
+                @clear="clearFilterField"
+                @clear-all="clearFilterConditions"
+              />
               <ToolbarMenuButton
                 :label="sortButtonLabel"
                 :active="!sortIsDefault"
@@ -219,7 +209,7 @@ import {
   ToolbarMenuButton,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
-import { ArrowSortIcon, FilterIcon, PinIcon, SearchIcon } from '@linnya/renderer-ui/icons';
+import { ArrowSortIcon, PinIcon, SearchIcon } from '@linnya/renderer-ui/icons';
 import {
   PROJECT_CONVERSATIONS_SEARCH_LIMIT,
   type ProjectConversationRow,
@@ -272,7 +262,8 @@ import { useProjectConversationQuery } from '../orchestration/useProjectConversa
 import { useProjectOverviewColumnResize } from '../orchestration/useProjectOverviewColumnResize';
 import { useProjectConversationLayoutStore } from '../store/projectConversationLayoutStore';
 import ProjectConversationDetail from './ProjectConversationDetail.vue';
-import ProjectOverviewFilterPanel, { type ProjectOverviewFilterPanelLabels } from './ProjectOverviewFilterPanel.vue';
+import ProjectOverviewFilterButton from './ProjectOverviewFilterButton.vue';
+import type { ProjectOverviewFilterPanelLabels } from './ProjectOverviewFilterPanel.vue';
 import ProjectOverviewHeaderCell from './ProjectOverviewHeaderCell.vue';
 
 const props = defineProps<{

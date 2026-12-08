@@ -5,7 +5,7 @@
   条件不常驻工具条，都在“筛选”弹层里；这里只显示条件个数。规则在 functions/projectOverviewToolbar。
 -->
 <template>
-  <div class="project-overview__toolbar-row">
+  <div class="project-overview__toolbar-row project-overview__toolbar-row--files">
     <CommandBar class="project-overview-toolbar" :aria-label="workspaceMessage('workspace.projectOverview.toolbar.label')">
       <ToolbarGroup>
         <CustomTextInput
@@ -24,30 +24,20 @@
       </ToolbarGroup>
 
       <ToolbarGroup class="project-overview-toolbar__rest">
-        <ToolbarMenuButton
+        <ProjectOverviewFilterButton
           :label="filterCount > 0
             ? workspaceMessage('workspace.projectOverview.toolbar.filterCount', { count: filterCount })
             : workspaceMessage('workspace.projectOverview.toolbar.filter')"
-          :active="filterCount > 0"
-          :arrow="false"
-        >
-          <FilterIcon />
-          <span class="project-overview-toolbar__text project-overview-toolbar__text--collapsible">
-            {{ workspaceMessage('workspace.projectOverview.toolbar.filter') }}
-          </span>
-          <span v-if="filterCount > 0" class="project-overview-toolbar__count">{{ filterCount }}</span>
-          <template #panel>
-            <ProjectOverviewFilterPanel
-              :rows="filterRows"
-              :fixed="fixedConditions"
-              :labels="filterPanelLabels"
-              @change="(id, value) => emit('filter-change', id, value)"
-              @clear="id => emit('filter-clear', id)"
-              @clear-fixed="index => emit('condition-clear', index)"
-              @clear-all="emit('clear-all')"
-            />
-          </template>
-        </ToolbarMenuButton>
+          :text="workspaceMessage('workspace.projectOverview.toolbar.filter')"
+          :count="filterCount"
+          :rows="filterRows"
+          :fixed="fixedConditions"
+          :labels="filterPanelLabels"
+          @change="(id, value) => emit('filter-change', id, value)"
+          @clear="id => emit('filter-clear', id)"
+          @clear-fixed="index => emit('condition-clear', index)"
+          @clear-all="emit('clear-all')"
+        />
 
         <ToolbarMenuButton
           :label="sortButtonLabel"
@@ -157,7 +147,7 @@ import {
   ToolbarMenuButton,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
-import { ArrowSortIcon, EyeIcon, FilterIcon, GroupListIcon, SaveIcon, SearchIcon } from '@linnya/renderer-ui/icons';
+import { ArrowSortIcon, EyeIcon, GroupListIcon, SaveIcon, SearchIcon } from '@linnya/renderer-ui/icons';
 import { useWorkspaceLocalization } from '@/domains/workspace/ui/useWorkspaceLocalization';
 import type {
   ProjectOverviewColumnId,
@@ -175,7 +165,8 @@ import type {
 import { projectOverviewColumnMessageKey } from '../functions/projectOverviewPresentation';
 import { isDefaultProjectOverviewSort } from '../functions/projectOverviewToolbar';
 import ProjectOverviewColumnsPanel from './ProjectOverviewColumnsPanel.vue';
-import ProjectOverviewFilterPanel, { type ProjectOverviewFilterPanelLabels } from './ProjectOverviewFilterPanel.vue';
+import ProjectOverviewFilterButton from './ProjectOverviewFilterButton.vue';
+import type { ProjectOverviewFilterPanelLabels } from './ProjectOverviewFilterPanel.vue';
 
 const props = defineProps<{
   query: string;

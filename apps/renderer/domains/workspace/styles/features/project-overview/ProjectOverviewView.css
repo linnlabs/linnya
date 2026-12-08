@@ -321,7 +321,8 @@ body.project-overview-is-resizing {
 }
 
 /* 文件名与其他列同为 body 字号（原来用 prose，比别的列大一号）。 */
-.project-overview__cell--name {
+/* 只给行里的名称格：列头格也带 cell--name（按列取宽度），不限定会把表头名称列变成正文字号和主色。 */
+.project-overview__cell.project-overview__cell--name {
   font-size: var(--font-size-body);
   color: var(--color-text-primary);
 }
