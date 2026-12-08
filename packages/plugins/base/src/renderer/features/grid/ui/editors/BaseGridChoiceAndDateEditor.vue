@@ -107,19 +107,28 @@ const statusGroupedOptions = computed(() => {
   if (props.session.columnType !== 'status' || props.session.filterQuery.trim().length > 0) {
     return [{ key: 'all', heading: '', items: flat.map((option, flatIndex) => ({ option, flatIndex })) }];
   }
+  const buckets: Array<{
+    readonly category: GridOptionCategory;
+    readonly matched: readonly BaseColumnOption[];
+  }> = [];
+  for (const category of STATUS_CATEGORY_ORDER) {
+    const matched = flat.filter(opt => (opt.category ?? 'todo') === category);
+    if (matched.length === 0) continue;
+    buckets.push({ category, matched });
+  }
+  // 只有存在同一状态类别包含多个选项时才显示分组标题，避免每个单选项上方重复一行同名组头。
+  const showHeadings = buckets.some(bucket => bucket.matched.length > 1);
   const groups: Array<{
     readonly key: string;
     readonly heading: string;
     readonly items: Array<{ readonly option: BaseColumnOption; readonly flatIndex: number }>;
   }> = [];
   let flatIndex = 0;
-  for (const category of STATUS_CATEGORY_ORDER) {
-    const matched = flat.filter(opt => (opt.category ?? 'todo') === category);
-    if (matched.length === 0) continue;
+  for (const bucket of buckets) {
     groups.push({
-      key: category,
-      heading: tGrid(OPTION_CATEGORY_LABEL_KEYS[category]),
-      items: matched.map(option => ({ option, flatIndex: flatIndex++ })),
+      key: bucket.category,
+      heading: showHeadings ? tGrid(OPTION_CATEGORY_LABEL_KEYS[bucket.category]) : '',
+      items: bucket.matched.map(option => ({ option, flatIndex: flatIndex++ })),
     });
   }
   return groups;
@@ -478,18 +487,19 @@ onMounted(() => {
     </div>
 
     <div class="base-grid__popover-footer">
-      <BaseButton variant="ghost" size="sm" :disabled="isBusy" @click="clearSelectionValue">
+      <BaseButton variant="plain" size="sm" :disabled="isBusy" @click="clearSelectionValue">
         {{ tGrid('base.grid.choice.clear') }}
       </BaseButton>
       <BaseButton
         v-if="session.columnType === 'multi_select'"
-        variant="primary"
+        variant="plain"
+        tone="accent"
         size="sm"
         :disabled="isBusy"
         data-popover-confirm="true"
         @click="emit('commit', 'enter')"
       >
-        {{ tGrid('base.grid.action.confirm') }}
+        {{ tGrid('base.grid.action.done') }}
       </BaseButton>
     </div>
   </div>
@@ -528,21 +538,22 @@ onMounted(() => {
 
     <div class="base-grid__popover-footer">
       <div class="base-grid__popover-footer-left">
-        <BaseButton variant="ghost" size="sm" :disabled="session.submitting" @click="pickToday">
+        <BaseButton variant="plain" size="sm" :disabled="session.submitting" @click="pickToday">
           {{ tGrid('base.grid.date.today') }}
         </BaseButton>
-        <BaseButton variant="ghost" size="sm" :disabled="session.submitting" @click="clearSelectionValue">
+        <BaseButton variant="plain" size="sm" :disabled="session.submitting" @click="clearSelectionValue">
           {{ tGrid('base.grid.date.clear') }}
         </BaseButton>
       </div>
       <BaseButton
-        variant="primary"
+        variant="plain"
+        tone="accent"
         size="sm"
         :disabled="session.submitting"
         data-popover-confirm="true"
         @click="emit('commit', 'enter')"
       >
-        {{ tGrid('base.grid.action.confirm') }}
+        {{ tGrid('base.grid.action.done') }}
       </BaseButton>
     </div>
   </div>

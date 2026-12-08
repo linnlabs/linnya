@@ -202,21 +202,22 @@ useEscapeLayer({
         />
       </div>
       <div class="base-grid-toolbar__popover-foot">
-        <BaseButton size="sm" variant="ghost" data-toolbar-datetime-today="true" @click="pickNow">
+        <BaseButton size="sm" variant="plain" data-toolbar-datetime-today="true" @click="pickNow">
           {{ tGrid('base.grid.date.today') }}
         </BaseButton>
         <div class="base-grid-toolbar__datetime-actions">
-          <BaseButton size="sm" variant="ghost" @click="emit('close')">
+          <BaseButton size="sm" variant="plain" @click="emit('close')">
             {{ tGrid('base.grid.action.cancel') }}
           </BaseButton>
           <BaseButton
             size="sm"
-            variant="primary"
+            variant="plain"
+            tone="accent"
             :disabled="parsedTimestampMs === null"
             data-toolbar-datetime-confirm="true"
             @click="handleConfirm"
           >
-            {{ tGrid('base.grid.action.confirm') }}
+            {{ tGrid('base.grid.action.done') }}
           </BaseButton>
         </div>
       </div>

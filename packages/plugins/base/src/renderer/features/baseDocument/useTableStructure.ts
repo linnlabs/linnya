@@ -24,18 +24,20 @@ export function useTableStructure(
   const tables = ref<readonly { id: string; name: string }[]>([]);
   const anchorEl = shallowRef<HTMLElement | null>(null);
   const placement = shallowRef<BaseGridNewColumnPlacement | null>(null);
+  const openedFromHeader = shallowRef(false);
 
   const insertIndicator = computed(() =>
     open.value && placement.value
       ? { columnId: placement.value.anchorColumnId, side: placement.value.side }
       : null
   );
-  const addColumnActive = computed(() => open.value && !placement.value);
+  const addColumnActive = computed(() => open.value && !placement.value && openedFromHeader.value);
 
   function close() {
     open.value = false;
     anchorEl.value = null;
     placement.value = null;
+    openedFromHeader.value = false;
   }
 
   function start(request?: BaseGridAddColumnRequest) {
@@ -55,6 +57,7 @@ export function useTableStructure(
     similarName.value = undefined;
     anchorEl.value = nextAnchor;
     placement.value = nextPlacement;
+    openedFromHeader.value = Boolean(request?.fromHeader);
     open.value = true;
   }
   watch(type, async (kind, _, onCleanup) => {

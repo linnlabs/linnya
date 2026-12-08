@@ -505,7 +505,7 @@ onMounted(() => {
 
     <div class="base-grid__popover-footer">
       <BaseButton
-        variant="ghost"
+        variant="plain"
         size="sm"
         :disabled="isRelationBusy"
         @click="emit('commitValue', null, 'enter')"
@@ -513,13 +513,14 @@ onMounted(() => {
         {{ tGrid('base.grid.choice.clear') }}
       </BaseButton>
       <BaseButton
-        variant="primary"
+        variant="plain"
+        tone="accent"
         size="sm"
         :disabled="isRelationBusy"
         data-popover-confirm="true"
         @click="emit('commit', 'enter')"
       >
-        {{ tGrid('base.grid.action.confirm') }}
+        {{ tGrid('base.grid.action.done') }}
       </BaseButton>
     </div>
   </div>
@@ -577,7 +578,7 @@ onMounted(() => {
 
     <div class="base-grid__popover-footer">
       <BaseButton
-        variant="ghost"
+        variant="plain"
         size="sm"
         :disabled="session.submitting"
         @click="emit('commitValue', null, 'enter')"
@@ -608,7 +609,7 @@ onMounted(() => {
 
     <div class="base-grid__popover-footer">
       <BaseButton
-        variant="ghost"
+        variant="plain"
         size="sm"
         :disabled="session.submitting"
         @click="emit('commitValue', { kind: 'schedule', schedule: null, nextAt: null }, 'enter')"
@@ -616,13 +617,14 @@ onMounted(() => {
         {{ tGrid('base.grid.choice.clear') }}
       </BaseButton>
       <BaseButton
-        variant="primary"
+        variant="plain"
+        tone="accent"
         size="sm"
         :disabled="session.submitting"
         data-popover-confirm="true"
         @click="emit('commitValue', buildScheduleValueFromRecurrenceDraft(recurrenceDraft), 'enter')"
       >
-        {{ tGrid('base.grid.action.confirm') }}
+        {{ tGrid('base.grid.action.done') }}
       </BaseButton>
     </div>
   </div>

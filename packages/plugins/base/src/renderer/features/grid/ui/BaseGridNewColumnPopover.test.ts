@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, ref } from 'vue';
 import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
 import { createDevGridFixture } from '../../../dev/devGridAdapter';
+import { BASE_GRID_ROW_NUMBER_COLUMN_WIDTH } from '../functions/columnLayout';
 import BaseGrid from './BaseGrid.vue';
 import BaseGridNewColumnPopover, {
   type BaseGridNewColumnSubmitPayload,
@@ -123,17 +124,33 @@ describe('BaseGridNewColumnPopover (inline type list & placement)', () => {
       expect(popover!.querySelector('[data-new-col-type-panel="true"]')).toBeNull();
       expect(visible.value).toBe(true);
 
-      // 点击“确定”提交并携带 placement
-      popover!.querySelector<HTMLButtonElement>('[data-create-col-submit="true"]')!.click();
+      // 切到“单选”后出现“选项（每行一个）”输入框；留空点击“创建列”报内联校验错不提交
+      const submitBtn = popover!.querySelector<HTMLButtonElement>('[data-create-col-submit="true"]')!;
+      expect(submitBtn.textContent?.trim()).toBe('创建列');
+      const optionsTextarea = popover!.querySelector<HTMLTextAreaElement>(
+        '[data-create-col-options="true"] textarea, textarea[data-create-col-options="true"]'
+      );
+      expect(optionsTextarea).not.toBeNull();
+      submitBtn.click();
       await nextTick();
-      expect(submitted).toEqual([
-        {
-          name: '发布渠道',
-          type: 'select',
-          allowSimilar: false,
-          placement: { anchorColumnId: 'c_due', side: 'left' },
-        },
-      ]);
+      expect(submitted).toHaveLength(0);
+      expect(popover!.querySelector('[role="alert"]')?.textContent).toContain('至少填写一个');
+
+      // 填写多行选项后点击“创建列”提交，options 不含 id（符合后端 strict schema）并携带 placement
+      optionsTextarea!.value = '公众号\n小红书\n';
+      optionsTextarea!.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+      submitBtn.click();
+      await nextTick();
+      expect(submitted).toHaveLength(1);
+      expect(submitted[0]).toMatchObject({
+        name: '发布渠道',
+        type: 'select',
+        allowSimilar: false,
+        placement: { anchorColumnId: 'c_due', side: 'left' },
+      });
+      expect(submitted[0]!.options?.map(o => o.name)).toEqual(['公众号', '小红书']);
+      expect(submitted[0]!.options?.every(o => !('id' in o))).toBe(true);
 
       // 再按 Escape 关闭弹层并归还焦点给触发锚点
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -193,8 +210,8 @@ describe('BaseGridNewColumnPopover (inline type list & placement)', () => {
         host.querySelectorAll<HTMLElement>('.base-grid__header-cell--frozen-left')
       );
       expect(frozenHeaders.map(el => el.dataset.columnId)).toEqual(['c0', 'c1']);
-      expect(frozenHeaders[0]!.style.left).toBe('40px');
-      expect(frozenHeaders[1]!.style.left).toBe('220px');
+      expect(frozenHeaders[0]!.style.left).toBe(`${BASE_GRID_ROW_NUMBER_COLUMN_WIDTH}px`);
+      expect(frozenHeaders[1]!.style.left).toBe(`${BASE_GRID_ROW_NUMBER_COLUMN_WIDTH + 180}px`);
       expect(frozenHeaders[0]!.dataset.frozenLast).toBeUndefined();
       expect(frozenHeaders[1]!.dataset.frozenLast).toBe('true');
 
@@ -202,8 +219,8 @@ describe('BaseGridNewColumnPopover (inline type list & placement)', () => {
         host.querySelectorAll<HTMLElement>('.base-grid__row[data-row-index="0"] .base-grid__cell--frozen-left')
       );
       expect(row0FrozenCells.map(el => el.dataset.columnId)).toEqual(['c0', 'c1']);
-      expect(row0FrozenCells[0]!.style.left).toBe('40px');
-      expect(row0FrozenCells[1]!.style.left).toBe('220px');
+      expect(row0FrozenCells[0]!.style.left).toBe(`${BASE_GRID_ROW_NUMBER_COLUMN_WIDTH}px`);
+      expect(row0FrozenCells[1]!.style.left).toBe(`${BASE_GRID_ROW_NUMBER_COLUMN_WIDTH + 180}px`);
       expect(row0FrozenCells[1]!.dataset.frozenLast).toBe('true');
 
       // 底部统计行同步冻结前两列
@@ -211,7 +228,7 @@ describe('BaseGridNewColumnPopover (inline type list & placement)', () => {
         host.querySelectorAll<HTMLElement>('.base-grid__summary-cell--frozen-left')
       );
       expect(frozenSummaryCells.map(el => el.dataset.summaryColumnId)).toEqual(['c0', 'c1']);
-      expect(frozenSummaryCells[0]!.style.width).toBe('220px');
+      expect(frozenSummaryCells[0]!.style.width).toBe(`${BASE_GRID_ROW_NUMBER_COLUMN_WIDTH + 180}px`);
       expect(frozenSummaryCells[1]!.style.width).toBe('130px');
 
       // 取消冻结回 1 列
@@ -222,6 +239,107 @@ describe('BaseGridNewColumnPopover (inline type list & placement)', () => {
       app.unmount();
       host.remove();
       for (const spy of spies) spy.mockRestore();
+    }
+  });
+
+  it('supports keyboard Cmd/Ctrl+Enter submission for multi_select options, rejects duplicate lines, and prefills status defaults', async () => {
+    const host = document.createElement('div');
+    const anchor = document.createElement('button');
+    anchor.type = 'button';
+    host.appendChild(anchor);
+    const mountRoot = document.createElement('div');
+    host.appendChild(mountRoot);
+    document.body.appendChild(host);
+
+    const visible = ref(true);
+    const submitted: BaseGridNewColumnSubmitPayload[] = [];
+    const app = createApp({
+      setup() {
+        return () =>
+          h(BaseGridNewColumnPopover, {
+            visible: visible.value,
+            anchorEl: anchor,
+            onClose: () => {
+              visible.value = false;
+            },
+            onSubmit: payload => {
+              submitted.push(payload);
+            },
+          });
+      },
+    });
+    provideTestLocalization(app);
+
+    try {
+      app.mount(mountRoot);
+      await nextTick();
+      await nextTick();
+
+      const popover = document.body.querySelector<HTMLElement>('[data-new-column-popover="true"]')!;
+      const nameInput = popover.querySelector<HTMLInputElement>(
+        '[data-create-col-name="true"] input, input[data-create-col-name="true"]'
+      )!;
+      nameInput.value = '内容标签';
+      nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+
+      // 切到多选
+      popover.querySelector<HTMLButtonElement>('[data-new-col-type-trigger="true"]')!.click();
+      await nextTick();
+      popover.querySelector<HTMLButtonElement>('[data-new-col-type-option="multi_select"]')!.click();
+      await nextTick();
+
+      const optionsTextarea = popover.querySelector<HTMLTextAreaElement>(
+        '[data-create-col-options="true"] textarea, textarea[data-create-col-options="true"]'
+      )!;
+
+      // 重复选项拦截
+      optionsTextarea.value = '深度\n深度';
+      optionsTextarea.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+      optionsTextarea.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true })
+      );
+      await nextTick();
+      expect(submitted).toHaveLength(0);
+      expect(popover.querySelector('[role="alert"]')).not.toBeNull();
+
+      // 普通 Enter 仅换行不提交；Ctrl+Enter 提交合法多选列
+      optionsTextarea.value = '深度\n评测\n实战';
+      optionsTextarea.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+      optionsTextarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await nextTick();
+      expect(submitted).toHaveLength(0);
+
+      optionsTextarea.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true })
+      );
+      await nextTick();
+      expect(submitted).toHaveLength(1);
+      expect(submitted[0]!.type).toBe('multi_select');
+      expect(submitted[0]!.options?.map(o => o.name)).toEqual(['深度', '评测', '实战']);
+
+      // 清空选项后切到状态列，自动预填默认状态并带合法类别
+      optionsTextarea.value = '';
+      optionsTextarea.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+      popover.querySelector<HTMLButtonElement>('[data-new-col-type-trigger="true"]')!.click();
+      await nextTick();
+      popover.querySelector<HTMLButtonElement>('[data-new-col-type-option="status"]')!.click();
+      await nextTick();
+      const statusTextarea = popover.querySelector<HTMLTextAreaElement>(
+        '[data-create-col-options="true"] textarea, textarea[data-create-col-options="true"]'
+      )!;
+      expect(statusTextarea.value).toContain('待办');
+      popover.querySelector<HTMLButtonElement>('[data-create-col-submit="true"]')!.click();
+      await nextTick();
+      expect(submitted).toHaveLength(2);
+      expect(submitted[1]!.type).toBe('status');
+      expect(submitted[1]!.options?.map(o => o.category)).toEqual(['todo', 'doing', 'done']);
+    } finally {
+      app.unmount();
+      host.remove();
     }
   });
 });

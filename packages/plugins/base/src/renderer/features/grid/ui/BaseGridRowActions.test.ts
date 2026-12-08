@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createDevGridFixture } from '../../../dev/devGridAdapter';
 import { createDevTaskPort } from '../../../dev/devTaskPort';
 import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
+import { BASE_GRID_ROW_NUMBER_COLUMN_WIDTH } from '../functions/columnLayout';
 import BaseGrid from './BaseGrid.vue';
 
 async function flushUi(): Promise<void> {
@@ -259,11 +260,11 @@ describe('BaseGrid 行首手柄菜单与行右键菜单', () => {
       await flushUi();
 
       expect(gridHandle!.getSelectionState().active?.columnIndex).toBe(narrowCols.length - 1);
-      // 左侧固定区 = 40px 行号列 + 180px 标题列 = 220，5 个滚动列宽 5 * 140 = 700，
-      // 最后一个数据列右沿 = 920，视口 480，滚到最后一列即完全可见（scrollLeft = 440）；
-      // 尾部窄「＋」列（44px）紧跟在后，横向可继续滚到 maxScrollLeft = 484。
-      expect(viewport.scrollLeft).toBe(40 + 180 + 5 * 140 - 480);
-      expect(gridHandle!.getHorizontalMetrics().maxScrollLeft).toBe(40 + 180 + 5 * 140 + 44 - 480);
+      // 左侧固定区 = 行号列 + 180px 标题列，5 个滚动列宽 5 * 140 = 700，视口 480，尾部窄「＋」列 44px。
+      expect(viewport.scrollLeft).toBe(BASE_GRID_ROW_NUMBER_COLUMN_WIDTH + 180 + 5 * 140 - 480);
+      expect(gridHandle!.getHorizontalMetrics().maxScrollLeft).toBe(
+        BASE_GRID_ROW_NUMBER_COLUMN_WIDTH + 180 + 5 * 140 + 44 - 480
+      );
       expect(gridHandle!.getHorizontalMetrics().hasRightClip).toBe(false);
     } finally {
       app.unmount();

@@ -727,7 +727,7 @@ function requestAddOrInsertColumn(request: BaseGridAddColumnRequest): void {
 }
 
 function handleHeaderAddColumn(anchorEl: HTMLElement): void {
-  requestAddOrInsertColumn({ anchorEl });
+  requestAddOrInsertColumn({ anchorEl, fromHeader: true });
 }
 
 function closeInternalAddPopover(): void {

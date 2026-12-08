@@ -403,6 +403,7 @@
   text-align: center;
 }
 
+.base-grid__new-col-options,
 .base-grid__new-col-relation {
   display: flex;
   flex-direction: column;

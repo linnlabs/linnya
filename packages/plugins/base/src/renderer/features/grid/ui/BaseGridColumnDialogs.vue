@@ -200,7 +200,7 @@ function onRenameKeydown(event: KeyboardEvent): void {
           data-rename-confirm="true"
           @click="emit('submitRename', false)"
         >
-          {{ tGrid('base.grid.action.confirm') }}
+          {{ tGrid('base.grid.column.renameConfirm') }}
         </BaseButton>
       </div>
     </template>

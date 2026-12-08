@@ -3,6 +3,7 @@ import {
   BaseButton,
   CustomSelect,
   CustomTextInput,
+  CustomTextarea,
   DropdownPanel,
   containsWithControlledPopups,
   rendererUiOverlayLayer,
@@ -33,7 +34,12 @@ import {
 import {
   COLUMN_TYPE_LABEL_KEYS,
   createDefaultStatusOptionDrafts,
+  isOptionEditableColumnType,
   normalizeEditableColumnOptions,
+  pickNextOptionColor,
+  type EditableColumnOptionDraft,
+  type GridOptionCategory,
+  type GridOptionColor,
 } from '../functions/gridColumnMenu';
 import type { BaseGridCreateColumnSubmitPayload } from './BaseGridCreateColumnDialog.vue';
 import BaseGridColumnTypeIcon from './BaseGridColumnTypeIcon.vue';
@@ -47,6 +53,7 @@ export interface BaseGridNewColumnPlacement {
 export interface BaseGridAddColumnRequest {
   readonly anchorEl: HTMLElement;
   readonly placement?: BaseGridNewColumnPlacement;
+  readonly fromHeader?: boolean;
 }
 
 export interface BaseGridNewColumnSubmitPayload extends BaseGridCreateColumnSubmitPayload {
@@ -129,11 +136,37 @@ const typeListRef = ref<HTMLDivElement | null>(null);
 
 const name = ref('');
 const type = ref<BaseColumnTypeId>(props.initialType);
+const optionsText = ref('');
+const autoFilledStatusOptions = shallowRef(false);
 const targetTableId = ref(props.defaultTargetTableId);
 const localError = ref<string | null>(null);
 const typePickerOpen = shallowRef(false);
 const typeSearch = ref('');
 const highlightedIndex = shallowRef(0);
+
+const isChoiceColumnType = computed(() => isOptionEditableColumnType(type.value));
+
+function defaultStatusOptionsLines(): string {
+  return createDefaultStatusOptionDrafts(props.translate)
+    .map(draft => draft.name)
+    .join('\n');
+}
+
+function inferStatusCategory(
+  label: string,
+  index: number,
+  total: number
+): GridOptionCategory {
+  const lower = label.trim().toLowerCase();
+  if (lower.includes('取消') || lower.includes('cancel')) return 'canceled';
+  if (lower.includes('完成') || lower.includes('done') || lower.includes('closed')) return 'done';
+  if (lower.includes('审核') || lower.includes('确认') || lower.includes('review')) return 'review';
+  if (lower.includes('进行') || lower.includes('doing') || lower.includes('progress')) return 'doing';
+  if (lower.includes('待办') || lower.includes('todo') || lower.includes('open')) return 'todo';
+  if (index === 0) return 'todo';
+  if (index === total - 1 && total >= 2) return 'done';
+  return 'doing';
+}
 
 const retainedAnchorRef = shallowRef<HTMLElement | null>(null);
 watch(
@@ -158,7 +191,7 @@ const { style: anchoredStyle, update: updatePosition } = useAnchoredPosition({
 
 const panelStyle = computed<CSSProperties>(() => ({
   ...anchoredStyle.value,
-  zIndex: rendererUiOverlayLayer('popover'),
+  zIndex: rendererUiOverlayLayer('portalMenu'),
 }));
 
 const insertHintText = computed(() => {
@@ -230,6 +263,13 @@ watch(
     }
     name.value = '';
     type.value = props.initialType;
+    if (props.initialType === 'status') {
+      optionsText.value = defaultStatusOptionsLines();
+      autoFilledStatusOptions.value = true;
+    } else {
+      optionsText.value = '';
+      autoFilledStatusOptions.value = false;
+    }
     targetTableId.value = props.defaultTargetTableId;
     localError.value = null;
     typePickerOpen.value = false;
@@ -288,14 +328,39 @@ function selectColumnType(nextType: BaseColumnTypeId): void {
   if (props.busy) return;
   const changed = nextType !== type.value;
   type.value = nextType;
+  if (nextType === 'status') {
+    if (!optionsText.value.trim()) {
+      optionsText.value = defaultStatusOptionsLines();
+      autoFilledStatusOptions.value = true;
+    }
+  } else if (nextType === 'select' || nextType === 'multi_select') {
+    if (autoFilledStatusOptions.value) {
+      optionsText.value = '';
+      autoFilledStatusOptions.value = false;
+    }
+  }
   localError.value = null;
   typePickerOpen.value = false;
   if (changed) {
     emit('update:type', nextType);
   }
   void nextTick(() => {
+    updatePosition();
     typeTriggerRef.value?.focus({ preventScroll: true });
   });
+}
+
+function handleOptionsInput(nextValue: string): void {
+  optionsText.value = nextValue;
+  autoFilledStatusOptions.value = false;
+  localError.value = null;
+}
+
+function handleOptionsKeydown(event: KeyboardEvent): void {
+  if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !event.isComposing) {
+    event.preventDefault();
+    handleSubmit();
+  }
 }
 
 function scrollHighlightedOptionIntoView(typeId: BaseColumnTypeId): void {
@@ -356,22 +421,41 @@ function handleSubmit(): void {
   const trimmedName = name.value.trim();
   if (!trimmedName) return;
 
-  let defaultOptions: BaseGridCreateColumnSubmitPayload['options'];
-  if (type.value === 'status') {
-    const normalized = normalizeEditableColumnOptions(
-      createDefaultStatusOptionDrafts(props.translate),
-      props.translate
-    );
-    if (normalized.ok) {
-      defaultOptions = normalized.options;
+  let resolvedOptions: BaseGridCreateColumnSubmitPayload['options'];
+  if (isOptionEditableColumnType(type.value)) {
+    const lines = optionsText.value
+      .split(/\r?\n/)
+      .map(line => line.trim())
+      .filter(Boolean);
+    if (lines.length === 0) {
+      localError.value = tGrid('base.grid.column.createOptionsRequired');
+      return;
     }
+    const usedColors: GridOptionColor[] = [];
+    const drafts: EditableColumnOptionDraft[] = lines.map((line, index) => {
+      const color = pickNextOptionColor(usedColors);
+      usedColors.push(color);
+      return {
+        key: `new_opt_${index}`,
+        name: line,
+        category:
+          type.value === 'status' ? inferStatusCategory(line, index, lines.length) : '',
+        color,
+      };
+    });
+    const normalized = normalizeEditableColumnOptions(drafts, props.translate);
+    if (!normalized.ok) {
+      localError.value = normalized.message;
+      return;
+    }
+    resolvedOptions = normalized.options;
   }
 
   localError.value = null;
   emit('submit', {
     name: trimmedName,
     type: type.value,
-    ...(defaultOptions ? { options: defaultOptions } : {}),
+    ...(resolvedOptions ? { options: resolvedOptions } : {}),
     ...(type.value === 'relation' && targetTableId.value
       ? { targetTableId: targetTableId.value }
       : {}),
@@ -554,6 +638,25 @@ onBeforeUnmount(() => {
         </div>
 
         <label
+          v-if="isChoiceColumnType && !typePickerOpen"
+          class="base-grid__new-col-options"
+        >
+          <span class="base-grid__new-col-hint">
+            {{ tGrid('base.grid.column.createOptionsLabel') }}
+          </span>
+          <CustomTextarea
+            :model-value="optionsText"
+            :rows="3"
+            :placeholder="tGrid('base.grid.column.createOptionsPlaceholder')"
+            :aria-label="tGrid('base.grid.column.createOptionsLabel')"
+            :disabled="busy"
+            data-create-col-options="true"
+            @update:model-value="handleOptionsInput"
+            @keydown="handleOptionsKeydown"
+          />
+        </label>
+
+        <label
           v-if="type === 'relation' && !typePickerOpen"
           class="base-grid__new-col-relation"
         >
@@ -596,7 +699,7 @@ onBeforeUnmount(() => {
               tGrid(
                 confirmSimilar
                   ? 'base.grid.column.createConfirmSimilar'
-                  : 'base.grid.action.confirmShort'
+                  : 'base.grid.column.createConfirm'
               )
             }}
           </BaseButton>
