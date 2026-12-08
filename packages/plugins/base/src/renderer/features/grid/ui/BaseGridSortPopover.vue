@@ -59,8 +59,8 @@ const { style: anchoredStyle } = useAnchoredPosition({
   placement: computed(() => ({
     side: 'bottom' as const,
     align: 'start' as const,
-    gap: 6,
-    padding: 12,
+    gap: 8,
+    viewportMargin: 8,
   })),
 });
 

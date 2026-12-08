@@ -6,7 +6,7 @@ import type {
   BaseWindowRow,
 } from '@plugin/base/shared';
 import { useHoverTooltipService } from '@linnya/renderer-ui';
-import { computed, getCurrentInstance, shallowRef } from 'vue';
+import { computed, getCurrentInstance, nextTick, shallowRef } from 'vue';
 import { defaultGridText } from '../../localization/messages';
 import type { GridCellEditorRegistration, GridCellEditorRegistry } from '../definitions/cellEditorRegistry';
 import {
@@ -654,6 +654,12 @@ function handleBodyContextMenu(event: MouseEvent): void {
   openRowActionMenu(rowIndex, item.record, null, { x: event.clientX, y: event.clientY });
 }
 
+function restoreGridFocusAfterRowMenu(): void {
+  void nextTick(() => {
+    exposed.focusActiveCell();
+  });
+}
+
 function handleRowMenuAction(action: GridRowMenuActionId): void {
   const menu = openRowMenu.value;
   openRowMenu.value = null;
@@ -663,15 +669,15 @@ function handleRowMenuAction(action: GridRowMenuActionId): void {
     return;
   }
   if (action === 'duplicate') {
-    void structureOps.duplicateRowAt(menu.rowIndex);
+    void structureOps.duplicateRowAt(menu.rowIndex).finally(restoreGridFocusAfterRowMenu);
     return;
   }
   if (action === 'insertBelow') {
-    void structureOps.insertRowBelowIndex(menu.rowIndex);
+    void structureOps.insertRowBelowIndex(menu.rowIndex).finally(restoreGridFocusAfterRowMenu);
     return;
   }
   if (action === 'delete') {
-    void structureOps.deleteRowAt(menu.rowIndex);
+    void structureOps.deleteRowAt(menu.rowIndex).finally(restoreGridFocusAfterRowMenu);
   }
 }
 

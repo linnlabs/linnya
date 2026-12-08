@@ -59,9 +59,9 @@ const { style: anchoredStyle } = useAnchoredPosition({
   floating: floatingEl,
   placement: computed(() => ({
     side: 'bottom' as const,
-    align: 'end' as const,
-    gap: 6,
-    padding: 12,
+    align: 'start' as const,
+    gap: 8,
+    viewportMargin: 8,
   })),
 });
 
@@ -213,7 +213,12 @@ function onDocumentMouseDown(event: MouseEvent): void {
 
 useEscapeLayer({
   active: computed(() => true),
-  onEscape: () => emit('close'),
+  onEscape: () => {
+    emit('close');
+    if (props.anchorEl.isConnected) {
+      props.anchorEl.focus({ preventScroll: true });
+    }
+  },
 });
 
 onMounted(() => {

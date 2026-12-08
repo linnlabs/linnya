@@ -184,6 +184,8 @@ describe('BaseGridActionMenus (CustomSelect action menu contract)', () => {
 
       const items = Array.from(menu!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
       expect(items).toHaveLength(4);
+      // 行菜单与其他菜单一致，全部不带图标
+      expect(menu!.querySelectorAll('.option-icon')).toHaveLength(0);
       const deleteItem = items[items.length - 1]!;
       expect(deleteItem.classList.contains('base-grid__menu-opt--row-delete')).toBe(true);
       expect(deleteItem.classList.contains('is-danger')).toBe(true);

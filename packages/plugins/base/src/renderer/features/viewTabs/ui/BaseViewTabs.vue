@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  AlertDialog,
   CustomSelect,
   DropdownTransition,
   IconButton,
@@ -15,7 +16,7 @@ import {
 } from '@linnya/renderer-ui/icons';
 import BoardIcon from '../../../icon/BoardIcon.vue';
 import MultitableIcon from '../../../icon/MultitableIcon.vue';
-import { computed, nextTick, onBeforeUnmount, ref, type CSSProperties } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch, type CSSProperties } from 'vue';
 import type { GridTranslateFn } from '../../grid';
 import {
   defaultViewTabsTranslate,
@@ -74,12 +75,20 @@ const resolvedActiveId = computed(() => props.activeViewId ?? props.views[0]?.id
 const tabMenu = ref<{ readonly view: BaseViewTabItem; readonly anchor: HTMLElement } | null>(null);
 const tabMenuRef = ref<HTMLElement | null>(null);
 const tabMenuAnchor = computed(() => tabMenu.value?.anchor ?? null);
+const retainedTabMenuAnchor = shallowRef<HTMLElement | null>(null);
+watch(
+  tabMenuAnchor,
+  next => {
+    if (next) retainedTabMenuAnchor.value = next;
+  },
+  { flush: 'sync', immediate: true }
+);
 const tabMenuOpen = computed(() => tabMenu.value !== null);
 const { style: tabMenuAnchoredStyle } = useAnchoredPosition({
   anchor: tabMenuAnchor,
   floating: tabMenuRef,
   open: tabMenuOpen,
-  placement: computed(() => ({ align: 'start' as const, side: 'bottom' as const, gap: 4 })),
+  placement: computed(() => ({ align: 'start' as const, side: 'bottom' as const, gap: 8 })),
 });
 const tabMenuStyle = computed<CSSProperties>(() => ({
   ...tabMenuAnchoredStyle.value,
@@ -87,6 +96,7 @@ const tabMenuStyle = computed<CSSProperties>(() => ({
 }));
 
 const canDeleteActiveView = computed(() => props.canDeleteLast || props.views.length > 1);
+const pendingDeleteView = ref<BaseViewTabItem | null>(null);
 
 const tabMenuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
   if (!tabMenu.value) return [];
@@ -98,20 +108,28 @@ const tabMenuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
       value: 'delete',
       text: tTabs('base.viewTabs.delete'),
       disabled: !canDeleteActiveView.value,
-      danger: true,
+      variant: 'danger',
     },
   ];
 });
 
 // 末尾“＋”新建视图类型选择浮层
 const addMenuAnchor = ref<HTMLElement | null>(null);
+const retainedAddMenuAnchor = shallowRef<HTMLElement | null>(null);
+watch(
+  addMenuAnchor,
+  next => {
+    if (next) retainedAddMenuAnchor.value = next;
+  },
+  { flush: 'sync', immediate: true }
+);
 const addMenuRef = ref<HTMLElement | null>(null);
 const addMenuOpen = computed(() => addMenuAnchor.value !== null);
 const { style: addMenuAnchoredStyle } = useAnchoredPosition({
   anchor: addMenuAnchor,
   floating: addMenuRef,
   open: addMenuOpen,
-  placement: computed(() => ({ align: 'start' as const, side: 'bottom' as const, gap: 4 })),
+  placement: computed(() => ({ align: 'start' as const, side: 'bottom' as const, gap: 8 })),
 });
 const addMenuStyle = computed<CSSProperties>(() => ({
   ...addMenuAnchoredStyle.value,
@@ -192,8 +210,20 @@ function handleTabMenuSelect(action: string | null): void {
     return;
   }
   if (action === 'delete' && canDeleteActiveView.value) {
-    emit('delete', active.view.id);
+    // 删视图无法撤回，先经破坏性确认对话框再派发删除。
+    pendingDeleteView.value = active.view;
   }
+}
+
+function confirmDeleteView(): void {
+  const target = pendingDeleteView.value;
+  pendingDeleteView.value = null;
+  if (!target || !canDeleteActiveView.value) return;
+  emit('delete', target.id);
+}
+
+function cancelDeleteView(): void {
+  pendingDeleteView.value = null;
 }
 
 function toggleAddMenu(event: MouseEvent): void {
@@ -525,7 +555,7 @@ function handleTabKeydown(event: KeyboardEvent, index: number): void {
             semantic-role="menu"
             variant="minimal"
             :bordered="false"
-            :external-trigger-ref="tabMenuAnchor"
+            :external-trigger-ref="retainedTabMenuAnchor"
             :enable-keyboard-nav="true"
             options-max-height="240px"
             @update:model-value="handleTabMenuSelect"
@@ -552,7 +582,7 @@ function handleTabKeydown(event: KeyboardEvent, index: number): void {
             semantic-role="menu"
             variant="minimal"
             :bordered="false"
-            :external-trigger-ref="addMenuAnchor"
+            :external-trigger-ref="retainedAddMenuAnchor"
             :enable-keyboard-nav="true"
             options-max-height="240px"
             @update:model-value="handleCreateSelect"
@@ -561,5 +591,23 @@ function handleTabKeydown(event: KeyboardEvent, index: number): void {
         </div>
       </DropdownTransition>
     </Teleport>
+
+    <AlertDialog
+      :visible="pendingDeleteView !== null"
+      :is-confirmation="true"
+      :is-dangerous-action="true"
+      default-action="cancel"
+      :title="tTabs('base.viewTabs.deleteConfirmTitle')"
+      :message="
+        pendingDeleteView
+          ? tTabs('base.viewTabs.deleteConfirmMessage', { name: pendingDeleteView.name })
+          : ''
+      "
+      :confirm-text="tTabs('base.viewTabs.deleteConfirmButton')"
+      :cancel-text="tTabs('base.viewTabs.cancel')"
+      @confirm="confirmDeleteView"
+      @cancel="cancelDeleteView"
+      @close="cancelDeleteView"
+    />
   </nav>
 </template>

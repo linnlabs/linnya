@@ -143,6 +143,7 @@ export interface GridColumnMenuOptions {
   }) => void;
   readonly onColumnDuplicated?: (columnId: string) => void;
   readonly onRecordColumnUndo?: (step: TableUndoStep) => void;
+  readonly onRestoreGridFocus?: () => void;
   readonly getLayoutTarget: () => BaseViewLayoutTarget;
   readonly updateLayoutRevision: (revision: number, viewId?: string) => void;
   readonly hideColumn: (columnId: string) => Promise<boolean>;
@@ -598,16 +599,24 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       options.onInsertColumn?.({ column, side: 'right', anchorEl });
     } else if (action === 'duplicate') {
       await duplicateColumn(column);
+      options.onRestoreGridFocus?.();
     } else if (action === 'freeze') {
       options.onUpdateFrozenColumnCount?.(columnIndex + 1);
+      options.onRestoreGridFocus?.();
     } else if (action === 'unfreeze') {
       options.onUpdateFrozenColumnCount?.(1);
+      options.onRestoreGridFocus?.();
     } else if (action === 'rename') openRenameDialog(column);
     else if (action === 'format') openFormatDialog(column);
     else if (action === 'options') openOptionsDialog(column);
     else if (action === 'changeType') openChangeTypeDialog(column);
-    else if (action === 'hide') await options.hideColumn(column.id);
-    else await removeColumnDirect(column);
+    else if (action === 'hide') {
+      await options.hideColumn(column.id);
+      options.onRestoreGridFocus?.();
+    } else {
+      await removeColumnDirect(column);
+      options.onRestoreGridFocus?.();
+    }
   }
 
   function triggerQueryAction(action: GridColumnMenuQueryActionId): void {
@@ -624,6 +633,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
         allCols
       );
       options.onUpdateOrder?.(nextOrder);
+      options.onRestoreGridFocus?.();
       return;
     }
     if (action === 'filterBy') {
@@ -638,12 +648,15 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
           column.type === 'date' ? { columnId: column.id, dateUnit: 'day' } : { columnId: column.id }
         );
       }
+      options.onRestoreGridFocus?.();
     }
   }
 
   async function restoreHidden(columnId: string): Promise<boolean> {
     closeMenu();
-    return options.restoreHiddenColumn(columnId);
+    const ok = await options.restoreHiddenColumn(columnId);
+    options.onRestoreGridFocus?.();
+    return ok;
   }
 
   async function setChoiceDisplay(choiceDisplay: BaseChoiceDisplay): Promise<boolean> {

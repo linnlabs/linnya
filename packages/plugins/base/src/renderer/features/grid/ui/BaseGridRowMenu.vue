@@ -9,7 +9,6 @@ import {
   type CustomSelectClassNames,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
-import { AddIcon, CopyIcon, DeleteIcon, SidebarIcon } from '@linnya/renderer-ui/icons';
 import { computed, nextTick, ref, shallowRef, watch, type CSSProperties } from 'vue';
 import {
   defaultGridMessageTranslate,
@@ -40,6 +39,8 @@ const MENU_CLASS_NAMES: CustomSelectClassNames = Object.freeze({
 const props = withDefaults(
   defineProps<{
     openMenu: GridRowMenuAnchor | null;
+    /** 锚定触发按钮时的水平对齐：网格行首手柄靠左用 start，详情/画廊右上角更多按钮用 end。 */
+    align?: 'start' | 'end';
     /** 记录详情里已经在看这一条，不再给“打开详情”。 */
     canOpenDetail?: boolean;
     canDuplicate: boolean;
@@ -48,6 +49,7 @@ const props = withDefaults(
     translate?: GridTranslateFn;
   }>(),
   {
+    align: 'start',
     canOpenDetail: true,
     translate: defaultGridMessageTranslate,
   }
@@ -100,9 +102,9 @@ const { style: anchoredStyle } = useAnchoredPosition({
   open: isOpen,
   placement: computed(() => ({
     side: 'bottom' as const,
-    align: props.openMenu?.anchorEl ? ('end' as const) : ('start' as const),
-    gap: 4,
-    padding: 8,
+    align: props.openMenu?.anchorEl ? props.align : ('start' as const),
+    gap: 8,
+    viewportMargin: 8,
   })),
 });
 
@@ -129,7 +131,6 @@ const menuOptions = computed<readonly CustomSelectOption<GridRowMenuActionId>[]>
     items.push({
       value: 'openDetail',
       text: tGrid('base.grid.row.menuOpenDetail'),
-      iconComponent: SidebarIcon,
       className: 'base-grid__menu-opt--row-open-detail',
     });
   }
@@ -137,7 +138,6 @@ const menuOptions = computed<readonly CustomSelectOption<GridRowMenuActionId>[]>
     items.push({
       value: 'duplicate',
       text: tGrid('base.grid.row.menuDuplicate'),
-      iconComponent: CopyIcon,
       className: 'base-grid__menu-opt--row-duplicate',
     });
   }
@@ -145,21 +145,17 @@ const menuOptions = computed<readonly CustomSelectOption<GridRowMenuActionId>[]>
     items.push({
       value: 'insertBelow',
       text: tGrid('base.grid.row.menuInsertBelow'),
-      iconComponent: AddIcon,
       className: 'base-grid__menu-opt--row-insert-below',
     });
   }
   if (props.canDeleteRows) {
     if (items.length > 0) items.push({ isSeparator: true });
-    items.push(
-      {
-        value: 'delete',
-        text: deleteMenuLabel.value,
-        iconComponent: DeleteIcon,
-        variant: 'danger',
-        className: 'base-grid__menu-opt--row-delete',
-      }
-    );
+    items.push({
+      value: 'delete',
+      text: deleteMenuLabel.value,
+      variant: 'danger',
+      className: 'base-grid__menu-opt--row-delete',
+    });
   }
   return items;
 });
@@ -215,6 +211,7 @@ useEscapeLayer({
           :manual-mode="true"
           :parent-is-open="isOpen"
           :external-trigger-ref="retainedAnchorEl"
+          :restore-focus-on-close="false"
           semantic-role="menu"
           variant="minimal"
           :bordered="false"

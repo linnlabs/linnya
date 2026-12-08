@@ -499,14 +499,17 @@ describe('BaseBoardView', () => {
         );
       });
 
-      // 进行中卡片菜单含“收回”；点击弹出 AlertDialog 确认后执行 reclaim。
+      // 进行中卡片菜单含“收回”且位于分隔线后的最后一组；点击弹出 AlertDialog 确认后执行 reclaim。
       host.querySelector<HTMLButtonElement>('[data-board-card-menu="r_doing"]')?.click();
       await nextTick();
       const doingMenu = document.body.querySelector<HTMLElement>('[data-board-card-menu-panel="true"]')!;
       expect(doingMenu.textContent).toContain('收回');
-      const reclaimOpt = Array.from(doingMenu.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
-        el => el.textContent?.trim() === '收回'
-      )!;
+      const doingItems = Array.from(doingMenu.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+      const lastDoingItem = doingItems[doingItems.length - 1]!;
+      expect(lastDoingItem.textContent?.trim()).toBe('收回');
+      expect(lastDoingItem.classList.contains('is-danger')).toBe(true);
+      expect(lastDoingItem.previousElementSibling?.getAttribute('role')).toBe('separator');
+      const reclaimOpt = lastDoingItem;
       reclaimOpt.click();
       await nextTick();
 

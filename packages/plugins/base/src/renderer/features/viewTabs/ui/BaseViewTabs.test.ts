@@ -97,9 +97,33 @@ describe('BaseViewTabs', () => {
 
       host.querySelector<HTMLButtonElement>('[data-view-tab-menu="v_board"]')?.click();
       await nextTick();
+      const deleteMenuItem = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+        el => el.textContent?.trim() === '删除'
+      );
+      expect(deleteMenuItem?.classList.contains('is-danger')).toBe(true);
+      deleteMenuItem?.click();
+      await nextTick();
+      // 删视图不可撤回：先弹 AlertDialog 确认，取消不删，确认才派发 delete。
+      expect(deleted).toEqual([]);
+      const cancelBtn = Array.from(document.querySelectorAll<HTMLButtonElement>('.alert-dialog-action')).find(
+        btn => btn.textContent?.trim() === '取消'
+      );
+      expect(cancelBtn).toBeDefined();
+      cancelBtn!.click();
+      await nextTick();
+      expect(deleted).toEqual([]);
+
+      host.querySelector<HTMLButtonElement>('[data-view-tab-menu="v_board"]')?.click();
+      await nextTick();
       Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'))
         .find(el => el.textContent?.trim() === '删除')
         ?.click();
+      await nextTick();
+      const confirmDeleteBtn = Array.from(
+        document.querySelectorAll<HTMLButtonElement>('.alert-dialog-action')
+      ).find(btn => btn.textContent?.trim() === '删除视图');
+      expect(confirmDeleteBtn).toBeDefined();
+      confirmDeleteBtn!.click();
       await nextTick();
       expect(deleted).toEqual(['v_board']);
 

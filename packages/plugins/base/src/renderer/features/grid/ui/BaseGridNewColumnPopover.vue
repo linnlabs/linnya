@@ -152,7 +152,7 @@ const { style: anchoredStyle, update: updatePosition } = useAnchoredPosition({
     side: 'bottom' as const,
     align: 'start' as const,
     gap: 8,
-    padding: 8,
+    viewportMargin: 8,
   })),
 });
 

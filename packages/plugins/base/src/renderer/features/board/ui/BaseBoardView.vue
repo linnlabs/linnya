@@ -17,6 +17,7 @@ import {
   onBeforeUnmount,
   onMounted,
   ref,
+  shallowRef,
   watch,
   type CSSProperties,
 } from 'vue';
@@ -350,12 +351,20 @@ const cardMenu = ref<{ row: BaseWindowRow; currentLaneKeyId: string; anchor: HTM
 );
 const cardMenuRef = ref<HTMLElement | null>(null);
 const cardMenuAnchor = computed(() => cardMenu.value?.anchor ?? null);
+const retainedCardMenuAnchor = shallowRef<HTMLElement | null>(null);
+watch(
+  cardMenuAnchor,
+  next => {
+    if (next) retainedCardMenuAnchor.value = next;
+  },
+  { flush: 'sync', immediate: true }
+);
 const cardMenuOpen = computed(() => cardMenu.value !== null);
 const { style: cardMenuAnchoredStyle } = useAnchoredPosition({
   anchor: cardMenuAnchor,
   floating: cardMenuRef,
   open: cardMenuOpen,
-  placement: computed(() => ({ align: 'end' as const, side: 'bottom' as const, gap: 4 })),
+  placement: computed(() => ({ align: 'end' as const, side: 'bottom' as const, gap: 8 })),
 });
 const cardMenuStyle = computed<CSSProperties>(() => ({
   ...cardMenuAnchoredStyle.value,
@@ -366,9 +375,10 @@ const cardMenuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
   const active = cardMenu.value;
   if (!active) return [];
 
-  // 任务审核/收回入口仅在卡片菜单里按端口动作状态呈现，绝不在卡片正面堆按钮。
+  // 任务审核/收回入口仅在卡片菜单里按端口动作状态呈现；危险操作“收回”按规范固定在最后一组。
   const taskState = tasks.getRowState(active.row);
   const taskItems: CustomSelectOption<string>[] = [];
+  const dangerItems: CustomSelectOption<string>[] = [];
   const approveAction = taskState?.actions.approve;
   const returnAction = taskState?.actions.return;
   const reclaimAction = taskState?.actions.reclaim;
@@ -394,7 +404,7 @@ const cardMenuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
     });
   }
   if (reclaimAction?.visible) {
-    taskItems.push({
+    dangerItems.push({
       value: 'task:reclaim',
       text: formatTaskMessage(props.translate, 'base.grid.task.actionReclaim'),
       variant: 'danger',
@@ -411,13 +421,18 @@ const cardMenuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
       value: `move:${lane.keyId}`,
       text: tBoard('base.board.moveToLane', { lane: lane.name }),
     }));
-  return [
-    ...taskItems,
-    ...(taskItems.length > 0 && moves.length > 0 ? [{ isSeparator: true } as const] : []),
-    ...moves,
-    ...(taskItems.length > 0 || moves.length > 0 ? [{ isSeparator: true } as const] : []),
-    { value: 'action:detail', text: tBoard('base.board.openDetail') },
-  ];
+  const sections: CustomSelectOption<string>[][] = [];
+  if (taskItems.length > 0) sections.push(taskItems);
+  if (moves.length > 0) sections.push(moves);
+  sections.push([{ value: 'action:detail', text: tBoard('base.board.openDetail') }]);
+  if (dangerItems.length > 0) sections.push(dangerItems);
+
+  const flat: CustomSelectOption<string>[] = [];
+  sections.forEach((section, index) => {
+    if (index > 0) flat.push({ isSeparator: true });
+    flat.push(...section);
+  });
+  return flat;
 });
 
 function openCardMenu(event: MouseEvent, row: BaseWindowRow, laneKeyId: string): void {
@@ -749,7 +764,7 @@ onBeforeUnmount(() => {
             semantic-role="menu"
             variant="minimal"
             :bordered="false"
-            :external-trigger-ref="cardMenuAnchor"
+            :external-trigger-ref="retainedCardMenuAnchor"
             :enable-keyboard-nav="true"
             options-max-height="320px"
             @update:model-value="handleCardMenuSelect"

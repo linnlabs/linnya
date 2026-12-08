@@ -1085,6 +1085,7 @@ useEscapeLayer({
 
     <BaseGridRowMenu
       :open-menu="moreMenu"
+      align="end"
       :can-open-detail="false"
       :can-duplicate="rowActionAvailability.canDuplicate"
       :can-insert-rows="rowActionAvailability.canInsertBelow"

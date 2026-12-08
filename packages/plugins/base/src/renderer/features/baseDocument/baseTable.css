@@ -82,6 +82,7 @@
   position: relative;
 }
 .base-document__more .base-document__csv-menu {
+  top: calc(100% + var(--space-2));
   inset-inline-start: auto;
   inset-inline-end: 0;
   width: max-content;

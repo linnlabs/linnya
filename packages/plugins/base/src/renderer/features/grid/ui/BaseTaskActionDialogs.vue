@@ -79,7 +79,7 @@ const { style: anchoredStyle, side: anchoredSide } = useAnchoredPosition({
   anchor: returnAnchorEl,
   floating: returnPanelEl,
   open: returnPopoverOpen,
-  placement: computed(() => ({ side: 'bottom' as const, align: 'end' as const, gap: 6 })),
+  placement: computed(() => ({ side: 'bottom' as const, align: 'end' as const, gap: 8 })),
 });
 
 const returnDirection = computed(() => anchoredMotionDirection(anchoredSide.value));

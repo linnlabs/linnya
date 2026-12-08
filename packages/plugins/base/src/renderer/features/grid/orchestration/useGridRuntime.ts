@@ -732,6 +732,9 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     onRecordColumnUndo: step => {
       undoHistory.recordStep(step);
     },
+    onRestoreGridFocus: () => {
+      focusActiveCell();
+    },
     getLayoutTarget: structureOps.currentLayoutTarget,
     updateLayoutRevision: structureOps.updateLayoutRevision,
     hideColumn: structureOps.hideColumn,

@@ -109,8 +109,8 @@ const { style: anchoredStyle } = useAnchoredPosition({
   placement: computed(() => ({
     side: 'bottom' as const,
     align: props.openMenu?.kind === 'hidden' ? ('end' as const) : ('start' as const),
-    gap: 4,
-    padding: 8,
+    gap: 8,
+    viewportMargin: 8,
   })),
 });
 
@@ -374,6 +374,7 @@ useEscapeLayer({
           :manual-mode="true"
           :parent-is-open="isOpen"
           :external-trigger-ref="retainedTriggerRef"
+          :restore-focus-on-close="false"
           semantic-role="menu"
           variant="minimal"
           :bordered="false"
