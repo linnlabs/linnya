@@ -205,17 +205,23 @@ describe('paste past bottom of table', () => {
       r1Cell?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
       await nextTick();
 
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
       await gridRef.value?.pasteClipboardData({
         text: '覆写行 1\t101\n新增行 2\t202\n新增行 3\t303',
       });
       await nextTick();
 
-      // 确认前未建行、未写入，且弹出确认框提示“要新增 2 行再粘贴吗”。
+      // 确认前未建行、未写入，且弹出确认框提示“要新增 2 行再粘贴吗”，不产生 Vue 透传警告。
       expect(addRowCalls).toHaveLength(0);
       expect(writeCellsCalls).toHaveLength(0);
       expect(gridRef.value?.getPendingPasteAppend()?.missingRowCount).toBe(2);
       expect(document.body.textContent).toContain('要新增 2 行再粘贴吗');
+      expect(
+        warnSpy.mock.calls.filter(args => String(args[0] ?? '').includes('Extraneous non-props'))
+      ).toHaveLength(0);
 
+      warnSpy.mockRestore();
       // 取消后不建行不写入。
       gridRef.value?.cancelPasteAppend();
       await nextTick();

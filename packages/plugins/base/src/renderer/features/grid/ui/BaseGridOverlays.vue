@@ -243,7 +243,6 @@ function handleColumnGenerationAction(action: GridColumnGenerationAction): void 
       tGrid('base.grid.batch.appendConfirmAction', { count: pendingPasteAppend.missingRowCount })
     "
     :cancel-text="tGrid('base.grid.action.cancel')"
-    data-paste-append-dialog="true"
     @confirm="() => void pasteAndFill?.confirmPasteAppend()"
     @cancel="() => pasteAndFill?.cancelPasteAppend()"
     @close="() => pasteAndFill?.cancelPasteAppend()"
