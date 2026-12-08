@@ -27,7 +27,6 @@ import { openedTable } from './openedTable';
 export function useTableView() {
   const { t } = useLocalization();
   const actionError = shallowRef('');
-  const undo = shallowRef<{ containerId: string; changeId: string } | null>(null);
   const makeResources = () =>
     gridResources(
       key => t(gridMessage(key)),
@@ -143,11 +142,6 @@ export function useTableView() {
               result.result.options
             );
           }
-          if (result.ok)
-            undo.value =
-              request.kind === 'remove' && result.result.changeId
-                ? { containerId, changeId: result.result.changeId }
-                : null;
           return result;
         },
       },
@@ -283,25 +277,5 @@ export function useTableView() {
         ? draft.filter
         : table?.view?.filter;
     }),
-    pendingUndo: computed(() =>
-      undo.value?.containerId === document.value?.documentId ? undo.value : null
-    ),
-    async undoRemove() {
-      const target = undo.value;
-      const doc = document.value;
-      if (!doc || !target || target.containerId !== doc.documentId) return;
-      try {
-        const result = await transport.columnOperations.apply({
-          ...target,
-          kind: 'undo',
-          expectedLayoutRevision: doc.layout.revision,
-        });
-        if (!result.ok) throw new Error(result.message);
-        undo.value = null;
-        actionError.value = '';
-      } catch (error) {
-        actionError.value = errorToString(error);
-      }
-    },
   };
 }

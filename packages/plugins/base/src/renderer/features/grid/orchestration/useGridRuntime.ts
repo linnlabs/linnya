@@ -235,10 +235,14 @@ export function useGridRuntime(options: GridRuntimeOptions) {
   });
 
   let touchedStructuredInUndo = false;
+  let getLayoutRevisionForUndo = (): number => sourceRef.value.layoutTarget?.expectedLayoutRevision ?? 0;
+  let updateLayoutRevisionForUndo = (_revision: number): void => {};
   const undoHistory = useTableUndoHistory({
     containerId: containerIdRef,
     source: sourceRef,
     translate: options.translate,
+    getLayoutRevision: () => getLayoutRevisionForUndo(),
+    updateLayoutRevision: revision => updateLayoutRevisionForUndo(revision),
     onApplyConfirmedCellWrite: (rowId, columnId, value, version) => {
       applyConfirmedWriteUnified(rowId, columnId, value, version);
       const col = columnLayout.columnById.value.get(columnId);
@@ -661,10 +665,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
         refreshActiveRows();
       }
       batchEditDialogOpen.value = false;
-      batchEditNotice.value = formatGridMessage(translate, 'base.grid.batch.editSucceeded', {
-        count: committedCount,
-        column: targetColumn.label,
-      });
+      batchEditNotice.value = null;
       void nextTick(() => {
         viewportRef.value?.focus({ preventScroll: true });
       });
@@ -709,6 +710,9 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     { flush: 'post' }
   );
 
+  getLayoutRevisionForUndo = () => structureOps.currentLayoutTarget().expectedLayoutRevision;
+  updateLayoutRevisionForUndo = revision => structureOps.updateLayoutRevision(revision);
+
   const columnMenu = useGridColumnMenu({
     source: sourceRef,
     containerId: containerIdRef,
@@ -724,6 +728,9 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     onInsertColumn: options.onInsertColumn,
     onColumnDuplicated: columnId => {
       pendingRevealColumnId.value = columnId;
+    },
+    onRecordColumnUndo: step => {
+      undoHistory.recordStep(step);
     },
     getLayoutTarget: structureOps.currentLayoutTarget,
     updateLayoutRevision: structureOps.updateLayoutRevision,
@@ -1560,9 +1567,9 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       openOptionsDialog: columnMenu.openOptionsDialog,
       openChangeTypeDialog: columnMenu.openChangeTypeDialog,
       openRemoveDialog: columnMenu.openRemoveDialog,
-      undoLastColumnChange: columnMenu.undoLastColumnChange,
+      undoLastColumnChange: undoHistory.undoLastColumnChange,
       getColumnDialog: () => columnMenu.activeDialog.value,
-      getPendingColumnUndo: () => columnMenu.pendingUndo.value,
+      getPendingColumnUndo: () => undoHistory.getPendingColumnUndo(),
       insertRowBelowIndex: structureOps.insertRowBelowIndex,
       insertRowBelowActive: structureOps.insertRowBelowActive,
       duplicateRowAt: structureOps.duplicateRowAt,
@@ -1570,10 +1577,20 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       deleteRowAt: structureOps.deleteRowAt,
       deleteSelectedRows: structureOps.deleteSelectedRows,
       getPendingRowRestore: () => structureOps.pendingRowRestore.value,
-      restoreLastDeletedRows: structureOps.restoreLastDeletedRows,
+      restoreLastDeletedRows: async () => {
+        const res = await undoHistory.undoDeletePrompt();
+        return res.appliedCount;
+      },
       reorderRowsByIndices: structureOps.reorderRowsByIndices,
       getCheckedRowSelection: () => rowSelection.state.value,
       getCheckedRowCount: () => rowSelection.selectedCount.value,
+      getBatchSelectionState: () => ({
+        count: rowSelection.selectedCount.value,
+        canEdit: canBatchEdit.value,
+        canDelete: Boolean(options.table.value.source.operations?.deleteRow),
+        busy: batchActionBusy.value || rowSelection.busy.value,
+      }),
+      openBatchEditDialog,
       clearCheckedRows: rowSelection.clearSelection,
       toggleSelectAllRows: rowSelection.toggleSelectAll,
       batchCopyCheckedRows,

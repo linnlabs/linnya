@@ -12,11 +12,13 @@ import { useViewFind } from './useViewFind';
 import { preserveWindowScroll } from './windowScroll';
 import { useLocalization } from '@app/localization';
 import { useSharedComponentLocalization } from '@linnya/renderer-ui/localization';
-import { AddIcon } from '@linnya/renderer-ui/icons';
-import { IconButton, BaseButton } from '@linnya/renderer-ui';
+import { AddIcon, CloseIcon } from '@linnya/renderer-ui/icons';
+import { BaseButton, IconButton, NotificationBar } from '@linnya/renderer-ui';
 import {
   BaseGrid,
   BaseGridViewToolbar,
+  formatGridMessage,
+  useTableUndoHistory,
   type BaseGridTableSource,
   type BaseGridColumn,
   type GridCellEditorRegistry,
@@ -38,13 +40,11 @@ const props = defineProps<{
   autoCover?: string;
   columns?: readonly BaseGridColumn[];
   rowHeight?: BaseGridRowHeight;
-  undoRemove?: boolean;
   toolbarFilter?: BaseView['filter'];
 }>();
 const emit = defineEmits<{
   editing: [active: boolean];
   settings: [patch: ViewSettings];
-  undo: [];
   openModelSettings: [];
   importCsv: [];
 }>();
@@ -86,6 +86,52 @@ onBeforeUnmount(() => emit('editing', false));
 const { t } = useLocalization();
 const { sharedComponentMessage } = useSharedComponentLocalization();
 const translate = (key: string) => t(gridMessage(key));
+const tableUndo = useTableUndoHistory({
+  containerId: computed(() => props.table?.containerId ?? ''),
+  source: computed(() => props.table?.source),
+  translate: computed(() => translate),
+});
+const isGridMounted = computed(() =>
+  Boolean(isGrid.value && tableWindow.value?.columnIds.length)
+);
+const fallbackFloatingNotice = computed(() => {
+  if (isGridMounted.value) return null;
+  const deletePrompt = tableUndo.deletePrompt.value;
+  if (deletePrompt) {
+    return {
+      isError: false,
+      kind: deletePrompt.kind === 'column' ? ('delete-column' as const) : ('delete-rows' as const),
+      text:
+        deletePrompt.kind === 'column'
+          ? formatGridMessage(translate, 'base.grid.column.deletedPrompt', {
+              column: deletePrompt.columnLabel,
+            })
+          : formatGridMessage(translate, 'base.grid.row.restorePrompt', {
+              count: deletePrompt.count,
+            }),
+      actionLabel: formatGridMessage(translate, 'base.grid.row.restoreAction'),
+      onAction: () => {
+        void tableUndo.undoDeletePrompt();
+      },
+      onDismiss: () => tableUndo.clearDeletePrompt(),
+    };
+  }
+  const notice = tableUndo.notice.value;
+  if (notice && props.view?.type !== 'kanban') {
+    return {
+      isError: tableUndo.noticeIsError.value,
+      kind: 'notice' as const,
+      text: notice,
+      actionLabel: null,
+      onAction: null,
+      onDismiss: () => tableUndo.clearNotice(),
+    };
+  }
+  return null;
+});
+const gridBatchSelection = computed(() =>
+  isGrid.value ? (grid.value?.getBatchSelectionState() ?? null) : null
+);
 // 全窗失效时更新查询，让网格刷新缓存并保留用户刚获得的恢复回执。
 const windowSorts = shallowRef<BaseGridTableSource['sorts']>();
 watch(
@@ -185,13 +231,6 @@ const { find, closeFind } = useViewFind(
     :translate="translate"
     @column-created="onColumnCreated"
   />
-  <BaseButton
-    v-if="undoRemove && !grid?.getPendingColumnUndo()"
-    size="sm"
-    variant="secondary"
-    @click="emit('undo')"
-    >{{ translate('base.document.undoRemove') }}</BaseButton
-  >
   <p v-if="generationError" role="alert">{{ generationError }}</p>
   <template v-if="!table?.columnIds.length">
     <p v-for="ref in table?.invalidReferences" :key="ref.usage + ref.columnId" role="status">
@@ -224,8 +263,13 @@ const { find, closeFind } = useViewFind(
       :group="view?.group"
       :find-state="activeView?.getFindState()"
       :undo-state="activeView?.getUndoState()"
+      :batch-selection="gridBatchSelection"
       @undo="activeView?.undo()"
       @redo="activeView?.redo()"
+      @batch:edit="grid?.openBatchEditDialog()"
+      @batch:copy="void grid?.batchCopyCheckedRows()"
+      @batch:delete="void grid?.batchDeleteCheckedRows()"
+      @batch:clear="grid?.clearCheckedRows()"
       :translate="translate"
       @update:filter="
         emit('settings', { filter: withSavedRelativeDates(toolbarFilter ?? view?.filter, $event) })
@@ -300,6 +344,7 @@ const { find, closeFind } = useViewFind(
         :columns="columns"
         :row-height="rowHeight"
         :empty-text="emptyText"
+        :external-batch-bar="true"
         :translate="translate"
       />
       <BaseRecordDetailPanel
@@ -320,6 +365,46 @@ const { find, closeFind } = useViewFind(
         @close="detailRow = null"
       />
     </div>
+    <div
+      v-if="fallbackFloatingNotice"
+      class="base-table__floating-notice-layer"
+      :data-delete-undo-notice="
+        fallbackFloatingNotice.kind === 'delete-column' ||
+        fallbackFloatingNotice.kind === 'delete-rows'
+          ? fallbackFloatingNotice.kind
+          : undefined
+      "
+    >
+      <NotificationBar
+        :visible="true"
+        :message="fallbackFloatingNotice.text"
+        :type="fallbackFloatingNotice.isError ? 'error' : 'info'"
+        position="container"
+        :right="16"
+      >
+        <template #actions>
+          <BaseButton
+            v-if="fallbackFloatingNotice.actionLabel && fallbackFloatingNotice.onAction"
+            variant="plain"
+            tone="accent"
+            size="sm"
+            :data-grid-notice-action="fallbackFloatingNotice.kind"
+            @click="fallbackFloatingNotice.onAction"
+          >
+            {{ fallbackFloatingNotice.actionLabel }}
+          </BaseButton>
+          <IconButton
+            size="xs"
+            variant="ghost"
+            :label="formatGridMessage(translate, 'base.grid.action.close')"
+            data-grid-notice-dismiss="true"
+            @click="fallbackFloatingNotice.onDismiss"
+          >
+            <CloseIcon />
+          </IconButton>
+        </template>
+      </NotificationBar>
+    </div>
   </div>
   <section v-else class="base-table">
     <div>
@@ -330,6 +415,46 @@ const { find, closeFind } = useViewFind(
         @click="startEmptyAddColumn"
         ><AddIcon
       /></IconButton>
+    </div>
+    <div
+      v-if="fallbackFloatingNotice"
+      class="base-table__floating-notice-layer"
+      :data-delete-undo-notice="
+        fallbackFloatingNotice.kind === 'delete-column' ||
+        fallbackFloatingNotice.kind === 'delete-rows'
+          ? fallbackFloatingNotice.kind
+          : undefined
+      "
+    >
+      <NotificationBar
+        :visible="true"
+        :message="fallbackFloatingNotice.text"
+        :type="fallbackFloatingNotice.isError ? 'error' : 'info'"
+        position="container"
+        :right="16"
+      >
+        <template #actions>
+          <BaseButton
+            v-if="fallbackFloatingNotice.actionLabel && fallbackFloatingNotice.onAction"
+            variant="plain"
+            tone="accent"
+            size="sm"
+            :data-grid-notice-action="fallbackFloatingNotice.kind"
+            @click="fallbackFloatingNotice.onAction"
+          >
+            {{ fallbackFloatingNotice.actionLabel }}
+          </BaseButton>
+          <IconButton
+            size="xs"
+            variant="ghost"
+            :label="formatGridMessage(translate, 'base.grid.action.close')"
+            data-grid-notice-dismiss="true"
+            @click="fallbackFloatingNotice.onDismiss"
+          >
+            <CloseIcon />
+          </IconButton>
+        </template>
+      </NotificationBar>
     </div>
   </section>
 </template>

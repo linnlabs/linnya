@@ -22,8 +22,6 @@ const {
   detailSource,
   editorRegistry,
   actionError,
-  undoRemove,
-  pendingUndo,
   toolbarFilter,
 } = useTableView();
 </script>
@@ -75,11 +73,9 @@ const {
       :view="projection.view"
       :auto-cover="projection.autoCover"
       :toolbar-filter="toolbarFilter"
-      :undo-remove="Boolean(pendingUndo)"
       @open-model-settings="openModelSettings"
       @import-csv="csv?.openImport()"
       @settings="projection.saveSettings"
-      @undo="undoRemove"
       :table="projection.table"
       :window-revision="windowRevision"
       @editing="setEditing"

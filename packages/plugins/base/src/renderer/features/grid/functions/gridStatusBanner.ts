@@ -3,10 +3,10 @@ import {
   resolveGridText,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import type { GridColumnMenuNotice, GridColumnPendingUndo } from '../orchestration/useGridColumnMenu';
+import type { GridColumnMenuNotice } from '../orchestration/useGridColumnMenu';
 import type { GridCopyState } from '../orchestration/useGridCopyController';
 import type { GridPasteAndFillState } from '../orchestration/useGridPasteAndFill';
-import type { GridPendingRowRestore } from '../orchestration/useGridStructureOps';
+import type { TablePendingDeletePrompt } from '../orchestration/useTableUndoHistory';
 import type { GridStatusBannerModel } from '../ui/BaseGridStatusBanners.vue';
 
 export interface GridStatusBannerInput {
@@ -22,19 +22,17 @@ export interface GridStatusBannerInput {
   readonly clearEditTransientError: () => void;
   readonly columnNotice: GridColumnMenuNotice | null;
   readonly clearColumnNotice: () => void;
-  readonly pendingColumnUndo: GridColumnPendingUndo | null;
-  readonly undoLastColumnChange: () => void;
-  readonly clearPendingColumnUndo: () => void;
   readonly undoNotice?: string | null;
   readonly undoNoticeIsError?: boolean;
   readonly clearUndoNotice?: () => void;
-  readonly pendingRowRestore?: GridPendingRowRestore | null;
-  readonly restoreLastDeletedRows?: () => void;
-  readonly clearPendingRowRestore?: () => void;
+  readonly deletePrompt?: TablePendingDeletePrompt | null;
+  readonly undoDeletePrompt?: () => void;
+  readonly clearDeletePrompt?: () => void;
 }
 
 /**
- * 按优先级从网格各状态通道选出当前顶部横幅：复制进度 > 复制错误 > 粘贴校验 > 结构提示 > 编辑瞬时错误 > 列操作提示 > 删列撤回。
+ * 按优先级选出当前网格浮动通知条内容：复制进度 > 错误提示 > 删除列/删除记录撤回提示。
+ * 非删除类的列操作直接进入工具条撤销栈，不弹提示条。
  */
 export function resolveGridStatusBanner(input: GridStatusBannerInput): GridStatusBannerModel | null {
   const { translate } = input;
@@ -55,6 +53,7 @@ export function resolveGridStatusBanner(input: GridStatusBannerInput): GridStatu
       text: resolveGridText(translate, input.copyState.errorMessage),
       actionLabel: formatGridMessage(translate, 'base.grid.action.close'),
       onAction: input.dismissCopyError,
+      dismissOnly: true,
     };
   }
   if (input.pasteState.summaryMessage) {
@@ -71,6 +70,7 @@ export function resolveGridStatusBanner(input: GridStatusBannerInput): GridStatu
       text: resolveGridText(translate, input.structureNotice),
       actionLabel: formatGridMessage(translate, 'base.grid.action.close'),
       onAction: input.clearStructureNotice,
+      dismissOnly: true,
     };
   }
   if (input.undoNotice) {
@@ -79,6 +79,7 @@ export function resolveGridStatusBanner(input: GridStatusBannerInput): GridStatu
       text: resolveGridText(translate, input.undoNotice),
       actionLabel: formatGridMessage(translate, 'base.grid.action.close'),
       onAction: input.clearUndoNotice ?? (() => {}),
+      dismissOnly: true,
     };
   }
   if (input.editTransientError) {
@@ -87,6 +88,7 @@ export function resolveGridStatusBanner(input: GridStatusBannerInput): GridStatu
       text: input.editTransientError,
       actionLabel: formatGridMessage(translate, 'base.grid.action.close'),
       onAction: input.clearEditTransientError,
+      dismissOnly: true,
     };
   }
   if (input.columnNotice) {
@@ -95,31 +97,36 @@ export function resolveGridStatusBanner(input: GridStatusBannerInput): GridStatu
       text: input.columnNotice.text,
       actionLabel: formatGridMessage(translate, 'base.grid.action.close'),
       onAction: input.clearColumnNotice,
+      dismissOnly: true,
     };
   }
-  if (input.pendingColumnUndo) {
-    return {
-      isError: false,
-      text: formatGridMessage(translate, 'base.grid.column.undoPrompt', {
-        column: input.pendingColumnUndo.columnLabel,
-      }),
-      actionLabel: formatGridMessage(translate, 'base.grid.action.undo'),
-      onAction: input.undoLastColumnChange,
-      secondaryLabel: formatGridMessage(translate, 'base.grid.action.close'),
-      onSecondaryAction: input.clearPendingColumnUndo,
-    };
-  }
-  if (input.pendingRowRestore && input.pendingRowRestore.rows.length > 0 && input.restoreLastDeletedRows) {
-    return {
-      isError: false,
-      text: formatGridMessage(translate, 'base.grid.row.restorePrompt', {
-        count: input.pendingRowRestore.rows.length,
-      }),
-      actionLabel: formatGridMessage(translate, 'base.grid.row.restoreAction'),
-      onAction: input.restoreLastDeletedRows,
-      secondaryLabel: formatGridMessage(translate, 'base.grid.action.close'),
-      onSecondaryAction: input.clearPendingRowRestore,
-    };
+  if (input.deletePrompt && input.undoDeletePrompt) {
+    if (input.deletePrompt.kind === 'column') {
+      return {
+        isError: false,
+        kind: 'delete-column',
+        text: formatGridMessage(translate, 'base.grid.column.deletedPrompt', {
+          column: input.deletePrompt.columnLabel,
+        }),
+        actionLabel: formatGridMessage(translate, 'base.grid.action.undo'),
+        onAction: input.undoDeletePrompt,
+        secondaryLabel: formatGridMessage(translate, 'base.grid.action.close'),
+        onSecondaryAction: input.clearDeletePrompt,
+      };
+    }
+    if (input.deletePrompt.count > 0) {
+      return {
+        isError: false,
+        kind: 'delete-rows',
+        text: formatGridMessage(translate, 'base.grid.row.restorePrompt', {
+          count: input.deletePrompt.count,
+        }),
+        actionLabel: formatGridMessage(translate, 'base.grid.row.restoreAction'),
+        onAction: input.undoDeletePrompt,
+        secondaryLabel: formatGridMessage(translate, 'base.grid.action.close'),
+        onSecondaryAction: input.clearDeletePrompt,
+      };
+    }
   }
   return null;
 }

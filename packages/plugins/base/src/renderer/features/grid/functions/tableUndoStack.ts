@@ -1,4 +1,5 @@
 import type { JsonValue } from '@app/schemas';
+import type { BaseChoiceDisplay, BaseColumnFormat } from '@plugin/base/shared';
 import type { GridMessageKey } from '../definitions/gridMessages';
 
 export const TABLE_UNDO_MAX_STEPS = 100;
@@ -60,6 +61,38 @@ export type TableUndoStep =
       readonly baseVersion: number;
       version: number;
       externalConflict?: boolean;
+    }
+  | {
+      readonly kind: 'columnChange';
+      readonly columnId: string;
+      readonly columnLabel: string;
+      readonly tagId?: string;
+      readonly changeId: string;
+      readonly operation: 'rename' | 'options' | 'changeType' | 'duplicate' | 'remove';
+    }
+  | {
+      readonly kind: 'columnFormat';
+      readonly columnId: string;
+      readonly columnLabel: string;
+      readonly tagId?: string;
+      readonly beforeFormat: BaseColumnFormat;
+      readonly afterFormat: BaseColumnFormat;
+    }
+  | {
+      readonly kind: 'columnDisplay';
+      readonly columnId: string;
+      readonly columnLabel: string;
+      readonly tagId?: string;
+      readonly beforeDisplay: BaseChoiceDisplay;
+      readonly afterDisplay: BaseChoiceDisplay;
+    }
+  | {
+      readonly kind: 'columnCreate';
+      readonly columnId: string;
+      readonly columnLabel: string;
+      readonly tagId?: string;
+      /** 撤销新建列（执行 remove）后后端返回的 changeId，用于重做恢复。 */
+      redoChangeId?: string | null;
     };
 
 export interface TableUndoStackState {

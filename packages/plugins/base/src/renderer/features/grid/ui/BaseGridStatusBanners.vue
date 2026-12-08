@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { BaseButton } from '@linnya/renderer-ui';
+import { BaseButton, IconButton, NotificationBar } from '@linnya/renderer-ui';
+import { CloseIcon } from '@linnya/renderer-ui/icons';
 import { computed } from 'vue';
 import type { GridTranslateFn } from '../definitions/gridMessages';
 import { formatTaskMessage } from '../definitions/taskMessages';
@@ -11,11 +12,13 @@ import BaseGridGenerationBar from './BaseGridGenerationBar.vue';
 
 export interface GridStatusBannerModel {
   readonly isError: boolean;
+  readonly kind?: 'delete-column' | 'delete-rows' | 'task-notice';
   readonly text: string;
   readonly actionLabel: string;
   readonly onAction: () => void;
   readonly secondaryLabel?: string;
   readonly onSecondaryAction?: () => void;
+  readonly dismissOnly?: boolean;
 }
 
 const props = defineProps<{
@@ -41,6 +44,20 @@ const emit = defineEmits<{
   dismissGeneration: [columnId: string];
   clearTaskNotice: [];
 }>();
+
+const floatingNotice = computed<GridStatusBannerModel | null>(() => {
+  if (props.taskNotice) {
+    return {
+      isError: true,
+      kind: 'task-notice',
+      text: props.taskNotice.text,
+      actionLabel: formatTaskMessage(props.translate, 'base.grid.task.clearNoticeAria'),
+      onAction: () => emit('clearTaskNotice'),
+      dismissOnly: true,
+    };
+  }
+  return props.statusBanner;
+});
 </script>
 
 <template>
@@ -57,19 +74,6 @@ const emit = defineEmits<{
     @dismiss="emit('dismissGeneration', $event)"
   />
   <div
-    v-if="taskNotice"
-    class="base-grid__status-bar base-grid__status-bar--error"
-    role="alert"
-    data-task-notice-banner="true"
-  >
-    <span class="base-grid__status-text">{{ taskNotice.text }}</span>
-    <span class="base-grid__status-actions">
-      <BaseButton variant="ghost" size="sm" @click="emit('clearTaskNotice')">
-        {{ formatTaskMessage(translate, 'base.grid.task.clearNoticeAria') }}
-      </BaseButton>
-    </span>
-  </div>
-  <div
     v-if="invalidReferenceNotices.length > 0"
     class="base-grid__invalid-refs"
     role="status"
@@ -84,25 +88,56 @@ const emit = defineEmits<{
       {{ item.message }}
     </p>
   </div>
+  <!-- 不占表格布局流：固定在表格底部浮层容器内，避免提示条出现/消失时推挤行位置。 -->
   <div
-    v-if="statusBanner"
-    class="base-grid__status-bar"
-    :class="{ 'base-grid__status-bar--error': statusBanner.isError }"
-    :role="statusBanner.isError ? 'alert' : 'status'"
+    class="base-grid__floating-notice-layer"
+    :data-task-notice-banner="floatingNotice?.kind === 'task-notice' ? 'true' : undefined"
+    :data-delete-undo-notice="
+      floatingNotice?.kind === 'delete-column' || floatingNotice?.kind === 'delete-rows'
+        ? floatingNotice.kind
+        : undefined
+    "
+    :data-grid-status-error="floatingNotice?.isError ? 'true' : undefined"
   >
-    <span class="base-grid__status-text">{{ statusBanner.text }}</span>
-    <span class="base-grid__status-actions">
-      <BaseButton variant="ghost" size="sm" @click="statusBanner.onAction">
-        {{ statusBanner.actionLabel }}
-      </BaseButton>
-      <BaseButton
-        v-if="statusBanner.secondaryLabel && statusBanner.onSecondaryAction"
-        variant="ghost"
-        size="sm"
-        @click="statusBanner.onSecondaryAction"
-      >
-        {{ statusBanner.secondaryLabel }}
-      </BaseButton>
-    </span>
+    <NotificationBar
+      :visible="Boolean(floatingNotice)"
+      :message="floatingNotice?.text ?? ''"
+      :type="floatingNotice?.isError ? 'error' : 'info'"
+      position="container"
+      :right="16"
+    >
+      <template #actions>
+        <BaseButton
+          v-if="floatingNotice && !floatingNotice.dismissOnly"
+          variant="plain"
+          :tone="floatingNotice.isError ? 'danger' : 'accent'"
+          size="sm"
+          :data-grid-notice-action="floatingNotice.kind ?? 'action'"
+          @click="floatingNotice.onAction"
+        >
+          {{ floatingNotice.actionLabel }}
+        </BaseButton>
+        <IconButton
+          v-if="floatingNotice && floatingNotice.dismissOnly"
+          size="xs"
+          variant="ghost"
+          :label="floatingNotice.actionLabel"
+          data-grid-notice-dismiss="true"
+          @click="floatingNotice.onAction"
+        >
+          <CloseIcon />
+        </IconButton>
+        <IconButton
+          v-else-if="floatingNotice?.secondaryLabel && floatingNotice.onSecondaryAction"
+          size="xs"
+          variant="ghost"
+          :label="floatingNotice.secondaryLabel"
+          data-grid-notice-dismiss="true"
+          @click="floatingNotice.onSecondaryAction"
+        >
+          <CloseIcon />
+        </IconButton>
+      </template>
+    </NotificationBar>
   </div>
 </template>

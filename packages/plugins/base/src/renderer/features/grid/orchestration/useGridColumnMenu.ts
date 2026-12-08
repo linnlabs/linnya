@@ -20,6 +20,7 @@ import {
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import type { BaseGridColumn } from '../definitions/gridTypes';
+import type { TableUndoStep } from '../functions/tableUndoStack';
 import {
   buildColumnMenuActions,
   buildColumnMenuQueryActions,
@@ -141,6 +142,7 @@ export interface GridColumnMenuOptions {
     readonly anchorEl: HTMLElement;
   }) => void;
   readonly onColumnDuplicated?: (columnId: string) => void;
+  readonly onRecordColumnUndo?: (step: TableUndoStep) => void;
   readonly getLayoutTarget: () => BaseViewLayoutTarget;
   readonly updateLayoutRevision: (revision: number, viewId?: string) => void;
   readonly hideColumn: (columnId: string) => Promise<boolean>;
@@ -221,12 +223,41 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     }
   }
 
+  function extractColumnFormatSnapshot(column: BaseGridColumn): BaseColumnFormat {
+    const currentSettings = column.settings ?? {};
+    if (column.type === 'text') {
+      return { multiline: (currentSettings.multiline ?? column.multiline) === true };
+    }
+    const decimals =
+      typeof currentSettings.decimalPlaces === 'number'
+        ? currentSettings.decimalPlaces
+        : typeof column.decimalPlaces === 'number'
+          ? column.decimalPlaces
+          : undefined;
+    return {
+      ...(decimals !== undefined ? { decimalPlaces: decimals } : {}),
+      useGrouping: currentSettings.useGrouping === true,
+      ...(currentSettings.prefix ? { prefix: currentSettings.prefix } : {}),
+      ...(currentSettings.suffix ? { suffix: currentSettings.suffix } : {}),
+    };
+  }
+
   function finishCommittedColumnMutation(
     result: BaseColumnChangeResult,
-    columnLabel: string
+    columnLabel: string,
+    undoSteps?: readonly TableUndoStep[]
   ): void {
     options.updateLayoutRevision(result.revision);
-    pendingUndo.value = result.changeId ? { changeId: result.changeId, columnLabel } : null;
+    if (options.onRecordColumnUndo) {
+      if (undoSteps) {
+        for (const step of undoSteps) {
+          options.onRecordColumnUndo(step);
+        }
+      }
+      pendingUndo.value = null;
+    } else {
+      pendingUndo.value = result.changeId ? { changeId: result.changeId, columnLabel } : null;
+    }
     notice.value = null;
     activeDialog.value = null;
     options.refreshWindow();
@@ -470,7 +501,17 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       };
       return false;
     }
-    finishCommittedColumnMutation(receipt.result, dialog.column.label);
+    const beforeFormat = extractColumnFormatSnapshot(dialog.column);
+    finishCommittedColumnMutation(receipt.result, dialog.column.label, [
+      {
+        kind: 'columnFormat',
+        columnId: dialog.column.id,
+        columnLabel: dialog.column.label,
+        ...(dialog.column.tagId ? { tagId: dialog.column.tagId } : {}),
+        beforeFormat,
+        afterFormat: settings,
+      },
+    ]);
     return true;
   }
 
@@ -497,8 +538,51 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       showNotice(resolveGridText(translate, receipt.message), true);
       return false;
     }
-    finishCommittedColumnMutation(receipt.result, `${column.label} 副本`);
+    const copyLabel = formatGridMessage(translate, 'base.grid.column.copyName', {
+      column: column.label,
+    });
+    const undoSteps: TableUndoStep[] = receipt.result.changeId
+      ? [
+          {
+            kind: 'columnChange',
+            columnId: receipt.result.columnId,
+            columnLabel: copyLabel,
+            ...(column.tagId ? { tagId: column.tagId } : {}),
+            changeId: receipt.result.changeId,
+            operation: 'duplicate',
+          },
+        ]
+      : [];
+    finishCommittedColumnMutation(receipt.result, copyLabel, undoSteps);
     options.onColumnDuplicated?.(receipt.result.columnId);
+    return true;
+  }
+
+  async function removeColumnDirect(column: BaseGridColumn): Promise<boolean> {
+    const receipt = await applyColumnMutation({
+      kind: 'remove',
+      containerId: options.containerId.value,
+      columnId: column.id,
+      ...(column.tagId ? { tagId: column.tagId } : {}),
+      expectedLayoutRevision: options.getLayoutTarget().expectedLayoutRevision,
+    });
+    if (!receipt.ok) {
+      showNotice(resolveGridText(getTranslate(), receipt.message), true);
+      return false;
+    }
+    const undoSteps: TableUndoStep[] = receipt.result.changeId
+      ? [
+          {
+            kind: 'columnChange',
+            columnId: column.id,
+            columnLabel: column.label,
+            ...(column.tagId ? { tagId: column.tagId } : {}),
+            changeId: receipt.result.changeId,
+            operation: 'remove',
+          },
+        ]
+      : [];
+    finishCommittedColumnMutation(receipt.result, column.label, undoSteps);
     return true;
   }
 
@@ -523,7 +607,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     else if (action === 'options') openOptionsDialog(column);
     else if (action === 'changeType') openChangeTypeDialog(column);
     else if (action === 'hide') await options.hideColumn(column.id);
-    else openRemoveDialog(column);
+    else await removeColumnDirect(column);
   }
 
   function triggerQueryAction(action: GridColumnMenuQueryActionId): void {
@@ -580,7 +664,17 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       showNotice(resolveGridText(getTranslate(), receipt.message), true);
       return false;
     }
-    finishCommittedColumnMutation(receipt.result, column.label);
+    const beforeDisplay = resolveColumnChoiceDisplay(column);
+    finishCommittedColumnMutation(receipt.result, column.label, [
+      {
+        kind: 'columnDisplay',
+        columnId: column.id,
+        columnLabel: column.label,
+        ...(column.tagId ? { tagId: column.tagId } : {}),
+        beforeDisplay,
+        afterDisplay: choiceDisplay,
+      },
+    ]);
     return true;
   }
 
@@ -628,7 +722,19 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       };
       return false;
     }
-    finishCommittedColumnMutation(receipt.result, trimmed);
+    const undoSteps: TableUndoStep[] = receipt.result.changeId
+      ? [
+          {
+            kind: 'columnChange',
+            columnId: dialog.column.id,
+            columnLabel: trimmed,
+            ...(dialog.column.tagId ? { tagId: dialog.column.tagId } : {}),
+            changeId: receipt.result.changeId,
+            operation: 'rename',
+          },
+        ]
+      : [];
+    finishCommittedColumnMutation(receipt.result, trimmed, undoSteps);
     return true;
   }
 
@@ -652,7 +758,19 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       };
       return false;
     }
-    finishCommittedColumnMutation(receipt.result, dialog.column.label);
+    const undoSteps: TableUndoStep[] = receipt.result.changeId
+      ? [
+          {
+            kind: 'columnChange',
+            columnId: dialog.column.id,
+            columnLabel: dialog.column.label,
+            ...(dialog.column.tagId ? { tagId: dialog.column.tagId } : {}),
+            changeId: receipt.result.changeId,
+            operation: 'remove',
+          },
+        ]
+      : [];
+    finishCommittedColumnMutation(receipt.result, dialog.column.label, undoSteps);
     return true;
   }
 
@@ -799,7 +917,19 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       };
       return false;
     }
-    finishCommittedColumnMutation(receipt.result, dialog.column.label);
+    const undoSteps: TableUndoStep[] = receipt.result.changeId
+      ? [
+          {
+            kind: 'columnChange',
+            columnId: dialog.column.id,
+            columnLabel: dialog.column.label,
+            ...(dialog.column.tagId ? { tagId: dialog.column.tagId } : {}),
+            changeId: receipt.result.changeId,
+            operation: 'options',
+          },
+        ]
+      : [];
+    finishCommittedColumnMutation(receipt.result, dialog.column.label, undoSteps);
     return true;
   }
 
@@ -991,6 +1121,9 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
     activeDialog.value = { ...dialog, busy: true, previewStale: false, error: null };
     let latestResult: BaseColumnChangeResult | null = null;
     let lastUndoChangeId: string | null = null;
+    const recordedUndoSteps: TableUndoStep[] = [];
+    const beforeFormatSnapshot = extractColumnFormatSnapshot(col);
+    const beforeDisplaySnapshot = resolveColumnChoiceDisplay(col);
     let currentColumn = col;
 
     // 1. 若修改类型，优先执行 confirm 以使用预览对应的 expectedLayoutRevision。
@@ -1027,7 +1160,17 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       }
       options.updateLayoutRevision(receipt.result.revision);
       latestResult = receipt.result;
-      if (receipt.result.changeId) lastUndoChangeId = receipt.result.changeId;
+      if (receipt.result.changeId) {
+        lastUndoChangeId = receipt.result.changeId;
+        recordedUndoSteps.push({
+          kind: 'columnChange',
+          columnId: currentColumn.id,
+          columnLabel: currentColumn.label,
+          ...(currentColumn.tagId ? { tagId: currentColumn.tagId } : {}),
+          changeId: receipt.result.changeId,
+          operation: 'changeType',
+        });
+      }
       currentColumn = { ...currentColumn, type: dialog.targetType };
     }
 
@@ -1054,7 +1197,17 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       }
       options.updateLayoutRevision(receipt.result.revision);
       latestResult = receipt.result;
-      if (receipt.result.changeId) lastUndoChangeId = receipt.result.changeId;
+      if (receipt.result.changeId) {
+        lastUndoChangeId = receipt.result.changeId;
+        recordedUndoSteps.push({
+          kind: 'columnChange',
+          columnId: currentColumn.id,
+          columnLabel: trimmedName,
+          ...(currentColumn.tagId ? { tagId: currentColumn.tagId } : {}),
+          changeId: receipt.result.changeId,
+          operation: 'rename',
+        });
+      }
       currentColumn = { ...currentColumn, label: trimmedName };
     }
 
@@ -1079,6 +1232,14 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       }
       options.updateLayoutRevision(receipt.result.revision);
       latestResult = receipt.result;
+      recordedUndoSteps.push({
+        kind: 'columnFormat',
+        columnId: currentColumn.id,
+        columnLabel: trimmedName,
+        ...(currentColumn.tagId ? { tagId: currentColumn.tagId } : {}),
+        beforeFormat: beforeFormatSnapshot,
+        afterFormat: nextFormat,
+      });
     }
 
     // 4. 选项显示方式
@@ -1102,6 +1263,14 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       }
       options.updateLayoutRevision(receipt.result.revision);
       latestResult = receipt.result;
+      recordedUndoSteps.push({
+        kind: 'columnDisplay',
+        columnId: currentColumn.id,
+        columnLabel: trimmedName,
+        ...(currentColumn.tagId ? { tagId: currentColumn.tagId } : {}),
+        beforeDisplay: beforeDisplaySnapshot,
+        afterDisplay: dialog.choiceDisplay,
+      });
     }
 
     // 5. 选项列表
@@ -1125,13 +1294,24 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       }
       options.updateLayoutRevision(receipt.result.revision);
       latestResult = receipt.result;
-      if (receipt.result.changeId) lastUndoChangeId = receipt.result.changeId;
+      if (receipt.result.changeId) {
+        lastUndoChangeId = receipt.result.changeId;
+        recordedUndoSteps.push({
+          kind: 'columnChange',
+          columnId: currentColumn.id,
+          columnLabel: trimmedName,
+          ...(currentColumn.tagId ? { tagId: currentColumn.tagId } : {}),
+          changeId: receipt.result.changeId,
+          operation: 'options',
+        });
+      }
     }
 
     if (latestResult) {
       finishCommittedColumnMutation(
         { ...latestResult, changeId: lastUndoChangeId },
-        trimmedName
+        trimmedName,
+        recordedUndoSteps
       );
     } else {
       activeDialog.value = null;
@@ -1171,7 +1351,6 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
 
     if (!receipt.ok) {
       if (receipt.code === 'preview_stale') {
-        // 预览已过期：保留弹窗，先提示用户变化并自动重新预览最新影响数与清空数，待用户复核后再次确认。
         activeDialog.value = {
           ...dialog,
           busy: false,
@@ -1191,7 +1370,20 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       };
       return false;
     }
-    finishCommittedColumnMutation(receipt.result, dialog.column.label);
+
+    const undoSteps: TableUndoStep[] = receipt.result.changeId
+      ? [
+          {
+            kind: 'columnChange',
+            columnId: dialog.column.id,
+            columnLabel: dialog.column.label,
+            ...(dialog.column.tagId ? { tagId: dialog.column.tagId } : {}),
+            changeId: receipt.result.changeId,
+            operation: 'changeType',
+          },
+        ]
+      : [];
+    finishCommittedColumnMutation(receipt.result, dialog.column.label, undoSteps);
     return true;
   }
 
@@ -1218,10 +1410,7 @@ export function useGridColumnMenu(options: GridColumnMenuOptions) {
       }
       options.updateLayoutRevision(receipt.result.revision);
       pendingUndo.value = null;
-      notice.value = {
-        isError: false,
-        text: formatGridMessage(translate, 'base.grid.column.undoDone'),
-      };
+      notice.value = null;
       options.refreshWindow();
       return true;
     } finally {

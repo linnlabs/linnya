@@ -133,6 +133,11 @@ export function useTableStructure(
       spec.name
     );
     if (created?.columnId) {
+      recordTableUndoStep(containerId, {
+        kind: 'columnCreate',
+        columnId: created.columnId,
+        columnLabel: spec.name,
+      });
       onColumnCreated?.(created.columnId);
     }
   }

@@ -99,6 +99,8 @@ const props = withDefaults(
     showImportCsv?: boolean;
     activeDetailRowId?: string | null;
     recoverableGenerationBatches?: readonly BaseRecoverableGenerationBatch[];
+    /** 由外层视图工具条原地承接勾选后的批量操作条时置为 true，网格内不再插入推挤行的顶部条。 */
+    externalBatchBar?: boolean;
     translate?: (message: string) => string;
   }>(),
   {
@@ -124,6 +126,7 @@ const props = withDefaults(
     showImportCsv: true,
     activeDetailRowId: null,
     recoverableGenerationBatches: undefined,
+    externalBatchBar: false,
     translate: defaultGridText,
   }
 );
@@ -501,22 +504,17 @@ const statusBanner = computed(() =>
     },
     editTransientError: editController.transientError.value,
     clearEditTransientError: editController.clearTransientError,
-    columnNotice:
-      columnMenu.notice.value ??
-      (batchEditNotice.value ? { isError: false, text: batchEditNotice.value } : null),
+    columnNotice: columnMenu.notice.value,
     clearColumnNotice: () => {
       columnMenu.clearNotice();
       clearBatchEditNotice();
     },
-    pendingColumnUndo: columnMenu.pendingUndo.value,
-    undoLastColumnChange: () => void columnMenu.undoLastColumnChange(),
-    clearPendingColumnUndo: columnMenu.clearPendingUndo,
     undoNotice: undoHistory.notice.value,
     undoNoticeIsError: undoHistory.noticeIsError.value,
     clearUndoNotice: undoHistory.clearNotice,
-    pendingRowRestore: structureOps.pendingRowRestore.value,
-    restoreLastDeletedRows: () => void structureOps.restoreLastDeletedRows(),
-    clearPendingRowRestore: structureOps.clearPendingRowRestore,
+    deletePrompt: undoHistory.deletePrompt.value,
+    undoDeletePrompt: () => void undoHistory.undoDeletePrompt(),
+    clearDeletePrompt: undoHistory.clearDeletePrompt,
   })
 );
 
@@ -763,6 +761,11 @@ async function submitInternalAddPopover(payload: BaseGridNewColumnSubmitPayload)
       return;
     }
     structureOps.updateLayoutRevision(receipt.result.revision);
+    undoHistory.recordStep({
+      kind: 'columnCreate',
+      columnId: receipt.result.columnId,
+      columnLabel: payload.name,
+    });
     internalAddPopover.value = null;
   } catch (error) {
     internalAddPopover.value = {
@@ -802,7 +805,7 @@ defineExpose({
     @keydown="onGridRootKeydown"
   >
     <BaseGridBatchActionBar
-      v-if="rowSelection.hasSelection.value"
+      v-if="!props.externalBatchBar && rowSelection.hasSelection.value"
       :selected-count="rowSelection.selectedCount.value"
       :can-edit="canBatchEdit"
       :can-delete="canDeleteRows"

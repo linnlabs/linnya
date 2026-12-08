@@ -572,6 +572,7 @@ export {
 } from './orchestration/useTableUndoHistory';
 export type {
   GridUndoToolbarState,
+  TablePendingDeletePrompt,
   TableUndoRunResult,
   UseTableUndoHistoryOptions,
 } from './orchestration/useTableUndoHistory';
@@ -613,4 +614,5 @@ export { default as BaseGridOptionListEditor } from './ui/BaseGridOptionListEdit
 export { default as BaseGridStructuredEditor } from './ui/editors/BaseGridStructuredEditor.vue';
 export { default as BaseGridFilterPopover } from './ui/BaseGridFilterPopover.vue';
 export { default as BaseGridViewToolbar } from './ui/BaseGridViewToolbar.vue';
+export type { GridToolbarBatchSelection } from './ui/BaseGridViewToolbar.vue';
 export { default as BaseTaskActionDialogs } from './ui/BaseTaskActionDialogs.vue';

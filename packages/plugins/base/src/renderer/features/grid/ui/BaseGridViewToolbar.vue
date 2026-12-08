@@ -14,6 +14,9 @@ import {
   ArrowSortIcon,
   ChevronIcon,
   CloseIcon,
+  CopyIcon,
+  DeleteIcon,
+  EditIcon,
   EyeIcon,
   FilterIcon,
   GroupListIcon,
@@ -54,6 +57,13 @@ import BaseGridColumnsPopover from './BaseGridColumnsPopover.vue';
 import BaseGridFilterPopover from './BaseGridFilterPopover.vue';
 import BaseGridSortPopover from './BaseGridSortPopover.vue';
 
+export interface GridToolbarBatchSelection {
+  readonly count: number;
+  readonly canEdit: boolean;
+  readonly canDelete: boolean;
+  readonly busy: boolean;
+}
+
 const props = withDefaults(
   defineProps<{
     columns: readonly BaseGridColumn[];
@@ -67,6 +77,7 @@ const props = withDefaults(
     rowHeight?: BaseGridRowHeight;
     undoState?: GridUndoToolbarState;
     findState?: GridFindToolbarState;
+    batchSelection?: GridToolbarBatchSelection | null;
     containerId?: string;
     searchRelationTargets?: BaseGridTableSource['searchRelationTargets'];
     listAssigneeCandidates?: BaseGridTableSource['listAssigneeCandidates'];
@@ -92,6 +103,7 @@ const props = withDefaults(
       activeFlatRowIndex: null,
       unavailable: false,
     }),
+    batchSelection: null,
     containerId: undefined,
     searchRelationTargets: undefined,
     listAssigneeCandidates: undefined,
@@ -113,7 +125,13 @@ const emit = defineEmits<{
   'find:query': [text: string];
   'find:next': [];
   'find:prev': [];
+  'batch:edit': [];
+  'batch:copy': [];
+  'batch:delete': [];
+  'batch:clear': [];
 }>();
+
+const isBatchMode = computed(() => Boolean(props.batchSelection && props.batchSelection.count > 0));
 
 function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
   return formatGridMessage(props.translate, key, params);
@@ -497,7 +515,81 @@ function onFindKeydown(event: KeyboardEvent): void {
 
 <template>
   <div ref="toolbarRootRef" class="base-grid-toolbar" data-base-grid-toolbar="true">
-    <CommandBar :aria-label="tGrid('base.grid.toolbar.aria')" class="base-grid-toolbar__bar">
+    <CommandBar
+      :aria-label="
+        isBatchMode ? tGrid('base.grid.batch.barAria') : tGrid('base.grid.toolbar.aria')
+      "
+      class="base-grid-toolbar__bar"
+      :class="{ 'base-grid-toolbar__bar--batch': isBatchMode }"
+      :data-batch-action-bar="isBatchMode ? 'true' : undefined"
+    >
+      <template v-if="isBatchMode && batchSelection">
+        <ToolbarGroup>
+          <span class="base-grid-toolbar__batch-count" data-batch-selected-count="true">
+            {{ tGrid('base.grid.batch.selectedCount', { count: batchSelection.count }) }}
+          </span>
+        </ToolbarGroup>
+
+        <ToolbarGroup class="base-grid-toolbar__rest">
+          <div class="base-grid-toolbar__view-controls">
+            <ToolbarButton
+              v-if="batchSelection.canEdit"
+              :disabled="batchSelection.busy"
+              :label="tGrid('base.grid.batch.edit')"
+              data-linnya-tooltip-placement="top"
+              data-batch-action="edit"
+              @click="emit('batch:edit')"
+            >
+              <EditIcon class="base-grid-toolbar__btn-icon" />
+              <span class="base-grid-toolbar__btn-text">
+                {{ tGrid('base.grid.batch.edit') }}
+              </span>
+            </ToolbarButton>
+
+            <ToolbarButton
+              :disabled="batchSelection.busy"
+              :label="tGrid('base.grid.batch.copy')"
+              data-linnya-tooltip-placement="top"
+              data-batch-action="copy"
+              @click="emit('batch:copy')"
+            >
+              <CopyIcon class="base-grid-toolbar__btn-icon" />
+              <span class="base-grid-toolbar__btn-text">
+                {{ tGrid('base.grid.batch.copy') }}
+              </span>
+            </ToolbarButton>
+
+            <ToolbarButton
+              v-if="batchSelection.canDelete"
+              class="base-grid-toolbar__danger-btn"
+              :disabled="batchSelection.busy"
+              :label="tGrid('base.grid.batch.delete')"
+              data-linnya-tooltip-placement="top"
+              data-batch-action="delete"
+              @click="emit('batch:delete')"
+            >
+              <DeleteIcon class="base-grid-toolbar__btn-icon" />
+              <span class="base-grid-toolbar__btn-text">
+                {{ tGrid('base.grid.batch.delete') }}
+              </span>
+            </ToolbarButton>
+          </div>
+
+          <div class="base-grid-toolbar__right">
+            <ToolbarButton
+              :disabled="batchSelection.busy"
+              :label="tGrid('base.grid.batch.clearAria')"
+              data-linnya-tooltip-placement="top"
+              data-batch-action="clear"
+              @click="emit('batch:clear')"
+            >
+              <CloseIcon class="base-grid-toolbar__btn-icon" />
+            </ToolbarButton>
+          </div>
+        </ToolbarGroup>
+      </template>
+
+      <template v-else>
       <ToolbarGroup v-if="showAddRecord">
         <ToolbarButton
           :label="tGrid('base.grid.toolbar.addRecordAria')"
@@ -716,6 +808,7 @@ function onFindKeydown(event: KeyboardEvent): void {
           </ToolbarButton>
         </div>
       </ToolbarGroup>
+      </template>
     </CommandBar>
 
     <BaseGridFilterPopover

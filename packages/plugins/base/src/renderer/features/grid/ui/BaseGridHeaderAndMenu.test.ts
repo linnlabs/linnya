@@ -11,6 +11,7 @@ import type {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, ref, shallowRef } from 'vue';
 import type { BaseGridColumn, BaseGridTableSource } from '../definitions/gridTypes';
+import { clearTableUndoHistory } from '../orchestration/useTableUndoHistory';
 import BaseGrid from './BaseGrid.vue';
 
 function provideTestLocalization(app: ReturnType<typeof createApp>): void {
@@ -229,6 +230,7 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
 
   afterEach(() => {
     while (cleanups.length > 0) cleanups.pop()?.();
+    clearTableUndoHistory('tbl_b2');
   });
 
   it('supports header click menu, sort indicator icon, submenu keyboard/mouse, left/right insert with indicator line, duplicate+undo, and freeze/unfreeze', async () => {
@@ -367,13 +369,12 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
       '备注 副本',
     ]);
     expect(gridRef.value?.getPendingColumnUndo()?.changeId).toBeTruthy();
+    // 复制列进入顶部统一撤销栈，底部不弹提示条
+    expect(host.querySelector('[data-delete-undo-notice]')).toBeNull();
+    expect(gridRef.value?.getUndoState().canUndo).toBe(true);
 
-    // 点击状态条“撤回”按钮撤回复制列
-    const undoBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('.base-grid__status-bar button')).find(
-      b => b.textContent?.trim() === '撤回'
-    );
-    expect(undoBtn).toBeDefined();
-    undoBtn!.click();
+    // 通过统一撤销栈撤回复制列
+    await gridRef.value?.undo();
     await flushUi();
     expect(harness.mutations.some(m => m.kind === 'undo')).toBe(true);
     expect(harness.columnsRef.value.map(c => c.label)).toEqual(['标题', '字数', '渠道', '截稿', '备注']);
@@ -457,8 +458,8 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
 
     expect(await gridRef.value?.undoLastColumnChange()).toBe(false);
     await flushUi();
-    const errorBar = host.querySelector<HTMLElement>('.base-grid__status-bar--error');
-    expect(errorBar?.textContent).toContain('其他配置已引用副本列');
+    const errorLayer = host.querySelector<HTMLElement>('[data-grid-status-error="true"]');
+    expect(errorLayer?.textContent).toContain('其他配置已引用副本列');
   });
 
   it('supports keyboard-driven right insert, duplicate with same-table source refresh undo, and freeze/unfreeze', async () => {
@@ -569,11 +570,10 @@ describe('BaseGrid column header hover/click/sort, CustomSelect menu, insert, du
     };
     await flushUi();
     expect(gridRef.value?.getPendingColumnUndo()?.changeId).toBeTruthy();
-    const undoBtn = Array.from(
-      host.querySelectorAll<HTMLButtonElement>('.base-grid__status-bar button')
-    ).find(b => b.textContent?.trim() === '撤回');
-    expect(undoBtn).toBeDefined();
-    undoBtn!.click();
+    expect(gridRef.value?.getUndoState().canUndo).toBe(true);
+    host
+      .querySelector<HTMLElement>('.base-grid')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
     await flushUi();
     expect(harness.columnsRef.value.map(c => c.label)).toEqual([
       '标题',

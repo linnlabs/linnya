@@ -6,6 +6,7 @@ import {
   BaseGrid,
   BaseGridNewColumnPopover,
   BaseGridViewToolbar,
+  recordTableUndoStep,
   type BaseGridAddColumnRequest,
   type BaseGridColumn,
   type BaseGridNewColumnPlacement,
@@ -605,6 +606,13 @@ const DevGridApp = defineComponent({
           createColErrorRef.value = receipt.message;
           return;
         }
+        if (receipt.result.columnId) {
+          recordTableUndoStep(tableRef.value.containerId, {
+            kind: 'columnCreate',
+            columnId: receipt.result.columnId,
+            columnLabel: payload.name,
+          });
+        }
         createColOpenRef.value = false;
         createColAnchorRef.value = null;
         createColPlacementRef.value = null;
@@ -638,6 +646,7 @@ const DevGridApp = defineComponent({
         emptyText: baseText('base.document.empty').fallback,
         showAddRow: Boolean(tableRef.value.source.operations?.addRow),
         showAddColumn: Boolean(tableRef.value.source.columnOperations),
+        externalBatchBar: showToolbar,
         recoverableGenerationBatches: r8Enhanced?.recoverableBatches?.value,
         onOpenRowDetail: handleOpenDetail,
         'onUpdate:frozenColumnCount': (nextCount: number) => {
@@ -804,12 +813,24 @@ const DevGridApp = defineComponent({
                   listAssigneeCandidates: tableRef.value.listAssigneeCandidates,
                   undoState: activeFindHandle?.getUndoState(),
                   findState: activeFindHandle?.getFindState(),
+                  batchSelection:
+                    activeType === 'grid'
+                      ? (gridRef.value?.getBatchSelectionState?.() ?? null)
+                      : null,
                   onUndo: () => {
                     void activeFindHandle?.undo();
                   },
                   onRedo: () => {
                     void activeFindHandle?.redo();
                   },
+                  'onBatch:edit': () => gridRef.value?.openBatchEditDialog?.(),
+                  'onBatch:copy': () => {
+                    void gridRef.value?.batchCopyCheckedRows?.();
+                  },
+                  'onBatch:delete': () => {
+                    void gridRef.value?.batchDeleteCheckedRows?.();
+                  },
+                  'onBatch:clear': () => gridRef.value?.clearCheckedRows?.(),
                   'onUpdate:visibleColumns': (visibleColumns: BaseView['visibleColumns']) => {
                     const next = applyDevVisibleColumns(allColumnsRef.value, visibleColumns);
                     columnsRef.value = next.visible;

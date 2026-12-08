@@ -379,10 +379,10 @@ describe('BaseGrid relation createLinkedRow', () => {
     expect(undoRes.notice).toContain('解除关联');
     expect(harness.targetRows.some(r => r.title === '新建客户甲')).toBe(true);
 
-    const banner = harness.host.querySelector<HTMLElement>('.base-grid__status-bar');
-    expect(banner).not.toBeNull();
-    expect(banner!.classList.contains('base-grid__status-bar--error')).toBe(false);
-    expect(banner!.textContent).toContain('解除关联');
+    const noticeLayer = harness.host.querySelector<HTMLElement>('.base-grid__floating-notice-layer');
+    expect(noticeLayer).not.toBeNull();
+    expect(noticeLayer!.getAttribute('data-grid-status-error')).toBeNull();
+    expect(noticeLayer!.textContent).toContain('解除关联');
 
     expect(harness.rowStore.get('r0')?.cells.c1).toEqual({
       kind: 'relation',

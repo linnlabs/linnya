@@ -24,6 +24,17 @@ export interface GridUndoToolbarState {
   readonly busy: boolean;
 }
 
+export type TablePendingDeletePrompt =
+  | {
+      readonly kind: 'column';
+      readonly columnLabel: string;
+      readonly changeId: string;
+    }
+  | {
+      readonly kind: 'rows';
+      readonly count: number;
+    };
+
 export interface TableUndoRunResult {
   readonly performed: boolean;
   readonly appliedCount: number;
@@ -33,8 +44,10 @@ export interface TableUndoRunResult {
 
 export interface UseTableUndoHistoryOptions {
   readonly containerId: Ref<string>;
-  readonly source: Ref<BaseRowWindowSource>;
+  readonly source: Ref<BaseRowWindowSource | undefined>;
   readonly translate?: Ref<GridTranslateFn>;
+  readonly getLayoutRevision?: () => number;
+  readonly updateLayoutRevision?: (revision: number) => void;
   readonly onApplyConfirmedCellWrite?: (
     rowId: string,
     columnId: string,
@@ -54,6 +67,7 @@ interface TableUndoBucket {
   readonly busy: ShallowRef<boolean>;
   readonly notice: ShallowRef<string | null>;
   readonly noticeIsError: ShallowRef<boolean>;
+  readonly deletePrompt: ShallowRef<TablePendingDeletePrompt | null>;
   refCount: number;
 }
 
@@ -62,6 +76,16 @@ const tableUndoBuckets = new Map<string, TableUndoBucket>();
 function syncBucketFlags(bucket: TableUndoBucket): void {
   bucket.canUndo.value = bucket.state.undoStack.length > 0;
   bucket.canRedo.value = bucket.state.redoStack.length > 0;
+}
+
+function deriveDeletePromptForStep(step: TableUndoStep): TablePendingDeletePrompt | null {
+  if (step.kind === 'deleteRows' && step.rows.length > 0) {
+    return { kind: 'rows', count: step.rows.length };
+  }
+  if (step.kind === 'columnChange' && step.operation === 'remove') {
+    return { kind: 'column', columnLabel: step.columnLabel, changeId: step.changeId };
+  }
+  return null;
 }
 
 function getOrCreateBucket(containerId: string): TableUndoBucket {
@@ -74,6 +98,7 @@ function getOrCreateBucket(containerId: string): TableUndoBucket {
       busy: shallowRef(false),
       notice: shallowRef<string | null>(null),
       noticeIsError: shallowRef(true),
+      deletePrompt: shallowRef<TablePendingDeletePrompt | null>(null),
       refCount: 0,
     };
     tableUndoBuckets.set(containerId, bucket);
@@ -118,6 +143,7 @@ export function recordTableUndoStep(
   pushTableUndoStep(bucket.state, step, maxSteps);
   bucket.notice.value = null;
   bucket.noticeIsError.value = true;
+  bucket.deletePrompt.value = deriveDeletePromptForStep(step);
   syncBucketFlags(bucket);
 }
 
@@ -146,6 +172,10 @@ interface ApplyOutcome {
   readonly skippedCount: number;
   readonly errorMessage: string | null;
   readonly conflictNotice?: string | null;
+  /** 后端一次性撤回（如列 changeId undo）不支持重做时不压入 redoStack。 */
+  readonly pushToOppositeStack?: boolean;
+  /** 永久冲突类错误（如 undo_conflict）不重新放回原栈，但展示错误提示。 */
+  readonly discardOnFailure?: boolean;
 }
 
 /**
@@ -179,10 +209,17 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
 
   const notice = computed<string | null>(() => bucketRef.value.notice.value);
   const noticeIsError = computed<boolean>(() => bucketRef.value.noticeIsError.value);
+  const deletePrompt = computed<TablePendingDeletePrompt | null>(
+    () => bucketRef.value.deletePrompt.value
+  );
 
   function clearNotice(): void {
     bucketRef.value.notice.value = null;
     bucketRef.value.noticeIsError.value = true;
+  }
+
+  function clearDeletePrompt(): void {
+    bucketRef.value.deletePrompt.value = null;
   }
 
   function recordStep(step: TableUndoStep): void {
@@ -191,7 +228,173 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     pushTableUndoStep(bucket.state, step, TABLE_UNDO_MAX_STEPS);
     bucket.notice.value = null;
     bucket.noticeIsError.value = true;
+    bucket.deletePrompt.value = deriveDeletePromptForStep(step);
     syncBucketFlags(bucket);
+  }
+
+  function currentLayoutRevision(): number {
+    if (options.getLayoutRevision) return options.getLayoutRevision();
+    return options.source.value?.layoutTarget?.expectedLayoutRevision ?? 0;
+  }
+
+  function getPendingColumnUndo(): {
+    readonly changeId: string;
+    readonly columnLabel: string;
+    readonly operation: 'rename' | 'options' | 'changeType' | 'duplicate' | 'remove';
+  } | null {
+    const stack = bucketRef.value.state.undoStack;
+    const top = stack[stack.length - 1];
+    if (!top || top.kind !== 'columnChange') return null;
+    return {
+      changeId: top.changeId,
+      columnLabel: top.columnLabel,
+      operation: top.operation,
+    };
+  }
+
+  async function applyColumnStep(
+    step: Extract<
+      TableUndoStep,
+      { kind: 'columnChange' | 'columnFormat' | 'columnDisplay' | 'columnCreate' }
+    >,
+    direction: 'undo' | 'redo'
+  ): Promise<ApplyOutcome> {
+    const translate = getTranslate();
+    const ops = options.source.value?.columnOperations;
+    if (!ops) {
+      return {
+        appliedCount: 0,
+        skippedCount: 0,
+        errorMessage: formatGridMessage(translate, 'base.grid.column.operationsUnavailable'),
+      };
+    }
+    const containerId = options.containerId.value;
+    const expectedLayoutRevision = currentLayoutRevision();
+
+    if (step.kind === 'columnChange') {
+      if (direction !== 'undo') {
+        return { appliedCount: 0, skippedCount: 0, errorMessage: null, pushToOppositeStack: false };
+      }
+      const receipt = await ops.apply({
+        kind: 'undo',
+        containerId,
+        changeId: step.changeId,
+        expectedLayoutRevision,
+      });
+      if (!receipt.ok) {
+        if (receipt.code === 'undo_conflict') {
+          const message = receipt.message.trim()
+            ? resolveGridText(translate, receipt.message)
+            : formatGridMessage(translate, 'base.grid.column.undoConflictFallback');
+          return {
+            appliedCount: 0,
+            skippedCount: 0,
+            errorMessage: message,
+            discardOnFailure: true,
+          };
+        }
+        return {
+          appliedCount: 0,
+          skippedCount: 0,
+          errorMessage: resolveGridText(translate, receipt.message),
+        };
+      }
+      options.updateLayoutRevision?.(receipt.result.revision);
+      return {
+        appliedCount: 1,
+        skippedCount: 0,
+        errorMessage: null,
+        pushToOppositeStack: false,
+      };
+    }
+
+    if (step.kind === 'columnFormat') {
+      const targetFormat = direction === 'undo' ? step.beforeFormat : step.afterFormat;
+      const receipt = await ops.apply({
+        kind: 'format',
+        containerId,
+        columnId: step.columnId,
+        ...(step.tagId ? { tagId: step.tagId } : {}),
+        settings: targetFormat,
+        expectedLayoutRevision,
+      });
+      if (!receipt.ok) {
+        return {
+          appliedCount: 0,
+          skippedCount: 0,
+          errorMessage: resolveGridText(translate, receipt.message),
+        };
+      }
+      options.updateLayoutRevision?.(receipt.result.revision);
+      return { appliedCount: 1, skippedCount: 0, errorMessage: null };
+    }
+
+    if (step.kind === 'columnDisplay') {
+      const targetDisplay = direction === 'undo' ? step.beforeDisplay : step.afterDisplay;
+      const receipt = await ops.apply({
+        kind: 'display',
+        containerId,
+        columnId: step.columnId,
+        ...(step.tagId ? { tagId: step.tagId } : {}),
+        choiceDisplay: targetDisplay,
+        expectedLayoutRevision,
+      });
+      if (!receipt.ok) {
+        return {
+          appliedCount: 0,
+          skippedCount: 0,
+          errorMessage: resolveGridText(translate, receipt.message),
+        };
+      }
+      options.updateLayoutRevision?.(receipt.result.revision);
+      return { appliedCount: 1, skippedCount: 0, errorMessage: null };
+    }
+
+    // step.kind === 'columnCreate'
+    if (direction === 'undo') {
+      const receipt = await ops.apply({
+        kind: 'remove',
+        containerId,
+        columnId: step.columnId,
+        ...(step.tagId ? { tagId: step.tagId } : {}),
+        expectedLayoutRevision,
+      });
+      if (!receipt.ok) {
+        return {
+          appliedCount: 0,
+          skippedCount: 0,
+          errorMessage: resolveGridText(translate, receipt.message),
+        };
+      }
+      options.updateLayoutRevision?.(receipt.result.revision);
+      step.redoChangeId = receipt.result.changeId;
+      return {
+        appliedCount: 1,
+        skippedCount: 0,
+        errorMessage: null,
+        pushToOppositeStack: Boolean(receipt.result.changeId),
+      };
+    }
+
+    if (!step.redoChangeId) {
+      return { appliedCount: 0, skippedCount: 0, errorMessage: null, pushToOppositeStack: false };
+    }
+    const redoReceipt = await ops.apply({
+      kind: 'undo',
+      containerId,
+      changeId: step.redoChangeId,
+      expectedLayoutRevision,
+    });
+    if (!redoReceipt.ok) {
+      return {
+        appliedCount: 0,
+        skippedCount: 0,
+        errorMessage: resolveGridText(translate, redoReceipt.message),
+      };
+    }
+    options.updateLayoutRevision?.(redoReceipt.result.revision);
+    step.redoChangeId = null;
+    return { appliedCount: 1, skippedCount: 0, errorMessage: null };
   }
 
   async function applyCellEntries(
@@ -217,6 +420,16 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     }
 
     const source = options.source.value;
+    if (!source) {
+      return {
+        appliedCount,
+        skippedCount,
+        errorMessage: formatGridMessage(
+          getTranslate(),
+          direction === 'undo' ? 'base.grid.undo.unavailable' : 'base.grid.redo.unavailable'
+        ),
+      };
+    }
     const containerId = options.containerId.value;
     const writeCells = source.operations?.writeCells;
 
@@ -352,7 +565,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     activeStep: TableUndoStep,
     rows: readonly TableUndoRowVersion[]
   ): Promise<ApplyOutcome> {
-    const ops = options.source.value.operations;
+    const ops = options.source.value?.operations;
     const containerId = options.containerId.value;
     if (!ops?.deleteRow && !ops?.deleteRows) {
       return {
@@ -423,7 +636,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     if (rows.length === 0) {
       return { appliedCount: 0, skippedCount: 0, errorMessage: null };
     }
-    const ops = options.source.value.operations;
+    const ops = options.source.value?.operations;
     const containerId = options.containerId.value;
     const batchMode = rows.length > 1 || Boolean(ops?.restoreRows);
 
@@ -521,7 +734,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     step: Extract<TableUndoStep, { readonly kind: 'moveRows' }>,
     direction: 'undo' | 'redo'
   ): Promise<ApplyOutcome> {
-    const ops = options.source.value.operations;
+    const ops = options.source.value?.operations;
     const containerId = options.containerId.value;
     if (!ops?.moveRow && !ops?.moveRows) {
       return {
@@ -580,7 +793,7 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     if (step.externalConflict) {
       return { appliedCount: 0, skippedCount: 1, errorMessage: null };
     }
-    const moveBoardCard = options.source.value.operations?.moveBoardCard;
+    const moveBoardCard = options.source.value?.operations?.moveBoardCard;
     const containerId = options.containerId.value;
     const targetValue = direction === 'undo' ? step.beforeValue : step.afterValue;
     const targetAfterRowId = direction === 'undo' ? step.previousAfterRowId : step.nextAfterRowId;
@@ -624,7 +837,18 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
       };
     }
 
-    const receipt = await options.source.value.writeCell({
+    const source = options.source.value;
+    if (!source) {
+      return {
+        appliedCount: 0,
+        skippedCount: 0,
+        errorMessage: formatGridMessage(
+          getTranslate(),
+          direction === 'undo' ? 'base.grid.undo.unavailable' : 'base.grid.redo.unavailable'
+        ),
+      };
+    }
+    const receipt = await source.writeCell({
       containerId,
       rowId: step.rowId,
       columnId: step.columnId,
@@ -666,12 +890,15 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
 
     bucket.busy.value = true;
     bucket.notice.value = null;
+    bucket.deletePrompt.value = null;
     let appliedCount = 0;
     let skippedCount = 0;
     let errorMessage: string | null = null;
     let conflictNotice: string | null = null;
     let structural = false;
     let restoredDelete = false;
+    let pushToOppositeStack = true;
+    let discardOnFailure = false;
 
     try {
       if (step.kind === 'cellWrites') {
@@ -732,11 +959,25 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
         skippedCount = res.skippedCount;
         errorMessage = res.errorMessage;
         conflictNotice = res.conflictNotice ?? null;
+      } else if (
+        step.kind === 'columnChange' ||
+        step.kind === 'columnFormat' ||
+        step.kind === 'columnDisplay' ||
+        step.kind === 'columnCreate'
+      ) {
+        structural = true;
+        const res = await applyColumnStep(step, direction);
+        appliedCount = res.appliedCount;
+        skippedCount = res.skippedCount;
+        errorMessage = res.errorMessage;
+        conflictNotice = res.conflictNotice ?? null;
+        pushToOppositeStack = res.pushToOppositeStack ?? true;
+        discardOnFailure = res.discardOnFailure ?? false;
       }
 
       if (appliedCount > 0) {
-        targetStack.push(step);
-      } else if (errorMessage) {
+        if (pushToOppositeStack) targetStack.push(step);
+      } else if (errorMessage && !discardOnFailure) {
         // 非冲突传输/不支持类错误保留在原栈，避免丢步。
         sourceStack.push(step);
       }
@@ -793,11 +1034,32 @@ export function useTableUndoHistory(options: UseTableUndoHistoryOptions) {
     }
   }
 
+  async function undoLastColumnChange(): Promise<boolean> {
+    const stack = bucketRef.value.state.undoStack;
+    const top = stack[stack.length - 1];
+    if (
+      !top ||
+      (top.kind !== 'columnChange' &&
+        top.kind !== 'columnFormat' &&
+        top.kind !== 'columnDisplay' &&
+        top.kind !== 'columnCreate')
+    ) {
+      return false;
+    }
+    const res = await runDirection('undo');
+    return res.appliedCount > 0;
+  }
+
   return {
     toolbarState,
     notice,
     noticeIsError,
     clearNotice,
+    deletePrompt,
+    clearDeletePrompt,
+    undoDeletePrompt: () => runDirection('undo'),
+    getPendingColumnUndo,
+    undoLastColumnChange,
     recordStep,
     undo: () => runDirection('undo'),
     redo: () => runDirection('redo'),

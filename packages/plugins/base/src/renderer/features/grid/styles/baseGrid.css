@@ -589,6 +589,14 @@
   white-space: nowrap;
 }
 
+/* 贴表格底部的浮动通知容器：不占表格文档流，避免删除撤回条或错误条推挤行位置。 */
+.base-grid__floating-notice-layer {
+  position: absolute;
+  inset: 0 0 var(--control-height-md) 0;
+  z-index: var(--linnya-ui-layer-status);
+  pointer-events: none;
+}
+
 .base-grid__header-cell {
   display: flex;
   align-items: center;

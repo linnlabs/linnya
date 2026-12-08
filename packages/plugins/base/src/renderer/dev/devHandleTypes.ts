@@ -102,6 +102,16 @@ export interface BaseGridDevHandle {
   getUndoState(): GridUndoToolbarState;
   undo(): Promise<TableUndoRunResult>;
   redo(): Promise<TableUndoRunResult>;
+  getBatchSelectionState?(): {
+    readonly count: number;
+    readonly canEdit: boolean;
+    readonly canDelete: boolean;
+    readonly busy: boolean;
+  };
+  openBatchEditDialog?(): void;
+  clearCheckedRows?(): void;
+  batchCopyCheckedRows?(): Promise<boolean>;
+  batchDeleteCheckedRows?(): Promise<number>;
   openGenerationCreateDialog?(column: BaseGridColumn, kind: 'text' | 'image'): void;
   openGenerationRunDialog?(column: BaseGridColumn): void;
   regenerateCell?(columnId: string, rowId: string): Promise<boolean>;
