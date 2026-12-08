@@ -13,8 +13,10 @@ import {
 } from '@linnya/renderer-ui';
 import {
   ArrangeIcon,
+  BulletListIcon,
   ChevronIcon,
   CloseIcon,
+  DistributeIcon,
   EyeIcon,
   FilterIcon,
   RedoIcon,
@@ -458,10 +460,6 @@ function onGroupDateUnitSelect(dateUnit: BaseGridDateGroupUnit): void {
   emit('update:group', { columnId: props.group.columnId, dateUnit });
 }
 
-function onGroupClear(): void {
-  emit('update:group', null);
-}
-
 function toggleFilterPopover(event: MouseEvent): void {
   if (filterPopoverOpen.value) {
     filterPopoverOpen.value = false;
@@ -681,19 +679,21 @@ onBeforeUnmount(() => {
           </span>
         </ToolbarButton>
 
-        <FilterMenu
+        <ToolbarMenuButton
           v-if="showGroup"
           :label="groupMenu.label"
-          :value-text="groupMenu.valueText"
-          :active-text="groupMenu.activeText"
-          :clear-label="tGrid('base.grid.group.clearAria')"
+          tooltip=""
+          :active="Boolean(group)"
           :model-value="groupMenu.modelValue"
           :options="groupMenu.options"
-          menu-width="200px"
+          :show-selected-checkmark="true"
+          min-width="180px"
           data-toolbar-group-menu="true"
-          @update:model-value="onGroupSelect"
-          @clear="onGroupClear"
-        />
+          @select="onGroupSelect"
+        >
+          <BulletListIcon class="base-grid-toolbar__btn-icon" />
+          <span class="base-grid-toolbar__btn-text">{{ groupMenu.activeText }}</span>
+        </ToolbarMenuButton>
 
         <ToolbarMenuButton
           v-if="showGroupDateUnit"
@@ -720,6 +720,7 @@ onBeforeUnmount(() => {
           data-toolbar-row-height="true"
           @select="onRowHeightSelect"
         >
+          <DistributeIcon direction="vertical" class="base-grid-toolbar__btn-icon" />
           <span class="base-grid-toolbar__btn-text">{{ rowHeightButtonText }}</span>
         </ToolbarMenuButton>
 
@@ -747,28 +748,24 @@ onBeforeUnmount(() => {
 
       <ToolbarGroup class="base-grid-toolbar__right">
         <template v-if="undoState">
-          <IconButton
-            size="xs"
-            variant="ghost"
+          <ToolbarButton
             :disabled="!undoState.canUndo || undoState.busy"
             :label="tGrid('base.grid.toolbar.undoAria')"
             data-linnya-tooltip-placement="top"
             data-toolbar-trigger="undo"
             @click="emit('undo')"
           >
-            <UndoIcon />
-          </IconButton>
-          <IconButton
-            size="xs"
-            variant="ghost"
+            <UndoIcon class="base-grid-toolbar__btn-icon" />
+          </ToolbarButton>
+          <ToolbarButton
             :disabled="!undoState.canRedo || undoState.busy"
             :label="tGrid('base.grid.toolbar.redoAria')"
             data-linnya-tooltip-placement="top"
             data-toolbar-trigger="redo"
             @click="emit('redo')"
           >
-            <RedoIcon />
-          </IconButton>
+            <RedoIcon class="base-grid-toolbar__btn-icon" />
+          </ToolbarButton>
         </template>
 
         <div

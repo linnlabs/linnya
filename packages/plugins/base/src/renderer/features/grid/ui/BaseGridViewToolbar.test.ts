@@ -148,14 +148,19 @@ describe('BaseGridViewToolbar', () => {
       expect(sortSelectTexts).toContain('标题');
       expect(sortSelectTexts).toContain('升序');
 
-      // 3. 分组 FilterMenu：按共享能力包含关系列、排除图片/执行者/周期，status / multi_select 可选。
+      // 3. 分组 ToolbarMenuButton：按共享能力包含关系列、排除图片/执行者/周期，status / multi_select 可选。
       const groupTrigger = host.querySelector<HTMLButtonElement>(
-        '[data-toolbar-group-menu="true"] .linnya-ui-filter-menu__trigger'
+        '[data-toolbar-group-menu="true"] button'
       );
+      expect(groupTrigger).not.toBeNull();
+      expect(groupTrigger?.classList.contains('linnya-toolbar-button')).toBe(true);
+      expect(groupTrigger?.querySelector('[data-icon="bullet-list"]')).not.toBeNull();
       groupTrigger?.click();
       await nextTick();
+      const groupMenuPanelId = groupTrigger?.getAttribute('aria-controls');
+      const groupMenuPanel = groupMenuPanelId ? document.getElementById(groupMenuPanelId) : document;
       const groupOptionTexts = Array.from(
-        document.querySelectorAll<HTMLElement>('.linnya-ui-filter-menu__options [role="menuitem"]')
+        (groupMenuPanel ?? document).querySelectorAll<HTMLElement>('[role="menuitem"]')
       ).map(el => el.textContent?.trim() ?? '');
       expect(groupOptionTexts.some(t => t.includes('状态'))).toBe(true);
       expect(groupOptionTexts.some(t => t.includes('标签'))).toBe(true);
@@ -165,7 +170,7 @@ describe('BaseGridViewToolbar', () => {
       expect(groupOptionTexts.some(t => t.includes('周期'))).toBe(false);
 
       const statusGroupItem = Array.from(
-        document.querySelectorAll<HTMLElement>('.linnya-ui-filter-menu__options [role="menuitem"]')
+        (groupMenuPanel ?? document).querySelectorAll<HTMLElement>('[role="menuitem"]')
       ).find(el => el.textContent?.trim() === '状态');
       statusGroupItem?.click();
       await nextTick();
@@ -696,18 +701,29 @@ describe('BaseGridViewToolbar', () => {
         expect(textSpan?.classList.contains('base-grid-toolbar__btn-text--compact-hide')).toBe(true);
       }
 
-      // 行高按钮已显示“行高：紧凑”，去掉多余的下方悬浮提示避免遮挡列头。
+      // 行高与分组按钮使用 ToolbarMenuButton 并各自带有图标，去掉多余的下方悬浮提示避免遮挡列头。
       const rowHeightBtn = host.querySelector<HTMLButtonElement>(
         '[data-toolbar-row-height="true"] button'
       );
       expect(rowHeightBtn).not.toBeNull();
+      expect(rowHeightBtn!.classList.contains('linnya-toolbar-button')).toBe(true);
+      expect(rowHeightBtn!.querySelector('[data-icon="distribute"]')).not.toBeNull();
       expect(rowHeightBtn!.getAttribute('data-linnya-tooltip')).toBe('');
       expect(rowHeightBtn!.getAttribute('aria-label')).toBeTruthy();
 
-      // 其他工具条图标按钮的提示统一放到上方。
+      const groupBtn = host.querySelector<HTMLButtonElement>(
+        '[data-toolbar-group-menu="true"] button'
+      );
+      expect(groupBtn).not.toBeNull();
+      expect(groupBtn!.classList.contains('linnya-toolbar-button')).toBe(true);
+      expect(groupBtn!.querySelector('[data-icon="bullet-list"]')).not.toBeNull();
+      expect(groupBtn!.getAttribute('data-linnya-tooltip')).toBe('');
+
+      // 其他工具条图标按钮统一为 ToolbarButton，提示放到上方。
       for (const trigger of ['filter', 'sort', 'columns', 'undo', 'redo', 'find']) {
         const el = host.querySelector<HTMLElement>(`[data-toolbar-trigger="${trigger}"]`);
         expect(el).not.toBeNull();
+        expect(el!.classList.contains('linnya-toolbar-button')).toBe(true);
         expect(el!.getAttribute('data-linnya-tooltip-placement')).toBe('top');
       }
     } finally {
