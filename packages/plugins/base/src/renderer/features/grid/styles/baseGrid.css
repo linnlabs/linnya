@@ -232,8 +232,7 @@
   pointer-events: none;
 }
 
-.base-grid__cell--numeric,
-.base-grid__header-cell--numeric {
+.base-grid__cell--numeric {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -523,6 +522,7 @@
 .base-grid__header-label {
   flex: 1 1 auto;
   min-width: 0;
+  text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
