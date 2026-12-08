@@ -3,10 +3,10 @@ import {
   AlignObjectsIcon,
   BringToFrontIcon,
   DistributeIcon,
+  GridIcon,
   SendToBackIcon,
 } from '@linnya/renderer-ui/icons';
 import ConnectorIcon from '../../../icon/ConnectorIcon.vue';
-import GridIcon from '../../../icon/GridIcon.vue';
 import HierarchyIcon from '../../../icon/HierarchyIcon.vue';
 import KeyboardIcon from '../../../icon/KeyboardIcon.vue';
 import LayeredGraphIcon from '../../../icon/LayeredGraphIcon.vue';
