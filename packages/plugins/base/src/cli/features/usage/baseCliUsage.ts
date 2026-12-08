@@ -40,7 +40,7 @@ read view 返回视图配置、失效引用和表 revision。日期/时刻的 gr
 read row TABLE ROW
 read backlinks TABLE [ROW]  省略 ROW 查引用表文档的来源。fieldLabel 为来源列名，source 给出可打开的项目、表和行。
 backlinks 返回引用目标行的来源记录 ID 和 fieldId，省略 ROW 查询表文档。结构化格的原值见 cells，显示文字与排序键见 presentation。
-省略 --view 使用第一个视图，无视图时按手动顺序取所有绑定列。下一页原样传回 nextCursor，null 是末页。更改表、筛选或排序后从行号重新读。read row 返回 positionKey 和 inTrash，也可按 ID 读回收行。sources 按所读字段列出当前来源：user、带 runId 的 run、带批次与模型的 generation，null 表示没有可读来源。
+省略 --view 使用第一个视图，无视图时按手动顺序取所有绑定列。下一页原样传回 nextCursor，null 是末页。更改表、筛选或排序后从行号重新读。read row 返回 positionKey 和 inTrash，也可按 ID 读回收行。sources 按所读字段列出当前来源：user、带 runId 的 run、带批次与模型的 generation，null 表示没有可读来源。来源可带宿主写入的 Unix 毫秒 writtenAt；旧来源可没有时刻。
 
 read column-tags TABLE
 read column-roles TABLE [--tag 标签ID]
@@ -48,6 +48,8 @@ structure column-roles TABLE 布局revision --file conversation:/roles.json [--t
 roles.json 示例：{"status":"状态字段ID","assignee":"执行者字段ID","due":null}。省略的角色保留，null 解除。删列回执的 removedBindings 列出失效角色。
 read column-preview TABLE FIELD 目标列类型 [--tag 标签ID]
 structure column-add TABLE 布局revision --file conversation:/column.json [--allow-similar]
+structure column-duplicate TABLE FIELD 布局revision VIEW [--tag 标签ID] [--allow-similar]
+复制字段定义、格式、生成设置与所有活动行的值，返回可整体撤回的 changeId。目标视图在来源列右侧插入，其他视图末尾追加；不会触发生成。
 structure column-format TABLE FIELD 布局revision --file conversation:/format.json
 完整替换列的显示设置，传 {} 恢复默认。数字可设 decimalPlaces（0–20）、useGrouping、prefix、suffix；文字可设 multiline。数据及 CSV 原值保留。
 structure column-display TABLE FIELD 布局revision symbol_text|tag  设置本表单选或状态列的图形加文字或标签外观，read structure 读取 choiceDisplay。

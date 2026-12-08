@@ -244,7 +244,7 @@ export function createInMemorySemanticFields(tags: readonly TestFieldTag[], owne
   function textFields(container: string) {
     return [...byTag].flatMap(([id,containers]) => containers.has(container) ? port(id).list().filter(f => f.valueType === 'text' || f.valueType === 'url').map(f => f.id) : []);
   }
-  return { port, copyTag, textFields, property: (id: string) => { const entry = fields.get(id); return entry && !entry.deleted ? entry.property : undefined; }, revision: () => revision, available,
+  return { port, assertName, copyTag, textFields, property: (id: string) => { const entry = fields.get(id); return entry && !entry.deleted ? entry.property : undefined; }, revision: () => revision, available,
     targetTag: (id: string) => fields.get(id)?.property.targetTagId,
     hasTag: (id: string,container: string) => byTag.get(id)?.has(container) === true || Array.from(copiedLayoutTags).some(([local,layout]) => layout === id && byTag.get(local)?.has(container)),
     normalize(id: string, value: SemanticRecordValue | null) {

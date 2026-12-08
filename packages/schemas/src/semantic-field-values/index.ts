@@ -18,3 +18,4 @@ export * from './functions/recordNotification';
 export * from './functions/copyRecordValue';
 export * from './functions/recordClaim';
 export * from './functions/recordRelationGroups';
+export * from './functions/duplicateFieldValue';

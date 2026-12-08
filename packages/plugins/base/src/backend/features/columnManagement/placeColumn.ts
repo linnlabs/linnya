@@ -12,16 +12,27 @@ function insertSlot(slots: ColumnSlot[], slot: ColumnSlot, placement?: BaseColum
   return [...slots.slice(0, at), slot, ...slots.slice(at)];
 }
 
-export function placeColumn(views: BaseLayout['views'], viewId: string | undefined,
-  columnId: string, placement?: BaseColumnPlacement, copyWidthFrom?: string) {
+export function placeColumn(
+  views: BaseLayout['views'],
+  viewId: string | undefined,
+  columnId: string,
+  placement?: BaseColumnPlacement,
+  copyWidthFrom?: string
+) {
   if ((viewId || placement) && !views.some(view => view.id === viewId))
     throw new ColumnFailure('view_unavailable', '目标视图已不存在。');
   return views.map(view => {
     const relative = view.id === viewId ? placement : undefined;
-    const slots = view.columnSlots ?? view.visibleColumns;
+    const remembered = new Set(view.columnSlots?.map(item => item.columnId));
+    const slots = view.columnSlots
+      ? [...view.columnSlots, ...view.visibleColumns.filter(item => !remembered.has(item.columnId))]
+      : view.visibleColumns;
     const width = copyWidthFrom && slots.find(slot => slot.columnId === copyWidthFrom)?.width;
     const slot = width ? { columnId, width } : { columnId };
-    return { ...view, visibleColumns: insertSlot(view.visibleColumns, slot, relative),
-      ...(view.columnSlots && { columnSlots: insertSlot(view.columnSlots, slot, relative) }) };
+    return {
+      ...view,
+      visibleColumns: insertSlot(view.visibleColumns, slot, relative),
+      ...(view.columnSlots && { columnSlots: insertSlot(slots, slot, relative) }),
+    };
   });
 }

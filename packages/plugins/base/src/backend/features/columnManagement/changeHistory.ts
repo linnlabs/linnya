@@ -8,6 +8,7 @@ const style = z.enum(['status', 'select']).nullable();
 const entry = z.object({
   field_id: z.string(),
   tag_id: z.string(),
+  is_duplicate: z.union([z.literal(0), z.literal(1)]),
   local_only: z.union([z.literal(0), z.literal(1)]),
   before_style: style,
   after_style: style,
@@ -47,6 +48,18 @@ export function undoColumnChange(
   const history = entry.parse(saved);
   const col = columns.find(c => c.columnId === history.field_id);
   if (!col) throw new ColumnFailure('undo_conflict', '字段绑定已移除。');
+  if (history.is_duplicate) {
+    const fields = fieldsFor(history.tag_id);
+    fields.remove(col.columnId);
+    saveDisplaySnapshot(db, fields, col.columnId);
+    db.prepare('DELETE FROM base_column_changes WHERE change_id = ?').run(changeId);
+    return {
+      columns: columns.filter(c => c !== col),
+      columnId: col.columnId,
+      savedFiltersSkipped: 0,
+      removedCopy: true,
+    };
+  }
   const styleChanged = history.before_style !== history.after_style;
   if (styleChanged && (col.selectStyle ?? null) !== history.after_style)
     throw new ColumnFailure('undo_conflict', '呈现类型已被后续操作修改。');

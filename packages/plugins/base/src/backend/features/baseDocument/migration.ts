@@ -26,3 +26,11 @@ export const baseColumnChangeMigration: PluginMigrationDefinition = {
     CREATE TABLE base_field_display (field_id TEXT PRIMARY KEY, display_json TEXT NOT NULL)`);
   },
 };
+
+export const columnDuplicationMigration: PluginMigrationDefinition = {
+  version: 8,
+  description: 'Column duplication receipts',
+  up(db) {
+    db.exec('ALTER TABLE base_column_changes ADD COLUMN is_duplicate INTEGER NOT NULL DEFAULT 0');
+  },
+};

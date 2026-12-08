@@ -109,6 +109,32 @@ export function parseColumnCommand(command: string, args: string[]): ColumnComma
         }),
       };
     }
+    case 'structure column-duplicate': {
+      const { positionals, values } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: { ...tagOption, 'allow-similar': { type: 'boolean' } },
+      });
+      const [table, columnId, expectedLayoutRevision, viewId] = z
+        .tuple([id, id, revision, id])
+        .parse(positionals);
+      return {
+        kind: 'column',
+        table,
+        message: containerId => ({
+          op: 'columnChange',
+          request: {
+            kind: 'duplicate',
+            containerId,
+            columnId,
+            expectedLayoutRevision,
+            viewId,
+            tagId: values.tag,
+            allowSimilar: values['allow-similar'],
+          },
+        }),
+      };
+    }
     case 'structure column-undo': {
       const [table, expectedLayoutRevision, changeId] = z.tuple([id, revision, id]).parse(args);
       return {

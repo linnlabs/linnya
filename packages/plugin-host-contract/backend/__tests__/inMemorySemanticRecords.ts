@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { RecordClaimRevocationTarget } from '@app/schemas';
 import { createRecordClaimInteraction, type RevocationRequest } from '../record-claims/interaction.ts';
-import { SemanticRecordGeneratedSourceSchema, recordClaimFailure, recordActivityDue, copyRecordValue, recordNotification, type RecordNotificationFact, type SemanticRecordNotification, invalidRecordQuery, type RecordQueryField, type SemanticValueType, SemanticLayerError } from '@app/schemas/semantic-field-values';
+import { duplicateFieldValue, SemanticRecordGeneratedSourceSchema, recordClaimFailure, recordActivityDue, copyRecordValue, recordNotification, type RecordNotificationFact, type SemanticRecordNotification, invalidRecordQuery, type RecordQueryField, type SemanticValueType, SemanticLayerError } from '@app/schemas/semantic-field-values';
 import type { ProjectAgentEntry } from '../projectReadRuntime.ts';
 import type { SemanticFieldPort } from '../semanticFields.ts';
 import { createInMemorySemanticFields, type TestFieldTag } from './inMemorySemanticFields.ts';
@@ -375,6 +375,28 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
   }
 
   return {
+    duplicateField({containerId, tagId, fieldId, name, allowSimilar}) {
+      if (!activeContainer(containerId)) throw new SemanticLayerError('object_not_found', '记录容器不可用');
+      const definitions = fields.port(tagId);
+      const field = definitions.list().find(item => item.id === fieldId);
+      if (!field || !fields.hasTag(tagId,containerId)) throw new SemanticLayerError('field_not_available', '字段不在容器的活动标签中');
+      fields.assertName(name, fieldId, tagId, allowSimilar);
+      const rows = [...state.rows.values()].filter(row => row.containerId === containerId && !row.inTrash && row.values[fieldId] !== undefined);
+      const conversation = caller().conversationId;
+      if (conversation && rows.some(row => state.revoked.has(JSON.stringify([row.id,conversation]))))
+        throw new SemanticLayerError('claim_revoked', '该对话对记录的领取已被用户收回');
+      const dest = definitions.create({name, valueType: field.valueType, targetTagId: field.targetTagId,
+        options: field.options.map(({name, color, category}) => ({name, color, category})), allowSimilar:true});
+      const copy = duplicateFieldValue(field,dest);
+      const writtenAt = Date.now();
+      for (const row of rows) {
+        state.rows.set(row.id, {...row, values:{...row.values,[dest.id]:structuredClone(copy(row.values[fieldId]))},revision:row.revision+1,
+          lastActivityAt: recordActivityDue(row.claimedByConversationId,row.lastActivityAt,conversation,writtenAt) ? writtenAt : row.lastActivityAt});
+        state.sources.set(row.id,new Map(state.sources.get(row.id)).set(dest.id,{...defaultSource(),writtenAt}));
+        advance(state,containerId,'dataRevision');
+      }
+      return dest.id;
+    },
     duplicateDocument(source) {
       const tag = ownedTags.get(source);
       const doc = documents.get(source);

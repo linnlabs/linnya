@@ -131,7 +131,7 @@ it('previews workspace values, rejects a stale confirmation and undoes a real co
     p.close();
   }
 });
-it('inserts into the selected view only; deletion disables saved references and undo restores widths, order and conditions', async () => {
+it('adds fields to each view; deletion disables saved references and undo restores widths, order and conditions', async () => {
   const p = await arrange();
   try {
     for (const id of ['all', 'quotes'])
@@ -167,7 +167,7 @@ it('inserts into the selected view only; deletion disables saved references and 
         documentName: '报价.base',
       });
     expect(open()?.content).toMatchObject({ columns: [{ columnId, type: 'status' }] });
-    expect(p.layout().views.map(v => v.visibleColumns)).toEqual([[], [{ columnId }]]);
+    expect(p.layout().views.map(v => v.visibleColumns)).toEqual([[{ columnId }], [{ columnId }]]);
     const opt = p.fields.list()[0].options[0];
     const updated = ok(
       p.apply({
@@ -308,9 +308,8 @@ it('adopts a pre-migration binding and restores its selected value from the save
         kind: 'bind',
         columns: [{ columnId: field.id, type: 'status' }],
       });
-      const migration = p.plugin.pluginMigrations?.find(m => m.version === 2);
-      assert(migration);
-      migration.up(db);
+      for (const migration of p.plugin.pluginMigrations ?? [])
+        if (migration.version > 1) migration.up(db);
       const options = {
         kind: 'options',
         columnId: field.id,

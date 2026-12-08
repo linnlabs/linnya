@@ -1,3 +1,4 @@
+import { createSemanticRecordPort } from '@plugin/backend/semanticRecords';
 import { acceptsColumnFormat } from '../../../shared/features/columnManagement/messages';
 import { isDeepStrictEqual } from 'node:util';
 import { settingsSchema } from '../../../shared/features/generation/messages';
@@ -21,7 +22,7 @@ import type {
   BaseColumnTarget,
 } from '../../../shared/definitions/columnOperations';
 import type { BaseLayout, BaseColumn } from '../baseDocument/layout';
-import { documentLayout } from '../../../shared/features/baseDocument/layout';
+import { documentLayout, storedLayoutSchema } from '../../../shared/features/baseDocument/layout';
 import { readLayout, readStoredContent, requireBaseProject } from '../baseDocument/content';
 import { commitLayout } from '../baseDocument/editLayout';
 import { baseColumnTypes } from '../columnTypes';
@@ -72,15 +73,43 @@ function mutate(
   const table = request.containerId;
   const fieldsFor = (tag: string) => createSemanticFieldPort(db, projectId, tag);
   if (request.kind === 'undo') {
-    const { columns, columnId, savedFiltersSkipped } = undoColumnChange(
+    const { columns, columnId, savedFiltersSkipped, removedCopy } = undoColumnChange(
       db,
       table,
       request.changeId,
       layout.columns,
       fieldsFor
     );
+    const views = removedCopy
+      ? layout.views.map(view => ({
+          ...view,
+          visibleColumns: view.visibleColumns.filter(slot => slot.columnId !== columnId),
+          ...(view.columnSlots && {
+            columnSlots: view.columnSlots.filter(slot => slot.columnId !== columnId),
+          }),
+          ...(view.statistics && {
+            statistics: Object.fromEntries(
+              Object.entries(view.statistics).filter(([id]) => id !== columnId)
+            ),
+          }),
+        }))
+      : layout.views;
+    const next = { ...layout, columns, views };
+    if (
+      removedCopy &&
+      (!storedLayoutSchema.safeParse(next).success ||
+        columns.some(col => {
+          const settings = col.generation?.settings;
+          return (
+            settings?.inputColumnIds.includes(columnId) ||
+            (settings?.kind === 'image' &&
+              (settings.referenceColumnId === columnId || settings.referenceFieldId === columnId))
+          );
+        }))
+    )
+      throw new ColumnFailure('undo_conflict', '其他配置已引用副本列，请先移除引用。');
     return {
-      layout: { ...layout, columns },
+      layout: next,
       result: { columnId, changeId: null, savedFiltersSkipped },
       changed: true,
     };
@@ -101,6 +130,13 @@ function mutate(
     } else if (request.targetTableId || request.targetDocuments) {
       throw new ColumnFailure('invalid_definition', '只有关系列可以指定目标表。');
     }
+    if (
+      request.placement &&
+      !readLayout(db, table)
+        .views.find(v => v.id === viewId)
+        ?.visibleColumns.some(c => c.columnId === request.placement?.anchorColumnId)
+    )
+      throw new ColumnFailure('invalid_placement', '插入位置须为当前视图中的可见列。');
     const fields = fieldsFor(tagId);
     const field = fields.create({
       name: request.name,
@@ -171,6 +207,54 @@ function mutate(
     };
   }
   const { col, field, fields, tagId } = resolveField(db, projectId, layout, request);
+  if (request.kind === 'duplicate') {
+    const active = readLayout(db, table);
+    const original = active.columns.find(c => c.columnId === field.id);
+    if (
+      !original ||
+      !active.views
+        .find(v => v.id === request.viewId)
+        ?.visibleColumns.some(c => c.columnId === field.id)
+    )
+      throw new ColumnFailure('invalid_placement', '来源列须在目标视图中可见。');
+    const name = `${original.label ?? field.name} 副本`;
+    const columnId = createSemanticRecordPort(db, projectId).duplicateField({
+      containerId: table,
+      tagId,
+      fieldId: field.id,
+      name,
+      allowSimilar: request.allowSimilar,
+    });
+    const definition = saveDisplaySnapshot(db, fields, columnId);
+    const column: BaseColumn = {
+      columnId,
+      tagId,
+      label: name,
+      type: original.type,
+      selectStyle: original.selectStyle,
+      choiceDisplay: original.choiceDisplay,
+      settings: original.settings,
+      ...(original.generation && {
+        generation: { settings: original.generation.settings, revision: layout.revision + 1 },
+      }),
+    };
+    const views = placeColumn(
+      layout.views,
+      request.viewId,
+      columnId,
+      { anchorColumnId: field.id, side: 'right' },
+      field.id
+    );
+    const changeId = randomUUID();
+    db.prepare(
+      'INSERT INTO base_column_changes(change_id,node_id,field_id,tag_id,local_only,is_duplicate) VALUES(?,?,?,?,0,1)'
+    ).run(changeId, table, columnId, tagId);
+    return {
+      layout: { ...layout, columns: [...layout.columns, column], views },
+      result: { columnId, changeId, options: definition?.options },
+      changed: true,
+    };
+  }
   const next: BaseColumn = { ...col, tagId, label: field.name };
   let removedBindings: BaseColumnChangeResult['removedBindings'];
   let changeId: string,

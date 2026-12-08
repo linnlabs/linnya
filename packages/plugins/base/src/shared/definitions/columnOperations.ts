@@ -59,6 +59,7 @@ export type BaseColumnMutation = { readonly expectedLayoutRevision: number } & (
     })
   | (BaseColumnTarget & { readonly kind: 'display'; readonly choiceDisplay: BaseChoiceDisplay })
   | (BaseColumnTarget & { readonly kind: 'format'; readonly settings: BaseColumnFormat })
+  | (BaseColumnTarget & { readonly kind: 'duplicate'; readonly viewId: string; readonly allowSimilar?: boolean })
   | (BaseColumnTarget & { readonly kind: 'remove' })
   | (BaseColumnTarget & { readonly kind: 'options'; readonly options: readonly BaseColumnOption[] })
   | (BaseColumnTypeTarget & {
