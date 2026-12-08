@@ -69,4 +69,30 @@ describe('NotificationBar', () => {
     await nextTick();
     expect(host.querySelector<HTMLElement>('.notification-bar')?.style.right).toBe('96px');
   });
+
+  it('支持 container 定位与 actions 操作插槽', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(
+          NotificationBar,
+          { visible: true, message: '已删除列“备注”', type: 'info', position: 'container', right: 16 },
+          { actions: () => h('button', { type: 'button', 'data-test-undo': 'true' }, '撤回') }
+        ),
+    });
+    app.mount(host);
+    mountedBars.push({
+      app,
+      host,
+      state: reactive({ message: '', right: 16, type: 'info' as NotificationType, visible: true }),
+    });
+    await nextTick();
+
+    const bar = host.querySelector<HTMLElement>('.notification-bar');
+    expect(bar?.classList.contains('notification-bar--container')).toBe(true);
+    expect(bar?.classList.contains('notification-bar--has-actions')).toBe(true);
+    expect(bar?.getAttribute('role')).toBe('status');
+    expect(bar?.querySelector('[data-test-undo="true"]')?.textContent).toBe('撤回');
+  });
 });

@@ -301,7 +301,7 @@ Alert 与 portal menu 同为 2100，视觉前后仍由同层 DOM 顺序决定；
 
 ## 通知展示
 
-`NotificationBar` 是无状态的通知 presentation，只由 `visible`、`message`、`type` 和数值 `right` 控制。它保留 success/error/info/warning 的原有字符图标、DOM class、过渡和 status 1000 层级；长提示折行（最宽 360px，图标对齐首行、续行与首行文字左对齐，最多 4 行后省略），单行提示的尺寸与原来一致，不读取 Pinia，不创建 timer，也不在卸载时触发关闭。
+`NotificationBar` 是无状态的通知 presentation，由 `visible`、`message`、`type`、数值 `right` 和可选 `position`（默认 `fixed` 贴窗口底角，`container` 贴最近定位容器底部）控制，并支持可选 `#actions` 插槽在右侧放置撤回/关闭等行内操作。它保留 success/error/info/warning 的原有字符图标、DOM class、过渡和 status 1000 层级；长提示折行（最宽 360px，带操作时最宽 480px，图标对齐首行、续行与首行文字左对齐，最多 4 行后省略），单行提示的尺寸与原来一致，不读取 Pinia，不创建 timer，也不在卸载时触发关闭。
 
 Host notification feature 负责当前通知状态、自动关闭 orchestration 和 CharacterCount 避让位置；插件通过 Host workspace runtime 提交通知时也进入同一个 owner。独立 package consumer 可以直接渲染展示组件，但 package 不提供全局 toast queue 或业务错误解释。
 

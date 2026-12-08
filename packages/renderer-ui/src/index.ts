@@ -53,6 +53,7 @@ export type {
   HoverTooltipProps,
   HoverTooltipRectangle,
   HoverTooltipWindowFocusPort,
+  NotificationBarPosition,
   NotificationBarProps,
   NotificationType,
   SkeletonBlockProps,
