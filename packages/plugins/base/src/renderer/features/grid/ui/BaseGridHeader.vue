@@ -221,18 +221,12 @@ function onHeaderDoubleClick(event: MouseEvent): void {
       @mouseleave="clearInteractiveColumn"
     >
       <div
-        v-if="columnSplit.frozenLeftColumn && frozenLeftRegistration"
-        class="base-grid__header-cell base-grid__header-cell--frozen-left"
-        :class="{
-          'base-grid__header-cell--numeric': frozenLeftRegistration.numeric,
-          'base-grid__header-cell--with-row-drag': hasRowReorderPort,
-          'base-grid__header-cell--with-row-select': totalDataRowCount > 0,
-        }"
+        v-if="columnSplit.rowNumberColumnWidth > 0"
+        class="base-grid__header-cell base-grid__header-cell--row-number"
         role="columnheader"
-        aria-colindex="1"
-        :data-column-id="columnSplit.frozenLeftColumn.id"
-        :data-drop-side="dropIndicatorSide(columnDrag, columnSplit.frozenLeftColumn.id)"
-        :style="{ width: `${columnSplit.frozenLeftWidth}px` }"
+        :aria-label="tGrid('base.grid.row.numberColumnAria')"
+        data-header-row-number-cell="true"
+        :style="{ width: `${columnSplit.rowNumberColumnWidth}px` }"
       >
         <span
           v-if="totalDataRowCount > 0"
@@ -263,6 +257,23 @@ function onHeaderDoubleClick(event: MouseEvent): void {
             @update:model-value="emit('toggleSelectAllRows')"
           />
         </span>
+      </div>
+
+      <div
+        v-if="columnSplit.frozenLeftColumn && frozenLeftRegistration"
+        class="base-grid__header-cell base-grid__header-cell--frozen-left"
+        :class="{
+          'base-grid__header-cell--numeric': frozenLeftRegistration.numeric,
+        }"
+        role="columnheader"
+        aria-colindex="1"
+        :data-column-id="columnSplit.frozenLeftColumn.id"
+        :data-drop-side="dropIndicatorSide(columnDrag, columnSplit.frozenLeftColumn.id)"
+        :style="{
+          width: `${columnSplit.frozenLeftWidth}px`,
+          left: `${columnSplit.rowNumberColumnWidth}px`,
+        }"
+      >
         <BaseGridColumnTypeIcon
           :type="columnSplit.frozenLeftColumn.type"
           class="base-grid__header-type-icon"

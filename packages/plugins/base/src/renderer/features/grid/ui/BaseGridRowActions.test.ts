@@ -13,7 +13,7 @@ async function flushUi(): Promise<void> {
   await nextTick();
 }
 
-describe('BaseGrid 行尾更多菜单与行右键菜单', () => {
+describe('BaseGrid 行首手柄菜单与行右键菜单', () => {
   const columns: readonly BaseGridColumn[] = [
     { id: 'c0', label: '名称', type: 'text', width: 200 },
     { id: 'c1', label: '金额', type: 'number', width: 120 },
@@ -82,15 +82,19 @@ describe('BaseGrid 行尾更多菜单与行右键菜单', () => {
     };
   }
 
-  it('普通表：行尾更多按钮支持打开详情、复制一行（并定位到副本）、在下方新增与移入回收站', async () => {
+  it('普通表：点击行首 ⋮⋮ 手柄打开菜单并支持打开详情、复制一行（并定位到副本）、在下方新增与移入回收站', async () => {
     const ctx = await mountGrid();
     try {
-      // 1. 打开 r1 行尾更多菜单 -> 打开详情
-      const moreBtn1 = ctx.host.querySelector<HTMLButtonElement>(
-        '[data-row-action="more"][data-row-id="r1"]'
+      // 不再渲染行尾「⋮」单元格
+      expect(ctx.host.querySelector('[data-row-action="more"]')).toBeNull();
+      expect(ctx.host.querySelector('[data-row-end-cell="true"]')).toBeNull();
+
+      // 1. 点击 r1 行首 ⋮⋮ 手柄 -> 打开详情
+      const handleBtn1 = ctx.host.querySelector<HTMLButtonElement>(
+        '[data-row-action="handle"][data-row-id="r1"]'
       );
-      expect(moreBtn1).not.toBeNull();
-      moreBtn1!.click();
+      expect(handleBtn1).not.toBeNull();
+      handleBtn1!.click();
       await nextTick();
       expect(document.querySelector('[data-row-menu-panel="true"]')).not.toBeNull();
       document
@@ -99,9 +103,9 @@ describe('BaseGrid 行尾更多菜单与行右键菜单', () => {
       await flushUi();
       expect(ctx.openedDetails).toEqual(['r1']);
 
-      // 2. 打开 r1 更多菜单 -> 复制一行 -> 调用 duplicateRow 并定位选中副本（索引 2）
+      // 2. 点击 r1 行首手柄 -> 复制一行 -> 调用 duplicateRow 并定位选中副本（索引 2）
       ctx.host
-        .querySelector<HTMLButtonElement>('[data-row-action="more"][data-row-id="r1"]')
+        .querySelector<HTMLButtonElement>('[data-row-action="handle"][data-row-id="r1"]')
         ?.click();
       await nextTick();
       document
@@ -120,7 +124,7 @@ describe('BaseGrid 行尾更多菜单与行右键菜单', () => {
       // 3. 在下方新增
       const dupId = ctx.getHandle().getSelectionState().active!.rowId!;
       ctx.host
-        .querySelector<HTMLButtonElement>(`[data-row-action="more"][data-row-id="${dupId}"]`)
+        .querySelector<HTMLButtonElement>(`[data-row-action="handle"][data-row-id="${dupId}"]`)
         ?.click();
       await nextTick();
       document
@@ -133,7 +137,7 @@ describe('BaseGrid 行尾更多菜单与行右键菜单', () => {
       // 4. 移入回收站
       const insertedId = ctx.getHandle().getSelectionState().active!.rowId!;
       ctx.host
-        .querySelector<HTMLButtonElement>(`[data-row-action="more"][data-row-id="${insertedId}"]`)
+        .querySelector<HTMLButtonElement>(`[data-row-action="handle"][data-row-id="${insertedId}"]`)
         ?.click();
       await nextTick();
       document.querySelector<HTMLElement>('.base-grid__menu-opt--row-delete')?.click();
@@ -145,24 +149,33 @@ describe('BaseGrid 行尾更多菜单与行右键菜单', () => {
     }
   });
 
-  it('任务表：「＋」与行尾「⋮」紧跟最后一个数据列且位于任务列之前，全部行操作可用', async () => {
+  it('任务表：行号列在最左，「＋」紧跟最后一个数据列且位于任务列之前，点击行首手柄或右键均可打开行菜单', async () => {
     const ctx = await mountGrid({ withTasks: true });
     try {
-      // 表头顺序：滚动轨道 -> 「＋」列 -> 任务协作列
+      // 表头顺序：行号列 -> 标题列 -> 滚动轨道 -> 「＋」列 -> 任务协作列
       const headerRow = ctx.host.querySelector<HTMLElement>('.base-grid__header-row')!;
       const headerChildren = Array.from(headerRow.children);
+      const rowNumIdx = headerChildren.findIndex(el =>
+        el.classList.contains('base-grid__header-cell--row-number')
+      );
+      const frozenIdx = headerChildren.findIndex(el =>
+        el.classList.contains('base-grid__header-cell--frozen-left')
+      );
       const trackIdx = headerChildren.findIndex(el => el.classList.contains('base-grid__scroll-track'));
       const addIdx = headerChildren.findIndex(el => el.classList.contains('base-grid__header-cell--add-end'));
       const taskIdx = headerChildren.findIndex(el => el.classList.contains('base-grid__header-cell--task-end'));
-      expect(trackIdx).toBeGreaterThanOrEqual(0);
+      expect(rowNumIdx).toBe(0);
+      expect(frozenIdx).toBe(1);
+      expect(trackIdx).toBe(2);
       expect(addIdx).toBe(trackIdx + 1);
       expect(taskIdx).toBe(addIdx + 1);
 
-      // 任务表行尾应同时包含行尾更多菜单按钮（紧跟数据列）与任务协作区（在其后）
-      const moreBtn0 = ctx.host.querySelector<HTMLButtonElement>(
-        '[data-row-action="more"][data-row-id="r0"]'
+      // 任务表行首有 ⋮⋮ 手柄入口，不再渲染行尾「⋮」按钮
+      expect(ctx.host.querySelector('[data-row-action="more"]')).toBeNull();
+      const handleBtn0 = ctx.host.querySelector<HTMLButtonElement>(
+        '[data-row-action="handle"][data-row-id="r0"]'
       );
-      expect(moreBtn0).not.toBeNull();
+      expect(handleBtn0).not.toBeNull();
 
       // 右键行 r0 弹出菜单并执行复制一行
       const row0 = ctx.host.querySelector<HTMLElement>('.base-grid__row[data-row-id="r0"]')!;
@@ -236,11 +249,9 @@ describe('BaseGrid 行尾更多菜单与行右键菜单', () => {
       );
       await flushUi();
 
-      // 表头「＋」与行尾「⋮」紧跟数据列轨道，不再使用右侧固定列
+      // 表头「＋」紧跟数据列轨道，不再使用右侧固定列也不再渲染行尾「⋮」
       expect(host.querySelector('.base-grid__cell--frozen-right')).toBeNull();
-      const actionCell = host.querySelector<HTMLElement>('.base-grid__row[data-row-index="0"] .base-grid__cell--row-end');
-      expect(actionCell).not.toBeNull();
-      expect(actionCell?.classList.contains('base-grid__cell--row-actions-visible')).toBe(false);
+      expect(host.querySelector('.base-grid__cell--row-end')).toBeNull();
 
       for (let step = 0; step < narrowCols.length - 1; step += 1) {
         viewport.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
@@ -248,10 +259,11 @@ describe('BaseGrid 行尾更多菜单与行右键菜单', () => {
       await flushUi();
 
       expect(gridHandle!.getSelectionState().active?.columnIndex).toBe(narrowCols.length - 1);
-      // 最后一个数据列右沿 = 180 + 5 * 140 = 880，视口 480，滚到最后一列即完全可见（scrollLeft = 400）；
-      // 尾部窄「＋」列（44px）紧跟在后，横向可继续滚到 maxScrollLeft = 444。
-      expect(viewport.scrollLeft).toBe(180 + 5 * 140 - 480);
-      expect(gridHandle!.getHorizontalMetrics().maxScrollLeft).toBe(180 + 5 * 140 + 44 - 480);
+      // 左侧固定区 = 40px 行号列 + 180px 标题列 = 220，5 个滚动列宽 5 * 140 = 700，
+      // 最后一个数据列右沿 = 920，视口 480，滚到最后一列即完全可见（scrollLeft = 440）；
+      // 尾部窄「＋」列（44px）紧跟在后，横向可继续滚到 maxScrollLeft = 484。
+      expect(viewport.scrollLeft).toBe(40 + 180 + 5 * 140 - 480);
+      expect(gridHandle!.getHorizontalMetrics().maxScrollLeft).toBe(40 + 180 + 5 * 140 + 44 - 480);
       expect(gridHandle!.getHorizontalMetrics().hasRightClip).toBe(false);
     } finally {
       app.unmount();

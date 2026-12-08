@@ -47,6 +47,7 @@ import BaseGridEmptyGuide from './BaseGridEmptyGuide.vue';
 import BaseGridStatusBanners from './BaseGridStatusBanners.vue';
 import BaseGridSummaryFooter from './BaseGridSummaryFooter.vue';
 import BaseGridRowActionCell from './BaseGridRowActionCell.vue';
+import BaseGridRowNumberCell from './BaseGridRowNumberCell.vue';
 import type { GridOpenRowMenu, GridRowMenuActionId } from './BaseGridRowMenu.vue';
 import BaseGridVirtualTrack from './BaseGridVirtualTrack.vue';
 
@@ -83,6 +84,7 @@ const props = withDefaults(
     showAddRow?: boolean;
     showAddColumn?: boolean;
     showImportCsv?: boolean;
+    activeDetailRowId?: string | null;
     recoverableGenerationBatches?: readonly BaseRecoverableGenerationBatch[];
     translate?: (message: string) => string;
   }>(),
@@ -104,6 +106,7 @@ const props = withDefaults(
     showAddRow: undefined,
     showAddColumn: undefined,
     showImportCsv: true,
+    activeDetailRowId: null,
     recoverableGenerationBatches: undefined,
     translate: defaultGridText,
   }
@@ -175,6 +178,7 @@ const {
   onViewportFocusIn,
   onViewportFocusOut,
   onBodyMouseDown,
+  consumePointerHandledRowHandle,
   onBodyDoubleClick,
   handleEditorCommit,
   commitDirectValueAndMove,
@@ -223,6 +227,9 @@ const {
   },
   onFilterByColumn: columnId => {
     emit('filterByColumn', columnId);
+  },
+  onOpenRowMenuFromHandle: (rowIndex, record, anchorEl) => {
+    openRowActionMenu(rowIndex, record, anchorEl, null);
   },
 });
 
@@ -589,6 +596,15 @@ function openRowActionMenu(
   };
 }
 
+function handleRowHandleClick(
+  rowIndex: number,
+  record: BaseWindowRow,
+  anchorEl: HTMLElement | null
+): void {
+  if (consumePointerHandledRowHandle(anchorEl)) return;
+  openRowActionMenu(rowIndex, record, anchorEl, null);
+}
+
 function closeRowMenu(): void {
   openRowMenu.value = null;
 }
@@ -778,12 +794,20 @@ defineExpose({
               'base-grid__row--editing': isRowEditing(item.record?.rowId),
               'base-grid__row--dragging': structureOps.rowDrag.value?.draggedRowIndex === item.slot.index,
               'base-grid__row--checked': rowSelection.isChecked(item.record?.rowId),
+              'base-grid__row--detail-open': Boolean(
+                props.activeDetailRowId && item.record?.rowId === props.activeDetailRowId
+              ),
             }"
             role="row"
             :aria-rowindex="item.slot.index + 2"
             :data-row-index="item.slot.index"
             :data-row-id="item.record?.rowId"
             :data-row-drop="getRowDropSide(item.slot.index)"
+            :data-detail-open="
+              props.activeDetailRowId && item.record?.rowId === props.activeDetailRowId
+                ? 'true'
+                : undefined
+            "
             :data-find-match="gridFind.state.value.activeFlatRowIndex === item.slot.index ? 'true' : undefined"
             :style="{
               height: `${props.rowHeight}px`,
@@ -791,6 +815,23 @@ defineExpose({
               transform: `translateY(${item.slot.physicalTop}px)`,
             }"
           >
+          <BaseGridRowNumberCell
+            v-if="columnSplit.rowNumberColumnWidth > 0"
+            :row-index="item.slot.index"
+            :row-number="item.rowNumber"
+            :record="item.record"
+            :width="columnSplit.rowNumberColumnWidth"
+            :is-row-checked="rowSelection.isChecked(item.record?.rowId)"
+            :is-editing="isRowEditing(item.record?.rowId)"
+            :has-row-reorder-port="hasRowReorderPort"
+            :row-reorder-allowed="rowReorderCheck.allowed"
+            :row-reorder-reason="rowReorderCheck.reason"
+            :is-menu-open="Boolean(item.record && openRowMenu?.rowId === item.record.rowId)"
+            :translate="translate"
+            @toggle-row-select="(rowIdx, rowId, shift) => void rowSelection.toggleRow(rowIdx, rowId, shift)"
+            @handle-click="handleRowHandleClick"
+          />
+
           <BaseGridFrozenLeftCell
             v-if="columnSplit.frozenLeftColumn && frozenLeftRegistration"
             :row-index="item.slot.index"
@@ -798,6 +839,7 @@ defineExpose({
             :column="columnSplit.frozenLeftColumn"
             :registration="frozenLeftRegistration"
             :width="columnSplit.frozenLeftWidth"
+            :sticky-left="columnSplit.rowNumberColumnWidth"
             :row-height="props.rowHeight"
             :max-editor-height="maxEditorHeight"
             :open-upward="isEditorUpward(item.slot.physicalTop)"
@@ -805,16 +847,11 @@ defineExpose({
             :edit-session="editController.session.value"
             :is-editing="isInlineEditingCell(item.record?.rowId, columnSplit.frozenLeftColumn.id)"
             :active-edit-error-message="activeEditErrorMessage"
-            :has-row-reorder-port="hasRowReorderPort"
-            :row-reorder-allowed="rowReorderCheck.allowed"
-            :row-reorder-reason="rowReorderCheck.reason"
-            :show-drag-handle="shouldShowRowDragHandle(item.slot.index, item.record?.rowId)"
             :show-expand-button="shouldShowRowExpandButton(item.slot.index, item.record?.rowId)"
             :hovered-source="getHoveredCellSource(item.slot.index, item.record, columnSplit.frozenLeftColumn.id)"
             :is-active="isGridCellActive(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id)"
             :is-selected="isGridCellSelected(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id, 0)"
             :is-row-checked="rowSelection.isChecked(item.record?.rowId)"
-            :has-row-selection="rowSelection.hasSelection.value"
             :is-fill-preview="isCellInFillPreview(item.slot.index, 0)"
             :show-fill-handle="isFillHandleCell(item.slot.index, 0)"
             :issue-message="getCellIssue(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id)?.message ?? null"
@@ -828,7 +865,6 @@ defineExpose({
             @resolve-conflict-use-latest="handleConflictUseLatest"
             @blur-outside="handleEditorBlurOutside"
             @open-row-detail="handleOpenRowDetail"
-            @toggle-row-select="(rowIdx, rowId, shift) => void rowSelection.toggleRow(rowIdx, rowId, shift)"
             @fill-handle-mouse-down="onFillHandleMouseDown"
           />
 
@@ -871,6 +907,7 @@ defineExpose({
           />
 
           <BaseGridRowActionCell
+            v-if="tasks.hasTaskPort.value && columnSplit.taskColumnWidth > 0"
             :col-index="resolvedColumns.length + 1"
             :add-column-width="columnSplit.addColumnWidth"
             :task-column-width="columnSplit.taskColumnWidth"
@@ -880,13 +917,10 @@ defineExpose({
             :task-state="item.record ? tasks.getRowState(item.record) : null"
             :task-busy="Boolean(item.record && tasks.busyRowId.value === item.record.rowId)"
             :show-task-actions="isRowTaskActionsVisible(item.slot.index)"
-            :is-row-active="isRowActive(item.slot.index)"
-            :is-menu-open="Boolean(item.record && openRowMenu?.rowId === item.record.rowId)"
             :translate="translate"
             @task-action="
               (kind, anchorEl) => item.record && tasks.requestHumanAction(item.record, kind, anchorEl)
             "
-            @open-row-menu="anchorEl => openRowActionMenu(item.slot.index, item.record, anchorEl, null)"
           />
           </div>
         </template>

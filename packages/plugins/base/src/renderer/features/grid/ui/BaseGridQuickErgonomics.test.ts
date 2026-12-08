@@ -200,7 +200,8 @@ describe('shortcuts, row height switcher, and record count', () => {
       const rowHeightBtn = host.querySelector<HTMLButtonElement>(
         '[data-toolbar-row-height="true"] button'
       );
-      expect(rowHeightBtn?.textContent).toContain('行高：小');
+      expect(rowHeightBtn?.textContent?.trim()).toBe('行高');
+      expect(rowHeightBtn?.getAttribute('aria-label')).toContain('行高：小');
       rowHeightBtn?.click();
       await nextTick();
       const menuId = rowHeightBtn?.getAttribute('aria-controls');
@@ -217,7 +218,8 @@ describe('shortcuts, row height switcher, and record count', () => {
       await nextTick();
       expect(rowHeightRef.value).toBe(88);
       expect(host.querySelector<HTMLElement>('.base-grid')?.dataset.rowHeight).toBe('88');
-      expect(rowHeightBtn?.textContent).toContain('行高：大');
+      expect(rowHeightBtn?.textContent?.trim()).toBe('行高');
+      expect(rowHeightBtn?.getAttribute('aria-label')).toContain('行高：大');
     } finally {
       app.unmount();
       host.remove();

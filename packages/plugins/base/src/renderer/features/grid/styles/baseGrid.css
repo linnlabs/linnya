@@ -118,7 +118,30 @@
   left: 0;
 }
 
-/* 左右冻结列必须保持不透明表面底色，避免横向滚动时下方列文字透出。 */
+/* 左侧固定区（行号列 + 首列）必须保持不透明表面底色，避免横向滚动时下方列文字透出。 */
+.base-grid__cell--row-number,
+.base-grid__header-cell--row-number {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background-color: var(--color-bg-default);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-footnote);
+  line-height: var(--line-height-footnote);
+  font-weight: var(--font-weight-regular);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.base-grid__header-cell--row-number {
+  z-index: 6;
+}
+
 .base-grid__cell--frozen-left,
 .base-grid__header-cell--frozen-left {
   position: sticky;
@@ -142,26 +165,18 @@
   flex: 0 0 auto;
   padding: 0 var(--space-0-5);
   text-align: center;
-  border-right: var(--border-width-hairline) solid var(--color-border-light);
+  border-right: none;
   background-color: var(--color-bg-default);
   color: var(--color-text-muted);
 }
 
-/* 行尾「⋮」格紧跟最后一个数据列，与表头「＋」列对齐；未悬停时隐藏按钮不干扰视线。 */
-.base-grid__cell--row-end {
+/* 任务表表体保留与表头「＋」列等宽的占位格，确保任务协作列与列头对齐。 */
+.base-grid__cell--add-spacer {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   flex: 0 0 auto;
-  padding: 0 var(--space-0-5);
-  border-right: none;
-  background-color: transparent;
-  color: var(--color-text-muted);
-}
-
-.base-grid__cell--row-end-with-task {
+  padding: 0;
   border-right: var(--border-width-hairline) solid var(--color-border-light);
+  background-color: transparent;
 }
 
 .base-grid__cell[data-selected='true'] {
@@ -210,7 +225,8 @@
   cursor: crosshair;
 }
 
-.base-grid__row:hover .base-grid__cell--frozen-left {
+.base-grid__row:hover .base-grid__cell--frozen-left,
+.base-grid__row:hover .base-grid__cell--row-number {
   background-image: linear-gradient(var(--color-bg-hover), var(--color-bg-hover));
 }
 
@@ -258,11 +274,18 @@
   white-space: nowrap;
 }
 
-.base-grid[data-row-height='56'] .base-grid__cell--row-end:not(.base-grid__cell--editing),
-.base-grid[data-row-height='88'] .base-grid__cell--row-end:not(.base-grid__cell--editing) {
-  align-items: center;
+.base-grid[data-row-height='56'] .base-grid__cell--row-number:not(.base-grid__cell--editing) {
+  align-items: flex-start;
   justify-content: center;
-  padding: 0 var(--space-0-5);
+  padding: var(--space-1-5) 0 0;
+  line-height: var(--line-height-body);
+}
+
+.base-grid[data-row-height='88'] .base-grid__cell--row-number:not(.base-grid__cell--editing) {
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--space-1) 0 0;
+  line-height: var(--line-height-body);
 }
 
 .base-grid__cell-clamp {
@@ -566,42 +589,23 @@
   box-shadow: inset calc(-1 * var(--focus-ring-width)) 0 0 0 var(--color-accent);
 }
 
-.base-grid__cell--with-row-drag {
-  padding-left: var(--space-5);
+/* 独立行号列：悬停、聚焦、已勾选或行菜单展开时行号让位给勾选框与 ⋮⋮ 拖动手柄。 */
+.base-grid__row-number-index {
+  pointer-events: none;
 }
 
-.base-grid[data-row-height='56'] .base-grid__cell--with-row-drag:not(.base-grid__cell--editing),
-.base-grid[data-row-height='88'] .base-grid__cell--with-row-drag:not(.base-grid__cell--editing) {
-  padding-left: var(--space-5);
-}
-
-.base-grid__cell--with-row-select:not(.base-grid__cell--editing),
-.base-grid__header-cell--with-row-select {
-  padding-left: var(--space-8);
-}
-
-.base-grid[data-row-height='56'] .base-grid__cell--with-row-select:not(.base-grid__cell--editing),
-.base-grid[data-row-height='88'] .base-grid__cell--with-row-select:not(.base-grid__cell--editing) {
-  padding-left: var(--space-8);
-}
-
-.base-grid__cell--with-row-drag.base-grid__cell--with-row-select:not(.base-grid__cell--editing),
-.base-grid__header-cell--with-row-drag.base-grid__header-cell--with-row-select {
-  padding-left: var(--space-10);
-}
-
-.base-grid[data-row-height='56']
-  .base-grid__cell--with-row-drag.base-grid__cell--with-row-select:not(.base-grid__cell--editing),
-.base-grid[data-row-height='88']
-  .base-grid__cell--with-row-drag.base-grid__cell--with-row-select:not(.base-grid__cell--editing) {
-  padding-left: var(--space-10);
+.base-grid__row:hover .base-grid__row-number-index,
+.base-grid__cell--row-number:focus-within .base-grid__row-number-index,
+.base-grid__cell--row-number-checked .base-grid__row-number-index,
+.base-grid__cell--row-number-menu-open .base-grid__row-number-index {
+  visibility: hidden;
 }
 
 .base-grid__row-select,
 .base-grid__header-select {
   position: absolute;
   top: 50%;
-  left: var(--space-2);
+  left: var(--space-4);
   z-index: 3;
   display: inline-flex;
   align-items: center;
@@ -612,15 +616,10 @@
   transition: opacity var(--duration-micro) var(--ease-standard);
 }
 
-.base-grid__cell--with-row-drag .base-grid__row-select,
-.base-grid__header-cell--with-row-drag .base-grid__header-select {
-  left: var(--space-4);
-}
-
 .base-grid__row:hover .base-grid__row-select,
-.base-grid__row-select:focus-within,
+.base-grid__cell--row-number:focus-within .base-grid__row-select,
 .base-grid__row-select--visible,
-.base-grid__header-cell--frozen-left:hover .base-grid__header-select,
+.base-grid__header-cell--row-number:hover .base-grid__header-select,
 .base-grid__header-select:focus-within,
 .base-grid__header-select--visible {
   opacity: 1;
@@ -649,11 +648,22 @@
   display: none;
 }
 
+.base-grid__row--detail-open {
+  background-color: var(--color-bg-selection);
+}
+
+.base-grid__row--detail-open .base-grid__cell--frozen-left,
+.base-grid__row--detail-open .base-grid__cell--row-number {
+  background-color: var(--color-bg-default);
+  background-image: linear-gradient(var(--color-bg-selection), var(--color-bg-selection));
+}
+
 .base-grid__row--checked {
   background-color: var(--color-accent-bg-subtle);
 }
 
-.base-grid__row--checked .base-grid__cell--frozen-left {
+.base-grid__row--checked .base-grid__cell--frozen-left,
+.base-grid__row--checked .base-grid__cell--row-number {
   background-color: var(--color-bg-default);
   background-image: linear-gradient(var(--color-accent-bg-subtle), var(--color-accent-bg-subtle));
 }
@@ -689,8 +699,20 @@
   top: 0;
   bottom: 0;
   left: 0;
+  z-index: 4;
   width: var(--space-3);
+  padding: 0;
+  border: 0;
+  background: transparent;
   cursor: grab;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-micro) var(--ease-standard);
+}
+
+.base-grid__row-drag-handle:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 .base-grid__row-drag-handle::before {
@@ -705,9 +727,16 @@
   border-right: var(--border-width-hairline) dotted var(--color-text-muted);
 }
 
-.base-grid[data-row-reorder-disabled='true'] .base-grid__row-drag-handle {
-  cursor: not-allowed;
-  opacity: 0.45;
+.base-grid__row:hover .base-grid__row-drag-handle,
+.base-grid__cell--row-number:focus-within .base-grid__row-drag-handle,
+.base-grid__cell--row-number-menu-open .base-grid__row-drag-handle,
+.base-grid__row--dragging .base-grid__row-drag-handle {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.base-grid__row-drag-handle--reorder-disabled {
+  cursor: pointer;
 }
 
 .base-grid__row--dragging {
@@ -720,25 +749,6 @@
 
 .base-grid__row[data-row-drop='after'] {
   box-shadow: inset 0 calc(-1 * var(--focus-ring-width)) 0 0 var(--color-accent);
-}
-
-.base-grid__row-actions {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-0-5);
-  width: auto;
-  height: auto;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--duration-micro) var(--ease-standard);
-}
-
-.base-grid__row:hover .base-grid__row-actions,
-.base-grid__cell--row-end:focus-within .base-grid__row-actions,
-.base-grid__cell--row-actions-visible .base-grid__row-actions {
-  opacity: 1;
-  pointer-events: auto;
 }
 
 /* 表格底部「＋ 新增一行」入口，横向滚动时保持贴左可见，不参与虚拟行号计算。 */

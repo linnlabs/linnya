@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 import {
   BASE_GRID_ACTION_COLUMN_WIDTH,
+  BASE_GRID_ROW_NUMBER_COLUMN_WIDTH,
   collectProjectedColumnIds,
   collectVisibleColumnIds,
   computeHorizontalScrollMetrics,
@@ -19,11 +20,13 @@ function makeColumns(count: number): BaseGridColumn[] {
 }
 
 describe('columnLayout', () => {
-  it('splits first column as frozen title column and places non-sticky narrow add column after last data column', () => {
+  it('splits first column as frozen title column with leading 40px row-number column and non-sticky narrow add column after last data column', () => {
     const columns = makeColumns(100);
     const split = splitGridColumns(columns);
+    expect(split.rowNumberColumnWidth).toBe(BASE_GRID_ROW_NUMBER_COLUMN_WIDTH);
     expect(split.frozenLeftColumn?.id).toBe('c0');
     expect(split.frozenLeftWidth).toBe(180);
+    expect(split.pinnedLeftWidth).toBe(BASE_GRID_ROW_NUMBER_COLUMN_WIDTH + 180);
     expect(split.scrollableColumns).toHaveLength(99);
     expect(split.scrollableTotalWidth).toBe(99 * 140);
     expect(split.addColumnWidth).toBe(BASE_GRID_ACTION_COLUMN_WIDTH);

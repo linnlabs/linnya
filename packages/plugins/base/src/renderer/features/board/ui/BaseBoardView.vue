@@ -200,12 +200,15 @@ const boardGridStyle = computed<CSSProperties>(() => {
 
 const boardGroupSections = computed<readonly GridGroupSection[]>(() => {
   let cursor = 0;
+  let dataCursor = 0;
   return runtime.lanes.value.map((lane, groupIndex) => {
     const collapsed = isLaneCollapsed(lane.keyId);
     const headerFlatIndex = cursor;
+    const dataStartIndex = dataCursor;
     const firstDataFlatIndex = cursor + 1;
     const endFlatIndex = headerFlatIndex + lane.count;
     cursor = endFlatIndex + 1;
+    dataCursor += Math.max(0, lane.count);
     return {
       groupIndex,
       key: lane.key,
@@ -215,6 +218,7 @@ const boardGroupSections = computed<readonly GridGroupSection[]>(() => {
       visibleDataCount: collapsed ? 0 : lane.count,
       collapsed,
       headerFlatIndex,
+      dataStartIndex,
       firstDataFlatIndex,
       endFlatIndex,
     };

@@ -569,42 +569,91 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     };
   }
 
+  const ROW_DRAG_THRESHOLD_PX = 4;
+  let pendingRowHandlePress: {
+    readonly rowIndex: number;
+    readonly startX: number;
+    readonly startY: number;
+    readonly canDrag: boolean;
+    readonly onClick?: () => void;
+    startedDrag: boolean;
+  } | null = null;
+
   function cleanupRowDragListeners(): void {
     if (typeof window !== 'undefined') {
-      window.removeEventListener('mousemove', onRowDragMove);
-      window.removeEventListener('mouseup', onRowDragUp);
+      window.removeEventListener('mousemove', onRowHandlePointerMove);
+      window.removeEventListener('mouseup', onRowHandlePointerUp);
     }
   }
 
-  function onRowDragUp(): void {
+  function onRowHandlePointerMove(event: MouseEvent): void {
+    const press = pendingRowHandlePress;
+    if (!press) return;
+    if (!press.startedDrag) {
+      const distance = Math.hypot(event.clientX - press.startX, event.clientY - press.startY);
+      if (distance < ROW_DRAG_THRESHOLD_PX) return;
+      if (!press.canDrag) {
+        cleanupRowDragListeners();
+        pendingRowHandlePress = null;
+        return;
+      }
+      const allowedCheck = checkManualRowReorderAllowed(options.sorts.value, getTranslate());
+      if (!allowedCheck.allowed) {
+        noticeMessage.value = allowedCheck.reason;
+        cleanupRowDragListeners();
+        pendingRowHandlePress = null;
+        return;
+      }
+      press.startedDrag = true;
+      rowDrag.value = {
+        draggedRowIndex: press.rowIndex,
+        targetRowIndex: press.rowIndex,
+        placement: 'after',
+      };
+    }
+    onRowDragMove(event);
+  }
+
+  function onRowHandlePointerUp(): void {
     cleanupRowDragListeners();
-    const active = rowDrag.value;
-    rowDrag.value = null;
-    if (active && active.targetRowIndex !== null) {
-      void reorderRowsByIndices(active.draggedRowIndex, active.targetRowIndex, active.placement);
-    }
-  }
-
-  function onRowDragHandleMouseDown(rowIndex: number, event: MouseEvent): void {
-    if (event.button !== 0) return;
-    const allowedCheck = checkManualRowReorderAllowed(options.sorts.value, getTranslate());
-    if (!allowedCheck.allowed) {
-      noticeMessage.value = allowedCheck.reason;
+    const press = pendingRowHandlePress;
+    pendingRowHandlePress = null;
+    if (!press) return;
+    if (press.startedDrag) {
+      const active = rowDrag.value;
+      rowDrag.value = null;
+      if (active && active.targetRowIndex !== null) {
+        void reorderRowsByIndices(active.draggedRowIndex, active.targetRowIndex, active.placement);
+      }
       return;
     }
-    rowDrag.value = {
-      draggedRowIndex: rowIndex,
-      targetRowIndex: rowIndex,
-      placement: 'after',
+    press.onClick?.();
+  }
+
+  function onRowDragHandleMouseDown(
+    rowIndex: number,
+    event: MouseEvent,
+    pressOptions?: { readonly canDrag?: boolean; readonly onClick?: () => void }
+  ): void {
+    if (event.button !== 0) return;
+    cleanupRowDragListeners();
+    pendingRowHandlePress = {
+      rowIndex,
+      startX: event.clientX,
+      startY: event.clientY,
+      canDrag: pressOptions?.canDrag ?? true,
+      onClick: pressOptions?.onClick,
+      startedDrag: false,
     };
     if (typeof window !== 'undefined') {
-      window.addEventListener('mousemove', onRowDragMove);
-      window.addEventListener('mouseup', onRowDragUp);
+      window.addEventListener('mousemove', onRowHandlePointerMove);
+      window.addEventListener('mouseup', onRowHandlePointerUp);
     }
   }
 
   onBeforeUnmount(() => {
     cleanupRowDragListeners();
+    pendingRowHandlePress = null;
     rowDrag.value = null;
   });
 

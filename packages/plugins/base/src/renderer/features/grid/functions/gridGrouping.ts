@@ -44,6 +44,8 @@ export interface GridGroupSection {
   readonly collapsed: boolean;
   /** 组头行在扁平化虚拟行空间中的行号。 */
   readonly headerFlatIndex: number;
+  /** 本组第一条数据行在全视图连续数据序号中的起始偏移（从 0 起算，跨组连续编号）。 */
+  readonly dataStartIndex: number;
   /** 组内第一条数据行的扁平行号（即使折叠也等于 headerFlatIndex + 1）。 */
   readonly firstDataFlatIndex: number;
   /** 折叠时为 0，展开时等于 count。 */
@@ -93,11 +95,13 @@ export function buildGroupSections(
 ): { readonly sections: readonly GridGroupSection[]; readonly totalFlatRows: number } {
   const sections: GridGroupSection[] = [];
   let cursor = 0;
+  let dataCursor = 0;
   for (let i = 0; i < buckets.length; i += 1) {
     const bucket = buckets[i];
     const keyId = serializeGroupKey(bucket.key);
     const collapsed = collapsedKeyIds.has(keyId);
-    const visibleDataCount = collapsed ? 0 : Math.max(0, bucket.count);
+    const rowCount = Math.max(0, bucket.count);
+    const visibleDataCount = collapsed ? 0 : rowCount;
     const headerFlatIndex = cursor;
     const firstDataFlatIndex = headerFlatIndex + 1;
     const endFlatIndex = headerFlatIndex + visibleDataCount;
@@ -112,11 +116,13 @@ export function buildGroupSections(
         : {}),
       collapsed,
       headerFlatIndex,
+      dataStartIndex: dataCursor,
       firstDataFlatIndex,
       visibleDataCount,
       endFlatIndex,
     });
     cursor = endFlatIndex + 1;
+    dataCursor += rowCount;
   }
   return { sections, totalFlatRows: cursor };
 }

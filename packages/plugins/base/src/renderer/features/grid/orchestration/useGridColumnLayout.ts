@@ -104,7 +104,7 @@ export function useGridColumnLayout(options: GridColumnLayoutOptions) {
       estimateSize: (index: number) =>
         columnSplit.value.scrollableColumns[index]?.width ?? BASE_GRID_DEFAULT_COLUMN_WIDTH,
       overscan: DEFAULT_COLUMN_OVERSCAN,
-      paddingStart: columnSplit.value.frozenLeftWidth,
+      paddingStart: columnSplit.value.pinnedLeftWidth,
       paddingEnd: columnSplit.value.actionColumnWidth,
     }))
   );
@@ -132,7 +132,7 @@ export function useGridColumnLayout(options: GridColumnLayoutOptions) {
         column,
         registration,
         columnIndex: item.index + 1,
-        offsetInTrack: item.start - split.frozenLeftWidth,
+        offsetInTrack: item.start - split.pinnedLeftWidth,
         readonly: !registration.editable || Boolean(column.readonly),
       };
     });
@@ -148,7 +148,7 @@ export function useGridColumnLayout(options: GridColumnLayoutOptions) {
 
   const horizontalMetrics = computed<HorizontalScrollMetrics>(() =>
     computeHorizontalScrollMetrics({
-      frozenLeftWidth: columnSplit.value.frozenLeftWidth,
+      frozenLeftWidth: columnSplit.value.pinnedLeftWidth,
       scrollableTotalWidth: columnSplit.value.scrollableTotalWidth,
       actionColumnWidth: columnSplit.value.actionColumnWidth,
       viewportWidth: options.viewportWidth.value,
@@ -177,7 +177,7 @@ export function useGridColumnLayout(options: GridColumnLayoutOptions) {
     collectVisibleColumnIds(
       columnSplit.value.frozenLeftColumn,
       columnSplit.value.scrollableColumns,
-      columnSplit.value.frozenLeftWidth,
+      columnSplit.value.pinnedLeftWidth,
       columnSplit.value.isActionColumnSticky ? columnSplit.value.actionColumnWidth : 0,
       options.viewportWidth.value,
       options.scrollLeft.value

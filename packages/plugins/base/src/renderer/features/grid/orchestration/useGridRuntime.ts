@@ -77,6 +77,7 @@ export type GridRenderedRowItem =
   | {
       readonly kind: 'data';
       readonly slot: GridRowSlot;
+      readonly rowNumber: number;
       readonly record: BaseWindowRow | undefined;
     };
 
@@ -100,6 +101,11 @@ export interface GridRuntimeOptions {
   readonly onUpdateGroup?: (group: BaseView['group']) => void;
   readonly onUpdateCollapsedGroupKeys?: (keys: readonly string[]) => void;
   readonly onFilterByColumn?: (columnId: string) => void;
+  readonly onOpenRowMenuFromHandle?: (
+    rowIndex: number,
+    record: BaseWindowRow | undefined,
+    anchorEl: HTMLElement | null
+  ) => void;
 }
 
 /**
@@ -1095,7 +1101,12 @@ export function useGridRuntime(options: GridRuntimeOptions) {
         if (resolved.kind === 'group-header') {
           out.push({ kind: 'group-header', slot, section: resolved.section });
         } else {
-          out.push({ kind: 'data', slot, record: resolved.record });
+          out.push({
+            kind: 'data',
+            slot,
+            rowNumber: resolved.section.dataStartIndex + resolved.rowIndexInGroup + 1,
+            record: resolved.record,
+          });
         }
       }
       return out;
@@ -1103,6 +1114,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     return viewportScroll.rowWindow.value.items.map(slot => ({
       kind: 'data' as const,
       slot,
+      rowNumber: slot.index + 1,
       record: windowController.getRow(slot.index),
     }));
   });
@@ -1221,6 +1233,14 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     viewportScroll.revealCell(session.rowIndex, colIndex);
   }
 
+  let pointerHandledRowHandle: HTMLElement | null = null;
+
+  function consumePointerHandledRowHandle(anchorEl: HTMLElement | null): boolean {
+    if (!anchorEl || pointerHandledRowHandle !== anchorEl) return false;
+    pointerHandledRowHandle = null;
+    return true;
+  }
+
   function onBodyMouseDownWithDrag(event: MouseEvent): void {
     const target = event.target;
     if (target instanceof Element) {
@@ -1229,7 +1249,13 @@ export function useGridRuntime(options: GridRuntimeOptions) {
         const rowIndex = Number(dragHandle.dataset.rowIndex);
         if (Number.isSafeInteger(rowIndex)) {
           event.preventDefault();
-          structureOps.onRowDragHandleMouseDown(rowIndex, event);
+          pointerHandledRowHandle = dragHandle;
+          structureOps.onRowDragHandleMouseDown(rowIndex, event, {
+            canDrag: Boolean(sourceRef.value.operations?.moveRow),
+            onClick: () => {
+              options.onOpenRowMenuFromHandle?.(rowIndex, getRowAtFlatIndex(rowIndex), dragHandle);
+            },
+          });
           return;
         }
       }
@@ -1421,6 +1447,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     onViewportFocusIn: selectionAndKeyboard.onViewportFocusIn,
     onViewportFocusOut: selectionAndKeyboard.onViewportFocusOut,
     onBodyMouseDown: onBodyMouseDownWithDrag,
+    consumePointerHandledRowHandle,
     onBodyDoubleClick: selectionAndKeyboard.onBodyDoubleClick,
     handleEditorCommit: selectionAndKeyboard.handleEditorCommit,
     commitDirectValueAndMove: selectionAndKeyboard.commitDirectValueAndMove,

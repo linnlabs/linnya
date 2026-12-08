@@ -179,7 +179,7 @@ function getColumnDisplay(column: BaseGridColumn): {
     <div
       v-if="columnSplit.frozenLeftColumn"
       class="base-grid__summary-cell base-grid__summary-cell--frozen-left"
-      :style="{ width: `${columnSplit.frozenLeftWidth}px` }"
+      :style="{ width: `${columnSplit.pinnedLeftWidth}px` }"
       :data-summary-column-id="columnSplit.frozenLeftColumn.id"
     >
       <span

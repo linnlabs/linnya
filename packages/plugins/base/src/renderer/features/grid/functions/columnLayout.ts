@@ -1,7 +1,9 @@
 import { clamp } from '@linnya/foundation';
 import type { BaseGridColumn } from '../definitions/gridTypes';
 
-/** 紧跟最后一个数据列之后的窄「＋ / ⋮」列宽（随横向滚动移动，不固定贴在窗口右沿）。 */
+/** 最左侧独立行号列宽（等宽数字、悬停切换勾选框与 ⋮⋮ 拖动手柄）。 */
+export const BASE_GRID_ROW_NUMBER_COLUMN_WIDTH = 40;
+/** 紧跟最后一个数据列之后的窄「＋」列宽（随横向滚动移动，不固定贴在窗口右沿）。 */
 export const BASE_GRID_ACTION_COLUMN_WIDTH = 44;
 export const DEFAULT_COLUMN_OVERSCAN = 3;
 export const DEFAULT_COLUMN_FETCH_CHUNK_SIZE = 8;
@@ -11,9 +13,14 @@ const HORIZONTAL_CLIP_EPSILON_PX = 0.5;
 export interface SplitGridColumnsResult {
   readonly frozenLeftColumn: BaseGridColumn | null;
   readonly scrollableColumns: readonly BaseGridColumn[];
+  /** 最左侧独立行号列宽（空表时为 0）。 */
+  readonly rowNumberColumnWidth: number;
+  /** 冻结标题列宽度。 */
   readonly frozenLeftWidth: number;
+  /** 左侧固定区总宽（行号列 + 冻结标题列）。 */
+  readonly pinnedLeftWidth: number;
   readonly scrollableTotalWidth: number;
-  /** 紧跟最后一个数据列之后的窄「＋ / ⋮」列宽。 */
+  /** 紧跟最后一个数据列之后的窄「＋」列宽。 */
   readonly addColumnWidth: number;
   /** 任务表的任务协作列宽（位于「＋」列之后）；普通表为 0。 */
   readonly taskColumnWidth: number;
@@ -57,13 +64,16 @@ export function splitGridColumns(
   columns: readonly BaseGridColumn[],
   addColumnWidth: number = BASE_GRID_ACTION_COLUMN_WIDTH,
   taskColumnWidth = 0,
-  isActionColumnSticky = false
+  isActionColumnSticky = false,
+  rowNumberColumnWidth: number = BASE_GRID_ROW_NUMBER_COLUMN_WIDTH
 ): SplitGridColumnsResult {
   if (columns.length === 0) {
     return {
       frozenLeftColumn: null,
       scrollableColumns: [],
+      rowNumberColumnWidth: 0,
       frozenLeftWidth: 0,
+      pinnedLeftWidth: 0,
       scrollableTotalWidth: 0,
       addColumnWidth: 0,
       taskColumnWidth: 0,
@@ -79,13 +89,16 @@ export function splitGridColumns(
     scrollableTotalWidth += column.width;
   }
 
+  const normalizedRowNumberWidth = Math.max(0, rowNumberColumnWidth);
   const normalizedAddWidth = Math.max(0, addColumnWidth);
   const normalizedTaskWidth = Math.max(0, taskColumnWidth);
 
   return {
     frozenLeftColumn,
     scrollableColumns,
+    rowNumberColumnWidth: normalizedRowNumberWidth,
     frozenLeftWidth: frozenLeftColumn.width,
+    pinnedLeftWidth: normalizedRowNumberWidth + frozenLeftColumn.width,
     scrollableTotalWidth,
     addColumnWidth: normalizedAddWidth,
     taskColumnWidth: normalizedTaskWidth,

@@ -79,16 +79,23 @@ describe('BaseGrid row detail expand trigger', () => {
       app.mount(host);
       await flushUi();
 
-      // 默认首行为活动行，应露出展开按钮，点击发出 rec_alpha 且不进入就地编辑。
-      const row0Btn = await vi.waitFor(() => {
-        const el = host.querySelector<HTMLButtonElement>(
-          '[data-row-action="expand-detail"][data-row-id="rec_alpha"]'
-        );
+      // 静止态不占列宽、不露出展开按钮；悬停第 1 行后在标题格右端浮出展开按钮，点击发出 rec_alpha 且不进入就地编辑。
+      expect(
+        host.querySelector('[data-row-action="expand-detail"][data-row-id="rec_alpha"]')
+      ).toBeNull();
+      const row0El = await vi.waitFor(() => {
+        const el = host.querySelector<HTMLElement>('.base-grid__row[data-row-index="0"]');
         expect(el).not.toBeNull();
         return el!;
       });
-      row0Btn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
-      row0Btn.click();
+      row0El.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+      await flushUi();
+      const row0Btn = host.querySelector<HTMLButtonElement>(
+        '[data-row-action="expand-detail"][data-row-id="rec_alpha"]'
+      );
+      expect(row0Btn).not.toBeNull();
+      row0Btn!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+      row0Btn!.click();
       await flushUi();
       expect(emitted).toEqual(['rec_alpha']);
       expect(host.querySelector('.base-grid__editor-input')).toBeNull();

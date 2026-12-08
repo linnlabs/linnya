@@ -137,7 +137,7 @@ export function useGridViewportScroll(options: GridViewportScrollOptions) {
       const nextLeft = computeScrollLeftToRevealColumn({
         columnIndex,
         columns: options.resolvedColumns.value,
-        frozenLeftWidth: options.columnSplit.value.frozenLeftWidth,
+        frozenLeftWidth: options.columnSplit.value.pinnedLeftWidth,
         actionColumnWidth: options.columnSplit.value.isActionColumnSticky
           ? options.columnSplit.value.actionColumnWidth
           : 0,

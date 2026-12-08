@@ -74,16 +74,12 @@ export function useGridHoverState(options: GridHoverStateOptions): GridHoverStat
 
   function shouldShowRowDragHandle(rowIndex: number, rowId: string | undefined): boolean {
     if (!options.hasRowReorderPort.value || options.isRowEditing(rowId)) return false;
-    return (
-      hoveredRowIndex.value === rowIndex ||
-      options.isRowActive(rowIndex) ||
-      options.getDraggedRowIndex() === rowIndex
-    );
+    return hoveredRowIndex.value === rowIndex || options.getDraggedRowIndex() === rowIndex;
   }
 
   function shouldShowRowExpandButton(rowIndex: number, rowId: string | undefined): boolean {
     if (!rowId || options.isRowEditing(rowId)) return false;
-    return hoveredRowIndex.value === rowIndex || options.isRowActive(rowIndex);
+    return hoveredRowIndex.value === rowIndex;
   }
 
   return {
