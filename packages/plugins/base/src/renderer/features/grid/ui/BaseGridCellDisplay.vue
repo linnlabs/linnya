@@ -36,6 +36,8 @@ const props = withDefaults(
     value: JsonValue | undefined;
     presentationText?: string;
     readonly?: boolean;
+    /** 为 true 时（如记录详情）多选与关系标签完整折行展示，不再截断成 +N。 */
+    wrapChips?: boolean;
     resolveAssetUrl?: (assetId: string) => string | null;
     openExternalUrl?: (url: string) => void;
     translate?: GridTranslateFn;
@@ -43,6 +45,7 @@ const props = withDefaults(
   {
     presentationText: undefined,
     readonly: false,
+    wrapChips: false,
     resolveAssetUrl: undefined,
     openExternalUrl: undefined,
     translate: defaultGridMessageTranslate,
@@ -233,28 +236,34 @@ function onUrlClick(event: MouseEvent): void {
     />
   </span>
 
-  <!-- 多选列：使用共享 TagChip，超出两枚收成 +N -->
+  <!-- 多选列：表格单行超出两枚收成 +N；详情模式（wrapChips）完整折行展示。 -->
   <span
     v-else-if="displayKind === 'multi_select'"
     class="base-grid__cell-chips"
+    :class="{ 'base-grid__cell-chips--wrap': wrapChips }"
     data-cell-kind="multi_select"
   >
     <TagChip
-      v-for="item in multiOptions.slice(0, 2)"
+      v-for="item in wrapChips ? multiOptions : multiOptions.slice(0, 2)"
       :key="item.id"
       :label="item.name"
       :background-color="item.tokens.bg"
       text-color="var(--color-text-primary)"
     />
-    <span v-if="multiOptions.length > 2" class="base-grid__cell-overflow">
+    <span v-if="!wrapChips && multiOptions.length > 2" class="base-grid__cell-overflow">
       +{{ multiOptions.length - 2 }}
     </span>
   </span>
 
   <!-- 关系列：中性芯片展示目标标题，回收站目标明确标示 -->
-  <span v-else-if="displayKind === 'relation'" class="base-grid__cell-chips" data-cell-kind="relation">
+  <span
+    v-else-if="displayKind === 'relation'"
+    class="base-grid__cell-chips"
+    :class="{ 'base-grid__cell-chips--wrap': wrapChips }"
+    data-cell-kind="relation"
+  >
     <span
-      v-for="(chip, idx) in relationChips.slice(0, 2)"
+      v-for="(chip, idx) in wrapChips ? relationChips : relationChips.slice(0, 2)"
       :key="`${idx}:${chip.label}`"
       class="base-grid__relation-chip"
       :class="{ 'base-grid__relation-chip--trashed': chip.inTrash }"
@@ -263,7 +272,7 @@ function onUrlClick(event: MouseEvent): void {
       <LinkIcon class="base-grid__chip-icon" />
       <span class="base-grid__relation-chip-text">{{ chip.label }}</span>
     </span>
-    <span v-if="relationChips.length > 2" class="base-grid__cell-overflow">
+    <span v-if="!wrapChips && relationChips.length > 2" class="base-grid__cell-overflow">
       +{{ relationChips.length - 2 }}
     </span>
   </span>

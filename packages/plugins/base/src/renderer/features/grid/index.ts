@@ -4,6 +4,10 @@ export {
   BASE_GRID_ROW_HEIGHTS,
 } from './definitions/gridTypes';
 export {
+  executeRecordRowAction,
+  type ExecuteRecordRowActionResult,
+} from './functions/gridRecordAction';
+export {
   executeCreateLinkedRow,
   resolveRelationTargetTables,
 } from './functions/gridLinkedRow';
@@ -596,6 +600,7 @@ export { default as BaseGrid } from './ui/BaseGrid.vue';
 export { default as BaseGridBatchActionBar } from './ui/BaseGridBatchActionBar.vue';
 export { default as BaseGridCellDisplay } from './ui/BaseGridCellDisplay.vue';
 export { default as BaseGridCellEditor } from './ui/BaseGridCellEditor.vue';
+export { default as BaseGridConflictPanel } from './ui/BaseGridConflictPanel.vue';
 export { default as BaseGridCellSourceBadge } from './ui/BaseGridCellSourceBadge.vue';
 export { default as BaseGridChoiceAndDateEditor } from './ui/editors/BaseGridChoiceAndDateEditor.vue';
 export { default as BaseGridColumnTypeIcon } from './ui/BaseGridColumnTypeIcon.vue';

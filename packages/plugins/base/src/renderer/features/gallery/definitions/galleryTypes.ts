@@ -2,6 +2,7 @@ import type {
   BaseGridColumn,
   GridFindToolbarState,
   GridGroupSection,
+  GridRecordActionId,
   GridUndoToolbarState,
   TableUndoRunResult,
 } from '../../grid';
@@ -36,4 +37,8 @@ export interface BaseGalleryExposedHandle {
   getUndoState(): GridUndoToolbarState;
   undo(): Promise<TableUndoRunResult>;
   redo(): Promise<TableUndoRunResult>;
+  runRecordAction?(
+    record: { readonly rowId: string; readonly version: number },
+    action: GridRecordActionId
+  ): Promise<string | null>;
 }

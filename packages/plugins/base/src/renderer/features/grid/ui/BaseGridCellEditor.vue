@@ -1,10 +1,8 @@
 <script setup lang="ts">
-import { BaseButton, applyTextareaAutoResize } from '@linnya/renderer-ui';
+import { applyTextareaAutoResize } from '@linnya/renderer-ui';
 import { nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue';
 import {
   defaultGridMessageTranslate,
-  formatGridMessage,
-  type GridMessageKey,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import type { BaseGridRowHeight } from '../definitions/gridTypes';
@@ -13,6 +11,7 @@ import {
   type GridEditCommitReason,
   type GridEditConflict,
 } from '../functions/cellEditors';
+import BaseGridConflictPanel from './BaseGridConflictPanel.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -44,10 +43,6 @@ const props = withDefaults(
     translate: defaultGridMessageTranslate,
   }
 );
-
-function tGrid(key: GridMessageKey): string {
-  return formatGridMessage(props.translate, key);
-}
 
 const emit = defineEmits<{
   'update:draft': [value: string];
@@ -234,56 +229,17 @@ onBeforeUnmount(() => {
     >
       {{ errorMessage }}
     </span>
-    <div
+    <BaseGridConflictPanel
       v-if="conflict"
-      class="base-grid__conflict-panel"
-      :class="{ 'base-grid__conflict-panel--upward': openUpward }"
-      role="alert"
-      data-conflict-panel="true"
-    >
-      <div class="base-grid__conflict-title">
-        {{
-          conflict.rowMissing
-            ? tGrid('base.grid.conflict.titleMissing')
-            : tGrid('base.grid.conflict.titleUpdated')
-        }}
-      </div>
-      <div v-if="conflict.message" class="base-grid__conflict-message" data-conflict-message="true">
-        {{ conflict.message }}
-      </div>
-      <div v-if="!conflict.rowMissing" class="base-grid__conflict-row">
-        <span class="base-grid__conflict-label">{{ tGrid('base.grid.conflict.latestLabel') }}</span>
-        <span class="base-grid__conflict-value" data-conflict-latest="true">
-          {{ conflict.latestDisplay || tGrid('base.grid.conflict.emptyValue') }}
-        </span>
-      </div>
-      <div class="base-grid__conflict-row">
-        <span class="base-grid__conflict-label">{{ tGrid('base.grid.conflict.draftLabel') }}</span>
-        <span class="base-grid__conflict-value" data-conflict-draft="true">
-          {{ draft || tGrid('base.grid.conflict.emptyValue') }}
-        </span>
-      </div>
-      <div class="base-grid__conflict-actions">
-        <BaseButton
-          v-if="!conflict.rowMissing"
-          variant="primary"
-          size="sm"
-          :disabled="submitting"
-          data-conflict-action="use-mine"
-          @click="emit('resolveConflictUseMine')"
-        >
-          {{ tGrid('base.grid.conflict.useMine') }}
-        </BaseButton>
-        <BaseButton
-          variant="secondary"
-          size="sm"
-          :disabled="submitting"
-          data-conflict-action="use-latest"
-          @click="emit('resolveConflictUseLatest')"
-        >
-          {{ tGrid('base.grid.conflict.useLatest') }}
-        </BaseButton>
-      </div>
-    </div>
+      :conflict="conflict"
+      :draft="draft"
+      :show-draft="true"
+      :submitting="submitting"
+      variant="floating"
+      :open-upward="openUpward"
+      :translate="translate"
+      @use-latest="emit('resolveConflictUseLatest')"
+      @use-mine="emit('resolveConflictUseMine')"
+    />
   </div>
 </template>

@@ -163,6 +163,11 @@
   overflow: hidden;
 }
 
+.base-grid__cell-chips--wrap {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
 .base-grid__cell-overflow {
   flex: 0 0 auto;
   padding: 0 var(--space-1-5);

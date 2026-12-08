@@ -529,4 +529,68 @@ describe('BaseRecordDetailPanel with BaseGrid', () => {
       host.remove();
     }
   });
+
+  it('多选字段在记录详情中完整折行展示全部标签，不截断为 +N', async () => {
+    const fixture = createSharedFixture([
+      {
+        rowId: 'r0',
+        version: 1,
+        cells: {
+          c0: '多标签记录',
+          c_tags: ['t1', 't2', 't3', 't4'],
+        },
+      },
+    ]);
+    const columns: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '标题', type: 'text', width: 180 },
+      {
+        id: 'c_tags',
+        label: '标签',
+        type: 'multi_select',
+        width: 160,
+        options: [
+          { id: 't1', name: '深度', color: 'blue' },
+          { id: 't2', name: '专题', color: 'green' },
+          { id: 't3', name: '评测', color: 'orange' },
+          { id: 't4', name: '实战', color: 'purple' },
+        ],
+      },
+    ];
+    const table: BaseGridTableSource = {
+      source: fixture.source,
+      containerId: 'doc_detail_wrap_chips',
+      columnIds: columns.map(c => c.id),
+      sorts: [],
+    };
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseRecordDetailPanel, {
+          table,
+          rowId: 'r0',
+          columns,
+        }),
+    });
+
+    try {
+      app.mount(host);
+      await nextTick();
+      const tagsField = await vi.waitFor(() => {
+        const el = host.querySelector<HTMLElement>('[data-detail-field-id="c_tags"]');
+        expect(el).not.toBeNull();
+        return el!;
+      });
+      const chipsWrap = tagsField.querySelector<HTMLElement>('.base-grid__cell-chips--wrap');
+      expect(chipsWrap).not.toBeNull();
+      expect(tagsField.querySelector('.base-grid__cell-overflow')).toBeNull();
+      expect(tagsField.textContent).toContain('深度');
+      expect(tagsField.textContent).toContain('专题');
+      expect(tagsField.textContent).toContain('评测');
+      expect(tagsField.textContent).toContain('实战');
+    } finally {
+      app.unmount();
+      host.remove();
+    }
+  });
 });

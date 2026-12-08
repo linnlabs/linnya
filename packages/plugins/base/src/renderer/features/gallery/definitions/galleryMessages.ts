@@ -23,6 +23,7 @@ export const GALLERY_MESSAGES_ZH = {
   'base.gallery.groupClearAria': '取消分组',
   'base.gallery.groupToggleAria': '折叠或展开分组：{label}',
   'base.gallery.groupCount': '{count}',
+  'base.gallery.cardMenuAria': '更多记录操作',
 } as const;
 
 export type GalleryMessageKey = keyof typeof GALLERY_MESSAGES_ZH;
@@ -46,6 +47,7 @@ export const GALLERY_MESSAGES_EN: Readonly<Record<GalleryMessageKey, string>> = 
   'base.gallery.groupClearAria': 'Clear grouping',
   'base.gallery.groupToggleAria': 'Toggle group: {label}',
   'base.gallery.groupCount': '{count}',
+  'base.gallery.cardMenuAria': 'More record actions',
 };
 
 export function formatGalleryMessage(

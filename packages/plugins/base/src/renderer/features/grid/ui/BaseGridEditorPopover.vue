@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { JsonValue } from '@app/schemas';
 import {
-  BaseButton,
   DROPDOWN_SURFACE_CLASSES,
   DropdownTransition,
   containsWithControlledPopups,
@@ -13,14 +12,13 @@ import {
 import { computed, ref, watch, type CSSProperties } from 'vue';
 import {
   defaultGridMessageTranslate,
-  formatGridMessage,
   resolveGridText,
-  type GridMessageKey,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
 import type { BaseGridTableSource } from '../definitions/gridTypes';
 import type { GridEditCommitReason, GridEditSession } from '../functions/cellEditors';
 import type { CreateLinkedRowRequestPayload } from '../functions/gridLinkedRow';
+import BaseGridConflictPanel from './BaseGridConflictPanel.vue';
 import BaseGridChoiceAndDateEditor from './editors/BaseGridChoiceAndDateEditor.vue';
 import BaseGridStructuredEditor from './editors/BaseGridStructuredEditor.vue';
 
@@ -69,10 +67,6 @@ const emit = defineEmits<{
   resolveConflictUseMine: [];
   resolveConflictUseLatest: [];
 }>();
-
-function tGrid(key: GridMessageKey): string {
-  return formatGridMessage(props.translate, key);
-}
 
 const panelRef = ref<HTMLDivElement | null>(null);
 
@@ -203,56 +197,15 @@ defineExpose({ update });
             {{ resolvedError }}
           </p>
 
-          <div
+          <BaseGridConflictPanel
             v-if="session.conflict"
-            class="base-grid__popover-conflict"
-            role="alert"
-            data-conflict-panel="true"
-          >
-            <div class="base-grid__conflict-title">
-              {{
-                session.conflict.rowMissing
-                  ? tGrid('base.grid.conflict.titleMissing')
-                  : tGrid('base.grid.conflict.titleUpdated')
-              }}
-            </div>
-            <div
-              v-if="session.conflict.message"
-              class="base-grid__conflict-message"
-              data-conflict-message="true"
-            >
-              {{ session.conflict.message }}
-            </div>
-            <div v-if="!session.conflict.rowMissing" class="base-grid__conflict-row">
-              <span class="base-grid__conflict-label">
-                {{ tGrid('base.grid.conflict.latestLabel') }}
-              </span>
-              <span class="base-grid__conflict-value" data-conflict-latest="true">
-                {{ session.conflict.latestDisplay || tGrid('base.grid.conflict.emptyValue') }}
-              </span>
-            </div>
-            <div class="base-grid__conflict-actions">
-              <BaseButton
-                v-if="!session.conflict.rowMissing"
-                variant="primary"
-                size="sm"
-                :disabled="session.submitting"
-                data-conflict-action="use-mine"
-                @click="emit('resolveConflictUseMine')"
-              >
-                {{ tGrid('base.grid.conflict.useMine') }}
-              </BaseButton>
-              <BaseButton
-                variant="secondary"
-                size="sm"
-                :disabled="session.submitting"
-                data-conflict-action="use-latest"
-                @click="emit('resolveConflictUseLatest')"
-              >
-                {{ tGrid('base.grid.conflict.useLatest') }}
-              </BaseButton>
-            </div>
-          </div>
+            :conflict="session.conflict"
+            :submitting="session.submitting"
+            variant="embedded"
+            :translate="translate"
+            @use-latest="emit('resolveConflictUseLatest')"
+            @use-mine="emit('resolveConflictUseMine')"
+          />
         </div>
       </div>
     </DropdownTransition>

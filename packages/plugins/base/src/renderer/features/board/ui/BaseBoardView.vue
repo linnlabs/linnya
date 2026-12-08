@@ -24,10 +24,13 @@ import {
 import {
   BaseTaskActionDialogs,
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+  executeRecordRowAction,
+  formatGridMessage,
   formatTaskMessage,
   makeGroupCollapseSessionKey,
   readRememberedCollapsedGroupKeys,
   resolveCellEditorRegistration,
+  resolveRowActionAvailability,
   resolveVisibleCardFields,
   useGridFind,
   useGridTasks,
@@ -38,6 +41,7 @@ import {
   type BaseGridTaskActionRequest,
   type GridCellEditorRegistry,
   type GridGroupSection,
+  type GridRecordActionId,
   type GridTranslateFn,
 } from '../../grid';
 import {
@@ -371,11 +375,15 @@ const cardMenuStyle = computed<CSSProperties>(() => ({
   zIndex: rendererUiOverlayLayer('portalMenu'),
 }));
 
+const rowActionAvailability = computed(() =>
+  resolveRowActionAvailability(props.table.source.operations)
+);
+
 const cardMenuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
   const active = cardMenu.value;
   if (!active) return [];
 
-  // 任务审核/收回入口仅在卡片菜单里按端口动作状态呈现；危险操作“收回”按规范固定在最后一组。
+  // 任务审核/收回入口仅在卡片菜单里按端口动作状态呈现；危险操作（移入回收站、收回）按规范固定在最后一组。
   const taskState = tasks.getRowState(active.row);
   const taskItems: CustomSelectOption<string>[] = [];
   const dangerItems: CustomSelectOption<string>[] = [];
@@ -403,6 +411,37 @@ const cardMenuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
         : {}),
     });
   }
+
+  const moves: CustomSelectOption<string>[] = runtime.lanes.value
+    .filter(lane => lane.keyId !== active.currentLaneKeyId)
+    .map(lane => ({
+      value: `move:${lane.keyId}`,
+      text: tBoard('base.board.moveToLane', { lane: lane.name }),
+    }));
+
+  const recordItems: CustomSelectOption<string>[] = [
+    { value: 'action:detail', text: tBoard('base.board.openDetail') },
+  ];
+  if (rowActionAvailability.value.canDuplicate) {
+    recordItems.push({
+      value: 'record:duplicate',
+      text: formatGridMessage(props.translate, 'base.grid.row.menuDuplicate'),
+    });
+  }
+  if (rowActionAvailability.value.canInsertBelow) {
+    recordItems.push({
+      value: 'record:insertBelow',
+      text: formatGridMessage(props.translate, 'base.grid.row.menuInsertBelow'),
+    });
+  }
+
+  if (rowActionAvailability.value.canDelete) {
+    dangerItems.push({
+      value: 'record:delete',
+      text: formatGridMessage(props.translate, 'base.grid.row.menuMoveToTrash'),
+      variant: 'danger',
+    });
+  }
   if (reclaimAction?.visible) {
     dangerItems.push({
       value: 'task:reclaim',
@@ -415,16 +454,10 @@ const cardMenuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
     });
   }
 
-  const moves: CustomSelectOption<string>[] = runtime.lanes.value
-    .filter(lane => lane.keyId !== active.currentLaneKeyId)
-    .map(lane => ({
-      value: `move:${lane.keyId}`,
-      text: tBoard('base.board.moveToLane', { lane: lane.name }),
-    }));
   const sections: CustomSelectOption<string>[][] = [];
   if (taskItems.length > 0) sections.push(taskItems);
   if (moves.length > 0) sections.push(moves);
-  sections.push([{ value: 'action:detail', text: tBoard('base.board.openDetail') }]);
+  sections.push(recordItems);
   if (dangerItems.length > 0) sections.push(dangerItems);
 
   const flat: CustomSelectOption<string>[] = [];
@@ -434,6 +467,25 @@ const cardMenuOptions = computed<readonly CustomSelectOption<string>[]>(() => {
   });
   return flat;
 });
+
+async function runRecordAction(
+  record: { readonly rowId: string; readonly version: number },
+  action: GridRecordActionId
+): Promise<string | null> {
+  const res = await executeRecordRowAction({
+    containerId: props.table.containerId,
+    operations: props.table.source.operations,
+    record,
+    action,
+    translate: props.translate,
+  });
+  if (!res.ok) {
+    runtime.notice.value = res.message;
+    return null;
+  }
+  void runtime.reloadBoard();
+  return res.createdRowId;
+}
 
 function openCardMenu(event: MouseEvent, row: BaseWindowRow, laneKeyId: string): void {
   const trigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
@@ -467,6 +519,18 @@ function handleCardMenuSelect(value: string | null): void {
   }
   if (value === 'action:detail') {
     emit('openRowDetail', active.row.rowId);
+    return;
+  }
+  if (value === 'record:duplicate') {
+    void runRecordAction(active.row, 'duplicate');
+    return;
+  }
+  if (value === 'record:insertBelow') {
+    void runRecordAction(active.row, 'insertBelow');
+    return;
+  }
+  if (value === 'record:delete') {
+    void runRecordAction(active.row, 'delete');
     return;
   }
   if (value.startsWith('move:')) {
@@ -602,6 +666,7 @@ const exposedHandle: BaseBoardExposedHandle = {
   getUndoState: () => undoHistory.toolbarState.value,
   undo: () => undoHistory.undo(),
   redo: () => undoHistory.redo(),
+  runRecordAction,
 };
 
 defineExpose(exposedHandle);

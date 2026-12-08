@@ -473,4 +473,129 @@ describe('BaseGalleryView', () => {
       vi.restoreAllMocks();
     }
   });
+
+  it('卡片菜单提供共享记录动作（打开详情、复制记录、在下方新建记录、移入回收站），执行后更新并可撤销', async () => {
+    const rows: Array<{
+      rowId: string;
+      version: number;
+      cells: { c0: string; c1: number; c2: null; c3: string | null };
+    }> = [{ rowId: 'g0', version: 1, cells: { c0: '画廊卡片一', c1: 10, c2: null, c3: 'opt_a' } }];
+    const deleted = new Map<string, (typeof rows)[number]>();
+    const opened: string[] = [];
+    const source: BaseRowWindowSource = {
+      async count() {
+        return rows.length;
+      },
+      async locate() {
+        return 0;
+      },
+      async readWindow() {
+        return { start: 0, rows: [...rows], nextCursor: null };
+      },
+      subscribe() {
+        return () => {};
+      },
+      async writeCell() {
+        return { ok: true, result: { rowId: 'g0', columnId: 'c0', version: 2 } };
+      },
+      operations: {
+        writeCells: vi.fn(async () => ({ ok: true as const, result: [] })),
+        addRow: vi.fn(async () => {
+          const created = {
+            rowId: `g_new_${rows.length}`,
+            version: 1,
+            cells: { c0: '新记录', c1: 0, c2: null, c3: null },
+          };
+          rows.push(created);
+          return { ok: true as const, result: { rowId: created.rowId, version: 1 } };
+        }),
+        duplicateRow: vi.fn(async req => {
+          const orig = rows.find(r => r.rowId === req.rowId)!;
+          const dup = { ...orig, rowId: 'g_dup', version: 1 };
+          rows.push(dup);
+          return { ok: true as const, result: { rowId: dup.rowId, version: 1 } };
+        }),
+        deleteRow: vi.fn(async req => {
+          const idx = rows.findIndex(r => r.rowId === req.rowId);
+          const [removed] = rows.splice(idx, 1);
+          if (removed) deleted.set(removed.rowId, removed);
+          return { ok: true as const, result: { rowId: req.rowId, version: req.expectedVersion + 1 } };
+        }),
+        restoreRows: vi.fn(async req => {
+          const restored: Array<{ readonly rowId: string; readonly version: number }> = [];
+          for (const item of req.rows) {
+            const found = deleted.get(item.rowId);
+            if (!found) continue;
+            deleted.delete(item.rowId);
+            rows.push(found);
+            restored.push({ rowId: found.rowId, version: found.version + 1 });
+          }
+          return { ok: true as const, result: restored };
+        }),
+        moveRow: vi.fn(async req => ({ ok: true as const, result: { rowId: req.rowId, version: 2 } })),
+        saveViewColumns: vi.fn(async () => ({ ok: true as const, result: { viewId: 'v1', revision: 2 } })),
+      },
+    };
+    const galleryRef = shallowRef<BaseGalleryExposedHandle | null>(null);
+    const table: BaseGridTableSource = {
+      containerId: 'tbl_gallery_actions',
+      columnIds: COLUMNS.map(c => c.id),
+      source,
+    };
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () =>
+        h(BaseGalleryView, {
+          ref: galleryRef,
+          table,
+          columns: COLUMNS,
+          onOpenRowDetail: (id: string) => opened.push(id),
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_k, fallback) => fallback,
+    });
+
+    try {
+      vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1080);
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(700);
+      app.mount(host);
+      await nextTick();
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-gallery-card-menu="g0"]')).not.toBeNull();
+      });
+
+      host.querySelector<HTMLButtonElement>('[data-gallery-card-menu="g0"]')!.click();
+      await nextTick();
+      const menuPanel = document.body.querySelector<HTMLElement>('[data-row-menu-panel="true"]')!;
+      expect(menuPanel).not.toBeNull();
+      const items = Array.from(menuPanel.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+      expect(items.map(el => el.textContent?.trim())).toEqual([
+        '打开详情',
+        '复制一行',
+        '在下方新增',
+        '移入回收站',
+      ]);
+      expect(items[items.length - 1]!.classList.contains('is-danger')).toBe(true);
+
+      // 点击“复制记录”
+      items[1]!.click();
+      await vi.waitFor(() => {
+        expect(rows).toHaveLength(2);
+      });
+      expect(opened).toEqual([]);
+      expect(galleryRef.value?.getUndoState().canUndo).toBe(true);
+
+      // 撤销复制
+      await galleryRef.value?.undo();
+      await vi.waitFor(() => {
+        expect(rows).toHaveLength(1);
+      });
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
+    }
+  });
 });

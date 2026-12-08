@@ -149,13 +149,12 @@ function selectDetail(id: string) {
   detailRow.value = id;
 }
 const detailOpen = computed(() => Boolean(detailRow.value));
-// 详情“更多”菜单的动作交给网格执行：行菜单、撤销记录与移入回收站后的恢复提示都只有网格这一份。
-// 看板与画廊还没有这组动作，详情里也就不显示“更多”。
-function runGridRecordAction(
+// 详情“更多”菜单的动作交给当前活动视图（表格/看板/画廊）执行，共享行操作与底部浮层撤回提示。
+function runActiveRecordAction(
   record: { readonly rowId: string; readonly version: number },
   action: GridRecordActionId
 ): Promise<string | null> {
-  return grid.value?.runRecordAction(record, action) ?? Promise.resolve(null);
+  return activeView.value?.runRecordAction?.(record, action) ?? Promise.resolve(null);
 }
 const detailTable = computed(() => {
   const table = tableWindow.value;
@@ -359,7 +358,7 @@ const { find, closeFind } = useViewFind(
         :restore-focus="restoreGridFocus"
         :view-name="view?.name"
         :hidden-fields-context="isGrid ? 'view' : 'cards'"
-        :run-record-action="isGrid ? runGridRecordAction : undefined"
+        :run-record-action="runActiveRecordAction"
         @select-row="selectDetail"
         @add-column="anchorEl => structure?.start({ anchorEl })"
         @close="detailRow = null"

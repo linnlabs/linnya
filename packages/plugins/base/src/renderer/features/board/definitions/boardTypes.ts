@@ -3,6 +3,7 @@ import type { BaseWindowRow } from '@plugin/base/shared';
 import type {
   BaseGridColumn,
   GridFindToolbarState,
+  GridRecordActionId,
   GridUndoToolbarState,
   TableUndoRunResult,
 } from '../../grid';
@@ -71,6 +72,10 @@ export interface BaseBoardExposedHandle {
   getUndoState(): GridUndoToolbarState;
   undo(): Promise<TableUndoRunResult>;
   redo(): Promise<TableUndoRunResult>;
+  runRecordAction?(
+    record: { readonly rowId: string; readonly version: number },
+    action: GridRecordActionId
+  ): Promise<string | null>;
 }
 
 export type BaseBoardSelectableColumn = BaseGridColumn & {

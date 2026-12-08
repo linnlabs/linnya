@@ -222,6 +222,7 @@ function onActivateKeydown(event: KeyboardEvent): void {
         :value="rawValue"
         :presentation-text="presentationText"
         :readonly="Boolean(entry.column.readonly)"
+        :wrap-chips="true"
         :resolve-asset-url="table.resolveAssetUrl"
         :open-external-url="table.openExternalUrl"
         :translate="translate"

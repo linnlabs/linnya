@@ -1,22 +1,26 @@
 <script setup lang="ts">
 import type { BaseView, BaseWindowRow } from '@plugin/base/shared';
-import { TagChip } from '@linnya/renderer-ui';
+import { IconButton, TagChip } from '@linnya/renderer-ui';
 import {
   ChevronIcon,
   ClockIcon,
   ImageIcon,
+  MoreIcon,
   ProgressCircleIcon,
   SubtractCircleIcon,
 } from '@linnya/renderer-ui/icons';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import {
   BaseGridCellDisplay,
+  BaseGridRowMenu,
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+  executeRecordRowAction,
   formatGroupHeaderPresentation,
   isChoiceDisplayColumnType,
   isColumnGroupable,
   resolveCellEditorRegistration,
   resolveColumnChoiceDisplay,
+  resolveRowActionAvailability,
   resolveVisibleCardFields,
   useGridFind,
   useGridGrouping,
@@ -27,6 +31,9 @@ import {
   type GridCellEditorRegistration,
   type GridCellEditorRegistry,
   type GridGroupSection,
+  type GridRecordActionId,
+  type GridRowMenuActionId,
+  type GridRowMenuAnchor,
   type GridTranslateFn,
   type ResolvedCardFields,
 } from '../../grid';
@@ -518,6 +525,70 @@ function onGalleryRootKeydown(event: KeyboardEvent): void {
   }
 }
 
+const rowActionAvailability = computed(() =>
+  resolveRowActionAvailability(props.table.source.operations)
+);
+
+const cardMenu = shallowRef<{
+  readonly row: BaseWindowRow;
+  readonly anchor: GridRowMenuAnchor;
+} | null>(null);
+
+function openCardMenu(event: MouseEvent, row: BaseWindowRow): void {
+  const trigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  if (!trigger) return;
+  if (cardMenu.value?.row.rowId === row.rowId && cardMenu.value.anchor.anchorEl === trigger) {
+    cardMenu.value = null;
+    return;
+  }
+  cardMenu.value = {
+    row,
+    anchor: { rowId: row.rowId, anchorEl: trigger, point: null, deleteRowCount: 1 },
+  };
+}
+
+function openCardContextMenu(event: MouseEvent, row: BaseWindowRow): void {
+  cardMenu.value = {
+    row,
+    anchor: {
+      rowId: row.rowId,
+      anchorEl: null,
+      point: { x: event.clientX, y: event.clientY },
+      deleteRowCount: 1,
+    },
+  };
+}
+
+async function runRecordAction(
+  record: { readonly rowId: string; readonly version: number },
+  action: GridRecordActionId
+): Promise<string | null> {
+  const res = await executeRecordRowAction({
+    containerId: props.table.containerId,
+    operations: props.table.source.operations,
+    record,
+    action,
+    translate: props.translate,
+  });
+  if (!res.ok) return null;
+  void runtime.reloadGallery();
+  if (isGrouped.value) {
+    void grouping.reloadGroups();
+  }
+  return res.createdRowId;
+}
+
+function handleCardMenuAction(action: GridRowMenuActionId): void {
+  const active = cardMenu.value;
+  cardMenu.value = null;
+  if (!active) return;
+  if (action === 'openDetail') {
+    emit('openRowDetail', active.row.rowId);
+    return;
+  }
+  void runRecordAction(active.row, action);
+}
+
 const exposedHandle: BaseGalleryExposedHandle = {
   scrollToRow,
   scrollToFraction,
@@ -534,6 +605,7 @@ const exposedHandle: BaseGalleryExposedHandle = {
   getUndoState: () => undoHistory.toolbarState.value,
   undo: () => undoHistory.undo(),
   redo: () => undoHistory.redo(),
+  runRecordAction,
 };
 
 defineExpose(exposedHandle);
@@ -739,7 +811,11 @@ onBeforeUnmount(() => {
                 :data-find-match="
                   galleryFind.state.value.activeFlatRowIndex === item.recordIndex ? 'true' : undefined
                 "
+                :data-menu-open="
+                  item.row && cardMenu?.row.rowId === item.row.rowId ? 'true' : undefined
+                "
                 @click="item.row && emit('openRowDetail', item.row.rowId)"
+                @contextmenu.prevent="item.row && openCardContextMenu($event, item.row)"
                 @keydown="onCardKeydown($event, item.row, item.recordIndex)"
               >
                 <div v-if="hasCover" class="base-gallery__cover" data-gallery-card-cover="true">
@@ -775,7 +851,24 @@ onBeforeUnmount(() => {
                 </div>
 
                 <div class="base-gallery__body">
-                  <h3 class="base-gallery__title">{{ formatCardTitle(item.row) }}</h3>
+                  <div class="base-gallery__title-row">
+                    <h3 class="base-gallery__title">{{ formatCardTitle(item.row) }}</h3>
+                    <IconButton
+                      v-if="item.row"
+                      size="xs"
+                      variant="ghost"
+                      class="base-gallery__card-menu-btn"
+                      :active="cardMenu?.row.rowId === item.row.rowId"
+                      :label="tGallery('base.gallery.cardMenuAria')"
+                      aria-haspopup="menu"
+                      :aria-expanded="cardMenu?.row.rowId === item.row.rowId"
+                      :data-gallery-card-menu="item.row.rowId"
+                      @click.stop="openCardMenu($event, item.row)"
+                      @keydown.stop
+                    >
+                      <MoreIcon />
+                    </IconButton>
+                  </div>
                   <div
                     v-if="item.row && item.fields.visible.length > 0"
                     class="base-gallery__fields"
@@ -840,7 +933,11 @@ onBeforeUnmount(() => {
             :data-find-match="
               galleryFind.state.value.activeFlatRowIndex === item.recordIndex ? 'true' : undefined
             "
+            :data-menu-open="
+              item.row && cardMenu?.row.rowId === item.row.rowId ? 'true' : undefined
+            "
             @click="item.row && emit('openRowDetail', item.row.rowId)"
+            @contextmenu.prevent="item.row && openCardContextMenu($event, item.row)"
             @keydown="onCardKeydown($event, item.row, item.recordIndex)"
           >
             <div v-if="hasCover" class="base-gallery__cover" data-gallery-card-cover="true">
@@ -876,7 +973,24 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="base-gallery__body">
-              <h3 class="base-gallery__title">{{ formatCardTitle(item.row) }}</h3>
+              <div class="base-gallery__title-row">
+                <h3 class="base-gallery__title">{{ formatCardTitle(item.row) }}</h3>
+                <IconButton
+                  v-if="item.row"
+                  size="xs"
+                  variant="ghost"
+                  class="base-gallery__card-menu-btn"
+                  :active="cardMenu?.row.rowId === item.row.rowId"
+                  :label="tGallery('base.gallery.cardMenuAria')"
+                  aria-haspopup="menu"
+                  :aria-expanded="cardMenu?.row.rowId === item.row.rowId"
+                  :data-gallery-card-menu="item.row.rowId"
+                  @click.stop="openCardMenu($event, item.row)"
+                  @keydown.stop
+                >
+                  <MoreIcon />
+                </IconButton>
+              </div>
               <div
                 v-if="item.row && item.fields.visible.length > 0"
                 class="base-gallery__fields"
@@ -917,5 +1031,17 @@ onBeforeUnmount(() => {
         </template>
       </div>
     </div>
+
+    <BaseGridRowMenu
+      :open-menu="cardMenu?.anchor ?? null"
+      align="end"
+      :can-open-detail="true"
+      :can-duplicate="rowActionAvailability.canDuplicate"
+      :can-insert-rows="rowActionAvailability.canInsertBelow"
+      :can-delete-rows="rowActionAvailability.canDelete"
+      :translate="translate"
+      @close="cardMenu = null"
+      @select-action="handleCardMenuAction"
+    />
   </section>
 </template>
