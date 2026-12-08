@@ -26,6 +26,8 @@
 
 建列可在当前视图指定 `placement.anchorColumnId` 和 `placement.side`（`left` / `right`），锚点须可见。其他视图将新列追加至末尾；各视图分别保留隐藏列的槽位。
 
+行窗口与 CLI `read row` 的 `sources[columnId].writtenAt` 为可选 Unix 毫秒，旧来源缺省时只展示身份。
+
 ## 列值与改型
 
 后端通过[列类型入口](./src/backend/features/columnTypes/index.ts)按类型取登记项。`parse` 校验命令输入或存储值，成功后得到可直接交给记录端口的值。`null` 清格。读取没有值的存储键时，调用方传入 `null`。空文字、空选项与空引用列表也归为清格，`0`、`false` 和“不重复”的周期有值。

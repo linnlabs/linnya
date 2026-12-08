@@ -51,6 +51,8 @@ Backend 的 `adoptedHostDataRuntime` 只给接管 Host 既有表的官方插件�
 
 文档类型声明 `ownsRecordTag` 后，插件可用项目记录端口的 `readOwnedTagId(documentId)` 取得 Host 随节点创建的标签，并在该标签上建第一列。记录自动带上专属标签和 `readRecordTagIds` 提供的其他标签。复制钩子通过 Workspace 的节点创建入口建立请求指定名称、父目录和类型的目标文档，Host 在同一事务中分配新字段、复制默认值、绑定和活动行。目标节点建好后，复制钩子用 `readCopiedFieldIds(destinationDocumentId)` 读取本次复制的旧字段 ID 到新字段 ID 映射，再按映射保存插件自己的筛选、排序、分组和列布局。节点和插件内容应在钩子的同一写事务内提交。
 
+`readCellSource` 的 `writtenAt` 是 Host 在写格事务内记录的 Unix 毫秒；旧来源可省略。调用者只能提交生成依据，同值重新写入可以更新来源和时间，内容版本保持原值；幂等重放保留原时刻。
+
 `SemanticRecordPort` 由 Host 绑定项目和执行者。记录的字段以稳定 ID 寻址，领取对话和最后活动时间由 Host 维护。记录可以引用同项目的记录或文档，正向读取保留目标顺序，反查返回活动来源的记录与字段。目标进回收站时保留边，读到 `in_trash`，恢复后重新显示为活动目标。存储值、端口与全部结果类型见[记录合同](./backend/semanticRecords.ts)。
 
 `@plugin/backend/semanticFields` 的 `createSemanticFieldPort` 接受当前连接、项目 ID 与标签 ID。插件可列出该标签的字段，创建、改名、软删除字段，以及编辑单选和多选的选项。文档专属标签的新字段和副本字段使用局部名称，不同专属标签可以各建“状态”。本标签已有同名字段时返回 `name_conflict`，有相近名称时返回 `similar_name`，后者可经确认传 `allowSimilar`。普通标签及旧全局字段沿用工作区名称。字段 ID 在工作区唯一，显式复用一个 ID 的对象共享其定义。省略选项的类别或色相会保留已有设置，传 `null` 清除。见[字段管理合同](./backend/semanticFields.ts)。

@@ -392,7 +392,7 @@ export function createSqliteSemanticLayer(
       }
       if (write.ref.kind === 'record' && !idsOnly && JSON.stringify(value) === JSON.stringify(current.values[property.id])) {
         // 人重新确认相同的值时也接管来源，内容版本保持不变。
-        storeCellSource(db,write.ref.id,property.id,recordCaller(currentActionActor()).source);
+        storeCellSource(db,write.ref.id,property.id,recordCaller(currentActionActor()).source,now());
       }
       if (value === undefined) delete values[property.id];
       else values[property.id] = value;

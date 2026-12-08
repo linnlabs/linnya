@@ -36,10 +36,10 @@ export function defineRecordClaimContract(name: string, arrange: () => RecordCla
         expect(port.write(claim,intent)).toEqual({kind:'claimed_by_other',id,currentRevision:3});
         expect(port.write({kind:'release',id,expectedRevision:3})).toEqual({kind:'claimed_by_other',id,currentRevision:3});
       });
-      expect(port.readCellSource(id,text)).toEqual({kind:'run',runId:'owner-run',toolCallId:'first'});
+      expect(port.readCellSource(id,text)).toMatchObject({kind:'run',runId:'owner-run',toolCallId:'first'});
       withCaller('owner','second',() => {
         expect(port.write({kind:'set',id,expectedRevision:3,cells:{[text]:{value:'已核对'}}})).toMatchObject({receipt:{revision:3}});
-        expect(port.readCellSource(id,text)).toEqual({kind:'run',runId:'owner-run',toolCallId:'second'});
+        expect(port.readCellSource(id,text)).toMatchObject({kind:'run',runId:'owner-run',toolCallId:'second'});
         expect(port.write({kind:'release',id,expectedRevision:3})).toEqual({kind:'written',receipt:{id,revision:4}});
         expect(port.read(id)).toMatchObject({claimedByConversationId:null,lastActivityAt:null});
       });
@@ -77,7 +77,7 @@ export function defineRecordClaimContract(name: string, arrange: () => RecordCla
             expect(port.locate(query, 0)).toMatchObject({ kind: 'located', cursor: { key: id } });
             expect(port.find(query, { fieldIds: [text], text: '复核', fromIndex: 0, limit: 1 }).indices).toEqual([0]);
             expect(port.groups(query, text).groups).toEqual([{ key: '待复核', count: 1 }]);
-            expect(port.readCellSource(id, text)).toEqual({ kind: 'user' });
+            expect(port.readCellSource(id, text)).toMatchObject({ kind: 'user' });
           });
           // 领取通知在时钟推进后交付。订阅者重读也不能产生第二次通知。
           await Promise.resolve();

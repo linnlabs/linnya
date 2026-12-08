@@ -1,20 +1,7 @@
 import { z } from 'zod';
 import { SemanticTargetSchema } from '@app/schemas/semantic-field-values';
 
-export const generatedSource = z
-  .object({
-    kind: z.literal('generation'),
-    batchId: z.string(),
-    settingsRevision: z.number().int(),
-    inputRevision: z.number().int(),
-    modelId: z.string(),
-  })
-  .strict();
-export const cellSource = z.union([
-  generatedSource,
-  z.object({ kind: z.literal('user') }),
-  z.object({ kind: z.literal('run'), runId: z.string(), toolCallId: z.string().optional() }),
-]);
+export { SemanticRecordGeneratedSourceSchema as generatedSource, SemanticRecordCellSourceSchema as cellSource } from '@app/schemas/semantic-field-values';
 const failure = z.union([
   z.object({ kind: z.enum(['revision_conflict','claimed_by_other','claim_revoked']), id: z.string(), currentRevision: z.number() }),
   z.object({

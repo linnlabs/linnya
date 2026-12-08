@@ -251,7 +251,7 @@ it('原文档清空后，副本的附件归属、自关联默认值、空格来�
   const page = port.readWindow({ query, limit: 1, fieldIds: Object.values(fieldIds) });
   assert.equal(page.kind, 'page');
   const id = page.rows[0].id;
-  expect(port.readCellSource(id, fieldIds[text])).toEqual(empty);
+  expect(port.readCellSource(id, fieldIds[text])).toMatchObject(empty);
   expect(port.read(id)?.values[fieldIds[files]]).toEqual(attachments);
   const next = port.write({ ...create, containerId: documentId, cells: {} });
   assert.equal(next.kind, 'written');
@@ -334,7 +334,7 @@ it('一万行记录经磁盘工作区复制，首尾、来源和新版本可读'
       revision: 1,
       values: { [fieldIds[number]]: index, [fieldIds[text]]: '实验' },
     });
-    expect(port.readCellSource(page.rows[0].id, fieldIds[text])).toEqual({ kind: 'user' });
+    expect(port.readCellSource(page.rows[0].id, fieldIds[text])).toMatchObject({ kind: 'user' });
   }
   console.info(`磁盘工作区复制 10000 行、2 列和 20000 格来源，用时 ${ms.toFixed(1)} ms`);
 }, 60000);

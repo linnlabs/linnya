@@ -88,10 +88,11 @@ export interface SemanticRecordGeneratedSource {
 export interface SemanticRecordCaller extends Pick<SemanticCreator, 'kind' | 'conversationId' | 'agentId'> {
   readonly runId: string | null;
 }
-export type SemanticRecordCellSource =
+/** 旧格子可能没有写入时刻；读回的 Unix 毫秒只由 Host 提供。 */
+export type SemanticRecordCellSource = { readonly writtenAt?: number } & (
   | { readonly kind: 'user' }
   | { readonly kind: 'run'; readonly runId: string; readonly toolCallId?: string }
-  | SemanticRecordGeneratedSource;
+  | SemanticRecordGeneratedSource);
 
 export interface SemanticRecordCellWrite {
   /** null 清空值。值与来源同提交；只换来源时交回原值，不占内容版本。 */

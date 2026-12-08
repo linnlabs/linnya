@@ -107,7 +107,7 @@ export function defineDocumentRecordCopyContract(name: string, arrange: () => Co
     const row = window.rows[0];
     expect(row.id).not.toBe(sample);
     expect(row.revision).toBe(1);
-    expect(port.readCellSource(row.id, fieldIds[text.id])).toEqual(generated);
+    expect(port.readCellSource(row.id, fieldIds[text.id])).toMatchObject(generated);
     expect(port.readTargets(row.id, fieldIds[self.id])).toEqual([
       { target: { kind: 'record', id: row.id }, state: 'active' },
     ]);

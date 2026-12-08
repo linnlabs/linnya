@@ -8,22 +8,24 @@ export function storeCellSource(
   db: Database.Database,
   id: string,
   field: string,
-  source: SemanticRecordCellSource
+  source: SemanticRecordCellSource,
+  writtenAt = Date.now()
 ) {
   db.prepare(
     `INSERT INTO semantic_record_cell_sources(record_id,field_id,source_json) VALUES(?,?,?)
     ON CONFLICT(record_id,field_id) DO UPDATE SET source_json=excluded.source_json WHERE source_json<>excluded.source_json`
-  ).run(id, field, JSON.stringify(source));
+  ).run(id, field, JSON.stringify({ ...source, writtenAt }));
 }
 export function attributeChangedCells(
   db: Database.Database,
   id: string,
   before: Readonly<Record<string, SemanticValue>>,
-  after: Readonly<Record<string, SemanticValue>>
+  after: Readonly<Record<string, SemanticValue>>,
+  writtenAt: number
 ) {
   const source = recordCaller(currentActionActor()).source;
   for (const field of new Set([...Object.keys(before), ...Object.keys(after)])) {
     if (JSON.stringify(before[field]) !== JSON.stringify(after[field]))
-      storeCellSource(db, id, field, source);
+      storeCellSource(db, id, field, source, writtenAt);
   }
 }

@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { RecordClaimRevocationTarget } from '@app/schemas';
 import { createRecordClaimInteraction, type RevocationRequest } from '../record-claims/interaction.ts';
-import { recordClaimFailure, recordActivityDue, copyRecordValue, recordNotification, type RecordNotificationFact, type SemanticRecordNotification, invalidRecordQuery, type RecordQueryField, type SemanticValueType, SemanticLayerError } from '@app/schemas/semantic-field-values';
+import { SemanticRecordGeneratedSourceSchema, recordClaimFailure, recordActivityDue, copyRecordValue, recordNotification, type RecordNotificationFact, type SemanticRecordNotification, invalidRecordQuery, type RecordQueryField, type SemanticValueType, SemanticLayerError } from '@app/schemas/semantic-field-values';
 import type { ProjectAgentEntry } from '../projectReadRuntime.ts';
 import type { SemanticFieldPort } from '../semanticFields.ts';
 import { createInMemorySemanticFields, type TestFieldTag } from './inMemorySemanticFields.ts';
@@ -223,7 +223,7 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       }
       const failure = validateValue(store, fieldId, cell.value);
       if (failure) return failure;
-      if (cell.source !== undefined && cell.source.kind !== 'generation') return {kind:'invalid_cell', fieldId};
+      if (cell.source !== undefined && !SemanticRecordGeneratedSourceSchema.safeParse(cell.source).success) return {kind:'invalid_cell', fieldId};
       const source = cell.source ?? defaultSource();
       if (Buffer.byteLength(JSON.stringify(source)) > 4096) return { kind: 'source_too_large', fieldId };
       if (!fields.available(fieldId, row.containerId)) return { kind: 'invalid_cell', fieldId };
@@ -237,7 +237,7 @@ export function createSemanticRecordTestRuntime(options: SemanticRecordTestRunti
       if (!isDeepStrictEqual(values.get(fieldId), value)) changed = true;
       if (value === undefined) values.delete(fieldId);
       else values.set(fieldId, structuredClone(value));
-      sources.set(fieldId, structuredClone(source));
+      sources.set(fieldId, { ...structuredClone(source), writtenAt: Date.now() });
     }
     const updated = { ...row, ...(revoke ? { claimedByConversationId: null, lastActivityAt: null } : {}), values: Object.fromEntries(values), revision: row.revision + Number(changed) };
     store.rows.set(row.id, updated);

@@ -347,7 +347,7 @@ it('keeps atomic paste intact and reports the committed prefix of an opted-in sp
       window: { kind: 'range', start: 0, limit: 52 },
     });
     expect(page.rows.find(r => r.rowId === target.rowId)?.sources).toEqual({
-      [columnId]: generated,
+      [columnId]: { ...generated, writtenAt: expect.any(Number) },
     });
   } finally {
     handlers.clear();

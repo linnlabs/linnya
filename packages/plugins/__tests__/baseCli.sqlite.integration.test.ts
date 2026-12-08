@@ -449,7 +449,7 @@ it('retains per-cell authors and values across trash and versioned restore throu
         columnIds: [first],
         window: { kind: 'range', start: 0, limit: 1 },
       });
-    expect((await page()).rows[0].sources).toEqual({ [first]: { kind: 'user' } });
+    expect((await page()).rows[0].sources).toEqual({ [first]: { kind: 'user', writtenAt: expect.any(Number) } });
     await p.command(
       ['write', 'set', table, id, String(revision), first, JSON.stringify('报价单')],
       undefined,
