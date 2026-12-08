@@ -23,13 +23,14 @@ const listCalls = (prefix, count, hold) => Array.from({ length: count }, (_, ind
   ...(hold && hold.at === index ? { hold: hold.id } : {}),
 }));
 const finish = id => ({ kind: 'assistant_text', id, content: id });
+const FIRST_TURN = 40;
 // 第二轮的工具行要多于历史尾页（80 行），这样切回时这一轮的用户消息不在已加载窗口里。
 const LONG_TURN = 100;
 const APPROVAL_COMMAND = 'touch live-approval-source.txt && mv live-approval-source.txt live-approval-renamed.txt';
 const PAUSED_DOCUMENT = '暂停前写好的文档';
 const server = await startDeterministicOpenAiChatServer({ sessions: {
   'live-a': [
-    ...listCalls('a1', 40), finish('live-a-turn-1-finished'),
+    ...listCalls('a1', FIRST_TURN), finish('live-a-turn-1-finished'),
     ...listCalls('a2', LONG_TURN, { at: LONG_TURN - 5, id: 'a2-running' }), finish('live-a-turn-2-finished'),
   ],
   'live-b': [...listCalls('b1', 40, { at: 30, id: 'b1-running' }), finish('live-b-turn-1-finished')],
@@ -185,7 +186,6 @@ try {
   await assertRendererClean('启动');
 
   let conversationA;
-  let secondTurnSentAt;
   await evidence.check('第一篇：一轮 40 步跑完后再开一轮 100 步的长轮次，停在运行中', async () => {
     await startNewConversation();
     await selectModel(modelA);
@@ -193,7 +193,6 @@ try {
     await waitForText('live-a-turn-1-finished', 120000);
     conversationA = (await readView()).conversationId;
     assert.ok(conversationA, '第一篇对话已创建');
-    secondTurnSentAt = Date.now();
     await send('#live-a 第二轮：再列一遍。');
     await server.waitUntilHeld('live-a', 'a2-running');
     await assertRendererClean('第一篇长轮次运行中');
@@ -213,10 +212,15 @@ try {
   await evidence.check('切回仍在运行的长轮次：正文限时出现，状态行用时按这一轮真实开始时间算', async () => {
     const view = await switchTo(conversationA, '切回第一篇');
     const shown = await until(readView, next => next.elapsed !== null, '状态行出现').then(next => elapsedSeconds(next.elapsed));
-    const actual = Math.floor((Date.now() - secondTurnSentAt) / 1000);
+    // 这一轮至少从模型服务收到它的第一次请求时就已开始。不用点发送之前的时刻：机器繁忙时输入与点击本身
+    // 就要好几秒，会把实际用时多算，曾在全量 CI 里误报（状态行 16 秒、按发送前算 20 秒）。
+    const secondTurnFirstRequest = server.observations()
+      .find(row => row.sessionId === 'live-a' && row.sequence === FIRST_TURN + 1);
+    assert.ok(secondTurnFirstRequest, '第二轮已向模型发出第一次请求');
+    const actual = Math.floor((Date.now() - secondTurnFirstRequest.receivedAt) / 1000);
     evidence.json('elapsed-after-switch', { view, shown, actual });
-    // 允许 3 秒的发送与轮询误差；从 0 开始算会远小于实际用时。
-    assert.ok(shown >= actual - 3, `状态行用时 ${shown} 秒，这一轮实际已跑 ${actual} 秒`);
+    // 状态行按秒刷新、取整，机器忙时还会晚一拍（实测比这个下界少 1 秒），留 3 秒；从 0 开始算会远小于实际用时。
+    assert.ok(shown >= actual - 3, `状态行用时 ${shown} 秒，这一轮至少已跑 ${actual} 秒`);
     await run('shot');
   });
 
