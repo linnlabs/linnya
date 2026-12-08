@@ -12,6 +12,7 @@ import type {
   BaseGridDateGroupUnit,
   BaseGridRowHeight,
   BaseGridTableSource,
+  GridRecordActionId,
 } from '../definitions/gridTypes';
 import {
   BATCH_SET_COLUMN_CHUNK_SIZE,
@@ -955,6 +956,20 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     return newRowId;
   }
 
+  /**
+   * 对一条记录执行行菜单里的同一组动作（复制、在下方新建、移入回收站），供记录详情的“更多”菜单调用。
+   * 按稳定行 ID 与版本执行，不看网格当前选区：详情里只针对正在看的这一条。返回新建或复制出的行 ID。
+   */
+  async function runRecordAction(
+    record: { readonly rowId: string; readonly version: number },
+    action: GridRecordActionId
+  ): Promise<string | null> {
+    if (action === 'duplicate') return structureOps.duplicateRecord(record);
+    if (action === 'insertBelow') return structureOps.insertRowAfter(record.rowId);
+    await structureOps.deleteRecords([record]);
+    return null;
+  }
+
   async function cutSelection(): Promise<boolean> {
     const bounds = selectionAndKeyboard.selectionBounds.value;
     if (!bounds) return false;
@@ -1551,6 +1566,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       insertRowBelowIndex: structureOps.insertRowBelowIndex,
       insertRowBelowActive: structureOps.insertRowBelowActive,
       duplicateRowAt: structureOps.duplicateRowAt,
+      runRecordAction,
       deleteRowAt: structureOps.deleteRowAt,
       deleteSelectedRows: structureOps.deleteSelectedRows,
       getPendingRowRestore: () => structureOps.pendingRowRestore.value,

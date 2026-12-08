@@ -9,7 +9,7 @@ import {
   type CustomSelectClassNames,
   type CustomSelectOption,
 } from '@linnya/renderer-ui';
-import { AddIcon, CopyIcon, DeleteIcon, FullscreenIcon } from '@linnya/renderer-ui/icons';
+import { AddIcon, CopyIcon, DeleteIcon, SidebarIcon } from '@linnya/renderer-ui/icons';
 import { computed, nextTick, ref, shallowRef, watch, type CSSProperties } from 'vue';
 import {
   defaultGridMessageTranslate,
@@ -17,15 +17,20 @@ import {
   type GridMessageKey,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
+import type { GridRecordActionId, GridRowMenuActionId } from '../definitions/gridTypes';
 
-export type GridRowMenuActionId = 'openDetail' | 'duplicate' | 'insertBelow' | 'delete';
+export type { GridRecordActionId, GridRowMenuActionId };
 
-export interface GridOpenRowMenu {
-  readonly rowIndex: number;
+/** 菜单本身只需要知道挂在哪、针对哪一行、删除会作用几行；行位置由打开它的一方自己记。 */
+export interface GridRowMenuAnchor {
   readonly rowId: string;
   readonly anchorEl: HTMLElement | null;
   readonly point: { readonly x: number; readonly y: number } | null;
   readonly deleteRowCount: number;
+}
+
+export interface GridOpenRowMenu extends GridRowMenuAnchor {
+  readonly rowIndex: number;
 }
 
 const MENU_CLASS_NAMES: CustomSelectClassNames = Object.freeze({
@@ -34,13 +39,16 @@ const MENU_CLASS_NAMES: CustomSelectClassNames = Object.freeze({
 
 const props = withDefaults(
   defineProps<{
-    openMenu: GridOpenRowMenu | null;
+    openMenu: GridRowMenuAnchor | null;
+    /** 记录详情里已经在看这一条，不再给“打开详情”。 */
+    canOpenDetail?: boolean;
     canDuplicate: boolean;
     canInsertRows: boolean;
     canDeleteRows: boolean;
     translate?: GridTranslateFn;
   }>(),
   {
+    canOpenDetail: true,
     translate: defaultGridMessageTranslate,
   }
 );
@@ -116,14 +124,15 @@ const deleteMenuLabel = computed(() => {
 
 const menuOptions = computed<readonly CustomSelectOption<GridRowMenuActionId>[]>(() => {
   if (!props.openMenu) return [];
-  const items: CustomSelectOption<GridRowMenuActionId>[] = [
-    {
+  const items: CustomSelectOption<GridRowMenuActionId>[] = [];
+  if (props.canOpenDetail) {
+    items.push({
       value: 'openDetail',
       text: tGrid('base.grid.row.menuOpenDetail'),
-      iconComponent: FullscreenIcon,
+      iconComponent: SidebarIcon,
       className: 'base-grid__menu-opt--row-open-detail',
-    },
-  ];
+    });
+  }
   if (props.canDuplicate) {
     items.push({
       value: 'duplicate',
@@ -141,8 +150,8 @@ const menuOptions = computed<readonly CustomSelectOption<GridRowMenuActionId>[]>
     });
   }
   if (props.canDeleteRows) {
+    if (items.length > 0) items.push({ isSeparator: true });
     items.push(
-      { isSeparator: true },
       {
         value: 'delete',
         text: deleteMenuLabel.value,

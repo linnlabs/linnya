@@ -134,3 +134,8 @@ export interface BaseGridScrollMetrics {
   readonly physicalMaxScrollTop: number;
   readonly isScaled: boolean;
 }
+
+/** 行菜单的动作。 */
+export type GridRowMenuActionId = 'openDetail' | 'duplicate' | 'insertBelow' | 'delete';
+/** 针对一条记录本身的动作；网格行菜单与记录详情的“更多”菜单共用同一组与同一份执行逻辑。 */
+export type GridRecordActionId = Exclude<GridRowMenuActionId, 'openDetail'>;

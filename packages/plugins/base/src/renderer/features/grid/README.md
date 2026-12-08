@@ -19,7 +19,7 @@
 | [`functions/gridStructureOps.ts`](./functions/gridStructureOps.ts) | 列宽钳制（最窄 64px）与已加载行自适应估算、首列固定下的列拖序与隐藏校验、无排序约束下的行手动拖序规划 |
 | [`functions/gridColumnMenu.ts`](./functions/gridColumnMenu.ts) | 列头菜单动作生成、13 种列类型及选项类别/颜色选项、编辑选项归一化校验与视图失效引用提示格式化 |
 | [`orchestration/`](./orchestration) | 按职责拆分的编排模块：滚动与窗口（`useGridViewportScroll`、`useRowWindowController`、`measureRuntimeScrollCap`）、列布局（`useGridColumnLayout`）、选区与键盘（`useGridSelectionAndKeyboard`）、就地编辑与异常/冲突恢复（`useGridEditController`）、跨窗口复制（`useGridCopyController`）、粘贴与填充（`useGridPasteAndFill`）、列/行交互操作（`useGridStructureOps`）、列头菜单与列管理对话框（`useGridColumnMenu`）以及薄入口组合器 `useGridRuntime` |
-| [`ui/`](./ui) | 薄壳 `BaseGrid.vue`、`BaseGridHeader.vue`、`BaseGridStatusBanners.vue`、`BaseGridCellDisplay.vue`、`BaseGridCellEditor.vue`、`BaseGridFloatingEditor.vue`、`ui/editors/`、`BaseGridColumnMenu.vue` 与 `BaseGridColumnDialogs.vue` |
+| [`ui/`](./ui) | 薄壳 `BaseGrid.vue`、`BaseGridHeader.vue`、`BaseGridStatusBanners.vue`、`BaseGridCellDisplay.vue`、`BaseGridCellEditor.vue`（`layout="in-flow"` 供记录详情原位编辑）、`BaseGridEditorPopover.vue`（网格与详情共用的浮层编辑表面）、`BaseGridFloatingEditor.vue`（网格格子锚定与滚出视口处理）、`BaseGridRowMenu.vue`（网格行菜单与详情“更多”共用）、`ui/editors/`、`BaseGridColumnMenu.vue` 与 `BaseGridColumnDialogs.vue` |
 | [`styles/`](./styles) | `baseGrid.css`、`baseGridCells.css` 与 `baseGridColumnMenu.css`，全部消费 `@linnya/renderer-ui` 语义与刻度令牌 |
 
 ## 关键不变量
@@ -29,13 +29,15 @@
 3. **选区与草稿独立于 DOM**：活动格、跨窗口选区与就地编辑草稿均按稳定的 `rowId` + `columnId` 保存在外层状态中；虚拟滚动卸载行 DOM 时不丢选区、不丢草稿。
 4. **全 13 种列类型显示、就地编辑与滚出视口规则**：
    - 全部 13 种 `BaseColumnTypeId` 均在 `DEFAULT_GRID_CELL_EDITOR_REGISTRY` 按类型登记：文本、数字、网址走格内文本输入（网址显示为安全协议可点击链接）；勾选支持单击与空格键即时切换；单选、多选、状态（默认“图形 + 文字”）、日期、日期时间、关系（搜索目标表并标出回收站目标）、交给谁、周期（显示直接使用宿主 `presentation` 文字，不在网格重算业务规则）与图片（缩略图、切封面与移除，不含上传入口）走浮层编辑器。
-   - 浮层编辑器挂在网格根节点并通过 `DropdownPanel` 传送到 `body`，独立于虚拟化行 DOM；正在编辑的格子滚出视口或被回收时，浮层保持挂载、草稿与筛选关键字不丢失、自动锚定到对应视口边缘并提供「定位回此格」按钮，用户仍可直接确认提交或按 `Esc` 放弃。
+   - 浮层编辑表面 `BaseGridEditorPopover` 由网格格子与记录详情字段共用：宽度、内边距、按实际落点翻转的展开方向、点外部提交草稿（冲突待处理时除外）、`Esc` 只关本层（经 `useEscapeLayer`）都只在这里实现一份。
+   - 浮层编辑器挂在网格根节点并传送到 `body`，独立于虚拟化行 DOM；正在编辑的格子滚出视口或被回收时，浮层保持挂载、草稿与筛选关键字不丢失、自动锚定到对应视口边缘并提供「定位回此格」按钮，用户仍可直接确认提交或按 `Esc` 放弃。
 5. **输入法、多行编辑与版本冲突**：组合输入期间阻止 `Enter`、`Tab` 与 `Escape` 触发提交或取消；多行文本在格内展开自动增高 `<textarea>`（上限为视口主体一半，`Shift+Enter` 换行、`Enter` 提交）；提交遇到 `version_conflict` 时按容器无筛选重读远端最新值与版本，保留草稿并由用户明确选择「用我的」或「用最新的」。
-5. **复制、粘贴与填充边界**：
+6. **复制、粘贴与填充边界**：
    - 复制同时写入 `text/plain`（TSV）与 `text/html`（表格），保留引号、换行、空格子与前导零，对外正文对以 `=`、`+`、`-`、`@` 等开头的非数字文本加前导 `'` 防止表格软件按公式执行，并在 `data-base-raw` 保留原值供表内回贴无损还原；跨窗口复制按块拉齐并暴露进度与取消，上限为 10,000 行 / 50,000 格。
    - 粘贴、填充（向下、向右循环照抄，不推断序列）、`Delete`/`Backspace` 选区清空与 `Cmd/Ctrl+X` 剪切（先复制成功后再清格，复制失败或取消不改动数据）统一映射到当前视图的可见行与可见列（筛选掉的行不受影响、隐藏列不占输入格、可见只读列占位并报错），非文本列按 `CellEditorRegistry` 登记的共享语义规则（复用 `@app/schemas` 数字、日期、日期时间、勾选解析及选项名匹配）转换粘贴文本，结构化列（关系、图片、交给谁、周期）允许空串清空、拒绝非空纯文本粘贴且支持同列向下无损填充；单次上限 500 行，经 `source.operations.writeCells` 原子提交（全成或全退），任一格不合格即整批不写并逐格标出真正失败的单元格（忽略仅标记为 `rolled_back` 的回滚格）。
-6. **列与行结构操作边界**：标题列固定在第一列，不可拖走、不可被其他列插到前面、不可隐藏；视图设有排序时禁止手动拖动行顺序并给出明确原因；列宽、列序、隐藏/恢复列走 `source.operations.saveViewColumns`，行新增走 `addRow`，多行删除与多行手动拖序走原子 `deleteRows` 与 `moveRows`（绝不前端逐行循环回退），删除后提供经 `restoreRow` 恢复的顶部横幅。
-7. **列头菜单与失效引用**：列改名、删除（提交后提供撤回）、编辑选项（`select`/`multi_select`/`status`）与改类型（先调用 `previewType` 展示受影响数、清空数与样例再确认；遇 `preview_stale` 自动重新预览）走 `source.columnOperations`；视图含 `invalidReferences` 时在网格顶部以 `role="status"` 明确提示。
-8. **行详情展开入口**：悬停或选中行时在冻结首列右侧显示紧凑展开按钮（使用 `@linnya/renderer-ui` 的 `IconButton` + `FullscreenIcon`），点击只向上发出 `openRowDetail(rowId)` 事件，不拦截单元格编辑也不耦合详情面板实现。
-9. **视图工具条与分组网格**：`BaseGridViewToolbar` 作为独立 UI 块导出，复用 `@linnya/renderer-ui` 的 `CommandBar`、`ToolbarButton`、`FilterMenu`、`FilterConditionChip`、`DropdownPanel`、`CustomSelect` 与 `CustomTextInput`，离散列筛选与单列非结构化分组均走 `FilterMenu`，其余/外部条件走 `FilterConditionChip` 展示与清除，排序支持最多三列标量字段，查找仅检索文本/网址列并在水位变化时重查；周期列编辑复用 `@linnya/renderer-ui` 的 `RecurrenceFields`（与一次性 `MonthCalendar`）；分组网格按 `source.groups` 扁平化为统一行高的组头行与数据行，折叠状态只在本地维护。
-10. **每格来源悬停显示**：当行窗口携带非空的 `sources[columnId]`（`user` / `run` / `generation`）时，仅在鼠标悬停该单元格且未处于格内编辑时按绝对定位浮出紧凑来源徽标并挂载 `data-linnya-tooltip` 详情；无来源或未悬停时不渲染节点、不常驻占列宽。
+7. **记录动作只有一份**：复制、在下方新建、移入回收站由 `useGridStructureOps` 执行；可用性由 `resolveRowActionAvailability` 按 `source.operations` 判断，网格行菜单与记录详情“更多”（经网格公开的 `runRecordAction`）共用同一组判断与执行。
+8. **列与行结构操作边界**：标题列固定在第一列，不可拖走、不可被其他列插到前面、不可隐藏；视图设有排序时禁止手动拖动行顺序并给出明确原因；列宽、列序、隐藏/恢复列走 `source.operations.saveViewColumns`，行新增走 `addRow`，多行删除与多行手动拖序走原子 `deleteRows` 与 `moveRows`（绝不前端逐行循环回退），删除后提供经 `restoreRow` 恢复的顶部横幅。
+9. **列头菜单与失效引用**：列改名、删除（提交后提供撤回）、编辑选项（`select`/`multi_select`/`status`）与改类型（先调用 `previewType` 展示受影响数、清空数与样例再确认；遇 `preview_stale` 自动重新预览）走 `source.columnOperations`；视图含 `invalidReferences` 时在网格顶部以 `role="status"` 明确提示。
+10. **行详情展开入口**：悬停或选中行时在冻结首列右侧显示紧凑展开按钮（使用 `@linnya/renderer-ui` 的 `IconButton` + 翻转成右侧栏的 `SidebarIcon`；`FullscreenIcon` 只留给记录详情的“放大查看”），点击只向上发出 `openRowDetail(rowId)` 事件，不拦截单元格编辑也不耦合详情面板实现。
+11. **视图工具条与分组网格**：`BaseGridViewToolbar` 作为独立 UI 块导出，复用 `@linnya/renderer-ui` 的 `CommandBar`、`ToolbarButton`、`FilterMenu`、`FilterConditionChip`、`DropdownPanel`、`CustomSelect` 与 `CustomTextInput`，离散列筛选与单列非结构化分组均走 `FilterMenu`，其余/外部条件走 `FilterConditionChip` 展示与清除，排序支持最多三列标量字段，查找仅检索文本/网址列并在水位变化时重查；周期列编辑复用 `@linnya/renderer-ui` 的 `RecurrenceFields`（与一次性 `MonthCalendar`）；分组网格按 `source.groups` 扁平化为统一行高的组头行与数据行，折叠状态只在本地维护。
+12. **每格来源悬停显示**：当行窗口携带非空的 `sources[columnId]`（`user` / `run` / `generation`）时，仅在鼠标悬停该单元格且未处于格内编辑时按绝对定位浮出紧凑来源徽标并挂载 `data-linnya-tooltip` 详情；无来源或未悬停时不渲染节点、不常驻占列宽。

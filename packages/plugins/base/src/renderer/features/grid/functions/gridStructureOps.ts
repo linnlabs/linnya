@@ -1,5 +1,5 @@
 import { clamp } from '@linnya/foundation';
-import type { BaseSort } from '@plugin/base/shared';
+import type { BaseGridOperations, BaseSort } from '@plugin/base/shared';
 import {
   defaultGridMessageTranslate,
   formatGridMessage,
@@ -12,6 +12,23 @@ export const BASE_GRID_AUTOFIT_MAX_COLUMN_WIDTH = 480;
 export const DEFAULT_MAX_ROW_STRUCTURE_BATCH = 500;
 
 export type GridDropPlacement = 'before' | 'after';
+
+/** 一条记录可做的结构动作：网格行菜单与记录详情的“更多”菜单按同一口径决定显示哪几项。 */
+export interface GridRowActionAvailability {
+  readonly canDuplicate: boolean;
+  readonly canInsertBelow: boolean;
+  readonly canDelete: boolean;
+}
+
+export function resolveRowActionAvailability(
+  operations: BaseGridOperations | undefined
+): GridRowActionAvailability {
+  return {
+    canDuplicate: Boolean(operations?.duplicateRow),
+    canInsertBelow: Boolean(operations?.addRow),
+    canDelete: Boolean(operations?.deleteRow || operations?.deleteRows),
+  };
+}
 
 export type ColumnReorderPlan =
   | {

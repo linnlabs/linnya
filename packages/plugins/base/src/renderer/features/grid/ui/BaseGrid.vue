@@ -19,6 +19,7 @@ import type {
   BaseGridDateGroupUnit,
   BaseGridRowHeight,
   BaseGridTableSource,
+  GridRowMenuActionId,
 } from '../definitions/gridTypes';
 import type { BaseGridTaskActionRequest } from '../definitions/taskTypes';
 import {
@@ -32,7 +33,10 @@ import { countFilterConditions } from '../functions/gridViewQuery';
 import type { GenerationCellState, GenerationKind } from '../functions/gridGeneration';
 import type { GridPasteLimits } from '../functions/gridPasteAndFill';
 import { resolveGridStatusBanner } from '../functions/gridStatusBanner';
-import { checkManualRowReorderAllowed } from '../functions/gridStructureOps';
+import {
+  checkManualRowReorderAllowed,
+  resolveRowActionAvailability,
+} from '../functions/gridStructureOps';
 import { useGridGeneration } from '../orchestration/useGridGeneration';
 import { useGridHoverState } from '../orchestration/useGridHoverState';
 import { useGridRuntime } from '../orchestration/useGridRuntime';
@@ -53,7 +57,7 @@ import BaseGridStatusBanners from './BaseGridStatusBanners.vue';
 import BaseGridSummaryFooter from './BaseGridSummaryFooter.vue';
 import BaseGridRowActionCell from './BaseGridRowActionCell.vue';
 import BaseGridRowNumberCell from './BaseGridRowNumberCell.vue';
-import type { GridOpenRowMenu, GridRowMenuActionId } from './BaseGridRowMenu.vue';
+import type { GridOpenRowMenu } from './BaseGridRowMenu.vue';
 import BaseGridVirtualTrack from './BaseGridVirtualTrack.vue';
 
 const emit = defineEmits<{
@@ -322,11 +326,14 @@ const canHideColumns = computed(
 const canRestoreHiddenColumns = computed(() =>
   Boolean(props.table.source.operations?.saveViewColumns)
 );
-const canInsertRows = computed(() => Boolean(props.table.source.operations?.addRow));
+const rowActionAvailability = computed(() =>
+  resolveRowActionAvailability(props.table.source.operations)
+);
+const canInsertRows = computed(() => rowActionAvailability.value.canInsertBelow);
 const canPasteTable = computed(() =>
   Boolean(props.table.source.operations?.addRow && props.table.source.operations?.writeCells)
 );
-const canDuplicateRows = computed(() => Boolean(props.table.source.operations?.duplicateRow));
+const canDuplicateRows = computed(() => rowActionAvailability.value.canDuplicate);
 const hasActiveFilter = computed(() => countFilterConditions(props.table.filter) > 0);
 const showEmptyGuide = computed(
   () => resolvedColumns.value.length > 0 && isCountLoaded.value && totalRecordCount.value === 0
@@ -378,9 +385,7 @@ function handleEmptyGuideImportCsv(): void {
 const shouldShowAddColumn = computed(
   () => props.showAddColumn ?? columnMenu.hasColumnOperations.value
 );
-const canDeleteRows = computed(() =>
-  Boolean(props.table.source.operations?.deleteRow || props.table.source.operations?.deleteRows)
-);
+const canDeleteRows = computed(() => rowActionAvailability.value.canDelete);
 const hasRowReorderPort = computed(() =>
   Boolean(props.table.source.operations?.moveRow || props.table.source.operations?.moveRows)
 );

@@ -27,6 +27,11 @@ const props = withDefaults(
     rowHeight?: BaseGridRowHeight;
     maxEditorHeight?: number;
     openUpward?: boolean;
+    /**
+     * cell：嵌在定高格子里，多行时浮起盖住下方行；in-flow：放在会随内容增高的容器里（记录详情的字段与标题），
+     * 原位增高推开下方内容，字号与行高继承所在位置。
+     */
+    layout?: 'cell' | 'in-flow';
     translate?: GridTranslateFn;
   }>(),
   {
@@ -35,6 +40,7 @@ const props = withDefaults(
     rowHeight: 36,
     maxEditorHeight: 240,
     openUpward: false,
+    layout: 'cell',
     translate: defaultGridMessageTranslate,
   }
 );
@@ -62,7 +68,8 @@ function resizeMultilineEditor(): void {
   const el = textareaRef.value;
   if (!props.multiline || !el) return;
   applyTextareaAutoResize(el, {
-    minHeight: props.rowHeight,
+    // 原位增高时高度只跟内容走，与阅读态逐行一致；格子里至少铺满一行格高。
+    minHeight: props.layout === 'in-flow' ? undefined : props.rowHeight,
     maxHeight: props.maxEditorHeight,
     scrollToBottomWhenCursorAtEnd: true,
   });
@@ -182,6 +189,7 @@ onBeforeUnmount(() => {
       'base-grid__editor-shell--conflict': Boolean(conflict),
       'base-grid__editor-shell--multiline': multiline,
       'base-grid__editor-shell--multiline-upward': multiline && openUpward,
+      'base-grid__editor-shell--in-flow': layout === 'in-flow',
     }"
     @mousedown.stop
   >

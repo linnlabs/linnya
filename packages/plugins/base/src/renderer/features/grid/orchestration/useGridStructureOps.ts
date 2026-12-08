@@ -165,16 +165,24 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
 
   // ---------- 新增一行（在指定行或当前行下方）----------
   async function insertRowBelowIndex(rowIndex: number | null): Promise<string | null> {
+    const afterRowId =
+      rowIndex !== null
+        ? (options.getCachedRow(rowIndex)?.rowId ?? (await resolveSingleRowId(rowIndex)))
+        : null;
+    return insertRowAfter(afterRowId);
+  }
+
+  /**
+   * 按稳定行 ID 在其下方新增一行；行菜单按位置解析出 ID 后也走这里，
+   * 记录详情的“更多”菜单直接拿当前记录的 ID 调用，执行逻辑只有这一份。
+   */
+  async function insertRowAfter(afterRowId: string | null): Promise<string | null> {
     const translate = getTranslate();
     const addRow = options.source.value.operations?.addRow;
     if (!addRow) {
       noticeMessage.value = formatGridMessage(translate, 'base.grid.row.insertUnavailable');
       return null;
     }
-    const afterRowId =
-      rowIndex !== null
-        ? (options.getCachedRow(rowIndex)?.rowId ?? (await resolveSingleRowId(rowIndex)))
-        : null;
 
     try {
       const receipt = await addRow({
@@ -207,15 +215,23 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
 
   // ---------- 复制指定行（落库并定位到副本）----------
   async function duplicateRowAt(rowIndex: number): Promise<string | null> {
-    const translate = getTranslate();
-    const duplicateRow = options.source.value.operations?.duplicateRow;
-    if (!duplicateRow) {
-      noticeMessage.value = formatGridMessage(translate, 'base.grid.row.duplicateUnavailable');
-      return null;
-    }
     const snapshots = await resolveRowSnapshotsForRange(rowIndex, rowIndex);
     const target = snapshots?.[0];
     if (!target) {
+      noticeMessage.value = formatGridMessage(getTranslate(), 'base.grid.row.duplicateUnavailable');
+      return null;
+    }
+    return duplicateRecord(target);
+  }
+
+  /** 按稳定行 ID 与版本复制一条记录；行菜单与记录详情共用。 */
+  async function duplicateRecord(target: {
+    readonly rowId: string;
+    readonly version: number;
+  }): Promise<string | null> {
+    const translate = getTranslate();
+    const duplicateRow = options.source.value.operations?.duplicateRow;
+    if (!duplicateRow) {
       noticeMessage.value = formatGridMessage(translate, 'base.grid.row.duplicateUnavailable');
       return null;
     }
@@ -676,7 +692,10 @@ export function useGridStructureOps(options: GridStructureOpsOptions) {
     restoreHiddenColumn: columnOps.restoreHiddenColumn,
     insertRowBelowIndex,
     insertRowBelowActive,
+    insertRowAfter,
     duplicateRowAt,
+    duplicateRecord,
+    deleteRecords: deleteRowsBySnapshots,
     deleteRowAt,
     deleteRowsBySnapshots,
     deleteSelectedRows,

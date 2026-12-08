@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { BaseWindowRow } from '@plugin/base/shared';
 import { IconButton } from '@linnya/renderer-ui';
-import { FullscreenIcon } from '@linnya/renderer-ui/icons';
+import { SidebarIcon } from '@linnya/renderer-ui/icons';
 import type { GridCellEditorRegistration } from '../definitions/cellEditorRegistry';
 import { formatGridMessage, type GridMessageKey, type GridTranslateFn } from '../definitions/gridMessages';
 import type { BaseGridColumn, BaseGridRowHeight, BaseGridTableSource } from '../definitions/gridTypes';
@@ -177,7 +177,8 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
         :data-row-id="record.rowId"
         @click.stop="emit('openRowDetail', rowIndex, record.rowId)"
       >
-        <FullscreenIcon />
+        <!-- 详情在右侧栏打开，用右侧栏图标；全屏图标只留给详情里的“放大查看”。 -->
+        <SidebarIcon class="base-grid__right-pane-icon" />
       </IconButton>
     </span>
     <div

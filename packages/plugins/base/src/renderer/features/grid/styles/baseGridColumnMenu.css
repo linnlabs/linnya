@@ -35,6 +35,12 @@
   max-width: min(320px, calc(100vw - var(--space-4)));
 }
 
+/* 详情在右侧打开：侧栏图标左右翻转成“右侧栏”，与应用顶栏右侧栏按钮的画法一致。 */
+.base-grid__right-pane-icon,
+.base-grid__menu-opt--row-open-detail svg {
+  transform: scaleX(-1);
+}
+
 .base-grid__dialog-body {
   display: flex;
   flex-direction: column;

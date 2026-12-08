@@ -498,6 +498,43 @@
   user-select: text;
 }
 
+/*
+ * 原位编辑（记录详情的字段与标题）：编辑框与阅读态同字号、同行高、同内边距，多行时原位增高推开下方内容，
+ * 不像格子里那样浮起盖住下一项。阅读态的内边距写在 recordDetail 的样式里，两边改动需要同步。
+ */
+.base-grid__editor-shell--in-flow,
+.base-grid__editor-shell--in-flow.base-grid__editor-shell--multiline {
+  position: relative;
+  top: auto;
+  left: auto;
+  z-index: auto;
+  height: auto;
+  min-height: 0;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1.5px var(--color-accent);
+}
+
+.base-grid__editor-shell--in-flow.base-grid__editor-shell--invalid {
+  box-shadow: inset 0 0 0 1.5px var(--color-error);
+}
+
+.base-grid__editor-shell--in-flow.base-grid__editor-shell--conflict {
+  box-shadow: inset 0 0 0 1.5px var(--color-warning);
+}
+
+.base-grid__editor-shell--in-flow .base-grid__editor-input,
+.base-grid__editor-shell--in-flow .base-grid__editor-textarea {
+  min-height: 0;
+  padding: var(--space-1) var(--space-1-5);
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+}
+
+.base-grid__editor-shell--in-flow .base-grid__editor-input {
+  height: auto;
+}
+
 .base-grid__editor-input--numeric {
   text-align: right;
   font-variant-numeric: tabular-nums;
