@@ -361,6 +361,10 @@ describe('Human task actions: reclaim / approve / return', () => {
       expect(form).not.toBeNull();
       const submitBtn = form.querySelector<HTMLButtonElement>('[data-detail-task-return-submit="true"]')!;
       expect(submitBtn.disabled).toBe(true);
+      // 退回表单打开时，这一区只有“确认退回”一个主操作，“通过”退为次操作。
+      const taskSection = host.querySelector<HTMLElement>('[data-detail-section="task"]')!;
+      const primaries = Array.from(taskSection.querySelectorAll('.linnya-ui-button--primary'));
+      expect(primaries).toEqual([submitBtn]);
 
       const textarea = form.querySelector<HTMLTextAreaElement>('textarea')!;
       textarea.value = '终稿缺少结尾总结段落';
@@ -401,6 +405,10 @@ describe('Human task actions: reclaim / approve / return', () => {
       expect(
         host.querySelector('[data-detail-task-disabled-reason="true"]')?.textContent?.trim()
       ).toBe(RECLAIM_DISABLED_REASON);
+      // 不可用原因只说一次：按钮上不再挂同样内容的悬停提示。
+      const lockedSection = host.querySelector<HTMLElement>('[data-detail-section="task"]')!;
+      expect(lockedSection.textContent?.split(RECLAIM_DISABLED_REASON).length).toBe(2);
+      expect(lockedSection.querySelector('[data-linnya-tooltip]')).toBeNull();
       const reclaimBtn = host.querySelector<HTMLButtonElement>(
         '[data-detail-task-action="reclaim"]'
       )!;

@@ -105,6 +105,10 @@ const visibleDisabledReasons = computed<readonly string[]>(() => {
   return list;
 });
 
+const returnFormVisible = computed(() =>
+  Boolean(returnFormOpen.value && returnAction.value?.visible && !returnAction.value.disabled)
+);
+
 const canSubmitReturn = computed(
   () =>
     !props.busy &&
@@ -199,53 +203,42 @@ function handleReturnKeydown(event: KeyboardEvent): void {
         </IconButton>
       </div>
 
+      <!--
+        不可用原因只在下方列一次（去重），按钮上不再挂同样内容的悬停提示。
+        退回表单打开时它的“确认退回”是这一区唯一的主操作，“通过”降为次操作。
+      -->
       <div v-if="hasAnyHumanAction" class="base-detail-task__actions">
-        <span
+        <BaseButton
           v-if="approveAction?.visible"
-          class="base-grid-task__action-wrap"
-          :data-linnya-tooltip="approveAction.disabled ? approveAction.disabledReason : undefined"
+          size="sm"
+          :variant="returnFormVisible ? 'secondary' : 'primary'"
+          :disabled="busy || approveAction.disabled"
+          data-detail-task-action="approve"
+          @click="emit('approve')"
         >
-          <BaseButton
-            size="sm"
-            variant="primary"
-            :disabled="busy || approveAction.disabled"
-            data-detail-task-action="approve"
-            @click="emit('approve')"
-          >
-            {{ tTask('base.grid.task.actionApprove') }}
-          </BaseButton>
-        </span>
-        <span
+          {{ tTask('base.grid.task.actionApprove') }}
+        </BaseButton>
+        <BaseButton
           v-if="returnAction?.visible"
-          class="base-grid-task__action-wrap"
-          :data-linnya-tooltip="returnAction.disabled ? returnAction.disabledReason : undefined"
+          size="sm"
+          variant="secondary"
+          :disabled="busy || returnAction.disabled"
+          data-detail-task-action="return"
+          @click="openReturnForm"
         >
-          <BaseButton
-            size="sm"
-            variant="secondary"
-            :disabled="busy || returnAction.disabled"
-            data-detail-task-action="return"
-            @click="openReturnForm"
-          >
-            {{ tTask('base.grid.task.actionReturn') }}
-          </BaseButton>
-        </span>
-        <span
+          {{ tTask('base.grid.task.actionReturn') }}
+        </BaseButton>
+        <BaseButton
           v-if="reclaimAction?.visible"
-          class="base-grid-task__action-wrap"
-          :data-linnya-tooltip="reclaimAction.disabled ? reclaimAction.disabledReason : undefined"
+          size="sm"
+          variant="ghost"
+          tone="danger"
+          :disabled="busy || reclaimAction.disabled"
+          data-detail-task-action="reclaim"
+          @click="emit('requestReclaim')"
         >
-          <BaseButton
-            size="sm"
-            variant="ghost"
-            tone="danger"
-            :disabled="busy || reclaimAction.disabled"
-            data-detail-task-action="reclaim"
-            @click="emit('requestReclaim')"
-          >
-            {{ tTask('base.grid.task.actionReclaim') }}
-          </BaseButton>
-        </span>
+          {{ tTask('base.grid.task.actionReclaim') }}
+        </BaseButton>
       </div>
 
       <p
@@ -258,7 +251,7 @@ function handleReturnKeydown(event: KeyboardEvent): void {
       </p>
 
       <div
-        v-if="returnFormOpen && returnAction?.visible && !returnAction.disabled"
+        v-if="returnFormVisible"
         ref="returnFormRef"
         class="base-detail-task__return-form"
         data-detail-task-return-form="true"
