@@ -36,7 +36,7 @@ describe('columnLayout', () => {
   });
 
   it('tracks left clip hairline on scroll and keeps right clip disabled when trailing column is non-sticky', () => {
-    // 1. 窄表放得下：两侧都不画遮挡细线，行宽撑满视口。
+    // 1. 窄表放得下：两侧都不画遮挡细线，行按内容宽排版（铺满视口交给 CSS）。
     const narrow = computeHorizontalScrollMetrics({
       frozenLeftWidth: 180,
       scrollableTotalWidth: 280,
@@ -44,7 +44,6 @@ describe('columnLayout', () => {
       viewportWidth: 1280,
       scrollLeft: 0,
     });
-    expect(narrow.renderedRowWidth).toBe(1280);
     expect(narrow.totalContentWidth).toBe(180 + 280 + BASE_GRID_ACTION_COLUMN_WIDTH);
     expect(narrow.hasLeftClip).toBe(false);
     expect(narrow.hasRightClip).toBe(false);

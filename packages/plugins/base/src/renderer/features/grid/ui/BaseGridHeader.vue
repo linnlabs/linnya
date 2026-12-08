@@ -264,7 +264,7 @@ function onHeaderDoubleClick(event: MouseEvent): void {
       class="base-grid__header-row"
       role="row"
       aria-rowindex="1"
-      :style="{ width: `${horizontalMetrics.renderedRowWidth}px` }"
+      :style="{ width: `${horizontalMetrics.totalContentWidth}px` }"
       @mousedown="onHeaderMouseDown"
       @click="onHeaderClick"
       @dblclick="onHeaderDoubleClick"

@@ -40,9 +40,15 @@
   background-color: var(--color-bg-default);
 }
 
+/*
+ * 表头行、表体、数据行与表尾“新建记录”条的内联宽度只写内容宽，视口更宽时由 min-width: 100% 铺满。
+ * 不要改回把 ResizeObserver 量到的视口宽写进行宽：容器变窄的几帧里行比容器宽，横向滚动条会闪现，
+ * 回调里改 DOM 尺寸还会引起 ResizeObserver 循环报错。
+ */
 .base-grid__header-row {
   display: flex;
   align-items: stretch;
+  min-width: 100%;
   height: var(--control-height-md);
   box-sizing: border-box;
   background-color: var(--color-bg-default);
@@ -55,6 +61,7 @@
 
 .base-grid__body {
   position: relative;
+  min-width: 100%;
   overflow-x: clip;
   overflow-y: visible;
   contain: layout style;
@@ -65,6 +72,7 @@
   top: 0;
   left: 0;
   display: flex;
+  min-width: 100%;
   align-items: stretch;
   box-sizing: border-box;
   border-bottom: var(--border-width-hairline) solid var(--color-border-light);
@@ -838,6 +846,7 @@
 .base-grid__add-row {
   position: relative;
   display: flex;
+  min-width: 100%;
   align-items: stretch;
   height: var(--control-height-lg);
   box-sizing: border-box;

@@ -45,8 +45,11 @@ export interface HorizontalScrollMetricsInput {
 }
 
 export interface HorizontalScrollMetrics {
+  /**
+   * 行号列、全部数据列与尾部操作列之和。行、表头与表尾按这个宽度排版，再用 CSS `min-width: 100%`
+   * 铺满更宽的视口；不能把量到的视口宽写回行宽，否则容器变窄的那几帧行比容器宽，横向滚动条会闪现。
+   */
   readonly totalContentWidth: number;
-  readonly renderedRowWidth: number;
   readonly maxScrollLeft: number;
   readonly scrollLeft: number;
   /** 左侧冻结列下是否有滚动列内容被挡住。 */
@@ -141,14 +144,12 @@ export function computeHorizontalScrollMetrics(
   const isActionColumnSticky = input.isActionColumnSticky ?? false;
   const totalContentWidth =
     input.frozenLeftWidth + input.scrollableTotalWidth + input.actionColumnWidth;
-  const renderedRowWidth = Math.max(viewportWidth, totalContentWidth);
   const maxScrollLeft = Math.max(0, totalContentWidth - viewportWidth);
   const scrollLeft = clamp(input.scrollLeft, 0, maxScrollLeft);
   const canClip = input.scrollableTotalWidth > 0 && maxScrollLeft > HORIZONTAL_CLIP_EPSILON_PX;
 
   return {
     totalContentWidth,
-    renderedRowWidth,
     maxScrollLeft,
     scrollLeft,
     hasLeftClip: canClip && scrollLeft > HORIZONTAL_CLIP_EPSILON_PX,

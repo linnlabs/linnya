@@ -69,12 +69,17 @@
   font-size: var(--font-size-body);
 }
 
+/*
+ * 每行卡片数按视口宽度算，卡片数又决定总高度。常显滚动条的系统上，竖向滚动条出现与否会改变内容宽度，
+ * 宽度变化又改卡片数，形成 ResizeObserver 循环；预留滚动条槽位让宽度不随内容高度变化。
+ */
 .base-gallery__viewport {
   position: relative;
   flex: 1 1 0;
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   padding: var(--space-4);
 }
 

@@ -33,7 +33,7 @@ const props = withDefaults(
     addingRow?: boolean;
     flatRowIndex: number;
     rowHeight: number;
-    renderedRowWidth: number;
+    contentWidth: number;
     physicalTop: number;
     translate?: GridTranslateFn;
   }>(),
@@ -82,7 +82,7 @@ const groupChoiceDisplay = computed(() =>
     :data-collapsed="section.collapsed ? 'true' : 'false'"
     :style="{
       height: `${rowHeight}px`,
-      width: `${renderedRowWidth}px`,
+      width: `${contentWidth}px`,
       transform: `translateY(${physicalTop}px)`,
     }"
     @click="emit('toggle', section.keyId)"

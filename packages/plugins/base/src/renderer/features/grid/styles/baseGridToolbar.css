@@ -493,6 +493,7 @@
   top: 0;
   left: 0;
   display: flex;
+  min-width: 100%;
   align-items: center;
   box-sizing: border-box;
   border-bottom: var(--border-width-hairline) solid var(--color-border-light);

@@ -362,7 +362,6 @@ const DevGridApp = defineComponent({
       getHorizontalMetrics: () =>
         gridRef.value?.getHorizontalMetrics() ?? {
           totalContentWidth: 0,
-          renderedRowWidth: 0,
           maxScrollLeft: 0,
           scrollLeft: 0,
           hasLeftClip: false,

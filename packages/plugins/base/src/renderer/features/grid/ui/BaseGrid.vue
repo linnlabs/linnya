@@ -888,7 +888,7 @@ defineExpose({
         role="rowgroup"
         :style="{
           height: `${geometry.physicalTotalHeight}px`,
-          width: `${horizontalMetrics.renderedRowWidth}px`,
+          width: `${horizontalMetrics.totalContentWidth}px`,
         }"
         @mousedown="onBodyMouseDown"
         @dblclick="onBodyDoubleClick"
@@ -909,7 +909,7 @@ defineExpose({
             :adding-row="addingGroupKeyId === item.section.keyId"
             :flat-row-index="item.slot.index"
             :row-height="props.rowHeight"
-            :rendered-row-width="horizontalMetrics.renderedRowWidth"
+            :content-width="horizontalMetrics.totalContentWidth"
             :physical-top="item.slot.physicalTop"
             :translate="translate"
             @toggle="grouping.toggleGroupCollapsed"
@@ -939,7 +939,7 @@ defineExpose({
             :data-find-match="gridFind.state.value.activeFlatRowIndex === item.slot.index ? 'true' : undefined"
             :style="{
               height: `${props.rowHeight}px`,
-              width: `${horizontalMetrics.renderedRowWidth}px`,
+              width: `${horizontalMetrics.totalContentWidth}px`,
               transform: `translateY(${item.slot.physicalTop}px)`,
             }"
           >
@@ -1107,7 +1107,7 @@ defineExpose({
       />
       <BaseGridAddRowFooter
         v-if="shouldShowAddRow"
-        :rendered-row-width="horizontalMetrics.renderedRowWidth"
+        :content-width="horizontalMetrics.totalContentWidth"
         :label="tGrid('base.grid.row.addAtBottom')"
         @add-row="emit('addRow')"
       />

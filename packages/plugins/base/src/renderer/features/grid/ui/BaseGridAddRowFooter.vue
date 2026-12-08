@@ -2,7 +2,7 @@
 import { AddIcon } from '@linnya/renderer-ui/icons';
 
 defineProps<{
-  renderedRowWidth: number;
+  contentWidth: number;
   label: string;
 }>();
 
@@ -12,7 +12,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="base-grid__add-row" :style="{ width: `${renderedRowWidth}px` }">
+  <div class="base-grid__add-row" :style="{ width: `${contentWidth}px` }">
     <button
       type="button"
       class="base-grid__add-row-trigger"
