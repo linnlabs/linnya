@@ -309,7 +309,7 @@ it('opens a view with a deleted filter, names the skipped condition and keeps th
     await baseFileHandler.open(session);
     app.mount(node);
     expect(node.querySelector('[role="status"]')?.textContent).toMatch(/复核摘要.*筛选条件已失效/u);
-    expect(node.querySelector('.base-table')?.textContent).toContain('还没有列');
+    expect(node.querySelector('.base-table')?.textContent).toContain('暂无列');
   } finally {
     app.unmount();
     await baseFileHandler.close?.(session);

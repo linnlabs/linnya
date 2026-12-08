@@ -280,7 +280,7 @@ describe('BaseBoardView', () => {
 
       const fullCard = host.querySelector<HTMLElement>('[data-board-card-row-id="r_full"]')!;
       expect(fullCard.querySelectorAll('[data-board-card-field]')).toHaveLength(6);
-      expect(fullCard.querySelector('[data-board-card-more]')?.textContent?.trim()).toBe('还有 5 项');
+      expect(fullCard.querySelector('[data-board-card-more]')?.textContent?.trim()).toBe('另有 5 个字段');
 
       const sparseCard = host.querySelector<HTMLElement>('[data-board-card-row-id="r_sparse"]')!;
       expect(sparseCard.querySelectorAll('[data-board-card-field]')).toHaveLength(2);

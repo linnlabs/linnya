@@ -216,7 +216,7 @@ describe('BaseGrid AI 生成列 stopping 结算与继续/重试交互', () => {
       const bar = host.querySelector<HTMLElement>('[data-generation-bar="true"]')!;
       expect(bar.getAttribute('data-generation-bar-state')).toBe('stopping');
       expect(bar.querySelector('.base-grid-gen__bar-text')?.textContent?.trim()).toBe(
-        '正在收尾，还剩 4 项'
+        '正在停止，仍有 4 项待处理。'
       );
       // stopping 期间禁用/隐藏继续、重试失败项、停止与关闭按钮
       expect(bar.querySelector('[data-generation-bar-stop="true"]')).toBeNull();
@@ -241,7 +241,7 @@ describe('BaseGrid AI 生成列 stopping 结算与继续/重试交互', () => {
       gridRef.value?.openGenerationRunDialog(fixture.columns[1]);
       await nextTick();
       expect(document.querySelector('[data-generation-rollout-stopping="true"]')?.textContent).toContain(
-        '正在收尾，还剩 4 项'
+        '正在停止，仍有 4 项待处理。'
       );
       expect(
         document.querySelector<HTMLButtonElement>('[data-generation-rollout-submit="true"]')?.disabled
@@ -270,7 +270,7 @@ describe('BaseGrid AI 生成列 stopping 结算与继续/重试交互', () => {
       await nextTick();
 
       expect(bar.querySelector('.base-grid-gen__bar-text')?.textContent?.trim()).toBe(
-        '正在收尾，还剩 1 项'
+        '正在停止，仍有 1 项待处理。'
       );
       expect(host.querySelector('[data-generation-header-progress="true"]')?.textContent).toContain('7/10');
       expect(host.querySelector('[data-generation-header-stop="c_ai"]')).toBeNull();
@@ -368,7 +368,7 @@ describe('BaseGrid AI 生成列 stopping 结算与继续/重试交互', () => {
       const bar = host.querySelector<HTMLElement>('[data-generation-bar="true"]')!;
       expect(bar.getAttribute('data-generation-bar-state')).toBe('stopping');
       expect(bar.querySelector('.base-grid-gen__bar-text')?.textContent?.trim()).toBe(
-        '正在收尾，还剩 3 项'
+        '正在停止，仍有 3 项待处理。'
       );
       // stopping 期间即便已有失败项：列头也不显示成“失败 1”，单格重试按钮禁用，进度条不出现继续/重试按钮
       expect(host.querySelector('[data-generation-header-failed="true"]')).toBeNull();
@@ -456,10 +456,10 @@ describe('BaseGrid AI 生成列 stopping 结算与继续/重试交互', () => {
       GENERATION_MESSAGES_EN[key as keyof typeof GENERATION_MESSAGES_EN] ?? key;
     expect(
       formatGenerationMessage(undefined, 'base.grid.generation.barStopping', { count: 4 })
-    ).toBe('正在收尾，还剩 4 项');
+    ).toBe('正在停止，仍有 4 项待处理。');
     expect(
       formatGenerationMessage(enTranslate, 'base.grid.generation.barStopping', { count: 4 })
-    ).toBe('Finishing up · 4 items remaining');
+    ).toBe('Generation is stopping. 4 items are still being processed.');
 
     const stats = computeGenerationBatchStats({
       state: 'stopping',

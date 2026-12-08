@@ -424,7 +424,7 @@ describe('BaseGalleryView', () => {
       const fullCard = host.querySelector<HTMLElement>('[data-gallery-card-row-id="g_full"]')!;
       expect(fullCard.querySelector('.base-gallery__title')?.textContent?.trim()).toBe('十一字段画廊卡');
       expect(fullCard.querySelectorAll('[data-gallery-card-field]')).toHaveLength(6);
-      expect(fullCard.querySelector('[data-gallery-card-more]')?.textContent?.trim()).toBe('还有 5 项');
+      expect(fullCard.querySelector('[data-gallery-card-more]')?.textContent?.trim()).toBe('另有 5 个字段');
 
       const sparseCard = host.querySelector<HTMLElement>('[data-gallery-card-row-id="g_sparse"]')!;
       expect(sparseCard.querySelectorAll('[data-gallery-card-field]')).toHaveLength(1);

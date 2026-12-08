@@ -565,7 +565,7 @@ describe('Image generation references from a linked table', () => {
     const { created, unmount } = mountReferenceDialog([]);
     onTestFinished(unmount);
     await choose(await openSelect(sourceLabel), reference.label);
-    expect(document.body.querySelector('[role="status"]')?.textContent).toContain('关联的表里没有图片列');
+    expect(document.body.querySelector('[role="status"]')?.textContent).toContain('关联表没有图片列。');
     expect(createButton().disabled).toBe(true);
     createButton().click();
     expect(created).toHaveLength(0);

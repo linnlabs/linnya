@@ -282,7 +282,7 @@ describe('Human task actions: reclaim / approve / return', () => {
 
       const popover = document.body.querySelector<HTMLElement>('[data-task-return-popover="true"]')!;
       expect(popover).not.toBeNull();
-      expect(popover.textContent).toContain('下次领取时交给 Agent');
+      expect(popover.textContent).toContain('下一位领取任务的 Agent 将收到退回意见');
       const submitBtn = popover.querySelector<HTMLButtonElement>('[data-task-return-submit="true"]')!;
       expect(submitBtn.disabled).toBe(true);
 

@@ -428,7 +428,7 @@ function handleRunRollout(): void {
           />
         </label>
 
-        <!-- 缺少模型配置：原样显示后端原因，并给出只派发事件的“去配置”入口位 -->
+        <!-- 缺少模型配置时显示后端原因，由宿主打开模型设置。 -->
         <div
           v-if="unavailableModelReason"
           class="base-grid-gen__model-alert"
@@ -529,13 +529,14 @@ function handleRunRollout(): void {
               data-generation-sample-one="true"
               @update:model-value="sampleMode = $event"
             >
-              {{ tGen('base.grid.generation.sampleCount', { count: 1 }) }}
+              {{ tGen('base.grid.generation.sampleOne') }}
             </CustomRadio>
           </div>
+          <p class="base-grid-gen__hint">{{ tGen('base.grid.generation.createdSampleHint') }}</p>
         </div>
       </template>
 
-      <!-- 建列成功后的试跑确认步骤：由用户二次点击直接触发宿主确认与试跑 -->
+      <!-- 建列完成后，用户另行确认是否生成首批记录。 -->
       <template v-else-if="dialog.mode === 'createdSample'">
         <div
           v-if="unavailableModelReason"
@@ -553,10 +554,6 @@ function handleRunRollout(): void {
             <template #icon><SettingsIcon /></template>
             {{ tGen('base.grid.generation.openModelSettings') }}
           </BaseButton>
-        </div>
-
-        <div class="base-grid-gen__sample-card" data-generation-created-summary="true">
-          <p class="base-grid-gen__hint">{{ tGen('base.grid.generation.createdSampleHint') }}</p>
         </div>
 
         <div class="base-grid-gen__field">
@@ -580,13 +577,15 @@ function handleRunRollout(): void {
               data-generation-sample-one="true"
               @update:model-value="sampleMode = $event"
             >
-              {{ tGen('base.grid.generation.sampleCount', { count: 1 }) }}
+              {{ tGen('base.grid.generation.sampleOne') }}
             </CustomRadio>
           </div>
+          <p class="base-grid-gen__hint" data-generation-created-summary="true">
+            {{ tGen('base.grid.generation.createdSampleHint') }}
+          </p>
         </div>
       </template>
 
-      <!-- 试跑后铺开 / 批量生成 -->
       <BaseGridGenerationRolloutPanel
         v-else-if="dialog.mode === 'run'"
         :kind="kind"
@@ -649,7 +648,7 @@ function handleRunRollout(): void {
             data-generation-start-sample="true"
             @click="handleRunSample"
           >
-            {{ tGen('base.grid.generation.sampleCount', { count: effectiveSampleLimit }) }}
+            {{ tGen('base.grid.generation.startSample') }}
           </BaseButton>
         </template>
 
@@ -675,7 +674,7 @@ function handleRunRollout(): void {
             data-generation-run-sample="true"
             @click="handleRunSample"
           >
-            {{ tGen('base.grid.generation.sampleCount', { count: effectiveSampleLimit }) }}
+            {{ tGen('base.grid.generation.startSample') }}
           </BaseButton>
           <BaseButton
             variant="primary"

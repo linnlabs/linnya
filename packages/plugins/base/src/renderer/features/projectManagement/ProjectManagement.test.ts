@@ -406,7 +406,7 @@ describe('ProjectManagement windowed rendering', () => {
     const emptyHarness = createHarness({ totalTasks: 0 });
     await flushUi();
     expect(emptyHarness.container.querySelector('.base-management__empty')?.textContent).toContain(
-      '等你处理'
+      '待处理的任务'
     );
     emptyHarness.unmount();
 

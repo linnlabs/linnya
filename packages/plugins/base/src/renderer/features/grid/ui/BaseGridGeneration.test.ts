@@ -290,7 +290,9 @@ describe('BaseGrid AI column UI', () => {
       const startSampleBtn = document.querySelector<HTMLButtonElement>(
         '[data-generation-start-sample="true"]'
       )!;
-      expect(startSampleBtn.textContent).toContain('1');
+      expect(
+        document.querySelector<HTMLInputElement>('[data-generation-sample-one="true"] input')?.checked
+      ).toBe(true);
       startSampleBtn.click();
 
       await vi.waitFor(() => {
@@ -523,7 +525,9 @@ describe('BaseGrid AI column UI', () => {
       const startSampleBtn = document.querySelector<HTMLButtonElement>(
         '[data-generation-start-sample="true"]'
       )!;
-      expect(startSampleBtn.textContent).toContain('1');
+      expect(
+        document.querySelector<HTMLInputElement>('[data-generation-sample-one="true"] input')?.checked
+      ).toBe(true);
       startSampleBtn.click();
 
       await vi.waitFor(() => {

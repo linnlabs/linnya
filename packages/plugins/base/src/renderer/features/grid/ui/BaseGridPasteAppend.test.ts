@@ -212,11 +212,11 @@ describe('paste past bottom of table', () => {
       });
       await nextTick();
 
-      // 确认前未建行、未写入，且弹出确认框提示“要新建 2 条记录再粘贴吗”，不产生 Vue 透传警告。
+      // 确认前未建行、未写入，且弹出确认框提示“继续粘贴需新建 2 条记录”，不产生 Vue 透传警告。
       expect(addRowCalls).toHaveLength(0);
       expect(writeCellsCalls).toHaveLength(0);
       expect(gridRef.value?.getPendingPasteAppend()?.missingRowCount).toBe(2);
-      expect(document.body.textContent).toContain('要新建 2 条记录再粘贴吗');
+      expect(document.body.textContent).toContain('继续粘贴需新建 2 条记录');
       expect(
         warnSpy.mock.calls.filter(args => String(args[0] ?? '').includes('Extraneous non-props'))
       ).toHaveLength(0);

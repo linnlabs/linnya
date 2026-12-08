@@ -5,7 +5,7 @@ export const MANAGEMENT_CREATE_MESSAGES_ZH = {
   newTableNamePlaceholder: '输入表名，如：项目进度',
   newTableNameRequired: '请输入表名。',
   newTableConfirm: '新建并打开',
-  newTableCreating: '正在新建…',
+  newTableCreating: '正在创建表…',
   newTableCancel: '取消',
 } as const;
 
@@ -19,7 +19,7 @@ export const MANAGEMENT_CREATE_MESSAGES_EN: Record<
   newTableNamePlaceholder: 'Enter table name, e.g. Project tracker',
   newTableNameRequired: 'Please enter a table name.',
   newTableConfirm: 'Create and open',
-  newTableCreating: 'Creating…',
+  newTableCreating: 'Creating table…',
   newTableCancel: 'Cancel',
 };
 

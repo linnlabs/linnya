@@ -157,22 +157,25 @@ function tGen(
     }}
   </p>
 
-  <div class="base-grid-gen__radio-row">
-    <CustomRadio
-      :model-value="sampleMode"
-      value="default"
-      name="gen-run-sample"
-      @update:model-value="emit('update:sampleMode', $event)"
-    >
-      {{ tGen('base.grid.generation.sampleCount', { count: defaultSampleCount }) }}
-    </CustomRadio>
-    <CustomRadio
-      :model-value="sampleMode"
-      value="one"
-      name="gen-run-sample"
-      @update:model-value="emit('update:sampleMode', $event)"
-    >
-      {{ tGen('base.grid.generation.sampleCount', { count: 1 }) }}
-    </CustomRadio>
+  <div class="base-grid-gen__field">
+    <span class="base-grid-gen__label">{{ tGen('base.grid.generation.sampleSectionLabel') }}</span>
+    <div class="base-grid-gen__radio-row">
+      <CustomRadio
+        :model-value="sampleMode"
+        value="default"
+        name="gen-run-sample"
+        @update:model-value="emit('update:sampleMode', $event)"
+      >
+        {{ tGen('base.grid.generation.sampleCount', { count: defaultSampleCount }) }}
+      </CustomRadio>
+      <CustomRadio
+        :model-value="sampleMode"
+        value="one"
+        name="gen-run-sample"
+        @update:model-value="emit('update:sampleMode', $event)"
+      >
+        {{ tGen('base.grid.generation.sampleOne') }}
+      </CustomRadio>
+    </div>
   </div>
 </template>

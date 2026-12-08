@@ -355,11 +355,11 @@ describe('useGridStructureOps', () => {
 
     expect(await ops.deleteSelectedRows()).toBe(0);
     expect(singleDeleteCalled).toBe(0);
-    expect(ops.noticeMessage.value).toContain('不能一次将多条记录移入回收站');
+    expect(ops.noticeMessage.value).toContain('不支持批量将记录移入回收站');
 
     expect(await ops.reorderRowsByIndices(0, 2, 'after')).toBe(false);
     expect(singleMoveCalled).toBe(0);
-    expect(ops.noticeMessage.value).toContain('不能一次拖动多条记录');
+    expect(ops.noticeMessage.value).toContain('不支持同时拖动多条记录');
     scope.stop();
   });
 });
