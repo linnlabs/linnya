@@ -30,17 +30,27 @@ function createSourceWithCellSources(rows: readonly BaseWindowRow[]): BaseRowWin
   };
 }
 
-describe('BaseGrid cell source hover indicator', () => {
-  it('shows cell source badge only on hovered cells with source data and never occupies permanent space', async () => {
+describe('BaseGrid cell source dot indicator', () => {
+  it('shows a corner dot only on run-sourced non-generation cells with HoverTooltip time, hides on user/generation/editing cells', async () => {
+    const now = Date.now();
     const rows: readonly BaseWindowRow[] = [
       {
         rowId: 'r0',
         version: 1,
-        cells: { c0: '人工标题', c1: 1200, c2: '无来源格' },
+        cells: { c0: '人工标题', c1: 1200, c2: '无来源格', c3: '无时间写入', c4: '生成列文本' },
         sources: {
-          c0: { kind: 'user' },
-          c1: { kind: 'run', runId: 'run_import_7' },
+          c0: { kind: 'user', writtenAt: now - 60_000 },
+          c1: { kind: 'run', runId: 'run_import_7', writtenAt: now - 12 * 60_000 },
           c2: null,
+          c3: { kind: 'run', runId: 'run_legacy' },
+          c4: {
+            kind: 'generation',
+            batchId: 'b1',
+            modelId: 'm1',
+            settingsRevision: 1,
+            inputRevision: 1,
+            writtenAt: now - 5 * 60_000,
+          },
         },
       },
     ];
@@ -48,6 +58,21 @@ describe('BaseGrid cell source hover indicator', () => {
       { id: 'c0', label: '标题', type: 'text', width: 180 },
       { id: 'c1', label: '金额', type: 'number', width: 120 },
       { id: 'c2', label: '备注', type: 'text', width: 140 },
+      { id: 'c3', label: '摘要', type: 'text', width: 140 },
+      {
+        id: 'c4',
+        label: 'AI 摘要',
+        type: 'text',
+        width: 140,
+        generation: {
+          revision: 1,
+          settings: {
+            kind: 'text',
+            template: '总结 {{1}}',
+            inputColumnIds: ['c0'],
+          },
+        },
+      },
     ];
 
     const host = document.createElement('div');
@@ -58,7 +83,7 @@ describe('BaseGrid cell source hover indicator', () => {
           table: {
             source: createSourceWithCellSources(rows),
             containerId: 'tbl_src',
-            columnIds: ['c0', 'c1', 'c2'],
+            columnIds: ['c0', 'c1', 'c2', 'c3', 'c4'],
             sorts: [],
           },
           columns,
@@ -67,17 +92,17 @@ describe('BaseGrid cell source hover indicator', () => {
 
     try {
       vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
-      vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800);
+      vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(900);
       vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(300);
-      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(800);
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(900);
       vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
         x: 0,
         y: 0,
         top: 0,
         left: 0,
-        right: 800,
+        right: 900,
         bottom: 300,
-        width: 800,
+        width: 900,
         height: 300,
         toJSON: () => ({}),
       });
@@ -85,39 +110,40 @@ describe('BaseGrid cell source hover indicator', () => {
       await nextTick();
 
       await vi.waitFor(() => {
-        expect(host.querySelector('.base-grid__cell[data-column-id="c1"]')).not.toBeNull();
+        expect(host.querySelector('.base-grid__cell[data-column-id="c3"]')).not.toBeNull();
       });
 
-      // 未悬停时全表零来源徽标（不常驻占位）。
-      expect(host.querySelectorAll('[data-cell-source="true"]')).toHaveLength(0);
+      // 静止态即只在 kind === 'run' 的非生成列格（c1、c3）渲染 6px 小点，不渲染文字徽标。
+      const dots = Array.from(host.querySelectorAll<HTMLElement>('[data-cell-source="true"]'));
+      expect(dots).toHaveLength(2);
 
-      // 悬停 c1（run 来源）：显示 Agent 徽标与完整 runId 提示。
-      const c1 = host.querySelector<HTMLElement>('.base-grid__cell[data-column-id="c1"]')!;
-      c1.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
-      await nextTick();
-      const badgeRun = c1.querySelector<HTMLElement>('[data-cell-source="true"]');
-      expect(badgeRun?.dataset.cellSourceKind).toBe('run');
-      expect(badgeRun?.getAttribute('data-linnya-tooltip')).toContain('run_import_7');
-
-      // 悬停 c2（来源为 null）：不渲染来源徽标。
-      const c2 = host.querySelector<HTMLElement>('.base-grid__cell[data-column-id="c2"]')!;
-      c2.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
-      await nextTick();
-      expect(host.querySelectorAll('[data-cell-source="true"]')).toHaveLength(0);
-
-      // 悬停冻结首列 c0（user 来源）：显示人工徽标；鼠标离开表体后消失。
       const c0 = host.querySelector<HTMLElement>('.base-grid__cell[data-column-id="c0"]')!;
-      c0.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
-      await nextTick();
-      expect(c0.querySelector<HTMLElement>('[data-cell-source="true"]')?.dataset.cellSourceKind).toBe(
-        'user'
-      );
+      const c1 = host.querySelector<HTMLElement>('.base-grid__cell[data-column-id="c1"]')!;
+      const c2 = host.querySelector<HTMLElement>('.base-grid__cell[data-column-id="c2"]')!;
+      const c3 = host.querySelector<HTMLElement>('.base-grid__cell[data-column-id="c3"]')!;
+      const c4 = host.querySelector<HTMLElement>('.base-grid__cell[data-column-id="c4"]')!;
 
-      host
-        .querySelector<HTMLElement>('.base-grid__body')
-        ?.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+      // c1 带 writtenAt：悬停提示包含“Agent 写入 · 12 分钟前”，元素内无文字。
+      const dot1 = c1.querySelector<HTMLElement>('[data-cell-source="true"]');
+      expect(dot1?.dataset.cellSourceKind).toBe('run');
+      expect(dot1?.textContent?.trim()).toBe('');
+      expect(dot1?.getAttribute('data-linnya-tooltip')).toBe('Agent 写入 · 12 分钟前');
+
+      // c3 无 writtenAt：只写“Agent 写入”。
+      const dot3 = c3.querySelector<HTMLElement>('[data-cell-source="true"]');
+      expect(dot3?.getAttribute('data-linnya-tooltip')).toBe('Agent 写入');
+
+      // 人写的 c0、空来源 c2、生成列 c4 即使悬停也不出现来源标记或“人工”文字徽标。
+      for (const cell of [c0, c2, c4]) {
+        cell.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+        await nextTick();
+        expect(cell.querySelector('[data-cell-source="true"]')).toBeNull();
+      }
+
+      // 进入行内编辑态时隐藏来源小点。
+      c1.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
       await nextTick();
-      expect(host.querySelectorAll('[data-cell-source="true"]')).toHaveLength(0);
+      expect(c1.querySelector('[data-cell-source="true"]')).toBeNull();
     } finally {
       app.unmount();
       host.remove();

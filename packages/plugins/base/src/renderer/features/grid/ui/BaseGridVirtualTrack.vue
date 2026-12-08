@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { BaseWindowRow } from '@plugin/base/shared';
-import type { SemanticRecordCellSource } from '@plugin/backend/semanticRecords';
 import type { GridCellEditorRegistration } from '../definitions/cellEditorRegistry';
 import type { GridTranslateFn } from '../definitions/gridMessages';
 import type { BaseGridColumn, BaseGridRowHeight, BaseGridTableSource } from '../definitions/gridTypes';
@@ -60,11 +59,6 @@ const props = defineProps<{
   ) => GenerationCellState | null;
   isGenerationColumnActive?: (columnId: string) => boolean;
   isCellHoveredOrActive: (rowIndex: number, columnId: string) => boolean;
-  getHoveredCellSource: (
-    rowIndex: number,
-    record: BaseWindowRow | undefined,
-    columnId: string
-  ) => SemanticRecordCellSource | null;
 }>();
 
 const emit = defineEmits<{
@@ -220,8 +214,12 @@ const emit = defineEmits<{
         @open-model-settings="emit('openModelSettings', $event)"
       />
       <BaseGridCellSourceBadge
-        v-else-if="props.getHoveredCellSource(props.rowIndex, props.record, entry.column.id)"
-        :source="props.getHoveredCellSource(props.rowIndex, props.record, entry.column.id)"
+        v-else-if="
+          !entry.column.generation &&
+          !props.isInlineEditingCell(props.record?.rowId, entry.column.id) &&
+          props.record?.sources?.[entry.column.id]?.kind === 'run'
+        "
+        :source="props.record.sources[entry.column.id]"
         :translate="props.translate"
       />
       <div

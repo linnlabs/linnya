@@ -5,36 +5,28 @@ import {
   defaultGridMessageTranslate,
   type GridTranslateFn,
 } from '../definitions/gridMessages';
-import { formatCellSourceSummary } from '../functions/gridCellSource';
+import { formatAgentCellSourceTooltip } from '../functions/gridCellSource';
 
 const props = withDefaults(
   defineProps<{
     source: SemanticRecordCellSource | null | undefined;
-    withExpand?: boolean;
     translate?: GridTranslateFn;
   }>(),
   {
-    withExpand: false,
     translate: defaultGridMessageTranslate,
   }
 );
 
-const summary = computed(() => formatCellSourceSummary(props.source, props.translate));
+const tooltipText = computed(() => formatAgentCellSourceTooltip(props.source, props.translate));
 </script>
 
 <template>
   <span
-    v-if="summary"
-    class="base-grid__cell-source"
-    :class="[
-      `base-grid__cell-source--${summary.kind}`,
-      { 'base-grid__cell-source--with-expand': withExpand },
-    ]"
+    v-if="tooltipText"
+    class="base-grid__cell-source-dot"
     data-cell-source="true"
-    :data-cell-source-kind="summary.kind"
-    :data-linnya-tooltip="summary.detailText"
-    :aria-label="summary.detailText"
-  >
-    {{ summary.shortLabel }}
-  </span>
+    data-cell-source-kind="run"
+    :data-linnya-tooltip="tooltipText"
+    :aria-label="tooltipText"
+  />
 </template>

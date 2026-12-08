@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { SemanticRecordCellSource } from '@plugin/backend/semanticRecords';
 import type { BaseWindowRow } from '@plugin/base/shared';
 import { IconButton } from '@linnya/renderer-ui';
 import { FullscreenIcon } from '@linnya/renderer-ui/icons';
@@ -30,7 +29,6 @@ const props = defineProps<{
   isEditing: boolean;
   activeEditErrorMessage: string | null;
   showExpandButton: boolean;
-  hoveredSource: SemanticRecordCellSource | null;
   isActive: boolean;
   isSelected: boolean;
   isRowChecked?: boolean;
@@ -131,9 +129,8 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
     </span>
     <template v-else>{{ plainText }}</template>
     <BaseGridCellSourceBadge
-      v-if="hoveredSource"
-      :source="hoveredSource"
-      :with-expand="showExpandButton"
+      v-if="!isEditing && !column.generation && record?.sources?.[column.id]?.kind === 'run'"
+      :source="record.sources[column.id]"
       :translate="translate"
     />
     <span

@@ -520,7 +520,10 @@ export type {
   GridGroupSubBucket,
   ResolvedGroupedFlatRow,
 } from './functions/gridGrouping';
-export { formatCellSourceSummary } from './functions/gridCellSource';
+export {
+  formatAgentCellSourceTooltip,
+  formatCellSourceSummary,
+} from './functions/gridCellSource';
 export type { GridCellSourceSummary } from './functions/gridCellSource';
 export {
   CARD_MAX_VISIBLE_FIELDS,

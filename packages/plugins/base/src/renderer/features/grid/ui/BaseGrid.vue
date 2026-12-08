@@ -376,7 +376,6 @@ const {
   hoveredCell,
   onBodyMouseMove,
   onBodyMouseLeave,
-  getHoveredCellSource,
   shouldShowRowDragHandle,
   shouldShowRowExpandButton,
 } = useGridHoverState({
@@ -384,7 +383,6 @@ const {
   getDraggedRowIndex: () => structureOps.rowDrag.value?.draggedRowIndex ?? null,
   isRowActive,
   isRowEditing,
-  isInlineEditingCell,
 });
 
 const allColumns = computed(() => [...resolvedColumns.value, ...hiddenColumns.value]);
@@ -848,7 +846,6 @@ defineExpose({
             :is-editing="isInlineEditingCell(item.record?.rowId, columnSplit.frozenLeftColumn.id)"
             :active-edit-error-message="activeEditErrorMessage"
             :show-expand-button="shouldShowRowExpandButton(item.slot.index, item.record?.rowId)"
-            :hovered-source="getHoveredCellSource(item.slot.index, item.record, columnSplit.frozenLeftColumn.id)"
             :is-active="isGridCellActive(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id)"
             :is-selected="isGridCellSelected(item.slot.index, item.record?.rowId ?? null, columnSplit.frozenLeftColumn.id, 0)"
             :is-row-checked="rowSelection.isChecked(item.record?.rowId)"
@@ -893,7 +890,6 @@ defineExpose({
             :get-visible-generation-badge="getVisibleGenerationBadge"
             :is-generation-column-active="isGenerationColumnActive"
             :is-cell-hovered-or-active="isCellHoveredOrActive"
-            :get-hovered-cell-source="getHoveredCellSource"
             @update:draft="editController.setDraft"
             @commit="handleEditorCommit"
             @cancel="handleEditorCancel"

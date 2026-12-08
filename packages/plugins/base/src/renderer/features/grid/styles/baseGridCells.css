@@ -26,45 +26,23 @@
   background-color: var(--color-bg-default);
 }
 
-.base-grid__cell-source {
+/* Agent 写入来源小点：6px 圆点固定在格子右上角（距上、右各 4px），伪元素将悬停命中区扩到 18px。 */
+.base-grid__cell-source-dot {
   position: absolute;
-  top: 50%;
-  right: var(--space-1-5);
+  top: var(--space-1);
+  right: var(--space-1);
   z-index: 2;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 var(--space-1-5);
-  transform: translateY(-50%);
-  border: var(--border-width-hairline) solid var(--color-border-light);
+  width: var(--space-1-5);
+  height: var(--space-1-5);
   border-radius: var(--radius-full);
-  background-color: var(--color-bg-elevated);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
+  background-color: var(--color-accent);
   pointer-events: auto;
-  white-space: nowrap;
 }
 
-.base-grid__cell-source--with-expand {
-  right: var(--space-8);
-}
-
-/* 右对齐数值格将来源徽标放在左侧空白处，避免遮挡右侧数字。 */
-.base-grid__cell--numeric .base-grid__cell-source {
-  right: auto;
-  left: var(--space-1-5);
-}
-
-.base-grid__cell-source--run {
-  border-color: var(--color-border-accent-light);
-  background-color: var(--color-accent-bg-subtle);
-  color: var(--color-accent);
-}
-
-.base-grid__cell-source--generation {
-  border-color: var(--color-warning);
-  background-color: var(--color-warning-bg);
-  color: var(--color-warning-text);
+.base-grid__cell-source-dot::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--space-1-5));
 }
 
 .base-grid__cell-url {
