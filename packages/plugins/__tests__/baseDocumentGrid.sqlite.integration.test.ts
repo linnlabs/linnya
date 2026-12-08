@@ -554,11 +554,15 @@ it('refreshes two open pages from committed SQLite changes and preserves a draft
     expect(input.value).toBe('本页草稿');
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await vi.waitFor(() => {
-      expect(a.querySelector('[data-conflict-latest]')?.textContent?.trim()).toBe('另一页已确认');
-      expect(a.querySelector('[data-conflict-draft]')?.textContent?.trim()).toBe('本页草稿');
+      expect(document.body.querySelector('[data-conflict-latest]')?.textContent?.trim()).toBe(
+        '另一页已确认'
+      );
+      expect(document.body.querySelector('[data-conflict-draft]')?.textContent?.trim()).toBe(
+        '本页草稿'
+      );
     });
     expect(records.read(id)?.values[field]).toBe('另一页已确认');
-    a.querySelector<HTMLButtonElement>('[data-conflict-action=use-latest]')?.click();
+    document.body.querySelector<HTMLButtonElement>('[data-conflict-action=use-latest]')?.click();
     await vi.waitFor(() => {
       expect(cell(a)?.textContent?.trim()).toBe('另一页已确认');
       expect(a.querySelector('[role=columnheader][data-column-id]')?.textContent).toContain('已改名的说明');
