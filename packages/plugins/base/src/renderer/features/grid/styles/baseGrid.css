@@ -220,6 +220,11 @@
 .base-grid__row:hover .base-grid__cell[data-fill-preview='true'] {
   --base-grid-hover-layer: none;
   --base-grid-selection-layer: linear-gradient(var(--color-accent-bg-hover), var(--color-accent-bg-hover));
+  /* 只在更亮的悬停底上提亮次要文字，保持和正文的层级差。 */
+  --base-grid-selected-secondary: light-dark(
+    var(--color-text-secondary),
+    color-mix(in srgb, var(--color-text-secondary) 80%, var(--color-text-primary))
+  );
 }
 
 .base-grid__cell[data-active='true'] {
