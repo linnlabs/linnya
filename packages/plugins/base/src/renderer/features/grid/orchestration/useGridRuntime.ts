@@ -294,6 +294,12 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     onClearRequested: () => {
       void pasteAndFill.clearSelection();
     },
+    onFillDownRequested: () => {
+      void pasteAndFill.fillDownSelection();
+    },
+    onInsertRowBelowRequested: () => {
+      void insertRowBelowActiveAndSelectFirstCell();
+    },
     onFindRequested: () => {
       gridFind.openFind();
     },
@@ -904,6 +910,17 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       editController.session.value &&
         (activeEl instanceof HTMLInputElement || activeEl instanceof HTMLTextAreaElement)
     );
+  }
+
+  async function insertRowBelowActiveAndSelectFirstCell(): Promise<string | null> {
+    if (!sourceRef.value.operations?.addRow) return null;
+    const newRowId = await structureOps.insertRowBelowActive();
+    if (!newRowId) return null;
+    const active = selectionAndKeyboard.selectionState.value.active;
+    if (active && active.rowId === newRowId) {
+      selectionAndKeyboard.selectRowFirstCell(active.rowIndex, newRowId);
+    }
+    return newRowId;
   }
 
   async function cutSelection(): Promise<boolean> {

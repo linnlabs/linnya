@@ -664,7 +664,12 @@ export function planFillCellChanges(input: {
         return { ok: true, value: null };
       }
       const rawSourceValue = sourceRow.cells[sourceCol.id];
-      if (canCopyTypedFillValueDirectly(sourceCol, column)) {
+      const hasCorruptNumberValue =
+        column.type === 'number' &&
+        rawSourceValue !== null &&
+        rawSourceValue !== undefined &&
+        (typeof rawSourceValue !== 'number' || !Number.isFinite(rawSourceValue));
+      if (!hasCorruptNumberValue && canCopyTypedFillValueDirectly(sourceCol, column)) {
         return {
           ok: true,
           value: rawSourceValue === undefined ? null : cloneJsonValue(rawSourceValue),

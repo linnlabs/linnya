@@ -1,4 +1,5 @@
 import { clamp } from '@linnya/foundation';
+import { isModalOverlayOpen } from '@linnya/renderer-ui';
 import type { BaseRowWindowSource, BaseSort, BaseView } from '@plugin/base/shared';
 import {
   computed,
@@ -81,6 +82,8 @@ export interface GridSelectionAndKeyboardOptions {
   readonly onCopyRequested?: () => void;
   readonly onCutRequested?: () => void;
   readonly onClearRequested?: () => void;
+  readonly onFillDownRequested?: () => void;
+  readonly onInsertRowBelowRequested?: () => void;
   readonly onFindRequested?: () => void;
   readonly onOpenRowDetailRequested?: (rowIndex: number, rowId: string) => void;
 }
@@ -462,6 +465,19 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     void options.editController.commitEdit();
   }
 
+  function isGridShortcutBlocked(event: KeyboardEvent): boolean {
+    if (event.isComposing || event.key === 'Process' || event.keyCode === 229) return true;
+    if (options.editController.session.value !== null) return true;
+    if (
+      event.target instanceof HTMLElement &&
+      event.target.closest('input, textarea, [contenteditable="true"]')
+    ) {
+      return true;
+    }
+    if (typeof window !== 'undefined' && isModalOverlayOpen()) return true;
+    return false;
+  }
+
   function onViewportKeydown(event: KeyboardEvent): void {
     const primaryModKey = event.metaKey || event.ctrlKey;
     if (
@@ -480,12 +496,21 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
 
     const offscreenSession = options.editController.session.value;
     if (offscreenSession) {
+      if (event.isComposing || event.key === 'Process' || event.keyCode === 229) {
+        return;
+      }
       if (event.key === 'Escape') {
         event.preventDefault();
         handleEditorCancel();
         return;
       }
-      if (event.key === 'Enter') {
+      if (
+        event.key === 'Enter' &&
+        !event.shiftKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey
+      ) {
         event.preventDefault();
         options.revealCell(
           offscreenSession.rowIndex,
@@ -518,6 +543,20 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
         options.onCutRequested();
         return;
       }
+      if (lowerKey === 'd' && !isGridShortcutBlocked(event) && options.onFillDownRequested) {
+        event.preventDefault();
+        options.onFillDownRequested();
+        return;
+      }
+      if (lowerKey === 'e' && !isGridShortcutBlocked(event) && options.onOpenRowDetailRequested) {
+        const active = selectionState.value.active;
+        const rowId = active ? (active.rowId ?? options.resolveRowIdAt(active.rowIndex)) : null;
+        if (active && rowId) {
+          event.preventDefault();
+          options.onOpenRowDetailRequested(active.rowIndex, rowId);
+          return;
+        }
+      }
     }
 
     if (
@@ -535,7 +574,29 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
       return;
     }
 
-    if (event.key === 'Enter' || event.key === 'F2') {
+    if (
+      event.key === 'Enter' &&
+      event.shiftKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !isGridShortcutBlocked(event)
+    ) {
+      if (options.onInsertRowBelowRequested) {
+        event.preventDefault();
+        options.onInsertRowBelowRequested();
+      }
+      return;
+    }
+
+    if (
+      !event.shiftKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !event.isComposing &&
+      (event.key === 'Enter' || event.key === 'F2')
+    ) {
       if (startActiveCellEdit()) {
         event.preventDefault();
       }
@@ -655,6 +716,22 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     options.applyLogicalScrollTop(target * options.geometry.value.rowHeight);
   }
 
+  function selectRowFirstCell(rowIndex: number, preferredRowId?: string): void {
+    const count = options.rowCount.value;
+    const firstColId = options.allColumnIds.value[0];
+    if (count <= 0 || !firstColId) return;
+    const target = clamp(Math.floor(rowIndex), 0, count - 1);
+    selectionState.value = selectSingleCell({
+      rowId: preferredRowId ?? options.resolveRowIdAt(target),
+      columnId: firstColId,
+      rowIndex: target,
+      columnIndex: 0,
+    });
+    options.revealCell(target, 0);
+    hadGridFocus = true;
+    void focusActiveCellDom();
+  }
+
   function selectRowForMenu(rowIndex: number, rowId: string): void {
     const bounds = selectionBounds.value;
     if (bounds && bounds.rowCount > 1 && rowIndex >= bounds.startRow && rowIndex <= bounds.endRow) {
@@ -700,6 +777,7 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     isActiveCellMounted,
     resetSelection,
     selectRangeBounds,
+    selectRowFirstCell,
     selectRowForMenu,
     relocateSelectionByStableIds,
     focusActiveCellDom,

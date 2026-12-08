@@ -919,6 +919,36 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
     return commitFillPreview(preview);
   }
 
+  /**
+   * ⌘D / Ctrl+D 向下填充：将当前矩形选区第一行的值批量填充到选区其余行，
+   * 复用填充柄与粘贴的校验、原子 writeCells 与撤销栈。
+   */
+  async function fillDownSelection(): Promise<boolean> {
+    const bounds = options.selectionBounds.value;
+    if (!bounds || bounds.endRow <= bounds.startRow) return false;
+    return commitFillPreview({
+      direction: 'down',
+      sourceBounds: {
+        startRow: bounds.startRow,
+        endRow: bounds.startRow,
+        startCol: bounds.startCol,
+        endCol: bounds.endCol,
+      },
+      targetBounds: {
+        startRow: bounds.startRow + 1,
+        endRow: bounds.endRow,
+        startCol: bounds.startCol,
+        endCol: bounds.endCol,
+      },
+      fullBounds: {
+        startRow: bounds.startRow,
+        endRow: bounds.endRow,
+        startCol: bounds.startCol,
+        endCol: bounds.endCol,
+      },
+    });
+  }
+
   onBeforeUnmount(() => {
     cleanupFillListeners();
     activeFillSource = null;
@@ -942,5 +972,6 @@ export function useGridPasteAndFill(options: GridPasteAndFillOptions) {
     handleNativePasteEvent,
     onFillHandleMouseDown,
     fillToCell,
+    fillDownSelection,
   };
 }
