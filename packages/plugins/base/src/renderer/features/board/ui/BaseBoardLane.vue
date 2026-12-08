@@ -25,7 +25,11 @@ import {
 } from '../../grid';
 import { defaultBoardTranslate, formatBoardMessage } from '../definitions/boardMessages';
 import type { BaseBoardDragState, BaseBoardLane, BaseBoardLaneMetrics } from '../definitions/boardTypes';
-import { computeBoardCardSlotPitch, computeBoardLaneVirtualWindow } from '../functions/boardModel';
+import {
+  computeBoardCardHeightForFields,
+  computeBoardCardSlotPitch,
+  computeBoardLaneDynamicWindow,
+} from '../functions/boardModel';
 
 const props = withDefaults(
   defineProps<{
@@ -127,16 +131,86 @@ const viewportHeight = shallowRef(560);
 const scrollTop = shallowRef(0);
 let resizeObserver: ResizeObserver | null = null;
 
-const pitch = computed(() => computeBoardCardSlotPitch(props.cardColumns.length));
-const cardWindow = computed(() =>
-  computeBoardLaneVirtualWindow({
+const defaultCardHeight = computed(
+  () => computeBoardCardSlotPitch(Math.min(props.cardColumns.length, 2)).cardHeight
+);
+
+const measuredHeights = new Map<number, number>();
+let lastHeightCacheScope = '';
+
+const cardWindow = computed(() => {
+  void props.revision;
+  const scopeKey = `${props.lane.keyId}|${props.cardColumns.map(c => c.id).join(',')}`;
+  if (scopeKey !== lastHeightCacheScope) {
+    measuredHeights.clear();
+    lastHeightCacheScope = scopeKey;
+  }
+
+  // 清除越界条目并刷新仍在缓存中的行高度，避免字段值编辑后保留旧高度。
+  for (const idx of Array.from(measuredHeights.keys())) {
+    if (idx >= props.lane.count) {
+      measuredHeights.delete(idx);
+      continue;
+    }
+    const existingRow = props.getCard(props.lane.keyId, idx);
+    if (existingRow) {
+      const fields = resolveVisibleCardFields({
+        row: existingRow,
+        columns: props.cardColumns,
+        editorRegistry: props.editorRegistry,
+        translate: props.translate,
+      });
+      measuredHeights.set(
+        idx,
+        computeBoardCardHeightForFields(fields.visible.length, fields.omittedCount > 0)
+      );
+    }
+  }
+
+  const measureRange = (first: number, last: number): boolean => {
+    let changed = false;
+    for (let idx = first; idx <= last; idx += 1) {
+      const row = props.getCard(props.lane.keyId, idx);
+      if (!row) continue;
+      const fields = resolveVisibleCardFields({
+        row,
+        columns: props.cardColumns,
+        editorRegistry: props.editorRegistry,
+        translate: props.translate,
+      });
+      const nextHeight = computeBoardCardHeightForFields(
+        fields.visible.length,
+        fields.omittedCount > 0
+      );
+      if (measuredHeights.get(idx) !== nextHeight) {
+        measuredHeights.set(idx, nextHeight);
+        changed = true;
+      }
+    }
+    return changed;
+  };
+
+  let win = computeBoardLaneDynamicWindow({
     totalCount: props.lane.count,
-    slotPitch: pitch.value.slotPitch,
+    defaultCardHeight: defaultCardHeight.value,
+    measuredHeights,
     viewportHeight: viewportHeight.value,
     scrollTop: scrollTop.value,
     overscan: 4,
-  })
-);
+  });
+
+  if (win.slots.length > 0 && measureRange(win.renderFirst, win.renderLast)) {
+    win = computeBoardLaneDynamicWindow({
+      totalCount: props.lane.count,
+      defaultCardHeight: defaultCardHeight.value,
+      measuredHeights,
+      viewportHeight: viewportHeight.value,
+      scrollTop: scrollTop.value,
+      overscan: 4,
+    });
+  }
+  return win;
+});
 
 const renderedCards = computed(() => {
   void props.revision;
@@ -249,11 +323,11 @@ function scrollToCard(cardIndex: number): void {
   const el = viewportRef.value;
   if (!el || props.lane.count === 0) return;
   const clamped = Math.max(0, Math.min(props.lane.count - 1, cardIndex));
-  const top = clamped * pitch.value.slotPitch;
-  if (top < el.scrollTop) {
-    el.scrollTop = top;
-  } else if (top + pitch.value.cardHeight > el.scrollTop + viewportHeight.value) {
-    el.scrollTop = Math.max(0, top + pitch.value.slotPitch - viewportHeight.value);
+  const bounds = cardWindow.value.getSlotBounds(clamped);
+  if (bounds.top < el.scrollTop) {
+    el.scrollTop = bounds.top;
+  } else if (bounds.top + bounds.cardHeight > el.scrollTop + viewportHeight.value) {
+    el.scrollTop = Math.max(0, bounds.top + bounds.slotPitch - viewportHeight.value);
   }
   scrollTop.value = el.scrollTop;
   emitViewportDemand();
@@ -455,7 +529,7 @@ defineExpose({ scrollToCard, scrollToFraction, focusCardAt, getMetrics });
           class="base-board__card-slot"
           :data-drop-side="cardDropSide(item.slot.index)"
           :style="{
-            height: `${pitch.cardHeight}px`,
+            height: `${item.slot.cardHeight}px`,
             transform: `translateY(${item.slot.top}px)`,
           }"
         >

@@ -194,7 +194,7 @@ describe('BaseBoardView', () => {
     const source: BaseRowWindowSource = {
       async groups() {
         return {
-          groups: [{ key: 'st_todo', count: 2 }],
+          groups: [{ key: 'st_todo', count: 3 }],
           version: { dataRevision: 1, definitionRevision: 1, orderRevision: 1 },
         };
       },
@@ -224,12 +224,22 @@ describe('BaseBoardView', () => {
                 f3: '仅有两项之二',
               },
             },
+            {
+              rowId: 'r_empty',
+              version: 1,
+              cells: {
+                c0: '仅标题卡片',
+                c2: 'st_todo',
+                f0: '',
+                f1: null,
+              },
+            },
           ],
           nextCursor: null,
         };
       },
       async count() {
-        return 2;
+        return 3;
       },
       async locate() {
         return 0;
@@ -265,6 +275,7 @@ describe('BaseBoardView', () => {
       await vi.waitFor(() => {
         expect(host.querySelector('[data-board-card-row-id="r_full"]')).not.toBeNull();
         expect(host.querySelector('[data-board-card-row-id="r_sparse"]')).not.toBeNull();
+        expect(host.querySelector('[data-board-card-row-id="r_empty"]')).not.toBeNull();
       });
 
       const fullCard = host.querySelector<HTMLElement>('[data-board-card-row-id="r_full"]')!;
@@ -275,9 +286,21 @@ describe('BaseBoardView', () => {
       expect(sparseCard.querySelectorAll('[data-board-card-field]')).toHaveLength(2);
       expect(sparseCard.querySelector('[data-board-card-more]')).toBeNull();
 
-      // 槽位高度为 11 字段配置（6 字段 + 省略行）预留足够空间，不被固定截断。
-      const slot = fullCard.closest<HTMLElement>('.base-board__card-slot')!;
-      expect(Number.parseInt(slot.style.height, 10)).toBeGreaterThanOrEqual(220);
+      const emptyCard = host.querySelector<HTMLElement>('[data-board-card-row-id="r_empty"]')!;
+      expect(emptyCard.querySelectorAll('[data-board-card-field]')).toHaveLength(0);
+      expect(emptyCard.querySelector('.base-board__card-fields')).toBeNull();
+
+      // 卡片高度严格按各自非空字段数收缩，不再为空字段预留固定高度。
+      const fullSlot = fullCard.closest<HTMLElement>('.base-board__card-slot')!;
+      const sparseSlot = sparseCard.closest<HTMLElement>('.base-board__card-slot')!;
+      const emptySlot = emptyCard.closest<HTMLElement>('.base-board__card-slot')!;
+      const fullHeight = Number.parseInt(fullSlot.style.height, 10);
+      const sparseHeight = Number.parseInt(sparseSlot.style.height, 10);
+      const emptyHeight = Number.parseInt(emptySlot.style.height, 10);
+      expect(fullHeight).toBeGreaterThanOrEqual(220);
+      expect(sparseHeight).toBeLessThan(fullHeight);
+      expect(emptyHeight).toBeLessThan(sparseHeight);
+      expect(emptyHeight).toBe(48);
     } finally {
       app.unmount();
       host.remove();

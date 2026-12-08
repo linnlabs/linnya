@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { BaseGridColumn } from '../../grid';
 import {
   buildBoardLanes,
+  computeBoardCardHeightForFields,
   computeBoardCardSlotPitch,
   computeBoardIntraLaneAfterRowId,
+  computeBoardLaneDynamicWindow,
   listBoardGroupableColumns,
   resolveBoardCardColumns,
   resolveBoardGroupColumn,
@@ -87,5 +89,35 @@ describe('boardModel', () => {
         getRowIdAt: i => ids[i],
       })
     ).toBe('r2');
+  });
+
+  it('sizes board cards per actual non-empty field count so empty fields reserve zero height', () => {
+    const emptyHeight = computeBoardCardHeightForFields(0, false);
+    const twoFieldsHeight = computeBoardCardHeightForFields(2, false);
+    const fullOverflowHeight = computeBoardCardHeightForFields(6, true);
+    expect(emptyHeight).toBe(48);
+    expect(twoFieldsHeight).toBeGreaterThan(emptyHeight);
+    expect(fullOverflowHeight).toBeGreaterThan(twoFieldsHeight);
+
+    const measured = new Map<number, number>([
+      [0, fullOverflowHeight],
+      [1, emptyHeight],
+      [2, twoFieldsHeight],
+    ]);
+    const win = computeBoardLaneDynamicWindow({
+      totalCount: 3,
+      defaultCardHeight: twoFieldsHeight,
+      measuredHeights: measured,
+      viewportHeight: 600,
+      scrollTop: 0,
+    });
+    expect(win.slots.map(s => s.cardHeight)).toEqual([
+      fullOverflowHeight,
+      emptyHeight,
+      twoFieldsHeight,
+    ]);
+    expect(win.slots[0].top).toBe(0);
+    expect(win.slots[1].top).toBe(fullOverflowHeight + 8);
+    expect(win.slots[2].top).toBe(fullOverflowHeight + 8 + emptyHeight + 8);
   });
 });

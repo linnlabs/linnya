@@ -524,6 +524,7 @@ export { formatCellSourceSummary } from './functions/gridCellSource';
 export type { GridCellSourceSummary } from './functions/gridCellSource';
 export {
   CARD_MAX_VISIBLE_FIELDS,
+  computeActualCardFieldsBlockHeight,
   computeCardFieldsBlockHeight,
   hasCardFieldValue,
   resolveVisibleCardFields,

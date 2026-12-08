@@ -1,5 +1,6 @@
 import type { SemanticRecordGroupKey } from '@app/schemas/semantic-field-values';
 import {
+  computeActualCardFieldsBlockHeight,
   computeCardFieldsBlockHeight,
   serializeGroupKey,
   type BaseGridColumn,
@@ -131,8 +132,22 @@ export function resolveBoardCardColumns(
 }
 
 /**
- * 统一槽位高度模型：按视图配置的卡片字段数（受上限与省略行约束）精确计算卡片与槽位步进高度，
- * 既支持列内万级卡片 O(1) 算术虚拟滚动，也确保多字段配置下底部不被截断。
+ * 按单张卡片实际可见的非空字段数与省略行精确计算卡片高度；
+ * 空字段不渲染、也不占用固定高度（0 字段卡片仅占标题基础高度）。
+ */
+export function computeBoardCardHeightForFields(
+  visibleFieldCount: number,
+  hasOverflowRow = false
+): number {
+  return (
+    BOARD_CARD_BASE_HEIGHT_PX +
+    computeActualCardFieldsBlockHeight(visibleFieldCount, hasOverflowRow)
+  );
+}
+
+/**
+ * 统一槽位高度估算模型：按视图配置的卡片字段数（受上限与省略行约束）计算估算卡片与槽位步进高度，
+ * 供未加载占位行估算使用。
  */
 export function computeBoardCardSlotPitch(cardFieldCount: number): {
   readonly cardHeight: number;
@@ -153,6 +168,161 @@ export interface BoardVirtualCardWindow {
   readonly renderFirst: number;
   readonly renderLast: number;
   readonly slots: readonly { readonly index: number; readonly top: number }[];
+}
+
+export interface BoardDynamicCardSlot {
+  readonly index: number;
+  readonly top: number;
+  readonly cardHeight: number;
+}
+
+export interface BoardDynamicVirtualCardWindow {
+  readonly totalHeight: number;
+  readonly visibleFirst: number;
+  readonly visibleLast: number;
+  readonly renderFirst: number;
+  readonly renderLast: number;
+  readonly slots: readonly BoardDynamicCardSlot[];
+  readonly getSlotBounds: (index: number) => {
+    readonly top: number;
+    readonly cardHeight: number;
+    readonly slotPitch: number;
+  };
+}
+
+interface BoardHeightOverride {
+  readonly index: number;
+  readonly deltaThrough: number;
+}
+
+/**
+ * 变高卡片虚拟窗口计算：已加载卡片按实际非空字段数独立定高（空字段不占位），
+ * 未加载卡片沿用 defaultCardHeight；仅对已测高度建稀疏增量前缀表，支持万级卡片列 O(log N · log K) 定位。
+ */
+export function computeBoardLaneDynamicWindow(params: {
+  readonly totalCount: number;
+  readonly defaultCardHeight: number;
+  readonly measuredHeights: ReadonlyMap<number, number>;
+  readonly viewportHeight: number;
+  readonly scrollTop: number;
+  readonly overscan?: number;
+}): BoardDynamicVirtualCardWindow {
+  const {
+    totalCount,
+    defaultCardHeight,
+    measuredHeights,
+    viewportHeight,
+    scrollTop,
+    overscan = 4,
+  } = params;
+  const baseCardHeight = Math.max(BOARD_CARD_BASE_HEIGHT_PX, Math.round(defaultCardHeight));
+  const defaultPitch = baseCardHeight + BOARD_CARD_GAP_PX;
+
+  const emptyBounds = () => ({ top: 0, cardHeight: baseCardHeight, slotPitch: defaultPitch });
+  if (totalCount <= 0) {
+    return {
+      totalHeight: 0,
+      visibleFirst: 0,
+      visibleLast: -1,
+      renderFirst: 0,
+      renderLast: -1,
+      slots: [],
+      getSlotBounds: emptyBounds,
+    };
+  }
+
+  const sortedIndices: number[] = [];
+  for (const idx of measuredHeights.keys()) {
+    if (idx >= 0 && idx < totalCount) sortedIndices.push(idx);
+  }
+  sortedIndices.sort((a, b) => a - b);
+
+  const overrides: BoardHeightOverride[] = [];
+  let runningDelta = 0;
+  for (const index of sortedIndices) {
+    const measured = measuredHeights.get(index);
+    if (measured === undefined) continue;
+    const clampedHeight = Math.max(BOARD_CARD_BASE_HEIGHT_PX, Math.round(measured));
+    const delta = clampedHeight - baseCardHeight;
+    if (delta === 0) continue;
+    runningDelta += delta;
+    overrides.push({ index, deltaThrough: runningDelta });
+  }
+
+  function deltaBefore(index: number): number {
+    if (overrides.length === 0 || index <= overrides[0].index) return 0;
+    let lo = 0;
+    let hi = overrides.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (overrides[mid].index < index) lo = mid;
+      else hi = mid - 1;
+    }
+    return overrides[lo].index < index ? overrides[lo].deltaThrough : 0;
+  }
+
+  function cardHeightOf(index: number): number {
+    const measured = measuredHeights.get(index);
+    return measured === undefined
+      ? baseCardHeight
+      : Math.max(BOARD_CARD_BASE_HEIGHT_PX, Math.round(measured));
+  }
+
+  function topOf(index: number): number {
+    return index * defaultPitch + deltaBefore(index);
+  }
+
+  const totalHeight = Math.max(0, totalCount * defaultPitch + runningDelta);
+  const safeTop = Math.max(0, Math.min(totalHeight, scrollTop));
+  const safeViewport = Math.max(BOARD_CARD_BASE_HEIGHT_PX + BOARD_CARD_GAP_PX, viewportHeight);
+
+  function findIndexAtOffset(offset: number): number {
+    if (offset <= 0) return 0;
+    if (offset >= totalHeight) return totalCount - 1;
+    let lo = 0;
+    let hi = totalCount - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      const midEnd = topOf(mid) + cardHeightOf(mid) + BOARD_CARD_GAP_PX;
+      if (midEnd <= offset) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  const visibleFirst = findIndexAtOffset(safeTop);
+  const visibleLast = Math.max(
+    visibleFirst,
+    findIndexAtOffset(Math.max(safeTop, safeTop + safeViewport - 1))
+  );
+  const renderFirst = Math.max(0, visibleFirst - overscan);
+  const renderLast = Math.min(totalCount - 1, visibleLast + overscan);
+
+  const slots: BoardDynamicCardSlot[] = [];
+  let cursorTop = topOf(renderFirst);
+  for (let index = renderFirst; index <= renderLast; index += 1) {
+    const cardHeight = cardHeightOf(index);
+    slots.push({ index, top: cursorTop, cardHeight });
+    cursorTop += cardHeight + BOARD_CARD_GAP_PX;
+  }
+
+  return {
+    totalHeight,
+    visibleFirst,
+    visibleLast,
+    renderFirst,
+    renderLast,
+    slots,
+    getSlotBounds(index: number) {
+      const clamped = Math.max(0, Math.min(totalCount - 1, index));
+      const cardHeight = cardHeightOf(clamped);
+      return {
+        top: topOf(clamped),
+        cardHeight,
+        slotPitch: cardHeight + BOARD_CARD_GAP_PX,
+      };
+    },
+  };
 }
 
 export function computeBoardLaneVirtualWindow(params: {

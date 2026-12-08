@@ -105,8 +105,23 @@ export function resolveVisibleCardFields(params: {
 }
 
 /**
+ * 按单张卡片实际可见的非空字段数与省略行精确计算字段区块高度，
+ * 空字段既不渲染，也不再为每张卡片预留固定空高度。
+ */
+export function computeActualCardFieldsBlockHeight(
+  visibleFieldCount: number,
+  hasOverflowRow: boolean
+): number {
+  const count = Math.max(0, Math.floor(visibleFieldCount));
+  if (count === 0) return 0;
+  const rowsHeight = count * CARD_FIELD_ROW_HEIGHT_PX + (count - 1) * CARD_FIELD_ROW_GAP_PX;
+  const overflowHeight = hasOverflowRow ? CARD_FIELD_ROW_GAP_PX + CARD_OVERFLOW_ROW_HEIGHT_PX : 0;
+  return CARD_FIELDS_TOP_GAP_PX + rowsHeight + overflowHeight;
+}
+
+/**
  * 按视图配置的卡片字段数（受上限与省略行约束）计算字段区块总高度，
- * 让虚拟滚动维持 O(1) 统一行高，同时保证任意字段数量下标题不被挤压、底部不被截断。
+ * 供固定高度估算或未加载占位卡片使用，同时保证任意字段数量下标题不被挤压、底部不被截断。
  */
 export function computeCardFieldsBlockHeight(
   configuredFieldCount: number,
@@ -124,12 +139,9 @@ export function computeCardFieldsBlockHeight(
     return { cappedFieldCount: 0, hasOverflowRow: false, blockHeight: 0 };
   }
 
-  const rowsHeight =
-    cappedFieldCount * CARD_FIELD_ROW_HEIGHT_PX + (cappedFieldCount - 1) * CARD_FIELD_ROW_GAP_PX;
-  const overflowHeight = hasOverflowRow ? CARD_FIELD_ROW_GAP_PX + CARD_OVERFLOW_ROW_HEIGHT_PX : 0;
   return {
     cappedFieldCount,
     hasOverflowRow,
-    blockHeight: CARD_FIELDS_TOP_GAP_PX + rowsHeight + overflowHeight,
+    blockHeight: computeActualCardFieldsBlockHeight(cappedFieldCount, hasOverflowRow),
   };
 }
