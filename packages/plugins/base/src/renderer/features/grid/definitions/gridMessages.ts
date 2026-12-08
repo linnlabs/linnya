@@ -490,6 +490,10 @@ export const GRID_MESSAGES_ZH = {
   'base.grid.emptyGuide.importCsvHint': '请从右上角「表格操作」菜单中选择「导入 CSV」。',
   'base.grid.emptyGuide.filteredTitle': '当前筛选条件下暂无记录',
   'base.grid.emptyGuide.filteredDescription': '可以调整或清除筛选条件以查看其他记录。',
+  'base.grid.emptyGuide.clearFilter': '清除筛选',
+  'base.grid.noColumns.hint': '这张表还没有列。新建列后，就可以在这里添加和整理记录。',
+  'base.grid.noColumns.hintReadonly': '这张表还没有列。',
+  'base.grid.noColumns.addColumn': '新建列',
 } as const;
 
 export type GridMessageKey = keyof typeof GRID_MESSAGES_ZH;
@@ -1008,6 +1012,10 @@ export const GRID_MESSAGES_EN: Readonly<Record<GridMessageKey, string>> = {
   'base.grid.emptyGuide.filteredTitle': 'No records match the current filter',
   'base.grid.emptyGuide.filteredDescription':
     'Adjust or clear the filter conditions to view other records.',
+  'base.grid.emptyGuide.clearFilter': 'Clear filter',
+  'base.grid.noColumns.hint': 'This table has no columns yet. Add a column to start organizing records here.',
+  'base.grid.noColumns.hintReadonly': 'This table has no columns yet.',
+  'base.grid.noColumns.addColumn': 'Add column',
 };
 
 export const GRID_SHARED_MESSAGE_FALLBACKS = {

@@ -581,6 +581,24 @@
   color: var(--color-text-secondary);
 }
 
+.base-grid__no-columns-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  max-width: 360px;
+  padding: var(--space-4);
+  text-align: center;
+}
+
+.base-grid__no-columns-empty-text {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
 .base-grid__status-bar {
   display: flex;
   align-items: center;

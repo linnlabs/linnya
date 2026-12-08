@@ -53,6 +53,7 @@ import BaseGridOverlays from './BaseGridOverlays.vue';
 import BaseGridAddRowFooter from './BaseGridAddRowFooter.vue';
 import BaseGridBatchActionBar from './BaseGridBatchActionBar.vue';
 import BaseGridEmptyGuide from './BaseGridEmptyGuide.vue';
+import BaseGridNoColumnsEmpty from './BaseGridNoColumnsEmpty.vue';
 import BaseGridStatusBanners from './BaseGridStatusBanners.vue';
 import BaseGridSummaryFooter from './BaseGridSummaryFooter.vue';
 import BaseGridRowActionCell from './BaseGridRowActionCell.vue';
@@ -72,6 +73,7 @@ const emit = defineEmits<{
   'update:collapsedGroupKeys': [keys: readonly string[]];
   'update:frozenColumnCount': [count: number];
   filterByColumn: [columnId: string];
+  clearFilter: [];
 }>();
 
 const props = withDefaults(
@@ -353,7 +355,7 @@ function handleEmptyGuideAddRow(): void {
   if (hasHostListener) {
     emit('addRow');
   } else {
-    void structureOps.insertRowBelowActive();
+    void exposed.insertRowBelowActiveAndSelectFirstCell();
   }
 }
 
@@ -838,7 +840,15 @@ defineExpose({
       @clear-task-notice="tasks.clearNotice"
     />
     <div v-if="resolvedColumns.length === 0" class="base-grid__empty">
-      <p>{{ emptyText ?? translate('base.document.empty') }}</p>
+      <BaseGridNoColumnsEmpty
+        :can-add-column="shouldShowAddColumn"
+        :translate="translate"
+        @add-column="
+          anchorEl => {
+            if (anchorEl) requestAddOrInsertColumn({ anchorEl });
+          }
+        "
+      />
     </div>
     <div
       v-else
@@ -1121,12 +1131,13 @@ defineExpose({
         @add-row="handleEmptyGuideAddRow"
         @paste-table="void handleEmptyGuidePasteTable()"
         @import-csv="handleEmptyGuideImportCsv"
+        @clear-filter="emit('clearFilter')"
       />
       <BaseGridAddRowFooter
         v-if="shouldShowAddRow"
         :content-width="horizontalMetrics.totalContentWidth"
         :label="tGrid('base.grid.row.addAtBottom')"
-        @add-row="emit('addRow')"
+        @add-row="handleEmptyGuideAddRow"
       />
     </div>
 

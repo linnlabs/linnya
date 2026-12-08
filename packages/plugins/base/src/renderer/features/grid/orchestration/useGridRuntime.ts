@@ -408,6 +408,73 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     translate: options.translate,
   });
 
+  async function focusRowById(
+    rowId: string,
+    opts?: { readonly selectFirstCell?: boolean }
+  ): Promise<boolean> {
+    const selectFirstCell = opts?.selectFirstCell ?? false;
+    const baseQuery: BaseRowQuery = {
+      containerId: containerIdRef.value,
+      ...(filterRef.value ? { filter: filterRef.value } : {}),
+      sorts: sortsRef.value,
+    };
+    if (grouping.isGrouped.value && groupColumnIdRef.value) {
+      await grouping.reloadGroups();
+      const colId = groupColumnIdRef.value;
+      for (const section of grouping.sections.value) {
+        let foundInSection: number | null = null;
+        if (section.subBuckets && section.subBuckets.length > 0) {
+          for (const sub of section.subBuckets) {
+            const idxInSub = await sourceRef.value.locate(
+              { ...baseQuery, group: { columnId: colId, key: sub.key } },
+              rowId
+            );
+            if (idxInSub !== null) {
+              foundInSection = sub.startInSection + idxInSub;
+              break;
+            }
+          }
+        } else {
+          foundInSection = await sourceRef.value.locate(
+            { ...baseQuery, group: { columnId: colId, key: section.key } },
+            rowId
+          );
+        }
+        if (foundInSection !== null) {
+          if (section.collapsed) grouping.expandGroup(section.keyId);
+          const targetSection = grouping.sections.value.find(s => s.keyId === section.keyId);
+          if (targetSection) {
+            const targetFlat = targetSection.headerFlatIndex + 1 + foundInSection;
+            if (selectFirstCell) {
+              selectionAndKeyboard.selectRowFirstCell(targetFlat, rowId);
+            } else {
+              selectionAndKeyboard.scrollToRow(targetFlat, rowId);
+            }
+            requestCurrentWindow();
+            return true;
+          }
+          break;
+        }
+      }
+      return false;
+    }
+
+    await windowController.refreshCount();
+    const located = await sourceRef.value.locate(baseQuery, rowId);
+    if (located === null) return false;
+    // 并发 SSE 重置可能打断首次计数，若定位到的行号超出当前计数再补读一次计数，避免被旧行数钳制。
+    if (located >= windowController.rowCount.value) {
+      await windowController.refreshCount();
+    }
+    if (selectFirstCell) {
+      selectionAndKeyboard.selectRowFirstCell(located, rowId);
+    } else {
+      selectionAndKeyboard.scrollToRow(located, rowId);
+    }
+    requestCurrentWindow();
+    return true;
+  }
+
   const structureOps = useGridStructureOps({
     source: sourceRef,
     containerId: containerIdRef,
@@ -427,55 +494,7 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     }),
     refreshWindow: refreshActiveRows,
     focusRowById: async rowId => {
-      const baseQuery: BaseRowQuery = {
-        containerId: containerIdRef.value,
-        ...(filterRef.value ? { filter: filterRef.value } : {}),
-        sorts: sortsRef.value,
-      };
-      if (grouping.isGrouped.value && groupColumnIdRef.value) {
-        await grouping.reloadGroups();
-        const colId = groupColumnIdRef.value;
-        for (const section of grouping.sections.value) {
-          let foundInSection: number | null = null;
-          if (section.subBuckets && section.subBuckets.length > 0) {
-            for (const sub of section.subBuckets) {
-              const idxInSub = await sourceRef.value.locate(
-                { ...baseQuery, group: { columnId: colId, key: sub.key } },
-                rowId
-              );
-              if (idxInSub !== null) {
-                foundInSection = sub.startInSection + idxInSub;
-                break;
-              }
-            }
-          } else {
-            foundInSection = await sourceRef.value.locate(
-              { ...baseQuery, group: { columnId: colId, key: section.key } },
-              rowId
-            );
-          }
-          if (foundInSection !== null) {
-            if (section.collapsed) grouping.expandGroup(section.keyId);
-            const targetSection = grouping.sections.value.find(s => s.keyId === section.keyId);
-            if (targetSection) {
-              selectionAndKeyboard.scrollToRow(
-                targetSection.headerFlatIndex + 1 + foundInSection,
-                rowId
-              );
-              requestCurrentWindow();
-            }
-            break;
-          }
-        }
-        return;
-      }
-
-      await windowController.refreshCount();
-      const located = await sourceRef.value.locate(baseQuery, rowId);
-      if (located !== null) {
-        selectionAndKeyboard.scrollToRow(located, rowId);
-        requestCurrentWindow();
-      }
+      await focusRowById(rowId);
     },
     onRowAdded: row => {
       undoHistory.recordStep({
@@ -990,6 +1009,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
     const active = selectionAndKeyboard.selectionState.value.active;
     if (active && active.rowId === newRowId) {
       selectionAndKeyboard.selectRowFirstCell(active.rowIndex, newRowId);
+    } else {
+      await focusRowById(newRowId, { selectFirstCell: true });
     }
     return newRowId;
   }
@@ -1609,6 +1630,8 @@ export function useGridRuntime(options: GridRuntimeOptions) {
       getPendingColumnUndo: () => undoHistory.getPendingColumnUndo(),
       insertRowBelowIndex: structureOps.insertRowBelowIndex,
       insertRowBelowActive: structureOps.insertRowBelowActive,
+      insertRowBelowActiveAndSelectFirstCell,
+      focusRowById,
       duplicateRowAt: structureOps.duplicateRowAt,
       runRecordAction,
       deleteRowAt: structureOps.deleteRowAt,

@@ -12,9 +12,14 @@ export function preserveWindowScroll(
   revision: () => number | undefined
 ) {
   let offset = 0;
+  let suppressed = false;
   watch(
     revision,
     () => {
+      if (suppressed) {
+        offset = 0;
+        return;
+      }
       offset = grid.value?.getScrollMetrics().logicalScrollTop ?? 0;
     },
     { flush: 'pre' }
@@ -22,10 +27,21 @@ export function preserveWindowScroll(
   watch(
     () => grid.value?.getScrollMetrics().logicalMaxScrollTop,
     max => {
+      if (suppressed) {
+        suppressed = false;
+        offset = 0;
+        return;
+      }
       if (!max || !offset) return;
       grid.value?.scrollToFraction(offset / max);
       offset = 0;
     },
     { flush: 'post' }
   );
+  return {
+    suppressNext() {
+      suppressed = true;
+      offset = 0;
+    },
+  };
 }

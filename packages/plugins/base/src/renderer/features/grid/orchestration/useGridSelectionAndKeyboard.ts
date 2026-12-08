@@ -153,10 +153,16 @@ export function useGridSelectionAndKeyboard(options: GridSelectionAndKeyboardOpt
     );
     if (myGeneration !== locateGeneration) return;
 
+    const locatedMap = new Map(entries);
+    let effectiveCount = options.rowCount.value;
+    for (const idx of locatedMap.values()) {
+      if (idx !== null && idx + 1 > effectiveCount) effectiveCount = idx + 1;
+    }
+
     selectionState.value = reconcileSelectionAfterLocate(
       selectionState.value,
-      new Map(entries),
-      options.rowCount.value,
+      locatedMap,
+      effectiveCount,
       options.allColumnIds.value
     );
   }

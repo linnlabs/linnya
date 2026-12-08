@@ -11,11 +11,11 @@ import { withSavedRelativeDates } from './useViewSettings';
 import { useViewFind } from './useViewFind';
 import { preserveWindowScroll } from './windowScroll';
 import { useLocalization } from '@app/localization';
-import { useSharedComponentLocalization } from '@linnya/renderer-ui/localization';
-import { AddIcon, CloseIcon } from '@linnya/renderer-ui/icons';
+import { CloseIcon } from '@linnya/renderer-ui/icons';
 import { BaseButton, IconButton, NotificationBar } from '@linnya/renderer-ui';
 import {
   BaseGrid,
+  BaseGridNoColumnsEmpty,
   BaseGridViewToolbar,
   formatGridMessage,
   useTableUndoHistory,
@@ -76,7 +76,10 @@ watch(
   }
 );
 const restoreGridFocus = () => grid.value?.focusActiveCell();
-preserveWindowScroll(grid, () => props.windowRevision);
+const { suppressNext: suppressWindowScrollRestore } = preserveWindowScroll(
+  grid,
+  () => props.windowRevision
+);
 watch(
   () => Boolean(grid.value?.getEditSession()),
   value => emit('editing', value),
@@ -84,7 +87,6 @@ watch(
 );
 onBeforeUnmount(() => emit('editing', false));
 const { t } = useLocalization();
-const { sharedComponentMessage } = useSharedComponentLocalization();
 const translate = (key: string) => t(gridMessage(key));
 const tableUndo = useTableUndoHistory({
   containerId: computed(() => props.table?.containerId ?? ''),
@@ -211,9 +213,19 @@ watch(
 function onColumnCreated(columnId: string) {
   pendingRevealColumnId.value = columnId;
 }
-function startEmptyAddColumn(event: MouseEvent) {
-  const anchorEl = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+function startEmptyAddColumn(anchorEl: HTMLElement | null) {
   structure.value?.start(anchorEl ? { anchorEl } : undefined);
+}
+function clearActiveFilter() {
+  emit('settings', { filter: { kind: 'all', terms: [], relativeDates: [] } });
+}
+async function handleAddRow() {
+  const created = await structure.value?.addRow();
+  if (!created?.rowId) return;
+  if (isGrid.value) {
+    suppressWindowScrollRestore();
+    await grid.value?.focusRowById(created.rowId, { selectFirstCell: true });
+  }
 }
 const { find, closeFind } = useViewFind(
   activeView,
@@ -244,7 +256,7 @@ const { find, closeFind } = useViewFind(
     <BaseGridViewToolbar
       ref="toolbar"
       :show-add-record="Boolean(tableWindow.source.operations?.addRow)"
-      @add-record="structure?.addRow()"
+      @add-record="void handleAddRow()"
       :show-columns-button="isGrid"
       :visible-column-ids="tableWindow.columnIds"
       @update:visible-columns="
@@ -297,6 +309,7 @@ const { find, closeFind } = useViewFind(
         @open-row-detail="detailRow = $event"
         @update:group-column-id="emit('settings', { group: { columnId: $event } })"
         @update:card-column-ids="saveCardFields"
+        @clear-filter="clearActiveFilter"
       />
       <BaseGalleryView
         ref="gallery"
@@ -316,6 +329,7 @@ const { find, closeFind } = useViewFind(
         @open-row-detail="detailRow = $event"
         @update:cover-column-id="emit('settings', { coverColumnId: $event })"
         @update:card-column-ids="saveCardFields"
+        @clear-filter="clearActiveFilter"
       />
       <BaseGrid
         v-else
@@ -332,7 +346,8 @@ const { find, closeFind } = useViewFind(
         @filter-by-column="toolbar?.openFilterForColumn($event)"
         :recoverable-generation-batches="batches"
         @add-column="structure?.start($event)"
-        @add-row="structure?.addRow()"
+        @add-row="void handleAddRow()"
+        @clear-filter="clearActiveFilter"
         @import-csv="emit('importCsv')"
         @open-model-settings="emit('openModelSettings')"
         @open-row-detail="detailRow = $event"
@@ -406,15 +421,11 @@ const { find, closeFind } = useViewFind(
     </div>
   </div>
   <section v-else class="base-table">
-    <div>
-      <p>{{ emptyText }}</p>
-      <IconButton
-        v-if="table?.source.columnOperations"
-        :label="sharedComponentMessage('shared.dataGrid.addColumn')"
-        @click="startEmptyAddColumn"
-        ><AddIcon
-      /></IconButton>
-    </div>
+    <BaseGridNoColumnsEmpty
+      :can-add-column="Boolean(table?.source.columnOperations)"
+      :translate="translate"
+      @add-column="startEmptyAddColumn"
+    />
     <div
       v-if="fallbackFloatingNotice"
       class="base-table__floating-notice-layer"

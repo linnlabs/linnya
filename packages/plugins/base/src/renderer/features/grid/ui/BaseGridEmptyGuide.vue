@@ -11,6 +11,7 @@ import {
 const props = withDefaults(
   defineProps<{
     hasActiveFilter?: boolean;
+    canClearFilter?: boolean;
     canAddRow?: boolean;
     canPaste?: boolean;
     showImportCsv?: boolean;
@@ -19,6 +20,7 @@ const props = withDefaults(
   }>(),
   {
     hasActiveFilter: false,
+    canClearFilter: true,
     canAddRow: true,
     canPaste: true,
     showImportCsv: true,
@@ -31,6 +33,7 @@ const emit = defineEmits<{
   addRow: [];
   pasteTable: [];
   importCsv: [];
+  clearFilter: [];
 }>();
 
 function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | number>>): string {
@@ -51,6 +54,16 @@ function tGrid(key: GridMessageKey, params?: Readonly<Record<string, string | nu
       <p class="base-grid__empty-guide-desc">
         {{ tGrid('base.grid.emptyGuide.filteredDescription') }}
       </p>
+      <div v-if="canClearFilter" class="base-grid__empty-guide-actions">
+        <BaseButton
+          size="sm"
+          variant="outline"
+          data-empty-clear-filter="true"
+          @click="emit('clearFilter')"
+        >
+          {{ tGrid('base.grid.emptyGuide.clearFilter') }}
+        </BaseButton>
+      </div>
     </template>
 
     <template v-else>

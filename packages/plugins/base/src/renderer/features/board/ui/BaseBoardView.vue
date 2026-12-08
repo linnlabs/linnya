@@ -3,6 +3,7 @@ import type { BaseWindowRow } from '@plugin/base/shared';
 import {
   BOARD_CLASSES,
   BOARD_LANES_PROPERTY,
+  BaseButton,
   CustomSelect,
   DropdownTransition,
   IconButton,
@@ -24,6 +25,7 @@ import {
 import {
   BaseTaskActionDialogs,
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+  countFilterConditions,
   executeRecordRowAction,
   formatGridMessage,
   formatTaskMessage,
@@ -84,6 +86,7 @@ const emit = defineEmits<{
   'update:cardColumnIds': [columnIds: readonly string[]];
   'update:collapsedGroupKeys': [keys: readonly string[]];
   taskAction: [request: BaseGridTaskActionRequest];
+  clearFilter: [];
 }>();
 
 function tBoard(
@@ -299,6 +302,15 @@ function onBoardRootKeydown(event: KeyboardEvent): void {
     void undoHistory.redo();
   }
 }
+
+const hasActiveFilter = computed(() => countFilterConditions(props.table.filter) > 0);
+const isFilteredEmptyBoard = computed(
+  () =>
+    hasActiveFilter.value &&
+    !runtime.loading.value &&
+    runtime.lanes.value.length > 0 &&
+    runtime.lanes.value.every(lane => lane.count === 0)
+);
 
 const activeNoticeText = computed(
   () => tasks.taskNotice.value?.text ?? undoHistory.notice.value ?? runtime.notice.value
@@ -734,6 +746,22 @@ onBeforeUnmount(() => {
     </div>
     <div v-else-if="!runtime.activeGroupColumn.value" class="base-board__empty">
       {{ tBoard('base.board.noGroupableColumn') }}
+    </div>
+    <div v-else-if="isFilteredEmptyBoard" class="base-board__empty" data-board-empty="filtered">
+      <p class="base-board__empty-title">
+        {{ formatGridMessage(translate, 'base.grid.emptyGuide.filteredTitle') }}
+      </p>
+      <p class="base-board__empty-desc">
+        {{ formatGridMessage(translate, 'base.grid.emptyGuide.filteredDescription') }}
+      </p>
+      <BaseButton
+        size="sm"
+        variant="outline"
+        data-empty-clear-filter="true"
+        @click="emit('clearFilter')"
+      >
+        {{ formatGridMessage(translate, 'base.grid.emptyGuide.clearFilter') }}
+      </BaseButton>
     </div>
     <div
       v-else

@@ -272,4 +272,95 @@ describe('BaseGrid 行首手柄菜单与行右键菜单', () => {
       vi.restoreAllMocks();
     }
   });
+
+  it('带排序视图下新增记录会定位并选中新行的首个单元格（鼠标与 Shift+Enter 键盘均成立）', async () => {
+    const adapter = createDevGridFixture({ rows: 4, columns: 2, delayMs: 0 });
+    const sortedTable: BaseGridTableSource = {
+      source: adapter.source,
+      containerId: adapter.containerId,
+      columnIds: adapter.columnIds,
+      sorts: [{ columnId: 'c1', direction: 'desc' }],
+    };
+
+    const host = document.createElement('div');
+    host.style.width = '900px';
+    host.style.height = '400px';
+    document.body.appendChild(host);
+
+    let gridHandle: InstanceType<typeof BaseGrid> | null = null;
+    const app = createApp({
+      render: () =>
+        h(BaseGrid, {
+          ref: inst => {
+            gridHandle = inst as InstanceType<typeof BaseGrid> | null;
+          },
+          table: sortedTable,
+          columns,
+        }),
+    });
+    app.provide(SHARED_COMPONENT_LOCALIZATION_PORT_KEY, {
+      message: (_k, fallback) => fallback,
+    });
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400);
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(900);
+
+    try {
+      app.mount(host);
+      await flushUi();
+
+      // 1. 鼠标点击底部「新增一行」：新行按排序落到对应位置且首格被选中并聚焦
+      const addRowBtn = host.querySelector<HTMLButtonElement>('[data-grid-add-row="true"]')!;
+      expect(addRowBtn).not.toBeNull();
+      addRowBtn.click();
+      await vi.waitFor(() => {
+        const active = gridHandle!.getSelectionState().active;
+        expect(active?.rowId).toBeTruthy();
+        expect(['r0', 'r1', 'r2', 'r3']).not.toContain(active?.rowId);
+        expect(active?.columnIndex).toBe(0);
+        expect(active?.columnId).toBe('c0');
+      });
+      const firstCreatedId = gridHandle!.getSelectionState().active!.rowId!;
+      const firstCreatedIdx = gridHandle!.getSelectionState().active!.rowIndex;
+      await vi.waitFor(() => {
+        const activeCell = host.querySelector<HTMLElement>(
+          `.base-grid__cell[data-row-index="${firstCreatedIdx}"][data-column-id="c0"]`
+        );
+        expect(activeCell?.getAttribute('data-active')).toBe('true');
+      });
+
+      // 2. 宿主（工具栏新增记录）创建新行后调用 focusRowById({ selectFirstCell: true }) 选中新行首格
+      const receipt = await adapter.source.operations!.addRow({
+        containerId: adapter.containerId,
+        afterRowId: null,
+      });
+      expect(receipt.ok).toBe(true);
+      if (!receipt.ok) return;
+      const toolbarCreatedId = receipt.result.rowId;
+      const focused = await gridHandle!.focusRowById(toolbarCreatedId, { selectFirstCell: true });
+      expect(focused).toBe(true);
+      await flushUi();
+      expect(gridHandle!.getSelectionState().active?.rowId).toBe(toolbarCreatedId);
+      expect(gridHandle!.getSelectionState().active?.columnIndex).toBe(0);
+      expect(gridHandle!.getSelectionState().active?.columnId).toBe('c0');
+
+      // 3. 键盘 Shift+Enter 在排序视图下同样选中新行首个单元格
+      const viewport = host.querySelector<HTMLElement>('.base-grid__viewport')!;
+      viewport.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true })
+      );
+      await vi.waitFor(() => {
+        const active = gridHandle!.getSelectionState().active;
+        expect(active?.rowId).toBeTruthy();
+        expect(active?.rowId).not.toBe(firstCreatedId);
+        expect(active?.rowId).not.toBe(toolbarCreatedId);
+        expect(['r0', 'r1', 'r2', 'r3']).not.toContain(active?.rowId);
+        expect(active?.columnIndex).toBe(0);
+        expect(active?.columnId).toBe('c0');
+      });
+    } finally {
+      app.unmount();
+      host.remove();
+      vi.restoreAllMocks();
+    }
+  });
 });

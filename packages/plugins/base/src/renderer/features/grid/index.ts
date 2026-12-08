@@ -598,6 +598,7 @@ export type { GridRowSelectionMode, GridRowSelectionState } from './functions/gr
 export type { GridPendingRowRestore } from './orchestration/useGridStructureOps';
 export { default as BaseGrid } from './ui/BaseGrid.vue';
 export { default as BaseGridBatchActionBar } from './ui/BaseGridBatchActionBar.vue';
+export { default as BaseGridNoColumnsEmpty } from './ui/BaseGridNoColumnsEmpty.vue';
 export { default as BaseGridCellDisplay } from './ui/BaseGridCellDisplay.vue';
 export { default as BaseGridCellEditor } from './ui/BaseGridCellEditor.vue';
 export { default as BaseGridConflictPanel } from './ui/BaseGridConflictPanel.vue';

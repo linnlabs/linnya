@@ -83,10 +83,30 @@
 .base-board__empty {
   flex: 1 1 auto;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  text-align: center;
   color: var(--color-text-muted);
   font-size: var(--font-size-body);
+}
+
+.base-board__empty-title {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-subtitle);
+  line-height: var(--line-height-subtitle);
+  font-weight: var(--font-weight-medium);
+}
+
+.base-board__empty-desc {
+  margin: 0;
+  max-width: 360px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
 }
 
 .base-board__scroll-host {

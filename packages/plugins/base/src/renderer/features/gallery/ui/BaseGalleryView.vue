@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { BaseView, BaseWindowRow } from '@plugin/base/shared';
-import { IconButton, TagChip } from '@linnya/renderer-ui';
+import { BaseButton, IconButton, TagChip } from '@linnya/renderer-ui';
 import {
   ChevronIcon,
   ClockIcon,
@@ -14,7 +14,9 @@ import {
   BaseGridCellDisplay,
   BaseGridRowMenu,
   DEFAULT_GRID_CELL_EDITOR_REGISTRY,
+  countFilterConditions,
   executeRecordRowAction,
+  formatGridMessage,
   formatGroupHeaderPresentation,
   isChoiceDisplayColumnType,
   isColumnGroupable,
@@ -89,6 +91,7 @@ const emit = defineEmits<{
   'update:group': [group: BaseView['group']];
   'update:collapsedGroupKeys': [keys: readonly string[]];
   'update:cardColumnIds': [columnIds: readonly string[]];
+  clearFilter: [];
 }>();
 
 function tGallery(
@@ -211,6 +214,8 @@ const trackPhysicalHeight = computed(() =>
     ? groupedVirtualWindow.value.physicalTotalHeight
     : virtualWindow.value.physicalTotalHeight
 );
+
+const hasActiveFilter = computed(() => countFilterConditions(props.table.filter) > 0);
 
 const isEmptyGallery = computed(() => {
   if (isGrouped.value) {
@@ -692,7 +697,25 @@ onBeforeUnmount(() => {
       class="base-gallery__empty"
       data-gallery-empty="true"
     >
-      {{ tGallery('base.gallery.emptyTable') }}
+      <template v-if="hasActiveFilter">
+        <p class="base-gallery__empty-title">
+          {{ formatGridMessage(translate, 'base.grid.emptyGuide.filteredTitle') }}
+        </p>
+        <p class="base-gallery__empty-desc">
+          {{ formatGridMessage(translate, 'base.grid.emptyGuide.filteredDescription') }}
+        </p>
+        <BaseButton
+          size="sm"
+          variant="outline"
+          data-empty-clear-filter="true"
+          @click="emit('clearFilter')"
+        >
+          {{ formatGridMessage(translate, 'base.grid.emptyGuide.clearFilter') }}
+        </BaseButton>
+      </template>
+      <template v-else>
+        {{ tGallery('base.gallery.emptyTable') }}
+      </template>
     </div>
     <div
       v-else

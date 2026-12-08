@@ -163,4 +163,143 @@ describe('BaseGrid 空表引导', () => {
       expect(host.querySelector('[data-grid-record-count="true"]')?.getAttribute('data-record-count')).toBe('1');
     });
   });
+
+  it('筛选空态提供「清除筛选」按钮，支持鼠标点击与键盘聚焦触发清除并恢复记录', async () => {
+    cleanups.push(stubViewportGeometry());
+
+    const fixture = createDevGridFixture({ rows: 3, columns: 2, delayMs: 0 });
+    const columns: readonly BaseGridColumn[] = [
+      { id: 'c0', label: '名称', type: 'text', width: 200 },
+      { id: 'c1', label: '金额', type: 'number', width: 140 },
+    ];
+    const tableRef = ref<BaseGridTableSource>({
+      source: fixture.source,
+      containerId: fixture.containerId,
+      columnIds: columns.map(c => c.id),
+      sorts: [],
+      filter: {
+        kind: 'all',
+        terms: [{ kind: 'equals', fieldId: 'c0', value: '不存在的记录' }],
+      },
+    });
+    let clearCount = 0;
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    cleanups.push(() => host.remove());
+
+    const app = createApp({
+      render: () =>
+        h(BaseGrid, {
+          table: tableRef.value,
+          columns,
+          onClearFilter: () => {
+            clearCount += 1;
+            tableRef.value = { ...tableRef.value, filter: undefined };
+          },
+        }),
+    });
+    app.mount(host);
+    cleanups.push(() => app.unmount());
+
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-grid-empty-guide="filtered"]')).not.toBeNull();
+    });
+
+    // 1. 鼠标点击「清除筛选」恢复 3 条记录
+    const clearBtn = host.querySelector<HTMLButtonElement>('[data-empty-clear-filter="true"]')!;
+    expect(clearBtn).not.toBeNull();
+    expect(clearBtn.textContent?.trim()).toBe('清除筛选');
+    clearBtn.click();
+    await vi.waitFor(() => {
+      expect(clearCount).toBe(1);
+      expect(host.querySelector('[data-grid-empty-guide]')).toBeNull();
+      expect(
+        host.querySelector('[data-grid-record-count="true"]')?.getAttribute('data-record-count')
+      ).toBe('3');
+    });
+
+    // 2. 再次进入筛选空态，通过键盘聚焦按钮触发清除
+    tableRef.value = {
+      ...tableRef.value,
+      filter: {
+        kind: 'all',
+        terms: [{ kind: 'equals', fieldId: 'c0', value: '仍不存在' }],
+      },
+    };
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-grid-empty-guide="filtered"]')).not.toBeNull();
+    });
+    const clearBtn2 = host.querySelector<HTMLButtonElement>('[data-empty-clear-filter="true"]')!;
+    clearBtn2.focus();
+    expect(document.activeElement).toBe(clearBtn2);
+    expect(clearBtn2.tagName).toBe('BUTTON');
+    expect(clearBtn2.disabled).toBe(false);
+    clearBtn2.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    clearBtn2.click();
+    await vi.waitFor(() => {
+      expect(clearCount).toBe(2);
+      expect(host.querySelector('[data-grid-empty-guide]')).toBeNull();
+    });
+  });
+
+  it('0 列空态统一为说明文案加「新建列」按钮，支持点击与键盘聚焦，只读态隐藏按钮', async () => {
+    cleanups.push(stubViewportGeometry());
+
+    const fixture = createDevGridFixture({ rows: 0, columns: 0, delayMs: 0 });
+    const showAddColumnRef = ref(true);
+    const addRequests: (HTMLElement | null)[] = [];
+
+    const table: BaseGridTableSource = {
+      source: fixture.source,
+      containerId: fixture.containerId,
+      columnIds: [],
+      sorts: [],
+    };
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    cleanups.push(() => host.remove());
+
+    const app = createApp({
+      render: () =>
+        h(BaseGrid, {
+          table,
+          columns: [],
+          showAddColumn: showAddColumnRef.value,
+          onAddColumn: req => addRequests.push(req?.anchorEl ?? null),
+        }),
+    });
+    app.mount(host);
+    cleanups.push(() => app.unmount());
+
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-no-columns-empty="true"]')).not.toBeNull();
+    });
+
+    const addBtn = host.querySelector<HTMLButtonElement>('[data-empty-add-column="true"]')!;
+    expect(addBtn).not.toBeNull();
+    expect(addBtn.textContent?.trim()).toBe('新建列');
+    expect(host.querySelector('[data-no-columns-empty="true"]')?.textContent).toContain('还没有列');
+
+    // 鼠标点击传入按钮自身作为定位锚点
+    addBtn.click();
+    await nextTick();
+    expect(addRequests).toHaveLength(1);
+    expect(addRequests[0]).toBe(addBtn);
+
+    // 键盘聚焦按钮并触发
+    addBtn.focus();
+    expect(document.activeElement).toBe(addBtn);
+    addBtn.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    addBtn.click();
+    await nextTick();
+    expect(addRequests).toHaveLength(2);
+
+    // 只读态隐藏「新建列」按钮，只保留说明文案
+    showAddColumnRef.value = false;
+    await nextTick();
+    expect(host.querySelector('[data-empty-add-column="true"]')).toBeNull();
+    expect(host.querySelector('[data-no-columns-empty="true"]')?.textContent).toContain('还没有列');
+  });
 });
