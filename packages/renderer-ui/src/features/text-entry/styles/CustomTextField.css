@@ -17,7 +17,9 @@
   border-radius: var(--radius-sm);
   background: var(--color-bg-field);
   color: var(--color-text-primary);
-  font: inherit;
+  font-family: inherit;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   outline: none;
   transition: border-color var(--duration-micro);
 }
@@ -70,13 +72,11 @@
 .tt-text-field--compact:not(.tt-text-field--textarea) .tt-text-field__control {
   height: 28px;
   padding: 0 var(--space-2);
-  font-size: var(--font-size-caption);
 }
 
 .tt-text-field--compact.tt-text-field--textarea .tt-text-field__control {
   min-height: 58px;
   padding: var(--space-1-5) var(--space-2);
-  font-size: var(--font-size-caption);
 }
 
 .tt-text-field--clearable:not(.tt-text-field--textarea) .tt-text-field__control {

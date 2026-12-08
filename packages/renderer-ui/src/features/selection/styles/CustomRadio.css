@@ -13,7 +13,8 @@
 .radio-item .radio-label {
   display: contents;
   color: var(--color-text-primary);
-  font-size: var(--font-size-prose);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
 }
 
 .radio-item.is-disabled .radio-label {

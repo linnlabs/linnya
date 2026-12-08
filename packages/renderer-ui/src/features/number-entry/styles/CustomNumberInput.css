@@ -24,7 +24,8 @@
   box-sizing: border-box;
   width: 100%;
   padding: var(--space-1) var(--space-2);
-  font-size: var(--font-size-prose);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   color: var(--color-text-primary);
   text-align: center;
   appearance: none;
